@@ -246,10 +246,11 @@ OnL2dMascotHotkey(*) {
         MainSoftData.ShowL2dMascot := false
     MainSoftData.ShowL2dMascot := !MainSoftData.ShowL2dMascot
     L2dHost.ApplyEnabled(MainSoftData.ShowL2dMascot)
+    CfgWrite(MainSoftData.ShowL2dMascot ? 1 : 0, SettingFile, SettingSection, "ShowL2dMascot")
     try {
         if (IsSet(MyMainWin) && IsObject(MyMainWin)) {
             MyMainWin.ui.Update("ChkL2dMascot", "IsChecked", MainSoftData.ShowL2dMascot ? "True" : "False")
-            MyMainWin.MarkSettingDirty("ChkL2dMascot")
+            MyMainWin._RefreshAllSettingModules()
         }
     }
 }
@@ -467,7 +468,8 @@ OnClickCMDTipToggle(*) {
     v := MyMainWin.ui.Query("ChkCMDTip") == "True"
     MySoftData.CMDTip := v
     SetCMDTipValue(v)
-    try MyMainWin.MarkSettingDirty("ChkCMDTip")
+    CfgWrite(v ? 1 : 0, SettingFile, SettingSection, "CMDTip")
+    try MyMainWin._RefreshAllSettingModules()
 }
 
 OnToolTextFilterScreenShot(*) {

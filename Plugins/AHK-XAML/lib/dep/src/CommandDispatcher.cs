@@ -77,6 +77,25 @@ public partial class AhkWpfEngine
         return 0;
     }
 
+    // 主界面把系统缩放带关成 0。左、右、底边仍留一条可拖的边，宽度按 6 DIP 换成物理像素。
+    private int MainEdgeGrabPx()
+    {
+        double scale = 1.0;
+        try
+        {
+            if (win != null)
+            {
+                var src = PresentationSource.FromVisual(win);
+                if (src != null && src.CompositionTarget != null)
+                    scale = src.CompositionTarget.TransformToDevice.M11;
+            }
+        }
+        catch { }
+        if (!(scale > 0))
+            scale = 1.0;
+        return Math.Max(8, (int)Math.Ceiling(6 * scale));
+    }
+
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
         if (msg == 0x0046) // WM_WINDOWPOSCHANGING
@@ -118,13 +137,12 @@ public partial class AhkWpfEngine
             {
                 short px = (short)(lParam.ToInt64() & 0xFFFF);
                 short py = (short)((lParam.ToInt64() >> 16) & 0xFFFF);
-                // 只允许四角缩放：四角直接回缩放码，四边（非四角）回 HTBORDER，禁止单边调整大小。
-                // 边带宽度取窗口自己的 WindowChrome 缩放带换算（见 ChromeResizeBandPx）：原来硬编码
-                // 10 物理像素，比实际缩放带宽，等于白吃掉一截可点的客户区（贴边的按钮、状态栏下沿都点不到）。
-                // 边带要留到标题栏判断之后：标题栏上沿也在这条带里，先返回 HTBORDER 的话那一截不能拖、也不能双击最大化。
+                // 四角，以及左、右、底边都可以拖动缩放。上边留给标题栏拖动和双击最大化。
+                // 主界面的系统缩放带是 0，这三边由这里直接回缩放码。其它窗口仍有缩放带时，四边继续回 HTBORDER。
                 bool corner = false;
                 bool edge = false;
                 int cornerCode = 0;
+                int edgeCode = 0;
                 try
                 {
                     RECT wr;
@@ -144,6 +162,16 @@ public partial class AhkWpfEngine
                         else if (band > 0)
                             edge = (px <= wr.left + band) || (px >= wr.right - band)
                                 || (py <= wr.top + band) || (py >= wr.bottom - band);
+                        else
+                        {
+                            int grab = MainEdgeGrabPx();
+                            if (px >= wr.left && px <= wr.left + grab)
+                                edgeCode = 10; // HTLEFT
+                            else if (px >= wr.right - grab && px <= wr.right)
+                                edgeCode = 11; // HTRIGHT
+                            else if (py >= wr.bottom - grab && py <= wr.bottom)
+                                edgeCode = 15; // HTBOTTOM
+                        }
                     }
                 }
                 catch { }
@@ -183,10 +211,16 @@ public partial class AhkWpfEngine
                     handled = true;
                     return new IntPtr(1); // HTCLIENT
                 }
+                // 标题栏判完再交给左、右、底边，避免上沿那一截变成缩放、不能拖窗也不能双击最大化。
+                if (edgeCode != 0)
+                {
+                    handled = true;
+                    return new IntPtr(edgeCode);
+                }
                 if (edge)
                 {
                     handled = true;
-                    return new IntPtr(18); // HTBORDER：无缩放边框，拖拽无效
+                    return new IntPtr(18); // HTBORDER：有系统缩放带的窗口仍只许拖角
                 }
             }
             catch { }
@@ -195,9 +229,9 @@ public partial class AhkWpfEngine
         {
             try
             {
-                // 四边（HTLEFT=10 HTRIGHT=11 HTTOP=12 HTBOTTOM=15）：普通箭头光标，不提示缩放
-                int htW = wParam.ToInt32() & 0xFFFF;
-                if (htW == 10 || htW == 11 || htW == 12 || htW == 15)
+                // 上边不缩放，保持箭头。左、右、底边的缩放光标交给系统。
+                int hitTest = (int)(lParam.ToInt64() & 0xFFFF);
+                if (hitTest == 12) // HTTOP
                 {
                     IntPtr hArrow = LoadCursor(IntPtr.Zero, 32512); // IDC_ARROW
                     if (hArrow != IntPtr.Zero)
@@ -207,7 +241,6 @@ public partial class AhkWpfEngine
                         return new IntPtr(1); // True
                     }
                 }
-                int hitTest = (int)(lParam.ToInt64() & 0xFFFF);
                 if (hitTest == 9) // HTMAXBUTTON
                 {
                     IntPtr hCursor = LoadCursor(IntPtr.Zero, 32649); // IDC_HAND
@@ -361,12 +394,12 @@ public partial class AhkWpfEngine
             catch { }
         }
         else if (msg == 0x0214)
-        { // WM_SIZING：仅四角等比缩放；四边（左/右/上/下）不允许单边调整宽高
+        { // WM_SIZING：左、右、底边按系统给的矩形改大小；上边仍是标题栏；四角保持宽高比。
             try
             {
                 int edge = wParam.ToInt32();
-                // 纯边拖拽（1=left 2=right 3=top 6=bottom）：恢复当前矩形，缩放无效
-                if (edge == 1 || edge == 2 || edge == 3 || edge == 6)
+                // 上边（3=top）不参与缩放。左、右、底（1/2/6）不再把矩形拉回原来的大小。
+                if (edge == 3)
                 {
                     RECT cur;
                     if (GetWindowRect(hwnd, out cur))
@@ -376,6 +409,8 @@ public partial class AhkWpfEngine
                         return IntPtr.Zero;
                     }
                 }
+                if (edge == 1 || edge == 2 || edge == 6)
+                    return IntPtr.Zero;
                 if (win != null && !double.IsNaN(win.Width) && !double.IsNaN(win.Height)
                     && win.Width > 0 && win.Height > 0)
                 {

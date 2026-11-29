@@ -275,6 +275,9 @@ RMTLogSys(level, source, msg) {
     global _rmtLogSysBuffer, _rmtLogSysPath, _rmtLogInitialized
     global RMTLogSysMinLevel
 
+    if (level == RMT_LV_WARN || level == RMT_LV_ERROR)
+        try RmtNotifications.Add("[" source "] " msg, level)
+
     if (!RMTLogLevelEnabled(level, RMTLogSysMinLevel))
         return
 

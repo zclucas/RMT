@@ -1345,20 +1345,13 @@ public partial class AhkWpfEngine
         if (_uiScalePrepared || win == null) return;
         _uiScalePrepared = true;
         EnsureUiScalePopupHooks();
+        RmtTabRowLines.Ensure();
         bool skip = SkipUiScale();
         var root = win.Content as FrameworkElement;
         if (root == null) return;
         _uiScaleFluid = win.Resources["RmtFluidDialogLayout"] is bool && (bool)win.Resources["RmtFluidDialogLayout"];
-        if (!_uiScaleFluid && !(root is Viewbox) && (!skip || !double.IsNaN(win.Width)))
-        {
-            if (double.IsNaN(root.Width) && win.Width > 0) root.Width = win.Width;
-            if (double.IsNaN(root.Height) && win.Height > 0) root.Height = win.Height;
-            if (root.Width > 1) _viewboxDesignW = root.Width;
-            if (root.Height > 1) _viewboxDesignH = root.Height;
-            win.Content = null;
-            win.Content = new Viewbox { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.Both, Child = root };
-        }
-        // Opting out skips only user presets, not the pre-existing resize Viewbox.
+        // 窗口大小只由打开尺寸、拉伸和最大化决定。界面缩放改字号和控件，不再用根 Viewbox 把整页铺满窗口。
+        EnsureUiMetricHooks();
         if (skip) return;
         _uiScaleReady = true;
         _uiScaleOriginalTransform = root.LayoutTransform;
@@ -1470,99 +1463,199 @@ public partial class AhkWpfEngine
         win.UpdateLayout();
     }
 
+    private sealed class UiMetricBase
+    {
+        public double Font = double.NaN, H = double.NaN, MinH = double.NaN, MaxH = double.NaN;
+        public double W = double.NaN, MinW = double.NaN, Track = double.NaN, PadL = double.NaN;
+        public Thickness Pad;
+    }
+    private static bool _uiMetricHooks;
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<DependencyObject, UiMetricBase> _uiMetricBases
+        = new System.Runtime.CompilerServices.ConditionalWeakTable<DependencyObject, UiMetricBase>();
+
+    private static void EnsureUiMetricHooks()
+    {
+        if (_uiMetricHooks) return;
+        _uiMetricHooks = true;
+        EventManager.RegisterClassHandler(typeof(FrameworkElement), FrameworkElement.LoadedEvent,
+            new RoutedEventHandler((sender, args) =>
+            {
+                var fe = sender as FrameworkElement;
+                if (fe == null || fe is ToolTip || fe is ContextMenu) return;
+                var owner = Window.GetWindow(fe);
+                if (owner == null || owner.Resources["RmtUiScale"] == null) return;
+                object raw = owner.Resources["RmtUiScale"];
+                if (!(raw is double)) return;
+                double factor = (double)raw;
+                if (!(factor > 0) || Math.Abs(factor - 1) < 0.001) return;
+                ApplyUiMetricElement(fe, factor);
+            }), false);
+    }
+
+    private void ApplyUiMetrics(double factor)
+    {
+        ApplyUiMetricElement(win, factor);
+        WalkLogicalTree(win, node => ApplyUiMetricElement(node, factor));
+        WalkVisualTree(win, node => ApplyUiMetricElement(node, factor));
+    }
+
+    private static bool UiMetricSkipBox(FrameworkElement fe)
+    {
+        return fe is Window || fe is ScrollViewer || fe is ListBox || fe is ListView
+            || fe is TabControl || fe is RichTextBox || fe is Frame
+            || fe is DocumentViewer || fe is WebBrowser || fe is ToolTip || fe is ContextMenu;
+    }
+
+    private static void ApplyUiMetricElement(DependencyObject node, double factor)
+    {
+        if (node == null || !(factor > 0)) return;
+        if (node is RowDefinition || node is ColumnDefinition)
+        {
+            ApplyUiMetricTrack(node, factor, node is RowDefinition);
+            return;
+        }
+        var fe = node as FrameworkElement;
+        if (fe == null) return;
+        if (fe is ToolTip || fe is ContextMenu) return;
+        ApplyUiMetricFont(fe, factor);
+        if (fe is Window || UiMetricSkipBox(fe)) return;
+        bool panel = fe is Panel;
+        ApplyUiMetricLength(fe, FrameworkElement.HeightProperty, factor, 96, true);
+        ApplyUiMetricLength(fe, FrameworkElement.MinHeightProperty, factor, 96, false);
+        ApplyUiMetricLength(fe, FrameworkElement.MaxHeightProperty, factor, 96, false);
+        if (!panel)
+        {
+            double maxW = fe is Border ? 48 : 160;
+            ApplyUiMetricLength(fe, FrameworkElement.WidthProperty, factor, maxW, true);
+            ApplyUiMetricLength(fe, FrameworkElement.MinWidthProperty, factor, maxW, false);
+            ApplyUiMetricPadding(fe, factor);
+        }
+        var grid = fe as Grid;
+        if (grid == null) return;
+        foreach (var rd in grid.RowDefinitions) ApplyUiMetricTrack(rd, factor, true);
+        foreach (var cd in grid.ColumnDefinitions) ApplyUiMetricTrack(cd, factor, false);
+    }
+
+    private static void ApplyUiMetricFont(DependencyObject node, double factor)
+    {
+        UiMetricBase data = _uiMetricBases.GetOrCreateValue(node);
+        if (double.IsNaN(data.Font))
+        {
+            var src = DependencyPropertyHelper.GetValueSource(node, TextElement.FontSizeProperty);
+            object raw = node.GetValue(TextElement.FontSizeProperty);
+            bool fromTemplate = src.BaseValueSource == BaseValueSource.ParentTemplate
+                || src.BaseValueSource == BaseValueSource.ParentTemplateTrigger
+                || src.BaseValueSource == BaseValueSource.StyleTrigger;
+            bool setHere = src.BaseValueSource == BaseValueSource.Local || src.BaseValueSource == BaseValueSource.Style || fromTemplate;
+            var fe = node as FrameworkElement;
+            if (src.IsExpression || !setHere || !(raw is double) || double.IsNaN((double)raw) || (double)raw <= 0)
+            {
+                if (fe == null || fe.IsLoaded) data.Font = -1;
+            }
+            else
+                data.Font = (double)raw;
+        }
+        if (double.IsNaN(data.Font) || data.Font <= 0) return;
+        double next = data.Font * factor;
+        object cur = node.GetValue(TextElement.FontSizeProperty);
+        if (!(cur is double) || Math.Abs((double)cur - next) > 0.05)
+            node.SetValue(TextElement.FontSizeProperty, next);
+    }
+
+    private static void ApplyUiMetricLength(FrameworkElement fe, DependencyProperty prop, double factor, double cap, bool heightLike)
+    {
+        UiMetricBase data = _uiMetricBases.GetOrCreateValue(fe);
+        double stored = heightLike && prop == FrameworkElement.HeightProperty ? data.H
+            : prop == FrameworkElement.MinHeightProperty ? data.MinH
+            : prop == FrameworkElement.MaxHeightProperty ? data.MaxH
+            : prop == FrameworkElement.WidthProperty ? data.W : data.MinW;
+        if (double.IsNaN(stored))
+        {
+            var src = DependencyPropertyHelper.GetValueSource(fe, prop);
+            object raw = fe.GetValue(prop);
+            double n = raw is double ? (double)raw : double.NaN;
+            bool setHere = src.BaseValueSource == BaseValueSource.Local || src.BaseValueSource == BaseValueSource.Style
+                || src.BaseValueSource == BaseValueSource.ParentTemplate || src.BaseValueSource == BaseValueSource.ParentTemplateTrigger;
+            if (src.IsExpression || !setHere || double.IsNaN(n) || n <= 0 || n > cap)
+            {
+                if (fe.IsLoaded) stored = -1;
+            }
+            else
+                stored = n;
+            if (prop == FrameworkElement.HeightProperty) data.H = stored;
+            else if (prop == FrameworkElement.MinHeightProperty) data.MinH = stored;
+            else if (prop == FrameworkElement.MaxHeightProperty) data.MaxH = stored;
+            else if (prop == FrameworkElement.WidthProperty) data.W = stored;
+            else data.MinW = stored;
+        }
+        if (double.IsNaN(stored) || stored <= 0) return;
+        double next = stored * factor;
+        object cur = fe.GetValue(prop);
+        if (!(cur is double) || Math.Abs((double)cur - next) > 0.05)
+            fe.SetValue(prop, next);
+    }
+
+    private static void ApplyUiMetricPadding(FrameworkElement fe, double factor)
+    {
+        DependencyProperty prop = fe is Control ? Control.PaddingProperty : fe is Border ? Border.PaddingProperty : null;
+        if (prop == null) return;
+        UiMetricBase data = _uiMetricBases.GetOrCreateValue(fe);
+        if (double.IsNaN(data.PadL))
+        {
+            var src = DependencyPropertyHelper.GetValueSource(fe, prop);
+            object raw = fe.GetValue(prop);
+            bool setHere = src.BaseValueSource == BaseValueSource.Local || src.BaseValueSource == BaseValueSource.Style
+                || src.BaseValueSource == BaseValueSource.ParentTemplate || src.BaseValueSource == BaseValueSource.ParentTemplateTrigger;
+            if (src.IsExpression || !setHere || !(raw is Thickness))
+            {
+                if (fe.IsLoaded) data.PadL = -1;
+            }
+            else
+            {
+                data.Pad = (Thickness)raw;
+                data.PadL = data.Pad.Left + data.Pad.Top + data.Pad.Right + data.Pad.Bottom;
+                if (data.PadL <= 0) data.PadL = -1;
+            }
+        }
+        if (double.IsNaN(data.PadL) || data.PadL <= 0) return;
+        var next = new Thickness(data.Pad.Left * factor, data.Pad.Top * factor, data.Pad.Right * factor, data.Pad.Bottom * factor);
+        object cur = fe.GetValue(prop);
+        if (!(cur is Thickness) || !next.Equals((Thickness)cur))
+            fe.SetValue(prop, next);
+    }
+
+    private static void ApplyUiMetricTrack(DependencyObject node, double factor, bool row)
+    {
+        UiMetricBase data = _uiMetricBases.GetOrCreateValue(node);
+        double cap = row ? 96 : 140;
+        if (double.IsNaN(data.Track))
+        {
+            GridLength length = row ? ((RowDefinition)node).Height : ((ColumnDefinition)node).Width;
+            data.Track = (length.IsAbsolute && length.Value > 0 && length.Value <= cap) ? length.Value : -1;
+        }
+        if (data.Track <= 0) return;
+        var next = new GridLength(data.Track * factor);
+        GridLength cur = row ? ((RowDefinition)node).Height : ((ColumnDefinition)node).Width;
+        if (!cur.IsAbsolute || Math.Abs(cur.Value - next.Value) > 0.05)
+        {
+            if (row) ((RowDefinition)node).Height = next;
+            else ((ColumnDefinition)node).Width = next;
+        }
+    }
+
     private void ApplyUiScale(double factor, bool refresh = false)
     {
         if (!IsUiScalePreset(factor) || SkipUiScale() || _uiScaleBusy) return;
         if (!_uiScalePrepared) PrepareWindowUiScale();
         if (!_uiScaleReady || (!refresh && factor == _uiScaleFactor)) return;
-        if (!refresh) CaptureUiScaleNormalSize();
         _uiScaleBusy = true;
         try
         {
             if (!refresh) CloseUiScaleNativePopups();
-            win.UpdateLayout();
-            bool normal = win.WindowState == WindowState.Normal;
-            if (!refresh && !_uiScaleFluid && win.IsLoaded)
-            {
-                double actualScale = GetUiVisualScale();
-                if (actualScale > 0) _uiScaleVisual = actualScale;
-            }
-            if (_uiScaleLastWidth == 0 && !_uiScaleFluid)
-            {
-                // Auto-height editors receive queued visibility changes after creation.
-                // Their temporary tall content may already be limited by MaxHeight, so
-                // its measured height ratio is not the intended opening density.
-                double initialScale;
-                if (win.SizeToContent == SizeToContent.Height && _viewboxDesignW > 1 && win.Width > 1)
-                {
-                    double chromeW, chromeH;
-                    RmtCommonStyles.GetWindowChromeInset(win, out chromeW, out chromeH);
-                    var box = win.Content as Viewbox;
-                    var child = box == null ? null : box.Child as FrameworkElement;
-                    Thickness margin = child == null ? new Thickness() : child.Margin;
-                    initialScale = (win.Width - chromeW) / (_viewboxDesignW + margin.Left + margin.Right);
-                }
-                else
-                    initialScale = RmtCommonStyles.WindowContentVisualScale(win);
-                if (initialScale > 0) _uiScaleVisual = initialScale;
-            }
-            _uiScaleVisual *= factor / _uiScaleFactor;
             _uiScaleFactor = factor;
+            _uiScaleVisual = factor;
             win.Resources["RmtUiScale"] = factor;
-            Rect area = UiScaleWorkArea();
-            // Scale constraints too: otherwise a design MinWidth can defeat 80%, or exceed
-            // the current monitor. Work-area limits must win over the original minimum.
-            win.MinWidth = Math.Min(_uiScaleMinWidth * factor, area.Width);
-            win.MinHeight = Math.Min(_uiScaleMinHeight * factor, area.Height);
-            double capW = Math.Max(win.MinWidth, Math.Min(_uiScaleMaxWidth * factor, area.Width));
-            double capH = Math.Max(win.MinHeight, Math.Min(_uiScaleMaxHeight * factor, area.Height));
-            if (win.WindowState == WindowState.Maximized)
-            {
-                // MaxWidth/MaxHeight clamp the maximized HWND; WPF then centers that smaller
-                // surface and leaves the leftover work-area as left/right letterbox.
-                win.MaxWidth = double.PositiveInfinity;
-                win.MaxHeight = double.PositiveInfinity;
-            }
-            else
-            {
-                win.MaxWidth = capW;
-                win.MaxHeight = capH;
-            }
-            double width = Math.Max(win.MinWidth, Math.Min(capW, _uiScaleBaseWidth * factor));
-            double height = Math.Max(win.MinHeight, Math.Min(capH, _uiScaleBaseHeight * factor));
-            // Setting Width/Height while maximized can relayout Content at restore size
-            // before the Viewbox has the maximized viewport, which recreates the letterbox.
-            if (win.WindowState != WindowState.Maximized)
-            {
-                if (width > 0) win.Width = width;
-                if (height > 0 && win.SizeToContent != SizeToContent.Height && win.SizeToContent != SizeToContent.WidthAndHeight)
-                    win.Height = height;
-            }
-            if (_uiScaleFluid)
-            {
-                var root = win.Content as FrameworkElement;
-                if (root != null)
-                {
-                    var transform = new TransformGroup();
-                    if (_uiScaleOriginalTransform != null) transform.Children.Add(_uiScaleOriginalTransform);
-                    transform.Children.Add(new ScaleTransform(factor, factor));
-                    root.LayoutTransform = transform;
-                }
-            }
-            else if (win.WindowState != WindowState.Maximized)
-                RetargetUiScaleContent(_uiScaleVisual);
-            win.UpdateLayout();
-            if (normal)
-            {
-                double shownW = win.IsLoaded ? win.ActualWidth : width;
-                double shownH = win.IsLoaded ? win.ActualHeight : height;
-                if (!double.IsNaN(win.Left) && shownW > 0) win.Left = Math.Max(area.Left, Math.Min(win.Left, area.Right - shownW));
-                if (!double.IsNaN(win.Top) && shownH > 0) win.Top = Math.Max(area.Top, Math.Min(win.Top, area.Bottom - shownH));
-                _uiScaleLastWidth = shownW;
-                _uiScaleLastHeight = shownH;
-                if (!(_uiScaleBaseWidth > 0) && shownW > 0) _uiScaleBaseWidth = shownW / factor;
-                if (!(_uiScaleBaseHeight > 0) && shownH > 0) _uiScaleBaseHeight = shownH / factor;
-            }
+            ApplyUiMetrics(factor);
             SyncChromeCaption();
             RefreshUiScalePopups();
         }
@@ -1655,7 +1748,9 @@ public partial class AhkWpfEngine
         Window owner = Window.GetWindow(target);
         if (owner != null && (owner.AllowsTransparency
             || (owner.Resources["RmtSkipUiScale"] is bool && (bool)owner.Resources["RmtSkipUiScale"]))) return;
-        double scale = UiScaleElementVisualScale(target);
+        double scale = 1;
+        if (owner != null && owner.Resources["RmtUiScale"] is double && (double)owner.Resources["RmtUiScale"] > 0)
+            scale = (double)owner.Resources["RmtUiScale"];
         if (!(scale > 0) || double.IsInfinity(scale)) return;
         var state = _uiScalePopups.GetOrCreateValue(root);
         if (state.Original == null)
@@ -1923,20 +2018,13 @@ public partial class AhkWpfEngine
             if (chrome == null) return;
             if (_chromeCaptionDesign < 0) _chromeCaptionDesign = chrome.CaptionHeight;
             if (!(_chromeCaptionDesign > 0)) return;
-            var hostBox = win.Content as Viewbox;
-            if (hostBox == null && !_uiScaleFluid) return;
-            double scale;
-            if (_uiScaleFluid)
+            double scale = _uiScaleReady ? _uiScaleFactor : 1;
+            if (!(scale > 0)) return;
+            if (Math.Abs(scale - 1) < 0.001)
             {
-                var root = win.Content as FrameworkElement;
-                if (root == null) return;
-                Matrix matrix = root.LayoutTransform.Value;
-                scale = Math.Sqrt(matrix.M21 * matrix.M21 + matrix.M22 * matrix.M22);
-            }
-            else
-            {
-                scale = RmtCommonStyles.WindowContentVisualScale(win);
-                if (!(scale > 0)) return;
+                if (Math.Abs(chrome.CaptionHeight - _chromeCaptionDesign) > 0.5)
+                    chrome.CaptionHeight = _chromeCaptionDesign;
+                return;
             }
             double target = Math.Round(_chromeCaptionDesign * scale - chrome.ResizeBorderThickness.Top, 2);
             if (target < 0) target = 0;
