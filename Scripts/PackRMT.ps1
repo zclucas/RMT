@@ -906,18 +906,18 @@ function Copy-InputDlls {
     $dstDir = Join-Path $ReleaseDir "Plugins"
     New-Item -ItemType Directory -Path $dstDir -Force | Out-Null
 
-    $files = @(
-        "IbInputSimulator.dll",
-        "MouseControl.dll"
-    )
-    foreach ($name in $files) {
-        $src = Join-Path $ProjectRoot "Plugins\$name"
-        $dst = Join-Path $dstDir $name
+    $plugins = @("IbInputSimulator", "MouseControl")
+    foreach ($plugin in $plugins) {
+        $name = "$plugin.dll"
+        $src = Join-Path $ProjectRoot "Plugins\$plugin\$name"
+        $pluginDstDir = Join-Path $dstDir $plugin
+        $dst = Join-Path $pluginDstDir $name
         if (Test-Path $src) {
+            New-Item -ItemType Directory -Path $pluginDstDir -Force | Out-Null
             Copy-Item $src -Destination $dst -Force
-            Write-Log "  已复制: Plugins/$name" "Gray"
+            Write-Log "  已复制: Plugins/$plugin/$name" "Gray"
         } else {
-            Write-Log "  [WARN] 未找到: Plugins/$name" "Yellow"
+            Write-Log "  [WARN] 未找到: Plugins/$plugin/$name" "Yellow"
         }
     }
     # VIIPER 客户端已编译进程序；发行包带上驱动与服务准备说明。
@@ -1028,9 +1028,9 @@ function Copy-RuntimePlugins {
     $browserDll = if ($Arch -eq "x86") { "Plugins\Browser\x86\RMT_Browser.dll" } else { "Plugins\Browser\RMT_Browser.dll" }
     $bundles = @(
         @{
-            Name = "Joy/ViGEmBus.exe"
-            Src  = "Plugins\Joy\ViGEmBus.exe"
-            Dst  = "Plugins\Joy\ViGEmBus.exe"
+            Name = "ViGEm/installer/ViGEmBus.exe"
+            Src  = "Plugins\ViGEm\installer\ViGEmBus.exe"
+            Dst  = "Plugins\ViGEm\installer\ViGEmBus.exe"
         },
         @{
             Name = "Browser/RMT_Browser.dll"
@@ -1263,8 +1263,8 @@ function New-RMTAssets {
             @{ Dest = "index.html"; Src = "Docs\Web\index.html" }
         )
         "Input.zip" = @(
-            @{ Dest = "IbInputSimulator.dll"; Src = "Plugins\IbInputSimulator.dll" },
-            @{ Dest = "MouseControl.dll"; Src = "Plugins\MouseControl.dll" }
+            @{ Dest = "IbInputSimulator.dll"; Src = "Plugins\IbInputSimulator\IbInputSimulator.dll" },
+            @{ Dest = "MouseControl.dll"; Src = "Plugins\MouseControl\MouseControl.dll" }
         )
         "Audio.zip" = @(
             @{ Dest = "Start.wav"; Src = "Audio\Start.wav" },
@@ -1272,7 +1272,7 @@ function New-RMTAssets {
         )
         "ViGEm.zip" = @(
             @{ Dest = "ViGEmWrapper.dll"; Src = "Plugins\ViGEm\ViGEmWrapper.dll" },
-            @{ Dest = "ViGEmBus.exe"; Src = "Plugins\Joy\ViGEmBus.exe" }
+            @{ Dest = "ViGEmBus.exe"; Src = "Plugins\ViGEm\installer\ViGEmBus.exe" }
         )
         "Xaml.zip" = @(
             @{ Dest = "ahk-xaml.dll"; Src = (Join-Path $PackageDir "Plugins\AHK-XAML\lib\dep\ahk-xaml.dll") },

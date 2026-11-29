@@ -140,7 +140,7 @@
         if (ocvReason != "")
             GraphPoolLog("Work插件初始化", Format("OpenCV 插件初始化失败：{}", ocvReason))
 
-        IBPath := ProjectRootDir "\Plugins\IbInputSimulator.dll"
+        IBPath := ProjectRootDir "\Plugins\IbInputSimulator\IbInputSimulator.dll"
         DllCall('LoadLibrary', 'str', IBPath)
 
         SetTimer(CheckOcrIdle, 60000)

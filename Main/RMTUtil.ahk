@@ -360,7 +360,7 @@ InitNativePlugins() {
         try RmtDialog.Info(Format("OpenCV 插件不可用，抓图/搜图等功能将无法使用：`n`n{}", ocvReason), "RMT 提示", 48)
     }
 
-    IBPath := ProjectRootDir "\Plugins\IbInputSimulator.dll"
+    IBPath := ProjectRootDir "\Plugins\IbInputSimulator\IbInputSimulator.dll"
     DllCall("LoadLibrary", "Str", IBPath)
 }
 
