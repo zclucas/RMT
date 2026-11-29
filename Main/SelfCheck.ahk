@@ -515,11 +515,11 @@ SelfCheckMissingFiles() {
         {path: "Plugins\Browser\RMT_Browser.dll", entry: "RMT_Browser.dll", bundle: "RMT.zip"},
         {path: "Plugins\RMT\RMT.dll", entry: "RMT.dll", bundle: "RMT.zip"},
         {path: "Plugins\RMT\RMT.ExcelHelper.exe", entry: "RMT.ExcelHelper.exe", bundle: "RMT.zip"},
-        {path: "Plugins\IbInputSimulator.dll", entry: "IbInputSimulator.dll", bundle: "Input.zip"},
+        {path: "Plugins\IbInputSimulator\IbInputSimulator.dll", entry: "IbInputSimulator.dll", bundle: "Input.zip"},
         {path: "Audio\Start.wav", entry: "Start.wav", bundle: "Audio.zip"},
         {path: "Audio\End.wav", entry: "End.wav", bundle: "Audio.zip"},
         {path: "Plugins\ViGEm\ViGEmWrapper.dll", entry: "ViGEmWrapper.dll", bundle: "ViGEm.zip"},
-        {path: "Plugins\Joy\ViGEmBus.exe", entry: "ViGEmBus.exe", bundle: "ViGEm.zip"},
+        {path: "Plugins\ViGEm\installer\ViGEmBus.exe", entry: "ViGEmBus.exe", bundle: "ViGEm.zip"},
         {path: xamlDir XAMLHost.GetEngineDllName(), entry: "ahk-xaml.dll", bundle: "Xaml.zip"},
         {path: "Plugins\AHK-XAML\lib\dep\WpfAnimatedGif\WpfAnimatedGif.dll", entry: "WpfAnimatedGif.dll", bundle: "Xaml.zip"},
         {path: "Plugins\OpenCV\" arch "\RMT_OpenCV.dll", entry: "RMT_OpenCV.dll", bundle: "OpenCV.zip"},
@@ -549,7 +549,7 @@ SelfCheckMissingFiles() {
     }
     optionalFiles := [
         {path: "Plugins\Browser\LICENSE.txt", entry: "Browser-LICENSE.txt", bundle: "RMT.zip"},
-        {path: "Plugins\MouseControl.dll", entry: "MouseControl.dll", bundle: "Input.zip"},
+        {path: "Plugins\MouseControl\MouseControl.dll", entry: "MouseControl.dll", bundle: "Input.zip"},
         {path: "Plugins\AhiDriver\installer\使用说明.txt", entry: "InstallReadme.txt", bundle: "AhiDriver.zip"},
         ; YOLO 是可选指令：缺了只影响这一个指令，不该按关键文件告警，
         ; 但要能被「文件校验」查出来并一键补齐。清单与 Yolo.Files 保持一致。
