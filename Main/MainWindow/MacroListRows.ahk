@@ -14,14 +14,14 @@
             . '<Setter Property="Margin" Value="0"/>'
             . '<Setter Property="Padding" Value="4,3,6,3"/>'
             . '<Setter Property="Background" Value="' defBg '"/>'
-            . '<Setter Property="MinHeight" Value="30"/>'
+            . '<Setter Property="MinHeight" Value="' (this._CtrlH() + 8) '"/>'
             . '<Style.Triggers>'
             . '<DataTrigger Binding="{Binding IsAltRow}" Value="True"><Setter Property="Background" Value="{DynamicResource ListRowAltBg}"/></DataTrigger>'
             . '<DataTrigger Binding="{Binding Forbid}" Value="True"><Setter Property="Background" Value="{DynamicResource ListRowForbidBg}"/></DataTrigger>'
             . '<DataTrigger Binding="{Binding FoldForbid}" Value="True"><Setter Property="Background" Value="{DynamicResource ListRowForbidBg}"/></DataTrigger>'
             . '<DataTrigger Binding="{Binding RowSel}" Value="True"><Setter Property="Background" Value="{DynamicResource TabSelBg}"/></DataTrigger>'
             . '</Style.Triggers></Style></Border.Style>'
-            . '<Grid MinHeight="24" VerticalAlignment="Center"' this._ItemForbidOpacityAttrs(t == 0, t, i, forbid) '>'
+            . '<Grid MinHeight="' this._CtrlH() '" VerticalAlignment="Center"' this._ItemForbidOpacityAttrs(t == 0, t, i, forbid) '>'
             . this._ItemForbidOpacityStyle(t == 0)
             . '<Grid.ColumnDefinitions><ColumnDefinition Width="' this._ItemDragColW() '"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
             . '<Border Grid.ColumnSpan="2" HorizontalAlignment="Left" VerticalAlignment="Stretch" Width="' statusWidth '"'
@@ -31,7 +31,7 @@
             . this._BuildRowSelIconXaml(t == 0, t, i, rowSel)
             . '<Grid VerticalAlignment="Center" HorizontalAlignment="Left" Margin="12,0,2,0">' this._BuildDragHandleXaml() '</Grid>'
             . '</Grid>'
-            . '<Grid Grid.Column="1" MinHeight="24">'
+            . '<Grid Grid.Column="1" MinHeight="' this._CtrlH() '">'
     }
 
     _ItemCardClose() {
@@ -173,7 +173,7 @@
                 caption := virtual ? "{Binding Gesture.TouchText}" : this._XmlEsc(display.TouchText)
                 textName := virtual ? "" : ' Name="' id 'TouchText"'
                 xaml .= '<TextBlock' textName ' Text="' caption '" TextAlignment="Center" TextTrimming="CharacterEllipsis"'
-                    . ' VerticalAlignment="Center" FontSize="12"/>'
+                    . ' VerticalAlignment="Center" FontSize="' this._ListFs() '"/>'
             }
             xaml .= '</Grid></Button>'
         }
@@ -265,20 +265,20 @@
     }
 
     _BuildFoldRemarkFieldXaml(t, f, remark, vlMode) {
-        foldFs := XAMLHost.FormatFontSize(XAMLHost.ScaleFontSize(11))
+        foldFs := this._ListFs()
         ph := this._XmlEsc(GetLang("请输入备注信息"))
         fw := this._foldFieldW
         box := this._FoldFieldBoxAttrs()
         if (vlMode) {
             ; 占位符绑 TextBox.Text（模板内局部名），按键即隐；不绑 FoldRemark（LostFocus 才回写）
-            return '<Grid Width="' fw '" MinHeight="24">'
+            return '<Grid Width="' fw '" MinHeight="' this._CtrlH() '">'
                 . '<TextBox Name="FoldRemarkBox" Tag="FoldRemark" Text="{Binding FoldRemark}"' box '/>'
                 . '<TextBlock Text="' ph '" IsHitTestVisible="False" VerticalAlignment="Center" Margin="1,0,1,0" HorizontalAlignment="Left" Foreground="{DynamicResource TextSub}" Opacity="0.55" FontSize="' foldFs '">'
                 . '<TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/>'
                 . '<Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=FoldRemarkBox}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>'
                 . '</Style></TextBlock.Style></TextBlock></Grid>'
         }
-        return '<Grid Width="' fw '" MinHeight="24">'
+        return '<Grid Width="' fw '" MinHeight="' this._CtrlH() '">'
             . '<TextBox Name="FoldRemark_' t '_' f '" Text="' this._XmlEsc(remark) '"' box '/>'
             . '<TextBlock Text="' ph '" IsHitTestVisible="False" VerticalAlignment="Center" Margin="1,0,1,0" HorizontalAlignment="Left" Foreground="{DynamicResource TextSub}" Opacity="0.55" FontSize="' foldFs '">'
             . '<TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/>'
@@ -287,19 +287,19 @@
     }
 
     _BuildItemRemarkFieldXaml(t, i, remark, vlMode) {
-        foldFs := XAMLHost.FormatFontSize(XAMLHost.ScaleFontSize(11))
+        foldFs := this._ListFs()
         ph := this._XmlEsc(GetLang("请输入备注信息"))
         box := this._FoldFieldBoxAttrs(' ToolTip="' GetLang("备注") '"')
         if (vlMode) {
             ; 占位符绑 TextBox.Text（模板内局部名），按键即隐；不绑 Remark（LostFocus 才回写）
-            return '<Grid Grid.Column="2" MinHeight="24" Margin="-5,0,0,0">'
+            return '<Grid Grid.Column="2" MinHeight="' this._CtrlH() '" Margin="-5,0,0,0">'
                 . '<TextBox Name="RemarkBox" Tag="Remark" Text="{Binding Remark}"' box '/>'
                 . '<TextBlock Text="' ph '" IsHitTestVisible="False" VerticalAlignment="Center" Margin="1,0,1,0" HorizontalAlignment="Left" Foreground="{DynamicResource TextSub}" Opacity="0.55" FontSize="' foldFs '">'
                 . '<TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/>'
                 . '<Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=RemarkBox}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>'
                 . '</Style></TextBlock.Style></TextBlock></Grid>'
         }
-        return '<Grid Grid.Column="2" MinHeight="24" Margin="-5,0,0,0">'
+        return '<Grid Grid.Column="2" MinHeight="' this._CtrlH() '" Margin="-5,0,0,0">'
             . '<TextBox Name="Remark_' t '_' i '" Text="' this._XmlEsc(remark) '"' box '/>'
             . '<TextBlock Text="' ph '" IsHitTestVisible="False" VerticalAlignment="Center" Margin="1,0,1,0" HorizontalAlignment="Left" Foreground="{DynamicResource TextSub}" Opacity="0.55" FontSize="' foldFs '">'
             . '<TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/>'
@@ -319,18 +319,18 @@
     _BuildFoldFrontCenterXaml(t, f, frontInfo, vlMode) {
         fw := this._foldFrontW
         box := this._FoldFieldBoxAttrs(' IsReadOnly="True" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"')
-        iconFont := ' FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12"'
+        iconFont := ' FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14"'
         frontIcon := '<TextBlock Text="&#xE7F4;" Width="20" MinWidth="20" TextAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TextMain}"' iconFont ' Margin="0,0,6,0" ToolTip="' GetLang("窗口绑定") '"/>'
         if (vlMode) {
             return frontIcon
                 . '<TextBox Tag="FoldFront" Text="{Binding FoldFront}" Width="' fw '"' box '/>'
                 . '<Button Tag="FoldFrontBtn" Style="{StaticResource RmtFoldToolBtn}" Content="&#xE70F;" ToolTip="' GetLang("编辑") '"' iconFont ' Margin="4,0,0,0"/>'
-                . '<Button Tag="FoldFrontHelp" Style="{StaticResource RmtFoldToolBtn}" Content="?" ToolTip="' GetLang("窗口绑定说明") '" FontSize="11" Margin="4,0,0,0"/>'
+                . '<Button Tag="FoldFrontHelp" Style="{StaticResource RmtFoldToolBtn}" Content="?" ToolTip="' GetLang("窗口绑定说明") '" FontSize="14" Margin="4,0,0,0"/>'
         }
         return frontIcon
             . '<TextBox Name="FoldFront_' t '_' f '" Text="' this._XmlEsc(frontInfo) '" Width="' fw '"' box '/>'
             . '<Button Name="FoldFrontBtn_' t '_' f '" Style="{StaticResource RmtFoldToolBtn}" Content="&#xE70F;" ToolTip="' GetLang("编辑") '"' iconFont ' Margin="4,0,0,0"/>'
-            . '<Button Name="FoldFrontHelp_' t '_' f '" Style="{StaticResource RmtFoldToolBtn}" Content="?" ToolTip="' GetLang("窗口绑定说明") '" FontSize="11" Margin="4,0,0,0"/>'
+            . '<Button Name="FoldFrontHelp_' t '_' f '" Style="{StaticResource RmtFoldToolBtn}" Content="?" ToolTip="' GetLang("窗口绑定说明") '" FontSize="14" Margin="4,0,0,0"/>'
     }
 
     _BuildItemRow(t, i) {
@@ -381,7 +381,7 @@
             . '<DockPanel Grid.Column="4" LastChildFill="True" HorizontalAlignment="Stretch" Visibility="' (isSubMacro ? "Collapsed" : "Visible") '" Margin="' ((isMenu || isUI) ? "45,0,-45,0" : "0") '">'
             . ((isNormal || GetTableSymbol(t) == "Replace") ? this._TriggerEntries(triggerField, false, "TKBtn_" t "_" i, tkStr) : triggerField)
             . '</DockPanel>'
-            . (isNetwork ? '<Button Grid.Column="5" Name="NetHelp_' t '_' i '" Style="{StaticResource RmtItemFieldBtn}" Width="24" HorizontalAlignment="Left" Margin="0,0,4,0" Content="&#xE946;" ToolTip="' GetLang("网络触发说明") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12"/>' : '')
+            . (isNetwork ? '<Button Grid.Column="5" Name="NetHelp_' t '_' i '" Style="{StaticResource RmtItemFieldBtn}" Width="' this._CtrlH() '" HorizontalAlignment="Left" Margin="0,0,4,0" Content="&#xE946;" ToolTip="' GetLang("网络触发说明") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14"/>' : '')
             . '<ComboBox Grid.Column="5" Name="TKType_' t '_' i '" Style="{StaticResource RmtItemCombo}" Margin="0" SelectedIndex="' tkTypeIdx '" IsEnabled="' (canEditTKType ? "True" : "False") '" Visibility="' ((isSubMacro || isNetwork || isMenu || isUI || isVoice || isTiming || tableItem.Symbol == "Gesture") ? "Collapsed" : "Visible") '" ToolTip="' GetLang("触发类型") '">'
             . '<ComboBoxItem Content="' GetLang("按下") '"/><ComboBoxItem Content="' GetLang("松开") '"/><ComboBoxItem Content="' GetLang("松止") '"/><ComboBoxItem Content="' GetLang("开关") '"/><ComboBoxItem Content="' GetLang("长按") '"/><ComboBoxItem Content="' GetLang("双击") '"/>'
             . '</ComboBox>'
@@ -392,17 +392,17 @@
                 . '</ComboBox>'
                 . '<Button Grid.Column="2" Name="Setting_' t '_' i '" Style="{StaticResource RmtItemPrimaryBtn}" Margin="0" Content="&#xE713;" ToolTip="' GetLang("设置") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14"/>')
             . '<StackPanel Grid.Column="11" Orientation="Horizontal" VerticalAlignment="Center">'
-            . '<Button Name="Copy_' t '_' i '" Style="{StaticResource RmtFoldToolBtn}" Content="&#xE8C8;" ToolTip="' GetLang("复制") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12"/>'
-            . '<Button Name="Share_' t '_' i '" Style="{StaticResource RmtFoldToolBtn}" Content="&#xE898;" ToolTip="' GetLang("分享到论坛") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Margin="0,0,4,0"/>'
+            . '<Button Name="Copy_' t '_' i '" Style="{StaticResource RmtFoldToolBtn}" Content="&#xE8C8;" ToolTip="' GetLang("复制") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14"/>'
+            . '<Button Name="Share_' t '_' i '" Style="{StaticResource RmtFoldToolBtn}" Content="&#xE898;" ToolTip="' GetLang("分享到论坛") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Margin="0,0,4,0"/>'
             . this._BuildItemForbidBtnXaml(t, i, item.Forbid, false)
-            . '<Button Name="Del_' t '_' i '" Style="{StaticResource RmtFoldToolBtn}" Content="&#xE74D;" ToolTip="' GetLang("删除") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Margin="0"/>'
+            . '<Button Name="Del_' t '_' i '" Style="{StaticResource RmtFoldToolBtn}" Content="&#xE74D;" ToolTip="' GetLang("删除") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Margin="0"/>'
             . '</StackPanel>'
             . this._ItemCardClose()
         return xaml
     }
 
     _BuildItemEditBtnInnerXaml(vlMode, t := 0, i := 0, kind := 0) {
-        iconAttr := ' FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource TextMain}"'
+        iconAttr := ' FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center" Foreground="{DynamicResource TextMain}"'
         x := '<StackPanel Orientation="Horizontal" VerticalAlignment="Center">'
             . '<TextBlock Text="&#xE945;"' iconAttr '/>'
             . '<TextBlock Text="&#xE72C;" Margin="1,0,0,0"' iconAttr '/>'
@@ -502,7 +502,7 @@
         L := this._ItemLayoutWide()
         itemLeft := 4 + this._ItemDragColW()
         editLeft := itemLeft + L["color"] + L["seq"] + L["remark"] + L["spacerTK"] + L["tk"] + L["type"] + L["spacerEdit"]
-        remarkGroupW := 24 + 6 + this._foldFieldW
+        remarkGroupW := this._CtrlH() + 6 + this._foldFieldW
         frontLeft := 8 + remarkGroupW + 8 + this._foldFrontShift
         return editLeft - this._subMacroEditShift - frontLeft
     }
@@ -522,7 +522,7 @@
         dotVis := forbidState ? "Visible" : "Collapsed"
         return '<Grid VerticalAlignment="Center" ClipToBounds="False">'
             . '<Button Name="Forbid_' t '_' i '" Tag="Forbid" Content="&#xE25B;" ToolTip="' GetLang("禁用") '" Style="{StaticResource RmtFoldToolBtn}"'
-            . ' FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12"'
+            . ' FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14"'
             . ' Background="' actBg '" BorderBrush="' actBr '" Foreground="' actFg '"/>'
             . '<Grid Name="ForbidDot_' t '_' i '" Visibility="' dotVis '"><Ellipse Width="6" Height="6" Fill="{DynamicResource Accent}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,2,2,0" IsHitTestVisible="False"/></Grid>'
             . '</Grid>'

@@ -901,7 +901,7 @@ class XAMLHost {
     }
 
     static MacroBodyFontSize() {
-        ; 宏编辑器已有固定设计根与 Viewbox，字号保持设计值，避免预乘主窗倍率后再次放大。
+        ; 宏编辑器根内容铺满窗口，字号保持设计值，由界面缩放改控件。
         return XAMLHost.FontSize()
     }
 
@@ -1250,42 +1250,9 @@ class XAMLHost {
         }
     }
 
-    ; 主界面根内容按 1400×787 设计，引擎 Viewbox 按窗口实际尺寸等比缩放。
-    ; 其它窗口若要和设置页签「看起来一样大」，窗口尺寸 = 设计尺寸 × 该系数。
+    ; 界面缩放只改字号和控件，不再按主窗口把子窗口整页放大。
     static GetMainViewboxScale() {
-        ; 引擎重排后设计面不再恒为 1400×787，优先查询实际基准倍率。
-        try {
-            if (IsSet(MyMainWin) && IsObject(MyMainWin) && IsObject(MyMainWin.ui) && MyMainWin.ui.wpfHwnd) {
-                value := MyMainWin.ui.Query("Window>UiBaseVisualScale")
-                if (IsNumber(value) && value > 0)
-                    return Number(value)
-            }
-        }
-        designW := 1400, designH := 787
-        scale := 1.0
-        try {
-            hwnd := 0
-            if (IsSet(MyMainWin) && IsObject(MyMainWin) && IsObject(MyMainWin.ui) && MyMainWin.ui.HasProp("wpfHwnd"))
-                hwnd := MyMainWin.ui.wpfHwnd
-            if (hwnd && DllCall("user32\IsWindow", "Ptr", hwnd, "Int")) {
-                WinGetPos(, , &w, &h, "ahk_id " hwnd)
-                dpi := 0
-                try dpi := DllCall("user32\GetDpiForWindow", "Ptr", hwnd, "UInt")
-                if (!dpi)
-                    dpi := A_ScreenDPI
-                if (!dpi)
-                    dpi := 96
-                dipW := w / (dpi / 96.0)
-                dipH := h / (dpi / 96.0)
-                if (dipW > 0 && dipH > 0)
-                    scale := Min(dipW / designW, dipH / designH) / XAMLHost.GetUiScale()
-            }
-        }
-        if (scale < 0.6)
-            scale := 0.6
-        if (scale > 3)
-            scale := 3
-        return scale
+        return 1.0
     }
 
     ; 只看资源后的第一个内容根。内部 Grid 的 Width 不代表窗口已按设计稿钉尺寸。
@@ -1349,58 +1316,14 @@ class XAMLHost {
         if (!pos)
             return
         isCommandEditor := InStr(xaml, 'Name="CmdEditorTitle"') || InStr(xaml, 'Name="MacroEditorTitle"')
-        if (isCommandEditor)
-            display := XAMLHost.EditorDisplay(ownerHwnd)
-        ; 编辑表单跟随主界面的实际内容倍率，不能再按显示器分辨率推算另一套倍率。
-        ; 用户界面缩放由引擎统一应用，这里只取不含该预设的主窗基准倍率。
-        uiScale := XAMLHost.GetMainViewboxScale()
+        if (!isCommandEditor)
+            return
+        display := XAMLHost.EditorDisplay(ownerHwnd)
         hasSizeToContent := InStr(xaml, "SizeToContent=")
-        ; 内容自适应高度的编辑器也要留在工作区内；Viewbox 在到达上限时等比缩小。
-        if (isCommandEditor && hasSizeToContent && !InStr(windowHead, "MaxHeight=")) {
+        if (hasSizeToContent && !InStr(windowHead, "MaxHeight=")) {
             maxHeight := Max(1, Floor(display.WorkHeight - 16))
             xaml := RegExReplace(xaml, "i)<Window\b", '<Window MaxHeight="' maxHeight '"', , 1)
         }
-        if (!isCommandEditor && Abs(uiScale - 1) <= 0.001)
-            return
-        if (!RegExMatch(windowHead, '\bWidth="(\d+(?:\.\d+)?)"', &mw))
-            return
-        designW := Float(mw[1])
-        rootW := Round(designW)
-        if (isCommandEditor) {
-            uiScale := Min(uiScale, Max(1, display.WorkWidth - 16) / rootW)
-            if (!hasSizeToContent && RegExMatch(windowHead, '\bHeight="(\d+(?:\.\d+)?)"', &heightMatch))
-                uiScale := Min(uiScale, Max(1, display.WorkHeight - 16) / Float(heightMatch[1]))
-        }
-        winW := Round(rootW * uiScale)
-        xaml := RegExReplace(xaml, '\bWidth="' mw[1] '"', 'Width="' winW '"', , 1)
-
-        rootH := ""
-        if (!hasSizeToContent && RegExMatch(windowHead, '\bHeight="(\d+(?:\.\d+)?)"', &mh)) {
-            rootH := Round(Float(mh[1]))
-            xaml := RegExReplace(xaml, '\bHeight="' mh[1] '"', 'Height="' Round(rootH * uiScale) '"', , 1)
-        }
-
-        ; 最小尺寸随内容倍率一起变化，避免缩小时被原始约束强行撑大。
-        winEnd := InStr(xaml, ">")
-        head := SubStr(xaml, 1, winEnd)
-        for attr in ["MinWidth", "MinHeight"] {
-            if (RegExMatch(head, '\b' attr '="(\d+(?:\.\d+)?)"', &minimum))
-                head := RegExReplace(head, '\b' attr '="[^"]*"', attr '="' Round(Float(minimum[1]) * uiScale) '"')
-        }
-        xaml := head SubStr(xaml, winEnd + 1)
-
-        pos := InStr(xaml, "</Window.Resources>")
-        if (!pos)
-            return
-        tagLen := StrLen("</Window.Resources>")
-        head := SubStr(xaml, 1, pos + tagLen - 1)
-        tail := SubStr(xaml, pos + tagLen)
-        ; 根内容钉设计宽度；SizeToContent 只钉宽，引擎 Viewbox 按宽拉伸，字号与固定尺寸弹窗一致
-        attrs := ' Width="' rootW '"'
-        if (!hasSizeToContent && rootH != "")
-            attrs .= ' Height="' rootH '"'
-        tail := RegExReplace(tail, "i)<(Grid|DockPanel|StackPanel|Border|Canvas)\b", "<$1" attrs, , 1)
-        xaml := head tail
     }
 
     static ScaleFontSize(declared, skip := false) {

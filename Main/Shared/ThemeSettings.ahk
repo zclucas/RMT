@@ -1,4 +1,4 @@
-; 百分比档位仅改变界面整体缩放，设计字号保持不变。
+; 百分比档位只改字号和控件尺寸，不改变窗口大小。
 global RMT_UiScalePresets := [80, 90, 100, 110, 125, 150]
 
 NormalizeUiScale(value) {
