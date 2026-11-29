@@ -25,6 +25,7 @@
 #Include Util\RmtUpdate.ahk
 #Include RMTUtil.ahk
 #Include L2dHost.ahk
+#Include Mascot3dHost.ahk
 #Include WorkPool.ahk
 #Include ..\Gui\InputFileDialog.ahk
 #Include MainWindowXaml.ahk

@@ -690,6 +690,7 @@ OnExitSoft(*) {
         RMTLogSys(RMT_LV_WARN, "Exit", "语音引擎停止失败: " (e.HasProp("Message") ? e.Message : ""))
     }
 
+    try Mascot3dHost.Stop()
     try L2dHost.Stop()
     catch as e {
         RMTLogSys(RMT_LV_WARN, "Exit", "L2dHost 停止失败: " (e.HasProp("Message") ? e.Message : ""))

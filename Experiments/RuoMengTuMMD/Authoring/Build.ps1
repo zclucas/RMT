@@ -24,7 +24,7 @@ $previousLibrary = $env:RMT_MODEL_PYMESHIO
 try {
     $env:RMT_MODEL_WORKSPACE = $workspace
     if ($PymeshioPath) { $env:RMT_MODEL_PYMESHIO = [IO.Path]::GetFullPath($PymeshioPath) }
-    $steps = @('prepare_source.py', 'model_geometry.py', 'gaze_morphs.py', 'bind_model.py', 'flat_materials.py')
+    $steps = @('prepare_source.py', 'model_geometry.py', 'gaze_morphs.py', 'bind_model.py', 'refine_model.py', 'polish_model.py', 'flat_materials.py')
     if (-not $SkipPmx) { $steps += 'export_pmx.py' }
     foreach ($step in $steps) {
         $script = Join-Path $PSScriptRoot $step

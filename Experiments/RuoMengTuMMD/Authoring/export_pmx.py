@@ -8,7 +8,7 @@ from pymeshio import pmx,common
 from pymeshio.pmx import writer,reader
 route=sys.argv[sys.argv.index('--')+1] if '--' in sys.argv else 'route-a';folder=R/'output'/route/'rigged';out=folder/'pmx';out.mkdir(exist_ok=True);(out/'textures').mkdir(exist_ok=True)
 bpy.ops.wm.open_mainfile(filepath=str(folder/'RuoMengTu-Rigged.blend'))
-rig=next(o for o in bpy.context.scene.objects if o.type=='ARMATURE');meshes=[o for o in bpy.context.scene.objects if o.type=='MESH']
+rig=next(o for o in bpy.context.scene.objects if o.type=='ARMATURE');meshes=[o for o in bpy.context.scene.objects if o.type=='MESH' and not o.hide_render]
 model=pmx.Model(name='若梦兔 · '+route,english_name='RuoMengTu '+route,comment='隔离建模与骨骼绑定实验。非最终角色；无舞蹈、无物理。基体来源与条款见模型目录说明。',english_comment='Isolated model/rig experiment. Modified pixiv AvatarSample_B base; see THIRD_PARTY_NOTICES. No dance or physics.');model.vertices=[];model.indices=[];model.materials=[];model.bones=[];model.morphs=[];model.display_slots=[];model.rigidbodies=[];model.joints=[]
 def v3(p,scale=10):return common.Vector3(p[0]*scale,p[2]*scale,p[1]*scale)
 def rgb(p):return common.RGB(*p[:3])

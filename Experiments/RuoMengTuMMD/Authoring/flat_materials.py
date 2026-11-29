@@ -5,7 +5,7 @@ R=Path(os.environ['RMT_MODEL_WORKSPACE']).resolve();route=sys.argv[sys.argv.inde
 raw=path.read_bytes();n=struct.unpack_from('<I',raw,12)[0];doc=json.loads(raw[20:20+n]);flat=[]
 for mat in doc['materials']:
  name=mat['name']
- if any(s in name for s in ['Skin','Iris','EyeWhite','Eyeline','Brows','IvoryHair','IvoryFur','InnerEars','HairContour','WhiteSneakers']):
+ if any(s in name for s in ['Skin','Iris','EyeWhite','Eyeline','Brows','IvoryHair','IvoryFur','InnerEars','HairContour','WhiteSneakers','RefinedPaintAtlas','RefinedMetal','SneakerLace','SneakerStitch','HairStrandShadow','FoldLight','EarHeadband','RefinedFur','Ruo_Zipper','FabricSeams']):
   mat.setdefault('extensions',{})['KHR_materials_unlit']={};flat.append(name)
   mat.setdefault('extras',{})['rmtShading']='flat-anime'
  if mat.get('alphaMode')=='BLEND':mat.setdefault('extras',{})['rmtDepthWrite']=False

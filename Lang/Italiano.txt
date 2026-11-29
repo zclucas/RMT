@@ -3425,3 +3425,8 @@ API Key 必须由所选模型商签发；Cursor 的 Key 不能用于模型聊天
 不支持的=Non supportato
 未找到匹配的标签页。=Nessuna scheda corrispondente trovata.
 匹配到多个标签页，请缩小匹配范围。=Corrispondono più schede, restringi l'ambito di ricerca.
+显示3D看板娘=Mostra mascotte 3D
+向左走=Cammina a sinistra
+3D模型预览：拖动移动，滚轮旋转，暂不支持舞蹈=Anteprima 3D: trascina per spostare, rotella per ruotare; danza non ancora supportata
+3D看板娘启动失败，请检查模型与运行文件=Impossibile avviare la mascotte 3D. Controlla il modello e i file del programma
+测试=Prova

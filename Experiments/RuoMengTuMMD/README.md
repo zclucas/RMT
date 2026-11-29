@@ -1,6 +1,8 @@
 # 若梦兔 MMD 建模候选
 
-这是供外观评审的隔离模型候选。先确认模型，再推进舞蹈和产品入口；当前没有舞蹈、物理刚体或程序启动逻辑。
+桌宠使用 `Modeling/RuoMengTu-Fitted.blend` 中的高精度模型。`Modeling/RuoMengTu.vrm` 是轻量运行版，`Modeling/RuoMengTu-VRM.blend` 可编辑对应的 VRM 人形骨骼、弹簧、碰撞体和表情。若梦兔的正面原画用于贴合轮廓、绘制服装与面部贴图。源工程已打包贴图。
+
+`Assets/` 保留早期 MMD 候选及其 PMX 导出。Blender 中的 `Editable clothing and hair pieces` 集合保留分件，默认隐藏；可在编辑时显示它并隐藏合并后的预览网格，避免重叠。骨骼与脸部表情保持独立可编辑。
 
 ## 保留内容
 
@@ -12,7 +14,7 @@
 - `source-manifest.json`：来源、许可元数据及校验值。
 - `rendering-profile.json`：MMD 预览建议；不同查看器的灯光和透明材质默认行为会改变观感。
 
-RMT 入口、2D 看板娘、设置和发行包均没有引用此目录。删除整个 `Experiments/RuoMengTuMMD/` 即可移除保留的实验；`Test/` 下的本地工作文件不参与 Git 和打包。
+3D 看板娘从 `Plugins/Mascot3dHost/` 加载运行版 VRM，支持看向鼠标、眨眼、微笑和发梢回弹。
 
 ## 比较过的建模方法
 
@@ -26,11 +28,19 @@ RMT 入口、2D 看板娘、设置和发行包均没有引用此目录。删除�
 
 双手各有五根手指，每指三节骨骼；手臂、腿分别保留上下段。另有 32 组两节发束链、每耳三节骨骼和两节尾巴骨骼。尾巴位于后背中央，正视时由身体遮住。
 
-Blender/GLB 使用 125 根骨骼。PMX 增加中心骨骼、双足 IK 和双脚趾 IK，共 130 根骨骼。PMX 导出包含 58 个有效表情/眼神形态，四个眼神形态为 `Ruo_EyeLook_Left/Right/Up/Down`；眼神通过形态控制，不提供球形眼球旋转骨骼。
+早期 MMD 候选的 Blender/GLB 使用 125 根骨骼。PMX 增加中心骨骼、双足 IK 和双脚趾 IK，共 130 根骨骼。PMX 导出包含 58 个有效表情/眼神形态，四个眼神形态为 `Ruo_EyeLook_Left/Right/Up/Down`；眼神通过形态控制，不提供球形眼球旋转骨骼。
 
-当前为实验绑定：没有头发/衣服自动物理，也没有布料碰撞。较大幅度抬腿仍可能与大衣下摆穿插，需要在模型外观确认后继续做服装修形或碰撞处理。当前外观仍需与原画继续核对，不能把本候选当作已获确认的最终角色。
+早期 PMX 使用实验绑定：没有头发/衣服自动物理，也没有布料碰撞。较大幅度抬腿仍可能与大衣下摆穿插，需要在模型外观确认后继续做服装修形或碰撞处理。当前外观仍需与原画继续核对，不能把本候选当作已获确认的最终角色。
 
-## 重新生成
+## 导出桌宠 VRM
+
+在仓库根目录运行下列命令可从源工程生成桌宠模型，供回到 Blender 或桌宠窗口复核。
+
+```powershell
+& 'D:/Soft/Create/blender-4.2.9-windows-x64/blender.exe' -b Experiments/RuoMengTuMMD/Modeling/RuoMengTu-Fitted.blend --python-exit-code 1 -P Experiments/RuoMengTuMMD/Authoring/export_desktop_vrm.py -- Test/RuoMengTu-preview.vrm
+```
+
+## 重新生成 MMD 候选
 
 需要 Blender 4.2 的 Python 环境及 `pymeshio==3.0.1`。原始 VRM 由脚本从固定提交下载并校验，不随本目录再次捆绑。
 

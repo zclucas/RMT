@@ -501,6 +501,7 @@ function New-Release {
 
         Write-Log "复制 L2dHost ..." "Gray"
         Copy-L2dHost -ReleaseDir $releaseDir
+        Copy-Mascot3dHost -ReleaseDir $releaseDir
     }
 
     if ($Type -eq "x86" -or $Type -eq "both") {
@@ -576,6 +577,7 @@ function New-Release {
 
         Write-Log "复制 L2dHost ..." "Gray"
         Copy-L2dHost -ReleaseDir $releaseDir
+        Copy-Mascot3dHost -ReleaseDir $releaseDir
     }
 
     # 输出目录：命令行 -OutDir 优先，默认桌面\RMTRelease
@@ -1000,6 +1002,18 @@ function Copy-Translate {
 
 # 看板娘是可选的独立进程，不进运行时插件清单，也不进资源修复包。
 # 缺文件只警告：主程序启动时会自己关掉看板娘。
+function Copy-Mascot3dHost {
+    param([string]$ReleaseDir)
+    foreach ($name in @("Mascot3dHost.exe", "RuoMengTu.glb", "THIRD_PARTY_NOTICES.md", "source-manifest.json")) {
+        $src = Join-Path $ProjectRoot "Plugins\Mascot3dHost\$name"
+        if (Test-Path -LiteralPath $src) {
+            Copy-IntoRelease -Source $src -Destination (Join-Path $ReleaseDir "Plugins\Mascot3dHost\$name")
+        } else {
+            Write-Log "  [WARN] 未找到: Mascot3dHost/$name" "Yellow"
+        }
+    }
+}
+
 function Copy-L2dHost {
     param([string]$ReleaseDir)
 

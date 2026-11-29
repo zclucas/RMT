@@ -1,6 +1,6 @@
 {
-  "candidate": "2026-11-28 A",
-  "selectedMethod": "reference-authored quad garments and volumetric hair, fitted clean avatar base",
+  "candidate": "2026-11-29 F",
+  "selectedMethod": "retained licensed face and hands; refined cloth relief, layered bob, sneaker hardware and baked anime paint",
   "referenceCharacter": "RuoMengTu, existing project mascot",
   "base": {
     "url": "https://raw.githubusercontent.com/pixiv/ChatVRM/b542aa00e19dccf9fc48ba340cf7eee011d2329a/public/AvatarSample_B.vrm",
@@ -37,5 +37,15 @@
   },
   "testedAuthoringRuntime": "Blender bpy 4.2, Python 3.11",
   "motionClips": 0,
-  "runtimeIntegration": false
+  "runtimeIntegration": true,
+  "runtimeMode": "bind-pose-preview",
+  "refinement": {
+    "bodyPaintAtlas": 4096,
+    "hairPaintAtlas": 2048,
+    "facialPaint": 1024,
+    "irisAndEyelashes": "procedural repaint retaining the licensed alpha/UV islands",
+    "rigPreserved": true,
+    "editablePiecesCollection": "Editable clothing and hair pieces",
+    "detailPass": "Curved illustrated fringe, shaped jaw, layered eye paint and garment shading from the bundled RuoMengTu.p2lrt artwork"
+  }
 }

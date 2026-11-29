@@ -3425,3 +3425,8 @@ API Key 必须由所选模型商签发；Cursor 的 Key 不能用于模型聊天
 不支持的=Nicht unterstützt
 未找到匹配的标签页。=Kein passender Tab gefunden.
 匹配到多个标签页，请缩小匹配范围。=Mehrere Tabs stimmen überein. Bitte schränken Sie den Übereinstimmungsbereich ein.
+显示3D看板娘=3D-Maskottchen anzeigen
+向左走=Nach links gehen
+3D模型预览：拖动移动，滚轮旋转，暂不支持舞蹈=3D-Vorschau: Ziehen zum Verschieben, Mausrad zum Drehen; noch kein Tanz
+3D看板娘启动失败，请检查模型与运行文件=3D-Maskottchen konnte nicht gestartet werden. Modell und Programmdateien prüfen
+测试=Test
