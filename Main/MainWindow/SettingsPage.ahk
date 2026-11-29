@@ -194,9 +194,8 @@
                 . '<TextBlock Grid.Column="3"' hintAttr ' FontSize="{DynamicResource SetHintFontSize}" Foreground="{DynamicResource TextSub}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0"/>'
                 . helpBtn '</Grid></Border>'
         }
-        tog(label, name, val, tip := "", action := "") {
-            switchXaml := '<CheckBox Name="' name '" IsChecked="' (val ? "True" : "False") '" Style="{StaticResource SetSwitch}"/>'
-            return row(label, action == "" ? switchXaml : '<StackPanel Orientation="Horizontal">' switchXaml action '</StackPanel>', tip)
+        tog(label, name, val, tip := "") {
+            return row(label, '<CheckBox Name="' name '" IsChecked="' (val ? "True" : "False") '" Style="{StaticResource SetSwitch}"/>', tip)
         }
         togI(label, name, val) {
             return '<CheckBox Name="' name '" Content="' this._XmlEsc(label) '" IsChecked="' (val ? "True" : "False") '" Style="{StaticResource SetTabButton}" ToolTip="' GetLang("隐藏的页签不影响宏触发，保存后生效。") '"/>'
@@ -457,8 +456,7 @@
                         . sld(GetLang("透明度"), "CountDownAlphaCon", "CountDownAlphaVal", MainSoftData.CountDownAlpha, 0, 100, 1)
                         . sld(GetLang("字体大小"), "CountDownFontCon", "CountDownFontVal", MainSoftData.CountDownFontSize, 8, 72, 1), "0,18,0,0", "", "countdown")
                     . card(GetLang("看板娘"), "&#xE99A;", tog(GetLang("显示看板娘"), "ChkL2dMascot", MainSoftData.ShowL2dMascot, GetLang("独立窗口显示若梦兔，不影响宏运行"))
-                        . row(GetLang("快捷键"), '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="40"/></Grid.ColumnDefinitions><TextBox Name="Val_L2dMascotHotkey" Text="' this._XmlEsc(l2dHkDisp) '" IsReadOnly="True"/><Button Grid.Column="1" Name="BtnEdit_L2dMascotHotkey" Content="&#xE70F;" FontFamily="' iconFont '" ToolTip="' GetLang("录入快捷键") '" Margin="8,0,0,0" Padding="0"/></Grid>')
-                        . tog(GetLang("显示3D看板娘"), "Chk3dMascot", MainSoftData.Show3dMascot, GetLang("3D模型预览：拖动移动，滚轮旋转，暂不支持舞蹈"), '<Button Name="BtnPreview3dMascot" Content="' this._XmlEsc(GetLang("测试")) '" Margin="8,0,0,0" Padding="8,2"/><Button Name="BtnWalk3dMascot" Content="' this._XmlEsc(GetLang("向左走")) '" Margin="6,0,0,0" Padding="8,2"/>'), "0,18,0,0", "", "l2d")
+                        . row(GetLang("快捷键"), '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="40"/></Grid.ColumnDefinitions><TextBox Name="Val_L2dMascotHotkey" Text="' this._XmlEsc(l2dHkDisp) '" IsReadOnly="True"/><Button Grid.Column="1" Name="BtnEdit_L2dMascotHotkey" Content="&#xE70F;" FontFamily="' iconFont '" ToolTip="' GetLang("录入快捷键") '" Margin="8,0,0,0" Padding="0"/></Grid>'), "0,18,0,0", "", "l2d")
                 , card(GetLang("界面宏-浮窗"), "&#xE737;", sld(GetLang("按钮宽度"), "UIPanelBtnWidthCon", "UIPanelBtnWidthVal", MainSoftData.UIPanelBtnWidth, 40, 250, 5)
                     . sld(GetLang("按钮高度"), "UIPanelBtnHeightCon", "UIPanelBtnHeightVal", MainSoftData.UIPanelBtnHeight, 20, 60, 2)
                     . sld(GetLang("字体大小"), "UIPanelFontSizeCon", "UIPanelFontSizeVal", MainSoftData.UIPanelFontSize, 8, 24, 1)
@@ -646,9 +644,6 @@
         this._Bind("CountDownAlphaCon", "ValueChanged", ObjBindMethod(this, "OnSettingSlider", "CountDownAlpha", "CountDownAlphaVal", 0, 100))
         this._Bind("CountDownStyleCon", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "CountDownStyle"))
         this._Bind("CountDownPadCon", "Click", ObjBindMethod(this, "OnCheckEdit", "CountDownPadZero"))
-        this._Bind("BtnPreview3dMascot", "Click", ObjBindMethod(Mascot3dHost, "ShowPreview", false))
-        this._Bind("BtnWalk3dMascot", "Click", ObjBindMethod(Mascot3dHost, "ShowPreview", true))
-        this._Bind("Chk3dMascot", "Click", ObjBindMethod(this, "OnCheckEdit", "Show3dMascot"))
         this._Bind("ChkL2dMascot", "Click", ObjBindMethod(this, "OnCheckEdit", "ShowL2dMascot"))
         this._Bind("BtnEdit_L2dMascotHotkey", "Click", ObjBindMethod(this, "OnSettingEditHotkey", "L2dMascotHotkey", true))
 

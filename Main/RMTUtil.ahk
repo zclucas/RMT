@@ -109,7 +109,6 @@ OnSaveSetting(*) {
     CheckAndAddDirty("CheckForeground", MainSoftData.CheckForeground)
     CheckAndAddDirty("IsAdminStart", MainSoftData.IsAdminStart)
     CheckAndAddDirty("CMDTip", MySoftData.CMDTip)
-    CheckAndAddDirty("Show3dMascot", MainSoftData.HasProp("Show3dMascot") ? MainSoftData.Show3dMascot : false)
     CheckAndAddDirty("ShowL2dMascot", MainSoftData.HasProp("ShowL2dMascot") ? MainSoftData.ShowL2dMascot : false)
     CheckAndAddDirty("L2dMascotHotkey", MainSoftData.HasProp("L2dMascotHotkey") ? MainSoftData.L2dMascotHotkey : "")
     CheckAndAddDirty("ScreenShotType", MainSoftData.ScreenShotType)

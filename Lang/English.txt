@@ -3456,8 +3456,3 @@ API Key 必须由所选模型商签发；Cursor 的 Key 不能用于模型聊天
 未知的标签页信息类型。=Unknown tab information type.
 未找到匹配的网页元素。=No matching web element found.
 无法读取网页元素信息。=Unable to read web element information.
-显示3D看板娘=Show 3D mascot
-向左走=Walk left
-3D模型预览：拖动移动，滚轮旋转，暂不支持舞蹈=3D preview: drag to move, scroll to rotate; dancing is not supported yet
-3D看板娘启动失败，请检查模型与运行文件=Could not start the 3D mascot. Check the model and runtime files
-测试=Test
