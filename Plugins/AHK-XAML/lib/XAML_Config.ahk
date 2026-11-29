@@ -86,7 +86,7 @@ global XAML_IN_PROCESS_PREVIEW := false
 
 ; --- 设计字体（固定基准，与用户界面缩放分离）---
 ; 保留 FontSize / TitleFontSize 和字体归一化接口，旧主题字号不再驱动增量。
-; UiScale 百分比由窗口根 Viewbox/布局变换统一应用到字号、控件及间距。
+; UiScale 百分比只改字号和控件尺寸，不改变窗口大小。
 ; 图形节点编辑器通过 XAMLHost.skipFontScale 排除；专用透明浮层保留自身配置。
 global XAML_FontSizeBase := 15
 global XAML_FontSizeDefault := 15

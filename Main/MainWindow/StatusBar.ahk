@@ -1,16 +1,20 @@
     _BuildStatusBar(main) {
         status := main.Add("Grid").Grid_Row(2).Grid_ColumnSpan(2).Background("{DynamicResource TitleBarColor}")
         status.Cols("*", "Auto")
-        stats := status.Add("Grid").VerticalAlignment("Stretch").Margin("6,0,0,0")
-        stats.Cols(104, 104, 104, "*")
+        lead := status.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center")
+        lead.Add("TextBlock").Name("TxtStatusRun").Text(GetLang("运行") " 0").Margin("12,0,10,0")
+            .VerticalAlignment("Center").Foreground("{DynamicResource TextMain}")
+            .ToolTip(GetLang("正在运行的宏"))
+        stats := lead.Add("Grid").VerticalAlignment("Stretch").Margin("0")
+        stats.Cols(104, 104, 104)
         this._AddStatusMetric(stats, "StatusCpu", "CPU", 0)
         this._AddStatusMetric(stats, "StatusGpu", "GPU", 1)
         this._AddStatusMetric(stats, "StatusMemory", GetLang("内存"), 2)
         statusButtons := status.Add("StackPanel").Grid_Column(1).Orientation("Horizontal").VerticalAlignment("Center")
         statusButtons.Add("Button").Name("StatusDownloads").Content(GetLang("下载") " 0")
-            .Width(82).Height(24).MinHeight(24).Padding("8,0").Margin("0,0,4,0")
+            .Width(82).Height(32).MinHeight(32).Padding("8,0").Margin("0,0,4,0")
         statusButtons.Add("Button").Name("StatusNotifications").Content(GetLang("通知") " 0")
-            .Width(82).Height(24).MinHeight(24).Padding("8,0").Margin("0,0,8,0")
+            .Width(82).Height(32).MinHeight(32).Padding("8,0").Margin("0,0,8,0")
 
         ; ---- 底栏资源明细浮层 ----
         ; 是窗口内的子控件，不是 Popup：跟着窗口一起移动，切到别的窗口也不会消失。
@@ -23,6 +27,42 @@
             .BorderThickness("1").CornerRadius("4").Padding("10,7").IsHitTestVisible("False")
         detailBox.Add("TextBlock").Name("StatusDetailText").Text("").Foreground("{DynamicResource TextMain}")
             .TextWrapping("Wrap")
+        this._BuildStatusPop(main)
+    }
+
+    ; 下载和通知是窗口右下角的层，不再另开窗口。遮罩只盖住状态栏以上，底栏按钮仍可点。
+    _BuildStatusPop(main) {
+        this._statusPopOpen := false
+        this._statusPopMode := ""
+        this._statusPopSig := ""
+        this._statusPopJobs := []
+        layer := main.Add("Grid").Grid_Row(0).Grid_RowSpan(3).Grid_Column(0).Grid_ColumnSpan(2).Panel_ZIndex(40)
+        layer.Add("Border").Name("StatusPopMask").Visibility("Collapsed")
+            .Background("#01000000").Margin("0,0,0,36")
+        pop := layer.Add("Border").Name("StatusPop").Visibility("Collapsed")
+            .HorizontalAlignment("Right").VerticalAlignment("Bottom")
+            .Width(440).MaxHeight(420).Margin("0,0,10,44").Panel_ZIndex(2)
+            .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource OutlineStroke}")
+            .BorderThickness("1").CornerRadius("4")
+        g := pop.Add("Grid")
+        g.Rows(40, "*", 44)
+        head := g.Add("Grid").Margin("14,0,6,0")
+        head.Cols("*", "32")
+        head.Add("TextBlock").Name("StatusPopTitle").Text(GetLang("通知"))
+            .VerticalAlignment("Center").FontWeight("SemiBold").Foreground("{DynamicResource TextMain}")
+        head.Add("Button").Grid_Column(1).Name("StatusPopClose").Content(Chr(0xE8BB))
+            .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(12)
+            .Width(32).Height(32).MinHeight(32).Padding("0")
+            .Background("Transparent").BorderThickness("0").Cursor("Hand")
+            .Foreground("{DynamicResource TextMain}")
+        scroll := g.Add("ScrollViewer").Grid_Row(1).VerticalScrollBarVisibility("Auto").Margin("10,0,10,0")
+        scroll.Add("StackPanel").Name("StatusPopItems")
+        foot := g.Add("Grid").Grid_Row(2).Margin("12,0,12,0")
+        foot.Cols("*", "Auto")
+        foot.Add("TextBlock").Name("StatusPopSummary").VerticalAlignment("Center")
+            .Foreground("{DynamicResource TextSub}").TextTrimming("CharacterEllipsis")
+        foot.Add("Button").Grid_Column(1).Name("StatusPopAction").Content(GetLang("清除通知"))
+            .Height(32).MinHeight(32).Padding("10,0").HorizontalAlignment("Right")
     }
 
     ; 底栏读数、资源明细、悬停与钉住都在引擎进程里（Plugins/AHK-XAML/lib/dep/src/StatusBarHost.cs）：
@@ -48,6 +88,8 @@
     _PushStatusCounters(*) {
         if (this.closed || !IsObject(this.ui))
             return
+        if (this.HasOwnProp("_statusPopOpen") && this._statusPopOpen)
+            this._RefreshStatusPop(true)
         active := 0
         for job in RmtDownloadManager.Snapshot()
             if (job.status == "queued" || job.status == "downloading")
@@ -60,8 +102,15 @@
 
         ; 宏标签随 Worker 启停变化，签名不变就不推，避免每秒一条 IPC。
         ; 载荷以 | 分项、= 分键值，标签里的同名字符会把结构拆坏，先替换掉。
+        labels := this._StatusMacroLabels()
+        runCount := labels.Count
+        if (runCount != (this.HasOwnProp("_statusRunSig") ? this._statusRunSig : -1)) {
+            this._statusRunSig := runCount
+            this.ui.Update("TxtStatusRun", "Text", GetLang("运行") " " runCount)
+            this.ui.Update("TxtStatusRun", "Foreground", runCount > 0 ? "{DynamicResource Accent}" : "{DynamicResource TextMain}")
+        }
         signature := ""
-        for pid, label in this._StatusMacroLabels() {
+        for pid, label in labels {
             if (signature != "")
                 signature .= "|"
             signature .= pid "=" StrReplace(StrReplace(label, "|", " "), "=", " ")
@@ -103,11 +152,219 @@
     }
 
     _OpenStatusDownloads(*) {
-        SetTimer(() => DownloadManagerGui.Open(), -1)
+        this._QueueStatusPop("download")
     }
 
     _OpenStatusNotifications(*) {
-        SetTimer(() => RmtNotifications.Open(), -1)
+        this._QueueStatusPop("notify")
+    }
+
+    _QueueStatusPop(mode) {
+        this._statusPopPending := mode
+        SetTimer(ObjBindMethod(this, "_FlushStatusPop"), -1)
+    }
+
+    _FlushStatusPop(*) {
+        mode := this.HasOwnProp("_statusPopPending") ? this._statusPopPending : ""
+        if (mode == "" || this.closed || !IsObject(this.ui))
+            return
+        if (this._statusPopOpen && this._statusPopMode == mode) {
+            this._CloseStatusPop()
+            return
+        }
+        this._statusPopMode := mode
+        this._statusPopOpen := true
+        this._statusPopSig := ""
+        this.ui.Update("StatusPopMask", "Visibility", "Visible")
+        this.ui.Update("StatusPop", "Visibility", "Visible")
+        this.ui.Update("StatusPopTitle", "Text", mode == "download" ? GetLang("下载") : GetLang("通知"))
+        this.ui.Update("StatusPopAction", "Content", mode == "download" ? GetLang("打开下载目录") : GetLang("清除通知"))
+        this._RefreshStatusPop(false)
+    }
+
+    _CloseStatusPop(*) {
+        this._statusPopOpen := false
+        this._statusPopMode := ""
+        this._statusPopSig := ""
+        SetTimer(ObjBindMethod(this, "_HideStatusPop"), -1)
+    }
+
+    _HideStatusPop(*) {
+        if (this._statusPopOpen || this.closed || !IsObject(this.ui))
+            return
+        this.ui.Update("StatusPop", "Visibility", "Collapsed")
+        this.ui.Update("StatusPopMask", "Visibility", "Collapsed")
+    }
+
+    _StatusPopAction(*) {
+        SetTimer(ObjBindMethod(this, "_RunStatusPopAction"), -1)
+    }
+
+    _RunStatusPopAction(*) {
+        if (!this._statusPopOpen)
+            return
+        if (this._statusPopMode == "download") {
+            DirCreate(RmtCacheDir() "\\Downloads")
+            Run('"' RmtCacheDir() '\\Downloads"')
+        } else {
+            RmtNotifications.Clear()
+            this._statusPopSig := ""
+            this._RefreshStatusPop(true)
+            this._PushStatusCounters()
+        }
+    }
+
+    _RefreshStatusPop(fromTimer := false) {
+        if (!this._statusPopOpen || this.closed || !IsObject(this.ui))
+            return
+        if (this._statusPopMode == "download")
+            this._RefreshStatusDownloads()
+        else
+            this._RefreshStatusNotifications()
+        if (!fromTimer)
+            this._PushStatusCounters()
+    }
+
+    _RefreshStatusDownloads() {
+        jobs := RmtDownloadManager.Snapshot()
+        signature := "download"
+        for job in jobs
+            signature .= "|" job.id "|" job.status "|" job.receivedBytes "|" job.error
+        if (signature == this._statusPopSig)
+            return
+        this._statusPopSig := signature
+        active := 0
+        for job in jobs
+            if (job.status == "queued" || job.status == "downloading")
+                active++
+        this.ui.Update("StatusPopSummary", "Text", Format(GetLang("共 {} 个下载任务，{} 个进行中"), jobs.Length, active))
+        updates := [{ControlName: "StatusPopItems", PropertyName: "ClearItems", Value: ""}]
+        this._statusPopJobs := []
+        if (!jobs.Length)
+            updates.Push({ControlName: "StatusPopItems", PropertyName: "AddXamlItem", Value: this._StatusPopEmptyXaml(GetLang("暂无下载"))})
+        for job in jobs {
+            this._statusPopJobs.Push(job.id)
+            updates.Push({ControlName: "StatusPopItems", PropertyName: "AddXamlItem", Value: this._StatusDownloadRowXaml(this._statusPopJobs.Length, job)})
+        }
+        this.ui.BatchUpdate(updates)
+        for index, job in jobs {
+            canCancel := job.status == "queued" || job.status == "downloading"
+            removeAction := canCancel ? "Cancel" : "Delete"
+            for action in ["Open", "Retry", removeAction]
+                this._Bind("StatusDl" action "_" index, "Click", this._StatusPopJob(index, action))
+        }
+    }
+
+    _RefreshStatusNotifications() {
+        entries := RmtNotifications.entries
+        signature := "notify|" entries.Length
+        loop entries.Length
+            signature .= "|" entries[A_Index].time "|" entries[A_Index].message
+        if (signature == this._statusPopSig)
+            return
+        this._statusPopSig := signature
+        this.ui.Update("StatusPopSummary", "Text", GetLang("通知") " " entries.Length)
+        updates := [{ControlName: "StatusPopItems", PropertyName: "ClearItems", Value: ""}]
+        if (!entries.Length)
+            updates.Push({ControlName: "StatusPopItems", PropertyName: "AddXamlItem", Value: this._StatusPopEmptyXaml(GetLang("暂无通知"))})
+        loop entries.Length {
+            entry := entries[entries.Length - A_Index + 1]
+            updates.Push({ControlName: "StatusPopItems", PropertyName: "AddXamlItem", Value: this._StatusNoticeRowXaml(entry)})
+        }
+        this.ui.BatchUpdate(updates)
+        RmtNotifications.MarkRead()
+    }
+
+    _StatusPopEmptyXaml(text) {
+        return '<TextBlock xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Text="' this._XmlEsc(text) '" Margin="4,8" Foreground="{DynamicResource TextSub}"/>'
+    }
+
+    _StatusNoticeRowXaml(entry) {
+        level := entry.level
+        if (level == "warn" || level == "warning")
+            level := GetLang("警告")
+        else if (level == "error")
+            level := GetLang("错误")
+        else if (level == "info")
+            level := GetLang("信息")
+        text := StrReplace(this._XmlEsc(entry.time "  " level "  " entry.message), "`n", "&#10;")
+        return '<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Margin="0,0,0,8" Padding="10,8" CornerRadius="4" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1">'
+            . '<TextBlock Text="' text '" TextWrapping="Wrap" Foreground="{DynamicResource TextMain}"/></Border>'
+    }
+
+    _StatusDownloadRowXaml(index, job) {
+        canCancel := job.status == "queued" || job.status == "downloading"
+        canRetry := job.status == "completed" || job.status == "failed" || job.status == "cancelled"
+        removeAction := canCancel ? "Cancel" : "Delete"
+        removeLabel := canCancel ? GetLang("取消") : GetLang("删除")
+        progress := ""
+        if (job.status == "downloading") {
+            got := Format("{:.1f} MB", job.receivedBytes / 1048576)
+            total := job.expectedBytes > 0 ? Format(" / {:.1f} MB", job.expectedBytes / 1048576) : ""
+            percent := job.expectedBytes > 0 ? Format("  {:.0f}%", Min(100, 100 * job.receivedBytes / job.expectedBytes)) : ""
+            progress := percent "  " got total
+        }
+        detail := this._StatusDownloadStatus(job) . progress
+        if (job.error != "")
+            detail .= "`n" job.error
+        detail := StrReplace(this._XmlEsc(detail), "`n", "&#10;")
+        return '<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Margin="0,0,0,8" Padding="10,8" CornerRadius="4" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1">'
+            . '<StackPanel><TextBlock Text="' this._XmlEsc(job.name) '" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextMain}"/>'
+            . '<TextBlock Text="' detail '" TextWrapping="Wrap" Margin="0,3,0,6" Foreground="{DynamicResource TextSub}"/>'
+            . '<StackPanel Orientation="Horizontal" HorizontalAlignment="Right">'
+            . '<Button Name="StatusDlOpen_' index '" Content="' this._XmlEsc(GetLang("打开目录")) '" Height="32" MinHeight="32" Padding="8,0" Margin="0,0,6,0"/>'
+            . '<Button Name="StatusDlRetry_' index '" Content="' this._XmlEsc(GetLang("重试")) '" IsEnabled="' (canRetry ? "True" : "False") '" Height="32" MinHeight="32" Padding="8,0" Margin="0,0,6,0"/>'
+            . '<Button Name="StatusDl' removeAction '_' index '" Content="' this._XmlEsc(removeLabel) '" Height="32" MinHeight="32" Padding="8,0"/>'
+            . '</StackPanel></StackPanel></Border>'
+    }
+
+    _StatusDownloadStatus(job) {
+        switch job.status {
+            case "queued": return GetLang("排队中")
+            case "downloading": return GetLang("下载中")
+            case "completed": return GetLang("已完成")
+            case "failed": return GetLang("失败")
+            case "cancelled": return GetLang("已取消")
+            default: return job.status
+        }
+    }
+
+    _StatusPopJob(index, action) {
+        return (state, ctrl, event) => this._QueueStatusPopJob(index, action)
+    }
+
+    _QueueStatusPopJob(index, action) {
+        this._statusPopJob := {index: index, action: action}
+        SetTimer(ObjBindMethod(this, "_RunStatusPopJob"), -1)
+    }
+
+    _RunStatusPopJob(*) {
+        job := this.HasOwnProp("_statusPopJob") ? this._statusPopJob : ""
+        this._statusPopJob := ""
+        if (!IsObject(job) || job.index < 1 || job.index > this._statusPopJobs.Length)
+            return
+        id := this._statusPopJobs[job.index]
+        if (job.action == "Open") {
+            if (RmtDownloadManager.jobs.Has(id)) {
+                SplitPath(RmtDownloadManager.jobs[id].targetPath, , &dir)
+                if (dir != "")
+                    Run('"' dir '"')
+            }
+        } else {
+            try {
+                if (job.action == "Cancel")
+                    RmtDownloadManager.Cancel(id)
+                else if (job.action == "Delete")
+                    RmtDownloadManager.Delete(id)
+                else if (job.action == "Retry")
+                    RmtDownloadManager.Retry(id)
+            } catch as error {
+                RmtDialog.Info(error.Message, GetLang("下载"), this.ui.wpfHwnd)
+            }
+        }
+        this._statusPopSig := ""
+        this._RefreshStatusPop(true)
+        this._PushStatusCounters()
     }
 
     ; 底栏指标：文字与饼图作为整体点击，选中时高亮并固定明细。

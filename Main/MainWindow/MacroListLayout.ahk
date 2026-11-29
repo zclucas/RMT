@@ -101,7 +101,7 @@
     ; 界面宏触发类型右侧的浮窗位置。虚拟列表里菜单宏触发类型可编辑，用该状态把按钮收起。
     _BuildFoldPosBtnXaml(t, f, vlMode) {
         tip := GetLang("浮窗位置")
-        icon := ' FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Margin="4,0,0,0" Content="&#xE713;" ToolTip="' tip '"'
+        icon := ' FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Margin="4,0,0,0" Content="&#xE713;" ToolTip="' tip '"'
         if (vlMode) {
             return '<Button Tag="FoldPos"' icon '>'
                 . '<Button.Style><Style TargetType="Button" BasedOn="{StaticResource RmtFoldToolBtn}">'
@@ -122,7 +122,7 @@
         ns := 'xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"'
         foldBg := fold.ForbidState ? "{DynamicResource ListRowForbidBg}" : "{DynamicResource FoldHeaderBg}"
         xaml := '<Border ' ns ' Name="FoldCard_' t '_' f '" CornerRadius="0" BorderThickness="0" BorderBrush="{DynamicResource OutlineStroke}" Background="' foldBg '" Margin="0" Padding="8,6,8,6" SnapsToDevicePixels="True" UseLayoutRounding="False">'
-            . '<StackPanel Name="FoldCardInner_' t '_' f '" Opacity="' (fold.ForbidState ? this._ForbidContentOpacity() : "1") '" VerticalAlignment="Center" TextElement.FontSize="' XAMLHost.FormatFontSize(XAMLHost.ScaleFontSize(11)) '">'
+            . '<StackPanel Name="FoldCardInner_' t '_' f '" Opacity="' (fold.ForbidState ? this._ForbidContentOpacity() : "1") '" VerticalAlignment="Center" TextElement.FontSize="' this._ListFs() '">'
             . this._BuildFoldDividerXaml(false, isFirst)
             . this._BuildFoldHeaderRowXaml(t, f, fold, false)
         if (isMenu || isUI) {
@@ -150,10 +150,11 @@
             gapCol := '<ColumnDefinition Width="' gap '"/>'
             lastCol := '<ColumnDefinition Width="*"/>'
         }
-        remarkGroupW := 24 + 6 + this._foldFieldW
-        frontGroupW := 20 + 6 + this._foldFrontW + 4 + 24 + 4 + 24
+        h := this._CtrlH()
+        remarkGroupW := h + 6 + this._foldFieldW
+        frontGroupW := 20 + 6 + this._foldFrontW + 4 + h + 4 + h
         ; 四个带右间距的按钮 + 最右侧删除按钮，防止删除被列宽裁掉。
-        toolbarW := 4 * (24 + 4) + 24
+        toolbarW := 4 * (h + 4) + h
         return '<ColumnDefinition Width="' remarkGroupW '"/>' gapCol
             . '<ColumnDefinition Width="' frontGroupW '"/>' gapCol
             . '<ColumnDefinition Width="' toolbarW '"/>' lastCol
@@ -177,25 +178,26 @@
     _BuildFoldCollapseBtnXaml(t, f, folded, vlMode) {
         iconStyle := ' Style="{StaticResource RmtIconBtn}"'
         if (vlMode) {
-            return '<Button Tag="FoldBtn" Width="24" MinHeight="24" Margin="0,0,6,0" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12">'
+            return '<Button Tag="FoldBtn" Width="' this._CtrlH() '" MinHeight="' this._CtrlH() '" Margin="0,0,6,0" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14">'
                 . '<Button.Style><Style TargetType="Button" BasedOn="{StaticResource RmtIconBtn}">'
                 . '<Setter Property="Content" Value="&#xE70D;"/>'
                 . '<Style.Triggers><DataTrigger Binding="{Binding Folded}" Value="True"><Setter Property="Content" Value="&#xE76C;"/></DataTrigger></Style.Triggers>'
                 . '</Style></Button.Style></Button>'
         }
         foldGlyph := folded ? "&#xE76C;" : "&#xE70D;"
-        return '<Button Name="FoldBtn_' t '_' f '" Width="24" MinHeight="24" Margin="0,0,6,0"' iconStyle '>'
-            . '<TextBlock Name="FoldGlyph_' t '_' f '" Text="' foldGlyph '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"/>'
+        return '<Button Name="FoldBtn_' t '_' f '" Width="' this._CtrlH() '" MinHeight="' this._CtrlH() '" Margin="0,0,6,0"' iconStyle '>'
+            . '<TextBlock Name="FoldGlyph_' t '_' f '" Text="' foldGlyph '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center"/>'
             . '</Button>'
     }
 
     ; 模块头专用样式：输入框左内边距与占位符对齐；工具按钮悬停跟主题色
     _BuildFoldRowStyles() {
-        foldFs := XAMLHost.FormatFontSize(XAMLHost.ScaleFontSize(11))
+        foldFs := this._ListFs()
+        h := this._CtrlH()
         fieldBox := '<Style x:Key="RmtFoldFieldBox" TargetType="TextBox">'
             . '<Setter Property="FontSize" Value="' foldFs '"/>'
-            . '<Setter Property="MinHeight" Value="24"/>'
-            . '<Setter Property="Height" Value="24"/>'
+            . '<Setter Property="MinHeight" Value="' h '"/>'
+            . '<Setter Property="Height" Value="' h '"/>'
             . '<Setter Property="Padding" Value="1,0,1,0"/>'
             . '<Setter Property="VerticalContentAlignment" Value="Center"/>'
             . '<Setter Property="TextAlignment" Value="Left"/>'
@@ -204,7 +206,7 @@
             . '<Setter Property="BorderBrush" Value="{DynamicResource InputStroke}"/>'
             . '<Setter Property="BorderThickness" Value="1"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox"><Grid UseLayoutRounding="False" ClipToBounds="False">'
-            . '<Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3" Margin="0,0,0,1"' this._BorderSnap() '>'
+            . '<Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4" Margin="0,0,0,1"' this._BorderSnap() '>'
             . '<ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="Stretch" HorizontalScrollBarVisibility="{TemplateBinding HorizontalScrollBarVisibility}" VerticalScrollBarVisibility="{TemplateBinding VerticalScrollBarVisibility}"/>'
             . '</Border></Grid></ControlTemplate></Setter.Value></Setter>'
             . '<Style.Triggers>'
@@ -238,7 +240,7 @@
             . '<Setter Property="BorderThickness" Value="0"/>'
             . '<Setter Property="Foreground" Value="{DynamicResource TextSub}"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
-            . '<Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="3" Width="22" Height="22">'
+            . '<Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4" Width="22" Height="22">'
             . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>'
             . '</Border>'
             . '<ControlTemplate.Triggers>'
@@ -264,7 +266,8 @@
             . '<Setter Property="Tag" Value="PassScroll"/>'
             . '</Style>'
         toolBtn := '<Style x:Key="RmtFoldToolBtn" TargetType="Button">'
-            . '<Setter Property="Width" Value="24"/><Setter Property="Height" Value="24"/><Setter Property="MinHeight" Value="24"/>'
+            . '<Setter Property="Width" Value="' h '"/><Setter Property="Height" Value="' h '"/><Setter Property="MinHeight" Value="' h '"/>'
+            . '<Setter Property="FontSize" Value="14"/>'
             . '<Setter Property="Padding" Value="0"/><Setter Property="Margin" Value="0,0,4,0"/>'
             . '<Setter Property="Cursor" Value="Hand"/>'
             . '<Setter Property="Background" Value="{DynamicResource ControlBg}"/>'
@@ -272,27 +275,27 @@
             . '<Setter Property="BorderThickness" Value="1"/>'
             . '<Setter Property="Foreground" Value="{DynamicResource TextMain}"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Grid UseLayoutRounding="False" ClipToBounds="False">'
-            . '<Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3" Margin="0,0,0,1"' this._BorderSnap() '>'
+            . '<Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4" Margin="0,0,0,1"' this._BorderSnap() '>'
             . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>'
             . '</Border></Grid>'
             . '<ControlTemplate.Triggers>' this._RmtBtnInteractionTriggers("Bd") MacroDebugToolbar.ActiveTrigger() '</ControlTemplate.Triggers>'
             . '</ControlTemplate></Setter.Value></Setter></Style>'
         primaryBtn := StrReplace(toolBtn, 'x:Key="RmtFoldToolBtn"', 'x:Key="RmtItemPrimaryBtn"')
-        primaryBtn := StrReplace(primaryBtn, 'Width" Value="24"', 'Width" Value="48"')
+        primaryBtn := StrReplace(primaryBtn, 'Width" Value="' h '"', 'Width" Value="48"')
         editBtn := StrReplace(toolBtn, 'x:Key="RmtFoldToolBtn"', 'x:Key="RmtItemEditBtn"')
-        editBtn := StrReplace(editBtn, 'Width" Value="24"', 'Width" Value="64"')
+        editBtn := StrReplace(editBtn, 'Width" Value="' h '"', 'Width" Value="64"')
         forbidBtn := '<Style x:Key="RmtFoldForbidBtn" TargetType="Button">'
-            . '<Setter Property="Width" Value="24"/><Setter Property="Height" Value="24"/><Setter Property="MinHeight" Value="24"/>'
+            . '<Setter Property="Width" Value="' h '"/><Setter Property="Height" Value="' h '"/><Setter Property="MinHeight" Value="' h '"/>'
             . '<Setter Property="Padding" Value="0"/><Setter Property="Margin" Value="0,0,4,0"/>'
             . '<Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>'
-            . '<Setter Property="FontSize" Value="12"/>'
+            . '<Setter Property="FontSize" Value="14"/>'
             . '<Setter Property="Cursor" Value="Hand"/>'
             . '<Setter Property="Background" Value="{DynamicResource ControlBg}"/>'
             . '<Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>'
             . '<Setter Property="BorderThickness" Value="1"/>'
             . '<Setter Property="Foreground" Value="{DynamicResource TextMain}"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Grid UseLayoutRounding="False" ClipToBounds="False">'
-            . '<Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3" Margin="0,0,0,1"' this._BorderSnap() '>'
+            . '<Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4" Margin="0,0,0,1"' this._BorderSnap() '>'
             . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>'
             . '</Border></Grid>'
             . '<ControlTemplate.Triggers>'
@@ -334,7 +337,7 @@
         itemForbid := StrReplace(forbidBtn, 'x:Key="RmtFoldForbidBtn"', 'x:Key="RmtItemForbidBtn"')
         itemForbid := StrReplace(itemForbid, 'Binding="{Binding FoldForbid}"', 'Binding="{Binding Forbid}"')
         itemFieldBtn := '<Style x:Key="RmtItemFieldBtn" TargetType="Button">'
-            . '<Setter Property="Height" Value="24"/><Setter Property="MinHeight" Value="24"/>'
+            . '<Setter Property="Height" Value="' h '"/><Setter Property="MinHeight" Value="' h '"/>'
             . '<Setter Property="Padding" Value="4,0"/>'
             . '<Setter Property="Cursor" Value="Hand"/>'
             . '<Setter Property="HorizontalContentAlignment" Value="Center"/>'
@@ -346,7 +349,7 @@
             . '<Setter Property="SnapsToDevicePixels" Value="False"/>'
             . '<Setter Property="UseLayoutRounding" Value="False"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Grid UseLayoutRounding="False" ClipToBounds="False">'
-            . '<Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3" Margin="0,0,0,1" Padding="{TemplateBinding Padding}"' this._BorderSnap() '>'
+            . '<Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4" Margin="0,0,0,1" Padding="{TemplateBinding Padding}"' this._BorderSnap() '>'
             . '<ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>'
             . '</Border></Grid>'
             . '<ControlTemplate.Triggers>' this._RmtBtnInteractionTriggers("Bd") '</ControlTemplate.Triggers>'
@@ -364,14 +367,15 @@
             . '<Setter Property="Background" Value="{DynamicResource ControlBg}"/>'
             . '<Setter Property="BorderBrush" Value="{DynamicResource InputStroke}"/>'
             . '<Setter Property="BorderThickness" Value="1"/>'
-            . '<Setter Property="MinHeight" Value="24"/><Setter Property="Height" Value="24"/>'
+            . '<Setter Property="MinHeight" Value="' h '"/><Setter Property="Height" Value="' h '"/>'
+            . '<Setter Property="FontSize" Value="' foldFs '"/>'
             . '<Setter Property="VerticalContentAlignment" Value="Center"/>'
             . '<Setter Property="Padding" Value="4,0,20,0"/>'
             . '<Setter Property="SnapsToDevicePixels" Value="False"/>'
             . '<Setter Property="UseLayoutRounding" Value="False"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBox">'
             . '<Grid UseLayoutRounding="False" ClipToBounds="False">'
-            . '<Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3" Margin="0,0,0,1"' this._BorderSnap() '/>'
+            . '<Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4" Margin="0,0,0,1"' this._BorderSnap() '/>'
             . '<ToggleButton Background="Transparent" BorderThickness="0" Focusable="False" ClickMode="Press" IsChecked="{Binding Path=IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">'
             . '<ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border Background="Transparent">'
             . '<Path Fill="{DynamicResource TextMain}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0" Data="M 0 0 L 4 4 L 8 0 Z"/>'
@@ -379,7 +383,7 @@
             . '<ContentPresenter x:Name="ContentSite" IsHitTestVisible="False" Content="{TemplateBinding SelectionBoxItem}" Margin="{TemplateBinding Padding}" VerticalAlignment="Center" HorizontalAlignment="Left"/>'
             . '<TextBox x:Name="PART_EditableTextBox" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Margin="{TemplateBinding Padding}" Focusable="True" Background="Transparent" Foreground="{TemplateBinding Foreground}" BorderThickness="0" Visibility="Hidden" IsReadOnly="{TemplateBinding IsReadOnly}"/>'
             . '<Popup x:Name="Popup" Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}" AllowsTransparency="True" Focusable="False" PopupAnimation="Slide">'
-            . '<Border x:Name="DropDownBorder" Background="{DynamicResource DropdownBg}" BorderThickness="1" BorderBrush="{DynamicResource ControlBorder}" CornerRadius="3" Margin="0,4,0,0" Width="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}" MaxHeight="350">'
+            . '<Border x:Name="DropDownBorder" Background="{DynamicResource DropdownBg}" BorderThickness="1" BorderBrush="{DynamicResource ControlBorder}" CornerRadius="4" Margin="0,4,0,0" Width="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}" MaxHeight="350">'
             . '<ScrollViewer Margin="0" SnapsToDevicePixels="True" Tag="ContainScroll"><StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained"/></ScrollViewer>'
             . '</Border></Popup></Grid>'
             . '<ControlTemplate.Triggers>'
@@ -478,7 +482,7 @@
 
     _BuildDragHandleXaml() {
         dot := '<Ellipse Width="3" Height="3" Fill="{DynamicResource TextSub}" Opacity="0.7" Margin="1"/>'
-        return '<Button Tag="DragHandle" Style="{StaticResource RmtIconBtn}" Width="22" MinHeight="24" ToolTip="' GetLang("拖拽调整顺序") '" VerticalAlignment="Center" HorizontalAlignment="Center" Cursor="Arrow">'
+        return '<Button Tag="DragHandle" Style="{StaticResource RmtIconBtn}" Width="28" MinHeight="' this._CtrlH() '" ToolTip="' GetLang("拖拽调整顺序") '" VerticalAlignment="Center" HorizontalAlignment="Center" Cursor="Arrow">'
             . '<UniformGrid Rows="3" Columns="2" Width="10" Height="14" IsHitTestVisible="False">'
             . dot dot dot dot dot dot
             . '</UniformGrid></Button>'
@@ -488,9 +492,13 @@
         return 38
     }
 
-    ; 24 DIP 在 100%、125%、150%、200% DPI 下均为整数物理像素。
+    ; 32 DIP 在 100%、125%、150%、200% DPI 下均为整数物理像素。
     _CtrlH() {
-        return 24
+        return 32
+    }
+
+    _ListFs() {
+        return XAMLHost.FormatFontSize(XAMLHost.ScaleFontSize(13))
     }
 
     _BorderSnap() {
@@ -512,7 +520,7 @@
         inner0 := 4 + this._ItemDragColW()
         colorW := 20
         seqW := 22
-        remarkW := (8 + 24 + 6 + this._foldFieldW) - inner0 - colorW - seqW
+        remarkW := (8 + this._CtrlH() + 6 + this._foldFieldW) - inner0 - colorW - seqW
         tkW := 125
         typeW := 82
         editCol := 68

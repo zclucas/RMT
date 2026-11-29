@@ -256,8 +256,8 @@
         titleHeight := XAMLHost.MacroTitleBarHeight()
 
         designWidth := 1400, designHeight := 867
+        ; 根内容铺满窗口。打开尺寸仍是 1400×867，拉伸和最大化只改变能放下的内容。
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(XAMLHost.MacroBodyFontSize())
-        main.Width(designWidth).Height(designHeight)
         main.Rows(titleHeight, "*")
 
         chrome := XAMLHost.AddMacroTitleBar(main, title)
