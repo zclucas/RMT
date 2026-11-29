@@ -155,7 +155,7 @@ class AiMacroEdit {
                     case "VariableArr": value := AiMacroEdit.VarName(value, field)
                     case "OperaTypeArr":
                         value := GetLangKey(String(value))
-                        if (!InStr("|数值|随机数值|字符|系统|时间|删除|", "|" value "|", true))
+                        if (!InStr("|赋值|数值|随机数值|字符|系统|时间|删除|", "|" value "|", true))
                             throw Error("未知的变量操作：" value)
                     case "MinVariableArr", "MaxVariableArr": value := AiMacroEdit.NumberOrVariable(value, field)
                     default: value := String(value)
