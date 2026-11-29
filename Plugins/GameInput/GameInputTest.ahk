@@ -6,7 +6,7 @@
 ; Live display of all connected gamepad inputs via GameInput API
 ; ============================================================
 
-#Include "../CLR.ahk"
+#Include "../CLR/CLR.ahk"
 
 ; GameInputGamepadButtons bitmask (from InputWeave.GameInput):
 ; Menu=1 View=2 A=4 B=8 X=16 Y=32
