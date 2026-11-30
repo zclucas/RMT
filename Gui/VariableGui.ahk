@@ -274,10 +274,13 @@ class VariableGui {
     _IconBtnXml(name, glyph, tip, vis := "Visible", col := "", margin := "") {
         colAttr := col != "" ? ' Grid.Column="' col '"' : ""
         marAttr := margin != "" ? ' Margin="' margin '"' : ""
+        ; 删除类图标用错误色，与新增等中性操作区分开。
+        isDanger := InStr(glyph, "E74D") ? true : false
+        fg := isDanger ? "{DynamicResource ErrorColor}" : "{DynamicResource TextMain}"
         return '<Button Name="' name '"' colAttr marAttr ' Width="22" Height="22" MinHeight="22" Padding="0" Cursor="Hand"'
             . ' FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Content="' glyph '"'
             . ' ToolTip="' this._EscapeXml(tip) '" Visibility="' vis '"'
-            . ' Foreground="{DynamicResource TextMain}" Background="{DynamicResource ControlBg}"'
+            . ' Foreground="' fg '" Background="{DynamicResource ControlBg}"'
             . ' BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1"'
             . ' HorizontalAlignment="Center" VerticalAlignment="Center">'
             . this._FlatBtnTemplate()

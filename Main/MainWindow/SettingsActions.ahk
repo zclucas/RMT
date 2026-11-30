@@ -26,6 +26,8 @@
         hits := 0
         u := []
         u.Push({ControlName: "SetSearchHint", PropertyName: "Visibility", Value: q == "" ? "Visible" : "Collapsed"})
+        ; 搜索时没有「当前页」的概念，底部的还原本页按钮一并隐藏。
+        u.Push({ControlName: "BtnSetPageReset", PropertyName: "Visibility", Value: q == "" ? "Visible" : "Collapsed"})
         for item in this._setSearchRows {
             hay := item.label
             if (item.HasProp("extra"))
@@ -273,6 +275,37 @@
             }
             try this.ui.Update("BtnSetReset_" mod.id, "Visibility", dirty ? "Visible" : "Collapsed")
         }
+    }
+
+    ; 左侧导航底部「还原本页」：把当前设置页内所有卡片恢复默认值。
+    ; 通过 _setSearchRows 的 page/card 反查该页有哪些卡片，再到 _setMods 里按 modId 找到字段。
+    OnSettingPageReset(state := "", ctrl := "", event := "") {
+        if (!IsObject(this._setSearchRows) || !IsObject(this._setMods))
+            return
+        pageId := (this.HasOwnProp("_settingPageId") && this._settingPageId != "") ? this._settingPageId : "behavior"
+        ; 该页涉及的卡片 id
+        pageCards := Map()
+        for item in this._setSearchRows {
+            if (item.HasProp("page") && item.page == pageId && item.HasProp("card") && item.card != "")
+                pageCards[item.card] := true
+        }
+        if (!pageCards.Count)
+            return
+        ; 卡片 → modId：_setCardMods 在卡片构建时登记
+        if (!this.HasOwnProp("_setCardMods") || !IsObject(this._setCardMods))
+            return
+        done := Map()
+        for cardId, _ in pageCards {
+            if (!this._setCardMods.Has(cardId))
+                continue
+            modId := this._setCardMods[cardId]
+            if (modId == "" || done.Has(modId))
+                continue
+            done[modId] := true
+            try this.OnSettingModuleReset(modId)
+        }
+        try this._RefreshAllSettingModules()
+        try this._RefreshSettingDirtyState()
     }
 
     OnSettingModuleReset(modId, state := "", ctrl := "", event := "") {
@@ -932,17 +965,6 @@
         this._SyncRestartField("BackImage")
     }
 
-    OnSettingHelpClick(name, state := "", ctrl := "", event := "") {
-        if (!this.HasProp("_setHelpMap") || !this._setHelpMap.Has(name))
-            return
-        item := this._setHelpMap[name]
-        if (item.HasProp("fn") && item.fn != "") {
-            item.fn()
-            return
-        }
-        RmtDialog.Info(item.text, item.title)
-    }
-
     OnCheckEdit(fieldName, state, ctrl, event) {
         MainSoftData.%fieldName% := this.ui.Query(ctrl) == "True"
         if (fieldName == "ShowL2dMascot") {
@@ -1072,7 +1094,8 @@
         if (!IsObject(this.ui))
             return
         this.ui.Update("LblJoyLtRtAsButton", "Text", this._JoyLtRtAsButtonLabel())
-        this.ui.Update("LblJoyLtRtAsButton_Desc", "Text", this._JoyLtRtAsButtonDesc())
+        ; 原描述是小字，现在改挂在问号提示上；手柄类型切换时同步刷新。
+        try this.ui.Update("BtnSetHelp_JoyLtRt", "ToolTip", this._JoyLtRtAsButtonDesc())
     }
 
     OnComboIndex(fieldName, state, ctrl, event) {

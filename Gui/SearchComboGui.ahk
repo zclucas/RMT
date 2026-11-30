@@ -480,7 +480,7 @@ class SearchComboGui {
             . ' Background="{DynamicResource ControlBg}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1"/>'
             . '<Button Name="' this._TN(n, "ImageClearBtn") '" Grid.Column="6" Width="28" Height="28" MinHeight="28" Padding="0" Cursor="Hand"'
             . ' FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="' fs '" Content="' Chr(0xE74D) '"'
-            . ' ToolTip="' GetLang("清除") '" Foreground="{DynamicResource TextMain}"'
+            . ' ToolTip="' GetLang("清除") '" Foreground="{DynamicResource ErrorColor}"'
             . ' Background="{DynamicResource ControlBg}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1"/>'
             . '</Grid>'
             . '<TextBlock Name="' this._TN(n, "ColorTipLabel") '" Grid.Row="3" Grid.Column="0" Text="' GetLang("搜索颜色：") '" VerticalAlignment="Center" HorizontalAlignment="Left" Foreground="{DynamicResource TextMain}" FontSize="' fs '"/>'

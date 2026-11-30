@@ -745,6 +745,21 @@ class CmdEditorForm {
             .Width(28).Height(26).MinHeight(26).Padding("0").Cursor("Hand").VerticalAlignment("Center")
     }
 
+    ; 删除/清空这类不可逆操作的图标按钮。
+    ; 用错误色前景 + 带错误色相的悬停底色，和普通图标按钮区分开，
+    ; 不必让用户先读 tooltip 才知道它会删东西。
+    ; 这里不用 X.Use("DangerIconBtn")：模板注册在某个 XAML_Generator 根实例上，
+    ; CmdEditorForm 拿到的是另一条生成链，取不到那个模板（Template not found）。
+    ; 直接注入局部样式，只影响当前按钮，不依赖全局模板表。
+    static DangerIconButton(parent, name, glyph, tip) {
+        btn := parent.Add("Button").Name(name).Content(Chr(glyph)).ToolTip(GetLang(tip))
+            .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(12)
+            .Width(28).Height(26).MinHeight(26).Padding("0").Cursor("Hand").VerticalAlignment("Center")
+            .Foreground("{DynamicResource ErrorColor}")
+        btn.InjectResources('<Style TargetType="Button"><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource DangerHoverBg}"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource DangerPressBg}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
+        return btn
+    }
+
     static Footer(parent) {
         buttons := parent.Add("StackPanel").Orientation("Horizontal").HorizontalAlignment("Center").Margin("0,8,0,0")
         AddCmdOkBtn(buttons)

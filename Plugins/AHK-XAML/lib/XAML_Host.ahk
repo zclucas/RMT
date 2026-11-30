@@ -889,11 +889,8 @@ class XAMLHost {
     }
 
     static CmdChromeBtnWidth() {
-        ; 指令窗会再乘 Viewbox；比宏指令 46 再收一档，避免看起来过宽
-        scale := XAMLHost.GetMainViewboxScale()
-        if (!IsNumber(scale) || scale < 1)
-            scale := 1
-        return Integer(Max(24, Round(38 / scale)))
+        ; 指令窗不再整页缩放；比宏指令的 46 再收一档，避免看起来过宽
+        return 38
     }
 
     static CmdTitleGlyphSize() {
@@ -1187,15 +1184,9 @@ class XAMLHost {
         return XAMLHost.PopupFontSize()
     }
 
-    ; 流式子窗不使用 Viewbox；把主窗显示倍率折算进声明字号，主题增量仍只应用一次。
+    ; 流式子窗不再整页缩放，这里只声明设计字号；主题增量随后由 ApplyFontSizeDelta 统一补上。
     static VisualFontSizeDeclared(extra := 0) {
-        theme := XAMLHost.GetThemeFontSize()
-        scale := XAMLHost.GetMainViewboxScale()
-        if (!IsNumber(scale) || scale <= 0)
-            scale := 1.0
-        base := XAMLHost.GetDesignFontSize()
-        delta := theme - base
-        return XAMLHost.FormatFontSize((theme + extra) * scale - delta)
+        return XAMLHost.FormatFontSize(XAMLHost.GetDesignFontSize() + extra)
     }
 
     static GetThemeFontSize() {
@@ -1248,11 +1239,6 @@ class XAMLHost {
             ; 未完成开窗的实例也入队，避免初始化期间切档留下旧倍率。
             try host.Update("Window", "ApplyUiScale", factor)
         }
-    }
-
-    ; 界面缩放只改字号和控件，不再按主窗口把子窗口整页放大。
-    static GetMainViewboxScale() {
-        return 1.0
     }
 
     ; 只看资源后的第一个内容根。内部 Grid 的 Width 不代表窗口已按设计稿钉尺寸。

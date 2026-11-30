@@ -120,7 +120,7 @@ class CustomInputGui {
                                 BorderBrush="{DynamicResource EditStroke}" BorderThickness="1" CornerRadius="6">
                             <Grid>
                                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                <Ellipse x:Name="RecordingDot" Width="7" Height="7" Fill="#E53935"
+                                <Ellipse x:Name="RecordingDot" Width="7" Height="7" Fill="{DynamicResource ErrorColor}"
                                          Stroke="White" StrokeThickness="1" Margin="0,2,2,0"
                                          HorizontalAlignment="Right" VerticalAlignment="Top"
                                          IsHitTestVisible="False" Visibility="Collapsed"/>

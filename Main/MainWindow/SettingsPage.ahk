@@ -1,4 +1,18 @@
 
+    ; 设置项问号的悬停提示：标题 + 可换行正文，限宽避免长说明铺成一条。
+    ; 用 ToolTip 元素而非纯字符串，才能塞多行 TextBlock（参考 ThanksPage 的同一写法）。
+    ; 标题与正文都用主题主文字色：Accent 在暗色主题下偏暗（蓝 #0A84FF 压在近黑底上），
+    ; TextMain 本身就是为高对比设计的，两种主题都够亮。标题靠加粗和字号区分层级。
+    _HelpTipXaml(title, text) {
+        ns := 'xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"'
+        body := this._XmlEsc(text)
+        head := title == "" ? "" : '<TextBlock Text="' this._XmlEsc(title) '" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource TextMain}" Margin="0,0,0,5"/>'
+        return '<ToolTip ' ns ' Placement="Mouse" HorizontalOffset="12" VerticalOffset="-8" Padding="11,9" Background="{DynamicResource ControlBg}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="1">'
+            . '<StackPanel MaxWidth="380">' head
+            . '<TextBlock Text="' body '" TextWrapping="Wrap" FontSize="12" LineHeight="19" Foreground="{DynamicResource TextMain}"/></StackPanel>'
+            . '</ToolTip>'
+    }
+
     _LabelRow(label, controlXaml) {
         ns := 'xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"'
         if (label == "")
@@ -110,6 +124,22 @@
         return StrSplit(StrReplace(text, "`r", ""), ["`n", "。", "；"])[1]
     }
 
+    ; 问号实际显示的完整说明（部分项由 OnClick*HelpBtn 生成多段文本）。
+    ; 搜索索引把它也算进去，这样输入说明里的词也能命中该行。
+    _SettingRowHelpText(helpText, title := "") {
+        if (helpText == "")
+            return ""
+        fn := this._settingHelpFns
+        if (IsObject(fn) && fn.Has(title)) {
+            try {
+                text := fn[title].Call()
+                if (text != "")
+                    return text
+            }
+        }
+        return helpText
+    }
+
     ; ============ 全局页：系统 / 宏 / 显示页签 / 界面 / AI 助手 ============
     BuildSettingTab() {
         ; §23 Panel_ 编号 = TableInfo 位置：表集合新增「网络宏」后 Setting 起顺延 +1，改按 Symbol 动态取位
@@ -136,9 +166,9 @@
             . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource EditHoverBg}"/></Trigger>'
             . '<Trigger Property="IsChecked" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource EditHoverBg}"/><Setter TargetName="Bar" Property="Visibility" Value="Visible"/><Setter Property="FontWeight" Value="Bold"/></Trigger>'
             . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
-        switchStyle := '<Style x:Key="SetSwitch" TargetType="CheckBox"><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="50"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Border x:Name="Track" Width="42" Height="24" CornerRadius="12" Background="{DynamicResource ControlBorder}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="1"><Grid><TextBlock x:Name="OffGlyph" Text="×" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextSub}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,7,1"/><Ellipse x:Name="Thumb" Width="18" Height="18" Fill="{DynamicResource ControlBg}" HorizontalAlignment="Left" Margin="2"/></Grid></Border><ContentPresenter Grid.Column="1" VerticalAlignment="Center"/></Grid><ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="Track" Property="Background" Value="{DynamicResource ActionBg}"/><Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/><Setter TargetName="OffGlyph" Property="Visibility" Value="Collapsed"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
+        switchStyle := '<Style x:Key="SetSwitch" TargetType="CheckBox"><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="50"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Border x:Name="Track" Width="42" Height="24" CornerRadius="{DynamicResource PillRadius}" Background="{DynamicResource ControlBorder}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="1"><Grid><TextBlock x:Name="OffGlyph" Text="×" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextSub}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,7,1"/><Ellipse x:Name="Thumb" Width="18" Height="18" Fill="{DynamicResource ControlBg}" HorizontalAlignment="Left" Margin="2"/></Grid></Border><ContentPresenter Grid.Column="1" VerticalAlignment="Center"/></Grid><ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="Track" Property="Background" Value="{DynamicResource ActionBg}"/><Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/><Setter TargetName="OffGlyph" Property="Visibility" Value="Collapsed"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
 
-        fieldStyles := '<Style TargetType="TextBox"><Setter Property="Height" Value="32"/><Setter Property="MinHeight" Value="32"/><Setter Property="Padding" Value="10,0"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Foreground" Value="{DynamicResource InputText}"/><Setter Property="Background" Value="{DynamicResource InputBg}"/><Setter Property="BorderBrush" Value="{DynamicResource InputStroke}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox"><Border CornerRadius="4" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"><ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"/></Border></ControlTemplate></Setter.Value></Setter></Style>'
+        fieldStyles := '<Style TargetType="TextBox"><Setter Property="Height" Value="32"/><Setter Property="MinHeight" Value="32"/><Setter Property="Padding" Value="10,0"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Foreground" Value="{DynamicResource InputText}"/><Setter Property="Background" Value="{DynamicResource InputBg}"/><Setter Property="BorderBrush" Value="{DynamicResource InputStroke}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox"><Border CornerRadius="{DynamicResource ControlRadius}" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"><ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"/></Border></ControlTemplate></Setter.Value></Setter></Style>'
             . '<Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="MinHeight" Value="32"/></Style>'
             . XamlTabOptionStyle()
 
@@ -147,9 +177,9 @@
         labelWidth := (MainSoftData.Lang == "简中" || MainSoftData.Lang == "繁體中文") ? 84 : 112
         rowLabelWidth := Round(Float(XAMLHost.ScaleFontSize(13)) * 8) + 8
         optionWidth := 180
-        fieldStyles .= '<sys:Double xmlns:sys="clr-namespace:System;assembly=mscorlib" x:Key="SetHintFontSize">'
-            . XAMLHost.FormatFontSize(XAMLHost.ScaleFontSizeRelative(10)) '</sys:Double>'
-        this._setHelpMap := Map()
+        ; 内容区宽度阈值：窄于 colMinW 时两列并排会挤，引擎据此改成单列。
+        colMinW := rowLabelWidth + 26 + optionWidth + 12 + 32 + 40
+        this._adaptiveSeq := 0
         this._setHelpSeq := 0
         helpFnByLabel := Map()
         helpFnByLabel[GetLang("多线程数")] := OnClickMutiThreadHelpBtn
@@ -162,51 +192,55 @@
         helpFnByLabel[GetLang("连续触发")] := OnClickContinuousTriggerHelpBtn
         helpFnByLabel[GetLang("宏手柄类型")] := OnClickMacroJoyTypeHelpBtn
         helpFnByLabel[GetLang("手柄映射")] := OnClickTriggerJoyTypeHelpBtn
-        dot(tip, title := "") {
+        ; 存到实例上，供 _SettingRowHelpText 取完整说明（搜索索引要用）。
+        this._settingHelpFns := helpFnByLabel
+        dot(tip, title := "", fixedName := "") {
             if (tip == "")
                 return ""
+            ; 问号只做悬停提示，点击不弹窗。文本优先用 helpFnByLabel 的多段说明（已改成返回字符串）；
+            ; 没有对应函数时用行内 tip。提示用可换行卡片，长说明不会撑成一条。
+            text := helpFnByLabel.Has(title) ? helpFnByLabel[title].Call() : tip
+            if (text == "")
+                text := tip
             this._setHelpSeq += 1
-            name := "BtnSetHelp_" this._setHelpSeq
-            this._setHelpMap[name] := {title: title != "" ? title : GetLang("说明"), text: tip, fn: helpFnByLabel.Has(title) ? helpFnByLabel[title] : ""}
-            return '<Button Grid.Column="4" Name="' name '" Content="?" Width="24" MinHeight="24" Padding="4,2" FontSize="11" FontWeight="Bold" HorizontalAlignment="Left" VerticalAlignment="Center" Cursor="Hand"/>'
+            name := fixedName != "" ? fixedName : "BtnSetHelp_" this._setHelpSeq
+            tipXaml := this._HelpTipXaml(title != "" ? title : GetLang("说明"), text)
+            ; 移入立即显示、停留时间长：InitialShowDelay / ShowDuration 是 ToolTipService 的
+            ; 附加属性，必须挂在被提示的控件（Button）上，写在 ToolTip 元素里不生效。
+            return '<Button Grid.Column="4" Name="' name '" Content="?" Width="24" MinHeight="24" Padding="4,2" FontSize="11" FontWeight="Bold" HorizontalAlignment="Left" VerticalAlignment="Center" Cursor="Help" ToolTipService.InitialShowDelay="0" ToolTipService.ShowDuration="600000"><Button.ToolTip>' tipXaml '</Button.ToolTip></Button>'
         }
-        afterHint(ctrl, hint, hintName := "") {
-            return {control: ctrl, hint: hint, name: hintName}
-        }
+
         restartBadge(name) {
-            return '<Border DockPanel.Dock="Left" Name="RestartBadge_' name '" Visibility="Collapsed" Background="#22F59E0B" BorderBrush="#99F59E0B" BorderThickness="1" CornerRadius="7" Padding="6,1" Margin="0,0,8,0" VerticalAlignment="Center"><TextBlock Text="' GetLang("需重启") '" Foreground="#FFF59E0B" FontSize="10" FontWeight="SemiBold"/></Border>'
+            return '<Border DockPanel.Dock="Left" Name="RestartBadge_' name '" Visibility="Collapsed" Background="{DynamicResource WarnBadgeBg}" BorderBrush="{DynamicResource WarnColor}" BorderThickness="1" CornerRadius="{DynamicResource BadgeRadius}" Padding="6,1" Margin="0,0,8,0" VerticalAlignment="Center"><TextBlock Text="' GetLang("需重启") '" Foreground="{DynamicResource WarnColor}" FontSize="10" FontWeight="SemiBold"/></Border>'
         }
-        row(label, ctrl, tip := "", lblName := "", help := "", icon := "") {
-            hint := "", hintName := ""
-            if (IsObject(ctrl)) {
-                hint := ctrl.hint, hintName := ctrl.name, ctrl := ctrl.control
-            }
+        row(label, ctrl, tip := "", lblName := "", help := "", icon := "", helpName := "") {
+            if (IsObject(ctrl))
+                ctrl := ctrl.control
             name := RegExMatch(ctrl, 'Name="([^"]+)"', &match) ? match[1] : ""
             if (name == "") {
                 this._setSearchSeq += 1
                 name := "anon" this._setSearchSeq
             }
             rowName := "SetRow_" name
-            if (tip != "") {
-                if (help == "")
-                    help := tip
-                if (hint == "")
-                    hint := this._SettingRowSummary(name, tip)
-            }
-            helpBtn := dot(help, label)
+            if (tip != "" && help == "")
+                help := tip
+            helpBtn := dot(help, label, helpName)
             if (icon == "")
                 icon := '<TextBlock Text="' this._SettingRowGlyph(name) '" FontFamily="' iconFont '" FontSize="14" FontWeight="Normal" Foreground="{DynamicResource TextMain}" HorizontalAlignment="Center" VerticalAlignment="Center"/>'
-            labelXaml := '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
-                . '<Grid Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False">' icon '</Grid>'
+            ; 图标容器按字号给尺寸：14 号图标字形宽度略大于 16，写死 16×16 会把左边缘裁掉
+            ; （缩放后更明显）。这里给 20×20 并允许字形完整绘制。
+            labelXaml := '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
+                . '<Grid Width="20" Height="20" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False">' icon '</Grid>'
                 . '<TextBlock Grid.Column="1"' (lblName == "" ? "" : ' Name="' lblName '"') ' Text="' this._XmlEsc(label) '" Margin="0,0,8,0" TextWrapping="Wrap" VerticalAlignment="Center" FontWeight="Normal" Foreground="{DynamicResource TextMain}" FontSize="13"/></Grid>'
-            hintAttr := (hintName == "" ? "" : ' Name="' hintName '"') ' Text="' this._XmlEsc(hint) '"'
             badge := name == "CmbFont" ? restartBadge("CmbFont") : ""
-            this._setSearchRows.Push({row: rowName, card: "", page: this._setSearchPage, label: label, extra: Trim(tip " " help)})
+            ; 搜索同时匹配标签、行内提示与问号里的完整说明，输入说明中的词也能找到该行。
+            this._setSearchRows.Push({row: rowName, card: "", page: this._setSearchPage, label: label
+                , extra: Trim(tip " " help " " this._SettingRowHelpText(help, label))})
             return '<Border Name="' rowName '" MinHeight="48" Padding="0,5" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="0,0,0,0.5"><Grid><Grid.ColumnDefinitions>'
-                . '<ColumnDefinition Width="' (rowLabelWidth + 24) '"/><ColumnDefinition Width="' optionWidth '"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/><ColumnDefinition Width="32"/></Grid.ColumnDefinitions>'
+                . '<ColumnDefinition Width="' (rowLabelWidth + 26) '"/><ColumnDefinition Width="' optionWidth '" MinWidth="120"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*" MinWidth="60"/><ColumnDefinition Width="32"/></Grid.ColumnDefinitions>'
                 . labelXaml
-                . '<Grid Grid.Column="1"' (hint == "" ? ' Grid.ColumnSpan="3"' : "") ' VerticalAlignment="Center">' ctrl '</Grid>'
-                . '<DockPanel Grid.Column="3" LastChildFill="True">' badge '<TextBlock' hintAttr ' FontSize="{DynamicResource SetHintFontSize}" Foreground="{DynamicResource TextSub}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0"/></DockPanel>'
+                . '<Grid Grid.Column="1" Grid.ColumnSpan="3" VerticalAlignment="Center">' ctrl '</Grid>'
+                . '<DockPanel Grid.Column="3" LastChildFill="True">' badge '</DockPanel>'
                 . helpBtn '</Grid></Border>'
         }
         tog(label, name, val, tip := "") {
@@ -242,8 +276,11 @@
                 descriptionsHelp := ""
                 for k, description in descriptions
                     descriptionsHelp .= (k == 1 ? "" : "`n") items[k] "：" GetLang(description)
-                ctrl := afterHint(ctrl, "{Binding SelectedItem.ToolTip, ElementName=" name "}")
-                return row(label, ctrl, tip, , descriptionsHelp)
+                ; 原来靠 afterHint 把「当前选中项说明」显示成行内小字；小字已移除，
+                ; 这里把全部选项说明并入问号提示，信息不再丢失。
+                if (tip != "")
+                    descriptionsHelp := tip "`n`n" descriptionsHelp
+                return row(label, ctrl, descriptionsHelp)
             }
             return row(label, ctrl, tip)
         }
@@ -251,12 +288,13 @@
             escaped := this._XmlEsc(String(val))
             if (SubStr(escaped, 1, 1) == "{")
                 escaped := "{}" escaped
-            return row(label, '<TextBox Name="' name '" Text="' escaped '" Height="32" MinHeight="32" Padding="10,0" VerticalContentAlignment="Center" FontSize="12" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>', tip)
+            return row(label, '<TextBox Name="' name '" Text="' escaped '" Width="' optionWidth '" HorizontalAlignment="Left" Height="32" MinHeight="32" Style="{StaticResource RmtSingleLineTextBox}" VerticalContentAlignment="Center" FontSize="12" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>', tip)
         }
         num(label, name, val, tip := "", help := "", singleLineStyle := false) {
-            style := singleLineStyle ? ' Style="{StaticResource RmtSingleLineTextBox}"' : ""
-            padding := singleLineStyle ? "" : ' Padding="10,0" TextAlignment="Center"'
-            return row(label, '<TextBox Name="' name '" Text="' this._XmlEsc(String(val)) '" Height="32" MinHeight="32"' padding style ' VerticalContentAlignment="Center" FontSize="12" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>', tip, , help)
+            ; 统一走 RmtSingleLineTextBox：它自带与下拉框对齐的内边距。
+            ; 之前 default 分支又写 Padding="10,0"，会和该样式叠加成 20，
+            ; 文字被右推、左侧看着像被挡住。singleLineStyle 参数保留只为兼容旧调用。
+            return row(label, '<TextBox Name="' name '" Text="' this._XmlEsc(String(val)) '" Width="' optionWidth '" HorizontalAlignment="Left" Height="32" MinHeight="32" Style="{StaticResource RmtSingleLineTextBox}" VerticalContentAlignment="Center" FontSize="12" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>', tip, , help)
         }
         sld(label, name, valName, val, mn, mx, tk, tip := "") {
             return row(label, '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="9"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Slider Name="' name '" Height="28" Minimum="' mn '" Maximum="' mx '" Value="' val '" TickFrequency="' tk '" IsSnapToTickEnabled="True" VerticalAlignment="Center" Cursor="Hand"/>'
@@ -265,6 +303,10 @@
         card(title, glyph, body, margin := "0", headerRight := "", modId := "") {
             this._setCardSeq += 1
             cardId := "SetCard_" this._setCardSeq
+            ; 登记卡片与模块的对应关系，「还原本页」按页反查模块时要用。
+            if (!this.HasOwnProp("_setCardMods") || !IsObject(this._setCardMods))
+                this._setCardMods := Map()
+            this._setCardMods[cardId] := modId
             for item in this._setSearchRows
                 if (item.card == "" && InStr(body, 'Name="' item.row '"')) {
                     item.card := cardId
@@ -275,15 +317,28 @@
             g := glyph == "" ? "" : '<TextBlock Text="' glyph '" FontFamily="' iconFont '" Foreground="{DynamicResource TitleBarForeground}" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Center"/>'
             if (modId != "")
                 headerRight := '<Button Name="BtnSetReset_' modId '" Content="&#xE72C;" FontFamily="' iconFont '" FontSize="12" Width="22" Height="22" MinHeight="22" Padding="0" Margin="0,0,2,0" VerticalAlignment="Center" Cursor="Hand" ToolTip="' this._XmlEsc(GetLang("重置")) '" Visibility="Collapsed" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource TextSub}"/>' headerRight
-            return '<Border Name="' cardId '" Margin="' margin '" Background="{DynamicResource ControlBg}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="1" CornerRadius="10" Padding="0">'
+            ; 卡片间距统一由布局控制：外边距只保留左右，上下恒为 0，底边固定 10。
+            ; 之前把调用方传的「上边距」原样带上（有些卡传了 0,10,0,0），
+            ; 导致同一列里有的卡上方多 10、有的没有，看起来像卡片顶部没对齐。
+            parts := StrSplit(margin == "" ? "0" : margin, ",")
+            mLeft := parts.Length >= 1 ? Trim(parts[1]) : "0"
+            mRight := parts.Length >= 3 ? Trim(parts[3]) : "0"
+            cardGap := mLeft ",0," mRight ",10"
+            return '<Border Name="' cardId '" Margin="' cardGap '" Background="{DynamicResource ControlBg}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="1" CornerRadius="{DynamicResource CardRadius}" Padding="0">'
                 . '<Grid><Grid.RowDefinitions><RowDefinition Height="30"/><RowDefinition Height="*"/></Grid.RowDefinitions>'
-                . '<Border Background="{DynamicResource TitleBarColor}" CornerRadius="10,10,0,0" Padding="10,0"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel Orientation="Horizontal" VerticalAlignment="Center">' g '<TextBlock Text="' this._XmlEsc(title) '" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource TitleBarForeground}" VerticalAlignment="Center"/></StackPanel><StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">' headerRight '</StackPanel></Grid></Border>'
+                . '<Border Background="{DynamicResource TitleBarColor}" CornerRadius="{DynamicResource CardHeaderRadius}" Padding="10,0"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel Orientation="Horizontal" VerticalAlignment="Center">' g '<TextBlock Text="' this._XmlEsc(title) '" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource TitleBarForeground}" VerticalAlignment="Center"/></StackPanel><StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">' headerRight '</StackPanel></Grid></Border>'
                 . '<StackPanel Grid.Row="1" Margin="15,6,15,3">' body '</StackPanel></Grid></Border>'
         }
         twoCol(l, r) {
-            ; 左右两列各自垂直堆叠，互不卡行高，避免中间断层。整行模块（如主题颜色）放在 twoCol 外面。
-            return '<Grid VerticalAlignment="Top"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><StackPanel Grid.Column="0" VerticalAlignment="Top">' l '</StackPanel><StackPanel Grid.Column="2" VerticalAlignment="Top">' r '</StackPanel></Grid>'
+            ; AHK 只把两组卡片按原顺序拼进去，不做任何布局计算。
+            ; 分几列、每张卡进哪列，全部由引擎按实际渲染高度决定
+            ; （见引擎的 AdaptiveColumns）。这样避免在 AHK 里切字符串、算高度。
+            return '<Grid Name="SetAdaptive_' (this._adaptiveSeq += 1) '" VerticalAlignment="Top" HorizontalAlignment="Stretch"'
+                . ' MinWidth="' colMinW '">'
+                . '<Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
+                . l . r '</Grid>'
         }
+
         navItem(id, glyph, text, checked := false) {
             return '<RadioButton Name="SetNav_' id '" GroupName="SetNav" Style="{StaticResource SetNavItem}"' (checked ? ' IsChecked="True"' : '') '><DockPanel Margin="12,0,8,0"><TextBlock DockPanel.Dock="Left" Text="' glyph '" FontFamily="' iconFont '" FontSize="14" Foreground="{DynamicResource TextMain}" Margin="0,0,9,0" VerticalAlignment="Center"/><Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" VerticalAlignment="Center"><TextBlock Name="SetNavText_' id '" Text="' this._XmlEsc(text) '" FontSize="13"/></Viewbox></DockPanel></RadioButton>'
         }
@@ -318,7 +373,7 @@
                 . card(GetLang("显示页签"), "&#xE7C4;", tabsBody, "0,10,0,0", restartBadge("Tabs"), "tabs")
                 . card(GetLang("手柄"), "&#xE7FC;", cmb(GetLang("手柄映射"), "CmbTriggerJoyType", ["Xbox", "PS5"], MainSoftData.TriggerJoyType)
                     . cmb(GetLang("宏手柄类型"), "CmbJoyType", ["Xbox", "PS5"], MainSoftData.JoyType)
-                    . row(this._JoyLtRtAsButtonLabel(), afterHint(ltRtSwitch, this._JoyLtRtAsButtonDesc(), "LblJoyLtRtAsButton_Desc"), "", "LblJoyLtRtAsButton"), "0,10,0,0", "", "joy")
+                    . row(this._JoyLtRtAsButtonLabel(), ltRtSwitch, this._JoyLtRtAsButtonDesc(), "LblJoyLtRtAsButton", "", "", "BtnSetHelp_JoyLtRt"), "0,10,0,0", "", "joy")
                 , card(GetLang("通用"), "&#xE713;", cmb(GetLang("截图工具"), "CmbScreenShot", GetLangArr(["微软截图", "RMT截图", "SC截图"]), MainSoftData.ScreenShotType, false, ""
                         , ["调用 Windows 自带截图工具。", "内置框选截图，支持边缘吸附。", "支持标注、马赛克和贴图。"], 132)
                     . cmb(GetLang("OCR类型"), "CmbOCRType", ["RapidOCR", "Tesseract OCR"], MainSoftData.OCRTypeValue, false, ""
@@ -341,9 +396,14 @@
         ; ---------- 页：宏 ----------
         this._setSearchPage := "macro"
         floatOff := "`n`n" GetLang("填 0 时不浮动。")
-        audioRows := row(GetLang("开始音效"), '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="58"/></Grid.ColumnDefinitions><TextBox Name="StartTipAudioCon" Text="' this._XmlEsc(MainSoftData.StartTipAudio) '" Padding="5,0"/><Button Grid.Column="1" Name="BtnStartTipBrowse" Content="' GetLang("浏览") '" Margin="6,0,0,0" Padding="4,0"/></Grid>')
-            . row(GetLang("结束音效"), '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="58"/></Grid.ColumnDefinitions><TextBox Name="EndTipAudioCon" Text="' this._XmlEsc(MainSoftData.EndTipAudio) '" Padding="5,0"/><Button Grid.Column="1" Name="BtnEndTipBrowse" Content="' GetLang("浏览") '" Margin="6,0,0,0" Padding="4,0"/></Grid>')
-            . row(GetLang("终止音效"), '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="58"/></Grid.ColumnDefinitions><TextBox Name="StopTipAudioCon" Text="' this._XmlEsc(MainSoftData.StopTipAudio) '" Padding="5,0"/><Button Grid.Column="1" Name="BtnStopTipBrowse" Content="' GetLang("浏览") '" Margin="6,0,0,0" Padding="4,0"/></Grid>')
+        ; 路径类输入框宽度固定，长路径显示不全；悬停显示完整内容。
+        ; ToolTip 绑定到 TextBox 自身的 Text，用户改路径后提示也跟着变。
+        selfTip := ' ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"'
+        ; 路径框统一用单行样式；宽度固定，长路径靠上面的 selfTip 悬停看全。
+        pathBoxAttr := ' Style="{StaticResource RmtSingleLineTextBox}" Width="' optionWidth '" HorizontalAlignment="Left"'
+        audioRows := row(GetLang("开始音效"), '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="' optionWidth '"/><ColumnDefinition Width="58"/></Grid.ColumnDefinitions><TextBox Name="StartTipAudioCon"' selfTip pathBoxAttr ' Text="' this._XmlEsc(MainSoftData.StartTipAudio) '"/><Button Grid.Column="1" Name="BtnStartTipBrowse" Content="' GetLang("浏览") '" Margin="6,0,0,0" Padding="4,0"/></Grid>')
+            . row(GetLang("结束音效"), '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="' optionWidth '"/><ColumnDefinition Width="58"/></Grid.ColumnDefinitions><TextBox Name="EndTipAudioCon"' selfTip pathBoxAttr ' Text="' this._XmlEsc(MainSoftData.EndTipAudio) '"/><Button Grid.Column="1" Name="BtnEndTipBrowse" Content="' GetLang("浏览") '" Margin="6,0,0,0" Padding="4,0"/></Grid>')
+            . row(GetLang("终止音效"), '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="' optionWidth '"/><ColumnDefinition Width="58"/></Grid.ColumnDefinitions><TextBox Name="StopTipAudioCon"' selfTip pathBoxAttr ' Text="' this._XmlEsc(MainSoftData.StopTipAudio) '"/><Button Grid.Column="1" Name="BtnStopTipBrowse" Content="' GetLang("浏览") '" Margin="6,0,0,0" Padding="4,0"/></Grid>')
         macroPage := page("macro", twoCol(
                 card(GetLang("通用"), "&#xE8D4;", tog(GetLang("仅前台运行宏"), "ChkForeground", MainSoftData.CheckForeground, GetLang("窗口不匹配则终止运行的宏"))
                     . tog(GetLang("自动松开修饰键"), "ChkAutoLoosen", MainSoftData.AutoLoosenModifier, GetLang("组合键触发前先松开修饰键"))
@@ -375,7 +435,7 @@
                 . tog(GetLang("长按多次录制"), "HoldMutiCon", MainSoftData.RecordHoldMuti, GetLang("按住时连续录制"))
                 . tog(GetLang("结束自动添加按键松开"), "AutoLoosenCon", MainSoftData.RecordAutoLoosen, GetLang("录制结束后补充松开指令")), "0", "", "recCommon")
             . card(GetLang("背景录制"), "&#xEF1F;", tog(GetLang("开启背景录制"), "BackgroundTogCon", MainSoftData.RecordBackground, GetLang("录制时将正常操作转换为后台指令"))
-                . row(GetLang("绑定窗口"), '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="58"/></Grid.ColumnDefinitions><TextBox Name="BackgroundWinCon" Text="' (SubStr(this._XmlEsc(String(MainSoftData.RecordBackgroundWin)), 1, 1) == "{" ? "{}" : "") this._XmlEsc(String(MainSoftData.RecordBackgroundWin)) '" Padding="5,0"/><Button Grid.Column="1" Name="BtnBgWinEdit" Content="' GetLang("编辑") '" Margin="6,0,0,0" Padding="4,0"/></Grid>', GetLang("目标窗口标识（如标题/类名/进程/句柄）")), "0,10,0,0", "", "recBg")
+                . row(GetLang("绑定窗口"), '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="' optionWidth '"/><ColumnDefinition Width="58"/></Grid.ColumnDefinitions><TextBox Name="BackgroundWinCon"' selfTip pathBoxAttr ' Text="' (SubStr(this._XmlEsc(String(MainSoftData.RecordBackgroundWin)), 1, 1) == "{" ? "{}" : "") this._XmlEsc(String(MainSoftData.RecordBackgroundWin)) '"/><Button Grid.Column="1" Name="BtnBgWinEdit" Content="' GetLang("编辑") '" Margin="6,0,0,0" Padding="4,0"/></Grid>', GetLang("目标窗口标识（如标题/类名/进程/句柄）")), "0,10,0,0", "", "recBg")
             . card(GetLang("键盘"), "&#xE765;", tog(GetLang("键盘录制"), "KeyboardTogCon", MainSoftData.RecordKeyboard, GetLang("记录键盘操作")), "0,10,0,0", "", "recKey")
             , card(GetLang("鼠标"), "&#xE962;", tog(GetLang("鼠标录制"), "MouseTogCon", MainSoftData.RecordMouse, GetLang("记录鼠标操作"))
                 . cmb(GetLang("鼠标轨迹"), "MouseTrailModeCon", GetLangArr(["不录制", "关键点位", "关键点相对位移", "全量"]), MainSoftData.RecordMouseTrail, true)
@@ -453,7 +513,7 @@
             , card(GetLang("日志与错误"), "&#xE81C;", row(GetLang("日志级别"), logLevelButtons, , , logLevelHelp)
                 . tog(GetLang("警告气泡"), "ChkLogWarnBubble", MainSoftData.LogWarnBubble, GetLang("宏运行警告通过托盘气泡提醒"))
                 . tog(GetLang("错误中心"), "ChkLogErrorBadge", MainSoftData.LogErrorBadge, GetLang("汇总宏运行错误，便于集中查看"))
-                . row(GetLang("日志文件路径"), '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBox Name="CmdTipLogPathCon" Padding="2,0" Text="' this._XmlEsc(CMDLogPathDisplay(MainSoftData.CMDLogFilePath)) '"/><Button Name="BtnCmdTipBrowse" Grid.Column="1" Content="' GetLang("浏览") ' ↗" Width="76" Height="32" Margin="8,0,0,0" Padding="6,0"/></Grid>'
+                . row(GetLang("日志文件路径"), '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="' optionWidth '"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBox Name="CmdTipLogPathCon"' selfTip pathBoxAttr ' Text="' this._XmlEsc(CMDLogPathDisplay(MainSoftData.CMDLogFilePath)) '"/><Button Name="BtnCmdTipBrowse" Grid.Column="1" Content="' GetLang("浏览") ' ↗" Width="76" Height="32" Margin="8,0,0,0" Padding="6,0"/></Grid>'
                     , GetLang("这是指令显示输出到文件时使用的路径。") "`n" GetLang("默认是软件所在目录下的 Log。把整个 RMT 文件夹换个位置后，会自动改到新目录，不用重新选择。"))
                 . cmb(GetLang("自动清理时间"), "CmdTipAutoClearCon", GetLangArr(["从不", "每天", "每周"]), MainSoftData.CMDLogAutoClear, true
                     , GetLang("仅清理指令显示日志文件。") "`n" GetLang("每天清理当天之前的文件；每周清理本周之前的文件。"))
@@ -511,17 +571,55 @@
                 break
             }
         }
-        paletteBody := '<UniformGrid Columns="3">'
+        ; 主题颜色格子：按用途分组显示（背景 / 文字 / 控件 / 状态），
+        ; 每组前一行小标题，组内用 UniformGrid 等分格子。
+        ; 列数交给引擎按可用宽度调（AdaptiveUniform），宽屏 3 列、窄屏 2 或 1 列。
+        ; 槽位按 Group 分组渲染，颜色项增删只需改 ColorDefs，这里不用动。
+        ; 所有分组放进同一个共享尺寸作用域：标签列（SharedSizeGroup="PaletteLabel"）
+        ; 跨组取统一宽度，各组的色值框与色块才会左右对齐。
+        ; 之前每组各自是一个作用域，标签长度不同的组之间就错开了。
+        paletteBody := '<StackPanel Grid.IsSharedSizeScope="True">'
+        paletteGroups := []
+        paletteByGroup := Map()
         for slot, cd in AppThemeUtil.ColorDefs {
-            col := tcMap.Has(cd.Key) ? tcMap[cd.Key] : "#FF000000"
-            paletteBody .= '<Grid Margin="0,4,16,4"><Grid.ColumnDefinitions><ColumnDefinition Width="' (labelWidth + 24) '"/><ColumnDefinition Width="*"/><ColumnDefinition Width="35"/></Grid.ColumnDefinitions><Grid VerticalAlignment="Center"><Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Grid Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False"><TextBlock Text="&#xE790;" FontFamily="' iconFont '" FontSize="14" FontWeight="Normal" Foreground="{DynamicResource TextMain}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid><TextBlock Grid.Column="1" Text="' this._XmlEsc(GetLang("颜色") " " slot) '" VerticalAlignment="Center" FontSize="13" FontWeight="Normal" Foreground="{DynamicResource TextMain}"/></Grid><TextBox Grid.Column="1" Name="PaletteText_' slot '" Text="' this._XmlEsc(col) '" IsReadOnly="True" Padding="7,0"/><Border Grid.Column="2" Name="PalettePreview_' slot '" Width="28" Height="28" CornerRadius="4" HorizontalAlignment="Right" Background="' this._XmlEsc(col) '" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1" Cursor="Arrow"/></Grid>'
+            grp := cd.HasProp("Group") && cd.Group != "" ? cd.Group : GetLang("其他")
+            if (!paletteByGroup.Has(grp)) {
+                paletteByGroup[grp] := []
+                paletteGroups.Push(grp)
+            }
+            paletteByGroup[grp].Push({slot: slot, def: cd})
         }
-        paletteBody .= '</UniformGrid>'
+        paletteIdx := 0
+        for grp in paletteGroups {
+            paletteIdx += 1
+            ; 组标题：第一组不加上间距，后续组留 12；标题用次要色小字，不抢内容
+            topMargin := paletteIdx == 1 ? "0" : "14"
+            paletteBody .= '<TextBlock Text="' this._XmlEsc(grp) '" FontSize="12" FontWeight="SemiBold"'
+                . ' Foreground="{DynamicResource TextSub}" Margin="0,' topMargin ',0,2"/>'
+            paletteBody .= '<UniformGrid Name="SetPaletteGrid_' paletteIdx '" Columns="3">'
+            for item in paletteByGroup[grp] {
+                cd := item.def
+                slot := item.slot
+                col := tcMap.Has(cd.Key) ? tcMap[cd.Key] : "#FF000000"
+                slotName := GetLang(cd.Label)
+                usesTip := ""
+                if (cd.HasProp("Uses") && cd.Uses.Length) {
+                    useList := ""
+                    for i, use in cd.Uses
+                        useList .= (i == 1 ? "" : GetLang("、")) GetLang(use)
+                    usesTip := GetLang("用途：") useList
+                }
+                tipAttr := usesTip == "" ? "" : ' ToolTip="' this._XmlEsc(usesTip) '"'
+                paletteBody .= '<Grid Margin="0,4,12,4"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="PaletteLabel"/><ColumnDefinition Width="*"/><ColumnDefinition Width="35"/></Grid.ColumnDefinitions><Grid VerticalAlignment="Center"' tipAttr '><Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Grid Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False"><TextBlock Text="&#xE790;" FontFamily="' iconFont '" FontSize="14" FontWeight="Normal" Foreground="{DynamicResource TextMain}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid><TextBlock Grid.Column="1" Text="' this._XmlEsc(slotName) '" VerticalAlignment="Center" FontSize="13" FontWeight="Normal" Foreground="{DynamicResource TextMain}"/></Grid><TextBox Grid.Column="1" Name="PaletteText_' slot '" Text="' this._XmlEsc(col) '" IsReadOnly="True" Padding="7,0"/><Border Grid.Column="2" Name="PalettePreview_' slot '" Width="28" Height="28" CornerRadius="{DynamicResource ControlRadius}" HorizontalAlignment="Right" Background="' this._XmlEsc(col) '" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1" Cursor="Arrow"/></Grid>'
+            }
+            paletteBody .= '</UniformGrid>'
+        }
+        paletteBody .= '</StackPanel>'
         this._setSearchPage := "appearance"
         themePage := page("appearance"
             , twoCol(
-                card(GetLang("主题方案"), "&#xE790;", cmb(GetLang("选择主题"), "ThemePresetCon", themeNames, themeIdx, true)
-                    . '<TextBlock Text="' this._XmlEsc(GetLang("选「自定义」后色块可点击取色；主题颜色修改后立即生效并保存。")) '" FontSize="11" Foreground="{DynamicResource TextSub}" Margin="0,8,0,0" TextWrapping="Wrap"/>', "0", "", "theme")
+                card(GetLang("主题方案"), "&#xE790;", cmb(GetLang("选择主题"), "ThemePresetCon", themeNames, themeIdx, true
+                    , GetLang("选「自定义」后色块可点击取色；主题颜色修改后立即生效并保存。")), "0", "", "theme")
                 , card(GetLang("字体"), "&#xE8D2;", appearanceBody, "0", "", "font")
             )
             . card(GetLang("主题颜色"), "&#xE790;", paletteBody, "0,10,0,0", "", "palette")
@@ -551,7 +649,7 @@
                         , ["只能读取文件和配置。", "写入仅限软件目录。", "读写不限路径，可执行命令和脚本。"], 132)
                     . cmb(GetLang("指令审批"), "AiApprovalCon", aiApprovalNames, MainSoftData.AiApprovalMode, false)
                     . tog(GetLang("MCP优先"),"AiMcpEnabledCon",MainSoftData.AiMcpEnabled,GetLang("配置生成优先MCP，失败改用原生指令；旧服务暂停时保持关闭。"))
-                    . row(GetLang("MCP程序"),'<TextBox Name="AiMcpServerPathCon" Style="{StaticResource RmtSingleLineTextBox}" Text="' this._XmlEsc(MainSoftData.AiMcpServerPath) '"/>',GetLang("留空使用软件自带MCP；可指定修复后的服务程序。")), "0", "", "aiPerm")
+                    . row(GetLang("MCP程序"),'<TextBox Name="AiMcpServerPathCon"' selfTip ' Style="{StaticResource RmtSingleLineTextBox}" Width="' optionWidth '" HorizontalAlignment="Left" Text="' this._XmlEsc(MainSoftData.AiMcpServerPath) '"/>',GetLang("留空使用软件自带MCP；可指定修复后的服务程序。")), "0", "", "aiPerm")
             )
         )
 
@@ -561,17 +659,44 @@
         for ni, nd in navDefs
             navAll .= navItem(nd[1], nd[2], GetLang(nd[3]) (this._settingDirty.Has(nd[1]) ? " *" : ""), ni == 1)
         pagesAll := behaviorPage . macroPage . recordPage . triggerPage . hotkeyPage . themePage . aiPage . logPage
+        ; 左侧导航底部「还原本页」：把当前设置页的字段恢复默认值。
+        ; 搜索时隐藏（那时所有页混在一起，没有「当前页」的概念）。
+        resetNavBtn := '<Button Name="BtnSetPageReset" Content="' this._XmlEsc(GetLang("还原本页")) '" Margin="10,10,10,12" Height="32" MinHeight="32" HorizontalAlignment="Stretch" Cursor="Hand" Visibility="Visible" Background="{DynamicResource ControlBg}" Foreground="{DynamicResource TextMain}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="1">'
+            . '<Button.ToolTip><ToolTip Placement="Mouse" HorizontalOffset="12" VerticalOffset="-8" Padding="11,9" Background="{DynamicResource ControlBg}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="1">'
+            . '<TextBlock MaxWidth="320" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextMain}" Text="' this._XmlEsc(GetLang("把当前设置页的所有项恢复为默认值，不影响其它页。")) '"/>'
+            . '</ToolTip></Button.ToolTip></Button>'
         Add('<Grid ' ns '><Grid.Resources>' navStyle . switchStyle . fieldStyles '</Grid.Resources>'
             . '<Grid.ColumnDefinitions><ColumnDefinition Width="153"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
-            . '<Border BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="0,0,1,0" SnapsToDevicePixels="True"><StackPanel>' navAll . '</StackPanel></Border>'
+            . '<Border BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="0,0,1,0" SnapsToDevicePixels="True"><Grid><Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>'
+            . '<ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>' navAll . '</StackPanel></ScrollViewer>'
+            . '<StackPanel Grid.Row="1">' resetNavBtn '</StackPanel></Grid></Border>'
             . '<Grid Grid.Column="1"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>'
-            . '<Grid Margin="14,8,14,4"><TextBox Name="SetSearch"/>'
-            . '<TextBlock Name="SetSearchHint" Text="' this._XmlEsc(GetLang("搜索设置")) '" IsHitTestVisible="False" Margin="12,0,8,0" VerticalAlignment="Center" Foreground="{DynamicResource TextSub}"/></Grid>'
-            . '<TextBlock Grid.Row="1" Name="SetSearchEmpty" Visibility="Collapsed" Text="' this._XmlEsc(GetLang("没有匹配的设置")) '" Margin="18,4,14,0" Foreground="{DynamicResource TextSub}"/>'
+            ; 搜索框与内容区左右对齐：内容区左缘 = ScrollViewer 的 5 + page() 的 14 = 19。
+            ; 右侧要让出滚动条的宽度（约 17），否则搜索框会比内容区右缘多出一截。
+            ; 占位提示的左边距按 RmtSingleLineTextBox 的内边距（1.5）对齐，避免压住输入文字。
+            ; 与其它输入框一致，显式绑定主题色：RmtSingleLineTextBox 只定义内边距，
+            ; 不改色，不写这些属性就会用引擎内置的默认配色，不跟随主题。
+            . '<Grid Margin="19,8,31,4"><TextBox Name="SetSearch" Style="{StaticResource RmtSingleLineTextBox}" VerticalContentAlignment="Center" FontSize="12" Height="32" MinHeight="32" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>'
+            . '<TextBlock Name="SetSearchHint" Text="' this._XmlEsc(GetLang("搜索设置")) '" IsHitTestVisible="False" Margin="6,0,8,0" VerticalAlignment="Center" Foreground="{DynamicResource TextSub}"/></Grid>'
+            . '<TextBlock Grid.Row="1" Name="SetSearchEmpty" Visibility="Collapsed" Text="' this._XmlEsc(GetLang("没有匹配的设置")) '" Margin="23,4,31,0" Foreground="{DynamicResource TextSub}"/>'
             . '<ScrollViewer Grid.Row="2" Margin="5,0,0,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>' pagesAll . '</StackPanel></ScrollViewer>'
             . '</Grid></Grid>')
 
+        ; 两列布局交给引擎自适应：宽度够就并排，窄了自动改单列。
+        ; 上限传 0 表示不限制，内容区横向铺满。
+        loop this._adaptiveSeq
+            ; 参数：最小列宽|列间距|最多列数|未用。列数上限放到 3，
+            ; 宽屏可以排三列，窄屏（掌机）自动降到 2 列或 1 列。
+            this.ui.Update("SetAdaptive_" A_Index, "AdaptiveColumns", colMinW "|18|3|0")
+        ; 主题颜色格子的列数同样按宽度自适应：每格至少 230 才放得下语义标签 + 9 位色值，
+        ; 宽屏最多 3 列。窄屏（掌机）会降到 2 列或 1 列。
+        ; 主题颜色每组一个 UniformGrid，按宽度自适应列数（宽屏 3 列、窄屏减少）。
+        ; 组数由 ColorDefs 的 Group 决定，这里按 paletteIdx 逐个启用。
+        loop paletteIdx
+            this.ui.Update("SetPaletteGrid_" A_Index, "AdaptiveUniform", "230|3")
+
         ; ---- 事件 ----
+        this._Bind("BtnSetPageReset", "Click", ObjBindMethod(this, "OnSettingPageReset"))
         this._Bind("EditHoldFloat", "LostFocus", ObjBindMethod(this, "OnIntEdit", "HoldFloat"))
         this._Bind("EditPreIntervalFloat", "LostFocus", ObjBindMethod(this, "OnIntEdit", "PreIntervalFloat"))
         this._Bind("EditIntervalFloat", "LostFocus", ObjBindMethod(this, "OnIntEdit", "IntervalFloat"))
@@ -640,10 +765,6 @@
         for hg in hotkeyGroups
             for hd in hg.defs
                 this._Bind("BtnEdit_" hd.f, "Click", ObjBindMethod(this, "OnSettingEditHotkey", hd.f, hd.t))
-        if (this.HasProp("_setHelpMap")) {
-            for helpName, _ in this._setHelpMap
-                this._Bind(helpName, "Click", ObjBindMethod(this, "OnSettingHelpClick", helpName))
-        }
 
         ; ---- 设置中心：日志 ----
         for level in logLevels

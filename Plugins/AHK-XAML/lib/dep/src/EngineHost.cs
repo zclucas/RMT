@@ -25,8 +25,8 @@ public partial class AhkWpfEngine
     string winId; IntPtr ahkHwnd; string[] tracked; Window win;
     RmtFirstFrame firstFrame;
     bool waitForInitialUpdates;
-    // XAML 里写的 WindowChrome.CaptionHeight（设计尺寸）。窗口标题栏热区是窗口 DIP，不跟着
-    // 根内容 Viewbox 缩放，必须按当前缩放比换算，否则内容缩小后热区会压到标题栏下方的控件上。
+    // XAML 里写的 WindowChrome.CaptionHeight（设计尺寸）。窗口标题栏热区是窗口 DIP，不随界面
+    // 缩放变化，必须按当前缩放比换算，否则字号放大后热区会压到标题栏下方的控件上。
     double _chromeCaptionDesign = -1;
     // 系统阴影补丁的尺寸签名。拖动时位置在变、尺寸不变，签名相同就不再打 DWM。
     string _systemShadowSig;
@@ -506,8 +506,8 @@ public partial class AhkWpfEngine
             xamlContent = null;
             xamlBytes = null;
 
-            // Viewbox construction and resource scaling are shared with the file/BAML path
-            // in PrepareWindowUiScale, after owner assignment and before the first Show.
+            // 界面缩放、资源换算与首帧计时都在 PrepareWindowUiScale 里，
+            // 位于 owner 赋值之后、第一次 Show 之前。
         }
         catch (XamlParseException ex)
         {
@@ -566,7 +566,7 @@ public partial class AhkWpfEngine
         {
             SendToAhkAsync("EVENT|" + winId + "|Window|StateChanged|" + win.WindowState.ToString() + "\n");
             UpdateSnapState(win);
-            OnWindowStateChangedForViewbox();
+            OnWindowStateChanged();
         };
         // 激活/失活必须异步回 AHK：AHK 侧 WinActivate 走 SetForegroundWindow，前台切换会同步等
         // 目标窗口处理 WM_ACTIVATE；此刻再用同步 SendMessage 把事件塞回 AHK，而 AHK 正卡在
@@ -580,13 +580,12 @@ public partial class AhkWpfEngine
             SendToAhkAsync("EVENT|" + winId + "|Window|Deactivated\n");
         };
         win.LocationChanged += (s, e) => UpdateSnapState(win);
-        win.SizeChanged += (s, e) => { UpdateSnapState(win); FillViewboxIfLetterboxed(); SyncChromeCaption(); };
+        win.SizeChanged += (s, e) => { UpdateSnapState(win); SyncChromeCaption(); RmtTabRowLines.Scan(win); };
 
         win.Loaded += (s, e) =>
         {
             IntPtr hwndVal = new WindowInteropHelper(win).Handle;
             HwndSource.FromHwnd(hwndVal).AddHook(WndProc);
-            FillViewboxViewport();
             SyncChromeCaption();
             // Async: 避免 CREATE_WINDOW 的 SendMessage 与 LoadedHwnd 回调互相嵌套死锁
             SendToAhkAsync("EVENT|" + winId + "|Window|LoadedHwnd|" + hwndVal.ToString() + "\n");
@@ -594,6 +593,8 @@ public partial class AhkWpfEngine
             InheritWindowIconAndTitle(win, ownerHwndStr);
             // 输入限制（Tag="NumOnly" 等）在视觉树建好后一次挂完，主程序只写声明
             AttachInputMasks(win);
+            // 换行页签的行横线覆盖层也要等视觉树成型后才找得到
+            RmtTabRowLines.Scan(win);
             DumpState("Window", "Loaded");
 #if ENABLE_WEBVIEW
             InitializeWebView2IfPresent(win);
@@ -1143,7 +1144,7 @@ public partial class AhkWpfEngine
         {
             SendToAhkAsync("EVENT|" + winId + "|Window|StateChanged|" + win.WindowState.ToString() + "\n");
             UpdateSnapState(win);
-            OnWindowStateChangedForViewbox();
+            OnWindowStateChanged();
         };
         // 激活/失活必须异步回 AHK：AHK 侧 WinActivate 走 SetForegroundWindow，前台切换会同步等
         // 目标窗口处理 WM_ACTIVATE；此刻再用同步 SendMessage 把事件塞回 AHK，而 AHK 正卡在
@@ -1157,13 +1158,12 @@ public partial class AhkWpfEngine
             SendToAhkAsync("EVENT|" + winId + "|Window|Deactivated\n");
         };
         win.LocationChanged += (s, e) => UpdateSnapState(win);
-        win.SizeChanged += (s, e) => { UpdateSnapState(win); FillViewboxIfLetterboxed(); SyncChromeCaption(); };
+        win.SizeChanged += (s, e) => { UpdateSnapState(win); SyncChromeCaption(); RmtTabRowLines.Scan(win); };
 
         win.Loaded += (s, e) =>
         {
             IntPtr hwnd = new WindowInteropHelper(win).Handle;
             HwndSource.FromHwnd(hwnd).AddHook(WndProc);
-            FillViewboxViewport();
             SyncChromeCaption();
             // Async: 避免 CREATE_WINDOW 的 SendMessage 与 LoadedHwnd 回调互相嵌套死锁
             SendToAhkAsync("EVENT|" + winId + "|Window|LoadedHwnd|" + hwnd.ToString() + "\n");
@@ -1171,6 +1171,8 @@ public partial class AhkWpfEngine
             InheritWindowIconAndTitle(win, ownerHwndStr);
             // 输入限制（Tag="NumOnly" 等）在视觉树建好后一次挂完，主程序只写声明
             AttachInputMasks(win);
+            // 换行页签的行横线覆盖层也要等视觉树成型后才找得到
+            RmtTabRowLines.Scan(win);
             DumpState("Window", "Loaded");
 #if ENABLE_WEBVIEW
             InitializeWebView2IfPresent(win);
@@ -1321,12 +1323,11 @@ public partial class AhkWpfEngine
     // Keep the unconstrained normal size separate from the last applied (possibly clamped)
     // size. Multiplying the latter on each preset change permanently shrinks large dialogs.
     bool _uiScalePrepared, _uiScaleReady, _uiScaleBusy, _uiScaleFluid;
-    bool _viewboxFilledForMax, _viewboxSavedSizeToContentSet, _viewboxReassertingMax, _viewboxDidReassertMax;
-    SizeToContent _viewboxSavedSizeToContent;
+    bool _maxSavedSizeToContentSet;
+    SizeToContent _maxSavedSizeToContent;
     double _uiScaleFactor = 1, _uiScaleVisual = 1;
-    double _uiScaleBaseWidth, _uiScaleBaseHeight, _uiScaleLastWidth, _uiScaleLastHeight;
+    double _uiScaleBaseWidth, _uiScaleBaseHeight;
     double _uiScaleMinWidth, _uiScaleMinHeight, _uiScaleMaxWidth, _uiScaleMaxHeight;
-    double _viewboxDesignW, _viewboxDesignH;
     Transform _uiScaleOriginalTransform;
 
     private static bool IsUiScalePreset(double value)
@@ -1345,13 +1346,11 @@ public partial class AhkWpfEngine
         if (_uiScalePrepared || win == null) return;
         _uiScalePrepared = true;
         EnsureUiScalePopupHooks();
-        RmtTabRowLines.Ensure();
         bool skip = SkipUiScale();
         var root = win.Content as FrameworkElement;
         if (root == null) return;
         _uiScaleFluid = win.Resources["RmtFluidDialogLayout"] is bool && (bool)win.Resources["RmtFluidDialogLayout"];
-        // 窗口大小只由打开尺寸、拉伸和最大化决定。界面缩放改字号和控件，不再用根 Viewbox 把整页铺满窗口。
-        EnsureUiMetricHooks();
+        // 窗口大小只由打开尺寸、拖边拉伸和最大化决定；界面缩放只改字号与控件尺寸。
         if (skip) return;
         _uiScaleReady = true;
         _uiScaleOriginalTransform = root.LayoutTransform;
@@ -1379,13 +1378,11 @@ public partial class AhkWpfEngine
                 && previousState == WindowState.Normal && win.IsLoaded && win.WindowState != WindowState.Normal)
             {
                 Rect restore = win.RestoreBounds;
-                if (restore.Width > 1 && Math.Abs(restore.Width - _uiScaleLastWidth) > 2)
+                if (restore.Width > 1)
                     _uiScaleBaseWidth = restore.Width / _uiScaleFactor;
-                if (restore.Height > 1 && Math.Abs(restore.Height - _uiScaleLastHeight) > 2)
+                if (restore.Height > 1)
                     _uiScaleBaseHeight = restore.Height / _uiScaleFactor;
             }
-            // Viewport fill is owned by OnWindowStateChangedForViewbox so it can wait for
-            // the maximized HWND size instead of retargeting against the restore Viewbox.
         };
     }
 
@@ -1438,65 +1435,32 @@ public partial class AhkWpfEngine
         return SystemParameters.WorkArea;
     }
 
-    private void RetargetUiScaleContent(double visualScale)
-    {
-        var box = win.Content as Viewbox;
-        var child = box == null ? null : box.Child as FrameworkElement;
-        if (child == null) return;
-        double chromeW, chromeH;
-        RmtCommonStyles.GetWindowChromeInset(win, out chromeW, out chromeH);
-        // Width/Height are restore bounds while maximized, not the displayed viewport.
-        double width = win.WindowState == WindowState.Maximized && win.ActualWidth > 1
-            ? win.ActualWidth : win.Width - chromeW;
-        double height = win.WindowState == WindowState.Maximized && win.ActualHeight > 1
-            ? win.ActualHeight : win.Height - chromeH;
-        if (!(width > 1)) width = box.ActualWidth;
-        if (!(height > 1)) height = box.ActualHeight;
-        Thickness margin = child.Margin;
-        if (width > 1) child.Width = Math.Max(1, width / visualScale - margin.Left - margin.Right);
-        bool autoHeight = win.SizeToContent == SizeToContent.Height || win.SizeToContent == SizeToContent.WidthAndHeight;
-        if (height > 1 && (!autoHeight || win.WindowState == WindowState.Maximized))
-            child.Height = Math.Max(1, height / visualScale - margin.Top - margin.Bottom);
-        else if (autoHeight) child.Height = double.NaN;
-        box.HorizontalAlignment = HorizontalAlignment.Stretch;
-        box.VerticalAlignment = VerticalAlignment.Stretch;
-        win.UpdateLayout();
-    }
-
     private sealed class UiMetricBase
     {
         public double Font = double.NaN, H = double.NaN, MinH = double.NaN, MaxH = double.NaN;
         public double W = double.NaN, MinW = double.NaN, Track = double.NaN, PadL = double.NaN;
         public Thickness Pad;
     }
-    private static bool _uiMetricHooks;
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<DependencyObject, UiMetricBase> _uiMetricBases
         = new System.Runtime.CompilerServices.ConditionalWeakTable<DependencyObject, UiMetricBase>();
-
-    private static void EnsureUiMetricHooks()
-    {
-        if (_uiMetricHooks) return;
-        _uiMetricHooks = true;
-        EventManager.RegisterClassHandler(typeof(FrameworkElement), FrameworkElement.LoadedEvent,
-            new RoutedEventHandler((sender, args) =>
-            {
-                var fe = sender as FrameworkElement;
-                if (fe == null || fe is ToolTip || fe is ContextMenu) return;
-                var owner = Window.GetWindow(fe);
-                if (owner == null || owner.Resources["RmtUiScale"] == null) return;
-                object raw = owner.Resources["RmtUiScale"];
-                if (!(raw is double)) return;
-                double factor = (double)raw;
-                if (!(factor > 0) || Math.Abs(factor - 1) < 0.001) return;
-                ApplyUiMetricElement(fe, factor);
-            }), false);
-    }
 
     private void ApplyUiMetrics(double factor)
     {
         ApplyUiMetricElement(win, factor);
         WalkLogicalTree(win, node => ApplyUiMetricElement(node, factor));
         WalkVisualTree(win, node => ApplyUiMetricElement(node, factor));
+    }
+
+    // 动态注入的元素（AddXamlItem / InsertXamlItem）插入后单独缩放一次。
+    // 界面缩放只有「遍历」这一个通道：窗口加载时整树走一遍，注入后对新增子树再走一遍。
+    internal void ApplyUiMetricsTo(FrameworkElement element)
+    {
+        if (element == null || !_uiScaleReady || win == null) return;
+        double factor = _uiScaleFactor;
+        if (!(factor > 0) || Math.Abs(factor - 1) < 0.001) return;
+        ApplyUiMetricElement(element, factor);
+        WalkLogicalTree(element, node => ApplyUiMetricElement(node, factor));
+        WalkVisualTree(element, node => ApplyUiMetricElement(node, factor));
     }
 
     private static bool UiMetricSkipBox(FrameworkElement fe)
@@ -1519,17 +1483,16 @@ public partial class AhkWpfEngine
         if (fe is ToolTip || fe is ContextMenu) return;
         ApplyUiMetricFont(fe, factor);
         if (fe is Window || UiMetricSkipBox(fe)) return;
-        bool panel = fe is Panel;
         ApplyUiMetricLength(fe, FrameworkElement.HeightProperty, factor, 96, true);
         ApplyUiMetricLength(fe, FrameworkElement.MinHeightProperty, factor, 96, false);
         ApplyUiMetricLength(fe, FrameworkElement.MaxHeightProperty, factor, 96, false);
-        if (!panel)
-        {
-            double maxW = fe is Border ? 48 : 160;
-            ApplyUiMetricLength(fe, FrameworkElement.WidthProperty, factor, maxW, true);
-            ApplyUiMetricLength(fe, FrameworkElement.MinWidthProperty, factor, maxW, false);
-            ApplyUiMetricPadding(fe, factor);
-        }
+        // 宽度对所有元素一视同仁：面板若声明了绝对值宽度（如图标容器的 Grid 16×16）
+        // 同样要缩放，否则高度变大、宽度不变，图标会被横向压扁。
+        // 拉伸容器（Width=* / Auto / 绑定）不是数值，ApplyUiMetricLength 内部会跳过。
+        double maxW = fe is Border ? 48 : 160;
+        ApplyUiMetricLength(fe, FrameworkElement.WidthProperty, factor, maxW, true);
+        ApplyUiMetricLength(fe, FrameworkElement.MinWidthProperty, factor, maxW, false);
+        ApplyUiMetricPadding(fe, factor);
         var grid = fe as Grid;
         if (grid == null) return;
         foreach (var rd in grid.RowDefinitions) ApplyUiMetricTrack(rd, factor, true);
@@ -1666,11 +1629,9 @@ public partial class AhkWpfEngine
     {
         if (!_uiScaleReady || _uiScaleBusy || win == null || !win.IsLoaded || win.WindowState != WindowState.Normal) return;
         win.UpdateLayout();
-        // Only a genuine resize since our last application replaces the unclipped baseline.
-        if (win.ActualWidth > 1 && Math.Abs(win.ActualWidth - _uiScaleLastWidth) > 2)
-            _uiScaleBaseWidth = win.ActualWidth / _uiScaleFactor;
-        if (win.ActualHeight > 1 && Math.Abs(win.ActualHeight - _uiScaleLastHeight) > 2)
-            _uiScaleBaseHeight = win.ActualHeight / _uiScaleFactor;
+        // 界面缩放不再改窗口尺寸，未缩放基准始终等于当前尺寸除以倍率。
+        if (win.ActualWidth > 1) _uiScaleBaseWidth = win.ActualWidth / _uiScaleFactor;
+        if (win.ActualHeight > 1) _uiScaleBaseHeight = win.ActualHeight / _uiScaleFactor;
     }
 
     private double GetUiBaseDimension(bool width)
@@ -1688,8 +1649,7 @@ public partial class AhkWpfEngine
     {
         if (win == null) return 1;
         win.UpdateLayout();
-        var box = win.Content as Viewbox;
-        var root = box == null ? win.Content as FrameworkElement : box.Child as FrameworkElement;
+        var root = win.Content as FrameworkElement;
         double actual = UiScaleElementVisualScale(root);
         return actual > 0 ? actual : _uiScaleVisual;
     }
@@ -1730,7 +1690,7 @@ public partial class AhkWpfEngine
         _uiScalePopupHooks = true;
         // Unlike Loaded class handlers, these routed opening events are raised without
         // per-instance Loaded flags. Only disconnected surfaces need compensation:
-        // Popup/ComboBox inside a Viewbox already receive WPF's native whole-tree scale.
+        // Popup/ComboBox already inherit the font and control sizes of their owner window.
         EventManager.RegisterClassHandler(typeof(ToolTip), ToolTip.OpenedEvent,
             new RoutedEventHandler((sender, args) => ScaleUiPopup((ToolTip)sender)), true);
         EventManager.RegisterClassHandler(typeof(ContextMenu), ContextMenu.OpenedEvent,
@@ -1796,7 +1756,6 @@ public partial class AhkWpfEngine
         }
     }
 
-    bool _fillViewboxBusy;
     private void PrepareMaximizedLayoutConstraints()
     {
         if (win == null) return;
@@ -1806,10 +1765,10 @@ public partial class AhkWpfEngine
             win.MaxHeight = double.PositiveInfinity;
         }
         catch { }
-        if (!_viewboxSavedSizeToContentSet)
+        if (!_maxSavedSizeToContentSet)
         {
-            _viewboxSavedSizeToContent = win.SizeToContent;
-            _viewboxSavedSizeToContentSet = true;
+            _maxSavedSizeToContent = win.SizeToContent;
+            _maxSavedSizeToContentSet = true;
         }
         // Width/Height/Left/Top while maximized rewrite the restore rectangle.
         // That is what pinned SizeToContent windows at the work-area origin (top-left).
@@ -1832,17 +1791,16 @@ public partial class AhkWpfEngine
 
     private void RestoreMaximizedLayoutConstraints()
     {
-        if (win == null || !_viewboxSavedSizeToContentSet) return;
+        if (win == null || !_maxSavedSizeToContentSet) return;
         try
         {
-            SizeToContent saved = _viewboxSavedSizeToContent;
+            SizeToContent saved = _maxSavedSizeToContent;
             win.SizeToContent = saved;
             if (saved == SizeToContent.Height || saved == SizeToContent.WidthAndHeight)
                 win.Height = double.NaN;
         }
         catch { }
-        _viewboxSavedSizeToContentSet = false;
-        _viewboxDidReassertMax = false;
+        _maxSavedSizeToContentSet = false;
     }
 
     private void ToggleMaximized()
@@ -1877,135 +1835,20 @@ public partial class AhkWpfEngine
         win.WindowState = WindowState.Normal;
     }
 
-    private void OnWindowStateChangedForViewbox()
+    private void OnWindowStateChanged()
     {
         if (win == null || win.WindowState == WindowState.Minimized) return;
-        // Viewbox windows restore SizeToContent after the child is reset to design size.
-        if (win.WindowState != WindowState.Maximized && !(win.Content is Viewbox))
+        // 最大化时 SizeToContent 被改成 Manual 才铺满工作区，退回普通态要还原。
+        if (win.WindowState != WindowState.Maximized)
             RestoreMaximizedLayoutConstraints();
         win.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Render, new Action(() =>
         {
             if (win == null || win.WindowState == WindowState.Minimized) return;
-            FillViewboxViewport();
             SyncChromeCaption();
         }));
     }
 
-    private void FillViewboxIfLetterboxed()
-    {
-        if (win == null || win.WindowState == WindowState.Minimized) return;
-        if (win.WindowState != WindowState.Maximized && !ViewboxWouldLetterbox()) return;
-        FillViewboxViewport();
-    }
-
-    private bool ViewboxWouldLetterbox()
-    {
-        var box = win.Content as Viewbox;
-        var child = box == null ? null : box.Child as FrameworkElement;
-        if (box == null || child == null) return false;
-        double hostW = box.ActualWidth, hostH = box.ActualHeight;
-        double childW = child.ActualWidth > 1 ? child.ActualWidth : child.Width;
-        double childH = child.ActualHeight > 1 ? child.ActualHeight : child.Height;
-        if (!(hostW > 1) || !(hostH > 1) || !(childW > 1) || !(childH > 1)) return false;
-        double scaleW = hostW / childW, scaleH = hostH / childH;
-        double larger = Math.Max(scaleW, scaleH);
-        if (!(larger > 0)) return false;
-        return Math.Abs(scaleW - scaleH) / larger > 0.02;
-    }
-
-    private void FillViewboxViewport()
-    {
-        if (win == null || _fillViewboxBusy) return;
-        _fillViewboxBusy = true;
-        try
-        {
-            var box = win.Content as Viewbox;
-            var child = box == null ? null : box.Child as FrameworkElement;
-            if (box == null || child == null) return;
-
-            if (win.WindowState == WindowState.Maximized)
-            {
-                Rect area = UiScaleWorkArea();
-                bool tooSmall = area.Width > 1 && win.ActualWidth > 1 && win.ActualWidth < area.Width * 0.85;
-                if (!_viewboxDidReassertMax && (win.SizeToContent != SizeToContent.Manual || tooSmall))
-                {
-                    _viewboxDidReassertMax = true;
-                    _viewboxReassertingMax = true;
-                    try
-                    {
-                        if (tooSmall)
-                        {
-                            win.WindowState = WindowState.Normal;
-                            PrepareMaximizedLayoutConstraints();
-                            win.WindowState = WindowState.Maximized;
-                            return;
-                        }
-                        PrepareMaximizedLayoutConstraints();
-                    }
-                    finally { _viewboxReassertingMax = false; }
-                }
-                if (!(_viewboxDesignW > 1) && child.Width > 1) _viewboxDesignW = child.Width;
-                if (!(_viewboxDesignH > 1) && child.Height > 1) _viewboxDesignH = child.Height;
-                win.UpdateLayout();
-                area = UiScaleWorkArea();
-                // SizeToContent windows keep ActualWidth at the design width until Manual
-                // takes effect; the work area is the maximized HWND size we actually want.
-                double vpW = area.Width > 1 ? area.Width : (win.ActualWidth > 1 ? win.ActualWidth : box.ActualWidth);
-                double vpH = area.Height > 1 ? area.Height : (win.ActualHeight > 1 ? win.ActualHeight : box.ActualHeight);
-                if (win.ActualWidth > vpW + 1) vpW = win.ActualWidth;
-                if (win.ActualHeight > vpH + 1) vpH = win.ActualHeight;
-                if (!(vpW > 1) || !(vpH > 1)) return;
-                double designW = _viewboxDesignW > 1 ? _viewboxDesignW : (child.Width > 1 ? child.Width : child.ActualWidth);
-                double designH = _viewboxDesignH > 1 ? _viewboxDesignH : (child.Height > 1 ? child.Height : child.ActualHeight);
-                double scale;
-                if (designW > 1 && designH > 1)
-                    scale = Math.Min(vpW / designW, vpH / designH);
-                else
-                {
-                    scale = _uiScaleReady ? _uiScaleVisual : RmtCommonStyles.WindowContentVisualScale(win);
-                    if (!(scale > 0)) scale = 1;
-                }
-                if (scale < 0.2) scale = 0.2;
-                if (scale > 4) scale = 4;
-                child.Width = Math.Max(1, vpW / scale);
-                child.Height = Math.Max(1, vpH / scale);
-                child.HorizontalAlignment = HorizontalAlignment.Stretch;
-                child.VerticalAlignment = VerticalAlignment.Stretch;
-                box.HorizontalAlignment = HorizontalAlignment.Stretch;
-                box.VerticalAlignment = VerticalAlignment.Stretch;
-                box.Stretch = Stretch.Fill;
-                box.StretchDirection = StretchDirection.Both;
-                _viewboxFilledForMax = true;
-                box.UpdateLayout();
-                return;
-            }
-
-            if (_viewboxFilledForMax)
-            {
-                if (_viewboxDesignW > 1) child.Width = _viewboxDesignW;
-                bool autoHeight = _viewboxSavedSizeToContentSet
-                    && (_viewboxSavedSizeToContent == SizeToContent.Height
-                        || _viewboxSavedSizeToContent == SizeToContent.WidthAndHeight);
-                if (autoHeight) child.Height = double.NaN;
-                else if (_viewboxDesignH > 1) child.Height = _viewboxDesignH;
-                box.Stretch = Stretch.Uniform;
-                box.StretchDirection = StretchDirection.Both;
-                RestoreMaximizedLayoutConstraints();
-                _viewboxFilledForMax = false;
-                box.UpdateLayout();
-            }
-
-            double chromeW, chromeH;
-            RmtCommonStyles.GetWindowChromeInset(win, out chromeW, out chromeH);
-            double scaleN = _uiScaleReady ? _uiScaleVisual : RmtCommonStyles.WindowContentVisualScale(win);
-            RmtCommonStyles.NormalizeWindowContentForResize(win, scaleN,
-                chromeW, chromeH, preserveAutoHeight: win.SizeToContent == SizeToContent.Height);
-        }
-        catch { }
-        finally { _fillViewboxBusy = false; }
-    }
-
-    // 标题栏热区是窗口 DIP，不跟着根内容 Viewbox 缩放，且 WPF 判定的范围是
+    // 标题栏热区是窗口 DIP，不随界面缩放走动，且 WPF 判定的范围是
     // 「ResizeBorderThickness.Top + CaptionHeight」两段合起来（WindowChromeWorker._HitTestNca）。
     // 所以 CaptionHeight 要按「视觉标题栏高度 × 缩放比 − 顶部缩放边框」换算：
     // 少了会把缩放边框算漏，热区越过标题栏压到页签条上，那一段点不动、也不出悬停高亮。
@@ -2097,7 +1940,7 @@ public partial class AhkWpfEngine
         Matrix dpi = source.CompositionTarget.TransformToDevice;
         double width = (info.rcWork.right - info.rcWork.left) / dpi.M11;
         double height = (info.rcWork.bottom - info.rcWork.top) / dpi.M22;
-        // Final UI/font scaling has settled. Keep the entire Viewbox inside the work area.
+        // Final UI/font scaling has settled. Keep the whole window inside the work area.
         win.MinWidth = Math.Min(win.MinWidth, width);
         win.MinHeight = Math.Min(win.MinHeight, height);
         win.MaxWidth = Math.Min(win.MaxWidth, width);

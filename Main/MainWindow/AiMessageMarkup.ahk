@@ -306,7 +306,7 @@
                     if (IsObject(nav))
                         out .= this._AiNavLinkXaml(ml[1], nav.tab, nav.idx)
                     else
-                        out .= this._AiMdRun(ml[1], ' TextDecorations="Underline" Foreground="{DynamicResource Accent}"')
+                        out .= this._AiMdRun(ml[1], ' TextDecorations="Underline" Foreground="{DynamicResource TextLink}"')
                     i += StrLen(ml[0])
                     continue
                 }
@@ -438,7 +438,7 @@
             . '<MenuItem Name="' mAll '" Header="' this._XmlEsc(GetLang("打开所有文件夹")) '"/>'
             . '</ContextMenu></Button.ContextMenu>'
             . '<TextBlock Text="' this._AiXamlLiteral(label) '" TextDecorations="Underline"'
-            . ' Foreground="{DynamicResource Accent}" FontSize="' this._AiChatBodyFontSize() '" Cursor="Hand"/>'
+            . ' Foreground="{DynamicResource TextLink}" FontSize="' this._AiChatBodyFontSize() '" Cursor="Hand"/>'
             . '</Button></InlineUIContainer>'
     }
 
@@ -475,7 +475,7 @@
             . ' Background="Transparent" BorderThickness="0" Padding="0" Margin="0,0,0,0"'
             . ' VerticalAlignment="Center" ToolTip="' this._XmlEsc(tip) '">'
             . '<TextBlock Text="' this._AiXamlLiteral(label) '" TextDecorations="Underline"'
-            . ' Foreground="{DynamicResource Accent}" FontSize="' this._AiChatBodyFontSize() '" Cursor="Hand"/>'
+            . ' Foreground="{DynamicResource TextLink}" FontSize="' this._AiChatBodyFontSize() '" Cursor="Hand"/>'
             . '</Button></InlineUIContainer>'
     }
 
