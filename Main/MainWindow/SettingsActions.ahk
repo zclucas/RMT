@@ -3,10 +3,63 @@
 
     ; 页面切换（RadioButton 视觉态由本方法显式设置，避免依赖 GroupName 作用域）
     OnSettingNavClick(pageId, state, ctrl, event) {
-        for pid in ["behavior", "macro", "record", "trigger", "hotkey", "appearance", "ai", "diagnostic"] {
+        this._settingPageId := pageId
+        for pid in ["behavior", "macro", "record", "trigger", "hotkey", "appearance", "ai", "diagnostic"]
             try this.ui.Update("SetNav_" pid, "IsChecked", pid == pageId ? "True" : "False")
-            try this.ui.Update("SetPage_" pid, "Visibility", pid == pageId ? "Visible" : "Collapsed")
+        try {
+            if (Trim(this.ui.Query("SetSearch")) != "")
+                this.ui.Update("SetSearch", "Text", "")
         }
+        this.OnSettingSearch()
+    }
+
+    OnSettingSearch(*) {
+        if (!this.HasOwnProp("_setSearchRows") || !IsObject(this._setSearchRows))
+            return
+        q := ""
+        try q := this._SettingSearchNorm(this.ui.Query("SetSearch"))
+        current := (this.HasOwnProp("_settingPageId") && this._settingPageId != "") ? this._settingPageId : "behavior"
+        pages := ["behavior", "macro", "record", "trigger", "hotkey", "appearance", "ai", "diagnostic"]
+        pageHit := Map()
+        cardHit := Map()
+        cardSeen := Map()
+        hits := 0
+        u := []
+        u.Push({ControlName: "SetSearchHint", PropertyName: "Visibility", Value: q == "" ? "Visible" : "Collapsed"})
+        for item in this._setSearchRows {
+            hay := item.label
+            if (item.HasProp("extra"))
+                hay .= " " item.extra
+            if (item.HasProp("cardTitle"))
+                hay .= " " item.cardTitle
+            hit := q == "" || InStr(this._SettingSearchNorm(hay), q)
+            if (hit)
+                hits++
+            u.Push({ControlName: item.row, PropertyName: "Visibility", Value: hit ? "Visible" : "Collapsed"})
+            if (item.card != "") {
+                cardSeen[item.card] := true
+                if (hit)
+                    cardHit[item.card] := true
+            }
+            if (hit)
+                for pid in pages
+                    if (pid == item.page)
+                        pageHit[pid] := true
+        }
+        for card, _ in cardSeen
+            u.Push({ControlName: card, PropertyName: "Visibility", Value: (q == "" || cardHit.Has(card)) ? "Visible" : "Collapsed"})
+        for pid in pages {
+            show := q == "" ? (pid == current) : pageHit.Has(pid)
+            u.Push({ControlName: "SetPage_" pid, PropertyName: "Visibility", Value: show ? "Visible" : "Collapsed"})
+        }
+        u.Push({ControlName: "SetSearchEmpty", PropertyName: "Visibility", Value: (q != "" && hits == 0) ? "Visible" : "Collapsed"})
+        try this.ui.BatchUpdate(u)
+    }
+
+    _SettingSearchNorm(text) {
+        text := StrLower(Trim(String(text)))
+        text := StrReplace(text, " ", "")
+        return StrReplace(text, "　", "")
     }
 
     MarkSettingDirty(ctrl := "") {
@@ -21,7 +74,7 @@
             pageId := (InStr(ctrl, "Val_") = 1) ? "hotkey" : "diagnostic"
         else if (RegExMatch(ctrl, "i)^Ai") || ctrl == "ThemePresetCon")
             pageId := ctrl == "ThemePresetCon" ? "appearance" : "ai"
-        else if (RegExMatch(ctrl, "i)^(CmbFont|ThemeUiScale|Palette)") )
+        else if (RegExMatch(ctrl, "i)^(CmbFont|ThemeUiScale|Palette|EditBackImage)") )
             pageId := "appearance"
         else if (RegExMatch(ctrl, "i)^(ChkBoot|ChkAdmin|ChkData|ChkModal|CmbLang|CmbPreferred|CmbScreen|CmbOCR|CmbExcelBackend|CmbSearchImage|ChkSearchImageAdaptive|CmbRemark|CmbTriggerJoy|CmbJoy|ChkJoy|EditMuti|EditTranslateTimeout|TabVisible)") )
             pageId := "behavior"
@@ -32,6 +85,7 @@
             labels := Map("behavior", "系统", "macro", "宏", "record", "指令录制", "trigger", "界面", "hotkey", "快捷键", "appearance", "主题", "ai", "AI 助手", "diagnostic", "日志")
             try this.ui.Update("SetNavText_" pageId, "Text", GetLang(labels[pageId]) " *")
         }
+        this._RefreshSettingDirtyState()
         this._RefreshAllSettingModules()
     }
 
@@ -40,6 +94,97 @@
         this._settingDirty := Map()
         for pageId, label in labels
             try this.ui.Update("SetNavText_" pageId, "Text", GetLang(label))
+        this._RefreshSettingDirtyState()
+    }
+
+    _RefreshSettingDirtyState() {
+        count := this.HasOwnProp("_settingDirty") && IsObject(this._settingDirty) ? this._settingDirty.Count : 0
+        try this.ui.Update("TxtSaveState", "Text", count ? Format(GetLang("待应用：{1} 页"), count) : "")
+        try this.ui.Update("TxtSaveState", "Visibility", count ? "Visible" : "Collapsed")
+        try this.ui.Update("SaveDirtyDot", "Visibility", count ? "Visible" : "Collapsed")
+        tip := count ? Format(GetLang("有 {1} 个设置页等待应用"), count) : GetLang("应用并保存待处理的设置")
+        try this.ui.Update("BtnSave", "ToolTip", tip)
+        this._RefreshRestartRequiredState()
+    }
+
+    _EnsureRestartBaseline() {
+        if (this.HasOwnProp("_restartBaseline") && IsObject(this._restartBaseline))
+            return
+        tabs := Map()
+        if (IsSet(MainSoftData) && MainSoftData.HasProp("TabVisibleMap") && IsObject(MainSoftData.TabVisibleMap))
+            for sym, vis in MainSoftData.TabVisibleMap
+                tabs[sym] := !!vis
+        this._restartBaseline := Map(
+            "FontType", IsSet(MainSoftData) ? String(MainSoftData.FontType) : "",
+            "Tabs", tabs,
+            "BackImagePath", IsSet(MainSoftData) && MainSoftData.HasProp("BackImagePath") ? String(MainSoftData.BackImagePath) : "")
+        if (!this.HasOwnProp("_restartFields") || !IsObject(this._restartFields))
+            this._restartFields := Map()
+    }
+
+    _CopyRestartStateTo(target) {
+        this._EnsureRestartBaseline()
+        tabs := Map()
+        for sym, vis in this._restartBaseline["Tabs"]
+            tabs[sym] := vis
+        target._restartBaseline := Map(
+            "FontType", this._restartBaseline["FontType"],
+            "Tabs", tabs,
+            "BackImagePath", this._restartBaseline["BackImagePath"])
+        target._restartFields := Map()
+        if (this.HasOwnProp("_restartFields") && IsObject(this._restartFields))
+            for field, _ in this._restartFields
+                target._restartFields[field] := true
+        target._restartRequired := target._restartFields.Count > 0
+    }
+
+    _SyncRestartField(field) {
+        this._EnsureRestartBaseline()
+        changed := false
+        if (field == "CmbFont")
+            changed := String(MainSoftData.FontType) != this._restartBaseline["FontType"]
+        else if (field == "BackImage")
+            changed := String(MainSoftData.BackImagePath) != this._restartBaseline["BackImagePath"]
+        else if (field == "Tabs") {
+            base := this._restartBaseline["Tabs"]
+            for sym, vis in MainSoftData.TabVisibleMap {
+                old := base.Has(sym) ? base[sym] : true
+                if (!!vis != !!old) {
+                    changed := true
+                    break
+                }
+            }
+        }
+        if (!this.HasOwnProp("_restartFields") || !IsObject(this._restartFields))
+            this._restartFields := Map()
+        if (changed)
+            this._restartFields[field] := true
+        else if (this._restartFields.Has(field))
+            this._restartFields.Delete(field)
+        this._restartRequired := this._restartFields.Count > 0
+        this._RefreshRestartRequiredState()
+    }
+
+    _RefreshRestartRequiredState() {
+        required := this.HasOwnProp("_restartRequired") && this._restartRequired
+        count := this.HasOwnProp("_settingDirty") && IsObject(this._settingDirty) ? this._settingDirty.Count : 0
+        ready := required && count == 0
+        try this.ui.Update("TxtRestartState", "Text", required ? GetLang("需重启") : "")
+        try this.ui.Update("TxtRestartState", "Visibility", required ? "Visible" : "Collapsed")
+        try this.ui.Update("BtnReload", "Visibility", ready ? "Collapsed" : "Visible")
+        try this.ui.Update("RestartReadyGrid", "Visibility", ready ? "Visible" : "Collapsed")
+        fields := this.HasOwnProp("_restartFields") && IsObject(this._restartFields) ? this._restartFields : Map()
+        try this.ui.Update("RestartBadge_CmbFont", "Visibility", fields.Has("CmbFont") ? "Visible" : "Collapsed")
+        hasTabs := fields.Has("Tabs")
+        if (!hasTabs) {
+            for name in fields {
+                if (InStr(name, "TabVisible_") == 1) {
+                    hasTabs := true
+                    break
+                }
+            }
+        }
+        try this.ui.Update("RestartBadge_Tabs", "Visibility", hasTabs ? "Visible" : "Collapsed")
     }
 
     _InitSettingModuleSpecs() {
@@ -154,9 +299,21 @@
             StartTipAudio := MainSoftData.StartTipAudio
             EndTipAudio := MainSoftData.EndTipAudio
             StopTipAudio := MainSoftData.StopTipAudio
+        } else if (modId == "l2d") {
+            CfgWrite(MainSoftData.ShowL2dMascot ? 1 : 0, SettingFile, SettingSection, "ShowL2dMascot")
+            CfgWrite(MainSoftData.L2dMascotHotkey, SettingFile, SettingSection, "L2dMascotHotkey")
+            this._RefreshAllSettingModules()
+            return
+        } else if (modId == "theme" || modId == "palette") {
+            this._RefreshAllSettingModules()
+            return
         }
         hint := (spec.fields.Length > 0) ? spec.fields[1].ctrl : ""
         this.MarkSettingDirty(hint)
+        if (modId == "font")
+            this._SyncRestartField("CmbFont")
+        else if (modId == "tabs")
+            this._SyncRestartField("Tabs")
         this._RefreshAllSettingModules()
     }
 
@@ -311,7 +468,7 @@
         try this.ui.Update(ctrl, "Text", String(v))
     }
 
-    ; 缩放档位即时预览，仍由「应用并保存」统一持久化。
+    ; 缩放档位即时预览并直接落盘，不进入「待应用」状态。
     OnSettingUiScale(percent, state, ctrl, event) {
         this._ApplySettingUiScale(percent)
     }
@@ -321,9 +478,10 @@
         if (percent == oldScale)
             return
         try SyncUiScaleSelector(this.ui, "ThemeUiScaleCon", percent)
-        this.MarkSettingDirty("ThemeUiScaleCon")
         ThemeSettingGui.SyncUiScale(percent)
         XAMLHost.ApplyUiScaleToAllWindows()
+        CfgWrite(percent, SettingFile, SettingSection, "UiScale")
+        this._RefreshAllSettingModules()
     }
 
     ; 快捷键录入：复用 HotkeySettingGui 的录入链（MyEditHotkeyGui + 触发键/字串编辑器）
@@ -335,9 +493,12 @@
             newVal := keyCon.Value
             MainSoftData.%fieldName% := newVal
             try this.ui.Update("Val_" fieldName, "Text", (newVal == "" ? GetLang("无") : FormatHotkeyDisplay(newVal)))
-            this.MarkSettingDirty("Val_" fieldName)
-            if (fieldName == "L2dMascotHotkey")
+            if (fieldName == "L2dMascotHotkey") {
                 BindL2dMascotHotkey()
+                CfgWrite(newVal, SettingFile, SettingSection, "L2dMascotHotkey")
+                this._RefreshAllSettingModules()
+            } else
+                this.MarkSettingDirty("Val_" fieldName)
             this._ignoreConfirmUntil := A_TickCount + 500
             try WinActivate("ahk_id " this.ui.wpfHwnd)
         }
@@ -414,7 +575,6 @@
         if (!IsNumber(idx))
             return
         idx := Integer(idx)
-        this.MarkSettingDirty(ctrl)
         if (idx < 0 || idx >= AppThemeUtil.Presets.Length) {
             MainSoftData.AppTheme := "Custom"
         } else {
@@ -426,6 +586,8 @@
             try AppThemeUtil.ApplyWinThemeToXaml(this.ui, colors)
         }
         this._RenderSettingPalette()
+        try AppThemeUtil.SaveToToml()
+        this._RefreshAllSettingModules()
     }
 
     ; 把颜色 1~14 刷到色值框 / 色块；仅「自定义」时色块可点
@@ -456,6 +618,8 @@
         AppThemeUtil.ApplyToRuntime(MainSoftData.ThemeColors)
         try AppThemeUtil.ApplyWinThemeToXaml(this.ui, MainSoftData.ThemeColors)
         this._RenderSettingPalette()
+        try AppThemeUtil.SaveToToml()
+        this._RefreshAllSettingModules()
     }
 
     ; ============ 设置中心：右键菜单有序列表 ============
@@ -757,11 +921,15 @@
             return
         MainSoftData.BackImagePath := path
         this.ui.Update("EditBackImage", "Text", path)
+        this.MarkSettingDirty("EditBackImage")
+        this._SyncRestartField("BackImage")
     }
 
     OnBackImageClear(state, ctrl, event) {
         MainSoftData.BackImagePath := ""
         this.ui.Update("EditBackImage", "Text", "")
+        this.MarkSettingDirty("EditBackImage")
+        this._SyncRestartField("BackImage")
     }
 
     OnSettingHelpClick(name, state := "", ctrl := "", event := "") {
@@ -777,11 +945,15 @@
 
     OnCheckEdit(fieldName, state, ctrl, event) {
         MainSoftData.%fieldName% := this.ui.Query(ctrl) == "True"
+        if (fieldName == "ShowL2dMascot") {
+            L2dHost.ApplyEnabled(MainSoftData.ShowL2dMascot)
+            CfgWrite(MainSoftData.ShowL2dMascot ? 1 : 0, SettingFile, SettingSection, "ShowL2dMascot")
+            this._RefreshAllSettingModules()
+            return
+        }
         this.MarkSettingDirty(ctrl)
         if (fieldName == "IsDataReport")
             RmtUpdate.SyncHelp()
-        else if (fieldName == "ShowL2dMascot")
-            L2dHost.ApplyEnabled(MainSoftData.ShowL2dMascot)
     }
 
     ; §10 显示页签勾选：写入 TabVisibleMap（保存后重启生效）
@@ -790,6 +962,7 @@
             return
         MainSoftData.TabVisibleMap[symbol] := this.ui.Query(ctrl) == "True"
         this.MarkSettingDirty(ctrl)
+        this._SyncRestartField("Tabs")
     }
 
     _TabVisibleVal(symbol) {
@@ -830,7 +1003,7 @@
         ; 独立构建新窗口，句柄就绪后再关闭旧窗口。
         replacement := MainWin()
         replacement._settingDirty := this._settingDirty.Clone()
-        replacement._settingDirty["behavior"] := true
+        this._CopyRestartStateTo(replacement)
         try {
             replacement.BuildAndShow(pos, maximized, selectedTab)
         } catch as e {
@@ -847,6 +1020,7 @@
             }
             try {
                 InitUIFinishUI(false)
+                CfgWrite(newLang, SettingFile, SettingSection, "Lang")
                 replacement.ui.Update("TxtToolText", "Text", toolText)
                 if (alwaysOnTop) {
                     replacement.ui.Update("ChkAlwaysOnTop", "IsChecked", "True")
@@ -875,6 +1049,8 @@
     OnComboText(fieldName, state, ctrl, event) {
         MainSoftData.%fieldName% := this.ui.Query(ctrl)
         this.MarkSettingDirty(ctrl)
+        if (fieldName == "FontType")
+            this._SyncRestartField("CmbFont")
     }
 
     OnTriggerJoyTypeChanged(state, ctrl, event) {

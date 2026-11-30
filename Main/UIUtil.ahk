@@ -1169,8 +1169,6 @@ RMTErrorShow(msg, level := RMT_LV_ERROR, source := "", commandContext := "") {
         source := "Master"
 
     RMTLogSys(level, source, msg)
-    if (level == RMT_LV_WARN || level == RMT_LV_ERROR)
-        RmtNotifications.Add(Format("[{1}] {2}", source, msg), level)
     if (level == RMT_LV_WARN) {
         ; warn：托盘气泡（2s 自动消失）
         if (!(IsSet(MainSoftData) && ObjHasOwnProp(MainSoftData, "LogWarnBubble") && !MainSoftData.LogWarnBubble)) {
@@ -1221,6 +1219,7 @@ OnBootStartChanged(ctrl, *) {
         CfgWrite(MainSoftData.IsBootStart ? 1 : 0, SettingFile, SettingSection, "IsBootStart")
         RmtDialog.Info(GetLang("开机自启设置失败，请检查是否被安全软件拦截，或勿通过兼容性强制管理员运行。"), GetLang("提示"), 48)
     }
+    try MyMainWin._RefreshAllSettingModules()
 }
 
 OnAdminStartChanged(ctrl, *) {
@@ -1229,4 +1228,5 @@ OnAdminStartChanged(ctrl, *) {
     CfgWrite(MainSoftData.IsAdminStart ? 1 : 0, SettingFile, SettingSection, "IsAdminStart")
     if (MainSoftData.IsBootStart)
         ApplyBootStartRegistry(true)
+    try MyMainWin._RefreshAllSettingModules()
 }
