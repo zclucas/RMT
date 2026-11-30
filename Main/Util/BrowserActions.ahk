@@ -10,12 +10,14 @@ class BrowserActions {
                     for action in group.actions
                         names.Push(action)
                 ; 旧指令仍可执行，编辑时归并到交互或修改值表单。
-                names.Push("双击", "右键", "滚动至元素", "悬停", "输入", "清空", "选择下拉", "勾选")
+                names.Push("双击", "右键", "滚动至元素", "悬停", "输入", "清空", "选择下拉", "勾选", "鼠标点击", "按键输入", "鼠标移动")
             }
             return names
         }
     }
 
+    static PointModes := ["相对移动", "绝对移动-屏幕", "绝对移动-窗口", "元素匹配"]
+    static PointMode(value) => this._Choice(value, ["相对移动", "绝对移动-屏幕", "绝对移动-窗口", "元素匹配", "绝对移动"], "目标点方式")
     static OpenModes := ["默认", "新窗口", "无痕模式"]
     static BrowserTypes := ["默认浏览器", "Chrome", "Edge", "Brave", "Vivaldi", "Opera", "Chromium", "自定义路径"]
     static CurrentTabActions := ["刷新", "后退", "前进", "关闭", "清空缓存"]
@@ -23,7 +25,7 @@ class BrowserActions {
     static CloseTabMatchModes := ["当前标签页", "标签页ID", "网址", "标题", "正则表达式-网址", "正则表达式-标题", "元素匹配"]
     static TabCloseModes := ["匹配标签页", "非匹配标签页"]
     static TabCloseMode(value) => this._Choice(value, this.TabCloseModes, "关闭方式")
-    static MatchModes(action) => action == "关闭标签页" ? this.CloseTabMatchModes : this.TabMatchModes
+    static MatchModes(action) => (action == "关闭标签页" || this.IsInput(action)) ? this.CloseTabMatchModes : this.TabMatchModes
     static MatchMode(value, action := "关闭标签页") => this._Choice(value, this.MatchModes(action), "标签页匹配方式")
     static Action(value) => this._Choice(value, this.Names, "浏览器操作")
     static BrowserType(value) => this._Choice(value, this.BrowserTypes, "浏览器类型")
@@ -70,6 +72,9 @@ class BrowserActions {
         return false
     }
 
+    static IsInput(action) => action == "鼠标移动" || action == "鼠标拖拽" || action == "鼠标滚轮" || this.IsKey(action)
+    static IsKey(action) => action == "按键点击" || action == "按键按下" || action == "按键松开"
+
     static IsElementClick(action) => action == "点击" || action == "双击" || action == "右键"
 
     static ClickType(data) => data.ActionType == "双击" ? "左键双击"
@@ -105,7 +110,7 @@ class BrowserActions {
         },
         {
             name: "键鼠模拟",
-            actions: ["鼠标移动", "鼠标点击", "鼠标滚轮", "按键输入"]
+            actions: ["鼠标拖拽", "鼠标滚轮", "按键点击", "按键按下", "按键松开"]
         },
         {
             name: "等待条件",
@@ -125,7 +130,7 @@ class BrowserActions {
     }
 
     static UsesTarget(action) {
-        if (action == "元素信息" || action == "元素位置/宽高" || action == "修改元素值" || this.IsElementClick(action))
+        if (this.IsInput(action) || action == "元素信息" || action == "元素位置/宽高" || action == "修改元素值" || this.IsElementClick(action))
             return false
         return this.UsesSelector(action) || action == "执行JS" || action == "网页截图"
             || action == "等待加载"

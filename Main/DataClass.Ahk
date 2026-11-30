@@ -1619,6 +1619,7 @@ class BrowserData {
         this.ElementYVar := "ElY"
         this.ElementPageXVar := "PageX"
         this.ElementPageYVar := "PageY"
+        this.ElementScreenCoords := false ; 旧配置保留视口/页面坐标，新编辑器使用屏幕/窗口坐标。
         this.ElementWidthVar := "ElWidth"
         this.ElementHeightVar := "ElHeight"
         this.Condition := "出现" ; 出现(appear) / 消失(disappear) / 可见(visible)
@@ -1632,6 +1633,16 @@ class BrowserData {
         this.MouseBtn := "左键" ; 左键 / 右键 / 中键
         this.CoordX := 0
         this.CoordY := 0
+        this.PointMode := "绝对移动"
+        this.DragElementStart := false ; 旧拖拽仍可执行，编辑后固定元素起点。
+        this.EndX := 0
+        this.EndY := 0
+        this.EndSelector := ""
+        this.EndSelectorType := "CSS"
+        this.WheelX := 0
+        this.WheelY := 120
+        this.WheelWindowCoords := false ; 旧配置继续使用网页视口坐标。
+        this.InputMatch := false ; 旧移动、滚轮配置保留原有执行方式，编辑后启用匹配方式。
         this.Modifiers := 0 ; 1=Alt, 2=Ctrl, 8=Shift
         this.StorageType := "Local" ; Local / Session
         this.CookieDomain := ""

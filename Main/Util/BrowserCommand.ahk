@@ -2,6 +2,7 @@
 #Include BrowserPageInfo.ahk
 #Include BrowserElementInfo.ahk
 #Include BrowserElementValue.ahk
+#Include BrowserInput.ahk
 
 OnBrowser(tableItem, cmd, index) {
     parts := StrSplit(cmd, "_")
@@ -53,7 +54,7 @@ OnBrowser(tableItem, cmd, index) {
             if (data.%name% != "")
                 MySetGlobalVariable([data.%name%], [val[name]], false)
     }
-    if (data.SaveVar != "" && !item.Killed && !BrowserElementInfo.IsRead(actionType) && actionType != "标签页信息" && !BrowserActions.IsElementClick(actionType) && actionType != "修改元素值") {
+    if (data.SaveVar != "" && !item.Killed && !BrowserElementInfo.IsRead(actionType) && actionType != "标签页信息" && !BrowserActions.IsElementClick(actionType) && actionType != "修改元素值" && (!BrowserActions.IsInput(actionType) || (!data.InputMatch && (actionType == "鼠标移动" || actionType == "鼠标滚轮")))) {
         saveVar := data.SaveVar
         MySetGlobalVariable([saveVar], [val], false)
         MySetGlobalVariable([saveVar "_Success"], [success ? "1" : "0"], false)
@@ -96,6 +97,17 @@ BrowserMatchingIds(targets, mode, value, currentId := "") {
 
 BrowserMatchedTarget(tableItem, index, data, resolve) {
     mode := BrowserActions.MatchMode(data.TabMatchMode, data.ActionType)
+    if (mode == "当前标签页") {
+        visible := false
+        for hwnd in WinGetList("ahk_class Chrome_WidgetWin_1")
+            if (BrowserPageInfo.IsBrowser(hwnd) && DllCall("IsWindowVisible", "Ptr", hwnd)
+                && BrowserPageInfo.OwnsDebugPort(hwnd, BrowserUtil.ConnectionPort())) {
+                visible := true
+                break
+            }
+        ; 无头会话没有窗口，沿用当前 CDP 页；有界面时读取实际选中的页签。
+        return visible ? BrowserPageInfo.Read("当前标签页", "标签页ID", "", data.BrowserPort, () => tableItem.Items[index].Killed) : BrowserUtil.GetActiveTabId()
+    }
     if (mode == "元素匹配") {
         matches := BrowserElementInfo.MatchTabs(resolve(data.Selector), BrowserActions._Choice(data.SelectorType, ["CSS", "XPath"]), () => tableItem.Items[index].Killed)
         if (matches.Length != 1)
@@ -154,7 +166,12 @@ _ExecuteBrowserAction(tableItem, index, data, actionType, resolve, selType) {
     }
     if (actionType != "打开网址" && actionType != "标签页信息")
         BrowserUtil.EnsureConnection(data.BrowserPort)
-    if (BrowserActions.UsesTarget(actionType)) {
+    if (BrowserActions.IsInput(actionType) && (data.InputMatch || (actionType != "鼠标移动" && actionType != "鼠标滚轮"))) {
+        data := data.Clone()
+        data.ActionType := actionType
+        return BrowserInput.Execute(tableItem, index, data, resolve)
+    }
+    if (BrowserActions.UsesTarget(actionType) || actionType == "鼠标移动" || actionType == "鼠标滚轮") {
         targetRef := BrowserTargetRef(tableItem, index, data, resolve)
         if (targetRef != "")
             BrowserUtil.SwitchTab(targetRef)

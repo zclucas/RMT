@@ -31,6 +31,8 @@ MousePreviewWindowHandles(ui, info) {
 ; Read all editor values in one IPC request. Timer refreshes do not show modal errors
 ; while the user is in the middle of typing a coordinate.
 ReadMousePreview(ui, kind, cx, cy, notify := false) {
+    if (kind == "browser")
+        return ui.BrowserPreviewRead.Call(notify)
     fields := kind == "delta" ? ["DeltaXCon", "DeltaYCon", "CountCon"]
         : (kind == "pro" ? ["MouseMoveModeCombo", "ActionTypeCombo", "PosVarX", "PosVarY", "EndPosVarX", "EndPosVarY", "RefCombo", "WinInfoCon", "HumanMouseTog", "SpeedCon"]
         : ["MouseMoveModeCombo", "PosXCon", "PosYCon"])
@@ -161,7 +163,7 @@ class MouseMovePreview {
 
     static StartEdit(ui, kind) {
         points := ReadMousePreview(ui, kind, this.OriginX, this.OriginY, true)
-        if (!IsObject(points))
+        if (!IsObject(points) || (kind == "browser" && !points.CanEditTarget))
             return false
         this.Editor := ui, this.Kind := kind, this.EditMode := true
         this.LastFrame := ""
@@ -197,9 +199,11 @@ class MouseMovePreview {
         this.DestroyEditHandles()
         handleSize := 44
         halfSize := handleSize // 2
-        for point in this.EditPoints {
+        for index, point in this.EditPoints {
             h := Gui("+AlwaysOnTop -Caption +ToolWindow -DPIScale")
             ; 使用透明的大点击区域；可见圆点由下方主题色预览层绘制，确保箭头连接圆心。
+            if (this.Kind == "browser" && index == 1)
+                h.Opt("+E0x20") ; 浏览器起点来自元素，不能拖动。
             h.BackColor := "FFFFFF"
             t := h.AddText("x0 y0 w" handleSize " h" handleSize " Center", " ")
             t.OnEvent("Click", ObjBindMethod(this, "OnEditHandleClick"))
@@ -234,6 +238,8 @@ class MouseMovePreview {
         if (GetKeyState("LButton", "P")) {
             if (!this.DragIndex) {
                 for i, point in this.EditPoints {
+                    if (kind == "browser" && i == 1)
+                        continue
                     if (Abs(mx - point.x) <= 28 && Abs(my - point.y) <= 28) {
                         this.DragIndex := i
                         this.DragOffsetX := mx - point.x
@@ -259,6 +265,16 @@ class MouseMovePreview {
         editFrame := p1.x "," p1.y "," p2.x "," p2.y
         if (editFrame == this.LastEditFrame)
             return
+        if (kind == "browser") {
+            if (!this.IsCurrentEdit(editor, revision))
+                return
+            editor.BrowserPreviewWrite.Call(Map("x", p2.x, "y", p2.y))
+            if (!this.IsCurrentEdit(editor, revision))
+                return
+            this.LastEditFrame := editFrame
+            this.Show({X1:p1.x, Y1:p1.y, X2:p2.x, Y2:p2.y}, this.Palette())
+            return
+        }
         ; Query 会等待界面进程，期间按钮/关闭事件可能清空或切换预览。
         ; 保留本轮编辑器引用，返回后核对代次，过期回调不得继续写回或重绘。
         state := editor.Query("CountCon", "MouseMoveModeCombo", "ActionTypeCombo", "RefCombo", "WinInfoCon")

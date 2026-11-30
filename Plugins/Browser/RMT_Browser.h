@@ -70,6 +70,8 @@ BROWSER_API int Browser_MouseClick(double x, double y, const char* button); // b
 BROWSER_API int Browser_MouseWheel(double deltaX, double deltaY);
 BROWSER_API int Browser_KeyPress(const char* key, int modifiers); // modifiers: 1=Alt, 2=Ctrl, 8=Shift
 
+BROWSER_API int Browser_DispatchInput(const char* method, const char* parameters);
+
 // --- Data Extraction & JS ---
 BROWSER_API int Browser_Evaluate(const char* script, char* outResult, int maxLen, int timeoutMs);
 BROWSER_API int Browser_GetText(const char* selector, const char* selectorType, char* outResult, int maxLen, int timeoutMs);

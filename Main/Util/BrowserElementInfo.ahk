@@ -1,10 +1,37 @@
 #Requires AutoHotkey v2.0
+#Include BrowserGeometry.ahk
 
 class BrowserElementInfo {
     static InfoOutputs := Map("元素变量", "ElementRefVar", "存在变量", "ElementExistsVar", "元素值变量", "ElementValueVar", "标签页ID", "ElementTabIdVar", "元素状态", "ElementStateVar", "HTML变量", "ElementHtmlVar")
-    static PositionOutputs := Map("视口X变量", "ElementXVar", "视口Y变量", "ElementYVar", "页面X变量", "ElementPageXVar", "页面Y变量", "ElementPageYVar", "宽度变量", "ElementWidthVar", "高度变量", "ElementHeightVar")
+    static PositionOutputs := Map("屏幕坐标X", "ElementXVar", "屏幕坐标Y", "ElementYVar", "窗口坐标X", "ElementPageXVar", "窗口坐标Y", "ElementPageYVar", "宽度变量", "ElementWidthVar", "高度变量", "ElementHeightVar")
     static IsRead(action) => action == "元素信息" || action == "元素位置/宽高"
     static Outputs(action) => action == "元素信息" ? this.InfoOutputs : this.PositionOutputs
+
+    ; 按指令登记来源，重命名输出变量或修改类型时替换旧记录。
+    static RegisterReferenceSource(cmd, data) {
+        if (!MySoftData.HasOwnProp("BrowserElementSources"))
+            MySoftData.BrowserElementSources := Map()
+        sources := MySoftData.BrowserElementSources
+        if (sources.Has(data.SerialStr))
+            sources.Delete(data.SerialStr)
+        if (cmd == "浏览器" && data.ActionType == "元素信息" && data.ElementRefVar != "")
+            sources[data.SerialStr] := {name: data.ElementRefVar, selectorType: data.SelectorType}
+    }
+
+    static ReferenceType(reference) {
+        if (!RegExMatch(Trim(reference), "^\{([^{}\r\n]+)\}$", &match)
+            || !MySoftData.HasOwnProp("BrowserElementSources"))
+            return ""
+        selectorType := ""
+        for _, source in MySoftData.BrowserElementSources {
+            if (source.name != match[1])
+                continue
+            if (selectorType != "" && selectorType != source.selectorType)
+                return ""
+            selectorType := source.selectorType
+        }
+        return selectorType == "CSS" || selectorType == "XPath" ? selectorType : ""
+    }
 
     static SelectedTabs() {
         selected := [], port := BrowserUtil.ConnectionPort()
@@ -186,6 +213,15 @@ class BrowserElementInfo {
             throw Error(result is Map && result.Has("error") ? result["error"] : GetLang("无法读取网页元素信息。"))
         if (position && !result["ElementExistsVar"])
             throw TargetError(GetLang("未找到匹配的网页元素。"))
+        if (position && data.HasOwnProp("ElementScreenCoords") && data.ElementScreenCoords) {
+            geometry := BrowserGeometry.ForActive()
+            screen := BrowserGeometry.ToScreen(geometry, Map("x", result["ElementXVar"], "y", result["ElementYVar"]))
+            window := BrowserGeometry.ToWindow(geometry, screen)
+            result["ElementXVar"] := Round(screen["x"]), result["ElementYVar"] := Round(screen["y"])
+            result["ElementPageXVar"] := Round(window["x"]), result["ElementPageYVar"] := Round(window["y"])
+            result["ElementWidthVar"] := Round(result["ElementWidthVar"] * geometry.scale)
+            result["ElementHeightVar"] := Round(result["ElementHeightVar"] * geometry.scale)
+        }
         result["ElementTabIdVar"] := result["ElementExistsVar"] ? BrowserUtil.GetActiveTabId() : ""
         return result
     }

@@ -287,6 +287,7 @@ VariableIconOutput(outputs, name, glyph := "") {
 RegisterVariableIconTypes(cmd, data) {
     if (!data.HasOwnProp("SerialStr") || data.SerialStr == "")
         return
+    BrowserElementInfo.RegisterReferenceSource(cmd, data)
     if (!MySoftData.HasOwnProp("VariableIconSources"))
         MySoftData.VariableIconSources := Map()
     outputs := Map()

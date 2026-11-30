@@ -632,18 +632,18 @@ class BrowserUtil {
         return true
     }
 
-    static _ElementPoint(selector, selectorType, allowDisabled := false) {
-        args := JSON.stringify([selector, selectorType, allowDisabled], 0)
+    static _ElementPoint(selector, selectorType, allowDisabled := false, scrollIntoView := true) {
+        args := JSON.stringify([selector, selectorType, allowDisabled, scrollIntoView], 0)
         return JSON.parse(this.Evaluate("
         (
-            (([selector, type, allowDisabled]) => {
+            (([selector, type, allowDisabled, scrollIntoView]) => {
                 const el = type === 'XPath'
                     ? document.evaluate(selector, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue
                     : document.querySelector(selector);
                 if (!el || el.nodeType !== Node.ELEMENT_NODE) throw new Error('Element not found');
                 if (!allowDisabled && (el.matches(':disabled') || el.closest('[inert]') || el.getAttribute('aria-disabled') === 'true'))
                     throw new Error('Element is disabled');
-                el.scrollIntoView({block: 'center', inline: 'center', behavior: 'instant'});
+                if (scrollIntoView) el.scrollIntoView({block: 'center', inline: 'center', behavior: 'instant'});
                 const r = el.getBoundingClientRect(), style = getComputedStyle(el);
                 const left = Math.max(0, r.left), right = Math.min(innerWidth, r.right);
                 const top = Math.max(0, r.top), bottom = Math.min(innerHeight, r.bottom);

@@ -1108,17 +1108,21 @@ class ControlOperationGui extends WindowControlGui {
             hint := (hint != "" ? hint " " : "") GetLang(limits.Get(this._writeKind, limits["text"]))
         }
         text := writing && this._writeKind == "text"
-        if (writing && !text && this._argumentChoicesKind != this._writeKind) {
+        choiceKind := this._writeKind ":" stateType
+        if (writing && !text && this._argumentChoicesKind != choiceKind) {
             value := this.ui.Query("Argument")
+            if (stateType == "expand" && value == "")
+                value := "1"
             this._ComboPush("Argument", "ClearItems", "")
             if (this._writeKind == "state") {
                 for state in [0, 1]
-                    this._ComboPush("Argument", "AddItem", String(state))
+                    this._ComboPush("Argument", stateType == "expand" ? "AddXamlItem" : "AddItem",
+                        stateType == "expand" ? CmdEditorForm.StateValueItem(state, state ? "展开" : "折叠") : String(state))
             }
             for reference in GetGuiVarReferences()
                 this._ComboPush("Argument", "AddItem", reference)
             this._ComboPush("Argument", "Text", value)
-            this._argumentChoicesKind := this._writeKind
+            this._argumentChoicesKind := choiceKind
         }
         this._ComboPush("ArgumentRow", "Visibility", writing && !text ? "Visible" : "Collapsed")
         this._ComboPush("ArgumentTextRow", "Visibility", text ? "Visible" : "Collapsed")

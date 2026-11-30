@@ -548,6 +548,15 @@ class CmdEditorForm {
             .IsEditable(editable ? "True" : "False").IsTextSearchEnabled(editable ? "False" : "True")
     }
 
+    ; 内容和回读仍为原始数值，说明只显示在下拉项右侧。
+    static StateValueItem(value, description) {
+        return '<ComboBoxItem xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Content="' value '" TextSearch.Text="' value '" HorizontalContentAlignment="Stretch">'
+            . '<ComboBoxItem.ContentTemplate><DataTemplate><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>'
+            . '<TextBlock Text="{Binding}" VerticalAlignment="Center"/>'
+            . '<TextBlock Grid.Column="1" Text="' EscapeXamlXml(GetLang(description)) '" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextSub}"/>'
+            . '</Grid></DataTemplate></ComboBoxItem.ContentTemplate></ComboBoxItem>'
+    }
+
     ; 普通字符串仍用于选择和回读；只在下拉项模板内显示灰色图标。
     static SearchMouseActionItemStyle(combo, variableCount := false) {
         template := '<DataTemplate><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>'

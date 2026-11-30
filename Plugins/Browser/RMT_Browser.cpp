@@ -1344,6 +1344,33 @@ BROWSER_API int Browser_KeyPress(const char* key, int modifiers) {
     }
 }
 
+BROWSER_API int Browser_DispatchInput(const char* method, const char* parameters) {
+    std::lock_guard<std::mutex> lock(g_browserMutex);
+    try {
+        if (!EnsureActivePage()) return -1;
+        const std::string command = method ? method : "";
+        if (command != "Input.dispatchMouseEvent" && command != "Input.dispatchKeyEvent") {
+            SetLastError("Unsupported input command", -6);
+            return -6;
+        }
+        auto params = cdp::JsonValue::parse(parameters ? parameters : "{}");
+        if (!params.isObject()) {
+            SetLastError("Input parameters must be an object", -6);
+            return -6;
+        }
+        auto response = g_activePage->client().sendCommand(command, params);
+        if (response.hasError) {
+            SetLastError("Input dispatch failed: " + response.errorMessage, -3);
+            return -3;
+        }
+        SetLastError("", 0);
+        return 0;
+    } catch (const std::exception& e) {
+        SetLastError(e.what(), -1);
+        return -1;
+    }
+}
+
 // --- Data Extraction & JS ---
 
 BROWSER_API int Browser_Evaluate(const char* script, char* outResult, int maxLen, int timeoutMs) {

@@ -142,7 +142,7 @@ class BrowserPageInfo {
                 if (pattern := WindowControl._Pattern(node, "value")) {
                     value := WindowControl._String(pattern, 4)
                     if (type == 50030 && value != "")
-                        documents.Push({url: value, title: WindowControl._String(node, 23)})
+                        documents.Push({url: value, title: WindowControl._String(node, 23), bounds: WindowControl._Bounds(node)})
                     else if (cls == "OmniboxViewViews")
                         address := value
                 }
@@ -177,7 +177,7 @@ class BrowserPageInfo {
         errorPage := RegExMatch(url, "i)^(chrome|edge)-error:") != 0
         if (errorPage && address != "")
             url := address
-        return {hwnd: hwnd, url: url, title: title, tabs: tabs, address: address, errorPage: errorPage}
+        return {hwnd: hwnd, url: url, title: title, tabs: tabs, documents: documents, address: address, errorPage: errorPage}
     }
 
     static ReadWindow(hwnd, cancelled := "", requireUrl := true) {
