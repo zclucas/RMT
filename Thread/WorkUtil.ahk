@@ -360,14 +360,6 @@
                         WorkerInputReply(args*)
                     case "VR":
                         WorkerDataReply(args*)
-                    case "SN":
-                        for pair in JSON.parse(args[1])
-                            MySoftData.ArrayMap[pair[1]] := pair[2]
-                    case "SA":
-                        MySoftData.ArrayMap[args[1]] := JSON.parse(args[2])[1]
-                    case "DA":
-                        if (MySoftData.ArrayMap.Has(args[1]))
-                            MySoftData.ArrayMap.Delete(args[1])
                     case "CT":
                         MySoftData.CMDTip := (args[1] == "1")
                     case "PS":

@@ -848,7 +848,6 @@ CommitGlobalData(opcode, args) {
             case "DA":
                 if (arrays.Has(args[1]))
                     arrays.Delete(args[1])
-                commands.Push(EncodeCommand("DA", args[1]))
             case "SA", "MA", "IA", "RA":
                 name := args[1]
                 if (opcode == "SA") {
@@ -863,7 +862,6 @@ CommitGlobalData(opcode, args) {
                         case "RA": target.RemoveAt(index)
                     }
                 }
-                commands.Push(EncodeCommand("SA", name, JSON.stringify([root])))
                 arrays[name] := root
             default:
                 throw Error("Unknown global data operation")
