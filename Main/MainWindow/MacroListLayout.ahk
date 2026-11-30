@@ -58,8 +58,7 @@
         if (this._useVirtual.Has(t)) {
             ; Epic5：1 次 VL_INIT 填充虚拟列表（模型已由 VL_CHANGE 保持，视图全量重建成本 O(1) IPC）
             this._vl.Init(t, tableItem)
-            if (this._IsAiPanelOpen())
-                this._vl.SetCompact(t, true)
+            this._vl.SetCompact(t, this._IsAiPanelOpen())
             return
         }
         this.RenderedItems[t] := Map()
@@ -141,15 +140,11 @@
     }
 
     _BuildFoldLayoutColDefs() {
-        gap := this._FoldGroupGap()
-        if (this._IsAiPanelOpen()) {
-            wideGap := 8 + this._foldFrontShift
-            gapCol := '<ColumnDefinition Width="100*" MinWidth="' this._AiPanelGapMin() '" MaxWidth="' wideGap '"/>'
-            lastCol := '<ColumnDefinition Width="*"/>'
-        } else {
-            gapCol := '<ColumnDefinition Width="' gap '"/>'
-            lastCol := '<ColumnDefinition Width="*"/>'
-        }
+        ; 扩展区收起后把释放的宽度分配给组间距；展开时限制间距，保留紧凑布局。
+        wideGap := 8 + this._foldFrontShift
+        maxAttr := this._IsAiPanelOpen() ? ' MaxWidth="' wideGap '"' : ""
+        gapCol := '<ColumnDefinition Width="100*" MinWidth="' this._AiPanelGapMin() '"' maxAttr '/>'
+        lastCol := '<ColumnDefinition Width="*"/>'
         h := this._CtrlH()
         remarkGroupW := h + 6 + this._foldFieldW
         frontGroupW := 20 + 6 + this._foldFrontW + 4 + h + 4 + h
@@ -554,17 +549,12 @@
 
     _ItemInnerColDefs() {
         L := this._ItemLayoutWide()
-        if (this._IsAiPanelOpen()) {
-            minG := this._AiPanelGapMin()
-            maxG := L["spacerTK"]
-            sp := '<ColumnDefinition Width="100*" MinWidth="' minG '" MaxWidth="' maxG '"/>'
-            return '<ColumnDefinition Width="' L["color"] '"/><ColumnDefinition Width="' L["seq"] '"/><ColumnDefinition Width="' L["remark"] '"/>'
-                . sp . '<ColumnDefinition Width="' L["tk"] '"/><ColumnDefinition Width="' L["type"] '"/>'
-                . sp . '<ColumnDefinition Width="' L["edit"] '"/><ColumnDefinition Width="' L["loop"] '"/><ColumnDefinition Width="' L["setting"] '"/>'
-                . sp . '<ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/>'
-        }
+        minG := this._AiPanelGapMin()
+        maxG := L["spacerTK"]
+        maxAttr := this._IsAiPanelOpen() ? ' MaxWidth="' maxG '"' : ""
+        sp := '<ColumnDefinition Width="100*" MinWidth="' minG '"' maxAttr '/>'
         return '<ColumnDefinition Width="' L["color"] '"/><ColumnDefinition Width="' L["seq"] '"/><ColumnDefinition Width="' L["remark"] '"/>'
-            . '<ColumnDefinition Width="' L["spacerTK"] '"/><ColumnDefinition Width="' L["tk"] '"/><ColumnDefinition Width="' L["type"] '"/>'
-            . '<ColumnDefinition Width="' L["spacerEdit"] '"/><ColumnDefinition Width="' L["edit"] '"/><ColumnDefinition Width="' L["loop"] '"/><ColumnDefinition Width="' L["setting"] '"/>'
-            . '<ColumnDefinition Width="' L["spacerCopy"] '"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/>'
+            . sp . '<ColumnDefinition Width="' L["tk"] '"/><ColumnDefinition Width="' L["type"] '"/>'
+            . sp . '<ColumnDefinition Width="' L["edit"] '"/><ColumnDefinition Width="' L["loop"] '"/><ColumnDefinition Width="' L["setting"] '"/>'
+            . sp . '<ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/>'
     }

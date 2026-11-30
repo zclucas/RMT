@@ -212,29 +212,24 @@ class ShmVariableMap {
     }
 
     _Keys() {
-        ; 从共享内存枚举，主进程与新 Worker 都能发现其他进程创建的键。
-        loop 8 {
-            required := 0
-            rc := DllCall(ShmVariableMap.DLL_PATH "\ShmVar_GetKeys", "Ptr", 0, "UPtr", 0, "UPtr*", &required, "Cdecl Int")
-            if (rc == 0 && required == 0)
-                return []
-            if (rc != -6)
-                throw Error("ShmVar_GetKeys 失败，错误码=" rc)
-            buf := Buffer(required)
-            rc := DllCall(ShmVariableMap.DLL_PATH "\ShmVar_GetKeys", "Ptr", buf.Ptr, "UPtr", buf.Size, "UPtr*", &required, "Cdecl Int")
-            if (rc == -6)
-                continue ; 查询长度后其他进程新增了键，重新取快照。
-            if (rc < 0)
-                throw Error("ShmVar_GetKeys 失败，错误码=" rc)
-            keys := [], offset := 0
-            while (offset < required) {
-                key := StrGet(buf.Ptr + offset, "UTF-8")
-                keys.Push(key)
-                offset += StrPut(key, "UTF-8")
-            }
-            return keys
+        ; ShmVar_GetKeysPtr：DLL 在同一把共享鎖內完成大小計算與填充，
+        ; 以內部 static std::string 為緩衝，回傳指標。
+        ; AHK 側只需一次 DllCall，無二次調用窗口，保證原子性，且無需自行分配緩衝區。
+        pKeys := 0, required := 0
+        rc := DllCall(ShmVariableMap.DLL_PATH "\ShmVar_GetKeysPtr", "Ptr*", &pKeys, "UPtr*", &required, "Cdecl Int")
+        if (rc < 0)
+            throw Error("ShmVar_GetKeysPtr 失败，错误码=" rc)
+        if (required == 0 || pKeys == 0)
+            return []
+        keys := [], offset := 0
+        while (offset < required) {
+            key := StrGet(pKeys + offset, "UTF-8")
+            if (key == "")
+                break
+            keys.Push(key)
+            offset += StrPut(key, "UTF-8")
         }
-        throw Error("共享变量持续变化，无法获取键名快照")
+        return keys
     }
 
     __Enum(numParams) {

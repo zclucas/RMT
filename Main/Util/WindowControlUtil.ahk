@@ -14,7 +14,6 @@ class WindowControlData {
     WaitType := "等待出现"
     ClickType := "左键单击"
     ClickHoldMs := 500
-    ScrollOffset := 0
     WaitValueKind := "text"
     WaitLogic := "且"
     WaitConditions := [["等于", "", "运行时控件值"]]
@@ -43,7 +42,7 @@ class ControlInfoData extends WindowControlData {
 }
 
 class WindowControl {
-    static Actions := ["点击控件", "聚焦控件", "写入控件值", "滚动到控件", "等待控件出现", "检测控件存在", "读取位置/宽高"]
+    static Actions := ["点击控件", "聚焦控件", "写入控件值", "等待控件出现", "检测控件存在", "读取位置/宽高"]
     static InfoActions := ["检测控件存在", "读取位置/宽高"]
     static PositionFields := ["XVar", "YVar", "WindowXVar", "WindowYVar", "WidthVar", "HeightVar"]
 
@@ -63,7 +62,7 @@ class WindowControl {
             if (value == choice)
                 return index - 1
     }
-    static OperationActions := ["点击控件", "写入控件值", "等待控件出现", "聚焦控件", "滚动到控件"]
+    static OperationActions := ["点击控件", "写入控件值", "等待控件出现", "聚焦控件"]
     static WaitTypes := ["等待出现", "等待消失", "可用", "禁用", "值变化", "值满足条件", "值不满足条件"]
     static ClickTypes := ["左键单击", "左键双击", "左键长按", "右键单击", "右键双击", "右键长按"]
 
@@ -315,22 +314,6 @@ class WindowControl {
                     ComCall(3, element)
             case "写入控件值":
                 return this.WriteValue(element, arg)
-            case "滚动到控件":
-                if (element is ExcelControlTarget)
-                    element.Reveal()
-                else
-                    ComCall(3, this._RequiredPattern(element, "scroll"))
-                offset := data.ScrollOffset
-                if (IsObject(resolve))
-                    offset := resolve(String(offset))
-                if (!IsInteger(offset) || Abs(Number(offset)) > 100000)
-                    throw Error(GetLang("偏移值应为 -100000～100000 的整数像素。"))
-                if (offset != 0) {
-                    if (element is ExcelControlTarget)
-                        element.Offset(Integer(offset))
-                    else
-                        this._OffsetScroll(element, Integer(offset))
-                }
         }
         return 1
     }
@@ -566,27 +549,6 @@ class WindowControl {
         hwnd := 0
         ComCall(36, element, "Ptr*", &hwnd)
         return hwnd
-    }
-
-    static _OffsetScroll(element, offset) {
-        walker := this._Object(14, this._Automation())
-        node := element
-        loop 64 {
-            if ((pattern := this._Pattern(node, "scrollContainer")) && this._Int(pattern, 10)) {
-                view := this._Double(pattern, 8)
-                bounds := this._Bounds(node)
-                travel := (bounds.bottom - bounds.top) * (100 / Max(view, 0.001) - 1)
-                if (travel > 0) {
-                    percent := Max(0, Min(100, this._Double(pattern, 6) + offset * 100 / travel))
-                    ComCall(4, pattern, "Double", -1, "Double", percent)
-                    return
-                }
-            }
-            node := this._Object(3, walker, "Ptr", node)
-            if (!node)
-                break
-        }
-        throw Error(GetLang("目标容器不支持滚动偏移。"))
     }
 
     ; 拾取预览与基础信息共用读取逻辑，空文本也是可读取的值。

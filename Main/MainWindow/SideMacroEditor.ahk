@@ -337,16 +337,15 @@
         ; 事件回调会把 state 传到 openPanel；只有显式 false 才不展开
         doOpen := (openPanel != false && openPanel != 0)
         opened := false
-        if (doOpen && !this._IsAiPanelOpen()) {
+        if (doOpen && (!this._IsAiPanelOpen() || this.sidePanelMode != "逻辑树")) {
+            wasOpen := this._IsAiPanelOpen()
             this.aiAssistOpen := true
-            this.sidePanelMode := "逻辑树"
-            this._ApplyAiPanelUi()
+            this._SetSidePanelMode("逻辑树")
+            if (!wasOpen)
+                this._ApplyAiPanelUi()
             this._ApplySidePanelMode()
             opened := true
         }
-        ; 单击切到了别的宏：忘掉上次双击展开的目标，避免下次双击被误判成"折叠"
-        if (!doOpen && this._dblOpenMacro.Has(t) && this._dblOpenMacro[t] != item.ID)
-            this._dblOpenMacro.Delete(t)
         same := this._sideTreeSel.Has(t) && this._sideTreeSel[t] == item.ID
         this._sideTreeSel[t] := item.ID
         this._ApplyRowSel(t, index)
@@ -358,32 +357,9 @@
         }
     }
 
-    ; 双击宏：展开/折叠右侧逻辑树。首次双击展开并显示该宏，再双击同一个即收起。
-    ToggleMacroTree(t, index) {
-        if (t < 1 || t > MySoftData.TableInfo.Length)
-            return
-        tableItem := MySoftData.TableInfo[t]
-        if (index < 1 || index > tableItem.Items.Length)
-            return
-        item := tableItem.Items[index]
-        if (!item)
-            return
-        same := this._dblOpenMacro.Has(t) && this._dblOpenMacro[t] == item.ID
-        if (same && this._IsAiPanelOpen() && this.sidePanelMode == "逻辑树") {
-            this._dblOpenMacro.Delete(t)
-            this.aiAssistOpen := false
-            this._ApplyAiPanelUi()
-            return
-        }
-        this._dblOpenMacro[t] := item.ID
-        ; 双击要看到的是逻辑树：侧栏没开、或停在 AI 分支时先切过去
-        if (!this._IsAiPanelOpen() || this.sidePanelMode != "逻辑树") {
-            this.aiAssistOpen := true
-            this.sidePanelMode := "逻辑树"
-            this._ApplyAiPanelUi()
-            this._ApplySidePanelMode()
-        }
-        this.SelectSideTreeItem(t, index, false)
+    ; 双击宏始终展开右侧逻辑树，并显示该宏。
+    OpenMacroTree(t, index) {
+        this.SelectSideTreeItem(t, index, true)
     }
 
     _ApplyRowSel(t, index) {
@@ -424,8 +400,8 @@
     }
 
     _SyncSideModeBtn(t, isTree) {
-        this._PaintSideModeBtn("BtnSideModeTree_" t, isTree, "first")
-        this._PaintSideModeBtn("BtnSideModeAi_" t, !isTree, "last")
+        this._PaintSideModeBtn("BtnSideModeAi_" t, !isTree, "first")
+        this._PaintSideModeBtn("BtnSideModeTree_" t, isTree, "last")
     }
 
     _PaintSideModeBtn(name, on, which) {

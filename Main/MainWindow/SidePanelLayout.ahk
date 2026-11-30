@@ -309,8 +309,21 @@
             try this.ui.BatchUpdate(u)
     }
 
-    OnSidePanelMode(mode, state, ctrl, event) {
+    _RestoreSidePanelMode() {
+        mode := IsSet(MainSoftData) && MainSoftData.HasProp("SidePanelMode") ? MainSoftData.SidePanelMode : "AI助手"
+        this.sidePanelMode := mode == "逻辑树" ? "逻辑树" : "AI助手"
+    }
+
+    _SetSidePanelMode(mode) {
+        if (mode != "AI助手" && mode != "逻辑树")
+            return
         this.sidePanelMode := mode
+        MainSoftData.SidePanelMode := mode
+        CfgWrite(mode, SettingFile, SettingSection, "SidePanelMode")
+    }
+
+    OnSidePanelMode(mode, state, ctrl, event) {
+        this._SetSidePanelMode(mode)
         this._ApplySidePanelMode()
         t := MainSoftData.TableIndex
         if (this.sidePanelMode == "逻辑树")

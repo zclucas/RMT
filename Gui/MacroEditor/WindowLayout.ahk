@@ -429,7 +429,6 @@
 
         ; === 控件适配器 ===
         this.MacroTreeViewCon := MacroTreeAdapter(this.ui, this.treeName)
-        this.MacroTreeViewCon.rootSlot := 14
         this.MacroTreeViewCon.cardPad := "0,0,4,0"
         this.MacroTreeViewCon.SetIconMap(this.IconFileByNumber)
         this.MacroEditTextCon := MacroTextBox(this.ui, "MacroText")
@@ -516,6 +515,7 @@
         this.ui.Update("EditModeCombo", "SelectedIndex", "0")
         try this.EditModeCon._value := 1
         this._feedbackEditMode := 1
+        this._appliedEditMode := 1
         this._SyncModeSeg(1)
 
         if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))

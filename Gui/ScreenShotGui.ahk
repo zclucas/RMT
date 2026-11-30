@@ -334,7 +334,7 @@ class ScreenShotGui {
         if (!this.CheckIfValid())
             return
         this.SaveData()
-        RunEditorMacroPreview(this.GetCommandStr())
+        RunEditorMacroPreview(this.GetCommandStr(), false, this.WindowBindingContext)
     }
 
     OnF1(state := "", ctrl := "", event := "") {

@@ -41,6 +41,10 @@ public partial class AhkWpfEngine
             return;
         ResolveTreeDragParts(spec);
         _tdLb = lb;
+        // Popup 不继承树的字号，绑定到目标树，保证跟手文字与原节点一致。
+        if (_tdGhostTxt != null)
+            _tdGhostTxt.SetBinding(TextBlock.FontSizeProperty,
+                new System.Windows.Data.Binding("FontSize") { Source = lb });
         lb.PreviewMouseLeftButtonDown -= OnTreeDragDown;
         lb.PreviewMouseLeftButtonDown += OnTreeDragDown;
         lb.PreviewMouseMove -= OnTreeDragMove;
@@ -75,6 +79,10 @@ public partial class AhkWpfEngine
         if (!string.IsNullOrEmpty(spec))
             ResolveTreeDragParts(spec);
         _tdLb = lb;
+        // Popup 不继承树的字号，绑定到目标树，保证跟手文字与原节点一致。
+        if (_tdGhostTxt != null)
+            _tdGhostTxt.SetBinding(TextBlock.FontSizeProperty,
+                new System.Windows.Data.Binding("FontSize") { Source = lb });
         _tdExternal = true;
         _tdArmed = true;
         // 先不进入拖拽态。左侧按钮多数只是「点击新增」，按下就弹幽灵会让点击也像拖拽；
@@ -128,6 +136,16 @@ public partial class AhkWpfEngine
         _tdTarget = "";
         _tdSlot = "";
         _tdSrcItem = null;
+        // 起拖源取按下位置，超过阈值后鼠标可能已跨到相邻行或另一分栏。
+        FrameworkElement sourceItem;
+        string sourceTag, sourceSlot;
+        if (_tdLb == null || !HitTreeItem(_tdLb, e.GetPosition(_tdLb), out sourceItem, out sourceTag, out sourceSlot))
+        {
+            _tdArmed = false;
+            return;
+        }
+        _tdSource = sourceTag;
+        _tdSrcItem = sourceItem;
         // 不设 Handled：ListBoxItem 的选中照常由 WPF 处理
     }
 
@@ -153,22 +171,17 @@ public partial class AhkWpfEngine
             // 位移阈值：和原 AHK 侧一致，避免点一下就起拖
             if (Math.Abs(p.x - _tdStartX) <= 8 && Math.Abs(p.y - _tdStartY) <= 8)
                 return;
-            ListBoxItem srcItem;
-            string srcTag, srcSlot;
-            if (!HitTreeItem(_tdLb, e.GetPosition(_tdLb), out srcItem, out srcTag, out srcSlot)
-                || string.IsNullOrEmpty(srcTag))
+            if (_tdSrcItem == null || string.IsNullOrEmpty(_tdSource))
             {
                 _tdArmed = false;
                 return;
             }
-            _tdSource = srcTag;
-            _tdSrcItem = srcItem;
             _tdActive = true;
             try { _tdLb.CaptureMouse(); } catch { }
             if (_tdGhostTxt != null)
-                _tdGhostTxt.Text = ItemText(srcItem);
+                _tdGhostTxt.Text = ItemText(_tdSrcItem);
             if (_tdGhostImg != null)
-                _tdGhostImg.Source = ItemImage(srcItem);
+                _tdGhostImg.Source = ItemImage(_tdSrcItem);
             // 通知 AHK 进入拖拽态（它要暂停树的整棵重建，否则拖到一半列表被重建会丢源）
             SendToAhkAsync("EVENT|" + winId + "|" + TdName() + "|TreeDragStart|\n");
         }
@@ -298,7 +311,7 @@ public partial class AhkWpfEngine
     {
         if (_tdLb == null)
             return;
-        ListBoxItem item;
+        FrameworkElement item;
         string tag, slot;
         bool ok = HitTreeItem(_tdLb, pos, out item, out tag, out slot);
         _tdTarget = ok ? tag : "";
@@ -315,8 +328,10 @@ public partial class AhkWpfEngine
                 {
                     System.Windows.Point o = item.TranslatePoint(new System.Windows.Point(0, 0), host);
                     double y = o.Y + (slot == "top" ? 0 : item.ActualHeight) - 1;
-                    _tdLine.Margin = new Thickness(0, Math.Max(0, y), 0, 0);
-                    _tdLine.HorizontalAlignment = HorizontalAlignment.Stretch;
+                    System.Windows.Point edge = item.TranslatePoint(new System.Windows.Point(item.ActualWidth, 0), host);
+                    _tdLine.Margin = new Thickness(Math.Max(0, o.X), Math.Max(0, y), 0, 0);
+                    _tdLine.HorizontalAlignment = HorizontalAlignment.Left;
+                    _tdLine.Width = Math.Max(0, edge.X - o.X);
                     _tdLine.Visibility = Visibility.Visible;
                     placed = true;
                 }
@@ -344,7 +359,7 @@ public partial class AhkWpfEngine
 
     // 命中：返回该点压着的行；行间空白按 Y 落到覆盖它的那一行。
     private bool HitTreeItem(FrameworkElement lb, System.Windows.Point pos,
-        out ListBoxItem item, out string tag, out string slot)
+        out FrameworkElement item, out string tag, out string slot)
     {
         item = null;
         tag = "";
@@ -353,9 +368,24 @@ public partial class AhkWpfEngine
         if (hit != null)
         {
             DependencyObject d = hit.VisualHit;
-            while (d != null && !(d is ListBoxItem) && !(d is ListBox))
+            FrameworkElement node = null;
+            while (d != null && !(d is ListBox))
+            {
+                var fe = d as FrameworkElement;
+                if (node == null && fe != null && fe.Tag != null)
+                {
+                    string nodeTag = fe.Tag.ToString();
+                    if (nodeTag.StartsWith("n") && nodeTag.IndexOf('+') < 0)
+                        node = fe;
+                }
+                if (d is ListBoxItem)
+                {
+                    // 分栏内每条指令/空分支也有节点 Tag，不能用外层的组合 Tag。
+                    item = node ?? (FrameworkElement)d;
+                    break;
+                }
                 d = VisualTreeHelper.GetParent(d);
-            item = d as ListBoxItem;
+            }
         }
         if (item == null)
         {
@@ -383,7 +413,7 @@ public partial class AhkWpfEngine
         if (item == null || item.Tag == null)
             return false;
         tag = item.Tag.ToString();
-        if (string.IsNullOrEmpty(tag))
+        if (string.IsNullOrEmpty(tag) || tag.IndexOf('+') >= 0)
             return false;
         try
         {
@@ -396,8 +426,21 @@ public partial class AhkWpfEngine
 
     private string ItemText(DependencyObject root)
     {
-        var tb = BridgeUtil.FindVisualChild<TextBlock>(root);
+        var tb = FindTreeDragText(root) ?? BridgeUtil.FindVisualChild<TextBlock>(root);
         return tb != null && tb.Text != null ? tb.Text : "";
+    }
+
+    private TextBlock FindTreeDragText(DependencyObject root)
+    {
+        if (root == null) return null;
+        var text = root as TextBlock;
+        if (text != null && text.Name.StartsWith("Txt_")) return text;
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var found = FindTreeDragText(VisualTreeHelper.GetChild(root, i));
+            if (found != null) return found;
+        }
+        return null;
     }
 
     private ImageSource ItemImage(DependencyObject root)

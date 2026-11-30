@@ -55,7 +55,6 @@
             "BtnEditUIPanelCustom", "EF60", "ThemePresetCon", "E790", "ThemeUiScaleCon", "E71E",
             "AiProviderCon", "E753", "AiBaseUrlCon", "E774", "AiApiKeyCon", "E72E",
             "AiModelCon", "E99A", "AiAccessCon", "E8D7", "AiApprovalCon", "E8FB",
-            "AiMcpEnabledCon", "E703", "AiMcpServerPathCon", "E756",
             "ChkCMDTip", "E7F4", "CmdTipPosXCon", "E7EA", "CmdTipPosYCon", "E7EB",
             "CmdTipLogFileCon", "E74E", "LogLevel_debug", "E71C", "ChkLogWarnBubble", "E7BA",
             "ChkLogErrorBadge", "EA39", "CmdTipLogPathCon", "E8B7", "CmdTipAutoClearCon", "EA99",
@@ -99,9 +98,7 @@
             "ChkLogWarnBubble", "托盘气泡提示警告",
             "ChkLogErrorBadge", "集中查看宏运行错误",
             "CmdTipLogPathCon", "指令显示日志的保存目录",
-            "CmdTipAutoClearCon", "仅清理指令显示日志",
-            "AiMcpEnabledCon", "生成配置时优先 MCP",
-            "AiMcpServerPathCon", "留空使用内置 MCP")
+            "CmdTipAutoClearCon", "仅清理指令显示日志")
         optionSummaries := Map(
             "调用 Windows 自带截图工具。", "Windows 自带截图",
             "内置框选截图，支持边缘吸附。", "内置框选与边缘吸附",
@@ -647,9 +644,7 @@
                     . row(GetLang("模型列表"), '<Grid Width="221" HorizontalAlignment="Left"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><ComboBox Name="AiModelCon" IsEditable="True" Text="' this._XmlEsc(MainSoftData.AiModel) '" Height="32" MinHeight="32" VerticalContentAlignment="Center" FontSize="12" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1">' aiModelXaml '</ComboBox><Button Grid.Column="1" Name="BtnAiRefreshModels" Content="&#xE72C;" FontFamily="' iconFont '" FontSize="14" Width="32" Height="32" MinWidth="32" MinHeight="32" Padding="0" Margin="8,0,0,0" ToolTip="' this._XmlEsc(GetLang("刷新")) '"/></Grid>'), "0", "", "aiModel")
                 , card(GetLang("权限"), "&#xE8D7;", cmb(GetLang("写入权限"), "AiAccessCon", aiAccessNames, MainSoftData.AiAccessMode, false, ""
                         , ["只能读取文件和配置。", "写入仅限软件目录。", "读写不限路径，可执行命令和脚本。"], 132)
-                    . cmb(GetLang("指令审批"), "AiApprovalCon", aiApprovalNames, MainSoftData.AiApprovalMode, false)
-                    . tog(GetLang("MCP优先"),"AiMcpEnabledCon",MainSoftData.AiMcpEnabled,GetLang("配置生成优先MCP，失败改用原生指令；旧服务暂停时保持关闭。"))
-                    . row(GetLang("MCP程序"),'<TextBox Name="AiMcpServerPathCon"' selfTip ' Style="{StaticResource RmtSingleLineTextBox}" Width="' optionWidth '" HorizontalAlignment="Left" Text="' this._XmlEsc(MainSoftData.AiMcpServerPath) '"/>',GetLang("留空使用软件自带MCP；可指定修复后的服务程序。")), "0", "", "aiPerm")
+                    . cmb(GetLang("指令审批"), "AiApprovalCon", aiApprovalNames, MainSoftData.AiApprovalMode, false), "0", "", "aiPerm")
             )
         )
 
@@ -824,8 +819,6 @@
         this._Bind("AiModelCon", "LostFocus", ObjBindMethod(this, "OnAiModelChanged"))
         this._Bind("AiAccessCon", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "AiAccessMode"))
         this._Bind("AiApprovalCon", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "AiApprovalMode"))
-        this._Bind("AiMcpEnabledCon","Click",ObjBindMethod(this,"OnCheckEdit","AiMcpEnabled"))
-        this._Bind("AiMcpServerPathCon","LostFocus",ObjBindMethod(this,"OnTextEdit","AiMcpServerPath"))
         this._Bind("BtnAiRefreshModels", "Click", ObjBindMethod(this, "OnAiRefreshModels"))
 
         ; ---- 设置中心：主题（预设 + 颜色 1~14）----

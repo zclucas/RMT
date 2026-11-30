@@ -2,16 +2,6 @@
 #Include BrowserPageInfo.ahk
 #Include BrowserElementInfo.ahk
 
-BrowserResultVariable(data, action) {
-    if (data.SaveVar != "")
-        return data.SaveVar
-    if (action == "获取标题")
-        return data.PageTitleVar
-    if (action == "获取网址")
-        return data.PageUrlVar
-    return ""
-}
-
 OnBrowser(tableItem, cmd, index) {
     parts := StrSplit(cmd, "_")
     data := GetMacroCMDData(parts[1])
@@ -22,10 +12,6 @@ OnBrowser(tableItem, cmd, index) {
     resolve := (text) => GetReplaceVarText(tableItem, index, text)
 
     actionType := BrowserActions.Action(data.ActionType)
-    if (data.SaveVar == "" && BrowserResultVariable(data, actionType) != "") {
-        data := data.Clone()
-        data.SaveVar := BrowserResultVariable(data, actionType)
-    }
     selType := data.SelectorType
     usesTimeout := BrowserActions.UsesTimeout(actionType)
     timeoutAction := usesTimeout ? data.TimeoutAction : "停止"
@@ -66,7 +52,7 @@ OnBrowser(tableItem, cmd, index) {
             if (data.%name% != "")
                 MySetGlobalVariable([data.%name%], [val[name]], false)
     }
-    if (data.SaveVar != "" && !item.Killed && !BrowserElementInfo.IsRead(actionType) && actionType != "标签页信息") {
+    if (data.SaveVar != "" && !item.Killed && !BrowserElementInfo.IsRead(actionType) && actionType != "标签页信息" && !BrowserActions.IsElementClick(actionType)) {
         saveVar := data.SaveVar
         MySetGlobalVariable([saveVar], [val], false)
         MySetGlobalVariable([saveVar "_Success"], [success ? "1" : "0"], false)
@@ -175,8 +161,6 @@ _ExecuteBrowserAction(tableItem, index, data, actionType, resolve, selType) {
 
     switch actionType {
         case "元素信息", "元素位置/宽高":
-            if (BrowserTargetRef(tableItem, index, data, resolve) != "")
-                return BrowserElementInfo.Read(data, resolve(data.Selector), selType)
             return BrowserElementInfo.ReadMatched(data, resolve(data.Selector), selType, () => tableItem.Items[index].Killed)
         case "标签页信息":
             source := BrowserPageInfo.NormalizeSource(data.PageSource)
@@ -228,9 +212,6 @@ _ExecuteBrowserAction(tableItem, index, data, actionType, resolve, selType) {
             }
             return true
 
-        case "获取标签页列表":
-            return BrowserUtil.GetTabs()
-
         case "等待元素":
             selector := resolve(data.Selector)
             if (selector == "")
@@ -254,26 +235,15 @@ _ExecuteBrowserAction(tableItem, index, data, actionType, resolve, selType) {
             BrowserUtil.WaitPageLoad(state, Integer(data.TimeoutMs))
             return true
 
-        case "点击":
+        case "点击", "双击", "右键":
+            kind := BrowserActions.ClickType(data)
+            hold := InStr(kind, "长按") ? WindowControl.ResolveClickHoldMs(data.ClickHoldMs, resolve) : 0
             selector := resolve(data.Selector)
-            if (selector == "")
-                throw Error("Selector 不能为空")
-            BrowserUtil.Click(selector, selType, Integer(data.TimeoutMs))
-            return true
-
-        case "双击":
-            selector := resolve(data.Selector)
-            if (selector == "")
-                throw Error("Selector 不能为空")
-            BrowserUtil.DoubleClick(selector, selType, Integer(data.TimeoutMs))
-            return true
-
-        case "右键":
-            selector := resolve(data.Selector)
-            if (selector == "")
-                throw Error("Selector 不能为空")
-            BrowserUtil.RightClick(selector, selType, Integer(data.TimeoutMs))
-            return true
+            matches := BrowserElementInfo.MatchTabs(selector, selType, () => tableItem.Items[index].Killed)
+            if (matches.Length != 1)
+                throw TargetError(GetLang(matches.Length ? "匹配到多个标签页，请缩小匹配范围。" : "未找到匹配的网页元素。"))
+            BrowserUtil.SwitchTab(matches[1])
+            return BrowserUtil.ClickElement(selector, selType, kind, hold, () => tableItem.Items[index].Killed)
 
         case "输入":
             selector := resolve(data.Selector)
@@ -319,19 +289,6 @@ _ExecuteBrowserAction(tableItem, index, data, actionType, resolve, selType) {
                 throw Error("Selector 不能为空")
             BrowserUtil.Hover(selector, selType, Integer(data.TimeoutMs))
             return true
-
-        case "元素数量":
-            selector := resolve(data.Selector)
-            if (selector == "")
-                throw Error("Selector 不能为空")
-            cnt := BrowserUtil.GetElementCount(selector, selType)
-            return cnt
-
-        case "元素状态":
-            selector := resolve(data.Selector)
-            if (selector == "")
-                throw Error("Selector 不能为空")
-            return BrowserUtil.GetElementState(selector, selType)
 
         case "鼠标移动":
             x := Float(resolve(data.CoordX))
@@ -398,12 +355,6 @@ _ExecuteBrowserAction(tableItem, index, data, actionType, resolve, selType) {
             if (js == "")
                 throw Error("JS代码 不能为空")
             return BrowserUtil.Evaluate(js, Integer(data.TimeoutMs))
-
-        case "获取网址":
-            return BrowserUtil.GetUrl()
-
-        case "获取标题":
-            return BrowserUtil.GetTitle()
 
         case "网页截图":
             path := resolve(data.Text)

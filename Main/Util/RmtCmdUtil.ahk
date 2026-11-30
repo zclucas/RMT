@@ -4,6 +4,7 @@
 ; RMT 命令行（供其他软件调用）
 ;
 ;   rmt -help                显示全部指令
+;   rmt -version             显示当前版本
 ;   rmt -min                 后台运行，不打开主界面
 ;   rmt -run m-n             启动第 m 页签第 n 个宏
 ;   rmt -kill m-n            终止第 m 页签第 n 个宏
@@ -76,6 +77,8 @@ EnsureSingleInstance() {
 
     if (RmtCmdIsHelp(A_Args))
         RmtCmdEmit(RmtCmdHelpText(), 0)
+    if (RmtCmdIsVersion(A_Args))
+        RmtCmdEmit(RmtCmdVersionText(), 0)
 
     mutex := RmtCreateMutex()
     if (mutex) {
@@ -174,6 +177,18 @@ RmtCmdIsHelp(args) {
     return a = "-help" || a = "--help" || a = "/?"
 }
 
+RmtCmdIsVersion(args) {
+    if !(args is Array) || args.Length < 1
+        return false
+    a := StrLower(args[1])
+    return a = "-version" || a = "--version"
+}
+
+RmtCmdVersionText() {
+    global RMT_VERSION
+    return "RMTv" RMT_VERSION
+}
+
 ; 除启动开关外，还有需要执行的指令
 RmtCmdHasAction(args) {
     if !(args is Array)
@@ -248,10 +263,8 @@ RmtCmdSpawnServer(args) {
         if (RmtCmdSame(a, "-min") || RmtCmdSame(a, "-admin"))
             launch .= " " RmtCmdQuote(a)
     }
-    ; 直接 CreateProcess 且不继承句柄。经 cmd /c start 启动时，cmd 以
-    ; bInheritHandles=TRUE 建进程，会把客户端被重定向的 stdout
-    ; （Cache\RMT_cli_*.txt，cmd 打开时不带 FILE_SHARE_DELETE）句柄
-    ; 带给常驻实例，文件被握住直到它退出，批处理 del /q 一直删不掉。
+    ; 直接 CreateProcess 且不继承句柄，避免常驻实例一直占用客户端
+    ; 重定向的输出文件或管道，导致文件无法删除或管道无法结束。
     ; DETACHED_PROCESS 保持「脱离当前控制台」的原语义。
     exe := A_IsCompiled ? A_ScriptFullPath : A_AhkPath
     cmdLine := RmtCmdQuote(exe)
@@ -497,6 +510,8 @@ RmtCmdDispatch(args) {
     switch cmd {
         case "-help", "--help", "/?":
             return RmtCmdOk(RmtCmdHelpText())
+        case "-version", "--version":
+            return RmtCmdOk(RmtCmdVersionText())
         case "-min":
             MainSoftData.IsMinStart := true
             RmtCmdHideMain()
@@ -630,25 +645,26 @@ RmtCmdFormatArray(arr) {
 }
 
 RmtCmdHelpText() {
-    return "若梦兔命令行`n"
-        . "环境变量 rmt 为程序路径。重新打开终端后，可在任意目录使用 rmt。`n"
+    return GetLang("若梦兔命令行") "`n"
+        . GetLang("环境变量 rmt 为程序路径。重新打开终端后，可在任意目录使用 rmt。") "`n"
         . "`n"
-        . "rmt -help                  显示所有指令及作用`n"
-        . "rmt -min                   后台运行，不打开主界面`n"
-        . "rmt -run m-n               启动第 m 页签的第 n 个宏`n"
-        . "rmt -kill m-n              终止第 m 页签的第 n 个宏`n"
-        . "rmt -killall               终止所有宏`n"
-        . "rmt -pause m-n             暂停第 m 页签的第 n 个宏`n"
-        . "rmt -resume m-n            继续第 m 页签的第 n 个宏`n"
-        . "rmt -pauseall              暂停所有宏`n"
-        . "rmt -resumeall             继续所有宏`n"
-        . "rmt -set key value         设置全局变量，没有则新增`n"
-        . "rmt -get key               获取全局变量，结果为字符串`n"
-        . "rmt -setarr key [1,2,3,4]  设置数组变量`n"
-        . "rmt -getarr key            获取数组，例如 [1,2,3,4]`n"
-        . "rmt -status m-n            查询宏状态：0 闲置，1 正在运行，2 暂停中`n"
+        . "rmt -help                  " GetLang("显示所有指令及作用") "`n"
+        . "rmt -version               " GetLang("显示当前版本") "`n"
+        . "rmt -min                   " GetLang("后台运行，不打开主界面") "`n"
+        . "rmt -run m-n               " GetLang("启动第 m 页签的第 n 个宏") "`n"
+        . "rmt -kill m-n              " GetLang("终止第 m 页签的第 n 个宏") "`n"
+        . "rmt -killall               " GetLang("终止所有宏") "`n"
+        . "rmt -pause m-n             " GetLang("暂停第 m 页签的第 n 个宏") "`n"
+        . "rmt -resume m-n            " GetLang("继续第 m 页签的第 n 个宏") "`n"
+        . "rmt -pauseall              " GetLang("暂停所有宏") "`n"
+        . "rmt -resumeall             " GetLang("继续所有宏") "`n"
+        . "rmt -set key value         " GetLang("设置全局变量，没有则新增") "`n"
+        . "rmt -get key               " GetLang("获取全局变量，结果为字符串") "`n"
+        . "rmt -setarr key [1,2,3,4]  " GetLang("设置数组变量") "`n"
+        . "rmt -getarr key            " GetLang("获取数组，例如 [1,2,3,4]") "`n"
+        . "rmt -status m-n            " GetLang("查询宏状态：0 闲置，1 正在运行，2 暂停中") "`n"
         . "`n"
-        . "m、n 从 1 开始。成功时退出码为 0，结果写在标准输出。"
+        . GetLang("m、n 从 1 开始。成功时退出码为 0，结果写在标准输出。")
 }
 
 ; ---------- 标准输出 ----------
@@ -739,7 +755,9 @@ RmtRegisterCliCommand() {
             changed := true
         if (RmtAppendEnvPath("HKCU\Environment", userDir))
             changed := true
-        if (A_IsCompiled && RmtProcessIsElevated()) {
+        ; 系统 PATH 通常先于用户 PATH。源码版提权启动时也要更新系统入口，
+        ; 否则旧编译版启动器会遮住当前用户入口，甚至指向已删除的程序。
+        if (RmtProcessIsElevated()) {
             sysKey := "HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment"
             sysDir := EnvGet("ProgramData") "\RMT"
             if (sysDir != "\RMT")
@@ -785,43 +803,29 @@ RmtCmdInstallLauncher(dir) {
 }
 
 RmtCmdLauncherText() {
-    cp := "for /f `"tokens=2 delims=:`" %%P in ('chcp') do set `"RMT_CP=%%P`"`r`n"
-        . "set `"RMT_CP=%RMT_CP: =%`"`r`n"
-        . "chcp 65001 >nul`r`n"
+    ; 批处理会等待 GUI 程序退出。由程序直接输出：控制台用 WriteConsoleW，
+    ; 重定向用 UTF-8；不切换代码页，避免终端清屏或丢失滚动历史。
     tail := "set `"RMT_EC=%ERRORLEVEL%`"`r`n"
-        . "if exist `"%RMT_OUT%`" type `"%RMT_OUT%`"`r`n"
-        ; 个别杀软会短暂锁住刚写完的文件：删不掉时间隔重试，最多再试 5 次
-        . "del /q `"%RMT_OUT%`" 2>nul`r`n"
-        . "if exist `"%RMT_OUT%`" for /L %%I in (1,1,5) do (ping -n 1 127.0.0.1 >nul & del /q `"%RMT_OUT%`" 2>nul)`r`n"
-        . "if defined RMT_CP chcp %RMT_CP% >nul`r`n"
         . "exit /b %RMT_EC%`r`n"
     if (A_IsCompiled) {
         exe := A_ScriptFullPath
         return "@echo off`r`nsetlocal EnableExtensions`r`n"
-            . cp
             . "set `"RMT_EXE=" . exe . "`"`r`n"
             . "if /I `"%~1`"==`"-min`" if `"%~2`"==`"`" (`r`n"
             . "    start `"`" `"%RMT_EXE%`" -min`r`n"
-            . "    if defined RMT_CP chcp %RMT_CP% >nul`r`n"
             . "    exit /b 0`r`n"
             . ")`r`n"
-            . "for %%I in (`"%RMT_EXE%`") do set `"RMT_DIR=%%~dpI`"`r`n"
-            . "set `"RMT_OUT=%RMT_DIR%Cache\RMT_cli_%RANDOM%%RANDOM%.txt`"`r`n"
-            . "`"%RMT_EXE%`" %* > `"%RMT_OUT%`"`r`n"
+            . "`"%RMT_EXE%`" %*`r`n"
             . tail
     }
     return "@echo off`r`nsetlocal EnableExtensions`r`n"
-        . cp
         . "set `"RMT_HOST=" . A_AhkPath . "`"`r`n"
         . "set `"RMT_SCRIPT=" . A_ScriptFullPath . "`"`r`n"
         . "if /I `"%~1`"==`"-min`" if `"%~2`"==`"`" (`r`n"
         . "    start `"`" `"%RMT_HOST%`" `"%RMT_SCRIPT%`" -min`r`n"
-        . "    if defined RMT_CP chcp %RMT_CP% >nul`r`n"
         . "    exit /b 0`r`n"
         . ")`r`n"
-        . "for %%I in (`"%RMT_SCRIPT%`") do set `"RMT_DIR=%%~dpI`"`r`n"
-        . "set `"RMT_OUT=%RMT_DIR%Cache\RMT_cli_%RANDOM%%RANDOM%.txt`"`r`n"
-        . "`"%RMT_HOST%`" `"%RMT_SCRIPT%`" %* > `"%RMT_OUT%`"`r`n"
+        . "`"%RMT_HOST%`" `"%RMT_SCRIPT%`" %*`r`n"
         . tail
 }
 

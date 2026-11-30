@@ -538,7 +538,7 @@ class WindowManageGui {
         this.SaveData()
         CommandStr := this.GetCommandStr()
         if (!isInfo) {
-            RunEditorMacroPreview(CommandStr)
+            RunEditorMacroPreview(CommandStr, false, this.WindowBindingContext)
             return
         }
 

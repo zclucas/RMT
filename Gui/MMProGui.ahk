@@ -9,6 +9,7 @@
 class MMProGui {
     __new() {
         this.ParentTile := ""
+        this.WindowBindingContext := ""
         this.ui := ""
         this.Gui := ""
         this.SureBtnAction := ""
@@ -205,7 +206,7 @@ class MMProGui {
         for field in ["EndPosVarX", "EndPosVarY"]
             this.ui.OnEvent(field, "GotKeyboardFocus", (*) => this._posTarget := "EndPosVar")
         this.ui.OnEvent("HumanMouseTog", "Click", ObjBindMethod(this, "OnHumanMouseTogClick"))
-        BindMouseMovePreview(this.ui, "pro")
+        BindMouseMovePreview(this.ui, "pro", this.WindowBindingContext)
         this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "OnClickSureBtn"))
 
     }
@@ -321,7 +322,7 @@ class MMProGui {
             return
         }
         this.SaveMMProData()
-        RunEditorMacroPreview(this.GetCommandStr())
+        RunEditorMacroPreview(this.GetCommandStr(), false, this.WindowBindingContext)
     }
 
     GetCommandStr() {
@@ -439,10 +440,31 @@ class MMProGui {
     }
 
     OnSureTarget(PosX, PosY, Color) {
+        if (!this._ToCommandPoint(&PosX, &PosY))
+            return
         if (IsObject(this.ui)) {
             this.ui.Update(this._posTarget "X", "Text", PosX)
             this.ui.Update(this._posTarget "Y", "Text", PosY)
         }
+    }
+
+    ; 窗口基准与执行器一致，使用窗口左上角而非客户区原点。
+    _ToCommandPoint(&x, &y) {
+        if (!IsObject(this.ui))
+            return false
+        if (this._MoveMode() != "绝对移动" || this._RefMode() != "窗口")
+            return true
+        hwnds := GetHwndList(ResolveEditorBindWindow(this.WindowBindingContext, this.ui.Query("WinInfoCon")))
+        try {
+            if (!hwnds.Length)
+                throw Error("Window not found")
+            WinGetPos(&wx, &wy, , , "ahk_id " hwnds[1])
+        } catch {
+            RmtDialog.Info(GetLang("预览未找到目标窗口。"))
+            return false
+        }
+        x -= wx, y -= wy
+        return true
     }
 
     OnClickTargeterBtn(*) {
@@ -481,6 +503,8 @@ class MMProGui {
             mouseX := mouseX - curX
             mouseY := mouseY - curY
         }
+        if (!this._ToCommandPoint(&mouseX, &mouseY))
+            return
         this.ui.Update(this._posTarget "X", "Text", mouseX)
         this.ui.Update(this._posTarget "Y", "Text", mouseY)
     }

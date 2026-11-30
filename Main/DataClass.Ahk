@@ -1604,6 +1604,8 @@ class BrowserData {
         this.TargetRef := "" ; 留空操作当前标签页，否则按索引、ID或关键词定位
         this.Selector := ""
         this.SelectorType := "CSS" ; CSS / XPath
+        this.ClickType := "左键单击"
+        this.ClickHoldMs := 500
         this.ElementExistsVar := "Res"
         this.ElementValueVar := "ElValue"
         this.ElementRefVar := "TargetEl"

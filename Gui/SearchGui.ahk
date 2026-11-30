@@ -640,7 +640,7 @@ class SearchGui {
         if (!valid)
             return
         this.SaveSearchData()
-        RunEditorMacroPreview(this.GetCommandStr())
+        RunEditorMacroPreview(this.GetCommandStr(), false, this.WindowBindingContext)
     }
 
     OnF1(*) {

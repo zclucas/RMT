@@ -455,7 +455,7 @@ class LoopGui {
 
     TriggerMacro(*) {
         this.SaveLoopData()
-        RunEditorMacroPreview(this.GetCommandStr())
+        RunEditorMacroPreview(this.GetCommandStr(), false, this.WindowBindingContext)
     }
 
     GetCommandStr() {

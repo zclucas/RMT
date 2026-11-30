@@ -756,8 +756,9 @@ class ControlOperationGui extends WindowControlGui {
         this._targetRefreshTimer := ""
     }
 
-    _ChoiceLabel(choice) => choice == "等待控件出现" ? GetLang("等待")
-        : choice == "写入控件值" ? GetLang("修改控件值") : super._ChoiceLabel(choice)
+    _ChoiceLabel(choice) => choice == "等待控件出现" ? GetLang("等待条件")
+        : choice == "写入控件值" ? GetLang("修改控件值")
+        : choice == "点击控件" ? GetLang("控件交互") : super._ChoiceLabel(choice)
 
     _BuildResultFields(body) {
         CommandTimeoutFields.Add(body, false, , , CmdEditorForm.LabelWidth())
@@ -774,7 +775,6 @@ class ControlOperationGui extends WindowControlGui {
         this._OperationCombo(clicks, "点击类型：", "ClickType", WindowControl.ClickTypes)
         hold := this._Row(clicks, "长按时间：", "ClickHoldMs", , , GetLang("毫秒，支持自定义数值或 {变量}。")).Grid_Column(2)
         CmdEditorForm.Combo(hold, "ClickHoldMs", true).Grid_Column(1)
-        this._OperationCombo(body, "偏移值：", "ScrollOffset", ["0"], true, GetLang("正数向下、负数向上；像素偏移，Excel 按行折算。"))
         waits := body.Add("Grid").Name("WaitTypeRow").Cols("*", 16, "*")
         waitType := CmdEditorForm.Combo(this._Row(waits, "等待类型：", "WaitTypeChoice"), "WaitType").Grid_Column(1)
         for choice in WindowControl.WaitTypes
@@ -840,9 +840,6 @@ class ControlOperationGui extends WindowControlGui {
             this._ComboPush("ClickHoldMs", "AddItem", reference)
         this._ComboPush("ClickHoldMs", "Text", String(this.Data.ClickHoldMs))
         this._RefreshClickFields()
-        for reference in GetGuiVarReferences()
-            this._ComboPush("ScrollOffset", "AddItem", reference)
-        this._ComboPush("ScrollOffset", "Text", String(this.Data.ScrollOffset))
         this._conditionKind := this.Data.WaitValueKind
         allowHalf := false
         try {
@@ -866,7 +863,6 @@ class ControlOperationGui extends WindowControlGui {
         this._ComboPush("WaitTypeRow", "Visibility", this.HasTimeoutFields ? "Visible" : "Collapsed")
         this._ComboPush("ClickTypeRow", "Visibility", action == "点击控件" ? "Visible" : "Collapsed")
         this._RefreshClickFields()
-        this._ComboPush("ScrollOffsetRow", "Visibility", action == "滚动到控件" ? "Visible" : "Collapsed")
         super._UpdateChoice(action)
         this._RefreshWriteFields(action)
         this._RefreshConditionFields()
@@ -1160,7 +1156,6 @@ class ControlOperationGui extends WindowControlGui {
         data.ClickType := this._SelectedOperationValue("ClickType", WindowControl.ClickTypes, "左键单击")
         hold := Trim(this.ui.Query("ClickHoldMs"))
         data.ClickHoldMs := IsInteger(hold) ? Integer(hold) : hold
-        data.ScrollOffset := Trim(this.ui.Query("ScrollOffset"))
         data.WaitLogic := this._SelectedOperationValue("WaitLogic", ["且", "或"], "且")
         data.WaitConditions := this._ReadWaitConditions()
         data.WaitValueKind := this._conditionKind
@@ -1179,9 +1174,6 @@ class ControlOperationGui extends WindowControlGui {
             WindowControl.ResolveClickHoldMs(data.ClickHoldMs)
         if (data.ActionType == "写入控件值" && !RegExMatch(data.Argument, "\{[^{}]+\}"))
             WindowControl.ValidateWriteArgument(this._writeKind, data.Argument)
-        if (data.ActionType == "滚动到控件" && !TimeoutPolicy.IsVariable(data.ScrollOffset)
-            && (!IsInteger(data.ScrollOffset) || Abs(Number(data.ScrollOffset)) > 100000))
-            throw Error(GetLang("偏移值应为 -100000～100000 的整数像素。"))
         if (data.ActionType == "等待控件出现" && (data.WaitType == "值满足条件" || data.WaitType == "值不满足条件")) {
             for condition in WindowControl.GetWaitConditions(data) {
                 if (WindowControl.IsRuntimeControlValue(condition[3]))

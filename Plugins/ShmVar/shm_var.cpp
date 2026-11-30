@@ -425,16 +425,21 @@ SHMVAR_API int32_t ShmVar_GetType(const char* key, int32_t* outType, size_t* out
     return SHMVAR_OK;
 }
 
-SHMVAR_API int32_t ShmVar_GetKeys(char* buf, size_t bufSize, size_t* outLen) {
-    if (!outLen || (!buf && bufSize != 0)) return SHMVAR_ERR_INVALID_ARG;
+SHMVAR_API int32_t ShmVar_GetKeysPtr(const char** outPtr, size_t* outLen) {
+    if (!outPtr || !outLen) return SHMVAR_ERR_INVALID_ARG;
+    *outPtr = nullptr;
     *outLen = 0;
     if (!g_ctx.baseAddr) return SHMVAR_ERR_NOT_INIT;
+
+    // Static per-process buffer; sized and filled under the same shared lock,
+    // guaranteeing an atomic snapshot with no TOCTOU window.
+    static std::string s_keysBuf;
 
     auto* header = reinterpret_cast<ShmHeader*>(g_ctx.baseAddr);
     CrossProcessSharedLock lock(header, g_ctx.sync);
     if (!lock.isLocked()) return SHMVAR_ERR_SYS_FAIL;
 
-    // Read length and copy under the same shared lock. Each UTF-8 key includes NUL.
+    // First pass: measure required bytes under the lock.
     size_t required = 0;
     for (auto offset : header->buckets) {
         while (offset != OFFSET_NIL) {
@@ -443,21 +448,31 @@ SHMVAR_API int32_t ShmVar_GetKeys(char* buf, size_t bufSize, size_t* outLen) {
             offset = node->nextOffset;
         }
     }
-    *outLen = required;
-    if (required == 0) return SHMVAR_OK;
-    if (!buf || bufSize < required) return SHMVAR_ERR_BUF_TOO_SMALL;
 
+    if (required == 0) {
+        s_keysBuf.clear();
+        *outPtr = nullptr;
+        *outLen = 0;
+        return SHMVAR_OK;
+    }
+
+    // Resize the static buffer and fill — still inside the same lock.
+    s_keysBuf.resize(required);
+    char* dst = s_keysBuf.data();
     size_t written = 0;
     for (auto offset : header->buckets) {
         while (offset != OFFSET_NIL) {
             auto* node = OffsetToPointer<ShmNode>(g_ctx.baseAddr, offset);
             const auto* key = OffsetToPointer<const char>(g_ctx.baseAddr, node->keyOffset);
-            std::memcpy(buf + written, key, node->keyLen);
+            std::memcpy(dst + written, key, node->keyLen);
             written += node->keyLen;
-            buf[written++] = '\0';
+            dst[written++] = '\0';
             offset = node->nextOffset;
         }
     }
+
+    *outPtr = s_keysBuf.data();
+    *outLen = required;
     return SHMVAR_OK;
 }
 

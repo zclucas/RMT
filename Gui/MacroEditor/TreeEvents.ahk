@@ -259,9 +259,10 @@
         coord := this._EventCoord(state, this.treeName)
         if (coord == "")
             return
-        ; 引擎在按下事件里带了命中行，优先用它，不用再发同步查询
+        ; 只有完整命中结果才能区分箭头、普通行与分栏内节点。
         tagSlot := (IsObject(state) && state.Has("HitTag")) ? String(state["HitTag"]) : ""
-        if (tagSlot == "")
+        ; 原生事件的裸 Tag 不含箭头/分栏信息，延迟回调中补取完整命中结果。
+        if (!InStr(tagSlot, "|"))
             tagSlot := this._HitTest(this.treeName, coord)
         if (tagSlot == "")
             return
@@ -294,7 +295,7 @@
         }
         ; 点选：延后一拍，等 ListBox 完成原生选中后再做多选/分栏按钮处理
         this._treeClickCoord := this._EventCoord(state, this.treeName)
-        ; 引擎在按下事件里已经把命中行的 Tag 带回来了，不用再发一条同步查询
+        ; 保存事件携带的命中结果，在延迟回调中按需补齐箭头及分栏信息。
         this._treeDownHit := (IsObject(state) && state.Has("HitTag")) ? String(state["HitTag"]) : ""
         SetTimer(ObjBindMethod(this, "_ProcessTreeLeftClick"), -20)
     }
@@ -418,7 +419,7 @@
                 cmdText := StrSplit(cmdStr, "_")[1]
                 if (SubStr(cmdText, 1, 2) != "🚫") {
                     Cmd := GetCommandKey(GetCmdOnlyText(cmdText))
-                    if (Cmd == "如果" || Cmd == "如果Pro" || Cmd == "搜索" || Cmd == "搜索Pro" || Cmd == "搜索All" || Cmd == "搜索Combo")
+                    if (Cmd == "循环" || Cmd == "如果" || Cmd == "如果Pro" || Cmd == "搜索" || Cmd == "搜索Pro" || Cmd == "搜索All" || Cmd == "搜索Combo")
                         return cur
                 }
             }
@@ -442,6 +443,8 @@
             return
         for idx, id in this._ghostBranchIds {
             if (id == itemId) {
+                if (this.MacroTreeViewCon.nodes.Has(itemId))
+                    this.MacroTreeViewCon.nodes[itemId].dropTarget := false
                 this._ghostBranchIds.RemoveAt(idx)
                 return
             }
@@ -474,31 +477,39 @@
             || Cmd == "搜索All" || Cmd == "搜索Combo"
         IsIf := Cmd == "如果"
         IsIfPro := Cmd == "如果Pro"
-        if (!IsSearch && !IsIf && !IsIfPro)
+        IsLoop := Cmd == "循环"
+        if (!IsSearch && !IsIf && !IsIfPro && !IsLoop)
             return
 
         Data := GetMacroCMDData(GetCmdStr(cmdText))
         if (!IsObject(Data))
             return
 
+        ; 移出最后一条指令后，空容器仍在树中，复用它而不再追加临时分支。
+        branches := Map()
+        child := this.MacroTreeViewCon.GetChild(condId)
+        while (child) {
+            branches[this.MacroTreeViewCon.GetText(child)] := child
+            child := this.MacroTreeViewCon.GetNext(child)
+        }
         added := []
         if (IsIf || IsSearch) {
-            if (Data.TrueMacro == "") {
+            if (Data.TrueMacro == "" && !branches.Has(GetLang("真"))) {
                 TrueRoot := this.MacroTreeViewCon.Add(
-                    GetLang("真"), condId, "First " this.GetCmdIconStr(GetLang("真")))
+                    GetLang("真"), condId, "First " this.GetCmdIconStr(GetLang("真")), true)
                 if (TrueRoot)
                     added.Push(TrueRoot)
             }
-            if (Data.FalseMacro == "") {
+            if (Data.FalseMacro == "" && !branches.Has(GetLang("假"))) {
                 FalseRoot := this.MacroTreeViewCon.Add(
-                    GetLang("假"), condId, this.GetCmdIconStr(GetLang("假")))
+                    GetLang("假"), condId, this.GetCmdIconStr(GetLang("假")), true)
                 if (FalseRoot)
                     added.Push(FalseRoot)
             }
         } else if (IsIfPro) {
-            if (Data.DefaultMacro == "") {
+            if (Data.DefaultMacro == "" && !branches.Has(GetLang("条件：以上都不是"))) {
                 CondiRoot := this.MacroTreeViewCon.Add(
-                    GetLang("条件：以上都不是"), condId, this.GetCmdIconStr(GetLang("条件")))
+                    GetLang("条件：以上都不是"), condId, this.GetCmdIconStr(GetLang("条件")), true)
                 if (CondiRoot)
                     added.Push(CondiRoot)
             }
@@ -507,8 +518,8 @@
         if (added.Length > 0) {
             this._activeGhostCondId := condId
             this._ghostBranchIds := added
-            try this.MacroTreeViewCon.Modify(condId, "Expand")
         }
+        this.MacroTreeViewCon.ExpandDropTarget(condId)
     }
 
     ; 树内拖拽：payload = "source|target|slot"
@@ -516,11 +527,13 @@
         raw := IsObject(state) && state.Has("TreeDrop") ? state["TreeDrop"] : ""
         parts := raw == "" ? [] : StrSplit(raw, "|")
         target := parts.Length >= 2 ? parts[2] : ""
-        this._PromoteGhostBranch(target)
+        ; 先校验再保留临时分支，拖进自身或后代时应完整撤掉落点。
+        canMove := parts.Length >= 2 && this._CanMoveTreeNodeTo(parts[1], target)
+        if (canMove)
+            this._PromoteGhostBranch(target)
         this._OnTreeDragCancelNative(state, ctrl, event)
-        if (parts.Length < 2)
-            return
-        this._MoveTreeNodeTo(parts[1], target, parts.Length >= 3 ? parts[3] : "")
+        if (canMove)
+            this._MoveTreeNodeTo(parts[1], target, parts.Length >= 3 ? parts[3] : "")
     }
 
     ; 左侧指令拖进树：payload = "|target|slot"（source 为空），落点决定插入方式
@@ -552,23 +565,28 @@
         }
     }
 
-    ; 树内移动：target 为空 = 移到根部末尾；容器 = 放进去；普通行 = 插到上/下
+    ; 松手前统一校验，避免无效目标或自身后代落点留下临时分支。
+    _CanMoveTreeNodeTo(source, target) {
+        tree := this.MacroTreeViewCon
+        if (source == "" || !tree.nodes.Has(source) || this._IsImmovableNode(tree.GetText(source)))
+            return false
+        if (target == "")
+            return true
+        if (!tree.nodes.Has(target) || this.IsDescendantOrSelf(tree, source, target))
+            return false
+        text := tree.GetText(target)
+        return !this._IsImmovableNode(text) || this.IsContainerNode(text)
+    }
+
+    ; 树内移动：target 为空 = 移到根部末尾；容器 = 放进去；普通行 = 插到上/下。
     _MoveTreeNodeTo(source, target, slot) {
-        if (source == "")
-            return
-        if (this._IsImmovableNode(this.MacroTreeViewCon.GetText(source)))
+        if (!this._CanMoveTreeNodeTo(source, target))
             return
         if (target == "") {
             this.MoveTreeViewItem(source, 0, 0, 1)
             return
         }
-        if (target == source)
-            return
-        if (this.IsDescendantOrSelf(this.MacroTreeViewCon, source, target))
-            return
         text := this.MacroTreeViewCon.GetText(target)
-        if (this._IsImmovableNode(text) && !this.IsContainerNode(text))
-            return
         if (this.IsContainerNode(text)) {
             this.MoveTreeViewItem(source, target, target, 5)
         } else {
@@ -585,7 +603,8 @@
             return
         tagSlot := this._treeDownHit
         this._treeDownHit := ""
-        if (tagSlot == "")
+        ; 原生事件的裸 Tag 不含箭头/分栏信息，延迟回调中补取完整命中结果。
+        if (!InStr(tagSlot, "|"))
             tagSlot := this._HitTest(this.treeName, coord)
         if (tagSlot == "") {
             this._ClearTreeSelection()
@@ -693,7 +712,8 @@
             return
         tagSlot := this._rightDownHit
         this._rightDownHit := ""
-        if (tagSlot == "")
+        ; 原生事件的裸 Tag 不含箭头/分栏信息，延迟回调中补取完整命中结果。
+        if (!InStr(tagSlot, "|"))
             tagSlot := this._HitTest(this.treeName, coord)
         if (tagSlot == "") {
             this._ClearTreeSelection()

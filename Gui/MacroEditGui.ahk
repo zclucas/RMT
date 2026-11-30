@@ -83,6 +83,7 @@ class MacroEditGui {
         this.RecordToggleCon := ""
         this.EditModeCon := ""
         this._feedbackEditMode := 1
+        this._appliedEditMode := 1              ; 已受理的模式，拦截下拉框延迟事件重复切换
         this.SubMacroEditGui := ""
         this.SubMacroGraphGui := ""
         this.CompareProEditItemGui := ""
@@ -430,6 +431,11 @@ class MacroEditGui {
         else
             this.EditModeCon._value := 1
         mode := this.EditModeCon.Value
+        ; 模式按钮会手动切换，SelectedIndex 还会排入延迟回调。
+        ; 读取文本/重建树前先登记，避免回调重入时重复清空、追加节点。
+        if (this._appliedEditMode == mode)
+            return
+        this._appliedEditMode := mode
         if (!this.HasOwnProp("_feedbackEditMode") || this._feedbackEditMode != mode) {
             FeedbackDiagnostics.Edit("切换" (mode == 1 ? "逻辑树" : "文本") "模式")
             this._feedbackEditMode := mode

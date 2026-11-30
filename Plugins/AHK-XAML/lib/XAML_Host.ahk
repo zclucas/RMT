@@ -231,8 +231,6 @@ class XAMLHost {
         this._asyncQ := []
         this._asyncSeq := 0
         this._asyncInFlight := 0
-        ; Shared styles are consumed in release builds too; only the editor is development-only.
-        this.Update("Window", "GMUIConfigure", A_WorkingDir "\Setting\CommonUIStyles.xml|" (!A_IsCompiled ? "1" : "0"))
         XAMLHost.GetAppDir()
         if !DirExist(A_WorkingDir "\Log")
             DirCreate(A_WorkingDir "\Log")

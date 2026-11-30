@@ -452,7 +452,7 @@
             macroStrSource := this.GetTreeMacroStr(sourceParent)
             RealSourceItemID := this.MacroTreeViewCon.GetParent(sourceParent)
             RealSourceCommandStr := this.MacroTreeViewCon.GetText(RealSourceItemID)
-            this.SaveCommandData(RealSourceCommandStr, macroStrSource, sourceParent)
+            this.SaveCommandData(RealSourceCommandStr, macroStrSource, sourceParent, true)
         }
 
         if (destParent != 0) {
