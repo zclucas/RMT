@@ -111,11 +111,15 @@ SHMVAR_API int32_t ShmVar_WaitForChange(uint32_t timeoutMs);
  */
 SHMVAR_API int32_t ShmVar_GetType(const char* key, int32_t* outType, size_t* outSize);
 
+
 /**
- * Snapshot all live keys as consecutive null-terminated UTF-8 strings.
- * outLen receives the required/used bytes; an empty map uses zero bytes.
+ * Atomic key snapshot using a DLL-internal static buffer.
+ * Measures and fills the buffer under the same shared lock — no TOCTOU window.
+ * *outPtr points into the internal buffer; valid until the next call to this function
+ * on the same thread. outLen receives the total bytes (sum of key lengths + NUL terminators).
+ * Returns SHMVAR_OK (0) on success; *outPtr is nullptr and *outLen is 0 when the map is empty.
  */
-SHMVAR_API int32_t ShmVar_GetKeys(char* buf, size_t bufSize, size_t* outLen);
+SHMVAR_API int32_t ShmVar_GetKeysPtr(const char** outPtr, size_t* outLen);
 
 #ifdef __cplusplus
 }
