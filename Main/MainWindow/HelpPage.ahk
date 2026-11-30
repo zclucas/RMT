@@ -47,7 +47,7 @@
             . this._HelpFeedbackItem(1, "&#xE8F2;", GetLang("需求文档"), GetLang("描述使用场景、期望能力与优先级，帮助我们评估和规划。"), "https://docs.qq.com/sheet/DVWRQaXBFUVV5bERo", GetLang("打开需求文档"), "5,0,0,0")
             . '</Grid>'
             . '<Border Margin="0,10,0,0">' this._HelpFeedbackItem(0, "&#xE8BD;", GetLang("在软件内直接提交"), GetLang("可直接向论坛提交反馈，支持多个附件，并自动附带版本号、系统和分辨率。"), "rmt:feedback", GetLang("立即反馈"), "0") '</Border>'
-            . '<Border Margin="0,10,0,0" Padding="9,7" Background="{DynamicResource EditHoverBg}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="1" CornerRadius="5"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE72E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Foreground="{DynamicResource Accent}" Margin="0,0,7,0"/><TextBlock Text="' this._XmlEsc(GetLang("Bug 和需求文档可直接查看，编辑需加群。")) '" TextWrapping="Wrap" Foreground="{DynamicResource TextSub}" FontSize="11"/></StackPanel></Border></StackPanel>'
+            . '<Border Margin="0,10,0,0" Padding="9,7" Background="{DynamicResource EditHoverBg}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="1" CornerRadius="5"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE72E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Foreground="{DynamicResource TextLink}" Margin="0,0,7,0"/><TextBlock Text="' this._XmlEsc(GetLang("Bug 和需求文档可直接查看，编辑需加群。")) '" TextWrapping="Wrap" Foreground="{DynamicResource TextSub}" FontSize="11"/></StackPanel></Border></StackPanel>'
 
         lower := '<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Border Grid.Column="0" Margin="0,0,7,0">'
             . this._HelpCard(GetLang("社区"), "&#xE8BD;", community, GetLang("交流、群组与开源"), "0")
@@ -67,7 +67,7 @@
         hintXaml := hint == "" ? "" : '<TextBlock Grid.Column="1" Text="' this._XmlEsc(hint) '" Foreground="{DynamicResource TextSub}" FontSize="11" FontWeight="Normal" VerticalAlignment="Center" HorizontalAlignment="Right"/>'
         return '<Border ' ns ' Margin="' margin '" Background="{DynamicResource ControlBg}" BorderBrush="' accent '" BorderThickness="1.25" CornerRadius="8" Padding="0">'
             . '<Grid><Grid.RowDefinitions><RowDefinition Height="' headH '"/><RowDefinition Height="*"/></Grid.RowDefinitions>'
-            . '<Border Grid.Row="0" Background="{DynamicResource EditHoverBg}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="0,0,0,1" CornerRadius="7,7,0,0" Padding="13,0"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><TextBlock Text="' glyph '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="' glyphSize '" Foreground="{DynamicResource Accent}" Margin="0,0,8,0" VerticalAlignment="Center"/><TextBlock Text="' this._XmlEsc(title) '" FontWeight="Bold" FontSize="' titleSize '" VerticalAlignment="Center" Foreground="{DynamicResource TextMain}"/></StackPanel>' hintXaml '</Grid></Border>'
+            . '<Border Grid.Row="0" Background="{DynamicResource EditHoverBg}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="0,0,0,1" CornerRadius="7,7,0,0" Padding="13,0"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><TextBlock Text="' glyph '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="' glyphSize '" Foreground="{DynamicResource TextLink}" Margin="0,0,8,0" VerticalAlignment="Center"/><TextBlock Text="' this._XmlEsc(title) '" FontWeight="Bold" FontSize="' titleSize '" VerticalAlignment="Center" Foreground="{DynamicResource TextMain}"/></StackPanel>' hintXaml '</Grid></Border>'
             . '<Border Grid.Row="1" Padding="13,11">' body '</Border></Grid></Border>'
     }
 
@@ -77,8 +77,8 @@
 
     _HelpResource(glyph, title, description, action, details := "") {
         return '<StackPanel><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>'
-            . '<Border Width="26" Height="26" CornerRadius="6" Background="{DynamicResource EditHoverBg}" Margin="0,0,7,0" VerticalAlignment="Top">'
-            . '<TextBlock Text="' glyph '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Foreground="{DynamicResource Accent}" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>'
+            . '<Border Width="26" Height="26" CornerRadius="6" Background="{DynamicResource IconBadgeBg}" Margin="0,0,7,0" VerticalAlignment="Top">'
+            . '<TextBlock Text="' glyph '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Foreground="{DynamicResource TextLink}" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>'
             . '<TextBlock Grid.Column="1" Text="' this._XmlEsc(title) '" TextWrapping="Wrap" FontWeight="Bold" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource TextMain}"/>'
             . '<Border Grid.Column="2" MaxWidth="128" Margin="6,0,0,0" VerticalAlignment="Top">' action '</Border></Grid>'
             . '<TextBlock Text="' this._XmlEsc(description) '" TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource TextSub}" Margin="0,7,0,0"/>'
@@ -99,7 +99,7 @@
         this._linkCounter := this._linkCounter + 1
         name := "HelpLink_" this._linkCounter
         this._linkQueue.Push({ name: name, url: url, event: "Click" })
-        return '<Button Name="' name '" Cursor="Hand" Background="Transparent" BorderThickness="0" Padding="0" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"><Grid Margin="10"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions><Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Border Width="26" Height="26" CornerRadius="6" Background="{DynamicResource EditHoverBg}"><TextBlock Text="' glyph '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Foreground="{DynamicResource Accent}" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><TextBlock Grid.Column="1" Text="' this._XmlEsc(title) '" FontWeight="Bold" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource TextMain}"/><TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="' this._XmlEsc(description) '" TextWrapping="Wrap" FontSize="10" Foreground="{DynamicResource TextSub}" Margin="0,7,0,0"/></Grid></Button>'
+        return '<Button Name="' name '" Cursor="Hand" Background="Transparent" BorderThickness="0" Padding="0" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"><Grid Margin="10"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions><Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Border Width="26" Height="26" CornerRadius="6" Background="{DynamicResource IconBadgeBg}"><TextBlock Text="' glyph '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Foreground="{DynamicResource TextLink}" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><TextBlock Grid.Column="1" Text="' this._XmlEsc(title) '" FontWeight="Bold" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource TextMain}"/><TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="' this._XmlEsc(description) '" TextWrapping="Wrap" FontSize="10" Foreground="{DynamicResource TextSub}" Margin="0,7,0,0"/></Grid></Button>'
     }
 
     _HelpLinkButton(url, text, accent := false) {
@@ -107,13 +107,13 @@
         name := "HelpLink_" this._linkCounter
         this._linkQueue.Push({ name: name, url: url, event: "Click" })
         bg := accent ? "{DynamicResource EditHoverBg}" : "{DynamicResource InputBg}"
-        fg := accent ? "{DynamicResource Accent}" : "{DynamicResource TextMain}"
+        fg := accent ? "{DynamicResource TextLink}" : "{DynamicResource TextMain}"
         weight := accent ? "Bold" : "Normal"
         label := this._XmlEsc(text)
         return '<Button Name="' name '" ToolTip="' label '" AutomationProperties.Name="' label '" Cursor="Hand" HorizontalAlignment="Left" MinHeight="25" Padding="8,0" VerticalContentAlignment="Center" Background="' bg '" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="1">'
             . '<Grid VerticalAlignment="Center"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>'
             . '<TextBlock Text="' label '" FontSize="10" FontWeight="' weight '" Foreground="' fg '" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>'
-            . '<TextBlock Grid.Column="1" Text="&#xE8A7;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="9" Foreground="{DynamicResource Accent}" Margin="5,0,0,0" VerticalAlignment="Center"/></Grid></Button>'
+            . '<TextBlock Grid.Column="1" Text="&#xE8A7;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="9" Foreground="{DynamicResource TextLink}" Margin="5,0,0,0" VerticalAlignment="Center"/></Grid></Button>'
     }
 
     _Para(text) {
@@ -128,7 +128,7 @@
         this._linkQueue.Push({ name: name, url: url })
         return '<StackPanel ' ns ' Orientation="Horizontal" Margin="0,3,0,3">'
             . '<TextBlock Text="' this._XmlEsc(label) '" Width="130" VerticalAlignment="Center" Foreground="{DynamicResource TextMain}" FontSize="12"/>'
-            . '<TextBlock Name="' name '" Text="' this._XmlEsc(text) '" TextDecorations="Underline" Foreground="#2D6CDF" Cursor="Hand" FontSize="12" TextWrapping="Wrap"/>'
+            . '<TextBlock Name="' name '" Text="' this._XmlEsc(text) '" TextDecorations="Underline" Foreground="{DynamicResource TextLink}" Cursor="Hand" FontSize="12" TextWrapping="Wrap"/>'
             . '</StackPanel>'
     }
 

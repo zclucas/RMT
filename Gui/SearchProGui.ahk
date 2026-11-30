@@ -244,7 +244,7 @@ class SearchProGui {
             .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
         imgRow1.Add("Button").Grid_Column(6).Name("ImageClearBtn").Width(28).Height(28).MinHeight(28).Padding("0").Cursor("Hand")
             .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize("13").Content(Chr(0xE74D))
-            .ToolTip(GetLang("清除")).Foreground("{DynamicResource TextMain}")
+            .ToolTip(GetLang("清除")).Foreground("{DynamicResource ErrorColor}")
             .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
         imgPrev := imgPanel.Add("Border").Grid_Row(2).Name("ImagePreviewHost")
             .Width(96).Height(80).MinWidth(96).MinHeight(80).MaxWidth(96).MaxHeight(80)

@@ -209,25 +209,27 @@ class MainWin {
         leftTop.Add("TextBlock").Name("TxtPauseKey").Text(FormatHotkeyDisplay(MainSoftData.PauseHotkey)).Opacity("0.6").FontSize(11).Margin("0,0,6,0").HorizontalAlignment("Right").TextAlignment("Right")
         sidebarButton := leftTop.Add("Button").Name("BtnKill").Height(32).MinHeight(32).Margin("0,8,0,0").Style("{StaticResource RmtDangerBtn}")
         this._AddSidebarButtonContent(sidebarButton, GetLang("终止"), 0xE71A)
-        leftTop.Add("TextBlock").Name("TxtKillKey").Text(FormatHotkeyDisplay(MainSoftData.KillMacroHotkey)).Opacity("0.65").FontSize(11).Margin("0,0,6,0").HorizontalAlignment("Right").TextAlignment("Right").Foreground("#FFD13438")
+        leftTop.Add("TextBlock").Name("TxtKillKey").Text(FormatHotkeyDisplay(MainSoftData.KillMacroHotkey)).Opacity("0.65").FontSize(11).Margin("0,0,6,0").HorizontalAlignment("Right").TextAlignment("Right").Foreground("{DynamicResource ErrorColor}")
 
-        ; 重启紧接终止操作，普通态与待重启状态共用同一位置。
-        leftTop.Add("TextBlock").Name("TxtRestartState").Text("").Visibility("Collapsed")
-            .FontSize(10).FontWeight("SemiBold").Foreground("#FFF59E0B").Margin("2,0,2,3")
+        ; 重启、开发入口和文档属于低频操作，统一下沉到底部，避免与运行控制混在一起。
+        leftBottom := left.Add("StackPanel").Grid_Row(1).VerticalAlignment("Bottom")
+        leftBottom.Add("Rectangle").Height(1).Margin("2,4,2,6").Fill("{DynamicResource ControlBorder}").Stretch("Fill")
+        ; 需重启提示：用主题警告色，随主题变化。
+        leftBottom.Add("TextBlock").Name("TxtRestartState").Text("").Visibility("Collapsed")
+            .FontSize(10).FontWeight("SemiBold").Foreground("{DynamicResource WarnColor}").Margin("2,0,2,3")
             .HorizontalAlignment("Center").TextAlignment("Center")
-        restartGrid := leftTop.Add("Grid").Height(32).Margin("0,8,0,2")
+        restartGrid := leftBottom.Add("Grid").Height(32).Margin("0,0,0,2")
         sidebarButton := restartGrid.Add("Button").Name("BtnReload").Height(32).MinHeight(32).Style("{StaticResource RmtSidebarBtn}")
         this._AddSidebarButtonContent(sidebarButton, GetLang("重启"), 0xE777)
         restartReadyGrid := restartGrid.Add("Grid").Name("RestartReadyGrid").Visibility("Collapsed")
         sidebarButton := restartReadyGrid.Add("Button").Name("BtnReloadReady").Height(32).MinHeight(32).Style("{StaticResource RmtRestartReadyBtn}")
         this._AddSidebarButtonContent(sidebarButton, GetLang("重启"), 0xE777)
-        ; 开发入口、文档和应用按钮保留在底部。
-        leftBottom := left.Add("StackPanel").Grid_Row(1).VerticalAlignment("Bottom")
-        leftBottom.Add("Rectangle").Height(1).Margin("2,4,2,6").Fill("{DynamicResource ControlBorder}").Stretch("Fill")
+        ; 开发入口、文档和应用按钮同样在底部。
         sidebarButton := leftBottom.Add("Button").Name("BtnHelp").Height(32).MinHeight(32).Margin("0,0,0,4").Style("{StaticResource RmtSidebarBtn}")
         this._AddSidebarButtonContent(sidebarButton, GetLang("文档"), 0xE8A5)
+        ; 待应用提示：用主题主文字色。Accent 在暗色主题下压深底发暗，读不清。
         leftBottom.Add("TextBlock").Name("TxtSaveState").Text("").Visibility("Collapsed")
-            .FontSize(10).Foreground("{DynamicResource Accent}").Margin("2,0,2,3")
+            .FontSize(10).Foreground("{DynamicResource TextMain}").Opacity("0.75").Margin("2,0,2,3")
             .HorizontalAlignment("Center").TextAlignment("Center")
         saveGrid := leftBottom.Add("Grid").Height(36)
         sidebarButton := saveGrid.Add("Button").Name("BtnSave").Height(36).MinHeight(36).Margin("0").FontWeight("Bold").ToolTip(GetLang("应用并保存待处理的设置"))
@@ -274,8 +276,8 @@ class MainWin {
                 tabItem.Tag("first")
             else if (pos == this._tabOrder.Length)
                 tabItem.Tag("last")
-            ; 页签内容区统一外层边框；上边距 -1 与页签条下边框重叠，避免双线且与页签条等粗
-            bd := tabItem.Add("Border").BorderThickness("1.5").BorderBrush("{DynamicResource OutlineStroke}").CornerRadius("4").Margin("4,-1,2,2").Padding("2,2,0,2")
+            ; 页签内容区统一外层边框；与页签条之间留 5 DIP 间隔，两条线不再叠在一起
+            bd := tabItem.Add("Border").BorderThickness("1.5").BorderBrush("{DynamicResource OutlineStroke}").CornerRadius("4").Margin("4,5,2,2").Padding("2,2,0,2")
             bd.Apply({SnapsToDevicePixels: "True", UseLayoutRounding: "True", ClipToBounds: "False"})
             if (this._useVirtual.Has(idx)) {
                 ; 宏/模块显示区：自适应剩余空间
@@ -316,10 +318,15 @@ class MainWin {
                 ; 其它说明类页签仍保持 Auto，避免长帮助内容无法发现滚动位置。
                 isToolTab := tableItem.ID == "Tool"
                 isSettingTab := tableItem.ID == "Setting"
-                sv := bd.Add("ScrollViewer").VerticalScrollBarVisibility(isSettingTab ? "Disabled" : (isToolTab ? "Hidden" : "Auto")).HorizontalScrollBarVisibility("Disabled")
+                ; 工具页改用 Auto：Hidden 状态下 WPF 不把滚轮转成滚动，
+                ; 内容是 Grid/Border/StackPanel 时只有 TextBox 能滚。
+                ; 设置页仍用 Disabled —— 它由内容区自带的 ScrollViewer 负责滚动。
+                sv := bd.Add("ScrollViewer").VerticalScrollBarVisibility(isSettingTab ? "Disabled" : "Auto").HorizontalScrollBarVisibility("Disabled")
                 if (isSettingTab) {
-                    bd.Padding("0,2,0,2")
-                    sv.Add("Grid").Name("Panel_" idx).Margin("0,6,4,10")
+                    ; 设置页由内容区自带 ScrollViewer 滚动，外层不再留上下边距，
+                    ; 左侧导航的竖分割线因此能贴着页签内容框上下拉满。
+                    bd.Padding("0,0,0,0")
+                    sv.Add("Grid").Name("Panel_" idx).Margin("0,0,4,0")
                 } else
                     sv.Add("StackPanel").Name("Panel_" idx).Margin("8,6,8,10")
             }
@@ -334,8 +341,9 @@ class MainWin {
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TabControl"><Grid>'
             . '<Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>'
             ; 页签条整条声明为「可命中」，不当作窗口标题栏拖动区。
-            . '<Border Grid.Row="0" Margin="4,0,2,0" CornerRadius="4" BorderThickness="1.5" BorderBrush="{DynamicResource OutlineStroke}" Padding="0" SnapsToDevicePixels="True" WindowChrome.IsHitTestVisibleInChrome="True">'
-            . '<WrapPanel Orientation="Horizontal" IsItemsHost="True"/></Border>'
+            ; 外层 Grid 是给引擎的行横线留位置：换行后每行补一条通栏线。
+            . '<Border Grid.Row="0" Margin="4,0,2,0" CornerRadius="{DynamicResource ControlRadius}" BorderThickness="1.5" BorderBrush="{DynamicResource OutlineStroke}" Padding="0" SnapsToDevicePixels="True" WindowChrome.IsHitTestVisibleInChrome="True">'
+            . '<Grid><WrapPanel Orientation="Horizontal" IsItemsHost="True"/></Grid></Border>'
             . '<Border Grid.Row="1" Background="Transparent"><ContentPresenter ContentSource="SelectedContent"/></Border>'
             . '</Grid></ControlTemplate></Setter.Value></Setter></Style>'
         ; 休眠/暂停激活态按钮样式：跟随主题 Action 色（各主题自动适配），悬停/按下用主题 ActionHover 色，
@@ -350,7 +358,7 @@ class MainWin {
             . '<Setter Property="VerticalContentAlignment" Value="Center"/>'
             . '<Setter Property="Cursor" Value="Hand"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
-            . '<Border x:Name="Border" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4" Padding="{TemplateBinding Padding}"' this._BorderSnap() '>'
+            . '<Border x:Name="Border" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{DynamicResource ControlRadius}" Padding="{TemplateBinding Padding}"' this._BorderSnap() '>'
             . '<ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" Margin="0"/>'
             . '</Border>'
             . '<ControlTemplate.Triggers>'
@@ -376,7 +384,7 @@ class MainWin {
             . '<Setter Property="VerticalContentAlignment" Value="Center"/>'
             . '<Setter Property="Cursor" Value="Hand"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
-            . '<Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4" Padding="{TemplateBinding Padding}"' this._BorderSnap() '>'
+            . '<Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{DynamicResource ControlRadius}" Padding="{TemplateBinding Padding}"' this._BorderSnap() '>'
             . '<ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" Margin="0"/>'
             . '</Border>'
             . '<ControlTemplate.Triggers>' this._RmtBtnInteractionTriggers("Bd") '</ControlTemplate.Triggers>'
@@ -384,23 +392,24 @@ class MainWin {
             . '</Style>'
         ; 侧栏按钮别名（与默认按钮交互一致，便于显式引用）
         sidebarBtnStyle := '<Style x:Key="RmtSidebarBtn" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"/>'
-        ; 危险操作保持与普通侧栏按钮相同尺寸，但用稳定红色语义区分，避免误触。
+        ; 危险操作保持与普通侧栏按钮相同尺寸，但用主题错误色区分，避免误触。
+        ; 悬停/按下的底色用半透明黑，与错误色叠出不抢眼的浅红，且随主题错误色变化。
         dangerBtnStyle := '<Style x:Key="RmtDangerBtn" TargetType="Button">'
-            . '<Setter Property="Foreground" Value="#FFD13438"/><Setter Property="Background" Value="Transparent"/>'
-            . '<Setter Property="BorderBrush" Value="#66D13438"/><Setter Property="BorderThickness" Value="1.5"/>'
+            . '<Setter Property="Foreground" Value="{DynamicResource ErrorColor}"/><Setter Property="Background" Value="Transparent"/>'
+            . '<Setter Property="BorderBrush" Value="{DynamicResource ErrorColor}"/><Setter Property="BorderThickness" Value="1.5"/>'
             . '<Setter Property="Padding" Value="10,0"/><Setter Property="HorizontalContentAlignment" Value="Center"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Cursor" Value="Hand"/>'
-            . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/></Border><ControlTemplate.Triggers>'
-            . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#22D13438"/><Setter TargetName="Bd" Property="BorderBrush" Value="#FFD13438"/></Trigger>'
-            . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="#44D13438"/></Trigger>'
+            . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{DynamicResource ControlRadius}" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/></Border><ControlTemplate.Triggers>'
+            . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource DangerHoverBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ErrorColor}"/></Trigger>'
+            . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource DangerPressBg}"/></Trigger>'
             . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
-        ; 已应用但仍需重启：用橙色描边强调重启入口，不使用危险操作的红色语义。
+        ; 已应用但仍需重启：用警告色描边强调重启入口，不使用危险操作的错误色语义。
         restartReadyBtnStyle := '<Style x:Key="RmtRestartReadyBtn" TargetType="Button">'
-            . '<Setter Property="Foreground" Value="#FFF59E0B"/><Setter Property="Background" Value="#22F59E0B"/>'
-            . '<Setter Property="BorderBrush" Value="#FFF59E0B"/><Setter Property="BorderThickness" Value="1.5"/>'
+            . '<Setter Property="Foreground" Value="{DynamicResource WarnColor}"/><Setter Property="Background" Value="#18000000"/>'
+            . '<Setter Property="BorderBrush" Value="{DynamicResource WarnColor}"/><Setter Property="BorderThickness" Value="1.5"/>'
             . '<Setter Property="Padding" Value="10,0"/><Setter Property="HorizontalContentAlignment" Value="Center"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Cursor" Value="Hand"/>'
-            . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/></Border><ControlTemplate.Triggers>'
-            . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#33F59E0B"/></Trigger>'
-            . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="#55F59E0B"/></Trigger>'
+            . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{DynamicResource ControlRadius}" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/></Border><ControlTemplate.Triggers>'
+            . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#26000000"/></Trigger>'
+            . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="#3A000000"/></Trigger>'
             . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
         ; 图标按钮：透明底 + EditHoverBg 悬停 / BtnPressBg 按下
         iconBtnStyle := '<Style x:Key="RmtIconBtn" TargetType="Button">'
@@ -411,7 +420,7 @@ class MainWin {
             . '<Setter Property="Cursor" Value="Hand"/>'
             . '<Setter Property="Foreground" Value="{DynamicResource TextMain}"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
-            . '<Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4" Padding="{TemplateBinding Padding}">'
+            . '<Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{DynamicResource ControlRadius}" Padding="{TemplateBinding Padding}">'
             . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>'
             . '</Border>'
             . '<ControlTemplate.Triggers>'
@@ -422,13 +431,13 @@ class MainWin {
             . '</Style>'
         foldRowStyles := this._BuildFoldRowStyles()
         ; 主窗口页签样式（隐式 Style，只作用于本窗口）：
-        ; - 宽 100、高 34，字号 14；超长标题仍由 Viewbox 只缩不放，页签间用垂直线分割
+        ; - 宽 94、高 34，字号 14；超长标题仍由 Viewbox 只缩不放，页签间用垂直线分割
         ; - 每行底部横线由引擎按实际行宽补上，最后一行用页签条外框收口
         ; - 选中态：整块主题强调色低透明度背景（TabSelBg，各主题自动适配）+ 右上角 Accent 小圆点
         ; - 悬停：EditHoverBg，与按钮一致（TabItem 无 IsPressed，按下态无法用 Storyboard+DynamicResource，故仅做 hover）
         ; - 页签本身不切圆角，外框圆角由页签条承担；换行后首尾圆角会落在行中间
         tabItemStyle := '<Style TargetType="TabItem">'
-            . '<Setter Property="Width" Value="100"/>'
+            . '<Setter Property="Width" Value="94"/>'
             . '<Setter Property="MinHeight" Value="34"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TabItem">'
             . '<Grid ClipToBounds="True">'

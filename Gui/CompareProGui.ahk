@@ -232,10 +232,13 @@ class CompareProGui {
 
     _IconBtnXml(name, glyph, tip, enabled := true) {
         en := enabled ? "True" : "False"
+        ; 删除类图标用错误色，与插入/添加等中性操作区分开。
+        isDanger := InStr(glyph, "E74D") ? true : false
+        fg := isDanger ? "{DynamicResource ErrorColor}" : "{DynamicResource TextMain}"
         return '<Button Name="' name '" Width="22" Height="22" MinHeight="22" Padding="0" Margin="4,0,0,0" Cursor="Hand"'
             . ' FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Content="' glyph '"'
             . ' ToolTip="' this._EscapeXml(tip) '" IsEnabled="' en '"'
-            . ' Foreground="{DynamicResource TextMain}" Background="{DynamicResource ControlBg}"'
+            . ' Foreground="' fg '" Background="{DynamicResource ControlBg}"'
             . ' BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1"'
             . ' HorizontalAlignment="Center" VerticalAlignment="Center">'
             . this._FlatBtnTemplate()

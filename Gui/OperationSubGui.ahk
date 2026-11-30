@@ -91,7 +91,7 @@ class OperationSubGui {
             .Content(Chr(0xE74D)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize("12")
             .Cursor("Hand").ToolTip(GetLang("清空")).Padding("0")
             .HorizontalContentAlignment("Center").VerticalContentAlignment("Center")
-            .Foreground("{DynamicResource TextMain}").Background("{DynamicResource ControlBg}")
+            .Foreground("{DynamicResource ErrorColor}").Background("{DynamicResource ControlBg}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
         clearExpr.InjectResources(FrontInfoGui._ToolBtnHoverStyle())
 

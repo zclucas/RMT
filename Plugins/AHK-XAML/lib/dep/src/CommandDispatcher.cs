@@ -198,7 +198,7 @@ public partial class AhkWpfEngine
                     return new IntPtr(cornerCode);
                 }
                 // 视觉标题栏（DragArea）整段都是拖拽 / 双击最大化区。WindowChrome 只认窗口顶部
-                // 一条 DIP 热区，不跟着根内容 Viewbox 走，标题栏上半截会落在热区外面。
+                // 一条 DIP 热区，不跟着标题栏实际绘制高度走，标题栏上半截会落在热区外面。
                 if (TitleBarCaptionContains(px, py))
                 {
                     handled = true;
@@ -539,7 +539,7 @@ public partial class AhkWpfEngine
                screenY >= topLeft.Y && screenY <= bottomRight.Y;
     }
 
-    // 屏幕点是否落在视觉标题栏的可拖拽区域（DragArea 的屏幕矩形，含 Viewbox 缩放）。
+    // 屏幕点是否落在视觉标题栏的可拖拽区域（DragArea 的屏幕矩形）。
     // 铬钮（最小化/关闭等，标了 IsHitTestVisibleInChrome）即使画在 DragArea 里面也要能点。
     bool TitleBarCaptionContains(short screenX, short screenY)
     {
@@ -583,7 +583,7 @@ public partial class AhkWpfEngine
     }
 
     // 视觉标题栏整行（含右侧铬钮区）的屏幕矩形。
-    // DragArea 之外的部分要交回客户区：WindowChrome 的 DIP 热区按窗口顶边算、不跟 Viewbox 走，
+    // DragArea 之外的部分要交回客户区：WindowChrome 的 DIP 热区按窗口顶边算、不跟实际标题栏高度走，
     // 不接管的话按钮上半截会被当成标题栏，点不动也不出悬停高亮。
     bool TitleBarRowContains(short screenX, short screenY)
     {
@@ -1389,6 +1389,26 @@ public partial class AhkWpfEngine
                         ((ItemsControl)ctrl).Items.Add(parts[2]);
                     }
                 }
+                else if (parts[1] == "AdaptiveColumns")
+                {
+                    // 容器按自身宽度决定列数：最小列宽|间距|最多列数|内容上限
+                    double slot = 300, gap = 18, maxW = 0;
+                    int cap = 2;
+                    if (parts.Length > 2) double.TryParse(parts[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out slot);
+                    if (parts.Length > 3) double.TryParse(parts[3], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out gap);
+                    if (parts.Length > 4) int.TryParse(parts[4], out cap);
+                    if (parts.Length > 5) double.TryParse(parts[5], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out maxW);
+                    ApplyAdaptiveColumns(ctrl as Grid, slot, gap, cap, maxW);
+                }
+                else if (parts[1] == "AdaptiveUniform")
+                {
+                    // UniformGrid 按宽度决定列数：<每格最小宽度>|<最多列数>
+                    double cellMin = 200;
+                    int maxCols = 3;
+                    if (parts.Length > 2) double.TryParse(parts[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out cellMin);
+                    if (parts.Length > 3) int.TryParse(parts[3], out maxCols);
+                    ApplyAdaptiveUniform(ctrl as UniformGrid, cellMin, maxCols);
+                }
                 else if (parts[1] == "FlowLayout")
                 {
                     // 容器按自身宽度分行（槽位像素由 AHK 指定），宽度变化由引擎内部重排
@@ -1479,6 +1499,9 @@ public partial class AhkWpfEngine
                         {
                             ((ContentControl)ctrl).Content = element;
                         }
+                        // 注入的子树按当前界面缩放档位补一次（界面缩放只走遍历这一个通道）。
+                        var addedElement = element as FrameworkElement;
+                        if (addedElement != null) ApplyUiMetricsTo(addedElement);
                     }
                     catch (Exception ex)
                     {
@@ -1538,6 +1561,9 @@ public partial class AhkWpfEngine
                             if (insertIdx < 0) insertIdx = 0;
                             if (insertIdx > ((ItemsControl)ctrl).Items.Count) insertIdx = ((ItemsControl)ctrl).Items.Count;
                             ((ItemsControl)ctrl).Items.Insert(insertIdx, element);
+                            // 与 AddXamlItem 一致：插入的子树按当前档位补一次缩放。
+                            var insertedElement = element as FrameworkElement;
+                            if (insertedElement != null) ApplyUiMetricsTo(insertedElement);
                         }
                     }
                     catch (Exception ex)

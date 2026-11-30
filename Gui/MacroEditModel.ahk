@@ -968,7 +968,7 @@ class MacroTreeAdapter {
         ; 断点标记（Brk_ 独立通道）：实心小红圆，与 Dbg_（空心键帽）/ Cur_（实心三角）三通道互不干扰；
         ; 可见性读节点字段 debugBp，保证 Render() 全量重建后仍与字段一致（零文本污染）
         xml .= '<Grid Name="Brk_' node.id '" Width="10" Height="12" Margin="0,0,4,0" Visibility="' brkVis '" VerticalAlignment="Center">'
-            . '<Ellipse Width="9" Height="9" Fill="#E53935" VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False"/>'
+            . '<Ellipse Width="9" Height="9" Fill="{DynamicResource ErrorColor}" VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False"/>'
             . '</Grid>'
         xml .= '<TextBlock Name="Txt_' node.id '" Text="' dispText '" VerticalAlignment="Center" Foreground="{DynamicResource TextMain}" FontSize="{Binding FontSize, RelativeSource={RelativeSource AncestorType=ListBox}}" FontFamily="' this._JoyListFont() '"/>'
         xml .= '</StackPanel></Border>'

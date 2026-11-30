@@ -71,14 +71,13 @@ UiScaleSelectorXaml(name, value, width := 300, groupId := "", showToolTips := tr
         if labels.Has(i)
             xaml .= '<TextBlock Grid.Row="1" Grid.Column="' (i - 1) '" Text="' labels[i] '" FontSize="11" HorizontalAlignment="Center" Margin="0,3,0,0" Foreground="{DynamicResource TextSub}"/>'
     }
-    xaml .= '</Grid><TextBlock Name="' name 'Val" Text="' percent '%" MinWidth="42" Margin="10,0,0,0" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource TextMain}"/></StackPanel>'
+    xaml .= '</Grid></StackPanel>'
     return xaml
 }
 
 SyncUiScaleSelector(ui, name, value) {
     percent := NormalizeUiScale(value)
     ui.Update(name '_' percent, "IsChecked", "True")
-    ui.Update(name "Val", "Text", percent "%")
 }
 
 ; 旧字号只参与一次迁移；新配置存在时绝不重复换算。

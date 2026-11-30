@@ -533,7 +533,7 @@ OnClickMutiThreadHelpBtn(*) {
     str5 := GetLang("提示：动态多线程采用固定线程3+动态多线程池最大16")
 
     str := Format("{}`n{}`n{}`n{}`n{}", str1, str2, str3, str4, str5)
-    RmtDialog.Info(str, GetLang("多线程说明"))
+    return str
 }
 
 OnClickModalSubGuiHelpBtn(*) {
@@ -542,7 +542,7 @@ OnClickModalSubGuiHelpBtn(*) {
     str3 := GetLang("提示：默认开启，一般建议保持开启，避免误操作主窗口导致编辑内容丢失。")
 
     str := Format("{}`n{}`n{}", str1, str2, str3)
-    RmtDialog.Info(str, GetLang("模态子窗口说明"))
+    return str
 }
 
 OnClickCheckForegroundHelpBtn(*) {
@@ -551,7 +551,7 @@ OnClickCheckForegroundHelpBtn(*) {
     str3 := GetLang("提示：模块窗口绑定选择「所有窗口」时不限制窗口，也不会因前台窗口变化终止宏。")
 
     str := Format("{}`n{}`n{}", str1, str2, str3)
-    RmtDialog.Info(str, GetLang("仅前台运行宏说明"))
+    return str
 }
 
 OnClickAdminStartHelpBtn(*) {
@@ -560,7 +560,7 @@ OnClickAdminStartHelpBtn(*) {
     str3 := GetLang("重要：请不要自行通过「右键若梦兔 → 属性 → 兼容性 → 以管理员身份运行此程序」绑定管理员权限，这样会导致「开机自启」选项失效。如需管理员权限，请使用本选项。")
 
     str := Format("{}`n`n{}`n`n{}", str1, str2, str3)
-    RmtDialog.Info(str, GetLang("管理员启动说明"))
+    return str
 }
 
 OnClickKeyDownDownHelpBtn(*) {
@@ -572,7 +572,7 @@ OnClickKeyDownDownHelpBtn(*) {
     str6 := GetLang("Tip2：按下时再次按下，按键检测网站可能无法检测，但记事本中可以有效输出")
 
     str := Format("{}`n{}`n{}`n{}`n{}`n{}", str1, str2, str3, str4, str5, str6)
-    RmtDialog.Info(str, GetLang("按下时按下说明"))
+    return str
 }
 
 OnClickMacroStopHelpBtn(*) {
@@ -581,7 +581,7 @@ OnClickMacroStopHelpBtn(*) {
     str3 := GetLang("提示：强制终止响应更快，但频繁结束、创建线程会消耗较多资源，建议保持智能终止。")
 
     str := Format("{}`n`n{}`n`n{}", str1, str2, str3)
-    RmtDialog.Info(str, GetLang("宏终止方式说明"))
+    return str
 }
 
 OnClickAutoLoosenModifierHelpBtn(*) {
@@ -591,7 +591,7 @@ OnClickAutoLoosenModifierHelpBtn(*) {
     str4 := GetLang("提示：触发键以 ~ 开头（穿透）时，不会自动松开修饰键。")
 
     str := Format("{}`n{}`n{}`n{}", str1, str2, str3, str4)
-    RmtDialog.Info(str, GetLang("自动松开修饰键说明"))
+    return str
 }
 
 OnClickContinuousTriggerHelpBtn(*) {
@@ -600,7 +600,7 @@ OnClickContinuousTriggerHelpBtn(*) {
     str3 := GetLang("提示：松开、松止、双击类型不受此选项影响。")
 
     str := Format("{}`n{}`n{}", str1, str2, str3)
-    RmtDialog.Info(str, GetLang("连续触发说明"))
+    return str
 }
 
 OnClickSharedCopyHelpBtn(*) {
@@ -620,8 +620,8 @@ OnClickFileCheckHelpBtn(*) {
     str5 := GetLang("测试版使用对应版本的资源，例如 1.3F3 使用 1.3 的资源。")
     str6 := GetLang("语音组件可通过「语音扩展」单独补齐。")
 
-    str := Format("{}`n{}`n{}`n{}`n{}`n{}", str1, str2, str3, str4, str5, str6)
-    RmtDialog.Info(str, GetLang("文件校验说明"))
+    ; 悬停提示需要多段文本，用换行拼接后交给 ToolTip 卡片渲染（不再弹窗）。
+    return Format("{}`n{}`n{}`n{}`n{}`n{}", str1, str2, str3, str4, str5, str6)
 }
 
 OnClickMacroJoyTypeHelpBtn(*) {
@@ -629,13 +629,11 @@ OnClickMacroJoyTypeHelpBtn(*) {
     str2 := GetLang("仅影响实际模拟输出，不影响界面按键名称的显示（显示请使用「手柄映射」）。")
 
     str := Format("{}`n{}", str1, str2)
-    RmtDialog.Info(str, GetLang("宏手柄类型说明"))
+    return str
 }
 
 OnClickTriggerJoyTypeHelpBtn(*) {
-    str1 := GetLang("手柄映射：触发键、按键指令、按键检测、手柄检测等所有手柄按键名称的显示统一使用此映射。")
-
-    RmtDialog.Info(str1, GetLang("手柄映射说明"))
+    return GetLang("手柄映射：触发键、按键指令、按键检测、手柄检测等所有手柄按键名称的显示统一使用此映射。")
 }
 
 HideMainWindowOnExit(*) {
