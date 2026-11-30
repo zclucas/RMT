@@ -10,6 +10,7 @@ class BGKeyGui {
     _autoRemark := ""
     __new() {
         this.ParentTile := ""
+        this.WindowBindingContext := ""
         this.ui := ""
         this.Gui := ""
         this.SureBtnAction := ""
@@ -388,7 +389,7 @@ class BGKeyGui {
             return
 
         this.SaveBGKeyData()
-        RunEditorMacroPreview(this.GetCommandStr())
+        RunEditorMacroPreview(this.GetCommandStr(), false, this.WindowBindingContext)
     }
 
     ToggleFunc(state) {

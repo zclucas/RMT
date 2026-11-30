@@ -12,6 +12,9 @@ public partial class AhkWpfEngine
     private DispatcherTimer _followCursorTimer;
     private Line _followCursorLine;
     private bool _followCursorClosedHooked;
+    private double _followWheelRadius;
+    private int _followWheelCount;
+    private bool _followWheelSelected;
 
     // value 非 "0" 即开启；重复调用等价于重设目标（先停旧表再起新表）
     private void SetFollowCursor(Line line, string value)
@@ -20,6 +23,17 @@ public partial class AhkWpfEngine
         if (line == null || value == "0")
             return;
         _followCursorLine = line;
+        // 可选参数：1|轮盘外半径|扇区数。沿用跟随计时器检测窗口外方向。
+        string[] parts = (value ?? "").Split('|');
+        double radius;
+        int count;
+        if (parts.Length == 3 && double.TryParse(parts[1], System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture, out radius)
+            && radius > 0 && int.TryParse(parts[2], out count) && count >= 1 && count <= 16)
+        {
+            _followWheelRadius = radius;
+            _followWheelCount = count;
+        }
         if (!_followCursorClosedHooked && win != null)
         {
             _followCursorClosedHooked = true;
@@ -45,6 +59,19 @@ public partial class AhkWpfEngine
             _followCursorTimer = null;
         }
         _followCursorLine = null;
+        _followWheelRadius = 0;
+        _followWheelCount = 0;
+        _followWheelSelected = false;
+    }
+
+    // 与轮盘绘制一致：第一项朝上，沿顺时针均分；中心及圆环内仍交给原悬停处理。
+    private static int WheelDirectionIndex(double dx, double dy, double radius, int count)
+    {
+        if (radius <= 0 || count < 1 || count > 16 || dx * dx + dy * dy <= radius * radius)
+            return 0;
+        double angle = Math.Atan2(dy, dx) * 180.0 / Math.PI + 90.0 + 180.0 / count;
+        angle = (angle % 360.0 + 360.0) % 360.0;
+        return Math.Min(count, (int)Math.Floor(angle * count / 360.0) + 1);
     }
 
     private void FollowCursorTick()
@@ -68,6 +95,16 @@ public partial class AhkWpfEngine
         Point p;
         try { p = host.PointFromScreen(new Point(cursor.x, cursor.y)); }
         catch { return; }
+        if (!_followWheelSelected && _followWheelCount > 0)
+        {
+            int index = WheelDirectionIndex(p.X - line.X1, p.Y - line.Y1, _followWheelRadius, _followWheelCount);
+            if (index > 0)
+            {
+                _followWheelSelected = true;
+                SendToAhkAsync("EVENT|" + winId + "|" + line.Name + "|WheelDirection|"
+                    + BridgeUtil.LengthPrefix(index.ToString(System.Globalization.CultureInfo.InvariantCulture)) + "\n");
+            }
+        }
         // 没移动就不赋值：每次赋值都会让分层窗整窗重绘一次（软件渲染）
         if (Math.Abs(p.X - line.X2) < 0.5 && Math.Abs(p.Y - line.Y2) < 0.5)
             return;

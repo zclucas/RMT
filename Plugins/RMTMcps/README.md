@@ -1,8 +1,8 @@
 # RMT MCP（RMTMcps.exe）
 
-已适配 RMT 1.3F3。生成的配置默认使用 UTF-8 TOML，可继续解析、校验和编辑旧 INI 配置包。
+已适配 RMT 1.3F4。配置使用 UTF-8 TOML，指令及参数以当前 1.3F4 为准。
 
-若梦兔 `.rmt` 配置的 MCP 工具说明。本目录的 `RMTMcps.exe` 是独立 stdio 服务：**不启动 RMT 主程序也能用**；启动 RMT 也不会自动拉起本服务。
+若梦兔 `.rmt` 配置的 MCP 工具说明。本目录的 `RMTMcps.exe` 是独立 stdio 服务，可由外部宿主启动。RMT 1.3F4 内置助手启用“MCP优先”并具有完全访问权限时，也能按需启动本服务。
 
 | 路径 | 说明 |
 |------|------|
@@ -19,7 +19,7 @@
 <!-- RMT_AI_PROMPT_BEGIN -->
 ## MCP 工具速查
 
-下列流程适用于已接入 RMTMcps 的宿主，例如 Cursor 或 AstrBot。RMT 内置助手使用软件自己的宏工具。
+下列流程适用于已接入 RMTMcps 的宿主，例如 Cursor 或 AstrBot。RMT 1.3F4 内置助手可在 AI 设置启用“MCP优先”，通过 mcp_tools / mcp_call 使用本服务。MCP 程序路径留空时使用 Plugins/RMTMcps/RMTMcps.exe。
 
 ### 工具一览
 
@@ -28,7 +28,7 @@
 | `parse_rmt` | 下载/读取 `.rmt`，解包到临时工作区，返回 `workspace_id` |
 | `list_rmt_files` | 列出工作区内文件 |
 | `read_rmt_file` | 读工作区某文件（可限 `max_chars`，默认约 12000） |
-| `write_rmt_file` | 写/改工作区文件（易踩 INI/编码坑，优先用 `edit_rmt_macro`） |
+| `write_rmt_file` | 写/改工作区文件（直接编辑 TOML 文件，宏编辑优先用 `edit_rmt_macro`） |
 | `explain_rmt` | 解读配置或指定单条宏（触发键、指令参数、前后钩子） |
 | `validate_rmt` | 校验合法性，返回分级问题清单 |
 | `edit_rmt_macro` | 结构化增/删/改宏，或宏内单条指令，并自动复校验 |
@@ -79,7 +79,7 @@
   - `interval`：`{"ms":3000}` 固定；`{"min":100,"max":300}` 随机区间（**必须成对给**，只给一个会报错）
   - `move`：`移动_X_Y_速度_方式`。方式 `mode`：`绝对`/`0`、`相对`/`1`、`游戏视角`/`2`；不写方式则省略（绝对）。`relative:true` 仍等价于相对
   - `rmt`：`RMT指令_类别_指令`；`action` 为「显示菜单」时再加 `menu` 序号
-  - 任意类型可加 `"disabled":true`（🚫 禁用）或 `"debug":true`（▶ 调试起点，兼容旧配置的 ⭐）
+  - 任意类型可加 `"disabled":true`（🚫 禁用）或 `"debug":true`（▶ 调试起点）
 - 使用说明字段：`bot_name`、`config_purpose`、`operation_instructions`，须中文且结合实际配置
 - 沙盒与宿主机文件系统隔离时：不要对宿主机 `output/` 做 `cp`；用响应内 `delivery.base64` 或 `export_rmt_file`
 <!-- RMT_AI_PROMPT_END -->
@@ -117,7 +117,7 @@ AstrBot 同理：`args` 为空数组，按需设 `env`。换机优先带整目�
 
 ### parse_rmt
 
-- **必填** `source`：HTTP(S) 链接或本地路径  
+- **必填** `source`：HTTP(S) 链接或本地路径
 - **返回**：`workspace_id`、解包文件列表、使用说明摘要等
 
 ### list_rmt_files
@@ -131,20 +131,20 @@ AstrBot 同理：`args` 为空数组，按需设 `env`。换机优先带整目�
 
 ### write_rmt_file
 
-- **必填** `workspace_id`、`relative_path`、`content`  
-- 注意：直接改 INI 需处理 UTF-16、π 数组等长、FoldInfo JSON、Serial 唯一等；日常改宏优先 `edit_rmt_macro`
+- **必填** `workspace_id`、`relative_path`、`content`
+- 注意：直接改 TOML 需保持宏 ID、模块顺序、配置引用和 JSON 字段一致；日常改宏优先 `edit_rmt_macro`
 
 ### explain_rmt
 
-- **二选一**（优先 `workspace_id`）：`workspace_id` 或 `source`  
+- **二选一**（优先 `workspace_id`）：`workspace_id` 或 `source`
 - **只读一条宏**：同时传入 `module`（如 `Normal` 或 `按键宏`）和从 1 开始的 `index`。
 - **返回**：`total_macros`（返回条数）、`tab_count`、`tabs[]`（每条宏含 trigger / enabled / remark / commands 可读描述）。`tabs[].macro_count` 是页签内宏总数，全量解读另返回 `datafiles`。
 - 对全部配置型序列码（搜索/变量/循环/如果/输出…）会读取对应 `*File.toml`，在 `commands[].config` 给出 JSON；缺配置标 `config_missing`；嵌套 `TrueMacro`/`LoopBody`/`MacroArr`/`CurCMD` 会递归解读。图形开始节点额外给出 `graph_nodes`
 
 ### validate_rmt
 
-- **二选一**（优先 `workspace_id`）：`workspace_id` 或 `source`  
-- **校验项摘要**：调用链死循环、页签字段齐全、触发键/按键名合法、指令类型与字段数、单宏指令过多（>1000 提醒）、分隔符/序列码/FoldInfo、数组等长与折叠框覆盖、定时宏结束时间、英文语系污染、**配置型序列码与全部 DataFile 双向匹配**（宏引用了但 DataFile 缺 → `datafile_serial_missing`；DataFile 有但没人引用 → `datafile_entry_orphan`，只是 warning，不影响运行）  
+- **二选一**（优先 `workspace_id`）：`workspace_id` 或 `source`
+- **校验项摘要**：调用链死循环、页签字段齐全、触发键/按键名合法、指令类型与字段数、单宏指令过多（>1000 提醒）、分隔符、序列码、图形连线与分支循环、定时宏结束时间、英文语系污染、**配置型序列码与全部 DataFile 双向匹配**（宏引用了但 DataFile 缺 → `datafile_serial_missing`；DataFile 有但没人引用 → `datafile_entry_orphan`，只是 warning，不影响运行）
 - **返回**：`valid`、`summary`、`issues[]`（severity/code/message/location）、`stats`
 
 ### edit_rmt_macro
@@ -163,7 +163,7 @@ AstrBot 同理：`args` 为空数组，按需设 `env`。换机优先带整目�
 |-----------|------|------|------|
 | `update` | 改整条宏 | `index` | `changes` 给 `trigger_key` / `remark` / `commands` 等 |
 | `add` | 新增宏 | — | 追加到该页签末尾，`index` 忽略 |
-| `delete` | 删整条宏 | `index` | 自动前移后续宏并修 FoldInfo |
+| `delete` | 删整条宏 | `index` | 更新模块内宏顺序并保留 ID 计数 |
 | `update_command` | 替换一条指令 | `index`、`command_index` | `changes.command` 给新指令。只给 `disabled`/`debug` 时仅切换 🚫/▶ 标记，保留原指令参数 |
 | `patch_command` | 改一条指令的参数 | `index`、`command_index` | 搜索、变量、等待。原分支与共享引用保留 |
 | `undo_patch_command` | 恢复局部参数修改 | `index`、`command_index` | 传原操作返回的 `undo_receipt` |
@@ -247,13 +247,13 @@ changes_json={"data_configs": {"变量1": {"CopyVariableArr": ["99", "0", "0", "
 }
 ```
 
-- 高级：`files.MacroFile.toml` / `files.*File.toml` / `extra_files`（显式提供 `files.MacroFile.ini` 可生成旧格式）；也可用顶层 `data_configs` 或 `loop_configs` 等
-- 中文 `setting_name` 会被改写，见响应 `name_adjusted`  
+- 高级：`files.MacroFile.toml` / `files.*File.toml` / `extra_files`；也可用顶层 `data_configs` 或 `loop_configs` 等
+- 中文 `setting_name` 会被改写，见响应 `name_adjusted`
 - 小包响应常带 `delivery.base64` 与 `delivery.send_workflow`
 
 ### pack_rmt
 
-- **必填** `workspace_id`  
+- **必填** `workspace_id`
 - **可选** `output_name`（纯英文文件名，不含路径）
 
 ### list_rmt_outputs
@@ -262,7 +262,7 @@ changes_json={"data_configs": {"变量1": {"CopyVariableArr": ["99", "0", "0", "
 
 ### export_rmt_file
 
-- **必填** `file_path`：`output_path` 或 output 下文件名  
+- **必填** `file_path`：`output_path` 或 output 下文件名
 - 仅当内联 `delivery.base64` 为 null（包过大）时需要
 
 ### cleanup_rmt_workspace
@@ -296,7 +296,7 @@ changes_json={"data_configs": {"变量1": {"CopyVariableArr": ["99", "0", "0", "
 
 `key` 可传一个键名、以 `⎖` 分隔的组合或键名数组。逗号键自动写成 RMT 的 `逗号`。同时含多个带下划线的媒体键时，生成 `KeyDataFile.toml` 中的按键配置。动作是按下、松开或点击，数字 1、2、3 分别对应这三种动作。点击时 `duration` 为按住时长，`interval` 为两次点击间的等待，单位为毫秒。`count` 是正整数次数。
 
-显式用 `key_config` 或传 `config` 可写入按键配置。旧录制里的 `按键_JoyAxisLX:75` 可读回。新手柄动作使用下述 `joy`。
+显式用 `key_config` 或传 `config` 可写入按键配置。新手柄动作使用下述 `joy`。
 
 #### 手柄
 
@@ -308,7 +308,7 @@ changes_json={"data_configs": {"变量1": {"CopyVariableArr": ["99", "0", "0", "
 
 `{"type":"move","x":800,"y":600,"speed":90}` 移到屏幕目标点。加 `"mode":"相对"` 或 `"relative":true` 时，X/Y 是相对当前指针的像素偏移，可为负数。速度为 0 到 100 的整数，100 表示瞬间到达。移动本身只改变指针位置。
 
-一律生成内联 `移动_X_Y_速度[_方式]`。变量坐标可传 `"TargetX"` 或 `"{TargetX}"`。旧编号 `移动1` 仍可执行，仅移动Pro使用编号配置。
+整数坐标使用 `MoveDataFile.toml`，参数为 `PosX`、`PosY`、`Speed`、`MoveMode`。变量坐标可传 `"TargetX"` 或 `"{TargetX}"`，生成内联指令以保留运行时变量解析。
 
 #### 移动Pro
 
@@ -320,7 +320,7 @@ changes_json={"data_configs": {"变量1": {"CopyVariableArr": ["99", "0", "0", "
 
 `{"type":"delta_move","x":20,"y":-8,"count":2,"interval":15}` 使用游戏视角相对位移，先将总偏移 X/Y 除以次数，再分步发送。此例每步为 (10, -4)，两步之间等待 15 毫秒。运行端将每步位移转换为整数。次数须为正整数，间隔须为非负整数。四个字段都可传运行时变量名，如 `"count":"{Steps}"`。
 
-参数落在 `DeltaMoveFile.toml`，字段为 `DeltaX`、`DeltaY`、`Count`、`Interval`。旧游戏视角的生成别名仍可用。
+参数落在 `DeltaMoveFile.toml`，字段为 `DeltaX`、`DeltaY`、`Count`、`Interval`。
 
 #### 后台按键
 
@@ -364,7 +364,7 @@ changes_json={"data_configs": {"变量1": {"CopyVariableArr": ["99", "0", "0", "
 
 `{"type":"search_all","text":"OK","save":"Points","sort":"下上右左","result":"Matched"}` 一次查找同一目标的全部命中。用 `image`、`color` 或 `text` 选择目标，可通过 `window` 改用窗口搜索。命中点保存为 `[[x1,y1],[x2,y2],…]`，窗口模式为客户区坐标，屏幕模式为屏幕坐标。未找到时 `save` 收到空数组。可另用 `result` 保存成败，值由 `true_value` 和 `false_value` 指定。
 
-`sort` 可选上下左右、上下右左、下上左右、下上右左。前两个字决定行顺序，后两个字决定同一行中的左右顺序。搜索 All 先保存完整数组，再执行找到分支。需要操作鼠标时，可在分支中遍历坐标。图像和颜色批量搜索使用 OpenCV。当前 Dev 已修复搜索 All 和无限搜索命中后的流程中断。MCP 保留针对早期 RMT 1.3F2 构建的兼容提示。
+`sort` 可选上下左右、上下右左、下上左右、下上右左。前两个字决定行顺序，后两个字决定同一行中的左右顺序。搜索 All 先保存完整数组，再执行找到分支。需要操作鼠标时，可在分支中遍历坐标。图像和颜色批量搜索使用 OpenCV。
 
 #### 搜索 Combo
 
@@ -380,13 +380,13 @@ changes_json={"data_configs": {"变量1": {"CopyVariableArr": ["99", "0", "0", "
 
 #### 输出
 
-`mode` 可选发送内容、粘贴内容、临时提示、指令窗口、软件弹窗、系统语音、复制到剪切板或字符变量。发送和粘贴写到当前焦点，复制只写入剪切板，临时提示显示在鼠标旁。软件弹窗等待关闭，指令窗口输出供调试。
+`mode` 可选发送内容、粘贴内容、临时提示、指令窗口、软件弹窗、系统语音、复制到剪切板、字符变量或悬浮显示。发送和粘贴写到当前焦点，复制只写入剪切板，临时提示显示在鼠标旁。软件弹窗等待关闭，指令窗口输出供调试。
 
 `text` 支持多行，运行时展开 `{变量名}` 和 `{ε数组名}`。用 `{"type":"output","text":"完成：{Count}","save":"Message"}` 可直接写到字符变量。`OutputFile.toml` 保存 `OutputType`、`Text` 和 `VariableName`。
 
 #### 变量
 
-`{"type":"variable","name":"HP","op":"数值","value":100}` 赋值。数值可引用另一个变量，随机数值使用 `min`、`max`，字符按原文本保存，系统和时间从指定的内置变量取值，删除移除目标变量。时间可读取当前年、月、周、星期、日、时、分或秒。
+`{"type":"variable","name":"HP","op":"赋值","value":100}` 赋值。完整 `{变量}` 保留变量值和类型，裸文本是字面值，混合文本展开变量引用。随机数值使用 `min`、`max`，系统和时间从指定的内置变量取值，删除移除目标变量。时间可读取当前年、月、周、星期、日、时、分或秒。
 
 `slots` 可同时配置多行，每行可用 `enabled:false` 跳过。目标名须非空、非纯数字且不含下划线。`ignore_existing:true` 只在变量尚未存在时赋值，删除仍会执行。
 
@@ -394,7 +394,7 @@ changes_json={"data_configs": {"变量1": {"CopyVariableArr": ["99", "0", "0", "
 
 `{"type":"ex_variable","source":"剪贴板","template":"HP：&x / 名：&c","slots":["HP","Label"]}` 从文本取数字和字符。`&x` 捕获数字，`&c` 捕获文本，`{变量名}` 在匹配前展开。空模板把全部文本存进第一个位置。最多六个位置，用 `null` 跳过某个位置时，后续位置的捕获序号保持原样。
 
-`source` 可选屏幕、剪贴板或窗口。屏幕和窗口支持 `x1`、`y1`、`x2`、`y2`；窗口用 `window` 指定目标。可用 `count` 和 `interval` 控制重试，次数可为「无限」。从未赋值的结果变量先初始化为 0，`ignore_existing:true` 保留已有值。OCR 引擎从软件设置读取。
+`source` 可选屏幕、剪贴板或窗口。屏幕和窗口支持 `x1`、`y1`、`x2`、`y2`；窗口用 `window` 指定目标。可用 `count` 和 `interval` 控制重试，次数可为「无限」。从未赋值的结果变量先初始化为 0，`ignore_existing:true` 保留已有值。通过 `ocr_engine` 选择空串（跟随全局）、RapidOCR 或 Tesseract OCR。
 
 #### 运算
 
@@ -432,7 +432,7 @@ changes_json={"data_configs": {"变量1": {"CopyVariableArr": ["99", "0", "0", "
 
 `method` 支持 GET、POST、PUT、DELETE。URL、请求头值和请求体可引用变量。请求头用 `headers` 对象或每行一个 `名称: 值`。JSON 请求体可传对象或原始 JSON 文本，表单可传对象或每行一个 `名称=值`，也支持原始文本类型。GET 不发送请求体。
 
-`timeout_ms` 是单次请求的毫秒上限，范围 1 到 3600000。`retries` 是 0 到 10 或 `{变量名}`。网络错误、超时及 HTTP 408、429、5xx 会重试。通过三个不同的变量 `status`、`response`、`error` 保存结果。RMT 保留原始重定向响应。
+`timeout_ms` 是单次请求的毫秒上限，范围 1 到 3600000。`timeout_action` 控制超时后的停止、忽略、重试1次、重试2次或无限重试。`timeout_status` 指定超时状态变量，0 表示完成，1 表示超时。`timeout_ms` 支持 `{变量}`。通过三个不同的变量 `status`、`response`、`error` 保存结果。RMT 保留原始重定向响应。
 
 #### 间隔
 
@@ -442,7 +442,7 @@ changes_json={"data_configs": {"变量1": {"CopyVariableArr": ["99", "0", "0", "
 
 ### 配置型指令：宏串里只留序列码，参数写进 `*File.toml`
 
-配置型指令可用英文别名或 RMT 中文名。读取旧包时，参数也可来自同名 INI 文件。
+配置型指令可用英文别名或 RMT 中文名。
 所有配置型指令共用三个字段：
 
 | 字段 | 作用 |
@@ -451,11 +451,11 @@ changes_json={"data_configs": {"变量1": {"CopyVariableArr": ["99", "0", "0", "
 | `remark` | 宏串里跟在序列码后的备注，如 `搜索1_找图` |
 | `config` | 原样写入 DataFile 的字段字典，键名须与 `*File.toml` 一致 |
 
-其中 5 种有友好简写，不必知道 INI 字段名：
+其中 5 种有友好简写，可直接使用简写参数：
 
 | type | 简写参数 | 落到 DataFile 的字段 |
 |------|----------|---------------------|
-| `variable` / `变量` | `name`、`value`、`operation`（数值/随机/字符/系统/时间/删除）、`min`、`max`；多行用 `slots` | `VariableArr` / `CopyVariableArr` / `OperaTypeArr` / `MinVariableArr` / `MaxVariableArr` |
+| `variable` / `变量` | `name`、`value`、`operation`（赋值/随机数值/系统/时间/删除）、`min`、`max`；多行用 `slots` | `VariableArr` / `CopyVariableArr` / `OperaTypeArr` / `MinVariableArr` / `MaxVariableArr` |
 | `output` / `输出` | `text`、`mode` | `Text`、`OutputType` |
 | `run` / `运行` | `target`、`mode` | `Target`、`Mode` |
 | `comment` / `注释` | `text` 或 `content` | `Content` |
@@ -465,22 +465,9 @@ changes_json={"data_configs": {"变量1": {"CopyVariableArr": ["99", "0", "0", "
 不确定字段名时的可靠办法：先 `parse_rmt` 一个已有同类配置，`explain_rmt` 会在
 `commands[].config` 里给出该类型的完整 JSON，照着改即可。
 
-### 1.3F2 指令示例
-
-- 搜索 All 用 `{"type":"search_all","image":"Images/ScreenShot/ok.png","save":"Points","sort":"上下左右"}`。也可使用 `text` 或 `color`，通过 `window` 指定窗口。OCR 引擎在 RMT 软件设置里选择。
-- 网络请求用 `{"type":"http_request","method":"GET","url":"http://127.0.0.1:8080/","timeout_ms":3000,"retries":1,"status":"Status","response":"Body","error":"Error"}`。可传 `headers`、`body_type` 和 `body`。
-- 等待用 `{"type":"wait","ms":100,"max_ms":300,"timeout_ms":500,"save":"TimedOut"}`。省略 `max_ms` 时等待固定毫秒。确定弹窗用 `{"type":"wait_confirm","prompt":"是否继续？","timeout_ms":3000}`，写入等待指令的 `ConfirmConfig`。时间戳和时间区间可通过 `config.TimeConfig` 配置。
-- 窗口信息用 `{"type":"window_info","action":"位置与宽高","match":"首个","results":["X","Y","Width","Height"]}`。`窗口状态` 的结果依次是存在、激活、最小化、最大化、置顶、透明度和鼠标穿透。
-- 调整窗口用 `{"type":"window_adjust","action":"位置和宽高","x":20,"y":40,"width":800,"height":600}`。可用 `match` 指定所有、首个或最后的匹配项。`关闭窗口` 可加 `close_process: true`。
-- 倒计时用 `{"type":"countdown","seconds":10,"wait_end":true}`。游戏视角位移用 `{"type":"delta_move","x":20,"y":-5,"count":2,"interval":15}`。
-- 文件选择用 `{"type":"input","kind":"选择文件","save":"FilePath","timeout_ms":5000,"timeout_action":"保持原值"}`。
-- 执行前后钩子通过宏级 `pre_macro` 和 `post_macro` 传宏串或结构化指令数组。宏级 `mode: 5` 选择 VIIPER。定时宏用 `timing_serial` 引用 `data_configs` 里的 `TimingN` 项，时间戳使用毫秒，可用 `DurationMode`、`Duration` 和 `DurationUnit` 设置任务时长。
-
----
-
 ## 沙盒发文件
 
-AstrBot 等沙盒与宿主机文件系统隔离，**不要**对宿主机 `output/` 做 `cp`。  
+AstrBot 等沙盒与宿主机文件系统隔离，**不要**对宿主机 `output/` 做 `cp`。
 小包用响应内联的 `delivery.base64`；大包先 `export_rmt_file` 再解码写入沙盒可写目录后发送。
 
 ---
@@ -499,13 +486,13 @@ AstrBot 等沙盒与宿主机文件系统隔离，**不要**对宿主机 `output
 - `type: "wait"` 默认等毫秒。用 `ms` 指定固定时长，用 `ms` 加 `max_ms` 指定随机区间，两者可以引用 `{变量}`。时长、时刻、时间戳通过 `TimeConfig.Param1/Param2` 传入；时间区间可用 `start/end`、`time_kind`、`wait_outside` 和 `mismatch` 指定起止、时刻或时间戳、是否等待离开区间及未满足时的动作。原生字段 `Param1/Param2/Param5/WaitOutside/Param4` 也可用。
 - 变量等待用 `conditions` 数组和 `logic`，每行指定 `variable`、`operator`、`value`。按下或松开等待用 `keys`、`device`、`check`、`state`；手柄轴阈值可写成 `LX:10`。
 - 文件、窗口、进程等待用 `target`，进程可用 `process_target_type: "PID"`。屏幕变化使用原生起止坐标。鼠标移动、鼠标停止移动及剪切板变化无需目标。
-- `interval` 是轮询周期，`timeout_ms: 0` 表示无超时。可用 `save` 保存状态。启用超时时，`completed_value` 和 `timed_out_value` 自定义结果；关闭超时时，完成值为 0。`wait_confirm` 用 `prompt`、`timeout_action` 及 `ConfirmConfig` 配置确认窗和暂停或终止作用范围。
+- `interval` 是轮询周期，`timeout_ms: 0` 表示无超时。用 `timeout_status` 保存状态，0 表示完成，1 表示超时。`timeout_action` 取停止、忽略、重试1次、重试2次或无限重试。确认弹窗使用 `kind:"确定"`，弹窗专用参数放在 `ConfirmConfig` 中。
 
 
 #### 循环
 
 - `type: "loop"` 的 `count` 接受非负整数、变量、`"无限"` 或 `-1`。`body` 和 `loop_commands` 均可写成子指令数组。
-- `condi` 可选无、继续条件和退出条件，对应旧编号 1、2、3。进入每轮时先更新「循环次数」再检查条件。继续条件成立才执行，退出条件成立就结束，变量取值失败也会结束。
+- `condi` 可选无、继续条件和退出条件，对应编号 1、2、3。进入每轮时先更新「循环次数」再检查条件。继续条件成立才执行，退出条件成立就结束，变量取值失败也会结束。
 - `conditions` 的每行接受 `left`、`op`、`right` 和可选 `enabled`，`logic` 选且或。支持比较、包含、存在和正则匹配。无限循环可以用跳转结束。
 
 
@@ -517,8 +504,8 @@ AstrBot 等沙盒与宿主机文件系统隔离，**不要**对宿主机 `output
 
 #### 如果
 
-- `type: "compare"` 或 `"if"`。每个条件可指定 `left`、`op`、`right` 及 `enabled`。`logic` 为且或，条件支持数值比较、等于、不等于、字符包含、变量存在和正则。变量可写裸名或 `{变量}`。
-- 用 `true_commands` 和 `false_commands` 设置真假分支，可分别留空。用 `save`、`true_value`、`false_value` 指定结果变量和两个值，结果先于分支写入。旧版控制字段仍可读取，新宏可在分支里使用跳转。
+- `type: "compare"` 或 `"if"`。每个条件可指定 `left`、`op`、`right` 及 `enabled`。`logic` 为且或，条件支持数值比较、等于、不等于、字符包含、变量存在和正则。完整的 `{变量}` 才读取变量值，裸文本按字面比较，左右值均遵守此规则。生成的条件带 `ConditionOperandsVersion:1`。
+- 用 `true_commands` 和 `false_commands` 设置真假分支，可分别留空。用 `save`、`true_value`、`false_value` 指定结果变量和两个值，结果先于分支写入。可在分支里使用跳转。
 - 常规比较需要能取到左值，数值比较还需要能取到右值。取值失败会跳过本条指令。需要判断变量缺失时使用「变量存在」，并把后续动作放在假分支。
 
 
@@ -528,27 +515,30 @@ AstrBot 等沙盒与宿主机文件系统隔离，**不要**对宿主机 `output
 - 所有比较都能完成且均未匹配时执行 `default_commands`。缺少必需变量时会结束本条判断。解析保留空分支的数组位置。
 - 已有原生配置可继续提供各个分支数组。只传 `branch_commands` 会使用示例条件，生成业务宏时可以用 `branches` 为每个分支明确写出条件。
 
-图形节点执行条件、搜索分支或循环体后，当前 Dev 会继续执行直接后继。解析和校验仍会提示早期 RMT 1.3F2 可能跳过这些连线。校验也会定位导入图中的环、缺失目标和无效连线。
+图形节点执行条件、搜索分支或循环体后，当前 Dev 会继续执行直接后继。校验也会定位导入图中的环、缺失目标和无效连线。
 
 
-#### 倒计时
+#### 提示
 
-- `type: "countdown"` 默认按时长。用 `seconds` 写总秒数，或用 `hours`、`minutes`、`second_part` 分开设置，支持变量。用 `kind: "clock"` 指定时刻，用 `kind: "timestamp"` 指定时间戳，两者都用 `target` 设置目标。
-- `x/y` 是屏幕坐标。同一位置的新浮层替换旧浮层。默认显示后继续，`wait_end: true` 可生成仍受 RMT 支持的旧式等待行为。仅需阻塞时也可以使用独立「等待」指令。
-- 已过期的绝对时间戳和 0 秒时长不会显示。按时钟时间倒数时，若今天该时刻已过，RMT 会顺延到次日。
+使用 `type:"prompt"`，`kind` 取软件弹窗、音频、临时提示、自由贴、区域高亮、屏幕边缘闪光或倒计时。
 
+- `text` 为显示文本，`duration` 为持续毫秒，`x/y/width/height` 指定位置及尺寸。
+- 音频通过 `config.AudioMode/AudioPath/Beep/AudioWait/AudioPlayback` 选择系统音、文件、等待与播放方式。
+- 图片通过 `config.ImageSource/ImagePath` 选择文件或剪贴板。自由贴使用 `PasteMode/PasteName/PastePosition`。
+- 倒计时使用 `{"type":"prompt","kind":"倒计时","seconds":10}`。`wait_end` 为不等待或等待结束，`config.CountDownName` 指定名称。
+- 区域高亮通过 `RegionMode/RegionName/EndPosX/EndPosY/Color/Thickness` 设置操作和边框。闪光通过 `FlashMode/FlashDuration/FlashCount/Monitors` 设置屏幕与次数。
 
 #### 运行
 
 - `type: "run"` 的 `target` 接受路径、网址和命令行。用双引号包住包含空格的可执行路径，并可用 `{变量}` 在运行时替换；字面花括号使用 `/{` 和 `/}`。
-- 简版使用默认窗口，启动后继续。若在旧的 `run` 简写中指定高级模式或窗口选项，MCP 会自动生成「运行 Pro」。
+- 简版使用默认窗口，启动后继续。若在 `run` 简写中指定高级模式或窗口选项，MCP 会自动生成「运行 Pro」。
 
 
 #### 运行 Pro
 
 - `type: "run_pro"` 的 `target` 与简版相同。用 `window` 选择后台、默认、最小化、最大化。
 - `mode` 支持 `start`（不等待）、`wait`（等待并保存退出码）、`stdin`（发送标准输入后继续）和 `capture`（等待并保存退出码、标准输出、标准错误）。可使用对应中文模式名。
-- `stdin` 文本可引用变量。通过 `encoding` 设置编码，或使用 `{"In":"UTF-8","Out":"CP936","Err":"UTF-8"}` 分别指定。用 `save` 设置结果变量，顺序为退出码、标准输出、标准错误。当前 Dev 已修复 UTF-16 输入末尾字节和跨块多字节字符，MCP 保留针对早期构建的编码提示。
+- `stdin` 文本可引用变量。通过 `encoding` 设置编码，或使用 `{"In":"UTF-8","Out":"CP936","Err":"UTF-8"}` 分别指定。用 `save` 设置结果变量，顺序为退出码、标准输出、标准错误。输入输出按所选编码保存和读取。
 
 
 #### 宏操作
@@ -565,7 +555,7 @@ AstrBot 等沙盒与宿主机文件系统隔离，**不要**对宿主机 `output
 - `results` 可按界面字段顺序填写变量数组，也可按字段名指定，例如 `{"存在":"Exists","透明度":"Alpha"}`。空名称会跳过该字段。列表查询输出句柄数组，未命中为空数组。窗口状态未命中时「存在」为 0。
 
 
-#### 调整窗口
+#### 窗口操作
 
 - `type: "window_adjust"` 使用与窗口信息相同的 `window`，`match` 可选首个、最后或所有。可执行窗口激活、关闭、显示状态、移动、尺寸、置顶、穿透、标题和透明度操作。
 - `x/y` 是绝对屏幕坐标或相对位移。宽高用 `width/height`，须为正整数。坐标和尺寸可引用变量。`title` 设置新标题，`opacity` 为 0～100，可写 `"80%"` 或变量。
@@ -575,18 +565,73 @@ AstrBot 等沙盒与宿主机文件系统隔离，**不要**对宿主机 `output
 #### RMT 指令
 
 - `type: "rmt"` 或 `"rmt_config"`，用 `action` 选择图文、输入控制、宏控制、调试或软件自身的动作，可同时指定 `category`。
-- 显示菜单用 `menu` 选择从 1 开始的菜单序号。`rmt` 生成兼容内联格式，`rmt_config` 生成当前 Dev 支持的配置型菜单指令。
-- 禁用模块或取消禁用模块使用 `module`（页签标识）和 `fold_id`（例如 `Normal.Module1`）。当前 Dev 已修复模块操作参数位置，校验保留针对早期构建的提示。
+- 显示菜单用 `menu` 选择从 1 开始的菜单序号。`rmt` 和 `rmt_config` 均生成 F4 配置型菜单指令。
+- 禁用模块或取消禁用模块使用 `module`（页签标识）和 `fold_id`（例如 `Normal.Module1`）。暂停其他宏使用 `action=暂停其他宏`，执行时排除当前宏。
 
 
-#### 抓图
+#### 截图
 
-- `type: "screenshot"` 支持屏幕和窗口。用 `source` 指定类型，或用 `window` 指定窗口。窗口模式只抓首个匹配窗口，坐标以客户区为基准；屏幕模式使用屏幕坐标。
-- 用 `x1/y1/x2/y2` 设置区域，可填整数或 `{变量}`。终点须大于起点。用 `name` 指定固定文件名，重复执行会覆盖同名 PNG；用 `fixed: false` 生成唯一名称。
-- 用 `save` 保存实际路径。RMT 使用 OpenCV，通常写入方案的 `Images/TempShot`，无法创建该目录时回退到用户临时目录。
-
+- `type:"screenshot"` 支持 `source:"screen"`、`"window"` 和 `"custom"`。自定义截图在运行时由用户框选。
+- `window` 设置窗口目标，`x1/y1/x2/y2` 设置区域，支持整数或 `{变量}`。窗口模式使用客户区坐标。
+- `fixed:true` 写入固定的 `Shot<指令序号>.png`，`fixed:false` 按序号自增。`to_clipboard:true` 同时复制图片。
+- `save` 指定路径结果变量，默认 ImgPath，可留空。图片保存到方案的 `Images/TempShot`，失败时使用软件的 Cache 目录。
 
 #### 注释
 
 - `type: "comment"` 用 `content` 或 `text` 写正文，可含多行、逗号和特殊符号。正文保存在 `CommentFile.toml`，解析时完整返回。
 - 指令串附带前 20 个字符的摘要，长内容加省略号。摘要会过滤宏分隔符和执行标记。RMT 运行到注释时继续下一条指令。
+
+
+#### 浏览器
+
+`{"type":"browser","action":"打开网址","url":"https://example.com","use_cdp":true}`
+
+- `action` 选择打开网址、标签页信息、当前标签页、切换标签页、关闭标签页、元素信息、元素位置/宽高、等待、元素互动、键鼠模拟、提取数据、截图、JS、Cookie 或 Storage 操作。
+- `selector/selector_type` 设置元素选择器，类型为 CSS 或 XPath。`target` 为目标标签页引用，`text` 为输入或匹配文本。`save` 为普通结果变量。
+- `page_source` 选择当前标签页、网址、标题、网址或标题正则、元素匹配。`page_id/page_url/page_title/page_state` 分别保存 ID、网址、标题与加载状态。
+- `match` 为标签页匹配方式，`close_mode` 为匹配标签页或非匹配标签页。`current_action` 支持刷新、后退、前进、关闭、清空缓存。
+- `config.ElementExistsVar/ElementValueVar/ElementRefVar/ElementTabIdVar/ElementStateVar/ElementHtmlVar` 分别保存存在、值、元素引用、所在标签页、状态、完整 HTML。
+- `config.ElementXVar/ElementYVar/ElementPageXVar/ElementPageYVar/ElementWidthVar/ElementHeightVar` 保存视口坐标、页面坐标及尺寸。
+- `browser/headless/use_cdp/port` 指定浏览器、无头模式、CDP 开关和调试端口。超时使用 `timeout_ms/timeout_action/timeout_status`。
+
+#### 控件信息与控件操作
+
+`{"type":"control_info","selector":"{TargetCon}","save":"Exists","value_var":"Value","state_var":"State"}`
+
+`{"type":"control","action":"点击控件","selector":"{TargetCon}","click_type":"左键长按","hold_ms":500}`
+
+- `selector` 使用软件拾取保存的控件选择器或控件变量引用。
+- 控件信息的 `action` 为检测控件存在或读取位置/宽高。`save/value_var/control_var/hwnd_var/state_var` 分别保存存在、值、控件引用、句柄与状态。
+- `config.XVar/YVar/WindowXVar/WindowYVar/WidthVar/HeightVar` 保存屏幕坐标、窗口内坐标及尺寸。
+- 控件操作的 `action` 为点击控件、写入控件值、等待控件出现、聚焦控件或滚动到控件。
+- 点击使用 `click_type/hold_ms`，写入使用 `value/write_kind`，滚动偏移使用 `scroll`。
+- `wait_type` 支持出现、消失、可用、禁用、值变化、值满足或不满足条件。`config.WaitValueKind/WaitLogic/WaitConditions` 设置比较方式与条件行。
+- `save/error` 保存结果和错误。超时使用 `timeout_ms/timeout_action/timeout_status`。
+
+#### AI判断
+
+`{"type":"ai_decision","question":"任务完成了吗？","source":"仅问题","options":"完成|yes\n未完成|no","save":"Decision"}`
+
+`source` 支持仅问题、活动窗口、屏幕文字、屏幕内容、窗口文字、窗口内容。`region/window_region` 使用 x1,y1,x2,y2，`window` 指定窗口。每行选项为名称或名称|返回值，至少两项且名称不同。超时使用 `timeout_ms/timeout_action/timeout_status`。
+
+#### YOLO检测
+
+`{"type":"yolo","model":"MyModel","source":"图片文件","image":"Images/input.png","confidence":0.5,"save":"Detections"}`
+
+- `model` 使用软件全局模型库名称。`source` 为屏幕或图片文件，`image` 指定输入图片，`region` 指定屏幕区域。
+- `device` 当前为 CPU。`confidence/iou/max_det/classes` 设置置信度、NMS 阈值、最大目标数和类别过滤。
+- `target_mode` 取最高置信度、最左、最上、面积最大。`action` 取无动作、左键单击、左键双击、右键单击。
+- `config.KeypointConf/AnchorKpt` 设置姿态关键点阈值及点击锚点。`MinMaskRatio/MinRatio/TopK/SampleX/SampleY` 分别用于分割、语义、分类和深度模型。
+- `save/count_var/error` 保存完整结果、数量和错误。`config.ClassVar/ConfVar/RatioVar/DepthVar` 保存类别、置信度、覆盖率或深度。图片输入的检测结果使用图片坐标。
+
+#### 翻译
+
+`{"type":"translate","source":"固定文本","text":"你好","target":"英语","engine":"Index-Translate 2B","save":"Translation"}`
+
+`source` 为变量、剪切板或固定文本。`text` 随来源表示变量名或正文。`engine` 取 Index-Translate 2B、Index-Translate 9B 或 AI 通道。`device` 取自动、GPU 或 CPU。`target:"自定义"` 时填写 `custom_target`。`glossary` 为 source/target 文本对象数组。`save/error` 保存译文与错误。
+
+#### 进程管理
+
+`{"type":"process","action":"进程信息","match":"进程名","target":"notepad.exe","config":{"PidVar":"Pid","CpuVar":"Cpu"}}`
+
+`action` 为检测进程、列出进程、进程信息或结束进程。`match` 为窗口绑定、进程名、完整路径匹配、PID 或正则匹配。`pick` 选首个或最后，`end_all` 指定是否结束所有匹配进程。`save/array` 保存普通结果或进程列表。`config.CountVar/NameVar/PidVar/PathVar/ExistVar/StatusVar/StartTimeVar/UptimeVar/CpuVar/GpuVar` 保存对应进程信息。

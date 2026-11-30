@@ -101,8 +101,6 @@ class BrowserElementInfo {
 
     static Read(data, selector, selectorType) {
         position := BrowserActions.Action(data.ActionType) == "元素位置/宽高"
-        if (position)
-            BrowserUtil.WaitElement(selector, selectorType, "appear", Integer(data.TimeoutMs))
         args := JSON.stringify([selector, selectorType, position, !position && data.ElementValueVar != "",
             !position && data.ElementHtmlVar != ""], 0)
         result := JSON.parse(BrowserUtil.EvaluateRead("
@@ -128,14 +126,49 @@ class BrowserElementInfo {
                 const result = {ElementExistsVar: 1, ElementRefVar: selector, ElementValueVar: '', ElementHtmlVar: readHtml ? el.outerHTML : '',
                     ElementStateVar: (interactive ? '可交互' : '不可交互') + '-' + (visible ? '可见' : '不可见')};
                 if (readValue) {
-                    if (el.type === 'checkbox' || el.type === 'radio')
-                        result.ElementValueVar = el.checked ? 1 : 0;
-                    else if (el.multiple && el.selectedOptions)
-                        result.ElementValueVar = JSON.stringify(Array.from(el.selectedOptions, option => option.value));
-                    else if (el.matches('input,textarea,select,output,progress,meter'))
-                        result.ElementValueVar = String(el.value ?? '');
-                    else
-                        result.ElementValueVar = el.innerText ?? el.textContent ?? '';
+                    const state = value => value === 'mixed' ? 0.5 : value === 'true' ? 1 : 0;
+                    const role = (el.getAttribute('role') || '').trim().split(/\s+/)[0];
+                    const ratio = (value, low, high) => {
+                        if (value === null || value === '' || low === null || high === null) return null;
+                        const numbers = [value, low, high].map(Number);
+                        return numbers.every(Number.isFinite) && numbers[2] > numbers[1]
+                            ? Math.max(0, Math.min(1, (numbers[0] - numbers[1]) / (numbers[2] - numbers[1]))) : null;
+                    };
+                    const read = () => {
+                        if (el.matches('input[type=checkbox],input[type=radio]'))
+                            return el.type === 'checkbox' && el.indeterminate ? 0.5 : el.checked ? 1 : 0;
+                        if (el.hasAttribute('aria-checked')) return state(el.getAttribute('aria-checked'));
+                        if (el.hasAttribute('aria-pressed')) return state(el.getAttribute('aria-pressed'));
+                        if (el.matches('select'))
+                            return el.multiple ? JSON.stringify(Array.from(el.options, (option, index) => option.selected ? index + 1 : 0).filter(Boolean))
+                                : el.selectedIndex + 1;
+                        if (role === 'combobox' || role === 'listbox') {
+                            const ids = (el.getAttribute('aria-controls') || el.getAttribute('aria-owns') || '').split(/\s+/).filter(Boolean);
+                            const roots = [el, ...ids.map(id => document.getElementById(id)).filter(Boolean)];
+                            const options = Array.from(new Set(roots.flatMap(root => Array.from(root.querySelectorAll('[role=option]')))));
+                            if (options.length) {
+                                const selected = options.flatMap((option, index) => option.getAttribute('aria-selected') === 'true'
+                                    ? [Number(option.getAttribute('aria-posinset')) > 0 ? Number(option.getAttribute('aria-posinset')) : index + 1] : []);
+                                return el.getAttribute('aria-multiselectable') === 'true' ? JSON.stringify(selected) : selected[0] ?? 0;
+                            }
+                        }
+                        let range = null;
+                        if (el.matches('input[type=range]')) range = ratio(el.value, el.min || 0, el.max || 100);
+                        else if (el.matches('progress')) range = ratio(el.value, 0, el.max);
+                        else if (el.matches('meter')) range = ratio(el.value, el.min, el.max);
+                        else if (el.matches('input[type=number]')) range = ratio(el.value, el.min || null, el.max || null);
+                        else if (['slider', 'spinbutton', 'progressbar', 'meter', 'scrollbar'].includes(role))
+                            range = ratio(el.getAttribute('aria-valuenow'), el.getAttribute('aria-valuemin') ?? 0, el.getAttribute('aria-valuemax') ?? 100);
+                        if (range !== null) return range;
+                        if (el.matches('details')) return el.open ? 1 : 0;
+                        if (el.hasAttribute('aria-expanded')) return state(el.getAttribute('aria-expanded'));
+                        if (el.matches('option')) return el.selected ? 1 : 0;
+                        if (el.hasAttribute('aria-selected')) return state(el.getAttribute('aria-selected'));
+                        if (el.matches('input,textarea,select,output,progress,meter')) return String(el.value ?? '');
+                        if (el.hasAttribute('aria-valuetext')) return el.getAttribute('aria-valuetext');
+                        return el.innerText || el.textContent || el.getAttribute('aria-label') || el.getAttribute('alt') || '';
+                    };
+                    result.ElementValueVar = read();
                 }
                 if (position) {
                     const rect = el.getBoundingClientRect();

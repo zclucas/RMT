@@ -53,7 +53,7 @@
                 else if (InStr(MacroStr, Chr(0x2B50)))
                     MacroStr := StrSplit(MacroStr, Chr(0x2B50), 2)[2]
                 MyCMDTipGui.Hide()
-                if (RunEditorMacroPreview(MacroStr))
+                if (RunEditorMacroPreview(MacroStr, false, this.WindowBindingContext))
                     Toast.Show(GetLang("调试运行结束"))
             }
             case this._ContinueLabel():

@@ -1,5 +1,6 @@
 
-    SaveCommandData(RealCommandStr, macroStr, nodeItemID) {
+    ; 拖动只清空分支内容；显式删除容器时才删除如果Pro的条件。
+    SaveCommandData(RealCommandStr, macroStr, nodeItemID, preserveBranch := false) {
         paramArr := StrSplit(RealCommandStr, "_")
         cmd := GetCommandKey(GetCmdOnlyText(paramArr[1]))
         static branchCommands := Map("搜索", true, "搜索Pro", true, "搜索All", true, "搜索Combo", true,
@@ -15,12 +16,12 @@
         }
         else if (cmd == "如果Pro") {
             if (ItemNumber > Data.VariNameArr.Length) {
-                if (macroStr == "")
+                if (macroStr == "" && !preserveBranch)
                     RmtDialog.Info("最后的分支不能删除，已清空分支指令")
                 Data.DefaultMacro := Trim(macroStr)
             }
             else {
-                if (macroStr == "空条件") {
+                if (macroStr == "空条件" || (preserveBranch && macroStr == "")) {
                     Data.MacroArr[ItemNumber] := ""
                 }
                 else if (macroStr == "") {
@@ -36,7 +37,8 @@
             }
         }
         else {
-            if (ItemNumber == 1)    ;真
+            ; 空真分支可能未显示；按分支名称写回，不能按当前行序号判断。
+            if (this.MacroTreeViewCon.GetText(nodeItemID) == GetLang("真"))
                 Data.TrueMacro := macroStr
             else
                 Data.FalseMacro := macroStr

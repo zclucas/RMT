@@ -8,6 +8,7 @@
 class SubMacroGui {
     __new() {
         this.ParentTile := ""
+        this.WindowBindingContext := ""
         this.ui := ""
         this.Gui := ""
         this.SureBtnAction := ""
@@ -353,7 +354,7 @@ class SubMacroGui {
             return
         CommandStr := this.SaveSubMacroData()
         if (CommandStr != "" && this.ui == ui)
-            RunEditorMacroPreview(CommandStr)
+            RunEditorMacroPreview(CommandStr, false, this.WindowBindingContext)
     }
 
     _GenerateRemark(data) {

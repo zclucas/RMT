@@ -10,6 +10,8 @@ BuildTableItemListFromToml(tables) {
         t.Symbol := TomlUtil_Str(tbl, "symbol", "")
         t.ID := TomlUtil_Str(tbl, "id", t.Symbol)
         t.Name := TomlUtil_Str(tbl, "name", t.Symbol)
+        if (t.Symbol == "UI" && t.Name == "界面宏")
+            t.Name := "浮窗宏"
         t.Order := TomlUtil_Int(tbl, "order", 1)
         result.Push(t)
     }
@@ -853,7 +855,7 @@ MacroCategoryDefs() {
         ["String", "字串宏", 2],
         ["Gesture", "手势宏", 3],
         ["Menu", "轮盘宏", 4],
-        ["UI", "界面宏", 5],
+        ["UI", "浮窗宏", 5],
         ["Voice", "语音宏", 6],
         ["Timing", "定时宏", 7],
         ["SubMacro", "宏", 8],

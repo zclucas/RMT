@@ -63,10 +63,6 @@ class AiAssist {
             MainSoftData.AiAccessMode := 2   ; 工作区（可读任意，写入仅软件目录）
         if (!MainSoftData.HasOwnProp("AiApprovalMode"))
             MainSoftData.AiApprovalMode := 2 ; 自动审批
-        if (!MainSoftData.HasOwnProp("AiMcpEnabled"))
-            MainSoftData.AiMcpEnabled := false
-        if (!MainSoftData.HasOwnProp("AiMcpServerPath"))
-            MainSoftData.AiMcpServerPath := ""
     }
 
     static LoadFromToml() {
@@ -79,8 +75,6 @@ class AiAssist {
         MainSoftData.AiModelList := CfgRead(SettingFile, SettingSection, "AiModelList", "")
         MainSoftData.AiAccessMode := Integer(CfgRead(SettingFile, SettingSection, "AiAccessMode", 2))
         MainSoftData.AiApprovalMode := Integer(CfgRead(SettingFile, SettingSection, "AiApprovalMode", 2))
-        MainSoftData.AiMcpEnabled := ParseBoolInt(CfgRead(SettingFile,SettingSection,"AiMcpEnabled",false))
-        MainSoftData.AiMcpServerPath := CfgRead(SettingFile,SettingSection,"AiMcpServerPath","")
         if (MainSoftData.AiAccessMode < 1 || MainSoftData.AiAccessMode > 3)
             MainSoftData.AiAccessMode := 2
         if (MainSoftData.AiApprovalMode < 1 || MainSoftData.AiApprovalMode > 3)
@@ -104,8 +98,6 @@ class AiAssist {
         CfgWrite(MainSoftData.AiModelList, SettingFile, SettingSection, "AiModelList")
         CfgWrite(MainSoftData.AiAccessMode, SettingFile, SettingSection, "AiAccessMode")
         CfgWrite(MainSoftData.AiApprovalMode, SettingFile, SettingSection, "AiApprovalMode")
-        CfgWrite(MainSoftData.AiMcpEnabled,SettingFile,SettingSection,"AiMcpEnabled")
-        CfgWrite(MainSoftData.AiMcpServerPath,SettingFile,SettingSection,"AiMcpServerPath")
     }
 
     static ProviderIndex(id := "") {
@@ -337,8 +329,7 @@ class AiAssist {
                 . "`n指令串（英文逗号连接）："
                 . "`n- 按键_a_点击_100、按键_LButton_点击_50、间隔_80"
                 . "`n- 移动_X_Y_速度_模式（模式0=屏幕绝对坐标，1=相对；速度默认90）"
-                . "`n生成配置时优先mcp_tools查询可用性，再按真实schema调用mcp_call。某条指令的格式、参数或效果不理想时，使用instruction_schema查询当前软件字段，create_instruction生成对应记录，再用返回的command组装宏。不要编造序列码。MCP停用或不可用时使用原生生成，不要反复等待旧服务。"
-                . (MainSoftData.AiMcpEnabled ? "" : "`n当前MCP停用，配置任务直接instruction_schema/create_instruction；不要调用或启用旧MCP。")
+                . "`n生成配置时优先mcp_tools查询软件自带MCP的可用性，再按真实schema调用mcp_call。某条指令的格式、参数或效果不理想时，使用instruction_schema查询当前软件字段，create_instruction生成对应记录，再用返回的command组装宏。不要编造序列码。MCP不可用时使用原生生成，不要反复等待。"
                 . "`n生成配置按instruction_schema的defaults、choices、field_help构造参数；正常字段查询无需扫描软件目录或阅读源码。每完成一组就保存并校验，再根据实际输出修正，不要把工具轮次耗在重复查询上。"
                 . "`n宏工具调用应显式传入目标 tab。修改前从 read_macro 取得 item_id 并传给 update_macro。"
                 . "`n用户明确要求运行配置时，先read_macro核对config_name、item_id和正文/前后钩子，再run_macro提交；随后macro_run_status检查，读取实际结果验证。配置运行提交或idle状态都不是业务成功。"
@@ -394,8 +385,7 @@ class AiAssist {
         tools := []
         tools.Push(AiAssist._ToolDef("list_instructions", "查询可直接执行的现有指令及参数。无 command 返回全部；这不会生成或保存宏。", '[{"name":"command","type":"string","desc":"可选指令名称","req":false}]'))
         tools.Push(AiAssist._ToolDef("instruction_schema", "查询生成可复用配置所需的原生指令类型和完整字段；kind省略列出类型。MCP不可用或某条指令生成不理想时使用。单次任务不需要保存配置。", '[{"name":"kind","type":"string","desc":"指令类型，如搜索、文本处理、变量；可选"}]'))
-        if (MainSoftData.AiMcpEnabled)
-            tools.Push(AiAssist._ToolDef("mcp_tools", "检查已启用MCP服务是否可用，读取真实工具schema。生成配置优先MCP；停用或不可用时返回原生生成工具。", "[]"))
+        tools.Push(AiAssist._ToolDef("mcp_tools", "检查软件自带MCP服务是否可用，读取真实工具schema。生成配置优先MCP；不可用时返回原生生成工具。", "[]"))
         if (AiAssist.CanRun()) {
             tools.Push(AiAssist._ToolDef("execute_instruction", "立即执行一条现有指令并返回结果，不创建宏或配置。必须先查询 list_instructions，按返回的参数传 parameters 对象。操作后检查结果；电脑操作需要完全访问。", '[{"name":"command","type":"string","desc":"list_instructions 返回的指令名称","req":true},{"name":"parameters","type":"object","desc":"该指令的参数对象；字段以 list_instructions 为准","req":true}]'))
             tools.Push(AiAssist._ToolDef("run_macro", "仅当用户要求执行已有或生成的宏配置时使用。先read_macro核对配置和全文，静态检查通过后提交正常工作进程；一次性电脑任务用execute_instruction。", '[{"name":"tab","type":"integer","req":true},{"name":"index","type":"integer","req":true},{"name":"item_id","type":"string","req":true},{"name":"config_name","type":"string","req":true},{"name":"expected_macro","type":"string","req":true},{"name":"expected_pre_macro","type":"string","req":true},{"name":"expected_post_macro","type":"string","req":true}]'))
@@ -410,8 +400,7 @@ class AiAssist {
             tools.Push(AiAssist._ToolDef("validate_macro", "运行前静态检查指定宏及其钩子、分支和调用。返回问题位置，不运行宏。", '[{"name":"tab","type":"integer","desc":"页签序号","req":true},{"name":"index","type":"integer","desc":"宏序号"},{"name":"item_id","type":"string","desc":"可传 read_macro 返回的宏 ID 以核对目标"}]'))
         }
         if (AiAssist.CanWrite()) {
-            if (MainSoftData.AiMcpEnabled)
-                tools.Push(AiAssist._ToolDef("mcp_call", "按mcp_tools返回的真实schema调用MCP生成、编辑、校验配置。生成不理想时修改参数或create_instruction原生生成，不盲目复用错误结果。", '[{"name":"name","type":"string","desc":"MCP工具名","req":true},{"name":"arguments","type":"object","desc":"MCP工具参数","req":true}]'))
+            tools.Push(AiAssist._ToolDef("mcp_call", "按mcp_tools返回的真实schema调用MCP生成、编辑、校验配置。生成不理想时修改参数或create_instruction原生生成，不盲目复用错误结果。", '[{"name":"name","type":"string","desc":"MCP工具名","req":true},{"name":"arguments","type":"object","desc":"MCP工具参数","req":true}]'))
             tools.Push(AiAssist._ToolDef("create_instruction", "仅在用户要求生成可复用配置时使用。MCP不可用或生成不理想后，按instruction_schema字段生成并保存一条原生指令，返回真实序列码；不运行宏。", '[{"name":"kind","type":"string","desc":"原生指令类型","req":true},{"name":"config_name","type":"string","desc":"instruction_schema返回的当前配置名","req":true},{"name":"data","type":"object","desc":"按defaults覆盖的原生参数对象","req":true}]'))
             tools.Push(AiAssist._ToolDef("update_macro", "就地修改一条已有宏并立即保存、刷新界面。macro 或 commands 会整体替换指令。", '[{"name":"tab","type":"integer","desc":"页签序号","req":true},{"name":"index","type":"integer","desc":"宏序号"},{"name":"item_id","type":"string","desc":"read_macro 返回的宏 ID","req":true},{"name":"trigger_key","type":"string","desc":"触发键，如 r / F6"},{"name":"remark","type":"string","desc":"备注"},{"name":"macro","type":"string","desc":"完整指令串，如 按键_LButton_点击_50,间隔_100"},{"name":"commands","type":"string","desc":"JSON 数组，元素 type=key|interval|move"},{"name":"loop_count","type":"string","desc":"循环次数"},{"name":"forbid","type":"boolean","desc":"是否禁用"},{"name":"trigger_type","type":"integer","desc":"1按下 2松开 3松止 4开关 5长按 6双击"}]'))
             tools.Push(AiAssist._ToolDef("add_macro", "在指定页签新增一条宏并立即保存。", '[{"name":"tab","type":"integer","desc":"页签序号，默认当前页"},{"name":"trigger_key","type":"string","desc":"触发键"},{"name":"remark","type":"string","desc":"备注"},{"name":"macro","type":"string","desc":"指令串"},{"name":"commands","type":"string","desc":"JSON 指令数组"}]'))

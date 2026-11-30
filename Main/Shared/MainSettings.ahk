@@ -146,8 +146,10 @@ LoadMainSetting() {
         MainSoftData.AiAccessMode := 2
     if (MainSoftData.AiApprovalMode < 1 || MainSoftData.AiApprovalMode > 3)
         MainSoftData.AiApprovalMode := 2
-    rawPanelW := CfgRead(SettingFile, SettingSection, "AiPanelWidth", 380)
-    MainSoftData.AiPanelWidth := IsNumber(rawPanelW) ? Integer(rawPanelW) : 380
+    rawPanelW := CfgRead(SettingFile, SettingSection, "AiPanelWidth", 500)
+    MainSoftData.AiPanelWidth := IsNumber(rawPanelW) ? Integer(rawPanelW) : 500
+    rawSideMode := CfgRead(SettingFile, SettingSection, "SidePanelMode", "AI助手")
+    MainSoftData.SidePanelMode := rawSideMode == "逻辑树" ? "逻辑树" : "AI助手"
     MainSoftData.LogicTreeBranchSplit := !!CfgRead(SettingFile, SettingSection, "LogicTreeBranchSplit", false)
     MainSoftData.LogWarnBubble := CfgRead(SettingFile, SettingSection, "LogWarnBubble", true)
     MainSoftData.LogErrorBadge := CfgRead(SettingFile, SettingSection, "LogErrorBadge", true)

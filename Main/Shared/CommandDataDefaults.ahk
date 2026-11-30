@@ -40,7 +40,7 @@ CommandDefaultRules(cmd, data, defaults) {
             use("ElementExistsVar ElementValueVar ElementRefVar ElementTabIdVar ElementStateVar ElementHtmlVar", action == "元素信息")
             use("ElementXVar ElementYVar ElementPageXVar ElementPageYVar ElementWidthVar ElementHeightVar", action == "元素位置/宽高")
             use("PageSource PageIdVar PageUrlVar PageTitleVar PageStateVar", action == "标签页信息")
-            use("Condition", action == "等待元素" || action == "元素状态")
+            use("Condition", action == "等待元素")
             use("LoadState", action == "等待加载")
             use("Text", action == "等待文字" || action == "输入" || action == "选择下拉" || action == "按键输入" || action == "Cookie操作" || action == "Storage操作")
             use("ClearBefore", action == "输入")
@@ -217,7 +217,6 @@ CommandDefaultRules(cmd, data, defaults) {
             action := value("ActionType")
             use("Argument WriteKind", action == "写入控件值")
             use("ClickType ClickHoldMs", action == "点击控件")
-            use("ScrollOffset", action == "滚动到控件")
             use("WaitType WaitValueKind WaitLogic WaitConditions", action == "等待控件出现")
             if (cmd == "控件信息") {
                 use("ValueVar ControlVar HwndVar StateVar", action == "检测控件存在")

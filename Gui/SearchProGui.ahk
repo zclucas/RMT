@@ -252,7 +252,7 @@ class SearchProGui {
             .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
         imgPrev.Add("Image").Name("ImageCon").Stretch("Uniform")
             .HorizontalAlignment("Stretch").VerticalAlignment("Stretch")
-        imgPanel.Add("Button").Grid_Row(2).Name("ImageProcessBtn").Uid("gm:Search.ImageProcess")
+        imgPanel.Add("Button").Grid_Row(2).Name("ImageProcessBtn")
             .Width(28).Height(28).MinHeight(28).Padding("0").Cursor("Hand")
             .HorizontalAlignment("Left").VerticalAlignment("Top").Margin("104,4,0,0")
             .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").Content(Chr(0xE70F)).FontSize("12").Tag("0")

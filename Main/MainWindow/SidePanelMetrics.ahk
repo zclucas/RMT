@@ -2,15 +2,15 @@
     ; ---- 扩展面板尺寸（可手动改）----
     ; 默认宽度：首次展开 / 未拖过时的宽度
     _AiPanelDefaultW() {
-        return 380
+        return 500
     }
     ; 最小宽度：再小选项和指令行会挤变形
     _AiPanelMinW() {
-        return 260
+        return 400
     }
     ; 最大宽度：再大会过度挤压左侧宏列表
     _AiPanelMaxW() {
-        return 490
+        return 600
     }
     ; 左边框拖拽热区宽度
     _AiPanelSplitW() {

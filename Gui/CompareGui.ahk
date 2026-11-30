@@ -514,7 +514,7 @@ class CompareGui {
             return
 
         this.SaveCompareData()
-        RunEditorMacroPreview(this.GetCommandStr())
+        RunEditorMacroPreview(this.GetCommandStr(), false, this.WindowBindingContext)
     }
 
     SaveCompareData() {

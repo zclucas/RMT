@@ -21,7 +21,7 @@ class XamlWin {
     static _getWindowLong := A_PtrSize == 8 ? "user32\GetWindowLongPtrW" : "user32\GetWindowLongW"
     static _setWindowLong := A_PtrSize == 8 ? "user32\SetWindowLongPtrW" : "user32\SetWindowLongW"
 
-    ; Small business dialogs share the same chrome, theme and GM-UI registration.
+    ; Small business dialogs share the same chrome and theme.
     static Create(title, content, width, height, fluidContent := false) {
         visualScale := fluidContent ? XAMLHost.GetMainViewboxScale() : 1
         bodyFont := fluidContent ? XAMLHost.VisualFontSizeDeclared() : XAMLHost.FontSize()

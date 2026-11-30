@@ -1,8 +1,11 @@
 
     _BuildAiAssistPanel(vg, idx) {
+        isTree := this.sidePanelMode == "逻辑树"
+        treeVis := isTree ? "Visible" : "Collapsed"
+        aiVis := isTree ? "Collapsed" : "Visible"
         wrap := vg.Add("Grid").Name("AiWrap_" idx).Grid_Column(1)
             .Width(this.aiPanelW).MinWidth(this._AiPanelMinW()).MaxWidth(this._AiPanelMaxW())
-            .Visibility("Collapsed").Margin("0").Panel_ZIndex(1).ClipToBounds("True")
+            .Visibility(this.aiAssistOpen ? "Visible" : "Collapsed").Margin("0").Panel_ZIndex(1).ClipToBounds("True")
         panel := wrap.Add("Border").Name("AiInner_" idx).Margin("0").Padding("0")
             .Width(this.aiPanelW).HorizontalAlignment("Right")
             .Background("{DynamicResource ControlBg}")
@@ -18,13 +21,13 @@
         tabW := this._AiTabW()
         opt := head.Add("Grid").Grid_Row(0).Height(28).MinHeight(28)
         opt.Cols(tabW, "Auto", tabW, "*", "Auto")
-        opt.Add("Button").Name("BtnSideModeTree_" idx).Grid_Column(0).Content(GetLang("逻辑树"))
-            .Style("{StaticResource RmtSideModeTab}").Width(tabW).Tag("sel-first")
+        opt.Add("Button").Name("BtnSideModeAi_" idx).Grid_Column(0).Content(GetLang("AI助手"))
+            .Style("{StaticResource RmtSideModeTab}").Width(tabW).Tag(isTree ? "first" : "sel-first")
         opt.Add("Rectangle").Grid_Column(1).Width(2).Fill("{DynamicResource ControlBorder}")
             .VerticalAlignment("Stretch").Margin("0,3,0,3").IsHitTestVisible("False")
             .SnapsToDevicePixels("True")
-        opt.Add("Button").Name("BtnSideModeAi_" idx).Grid_Column(2).Content(GetLang("AI助手"))
-            .Style("{StaticResource RmtSideModeTab}").Width(tabW).Tag("last")
+        opt.Add("Button").Name("BtnSideModeTree_" idx).Grid_Column(2).Content(GetLang("逻辑树"))
+            .Style("{StaticResource RmtSideModeTab}").Width(tabW).Tag(isTree ? "sel-last" : "last")
         opt.Add("Button").Name("BtnSideToolsToggle_" idx).Grid_Column(4)
             .Style("{StaticResource RmtFoldToolBtn}").Width(26).Height(26).MinHeight(26)
             .Margin("0,0,6,0").VerticalAlignment("Center").HorizontalAlignment("Right")
@@ -38,6 +41,7 @@
 
         toolBar := head.Add("StackPanel").Name("SideToolBar_" idx).Grid_Row(2)
             .Orientation("Horizontal").Height(30).Margin("4,4,4,4").VerticalAlignment("Center")
+            .Visibility(treeVis)
         this._AddSideToolBtn(toolBar, idx, "Record", Chr(0xE7C8), GetLang("指令录制"), true)
         this._AddSideToolBtn(toolBar, idx, "Expand", Chr(0xE73F), GetLang("缩放"), false)
         this._AddSideToolBtn(toolBar, idx, "Undo", Chr(0xE7A7), GetLang("撤销"), false)
@@ -52,7 +56,7 @@
 
         aiToolBar := head.Add("StackPanel").Name("SideAiToolBar_" idx).Grid_Row(2)
             .Orientation("Horizontal").Height(30).Margin("4,4,4,4").VerticalAlignment("Center")
-            .Visibility("Collapsed")
+            .Visibility(aiVis)
         this._AddSideToolBtn(aiToolBar, idx, "History", Chr(0xE81C), GetLang("对话记录"), false, "SideAiTool")
         this._AddSideToolBtn(aiToolBar, idx, "Validate", Chr(0xE9D9), GetLang("运行前校验"), false, "SideAiTool")
         this._AddSideToolBtn(aiToolBar, idx, "Settings", Chr(0xE713), GetLang("设置"), false, "SideAiTool")
@@ -61,14 +65,14 @@
         head.Add("Rectangle").Name("SideToolSplit_" idx).Grid_Row(3).Height(1.5)
             .Fill("{DynamicResource OutlineStroke}")
             .HorizontalAlignment("Stretch").IsHitTestVisible("False")
-            .SnapsToDevicePixels("True")
+            .SnapsToDevicePixels("True").Visibility(treeVis)
         head.Add("Rectangle").Name("SideAiToolSplit_" idx).Grid_Row(3).Height(1.5)
             .Fill("{DynamicResource OutlineStroke}")
             .HorizontalAlignment("Stretch").IsHitTestVisible("False")
-            .SnapsToDevicePixels("True").Visibility("Collapsed")
+            .SnapsToDevicePixels("True").Visibility(aiVis)
 
         body := g.Add("Grid").Grid_Row(1)
-        treeHost := body.Add("Grid").Name("SideTreePane_" idx).Visibility("Visible")
+        treeHost := body.Add("Grid").Name("SideTreePane_" idx).Visibility(treeVis)
         lbStyle := '<Style TargetType="ListBoxItem"><Setter Property="Padding" Value="0"/><Setter Property="Margin" Value="0"/><Setter Property="BorderThickness" Value="0"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><Border x:Name="Bd" Background="Transparent" SnapsToDevicePixels="True"><ContentPresenter/></Border></ControlTemplate></Setter.Value></Setter></Style>'
         treeLb := treeHost.Add("ListBox").Name("SideTreeList_" idx)
             .BorderThickness("0").Background("Transparent").Padding("0")
@@ -99,7 +103,7 @@
             this._BuildSideTreeContextMenus(head)
         }
 
-        aiSv := body.Add("ScrollViewer").Name("SideAiPane_" idx).Visibility("Collapsed")
+        aiSv := body.Add("ScrollViewer").Name("SideAiPane_" idx).Visibility(aiVis)
             .VerticalScrollBarVisibility("Auto").HorizontalScrollBarVisibility("Disabled")
         msgs := aiSv.Add("StackPanel").Name("SideAiMsgs_" idx).Margin("12,12,12,8")
         lineH := this._AiInputLineH()
@@ -109,7 +113,7 @@
         padL := AiSettingGui.ContentPadL
         r := this._AiInputRadius()
         foot := g.Add("Border").Name("SideAiFoot_" idx).Grid_Row(2).Padding("10,4,10,3").BorderThickness("0")
-            .Visibility("Collapsed")
+            .Visibility(aiVis)
         footCol := foot.Add("StackPanel")
         ; 「正在思考」放在输入区上方（不进消息列表），避免第二次请求复用旧节点导致位置错乱
         footCol.Add("TextBlock").Name("AiThinkTxt_" idx).Text(GetLang("正在思考") "…")

@@ -10,6 +10,7 @@ class BGMouseGui {
     _picking := false   ; 是否正在螢幕十字拾取模式
     __new() {
         this.ParentTile := ""
+        this.WindowBindingContext := ""
         this.ui := ""
         this.Gui := ""
         this.SureBtnAction := ""
@@ -420,7 +421,7 @@ class BGMouseGui {
             return
         }
         this.SaveBGMouseData()
-        RunEditorMacroPreview(this.GetCommandStr())
+        RunEditorMacroPreview(this.GetCommandStr(), false, this.WindowBindingContext)
     }
 
     GetCommandStr() {
