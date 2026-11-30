@@ -227,7 +227,7 @@ CommandDefaultRules(cmd, data, defaults) {
                 use("XVar YVar WindowXVar WindowYVar WidthVar HeightVar", action == "读取位置/宽高")
             }
         case "RMT指令":
-            use("MenuIndex", value("CmdStr") == "显示菜单")
+            use("MenuIndex", value("CmdStr") == "显示轮盘")
             use("TableSymbol FoldID", value("CmdStr") == "禁用模块" || value("CmdStr") == "取消禁用模块")
     }
     if (defaults.HasOwnProp("ErrMode"))

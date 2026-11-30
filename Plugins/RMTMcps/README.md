@@ -78,7 +78,7 @@
 - 可内联的指令：`key` / `joy` / `interval` / `move` / `rmt` / `raw`
   - `interval`：`{"ms":3000}` 固定；`{"min":100,"max":300}` 随机区间（**必须成对给**，只给一个会报错）
   - `move`：`移动_X_Y_速度_方式`。方式 `mode`：`绝对`/`0`、`相对`/`1`、`游戏视角`/`2`；不写方式则省略（绝对）。`relative:true` 仍等价于相对
-  - `rmt`：`RMT指令_类别_指令`；`action` 为「显示菜单」时再加 `menu` 序号
+  - `rmt`：`RMT指令_类别_指令`；`action` 为「显示轮盘」时再加 `menu` 序号
   - 任意类型可加 `"disabled":true`（🚫 禁用）或 `"debug":true`（▶ 调试起点）
 - 使用说明字段：`bot_name`、`config_purpose`、`operation_instructions`，须中文且结合实际配置
 - 沙盒与宿主机文件系统隔离时：不要对宿主机 `output/` 做 `cp`；用响应内 `delivery.base64` 或 `export_rmt_file`
@@ -282,7 +282,7 @@ changes_json={"data_configs": {"变量1": {"CopyVariableArr": ["99", "0", "0", "
 | `key` | `key`、`action`（按下/松开/点击，默认点击）、`duration`=100、`count`=1、`interval`=200 | `按键_a_点击_100_10_200` |
 | `interval` | `ms`（固定，也可直接写 `"100~300"`）**或** `min`+`max`（随机区间，必须成对） | `间隔_3000` / `间隔_100~300` |
 | `move` | `x`、`y`、`speed`=90、`mode`（`绝对`/`相对`，或 0/1；省略=绝对） | TOML 中整数坐标生成 `移动N`；变量坐标保留内联格式 |
-| `rmt` | `category`、`action`；显示菜单再加 `menu` | `RMT指令_调试_开启指令显示` / `RMT指令_宏控制_显示菜单_2` |
+| `rmt` | `category`、`action`；显示轮盘再加 `menu` | `RMT指令_调试_开启指令显示` / `RMT指令_宏控制_显示轮盘_2` |
 | `raw` | `value`：原样写入的指令串，用于本表未覆盖的写法 | 原样 |
 
 内联与配置型指令都支持以下开关。
@@ -565,7 +565,7 @@ AstrBot 等沙盒与宿主机文件系统隔离，**不要**对宿主机 `output
 #### RMT 指令
 
 - `type: "rmt"` 或 `"rmt_config"`，用 `action` 选择图文、输入控制、宏控制、调试或软件自身的动作，可同时指定 `category`。
-- 显示菜单用 `menu` 选择从 1 开始的菜单序号。`rmt` 和 `rmt_config` 均生成 F4 配置型菜单指令。
+- 显示轮盘用 `menu` 选择从 1 开始的菜单序号。`rmt` 和 `rmt_config` 均生成 F4 配置型菜单指令。
 - 禁用模块或取消禁用模块使用 `module`（页签标识）和 `fold_id`（例如 `Normal.Module1`）。暂停其他宏使用 `action=暂停其他宏`，执行时排除当前宏。
 
 

@@ -1513,8 +1513,8 @@ class RMTCMDData {
     __New() {
         this.SerialStr := ""
         this.Category := "全部"   ; 指令类别（全部/键鼠/菜单等）
-        this.CmdStr := "截图"     ; 具体指令（截图/自由贴/显示菜单等）
-        this.MenuIndex := 1       ; 显示菜单时的菜单序号
+        this.CmdStr := "截图"     ; 具体指令（截图/自由贴/显示轮盘等）
+        this.MenuIndex := 1       ; 显示轮盘时的菜单序号
         ; §2 禁用模块/取消禁用模块 参数：目标表符号 + 目标模块路径身份（FoldID，如 Normal.Module1）
         this.TableSymbol := ""    ; 目标表符号（Normal/String/Menu/UI/Voice/Timing/SubMacro/Replace）
         this.FoldID := ""         ; 目标模块路径身份

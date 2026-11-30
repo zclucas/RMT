@@ -1192,9 +1192,9 @@ ExcuteRMTCMDAction(Cmd, sourceTableID := "", sourceItemID := "") {
                     CfgWrite(false, SettingFile, SettingSection, "IsOpenListenVar")
                 }
             }
-        case "显示菜单":
+        case "显示轮盘":
             OpenMenuWheel(paramArr.Length >= 4 ? paramArr[4] : 1, false)
-        case "关闭菜单":
+        case "关闭轮盘":
             CloseMenuWheel()
         case "打开界面窗口":
             ; §15.5：打开界面宏的全部面板；没有可用的界面窗口时该指令无效（无操作）
