@@ -36,7 +36,8 @@ permissions:
   actions: read
 jobs:
   mirror:
-    if: inputs.operation == 'mirror-all' || (github.event_name != 'workflow_dispatch' && inputs.operation == '') || inputs.operation == 'mirror'
+    # 官方镜像仅由主仓库维护，fork 不具备 GitCode 发布凭据。
+    if: github.repository == 'zclucas/RMT' && (inputs.operation == 'mirror-all' || (github.event_name != 'workflow_dispatch' && inputs.operation == '') || inputs.operation == 'mirror')
     concurrency:
       group: rmt-resource-publication
       cancel-in-progress: false
@@ -81,7 +82,7 @@ jobs:
           path: ${{ runner.temp }}/gitcode-sync.json
 
   resources:
-    if: github.event_name == 'workflow_dispatch' && inputs.operation != 'mirror' && inputs.operation != 'mirror-all'
+    if: github.repository == 'zclucas/RMT' && github.event_name == 'workflow_dispatch' && inputs.operation != 'mirror' && inputs.operation != 'mirror-all'
     concurrency:
       group: rmt-resource-publication
       cancel-in-progress: false
