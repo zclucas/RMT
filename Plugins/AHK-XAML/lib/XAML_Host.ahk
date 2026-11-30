@@ -887,11 +887,8 @@ class XAMLHost {
     }
 
     static CmdChromeBtnWidth() {
-        ; 指令窗会再乘 Viewbox；比宏指令 46 再收一档，避免看起来过宽
-        scale := XAMLHost.GetMainViewboxScale()
-        if (!IsNumber(scale) || scale < 1)
-            scale := 1
-        return Integer(Max(24, Round(38 / scale)))
+        ; 指令窗不再整页缩放；比宏指令的 46 再收一档，避免看起来过宽
+        return 38
     }
 
     static CmdTitleGlyphSize() {
@@ -1185,15 +1182,9 @@ class XAMLHost {
         return XAMLHost.PopupFontSize()
     }
 
-    ; 流式子窗不使用 Viewbox；把主窗显示倍率折算进声明字号，主题增量仍只应用一次。
+    ; 流式子窗不再整页缩放，这里只声明设计字号；主题增量随后由 ApplyFontSizeDelta 统一补上。
     static VisualFontSizeDeclared(extra := 0) {
-        theme := XAMLHost.GetThemeFontSize()
-        scale := XAMLHost.GetMainViewboxScale()
-        if (!IsNumber(scale) || scale <= 0)
-            scale := 1.0
-        base := XAMLHost.GetDesignFontSize()
-        delta := theme - base
-        return XAMLHost.FormatFontSize((theme + extra) * scale - delta)
+        return XAMLHost.FormatFontSize(XAMLHost.GetDesignFontSize() + extra)
     }
 
     static GetThemeFontSize() {
@@ -1245,12 +1236,10 @@ class XAMLHost {
                 continue
             ; 未完成开窗的实例也入队，避免初始化期间切档留下旧倍率。
             try host.Update("Window", "ApplyUiScale", factor)
+            ; 对话区字号靠 DynamicResource，引擎不会跟着缩放走，需要重新写一次资源。
+            if (InStr(host.xaml, "AiChatFontSize"))
+                XAMLHost.SyncChatFontResources(host)
         }
-    }
-
-    ; 界面缩放只改字号和控件，不再按主窗口把子窗口整页放大。
-    static GetMainViewboxScale() {
-        return 1.0
     }
 
     ; 只看资源后的第一个内容根。内部 Grid 的 Width 不代表窗口已按设计稿钉尺寸。
@@ -1354,12 +1343,16 @@ class XAMLHost {
         return 11
     }
 
+    ; 对话区字号与界面其它文字一致：同样走 ScaleFontSize，受主题下限约束（100% 档位得 15）。
+    ; 倍率在这里一次算好写进资源；引擎侧 ApplyUiMetricFont 会跳过 DynamicResource 表达式，
+    ; 不会再乘一遍，否则 150% 会变成 15×1.5×1.5。
     static ChatBodyFontSize() {
-        return XAMLHost.FormatFontSize(XAMLHost.ScaleFontSizeRelative(XAMLHost.ChatBodyDesignSize()))
+        return XAMLHost.FormatFontSize(XAMLHost.ScaleFontSize(XAMLHost.ChatBodyDesignSize()) * XAMLHost.GetUiScale())
     }
 
+    ; 代码块、表格、权限下拉与正文同字号，不再单独缩小。
     static ChatSmallFontSize() {
-        return XAMLHost.FormatFontSize(XAMLHost.ScaleFontSizeRelative(XAMLHost.ChatSmallDesignSize()))
+        return XAMLHost.ChatBodyFontSize()
     }
 
     static SyncChatFontResources(host) {

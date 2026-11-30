@@ -59,7 +59,7 @@
             . '<Button Tag="Copy" Style="{StaticResource RmtFoldToolBtn}" Content="&#xE8C8;" ToolTip="' GetLang("复制") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14"/>'
             . '<Button Tag="Share" Style="{StaticResource RmtFoldToolBtn}" Content="&#xE898;" ToolTip="' GetLang("分享到论坛") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Margin="0,0,4,0"/>'
             . this._BuildItemForbidBtnXaml(0, 0, false, true)
-            . '<Button Tag="Del" Style="{StaticResource RmtFoldToolBtn}" Content="&#xE74D;" ToolTip="' GetLang("删除") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Margin="0"/>'
+            . '<Button Tag="Del" Style="{StaticResource RmtFoldDangerBtn}" Content="&#xE74D;" ToolTip="' GetLang("删除") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Margin="0"/>'
             . '</StackPanel>'
             . this._ItemCardClose() '</DataTemplate>'
         foldFs := this._ListFs()
@@ -98,10 +98,12 @@
             . '</ControlTemplate.Triggers></ControlTemplate></Button.Template></Button></Grid></DataTemplate>'
     }
 
-    _BuildFoldIconBtn(tag, name, t, f, content, tip, vlMode, isIcon := true, last := false) {
+    _BuildFoldIconBtn(tag, name, t, f, content, tip, vlMode, isIcon := true, last := false, danger := false) {
         margin := last ? "" : ' Margin="0,0,4,0"'
         font := isIcon ? ' FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14"' : ' FontSize="14"'
-        attrs := ' Style="{StaticResource RmtFoldToolBtn}" Content="' content '" ToolTip="' tip '"' . font
+        ; 删除类按钮用 RmtFoldDangerBtn：错误色前景，和新增/粘贴/分享区分开。
+        style := danger ? "RmtFoldDangerBtn" : "RmtFoldToolBtn"
+        attrs := ' Style="{StaticResource ' style '}" Content="' content '" ToolTip="' tip '"' . font
         if (last)
             attrs .= ' Margin="0"'
         if (vlMode)
@@ -115,7 +117,7 @@
             . this._BuildFoldIconBtn("FoldPasteMacro", "FoldPasteMacro", t, f, "&#xE77F;", GetLang("粘贴宏"), vlMode)
             . this._BuildFoldIconBtn("FoldShare", "FoldShare", t, f, "&#xE898;", GetLang("分享到论坛"), vlMode)
             . this._BuildFoldForbidBtnXaml(t, f, forbidState, vlMode)
-            . this._BuildFoldIconBtn("FoldDel", "FoldDel", t, f, "&#xE74D;", GetLang("删除模块"), vlMode, true, true)
+            . this._BuildFoldIconBtn("FoldDel", "FoldDel", t, f, "&#xE74D;", GetLang("删除模块"), vlMode, true, true, true)
     }
 
     ; 禁用：RmtFoldForbidBtn 悬停走主题 ActionHover；非 VL 由 SyncFoldForbidBtnUI 同步激活态

@@ -130,7 +130,7 @@
         return fold okBtn modeTab graphFloat sbThumb sbV sbH svStyle svImplicit cmdRow catHead
     }
 
-    _AddEditFoldBtn(bar, name, glyph, tip, isToggle := false) {
+    _AddEditFoldBtn(bar, name, glyph, tip, isToggle := false, danger := false) {
         host := bar.Add("Grid").Margin("0,0,7,0").ClipToBounds("False")
         btn := host.Add("Button").Name(name).Style("{StaticResource RmtFoldToolBtn}")
             .Width(31).Height(31).MinHeight(31)
@@ -139,7 +139,8 @@
             .Background("{DynamicResource ControlBg}")
             .BorderBrush("{DynamicResource ControlBorder}")
             .BorderThickness("1.5")
-            .Foreground("{DynamicResource TextMain}")
+            ; 清空/删除这类按钮用错误色前景，与其它编辑工具区分。
+            .Foreground(danger ? "{DynamicResource ErrorColor}" : "{DynamicResource TextMain}")
         if (glyph != "")
             btn.Content(glyph)
         if (isToggle) {
@@ -365,7 +366,7 @@
         this._AddEditFoldBtn(leftTools, "BtnUndo", Chr(0xE7A7), GetLang("撤销")).IsEnabled("False")
         this._AddEditFoldBtn(leftTools, "BtnRedo", Chr(0xE7A6), GetLang("恢复")).IsEnabled("False")
         this._AddEditFoldBtn(leftTools, "BtnBack", Chr(0xE750), GetLang("删除末尾"))
-        this._AddEditFoldBtn(leftTools, "BtnClear", Chr(0xE74D), GetLang("清空"))
+        this._AddEditFoldBtn(leftTools, "BtnClear", Chr(0xE74D), GetLang("清空"), false, true)
         this._AddEditVSplit(leftTools)
 
         this._AddEditFoldBtn(leftTools, "BtnDebugToolbar", Chr(0xEBE8), GetLang("调试"), true)
@@ -421,7 +422,8 @@
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
         display := XAMLHost.EditorDisplay(this.OwnerHwnd)
-        scale := Min(XAMLHost.GetMainViewboxScale(), (display.WorkWidth - 16) / designWidth, (display.WorkHeight - 16) / designHeight)
+        ; 只按显示器工作区收缩，不随界面缩放放大整窗。
+        scale := Min(1, (display.WorkWidth - 16) / designWidth, (display.WorkHeight - 16) / designHeight)
         wh := 'Width="' Round(designWidth * scale) '" Height="' Round(designHeight * scale) '"'
         this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" ' wh)
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')

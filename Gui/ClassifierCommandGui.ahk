@@ -899,7 +899,7 @@ class ControlOperationGui extends WindowControlGui {
         CmdEditorForm.Combo(row, this._WaitField("WaitLeft", index), true).Margin("0,0,-20,0")
         CmdEditorForm.Combo(row, this._WaitField("WaitOperator", index)).Grid_Column(2).Margin("20,0,20,0")
         CmdEditorForm.Combo(row, this._WaitField("WaitValue", index), true).Grid_Column(4).Margin("-20,0,0,0")
-        CmdEditorForm.IconButton(row, "BtnDeleteWaitCondition_" index, 0xE74D, "删除").Grid_Column(6)
+        CmdEditorForm.DangerIconButton(row, "BtnDeleteWaitCondition_" index, 0xE74D, "删除").Grid_Column(6)
             .IsEnabled(canDelete ? "True" : "False")
         return row.ToString()
     }
@@ -1625,7 +1625,7 @@ class AiDecisionGui extends ClassifierCommandGui {
             this._TextBox(row, "OptionValue_" i).Grid_Column(3).ToolTip(GetLang("留空时保存选项名称"))
             if (AiDecisionGui.OptionExamples.Has(i))
                 this._Placeholder(row, "OptionLabel_" i, GetLang(AiDecisionGui.OptionExamples[i]))
-            CmdEditorForm.IconButton(row, name, 0xE74D, "删除").Grid_Column(5)
+            CmdEditorForm.DangerIconButton(row, name, 0xE74D, "删除").Grid_Column(5)
                 .IsEnabled(options.Length > 2 ? "True" : "False")
             this._ComboPush("ChoiceRows", "AddXamlItem", row.ToString())
             this._ComboPush("OptionLabel_" i, "Text", option.Label)

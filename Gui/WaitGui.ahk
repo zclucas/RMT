@@ -965,7 +965,7 @@ class WaitGui {
         CmdEditorForm.Combo(row, "VarName_" i, true).Margin("0,0,-20,0")
         this._Choice(row, "VarCompare_" i, WaitGui.CompareKeys).Grid_Column(2).Margin("20,0,20,0")
         CmdEditorForm.Combo(row, "VarValue_" i, true).Grid_Column(4).Margin("-20,0,0,0")
-        CmdEditorForm.IconButton(row, "BtnDeleteVar_" i, 0xE74D, "删除").Grid_Column(6)
+        CmdEditorForm.DangerIconButton(row, "BtnDeleteVar_" i, 0xE74D, "删除").Grid_Column(6)
             .IsEnabled(canDelete ? "True" : "False")
         return row.ToString()
     }

@@ -23,14 +23,12 @@ class XamlWin {
 
     ; Small business dialogs share the same chrome and theme.
     static Create(title, content, width, height, fluidContent := false) {
-        visualScale := fluidContent ? XAMLHost.GetMainViewboxScale() : 1
         bodyFont := fluidContent ? XAMLHost.VisualFontSizeDeclared() : XAMLHost.FontSize()
         baseTitleHeight := XAMLHost.GetTitleBarHeight()
-        titleHeight := fluidContent ? XAMLHost.FormatFontSize(baseTitleHeight * visualScale) : baseTitleHeight
         main := XAML_Generator("Grid").Name("RmtDialogRoot").Background("{DynamicResource BgColor}")
             .TextElement_FontFamily(MainSoftData.FontType).TextElement_FontSize(bodyFont)
-        main.Rows(titleHeight, "*")
-        chrome := XAMLHost.AddTitleBar(main, title, titleHeight, "BtnClosePanel", "DialogTitle")
+        main.Rows(baseTitleHeight, "*")
+        chrome := XAMLHost.AddTitleBar(main, title, baseTitleHeight, "BtnClosePanel", "DialogTitle")
         if (fluidContent) {
             try chrome.Title.FontSize(XAMLHost.VisualFontSizeDeclared(2))
         }
@@ -40,12 +38,10 @@ class XamlWin {
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", baseTitleHeight)
         ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()))
         safeTitle := StrReplace(StrReplace(StrReplace(title, "&", "&amp;"), '"', "&quot;"), "<", "&lt;")
-        ; Emit design DIP sizes. ApplyDialogVisualScale enlarges the window and pins the root
-        ; so EngineHost's Viewbox matches the main UI. Pre-multiplying here would double-scale.
-        heightAttr := height == "Auto" ? 'SizeToContent="Height"' : 'Height="' Round(height * visualScale) '"'
-        ui.xaml := StrReplace(ui.xaml, 'Width="940" Height="700"', 'Title="' safeTitle '" ShowInTaskbar="False" Width="' Round(width * visualScale) '" ' heightAttr)
-        ; Window chrome corners sit outside the title row. Paint them with TitleBarColor so a
-        ; Viewbox letterbox cannot show the default white/BgColor strip above the title.
+        ; 窗口尺寸按设计 DIP 发出；界面缩放只改字号和控件，不再按主窗口放大整窗。
+        heightAttr := height == "Auto" ? 'SizeToContent="Height"' : 'Height="' Round(height) '"'
+        ui.xaml := StrReplace(ui.xaml, 'Width="940" Height="700"', 'Title="' safeTitle '" ShowInTaskbar="False" Width="' Round(width) '" ' heightAttr)
+        ; 窗口四角在标题行之外，用标题栏色填充；否则圆角处会露出默认底色。
         winEnd := InStr(ui.xaml, ">")
         if (winEnd) {
             head := SubStr(ui.xaml, 1, winEnd)
@@ -364,12 +360,8 @@ class XamlWin {
     ; 算窗口落点写进 XAML 的 Left/Top —— 引擎揭盖时会照 XAML 里的 Left/Top 定位
     ; （没写时它按 SizeToContent 窗口的高 600 兜底算，小窗就会明显偏上）。
     ; 尺寸仍由 SizeToContent 决定，这里的高度只用来算落点，估偏了只差几像素，不会裁内容。
-    ; 入参是设计尺寸（DIP，未乘主界面缩放），返回 DIP —— 引擎揭盖时会再乘一次 DPI 缩放。
+    ; 入参是设计尺寸（DIP），返回 DIP —— 引擎揭盖时会再乘一次 DPI 缩放。
     static PresetPos(designW, designH, refHwnd := 0) {
-        uiScale := 1.0
-        try uiScale := XAMLHost.GetMainViewboxScale()
-        if (!(uiScale > 1.001))
-            uiScale := 1.0
         dpi := 96
         try dpi := A_ScreenDPI
         scale := dpi / 96
@@ -387,8 +379,8 @@ class XamlWin {
         }
         if (r <= l || b <= t)
             return ""
-        wPhys := designW * uiScale * scale
-        hPhys := designH * uiScale * scale
+        wPhys := designW * scale
+        hPhys := designH * scale
         x := l + (r - l - wPhys) / 2
         y := t + (b - t - hPhys) / 2
         return { Left: Round(x / scale, 1), Top: Round(y / scale, 1) }
@@ -649,7 +641,7 @@ XamlTabOptionStyle(showDot := true, centerContent := false) {
         . '<Setter Property="Foreground" Value="{DynamicResource TextMain}"/><Setter Property="Cursor" Value="Hand"/>'
         . '<Setter Property="Width" Value="85"/><Setter Property="Height" Value="32"/><Setter Property="Margin" Value="0,4,8,4"/>'
         . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleButton">'
-        . '<Border x:Name="Bd" CornerRadius="6" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1"><Grid>'
+        . '<Border x:Name="Bd" CornerRadius="{DynamicResource CardRadius}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1"><Grid>'
         . '<Viewbox Margin="' contentMargin '" StretchDirection="DownOnly" HorizontalAlignment="Center" VerticalAlignment="Center"><ContentPresenter TextElement.Foreground="{TemplateBinding Foreground}"/></Viewbox>'
         . '<Ellipse x:Name="Dot" Visibility="Collapsed" Width="7" Height="7" Fill="{DynamicResource TextMain}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,5,6,0"/>'
         . '</Grid></Border><ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True">'

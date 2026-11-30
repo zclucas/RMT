@@ -34,6 +34,14 @@
     <CornerRadius x:Key="ScrollBarRadius">3</CornerRadius>
     <CornerRadius x:Key="WindowRadius">8</CornerRadius>
     <CornerRadius x:Key="CloseBtnRadius">0,8,0,0</CornerRadius>
+    <!-- 界面圆角基准：不开放到设置界面修改，由统一约定维护。
+         ControlRadius 用于按钮、输入框、色块等小控件；CardRadius 用于卡片与分组容器；
+         PillRadius 用于开关轨道等胶囊形（几何上与高度一半相等）。 -->
+    <CornerRadius x:Key="ControlRadius">4</CornerRadius>
+    <CornerRadius x:Key="CardRadius">6</CornerRadius>
+    <CornerRadius x:Key="CardHeaderRadius">6,6,0,0</CornerRadius>
+    <CornerRadius x:Key="PillRadius">12</CornerRadius>
+    <CornerRadius x:Key="BadgeRadius">7</CornerRadius>
     <SolidColorBrush x:Key="ScrollBarHover" Color="#0A84FF"/>
 
     <Style TargetType="ToolTip">

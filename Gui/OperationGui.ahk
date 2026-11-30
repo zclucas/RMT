@@ -302,7 +302,7 @@ class OperationGui {
             . ' Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>'
             . '<Button Grid.Column="4" Name="DelOpRow' i '" Width="24" Height="24" MinHeight="24" Padding="0" Cursor="Hand" ToolTip="' tip '"'
             . ' FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Content="&#xE74D;"'
-            . ' Foreground="{DynamicResource TextMain}" Background="{DynamicResource ControlBg}"'
+            . ' Foreground="{DynamicResource ErrorColor}" Background="{DynamicResource ControlBg}"'
             . ' BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1"'
             . ' HorizontalAlignment="Center" VerticalAlignment="Center"'
             . ' HorizontalContentAlignment="Center" VerticalContentAlignment="Center"/>'
