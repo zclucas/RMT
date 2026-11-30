@@ -693,6 +693,16 @@ class ControlOperationGui extends WindowControlGui {
     _rebuildingWaitConditions := false
     _testRunning := false
 
+    _SavedChoice(value) {
+        if (WindowControl.NormalizeAction(value) == "聚焦控件") {
+            this.Data := this.Data.Clone()
+            this.Data.ActionType := "点击控件"
+            this.Data.ClickType := "聚焦"
+            return "点击控件"
+        }
+        return super._SavedChoice(value)
+    }
+
     _PlayAction() => XamlWin.BindCurrent(this, "TriggerMacro")
 
     OnWindowLoad(state, ctrl, event) {
@@ -772,7 +782,7 @@ class ControlOperationGui extends WindowControlGui {
         this._Row(body, "控件说明：", "WriteHint", "Top").Add("TextBlock").Name("WriteHint").Grid_Column(1)
             .TextWrapping("Wrap").Foreground("{DynamicResource TextSub}")
         clicks := body.Add("Grid").Cols("*", 16, "*")
-        this._OperationCombo(clicks, "点击类型：", "ClickType", WindowControl.ClickTypes)
+        this._OperationCombo(clicks, "操作类型：", "ClickType", WindowControl.InteractionTypes)
         hold := this._Row(clicks, "长按时间：", "ClickHoldMs", , , GetLang("毫秒，支持自定义数值或 {变量}。")).Grid_Column(2)
         CmdEditorForm.Combo(hold, "ClickHoldMs", true).Grid_Column(1)
         waits := body.Add("Grid").Name("WaitTypeRow").Cols("*", 16, "*")
@@ -834,7 +844,7 @@ class ControlOperationGui extends WindowControlGui {
             this.Data.TimeoutStatusVar)
         this._writeKind := this.Data.WriteKind
         this._ComboPush("WaitType", "SelectedIndex", WindowControl.ChoiceIndex(this.Data.WaitType, WindowControl.WaitTypes))
-        this._ComboPush("ClickType", "SelectedIndex", WindowControl.ChoiceIndex(this.Data.ClickType, WindowControl.ClickTypes))
+        this._ComboPush("ClickType", "SelectedIndex", WindowControl.ChoiceIndex(this.Data.ClickType, WindowControl.InteractionTypes))
         this._ComboPush("ClickHoldMs", "ClearItems", "")
         for reference in GetGuiVarReferences()
             this._ComboPush("ClickHoldMs", "AddItem", reference)
@@ -874,7 +884,7 @@ class ControlOperationGui extends WindowControlGui {
             kind := this.Data.ClickType
         } else {
             action := this._ChoiceValue(this.ui.Query("ActionType"))
-            kind := this._SelectedOperationValue("ClickType", WindowControl.ClickTypes, "左键单击")
+            kind := this._SelectedOperationValue("ClickType", WindowControl.InteractionTypes, "左键单击")
         }
         this._ComboPush("ClickHoldMsRow", "Visibility", action == "点击控件" && InStr(kind, "长按") ? "Visible" : "Collapsed")
     }
@@ -1153,7 +1163,7 @@ class ControlOperationGui extends WindowControlGui {
         data := super._ReadData()
         data.WriteKind := this._writeKind
         data.WaitType := WindowControl.UsesTimeout(data.ActionType) ? this._SelectedOperationValue("WaitType", WindowControl.WaitTypes, "等待出现") : "等待出现"
-        data.ClickType := this._SelectedOperationValue("ClickType", WindowControl.ClickTypes, "左键单击")
+        data.ClickType := this._SelectedOperationValue("ClickType", WindowControl.InteractionTypes, "左键单击")
         hold := Trim(this.ui.Query("ClickHoldMs"))
         data.ClickHoldMs := IsInteger(hold) ? Integer(hold) : hold
         data.WaitLogic := this._SelectedOperationValue("WaitLogic", ["且", "或"], "且")

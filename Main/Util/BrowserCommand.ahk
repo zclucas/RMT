@@ -1,6 +1,7 @@
 #Requires AutoHotkey v2.0
 #Include BrowserPageInfo.ahk
 #Include BrowserElementInfo.ahk
+#Include BrowserElementValue.ahk
 
 OnBrowser(tableItem, cmd, index) {
     parts := StrSplit(cmd, "_")
@@ -52,7 +53,7 @@ OnBrowser(tableItem, cmd, index) {
             if (data.%name% != "")
                 MySetGlobalVariable([data.%name%], [val[name]], false)
     }
-    if (data.SaveVar != "" && !item.Killed && !BrowserElementInfo.IsRead(actionType) && actionType != "标签页信息" && !BrowserActions.IsElementClick(actionType)) {
+    if (data.SaveVar != "" && !item.Killed && !BrowserElementInfo.IsRead(actionType) && actionType != "标签页信息" && !BrowserActions.IsElementClick(actionType) && actionType != "修改元素值") {
         saveVar := data.SaveVar
         MySetGlobalVariable([saveVar], [val], false)
         MySetGlobalVariable([saveVar "_Success"], [success ? "1" : "0"], false)
@@ -243,7 +244,16 @@ _ExecuteBrowserAction(tableItem, index, data, actionType, resolve, selType) {
             if (matches.Length != 1)
                 throw TargetError(GetLang(matches.Length ? "匹配到多个标签页，请缩小匹配范围。" : "未找到匹配的网页元素。"))
             BrowserUtil.SwitchTab(matches[1])
-            return BrowserUtil.ClickElement(selector, selType, kind, hold, () => tableItem.Items[index].Killed)
+            return BrowserUtil.InteractElement(selector, selType, kind, hold, () => tableItem.Items[index].Killed)
+
+        case "修改元素值":
+            selector := resolve(data.Selector)
+            matches := BrowserElementInfo.MatchTabs(selector, selType, () => tableItem.Items[index].Killed)
+            if (matches.Length != 1)
+                throw TargetError(GetLang(matches.Length ? "匹配到多个标签页，请缩小匹配范围。" : "未找到匹配的网页元素。"))
+            BrowserUtil.SwitchTab(matches[1])
+            BrowserPageInfo.CheckCancelled(() => tableItem.Items[index].Killed)
+            return BrowserElementValue.Write(selector, selType, data.WriteKind, resolve(data.Text), data.LegacyWriteAction)
 
         case "输入":
             selector := resolve(data.Selector)

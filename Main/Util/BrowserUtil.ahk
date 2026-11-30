@@ -575,29 +575,45 @@ class BrowserUtil {
 
     ; --- DOM 交互 ---
 
+    static InteractElement(selector, selectorType, kind, holdMs := 0, cancelled := "") {
+        BrowserPageInfo.CheckCancelled(cancelled)
+        kind := WindowControl.Choice(kind, WindowControl.InteractionTypes, "操作类型")
+        if (kind == "悬停") {
+            point := this._ElementPoint(selector, selectorType, true)
+            BrowserPageInfo.CheckCancelled(cancelled)
+            return this.MouseMove(point["x"], point["y"])
+        }
+        if (kind == "聚焦" || kind == "滚动到目标") {
+            args := JSON.stringify([selector, selectorType, kind], 0)
+            result := this.Evaluate("
+            (
+                (([selector, type, kind]) => {
+                    const el = type === 'XPath'
+                        ? document.evaluate(selector, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue
+                        : document.querySelector(selector);
+                    if (!el || el.nodeType !== Node.ELEMENT_NODE) throw new Error('Element not found');
+                    if (kind === '滚动到目标') {
+                        el.scrollIntoView({block: 'center', inline: 'center', behavior: 'instant'});
+                    } else {
+                        el.focus();
+                        if (document.activeElement !== el) throw new Error('Element cannot receive focus');
+                    }
+                    return 'OK';
+                })
+            )" "(" args ")")
+            BrowserPageInfo.CheckCancelled(cancelled)
+            if (result != "OK")
+                throw Error(GetLang("无法聚焦或滚动到目标元素。"))
+            return true
+        }
+        return this.ClickElement(selector, selectorType, kind, holdMs, cancelled)
+    }
+
     ; 用 CDP 鼠标事件统一 CSS/XPath 点击，长按可被宏停止打断。
     static ClickElement(selector, selectorType, kind, holdMs := 0, cancelled := "") {
-        args := JSON.stringify([selector, selectorType], 0)
-        point := JSON.parse(this.Evaluate("
-        (
-            (([selector, type]) => {
-                const el = type === 'XPath'
-                    ? document.evaluate(selector, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue
-                    : document.querySelector(selector);
-                if (!el || el.nodeType !== Node.ELEMENT_NODE) throw new Error('Element not found');
-                if (el.matches(':disabled') || el.closest('[inert]') || el.getAttribute('aria-disabled') === 'true')
-                    throw new Error('Element is disabled');
-                el.scrollIntoView({block: 'center', inline: 'center', behavior: 'instant'});
-                const r = el.getBoundingClientRect(), style = getComputedStyle(el);
-                const left = Math.max(0, r.left), right = Math.min(innerWidth, r.right);
-                const top = Math.max(0, r.top), bottom = Math.min(innerHeight, r.bottom);
-                if (right <= left || bottom <= top || style.visibility !== 'visible' || style.pointerEvents === 'none')
-                    throw new Error('Element is not visible or interactive');
-                const x = (left + right) / 2, y = (top + bottom) / 2;
-                if (!el.contains(document.elementFromPoint(x, y))) throw new Error('Element is covered');
-                return JSON.stringify({x, y});
-            })
-        )" "(" args ")"))
+        kind := WindowControl.Choice(kind, WindowControl.ClickTypes, "操作类型")
+        BrowserPageInfo.CheckCancelled(cancelled)
+        point := this._ElementPoint(selector, selectorType)
         button := InStr(kind, "右键") ? "right" : "left"
         count := InStr(kind, "双击") ? 2 : 1
         loop count {
@@ -614,6 +630,30 @@ class BrowserUtil {
             }
         }
         return true
+    }
+
+    static _ElementPoint(selector, selectorType, allowDisabled := false) {
+        args := JSON.stringify([selector, selectorType, allowDisabled], 0)
+        return JSON.parse(this.Evaluate("
+        (
+            (([selector, type, allowDisabled]) => {
+                const el = type === 'XPath'
+                    ? document.evaluate(selector, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue
+                    : document.querySelector(selector);
+                if (!el || el.nodeType !== Node.ELEMENT_NODE) throw new Error('Element not found');
+                if (!allowDisabled && (el.matches(':disabled') || el.closest('[inert]') || el.getAttribute('aria-disabled') === 'true'))
+                    throw new Error('Element is disabled');
+                el.scrollIntoView({block: 'center', inline: 'center', behavior: 'instant'});
+                const r = el.getBoundingClientRect(), style = getComputedStyle(el);
+                const left = Math.max(0, r.left), right = Math.min(innerWidth, r.right);
+                const top = Math.max(0, r.top), bottom = Math.min(innerHeight, r.bottom);
+                if (right <= left || bottom <= top || style.visibility !== 'visible' || style.pointerEvents === 'none')
+                    throw new Error('Element is not visible or interactive');
+                const x = (left + right) / 2, y = (top + bottom) / 2;
+                if (!el.contains(document.elementFromPoint(x, y))) throw new Error('Element is covered');
+                return JSON.stringify({x, y});
+            })
+        )" "(" args ")"))
     }
 
     static _ElementMouseEvent(point, button, pressed, count) {

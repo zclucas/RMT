@@ -290,10 +290,12 @@
         toolCM.Add("MenuItem").Name("MenuCmdTip").Header(GetLang("指令显示")).IsCheckable("True")
         toolCM.Add("MenuItem").Name("MenuTopMost").Header(GetLang("窗口置顶")).IsCheckable("True")
         favCtxHost := menuHost.Add("Border").Name("CmdFavHost")
-        favCM := favCtxHost.Add("Border.ContextMenu").Add("ContextMenu").Name("CmdFavCM").MinWidth("120").Placement("MousePoint")
-            .InjectResources(this._ContextMenuScrollStyle()).InjectResources(this._MenuItemSubmenuStyle())
+        favCM := favCtxHost.Add("Border.ContextMenu").Add("ContextMenu").Name("CmdFavCM").Placement("MousePoint")
+            .InjectResources(this._ContextMenuScrollStyle("2")).InjectResources(this._MenuItemSubmenuStyle(true))
         this._ApplyCtxMenuTheme(favCM)
-        favCM.Add("MenuItem").Name("MenuFavToggle").Header(GetLang("收藏"))
+        favItem := favCM.Add("MenuItem").Name("MenuFavToggle").Header(GetLang("收藏"))
+        favItem.Add("MenuItem.Icon").Add("TextBlock").Name("MenuFavIcon").Text(Chr(0xE734))
+            .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").VerticalAlignment("Center")
 
         ; 树右键菜单（普通指令 / 分支容器 / 空白区），挂在 0 尺寸隐藏 Border 上，Placement=MousePoint
         treeCtxHost := menuHost.Add("Border").Name("TreeCtxHost")

@@ -1248,8 +1248,13 @@ BROWSER_API int Browser_MouseMove(double x, double y) {
     std::lock_guard<std::mutex> lock(g_browserMutex);
     try {
         if (!EnsureActivePage()) return -1;
-        cdp::highlevel::Mouse mouse(g_activePage->client().connection());
-        mouse.moveTo(x, y);
+        auto response = g_activePage->client().sendCommand("Input.dispatchMouseEvent",
+            cdp::Params().set("type", "mouseMoved").set("x", x).set("y", y)
+                .set("button", "none").set("buttons", 0).build());
+        if (response.hasError) {
+            SetLastError("Mouse move failed", -3);
+            return -3;
+        }
         SetLastError("", 0);
         return 0;
     } catch (const std::exception& e) {

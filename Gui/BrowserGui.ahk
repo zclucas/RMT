@@ -14,6 +14,8 @@ class BrowserGui extends CommentGui {
     static StorageTypes := ["Local", "Session"]
 
     _textEditor := ""
+    _writeChoiceKind := ""
+    _elementProfile := ""
     _picking := false
     _updatingActions := false
     _playHotkeys := []
@@ -67,8 +69,10 @@ class BrowserGui extends CommentGui {
         CmdEditorForm.IconButton(selector, "BtnSelectorDetails", 0xE946, "选择器详情").Grid_Column(6)
             .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness(1)
             .InjectResources(FrontInfoGui._ToolBtnHoverStyle())
+        this._Row(body, "元素说明：", "ElementDescriptionRow", , , "Top").Add("TextBlock")
+            .Name("ElementDescription").Grid_Column(1).TextWrapping("Wrap").Foreground("{DynamicResource TextSub}")
         clicks := body.Add("Grid").Name("ElementClickRow").Cols("*", 16, "*")
-        this._Choice(this._Row(clicks, "点击类型："), "ClickType", WindowControl.ClickTypes).Grid_Column(1)
+        this._Choice(this._Row(clicks, "操作类型："), "ClickType", WindowControl.InteractionTypes).Grid_Column(1)
         hold := this._Row(clicks, "长按时间：", "ClickHoldMsRow", , GetLang("毫秒，支持自定义数值或 {变量}。")).Grid_Column(2)
         CmdEditorForm.Combo(hold, "ClickHoldMs", true).Grid_Column(1)
         closeOptions := body.Add("Grid").Name("TabCloseModeRow").Cols("*", 16, "*")
@@ -122,6 +126,21 @@ class BrowserGui extends CommentGui {
                 index++
             }
         }
+
+        this._Choice(this._Row(body, "值类型：", "ElementWriteKindRow"), "ElementWriteKind", ["文本", "状态", "值"]).Grid_Column(1)
+            .Width("{Binding ActualWidth, ElementName=ActionGroup}").HorizontalAlignment("Left")
+        writeText := this._Row(body, "写入文本：", "ElementWriteTextRow", "ElementWriteTextLabel", , "Top").Add("Border").Grid_Column(1)
+            .Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness(1).CornerRadius(3)
+            .Add("Grid").Cols("*", "Auto")
+        writeText.Add("TextBox").Name("ElementWriteText").Style("{StaticResource RmtMultiLineTextBox}")
+            .Height(66).MinHeight(66).AcceptsReturn("True").TextWrapping("Wrap")
+            .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}").BorderThickness(0)
+            .ScrollViewer_VerticalScrollBarVisibility("Auto").Padding("1.5,0,1.5,3")
+        CmdEditorForm.IconButton(writeText, "BtnEditElementWriteText", 0xE70F, "文本构造")
+            .Grid_Column(1).HorizontalAlignment("Right").VerticalAlignment("Top").Margin("0,3,3,0")
+        writeValue := this._Row(body, "写入状态：", "ElementWriteValueRow", "ElementWriteValueLabel")
+        CmdEditorForm.Combo(writeValue, "ElementWriteValue", true).Grid_Column(1)
+            .Width("{Binding ActualWidth, ElementName=ActionGroup}").HorizontalAlignment("Left")
 
         this._Choice(this._Row(body, "等待状态：", "ConditionRow"), "Condition", BrowserGui.Conditions).Grid_Column(1)
         this._Choice(this._Row(body, "加载状态：", "LoadStateRow"), "LoadState", BrowserGui.LoadStates).Grid_Column(1)
@@ -181,11 +200,13 @@ class BrowserGui extends CommentGui {
         this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "OnClickSureBtn"))
         this.ui.OnEvent("BtnEditJsCode", "Click", ObjBindMethod(this, "_QueueTextEditor", "JsCode"))
         this.ui.OnEvent("BtnEditUrl", "Click", ObjBindMethod(this, "_QueueTextEditor", "Url"))
+        this.ui.OnEvent("BtnEditElementWriteText", "Click", ObjBindMethod(this, "_QueueTextEditor", "ElementWriteText"))
+        this.ui.OnEvent("ElementWriteKind", "SelectionChanged", XamlWin.BindCurrent(this, "OnFieldsChanged"))
         this.ui.OnEvent("ActionGroup", "SelectionChanged", XamlWin.BindCurrent(this, "OnActionGroupChanged"))
         this.ui.OnEvent("ActionType", "SelectionChanged", XamlWin.BindCurrent(this, "OnActionTypeChanged"))
-        for name in ["BrowserType", "PageSource", "PageIdVar", "PageStateVar", "CurrentTabAction", "TabMatchMode", "TabCloseMode", "ClickType"]
+        for name in ["BrowserType", "PageSource", "PageIdVar", "PageStateVar", "CurrentTabAction", "TabMatchMode", "TabCloseMode", "ClickType", "SelectorType"]
             this.ui.OnEvent(name, "SelectionChanged", XamlWin.BindCurrent(this, "OnFieldsChanged"))
-        for name in ["PageIdVar", "PageStateVar"]
+        for name in ["PageIdVar", "PageStateVar", "Selector"]
             this.ui.OnEvent(name, "TextChanged", XamlWin.BindCurrent(this, "OnFieldsChanged"))
         this.ui.OnEvent("BtnCdpHelp", "Click", XamlWin.BindCurrent(this, "ShowCDPHelp"))
         this.ui.OnEvent("BtnPickSelector", "Click", XamlWin.BindCurrent(this, "OnPickSelector"))
@@ -256,11 +277,11 @@ class BrowserGui extends CommentGui {
         combo.SetProp("ItemContainerStyle", "{DynamicResource BrowserTabActionItem}")
     }
 
-    _Row(body, label, rowName := "", labelName := "", labelTip := "") {
+    _Row(body, label, rowName := "", labelName := "", labelTip := "", labelAlignment := "Center") {
         row := body.Add("Grid").Margin("0,4").Cols(CmdEditorForm.LabelWidth(), "*")
         if (rowName != "")
             row.Name(rowName)
-        caption := CmdEditorForm.Label(row, label).Margin("0")
+        caption := CmdEditorForm.Label(row, label).Margin("0").VerticalAlignment(labelAlignment)
         if (labelName != "")
             caption.Name(labelName)
         if (labelTip != "")
@@ -335,6 +356,40 @@ class BrowserGui extends CommentGui {
             ? this._activeActions[index + 1] : this._activeActions[1]
     }
 
+    _MatchedElementProfile(selector, selectorType) {
+        profile := this._elementProfile
+        return profile is Map && profile.Get("selector", "") == selector && profile.Get("selectorType", "") == selectorType ? profile : ""
+    }
+
+    _ElementDescription(profile, kind) {
+        hints := Map("text", "文本或 {变量}，可用文本构造。", "state", "0/1 或 {变量}。", "value", "下拉填写选项序号，范围填写0～1比例，支持 {变量}。")
+        hint := GetLang(hints.Get(kind, hints["text"]))
+        if (!(profile is Map))
+            return GetLang("拾取元素后显示类型及可写说明。") " " hint
+        label := profile.Get("tag", "")
+        if (profile.Get("type", "") != "")
+            label .= " (" profile["type"] ")"
+        if (profile.Get("name", "") != "")
+            label .= " · " profile["name"]
+        if (kind == "")
+            return label
+        if (profile.Get("kind", "") == "")
+            return label " · " GetLang("此元素不支持写入值。")
+        if (profile.Get("disabled", false))
+            return label " · " GetLang("此元素已禁用，无法写入。")
+        if (profile.Get("readonly", false))
+            return label " · " GetLang("此元素为只读，无法写入。")
+        limits := Map("toggle", "0未勾 / 1勾选，支持 {变量}。", "switch", "0关闭 / 1开启，支持 {变量}。", "expand", "0折叠 / 1展开，支持 {变量}。", "selection", "0未选 / 1选中，支持 {变量}。", "index", "1～n 或 {变量}。", "ratio", "0～1 或 {变量}。")
+        if (kind == profile.Get("kind", ""))
+            hint := GetLang(limits.Get(profile.Get("subtype", ""), hints.Get(kind, hints["text"])))
+        return label " · " hint
+    }
+
+    _WriteKind() {
+        index := this.ui.Query("ElementWriteKind>SelectedIndex")
+        return index == 1 ? "state" : index == 2 ? "value" : "text"
+    }
+
     _ActionLabel(action) => GetLang(action == "元素信息" ? "基础信息" : action == "元素位置/宽高" ? "位置/宽高" : action)
 
     OnFieldsChanged(*) {
@@ -373,9 +428,9 @@ class BrowserGui extends CommentGui {
         elementMatch := (isInfo && source == "元素匹配") || (isMatching && matchMode == "元素匹配")
         hasSelector := BrowserActions.UsesSelector(action) || elementMatch
         rows := Map(
-            "ActionTypeRow", !BrowserActions.IsElementClick(action),
+            "ActionTypeRow", !BrowserActions.IsElementClick(action) && action != "修改元素值",
             "ElementClickRow", BrowserActions.IsElementClick(action),
-            "ClickHoldMsRow", BrowserActions.IsElementClick(action) && InStr(IsObject(initialData) ? BrowserActions.ClickType(initialData) : BrowserActions._Choice(this.ui.Query("ClickType"), WindowControl.ClickTypes), "长按"),
+            "ClickHoldMsRow", BrowserActions.IsElementClick(action) && InStr(IsObject(initialData) ? BrowserActions.ClickType(initialData) : BrowserActions._Choice(this.ui.Query("ClickType"), WindowControl.InteractionTypes), "长按"),
             "BrowserRow", isOpen,
             "BrowserPathRow", isOpen && browser == "自定义路径",
             "CdpOptionRow", isOpen, "PageSourceRow", isInfo, "PageOutputs", isInfo,
@@ -395,7 +450,39 @@ class BrowserGui extends CommentGui {
             "JsCodeRow", action == "执行JS" || action == "Cookie操作" || action == "Storage操作",
             "AttrNameRow", attrLabels.Has(action),
             "SavePathRow", action == "网页截图", "CommandTimeoutRow", !isTab && BrowserActions.UsesTimeout(action),
-            "SaveVarRow", !isTab && !BrowserElementInfo.IsRead(action) && !BrowserActions.IsElementClick(action))
+            "SaveVarRow", !isTab && !BrowserElementInfo.IsRead(action) && !BrowserActions.IsElementClick(action) && action != "修改元素值")
+        writing := action == "修改元素值"
+        kind := !writing ? "text" : IsObject(initialData) ? initialData.WriteKind : this._WriteKind()
+        selector := IsObject(initialData) ? initialData.Selector : hasSelector && (writing || this._elementProfile is Map) ? this.ui.Query("Selector") : ""
+        selectorType := IsObject(initialData) ? initialData.SelectorType : hasSelector && (writing || this._elementProfile is Map) ? BrowserActions._Choice(this.ui.Query("SelectorType"), BrowserGui.SelectorTypes) : "CSS"
+        profile := this._MatchedElementProfile(selector, selectorType)
+        if (writing && IsObject(profile) && profile.Get("kind", "") != "") {
+            kind := profile["kind"]
+            this._ComboPush("ElementWriteKind", "SelectedIndex", kind == "state" ? 1 : kind == "value" ? 2 : 0)
+        }
+        rows["ElementDescriptionRow"] := hasSelector && (writing || IsObject(profile))
+        if (rows["ElementDescriptionRow"])
+            this._ComboPush("ElementDescription", "Text", this._ElementDescription(profile, writing ? kind : ""))
+        rows["ElementWriteKindRow"] := writing && (!IsObject(profile) || profile.Get("kind", "") == "")
+        rows["ElementWriteTextRow"] := writing && kind == "text"
+        rows["ElementWriteValueRow"] := writing && kind != "text"
+        if (writing) {
+            subtype := IsObject(profile) && kind == profile["kind"] ? profile["subtype"] : ""
+            labels := Map("toggle", "勾选状态：", "switch", "开关状态：", "expand", "展开状态：", "selection", "选中状态：", "index", "选项序号：", "ratio", "写入比例：")
+            this._ComboPush("ElementWriteValueLabel", "Text", GetLang(labels.Get(subtype, kind == "state" ? "写入状态：" : "写入值：")))
+            this._ComboPush("ElementWriteValueLabel", "ToolTip", GetLang(kind == "state" ? "0/1 或 {变量}。" : "下拉填写选项序号，范围填写0～1比例，支持 {变量}。"))
+            if (this._writeChoiceKind != kind) {
+                value := IsObject(initialData) ? initialData.Text : this.ui.Query("ElementWriteValue")
+                this._ComboPush("ElementWriteValue", "ClearItems", "")
+                if (kind == "state")
+                    for state in [0, 1]
+                        this._ComboPush("ElementWriteValue", "AddItem", String(state))
+                for reference in GetGuiVarReferences()
+                    this._ComboPush("ElementWriteValue", "AddItem", reference)
+                this._ComboPush("ElementWriteValue", "Text", value)
+                this._writeChoiceKind := kind
+            }
+        }
         for field, name in BrowserPageInfo.Outputs
             rows[name "Row"] := isInfo
         for name, visible in rows
@@ -529,8 +616,12 @@ class BrowserGui extends CommentGui {
             result := BrowserUtil.Evaluate("window." this._pickerToken "?.confirm() ?? ''")
             if (SubStr(result, 1, 7) != "picked:")
                 throw Error(GetLang("请将鼠标移到可拾取的网页元素上。"))
+            selector := SubStr(result, 8)
+            this._elementProfile := ""
+            try this._elementProfile := BrowserElementValue.Describe(selector, this._pickerSelectorType)
             ui.Update("SelectorType", "SelectedIndex", BrowserActions.ChoiceIndex(this._pickerSelectorType, BrowserGui.SelectorTypes))
-            ui.Update("Selector", "Text", SubStr(result, 8))
+            ui.Update("Selector", "Text", selector)
+            this.OnFieldsChanged()
         } catch as e {
             failure := e.Message
         } finally {
@@ -687,12 +778,24 @@ class BrowserGui extends CommentGui {
         this.Data := GetMacroCMDData(this.SerialStr).Clone()
         this._ComboPush("Remark", "Text", parts.Length >= 2 ? parts[2] : "")
 
+        this._elementProfile := ""
+        if (this.Data.ElementProfile != "")
+            try this._elementProfile := JSON.parse(this.Data.ElementProfile)
         actionType := BrowserActions.Action(this.Data.ActionType)
-        if (BrowserActions.IsElementClick(actionType)) {
-            this.Data.ClickType := BrowserActions.ClickType(this.Data)
+        if (BrowserActions.IsElementClick(actionType) || actionType == "悬停" || actionType == "滚动至元素") {
+            this.Data.ClickType := actionType == "悬停" ? "悬停" : actionType == "滚动至元素" ? "滚动到目标" : BrowserActions.ClickType(this.Data)
             this.Data.ActionType := actionType := "点击"
         }
-        this._ComboPush("ClickType", "SelectedIndex", BrowserActions.ChoiceIndex(this.Data.ClickType, WindowControl.ClickTypes))
+        if (actionType == "输入" || actionType == "清空" || actionType == "选择下拉" || actionType == "勾选") {
+            this.Data.WriteKind := actionType == "勾选" ? "state" : actionType == "选择下拉" ? "value" : "text"
+            this.Data.Text := actionType == "清空" ? "" : actionType == "勾选" ? String(this.Data.Checked ? 1 : 0) : this.Data.Text
+            this.Data.LegacyWriteAction := actionType == "选择下拉" ? "选择下拉" : actionType == "输入" && !this.Data.ClearBefore ? "追加文本" : ""
+            this.Data.ActionType := actionType := "修改元素值"
+        }
+        this._ComboPush("ElementWriteKind", "SelectedIndex", this.Data.WriteKind == "state" ? 1 : this.Data.WriteKind == "value" ? 2 : 0)
+        this._ComboPush("ElementWriteText", "Text", String(this.Data.Text))
+        this._ComboPush("ElementWriteValue", "Text", String(this.Data.Text))
+        this._ComboPush("ClickType", "SelectedIndex", BrowserActions.ChoiceIndex(this.Data.ClickType, WindowControl.InteractionTypes))
         this._ComboPush("ClickHoldMs", "Text", String(this.Data.ClickHoldMs))
         this._browserNames := BrowserActions.BrowserTypes.Clone()
         this._browserNames.Pop() ; 自定义路径保留在列表末尾。
@@ -775,7 +878,7 @@ class BrowserGui extends CommentGui {
             "CoordX", "CoordY", "MouseBtn", "StorageType", "PageSource", "UseCDP", "PageIdVar", "PageUrlVar", "PageTitleVar", "PageStateVar",
             "TabMatchMode", "TabMatchValue", "CurrentTabAction", "TabCloseMode")
         data.ActionType := this._Action(this.ui)
-        data.ClickType := BrowserActions._Choice(this.ui.Query("ClickType"), WindowControl.ClickTypes)
+        data.ClickType := BrowserActions._Choice(this.ui.Query("ClickType"), WindowControl.InteractionTypes)
         data.ClickHoldMs := Trim(this.ui.Query("ClickHoldMs"))
         for action in ["元素信息", "元素位置/宽高"]
             for label, name in BrowserElementInfo.Outputs(action)
@@ -804,13 +907,21 @@ class BrowserGui extends CommentGui {
             data.%name% := state[name]
         if (data.ActionType == "切换标签页" || data.ActionType == "关闭标签页")
             data.TargetRef := Trim(state["TabMatchValue"])
-        if (BrowserElementInfo.IsRead(data.ActionType) || BrowserActions.IsElementClick(data.ActionType))
+        if (BrowserElementInfo.IsRead(data.ActionType) || BrowserActions.IsElementClick(data.ActionType) || data.ActionType == "修改元素值")
             data.TargetRef := ""
+        profile := this._MatchedElementProfile(data.Selector, data.SelectorType)
+        data.ElementProfile := IsObject(profile) ? JSON.stringify(profile, 0) : ""
         data.Text := state[data.ActionType == "网页截图" ? "SavePath" : "Text"]
+        if (data.ActionType == "修改元素值") {
+            data.WriteKind := this._WriteKind()
+            data.Text := this.ui.Query(data.WriteKind == "text" ? "ElementWriteText" : "ElementWriteValue")
+            if (data.WriteKind != this.Data.WriteKind || !(data.Text == this.Data.Text))
+                data.LegacyWriteAction := ""
+        }
         data.ClearBefore := state["ClearBefore"] == "True"
         data.Checked := state["Checked"] == "True"
         data.FullPage := state["FullPage"] == "True"
-        data.SaveVar := isTab || BrowserElementInfo.IsRead(data.ActionType) || BrowserActions.IsElementClick(data.ActionType) ? "" : GetVarName(Trim(state["SaveVar"]))
+        data.SaveVar := isTab || BrowserElementInfo.IsRead(data.ActionType) || BrowserActions.IsElementClick(data.ActionType) || data.ActionType == "修改元素值" ? "" : GetVarName(Trim(state["SaveVar"]))
         return data
     }
 
@@ -870,6 +981,12 @@ class BrowserGui extends CommentGui {
             try WindowControl.ResolveClickHoldMs(data.ClickHoldMs)
             catch as err
                 message := err.Message
+        }
+        if (data.ActionType == "修改元素值" && !RegExMatch(data.Text, "\{[^{}]+\}")) {
+            if (data.WriteKind == "state" && !RegExMatch(Trim(data.Text), "^[01]$"))
+                message := GetLang("状态应为0或1。")
+            else if (data.WriteKind == "value" && data.LegacyWriteAction != "选择下拉" && !IsNumber(Trim(data.Text)))
+                message := GetLang("值应为数值或 {变量}。")
         }
         if (message != "") {
             RmtDialog.Info(message, GetLang("浏览器"), this.Hwnd())

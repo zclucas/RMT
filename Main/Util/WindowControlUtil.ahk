@@ -62,9 +62,11 @@ class WindowControl {
             if (value == choice)
                 return index - 1
     }
-    static OperationActions := ["点击控件", "写入控件值", "等待控件出现", "聚焦控件"]
+    static OperationActions := ["点击控件", "写入控件值", "等待控件出现"]
     static WaitTypes := ["等待出现", "等待消失", "可用", "禁用", "值变化", "值满足条件", "值不满足条件"]
     static ClickTypes := ["左键单击", "左键双击", "左键长按", "右键单击", "右键双击", "右键长按"]
+
+    static InteractionTypes := ["左键单击", "左键双击", "左键长按", "右键单击", "右键双击", "右键长按", "悬停", "聚焦", "滚动到目标"]
 
     static ResolveClickHoldMs(value, resolve := "") {
         if (TimeoutPolicy.IsVariable(value)) {
@@ -305,13 +307,15 @@ class WindowControl {
                     "windowX", bounds.windowX, "windowY", bounds.windowY,
                     "width", bounds.right - bounds.left, "height", bounds.bottom - bounds.top), 0)
             case "点击控件":
-                hold := InStr(data.ClickType, "长按") ? this.ResolveClickHoldMs(data.ClickHoldMs, resolve) : 0
-                return this._ClickElement(element, data.ClickType, cancelled, hold)
+                kind := this.Choice(data.ClickType, this.InteractionTypes, "操作类型")
+                if (kind == "聚焦")
+                    return this._FocusElement(element)
+                if (kind == "滚动到目标")
+                    return this._ScrollToElement(element)
+                hold := InStr(kind, "长按") ? this.ResolveClickHoldMs(data.ClickHoldMs, resolve) : 0
+                return this._ClickElement(element, kind, cancelled, hold)
             case "聚焦控件":
-                if (element is ExcelControlTarget)
-                    element.Reveal()
-                else
-                    ComCall(3, element)
+                return this._FocusElement(element)
             case "写入控件值":
                 return this.WriteValue(element, arg)
         }
@@ -431,9 +435,27 @@ class WindowControl {
         throw Error(GetLang("条件运算符无效。"))
     }
 
+    static _FocusElement(element) {
+        if (element is ExcelControlTarget)
+            element.Reveal()
+        else
+            ComCall(3, element)
+        return 1
+    }
+
+    static _ScrollToElement(element) {
+        if (element is ExcelControlTarget)
+            element.Reveal()
+        else if (scroll := this._Pattern(element, "scroll"))
+            ComCall(3, scroll)
+        else if (this._Int(element, 38))
+            throw Error(GetLang("此控件不支持滚动到目标。"))
+        return 1
+    }
+
     static _ClickElement(element, kind, cancelled, holdMs := 500) {
         kind := GetLangKey(kind)
-        valid := false
+        valid := kind == "悬停"
         for candidate in this.ClickTypes
             if (candidate == kind)
                 valid := true
@@ -444,7 +466,7 @@ class WindowControl {
             bounds := element.Bounds()
             element := this._HitTest(Floor((bounds.left + bounds.right) / 2), Floor((bounds.top + bounds.bottom) / 2)).element
         }
-        if (!this._Int(element, 28))
+        if (kind != "悬停" && !this._Int(element, 28))
             throw Error(GetLang("此控件已禁用。"))
         if (cancelled())
             return ""
@@ -496,6 +518,14 @@ class WindowControl {
         }
         if (!valid)
             throw Error(GetLang("目标控件被遮挡，无法点击。"))
+        if (cancelled())
+            return ""
+        ; 悬停必须保留光标位置，让提示和悬停状态持续生效。
+        if (kind == "悬停") {
+            if (!DllCall("SetCursorPos", "Int", x, "Int", y))
+                throw OSError()
+            return 1
+        }
         button := InStr(kind, "右键") ? "Right" : "Left"
         count := InStr(kind, "双击") ? 2 : 1
         hold := InStr(kind, "长按") ? this.ResolveClickHoldMs(holdMs) : 0

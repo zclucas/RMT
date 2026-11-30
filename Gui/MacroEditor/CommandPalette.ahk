@@ -287,6 +287,8 @@
             }
         }
         try this.ui.Update("MenuFavToggle", "Header", isFav ? GetLang("取消收藏") : GetLang("收藏"))
+        try this.ui.Update("MenuFavIcon", "Text", Chr(isFav ? 0xE735 : 0xE734))
+        this._SyncCtxMenuFont("CmdFavCM")
         try this.ui.Update("CmdFavCM", "IsOpen", "True")
     }
 

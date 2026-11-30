@@ -8,7 +8,7 @@ inputs:
   ahk-version:
     description: 'AutoHotkey v2 runtime version'
     required: false
-    default: '2.0.31'
+    default: '2.0.33'
   a2x-version:
     description: 'Ahk2Exe compiler release tag'
     required: false

@@ -50,14 +50,14 @@
 
     ; 支持子菜单的 MenuItem 模板（全局主题模板缺子菜单支持，与 MacroGraph 共用方案）
     ; 不写死 FontSize：继承 ContextMenu；打开前 _SyncCtxMenuFont 写入 PopupFontSize（主题×Viewbox）
-    _MenuItemSubmenuStyle() {
+    _MenuItemSubmenuStyle(compact := false) {
         ff := (MainSoftData.HasProp("FontType") && MainSoftData.FontType != "") ? this._EscapeXml(MainSoftData.FontType) : "微软雅黑"
         return ''
             . '<Style TargetType="MenuItem">'
             .   '<Setter Property="Background" Value="Transparent"/>'
             .   '<Setter Property="Foreground" Value="{DynamicResource TextMain}"/>'
             .   '<Setter Property="FontFamily" Value="' ff '"/>'
-            .   '<Setter Property="Padding" Value="10,8"/>'
+            .   '<Setter Property="Padding" Value="' (compact ? "6,3" : "10,8") '"/>'
             .   '<Setter Property="Template"><Setter.Value>'
             .     '<ControlTemplate TargetType="MenuItem">'
             .       '<Border x:Name="Bd" Background="Transparent" Padding="{TemplateBinding Padding}" CornerRadius="3">'
@@ -69,7 +69,7 @@
             .           '<ContentPresenter Grid.Column="1" ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center"'
             .             ' TextElement.FontSize="{TemplateBinding FontSize}"'
             .             ' TextElement.FontFamily="{TemplateBinding FontFamily}"/>'
-            .           '<TextBlock Grid.Column="2" Text="{TemplateBinding InputGestureText}" Foreground="{DynamicResource TextSub}" Margin="15,0,0,0" VerticalAlignment="Center"'
+            .           '<TextBlock Grid.Column="2" Text="{TemplateBinding InputGestureText}" Foreground="{DynamicResource TextSub}" Margin="' (compact ? "0" : "15,0,0,0") '" VerticalAlignment="Center"'
             .             ' FontSize="{TemplateBinding FontSize}" FontFamily="{TemplateBinding FontFamily}"/>'
             .           '<Path Grid.Column="3" x:Name="ArrowPath" Data="M0,0 L4,4 L0,8 Z" Fill="{DynamicResource TextMain}" Margin="8,0,2,0" VerticalAlignment="Center" Visibility="Collapsed"/>'
             .           '<Popup x:Name="PART_Popup" AllowsTransparency="True" Placement="Right" HorizontalOffset="-3" PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}" IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}" Focusable="False">'
@@ -92,12 +92,12 @@
     }
 
     ; 支持滚轮滑动的 ContextMenu 模板
-    _ContextMenuScrollStyle() {
+    _ContextMenuScrollStyle(padding := "4") {
         return ''
             . '<Style TargetType="ContextMenu">'
             .   '<Setter Property="Template"><Setter.Value>'
             .     '<ControlTemplate TargetType="ContextMenu">'
-            .       '<Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3" Padding="4">'
+            .       '<Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3" Padding="' padding '">'
             .         '<ScrollViewer VerticalScrollBarVisibility="Auto" CanContentScroll="False">'
             .           '<ItemsPresenter/>'
             .         '</ScrollViewer>'

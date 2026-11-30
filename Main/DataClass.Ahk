@@ -1606,6 +1606,9 @@ class BrowserData {
         this.SelectorType := "CSS" ; CSS / XPath
         this.ClickType := "左键单击"
         this.ClickHoldMs := 500
+        this.WriteKind := "text"
+        this.LegacyWriteAction := ""
+        this.ElementProfile := ""
         this.ElementExistsVar := "Res"
         this.ElementValueVar := "ElValue"
         this.ElementRefVar := "TargetEl"

@@ -36,7 +36,7 @@ CommandDefaultRules(cmd, data, defaults) {
             use("CurrentTabAction", action == "当前标签页")
             use("TabMatchMode", tabs)
             use("TabCloseMode", action == "关闭标签页")
-            use("Selector SelectorType", selector)
+            use("Selector SelectorType ElementProfile", selector)
             use("ClickType", BrowserActions.IsElementClick(action))
             use("ClickHoldMs", BrowserActions.IsElementClick(action) && InStr(value("ClickType"), "长按"))
             use("ElementExistsVar ElementValueVar ElementRefVar ElementTabIdVar ElementStateVar ElementHtmlVar", action == "元素信息")
@@ -44,7 +44,8 @@ CommandDefaultRules(cmd, data, defaults) {
             use("PageSource PageIdVar PageUrlVar PageTitleVar PageStateVar", action == "标签页信息")
             use("Condition", action == "等待元素")
             use("LoadState", action == "等待加载")
-            use("Text", action == "等待文字" || action == "输入" || action == "选择下拉" || action == "按键输入" || action == "Cookie操作" || action == "Storage操作")
+            use("Text", action == "修改元素值" || action == "等待文字" || action == "输入" || action == "选择下拉" || action == "按键输入" || action == "Cookie操作" || action == "Storage操作")
+            use("WriteKind LegacyWriteAction", action == "修改元素值")
             use("ClearBefore", action == "输入")
             use("Checked", action == "勾选")
             use("FullPage", action == "网页截图")
@@ -218,7 +219,8 @@ CommandDefaultRules(cmd, data, defaults) {
         case "控件操作", "控件信息":
             action := value("ActionType")
             use("Argument WriteKind", action == "写入控件值")
-            use("ClickType ClickHoldMs", action == "点击控件")
+            use("ClickType", action == "点击控件")
+            use("ClickHoldMs", action == "点击控件" && InStr(value("ClickType"), "长按"))
             use("WaitType WaitValueKind WaitLogic WaitConditions", action == "等待控件出现")
             if (cmd == "控件信息") {
                 use("ValueVar ControlVar HwndVar StateVar", action == "检测控件存在")

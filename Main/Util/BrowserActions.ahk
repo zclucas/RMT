@@ -9,8 +9,8 @@ class BrowserActions {
                 for group in this.Groups
                     for action in group.actions
                         names.Push(action)
-                ; 旧指令仍可执行，编辑时归并到点击类型。
-                names.Push("双击", "右键")
+                ; 旧指令仍可执行，编辑时归并到交互或修改值表单。
+                names.Push("双击", "右键", "滚动至元素", "悬停", "输入", "清空", "选择下拉", "勾选")
             }
             return names
         }
@@ -73,7 +73,7 @@ class BrowserActions {
     static IsElementClick(action) => action == "点击" || action == "双击" || action == "右键"
 
     static ClickType(data) => data.ActionType == "双击" ? "左键双击"
-        : data.ActionType == "右键" ? "右键单击" : this._Choice(data.ClickType, WindowControl.ClickTypes, "点击类型")
+        : data.ActionType == "右键" ? "右键单击" : this._Choice(data.ClickType, WindowControl.InteractionTypes, "操作类型")
 
     static UsesTimeout(action) {
         if (this.IsElementClick(action))
@@ -101,7 +101,7 @@ class BrowserActions {
         },
         {
             name: "修改元素值",
-            actions: ["输入", "清空", "选择下拉", "勾选"]
+            actions: ["修改元素值"]
         },
         {
             name: "键鼠模拟",
@@ -113,19 +113,19 @@ class BrowserActions {
         },
         {
             name: "页面工具",
-            actions: ["网页截图", "执行JS", "Cookie操作", "Storage操作", "滚动至元素", "悬停"]
+            actions: ["网页截图", "执行JS", "Cookie操作", "Storage操作"]
         }
     ]
 
     static UsesSelector(action) {
         static actions := Map("等待元素", true, "等待文字", true, "点击", true, "双击", true, "右键", true,
             "输入", true, "清空", true, "选择下拉", true, "勾选", true, "滚动至元素", true, "悬停", true,
-            "元素信息", true, "元素位置/宽高", true)
+            "元素信息", true, "元素位置/宽高", true, "修改元素值", true)
         return actions.Has(action)
     }
 
     static UsesTarget(action) {
-        if (action == "元素信息" || action == "元素位置/宽高" || this.IsElementClick(action))
+        if (action == "元素信息" || action == "元素位置/宽高" || action == "修改元素值" || this.IsElementClick(action))
             return false
         return this.UsesSelector(action) || action == "执行JS" || action == "网页截图"
             || action == "等待加载"
