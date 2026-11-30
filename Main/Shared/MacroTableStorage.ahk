@@ -10,8 +10,6 @@ BuildTableItemListFromToml(tables) {
         t.Symbol := TomlUtil_Str(tbl, "symbol", "")
         t.ID := TomlUtil_Str(tbl, "id", t.Symbol)
         t.Name := TomlUtil_Str(tbl, "name", t.Symbol)
-        if (t.Symbol == "UI" && t.Name == "界面宏")
-            t.Name := "浮窗宏"
         t.Order := TomlUtil_Int(tbl, "order", 1)
         result.Push(t)
     }
@@ -675,9 +673,60 @@ SaveTableItemInfoToml(tableItem) {
     if (MacroFileMustKeep(""))
         return false
     root := TomlUtil_RootMap()
+    oldSerials := CollectTableCmdSerialsFromRoot(root, tableItem.ID)
     SaveTableItemInfoTomlCore(root, tableItem)
     TomlUtil_Write(root)
+    if (oldSerials.Count > 0) {
+        newSerials := CollectTableCmdSerialsFromTableItem(tableItem)
+        removed := []
+        for s, _ in oldSerials {
+            if (!newSerials.Has(s))
+                removed.Push(s)
+        }
+        if (removed.Length > 0)
+            CleanupUnusedCmdConfigs(removed, root)
+    }
     return true
+}
+
+CollectTableCmdSerialsFromRoot(root, tableID) {
+    out := Map()
+    if !(root is Map) || tableID == ""
+        return out
+    prefixDot := tableID "."
+    for name, seg in root {
+        if (name != tableID && SubStr(name, 1, StrLen(prefixDot)) != prefixDot)
+            continue
+        if !(seg is Map)
+            continue
+        for _, field in ["Macro", "PreMacro", "PostMacro"] {
+            if (seg.Has(field) && seg[field] != "")
+                CollectCmdSerialsFromText(GetLangMacro(String(seg[field]), 2), out)
+        }
+        if (seg.Has("TimingSerial") && seg["TimingSerial"] != "") {
+            ts := ExtractCmdSerial(String(seg["TimingSerial"]))
+            if (ts != "")
+                out[ts] := true
+        }
+    }
+    return out
+}
+
+CollectTableCmdSerialsFromTableItem(tableItem) {
+    out := Map()
+    if (!IsObject(tableItem) || !tableItem.HasProp("Items"))
+        return out
+    for item in tableItem.Items {
+        CollectCmdSerialsFromText(item.Macro, out)
+        CollectCmdSerialsFromText(item.PreMacro, out)
+        CollectCmdSerialsFromText(item.PostMacro, out)
+        if (item.TimingSerial != "") {
+            ts := ExtractCmdSerial(item.TimingSerial)
+            if (ts != "")
+                out[ts] := true
+        }
+    }
+    return out
 }
 
 ; 把单表三级段组装进 root（不写文件）：供单表保存与批量保存共用
