@@ -238,9 +238,9 @@ class Compat13_InlineCommands {
         if (key == "RMT指令" && RegExMatch(tail, "^_(图文|输入控制|宏控制|调试|软件自身)_([^_| \t]+)", &action)) {
             data := RMTCMDData()
             data.Category := action[1]
-            data.CmdStr := action[2]
+            data.CmdStr := action[2] == "显示菜单" ? "显示轮盘" : (action[2] == "关闭菜单" ? "关闭轮盘" : action[2])
             suffix := SubStr(tail, StrLen(action[0]) + 1)
-            if (action[2] == "显示菜单" && RegExMatch(suffix, "^_(\d+)(?=[_| \t]|$)", &menu)) {
+            if ((action[2] == "显示菜单" || action[2] == "显示轮盘") && RegExMatch(suffix, "^_(\d+)(?=[_| \t]|$)", &menu)) {
                 data.MenuIndex := Integer(menu[1])
                 suffix := SubStr(suffix, StrLen(menu[0]) + 1)
             } else if (action[2] == "禁用模块" || action[2] == "取消禁用模块")

@@ -35,7 +35,7 @@ class RMTCMDGui {
             },
             {
                 name: "宏控制",
-                cmds: ["显示菜单", "关闭菜单", "打开界面窗口", "关闭界面窗口", "禁用模块", "取消禁用模块", "暂停其他宏", "恢复所有宏", "终止所有宏"]
+                cmds: ["显示轮盘", "关闭轮盘", "打开界面窗口", "关闭界面窗口", "禁用模块", "取消禁用模块", "暂停其他宏", "恢复所有宏", "终止所有宏"]
             },
             {
                 name: "调试",
@@ -123,7 +123,7 @@ class RMTCMDGui {
         for label in this.CategoriesArr
             this._DecorateChoice(category.Add("ComboBoxItem").Tag("{}" label).Content(label), label)
         this._AddChoiceRow(body, "指令：", "CommandRow", "CmdTypeCombo").MaxDropDownHeight(360)
-        this._AddChoiceRow(body, "菜单序号：", "MenuRow", "MenuDLCombo", false)
+        this._AddChoiceRow(body, "轮盘序号：", "MenuRow", "MenuDLCombo", false)
         this._AddChoiceRow(body, "页签：", "TabRow", "TabCombo", false)
         this._AddChoiceRow(body, "模块：", "FoldRow", "FoldCombo", false)
         buttons := body.Add("StackPanel").Orientation("Horizontal").HorizontalAlignment("Center").Margin("0,14,0,0")
@@ -223,7 +223,7 @@ class RMTCMDGui {
             "启用键盘", 0xE765, "禁用键盘", 0xE765,
             "启用键鼠", 0xE961, "禁用键鼠", 0xE961,
             "启用鼠标加速", 0xE945, "禁用鼠标加速", 0xE945,
-            "显示菜单", 0xE700, "关闭菜单", 0xE700,
+            "显示轮盘", 0xE700, "关闭轮盘", 0xE700,
             "打开界面窗口", 0xE737, "关闭界面窗口", 0xE737,
             "禁用模块", 0xE8A9, "取消禁用模块", 0xE8A9,
             "暂停所有宏", 0xE769, "暂停其他宏", 0xE769, "恢复所有宏", 0xE768, "终止所有宏", 0xE71A,
@@ -308,7 +308,7 @@ class RMTCMDGui {
         } else if (cmdArr.Length >= 3) {
             cmdCategory := RmtCommandCategoryKey(cmdArr[2])
             cmdStr := RmtCommandActionKey(cmdArr[3])
-            menuDLIndex := (cmdStr == "显示菜单" || cmdStr == GetLang("显示菜单")) && cmdArr.Length >= 4 ? Integer(cmdArr[4]) : 1
+            menuDLIndex := (cmdStr == "显示轮盘" || cmdStr == GetLang("显示轮盘")) && cmdArr.Length >= 4 ? Integer(cmdArr[4]) : 1
         } else {
             cmdCategory := "全部"
             cmdStr := "截图"
@@ -327,7 +327,7 @@ class RMTCMDGui {
         this._SetDDL("CategoryCombo", this.CategoriesArr, GetLang(categoryKey))
         this._SetCommandChoices(categoryKey, cmdStr)
 
-        ; 轮盘菜单下拉选项
+        ; 轮盘轮盘下拉选项
         tableItem := GetTableBySymbol("Menu")
         DropDownArr := []
         if (tableItem) {
@@ -391,7 +391,7 @@ class RMTCMDGui {
             }
         }
         CmdStr := this._cmdType
-        IsShowMenuDL := (CmdStr == "显示菜单" || CmdStr == GetLang("显示菜单"))
+        IsShowMenuDL := (CmdStr == "显示轮盘" || CmdStr == GetLang("显示轮盘"))
         this.ui.Update("MenuRow", "Visibility", IsShowMenuDL ? "Visible" : "Collapsed")
 
         ; 禁用模块/取消禁用模块：显示目标页签+模块参数行
@@ -463,7 +463,7 @@ class RMTCMDGui {
             this.Data := RMTCMDData()
         this.Data.Category := this._category
         this.Data.CmdStr := this._cmdType
-        this.Data.MenuIndex := (this._cmdType == "显示菜单" || this._cmdType == GetLang("显示菜单"))
+        this.Data.MenuIndex := (this._cmdType == "显示轮盘" || this._cmdType == GetLang("显示轮盘"))
             ? (Integer(this.ui.Query("MenuDLCombo>SelectedIndex")) + 1) : 1
         ; 禁用模块/取消禁用模块：保存目标页签符号 + 模块路径身份
         if (this._cmdType == "禁用模块" || this._cmdType == GetLang("禁用模块")
@@ -512,7 +512,7 @@ class RMTCMDGui {
     GetCommandStr() {
         ; CMD格式: RMT指令_类别_指令 或 RMT指令_类别_指令_序号
         CommandStr := Format("{}_{}_{}", GetLang("RMT指令"), GetLang(this._category), GetLang(this._cmdType))
-        if (this._cmdType == "显示菜单" || this._cmdType == GetLang("显示菜单")) {
+        if (this._cmdType == "显示轮盘" || this._cmdType == GetLang("显示轮盘")) {
             idx := Integer(this.ui.Query("MenuDLCombo>SelectedIndex")) + 1
             CommandStr .= "_" idx
         }

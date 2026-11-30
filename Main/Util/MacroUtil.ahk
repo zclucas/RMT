@@ -1753,7 +1753,7 @@ OnRMTCMD(tableItem, cmd, index) {
         Data := GetMacroCMDData(paramArr[1])
         cmdStr := Data.CmdStr
         category := Data.HasOwnProp("Category") ? Data.Category : "全部"
-        if (cmdStr == "显示菜单")
+        if (cmdStr == "显示轮盘")
             cmdStr .= "⫶" (Data.HasOwnProp("MenuIndex") ? Data.MenuIndex : 1)
         ; §2 禁用模块/取消禁用模块：附加目标表 ID + 模块路径身份（⫶ 分隔，执行端按段取参）
         if ((cmdStr == "禁用模块" || cmdStr == "取消禁用模块")
@@ -1764,7 +1764,7 @@ OnRMTCMD(tableItem, cmd, index) {
         if (paramArr.Length < 3)
             return
         cmdStr := paramArr[3]
-        if (RmtCommandActionKey(cmdStr) == "显示菜单" && paramArr.Length < 4)
+        if (RmtCommandActionKey(cmdStr) == "显示轮盘" && paramArr.Length < 4)
             cmd .= "_1"
         cmd := StrReplace(cmd, "_", "⫶")
     }

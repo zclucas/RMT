@@ -435,3 +435,97 @@ AppendCompareBranchTail(body, tail) {
         return body tail
     return body "," tail
 }
+
+; 从单条指令文本中提取规范化序列号（如 "搜索1"），非配置型指令返回 ""
+ExtractCmdSerial(cmd) {
+    if (cmd == "")
+        return ""
+    if (!RegExMatch(cmd, "^[ \t]*(?:🚫|▶|⭐)*([^_|]+?)(?=[ \t]*(?:[_|]|$))", &m))
+        return ""
+    SplitSerialTextAndNumbers(Trim(m[1]), &text, &num)
+    if (num == "")
+        return ""
+    cmdKey := GetCommandKey(text)
+    if (!MySoftData.DataFileMap.Has(cmdKey))
+        return ""
+    return cmdKey num
+}
+
+; 从以 "|" / "," / "⫶" / 换行分隔的宏指令串中收集所有配置型指令序列号
+CollectCmdSerialsFromText(text, outMap) {
+    if (text == "")
+        return
+    for _, part in StrSplit(text, ["|", ",", "⫶", "`r", "`n"]) {
+        s := ExtractCmdSerial(part)
+        if (s != "")
+            outMap[s] := true
+    }
+}
+
+; 清理不再被任何宏、流程图节点或嵌套指令引用的 XXXFile.toml 配置项
+CleanupUnusedCmdConfigs(candidates, macroRoot := 0) {
+    targets := Map()
+    for _, s in candidates {
+        SplitSerialTextAndNumbers(s, &text, &num)
+        if (num == "")
+            continue
+        cmdKey := GetCommandKey(text)
+        if (MySoftData.DataFileMap.Has(cmdKey))
+            targets[cmdKey num] := MySoftData.DataFileMap[cmdKey]
+    }
+    if (targets.Count == 0)
+        return 0
+
+    used := Map()
+    root := IsObject(macroRoot) ? macroRoot : TomlUtil_RootMap()
+    if (IsObject(root)) {
+        for _, seg in root {
+            if !(seg is Map)
+                continue
+            for _, field in ["Macro", "PreMacro", "PostMacro"] {
+                if (seg.Has(field) && seg[field] != "")
+                    CollectCmdSerialsFromText(GetLangMacro(String(seg[field]), 2), used)
+            }
+            if (seg.Has("TimingSerial") && seg["TimingSerial"] != "") {
+                ts := ExtractCmdSerial(String(seg["TimingSerial"]))
+                if (ts != "")
+                    used[ts] := true
+            }
+        }
+    }
+
+    ; 检查流程图节点与嵌套指令容器中的引用
+    global GraphNodeFile, GraphStartNodeFile, LoopFile, CompareFile, CompareProFile, SearchComboFile, OperationFile, SubMacroFile
+    refFiles := [GraphNodeFile, GraphStartNodeFile, LoopFile, CompareFile, CompareProFile, SearchComboFile, OperationFile, SubMacroFile]
+    for _, f in refFiles {
+        if (f == "" || !FileExist(f))
+            continue
+        fRoot := Cfg_Load(f)
+        if !(fRoot is Map) || !fRoot.Has(SettingSection)
+            continue
+        sec := fRoot[SettingSection]
+        if !(sec is Map)
+            continue
+        for _, val in sec {
+            vStr := String(val)
+            for s, _ in targets {
+                if (!used.Has(s) && InStr(vStr, s))
+                    used[s] := true
+            }
+        }
+    }
+
+    deleted := 0
+    for s, dataFile in targets {
+        if (used.Has(s))
+            continue
+        try {
+            CfgDelete(dataFile, SettingSection, s)
+            Cfg_FlushFile(dataFile)
+        }
+        if (MySoftData.DataCacheMap.Has(s))
+            MySoftData.DataCacheMap.Delete(s)
+        deleted += 1
+    }
+    return deleted
+}
