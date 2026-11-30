@@ -103,7 +103,7 @@ class BrowserGui extends CommentGui {
             for label in labels {
                 name := fields[label]
                 tip := name == "ElementExistsVar" ? "1存在，0不存在；检测时不等待元素出现。"
-                    : name == "ElementValueVar" ? "表单读取当前值，勾选框返回0/1，其他元素读取文本。"
+                    : name == "ElementValueVar" ? "按类型取值：勾选0/1（半选0.5），下拉选项序号（未选0，多选为序号JSON数组），范围比例0～1，展开或选中0/1，文本读取当前内容；支持ARIA控件。"
                     : name == "ElementRefVar" ? "保存元素选择器，后续网页元素可填写 {变量名}，保持相同CSS或XPath类型；不存在时清空。"
                     : name == "ElementTabIdVar" ? "保存匹配元素所在标签页ID；未找到时清空，留空不获取。"
                     : name == "ElementHtmlVar" ? "保存完整元素HTML，包含标签与属性；留空不获取。"

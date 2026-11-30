@@ -132,10 +132,4 @@ class ExcelControlTarget {
         catch
             return true
     }
-
-    Offset(pixels) {
-        rows := Round(Abs(pixels) / Max(1, this.range.Height * A_ScreenDPI / 72))
-        if (pixels)
-            this.window.SmallScroll(pixels > 0 ? Max(1, rows) : 0, pixels < 0 ? Max(1, rows) : 0)
-    }
 }

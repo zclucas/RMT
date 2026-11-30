@@ -3473,3 +3473,5 @@ API Key 必须由所选模型商签发；Cursor 的 Key 不能用于模型聊天
 获取数组，例如 [1,2,3,4]=Get an array, e.g. [1,2,3,4]
 查询宏状态：0 闲置，1 正在运行，2 暂停中=Query macro status: 0 idle, 1 running, 2 paused
 m、n 从 1 开始。成功时退出码为 0，结果写在标准输出。=m and n start at 1. Exit code 0 indicates success. Results are written to standard output.
+点击元素=Click element
+修改元素值=Modify element value

@@ -1,7 +1,8 @@
 ﻿#Requires AutoHotkey v2.0
 
 ; Preview reads unsaved editor values and draws only; it never saves or sends input.
-BindMouseMovePreview(ui, kind) {
+BindMouseMovePreview(ui, kind, windowBindingContext := "") {
+    ui.MousePreviewWindowBindingContext := windowBindingContext
     ; 预览按钮同时承担路径预览与双点编辑，保留一个入口避免两个按钮状态分裂。
     ui.Update("BtnCmdPointEdit", "Visibility", "Collapsed")
     ui.Update("BtnCmdPreview", "Visibility", "Visible")
@@ -22,6 +23,11 @@ ShowMousePreviewButton(ui) {
 PreviewMouseMovement(ui, kind) => MouseMovePreview.Toggle(ui, kind)
 PreviewMousePath(ui, kind) => MouseMovePreview.TogglePath(ui, kind)
 
+MousePreviewWindowHandles(ui, info) {
+    context := ui.HasOwnProp("MousePreviewWindowBindingContext") ? ui.MousePreviewWindowBindingContext : ""
+    return GetHwndList(ResolveEditorBindWindow(context, GetLangKey(info)))
+}
+
 ; Read all editor values in one IPC request. Timer refreshes do not show modal errors
 ; while the user is in the middle of typing a coordinate.
 ReadMousePreview(ui, kind, cx, cy, notify := false) {
@@ -40,7 +46,7 @@ ReadMousePreview(ui, kind, cx, cy, notify := false) {
             if (action == "A到B拖拽" && mode == "绝对移动")
                 endX := state.Get("EndPosVarX", ""), endY := state.Get("EndPosVarY", "")
             if (mode == "绝对移动" && CmdEnumRef(state.Get("RefCombo", "屏幕")) == "窗口") {
-                hwnds := GetHwndList(GetLangKey(state.Get("WinInfoCon", "")))
+                hwnds := MousePreviewWindowHandles(ui, state.Get("WinInfoCon", ""))
                 if (!IsObject(hwnds) || hwnds.Length == 0) {
                     if (notify)
                         RmtDialog.Info(GetLang("预览未找到目标窗口。"))
@@ -278,9 +284,12 @@ class MouseMovePreview {
                 ox := 0, oy := 0
                 if (CmdEnumRef(state.Get("RefCombo", "屏幕")) == "窗口") {
                     try {
-                        hwnds := GetHwndList(GetLangKey(state.Get("WinInfoCon", "")))
-                        if (IsObject(hwnds) && hwnds.Length)
-                            WinGetPos(&ox, &oy, , , "ahk_id " hwnds[1])
+                        hwnds := MousePreviewWindowHandles(editor, state.Get("WinInfoCon", ""))
+                        if (!IsObject(hwnds) || !hwnds.Length)
+                            return
+                        WinGetPos(&ox, &oy, , , "ahk_id " hwnds[1])
+                    } catch {
+                        return
                     }
                 }
                 ; 普通绝对移动/拖拽只写目标点；A 到 B 拖拽同时写入起点。

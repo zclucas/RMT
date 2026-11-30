@@ -570,7 +570,7 @@ class CompareProGui {
 
     TriggerMacro() {
         this.SaveCompareProData()
-        RunEditorMacroPreview(this.GetCommandStr())
+        RunEditorMacroPreview(this.GetCommandStr(), false, this.WindowBindingContext)
     }
 
     GetCommandStr() {

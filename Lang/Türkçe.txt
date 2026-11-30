@@ -3444,3 +3444,5 @@ CDP 会话与所选浏览器不匹配，请重新打开网址。=CDP oturumu se�
 获取数组，例如 [1,2,3,4]=Diziyi al, ör. [1,2,3,4]
 查询宏状态：0 闲置，1 正在运行，2 暂停中=Makro durumunu sorgula: 0 boşta, 1 çalışıyor, 2 duraklatılmış
 m、n 从 1 开始。成功时退出码为 0，结果写在标准输出。=m ve n 1’den başlar. Çıkış kodu 0 başarıyı belirtir. Sonuçlar standart çıktıya yazılır.
+点击元素=Öğeye tıkla
+修改元素值=Öğe değerini değiştir
