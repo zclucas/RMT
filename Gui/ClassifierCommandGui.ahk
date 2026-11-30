@@ -757,7 +757,8 @@ class ControlOperationGui extends WindowControlGui {
     }
 
     _ChoiceLabel(choice) => choice == "等待控件出现" ? GetLang("等待条件")
-        : choice == "写入控件值" ? GetLang("修改控件值") : super._ChoiceLabel(choice)
+        : choice == "写入控件值" ? GetLang("修改控件值")
+        : choice == "点击控件" ? GetLang("控件交互") : super._ChoiceLabel(choice)
 
     _BuildResultFields(body) {
         CommandTimeoutFields.Add(body, false, , , CmdEditorForm.LabelWidth())

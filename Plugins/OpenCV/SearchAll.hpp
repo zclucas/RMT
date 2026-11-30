@@ -53,6 +53,21 @@ inline cv::Mat edges(const cv::Mat& gray) {
     return result;
 }
 
+inline bool colorMatches(const cv::Mat& patch, const cv::Mat& target, const cv::Mat& mask, int threshold) {
+    // Correlation removes channel means, so a recolored copy can still score 1.
+    // Verify absolute color error per channel, excluding transparent pixels.
+    cv::Mat diff;
+    cv::absdiff(patch, target, diff);
+    cv::Scalar mean, deviation;
+    cv::meanStdDev(diff, mean, deviation, mask);
+    const double tolerance = (100 - threshold) * 2.55;
+    for (int c = 0; c < target.channels(); ++c) {
+        if (mean[c] * mean[c] + deviation[c] * deviation[c] > tolerance * tolerance + 1e-6)
+            return false;
+    }
+    return true;
+}
+
 inline std::vector<cv::Point> images(const cv::Mat& shot, const cv::Mat& original,
     int threshold, bool color, bool adaptive, bool firstOnly = false) {
     cv::Mat image = channels(shot, color), templ = channels(original, color), alpha;
@@ -111,7 +126,8 @@ inline std::vector<cv::Point> images(const cv::Mat& shot, const cv::Mat& origina
         const bool firstAtOriginalSize = firstOnly && scale == 1.0;
         const cv::Point firstCandidate = candidates.front();
         if (firstAtOriginalSize && (color || !adaptive || mask.empty())
-            && scores.at<float>(firstCandidate) == highest)
+            && scores.at<float>(firstCandidate) == highest
+            && (!color || colorMatches(image(cv::Rect(firstCandidate, size)), target, mask, threshold)))
             return {firstCandidate};
 
         // Visit peaks in the same order as repeated minMaxLoc, without scanning
@@ -150,6 +166,11 @@ inline std::vector<cv::Point> images(const cv::Mat& shot, const cv::Mat& origina
                 double tolerance = std::max(12., (100 - threshold) * 3.);
                 if (best < required) tolerance *= 2;
                 accepted = cv::mean(diff, mask)[0] <= tolerance;
+            }
+            if (accepted && color && !colorMatches(image(cv::Rect(pos, size)), target, mask, threshold)) {
+                // A rejected color peak must not suppress a nearby valid match.
+                scores.at<float>(pos) = -1;
+                continue;
             }
             if (accepted) {
                 // This point wins both by score and by position, so no other

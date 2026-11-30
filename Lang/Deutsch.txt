@@ -3444,3 +3444,5 @@ API Key 必须由所选模型商签发；Cursor 的 Key 不能用于模型聊天
 m、n 从 1 开始。成功时退出码为 0，结果写在标准输出。=m und n beginnen bei 1. Exitcode 0 bedeutet Erfolg. Ergebnisse werden auf die Standardausgabe geschrieben.
 点击元素=Element anklicken
 修改元素值=Elementwert ändern
+控件交互=Steuerelementinteraktion
+元素交互=Elementinteraktion

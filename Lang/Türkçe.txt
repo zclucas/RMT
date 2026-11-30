@@ -3446,3 +3446,5 @@ CDP 会话与所选浏览器不匹配，请重新打开网址。=CDP oturumu se�
 m、n 从 1 开始。成功时退出码为 0，结果写在标准输出。=m ve n 1’den başlar. Çıkış kodu 0 başarıyı belirtir. Sonuçlar standart çıktıya yazılır.
 点击元素=Öğeye tıkla
 修改元素值=Öğe değerini değiştir
+控件交互=Denetim etkileşimi
+元素交互=Öğe etkileşimi

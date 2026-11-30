@@ -36,7 +36,7 @@ class BrowserGui extends CommentGui {
         actions := body.Add("Grid")
         actions.Cols("*", 16, "*")
         category := this._Row(actions, "类别：")
-        operation := this._Row(actions, "操作：").Grid_Column(2)
+        operation := this._Row(actions, "操作：", "ActionTypeRow").Grid_Column(2)
         groupNames := []
         for group in BrowserActions.Groups
             groupNames.Push(group.name)
@@ -67,6 +67,10 @@ class BrowserGui extends CommentGui {
         CmdEditorForm.IconButton(selector, "BtnSelectorDetails", 0xE946, "选择器详情").Grid_Column(6)
             .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness(1)
             .InjectResources(FrontInfoGui._ToolBtnHoverStyle())
+        clicks := body.Add("Grid").Name("ElementClickRow").Cols("*", 16, "*")
+        this._Choice(this._Row(clicks, "点击类型："), "ClickType", WindowControl.ClickTypes).Grid_Column(1)
+        hold := this._Row(clicks, "长按时间：", "ClickHoldMsRow", , GetLang("毫秒，支持自定义数值或 {变量}。")).Grid_Column(2)
+        CmdEditorForm.Combo(hold, "ClickHoldMs", true).Grid_Column(1)
         closeOptions := body.Add("Grid").Name("TabCloseModeRow").Cols("*", 16, "*")
         this._Choice(this._Row(closeOptions, "关闭方式："), "TabCloseMode", BrowserActions.TabCloseModes).Grid_Column(1)
         this._Field(body, "浏览器路径：", "BrowserPath", false, 26, "BrowserPathRow")
@@ -179,7 +183,7 @@ class BrowserGui extends CommentGui {
         this.ui.OnEvent("BtnEditUrl", "Click", ObjBindMethod(this, "_QueueTextEditor", "Url"))
         this.ui.OnEvent("ActionGroup", "SelectionChanged", XamlWin.BindCurrent(this, "OnActionGroupChanged"))
         this.ui.OnEvent("ActionType", "SelectionChanged", XamlWin.BindCurrent(this, "OnActionTypeChanged"))
-        for name in ["BrowserType", "PageSource", "PageIdVar", "PageStateVar", "CurrentTabAction", "TabMatchMode", "TabCloseMode"]
+        for name in ["BrowserType", "PageSource", "PageIdVar", "PageStateVar", "CurrentTabAction", "TabMatchMode", "TabCloseMode", "ClickType"]
             this.ui.OnEvent(name, "SelectionChanged", XamlWin.BindCurrent(this, "OnFieldsChanged"))
         for name in ["PageIdVar", "PageStateVar"]
             this.ui.OnEvent(name, "TextChanged", XamlWin.BindCurrent(this, "OnFieldsChanged"))
@@ -369,6 +373,9 @@ class BrowserGui extends CommentGui {
         elementMatch := (isInfo && source == "元素匹配") || (isMatching && matchMode == "元素匹配")
         hasSelector := BrowserActions.UsesSelector(action) || elementMatch
         rows := Map(
+            "ActionTypeRow", !BrowserActions.IsElementClick(action),
+            "ElementClickRow", BrowserActions.IsElementClick(action),
+            "ClickHoldMsRow", BrowserActions.IsElementClick(action) && InStr(IsObject(initialData) ? BrowserActions.ClickType(initialData) : BrowserActions._Choice(this.ui.Query("ClickType"), WindowControl.ClickTypes), "长按"),
             "BrowserRow", isOpen,
             "BrowserPathRow", isOpen && browser == "自定义路径",
             "CdpOptionRow", isOpen, "PageSourceRow", isInfo, "PageOutputs", isInfo,
@@ -388,7 +395,7 @@ class BrowserGui extends CommentGui {
             "JsCodeRow", action == "执行JS" || action == "Cookie操作" || action == "Storage操作",
             "AttrNameRow", attrLabels.Has(action),
             "SavePathRow", action == "网页截图", "CommandTimeoutRow", !isTab && BrowserActions.UsesTimeout(action),
-            "SaveVarRow", !isTab && !BrowserElementInfo.IsRead(action))
+            "SaveVarRow", !isTab && !BrowserElementInfo.IsRead(action) && !BrowserActions.IsElementClick(action))
         for field, name in BrowserPageInfo.Outputs
             rows[name "Row"] := isInfo
         for name, visible in rows
@@ -681,6 +688,12 @@ class BrowserGui extends CommentGui {
         this._ComboPush("Remark", "Text", parts.Length >= 2 ? parts[2] : "")
 
         actionType := BrowserActions.Action(this.Data.ActionType)
+        if (BrowserActions.IsElementClick(actionType)) {
+            this.Data.ClickType := BrowserActions.ClickType(this.Data)
+            this.Data.ActionType := actionType := "点击"
+        }
+        this._ComboPush("ClickType", "SelectedIndex", BrowserActions.ChoiceIndex(this.Data.ClickType, WindowControl.ClickTypes))
+        this._ComboPush("ClickHoldMs", "Text", String(this.Data.ClickHoldMs))
         this._browserNames := BrowserActions.BrowserTypes.Clone()
         this._browserNames.Pop() ; 自定义路径保留在列表末尾。
         seen := Map()
@@ -762,6 +775,8 @@ class BrowserGui extends CommentGui {
             "CoordX", "CoordY", "MouseBtn", "StorageType", "PageSource", "UseCDP", "PageIdVar", "PageUrlVar", "PageTitleVar", "PageStateVar",
             "TabMatchMode", "TabMatchValue", "CurrentTabAction", "TabCloseMode")
         data.ActionType := this._Action(this.ui)
+        data.ClickType := BrowserActions._Choice(this.ui.Query("ClickType"), WindowControl.ClickTypes)
+        data.ClickHoldMs := Trim(this.ui.Query("ClickHoldMs"))
         for action in ["元素信息", "元素位置/宽高"]
             for label, name in BrowserElementInfo.Outputs(action)
                 data.%name% := data.ActionType == action ? GetVarName(Trim(this.ui.Query(name))) : ""
@@ -789,13 +804,13 @@ class BrowserGui extends CommentGui {
             data.%name% := state[name]
         if (data.ActionType == "切换标签页" || data.ActionType == "关闭标签页")
             data.TargetRef := Trim(state["TabMatchValue"])
-        if (BrowserElementInfo.IsRead(data.ActionType))
+        if (BrowserElementInfo.IsRead(data.ActionType) || BrowserActions.IsElementClick(data.ActionType))
             data.TargetRef := ""
         data.Text := state[data.ActionType == "网页截图" ? "SavePath" : "Text"]
         data.ClearBefore := state["ClearBefore"] == "True"
         data.Checked := state["Checked"] == "True"
         data.FullPage := state["FullPage"] == "True"
-        data.SaveVar := isTab || BrowserElementInfo.IsRead(data.ActionType) ? "" : GetVarName(Trim(state["SaveVar"]))
+        data.SaveVar := isTab || BrowserElementInfo.IsRead(data.ActionType) || BrowserActions.IsElementClick(data.ActionType) ? "" : GetVarName(Trim(state["SaveVar"]))
         return data
     }
 
@@ -851,6 +866,11 @@ class BrowserGui extends CommentGui {
             message := GetLang("元素选择器不能为空。")
         else if (data.ActionType == "执行JS" && Trim(data.JsCode) == "")
             message := GetLang("JavaScript 脚本不能为空。")
+        if (BrowserActions.IsElementClick(data.ActionType) && InStr(data.ClickType, "长按") && !TimeoutPolicy.IsVariable(data.ClickHoldMs)) {
+            try WindowControl.ResolveClickHoldMs(data.ClickHoldMs)
+            catch as err
+                message := err.Message
+        }
         if (message != "") {
             RmtDialog.Info(message, GetLang("浏览器"), this.Hwnd())
             return false

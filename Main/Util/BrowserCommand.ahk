@@ -52,7 +52,7 @@ OnBrowser(tableItem, cmd, index) {
             if (data.%name% != "")
                 MySetGlobalVariable([data.%name%], [val[name]], false)
     }
-    if (data.SaveVar != "" && !item.Killed && !BrowserElementInfo.IsRead(actionType) && actionType != "标签页信息") {
+    if (data.SaveVar != "" && !item.Killed && !BrowserElementInfo.IsRead(actionType) && actionType != "标签页信息" && !BrowserActions.IsElementClick(actionType)) {
         saveVar := data.SaveVar
         MySetGlobalVariable([saveVar], [val], false)
         MySetGlobalVariable([saveVar "_Success"], [success ? "1" : "0"], false)
@@ -235,26 +235,15 @@ _ExecuteBrowserAction(tableItem, index, data, actionType, resolve, selType) {
             BrowserUtil.WaitPageLoad(state, Integer(data.TimeoutMs))
             return true
 
-        case "点击":
+        case "点击", "双击", "右键":
+            kind := BrowserActions.ClickType(data)
+            hold := InStr(kind, "长按") ? WindowControl.ResolveClickHoldMs(data.ClickHoldMs, resolve) : 0
             selector := resolve(data.Selector)
-            if (selector == "")
-                throw Error("Selector 不能为空")
-            BrowserUtil.Click(selector, selType, Integer(data.TimeoutMs))
-            return true
-
-        case "双击":
-            selector := resolve(data.Selector)
-            if (selector == "")
-                throw Error("Selector 不能为空")
-            BrowserUtil.DoubleClick(selector, selType, Integer(data.TimeoutMs))
-            return true
-
-        case "右键":
-            selector := resolve(data.Selector)
-            if (selector == "")
-                throw Error("Selector 不能为空")
-            BrowserUtil.RightClick(selector, selType, Integer(data.TimeoutMs))
-            return true
+            matches := BrowserElementInfo.MatchTabs(selector, selType, () => tableItem.Items[index].Killed)
+            if (matches.Length != 1)
+                throw TargetError(GetLang(matches.Length ? "匹配到多个标签页，请缩小匹配范围。" : "未找到匹配的网页元素。"))
+            BrowserUtil.SwitchTab(matches[1])
+            return BrowserUtil.ClickElement(selector, selType, kind, hold, () => tableItem.Items[index].Killed)
 
         case "输入":
             selector := resolve(data.Selector)

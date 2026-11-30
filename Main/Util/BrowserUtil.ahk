@@ -575,6 +575,56 @@ class BrowserUtil {
 
     ; --- DOM 交互 ---
 
+    ; 用 CDP 鼠标事件统一 CSS/XPath 点击，长按可被宏停止打断。
+    static ClickElement(selector, selectorType, kind, holdMs := 0, cancelled := "") {
+        args := JSON.stringify([selector, selectorType], 0)
+        point := JSON.parse(this.Evaluate("
+        (
+            (([selector, type]) => {
+                const el = type === 'XPath'
+                    ? document.evaluate(selector, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue
+                    : document.querySelector(selector);
+                if (!el || el.nodeType !== Node.ELEMENT_NODE) throw new Error('Element not found');
+                if (el.matches(':disabled') || el.closest('[inert]') || el.getAttribute('aria-disabled') === 'true')
+                    throw new Error('Element is disabled');
+                el.scrollIntoView({block: 'center', inline: 'center', behavior: 'instant'});
+                const r = el.getBoundingClientRect(), style = getComputedStyle(el);
+                const left = Math.max(0, r.left), right = Math.min(innerWidth, r.right);
+                const top = Math.max(0, r.top), bottom = Math.min(innerHeight, r.bottom);
+                if (right <= left || bottom <= top || style.visibility !== 'visible' || style.pointerEvents === 'none')
+                    throw new Error('Element is not visible or interactive');
+                const x = (left + right) / 2, y = (top + bottom) / 2;
+                if (!el.contains(document.elementFromPoint(x, y))) throw new Error('Element is covered');
+                return JSON.stringify({x, y});
+            })
+        )" "(" args ")"))
+        button := InStr(kind, "右键") ? "right" : "left"
+        count := InStr(kind, "双击") ? 2 : 1
+        loop count {
+            BrowserPageInfo.CheckCancelled(cancelled)
+            this._ElementMouseEvent(point, button, true, A_Index)
+            try {
+                start := A_TickCount
+                while (A_TickCount - start < holdMs) {
+                    BrowserPageInfo.CheckCancelled(cancelled)
+                    Sleep(Max(1, Min(20, holdMs - (A_TickCount - start))))
+                }
+            } finally {
+                this._ElementMouseEvent(point, button, false, A_Index)
+            }
+        }
+        return true
+    }
+
+    static _ElementMouseEvent(point, button, pressed, count) {
+        if (!this.InitDll())
+            throw Error("RMT_Browser.dll 未找到或加载失败")
+        result := DllCall("RMT_Browser\Browser_ElementMouseEvent", "Double", point["x"], "Double", point["y"],
+            "Ptr", this._Utf8(button), "Int", pressed, "Int", count, "Cdecl Int")
+        if (result != 0)
+            this._ThrowLastError()
+    }
+
     static Click(selector, selectorType := "CSS", timeoutMs := 5000) {
         if (!this.InitDll())
             throw Error("RMT_Browser.dll 未找到或加载失败")

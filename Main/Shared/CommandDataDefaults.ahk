@@ -37,6 +37,8 @@ CommandDefaultRules(cmd, data, defaults) {
             use("TabMatchMode", tabs)
             use("TabCloseMode", action == "关闭标签页")
             use("Selector SelectorType", selector)
+            use("ClickType", BrowserActions.IsElementClick(action))
+            use("ClickHoldMs", BrowserActions.IsElementClick(action) && InStr(value("ClickType"), "长按"))
             use("ElementExistsVar ElementValueVar ElementRefVar ElementTabIdVar ElementStateVar ElementHtmlVar", action == "元素信息")
             use("ElementXVar ElementYVar ElementPageXVar ElementPageYVar ElementWidthVar ElementHeightVar", action == "元素位置/宽高")
             use("PageSource PageIdVar PageUrlVar PageTitleVar PageStateVar", action == "标签页信息")
@@ -53,7 +55,7 @@ CommandDefaultRules(cmd, data, defaults) {
             use("CoordX CoordY", action == "鼠标移动" || action == "鼠标点击" || action == "鼠标滚轮")
             use("StorageType", action == "Storage操作")
             use("CookieDomain CookiePath", action == "Cookie操作")
-            use("SaveVar", !page && !BrowserElementInfo.IsRead(action))
+            use("SaveVar", !page && !BrowserElementInfo.IsRead(action) && !BrowserActions.IsElementClick(action))
             use("TimeoutMs TimeoutAction TimeoutStatusVar", BrowserActions.UsesTimeout(action))
         case "等待":
             kind := value("WaitType")

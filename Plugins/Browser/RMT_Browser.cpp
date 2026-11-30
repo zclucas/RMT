@@ -1258,6 +1258,33 @@ BROWSER_API int Browser_MouseMove(double x, double y) {
     }
 }
 
+// Separate press/release lets the AHK runner cancel a hold and release in finally.
+BROWSER_API int Browser_ElementMouseEvent(double x, double y, const char* button, int pressed, int clickCount) {
+    std::lock_guard<std::mutex> lock(g_browserMutex);
+    try {
+        if (!EnsureActivePage()) return -1;
+        const std::string btn = button ? button : "left";
+        if ((btn != "left" && btn != "right") || clickCount < 1 || clickCount > 2) {
+            SetLastError("Invalid element mouse event", -6);
+            return -6;
+        }
+        auto response = g_activePage->client().sendCommand("Input.dispatchMouseEvent",
+            cdp::Params().set("type", pressed ? "mousePressed" : "mouseReleased")
+                .set("x", x).set("y", y).set("button", btn)
+                .set("buttons", pressed ? (btn == "right" ? 2 : 1) : 0)
+                .set("clickCount", clickCount).build());
+        if (response.hasError) {
+            SetLastError("Element mouse event failed", -3);
+            return -3;
+        }
+        SetLastError("", 0);
+        return 0;
+    } catch (const std::exception& e) {
+        SetLastError(e.what(), -1);
+        return -1;
+    }
+}
+
 BROWSER_API int Browser_MouseClick(double x, double y, const char* button) {
     std::lock_guard<std::mutex> lock(g_browserMutex);
     try {

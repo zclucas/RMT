@@ -65,6 +65,7 @@ BROWSER_API int Browser_GetElementState(const char* selector, const char* select
 
 // --- CDP Input (Mouse & Keyboard) ---
 BROWSER_API int Browser_MouseMove(double x, double y);
+BROWSER_API int Browser_ElementMouseEvent(double x, double y, const char* button, int pressed, int clickCount);
 BROWSER_API int Browser_MouseClick(double x, double y, const char* button); // button: "left", "right", "middle"
 BROWSER_API int Browser_MouseWheel(double deltaX, double deltaY);
 BROWSER_API int Browser_KeyPress(const char* key, int modifiers); // modifiers: 1=Alt, 2=Ctrl, 8=Shift
