@@ -1236,6 +1236,9 @@ class XAMLHost {
                 continue
             ; 未完成开窗的实例也入队，避免初始化期间切档留下旧倍率。
             try host.Update("Window", "ApplyUiScale", factor)
+            ; 对话区字号靠 DynamicResource，引擎不会跟着缩放走，需要重新写一次资源。
+            if (InStr(host.xaml, "AiChatFontSize"))
+                XAMLHost.SyncChatFontResources(host)
         }
     }
 
@@ -1340,12 +1343,16 @@ class XAMLHost {
         return 11
     }
 
+    ; 对话区字号与界面其它文字一致：同样走 ScaleFontSize，受主题下限约束（100% 档位得 15）。
+    ; 倍率在这里一次算好写进资源；引擎侧 ApplyUiMetricFont 会跳过 DynamicResource 表达式，
+    ; 不会再乘一遍，否则 150% 会变成 15×1.5×1.5。
     static ChatBodyFontSize() {
-        return XAMLHost.FormatFontSize(XAMLHost.ScaleFontSizeRelative(XAMLHost.ChatBodyDesignSize()))
+        return XAMLHost.FormatFontSize(XAMLHost.ScaleFontSize(XAMLHost.ChatBodyDesignSize()) * XAMLHost.GetUiScale())
     }
 
+    ; 代码块、表格、权限下拉与正文同字号，不再单独缩小。
     static ChatSmallFontSize() {
-        return XAMLHost.FormatFontSize(XAMLHost.ScaleFontSizeRelative(XAMLHost.ChatSmallDesignSize()))
+        return XAMLHost.ChatBodyFontSize()
     }
 
     static SyncChatFontResources(host) {
