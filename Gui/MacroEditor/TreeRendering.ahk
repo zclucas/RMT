@@ -67,19 +67,15 @@
 
 
         if (IsIf || IsSearch) {
-            ; 如果有真分支則創建真分支，有假分支則創建假分支
-            if (Data.TrueMacro != "") {
-                TrueRoot := this.MacroTreeViewCon.Add(
-                    GetLang("真"), root, this.GetCmdIconStr(GetLang("真")))
-                this.TreeAddSubTree(TrueRoot, GetLangMacro(Data.TrueMacro, 1))
-                this.TreeAddControl(TrueRoot, IsIf ? Data.TrueControlType : "无")
-            }
-            if (Data.FalseMacro != "") {
-                FalseRoot := this.MacroTreeViewCon.Add(
-                    GetLang("假"), root, this.GetCmdIconStr(GetLang("假")))
-                this.TreeAddSubTree(FalseRoot, GetLangMacro(Data.FalseMacro, 1))
-                this.TreeAddControl(FalseRoot, IsIf ? Data.FalseControlType : "无")
-            }
+            ; 真/假分支始终保留，空分支也可直接作为编辑和拖拽落点。
+            TrueRoot := this.MacroTreeViewCon.Add(
+                GetLang("真"), root, this.GetCmdIconStr(GetLang("真")))
+            this.TreeAddSubTree(TrueRoot, GetLangMacro(Data.TrueMacro, 1))
+            this.TreeAddControl(TrueRoot, IsIf ? Data.TrueControlType : "无")
+            FalseRoot := this.MacroTreeViewCon.Add(
+                GetLang("假"), root, this.GetCmdIconStr(GetLang("假")))
+            this.TreeAddSubTree(FalseRoot, GetLangMacro(Data.FalseMacro, 1))
+            this.TreeAddControl(FalseRoot, IsIf ? Data.FalseControlType : "无")
         }
         else if (IsLoop) {
             iconStr := this.GetCmdIconStr(GetLang("循环次数"))

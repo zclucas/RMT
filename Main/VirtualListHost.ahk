@@ -289,10 +289,10 @@ class VirtualListHost {
         }
         idx := Integer(SubStr(id, InStr(id, "_", , 2) + 1))
         if (SubStr(id, 1, 1) == "R") {
-            ; 双击宏：展开/折叠右侧逻辑树；单击只切换当前宏（其余规则不变）
+            ; 双击宏：展开右侧逻辑树；单击只切换当前宏。
             if (IsObject(MyMainWin)) {
                 if (action == "SelectDbl")
-                    MyMainWin.ToggleMacroTree(t, idx)
+                    MyMainWin.OpenMacroTree(t, idx)
                 else if (action != "Setting")
                     MyMainWin.SelectSideTreeItem(t, idx, false)
             }

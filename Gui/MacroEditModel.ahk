@@ -24,6 +24,7 @@ class MacroEditNode {
         this.checked := false      ; 多选标记
         this.expanded := true      ; 展开状态
         this.splitView := "both"   ; 真假分栏：both / true / false
+        this.dropTarget := false   ; 拖拽临时分支保持树形，避免拖动中切换分栏布局
         this.debugCur := false     ; 调试当前位置（→）标记：纯瞬态内存字段，绝不写入 node.text
         this.debugBp := false      ; 断点标记：纯瞬态内存字段，绝不写入 node.text（独立 Brk_ 图标通道）
     }
@@ -42,7 +43,7 @@ class MacroTreeAdapter {
         this._events := Map()      ; 事件名 → 回调（右键/双击，P5 接线）
         this._suppressRender := false  ; 拖拽期间禁止全量重建
         this._splitRenderPending := false
-        this.rootSlot := 20            ; 根节点展开列宽；独立编辑器会收紧
+        this.rootSlot := 20            ; 根节点与分支箭头统一使用 20 像素方形区域
         this.cardPad := "2,0,6,0"      ; 卡片左右内边距
     }
 
@@ -240,7 +241,7 @@ class MacroTreeAdapter {
 
     ; ---------------- 添加 ----------------
 
-    Add(text, parentID := 0, options := "") {
+    Add(text, parentID := 0, options := "", dropTarget := false) {
         opts := StrSplit(Trim(options), A_Space)
         insertBefore := false
         insertAfterId := ""
@@ -256,6 +257,7 @@ class MacroTreeAdapter {
         this._seq += 1
         id := "n" this._seq
         node := MacroEditNode(id, text, icon)
+        node.dropTarget := dropTarget
         this.nodes[id] := node
         ; 父节点由叶变父（0→1 子）需补展开箭头，整树重建一次；其余增量插入
         parentWasLeaf := (parentID != 0 && this.nodes.Has(parentID) && this.nodes[parentID].children.Length == 0)
@@ -274,7 +276,10 @@ class MacroTreeAdapter {
                 this._UpdateArrow(parentID)
             if (this._IsVisible(node)) {
                 idx := this._FlatIndexOf(id)
-                if (idx >= 0)
+                branch := node.dropTarget ? this._SplitBranchForNode(node) : ""
+                if (IsObject(branch))
+                    this._InsertSplitDropCards(branch, node)
+                else if (idx >= 0)
                     this.ui.Update(this.treeName, "InsertXamlItem", idx "|" this._BuildCardXml(node, this._Depth(node), idx))
                 else
                     this.Render()
@@ -363,6 +368,7 @@ class MacroTreeAdapter {
         if (!this.nodes.Has(id))
             return
         node := this.nodes[id]
+        splitBranch := node.dropTarget ? this._SplitBranchForNode(node) : ""
         ; 先收集可见卡片 id（改模型前），删单个节点时增量移除，避免整树重建
         visibleIds := []
         if (this._IsVisible(node))
@@ -381,7 +387,7 @@ class MacroTreeAdapter {
             if (parentBecomesLeaf && node.parent)
                 this._UpdateArrow(node.parent.id)
             for vid in visibleIds
-                this.ui.Update(this.treeName, "RemoveItem", vid)
+                this.ui.Update(IsObject(splitBranch) ? "SplitItems_" splitBranch.id : this.treeName, "RemoveItem", vid)
         }
     }
 
@@ -435,14 +441,71 @@ class MacroTreeAdapter {
             this.ui.BatchUpdate(chunk)
     }
 
+    ; 分栏中的临时落点直接插入列内，避免重建包含拖拽源的分栏卡片。
+    _SplitBranchForNode(node) {
+        p := node
+        while (IsObject(p.parent)) {
+            owner := p.parent
+            if (this._ShouldUseSplit(owner)) {
+                pair := this._FindTrueFalsePair(owner)
+                if (p == pair.true || p == pair.false)
+                    return p
+            }
+            p := owner
+        }
+        return ""
+    }
+
+    _InsertSplitDropCards(branch, node) {
+        ids := []
+        for child in branch.children
+            this._CollectVisibleIds(child, &ids)
+        for idx, id in ids {
+            if (id == node.id) {
+                xml := this._BuildCardInnerXml(node, this._Depth(node) - this._Depth(branch) - 1, 0, true)
+                xml := '<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Tag="' id '">' xml '</Grid>'
+                this.ui.Update("SplitItems_" branch.id, "InsertXamlItem", (idx - 1) "|" xml)
+                return
+            }
+        }
+    }
+
+    ; 拖拽悬停展开：只插入后代，保留正在捕获鼠标的源行和既有字号。
+    ExpandDropTarget(id) {
+        if (!this.nodes.Has(id) || this.nodes[id].expanded)
+            return
+        node := this.nodes[id]
+        node.expanded := true
+        this._UpdateArrow(id)
+        idx := this._FlatIndexOf(id)
+        if (idx < 0)
+            return
+        branch := this._SplitBranchForNode(node)
+        if (IsObject(branch)) {
+            ids := []
+            for child in node.children
+                this._CollectVisibleIds(child, &ids)
+            for id in ids
+                this._InsertSplitDropCards(branch, this.nodes[id])
+            return
+        }
+        cards := []
+        this._AppendVisibleCards(node, this._Depth(node), &cards, idx)
+        cards.RemoveAt(1)
+        this._BatchPushCards(cards, idx + 1)
+    }
+
     ; 节点落在搜索/如果的真假分栏里时，增删需整段重画
     _AffectsSplit(node) {
+        if (node.dropTarget)
+            return false
         p := IsObject(node) ? node : ""
         while (IsObject(p)) {
             t := this._CleanNodeText(p)
-            if (t == GetLang("真") || t == GetLang("假"))
+            if ((t == GetLang("真") || t == GetLang("假")) && !p.dropTarget
+                && IsObject(p.parent))
                 return true
-            if (IsObject(this._FindTrueFalsePair(p)))
+            if (this._ShouldUseSplit(p))
                 return true
             p := p.parent
         }
@@ -497,7 +560,8 @@ class MacroTreeAdapter {
         if (!IsObject(node))
             return false
         for child in node.children {
-            if (IsObject(this._FindTrueFalsePair(child)))
+            pair := this._FindTrueFalsePair(child)
+            if (IsObject(pair) && !pair.true.dropTarget && !pair.false.dropTarget)
                 return true
             if (this._SubtreeHasTrueFalsePair(child))
                 return true
@@ -505,13 +569,10 @@ class MacroTreeAdapter {
         return false
     }
 
-    ; 仅最内层搜索用左右分栏（如果指令真假不使用单行分栏，保持树形层级展示）；上级一律树形，避免套娃分栏过窄
+    ; 如果与搜索共用左右分栏；仅最内层使用分栏，避免多层嵌套挤窄。
     _ShouldUseSplit(node) {
-        cmd := GetCommandKey(GetCmdOnlyText(this._CleanNodeText(node)))
-        if (cmd == "如果")
-            return false
         pair := this._FindTrueFalsePair(node)
-        if (!IsObject(pair))
+        if (!IsObject(pair) || pair.true.dropTarget || pair.false.dropTarget)
             return false
         return !this._SubtreeHasTrueFalsePair(pair.true) && !this._SubtreeHasTrueFalsePair(pair.false)
     }
@@ -564,14 +625,14 @@ class MacroTreeAdapter {
         return 16
     }
 
-    ; 顶层分栏：左缘对齐一级搜索/如果的图标左边，右缘贴齐内容区
+    ; 分栏左缘对齐搜索/如果图标，右侧保留 8 像素留白。
     _BuildSplitPairXml(pair, flatIdx := 0) {
         inset := this._SplitPairLeftInset(pair)
         view := this._SplitViewMode(pair)
         tag := pair.true.id "+" pair.false.id "+" inset "+" view
         return '<ListBoxItem xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"'
             . ' Tag="' tag '" Background="Transparent" BorderThickness="0" Padding="0" Margin="0" HorizontalContentAlignment="Stretch">'
-            . '<Grid HorizontalAlignment="Stretch" Margin="' inset ',0,0,0">'
+            . '<Grid HorizontalAlignment="Stretch" Margin="' inset ',0,8,0">'
             . this._BuildSplitPairBodyXml(pair, view, flatIdx)
             . '</Grid></ListBoxItem>'
     }
@@ -614,7 +675,7 @@ class MacroTreeAdapter {
     _SplitColumnXml(branchNode, itemsXml, isTrue, rowH, searchId := "", view := "both") {
         bid := IsObject(branchNode) ? branchNode.id : ""
         return '<Grid Name="SplitCol_' bid '" Tag="' bid '" MinHeight="' rowH '" HorizontalAlignment="Stretch">'
-            . '<StackPanel VerticalAlignment="Top" HorizontalAlignment="Stretch">' itemsXml '</StackPanel>'
+            . '<ItemsControl Name="SplitItems_' bid '" VerticalAlignment="Top" HorizontalAlignment="Stretch">' itemsXml '</ItemsControl>'
             . this._SplitBranchBadgeXml(branchNode, isTrue, searchId, view)
             . '</Grid>'
     }
@@ -787,7 +848,7 @@ class MacroTreeAdapter {
             . ' Background="Transparent" BorderThickness="0" Panel.ZIndex="1"'
             . ' HorizontalContentAlignment="Center" VerticalContentAlignment="Center">'
             . '<Button.Template><ControlTemplate TargetType="Button">'
-            . '<Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="3" Width="' w '" Height="' w '">'
+            . '<Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="0" Width="' w '" Height="' w '">'
             . '<TextBlock Name="Arrow_' node.id '_Txt" Text="' glyph '"'
             . ' FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="' fontSz '" FontWeight="Bold"'
             . ' Foreground="{DynamicResource TextMain}" HorizontalAlignment="Center" VerticalAlignment="Center"/>'
@@ -909,7 +970,7 @@ class MacroTreeAdapter {
         xml .= '<Grid Name="Brk_' node.id '" Width="10" Height="12" Margin="0,0,4,0" Visibility="' brkVis '" VerticalAlignment="Center">'
             . '<Ellipse Width="9" Height="9" Fill="#E53935" VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False"/>'
             . '</Grid>'
-        xml .= '<TextBlock Name="Txt_' node.id '" Text="' dispText '" VerticalAlignment="Center" Foreground="{DynamicResource TextMain}" FontSize="' XAMLHost.MacroBodyFontSize() '" FontFamily="' this._JoyListFont() '"/>'
+        xml .= '<TextBlock Name="Txt_' node.id '" Text="' dispText '" VerticalAlignment="Center" Foreground="{DynamicResource TextMain}" FontSize="{Binding FontSize, RelativeSource={RelativeSource AncestorType=ListBox}}" FontFamily="' this._JoyListFont() '"/>'
         xml .= '</StackPanel></Border>'
         return xml
     }

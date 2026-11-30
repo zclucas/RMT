@@ -27,8 +27,8 @@ class MainWin {
         ; _useVirtual 由 BuildAndShow 调用 _InitUseVirtual() 惰性构建
         this._useVirtual := Map()
         this._useVirtualBuilt := false
-        this.aiAssistOpen := false
-        this.sidePanelMode := "逻辑树"
+        this.aiAssistOpen := true
+        this.sidePanelMode := "AI助手"
         this.aiPanelW := this._AiPanelDefaultW()
         this._aiDrag := false
         this._aiDragStartW := 0
@@ -68,7 +68,6 @@ class MainWin {
         this._aiVoice.OnState := ObjBindMethod(this, "_AiOnVoiceState")
         this._aiVoice.OnNotify := ObjBindMethod(this, "_AiOnVoiceNotify")
         this._sideTreeSel := Map()
-        this._dblOpenMacro := Map()  ; 页签 → 双击展开逻辑树的目标宏（再双击同一宏即折叠）
         this._sideTreeCmds := Map()
         this._sideTreeBound := Map()
         this._sideDebugTools := Map()
@@ -126,6 +125,7 @@ class MainWin {
     BuildAndShow(windowPos := unset, maximized := false, initialTab := 0, deferOtherTabs := false) {
         this._EnsureRestartBaseline()
         this._InitUseVirtual()
+        this._RestoreSidePanelMode()
         if (IsSet(MainSoftData) && MainSoftData.HasProp("AiPanelWidth")) {
             savedW := Integer(MainSoftData.AiPanelWidth)
             if (savedW > 0)
@@ -180,7 +180,7 @@ class MainWin {
         ; 当前配置名称：单行居中、非粗体；字号=主题字号；超长由 Viewbox 仅缩小不放大（改 FontSize 会被主题下限钳制）
         curNameBox := leftTop.Add("Viewbox").Margin("0,3,0,2").Stretch("Uniform").StretchDirection("DownOnly").HorizontalAlignment("Stretch")
         curNameBox.Add("TextBlock").Name("TxtCurSetting").Text(MySoftData.CurSettingName).TextAlignment("Center").HorizontalAlignment("Center").VerticalAlignment("Center").TextWrapping("NoWrap")
-        sidebarButton := leftTop.Add("Button").Name("BtnConfig").Uid("gm:Main.Config").Height(32).MinHeight(32).Margin("0,3,0,2").Style("{StaticResource RmtSidebarBtn}")
+        sidebarButton := leftTop.Add("Button").Name("BtnConfig").Height(32).MinHeight(32).Margin("0,3,0,2").Style("{StaticResource RmtSidebarBtn}")
         this._AddSidebarButtonContent(sidebarButton, GetLang("配置管理"), 0xE8B7)
         leftTop.Add("Rectangle").Height(1).Margin("2,6,2,6").Fill("{DynamicResource ControlBorder}").Stretch("Fill")
         ; 全局操作标题 + 右侧展开按钮（控制休眠/暂停/终止所有宏的快捷键提示显隐，默认显示）
@@ -211,27 +211,26 @@ class MainWin {
         this._AddSidebarButtonContent(sidebarButton, GetLang("终止"), 0xE71A)
         leftTop.Add("TextBlock").Name("TxtKillKey").Text(FormatHotkeyDisplay(MainSoftData.KillMacroHotkey)).Opacity("0.65").FontSize(11).Margin("0,0,6,0").HorizontalAlignment("Right").TextAlignment("Right").Foreground("#FFD13438")
 
-        ; 重启、开发入口和文档属于低频操作，统一下沉到底部，避免与运行控制混在一起。
-        leftBottom := left.Add("StackPanel").Grid_Row(1).VerticalAlignment("Bottom")
-        leftBottom.Add("Rectangle").Height(1).Margin("2,4,2,6").Fill("{DynamicResource ControlBorder}").Stretch("Fill")
-        leftBottom.Add("TextBlock").Name("TxtRestartState").Text("").Visibility("Collapsed")
+        ; 重启紧接终止操作，普通态与待重启状态共用同一位置。
+        leftTop.Add("TextBlock").Name("TxtRestartState").Text("").Visibility("Collapsed")
             .FontSize(10).FontWeight("SemiBold").Foreground("#FFF59E0B").Margin("2,0,2,3")
             .HorizontalAlignment("Center").TextAlignment("Center")
-        restartGrid := leftBottom.Add("Grid").Height(32).Margin("0,0,0,2")
+        restartGrid := leftTop.Add("Grid").Height(32).Margin("0,8,0,2")
         sidebarButton := restartGrid.Add("Button").Name("BtnReload").Height(32).MinHeight(32).Style("{StaticResource RmtSidebarBtn}")
         this._AddSidebarButtonContent(sidebarButton, GetLang("重启"), 0xE777)
         restartReadyGrid := restartGrid.Add("Grid").Name("RestartReadyGrid").Visibility("Collapsed")
         sidebarButton := restartReadyGrid.Add("Button").Name("BtnReloadReady").Height(32).MinHeight(32).Style("{StaticResource RmtRestartReadyBtn}")
         this._AddSidebarButtonContent(sidebarButton, GetLang("重启"), 0xE777)
-        if (!A_IsCompiled)
-            leftBottom.Add("Button").Name("BtnGMUI").Content("GM-UI").Height(32).MinHeight(32).Margin("0,0,0,2").Style("{StaticResource RmtSidebarBtn}")
+        ; 开发入口、文档和应用按钮保留在底部。
+        leftBottom := left.Add("StackPanel").Grid_Row(1).VerticalAlignment("Bottom")
+        leftBottom.Add("Rectangle").Height(1).Margin("2,4,2,6").Fill("{DynamicResource ControlBorder}").Stretch("Fill")
         sidebarButton := leftBottom.Add("Button").Name("BtnHelp").Height(32).MinHeight(32).Margin("0,0,0,4").Style("{StaticResource RmtSidebarBtn}")
         this._AddSidebarButtonContent(sidebarButton, GetLang("文档"), 0xE8A5)
         leftBottom.Add("TextBlock").Name("TxtSaveState").Text("").Visibility("Collapsed")
             .FontSize(10).Foreground("{DynamicResource Accent}").Margin("2,0,2,3")
             .HorizontalAlignment("Center").TextAlignment("Center")
         saveGrid := leftBottom.Add("Grid").Height(36)
-        sidebarButton := saveGrid.Add("Button").Name("BtnSave").Uid("gm:Main.Save").Height(36).MinHeight(36).Margin("0").FontWeight("Bold").ToolTip(GetLang("应用并保存待处理的设置"))
+        sidebarButton := saveGrid.Add("Button").Name("BtnSave").Height(36).MinHeight(36).Margin("0").FontWeight("Bold").ToolTip(GetLang("应用并保存待处理的设置"))
         this._AddSidebarButtonContent(sidebarButton, GetLang("应用"), 0xE74E)
         saveGrid.Add("Ellipse").Name("SaveDirtyDot").Width(8).Height(8).Fill("{DynamicResource Accent}")
             .HorizontalAlignment("Right").VerticalAlignment("Top").Margin("0,4,4,0")
@@ -269,6 +268,7 @@ class MainWin {
                 default: tabTitle := GetLang(tableItem.Name)
             }
             tabItem := tab.Add("TabItem").Header(tabTitle)
+            this._AddTabIconTemplate(tabItem, "TabItem.Header", this._MainTabGlyph(tableItem.Symbol))
             ; 首个/末个页签打 Tag，模板按 Tag 适配圆角（首个左圆角、末个右圆角），末个同时隐藏分割线
             if (pos == 1)
                 tabItem.Tag("first")
@@ -287,6 +287,7 @@ class MainWin {
                 ; 取整会让行 Margin(2)/24px 控件在 125% DPI 下按累计偏移不同而 ±1px（展开/折叠/拖拽后
                 ; 行距忽大忽小、侧边框断点、备注底边被吞）。关闭后位置为稳定小数，边框仍清晰。
                 vg.Add("ListBox").Name("FoldList_" idx).Grid_Column(0).SelectionMode("Single").BorderThickness("0").Background("Transparent")
+                    .ScrollViewer_HorizontalScrollBarVisibility("Disabled").HorizontalContentAlignment("Stretch")
                     .Tag(tableItem.Symbol)
                     .Margin("0").UseLayoutRounding("False").SnapsToDevicePixels("True").Panel_ZIndex(1)
                     .VirtualizingPanel_IsVirtualizing("True").VirtualizingPanel_VirtualizationMode("Standard")
@@ -306,7 +307,7 @@ class MainWin {
                     .HorizontalAlignment("Right").VerticalAlignment("Center")
                     .Panel_ZIndex(10)
                     .Style("{StaticResource RmtAiRailBtn}").Margin(this._AiRailMargin())
-                    .Content(Chr(0xE76B)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(12)
+                    .Content(Chr(this.aiAssistOpen ? 0xE76C : 0xE76B)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(12)
                     .ToolTip(GetLang("AI 助手"))
             } else {
                 ; 工具页内容已按固定工作台尺寸排版；保留滚轮滚动能力但不显示无意义的细窄滚动条。
@@ -561,8 +562,6 @@ class MainWin {
         this.ui.OnEvent("BtnKill", "Click", OnKillAllMacro)
         this.ui.OnEvent("BtnReload", "Click", MenuReload)
         this.ui.OnEvent("BtnReloadReady", "Click", MenuReload)
-        if (!A_IsCompiled)
-            this.ui.OnEvent("BtnGMUI", "Click", (*) => this.ui.Update("Window", "GMUIOpen", ""))
         this.ui.OnEvent("BtnHelp", "Click", (*) => OnOpenRmtDoc())
         this.ui.OnEvent("BtnSave", "Click", OnSaveSetting)
         this.ui.OnEvent("StatusDownloads", "Click", ObjBindMethod(this, "_OpenStatusDownloads"))
@@ -610,6 +609,8 @@ class MainWin {
         ; AI 输入框的 OLE 拖放目标需多个页签各两次同步 IPC（实测 350ms）。
         ; 此时首屏已可见，不必阻塞主线程，推迟到窗口出现后执行。
         try SetTimer(ObjBindMethod(this, "_EnableAiInputFileDrop"), -120)
+        if (this.aiAssistOpen && this.sidePanelMode == "AI助手")
+            SetTimer(ObjBindMethod(this, "_EnsureAiSeeded", MainSoftData.TableIndex), -1)
     }
 
     ; AI 输入框：启用文件拖放（EnableDropTarget 含 DragOver，OnEvent Drop  alone 不够）
@@ -794,11 +795,30 @@ class MainWin {
         } else {
             this.RefreshSideTree(idx)
         }
+        if (IsObject(this._vl) && this._useVirtual.Has(idx))
+            this._vl.SetCompact(idx, this.aiAssistOpen)
         if (this.aiAssistOpen) {
-            if (IsObject(this._vl) && this._useVirtual.Has(idx))
-                this._vl.SetCompact(idx, true)
             this._EnsureAiSeeded(idx)
         }
+    }
+
+    _MainTabGlyph(symbol) {
+        static glyphs := Map("Normal", 0xE765, "String", 0xE8D2, "Gesture", 0xE7C9,
+            "Menu", 0xEB05, "UI", 0xE8A7, "Voice", 0xE720, "Timing", 0xE917,
+            "SubMacro", 0xE768, "Replace", 0xE8AB, "Network", 0xE774,
+            "Tool", 0xE90F, "Setting", 0xE713, "Help", 0xE897,
+            "Reward", 0xE8D4, "Thank", 0xE734)
+        return glyphs.Get(symbol, 0xE8A5)
+    }
+
+    ; 保留 Header/Content 的原始文字，图标只负责显示，不影响页签读取和事件。
+    _AddTabIconTemplate(control, property, glyph) {
+        fit := control.Add(property "Template").Add("DataTemplate").Add("Viewbox")
+            .StretchDirection("DownOnly").HorizontalAlignment("Center").VerticalAlignment("Center")
+        label := fit.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center")
+        label.Add("TextBlock").Text(Chr(glyph)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets")
+            .FontSize(14).FontWeight("Normal").Margin("0,0,5,0").VerticalAlignment("Center")
+        label.Add("TextBlock").SetMarkup("Text", "{Binding}").VerticalAlignment("Center")
     }
 
     _AddSidebarButtonContent(button, label, glyph) {

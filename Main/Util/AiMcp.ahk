@@ -16,19 +16,15 @@ class AiMcp {
         this.client := "", this.path := "", this.schemas := Map()
     }
 
-    static Enabled() => MainSoftData.HasOwnProp("AiMcpEnabled") && MainSoftData.AiMcpEnabled
+    static BundledPath() => A_WorkingDir "\Plugins\RMTMcps\RMTMcps.exe"
 
     static Ensure() {
-        if (!this.Enabled())
-            throw Error("MCP当前停用；旧服务暂停期间改用原生指令生成。可在AI设置启用已修复的MCP服务。")
         if (!AiAssist.CanRun())
             throw Error("启动MCP服务需要完全访问权限。")
-        path := MainSoftData.HasOwnProp("AiMcpServerPath") ? MainSoftData.AiMcpServerPath : ""
-        if (Trim(path) == "")
-            path := A_WorkingDir "\Plugins\RMTMcps\RMTMcps.exe"
+        path := this.BundledPath()
         path := AiAssist._ResolveUserPath(path, true)
         if (!FileExist(path) || !RegExMatch(path,"i)\.exe$"))
-            throw Error("MCP服务程序不存在，请在设置中指定可用exe。")
+            throw Error("软件自带MCP服务程序缺失，请修复或重新安装软件包。")
         if (IsObject(this.client) && this.path == path && this.client.Running())
             return
         this.Stop()

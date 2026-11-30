@@ -724,19 +724,6 @@ public partial class AhkWpfEngine
             return;
         }
 
-        if (parts[0] == "Window" && parts[1] == "GMUIConfigure" && parts.Length == 3)
-        {
-            RmtCommonStyles.Configure(win, parts[2]);
-            FillViewboxViewport();
-            return;
-        }
-        if (parts[0] == "Window" && parts[1] == "GMUIOpen")
-        {
-            // Do not open a window inside the synchronous AHK SendMessage call.
-            win.Dispatcher.BeginInvoke(new Action(() => RmtCommonStyles.Open(win)));
-            return;
-        }
-
         // 释放 UI 线程级鼠标捕获。捕获泄漏会让同一引擎里的其它窗口全部收不到点击
         // （表现为窗口关不掉、按钮点不动），拖拽结束/取消时由 AHK 主动补一刀。
         if (parts[0] == "Window" && parts[1] == "ReleaseCapture")
@@ -1264,7 +1251,6 @@ public partial class AhkWpfEngine
                 if (!(synced is System.Windows.Style) && !(synced is FrameworkTemplate))
                     AhkWpfEngine.SetAppResource(parts[1], synced);
             }
-            RmtCommonStyles.ThemeChanged(win, parts[1]);
             if (parts[1] == "WindowBorderBrush" || parts[1] == "ControlBorder" || parts[1] == "GroupStroke"
                 || parts[1] == "BgColor" || parts[1] == "WindowRadius" || parts[1] == "PanelRadius")
             {

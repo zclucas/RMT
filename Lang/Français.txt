@@ -889,6 +889,7 @@ Interception 安装失败，可手动运行 Plugins/AhiDriver/installer/安装�
 菜单宏=Menu radial
 轮盘宏=Menu radial
 界面宏=Macro UI
+浮窗宏=Macros flottantes
 语音宏=Voix
 网络宏=Réseau
 显示页签=Onglets visibles

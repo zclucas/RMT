@@ -267,6 +267,7 @@ class MenuWheelGui {
 
         ; WPF 的尺寸与字号使用 DIP，由窗口 DPI 自动缩放，不能再预乘屏幕倍率。
         radius := Round(radius)
+        this._swipeRadius := radius
         innerR := Round(innerR)
         iconSize := Round(iconSize)
         fontSize := Round(fontSize)
@@ -509,6 +510,9 @@ class MenuWheelGui {
             }
         }
 
+        if (RuntimeChoice.Key("MenuWheelSelectMode", this.selectMode) == "划线选择")
+            this.ui.OnEvent("SwipeLine", "WheelDirection", ObjBindMethod(this, "_OnWheelDirection", this.ui))
+
         this.ui.OnEvent("CenterCircle", "PreviewMouseLeftButtonDown", (*) => this.DoCancel())
 
         ui := this.ui
@@ -550,7 +554,7 @@ class MenuWheelGui {
         }
         ; 光标跟随由引擎处理，与初始状态点合并为一次更新。
         if (RuntimeChoice.Key("MenuWheelSelectMode", this.selectMode) == "划线选择")
-            updates.Push({ControlName: "SwipeLine", PropertyName: "FollowCursor", Value: "1"})
+            updates.Push({ControlName: "SwipeLine", PropertyName: "FollowCursor", Value: "1|" this._swipeRadius "|" this.sectors.Length})
         if (updates.Length)
             ui.BatchUpdate(updates)
     }
@@ -594,6 +598,17 @@ class MenuWheelGui {
         name := this._pendingCallbackName
         this._pendingCallback := ""
         try cb.Call(idx, name)
+    }
+
+    _OnWheelDirection(ui, state, ctrl, event) {
+        ; 旧窗口排队的事件不能选中新打开的轮盘；点击模式不接受方向选择。
+        if (this.ui != ui || !this.isOpen || this.closed
+            || RuntimeChoice.Key("MenuWheelSelectMode", this.selectMode) != "划线选择")
+            return
+        index := IsObject(state) && state.Has("WheelDirection") ? state["WheelDirection"] : ""
+        if (!IsInteger(index) || Integer(index) < 1 || Integer(index) > this.sectors.Length)
+            return
+        this.DoHover(Integer(index))
     }
 
     DoHover(idx, *) {

@@ -1444,7 +1444,7 @@ public partial class AhkWpfEngine
         var child = box == null ? null : box.Child as FrameworkElement;
         if (child == null) return;
         double chromeW, chromeH;
-        RmtCommonStyles.GetWindowChromeInset(win, out chromeW, out chromeH);
+        RmtWindowGeometry.GetWindowChromeInset(win, out chromeW, out chromeH);
         // Width/Height are restore bounds while maximized, not the displayed viewport.
         double width = win.WindowState == WindowState.Maximized && win.ActualWidth > 1
             ? win.ActualWidth : win.Width - chromeW;
@@ -1962,7 +1962,7 @@ public partial class AhkWpfEngine
                     scale = Math.Min(vpW / designW, vpH / designH);
                 else
                 {
-                    scale = _uiScaleReady ? _uiScaleVisual : RmtCommonStyles.WindowContentVisualScale(win);
+                    scale = _uiScaleReady ? _uiScaleVisual : RmtWindowGeometry.WindowContentVisualScale(win);
                     if (!(scale > 0)) scale = 1;
                 }
                 if (scale < 0.2) scale = 0.2;
@@ -1996,9 +1996,9 @@ public partial class AhkWpfEngine
             }
 
             double chromeW, chromeH;
-            RmtCommonStyles.GetWindowChromeInset(win, out chromeW, out chromeH);
-            double scaleN = _uiScaleReady ? _uiScaleVisual : RmtCommonStyles.WindowContentVisualScale(win);
-            RmtCommonStyles.NormalizeWindowContentForResize(win, scaleN,
+            RmtWindowGeometry.GetWindowChromeInset(win, out chromeW, out chromeH);
+            double scaleN = _uiScaleReady ? _uiScaleVisual : RmtWindowGeometry.WindowContentVisualScale(win);
+            RmtWindowGeometry.NormalizeWindowContentForResize(win, scaleN,
                 chromeW, chromeH, preserveAutoHeight: win.SizeToContent == SizeToContent.Height);
         }
         catch { }

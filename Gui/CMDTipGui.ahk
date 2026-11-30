@@ -497,7 +497,7 @@ class CMDTipGui {
             return
 
         this.ui.BeginCollect()
-        ; 先并入建窗期间的更新（配色、GMUIConfigure 等），
+        ; 先并入建窗期间的更新（配色等），
         ; 与下方主题、尺寸同属窗口初始化操作，合并为一次投递。
         try this.ui.FlushQueueNow()
         try XamlWin.QueueTheme(this.ui)

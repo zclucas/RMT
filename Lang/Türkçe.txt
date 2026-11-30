@@ -858,6 +858,7 @@ Interception 安装失败，可手动运行 Plugins/AhiDriver/installer/安装�
 轮盘宏=Çark makrosu
 轮盘=Çark
 界面宏=Arayüz makrosu
+浮窗宏=Kayan makrolar
 语音宏=Ses makrosu
 网络宏=Ağ makrosu
 显示页签=Görünür sekmeler
