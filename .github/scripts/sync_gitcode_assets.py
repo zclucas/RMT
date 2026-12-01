@@ -152,6 +152,33 @@ def sync_metadata():
     return dict(status='passed', repo=REPO, release_order=actual)
 
 
+def retire_preview(tag):
+    # GitCode's public API has no DELETE /releases/{tag}. Removing the tag
+    # retires its Release; restore the exact Git ref to keep the code mirror.
+    root = Path(os.environ.get('RUNNER_TEMP', 'Test/output'))
+    root.mkdir(parents=True, exist_ok=True)
+    ref = 'refs/tags/' + tag
+    with tempfile.TemporaryDirectory(prefix='rmt-retire-', dir=root) as directory:
+        git('init', '--bare', directory)
+        original = git('ls-remote', REMOTE, ref).strip().split()
+        if len(original) != 2 or original[1] != ref:
+            raise ValueError('Missing GitCode tag before retirement: ' + tag)
+        oid = original[0]
+        git('fetch', '--quiet', '--depth=1', '--no-tags', REMOTE, ref + ':' + ref, cwd=directory)
+        if git('rev-parse', ref, cwd=directory).strip() != oid:
+            raise ValueError('GitCode tag changed before retirement: ' + tag)
+        try:
+            git('push', '--quiet', '--force-with-lease=' + ref + ':' + oid,
+                REMOTE, ':' + ref, cwd=directory)
+        finally:
+            current = git('ls-remote', REMOTE, ref).strip().split()
+            if not current:
+                git('push', '--quiet', '--force-with-lease=' + ref + ':',
+                    REMOTE, oid + ':' + ref, cwd=directory)
+            elif current != original:
+                raise ValueError('GitCode tag changed during retirement: ' + tag)
+
+
 def prune_retired_previews(sources):
     """Mirror source preview retirement only after a complete, verified sync."""
     source_tags = {r['tag_name'] for r in sources}
@@ -169,7 +196,7 @@ def prune_retired_previews(sources):
     deleted = []
     for item in candidates:
         tag = item['tag_name']
-        gc('/releases/' + quote(tag, safe=''), method='DELETE')
+        retire_preview(tag)
         if release(tag) is not None:
             raise ValueError('Retired GitCode preview remains: ' + tag)
         deleted.append(tag)
