@@ -151,11 +151,11 @@ PlayMacroIterationCue(tableItem, itemIndex, phase, isFirst, isLast) {
     }
 }
 
-; phase 为开始、结束、终止。未配置独立终止音时沿用结束音。
+; phase 为开始、结束、终止，各自使用独立的内置提示音。
 PlayTipSound(phase) {
     startPath := (IsSet(MainSoftData) && MainSoftData.StartTipAudio != "" && FileExist(MainSoftData.StartTipAudio)) ? MainSoftData.StartTipAudio : StartTipAudio
     endPath := (IsSet(MainSoftData) && MainSoftData.EndTipAudio != "" && FileExist(MainSoftData.EndTipAudio)) ? MainSoftData.EndTipAudio : EndTipAudio
-    stopPath := (IsSet(MainSoftData) && MainSoftData.StopTipAudio != "" && FileExist(MainSoftData.StopTipAudio)) ? MainSoftData.StopTipAudio : endPath
+    stopPath := (IsSet(MainSoftData) && MainSoftData.StopTipAudio != "" && FileExist(MainSoftData.StopTipAudio)) ? MainSoftData.StopTipAudio : ProjectRootDir "\Audio\Stop.wav"
     audioPathMap := Map("开始", startPath, "结束", endPath, "终止", stopPath)
     if (audioPathMap.Has(phase) && FileExist(audioPathMap[phase])) {
         SoundPlay(audioPathMap[phase])

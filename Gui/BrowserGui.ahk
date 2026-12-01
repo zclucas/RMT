@@ -865,12 +865,7 @@ class BrowserGui extends CommentGui {
             return
         picker := BrowserKeyPickerGui()
         text := this.ui.Query("Text")
-        keyArr := []
-        for k in StrSplit(text, ["⎖", ","]) {
-            k := Trim(k)
-            if (k != "")
-                keyArr.Push(k)
-        }
+        keyArr := BrowserInput.ParseKeys(text)
         picker.OwnerHwnd := this.Hwnd()
         id := this.ui.id
         picker.SureBtnAction := (keys) => (IsObject(this.ui) && this.ui.id == id && this._AcceptPickedKeys(keys))

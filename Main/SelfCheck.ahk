@@ -518,6 +518,7 @@ SelfCheckMissingFiles() {
         {path: "Plugins\IbInputSimulator\IbInputSimulator.dll", entry: "IbInputSimulator.dll", bundle: "Input.zip"},
         {path: "Audio\Start.wav", entry: "Start.wav", bundle: "Audio.zip"},
         {path: "Audio\End.wav", entry: "End.wav", bundle: "Audio.zip"},
+        {path: "Audio\Stop.wav", entry: "Stop.wav", bundle: "Audio.zip"},
         {path: "Plugins\ViGEm\ViGEmWrapper.dll", entry: "ViGEmWrapper.dll", bundle: "ViGEm.zip"},
         {path: "Plugins\ViGEm\installer\ViGEmBus.exe", entry: "ViGEmBus.exe", bundle: "ViGEm.zip"},
         {path: xamlDir XAMLHost.GetEngineDllName(), entry: "ahk-xaml.dll", bundle: "Xaml.zip"},

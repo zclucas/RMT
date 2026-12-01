@@ -342,11 +342,8 @@ _ExecuteBrowserAction(tableItem, index, data, actionType, resolve, selType) {
             if (keyStr == "")
                 throw Error("按键不能为空")
             mod := Integer(data.Modifiers)
-            for singleKey in StrSplit(keyStr, ["⎖", ","]) {
-                singleKey := Trim(singleKey)
-                if (singleKey != "")
-                    BrowserUtil.KeyPress(singleKey, mod)
-            }
+            for singleKey in BrowserInput.ParseKeys(keyStr)
+                BrowserUtil.KeyPress(singleKey, mod)
             return keyStr
 
         case "Cookie操作":

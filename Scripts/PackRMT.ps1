@@ -1268,7 +1268,8 @@ function New-RMTAssets {
         )
         "Audio.zip" = @(
             @{ Dest = "Start.wav"; Src = "Audio\Start.wav" },
-            @{ Dest = "End.wav"; Src = "Audio\End.wav" }
+            @{ Dest = "End.wav"; Src = "Audio\End.wav" },
+            @{ Dest = "Stop.wav"; Src = "Audio\Stop.wav" }
         )
         "ViGEm.zip" = @(
             @{ Dest = "ViGEmWrapper.dll"; Src = "Plugins\ViGEm\ViGEmWrapper.dll" },

@@ -314,8 +314,8 @@ class MainConfig {
         this.L2dMascotHotkey := ""      ; 显示/隐藏看板娘快捷键（空=不绑定）
         ; ========== 宏提示音文件 ==========
         this.StartTipAudio := ""        ; 开始提示音文件路径（空=内置 Audio\\Start.wav）
-        this.EndTipAudio := ""          ; 结束/终止提示音文件路径（空=内置 Audio\\End.wav）
-        this.StopTipAudio := ""         ; 终止提示音文件路径（默认沿用结束提示音）
+        this.EndTipAudio := ""          ; 结束提示音文件路径（空=内置 Audio\\End.wav）
+        this.StopTipAudio := ""         ; 终止提示音文件路径（空=内置 Audio\\Stop.wav）
 
         ; ========== 变量监视器 ==========
         this.VarListenTop := true       ; 变量监视器窗口是否置顶（默认置顶）

@@ -5,6 +5,15 @@ ReadMacroTotalCount(file, fallback := 0) {
     return fallback
 }
 
+NormalizeStopTipAudio(path, rootDir) {
+    rootDir := RTrim(rootDir, "\/")
+    normalized := StrReplace(path, "/", "\")
+    ; 旧版内置终止音复用 End.wav，升级为独立提示音；保留自定义文件。
+    return path == "" || StrCompare(normalized, rootDir "\Audio\End.wav", false) == 0
+        || StrCompare(normalized, "Audio\End.wav", false) == 0
+        ? rootDir "\Audio\Stop.wav" : path
+}
+
 LoadMainSetting() {
     global MainSoftData, MySoftData
     global SettingSection := "UserSettings"
@@ -212,7 +221,7 @@ LoadMainSetting() {
         MainSoftData.CMDLogAutoClear := 2
     MainSoftData.StartTipAudio := CfgRead(SettingFile, SettingSection, "StartTipAudio", A_WorkingDir "\Audio\Start.wav")
     MainSoftData.EndTipAudio := CfgRead(SettingFile, SettingSection, "EndTipAudio", A_WorkingDir "\Audio\End.wav")
-    MainSoftData.StopTipAudio := CfgRead(SettingFile, SettingSection, "StopTipAudio", MainSoftData.EndTipAudio)
+    MainSoftData.StopTipAudio := NormalizeStopTipAudio(CfgRead(SettingFile, SettingSection, "StopTipAudio", ""), A_WorkingDir)
     MainSoftData.VarListenTop := CfgRead(SettingFile, SettingSection, "VarListenTop", 1)
     MainSoftData.VarListenWidth := CfgRead(SettingFile, SettingSection, "VarListenWidth", 400)
     MainSoftData.VarListenHeight := CfgRead(SettingFile, SettingSection, "VarListenHeight", 420)
@@ -265,7 +274,8 @@ InitDataFilePaths(rootDir) {
     global ProjectRootDir := ResolvePathNoDotDot(rootDir)
     global StartTipAudio := (MainSoftData.StartTipAudio != "" && FileExist(MainSoftData.StartTipAudio)) ? MainSoftData.StartTipAudio : ProjectRootDir "\Audio\Start.wav"
     global EndTipAudio := (MainSoftData.EndTipAudio != "" && FileExist(MainSoftData.EndTipAudio)) ? MainSoftData.EndTipAudio : ProjectRootDir "\Audio\End.wav"
-    global StopTipAudio := (MainSoftData.StopTipAudio != "" && FileExist(MainSoftData.StopTipAudio)) ? MainSoftData.StopTipAudio : EndTipAudio
+    stopPath := NormalizeStopTipAudio(MainSoftData.StopTipAudio, ProjectRootDir)
+    global StopTipAudio := FileExist(stopPath) ? stopPath : ProjectRootDir "\Audio\Stop.wav"
     global ViGEmDllPath := ProjectRootDir "\Plugins\ViGEm\ViGEmWrapper.dll"
     global AHIDllDir := ProjectRootDir "\Plugins\AhiDriver"
     global AHIPluginDir := ProjectRootDir "\Plugins\AhiDriver\installer"

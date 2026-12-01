@@ -201,7 +201,7 @@ class BrowserKeyPickerGui {
         for key, name in this.ConMap
             this._SetKeyBtnState(name, false)
 
-        rawKeys := initialKeys is Array ? initialKeys : StrSplit(initialKeys, ["⎖", ","])
+        rawKeys := initialKeys is Array ? initialKeys : BrowserInput.ParseKeys(initialKeys)
         for val in rawKeys {
             val := Trim(val)
             if (val == "")

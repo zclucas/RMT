@@ -1382,7 +1382,47 @@ BROWSER_API int Browser_Evaluate(const char* script, char* outResult, int maxLen
             return -6;
         }
 
-        std::string resStr = g_activePage->evalString(script);
+        const int timeout = timeoutMs > 0 ? timeoutMs : 5000;
+        cdp::JsonObject params;
+        params["expression"] = std::string(script);
+        params["returnByValue"] = true;
+        params["timeout"] = timeout;
+        auto response = g_activePage->client().connection().sendCommandSync(
+            "Runtime.evaluate", cdp::JsonValue(params), timeout);
+        if (response.hasError) {
+            const auto& message = response.errorMessage;
+            const bool timedOut = message.find("terminated") != std::string::npos
+                || message.find("Timeout") != std::string::npos || message.find("timeout") != std::string::npos;
+            SetLastError(timedOut ? "Timeout executing JavaScript: " + message : message, timedOut ? -2 : -3);
+            return timedOut ? -2 : -3;
+        }
+        if (const auto* details = response.result.find("exceptionDetails")) {
+            std::string message = "JavaScript execution failed";
+            if (const auto* exception = details->find("exception")) {
+                if (const auto* description = exception->find("description"); description && description->isString())
+                    message = description->asString();
+            } else if (const auto* text = details->find("text"); text && text->isString()) {
+                message = text->asString();
+            }
+            SetLastError("JavaScript error: " + message, -3);
+            return -3;
+        }
+        const auto* result = response.result.find("result");
+        if (!result) {
+            SetLastError("JavaScript evaluation returned no result", -3);
+            return -3;
+        }
+        std::string resStr = "null";
+        if (const auto* value = result->find("value")) {
+            if (value->isString()) resStr = value->asString();
+            else if (value->isNumber()) {
+                const double number = value->getNumber();
+                resStr = number == static_cast<int64_t>(number)
+                    ? std::to_string(static_cast<int64_t>(number)) : std::to_string(number);
+            } else resStr = value->serialize();
+        } else if (const auto* description = result->find("description"); description && description->isString()) {
+            resStr = description->asString();
+        }
         CopyToOut(resStr, outResult, maxLen);
         SetLastError("", 0);
         return 0;

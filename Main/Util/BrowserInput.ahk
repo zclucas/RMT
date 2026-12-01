@@ -4,6 +4,18 @@
 class BrowserInput {
     static Held := Map()
 
+    static ParseKeys(text) {
+        ; 新选择器用 ⎖ 分隔，逗号本身也是可选按键；兼容旧逗号分隔配置。
+        keys := []
+        delimiter := InStr(text, "⎖") || Trim(text) == "," ? "⎖" : ","
+        for key in StrSplit(text, delimiter) {
+            key := Trim(key)
+            if (key != "")
+                keys.Push(key)
+        }
+        return keys
+    }
+
     static Number(value) {
         if (!IsNumber(Trim(String(value))))
             throw ValueError(GetLang("坐标和偏移值必须为数值。"))
@@ -60,7 +72,7 @@ class BrowserInput {
     }
 
     static Key(key, pressed, modifiers := 0) {
-        aliases := Map("ArrowUp", "Up", "ArrowDown", "Down", "ArrowLeft", "Left", "ArrowRight", "Right", "ControlLeft", "LCtrl", "ControlRight", "RCtrl", "ShiftLeft", "LShift", "ShiftRight", "RShift", "AltLeft", "LAlt", "AltRight", "RAlt", "MetaLeft", "LWin", "MetaRight", "RWin", "NumpadEnter", "Enter", "NumpadDivide", "NumpadDiv", "NumpadMultiply", "NumpadMult", "NumpadSubtract", "NumpadSub", "NumpadDecimal", "NumpadDot", "Space", "Space")
+        aliases := Map("PageUp", "PgUp", "PageDown", "PgDn", "ArrowUp", "Up", "ArrowDown", "Down", "ArrowLeft", "Left", "ArrowRight", "Right", "ControlLeft", "LCtrl", "ControlRight", "RCtrl", "ShiftLeft", "LShift", "ShiftRight", "RShift", "AltLeft", "LAlt", "AltRight", "RAlt", "MetaLeft", "LWin", "MetaRight", "RWin", "NumpadEnter", "Enter", "NumpadDivide", "NumpadDiv", "NumpadMultiply", "NumpadMult", "NumpadSubtract", "NumpadSub", "NumpadDecimal", "NumpadDot", "Space", "Space")
         tab := BrowserUtil.GetActiveTabId()
         held := this.Held.Has(tab) ? this.Held[tab] : Map()
         for _, flag in held
@@ -80,6 +92,12 @@ class BrowserInput {
             location := 3
             names := Map("NumpadEnter", "Enter", "NumpadAdd", "+", "NumpadSubtract", "-", "NumpadMultiply", "*", "NumpadDivide", "/", "NumpadDecimal", ".")
             domKey := names.Get(key, SubStr(key, 7))
+        }
+        if ((modifiers & 8) && StrLen(key) == 1) {
+            unshifted := "1234567890-=[]\;',./" Chr(96)
+            shifted := '!@#$%^&*()_+{}|:"<>?~'
+            if (position := InStr(unshifted, key, true))
+                domKey := SubStr(shifted, position, 1)
         }
         vk := GetKeyVK(ahkKey)
         if (!vk)
@@ -192,12 +210,7 @@ class BrowserInput {
             args := JSON.stringify([start["x"], start["y"]], 0)
             BrowserUtil.Evaluate("(([x,y])=>{ const hit=document.elementFromPoint(x,y); const el=hit?.closest('input,textarea,select,button,a,[tabindex],[contenteditable]')||hit; if(el)el.focus(); }) (" args ")")
         }
-        keys := []
-        for key in StrSplit(resolve(data.Text), ["⎖", ","]) {
-            key := Trim(key)
-            if (key != "")
-                keys.Push(key)
-        }
+        keys := this.ParseKeys(resolve(data.Text))
         if (!keys.Length)
             throw ValueError(GetLang("按键不能为空。"))
         if (action == "按键点击") {
