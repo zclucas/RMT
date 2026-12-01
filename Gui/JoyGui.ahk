@@ -385,27 +385,39 @@ class JoyGui {
     }
 
     _PlaceDpad(cx, cy) {
+        global MainSoftData
         ff := this._FluentFont()
-        size := 68, th := 24, well := 82
         bg := "{DynamicResource DropdownBg}"
         fg := "{DynamicResource TextMain}"
         bd := "{DynamicResource ControlBorder}"
-        this._pad.Add("Ellipse").Width(String(well)).Height(String(well))
-            .Fill("{DynamicResource ControlBg}").Stroke(bd).StrokeThickness("1.5")
-            .SetProp("Canvas.Left", String(cx - well / 2)).SetProp("Canvas.Top", String(cy - well / 2))
-            .IsHitTestVisible("False")
-        this._pad.Add("Border").Width(String(th)).Height(String(size)).CornerRadius(String(Integer(th / 2)))
-            .Background(bg).BorderBrush(bd).BorderThickness("1.5")
-            .SetProp("Canvas.Left", String(cx - th / 2)).SetProp("Canvas.Top", String(cy - size / 2)).IsHitTestVisible("False")
-        this._pad.Add("Border").Width(String(size)).Height(String(th)).CornerRadius(String(Integer(th / 2)))
-            .Background(bg).BorderBrush(bd).BorderThickness("1.5")
-            .SetProp("Canvas.Left", String(cx - size / 2)).SetProp("Canvas.Top", String(cy - th / 2)).IsHitTestVisible("False")
-        arm := 22
-        this._PlacePadBtn("DpadUp", Chr(0xE70E), cx - 11, cy - size / 2 + 2, 22, arm, bg, fg, 8, "#00FFFFFF", 11, ff, GetLang("上"))
-        this._PlacePadBtn("DpadDown", Chr(0xE70D), cx - 11, cy + size / 2 - arm - 2, 22, arm, bg, fg, 8, "#00FFFFFF", 11, ff, GetLang("下"))
-        this._PlacePadBtn("DpadLeft", Chr(0xE76B), cx - size / 2 + 2, cy - 11, arm, 22, bg, fg, 8, "#00FFFFFF", 11, ff, GetLang("左"))
-        this._PlacePadBtn("DpadRight", Chr(0xE76C), cx + size / 2 - arm - 2, cy - 11, arm, 22, bg, fg, 8, "#00FFFFFF", 11, ff, GetLang("右"))
-        this._PlacePadBtn("DpadNone", "", cx - 9, cy - 9, 18, 18, "{DynamicResource ControlBg}", fg, 9, bd, 10, "", GetLang("无方向"))
+        isPs5 := (IsSet(MainSoftData) && MainSoftData.TriggerJoyType == "PS5")
+        if (isPs5) {
+            btn := 24, d := 23
+            half := btn / 2
+            this._PlacePadBtn("DpadUp", Chr(0xE70E), cx - half, cy - d - half, btn, btn, bg, fg, 6, bd, 11, ff, GetLang("上"))
+            this._PlacePadBtn("DpadDown", Chr(0xE70D), cx - half, cy + d - half, btn, btn, bg, fg, 6, bd, 11, ff, GetLang("下"))
+            this._PlacePadBtn("DpadLeft", Chr(0xE76B), cx - d - half, cy - half, btn, btn, bg, fg, 6, bd, 11, ff, GetLang("左"))
+            this._PlacePadBtn("DpadRight", Chr(0xE76C), cx + d - half, cy - half, btn, btn, bg, fg, 6, bd, 11, ff, GetLang("右"))
+            this._PlacePadBtn("DpadNone", "", cx - 8, cy - 8, 16, 16, "{DynamicResource ControlBg}", fg, 8, bd, 10, "", GetLang("无方向"))
+        } else {
+            size := 68, th := 24, well := 82
+            this._pad.Add("Ellipse").Width(String(well)).Height(String(well))
+                .Fill("{DynamicResource ControlBg}").Stroke(bd).StrokeThickness("1.5")
+                .SetProp("Canvas.Left", String(cx - well / 2)).SetProp("Canvas.Top", String(cy - well / 2))
+                .IsHitTestVisible("False")
+            this._pad.Add("Border").Width(String(th)).Height(String(size)).CornerRadius(String(Integer(th / 2)))
+                .Background(bg).BorderBrush(bd).BorderThickness("1.5")
+                .SetProp("Canvas.Left", String(cx - th / 2)).SetProp("Canvas.Top", String(cy - size / 2)).IsHitTestVisible("False")
+            this._pad.Add("Border").Width(String(size)).Height(String(th)).CornerRadius(String(Integer(th / 2)))
+                .Background(bg).BorderBrush(bd).BorderThickness("1.5")
+                .SetProp("Canvas.Left", String(cx - size / 2)).SetProp("Canvas.Top", String(cy - th / 2)).IsHitTestVisible("False")
+            arm := 22
+            this._PlacePadBtn("DpadUp", Chr(0xE70E), cx - 11, cy - size / 2 + 2, 22, arm, bg, fg, 8, "#00FFFFFF", 11, ff, GetLang("上"))
+            this._PlacePadBtn("DpadDown", Chr(0xE70D), cx - 11, cy + size / 2 - arm - 2, 22, arm, bg, fg, 8, "#00FFFFFF", 11, ff, GetLang("下"))
+            this._PlacePadBtn("DpadLeft", Chr(0xE76B), cx - size / 2 + 2, cy - 11, arm, 22, bg, fg, 8, "#00FFFFFF", 11, ff, GetLang("左"))
+            this._PlacePadBtn("DpadRight", Chr(0xE76C), cx + size / 2 - arm - 2, cy - 11, arm, 22, bg, fg, 8, "#00FFFFFF", 11, ff, GetLang("右"))
+            this._PlacePadBtn("DpadNone", "", cx - 9, cy - 9, 18, 18, "{DynamicResource ControlBg}", fg, 9, bd, 10, "", GetLang("无方向"))
+        }
         this._btnKeyMap["Pad_DpadUp"] := "上"
         this._btnKeyMap["Pad_DpadDown"] := "下"
         this._btnKeyMap["Pad_DpadLeft"] := "左"
@@ -419,11 +431,13 @@ class JoyGui {
         wellC := "{DynamicResource ControlBg}"
         fg := "{DynamicResource TextMain}"
         bd := "{DynamicResource ControlBorder}"
-        this._pad.Add("Ellipse").Width(String(well)).Height(String(well)).Fill(wellC).Stroke(bd).StrokeThickness("1.5")
-            .SetProp("Canvas.Left", String(cx - well / 2)).SetProp("Canvas.Top", String(cy - well / 2))
-            .IsHitTestVisible("False")
         half := btn / 2
         isPs5 := (IsSet(MainSoftData) && MainSoftData.TriggerJoyType == "PS5")
+        if (!isPs5) {
+            this._pad.Add("Ellipse").Width(String(well)).Height(String(well)).Fill(wellC).Stroke(bd).StrokeThickness("1.5")
+                .SetProp("Canvas.Left", String(cx - well / 2)).SetProp("Canvas.Top", String(cy - well / 2))
+                .IsHitTestVisible("False")
+        }
         if (isPs5) {
             ff := this._FluentFont()
             this._PlacePs5Triangle(cx - half, cy - d - half, btn, wellC, fg, bd)
@@ -439,7 +453,16 @@ class JoyGui {
     }
 
     _BuildPad() {
-        global MySoftData, MainSoftData
+        global MainSoftData
+        isPs5 := (IsSet(MainSoftData) && MainSoftData.TriggerJoyType == "PS5")
+        if (isPs5)
+            this._BuildPs5Pad()
+        else
+            this._BuildXboxPad()
+    }
+
+    _BuildXboxPad() {
+        global MySoftData
         shell := "{DynamicResource DropdownBg}"
         well := "{DynamicResource ControlBg}"
         bd := "{DynamicResource ControlBorder}"
@@ -462,27 +485,63 @@ class JoyGui {
         topY := 142
         lowY := 238
         stick := 76
-        isPs5 := (IsSet(MainSoftData) && MainSoftData.TriggerJoyType == "PS5")
-        if (isPs5) {
-            this._PlaceDpad(198, topY)
-            this._PlaceAbxy(442, topY)
-        } else {
-            this._PlaceStick("AxisLS", 198 - stick / 2, topY - stick / 2, stick, 42)
-            this._PlaceAbxy(442, topY)
-        }
-
+        this._PlaceStick("AxisLS", 198 - stick / 2, topY - stick / 2, stick, 42)
+        this._PlaceAbxy(442, topY)
         this._PlaceIconBtn("Home", Chr(0xE80F), MySoftData.GetJoyDisplayName("JoyHome"), 306, 126, 28, 13, true)
         this._PlaceRectIconBtn("Back", Chr(0x2B8C), MySoftData.GetJoyDisplayName("JoyBack"), 255, 170, 38, 22, 12, "Segoe UI Symbol, Segoe UI")
         this._PlaceRectIconBtn("Pad", Chr(0xE74A), MySoftData.GetJoyDisplayName("JoyPad"), 301, 170)
         this._PlaceRectIconBtn("Start", Chr(0xE700), MySoftData.GetJoyDisplayName("JoyStart"), 347, 170)
+        this._PlaceDpad(238, lowY)
+        this._PlaceStick("AxisRS", 402 - stick / 2, lowY - stick / 2, stick, 42)
+    }
 
-        if (isPs5) {
-            this._PlaceStick("AxisLS", 238 - stick / 2, lowY - stick / 2, stick, 42)
-            this._PlaceStick("AxisRS", 402 - stick / 2, lowY - stick / 2, stick, 42)
-        } else {
-            this._PlaceDpad(238, lowY)
-            this._PlaceStick("AxisRS", 402 - stick / 2, lowY - stick / 2, stick, 42)
+    _BuildPs5Pad() {
+        global MySoftData
+        shell := "{DynamicResource DropdownBg}"
+        well := "{DynamicResource ControlBg}"
+        bd := "{DynamicResource ControlBorder}"
+        fg := "{DynamicResource TextMain}"
+
+        bodyData := "M 184,82 Q 320,70 456,82 C 504,88 532,162 544,242 C 552,296 544,334 522,354 C 506,364 486,364 472,350 C 454,322 436,282 418,274 L 222,274 C 204,282 186,322 168,350 C 154,364 134,364 118,354 C 96,334 88,296 96,242 C 108,162 136,88 184,82 Z"
+        this._pad.Add("Path").Data(bodyData).Fill(shell).Stroke(bd).StrokeThickness("1.6")
+            .SetProp("StrokeLineJoin", "Round").SetProp("Panel.ZIndex", "0").IsHitTestVisible("False")
+        ; DualSense 标志性双色领口分割线：从触控板底角向外斜下至握把内侧，再沿握把内缘延伸至底部
+        this._pad.Add("Path").Data("M 244,160 L 184,226 C 170,248 160,296 156,356").Stroke(bd).StrokeThickness("1.4")
+            .Fill("#00FFFFFF").SetProp("StrokeStartLineCap", "Round").SetProp("StrokeEndLineCap", "Round")
+            .SetProp("Panel.ZIndex", "1").IsHitTestVisible("False")
+        this._pad.Add("Path").Data("M 396,160 L 456,226 C 470,248 480,296 484,356").Stroke(bd).StrokeThickness("1.4")
+            .Fill("#00FFFFFF").SetProp("StrokeStartLineCap", "Round").SetProp("StrokeEndLineCap", "Round")
+            .SetProp("Panel.ZIndex", "1").IsHitTestVisible("False")
+
+        this._PlaceLtRt(190, 34, 32, 32)
+        this._PlacePadBtn("LB", MySoftData.GetJoyDisplayName("JoyLB"), 178, 66, 56, 14, well, fg, 7, bd, 10)
+        this._PlacePadBtn("RB", MySoftData.GetJoyDisplayName("JoyRB"), 406, 66, 56, 14, well, fg, 7, bd, 10)
+
+        topY := 142
+        lowY := 238
+        stick := 76
+        this._PlaceDpad(198, topY)
+        this._PlaceAbxy(442, topY)
+        ; DualSense 中央布局：顶部大触控板、两侧 Create/Options 竖条、扬声器孔、PS Home 圆键、静音指示
+        this._PlaceRectIconBtn("Pad", Chr(0xE74A), MySoftData.GetJoyDisplayName("JoyPad"), 244, 78, 152, 82, 12)
+        this._PlaceRectIconBtn("Back", Chr(0x2B8C), MySoftData.GetJoyDisplayName("JoyBack"), 218, 92, 14, 22, 7, "Segoe UI Symbol, Segoe UI")
+        this._PlaceRectIconBtn("Start", Chr(0xE700), MySoftData.GetJoyDisplayName("JoyStart"), 408, 92, 14, 22, 7)
+        Loop 6 {
+            dx := 305 + (A_Index - 1) * 6
+            this._pad.Add("Ellipse").Width("2.4").Height("2.4").Fill(bd)
+                .SetProp("Canvas.Left", String(dx)).SetProp("Canvas.Top", "182").IsHitTestVisible("False")
         }
+        Loop 5 {
+            dx := 308 + (A_Index - 1) * 6
+            this._pad.Add("Ellipse").Width("2.4").Height("2.4").Fill(bd)
+                .SetProp("Canvas.Left", String(dx)).SetProp("Canvas.Top", "189").IsHitTestVisible("False")
+        }
+        this._PlaceIconBtn("Home", Chr(0xE80F), MySoftData.GetJoyDisplayName("JoyHome"), 306, 202, 28, 14, true)
+        this._pad.Add("Border").Width("16").Height("6").CornerRadius("3")
+            .Background("#00FFFFFF").BorderBrush(bd).BorderThickness("1.2")
+            .SetProp("Canvas.Left", "312").SetProp("Canvas.Top", "242").IsHitTestVisible("False")
+        this._PlaceStick("AxisLS", 238 - stick / 2, lowY - stick / 2, stick, 42)
+        this._PlaceStick("AxisRS", 402 - stick / 2, lowY - stick / 2, stick, 42)
     }
 
     _LtRtAsButton() {
