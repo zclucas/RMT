@@ -4,20 +4,20 @@ class TimingScheduler {
 
     __New(tableID) {
         this.tableID := tableID
-        this.heap := MinHeap()
+        ; MinHeap 不認識事件欄位，由呼叫端提供排序規則。
+        this.heap := MinHeap((a, b) => a.time < b.time)
         this.timerFunc := ObjBindMethod(this, "OnTimer")
-        this.endCheckTimerFunc := ObjBindMethod(this, "OnEndCheck")
         this._durationDeadlines := Map()
-        this._durationTimerFunc := ObjBindMethod(this, "_OnDurationFire")
+        this._durationGenerations := Map()
+        this._endGeneration := 0
         this.running := false
-        ; §17 热重载订阅：定时表配置变更（宏/模块禁用、定时参数、宏内容）→ 空闲时重建调度堆，
-        ; 使禁用/启用/改定时保存选「否」后立即生效（不再只靠重启时 Rebuild）
+
+        ; 定時表配置變更 → 重建調度堆
         global MyHotReloadBus
         if (IsSet(MyHotReloadBus) && IsObject(MyHotReloadBus))
             MyHotReloadBus.Subscribe(ObjBindMethod(this, "OnConfigChanged"), (t) => this._IsTimingTable(t))
     }
 
-    ; 订阅过滤器：仅关心定时表（t 为 TableInfo 索引；Publish(0,0) 整表变更由总线直通 handler）
     _IsTimingTable(t) {
         global MySoftData
         if (!IsObject(MySoftData) || !MySoftData.HasProp("TableInfo"))
@@ -27,12 +27,10 @@ class TimingScheduler {
         return MySoftData.TableInfo[t].Symbol == "Timing"
     }
 
-    ; §17 热重载回调：重建调度堆（禁用条目移除、启用条目加入、定时参数按新配置重排）
     OnConfigChanged(tableIndex, itemIndex) {
         this.Rebuild()
     }
 
-    ; 表 ID 可能为 ""（include 阶段 TableInfo 未填充）；启动时解析一次
     _ResolveTableID() {
         if (this.tableID == "") {
             t := GetTableBySymbol("Timing")
@@ -50,14 +48,11 @@ class TimingScheduler {
     Start() {
         if (this.running)
             return
-
         tableItem := this._GetTable()
         if (!tableItem)
             return
         HandleOnSoftStart(tableItem, this)
-
         this.running := true
-
         this.Rebuild()
     }
 
@@ -65,6 +60,7 @@ class TimingScheduler {
         this.running := false
         this.StopTimers()
         this.heap.Clear()
+        this._endGeneration++
     }
 
     Suspend() {
@@ -79,89 +75,82 @@ class TimingScheduler {
             return
         this.running := true
         this.ScheduleNext()
-        this.ScheduleEndCheck()
     }
 
+    ; 整個排程器只管理一個 Windows Timer。
     StopTimers() {
         SetTimer(this.timerFunc, 0)
-        SetTimer(this.endCheckTimerFunc, 0)
     }
 
     Rebuild() {
         this.StopTimers()
         this.heap.Clear()
+        this._endGeneration++
 
         tableItem := this._GetTable()
         if (!tableItem)
             return
-        now := UnixNow()
 
+        now := UnixNow()
         for index, item in tableItem.Items {
             if (!TimingCheckItemIfValid(tableItem, index))
                 continue
-
             Data := GetMacroCMDData(item.TimingSerial)
-
             nextTime := CalculateNextStamp(Data, now)
             if (nextTime)
-                this.heap.Push({ time: nextTime, index: index })
+                this.heap.Push({ time: nextTime, kind: "trigger", index: index })
         }
 
-        this.ScheduleNext()
+        ; Rebuild 不丟失仍有效的固定時長截止時間。
+        for id, deadline in this._durationDeadlines {
+            generation := this._durationGenerations.Has(id) ? this._durationGenerations[id] : 0
+            this.heap.Push({ time: deadline, kind: "duration", itemID: id, generation: generation })
+        }
+
         this.ScheduleEndCheck()
+        this.ScheduleNext()
     }
 
     ScheduleNext() {
-        if (!this.running || this.heap.IsEmpty())
-            return
-
-        next := this.heap.Peek()
-        delay := next.time - UnixNow()
-        this.SetOneShotTimer(this.timerFunc, delay)
-    }
-
-    ScheduleEndCheck() {
-        if (!this.running) {
-            SetTimer(this.endCheckTimerFunc, 0)
+        if (!this.running || this.heap.IsEmpty()) {
+            SetTimer(this.timerFunc, 0)
             return
         }
+        next := this.heap.Peek()
+        this.SetOneShotTimer(this.timerFunc, next.time - UnixNow())
+    }
 
+    ; 將下一個 EndStamp 也作為一般事件放入同一個 MinHeap。
+    ScheduleEndCheck() {
+        this._endGeneration++
+        if (!this.running)
+            return
         tableItem := this._GetTable()
         if (!tableItem)
             return
+
         now := UnixNow()
         nextEnd := 0
-
         for index, item in tableItem.Items {
-            if (!TimingCheckItemIfValid(tableItem, index))
+            if (!TimingCheckItemIfValid(tableItem, index) || item.ColorState == 3)
                 continue
-
-            if (item.ColorState == 3)
-                continue
-
             Data := GetMacroCMDData(item.TimingSerial)
-            if (!Data.HasOwnProp("EndStamp") || !Data.EndStamp)
+            if (!Data.HasOwnProp("EndStamp") || !Data.EndStamp || Data.EndStamp <= now)
                 continue
-
             if (!nextEnd || Data.EndStamp < nextEnd)
                 nextEnd := Data.EndStamp
         }
 
-        if (!nextEnd) {
-            SetTimer(this.endCheckTimerFunc, 0)
-            return
+        if (nextEnd) {
+            this.heap.Push({ time: nextEnd, kind: "end", generation: this._endGeneration })
         }
-
-        delay := nextEnd - now
-        this.SetOneShotTimer(this.endCheckTimerFunc, delay)
     }
 
     SetOneShotTimer(timerFunc, delayMs) {
         if (delayMs < 1)
             delayMs := 1
         else if (delayMs > 2147483647)
-            delayMs := 2147483647 ; SetTimer 可用的最大毫秒數上限
-
+            delayMs := 2147483647
         SetTimer(timerFunc, -delayMs)
     }
 
@@ -169,83 +158,73 @@ class TimingScheduler {
         if (!this.running)
             return
 
-        tableItem := this._GetTable()
-        if (!tableItem)
-            return
         now := UnixNow()
-
         while (!this.heap.IsEmpty()) {
-            next := this.heap.Peek()
-            if (next.time > now)
+            event := this.heap.Peek()
+            if (event.time > now)
                 break
+            event := this.heap.Pop()
 
-            item := this.heap.Pop()
-            index := item.index
-            itemObj := tableItem.Items[index]
-            if (!itemObj)
-                continue
-
-            ; §17 触发前实时复查：热重载/编辑后残留的排程条目（条目或所属模块被禁用、宏内容被清空）
-            ; 不再触发也不再续排，自然从堆中排空（配合总线订阅 Rebuild 双保险）
-            if (!TimingCheckItemIfValid(tableItem, index))
-                continue
-
-            Data := GetMacroCMDData(itemObj.TimingSerial)
-
-            if (Data.HasOwnProp("EndStamp") && Data.EndStamp && now >= Data.EndStamp)
-                continue
-
-            shouldTrigger := true
-
-            if ((frontInfo := GetItemModuleWindowBinding(tableItem, index)) != "") {
-                if (!MyMouseInfo.CheckIfMatch(frontInfo, true))
-                    shouldTrigger := false
+            switch event.kind {
+                case "trigger":
+                    this._ProcessTrigger(event, now)
+                case "end":
+                    if (event.generation == this._endGeneration)
+                        this._ProcessEndCheck(now)
+                case "duration":
+                    this._ProcessDuration(event, now)
             }
-
-            if (shouldTrigger) {
-                TriggerMacroHandler(tableItem, index, "定时")
-                ; 时长只约束这一次运行。周期的下一次触发点照常计算，触发时再重新计时。
-                this._ArmTaskDuration(tableItem, index, Data)
-            }
-
-            nextTime := CalculateNextStamp(Data, item.time)
-            if (nextTime)
-                this.heap.Push({ time: nextTime, index: index })
         }
-
         this.ScheduleNext()
     }
 
-    OnEndCheck() {
-        if (!this.running)
-            return
-
+    _ProcessTrigger(event, now) {
         tableItem := this._GetTable()
         if (!tableItem)
             return
-        now := UnixNow()
+        index := event.index
+        itemObj := tableItem.Items[index]
+        if (!itemObj || !TimingCheckItemIfValid(tableItem, index))
+            return
 
+        Data := GetMacroCMDData(itemObj.TimingSerial)
+        if (Data.HasOwnProp("EndStamp") && Data.EndStamp && now >= Data.EndStamp)
+            return
+
+        shouldTrigger := true
+        if ((frontInfo := GetItemModuleWindowBinding(tableItem, index)) != "") {
+            if (!MyMouseInfo.CheckIfMatch(frontInfo, true))
+                shouldTrigger := false
+        }
+
+        if (shouldTrigger) {
+            TriggerMacroHandler(tableItem, index, "定时")
+            ; 時長只約束這一次運行，不改週期堆中的下一次觸發點。
+            this._ArmTaskDuration(tableItem, index, Data)
+        }
+
+        nextTime := CalculateNextStamp(Data, event.time)
+        if (nextTime)
+            this.heap.Push({ time: nextTime, kind: "trigger", index: index })
+    }
+
+    _ProcessEndCheck(now) {
+        tableItem := this._GetTable()
+        if (!tableItem)
+            return
         for index, item in tableItem.Items {
-            if (!TimingCheckItemIfValid(tableItem, index))
+            if (!TimingCheckItemIfValid(tableItem, index) || item.ColorState == 3)
                 continue
-
-            if (item.ColorState == 3)
-                continue
-
             Data := GetMacroCMDData(item.TimingSerial)
-
             if (!Data.HasOwnProp("EndStamp") || !Data.EndStamp || now < Data.EndStamp)
                 continue
-
             if (item.IsWorkIndex != 0)
                 MyStopMacro(tableItem, index)
         }
-
-        ; 只在真正需要時重新搜尋下一個 EndStamp，避免每秒掃描
+        ; 只在真正需要時重新搜尋下一個 EndStamp。
         this.ScheduleEndCheck()
     }
 
-    ; 从本次触发重新计算截止时间。已有截止时间会被覆盖，不改周期堆里的下一次触发点。
     _ArmTaskDuration(tableItem, index, Data) {
         item := tableItem.Items[index]
         if (!item)
@@ -255,44 +234,33 @@ class TimingScheduler {
         if (mode != "固定时长") {
             if (this._durationDeadlines.Has(id))
                 this._durationDeadlines.Delete(id)
-            this._ScheduleDurationFire()
+            this._durationGenerations[id] := (this._durationGenerations.Has(id) ? this._durationGenerations[id] : 0) + 1
             return
         }
+
         secs := GetTimingDurationSeconds(Data)
         if (secs < 1)
             return
-        this._durationDeadlines[id] := UnixNow() + secs * 1000
-        this._ScheduleDurationFire()
+        deadline := UnixNow() + secs * 1000
+        this._durationDeadlines[id] := deadline
+        generation := (this._durationGenerations.Has(id) ? this._durationGenerations[id] : 0) + 1
+        this._durationGenerations[id] := generation
+        this.heap.Push({ time: deadline, kind: "duration", itemID: id, generation: generation })
     }
 
-    _ScheduleDurationFire() {
-        next := 0
-        now := UnixNow()
-        for id, t in this._durationDeadlines {
-            if (!next || t < next)
-                next := t
-        }
-        if (!next) {
-            SetTimer(this._durationTimerFunc, 0)
+    _ProcessDuration(event, now) {
+        id := event.itemID
+        if (!this._durationDeadlines.Has(id) || this._durationDeadlines[id] != event.time)
             return
-        }
-        this.SetOneShotTimer(this._durationTimerFunc, next - now)
-    }
+        if (!this._durationGenerations.Has(id) || this._durationGenerations[id] != event.generation)
+            return
+        if (event.time > now)
+            return
 
-    _OnDurationFire() {
-        now := UnixNow()
-        due := []
-        for id, t in this._durationDeadlines {
-            if (t <= now)
-                due.Push(id)
-        }
+        this._durationDeadlines.Delete(id)
         tableItem := this._GetTable()
-        for id in due {
-            this._durationDeadlines.Delete(id)
-            if (tableItem)
-                this._StopTimedTask(tableItem, id)
-        }
-        this._ScheduleDurationFire()
+        if (tableItem)
+            this._StopTimedTask(tableItem, id)
     }
 
     _StopTimedTask(tableItem, itemID) {
@@ -310,10 +278,15 @@ class TimingScheduler {
     }
 }
 
+; 通用最小堆：排序完全由外部比較器決定，不綁定任何資料欄位。
+; compare(a, b) 回傳 true，代表 a 的優先級高於 b（應排在 b 前面）。
 class MinHeap {
 
-    __New() {
+    __New(compare) {
+        if (!IsObject(compare))
+            throw TypeError("MinHeap requires a comparison function.")
         this.heap := []
+        this.compare := compare
     }
 
     Push(item) {
@@ -324,10 +297,8 @@ class MinHeap {
     Pop() {
         if (this.heap.Length = 0)
             return ""
-
         if (this.heap.Length = 1)
             return this.heap.Pop()
-
         top := this.heap[1]
         this.heap[1] := this.heap.Pop()
         this._Down(1)
@@ -346,13 +317,17 @@ class MinHeap {
         this.heap := []
     }
 
+    Size() {
+        return this.heap.Length
+    }
+
     _Up(i) {
         while (i > 1) {
             p := i // 2
-            if (this.heap[i].time < this.heap[p].time)
-                this._Swap(i, p), i := p
-            else
+            if (!(this.compare)(this.heap[i], this.heap[p]))
                 break
+            this._Swap(i, p)
+            i := p
         }
     }
 
@@ -360,13 +335,12 @@ class MinHeap {
         len := this.heap.Length
         while (i * 2 <= len) {
             c := i * 2
-            if (c + 1 <= len && this.heap[c + 1].time < this.heap[c].time)
+            if (c + 1 <= len && (this.compare)(this.heap[c + 1], this.heap[c]))
                 c++
-
-            if (this.heap[c].time < this.heap[i].time)
-                this._Swap(i, c), i := c
-            else
+            if (!(this.compare)(this.heap[c], this.heap[i]))
                 break
+            this._Swap(i, c)
+            i := c
         }
     }
 
@@ -484,7 +458,6 @@ HandleOnSoftStart(tableItem, scheduler := "") {
     }
 }
 
-; 定时宏「宏配置」是否已保存过（TimingFile 有记录）。新建条目只有序列码、尚未确定。
 HasTimingConfig(item) {
     if (!IsObject(item) || !item.HasProp("TimingSerial"))
         return false

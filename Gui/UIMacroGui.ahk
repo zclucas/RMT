@@ -2648,7 +2648,7 @@ class UIMacroGui {
         panelKey := foldIndex
 
         ; ====== 前置守卫：有前台信息时，以鼠标所在窗口为准（不用焦点窗口） ======
-        ; 与按键宏 TriggerKeyData / TimingUtil 一致，走 MyMouseInfo.CheckIfMatch
+        ; 与按键宏 TriggerKeyData / TimingScheduler 一致，走 MyMouseInfo.CheckIfMatch
         if (frontInfo != "") {
             if (MyMouseInfo.CheckIfMatch(frontInfo, true)) {
                 ; 鼠标在对应前台窗口上 → 允许开关该实例
