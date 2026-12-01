@@ -11,10 +11,11 @@ GitHub 的发行版、资源附件、清单和资源标签均由此入口管理�
 - 版本标签 `v*` 推送：校验版本号、语言包和更新日志，双架构打包，发布本仓库 Release 与附件，再发布 RMTAssets 分层资源。
 - 手动运行：默认 `inspect` 只查看 GitHub 发行列表；可选择共享资源更新、清单补齐、发行说明与标签排序整理、历史资源迁移、恢复或废弃资源清理。
 - GitHub 写操作使用 `RMT_RESOURCE_PROVIDER=github`，不直接修改 GitCode。
+- 测试版两个架构的资源发布完整后，校验保留版本的资源依赖，再删除更早的测试版 Release 与资源；正式版和共享资源保持保留。
 - 发布或维护成功后调用 `GitCode同步`，读取已完成的 GitHub 资源并同步到 GitCode。
 - 已删除按历史 run 手动补传；版本发布仅消费本次打包产物，校验标签及提交一致性。
 
-手动维护模式：`shared-url`、`complete-catalogs`、`presentation`、`normalize`、`catalog-names`、`retire-obsolete`、`restore-stable`、`migrate`、`sponsor-cleanup`。既有版本依赖与正式版附件保护规则保持有效。
+手动维护模式：`shared-url`、`complete-catalogs`、`presentation`、`normalize`、`catalog-names`、`retire-obsolete`、`prerelease-cleanup`、`restore-stable`、`migrate`、`sponsor-cleanup`。既有版本依赖与正式版附件保护规则保持有效。
 
 ## GitCode同步（sync-gitcode.yml）
 
