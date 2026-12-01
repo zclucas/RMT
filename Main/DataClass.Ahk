@@ -418,15 +418,16 @@ class SoftData {
         ; ========== 数据缓存与变量 ==========
         this.DataCacheMap := Map()      ;指令缓存，减少读取文件的次数
         this.GlobalArrMap := Map()      ;UI下拉显示数组
-        this.ArrayMap := Map()          ;真正的全局数组
         this.GlobalVariMap := Map()     ;UI下拉显示变量
         ; 共享内存组件缺失或初始化失败时退回本进程 Map：主界面仍能起来，
-        ; 全局变量在补齐 Plugins\ShmVar\ShmVar.dll 并重启前不与 Worker 共享。
+        ; 全局变量与数组在补齐 Plugins\ShmVar\ShmVar.dll 并重启前不与 Worker 共享。
         try {
             this.VariableMap := ShmVariableMap("RMT_Shared_Variables")
+            this.ArrayMap := ShmArrayMap("RMT_Shared_Variables")
         } catch as e {
             this.VariableMap := Map()
-            try RMTLogSys(RMT_LV_ERROR, "Startup", "ShmVariableMap | " e.Message "。全局变量仅在本进程有效，主界面继续启动")
+            this.ArrayMap := Map()
+            try RMTLogSys(RMT_LV_ERROR, "Startup", "ShmVariableMap | " e.Message "。全局变量与数组仅在本进程有效，主界面继续启动")
             try FlushRMTLogAsync()
         }
         this.TimeVarMap := Map()        ;记录时间变量

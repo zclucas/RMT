@@ -30,7 +30,7 @@
 #Include MainWindowXaml.ahk
 #Include VirtualListHost.ahk
 #Include UIUtil.ahk
-#Include TimingUtil.ahk
+#Include TimingScheduler.ahk
 #Include NetworkUtil.ahk
 #Include WindowHotkeyManager.ahk
 #Include BindUtil.ahk

@@ -610,7 +610,7 @@ class FeedbackGui {
         cache := A_WorkingDir "\Cache\Feedback"
         DirCreate(cache)
         this._configAttachmentPath := cache "\RMT-feedback-" DllCall("GetCurrentProcessId", "UInt") "-" A_TickCount "-" Random(1000,9999) ".rmt"
-        FolderPackager.PackFolder(folder, this._configAttachmentPath, "", "", false)
+        FolderPackager.PackFolder(folder, this._configAttachmentPath, "", "", false, true)
         this._uploads.Push({path: this._configAttachmentPath, alt: name ".rmt", raw: "", url: "", failed: false})
     }
 

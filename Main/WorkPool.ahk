@@ -787,12 +787,7 @@ class WorkPool {
 
     ; 快照与后续增量、任务使用同一条有序通道。
     SyncStateToWorker(wd) {
-        arrays := []
-        for name, value in MySoftData.ArrayMap
-            arrays.Push([name, value])
-        payload := EncodeBatch(EncodeCommand("CT", MySoftData.CMDTip)
-            , EncodeCommand("SN", JSON.stringify(arrays)))
-        this.PushTask(wd, MsgType.EVENT, 0, payload)
+        this.PushTask(wd, MsgType.EVENT, 0, EncodeCommand("CT", MySoftData.CMDTip))
     }
 
     ; ---- §17 热重载：配置变更 → Worker 重载（新增宏/宏内容保存选「否」即生效） ----
