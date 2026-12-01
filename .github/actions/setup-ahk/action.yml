@@ -25,12 +25,27 @@ runs:
       run: |
         $ErrorActionPreference = 'Stop'
 
+        function Get-OfficialArchive([string]$Uri, [string]$OutFile) {
+          for ($attempt = 1; $attempt -le 3; $attempt++) {
+            # Avoid cached redirects containing expired release-assets JWTs.
+            $downloadUri = $Uri + '?rmt_download=' + [Guid]::NewGuid().ToString('N')
+            try {
+              Invoke-WebRequest -Uri $downloadUri -OutFile $OutFile -UseBasicParsing `
+                -Headers @{ 'Cache-Control' = 'no-cache' } -TimeoutSec 300
+              return
+            } catch {
+              if ($attempt -eq 3) { throw }
+              Write-Warning "Archive download failed (attempt $attempt/3); retrying."
+              Start-Sleep -Seconds (2 * $attempt)
+            }
+          }
+        }
+
         # 1) runtime (v2 base binaries) from the official release zip
         $ahkZip = Join-Path $env:RUNNER_TEMP "autohotkey-$env:AHK_VER.zip"
         $ahkDir = Join-Path $env:RUNNER_TEMP 'autohotkey'
         Write-Host "download: AutoHotkey v$env:AHK_VER"
-        Invoke-WebRequest -Uri "https://github.com/AutoHotkey/AutoHotkey/releases/download/v$env:AHK_VER/AutoHotkey_$env:AHK_VER.zip" `
-          -OutFile $ahkZip -UseBasicParsing -TimeoutSec 300
+        Get-OfficialArchive -Uri "https://github.com/AutoHotkey/AutoHotkey/releases/download/v$env:AHK_VER/AutoHotkey_$env:AHK_VER.zip" -OutFile $ahkZip
         Expand-Archive -LiteralPath $ahkZip -DestinationPath $ahkDir -Force
         $ahk64 = (Get-ChildItem -LiteralPath $ahkDir -Recurse -Filter 'AutoHotkey64.exe' |
                   Select-Object -First 1).FullName
@@ -42,8 +57,7 @@ runs:
         # 2) compiler via the official Ahk2Exe zip
         $a2xZip = Join-Path $env:RUNNER_TEMP 'ahk2exe.zip'
         Write-Host "download: Ahk2Exe $env:A2X_VER"
-        Invoke-WebRequest -Uri "https://github.com/AutoHotkey/Ahk2Exe/releases/download/$env:A2X_VER/$env:A2X_VER.zip" `
-          -OutFile $a2xZip -UseBasicParsing -TimeoutSec 300
+        Get-OfficialArchive -Uri "https://github.com/AutoHotkey/Ahk2Exe/releases/download/$env:A2X_VER/$env:A2X_VER.zip" -OutFile $a2xZip
         $a2xDir = Join-Path $env:RUNNER_TEMP 'ahk2exe'
         Expand-Archive -LiteralPath $a2xZip -DestinationPath $a2xDir -Force
         $ahk2exe = (Get-ChildItem -LiteralPath $a2xDir -Recurse -Filter 'Ahk2Exe.exe' |
