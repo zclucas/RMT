@@ -17,6 +17,7 @@ from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import Request, urlopen
 import zipfile
 from resource_policy import mutable_tag, catalog_additions
+from cleanup_prereleases import version as preview_version
 
 REPO = 'RMTAssets'
 SOURCE = 'https://api.github.com/repos/zclucas/' + REPO
@@ -149,6 +150,31 @@ def sync_metadata():
     if actual != wanted:
         raise ValueError('Release chronology differs: expected {}, found {}'.format(wanted, actual))
     return dict(status='passed', repo=REPO, release_order=actual)
+
+
+def prune_retired_previews(sources):
+    """Mirror source preview retirement only after a complete, verified sync."""
+    source_tags = {r['tag_name'] for r in sources}
+    versions = [preview_version(tag) for tag in source_tags if preview_version(tag) is not None]
+    if not versions:
+        return []
+    newest = max(versions)
+    candidates = [r for r in pages(gc, '/releases')
+                  if r['tag_name'] not in source_tags and
+                  (r['tag_name'] == 'RMT-Pre' or
+                   (preview_version(r['tag_name']) is not None and preview_version(r['tag_name']) < newest))]
+    # Recheck the authoritative inventory before deleting any retired mirror.
+    if source_tags != {r['tag_name'] for r in pages(gh, '/releases') if not r['draft']}:
+        raise ValueError('GitHub release inventory changed before preview retirement')
+    deleted = []
+    for item in candidates:
+        tag = item['tag_name']
+        gc('/releases/' + quote(tag, safe=''), method='DELETE')
+        if release(tag) is not None:
+            raise ValueError('Retired GitCode preview remains: ' + tag)
+        deleted.append(tag)
+        print('Deleted retired GitCode preview ' + tag, flush=True)
+    return deleted
 
 
 def public_url(tag, name):
@@ -368,6 +394,8 @@ def sync(tags=None, asset_name='', workers=4):
             for stale in attachments(release(tag)):
                 if stale['name'] not in names and not (REPO == 'RMTAssets' and stale['name'].startswith(MODEL)):
                     gc('/releases/' + quote(tag, safe='') + '/attach_files/' + str(int(stale['id'])), method='DELETE')
+    if not tags and not asset_name:
+        prune_retired_previews(sources)
     return receipts
 
 
@@ -679,6 +707,8 @@ if __name__ == '__main__':
             result = dict(status='passed', assets=sync(tags, args.asset_name, args.workers), metadata=sync_metadata())
     except Exception as exc:
         result = dict(status='failed', mode=args.mode, error=type(exc).__name__)
+        if isinstance(exc, (ValueError, RuntimeError)):
+            result['detail'] = str(exc)
         if isinstance(exc, HTTPError):
             result['http_status'] = exc.code
             result['host'] = urlsplit(exc.url).netloc

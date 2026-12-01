@@ -24,6 +24,7 @@ GitHub 的发行版、资源附件、清单和资源标签均由此入口管理�
 - 分支/标签推送、创建、删除及每日北京时间 12:17：镜像 GitHub 的分支和标签。
 - 标签推送或 GitHub Release 发布、编辑：额外同步本仓库发行版及附件。
 - Github资源管理成功后的内部调用 `mirror-all`：同步代码、本仓库发行附件以及 RMTAssets 资源附件与清单。
+- 全量附件校验成功后，删除 GitHub 已退役的旧测试版镜像；保留正式版、共享资源及较新测试版。按标签或附件同步不执行此清理。
 - 手动 `mirror`：同步两仓库；`sync`：仅同步资源，可按标签或附件过滤。
 - 手动默认 `plan-presentation`：只预览 GitCode 发行顺序；`rebuild-presentation`：按校验备份重建 GitCode 发行顺序。
 

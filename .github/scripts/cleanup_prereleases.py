@@ -75,7 +75,12 @@ def plan_cleanup(main, resources, keep_tag=None):
     latest = max(previews, key=lambda r: version(r['tag_name']))
     keep_tag = keep_tag or latest['tag_name']
     if keep_tag != latest['tag_name']:
-        raise ValueError('Refusing cleanup for a superseded preview: ' + keep_tag)
+        if keep_tag not in {r['tag_name'] for r in previews}:
+            raise ValueError('Requested preview is not published: ' + keep_tag)
+        # A newer pack can create its Release before its resources are ready.
+        # Let that publication perform cleanup after completing its own family.
+        return dict(keep=keep_tag, main=[], resources=[],
+                    skipped='Superseded by ' + latest['tag_name'])
     keep_version = version(keep_tag)
     keep_assets = {a['name']: a for a in latest['assets']}
     for arch in ('x64', 'x86'):
@@ -162,6 +167,8 @@ def main():
     plan = plan_cleanup(*clients, args.keep_tag)
     result = dict(keep=plan['keep'],
                   planned={key: [r['tag_name'] for r in plan[key]] for key in ('main', 'resources')})
+    if plan.get('skipped'):
+        result['skipped'] = plan['skipped']
     # Persist the exact release metadata before deletion for audit/recovery.
     report.with_name('prerelease-cleanup-backup.json').write_text(json.dumps(plan, ensure_ascii=False, indent=2), encoding='utf-8')
     report.write_text(json.dumps(result, indent=2), encoding='utf-8')
