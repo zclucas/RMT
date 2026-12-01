@@ -68,7 +68,7 @@
         pageId := ""
         if (RegExMatch(ctrl, "i)^(Edit(Hold|PreInterval|Interval|Coord)|CmbKeyDown|CmbMacroStop|ChkNoVariable|ChkForeground|ChkContinuous|ChkAutoLoosen|StartTipAudio|EndTipAudio)"))
             pageId := "macro"
-        else if (RegExMatch(ctrl, "i)^(Wheel|UIPanel|CountDown|ChkL2d|Val_L2dMascot)") )
+        else if (RegExMatch(ctrl, "i)^(Wheel|UIPanel|CountDown|ChkL2d|Val_L2dMascot|VarMonitor|ChkVarMonitor|StatusFloat|MacroMonitorCollapsed|ChkCMDTip|CmdTip(Pos|Width|Height|Font|Alpha|LogFile))") )
             pageId := "trigger"
         else if (RegExMatch(ctrl, "i)^(ShowBorder|HoldMuti|AutoLoosenCon|BackgroundTog|BackgroundWin|KeyboardTog|MouseTog|MouseTrail|JoyTog|JoyInterval)") )
             pageId := "record"
@@ -213,11 +213,13 @@
             {id: "hk1", fields: [{key: "SuspendHotkey", def: "!p", ctrl: "Val_SuspendHotkey", kind: "hk"}, {key: "PauseHotkey", def: "!i", ctrl: "Val_PauseHotkey", kind: "hk"}, {key: "KillMacroHotkey", def: "!k", ctrl: "Val_KillMacroHotkey", kind: "hk"}, {key: "VoiceInputHotkey", def: "LAlt", ctrl: "Val_VoiceInputHotkey", kind: "hk"}, {key: "ToolRecordMacroHotKey", def: "!r", ctrl: "Val_ToolRecordMacroHotKey", kind: "hk"}, {key: "ToolTextFilterHotKey", def: "", ctrl: "Val_ToolTextFilterHotKey", kind: "hk"}]},
             {id: "hk2", fields: [{key: "ScreenShotHotKey", def: "", ctrl: "Val_ScreenShotHotKey", kind: "hk"}, {key: "FreePasteHotKey", def: "", ctrl: "Val_FreePasteHotKey", kind: "hk"}, {key: "ToolCheckHotkey", def: "!o", ctrl: "Val_ToolCheckHotkey", kind: "hk"}]},
             {id: "hk3", fields: [{key: "DebugRunHotkey", def: "f5", ctrl: "Val_DebugRunHotkey", kind: "hk"}, {key: "DebugStepOverHotkey", def: "f10", ctrl: "Val_DebugStepOverHotkey", kind: "hk"}, {key: "DebugStepHotkey", def: "f11", ctrl: "Val_DebugStepHotkey", kind: "hk"}, {key: "DebugStepOutHotkey", def: "+f11", ctrl: "Val_DebugStepOutHotkey", kind: "hk"}, {key: "DebugRunToCursorHotkey", def: "^f10", ctrl: "Val_DebugRunToCursorHotkey", kind: "hk"}, {key: "DebugToggleSkipHotkey", def: "^/", ctrl: "Val_DebugToggleSkipHotkey", kind: "hk"}, {key: "DebugRunAllHotkey", def: "^f5", ctrl: "Val_DebugRunAllHotkey", kind: "hk"}]},
-            {id: "cmdTip", fields: [{key: "CMDTip", def: false, ctrl: "ChkCMDTip", kind: "chkMy", hook: "cmdtip"}, {key: "CMDWidth", defFn: "cmdW", ctrl: "CmdTipWidthCon", kind: "sld", val: "CmdTipWidthVal"}, {key: "CMDHeight", def: 300, ctrl: "CmdTipHeightCon", kind: "sld", val: "CmdTipHeightVal"}, {key: "CMDPosX", defFn: "cmdX", ctrl: "CmdTipPosXCon", kind: "num"}, {key: "CMDPosY", def: 0, ctrl: "CmdTipPosYCon", kind: "num"}, {key: "CMDFontSize", def: 12, ctrl: "CmdTipFontCon", kind: "sld", val: "CmdTipFontVal"}, {key: "CMDTransparency", def: 50, ctrl: "CmdTipAlphaCon", kind: "sld", val: "CmdTipAlphaVal"}, {key: "CMDLogToFile", def: false, ctrl: "CmdTipLogFileCon", kind: "chk"}]},
+            {id: "cmdTip", fields: [{key: "MacroMonitorCollapsed", def: false, ctrl: "MacroMonitorCollapsedCon", kind: "chk"}, {key: "CMDTip", def: false, ctrl: "ChkCMDTip", kind: "chkMy", hook: "cmdtip"}, {key: "CMDWidth", defFn: "cmdW", ctrl: "CmdTipWidthCon", kind: "sld", val: "CmdTipWidthVal"}, {key: "CMDHeight", def: 300, ctrl: "CmdTipHeightCon", kind: "sld", val: "CmdTipHeightVal"}, {key: "CMDPosX", defFn: "cmdX", ctrl: "CmdTipPosXCon", kind: "num"}, {key: "CMDPosY", def: 0, ctrl: "CmdTipPosYCon", kind: "num"}, {key: "CMDFontSize", def: 12, ctrl: "CmdTipFontCon", kind: "sld", val: "CmdTipFontVal"}, {key: "CMDTransparency", def: 50, ctrl: "CmdTipAlphaCon", kind: "sld", val: "CmdTipAlphaVal"}, {key: "CMDLogToFile", def: false, ctrl: "CmdTipLogFileCon", kind: "chk"}]},
             {id: "logErr", fields: [{key: "SysLogMinLevel", def: "warn,error", ctrl: "LogLevel_warn", kind: "logLevel"}, {key: "LogWarnBubble", def: true, ctrl: "ChkLogWarnBubble", kind: "chk"}, {key: "LogErrorBadge", def: true, ctrl: "ChkLogErrorBadge", kind: "chk"}, {key: "CMDLogFilePath", def: "", ctrl: "CmdTipLogPathCon", kind: "txt"}, {key: "CMDLogAutoClear", def: 2, ctrl: "CmdTipAutoClearCon", kind: "cmb0"}]},
             {id: "wheel", fields: [{key: "FixedMenuWheel", def: false, ctrl: "WheelFixedPosCon", kind: "chk"}, {key: "MenuWheelShowTooltip", def: false, ctrl: "WheelShowTooltipCon", kind: "chk"}, {key: "MenuWheelSelectMode", def: 2, ctrl: "WheelSelectModeCon", kind: "cmb"}, {key: "MenuWheelScale", def: 100, ctrl: "WheelScaleCon", kind: "sld", val: "WheelScaleVal"}]},
             {id: "countdown", fields: [{key: "CountDownStyle", def: 2, ctrl: "CountDownStyleCon", kind: "cmb"}, {key: "CountDownPadZero", def: true, ctrl: "CountDownPadCon", kind: "chk"}, {key: "CountDownAlpha", def: 70, ctrl: "CountDownAlphaCon", kind: "sld", val: "CountDownAlphaVal"}, {key: "CountDownFontSize", def: 15, ctrl: "CountDownFontCon", kind: "sld", val: "CountDownFontVal"}]},
             {id: "l2d", fields: [{key: "ShowL2dMascot", def: false, ctrl: "ChkL2dMascot", kind: "chk", hook: "l2d"}, {key: "L2dMascotHotkey", def: "", ctrl: "Val_L2dMascotHotkey", kind: "hk"}]},
+            {id: "statusFloat", fields: [{key: "StatusFloatMode", def: 1, ctrl: "StatusFloatModeCon", kind: "cmb"}, {key: "StatusFloatAnchor", def: 7, ctrl: "StatusFloatAnchorCon", kind: "cmb"}, {key: "StatusFloatX", def: -24, ctrl: "StatusFloatXCon", kind: "num"}, {key: "StatusFloatY", def: 80, ctrl: "StatusFloatYCon", kind: "num"}, {key: "StatusFloatSize", def: 56, ctrl: "StatusFloatSizeCon", kind: "sld", val: "StatusFloatSizeVal"}]},
+            {id: "varMonitor", fields: [{key: "IsOpenListenVar", def: false, ctrl: "ChkVarMonitor", kind: "chk", hook: "varMonitor"}, {key: "VarListenTop", def: true, ctrl: "VarMonitorTopCon", kind: "chk"}, {key: "ListenVarPos", def: "", ctrl: "VarMonitorXCon", kind: "varPos"}, {key: "VarListenWidth", def: 400, ctrl: "VarMonitorWidthCon", kind: "sld", val: "VarMonitorWidthVal"}, {key: "VarListenHeight", def: 420, ctrl: "VarMonitorHeightCon", kind: "sld", val: "VarMonitorHeightVal"}]},
             {id: "uipanel", fields: [{key: "UIPanelBtnWidth", def: 80, ctrl: "UIPanelBtnWidthCon", kind: "sld", val: "UIPanelBtnWidthVal"}, {key: "UIPanelBtnHeight", def: 34, ctrl: "UIPanelBtnHeightCon", kind: "sld", val: "UIPanelBtnHeightVal"}, {key: "UIPanelFontSize", def: 12, ctrl: "UIPanelFontSizeCon", kind: "sld", val: "UIPanelFontSizeVal"}, {key: "UIPanelCols", def: 3, ctrl: "UIPanelColsCon", kind: "sld", val: "UIPanelColsVal"}, {key: "UIPanelShowOnActive", def: true, ctrl: "UIPanelShowOnActiveCon", kind: "chk"}]},
             {id: "theme", fields: [{key: "AppTheme", def: "Default", ctrl: "ThemePresetCon", kind: "theme"}]},
             {id: "font", fields: [{key: "FontType", def: ResolveUiFont(MainSoftData.FontList), ctrl: "CmbFont", kind: "cmbText"}, {key: "UiScale", def: 100, ctrl: "ThemeUiScaleCon", kind: "uiScale"}]},
@@ -366,6 +368,12 @@
                     OnAdminStartChanged("")
                 else if (f.HasOwnProp("hook") && f.hook == "l2d")
                     L2dHost.ApplyEnabled(!!def)
+                else if (f.HasOwnProp("hook") && f.hook == "varMonitor") {
+                    if (MainSoftData.IsOpenListenVar)
+                        RefreshListenVarGui(true)
+                    else
+                        MyVarListenGui.OnCloseClick()
+                }
                 else if (f.key == "IsDataReport")
                     RmtUpdate.SyncHelp()
             case "chkMy":
@@ -399,6 +407,10 @@
                 try this.ui.Update(f.ctrl, "Value", String(def))
                 if (f.HasOwnProp("val"))
                     try this.ui.Update(f.val, "Text", String(def))
+            case "varPos":
+                MainSoftData.ListenVarPos := def
+                this.ui.Update("VarMonitorXCon", "Text", "0")
+                this.ui.Update("VarMonitorYCon", "Text", "0")
             case "num":
                 MainSoftData.%f.key% := def
                 try this.ui.Update(f.ctrl, "Text", String(def))
@@ -817,6 +829,14 @@
             MainSoftData.%fieldName% := Integer(v)
             this.MarkSettingDirty(ctrl)
         }
+    }
+
+    OnVariableMonitorPosition(*) {
+        x := Trim(this.ui.Query("VarMonitorXCon")), y := Trim(this.ui.Query("VarMonitorYCon"))
+        if (!IsInteger(x) || !IsInteger(y))
+            return
+        MainSoftData.ListenVarPos := Integer(x) "π" Integer(y)
+        this.MarkSettingDirty("VarMonitorXCon")
     }
 
     OnTextEdit(fieldName, state, ctrl, event) {

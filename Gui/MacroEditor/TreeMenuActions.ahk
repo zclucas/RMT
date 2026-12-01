@@ -3,34 +3,19 @@
         switch cmdNextStr {
             case GetLang("变量监视"):
             {
-                if (MyVarListenGui.Gui != "" && MyVarListenGui.Gui.Hwnd) {
-                    style := WinGetStyle(MyVarListenGui.Gui.Hwnd)
-                    isVisible := (style & 0x10000000)  ; 0x10000000 = WS_VISIBLE
-                    if (isVisible) {
-                        this.ToolMenu.Uncheck(GetLang("变量监视"))
-                        MyVarListenGui.Gui.Hide()
-                        return
-                    }
-                }
-                this.ToolMenu.Check(GetLang("变量监视"))
-                MyVarListenGui.ShowGui()
+                ToggleVariableMonitor()
+                if (MainSoftData.IsOpenListenVar)
+                    this.ToolMenu.Check(GetLang("变量监视"))
+                else
+                    this.ToolMenu.Uncheck(GetLang("变量监视"))
             }
-            case GetLang("指令显示"):
+            case GetLang("宏监视器"):
             {
-                if (MyCMDTipGui.Gui != "" && MyCMDTipGui.Gui.Hwnd) {
-                    style := WinGetStyle(MyCMDTipGui.Gui.Hwnd)
-                    isVisible := (style & 0x10000000)  ; 0x10000000 = WS_VISIBLE
-                    if (isVisible) {
-                        MySoftData.CMDTip := false
-                        SetCMDTipValue(false)
-                        this.ToolMenu.Uncheck(GetLang("指令显示"))
-                        return
-                    }
-                }
-                MySoftData.CMDTip := true
-                SetCMDTipValue(true)
-                MyCMDTipGui.ShowGui(GetLang("开启指令显示"))
-                this.ToolMenu.Check(GetLang("指令显示"))
+                SetMacroMonitorEnabled(!MySoftData.CMDTip)
+                if (MySoftData.CMDTip)
+                    this.ToolMenu.Check(GetLang("宏监视器"))
+                else
+                    this.ToolMenu.Uncheck(GetLang("宏监视器"))
             }
             case GetLang("窗口置顶"):
             {

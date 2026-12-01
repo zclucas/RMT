@@ -3,6 +3,7 @@
 #Include BrowserElementInfo.ahk
 #Include BrowserElementValue.ahk
 #Include BrowserInput.ahk
+#Include BrowserWait.ahk
 
 OnBrowser(tableItem, cmd, index) {
     parts := StrSplit(cmd, "_")
@@ -229,6 +230,9 @@ _ExecuteBrowserAction(tableItem, index, data, actionType, resolve, selType) {
                 BrowserUtil.CloseTabByRef(id)
             }
             return true
+
+        case "等待条件":
+            return BrowserWait.Execute(data, resolve, () => tableItem.Items[index].Killed)
 
         case "等待元素":
             selector := resolve(data.Selector)

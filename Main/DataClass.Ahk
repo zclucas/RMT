@@ -1,3 +1,5 @@
+#Include Shared\MacroStatusSettings.ahk
+
 ; ============================================================
 ; 条目对象（MacroItem）—— 替代原 TableItem 内 20+ 平行数组
 ; 每条宏配置一个对象，字段即属性，跨表引用一律引用 ItemID
@@ -275,6 +277,8 @@ class MainConfig {
         this.ThemeColors := Map()       ; Key→#ARGB，加载后应含 ColorDefs 全部项
 
         ; ========== 界面浮窗 ==========
+        for key, value in MacroStatusSettings.Defaults()
+            this.%key% := value
         this.UIPanelShowOnActive := true    ; 界面激活时默认显示浮窗
         this.UIPanelTitleBg := "#FF8B4513"   ; 标题背景 (由主题同步)
         this.UIPanelTitleText := "#FFFFFFFF" ; 标题文本 (由主题同步)
@@ -318,6 +322,8 @@ class MainConfig {
         this.StopTipAudio := ""         ; 终止提示音文件路径（空=内置 Audio\\Stop.wav）
 
         ; ========== 变量监视器 ==========
+        this.IsOpenListenVar := false
+        this.ListenVarPos := ""
         this.VarListenTop := true       ; 变量监视器窗口是否置顶（默认置顶）
         this.VarListenWidth := 400      ; 监视器窗口宽度
         this.VarListenHeight := 420     ; 监视器窗口高度
@@ -1623,6 +1629,10 @@ class BrowserData {
         this.ElementScreenCoords := false ; 旧配置保留视口/页面坐标，新编辑器使用屏幕/窗口坐标。
         this.ElementWidthVar := "ElWidth"
         this.ElementHeightVar := "ElHeight"
+        this.WaitType := "等待出现"
+        this.WaitLogic := "且"
+        this.WaitValueKind := "text"
+        this.WaitConditions := [["等于", "", "{运行时元素值}"]]
         this.Condition := "出现" ; 出现(appear) / 消失(disappear) / 可见(visible)
         this.LoadState := "完全加载" ; 完全加载(load) / DOM加载(domcontentloaded) / 网络空闲(networkidle)
         this.Text := ""
@@ -1643,6 +1653,8 @@ class BrowserData {
         this.WheelX := 0
         this.WheelY := 120
         this.WheelWindowCoords := false ; 旧配置继续使用网页视口坐标。
+        this.KeyWindowCoords := false ; 旧按键配置保留视口坐标，新拾取使用窗口坐标。
+        this.KeyHoldMs := 100
         this.InputMatch := false ; 旧移动、滚轮配置保留原有执行方式，编辑后启用匹配方式。
         this.Modifiers := 0 ; 1=Alt, 2=Ctrl, 8=Shift
         this.StorageType := "Local" ; Local / Session

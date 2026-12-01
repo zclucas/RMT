@@ -49,8 +49,12 @@
             return '<Button' style ' Name="' name '" Content="' glyph '" ToolTip="' this._XmlEsc(tip) '" FontFamily="' iconFont '" FontSize="12" Width="30" Height="28" MinHeight="28" Padding="0" Margin="0,0,6,0" Background="' bg '" Foreground="' fg '" BorderBrush="' br '" BorderThickness="1" Cursor="Hand"/>'
         }
 
+        monitorButton(name, label, enabled, margin := "0") {
+            return '<CheckBox Name="' name '" Style="{StaticResource ToolRecordSwitch}" Width="Auto" Height="32" Padding="10,0" Margin="' margin '" IsChecked="' (enabled ? "True" : "False") '"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7B3;" FontFamily="' iconFont '" VerticalAlignment="Center" Margin="0,0,6,0"/><TextBlock Text="' this._XmlEsc(label) '" FontFamily="' this._XmlEsc(MainSoftData.FontType) '" VerticalAlignment="Center"/></StackPanel></CheckBox>'
+        }
+
         monitorBody := '<Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>'
-            . '<StackPanel Orientation="Horizontal" VerticalAlignment="Center">' openBtn("BtnOpenVarListen", "&#xE7B3;", GetLang("变量监视器"), true) '</StackPanel>'
+            . '<StackPanel Orientation="Horizontal" VerticalAlignment="Center">' monitorButton("BtnOpenVarListen", GetLang("变量监视器"), MainSoftData.IsOpenListenVar) monitorButton("BtnOpenMacroMonitor", GetLang("宏监视器"), MySoftData.CMDTip, "10,0,0,0") '</StackPanel>'
             . '<StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,12,0,12" VerticalAlignment="Center"><TextBlock Text="&#xE962;" FontFamily="' iconFont '" Foreground="{DynamicResource TextLink}" Margin="0,0,7,0" VerticalAlignment="Center"/><TextBlock Text="' GetLang("鼠标信息：") '" FontWeight="Bold" VerticalAlignment="Center"/><TextBlock Name="TxtToolCheckKey" Text="' FormatHotkeyDisplay(MainSoftData.ToolCheckHotkey) '" Opacity="0.65" Margin="9,0,8,0" VerticalAlignment="Center"/><CheckBox Name="ChkToolCheck" Style="{StaticResource ToolSwitch}"/> </StackPanel>'
             . '<Grid Grid.Row="2"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><StackPanel>'
             . field(GetLang("屏幕坐标"), "&#xE81D;", "TxtMousePos", MainSoftData.PosStr)
@@ -105,7 +109,8 @@
         ; 不再需要 TrapScroll 手动接管滚轮。
         this.RefreshVoiceExtensionButton()
 
-        this._Bind("BtnOpenVarListen", "Click", (*) => MyVarListenGui.ShowGui())
+        this._Bind("BtnOpenVarListen", "Click", ToggleVariableMonitor)
+        this._Bind("BtnOpenMacroMonitor", "Click", (*) => SetMacroMonitorEnabled(!MySoftData.CMDTip))
         this._Bind("BtnFileCheck", "Click", (*) => SelfCheckMissingFiles())
         ; 问号只做悬停提示，不再绑定点击弹窗（与设置页一致）。
         this._Bind("BtnVoiceExtension", "Click", (*) => SttGui.DownloadVoiceExtension())

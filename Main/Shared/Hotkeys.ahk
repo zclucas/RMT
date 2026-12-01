@@ -27,6 +27,7 @@ class KeyPickerHook {
         host._kpSkipF1 := skipF1
         host._kpEditableFocus := false
         host._kpHookDown := Map()
+        host._kpSpaceDown := false
         ih := InputHook("V")
         ih.KeyOpt("{All}", "N")
         ih.OnKeyDown := (ihObj, vk, sc) => KeyPickerHook._OnDown(host, vk, sc)
@@ -40,9 +41,11 @@ class KeyPickerHook {
         ; 空格只在选键窗激活且未在输入时拦截，避免全局/输入框空格失效
         host._kpSpaceHotIf := (*) => KeyPickerHook._IsHostReady(host)
         host._kpSpaceAction := (*) => KeyPickerHook._OnSpace(host)
+        host._kpSpaceUpAction := (*) => host._kpSpaceDown := false
         try {
             HotIf(host._kpSpaceHotIf)
-            Hotkey("Space", host._kpSpaceAction, "On")
+            Hotkey("*Space", host._kpSpaceAction, "On")
+            Hotkey("*Space Up", host._kpSpaceUpAction, "On")
             HotIf()
         }
         ; 焦点状态由引擎统一判断后上报（哪个控件能输入归渲染引擎管），
@@ -73,13 +76,16 @@ class KeyPickerHook {
         if (host.HasProp("_kpSpaceHotIf") && host._kpSpaceHotIf != "") {
             try {
                 HotIf(host._kpSpaceHotIf)
-                Hotkey("Space", "Off")
+                Hotkey("*Space", "Off")
+                Hotkey("*Space Up", "Off")
                 HotIf()
             }
             host._kpSpaceHotIf := ""
             host._kpSpaceAction := ""
+            host._kpSpaceUpAction := ""
         }
         host._kpHookDown := Map()
+        host._kpSpaceDown := false
         host._kpEditableFocus := false
     }
 
@@ -114,6 +120,8 @@ class KeyPickerHook {
 
     static _OnUp(host, vk) {
         try {
+            if (vk == 0x20)
+                host._kpSpaceDown := false
             if (!IsObject(host) || !host.HasProp("_kpHookDown") || !IsObject(host._kpHookDown))
                 return
             if (host._kpHookDown.Has(vk))
@@ -125,6 +133,9 @@ class KeyPickerHook {
         try {
             if (!KeyPickerHook._IsHostReady(host))
                 return
+            if (host._kpSpaceDown)
+                return
+            host._kpSpaceDown := true
             if (host.ConMap.Has("Space"))
                 host.OnCheckedKey("Space")
         }

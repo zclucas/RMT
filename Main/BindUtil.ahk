@@ -494,9 +494,7 @@ OnClickMenuWheelSettingBtn(*) {
 OnClickCMDTipToggle(*) {
     global MyMainWin
     v := MyMainWin.ui.Query("ChkCMDTip") == "True"
-    MySoftData.CMDTip := v
-    SetCMDTipValue(v)
-    CfgWrite(v ? 1 : 0, SettingFile, SettingSection, "CMDTip")
+    SetMacroMonitorEnabled(v)
     try MyMainWin._RefreshAllSettingModules()
 }
 
@@ -693,6 +691,13 @@ HideMainWindowOnExit(*) {
 OnExitSoft(*) {
     global MyPToken, MyChineseOcr, MyEnglishOcr, MyUIMacroGui, MyWorkPool, MyVoiceEngine
     global MainSoftData, MySoftData, SettingFile, SettingSection, MyMainWin
+    ; 先记录监视器布局与开关，后续窗口关闭回调不应覆盖退出前状态。
+    MyVarListenGui._exiting := true
+    MyCMDTipGui._exiting := true
+    try MyVarListenGui.SaveGeometry()
+    try MyCMDTipGui.SaveGeometry()
+    try CfgWrite(MainSoftData.IsOpenListenVar, SettingFile, SettingSection, "IsOpenListenVar")
+    try CfgWrite(MySoftData.CMDTip, SettingFile, SettingSection, "CMDTip")
 
     ; 退出清理会阻塞消息循环。先卸载全局鼠标钩子，避免系统等待手势回调。
     try GestureTriggers.Shutdown()

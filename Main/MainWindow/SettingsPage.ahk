@@ -112,11 +112,11 @@
             "EditCoordYFloat", "垂直偏移（像素）",
             "BackgroundTogCon", "将录制操作转为后台指令",
             "BackgroundWinCon", "按标题、类名等匹配窗口",
-            "CmdTipLogFileCon", "将指令显示内容写入日志",
+            "CmdTipLogFileCon", "将宏监视器内容写入日志",
             "ChkLogWarnBubble", "托盘气泡提示警告",
             "ChkLogErrorBadge", "集中查看宏运行错误",
-            "CmdTipLogPathCon", "指令显示日志的保存目录",
-            "CmdTipAutoClearCon", "仅清理指令显示日志")
+            "CmdTipLogPathCon", "宏监视器日志的保存目录",
+            "CmdTipAutoClearCon", "仅清理宏监视器日志")
         optionSummaries := Map(
             "调用 Windows 自带截图工具。", "Windows 自带截图",
             "内置框选截图，支持边缘吸附。", "内置框选与边缘吸附",
@@ -524,23 +524,14 @@
                 . ' IsChecked="' (RMTLogLevelEnabled(level[1], MainSoftData.SysLogMinLevel) ? "True" : "False") '" Content="' this._XmlEsc(GetLang(level[2])) '" ToolTip="' this._XmlEsc(description) '"/>'
         }
         logLevelButtons .= '</UniformGrid>'
-        logPage := page("diagnostic", twoCol(
-            card(GetLang("指令显示"), "&#xE7F4;", tog(GetLang("启用指令显示"), "ChkCMDTip", MySoftData.CMDTip, GetLang("在屏幕上显示宏运行状态"))
-                . num(GetLang("显示位置 X"), "CmdTipPosXCon", MainSoftData.CMDPosX)
-                . num(GetLang("显示位置 Y"), "CmdTipPosYCon", MainSoftData.CMDPosY)
-                . sld(GetLang("显示宽度"), "CmdTipWidthCon", "CmdTipWidthVal", MainSoftData.CMDWidth, 80, 800, 5)
-                . sld(GetLang("显示高度"), "CmdTipHeightCon", "CmdTipHeightVal", MainSoftData.CMDHeight, 40, 600, 5)
-                . sld(GetLang("字体大小"), "CmdTipFontCon", "CmdTipFontVal", MainSoftData.CMDFontSize, 8, 36, 1)
-                . sld(GetLang("背景透明度"), "CmdTipAlphaCon", "CmdTipAlphaVal", MainSoftData.CMDTransparency, 0, 100, 1)
-                . tog(GetLang("输出到文件"), "CmdTipLogFileCon", MainSoftData.CMDLogToFile, GetLang("把指令显示内容写入日志文件")), "0", "", "cmdTip")
-            , card(GetLang("日志与错误"), "&#xE81C;", row(GetLang("日志级别"), logLevelButtons, , , logLevelHelp)
+        logPage := page("diagnostic", card(GetLang("日志与错误"), "&#xE81C;", row(GetLang("日志级别"), logLevelButtons, , , logLevelHelp)
                 . tog(GetLang("警告气泡"), "ChkLogWarnBubble", MainSoftData.LogWarnBubble, GetLang("宏运行警告通过托盘气泡提醒"))
                 . tog(GetLang("错误中心"), "ChkLogErrorBadge", MainSoftData.LogErrorBadge, GetLang("汇总宏运行错误，便于集中查看"))
                 . row(GetLang("日志文件路径"), '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="' optionWidth '"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBox Name="CmdTipLogPathCon"' selfTip pathBoxAttr ' Text="' this._XmlEsc(CMDLogPathDisplay(MainSoftData.CMDLogFilePath)) '"/><Button Name="BtnCmdTipBrowse" Grid.Column="1" Content="' GetLang("浏览") ' ↗" Width="76" Height="32" Margin="8,0,0,0" Padding="6,0"/></Grid>'
-                    , GetLang("这是指令显示输出到文件时使用的路径。") "`n" GetLang("默认是软件所在目录下的 Log。把整个 RMT 文件夹换个位置后，会自动改到新目录，不用重新选择。"))
+                    , GetLang("这是宏监视器输出到文件时使用的路径。") "`n" GetLang("默认是软件所在目录下的 Log。把整个 RMT 文件夹换个位置后，会自动改到新目录，不用重新选择。"))
                 . cmb(GetLang("自动清理时间"), "CmdTipAutoClearCon", GetLangArr(["从不", "每天", "每周"]), MainSoftData.CMDLogAutoClear, true
-                    , GetLang("仅清理指令显示日志文件。") "`n" GetLang("每天清理当天之前的文件；每周清理本周之前的文件。"))
-                . row(GetLang("日志中心"), '<Button Name="BtnLogCenter" Content="' GetLang("打开日志中心") ' ↗" HorizontalAlignment="Left" Padding="10,0"/>'), "0", "", "logErr")))
+                    , GetLang("仅清理宏监视器日志文件。") "`n" GetLang("每天清理当天之前的文件；每周清理本周之前的文件。"))
+                . row(GetLang("日志中心"), '<Button Name="BtnLogCenter" Content="' GetLang("打开日志中心") ' ↗" HorizontalAlignment="Left" Padding="10,0"/>'), "0", "", "logErr"))
 
         ; ---------- 页：界面 ----------
         ; 自定义界面：面板下拉的数据源（界面宏的折叠框）
@@ -559,9 +550,29 @@
         l2dHk := MainSoftData.HasProp("L2dMascotHotkey") ? String(MainSoftData.L2dMascotHotkey) : ""
         l2dHkDisp := l2dHk == "" ? GetLang("无") : FormatHotkeyDisplay(l2dHk)
         this._setSearchPage := "trigger"
+        monitorCards := card(GetLang("宏监视器"), "&#xE7F4;", tog(GetLang("启用宏监视器"), "ChkCMDTip", MySoftData.CMDTip, GetLang("在屏幕上显示宏运行状态"))
+                . tog(GetLang("收起为状态浮窗"), "MacroMonitorCollapsedCon", MainSoftData.MacroMonitorCollapsed)
+                . num(GetLang("显示位置 X"), "CmdTipPosXCon", MainSoftData.CMDPosX)
+                . num(GetLang("显示位置 Y"), "CmdTipPosYCon", MainSoftData.CMDPosY)
+                . sld(GetLang("显示宽度"), "CmdTipWidthCon", "CmdTipWidthVal", MainSoftData.CMDWidth, 240, 800, 5)
+                . sld(GetLang("显示高度"), "CmdTipHeightCon", "CmdTipHeightVal", MainSoftData.CMDHeight, 140, 600, 5)
+                . sld(GetLang("字体大小"), "CmdTipFontCon", "CmdTipFontVal", MainSoftData.CMDFontSize, 8, 36, 1)
+                . sld(GetLang("背景透明度"), "CmdTipAlphaCon", "CmdTipAlphaVal", MainSoftData.CMDTransparency, 0, 100, 1)
+                . tog(GetLang("输出到文件"), "CmdTipLogFileCon", MainSoftData.CMDLogToFile, GetLang("把宏监视器内容写入日志文件")), "0", "", "cmdTip")
+            . card(GetLang("状态浮窗"), "&#xE737;", cmb(GetLang("位置模式"), "StatusFloatModeCon", GetLangArr(["相对坐标", "绝对坐标"]), MainSoftData.StatusFloatMode)
+                . cmb(GetLang("锚点"), "StatusFloatAnchorCon", GetLangArr(MacroStatusGui.Anchors), MainSoftData.StatusFloatAnchor)
+                . num(GetLang("坐标 X"), "StatusFloatXCon", MainSoftData.StatusFloatX, GetLang("相对模式填写锚点偏移，绝对模式填写屏幕坐标。"))
+                . num(GetLang("坐标 Y"), "StatusFloatYCon", MainSoftData.StatusFloatY)
+                . sld(GetLang("浮窗大小"), "StatusFloatSizeCon", "StatusFloatSizeVal", MainSoftData.StatusFloatSize, 24, 160, 2), "0", "", "statusFloat")
+            . card(GetLang("变量监视器"), "&#xE7B3;", tog(GetLang("启用监视器"), "ChkVarMonitor", MainSoftData.IsOpenListenVar)
+                . tog(GetLang("窗口置顶"), "VarMonitorTopCon", MainSoftData.VarListenTop)
+                . num(GetLang("位置 X"), "VarMonitorXCon", StrSplit(MainSoftData.ListenVarPos, "π").Length == 2 ? StrSplit(MainSoftData.ListenVarPos, "π")[1] : 0)
+                . num(GetLang("位置 Y"), "VarMonitorYCon", StrSplit(MainSoftData.ListenVarPos, "π").Length == 2 ? StrSplit(MainSoftData.ListenVarPos, "π")[2] : 0)
+                . sld(GetLang("窗口宽度"), "VarMonitorWidthCon", "VarMonitorWidthVal", MainSoftData.VarListenWidth, 400, 1200, 10)
+                . sld(GetLang("窗口高度"), "VarMonitorHeightCon", "VarMonitorHeightVal", MainSoftData.VarListenHeight, 420, 1200, 10), "0", "", "varMonitor")
         triggerPage := page("trigger"
             , twoCol(
-                card(GetLang("轮盘"), "&#xEB05;", tog(GetLang("固定位置"), "WheelFixedPosCon", MainSoftData.FixedMenuWheel, GetLang("固定在屏幕中下方"))
+                monitorCards . card(GetLang("轮盘"), "&#xEB05;", tog(GetLang("固定位置"), "WheelFixedPosCon", MainSoftData.FixedMenuWheel, GetLang("固定在屏幕中下方"))
                     . tog(GetLang("显示扇区名称提示"), "WheelShowTooltipCon", MainSoftData.MenuWheelShowTooltip, GetLang("悬停显示扇区名称"))
                     . cmb(GetLang("选择模式"), "WheelSelectModeCon", GetLangArr(["点击选择", "划线选择"]), MainSoftData.MenuWheelSelectMode)
                     . sld(GetLang("轮盘大小"), "WheelScaleCon", "WheelScaleVal", MainSoftData.MenuWheelScale, 50, 200, 10), "0", "", "wheel")
@@ -793,14 +804,14 @@
         this._Bind("ChkLogWarnBubble", "Click", ObjBindMethod(this, "OnCheckEdit", "LogWarnBubble"))
         this._Bind("ChkLogErrorBadge", "Click", ObjBindMethod(this, "OnCheckEdit", "LogErrorBadge"))
 
-        ; ---- 设置中心：指令显示 ----
+        ; ---- 设置中心：宏监视器 ----
         this._Bind("ChkCMDTip", "Click", OnClickCMDTipToggle)
         this._Bind("CmdTipPosXCon", "LostFocus", ObjBindMethod(this, "OnIntEdit", "CMDPosX"))
         this._Bind("CmdTipPosYCon", "LostFocus", ObjBindMethod(this, "OnIntEdit", "CMDPosY"))
-        this._Bind("CmdTipWidthCon", "ValueChanged", ObjBindMethod(this, "OnSettingSlider", "CMDWidth", "CmdTipWidthVal", 80, 800))
-        this._Bind("CmdTipWidthVal", "LostFocus", ObjBindMethod(this, "OnSettingNumText", "CMDWidth", "CmdTipWidthCon", 80, 800))
-        this._Bind("CmdTipHeightCon", "ValueChanged", ObjBindMethod(this, "OnSettingSlider", "CMDHeight", "CmdTipHeightVal", 40, 600))
-        this._Bind("CmdTipHeightVal", "LostFocus", ObjBindMethod(this, "OnSettingNumText", "CMDHeight", "CmdTipHeightCon", 40, 600))
+        this._Bind("CmdTipWidthCon", "ValueChanged", ObjBindMethod(this, "OnSettingSlider", "CMDWidth", "CmdTipWidthVal", 240, 800))
+        this._Bind("CmdTipWidthVal", "LostFocus", ObjBindMethod(this, "OnSettingNumText", "CMDWidth", "CmdTipWidthCon", 240, 800))
+        this._Bind("CmdTipHeightCon", "ValueChanged", ObjBindMethod(this, "OnSettingSlider", "CMDHeight", "CmdTipHeightVal", 140, 600))
+        this._Bind("CmdTipHeightVal", "LostFocus", ObjBindMethod(this, "OnSettingNumText", "CMDHeight", "CmdTipHeightCon", 140, 600))
         this._Bind("CmdTipFontCon", "ValueChanged", ObjBindMethod(this, "OnSettingSlider", "CMDFontSize", "CmdTipFontVal", 8, 36))
         this._Bind("CmdTipFontVal", "LostFocus", ObjBindMethod(this, "OnSettingNumText", "CMDFontSize", "CmdTipFontCon", 8, 36))
         this._Bind("CmdTipAlphaCon", "ValueChanged", ObjBindMethod(this, "OnSettingSlider", "CMDTransparency", "CmdTipAlphaVal", 0, 100))
@@ -809,6 +820,22 @@
         this._Bind("BtnCmdTipBrowse", "Click", ObjBindMethod(this, "OnSettingLogBrowse"))
         this._Bind("CmdTipLogPathCon", "LostFocus", ObjBindMethod(this, "OnTextEdit", "CMDLogFilePath"))
         this._Bind("CmdTipAutoClearCon", "SelectionChanged", ObjBindMethod(this, "OnComboIndex0", "CMDLogAutoClear"))
+
+        this._Bind("MacroMonitorCollapsedCon", "Click", (*) => SetMacroMonitorCollapsed(this.ui.Query("MacroMonitorCollapsedCon") == "True"))
+        this._Bind("ChkVarMonitor", "Click", ToggleVariableMonitor)
+        this._Bind("VarMonitorTopCon", "Click", ObjBindMethod(this, "OnCheckEdit", "VarListenTop"))
+        for axis in ["X", "Y"]
+            this._Bind("VarMonitor" axis "Con", "LostFocus", ObjBindMethod(this, "OnVariableMonitorPosition"))
+        for spec in [["VarListenWidth", "VarMonitorWidthCon", "VarMonitorWidthVal", 400, 1200],
+            ["VarListenHeight", "VarMonitorHeightCon", "VarMonitorHeightVal", 420, 1200],
+            ["StatusFloatSize", "StatusFloatSizeCon", "StatusFloatSizeVal", 24, 160]] {
+            this._Bind(spec[2], "ValueChanged", ObjBindMethod(this, "OnSettingSlider", spec[1], spec[3], spec[4], spec[5]))
+            this._Bind(spec[3], "LostFocus", ObjBindMethod(this, "OnSettingNumText", spec[1], spec[2], spec[4], spec[5]))
+        }
+        for field in ["StatusFloatMode", "StatusFloatAnchor"]
+            this._Bind(field "Con", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", field))
+        for field in ["StatusFloatX", "StatusFloatY"]
+            this._Bind(field "Con", "LostFocus", ObjBindMethod(this, "OnIntEdit", field))
 
         ; ---- 设置中心：界面 ----
         this._Bind("WheelFixedPosCon", "Click", ObjBindMethod(this, "OnCheckEdit", "FixedMenuWheel"))

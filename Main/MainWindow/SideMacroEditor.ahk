@@ -279,7 +279,7 @@
         ed := IsObject(this._sideTree) ? this._sideTree.Ensure(t) : ""
         if (IsObject(ed)) {
             this._sideTree.Activate(t)
-            ed.MenuHandler(GetLang("指令显示"))
+            ed.MenuHandler(GetLang("宏监视器"))
         }
         if (IsObject(this._sideTree))
             this._sideTree.SyncToolToggles(t)

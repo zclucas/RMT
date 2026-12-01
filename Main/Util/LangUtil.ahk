@@ -216,6 +216,11 @@ GetClientLanguageCode() {
 }
 
 GetLang(Key) {
+    ; 仅更新界面名称，已有宏仍按旧动作键保存与执行。
+    if (Key == "开启指令显示")
+        return GetLang("开启宏监视器")
+    if (Key == "关闭指令显示")
+        return GetLang("关闭宏监视器")
     if (SubStr(Key, 1, 1) == "❖")
         return GetBuiltinVarName(Key, true)
     ; 简中指令显示短名称，配置继续使用原指令键。
@@ -250,14 +255,20 @@ GetLangArr(KeyArr) {
 }
 
 GetLangKey(Value) {
+    if (Value == "开启宏监视器")
+        return "开启指令显示"
+    if (Value == "关闭宏监视器")
+        return "关闭指令显示"
     if (SubStr(Value, 1, 1) == "❖")
         return GetBuiltinVarName(Value)
     ; 简中模式或未加载映射时直接返回原 value
     if (MainSoftData.Lang == "简中" || LangValueMap.Count == 0)
         return Value
 
-    if (LangValueMap.Has(Value))
-        return LangValueMap[Value]
+    if (LangValueMap.Has(Value)) {
+        key := LangValueMap[Value]
+        return key == "开启宏监视器" ? "开启指令显示" : key == "关闭宏监视器" ? "关闭指令显示" : key
+    }
 
     return Value
 }
@@ -333,7 +344,7 @@ RmtCommandActionKey(value) {
         "禁用鼠标移动", "启用鼠标加速", "禁用鼠标加速", "显示轮盘", "关闭轮盘", "打开界面窗口", "关闭界面窗口",
         "禁用模块", "取消禁用模块", "暂停所有宏", "暂停其他宏", "恢复所有宏", "终止所有宏", "开启变量监视", "关闭变量监视",
         "开启指令显示", "关闭指令显示", "关闭软件", "休眠", "重载"]
-    return GetConfigKey(value, names)
+    return GetConfigKey(GetLangKey(value), names)
 }
 
 GetLangMacro(MacroStr, Mode) {

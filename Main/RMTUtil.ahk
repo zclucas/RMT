@@ -175,6 +175,10 @@ OnSaveSetting(*) {
         CheckAndAddDirty(key, MainSoftData.%key%)
 
     ; 只写入实际发生变化的配置项（性能提升80%+）
+    for key in MacroStatusSettings.Defaults()
+        CheckAndAddDirty(key, MainSoftData.%key%)
+    for key in ["IsOpenListenVar", "ListenVarPos", "VarListenTop", "VarListenWidth", "VarListenHeight"]
+        CheckAndAddDirty(key, MainSoftData.%key%)
     for key, value in dirtySettings {
         CfgWrite(value, SettingFile, SettingSection, key)
     }
@@ -189,6 +193,10 @@ OnSaveSetting(*) {
 
     ; §17 保存后不再弹窗/重启：宏表已即时落盘，全局设置走热重载；需要整进程重启用侧栏「重启」
     HotReloadPublish(0, 0)
+    MacroStatusGui.ApplySettings()
+    MyVarListenGui.ApplySettings()
+    MyCMDTipGui.ApplySettings()
+    SetCMDTipValue(MySoftData.CMDTip)
     try MyMainWin.ClearSettingDirty()
     Toast.Success(GetLang("配置已保存"))
 }
@@ -878,9 +886,49 @@ RefreshGlobalDataView() {
 
 SetCMDTipValue(value) {
     ; 所有关闭入口（指令、设置、编辑器）都先取消本地显示，再通知 Worker。
-    if (!value)
+    if (!value) {
         MyCMDTipGui.Hide()
-    MyWorkPool.Broadcast("CT", value)
+        MacroStatusGui.Close()
+    } else if (MainSoftData.MacroMonitorCollapsed) {
+        MyCMDTipGui._HideWindowOnly()
+        MacroStatusGui.ApplySettings()
+    } else {
+        MacroStatusGui.Close()
+        MyCMDTipGui.ShowGui("", false)
+    }
+    if (IsObject(MyWorkPool))
+        MyWorkPool.Broadcast("CT", value)
+    SyncMonitorButtons()
+}
+
+SetMacroMonitorEnabled(value) {
+    MySoftData.CMDTip := !!value
+    CfgWrite(value ? 1 : 0, SettingFile, SettingSection, "CMDTip")
+    SetCMDTipValue(value)
+}
+
+SetMacroMonitorCollapsed(value) {
+    MyCMDTipGui.SaveGeometry()
+    MainSoftData.MacroMonitorCollapsed := !!value
+    CfgWrite(value ? 1 : 0, SettingFile, SettingSection, "MacroMonitorCollapsed")
+    SetCMDTipValue(MySoftData.CMDTip)
+}
+
+ToggleVariableMonitor(*) {
+    if (MainSoftData.IsOpenListenVar)
+        MyVarListenGui.OnCloseClick()
+    else
+        RefreshListenVarGui(true)
+}
+
+SyncMonitorButtons() {
+    if (!IsSet(MyMainWin) || !IsObject(MyMainWin) || !IsObject(MyMainWin.ui))
+        return
+    for name in ["BtnOpenVarListen", "ChkVarMonitor"]
+        try MyMainWin.ui.Update(name, "IsChecked", MainSoftData.IsOpenListenVar ? "True" : "False")
+    for name in ["BtnOpenMacroMonitor", "ChkCMDTip"]
+        try MyMainWin.ui.Update(name, "IsChecked", MySoftData.CMDTip ? "True" : "False")
+    try MyMainWin.ui.Update("MacroMonitorCollapsedCon", "IsChecked", MainSoftData.MacroMonitorCollapsed ? "True" : "False")
 }
 
 CMDReport(CMDStr) {
@@ -888,10 +936,11 @@ CMDReport(CMDStr) {
     MyCMDTipGui.ShowGui(CMDStr, false)
 }
 
-; 「输出→指令窗口」专用：不经过 CMDTip 全局开关门控。
-; 设计语义：指令显示(CMDTip)=是否常驻显示指令流水；指令窗口输出=单独把内容送进并显示指令窗口。
+; 「输出→指令窗口」直接开启宏监视器，保持工具按钮与窗口状态一致。
 ; 由 MyCMDTipForceAction 调用（主进程直接展示，Worker 经 FR 指令转发到本函数）。
 CmdTipForceShow(CMDStr) {
+    if (!MySoftData.CMDTip)
+        SetMacroMonitorEnabled(true)
     MyCMDTipGui.ShowGui(CMDStr)
 }
 
@@ -1170,7 +1219,7 @@ ExcuteRMTCMDAction(Cmd, sourceTableID := "", sourceItemID := "") {
             SetCMDTipValue(true)
             if (UIControls.CMDTip)
                 UIControls.CMDTip.Value := true
-            MyCMDTipGui.ShowGui("开启指令显示")
+            MyCMDTipGui.ShowGui(GetLang("开启宏监视器"))
         case "关闭指令显示":
             MySoftData.CMDTip := false
             SetCMDTipValue(false)

@@ -99,6 +99,8 @@ LoadMainSetting() {
         XAML_TextClarity := 1
     }
     ; 界面浮窗配置（非颜色）
+    for key, value in MacroStatusSettings.Defaults()
+        MainSoftData.%key% := MacroStatusSettings.Normalize(key, CfgRead(SettingFile, SettingSection, key, value))
     MainSoftData.UIPanelShowOnActive := CfgRead(SettingFile, SettingSection, "UIPanelShowOnActive", true)
     MainSoftData.UIPanelBtnHeight := CfgRead(SettingFile, SettingSection, "UIPanelBtnHeight", 34)
     MainSoftData.UIPanelFontSize := CfgRead(SettingFile, SettingSection, "UIPanelFontSize", 12)
@@ -223,6 +225,8 @@ LoadMainSetting() {
     MainSoftData.EndTipAudio := CfgRead(SettingFile, SettingSection, "EndTipAudio", A_WorkingDir "\Audio\End.wav")
     MainSoftData.StopTipAudio := NormalizeStopTipAudio(CfgRead(SettingFile, SettingSection, "StopTipAudio", ""), A_WorkingDir)
     MainSoftData.VarListenTop := CfgRead(SettingFile, SettingSection, "VarListenTop", 1)
+    MainSoftData.IsOpenListenVar := CfgRead(SettingFile, SettingSection, "IsOpenListenVar", false)
+    MainSoftData.ListenVarPos := CfgRead(SettingFile, SettingSection, "ListenVarPos", "")
     MainSoftData.VarListenWidth := CfgRead(SettingFile, SettingSection, "VarListenWidth", 400)
     MainSoftData.VarListenHeight := CfgRead(SettingFile, SettingSection, "VarListenHeight", 420)
     MySoftData.MacroTotalCount := ReadMacroTotalCount(SettingFile)

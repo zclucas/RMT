@@ -12,6 +12,9 @@ class BrowserKeyPickerGui {
         this.SureBtnAction := ""
         this.OwnerHwnd := ""
         this._closed := true
+        this._disabledOwner := 0
+        this._physicalKeys := []
+        this._physicalDown := Map()
 
         this.CheckedArr := []
         this.ConMap := Map()          ; key → 按键按钮控件名
@@ -35,10 +38,16 @@ class BrowserKeyPickerGui {
         this._BuildAndShow()
         if (this.OwnerHwnd != "" && MainSoftData.IsModalSubGui) {
             try SafeGuiFromHwnd(this.OwnerHwnd).Opt("+Disabled")
+            this._disabledOwner := this.OwnerHwnd
         }
-        this.Init(initialKeys)
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))
-            this._closed := true
+        try {
+            this.Init(initialKeys)
+            if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))
+                this._CloseWindow()
+        } catch {
+            this._CloseWindow()
+            throw
+        }
     }
 
     _BuildAndShow() {
@@ -83,6 +92,7 @@ class BrowserKeyPickerGui {
         this._RegisterKeyEvents()
         this.ui.OnEvent("Window", "Closing", XamlWin.BindCurrent(this, "OnWindowClosing"))
         this.ui.OnEvent("Window", "LoadedHwnd", XamlWin.BindCurrent(this, "OnWindowLoad"))
+        this.ui.OnEvent("Window", "Activated", XamlWin.BindCurrent(this, "_ResetPhysicalKeys"))
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCancelClick"))
         this.ui.OnEvent("BtnClear", "Click", (*) => this.ClearCheckedArr())
         this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "OnSureBtnClick"))
@@ -163,6 +173,7 @@ class BrowserKeyPickerGui {
     }
 
     OnCheckedKey(key, *) {
+        key := BrowserInput.CanonicalKey(key)
         con := this.ConMap.Get(key)
         foundIdx := 0
         for idx, val in this.CheckedArr {
@@ -202,10 +213,12 @@ class BrowserKeyPickerGui {
             this._SetKeyBtnState(name, false)
 
         rawKeys := initialKeys is Array ? initialKeys : BrowserInput.ParseKeys(initialKeys)
+        seen := Map()
         for val in rawKeys {
-            val := Trim(val)
-            if (val == "")
+            val := BrowserInput.CanonicalKey(Trim(val))
+            if (val == "" || seen.Has(val))
                 continue
+            seen[val] := true
             this.CheckedArr.Push(val)
             if (this.ConMap.Has(val))
                 this._SetKeyBtnState(this.ConMap[val], true)
@@ -213,11 +226,12 @@ class BrowserKeyPickerGui {
     }
 
     OnSureBtnClick(state, ctrl, event) {
-        if (this.SureBtnAction) {
-            action := this.SureBtnAction
-            action(this.CheckedArr.Clone())
-        }
-        this._CloseWindow()
+        try {
+            if (this.SureBtnAction) {
+                action := this.SureBtnAction
+                action(this.CheckedArr.Clone())
+            }
+        } finally this._CloseWindow()
     }
 
     OnCancelClick(state, ctrl, event) {
@@ -225,15 +239,23 @@ class BrowserKeyPickerGui {
     }
 
     OnWindowClosing(state, ctrl, event) {
-        global MainSoftData
-        if (this.OwnerHwnd != "" && MainSoftData.IsModalSubGui) {
-            try SafeGuiFromHwnd(this.OwnerHwnd).Opt("-Disabled")
-        }
+        this._StopPhysicalKeys()
+        this._RestoreOwner()
         this.ui := ""
         this._closed := true
     }
 
+    _RestoreOwner() {
+        hwnd := this._disabledOwner
+        this._disabledOwner := 0
+        if (hwnd)
+            try SafeGuiFromHwnd(hwnd).Opt("-Disabled")
+    }
+
     _CloseWindow() {
+        this._StopPhysicalKeys()
+        ; 清空 ui 后 BindCurrent 会跳过 Closing，必须在这里恢复父窗口。
+        this._RestoreOwner()
         if (IsObject(this.ui)) {
             try this.ui.Update("Window", "Close", "")
             this.ui := ""
@@ -243,5 +265,43 @@ class BrowserKeyPickerGui {
 
     OnWindowLoad(state, ctrl, event) {
         XamlWin.OnLoadTheme(this.ui)
+        this._RegisterPhysicalKeys()
+    }
+
+    _RegisterPhysicalKeys() {
+        this._StopPhysicalKeys()
+        for key in this.ConMap {
+            native := BrowserInput.NativeKeyName(key)
+            ; 只在选键窗口激活时捕获，防止 Enter/Space 等触发焦点按钮。
+            this._physicalKeys.Push(WinHotkey.Register(["*" native], this._OnPhysicalKeyDown.Bind(this, key), this.Hwnd())*)
+            this._physicalKeys.Push(WinHotkey.Register(["*" native " Up"], this._OnPhysicalKeyUp.Bind(this, key), this.Hwnd())*)
+        }
+        this._ResetPhysicalKeys()
+    }
+
+    _ResetPhysicalKeys(*) {
+        this._physicalDown := Map()
+        for key in this.ConMap
+            if (key != "Pause" && GetKeyState(BrowserInput.NativeKeyName(key), "P"))
+                this._physicalDown[key] := true
+    }
+
+    _OnPhysicalKeyDown(key, *) {
+        if (this._closed || !IsObject(this.ui) || !WinActive("ahk_id " this.Hwnd()) || this._physicalDown.Has(key))
+            return
+        if (key != "Pause")
+            this._physicalDown[key] := true
+        this.OnCheckedKey(key)
+    }
+
+    _OnPhysicalKeyUp(key, *) {
+        if (this._physicalDown.Has(key))
+            this._physicalDown.Delete(key)
+    }
+
+    _StopPhysicalKeys() {
+        WinHotkey.UnregisterAll(this._physicalKeys)
+        this._physicalKeys := []
+        this._physicalDown := Map()
     }
 }

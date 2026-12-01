@@ -139,12 +139,78 @@ if (Test-Path $langUtilPath) {
 $storagePath = Join-Path $Root "Main\Shared\MacroTableStorage.ahk"
 if (Test-Path $storagePath) {
     $storageContent = [System.IO.File]::ReadAllText($storagePath, [System.Text.Encoding]::UTF8)
-    $tabCatRegex = [regex]'\["[A-Za-z]+",\s*"([^"]+)",'
+    $tabCatRegex = [regex]'\["[A-Za-z]+",\s*"([^"]*\p{IsCJKUnifiedIdeographs}[^"]*)"\s*[,\]]'
     foreach ($m in $tabCatRegex.Matches($storageContent)) {
         $val = $m.Groups[1].Value
         if ($val -ne "") {
             [void]$codeKeys.Add($val)
             if (-not $codeOrigins.ContainsKey($val)) { $codeOrigins[$val] = "Main\Shared\MacroTableStorage.ahk" }
+        }
+    }
+}
+
+# 这些界面先把文案存入映射/字段定义，再调用 GetLang(变量)。
+# 按已知的显示文案定义提取，避免把控件名、配置字段也当成翻译键。
+$dynamicSources = @{
+    'Main\MainWindow\SettingsPage.ahk' = @(
+        '(?ms)^\s*(?:summaries|optionSummaries)\s*:=\s*Map\((.*?)\)\s*$',
+        '\b(?:title|l):\s*"([^"]*\p{IsCJKUnifiedIdeographs}[^"]*)"'
+    )
+    'Gui\BrowserGui.ahk' = @(
+        '(?ms)^\s*(?:hints|limits|labels)\s*:=\s*Map\((.*?)\)\s*$',
+        '\._(?:Row|Field)\(\s*\w+\s*,\s*"([^"]+)"',
+        '(?ms)^\s*tip := (?:field|name)\b(.*?)(?=^\s*(?:outputRow|row) :=)',
+        'kind == "state" \? "([^"]+)" : "([^"]+)"',
+        'action == "元素位置/宽高" \? "([^"]+)"',
+        'state \? "([^"]+)" : "([^"]+)"',
+        '(?ms)^\s*prompt := sourceWindow(.*?)(?=^\s*if \(!RmtDialog)',
+        'CursorOutputTip\.Show\([^\r\n]*,\s*"([^"]+)"\)'
+    )
+    'Gui\ClassifierCommandGui.ahk' = @(
+        '(?ms)^\s*(?:stateLabels|kinds)\s*:=\s*Map\((.*?)\)\s*$',
+        '\._(?:Row|Field|Variable)\(\s*\w+\s*,\s*"([^"]+)"',
+        'state \? "([^"]+)" : "([^"]+)"'
+    )
+    'Main\Util\BrowserActions.ahk' = @(
+        '(?m)^\s*static (?:PointModes|OpenModes|BrowserTypes|CurrentTabActions|TabMatchModes|CloseTabMatchModes|TabCloseModes) := \[(.*?)\]',
+        '(?ms)^\s*static Groups := \[(.*?)^\s*\]'
+    )
+    'Main\Util\BrowserPageInfo.ahk' = @(
+        '(?m)^\s*static (?:Sources|Fields) := \[(.*?)\]'
+    )
+}
+foreach ($rel in $dynamicSources.Keys) {
+    $path = Join-Path $Root $rel
+    if (-not (Test-Path -LiteralPath $path)) { continue }
+    $content = [System.IO.File]::ReadAllText($path, [System.Text.Encoding]::UTF8)
+    foreach ($pattern in $dynamicSources[$rel]) {
+        foreach ($match in [regex]::Matches($content, $pattern)) {
+            $block = $match.Groups[1].Value
+            $values = if ($pattern.Contains('Map\(') -or $pattern.Contains('tip :=') -or $pattern.Contains('prompt :=') -or $pattern.Contains('static ')) {
+                @($itemRegex.Matches($block) | ForEach-Object { $_.Groups[1].Value })
+            } else { @($match.Groups | Select-Object -Skip 1 | ForEach-Object { $_.Value }) }
+            foreach ($val in $values) {
+                if ($val -match '\p{IsCJKUnifiedIdeographs}') {
+                    [void]$codeKeys.Add($val)
+                    if (-not $codeOrigins.ContainsKey($val)) { $codeOrigins[$val] = $rel }
+                }
+            }
+        }
+    }
+    if ($rel -eq 'Gui\BrowserGui.ahk') {
+        # 输出行在传给 _Row 时才附加冒号，实际查找的是完整标签。
+        $labelPatterns = @(
+            '(?m)^\s*labels := action == "元素信息" \? (.*)$',
+            '(?m)^\s*for field in (\[.*\]) \{'
+        )
+        foreach ($pattern in $labelPatterns) {
+            foreach ($match in [regex]::Matches($content, $pattern)) {
+                foreach ($item in $itemRegex.Matches($match.Groups[1].Value)) {
+                    $val = $item.Groups[1].Value + '：'
+                    [void]$codeKeys.Add($val)
+                    if (-not $codeOrigins.ContainsKey($val)) { $codeOrigins[$val] = $rel }
+                }
+            }
         }
     }
 }

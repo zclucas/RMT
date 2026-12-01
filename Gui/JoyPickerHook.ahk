@@ -160,8 +160,11 @@ class JoyPickerHook {
                 stick := cand
                 host._joyStickSeen := cand
             }
-        } else
+        } else {
+            if (IsObject(host._joyStickSeen) && HasMethod(host, "_OnLiveStickNeutral"))
+                host._OnLiveStickNeutral()
             host._joyStickSeen := 0
+        }
         host._joyPendingStick := stick
         if (pending.Length > 0 || IsObject(stick)) {
             if (pending.Length > 0) {

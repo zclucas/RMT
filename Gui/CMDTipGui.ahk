@@ -65,6 +65,8 @@ class CMDTipGui {
         this._lastKeys := ""         ; 上次展示的按键串（变化才刷新 UI，零 IPC 去抖）
         this._keyMap := CMDTipGui._BuildKeyNameMap()
         this._keySlots := 8          ; 固定槽位按钮数（组合键几乎不可能同时超过 8 个）
+        this._exiting := false
+        this._saveGeometryTimer := ObjBindMethod(this, "SaveGeometry")
     }
 
     ; §7 虚拟键码 → 展示名映射（构建一次；显示顺序即 Map 插入顺序，修饰键在前）
@@ -156,6 +158,13 @@ class CMDTipGui {
             this.isLoadParams := true
             this.LoadParams()
         }
+        if (MySoftData.CMDTip && MainSoftData.MacroMonitorCollapsed) {
+            this._displayRequested := false
+            if (CMDStr != "")
+                this.AddCMD(CMDStr)
+            MacroStatusGui.Refresh()
+            return
+        }
 
         ; 窗口检查成本较高：CanReuseWindow 内含一次 SendMessageTimeout(WM_NULL)
         ; （跨进程、400ms 超时）；_IsVisible 需调用 WinGetStyle，_AutoClearCheck 需读取文件时间。
@@ -180,7 +189,8 @@ class CMDTipGui {
 
         if (version != this._buildVersion || !this._displayRequested)
             return
-        this.AddCMD(CMDStr)
+        if (CMDStr != "")
+            this.AddCMD(CMDStr)
 
         if (!this._wheelCb) {
             this._wheelCb := ObjBindMethod(this, "_OnWheel")
@@ -341,13 +351,21 @@ class CMDTipGui {
         fg := this.FontColor
         fs := String(this.FontSize)
 
-        ; 无标题浮层：左上对齐；穿透由 IsHitTestVisible 控制
+        titleHeight := XAMLHost.CmdTitleBarHeight()
         main := XAML_Generator("Border").Name("RootBorder")
             .Background(bg).BorderThickness("0").CornerRadius("0")
-            .IsHitTestVisible("False")
         grid := main.Add("Grid")
-        grid.Rows("*", "42")
-        grid.Add("TextBox").Name("ContentCon").Grid_Row(0)
+        grid.Rows(titleHeight, "*", "42")
+        chrome := XAMLHost.AddTitleBarChrome(grid, GetLang("宏监视器"))
+        collapseBtn := chrome.Btns.Add("Button").Name("BtnCollapseMonitor")
+            .Style("{StaticResource TitleBarChromeButton}").WindowChrome_IsHitTestVisibleInChrome("True")
+            .Width(46).Height(titleHeight).MinHeight(titleHeight).Padding(0)
+            .Background("Transparent").Foreground("{DynamicResource TitleBarForeground}").BorderThickness(0)
+            .ToolTip(GetLang("收起为状态浮窗"))
+        collapseBtn.Add("Ellipse").Width(8).Height(8).Fill("{DynamicResource TitleBarForeground}")
+            .HorizontalAlignment("Center").VerticalAlignment("Center")
+        XAMLHost.AddTitleCloseBtn(chrome.Btns, "BtnCloseMonitor", titleHeight)
+        grid.Add("TextBox").Name("ContentCon").Grid_Row(1)
             .Text("")
             .IsReadOnly("True")
             .AcceptsReturn("True")
@@ -369,12 +387,12 @@ class CMDTipGui {
             .HorizontalScrollBarVisibility("Auto")
             .IsTabStop("False")
             .Focusable("False")
-            .IsHitTestVisible("False")
+            .IsHitTestVisible("True")
             .CaretBrush("Transparent")
 
         ; §7 当前按下按键展示区：固定 8 个槽位按钮（32×32，长键名宽度随内容自适应不截断），
-        ; 只显示当前按下的按键；窗口点击穿透，纯展示无交互
-        keysRow := grid.Add("WrapPanel").Name("KeysPanel").Grid_Row(1)
+        ; 只显示当前按下的按键，按键槽本身不参与交互。
+        keysRow := grid.Add("WrapPanel").Name("KeysPanel").Grid_Row(2)
             .Orientation("Horizontal").VerticalAlignment("Center").Margin("6,2")
         loop this._keySlots {
             keysRow.Add("Button").Name("KeyBtn_" (A_Index - 1))
@@ -392,23 +410,29 @@ class CMDTipGui {
         dipW := PhysToDip(this.Width)
         dipH := PhysToDip(this.Height)
 
-        tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", "0")
+        tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", "")
         ; 建窗期间的更新由 _AfterWindowReady 统一接管，并入其 collect 一次投递；
         ; 不得在 LoadedHwnd 分支同步发送（实测 157ms 阻塞，会打断悬浮窗刷新节拍）。
         this.ui.skipQueueFlush := true
         this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"',
-            Format('Title="CMDTip" ShowInTaskbar="False" Topmost="True" ShowActivated="False" Left="{}" Top="{}" Width="{}" Height="{}"',
+            Format('Title="' GetLang("宏监视器") '" ShowInTaskbar="False" Topmost="True" ShowActivated="False" MinWidth="' PhysToDip(240) '" MinHeight="' PhysToDip(140) '" Left="{}" Top="{}" Width="{}" Height="{}"',
                 dipX, dipY, dipW, dipH))
-        this.ui.xaml := StrReplace(this.ui.xaml, 'ResizeMode="CanResize"', 'ResizeMode="NoResize"')
+        this.ui.xaml := StrReplace(this.ui.xaml, 'ResizeMode="%ResizeMode%"', 'ResizeMode="CanResize"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'WindowStartupLocation="CenterScreen"', 'WindowStartupLocation="Manual"')
+        ; 保留背景透明度；标题拖动与四角缩放由引擎的原生命中测试处理。
         this.ui.xaml := StrReplace(this.ui.xaml, 'AllowsTransparency="False"', 'AllowsTransparency="True"')
+        this.ui.xaml := RegExReplace(this.ui.xaml, "s)<WindowChrome\.WindowChrome>.*?</WindowChrome\.WindowChrome>", "")
         this.ui.xaml := StrReplace(this.ui.xaml, 'CornerRadius="{DynamicResource WindowRadius}"', 'CornerRadius="0"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 
         this.ui.OnEvent("Window", "Closing", ObjBindMethod(this, "OnWindowClosing", version))
         this.ui.OnEvent("Window", "LoadedHwnd", ObjBindMethod(this, "OnWindowLoad", version))
+        this.ui.OnEvent("Window", "LocationChanged", ObjBindMethod(this, "OnGeometryChanged", version))
+        this.ui.OnEvent("Window", "SizeChanged", ObjBindMethod(this, "OnGeometryChanged", version))
+        this.ui.OnEvent("BtnCollapseMonitor", "Click", (args*) => version == this._windowVersion ? SetMacroMonitorCollapsed(true) : "")
+        this.ui.OnEvent("BtnCloseMonitor", "Click", (args*) => version == this._windowVersion ? this.CloseMonitor() : "")
 
         this.Gui := CMDTipGuiFacade(this)
         this._ApplyContentColors()
@@ -466,7 +490,7 @@ class CMDTipGui {
         try SetTimer(ObjBindMethod(this, "_AfterWindowReady", version), -1)
     }
 
-    ; 本地窗口样式（非 XAML）：穿透、不激活、工具窗口、置顶。
+    ; 本地窗口样式（非 XAML）：保留鼠标操作、不激活、工具窗口、置顶。
     ; 幂等：已符合目标值时不做修改。
     _ApplyNativeStyles() {
         hwnd := (IsObject(this.ui) && this.ui.HasProp("wpfHwnd")) ? this.ui.wpfHwnd : 0
@@ -477,8 +501,8 @@ class CMDTipGui {
         ; WS_EX_TOPMOST 0x8：XAML 里写了 Topmost="True"，引擎建窗时通常已经设过
         if (!(ex & 0x8))
             try WinSetAlwaysOnTop(1, "ahk_id " hwnd)
-        ; WS_EX_TRANSPARENT 0x20 | WS_EX_TOOLWINDOW 0x80 | WS_EX_NOACTIVATE 0x08000000
-        want := ex | 0x20 | 0x80 | 0x08000000
+        ; 清除 WS_EX_TRANSPARENT，标题栏和滚动区域需要响应鼠标。
+        want := (ex & ~0x20) | 0x80 | 0x08000000
         if (ex != want)
             try DllCall("user32\SetWindowLongW", "Ptr", hwnd, "Int", -20, "UInt", want, "UInt")
     }
@@ -550,7 +574,32 @@ class CMDTipGui {
     OnWindowClosing(version, state, ctrl, event) {
         if (version != this._windowVersion)
             return
+        if (!this._exiting && !MainSoftData.MacroMonitorCollapsed)
+            SetMacroMonitorEnabled(false)
         this._DestroyUi(true)
+    }
+
+    CloseMonitor() {
+        this.SaveGeometry()
+        SetMacroMonitorEnabled(false)
+    }
+
+    OnGeometryChanged(version, *) {
+        if (version == this._windowVersion && !this._opening && this._displayRequested)
+            SetTimer(this._saveGeometryTimer, -200)
+    }
+
+    SaveGeometry() {
+        if (!IsObject(this.ui) || !this.ui.wpfHwnd || !this._IsVisible()
+            || WinGetMinMax("ahk_id " this.ui.wpfHwnd) != 0)
+            return
+        rect := UIMacroScreen.Rect(this.ui.wpfHwnd)
+        this.PosX := rect["left"], this.PosY := rect["top"]
+        this.Width := rect["right"] - rect["left"], this.Height := rect["bottom"] - rect["top"]
+        for key, value in Map("CMDPosX", this.PosX, "CMDPosY", this.PosY, "CMDWidth", this.Width, "CMDHeight", this.Height) {
+            MainSoftData.%key% := value
+            CfgWrite(value, SettingFile, SettingSection, key)
+        }
     }
 
     _DestroyUi(clearWheel) {

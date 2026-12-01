@@ -221,7 +221,7 @@
         try rec := this.RecordMacroCon.Value
         this._SyncFoldToggle("BtnRecord", rec)
         varOn := IsObject(this.ToolMenu) && this.ToolMenu.HasMethod("IsChecked") && this.ToolMenu.IsChecked(GetLang("变量监视"))
-        tipOn := IsObject(this.ToolMenu) && this.ToolMenu.HasMethod("IsChecked") && this.ToolMenu.IsChecked(GetLang("指令显示"))
+        tipOn := IsObject(this.ToolMenu) && this.ToolMenu.HasMethod("IsChecked") && this.ToolMenu.IsChecked(GetLang("宏监视器"))
         this._SyncFoldToggle("BtnVarListen", varOn)
         this._SyncFoldToggle("BtnCmdTip", tipOn)
         this._SyncFoldToggle("BtnTopMost", this._topOn)
@@ -301,7 +301,7 @@
         toolHost := menuHost.Add("Border").Name("MenuToolHost")
         toolCM := toolHost.Add("Border.ContextMenu").Add("ContextMenu").Name("MenuToolCM").MinWidth("160").Placement("MousePoint").Background("{DynamicResource DropdownBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1").Foreground("{DynamicResource TextMain}").InjectResources(this._ContextMenuScrollStyle()).InjectResources(this._MenuItemSubmenuStyle())
         toolCM.Add("MenuItem").Name("MenuVarListen").Header(GetLang("变量监视")).IsCheckable("True")
-        toolCM.Add("MenuItem").Name("MenuCmdTip").Header(GetLang("指令显示")).IsCheckable("True")
+        toolCM.Add("MenuItem").Name("MenuCmdTip").Header(GetLang("宏监视器")).IsCheckable("True")
         toolCM.Add("MenuItem").Name("MenuTopMost").Header(GetLang("窗口置顶")).IsCheckable("True")
         favCtxHost := menuHost.Add("Border").Name("CmdFavHost")
         favCM := favCtxHost.Add("Border.ContextMenu").Add("ContextMenu").Name("CmdFavCM").Placement("MousePoint")
@@ -386,7 +386,7 @@
         this._AddEditVSplit(leftTools)
 
         this._AddEditFoldBtn(leftTools, "BtnVarListen", Chr(0xE7B3), GetLang("变量监视"), true)
-        tipBtn := this._AddEditFoldBtn(leftTools, "BtnCmdTip", "", GetLang("指令显示"), true)
+        tipBtn := this._AddEditFoldBtn(leftTools, "BtnCmdTip", "", GetLang("宏监视器"), true)
         tipG := tipBtn.Add("Grid").Width(16).Height(14).HorizontalAlignment("Center").VerticalAlignment("Center")
         tipG.Add("Rectangle").Width("1.8").Height(14).Fill("{DynamicResource TextMain}").HorizontalAlignment("Left").RadiusX("0.6").RadiusY("0.6")
         tipLines := tipG.Add("StackPanel").Orientation("Vertical").HorizontalAlignment("Right").VerticalAlignment("Center").Margin("3,0,0,0")
@@ -475,7 +475,7 @@
         this._debugToolbar := MacroDebugToolbar(this.ui, "BtnDebugToolbar", "BtnDebugToolbarDot"
             , this.treeName, this, ObjBindMethod(MacroDebugToolbar, "Run", this))
         this.ui.OnEvent("BtnVarListen", "Click", (*) => this.MenuHandler(GetLang("变量监视")))
-        this.ui.OnEvent("BtnCmdTip", "Click", (*) => this.MenuHandler(GetLang("指令显示")))
+        this.ui.OnEvent("BtnCmdTip", "Click", (*) => this.MenuHandler(GetLang("宏监视器")))
         this.ui.OnEvent("BtnTopMost", "Click", (*) => this.MenuHandler(GetLang("窗口置顶")))
         this.ui.OnEvent("MenuContinue", "Click", (*) => this.MenuHandler(this._ContinueLabel()))
         this.ui.OnEvent("MenuStepOver", "Click", (*) => this.MenuHandler(this._StepOverLabel()))
@@ -486,7 +486,7 @@
         this.ui.OnEvent("MenuDebugRun", "Click", (*) => this.MenuHandler(this._DebugRunLabel()))
         this.ui.OnEvent("MenuKill", "Click", (*) => this.MenuHandler(GetLang("终止")))
         this.ui.OnEvent("MenuVarListen", "Click", (*) => this.MenuHandler(GetLang("变量监视")))
-        this.ui.OnEvent("MenuCmdTip", "Click", (*) => this.MenuHandler(GetLang("指令显示")))
+        this.ui.OnEvent("MenuCmdTip", "Click", (*) => this.MenuHandler(GetLang("宏监视器")))
         this.ui.OnEvent("MenuTopMost", "Click", (*) => this.MenuHandler(GetLang("窗口置顶")))
 
         this._BindTreeInteractionEvents()

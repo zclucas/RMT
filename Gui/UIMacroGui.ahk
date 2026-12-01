@@ -1511,8 +1511,7 @@ class UIMacroGui {
             .SetProp("Color", hoverShadow).BlurRadius(12).ShadowDepth(1).Opacity("0.65")
         iconPath := A_ScriptDir "\Images\Soft\rabit.ico"
         if (FileExist(iconPath)) {
-            ball.Add("Image").Name("BallIcon").Source(iconPath)
-                .Width(32).Height(32).HorizontalAlignment("Center").VerticalAlignment("Center")
+            ball.Add("Grid", FloatingWindowIconXaml(iconPath))
         } else {
             ball.Add("TextBlock").Name("BallText").Text("RMT").FontSize("13")
                 .Foreground(ballFg)

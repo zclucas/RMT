@@ -87,6 +87,7 @@
 #Include ..\Gui\CMDTipGui.ahk
 #Include ..\Gui\FrontInfoGui.ahk
 #Include ..\Gui\HudGui.ahk
+#Include ..\Gui\MacroStatusGui.ahk
 #Include ..\Gui\CMDTipSettingGui.ahk
 #Include ..\Gui\CustomMsgBoxGui.ahk
 #Include ..\Gui\AgreementGui.ahk

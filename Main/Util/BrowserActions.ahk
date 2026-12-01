@@ -10,7 +10,7 @@ class BrowserActions {
                     for action in group.actions
                         names.Push(action)
                 ; 旧指令仍可执行，编辑时归并到交互或修改值表单。
-                names.Push("双击", "右键", "滚动至元素", "悬停", "输入", "清空", "选择下拉", "勾选", "鼠标点击", "按键输入", "鼠标移动")
+                names.Push("等待元素", "等待文字", "等待加载", "双击", "右键", "滚动至元素", "悬停", "输入", "清空", "选择下拉", "勾选", "鼠标点击", "按键输入", "鼠标移动")
             }
             return names
         }
@@ -84,7 +84,7 @@ class BrowserActions {
         if (this.IsElementClick(action))
             return false
         static actions := Map(
-            "打开网址", true, "等待元素", true, "等待文字", true, "等待加载", true,
+            "等待条件", true, "打开网址", true, "等待元素", true, "等待文字", true, "等待加载", true,
             "输入", true, "清空", true, "选择下拉", true,
             "勾选", true, "滚动至元素", true, "悬停", true, "执行JS", true)
         return actions.Has(action)
@@ -114,7 +114,7 @@ class BrowserActions {
         },
         {
             name: "等待条件",
-            actions: ["等待元素", "等待文字", "等待加载"]
+            actions: ["等待条件"]
         },
         {
             name: "页面工具",
@@ -123,14 +123,14 @@ class BrowserActions {
     ]
 
     static UsesSelector(action) {
-        static actions := Map("等待元素", true, "等待文字", true, "点击", true, "双击", true, "右键", true,
+        static actions := Map("等待条件", true, "等待元素", true, "等待文字", true, "点击", true, "双击", true, "右键", true,
             "输入", true, "清空", true, "选择下拉", true, "勾选", true, "滚动至元素", true, "悬停", true,
             "元素信息", true, "元素位置/宽高", true, "修改元素值", true)
         return actions.Has(action)
     }
 
     static UsesTarget(action) {
-        if (this.IsInput(action) || action == "元素信息" || action == "元素位置/宽高" || action == "修改元素值" || this.IsElementClick(action))
+        if (action == "等待条件" || this.IsInput(action) || action == "元素信息" || action == "元素位置/宽高" || action == "修改元素值" || this.IsElementClick(action))
             return false
         return this.UsesSelector(action) || action == "执行JS" || action == "网页截图"
             || action == "等待加载"

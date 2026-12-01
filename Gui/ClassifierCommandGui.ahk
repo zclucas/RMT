@@ -894,6 +894,7 @@ class ControlOperationGui extends WindowControlGui {
     _WaitConditionRow(index, canDelete) {
         row := XAML_Generator("Grid").Margin("0,2")
         row.SetProp("xmlns", "http://schemas.microsoft.com/winfx/2006/xaml/presentation")
+        row.SetProp("xmlns:x", "http://schemas.microsoft.com/winfx/2006/xaml")
         row.Cols("*", 8, "*", 8, "*", 6, 28)
         ; 比较符两侧各让出 20px 给变量框，保留整行宽度与控件间距。
         CmdEditorForm.Combo(row, this._WaitField("WaitLeft", index), true).Margin("0,0,-20,0")
@@ -911,6 +912,8 @@ class ControlOperationGui extends WindowControlGui {
     }
 
     _RebuildWaitConditions(conditions, kind, allowHalf) {
+        if (!conditions.Length)
+            conditions := [["等于", "", "{运行时控件值}"]]
         this._rebuildingWaitConditions := true
         try {
             this._waitConditionCount := conditions.Length
@@ -942,7 +945,7 @@ class ControlOperationGui extends WindowControlGui {
 
     OnAddWaitCondition(*) {
         conditions := this._ReadWaitConditions()
-        conditions.Push(["等于", "", "运行时控件值"])
+        conditions.Push(["等于", "", "{运行时控件值}"])
         this._RebuildWaitConditions(conditions, this._conditionKind, this._conditionAllowsHalf)
         this.ui.Update("WaitConditionScroll", "ScrollToEnd", "")
     }
@@ -957,7 +960,9 @@ class ControlOperationGui extends WindowControlGui {
 
     _WaitLeftValue(index) {
         left := this.ui.Query(this._WaitField("WaitLeft", index))
-        return left == GetLang("运行时控件值") || left == "❖" GetLang("运行时控件值") ? "运行时控件值" : left
+        runtime := GetLang("运行时控件值")
+        return left == runtime || left == "❖" runtime || left == "{" runtime "}" || left == "{❖" runtime "}"
+            ? "{运行时控件值}" : left
     }
 
     OnWaitConditionLeft(index, *) {
@@ -1038,7 +1043,7 @@ class ControlOperationGui extends WindowControlGui {
         this._conditionAllowsHalf := allowHalf
         this._waitLeftKinds := []
         for index, condition in conditions {
-            left := condition.Length >= 3 ? condition[3] : "运行时控件值"
+            left := condition.Length >= 3 ? condition[3] : "{运行时控件值}"
             current := WindowControl.IsRuntimeControlValue(left)
             this._waitLeftKinds.Push(current ? "control" : "variable")
             operators := WindowControl.WaitConditionOperators(kind, left)
@@ -1046,8 +1051,8 @@ class ControlOperationGui extends WindowControlGui {
             this._ComboPush(leftField, "ClearItems", "")
             for reference in GetGuiVarReferences()
                 this._ComboPush(leftField, "AddItem", reference)
-            this._ComboPush(leftField, "AddItem", "❖" GetLang("运行时控件值"))
-            this._ComboPush(leftField, "Text", current ? "❖" GetLang("运行时控件值") : left)
+            this._ComboPush(leftField, "AddItem", "{" GetLang("运行时控件值") "}")
+            this._ComboPush(leftField, "Text", current ? "{" GetLang("运行时控件值") "}" : left)
             operatorField := this._WaitField("WaitOperator", index)
             valueField := this._WaitField("WaitValue", index)
             this._ComboPush(operatorField, "ClearItems", "")

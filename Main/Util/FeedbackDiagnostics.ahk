@@ -45,7 +45,7 @@ class FeedbackDiagnostics {
         "MouseTrailSpeedCon", "速度 (0~100)",
         "JoyTogCon", "手柄录制",
         "JoyIntervalCon", "检测间隔 (ms)",
-        "ChkCMDTip", "启用指令显示",
+        "ChkCMDTip", "启用宏监视器",
         "CmdTipPosXCon", "显示位置 X",
         "CmdTipPosYCon", "显示位置 Y",
         "CmdTipWidthCon", "显示宽度",

@@ -421,7 +421,7 @@ class TriggerKeyGui {
         this.Refresh()
         opened := XamlWin.Open(this.ui, "", XamlWin.Owner(this))
         if (!opened)
-            this._closed := true
+            this._CloseWindow()
     }
 
     _BuildAndShow() {
@@ -1087,9 +1087,18 @@ class TriggerKeyGui {
             return
         this._joyAxisSeen[id] := bucket
         this._joyLiveClick := true
-        try this._SelectJoyAxisDirections(prefix, x, screenY)
+        key := prefix == "AxisL" ? (bucket == "L" ? "JoyAxisLXMin" : bucket == "R" ? "JoyAxisLXMax" : bucket == "U" ? "JoyAxisLYMax" : "JoyAxisLYMin")
+            : (bucket == "L" ? "JoyAxisRXMin" : bucket == "R" ? "JoyAxisRXMax" : bucket == "U" ? "JoyAxisRYMax" : "JoyAxisRYMin")
+        try {
+            if (KeyPickerHook._IsPicked(this, key))
+                this.OnCheckedKey(key)
+            else
+                this._SelectJoyAxisDirections(prefix, x, screenY)
+        }
         finally this._joyLiveClick := false
     }
+
+    _OnLiveStickNeutral() => this._joyAxisSeen := Map()
 
     _ApplyLiveTriggersExclusive(lt, rt) {
         ; 当前编辑器将 LT/RT 作为按钮处理，保留空实现以满足 JoyPickerHook 接口。
@@ -1103,8 +1112,11 @@ class TriggerKeyGui {
         if (!IsObject(ui))
             return
         XamlWin.OnLoadTheme(ui)
-        if (this.EditorMode == "joy")
+        if (this.EditorMode == "joy") {
             try JoyPickerHook.Attach(this)
+        } else {
+            KeyPickerHook.Attach(this)
+        }
         ; ScaleFontSize 有主题下限，声明 FontSize(9) 会被抬回主题字号；用 Relative 写入才真正 -2
         helpFs := XAMLHost.FormatFontSize(XAMLHost.ScaleFontSizeRelative(XAMLHost.GetDesignFontSize() - 2))
         prevSkip := ui.HasProp("skipFontScale") ? ui.skipFontScale : false
@@ -1119,6 +1131,7 @@ class TriggerKeyGui {
     OnWindowClosing(token, state, ctrl, event) {
         if (!IsObject(this._uiToken) || this._uiToken != token)
             return
+        KeyPickerHook.Detach(this)
         try JoyPickerHook.Detach(this)
         SetTimer(this._joyDragTick, 0)
         this._joyDrag := ""
@@ -1131,6 +1144,7 @@ class TriggerKeyGui {
     }
 
     _CloseWindow() {
+        KeyPickerHook.Detach(this)
         try JoyPickerHook.Detach(this)
         SetTimer(this._joyDragTick, 0)
         this._joyDrag := ""

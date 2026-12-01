@@ -1196,7 +1196,7 @@ class MacroMenuAdapter {
         this._checked := Map()
         this._nameMap := Map(
             GetLang("变量监视"), "MenuVarListen",
-            GetLang("指令显示"), "MenuCmdTip",
+            GetLang("宏监视器"), "MenuCmdTip",
             GetLang("窗口置顶"), "MenuTopMost"
         )
     }

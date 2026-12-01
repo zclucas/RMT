@@ -113,6 +113,8 @@ InitUIFinishUI(startup := true) {
 
 OnOpen() {
     global MySoftData
+    SetCMDTipValue(MySoftData.CMDTip)
+    RefreshListenVarGui()
     if (MainSoftData.IsMinStart) {
         MainSoftData.IsMinStart := false
         MainSoftData.MyGui.Hide()
@@ -121,7 +123,6 @@ OnOpen() {
 
     CfgWrite(false, SettingFile, SettingSection, "IsReload")
     ; 首次打开不 WinMove/WinShow：主窗口 Opacity=0，内容填完再揭盖；再 Move 会抖一下
-    RefreshListenVarGui()
 }
 
 ; 主窗口关闭时清理所有鼠标热键订阅
@@ -200,17 +201,18 @@ RefreshGuiWhenReady() {
 }
 
 RefreshListenVarGui(isForce := false) {
-    IsOenListVar := CfgRead(SettingFile, SettingSection, "IsOpenListenVar", false)
+    IsOenListVar := MainSoftData.IsOpenListenVar
     if (!isForce && !IsOenListVar)
         return
 
-    LastPosStr := CfgRead(SettingFile, SettingSection, "ListenVarPos", "")
+    LastPosStr := MainSoftData.ListenVarPos
     WinPosArr := StrSplit(LastPosStr, "π")
     if (WinPosArr.Length == 2 && IsNumber(WinPosArr[1]) && IsNumber(WinPosArr[2])) {
-        VirtualWidth := SysGet(78)
-        VirtualHeight := SysGet(79)
-        isXValid := WinPosArr[1] > 0 && WinPosArr[1] < VirtualWidth
-        isYValid := WinPosArr[2] > 0 && WinPosArr[2] < VirtualHeight
+        bounds := UIMacroScreen.VirtualRect()
+        VirtualX := bounds.x, VirtualY := bounds.y
+        VirtualWidth := bounds.w, VirtualHeight := bounds.h
+        isXValid := WinPosArr[1] >= VirtualX && WinPosArr[1] < VirtualX + VirtualWidth
+        isYValid := WinPosArr[2] >= VirtualY && WinPosArr[2] < VirtualY + VirtualHeight
         if (isXValid && isYValid) {
             MyVarListenGui.ShowGui(WinPosArr[1], WinPosArr[2])
             return
@@ -303,6 +305,7 @@ GetMacroUiIconPath(state := "") {
 
 UpdateMacroTrayIcon() {
     state := GetMacroUiState()
+    MacroStatusGui.Refresh(state)
     ; Freeze 防止源码运行时 Suspend/Pause 在回调结束后覆盖为 AHK 内置图标。
     TraySetIcon(GetMacroUiIconPath(state), 1, true)
     A_IconHidden := false

@@ -16,7 +16,7 @@ class WindowControlData {
     ClickHoldMs := 500
     WaitValueKind := "text"
     WaitLogic := "且"
-    WaitConditions := [["等于", "", "运行时控件值"]]
+    WaitConditions := [["等于", "", "{运行时控件值}"]]
     ResultVar := ""
     ErrorVar := ""
     TimeoutMs := TimeoutPolicy.DefaultMs
@@ -354,6 +354,8 @@ class WindowControl {
 
     static IsRuntimeControlValue(source) => source == "运行时控件值" || source == "{运行时控件值}"
         || source == "❖运行时控件值" || source == "{❖运行时控件值}"
+        || source == "运行时元素值" || source == "{运行时元素值}"
+        || source == "❖运行时元素值" || source == "{❖运行时元素值}"
 
     static WaitConditionOperators(kind, source) {
         if (this.IsRuntimeControlValue(source))

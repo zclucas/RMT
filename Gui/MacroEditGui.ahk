@@ -336,7 +336,7 @@ class MacroEditGui {
             if (MyCMDTipGui.Gui != "" && MyCMDTipGui.Gui.Hwnd) {
                 style := WinGetStyle("ahk_id " MyCMDTipGui.Gui.Hwnd)
                 if (style & 0x10000000)  ; 0x10000000 = WS_VISIBLE
-                    this.ToolMenu.Check(GetLang("指令显示"))
+                    this.ToolMenu.Check(GetLang("宏监视器"))
             }
         }
         try {

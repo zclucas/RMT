@@ -151,6 +151,7 @@ class BrowserElementInfo {
                 const interactive = visible && !el.matches(':disabled') && !el.closest('[inert]')
                     && el.getAttribute('aria-disabled') !== 'true' && style.pointerEvents !== 'none';
                 const result = {ElementExistsVar: 1, ElementRefVar: selector, ElementValueVar: '', ElementHtmlVar: readHtml ? el.outerHTML : '',
+                    ElementEnabled: !el.matches(':disabled') && !el.closest('[inert]') && el.getAttribute('aria-disabled') !== 'true',
                     ElementStateVar: (interactive ? '可交互' : '不可交互') + '-' + (visible ? '可见' : '不可见')};
                 if (readValue) {
                     const state = value => value === 'mixed' ? 0.5 : value === 'true' ? 1 : 0;
@@ -196,6 +197,7 @@ class BrowserElementInfo {
                         return el.innerText || el.textContent || el.getAttribute('aria-label') || el.getAttribute('alt') || '';
                     };
                     result.ElementValueVar = read();
+                    result.ElementValueKind = typeof result.ElementValueVar === "number" ? "number" : "text";
                 }
                 if (position) {
                     const rect = el.getBoundingClientRect();

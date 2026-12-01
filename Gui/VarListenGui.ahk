@@ -47,10 +47,22 @@ class VarListenGui {
         this._initX := ""            ; 物理像素；建窗前写入，避免先居中再跳位
         this._initY := ""
         this._saveSizeTimer := ObjBindMethod(this, "_SaveWindowSize")
+        this._exiting := false
     }
 
     ; x/y 为物理像素（与 ListenVarPos / 旧 AHK Gui 一致）；省略则居中
     ShowGui(x := "", y := "") {
+        MainSoftData.IsOpenListenVar := true
+        CfgWrite(true, SettingFile, SettingSection, "IsOpenListenVar")
+        SyncMonitorButtons()
+        if (x == "" && y == "" && this.closed) {
+            coords := StrSplit(MainSoftData.ListenVarPos, "π")
+            bounds := UIMacroScreen.VirtualRect()
+            if (coords.Length == 2 && IsInteger(coords[1]) && IsInteger(coords[2])
+                && coords[1] >= bounds.x && coords[1] < bounds.x + bounds.w
+                && coords[2] >= bounds.y && coords[2] < bounds.y + bounds.h)
+                x := coords[1], y := coords[2]
+        }
         this._initX := (x != "" && IsNumber(x)) ? Integer(x) : ""
         this._initY := (y != "" && IsNumber(y)) ? Integer(y) : ""
 
@@ -77,7 +89,6 @@ class VarListenGui {
         }
 
         this._ApplyTopMost()
-        CfgWrite(true, SettingFile, SettingSection, "IsOpenListenVar")
         this.Refresh()
     }
 
@@ -172,13 +183,14 @@ class VarListenGui {
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%',
             '<CornerRadius x:Key="PanelRadius">8</CornerRadius>')
 
-        this.ui.OnEvent("Window", "Closing", ObjBindMethod(this, "OnWindowClosing"))
-        this.ui.OnEvent("Window", "LoadedHwnd", ObjBindMethod(this, "OnWindowLoad"))
-        this.ui.OnEvent("Window", "SizeChanged", ObjBindMethod(this, "OnWindowSize"))
-        this.ui.OnEvent("BtnClosePanel", "Click", ObjBindMethod(this, "OnCloseClick"))
+        this.ui.OnEvent("Window", "Closing", XamlWin.BindCurrent(this, "OnWindowClosing"))
+        this.ui.OnEvent("Window", "LoadedHwnd", XamlWin.BindCurrent(this, "OnWindowLoad"))
+        this.ui.OnEvent("Window", "SizeChanged", XamlWin.BindCurrent(this, "OnWindowSize"))
+        this.ui.OnEvent("Window", "LocationChanged", XamlWin.BindCurrent(this, "OnWindowSize"))
+        this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCloseClick"))
         this.ui.Track("TopCon")
-        this.ui.OnEvent("TopCon", "Checked", ObjBindMethod(this, "OnTogTop"))
-        this.ui.OnEvent("TopCon", "Unchecked", ObjBindMethod(this, "OnTogTop"))
+        this.ui.OnEvent("TopCon", "Checked", XamlWin.BindCurrent(this, "OnTogTop"))
+        this.ui.OnEvent("TopCon", "Unchecked", XamlWin.BindCurrent(this, "OnTogTop"))
 
         this.Gui := VarListenGuiFacade(this)
         this._applyingUI := true
@@ -203,8 +215,13 @@ class VarListenGui {
     }
 
     OnCloseClick(state := unset, ctrl := unset, event := unset) {
+        this.SaveGeometry()
+        MainSoftData.IsOpenListenVar := false
+        CfgWrite(false, SettingFile, SettingSection, "IsOpenListenVar")
+        SyncMonitorButtons()
         if IsObject(this.ui)
             this.ui.Update("Window", "Close", "")
+        this._OnClosed()
     }
 
     _OnClosed() {
@@ -221,7 +238,11 @@ class VarListenGui {
                     MainSoftData.MacroEditGui.ToolMenu.Uncheck(GetLang("变量监视"))
             }
         }
-        CfgWrite(false, SettingFile, SettingSection, "IsOpenListenVar")
+        if (!this._exiting) {
+            MainSoftData.IsOpenListenVar := false
+            CfgWrite(false, SettingFile, SettingSection, "IsOpenListenVar")
+            SyncMonitorButtons()
+        }
         try {
             if (!XAMLHost.IsDaemonAlive())
                 XAMLHost.ResetDaemon()
@@ -236,28 +257,33 @@ class VarListenGui {
     }
 
     _SaveWindowSize() {
-        ui := this.ui
-        if (this.closed || !IsObject(ui) || !ui.wpfHwnd)
+        this.SaveGeometry()
+    }
+
+    SaveGeometry() {
+        if (!IsObject(this.ui) || !this.ui.wpfHwnd || WinGetMinMax("ahk_id " this.ui.wpfHwnd) != 0)
             return
-        sizes := Map()
-        try sizes := ui.Query("Window>UiBaseWidth", "Window>UiBaseHeight")
-        if (this.closed || this.ui != ui || !IsObject(sizes)
-            || !sizes.Has("Window>UiBaseWidth") || !sizes.Has("Window>UiBaseHeight"))
-            return
-        w := sizes["Window>UiBaseWidth"], h := sizes["Window>UiBaseHeight"]
-        if (!IsNumber(w) || !IsNumber(h) || w <= 0 || h <= 0)
-            return
-        ; 引擎返回未裁剪普通态 DIP，配置沿用物理像素；不按全局倍率反算。
-        w := Round(Number(w) * A_ScreenDPI / 96)
-        h := Round(Number(h) * A_ScreenDPI / 96)
-        if (w != MainSoftData.VarListenWidth) {
-            MainSoftData.VarListenWidth := w
-            CfgWrite(w, SettingFile, SettingSection, "VarListenWidth")
+        rect := UIMacroScreen.Rect(this.ui.wpfHwnd)
+        MainSoftData.ListenVarPos := rect["left"] "π" rect["top"]
+        CfgWrite(MainSoftData.ListenVarPos, SettingFile, SettingSection, "ListenVarPos")
+        ; 当前引擎的界面缩放只调整内容，窗口几何沿用物理像素。
+        for key, value in Map("VarListenWidth", rect["right"] - rect["left"], "VarListenHeight", rect["bottom"] - rect["top"]) {
+            MainSoftData.%key% := value
+            CfgWrite(value, SettingFile, SettingSection, key)
         }
-        if (h != MainSoftData.VarListenHeight) {
-            MainSoftData.VarListenHeight := h
-            CfgWrite(h, SettingFile, SettingSection, "VarListenHeight")
-        }
+    }
+
+    ApplySettings() {
+        this._topOn := !!MainSoftData.VarListenTop
+        this._ApplyTopMost()
+        if (!IsObject(this.ui) || !this.ui.wpfHwnd)
+            return
+        this.ui.Update("Window", "Width", String(PhysToDip(MainSoftData.VarListenWidth)))
+        this.ui.Update("Window", "Height", String(PhysToDip(MainSoftData.VarListenHeight)))
+        coords := StrSplit(MainSoftData.ListenVarPos, "π")
+        if (coords.Length == 2 && IsInteger(coords[1]) && IsInteger(coords[2]))
+            UIMacroScreen.Move(this.ui.wpfHwnd, Integer(coords[1]), Integer(coords[2]))
+        this.ui.Update("TopCon", "IsChecked", this._topOn ? "True" : "False")
     }
 
     OnTogTop(state := unset, ctrl := unset, event := unset) {
@@ -282,6 +308,9 @@ class VarListenGui {
     }
 
     _ShowExisting(opts := "") {
+        MainSoftData.IsOpenListenVar := true
+        CfgWrite(true, SettingFile, SettingSection, "IsOpenListenVar")
+        SyncMonitorButtons()
         hwnd := (IsObject(this.ui) && this.ui.HasProp("wpfHwnd")) ? this.ui.wpfHwnd : 0
         if (!hwnd)
             return
@@ -297,6 +326,10 @@ class VarListenGui {
     }
 
     _HideWindow() {
+        this.SaveGeometry()
+        MainSoftData.IsOpenListenVar := false
+        CfgWrite(false, SettingFile, SettingSection, "IsOpenListenVar")
+        SyncMonitorButtons()
         hwnd := (IsObject(this.ui) && this.ui.HasProp("wpfHwnd")) ? this.ui.wpfHwnd : 0
         if (hwnd)
             try WinHide("ahk_id " hwnd)

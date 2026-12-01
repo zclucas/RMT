@@ -4,6 +4,28 @@
 class BrowserInput {
     static Held := Map()
 
+    static CanonicalKey(key) => RegExMatch(key, "i)^(?:Key)?([a-z])$", &letter) ? "Key" StrUpper(letter[1]) : key
+
+    static DisplayKeys(text) {
+        result := ""
+        for key in this.ParseKeys(text) {
+            key := RegExMatch(key, "i)^Key([a-z])$", &letter) ? StrUpper(letter[1]) : key
+            result .= (result == "" ? "" : "⎖") key
+        }
+        return result
+    }
+
+    static NativeKeyName(key) {
+        static aliases := Map("PageUp", "PgUp", "PageDown", "PgDn", "ArrowUp", "Up", "ArrowDown", "Down", "ArrowLeft", "Left", "ArrowRight", "Right", "ControlLeft", "LCtrl", "ControlRight", "RCtrl", "ShiftLeft", "LShift", "ShiftRight", "RShift", "AltLeft", "LAlt", "AltRight", "RAlt", "MetaLeft", "LWin", "MetaRight", "RWin", "NumpadDivide", "NumpadDiv", "NumpadMultiply", "NumpadMult", "NumpadSubtract", "NumpadSub", "NumpadDecimal", "NumpadDot", "Space", "Space")
+        return RegExMatch(key, "i)^Key([a-z])$", &letter) ? StrUpper(letter[1]) : aliases.Get(key, key)
+    }
+
+    static KeyHoldMs(value) {
+        if (!IsNumber(Trim(String(value))) || Number(value) <= 0)
+            throw ValueError(GetLang("点击时长必须是大于0的数值。"))
+        return Number(value)
+    }
+
     static ParseKeys(text) {
         ; 新选择器用 ⎖ 分隔，逗号本身也是可选按键；兼容旧逗号分隔配置。
         keys := []
@@ -46,6 +68,8 @@ class BrowserInput {
                 this.Number(data.%name%)
         if (BrowserActions.IsKey(action) && Trim(data.Text) == "")
             throw ValueError(GetLang("按键不能为空。"))
+        if (action == "按键点击")
+            this.KeyHoldMs(data.KeyHoldMs)
     }
 
     static Dispatch(method, params) {
@@ -72,12 +96,12 @@ class BrowserInput {
     }
 
     static Key(key, pressed, modifiers := 0) {
-        aliases := Map("PageUp", "PgUp", "PageDown", "PgDn", "ArrowUp", "Up", "ArrowDown", "Down", "ArrowLeft", "Left", "ArrowRight", "Right", "ControlLeft", "LCtrl", "ControlRight", "RCtrl", "ShiftLeft", "LShift", "ShiftRight", "RShift", "AltLeft", "LAlt", "AltRight", "RAlt", "MetaLeft", "LWin", "MetaRight", "RWin", "NumpadEnter", "Enter", "NumpadDivide", "NumpadDiv", "NumpadMultiply", "NumpadMult", "NumpadSubtract", "NumpadSub", "NumpadDecimal", "NumpadDot", "Space", "Space")
+        key := this.CanonicalKey(key)
         tab := BrowserUtil.GetActiveTabId()
         held := this.Held.Has(tab) ? this.Held[tab] : Map()
         for _, flag in held
             modifiers |= flag
-        code := key, domKey := key, ahkKey := aliases.Get(key, key), location := 0
+        code := key, domKey := key, ahkKey := this.NativeKeyName(key), location := 0
         punctuation := Map("1", "Digit1", "2", "Digit2", "3", "Digit3", "4", "Digit4", "5", "Digit5", "6", "Digit6", "7", "Digit7", "8", "Digit8", "9", "Digit9", "0", "Digit0", "-", "Minus", "=", "Equal", "[", "BracketLeft", "]", "BracketRight", "\", "Backslash", ";", "Semicolon", "'", "Quote", ",", "Comma", ".", "Period", "/", "Slash", Chr(96), "Backquote")
         code := punctuation.Get(key, code)
         if (RegExMatch(key, "^Key([A-Z])$", &letter)) {
@@ -179,7 +203,8 @@ class BrowserInput {
         if (!(action == "鼠标拖拽" && data.DragElementStart))
             start := mode == "元素匹配" ? BrowserUtil._ElementPoint(resolve(data.Selector), data.SelectorType, true, action != "鼠标拖拽")
                 : Map("x", this.Number(resolve(data.CoordX)), "y", this.Number(resolve(data.CoordY)))
-        if (action == "鼠标滚轮" && mode != "元素匹配" && data.WheelWindowCoords) {
+        if (mode != "元素匹配" && ((action == "鼠标滚轮" && data.WheelWindowCoords)
+            || (BrowserActions.IsKey(action) && data.KeyWindowCoords))) {
             geometry := BrowserGeometry.ForActive()
             screen := Map("x", geometry.clientX + start["x"], "y", geometry.clientY + start["y"])
             start := BrowserGeometry.ToViewport(geometry, screen)
@@ -220,6 +245,11 @@ class BrowserInput {
                     BrowserPageInfo.CheckCancelled(cancelled)
                     this.Key(key, true, Integer(data.Modifiers))
                     pressed.Push(key)
+                }
+                deadline := A_TickCount + this.KeyHoldMs(data.KeyHoldMs)
+                while (A_TickCount < deadline) {
+                    BrowserPageInfo.CheckCancelled(cancelled)
+                    Sleep(Max(1, Min(20, deadline - A_TickCount)))
                 }
             } finally {
                 while (pressed.Length)

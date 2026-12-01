@@ -61,7 +61,7 @@ class CMDTipSettingGui {
     _BuildAndShow() {
         this.closed := false
 
-        title := GetLang("指令显示")
+        title := GetLang("宏监视器")
         titleHeight := "30"
 
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(XAMLHost.FontSize())
