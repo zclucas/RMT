@@ -1324,7 +1324,7 @@ StartTriggeredMacro(tableItem, itemIndex, press := 0, trigger := 0, source := ""
                 : EncodeCommand("TR", tableID, itemID))
             item.IsWorkIndex := true
             MyWorkPool.Submit(cmd, tableID, itemID)
-            return
+            return true
         }
         MySoftData.MacroTotalCount += 1
         if (press) {
@@ -1337,6 +1337,7 @@ StartTriggeredMacro(tableItem, itemIndex, press := 0, trigger := 0, source := ""
             Critical(previousCritical)
     }
     RunMacroTrigger(tableItem, macro, itemIndex, !!press)
+    return true
 }
 
 GetReversedComboKey(comboKey) {

@@ -12,16 +12,14 @@ class AutoHotInterception {
 		this._interceptionDllFile := interceptionDllFile
 
 		if (!FileExist(interceptionDllFile)) {
-			RmtDialog.Info("Unable to find " interceptionDllFile "`n`nExpected path:`n" interceptionDllFile "`n`nPlease ensure the file exists.")
-			ExitApp
+			throw Error("Unable to find " interceptionDllFile "`n`nExpected path:`n" interceptionDllFile "`n`nPlease ensure the file exists.")
 		}
 
 		hModule := DllCall("LoadLibrary", "Str", interceptionDllFile, "Ptr")
 		if (hModule == 0) {
 			this_bitness := A_PtrSize == 8 ? "64-bit" : "32-bit"
 			other_bitness := A_PtrSize == 4 ? "64-bit" : "32-bit"
-			RmtDialog.Info("Bitness of " interceptionDllName " does not match bitness of AHK.`nAHK is " this_bitness ", but " interceptionDllName " is " other_bitness ".")
-			ExitApp
+			throw Error("Bitness of " interceptionDllName " does not match bitness of AHK.`nAHK is " this_bitness ", but " interceptionDllName " is " other_bitness ".")
 		}
 		DllCall("FreeLibrary", "Ptr", hModule)
 
@@ -29,8 +27,7 @@ class AutoHotInterception {
 		ahiDllFile := baseDir "\" ahiDllName
 
 		if (!FileExist(ahiDllFile)) {
-			RmtDialog.Info("Unable to find " ahiDllFile "`n`nExpected path:`n" ahiDllFile "`n`nPlease ensure the file exists.")
-			ExitApp
+			throw Error("Unable to find " ahiDllFile "`n`nExpected path:`n" ahiDllFile "`n`nPlease ensure the file exists.")
 		}
 
 		hintMessage := "Try right-clicking " ahiDllFile ", select Properties, and if there is an 'Unblock' checkbox, tick it."
@@ -40,12 +37,10 @@ class AutoHotInterception {
 			this.Instance := asm.CreateInstance("AutoHotInterception.Manager")
 		}
 		catch {
-			RmtDialog.Info(ahiDllName " failed to load`n`n" hintMessage)
-			ExitApp
+			throw Error(ahiDllName " failed to load`n`n" hintMessage)
 		}
 		if (this.Instance.OkCheck() != "OK") {
-			RmtDialog.Info(ahiDllName " loaded but check failed!`n`n" hintMessage)
-			ExitApp
+			throw Error(ahiDllName " loaded but check failed!`n`n" hintMessage)
 		}
 	}
 

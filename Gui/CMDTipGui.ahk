@@ -59,9 +59,10 @@ class CMDTipGui {
         ; 指令流水与补样式共用 XAMLHost 的异步槽，此处不单独持有。
         this._buildScheduled := false
         ; 日志输出（异步写入缓冲区）
-        this._logFlushBuffer := ""
+        this._logFlushBuffers := Map()
         this._logFlushTimer := ""
         this.LogToFile := false
+        this.LogPinned := true
         this.LogFilePath := ""
         ; 自动清理：0=从不 1=每天 2=每周。按日志文件修改时间判断，不记在内存里
         this.AutoClear := 2
@@ -149,7 +150,7 @@ class CMDTipGui {
         return Format("NoActivate x{} y{} w{} h{}", this.PosX, this.PosY, this.Width, this.Height)
     }
 
-    ShowGui(CMDStr, force := true) {
+    ShowGui(CMDStr, force := true, pinned := false) {
         ; 普通流水的开关检查与显示意图必须一起完成，不能在两者之间被关闭打断。
         previousCritical := A_IsCritical
         Critical "On"
@@ -166,7 +167,7 @@ class CMDTipGui {
         if (MySoftData.CMDTip && MainSoftData.MacroMonitorCollapsed) {
             this._displayRequested := false
             if (CMDStr != "")
-                this.AddCMD(CMDStr)
+                this.AddCMD(CMDStr, pinned)
             MacroStatusGui.Refresh()
             return
         }
@@ -195,7 +196,7 @@ class CMDTipGui {
         if (version != this._buildVersion || !this._displayRequested)
             return
         if (CMDStr != "")
-            this.AddCMD(CMDStr)
+            this.AddCMD(CMDStr, pinned)
 
         if (!this._wheelCb) {
             this._wheelCb := ObjBindMethod(this, "_OnWheel")
@@ -204,17 +205,14 @@ class CMDTipGui {
         }
 
         ; §7 启动按键轮询（常驻定时器，窗口不可见时自动跳过）
-        if (!this._keyTimer) {
-            this._keyTimer := ObjBindMethod(this, "_PollKeys")
-            SetTimer(this._keyTimer, 50)
-        }
+        this._StartKeyPolling()
     }
 
     ShowOutput(text) {
         this._pinnedOutput := String(text)
         this._pinnedOutputUntil := A_TickCount + 5000
         SetTimer(this._pinnedOutputTimer, -5000)
-        this.ShowGui(text)
+        this.ShowGui(text, true, true)
         this._QueuePinnedOutput()
     }
 
@@ -298,11 +296,13 @@ class CMDTipGui {
         this.BGColor := this._ToRgb6(MainSoftData.CMDBGColor)
         this.RunBGColor := this._ToRgb6(MainSoftData.CMDRunBGColor)
         ; 配置：「背景透明度」0=不透明，100=完全透明 → 背景 Alpha 0~255
-        this.BgAlpha := Integer((100 - MainSoftData.CMDTransparency) * 2.55)
+        this.BgAlpha := Round((100 - Max(0, Min(100, MainSoftData.CMDTransparency))) * 255 / 100)
+        this.ShowKeys := !!MainSoftData.CMDShowKeys
         this.FontSize := MainSoftData.CMDFontSize
         this.FontColor := this._ToXamlColor(MainSoftData.CMDFontColor)
-        ; 日志输出。空配置 = 软件所在目录\Log\CMDLog.txt，文件夹挪走后仍然指向新目录
+        ; 日志输出。空配置 = 软件所在目录\Log\日期.log。
         this.LogToFile := MainSoftData.HasProp("CMDLogToFile") ? MainSoftData.CMDLogToFile : false
+        this.LogPinned := MainSoftData.HasProp("CMDLogPinned") ? MainSoftData.CMDLogPinned : true
         rawPath := MainSoftData.HasProp("CMDLogFilePath") ? MainSoftData.CMDLogFilePath : ""
         this.LogFilePath := CMDLogResolveFile(rawPath)
         this.AutoClear := MainSoftData.HasProp("CMDLogAutoClear") && IsNumber(MainSoftData.CMDLogAutoClear) ? Integer(MainSoftData.CMDLogAutoClear) : 2
@@ -397,9 +397,11 @@ class CMDTipGui {
 
         titleHeight := XAMLHost.CmdTitleBarHeight()
         main := XAML_Generator("Border").Name("RootBorder")
-            .Background(bg).BorderThickness("0").CornerRadius("0")
+            .Background("Transparent").BorderThickness("0").CornerRadius("0")
         grid := main.Add("Grid")
-        grid.Rows(titleHeight, "*", "42")
+        grid.Rows(titleHeight, "*", this.ShowKeys ? "42" : "0")
+        ; 内容与按键区域共用一层背景，避免半透明画刷叠加变得更不透明。
+        grid.Add("Border").Name("MonitorBody").Grid_Row(1).Grid_RowSpan(2).Background(bg)
         chrome := XAMLHost.AddTitleBarChrome(grid, GetLang("宏监视器"))
         collapseBtn := chrome.Btns.Add("Button").Name("BtnCollapseMonitor")
             .Style("{StaticResource TitleBarChromeButton}").WindowChrome_IsHitTestVisibleInChrome("True")
@@ -432,7 +434,7 @@ class CMDTipGui {
             .HorizontalContentAlignment("Left")
             .VerticalContentAlignment("Top")
             .BorderThickness("0")
-            .Background(bg)
+            .Background("Transparent")
             .Foreground(fg)
             .FontSize(fs)
             .FontFamily(MainSoftData.FontType)
@@ -447,6 +449,7 @@ class CMDTipGui {
         ; §7 当前按下按键展示区：固定 8 个槽位按钮（32×32，长键名宽度随内容自适应不截断），
         ; 只显示当前按下的按键，按键槽本身不参与交互。
         keysRow := grid.Add("WrapPanel").Name("KeysPanel").Grid_Row(2)
+            .Visibility(this.ShowKeys ? "Visible" : "Collapsed")
             .Orientation("Horizontal").VerticalAlignment("Center").Margin("6,2")
         loop this._keySlots {
             keysRow.Add("Button").Name("KeyBtn_" (A_Index - 1))
@@ -468,6 +471,7 @@ class CMDTipGui {
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", "")
         ; 建窗期间的更新由 _AfterWindowReady 统一接管，并入其 collect 一次投递；
         ; 不得在 LoadedHwnd 分支同步发送（实测 157ms 阻塞，会打断悬浮窗刷新节拍）。
+        this.ui.xaml := StrReplace(this.ui.xaml, "</Window.Resources>", '<sys:Boolean x:Key="RmtPreserveWindowSize">True</sys:Boolean></Window.Resources>')
         this.ui.skipQueueFlush := true
         this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"',
             Format('Title="' GetLang("宏监视器") '" ShowInTaskbar="False" Topmost="True" ShowActivated="False" MinWidth="' PhysToDip(320) '" MinHeight="' PhysToDip(320) '" Left="{}" Top="{}" Width="{}" Height="{}"',
@@ -602,6 +606,7 @@ class CMDTipGui {
         this._opening := false
         this._RenderPinnedOutput()
         this._SyncVisibility()
+        this._StartKeyPolling()
     }
 
     _ApplyContentColors() {
@@ -609,8 +614,15 @@ class CMDTipGui {
             return
         rgb := MySoftData.IsMacroWorking ? this.RunBGColor : this.BGColor
         bg := this._BgBrush(rgb)
-        try this.ui.Update("RootBorder", "Background", bg)
-        try this.ui.Update("ContentCon", "Background", bg)
+        title := AppThemeUtil.NormalizeArgb(AppThemeUtil.ResolveColor(MainSoftData.ThemeColors, "Win_TitleBg"))
+        titleAlpha := Round(Integer("0x" SubStr(title, 2, 2)) * this.BgAlpha / 255)
+        try this.ui.Update("Resource", "TitleBarColor", Format("#{:02X}{}", titleAlpha, SubStr(title, 4)))
+        ; 标题栏只绘制一次背景，文字和按钮保持不透明。
+        try this.ui.Update("DragArea", "Background", "Transparent")
+        try this.ui.Update("Window", "Background", "Transparent")
+        try this.ui.Update("RootBorder", "Background", "Transparent")
+        try this.ui.Update("MonitorBody", "Background", bg)
+        try this.ui.Update("ContentCon", "Background", "Transparent")
         try this.ui.Update("ContentCon", "Foreground", this.FontColor)
         try this.ui.Update("ContentCon", "FontSize", String(this.FontSize))
         try this.ui.Update("PinnedOutputText", "Foreground", MainSoftData.UIPanelTitleText)
@@ -624,8 +636,9 @@ class CMDTipGui {
             return
         try this.ui.Update("Window", "Left", String(PhysToDip(this.PosX)))
         try this.ui.Update("Window", "Top", String(PhysToDip(this.PosY)))
-        try this.ui.Update("Window", "Width", String(PhysToDip(this.Width)))
-        try this.ui.Update("Window", "Height", String(PhysToDip(this.Height)))
+        hwnd := this.ui.HasProp("wpfHwnd") ? this.ui.wpfHwnd : 0
+        if (hwnd && DllCall("user32\IsWindow", "Ptr", hwnd, "Int"))
+            UIMacroScreen.Size(hwnd, this.Width, this.Height)
     }
 
     OnWindowClosing(version, state, ctrl, event) {
@@ -690,9 +703,16 @@ class CMDTipGui {
         }
     }
 
+    _StartKeyPolling() {
+        if (!this.ShowKeys || this._keyTimer || this.closed || !IsObject(this.ui))
+            return
+        this._keyTimer := ObjBindMethod(this, "_PollKeys")
+        SetTimer(this._keyTimer, 50)
+    }
+
     ; §7 按键轮询：GetAsyncKeyState 检测当前按下键，状态变化才刷新槽位按钮（零 IPC 去抖）
     _PollKeys(*) {
-        if (this.closed || !IsObject(this.ui))
+        if (!this.ShowKeys || this.closed || !IsObject(this.ui))
             return
         if (!this._IsVisible()) {
             ; 窗口不可见：清空展示区
@@ -733,7 +753,7 @@ class CMDTipGui {
         try this.ui.BatchUpdate(batch)
     }
 
-    AddCMD(CMDStr) {
+    AddCMD(CMDStr, pinned := false) {
         ; 数据与窗口解耦：无论窗口是否已建，内容一律先入数据层缓冲，
         ; 窗口就绪后由 _AfterWindowReady 统一渲染，窗口状态不丢数据。
         this._pendingCmd .= (this._pendingCmd == "" ? "" : "`n") CMDStr
@@ -753,8 +773,8 @@ class CMDTipGui {
         }
 
         ; 异步写入日志文件，不阻塞主线程
-        if (this.LogToFile) {
-            this._LogToFile(CMDStr)
+        if (pinned ? this.LogPinned : this.LogToFile) {
+            this._LogToFile(CMDStr, pinned)
         }
     }
 
@@ -837,48 +857,42 @@ class CMDTipGui {
     }
 
     ; 写入日志文件：缓冲累积，定时批量写出
-    _LogToFile(text) {
+    _LogToFile(text, pinned := false) {
+        ts := FormatTime(, "yyyy-MM-dd HH:mm:ss")
+        path := CMDLogFileForDate(this.LogFilePath, SubStr(ts, 1, 10))
+        level := pinned ? "pinned" : "monitor"
+        source := pinned ? "宏监视器置顶" : "宏监视器"
+        entry := "[" source "] [" RMTLogPid() "] [" ts "] [" level "] " text "`n"
+        this._logFlushBuffers[path] := this._logFlushBuffers.Get(path, "") entry
         if (this._logFlushTimer == "") {
             this._logFlushTimer := ObjBindMethod(this, "_FlushLog")
-            SetTimer(this._logFlushTimer, -3000)  ; 3 秒后一次性写入
-        } else {
-            ; 已有定时器在等，刷新超时
-            SetTimer(this._logFlushTimer, 0)
             SetTimer(this._logFlushTimer, -3000)
         }
-        this._logFlushBuffer .= Format("`n{}", text)
+        if (StrLen(this._logFlushBuffers[path]) >= 50 * 1024)
+            SetTimer(this._logFlushTimer, -1)
     }
 
     _FlushLog() {
-        buf := this._logFlushBuffer
-        this._logFlushBuffer := ""
+        buffers := this._logFlushBuffers
+        this._logFlushBuffers := Map()
+        if (this._logFlushTimer != "")
+            SetTimer(this._logFlushTimer, 0)
         this._logFlushTimer := ""
-        if (buf == "")
-            return
-        ; FileAppend 在 AHK v2 中为同步调用；每 3 秒批量写入，
-        ; 相比逐行写入可显著降低开销。
-        try {
-            ; 跨天/跨周先删旧文件，再写入这一批。判断依据是文件修改时间，重启后仍然有效
-            CMDLogTryAutoClear(this.LogFilePath, this.AutoClear)
-            SplitPath this.LogFilePath, , &logDir
-            if (!DirExist(logDir))
-                DirCreate(logDir)
-            FileAppend buf, this.LogFilePath, "UTF-8-RAW"
+        for path, text in buffers {
+            try {
+                SplitPath path, , &logDir
+                if (!DirExist(logDir))
+                    DirCreate(logDir)
+                FileAppend text, path, "UTF-8-RAW"
+                CMDLogTryAutoClear(path, this.AutoClear)
+                _rmtLogNotify()
+            }
         }
     }
 
-    ; 到了清理周期：删掉过期日志文件，并清掉屏幕上还留着的旧指令
+    ; 清理过期的每日文件，当前屏幕与尚未落盘的新消息不受影响。
     _AutoClearCheck() {
-        if (!CMDLogTryAutoClear(this.LogFilePath, this.AutoClear))
-            return
-        this._logFlushBuffer := ""
-        this.ShowCount := 0
-        this._contentText := ""
-        this._pendingCmd := ""
-        this._textLen := 0
-        this._viewPos := 0
-        if (IsObject(this.ui) && !this.closed)
-            try this.ui.Update("ContentCon", "Text", "")
+        CMDLogTryAutoClear(this.LogFilePath, this.AutoClear)
     }
 
     Hide() {

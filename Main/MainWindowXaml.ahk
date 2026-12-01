@@ -723,11 +723,9 @@ class MainWin {
     _AfterReveal() {
         try {
             ; 任务栏/Alt-Tab 图标：托盘已用 rabit.ico，窗口本身也要显式设置（脚本运行时默认是 AHK 图标）
-            ; rabit.ico 已内置 16~128 多尺寸，这里取最大尺寸，Windows 会按任务栏尺寸/DPI 自动缩放到合适大小
+            ; 交给引擎从文件加载，避免每次开窗分配未释放的 HICON。
             try {
-                hIcon := LoadPicture("Images\Soft\rabit.ico", "Icon1 w128 h128", &ImageType := 1)
-                if (hIcon)
-                    this.ui.Update("Window", "Icon", "HICON:" hIcon)
+                this.ui.Update("Window", "Icon", A_WorkingDir "\Images\Soft\rabit.ico")
             }
             ; 首帧已使用配置配色，避免 Loaded 再次应用基础主题造成闪烁。
             this.LoadLeftBarValues()

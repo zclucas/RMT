@@ -164,7 +164,7 @@ class MainConfig {
 
         ; ========== 启动与窗口设置 ==========
         this.IsBootStart := false       ; 是否开机自启
-        this.IsAdminStart := true      ; 是否以管理员权限启动
+        this.IsAdminStart := false      ; 是否以管理员权限启动
         this.IsDataReport := true       ; 打开软件时是否访问 getstatus 上报
         this.IsMinStart := false        ; 是否最小化启动（常驻托盘）
         this.SoftBGColor := "f0f0f0"    ; 软件背景颜色 (6位HEX)
@@ -308,13 +308,15 @@ class MainConfig {
         this.CMDWidth := GetDefaultCMDTipWidth()  ; 宏监视器窗口宽度（物理像素）
         this.CMDHeight := 420           ; CMD 窗口高度
         this.CMDPosX := GetDefaultCMDTipX(this.CMDWidth)  ; 默认主屏右上角
-        this.CMDPosY := 0               ; CMD 窗口 Y 坐标
+        this.CMDPosY := GetDefaultCMDTipY()               ; CMD 窗口 Y 坐标
         this.CMDBGColor := "FFF8DC"     ; CMD 窗口背景色 (6位RGB，由主题同步)
         this.CMDRunBGColor := "90CAF9"  ; CMD 运行中背景色 (由主题同步)
+        this.CMDShowKeys := true        ; 宏监视器显示当前按键
         this.CMDTransparency := 50      ; CMD 背景透明度 (0=不透明，100=完全透明)
         this.CMDFontSize := "12"        ; CMD 字体大小
         this.CMDFontColor := "5C3317"   ; CMD 字体颜色 (由主题同步)
         this.CMDLogToFile := false      ; 是否输出到日志文件
+        this.CMDLogPinned := true       ; 置顶消息独立写入宏监视器日志
         this.CMDLogFilePath := ""       ; 日志目录（空=软件所在目录\Log，相对路径，换文件夹后自动跟着走）
         this.CMDLogAutoClear := 2       ; 自动清理 0=从不, 1=每天, 2=每周
         this.ShowL2dMascot := false     ; 独立进程看板娘（不进 RMT.dll / XAML 守护进程）

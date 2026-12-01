@@ -583,7 +583,7 @@ SelfCheckMissingFiles() {
     icoFileList := ["Wait.png", "BGKey.png", "rabitRunning.ico", "Joy.png", "DeltaMove.png", "KeyListen.png", "JoyListen.png", "SearchCombo.png", "Excel.png", "Time.png", "WaitConfirm.png", "RunPro.png",
         "Arr.png", "Condition.png", "Control.png", "FlowJump.png", "Extract.png", "False.png",
         "HttpRequest.png", "Browser.png", "AiDecision.png", "FileIO.png", "rabitSleep.ico", "rabitPause.ico", "If.png", "IfPro.png",
-        "Input.png", "Key.png", "Loop.png",
+        "Input.png", "Key.png", "Loop.png", "rabitVariable.ico", "rabitMacro.ico",
         "LoopBody.png", "LoopCount.png", "Mouse.png", "Move.png", "MovePro.png",
         "Operation.png", "Output.png", "Prompt.png", "Run.png", "Search.png",
         "SearchPro.png", "SearchAll.png", "MacroAction.png", "TextOps.png", "True.png",

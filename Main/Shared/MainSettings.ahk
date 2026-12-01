@@ -66,7 +66,7 @@ LoadMainSetting() {
         MainSoftData.IsBootStart := false
     else
         MainSoftData.IsBootStart := !!MainSoftData.IsBootStart
-    MainSoftData.IsAdminStart := CfgRead(SettingFile, SettingSection, "IsAdminStart", true)
+    MainSoftData.IsAdminStart := CfgRead(SettingFile, SettingSection, "IsAdminStart", false)
     if (MainSoftData.IsAdminStart == 1 || MainSoftData.IsAdminStart == "true")
         MainSoftData.IsAdminStart := true
     else if (MainSoftData.IsAdminStart == "false" || MainSoftData.IsAdminStart == 0)
@@ -140,7 +140,7 @@ LoadMainSetting() {
     ; §11 主界面背景图（全局配置，空=不启用）
     MainSoftData.BackImagePath := CfgRead(SettingFile, SettingSection, "BackImagePath", "")
     MainSoftData.NoVariableTip := CfgRead(SettingFile, SettingSection, "NoVariableTip", true)
-    ; 业务日志开关（统一日志 C 项阶段3）：默认关，开启后 Worker 写 Business.log 流水
+    ; 业务日志开关：默认关，开启后 Worker 按日期写入业务流水。
     global RMTLogBusinessEnabled
     MainSoftData.BusinessLog := CfgRead(SettingFile, SettingSection, "BusinessLog", false)
     RMTLogBusinessEnabled := MainSoftData.BusinessLog
@@ -210,10 +210,12 @@ LoadMainSetting() {
     MainSoftData.CMDWidth := Max(320, Integer(CfgRead(SettingFile, SettingSection, "CMDWidth", defCMDWidth)))
     MainSoftData.CMDHeight := Max(320, Integer(CfgRead(SettingFile, SettingSection, "CMDHeight", 420)))
     MainSoftData.CMDPosX := CfgRead(SettingFile, SettingSection, "CMDPosX", GetDefaultCMDTipX(MainSoftData.CMDWidth))
-    MainSoftData.CMDPosY := CfgRead(SettingFile, SettingSection, "CMDPosY", 0)
+    MainSoftData.CMDPosY := CfgRead(SettingFile, SettingSection, "CMDPosY", GetDefaultCMDTipY())
+    MainSoftData.CMDShowKeys := !!CfgRead(SettingFile, SettingSection, "CMDShowKeys", true)
     MainSoftData.CMDTransparency := CfgRead(SettingFile, SettingSection, "CMDTransparency", 50)
     MainSoftData.CMDFontSize := CfgRead(SettingFile, SettingSection, "CMDFontSize", 12)
     MainSoftData.CMDLogToFile := CfgRead(SettingFile, SettingSection, "CMDLogToFile", false)
+    MainSoftData.CMDLogPinned := CfgRead(SettingFile, SettingSection, "CMDLogPinned", true)
     rawLogPath := CfgRead(SettingFile, SettingSection, "CMDLogFilePath", "")
     MainSoftData.CMDLogFilePath := CMDLogCalibrateStored(rawLogPath)
     ; 旧的绝对路径（上次安装目录\Log）在内存里已收成相对路径，回写由主进程统一做

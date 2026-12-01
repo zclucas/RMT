@@ -75,7 +75,7 @@ class ProcessManageGui extends CommentGui {
         this.ui.OnEvent("BtnEditProcessWindow", "Click", XamlWin.BindCurrent(this, "_EditWindowBinding"))
         this.ui.OnEvent("MatchBy", "SelectionChanged", XamlWin.BindCurrent(this, "_OnMatchByChanged"))
         this.ui.OnEvent("Action", "SelectionChanged", XamlWin.BindCurrent(this, "_OnActionChanged"))
-        BindCmdEditorChrome(this.ui, "#指令手册/41-进程", XamlWin.BindCurrent(this, "Preview"))
+        BindCmdEditorChrome(this.ui, "#指令手册/进程", XamlWin.BindCurrent(this, "Preview"))
     }
 
     _Pair(body) => body.Add("Grid").Cols("*", "16", "*")

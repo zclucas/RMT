@@ -177,7 +177,7 @@ class BGMouseGui {
         this.ui.OnEvent("Window", "Closing", XamlWin.BindCurrent(this, "OnWindowClosing"))
         this.ui.OnEvent("Window", "LoadedHwnd", XamlWin.BindCurrent(this, "OnWindowLoad"))
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCancelClick"))
-        BindCmdEditorChrome(this.ui, "#指令手册/21-后台鼠标", ObjBindMethod(this, "TriggerMacro"), "!l", "", ObjBindMethod(this, "OnF1"), ObjBindMethod(this, "OnF2"))
+        BindCmdEditorChrome(this.ui, "#指令手册/后台鼠标", ObjBindMethod(this, "TriggerMacro"), "!l", "", ObjBindMethod(this, "OnF1"), ObjBindMethod(this, "OnF2"))
         try this.ui.Update("BtnCmdF1", "ToolTip", GetLang("F1：从屏幕选取坐标"))
         try this.ui.Update("BtnCmdF2", "ToolTip", GetLang("F2：选取窗口"))
         this.ui.OnEvent("MouseTypeCombo", "SelectionChanged", ObjBindMethod(this, "OnRefresh"))

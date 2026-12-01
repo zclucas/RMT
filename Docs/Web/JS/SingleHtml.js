@@ -183,6 +183,31 @@ function splitMarkdownByH2(md) {
   }));
 }
 
+// 以宏编辑器面板为准，打包时检查名称、顺序和分类，避免新指令漏写或旧章节重复。
+function validateCommandHandbook(parts) {
+  const source = fs.readFileSync(path.join(ROOT_DIR, 'Gui', 'MacroEditGui.ahk'), 'utf-8');
+  const expected = [];
+  const categories = /\{name: "([^"]+)", icon: [^\r\n]+?, cmds: \[([^\]]+)\]\}/g;
+  for (const category of source.matchAll(categories)) {
+    for (const name of category[2].matchAll(/"([^"]+)"/g)) {
+      expected.push({ name: name[1] === '进程管理' ? '进程' : name[1], category: category[1] });
+    }
+  }
+  if (!expected.length || parts.length !== expected.length) {
+    throw new Error(`指令手册章节数不匹配：文档 ${parts.length}，面板 ${expected.length}`);
+  }
+  parts.forEach((part, index) => {
+    const heading = part.title.match(/^(\d+) (.+)$/);
+    const category = part.md.match(/^<!-- 指令分类：([^\r\n]+) -->$/m);
+    const wanted = expected[index];
+    if (!heading || Number(heading[1]) !== index + 1 || heading[2] !== wanted.name
+        || !category || category[1] !== wanted.category) {
+      throw new Error(`指令手册第 ${index + 1} 项应为「${wanted.category} / ${wanted.name}」`);
+    }
+  });
+  console.log(`   指令手册已核对：${expected.length} 个入口，分类及顺序与编辑器一致`);
+}
+
 function mdToHtml(md, isCommandDoc = false) {
   let html = marked.parse(fixImagePaths(md));
   if (isCommandDoc) {
@@ -210,6 +235,7 @@ for (const doc of DOC_FILES) {
   const rawMd = fs.readFileSync(path.join(WEB_DIR, doc.md), 'utf-8');
   if (SPLIT_BY_H2.has(doc.title)) {
     const parts = splitMarkdownByH2(rawMd);
+    if (doc.title === '指令手册') validateCommandHandbook(parts);
     const children = [];
     for (const part of parts) {
       const route = `${doc.title}/${part.slug}`;
@@ -459,7 +485,7 @@ function findPageIndexByRoute(route){
   // 指令重排后，编辑器及旧书签里的编号可能过期，优先按完整指令名定位。
   if(group === '指令手册'){
     // 别名统一为「旧名 -> 现名」：新名直接与页面标题相等，旧名经别名映射后命中，保证新编辑器与历史书签都能跳转
-    const aliases = {'鼠标移动': '移动', '鼠标移动Pro': '移动Pro', '组合搜索': '搜索Combo', '搜索Multi': '搜索Combo', '时间': '提示', '倒计时': '提示', '自由贴': '提示', '等待确定': '等待', '窗口管理': '窗口信息', '窗口控件': '控件', '进程管理': '进程', '流程跳转': '宏操作', '跳转': '宏操作'};
+    const aliases = {'鼠标移动': '移动', '鼠标移动Pro': '移动Pro', '组合搜索': '搜索Combo', '搜索Multi': '搜索Combo', '时间': '提示', '倒计时': '提示', '自由贴': '提示', '等待确定': '等待', '窗口管理': '窗口信息', '窗口控件': '控件信息', '控件': '控件信息', '控件信息与操作': '控件信息', '进程管理': '进程', '流程跳转': '宏操作', '跳转': '宏操作'};
     const name = key.replace(/^\\d+(?:\\.\\d+)?[-\\s]+/, '');
     const command = aliases[name] || name;
     idx = PAGE_META.findIndex(p => p.group === group && p.title.replace(/^\\d+(?:\\.\\d+)?\\s+/, '') === command);

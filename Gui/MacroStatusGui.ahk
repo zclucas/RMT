@@ -46,9 +46,7 @@ class MacroStatusGui {
         if (state == this.lastState)
             return
         this.lastState := state
-        this.ui.Update("MacroMonitorScreen", "Background", MacroMonitorStateColor(state))
-        for badgeState in ["idle", "running", "pause", "sleep"]
-            this.ui.Update("MacroState_" badgeState, "Visibility", state == badgeState ? "Visible" : "Collapsed")
+        this.ui.Update("MacroMonitorIcon", "Source", MacroMonitorIconPath(state))
         this.ui.Update("StatusBall", "ToolTip", this.StateLabel(state))
     }
 
@@ -178,46 +176,20 @@ FloatingWindowIconXaml(path, size := 32, name := "BallIcon") {
         . 'Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border></Grid>'
 }
 
-; 两个监视器浮窗共用兔子、屏幕外框与描边；屏幕内的图形区分用途。
+; 监视器直接使用带圆形角标的兔子图标，与托盘状态图标保持一致。
 VariableMonitorIconXaml(size := 40) {
-    return MonitorFloatIconXaml("variable", size)
+    return MonitorFloatIconXaml(A_WorkingDir "\Images\Soft\rabitVariable.ico", size, "VariableMonitorIcon")
 }
 
 MacroStatusIconXaml(state, size) {
-    return MonitorFloatIconXaml("macro", size, state)
+    return MonitorFloatIconXaml(MacroMonitorIconPath(state), size, "MacroMonitorIcon")
 }
 
-MacroMonitorStateColor(state) {
-    static colors := Map("idle", "#FF2478B8", "running", "#FF248544", "pause", "#FF9B6515", "sleep", "#FF596477")
-    return colors[state]
+MacroMonitorIconPath(state) {
+    return state == "idle" ? A_WorkingDir "\Images\Soft\rabitMacro.ico" : GetMacroUiIconPath(state)
 }
 
-MonitorFloatIconXaml(kind, size, state := "idle") {
-    isMacro := kind == "macro"
-    prefix := isMacro ? "Macro" : "Variable"
-    xaml := '<Viewbox Width="' size '" Height="' size '" HorizontalAlignment="Center" VerticalAlignment="Center">'
-        . '<Grid Width="52" Height="52">'
-        . '<Image Name="' prefix 'Rabbit" Source="' EscapeXamlXml(A_WorkingDir "\Images\Soft\rabit.ico") '" '
-        . 'Width="44" Height="44" HorizontalAlignment="Left" VerticalAlignment="Top" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>'
-        . '<Grid Width="30" Height="26" HorizontalAlignment="Right" VerticalAlignment="Bottom" IsHitTestVisible="False">'
-        . '<Path Data="M11,20 L19,20 L20,24 L10,24 Z" Fill="#FFFAFCFF" Stroke="#FF20242A" StrokeThickness="1.8" StrokeLineJoin="Round"/>'
-        . '<Border Background="#FFFAFCFF" BorderBrush="#FF20242A" BorderThickness="1.8" CornerRadius="3" Margin="0,0,0,5" Padding="2">'
-        . '<Border Name="' prefix 'MonitorScreen" Background="' (isMacro ? MacroMonitorStateColor(state) : "#FF248544") '" CornerRadius="1">'
-        . '<Grid Width="22" Height="15">'
-    if (isMacro) {
-        ; 固定的运行轨迹表示宏监视器；右下状态标记独立于用途图形。
-        xaml .= '<Path Data="M3,9 L6,9 L8,4 L11,12 L14,6 L17,6" Stroke="White" StrokeThickness="1.8" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>'
-    } else {
-        xaml .= '<Path Name="VariableBadge" Data="M6,3 L4,3 L4,6 L2,7.5 L4,9 L4,12 L6,12 M16,3 L18,3 L18,6 L20,7.5 L18,9 L18,12 L16,12 M9,5 L13,10 M13,5 L9,10" Stroke="White" StrokeThickness="1.6" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>'
-    }
-    xaml .= '</Grid></Border></Border>'
-    if (isMacro) {
-        glyphs := Map("idle", "M0,0", "running", "M2,1 L7,4 L2,7 Z", "pause", "M2,1 L3,1 L3,7 L2,7 Z M5,1 L6,1 L6,7 L5,7 Z", "sleep", "M6,1 A3,3 0 1 0 7,6 A3,3 0 0 1 6,1 Z")
-        for badgeState, path in glyphs {
-            xaml .= '<Border Name="MacroState_' badgeState '" Width="12" Height="12" CornerRadius="6" Background="' MacroMonitorStateColor(badgeState) '" BorderBrush="#FFFAFCFF" BorderThickness="1" '
-                . 'HorizontalAlignment="Right" VerticalAlignment="Bottom" Visibility="' (badgeState == state ? "Visible" : "Collapsed") '">'
-                . '<Viewbox Width="8" Height="8"><Canvas Width="8" Height="8"><Path Data="' path '" Fill="White"/></Canvas></Viewbox></Border>'
-        }
-    }
-    return xaml '</Grid></Grid></Viewbox>'
+MonitorFloatIconXaml(path, size, name) {
+    return '<Image Name="' name '" Source="' EscapeXamlXml(path) '" Width="' size '" Height="' size '" '
+        . 'HorizontalAlignment="Center" VerticalAlignment="Center" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>'
 }

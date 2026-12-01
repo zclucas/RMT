@@ -143,7 +143,7 @@ class OutputGui {
         this.ui.OnEvent("Window", "Closing", XamlWin.BindCurrent(this, "OnWindowClosing"))
         this.ui.OnEvent("Window", "LoadedHwnd", XamlWin.BindCurrent(this, "OnWindowLoad"))
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCancelClick"))
-        BindCmdEditorChrome(this.ui, "#指令手册/8-输出", XamlWin.BindCurrent(this, "TriggerMacro"))
+        BindCmdEditorChrome(this.ui, "#指令手册/输出", XamlWin.BindCurrent(this, "TriggerMacro"))
         this.ui.OnEvent("OutputTypeCombo", "SelectionChanged", XamlWin.BindCurrent(this, "OnChangeOutputType"))
         this.ui.OnEvent("VarTypeCombo", "SelectionChanged", XamlWin.BindCurrent(this, "OnRefreshVarType"))
         this.ui.OnEvent("BtnAddName", "Click", XamlWin.BindCurrent(this, "OnClickAddVarNameBtn"))

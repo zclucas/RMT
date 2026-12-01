@@ -6,6 +6,7 @@ RmtAssetsBaseUrl(tag) {
     return "https://gitcode.com/ruomengtu/RMTAssets/releases/download/" tag "/"
 }
 #Include Util\RmtDownload.ahk
+#Include Util\UIMacroScreen.ahk
 #Include "DataClass.ahk"
 #Include "VariableUtil.ahk"
 #Include Util\SharedMemory.ahk

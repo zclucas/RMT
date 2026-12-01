@@ -1,5 +1,10 @@
 # RMT MCP（RMTMcps.exe）
 
+本次同步本地 Dev 1.3F4（提交 `b4e32dc8`），基于 `RMTMcps-Dev` 的现有开发版更新。
+当前共 13 个工具，新增 `get_rmt_command_schema` 查询指令字段、默认参数、别名及当前选项。
+生成或修改指令前可先查询参数，浏览器、控件交互和翻译已同步最新表单字段。
+
+
 已适配 RMT 1.3F4。配置使用 UTF-8 TOML，指令及参数以当前 1.3F4 为准。
 
 若梦兔 `.rmt` 配置的 MCP 工具说明。本目录的 `RMTMcps.exe` 是独立 stdio 服务，可由外部宿主启动。RMT 1.3F4 内置助手启用“MCP优先”并具有完全访问权限时，也能按需启动本服务。
@@ -25,6 +30,7 @@
 
 | 工具 | 作用 |
 |------|------|
+| `get_rmt_command_schema` | 查询当前指令参数、默认值、别名与选项 |
 | `parse_rmt` | 下载/读取 `.rmt`，解包到临时工作区，返回 `workspace_id` |
 | `list_rmt_files` | 列出工作区内文件 |
 | `read_rmt_file` | 读工作区某文件（可限 `max_chars`，默认约 12000） |
@@ -48,6 +54,11 @@
 5. **只校验**：`validate_rmt(workspace_id=...)` 或 `validate_rmt(source=...)`
 
 ### 关键约定
+
+- `get_rmt_command_schema(command_type="browser")` 查询单种指令，空参数返回当前指令列表与页签类型。
+- 浏览器新增 `修改元素值`、`等待条件`、`鼠标拖拽`、`按键点击/按下/松开`，原生参数写入 `config`。
+- 翻译默认 `Source="内容"`，支持文本中 `{变量}` 引用及 `timeout_ms/timeout_action/timeout_status`。
+
 
 - `setting_name` / `pack_rmt` 的 `output_name`：纯英文（字母数字下划线连字符）；中文标题放 `title`
 - `module`：Symbol 或中文均可，如 `Normal` / `按键宏`、`String` / `字串宏`、`Timing` / `定时宏`
@@ -78,7 +89,7 @@
 - 可内联的指令：`key` / `joy` / `interval` / `move` / `rmt` / `raw`
   - `interval`：`{"ms":3000}` 固定；`{"min":100,"max":300}` 随机区间（**必须成对给**，只给一个会报错）
   - `move`：`移动_X_Y_速度_方式`。方式 `mode`：`绝对`/`0`、`相对`/`1`、`游戏视角`/`2`；不写方式则省略（绝对）。`relative:true` 仍等价于相对
-  - `rmt`：`RMT指令_类别_指令`；`action` 为「显示轮盘」时再加 `menu` 序号
+  - `rmt`：`RMT指令_类别_指令`；`action` 为「显示菜单」时再加 `menu` 序号
   - 任意类型可加 `"disabled":true`（🚫 禁用）或 `"debug":true`（▶ 调试起点）
 - 使用说明字段：`bot_name`、`config_purpose`、`operation_instructions`，须中文且结合实际配置
 - 沙盒与宿主机文件系统隔离时：不要对宿主机 `output/` 做 `cp`；用响应内 `delivery.base64` 或 `export_rmt_file`
@@ -282,7 +293,7 @@ changes_json={"data_configs": {"变量1": {"CopyVariableArr": ["99", "0", "0", "
 | `key` | `key`、`action`（按下/松开/点击，默认点击）、`duration`=100、`count`=1、`interval`=200 | `按键_a_点击_100_10_200` |
 | `interval` | `ms`（固定，也可直接写 `"100~300"`）**或** `min`+`max`（随机区间，必须成对） | `间隔_3000` / `间隔_100~300` |
 | `move` | `x`、`y`、`speed`=90、`mode`（`绝对`/`相对`，或 0/1；省略=绝对） | TOML 中整数坐标生成 `移动N`；变量坐标保留内联格式 |
-| `rmt` | `category`、`action`；显示轮盘再加 `menu` | `RMT指令_调试_开启指令显示` / `RMT指令_宏控制_显示轮盘_2` |
+| `rmt` | `category`、`action`；显示菜单再加 `menu` | `RMT指令_调试_开启指令显示` / `RMT指令_宏控制_显示菜单_2` |
 | `raw` | `value`：原样写入的指令串，用于本表未覆盖的写法 | 原样 |
 
 内联与配置型指令都支持以下开关。
@@ -565,7 +576,7 @@ AstrBot 等沙盒与宿主机文件系统隔离，**不要**对宿主机 `output
 #### RMT 指令
 
 - `type: "rmt"` 或 `"rmt_config"`，用 `action` 选择图文、输入控制、宏控制、调试或软件自身的动作，可同时指定 `category`。
-- 显示轮盘用 `menu` 选择从 1 开始的菜单序号。`rmt` 和 `rmt_config` 均生成 F4 配置型菜单指令。
+- 显示菜单用 `menu` 选择从 1 开始的菜单序号。`rmt` 和 `rmt_config` 均生成 F4 配置型菜单指令。
 - 禁用模块或取消禁用模块使用 `module`（页签标识）和 `fold_id`（例如 `Normal.Module1`）。暂停其他宏使用 `action=暂停其他宏`，执行时排除当前宏。
 
 
@@ -583,6 +594,17 @@ AstrBot 等沙盒与宿主机文件系统隔离，**不要**对宿主机 `output
 
 
 #### 浏览器
+
+当前新增表单参数均支持放在 `config` 中，详细默认值与选项可查询 `get_rmt_command_schema("browser")`。
+
+- `action:"等待条件"` 使用 `WaitType`、`WaitValueKind`、`WaitLogic`、`WaitConditions`。条件行为 `[比较方式, 值, "{运行时元素值}"]`。
+- `action:"修改元素值"` 使用 `WriteKind`（text/state/value）、`Text` 和 `ElementProfile`。
+- `action:"点击"` 的 `ClickType` 支持悬停、聚焦、滚动到目标及长按，`ClickHoldMs` 设置长按时长。
+- `action:"鼠标拖拽"` 用 `selector` 指定起点，`PointMode`、`EndX/EndY`、`EndSelector/EndSelectorType` 指定终点。默认启用元素起点和新版匹配。
+- `action:"按键点击/按键按下/按键松开"` 的 `text` 为按键组合，`KeyHoldMs` 为点击时长。未填写匹配方式和目标时使用当前标签页，显式匹配使用 `TabMatchMode/TargetRef`。
+- `InputMatch`、`PageToolMatch`、`ElementScreenCoords`、`WheelWindowCoords`、`KeyWindowCoords` 等字段保留当前本体定义，需指定坐标基准时在 `config` 中填写。
+- 网址、标题等信息使用标签页信息及对应输出变量，元素信息使用元素信息及对应输出字段。
+
 
 `{"type":"browser","action":"打开网址","url":"https://example.com","use_cdp":true}`
 
@@ -603,8 +625,8 @@ AstrBot 等沙盒与宿主机文件系统隔离，**不要**对宿主机 `output
 - `selector` 使用软件拾取保存的控件选择器或控件变量引用。
 - 控件信息的 `action` 为检测控件存在或读取位置/宽高。`save/value_var/control_var/hwnd_var/state_var` 分别保存存在、值、控件引用、句柄与状态。
 - `config.XVar/YVar/WindowXVar/WindowYVar/WidthVar/HeightVar` 保存屏幕坐标、窗口内坐标及尺寸。
-- 控件操作的 `action` 为点击控件、写入控件值、等待控件出现、聚焦控件或滚动到控件。
-- 点击使用 `click_type/hold_ms`，写入使用 `value/write_kind`，滚动偏移使用 `scroll`。
+- 控件操作的当前 `action` 为点击控件、写入控件值、等待控件出现。保留聚焦控件兼容，旧滚动到控件会转换为点击控件加 `ClickType="滚动到目标"`。
+- `click_type` 支持单击、双击、长按、悬停、聚焦、滚动到目标。长按时用 `hold_ms`，写入使用 `value/write_kind`。
 - `wait_type` 支持出现、消失、可用、禁用、值变化、值满足或不满足条件。`config.WaitValueKind/WaitLogic/WaitConditions` 设置比较方式与条件行。
 - `save/error` 保存结果和错误。超时使用 `timeout_ms/timeout_action/timeout_status`。
 
@@ -626,9 +648,11 @@ AstrBot 等沙盒与宿主机文件系统隔离，**不要**对宿主机 `output
 
 #### 翻译
 
+AI 通道显式指定 `timeout_ms/timeout_action/timeout_status` 时启用指令级超时，`config.RemoteTimeout=false` 可显式沿用全局设置。
+
 `{"type":"translate","source":"固定文本","text":"你好","target":"英语","engine":"Index-Translate 2B","save":"Translation"}`
 
-`source` 为变量、剪切板或固定文本。`text` 随来源表示变量名或正文。`engine` 取 Index-Translate 2B、Index-Translate 9B 或 AI 通道。`device` 取自动、GPU 或 CPU。`target:"自定义"` 时填写 `custom_target`。`glossary` 为 source/target 文本对象数组。`save/error` 保存译文与错误。
+`source` 默认内容，`text` 可组合正文及 `{变量}` 引用，也支持变量、剪切板或固定文本来源。`engine` 取 Index-Translate 2B、Index-Translate 9B 或 AI 通道。`device` 取自动、GPU 或 CPU。`target:"自定义"` 时填写 `custom_target`。`glossary` 为 source/target 文本对象数组。`save/error` 保存译文与错误。
 
 #### 进程管理
 

@@ -96,6 +96,9 @@ class VarListenGui {
     }
 
     _BuildAndShow() {
+        SetTimer(this._interactionTimer, 0)
+        this._clickThrough := false
+        this._interactionRect := ""
         this.closed := false
         title := GetLang("变量监视器")
         titleHeight := "30"
@@ -127,10 +130,8 @@ class VarListenGui {
         XAMLHost.AddTitleCloseBtn(chrome.Btns, "BtnClosePanel", titleHeight)
 
         ; 列表
-        listBorder := main.Add("Border").Name("VariableMonitorBody").Grid_Row(1).Margin("14, 4, 14, 12")
-            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
-            .Background("Transparent").CornerRadius("3")
-        listGrid := listBorder.Add("Grid")
+        listGrid := main.Add("Grid").Name("VariableMonitorBody").Grid_Row(1).Margin("0,0,0,4")
+            .Background("Transparent")
         listGrid.Rows("Auto", "*")
         listGrid.IsSharedSizeScope("True")
 
@@ -143,21 +144,21 @@ class VarListenGui {
         hColDefs.Add("ColumnDefinition").Width("7")
         hColDefs.Add("ColumnDefinition").Name("VarHeaderCol2").Width("*")
         header.Add("TextBlock").Text(GetLang("变量名")).Grid_Column(0)
-            .Foreground("{DynamicResource TitleBarForeground}").FontSize(XAMLHost.TitleFontSize()).FontWeight("Bold")
-            .VerticalAlignment("Center").Margin("8,0,0,0")
+            .Foreground("{DynamicResource TitleBarForeground}").FontSize(XAMLHost.FontSize()).FontWeight("Bold")
+            .VerticalAlignment("Center").Margin("15,0,0,0")
         header.Add("Border").Grid_Column(1).Width(1).HorizontalAlignment("Center")
             .Background("{DynamicResource ControlBorder}").IsHitTestVisible("False")
         header.Add("GridSplitter").Grid_Column(1).Width(7).HorizontalAlignment("Center").VerticalAlignment("Stretch")
             .Background("Transparent").Cursor("SizeWE").ResizeBehavior("PreviousAndNext")
         header.Add("TextBlock").Text(GetLang("类型")).Grid_Column(2)
-            .Foreground("{DynamicResource TitleBarForeground}").FontSize(XAMLHost.TitleFontSize()).FontWeight("Bold")
+            .Foreground("{DynamicResource TitleBarForeground}").FontSize(XAMLHost.FontSize()).FontWeight("Bold")
             .VerticalAlignment("Center").HorizontalAlignment("Center")
         header.Add("Border").Grid_Column(3).Width(1).HorizontalAlignment("Center")
             .Background("{DynamicResource ControlBorder}").IsHitTestVisible("False")
         header.Add("GridSplitter").Grid_Column(3).Width(7).HorizontalAlignment("Center").VerticalAlignment("Stretch")
             .Background("Transparent").Cursor("SizeWE").ResizeBehavior("PreviousAndNext")
         header.Add("TextBlock").Text(GetLang("值")).Grid_Column(4)
-            .Foreground("{DynamicResource TitleBarForeground}").FontSize(XAMLHost.TitleFontSize()).FontWeight("Bold")
+            .Foreground("{DynamicResource TitleBarForeground}").FontSize(XAMLHost.FontSize()).FontWeight("Bold")
             .VerticalAlignment("Center").Margin("8,0,0,0")
 
         ; 隐藏代理网格：把表头显式列宽桥接进 SharedSizeGroup，让行宽跟随表头拖拽（修复 GridSplitter 无法带动共享列宽的问题）
@@ -168,7 +169,7 @@ class VarListenGui {
 
         ; 列表改用 ListBox：自带选中高亮，点击反馈明显
         lb := listGrid.Add("ListBox").Grid_Row(1).Name("VarList")
-            .Background("Transparent").BorderThickness("0")
+            .Background("Transparent").BorderThickness("0").Padding("0")
             .ScrollViewer_HorizontalScrollBarVisibility("Disabled")
             .ScrollViewer_VerticalScrollBarVisibility("Auto")
             .HorizontalContentAlignment("Stretch")
@@ -204,12 +205,11 @@ class VarListenGui {
 
     OnWindowLoad(state, ctrl, event) {
         try {
-            hIcon := LoadPicture("Images\Soft\rabit.ico", "Icon1", &ImageType := 1)
-            if (hIcon)
-                this.ui.Update("Window", "Icon", "HICON:" hIcon)
+            this.ui.Update("Window", "Icon", A_WorkingDir "\Images\Soft\rabit.ico")
         }
         XamlWin.OnLoadTheme(this.ui)
         this._ApplyBackgroundTransparency()
+        UIMacroScreen.Size(this.ui.wpfHwnd, Max(320, Integer(MainSoftData.VarListenWidth)), Max(320, Integer(MainSoftData.VarListenHeight)))
         this._ApplyTopMost()
     }
 
@@ -288,8 +288,7 @@ class VarListenGui {
         if (!IsObject(this.ui) || !this.ui.wpfHwnd)
             return
         this._ApplyBackgroundTransparency()
-        this.ui.Update("Window", "Width", String(PhysToDip(Max(320, Integer(MainSoftData.VarListenWidth)))))
-        this.ui.Update("Window", "Height", String(PhysToDip(Max(320, Integer(MainSoftData.VarListenHeight)))))
+        UIMacroScreen.Size(this.ui.wpfHwnd, Max(320, Integer(MainSoftData.VarListenWidth)), Max(320, Integer(MainSoftData.VarListenHeight)))
         pos := GetVariableMonitorPosition()
         UIMacroScreen.Move(this.ui.wpfHwnd, pos.x, pos.y)
     }
@@ -347,17 +346,47 @@ class VarListenGui {
     }
 
     _RefreshClickThrough() {
-        if (!IsObject(this.ui) || !this.ui.wpfHwnd || this.closed)
+        if (!IsObject(this.ui) || !this.ui.HasProp("wpfHwnd") || !this.ui.wpfHwnd || this.closed) {
+            SetTimer(this._interactionTimer, 0)
             return
-        UIMacroScreen.Cursor(&x, &y)
+        }
+        try UIMacroScreen.Cursor(&x, &y)
+        catch OSError as err {
+            ; UAC / 锁屏切到安全桌面时暂时无法读取鼠标，保留定时器等待恢复。
+            if (err.Number == 5)
+                return
+            throw err
+        }
         this._SetClickThroughAt(x, y)
     }
 
     _SetClickThroughAt(x, y) {
-        rect := UIMacroScreen.Rect(this.ui.wpfHwnd)
+        ui := this.ui
+        hwnd := (IsObject(ui) && ui.HasProp("wpfHwnd")) ? ui.wpfHwnd : 0
+        ; 引擎关窗后 Closing 回调可能尚未送达，非零句柄也可能已经失效。
+        if (this.closed || !hwnd || !DllCall("user32\IsWindow", "Ptr", hwnd, "Int")) {
+            SetTimer(this._interactionTimer, 0)
+            return
+        }
+        if (!DllCall("user32\IsWindowVisible", "Ptr", hwnd, "Int"))
+            return
+        try rect := UIMacroScreen.Rect(hwnd)
+        catch OSError as err {
+            if (err.Number != 1400)
+                throw err
+            SetTimer(this._interactionTimer, 0)
+            return
+        }
         geometry := rect["left"] "|" rect["top"] "|" rect["right"] "|" rect["bottom"]
         if (geometry != this._interactionRect) {
-            center := MonitorFloatScreenPoint(this.ui, "TitleBarRoot")
+            center := MonitorFloatScreenPoint(ui, "TitleBarRoot")
+            ; 查询引擎期间会处理消息，窗口可能已关闭或被重建。
+            if (this.closed || this.ui != ui || ui.wpfHwnd != hwnd)
+                return
+            if (!DllCall("user32\IsWindow", "Ptr", hwnd, "Int")) {
+                SetTimer(this._interactionTimer, 0)
+                return
+            }
             if (!IsObject(center))
                 return
             this._titleHeightPx := 2 * (center.y - rect["top"])
@@ -367,7 +396,11 @@ class VarListenGui {
         through := !MainSoftData.VarListenInteractive && x >= rect["left"] && x < rect["right"]
             && y >= rect["top"] + titleHeight && y < rect["bottom"]
         if (through != this._clickThrough) {
-            WinSetExStyle(through ? "+0x20" : "-0x20", "ahk_id " this.ui.wpfHwnd)
+            try WinSetExStyle(through ? "+0x20" : "-0x20", "ahk_id " hwnd)
+            catch TargetError {
+                SetTimer(this._interactionTimer, 0)
+                return
+            }
             this._clickThrough := through
         }
     }
@@ -542,7 +575,7 @@ class VarListenGui {
             . '<ColumnDefinition Width="*"/>'
             . '</Grid.ColumnDefinitions>'
             . '<TextBlock Grid.Column="0" Text="' this._XmlEsc(name) '" Foreground="{DynamicResource TextMain}"'
-            . ' FontSize="12" VerticalAlignment="Center" Margin="8,0,4,0" TextTrimming="CharacterEllipsis"/>'
+            . ' FontSize="12" VerticalAlignment="Center" Margin="4,0,4,0" TextTrimming="CharacterEllipsis"/>'
             . '<TextBlock Grid.Column="2" Text="' this._XmlEsc(typeText) '" Foreground="{DynamicResource TextSub}"'
             . ' FontSize="12" VerticalAlignment="Center" HorizontalAlignment="Center"/>'
             . '<TextBlock Grid.Column="4" Text="' this._XmlEsc(valueText) '" ToolTip="' this._XmlEsc(valueText) '" Foreground="{DynamicResource TextMain}"'

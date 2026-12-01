@@ -270,19 +270,6 @@ SendGameModeKey(Key, state, tableItem, index) {
         159, 0    ; WheelUp
     )
 
-    static ExtendedVK := Map(
-        0x21, 0,  ; PageUp
-        0x22, 0,  ; PageDown
-        0x23, 0,  ; End
-        0x24, 0,  ; Home
-        0x25, 0,  ; Left
-        0x26, 0,  ; Up
-        0x27, 0,  ; Right
-        0x28, 0,  ; Down
-        0x2D, 0,  ; Insert
-        0x2E, 0   ; Delete
-    )
-
     bucket := GetHoldBucket(tableItem, index)
 
     VK := GetKeyVK(Key)
@@ -292,7 +279,7 @@ SendGameModeKey(Key, state, tableItem, index) {
     }
 
     SC := GetKeySC(Key)
-    flags := (state ? 0 : 2) | (ExtendedVK.Has(VK) ? 1 : 0)
+    flags := (state ? 0 : 2) | ((SC & 0x100) ? 1 : 0)
     DllCall("keybd_event", "UChar", VK, "UChar", SC, "UInt", flags, "UPtr", 0)
 
     if state

@@ -1,12 +1,6 @@
 #Requires AutoHotkey v2.0
 
-; =====================================================================
-; 日志中心（C 项阶段4：统一日志 GUI）
-; 独立 XAML 窗口：系统日志 / 业务日志 两 tab + 级别筛选 + 复制/清空/刷新
-; 数据源：Log\System.log / Log\Business.log（与 RMTLog 同路径规则）
-; 刷新：只读文件尾部，避免把整份日志一次性灌进界面把软件卡死
-; 入口：主界面设置区「日志中心」按钮（阶段4）；托盘菜单（后续）
-; =====================================================================
+; 按日期浏览系统、业务与监视器日志，中文级别筛选，自动更新文件尾部。
 
 class LogCenterGui {
     static instances := Map()
@@ -15,11 +9,16 @@ class LogCenterGui {
     __New() {
         this.ui := ""
         this.closed := true
-        this._curTab := "System"        ; System / Business
+        this._date := FormatTime(, "yyyy-MM-dd")
+        this._today := this._date
+        this._dates := []
+        this._dateSignature := ""
+        this._dateCheckTick := 0
+        this._syncDates := false
+        this._signature := ""
         this._levelFilter := ""         ; 空=全部；debug/info/warn/error
         this._filterCurrent := ""
         this._filterTail := ""
-        this._filePos := -1
         this._shown := ""
         this._maxChars := 60000         ; 界面只留最近一段，整文件（可达数 MB）会堵死 WPF 和主线程
         this._busy := false
@@ -54,11 +53,79 @@ class LogCenterGui {
         return CMDLogAppDir() "\Log"
     }
 
-    _SysPath() {
-        return this.LogDir() "\System.log"
+    _Sources() {
+        dir := CMDLogResolveDir(MainSoftData.CMDLogFilePath)
+        return [
+            {dir: this.LogDir() "\System", legacy: this.LogDir() "\System.log", level: ""},
+            {dir: this.LogDir() "\Business", legacy: this.LogDir() "\Business.log", level: ""},
+            {dir: dir, legacy: CMDLogLegacyFile(MainSoftData.CMDLogFilePath), level: "monitor"}
+        ]
     }
-    _BizPath() {
-        return this.LogDir() "\Business.log"
+
+    _FindDates() {
+        dates := Map(FormatTime(, "yyyy-MM-dd"), true)
+        legacy := false
+        for source in this._Sources() {
+            loop files source.dir "\*.log", "F" {
+                if (RegExMatch(A_LoopFileName, "^(\d{4}-\d{2}-\d{2})\.log$", &date))
+                    dates[date[1]] := true
+            }
+            if (FileExist(source.legacy) || FileExist(source.legacy ".old"))
+                legacy := true
+        }
+        list := ""
+        for date in dates
+            list .= date "`n"
+        result := StrSplit(Trim(Sort(list, "R"), "`n"), "`n")
+        if (legacy)
+            result.Push("legacy")
+        return result
+    }
+
+    _RefreshDates() {
+        today := FormatTime(, "yyyy-MM-dd")
+        if (today != this._today) {
+            if (this._date == this._today)
+                this._date := today
+            this._today := today
+        }
+        dates := this._FindDates()
+        signature := ""
+        for date in dates
+            signature .= date "|"
+        signature .= this._date
+        if (signature == this._dateSignature)
+            return
+        this._dateSignature := signature
+        this._dates := dates
+        selected := 0
+        updates := [{ControlName: "CmbDate", PropertyName: "ClearItems", Value: ""}]
+        for i, date in dates {
+            updates.Push({ControlName: "CmbDate", PropertyName: "AddItem", Value: date == "legacy" ? GetLang("旧版日志") : date})
+            if (date == this._date)
+                selected := i - 1
+        }
+        this._syncDates := true
+        try {
+            this._date := dates[selected + 1]
+            updates.Push({ControlName: "CmbDate", PropertyName: "SelectedIndex", Value: String(selected)})
+            this.ui.BatchUpdate(updates)
+        } finally this._syncDates := false
+    }
+
+    _CurrentPaths() {
+        paths := []
+        seen := Map()
+        for source in this._Sources() {
+            candidates := this._date == "legacy" ? [source.legacy ".old", source.legacy] : [source.dir "\" this._date ".log"]
+            for path in candidates {
+                if (!seen.Has(StrLower(path))) {
+                    paths.Push({path: path, level: this._date == "legacy" ? source.level : ""})
+                    seen[StrLower(path)] := true
+                }
+            }
+        }
+        return paths
     }
 
     _BuildAndShow() {
@@ -77,23 +144,17 @@ class LogCenterGui {
         body.Rows("Auto", "*")
         body.Cols("*", "Auto", "Auto")
 
-        ; 顶栏：tab 切换 + 级别筛选 + 操作按钮
+        ; 顶栏：日期、中文级别、清空与导出。
         topBar := body.Add("StackPanel").Grid_Row(0).Grid_ColumnSpan(3).Orientation("Horizontal").VerticalAlignment("Center").Margin("0,0,0,6")
-
-        tabSys := topBar.Add("RadioButton").Name("TabSys").Content(GetLang("系统日志")).IsChecked("True").VerticalAlignment("Center").Margin("0,0,16,0").GroupName("LogTab")
-        tabBiz := topBar.Add("RadioButton").Name("TabBiz").Content(GetLang("业务日志")).IsChecked("False").VerticalAlignment("Center").Margin("0,0,16,0").GroupName("LogTab")
-
-        topBar.Add("TextBlock").Text(GetLang("级别：")).VerticalAlignment("Center").Margin("8,0,4,0").Foreground("{DynamicResource TextSub}")
-        lvCombo := topBar.Add("ComboBox").Name("CmbLevel").Width(90).Height(26).MinHeight(26).VerticalContentAlignment("Center").Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1").VerticalAlignment("Center").Margin("0,0,12,0")
-        lvCombo.Add("ComboBoxItem").Content(GetLang("全部"))
-        lvCombo.Add("ComboBoxItem").Content("debug")
-        lvCombo.Add("ComboBoxItem").Content("info")
-        lvCombo.Add("ComboBoxItem").Content("warn")
-        lvCombo.Add("ComboBoxItem").Content("error")
+        topBar.Add("TextBlock").Text(GetLang("日期：")).VerticalAlignment("Center").Margin("0,0,4,0").Foreground("{DynamicResource TextSub}")
+        topBar.Add("ComboBox").Name("CmbDate").Width(138).Height(28).MinHeight(28).VerticalContentAlignment("Center")
+            .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1").Margin("0,0,12,0")
+        topBar.Add("TextBlock").Text(GetLang("级别：")).VerticalAlignment("Center").Margin("0,0,4,0").Foreground("{DynamicResource TextSub}")
+        lvCombo := topBar.Add("ComboBox").Name("CmbLevel").Width(150).Height(28).MinHeight(28).VerticalContentAlignment("Center").Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1").VerticalAlignment("Center").Margin("0,0,12,0")
+        for label in ["全部", "调试", "信息", "警告", "错误", "宏监视器", "宏监视器置顶"]
+            lvCombo.Add("ComboBoxItem").Content(GetLang(label))
         lvCombo.SelectedIndex("0")
 
-        btnRefresh := topBar.Add("Button").Name("BtnRefresh").Content(GetLang("刷新")).Height(28).MinHeight(28).Padding("14,0").Margin("0,4,8,4")
-        btnCopy := topBar.Add("Button").Name("BtnCopy").Content(GetLang("复制")).Height(28).MinHeight(28).Padding("14,0").Margin("0,4,8,4")
         btnClear := topBar.Add("Button").Name("BtnClear").Content(GetLang("清空")).Height(28).MinHeight(28).Padding("14,0").Margin("0,4,8,4")
         btnExport := topBar.Add("Button").Name("BtnExport").Content(GetLang("导出")).Height(28).MinHeight(28).Padding("14,0").Margin("0,4,0,4")
 
@@ -123,11 +184,8 @@ class LogCenterGui {
         this.ui.OnEvent("Window", "Closing", ObjBindMethod(this, "OnWindowClosing"))
         this.ui.OnEvent("Window", "LoadedHwnd", ObjBindMethod(this, "OnWindowLoad"))
         this.ui.OnEvent("BtnClosePanel", "Click", ObjBindMethod(this, "OnCloseClick"))
-        this.ui.OnEvent("TabSys", "Click", ObjBindMethod(this, "OnTabSys"))
-        this.ui.OnEvent("TabBiz", "Click", ObjBindMethod(this, "OnTabBiz"))
+        this.ui.OnEvent("CmbDate", "SelectionChanged", ObjBindMethod(this, "OnDateChanged"))
         this.ui.OnEvent("CmbLevel", "SelectionChanged", ObjBindMethod(this, "OnLevelChanged"))
-        this.ui.OnEvent("BtnRefresh", "Click", ObjBindMethod(this, "OnRefresh"))
-        this.ui.OnEvent("BtnCopy", "Click", ObjBindMethod(this, "OnCopy"))
         this.ui.OnEvent("BtnClear", "Click", ObjBindMethod(this, "OnClear"))
         this.ui.OnEvent("BtnExport", "Click", ObjBindMethod(this, "OnExport"))
 
@@ -137,6 +195,7 @@ class LogCenterGui {
         }
 
         ; 先让窗口能点，再异步读日志尾部。同步灌入整文件时 SendMessage 会把主线程和日志窗口一起卡住
+        this._RefreshDates()
         this._ready := true
         this._loadCb := ObjBindMethod(this, "_InitialLoad")
         SetTimer(this._loadCb, -50)
@@ -166,7 +225,7 @@ class LogCenterGui {
         this._kickCb := ""
         if (this.closed || !IsObject(this.ui))
             return
-        try FlushRMTLogAsync()
+        this._FlushPendingLogs()
         this._Reload(false)
     }
 
@@ -201,17 +260,16 @@ class LogCenterGui {
         try this.ui.Update("Window", "Close", "")
     }
 
-    OnTabSys(state, ctrl, event) {
-        if (!this._ready || this._curTab == "System")
+    OnDateChanged(state, ctrl, event) {
+        if (!this._ready || this._syncDates || this.closed || !IsObject(this.ui))
             return
-        this._curTab := "System"
-        this._Reload(true)
-    }
-
-    OnTabBiz(state, ctrl, event) {
-        if (!this._ready || this._curTab == "Business")
+        idx := this.ui.Query("CmbDate>SelectedIndex")
+        if (!IsNumber(idx) || idx < 0 || idx >= this._dates.Length)
             return
-        this._curTab := "Business"
+        date := this._dates[Integer(idx) + 1]
+        if (date == this._date)
+            return
+        this._date := date
         this._Reload(true)
     }
 
@@ -220,32 +278,24 @@ class LogCenterGui {
             return
         idxRaw := this.ui.Query("CmbLevel>SelectedIndex")
         idx := IsNumber(idxRaw) ? Integer(idxRaw) : 0
-        filter := idx <= 0 ? "" : ["debug", "info", "warn", "error"][idx]
+        idx := Min(6, Max(0, idx))
+        filter := idx <= 0 ? "" : ["debug", "info", "warn", "error", "monitor", "pinned"][idx]
         if (filter == this._levelFilter)
             return
         this._levelFilter := filter
         this._Reload(true)
     }
 
-    OnRefresh(state, ctrl, event) {
-        this._Reload(true)   ; 手动刷新：全量替换
-    }
-
-    OnCopy(state, ctrl, event) {
-        if (this._shown != "") {
-            A_Clipboard := this._shown
-            Toast.Success(GetLang("已复制"))
-        }
-    }
-
     OnClear(state, ctrl, event) {
-        ; 清空当前 tab 对应的日志文件（确认后）
-        result := RmtDialog.Confirm(GetLang("确定清空当前日志文件？"), GetLang("日志中心"))
+        ; 清空所选日期的日志文件（确认后）。
+        result := RmtDialog.Confirm(GetLang("确定清空所选日期的全部日志文件？"), GetLang("日志中心"))
         if (!result)
             return
-        path := this._curTab == "System" ? this._SysPath() : this._BizPath()
-        try FileDelete(path)
-        this._filePos := -1
+        this._FlushPendingLogs()
+        for item in this._CurrentPaths() {
+            try FileDelete(item.path)
+        }
+        this._signature := ""
         this._shown := ""
         this._Reload(true)
     }
@@ -254,14 +304,15 @@ class LogCenterGui {
         txt := this._shown
         if (txt == "")
             return
-        defName := this._curTab == "System" ? "System.log" : "Business.log"
+        defName := this._date == "legacy" ? "Legacy.log" : this._date ".log"
         savePath := FileSelect("S16", defName, GetLang("导出日志"), "日志文件 (*.log)")
         if (savePath == "")
             return
-        currentPath := this._curTab == "System" ? this._SysPath() : this._BizPath()
-        if (ResolvePathNoDotDot(savePath) = ResolvePathNoDotDot(currentPath)) {
-            Toast.Warning(GetLang("请选择不同于当前日志的导出文件"))
-            return
+        for item in this._CurrentPaths() {
+            if (ResolvePathNoDotDot(savePath) = ResolvePathNoDotDot(item.path)) {
+                Toast.Warning(GetLang("请选择不同于当前日志的导出文件"))
+                return
+            }
         }
         try {
             output := FileOpen(savePath, "w", "UTF-8")
@@ -278,11 +329,20 @@ class LogCenterGui {
     _PollTick() {
         if (this.closed || !IsObject(this.ui))
             return
+        if (!this._dateCheckTick || A_TickCount - this._dateCheckTick >= 5000) {
+            this._dateCheckTick := A_TickCount
+            this._RefreshDates()
+        }
         this._Reload(false)
     }
 
-    ; full=true：切换 / 筛选 / 初次打开，只取文件尾部
-    ; full=false：按字节偏移追加新内容，不再整文件读入、也不再把文本框内容 Query 回来
+    _FlushPendingLogs() {
+        try FlushRMTLogAsync()
+        if (IsSet(MyCMDTipGui) && IsObject(MyCMDTipGui))
+            try MyCMDTipGui._FlushLog()
+    }
+
+    ; 仅在文件改变时读取各来源的有限尾部，合并后最多显示 _maxChars 个字符。
     _Reload(full := false) {
         if (this.closed || !IsObject(this.ui))
             return
@@ -294,45 +354,32 @@ class LogCenterGui {
         this._busy := true
         this._pendingFull := false
         try {
-            path := this._curTab == "System" ? this._SysPath() : this._BizPath()
-            if (!FileExist(path)) {
-                this._filePos := 0
-                this._filterCurrent := ""
-                this._filterTail := ""
-                if (this._shown != "") {
-                    this._shown := ""
-                    this.ui.Update("LogCon", "Text", "")
-                }
-                return
+            paths := this._CurrentPaths()
+            signature := this._date "|" this._levelFilter
+            for item in paths {
+                if (FileExist(item.path))
+                    signature .= "|" item.path ":" FileGetSize(item.path) ":" FileGetTime(item.path)
             }
-            size := 0
-            try size := FileGetSize(path)
-            if (!full && this._filePos >= 0 && size == this._filePos)
+            if (!full && signature == this._signature)
                 return
-            ; 一次涨太多就改读尾部，避免把整段新内容再塞进界面
-            if (!full && this._filePos >= 0 && size > this._filePos && (size - this._filePos) <= this._maxChars * 4) {
-                added := this._ReadFrom(path, this._filePos, &pos)
-                this._filePos := pos
-                added := this._Filter(added, false)
-                if (added == "")
-                    return
-                this._shown .= added
-                trimmed := this._TrimShown(this._shown)
-                if (trimmed != this._shown) {
-                    this._shown := trimmed
-                    this.ui.Update("LogCon", "Text", this._shown)
-                } else {
-                    this.ui.Update("LogCon", "AppendText", added)
+            this._signature := signature
+            chunks := []
+            for item in paths {
+                if (!FileExist(item.path))
+                    continue
+                text := this._ReadTail(item.path, &pos)
+                if (item.level == "monitor") {
+                    ts := FormatTime(FileGetTime(item.path), "yyyy-MM-dd HH:mm:ss")
+                    text := "[宏监视器] [0] [" ts "] [monitor] " text "`n"
                 }
+                chunks.Push(this._Filter(text))
+            }
+            text := this._TrimShown(this._Merge(chunks))
+            if (full || text != this._shown) {
+                this._shown := text
+                this.ui.Update("LogCon", "Text", text)
                 try this.ui.Update("LogScroll", "ScrollToEnd", "")
-                return
             }
-            text := this._ReadTail(path, &pos)
-            this._filePos := pos
-            text := this._TrimShown(this._Filter(text))
-            this._shown := text
-            this.ui.Update("LogCon", "Text", text)
-            try this.ui.Update("LogScroll", "ScrollToEnd", "")
         } catch {
         } finally {
             this._busy := false
@@ -364,24 +411,32 @@ class LogCenterGui {
         }
     }
 
-    _ReadFrom(path, fromPos, &pos) {
-        pos := fromPos
-        f := ""
-        try f := FileOpen(path, "r-wd", "UTF-8")
-        catch
-            return ""
-        if (!IsObject(f))
-            return ""
-        try {
-            if (fromPos > f.Length)
-                fromPos := 0
-            f.Pos := fromPos
-            text := f.Read()
-            pos := f.Pos
-            return text
-        } finally {
-            f.Close()
+    ; 按日志头时间合并多个来源，续行/堆栈始终跟随所属记录。
+    _Merge(chunks) {
+        entries := Map()
+        keys := ""
+        sequence := 0
+        for chunk in chunks {
+            key := ""
+            for line in StrSplit(chunk, "`n", "`r") {
+                if (line == "" && key == "")
+                    continue
+                isHeader := RegExMatch(line, RMTLogHeaderPattern(), &header)
+                if (isHeader || key == "") {
+                    sequence++
+                    key := (isHeader ? header[1] : "0000-00-00 00:00:00") "|" Format("{:08}", sequence)
+                    keys .= key "`n"
+                    entries[key] := ""
+                }
+                entries[key] .= line "`n"
+            }
         }
+        merged := ""
+        for key in StrSplit(Trim(Sort(keys), "`n"), "`n") {
+            if (entries.Has(key))
+                merged .= entries[key]
+        }
+        return merged
     }
 
     _TrimShown(text) {
@@ -408,8 +463,8 @@ class LogCenterGui {
         filtered := ""
         VarSetStrCapacity(&filtered, StrLen(content))
         for line in lines {
-            if (RegExMatch(line, "^\[.*\] \[\d+\] \[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\] \[(debug|info|warn|error)\](?: |$)", &header))
-                this._filterCurrent := header[1]
+            if (RegExMatch(line, RMTLogHeaderPattern(), &header))
+                this._filterCurrent := header[2]
             if (this._filterCurrent == this._levelFilter)
                 filtered .= line "`n"
         }

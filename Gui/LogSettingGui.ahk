@@ -69,14 +69,14 @@ class LogSettingGui {
         row1 := body.Add("StackPanel").Grid_Row(1).Orientation("Horizontal").VerticalAlignment("Center")
         row1.Add("TextBlock").Name("LogWarnBubbleLabel").Text(GetLang("warn 气泡：")).Width(110).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize("12")
             .ToolTip(GetLang("开启后：warn 级错误在托盘显示气泡通知（2 秒自动消失），不打断操作。")
-                . "`n" GetLang("关闭后：warn 只写入 System.log，不弹气泡。"))
+                . "`n" GetLang("关闭后：警告只写入系统日志，不弹气泡。"))
         chkBubble := row1.Add("CheckBox").Name("ChkLogWarnBubble").VerticalAlignment("Center").Margin("4,0,0,0")
 
         ; 行2：error 错误中心
         row2 := body.Add("StackPanel").Grid_Row(2).Orientation("Horizontal").VerticalAlignment("Center")
         row2.Add("TextBlock").Name("LogErrorBadgeLabel").Text(GetLang("错误中心：")).Width(110).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize("12")
             .ToolTip(GetLang("开启后：error 级错误在错误中心聚合显示（可复制/清空）。")
-                . "`n" GetLang("关闭后：error 只写入 System.log，不打开错误中心。"))
+                . "`n" GetLang("关闭后：错误只写入系统日志，不打开错误中心。"))
         chkBadge := row2.Add("CheckBox").Name("ChkLogErrorBadge").VerticalAlignment("Center").Margin("4,0,0,0")
 
         ; 行3：确定

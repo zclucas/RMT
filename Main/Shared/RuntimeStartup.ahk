@@ -148,6 +148,8 @@ GetDefaultCMDTipX(width := "") {
     return screenWidth - (width == "" ? GetDefaultCMDTipWidth() : Max(320, Integer(width)))
 }
 
+GetDefaultCMDTipY() => 100
+
 GetDefaultVariableMonitorPosition() {
     return {x: Integer(MainSoftData.CMDPosX) + Max(320, Integer(MainSoftData.CMDWidth)) - Max(320, Integer(MainSoftData.VarListenWidth)),
         y: Integer(MainSoftData.CMDPosY) + Max(320, Integer(MainSoftData.CMDHeight))}

@@ -7,8 +7,8 @@
 #Include AutoHotInterception.ahk
 
 global AHI_Driver := ""
-global AHI_KeyboardId := 1   ; 默认使用第一个键盘设备
-global AHI_MouseId := 11     ; 默认使用第一个鼠标设备
+global AHI_KeyboardId := 0   ; 初始化时从实际设备列表选择
+global AHI_MouseId := 0      ; 不假定设备编号连续或从 11 开始
 
 ; 诊断日志（写入 Log\MouseMoveDebug.log，与 MouseMoveUtil 共用）
 _AHI_Log(tag, msg) {
@@ -110,26 +110,10 @@ IsInterceptionInstalled() {
 ; 未安装 Interception 时提示。
 ; 返回 "reboot" 表示安装成功且用户确认立即重启；true 表示已尝试安装；false 表示取消或未找到脚本。
 ShowInterceptionInstallTip() {
-    chosen := ""
     tipText := GetLang("使用AHI需要安装interception") "`n`n"
         . GetLang("（Plugins/AhiDriver/installer/安装卸载bat 可以手动操作）")
 
-    g := Gui("+AlwaysOnTop -MinimizeBox", GetLang("提示"))
-    try
-        g.SetFont("S10 W550 Q2", MainSoftData.FontType)
-    catch
-        g.SetFont("S10")
-    g.Add("Text", "x20 y18 w340 h60", tipText)
-    btnInstall := g.Add("Button", "x20 y90 w150 h30 Default", GetLang("自动安装"))
-    btnCancel := g.Add("Button", "x190 y90 w150 h30", GetLang("取消"))
-    btnInstall.OnEvent("Click", (*) => (chosen := "install", g.Destroy()))
-    btnCancel.OnEvent("Click", (*) => (chosen := "cancel", g.Destroy()))
-    g.OnEvent("Close", (*) => (chosen := "cancel", g.Destroy()))
-    g.Show("w380 h140 Center")
-    hwnd := g.Hwnd
-    WinWaitClose("ahk_id " hwnd)
-
-    if (chosen != "install")
+    if (RmtDialog.Choose(tipText, GetLang("提示"), [GetLang("自动安装"), GetLang("取消")]) != 1)
         return false
 
     ahiDir := GetAHIPluginDir()
@@ -171,22 +155,39 @@ InitAHI() {
     }
 
     try {
-        global AHI_Driver := AutoHotInterception()
-        AHI_Driver.SetState(false)
+        driver := AutoHotInterception()
+        driver.SetState(false)
+        AhiSelectDevices(driver.GetDeviceList())
+        if (!AHI_KeyboardId && !AHI_MouseId)
+            throw Error("未检测到可用的 Interception 键盘或鼠标设备，请确认驱动已安装并重启电脑。")
+        global AHI_Driver := driver
         return true
     } catch as err {
-        RmtDialog.Info(
-            "❌ AHI 驱动加载失败！`n`n"
-            "错误信息: " err.Message "`n`n"
-            "请检查：`n"
-            "1. 是否已安装 Interception 驱动并已重启？`n"
-            "2. Plugins\AhiDriver 下 interception.dll / AutoHotInterception.dll 是否存在？`n"
-            "3. 是否以管理员权限运行？`n`n"
-            "也可手动运行 Plugins\AhiDriver\installer\安装卸载.bat",
-            "AHI 错误", 16
-        )
-        return false
+        throw Error("AHI 驱动加载失败：" err.Message
+            . "`n请检查 Interception 驱动、插件文件及设备连接；安装驱动后需要重启电脑。")
     }
+}
+
+AhiSelectDevices(devices) {
+    global AHI_KeyboardId, AHI_MouseId
+    keyboard := 0, mouse := 0
+    for id, device in devices {
+        if (device.IsMouse) {
+            if (!mouse || id == AHI_MouseId)
+                mouse := id
+        } else if (!keyboard || id == AHI_KeyboardId)
+            keyboard := id
+    }
+    AHI_KeyboardId := keyboard
+    AHI_MouseId := mouse
+}
+
+AhiDeviceId(isMouse) {
+    global AHI_KeyboardId, AHI_MouseId
+    id := isMouse ? AHI_MouseId : AHI_KeyboardId
+    if (!id)
+        throw Error("AHI 未检测到可用的" (isMouse ? "鼠标" : "键盘") "设备，请检查连接和 Interception 驱动。")
+    return id
 }
 
 AhiDestroy() {
@@ -218,9 +219,9 @@ AhiSendKey(key, state := 1) {
         btnNum := AHI_MouseBtnMap[key]
 
         if (state == 1) {
-            AHI_Driver.SendMouseButtonEvent(AHI_MouseId, btnNum, 1)
+            AHI_Driver.SendMouseButtonEvent(AhiDeviceId(true), btnNum, 1)
         } else {
-            AHI_Driver.SendMouseButtonEvent(AHI_MouseId, btnNum, 0)
+            AHI_Driver.SendMouseButtonEvent(AhiDeviceId(true), btnNum, 0)
         }
         return true
     }
@@ -229,7 +230,7 @@ AhiSendKey(key, state := 1) {
     if (AHI_WheelMap.Has(key)) {
         if (state == 1) {
             wheel := AHI_WheelMap[key]
-            AHI_Driver.SendMouseButtonEvent(AHI_MouseId, wheel[1], wheel[2])
+            AHI_Driver.SendMouseButtonEvent(AhiDeviceId(true), wheel[1], wheel[2])
             _AHI_Log("AHI_Wheel", Format("key={} btn={} state={}", key, wheel[1], wheel[2]))
         }
         return true
@@ -241,8 +242,9 @@ AhiSendKey(key, state := 1) {
     ; AHK 扫描码都 >256 且不在白名单内，AHI 会直接抛异常，必须拦下来，否则整个宏会被打断
     scanCode := GetKeySC(key)
     if (scanCode != 0) {
+        deviceId := AhiDeviceId(false)
         try
-            AHI_Driver.SendKeyEvent(AHI_KeyboardId, scanCode, state)
+            AHI_Driver.SendKeyEvent(deviceId, scanCode, state)
         catch as err {
             _AHI_Log("AHI_KeyErr", Format("key={} sc=0x{:X} state={} err={}", key, scanCode, state, err.Message))
             return false
@@ -281,17 +283,17 @@ AhiSend(keys) {
             ; 处理特殊键
             if (AHI_MouseBtnMap.Has(keyName)) {
                 btnNum := AHI_MouseBtnMap[keyName]
-                AHI_Driver.SendMouseButtonEvent(AHI_MouseId, btnNum, 1)
-                AHI_Driver.SendMouseButtonEvent(AHI_MouseId, btnNum, 0)
+                AHI_Driver.SendMouseButtonEvent(AhiDeviceId(true), btnNum, 1)
+                AHI_Driver.SendMouseButtonEvent(AhiDeviceId(true), btnNum, 0)
             } else if (AHI_WheelMap.Has(keyName)) {
                 wheel := AHI_WheelMap[keyName]
-                AHI_Driver.SendMouseButtonEvent(AHI_MouseId, wheel[1], wheel[2])
+                AHI_Driver.SendMouseButtonEvent(AhiDeviceId(true), wheel[1], wheel[2])
             } else {
                 ; 键盘按键
                 scanCode := GetKeySC(keyName)
                 if (scanCode != 0) {
-                    AHI_Driver.SendKeyEvent(AHI_KeyboardId, scanCode, 1)
-                    AHI_Driver.SendKeyEvent(AHI_KeyboardId, scanCode, 0)
+                    AHI_Driver.SendKeyEvent(AhiDeviceId(false), scanCode, 1)
+                    AHI_Driver.SendKeyEvent(AhiDeviceId(false), scanCode, 0)
                 }
             }
 
@@ -300,8 +302,8 @@ AhiSend(keys) {
             ; 单个字符键盘按键
             scanCode := GetKeySC(char)
             if (scanCode != 0) {
-                AHI_Driver.SendKeyEvent(AHI_KeyboardId, scanCode, 1)
-                AHI_Driver.SendKeyEvent(AHI_KeyboardId, scanCode, 0)
+                AHI_Driver.SendKeyEvent(AhiDeviceId(false), scanCode, 1)
+                AHI_Driver.SendKeyEvent(AhiDeviceId(false), scanCode, 0)
             }
 
             pos++
@@ -324,20 +326,20 @@ AhiSendCombo(key, modifiers*) {
     for mod in modifiers {
         modScanCode := GetKeySC(mod)
         if (modScanCode != 0)
-            AHI_Driver.SendKeyEvent(AHI_KeyboardId, modScanCode, 1)
+            AHI_Driver.SendKeyEvent(AhiDeviceId(false), modScanCode, 1)
     }
 
     keyScanCode := GetKeySC(key)
     if (keyScanCode != 0) {
-        AHI_Driver.SendKeyEvent(AHI_KeyboardId, keyScanCode, 1)
-        AHI_Driver.SendKeyEvent(AHI_KeyboardId, keyScanCode, 0)
+        AHI_Driver.SendKeyEvent(AhiDeviceId(false), keyScanCode, 1)
+        AHI_Driver.SendKeyEvent(AhiDeviceId(false), keyScanCode, 0)
     }
 
     Loop (modifiers.Length) {
         mod := modifiers[modifiers.Length - A_Index + 1]
         modScanCode := GetKeySC(mod)
         if (modScanCode != 0)
-            AHI_Driver.SendKeyEvent(AHI_KeyboardId, modScanCode, 0)
+            AHI_Driver.SendKeyEvent(AhiDeviceId(false), modScanCode, 0)
     }
 
     return true
@@ -378,8 +380,8 @@ AhiClick(whichButton := "L", clickCount := 1) {
     clickCount := Max(1, Integer(clickCount))
 
     loop clickCount {
-        AHI_Driver.SendMouseButtonEvent(AHI_MouseId, btnNum, 1)
-        AHI_Driver.SendMouseButtonEvent(AHI_MouseId, btnNum, 0)
+        AHI_Driver.SendMouseButtonEvent(AhiDeviceId(true), btnNum, 1)
+        AHI_Driver.SendMouseButtonEvent(AhiDeviceId(true), btnNum, 0)
         if (A_Index < clickCount)
             Sleep(50)
     }
@@ -394,7 +396,7 @@ AhiMouseDown(whichButton := "L") {
     global AHI_Driver, AHI_MouseId, AHI_MouseBtnMap
     btnName := AhiNormalizeMouseBtn(whichButton)
     btnNum := AHI_MouseBtnMap.Has(btnName) ? AHI_MouseBtnMap[btnName] : 0
-    AHI_Driver.SendMouseButtonEvent(AHI_MouseId, btnNum, 1)
+    AHI_Driver.SendMouseButtonEvent(AhiDeviceId(true), btnNum, 1)
     return true
 }
 
@@ -405,7 +407,7 @@ AhiMouseUp(whichButton := "L") {
     global AHI_Driver, AHI_MouseId, AHI_MouseBtnMap
     btnName := AhiNormalizeMouseBtn(whichButton)
     btnNum := AHI_MouseBtnMap.Has(btnName) ? AHI_MouseBtnMap[btnName] : 0
-    AHI_Driver.SendMouseButtonEvent(AHI_MouseId, btnNum, 0)
+    AHI_Driver.SendMouseButtonEvent(AhiDeviceId(true), btnNum, 0)
     return true
 }
 
@@ -416,7 +418,7 @@ AhiMoveR(x, y) {
     if (!InitAHI())
         return false
     global AHI_Driver, AHI_MouseId
-    AHI_Driver.SendMouseMoveRelative(AHI_MouseId, Integer(x), Integer(y))
+    AHI_Driver.SendMouseMoveRelative(AhiDeviceId(true), Integer(x), Integer(y))
     return true
 }
 
@@ -433,7 +435,7 @@ AhiSendAbsolutePoint(x, y, left, top, width, height) {
     ; 映射到像素中心，避免归一化时落到相邻像素。
     absX := Floor((x - left + 0.5) * 65536 / width)
     absY := Floor((y - top + 0.5) * 65536 / height)
-    return AHI_Driver.SendMouseMoveVirtualDesktop(AHI_MouseId, absX, absY)
+    return AHI_Driver.SendMouseMoveVirtualDesktop(AhiDeviceId(true), absX, absY)
 }
 
 AhiMoveRSmooth(relX, relY, speed := 0, item := "") {

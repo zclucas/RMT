@@ -380,7 +380,7 @@ class SearchProGui {
         this.ui.OnEvent("Window", "LoadedHwnd", XamlWin.BindCurrent(this, "OnWindowLoad"))
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCancelClick"))
         BindCmdEditorChrome(this.ui
-            , this.IsAll ? "#指令手册/11.1-搜索All" : "#指令手册/4-搜索Pro"
+            , this.IsAll ? "#指令手册/搜索All" : "#指令手册/搜索Pro"
             , (*) => this.TriggerMacro(!this.IsAll), "!l"
             , (*) => this.OnClickTargeterBtn(), (*) => this.OnF1()
             , (*) => this.OnImageShotBtnClick(), (*) => this.SureColor())

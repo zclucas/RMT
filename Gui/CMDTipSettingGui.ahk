@@ -10,13 +10,14 @@ class CMDTipSettingGui {
         this.ui := 0
         this.closed := false
         this._instanceKey := ""
-        this._posX := 0
-        this._posY := 0
         this._width := GetDefaultCMDTipWidth()
+        this._posX := GetDefaultCMDTipX(this._width)
+        this._posY := GetDefaultCMDTipY()
         this._height := 420
         this._fontSize := 12
         this._transparency := 50
         this._logToFile := false
+        this._logPinned := true
         this._logAutoClear := 0
         this._logFilePath := ""
         this._syncing := false
@@ -200,7 +201,11 @@ class CMDTipSettingGui {
         ; 输出到文件复选框
         rowLog := panel.Add("StackPanel").Orientation("Horizontal").Margin("0,8,0,0")
         rowLog.Add("CheckBox").Name("LogToFileCon")
-            .Content(GetLang("输出到文件"))
+            .Content(GetLang("宏监视器"))
+            .Foreground(labelStyle.fg).FontSize(labelStyle.fs)
+
+        rowLog.Add("CheckBox").Name("LogPinnedCon")
+            .Content(GetLang("宏监视器置顶")).Margin("12,0,0,0")
             .Foreground(labelStyle.fg).FontSize(labelStyle.fs)
 
         ; 日志文件路径
@@ -289,9 +294,11 @@ class CMDTipSettingGui {
 
         ; 日志输出控件
         this.ui.Track("LogToFileCon")
+        this.ui.Track("LogPinnedCon")
         this.ui.Track("LogFilePathCon")
         this.ui.Track("AutoClearCon")
         this.ui.OnEvent("LogToFileCon", "Click", ObjBindMethod(this, "OnLogToFileClick"))
+        this.ui.OnEvent("LogPinnedCon", "Click", ObjBindMethod(this, "OnLogPinnedClick"))
         this.ui.OnEvent("LogFilePathCon", "TextChanged", ObjBindMethod(this, "OnLogFilePathChanged"))
         this.ui.OnEvent("AutoClearCon", "SelectionChanged", ObjBindMethod(this, "OnAutoClearChanged"))
         this.ui.OnEvent("BtnBrowseLogPath", "Click", ObjBindMethod(this, "OnBrowseLogPath"))
@@ -372,6 +379,7 @@ class CMDTipSettingGui {
         this._fontSize := Max(8, Min(36, Integer(MainSoftData.CMDFontSize)))
         this._transparency := Max(0, Min(100, Integer(MainSoftData.CMDTransparency)))
         this._logToFile := MainSoftData.HasProp("CMDLogToFile") ? MainSoftData.CMDLogToFile : false
+        this._logPinned := MainSoftData.HasProp("CMDLogPinned") ? MainSoftData.CMDLogPinned : true
         rawPath := MainSoftData.HasProp("CMDLogFilePath") ? MainSoftData.CMDLogFilePath : ""
         this._logFilePath := CMDLogCalibrateStored(rawPath)
         this._logAutoClear := MainSoftData.HasProp("CMDLogAutoClear") && IsNumber(MainSoftData.CMDLogAutoClear) ? Integer(MainSoftData.CMDLogAutoClear) : 2
@@ -395,6 +403,7 @@ class CMDTipSettingGui {
             this.ui.Update("TransparencyValText", "Text", String(this._transparency))
             ; 日志输出
             this.ui.Update("LogToFileCon", "IsChecked", this._logToFile ? "True" : "False")
+            this.ui.Update("LogPinnedCon", "IsChecked", this._logPinned ? "True" : "False")
             this.ui.Update("LogFilePathCon", "Text", CMDLogPathDisplay(this._logFilePath))
             this.ui.Update("AutoClearCon", "SelectedIndex", String(this._logAutoClear))
         } finally {
@@ -540,6 +549,12 @@ class CMDTipSettingGui {
         this._logToFile := state.Has("LogToFileCon") && state["LogToFileCon"] == "True"
     }
 
+    OnLogPinnedClick(state, ctrl, event) {
+        if (this._syncing)
+            return
+        this._logPinned := state.Has("LogPinnedCon") && state["LogPinnedCon"] == "True"
+    }
+
     OnAutoClearChanged(state, ctrl, event) {
         if (this._syncing)
             return
@@ -569,14 +584,15 @@ class CMDTipSettingGui {
     }
 
     OnRevertClick(state, ctrl, event) {
-        ; 默认：宽 400，高 420，X = 屏幕宽 - 显示宽
+        ; 默认：宽 400，高 420，距主屏顶部 100 物理像素，右侧贴边
         this._width := GetDefaultCMDTipWidth()
         this._height := 420
-        this._posX := A_ScreenWidth - this._width
-        this._posY := 0
+        this._posX := GetDefaultCMDTipX(this._width)
+        this._posY := GetDefaultCMDTipY()
         this._fontSize := 12
         this._transparency := 50
         this._logToFile := false
+        this._logPinned := true
         this._logFilePath := ""
         this._logAutoClear := 2
         this.ApplyValuesToUI()
@@ -610,6 +626,7 @@ class CMDTipSettingGui {
         MainSoftData.CMDFontSize := this._fontSize
         MainSoftData.CMDTransparency := this._transparency
         MainSoftData.CMDLogToFile := this._logToFile
+        MainSoftData.CMDLogPinned := this._logPinned
         MainSoftData.CMDLogFilePath := this._logFilePath
         MainSoftData.CMDLogAutoClear := this._logAutoClear
 
@@ -620,6 +637,7 @@ class CMDTipSettingGui {
         CfgWrite(MainSoftData.CMDFontSize, SettingFile, SettingSection, "CMDFontSize")
         CfgWrite(MainSoftData.CMDTransparency, SettingFile, SettingSection, "CMDTransparency")
         CfgWrite(MainSoftData.CMDLogToFile, SettingFile, SettingSection, "CMDLogToFile")
+        CfgWrite(MainSoftData.CMDLogPinned, SettingFile, SettingSection, "CMDLogPinned")
         CfgWrite(MainSoftData.CMDLogFilePath, SettingFile, SettingSection, "CMDLogFilePath")
         CfgWrite(MainSoftData.CMDLogAutoClear, SettingFile, SettingSection, "CMDLogAutoClear")
 

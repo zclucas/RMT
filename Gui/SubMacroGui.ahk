@@ -134,7 +134,7 @@ class SubMacroGui {
         this.ui.OnEvent("Window", "Closing", XamlWin.BindCurrent(this, "OnWindowClosing"))
         this.ui.OnEvent("Window", "LoadedHwnd", XamlWin.BindCurrent(this, "OnWindowLoad"))
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCancelClick"))
-        BindCmdEditorChrome(this.ui, "#指令手册/33-宏操作", XamlWin.BindCurrent(this, "TriggerMacro"))
+        BindCmdEditorChrome(this.ui, "#指令手册/宏操作", XamlWin.BindCurrent(this, "TriggerMacro"))
         this.ui.OnEvent("TypeCombo", "SelectionChanged", XamlWin.BindCurrent(this, "OnRefresh"))
         this.ui.OnEvent("CallTypeCombo", "SelectionChanged", XamlWin.BindCurrent(this, "RefreshCallCount"))
         this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "OnClickSureBtn"))

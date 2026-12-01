@@ -68,21 +68,10 @@ ShowLogitechGHubTip(needRun := false) {
         ? GetLang("请先运行 G HUB（2022.2.1154 及以前版本）")
         : GetLang("未找到可用的罗技驱动，请安装并运行 G HUB（2022.2.1154 及以前版本）")
 
-    g := Gui("+AlwaysOnTop -MinimizeBox", GetLang("提示"))
-    try
-        g.SetFont("S10 W550 Q2", MainSoftData.FontType)
-    catch
-        g.SetFont("S10")
-    g.Add("Text", "x20 y18 w340 h48", tipText)
     leftBtnText := canRunLocal ? GetLang("运行") : GetLang("去下载")
-    btnLeft := g.Add("Button", "x20 y78 w150 h30 Default", leftBtnText)
-    btnCancel := g.Add("Button", "x190 y78 w150 h30", GetLang("取消"))
-    btnLeft.OnEvent("Click", (*) => (chosen := canRunLocal ? "run" : "download", g.Destroy()))
-    btnCancel.OnEvent("Click", (*) => (chosen := "cancel", g.Destroy()))
-    g.OnEvent("Close", (*) => (chosen := "cancel", g.Destroy()))
-    g.Show("w380 h125 Center")
-    hwnd := g.Hwnd
-    WinWaitClose("ahk_id " hwnd)
+    if (RmtDialog.Choose(tipText, GetLang("提示"), [leftBtnText, GetLang("取消")]) != 1)
+        return
+    chosen := canRunLocal ? "run" : "download"
     if (chosen == "run")
         Run(gHubExe)
     else if (chosen == "download")
@@ -116,8 +105,8 @@ IbSyncKeyStates() {
 
 IbSend(keys) {
     DllCall("IbInputSimulator\IbSendInputHook", "Int", 1)  ;or IbSendMode(1)
-    SendInput(keys)
-    DllCall("IbInputSimulator\IbSendInputHook", "Int", 0)  ;or IbSendMode(0)
+    try SendInput(keys)
+    finally DllCall("IbInputSimulator\IbSendInputHook", "Int", 0)  ;or IbSendMode(0)
 }
 
 IbClick(args*) {

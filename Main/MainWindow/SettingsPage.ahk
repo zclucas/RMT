@@ -75,7 +75,7 @@
             "AiModelCon", "E99A", "AiAccessCon", "E8D7",
             "TranslateEngineCon", "E99A", "TranslateGlossarySummary", "E8F1",
             "VarMonitorInteractCon", "E7C9", "ChkL2dMascot", "E77B",
-            "CmdTipLogFileCon", "E74E", "LogLevel_debug", "E71C", "ChkLogWarnBubble", "E7BA",
+            "CmdTipLogFileCon", "E74E", "CmdTipLogPinnedCon", "E718", "LogLevel_debug", "E71C", "ChkLogWarnBubble", "E7BA",
             "ChkLogErrorBadge", "EA39", "CmdTipLogPathCon", "E8B7", "CmdTipAutoClearCon", "EA99",
             "BtnLogCenter", "E8FD")
         if glyphs.Has(name)
@@ -143,6 +143,7 @@
             "BackgroundTogCon", "将录制操作转为后台指令",
             "BackgroundWinCon", "按标题、类名等匹配窗口",
             "CmdTipLogFileCon", "将宏监视器内容写入日志",
+            "CmdTipLogPinnedCon", "将宏监视器置顶消息写入日志",
             "ChkLogWarnBubble", "托盘气泡提示警告",
             "ChkLogErrorBadge", "集中查看宏运行错误",
             "CmdTipLogPathCon", "宏监视器日志的保存目录",
@@ -552,11 +553,12 @@
         logPage := page("diagnostic", fixedPair(card(GetLang("日志与错误"), "&#xE81C;", row(GetLang("日志级别"), logLevelButtons, , , logLevelHelp)
                 . tog(GetLang("警告气泡"), "ChkLogWarnBubble", MainSoftData.LogWarnBubble, GetLang("宏运行警告通过托盘气泡提醒"))
                 . tog(GetLang("错误中心"), "ChkLogErrorBadge", MainSoftData.LogErrorBadge, GetLang("汇总宏运行错误，便于集中查看"))
-                . tog(GetLang("输出到文件"), "CmdTipLogFileCon", MainSoftData.CMDLogToFile, GetLang("把宏监视器内容写入日志文件"))
+                . tog(GetLang("宏监视器"), "CmdTipLogFileCon", MainSoftData.CMDLogToFile, GetLang("把宏监视器普通流水写入日志文件"))
+                . tog(GetLang("宏监视器置顶"), "CmdTipLogPinnedCon", MainSoftData.CMDLogPinned, GetLang("把宏监视器置顶消息写入日志文件，独立于普通流水开关"))
                 . row(GetLang("日志文件路径"), '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="' optionWidth '"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBox Name="CmdTipLogPathCon"' selfTip pathBoxAttr ' Text="' this._XmlEsc(CMDLogPathDisplay(MainSoftData.CMDLogFilePath)) '"/><Button Name="BtnCmdTipBrowse" Grid.Column="1" Content="' GetLang("浏览") ' ↗" Width="76" Height="32" Margin="8,0,0,0" Padding="6,0"/></Grid>'
                     , GetLang("这是宏监视器输出到文件时使用的路径。") "`n" GetLang("默认是软件所在目录下的 Log。把整个 RMT 文件夹换个位置后，会自动改到新目录，不用重新选择。"))
                 . cmb(GetLang("自动清理时间"), "CmdTipAutoClearCon", GetLangArr(["从不", "每天", "每周"]), MainSoftData.CMDLogAutoClear, true
-                    , GetLang("仅清理宏监视器日志文件。") "`n" GetLang("每天清理当天之前的文件；每周清理本周之前的文件。"))
+                    , GetLang("宏监视器日志按日期分文件保存。") "`n" GetLang("每天保留当天；每周保留本周；从不则保留全部。"))
                 . row(GetLang("日志中心"), '<Button Name="BtnLogCenter" Content="' GetLang("打开日志中心") ' ↗" HorizontalAlignment="Left" Padding="10,0"/>'), "0", "", "logErr")))
 
         ; ---------- 页：界面 ----------
@@ -591,7 +593,8 @@
                 . sld(GetLang("窗口宽度"), "VarMonitorWidthCon", "VarMonitorWidthVal", MainSoftData.VarListenWidth, 320, 1200, 10)
                 . sld(GetLang("窗口高度"), "VarMonitorHeightCon", "VarMonitorHeightVal", MainSoftData.VarListenHeight, 320, 1200, 10)
                 . sld(GetLang("背景透明度"), "VarMonitorAlphaCon", "VarMonitorAlphaVal", MainSoftData.VarListenTransparency, 0, 100, 1), "0", "", "varMonitor")
-        macroMonitorCard := card(GetLang("宏监视器"), "&#xE7F4;", num(GetLang("显示位置 X"), "CmdTipPosXCon", MainSoftData.CMDPosX)
+        macroMonitorCard := card(GetLang("宏监视器"), "&#xE7F4;", tog(GetLang("显示按键"), "CmdTipShowKeysCon", MainSoftData.CMDShowKeys)
+                . num(GetLang("显示位置 X"), "CmdTipPosXCon", MainSoftData.CMDPosX)
                 . num(GetLang("显示位置 Y"), "CmdTipPosYCon", MainSoftData.CMDPosY)
                 . sld(GetLang("显示宽度"), "CmdTipWidthCon", "CmdTipWidthVal", MainSoftData.CMDWidth, 320, 800, 5)
                 . sld(GetLang("显示高度"), "CmdTipHeightCon", "CmdTipHeightVal", MainSoftData.CMDHeight, 320, 600, 5)
@@ -833,9 +836,11 @@
         this._Bind("CmdTipWidthVal", "LostFocus", ObjBindMethod(this, "OnSettingNumText", "CMDWidth", "CmdTipWidthCon", 320, 800))
         this._Bind("CmdTipHeightCon", "ValueChanged", ObjBindMethod(this, "OnSettingSlider", "CMDHeight", "CmdTipHeightVal", 320, 600))
         this._Bind("CmdTipHeightVal", "LostFocus", ObjBindMethod(this, "OnSettingNumText", "CMDHeight", "CmdTipHeightCon", 320, 600))
+        this._Bind("CmdTipShowKeysCon", "Click", ObjBindMethod(this, "OnCheckEdit", "CMDShowKeys"))
         this._Bind("CmdTipAlphaCon", "ValueChanged", ObjBindMethod(this, "OnSettingSlider", "CMDTransparency", "CmdTipAlphaVal", 0, 100))
         this._Bind("CmdTipAlphaVal", "LostFocus", ObjBindMethod(this, "OnSettingNumText", "CMDTransparency", "CmdTipAlphaCon", 0, 100))
         this._Bind("CmdTipLogFileCon", "Click", ObjBindMethod(this, "OnCheckEdit", "CMDLogToFile"))
+        this._Bind("CmdTipLogPinnedCon", "Click", ObjBindMethod(this, "OnCheckEdit", "CMDLogPinned"))
         this._Bind("BtnCmdTipBrowse", "Click", ObjBindMethod(this, "OnSettingLogBrowse"))
         this._Bind("CmdTipLogPathCon", "LostFocus", ObjBindMethod(this, "OnTextEdit", "CMDLogFilePath"))
         this._Bind("CmdTipAutoClearCon", "SelectionChanged", ObjBindMethod(this, "OnComboIndex0", "CMDLogAutoClear"))

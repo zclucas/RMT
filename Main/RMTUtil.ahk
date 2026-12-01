@@ -166,11 +166,12 @@ OnSaveSetting(*) {
     CheckAndAddDirty("CMDHeight", MainSoftData.CMDHeight)
     CheckAndAddDirty("CMDBGColor", MainSoftData.CMDBGColor)
     CheckAndAddDirty("CMDRunBGColor", MainSoftData.CMDRunBGColor)
+    CheckAndAddDirty("CMDShowKeys", MainSoftData.CMDShowKeys)
     CheckAndAddDirty("CMDTransparency", MainSoftData.CMDTransparency)
     CheckAndAddDirty("CMDFontColor", MainSoftData.CMDFontColor)
     CheckAndAddDirty("CMDFontSize", MainSoftData.CMDFontSize)
     ; 内联设置不再经过各独立设置窗口的 SaveData，统一保存这些字段。
-    for key in ["CMDLogToFile", "CMDLogFilePath", "CMDLogAutoClear", "StartTipAudio", "EndTipAudio", "StopTipAudio",
+    for key in ["CMDLogToFile", "CMDLogPinned", "CMDLogFilePath", "CMDLogAutoClear", "StartTipAudio", "EndTipAudio", "StopTipAudio",
         "FixedMenuWheel", "MenuWheelShowTooltip", "MenuWheelSelectMode", "MenuWheelScale",
         "UIPanelShowOnActive",
         "UIPanelBtnWidth", "UIPanelBtnHeight", "UIPanelFontSize", "UIPanelCols", "UIPanelBall", "UIPanelBallPos", "UIPanelPos",
@@ -2345,7 +2346,7 @@ ElevateToAdmin() {
             args .= ' "' arg '"'
     }
     try {
-        Run('*RunAs "' A_ScriptFullPath '" -elevated ' args)
+        Run("*RunAs " RmtCmdHostCommand() " -elevated" args, A_ScriptDir)
         ExitApp()
     }
 }

@@ -60,6 +60,8 @@ class TimingScheduler {
         this.running := false
         this.StopTimers()
         this.heap.Clear()
+        this._durationDeadlines.Clear()
+        this._durationGenerations.Clear()
         this._endGeneration++
     }
 
@@ -198,9 +200,9 @@ class TimingScheduler {
         }
 
         if (shouldTrigger) {
-            TriggerMacroHandler(tableItem, index, "定时")
-            ; 時長只約束這一次運行，不改週期堆中的下一次觸發點。
-            this._ArmTaskDuration(tableItem, index, Data)
+            ; 正在运行时触发入口会拒绝重复提交，不能因此延长原任务的截止时间。
+            if (TriggerMacroHandler(tableItem, index, "定时"))
+                this._ArmTaskDuration(tableItem, index, Data)
         }
 
         nextTime := CalculateNextStamp(Data, event.time)
@@ -451,8 +453,8 @@ HandleOnSoftStart(tableItem, scheduler := "") {
 
         Data := GetMacroCMDData(item.TimingSerial)
         if (CmdEnumTimingType(Data.Type) == "软件启动时") {
-            TriggerMacroHandler(tableItem, index, "定时")
-            if (scheduler != "")
+            started := TriggerMacroHandler(tableItem, index, "定时")
+            if (started && scheduler != "")
                 scheduler._ArmTaskDuration(tableItem, index, Data)
         }
     }

@@ -194,7 +194,7 @@ class WindowManageGui {
         this.ui.OnEvent("Window", "Closing", XamlWin.BindCurrent(this, "OnWindowClosing"))
         this.ui.OnEvent("Window", "LoadedHwnd", XamlWin.BindCurrent(this, "OnWindowLoad"))
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCancelClick"))
-        helpTopic := this.CmdKey == "窗口操作" ? "34-窗口操作" : this.CmdKey == "窗口信息" ? "33-窗口信息" : this.CmdKey
+        helpTopic := this.CmdKey
         BindCmdEditorChrome(this.ui, "#指令手册/" helpTopic, ObjBindMethod(this, "TriggerMacro"))
         if (isAdjust)
             this.ui.OnEvent("BtnCmdF1", "Click", this.StartPositionPick.Bind(this))

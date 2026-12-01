@@ -217,9 +217,7 @@ class MacroEditGui {
     OnWindowLoad(state, ctrl, event) {
         try {
             try {
-                hIcon := LoadPicture("Images\Soft\rabit.ico", "Icon1", &ImageType := 1)
-                if (hIcon)
-                    this.ui.Update("Window", "Icon", "HICON:" hIcon)
+                this.ui.Update("Window", "Icon", A_WorkingDir "\Images\Soft\rabit.ico")
             }
             XamlWin.OnLoadTheme(this.ui)
             this._SyncModeSeg(IsObject(this.EditModeCon) ? this.EditModeCon.Value : 1)

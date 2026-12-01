@@ -237,7 +237,6 @@ class WindowControlGui extends ClassifierCommandGui {
     _pickHotkeys := []
     F1Glyph := Chr(0xE707)
     CmdKey := "控件操作"
-    HelpTopic := "35-控件信息与操作"
     ChoiceField := "ActionType"
     Choices := WindowControl.Actions
     TextFields := ["Selector", "Argument"]

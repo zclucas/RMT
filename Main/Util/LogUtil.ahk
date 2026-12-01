@@ -2,7 +2,7 @@
 
 ; =====================================================================
 ; RMT 统一日志（C 项：统一日志系统 + 错误分级）
-; 两个日志文件：System.log（系统运行/错误）+ Business.log（宏运行流水）
+; 系统与业务日志分别存于 Log\System、Log\Business，按日期命名。
 ; 行格式统一（两文件相同）：
 ;   [来源] [pid] [时间戳] [级别] 消息
 ;   来源：Master / Worker#N / Engine / DLL / Plugin / 宏
@@ -10,7 +10,7 @@
 ;   级别：[debug]/[info]/[warn]/[error]
 ; 特性：
 ;   - 内存缓冲 + SetTimer 异步刷新（不阻塞按键/消息处理，同 GraphPoolLog 模式）
-;   - 每文件超 2MB 自动轮转改名 .old 重建
+;   - 按消息产生日期分文件，跨日缓冲仍写回原日期
 ;   - Worker 写 A_ScriptDir\..\Log\；主进程写 A_WorkingDir\Log\
 ;   - 业务日志受总开关控制（默认关，防量爆炸）
 ;   - 系统日志仅写入设置页选中的级别
@@ -132,17 +132,32 @@ CMDLogPathDisplay(stored) {
     return CMDLogDirPrefix() "\" s
 }
 
-; 实际写入的日志文件。目录配置补上 CMDLog.txt；用户另选的 .log/.txt 文件保持原样。
-CMDLogResolveFile(stored) {
+; 目录配置与历史单文件配置均解析到所在目录，文件名统一使用日期。
+CMDLogResolveFile(stored, date := "") {
     s := CMDLogCalibrateStored(stored)
     if (s == "")
-        return CMDLogAppDir() "\Log\CMDLog.txt"
+        return CMDLogFileForDate(CMDLogAppDir() "\Log\CMDLog.txt", date)
     full := CMDLogIsAbs(s) ? s : (CMDLogAppDir() "\" s)
     SplitPath(full, , , &ext)
     ext := StrLower(ext)
     if (ext == "log" || ext == "txt")
-        return full
-    return full "\CMDLog.txt"
+        return CMDLogFileForDate(full, date)
+    return CMDLogFileForDate(full "\CMDLog.txt", date)
+}
+
+CMDLogFileForDate(path, date := "") {
+    if (date == "")
+        date := FormatTime(, "yyyy-MM-dd")
+    SplitPath(path, , &dir)
+    return dir "\" date ".log"
+}
+
+RMTLogDailyPath(kind, date := "") {
+    return CMDLogFileForDate(RMTLogDir() "\" kind "\log.txt", date)
+}
+
+RMTLogHeaderPattern() {
+    return "^\[.*?\] \[\d+\] \[(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\] \[(debug|info|warn|error|monitor|pinned)\](?: |$)"
 }
 
 CMDLogResolveDir(stored) {
@@ -152,6 +167,16 @@ CMDLogResolveDir(stored) {
     if (ext == "log" || ext == "txt")
         return dir
     return file
+}
+
+; 旧文件只用于日志中心兼容浏览，不再写入。
+CMDLogLegacyFile(stored) {
+    s := CMDLogCalibrateStored(stored)
+    if (s == "")
+        return CMDLogAppDir() "\Log\CMDLog.txt"
+    full := CMDLogIsAbs(s) ? s : CMDLogAppDir() "\" s
+    SplitPath(full, , , &ext)
+    return (StrLower(ext) == "log" || StrLower(ext) == "txt") ? full : full "\CMDLog.txt"
 }
 
 CMDLogCalibrateStored(stored) {
@@ -202,33 +227,33 @@ CMDLogMovedInstallRel(abs) {
     return ""
 }
 
-; 按日志文件的修改时间清理。每天 = 不是今天写的就删；每周 = 不是本周写的就删。
-; 旧实现只清空屏幕上的指令，而且把「上次清理」记成今天、只放在内存里，重启后永远不会再清。
-CMDLogTryAutoClear(filePath, mode) {
+; 只清理监视器目录中的日期日志；日期取文件名，不受打开/复制时修改时间影响。
+; 每天保留当天，每周保留本周，从不保留全部。旧版 CMDLog.txt 不自动删除。
+CMDLogTryAutoClear(filePath, mode, now := "") {
     mode := RuntimeChoice.Key("CMDLogAutoClear", mode)
     if (mode == "从不")
         return false
-    if (filePath == "" || !FileExist(filePath))
+    if (filePath == "")
         return false
-    try fileTime := FileGetTime(filePath)
-    catch
-        return false
-    due := false
-    if (mode == "每天")
-        due := SubStr(fileTime, 1, 8) != SubStr(A_Now, 1, 8)
-    else
-        due := CMDLogWeekKey(fileTime) != CMDLogWeekKey(A_Now)
-    if (!due)
-        return false
-    try FileDelete(filePath)
-    catch {
+    if (now == "")
+        now := A_Now
+    SplitPath(filePath, , &dir)
+    deleted := false
+    loop files dir "\*.log", "F" {
+        if (!RegExMatch(A_LoopFileName, "^(\d{4})-(\d{2})-(\d{2})\.log$", &date))
+            continue
+        day := date[1] date[2] date[3]
+        ; 不删除未来日期的文件，也不按名称匹配其他业务文件。
+        if (day >= SubStr(now, 1, 8))
+            continue
+        if (mode == "每周" && CMDLogWeekKey(day) == CMDLogWeekKey(now))
+            continue
         try {
-            f := FileOpen(filePath, "w", "UTF-8")
-            if IsObject(f)
-                f.Close()
+            FileDelete(A_LoopFileFullPath)
+            deleted := true
         }
     }
-    return !FileExist(filePath) || (FileExist(filePath) && FileGetSize(filePath) == 0)
+    return deleted
 }
 
 ; 以周一为界的周序号。用完整时间戳，避免只拿 yyyyMMdd 去 FormatTime 时对不上周。
@@ -281,13 +306,17 @@ RMTLogSys(level, source, msg) {
     if (!RMTLogLevelEnabled(level, RMTLogSysMinLevel))
         return
 
+    ts := FormatTime(, "yyyy-MM-dd HH:mm:ss")
+    path := RMTLogDailyPath("System", SubStr(ts, 1, 10))
+    if (_rmtLogSysPath != path) {
+        FlushRMTLogAsync()
+        _rmtLogSysPath := path
+    }
     if (!_rmtLogInitialized) {
-        _rmtLogSysPath := RMTLogDir() "\System.log"
         _rmtLogInitialized := true
         SetTimer(FlushRMTLogAsync, RMTLogFlushInterval)  ; 周期异步刷新
     }
 
-    ts := FormatTime(, "yyyy-MM-dd HH:mm:ss")
     _rmtLogSysBuffer .= "[" source "] [" RMTLogPid() "] [" ts "] [" level "] " msg "`n"
 
     if (StrLen(_rmtLogSysBuffer) >= 1024 * 50)
@@ -303,13 +332,17 @@ RMTLogBusiness(source, msg) {
     if (!RMTLogBusinessEnabled)
         return
 
+    ts := FormatTime(, "yyyy-MM-dd HH:mm:ss")
+    path := RMTLogDailyPath("Business", SubStr(ts, 1, 10))
+    if (_rmtLogBizPath != path) {
+        FlushRMTLogAsync()
+        _rmtLogBizPath := path
+    }
     if (!_rmtLogInitialized) {
-        _rmtLogBizPath := RMTLogDir() "\Business.log"
         _rmtLogInitialized := true
         SetTimer(FlushRMTLogAsync, RMTLogFlushInterval)
     }
 
-    ts := FormatTime(, "yyyy-MM-dd HH:mm:ss")
     _rmtLogBizBuffer .= "[" source "] [" RMTLogPid() "] [" ts "] [info] " msg "`n"
 
     if (StrLen(_rmtLogBizBuffer) >= 1024 * 50)
@@ -326,26 +359,23 @@ FlushRMTLogAsync() {
     if (_rmtLogSysBuffer != "") {
         buffer := _rmtLogSysBuffer
         _rmtLogSysBuffer := ""
-        _AppendLogRotate(_rmtLogSysPath, buffer)
+        _AppendDailyLog(_rmtLogSysPath, buffer)
     }
     if (_rmtLogBizBuffer != "") {
         buffer := _rmtLogBizBuffer
         _rmtLogBizBuffer := ""
-        _AppendLogRotate(_rmtLogBizPath, buffer)
+        _AppendDailyLog(_rmtLogBizPath, buffer)
     }
 }
 
-; 追加写入 + 轮转（超 2MB 改名 .old 重建）
-_AppendLogRotate(path, buffer) {
+; 每日文件追加写入，不再覆盖同日较早的日志。
+_AppendDailyLog(path, buffer) {
     if (path == "")
         return
     try {
         SplitPath(path, , &logDir)
         if !DirExist(logDir)
             DirCreate(logDir)
-        if (FileExist(path) && FileGetSize(path) >= 2 * 1024 * 1024) {
-            FileMove(path, path ".old", 1)
-        }
         FileAppend(buffer, path, "UTF-8")
     }
 }

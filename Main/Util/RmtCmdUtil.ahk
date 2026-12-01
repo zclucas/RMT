@@ -46,9 +46,10 @@ RmtCmdInitPaths() {
 }
 
 ; 创建并持有命名互斥。已被占用时返回 0。
-RmtCreateMutex() {
+RmtCreateMutex(&errorCode := 0) {
     h := DllCall("kernel32\CreateMutexW", "Ptr", 0, "Int", 1, "WStr", "Local\RMT_SingleInstance", "Ptr")
     err := A_LastError
+    errorCode := err
     if (!h)
         return 0
     if (err == 183) {    ; ERROR_ALREADY_EXISTS
@@ -80,7 +81,7 @@ EnsureSingleInstance() {
     if (RmtCmdIsVersion(A_Args))
         RmtCmdEmit(RmtCmdVersionText(), 0)
 
-    mutex := RmtCreateMutex()
+    mutex := RmtCreateMutex(&mutexError)
     if (mutex) {
         if (RmtCmdHasAction(A_Args)) {
             ; 这次启动只做客户端：放开互斥，拉起常驻实例，转发指令后退出
@@ -99,6 +100,12 @@ EnsureSingleInstance() {
 
     ; 已有实例。无参数或提权切换才接管；其余参数转发给正在运行的实例。
     if (RmtCmdIsTakeover(A_Args)) {
+        ; 普通权限进程不能读取或结束管理员实例；先提权，再校验旧进程并接管。
+        ; ERROR_ACCESS_DENIED 也可能来自管理员实例创建的互斥对象。
+        if (!IsProcessElevated() && (mutexError == 5 || RmtCmdProcessIsElevated(RmtReadPid()))) {
+            ElevateToAdmin()
+            return false
+        }
         h := RmtCmdTakeover()
         if (h) {
             RMT_CmdMutex := h
@@ -138,6 +145,26 @@ RmtCmdTakeover() {
         Sleep(50)
     }
     return 0
+}
+
+RmtCmdProcessIsElevated(pid) {
+    if (!pid)
+        return false
+    process := DllCall("kernel32\OpenProcess", "UInt", 0x1000, "Int", false, "UInt", pid, "Ptr")
+    if (!process)
+        return A_LastError == 5
+    token := 0
+    try {
+        if (!DllCall("advapi32\OpenProcessToken", "Ptr", process, "UInt", 0x0008, "Ptr*", &token))
+            return A_LastError == 5
+        elevated := 0, size := 0
+        return DllCall("advapi32\GetTokenInformation", "Ptr", token, "Int", 20
+            , "UInt*", &elevated, "UInt", 4, "UInt*", &size) && elevated != 0
+    } finally {
+        if (token)
+            DllCall("kernel32\CloseHandle", "Ptr", token)
+        DllCall("kernel32\CloseHandle", "Ptr", process)
+    }
 }
 
 RmtCmdProcessIsThisApp(pid) {

@@ -242,7 +242,7 @@ class SearchComboGui {
         this.ui.OnEvent("Window", "Closing", XamlWin.BindCurrent(this, "OnWindowClosing"))
         this.ui.OnEvent("Window", "LoadedHwnd", XamlWin.BindCurrent(this, "OnWindowLoad"))
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCancelClick"))
-        BindCmdEditorChrome(this.ui, "#指令手册/4-搜索Combo", (*) => this.TriggerMacro(), "!l"
+        BindCmdEditorChrome(this.ui, "#指令手册/搜索Combo", (*) => this.TriggerMacro(), "!l"
             , (*) => this.OnClickTargeterBtn(), (*) => this.OnF1()
             , (*) => this.OnScreenShotBtnClick(this._CurTarget()), (*) => this.SureColor())
         this.ui.BatchUpdate(CmdEditorF1Updates("area"))

@@ -39,6 +39,15 @@ class UIMacroScreen {
         finally this._Leave(previous)
     }
 
+    ; 监视器配置保存窗口外框的物理像素尺寸，不经 WPF / 系统 DPI 再换算。
+    static Size(hwnd, width, height) {
+        previous := this._Enter()
+        try return DllCall("user32\SetWindowPos", "Ptr", hwnd, "Ptr", 0
+            , "Int", 0, "Int", 0, "Int", Round(width), "Int", Round(height)
+            , "UInt", 0x0002 | 0x0004 | 0x0010)
+        finally this._Leave(previous)
+    }
+
     static GetPos(hwnd, &x, &y) {
         rect := this.Rect(hwnd)
         x := rect["left"], y := rect["top"]
