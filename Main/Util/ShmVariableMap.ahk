@@ -14,6 +14,7 @@
 class ShmVariableMap {
     static DLL_PATH := ""
     static H_DLL := 0
+    static ARRAY_PREFIX := Chr(1) "arr:"
 
     __New(mapName := "RMT_Shared_Variables", initialSize := 16777216) {
         this.mapName := mapName
@@ -222,11 +223,13 @@ class ShmVariableMap {
         if (required == 0 || pKeys == 0)
             return []
         keys := [], offset := 0
+        prefixLen := StrLen(ShmVariableMap.ARRAY_PREFIX)
         while (offset < required) {
             key := StrGet(pKeys + offset, "UTF-8")
             if (key == "")
                 break
-            keys.Push(key)
+            if (SubStr(key, 1, prefixLen) != ShmVariableMap.ARRAY_PREFIX)
+                keys.Push(key)
             offset += StrPut(key, "UTF-8")
         }
         return keys
@@ -258,6 +261,146 @@ class ShmVariableMap {
     Close() {
         if (ShmVariableMap.H_DLL) {
             DllCall(ShmVariableMap.DLL_PATH "\ShmVar_Close", "Cdecl Int")
+        }
+    }
+}
+
+/**
+ * ShmArrayMap: 基于 ShmVar.dll 的纯共享内存多维数组映射
+ * 与 ShmVariableMap 共享同一命名共享内存区，通过前缀隔离键空间。
+ */
+class ShmArrayMap {
+    __New(mapName := "RMT_Shared_Variables", initialSize := 16777216) {
+        this.mapName := mapName
+        this.initialSize := initialSize
+        ShmVariableMap._EnsureDll()
+
+        nameBuf := ShmVariableMap._ToUtf8(mapName)
+        rc := DllCall(ShmVariableMap.DLL_PATH "\ShmVar_Init", "Ptr", nameBuf.Ptr, "UPtr", initialSize, "Cdecl Int")
+        if (rc < 0)
+            throw Error("ShmVar_Init 失败，错误码: " rc)
+    }
+
+    _Key(key) => ShmVariableMap.ARRAY_PREFIX String(key)
+
+    __Item[key] {
+        get {
+            if (!this.Has(key))
+                throw UnsetError("键不存在: " key)
+            return this._Get(key)
+        }
+        set {
+            this._Set(key, value)
+        }
+    }
+
+    Get(key, defaultValue := unset) {
+        if (this.Has(key))
+            return this._Get(key)
+        if (IsSet(defaultValue))
+            return defaultValue
+        throw UnsetError("键不存在: " key)
+    }
+
+    Set(key, value) {
+        this._Set(key, value)
+        return this
+    }
+
+    _Set(key, val) {
+        kBuf := ShmVariableMap._ToUtf8(this._Key(key))
+        vBuf := ShmVariableMap._ToUtf8(JSON.stringify([val]))
+        rc := DllCall(ShmVariableMap.DLL_PATH "\ShmVar_SetStr", "Ptr", kBuf.Ptr, "Ptr", vBuf.Ptr, "Cdecl Int")
+        if (rc < 0)
+            throw Error("ShmVar_SetStr 失败，key=" key " 错误码=" rc)
+    }
+
+    _Get(key) {
+        kBuf := ShmVariableMap._ToUtf8(this._Key(key))
+        vType := 0
+        vSize := 0
+        rc := DllCall(ShmVariableMap.DLL_PATH "\ShmVar_GetType", "Ptr", kBuf.Ptr, "Int*", &vType, "UPtr*", &vSize, "Cdecl Int")
+        if (rc < 0)
+            throw UnsetError("ShmVar_GetType 找不到键或失败，key=" key " 错误码=" rc)
+        if (vSize <= 0)
+            return []
+        strBuf := Buffer(vSize + 1, 0)
+        outLen := 0
+        rc := DllCall(ShmVariableMap.DLL_PATH "\ShmVar_GetStr", "Ptr", kBuf.Ptr, "Ptr", strBuf.Ptr, "UPtr", strBuf.Size, "UPtr*", &outLen, "Cdecl Int")
+        if (rc < 0)
+            throw Error("ShmVar_GetStr 失败，key=" key " 错误码=" rc)
+        return JSON.parse(StrGet(strBuf.Ptr, "UTF-8"))[1]
+    }
+
+    Has(key) {
+        kBuf := ShmVariableMap._ToUtf8(this._Key(key))
+        vType := 0
+        vSize := 0
+        rc := DllCall(ShmVariableMap.DLL_PATH "\ShmVar_GetType", "Ptr", kBuf.Ptr, "Int*", &vType, "UPtr*", &vSize, "Cdecl Int")
+        return rc == 0
+    }
+
+    Delete(key) {
+        kBuf := ShmVariableMap._ToUtf8(this._Key(key))
+        prevVal := ""
+        if (this.Has(key)) {
+            try prevVal := this._Get(key)
+        }
+        rc := DllCall(ShmVariableMap.DLL_PATH "\ShmVar_Delete", "Ptr", kBuf.Ptr, "Cdecl Int")
+        if (rc < 0 && rc != -4)
+            throw Error("ShmVar_Delete 失败，key=" key " 错误码=" rc)
+        return prevVal
+    }
+
+    Clear() {
+        for k in this._Keys() {
+            try this.Delete(k)
+        }
+    }
+
+    Count {
+        get => this._Keys().Length
+    }
+
+    _Keys() {
+        pKeys := 0, required := 0
+        rc := DllCall(ShmVariableMap.DLL_PATH "\ShmVar_GetKeysPtr", "Ptr*", &pKeys, "UPtr*", &required, "Cdecl Int")
+        if (rc < 0)
+            throw Error("ShmVar_GetKeysPtr 失败，错误码=" rc)
+        if (required == 0 || pKeys == 0)
+            return []
+        keys := [], offset := 0
+        prefixLen := StrLen(ShmVariableMap.ARRAY_PREFIX)
+        while (offset < required) {
+            key := StrGet(pKeys + offset, "UTF-8")
+            if (key == "")
+                break
+            if (SubStr(key, 1, prefixLen) == ShmVariableMap.ARRAY_PREFIX)
+                keys.Push(SubStr(key, prefixLen + 1))
+            offset += StrPut(key, "UTF-8")
+        }
+        return keys
+    }
+
+    __Enum(numParams) {
+        items := []
+        for k in this._Keys() {
+            if (this.Has(k)) {
+                try items.Push([k, this._Get(k)])
+            }
+        }
+
+        idx := 0
+        total := items.Length
+        return Enumerator
+
+        Enumerator(&k, &v := unset) {
+            if (++idx > total)
+                return false
+            k := items[idx][1]
+            if (numParams > 1)
+                v := items[idx][2]
+            return true
         }
     }
 }
