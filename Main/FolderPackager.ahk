@@ -9,7 +9,7 @@ class FolderPackager {
 
     ; 打包文件夹为二进制文件
     ; password 非空 → 整体加密，输出带 "RMTC" 头的密文包（导入时凭密码解开）
-    static PackFolder(folderPath, outputFile, password := "", report := "", prepare := true) {
+    static PackFolder(folderPath, outputFile, password := "", report := "", prepare := true, configOnly := false) {
         if !DirExist(folderPath)
             throw Error(GetLang("文件夹不存在:") folderPath)
 
@@ -23,7 +23,7 @@ class FolderPackager {
         CfgFlushDir(folderPath)
 
         ; 获取所有文件列表
-        files := this._GetAllFiles(folderPath)
+        files := this._GetAllFiles(folderPath, configOnly)
 
         ; 预计算总大小
         totalSize := 16 ; 头部大小
@@ -290,11 +290,13 @@ class FolderPackager {
             throw Error(GetLang("打包文件包含不允许的文件类型，已中止解包:") " " name)
     }
 
-    static _GetAllFiles(folderPath) {
+    static _GetAllFiles(folderPath, configOnly := false) {
         files := []
-        loop files folderPath "\*", "R" {
+        ; 反馈只取根层配置，资源目录中的图片、文件及同扩展名附件都不打包。
+        extensions := configOnly ? "ini,toml,json" : this.ALLOWED_EXT
+        loop files folderPath "\*", configOnly ? "F" : "R" {
             ; 迁移备份等非配置文件留在本地，避免生成解包器会拒收的配置包。
-            if (InStr("," this.ALLOWED_EXT ",", "," StrLower(A_LoopFileExt) ","))
+            if (InStr("," extensions ",", "," StrLower(A_LoopFileExt) ","))
                 files.Push(A_LoopFileFullPath)
         }
         return files
