@@ -1,4 +1,4 @@
-﻿#Requires AutoHotkey v2.0
+#Requires AutoHotkey v2.0
 #Include VarModifyGui.ahk
 
 ; 兼容外部对 .Gui.Hwnd / .Show / .Hide / .GetPos 的调用
@@ -46,10 +46,13 @@ class VarListenGui {
         this._initX := ""            ; 物理像素；建窗前写入，避免先居中再跳位
         this._initY := ""
         this._saveSizeTimer := ObjBindMethod(this, "_SaveWindowSize")
+        this._interactionTimer := ObjBindMethod(this, "_RefreshClickThrough")
+        this._clickThrough := false
+        this._interactionRect := ""
         this._exiting := false
     }
 
-    ; x/y 为物理像素（与 ListenVarPos / 旧 AHK Gui 一致）；省略则居中
+    ; x/y 为物理像素；未保存位置时默认位于宏监视器下方、右对齐。
     ShowGui(x := "", y := "") {
         MainSoftData.IsOpenListenVar := true
         CfgWrite(true, SettingFile, SettingSection, "IsOpenListenVar")
@@ -60,12 +63,8 @@ class VarListenGui {
         }
         this._CloseBall()
         if (x == "" && y == "" && this.closed) {
-            coords := StrSplit(MainSoftData.ListenVarPos, "π")
-            bounds := UIMacroScreen.VirtualRect()
-            if (coords.Length == 2 && IsInteger(coords[1]) && IsInteger(coords[2])
-                && coords[1] >= bounds.x && coords[1] < bounds.x + bounds.w
-                && coords[2] >= bounds.y && coords[2] < bounds.y + bounds.h)
-                x := coords[1], y := coords[2]
+            pos := GetVariableMonitorPosition()
+            x := pos.x, y := pos.y
         }
         this._initX := (x != "" && IsNumber(x)) ? Integer(x) : ""
         this._initY := (y != "" && IsNumber(y)) ? Integer(y) : ""
@@ -105,15 +104,16 @@ class VarListenGui {
         ; 配置/WinGetPos 为物理像素，XAML 宽高为 DIP
         winW := PhysToDip(Integer(MainSoftData.VarListenWidth))
         winH := PhysToDip(Integer(MainSoftData.VarListenHeight))
-        minW := PhysToDip(400)
-        minH := PhysToDip(420)
+        minW := PhysToDip(320)
+        minH := PhysToDip(320)
         if (winW < minW)
             winW := minW
         if (winH < minH)
             winH := minH
 
-        main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(XAMLHost.FontSize())
+        main := XAML_Generator("Grid").Background("Transparent").TextElement_FontSize(XAMLHost.FontSize())
         main.Rows(titleHeight, "*")
+        main.Add("Border").Grid_Row(1).Background("{DynamicResource BgColor}")
 
         ; 标题栏
         chrome := XAMLHost.AddTitleBarChrome(main, title)
@@ -127,9 +127,9 @@ class VarListenGui {
         XAMLHost.AddTitleCloseBtn(chrome.Btns, "BtnClosePanel", titleHeight)
 
         ; 列表
-        listBorder := main.Add("Border").Grid_Row(1).Margin("14, 4, 14, 12")
+        listBorder := main.Add("Border").Name("VariableMonitorBody").Grid_Row(1).Margin("14, 4, 14, 12")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
-            .Background("{DynamicResource InputBg}").CornerRadius("3")
+            .Background("Transparent").CornerRadius("3")
         listGrid := listBorder.Add("Grid")
         listGrid.Rows("Auto", "*")
         listGrid.IsSharedSizeScope("True")
@@ -209,6 +209,7 @@ class VarListenGui {
                 this.ui.Update("Window", "Icon", "HICON:" hIcon)
         }
         XamlWin.OnLoadTheme(this.ui)
+        this._ApplyBackgroundTransparency()
         this._ApplyTopMost()
     }
 
@@ -230,6 +231,7 @@ class VarListenGui {
     _OnClosed() {
         this._CloseBall()
         SetTimer(this._saveSizeTimer, 0)
+        SetTimer(this._interactionTimer, 0)
         this.closed := true
         VarListenGui._opening := false
         this.ui := ""
@@ -285,11 +287,30 @@ class VarListenGui {
         this._ApplyTopMost()
         if (!IsObject(this.ui) || !this.ui.wpfHwnd)
             return
-        this.ui.Update("Window", "Width", String(PhysToDip(MainSoftData.VarListenWidth)))
-        this.ui.Update("Window", "Height", String(PhysToDip(MainSoftData.VarListenHeight)))
-        coords := StrSplit(MainSoftData.ListenVarPos, "π")
-        if (coords.Length == 2 && IsInteger(coords[1]) && IsInteger(coords[2]))
-            UIMacroScreen.Move(this.ui.wpfHwnd, Integer(coords[1]), Integer(coords[2]))
+        this._ApplyBackgroundTransparency()
+        this.ui.Update("Window", "Width", String(PhysToDip(Max(320, Integer(MainSoftData.VarListenWidth)))))
+        this.ui.Update("Window", "Height", String(PhysToDip(Max(320, Integer(MainSoftData.VarListenHeight)))))
+        pos := GetVariableMonitorPosition()
+        UIMacroScreen.Move(this.ui.wpfHwnd, pos.x, pos.y)
+    }
+
+    _ApplyBackgroundTransparency() {
+        if (!IsObject(this.ui))
+            return
+        opacity := (100 - Max(0, Min(100, Integer(MainSoftData.VarListenTransparency)))) / 100
+        colors := MainSoftData.ThemeColors
+        batch := []
+        for resource, key in Map("BgColor", "Win_WindowBg", "TitleBarColor", "Win_TitleBg", "InputBg", "Win_InputBg", "ControlBg", "Win_WindowBg") {
+            color := AppThemeUtil.NormalizeArgb(AppThemeUtil.ResolveColor(colors, key))
+            alpha := Round(Integer("0x" SubStr(color, 2, 2)) * opacity)
+            batch.Push({ControlName: "Resource", PropertyName: resource, Value: Format("#{:02X}{}", alpha, SubStr(color, 4))})
+        }
+        title := AppThemeUtil.ResolveColor(colors, "Win_TitleBg")
+        batch.Push({ControlName: "Resource", PropertyName: "ListAltBg", Value: AppThemeUtil.WithAlpha(title, Format("{:02X}", Round(64 * opacity)))})
+        ; 主题会直接设置拖动区底色，改回透明以使用父标题栏的半透明背景。
+        batch.Push({ControlName: "DragArea", PropertyName: "Background", Value: "Transparent"})
+        batch.Push({ControlName: "Window", PropertyName: "Background", Value: "Transparent"})
+        this.ui.BatchUpdate(batch)
     }
 
     _ApplyTopMost() {
@@ -314,8 +335,41 @@ class VarListenGui {
         enabled := !!MainSoftData.VarListenInteractive
         this._lastClickTick := 0
         this._lastClickRow := 0
-        this.ui.Update("Window", "IsHitTestVisible", enabled ? "True" : "False")
-        WinSetExStyle(enabled ? "-0x20" : "+0x20", "ahk_id " this.ui.wpfHwnd)
+        this.ui.Update("Window", "IsHitTestVisible", "True")
+        this.ui.Update("VariableMonitorBody", "IsHitTestVisible", enabled ? "True" : "False")
+        WinSetExStyle("-0x20", "ahk_id " this.ui.wpfHwnd)
+        this._clickThrough := false
+        this._interactionRect := ""
+        ; 分区域切换原生穿透标志，标题栏保持可点击，内容仍穿透到其他进程。
+        SetTimer(this._interactionTimer, enabled ? 0 : 16)
+        if (!enabled)
+            this._RefreshClickThrough()
+    }
+
+    _RefreshClickThrough() {
+        if (!IsObject(this.ui) || !this.ui.wpfHwnd || this.closed)
+            return
+        UIMacroScreen.Cursor(&x, &y)
+        this._SetClickThroughAt(x, y)
+    }
+
+    _SetClickThroughAt(x, y) {
+        rect := UIMacroScreen.Rect(this.ui.wpfHwnd)
+        geometry := rect["left"] "|" rect["top"] "|" rect["right"] "|" rect["bottom"]
+        if (geometry != this._interactionRect) {
+            center := MonitorFloatScreenPoint(this.ui, "TitleBarRoot")
+            if (!IsObject(center))
+                return
+            this._titleHeightPx := 2 * (center.y - rect["top"])
+            this._interactionRect := geometry
+        }
+        titleHeight := this._titleHeightPx
+        through := !MainSoftData.VarListenInteractive && x >= rect["left"] && x < rect["right"]
+            && y >= rect["top"] + titleHeight && y < rect["bottom"]
+        if (through != this._clickThrough) {
+            WinSetExStyle(through ? "+0x20" : "-0x20", "ahk_id " this.ui.wpfHwnd)
+            this._clickThrough := through
+        }
     }
 
     _ShowExisting(opts := "") {
@@ -336,10 +390,12 @@ class VarListenGui {
                 try this.ui.Update("Window", "Top", String(PhysToDip(my[1])))
         }
         try WinShow("ahk_id " hwnd)
+        this._ApplyInteraction()
         try WinActivate("ahk_id " hwnd)
     }
 
     _HideWindow() {
+        SetTimer(this._interactionTimer, 0)
         this._CloseBall()
         this.SaveGeometry()
         MainSoftData.IsOpenListenVar := false
@@ -351,6 +407,8 @@ class VarListenGui {
     }
 
     OnCollapse(*) {
+        SetTimer(this._interactionTimer, 0)
+        this._collapsePoint := MonitorFloatScreenPoint(this.ui, "BtnCollapseVarMonitor")
         this.SaveGeometry()
         MainSoftData.VarMonitorCollapsed := true
         CfgWrite(true, SettingFile, SettingSection, "VarMonitorCollapsed")
@@ -378,6 +436,11 @@ class VarListenGui {
             && coords[1] >= bounds.x && coords[1] < bounds.x + bounds.w
             && coords[2] >= bounds.y && coords[2] < bounds.y + bounds.h)
             x := Integer(coords[1]), y := Integer(coords[2])
+        point := this.HasOwnProp("_collapsePoint") ? this._collapsePoint : ""
+        if (IsObject(point)) {
+            dpi := UIMacroScreen.DpiAt(point.x, point.y) / 96
+            x := Round(point.x - extent * dpi / 2), y := Round(point.y - extent * dpi / 2)
+        }
         xaml := '<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" '
             . 'Title="RMT Variable Monitor" Width="' extent '" Height="' extent '" WindowStyle="None" ResizeMode="NoResize" '
             . 'AllowsTransparency="True" Background="Transparent" ShowInTaskbar="False" Topmost="True" ShowActivated="False" Focusable="False" Tag="BallNoActivate" '
@@ -385,9 +448,10 @@ class VarListenGui {
             . '<Grid Background="Transparent"><Border Name="VariableBall" Margin="8" CornerRadius="' size / 2 '" '
             . 'Background="' EscapeXamlXml(MainSoftData.UIPanelTitleBg) '" ToolTip="' EscapeXamlXml(GetLang("变量监视器")) '">'
             . '<Border.Effect><DropShadowEffect Color="#000000" BlurRadius="12" ShadowDepth="1" Opacity="0.42"/></Border.Effect>'
-            . VariableMonitorIconXaml(Round(size * 0.72)) . '</Border></Grid></Window>'
+            . '</Border><Grid IsHitTestVisible="False">' VariableMonitorIconXaml(Round(size * 0.72)) . '</Grid></Grid></Window>'
         ball := XAMLHost(xaml)
         this.ball := ball
+        ball.OnEvent("Window", "LoadedHwnd", (*) => this._OnBallLoaded(ball, point))
         ball.OnEvent("VariableBall", "BallDrag", (state, *) => this._OnBallGesture(ball, state))
         ball.OnEvent("Window", "Closing", (*) => this.ball == ball ? this.ball := "" : "")
         ball.asyncCreate := true
@@ -396,6 +460,15 @@ class VarListenGui {
             this._CloseBall()
             throw
         }
+    }
+
+    _OnBallLoaded(ball, point) {
+        if (this.ball != ball || !IsObject(point))
+            return
+        pos := MonitorFloatCenterAt(ball, point)
+        MainSoftData.VarFloatPos := pos.x "π" pos.y
+        CfgWrite(MainSoftData.VarFloatPos, SettingFile, SettingSection, "VarFloatPos")
+        this._collapsePoint := ""
     }
 
     _OnBallGesture(ball, state) {

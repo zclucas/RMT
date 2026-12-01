@@ -1,4 +1,4 @@
-﻿#Requires AutoHotkey v2.0
+#Requires AutoHotkey v2.0
 
 ; =====================================================================
 ; AI 助手设置：模型商 / API URL / API Key / 模型 / 写入权限

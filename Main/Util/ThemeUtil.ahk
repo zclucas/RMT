@@ -34,7 +34,7 @@ class AppThemeUtil {
         {Key: "Theme_Color03", Source: "Theme_Color03", Group: "控件", Label: "浅色强调", Uses: ["输入框悬停背景", "菜单轮盘悬停填充", "指令运行背景"]},
         {Key: "Theme_Color04", Source: "Theme_Color04", Group: "背景", Label: "标题背景", Uses: ["通用窗口标题", "界面浮窗标题"]},
         {Key: "Theme_Color05", Source: "Theme_Color05", Group: "文字", Label: "标题文字", Uses: ["通用窗口标题文字", "界面浮窗标题文字"]},
-        {Key: "Theme_Color06", Source: "Theme_Color06", Group: "背景", Label: "窗口背景", Uses: ["通用窗口背景", "指令显示背景"]},
+        {Key: "Theme_Color06", Source: "Theme_Color06", Group: "背景", Label: "窗口背景", Uses: ["通用窗口背景", "宏监视器背景"]},
         {Key: "Theme_Color07", Source: "Theme_Color07", Group: "背景", Label: "内容背景", Uses: ["输入框", "编辑框", "菜单轮盘普通填充", "界面浮窗内容"]},
         {Key: "Theme_Color08", Source: "Theme_Color08", Group: "控件", Label: "普通边框", Uses: ["输入框边框", "编辑框边框", "菜单轮盘普通边框"]},
         {Key: "Theme_Color09", Source: "Theme_Color09", Group: "控件", Label: "强调边框", Uses: ["内容框选边框", "窗口外框"]},

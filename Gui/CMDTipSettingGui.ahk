@@ -13,7 +13,7 @@ class CMDTipSettingGui {
         this._posX := 0
         this._posY := 0
         this._width := GetDefaultCMDTipWidth()
-        this._height := 300
+        this._height := 420
         this._fontSize := 12
         this._transparency := 50
         this._logToFile := false
@@ -122,7 +122,7 @@ class CMDTipSettingGui {
             .VerticalAlignment("Center").Width(labelStyle.w)
         rowW.Add("Slider").Name("WidthCon")
             .Width(180).Height(28).Margin("8,0,8,0")
-            .Minimum(80).Maximum(CMDTipSettingGui.WidthSliderMax).Value(GetDefaultCMDTipWidth())
+            .Minimum(320).Maximum(CMDTipSettingGui.WidthSliderMax).Value(GetDefaultCMDTipWidth())
             .IsSnapToTickEnabled("True").TickFrequency("5")
             .Tag("Throttle:50")
         rowW.Add("TextBox").Name("WidthValText")
@@ -140,7 +140,7 @@ class CMDTipSettingGui {
             .VerticalAlignment("Center").Width(labelStyle.w)
         rowH.Add("Slider").Name("HeightCon")
             .Width(180).Height(28).Margin("8,0,8,0")
-            .Minimum(40).Maximum(CMDTipSettingGui.HeightSliderMax).Value(300)
+            .Minimum(320).Maximum(CMDTipSettingGui.HeightSliderMax).Value(420)
             .IsSnapToTickEnabled("True").TickFrequency("5")
             .Tag("Throttle:50")
         rowH.Add("TextBox").Name("HeightValText")
@@ -367,8 +367,8 @@ class CMDTipSettingGui {
     LoadInitValues() {
         this._posX := Integer(MainSoftData.CMDPosX)
         this._posY := Integer(MainSoftData.CMDPosY)
-        this._width := Max(80, Integer(MainSoftData.CMDWidth))
-        this._height := Max(40, Integer(MainSoftData.CMDHeight))
+        this._width := Max(320, Integer(MainSoftData.CMDWidth))
+        this._height := Max(320, Integer(MainSoftData.CMDHeight))
         this._fontSize := Max(8, Min(36, Integer(MainSoftData.CMDFontSize)))
         this._transparency := Max(0, Min(100, Integer(MainSoftData.CMDTransparency)))
         this._logToFile := MainSoftData.HasProp("CMDLogToFile") ? MainSoftData.CMDLogToFile : false
@@ -480,7 +480,7 @@ class CMDTipSettingGui {
         val := this._ParseInt(state.Has("WidthValText") ? state["WidthValText"] : "")
         if (val == "")
             return
-        val := Max(80, val)
+        val := Max(320, val)
         if (val == this._width)
             return
         this._width := val
@@ -495,7 +495,7 @@ class CMDTipSettingGui {
         val := this._ParseInt(state.Has("HeightValText") ? state["HeightValText"] : "")
         if (val == "")
             return
-        val := Max(40, val)
+        val := Max(320, val)
         if (val == this._height)
             return
         this._height := val
@@ -569,9 +569,9 @@ class CMDTipSettingGui {
     }
 
     OnRevertClick(state, ctrl, event) {
-        ; 默认：宽按 DPI 缩放，高 300，X = 屏幕宽 - 显示宽
+        ; 默认：宽 400，高 420，X = 屏幕宽 - 显示宽
         this._width := GetDefaultCMDTipWidth()
-        this._height := 300
+        this._height := 420
         this._posX := A_ScreenWidth - this._width
         this._posY := 0
         this._fontSize := 12

@@ -1124,7 +1124,7 @@ OnOutput(tableItem, cmd, index) {
         try iID := tableItem.Items[index].ID
         MyHudOutput(paramArr[1], Content, tableItem.ID, iID)
     }
-    else if (Data.OutputType == "指令窗口") {    ;指令窗口
+    else if (Data.OutputType == "宏监视器" || Data.OutputType == "指令窗口") {
         MyCMDTipForceAction(Content)
     }
     else if (Data.OutputType == "复制到剪切板") {    ;剪切板

@@ -1,4 +1,4 @@
-﻿
+
     ; 设置项问号的悬停提示：标题 + 可换行正文，限宽避免长说明铺成一条。
     ; 用 ToolTip 元素而非纯字符串，才能塞多行 TextBlock（参考 ThanksPage 的同一写法）。
     ; 标题与正文都用主题主文字色：Accent 在暗色主题下偏暗（蓝 #0A84FF 压在近黑底上），
@@ -584,15 +584,17 @@
                     . sld(GetLang("每行个数"), "UIPanelColsCon", "UIPanelColsVal", MainSoftData.UIPanelCols, 1, 6, 1)
                     . cmb(GetLang("自定义面板"), "UIPanelCustomFoldCon", uiFoldNames, 1)
                     . row(GetLang("自定义界面"), '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Button Name="BtnEditUIPanelCustom" Content="' GetLang("界面编辑") '" HorizontalAlignment="Left" Padding="10,0"/><Button Grid.Column="1" Name="BtnResetUIPanelCustom" Content="' GetLang("恢复自动") '" HorizontalAlignment="Left" Padding="10,0" Margin="8,0,0,0"/></Grid>'), "0", "", "uipanel")
-        varMonitorCard := card(GetLang("变量监视器"), "&#xE7B3;", tog(GetLang("交互"), "VarMonitorInteractCon", MainSoftData.VarListenInteractive, GetLang("开启后可双击修改变量值；关闭时鼠标穿透。"))
-                . num(GetLang("位置 X"), "VarMonitorXCon", StrSplit(MainSoftData.ListenVarPos, "π").Length == 2 ? StrSplit(MainSoftData.ListenVarPos, "π")[1] : 0)
-                . num(GetLang("位置 Y"), "VarMonitorYCon", StrSplit(MainSoftData.ListenVarPos, "π").Length == 2 ? StrSplit(MainSoftData.ListenVarPos, "π")[2] : 0)
-                . sld(GetLang("窗口宽度"), "VarMonitorWidthCon", "VarMonitorWidthVal", MainSoftData.VarListenWidth, 400, 1200, 10)
-                . sld(GetLang("窗口高度"), "VarMonitorHeightCon", "VarMonitorHeightVal", MainSoftData.VarListenHeight, 420, 1200, 10), "0", "", "varMonitor")
+        varMonitorPos := GetVariableMonitorPosition()
+        varMonitorCard := card(GetLang("变量监视器"), "&#xE7B3;", tog(GetLang("交互"), "VarMonitorInteractCon", MainSoftData.VarListenInteractive, GetLang("开启后可双击修改变量值；关闭时内容穿透，标题栏仍可操作。"))
+                . num(GetLang("位置 X"), "VarMonitorXCon", varMonitorPos.x)
+                . num(GetLang("位置 Y"), "VarMonitorYCon", varMonitorPos.y)
+                . sld(GetLang("窗口宽度"), "VarMonitorWidthCon", "VarMonitorWidthVal", MainSoftData.VarListenWidth, 320, 1200, 10)
+                . sld(GetLang("窗口高度"), "VarMonitorHeightCon", "VarMonitorHeightVal", MainSoftData.VarListenHeight, 320, 1200, 10)
+                . sld(GetLang("背景透明度"), "VarMonitorAlphaCon", "VarMonitorAlphaVal", MainSoftData.VarListenTransparency, 0, 100, 1), "0", "", "varMonitor")
         macroMonitorCard := card(GetLang("宏监视器"), "&#xE7F4;", num(GetLang("显示位置 X"), "CmdTipPosXCon", MainSoftData.CMDPosX)
                 . num(GetLang("显示位置 Y"), "CmdTipPosYCon", MainSoftData.CMDPosY)
-                . sld(GetLang("显示宽度"), "CmdTipWidthCon", "CmdTipWidthVal", MainSoftData.CMDWidth, 240, 800, 5)
-                . sld(GetLang("显示高度"), "CmdTipHeightCon", "CmdTipHeightVal", MainSoftData.CMDHeight, 140, 600, 5)
+                . sld(GetLang("显示宽度"), "CmdTipWidthCon", "CmdTipWidthVal", MainSoftData.CMDWidth, 320, 800, 5)
+                . sld(GetLang("显示高度"), "CmdTipHeightCon", "CmdTipHeightVal", MainSoftData.CMDHeight, 320, 600, 5)
                 . sld(GetLang("背景透明度"), "CmdTipAlphaCon", "CmdTipAlphaVal", MainSoftData.CMDTransparency, 0, 100, 1), "0", "", "cmdTip")
         mascotCard := card(GetLang("看板娘"), "&#xE77B;", tog(GetLang("显示看板娘"), "ChkL2dMascot", MainSoftData.ShowL2dMascot, GetLang("独立窗口显示若梦兔，不影响宏运行")), "0,18,0,0", "", "l2d")
         countdownCard := card(GetLang("时间-倒计时"), "&#xE916;", cmb(GetLang("样式"), "CountDownStyleCon", GetLangArr(["时分秒", "智能", "秒"]), MainSoftData.CountDownStyle)
@@ -827,10 +829,10 @@
         ; ---- 设置中心：宏监视器 ----
         this._Bind("CmdTipPosXCon", "LostFocus", ObjBindMethod(this, "OnIntEdit", "CMDPosX"))
         this._Bind("CmdTipPosYCon", "LostFocus", ObjBindMethod(this, "OnIntEdit", "CMDPosY"))
-        this._Bind("CmdTipWidthCon", "ValueChanged", ObjBindMethod(this, "OnSettingSlider", "CMDWidth", "CmdTipWidthVal", 240, 800))
-        this._Bind("CmdTipWidthVal", "LostFocus", ObjBindMethod(this, "OnSettingNumText", "CMDWidth", "CmdTipWidthCon", 240, 800))
-        this._Bind("CmdTipHeightCon", "ValueChanged", ObjBindMethod(this, "OnSettingSlider", "CMDHeight", "CmdTipHeightVal", 140, 600))
-        this._Bind("CmdTipHeightVal", "LostFocus", ObjBindMethod(this, "OnSettingNumText", "CMDHeight", "CmdTipHeightCon", 140, 600))
+        this._Bind("CmdTipWidthCon", "ValueChanged", ObjBindMethod(this, "OnSettingSlider", "CMDWidth", "CmdTipWidthVal", 320, 800))
+        this._Bind("CmdTipWidthVal", "LostFocus", ObjBindMethod(this, "OnSettingNumText", "CMDWidth", "CmdTipWidthCon", 320, 800))
+        this._Bind("CmdTipHeightCon", "ValueChanged", ObjBindMethod(this, "OnSettingSlider", "CMDHeight", "CmdTipHeightVal", 320, 600))
+        this._Bind("CmdTipHeightVal", "LostFocus", ObjBindMethod(this, "OnSettingNumText", "CMDHeight", "CmdTipHeightCon", 320, 600))
         this._Bind("CmdTipAlphaCon", "ValueChanged", ObjBindMethod(this, "OnSettingSlider", "CMDTransparency", "CmdTipAlphaVal", 0, 100))
         this._Bind("CmdTipAlphaVal", "LostFocus", ObjBindMethod(this, "OnSettingNumText", "CMDTransparency", "CmdTipAlphaCon", 0, 100))
         this._Bind("CmdTipLogFileCon", "Click", ObjBindMethod(this, "OnCheckEdit", "CMDLogToFile"))
@@ -841,8 +843,9 @@
         this._Bind("VarMonitorInteractCon", "Click", ObjBindMethod(this, "OnCheckEdit", "VarListenInteractive"))
         for axis in ["X", "Y"]
             this._Bind("VarMonitor" axis "Con", "LostFocus", ObjBindMethod(this, "OnVariableMonitorPosition"))
-        for spec in [["VarListenWidth", "VarMonitorWidthCon", "VarMonitorWidthVal", 400, 1200],
-            ["VarListenHeight", "VarMonitorHeightCon", "VarMonitorHeightVal", 420, 1200]] {
+        for spec in [["VarListenWidth", "VarMonitorWidthCon", "VarMonitorWidthVal", 320, 1200],
+            ["VarListenHeight", "VarMonitorHeightCon", "VarMonitorHeightVal", 320, 1200],
+            ["VarListenTransparency", "VarMonitorAlphaCon", "VarMonitorAlphaVal", 0, 100]] {
             this._Bind(spec[2], "ValueChanged", ObjBindMethod(this, "OnSettingSlider", spec[1], spec[3], spec[4], spec[5]))
             this._Bind(spec[3], "LostFocus", ObjBindMethod(this, "OnSettingNumText", spec[1], spec[2], spec[4], spec[5]))
         }

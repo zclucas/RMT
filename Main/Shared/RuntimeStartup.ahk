@@ -138,9 +138,29 @@ InitMouseControl() {
 }
 
 ;资源读取
-; 指令显示默认宽度：基准 225，按屏幕 DPI 缩放（100%→225，150%→338）
+; 监视器尺寸统一使用物理像素，默认宽度 400。
 GetDefaultCMDTipWidth() {
-    return Round(225 * A_ScreenDPI / 96)
+    return 400
+}
+
+GetDefaultCMDTipX(width := "") {
+    UIMacroScreen.PrimarySize(&screenWidth, &screenHeight)
+    return screenWidth - (width == "" ? GetDefaultCMDTipWidth() : Max(320, Integer(width)))
+}
+
+GetDefaultVariableMonitorPosition() {
+    return {x: Integer(MainSoftData.CMDPosX) + Max(320, Integer(MainSoftData.CMDWidth)) - Max(320, Integer(MainSoftData.VarListenWidth)),
+        y: Integer(MainSoftData.CMDPosY) + Max(320, Integer(MainSoftData.CMDHeight))}
+}
+
+GetVariableMonitorPosition() {
+    coords := StrSplit(MainSoftData.ListenVarPos, "π")
+    bounds := UIMacroScreen.VirtualRect()
+    if (coords.Length == 2 && IsInteger(coords[1]) && IsInteger(coords[2])
+        && coords[1] >= bounds.x && coords[1] < bounds.x + bounds.w
+        && coords[2] >= bounds.y && coords[2] < bounds.y + bounds.h)
+        return {x: Integer(coords[1]), y: Integer(coords[2])}
+    return GetDefaultVariableMonitorPosition()
 }
 
 ; AHK / Win32 屏幕坐标、宽高为物理像素；WPF Window.Left/Top/Width/Height 为 DIP

@@ -1,4 +1,4 @@
-﻿#Include Shared\MacroStatusSettings.ahk
+#Include Shared\MacroStatusSettings.ahk
 
 ; ============================================================
 ; 条目对象（MacroItem）—— 替代原 TableItem 内 20+ 平行数组
@@ -305,9 +305,9 @@ class MainConfig {
 
         ; ========== CMD 指令提示窗口 ==========
         this.CMDTip := false            ; 是否显示指令提示
-        this.CMDWidth := Round(225 * A_ScreenDPI / 96)  ; CMD 窗口宽度（按 DPI 缩放）
-        this.CMDHeight := 300           ; CMD 窗口高度
-        this.CMDPosX := A_ScreenWidth - this.CMDWidth  ; 默认靠右
+        this.CMDWidth := GetDefaultCMDTipWidth()  ; 宏监视器窗口宽度（物理像素）
+        this.CMDHeight := 420           ; CMD 窗口高度
+        this.CMDPosX := GetDefaultCMDTipX(this.CMDWidth)  ; 默认主屏右上角
         this.CMDPosY := 0               ; CMD 窗口 Y 坐标
         this.CMDBGColor := "FFF8DC"     ; CMD 窗口背景色 (6位RGB，由主题同步)
         this.CMDRunBGColor := "90CAF9"  ; CMD 运行中背景色 (由主题同步)
@@ -333,6 +333,7 @@ class MainConfig {
         this.VarListenInteractive := false ; 默认鼠标穿透，启用后支持双击修改变量。
         this.VarListenWidth := 400      ; 监视器窗口宽度
         this.VarListenHeight := 420     ; 监视器窗口高度
+        this.VarListenTransparency := 50 ; 背景透明度，文字保持不透明
 
         ; ========== 框选相关 ==========
         this.SelectAreaAction := ""     ; 框选完成回调（显示框选范围）

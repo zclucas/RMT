@@ -365,7 +365,10 @@ CmdEnumNorm(cmd, Data) {
             CmdEnumSet(Data, "ScreenShotType", CmdEnumShotNames())
             CmdEnumSet(Data, "NameType", CmdEnumNameTypeNames(), 0)
         case "输出":
-            CmdEnumSetNum(Data, "OutputType", ["发送内容", "粘贴内容", "临时提示", "指令窗口", "软件弹窗", "系统语音", "复制到剪切板", "字符变量"])
+            ; 保留旧数字顺序及译名，统一收成新的显示名称。
+            CmdEnumSetNum(Data, "OutputType", ["发送内容", "粘贴内容", "临时提示", "指令窗口", "软件弹窗", "系统语音", "复制到剪切板", "字符变量", "宏监视器", "指令显示"])
+            if (Data.HasProp("OutputType") && (Data.OutputType == "指令窗口" || Data.OutputType == "指令显示"))
+                Data.OutputType := "宏监视器"
         case "宏操作":
             CmdEnumSetNum(Data, "MacroType", ["当前宏", "按键宏", "字串宏", "轮盘宏", "定时宏", "宏"])
             if (Data.HasProp("MacroType") && Data.MacroType == "菜单宏")

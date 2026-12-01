@@ -1,4 +1,4 @@
-﻿ReadMacroTotalCount(file, fallback := 0) {
+ReadMacroTotalCount(file, fallback := 0) {
     count := CfgRead(file, "UserSettings", "MacroTotalCount")
     if (IsInteger(count) && count >= 0)
         return Integer(count)
@@ -207,9 +207,9 @@ LoadMainSetting() {
         MainSoftData.RemarkAutoType := 2
     ; CMD 默认：宽按 DPI 缩放，高 300，X = 屏幕宽 - 显示宽（物理像素 / -DPIScale）
     defCMDWidth := GetDefaultCMDTipWidth()
-    MainSoftData.CMDWidth := CfgRead(SettingFile, SettingSection, "CMDWidth", defCMDWidth)
-    MainSoftData.CMDHeight := CfgRead(SettingFile, SettingSection, "CMDHeight", 300)
-    MainSoftData.CMDPosX := CfgRead(SettingFile, SettingSection, "CMDPosX", A_ScreenWidth - Integer(MainSoftData.CMDWidth))
+    MainSoftData.CMDWidth := Max(320, Integer(CfgRead(SettingFile, SettingSection, "CMDWidth", defCMDWidth)))
+    MainSoftData.CMDHeight := Max(320, Integer(CfgRead(SettingFile, SettingSection, "CMDHeight", 420)))
+    MainSoftData.CMDPosX := CfgRead(SettingFile, SettingSection, "CMDPosX", GetDefaultCMDTipX(MainSoftData.CMDWidth))
     MainSoftData.CMDPosY := CfgRead(SettingFile, SettingSection, "CMDPosY", 0)
     MainSoftData.CMDTransparency := CfgRead(SettingFile, SettingSection, "CMDTransparency", 50)
     MainSoftData.CMDFontSize := CfgRead(SettingFile, SettingSection, "CMDFontSize", 12)
@@ -232,8 +232,9 @@ LoadMainSetting() {
     MainSoftData.VarMonitorCollapsed := !!CfgRead(SettingFile, SettingSection, "VarMonitorCollapsed", false)
     MainSoftData.VarFloatPos := CfgRead(SettingFile, SettingSection, "VarFloatPos", "")
     MainSoftData.ListenVarPos := CfgRead(SettingFile, SettingSection, "ListenVarPos", "")
-    MainSoftData.VarListenWidth := CfgRead(SettingFile, SettingSection, "VarListenWidth", 400)
-    MainSoftData.VarListenHeight := CfgRead(SettingFile, SettingSection, "VarListenHeight", 420)
+    MainSoftData.VarListenWidth := Max(320, Integer(CfgRead(SettingFile, SettingSection, "VarListenWidth", 400)))
+    MainSoftData.VarListenHeight := Max(320, Integer(CfgRead(SettingFile, SettingSection, "VarListenHeight", 420)))
+    MainSoftData.VarListenTransparency := Max(0, Min(100, Integer(CfgRead(SettingFile, SettingSection, "VarListenTransparency", 50))))
     MySoftData.MacroTotalCount := ReadMacroTotalCount(SettingFile)
 
     MySoftData.TableInfo := CreateTableItemArr()

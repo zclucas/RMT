@@ -216,7 +216,9 @@ GetClientLanguageCode() {
 }
 
 GetLang(Key) {
-    ; 仅更新界面名称，已有宏仍按旧动作键保存与执行。
+    ; 统一旧界面名称，已有宏仍按旧动作键保存与执行。
+    if (Key == "指令窗口" || Key == "指令显示")
+        return GetLang("宏监视器")
     if (Key == "开启指令显示")
         return GetLang("开启宏监视器")
     if (Key == "关闭指令显示")

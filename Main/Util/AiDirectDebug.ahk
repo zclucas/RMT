@@ -8,7 +8,7 @@ class AiDirectDebug {
     static IsCommand(name) => name == "变量监视" || name == "执行记录" || name == "调试状态" || name == "调试操作" || name == "RMT指令"
 
     static AddCatalog(catalog) {
-        catalog["RMT指令"] := {source: "RMT指令", help: "直接调用软件现有辅助控制。action=开启指令显示/关闭指令显示/开启变量监视/关闭变量监视/关闭轮盘/打开界面窗口/关闭界面窗口。涉及宏触发、退出重载或锁定输入的控制不能用于直接操作任务。操作后检查实际界面。", fields: "action", required: "action"}
+        catalog["RMT指令"] := {source: "RMT指令", help: "直接调用软件现有辅助控制。action=开启宏监视器/关闭宏监视器/开启变量监视/关闭变量监视/关闭轮盘/打开界面窗口/关闭界面窗口。涉及宏触发、退出重载或锁定输入的控制不能用于直接操作任务。操作后检查实际界面。", fields: "action", required: "action"}
         catalog["变量监视"] := {source: "变量监视", help: "读取实际全局变量和数组。names可选名称数组，传入时更新本次AI监视名单；空数组监视全部。返回值、变化和是否截断。open=true同时打开软件原变量监视窗口。不会修改变量。", fields: "names,open", required: ""}
         catalog["执行记录"] := {source: "直接执行反馈", help: "读取最近直接指令的结果和变量快照，最多30条；limit=1~30默认10。失败后的部分结果也可通过变量监视读取。", fields: "limit", required: ""}
         catalog["调试状态"] := {source: "断点调试器", help: "读取已打开的现有指令、节点ID、断点、当前位置、局部变量和调用栈；返回editor_token。target=side（默认侧栏）/editor（独立指令编辑器）。仅查看，不创建宏。", fields: "target", required: ""}
@@ -90,7 +90,7 @@ class AiDirectDebug {
     static Execute(name, p, item) {
         switch name {
             case "RMT指令":
-                action := p["action"]
+                action := GetLangKey(p["action"])
                 valid := false
                 for choice in ["开启指令显示","关闭指令显示","开启变量监视","关闭变量监视","关闭轮盘","打开界面窗口","关闭界面窗口"] {
                     if (action == choice)

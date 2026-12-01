@@ -32,6 +32,11 @@ class CMDTipGui {
         this._textLen := 0
         this._viewPos := 0
         this._contentText := ""
+        this._pinnedOutput := ""
+        this._pinnedOutputUntil := 0
+        this._pinnedOutputTimer := ObjBindMethod(this, "_ExpirePinnedOutput")
+        this._pinnedRenderTimer := ObjBindMethod(this, "_RenderPinnedOutput")
+        this._pinnedRenderScheduled := false
         this.closed := true
         ; 显示意图独立于 HWND：关闭可能早于异步建窗或 Loaded 回调。
         this._displayRequested := false
@@ -205,6 +210,45 @@ class CMDTipGui {
         }
     }
 
+    ShowOutput(text) {
+        this._pinnedOutput := String(text)
+        this._pinnedOutputUntil := A_TickCount + 5000
+        SetTimer(this._pinnedOutputTimer, -5000)
+        this.ShowGui(text)
+        this._QueuePinnedOutput()
+    }
+
+    _ExpirePinnedOutput() {
+        remaining := this._pinnedOutputUntil - A_TickCount
+        if (remaining > 0) {
+            SetTimer(this._pinnedOutputTimer, -remaining)
+            return
+        }
+        this._pinnedOutput := ""
+        this._pinnedOutputUntil := 0
+        this._QueuePinnedOutput()
+    }
+
+    _QueuePinnedOutput() {
+        ; 连续输出只渲染最新文本，避免每次输出都同步刷新界面。
+        if (!this._pinnedRenderScheduled) {
+            this._pinnedRenderScheduled := true
+            SetTimer(this._pinnedRenderTimer, -16)
+        }
+    }
+
+    _RenderPinnedOutput() {
+        SetTimer(this._pinnedRenderTimer, 0)
+        this._pinnedRenderScheduled := false
+        if (!IsObject(this.ui) || this.closed || this._opening)
+            return
+        text := A_TickCount < this._pinnedOutputUntil ? this._pinnedOutput : ""
+        this.ui.BatchUpdate([
+            {ControlName: "PinnedOutputText", PropertyName: "Text", Value: text},
+            {ControlName: "PinnedOutputPanel", PropertyName: "Visibility", Value: text != "" ? "Visible" : "Collapsed"}
+        ])
+    }
+
     ; 确保窗口存在且可见。返回 false 表示内容无法显示（窗口创建失败）。
     ; deep=true 时额外向引擎发起一次响应性探测（同步跨进程，仅在窗口状态未知时使用）。
     _EnsureWindow(deep := true) {
@@ -249,8 +293,8 @@ class CMDTipGui {
     LoadParams() {
         this.PosX := Integer(MainSoftData.CMDPosX)
         this.PosY := Integer(MainSoftData.CMDPosY)
-        this.Width := Integer(MainSoftData.CMDWidth)
-        this.Height := Integer(MainSoftData.CMDHeight)
+        this.Width := Max(320, Integer(MainSoftData.CMDWidth))
+        this.Height := Max(320, Integer(MainSoftData.CMDHeight))
         this.BGColor := this._ToRgb6(MainSoftData.CMDBGColor)
         this.RunBGColor := this._ToRgb6(MainSoftData.CMDRunBGColor)
         ; 配置：「背景透明度」0=不透明，100=完全透明 → 背景 Alpha 0~255
@@ -365,6 +409,16 @@ class CMDTipGui {
         collapseBtn.Add("Ellipse").Width(8).Height(8).Fill("{DynamicResource TitleBarForeground}")
             .HorizontalAlignment("Center").VerticalAlignment("Center")
         XAMLHost.AddTitleCloseBtn(chrome.Btns, "BtnCloseMonitor", titleHeight)
+        ; 置顶输出与流水共用内容行，通过 ZIndex 覆盖，不预留独立行。
+        pinned := grid.Add("Border").Name("PinnedOutputPanel").Grid_Row(1).Panel_ZIndex(10)
+            .VerticalAlignment("Top").Visibility("Collapsed")
+            .Margin("4,2,4,2").MaxHeight(60).Padding("2,1")
+            .Background("{DynamicResource TitleBarColor}").BorderBrush("{DynamicResource Accent}")
+            .BorderThickness("2,0,0,0").CornerRadius(3)
+        pinned.Add("TextBox").Name("PinnedOutputText").Style("{StaticResource RmtMultiLineTextBox}")
+            .IsReadOnly("True").AcceptsReturn("True").TextWrapping("Wrap").BorderThickness(0).Padding("0").MinHeight(0)
+            .Background("Transparent").Foreground("{DynamicResource TitleBarForeground}").FontSize(fs).FontWeight("SemiBold")
+            .ScrollViewer_VerticalScrollBarVisibility("Auto").ScrollViewer_HorizontalScrollBarVisibility("Disabled")
         grid.Add("TextBox").Name("ContentCon").Grid_Row(1)
             .Text("")
             .IsReadOnly("True")
@@ -416,7 +470,7 @@ class CMDTipGui {
         ; 不得在 LoadedHwnd 分支同步发送（实测 157ms 阻塞，会打断悬浮窗刷新节拍）。
         this.ui.skipQueueFlush := true
         this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"',
-            Format('Title="' GetLang("宏监视器") '" ShowInTaskbar="False" Topmost="True" ShowActivated="False" MinWidth="' PhysToDip(240) '" MinHeight="' PhysToDip(140) '" Left="{}" Top="{}" Width="{}" Height="{}"',
+            Format('Title="' GetLang("宏监视器") '" ShowInTaskbar="False" Topmost="True" ShowActivated="False" MinWidth="' PhysToDip(320) '" MinHeight="' PhysToDip(320) '" Left="{}" Top="{}" Width="{}" Height="{}"',
                 dipX, dipY, dipW, dipH))
         this.ui.xaml := StrReplace(this.ui.xaml, 'ResizeMode="%ResizeMode%"', 'ResizeMode="CanResize"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'WindowStartupLocation="CenterScreen"', 'WindowStartupLocation="Manual"')
@@ -546,6 +600,7 @@ class CMDTipGui {
         if (this._contentText != "")
             this._SetDisplayText(this._contentText)
         this._opening := false
+        this._RenderPinnedOutput()
         this._SyncVisibility()
     }
 
@@ -558,6 +613,8 @@ class CMDTipGui {
         try this.ui.Update("ContentCon", "Background", bg)
         try this.ui.Update("ContentCon", "Foreground", this.FontColor)
         try this.ui.Update("ContentCon", "FontSize", String(this.FontSize))
+        try this.ui.Update("PinnedOutputText", "Foreground", MainSoftData.UIPanelTitleText)
+        try this.ui.Update("PinnedOutputText", "FontSize", String(this.FontSize))
     }
 
     ; 仅设置位置与尺寸等 XAML 属性（在 _AfterWindowReady 中由 collect 包裹，一次异步投递）。
@@ -867,9 +924,9 @@ class CMDTipGui {
             if RegExMatch(opts, "i)y\s*(-?\d+)", &my)
                 this.PosY := Integer(my[1])
             if RegExMatch(opts, "i)w\s*(-?\d+)", &mw)
-                this.Width := Integer(mw[1])
+                this.Width := Max(320, Integer(mw[1]))
             if RegExMatch(opts, "i)h\s*(-?\d+)", &mh)
-                this.Height := Integer(mh[1])
+                this.Height := Max(320, Integer(mh[1]))
         }
         this._ApplyWinStyles()
         this._SyncVisibility()

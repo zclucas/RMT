@@ -5,6 +5,7 @@ class MacroStatusGui {
     static ui := ""
     static config := ""
     static lastState := ""
+    static collapsePoint := ""
     static Anchors := ["左上", "左中", "左下", "中上", "中心", "中下", "右上", "右中", "右下"]
 
     static ApplySettings() {
@@ -45,7 +46,9 @@ class MacroStatusGui {
         if (state == this.lastState)
             return
         this.lastState := state
-        this.ui.Update("StatusIcon", "Source", GetMacroUiIconPath(state))
+        this.ui.Update("MacroMonitorScreen", "Background", MacroMonitorStateColor(state))
+        for badgeState in ["idle", "running", "pause", "sleep"]
+            this.ui.Update("MacroState_" badgeState, "Visibility", state == badgeState ? "Visible" : "Collapsed")
         this.ui.Update("StatusBall", "ToolTip", this.StateLabel(state))
     }
 
@@ -60,20 +63,22 @@ class MacroStatusGui {
         UIMacroScreen.PrimarySize(&sw, &sh)
         dpi := UIMacroScreen.DpiAt(0, 0) / 96
         pos := this.Position(this.config, Round(extent * dpi), Round(extent * dpi), sw, sh)
+        if (IsObject(this.collapsePoint)) {
+            dpi := UIMacroScreen.DpiAt(this.collapsePoint.x, this.collapsePoint.y) / 96
+            pos := {x: Round(this.collapsePoint.x - extent * dpi / 2), y: Round(this.collapsePoint.y - extent * dpi / 2)}
+        }
         xaml := '<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" '
             . 'xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="RMT Status" '
             . 'Width="' extent '" Height="' extent '" WindowStyle="None" ResizeMode="NoResize" '
             . 'AllowsTransparency="True" Background="Transparent" ShowInTaskbar="False" '
-            . 'Topmost="True" ShowActivated="False" Focusable="False" Tag="BallNoActivate" '
+            . 'Topmost="True" ShowActivated="False" Focusable="False" Tag="BallNoActivate" UseLayoutRounding="True" SnapsToDevicePixels="True" '
             . 'WindowStartupLocation="Manual" Left="' pos.x / dpi '" Top="' pos.y / dpi '">'
             . '<Grid Background="Transparent"><Border Name="StatusBall" Margin="8" '
             . 'CornerRadius="' size / 2 '" Background="' EscapeXamlXml(bg) '" '
             . 'ToolTip="' EscapeXamlXml(this.StateLabel(state)) '">'
             . '<Border.Effect><DropShadowEffect Color="#000000" BlurRadius="12" ShadowDepth="1" Opacity="0.42"/></Border.Effect>'
-            . '<Image Name="StatusIcon" Source="' EscapeXamlXml(GetMacroUiIconPath(state)) '" '
-            . 'Width="' Round(size * 0.6) '" Height="' Round(size * 0.6) '" '
-            . 'HorizontalAlignment="Center" VerticalAlignment="Center"/>'
-            . '</Border></Grid></Window>'
+            . '</Border><Grid IsHitTestVisible="False">' MacroStatusIconXaml(state, Round(size * 0.72))
+            . '</Grid></Grid></Window>'
         ui := XAMLHost(xaml)
         this.ui := ui
         this.lastState := state
@@ -91,6 +96,16 @@ class MacroStatusGui {
     static _OnLoaded(ui) {
         if (this.ui != ui || !ui.wpfHwnd)
             return
+        if (IsObject(this.collapsePoint)) {
+            pos := MonitorFloatCenterAt(ui, this.collapsePoint)
+            for key, value in Map("StatusFloatMode", 2, "StatusFloatX", pos.x, "StatusFloatY", pos.y) {
+                this.config[key] := value
+                MainSoftData.%key% := value
+                CfgWrite(value, SettingFile, SettingSection, key)
+            }
+            this.collapsePoint := ""
+            return
+        }
         rect := UIMacroScreen.Rect(ui.wpfHwnd)
         UIMacroScreen.PrimarySize(&sw, &sh)
         pos := this.Position(this.config, rect["right"] - rect["left"], rect["bottom"] - rect["top"], sw, sh)
@@ -134,6 +149,24 @@ class MacroStatusGui {
     }
 }
 
+; 查询控件的物理屏幕中心，供两个监视器共用同一个切换锚点。
+MonitorFloatScreenPoint(ui, name) {
+    if (!IsObject(ui) || !ui.wpfHwnd)
+        return ""
+    coords := StrSplit(ui.Query(name ">ScreenCenter"), ",")
+    if (coords.Length != 2 || !IsNumber(coords[1]) || !IsNumber(coords[2]))
+        return ""
+    return {x: Round(coords[1]), y: Round(coords[2])}
+}
+
+MonitorFloatCenterAt(ui, point) {
+    rect := UIMacroScreen.Rect(ui.wpfHwnd)
+    pos := {x: Round(point.x - (rect["right"] - rect["left"]) / 2),
+        y: Round(point.y - (rect["bottom"] - rect["top"]) / 2)}
+    UIMacroScreen.Move(ui.wpfHwnd, pos.x, pos.y)
+    return pos
+}
+
 ; 现有图标上叠加小窗标记，不改动托盘与状态图标素材。
 FloatingWindowIconXaml(path, size := 32, name := "BallIcon") {
     badge := Max(10, Round(size * 0.44))
@@ -145,15 +178,46 @@ FloatingWindowIconXaml(path, size := 32, name := "BallIcon") {
         . 'Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border></Grid>'
 }
 
-; 沿用 rabit 轮廓，变量标记使用不透明实线与深色描边，保证小尺寸可辨。
+; 两个监视器浮窗共用兔子、屏幕外框与描边；屏幕内的图形区分用途。
 VariableMonitorIconXaml(size := 40) {
-    mark := "M8,2 C4,2 5,6 4,8 L2,11 L4,14 C5,16 4,20 8,20 "
-        . "M12,7 L19,15 M19,7 L12,15 "
-        . "M23,2 C27,2 26,6 27,8 L29,11 L27,14 C26,16 27,20 23,20"
-    return '<Viewbox Width="' size '" Height="' size '" HorizontalAlignment="Center" VerticalAlignment="Center">'
-        . '<Grid Width="48" Height="48"><Image Name="VariableRabbit" Source="' EscapeXamlXml(A_WorkingDir "\Images\Soft\rabit.ico") '" Width="42" Height="42" HorizontalAlignment="Left" VerticalAlignment="Top"/>'
-        . '<Grid Width="32" Height="22" HorizontalAlignment="Right" VerticalAlignment="Bottom" IsHitTestVisible="False">'
-        . '<Path Data="' mark '" Stroke="#FF102000" StrokeThickness="5.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>'
-        . '<Path Name="VariableBadge" Tag="{}{x}" Data="' mark '" Stroke="#FF00F020" StrokeThickness="3.2" Opacity="1" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>'
-        . '</Grid></Grid></Viewbox>'
+    return MonitorFloatIconXaml("variable", size)
+}
+
+MacroStatusIconXaml(state, size) {
+    return MonitorFloatIconXaml("macro", size, state)
+}
+
+MacroMonitorStateColor(state) {
+    static colors := Map("idle", "#FF2478B8", "running", "#FF248544", "pause", "#FF9B6515", "sleep", "#FF596477")
+    return colors[state]
+}
+
+MonitorFloatIconXaml(kind, size, state := "idle") {
+    isMacro := kind == "macro"
+    prefix := isMacro ? "Macro" : "Variable"
+    xaml := '<Viewbox Width="' size '" Height="' size '" HorizontalAlignment="Center" VerticalAlignment="Center">'
+        . '<Grid Width="52" Height="52">'
+        . '<Image Name="' prefix 'Rabbit" Source="' EscapeXamlXml(A_WorkingDir "\Images\Soft\rabit.ico") '" '
+        . 'Width="44" Height="44" HorizontalAlignment="Left" VerticalAlignment="Top" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>'
+        . '<Grid Width="30" Height="26" HorizontalAlignment="Right" VerticalAlignment="Bottom" IsHitTestVisible="False">'
+        . '<Path Data="M11,20 L19,20 L20,24 L10,24 Z" Fill="#FFFAFCFF" Stroke="#FF20242A" StrokeThickness="1.8" StrokeLineJoin="Round"/>'
+        . '<Border Background="#FFFAFCFF" BorderBrush="#FF20242A" BorderThickness="1.8" CornerRadius="3" Margin="0,0,0,5" Padding="2">'
+        . '<Border Name="' prefix 'MonitorScreen" Background="' (isMacro ? MacroMonitorStateColor(state) : "#FF248544") '" CornerRadius="1">'
+        . '<Grid Width="22" Height="15">'
+    if (isMacro) {
+        ; 固定的运行轨迹表示宏监视器；右下状态标记独立于用途图形。
+        xaml .= '<Path Data="M3,9 L6,9 L8,4 L11,12 L14,6 L17,6" Stroke="White" StrokeThickness="1.8" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>'
+    } else {
+        xaml .= '<Path Name="VariableBadge" Data="M6,3 L4,3 L4,6 L2,7.5 L4,9 L4,12 L6,12 M16,3 L18,3 L18,6 L20,7.5 L18,9 L18,12 L16,12 M9,5 L13,10 M13,5 L9,10" Stroke="White" StrokeThickness="1.6" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>'
+    }
+    xaml .= '</Grid></Border></Border>'
+    if (isMacro) {
+        glyphs := Map("idle", "M0,0", "running", "M2,1 L7,4 L2,7 Z", "pause", "M2,1 L3,1 L3,7 L2,7 Z M5,1 L6,1 L6,7 L5,7 Z", "sleep", "M6,1 A3,3 0 1 0 7,6 A3,3 0 0 1 6,1 Z")
+        for badgeState, path in glyphs {
+            xaml .= '<Border Name="MacroState_' badgeState '" Width="12" Height="12" CornerRadius="6" Background="' MacroMonitorStateColor(badgeState) '" BorderBrush="#FFFAFCFF" BorderThickness="1" '
+                . 'HorizontalAlignment="Right" VerticalAlignment="Bottom" Visibility="' (badgeState == state ? "Visible" : "Collapsed") '">'
+                . '<Viewbox Width="8" Height="8"><Canvas Width="8" Height="8"><Path Data="' path '" Fill="White"/></Canvas></Viewbox></Border>'
+        }
+    }
+    return xaml '</Grid></Grid></Viewbox>'
 }

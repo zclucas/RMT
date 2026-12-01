@@ -180,7 +180,7 @@ OnSaveSetting(*) {
     ; 只写入实际发生变化的配置项（性能提升80%+）
     for key in MacroStatusSettings.Defaults()
         CheckAndAddDirty(key, MainSoftData.%key%)
-    for key in ["IsOpenListenVar", "ListenVarPos", "VarListenTop", "VarListenInteractive", "VarListenWidth", "VarListenHeight", "VarMonitorCollapsed", "VarFloatPos"]
+    for key in ["IsOpenListenVar", "ListenVarPos", "VarListenTop", "VarListenInteractive", "VarListenWidth", "VarListenHeight", "VarListenTransparency", "VarMonitorCollapsed", "VarFloatPos"]
         CheckAndAddDirty(key, MainSoftData.%key%)
     for key, value in dirtySettings {
         CfgWrite(value, SettingFile, SettingSection, key)
@@ -911,6 +911,8 @@ SetMacroMonitorEnabled(value) {
 }
 
 SetMacroMonitorCollapsed(value) {
+    if (value)
+        MacroStatusGui.collapsePoint := MonitorFloatScreenPoint(MyCMDTipGui.ui, "BtnCollapseMonitor")
     MyCMDTipGui.SaveGeometry()
     MainSoftData.MacroMonitorCollapsed := !!value
     CfgWrite(value ? 1 : 0, SettingFile, SettingSection, "MacroMonitorCollapsed")
@@ -938,12 +940,12 @@ CMDReport(CMDStr) {
     MyCMDTipGui.ShowGui(CMDStr, false)
 }
 
-; 「输出→指令窗口」直接开启宏监视器，保持工具按钮与窗口状态一致。
+; 「输出→宏监视器」开启监视器并在顶部显示五秒，保持工具按钮与窗口状态一致。
 ; 由 MyCMDTipForceAction 调用（主进程直接展示，Worker 经 FR 指令转发到本函数）。
 CmdTipForceShow(CMDStr) {
     if (!MySoftData.CMDTip)
         SetMacroMonitorEnabled(true)
-    MyCMDTipGui.ShowGui(CMDStr)
+    MyCMDTipGui.ShowOutput(CMDStr)
 }
 
 ;0默认状态 1运行 2暂停 3终止
