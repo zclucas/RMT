@@ -12,6 +12,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import traceback
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import Request, urlopen
@@ -208,6 +209,22 @@ def public_url(tag, name):
     return PUBLIC + quote(tag, safe='') + '/' + quote(safe_name(name), safe='')
 
 
+def public_bytes(address, limit, headers=None):
+    for attempt in range(6):
+        try:
+            with urlopen(Request(address, headers={**(headers or {}), 'User-Agent': 'RMT-AssetDownloader/1'}), timeout=90) as response:
+                return response.read(limit)
+        except HTTPError as exc:
+            if exc.code not in (429, 500, 502, 503, 504) or attempt == 5:
+                raise
+            delay = retry_delay(exc, attempt)
+        except (OSError, TimeoutError):
+            if attempt == 5:
+                raise
+            delay = 5 * (attempt + 1)
+        time.sleep(delay)
+
+
 def readback(tag, asset, url=None, headers=None):
     address = url or public_url(tag, asset['name'])
     size = asset['size']
@@ -241,15 +258,7 @@ def readback(tag, asset, url=None, headers=None):
             for block in pool.map(fetch, ranges):
                 digest.update(block)
     else:
-        for attempt in range(6):
-            try:
-                with urlopen(Request(address, headers={**(headers or {}), 'User-Agent': 'RMT-AssetDownloader/1'}), timeout=90) as response:
-                    raw = response.read(size + 1)
-                break
-            except HTTPError as exc:
-                if exc.code != 429 or attempt == 5:
-                    raise
-                time.sleep(retry_delay(exc, attempt))
+        raw = public_bytes(address, size + 1, headers)
         if len(raw) != size:
             raise ValueError('Unexpected public attachment length')
         digest.update(raw)
@@ -293,9 +302,7 @@ def upload(tag, path, expected, max_time=5400):
             if not mutable_tag(tag):
                 allowed = False
                 if expected['name'] == 'A-Assets.json':
-                    with urlopen(Request(public_url(tag, expected['name']),
-                            headers={'User-Agent': 'RMT-append-only-check'}), timeout=90) as response:
-                        allowed = catalog_additions(response.read(16 * 1024 * 1024), Path(path).read_bytes())
+                    allowed = catalog_additions(public_bytes(public_url(tag, expected['name']), 16 * 1024 * 1024), Path(path).read_bytes())
                 if not allowed:
                     raise ValueError('Stable GitCode assets are append-only: ' + tag + '/' + expected['name'])
             gc('/releases/' + quote(tag, safe='') + '/attach_files/' + str(int(old['id'])), method='DELETE')
@@ -356,8 +363,7 @@ def mirror_model(tag, asset):
     descriptor_name = MODEL + '.parts.json'
     existing = next((a for a in attachments(release(tag)) if a['name'] == descriptor_name), None)
     if existing:
-        with urlopen(Request(public_url(tag, descriptor_name), headers={'User-Agent': 'RMT-model-sync'}), timeout=90) as response:
-            raw = response.read(1024 * 1024 + 1)
+        raw = public_bytes(public_url(tag, descriptor_name), 1024 * 1024 + 1)
         if len(raw) <= 1024 * 1024 and json.loads(raw) == expected:
             return dict(tag=tag, name=MODEL, size=asset['size'], digest=asset['digest'])
     if tag == 'Common':
@@ -734,6 +740,8 @@ if __name__ == '__main__':
             result = dict(status='passed', assets=sync(tags, args.asset_name, args.workers), metadata=sync_metadata())
     except Exception as exc:
         result = dict(status='failed', mode=args.mode, error=type(exc).__name__)
+        result['location'] = [dict(file=Path(frame.filename).name, function=frame.name, line=frame.lineno)
+                              for frame in traceback.extract_tb(exc.__traceback__)[-5:]]
         if isinstance(exc, (ValueError, RuntimeError)):
             result['detail'] = str(exc)
         if isinstance(exc, HTTPError):
