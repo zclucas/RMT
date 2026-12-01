@@ -169,7 +169,7 @@ class GuiAdapter {
     }
 }
 
-; 休眠/暂停 状态按钮适配器：激活时显示「蓝色背景+右上角红点」按钮，否则显示普通按钮
+; 休眠/暂停按钮在同一批消息中切换，避免两次更新之间短暂全部收起、侧栏位置闪动。
 ; BindUtil 通过 UIControls.SuspendToggle/PauseToggle.Value 写入状态，与本类对接
 class StateBtnAdapter {
     __New(normalName, activeName, ui) {
@@ -180,8 +180,10 @@ class StateBtnAdapter {
     Value {
         get => ""
         set {
-            this._ui.Update(this._normal, "Visibility", value ? "Collapsed" : "Visible")
-            this._ui.Update(this._active, "Visibility", value ? "Visible" : "Collapsed")
+            this._ui.BatchUpdate([
+                {ControlName: this._normal, PropertyName: "Visibility", Value: value ? "Collapsed" : "Visible"},
+                {ControlName: this._active, PropertyName: "Visibility", Value: value ? "Visible" : "Collapsed"}
+            ])
         }
     }
 }

@@ -108,7 +108,6 @@ inline std::vector<cv::Point> images(const cv::Mat& shot, const cv::Mat& origina
         const bool relaxed = adaptive && !color && !constant && std::abs(scale - 1.) >= .005;
         const double required = threshold / 100.0;
         std::vector<cv::Point> candidates;
-        float highest = -1;
         for (int y = 0; y < scores.rows; ++y) {
             float* row = scores.ptr<float>(y);
             for (int x = 0; x < scores.cols; ++x) {
@@ -118,24 +117,18 @@ inline std::vector<cv::Point> images(const cv::Mat& shot, const cv::Mat& origina
                     score = static_cast<float>(1.0 - std::sqrt(std::max(0.f, score) / norm));
                 if (score >= 0 && score + 1e-6 >= required - (relaxed ? .12 : 0.)) {
                     candidates.emplace_back(x, y);
-                    highest = std::max(highest, score);
                 }
             }
         }
         if (candidates.empty()) continue;
-        const bool firstAtOriginalSize = firstOnly && scale == 1.0;
-        const cv::Point firstCandidate = candidates.front();
-        if (firstAtOriginalSize && (color || !adaptive || mask.empty())
-            && scores.at<float>(firstCandidate) == highest
-            && (!color || colorMatches(image(cv::Rect(firstCandidate, size)), target, mask, threshold)))
-            return {firstCandidate};
-
-        // Visit peaks in the same order as repeated minMaxLoc, without scanning
-        // the whole score map again after suppressing each one.
-        std::sort(candidates.begin(), candidates.end(), [&](cv::Point a, cv::Point b) {
-            const float sa = scores.at<float>(a), sb = scores.at<float>(b);
-            return sa != sb ? sa > sb : scanBefore(a, b);
-        });
+        // Single-result searches follow scan order, even when a later point
+        // has a higher score. Batch searches still use peaks to deduplicate.
+        if (!firstOnly) {
+            std::sort(candidates.begin(), candidates.end(), [&](cv::Point a, cv::Point b) {
+                const float sa = scores.at<float>(a), sb = scores.at<float>(b);
+                return sa != sb ? sa > sb : scanBefore(a, b);
+            });
+        }
         cv::Mat edgeScores;
         if (relaxed) {
             if (imageEdges.empty()) {
@@ -173,12 +166,10 @@ inline std::vector<cv::Point> images(const cv::Mat& shot, const cv::Mat& origina
                 continue;
             }
             if (accepted) {
-                // This point wins both by score and by position, so no other
-                // fixed-size candidate can replace or suppress it.
-                if (firstAtOriginalSize && pos == firstCandidate && hits.empty())
-                    return {pos};
                 hits.push_back({cv::Rect(pos, size), best});
+                if (firstOnly) break; // Earliest accepted position at this scale.
             }
+            if (firstOnly) continue; // Rejected points cannot suppress later positions.
             // Local peak suppression: one response per target instead of neighboring pixels.
             int dx = std::max(1, size.width / 2), dy = std::max(1, size.height / 2);
             cv::Rect suppress(std::max(0, pos.x - dx), std::max(0, pos.y - dy), 1, 1);
@@ -186,7 +177,14 @@ inline std::vector<cv::Point> images(const cv::Mat& shot, const cv::Mat& origina
             suppress.height = std::min(scores.rows, pos.y + dy + 1) - suppress.y;
             scores(suppress).setTo(-1);
         }
-        if (firstAtOriginalSize && !hits.empty()) break;
+
+    }
+    if (firstOnly) {
+        if (hits.empty()) return {};
+        const auto first = std::min_element(hits.begin(), hits.end(), [](const Hit& a, const Hit& b) {
+            return scanBefore(a.box.tl(), b.box.tl());
+        });
+        return {first->box.tl()};
     }
     std::stable_sort(hits.begin(), hits.end(), [](const Hit& a, const Hit& b) { return a.score > b.score; });
     // Boxes with a nonzero overlap have origins in the same or neighboring cells.
@@ -215,12 +213,7 @@ inline std::vector<cv::Point> images(const cv::Mat& shot, const cv::Mat& origina
         }
         if (duplicate) continue;
         accepted[hitCell(cx, cy)].push_back(hit.box);
-        if (!firstOnly)
-            points.emplace_back(hit.box.x + hit.box.width / 2, hit.box.y + hit.box.height / 2);
-        else if (points.empty())
-            points.push_back(hit.box.tl());
-        else if (scanBefore(hit.box.tl(), points.front()))
-            points.front() = hit.box.tl();
+        points.emplace_back(hit.box.x + hit.box.width / 2, hit.box.y + hit.box.height / 2);
     }
     return points;
 }

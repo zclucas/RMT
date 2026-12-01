@@ -266,10 +266,6 @@ OnSettingIntEditChange(fieldName, ctrl, *) {
 
 ; 托盘初始化不依赖异步 WPF 句柄；启动期间也要有可恢复窗口的入口。
 CustomTrayMenu() {
-    tipStr := "RMTv" RMT_VERSION_DISPLAY
-    if (IsProcessElevated())
-        tipStr .= "`n" GetLang("管理员权限")
-
     ; 先整表清空：AHK 默认会加「打开 / 帮助 / Window Spy / 重新加载脚本 / 编辑脚本 / 退出」，
     ; 这些对用户没意义（编译版里名字还是英文），下面只放软件自己的项。
     try A_TrayMenu.Delete()
@@ -286,16 +282,37 @@ CustomTrayMenu() {
         try A_TrayMenu.Check(GetLang("休眠"))
     A_TrayMenu.ClickCount := 1
     A_TrayMenu.Default := GetLang("显示窗口")
-    A_IconTip := tipStr  ; 鼠标悬停时显示此内容
     UpdateMacroTrayIcon()
 }
 
-; 休眠优先；任一宏运行时显示运行图标，全部结束/暂停后恢复默认图标。
+; 所有全局状态共用同一优先级，窗口与托盘不会各自保留过期状态。
+GetMacroUiState() {
+    if (MainSoftData.IsSuspend)
+        return "sleep"
+    if (MainSoftData.IsPause)
+        return "pause"
+    return MySoftData.IsMacroWorking ? "running" : "idle"
+}
+
+GetMacroUiIconPath(state := "") {
+    if (state == "")
+        state := GetMacroUiState()
+    static icons := Map("sleep", "rabitSleep.ico", "pause", "rabitPause.ico", "running", "rabitRunning.ico", "idle", "rabit.ico")
+    return A_WorkingDir "\Images\Soft\" icons[state]
+}
+
 UpdateMacroTrayIcon() {
-    icon := MainSoftData.IsSuspend ? "IcoPause.ico"
-        : (MySoftData.IsMacroWorking ? "IcoRunning.ico" : "rabit.ico")
-    TraySetIcon("Images\Soft\" icon)
+    state := GetMacroUiState()
+    ; Freeze 防止源码运行时 Suspend/Pause 在回调结束后覆盖为 AHK 内置图标。
+    TraySetIcon(GetMacroUiIconPath(state), 1, true)
     A_IconHidden := false
+    labels := Map("sleep", "休眠中", "pause", "暂停中", "running", "运行中", "idle", "就绪")
+    tip := "RMTv" RMT_VERSION_DISPLAY " · " GetLang(labels[state])
+    if (IsProcessElevated())
+        tip .= "`n" GetLang("管理员权限")
+    A_IconTip := tip
+    if (IsSet(MyMainWin) && IsObject(MyMainWin))
+        MyMainWin.RefreshGlobalState()
 }
 
 OnTrayStartRecord(*) {
@@ -457,7 +474,7 @@ CmdEditorTitleIcon(title) {
             ["后台按键", "Images\Soft\BGKey.png"],
             ["增量移动", "Images\Soft\DeltaMove.png"],
             ["移动", "Images\Soft\Move.png"],
-            ["RMT指令", "Images\Soft\rabit.png"],
+            ["RMT指令", "Images\Soft\RmtCommand.png"],
             ["跳转", "Images\Soft\FlowJump.png"],
             ["宏操作", "Images\Soft\MacroAction.png"],
             ["间隔", "Images\Soft\Time.png"],

@@ -50,7 +50,6 @@ public class VirtualListHost
     private System.Collections.Generic.Dictionary<string, object> _byId =
         new System.Collections.Generic.Dictionary<string, object>();
     private bool _hooked;
-    private bool _compact;
     private string _anchorId;
     private bool _suppressCommit;
     private bool _suppressChange; // 结构操作布局期：压制容器回收产生的伪 SelectionChanged/LostFocus
@@ -95,7 +94,6 @@ public class VirtualListHost
             case "VL_MOVE": host.Move(val); break;
             case "VL_RELAYOUT": host.Relayout(); break;
             case "VL_COMMIT_ALL": host.CommitAll(); break;
-            case "VL_COMPACT": host.SetCompact(val); break;
             case "VL_SEL": host.SetRowSel(val); break;
         }
     }
@@ -232,7 +230,7 @@ public class VirtualListHost
                 SendDrop(srcId, tvi.Id, before);
                 e.Handled = true;
             };
-            _lb.ItemTemplateSelector = new VLTemplateSelector(_win, this);
+            _lb.ItemTemplateSelector = new VLTemplateSelector(_win);
             // 容器模板剥成裸 ContentPresenter：SelectionMode=Single 仅为合法值，实际无选中高亮/键盘焦点
             var lbiStyle = new System.Windows.Style(typeof(System.Windows.Controls.ListBoxItem));
             lbiStyle.Setters.Add(new System.Windows.Setter(System.Windows.Controls.ListBoxItem.FocusableProperty, false));
@@ -288,23 +286,8 @@ public class VirtualListHost
 
     private System.Windows.DataTemplate FoldHeaderTemplate()
     {
-        string key = _compact ? "RmtFoldHeaderC" : "RmtFoldHeader";
-        object r = _win.FindResource(key);
+        object r = _win.FindResource("RmtFoldHeader");
         return r as System.Windows.DataTemplate;
-    }
-
-    public bool IsCompact { get { return _compact; } }
-
-    private void SetCompact(string val)
-    {
-        bool on = val == "1";
-        if (_compact == on)
-            return;
-        _compact = on;
-        if (_sticky != null)
-            _sticky.ContentTemplate = FoldHeaderTemplate();
-        if (_lb != null && _items.Count > 0)
-            Relayout();
     }
 
     // ---- 结构命令 ----
@@ -1305,14 +1288,12 @@ public class VirtualListHost
 public class VLTemplateSelector : System.Windows.Controls.DataTemplateSelector
 {
     private System.Windows.Window _win;
-    private VirtualListHost _host;
-    public VLTemplateSelector(System.Windows.Window win, VirtualListHost host) { _win = win; _host = host; }
+    public VLTemplateSelector(System.Windows.Window win) { _win = win; }
     public override System.Windows.DataTemplate SelectTemplate(object item, DependencyObject container)
     {
-        string suf = (_host != null && _host.IsCompact) ? "C" : "";
         if (item is VListFold)
         {
-            object r = _win.FindResource("RmtFoldHeader" + suf);
+            object r = _win.FindResource("RmtFoldHeader");
             if (r is System.Windows.DataTemplate) return (System.Windows.DataTemplate)r;
         }
         else if (item is VListAddFold)
@@ -1322,7 +1303,7 @@ public class VLTemplateSelector : System.Windows.Controls.DataTemplateSelector
         }
         else if (item is VListRow)
         {
-            object r = _win.FindResource("RmtMacroRow" + suf);
+            object r = _win.FindResource("RmtMacroRow");
             if (r is System.Windows.DataTemplate) return (System.Windows.DataTemplate)r;
         }
         return null;

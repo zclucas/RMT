@@ -127,17 +127,12 @@
         if (opening) {
             this._ApplyListScrollMargin(true)
             t0 := MainSoftData.TableIndex
-            if (IsObject(this._vl) && this._useVirtual.Has(t0))
-                this._vl.SetCompact(t0, true)
             this._EnsureAiSeeded(t0)
             if (this.sidePanelMode == "逻辑树")
                 SetTimer(ObjBindMethod(this, "RefreshSideTree", t0), -1)
         } else {
             this.HideSideDebugTools()
             this._ApplyListScrollMargin(false)
-            t0 := MainSoftData.TableIndex
-            if (IsObject(this._vl) && this._useVirtual.Has(t0))
-                this._vl.SetCompact(t0, false)
         }
     }
 
@@ -379,17 +374,13 @@
             return
         btn := prefix key "_" t
         dot := prefix key "Dot_" t
-        if (on) {
-            try this.ui.Update(btn, "Background", "{DynamicResource ActionBg}")
-            try this.ui.Update(btn, "BorderBrush", "{DynamicResource ActionStroke}")
-            try this.ui.Update(btn, "Foreground", "{DynamicResource ActionText}")
-            try this.ui.Update(dot, "Visibility", "Visible")
-        } else {
-            try this.ui.Update(btn, "Background", "{DynamicResource ControlBg}")
-            try this.ui.Update(btn, "BorderBrush", "{DynamicResource ControlBorder}")
-            try this.ui.Update(btn, "Foreground", "{DynamicResource TextMain}")
-            try this.ui.Update(dot, "Visibility", "Collapsed")
-        }
+        try this.ui.BatchUpdate([
+            {ControlName: btn, PropertyName: "Tag", Value: on ? "RmtActionActive" : ""},
+            {ControlName: btn, PropertyName: "Background", Value: on ? "{DynamicResource ActionBg}" : "{DynamicResource ControlBg}"},
+            {ControlName: btn, PropertyName: "BorderBrush", Value: on ? "{DynamicResource ActionStroke}" : "{DynamicResource ControlBorder}"},
+            {ControlName: btn, PropertyName: "Foreground", Value: on ? "{DynamicResource ActionText}" : "{DynamicResource TextMain}"},
+            {ControlName: dot, PropertyName: "Visibility", Value: on ? "Visible" : "Collapsed"}
+        ])
     }
 
     OnSideToolsToggle(*) {
@@ -398,6 +389,10 @@
     }
 
     _ApplySideToolsVisibility() {
+        this.ui.RunEditorRefresh(ObjBindMethod(this, "_ApplySideToolsVisibilityCore"))
+    }
+
+    _ApplySideToolsVisibilityCore() {
         expanded := !!this._sideToolsExpanded
         isTree := this.sidePanelMode == "逻辑树"
         glyph := expanded ? Chr(0xE70E) : Chr(0xE70D)

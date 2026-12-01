@@ -302,10 +302,13 @@ OnSuspendHotkey(*) {
 }
 
 OnPauseHotKey(args*) {
+    if (MainSoftData.IsSuspend)
+        return
     MainSoftData.IsPause := !MainSoftData.IsPause
     source := args.Length && IsObject(args[1]) ? "界面按钮" : FeedbackDiagnostics.Source()
     FeedbackDiagnostics.Record((MainSoftData.IsPause ? "暂停" : "继续") "所有宏（" source "）")
     UIControls.PauseToggle.Value := MainSoftData.IsPause
+    UpdateMacroTrayIcon()
 
     for tableItem in MySoftData.TableInfo {
         for index, item in tableItem.Items {
@@ -333,11 +336,14 @@ OnPauseHotKey(args*) {
 }
 
 SetPauseState(state, excludeTableID := "", excludeItemID := "") {
+    if (MainSoftData.IsSuspend && state)
+        return
     excludeCurrent := excludeTableID != "" && excludeItemID != ""
     if (MainSoftData.IsPause != state)
         FeedbackDiagnostics.Record((state ? "暂停" : "继续") (excludeCurrent ? "其他宏（" : "所有宏（") FeedbackDiagnostics.Source() "）")
     UIControls.PauseToggle.Value := state
     MainSoftData.IsPause := state
+    UpdateMacroTrayIcon()
 
     for tableItem in MySoftData.TableInfo {
         for index, item in tableItem.Items {
@@ -384,12 +390,34 @@ OnKillAllMacro(args*) {
             MyWorkPool.StopAllWorkers()
     }
 
+    ClearGlobalPauseAfterStop()
+
     if (shouldPlayStopTip)
         PlayTipSound("终止")
 
     tipStr := GetLang("终止所有宏")
     if (MySoftData.CMDTip)
         CommandReportHandler(tipStr)
+}
+
+; 必须在宏与 Worker 终止后清除暂停，防止先恢复暂停的宏、再终止造成额外执行。
+ClearGlobalPauseAfterStop() {
+    wasPaused := MainSoftData.IsPause
+    MainSoftData.IsPause := false
+    UIControls.PauseToggle.Value := false
+    for tableItem in MySoftData.TableInfo {
+        for item in tableItem.Items
+            item.Pause := false
+    }
+    for item in MySoftData.SpecialTableItem.Items
+        item.Pause := false
+    ; 休眠入口共用终止逻辑，保持触发监听停止，直到用户明确唤醒。
+    if (wasPaused && !MainSoftData.IsSuspend) {
+        MyTimingScheduler.Resume()
+        if (IsSet(MyVoiceEngine) && IsObject(MyVoiceEngine))
+            MyVoiceEngine.Resume()
+    }
+    UpdateMacroTrayIcon()
 }
 
 OnToolCheckHotkey(*) {

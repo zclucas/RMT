@@ -58,7 +58,6 @@
         if (this._useVirtual.Has(t)) {
             ; Epic5：1 次 VL_INIT 填充虚拟列表（模型已由 VL_CHANGE 保持，视图全量重建成本 O(1) IPC）
             this._vl.Init(t, tableItem)
-            this._vl.SetCompact(t, this._IsAiPanelOpen())
             return
         }
         this.RenderedItems[t] := Map()
@@ -140,10 +139,8 @@
     }
 
     _BuildFoldLayoutColDefs() {
-        ; 扩展区收起后把释放的宽度分配给组间距；展开时限制间距，保留紧凑布局。
-        wideGap := 8 + this._foldFrontShift
-        maxAttr := this._IsAiPanelOpen() ? ' MaxWidth="' wideGap '"' : ""
-        gapCol := '<ColumnDefinition Width="100*" MinWidth="' this._AiPanelGapMin() '"' maxAttr '/>'
+        ; 组间距始终按列表剩余宽度分配，随扩展区拖动、动画和窗口缩放自动调整。
+        gapCol := '<ColumnDefinition Width="100*" MinWidth="' this._AiPanelGapMin() '"/>'
         lastCol := '<ColumnDefinition Width="*"/>'
         h := this._CtrlH()
         remarkGroupW := h + 6 + this._foldFieldW
@@ -240,9 +237,10 @@
             . '</Border>'
             . '<ControlTemplate.Triggers>'
             . '<Trigger Property="IsMouseOver" Value="True">'
-            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource EditHoverBg}"/>'
+            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/>'
             . '<Setter Property="Foreground" Value="{DynamicResource TextMain}"/>'
             . '</Trigger>'
+            . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonPressBg}"/></Trigger>'
             . '</ControlTemplate.Triggers>'
             . '</ControlTemplate></Setter.Value></Setter></Style>'
         aiMsgBox := '<Style x:Key="RmtAiMsgBox" TargetType="RichTextBox">'
@@ -260,6 +258,9 @@
             . '<Setter Property="Cursor" Value="IBeam"/>'
             . '<Setter Property="Tag" Value="PassScroll"/>'
             . '</Style>'
+        activeTriggers := StrReplace(MacroDebugToolbar.ActiveTrigger(), "</Trigger>", '<Setter Property="Foreground" Value="{DynamicResource ActionText}"/></Trigger>')
+            . this._RmtBtnInteractionTriggers("Bd", "", "DebugToolbarOpen")
+            . this._RmtBtnInteractionTriggers("Bd", "", "RmtActionActive")
         toolBtn := '<Style x:Key="RmtFoldToolBtn" TargetType="Button">'
             . '<Setter Property="Width" Value="' h '"/><Setter Property="Height" Value="' h '"/><Setter Property="MinHeight" Value="' h '"/>'
             . '<Setter Property="FontSize" Value="14"/>'
@@ -273,16 +274,20 @@
             . '<Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4" Margin="0,0,0,1"' this._BorderSnap() '>'
             . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>'
             . '</Border></Grid>'
-            . '<ControlTemplate.Triggers>' this._RmtBtnInteractionTriggers("Bd") MacroDebugToolbar.ActiveTrigger() '</ControlTemplate.Triggers>'
+            . '<ControlTemplate.Triggers>' this._RmtBtnInteractionTriggers("Bd") activeTriggers '</ControlTemplate.Triggers>'
             . '</ControlTemplate></Setter.Value></Setter></Style>'
         primaryBtn := StrReplace(toolBtn, 'x:Key="RmtFoldToolBtn"', 'x:Key="RmtItemPrimaryBtn"')
         primaryBtn := StrReplace(primaryBtn, 'Width" Value="' h '"', 'Width" Value="48"')
         editBtn := StrReplace(toolBtn, 'x:Key="RmtFoldToolBtn"', 'x:Key="RmtItemEditBtn"')
         editBtn := StrReplace(editBtn, 'Width" Value="' h '"', 'Width" Value="64"')
-        ; 删除按钮专用：错误色前景，与新增/粘贴/分享等中性操作区分开。
-        ; 悬停底色同样走错误色相（DangerHoverBg），颜色由主题派生。
+        ; 删除按钮保持红底白字，悬停与按下使用主题错误色派生的深底。
         dangerBtn := StrReplace(toolBtn, 'x:Key="RmtFoldToolBtn"', 'x:Key="RmtFoldDangerBtn"')
-        dangerBtn := StrReplace(dangerBtn, '{DynamicResource TextMain}', '{DynamicResource ErrorColor}')
+        dangerBtn := StrReplace(dangerBtn, '{DynamicResource TextMain}', '#FFFFFFFF')
+        dangerBtn := StrReplace(dangerBtn, '{DynamicResource ControlBg}', '{DynamicResource ErrorColor}')
+        dangerBtn := StrReplace(dangerBtn, '{DynamicResource ControlBorder}', '{DynamicResource ErrorColor}')
+        dangerBtn := StrReplace(dangerBtn, this._RmtBtnInteractionTriggers("Bd") activeTriggers
+            , '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainDangerSolidHoverBg}"/></Trigger>'
+            . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainDangerSolidPressBg}"/></Trigger>')
         forbidBtn := '<Style x:Key="RmtFoldForbidBtn" TargetType="Button">'
             . '<Setter Property="Width" Value="' h '"/><Setter Property="Height" Value="' h '"/><Setter Property="MinHeight" Value="' h '"/>'
             . '<Setter Property="Padding" Value="0"/><Setter Property="Margin" Value="0,0,4,0"/>'
@@ -302,14 +307,14 @@
             . '<Condition Binding="{Binding FoldForbid}" Value="False"/>'
             . '<Condition Binding="{Binding RelativeSource={RelativeSource Self}, Path=IsMouseOver}" Value="True"/>'
             . '</MultiDataTrigger.Conditions>'
-            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource EditHoverBg}"/>'
+            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/>'
             . '<Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/>'
             . '</MultiDataTrigger>'
             . '<MultiDataTrigger><MultiDataTrigger.Conditions>'
             . '<Condition Binding="{Binding FoldForbid}" Value="False"/>'
             . '<Condition Binding="{Binding RelativeSource={RelativeSource Self}, Path=IsPressed}" Value="True"/>'
             . '</MultiDataTrigger.Conditions>'
-            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource BtnPressBg}"/>'
+            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonPressBg}"/>'
             . '<Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/>'
             . '</MultiDataTrigger>'
             . '<DataTrigger Binding="{Binding FoldForbid}" Value="True">'
@@ -321,14 +326,14 @@
             . '<Condition Binding="{Binding FoldForbid}" Value="True"/>'
             . '<Condition Binding="{Binding RelativeSource={RelativeSource Self}, Path=IsMouseOver}" Value="True"/>'
             . '</MultiDataTrigger.Conditions>'
-            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource ActionHoverBg}"/>'
+            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainActionHoverBg}"/>'
             . '<Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ActionHoverStroke}"/>'
             . '</MultiDataTrigger>'
             . '<MultiDataTrigger><MultiDataTrigger.Conditions>'
             . '<Condition Binding="{Binding FoldForbid}" Value="True"/>'
             . '<Condition Binding="{Binding RelativeSource={RelativeSource Self}, Path=IsPressed}" Value="True"/>'
             . '</MultiDataTrigger.Conditions>'
-            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource ActionPressBg}"/>'
+            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainActionPressBg}"/>'
             . '<Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ActionHoverStroke}"/>'
             . '</MultiDataTrigger>'
             . '</ControlTemplate.Triggers>'
@@ -407,10 +412,10 @@
             . '</Grid>'
             . '<ControlTemplate.Triggers>'
             . '<Trigger Property="IsMouseOver" Value="True">'
-            . '<Setter TargetName="Bd" Property="Fill" Value="{DynamicResource ControlBorder}"/>'
+            . '<Setter TargetName="Bd" Property="Fill" Value="{DynamicResource MainButtonHoverBg}"/>'
             . '<Setter TargetName="Bd" Property="Stroke" Value="{DynamicResource Accent}"/>'
             . '</Trigger>'
-            . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Fill" Value="{DynamicResource BtnPressBg}"/><Setter TargetName="Bd" Property="Stroke" Value="{DynamicResource Accent}"/></Trigger>'
+            . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Fill" Value="{DynamicResource MainButtonPressBg}"/><Setter TargetName="Bd" Property="Stroke" Value="{DynamicResource Accent}"/></Trigger>'
             . '</ControlTemplate.Triggers>'
             . '</ControlTemplate></Setter.Value></Setter></Style>'
         sideModeTab := '<Style x:Key="RmtSideModeTab" TargetType="Button">'
@@ -435,7 +440,7 @@
             . '<Ellipse x:Name="SelDot" Width="6" Height="6" Fill="{DynamicResource Accent}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-3,-1,-3" Visibility="Collapsed" IsHitTestVisible="False"/>'
             . '</Grid></Border></Grid>'
             . '<ControlTemplate.Triggers>'
-            . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource EditHoverBg}"/></Trigger>'
+            . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/></Trigger>'
             . '<Trigger Property="Tag" Value="first"><Setter TargetName="Bd" Property="CornerRadius" Value="4,0,0,4"/></Trigger>'
             . '<Trigger Property="Tag" Value="last"><Setter TargetName="Bd" Property="CornerRadius" Value="0,4,4,0"/></Trigger>'
             . '<Trigger Property="Tag" Value="sel-first"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource TabSelBg}"/><Setter TargetName="Bd" Property="CornerRadius" Value="4,0,0,4"/><Setter TargetName="SelDot" Property="Visibility" Value="Visible"/></Trigger>'
@@ -443,15 +448,16 @@
             . '<MultiTrigger><MultiTrigger.Conditions>'
             . '<Condition Property="IsMouseOver" Value="True"/><Condition Property="Tag" Value="sel-first"/>'
             . '</MultiTrigger.Conditions>'
-            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource TabSelBg}"/>'
+            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainSelectedHoverBg}"/>'
             . '<Setter TargetName="Bd" Property="CornerRadius" Value="4,0,0,4"/>'
             . '</MultiTrigger>'
             . '<MultiTrigger><MultiTrigger.Conditions>'
             . '<Condition Property="IsMouseOver" Value="True"/><Condition Property="Tag" Value="sel-last"/>'
             . '</MultiTrigger.Conditions>'
-            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource TabSelBg}"/>'
+            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainSelectedHoverBg}"/>'
             . '<Setter TargetName="Bd" Property="CornerRadius" Value="0,4,4,0"/>'
             . '</MultiTrigger>'
+            . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonPressBg}"/></Trigger>'
             . '</ControlTemplate.Triggers>'
             . '</ControlTemplate></Setter.Value></Setter></Style>'
         sideTreeItem := '<Style x:Key="RmtSideTreeItem" TargetType="ListBoxItem">'
@@ -468,7 +474,7 @@
             . '</Border>'
             . '<ControlTemplate.Triggers>'
             . '<Trigger Property="ItemsControl.AlternationIndex" Value="1"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource ListRowAltBg}"/></Trigger>'
-            . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource EditHoverBg}"/></Trigger>'
+            . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/></Trigger>'
             . '<Trigger Property="IsSelected" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource TabSelBg}"/></Trigger>'
             . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
         return fieldBox . chatBox . aiIconBtn . aiMsgBox . toolBtn . primaryBtn . editBtn . dangerBtn . forbidBtn . itemForbid . itemFieldBtn . itemCombo . aiRail . sideModeTab . sideTreeItem
@@ -508,10 +514,6 @@
         return this.HasOwnProp("aiAssistOpen") && this.aiAssistOpen
     }
 
-    _FoldGroupGap() {
-        return this._IsAiPanelOpen() ? this._AiPanelGapMin() : (8 + this._foldFrontShift)
-    }
-
     ; 宏行列宽：备注右缘对齐模块备注；触发键对齐「语音宏」左分割线；组间距统一用备注→触发键间距
     _ItemLayoutWide() {
         tabW := 80
@@ -536,23 +538,10 @@
             , "spacerCopy", spacerTK)
     }
 
-    _ItemLayout() {
-        L := this._ItemLayoutWide()
-        if (this._IsAiPanelOpen()) {
-            g := this._AiPanelGapMin()
-            L["spacerTK"] := g
-            L["spacerEdit"] := g
-            L["spacerCopy"] := g
-        }
-        return L
-    }
-
     _ItemInnerColDefs() {
         L := this._ItemLayoutWide()
         minG := this._AiPanelGapMin()
-        maxG := L["spacerTK"]
-        maxAttr := this._IsAiPanelOpen() ? ' MaxWidth="' maxG '"' : ""
-        sp := '<ColumnDefinition Width="100*" MinWidth="' minG '"' maxAttr '/>'
+        sp := '<ColumnDefinition Width="100*" MinWidth="' minG '"/>'
         return '<ColumnDefinition Width="' L["color"] '"/><ColumnDefinition Width="' L["seq"] '"/><ColumnDefinition Width="' L["remark"] '"/>'
             . sp . '<ColumnDefinition Width="' L["tk"] '"/><ColumnDefinition Width="' L["type"] '"/>'
             . sp . '<ColumnDefinition Width="' L["edit"] '"/><ColumnDefinition Width="' L["loop"] '"/><ColumnDefinition Width="' L["setting"] '"/>'

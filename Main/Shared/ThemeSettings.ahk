@@ -44,7 +44,7 @@ UiScaleSelectorXaml(name, value, width := 300, groupId := "", showToolTips := tr
     cell := Round(width / RMT_UiScalePresets.Length, 1)
     half := Round(cell / 2, 1)
     labels := Map(1, GetLang("小"), 3, GetLang("默认"), RMT_UiScalePresets.Length, GetLang("大"))
-    xaml := '<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Orientation="Horizontal">'
+    xaml := '<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Orientation="Horizontal" HorizontalAlignment="Left">'
         . '<Grid Name="' name '" Width="' width '" VerticalAlignment="Center">'
         . '<Grid.Resources><Style x:Key="RmtUiScaleTick" TargetType="RadioButton">'
         . '<Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>'

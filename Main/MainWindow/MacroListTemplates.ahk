@@ -2,17 +2,7 @@
     ; ============ Epic5 虚拟列表模板（注入 Window.Resources，VLTemplateSelector 按行类型取用） ============
     ; 复刻 _BuildItemRow / _BuildFoldTitleRow 列结构，字面值换 {Binding}，控件加 Tag 供容器级事件路由。
     _BuildVListTemplates() {
-        keep := this._IsAiPanelOpen()
-        this.aiAssistOpen := false
-        normal := this._BuildVListTemplateSet("")
-        this.aiAssistOpen := true
-        compact := this._BuildVListTemplateSet("C")
-        this.aiAssistOpen := keep
-        return normal . compact
-    }
-
-    _BuildVListTemplateSet(suf) {
-        row := '<DataTemplate x:Key="RmtMacroRow' suf '">'
+        row := '<DataTemplate x:Key="RmtMacroRow">'
             . this._BuildItemCardOpen()
             . '<Grid.ColumnDefinitions>' this._ItemInnerColDefs() '</Grid.ColumnDefinitions>'
             . this._BuildSeqNoXaml(true)
@@ -63,7 +53,7 @@
             . '</StackPanel>'
             . this._ItemCardClose() '</DataTemplate>'
         foldFs := this._ListFs()
-        fold := '<DataTemplate x:Key="RmtFoldHeader' suf '">'
+        fold := '<DataTemplate x:Key="RmtFoldHeader">'
             . this._BuildFoldCardBorderOpen()
             . '<StackPanel VerticalAlignment="Center" TextElement.FontSize="' foldFs '">'
             . '<StackPanel.Style><Style TargetType="StackPanel"><Setter Property="Opacity" Value="1"/>'
@@ -79,7 +69,7 @@
             . '<ComboBoxItem Content="' GetLang("按下") '"/><ComboBoxItem Content="' GetLang("松开") '"/><ComboBoxItem Content="' GetLang("松止") '"/><ComboBoxItem Content="' GetLang("开关") '"/><ComboBoxItem Content="' GetLang("长按") '"/><ComboBoxItem Content="' GetLang("双击") '"/>'
             . '</ComboBox>' this._BuildFoldPosBtnXaml(0, 0, true) '</StackPanel></Grid>'
             . '</StackPanel></Border></DataTemplate>'
-        return row . fold . (suf == "" ? this._BuildAddFoldTemplate() : "")
+        return row . fold . this._BuildAddFoldTemplate()
     }
 
     _BuildAddFoldTemplate() {
@@ -93,15 +83,15 @@
             . '<Rectangle Width="4" Height="24" Fill="{DynamicResource TextMain}" RadiusX="1.5" RadiusY="1.5"/>'
             . '</Grid></Grid>'
             . '<ControlTemplate.Triggers>'
-            . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Fill" Value="{DynamicResource ControlBorder}"/><Setter TargetName="Bd" Property="Stroke" Value="{DynamicResource Accent}"/></Trigger>'
-            . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Fill" Value="{DynamicResource BtnPressBg}"/><Setter TargetName="Bd" Property="Stroke" Value="{DynamicResource Accent}"/></Trigger>'
+            . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Fill" Value="{DynamicResource MainButtonHoverBg}"/><Setter TargetName="Bd" Property="Stroke" Value="{DynamicResource Accent}"/></Trigger>'
+            . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Fill" Value="{DynamicResource MainButtonPressBg}"/><Setter TargetName="Bd" Property="Stroke" Value="{DynamicResource Accent}"/></Trigger>'
             . '</ControlTemplate.Triggers></ControlTemplate></Button.Template></Button></Grid></DataTemplate>'
     }
 
     _BuildFoldIconBtn(tag, name, t, f, content, tip, vlMode, isIcon := true, last := false, danger := false) {
         margin := last ? "" : ' Margin="0,0,4,0"'
         font := isIcon ? ' FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14"' : ' FontSize="14"'
-        ; 删除类按钮用 RmtFoldDangerBtn：错误色前景，和新增/粘贴/分享区分开。
+        ; 删除类按钮统一使用红底白字的 RmtFoldDangerBtn。
         style := danger ? "RmtFoldDangerBtn" : "RmtFoldToolBtn"
         attrs := ' Style="{StaticResource ' style '}" Content="' content '" ToolTip="' tip '"' . font
         if (last)

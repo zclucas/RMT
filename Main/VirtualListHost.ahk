@@ -124,11 +124,6 @@ class VirtualListHost {
         this.RefreshRow(t, i)   ; 全行刷新（1 IPC），含颜色点；旧版仅刷色点，虚拟化下合并更省
     }
 
-    SetCompact(t, compact) {
-        this.EnsureEvents(t)
-        this._ui.Update("FoldList_" t, "VL_COMPACT", compact ? "1" : "0")
-    }
-
     FoldToggle(t, f, folded) {
         this._ui.Update("FoldList_" t, "VL_FOLD", "F" t "_" f US (folded ? "1" : "0"))
     }

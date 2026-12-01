@@ -1,6 +1,8 @@
 ###  编译OpenCV插件
 
-当前插件接口版本为 API 12。`FindScreenImageEx`、`FindWinImageEx` 通过独立的 `colorMatch`、`adaptive` 参数控制颜色匹配与自适应缩放。默认灰度匹配，相似度达到 95% 不再自动改为彩色。旧导出接口保留调用格式，固定灰度匹配。
+当前插件接口版本为 API 13。`FindScreenImageEx`、`FindWinImageEx` 通过独立的 `colorMatch`、`adaptive` 参数控制颜色匹配与自适应缩放。默认灰度匹配，相似度达到 95% 不再自动改为彩色。旧导出接口保留调用格式，固定灰度匹配。
+
+单结果搜图默认逐行从左到右、从上到下返回首个达到相似度且通过校验的位置；自适应缩放按各尺寸的合格位置统一比较。
 
 修改识别逻辑后需要同时重新编译并分发 `x64/RMT_OpenCV.dll` 和 `x86/RMT_OpenCV.dll`；已运行的软件需重启以加载新 DLL。
 

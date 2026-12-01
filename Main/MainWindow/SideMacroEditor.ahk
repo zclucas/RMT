@@ -86,6 +86,10 @@
     }
 
     _ApplySidePanelMode() {
+        this.ui.RunEditorRefresh(ObjBindMethod(this, "_ApplySidePanelModeCore"))
+    }
+
+    _ApplySidePanelModeCore() {
         isTree := this.sidePanelMode == "逻辑树"
         treeVis := isTree ? "Visible" : "Collapsed"
         aiVis := isTree ? "Collapsed" : "Visible"

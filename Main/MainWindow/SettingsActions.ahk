@@ -101,12 +101,13 @@
 
     _RefreshSettingDirtyState() {
         count := this.HasOwnProp("_settingDirty") && IsObject(this._settingDirty) ? this._settingDirty.Count : 0
-        try this.ui.Update("TxtSaveState", "Text", count ? Format(GetLang("待应用：{1} 页"), count) : "")
-        try this.ui.Update("TxtSaveState", "Visibility", count ? "Visible" : "Collapsed")
-        try this.ui.Update("SaveDirtyDot", "Visibility", count ? "Visible" : "Collapsed")
-        tip := count ? Format(GetLang("有 {1} 个设置页等待应用"), count) : GetLang("应用并保存待处理的设置")
-        try this.ui.Update("BtnSave", "ToolTip", tip)
-        this._RefreshRestartRequiredState()
+        updates := [
+            {ControlName: "TxtSaveState", PropertyName: "Text", Value: count ? Format(GetLang("待应用：{1} 页"), count) : ""},
+            {ControlName: "TxtSaveState", PropertyName: "Visibility", Value: count ? "Visible" : "Collapsed"},
+            {ControlName: "SaveDirtyDot", PropertyName: "Visibility", Value: count ? "Visible" : "Collapsed"},
+            {ControlName: "BtnSave", PropertyName: "ToolTip", Value: GetLang("所有修改应用并保存后才生效")}
+        ]
+        this._RefreshRestartRequiredState(updates)
     }
 
     _EnsureRestartBaseline() {
@@ -167,16 +168,18 @@
         this._RefreshRestartRequiredState()
     }
 
-    _RefreshRestartRequiredState() {
+    _RefreshRestartRequiredState(updates := unset) {
+        if (!IsSet(updates))
+            updates := []
         required := this.HasOwnProp("_restartRequired") && this._restartRequired
         count := this.HasOwnProp("_settingDirty") && IsObject(this._settingDirty) ? this._settingDirty.Count : 0
         ready := required && count == 0
-        try this.ui.Update("TxtRestartState", "Text", required ? GetLang("需重启") : "")
-        try this.ui.Update("TxtRestartState", "Visibility", required ? "Visible" : "Collapsed")
-        try this.ui.Update("BtnReload", "Visibility", ready ? "Collapsed" : "Visible")
-        try this.ui.Update("RestartReadyGrid", "Visibility", ready ? "Visible" : "Collapsed")
+        updates.Push({ControlName: "TxtRestartState", PropertyName: "Text", Value: required ? GetLang("需重启") : ""})
+        updates.Push({ControlName: "TxtRestartState", PropertyName: "Visibility", Value: required ? "Visible" : "Collapsed"})
+        updates.Push({ControlName: "BtnReload", PropertyName: "Visibility", Value: ready ? "Collapsed" : "Visible"})
+        updates.Push({ControlName: "RestartReadyGrid", PropertyName: "Visibility", Value: ready ? "Visible" : "Collapsed"})
         fields := this.HasOwnProp("_restartFields") && IsObject(this._restartFields) ? this._restartFields : Map()
-        try this.ui.Update("RestartBadge_CmbFont", "Visibility", fields.Has("CmbFont") ? "Visible" : "Collapsed")
+        updates.Push({ControlName: "RestartBadge_CmbFont", PropertyName: "Visibility", Value: fields.Has("CmbFont") ? "Visible" : "Collapsed"})
         hasTabs := fields.Has("Tabs")
         if (!hasTabs) {
             for name in fields {
@@ -186,7 +189,8 @@
                 }
             }
         }
-        try this.ui.Update("RestartBadge_Tabs", "Visibility", hasTabs ? "Visible" : "Collapsed")
+        updates.Push({ControlName: "RestartBadge_Tabs", PropertyName: "Visibility", Value: hasTabs ? "Visible" : "Collapsed"})
+        try this.ui.BatchUpdate(updates)
     }
 
     _InitSettingModuleSpecs() {
@@ -627,6 +631,9 @@
     _RenderSettingPalette() {
         if (!(MainSoftData.HasProp("ThemeColors") && IsObject(MainSoftData.ThemeColors)))
             return
+        ; 自定义选项保留当前颜色，预览也随取色或预设切换更新。
+        for i, key in this._ThemePreviewKeys()
+            try this.ui.Update("ThemeCustomPreview_" i, "Background", AppThemeUtil.ResolveColor(MainSoftData.ThemeColors, key))
         editable := (MainSoftData.AppTheme == "Custom")
         for i, entry in AppThemeUtil.BuildPalette(MainSoftData.ThemeColors) {
             try this.ui.Update("PaletteText_" i, "Text", entry.Color)

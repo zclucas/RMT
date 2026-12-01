@@ -773,6 +773,8 @@ class AppThemeUtil {
         dangerHoverBg := AppThemeUtil.WithAlpha(errorColor, "14")
         dangerPressBg := AppThemeUtil.WithAlpha(errorColor, "28")
         warnBadgeBg := AppThemeUtil.WithAlpha(warnColor, "18")
+        ; 小字号状态标签混入正文色，浅色主题下避免亮黄色文字难以辨认。
+        warnBadgeText := AppThemeUtil.BlendRgb(labelColor, warnColor, 0.55)
         ; 图标徽章底色：由主色（强调色）派生淡底，与输入框底色区分开。
         ; 用主色而不是 InputBg，是因为徽章属于「内容标识」而非「可输入区域」，
         ; 借用输入框底色会让两者在视觉上混同。
@@ -786,8 +788,10 @@ class AppThemeUtil {
         tabSelBg := AppThemeUtil.WithAlpha(progress, "80")
         btnPressBg := AppThemeUtil.AdjustRgbBrightness(editHoverBg, 0.90)
         actionPressBg := AppThemeUtil.AdjustRgbBrightness(actionHoverBg, 0.92)
-        ; 主界面主要轮廓描边：与「配置管理」按钮 hover 背景同色（ControlBorder / GroupStroke）
+        ; 主界面主要轮廓描边沿用主题分组描边。
         outlineStroke := groupStroke
+        mainButtonColors := AppThemeUtil.MainButtonColors(windowBg, progress, labelColor, actionBg, actionText, errorColor, warnColor, groupStroke)
+        mainButtonColors["MainNavSelectedHoverBg"] := AppThemeUtil.ButtonStateBg(editHoverBg, progress, labelColor, 0.28, 28)
 
         ; 合并为一次 BatchUpdate：~28 条资源逐条 Update 是 28 次同步 IPC 往返（拖慢开窗）
         if (ui.HasMethod("BatchUpdate")) {
@@ -835,6 +839,7 @@ class AppThemeUtil {
                 {ControlName: "Resource", PropertyName: "DangerHoverBg", Value: dangerHoverBg},
                 {ControlName: "Resource", PropertyName: "DangerPressBg", Value: dangerPressBg},
                 {ControlName: "Resource", PropertyName: "WarnBadgeBg", Value: warnBadgeBg},
+                {ControlName: "Resource", PropertyName: "WarnBadgeText", Value: warnBadgeText},
                 {ControlName: "Resource", PropertyName: "IconBadgeBg", Value: iconBadgeBg},
                 ; 下拉弹出层与输入框同色，避免浅色底 + 深色主题文字导致看不清
                 {ControlName: "Resource", PropertyName: "DropdownBg", Value: windowBg},
@@ -848,6 +853,8 @@ class AppThemeUtil {
                 {ControlName: "DragArea", PropertyName: "Background", Value: titleBg},
                 {ControlName: "Window", PropertyName: "Background", Value: windowBg}
             ]
+            for key, value in mainButtonColors
+                batch.Push({ControlName: "Resource", PropertyName: key, Value: value})
             if (!preserveUIPanelColors) {
                 batch.Push({ControlName: "Resource", PropertyName: "UIPanelBtnColor", Value: panelBtnColor})
                 batch.Push({ControlName: "Resource", PropertyName: "UIPanelBtnText", Value: panelBtnText})
@@ -913,7 +920,10 @@ class AppThemeUtil {
             try ui.Update("Resource", "DangerHoverBg", dangerHoverBg)
             try ui.Update("Resource", "DangerPressBg", dangerPressBg)
             try ui.Update("Resource", "WarnBadgeBg", warnBadgeBg)
+            try ui.Update("Resource", "WarnBadgeText", warnBadgeText)
             try ui.Update("Resource", "IconBadgeBg", iconBadgeBg)
+            for key, value in mainButtonColors
+                try ui.Update("Resource", key, value)
             ; 下拉弹出层与输入框同色，避免浅色底 + 深色主题文字导致看不清
             try ui.Update("Resource", "DropdownBg", windowBg)
             ; 列表斑马纹：取标题色 RGB，降低透明度，随主题变化
@@ -927,6 +937,48 @@ class AppThemeUtil {
             if (!isLayeredWin)
                 try ui.Update("Window", "Background", windowBg)
         }
+    }
+
+    ; 主界面按钮使用独立派生色，不改变输入框的悬停配色或增加主题配置槽位。
+    static MainButtonColors(bg, accent, text, action, actionText, danger, warning, track := "") {
+        if (track == "")
+            track := bg
+        strong := AppThemeUtil.RgbLuma(bg) < 140
+        actionContrast := AppThemeUtil.RgbLuma(actionText) >= 140 ? "#FF000000" : "#FFFFFFFF"
+        return Map(
+            "MainButtonHoverBg", AppThemeUtil.ButtonStateBg(bg, accent, text, strong ? 0.30 : 0.22, 28),
+            "MainButtonPressBg", AppThemeUtil.ButtonStateBg(bg, accent, text, strong ? 0.44 : 0.34, 45),
+            "MainSwitchHoverBg", AppThemeUtil.ButtonStateBg(track, accent, text, 0.30, 32),
+            "MainSwitchPressBg", AppThemeUtil.ButtonStateBg(track, accent, text, 0.44, 48),
+            "MainSelectedHoverBg", AppThemeUtil.ButtonStateBg(AppThemeUtil.BlendRgb(bg, accent, 0.50), accent, text, 0.22, 28),
+            "MainActionHoverBg", AppThemeUtil.BlendRgb(action, actionContrast, 0.20),
+            "MainActionPressBg", AppThemeUtil.BlendRgb(action, actionContrast, 0.34),
+            "MainDangerHoverBg", AppThemeUtil.ButtonStateBg(bg, danger, text, strong ? 0.30 : 0.20, 28),
+            "MainDangerPressBg", AppThemeUtil.ButtonStateBg(bg, danger, text, strong ? 0.44 : 0.32, 45),
+            "MainDangerText", AppThemeUtil.BlendRgb(text, danger, 0.45),
+            "MainDangerSolidHoverBg", AppThemeUtil.AdjustRgbBrightness(danger, 0.80),
+            "MainDangerSolidPressBg", AppThemeUtil.AdjustRgbBrightness(danger, 0.66),
+            "MainWarnHoverBg", AppThemeUtil.ButtonStateBg(bg, warning, text, strong ? 0.34 : 0.24, 28),
+            "MainWarnPressBg", AppThemeUtil.ButtonStateBg(bg, warning, text, strong ? 0.46 : 0.36, 45))
+    }
+
+    static ButtonStateBg(bg, accent, text, amount, minDelta) {
+        color := AppThemeUtil.BlendRgb(bg, accent, amount)
+        base := AppThemeUtil.NormalizeArgb(bg)
+        delta := 0
+        for start in [4, 6, 8]
+            delta := Max(delta, Abs(Integer("0x" SubStr(color, start, 2)) - Integer("0x" SubStr(base, start, 2))))
+        if (delta >= minDelta)
+            return color
+        contrast := AppThemeUtil.NormalizeArgb(text)
+        separation := 0
+        for start in [4, 6, 8]
+            separation := Max(separation, Abs(Integer("0x" SubStr(contrast, start, 2)) - Integer("0x" SubStr(base, start, 2))))
+        if (separation < minDelta * 2) {
+            contrast := AppThemeUtil.RgbLuma(bg) >= 128 ? "#FF000000" : "#FFFFFFFF"
+            separation := Max(128, separation)
+        }
+        return AppThemeUtil.BlendRgb(bg, contrast, Max(amount, (minDelta + 1) / separation))
     }
 
     ; 列表交替行背景：标题色半透明（不同主题呈现不同色调）

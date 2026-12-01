@@ -107,16 +107,25 @@ class MainWin {
         this._useVirtualBuilt := true
     }
 
-    ; 按钮 hover/按下交互片段（hover=EditHoverBg，按下=BtnPressBg）
-    _RmtBtnInteractionTriggers(bd := "Bd", line := "") {
+    ; 按钮 hover/按下交互片段（hover=MainButtonHoverBg，按下=MainButtonPressBg）
+    _RmtBtnInteractionTriggers(bd := "Bd", line := "", activeTag := "") {
+        if (activeTag != "") {
+            result := ""
+            for state, resource in Map("IsMouseOver", "MainActionHoverBg", "IsPressed", "MainActionPressBg") {
+                result .= '<MultiTrigger><MultiTrigger.Conditions><Condition Property="Tag" Value="' activeTag '"/><Condition Property="' state '" Value="True"/></MultiTrigger.Conditions>'
+                    . '<Setter TargetName="' bd '" Property="Background" Value="{DynamicResource ' resource '}"/>'
+                    . '<Setter Property="Foreground" Value="{DynamicResource ActionText}"/></MultiTrigger>'
+            }
+            return result
+        }
         hoverLine := line != "" ? '<Setter TargetName="' line '" Property="Fill" Value="{DynamicResource Accent}"/>' : ""
         return '<Trigger Property="IsMouseOver" Value="True">'
-            . '<Setter TargetName="' bd '" Property="Background" Value="{DynamicResource EditHoverBg}"/>'
+            . '<Setter TargetName="' bd '" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/>'
             . '<Setter TargetName="' bd '" Property="BorderBrush" Value="{DynamicResource Accent}"/>'
             . hoverLine
             . '</Trigger>'
             . '<Trigger Property="IsPressed" Value="True">'
-            . '<Setter TargetName="' bd '" Property="Background" Value="{DynamicResource BtnPressBg}"/>'
+            . '<Setter TargetName="' bd '" Property="Background" Value="{DynamicResource MainButtonPressBg}"/>'
             . '<Setter TargetName="' bd '" Property="BorderBrush" Value="{DynamicResource Accent}"/>'
             . hoverLine
             . '</Trigger>'
@@ -157,11 +166,13 @@ class MainWin {
         tb.Cols("*", "Auto")
         drag := tb.Add("Border").Grid_Column(0).Background("{DynamicResource TitleBarColor}").Name("DragArea")
         dragInner := drag.Add("Grid")
-        ; 标题左侧软件图标（rabit.png 带透明通道，作标题栏小图标；Grid 内需左对齐，否则会居中）
-        dragInner.Add("Image").Name("TitleIcon").Width(20).Height(20).Margin("14,0,10,0").HorizontalAlignment("Left").VerticalAlignment("Center").Source(StrReplace(A_WorkingDir "\Images\Soft\rabit.png", "\", "/"))
-        dragInner.Add("TextBlock").Text(title).Foreground("{DynamicResource TitleBarForeground}").FontSize(XAMLHost.TitleFontSize()).FontWeight("Bold").VerticalAlignment("Center").Margin("44,0,0,0").Padding("0")
+        ; 标题栏直接使用软件默认 rabit.ico；Grid 内需左对齐，否则会居中。
+        dragInner.Add("Image").Name("TitleIcon").Width(20).Height(20).Margin("14,0,10,0").HorizontalAlignment("Left").VerticalAlignment("Center").Source(StrReplace(GetMacroUiIconPath(), "\", "/"))
+        titleInfo := dragInner.Add("StackPanel").Orientation("Horizontal").HorizontalAlignment("Left").VerticalAlignment("Center").Margin("44,0,0,0")
+        titleInfo.Add("TextBlock").Text(title).Foreground("{DynamicResource TitleBarForeground}").FontSize(XAMLHost.TitleFontSize()).FontWeight("Bold").VerticalAlignment("Center").Padding("0")
+        this._BuildGlobalStateBadge(titleInfo)
         btnGroup := tb.Add("StackPanel").Grid_Column(1).Orientation("Horizontal").VerticalAlignment("Stretch")
-        chromeFlat := '<Style TargetType="Button"><Setter Property="VerticalAlignment" Value="Stretch"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="border" Background="{TemplateBinding Background}" CornerRadius="0" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="border" Property="Background" Value="{DynamicResource EditHoverBg}"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="border" Property="Background" Value="{DynamicResource BtnPressBg}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
+        chromeFlat := '<Style TargetType="Button"><Setter Property="VerticalAlignment" Value="Stretch"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="border" Background="{TemplateBinding Background}" CornerRadius="0" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="border" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="border" Property="Background" Value="{DynamicResource MainButtonPressBg}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
         minBtn := btnGroup.Add("Button").Name("BtnMinimize").Style("{StaticResource TitleBarCloseButton}").WindowChrome_IsHitTestVisibleInChrome("True").Width(46).Height(titleHeight).MinHeight(titleHeight).Padding("0").VerticalAlignment("Stretch").Background("Transparent").Foreground("{DynamicResource TitleBarForeground}").BorderThickness(0)
         minBtn.InjectResources(chromeFlat)
         minBtn.Add("TextBlock").Text(Chr(0xE921)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(XAMLHost.TitleFontSize()).VerticalAlignment("Center").HorizontalAlignment("Center")
@@ -189,25 +200,25 @@ class MainWin {
         opsTitle := globalOps.Add("Viewbox").StretchDirection("DownOnly").HorizontalAlignment("Left").VerticalAlignment("Center")
         opsTitle.Add("TextBlock").Text(GetLang("全局操作")).FontWeight("Bold").FontSize(11).Opacity("0.7").VerticalAlignment("Center").HorizontalAlignment("Left")
         globalOps.Add("Button").Grid_Column(1).Name("BtnToggleHotkeyHint").Content(Chr(0xE70D)).Width(24).Height(24).MinHeight(24).Margin("0,0,2,0").HorizontalAlignment("Right").VerticalAlignment("Center").FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(10).Style("{StaticResource RmtIconBtn}")
-        ; 休眠按钮：激活（休眠中）时切换为主题 Action 色背景 + 右上角白点
-        suspendGrid := leftTop.Add("Grid").Margin("2,0,0,0")
-        sidebarButton := suspendGrid.Add("Button").Name("BtnSuspend").Height(32).MinHeight(32).Style("{StaticResource RmtSidebarBtn}")
+        ; 唤醒以亮黄色实底呼应太阳图标。
+        suspendGrid := leftTop.Add("Grid").Height(32).Margin("2,0,0,0")
+        sidebarButton := suspendGrid.Add("Button").Name("BtnSuspend").Height(32).MinHeight(32).Style("{StaticResource RmtSidebarBtn}").ToolTip(GetLang("终止所有宏，不再触发任何宏"))
         this._AddSidebarButtonContent(sidebarButton, GetLang("休眠"), 0xE708)
         susGridAct := suspendGrid.Add("Grid").Name("SuspendActiveGrid").Visibility("Collapsed")
-        sidebarButton := susGridAct.Add("Button").Name("BtnSuspendActive").Height(32).MinHeight(32).Style("{StaticResource StateBtnActive}")
-        this._AddSidebarButtonContent(sidebarButton, GetLang("休眠"), 0xE708)
-        susGridAct.Add("Ellipse").Name("SuspendDot").Width(8).Height(8).Fill("#FFFFFFFF").HorizontalAlignment("Right").VerticalAlignment("Top").Margin("0,4,4,0").IsHitTestVisible("False")
+        sidebarButton := susGridAct.Add("Button").Name("BtnSuspendActive").Height(32).MinHeight(32).Style("{StaticResource WakeBtnActive}").ToolTip(GetLang("唤醒软件，恢复宏触发"))
+        this._AddSidebarButtonContent(sidebarButton, GetLang("唤醒"), 0xE706)
+        susGridAct.Add("Ellipse").Name("SuspendDot").Width(8).Height(8).Fill("#FFAD7F15").HorizontalAlignment("Right").VerticalAlignment("Top").Margin("0,4,4,0").IsHitTestVisible("False")
         leftTop.Add("TextBlock").Name("TxtSuspendKey").Text(FormatHotkeyDisplay(MainSoftData.SuspendHotkey)).Opacity("0.6").FontSize(11).Margin("0,0,6,0").HorizontalAlignment("Right").TextAlignment("Right")
-        ; 暂停按钮：激活（暂停中）时切换为主题 Action 色背景 + 右上角白点
-        pauseGrid := leftTop.Add("Grid").Margin("2,8,0,0")
-        sidebarButton := pauseGrid.Add("Button").Name("BtnPause").Height(32).MinHeight(32).Style("{StaticResource RmtSidebarBtn}")
+        ; 暂停后显示亮绿色实底的继续入口。
+        pauseGrid := leftTop.Add("Grid").Height(32).Margin("2,8,0,0")
+        sidebarButton := pauseGrid.Add("Button").Name("BtnPause").Height(32).MinHeight(32).Style("{StaticResource RmtSidebarBtn}").ToolTip(GetLang("暂停所有宏"))
         this._AddSidebarButtonContent(sidebarButton, GetLang("暂停"), 0xE769)
         pauGridAct := pauseGrid.Add("Grid").Name("PauseActiveGrid").Visibility("Collapsed")
-        sidebarButton := pauGridAct.Add("Button").Name("BtnPauseActive").Height(32).MinHeight(32).Style("{StaticResource StateBtnActive}")
-        this._AddSidebarButtonContent(sidebarButton, GetLang("暂停"), 0xE769)
-        pauGridAct.Add("Ellipse").Name("PauseDot").Width(8).Height(8).Fill("#FFFFFFFF").HorizontalAlignment("Right").VerticalAlignment("Top").Margin("0,4,4,0").IsHitTestVisible("False")
+        sidebarButton := pauGridAct.Add("Button").Name("BtnPauseActive").Height(32).MinHeight(32).Style("{StaticResource StateBtnActive}").ToolTip(GetLang("继续运行所有已暂停的宏"))
+        this._AddSidebarButtonContent(sidebarButton, GetLang("继续"), 0xE768)
+        pauGridAct.Add("Ellipse").Name("PauseDot").Width(8).Height(8).Fill("#FF458A36").HorizontalAlignment("Right").VerticalAlignment("Top").Margin("0,4,4,0").IsHitTestVisible("False")
         leftTop.Add("TextBlock").Name("TxtPauseKey").Text(FormatHotkeyDisplay(MainSoftData.PauseHotkey)).Opacity("0.6").FontSize(11).Margin("0,0,6,0").HorizontalAlignment("Right").TextAlignment("Right")
-        sidebarButton := leftTop.Add("Button").Name("BtnKill").Height(32).MinHeight(32).Margin("0,8,0,0").Style("{StaticResource RmtDangerBtn}")
+        sidebarButton := leftTop.Add("Button").Name("BtnKill").Height(32).MinHeight(32).Margin("0,8,0,0").Style("{StaticResource RmtDangerBtn}").ToolTip(GetLang("终止所有正在运行的宏"))
         this._AddSidebarButtonContent(sidebarButton, GetLang("终止"), 0xE71A)
         leftTop.Add("TextBlock").Name("TxtKillKey").Text(FormatHotkeyDisplay(MainSoftData.KillMacroHotkey)).Opacity("0.65").FontSize(11).Margin("0,0,6,0").HorizontalAlignment("Right").TextAlignment("Right").Foreground("{DynamicResource ErrorColor}")
 
@@ -225,15 +236,15 @@ class MainWin {
         sidebarButton := restartReadyGrid.Add("Button").Name("BtnReloadReady").Height(32).MinHeight(32).Style("{StaticResource RmtRestartReadyBtn}")
         this._AddSidebarButtonContent(sidebarButton, GetLang("重启"), 0xE777)
         ; 开发入口、文档和应用按钮同样在底部。
-        sidebarButton := leftBottom.Add("Button").Name("BtnHelp").Height(32).MinHeight(32).Margin("0,0,0,4").Style("{StaticResource RmtSidebarBtn}")
+        sidebarButton := leftBottom.Add("Button").Name("BtnHelp").Height(32).MinHeight(32).Margin("0,0,0,4").Style("{StaticResource RmtSidebarBtn}").ToolTip(GetLang("打开 RMT 使用文档"))
         this._AddSidebarButtonContent(sidebarButton, GetLang("文档"), 0xE8A5)
         ; 待应用提示：用主题主文字色。Accent 在暗色主题下压深底发暗，读不清。
         leftBottom.Add("TextBlock").Name("TxtSaveState").Text("").Visibility("Collapsed")
             .FontSize(10).Foreground("{DynamicResource TextMain}").Opacity("0.75").Margin("2,0,2,3")
             .HorizontalAlignment("Center").TextAlignment("Center")
         saveGrid := leftBottom.Add("Grid").Height(36)
-        sidebarButton := saveGrid.Add("Button").Name("BtnSave").Height(36).MinHeight(36).Margin("0").FontWeight("Bold").ToolTip(GetLang("应用并保存待处理的设置"))
-        this._AddSidebarButtonContent(sidebarButton, GetLang("应用"), 0xE74E)
+        sidebarButton := saveGrid.Add("Button").Name("BtnSave").Height(36).MinHeight(36).Margin("0").FontWeight("Bold").ToolTip(GetLang("所有修改应用并保存后才生效"))
+        this._AddSidebarButtonContent(sidebarButton, GetLang("应用并保存"), 0xE74E)
         saveGrid.Add("Ellipse").Name("SaveDirtyDot").Width(8).Height(8).Fill("{DynamicResource Accent}")
             .HorizontalAlignment("Right").VerticalAlignment("Top").Margin("0,4,4,0")
             .Visibility("Collapsed").IsHitTestVisible("False")
@@ -346,12 +357,11 @@ class MainWin {
             . '<Grid><WrapPanel Orientation="Horizontal" IsItemsHost="True"/></Grid></Border>'
             . '<Border Grid.Row="1" Background="Transparent"><ContentPresenter ContentSource="SelectedContent"/></Border>'
             . '</Grid></ControlTemplate></Setter.Value></Setter></Style>'
-        ; 休眠/暂停激活态按钮样式：跟随主题 Action 色（各主题自动适配），悬停/按下用主题 ActionHover 色，
-        ; 不走默认 Button 模板（默认模板悬停会把背景刷成半透明白，导致激活态「无底、白字」看不清）
+        ; 继续使用亮绿底，唤醒复用交互模板并使用亮黄底。
         stateBtnStyle := '<Style x:Key="StateBtnActive" TargetType="Button">'
-            . '<Setter Property="Foreground" Value="{DynamicResource ActionText}"/>'
-            . '<Setter Property="Background" Value="{DynamicResource ActionBg}"/>'
-            . '<Setter Property="BorderBrush" Value="{DynamicResource ActionStroke}"/>'
+            . '<Setter Property="Foreground" Value="#FF234B20"/>'
+            . '<Setter Property="Background" Value="#FFD7F4C2"/>'
+            . '<Setter Property="BorderBrush" Value="#FF83B866"/>'
             . '<Setter Property="BorderThickness" Value="1.5"/>'
             . '<Setter Property="Padding" Value="10,0"/>'
             . '<Setter Property="HorizontalContentAlignment" Value="Center"/>'
@@ -360,20 +370,20 @@ class MainWin {
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
             . '<Border x:Name="Border" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{DynamicResource ControlRadius}" Padding="{TemplateBinding Padding}"' this._BorderSnap() '>'
             . '<ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" Margin="0"/>'
-            . '</Border>'
-            . '<ControlTemplate.Triggers>'
-            . '<Trigger Property="IsMouseOver" Value="True">'
-            . '<Setter TargetName="Border" Property="Background" Value="{DynamicResource ActionHoverBg}"/>'
-            . '<Setter TargetName="Border" Property="BorderBrush" Value="{DynamicResource ActionHoverStroke}"/>'
-            . '</Trigger>'
-            . '<Trigger Property="IsPressed" Value="True">'
-            . '<Setter TargetName="Border" Property="Background" Value="{DynamicResource ActionPressBg}"/>'
-            . '<Setter TargetName="Border" Property="BorderBrush" Value="{DynamicResource ActionHoverStroke}"/>'
-            . '</Trigger>'
-            . '</ControlTemplate.Triggers>'
-            . '</ControlTemplate></Setter.Value></Setter>'
-            . '</Style>'
-        ; 主窗口默认按钮：hover=EditHoverBg，按下=BtnPressBg
+            . '</Border></ControlTemplate></Setter.Value></Setter>'
+            . '<Style.Triggers>'
+            . '<Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#FFB5E58F"/><Setter Property="BorderBrush" Value="#FF5C9F36"/></Trigger>'
+            . '<Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="#FF98D169"/><Setter Property="BorderBrush" Value="#FF4F8B2E"/></Trigger>'
+            . '</Style.Triggers></Style>'
+            . '<Style x:Key="WakeBtnActive" TargetType="Button" BasedOn="{StaticResource StateBtnActive}">'
+            . '<Setter Property="Foreground" Value="#FF604500"/>'
+            . '<Setter Property="Background" Value="#FFFFE7A3"/>'
+            . '<Setter Property="BorderBrush" Value="#FFD5AB45"/>'
+            . '<Style.Triggers>'
+            . '<Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#FFFFD56A"/><Setter Property="BorderBrush" Value="#FFBA8A1C"/></Trigger>'
+            . '<Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="#FFF6C246"/><Setter Property="BorderBrush" Value="#FFA67510"/></Trigger>'
+            . '</Style.Triggers></Style>'
+        ; 主窗口默认按钮：hover=MainButtonHoverBg，按下=MainButtonPressBg
         defaultBtnStyle := '<Style TargetType="Button">'
             . '<Setter Property="Foreground" Value="{DynamicResource TextMain}"/>'
             . '<Setter Property="Background" Value="{DynamicResource ControlBg}"/>'
@@ -390,28 +400,32 @@ class MainWin {
             . '<ControlTemplate.Triggers>' this._RmtBtnInteractionTriggers("Bd") '</ControlTemplate.Triggers>'
             . '</ControlTemplate></Setter.Value></Setter>'
             . '</Style>'
+        primaryActionBtnStyle := StrReplace(defaultBtnStyle, '<Style TargetType="Button">', '<Style x:Key="RmtPrimaryActionBtn" TargetType="Button">')
+        primaryActionBtnStyle := StrReplace(primaryActionBtnStyle, "MainButtonHoverBg", "MainActionHoverBg")
+        primaryActionBtnStyle := StrReplace(primaryActionBtnStyle, "MainButtonPressBg", "MainActionPressBg")
+        this._mainPrimaryActionStyle := primaryActionBtnStyle  ; 动态工具页需在独立 XAML 资源区声明该样式。
         ; 侧栏按钮别名（与默认按钮交互一致，便于显式引用）
         sidebarBtnStyle := '<Style x:Key="RmtSidebarBtn" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"/>'
         ; 危险操作保持与普通侧栏按钮相同尺寸，但用主题错误色区分，避免误触。
-        ; 悬停/按下的底色用半透明黑，与错误色叠出不抢眼的浅红，且随主题错误色变化。
+        ; 悬停/按下由主题错误色与窗口底色混合，保持明显反馈。
         dangerBtnStyle := '<Style x:Key="RmtDangerBtn" TargetType="Button">'
             . '<Setter Property="Foreground" Value="{DynamicResource ErrorColor}"/><Setter Property="Background" Value="Transparent"/>'
             . '<Setter Property="BorderBrush" Value="{DynamicResource ErrorColor}"/><Setter Property="BorderThickness" Value="1.5"/>'
             . '<Setter Property="Padding" Value="10,0"/><Setter Property="HorizontalContentAlignment" Value="Center"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Cursor" Value="Hand"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{DynamicResource ControlRadius}" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/></Border><ControlTemplate.Triggers>'
-            . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource DangerHoverBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ErrorColor}"/></Trigger>'
-            . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource DangerPressBg}"/></Trigger>'
+            . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainDangerHoverBg}"/><Setter Property="Foreground" Value="{DynamicResource MainDangerText}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ErrorColor}"/></Trigger>'
+            . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainDangerPressBg}"/></Trigger>'
             . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
         ; 已应用但仍需重启：用警告色描边强调重启入口，不使用危险操作的错误色语义。
         restartReadyBtnStyle := '<Style x:Key="RmtRestartReadyBtn" TargetType="Button">'
-            . '<Setter Property="Foreground" Value="{DynamicResource WarnColor}"/><Setter Property="Background" Value="#18000000"/>'
+            . '<Setter Property="Foreground" Value="{DynamicResource WarnBadgeText}"/><Setter Property="Background" Value="#18000000"/>'
             . '<Setter Property="BorderBrush" Value="{DynamicResource WarnColor}"/><Setter Property="BorderThickness" Value="1.5"/>'
             . '<Setter Property="Padding" Value="10,0"/><Setter Property="HorizontalContentAlignment" Value="Center"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Cursor" Value="Hand"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{DynamicResource ControlRadius}" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/></Border><ControlTemplate.Triggers>'
-            . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#26000000"/></Trigger>'
-            . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="#3A000000"/></Trigger>'
+            . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainWarnHoverBg}"/></Trigger>'
+            . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainWarnPressBg}"/></Trigger>'
             . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
-        ; 图标按钮：透明底 + EditHoverBg 悬停 / BtnPressBg 按下
+        ; 图标按钮：透明底 + 主题派生悬停色 / 按下色
         iconBtnStyle := '<Style x:Key="RmtIconBtn" TargetType="Button">'
             . '<Setter Property="Background" Value="Transparent"/>'
             . '<Setter Property="BorderBrush" Value="Transparent"/>'
@@ -424,8 +438,8 @@ class MainWin {
             . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>'
             . '</Border>'
             . '<ControlTemplate.Triggers>'
-            . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource EditHoverBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>'
-            . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource BtnPressBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>'
+            . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>'
+            . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonPressBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>'
             . '</ControlTemplate.Triggers>'
             . '</ControlTemplate></Setter.Value></Setter>'
             . '</Style>'
@@ -454,7 +468,7 @@ class MainWin {
             . '<Condition Property="IsMouseOver" Value="True"/>'
             . '<Condition Property="IsSelected" Value="False"/>'
             . '</MultiTrigger.Conditions>'
-            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource EditHoverBg}"/>'
+            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/>'
             . '<Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/>'
             . '</MultiTrigger>'
             . '<Trigger Property="IsSelected" Value="True">'
@@ -499,7 +513,7 @@ class MainWin {
         this._itemToolbarShift := 200
         ; 宏页签无触发键/触发类型：相对原「宏编辑器」列左移，并与模块前台保持固定间距
         this._subMacroEditShift := 210
-        resStr := tabStyle . tabItemStyle . tabSelBgRes . stateBtnStyle . defaultBtnStyle . sidebarBtnStyle . dangerBtnStyle . restartReadyBtnStyle . iconBtnStyle . foldRowStyles . this._BuildVListTemplates()
+        resStr := tabStyle . tabItemStyle . tabSelBgRes . stateBtnStyle . defaultBtnStyle . primaryActionBtnStyle . sidebarBtnStyle . dangerBtnStyle . restartReadyBtnStyle . iconBtnStyle . foldRowStyles . this._BuildVListTemplates()
         ; 按需注入 AI 侧栏时作为解析上下文的资源副本（见 _EnsureAiPanel）。
         ; 剔除画刷/字号标量：这些键在 Window.Resources 里已被主题与字体设置覆盖，
         ; 包装 Grid 若带着这里的静态默认值，会遮蔽主题值（注入面板配色退回未主题化的旧色）
@@ -804,8 +818,6 @@ class MainWin {
         } else {
             this.RefreshSideTree(idx)
         }
-        if (IsObject(this._vl) && this._useVirtual.Has(idx))
-            this._vl.SetCompact(idx, this.aiAssistOpen)
         if (this.aiAssistOpen) {
             this._EnsureAiSeeded(idx)
         }
@@ -830,6 +842,41 @@ class MainWin {
         label.Add("TextBlock").SetMarkup("Text", "{Binding}").VerticalAlignment("Center")
     }
 
+    _BuildGlobalStateBadge(parent) {
+        badge := parent.Add("Border").Name("GlobalStateBadge").Visibility("Collapsed")
+            .WindowChrome_IsHitTestVisibleInChrome("True")
+            .Background("{DynamicResource WarnBadgeBg}").BorderBrush("{DynamicResource WarnColor}")
+            .BorderThickness("1").CornerRadius("4").Padding("7,2").Margin("10,0,0,0").VerticalAlignment("Center")
+        content := badge.Add("StackPanel").Orientation("Horizontal")
+        content.Add("TextBlock").Name("GlobalStateGlyph").Tag("RmtTitleStatus").FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets")
+            .Foreground("{DynamicResource WarnBadgeText}").FontSize(12).Margin("0,0,5,0").VerticalAlignment("Center")
+        content.Add("TextBlock").Name("TxtGlobalState").Tag("RmtTitleStatus").Foreground("{DynamicResource WarnBadgeText}")
+            .FontSize(12).VerticalAlignment("Center")
+    }
+
+    RefreshGlobalState() {
+        if (!IsObject(this.ui) || this.closed)
+            return
+        state := GetMacroUiState()
+        sleeping := state == "sleep"
+        paused := state == "pause"
+        label := sleeping ? GetLang("休眠中") : (paused ? GetLang("暂停中") : "")
+        tip := sleeping ? GetLang("点击左侧唤醒")
+            : (paused ? GetLang("点击左侧继续执行宏") : "")
+        titleIcon := StrReplace(GetMacroUiIconPath(state), "\", "/")
+        try this.ui.BatchUpdate([
+            {ControlName: "TitleIcon", PropertyName: "Source", Value: titleIcon},
+            {ControlName: "GlobalStateBadge", PropertyName: "Visibility", Value: (sleeping || paused) ? "Visible" : "Collapsed"},
+            {ControlName: "GlobalStateBadge", PropertyName: "ToolTip", Value: tip},
+            {ControlName: "GlobalStateBadge", PropertyName: "BorderBrush", Value: sleeping ? "#FF8A8A8A" : "{DynamicResource WarnColor}"},
+            {ControlName: "GlobalStateBadge", PropertyName: "Background", Value: sleeping ? "#18808080" : "{DynamicResource WarnBadgeBg}"},
+            {ControlName: "GlobalStateGlyph", PropertyName: "Foreground", Value: sleeping ? "{DynamicResource TextSub}" : "{DynamicResource WarnBadgeText}"},
+            {ControlName: "TxtGlobalState", PropertyName: "Foreground", Value: sleeping ? "{DynamicResource TextSub}" : "{DynamicResource WarnBadgeText}"},
+            {ControlName: "GlobalStateGlyph", PropertyName: "Text", Value: Chr(sleeping ? 0xE708 : 0xE769)},
+            {ControlName: "TxtGlobalState", PropertyName: "Text", Value: label}
+        ])
+    }
+
     _AddSidebarButtonContent(button, label, glyph) {
         fit := button.Add("Viewbox").StretchDirection("DownOnly")
         content := fit.Add("StackPanel").Orientation("Horizontal")
@@ -840,11 +887,12 @@ class MainWin {
 
     LoadLeftBarValues() {
         this.ui.Update("TxtCurSetting", "Text", MySoftData.CurSettingName == "RMT默认配置" ? GetLang("RMT默认配置") : MySoftData.CurSettingName)
-        ; 休眠/暂停按钮状态：普通态 ↔ 激活态（蓝色背景+红点）；BindUtil 通过 UIControls.*Toggle.Value 写入状态
+        ; 休眠/暂停按钮按状态切换恢复入口；BindUtil 通过 UIControls.*Toggle.Value 写入状态。
         UIControls.SuspendToggle := StateBtnAdapter("BtnSuspend", "SuspendActiveGrid", this.ui)
         UIControls.PauseToggle := StateBtnAdapter("BtnPause", "PauseActiveGrid", this.ui)
         UIControls.SuspendToggle.Value := MainSoftData.IsSuspend
         UIControls.PauseToggle.Value := MainSoftData.IsPause
+        this.RefreshGlobalState()
         this._RefreshRestartRequiredState()
     }
 
@@ -854,10 +902,12 @@ class MainWin {
             this._showHotkeyHint := true
         this._showHotkeyHint := !this._showHotkeyHint
         vis := this._showHotkeyHint ? "Visible" : "Collapsed"
-        this.ui.Update("TxtSuspendKey", "Visibility", vis)
-        this.ui.Update("TxtPauseKey", "Visibility", vis)
-        this.ui.Update("TxtKillKey", "Visibility", vis)
-        this.ui.Update("BtnToggleHotkeyHint", "Content", this._showHotkeyHint ? Chr(0xE70D) : Chr(0xE76C))
+        this.ui.BatchUpdate([
+            {ControlName: "TxtSuspendKey", PropertyName: "Visibility", Value: vis},
+            {ControlName: "TxtPauseKey", PropertyName: "Visibility", Value: vis},
+            {ControlName: "TxtKillKey", PropertyName: "Visibility", Value: vis},
+            {ControlName: "BtnToggleHotkeyHint", PropertyName: "Content", Value: this._showHotkeyHint ? Chr(0xE70D) : Chr(0xE76C)}
+        ])
     }
 #Include MainWindow\StatusBar.ahk
 #Include MainWindow\SidePanelLayout.ahk

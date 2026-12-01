@@ -579,15 +579,15 @@ SelfCheckMissingFiles() {
             optionalFiles.Push({path: "Plugins\Translate\x64\ggml-cpu-" cpuVariant ".dll", entry: "ggml-cpu-" cpuVariant ".dll", bundle: "Translate.zip"})
     }
 
-    icoFileList := ["Wait.png", "BGKey.png", "IcoRunning.ico", "Joy.png", "DeltaMove.png", "KeyListen.png", "JoyListen.png", "SearchCombo.png", "Excel.png", "Time.png", "WaitConfirm.png", "RunPro.png",
+    icoFileList := ["Wait.png", "BGKey.png", "rabitRunning.ico", "Joy.png", "DeltaMove.png", "KeyListen.png", "JoyListen.png", "SearchCombo.png", "Excel.png", "Time.png", "WaitConfirm.png", "RunPro.png",
         "Arr.png", "Condition.png", "Control.png", "FlowJump.png", "Extract.png", "False.png",
-        "HttpRequest.png", "Browser.png", "AiDecision.png", "FileIO.png", "IcoPause.ico", "If.png", "IfPro.png",
+        "HttpRequest.png", "Browser.png", "AiDecision.png", "FileIO.png", "rabitSleep.ico", "rabitPause.ico", "If.png", "IfPro.png",
         "Input.png", "Key.png", "Loop.png",
         "LoopBody.png", "LoopCount.png", "Mouse.png", "Move.png", "MovePro.png",
         "Operation.png", "Output.png", "Prompt.png", "Run.png", "Search.png",
         "SearchPro.png", "SearchAll.png", "MacroAction.png", "TextOps.png", "True.png",
         "Var.png", "WeiXin.png", "WindowManage.png", "WindowAdjustGear32.png", "ControlInfo.png", "ControlOperation.png", "ProcessManage.png",
-        "ZhiFuBao.png", "AiFaDian.png", "Stripe2.png", "Stripe5.png", "rabit.ico", "rabit.png", "Comment.png", "ScreenShot.png"]
+        "ZhiFuBao.png", "AiFaDian.png", "Stripe2.png", "Stripe5.png", "rabit.ico", "RmtCommand.png", "Comment.png", "ScreenShot.png"]
 
     for name in icoFileList
         criticalFiles.Push({path: "Images\Soft\" name, entry: name, bundle: "ico.zip"})

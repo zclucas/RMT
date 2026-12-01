@@ -1488,12 +1488,18 @@ class XAMLHost {
             tag := m[0]
             out .= SubStr(mid, pos, m.Pos[0] - pos)
             kind := m[1]
+            ; 状态徽章使用自身字号和图标间距，不套用主标题的粗体与图标归零规则。
+            if (kind = "TextBlock" && InStr(tag, 'Tag="RmtTitleStatus"')) {
+                out .= tag
+                pos := m.Pos[0] + m.Len[0]
+                continue
+            }
             if (kind = "StackPanel") {
                 if (InStr(tag, 'Orientation="Horizontal"') && InStr(tag, 'HorizontalAlignment="Right"')) {
                     if (InStr(tag, "VerticalAlignment="))
                         tag := RegExReplace(tag, '\bVerticalAlignment="[^"]*"', 'VerticalAlignment="Stretch"')
                     else
-                        tag := RegExReplace(tag, ">$", ' VerticalAlignment="Stretch">')
+                        tag := RegExReplace(tag, "(/?)>$", ' VerticalAlignment="Stretch"$1>')
                 }
             } else if (kind = "TextBlock") {
                 isIcon := InStr(tag, "Segoe Fluent") || InStr(tag, "MDL2") || InStr(tag, 'FontSize="10"')
@@ -1501,7 +1507,7 @@ class XAMLHost {
                     if (InStr(tag, "VerticalAlignment="))
                         tag := RegExReplace(tag, '\bVerticalAlignment="[^"]*"', 'VerticalAlignment="Center"')
                     else
-                        tag := RegExReplace(tag, ">$", ' VerticalAlignment="Center">')
+                        tag := RegExReplace(tag, "(/?)>$", ' VerticalAlignment="Center"$1>')
                     if (InStr(tag, "Margin="))
                         tag := RegExReplace(tag, '\bMargin="[^"]*"', 'Margin="0"')
                 } else {
@@ -1513,38 +1519,38 @@ class XAMLHost {
                     if (RegExMatch(tag, 'FontSize="\d+(?:\.\d+)?"'))
                         tag := RegExReplace(tag, 'FontSize="\d+(?:\.\d+)?"', 'FontSize="' useFs '"')
                     else
-                        tag := RegExReplace(tag, ">$", ' FontSize="' useFs '">')
+                        tag := RegExReplace(tag, "(/?)>$", ' FontSize="' useFs '"$1>')
                     if (InStr(tag, "FontWeight="))
                         tag := RegExReplace(tag, 'FontWeight="[^"]*"', 'FontWeight="Bold"')
                     else
-                        tag := RegExReplace(tag, ">$", ' FontWeight="Bold">')
+                        tag := RegExReplace(tag, "(/?)>$", ' FontWeight="Bold"$1>')
                 }
             } else if (XAMLHost.IsTitleChromeButton(tag)) {
                 if (InStr(tag, "Width="))
                     tag := RegExReplace(tag, '\bWidth="\d+(?:\.\d+)?"', 'Width="46"')
                 else
-                    tag := RegExReplace(tag, ">$", ' Width="46">')
+                    tag := RegExReplace(tag, "(/?)>$", ' Width="46"$1>')
                 if (InStr(tag, "Height="))
                     tag := RegExReplace(tag, '\bHeight="\d+(?:\.\d+)?"', 'Height="' titleHeight '"')
                 else
-                    tag := RegExReplace(tag, ">$", ' Height="' titleHeight '">')
+                    tag := RegExReplace(tag, "(/?)>$", ' Height="' titleHeight '"$1>')
                 if (InStr(tag, "MinHeight="))
                     tag := RegExReplace(tag, '\bMinHeight="\d+(?:\.\d+)?"', 'MinHeight="' titleHeight '"')
                 else
-                    tag := RegExReplace(tag, ">$", ' MinHeight="' titleHeight '">')
+                    tag := RegExReplace(tag, "(/?)>$", ' MinHeight="' titleHeight '"$1>')
                 if (InStr(tag, "Padding="))
                     tag := RegExReplace(tag, '\bPadding="[^"]*"', 'Padding="0"')
                 else
-                    tag := RegExReplace(tag, ">$", ' Padding="0">')
+                    tag := RegExReplace(tag, "(/?)>$", ' Padding="0"$1>')
                 if (InStr(tag, "VerticalAlignment="))
                     tag := RegExReplace(tag, '\bVerticalAlignment="[^"]*"', 'VerticalAlignment="Stretch"')
                 else
-                    tag := RegExReplace(tag, ">$", ' VerticalAlignment="Stretch">')
+                    tag := RegExReplace(tag, "(/?)>$", ' VerticalAlignment="Stretch"$1>')
                 ; 静止透明（透出标题栏色），悬停与按下使用主题交互色。
                 if (InStr(tag, "Background="))
                     tag := RegExReplace(tag, '\bBackground="[^"]*"', 'Background="Transparent"')
                 if (!InStr(tag, "Style="))
-                    tag := RegExReplace(tag, ">$", ' Style="{StaticResource TitleBarCloseButton}">')
+                    tag := RegExReplace(tag, "(/?)>$", ' Style="{StaticResource TitleBarCloseButton}"$1>')
                 else if (!InStr(tag, "TitleBarCloseButton"))
                     tag := RegExReplace(tag, '\bStyle="[^"]*"', 'Style="{StaticResource TitleBarCloseButton}"')
             }

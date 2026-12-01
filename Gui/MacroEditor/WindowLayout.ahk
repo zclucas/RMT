@@ -17,6 +17,17 @@
             . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource BtnPressBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/><Setter TargetName="BottomLine" Property="Fill" Value="{DynamicResource Accent}"/></Trigger>'
             . MacroDebugToolbar.ActiveTrigger()
             . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
+        ; 录制选中后使用操作色，悬停与按下保留深色底，避免白色图标落在浅底上。
+        recordBtn := StrReplace(fold, 'x:Key="RmtFoldToolBtn"', 'x:Key="RmtEditRecordBtn"')
+        recordBtn := StrReplace(recordBtn, MacroDebugToolbar.ActiveTrigger()
+            , '<MultiTrigger><MultiTrigger.Conditions><Condition Property="Tag" Value="RecordActive"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions>'
+            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource ActionHoverBg}"/>'
+            . '<Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ActionHoverStroke}"/>'
+            . '<Setter TargetName="BottomLine" Property="Fill" Value="{DynamicResource ActionHoverStroke}"/></MultiTrigger>'
+            . '<MultiTrigger><MultiTrigger.Conditions><Condition Property="Tag" Value="RecordActive"/><Condition Property="IsPressed" Value="True"/></MultiTrigger.Conditions>'
+            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource ActionPressBg}"/>'
+            . '<Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ActionHoverStroke}"/>'
+            . '<Setter TargetName="BottomLine" Property="Fill" Value="{DynamicResource ActionHoverStroke}"/></MultiTrigger>')
         okBtn := '<Style x:Key="RmtEditOkBtn" TargetType="Button">'
             . '<Setter Property="Height" Value="31"/><Setter Property="MinHeight" Value="31"/><Setter Property="MinWidth" Value="72"/>'
             . '<Setter Property="Padding" Value="12,0"/><Setter Property="Cursor" Value="Hand"/>'
@@ -127,12 +138,12 @@
             . '</Grid><ControlTemplate.Triggers>'
             . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hover" Property="BorderBrush" Value="{DynamicResource OutlineStroke}"/></Trigger>'
             . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
-        return fold okBtn modeTab graphFloat sbThumb sbV sbH svStyle svImplicit cmdRow catHead
+        return fold recordBtn okBtn modeTab graphFloat sbThumb sbV sbH svStyle svImplicit cmdRow catHead
     }
 
     _AddEditFoldBtn(bar, name, glyph, tip, isToggle := false, danger := false) {
         host := bar.Add("Grid").Margin("0,0,7,0").ClipToBounds("False")
-        btn := host.Add("Button").Name(name).Style("{StaticResource RmtFoldToolBtn}")
+        btn := host.Add("Button").Name(name).Style(name == "BtnRecord" ? "{StaticResource RmtEditRecordBtn}" : "{StaticResource RmtFoldToolBtn}")
             .Width(31).Height(31).MinHeight(31)
             .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(14)
             .ToolTip(tip)
@@ -188,6 +199,8 @@
     _SyncFoldToggle(btn, on) {
         if (!IsObject(this.ui) || btn == "")
             return
+        if (btn == "BtnRecord")
+            try this.ui.Update(btn, "Tag", on ? "RecordActive" : "")
         if (on) {
             try this.ui.Update(btn, "Background", "{DynamicResource ActionBg}")
             try this.ui.Update(btn, "BorderBrush", "{DynamicResource ActionStroke}")
