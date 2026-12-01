@@ -13,9 +13,13 @@ GitHub 的发行版、资源附件、清单和资源标签均由此入口管理�
 - GitHub 写操作使用 `RMT_RESOURCE_PROVIDER=github`，不直接修改 GitCode。
 - 测试版两个架构的资源发布完整后，校验保留版本的资源依赖，再删除更早的测试版 Release 与资源；正式版和共享资源保持保留。
 - 发布或维护成功后调用 `GitCode同步`，读取已完成的 GitHub 资源并同步到 GitCode。
+- 版本发布的 GitCode 同步成功后，自动调用 `publish_forum_release.py`：按同一模板生成正文和折叠更新日志、创建或更新该版本话题、在所属分类置顶，验证成功后删除旧测试版发布帖。测试版仅保留最新一版；正式版发布后清理更早的测试帖。失败时保留旧帖，重跑复用已有版本帖。
+- 论坛连接只需配置一次仓库 secret `FORUM_API_KEY`，使用现有官方发布账号的 API 密钥；可选变量 `FORUM_API_USERNAME` 默认 `Bot`。不按版本配置密钥、帖子编号、模板或清理名单。此步骤仅管理测试内容/版本发布分类中由 Bot 或 ruomengtu 发布且标题符合发布格式的话题，不处理用户反馈或分类说明帖。
 - 已删除按历史 run 手动补传；版本发布仅消费本次打包产物，校验标签及提交一致性。
 
 手动维护模式：`shared-url`、`complete-catalogs`、`presentation`、`normalize`、`catalog-names`、`retire-obsolete`、`prerelease-cleanup`、`restore-stable`、`migrate`、`sponsor-cleanup`。既有版本依赖与正式版附件保护规则保持有效。
+
+论坛发布可单独重跑：`python .github/scripts/publish_forum_release.py --tag v1.3F4` 只生成计划和 HTML；增加 `--apply` 执行完整流程。密钥仅从环境变量读取。运行结果与旧帖备份写入 runner 临时目录，本地默认写入 `Test/output/`。网页卡片按发布分类、标题版本及架构统一识别，无需为新版本登记帖子 ID。
 
 ## GitCode同步（sync-gitcode.yml）
 

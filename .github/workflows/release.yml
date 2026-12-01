@@ -364,6 +364,48 @@ jobs:
     secrets:
       GITCODE_RELEASE: ${{ secrets.GITCODE_RELEASE }}
 
+  publish_forum:
+    name: 统一发布论坛版本帖
+    needs: sync_release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: rmt-forum-publication
+      cancel-in-progress: false
+      queue: max
+    env:
+      FORUM_API_KEY: ${{ secrets.FORUM_API_KEY }}
+      FORUM_API_USERNAME: ${{ vars.FORUM_API_USERNAME || 'Bot' }}
+      RELEASE_TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 校验一次性论坛连接配置
+        run: |
+          if [ -z "$FORUM_API_KEY" ]; then
+            echo '::error::请为仓库配置一次 FORUM_API_KEY（现有官方发布账号密钥）。后续版本无需单独配置。'
+            exit 1
+          fi
+      - name: 预览本次统一发布计划
+        run: python .github/scripts/publish_forum_release.py --tag "$RELEASE_TAG"
+      - name: 发布并置顶新帖，再清理旧测试帖
+        run: python .github/scripts/publish_forum_release.py --tag "$RELEASE_TAG" --apply
+      - name: 保存论坛发布结果与旧帖备份
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: forum-release-result
+          path: |
+            ${{ runner.temp }}/forum-release-result.json
+            ${{ runner.temp }}/forum-release-backup.json
+            ${{ runner.temp }}/forum-release.html
+          if-no-files-found: warn
+
   maintain:
     if: github.event_name == 'workflow_dispatch'
     concurrency:
