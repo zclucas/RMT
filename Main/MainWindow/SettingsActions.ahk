@@ -1,10 +1,10 @@
-
+﻿
     ; ============ 设置中心：交互与辅助 ============
 
     ; 页面切换（RadioButton 视觉态由本方法显式设置，避免依赖 GroupName 作用域）
     OnSettingNavClick(pageId, state, ctrl, event) {
         this._settingPageId := pageId
-        for pid in ["behavior", "macro", "record", "trigger", "hotkey", "appearance", "ai", "diagnostic"]
+        for pid in ["behavior", "macro", "record", "trigger", "hotkey", "appearance", "extensions", "diagnostic"]
             try this.ui.Update("SetNav_" pid, "IsChecked", pid == pageId ? "True" : "False")
         try {
             if (Trim(this.ui.Query("SetSearch")) != "")
@@ -19,7 +19,7 @@
         q := ""
         try q := this._SettingSearchNorm(this.ui.Query("SetSearch"))
         current := (this.HasOwnProp("_settingPageId") && this._settingPageId != "") ? this._settingPageId : "behavior"
-        pages := ["behavior", "macro", "record", "trigger", "hotkey", "appearance", "ai", "diagnostic"]
+        pages := ["behavior", "macro", "record", "trigger", "hotkey", "appearance", "extensions", "diagnostic"]
         pageHit := Map()
         cardHit := Map()
         cardSeen := Map()
@@ -66,25 +66,27 @@
 
     MarkSettingDirty(ctrl := "") {
         pageId := ""
-        if (RegExMatch(ctrl, "i)^(Edit(Hold|PreInterval|Interval|Coord)|CmbKeyDown|CmbMacroStop|ChkNoVariable|ChkForeground|ChkContinuous|ChkAutoLoosen|StartTipAudio|EndTipAudio)"))
+        if (RegExMatch(ctrl, "i)^(Translate|BtnTranslate|EditTranslate|CmbExcelBackend|CmbOCR|CmbScreen|CmbSearchImage|ChkSearchImageAdaptive)"))
+            pageId := "extensions"
+        else if (RegExMatch(ctrl, "i)^(Edit(Hold|PreInterval|Interval|Coord)|CmbKeyDown|CmbMacroStop|ChkNoVariable|ChkForeground|ChkContinuous|ChkAutoLoosen|StartTipAudio|EndTipAudio)"))
             pageId := "macro"
-        else if (RegExMatch(ctrl, "i)^(Wheel|UIPanel|CountDown|ChkL2d|Val_L2dMascot|VarMonitor|ChkVarMonitor|StatusFloat|MacroMonitorCollapsed|ChkCMDTip|CmdTip(Pos|Width|Height|Font|Alpha|LogFile))") )
+        else if (RegExMatch(ctrl, "i)^(Wheel|UIPanel|CountDown|ChkL2d|VarMonitor|CmdTip(Pos|Width|Height|Alpha))") )
             pageId := "trigger"
         else if (RegExMatch(ctrl, "i)^(ShowBorder|HoldMuti|AutoLoosenCon|BackgroundTog|BackgroundWin|KeyboardTog|MouseTog|MouseTrail|JoyTog|JoyInterval)") )
             pageId := "record"
         else if (RegExMatch(ctrl, "i)^(LogLevel_|ChkLog|ChkCMD|CmdTip|Val_)") )
             pageId := (InStr(ctrl, "Val_") = 1) ? "hotkey" : "diagnostic"
         else if (RegExMatch(ctrl, "i)^Ai") || ctrl == "ThemePresetCon")
-            pageId := ctrl == "ThemePresetCon" ? "appearance" : "ai"
+            pageId := ctrl == "ThemePresetCon" ? "appearance" : "extensions"
         else if (RegExMatch(ctrl, "i)^(CmbFont|ThemeUiScale|Palette|EditBackImage)") )
             pageId := "appearance"
-        else if (RegExMatch(ctrl, "i)^(ChkBoot|ChkAdmin|ChkData|ChkModal|CmbLang|CmbPreferred|CmbScreen|CmbOCR|CmbExcelBackend|CmbSearchImage|ChkSearchImageAdaptive|CmbRemark|CmbTriggerJoy|CmbJoy|ChkJoy|EditMuti|EditTranslateTimeout|TabVisible)") )
+        else if (RegExMatch(ctrl, "i)^(ChkBoot|ChkAdmin|ChkData|ChkModal|CmbLang|CmbPreferred|CmbRemark|CmbTriggerJoy|CmbJoy|ChkJoy|EditMuti|EditTranslateTimeout|TabVisible)") )
             pageId := "behavior"
         else if (ctrl == "EditNetPort")
             pageId := "behavior"
         if (pageId != "") {
             this._settingDirty[pageId] := true
-            labels := Map("behavior", "系统", "macro", "宏", "record", "指令录制", "trigger", "界面", "hotkey", "快捷键", "appearance", "主题", "ai", "AI 助手", "diagnostic", "日志")
+            labels := Map("behavior", "系统", "macro", "宏", "record", "指令录制", "trigger", "界面", "hotkey", "快捷键", "appearance", "主题", "extensions", "扩展", "diagnostic", "日志")
             try this.ui.Update("SetNavText_" pageId, "Text", GetLang(labels[pageId]) " *")
         }
         this._RefreshSettingDirtyState()
@@ -92,7 +94,7 @@
     }
 
     ClearSettingDirty() {
-        labels := Map("behavior", "系统", "macro", "宏", "record", "指令录制", "trigger", "界面", "hotkey", "快捷键", "appearance", "主题", "ai", "AI 助手", "diagnostic", "日志")
+        labels := Map("behavior", "系统", "macro", "宏", "record", "指令录制", "trigger", "界面", "hotkey", "快捷键", "appearance", "主题", "extensions", "扩展", "diagnostic", "日志")
         this._settingDirty := Map()
         for pageId, label in labels
             try this.ui.Update("SetNavText_" pageId, "Text", GetLang(label))
@@ -198,8 +200,9 @@
         for def in MacroCategoryDefs()
             tabFields.Push({key: def[1], def: true, ctrl: "TabVisible_" def[1], kind: "tab"})
         this._setMods := [
-            {id: "soft", fields: [{key: "IsBootStart", def: false, ctrl: "ChkBootStart", kind: "chk", hook: "boot"}, {key: "IsAdminStart", def: false, ctrl: "ChkAdminStart", kind: "chk", hook: "admin"}, {key: "IsDataReport", def: true, ctrl: "ChkDataReport", kind: "chk"}, {key: "Lang", def: "简中", ctrl: "CmbLang", kind: "cmbText"}, {key: "PreferredMacroEditor", def: 1, ctrl: "CmbPreferredEditor", kind: "cmb"}, {key: "IsModalSubGui", def: true, ctrl: "ChkModalSubGui", kind: "chk"}]},
-            {id: "general", fields: [{key: "OCRTypeValue", def: 1, ctrl: "CmbOCRType", kind: "cmb"}, {key: "ExcelBackend", def: 1, ctrl: "CmbExcelBackend", kind: "cmb"}, {key: "ScreenShotType", def: 3, ctrl: "CmbScreenShot", kind: "cmb"}, {key: "SearchImageType", def: 1, ctrl: "CmbSearchImage", kind: "cmb"}, {key: "SearchImageAdaptive", def: false, ctrl: "ChkSearchImageAdaptive", kind: "chk"}, {key: "MutiThreadNum", def: -1, ctrl: "EditMutiThreadNum", kind: "num"}, {key: "TranslateTimeoutMs", def: 30000, ctrl: "EditTranslateTimeout", kind: "num"}, {key: "NetworkPort", def: 16888, ctrl: "EditNetPort", kind: "num"}, {key: "RemarkAutoType", def: 2, ctrl: "CmbRemarkAuto", kind: "cmb"}]},
+            {id: "modules", fields: [{key: "OCRTypeValue", def: 1, ctrl: "CmbOCRType", kind: "cmb"}, {key: "ExcelBackend", def: 1, ctrl: "CmbExcelBackend", kind: "cmb"}, {key: "ScreenShotType", def: 3, ctrl: "CmbScreenShot", kind: "cmb"}, {key: "SearchImageType", def: 1, ctrl: "CmbSearchImage", kind: "cmb"}, {key: "SearchImageAdaptive", def: false, ctrl: "ChkSearchImageAdaptive", kind: "chk"}]},
+            {id: "soft", fields: [{key: "IsBootStart", def: false, ctrl: "ChkBootStart", kind: "chk", hook: "boot"}, {key: "IsAdminStart", def: true, ctrl: "ChkAdminStart", kind: "chk", hook: "admin"}, {key: "IsDataReport", def: true, ctrl: "ChkDataReport", kind: "chk"}, {key: "Lang", def: "简中", ctrl: "CmbLang", kind: "cmbText"}, {key: "PreferredMacroEditor", def: 1, ctrl: "CmbPreferredEditor", kind: "cmb"}, {key: "IsModalSubGui", def: true, ctrl: "ChkModalSubGui", kind: "chk"}]},
+            {id: "general", fields: [{key: "MutiThreadNum", def: -1, ctrl: "EditMutiThreadNum", kind: "num"}, {key: "NetworkPort", def: 16888, ctrl: "EditNetPort", kind: "num"}, {key: "RemarkAutoType", def: 2, ctrl: "CmbRemarkAuto", kind: "cmb"}]},
             {id: "trig", fields: [{key: "CheckForeground", def: false, ctrl: "ChkForeground", kind: "chk"}, {key: "AutoLoosenModifier", def: true, ctrl: "ChkAutoLoosen", kind: "chk"}, {key: "ContinuousTrigger", def: true, ctrl: "ChkContinuous", kind: "chk"}, {key: "MacroStopType", def: 1, ctrl: "CmbMacroStop", kind: "cmb"}, {key: "KeyDownDownType", def: 1, ctrl: "CmbKeyDownDown", kind: "cmb"}, {key: "NoVariableTip", def: false, ctrl: "ChkNoVariable", kind: "chk"}]},
             {id: "audio", fields: [{key: "StartTipAudio", def: A_WorkingDir "\Audio\Start.wav", ctrl: "StartTipAudioCon", kind: "txt"}, {key: "EndTipAudio", def: A_WorkingDir "\Audio\End.wav", ctrl: "EndTipAudioCon", kind: "txt"}, {key: "StopTipAudio", def: A_WorkingDir "\Audio\Stop.wav", ctrl: "StopTipAudioCon", kind: "txt"}]},
             {id: "tabs", fields: tabFields},
@@ -210,22 +213,21 @@
             {id: "recKey", fields: [{key: "RecordKeyboard", def: true, ctrl: "KeyboardTogCon", kind: "chk"}]},
             {id: "recMouse", fields: [{key: "RecordMouse", def: true, ctrl: "MouseTogCon", kind: "chk"}, {key: "RecordMouseTrail", def: 1, ctrl: "MouseTrailModeCon", kind: "cmb0"}, {key: "RecordMouseTrailSpeed", def: 95, ctrl: "MouseTrailSpeedCon", kind: "num"}]},
             {id: "recJoy", fields: [{key: "RecordJoy", def: false, ctrl: "JoyTogCon", kind: "chk"}, {key: "RecordJoyInterval", def: 100, ctrl: "JoyIntervalCon", kind: "num"}]},
-            {id: "hk1", fields: [{key: "SuspendHotkey", def: "!p", ctrl: "Val_SuspendHotkey", kind: "hk"}, {key: "PauseHotkey", def: "!i", ctrl: "Val_PauseHotkey", kind: "hk"}, {key: "KillMacroHotkey", def: "!k", ctrl: "Val_KillMacroHotkey", kind: "hk"}, {key: "VoiceInputHotkey", def: "LAlt", ctrl: "Val_VoiceInputHotkey", kind: "hk"}, {key: "ToolRecordMacroHotKey", def: "!r", ctrl: "Val_ToolRecordMacroHotKey", kind: "hk"}, {key: "ToolTextFilterHotKey", def: "", ctrl: "Val_ToolTextFilterHotKey", kind: "hk"}]},
-            {id: "hk2", fields: [{key: "ScreenShotHotKey", def: "", ctrl: "Val_ScreenShotHotKey", kind: "hk"}, {key: "FreePasteHotKey", def: "", ctrl: "Val_FreePasteHotKey", kind: "hk"}, {key: "ToolCheckHotkey", def: "!o", ctrl: "Val_ToolCheckHotkey", kind: "hk"}]},
+            {id: "hk1", fields: [{key: "SuspendHotkey", def: "!p", ctrl: "Val_SuspendHotkey", kind: "hk"}, {key: "PauseHotkey", def: "!i", ctrl: "Val_PauseHotkey", kind: "hk"}, {key: "KillMacroHotkey", def: "!k", ctrl: "Val_KillMacroHotkey", kind: "hk"}, {key: "ToolRecordMacroHotKey", def: "!r", ctrl: "Val_ToolRecordMacroHotKey", kind: "hk"}, {key: "ToolCheckHotkey", def: "!o", ctrl: "Val_ToolCheckHotkey", kind: "hk"}]},
+            {id: "hk2", fields: [{key: "VoiceInputHotkey", def: "", ctrl: "Val_VoiceInputHotkey", kind: "hk"}, {key: "ToolTextFilterHotKey", def: "", ctrl: "Val_ToolTextFilterHotKey", kind: "hk"}, {key: "ScreenShotHotKey", def: "", ctrl: "Val_ScreenShotHotKey", kind: "hk"}, {key: "FreePasteHotKey", def: "", ctrl: "Val_FreePasteHotKey", kind: "hk"}, {key: "L2dMascotHotkey", def: "", ctrl: "Val_L2dMascotHotkey", kind: "hk"}]},
             {id: "hk3", fields: [{key: "DebugRunHotkey", def: "f5", ctrl: "Val_DebugRunHotkey", kind: "hk"}, {key: "DebugStepOverHotkey", def: "f10", ctrl: "Val_DebugStepOverHotkey", kind: "hk"}, {key: "DebugStepHotkey", def: "f11", ctrl: "Val_DebugStepHotkey", kind: "hk"}, {key: "DebugStepOutHotkey", def: "+f11", ctrl: "Val_DebugStepOutHotkey", kind: "hk"}, {key: "DebugRunToCursorHotkey", def: "^f10", ctrl: "Val_DebugRunToCursorHotkey", kind: "hk"}, {key: "DebugToggleSkipHotkey", def: "^/", ctrl: "Val_DebugToggleSkipHotkey", kind: "hk"}, {key: "DebugRunAllHotkey", def: "^f5", ctrl: "Val_DebugRunAllHotkey", kind: "hk"}]},
-            {id: "cmdTip", fields: [{key: "MacroMonitorCollapsed", def: false, ctrl: "MacroMonitorCollapsedCon", kind: "chk"}, {key: "CMDTip", def: false, ctrl: "ChkCMDTip", kind: "chkMy", hook: "cmdtip"}, {key: "CMDWidth", defFn: "cmdW", ctrl: "CmdTipWidthCon", kind: "sld", val: "CmdTipWidthVal"}, {key: "CMDHeight", def: 300, ctrl: "CmdTipHeightCon", kind: "sld", val: "CmdTipHeightVal"}, {key: "CMDPosX", defFn: "cmdX", ctrl: "CmdTipPosXCon", kind: "num"}, {key: "CMDPosY", def: 0, ctrl: "CmdTipPosYCon", kind: "num"}, {key: "CMDFontSize", def: 12, ctrl: "CmdTipFontCon", kind: "sld", val: "CmdTipFontVal"}, {key: "CMDTransparency", def: 50, ctrl: "CmdTipAlphaCon", kind: "sld", val: "CmdTipAlphaVal"}, {key: "CMDLogToFile", def: false, ctrl: "CmdTipLogFileCon", kind: "chk"}]},
-            {id: "logErr", fields: [{key: "SysLogMinLevel", def: "warn,error", ctrl: "LogLevel_warn", kind: "logLevel"}, {key: "LogWarnBubble", def: true, ctrl: "ChkLogWarnBubble", kind: "chk"}, {key: "LogErrorBadge", def: true, ctrl: "ChkLogErrorBadge", kind: "chk"}, {key: "CMDLogFilePath", def: "", ctrl: "CmdTipLogPathCon", kind: "txt"}, {key: "CMDLogAutoClear", def: 2, ctrl: "CmdTipAutoClearCon", kind: "cmb0"}]},
+            {id: "cmdTip", fields: [{key: "CMDWidth", defFn: "cmdW", ctrl: "CmdTipWidthCon", kind: "sld", val: "CmdTipWidthVal"}, {key: "CMDHeight", def: 300, ctrl: "CmdTipHeightCon", kind: "sld", val: "CmdTipHeightVal"}, {key: "CMDPosX", defFn: "cmdX", ctrl: "CmdTipPosXCon", kind: "num"}, {key: "CMDPosY", def: 0, ctrl: "CmdTipPosYCon", kind: "num"}, {key: "CMDTransparency", def: 50, ctrl: "CmdTipAlphaCon", kind: "sld", val: "CmdTipAlphaVal"}]},
+            {id: "logErr", fields: [{key: "CMDLogToFile", def: false, ctrl: "CmdTipLogFileCon", kind: "chk"}, {key: "SysLogMinLevel", def: "warn,error", ctrl: "LogLevel_warn", kind: "logLevel"}, {key: "LogWarnBubble", def: true, ctrl: "ChkLogWarnBubble", kind: "chk"}, {key: "LogErrorBadge", def: true, ctrl: "ChkLogErrorBadge", kind: "chk"}, {key: "CMDLogFilePath", def: "", ctrl: "CmdTipLogPathCon", kind: "txt"}, {key: "CMDLogAutoClear", def: 2, ctrl: "CmdTipAutoClearCon", kind: "cmb0"}]},
             {id: "wheel", fields: [{key: "FixedMenuWheel", def: false, ctrl: "WheelFixedPosCon", kind: "chk"}, {key: "MenuWheelShowTooltip", def: false, ctrl: "WheelShowTooltipCon", kind: "chk"}, {key: "MenuWheelSelectMode", def: 2, ctrl: "WheelSelectModeCon", kind: "cmb"}, {key: "MenuWheelScale", def: 100, ctrl: "WheelScaleCon", kind: "sld", val: "WheelScaleVal"}]},
             {id: "countdown", fields: [{key: "CountDownStyle", def: 2, ctrl: "CountDownStyleCon", kind: "cmb"}, {key: "CountDownPadZero", def: true, ctrl: "CountDownPadCon", kind: "chk"}, {key: "CountDownAlpha", def: 70, ctrl: "CountDownAlphaCon", kind: "sld", val: "CountDownAlphaVal"}, {key: "CountDownFontSize", def: 15, ctrl: "CountDownFontCon", kind: "sld", val: "CountDownFontVal"}]},
-            {id: "l2d", fields: [{key: "ShowL2dMascot", def: false, ctrl: "ChkL2dMascot", kind: "chk", hook: "l2d"}, {key: "L2dMascotHotkey", def: "", ctrl: "Val_L2dMascotHotkey", kind: "hk"}]},
-            {id: "statusFloat", fields: [{key: "StatusFloatMode", def: 1, ctrl: "StatusFloatModeCon", kind: "cmb"}, {key: "StatusFloatAnchor", def: 7, ctrl: "StatusFloatAnchorCon", kind: "cmb"}, {key: "StatusFloatX", def: -24, ctrl: "StatusFloatXCon", kind: "num"}, {key: "StatusFloatY", def: 80, ctrl: "StatusFloatYCon", kind: "num"}, {key: "StatusFloatSize", def: 56, ctrl: "StatusFloatSizeCon", kind: "sld", val: "StatusFloatSizeVal"}]},
-            {id: "varMonitor", fields: [{key: "IsOpenListenVar", def: false, ctrl: "ChkVarMonitor", kind: "chk", hook: "varMonitor"}, {key: "VarListenTop", def: true, ctrl: "VarMonitorTopCon", kind: "chk"}, {key: "ListenVarPos", def: "", ctrl: "VarMonitorXCon", kind: "varPos"}, {key: "VarListenWidth", def: 400, ctrl: "VarMonitorWidthCon", kind: "sld", val: "VarMonitorWidthVal"}, {key: "VarListenHeight", def: 420, ctrl: "VarMonitorHeightCon", kind: "sld", val: "VarMonitorHeightVal"}]},
-            {id: "uipanel", fields: [{key: "UIPanelBtnWidth", def: 80, ctrl: "UIPanelBtnWidthCon", kind: "sld", val: "UIPanelBtnWidthVal"}, {key: "UIPanelBtnHeight", def: 34, ctrl: "UIPanelBtnHeightCon", kind: "sld", val: "UIPanelBtnHeightVal"}, {key: "UIPanelFontSize", def: 12, ctrl: "UIPanelFontSizeCon", kind: "sld", val: "UIPanelFontSizeVal"}, {key: "UIPanelCols", def: 3, ctrl: "UIPanelColsCon", kind: "sld", val: "UIPanelColsVal"}, {key: "UIPanelShowOnActive", def: true, ctrl: "UIPanelShowOnActiveCon", kind: "chk"}]},
+            {id: "l2d", fields: [{key: "ShowL2dMascot", def: false, ctrl: "ChkL2dMascot", kind: "chk", hook: "l2d"}]},
+            {id: "varMonitor", fields: [{key: "VarListenInteractive", def: false, ctrl: "VarMonitorInteractCon", kind: "chk"}, {key: "ListenVarPos", def: "", ctrl: "VarMonitorXCon", kind: "varPos"}, {key: "VarListenWidth", def: 400, ctrl: "VarMonitorWidthCon", kind: "sld", val: "VarMonitorWidthVal"}, {key: "VarListenHeight", def: 420, ctrl: "VarMonitorHeightCon", kind: "sld", val: "VarMonitorHeightVal"}]},
+            {id: "uipanel", fields: [{key: "UIPanelBtnWidth", def: 80, ctrl: "UIPanelBtnWidthCon", kind: "sld", val: "UIPanelBtnWidthVal"}, {key: "UIPanelBtnHeight", def: 34, ctrl: "UIPanelBtnHeightCon", kind: "sld", val: "UIPanelBtnHeightVal"}, {key: "UIPanelCols", def: 3, ctrl: "UIPanelColsCon", kind: "sld", val: "UIPanelColsVal"}, {key: "UIPanelShowOnActive", def: true, ctrl: "UIPanelShowOnActiveCon", kind: "chk"}]},
             {id: "theme", fields: [{key: "AppTheme", def: "Default", ctrl: "ThemePresetCon", kind: "theme"}]},
             {id: "font", fields: [{key: "FontType", def: ResolveUiFont(MainSoftData.FontList), ctrl: "CmbFont", kind: "cmbText"}, {key: "UiScale", def: 100, ctrl: "ThemeUiScaleCon", kind: "uiScale"}]},
             {id: "palette", fields: [{key: "AppTheme", def: "Default", ctrl: "ThemePresetCon", kind: "theme"}]},
-            {id: "aiModel", fields: [{key: "AiProvider", def: "openai", ctrl: "AiProviderCon", kind: "aiProv"}, {key: "AiApiBaseUrl", def: "https://api.openai.com/v1", ctrl: "AiBaseUrlCon", kind: "txt"}, {key: "AiApiKey", def: "", ctrl: "AiApiKeyCon", kind: "pwd"}, {key: "AiModel", def: "", ctrl: "AiModelCon", kind: "txt"}]},
-            {id: "aiPerm", fields: [{key: "AiAccessMode", def: 2, ctrl: "AiAccessCon", kind: "cmb"}, {key: "AiApprovalMode", def: 2, ctrl: "AiApprovalCon", kind: "cmb"}]}
+            {id: "translate", fields: [{key: "TranslateEngine", def: "Index-Translate 2B", ctrl: "TranslateEngineCon", kind: "cmbText"}, {key: "TranslateDevice", def: "自动", ctrl: "TranslateDeviceCon", kind: "cmbText"}, {key: "TranslateGlossary", def: "[]", ctrl: "TranslateGlossarySummary", kind: "txt"}, {key: "TranslateTimeoutMs", def: 30000, ctrl: "EditTranslateTimeout", kind: "num"}]},
+            {id: "aiAssist", fields: [{key: "AiProvider", def: "openai", ctrl: "AiProviderCon", kind: "aiProv"}, {key: "AiApiBaseUrl", def: "https://api.openai.com/v1", ctrl: "AiBaseUrlCon", kind: "txt"}, {key: "AiApiKey", def: "", ctrl: "AiApiKeyCon", kind: "pwd"}, {key: "AiModel", def: "", ctrl: "AiModelCon", kind: "txt"}, {key: "AiAccessMode", def: 2, ctrl: "AiAccessCon", kind: "cmb"}]}
         ]
     }
 
@@ -279,7 +281,9 @@
                     break
                 }
             }
-            try this.ui.Update("BtnSetReset_" mod.id, "Visibility", dirty ? "Visible" : "Collapsed")
+            try this.ui.BatchUpdate([
+                {ControlName:"BtnSetReset_" mod.id, PropertyName:"Visibility", Value:"Visible"},
+                {ControlName:"BtnSetReset_" mod.id, PropertyName:"IsEnabled", Value:dirty ? "True" : "False"}])
         }
     }
 
@@ -334,6 +338,8 @@
         } finally {
             this._setModLock := false
         }
+        if (modId == "translate")
+            this._RefreshTranslateSettingsUi()
         if (modId == "audio") {
             StartTipAudio := MainSoftData.StartTipAudio
             EndTipAudio := MainSoftData.EndTipAudio
@@ -374,6 +380,8 @@
                     else
                         MyVarListenGui.OnCloseClick()
                 }
+                else if (f.key == "VarListenInteractive" && IsSet(MyVarListenGui) && IsObject(MyVarListenGui))
+                    MyVarListenGui.ApplySettings()
                 else if (f.key == "IsDataReport")
                     RmtUpdate.SyncHelp()
             case "chkMy":
@@ -545,9 +553,8 @@
             if (fieldName == "L2dMascotHotkey") {
                 BindL2dMascotHotkey()
                 CfgWrite(newVal, SettingFile, SettingSection, "L2dMascotHotkey")
-                this._RefreshAllSettingModules()
-            } else
-                this.MarkSettingDirty("Val_" fieldName)
+            }
+            this.MarkSettingDirty("Val_" fieldName)
             this._ignoreConfirmUntil := A_TickCount + 500
             try WinActivate("ahk_id " this.ui.wpfHwnd)
         }
@@ -860,6 +867,37 @@
         this.MarkSettingDirty(ctrl)
     }
 
+    OnTranslateSettingChoice(field, choices, state, ctrl, event) {
+        if (this.HasOwnProp("_setModLock") && this._setModLock)
+            return
+        index := this.ui.Query(ctrl ">SelectedIndex")
+        if (!IsInteger(index) || index < 0 || index >= choices.Length)
+            return
+        MainSoftData.%field% := choices[index+1]
+        this.ui.Update("TranslateDeviceCon", "IsEnabled", TranslateCommand.IsLocal(MainSoftData.TranslateEngine) ? "True" : "False")
+        this.MarkSettingDirty(ctrl)
+    }
+
+    _RefreshTranslateSettingsUi() {
+        this.ui.BatchUpdate([
+            {ControlName:"TranslateEngineCon", PropertyName:"SelectedIndex", Value:CurrentCommandChoiceIndex(MainSoftData.TranslateEngine, TranslateCommand.Engines)},
+            {ControlName:"TranslateDeviceCon", PropertyName:"SelectedIndex", Value:CurrentCommandChoiceIndex(MainSoftData.TranslateDevice, TranslateCommand.Devices)},
+            {ControlName:"TranslateDeviceCon", PropertyName:"IsEnabled", Value:TranslateCommand.IsLocal(MainSoftData.TranslateEngine) ? "True" : "False"},
+            {ControlName:"TranslateGlossarySummary", PropertyName:"Text", Value:Format(GetLang("已配置 {} 条术语"), TranslateCommand.ParseGlossary(MainSoftData.TranslateGlossary).Length)}])
+    }
+
+    OnTranslateGlossary(*) {
+        if (!this.HasOwnProp("_translateGlossaryGui"))
+            this._translateGlossaryGui := TranslateGlossaryGui()
+        this._translateGlossaryGui.ShowItems(TranslateCommand.ParseGlossary(MainSoftData.TranslateGlossary), this._SaveTranslateGlossary.Bind(this), this.ui.wpfHwnd)
+    }
+
+    _SaveTranslateGlossary(items) {
+        MainSoftData.TranslateGlossary := JSON.stringify(items, 0)
+        this._RefreshTranslateSettingsUi()
+        this.MarkSettingDirty("TranslateGlossarySummary")
+    }
+
     ; 论坛分享：退出登录 —— 清空本机凭据（论坛侧那条密钥不撤销，用户可自行去 个人设置 → 应用 撤销）
     OnShareLogoutClick(state, ctrl, event) {
         if (this._shareLoginTick != "") {              ; 正在等授权：一并取消
@@ -1001,6 +1039,8 @@
             return
         }
         this.MarkSettingDirty(ctrl)
+        if (fieldName == "VarListenInteractive" && IsSet(MyVarListenGui) && IsObject(MyVarListenGui))
+            MyVarListenGui.ApplySettings()
         if (fieldName == "IsDataReport")
             RmtUpdate.SyncHelp()
     }

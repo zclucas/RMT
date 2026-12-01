@@ -491,13 +491,6 @@ OnClickMenuWheelSettingBtn(*) {
     MenuWheelGlobalSettingGui.ShowGui()
 }
 
-OnClickCMDTipToggle(*) {
-    global MyMainWin
-    v := MyMainWin.ui.Query("ChkCMDTip") == "True"
-    SetMacroMonitorEnabled(v)
-    try MyMainWin._RefreshAllSettingModules()
-}
-
 OnToolTextFilterScreenShot(*) {
     if (RuntimeChoice.Key("ScreenShotType", MainSoftData.ScreenShotType) == "微软截图") {
         SetClipboard("")

@@ -1,7 +1,7 @@
-#Requires AutoHotkey v2.0
+﻿#Requires AutoHotkey v2.0
 
 ; =====================================================================
-; AI 助手设置：模型商 / API URL / API Key / 模型 / 写入权限 / 指令审批
+; AI 助手设置：模型商 / API URL / API Key / 模型 / 写入权限
 ; 入口：侧栏 AI 工具栏「设置」；确定后即时 CfgWrite
 ;
 ; 布局约定：
@@ -113,7 +113,6 @@ class AiSettingGui {
         body.Rows("36", "36", "36", "36", "Auto", "36", "44", "*")
         labelW := 64
         gap := 2
-        midGap := 20    ; 写入权限下拉 与「指令审批」标签间距
 
         ; 行0：模型商
         row0 := body.Add("Grid").Grid_Row(0).VerticalAlignment("Center")
@@ -146,24 +145,16 @@ class AiSettingGui {
         body.Add("TextBlock").Name("AiProviderHint").Grid_Row(4).Margin("0,4,0,8")
             .TextWrapping("Wrap").Foreground("{DynamicResource TextSub}").FontSize("11")
 
-        ; 行5：写入权限 + 指令审批（两侧 * 等宽）
+        ; 行5：写入权限
         row4 := body.Add("Grid").Grid_Row(5).VerticalAlignment("Center")
         row4.Cols(String(labelW), "*")
         row4.Add("TextBlock").Name("AiAccessLabel").Text(GetLang("写入权限：")).ToolTip(GetLang("只读：只能读取任意文件内容") "`n" GetLang("工作区：可以读取任意文件，写入仅限软件目录") "`n" GetLang("完全访问") "：" GetLang("读写不限路径，可执行命令和脚本。")).Grid_Column(0).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize("12")
         permHost := row4.Add("Grid").Grid_Column(1).Height(h).Margin(gap ",0,0,0").HorizontalAlignment("Stretch")
-        permHost.Cols("*", "Auto", "*")
+        permHost.Cols("*")
         cmbAccess := this._StyleCombo(permHost.Add("ComboBox").Name("CmbAiAccess").Grid_Column(0)
-            .Margin("0,0,10,0").HorizontalAlignment("Stretch"))
+            .HorizontalAlignment("Stretch"))
         for lab in AiAssist.AccessLabels
             cmbAccess.Add("ComboBoxItem").Content(GetLang(lab))
-        permHost.Add("TextBlock").Grid_Column(1).Text(GetLang("指令审批："))
-            .VerticalAlignment("Center").HorizontalAlignment("Center")
-            .Margin(midGap ",0," midGap ",0")
-            .Foreground("{DynamicResource TextMain}").FontSize("12")
-        cmbAppr := this._StyleCombo(permHost.Add("ComboBox").Name("CmbAiApproval").Grid_Column(2)
-            .Margin("10,0,0,0").HorizontalAlignment("Stretch"))
-        for lab in AiAssist.ApprovalLabels
-            cmbAppr.Add("ComboBoxItem").Content(GetLang(lab))
 
         btnRow := body.Add("StackPanel").Grid_Row(6).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center")
         btnRow.Add("Button").Name("BtnOk").Content(GetLang("确定")).Height(28).MinHeight(28).Padding("18,0")
@@ -222,7 +213,6 @@ class AiSettingGui {
             this.ui.Update("TxtAiApiKey", "Password", oldHunyuan ? "" : MainSoftData.AiApiKey)
             this._FillModelCombo(oldHunyuan ? [] : AiAssist.ModelListArr(), oldHunyuan ? "" : MainSoftData.AiModel)
             this.ui.Update("CmbAiAccess", "SelectedIndex", String(MainSoftData.AiAccessMode - 1))
-            this.ui.Update("CmbAiApproval", "SelectedIndex", String(MainSoftData.AiApprovalMode - 1))
         } catch {
         }
         ; 打开流程：守卫延后到 _ReleaseApplyingGuard，避免 LoadedHwnd 刷入时 SelectionChanged 误改 URL
@@ -270,14 +260,10 @@ class AiSettingGui {
         pIdx := this.ui.Query("CmbAiProvider>SelectedIndex")
         prov := AiAssist.ProviderByIndex(IsNumber(pIdx) ? Integer(pIdx) + 1 : AiAssist.Providers.Length)
         providerId := prov["id"]
-        aIdx := this.ui.Query("CmbAiAccess>SelectedIndex")
-        apIdx := this.ui.Query("CmbAiApproval>SelectedIndex")
         accessMode := RuntimeChoice.Code("AiAccessMode", this.ui.Query("CmbAiAccess"))
-        approvalMode := RuntimeChoice.Code("AiApprovalMode", this.ui.Query("CmbAiApproval"))
+        approvalMode := 3
         if (accessMode < 1 || accessMode > 3)
             accessMode := 2
-        if (approvalMode < 1 || approvalMode > 3)
-            approvalMode := 2
     }
 
     _CollectModelListText(curModel) {
@@ -339,7 +325,7 @@ class AiSettingGui {
     OnRefreshClick(state, ctrl, event) {
         if (this._refreshing || !IsObject(this.ui))
             return
-        apiKey := "", baseUrl := "", model := "", accessMode := 2, approvalMode := 2, providerId := "custom"
+        apiKey := "", baseUrl := "", model := "", accessMode := 2, approvalMode := 3, providerId := "custom"
         this._ReadForm(&apiKey, &baseUrl, &model, &accessMode, &approvalMode, &providerId)
         apiKey := AiAssist.ResolveApiKey(baseUrl, apiKey)
         if (apiKey == "" || baseUrl == "") {
@@ -370,7 +356,7 @@ class AiSettingGui {
     }
 
     OnOkClick(state, ctrl, event) {
-        apiKey := "", baseUrl := "", model := "", accessMode := 2, approvalMode := 2, providerId := "custom"
+        apiKey := "", baseUrl := "", model := "", accessMode := 2, approvalMode := 3, providerId := "custom"
         this._ReadForm(&apiKey, &baseUrl, &model, &accessMode, &approvalMode, &providerId)
         if (AiAssist.ResolveApiKey(baseUrl, apiKey) == "" || baseUrl == "") {
             Toast.Warning(GetLang("请填写 API Key 与 API URL"))

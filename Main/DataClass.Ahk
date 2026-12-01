@@ -1,4 +1,4 @@
-#Include Shared\MacroStatusSettings.ahk
+﻿#Include Shared\MacroStatusSettings.ahk
 
 ; ============================================================
 ; 条目对象（MacroItem）—— 替代原 TableItem 内 20+ 平行数组
@@ -164,7 +164,7 @@ class MainConfig {
 
         ; ========== 启动与窗口设置 ==========
         this.IsBootStart := false       ; 是否开机自启
-        this.IsAdminStart := false      ; 是否以管理员权限启动
+        this.IsAdminStart := true      ; 是否以管理员权限启动
         this.IsDataReport := true       ; 打开软件时是否访问 getstatus 上报
         this.IsMinStart := false        ; 是否最小化启动（常驻托盘）
         this.SoftBGColor := "f0f0f0"    ; 软件背景颜色 (6位HEX)
@@ -190,7 +190,7 @@ class MainConfig {
         this.KillMacroHotkey := "!k"    ; 终止所有宏快捷键（Alt+K）
         ; 输入弹窗「按住说话」：只在弹窗获得焦点时生效，不是全局热键。
         ; 值取单键（AHK 键名，如 LAlt / RAlt / F2），默认左 Alt。
-        this.VoiceInputHotkey := "LAlt"
+        this.VoiceInputHotkey := ""
 
         ; ========== 数值浮动选项 ==========
         this.HoldFloat := 0             ; 点击持续时间浮动 (%)
@@ -205,6 +205,9 @@ class MainConfig {
         this.ElasticTimeout := 30       ; 弹性 Worker 超时 (秒)
         this.MacroStopType := 1         ; 宏终止方式 (1=智能终止, 2=强制终止)
         this.TranslateTimeoutMs := 30000 ; 翻译请求全局超时（毫秒）
+        this.TranslateEngine := "Index-Translate 2B"
+        this.TranslateDevice := "自动"
+        this.TranslateGlossary := "[]"
 
         ; ========== 按键选项 ==========
         this.KeyDownDownType := 1       ; 按下时按下处理 (1=自动松开, 2=忽略重复按下, 3=允许重复按下)
@@ -260,7 +263,7 @@ class MainConfig {
         this.AiAccessMode := 2          ; 1=只读 2=工作区 3=完全访问
         this.AiMcpEnabled := false      ; 旧MCP暂停期间默认停用，修复后可启用
         this.AiMcpServerPath := ""      ; 空=软件自带RMTMcps.exe
-        this.AiApprovalMode := 2        ; 1=手动审批 2=自动审批 3=完全访问
+        this.AiApprovalMode := 3        ; 指令审批固定为完全访问。
         this.AiPanelWidth := 380        ; 扩展面板宽度（应用保存后记住）
         this.LogicTreeBranchSplit := false  ; 逻辑树真假分支左右分栏
 
@@ -324,7 +327,10 @@ class MainConfig {
         ; ========== 变量监视器 ==========
         this.IsOpenListenVar := false
         this.ListenVarPos := ""
+        this.VarMonitorCollapsed := false
+        this.VarFloatPos := ""
         this.VarListenTop := true       ; 变量监视器窗口是否置顶（默认置顶）
+        this.VarListenInteractive := false ; 默认鼠标穿透，启用后支持双击修改变量。
         this.VarListenWidth := 400      ; 监视器窗口宽度
         this.VarListenHeight := 420     ; 监视器窗口高度
 
@@ -1656,6 +1662,7 @@ class BrowserData {
         this.KeyWindowCoords := false ; 旧按键配置保留视口坐标，新拾取使用窗口坐标。
         this.KeyHoldMs := 100
         this.InputMatch := false ; 旧移动、滚轮配置保留原有执行方式，编辑后启用匹配方式。
+        this.PageToolMatch := false ; 旧页面工具保留目标引用，编辑后使用明确的匹配方式。
         this.Modifiers := 0 ; 1=Alt, 2=Ctrl, 8=Shift
         this.StorageType := "Local" ; Local / Session
         this.CookieDomain := ""

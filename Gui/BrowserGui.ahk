@@ -25,6 +25,8 @@ class BrowserGui extends CommentGui {
     _elementProfile := ""
     _picking := false
     _updatingActions := false
+    _updatingFields := false
+    _activeActionGroup := -1
     _playHotkeys := []
     _pickHotkeys := []
     _testRunning := false
@@ -34,6 +36,8 @@ class BrowserGui extends CommentGui {
     _wheelPickAction := ""
     _keyWindowCoords := false
     _keyCoordinateAction := false
+    _toolBehaviorAction := ""
+    _toolDefaultVar := ""
     WindowBindingContext := ""
 
     _BuildAndShow() {
@@ -226,14 +230,18 @@ class BrowserGui extends CommentGui {
         CmdEditorForm.IconButton(endSelector, "BtnPickEndSelector", 0xE707, "拾取网页元素").Grid_Column(4)
 
         ; 按键修饰键/鼠标按键行
-        this._Choice(this._Row(body, "存储类型：", "StorageTypeRow"), "StorageType", BrowserGui.StorageTypes).Grid_Column(1)
+        toolOptions := body.Add("Grid").Name("ToolBehaviorRow").Cols("*", 16, "*")
+        this._Choice(this._Row(toolOptions, "行为："), "ToolBehavior", ["读取", "读取所有", "设置", "设置所有", "清空"]).Grid_Column(1)
+        this._Choice(this._Row(toolOptions, "存储类型：", "StorageTypeRow", , GetLang("Local按网站长期保存并在同源标签页共享；Session仅在当前标签页会话中保存，刷新保留，关闭标签页后清除。")).Grid_Column(2), "StorageType", BrowserGui.StorageTypes).Grid_Column(1)
 
-        this._Field(body, "JS 脚本：", "JsCode", true, 78, "JsCodeRow")
-        this._Field(body, "属性名称：", "AttrName", false, 26, "AttrNameRow")
+        CmdEditorForm.Combo(this._Row(body, "字段：", "AttrNameRow", "AttrNameLabel"), "AttrName", true).Grid_Column(1)
+            .Width("{Binding ActualWidth, ElementName=ActionGroup}").HorizontalAlignment("Left")
+        this._ConstructField(body, "JS 脚本：", "JsCode", 78, "JsCodeRow")
         this._Field(body, "截图路径：", "SavePath", false, 26, "SavePathRow")
 
         saveRow := this._Row(body, "结果变量：", "SaveVarRow", , GetLang("留空时不保存结果"))
         CmdEditorForm.Combo(saveRow, "SaveVar", true).Grid_Column(1)
+            .Width("{Binding ActualWidth, ElementName=ActionGroup}").HorizontalAlignment("Left")
         CommandTimeoutFields.Add(body, false, , , CmdEditorForm.LabelWidth())
         notice := body.Add("StackPanel").Name("CdpNotice").Orientation("Horizontal").HorizontalAlignment("Center").Margin("0,6,0,0").Visibility("Collapsed")
         notice.Add("TextBlock").Text(GetLang("该指令需要 ")).Foreground("#D32F2F").VerticalAlignment("Center")
@@ -255,6 +263,7 @@ class BrowserGui extends CommentGui {
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCancelClick"))
         this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "OnClickSureBtn"))
         this.ui.OnEvent("BtnEditJsCode", "Click", ObjBindMethod(this, "_QueueTextEditor", "JsCode"))
+        this.ui.OnEvent("ToolBehavior", "SelectionChanged", XamlWin.BindCurrent(this, "OnFieldsChanged"))
         this.ui.OnEvent("BtnEditUrl", "Click", ObjBindMethod(this, "_QueueTextEditor", "Url"))
         this.ui.OnEvent("BtnEditElementWriteText", "Click", ObjBindMethod(this, "_QueueTextEditor", "ElementWriteText"))
         this.ui.OnEvent("ElementWriteKind", "SelectionChanged", XamlWin.BindCurrent(this, "OnFieldsChanged"))
@@ -518,13 +527,21 @@ class BrowserGui extends CommentGui {
                 selected := modes[1]
         }
         this._tabMatchAction := action
+        ownBatch := !this._batching
+        if (ownBatch)
+            this._batching := true
         this._updatingMatchModes := true
         try {
             this._ComboPush("TabMatchMode", "ClearItems", "")
             for mode in modes
                 this._ComboPush("TabMatchMode", "AddItem", GetLang(mode))
             this._ComboPush("TabMatchMode", "SelectedIndex", BrowserActions.ChoiceIndex(selected, modes))
-        } finally this._updatingMatchModes := false
+        } finally {
+            try {
+                if (ownBatch)
+                    this._flushBatch()
+            } finally this._updatingMatchModes := false
+        }
     }
 
     _CurrentTabActionStyle(combo) {
@@ -566,6 +583,22 @@ class BrowserGui extends CommentGui {
 
     _TextBox(parent, name, height := 26) => CmdEditorForm.TextBox(parent, name, height)
 
+    _ConstructField(body, label, name, height, rowName) {
+        host := this._Row(body, label, rowName, name "Label", , height > 26 ? "Top" : "Center")
+            .Add("Border").Grid_Column(1).Background("{DynamicResource InputBg}")
+            .BorderBrush("{DynamicResource InputStroke}").BorderThickness(1).CornerRadius(3).Add("Grid")
+        box := host.Add("TextBox").Name(name).Height(height)
+            .Style(height > 26 ? "{StaticResource RmtMultiLineTextBox}" : "{StaticResource RmtSingleLineTextBox}")
+            .BorderThickness(0).Background("Transparent").Foreground("{DynamicResource InputText}")
+        if (height > 26)
+            box.AcceptsReturn("True").TextWrapping("Wrap").VerticalContentAlignment("Top")
+                .ScrollViewer_VerticalScrollBarVisibility("Auto").Padding("1.5,0,30,3")
+        else
+            box.Padding("4,0,30,0")
+        CmdEditorForm.IconButton(host, "BtnEdit" name, 0xE70F, "文本构造")
+            .HorizontalAlignment("Right").VerticalAlignment("Top").Margin("0,3,3,0")
+    }
+
     _Choice(parent, name, values) {
         box := CmdEditorForm.Combo(parent, name).SelectedIndex(0)
         for value in values
@@ -595,8 +628,9 @@ class BrowserGui extends CommentGui {
         if (!IsInteger(index) || index < 0 || index >= BrowserActions.Groups.Length)
             return
         actions := BrowserActions.Groups[index + 1].actions
-        if (actions == this._activeActions)
+        if (index == this._activeActionGroup)
             return
+        this._activeActionGroup := index
         this._activeActions := actions
         batch := [{ControlName: "ActionType", PropertyName: "ClearItems", Value: ""}]
         for action in actions
@@ -653,16 +687,27 @@ class BrowserGui extends CommentGui {
         return index == 1 ? "state" : index == 2 ? "value" : "text"
     }
 
-    _ActionLabel(action) => GetLang(action == "元素信息" ? "基础信息" : action == "元素位置/宽高" ? "位置/宽高" : action)
+    _ActionLabel(action) => BrowserActions.IsPageTool(action) ? (action == "执行JS" ? "JS" : action == "Cookie操作" ? "Cookie" : "Storage")
+        : GetLang(action == "元素信息" ? "基础信息" : action == "元素位置/宽高" ? "位置/宽高" : action)
 
     OnFieldsChanged(*) {
-        if (this._batching || (this.HasOwnProp("_updatingMatchModes") && this._updatingMatchModes))
+        if (this._batching || this._updatingFields || this._updatingActions
+            || (this.HasOwnProp("_updatingMatchModes") && this._updatingMatchModes))
             return
-        MouseMovePreview.Clear(this.ui)
-        this._dragPreviewContext := ""
-        action := this._Action(this.ui)
-        browser := BrowserActions._Choice(this.ui.Query("BrowserType"), this._browserNames)
-        this._UpdateFieldVisibilities(action, browser)
+        this._updatingFields := true
+        try {
+            MouseMovePreview.Clear(this.ui)
+            this._dragPreviewContext := ""
+            action := this._Action(this.ui)
+            browser := BrowserActions._Choice(this.ui.Query("BrowserType"), this._browserNames)
+            ; 匹配选项先提交，后续布局读取新选项；其余控件合并为一次更新。
+            if ((BrowserActions.MatchesTab(action) && action != "鼠标拖拽")
+                && (!this.HasOwnProp("_tabMatchAction") || this._tabMatchAction != action))
+                this._FillTabMatchModes(action)
+            this._batching := true
+            try this._UpdateFieldVisibilities(action, browser)
+            finally this._flushBatch()
+        } finally this._updatingFields := false
     }
 
     _UpdateFieldVisibilities(action, browser, pageSource := "", pageField := "", initialData := "") {
@@ -672,25 +717,25 @@ class BrowserGui extends CommentGui {
             "等待文字", GetLang("匹配文字："),
             "选择下拉", GetLang("选项值："),
             "按键输入", GetLang("按键："),
-            "按键点击", GetLang("按键："), "按键按下", GetLang("按键："), "按键松开", GetLang("按键："),
-            "Cookie操作", GetLang("操作："),
-            "Storage操作", GetLang("操作：")
+            "按键点击", GetLang("按键："), "按键按下", GetLang("按键："), "按键松开", GetLang("按键：")
         )
         attrLabels := Map(
-            "Cookie操作", GetLang("Cookie名称："),
-            "Storage操作", GetLang("键名：")
+            "Cookie操作", GetLang("字段："),
+            "Storage操作", GetLang("字段：")
         )
         isOpen := action == "打开网址"
         isTab := BrowserActions.IsTabAction(action)
         isInfo := action == "标签页信息"
         isInput := BrowserActions.IsInput(action)
         isKey := BrowserActions.IsKey(action)
+        isTool := BrowserActions.IsPageTool(action)
+        behavior := isTool ? this._UpdateToolFields(action, initialData) : ""
         if (IsObject(initialData))
             this._keyWindowCoords := initialData.KeyWindowCoords
         else if (isKey && !this._keyCoordinateAction)
             this._keyWindowCoords := true
         this._keyCoordinateAction := isKey
-        isMatching := action == "切换标签页" || action == "关闭标签页" || (isInput && action != "鼠标拖拽")
+        isMatching := BrowserActions.MatchesTab(action) && action != "鼠标拖拽"
         if (isMatching && (!this.HasOwnProp("_tabMatchAction") || this._tabMatchAction != action))
             this._FillTabMatchModes(action)
         ; Init 的更新尚在批次中；首次布局读取配置，不能查询尚未回填的控件。
@@ -724,7 +769,7 @@ class BrowserGui extends CommentGui {
             "ElementInfoOutputs", action == "元素信息", "ElementPositionOutputs", action == "元素位置/宽高",
             "TabMatchValueRow", isMatching && matchMode != "当前标签页" && !elementMatch, "TabCloseModeRow", action == "关闭标签页",
             "UrlRow", isOpen || (isInfo && BrowserPageInfo.UsesMatchValue(source)),
-            "TargetRefRow", BrowserActions.UsesTarget(action),
+            "TargetRefRow", BrowserActions.UsesTarget(action) && !isTool,
             "WaitTypeRow", action == "等待条件",
             "SelectorRow", hasSelector, "ConditionRow", action == "等待元素",
             "LoadStateRow", action == "等待加载", "TextRow", textLabels.Has(action),
@@ -741,10 +786,11 @@ class BrowserGui extends CommentGui {
             "KeyHoldMsRow", action == "按键点击",
             "MouseBtnRow", action == "鼠标点击" || action == "鼠标拖拽",
             "StorageTypeRow", action == "Storage操作",
-            "JsCodeRow", action == "执行JS" || action == "Cookie操作" || action == "Storage操作",
-            "AttrNameRow", attrLabels.Has(action),
+            "ToolBehaviorRow", action == "Cookie操作" || action == "Storage操作",
+            "JsCodeRow", action == "执行JS" || (isTool && (behavior == "set" || behavior == "setAll")),
+            "AttrNameRow", attrLabels.Has(action) && (behavior == "get" || behavior == "set"),
             "SavePathRow", action == "网页截图", "CommandTimeoutRow", !isTab && BrowserActions.UsesTimeout(action),
-            "SaveVarRow", !isTab && !BrowserElementInfo.IsRead(action) && !BrowserActions.IsElementClick(action) && action != "修改元素值" && !isInput)
+            "SaveVarRow", !isTab && !BrowserElementInfo.IsRead(action) && !BrowserActions.IsElementClick(action) && action != "修改元素值" && !isInput && (!isTool || action == "执行JS" || BrowserActions.ToolReads(behavior)))
         this._ComboPush("BtnCmdPreview", "Visibility", action == "鼠标拖拽" ? "Visible" : "Collapsed")
         this._ComboPush("BtnCmdPreview", "ToolTip", GetLang("预览目标点"))
         writing := action == "修改元素值"
@@ -818,6 +864,7 @@ class BrowserGui extends CommentGui {
         if (attrLabels.Has(action))
             this._ComboPush("AttrNameLabel", "Text", attrLabels[action])
         this._ComboPush("JsCodeLabel", "Text", action == "执行JS" ? GetLang("JS 脚本：") : GetLang("值："))
+        this._ComboPush("JsCodeLabel", "ToolTip", behavior == "setAll" ? GetLang(action == "Cookie操作" ? "填写Cookie的JSON数组，可直接使用读取所有的结果；批量写入，不删除其他Cookie。" : "填写键值JSON对象，值为文本；可直接使用读取所有的结果，未提供的键保留。") : "")
         if (textLabels.Has(action))
             this._ComboPush("TextLabel", "Text", textLabels[action])
         this._ComboPush("TextLabel", "ToolTip", action == "Cookie操作" ? GetLang("支持 get、set、clear。")
@@ -847,6 +894,39 @@ class BrowserGui extends CommentGui {
     }
 
     _WaitField(name, index) => index == 1 ? name : name "_" index
+
+    _UpdateToolFields(action, initialData := "") {
+        defaultVar := BrowserActions.ToolResultVar(action)
+        if (IsObject(initialData)) {
+            if (initialData.SaveVar == "")
+                this._ComboPush("SaveVar", "Text", defaultVar)
+        } else if (this._toolDefaultVar != defaultVar) {
+            current := Trim(this.ui.Query("SaveVar"))
+            if (current == "" || current == this._toolDefaultVar)
+                this._ComboPush("SaveVar", "Text", defaultVar)
+        }
+        this._toolDefaultVar := defaultVar
+        if (action == "执行JS")
+            return ""
+        choices := BrowserActions.ToolBehaviors(action)
+        if (IsObject(initialData) || this._toolBehaviorAction != action) {
+            selected := IsObject(initialData) ? BrowserActions.ToolBehavior(initialData.Text, action)
+                : this._toolBehaviorAction == "" ? "get" : this._ReadToolBehavior(this._toolBehaviorAction)
+            selected := BrowserActions.ToolBehavior(selected, action)
+            this._ComboPush("ToolBehavior", "ClearItems", "")
+            for choice in choices
+                this._ComboPush("ToolBehavior", "AddItem", BrowserActions.ToolBehaviorLabel(choice))
+            this._ComboPush("ToolBehavior", "SelectedIndex", BrowserActions.ChoiceIndex(selected, choices))
+            this._toolBehaviorAction := action
+            return selected
+        }
+        return this._ReadToolBehavior(action)
+    }
+
+    _ReadToolBehavior(action) {
+        choices := BrowserActions.ToolBehaviors(action), index := this.ui.Query("ToolBehavior>SelectedIndex")
+        return IsInteger(index) && index >= 0 && index < choices.Length ? choices[index+1] : "get"
+    }
 
     _WaitConditionRow(index, canDelete) {
         row := XAML_Generator("Grid").Margin("0,2")
@@ -1360,6 +1440,7 @@ class BrowserGui extends CommentGui {
                 for field, name in BrowserPageInfo.Outputs
                     this._ComboPush(name, "AddItem", varName)
                 this._ComboPush("TargetRef", "AddItem", "{" varName "}")
+                this._ComboPush("AttrName", "AddItem", "{" varName "}")
                 this._ComboPush("TabMatchValue", "AddItem", "{" varName "}")
                 this._ComboPush("Url", "AddItem", "{" varName "}")
                 this._ComboPush("Selector", "AddItem", "{" varName "}")
@@ -1370,6 +1451,8 @@ class BrowserGui extends CommentGui {
             this._ComboPush(name, "Text", String(this.Data.%name%))
         this._ComboPush("SaveVar", "Text", GetLang(this.Data.SaveVar))
         this._ComboPush("TabMatchValue", "Text", this.Data.TargetRef)
+        if (BrowserActions.IsPageTool(actionType) && !this.Data.PageToolMatch && Trim(this.Data.TargetRef) == "")
+            this.Data.TabMatchMode := "当前标签页"
         this._FillTabMatchModes(actionType, this.Data.TabMatchMode)
         this._ComboPush("TabCloseMode", "SelectedIndex", BrowserActions.ChoiceIndex(BrowserActions.TabCloseMode(this.Data.TabCloseMode), BrowserActions.TabCloseModes))
         this._ComboPush("CurrentTabAction", "SelectedIndex", BrowserActions.ChoiceIndex(this.Data.CurrentTabAction, BrowserActions.CurrentTabActions))
@@ -1398,9 +1481,14 @@ class BrowserGui extends CommentGui {
                 actions := group.actions.Clone()
                 actions.InsertAt(1, "鼠标移动")
             }
+            if (group.name == "页面工具" && actionType == "网页截图") {
+                actions := group.actions.Clone()
+                actions.InsertAt(1, "网页截图")
+            }
             for actionIndex, action in actions {
                 if (action == actionType) {
                     actionFound := true
+                    this._activeActionGroup := groupIndex - 1
                     this._activeActions := actions
                     this._ComboPush("ActionGroup", "SelectedIndex", groupIndex - 1)
                     this._ComboPush("ActionType", "ClearItems", "")
@@ -1439,7 +1527,7 @@ class BrowserGui extends CommentGui {
             for label, name in BrowserElementInfo.Outputs(action)
                 data.%name% := data.ActionType == action ? GetVarName(Trim(this.ui.Query(name))) : ""
         data.CurrentTabAction := BrowserActions._Choice(state["CurrentTabAction"], BrowserActions.CurrentTabActions)
-        data.TabMatchMode := data.ActionType == "切换标签页" || data.ActionType == "关闭标签页" || BrowserActions.IsInput(data.ActionType)
+        data.TabMatchMode := BrowserActions.MatchesTab(data.ActionType)
             ? BrowserActions._Choice(state["TabMatchMode"], BrowserActions.MatchModes(data.ActionType)) : BrowserActions.TabMatchModes[1]
         data.TabCloseMode := BrowserActions._Choice(state["TabCloseMode"], BrowserActions.TabCloseModes)
         data.OpenMode := BrowserActions._Choice(state["OpenMode"], BrowserActions.OpenModes)
@@ -1460,13 +1548,16 @@ class BrowserGui extends CommentGui {
             CommandTimeoutFields.Read(this.ui, data)
         for name in ["Url", "TargetRef", "Selector", "JsCode", "AttrName", "BrowserPath", "CoordX", "CoordY"]
             data.%name% := state[name]
-        if (data.ActionType == "切换标签页" || data.ActionType == "关闭标签页" || BrowserActions.IsInput(data.ActionType))
+        if (BrowserActions.MatchesTab(data.ActionType))
             data.TargetRef := Trim(state["TabMatchValue"])
         if (BrowserElementInfo.IsRead(data.ActionType) || BrowserActions.IsElementClick(data.ActionType) || data.ActionType == "修改元素值" || data.ActionType == "等待条件")
             data.TargetRef := ""
         profile := this._MatchedElementProfile(data.Selector, data.SelectorType)
         data.ElementProfile := IsObject(profile) ? JSON.stringify(profile, 0) : ""
         data.Text := state[data.ActionType == "网页截图" ? "SavePath" : "Text"]
+        if (data.ActionType == "Cookie操作" || data.ActionType == "Storage操作")
+            data.Text := this._ReadToolBehavior(data.ActionType)
+        data.PageToolMatch := BrowserActions.IsPageTool(data.ActionType)
         if (BrowserActions.IsKey(data.ActionType))
             data.Text := BrowserInput.DisplayKeys(data.Text)
         data.KeyHoldMs := data.ActionType == "按键点击" ? Trim(this.ui.Query("KeyHoldMs")) : 100
@@ -1491,12 +1582,14 @@ class BrowserGui extends CommentGui {
         data.EndSelectorType := BrowserActions._Choice(this.ui.Query("EndSelectorType"), BrowserGui.SelectorTypes)
         for name in ["EndX", "EndY", "EndSelector", "WheelX", "WheelY"]
             data.%name% := this.ui.Query(name)
-        if (data.InputMatch && (data.TabMatchMode == "当前标签页" || data.TabMatchMode == "元素匹配"))
+        if ((data.InputMatch || data.PageToolMatch) && (data.TabMatchMode == "当前标签页" || data.TabMatchMode == "元素匹配"))
             data.TargetRef := ""
         data.ClearBefore := state["ClearBefore"] == "True"
         data.Checked := state["Checked"] == "True"
         data.FullPage := state["FullPage"] == "True"
         data.SaveVar := isTab || BrowserElementInfo.IsRead(data.ActionType) || BrowserActions.IsElementClick(data.ActionType) || data.ActionType == "修改元素值" || BrowserActions.IsInput(data.ActionType) ? "" : GetVarName(Trim(state["SaveVar"]))
+        if (!BrowserActions.SavesResult(data.ActionType, data.Text))
+            data.SaveVar := ""
         return data
     }
 
@@ -1529,7 +1622,7 @@ class BrowserGui extends CommentGui {
                         message := GetLang("正则表达式无效。")
                 }
             }
-        } else if (data.ActionType == "切换标签页" || data.ActionType == "关闭标签页" || BrowserActions.IsInput(data.ActionType)) {
+        } else if (BrowserActions.MatchesTab(data.ActionType)) {
             if (data.TabMatchMode == "元素匹配" && Trim(data.Selector) == "")
                 message := GetLang("元素选择器不能为空。")
             else if (data.TabMatchMode != "当前标签页" && data.TabMatchMode != "元素匹配" && data.TargetRef == "")
@@ -1550,8 +1643,10 @@ class BrowserGui extends CommentGui {
             message := GetLang("浏览器路径不能为空。")
         else if (BrowserActions.UsesSelector(data.ActionType) && data.ActionType != "等待文字" && Trim(data.Selector) == "")
             message := GetLang("元素选择器不能为空。")
-        else if (data.ActionType == "执行JS" && Trim(data.JsCode) == "")
+        if (message == "" && data.ActionType == "执行JS" && Trim(data.JsCode) == "")
             message := GetLang("JavaScript 脚本不能为空。")
+        if (message == "" && BrowserActions.UsesTimeout(data.ActionType) && !TimeoutPolicy.ValidMs(data.TimeoutMs, 2147483647))
+            message := GetLang("超时必须是正整数。")
         if (BrowserActions.IsElementClick(data.ActionType) && InStr(data.ClickType, "长按") && !TimeoutPolicy.IsVariable(data.ClickHoldMs)) {
             try WindowControl.ResolveClickHoldMs(data.ClickHoldMs)
             catch as err

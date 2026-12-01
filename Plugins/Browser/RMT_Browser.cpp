@@ -1412,7 +1412,7 @@ BROWSER_API int Browser_Evaluate(const char* script, char* outResult, int maxLen
             SetLastError("JavaScript evaluation returned no result", -3);
             return -3;
         }
-        std::string resStr = "null";
+        std::string resStr;
         if (const auto* value = result->find("value")) {
             if (value->isString()) resStr = value->asString();
             else if (value->isNumber()) {
@@ -1586,6 +1586,72 @@ BROWSER_API int Browser_GetCookie(const char* name, char* outResult, int maxLen)
         std::string n = name ? name : "";
         std::string val = n.empty() ? g_activePage->getAllCookies() : g_activePage->getCookie(n);
         CopyToOut(val, outResult, maxLen);
+        SetLastError("", 0);
+        return 0;
+    } catch (const std::exception& e) {
+        SetLastError(e.what(), -1);
+        return -1;
+    }
+}
+
+BROWSER_API int Browser_GetCookies(char* outResult, int maxLen) {
+    std::lock_guard<std::mutex> lock(g_browserMutex);
+    try {
+        if (!EnsureActivePage()) return -1;
+        auto response = g_activePage->client().Network.getCookies();
+        if (response.hasError) {
+            SetLastError("GetCookies failed: " + response.errorMessage, -3);
+            return -3;
+        }
+        const auto* cookies = response.result.find("cookies");
+        if (!cookies || !cookies->isArray()) {
+            SetLastError("GetCookies returned an invalid result", -3);
+            return -3;
+        }
+        CopyToOut(cookies->serialize(), outResult, maxLen);
+        SetLastError("", 0);
+        return 0;
+    } catch (const std::exception& e) {
+        SetLastError(e.what(), -1);
+        return -1;
+    }
+}
+
+BROWSER_API int Browser_SetCookies(const char* cookiesJson) {
+    std::lock_guard<std::mutex> lock(g_browserMutex);
+    try {
+        if (!EnsureActivePage()) return -1;
+        auto input = cdp::JsonValue::parse(cookiesJson ? cookiesJson : "");
+        if (!input.isArray()) throw std::invalid_argument("Cookies must be a JSON array");
+        cdp::JsonArray cookies;
+        for (size_t i = 0; i < input.size(); ++i) {
+            const auto& source = input[i];
+            if (!source.isObject()) throw std::invalid_argument("Each cookie must be an object");
+            const auto* name = source.find("name");
+            const auto* value = source.find("value");
+            if (!name || !name->isString() || name->asString().empty() || !value || !value->isString())
+                throw std::invalid_argument("Each cookie requires a non-empty name and a string value");
+            cdp::JsonObject cookie;
+            // Network.getCookies 包含只读字段；只回写 CookieParam 支持的属性。
+            for (const char* field : {"name", "value", "url", "domain", "path", "secure", "httpOnly", "sameSite", "priority", "sameParty", "sourceScheme", "sourcePort", "partitionKey"}) {
+                if (const auto* property = source.find(field)) cookie[field] = *property;
+            }
+            if (const auto* expires = source.find("expires")) {
+                if (!expires->isNumber()) throw std::invalid_argument("Cookie expires must be a number");
+                if (expires->getNumber() >= 0) cookie["expires"] = *expires;
+            }
+            if (!source.contains("url") && !source.contains("domain")) cookie["url"] = g_activePage->url();
+            cookies.emplace_back(cookie);
+        }
+        if (!cookies.empty()) {
+            cdp::JsonObject params;
+            params["cookies"] = cookies;
+            auto response = g_activePage->client().sendCommand("Network.setCookies", cdp::JsonValue(params));
+            if (response.hasError) {
+                SetLastError("SetCookies failed: " + response.errorMessage, -3);
+                return -3;
+            }
+        }
         SetLastError("", 0);
         return 0;
     } catch (const std::exception& e) {

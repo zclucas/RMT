@@ -1,4 +1,4 @@
-﻿#Requires AutoHotkey v2.0
+#Requires AutoHotkey v2.0
 
 ; 独立状态球：状态与托盘共用，位置与大小仅在应用设置时更新。
 class MacroStatusGui {
@@ -143,4 +143,17 @@ FloatingWindowIconXaml(path, size := 32, name := "BallIcon") {
         . 'CornerRadius="3" Background="#FF0078D7" BorderBrush="White" BorderThickness="1" IsHitTestVisible="False">'
         . '<TextBlock Text="&#xE737;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="' Max(7, badge - 4) '" '
         . 'Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border></Grid>'
+}
+
+; 沿用 rabit 轮廓，变量标记使用不透明实线与深色描边，保证小尺寸可辨。
+VariableMonitorIconXaml(size := 40) {
+    mark := "M8,2 C4,2 5,6 4,8 L2,11 L4,14 C5,16 4,20 8,20 "
+        . "M12,7 L19,15 M19,7 L12,15 "
+        . "M23,2 C27,2 26,6 27,8 L29,11 L27,14 C26,16 27,20 23,20"
+    return '<Viewbox Width="' size '" Height="' size '" HorizontalAlignment="Center" VerticalAlignment="Center">'
+        . '<Grid Width="48" Height="48"><Image Name="VariableRabbit" Source="' EscapeXamlXml(A_WorkingDir "\Images\Soft\rabit.ico") '" Width="42" Height="42" HorizontalAlignment="Left" VerticalAlignment="Top"/>'
+        . '<Grid Width="32" Height="22" HorizontalAlignment="Right" VerticalAlignment="Bottom" IsHitTestVisible="False">'
+        . '<Path Data="' mark '" Stroke="#FF102000" StrokeThickness="5.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>'
+        . '<Path Name="VariableBadge" Tag="{}{x}" Data="' mark '" Stroke="#FF00F020" StrokeThickness="3.2" Opacity="1" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>'
+        . '</Grid></Grid></Viewbox>'
 }

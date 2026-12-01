@@ -13,7 +13,7 @@
 
 class TranslateData {
     SerialStr := ""
-    Source := "变量"                 ; 变量 / 剪切板 / 固定文本
+    Source := "内容"                 ; 旧来源仍可执行；新表单统一使用文本构造内容。
     Text := ""                       ; 变量名或固定文本，随 Source 变
     Target := "简体中文"             ; 目标语言
     TargetCustom := ""               ; Target 选「自定义」时的语言名，如 泰语
@@ -22,12 +22,16 @@ class TranslateData {
     GlossaryItems := []              ; 结构化术语表 [{source, target}]
     ResultVar := "TransRes"
     ErrorVar := ""
+    RemoteTimeout := false           ; 旧AI配置沿用全局时限，编辑后启用通用超时策略。
+    TimeoutMs := 30000
+    TimeoutAction := TimeoutPolicy.DefaultAction
+    TimeoutStatusVar := TimeoutPolicy.DefaultStatusVar
 }
 
 class TranslateCommand {
     static FriendlyErrorPrefix := "RMT_TRANSLATE_USER|"
     static MissingModelPrefix := "RMT_TRANSLATE_MISSING_MODEL|"
-    static Sources := ["变量", "剪切板", "固定文本"]
+    static Sources := ["变量", "剪切板", "固定文本", "内容"]
     static Engines := ["Index-Translate 2B", "Index-Translate 9B", "AI 通道"]
     ; 推理设备，只对本地引擎有效。自动与 GPU 在功能上只差一件事：
     ; 自动在没有 GPU 时静默落 CPU，GPU 会明确报「本机没有可用 GPU」，
@@ -46,6 +50,43 @@ class TranslateCommand {
         "Index-Translate 9B", "Index-Translate-9B.Q4_K_M.gguf")
 
     static IsLocal(engine) => TranslateCommand.EngineModels.Has(engine)
+    static ParseGlossary(raw) {
+        items := []
+        try {
+            parsed := Type(raw) == "String" ? JSON.parse(raw) : raw
+            if (parsed is Array)
+                for item in parsed {
+                    source := item is Map ? item.Get("source", "") : item.source
+                    target := item is Map ? item.Get("target", "") : item.target
+                    if (Type(source) == "String" && Type(target) == "String" && Trim(source) != "" && Trim(target) != "")
+                        items.Push({source:source, target:target})
+                }
+        }
+        return items
+    }
+
+    static Settings() {
+        global SettingFile, SettingSection
+        return {Engine:CurrentCommandChoice(CfgRead(SettingFile, SettingSection, "TranslateEngine", "Index-Translate 2B"), this.Engines),
+            Device:CurrentCommandChoice(CfgRead(SettingFile, SettingSection, "TranslateDevice", "自动"), this.Devices),
+            GlossaryItems:this.ParseGlossary(CfgRead(SettingFile, SettingSection, "TranslateGlossary", "[]"))}
+    }
+
+    static WithSettings(data) {
+        data := data.Clone(), settings := this.Settings()
+        data.Engine := settings.Engine, data.Device := settings.Device, data.GlossaryItems := settings.GlossaryItems
+        return data
+    }
+    static UsesTimeout(data) => !this.IsLocal(data.Engine) && data.RemoteTimeout
+
+    static EditorText(data) {
+        source := CurrentCommandChoice(data.Source, this.Sources)
+        if (source == "剪切板")
+            return "{运行时剪切板}"
+        if (source == "变量" && Trim(data.Text) != "" && !InStr(data.Text, "{"))
+            return "{" Trim(data.Text) "}"
+        return data.Text
+    }
 
     static TimeoutMs() {
         global MainSoftData
@@ -88,6 +129,7 @@ class TranslateCommand {
     }
 
     static Execute(data, resolve, cancelled, &timedOut := false) {
+        data := this.WithSettings(data)
         timedOut := false
         text := Trim(TranslateCommand.ReadSource(data, resolve))
         if (text == "")
@@ -99,6 +141,10 @@ class TranslateCommand {
 
         if (TranslateCommand.IsLocal(data.Engine))
             return TranslateCommand.ExecuteLocal(text, promptTarget, glossaryItems, data, cancelled, &timedOut)
+        if (this.UsesTimeout(data)) {
+            data := data.Clone()
+            data.TimeoutMs := TimeoutPolicy.ResolveMs(data.TimeoutMs, resolve)
+        }
         return TranslateCommand.ExecuteRemote(text, promptTarget, glossaryItems, data, cancelled, &timedOut)
     }
 
@@ -151,7 +197,9 @@ class TranslateCommand {
         request.Method := "POST"
         request.Url := baseUrl "/chat/completions"
         request.Headers := "Content-Type: application/json; charset=utf-8" (key == "" ? "" : "`nAuthorization: Bearer " key)
-        request.TimeoutMs := TranslateCommand.TimeoutMs()
+        request.TimeoutMs := this.UsesTimeout(data) ? TimeoutPolicy.ResolveMs(data.TimeoutMs) : TranslateCommand.TimeoutMs()
+        if (this.UsesTimeout(data))
+            request.TimeoutAction := data.TimeoutAction
         request.Body := JSON.stringify({model: model, temperature: 0, messages: [
             {role: "system", content: "你是翻译器，只输出译文。"},
             {role: "user", content: prompt "`n`n" text}
@@ -162,6 +210,8 @@ class TranslateCommand {
         if (cancelled())
             return ""
         timedOut := response.TimedOut
+        if (timedOut && this.UsesTimeout(data))
+            return ""
         if (response.Status < 200 || response.Status >= 300)
             throw TranslateCommand.UserError(GetLang(response.Error != "" ? response.Error : "AI 请求失败") " [" response.Status "]")
         try {
@@ -177,7 +227,7 @@ class TranslateCommand {
 }
 
 OnTranslate(tableItem, cmd, index) {
-    data := GetMacroCMDData(StrSplit(cmd, "_")[1])
+    data := TranslateCommand.WithSettings(GetMacroCMDData(StrSplit(cmd, "_")[1]))
     cancelled := () => tableItem.Items[index].Killed
     if (cancelled())
         return
@@ -200,6 +250,16 @@ OnTranslate(tableItem, cmd, index) {
     }
     if (cancelled())
         return
+    if (TranslateCommand.UsesTimeout(data)) {
+        TimeoutPolicy.WriteStatus(data, timedOut)
+        if (timedOut) {
+            failure := GetLang("请求超时")
+            SaveTranslateResult(data, "", failure)
+            if (TimeoutPolicy.Stops(data.TimeoutAction))
+                throw Error(failure)
+            return
+        }
+    }
     SaveTranslateResult(data, value, failure)
     if (friendlyFailure) {
         RMTErrorShow(failure, RMT_LV_WARN, "TranslateCommand")
@@ -226,6 +286,8 @@ SaveTranslateResult(data, value, failure) {
 }
 
 RegisterTranslateVars(data) {
+    if (TranslateCommand.UsesTimeout(data))
+        TimeoutPolicy.RegisterStatus(data)
     errorVar := data.HasOwnProp("ErrorVar") ? data.ErrorVar : ""
     for name in [data.ResultVar, errorVar]
         if (name != "")

@@ -298,7 +298,7 @@ class CustomInputGui {
         try this._pttIds := WinHotkey.Register(["~" key], ObjBindMethod(this, "_OnPttPress"), hwnd)
     }
 
-    ; 配置里的按住说话键（「设置 → 快捷键 → 语音输入」，默认左 Alt）。
+    ; 配置里的按住说话键（「设置 → 快捷键 → 工具 → 语音输入」，默认不绑定）。
     ; 只接受单个物理键：松手是靠轮询这个键的物理状态判定的，组合键没有单一的松开时刻。
     ; 键名交给 GetKeyVK 校验，系统不认识的一律按未配置处理（只能点麦克风按钮）。
     _PttHotkey() {

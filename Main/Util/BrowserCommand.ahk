@@ -55,7 +55,7 @@ OnBrowser(tableItem, cmd, index) {
             if (data.%name% != "")
                 MySetGlobalVariable([data.%name%], [val[name]], false)
     }
-    if (data.SaveVar != "" && !item.Killed && !BrowserElementInfo.IsRead(actionType) && actionType != "标签页信息" && !BrowserActions.IsElementClick(actionType) && actionType != "修改元素值" && (!BrowserActions.IsInput(actionType) || (!data.InputMatch && (actionType == "鼠标移动" || actionType == "鼠标滚轮")))) {
+    if (data.SaveVar != "" && BrowserActions.SavesResult(actionType, data.Text) && !item.Killed && !BrowserElementInfo.IsRead(actionType) && actionType != "标签页信息" && !BrowserActions.IsElementClick(actionType) && actionType != "修改元素值" && (!BrowserActions.IsInput(actionType) || (!data.InputMatch && (actionType == "鼠标移动" || actionType == "鼠标滚轮")))) {
         saveVar := data.SaveVar
         MySetGlobalVariable([saveVar], [val], false)
         MySetGlobalVariable([saveVar "_Success"], [success ? "1" : "0"], false)
@@ -72,6 +72,18 @@ OnBrowser(tableItem, cmd, index) {
 }
 
 BrowserTargetRef(tableItem, index, data, resolve) => resolve(Trim(data.TargetRef))
+
+BrowserResolveToolJson(text, resolve) {
+    ; JSON 花括号是数据；完整变量引用仍交给文本构造的变量解析。
+    if (RegExMatch(Trim(text), '^\{[^{}"' Chr(39) ':,\s]+\}$'))
+        return resolve(text)
+    try {
+        JSON.parse(text)
+        return text
+    } catch {
+        return resolve(text)
+    }
+}
 
 BrowserMatchingIds(targets, mode, value, currentId := "") {
     if (mode != "当前标签页" && value == "")
@@ -172,7 +184,9 @@ _ExecuteBrowserAction(tableItem, index, data, actionType, resolve, selType) {
         data.ActionType := actionType
         return BrowserInput.Execute(tableItem, index, data, resolve)
     }
-    if (BrowserActions.UsesTarget(actionType) || actionType == "鼠标移动" || actionType == "鼠标滚轮") {
+    if (BrowserActions.IsPageTool(actionType) && data.PageToolMatch)
+        BrowserUtil.SwitchTab(BrowserMatchedTarget(tableItem, index, data, resolve))
+    else if (BrowserActions.UsesTarget(actionType) || actionType == "鼠标移动" || actionType == "鼠标滚轮") {
         targetRef := BrowserTargetRef(tableItem, index, data, resolve)
         if (targetRef != "")
             BrowserUtil.SwitchTab(targetRef)
@@ -352,23 +366,33 @@ _ExecuteBrowserAction(tableItem, index, data, actionType, resolve, selType) {
 
         case "Cookie操作":
             opt := resolve(data.Text) ; "get" / "set" / "clear"
-            cName := resolve(data.AttrName)
+            if (opt == "getAll")
+                return BrowserUtil.GetAllCookies()
+            if (opt == "setAll")
+                return BrowserUtil.SetAllCookies(BrowserResolveToolJson(data.JsCode, resolve))
             if (opt == "clear" || opt == "清空") {
                 BrowserUtil.ClearCookies()
                 return true
             } else if (opt == "set" || opt == "设置") {
+                cName := resolve(data.AttrName)
                 cVal := resolve(data.JsCode)
                 cDom := resolve(data.CookieDomain)
                 cPath := resolve(data.CookiePath)
                 BrowserUtil.SetCookie(cName, cVal, cDom, cPath)
                 return true
             } else {
-                return BrowserUtil.GetCookie(cName)
+                return BrowserUtil.GetCookie(resolve(data.AttrName))
             }
 
         case "Storage操作":
             opt := resolve(data.Text) ; "get" / "set"
             sType := data.StorageType
+            if (opt == "getAll")
+                return BrowserUtil.GetAllStorage(sType)
+            if (opt == "setAll")
+                return BrowserUtil.SetAllStorage(sType, BrowserResolveToolJson(data.JsCode, resolve))
+            if (opt == "clear" || opt == "清空")
+                return BrowserUtil.ClearStorage(sType)
             sKey := resolve(data.AttrName)
             if (opt == "set" || opt == "设置") {
                 sVal := resolve(data.JsCode)

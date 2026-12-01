@@ -13,7 +13,7 @@ class RuntimeChoice {
         "LegacyBase64Codec", {legacyBase: 1, fallback: "", names: ["Base64编码", "Base64解码"]},
         "LegacyTextStatistics", {legacyBase: 1, fallback: "", names: ["字符数", "单词数", "行数", "中文字符数"]},
         "AiAccessMode", {legacyBase: 1, fallback: "工作区", names: ["只读", "工作区", "完全访问"]},
-        "AiApprovalMode", {legacyBase: 1, fallback: "自动审批", names: ["手动审批", "自动审批", "完全访问"]},
+        "AiApprovalMode", {legacyBase: 1, fallback: "完全访问", names: ["手动审批", "自动审批", "完全访问"]},
         "ScreenShotType", {legacyBase: 1, fallback: "SC截图", names: ["微软截图", "RMT截图", "SC截图"]},
         "SearchImageType", {legacyBase: 1, fallback: "OpenCV", names: ["OpenCV", "RMT搜图"]},
         "OCRTypeValue", {legacyBase: 1, fallback: "RapidOCR", names: ["RapidOCR", "Tesseract OCR"]},
@@ -32,7 +32,7 @@ class RuntimeChoice {
         "EndTipSound", {legacyBase: 1, fallback: "无", names: ["无", "结束提示", "循环结束提示"]},
         "StopTipSound", {legacyBase: 1, fallback: "无", names: ["无", "终止提示"]})
 
-    static Controls := Map("AiAccessCon", "AiAccessMode", "AiApprovalCon", "AiApprovalMode", "CmbScreenShot", "ScreenShotType", "CmbSearchImage", "SearchImageType",
+    static Controls := Map("AiAccessCon", "AiAccessMode", "CmbScreenShot", "ScreenShotType", "CmbSearchImage", "SearchImageType",
         "CmbOCRType", "OCRTypeValue", "CmbExcelBackend", "ExcelBackend", "CmbMacroStop", "MacroStopType",
         "CmbKeyDownDown", "KeyDownDownType", "CmbRemarkAuto", "RemarkAutoType", "CmbPreferredEditor", "PreferredMacroEditor",
         "MouseTrailModeCon", "RecordMouseTrail", "WheelSelectModeCon", "MenuWheelSelectMode",

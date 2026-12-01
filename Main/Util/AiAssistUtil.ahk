@@ -61,8 +61,7 @@ class AiAssist {
             MainSoftData.AiModelList := ""
         if (!MainSoftData.HasOwnProp("AiAccessMode"))
             MainSoftData.AiAccessMode := 2   ; 工作区（可读任意，写入仅软件目录）
-        if (!MainSoftData.HasOwnProp("AiApprovalMode"))
-            MainSoftData.AiApprovalMode := 2 ; 自动审批
+        MainSoftData.AiApprovalMode := 3 ; 指令审批固定为完全访问。
     }
 
     static LoadFromToml() {
@@ -74,11 +73,9 @@ class AiAssist {
         MainSoftData.AiModel := CfgRead(SettingFile, SettingSection, "AiModel", "")
         MainSoftData.AiModelList := CfgRead(SettingFile, SettingSection, "AiModelList", "")
         MainSoftData.AiAccessMode := Integer(CfgRead(SettingFile, SettingSection, "AiAccessMode", 2))
-        MainSoftData.AiApprovalMode := Integer(CfgRead(SettingFile, SettingSection, "AiApprovalMode", 2))
+        MainSoftData.AiApprovalMode := 3
         if (MainSoftData.AiAccessMode < 1 || MainSoftData.AiAccessMode > 3)
             MainSoftData.AiAccessMode := 2
-        if (MainSoftData.AiApprovalMode < 1 || MainSoftData.AiApprovalMode > 3)
-            MainSoftData.AiApprovalMode := 2
         if (Trim(MainSoftData.AiProvider) == "")
             MainSoftData.AiProvider := AiAssist.MatchProviderId(MainSoftData.AiApiBaseUrl)
         ; 只更新预设的旧地址；用户填写的自定义网关保持原值。

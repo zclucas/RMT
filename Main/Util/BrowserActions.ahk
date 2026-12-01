@@ -6,9 +6,13 @@ class BrowserActions {
             static names := 0
             if (!names) {
                 names := []
-                for group in this.Groups
+                for group in this.Groups {
+                    ; 保留旧操作编号，截图仅用于读取已有配置。
+                    if (group.name == "页面工具")
+                        names.Push("网页截图")
                     for action in group.actions
                         names.Push(action)
+                }
                 ; 旧指令仍可执行，编辑时归并到交互或修改值表单。
                 names.Push("等待元素", "等待文字", "等待加载", "双击", "右键", "滚动至元素", "悬停", "输入", "清空", "选择下拉", "勾选", "鼠标点击", "按键输入", "鼠标移动")
             }
@@ -25,7 +29,22 @@ class BrowserActions {
     static CloseTabMatchModes := ["当前标签页", "标签页ID", "网址", "标题", "正则表达式-网址", "正则表达式-标题", "元素匹配"]
     static TabCloseModes := ["匹配标签页", "非匹配标签页"]
     static TabCloseMode(value) => this._Choice(value, this.TabCloseModes, "关闭方式")
-    static MatchModes(action) => (action == "关闭标签页" || this.IsInput(action)) ? this.CloseTabMatchModes : this.TabMatchModes
+    static MatchModes(action) => (action == "关闭标签页" || this.IsInput(action) || this.IsPageTool(action)) ? this.CloseTabMatchModes : this.TabMatchModes
+    static IsPageTool(action) => action == "执行JS" || action == "Cookie操作" || action == "Storage操作"
+    static MatchesTab(action) => action == "切换标签页" || action == "关闭标签页" || this.IsInput(action) || this.IsPageTool(action)
+    static ToolBehaviors(action) => ["get", "getAll", "set", "setAll", "clear"]
+    static ToolBehaviorLabel(value) => GetLang(Map("get", "读取", "set", "设置", "clear", "清空", "getAll", "读取所有", "setAll", "设置所有")[value])
+    static ToolReads(value) => value == "get" || value == "getAll"
+    static SavesResult(action, behavior) => (action != "Cookie操作" && action != "Storage操作") || this.ToolReads(this.ToolBehavior(behavior, action))
+    static ToolBehavior(value, action) {
+        value := GetLangKey(value)
+        value := value == "设置" ? "set" : value == "清空" ? "clear" : value == "读取所有" ? "getAll" : value == "设置所有" ? "setAll" : value
+        for choice in this.ToolBehaviors(action)
+            if (choice == value)
+                return choice
+        return "get"
+    }
+    static ToolResultVar(action) => action == "执行JS" ? "JSResult" : action == "Cookie操作" ? "CookieResult" : "StorageResult"
     static MatchMode(value, action := "关闭标签页") => this._Choice(value, this.MatchModes(action), "标签页匹配方式")
     static Action(value) => this._Choice(value, this.Names, "浏览器操作")
     static BrowserType(value) => this._Choice(value, this.BrowserTypes, "浏览器类型")
@@ -118,7 +137,7 @@ class BrowserActions {
         },
         {
             name: "页面工具",
-            actions: ["网页截图", "执行JS", "Cookie操作", "Storage操作"]
+            actions: ["执行JS", "Cookie操作", "Storage操作"]
         }
     ]
 

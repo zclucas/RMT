@@ -83,6 +83,8 @@ BROWSER_API int Browser_CaptureScreenshot(const char* filePath, int fullPage);
 
 // --- Storage & Cookies ---
 BROWSER_API int Browser_GetCookie(const char* name, char* outResult, int maxLen);
+BROWSER_API int Browser_GetCookies(char* outResult, int maxLen);
+BROWSER_API int Browser_SetCookies(const char* cookiesJson);
 BROWSER_API int Browser_SetCookie(const char* name, const char* value, const char* domain, const char* path);
 BROWSER_API int Browser_ClearCookies();
 BROWSER_API int Browser_GetStorage(const char* storageType, const char* key, char* outResult, int maxLen); // "local" / "session"

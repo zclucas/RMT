@@ -10,6 +10,7 @@ set(rmt_cdp_files
     include/cdp/protocol/CDPClient.hpp
     src/protocol/CDPConnection.cpp
     src/protocol/CDPClient.cpp
+    src/net/WebSocket.cpp
     src/browser/QuickStart.cpp)
 foreach(path IN LISTS rmt_cdp_files)
     configure_file("${rmt_cdp_source}/${path}" "${rmt_cdp_overlay}/${path}" COPYONLY)
@@ -26,6 +27,11 @@ function(rmt_cdp_replace path before after)
     string(REPLACE "${before}" "${after}" content "${content}")
     file(WRITE "${file}" "${content}")
 endfunction()
+
+# WebSocket 的扩展长度是 64 位；x86 的 size_t 在移位前必须先扩展。
+rmt_cdp_replace(src/net/WebSocket.cpp
+    "(len >> (i * 8))"
+    "(static_cast<uint64_t>(len) >> (i * 8))")
 
 rmt_cdp_replace(include/cdp/protocol/CDPConnection.hpp
     "bool isConnected() const { return ws_.isConnected(); }"
@@ -131,7 +137,7 @@ rmt_cdp_replace(src/browser/QuickStart.cpp
     "pageClient->connectSession(browserClient_, targetId)")
 
 get_target_property(rmt_cdp_sources cdp SOURCES)
-foreach(path src/protocol/CDPConnection.cpp src/protocol/CDPClient.cpp src/browser/QuickStart.cpp)
+foreach(path src/protocol/CDPConnection.cpp src/protocol/CDPClient.cpp src/browser/QuickStart.cpp src/net/WebSocket.cpp)
     list(REMOVE_ITEM rmt_cdp_sources "${path}" "${rmt_cdp_source}/${path}")
     list(APPEND rmt_cdp_sources "${rmt_cdp_overlay}/${path}")
 endforeach()

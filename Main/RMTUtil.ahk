@@ -73,7 +73,7 @@ OnSaveSetting(*) {
     CheckAndAddDirty("SuspendHotkey", MainSoftData.SuspendHotkey)
     CheckAndAddDirty("PauseHotkey", MainSoftData.PauseHotkey)
     CheckAndAddDirty("KillMacroHotkey", MainSoftData.KillMacroHotkey)
-    CheckAndAddDirty("VoiceInputHotkey", MainSoftData.HasProp("VoiceInputHotkey") ? MainSoftData.VoiceInputHotkey : "LAlt")
+    CheckAndAddDirty("VoiceInputHotkey", MainSoftData.HasProp("VoiceInputHotkey") ? MainSoftData.VoiceInputHotkey : "")
     CheckAndAddDirty("DebugRunHotkey", MainSoftData.HasProp("DebugRunHotkey") ? MainSoftData.DebugRunHotkey : "f5")
     CheckAndAddDirty("DebugStepHotkey", MainSoftData.HasProp("DebugStepHotkey") ? MainSoftData.DebugStepHotkey : "f11")
     CheckAndAddDirty("DebugStepOverHotkey", MainSoftData.HasProp("DebugStepOverHotkey") ? MainSoftData.DebugStepOverHotkey : "f10")
@@ -88,6 +88,9 @@ OnSaveSetting(*) {
     CheckAndAddDirty("BackImagePath", MainSoftData.BackImagePath)   ; §11 主界面背景图
     CheckAndAddDirty("MutiThreadNum", MainSoftData.MutiThreadNum)
     CheckAndAddDirty("TranslateTimeoutMs", MainSoftData.TranslateTimeoutMs)
+    CheckAndAddDirty("TranslateEngine", MainSoftData.TranslateEngine)
+    CheckAndAddDirty("TranslateDevice", MainSoftData.TranslateDevice)
+    CheckAndAddDirty("TranslateGlossary", MainSoftData.TranslateGlossary)
     CheckAndAddDirty("SoftBGColor", MainSoftData.SoftBGColor)
     CheckAndAddDirty("NoVariableTip", MainSoftData.NoVariableTip)
     CheckAndAddDirty("BusinessLog", MainSoftData.BusinessLog)
@@ -100,7 +103,7 @@ OnSaveSetting(*) {
     CheckAndAddDirty("AiModel", MainSoftData.HasProp("AiModel") ? MainSoftData.AiModel : "")
     CheckAndAddDirty("AiModelList", MainSoftData.HasProp("AiModelList") ? MainSoftData.AiModelList : "")
     CheckAndAddDirty("AiAccessMode", MainSoftData.HasProp("AiAccessMode") ? MainSoftData.AiAccessMode : 2)
-    CheckAndAddDirty("AiApprovalMode", MainSoftData.HasProp("AiApprovalMode") ? MainSoftData.AiApprovalMode : 2)
+    CheckAndAddDirty("AiApprovalMode", 3)
     aiPanelW := (IsSet(MyMainWin) && IsObject(MyMainWin) && MyMainWin.HasProp("aiPanelW")) ? MyMainWin.aiPanelW : (MainSoftData.HasProp("AiPanelWidth") ? MainSoftData.AiPanelWidth : 500)
     CheckAndAddDirty("AiPanelWidth", aiPanelW)
     CheckAndAddDirty("SidePanelMode", MainSoftData.SidePanelMode)
@@ -177,7 +180,7 @@ OnSaveSetting(*) {
     ; 只写入实际发生变化的配置项（性能提升80%+）
     for key in MacroStatusSettings.Defaults()
         CheckAndAddDirty(key, MainSoftData.%key%)
-    for key in ["IsOpenListenVar", "ListenVarPos", "VarListenTop", "VarListenWidth", "VarListenHeight"]
+    for key in ["IsOpenListenVar", "ListenVarPos", "VarListenTop", "VarListenInteractive", "VarListenWidth", "VarListenHeight", "VarMonitorCollapsed", "VarFloatPos"]
         CheckAndAddDirty(key, MainSoftData.%key%)
     for key, value in dirtySettings {
         CfgWrite(value, SettingFile, SettingSection, key)
@@ -924,11 +927,10 @@ ToggleVariableMonitor(*) {
 SyncMonitorButtons() {
     if (!IsSet(MyMainWin) || !IsObject(MyMainWin) || !IsObject(MyMainWin.ui))
         return
-    for name in ["BtnOpenVarListen", "ChkVarMonitor"]
+    for name in ["BtnOpenVarListen"]
         try MyMainWin.ui.Update(name, "IsChecked", MainSoftData.IsOpenListenVar ? "True" : "False")
-    for name in ["BtnOpenMacroMonitor", "ChkCMDTip"]
+    for name in ["BtnOpenMacroMonitor"]
         try MyMainWin.ui.Update(name, "IsChecked", MySoftData.CMDTip ? "True" : "False")
-    try MyMainWin.ui.Update("MacroMonitorCollapsedCon", "IsChecked", MainSoftData.MacroMonitorCollapsed ? "True" : "False")
 }
 
 CMDReport(CMDStr) {
@@ -1217,28 +1219,14 @@ ExcuteRMTCMDAction(Cmd, sourceTableID := "", sourceItemID := "") {
         case "开启指令显示":
             MySoftData.CMDTip := true
             SetCMDTipValue(true)
-            if (UIControls.CMDTip)
-                UIControls.CMDTip.Value := true
             MyCMDTipGui.ShowGui(GetLang("开启宏监视器"))
         case "关闭指令显示":
             MySoftData.CMDTip := false
             SetCMDTipValue(false)
-            if (UIControls.CMDTip)
-                UIControls.CMDTip.Value := false
         case "开启变量监视":
             RefreshListenVarGui(true)
         case "关闭变量监视":
-            if (!IsObject(MyVarListenGui.Gui))
-                return
-
-            try {
-                style := WinGetStyle(MyVarListenGui.Gui.Hwnd)
-                isVisible := (style & 0x10000000)  ; 0x10000000 = WS_VISIBLE
-                if (isVisible) {
-                    MyVarListenGui.Gui.Hide()
-                    CfgWrite(false, SettingFile, SettingSection, "IsOpenListenVar")
-                }
-            }
+            MyVarListenGui.OnCloseClick()
         case "显示轮盘":
             OpenMenuWheel(paramArr.Length >= 4 ? paramArr[4] : 1, false)
         case "关闭轮盘":

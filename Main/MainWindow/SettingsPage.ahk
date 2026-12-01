@@ -1,4 +1,4 @@
-
+﻿
     ; 设置项问号的悬停提示：标题 + 可换行正文，限宽避免长说明铺成一条。
     ; 用 ToolTip 元素而非纯字符串，才能塞多行 TextBlock（参考 ThanksPage 的同一写法）。
     ; 标题与正文都用主题主文字色：Accent 在暗色主题下偏暗（蓝 #0A84FF 压在近黑底上），
@@ -55,40 +55,70 @@
         ; 优先匹配具体功能，避免日志、尺寸等行被同一个分类图标覆盖。
         static glyphs := Map(
             "ChkBootStart", "E7E8", "ChkAdminStart", "E7EF", "ChkDataReport", "E774",
-            "CmbLang", "E775", "CmbPreferredEditor", "EF60", "ChkModalSubGui", "E78B",
-            "CmbScreenShot", "E722", "CmbOCRType", "E8FE", "CmbExcelBackend", "E9F9",
+            "CmbLang", "E775", "CmbPreferredEditor", "EF60", "ChkModalSubGui", "E7C4",
+            "CmbScreenShot", "E722", "CmbExcelBackend", "E80A",
             "CmbSearchImage", "E8B9", "ChkSearchImageAdaptive", "E9A6", "EditMutiThreadNum", "E9F5",
             "EditTranslateTimeout", "E916", "EditNetPort", "E839", "BtnDownloadManager", "E896",
-            "CmbRemarkAuto", "E70B", "ChkForeground", "E944", "ChkAutoLoosen", "E92F",
+            "CmbRemarkAuto", "E70B", "ChkForeground", "E7F4",
             "ChkContinuous", "E8EE", "CmbMacroStop", "E71A", "CmbKeyDownDown", "E765",
             "ChkNoVariable", "E7BA", "EditHoldFloat", "E916", "EditPreIntervalFloat", "E917",
-            "EditIntervalFloat", "E917", "EditCoordXFloat", "E7EA", "EditCoordYFloat", "E7EB",
+            "EditIntervalFloat", "E917",
             "StartTipAudioCon", "E8D6", "EndTipAudioCon", "E8D6", "StopTipAudioCon", "E8D6",
-            "ShowBorderCon", "E9A6", "HoldMutiCon", "E8EE", "AutoLoosenCon", "E92F",
-            "BackgroundTogCon", "EF1F", "BackgroundWinCon", "E7C4", "KeyboardTogCon", "E765",
+            "ShowBorderCon", "E9A6", "HoldMutiCon", "E8EE",
+            "BackgroundWinCon", "E7C4", "KeyboardTogCon", "E765",
             "MouseTogCon", "E962", "MouseTrailModeCon", "E7C9", "MouseTrailSpeedCon", "EC4A",
             "WheelFixedPosCon", "E718", "WheelShowTooltipCon", "E8F2", "WheelSelectModeCon", "E7C9",
-            "WheelScaleCon", "E71E", "CountDownStyleCon", "E916", "CountDownPadCon", "EC34",
+            "WheelScaleCon", "E71E", "CountDownStyleCon", "E916",
             "UIPanelColsCon", "F0E2", "UIPanelShowOnActiveCon", "E890", "UIPanelCustomFoldCon", "E8B7",
             "BtnEditUIPanelCustom", "EF60", "ThemePresetCon", "E790", "ThemeUiScaleCon", "E71E",
             "AiProviderCon", "E753", "AiBaseUrlCon", "E774", "AiApiKeyCon", "E72E",
-            "AiModelCon", "E99A", "AiAccessCon", "E8D7", "AiApprovalCon", "E8FB",
-            "ChkCMDTip", "E7F4", "CmdTipPosXCon", "E7EA", "CmdTipPosYCon", "E7EB",
+            "AiModelCon", "E99A", "AiAccessCon", "E8D7",
+            "TranslateEngineCon", "E99A", "TranslateGlossarySummary", "E8F1",
+            "VarMonitorInteractCon", "E7C9", "ChkL2dMascot", "E77B",
             "CmdTipLogFileCon", "E74E", "LogLevel_debug", "E71C", "ChkLogWarnBubble", "E7BA",
             "ChkLogErrorBadge", "EA39", "CmdTipLogPathCon", "E8B7", "CmdTipAutoClearCon", "EA99",
             "BtnLogCenter", "E8FD")
         if glyphs.Has(name)
             return "&#x" glyphs[name] ";"
         switch {
-            case RegExMatch(name, "i)Width"): return "&#xE745;" ; ResizeMouseWide：横向尺寸
-            case RegExMatch(name, "i)Height"): return "&#xE746;" ; ResizeMouseTall：纵向尺寸
-            case RegExMatch(name, "i)FontSize|CountDownFontCon|CmdTipFontCon"): return "&#xE8E9;"
+            case RegExMatch(name, "i)FontSize|CountDownFontCon"): return "&#xE8E9;"
             case RegExMatch(name, "i)Font"): return "&#xE8D2;"
             case RegExMatch(name, "i)Alpha|Transparency"): return "&#xE7A1;"
             case RegExMatch(name, "i)JoyInterval"): return "&#xE916;"
             case RegExMatch(name, "i)Joy|LtRt"): return "&#xE7FC;"
             default: return "&#xE713;"
         }
+    }
+
+    _SettingRowIcon(name, iconFont, fallback := "") {
+        path := ""
+        switch {
+            case RegExMatch(name, "i)Width"):
+                path := "M2,4 V16 M18,4 V16 M3,10 H17 M6,7 L3,10 6,13 M14,7 L17,10 14,13"
+            case RegExMatch(name, "i)Height"):
+                path := "M4,2 H16 M4,18 H16 M10,3 V17 M7,6 L10,3 13,6 M7,14 L10,17 13,14"
+            case RegExMatch(name, "i)CoordX|PosX|VarMonitorX"):
+                path := "M2,10 H18 M6,6 L2,10 6,14 M14,6 L18,10 14,14"
+            case RegExMatch(name, "i)CoordY|PosY|VarMonitorY"):
+                path := "M10,2 V18 M6,6 L10,2 14,6 M6,14 L10,18 14,14"
+            case name == "TranslateDeviceCon":
+                path := "M5,5 H15 V15 H5 Z M8,8 H12 V12 H8 Z M7,2 V5 M13,2 V5 M7,15 V18 M13,15 V18 M2,7 H5 M2,13 H5 M15,7 H18 M15,13 H18"
+            case name == "ChkAutoLoosen" || name == "AutoLoosenCon":
+                path := "M2,7 H13 V16 H2 Z M4,10 H6 M8,10 H10 M4,13 H10 M16,10 V2 M13,5 L16,2 19,5"
+            case name == "BackgroundTogCon":
+                path := "M1,13 V2 H14 M4,5 H18 V18 H4 Z M8,11 A3,3 0 1 0 14,11 A3,3 0 1 0 8,11"
+            case name == "CountDownPadCon":
+                return '<TextBlock Text="00" FontFamily="Consolas" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextMain}" HorizontalAlignment="Center" VerticalAlignment="Center"/>'
+            case name == "CmbOCRType" || name == "Val_ToolTextFilterHotKey":
+                return '<Grid Width="18" Height="18"><Path Data="M1,6 V1 H6 M12,1 H17 V6 M17,12 V17 H12 M6,17 H1 V12" Stroke="{DynamicResource TextMain}" StrokeThickness="1.3"/><TextBlock Text="A" FontFamily="Segoe UI" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TextMain}"/></Grid>'
+            case name == "Val_FreePasteHotKey":
+                return '<Grid Width="20" Height="20"><TextBlock Text="&#xE8B9;" FontFamily="' iconFont '" FontSize="14" Margin="0,4,4,0" Foreground="{DynamicResource TextMain}"/><TextBlock Text="&#xE718;" FontFamily="' iconFont '" FontSize="9" HorizontalAlignment="Right" VerticalAlignment="Top" Foreground="{DynamicResource TextMain}"/></Grid>'
+        }
+        if (path != "")
+            return '<Path Data="' path '" Width="18" Height="18" Stretch="Uniform" Stroke="{DynamicResource TextMain}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center" VerticalAlignment="Center"/>'
+        if (fallback != "")
+            return fallback
+        return '<TextBlock Text="' this._SettingRowGlyph(name) '" FontFamily="' iconFont '" FontSize="14" FontWeight="Normal" Foreground="{DynamicResource TextMain}" HorizontalAlignment="Center" VerticalAlignment="Center"/>'
     }
 
     _SettingRowSummary(name, text) {
@@ -98,7 +128,7 @@
             "ChkModalSubGui", "子窗口打开时禁用主窗口",
             "ChkSearchImageAdaptive", "适配分辨率与 DPI 变化",
             "EditMutiThreadNum", "-1 动态；0 单线程",
-            "EditTranslateTimeout", "本地与 AI 通道共用",
+            "EditTranslateTimeout", "本地模型的翻译时限；AI翻译使用指令中的超时设置。",
             "EditNetPort", "仅监听本机；默认 16888",
             "CmbFont", "保存后生效",
             "ChkForeground", "窗口不匹配时终止宏",
@@ -242,8 +272,7 @@
             if (tip != "" && help == "")
                 help := tip
             helpBtn := dot(help, label, helpName)
-            if (icon == "")
-                icon := '<TextBlock Text="' this._SettingRowGlyph(name) '" FontFamily="' iconFont '" FontSize="14" FontWeight="Normal" Foreground="{DynamicResource TextMain}" HorizontalAlignment="Center" VerticalAlignment="Center"/>'
+            icon := this._SettingRowIcon(name, iconFont, icon)
             ; 图标容器按字号给尺寸：14 号图标字形宽度略大于 16，写死 16×16 会把左边缘裁掉
             ; （缩放后更明显）。这里给 20×20 并允许字形完整绘制。
             labelXaml := '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
@@ -337,7 +366,7 @@
             body := RegExReplace(body, 's)(.*)<Border([^>]*?)BorderThickness="0,0,0,0\.5"', '$1<Border$2BorderThickness="0"')
             g := glyph == "" ? "" : '<TextBlock Text="' glyph '" FontFamily="' iconFont '" Foreground="{DynamicResource TitleBarForeground}" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Center"/>'
             if (modId != "")
-                headerRight := '<Button Name="BtnSetReset_' modId '" Content="&#xE72C;" FontFamily="' iconFont '" FontSize="12" Width="22" Height="22" MinHeight="22" Padding="0" Margin="0,0,2,0" VerticalAlignment="Center" Cursor="Hand" ToolTip="' this._XmlEsc(GetLang("重置")) '" Visibility="Collapsed" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource TextSub}"/>' headerRight
+                headerRight := '<Button Name="BtnSetReset_' modId '" Content="&#xE72C;" FontFamily="' iconFont '" FontSize="12" Width="22" Height="22" MinHeight="22" Padding="0" Margin="0,0,2,0" VerticalAlignment="Center" Cursor="Hand" ToolTip="' this._XmlEsc(GetLang("重置")) '" Visibility="Visible" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource TextSub}"/>' headerRight
             ; 卡片间距统一由布局控制：外边距只保留左右，上下恒为 0，底边固定 10。
             ; 之前把调用方传的「上边距」原样带上（有些卡传了 0,10,0,0），
             ; 导致同一列里有的卡上方多 10、有的没有，看起来像卡片顶部没对齐。
@@ -358,6 +387,12 @@
                 . ' MinWidth="' colMinW '">'
                 . '<Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
                 . l . r '</Grid>'
+        }
+
+        fixedPair(left, right := "") {
+            place(card, column) => StrReplace(card, '<Border Name=', '<Border Grid.Column="' column '" VerticalAlignment="Top" Name=', , , 1)
+            return '<Grid MinWidth="' colMinW '"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
+                . place(left, 0) . place(right, 2) . '</Grid>'
         }
 
         navItem(id, glyph, text, checked := false) {
@@ -395,19 +430,8 @@
                 . card(GetLang("手柄"), "&#xE7FC;", cmb(GetLang("手柄映射"), "CmbTriggerJoyType", ["Xbox", "PS5"], MainSoftData.TriggerJoyType)
                     . cmb(GetLang("宏手柄类型"), "CmbJoyType", ["Xbox", "PS5"], MainSoftData.JoyType)
                     . row(this._JoyLtRtAsButtonLabel(), ltRtSwitch, this._JoyLtRtAsButtonDesc(), "LblJoyLtRtAsButton", "", "", "BtnSetHelp_JoyLtRt"), "0,10,0,0", "", "joy")
-                , card(GetLang("通用"), "&#xE713;", cmb(GetLang("截图工具"), "CmbScreenShot", GetLangArr(["微软截图", "RMT截图", "SC截图"]), MainSoftData.ScreenShotType, false, ""
-                        , ["调用 Windows 自带截图工具。", "内置框选截图，支持边缘吸附。", "支持标注、马赛克和贴图。"], 132)
-                    . cmb(GetLang("OCR类型"), "CmbOCRType", ["RapidOCR", "Tesseract OCR"], MainSoftData.OCRTypeValue, false, ""
-                        , ["默认引擎，使用 PP-OCRv6 识别中英文。", "使用 Tesseract 语言包识别中英文。"], 132)
-                    . cmb(GetLang("Excel"), "CmbExcelBackend", GetLangArr(["C# DLL", "AHK（兼容）"]), MainSoftData.ExcelBackend, false, ""
-                        , ["默认方式，优先连接已打开的工作簿。", "使用原有 AHK 读写方式。"], 132)
-                    . cmb(GetLang("图片识别模型"), "CmbSearchImage", GetLangArr(["OpenCV", "RMT搜图"]), MainSoftData.SearchImageType, false, ""
-                        , ["默认灰度匹配，支持颜色匹配和缩放自适应。", "使用 AHK 内置的图片搜索。"], 132)
-                    . tog(GetLang("图片识别自适应"), "ChkSearchImageAdaptive", MainSoftData.SearchImageAdaptive, GetLang("仅 OpenCV 生效，匹配分辨率或 DPI 缩放变化后的图片"))
-                    . cmb(GetLang("多线程数"), "EditMutiThreadNum", ["-1", "0"], MainSoftData.MutiThreadNum, false
+                , card(GetLang("通用"), "&#xE713;", cmb(GetLang("多线程数"), "EditMutiThreadNum", ["-1", "0"], MainSoftData.MutiThreadNum, false
                         , GetLang("-1：动态多线程；0：单线程；n：固定线程数（推荐 3~5）"), , , true)
-                    . num(GetLang("翻译超时(ms)"), "EditTranslateTimeout", MainSoftData.TranslateTimeoutMs,
-                        GetLang("本地与 AI 通道共用，范围 1000～3600000 毫秒。"), "", true)
                     . num(GetLang("网络宏端口"), "EditNetPort", MainSoftData.NetworkPort, GetLang("网络宏端口 1-65535，默认 16888；仅监听本机回环地址。"))
                     . row(GetLang("下载管理"), '<Button Name="BtnDownloadManager" Content="' GetLang("管理下载") '" HorizontalAlignment="Left" Padding="10,0"/>')
                     . cmb(GetLang("指令备注"), "CmbRemarkAuto", GetLangArr(["不生成", "自动生成", "覆盖生成"]), MainSoftData.RemarkAutoType), "0", "", "general")
@@ -468,17 +492,18 @@
 
         ; ---------- 页：快捷键 ----------
         hotkeyGroups := [
-            {title: "全局与工具", glyph: "&#xEDA7;", defs: [
+            {title: "全局", glyph: "&#xEDA7;", defs: [
                 {f: "SuspendHotkey", l: "软件休眠", t: true, glyph: "&#xE708;"},
                 {f: "PauseHotkey", l: "暂停宏", t: false, glyph: "&#xE769;"},
                 {f: "KillMacroHotkey", l: "终止宏", t: false, glyph: "&#xE71A;"},
-                {f: "VoiceInputHotkey", l: "语音输入", t: true, glyph: "&#xE720;"},
                 {f: "ToolRecordMacroHotKey", l: "指令录制", t: false, glyph: "&#xE7C8;"},
-                {f: "ToolTextFilterHotKey", l: "文本提取", t: false, glyph: "&#xEC34;"}]},
-            {title: "截图与工具", glyph: "&#xE722;", defs: [
+                {f: "ToolCheckHotkey", l: "鼠标信息", t: false, glyph: "&#xE962;"}]},
+            {title: "工具", glyph: "&#xE90F;", defs: [
+                {f: "VoiceInputHotkey", l: "语音输入", t: true, glyph: "&#xE720;"},
+                {f: "ToolTextFilterHotKey", l: "文本提取", t: false, glyph: "&#xEC34;"},
                 {f: "ScreenShotHotKey", l: "屏幕截图", t: false, glyph: "&#xE722;"},
                 {f: "FreePasteHotKey", l: "自由贴", t: false, glyph: "&#xE8A7;"},
-                {f: "ToolCheckHotkey", l: "鼠标信息", t: false, glyph: "&#xE962;"}]},
+                {f: "L2dMascotHotkey", l: "看板娘", t: true, glyph: "&#xE77B;"}]},
             {title: "调试", glyph: "&#xEBE8;", defs: [
                 {f: "DebugRunHotkey", l: "播放/继续", t: true, glyph: "&#xE768;"},
                 {f: "DebugStepOverHotkey", l: "步进", t: true, glyph: "&#xE76C;"},
@@ -504,7 +529,7 @@
             mg := (hi == 2) ? "0,10,0,0" : "0"
             hotkeyCards.Push(card(GetLang(hg.title), hg.glyph, hb, mg, "", "hk" hi))
         }
-        ; 三张卡：左列「全局与工具 + 截图与工具」，右列「调试」（项多，单独占一列）
+        ; 三张卡：左列「全局 + 工具」，右列「调试」（项多，单独占一列）
         hotkeyPage := page("hotkey", twoCol(hotkeyCards[1] . hotkeyCards[2], hotkeyCards[3]))
 
         ; ---------- 页：日志 ----------
@@ -524,14 +549,15 @@
                 . ' IsChecked="' (RMTLogLevelEnabled(level[1], MainSoftData.SysLogMinLevel) ? "True" : "False") '" Content="' this._XmlEsc(GetLang(level[2])) '" ToolTip="' this._XmlEsc(description) '"/>'
         }
         logLevelButtons .= '</UniformGrid>'
-        logPage := page("diagnostic", card(GetLang("日志与错误"), "&#xE81C;", row(GetLang("日志级别"), logLevelButtons, , , logLevelHelp)
+        logPage := page("diagnostic", fixedPair(card(GetLang("日志与错误"), "&#xE81C;", row(GetLang("日志级别"), logLevelButtons, , , logLevelHelp)
                 . tog(GetLang("警告气泡"), "ChkLogWarnBubble", MainSoftData.LogWarnBubble, GetLang("宏运行警告通过托盘气泡提醒"))
                 . tog(GetLang("错误中心"), "ChkLogErrorBadge", MainSoftData.LogErrorBadge, GetLang("汇总宏运行错误，便于集中查看"))
+                . tog(GetLang("输出到文件"), "CmdTipLogFileCon", MainSoftData.CMDLogToFile, GetLang("把宏监视器内容写入日志文件"))
                 . row(GetLang("日志文件路径"), '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="' optionWidth '"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBox Name="CmdTipLogPathCon"' selfTip pathBoxAttr ' Text="' this._XmlEsc(CMDLogPathDisplay(MainSoftData.CMDLogFilePath)) '"/><Button Name="BtnCmdTipBrowse" Grid.Column="1" Content="' GetLang("浏览") ' ↗" Width="76" Height="32" Margin="8,0,0,0" Padding="6,0"/></Grid>'
                     , GetLang("这是宏监视器输出到文件时使用的路径。") "`n" GetLang("默认是软件所在目录下的 Log。把整个 RMT 文件夹换个位置后，会自动改到新目录，不用重新选择。"))
                 . cmb(GetLang("自动清理时间"), "CmdTipAutoClearCon", GetLangArr(["从不", "每天", "每周"]), MainSoftData.CMDLogAutoClear, true
                     , GetLang("仅清理宏监视器日志文件。") "`n" GetLang("每天清理当天之前的文件；每周清理本周之前的文件。"))
-                . row(GetLang("日志中心"), '<Button Name="BtnLogCenter" Content="' GetLang("打开日志中心") ' ↗" HorizontalAlignment="Left" Padding="10,0"/>'), "0", "", "logErr"))
+                . row(GetLang("日志中心"), '<Button Name="BtnLogCenter" Content="' GetLang("打开日志中心") ' ↗" HorizontalAlignment="Left" Padding="10,0"/>'), "0", "", "logErr")))
 
         ; ---------- 页：界面 ----------
         ; 自定义界面：面板下拉的数据源（界面宏的折叠框）
@@ -547,50 +573,35 @@
         }
         if (uiFoldNames.Length == 0)
             uiFoldNames.Push(GetLang("面板") " 1")
-        l2dHk := MainSoftData.HasProp("L2dMascotHotkey") ? String(MainSoftData.L2dMascotHotkey) : ""
-        l2dHkDisp := l2dHk == "" ? GetLang("无") : FormatHotkeyDisplay(l2dHk)
         this._setSearchPage := "trigger"
-        monitorCards := card(GetLang("宏监视器"), "&#xE7F4;", tog(GetLang("启用宏监视器"), "ChkCMDTip", MySoftData.CMDTip, GetLang("在屏幕上显示宏运行状态"))
-                . tog(GetLang("收起为状态浮窗"), "MacroMonitorCollapsedCon", MainSoftData.MacroMonitorCollapsed)
-                . num(GetLang("显示位置 X"), "CmdTipPosXCon", MainSoftData.CMDPosX)
-                . num(GetLang("显示位置 Y"), "CmdTipPosYCon", MainSoftData.CMDPosY)
-                . sld(GetLang("显示宽度"), "CmdTipWidthCon", "CmdTipWidthVal", MainSoftData.CMDWidth, 240, 800, 5)
-                . sld(GetLang("显示高度"), "CmdTipHeightCon", "CmdTipHeightVal", MainSoftData.CMDHeight, 140, 600, 5)
-                . sld(GetLang("字体大小"), "CmdTipFontCon", "CmdTipFontVal", MainSoftData.CMDFontSize, 8, 36, 1)
-                . sld(GetLang("背景透明度"), "CmdTipAlphaCon", "CmdTipAlphaVal", MainSoftData.CMDTransparency, 0, 100, 1)
-                . tog(GetLang("输出到文件"), "CmdTipLogFileCon", MainSoftData.CMDLogToFile, GetLang("把宏监视器内容写入日志文件")), "0", "", "cmdTip")
-            . card(GetLang("状态浮窗"), "&#xE737;", cmb(GetLang("位置模式"), "StatusFloatModeCon", GetLangArr(["相对坐标", "绝对坐标"]), MainSoftData.StatusFloatMode)
-                . cmb(GetLang("锚点"), "StatusFloatAnchorCon", GetLangArr(MacroStatusGui.Anchors), MainSoftData.StatusFloatAnchor)
-                . num(GetLang("坐标 X"), "StatusFloatXCon", MainSoftData.StatusFloatX, GetLang("相对模式填写锚点偏移，绝对模式填写屏幕坐标。"))
-                . num(GetLang("坐标 Y"), "StatusFloatYCon", MainSoftData.StatusFloatY)
-                . sld(GetLang("浮窗大小"), "StatusFloatSizeCon", "StatusFloatSizeVal", MainSoftData.StatusFloatSize, 24, 160, 2), "0", "", "statusFloat")
-            . card(GetLang("变量监视器"), "&#xE7B3;", tog(GetLang("启用监视器"), "ChkVarMonitor", MainSoftData.IsOpenListenVar)
-                . tog(GetLang("窗口置顶"), "VarMonitorTopCon", MainSoftData.VarListenTop)
+        wheelCard := card(GetLang("轮盘宏-轮盘"), "&#xEB05;", tog(GetLang("固定位置"), "WheelFixedPosCon", MainSoftData.FixedMenuWheel, GetLang("固定在屏幕中下方"))
+                    . tog(GetLang("显示扇区名称提示"), "WheelShowTooltipCon", MainSoftData.MenuWheelShowTooltip, GetLang("悬停显示扇区名称"))
+                    . cmb(GetLang("选择模式"), "WheelSelectModeCon", GetLangArr(["点击选择", "划线选择"]), MainSoftData.MenuWheelSelectMode)
+                    . sld(GetLang("轮盘大小"), "WheelScaleCon", "WheelScaleVal", MainSoftData.MenuWheelScale, 50, 200, 10), "0", "", "wheel")
+        uiPanelCard := card(GetLang("界面宏-浮窗"), "&#xE737;", tog(GetLang("界面激活时显示"), "UIPanelShowOnActiveCon", MainSoftData.UIPanelShowOnActive)
+                    . sld(GetLang("按钮宽度"), "UIPanelBtnWidthCon", "UIPanelBtnWidthVal", MainSoftData.UIPanelBtnWidth, 40, 250, 5)
+                    . sld(GetLang("按钮高度"), "UIPanelBtnHeightCon", "UIPanelBtnHeightVal", MainSoftData.UIPanelBtnHeight, 20, 60, 2)
+                    . sld(GetLang("每行个数"), "UIPanelColsCon", "UIPanelColsVal", MainSoftData.UIPanelCols, 1, 6, 1)
+                    . cmb(GetLang("自定义面板"), "UIPanelCustomFoldCon", uiFoldNames, 1)
+                    . row(GetLang("自定义界面"), '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Button Name="BtnEditUIPanelCustom" Content="' GetLang("界面编辑") '" HorizontalAlignment="Left" Padding="10,0"/><Button Grid.Column="1" Name="BtnResetUIPanelCustom" Content="' GetLang("恢复自动") '" HorizontalAlignment="Left" Padding="10,0" Margin="8,0,0,0"/></Grid>'), "0", "", "uipanel")
+        varMonitorCard := card(GetLang("变量监视器"), "&#xE7B3;", tog(GetLang("交互"), "VarMonitorInteractCon", MainSoftData.VarListenInteractive, GetLang("开启后可双击修改变量值；关闭时鼠标穿透。"))
                 . num(GetLang("位置 X"), "VarMonitorXCon", StrSplit(MainSoftData.ListenVarPos, "π").Length == 2 ? StrSplit(MainSoftData.ListenVarPos, "π")[1] : 0)
                 . num(GetLang("位置 Y"), "VarMonitorYCon", StrSplit(MainSoftData.ListenVarPos, "π").Length == 2 ? StrSplit(MainSoftData.ListenVarPos, "π")[2] : 0)
                 . sld(GetLang("窗口宽度"), "VarMonitorWidthCon", "VarMonitorWidthVal", MainSoftData.VarListenWidth, 400, 1200, 10)
                 . sld(GetLang("窗口高度"), "VarMonitorHeightCon", "VarMonitorHeightVal", MainSoftData.VarListenHeight, 420, 1200, 10), "0", "", "varMonitor")
-        triggerPage := page("trigger"
-            , twoCol(
-                monitorCards . card(GetLang("轮盘"), "&#xEB05;", tog(GetLang("固定位置"), "WheelFixedPosCon", MainSoftData.FixedMenuWheel, GetLang("固定在屏幕中下方"))
-                    . tog(GetLang("显示扇区名称提示"), "WheelShowTooltipCon", MainSoftData.MenuWheelShowTooltip, GetLang("悬停显示扇区名称"))
-                    . cmb(GetLang("选择模式"), "WheelSelectModeCon", GetLangArr(["点击选择", "划线选择"]), MainSoftData.MenuWheelSelectMode)
-                    . sld(GetLang("轮盘大小"), "WheelScaleCon", "WheelScaleVal", MainSoftData.MenuWheelScale, 50, 200, 10), "0", "", "wheel")
-                    . card(GetLang("时间-倒计时"), "&#xE916;", cmb(GetLang("样式"), "CountDownStyleCon", GetLangArr(["时分秒", "智能", "秒"]), MainSoftData.CountDownStyle)
+        macroMonitorCard := card(GetLang("宏监视器"), "&#xE7F4;", num(GetLang("显示位置 X"), "CmdTipPosXCon", MainSoftData.CMDPosX)
+                . num(GetLang("显示位置 Y"), "CmdTipPosYCon", MainSoftData.CMDPosY)
+                . sld(GetLang("显示宽度"), "CmdTipWidthCon", "CmdTipWidthVal", MainSoftData.CMDWidth, 240, 800, 5)
+                . sld(GetLang("显示高度"), "CmdTipHeightCon", "CmdTipHeightVal", MainSoftData.CMDHeight, 140, 600, 5)
+                . sld(GetLang("背景透明度"), "CmdTipAlphaCon", "CmdTipAlphaVal", MainSoftData.CMDTransparency, 0, 100, 1), "0", "", "cmdTip")
+        mascotCard := card(GetLang("看板娘"), "&#xE77B;", tog(GetLang("显示看板娘"), "ChkL2dMascot", MainSoftData.ShowL2dMascot, GetLang("独立窗口显示若梦兔，不影响宏运行")), "0,18,0,0", "", "l2d")
+        countdownCard := card(GetLang("时间-倒计时"), "&#xE916;", cmb(GetLang("样式"), "CountDownStyleCon", GetLangArr(["时分秒", "智能", "秒"]), MainSoftData.CountDownStyle)
                         . tog(GetLang("补零"), "CountDownPadCon", MainSoftData.CountDownPadZero, GetLang("如 1:30:9 显示为 01:30:09；仅秒不补"))
                         . sld(GetLang("透明度"), "CountDownAlphaCon", "CountDownAlphaVal", MainSoftData.CountDownAlpha, 0, 100, 1)
                         . sld(GetLang("字体大小"), "CountDownFontCon", "CountDownFontVal", MainSoftData.CountDownFontSize, 8, 72, 1), "0,18,0,0", "", "countdown")
-                    . card(GetLang("看板娘"), "&#xE99A;", tog(GetLang("显示看板娘"), "ChkL2dMascot", MainSoftData.ShowL2dMascot, GetLang("独立窗口显示若梦兔，不影响宏运行"))
-                        . row(GetLang("快捷键"), '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="40"/></Grid.ColumnDefinitions><TextBox Name="Val_L2dMascotHotkey" Text="' this._XmlEsc(l2dHkDisp) '" IsReadOnly="True"/><Button Grid.Column="1" Name="BtnEdit_L2dMascotHotkey" Content="&#xE70F;" FontFamily="' iconFont '" ToolTip="' GetLang("录入快捷键") '" Margin="8,0,0,0" Padding="0"/></Grid>'), "0,18,0,0", "", "l2d")
-                , card(GetLang("界面宏-浮窗"), "&#xE737;", sld(GetLang("按钮宽度"), "UIPanelBtnWidthCon", "UIPanelBtnWidthVal", MainSoftData.UIPanelBtnWidth, 40, 250, 5)
-                    . sld(GetLang("按钮高度"), "UIPanelBtnHeightCon", "UIPanelBtnHeightVal", MainSoftData.UIPanelBtnHeight, 20, 60, 2)
-                    . sld(GetLang("字体大小"), "UIPanelFontSizeCon", "UIPanelFontSizeVal", MainSoftData.UIPanelFontSize, 8, 24, 1)
-                    . sld(GetLang("每行个数"), "UIPanelColsCon", "UIPanelColsVal", MainSoftData.UIPanelCols, 1, 6, 1)
-                    . tog(GetLang("界面激活时显示"), "UIPanelShowOnActiveCon", MainSoftData.UIPanelShowOnActive)
-                    . cmb(GetLang("自定义面板"), "UIPanelCustomFoldCon", uiFoldNames, 1)
-                    . row(GetLang("自定义界面"), '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Button Name="BtnEditUIPanelCustom" Content="' GetLang("界面编辑") '" HorizontalAlignment="Left" Padding="10,0"/><Button Grid.Column="1" Name="BtnResetUIPanelCustom" Content="' GetLang("恢复自动") '" HorizontalAlignment="Left" Padding="10,0" Margin="8,0,0,0"/></Grid>'), "0", "", "uipanel")
-            )
-        )
+        triggerPage := page("trigger", fixedPair(wheelCard, uiPanelCard)
+            . fixedPair(varMonitorCard, macroMonitorCard)
+            . fixedPair(mascotCard, countdownCard))
 
         ; ---------- 页：主题 ----------
         tcMap := (MainSoftData.HasProp("ThemeColors") && IsObject(MainSoftData.ThemeColors)) ? MainSoftData.ThemeColors : AppThemeUtil.NewColorMapFromPreset(AppThemeUtil.GetDefaultPreset())
@@ -666,31 +677,40 @@
         aiAccessNames := []
         for al in AiAssist.AccessLabels
             aiAccessNames.Push(GetLang(al))
-        aiApprovalNames := []
-        for al in AiAssist.ApprovalLabels
-            aiApprovalNames.Push(GetLang(al))
         aiModelXaml := ""
         for mi in AiAssist.ModelListArr()
             aiModelXaml .= '<ComboBoxItem Content="' this._XmlEsc(String(mi)) '"/>'
-        this._setSearchPage := "ai"
-        aiPage := page("ai"
-            , twoCol(
-                card(GetLang("大模型"), "&#xE99A;", cmb(GetLang("模型商"), "AiProviderCon", aiProviderNames, AiAssist.ProviderIndex(MainSoftData.AiProvider) - 1, true)
+        this._setSearchPage := "extensions"
+        aiCard := card(GetLang("AI 助手"), "&#xE99A;", cmb(GetLang("模型商"), "AiProviderCon", aiProviderNames, AiAssist.ProviderIndex(MainSoftData.AiProvider) - 1, true)
                     . row(GetLang("API URL"), '<TextBox Name="AiBaseUrlCon" Text="' this._XmlEsc(MainSoftData.AiApiBaseUrl) '" Height="32" MinHeight="32" Padding="6,0,18,0" VerticalContentAlignment="Center" FontSize="12" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>')
                     . row(GetLang("API Key"), '<PasswordBox Name="AiApiKeyCon" Password="' this._XmlEsc(MainSoftData.AiApiKey) '" Height="32" MinHeight="32" Padding="6,0,18,0" VerticalContentAlignment="Center" FontSize="12" Background="{DynamicResource InputBg}" Foreground="{DynamicResource InputText}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>')
-                    . row(GetLang("模型列表"), '<Grid Width="221" HorizontalAlignment="Left"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><ComboBox Name="AiModelCon" IsEditable="True" Text="' this._XmlEsc(MainSoftData.AiModel) '" Height="32" MinHeight="32" VerticalContentAlignment="Center" FontSize="12" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1">' aiModelXaml '</ComboBox><Button Grid.Column="1" Name="BtnAiRefreshModels" Content="&#xE72C;" FontFamily="' iconFont '" FontSize="14" Width="32" Height="32" MinWidth="32" MinHeight="32" Padding="0" Margin="8,0,0,0" ToolTip="' this._XmlEsc(GetLang("刷新")) '"/></Grid>'), "0", "", "aiModel")
-                , card(GetLang("权限"), "&#xE8D7;", cmb(GetLang("写入权限"), "AiAccessCon", aiAccessNames, MainSoftData.AiAccessMode, false, ""
-                        , ["只能读取文件和配置。", "写入仅限软件目录。", "读写不限路径，可执行命令和脚本。"], 132)
-                    . cmb(GetLang("指令审批"), "AiApprovalCon", aiApprovalNames, MainSoftData.AiApprovalMode, false), "0", "", "aiPerm")
-            )
-        )
+                    . row(GetLang("模型列表"), '<Grid Width="221" HorizontalAlignment="Left"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><ComboBox Name="AiModelCon" IsEditable="True" Text="' this._XmlEsc(MainSoftData.AiModel) '" Height="32" MinHeight="32" VerticalContentAlignment="Center" FontSize="12" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1">' aiModelXaml '</ComboBox><Button Grid.Column="1" Name="BtnAiRefreshModels" Content="&#xE72C;" FontFamily="' iconFont '" FontSize="14" Width="32" Height="32" MinWidth="32" MinHeight="32" Padding="0" Margin="8,0,0,0" ToolTip="' this._XmlEsc(GetLang("刷新")) '"/></Grid>')
+                    . cmb(GetLang("写入权限"), "AiAccessCon", aiAccessNames, MainSoftData.AiAccessMode, false, ""
+                        , ["只能读取文件和配置。", "写入仅限软件目录。", "读写不限路径，可执行命令和脚本。"], 132), "0", "", "aiAssist")
+
+        this._setSearchPage := "extensions"
+        translateCard := card(GetLang("翻译模块"), "&#xE8F2;",
+            cmb(GetLang("模型"), "TranslateEngineCon", GetLangArr(TranslateCommand.Engines), CurrentCommandChoiceIndex(MainSoftData.TranslateEngine, TranslateCommand.Engines), true)
+            . cmb(GetLang("设备"), "TranslateDeviceCon", GetLangArr(TranslateCommand.Devices), CurrentCommandChoiceIndex(MainSoftData.TranslateDevice, TranslateCommand.Devices), true)
+            . row(GetLang("术语表"), '<StackPanel Orientation="Horizontal"><TextBlock Name="TranslateGlossarySummary" Text="' this._XmlEsc(Format(GetLang("已配置 {} 条术语"), TranslateCommand.ParseGlossary(MainSoftData.TranslateGlossary).Length)) '" Foreground="{DynamicResource TextSub}" VerticalAlignment="Center" Margin="0,0,10,0"/><Button Name="BtnTranslateGlossary" Content="&#xE70F;" FontFamily="' iconFont '" FontSize="14" Width="32" Height="32" MinWidth="32" MinHeight="32" Padding="0" ToolTip="' GetLang("编辑") '" AutomationProperties.Name="' GetLang("编辑") '"/></StackPanel>')
+            . num(GetLang("翻译超时(ms)"), "EditTranslateTimeout", MainSoftData.TranslateTimeoutMs, GetLang("本地模型的翻译时限；AI翻译使用指令中的超时设置。")), "0", "", "translate")
+        moduleCard := card(GetLang("模块设置"), "&#xEA86;", cmb(GetLang("截图工具"), "CmbScreenShot", GetLangArr(["微软截图", "RMT截图", "SC截图"]), MainSoftData.ScreenShotType, false, ""
+                        , ["调用 Windows 自带截图工具。", "内置框选截图，支持边缘吸附。", "支持标注、马赛克和贴图。"], 132)
+                    . cmb(GetLang("OCR类型"), "CmbOCRType", ["RapidOCR", "Tesseract OCR"], MainSoftData.OCRTypeValue, false, ""
+                        , ["默认引擎，使用 PP-OCRv6 识别中英文。", "使用 Tesseract 语言包识别中英文。"], 132)
+                    . cmb(GetLang("Excel打开方式"), "CmbExcelBackend", GetLangArr(["C# DLL", "AHK（兼容）"]), MainSoftData.ExcelBackend, false, ""
+                        , ["默认方式，优先连接已打开的工作簿。", "使用原有 AHK 读写方式。"], 132)
+                    . cmb(GetLang("图片识别模型"), "CmbSearchImage", GetLangArr(["OpenCV", "RMT搜图"]), MainSoftData.SearchImageType, false, ""
+                        , ["默认灰度匹配，支持颜色匹配和缩放自适应。", "使用 AHK 内置的图片搜索。"], 132)
+                    . tog(GetLang("图片识别自适应"), "ChkSearchImageAdaptive", MainSoftData.SearchImageAdaptive, GetLang("仅 OpenCV 生效，匹配分辨率或 DPI 缩放变化后的图片")), "0,10,0,0", "", "modules")
+        extensionPage := page("extensions", twoCol(aiCard, translateCard . moduleCard))
 
         ; ---------- 组装：左侧导航 + 右侧页面 ----------
-        navDefs := [["behavior", "&#xE713;", "系统"], ["macro", "&#xE768;", "宏"], ["record", "&#xE7C8;", "指令录制"], ["trigger", "&#xE7F4;", "界面"], ["hotkey", "&#xEDA7;", "快捷键"], ["appearance", "&#xE790;", "主题"], ["ai", "&#xE99A;", "AI 助手"], ["diagnostic", "&#xE81C;", "日志"]]
+        navDefs := [["behavior", "&#xE713;", "系统"], ["macro", "&#xE768;", "宏"], ["record", "&#xE7C8;", "指令录制"], ["trigger", "&#xE7F4;", "界面"], ["hotkey", "&#xEDA7;", "快捷键"], ["appearance", "&#xE790;", "主题"], ["extensions", "&#xEA86;", "扩展"], ["diagnostic", "&#xE81C;", "日志"]]
         navAll := ""
         for ni, nd in navDefs
             navAll .= navItem(nd[1], nd[2], GetLang(nd[3]) (this._settingDirty.Has(nd[1]) ? " *" : ""), ni == 1)
-        pagesAll := behaviorPage . macroPage . recordPage . triggerPage . hotkeyPage . themePage . aiPage . logPage
+        pagesAll := behaviorPage . macroPage . recordPage . triggerPage . hotkeyPage . themePage . extensionPage . logPage
         ; 左侧导航底部「还原本页」：把当前设置页的字段恢复默认值。
         ; 搜索时隐藏（那时所有页混在一起，没有「当前页」的概念）。
         resetNavBtn := '<Button Name="BtnSetPageReset" Content="' this._XmlEsc(GetLang("还原本页")) '" Margin="10,10,10,12" Height="32" MinHeight="32" HorizontalAlignment="Stretch" Cursor="Hand" Visibility="Visible" Background="{DynamicResource ControlBg}" Foreground="{DynamicResource TextMain}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="1">'
@@ -769,7 +789,7 @@
         for def in MacroCategoryDefs()
             this._Bind("TabVisible_" def[1], "Click", ObjBindMethod(this, "OnTabVisibleCheck", def[1]))
         ; ---- 设置中心：左侧导航 ----
-        for pid in ["behavior", "macro", "record", "trigger", "hotkey", "appearance", "ai", "diagnostic"]
+        for pid in ["behavior", "macro", "record", "trigger", "hotkey", "appearance", "extensions", "diagnostic"]
             this._Bind("SetNav_" pid, "Click", ObjBindMethod(this, "OnSettingNavClick", pid))
         this._Bind("SetSearch", "TextChanged", ObjBindMethod(this, "OnSettingSearch"))
 
@@ -805,15 +825,12 @@
         this._Bind("ChkLogErrorBadge", "Click", ObjBindMethod(this, "OnCheckEdit", "LogErrorBadge"))
 
         ; ---- 设置中心：宏监视器 ----
-        this._Bind("ChkCMDTip", "Click", OnClickCMDTipToggle)
         this._Bind("CmdTipPosXCon", "LostFocus", ObjBindMethod(this, "OnIntEdit", "CMDPosX"))
         this._Bind("CmdTipPosYCon", "LostFocus", ObjBindMethod(this, "OnIntEdit", "CMDPosY"))
         this._Bind("CmdTipWidthCon", "ValueChanged", ObjBindMethod(this, "OnSettingSlider", "CMDWidth", "CmdTipWidthVal", 240, 800))
         this._Bind("CmdTipWidthVal", "LostFocus", ObjBindMethod(this, "OnSettingNumText", "CMDWidth", "CmdTipWidthCon", 240, 800))
         this._Bind("CmdTipHeightCon", "ValueChanged", ObjBindMethod(this, "OnSettingSlider", "CMDHeight", "CmdTipHeightVal", 140, 600))
         this._Bind("CmdTipHeightVal", "LostFocus", ObjBindMethod(this, "OnSettingNumText", "CMDHeight", "CmdTipHeightCon", 140, 600))
-        this._Bind("CmdTipFontCon", "ValueChanged", ObjBindMethod(this, "OnSettingSlider", "CMDFontSize", "CmdTipFontVal", 8, 36))
-        this._Bind("CmdTipFontVal", "LostFocus", ObjBindMethod(this, "OnSettingNumText", "CMDFontSize", "CmdTipFontCon", 8, 36))
         this._Bind("CmdTipAlphaCon", "ValueChanged", ObjBindMethod(this, "OnSettingSlider", "CMDTransparency", "CmdTipAlphaVal", 0, 100))
         this._Bind("CmdTipAlphaVal", "LostFocus", ObjBindMethod(this, "OnSettingNumText", "CMDTransparency", "CmdTipAlphaCon", 0, 100))
         this._Bind("CmdTipLogFileCon", "Click", ObjBindMethod(this, "OnCheckEdit", "CMDLogToFile"))
@@ -821,21 +838,14 @@
         this._Bind("CmdTipLogPathCon", "LostFocus", ObjBindMethod(this, "OnTextEdit", "CMDLogFilePath"))
         this._Bind("CmdTipAutoClearCon", "SelectionChanged", ObjBindMethod(this, "OnComboIndex0", "CMDLogAutoClear"))
 
-        this._Bind("MacroMonitorCollapsedCon", "Click", (*) => SetMacroMonitorCollapsed(this.ui.Query("MacroMonitorCollapsedCon") == "True"))
-        this._Bind("ChkVarMonitor", "Click", ToggleVariableMonitor)
-        this._Bind("VarMonitorTopCon", "Click", ObjBindMethod(this, "OnCheckEdit", "VarListenTop"))
+        this._Bind("VarMonitorInteractCon", "Click", ObjBindMethod(this, "OnCheckEdit", "VarListenInteractive"))
         for axis in ["X", "Y"]
             this._Bind("VarMonitor" axis "Con", "LostFocus", ObjBindMethod(this, "OnVariableMonitorPosition"))
         for spec in [["VarListenWidth", "VarMonitorWidthCon", "VarMonitorWidthVal", 400, 1200],
-            ["VarListenHeight", "VarMonitorHeightCon", "VarMonitorHeightVal", 420, 1200],
-            ["StatusFloatSize", "StatusFloatSizeCon", "StatusFloatSizeVal", 24, 160]] {
+            ["VarListenHeight", "VarMonitorHeightCon", "VarMonitorHeightVal", 420, 1200]] {
             this._Bind(spec[2], "ValueChanged", ObjBindMethod(this, "OnSettingSlider", spec[1], spec[3], spec[4], spec[5]))
             this._Bind(spec[3], "LostFocus", ObjBindMethod(this, "OnSettingNumText", spec[1], spec[2], spec[4], spec[5]))
         }
-        for field in ["StatusFloatMode", "StatusFloatAnchor"]
-            this._Bind(field "Con", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", field))
-        for field in ["StatusFloatX", "StatusFloatY"]
-            this._Bind(field "Con", "LostFocus", ObjBindMethod(this, "OnIntEdit", field))
 
         ; ---- 设置中心：界面 ----
         this._Bind("WheelFixedPosCon", "Click", ObjBindMethod(this, "OnCheckEdit", "FixedMenuWheel"))
@@ -844,7 +854,6 @@
         this._Bind("WheelScaleCon", "ValueChanged", ObjBindMethod(this, "OnSettingSlider", "MenuWheelScale", "WheelScaleVal", 50, 200))
         this._Bind("UIPanelBtnWidthCon", "ValueChanged", ObjBindMethod(this, "OnSettingSlider", "UIPanelBtnWidth", "UIPanelBtnWidthVal", 40, 250))
         this._Bind("UIPanelBtnHeightCon", "ValueChanged", ObjBindMethod(this, "OnSettingSlider", "UIPanelBtnHeight", "UIPanelBtnHeightVal", 20, 60))
-        this._Bind("UIPanelFontSizeCon", "ValueChanged", ObjBindMethod(this, "OnSettingSlider", "UIPanelFontSize", "UIPanelFontSizeVal", 8, 24))
         this._Bind("UIPanelColsCon", "ValueChanged", ObjBindMethod(this, "OnSettingSlider", "UIPanelCols", "UIPanelColsVal", 1, 6))
         this._Bind("UIPanelShowOnActiveCon", "Click", ObjBindMethod(this, "OnCheckEdit", "UIPanelShowOnActive"))
         this._Bind("CountDownFontCon", "ValueChanged", ObjBindMethod(this, "OnSettingSlider", "CountDownFontSize", "CountDownFontVal", 8, 72))
@@ -852,12 +861,10 @@
         this._Bind("CountDownStyleCon", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "CountDownStyle"))
         this._Bind("CountDownPadCon", "Click", ObjBindMethod(this, "OnCheckEdit", "CountDownPadZero"))
         this._Bind("ChkL2dMascot", "Click", ObjBindMethod(this, "OnCheckEdit", "ShowL2dMascot"))
-        this._Bind("BtnEdit_L2dMascotHotkey", "Click", ObjBindMethod(this, "OnSettingEditHotkey", "L2dMascotHotkey", true))
 
         for spec in [["MenuWheelScale", "WheelScaleCon", "WheelScaleVal", 50, 200],
             ["UIPanelBtnWidth", "UIPanelBtnWidthCon", "UIPanelBtnWidthVal", 40, 250],
             ["UIPanelBtnHeight", "UIPanelBtnHeightCon", "UIPanelBtnHeightVal", 20, 60],
-            ["UIPanelFontSize", "UIPanelFontSizeCon", "UIPanelFontSizeVal", 8, 24],
             ["UIPanelCols", "UIPanelColsCon", "UIPanelColsVal", 1, 6],
             ["CountDownFontSize", "CountDownFontCon", "CountDownFontVal", 8, 72],
             ["CountDownAlpha", "CountDownAlphaCon", "CountDownAlphaVal", 0, 100]]
@@ -867,11 +874,14 @@
         for percent in RMT_UiScalePresets
             this._Bind("ThemeUiScaleCon_" percent, "Click", ObjBindMethod(this, "OnSettingUiScale", percent))
         this._Bind("AiProviderCon", "SelectionChanged", ObjBindMethod(this, "OnAiProviderChanged"))
+        this._Bind("TranslateEngineCon", "SelectionChanged", ObjBindMethod(this, "OnTranslateSettingChoice", "TranslateEngine", TranslateCommand.Engines))
+        this._Bind("TranslateDeviceCon", "SelectionChanged", ObjBindMethod(this, "OnTranslateSettingChoice", "TranslateDevice", TranslateCommand.Devices))
+        this._Bind("BtnTranslateGlossary", "Click", ObjBindMethod(this, "OnTranslateGlossary"))
+        this._RefreshTranslateSettingsUi()
         this._Bind("AiBaseUrlCon", "LostFocus", ObjBindMethod(this, "OnTextEdit", "AiApiBaseUrl"))
         this._Bind("AiApiKeyCon", "LostFocus", ObjBindMethod(this, "OnTextEdit", "AiApiKey"))
         this._Bind("AiModelCon", "LostFocus", ObjBindMethod(this, "OnAiModelChanged"))
         this._Bind("AiAccessCon", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "AiAccessMode"))
-        this._Bind("AiApprovalCon", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "AiApprovalMode"))
         this._Bind("BtnAiRefreshModels", "Click", ObjBindMethod(this, "OnAiRefreshModels"))
 
         ; ---- 设置中心：主题（预设 + 颜色 1~14）----
@@ -880,8 +890,6 @@
             this._Bind("PalettePreview_" A_Index, "MouseLeftButtonDown", ObjBindMethod(this, "OnSettingPickColor", A_Index))
         this._RenderSettingPalette()
 
-        UIControls.CMDTip := CtrlAdapter("ChkCMDTip", this.ui, "IsChecked")
-        this.ui.Update("ChkCMDTip", "IsChecked", MySoftData.CMDTip ? "True" : "False")
         this._InitSettingModuleSpecs()
         this._BindSettingModuleResets()
         this._RefreshAllSettingModules()

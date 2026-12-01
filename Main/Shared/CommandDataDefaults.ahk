@@ -28,16 +28,18 @@ CommandDefaultRules(cmd, data, defaults) {
             open := action == "打开网址"
             input := BrowserActions.IsInput(action)
             modernInput := input && (value("InputMatch") || (action != "鼠标移动" && action != "鼠标滚轮"))
-            tabs := action == "切换标签页" || action == "关闭标签页" || modernInput
+            tools := BrowserActions.IsPageTool(action) && value("PageToolMatch")
+            tabs := action == "切换标签页" || action == "关闭标签页" || modernInput || tools
             page := action == "标签页信息"
             selector := (action == "鼠标拖拽" && value("DragElementStart")) || BrowserActions.UsesSelector(action) || (tabs && value("TabMatchMode") == "元素匹配") || (page && value("PageSource") == "元素匹配")
             use("BrowserType Headless OpenMode UseCDP UserDataDir", open)
             use("Url", open || (page && BrowserPageInfo.UsesMatchValue(value("PageSource"))))
             use("BrowserPath", open && value("BrowserType") == "自定义路径")
-            use("BrowserPort", open || page || action == "关闭标签页" || modernInput)
+            use("BrowserPort", open || page || action == "关闭标签页" || modernInput || tools)
+            use("PageToolMatch", BrowserActions.IsPageTool(action))
             use("CurrentTabAction", action == "当前标签页")
             use("TabMatchMode", tabs && !(action == "鼠标拖拽" && value("DragElementStart")))
-            use("TargetRef", !modernInput || value("TabMatchMode") != "当前标签页" && value("TabMatchMode") != "元素匹配")
+            use("TargetRef", !tabs || value("TabMatchMode") != "当前标签页" && value("TabMatchMode") != "元素匹配")
             use("TabCloseMode", action == "关闭标签页")
             use("Selector SelectorType ElementProfile", selector)
             use("ClickType", BrowserActions.IsElementClick(action))
@@ -53,8 +55,9 @@ CommandDefaultRules(cmd, data, defaults) {
             use("ClearBefore", action == "输入")
             use("Checked", action == "勾选")
             use("FullPage", action == "网页截图")
-            use("JsCode", action == "执行JS" || action == "Cookie操作" || action == "Storage操作")
-            use("AttrName", action == "Cookie操作" || action == "Storage操作")
+            behavior := BrowserActions.ToolBehavior(value("Text"), action)
+            use("JsCode", action == "执行JS" || ((action == "Cookie操作" || action == "Storage操作") && (behavior == "set" || behavior == "setAll")))
+            use("AttrName", (action == "Cookie操作" || action == "Storage操作") && (behavior == "get" || behavior == "set"))
             use("MouseBtn", action == "鼠标点击" || action == "鼠标拖拽")
             use("Modifiers", action == "鼠标点击" || action == "按键输入" || input)
             use("InputMatch", input)
@@ -70,8 +73,8 @@ CommandDefaultRules(cmd, data, defaults) {
             use("KeyHoldMs", action == "按键点击")
             use("CoordX CoordY", modernInput ? action != "鼠标移动" && !(action == "鼠标拖拽" && value("DragElementStart")) && value("TabMatchMode") != "元素匹配" : action == "鼠标移动" || action == "鼠标点击" || action == "鼠标滚轮")
             use("StorageType", action == "Storage操作")
-            use("CookieDomain CookiePath", action == "Cookie操作")
-            use("SaveVar", !page && !BrowserElementInfo.IsRead(action) && !BrowserActions.IsElementClick(action) && !modernInput)
+            use("CookieDomain CookiePath", action == "Cookie操作" && behavior == "set")
+            use("SaveVar", !page && !BrowserElementInfo.IsRead(action) && !BrowserActions.IsElementClick(action) && !modernInput && BrowserActions.SavesResult(action, value("Text")))
             use("TimeoutMs TimeoutAction TimeoutStatusVar", BrowserActions.UsesTimeout(action))
         case "等待":
             kind := value("WaitType")
@@ -162,7 +165,9 @@ CommandDefaultRules(cmd, data, defaults) {
         case "翻译":
             use("Text", value("Source") != "剪切板")
             use("TargetCustom", value("Target") == "自定义")
-            use("Device", TranslateCommand.IsLocal(value("Engine")))
+            use("Engine Device GlossaryItems", false)
+            use("RemoteTimeout", true)
+            use("TimeoutMs TimeoutAction TimeoutStatusVar", !TranslateCommand.IsLocal(value("Engine")) && value("RemoteTimeout"))
         case "YOLO检测":
             use("ImagePath", value("Source") == "图片文件")
             use("Region", value("Source") != "图片文件")
@@ -305,6 +310,10 @@ RestoreCommandDefaults(cmd, data) {
 
 CompactCommandData(cmd, data) {
     result := data.Clone()
+    if (cmd == "翻译")
+        for field in ["Engine", "Device", "GlossaryItems"]
+            if (result.HasOwnProp(field))
+                result.DeleteProp(field)
     if ((cmd == "控件操作" || cmd == "控件信息") && result.HasOwnProp("ClickPoint"))
         result.DeleteProp("ClickPoint")
     if (!IsSet(MySoftData) || !MySoftData.HasProp("DataClassMap") || !MySoftData.DataClassMap.Has(cmd))

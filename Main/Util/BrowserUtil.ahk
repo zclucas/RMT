@@ -825,6 +825,63 @@ class BrowserUtil {
         return true
     }
 
+    static GetAllCookies() {
+        if (!this.InitDll())
+            throw Error("RMT_Browser.dll 未找到或加载失败")
+        capacity := 65536
+        loop {
+            buf := Buffer(capacity, 0)
+            code := DllCall("RMT_Browser\Browser_GetCookies", "Ptr", buf.Ptr, "Int", capacity, "Cdecl Int")
+            if (code != 0)
+                this._ThrowLastError()
+            if (DllCall("lstrlenA", "Ptr", buf.Ptr, "Int") < capacity-1)
+                return StrGet(buf.Ptr, "UTF-8")
+            if (capacity >= 64*1024*1024)
+                throw Error(GetLang("读取网页信息超出大小限制。"))
+            capacity *= 2
+        }
+    }
+
+    static SetAllCookies(text) {
+        if (!this.InitDll())
+            throw Error("RMT_Browser.dll 未找到或加载失败")
+        code := DllCall("RMT_Browser\Browser_SetCookies", "Ptr", this._Utf8(text), "Cdecl Int")
+        if (code != 0)
+            this._ThrowLastError()
+        return true
+    }
+
+    static StorageName(storageType) {
+        storageType := StrLower(storageType)
+        if (storageType != "local" && storageType != "session")
+            throw ValueError(GetLang("不支持的存储类型。"))
+        return storageType == "local" ? "localStorage" : "sessionStorage"
+    }
+
+    static GetAllStorage(storageType) {
+        storage := this.StorageName(storageType)
+        return this.EvaluateRead("JSON.stringify(Object.fromEntries(Object.keys(" storage ").map(k=>[k," storage ".getItem(k)])))")
+    }
+
+    static SetAllStorage(storageType, text) {
+        storage := this.StorageName(storageType)
+        try values := JSON.parse(text, true)
+        catch
+            throw ValueError(GetLang("设置所有需要有效的JSON对象，且值必须为文本。"))
+        if (!(values is Map))
+            throw ValueError(GetLang("设置所有需要有效的JSON对象，且值必须为文本。"))
+        for key, value in values
+            if (Type(value) != "String")
+                throw ValueError(GetLang("设置所有需要有效的JSON对象，且值必须为文本。"))
+        this.Evaluate("Object.entries(JSON.parse(" JSON.stringify([text], 0) "[0])).forEach(([k,v])=>" storage ".setItem(k,v))")
+        return true
+    }
+
+    static ClearStorage(storageType) {
+        this.Evaluate(this.StorageName(storageType) ".clear()")
+        return true
+    }
+
     static ClearCookies() {
         if (!this.InitDll())
             throw Error("RMT_Browser.dll 未找到或加载失败")

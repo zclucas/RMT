@@ -7,17 +7,12 @@
 ; 只与其它指令编辑器共用 CmdEditorForm 的行 / 控件工厂。
 ;
 ; 标题栏执行钮 / Alt+L 试译：按当前界面配置跑一次翻译，译文与耗时弹独立窗口。
-; 来源为变量时没有宏上下文可解析，编辑器里不试译。
-; 设备（自动 / GPU / CPU）只对本地引擎有效，切换后下一次翻译会重新 Load 模型。
+; 模型、设备和术语表统一读取设置中的翻译模块。
 ; =====================================================================
 
 class TranslateGui {
-    static TextFields := ["Text", "ResultVar", "ErrorVar", "TargetCustom"]
-    static Choices := Map(
-        "Source", TranslateCommand.Sources,
-        "Target", TranslateCommand.Targets,
-        "Engine", TranslateCommand.Engines,
-        "Device", TranslateCommand.Devices)
+    static TextFields := ["Text", "ResultVar", "TargetCustom"]
+    static Choices := Map("Target", TranslateCommand.Targets)
 
     __new() {
         this.ParentTile := ""
@@ -34,6 +29,7 @@ class TranslateGui {
         this._glossary := []   ; 结构化术语
         this._glossSeq := 0
         this._glossBound := Map()  ; 已登记过 Click 回调的标签按钮 id（OnEvent 是 Push 会叠）
+        this._textEditor := ""
     }
 
     ; 打开编辑器。Init 里的多次控件更新先攒着，一次性批投递，避免几十次 IPC。
@@ -89,41 +85,27 @@ class TranslateGui {
         XAMLHost.AddCmdTitleBar(main, title, height)
         body := main.Add("StackPanel").Grid_Row(1).Margin("16,8,16,12").Grid_IsSharedSizeScope("True")
 
-        this._Field(body, "备注：", "Remark")
         head := body.Add("Grid").Margin("0,4").Cols("*", 16, "*")
-        this._Choice(this._Row(head, "来源：", "Source"), "Source", TranslateGui.Choices["Source"])
-        this._Choice(this._Row(head, "目标语言：", "Target").Grid_Column(2), "Target", TranslateGui.Choices["Target"])
+        this._Choice(this._Row(head, "目标语言：", "Target"), "Target", TranslateGui.Choices["Target"])
+        this._TextBox(this._Row(head, "备注：", "Remark").Grid_Column(2), "Remark").Grid_Column(1)
 
         ; 目标语言选「自定义」时展开，填任意语言名（模型支持 150 种语言）
         tcRow := this._Row(body, "自定义语言：", "TargetCustom", GetLang("填语言名称，模型支持 150 种语言。"))
         tcRow.Visibility("Collapsed")
         this._TextBox(tcRow, "TargetCustom").Grid_Column(1)
 
-        this._Choice(this._Row(body, "模型：", "Engine", GetLang("本地模型在进程内推理，不联网。")), "Engine", TranslateGui.Choices["Engine"])
-
-        device := this._Row(body, "设备：", "Device", GetLang("只对本地模型有效：自动/GPU 走显卡，CPU 不占显存。切换后首次翻译会重新加载模型。"))
-        this._Choice(device, "Device", TranslateGui.Choices["Device"])
-
-        ; 内容随来源切换：变量=选变量下拉，固定文本=填文本框，剪切板=两行都藏
-        this._Field(body, "内容：", "Text", GetLang("来源选「固定文本」时填原文。"), 64)
-        tvRow := this._Row(body, "内容：", "TextVar", GetLang("来源选「变量」时取该变量的值。"))
-        tvRow.Visibility("Collapsed")
-        tvRow.Add("ComboBox").Name("TextVar").Height(28).MinHeight(28).IsEditable("True").Padding("5,0,21,0")
-            .Grid_Column(1)
+        content := this._Row(body, "内容：", "Text", GetLang("填写原文，支持文本构造和 {变量}。"), "Top")
+            .Add("Border").Grid_Column(1).Background("{DynamicResource InputBg}")
+            .BorderBrush("{DynamicResource InputStroke}").BorderThickness(1).CornerRadius(3).Add("Grid")
+        this._TextBox(content, "Text", 64).BorderThickness(0).Background("Transparent").Padding("1.5,0,30,3")
+        CmdEditorForm.IconButton(content, "BtnEditText", 0xE70F, "文本构造")
+            .HorizontalAlignment("Right").VerticalAlignment("Top").Margin("0,3,3,0")
         ; 术语表：存量渲染成标签流（WrapPanel，标签尾部带 ✕ 删除），增删用
         ; AddXamlItem 整片重建；添加区固定在标签流最下面，一框原文一框译文点 + 添加，
         ; 用户不用考虑 原文:译文 格式。
-        glRow := this._Row(body, "术语表：", "Glossary", GetLang("固定译法对照。下方一框原文一框译文，点 + 添加；标签尾部 ✕ 删除。"))
-        glStack := glRow.Add("StackPanel").Grid_Column(1)
-        glStack.Add("WrapPanel").Name("GlossaryTags").Margin("0,0,0,4")
-        glAdd := glStack.Add("Grid").Margin("0,2,0,0").Cols("*", 8, "*", "Auto")
-        this._TextBox(glAdd, "GlossarySrc").Grid_Column(0)
-        this._TextBox(glAdd, "GlossaryDst").Grid_Column(2)
-        CmdEditorForm.IconButton(glAdd, "BtnGlossAdd", 0xE710, "添加术语对照").Grid_Column(3)
-
         results := body.Add("Grid").Margin("0,4").Cols("*", 16, "*")
         this._Variable(results, "结果变量：", "ResultVar", 0, GetLang("译文写入该变量。"))
-        this._Variable(results, "错误变量：", "ErrorVar", 2, GetLang("友好错误会提示并继续；技术错误仍会中断。填入后也会把错误信息写入该变量。"))
+        CommandTimeoutFields.Add(body, false, , , CmdEditorForm.LabelWidth())
 
         CmdEditorForm.Footer(body)
 
@@ -136,22 +118,15 @@ class TranslateGui {
         this.ui.OnEvent("Window", "LoadedHwnd", XamlWin.BindCurrent(this, "OnWindowLoad"))
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCancelClick"))
         this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "OnClickSureBtn"))
-        this.ui.OnEvent("Engine", "SelectionChanged", XamlWin.BindCurrent(this, "OnEngineChanged"))
         this.ui.OnEvent("Target", "SelectionChanged", XamlWin.BindCurrent(this, "OnTargetChanged"))
-        this.ui.OnEvent("Source", "SelectionChanged", XamlWin.BindCurrent(this, "OnSourceChanged"))
-        this.ui.OnEvent("BtnGlossAdd", "Click", XamlWin.BindCurrent(this, "OnGlossAdd"))
+        this.ui.OnEvent("BtnEditText", "Click", ObjBindMethod(this, "OnEditText"))
         BindCmdEditorChrome(this.ui, "#指令手册/翻译", ObjBindMethod(this, "RunTest"))
     }
 
-    _Row(body, label, name := "", tip := "") {
+    _Row(body, label, name := "", tip := "", alignment := "Center") {
         rowName := name != "" ? name "Row" : ""
         labelName := name != "" ? name "Label" : ""
-        return CmdEditorForm.Row(body, label, rowName, "CommandLabel", "Center", labelName, tip)
-    }
-
-    _Field(body, label, name, tip := "", height := 28) {
-        row := this._Row(body, label, name, tip)
-        return this._TextBox(row, name, height).Grid_Column(1)
+        return CmdEditorForm.Row(body, label, rowName, "CommandLabel", alignment, labelName, tip)
     }
 
     _TextBox(parent, name, height := 28) {
@@ -190,29 +165,22 @@ class TranslateGui {
         for varName in GetGuiVarArr() {
             if (varName == "")
                 continue
-            for name in ["ResultVar", "ErrorVar", "TextVar"]
+            for name in ["ResultVar"]
                 this._ComboPush(name, "AddItem", varName)
         }
         for name in TranslateGui.TextFields
             this._ComboPush(name, "Text", String(this.Data.%name%))
-        this._glossary := []
-        this._glossSeq := 0
-        this._glossBound := Map()
-        for item in this.Data.GlossaryItems {
-            this._glossSeq++
-            this._glossary.Push({id: this._glossSeq, source: String(item.source), target: String(item.target)})
-        }
+        this._ComboPush("Text", "Text", TranslateCommand.EditorText(this.Data))
         for name, values in TranslateGui.Choices {
-            value := name == "Device" && !TranslateCommand.IsLocal(this.Data.Engine)
-                ? values[1] : CurrentCommandChoice(this.Data.%name%, values)
+            value := CurrentCommandChoice(this.Data.%name%, values)
             this._ComboPush(name, "SelectedIndex", CurrentCommandChoiceIndex(value, values))
         }
         ; Init 阶段批量更新尚未提交，Query 取不到刚设的下拉值，按存储值直接算初始显隐
-        source := CurrentCommandChoice(this.Data.Source, TranslateCommand.Sources)
         this._ComboPush("TargetCustomRow", "Visibility",
             CurrentCommandChoice(this.Data.Target, TranslateCommand.Targets) == "自定义" ? "Visible" : "Collapsed")
-        this._ComboPush("TextRow", "Visibility", source == "固定文本" ? "Visible" : "Collapsed")
-        this._ComboPush("TextVarRow", "Visibility", source == "变量" ? "Visible" : "Collapsed")
+        CommandTimeoutFields.Init(this.ui, this.Data.RemoteTimeout ? this.Data.TimeoutMs : TranslateCommand.TimeoutMs(),
+            this.Data.TimeoutAction, this.Data.TimeoutStatusVar)
+        this._UpdateEngineFields(TranslateCommand.IsLocal(TranslateCommand.Settings().Engine))
     }
 
     _ReadData() {
@@ -220,18 +188,19 @@ class TranslateGui {
         data.SerialStr := this.Data.SerialStr
         for name in TranslateGui.TextFields
             data.%name% := this.ui.Query(name)
-        for name in ["Source", "Target", "Engine", "Device"]
+        for name in ["Target"]
             data.%name% := TranslateGui._ChoiceValue(this.ui.Query(name), TranslateGui.Choices[name])
+        data := TranslateCommand.WithSettings(data)
+        data.Source := "内容"
+        data.ErrorVar := this.Data.ErrorVar
+        data.RemoteTimeout := true
         if (!TranslateCommand.IsLocal(data.Engine))
-            data.Device := this.Data.Device
-        ; 来源=变量 时内容取变量下拉；剪切板 时内容无用，清空避免残留旧值
-        if (data.Source == "变量")
-            data.Text := Trim(this.ui.Query("TextVar"))
-        else if (data.Source == "剪切板")
-            data.Text := ""
-        data.GlossaryItems := []
-        for item in this._glossary
-            data.GlossaryItems.Push({source: item.source, target: item.target})
+            CommandTimeoutFields.Read(this.ui, data)
+        else {
+            data.TimeoutMs := this.Data.RemoteTimeout ? this.Data.TimeoutMs : TranslateCommand.TimeoutMs()
+            data.TimeoutAction := this.Data.TimeoutAction
+            data.TimeoutStatusVar := this.Data.TimeoutStatusVar
+        }
         data.ResultVar := GetVarName(Trim(data.ResultVar))
         data.ErrorVar := GetVarName(Trim(data.ErrorVar))
         return data
@@ -246,6 +215,14 @@ class TranslateGui {
 
     CheckIfValid() {
         data := this._ReadData()
+        if (TranslateCommand.UsesTimeout(data)) {
+            if (!TimeoutPolicy.ValidMs(data.TimeoutMs)) {
+                RmtDialog.Info(GetLang("超时时间应为 1～3600000 毫秒。"), GetLang("翻译"), this.Hwnd())
+                return false
+            }
+            if (!CommandTimeoutFields.ValidateStatus(data, data.ResultVar, data.ErrorVar))
+                return false
+        }
         if (data.Target == "自定义" && Trim(data.TargetCustom) == "") {
             RmtDialog.Info(GetLang("自定义目标语言不能为空"), GetLang("翻译"), this.Hwnd())
             return false
@@ -279,13 +256,7 @@ class TranslateGui {
         if (!this.CheckIfValid())
             return
         data := this._ReadData()
-        switch data.Source {
-            case "剪切板": text := A_Clipboard
-            case "固定文本": text := Trim(data.Text)
-            default:
-                RmtDialog.Info(GetLang("来源为变量时无法试译，请改用固定文本或剪切板。"), GetLang("翻译"), this.Hwnd())
-                return
-        }
+        text := TranslateCommand.ReadSource(data, (value) => TranslateGui.ResolvePreviewText(value))
         text := Trim(text)
         if (text == "") {
             RmtDialog.Info(GetLang("翻译内容为空"), GetLang("翻译"), this.Hwnd())
@@ -299,7 +270,13 @@ class TranslateGui {
             if (TranslateCommand.IsLocal(data.Engine))
                 result := TranslateCommand.ExecuteLocal(text, promptTarget, data.GlossaryItems, data, () => false, &timedOut, &elapsedMs)
             else
+            {
+                if (TranslateCommand.UsesTimeout(data))
+                    data.TimeoutMs := TimeoutPolicy.ResolveMs(data.TimeoutMs, (value) => TranslateGui.ResolvePreviewText(value))
                 result := TranslateCommand.ExecuteRemote(text, promptTarget, data.GlossaryItems, data, () => false, &timedOut, &elapsedMs)
+                if (timedOut)
+                    throw TranslateCommand.UserError(GetLang("请求超时"))
+            }
         } catch as e {
             message := e.Message
             if (SubStr(message, 1, StrLen(TranslateCommand.MissingModelPrefix)) == TranslateCommand.MissingModelPrefix) {
@@ -334,15 +311,22 @@ class TranslateGui {
         this.ui.Update("TargetCustomRow", "Visibility", value == "自定义" ? "Visible" : "Collapsed")
     }
 
-    ; 来源切换时显隐对应的内容行：变量=下拉，固定文本=文本框，剪切板=都藏
-    OnSourceChanged(state, ctrl, event) {
-        if (!IsObject(this.ui))
+    static ResolvePreviewText(text) => GetReplaceVarText({Items:[{VariableMap:Map()}]}, 1, text, false)
+
+    OnEditText(*) {
+        ui := this.ui
+        SetTimer((*) => this._OpenTextEditor(ui), -1)
+    }
+
+    _OpenTextEditor(ui) {
+        if (this.ui != ui || !IsObject(ui))
             return
-        source := TranslateGui._ChoiceValue(this.ui.Query("Source"), TranslateGui.Choices["Source"])
-        this.ui.BatchUpdate([
-            {ControlName: "TextRow", PropertyName: "Visibility", Value: source == "固定文本" ? "Visible" : "Collapsed"},
-            {ControlName: "TextVarRow", PropertyName: "Visibility", Value: source == "变量" ? "Visible" : "Collapsed"}
-        ])
+        if (!IsObject(this._textEditor))
+            this._textEditor := CharVarEditGui()
+        this._textEditor.OwnerHwnd := this.Hwnd()
+        this._textEditor.ParentTile := this.ParentTile
+        this._textEditor.SureBtnAction := (text) => this.ui == ui ? ui.Update("Text", "Text", text) : ""
+        this._textEditor.ShowGui(ui.Query("Text"))
     }
 
     ; ---------- 术语表标签流（非标准控件：AddXamlItem 动态标签，尾部 ✕ 删除） ----------
@@ -561,7 +545,7 @@ class TranslateGui {
                 TranslateGui._DownloadRuntimeFiles()
             return
         }
-        engine := TranslateGui._ChoiceValue(this.ui.Query("Engine"), TranslateGui.Choices["Engine"])
+        engine := TranslateCommand.Settings().Engine
         if (!TranslateCommand.IsLocal(engine))
             return
         modelName := TranslateCommand.EngineModels[engine]
@@ -570,8 +554,8 @@ class TranslateGui {
         TranslateGui._PromptModelDownload(modelName)
     }
 
-    OnEngineChanged(state, ctrl, event) {
-        SetTimer(ObjBindMethod(this, "_EnsureReady"), -10)
+    _UpdateEngineFields(isLocal) {
+        this._ComboPush("CommandTimeoutRow", "Visibility", isLocal ? "Collapsed" : "Visible")
     }
 
     ; ---------- 窗口生命周期 ----------
@@ -591,7 +575,6 @@ class TranslateGui {
 
     OnWindowLoad(state, ctrl, event) {
         XamlWin.OnLoadTheme(this.ui)
-        this._RebuildGlossaryChips()
     }
 
     OnWindowClosing(state, ctrl, event) {
@@ -613,6 +596,177 @@ class TranslateGui {
         }
         this.ui := ""
         this._closed := true
+    }
+}
+
+class TranslateGlossaryGui extends TranslateGui {
+    ShowItems(items, onSave, owner := "") {
+        this.OwnerHwnd := owner, this._onSaveGlossary := onSave
+        this._glossary := [], this._glossSeq := 0, this._glossBound := Map()
+        this._glossMode := 0
+        for item in items
+            this._glossary.Push({id:++this._glossSeq, source:item.source, target:item.target})
+        this._BuildAndShow()
+        if (owner != "" && MainSoftData.IsModalSubGui)
+            try SafeGuiFromHwnd(owner).Opt("+Disabled")
+        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))
+            this._CloseWindow()
+    }
+
+    _BuildAndShow() {
+        this._closed := false
+        height := XAMLHost.CmdTitleBarHeight(), title := GetLang("术语表")
+        main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(CmdEditorForm.FontSize()).Rows(height, "Auto")
+        XAMLHost.AddCmdTitleBar(main, title, height)
+        body := main.Add("StackPanel").Grid_Row(1).Margin("12,8,12,12")
+        modes := body.Add("StackPanel").Orientation("Horizontal").Margin("0,0,0,8")
+            .InjectResources(XamlTabOptionStyle(false))
+        for index, label in ["映射编辑", "文本编辑"]
+            modes.Add("ToggleButton").Name("GlossaryMode" (index - 1)).Content(GetLang(label))
+                .Style("{StaticResource SetTabButton}").Margin("0,0,8,0")
+                .IsChecked(index == 1 ? "True" : "False")
+        editorHeight := 280, inputRowHeight := 36
+        mapping := body.Add("Grid").Name("GlossaryMappingPanel").MaxHeight(editorHeight).Rows("*", "Auto")
+        mapping.Add("ScrollViewer").Name("GlossaryMappingScroll").Grid_Row(0).MaxHeight(editorHeight - inputRowHeight)
+            .VerticalScrollBarVisibility("Auto").HorizontalScrollBarVisibility("Disabled")
+            .Add("WrapPanel").Name("GlossaryTags")
+        add := mapping.Add("Grid").Grid_Row(1).Margin("0,8,0,0").Cols("*", 8, "*", "Auto")
+        this._TextBox(add, "GlossarySrc").Grid_Column(0)
+        this._TextBox(add, "GlossaryDst").Grid_Column(2)
+        CmdEditorForm.IconButton(add, "BtnGlossAdd", 0xE710, "添加术语对照").Grid_Column(3)
+        textPanel := body.Add("StackPanel").Name("GlossaryTextPanel").Visibility("Collapsed")
+        textPanel.Add("TextBlock").Text(GetLang("每行一条 key=value；支持复制、粘贴和批量修改。"))
+            .TextWrapping("Wrap").Foreground("{DynamicResource TextSub}").Margin("0,0,0,6")
+        textPanel.Add("TextBox").Name("GlossaryText").Style("{StaticResource RmtMultiLineTextBox}")
+            .Height(editorHeight).AcceptsReturn("True").AcceptsTab("True").TextWrapping("NoWrap")
+            .VerticalContentAlignment("Top").ScrollViewer_VerticalScrollBarVisibility("Auto")
+            .ScrollViewer_HorizontalScrollBarVisibility("Auto")
+            .ToolTip(GetLang("字段中的等号写成\=，换行写成\n，反斜杠写成\\。译文可直接包含等号。"))
+        CmdEditorForm.Footer(body)
+        xaml := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", height)
+        this.ui := XAMLHost(StrReplace(xaml, "%app%", main.ToString()), "", this.OwnerHwnd)
+        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' title '" Width="' CmdEditorForm.Width '" SizeToContent="Height"')
+        this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
+        this.ui.OnEvent("Window", "LoadedHwnd", XamlWin.BindCurrent(this, "OnWindowLoad"))
+        this.ui.OnEvent("Window", "Closing", XamlWin.BindCurrent(this, "OnWindowClosing"))
+        this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCancelClick"))
+        this.ui.OnEvent("BtnGlossAdd", "Click", XamlWin.BindCurrent(this, "OnGlossAdd"))
+        this.ui.OnEvent("BtnOk", "Click", ObjBindMethod(this, "OnSaveGlossary"))
+        for index in [0, 1]
+            this.ui.OnEvent("GlossaryMode" index, "Click", ObjBindMethod(this, "OnGlossaryModeChanged", index))
+    }
+
+    OnWindowLoad(*) {
+        XamlWin.OnLoadTheme(this.ui)
+        this._RebuildGlossaryChips()
+    }
+
+    OnSaveGlossary(*) {
+        if (this._glossMode == 1 && !this._ImportGlossaryText())
+            return
+        items := []
+        for item in this._glossary
+            items.Push({source:item.source, target:item.target})
+        this._onSaveGlossary.Call(items)
+        this._CloseWindow()
+    }
+
+    ToggleFunc(*) => 0
+
+    OnGlossaryModeChanged(index, *) {
+        if (!IsObject(this.ui))
+            return
+        if (index != 0 && index != 1)
+            return
+        if (index != this._glossMode) {
+            if (index == 1) {
+                this.ui.Update("GlossaryText", "Text", TranslateGlossaryText.Format(this._glossary))
+                this._glossMode := 1
+            } else if (this._ImportGlossaryText()) {
+                this._glossMode := 0
+                this._RebuildGlossaryChips()
+            }
+        }
+        this.ui.BatchUpdate([
+            {ControlName: "GlossaryMode0", PropertyName: "IsChecked", Value: this._glossMode == 0},
+            {ControlName: "GlossaryMode1", PropertyName: "IsChecked", Value: this._glossMode == 1},
+            {ControlName: "GlossaryMappingPanel", PropertyName: "Visibility", Value: this._glossMode == 0 ? "Visible" : "Collapsed"},
+            {ControlName: "GlossaryTextPanel", PropertyName: "Visibility", Value: this._glossMode == 1 ? "Visible" : "Collapsed"}
+        ])
+    }
+
+    _ImportGlossaryText() {
+        try items := TranslateGlossaryText.Parse(this.ui.Query("GlossaryText"))
+        catch as err {
+            RmtDialog.Info(err.Message, GetLang("术语表"), this.Hwnd())
+            return false
+        }
+        previous := Map(), updated := []
+        previous.CaseSense := "On"
+        for item in this._glossary
+            previous[item.source] := item.id
+        for item in items
+            updated.Push({id:previous.Has(item.source) ? previous[item.source] : ++this._glossSeq, source:item.source, target:item.target})
+        this._glossary := updated
+        return true
+    }
+}
+
+class TranslateGlossaryText {
+    static Format(items) {
+        text := ""
+        for index, item in items
+            text .= (index == 1 ? "" : "`r`n") this.Escape(item.source, true) "=" this.Escape(item.target)
+        return text
+    }
+
+    static Escape(text, key := false) {
+        text := StrReplace(StrReplace(StrReplace(text, "\", "\\"), "`r", "\r"), "`n", "\n")
+        return key ? StrReplace(text, "=", "\=") : text
+    }
+
+    static Unescape(text) {
+        result := "", index := 1
+        while (index <= StrLen(text)) {
+            char := SubStr(text, index++, 1)
+            if (char == "\" && index <= StrLen(text)) {
+                next := SubStr(text, index++, 1)
+                char := next == "n" ? "`n" : next == "r" ? "`r" : (next == "\" || next == "=") ? next : "\" next
+            }
+            result .= char
+        }
+        return result
+    }
+
+    static Parse(text) {
+        items := [], seen := Map()
+        seen.CaseSense := "On"
+        text := StrReplace(StrReplace(text, "`r`n", "`n"), "`r", "`n")
+        for lineNumber, line in StrSplit(text, "`n") {
+            if (Trim(line) == "")
+                continue
+            separator := 0, index := 1
+            while (index <= StrLen(line)) {
+                char := SubStr(line, index, 1)
+                if (char == "\")
+                    index += 2
+                else if (char == "=") {
+                    separator := index
+                    break
+                } else
+                    index++
+            }
+            if (!separator)
+                throw ValueError(Format(GetLang("术语表第 {} 行格式错误，请填写 key=value。"), lineNumber))
+            source := this.Unescape(SubStr(line, 1, separator-1)), target := this.Unescape(SubStr(line, separator+1))
+            if (Trim(source) == "" || Trim(target) == "")
+                throw ValueError(Format(GetLang("术语表第 {} 行的字段和译文不能为空。"), lineNumber))
+            if (seen.Has(source))
+                throw ValueError(Format(GetLang("术语表第 {} 行字段重复：{}"), lineNumber, source))
+            seen[source] := true
+            items.Push({source:source, target:target})
+        }
+        return items
     }
 }
 

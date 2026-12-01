@@ -1,4 +1,4 @@
-﻿#Requires AutoHotkey v2.0
+#Requires AutoHotkey v2.0
 
 class BrowserWait {
     static Types := ["等待出现", "等待消失", "可见", "不可见", "可用", "禁用", "值变化", "值满足条件", "值不满足条件"]

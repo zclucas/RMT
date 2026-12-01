@@ -1,4 +1,4 @@
-ReadMacroTotalCount(file, fallback := 0) {
+﻿ReadMacroTotalCount(file, fallback := 0) {
     count := CfgRead(file, "UserSettings", "MacroTotalCount")
     if (IsInteger(count) && count >= 0)
         return Integer(count)
@@ -30,8 +30,8 @@ LoadMainSetting() {
     MainSoftData.SuspendHotkey := CfgRead(SettingFile, SettingSection, "SuspendHotkey", "!p")
     MainSoftData.PauseHotkey := CfgRead(SettingFile, SettingSection, "PauseHotkey", "!i")
     MainSoftData.KillMacroHotkey := CfgRead(SettingFile, SettingSection, "KillMacroHotkey", "!k")
-    ; 输入弹窗「按住说话」（设置→快捷键→语音输入）。单键，默认左 Alt。
-    MainSoftData.VoiceInputHotkey := CfgRead(SettingFile, SettingSection, "VoiceInputHotkey", "LAlt")
+    ; 输入弹窗「按住说话」（设置→快捷键→工具→语音输入）。默认不绑定。
+    MainSoftData.VoiceInputHotkey := CfgRead(SettingFile, SettingSection, "VoiceInputHotkey", "")
     ; §14.5 / IDE 式调试：逻辑树调试热键（默认 继续=F5 / 步入=F11，可在设置→快捷键修改）
     MainSoftData.DebugRunHotkey := CfgRead(SettingFile, SettingSection, "DebugRunHotkey", "f5")
     MainSoftData.DebugStepHotkey := CfgRead(SettingFile, SettingSection, "DebugStepHotkey", "f11")
@@ -66,7 +66,7 @@ LoadMainSetting() {
         MainSoftData.IsBootStart := false
     else
         MainSoftData.IsBootStart := !!MainSoftData.IsBootStart
-    MainSoftData.IsAdminStart := CfgRead(SettingFile, SettingSection, "IsAdminStart", false)
+    MainSoftData.IsAdminStart := CfgRead(SettingFile, SettingSection, "IsAdminStart", true)
     if (MainSoftData.IsAdminStart == 1 || MainSoftData.IsAdminStart == "true")
         MainSoftData.IsAdminStart := true
     else if (MainSoftData.IsAdminStart == "false" || MainSoftData.IsAdminStart == 0)
@@ -121,6 +121,9 @@ LoadMainSetting() {
     MainSoftData.IsModalSubGui := CfgRead(SettingFile, SettingSection, "IsModalSubGui", true)
     MainSoftData.MutiThreadNum := CfgRead(SettingFile, SettingSection, "MutiThreadNum", -1)
     rawTranslateTimeout := CfgRead(SettingFile, SettingSection, "TranslateTimeoutMs", 30000)
+    MainSoftData.TranslateEngine := CurrentCommandChoice(CfgRead(SettingFile, SettingSection, "TranslateEngine", "Index-Translate 2B"), TranslateCommand.Engines)
+    MainSoftData.TranslateDevice := CurrentCommandChoice(CfgRead(SettingFile, SettingSection, "TranslateDevice", "自动"), TranslateCommand.Devices)
+    MainSoftData.TranslateGlossary := JSON.stringify(TranslateCommand.ParseGlossary(CfgRead(SettingFile, SettingSection, "TranslateGlossary", "[]")), 0)
     MainSoftData.TranslateTimeoutMs := IsInteger(rawTranslateTimeout) ? Integer(rawTranslateTimeout) : 30000
     if (MainSoftData.TranslateTimeoutMs < 1000 || MainSoftData.TranslateTimeoutMs > 3600000)
         MainSoftData.TranslateTimeoutMs := 30000
@@ -152,11 +155,9 @@ LoadMainSetting() {
     MainSoftData.AiModel := CfgRead(SettingFile, SettingSection, "AiModel", "")
     MainSoftData.AiModelList := CfgRead(SettingFile, SettingSection, "AiModelList", "")
     MainSoftData.AiAccessMode := Integer(CfgRead(SettingFile, SettingSection, "AiAccessMode", 2))
-    MainSoftData.AiApprovalMode := Integer(CfgRead(SettingFile, SettingSection, "AiApprovalMode", 2))
+    MainSoftData.AiApprovalMode := 3
     if (MainSoftData.AiAccessMode < 1 || MainSoftData.AiAccessMode > 3)
         MainSoftData.AiAccessMode := 2
-    if (MainSoftData.AiApprovalMode < 1 || MainSoftData.AiApprovalMode > 3)
-        MainSoftData.AiApprovalMode := 2
     rawPanelW := CfgRead(SettingFile, SettingSection, "AiPanelWidth", 500)
     MainSoftData.AiPanelWidth := IsNumber(rawPanelW) ? Integer(rawPanelW) : 500
     rawSideMode := CfgRead(SettingFile, SettingSection, "SidePanelMode", "AI助手")
@@ -224,8 +225,12 @@ LoadMainSetting() {
     MainSoftData.StartTipAudio := CfgRead(SettingFile, SettingSection, "StartTipAudio", A_WorkingDir "\Audio\Start.wav")
     MainSoftData.EndTipAudio := CfgRead(SettingFile, SettingSection, "EndTipAudio", A_WorkingDir "\Audio\End.wav")
     MainSoftData.StopTipAudio := NormalizeStopTipAudio(CfgRead(SettingFile, SettingSection, "StopTipAudio", ""), A_WorkingDir)
-    MainSoftData.VarListenTop := CfgRead(SettingFile, SettingSection, "VarListenTop", 1)
+    MainSoftData.VarListenTop := true
+    rawVarInteraction := CfgRead(SettingFile, SettingSection, "VarListenInteractive", false)
+    MainSoftData.VarListenInteractive := rawVarInteraction == 1 || StrLower(String(rawVarInteraction)) == "true"
     MainSoftData.IsOpenListenVar := CfgRead(SettingFile, SettingSection, "IsOpenListenVar", false)
+    MainSoftData.VarMonitorCollapsed := !!CfgRead(SettingFile, SettingSection, "VarMonitorCollapsed", false)
+    MainSoftData.VarFloatPos := CfgRead(SettingFile, SettingSection, "VarFloatPos", "")
     MainSoftData.ListenVarPos := CfgRead(SettingFile, SettingSection, "ListenVarPos", "")
     MainSoftData.VarListenWidth := CfgRead(SettingFile, SettingSection, "VarListenWidth", 400)
     MainSoftData.VarListenHeight := CfgRead(SettingFile, SettingSection, "VarListenHeight", 420)

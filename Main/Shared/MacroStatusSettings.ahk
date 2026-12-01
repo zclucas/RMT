@@ -1,4 +1,4 @@
-﻿#Requires AutoHotkey v2.0
+#Requires AutoHotkey v2.0
 
 ; 主进程与 Worker 共用的状态浮窗配置，不依赖界面。
 class MacroStatusSettings {

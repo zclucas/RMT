@@ -1,4 +1,4 @@
-#Requires AutoHotkey v2.0
+﻿#Requires AutoHotkey v2.0
 #Include VarModifyGui.ahk
 
 ; 兼容外部对 .Gui.Hwnd / .Show / .Hide / .GetPos 的调用
@@ -34,12 +34,11 @@ class VarListenGui {
     static _opening := false
 
     __new() {
+        this.ball := ""
         this.ui := 0
         this.Gui := ""
         this.closed := true
         this.ModifyGui := VarModifyGui()
-        this._topOn := false
-        this._applyingUI := false
         this._rowKeys := []          ; 当前列表顺序对应的 key（数组前缀 ε）
         this._btnStyle := ""
         this._lastClickTick := 0
@@ -55,6 +54,11 @@ class VarListenGui {
         MainSoftData.IsOpenListenVar := true
         CfgWrite(true, SettingFile, SettingSection, "IsOpenListenVar")
         SyncMonitorButtons()
+        if (MainSoftData.VarMonitorCollapsed) {
+            this._ShowBall()
+            return
+        }
+        this._CloseBall()
         if (x == "" && y == "" && this.closed) {
             coords := StrSplit(MainSoftData.ListenVarPos, "π")
             bounds := UIMacroScreen.VirtualRect()
@@ -66,12 +70,13 @@ class VarListenGui {
         this._initX := (x != "" && IsNumber(x)) ? Integer(x) : ""
         this._initY := (y != "" && IsNumber(y)) ? Integer(y) : ""
 
-        if (!this.closed && IsObject(this.ui) && XAMLHost.CanReuseWindow(this.ui.HasProp("wpfHwnd") ? this.ui.wpfHwnd : 0)) {
+        ; 收起后的主窗口处于隐藏状态，展开时复用原句柄。
+        hwnd := IsObject(this.ui) && this.ui.HasProp("wpfHwnd") ? this.ui.wpfHwnd : 0
+        if (!this.closed && hwnd && DllCall("user32\IsWindow", "Ptr", hwnd, "Int") && XAMLHost.IsHwndResponsive(hwnd, 400)) {
             opts := ""
             if (this._initX != "" && this._initY != "")
                 opts := Format("x{} y{}", this._initX, this._initY)
             this._ShowExisting(opts)
-            this._topOn := !!MainSoftData.VarListenTop
             this._ApplyTopMost()
             this.Refresh()
             return
@@ -81,7 +86,6 @@ class VarListenGui {
         if (VarListenGui._opening)
             return
         VarListenGui._opening := true
-        this._topOn := !!MainSoftData.VarListenTop
         try {
             this._BuildAndShow()
         } finally {
@@ -109,18 +113,21 @@ class VarListenGui {
             winH := minH
 
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(XAMLHost.FontSize())
-        main.Rows(titleHeight, "Auto", "*")
+        main.Rows(titleHeight, "*")
 
         ; 标题栏
-        chrome := XAMLHost.AddTitleBar(main, title, titleHeight)
-
-        ; 置顶
-        topRow := main.Add("StackPanel").Orientation("Horizontal").Grid_Row(1).Margin("14, 8, 14, 4")
-        topRow.Add("CheckBox").Name("TopCon").Content(GetLang("窗口置顶"))
-            .Foreground("{DynamicResource TextMain}").FontSize(13)
+        chrome := XAMLHost.AddTitleBarChrome(main, title)
+        collapse := chrome.Btns.Add("Button").Name("BtnCollapseVarMonitor")
+            .Style("{StaticResource TitleBarChromeButton}").WindowChrome_IsHitTestVisibleInChrome("True")
+            .Width(46).Height(titleHeight).MinHeight(titleHeight).Padding(0)
+            .Background("Transparent").Foreground("{DynamicResource TitleBarForeground}").BorderThickness(0)
+            .ToolTip(GetLang("收起为状态浮窗"))
+        collapse.Add("Ellipse").Width(8).Height(8).Fill("{DynamicResource TitleBarForeground}")
+            .HorizontalAlignment("Center").VerticalAlignment("Center")
+        XAMLHost.AddTitleCloseBtn(chrome.Btns, "BtnClosePanel", titleHeight)
 
         ; 列表
-        listBorder := main.Add("Border").Grid_Row(2).Margin("14, 4, 14, 12")
+        listBorder := main.Add("Border").Grid_Row(1).Margin("14, 4, 14, 12")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
             .Background("{DynamicResource InputBg}").CornerRadius("3")
         listGrid := listBorder.Add("Grid")
@@ -170,6 +177,7 @@ class VarListenGui {
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", "")
+        this.ui.xaml := StrReplace(this.ui.xaml, 'AllowsTransparency="False"', 'AllowsTransparency="True" Topmost="True"')
         this.ui.xaml := StrReplace(this.ui.xaml, "</Window.Resources>", '<sys:Boolean x:Key="RmtPreserveWindowSize">True</sys:Boolean></Window.Resources>')
         this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"',
             'Title="' title '" ShowInTaskbar="True" Width="' winW '" Height="' winH '" MinWidth="' minW '" MinHeight="' minH '"')
@@ -188,14 +196,8 @@ class VarListenGui {
         this.ui.OnEvent("Window", "SizeChanged", XamlWin.BindCurrent(this, "OnWindowSize"))
         this.ui.OnEvent("Window", "LocationChanged", XamlWin.BindCurrent(this, "OnWindowSize"))
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCloseClick"))
-        this.ui.Track("TopCon")
-        this.ui.OnEvent("TopCon", "Checked", XamlWin.BindCurrent(this, "OnTogTop"))
-        this.ui.OnEvent("TopCon", "Unchecked", XamlWin.BindCurrent(this, "OnTogTop"))
-
+        this.ui.OnEvent("BtnCollapseVarMonitor", "Click", XamlWin.BindCurrent(this, "OnCollapse"))
         this.Gui := VarListenGuiFacade(this)
-        this._applyingUI := true
-        try this.ui.Update("TopCon", "IsChecked", this._topOn ? "True" : "False")
-        finally this._applyingUI := false
         if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))
             this.closed := true
     }
@@ -215,6 +217,7 @@ class VarListenGui {
     }
 
     OnCloseClick(state := unset, ctrl := unset, event := unset) {
+        this._CloseBall()
         this.SaveGeometry()
         MainSoftData.IsOpenListenVar := false
         CfgWrite(false, SettingFile, SettingSection, "IsOpenListenVar")
@@ -225,6 +228,7 @@ class VarListenGui {
     }
 
     _OnClosed() {
+        this._CloseBall()
         SetTimer(this._saveSizeTimer, 0)
         this.closed := true
         VarListenGui._opening := false
@@ -261,7 +265,7 @@ class VarListenGui {
     }
 
     SaveGeometry() {
-        if (!IsObject(this.ui) || !this.ui.wpfHwnd || WinGetMinMax("ahk_id " this.ui.wpfHwnd) != 0)
+        if (!IsObject(this.ui) || !this.ui.wpfHwnd || !WinExist("ahk_id " this.ui.wpfHwnd) || WinGetMinMax("ahk_id " this.ui.wpfHwnd) != 0)
             return
         rect := UIMacroScreen.Rect(this.ui.wpfHwnd)
         MainSoftData.ListenVarPos := rect["left"] "π" rect["top"]
@@ -274,7 +278,10 @@ class VarListenGui {
     }
 
     ApplySettings() {
-        this._topOn := !!MainSoftData.VarListenTop
+        if (MainSoftData.IsOpenListenVar && MainSoftData.VarMonitorCollapsed) {
+            this._CloseBall()
+            this._ShowBall()
+        }
         this._ApplyTopMost()
         if (!IsObject(this.ui) || !this.ui.wpfHwnd)
             return
@@ -283,31 +290,38 @@ class VarListenGui {
         coords := StrSplit(MainSoftData.ListenVarPos, "π")
         if (coords.Length == 2 && IsInteger(coords[1]) && IsInteger(coords[2]))
             UIMacroScreen.Move(this.ui.wpfHwnd, Integer(coords[1]), Integer(coords[2]))
-        this.ui.Update("TopCon", "IsChecked", this._topOn ? "True" : "False")
-    }
-
-    OnTogTop(state := unset, ctrl := unset, event := unset) {
-        if (this._applyingUI)
-            return
-        if (IsSet(event))
-            this._topOn := (event == "Checked")
-        else if (IsSet(state) && IsObject(state) && state.Has("TopCon"))
-            this._topOn := (state["TopCon"] = "True" || state["TopCon"] = 1)
-        this._ApplyTopMost()
-        CfgWrite(this._topOn, SettingFile, SettingSection, "VarListenTop")
-        MainSoftData.VarListenTop := this._topOn
     }
 
     _ApplyTopMost() {
+        MainSoftData.VarListenTop := true
         if (!IsObject(this.ui))
             return
-        try this.ui.Update("Window", "Topmost", this._topOn ? "True" : "False")
+        try this.ui.Update("Window", "Topmost", "True")
         hwnd := this.ui.HasProp("wpfHwnd") ? this.ui.wpfHwnd : 0
-        if (hwnd)
-            try WinSetAlwaysOnTop(this._topOn ? 1 : 0, "ahk_id " hwnd)
+        if (hwnd) {
+            previous := A_DetectHiddenWindows
+            DetectHiddenWindows(true)
+            try {
+                if (WinExist("ahk_id " hwnd)) {
+                    WinSetAlwaysOnTop(1, "ahk_id " hwnd)
+                    this._ApplyInteraction()
+                }
+            } finally DetectHiddenWindows(previous)
+        }
+    }
+
+    _ApplyInteraction() {
+        enabled := !!MainSoftData.VarListenInteractive
+        this._lastClickTick := 0
+        this._lastClickRow := 0
+        this.ui.Update("Window", "IsHitTestVisible", enabled ? "True" : "False")
+        WinSetExStyle(enabled ? "-0x20" : "+0x20", "ahk_id " this.ui.wpfHwnd)
     }
 
     _ShowExisting(opts := "") {
+        this._CloseBall()
+        MainSoftData.VarMonitorCollapsed := false
+        CfgWrite(false, SettingFile, SettingSection, "VarMonitorCollapsed")
         MainSoftData.IsOpenListenVar := true
         CfgWrite(true, SettingFile, SettingSection, "IsOpenListenVar")
         SyncMonitorButtons()
@@ -326,6 +340,7 @@ class VarListenGui {
     }
 
     _HideWindow() {
+        this._CloseBall()
         this.SaveGeometry()
         MainSoftData.IsOpenListenVar := false
         CfgWrite(false, SettingFile, SettingSection, "IsOpenListenVar")
@@ -333,6 +348,72 @@ class VarListenGui {
         hwnd := (IsObject(this.ui) && this.ui.HasProp("wpfHwnd")) ? this.ui.wpfHwnd : 0
         if (hwnd)
             try WinHide("ahk_id " hwnd)
+    }
+
+    OnCollapse(*) {
+        this.SaveGeometry()
+        MainSoftData.VarMonitorCollapsed := true
+        CfgWrite(true, SettingFile, SettingSection, "VarMonitorCollapsed")
+        if (IsObject(this.ui) && this.ui.wpfHwnd)
+            WinHide("ahk_id " this.ui.wpfHwnd)
+        this._ShowBall()
+    }
+
+    _CloseBall() {
+        if (IsObject(this.ball))
+            this.ball.Update("Window", "Close", "")
+        this.ball := ""
+    }
+
+    _ShowBall() {
+        if (IsObject(this.ball))
+            return
+        size := MacroStatusSettings.Normalize("StatusFloatSize", MainSoftData.StatusFloatSize), extent := size + 16
+        UIMacroScreen.PrimarySize(&sw, &sh)
+        dpi := UIMacroScreen.DpiAt(0, 0) / 96
+        x := sw - Round((extent + 24) * dpi), y := Round(160 * dpi)
+        coords := StrSplit(MainSoftData.VarFloatPos, "π")
+        bounds := UIMacroScreen.VirtualRect()
+        if (coords.Length == 2 && IsInteger(coords[1]) && IsInteger(coords[2])
+            && coords[1] >= bounds.x && coords[1] < bounds.x + bounds.w
+            && coords[2] >= bounds.y && coords[2] < bounds.y + bounds.h)
+            x := Integer(coords[1]), y := Integer(coords[2])
+        xaml := '<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" '
+            . 'Title="RMT Variable Monitor" Width="' extent '" Height="' extent '" WindowStyle="None" ResizeMode="NoResize" '
+            . 'AllowsTransparency="True" Background="Transparent" ShowInTaskbar="False" Topmost="True" ShowActivated="False" Focusable="False" Tag="BallNoActivate" '
+            . 'WindowStartupLocation="Manual" Left="' x / dpi '" Top="' y / dpi '">'
+            . '<Grid Background="Transparent"><Border Name="VariableBall" Margin="8" CornerRadius="' size / 2 '" '
+            . 'Background="' EscapeXamlXml(MainSoftData.UIPanelTitleBg) '" ToolTip="' EscapeXamlXml(GetLang("变量监视器")) '">'
+            . '<Border.Effect><DropShadowEffect Color="#000000" BlurRadius="12" ShadowDepth="1" Opacity="0.42"/></Border.Effect>'
+            . VariableMonitorIconXaml(Round(size * 0.72)) . '</Border></Grid></Window>'
+        ball := XAMLHost(xaml)
+        this.ball := ball
+        ball.OnEvent("VariableBall", "BallDrag", (state, *) => this._OnBallGesture(ball, state))
+        ball.OnEvent("Window", "Closing", (*) => this.ball == ball ? this.ball := "" : "")
+        ball.asyncCreate := true
+        try ball.Show()
+        catch {
+            this._CloseBall()
+            throw
+        }
+    }
+
+    _OnBallGesture(ball, state) {
+        if (this.ball != ball)
+            return
+        gesture := state.Get("BallDrag", "")
+        if (gesture == "click") {
+            this._CloseBall()
+            MainSoftData.VarMonitorCollapsed := false
+            CfgWrite(false, SettingFile, SettingSection, "VarMonitorCollapsed")
+            this.ShowGui()
+        } else if (SubStr(gesture, 1, 5) == "move|") {
+            coords := StrSplit(SubStr(gesture, 6), ",")
+            if (coords.Length == 2 && IsInteger(coords[1]) && IsInteger(coords[2])) {
+                MainSoftData.VarFloatPos := Integer(coords[1]) "π" Integer(coords[2])
+                CfgWrite(MainSoftData.VarFloatPos, SettingFile, SettingSection, "VarFloatPos")
+            }
+        }
     }
 
     _IsVisible() {
@@ -403,6 +484,8 @@ class VarListenGui {
     }
 
     OnRowClick(rowId, state := unset, ctrl := unset, event := unset) {
+        if (!MainSoftData.VarListenInteractive)
+            return
         if (A_TickCount - this._lastClickTick < 400 && this._lastClickRow == rowId) {
             this._lastClickTick := 0
             this._lastClickRow := 0
@@ -414,6 +497,8 @@ class VarListenGui {
     }
 
     OnRowDoubleClick(rowId, state := unset, ctrl := unset, event := unset) {
+        if (!MainSoftData.VarListenInteractive)
+            return
         if (rowId < 1 || rowId > this._rowKeys.Length)
             return
         rawKey := this._rowKeys[rowId]
