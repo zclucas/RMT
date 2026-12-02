@@ -3,6 +3,12 @@ name: 编译校验
 # PR 只做判定：真实编译 + 源码编码检查，不打包、不发布、无 secret。
 
 on:
+  workflow_dispatch:
+    inputs:
+      extension_downloads:
+        description: 完整验证大型翻译模型各渠道下载及 CPU 推理
+        type: boolean
+        default: false
   pull_request:
     branches:
       - '**'
@@ -14,11 +20,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: pr-check-${{ github.event.pull_request.number || github.ref }}
+  group: pr-check-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   verify:
+    if: github.event_name != 'workflow_dispatch' || !inputs.extension_downloads
     name: 编译与编码检查 (x64)
     runs-on: windows-latest
     timeout-minutes: 15
@@ -55,3 +62,108 @@ jobs:
         run: |
           & (Join-Path $env:GITHUB_WORKSPACE '.github\scripts\check-encoding.ps1')
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  extension_downloads:
+    if: github.event_name == 'workflow_dispatch' && inputs.extension_downloads
+    name: 模型下载及推理 / ${{ matrix.id }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: translate-2b-gitcode
+            url: https://gitcode.com/ruomengtu/RMTAssets/releases/download/Common/Index-Translate-2B.Q4_K_M.gguf
+            catalog: Common
+            bytes: 1312164352
+            sha256: 044b313d29342bd3b2c77cbb64023ca0d209bd9b3247763f9d162767ef2d746a
+          - id: translate-9b-modelscope
+            url: https://modelscope.cn/models/IndexTeam/Index-Translate-9B-GGUF/resolve/master/Index-Translate-9B.Q4_K_M.gguf
+            catalog: ''
+            bytes: 5780090304
+            sha256: 9cc6758b0007f4cbf42ea3400768cbff91ae74ef8d640e467158348426d33713
+          - id: translate-9b-huggingface
+            url: https://huggingface.co/IndexTeam/Index-Translate-9B-GGUF/resolve/main/Index-Translate-9B.Q4_K_M.gguf
+            catalog: ''
+            bytes: 5780090304
+            sha256: 9cc6758b0007f4cbf42ea3400768cbff91ae74ef8d640e467158348426d33713
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-ahk
+      - name: 独立渠道完整下载并验证推理
+        shell: pwsh
+        env:
+          MODEL_URL: ${{ matrix.url }}
+          MODEL_CATALOG: ${{ matrix.catalog }}
+          MODEL_BYTES: ${{ matrix.bytes }}
+          MODEL_SHA256: ${{ matrix.sha256 }}
+          MODEL_CHECK_ID: ${{ matrix.id }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $test = Join-Path $env:GITHUB_WORKSPACE 'Test/extension-download-check'
+          New-Item -ItemType Directory -Force $test | Out-Null
+          $source = Join-Path $env:GITHUB_WORKSPACE 'Main/Util/RmtDownloadFile.ps1'
+          $script = [IO.File]::ReadAllText($source)
+          # Disable cross-provider fallback: each matrix job must verify its own source.
+          if (([Uri]$env:MODEL_URL).Host -eq 'gitcode.com') {
+            $marker = '    $remaining = ($deadline - [DateTime]::UtcNow).TotalMilliseconds'
+            $guard = '    if (([Uri]$Address).Host -eq "github.com") { throw "Cross-provider fallback disabled by channel verification." }'
+            $location = $script.IndexOf($marker)
+            if ($location -lt 0) { throw "Download guard insertion point is absent." }
+            $script = $script.Insert($location, "$guard`n")
+          }
+          [IO.File]::WriteAllText((Join-Path $test 'Download.ps1'), $script, [Text.UTF8Encoding]::new($true))
+          Copy-Item (Join-Path $env:GITHUB_WORKSPACE 'Main/Util/RmtParallelDownload.ps1') $test
+          $model = Join-Path $test 'model.gguf'
+          $downloadArgs = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File',
+            (Join-Path $test 'Download.ps1'), '-Url', $env:MODEL_URL, '-Path', $model,
+            '-Headers', (Join-Path $test 'headers'), '-TimeoutSec', '2700')
+          if ($env:MODEL_CATALOG) { $downloadArgs += @('-ResourceTag', $env:MODEL_CATALOG) }
+          & powershell.exe @downloadArgs > (Join-Path $test 'download.log') 2>&1
+          if ($LASTEXITCODE -ne 0) { throw "Download failed: $LASTEXITCODE" }
+          $actual = (Get-FileHash -LiteralPath $model -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ((Get-Item -LiteralPath $model).Length -ne [long]$env:MODEL_BYTES -or $actual -cne $env:MODEL_SHA256) {
+            throw 'Complete model size or SHA-256 differs from the verified source.'
+          }
+          $check = @'
+          #Requires AutoHotkey v2.0
+          #SingleInstance Off
+          #Warn All, Off
+          GetLang(s) => s
+          #Include %A_ScriptDir%\..\..\Main\Util\TranslateUtil.ahk
+          global ProjectRootDir := A_Args[2]
+          try {
+              engine := TranslateEngine()
+              loadProblem := engine.Load(A_Args[1], Map("nCtx", 512, "nThreads", 4, "maxTokens", 32, "nBatch", 128, "nGpuLayers", 0))
+              if (loadProblem != "")
+                  throw Error(loadProblem)
+              result := engine.Translate("你好，世界。", "English", [], 120000)
+              if (!result["ok"] || !RegExMatch(result["text"], "i)(hello|hi\b|world)"))
+                  throw Error("Translation inference failed: " result["error"])
+              FileAppend("PASS native translation: " result["text"] "`n", "*", "UTF-8")
+              engine.Unload()
+              ExitApp(0)
+          } catch as problem {
+              FileAppend(problem.Message "`n" problem.Stack, "*", "UTF-8")
+              ExitApp(1)
+          }
+          '@
+          $checkPath = Join-Path $test 'translation.ahk'
+          [IO.File]::WriteAllText($checkPath, $check, [Text.UTF8Encoding]::new($true))
+          & $env:AHK64 /ErrorStdOut=UTF-8 $checkPath $model $env:GITHUB_WORKSPACE > (Join-Path $test 'native.log') 2>&1
+          if ($LASTEXITCODE -ne 0) { throw "Native model inference failed: $LASTEXITCODE" }
+          @{ channel = $env:MODEL_CHECK_ID; bytes = [long]$env:MODEL_BYTES; sha256 = $actual;
+             download = 'passed without cross-provider fallback'; inference = 'passed' } |
+            ConvertTo-Json | Set-Content (Join-Path $test 'report.json') -Encoding utf8
+          Get-Content (Join-Path $test 'report.json')
+      - name: 保存验证结果
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: extension-download-${{ matrix.id }}
+          path: |
+            Test/extension-download-check/report.json
+            Test/extension-download-check/*.log
+            Test/extension-download-check/headers

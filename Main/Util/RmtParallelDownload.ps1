@@ -44,7 +44,46 @@ namespace Rmt {
                 response.Dispose();
                 throw new IOException("Invalid download redirect.");
             }
+            // Redirects use a different ServicePoint (GitHub/ModelScope/LFS -> CDN).
+            // Its default two connections would leave half of the range workers queued.
+            var destination = ServicePointManager.FindServicePoint(response.ResponseUri);
+            destination.ConnectionLimit = Math.Max(8, destination.ConnectionLimit);
             return response;
+        }
+        static bool Transient(Exception error) {
+            var web = error as WebException;
+            if (web != null) {
+                var response = web.Response as HttpWebResponse;
+                if (response != null) {
+                    int code = (int)response.StatusCode;
+                    return code == 408 || code == 429 || code == 500 || code == 502 || code == 503 || code == 504;
+                }
+                return web.Status == WebExceptionStatus.Timeout || web.Status == WebExceptionStatus.ConnectFailure ||
+                    web.Status == WebExceptionStatus.ConnectionClosed || web.Status == WebExceptionStatus.SendFailure ||
+                    web.Status == WebExceptionStatus.ReceiveFailure || web.Status == WebExceptionStatus.KeepAliveFailure ||
+                    web.Status == WebExceptionStatus.NameResolutionFailure || web.Status == WebExceptionStatus.SecureChannelFailure;
+            }
+            return error is IOException && !(error is RangeUnsupported) && !(error is InvalidDataException);
+        }
+        static void RetryDelay(Transfer state, int attempt) {
+            int delay = Math.Min(5000, 1000 * attempt);
+            for (int elapsed = 0; elapsed < delay; elapsed += 100) {
+                if (state.Stopped) throw new OperationCanceledException();
+                if (DateTime.UtcNow >= state.Deadline) throw new TimeoutException("Download timed out.");
+                Thread.Sleep(100);
+            }
+        }
+        static HttpWebResponse Response(Func<HttpWebRequest> create, Transfer state) {
+            for (int attempt = 1; ; attempt++) {
+                try { return Response(create()); }
+                catch (WebException error) {
+                    bool retry = attempt < 4 && Transient(error);
+                    // Preserve protocol errors for the caller (e.g. the 416 probe fallback).
+                    if (!retry) throw;
+                    if (error.Response != null) error.Response.Dispose();
+                    RetryDelay(state, attempt);
+                }
+            }
         }
         static void Copy(HttpWebResponse response, FileStream file, long expected, Transfer state) {
             using (var stream = response.GetResponseStream()) {
@@ -55,11 +94,11 @@ namespace Rmt {
                     if (state.Stopped) throw new OperationCanceledException();
                     if (DateTime.UtcNow >= state.Deadline) throw new TimeoutException("Download timed out.");
                     copied += count;
-                    if (expected >= 0 && copied > expected) throw new IOException("Unexpected download length.");
+                    if (expected >= 0 && copied > expected) throw new InvalidDataException("Unexpected download length.");
                     file.Write(buffer, 0, count);
                     Interlocked.Add(ref state.Done, count);
                 }
-                if (expected >= 0 && copied != expected) throw new IOException("Incomplete download.");
+                if (expected >= 0 && copied != expected) throw new EndOfStreamException("Incomplete download.");
             }
         }
         static void Wait(Task task, Transfer state, long total, Action<long,long> progress) {
@@ -79,17 +118,20 @@ namespace Rmt {
         }
         public static void Download(string url, string path, DateTime deadline, long expected,
             Dictionary<string,string> headers, Action<long,long> progress) {
+            ServicePointManager.DefaultConnectionLimit = Math.Max(8, ServicePointManager.DefaultConnectionLimit);
             var state = new Transfer { Deadline = deadline };
             try {
-                var probe = Request(url, headers, state);
-                probe.AddRange(0, 0);
                 HttpWebResponse response;
-                try { response = Response(probe); }
+                try { response = Response(() => {
+                    var probe = Request(url, headers, state);
+                    probe.AddRange(0, 0);
+                    return probe;
+                }, state); }
                 catch (WebException ex) {
                     var error = ex.Response as HttpWebResponse;
                     if (error == null || (int)error.StatusCode != 416) throw;
                     error.Dispose();
-                    response = Response(Request(url, headers, state));
+                    response = Response(() => Request(url, headers, state), state);
                 }
                 long total = response.ContentLength;
                 bool ranges = response.StatusCode == HttpStatusCode.PartialContent;
@@ -120,19 +162,31 @@ namespace Rmt {
                         long last = total * (i + 1) / tasks.Length - 1;
                         tasks[i] = Task.Factory.StartNew(() => {
                             try {
-                                var request = Request(url, headers, state);
-                                request.AddRange(first, last);
-                                request.Headers["If-Range"] = validator;
-                                using (var part = Response(request)) {
-                                    if (part.StatusCode != HttpStatusCode.PartialContent ||
-                                        part.Headers["Content-Range"] != "bytes " + first + "-" + last + "/" + total ||
-                                        part.Headers[validatorHeader] != validator)
-                                        throw new RangeUnsupported();
-                                    if (part.ContentLength >= 0 && part.ContentLength != last - first + 1)
-                                        throw new IOException("Invalid range length.");
-                                    using (var file = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite)) {
-                                        file.Position = first;
-                                        Copy(part, file, last - first + 1, state);
+                                using (var file = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite)) {
+                                    file.Position = first;
+                                    int failures = 0;
+                                    while (file.Position <= last) {
+                                        long offset = file.Position;
+                                        try {
+                                            using (var part = Response(() => {
+                                                var request = Request(url, headers, state);
+                                                request.AddRange(offset, last);
+                                                request.Headers["If-Range"] = validator;
+                                                return request;
+                                            }, state)) {
+                                                if (part.StatusCode != HttpStatusCode.PartialContent ||
+                                                    part.Headers["Content-Range"] != "bytes " + offset + "-" + last + "/" + total ||
+                                                    part.Headers[validatorHeader] != validator)
+                                                    throw new RangeUnsupported();
+                                                if (part.ContentLength >= 0 && part.ContentLength != last - offset + 1)
+                                                    throw new InvalidDataException("Invalid range length.");
+                                                Copy(part, file, last - offset + 1, state);
+                                            }
+                                        } catch (Exception error) {
+                                            if (!Transient(error) || ++failures >= 6) throw;
+                                            // Resume only bytes written by this worker under the same validator.
+                                            RetryDelay(state, failures);
+                                        }
                                     }
                                 }
                             } catch { state.Stop(); throw; }
@@ -147,11 +201,11 @@ namespace Rmt {
                             if (error is RangeUnsupported) unsupported = true;
                         if (!unsupported) throw;
                         state = new Transfer { Deadline = deadline };
-                        response = Response(Request(url, headers, state));
+                        response = Response(() => Request(url, headers, state), state);
                     }
                 } else if (ranges) {
                     response.Dispose();
-                    response = Response(Request(url, headers, state));
+                    response = Response(() => Request(url, headers, state), state);
                 }
                 using (response) {
                     if (response.StatusCode != HttpStatusCode.OK) throw new IOException("Expected full download response.");
