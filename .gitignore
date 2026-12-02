@@ -2,8 +2,8 @@ Log/
 /Test/
 /RMT.exe
 /Thread/Update.exe
-/ReleaseX64/Thread/Update.exe
-/ReleaseX86/Thread/Update.exe
+/ReleaseX64/
+/ReleaseX86/
 Setting/
 OldSetting/
 settings.ini
