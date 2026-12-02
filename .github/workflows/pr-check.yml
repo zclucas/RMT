@@ -9,6 +9,11 @@ on:
         description: 完整验证大型翻译模型各渠道下载及 CPU 推理
         type: boolean
         default: false
+      model_channel:
+        description: 模型验证渠道
+        type: choice
+        default: all
+        options: [all, translate-2b-gitcode, translate-9b-modelscope, translate-9b-huggingface]
   pull_request:
     branches:
       - '**'
@@ -20,7 +25,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: pr-check-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  group: pr-check-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ inputs.model_channel || 'all' }}
   cancel-in-progress: true
 
 jobs:
@@ -68,6 +73,8 @@ jobs:
     name: 模型下载及推理 / ${{ matrix.id }}
     runs-on: windows-latest
     timeout-minutes: 60
+    env:
+      CHECK_SELECTED: ${{ inputs.model_channel == 'all' || inputs.model_channel == matrix.id }}
     strategy:
       fail-fast: false
       matrix:
@@ -89,10 +96,13 @@ jobs:
             sha256: 9cc6758b0007f4cbf42ea3400768cbff91ae74ef8d640e467158348426d33713
     steps:
       - uses: actions/checkout@v4
+        if: env.CHECK_SELECTED == 'true'
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-ahk
+        if: env.CHECK_SELECTED == 'true'
       - name: 独立渠道完整下载并验证推理
+        if: env.CHECK_SELECTED == 'true'
         shell: pwsh
         env:
           MODEL_URL: ${{ matrix.url }}
@@ -152,14 +162,33 @@ jobs:
           '@
           $checkPath = Join-Path $test 'translation.ahk'
           [IO.File]::WriteAllText($checkPath, $check, [Text.UTF8Encoding]::new($true))
-          & $env:AHK64 /ErrorStdOut=UTF-8 $checkPath $model $env:GITHUB_WORKSPACE > (Join-Path $test 'native.log') 2>&1
-          if ($LASTEXITCODE -ne 0) { throw "Native model inference failed: $LASTEXITCODE" }
+          # AutoHotkey is a GUI executable: explicitly wait rather than reusing a stale LASTEXITCODE.
+          $nativeOut = Join-Path $test 'native.stdout.log'
+          $nativeError = Join-Path $test 'native.stderr.log'
+          $nativeArgs = @('/ErrorStdOut=UTF-8', ('"' + $checkPath + '"'),
+            ('"' + $model + '"'), ('"' + $env:GITHUB_WORKSPACE + '"'))
+          $native = Start-Process -FilePath $env:AHK64 -ArgumentList $nativeArgs -WindowStyle Hidden -PassThru `
+            -WorkingDirectory $env:GITHUB_WORKSPACE -RedirectStandardOutput $nativeOut -RedirectStandardError $nativeError
+          $null = $native.Handle
+          if (!$native.WaitForExit(600000)) {
+            $native.Kill()
+            $native.WaitForExit()
+            throw 'Native model inference timed out.'
+          }
+          $native.WaitForExit()
+          $native.Refresh()
+          if ($null -eq $native.ExitCode -or $native.ExitCode -ne 0) {
+            throw "Native model inference failed: $($native.ExitCode)"
+          }
+          if (!(Select-String -LiteralPath $nativeOut -SimpleMatch 'PASS native translation:' -Quiet)) {
+            throw 'Native inference completed without a verified translation result.'
+          }
           @{ channel = $env:MODEL_CHECK_ID; bytes = [long]$env:MODEL_BYTES; sha256 = $actual;
-             download = 'passed without cross-provider fallback'; inference = 'passed' } |
+             download = 'passed without cross-provider fallback'; inference = 'passed'; inference_waited = $true } |
             ConvertTo-Json | Set-Content (Join-Path $test 'report.json') -Encoding utf8
           Get-Content (Join-Path $test 'report.json')
       - name: 保存验证结果
-        if: always()
+        if: always() && env.CHECK_SELECTED == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: extension-download-${{ matrix.id }}

@@ -216,7 +216,7 @@ function Receive-Asset {
 
 function Get-ResourceCatalog {
     param([switch]$Refresh)
-    if ($ResourceTag -cne 'Common' -and $ResourceTag -cnotmatch '^TesseractOCR-[0-9]{8}$' -and $ResourceTag -cnotmatch '^v[0-9]+(\.[0-9]+)+(F[0-9]+)?_x(64|86)$') { throw 'Invalid resource version.' }
+    if ($ResourceTag -cne 'Common' -and $ResourceTag -cnotmatch '^TesseractOCR-[0-9]{8}$' -and $ResourceTag -cnotmatch '^VIIPER-v[0-9]+(\.[0-9]+){2}$' -and $ResourceTag -cnotmatch '^v[0-9]+(\.[0-9]+)+(F[0-9]+)?_x(64|86)$') { throw 'Invalid resource version.' }
     $cache = Join-Path $PSScriptRoot ("A-Assets-$ResourceTag.json")
     if ($Refresh -and [IO.File]::Exists($cache)) { [IO.File]::Delete($cache) }
     if ([IO.File]::Exists($cache)) {
