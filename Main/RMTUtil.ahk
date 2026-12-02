@@ -109,6 +109,7 @@ OnSaveSetting(*) {
     CheckAndAddDirty("SidePanelMode", MainSoftData.SidePanelMode)
     CheckAndAddDirty("LogicTreeBranchSplit", (MainSoftData.HasProp("LogicTreeBranchSplit") && MainSoftData.LogicTreeBranchSplit) ? 1 : 0)
     CheckAndAddDirty("CheckForeground", MainSoftData.CheckForeground)
+    CheckAndAddDirty("BGMouseCursor", MainSoftData.BGMouseCursor)
     CheckAndAddDirty("IsAdminStart", MainSoftData.IsAdminStart)
     CheckAndAddDirty("CMDTip", MySoftData.CMDTip)
     CheckAndAddDirty("ShowL2dMascot", MainSoftData.HasProp("ShowL2dMascot") ? MainSoftData.ShowL2dMascot : false)
