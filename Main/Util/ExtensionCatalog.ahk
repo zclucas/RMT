@@ -1,4 +1,4 @@
-﻿#Requires AutoHotkey v2.0
+#Requires AutoHotkey v2.0
 
 ; 扩展入口共用文件校验、语音和翻译的现有清单及安装流程。
 class RmtExtensionCatalog {
