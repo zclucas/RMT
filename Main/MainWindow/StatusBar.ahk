@@ -8,7 +8,7 @@
             . '</Trigger></Style.Triggers></Style>')
         lead := status.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Stretch")
         runBox := lead.Add("Grid").Name("StatusRunBox").Style("{StaticResource RmtStatusHover}").MinWidth(96).Margin("4,3,6,3")
-            .ToolTip(GetLang("运行个数") "：0`n" GetLang("宏执行次数") "：" FormatIntegerWithCommas(MySoftData.MacroTotalCount))
+            .Tag(GetLang("运行个数") "：0`n" GetLang("宏执行次数") "：" FormatIntegerWithCommas(MySoftData.MacroTotalCount))
         runRow := runBox.Add("StackPanel").Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center").Margin("8,0")
         runRow.Add("TextBlock").Name("TxtStatusRun").Text("0")
             .VerticalAlignment("Center").Foreground("{DynamicResource TextMain}")
@@ -32,16 +32,20 @@
             . '<Trigger Property="IsChecked" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource ActionBg}"/>'
             . '<Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ActionStroke}"/>'
             . '<Setter Property="Foreground" Value="{DynamicResource ActionText}"/></Trigger>'
+            . '<MultiTrigger><MultiTrigger.Conditions><Condition Property="IsChecked" Value="True"/>'
+            . '<Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions>'
+            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainActionHoverBg}"/></MultiTrigger>'
             . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
-        for spec in [["StatusVariableMonitor", 0xE7B3, "变量监视器", MainSoftData.IsOpenListenVar],
-            ["StatusMacroMonitor", 0xE8E3, "宏监视器", MySoftData.CMDTip]] {
-            statusButtons.Add("CheckBox").Name(spec[1]).Content(Chr(spec[2])).ToolTip(GetLang(spec[3]))
+        for spec in [["StatusVariableMonitor", "variable", "变量监视器", MainSoftData.IsOpenListenVar],
+            ["StatusMacroMonitor", "macro", "宏监视器", MySoftData.CMDTip]] {
+            monitor := statusButtons.Add("CheckBox").Name(spec[1]).Tag(GetLang(spec[3]))
                 .Style("{StaticResource StatusMonitorSwitch}").IsChecked(spec[4] ? "True" : "False")
                 .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(15)
                 .Width(34).Height(32).Margin("0,0,4,0")
+            RmtMonitorIcons.Add(monitor, spec[2])
         }
         for spec in [["StatusDownloads", 0xE896, "下载"], ["StatusNotifications", 0xEA8F, "通知"]] {
-            btn := statusButtons.Add("Button").Name(spec[1]).ToolTip(GetLang(spec[3]) " 0")
+            btn := statusButtons.Add("Button").Name(spec[1]).Tag(GetLang(spec[3]) " 0")
                 .Width(40).Height(32).MinHeight(32).Padding("0").Margin("0,0,4,0")
             icon := btn.Add("Grid").Width(28).Height(24)
             icon.Add("TextBlock").Text(Chr(spec[2])).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets")
@@ -55,7 +59,7 @@
         ; 是窗口内的子控件，不是 Popup：跟着窗口一起移动，切到别的窗口也不会消失。
         ; 位置由引擎按被钉住的指标实时算（见 AnchoredPanel.cs），这里只留一个空壳。
         detailLayer := main.Add("Grid").Grid_Row(0).Grid_RowSpan(3).Grid_Column(0).Grid_ColumnSpan(2)
-            .IsHitTestVisible("False").Panel_ZIndex(30)
+            .IsHitTestVisible("False").Panel_ZIndex(50)
         detailBox := detailLayer.Add("Border").Name("StatusDetail").Visibility("Collapsed")
             .HorizontalAlignment("Left").VerticalAlignment("Bottom").MaxWidth(460)
             .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource OutlineStroke}")
@@ -92,11 +96,6 @@
             .Foreground("{DynamicResource TextMain}")
         scroll := g.Add("ScrollViewer").Name("StatusPopScroll").Grid_Row(1).VerticalScrollBarVisibility("Auto").Margin("10,0,10,0")
         scroll.Add("StackPanel").Name("StatusPopItems")
-        g.Add("TextBox").Name("StatusNoticeText").Grid_Row(1).Margin("10,0,10,0")
-            .Style("{StaticResource RmtMultiLineTextBox}").IsReadOnly("True").AcceptsReturn("True")
-            .TextWrapping("Wrap").VerticalScrollBarVisibility("Auto").HorizontalScrollBarVisibility("Disabled")
-            .Background("Transparent").BorderThickness("0").Foreground("{DynamicResource TextMain}")
-            .Visibility("Collapsed")
         foot := g.Add("Grid").Grid_Row(2).Margin("12,0,12,0")
         foot.Cols("*", "Auto")
         foot.Add("TextBlock").Name("StatusPopSummary").VerticalAlignment("Center")
@@ -158,7 +157,7 @@
         runTooltip := GetLang("运行个数") "：" runCount "`n" GetLang("宏执行次数") "：" FormatIntegerWithCommas(totalCount)
         if (runTooltip != (this.HasOwnProp("_statusRunTooltipSig") ? this._statusRunTooltipSig : "")) {
             this._statusRunTooltipSig := runTooltip
-            this.ui.Update("StatusRunBox", "ToolTip", runTooltip)
+            this.ui.Update("StatusRunBox", "Tag", runTooltip)
         }
         signature := ""
         for pid, label in labels {
@@ -230,8 +229,6 @@
         this.ui.Update("StatusPop", "Visibility", "Visible")
         this.ui.Update("StatusPopTitle", "Text", mode == "download" ? GetLang("下载") : GetLang("通知"))
         this.ui.Update("StatusPopAction", "Content", mode == "download" ? GetLang("打开下载目录") : GetLang("清除通知"))
-        this.ui.Update("StatusPopScroll", "Visibility", mode == "download" ? "Visible" : "Collapsed")
-        this.ui.Update("StatusNoticeText", "Visibility", mode == "notify" ? "Visible" : "Collapsed")
         this._RefreshStatusPop(false)
     }
 
@@ -316,8 +313,25 @@
             return
         this._statusPopSig := signature
         this.ui.Update("StatusPopSummary", "Text", GetLang("通知") " " entries.Length)
-        this.ui.Update("StatusNoticeText", "Text", entries.Length ? text : GetLang("暂无通知"))
+        updates := [{ControlName: "StatusPopItems", PropertyName: "ClearItems", Value: ""}]
+        if (!entries.Length)
+            updates.Push({ControlName: "StatusPopItems", PropertyName: "AddXamlItem", Value: this._StatusPopEmptyXaml(GetLang("暂无通知"))})
+        loop entries.Length {
+            entry := entries[entries.Length - A_Index + 1]
+            updates.Push({ControlName: "StatusPopItems", PropertyName: "AddXamlItem", Value: this._StatusNoticeRowXaml(entry)})
+        }
+        this.ui.BatchUpdate(updates)
         RmtNotifications.MarkRead()
+    }
+
+    _StatusNoticeRowXaml(entry) {
+        text := this._XmlEsc(RmtNotifications.EntryText(entry))
+        return '<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Margin="0,0,0,8" Padding="10,8"'
+            . ' Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1" CornerRadius="6">'
+            . '<TextBox Style="{StaticResource RmtMultiLineTextBox}" Text="' text '" IsReadOnly="True" AcceptsReturn="True"'
+            . ' TextWrapping="Wrap" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled"'
+            . ' Background="Transparent" BorderThickness="0" Padding="0" Foreground="{DynamicResource TextMain}"/>'
+            . '</Border>'
     }
 
     _StatusPopEmptyXaml(text) {

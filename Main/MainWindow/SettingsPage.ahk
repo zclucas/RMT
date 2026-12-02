@@ -367,6 +367,8 @@
             ; 每张卡的最后一行不画下分隔线；前面的行保留，用于所有类别的统一布局。
             body := RegExReplace(body, 's)(.*)<Border([^>]*?)BorderThickness="0,0,0,0\.5"', '$1<Border$2BorderThickness="0"')
             g := glyph == "" ? "" : '<TextBlock Text="' glyph '" FontFamily="' iconFont '" Foreground="{DynamicResource TitleBarForeground}" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Center"/>'
+            if (glyph == "VariableMonitor" || glyph == "MacroMonitor")
+                g := '<Grid Margin="0,0,6,0">' RmtMonitorIcons.Xaml(glyph == "VariableMonitor" ? "variable" : "macro", "{Binding (TextElement.FontSize), RelativeSource={RelativeSource AncestorType=Grid}}", "{DynamicResource TitleBarForeground}") '</Grid>'
             if (modId != "")
                 headerRight := '<Button Name="BtnSetReset_' modId '" Content="&#xE72C;" FontFamily="' iconFont '" FontSize="12" Width="22" Height="22" MinHeight="22" Padding="0" Margin="0,0,2,0" VerticalAlignment="Center" Cursor="Hand" ToolTip="' this._XmlEsc(GetLang("重置")) '" Visibility="Visible" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource TextSub}"/>' headerRight
             ; 卡片间距统一由布局控制：外边距只保留左右，上下恒为 0，底边固定 10。
@@ -588,13 +590,13 @@
                     . cmb(GetLang("自定义面板"), "UIPanelCustomFoldCon", uiFoldNames, 1)
                     . row(GetLang("自定义界面"), '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Button Name="BtnEditUIPanelCustom" Content="' GetLang("界面编辑") '" HorizontalAlignment="Left" Padding="10,0"/><Button Grid.Column="1" Name="BtnResetUIPanelCustom" Content="' GetLang("恢复自动") '" HorizontalAlignment="Left" Padding="10,0" Margin="8,0,0,0"/></Grid>'), "0", "", "uipanel")
         varMonitorPos := GetVariableMonitorPosition()
-        varMonitorCard := card(GetLang("变量监视器"), "&#xE7B3;", tog(GetLang("交互"), "VarMonitorInteractCon", MainSoftData.VarListenInteractive, GetLang("开启后可双击修改变量值；关闭时内容穿透，标题栏仍可操作。"))
+        varMonitorCard := card(GetLang("变量监视器"), "VariableMonitor", tog(GetLang("交互"), "VarMonitorInteractCon", MainSoftData.VarListenInteractive, GetLang("开启后可双击修改变量值；关闭时内容穿透，标题栏仍可操作。"))
                 . num(GetLang("位置 X"), "VarMonitorXCon", varMonitorPos.x)
                 . num(GetLang("位置 Y"), "VarMonitorYCon", varMonitorPos.y)
                 . sld(GetLang("窗口宽度"), "VarMonitorWidthCon", "VarMonitorWidthVal", MainSoftData.VarListenWidth, 320, 1200, 10)
                 . sld(GetLang("窗口高度"), "VarMonitorHeightCon", "VarMonitorHeightVal", MainSoftData.VarListenHeight, 320, 1200, 10)
                 . sld(GetLang("背景透明度"), "VarMonitorAlphaCon", "VarMonitorAlphaVal", MainSoftData.VarListenTransparency, 0, 100, 1), "0", "", "varMonitor")
-        macroMonitorCard := card(GetLang("宏监视器"), "&#xE7F4;", tog(GetLang("显示按键"), "CmdTipShowKeysCon", MainSoftData.CMDShowKeys)
+        macroMonitorCard := card(GetLang("宏监视器"), "MacroMonitor", tog(GetLang("显示按键"), "CmdTipShowKeysCon", MainSoftData.CMDShowKeys)
                 . num(GetLang("显示位置 X"), "CmdTipPosXCon", MainSoftData.CMDPosX)
                 . num(GetLang("显示位置 Y"), "CmdTipPosYCon", MainSoftData.CMDPosY)
                 . sld(GetLang("显示宽度"), "CmdTipWidthCon", "CmdTipWidthVal", MainSoftData.CMDWidth, 320, 800, 5)

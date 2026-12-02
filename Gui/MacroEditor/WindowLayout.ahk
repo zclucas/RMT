@@ -152,7 +152,9 @@
             .BorderThickness("1.5")
             ; 清空/删除这类按钮用错误色前景，与其它编辑工具区分。
             .Foreground(danger ? "{DynamicResource ErrorColor}" : "{DynamicResource TextMain}")
-        if (glyph != "")
+        if (name == "BtnVarListen" || name == "BtnCmdTip")
+            RmtMonitorIcons.Add(btn, name == "BtnVarListen" ? "variable" : "macro")
+        else if (glyph != "")
             btn.Content(glyph)
         if (isToggle) {
             dotHost := host.Add("Grid").Name(name "Dot").Visibility("Collapsed").IsHitTestVisible("False")
@@ -385,13 +387,8 @@
         this._AddEditFoldBtn(leftTools, "BtnDebugToolbar", Chr(0xEBE8), GetLang("调试"), true)
         this._AddEditVSplit(leftTools)
 
-        this._AddEditFoldBtn(leftTools, "BtnVarListen", Chr(0xE7B3), GetLang("变量监视"), true)
-        tipBtn := this._AddEditFoldBtn(leftTools, "BtnCmdTip", "", GetLang("宏监视器"), true)
-        tipG := tipBtn.Add("Grid").Width(16).Height(14).HorizontalAlignment("Center").VerticalAlignment("Center")
-        tipG.Add("Rectangle").Width("1.8").Height(14).Fill("{DynamicResource TextMain}").HorizontalAlignment("Left").RadiusX("0.6").RadiusY("0.6")
-        tipLines := tipG.Add("StackPanel").Orientation("Vertical").HorizontalAlignment("Right").VerticalAlignment("Center").Margin("3,0,0,0")
-        loop 3
-            tipLines.Add("Rectangle").Width(11).Height("1.8").Fill("{DynamicResource TextMain}").RadiusX("0.6").RadiusY("0.6").Margin(A_Index < 3 ? "0,0,0,2" : "0")
+        this._AddEditFoldBtn(leftTools, "BtnVarListen", "", GetLang("变量监视"), true)
+        this._AddEditFoldBtn(leftTools, "BtnCmdTip", "", GetLang("宏监视器"), true)
         this._AddEditFoldBtn(leftTools, "BtnTopMost", Chr(0xE840), GetLang("窗口置顶"), true)
 
         rightTools := toolRow.Add("StackPanel").Grid_Column(1).Orientation("Horizontal").VerticalAlignment("Center").Margin("0,0,8,0")

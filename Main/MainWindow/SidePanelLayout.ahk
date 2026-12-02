@@ -353,13 +353,8 @@
                 .FontSize(9).HorizontalAlignment("Center").Foreground("{DynamicResource TextMain}")
             sp.Add("Ellipse").Width(3).Height(3).Fill("{DynamicResource TextMain}")
                 .HorizontalAlignment("Center").Margin("0,1,0,0")
-        } else if (key == "CmdTip") {
-            ; 左侧竖条 + 三条等长横线（指令日志）
-            g := btn.Add("Grid").Width(14).Height(12).HorizontalAlignment("Center").VerticalAlignment("Center")
-            g.Add("Rectangle").Width(1.6).Height(12).Fill("{DynamicResource TextMain}").HorizontalAlignment("Left").RadiusX(0.6).RadiusY(0.6)
-            lines := g.Add("StackPanel").Orientation("Vertical").HorizontalAlignment("Right").VerticalAlignment("Center").Margin("3,0,0,0")
-            loop 3
-                lines.Add("Rectangle").Width(9).Height(1.6).Fill("{DynamicResource TextMain}").RadiusX(0.6).RadiusY(0.6).Margin(A_Index < 3 ? "0,0,0,2" : "0")
+        } else if (key == "CmdTip" || key == "Var") {
+            RmtMonitorIcons.Add(btn, key == "Var" ? "variable" : "macro")
         } else
             btn.Content(glyph)
         if (isToggle) {

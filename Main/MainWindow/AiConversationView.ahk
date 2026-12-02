@@ -50,8 +50,8 @@
         this._AddSideToolSep(toolBar)
         this._AddSideToolBtn(toolBar, idx, "Debug", Chr(0xEBE8), GetLang("调试"), true)
         this._AddSideToolSep(toolBar)
-        this._AddSideToolBtn(toolBar, idx, "Var", Chr(0xE7B3), GetLang("变量监视"), true)
-        this._AddSideToolBtn(toolBar, idx, "CmdTip", Chr(0xE8E3), GetLang("宏监视器"), true)
+        this._AddSideToolBtn(toolBar, idx, "Var", "", GetLang("变量监视"), true)
+        this._AddSideToolBtn(toolBar, idx, "CmdTip", "", GetLang("宏监视器"), true)
         this._AddSideToolBtn(toolBar, idx, "Top", Chr(0xE840), GetLang("窗口置顶"), true)
 
         aiToolBar := head.Add("StackPanel").Name("SideAiToolBar_" idx).Grid_Row(2)

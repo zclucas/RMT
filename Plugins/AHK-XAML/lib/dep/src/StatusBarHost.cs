@@ -251,6 +251,11 @@ public partial class AhkWpfEngine
             HookStatusMetric("StatusCpu", "cpu");
             HookStatusMetric("StatusGpu", "gpu");
             HookStatusMetric("StatusMemory", "memory");
+            HookStatusMetric("StatusRunBox", "run", false);
+            HookStatusMetric("StatusVariableMonitor", "variableMonitor", false);
+            HookStatusMetric("StatusMacroMonitor", "macroMonitor", false);
+            HookStatusMetric("StatusDownloads", "downloads", false);
+            HookStatusMetric("StatusNotifications", "notifications", false);
 
             if (statusHoverTimer == null)
             {
@@ -362,18 +367,20 @@ public partial class AhkWpfEngine
             ApplyStatusDetail();
     }
 
-    private void HookStatusMetric(string boxName, string metric)
+    private void HookStatusMetric(string boxName, string metric, bool resourceMetric = true)
     {
-        FrameworkElement box = FindControlByPath(boxName + "Box") as FrameworkElement;
+        string controlName = resourceMetric ? boxName + "Box" : boxName;
+        FrameworkElement box = FindControlByPath(controlName) as FrameworkElement;
         if (box == null)
             return;
         statusMetricOfBox[box] = metric;
         box.MouseEnter += StatusMetricMouseEnter;
         box.MouseLeave += StatusMetricMouseLeave;
-        box.MouseLeftButtonDown += StatusMetricMouseDown;
+        if (resourceMetric)
+            box.MouseLeftButtonDown += StatusMetricMouseDown;
 
         var controls = new StatusMetricControls();
-        controls.BoxName = boxName + "Box";
+        controls.BoxName = controlName;
         controls.Box = box;
         controls.SystemPie = FindControlByPath(boxName + "SystemPie") as System.Windows.Shapes.Path;
         controls.RmtPie = FindControlByPath(boxName + "RmtPie") as System.Windows.Shapes.Path;
@@ -1002,6 +1009,12 @@ public partial class AhkWpfEngine
 
     private string ComposeStatusDetail(string metric)
     {
+        if (metric != "cpu" && metric != "gpu" && metric != "memory")
+        {
+            StatusMetricControls controls;
+            return statusMetricControls.TryGetValue(metric, out controls)
+                ? controls.Box.Tag as string ?? "" : "";
+        }
         string title = metric == "gpu" ? "GPU" : (metric == "cpu" ? "CPU" : "内存");
         StatusSnapshot snapshot = statusSnapshot;
         if (snapshot == null || snapshot.Rows.Count == 0)
@@ -1156,13 +1169,13 @@ public partial class AhkWpfEngine
             badge.Text = count > 99 ? "99+" : count.ToString(CultureInfo.InvariantCulture);
             badge.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
-        // 保留图标内容及本地化提示，只替换提示末尾的计数。
-        string tip = button.ToolTip as string;
+        // 浮层从 Tag 读取本地化文案，只替换末尾计数。
+        string tip = button.Tag as string;
         if (tip != null)
         {
             int split = tip.LastIndexOf(' ');
             if (split >= 0)
-                button.ToolTip = tip.Substring(0, split + 1) + count.ToString(CultureInfo.InvariantCulture);
+                button.Tag = tip.Substring(0, split + 1) + count.ToString(CultureInfo.InvariantCulture);
         }
     }
 

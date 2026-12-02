@@ -34,16 +34,20 @@ class RmtNotifications {
         text := ""
         loop this.entries.Length {
             entry := this.entries[this.entries.Length - A_Index + 1]
-            level := entry.level
-            if (level == "warn" || level == "warning")
-                level := GetLang("警告")
-            else if (level == "error")
-                level := GetLang("错误")
-            else if (level == "info")
-                level := GetLang("信息")
-            text .= (A_Index > 1 ? "`r`n`r`n" : "") entry.time "  [" level "]  " entry.message
+            text .= (A_Index > 1 ? "`r`n`r`n" : "") this.EntryText(entry)
         }
         return text
+    }
+
+    static EntryText(entry) {
+        level := entry.level
+        if (level == "warn" || level == "warning")
+            level := GetLang("警告")
+        else if (level == "error")
+            level := GetLang("错误")
+        else if (level == "info")
+            level := GetLang("信息")
+        return entry.time "  [" level "]  " entry.message
     }
 
     static Open() {

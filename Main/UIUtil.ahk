@@ -1,3 +1,5 @@
+#Include Util\MonitorIcons.ahk
+
 ; 全局 UI 控件容器（存放需要外部程序化更新的 GUI 控件对象）
 ; 这些控件不在 MainSoftData/SoftData 中存储，仅在 UI 层访问
 global UIControls := {
