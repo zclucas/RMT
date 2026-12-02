@@ -1529,6 +1529,8 @@ OnBGMouse(tableItem, cmd, index) {
         if (item && item.Killed)
             return
         hwnd := hwndList[A_Index]
+        if (MainSoftData.BGMouseCursor)
+            ShowBGMouseCursor(hwnd, PosX, PosY)
         ; 点击位置（窗口客户区坐标）
         lParam := (PosY << 16) | (PosX & 0xFFFF)
 
@@ -1575,6 +1577,32 @@ SendBGMouseButton(hwnd, button, down, point, tableItem, index, doubleClick := fa
         try PostMessage(upMessages[button], 0, point, , "ahk_id " hwnd)
         finally TrackUp(bucket, trackedKey, tableItem, index)
     }
+}
+
+; 在后台鼠标操作的目标位置显示虚拟光标（CuteBunnyCuser.png），不抢占焦点且鼠标穿透。
+ShowBGMouseCursor(hwnd, posX, posY) {
+    static cursorGui := ""
+    static hideTimer := 0
+    imgPath := A_ScriptDir "\Images\Soft\CuteBunnyCuser.png"
+    if (!FileExist(imgPath))
+        return
+    try WinGetClientPos(&clientX, &clientY, , , "ahk_id " hwnd)
+    catch
+        return
+    screenX := clientX + posX
+    screenY := clientY + posY
+    if (!IsObject(cursorGui)) {
+        cursorGui := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x20 +E0x08000000", "")
+        cursorGui.MarginX := 0
+        cursorGui.MarginY := 0
+        cursorGui.BackColor := "010203"
+        cursorGui.AddPicture("x0 y0 w32 h-1 BackgroundTrans", imgPath)
+        WinSetTransColor("010203", cursorGui.Hwnd)
+    }
+    cursorGui.Show("NA x" screenX " y" screenY)
+    if (!hideTimer)
+        hideTimer := () => (IsObject(cursorGui) ? cursorGui.Hide() : 0)
+    SetTimer(hideTimer, -800)
 }
 
 OnBGKey(tableItem, cmd, index) {

@@ -219,6 +219,7 @@ class MainConfig {
         this.SearchImageAdaptive := false ; 图片识别自适应（仅 OpenCV）
         this.SearchImageType := 1       ; 图片识别模型 (1=OpenCV, 2=RMT搜图)，搜图指令统一使用该值
         this.CheckForeground := false   ; 是否仅前台窗口运行宏
+        this.BGMouseCursor := false     ; 后台鼠标操作时显示虚拟光标
 
         ; ========== 字体/语言 ==========
         this.FontType := "微软雅黑"     ; 软件字体名称
