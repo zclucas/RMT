@@ -13,10 +13,10 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: mirror 同步两仓库；sync 仅资源；默认预览 GitCode 发行顺序
+        description: mirror 同步两仓库；metadata 仅主仓库发行说明；sync 仅资源
         type: choice
         default: plan-presentation
-        options: [plan-presentation, mirror, sync, rebuild-presentation]
+        options: [plan-presentation, mirror, metadata, sync, rebuild-presentation]
       tag:
         description: sync 的资源标签；留空同步全部
         type: string
@@ -108,6 +108,8 @@ jobs:
             if ($env:RELEASE_TAG) { $syncArgs += @('--tag', $env:RELEASE_TAG) }
             if ($env:ASSET_NAME) { $syncArgs += @('--asset-name', $env:ASSET_NAME) }
             python3 @syncArgs
+          } elseif ($env:RESOURCE_OPERATION -eq 'metadata') {
+            python3 -u .github/scripts/sync_gitcode_assets.py metadata --repo RMT
           } else {
             python3 -u .github/scripts/resource_layout.py $env:RESOURCE_OPERATION
           }
@@ -118,5 +120,6 @@ jobs:
           name: gitcode-resource-result
           path: |
             ${{ runner.temp }}/gitcode-sync.json
+            ${{ runner.temp }}/gitcode-metadata.json
             ${{ runner.temp }}/resource-layout-result.json
             ${{ runner.temp }}/resource-rebuild-backup.json

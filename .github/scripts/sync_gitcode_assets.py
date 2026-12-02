@@ -116,7 +116,10 @@ def release(tag):
 
 def release_metadata(source):
     # GitCode pins "latest" before newer previews; use chronological display like GitHub.
-    return dict(name=source.get('name') or source['tag_name'], body=source.get('body') or source['tag_name'],
+    body = source.get('body') or source['tag_name']
+    # GitHub mentions identify accounts on GitHub, not contributors on GitCode.
+    body = re.sub(r'(?m)^### Contributors[ \t]*\r?$[\s\S]*?(?=^#{1,3}[ \t]|\Z)', '', body).rstrip()
+    return dict(name=source.get('name') or source['tag_name'], body=body,
                 release_status='pre' if source.get('prerelease') else 'none')
 
 
