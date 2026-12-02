@@ -30,6 +30,22 @@ class RmtNotifications {
         this.unread := 0
     }
 
+    static Text() {
+        text := ""
+        loop this.entries.Length {
+            entry := this.entries[this.entries.Length - A_Index + 1]
+            level := entry.level
+            if (level == "warn" || level == "warning")
+                level := GetLang("警告")
+            else if (level == "error")
+                level := GetLang("错误")
+            else if (level == "info")
+                level := GetLang("信息")
+            text .= (A_Index > 1 ? "`r`n`r`n" : "") entry.time "  [" level "]  " entry.message
+        }
+        return text
+    }
+
     static Open() {
         if (IsObject(this.instance) && IsObject(this.instance.ui)) {
             WinActivate("ahk_id " this.instance.ui.wpfHwnd)
@@ -52,8 +68,10 @@ class RmtNotificationWindow {
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(XAMLHost.FontSize())
         main.Rows("30", "*", "48")
         XAMLHost.AddTitleBar(main, title, "30")
-        main.Add("ListBox").Name("NotificationItems").Grid_Row(1).Margin("12,10,12,0")
-            .Background("{DynamicResource ControlBg}").BorderThickness("0")
+        main.Add("TextBox").Name("NotificationItems").Grid_Row(1).Margin("12,10,12,0")
+            .Style("{StaticResource RmtMultiLineTextBox}").IsReadOnly("True").AcceptsReturn("True")
+            .TextWrapping("Wrap").VerticalScrollBarVisibility("Auto").HorizontalScrollBarVisibility("Disabled")
+            .Background("{DynamicResource ControlBg}").Foreground("{DynamicResource TextMain}").BorderThickness("0")
         buttons := main.Add("StackPanel").Grid_Row(2).Orientation("Horizontal").HorizontalAlignment("Right").Margin("0,0,12,0")
         buttons.Add("Button").Name("BtnClearNotifications").Content(GetLang("清除通知")).Padding("10,4").Margin("0,0,8,0")
         buttons.Add("Button").Name("BtnCloseNotifications").Content(GetLang("关闭")).Padding("10,4")
@@ -79,21 +97,13 @@ class RmtNotificationWindow {
         if (!IsObject(this.ui))
             return
         entries := RmtNotifications.entries
-        signature := entries.Length "|" RmtNotifications.unread
+        text := RmtNotifications.Text()
+        signature := entries.Length "|" text
         if (signature == this.signature)
             return
-        updates := [{ControlName: "NotificationItems", PropertyName: "ClearItems", Value: ""}]
-        loop entries.Length {
-            entry := entries[entries.Length - A_Index + 1]
-            text := StrReplace(EscapeXamlXml(entry.time "  [" entry.level "]  " entry.message), "`n", "&#10;")
-            updates.Push({ControlName: "NotificationItems", PropertyName: "AddXamlItem",
-                Value: '<ListBoxItem xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">'
-                    . '<TextBlock Text="' text '" TextWrapping="Wrap" Foreground="{DynamicResource TextMain}"/>'
-                    . '</ListBoxItem>'})
-        }
-        this.ui.BatchUpdate(updates)
+        this.ui.Update("NotificationItems", "Text", entries.Length ? text : GetLang("暂无通知"))
         RmtNotifications.MarkRead()
-        this.signature := entries.Length "|0"
+        this.signature := signature
     }
 
     OnClear(*) {

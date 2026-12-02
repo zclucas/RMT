@@ -332,8 +332,8 @@ public partial class AhkWpfEngine
             statusDownloadsButton = FindControlByPath("StatusDownloads") as Button;
         if (statusNotificationsButton == null)
             statusNotificationsButton = FindControlByPath("StatusNotifications") as Button;
-        SetButtonText(statusDownloadsButton, "下载 " + downloads.ToString(CultureInfo.InvariantCulture));
-        SetButtonText(statusNotificationsButton, "通知 " + notifications.ToString(CultureInfo.InvariantCulture));
+        SetStatusButtonCount(statusDownloadsButton, "StatusDownloadsCount", downloads);
+        SetStatusButtonCount(statusNotificationsButton, "StatusNotificationsCount", notifications);
     }
 
     // pid=标签|pid=标签：宏类型-模块名-宏名，只有 AHK 的表结构知道
@@ -1146,14 +1146,24 @@ public partial class AhkWpfEngine
         return geometry;
     }
 
-    private static void SetButtonText(Button button, string value)
+    private void SetStatusButtonCount(Button button, string countName, int count)
     {
         if (button == null)
             return;
-        string current = button.Content as string;
-        if (current == value)
-            return;
-        button.Content = value;
+        TextBlock badge = FindControlByPath(countName) as TextBlock;
+        if (badge != null)
+        {
+            badge.Text = count > 99 ? "99+" : count.ToString(CultureInfo.InvariantCulture);
+            badge.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+        // 保留图标内容及本地化提示，只替换提示末尾的计数。
+        string tip = button.ToolTip as string;
+        if (tip != null)
+        {
+            int split = tip.LastIndexOf(' ');
+            if (split >= 0)
+                button.ToolTip = tip.Substring(0, split + 1) + count.ToString(CultureInfo.InvariantCulture);
+        }
     }
 
     private static double ClampPercent(double value)

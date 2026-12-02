@@ -102,23 +102,12 @@ class SideLogicTree {
         try recordOn := !!UIControls.ToolCheckRecord.Value
         this.mainWin.SyncSideToolToggle(t, "Record", recordOn)
 
-        varOn := false
-        if (IsSet(MyVarListenGui) && IsObject(MyVarListenGui) && MyVarListenGui.Gui != "") {
-            try {
-                style := WinGetStyle("ahk_id " MyVarListenGui.Gui.Hwnd)
-                varOn := !!(style & 0x10000000)
-            }
-        }
+        ; 收起为浮标仍是启用状态，与主界面入口使用同一份状态。
+        varOn := !!MainSoftData.IsOpenListenVar
         this._varOn := varOn
         this.mainWin.SyncSideToolToggle(t, "Var", varOn)
 
         tipOn := !!(MySoftData.HasProp("CMDTip") && MySoftData.CMDTip)
-        if (IsSet(MyCMDTipGui) && IsObject(MyCMDTipGui) && MyCMDTipGui.Gui != "") {
-            try {
-                style := WinGetStyle("ahk_id " MyCMDTipGui.Gui.Hwnd)
-                tipOn := tipOn && !!(style & 0x10000000)
-            }
-        }
         this._cmdTipOn := tipOn
         this.mainWin.SyncSideToolToggle(t, "CmdTip", tipOn)
         this.mainWin.SyncSideToolToggle(t, "Top", this._topOn)

@@ -77,6 +77,7 @@
         }
         this._ApplySidePanelMode()
         this._ApplySideToolsVisibility()
+        SyncMonitorButtons()
     }
 
     OnToggleAiPanel(state, ctrl, event) {

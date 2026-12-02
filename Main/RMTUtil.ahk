@@ -930,10 +930,14 @@ ToggleVariableMonitor(*) {
 SyncMonitorButtons() {
     if (!IsSet(MyMainWin) || !IsObject(MyMainWin) || !IsObject(MyMainWin.ui))
         return
-    for name in ["BtnOpenVarListen"]
-        try MyMainWin.ui.Update(name, "IsChecked", MainSoftData.IsOpenListenVar ? "True" : "False")
-    for name in ["BtnOpenMacroMonitor"]
-        try MyMainWin.ui.Update(name, "IsChecked", MySoftData.CMDTip ? "True" : "False")
+    try MyMainWin.ui.Update("StatusVariableMonitor", "IsChecked", MainSoftData.IsOpenListenVar ? "True" : "False")
+    try MyMainWin.ui.Update("StatusMacroMonitor", "IsChecked", MySoftData.CMDTip ? "True" : "False")
+    if (MyMainWin.HasOwnProp("_aiPanels")) {
+        for t in MyMainWin._aiPanels {
+            MyMainWin.SyncSideToolToggle(t, "Var", MainSoftData.IsOpenListenVar)
+            MyMainWin.SyncSideToolToggle(t, "CmdTip", MySoftData.CMDTip)
+        }
+    }
 }
 
 CMDReport(CMDStr) {

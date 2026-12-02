@@ -587,6 +587,8 @@ class MainWin {
         this.ui.OnEvent("BtnReloadReady", "Click", MenuReload)
         this.ui.OnEvent("BtnHelp", "Click", (*) => OnOpenRmtDoc())
         this.ui.OnEvent("BtnSave", "Click", OnSaveSetting)
+        this.ui.OnEvent("StatusVariableMonitor", "Click", ToggleVariableMonitor)
+        this.ui.OnEvent("StatusMacroMonitor", "Click", (*) => SetMacroMonitorEnabled(!MySoftData.CMDTip))
         this.ui.OnEvent("StatusDownloads", "Click", ObjBindMethod(this, "_OpenStatusDownloads"))
         this.ui.OnEvent("StatusNotifications", "Click", ObjBindMethod(this, "_OpenStatusNotifications"))
         this.ui.OnEvent("StatusPopMask", "MouseLeftButtonUp", ObjBindMethod(this, "_CloseStatusPop"))

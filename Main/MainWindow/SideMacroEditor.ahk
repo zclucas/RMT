@@ -257,32 +257,11 @@
     }
 
     OnSideToolVar(t, *) {
-        ed := IsObject(this._sideTree) ? this._sideTree.Ensure(t) : ""
-        if (IsObject(ed)) {
-            this._sideTree.Activate(t)
-            ed.MenuHandler(GetLang("变量监视"))
-        } else {
-            if (MyVarListenGui.Gui != "" && MyVarListenGui.Gui.Hwnd) {
-                style := WinGetStyle(MyVarListenGui.Gui.Hwnd)
-                if (style & 0x10000000) {
-                    MyVarListenGui.Gui.Hide()
-                } else
-                    MyVarListenGui.ShowGui()
-            } else
-                MyVarListenGui.ShowGui()
-        }
-        if (IsObject(this._sideTree))
-            this._sideTree.SyncToolToggles(t)
+        ToggleVariableMonitor()
     }
 
     OnSideToolCmdTip(t, *) {
-        ed := IsObject(this._sideTree) ? this._sideTree.Ensure(t) : ""
-        if (IsObject(ed)) {
-            this._sideTree.Activate(t)
-            ed.MenuHandler(GetLang("宏监视器"))
-        }
-        if (IsObject(this._sideTree))
-            this._sideTree.SyncToolToggles(t)
+        SetMacroMonitorEnabled(!MySoftData.CMDTip)
     }
 
     OnSideToolTop(t, *) {
