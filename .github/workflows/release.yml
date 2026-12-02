@@ -189,6 +189,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
+          function Assert-ReleaseTag {
+            $remoteSha = gh api "repos/$env:GITHUB_REPOSITORY/commits/$env:GITHUB_REF" --jq '.sha'
+            if ($LASTEXITCODE -ne 0 -or -not $remoteSha -or $remoteSha.Trim() -cne $env:GITHUB_SHA) {
+              throw 'Release tag was deleted or moved; refusing to publish stale artifacts.'
+            }
+          }
+          Assert-ReleaseTag
           $outDir = Join-Path $env:RUNNER_TEMP 'RMTRelease'
           $notesPath = Join-Path $env:RUNNER_TEMP 'rmt-release-notes.md'
           $zips = @(Get-ChildItem -LiteralPath $outDir -Filter 'RMTv*.zip' -File)
@@ -201,6 +208,7 @@ jobs:
           gh release view $env:GITHUB_REF_NAME | Out-Null
           if ($LASTEXITCODE -eq 0) {
             if ($env:RMT_TAG_CHANNEL -eq 'test') {
+              Assert-ReleaseTag
               gh release upload $env:GITHUB_REF_NAME @($zips.FullName) --clobber
               if ($LASTEXITCODE -ne 0) { throw "failed to upload assets for $env:GITHUB_REF_NAME" }
             } else {
@@ -218,13 +226,16 @@ jobs:
                 }
               }
               foreach ($zip in $missing) {
+                Assert-ReleaseTag
                 gh release upload $env:GITHUB_REF_NAME $zip.FullName
                 if ($LASTEXITCODE -ne 0) { throw "failed to add $($zip.Name)" }
               }
             }
+            Assert-ReleaseTag
             gh release edit $env:GITHUB_REF_NAME --title "RMT$env:GITHUB_REF_NAME" --notes-file $notesPath
           } else {
-            gh release create $env:GITHUB_REF_NAME @($zips.FullName) @($extra) `
+            Assert-ReleaseTag
+            gh release create $env:GITHUB_REF_NAME @($zips.FullName) @($extra) --verify-tag --target $env:GITHUB_SHA `
               --title "RMT$env:GITHUB_REF_NAME" `
               --notes-file $notesPath
           }

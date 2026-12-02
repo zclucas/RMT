@@ -6,10 +6,18 @@ class RmtDownloadManager {
     static StillActiveExitCode := 259 ; Win32 STILL_ACTIVE，不能当作下载结果。
     static jobs := Map()
     static queue := []
-    static activeId := ""
+    static MaxConcurrent := 4
+    static active := Map()
     static timer := ""
 
     static Enqueue(name, urls, targetPath, minBytes := 0, timeoutSec := 7200, onComplete := 0) {
+        previousCritical := A_IsCritical
+        Critical("On")
+        try return this.Enqueue_Locked(name, urls, targetPath, minBytes, timeoutSec, onComplete)
+        finally Critical(previousCritical)
+    }
+
+    static Enqueue_Locked(name, urls, targetPath, minBytes := 0, timeoutSec := 7200, onComplete := 0) {
         if (!IsObject(urls))
             urls := [String(urls)]
         if (!urls.Length || targetPath == "")
@@ -111,7 +119,7 @@ class RmtDownloadManager {
     }
 
     static _DeleteJobFiles(job) {
-        paths := [job.headersPath, job.partPath, job.partPath ".unpacked", job.targetPath]
+        paths := [job.headersPath, job.partPath, job.partPath ".unpacked", job.partPath ".volume", job.partPath ".progress", job.targetPath]
         try {
             ; 先确认全部文件可删除，避免目标正在使用时先丢掉断点文件。
             for path in paths {
@@ -136,6 +144,13 @@ class RmtDownloadManager {
     }
 
     static Cancel(id) {
+        previousCritical := A_IsCritical
+        Critical("On")
+        try return this.Cancel_Locked(id)
+        finally Critical(previousCritical)
+    }
+
+    static Cancel_Locked(id) {
         if (!this.jobs.Has(id))
             return false
         job := this.jobs[id]
@@ -149,9 +164,11 @@ class RmtDownloadManager {
         if (job.pid && ProcessExist(job.pid))
             try ProcessClose(job.pid)
         this._CloseProcessHandle(job)
+        try FileDelete(job.partPath ".progress")
+        try FileDelete(job.partPath ".volume")
         try FileDelete(job.headersPath)
         job.status := "cancelled"
-        this.activeId := ""
+        this.active.Delete(job.id)
         this._Notify(job)
         this._StartNext()
         return true
@@ -172,9 +189,14 @@ class RmtDownloadManager {
     }
 
     static _StartNext() {
-        if (this.activeId != "")
-            return
-        while (this.queue.Length) {
+        previousCritical := A_IsCritical
+        Critical("On")
+        try return this._StartNext_Locked()
+        finally Critical(previousCritical)
+    }
+
+    static _StartNext_Locked() {
+        while (this.queue.Length && this.active.Count < this.MaxConcurrent) {
             id := this.queue.RemoveAt(1)
             if (!this.jobs.Has(id))
                 continue
@@ -188,16 +210,14 @@ class RmtDownloadManager {
                 this._Notify(job)
                 continue
             }
-            this.activeId := id
+            this.active[id] := job
             if (!this._StartUrl(job))
                 this._TryNextUrl(job, GetLang("无法启动下载进程"))
-            if (this.activeId != "")
-                break
         }
-        if (this.activeId != "" && this.timer == "") {
+        if (this.active.Count > 0 && this.timer == "") {
             this.timer := ObjBindMethod(this, "_Poll")
             SetTimer(this.timer, this.PollIntervalMs)
-        } else if (this.activeId == "" && this.timer != "") {
+        } else if (this.active.Count == 0 && this.timer != "") {
             SetTimer(this.timer, 0)
             this.timer := ""
         }
@@ -206,18 +226,13 @@ class RmtDownloadManager {
     static _StartUrl(job) {
         if (job.urlIndex > job.urls.Length)
             return false
+        try FileDelete(job.partPath ".progress")
+        try FileDelete(job.partPath ".volume")
         try FileDelete(job.headersPath)
         job.receivedBytes := 0
         job.expectedBytes := 0
-        curl := A_WinDir "\System32\curl.exe"
-        if (!FileExist(curl))
-            curl := "curl.exe"
-        cmd := this._Quote(curl) " -L --fail -sS --show-error --connect-timeout 30"
-            . " --max-time " job.timeoutSec " --retry 2 -C - -D " this._Quote(job.headersPath)
-            . " -o " this._Quote(job.partPath) " " this._Quote(job.urls[job.urlIndex])
         try {
-            if (RmtIsAssetUrl(job.urls[job.urlIndex]))
-                cmd := RmtAssetDownloadCommand(job.urls[job.urlIndex], job.partPath, job.headersPath, job.timeoutSec)
+            cmd := RmtAssetDownloadCommand(job.urls[job.urlIndex], job.partPath, job.headersPath, job.timeoutSec)
             Run(cmd, A_WorkingDir, "Hide", &pid)
             job.pid := pid
             job.processHandle := DllCall("OpenProcess", "UInt", 0x1000, "Int", false, "UInt", pid, "Ptr")
@@ -231,13 +246,26 @@ class RmtDownloadManager {
     }
 
     static _Poll() {
-        if (this.activeId == "" || !this.jobs.Has(this.activeId)) {
-            this.activeId := ""
-            this._StartNext()
-            return
+        previousCritical := A_IsCritical
+        Critical("On")
+        try return this._Poll_Locked()
+        finally Critical(previousCritical)
+    }
+
+    static _Poll_Locked() {
+        ; Snapshot before callbacks can complete/cancel/enqueue other jobs.
+        running := []
+        for id, job in this.active
+            running.Push(job)
+        for job in running {
+            if (this.active.Has(job.id) && job.status == "downloading")
+                this._PollJob(job)
         }
-        job := this.jobs[this.activeId]
-        try job.receivedBytes := FileGetSize(job.partPath)
+        this._StartNext()
+    }
+
+    static _PollJob(job) {
+        try job.receivedBytes := RmtDownloadReceivedBytes(job.partPath)
         if (!job.expectedBytes)
             job.expectedBytes := RmtDownloadContentLength(job.headersPath)
 
@@ -259,7 +287,7 @@ class RmtDownloadManager {
             return
 
         this._CloseProcessHandle(job)
-        if ((hasExitCode && exitCode == 0 || !hasExitCode)
+        if ((hasExitCode && exitCode == 0)
             && this._FileReady(job.partPath, job.minBytes)) {
             try {
                 FileMove(job.partPath, job.targetPath, true)
@@ -275,12 +303,14 @@ class RmtDownloadManager {
             }
         }
         this._TryNextUrl(job, hasExitCode
-            ? Format(GetLang("curl 下载失败，错误码 {}"), exitCode) : GetLang("下载文件无效"))
+            ? Format(GetLang("下载失败，错误码 {}"), exitCode) : GetLang("下载文件无效"))
     }
 
     static _TryNextUrl(job, error) {
         this._CloseProcessHandle(job)
         job.error := error
+        try FileDelete(job.partPath ".progress")
+        try FileDelete(job.partPath ".volume")
         try FileDelete(job.headersPath)
         try FileDelete(job.partPath ".unpacked")
         while (job.urlIndex < job.urls.Length) {
@@ -294,7 +324,7 @@ class RmtDownloadManager {
     }
 
     static _FinishActive(job) {
-        this.activeId := ""
+        this.active.Delete(job.id)
         this._Notify(job)
         this._StartNext()
     }
@@ -313,10 +343,6 @@ class RmtDownloadManager {
             job.processHandle := 0
         }
     }
-
-    static _Quote(value) {
-        return '"' StrReplace(String(value), '"', '\"') '"'
-    }
 }
 
 ; 主程序内嵌脚本，发行版不依赖源码目录；独立进程可被下载取消直接终止。
@@ -329,6 +355,7 @@ RmtAssetDownloadCommand(url, path, headers, timeoutSec) {
         DirCreate(dir)
         script := dir "\Download.ps1"
         FileInstall("Main\Util\RmtDownloadFile.ps1", script, true)
+        FileInstall("Main\Util\RmtParallelDownload.ps1", dir "\RmtParallelDownload.ps1", true)
     }
     powershell := A_WinDir "\System32\WindowsPowerShell\v1.0\powershell.exe"
     return '"' powershell '" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' script

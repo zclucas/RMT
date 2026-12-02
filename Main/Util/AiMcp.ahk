@@ -16,15 +16,15 @@ class AiMcp {
         this.client := "", this.path := "", this.schemas := Map()
     }
 
-    static BundledPath() => A_WorkingDir "\Plugins\RMTMcps\RMTMcps.exe"
+    static BundledPath() => A_WorkingDir "\Plugins\RMTMcps\RMTMcps.Core.dll"
 
     static Ensure() {
         if (!AiAssist.CanRun())
             throw Error("启动MCP服务需要完全访问权限。")
         path := this.BundledPath()
         path := AiAssist._ResolveUserPath(path, true)
-        if (!FileExist(path) || !RegExMatch(path,"i)\.exe$"))
-            throw Error("软件自带MCP服务程序缺失，请修复或重新安装软件包。")
+        if (!FileExist(path) || !RegExMatch(path,"i)\.dll$"))
+            throw Error("软件自带MCP组件缺失，请修复或重新安装软件包。")
         if (IsObject(this.client) && this.path == path && this.client.Running())
             return
         this.Stop()

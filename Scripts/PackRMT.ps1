@@ -1025,6 +1025,17 @@ function Copy-L2dHost {
 function Copy-RuntimePlugins {
     param([string]$ReleaseDir, [string]$Arch)
 
+    # DLL 本地集成不再发行 Python 单文件程序或外部宿主启动配置。
+    foreach ($legacyName in @("RMTMcps.exe", "mcp.example.json")) {
+        $legacyMcp = Join-Path $ReleaseDir ("Plugins\RMTMcps\" + $legacyName)
+        if (Test-Path -LiteralPath $legacyMcp) { Remove-Item -LiteralPath $legacyMcp -Force }
+    }
+    foreach ($mcpName in @("RMTMcps.Core.dll", "Newtonsoft.Json.dll", "Tomlyn.dll", "THIRD-PARTY-NOTICES.txt", "README.md")) {
+        if (-not (Test-Path -LiteralPath (Join-Path $ProjectRoot ("Plugins\RMTMcps\" + $mcpName)))) {
+            throw "MCP 发行文件缺失: $mcpName，请先在 RMTMcps 项目执行 build.ps1 -RmtRoot。"
+        }
+    }
+
     $browserDll = if ($Arch -eq "x86") { "Plugins\Browser\x86\RMT_Browser.dll" } else { "Plugins\Browser\RMT_Browser.dll" }
     $bundles = @(
         @{
@@ -1053,9 +1064,24 @@ function Copy-RuntimePlugins {
             Dst  = "Plugins\RMT\RMT.ExcelHelper.exe"
         },
         @{
-            Name = "RMTMcps/RMTMcps.exe"
-            Src  = "Plugins\RMTMcps\RMTMcps.exe"
-            Dst  = "Plugins\RMTMcps\RMTMcps.exe"
+            Name = "RMTMcps/RMTMcps.Core.dll"
+            Src  = "Plugins\RMTMcps\RMTMcps.Core.dll"
+            Dst  = "Plugins\RMTMcps\RMTMcps.Core.dll"
+        },
+        @{
+            Name = "RMTMcps/Newtonsoft.Json.dll"
+            Src  = "Plugins\RMTMcps\Newtonsoft.Json.dll"
+            Dst  = "Plugins\RMTMcps\Newtonsoft.Json.dll"
+        },
+        @{
+            Name = "RMTMcps/Tomlyn.dll"
+            Src  = "Plugins\RMTMcps\Tomlyn.dll"
+            Dst  = "Plugins\RMTMcps\Tomlyn.dll"
+        },
+        @{
+            Name = "RMTMcps/THIRD-PARTY-NOTICES.txt"
+            Src  = "Plugins\RMTMcps\THIRD-PARTY-NOTICES.txt"
+            Dst  = "Plugins\RMTMcps\THIRD-PARTY-NOTICES.txt"
         },
         @{
             Name = "RMTMcps/README.md"
@@ -1063,9 +1089,9 @@ function Copy-RuntimePlugins {
             Dst  = "Plugins\RMTMcps\README.md"
         },
         @{
-            Name = "RMTMcps/mcp.example.json"
-            Src  = "Plugins\RMTMcps\mcp.example.json"
-            Dst  = "Plugins\RMTMcps\mcp.example.json"
+            Name = "RMTMcps/Linux-Mono.md"
+            Src  = "Plugins\RMTMcps\Linux-Mono.md"
+            Dst  = "Plugins\RMTMcps\Linux-Mono.md"
         },
         @{
             Name = "GameInput/GameInputWrapper.cs"
@@ -1202,7 +1228,20 @@ function Compress-ReleaseZip {
     if (Test-Path $ZipPath) {
         Remove-Item $ZipPath -Force
     }
-    Compress-Archive -Path "$SourceDir\*" -DestinationPath $ZipPath -CompressionLevel Optimal
+    # 只写入文件条目，兼容 1.3F3 等旧更新器对目录末尾分隔符的校验。
+    Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+    $sourceRoot = (Get-Item -LiteralPath $SourceDir).FullName.TrimEnd('\') + '\'
+    $archive = [IO.Compression.ZipFile]::Open($ZipPath, [IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($file in Get-ChildItem -LiteralPath $SourceDir -Recurse -File) {
+            $relative = $file.FullName.Substring($sourceRoot.Length).Replace('\', '/')
+            [IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+                $archive, $file.FullName, $relative, [IO.Compression.CompressionLevel]::Optimal
+            ) | Out-Null
+        }
+    } finally {
+        $archive.Dispose()
+    }
     $size = [math]::Round((Get-Item $ZipPath).Length / 1MB, 2)
     Write-Log "  [OK] $zipName ($size MB)" "Green"
 }

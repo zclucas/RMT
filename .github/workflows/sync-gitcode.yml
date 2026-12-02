@@ -13,10 +13,15 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: mirror 同步两仓库；metadata 仅主仓库发行说明；sync 仅资源
+        description: mirror 同步两仓库；metadata 仅主仓库发行说明；sync 定向同步附件
         type: choice
         default: plan-presentation
         options: [plan-presentation, mirror, metadata, sync, rebuild-presentation]
+      repository:
+        description: sync 的目标仓库
+        type: choice
+        default: RMTAssets
+        options: [RMT, RMTAssets]
       tag:
         description: sync 的资源标签；留空同步全部
         type: string
@@ -28,6 +33,15 @@ on:
       operation:
         type: string
         required: true
+      repository:
+        type: string
+        default: RMTAssets
+      tag:
+        type: string
+        default: ''
+      asset_name:
+        type: string
+        default: ''
     secrets:
       GITCODE_RELEASE:
         required: true
@@ -82,7 +96,7 @@ jobs:
           path: ${{ runner.temp }}/gitcode-sync.json
 
   resources:
-    if: github.repository == 'zclucas/RMT' && ((github.event_name == 'workflow_dispatch' && inputs.operation != 'mirror' && inputs.operation != 'mirror-all') || inputs.operation == 'metadata')
+    if: github.repository == 'zclucas/RMT' && ((github.event_name == 'workflow_dispatch' && inputs.operation != 'mirror' && inputs.operation != 'mirror-all') || inputs.operation == 'metadata' || inputs.operation == 'sync')
     concurrency:
       group: rmt-resource-publication
       cancel-in-progress: false
@@ -99,12 +113,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GITCODE_TOKEN: ${{ secrets.GITCODE_RELEASE }}
           RESOURCE_OPERATION: ${{ inputs.operation }}
+          SYNC_REPOSITORY: ${{ inputs.repository || 'RMTAssets' }}
           RELEASE_TAG: ${{ inputs.tag }}
           ASSET_NAME: ${{ inputs.asset_name }}
         run: |
           $ErrorActionPreference = 'Stop'
           if ($env:RESOURCE_OPERATION -eq 'sync') {
-            $syncArgs = @('-u', '.github/scripts/sync_gitcode_assets.py', 'sync', '--workers', '2')
+            $syncArgs = @('-u', '.github/scripts/sync_gitcode_assets.py', 'sync', '--repo', $env:SYNC_REPOSITORY, '--workers', '2')
             if ($env:RELEASE_TAG) { $syncArgs += @('--tag', $env:RELEASE_TAG) }
             if ($env:ASSET_NAME) { $syncArgs += @('--asset-name', $env:ASSET_NAME) }
             python3 @syncArgs

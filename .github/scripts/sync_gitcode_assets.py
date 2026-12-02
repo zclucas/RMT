@@ -2,6 +2,7 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
+from http.client import IncompleteRead
 import io
 import json
 import os
@@ -29,6 +30,9 @@ MODEL = 'Index-Translate-2B.Q4_K_M.gguf'
 PART_BYTES = 195_000_000
 API_LOCK = threading.Lock()
 API_NEXT = 0.0
+PUBLIC_SLOTS = threading.BoundedSemaphore(2)
+PUBLIC_LOCK = threading.Lock()
+PUBLIC_RESUME_AT = 0.0
 
 
 def rate_wait():
@@ -214,60 +218,63 @@ def public_url(tag, name):
     return PUBLIC + quote(tag, safe='') + '/' + quote(safe_name(name), safe='')
 
 
-def public_bytes(address, limit, headers=None):
+def receive_public(address, consume, headers=None):
+    global PUBLIC_RESUME_AT
     for attempt in range(6):
-        try:
-            with urlopen(Request(address, headers={**(headers or {}), 'User-Agent': 'RMT-AssetDownloader/1'}), timeout=90) as response:
-                return response.read(limit)
-        except HTTPError as exc:
-            if exc.code not in (429, 500, 502, 503, 504) or attempt == 5:
-                raise
-            delay = retry_delay(exc, attempt)
-        except (OSError, TimeoutError):
-            if attempt == 5:
-                raise
-            delay = 5 * (attempt + 1)
-        time.sleep(delay)
+        limited = False
+        # 所有文件共用并发上限；限流后排队的请求也必须等待冷却。
+        with PUBLIC_SLOTS:
+            while True:
+                with PUBLIC_LOCK:
+                    remaining = PUBLIC_RESUME_AT - time.monotonic()
+                if remaining <= 0:
+                    break
+                time.sleep(remaining)
+            try:
+                with urlopen(Request(address, headers={**(headers or {}), 'User-Agent': 'RMT-AssetDownloader/1'}), timeout=90) as response:
+                    return consume(response)
+            except HTTPError as exc:
+                delay = retry_delay(exc, attempt)
+                if exc.code == 429:
+                    limited = True
+                    with PUBLIC_LOCK:
+                        PUBLIC_RESUME_AT = max(PUBLIC_RESUME_AT, time.monotonic() + delay)
+                exc.close()
+                if exc.code not in (429, 500, 502, 503, 504) or attempt == 5:
+                    raise
+            except (OSError, IncompleteRead):
+                if attempt == 5:
+                    raise
+                delay = 5 * (attempt + 1)
+        if not limited:
+            time.sleep(delay)
+
+
+def public_bytes(address, limit, headers=None):
+    return receive_public(address, lambda response: response.read(limit), headers)
 
 
 def readback(tag, asset, url=None, headers=None):
     address = url or public_url(tag, asset['name'])
     size = asset['size']
-    digest = hashlib.sha256()
-    if size > 16 * 1024 * 1024:
-        ranges = [(start, min(4 * 1024 * 1024, size - start)) for start in range(0, size, 4 * 1024 * 1024)]
 
-        def fetch(item):
-            start, length = item
-            for attempt in range(6):
-                try:
-                    request = Request(address, headers={**(headers or {}), 'Range': 'bytes={}-{}'.format(start, start + length - 1),
-                                                       'User-Agent': 'RMT-AssetDownloader/1'})
-                    with urlopen(request, timeout=90) as response:
-                        expected = 'bytes {}-{}/{}'.format(start, start + length - 1, size)
-                        if response.status != 206 or response.headers.get('Content-Range') != expected:
-                            raise ValueError('Unexpected public range response')
-                        block = response.read(length + 1)
-                    if len(block) != length:
-                        raise ValueError('Truncated public range')
-                    return block
-                except HTTPError as exc:
-                    if exc.code != 429 or attempt == 5:
-                        raise
-                    time.sleep(retry_delay(exc, attempt))
-                except (OSError, ValueError):
-                    if attempt == 5:
-                        raise
-                    time.sleep(2)
-        with ThreadPoolExecutor(max_workers=6) as pool:
-            for block in pool.map(fetch, ranges):
-                digest.update(block)
-    else:
-        raw = public_bytes(address, size + 1, headers)
-        if len(raw) != size:
+    def consume(response):
+        digest = hashlib.sha256()
+        received = 0
+        # 单次流式回读，避免每个分片重复请求 GitCode 下载入口。
+        while True:
+            block = response.read(min(1024 * 1024, size - received + 1))
+            if not block:
+                break
+            received += len(block)
+            if received > size:
+                raise ValueError('Unexpected public attachment length')
+            digest.update(block)
+        if received != size:
             raise ValueError('Unexpected public attachment length')
-        digest.update(raw)
-    if 'sha256:' + digest.hexdigest() != asset['digest']:
+        return 'sha256:' + digest.hexdigest()
+    actual = receive_public(address, consume, headers)
+    if actual != asset['digest']:
         raise ValueError('Public attachment checksum differs from the verified source')
     print('verified {} {} {} {}'.format(tag, asset['name'], size, asset['digest']), flush=True)
 
@@ -295,14 +302,16 @@ def upload(tag, path, expected, max_time=5400):
     current = release(tag)
     existing = [a for a in attachments(current) if a['name'] == expected['name']]
     if existing:
-        try:
-            readback(tag, expected)
-            return expected
-        except HTTPError as exc:
-            if exc.code != 404:
-                raise
-        except ValueError:
-            pass
+        # 大小已不同就直接替换，避免用新包大小反复请求旧包触发限流。
+        if any(a.get('size') == expected['size'] for a in existing):
+            try:
+                readback(tag, expected)
+                return expected
+            except HTTPError as exc:
+                if exc.code != 404:
+                    raise
+            except ValueError:
+                pass
         for old in existing:
             if not mutable_tag(tag):
                 allowed = False
@@ -344,7 +353,7 @@ def upload(tag, path, expected, max_time=5400):
 def mirror_asset(tag, asset):
     if asset.get('digest'):
         target = release(tag)
-        if any(a['name'] == asset['name'] for a in attachments(target)):
+        if any(a['name'] == asset['name'] and a.get('size') == asset['size'] for a in attachments(target)):
             try:
                 readback(tag, asset)
                 return dict(tag=tag, **{k: asset[k] for k in ('name', 'size', 'digest')})

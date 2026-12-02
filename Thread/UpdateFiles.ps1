@@ -23,44 +23,20 @@ function Receive-RmtPackage($Job, [string]$Path) {
 }
 
 function Receive-RmtPackageFromUrl($Job, [string]$Path, [string]$url, [bool]$hasAlternative) {
-    $request = [Net.HttpWebRequest]::Create($url)
-    $request.UserAgent = 'RMT-Updater'
-    $request.Timeout = 30000
-    $request.ReadWriteTimeout = 30000
-    $response = $request.GetResponse()
-    try {
-        if ($response.ResponseUri.Scheme -ne 'https') { throw 'Invalid download redirect.' }
-        $total = [long]$Job.bytes
-        if ($total -le 0) { $total = $response.ContentLength }
-        $stream = $response.GetResponseStream()
-        try {
-            $file = [IO.File]::Open($Path, 'CreateNew', 'Write', 'None')
-            try {
-                $buffer = New-Object byte[] (256KB)
-                $done = 0L
-                $last = -1
-                $lastAlternative = $false
-                $timer = [Diagnostics.Stopwatch]::StartNew()
-                while (($size = $stream.Read($buffer, 0, $buffer.Length)) -gt 0) {
-                    if ($timer.Elapsed.TotalMinutes -ge 30) { throw 'Download timed out.' }
-                    $file.Write($buffer, 0, $size)
-                    $done += $size
-                    if ($total -gt 0) {
-                        if ($done -gt $total) { throw 'Unexpected package size.' }
-                        $percent = [int][Math]::Floor(65 * $done / $total)
-                        $elapsed = $timer.Elapsed.TotalSeconds
-                        $showAlternative = $hasAlternative -and $elapsed -ge 3 -and $elapsed * ($total - $done) / $done -gt 3600
-                        if ($percent -ne $last -or $showAlternative -ne $lastAlternative) {
-                            Write-RmtUpdateProgress '正在下载更新包…' $percent $showAlternative
-                            $last = $percent
-                            $lastAlternative = $showAlternative
-                        }
-                    }
-                }
-                if (!$done -or ($total -gt 0 -and $done -ne $total)) { throw 'Incomplete package.' }
-            } finally { $file.Dispose() }
-        } finally { $stream.Dispose() }
-    } finally { $response.Dispose() }
+    $helper = Join-Path $PSScriptRoot 'RmtParallelDownload.ps1'
+    if (!(Test-Path -LiteralPath $helper)) { $helper = Join-Path $PSScriptRoot '../Main/Util/RmtParallelDownload.ps1' }
+    . $helper
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    Receive-RmtHttpFile $url $Path ([DateTime]::UtcNow.AddMinutes(30)) ([long]$Job.bytes) $null {
+        param($done, $total)
+        if ($total -gt 0) {
+            $percent = [int][Math]::Floor(65 * $done / $total)
+            $elapsed = $timer.Elapsed.TotalSeconds
+            $showAlternative = $hasAlternative -and $done -gt 0 -and $elapsed -ge 3 -and $elapsed * ($total - $done) / $done -gt 3600
+            Write-RmtUpdateProgress '正在下载更新包…' $percent $showAlternative
+        }
+    }
+    if ((Get-Item -LiteralPath $Path).Length -le 0) { throw 'Incomplete package.' }
 }
 
 function Get-RmtPeMachine([string]$Path) {
@@ -114,8 +90,12 @@ function Expand-RmtPackage([string]$Zip, [string]$Destination, [string]$Arch, [s
                 $relative = $relative.Substring($wrapper.Length)
             }
             if ($relative -eq '') { continue }
-            Assert-RmtRelativePath ($relative.TrimEnd(''))
-            if ($relative.EndsWith('\')) { continue }
+            # 目录条目的末尾分隔符不是路径段；只移除一个，仍拒绝重复分隔符。
+            if ($relative.EndsWith('\')) {
+                Assert-RmtRelativePath ($relative.Substring(0, $relative.Length - 1))
+                continue
+            }
+            Assert-RmtRelativePath $relative
             if ($relative -ieq $legacyExe) {
                 $relative = 'RMT.exe'
             } elseif ($relative -inotin @('RMT.exe', 'index.html', 'LICENSE', 'DISCLAIMER.md', 'README.md', 'README.en.md') -and
@@ -216,6 +196,14 @@ function Install-RmtPackage($Job, [string]$Zip, [string]$UpdaterExe) {
             }
         }
         $pending = @($files.Keys | Where-Object { $_ -ine 'RMT.exe' } | Sort-Object) + @('RMT.exe')
+        # DLL 包升级时将旧宿主纳入替换事务，失败可随其它文件一起恢复。
+        if ($files.ContainsKey('Plugins\RMTMcps\RMTMcps.Core.dll')) {
+            foreach ($legacy in @('Plugins\RMTMcps\RMTMcps.exe', 'Plugins\RMTMcps\mcp.example.json')) {
+                if (!$files.ContainsKey($legacy) -and [IO.File]::Exists((Get-RmtInstallPath $root $legacy))) {
+                    $pending += $legacy
+                }
+            }
+        }
         if ($originalName -ine 'RMT.exe') { $pending += $originalName }
         $plan = @{ Original = $originalName; Texts = $Job.texts; Files = @(foreach ($relative in $pending) {
             $target = Get-RmtInstallPath $root $relative

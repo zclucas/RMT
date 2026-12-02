@@ -1,6 +1,7 @@
 ﻿# Runs in its own process so cancellation also stops network and merge work.
 param([string]$Url, [string]$Path, [string]$Headers, [int]$TimeoutSec = 7200, [string]$ResourceTag = '')
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'RmtParallelDownload.ps1')
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSec)
 $buffer = New-Object byte[] (1MB)
@@ -31,18 +32,13 @@ function Get-WebException($Record) {
 function Write-Length([long]$Length) {
     [IO.File]::WriteAllText($Headers, "HTTP/1.1 200 OK`r`nContent-Length: $Length`r`n`r`n")
 }
-function Copy-Response($Response, $Output, [long]$Expected = -1) {
-    $stream = $Response.GetResponseStream()
-    $copied = 0L
-    try {
-        while (($read = $stream.Read($buffer, 0, $buffer.Length)) -gt 0) {
-            if ([DateTime]::UtcNow -gt $deadline) { throw 'Download timed out.' }
-            $copied += $read
-            if ($Expected -ge 0 -and $copied -gt $Expected) { throw 'Unexpected asset length.' }
-            $Output.Write($buffer, 0, $read)
-        }
-        if ($Expected -ge 0 -and $copied -ne $Expected) { throw 'Incomplete asset.' }
-    } finally { $stream.Dispose(); $Response.Dispose() }
+function Receive-File([string]$Address, [long]$Expected = -1, $ExtraHeaders = $null,
+    [string]$Destination = $Path, [long]$Offset = 0, [long]$Overall = 0) {
+    Receive-RmtHttpFile $Address $Destination $deadline $Expected $ExtraHeaders {
+        param($done, $total)
+        if ($Overall -gt 0) { $total = $Overall } else { Write-Length $total }
+        [IO.File]::WriteAllText($Path + '.progress', [string]($Offset + $done))
+    }
 }
 function Segment-Hash($InputFile, [long]$Offset, [long]$Length) {
     $sha = [Security.Cryptography.SHA256]::Create()
@@ -67,9 +63,7 @@ function Expand-VerifiedArchive($Manifest) {
         $entry.name -cne ($name -creplace '\.zip$', '') -or $entry.name -match '[/\\]' -or
         $entry.size -le 0 -or $entry.sha256 -cnotmatch '^[0-9a-f]{64}$') { throw 'Invalid ZIP descriptor.' }
     Write-Length $entry.size
-    $response = Open-Response $Url
-    $output = [IO.File]::Create($Path)
-    try { Copy-Response $response $output $Manifest.size } finally { $output.Dispose() }
+    Receive-File $Url $Manifest.size
     $inputFile = [IO.File]::OpenRead($Path)
     try {
         if ((Segment-Hash $inputFile 0 $Manifest.size) -cne $Manifest.sha256) { throw 'Archive checksum mismatch.' }
@@ -137,9 +131,7 @@ function Receive-LfsModel($Manifest) {
     if ($object.oid -cne $Manifest.sha256 -or $object.size -ne $Manifest.size -or !$action -or
         ([Uri]$action.href).Scheme -cne 'https') { throw 'No valid anonymous LFS download action.' }
     Write-Length $Manifest.size
-    $response = Open-Response $action.href 60 $action.header
-    $output = [IO.File]::Create($Path)
-    try { Copy-Response $response $output $Manifest.size } finally { $output.Dispose() }
+    Receive-File $action.href $Manifest.size $action.header
     $inputFile = [IO.File]::OpenRead($Path)
     try {
         if ((Segment-Hash $inputFile 0 $Manifest.size) -cne $Manifest.sha256) { throw 'LFS model checksum mismatch.' }
@@ -171,10 +163,7 @@ function Receive-Asset {
     } elseif ($manifest -and $manifest.format -ceq 'zip') {
         Expand-VerifiedArchive $manifest
     } elseif (!$manifest) {
-        $response = Open-Response $Url
-        Write-Length $response.ContentLength
-        $output = [IO.File]::Create($Path)
-        try { Copy-Response $response $output $response.ContentLength } finally { $output.Dispose() }
+        Receive-File $Url
     } else {
         $name = [Uri]::UnescapeDataString(($Url -split '/')[-1])
         if ($manifest.version -ne 1 -or $manifest.name -cne $name -or $manifest.size -le 0 -or
@@ -203,8 +192,12 @@ function Receive-Asset {
                 # Resume only verified whole volumes. Discard the interrupted/corrupt tail.
                 $output.SetLength($offset)
                 $output.Position = $offset
-                $response = Open-Response ($baseUrl + $part.name)
-                Copy-Response $response $output $part.size
+                $volume = $Path + '.volume'
+                try {
+                    Receive-File ($baseUrl + $part.name) $part.size $null $volume $offset $total
+                    $inputVolume = [IO.File]::OpenRead($volume)
+                    try { $inputVolume.CopyTo($output) } finally { $inputVolume.Dispose() }
+                } finally { if ([IO.File]::Exists($volume)) { [IO.File]::Delete($volume) } }
                 $output.Flush()
                 if ((Segment-Hash $output $offset $part.size) -cne $part.sha256) {
                     $output.SetLength($offset)
@@ -335,4 +328,6 @@ try {
 } catch {
     [Console]::Error.WriteLine($_.Exception.Message)
     exit 1
+} finally {
+    if ([IO.File]::Exists($Path + '.progress')) { [IO.File]::Delete($Path + '.progress') }
 }

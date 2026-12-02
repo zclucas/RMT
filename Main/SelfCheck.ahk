@@ -727,63 +727,14 @@ DownloadResourceWithRetry(url, savePath, timeoutSec, pg) {
 }
 
 DownloadResourceOnce(url, savePath, timeoutSec, pg) {
-    systemDir := A_PtrSize == 4 && A_Is64bitOS ? "\Sysnative" : "\System32"
-    curl := A_WinDir systemDir "\curl.exe"
-    if (FileExist(curl) && (RmtIsAssetUrl(url) || HasMethod(pg, "SetDownloadAlternative")))
-        return DownloadResourceWithCurl(curl, url, savePath, timeoutSec, pg)
-
-    try {
-        req := ComObject("Msxml2.XMLHTTP")
-        req.open("GET", url, true)
-        req.send()
-
-        startTime := A_TickCount
-        Loop {
-            if (pg.Cancelled) {
-                req.abort()
-                return "cancel"
-            }
-
-            if (req.readyState == 4)
-                break
-
-            elapsed := (A_TickCount - startTime) / 1000
-            if (elapsed > timeoutSec) {
-                req.abort()
-                return "timeout"
-            }
-
-            Sleep(200)
-        }
-
-        if (req.status == 200) {
-            stream := ComObject("ADODB.Stream")
-            stream.Type := 1
-            stream.Open()
-            stream.Write(req.responseBody)
-            stream.SaveToFile(savePath, 2)
-            stream.Close()
-            return "ok"
-        }
-        return "fail"
-    } catch as e {
-        pg.Report("✗ 下载异常: " e.Message, pg.percent)
-        return "fail"
-    }
-}
-
-DownloadResourceWithCurl(curl, url, savePath, timeoutSec, pg) {
     headers := savePath ".headers"
-    cmd := Format('"{}" -q -L --fail -s -S --suppress-connect-headers --max-time {} -D "{}" -o "{}" "{}"',
-        curl, timeoutSec, headers, savePath, url)
     pid := 0
     total := 0
     started := A_TickCount
     label := GetLang("备用下载地址")
     sample := SampleDownload
     try {
-        if (RmtIsAssetUrl(url))
-            cmd := RmtAssetDownloadCommand(url, savePath, headers, timeoutSec)
+        cmd := RmtAssetDownloadCommand(url, savePath, headers, timeoutSec)
         SetTimer(sample, 500)
         status := RunWait(cmd, , "Hide", &pid)
         if (pg.Cancelled)
@@ -798,6 +749,8 @@ DownloadResourceWithCurl(curl, url, savePath, timeoutSec, pg) {
         SetTimer(sample, 0)
         if (HasMethod(pg, "SetDownloadAlternative"))
             pg.SetDownloadAlternative("")
+        try FileDelete(savePath ".progress")
+        try FileDelete(savePath ".volume")
         try FileDelete(headers)
     }
 
@@ -810,7 +763,7 @@ DownloadResourceWithCurl(curl, url, savePath, timeoutSec, pg) {
         if (!total)
             total := RmtDownloadContentLength(headers)
         received := 0
-        try received := FileGetSize(savePath)
+        try received := RmtDownloadReceivedBytes(savePath)
         if (HasMethod(pg, "SetDownloadAlternative"))
             pg.SetDownloadAlternative(RmtDownloadAlternative(url, received, total, A_TickCount - started), label)
     }

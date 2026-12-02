@@ -1,0 +1,9 @@
+{
+  "command": "/usr/bin/mono",
+  "args": ["/root/RMTMcps/RMTMcps.exe"],
+  "env": {
+    "RMT_MCP_WORK_ROOT": "/root/RMTMcps/workspaces",
+    "RMT_MCP_OUTPUT_ROOT": "/root/RMTMcps/output",
+    "RMT_MCP_TTL_HOURS": "24"
+  }
+}

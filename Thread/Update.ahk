@@ -45,8 +45,10 @@ try {
         if (job.mode == "replace" && (dir != job.root || !RegExMatch(exe, "i)^RMT(?:v[\d.F]+)?\.exe$")))
             throw ValueError("Invalid RMT installation path")
     }
-    if (A_IsCompiled)
+    if (A_IsCompiled) {
         FileInstall "UpdateFiles.ps1", script, true
+        FileInstall "..\Main\Util\RmtParallelDownload.ps1", stage "\RmtParallelDownload.ps1", true
+    }
     cleanup := A_IsCompiled
     ps := A_WinDir "\System32\WindowsPowerShell\v1.0\powershell.exe"
     command := '"' ps '" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' script '"'

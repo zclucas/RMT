@@ -53,3 +53,13 @@ RmtDownloadContentLength(path) {
     }
     return 0
 }
+
+RmtDownloadReceivedBytes(path) {
+    ; Random range writes can extend the file before earlier ranges finish.
+    try {
+        received := Trim(FileRead(path ".progress", "UTF-8"))
+        if (RegExMatch(received, "^\d+$"))
+            return Integer(received)
+    }
+    return FileExist(path ".progress") ? 0 : FileGetSize(path)
+}
