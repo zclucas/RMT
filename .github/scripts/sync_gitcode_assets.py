@@ -150,8 +150,25 @@ def ensure_release(source):
         return release(tag)
 
 
-def sync_metadata():
-    sources = [r for r in pages(gh, '/releases') if not r['draft']]
+def source_releases(tags=None):
+    if not tags:
+        return [r for r in pages(gh, '/releases') if not r['draft']]
+    # A newly published tag can be readable before it appears in the release list.
+    sources = []
+    for tag in dict.fromkeys(tags):
+        source = gh('/releases/tags/' + quote(tag, safe=''))
+        if source.get('draft') or source.get('tag_name') != tag:
+            raise ValueError('A selected published release is absent: ' + tag)
+        sources.append(source)
+    return sources
+
+
+def sync_metadata(tags=None):
+    sources = source_releases(tags)
+    if tags:
+        for source in reversed(sources):
+            ensure_release(source)
+        return dict(status='passed', repo=REPO, tags=[r['tag_name'] for r in sources])
     for source in reversed(sources):
         if release(source['tag_name']):
             ensure_release(source)
@@ -404,7 +421,7 @@ def mirror_model(tag, asset):
 
 
 def sync(tags=None, asset_name='', workers=4):
-    sources = [r for r in pages(gh, '/releases') if not r['draft'] and (not tags or r['tag_name'] in tags)]
+    sources = source_releases(tags)
     if not sources or (tags and set(tags) != {r['tag_name'] for r in sources}):
         raise ValueError('A selected published release is absent')
     tasks = []
@@ -751,7 +768,7 @@ if __name__ == '__main__':
             result = sync_metadata()
         else:
             tags = json.loads(args.tags) if args.tags else [args.tag] if args.tag else None
-            result = dict(status='passed', assets=sync(tags, args.asset_name, args.workers), metadata=sync_metadata())
+            result = dict(status='passed', assets=sync(tags, args.asset_name, args.workers), metadata=sync_metadata(tags))
     except Exception as exc:
         result = dict(status='failed', mode=args.mode, error=type(exc).__name__)
         result['location'] = [dict(file=Path(frame.filename).name, function=frame.name, line=frame.lineno)
