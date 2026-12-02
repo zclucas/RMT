@@ -3616,3 +3616,7 @@ Excel打开方式=Modo de acceso a Excel
 设备=Dispositivo
 将宏监视器置顶消息写入日志=Registrar los mensajes fijados del monitor de macros
 全局=Global
+后台鼠标光标=Cursor del ratón en segundo plano
+后台鼠标操作时在目标位置显示虚拟光标=Mostrar un cursor virtual en la posición de destino durante las operaciones del ratón en segundo plano
+运行个数=Macros en ejecución
+宏执行次数=Número de ejecuciones de macros

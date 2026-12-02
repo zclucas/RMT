@@ -3616,3 +3616,7 @@ Excel打开方式=Mode d’accès à Excel
 设备=Périphérique
 将宏监视器置顶消息写入日志=Journaliser les messages épinglés du moniteur de macros
 全局=Global
+后台鼠标光标=Curseur de souris en arrière-plan
+后台鼠标操作时在目标位置显示虚拟光标=Afficher un curseur virtuel à la position cible lors des opérations de souris en arrière-plan
+运行个数=Macros en cours
+宏执行次数=Nombre d’exécutions des macros

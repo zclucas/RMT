@@ -3616,3 +3616,7 @@ Excel打开方式=Excel-Zugriffsmethode
 设备=Gerät
 将宏监视器置顶消息写入日志=Angeheftete Makromonitor-Meldungen protokollieren
 全局=Global
+后台鼠标光标=Mauszeiger für Hintergrundaktionen
+后台鼠标操作时在目标位置显示虚拟光标=Bei Mausaktionen im Hintergrund einen virtuellen Zeiger an der Zielposition anzeigen
+运行个数=Laufende Makros
+宏执行次数=Makroausführungen

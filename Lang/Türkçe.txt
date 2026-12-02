@@ -3618,3 +3618,7 @@ Excel打开方式=Excel erişim yöntemi
 设备=Cihaz
 将宏监视器置顶消息写入日志=Makro İzleyicinin sabitlenmiş iletilerini günlüğe yaz
 全局=Genel
+后台鼠标光标=Arka plan fare imleci
+后台鼠标操作时在目标位置显示虚拟光标=Arka plan fare işlemleri sırasında hedef konumda sanal bir imleç göster
+运行个数=Çalışan makrolar
+宏执行次数=Makro çalıştırma sayısı
