@@ -421,7 +421,7 @@ jobs:
   maintain:
     if: github.event_name == 'workflow_dispatch'
     concurrency:
-      group: rmt-resource-publication
+      group: ${{ inputs.operation == 'release-notes' && 'rmt-release-notes' || 'rmt-resource-publication' }}
       cancel-in-progress: false
       queue: max
     name: 资源维护 / ${{ inputs.operation }}

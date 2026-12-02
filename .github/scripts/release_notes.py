@@ -123,6 +123,7 @@ def main():
     for tag in tags:
         previous = previous_tag(client, tag)
         authors = release_authors(client, tag, previous)
+        print(json.dumps(dict(tag=tag, previous=previous, authors=authors)), flush=True)
         if args.notes_file:
             body = args.notes_file.read_text(encoding='utf-8-sig')
             args.notes_file.write_text(format_notes(body, client.repo, tag, previous, authors), encoding='utf-8')
