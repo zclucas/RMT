@@ -1,0 +1,101 @@
+{
+  "runtimeTarget": {
+    "name": ".NETCoreApp,Version=v10.0",
+    "signature": ""
+  },
+  "compilationOptions": {},
+  "targets": {
+    ".NETCoreApp,Version=v10.0": {
+      "SimdPaddleOcrBridge/1.0.0": {
+        "dependencies": {
+          "Sdcb.SimdPaddleOCR": "2.2.0",
+          "Sdcb.SimdPaddleOCR.Models.ChineseV6Tiny": "1.0.1"
+        },
+        "runtime": {
+          "SimdPaddleOcrBridge.dll": {}
+        }
+      },
+      "Sdcb.SimdPaddleOCR/2.2.0": {
+        "dependencies": {
+          "Sdcb.SimdPaddleOCR.ModelProvider": "1.0.0"
+        },
+        "runtime": {
+          "lib/net10.0/Sdcb.SimdPaddleOCR.dll": {
+            "assemblyVersion": "2.2.0.0",
+            "fileVersion": "2.2.0.0",
+            "localPath": "Sdcb.SimdPaddleOCR.dll"
+          }
+        }
+      },
+      "Sdcb.SimdPaddleOCR.ModelProvider/1.0.0": {
+        "runtime": {
+          "lib/netstandard2.0/Sdcb.SimdPaddleOCR.ModelProvider.dll": {
+            "assemblyVersion": "1.0.0.0",
+            "fileVersion": "1.0.0.0",
+            "localPath": "Sdcb.SimdPaddleOCR.ModelProvider.dll"
+          }
+        }
+      },
+      "Sdcb.SimdPaddleOCR.Models.ChineseV6Tiny/1.0.1": {
+        "dependencies": {
+          "Sdcb.SimdPaddleOCR.ModelProvider": "1.0.0",
+          "Sdcb.SimdPaddleOCR.Models.TextLineOrientation": "1.0.0"
+        },
+        "runtime": {
+          "lib/netstandard2.0/Sdcb.SimdPaddleOCR.Models.ChineseV6Tiny.dll": {
+            "assemblyVersion": "1.0.1.0",
+            "fileVersion": "1.0.1.0",
+            "localPath": "Sdcb.SimdPaddleOCR.Models.ChineseV6Tiny.dll"
+          }
+        }
+      },
+      "Sdcb.SimdPaddleOCR.Models.TextLineOrientation/1.0.0": {
+        "dependencies": {
+          "Sdcb.SimdPaddleOCR.ModelProvider": "1.0.0"
+        },
+        "runtime": {
+          "lib/netstandard2.0/Sdcb.SimdPaddleOCR.Models.TextLineOrientation.dll": {
+            "assemblyVersion": "1.0.0.0",
+            "fileVersion": "1.0.0.0",
+            "localPath": "Sdcb.SimdPaddleOCR.Models.TextLineOrientation.dll"
+          }
+        }
+      }
+    }
+  },
+  "libraries": {
+    "SimdPaddleOcrBridge/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "Sdcb.SimdPaddleOCR/2.2.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-wW7cFoOuvvz+TLuG/rrMZViJvV+Zlh10gbyKcr7KqpBCc3puTUFVlBQejc6prAMxLuY83vixJKiBeRLo+JJylg==",
+      "path": "sdcb.simdpaddleocr/2.2.0",
+      "hashPath": "sdcb.simdpaddleocr.2.2.0.nupkg.sha512"
+    },
+    "Sdcb.SimdPaddleOCR.ModelProvider/1.0.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-pVd52DFQ0J7Z6ThtCxrj3r0usMSmEUicKsTLsfhd658/eY8LhjFm9byagle9DlZeAghHI5KSaJZbS1p4To4+Zg==",
+      "path": "sdcb.simdpaddleocr.modelprovider/1.0.0",
+      "hashPath": "sdcb.simdpaddleocr.modelprovider.1.0.0.nupkg.sha512"
+    },
+    "Sdcb.SimdPaddleOCR.Models.ChineseV6Tiny/1.0.1": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-8hX6e/mNWsiMX5hyxrtlA63Z2JomAaGGPD3RHaYzWFcVqAqA/6rLVxBtEeFIRE4JeXnmOI0T9WYvI5EyFt/gSA==",
+      "path": "sdcb.simdpaddleocr.models.chinesev6tiny/1.0.1",
+      "hashPath": "sdcb.simdpaddleocr.models.chinesev6tiny.1.0.1.nupkg.sha512"
+    },
+    "Sdcb.SimdPaddleOCR.Models.TextLineOrientation/1.0.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-BYdvoOKPj4dmNrIdut8UZB76HyWWBIVYJoNmOoqmDA0dnUnw6niReXRox1WmXcxTZ/6jyijmOTJXmap1iWUTiw==",
+      "path": "sdcb.simdpaddleocr.models.textlineorientation/1.0.0",
+      "hashPath": "sdcb.simdpaddleocr.models.textlineorientation.1.0.0.nupkg.sha512"
+    }
+  }
+}
