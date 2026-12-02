@@ -59,7 +59,7 @@
             "CmbScreenShot", "E722", "CmbExcelBackend", "E80A",
             "CmbSearchImage", "E8B9", "ChkSearchImageAdaptive", "E9A6", "EditMutiThreadNum", "E9F5",
             "EditTranslateTimeout", "E916", "EditNetPort", "E839", "BtnDownloadManager", "E896",
-            "CmbRemarkAuto", "E70B", "ChkForeground", "E7F4",
+            "CmbRemarkAuto", "E70B", "ChkForeground", "E7F4", "ChkBGMouseCursor", "E962",
             "ChkContinuous", "E8EE", "CmbMacroStop", "E71A", "CmbKeyDownDown", "E765",
             "ChkNoVariable", "E7BA", "EditHoldFloat", "E916", "EditPreIntervalFloat", "E917",
             "EditIntervalFloat", "E917",
@@ -132,6 +132,7 @@
             "EditNetPort", "仅监听本机；默认 16888",
             "CmbFont", "保存后生效",
             "ChkForeground", "窗口不匹配时终止宏",
+            "ChkBGMouseCursor", "后台鼠标操作时在目标位置显示虚拟光标",
             "ChkAutoLoosen", "触发前松开修饰键",
             "ChkContinuous", "按住触发键可连续触发",
             "ChkNoVariable", "变量为空时提示",
@@ -599,7 +600,8 @@
                 . sld(GetLang("显示宽度"), "CmdTipWidthCon", "CmdTipWidthVal", MainSoftData.CMDWidth, 320, 800, 5)
                 . sld(GetLang("显示高度"), "CmdTipHeightCon", "CmdTipHeightVal", MainSoftData.CMDHeight, 320, 600, 5)
                 . sld(GetLang("背景透明度"), "CmdTipAlphaCon", "CmdTipAlphaVal", MainSoftData.CMDTransparency, 0, 100, 1), "0", "", "cmdTip")
-        mascotCard := card(GetLang("看板娘"), "&#xE77B;", tog(GetLang("显示看板娘"), "ChkL2dMascot", MainSoftData.ShowL2dMascot, GetLang("独立窗口显示若梦兔，不影响宏运行")), "0,18,0,0", "", "l2d")
+        mascotCard := card(GetLang("看板娘"), "&#xE77B;", tog(GetLang("显示看板娘"), "ChkL2dMascot", MainSoftData.ShowL2dMascot, GetLang("独立窗口显示若梦兔，不影响宏运行"))
+                . tog(GetLang("后台鼠标光标"), "ChkBGMouseCursor", MainSoftData.BGMouseCursor, GetLang("后台鼠标操作时在目标位置显示虚拟光标")), "0,18,0,0", "", "l2d")
         countdownCard := card(GetLang("时间-倒计时"), "&#xE916;", cmb(GetLang("样式"), "CountDownStyleCon", GetLangArr(["时分秒", "智能", "秒"]), MainSoftData.CountDownStyle)
                         . tog(GetLang("补零"), "CountDownPadCon", MainSoftData.CountDownPadZero, GetLang("如 1:30:9 显示为 01:30:09；仅秒不补"))
                         . sld(GetLang("透明度"), "CountDownAlphaCon", "CountDownAlphaVal", MainSoftData.CountDownAlpha, 0, 100, 1)
@@ -766,6 +768,7 @@
         this._Bind("ChkBootStart", "Click", OnBootStartChanged)
         this._Bind("ChkAdminStart", "Click", OnAdminStartChanged)
         this._Bind("ChkForeground", "Click", ObjBindMethod(this, "OnCheckEdit", "CheckForeground"))
+        this._Bind("ChkBGMouseCursor", "Click", ObjBindMethod(this, "OnCheckEdit", "BGMouseCursor"))
         this._Bind("ChkAutoLoosen", "Click", ObjBindMethod(this, "OnCheckEdit", "AutoLoosenModifier"))
         this._Bind("ChkContinuous", "Click", ObjBindMethod(this, "OnCheckEdit", "ContinuousTrigger"))
         this._Bind("ChkNoVariable", "Click", ObjBindMethod(this, "OnCheckEdit", "NoVariableTip"))

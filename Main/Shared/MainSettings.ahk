@@ -171,6 +171,7 @@ LoadMainSetting() {
     MainSoftData.ShowL2dMascot := !!CfgRead(SettingFile, SettingSection, "ShowL2dMascot", false)
     MainSoftData.L2dMascotHotkey := CfgRead(SettingFile, SettingSection, "L2dMascotHotkey", "")
     MainSoftData.CheckForeground := CfgRead(SettingFile, SettingSection, "CheckForeground", false)
+    MainSoftData.BGMouseCursor := !!CfgRead(SettingFile, SettingSection, "BGMouseCursor", false)
     MainSoftData.ScreenShotType := CfgRead(SettingFile, SettingSection, "ScreenShotType", 3)
     MainSoftData.KeyDownDownType := CfgRead(SettingFile, SettingSection, "KeyDownDown", 1)
     MainSoftData.AutoLoosenModifier := !!CfgRead(SettingFile, SettingSection, "AutoLoosenModifier", true)
