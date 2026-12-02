@@ -48,8 +48,12 @@
             btn := statusButtons.Add("Button").Name(spec[1]).Tag(GetLang(spec[3]) " 0")
                 .Width(40).Height(32).MinHeight(32).Padding("0").Margin("0,0,4,0")
             icon := btn.Add("Grid").Width(28).Height(24)
-            icon.Add("TextBlock").Text(Chr(spec[2])).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets")
+            icon.Add("TextBlock").Name(spec[1] "Glyph").Visibility(spec[1] == "StatusDownloads" ? "Collapsed" : "Visible").Text(Chr(spec[2])).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets")
                 .FontSize(15).VerticalAlignment("Center").HorizontalAlignment("Center")
+            if (spec[1] == "StatusDownloads") {
+                icon.Add("Grid", RmtMonitorIcons.Xaml("extension", "17")).Name("StatusExtensionIcon")
+                icon.Add("Grid", RmtMonitorIcons.Xaml("download", "17")).Name("StatusDownloadIcon").Visibility("Collapsed")
+            }
             icon.Add("TextBlock").Name(spec[1] "Count").Text("0").FontSize(9).FontWeight("Bold")
                 .HorizontalAlignment("Right").VerticalAlignment("Top").Margin("0,-1,-4,0")
                 .Foreground("{DynamicResource Accent}").Visibility("Collapsed")
@@ -75,6 +79,7 @@
         this._statusPopMode := ""
         this._statusPopSig := ""
         this._statusPopJobs := []
+        this._statusDownloadTab := "extensions"
         layer := main.Add("Grid").Grid_Row(0).Grid_RowSpan(3).Grid_Column(0).Grid_ColumnSpan(2).Panel_ZIndex(40)
         layer.Add("Border").Name("StatusPopMask").Visibility("Collapsed")
             .Background("#01000000").Margin("0,0,0,36")
@@ -84,7 +89,7 @@
             .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource OutlineStroke}")
             .BorderThickness("1").CornerRadius("4")
         g := pop.Add("Grid")
-        g.Rows(40, "*", 44)
+        g.Rows(40, "Auto", "*", 44)
         head := g.Add("Grid").Margin("14,0,6,0")
         head.Cols("*", "32")
         head.Add("TextBlock").Name("StatusPopTitle").Text(GetLang("通知"))
@@ -94,9 +99,12 @@
             .Width(32).Height(32).MinHeight(32).Padding("0")
             .Background("Transparent").BorderThickness("0").Cursor("Hand")
             .Foreground("{DynamicResource TextMain}")
-        scroll := g.Add("ScrollViewer").Name("StatusPopScroll").Grid_Row(1).VerticalScrollBarVisibility("Auto").Margin("10,0,10,0")
+        tabs := g.Add("StackPanel").Name("StatusDownloadTabs").Grid_Row(1).Orientation("Horizontal").Margin("12,0,12,8").Visibility("Collapsed")
+        tabs.Add("RadioButton").Name("StatusTabExtensions").GroupName("StatusDownloadsTab").Content(GetLang("扩展")).IsChecked("True").Margin("0,0,16,0")
+        tabs.Add("RadioButton").Name("StatusTabDownloads").GroupName("StatusDownloadsTab").Content(GetLang("下载中"))
+        scroll := g.Add("ScrollViewer").Name("StatusPopScroll").Grid_Row(2).VerticalScrollBarVisibility("Auto").Margin("10,0,10,0")
         scroll.Add("StackPanel").Name("StatusPopItems")
-        foot := g.Add("Grid").Grid_Row(2).Margin("12,0,12,0")
+        foot := g.Add("Grid").Grid_Row(3).Margin("12,0,12,0")
         foot.Cols("*", "Auto")
         foot.Add("TextBlock").Name("StatusPopSummary").VerticalAlignment("Center")
             .Foreground("{DynamicResource TextSub}").TextTrimming("CharacterEllipsis")
@@ -137,6 +145,9 @@
         if (counters != (this.HasOwnProp("_statusCounterSig") ? this._statusCounterSig : "")) {
             this._statusCounterSig := counters
             this.ui.Update("Window", "StatusBarCounts", counters)
+            this.ui.Update("StatusExtensionIcon", "Visibility", active ? "Collapsed" : "Visible")
+            this.ui.Update("StatusDownloadIcon", "Visibility", active ? "Visible" : "Collapsed")
+            this.ui.Update("StatusDownloads", "Tag", GetLang(active ? "下载中" : "扩展") (active ? " " active : ""))
         }
 
         ; 宏标签随 Worker 启停变化，签名不变就不推，避免每秒一条 IPC。
@@ -227,8 +238,9 @@
         this._statusPopSig := ""
         this.ui.Update("StatusPopMask", "Visibility", "Visible")
         this.ui.Update("StatusPop", "Visibility", "Visible")
-        this.ui.Update("StatusPopTitle", "Text", mode == "download" ? GetLang("下载") : GetLang("通知"))
-        this.ui.Update("StatusPopAction", "Content", mode == "download" ? GetLang("打开下载目录") : GetLang("清除通知"))
+        this.ui.Update("StatusPopTitle", "Text", mode == "download" ? GetLang("扩展与下载") : GetLang("通知"))
+        this.ui.Update("StatusPopAction", "Content", mode == "download" ? GetLang("打开下载缓存") : GetLang("清除通知"))
+        this.ui.Update("StatusDownloadTabs", "Visibility", mode == "download" ? "Visible" : "Collapsed")
         this._RefreshStatusPop(false)
     }
 
@@ -268,11 +280,63 @@
         if (!this._statusPopOpen || this.closed || !IsObject(this.ui))
             return
         if (this._statusPopMode == "download")
-            this._RefreshStatusDownloads()
+            this._RefreshStatusDownloadTab()
         else
             this._RefreshStatusNotifications()
         if (!fromTimer)
             this._PushStatusCounters()
+    }
+
+    _SelectStatusDownloadTab(tab, *) {
+        this._statusDownloadTab := tab
+        this._statusPopSig := ""
+        SetTimer(ObjBindMethod(this, "_RefreshStatusPop"), -1)
+    }
+
+    _RefreshStatusDownloadTab() {
+        if (this._statusDownloadTab == "downloads") {
+            this._RefreshStatusDownloads()
+            return
+        }
+        entries := RmtExtensionCatalog.Snapshot()
+        signature := "extensions"
+        for entry in entries
+            signature .= "|" entry.id "|" entry.detail "|" entry.busy
+        if (signature == this._statusPopSig)
+            return
+        this._statusPopSig := signature
+        this._statusExtensions := entries
+        installed := 0
+        updates := [{ControlName: "StatusPopItems", PropertyName: "ClearItems", Value: ""}]
+        for index, entry in entries {
+            installed += entry.installed
+            updates.Push({ControlName: "StatusPopItems", PropertyName: "AddXamlItem", Value: this._StatusExtensionRowXaml(index, entry)})
+        }
+        this.ui.BatchUpdate(updates)
+        this.ui.Update("StatusPopSummary", "Text", Format(GetLang("共 {} 项扩展，已安装 {} 项"), entries.Length, installed))
+        for index, entry in entries
+            this._Bind("StatusExtension_" index, "Click", this._StatusExtensionClick(entry.id))
+    }
+
+    _StatusExtensionRowXaml(index, entry) {
+        return '<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Margin="0,0,0,8" Padding="10,8" CornerRadius="4" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1">'
+            . '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>'
+            . '<StackPanel Margin="0,0,8,0"><TextBlock Text="' this._XmlEsc(GetLang(entry.name)) '" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextMain}"/>'
+            . '<TextBlock Text="' this._XmlEsc(entry.detail) '" Margin="0,3,0,0" TextWrapping="Wrap" Foreground="{DynamicResource TextSub}"/></StackPanel>'
+            . '<Button Grid.Column="1" Name="StatusExtension_' index '" Content="' this._XmlEsc(GetLang(entry.installed ? "打开目录" : entry.busy ? "下载中" : "下载")) '" IsEnabled="' (entry.busy ? "False" : "True") '" Height="32" MinHeight="32" Padding="8,0" VerticalAlignment="Center"/>'
+            . '</Grid></Border>'
+    }
+
+    _StatusExtensionClick(id) {
+        return (*) => SetTimer((*) => this._RunStatusExtension(id), -1)
+    }
+
+    _RunStatusExtension(id) {
+        try RmtExtensionCatalog.Activate(id)
+        catch as error
+            RmtDialog.Info(error.Message, GetLang("扩展"), this.ui.wpfHwnd)
+        this._statusPopSig := ""
+        this._RefreshStatusPop(true)
     }
 
     _RefreshStatusDownloads() {

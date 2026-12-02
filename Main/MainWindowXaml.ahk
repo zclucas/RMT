@@ -594,6 +594,8 @@ class MainWin {
         this.ui.OnEvent("StatusPopMask", "MouseLeftButtonUp", ObjBindMethod(this, "_CloseStatusPop"))
         this.ui.OnEvent("StatusPopClose", "Click", ObjBindMethod(this, "_CloseStatusPop"))
         this.ui.OnEvent("StatusPopAction", "Click", ObjBindMethod(this, "_StatusPopAction"))
+        this.ui.OnEvent("StatusTabExtensions", "Click", ObjBindMethod(this, "_SelectStatusDownloadTab", "extensions"))
+        this.ui.OnEvent("StatusTabDownloads", "Click", ObjBindMethod(this, "_SelectStatusDownloadTab", "downloads"))
         ; 底栏指标上的悬停与点击不在这里绑：引擎自己接管容器事件（StatusBarHost.cs），
         ; 省掉「事件回 AHK → SetTimer 转回引擎」这一圈
 

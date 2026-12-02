@@ -417,7 +417,7 @@ class TranslateGui {
 
     ; Translate.zip 覆盖的全部运行库文件；与 SelfCheck.ahk 的翻译 optionalFiles
     ; 同一份清单，增删要两处同步。模型 GGUF 不在包里，走下面的模型下载。
-    static MissingRuntimeFiles() {
+    static MissingRuntimeFiles(missingOnly := true) {
         if (A_PtrSize == 4)
             return []
         dir := A_WorkingDir "\Plugins\Translate\x64\"
@@ -427,7 +427,7 @@ class TranslateGui {
             , "ggml-cpu-icelake.dll", "ggml-cpu-alderlake.dll"]
         missing := []
         for file in files
-            if (RmtAssetMissing(dir file))
+            if (!missingOnly || RmtAssetMissing(dir file))
                 missing.Push({fullPath: dir file, entry: file})
         return missing
     }
@@ -453,7 +453,7 @@ class TranslateGui {
             RmtDownloadManager.Enqueue(Format(GetLang("翻译模型：{}"), modelName),
                 TranslateGui._ModelUrls(modelName), savePath, minBytes, 7200,
                 (job) => TranslateGui._OnModelDownloadComplete(job))
-            Toast.Info(GetLang("已加入后台下载，可在设置中查看进度。"))
+            Toast.Info(GetLang("已加入后台下载，可在右下角查看进度。"))
         } catch as error {
             RMTErrorShow("翻译模型下载任务创建失败：" error.Message, RMT_LV_ERROR, "TranslateGui")
             Toast.Error(GetLang("翻译模型下载失败，请在下载管理中重试。"))
@@ -501,7 +501,7 @@ class TranslateGui {
         try {
             RmtDownloadManager.Enqueue(GetLang("翻译组件"), [url], target, 10 * 1024 * 1024, 120,
                 (job) => TranslateGui._OnRuntimeDownloadComplete(job, missing))
-            Toast.Info(GetLang("翻译组件已加入后台下载，可在设置中查看进度。"))
+            Toast.Info(GetLang("翻译组件已加入后台下载，可在右下角查看进度。"))
         } catch as error {
             RMTErrorShow("翻译组件下载任务创建失败：" error.Message, RMT_LV_ERROR, "TranslateGui")
             Toast.Error(GetLang("翻译组件下载失败，请在下载管理中重试。"))

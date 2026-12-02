@@ -58,7 +58,7 @@
             "CmbLang", "E775", "CmbPreferredEditor", "EF60", "ChkModalSubGui", "E7C4",
             "CmbScreenShot", "E722", "CmbExcelBackend", "E80A",
             "CmbSearchImage", "E8B9", "ChkSearchImageAdaptive", "E9A6", "EditMutiThreadNum", "E9F5",
-            "EditTranslateTimeout", "E916", "EditNetPort", "E839", "BtnDownloadManager", "E896",
+            "EditTranslateTimeout", "E916", "EditNetPort", "E839",
             "CmbRemarkAuto", "E70B", "ChkForeground", "E7F4", "ChkBGMouseCursor", "E962",
             "ChkContinuous", "E8EE", "CmbMacroStop", "E71A", "CmbKeyDownDown", "E765",
             "ChkNoVariable", "E7BA", "EditHoldFloat", "E916", "EditPreIntervalFloat", "E917",
@@ -437,7 +437,6 @@
                 , card(GetLang("通用"), "&#xE713;", cmb(GetLang("多线程数"), "EditMutiThreadNum", ["-1", "0"], MainSoftData.MutiThreadNum, false
                         , GetLang("-1：动态多线程；0：单线程；n：固定线程数（推荐 3~5）"), , , true)
                     . num(GetLang("网络宏端口"), "EditNetPort", MainSoftData.NetworkPort, GetLang("网络宏端口 1-65535，默认 16888；仅监听本机回环地址。"))
-                    . row(GetLang("下载管理"), '<Button Name="BtnDownloadManager" Content="' GetLang("管理下载") '" HorizontalAlignment="Left" Padding="10,0"/>')
                     . cmb(GetLang("指令备注"), "CmbRemarkAuto", GetLangArr(["不生成", "自动生成", "覆盖生成"]), MainSoftData.RemarkAutoType), "0", "", "general")
                 )
             , true)
@@ -805,7 +804,6 @@
 
         ; ---- 设置中心：仅「日志中心」仍为独立查看窗口（非设置项）----
         this._Bind("BtnLogCenter", "Click", (*) => LogCenterGui.ShowGui())
-        this._Bind("BtnDownloadManager", "Click", (*) => DownloadManagerGui.Open())
         this._Bind("BtnEditUIPanelCustom", "Click", (*) => OpenUIPanelCustomDesigner(this))
         this._Bind("BtnResetUIPanelCustom", "Click", (*) => ResetUIPanelCustomSchema(this))
 

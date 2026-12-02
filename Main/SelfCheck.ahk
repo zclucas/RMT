@@ -503,95 +503,11 @@ SelfCheckMissingFiles() {
     ; 手柄组件只影响 Xbox 手柄的高级按键（扳机/Guide），排在运行库之后
     DirectXEnsureInstalled(true)
 
-    arch := A_PtrSize == 8 ? "x64" : "x86"
-    bitArch := A_PtrSize == 8 ? "64bit" : "32bit"
     tag := RmtAssetsReleaseTag()
     baseUrl := RmtAssetsBaseUrl(tag)
-    ; 源码与开发编译版可使用带 WebView2 后缀的引擎，发行版资源包的条目名固定。
-    xamlDir := !A_IsCompiled && XAML_ENGINE_BUILD_LOCATION != "lib/dep"
-        ? "Cache\AhkWpf\" : "Plugins\AHK-XAML\lib\dep\"
-
-    criticalFiles := [
-        {path: "Plugins\Browser\RMT_Browser.dll", entry: "RMT_Browser.dll", bundle: "RMT.zip"},
-        {path: "Plugins\RMT\RMT.dll", entry: "RMT.dll", bundle: "RMT.zip"},
-        {path: "Plugins\RMT\RMT.ExcelHelper.exe", entry: "RMT.ExcelHelper.exe", bundle: "RMT.zip"},
-        {path: "Plugins\IbInputSimulator\IbInputSimulator.dll", entry: "IbInputSimulator.dll", bundle: "Input.zip"},
-        {path: "Audio\Start.wav", entry: "Start.wav", bundle: "Audio.zip"},
-        {path: "Audio\End.wav", entry: "End.wav", bundle: "Audio.zip"},
-        {path: "Audio\Stop.wav", entry: "Stop.wav", bundle: "Audio.zip"},
-        {path: "Plugins\ViGEm\ViGEmWrapper.dll", entry: "ViGEmWrapper.dll", bundle: "ViGEm.zip"},
-        {path: "Plugins\ViGEm\installer\ViGEmBus.exe", entry: "ViGEmBus.exe", bundle: "ViGEm.zip"},
-        {path: xamlDir XAMLHost.GetEngineDllName(), entry: "ahk-xaml.dll", bundle: "Xaml.zip"},
-        {path: "Plugins\AHK-XAML\lib\dep\WpfAnimatedGif\WpfAnimatedGif.dll", entry: "WpfAnimatedGif.dll", bundle: "Xaml.zip"},
-        {path: "Plugins\OpenCV\" arch "\RMT_OpenCV.dll", entry: "RMT_OpenCV.dll", bundle: "OpenCV.zip"},
-        {path: "Plugins\OpenCV\" arch "\opencv_world481.dll", entry: "opencv_world481.dll", bundle: "OpenCV.zip"},
-        {path: "Plugins\RapidOcr\" bitArch "\RapidOcrOnnx.dll", entry: "RapidOcrOnnx.dll", bundle: "RapidOcr.zip"},
-        {path: "Plugins\TesseractOcr\" arch "\tesseract50.dll", entry: "tesseract50.dll", bundle: "TesseractOcr.zip"},
-        {path: "Plugins\TesseractOcr\" arch "\leptonica-1.82.0.dll", entry: "leptonica-1.82.0.dll", bundle: "TesseractOcr.zip"},
-        {path: "Plugins\TesseractOcr\tessdata\chi_sim.traineddata", entry: "chi_sim.traineddata", bundle: "TesseractOcr.zip"},
-        {path: "Plugins\TesseractOcr\tessdata\eng.traineddata", entry: "eng.traineddata", bundle: "TesseractOcr.zip"},
-        {path: "Plugins\ScreenCapture\ScreenCapture.exe", entry: "ScreenCapture.exe", bundle: "OpenCV.zip"},
-        {path: "Plugins\AhiDriver\AutoHotInterception.dll", entry: "AutoHotInterception.dll", bundle: "AhiDriver.zip"},
-        {path: "Plugins\AhiDriver\" arch "\interception.dll", entry: "interception_" arch ".dll", bundle: "AhiDriver.zip"},
-        {path: "Plugins\AhiDriver\installer\install.ps1", entry: "install.ps1", bundle: "AhiDriver.zip"},
-        {path: "Plugins\AhiDriver\installer\安装卸载.bat", entry: "InstallUninstall.bat", bundle: "AhiDriver.zip"},
-        {path: "Plugins\AhiDriver\installer\install-interception.exe", entry: "install-interception.exe", bundle: "AhiDriver.zip"},
-        {path: "Plugins\RapidOcr\ch_models\ch_PP-OCRv6_det.onnx", entry: "ch_PP-OCRv6_det.onnx", bundle: "RapidOcr.zip"},
-        {path: "Plugins\RapidOcr\ch_models\ch_PP-OCRv6_rec.onnx", entry: "ch_PP-OCRv6_rec.onnx", bundle: "RapidOcr.zip"},
-        {path: "Plugins\RapidOcr\ch_models\ppocrv6_tiny_dict.txt", entry: "ppocrv6_tiny_dict.txt", bundle: "RapidOcr.zip"},
-
-        {path: "Thread\Work.exe", entry: "Work.exe", bundle: "RMT.zip"},
-        {path: GetHelpDocRelativePath(), entry: "index.html", bundle: "RMT.zip"},
-    ]
-    for name, language in OfficialLanguages() {
-        if (language.HasOwnProp("entry"))
-            criticalFiles.Push({path: "Lang\" name ".txt", entry: language.entry, bundle: "Lang.zip"})
-        criticalFiles.Push({path: "Lang\Flags\" language.flag ".png", entry: "Flags/" language.flag ".png", bundle: "Lang.zip"})
-    }
-    optionalFiles := [
-        {path: "Plugins\Browser\LICENSE.txt", entry: "Browser-LICENSE.txt", bundle: "RMT.zip"},
-        {path: "Plugins\MouseControl\MouseControl.dll", entry: "MouseControl.dll", bundle: "Input.zip"},
-        {path: "Plugins\AhiDriver\installer\使用说明.txt", entry: "InstallReadme.txt", bundle: "AhiDriver.zip"},
-        ; YOLO 是可选指令：缺了只影响这一个指令，不该按关键文件告警，
-        ; 但要能被「文件校验」查出来并一键补齐。清单与 Yolo.Files 保持一致。
-        {path: "Plugins\YOLO\" arch "\RMT_YOLO.dll", entry: "RMT_YOLO.dll", bundle: "Yolo.zip"},
-        {path: "Plugins\YOLO\" arch "\onnxruntime.dll", entry: "onnxruntime.dll", bundle: "Yolo.zip"},
-        {path: "Plugins\YOLO\" arch "\onnxruntime_providers_shared.dll", entry: "onnxruntime_providers_shared.dll", bundle: "Yolo.zip"},
-        ; 共享变量组件：缺了主界面仍能启动，变量只留在本进程，不与 Worker 共享。
-        ; 发行包会带上；旧包用文件校验从 RMT.zip 补齐后重启即可恢复。
-        {path: "Plugins\ShmVar\ShmVar.dll", entry: "ShmVar.dll", bundle: "RMT.zip"},
-    ]
-    ; 源码运行时，RmtUpdate 可直接用 AutoHotkey 启动 Update.ahk。
-    if (A_IsCompiled || RmtAssetMissing(A_ScriptDir "\Thread\Update.ahk"))
-        optionalFiles.InsertAt(2, {path: "Thread\Update.exe", entry: "Update.exe", bundle: "RMT.zip"})
-    ; 翻译同样是可选指令：DLL 缺失只影响这一个指令；模型 1.3 GB 不进包，走按需下载。
-    ; 只提供 x64：2B 模型的常驻内存放不进 32 位地址空间，32 位包里没有这个插件。
-    ; CPU 变体后端与 llama.cpp 的 MSVC 变体表对应（x64/sse42/sandybridge/haswell/
-    ; skylakex/cannonlake/cascadelake/icelake/alderlake），升级 llama.cpp 若增删变体要同步这里。
-    ; ggml-vulkan.dll 是官方 b12540 预编译件（体积 43 MB，着色器已内嵌），
-    ; 有显卡的机器走 GPU 推理，没有 vulkan-1.dll 的机器加载失败自动落 CPU。
-    if (arch == "x64") {
-        optionalFiles.Push({path: "Plugins\Translate\x64\TranslateDll.dll", entry: "TranslateDll.dll", bundle: "Translate.zip"})
-        optionalFiles.Push({path: "Plugins\Translate\x64\llama.dll", entry: "llama.dll", bundle: "Translate.zip"})
-        optionalFiles.Push({path: "Plugins\Translate\x64\ggml.dll", entry: "ggml.dll", bundle: "Translate.zip"})
-        optionalFiles.Push({path: "Plugins\Translate\x64\ggml-base.dll", entry: "ggml-base.dll", bundle: "Translate.zip"})
-        optionalFiles.Push({path: "Plugins\Translate\x64\ggml-vulkan.dll", entry: "ggml-vulkan.dll", bundle: "Translate.zip"})
-        for _, cpuVariant in ["x64", "sse42", "sandybridge", "haswell", "skylakex", "cannonlake", "cascadelake", "icelake", "alderlake"]
-            optionalFiles.Push({path: "Plugins\Translate\x64\ggml-cpu-" cpuVariant ".dll", entry: "ggml-cpu-" cpuVariant ".dll", bundle: "Translate.zip"})
-    }
-
-    icoFileList := ["Wait.png", "BGKey.png", "rabitRunning.ico", "Joy.png", "DeltaMove.png", "KeyListen.png", "JoyListen.png", "SearchCombo.png", "Excel.png", "Time.png", "WaitConfirm.png", "RunPro.png",
-        "Arr.png", "Condition.png", "Control.png", "FlowJump.png", "Extract.png", "False.png",
-        "HttpRequest.png", "Browser.png", "AiDecision.png", "FileIO.png", "rabitSleep.ico", "rabitPause.ico", "If.png", "IfPro.png",
-        "Input.png", "Key.png", "Loop.png", "rabitVariable.ico", "rabitMacro.ico",
-        "LoopBody.png", "LoopCount.png", "Mouse.png", "Move.png", "MovePro.png",
-        "Operation.png", "Output.png", "Prompt.png", "Run.png", "Search.png",
-        "SearchPro.png", "SearchAll.png", "MacroAction.png", "TextOps.png", "True.png",
-        "Var.png", "WeiXin.png", "WindowManage.png", "WindowAdjustGear32.png", "ControlInfo.png", "ControlOperation.png", "ProcessManage.png",
-        "ZhiFuBao.png", "AiFaDian.png", "Stripe2.png", "Stripe5.png", "rabit.ico", "RmtCommand.png", "Comment.png", "ScreenShot.png"]
-
-    for name in icoFileList
-        criticalFiles.Push({path: "Images\Soft\" name, entry: name, bundle: "ico.zip"})
+    groups := RmtResourceFileGroups()
+    criticalFiles := groups[1]
+    optionalFiles := groups[2]
 
     allMissing := []
     missingCritical := 0
@@ -1234,4 +1150,97 @@ class RmtSilentDownloadProgress {
 
     Report(msg, pct) {
     }
+}
+
+; 文件校验与扩展面板共享资源清单，避免增删插件时出现两套定义。
+RmtResourceFileGroups() {
+    arch := A_PtrSize == 8 ? "x64" : "x86"
+    bitArch := A_PtrSize == 8 ? "64bit" : "32bit"
+    ; 源码与开发编译版可使用带 WebView2 后缀的引擎，发行版资源包的条目名固定。
+    xamlDir := !A_IsCompiled && XAML_ENGINE_BUILD_LOCATION != "lib/dep"
+        ? "Cache\AhkWpf\" : "Plugins\AHK-XAML\lib\dep\"
+
+    criticalFiles := [
+        {path: "Plugins\Browser\RMT_Browser.dll", entry: "RMT_Browser.dll", bundle: "RMT.zip"},
+        {path: "Plugins\RMT\RMT.dll", entry: "RMT.dll", bundle: "RMT.zip"},
+        {path: "Plugins\RMT\RMT.ExcelHelper.exe", entry: "RMT.ExcelHelper.exe", bundle: "RMT.zip"},
+        {path: "Plugins\IbInputSimulator\IbInputSimulator.dll", entry: "IbInputSimulator.dll", bundle: "Input.zip"},
+        {path: "Audio\Start.wav", entry: "Start.wav", bundle: "Audio.zip"},
+        {path: "Audio\End.wav", entry: "End.wav", bundle: "Audio.zip"},
+        {path: "Audio\Stop.wav", entry: "Stop.wav", bundle: "Audio.zip"},
+        {path: "Plugins\ViGEm\ViGEmWrapper.dll", entry: "ViGEmWrapper.dll", bundle: "ViGEm.zip"},
+        {path: "Plugins\ViGEm\installer\ViGEmBus.exe", entry: "ViGEmBus.exe", bundle: "ViGEm.zip"},
+        {path: xamlDir XAMLHost.GetEngineDllName(), entry: "ahk-xaml.dll", bundle: "Xaml.zip"},
+        {path: "Plugins\AHK-XAML\lib\dep\WpfAnimatedGif\WpfAnimatedGif.dll", entry: "WpfAnimatedGif.dll", bundle: "Xaml.zip"},
+        {path: "Plugins\OpenCV\" arch "\RMT_OpenCV.dll", entry: "RMT_OpenCV.dll", bundle: "OpenCV.zip"},
+        {path: "Plugins\OpenCV\" arch "\opencv_world481.dll", entry: "opencv_world481.dll", bundle: "OpenCV.zip"},
+        {path: "Plugins\RapidOcr\" bitArch "\RapidOcrOnnx.dll", entry: "RapidOcrOnnx.dll", bundle: "RapidOcr.zip"},
+        {path: "Plugins\TesseractOcr\" arch "\tesseract50.dll", entry: "tesseract50.dll", bundle: "TesseractOcr.zip"},
+        {path: "Plugins\TesseractOcr\" arch "\leptonica-1.82.0.dll", entry: "leptonica-1.82.0.dll", bundle: "TesseractOcr.zip"},
+        {path: "Plugins\TesseractOcr\tessdata\chi_sim.traineddata", entry: "chi_sim.traineddata", bundle: "TesseractOcr.zip"},
+        {path: "Plugins\TesseractOcr\tessdata\eng.traineddata", entry: "eng.traineddata", bundle: "TesseractOcr.zip"},
+        {path: "Plugins\ScreenCapture\ScreenCapture.exe", entry: "ScreenCapture.exe", bundle: "OpenCV.zip"},
+        {path: "Plugins\AhiDriver\AutoHotInterception.dll", entry: "AutoHotInterception.dll", bundle: "AhiDriver.zip"},
+        {path: "Plugins\AhiDriver\" arch "\interception.dll", entry: "interception_" arch ".dll", bundle: "AhiDriver.zip"},
+        {path: "Plugins\AhiDriver\installer\install.ps1", entry: "install.ps1", bundle: "AhiDriver.zip"},
+        {path: "Plugins\AhiDriver\installer\安装卸载.bat", entry: "InstallUninstall.bat", bundle: "AhiDriver.zip"},
+        {path: "Plugins\AhiDriver\installer\install-interception.exe", entry: "install-interception.exe", bundle: "AhiDriver.zip"},
+        {path: "Plugins\RapidOcr\ch_models\ch_PP-OCRv6_det.onnx", entry: "ch_PP-OCRv6_det.onnx", bundle: "RapidOcr.zip"},
+        {path: "Plugins\RapidOcr\ch_models\ch_PP-OCRv6_rec.onnx", entry: "ch_PP-OCRv6_rec.onnx", bundle: "RapidOcr.zip"},
+        {path: "Plugins\RapidOcr\ch_models\ppocrv6_tiny_dict.txt", entry: "ppocrv6_tiny_dict.txt", bundle: "RapidOcr.zip"},
+
+        {path: "Thread\Work.exe", entry: "Work.exe", bundle: "RMT.zip"},
+        {path: GetHelpDocRelativePath(), entry: "index.html", bundle: "RMT.zip"},
+    ]
+    for name, language in OfficialLanguages() {
+        if (language.HasOwnProp("entry"))
+            criticalFiles.Push({path: "Lang\" name ".txt", entry: language.entry, bundle: "Lang.zip"})
+        criticalFiles.Push({path: "Lang\Flags\" language.flag ".png", entry: "Flags/" language.flag ".png", bundle: "Lang.zip"})
+    }
+    optionalFiles := [
+        {path: "Plugins\Browser\LICENSE.txt", entry: "Browser-LICENSE.txt", bundle: "RMT.zip"},
+        {path: "Plugins\MouseControl\MouseControl.dll", entry: "MouseControl.dll", bundle: "Input.zip"},
+        {path: "Plugins\AhiDriver\installer\使用说明.txt", entry: "InstallReadme.txt", bundle: "AhiDriver.zip"},
+        ; YOLO 是可选指令：缺了只影响这一个指令，不该按关键文件告警，
+        ; 但要能被「文件校验」查出来并一键补齐。清单与 Yolo.Files 保持一致。
+        {path: "Plugins\YOLO\" arch "\RMT_YOLO.dll", entry: "RMT_YOLO.dll", bundle: "Yolo.zip"},
+        {path: "Plugins\YOLO\" arch "\onnxruntime.dll", entry: "onnxruntime.dll", bundle: "Yolo.zip"},
+        {path: "Plugins\YOLO\" arch "\onnxruntime_providers_shared.dll", entry: "onnxruntime_providers_shared.dll", bundle: "Yolo.zip"},
+        ; 共享变量组件：缺了主界面仍能启动，变量只留在本进程，不与 Worker 共享。
+        ; 发行包会带上；旧包用文件校验从 RMT.zip 补齐后重启即可恢复。
+        {path: "Plugins\ShmVar\ShmVar.dll", entry: "ShmVar.dll", bundle: "RMT.zip"},
+    ]
+    ; 源码运行时，RmtUpdate 可直接用 AutoHotkey 启动 Update.ahk。
+    if (A_IsCompiled || RmtAssetMissing(A_ScriptDir "\Thread\Update.ahk"))
+        optionalFiles.InsertAt(2, {path: "Thread\Update.exe", entry: "Update.exe", bundle: "RMT.zip"})
+    ; 翻译同样是可选指令：DLL 缺失只影响这一个指令；模型 1.3 GB 不进包，走按需下载。
+    ; 只提供 x64：2B 模型的常驻内存放不进 32 位地址空间，32 位包里没有这个插件。
+    ; CPU 变体后端与 llama.cpp 的 MSVC 变体表对应（x64/sse42/sandybridge/haswell/
+    ; skylakex/cannonlake/cascadelake/icelake/alderlake），升级 llama.cpp 若增删变体要同步这里。
+    ; ggml-vulkan.dll 是官方 b12540 预编译件（体积 43 MB，着色器已内嵌），
+    ; 有显卡的机器走 GPU 推理，没有 vulkan-1.dll 的机器加载失败自动落 CPU。
+    if (arch == "x64") {
+        optionalFiles.Push({path: "Plugins\Translate\x64\TranslateDll.dll", entry: "TranslateDll.dll", bundle: "Translate.zip"})
+        optionalFiles.Push({path: "Plugins\Translate\x64\llama.dll", entry: "llama.dll", bundle: "Translate.zip"})
+        optionalFiles.Push({path: "Plugins\Translate\x64\ggml.dll", entry: "ggml.dll", bundle: "Translate.zip"})
+        optionalFiles.Push({path: "Plugins\Translate\x64\ggml-base.dll", entry: "ggml-base.dll", bundle: "Translate.zip"})
+        optionalFiles.Push({path: "Plugins\Translate\x64\ggml-vulkan.dll", entry: "ggml-vulkan.dll", bundle: "Translate.zip"})
+        for _, cpuVariant in ["x64", "sse42", "sandybridge", "haswell", "skylakex", "cannonlake", "cascadelake", "icelake", "alderlake"]
+            optionalFiles.Push({path: "Plugins\Translate\x64\ggml-cpu-" cpuVariant ".dll", entry: "ggml-cpu-" cpuVariant ".dll", bundle: "Translate.zip"})
+    }
+
+    icoFileList := ["Wait.png", "BGKey.png", "rabitRunning.ico", "Joy.png", "DeltaMove.png", "KeyListen.png", "JoyListen.png", "SearchCombo.png", "Excel.png", "Time.png", "WaitConfirm.png", "RunPro.png",
+        "Arr.png", "Condition.png", "Control.png", "FlowJump.png", "Extract.png", "False.png",
+        "HttpRequest.png", "Browser.png", "AiDecision.png", "FileIO.png", "rabitSleep.ico", "rabitPause.ico", "If.png", "IfPro.png",
+        "Input.png", "Key.png", "Loop.png", "rabitVariable.ico", "rabitMacro.ico",
+        "LoopBody.png", "LoopCount.png", "Mouse.png", "Move.png", "MovePro.png",
+        "Operation.png", "Output.png", "Prompt.png", "Run.png", "Search.png",
+        "SearchPro.png", "SearchAll.png", "MacroAction.png", "TextOps.png", "True.png",
+        "Var.png", "WeiXin.png", "WindowManage.png", "WindowAdjustGear32.png", "ControlInfo.png", "ControlOperation.png", "ProcessManage.png",
+        "ZhiFuBao.png", "AiFaDian.png", "Stripe2.png", "Stripe5.png", "rabit.ico", "RmtCommand.png", "Comment.png", "ScreenShot.png"]
+
+    for name in icoFileList
+        criticalFiles.Push({path: "Images\Soft\" name, entry: name, bundle: "ico.zip"})
+
+    return [criticalFiles, optionalFiles]
 }

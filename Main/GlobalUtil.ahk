@@ -22,6 +22,7 @@
 #Include Util\RmtDialog.ahk
 #Include Util\RmtProgress.ahk
 #Include Util\RmtDownloadManager.ahk
+#Include Util\ExtensionCatalog.ahk
 #Include Util\RmtUpdate.ahk
 #Include RMTUtil.ahk
 #Include L2dHost.ahk

@@ -90,7 +90,7 @@ class SttGui {
             RmtDownloadManager.Enqueue(GetLang("下载语音扩展"), [runtimeUrl "Voice.zip"], targetPath,
                 10 * 1024 * 1024, 3600,
                 ObjBindMethod(SttGui, "_OnVoiceExtensionDownloaded", language))
-            Toast.Info(GetLang("已加入后台下载，可在设置中查看进度。"))
+            Toast.Info(GetLang("已加入后台下载，可在右下角查看进度。"))
         } catch as error {
             SttGui._extensionInstalling := false
             RMTErrorShow("语音扩展下载任务创建失败：" error.Message, RMT_LV_ERROR, "SttGui")
@@ -98,7 +98,7 @@ class SttGui {
         }
     }
 
-    static MissingVoiceExtensionFiles() {
+    static MissingVoiceExtensionFiles(missingOnly := true) {
         runDir := A_WorkingDir "\Plugins\Voice\" (A_PtrSize == 8 ? "x64" : "x86")
         ; 只列系统拿不到的私有组件。VC++ 运行库由主进程检测并装进系统，
         ; 扩展包里不再重复携带，否则这里会永远判定「缺文件」并反复触发下载。
@@ -107,14 +107,14 @@ class SttGui {
 
         missing := []
         for file in runtimeFiles
-            if (RmtAssetMissing(runDir "\" file))
+            if (!missingOnly || RmtAssetMissing(runDir "\" file))
                 missing.Push({fullPath: runDir "\" file, entry: file})
 
         kwsDir := A_WorkingDir "\Plugins\Voice\models\kws\"
         kwsFiles := ["decoder-epoch-13-avg-2-chunk-16-left-64.onnx", "encoder-epoch-13-avg-2-chunk-16-left-64.int8.onnx"
             , "joiner-epoch-13-avg-2-chunk-16-left-64.int8.onnx", "tokens.txt"]
         for file in kwsFiles
-            if (RmtAssetMissing(kwsDir file))
+            if (!missingOnly || RmtAssetMissing(kwsDir file))
                 missing.Push({fullPath: kwsDir file, entry: file})
 
         return missing
@@ -238,6 +238,11 @@ class SttGui {
         engine := InitSttEngine()
         if (engine.IsStreamModelReady(language))
             return []
+        return SttGui.ModelSpecs(language)
+    }
+
+    static ModelSpecs(language) {
+        engine := InitSttEngine()
         language := SttEngine.ModelLanguage(language)
         if (language == "zh-en")
             return [Map(
@@ -660,7 +665,7 @@ class SttGui {
         if (SttGui.instances.Has("global"))
             SttGui.instances["global"]._RefreshUi()
         if (this.downloadState != "err")
-            Toast.Info(GetLang("已加入后台下载，可在设置中查看进度。"))
+            Toast.Info(GetLang("已加入后台下载，可在右下角查看进度。"))
     }
 
     _StartNextDownload() {
