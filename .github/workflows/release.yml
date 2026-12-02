@@ -117,7 +117,7 @@ jobs:
           $notes = $sections[0].Value.Trim() -replace '(?m)(^-[^\r\n]+)\r?\n(?:[ \t]*\r?\n)+(?=- )', ('$1' + "`n")
           Set-Content -LiteralPath $notesPath -Value $notes -Encoding utf8
 
-      - name: 规范 Release 作者标注与完整变更链接
+      - name: 规范 Release 描述与完整变更链接
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}

@@ -1,4 +1,4 @@
-"""Prepare inline author credits, native GitHub contributors and Full Changelog links."""
+"""Prepare concise release descriptions and Full Changelog links without author annotations."""
 import argparse
 import json
 import os
@@ -60,48 +60,12 @@ def previous_tag(client, tag):
     return max(legacy, key=lambda r: (r['published_at'], r['id']))['tag_name'] if legacy else None
 
 
-def release_authors(client, tag, previous):
-    payload = {'tag_name': tag}
-    if previous:
-        payload['previous_tag_name'] = previous
-    generated = client.api('/releases/generate-notes', payload)['body']
-    users = set(re.findall(r' by @([A-Za-z0-9-]+) in ', generated))
-    for page in range(1, 1001):
-        if previous:
-            result = client.api('/compare/' + quote(previous, safe='') + '...' + quote(tag, safe='')
-                                + '?per_page=100&page=' + str(page))
-            if result['status'] not in ('ahead', 'identical'):
-                raise ValueError('Previous release is not an ancestor: ' + previous)
-            commits = result['commits']
-        else:
-            commits = client.api('/commits?sha=' + quote(tag, safe='')
-                                 + '&per_page=100&page=' + str(page))
-        for commit in commits:
-            author = commit.get('author')
-            if author and author.get('type') != 'Bot':
-                users.add(author['login'])
-        if len(commits) < 100:
-            return sorted(users, key=str.casefold)
-    raise ValueError('Commit pagination exceeded its bound')
-
-
-def format_notes(body, repo, tag, previous, authors=()):
-    # Inline by @author credits stay intact to populate GitHub's native avatar list.
-    # Remove only the legacy standalone contributor footer.
+def format_notes(body, repo, tag, previous):
+    # Keep descriptions concise by removing legacy author annotations and footers.
     body = re.sub(r'(?m)^### Contributors[ \t]*\r?$[\s\S]*?(?=^#{1,3} |\Z)', '', body)
     body = re.sub(r'(?m)^感谢 @[^\r\n]*\r?\n?', '', body)
     body = re.sub(r'(?m)^\*\*Full Changelog\*\*: [^\r\n]*\r?\n?', '', body)
-    mentioned = set(re.findall(r'(?<![\w/])@([A-Za-z0-9-]+)', body))
-    missing = [u for u in authors if u.casefold() not in {m.casefold() for m in mentioned}]
-    if missing:
-        lines = body.rstrip().splitlines()
-        changes = [i for i, line in enumerate(lines) if line.strip() and not line.startswith('#')]
-        if not changes:
-            raise ValueError('Release has no change description to attribute: ' + tag)
-        i = changes[-1]
-        separator = '、' if re.search(r' by @[A-Za-z0-9-]+(?:、@[A-Za-z0-9-]+)*$', lines[i]) else ' by '
-        lines[i] += separator + '、'.join('@' + u for u in missing)
-        body = '\n'.join(lines)
+    body = re.sub(r' by @[A-Za-z0-9-]+(?:、@[A-Za-z0-9-]+)*', '', body)
     base = 'https://github.com/' + repo
     path = ('/compare/' + quote(previous, safe='') + '...' + quote(tag, safe='')
             if previous else '/commits/' + quote(tag, safe=''))
@@ -122,14 +86,13 @@ def main():
     tags = [r['tag_name'] for r in client.releases() if not r['draft']] if args.all else args.tag
     for tag in tags:
         previous = previous_tag(client, tag)
-        authors = release_authors(client, tag, previous)
-        print(json.dumps(dict(tag=tag, previous=previous, authors=authors)), flush=True)
+        print(json.dumps(dict(tag=tag, previous=previous)), flush=True)
         if args.notes_file:
             body = args.notes_file.read_text(encoding='utf-8-sig')
-            args.notes_file.write_text(format_notes(body, client.repo, tag, previous, authors), encoding='utf-8')
+            args.notes_file.write_text(format_notes(body, client.repo, tag, previous), encoding='utf-8')
         else:
             release = client.api('/releases/tags/' + quote(tag, safe=''))
-            body = format_notes(release.get('body') or '', client.repo, tag, previous, authors)
+            body = format_notes(release.get('body') or '', client.repo, tag, previous)
             if args.apply and body != release.get('body'):
                 latest = client.api('/releases/' + str(release['id']))
                 if latest['updated_at'] != release['updated_at'] or latest.get('body') != release.get('body'):
