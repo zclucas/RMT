@@ -1,4 +1,4 @@
-﻿#Requires AutoHotkey v2.0
+#Requires AutoHotkey v2.0
 
 ; Microsoft Fluent UI System Icons (MIT): Braces Variable / Desktop Pulse, 24 Regular.
 ; https://github.com/microsoft/fluentui-system-icons
