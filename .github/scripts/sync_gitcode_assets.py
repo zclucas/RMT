@@ -119,6 +119,8 @@ def release_metadata(source):
     body = source.get('body') or source['tag_name']
     # GitHub mentions identify accounts on GitHub, not contributors on GitCode.
     body = re.sub(r'(?m)^### Contributors[ \t]*\r?$[\s\S]*?(?=^#{1,3}[ \t]|\Z)', '', body).rstrip()
+    body = re.sub(r'(?m)^感谢 @[^\r\n]*\r?\n?', '', body).rstrip()
+    body = re.sub(r' by @[A-Za-z0-9-]+(?:、@[A-Za-z0-9-]+)*', '', body)
     return dict(name=source.get('name') or source['tag_name'], body=body,
                 release_status='pre' if source.get('prerelease') else 'none')
 

@@ -17,7 +17,7 @@ on:
         default: inspect
         options:
           - inspect
-          - contributors
+          - release-notes
           - shared-url
           - complete-catalogs
           - presentation
@@ -32,7 +32,7 @@ on:
         description: runner 标签；留空时同步/更新用 Ubuntu，历史整理用 macOS
         type: string
       release_tags:
-        description: contributors 必填版本标签，逗号分隔（如 RMTv1.2.2,v1.3F4）
+        description: release-notes 的版本标签，逗号分隔；留空处理所有已发布版本
         type: string
       asset_name:
         description: shared-url 必填目标附件名
@@ -117,12 +117,12 @@ jobs:
           $notes = $sections[0].Value.Trim() -replace '(?m)(^-[^\r\n]+)\r?\n(?:[ \t]*\r?\n)+(?=- )', ('$1' + "`n")
           Set-Content -LiteralPath $notesPath -Value $notes -Encoding utf8
 
-      - name: 自动补充 Release 贡献者
+      - name: 规范 Release 作者标注与完整变更链接
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          python .github/scripts/release_contributors.py --tag $env:GITHUB_REF_NAME --notes-file (Join-Path $env:RUNNER_TEMP 'rmt-release-notes.md')
+          python .github/scripts/release_notes.py --tag $env:GITHUB_REF_NAME --notes-file (Join-Path $env:RUNNER_TEMP 'rmt-release-notes.md')
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: 运行 PackRMT.ps1（严格模式，任一环节失败即失败）
@@ -425,7 +425,7 @@ jobs:
       cancel-in-progress: false
       queue: max
     name: 资源维护 / ${{ inputs.operation }}
-    runs-on: ${{ inputs.resource_runner || ((inputs.operation == 'inspect' || inputs.operation == 'contributors' || inputs.operation == 'shared-url' || inputs.operation == 'sponsor-cleanup' || inputs.operation == 'prerelease-cleanup') && 'ubuntu-latest' || 'macos-latest') }}
+    runs-on: ${{ inputs.resource_runner || ((inputs.operation == 'inspect' || inputs.operation == 'release-notes' || inputs.operation == 'shared-url' || inputs.operation == 'sponsor-cleanup' || inputs.operation == 'prerelease-cleanup') && 'ubuntu-latest' || 'macos-latest') }}
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
@@ -448,16 +448,16 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $pythonCommand = if ($IsWindows) { 'python' } else { 'python3' }
           switch ($env:RESOURCE_OPERATION) {
-            'contributors' {
-              if (-not $env:RELEASE_TAGS) { throw 'contributors 必须提供版本标签。' }
+            'release-notes' {
               $env:GH_TOKEN = $env:RMT_MAIN_TOKEN
               $tagArgs = @()
-              foreach ($tag in $env:RELEASE_TAGS.Split(',')) {
+              if (-not $env:RELEASE_TAGS) { $tagArgs += '--all' }
+              foreach ($tag in @($env:RELEASE_TAGS.Split(',') | Where-Object { $_ })) {
                 if (-not $tag.Trim()) { throw '版本标签不能为空。' }
                 $tagArgs += '--tag'
                 $tagArgs += $tag.Trim()
               }
-              & $pythonCommand -u .github/scripts/release_contributors.py @tagArgs --apply
+              & $pythonCommand -u .github/scripts/release_notes.py @tagArgs --apply
             }
             'inspect' {
               gh release list --repo zclucas/RMT --limit 20
@@ -503,6 +503,6 @@ jobs:
       actions: read
     uses: ./.github/workflows/sync-gitcode.yml
     with:
-      operation: mirror-all
+      operation: ${{ inputs.operation == 'release-notes' && 'metadata' || 'mirror-all' }}
     secrets:
       GITCODE_RELEASE: ${{ secrets.GITCODE_RELEASE }}

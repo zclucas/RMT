@@ -82,7 +82,7 @@ jobs:
           path: ${{ runner.temp }}/gitcode-sync.json
 
   resources:
-    if: github.repository == 'zclucas/RMT' && github.event_name == 'workflow_dispatch' && inputs.operation != 'mirror' && inputs.operation != 'mirror-all'
+    if: github.repository == 'zclucas/RMT' && ((github.event_name == 'workflow_dispatch' && inputs.operation != 'mirror' && inputs.operation != 'mirror-all') || inputs.operation == 'metadata')
     concurrency:
       group: rmt-resource-publication
       cancel-in-progress: false
