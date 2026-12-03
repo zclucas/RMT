@@ -1548,7 +1548,9 @@ class MacroGraphHandlersMixin {
     ; targetId 非空只刷该节点；空则刷全部指令节点（含内联子节点）。不触发 _SaveGraphAndNotifyParent。
 
     _FlushInlineFieldsFromUI(targetId := "") {
-        if (this.ui == "")
+        ; wpfHwnd 为 0 表示窗口已关闭/尚未就绪，此时 Query 会直接抛
+        ; 「界面已关闭，无法读取控件值」。关窗落盘正是走这条路径，必须认这个状态。
+        if (this.ui == "" || !this.ui.wpfHwnd)
             return
         if (targetId != "") {
             if (this.cmdNodes.Has(targetId))

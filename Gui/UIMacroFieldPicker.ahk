@@ -106,9 +106,9 @@ class UIMacroFieldPicker {
             .Background("{DynamicResource ControlBg}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
         sourceGrid := source.Add("Grid").Rows("20", "34").Cols("140", "220", "*")
-        sourceGrid.Add("TextBlock").Grid_Row(0).Grid_Column(0).Text("宏类型").FontSize("11")
+        sourceGrid.Add("TextBlock").Grid_Row(0).Grid_Column(0).Text(GetLang("宏类型")).FontSize("11")
             .VerticalAlignment("Center").Foreground("{DynamicResource TextSub}")
-        sourceGrid.Add("TextBlock").Grid_Row(0).Grid_Column(1).Text("宏").FontSize("11")
+        sourceGrid.Add("TextBlock").Grid_Row(0).Grid_Column(1).Text(GetLang("宏")).FontSize("11")
             .VerticalAlignment("Center").Foreground("{DynamicResource TextSub}")
         mtc := sourceGrid.Add("ComboBox").Name("MacroTypeCon").Grid_Row(1).Grid_Column(0)
             .Width(132).Height(28).MinHeight(28).Margin("0,6,0,0")
@@ -130,7 +130,7 @@ class UIMacroFieldPicker {
         ; ---- 字段树 ----
         listArea := main.Add("Grid").Grid_Row(2).Margin("12,6,12,6")
         listArea.Rows("20", "*")
-        listArea.Add("TextBlock").Grid_Row(0).Text("可绑定项").FontSize("11")
+        listArea.Add("TextBlock").Grid_Row(0).Text(GetLang("可绑定项")).FontSize("11")
             .VerticalAlignment("Center")
             .Foreground("{DynamicResource TextSub}")
         listArea.Add("ListBox").Name("FieldList").Grid_Row(1)
@@ -145,7 +145,7 @@ class UIMacroFieldPicker {
         bottom.Cols("Auto", "*", "Auto")
         typeRow := bottom.Add("StackPanel").Grid_Column(0).Orientation("Horizontal")
             .VerticalAlignment("Center")
-        typeRow.Add("TextBlock").Text("控件类型")
+        typeRow.Add("TextBlock").Text(GetLang("控件类型"))
             .FontSize("11").VerticalAlignment("Center").Margin("0,0,8,0")
             .Foreground("{DynamicResource TextSub}")
         typeRow.Add("ComboBox").Name("CtrlTypeCon").Width(128)
@@ -164,7 +164,7 @@ class UIMacroFieldPicker {
             .Foreground("{DynamicResource ActionText}")
             .Background("{DynamicResource ActionBg}")
             .BorderBrush("{DynamicResource ActionStroke}").BorderThickness("1")
-        bc := btnBar.Add("Button").Name("BtnCancel").Content("取消")
+        bc := btnBar.Add("Button").Name("BtnCancel").Content(GetLang("取消"))
             .Width(68).Height(30).MinHeight(30)
             .FontSize("12").Padding("10,0").Cursor("Hand")
             .Foreground("{DynamicResource TextMain}")
@@ -265,7 +265,7 @@ class UIMacroFieldPicker {
     }
 
     _FillMacroCombo(combo, tableItem, macroId) {
-        combo.Add("ComboBoxItem").Content("（请选择宏）")
+        combo.Add("ComboBoxItem").Content(GetLang("（请选择宏）"))
         this._macroIds := []
         for item in this._MacroItems(tableItem) {
             this._macroIds.Push(item.id)

@@ -376,7 +376,7 @@ RMTC_PwdGuiShow(title, tip, wrong, confirmMode, owner := 0) {
 
     pwdBox2 := ""
     if (confirmMode) {
-        panel.Add("TextBlock").Text("再输一次：").Foreground("{DynamicResource TextSub}")
+        panel.Add("TextBlock").Text(GetLang("再输一次：")).Foreground("{DynamicResource TextSub}")
             .Margin("0,10,0,4")
         pwdBox2 := panel.Add("PasswordBox").Name("PwdBox2").Width(innerW).Height(30)
             .Padding("6,0,18,0").VerticalContentAlignment("Center").FontSize(fs)
@@ -390,7 +390,7 @@ RMTC_PwdGuiShow(title, tip, wrong, confirmMode, owner := 0) {
     ; 关窗 / Esc / 取消都必须是中止，不能顺手导出
     noPwdChk := ""
     if (confirmMode) {
-        noPwdChk := panel.Add("CheckBox").Name("ChkNoPwd").Content("不加密（别人导入时不需要密码）")
+        noPwdChk := panel.Add("CheckBox").Name("ChkNoPwd").Content(GetLang("不加密（别人导入时不需要密码）"))
             .Foreground("{DynamicResource TextSub}").FontSize(fs).Margin("0,10,0,0").Cursor("Hand")
         if (fontFamily != "")
             noPwdChk.FontFamily(fontFamily)
@@ -403,12 +403,12 @@ RMTC_PwdGuiShow(title, tip, wrong, confirmMode, owner := 0) {
     btnStyle := '<Style TargetType="Button"><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource ActionHoverBg}"/><Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource ActionHoverStroke}"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource ActionPressBg}"/><Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource ActionHoverStroke}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
 
     btnRow := panel.Add("StackPanel").Orientation("Horizontal").HorizontalAlignment("Center").Margin("0,16,0,2")
-    okBtn := btnRow.Add("Button").Name("BtnOk").Content("确定")
+    okBtn := btnRow.Add("Button").Name("BtnOk").Content(GetLang("确定"))
         .Background("{DynamicResource ActionBg}").Foreground("{DynamicResource ActionText}")
         .FontWeight("Bold").BorderBrush("{DynamicResource ActionStroke}").BorderThickness("1")
         .FontSize(fs).Cursor("Hand").Width(88).Height(32).Margin("0,0,44,0").IsDefault("True")
     okBtn.InjectResources(btnStyle)
-    cancelBtn := btnRow.Add("Button").Name("BtnCancel").Content("取消")
+    cancelBtn := btnRow.Add("Button").Name("BtnCancel").Content(GetLang("取消"))
         .Background("{DynamicResource ControlBg}").Foreground("{DynamicResource TextMain}")
         .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
         .FontSize(fs).Cursor("Hand").Width(88).Height(32).IsCancel("True")

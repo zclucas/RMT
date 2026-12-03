@@ -2142,7 +2142,7 @@ class UIMacroGui {
                 bottomBar := bottomRow.Add("StackPanel").Grid_Column(1)
                     .Orientation("Horizontal")
                     .HorizontalAlignment("Right").VerticalAlignment("Top")
-                wb := bottomBar.Add("Button").Name("BtnWriteBack").Content("写入宏")
+                wb := bottomBar.Add("Button").Name("BtnWriteBack").Content(GetLang("写入宏"))
                     .Width(76).Height(26).MinHeight(26)
                     .FontSize(11).Padding("0").Cursor("Hand")
                     .Foreground("{DynamicResource UIPanelBtnText}")
