@@ -68,7 +68,8 @@ ShowPromptDisplay(data) {
                         overlay.AddRect(left, top, right - left, bottom - top)
                 }
                 overlay.Show(data.FlashDuration, data.FlashCount)
-            } catch {
+            } catch as e {
+                    try RMTLogDiag("提示浮层", "显示浮层失败: " e.Message)
                 overlay.Close()
                 throw
             }
@@ -96,7 +97,8 @@ class PromptRegionDisplay {
                 if (name != "")
                     this.Close(name)
                 this.Active.Push({Name: name, Overlay: overlay})
-            } catch {
+            } catch as e {
+                    try RMTLogDiag("提示浮层", "显示浮层失败: " e.Message)
                 overlay.Close()
                 throw
             }

@@ -44,7 +44,8 @@ class BrowserKeyPickerGui {
             this.Init(initialKeys)
             if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))
                 this._CloseWindow()
-        } catch {
+        } catch as e {
+            try RMTLogUi("浏览器按键", "打开窗口失败: " e.Message, RMT_LV_WARN)
             this._CloseWindow()
             throw
         }

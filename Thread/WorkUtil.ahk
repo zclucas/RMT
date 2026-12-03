@@ -259,8 +259,9 @@
                         throw Error("Unexpected Worker packet")
                 }
             }
-        } catch {
+        } catch as e {
             ; 主进程用进程句柄检测死亡并回收该任务。
+            try RMTLogSys(RMT_LV_WARN, "Worker", "Worker 主循环异常退出: " e.Message)
             ExitApp(1)
         } finally Critical(previousCritical)
     }
@@ -315,7 +316,8 @@
                 throw Error("Unknown Worker task opcode")
             }
             result := (task.stopped || item.Killed) ? "3" : "0"
-        } catch {
+        } catch as e {
+            try RMTLogSys(RMT_LV_ERROR, "Worker", "执行任务异常 id=" task.id ": " e.Message)
             GraphPoolLog("Worker任务失败", Format("id={1}", task.id))
         } finally {
             previousCritical := A_IsCritical
@@ -392,8 +394,9 @@
                         if (IsSet(graphBranchesAckKey) && graphBranchesAckKey == key)
                             graphBranchesAckReceived := true
                 }
-            } catch {
+            } catch as e {
                 ; 数据帧无法应用时退出，让主进程重建并重新同步完整快照。
+                try RMTLogSys(RMT_LV_WARN, "Worker", "应用数据帧失败: " e.Message)
                 if (opcode == "SN" || opcode == "SA" || opcode == "DA")
                     ExitApp(1)
             }

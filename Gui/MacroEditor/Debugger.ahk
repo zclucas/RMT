@@ -47,8 +47,9 @@
             cleanText := CmdStripCurPos(CmdStripDebug(text))
             if (SubStr(cleanText, 1, 2) != "🚫" && SubStr(cleanText, 1, 1) != "⎖")
                 this.MacroTreeViewCon.SetCurrentPos(itemID, true)
-        } catch {
+        } catch as e {
             ; 忽略
+            try RMTLogDiag("调试", "标记当前位置失败: " e.Message)
         }
         this.CurrentItemID := itemID
     }
@@ -266,7 +267,8 @@
             if (!first)                                 ; 空分支体 → 立即结算（解 G4）
                 return this.CompleteTopFrame()
             this._Goto(first)
-        } catch {
+        } catch as e {
+            try RMTLogUi("调试", "进入分支体失败: " e.Message, RMT_LV_WARN)
             this._ClearFlags()
             this.EndDebugRun()
         }
@@ -306,7 +308,8 @@
             if (frame.kind == "Loop")
                 return this._NextLoopIteration(frame)
             return this._ResumeAfterFrame(frame)
-        } catch {
+        } catch as e {
+            try RMTLogUi("调试", "恢复执行失败: " e.Message, RMT_LV_WARN)
             this._ClearFlags()
             this.EndDebugRun()
         }
@@ -400,7 +403,8 @@
         try {
             Data := GetMacroCMDData(frame.serial)
             return GetLoopState(MySoftData.SpecialTableItem, frame.serial, 1, Data)
-        } catch {
+        } catch as e {
+            try RMTLogDiag("调试", "求值循环条件失败: " e.Message)
             return false
         }
     }
@@ -722,8 +726,9 @@
                 this.ResetDebugState()
                 return
             }
-        } catch {
+        } catch as e {
             ; 兜底契约：异常即关钩子 + 清标志 + 退出调试（宁可退出，绝不继续不一致状态）
+            try RMTLogUi("调试", "单步执行异常，已退出调试: " e.Message, RMT_LV_WARN)
             this._ClearFlags()
             this.ResetDebugState()
             Toast.Show(GetLang("调试状态异常，已退出调试"))
@@ -758,7 +763,8 @@
                 this.EndDebugRun()
                 return
             }
-        } catch {
+        } catch as e {
+            try RMTLogUi("调试", "读取当前节点失败，已结束调试: " e.Message, RMT_LV_WARN)
             this.EndDebugRun()
             return
         }
@@ -853,8 +859,9 @@
                 text := this.MacroTreeViewCon.GetText(childID)
                 if (childID != keepItemID && text != "" && CmdIsDebug(text))
                     this.MacroTreeViewCon.Modify(childID, , CmdStripDebug(text))
-            } catch {
+            } catch as e {
                 ; 单节点异常不阻断整树遍历
+                try RMTLogDiag("调试", "清除子节点调试标记失败: " e.Message)
             }
             this._ClearDebugStartsInChildren(childID, keepItemID)
             try

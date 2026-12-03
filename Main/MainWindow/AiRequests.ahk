@@ -397,7 +397,8 @@
                 if (obj.Has("command") && Trim(String(obj["command"])) != "")
                     return String(obj["command"])
             }
-        } catch {
+        } catch as e {
+            try RMTLogDiag("AI助手", "解析命令参数失败: " e.Message)
         }
         return ""
     }
@@ -472,7 +473,8 @@
                             . JSON.stringify(change["before"], 0) " → " JSON.stringify(change["after"], 0)
                 }
             }
-        } catch {
+        } catch as e {
+            try RMTLogDiag("AI助手", "解析工具参数路径失败: " e.Message)
         }
         path := this._AiToolArgPath(argsJson)
         this._aiToolNotes[t].Push(Map("name", name, "ok", ok, "error", err, "path", path, "summary", summary))

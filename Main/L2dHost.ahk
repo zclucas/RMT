@@ -155,7 +155,8 @@ class L2dHost {
             pipe.Write(text)
             pipe.Close()
             return true
-        } catch {
+        } catch as e {
+            try RMTLogUi("L2d", "启动宿主失败: " e.Message, RMT_LV_WARN)
             return false
         }
     }

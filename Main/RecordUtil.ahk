@@ -981,7 +981,8 @@ ShowRecordBorder() {
             borderTop := cy
             borderRight := cx + cw
             borderBottom := cy + ch
-        } catch {
+        } catch as e {
+            try RMTLogDiag("录制", "读取窗口边界失败: " e.Message)
             borderLeft := 0
         }
     }

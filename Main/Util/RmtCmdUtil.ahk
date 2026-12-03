@@ -323,7 +323,8 @@ RmtCmdSpawnServer(args) {
     try {
         Run(cmd)
         return true
-    } catch {
+    } catch as e {
+        try RMTLogDiag("RMT指令", "执行命令失败: " e.Message)
         return false
     }
 }
@@ -796,7 +797,8 @@ RmtRegisterCliCommand() {
         }
         if (changed)
             RmtBroadcastEnvChange()
-    } catch {
+    } catch as e {
+        try RMTLogDiag("RMT指令", "环境变量同步失败: " e.Message)
     }
 }
 

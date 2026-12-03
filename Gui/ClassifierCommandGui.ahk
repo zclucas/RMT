@@ -444,7 +444,8 @@ class WindowControlGui extends ClassifierCommandGui {
                 part := selector["path"][-1]
                 name := part["name"] != "" ? part["name"] : part["id"]
                 summary := selector["exe"] "  /  " (name != "" ? name : part["class"])
-            } catch {
+            } catch as e {
+                try RMTLogDiag("分类指令", "解析控件选择器失败: " e.Message)
                 summary := GetLang("控件选择器无效，请重新拾取。")
             }
         }
@@ -1771,7 +1772,8 @@ class AiDecisionGui extends ClassifierCommandGui {
             }
             this._areaPreview.Show(x + coords[1], y + coords[2], coords[3] - coords[1], coords[4] - coords[2],
                 this._ApplyPreviewRange.Bind(this, field, hwnd), hwnd, field)
-        } catch {
+        } catch as e {
+            try RMTLogDiag("分类指令", "显示区域预览失败: " e.Message)
             this._areaPreview.Hide()
         }
     }

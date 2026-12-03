@@ -131,7 +131,8 @@ MacroFileMustKeep(symbol) {
     try {
         if (FileGetSize(MacroFile) == 0)
             return false
-    } catch {
+    } catch as e {
+        try RMTLogConfig("宏存储", "读取宏文件大小失败，按保留处理: " e.Message)
         return true
     }
     t := TomlUtil_Read(MacroFile)
@@ -144,7 +145,8 @@ MacroFileMustKeep(symbol) {
     sec := "UserSettings"
     try {
         kv := CfgSection(MacroFile, sec)
-    } catch {
+    } catch as e {
+        try RMTLogConfig("宏存储", "读取旧扁平数据段失败，按保留处理: " e.Message)
         return true
     }
     if (kv.Has(symbol "ModeArr") || kv.Has(symbol "FoldInfo") || kv.Has(symbol "MacroArr1")) {

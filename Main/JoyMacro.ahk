@@ -471,8 +471,9 @@ class JoyMacro {
         try {
             GI_EnsureWrapper()   ; 幂等懒加载 GameInput wrapper；触发首次读取即自初始化
             states := GI_CollectStates()
-        } catch {
+        } catch as e {
             ; GameInput 不可用时直接使用下面的 XInput 回退。
+            try RMTLogDiag("手柄", "GameInput 读取失败，回退 XInput: " e.Message)
         }
         if (states.Length == 0) {
             ; 部分 XInput 手柄不会产生 GameInput reading（日志表现为

@@ -1278,8 +1278,9 @@ class BrowserGui extends CommentGui {
                 this._pickerWindow := 0
             } else if (state != "pending")
                 this._FinishPicker()
-        } catch {
+        } catch as e {
             ; 浏览器切页、加载时重新注入，保留全局确认和取消热键。
+            try RMTLogDiag("浏览器", "轮询取点状态失败: " e.Message)
             this._StopPickerPage()
             this._pickerWindow := 0
         }

@@ -232,7 +232,8 @@ RMTC_IsEncryptedFile(file) {
         f.RawRead(head, 4)
         f.Close()
         return (StrGet(head, 4, "cp0") == "RMTC")
-    } catch {
+    } catch as e {
+        try RMTLogDiag("加密", "校验加密文件头失败: " e.Message)
         return false
     }
 }

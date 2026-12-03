@@ -139,7 +139,8 @@ RuntimeOs64Bit() {
 RuntimeHasSp1() {
     try {
         csd := RegRead("HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion", "CSDVersion")
-    } catch {
+    } catch as e {
+        try RMTLogDiag("自检", "读取系统 Service Pack 信息失败: " e.Message)
         return false
     }
     return InStr(csd, "Service Pack 1") ? true : false
@@ -153,8 +154,9 @@ RuntimeEnableTls12() {
     proto := 0x0A80
     try {
         DllCall("wininet\InternetSetOptionW", "Ptr", 0, "UInt", 84, "UInt*", &proto, "UInt", 4, "Int")
-    } catch {
+    } catch as e {
         ; 设置失败不阻断：真下载不了时，提示里会说明可能是 TLS 问题
+        try RMTLogDiag("自检", "启用 TLS1.2 失败: " e.Message)
     }
 }
 
@@ -192,7 +194,8 @@ Sha2PatchInstall() {
     exitCode := -1
     try {
         exitCode := RunWait(cmd, , "Hide")
-    } catch {
+    } catch as e {
+        try RMTLogDiag("自检", "运行更新安装器失败: " e.Message)
     }
     ; 0 = 成功；3010 = 成功需重启；2359302 (0x00240006) = 该更新已经装过
     ; 不拿 mum 文件做二次确认：CBS 有时要等重启才把 Package_for_KB4474419 落盘，
@@ -241,7 +244,8 @@ D3DCompilerInstall() {
     exitCode := -1
     try {
         exitCode := RunWait('*RunAs "' wusa '" "' file '" /quiet /norestart', , "Hide")
-    } catch {
+    } catch as e {
+        try RMTLogDiag("自检", "运行 wusa 安装失败: " e.Message)
     }
     ; 0 = 成功；3010 = 成功需重启；2359302 (0x00240006) = 该更新已经装过
     if (exitCode = 0 || exitCode = 3010 || exitCode = 2359302)
@@ -320,7 +324,8 @@ NetFxInstall() {
     exitCode := -1
     try {
         exitCode := RunWait(cmd, , "Hide")
-    } catch {
+    } catch as e {
+        try RMTLogDiag("自检", "运行安装器失败: " e.Message)
     }
     ; 0 = 成功；3010 = 成功需重启；1641 = 已重启；5100 = 需要重启才能完成
     if (exitCode = 0 || exitCode = 3010 || exitCode = 1641 || exitCode = 5100) {
@@ -820,8 +825,9 @@ VcRuntimeInstallRedist() {
 
         OpenCvResetEnsureCache()
         return VcRuntimeIsReady()
-    } catch {
+    } catch as e {
         ; 用户在 UAC 上点了「否」，或安装器起不来
+        try RMTLogDiag("自检", "安装 VC 运行库失败: " e.Message)
         return false
     } finally {
         try DirDelete(stage, true)
@@ -968,8 +974,9 @@ DirectXInstallFromRedist() {
         } finally pg.Close()
 
         return DirectXIsReady()
-    } catch {
+    } catch as e {
         ; 用户点了「否」或安装器起不来
+        try RMTLogDiag("自检", "安装 DirectX 失败: " e.Message)
         return false
     } finally {
         try DirDelete(stage, true)
@@ -1109,8 +1116,9 @@ IconFontStartupCheck() {
             if (IconFontRegister(cache))
                 return true
         }
-    } catch {
+    } catch as e {
         ; 目录不可写、坏字体或下载异常统一给出可操作的离线修复方式。
+        try RMTLogDiag("自检", "注册图标字体失败: " e.Message)
     } finally {
         try FileDelete(cache ".download")
     }

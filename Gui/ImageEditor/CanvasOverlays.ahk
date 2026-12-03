@@ -80,7 +80,8 @@
                 return ""
             }
             return output
-        } catch {
+        } catch as e {
+            try RMTLogDiag("图像编辑", "生成叠加图失败: " e.Message)
             try FileDelete(output)
             return ""
         } finally {

@@ -213,7 +213,8 @@ class AiSettingGui {
             this.ui.Update("TxtAiApiKey", "Password", oldHunyuan ? "" : MainSoftData.AiApiKey)
             this._FillModelCombo(oldHunyuan ? [] : AiAssist.ModelListArr(), oldHunyuan ? "" : MainSoftData.AiModel)
             this.ui.Update("CmbAiAccess", "SelectedIndex", String(MainSoftData.AiAccessMode - 1))
-        } catch {
+        } catch as e {
+            try RMTLogDiag("AI设置", "回填模型下拉失败: " e.Message)
         }
         ; 打开流程：守卫延后到 _ReleaseApplyingGuard，避免 LoadedHwnd 刷入时 SelectionChanged 误改 URL
         if (!this._applying)

@@ -701,7 +701,8 @@ WaitValidTimestamp(value) {
     try {
         DateAdd(value, 0, "Seconds")
         return true
-    } catch {
+    } catch as e {
+        try RMTLogDiag("等待", "校验日期参数失败: " e.Message)
         return false
     }
 }

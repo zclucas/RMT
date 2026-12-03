@@ -321,7 +321,8 @@ class OutputGui {
         try {
             if (IsSet(MyWorkPool) && IsObject(MyWorkPool))
                 MyWorkPool.BroadcastConfigRefresh()
-        } catch {
+        } catch as e {
+            try RMTLogDiag("输出", "保存输出数据后广播失败: " e.Message)
         }
         return CommandStr
     }

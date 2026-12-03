@@ -525,7 +525,9 @@
         ; ===== 主题/快捷键同款：先填充内容（Show 前入队，LoadedHwnd 时一次刷入）=====
         try {
             this.Init(CommandStr, ShowSaveBtn)
-        } catch {
+        } catch as e {
+            ; 初始化失败会让编辑器空白，属于要能排查的问题
+            try RMTLogUi("宏编辑器", "初始化内容失败: " e.Message, RMT_LV_WARN)
         }
         this.ui.Update("EditModeCombo", "SelectedIndex", "0")
         try this.EditModeCon._value := 1

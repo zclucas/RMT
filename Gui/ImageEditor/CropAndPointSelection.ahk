@@ -161,7 +161,8 @@
         try {
             if (!MultiPointApiReady())
                 return
-        } catch {
+        } catch as e {
+            try RMTLogDiag("图像编辑", "检查多点 API 失败: " e.Message)
             return
         }
         isSuperSeed := this.EditorMode == "super"
@@ -258,7 +259,8 @@
                 return ""
             }
             return output
-        } catch {
+        } catch as e {
+            try RMTLogDiag("图像编辑", "裁剪生成图片失败: " e.Message)
             try FileDelete(output)
             return ""
         } finally {

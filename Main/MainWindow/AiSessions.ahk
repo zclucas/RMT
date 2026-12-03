@@ -215,12 +215,14 @@
             f := FileOpen(path, "r", "UTF-8")
             raw := f.Read(maxChars + 1)
             f.Close()
-        } catch {
+        } catch as e1 {
+            try RMTLogDiag("AI会话", "以 UTF-8 读取附件失败，改用默认编码: " e1.Message)
             try {
                 f := FileOpen(path, "r")
                 raw := f.Read(maxChars + 1)
                 f.Close()
-            } catch {
+            } catch as e2 {
+                try RMTLogDiag("AI会话", "读取附件失败: " e2.Message)
                 return "`n`n[无法读取] " name " 路径: " path
             }
         }

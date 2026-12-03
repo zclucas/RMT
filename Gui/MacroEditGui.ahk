@@ -233,7 +233,8 @@ class MacroEditGui {
             XamlWin.OnLoadTheme(this.ui)
             this._SyncModeSeg(IsObject(this.EditModeCon) ? this.EditModeCon.Value : 1)
             this._SyncToolToggleDots()
-        } catch {
+        } catch as e {
+            try RMTLogDiag("宏编辑器", "窗口加载后同步状态失败: " e.Message)
         }
         this._TryReveal("theme")
     }

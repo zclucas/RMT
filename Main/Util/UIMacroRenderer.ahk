@@ -281,7 +281,8 @@ class UIMacroRenderer {
                         return ""
                     return String(options[idx + 1][1])
             }
-        } catch {
+        } catch as e {
+            try RMTLogDiag("界面宏", "取选项值失败: " e.Message)
             return ""
         }
         return ""
@@ -341,7 +342,8 @@ class UIMacroRenderer {
                     ui.Update(name, "SelectedIndex", String(idx))
                     return true
             }
-        } catch {
+        } catch as e {
+            try RMTLogDiag("界面宏", "判断单元格类型失败: " e.Message)
             return false
         }
         return false

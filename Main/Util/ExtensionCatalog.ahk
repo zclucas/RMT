@@ -151,7 +151,8 @@ class RmtExtensionCatalog {
                         item.entry.bytes := Max(0, Integer(item.req.GetResponseHeader("Content-Length")))
                     done := true
                 }
-            } catch {
+            } catch as e {
+                try RMTLogDiag("扩展", "获取扩展大小失败: " e.Message)
                 done := true
             }
             if (A_TickCount - item.started > 12000) {
@@ -183,7 +184,8 @@ class RmtExtensionCatalog {
             req.SetRequestHeader("User-Agent", "RMT-Extensions")
             req.Send()
             this.requests.Push({entry: entry, req: req, started: A_TickCount, fallback: fallback})
-        } catch {
+        } catch as e {
+            try RMTLogDiag("扩展", "发起下载请求失败: " e.Message)
             entry.sizeDone := true
         }
     }

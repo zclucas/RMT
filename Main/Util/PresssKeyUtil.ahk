@@ -22,7 +22,8 @@ NotifyHoldKeyChange(tableItem, index, key, state, source := "") {
         if (!item)
             return
         MyHoldKeyNotify.Call(tableItem.ID, item.ID, key, state, source)
-    } catch {
+    } catch as e {
+        try RMTLogDiag("按键", "长按通知回调失败: " e.Message)
     }
 }
 
@@ -177,7 +178,8 @@ HandleRepeatedKeyDown(key, tableItem, index, Action) {
     try {
         if !IsDesktopKeyPressed(key)
             return false
-    } catch {
+    } catch as e {
+        try RMTLogDiag("按键", "检测物理按键失败: " e.Message)
         return false
     }
 

@@ -254,7 +254,8 @@ class WorkPool {
                 , wd.shmTx.hMap, wd.shmRx.hMap, wd.shmHud.hMap, wd.hEvt)
             wd.hProc := child.handle
             wd.pid := child.pid
-        } catch {
+        } catch as e {
+            try RMTLogSys(RMT_LV_ERROR, "工作池", "启动 Worker 失败: " e.Message)
             this.CleanUpWorker(wd, false, true)
             throw
         } finally Critical(previousCritical)
@@ -1284,7 +1285,8 @@ class WorkPool {
                             }
                             AiInstructionBuilder.RecordError(wd.tableID,wd.itemID,erMsg,erLevel,erContext)
                             RMTErrorShow("宏执行异常: " erMsg, erLevel, erSrc, erContext)
-                        } catch {
+                        } catch as e2 {
+                            try RMTLogDiag("工作池", "解析错误帧异常: " e2.Message)
                             RMTLogSys(RMT_LV_ERROR, "Worker#" wd.idx, "ER解析失败: " args[1])
                             MyErrorMsgBoxGui.ShowGui(args[1])
                         }
@@ -1311,7 +1313,8 @@ class WorkPool {
                         ; Worker 请求主进程触发（TR_MACRO 分支指令）：args = tableID, itemID
                         TriggerMacroHandler(args[1], args[2], "宏指令")
                 }
-            } catch {
+            } catch as e {
+                try RMTLogDiag("工作池", "处理 Worker 事件失败: " e.Message)
             }
         }
     }
@@ -1327,7 +1330,8 @@ class WorkPool {
                 CommitGlobalData(request[1], request[2])
                 ok := true
             }
-        } catch {
+        } catch as e {
+            try RMTLogDiag("工作池", "提交全局数据失败: " e.Message)
             ok := false
         } finally Critical(previousCritical)
         this.PushTask(wd, MsgType.EVENT, 0, EncodeBatch(EncodeCommand("VR", requestID, ok)))

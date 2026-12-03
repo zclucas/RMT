@@ -583,8 +583,9 @@ class UIMacroDesignerGui {
         this._loading := true
         try {
             this._SyncPropsCore()
-        } catch {
+        } catch as e {
             ; 属性面板刷新失败（控件未就绪等）不得影响画布选中框与后续交互
+            try RMTLogDiag("界面设计器", "刷新属性面板失败: " e.Message)
         } finally {
             this._loading := false
         }
@@ -1491,7 +1492,8 @@ class UIMacroDesignerGui {
                 }
             }
             UIMacroRenderer.SetValue(this.ui, ctrl.id, "ComboBox", val, spec)
-        } catch {
+        } catch as e {
+            try RMTLogDiag("界面设计器", "回填控件值失败: " e.Message)
         }
         this._loading := false
     }
@@ -1866,7 +1868,8 @@ class UIMacroDesignerGui {
                 for e in batch
                     this.ui.Update(e.ControlName, e.PropertyName, e.Value)
             }
-        } catch {
+        } catch as e2 {
+            try RMTLogDiag("界面设计器", "批量刷新控件失败: " e2.Message)
         } finally {
             this._loading := wasLoading
         }
@@ -2099,7 +2102,8 @@ class UIMacroDesignerGui {
             ; 页码按钮的显隐也要刷：_Rebuild 走原地重灌时不会执行到函数尾部
             this._ReloadPageCombo()
             return true
-        } catch {
+        } catch as e {
+            try RMTLogUi("界面设计器", "加载页面失败: " e.Message, RMT_LV_WARN)
             return false
         }
     }
@@ -2122,7 +2126,8 @@ class UIMacroDesignerGui {
                     spec := UIMacroStepBinding.SpecOfData(b.kind, b.field)
                 else
                     spec := UIMacroStepBinding.SpecOfBindingDeep(this._tableItem, b)
-            } catch {
+            } catch as e {
+                try RMTLogDiag("界面设计器", "解析绑定规格失败: " e.Message)
             }
             if (!IsObject(spec))
                 continue

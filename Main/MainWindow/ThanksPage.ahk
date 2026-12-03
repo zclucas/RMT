@@ -84,7 +84,8 @@
         try {
             this.ui.Update("ThankSponsorHost", "AddXamlItem", card)
             this.ui.Update("ThankSponsorHost", "Visibility", "Visible")
-        } catch {
+        } catch as e {
+            try RMTLogDiag("支持页", "渲染赞助卡片失败: " e.Message)
             while (this._linkQueue.Length > queued)
                 this._linkQueue.Pop()
             return

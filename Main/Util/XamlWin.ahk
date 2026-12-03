@@ -174,7 +174,8 @@ class XamlWin {
             cloaked := 0
             hr := DllCall("dwmapi\DwmGetWindowAttribute", "Ptr", hwnd, "UInt", 14, "Int*", &cloaked, "UInt", 4, "Int")
             return hr = 0 && cloaked
-        } catch {
+        } catch as e {
+            try RMTLogDiag("窗口", "读取 DWM 隐藏状态失败: " e.Message)
             return false
         }
     }
@@ -344,7 +345,8 @@ class XamlWin {
             if (IsSet(MainSoftData) && IsObject(MainSoftData) && MainSoftData.HasProp("Theme") && MainSoftData.Theme != "")
                 themeName := MainSoftData.Theme
             ApplyXamlTheme(ui, themeName)
-        } catch {
+        } catch as e {
+            try RMTLogUi("窗口", "应用主题失败: " e.Message)
         }
     }
 
@@ -435,7 +437,9 @@ class XamlWin {
             try {
                 if (HasMethod(fill, "Call"))
                     fill.Call()
-            } catch {
+            } catch as e {
+                ; 填充回调失败会让窗口内容空白，属于要能排查的问题
+                try RMTLogUi("窗口", "Open 填充回调失败: " e.Message, RMT_LV_WARN)
             }
         }
         ; 只有提示/确认这种短弹窗打 _holdZOrder。界面浮窗同样不进任务栏，不能拿来锁整叠窗口。
@@ -515,7 +519,8 @@ class XamlWin {
             try {
                 if (HasMethod(fill, "Call"))
                     fill.Call()
-            } catch {
+            } catch as e {
+                try RMTLogUi("窗口", "Create 填充回调失败: " e.Message, RMT_LV_WARN)
             }
         }
         xaml := ui.HasProp("xaml") ? ui.xaml : ""

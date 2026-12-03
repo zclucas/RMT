@@ -393,7 +393,8 @@ RMTGetDataErrHandle(cmdStr) {
         return { mode: Data.ErrMode
             , retryCount: Data.HasOwnProp("ErrRetryCount") ? Data.ErrRetryCount : 3
             , retryInterval: Data.HasOwnProp("ErrRetryInterval") ? Data.ErrRetryInterval : 500 }
-    } catch {
+    } catch as e {
+        try RMTLogDiag("宏", "解析错误重试配置失败: " e.Message)
         return ""
     }
 }
@@ -2121,7 +2122,8 @@ ApplyBootStartRegistry(enable) {
         cmd .= " -admin"
     try {
         RegWrite(cmd, "REG_SZ", regPath, "RMT")
-    } catch {
+    } catch as e {
+        try RMTLogUi("开机自启", "写入注册表失败: " e.Message, RMT_LV_WARN)
         return false
     }
     return IsBootStart()
@@ -2593,7 +2595,8 @@ IsCheckKeyPressed(key, stateMode, axisCmp := 2, isJoy := false) {
         if (stateMode != "")
             return !!GetKeyState(key, stateMode)
         return IsDesktopKeyPressed(key)
-    } catch {
+    } catch as e {
+        try RMTLogDiag("宏", "读取按键状态失败: " e.Message)
         return false
     }
 }

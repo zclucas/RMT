@@ -378,7 +378,8 @@ class ShareCenterGui {
             ShareCenterGui._index := topics
             ShareCenterGui._indexStamp := obj.Has("time") ? String(obj["time"]) : ""
             return true
-        } catch {
+        } catch as e {
+            try RMTLogDiag("分享中心", "解析索引文件失败: " e.Message)
             return false
         }
     }
@@ -406,8 +407,9 @@ class ShareCenterGui {
             f := FileOpen(path, "w", "UTF-8")
             f.Write(json)
             f.Close()
-        } catch {
+        } catch as e {
             ; 缓存写失败不影响功能
+            try RMTLogDiag("分享中心", "写缓存失败: " e.Message)
         }
     }
 
@@ -756,8 +758,9 @@ class ShareCenterGui {
                 m["time"] := r.Has("time") ? String(r["time"]) : ""
                 ShareCenterGui._installed[String(tid)] := m
             }
-        } catch {
+        } catch as e {
             ; 记录文件损坏：当成没装过，不影响其它功能
+            try RMTLogDiag("分享中心", "读取已安装记录失败: " e.Message)
         }
     }
 
@@ -780,8 +783,9 @@ class ShareCenterGui {
             f := FileOpen(path, "w", "UTF-8")
             f.Write('{"v":1,"items":{' parts '}}')
             f.Close()
-        } catch {
+        } catch as e {
             ; 写失败不影响功能
+            try RMTLogDiag("分享中心", "写已安装记录失败: " e.Message)
         }
     }
 
@@ -954,7 +958,8 @@ class ShareCenterGui {
             cooked := posts[i].Has("cooked") ? posts[i]["cooked"] : ""
             try {
                 return this._ExtractShareMeta(cooked)
-            } catch {
+            } catch as e {
+                try RMTLogDiag("分享中心", "解析帖子元信息失败: " e.Message)
             }
             i--
         }
