@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <a href="DISCLAIMER.md">📜 免责声明</a> | <a href="LICENSE">🧾 开源许可证</a><br>
+  <a href="DISCLAIMER.md">📜 免责声明</a> | <a href="LICENSE">🧾 开源许可证</a> | <a href="PRIVACY.md">🔒 隐私政策</a><br>
   <b>简体中文</b> |
   <a href="Docs/README.zh-TW.md">繁體中文</a> |
   <a href="Docs/README.en.md">English</a> |
