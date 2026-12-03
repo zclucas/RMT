@@ -358,9 +358,27 @@ class MainWin {
             bd.Apply({SnapsToDevicePixels: "True", UseLayoutRounding: "True", ClipToBounds: "False"})
             if (this._useVirtual.Has(idx)) {
                 ; 宏/模块显示区：自适应剩余空间
+                ; 页签内容区顶部：搜索栏 + 列表。搜索栏独立一行，不参与列表虚拟化。
+                vgOuter := bd.Add("Grid").Name("TabOuter_" idx)
+                vgOuter.Rows("Auto", "Auto", "*")
+                searchBar := vgOuter.Add("Border").Name("MacroSearchBar_" idx).Grid_Row(0)
+                    .Margin("4,4,4,2").Padding("6,3,6,3")
+                    .Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}")
+                    .BorderThickness("1").CornerRadius("3")
+                searchGrid := searchBar.Add("Grid")
+                searchGrid.Cols("Auto", "*")
+                searchGrid.Add("TextBlock").Grid_Column(0).Text(Chr(0xE721)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets")
+                    .FontSize(13).Foreground("{DynamicResource TextSub}").VerticalAlignment("Center").Margin("0,0,6,0")
+                searchGrid.Add("TextBox").Name("MacroSearch_" idx).Grid_Column(1)
+                    .Style("{StaticResource RmtSingleLineTextBox}").Height(26).MinHeight(26)
+                    .ToolTip(GetLang("按备注、触发键或指令内容筛选；Esc 清空"))
+                ; 命中提示与空状态：搜索时才显示，避免平时占位。
+                vgOuter.Add("TextBlock").Name("MacroSearchInfo_" idx).Grid_Row(1)
+                    .Margin("6,0,6,4").FontSize(11).Foreground("{DynamicResource TextSub}")
+                    .Visibility("Collapsed").HorizontalAlignment("Left")
                 ; Epic5 虚拟列表：ListBox + DataTemplate + VirtualizingStackPanel(Recycling)，
                 ; 行模板注入 Window.Resources，由 _vl.Init 一次 VL_INIT 填充
-                vg := bd.Add("Grid").Name("TabGrid_" idx)
+                vg := vgOuter.Add("Grid").Name("TabGrid_" idx).Grid_Row(2)
                 vg.Cols("*", "Auto")
                 ; UseLayoutRounding=False：整棵列表关闭布局取整，改由各卡片 SnapsToDevicePixels 画边。
                 ; 取整会让行 Margin(2)/24px 控件在 125% DPI 下按累计偏移不同而 ±1px（展开/折叠/拖拽后
@@ -644,12 +662,16 @@ class MainWin {
             ; 这两个控件不属于侧栏，页签骨架里一直在：扩展开关与拖拽遮罩
             this.ui.OnEvent("BtnAiPanel_" t, "Click", ObjBindMethod(this, "OnToggleAiPanel"))
             this.ui.OnEvent("AiDragShield_" t, "PreviewMouseLeftButtonUp", ObjBindMethod(this, "OnAiSplitEnd"))
+            ; 宏列表筛选框：输入即筛，Esc 由 KeyDown 单独处理
+            this.ui.OnEvent("MacroSearch_" t, "TextChanged", ObjBindMethod(this, "OnMacroSearchChanged", t))
+            this.ui.OnEvent("MacroSearch_" t, "PreviewKeyDown:Escape", ObjBindMethod(this, "OnMacroSearchClear", t))
             ; 侧栏内的控件只有建出来的页签才有，绑定跟着建（见 _EnsureAiPanel）
             if (this._aiPanels.Has(t))
                 this._BindAiPanel(t)
         }
         this.ui.OnEvent("BtnKill", "Click", OnKillAllMacro)
-        this.ui.OnEvent("BtnReload", "Click", MenuReload)
+        ; 未保存的改动用 BtnReload（会被置灰）；拦住误触并说明原因，而不是直接重启。
+        this.ui.OnEvent("BtnReload", "Click", ObjBindMethod(this, "_OnReloadClick"))
         this.ui.OnEvent("BtnReloadReady", "Click", MenuReload)
         this.ui.OnEvent("BtnHelp", "Click", (*) => OnOpenRmtDoc())
         this.ui.OnEvent("BtnSave", "Click", OnSaveSetting)
@@ -826,7 +848,20 @@ class MainWin {
     }
 
     OnCloseClick(state, ctrl, event) {
-        ; 主窗口关闭 = 隐藏（应用继续托盘运行），不真正销毁窗口，托盘可恢复。
+        ; 关闭 = 隐藏到托盘，不销毁窗口。有未应用的设置时先问一句，
+        ; 否则用户以为改动静默生效、或以为已经退出程序。
+        if (this.HasOwnProp("_settingDirty") && IsObject(this._settingDirty) && this._settingDirty.Count > 0) {
+            pending := this._settingDirty.Count
+            choice := RmtDialog.Choose(
+                Format(GetLang("还有 {1} 项设置未应用，关闭窗口后仍会保留。"), pending)
+                , GetLang("关闭到托盘")
+                , [GetLang("应用并保存后关闭"), GetLang("最小化到托盘"), GetLang("取消")]
+                , this.ui.wpfHwnd, 0, 2)
+            if (choice == 0 || choice == 3)
+                return
+            if (choice == 1)
+                try OnSaveSetting()
+        }
         ; 先藏窗再做清理：_AiPersistAllTabs 每个页签都要整库读 + 整库写，历史多时是几百毫秒级，
         ; 放在 WinHide 之前就等于让窗口挂在那儿等。
         try WinHide(this.ui.wpfHwnd)
@@ -834,7 +869,12 @@ class MainWin {
         this._AiPersistAllTabs()
         this.HideSideDebugTools()
         OnGuiClose()
-    }
+        ; 首次关闭给一次托盘气泡，之后不再打扰（记在配置里）。
+        if (!MainSoftData.HasProp("TrayTipShown") || !MainSoftData.TrayTipShown) {
+            try TrayTip(GetLang("已最小化到托盘"), GetLang("双击托盘图标可恢复窗口。"), 1)
+            try MainSoftData.TrayTipShown := true
+            try CfgWrite("1", SettingFile, SettingSection, "TrayTipShown")
+        }    }
 
     OnMinimizeClick(state, ctrl, event) {
         try this.ui.Update("Window", "WindowState", "Minimized")
@@ -990,6 +1030,7 @@ class MainWin {
 #Include MainWindow\AiRequests.ahk
 #Include MainWindow\AiSessions.ahk
 #Include MainWindow\MacroListLayout.ahk
+#Include MainWindow\MacroSearch.ahk
 #Include MainWindow\MacroListRows.ahk
 #Include MainWindow\MacroListTemplates.ahk
 #Include MainWindow\ToolsPage.ahk

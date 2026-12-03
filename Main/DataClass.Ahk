@@ -175,6 +175,7 @@ class MainConfig {
         this.Theme := "RMT_Light"       ; XAML 界面主题名称
         this.ShowSplitLine := false     ; 表格是否显示分割线
         this.IsModalSubGui := true      ; 子窗口是否模态（阻止主窗口操作）
+        this.TrayTipShown := false      ; 关闭到托盘的提示是否已显示过（只提示首次）
 
         ; ========== Tab 页签 ==========
         ; 表集合动态化：表定义（ID/Symbol/Name/Order）存于 MySoftData.TableInfo + 配置文件 [Tables] 段，

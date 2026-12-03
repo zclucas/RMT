@@ -760,9 +760,15 @@
 
         ; ---------- 组装：左侧导航 + 右侧页面 ----------
         navDefs := [["behavior", "&#xE713;", "系统"], ["macro", "&#xE768;", "宏"], ["record", "&#xE7C8;", "指令录制"], ["trigger", "&#xE7F4;", "界面"], ["hotkey", "&#xEDA7;", "快捷键"], ["appearance", "&#xE790;", "主题"], ["extensions", "&#xEA86;", "扩展"], ["diagnostic", "&#xE81C;", "日志"]]
+        ; 脏状态现在按「项」记录（控件名 → 页），页签是否带星号需反查该页有没有被改过。
+        dirtyPages := Map()
+        if (this.HasOwnProp("_settingDirty") && IsObject(this._settingDirty)) {
+            for _, pid in this._settingDirty
+                dirtyPages[pid] := true
+        }
         navAll := ""
         for ni, nd in navDefs
-            navAll .= navItem(nd[1], nd[2], GetLang(nd[3]) (this._settingDirty.Has(nd[1]) ? " *" : ""), ni == 1)
+            navAll .= navItem(nd[1], nd[2], GetLang(nd[3]) (dirtyPages.Has(nd[1]) ? " *" : ""), ni == 1)
         pagesAll := behaviorPage . macroPage . recordPage . triggerPage . hotkeyPage . themePage . extensionPage . logPage
         ; 左侧导航底部「还原本页」：把当前设置页的字段恢复默认值。
         ; 搜索时隐藏（那时所有页混在一起，没有「当前页」的概念）。

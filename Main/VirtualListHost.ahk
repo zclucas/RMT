@@ -64,9 +64,11 @@ class VirtualListHost {
         }
     }
 
-    Init(t, tableItem, refreshFonts := "") {
+    ; filter：可选筛选串。非空时只保留命中行；模块头保留（保证分组不散），
+    ; 但空模块不带行、不显示，避免搜索结果里挂一堆空分组。
+    Init(t, tableItem, refreshFonts := "", filter := "") {
         this.EnsureEvents(t)
-        this._ui.Update("FoldList_" t, "VL_INIT", this._BuildRecords(t, tableItem))
+        this._ui.Update("FoldList_" t, "VL_INIT", this._BuildRecords(t, tableItem, filter))
         ; 只在本窗第一次 VL 填充时刷字号。每个页签首切都 ApplyFonts 会整窗重测，切页偶发抖动
         doFonts := refreshFonts == "" ? !this._vlFonts.Has(0) : refreshFonts
         if (doFonts) {
@@ -138,8 +140,11 @@ class VirtualListHost {
     }
 
     ; ============ VL_INIT 数据构建 ============
-    _BuildRecords(t, tableItem) {
+    _BuildRecords(t, tableItem, filter := "") {
         NormalizeFoldItemOrder(tableItem)   ; 修复历史「新增模块插错位」导致的行号乱序（按模块稳定归位）
+        q := Trim(String(filter))
+        isSearch := (q != "")
+        ql := StrLower(q)
         isMacro := CheckIsMacroTable(t)
         isNormal := CheckIsNormalTable(t)
         isTriggerStr := CheckIsStringMacroTable(t)
@@ -158,22 +163,15 @@ class VirtualListHost {
             . RS
         showTKRow := (isMenu || isUI) ? "1" : "0"
         for f, fold in tableItem.Folds {
-            records .= "F" t "_" f
-                . US . this._Esc(fold.Remark)
-                . US . this._Esc(fold.FrontInfo)
-                . US . (fold.ForbidState ? "1" : "0")
-                . US . (fold.TKType - 1)
-                . US . this._Esc(fold.TK)
-                . US . (fold.FoldState ? "1" : "0")
-                . US . showTKRow
-                . US . this._Esc(FormatHotkeyDisplay(MySoftData.FormatJoyTriggerKey(fold.TK)))
-                . US . (isSubMacro ? "0" : "1")
-                . RS
+            ; 先算出本模块下命中的行，再决定要不要输出模块头。
+            hitRows := ""
             for i, item in tableItem.Items {
                 if (item.FoldID != fold.ID)
                     continue
+                if (isSearch && !this._RowMatchesFilter(tableItem, i, t, ql, fold))
+                    continue
                 configImagePath := isImageConfig ? this._ConfigImagePath(t, item) : ""
-                records .= "R" t "_" i
+                hitRows .= "R" t "_" i
                     . US . this._Esc(item.Remark)
                     . US . this._Esc(this._TKStr(tableItem, i, t))
                     . US . this._TKType(tableItem, i, t)
@@ -192,9 +190,41 @@ class VirtualListHost {
                     . this._GestureFields(tableItem, item)
                     . RS
             }
+            ; 搜索时空模块整块隐藏，避免结果里出现一串空分组。
+            if (isSearch && hitRows == "")
+                continue
+            records .= "F" t "_" f
+                . US . this._Esc(fold.Remark)
+                . US . this._Esc(fold.FrontInfo)
+                . US . (fold.ForbidState ? "1" : "0")
+                . US . (fold.TKType - 1)
+                . US . this._Esc(fold.TK)
+                . US . (fold.FoldState ? "1" : "0")
+                . US . showTKRow
+                . US . this._Esc(FormatHotkeyDisplay(MySoftData.FormatJoyTriggerKey(fold.TK)))
+                . US . (isSubMacro ? "0" : "1")
+                . RS
+            records .= hitRows
         }
         records .= "A" t "_0" . RS
         return records
+    }
+
+    ; 行筛选：备注、触发键、指令内容三处任一命中即可。
+    ; 只在搜索时逐行扫描；平时零开销。
+    _RowMatchesFilter(tableItem, i, t, ql, fold) {
+        item := tableItem.Items[i]
+        if (InStr(StrLower(item.Remark), ql))
+            return true
+        tkStr := this._TKStr(tableItem, i, t)
+        if (InStr(StrLower(tkStr), ql))
+            return true
+        if (InStr(StrLower(this._Esc(item.Macro)), ql))
+            return true
+        ; 模块名也参与匹配，方便「搜一个模块把整组带出来」。
+        if (IsObject(fold) && InStr(StrLower(fold.Remark), ql))
+            return true
+        return false
     }
 
     _TKStr(tableItem, i, t) {
