@@ -302,13 +302,13 @@ ExtractFlatJsonVars(body) {
         throw Error(NetworkCode.BAD_REQUEST, , "JSON body 解析失败: " e.Message)
     }
     if (!IsObject(obj)) {
-        RMTLogSysInfo("网络触发", "JSON body 顶层不是对象，已忽略全部键")
+        RMTLogNetwork("网络触发", "JSON body 顶层不是对象，已忽略全部键")
         return result
     }
     for k, v in (Type(obj) = "Map" ? obj : obj.OwnProps()) {
         vt := Type(v)
         if (vt = "Object" || vt = "Map" || vt = "Array") {
-            RMTLogSysInfo("网络触发", "忽略嵌套键: " k)
+            RMTLogNetwork("网络触发", "忽略嵌套键: " k)
             continue
         }
         result[String(k)] := String(v)

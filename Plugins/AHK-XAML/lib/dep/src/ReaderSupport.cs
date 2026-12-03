@@ -73,8 +73,7 @@ public partial class AhkWpfEngine
         }
         catch (Exception ex)
         {
-            System.IO.File.AppendAllText(System.IO.Path.Combine(GetLogDir(), "ahk_editor_debug.log"), 
-                "HideReaderToolbar Exception: " + ex.ToString() + "\n");
+            LogLine("warn", "Engine:Reader", "HideReaderToolbar Exception: " + ex.ToString());
         }
     }
 
@@ -130,8 +129,7 @@ public partial class AhkWpfEngine
             reader.Resources.MergedDictionaries.Add(resDict);
         }
         catch (Exception ex) {
-            System.IO.File.AppendAllText(System.IO.Path.Combine(GetLogDir(), "ahk_editor_debug.log"), 
-                "StyleReaderVisuals XAML Parse Exception: " + ex.ToString() + "\n");
+            LogLine("warn", "Engine:Reader", "StyleReaderVisuals XAML Parse Exception: " + ex.ToString());
         }
 
         // 2. Explicitly walk the visual tree and force property overrides for maximum robustness
@@ -140,8 +138,7 @@ public partial class AhkWpfEngine
             StyleVisualTreeRecursive(reader, theme, win);
         }
         catch (Exception ex) {
-            System.IO.File.AppendAllText(System.IO.Path.Combine(GetLogDir(), "ahk_editor_debug.log"), 
-                "StyleReaderVisuals VisualTree Walk Exception: " + ex.ToString() + "\n");
+            LogLine("warn", "Engine:Reader", "StyleReaderVisuals VisualTree Walk Exception: " + ex.ToString());
         }
     }
 

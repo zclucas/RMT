@@ -74,7 +74,7 @@
             pageId := "trigger"
         else if (RegExMatch(ctrl, "i)^(ShowBorder|HoldMuti|AutoLoosenCon|BackgroundTog|BackgroundWin|KeyboardTog|MouseTog|MouseTrail|JoyTog|JoyInterval)") )
             pageId := "record"
-        else if (RegExMatch(ctrl, "i)^(LogLevel_|ChkLog|ChkCMD|CmdTip|Val_)") )
+        else if (RegExMatch(ctrl, "i)^(LogChannel_|LogDir|ChkLog|ChkCMD|CmdTip|Val_)") )
             pageId := (InStr(ctrl, "Val_") = 1) ? "hotkey" : "diagnostic"
         else if (RegExMatch(ctrl, "i)^Ai") || ctrl == "ThemePresetCon")
             pageId := ctrl == "ThemePresetCon" ? "appearance" : "extensions"
@@ -217,7 +217,8 @@
             {id: "hk2", fields: [{key: "VoiceInputHotkey", def: "", ctrl: "Val_VoiceInputHotkey", kind: "hk"}, {key: "ToolTextFilterHotKey", def: "", ctrl: "Val_ToolTextFilterHotKey", kind: "hk"}, {key: "ScreenShotHotKey", def: "", ctrl: "Val_ScreenShotHotKey", kind: "hk"}, {key: "FreePasteHotKey", def: "", ctrl: "Val_FreePasteHotKey", kind: "hk"}, {key: "L2dMascotHotkey", def: "", ctrl: "Val_L2dMascotHotkey", kind: "hk"}]},
             {id: "hk3", fields: [{key: "DebugRunHotkey", def: "f5", ctrl: "Val_DebugRunHotkey", kind: "hk"}, {key: "DebugStepOverHotkey", def: "f10", ctrl: "Val_DebugStepOverHotkey", kind: "hk"}, {key: "DebugStepHotkey", def: "f11", ctrl: "Val_DebugStepHotkey", kind: "hk"}, {key: "DebugStepOutHotkey", def: "+f11", ctrl: "Val_DebugStepOutHotkey", kind: "hk"}, {key: "DebugRunToCursorHotkey", def: "^f10", ctrl: "Val_DebugRunToCursorHotkey", kind: "hk"}, {key: "DebugToggleSkipHotkey", def: "^/", ctrl: "Val_DebugToggleSkipHotkey", kind: "hk"}, {key: "DebugRunAllHotkey", def: "^f5", ctrl: "Val_DebugRunAllHotkey", kind: "hk"}]},
             {id: "cmdTip", fields: [{key: "CMDShowKeys", def: true, ctrl: "CmdTipShowKeysCon", kind: "chk"}, {key: "CMDWidth", defFn: "cmdW", ctrl: "CmdTipWidthCon", kind: "sld", val: "CmdTipWidthVal"}, {key: "CMDHeight", def: 420, ctrl: "CmdTipHeightCon", kind: "sld", val: "CmdTipHeightVal"}, {key: "CMDPosX", defFn: "cmdX", ctrl: "CmdTipPosXCon", kind: "num"}, {key: "CMDPosY", def: GetDefaultCMDTipY(), ctrl: "CmdTipPosYCon", kind: "num"}, {key: "CMDTransparency", def: 50, ctrl: "CmdTipAlphaCon", kind: "sld", val: "CmdTipAlphaVal"}]},
-            {id: "logErr", fields: [{key: "CMDLogToFile", def: false, ctrl: "CmdTipLogFileCon", kind: "chk"}, {key: "CMDLogPinned", def: true, ctrl: "CmdTipLogPinnedCon", kind: "chk"}, {key: "SysLogMinLevel", def: "warn,error", ctrl: "LogLevel_warn", kind: "logLevel"}, {key: "LogWarnBubble", def: true, ctrl: "ChkLogWarnBubble", kind: "chk"}, {key: "LogErrorBadge", def: true, ctrl: "ChkLogErrorBadge", kind: "chk"}, {key: "CMDLogFilePath", def: "", ctrl: "CmdTipLogPathCon", kind: "txt"}, {key: "CMDLogAutoClear", def: 2, ctrl: "CmdTipAutoClearCon", kind: "cmb0"}]},
+            ; 日志页只有一张卡：通道级别、提示方式、目录都在这里，「还原本页」一起恢复。
+            {id: "logChannels", fields: [{key: "LogChannelLevels", def: "system=warn,error;macro=info,warn,error", ctrl: "LogChannel_system", kind: "logChannels"}, {key: "LogWarnMode", def: 1, ctrl: "LogWarnMode_1", kind: "cmb0"}, {key: "LogErrorMode", def: 2, ctrl: "LogErrorMode_2", kind: "cmb0"}, {key: "LogDir", def: "", ctrl: "LogDirCon", kind: "txt"}]},
             {id: "wheel", fields: [{key: "FixedMenuWheel", def: false, ctrl: "WheelFixedPosCon", kind: "chk"}, {key: "MenuWheelShowTooltip", def: false, ctrl: "WheelShowTooltipCon", kind: "chk"}, {key: "MenuWheelSelectMode", def: 2, ctrl: "WheelSelectModeCon", kind: "cmb"}, {key: "MenuWheelScale", def: 100, ctrl: "WheelScaleCon", kind: "sld", val: "WheelScaleVal"}]},
             {id: "countdown", fields: [{key: "CountDownStyle", def: 2, ctrl: "CountDownStyleCon", kind: "cmb"}, {key: "CountDownPadZero", def: true, ctrl: "CountDownPadCon", kind: "chk"}, {key: "CountDownAlpha", def: 70, ctrl: "CountDownAlphaCon", kind: "sld", val: "CountDownAlphaVal"}, {key: "CountDownFontSize", def: 15, ctrl: "CountDownFontCon", kind: "sld", val: "CountDownFontVal"}]},
             {id: "l2d", fields: [{key: "ShowL2dMascot", def: false, ctrl: "ChkL2dMascot", kind: "chk", hook: "l2d"}, {key: "BGMouseCursor", def: false, ctrl: "ChkBGMouseCursor", kind: "chk"}]},
@@ -396,7 +397,13 @@
                 try this.ui.Update(f.ctrl, "SelectedIndex", Integer(def) - 1)
             case "cmb0":
                 MainSoftData.%f.key% := Integer(def)
-                try this.ui.Update(f.ctrl, "SelectedIndex", Integer(def))
+                if (f.key == "LogWarnMode" || f.key == "LogErrorMode") {
+                    ; 单选组没有 SelectedIndex，按组重新勾选
+                    prefix := f.key == "LogWarnMode" ? "LogWarnMode_" : "LogErrorMode_"
+                    for i in RMTNotifyModeNames()
+                        try this.ui.Update(prefix (i - 1), "IsChecked", (i - 1) == Integer(def) ? "True" : "False")
+                } else
+                    try this.ui.Update(f.ctrl, "SelectedIndex", Integer(def))
             case "cmbText":
                 if (f.key == "Lang") {
                     SetTimer(ObjBindMethod(this, "RefreshLanguage", def), -1)
@@ -404,10 +411,17 @@
                     MainSoftData.%f.key% := def
                     try this.ui.Update(f.ctrl, "Text", String(def))
                 }
-            case "logLevel":
-                MainSoftData.%f.key% := def
-                for level in RMTLogLevelKeys()
-                    try this.ui.Update("LogLevel_" level, "IsChecked", RMTLogLevelEnabled(level, def) ? "True" : "False")
+            case "logChannels":
+                RMTLogApplyChannelConfig(def)
+                MainSoftData.%f.key% := RMTLogChannelConfigString()
+                ; 先按新级别选中对应段，再重画明暗
+                for channelDef in RMTLogChannelDefs() {
+                    levelIdx := RMTLogLevelsChoice(RMTLogChannelSelected(channelDef.key))
+                    for i in RMTLogLevelChoices()
+                        try this.ui.Update("LogChannel_" channelDef.key "_" (i - 1), "IsChecked"
+                            , (i - 1) == levelIdx ? "True" : "False")
+                }
+                this._PaintAllLevelSegments()
             case "uiScale":
                 this._ApplySettingUiScale(def)
             case "sld":
@@ -425,7 +439,7 @@
                 try this.ui.Update(f.ctrl, "Text", String(def))
             case "txt":
                 MainSoftData.%f.key% := def
-                shown := (f.key == "CMDLogFilePath") ? CMDLogPathDisplay(def) : String(def)
+                shown := (f.key == "LogDir") ? CMDLogPathDisplay(def) : String(def)
                 try this.ui.Update(f.ctrl, "Text", shown)
             case "pwd":
                 MainSoftData.%f.key% := def
@@ -454,18 +468,17 @@
             this._RefreshJoyLtRtAsButtonText()
     }
 
-    OnSettingLogBrowse(*) {
-        start := CMDLogResolveDir(MainSoftData.CMDLogFilePath)
+    ; 选择日志目录：写入配置后立即生效（LogUtil 每次写入都按当前配置取目录）。
+    OnSettingLogDirBrowse(*) {
+        start := RMTLogResolveDir(MainSoftData.LogDir)
         if (!DirExist(start))
             start := CMDLogAppDir()
-        selected := FileSelect("D", start, GetLang("日志文件路径"))
+        selected := FileSelect("D", start, GetLang("日志目录"))
         if (selected == "")
             return
-        MainSoftData.CMDLogFilePath := CMDLogCalibrateStored(selected)
-        this.ui.Update("CmdTipLogPathCon", "Text", CMDLogPathDisplay(MainSoftData.CMDLogFilePath))
-        this.MarkSettingDirty("CmdTipLogPathCon")
-        if (IsSet(MyCMDTipGui) && IsObject(MyCMDTipGui))
-            MyCMDTipGui.ApplySettings()
+        MainSoftData.LogDir := CMDLogCalibrateStored(selected)
+        this.ui.Update("LogDirCon", "Text", CMDLogPathDisplay(MainSoftData.LogDir))
+        this.MarkSettingDirty("LogDirCon")
     }
 
     OnSettingAudioBrowse(field, *) {
@@ -849,12 +862,9 @@
 
     OnTextEdit(fieldName, state, ctrl, event) {
         global StartTipAudio, EndTipAudio, StopTipAudio
-        if (fieldName == "CMDLogFilePath") {
-            old := MainSoftData.CMDLogFilePath
-            MainSoftData.CMDLogFilePath := CMDLogStoreFromUserText(this.ui.Query(ctrl))
-            try this.ui.Update(ctrl, "Text", CMDLogPathDisplay(MainSoftData.CMDLogFilePath))
-            if (MainSoftData.CMDLogFilePath != old && IsSet(MyCMDTipGui) && IsObject(MyCMDTipGui))
-                MyCMDTipGui.ApplySettings()
+        if (fieldName == "LogDir") {
+            MainSoftData.LogDir := CMDLogStoreFromUserText(this.ui.Query(ctrl))
+            try this.ui.Update(ctrl, "Text", CMDLogPathDisplay(MainSoftData.LogDir))
             this.MarkSettingDirty(ctrl)
             return
         }
@@ -1061,10 +1071,65 @@
         return (MainSoftData.TabVisibleMap.Has(symbol)) ? MainSoftData.TabVisibleMap[symbol] : true
     }
 
-    ; 日志级别随设置保存生效。
-    OnLogLevelChanged(level, state, ctrl, event) {
-        checked := this.ui.Query(ctrl) == "True"
-        MainSoftData.SysLogMinLevel := RMTLogToggleLevel(MainSoftData.SysLogMinLevel, level, checked)
+    ; 级别按钮组（调试/信息/警告/错误/关闭）：点中的按钮最实（强调色）；
+    ; 它**右侧**的各档也点亮但更浅——那里是更严的级别，同样会被记录。
+    ; 例：选「警告」= 记录 warn + error，所以「错误」也亮；「调试/信息」不记录，保持白底。
+    ; 选「关闭」时右侧没有东西，整排全灭。
+    OnLogLevelSegmentClick(key, idx, state := "", ctrl := "", event := "") {
+        RMTLogSetChannelChoice(key, Integer(idx))
+        MainSoftData.LogChannelLevels := RMTLogChannelConfigString()
+        this._PaintLevelSegment(key, Integer(idx))
+        this.MarkSettingDirty("LogChannel_" key "_0")
+    }
+
+    ; 按选中位置给整排按钮上色
+    _PaintLevelSegment(key, levelIdx) {
+        if (!IsObject(this.ui))
+            return
+        updates := []
+        for i, _ in RMTLogLevelChoices() {
+            i := Integer(i)
+            pos := i - 1
+            name := "LogChannel_" key "_" pos
+            if (pos == levelIdx) {
+                ; 选中：强调色底 + 反白字
+                updates.Push({ControlName: name, PropertyName: "Background", Value: "{DynamicResource Accent}"})
+                updates.Push({ControlName: name, PropertyName: "BorderBrush", Value: "{DynamicResource Accent}"})
+                updates.Push({ControlName: name, PropertyName: "Foreground", Value: "{DynamicResource ActionText}"})
+            } else if (pos > levelIdx && pos < RMTLogLevelChoices().Length - 1) {
+                ; 右侧（不含「关闭」）：更严的档，同样会记录，用浅色表示
+                updates.Push({ControlName: name, PropertyName: "Background", Value: "{DynamicResource EditHoverBg}"})
+                updates.Push({ControlName: name, PropertyName: "BorderBrush", Value: "{DynamicResource Accent}"})
+                updates.Push({ControlName: name, PropertyName: "Foreground", Value: "{DynamicResource TextMain}"})
+            } else {
+                ; 左侧（更宽的档，不记录）+ 「关闭」档：白底
+                updates.Push({ControlName: name, PropertyName: "Background", Value: "{DynamicResource InputBg}"})
+                updates.Push({ControlName: name, PropertyName: "BorderBrush", Value: "{DynamicResource ControlBorder}"})
+                updates.Push({ControlName: name, PropertyName: "Foreground", Value: "{DynamicResource TextSub}"})
+            }
+        }
+        try this.ui.BatchUpdate(updates)
+    }
+
+    ; 重画所有通道的按钮组（初始化、还原默认值时用）
+    _PaintAllLevelSegments() {
+        for def in RMTLogChannelDefs()
+            this._PaintLevelSegment(def.key, RMTLogLevelsChoice(RMTLogChannelSelected(def.key)))
+    }
+
+    ; 提示方式单选：直接写字段，随「应用并保存」持久化。
+    OnLogNotifyModeClick(field, idx, state := "", ctrl := "", event := "") {
+        MainSoftData.%field% := Integer(idx)
+        this.MarkSettingDirty(field "_0")
+    }
+
+    ; 日志通道级别：立即写入 LogUtil 的通道表，随「应用并保存」持久化。
+    OnLogChannelChanged(key, state, ctrl, event) {
+        idx := this.ui.Query(ctrl ">SelectedIndex")
+        if (!IsNumber(idx))
+            return
+        RMTLogSetChannelChoice(key, Integer(idx))
+        MainSoftData.LogChannelLevels := RMTLogChannelConfigString()
         this.MarkSettingDirty(ctrl)
     }
 

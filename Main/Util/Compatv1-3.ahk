@@ -447,7 +447,7 @@ Compat13_Settings(sections) {
         supported[key] := true
     for key in ["SharedCopy", "GeneralContextMenu", "BranchContextMenu", "RemarkAutoType", "CMDWidth", "CMDHeight", "CMDPosX", "CMDPosY"]
         supported[key] := true
-    for key in ["CMDTransparency", "CMDFontSize", "CMDLogToFile", "CMDLogFilePath", "CMDLogAutoClear", "VarListenTop", "VarListenWidth", "VarListenHeight"]
+    for key in ["CMDTransparency", "CMDFontSize", "CMDLogFilePath", "VarListenTop", "VarListenWidth", "VarListenHeight"]
         supported[key] := true
     sec := IniImport_Section()
     if (sections.Has(sec)) {

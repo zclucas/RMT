@@ -140,15 +140,30 @@ class ErrorMsgBoxGui {
     }
 
     OnCopyBtnClick(state, ctrl, event) {
+        ; 优先取界面上的文本框内容；取不到就退回内存里的错误正文，
+        ; 保证「复制」永远有东西可复制（否则静默失败，用户无从判断）。
+        txt := ""
         if (IsObject(this.ui)) {
-            try {
-                txt := this.ui.Query("TextCon")
-                if (txt != "") {
-                    A_Clipboard := txt
-                    Toast.Success(GetLang("已复制"))
-                }
-            }
+            try txt := this.ui.Query("TextCon>Text")
         }
+        ; Query 也可能返回控件对象而不是文本，统一转成字符串再判断
+        try txt := String(txt)
+        catch
+            txt := ""
+        if (Trim(txt) == "") {
+            try txt := String(this.GetErrorText())
+            catch
+                txt := ""
+        }
+        if (Trim(txt) == "") {
+            Toast.Warning(GetLang("没有可复制的内容"))
+            return
+        }
+        A_Clipboard := txt
+        if (A_Clipboard == txt)
+            Toast.Success(GetLang("已复制"))
+        else
+            Toast.Error(GetLang("复制失败"))
     }
 
     ; 把这段报错原样带进反馈窗口，用户只需补复现步骤就能发帖

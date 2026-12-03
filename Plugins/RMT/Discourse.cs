@@ -393,19 +393,27 @@ namespace RMT
             }
         }
 
-        /// <summary>诊断日志：写 Log\Discourse.log（相对 RMT.dll 所在目录往上两级）。</summary>
+        /// <summary>
+        /// 诊断日志：写 RMT 的统一日志 <RMT_LOG_DIR>\system.log，行格式与 AHK 侧一致：
+        /// [来源] [pid] [时间戳] [级别] 消息。日志目录由 RMT_LOG_DIR 给出。
+        /// </summary>
         private static void Dbg(string msg)
         {
             try
             {
-                string dll = System.Reflection.Assembly.GetExecutingAssembly().Location;
-                string root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(dll), @"..\.."));
-                string dir = Path.Combine(root, "Log");
+                string logRoot = System.Environment.GetEnvironmentVariable("RMT_LOG_DIR");
+                if (string.IsNullOrEmpty(logRoot))
+                {
+                    string dllPath = System.Reflection.Assembly.GetExecutingAssembly().Location;
+                    logRoot = Path.Combine(Path.GetFullPath(Path.Combine(Path.GetDirectoryName(dllPath), @"..\..")), "Log");
+                }
+                string dir = logRoot;
                 if (!Directory.Exists(dir))
                     Directory.CreateDirectory(dir);
-                File.AppendAllText(Path.Combine(dir, "Discourse.log"),
-                    DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff") + " " + msg + Environment.NewLine,
-                    new UTF8Encoding(false));
+                string line = "[Discourse.dll] [" + System.Diagnostics.Process.GetCurrentProcess().Id.ToString()
+                    + "] [" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "] [debug] " + msg + Environment.NewLine;
+                File.AppendAllText(Path.Combine(dir, "system.log"),
+                    line, new UTF8Encoding(false));
             }
             catch { }
         }

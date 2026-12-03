@@ -655,16 +655,10 @@ XamlTabOptionStyle(showDot := true, centerContent := false) {
 ; ---------------- XAML 窗口诊断与主题应用（仅主进程） ----------------
 ; 只服务设置窗与主窗，放在主进程文件里，XAMLHost 可以直接引用，不必再用动态名兜编译。
 
-; XAML 设置窗诊断日志（排查：打不开 / 打开了但看不见）
-; 输出：A_WorkingDir\Log\XamlUiDiag.log
-XamlUiDiag(msg, tag := "diag") {
-    try {
-        logDir := A_WorkingDir "\Log"
-        if !DirExist(logDir)
-            DirCreate(logDir)
-        FileAppend(FormatTime(, "yyyy-MM-dd HH:mm:ss") " +" A_TickCount " [" tag "] " msg "`n"
-            , logDir "\XamlUiDiag.log", "UTF-8")
-    }
+; XAML 窗口诊断（排查：打不开 / 打开了但看不见）
+; 统一走「运行诊断」通道（Log\Diagnostic\日期.log），不再单独建 XamlUiDiag.log。
+XamlUiDiag(msg, tag := "diag", level := RMT_LV_DEBUG) {
+    RMTLogDiag("窗口/" tag, msg, level)
 }
 
 XamlUiDiagDaemon(tag := "daemon") {

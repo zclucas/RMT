@@ -140,14 +140,14 @@ LoadMainSetting() {
     ; §11 主界面背景图（全局配置，空=不启用）
     MainSoftData.BackImagePath := CfgRead(SettingFile, SettingSection, "BackImagePath", "")
     MainSoftData.NoVariableTip := CfgRead(SettingFile, SettingSection, "NoVariableTip", true)
-    ; 业务日志开关：默认关，开启后 Worker 按日期写入业务流水。
-    global RMTLogBusinessEnabled
-    MainSoftData.BusinessLog := CfgRead(SettingFile, SettingSection, "BusinessLog", false)
-    RMTLogBusinessEnabled := MainSoftData.BusinessLog
-    ; 日志与错误（C 项阶段5）
-    global RMTLogSysMinLevel
-    MainSoftData.SysLogMinLevel := CfgRead(SettingFile, SettingSection, "SysLogLevels", "warn,error")
-    RMTLogSysMinLevel := MainSoftData.SysLogMinLevel
+    ; 日志通道级别
+    global RMTLogBusinessEnabled, RMTLogSysMinLevel
+    MainSoftData.LogChannelLevels := CfgRead(SettingFile, SettingSection, "LogChannelLevels",
+        "system=" CfgRead(SettingFile, SettingSection, "SysLogLevels", "warn,error")
+        . ";macro=" (CfgRead(SettingFile, SettingSection, "BusinessLog", true) ? "info,warn,error" : ""))
+    RMTLogApplyChannelConfig(MainSoftData.LogChannelLevels)
+    MainSoftData.SysLogMinLevel := RMTLogChannelSelected("system")
+    MainSoftData.BusinessLog := RMTLogBusinessEnabled
     ; AI 助手（OpenAI 兼容）
     MainSoftData.AiApiKey := CfgRead(SettingFile, SettingSection, "AiApiKey", "")
     MainSoftData.AiApiBaseUrl := CfgRead(SettingFile, SettingSection, "AiApiBaseUrl", "https://api.openai.com/v1")
@@ -163,8 +163,9 @@ LoadMainSetting() {
     rawSideMode := CfgRead(SettingFile, SettingSection, "SidePanelMode", "AI助手")
     MainSoftData.SidePanelMode := rawSideMode == "逻辑树" ? "逻辑树" : "AI助手"
     MainSoftData.LogicTreeBranchSplit := !!CfgRead(SettingFile, SettingSection, "LogicTreeBranchSplit", false)
-    MainSoftData.LogWarnBubble := CfgRead(SettingFile, SettingSection, "LogWarnBubble", true)
-    MainSoftData.LogErrorBadge := CfgRead(SettingFile, SettingSection, "LogErrorBadge", true)
+    ; 提示方式 0=不提示 1=气泡 2=弹窗；旧布尔配置按原语义迁移（true→气泡/弹窗，false→不提示）。
+    MainSoftData.LogWarnMode := RmtNotifyModeFromCfg(CfgRead(SettingFile, SettingSection, "LogWarnMode", ""), CfgRead(SettingFile, SettingSection, "LogWarnBubble", true), RMT_NOTIFY_TIP)
+    MainSoftData.LogErrorMode := RmtNotifyModeFromCfg(CfgRead(SettingFile, SettingSection, "LogErrorMode", ""), CfgRead(SettingFile, SettingSection, "LogErrorBadge", true), RMT_NOTIFY_POPUP)
     ; §23 网络触发：监听端口（默认 16888，NetworkNormalizePort 钳制 1-65535）
     MainSoftData.NetworkPort := NetworkNormalizePort(CfgRead(SettingFile, SettingSection, "NetworkPort", 16888))
     MySoftData.CMDTip := CfgRead(SettingFile, SettingSection, "CMDTip", false)
@@ -215,16 +216,11 @@ LoadMainSetting() {
     MainSoftData.CMDShowKeys := !!CfgRead(SettingFile, SettingSection, "CMDShowKeys", true)
     MainSoftData.CMDTransparency := CfgRead(SettingFile, SettingSection, "CMDTransparency", 50)
     MainSoftData.CMDFontSize := CfgRead(SettingFile, SettingSection, "CMDFontSize", 12)
-    MainSoftData.CMDLogToFile := CfgRead(SettingFile, SettingSection, "CMDLogToFile", false)
-    MainSoftData.CMDLogPinned := CfgRead(SettingFile, SettingSection, "CMDLogPinned", true)
-    rawLogPath := CfgRead(SettingFile, SettingSection, "CMDLogFilePath", "")
-    MainSoftData.CMDLogFilePath := CMDLogCalibrateStored(rawLogPath)
+    ; 日志目录：旧配置键 CMDLogFilePath 直接沿用，避免升级后丢设置。
     ; 旧的绝对路径（上次安装目录\Log）在内存里已收成相对路径，回写由主进程统一做
     ; （EnsureMainSettingPersisted）；本函数只读，Worker 也走这一份。
-    rawClear := CfgRead(SettingFile, SettingSection, "CMDLogAutoClear", 2)
-    MainSoftData.CMDLogAutoClear := IsNumber(rawClear) ? Integer(rawClear) : 2
-    if (MainSoftData.CMDLogAutoClear < 0 || MainSoftData.CMDLogAutoClear > 2)
-        MainSoftData.CMDLogAutoClear := 2
+    rawLogDir := CfgRead(SettingFile, SettingSection, "LogDir", CfgRead(SettingFile, SettingSection, "CMDLogFilePath", ""))
+    MainSoftData.LogDir := CMDLogCalibrateStored(rawLogDir)
     MainSoftData.StartTipAudio := CfgRead(SettingFile, SettingSection, "StartTipAudio", A_WorkingDir "\Audio\Start.wav")
     MainSoftData.EndTipAudio := CfgRead(SettingFile, SettingSection, "EndTipAudio", A_WorkingDir "\Audio\End.wav")
     MainSoftData.StopTipAudio := NormalizeStopTipAudio(CfgRead(SettingFile, SettingSection, "StopTipAudio", ""), A_WorkingDir)
@@ -254,15 +250,13 @@ LoadMainSetting() {
 EnsureMainSettingPersisted() {
     global MainSoftData
     ; 旧安装目录留下的绝对日志路径 → 相对路径，换文件夹后不用再手选
-    rawLog := CfgRead(SettingFile, SettingSection, "CMDLogFilePath", "")
-    if (MainSoftData.CMDLogFilePath != CMDLogNorm(rawLog) && !(MainSoftData.CMDLogFilePath == "" && Trim(rawLog) == ""))
-        try CfgWrite(MainSoftData.CMDLogFilePath, SettingFile, SettingSection, "CMDLogFilePath")
+    rawLog := CfgRead(SettingFile, SettingSection, "LogDir", "")
+    if (MainSoftData.LogDir != CMDLogNorm(rawLog) && !(MainSoftData.LogDir == "" && Trim(rawLog) == ""))
+        try CfgWrite(MainSoftData.LogDir, SettingFile, SettingSection, "LogDir")
     ; 仅主进程落定迁移档位，Worker 加载设置始终只读。
     if (CfgRead(SettingFile, SettingSection, "UiScale", "") != MainSoftData.UiScale)
         try CfgWrite(MainSoftData.UiScale, SettingFile, SettingSection, "UiScale")
-    ; 启动维护：日志按配置自动清理。属于主进程的启动动作，不再塞在 LoadMainSetting 里
-    ; 靠「是不是 Worker」去关。
-    try CMDLogTryAutoClear(CMDLogResolveFile(MainSoftData.CMDLogFilePath), MainSoftData.CMDLogAutoClear)
+    ; 日志体积由 LogUtil 按大小滚动控制，启动时不再做按天清理。
 }
 
 

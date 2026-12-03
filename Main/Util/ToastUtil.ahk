@@ -183,12 +183,7 @@ class Toast {
                 this.ui.skipFontScale := true
                 this.ui.Show()
             } catch as e {
-                try {
-                    dir := A_WorkingDir "\Log"
-                    if !DirExist(dir)
-                        DirCreate(dir)
-                    FileAppend(FormatTime(, "yyyy-MM-dd HH:mm:ss") " Toast " e.Message "`n" e.Stack "`n`n", dir "\RmtDialog.log", "UTF-8")
-                }
+                RMTLogUi("气泡", e.Message "`n" e.Stack, RMT_LV_ERROR)
                 this.ui := ""
                 this.closed := true
                 return

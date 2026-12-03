@@ -29,7 +29,7 @@ EnsureRmtDll(force := false) {
     if (!need)
         return dllPath
     if (!BuildRmtDll(rmtDir, dllPath))
-        throw Error("RMT.dll 编译失败，详见软件目录 Log\RMT-dll-build.log")
+        throw Error("RMT.dll 编译失败，详见 " RMTLogBuildDir() "\RMT-dll-build.log")
     return dllPath
 }
 
@@ -71,15 +71,18 @@ BuildRmtDll(rmtDir := "", dllPath := "") {
             refs .= ' /reference:"' p '"'
     }
 
-    errLog := RMTLogDir() "\RMT-dll-build.log"
-    try if (!DirExist(RMTLogDir()))
-        DirCreate(RMTLogDir())
+    ; 编译日志不进「日志中心」：它是构建产物，放 Cache 目录；失败原因另行写入插件通道。
+    errLog := RMTLogBuildDir() "\RMT-dll-build.log"
+    try if (!DirExist(RMTLogBuildDir()))
+        DirCreate(RMTLogBuildDir())
     try FileDelete(errLog)
     wpfRefs := ' /reference:"' fwLib '\WPF\PresentationCore.dll" /reference:"' fwLib '\WPF\WindowsBase.dll"'
     cmd := Format('"{}" /nologo /target:library /optimize+ /out:"{}" /lib:"{}"{}{}{}'
         , csc, dllPath, fwLib, refs, wpfRefs, srcArgs)
-    if (RunWait(A_ComSpec ' /c "' cmd ' > "' errLog '" 2>&1"', , "Hide") != 0 || !FileExist(dllPath))
+    if (RunWait(A_ComSpec ' /c "' cmd ' > "' errLog '" 2>&1"', , "Hide") != 0 || !FileExist(dllPath)) {
+        RMTLogPlugin("RMT.dll", "编译失败（csc），输出见 " errLog, RMT_LV_ERROR)
         return false
+    }
     helperPath := rmtDir "\RMT.ExcelHelper.exe"
     cmd := Format('"{}" /nologo /target:winexe /main:RMT.ExcelElevation /optimize+ /out:"{}" /lib:"{}"{}{}'
         , csc, helperPath, fwLib, refs, excelSrcArgs)

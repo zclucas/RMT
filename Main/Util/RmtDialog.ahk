@@ -355,12 +355,10 @@ class RmtDialog {
         RmtDialog._Trace("Show start owner=" owner " w=" winW " fs=" fs)
         ui._holdZOrder := true
         if (!XamlWin.Open(ui, "", owner)) {
-            try {
-                dir := A_ScriptDir "\Log"
-                if !DirExist(dir)
-                    DirCreate(dir)
-                FileAppend(ui.xaml, dir "\RmtDialog.last.xaml", "UTF-8")
-            }
+            ; 失败现场留一份 XAML 到 Cache（排查产物，不是日志），并在日志里指路。
+            dumpPath := RmtCacheDir() "\RmtDialog.last.xaml"
+            try FileAppend(ui.xaml, dumpPath, "UTF-8")
+            RMTLogUi("弹窗", "窗口打开失败，现场 XAML 已存到 " dumpPath, RMT_LV_ERROR)
             throw Error("Dialog window failed to open")
         }
         ; 落点已在 XAML 里给好，揭盖即到位；这里只做一次兜底校验（偏差 >40px 才纠正，
@@ -424,15 +422,9 @@ class RmtDialog {
 
     static _XmlEsc(s) => EscapeXamlXml(String(s))
 
-    static _LogPath() {
-        dir := A_ScriptDir "\Log"
-        if !DirExist(dir)
-            DirCreate(dir)
-        return dir "\RmtDialog.log"
-    }
-
+    ; 弹窗过程诊断：界面与窗口通道（debug 级，默认不写）。
     static _Trace(msg) {
-        try FileAppend(FormatTime(, "yyyy-MM-dd HH:mm:ss") "." SubStr(A_TickCount, -2) " " msg "`n", RmtDialog._LogPath(), "UTF-8")
+        RMTLogUi("弹窗", msg, RMT_LV_DEBUG)
     }
 
     static _Clip(s, n := 80) {
@@ -441,6 +433,6 @@ class RmtDialog {
     }
 
     static _Log(where, e) {
-        try FileAppend(FormatTime(, "yyyy-MM-dd HH:mm:ss") " [" where "] " e.Message "`n" e.Stack "`n`n", RmtDialog._LogPath(), "UTF-8")
+        RMTLogUi("弹窗", "[" where "] " e.Message "`n" e.Stack, RMT_LV_ERROR)
     }
 }

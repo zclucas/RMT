@@ -83,14 +83,98 @@ public partial class AhkWpfEngine
         return System.IO.Path.Combine(GetLogDir(), filename);
     }
 
-    private static void LogDebug(string msg)
+    // 崩溃/状态转储目录（给宿主读取的产物，不是日志）：
+    // 优先环境变量 RMT_XAML_BUILD_DIR，未设置时用 <Cache>\Build。
+    internal static string GetBuildDir()
+    {
+        string dir = System.Environment.GetEnvironmentVariable("RMT_XAML_BUILD_DIR");
+        if (string.IsNullOrEmpty(dir))
+            dir = System.IO.Path.Combine(GetCacheDir(), "Build");
+        try
+        {
+            if (!System.IO.Directory.Exists(dir))
+                System.IO.Directory.CreateDirectory(dir);
+        }
+        catch { }
+        return dir;
+    }
+
+    // 日志里的大段内容（整份 XAML、整棵树等）截断，避免一条记录把日志撑爆。
+    internal static string TruncateForLog(string text, int max)
+    {
+        if (string.IsNullOrEmpty(text) || text.Length <= max)
+            return text ?? "";
+        return text.Substring(0, max) + "... (" + text.Length + " chars)";
+    }
+
+    // 统一日志入口：引擎**不写文件**，只把记录投递给宿主（AHK 日志中心）。
+    // 落盘、级别过滤、体积滚动、行格式全部由 Main/Util/LogUtil.ahk 一处决定。
+    // 投递走既有的异步通道（共享内存 + PostMessage，投递即返回），不阻塞 UI 线程。
+    private static readonly object _logQueueLock = new object();
+    private static readonly System.Collections.Generic.List<string> _logQueue =
+        new System.Collections.Generic.List<string>();
+    private static int _logFlushQueued = 0;
+
+    // 宿主注入的投递委托；引擎进程启动时接到 SendToAhkAsync。
+    internal static Action<string> LogSink = null;
+
+    internal static void LogLine(string level, string source, string msg)
     {
         try
         {
-            System.IO.File.AppendAllText(GetLogPath("AhkWpfDebug.log"),
-                System.DateTime.Now.ToString("HH:mm:ss.fff") + " " + msg + "\n");
+            Action<string> sink = LogSink;
+            if (sink == null)
+                return;
+            string lv = string.IsNullOrEmpty(level) ? "info" : level;
+            string src = string.IsNullOrEmpty(source) ? "Engine" : source;
+            // 换行转成字面量 \n：一行一条记录，避免撑破单行协议。
+            string body = (msg ?? "").Replace("\\", "\\\\")
+                                     .Replace("\r\n", "\\n")
+                                     .Replace("\n", "\\n");
+            bool needFlush = false;
+            lock (_logQueueLock)
+            {
+                _logQueue.Add("LOG|" + lv + "|" + src + "|" + body);
+                // 攒批投递：满 32 条立即发，否则等下一次（由定时器兜底）
+                if (_logQueue.Count >= 32 && _logFlushQueued == 0)
+                {
+                    _logFlushQueued = 1;
+                    needFlush = true;
+                }
+            }
+            if (needFlush)
+                System.Threading.ThreadPool.QueueUserWorkItem(_ => FlushLogQueue());
         }
         catch { }
+    }
+
+    // 定时把队列里的日志发出去（引擎主循环每秒调一次）
+    internal static void FlushLogQueue()
+    {
+        string batch = null;
+        lock (_logQueueLock)
+        {
+            _logFlushQueued = 0;
+            if (_logQueue.Count == 0)
+                return;
+            System.Text.StringBuilder sb = new System.Text.StringBuilder();
+            foreach (string line in _logQueue)
+                sb.Append(line).Append('\n');
+            _logQueue.Clear();
+            batch = sb.ToString();
+        }
+        try
+        {
+            Action<string> sink = LogSink;
+            if (sink != null)
+                sink(batch);
+        }
+        catch { }
+    }
+
+    private static void LogDebug(string msg)
+    {
+        LogLine("debug", "Engine:WPF", msg);
     }
 
     // 绑定不到的控件（动态生成的控件）以前每条都追加一行日志，主窗口一次就有上千行、
