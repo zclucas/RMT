@@ -302,4 +302,6 @@ Unisciti alla **community ufficiale RMT** per condividere configurazioni, discut
 
 <p align="center">❤️ Grazie a ogni contributore e utente che rende l'open source più caldo e significativo.</p>
 
-Firma del codice gratuita per Windows fornita da [SignPath.io](https://signpath.io/), con certificato di [SignPath Foundation](https://signpath.org/).
+<p align="center">
+  Firma del codice gratuita fornita da <a href="https://signpath.io/">SignPath.io</a>, con certificato di <a href="https://signpath.org/">SignPath Foundation</a>.
+</p>

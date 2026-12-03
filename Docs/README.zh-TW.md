@@ -298,4 +298,6 @@ RMT 支持用戶自由 **分享 / 下載** 宏配置文件，你可以在以下�
   ❤️ 感谢每一位贡献者与使用者，让开源更有温度。
 </p>
 
-Windows 免費程式碼簽章由 [SignPath.io](https://signpath.io/) 提供，憑證由 [SignPath Foundation](https://signpath.org/) 提供。
+<p align="center">
+  免費程式碼簽章由 <a href="https://signpath.io/">SignPath.io</a> 提供，憑證由 <a href="https://signpath.org/">SignPath Foundation</a> 提供。
+</p>

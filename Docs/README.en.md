@@ -304,4 +304,6 @@ Join the **official RMT community** to share configurations, discuss usage, repo
   ❤️ Thank you to every contributor and user for making open source warmer and more meaningful.
 </p>
 
-Free code signing on Windows provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+<p align="center">
+  Free code signing provided by <a href="https://signpath.io/">SignPath.io</a>, certificate by <a href="https://signpath.org/">SignPath Foundation</a>
+</p>

@@ -304,4 +304,6 @@ Yapılandırmaları paylaşmak, kullanımı tartışmak, sorun bildirmek veya ya
   ❤️ Açık kaynağı daha sıcak ve anlamlı kılan her katkıda bulunana ve kullanıcıya teşekkürler.
 </p>
 
-Windows için ücretsiz kod imzalama [SignPath.io](https://signpath.io/) tarafından, sertifika ise [SignPath Foundation](https://signpath.org/) tarafından sağlanmaktadır.
+<p align="center">
+  Ücretsiz kod imzalama <a href="https://signpath.io/">SignPath.io</a> tarafından, sertifika ise <a href="https://signpath.org/">SignPath Foundation</a> tarafından sağlanmaktadır.
+</p>
