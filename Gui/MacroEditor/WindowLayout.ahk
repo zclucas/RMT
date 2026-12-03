@@ -510,6 +510,9 @@
         this.ui.OnEvent("MenuFavToggle", "Click", ObjBindMethod(this, "_OnMenuFavToggle"))
         this.ui.OnEvent("CmdFilter", "TextChanged", ObjBindMethod(this, "_OnCmdFilterChanged"))
         this.ui.OnEvent("BtnClearCmdFilter", "Click", ObjBindMethod(this, "_OnClearCmdFilter"))
+        ; 文本模式没有 _PushUndo 钩子，打字只能靠 TextChanged 记脏。
+        ; 程序化写入（InitMacroText / 模式切换 / 撤销重放）靠与 _cleanSnapshot 比对自动排除。
+        this.ui.OnEvent("MacroText", "TextChanged", ObjBindMethod(this, "_OnMacroTextChanged"))
 
         this.ui.Track("EditModeCombo")
         this.ui.Track("MacroText")

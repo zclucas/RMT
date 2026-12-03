@@ -482,16 +482,18 @@
     }
 
     ; 整段粘贴记一次撤销。根层批量插入只修改宏串，分支还需要回写参数。
+    ; 返回 {ok, count, reason}：调用方据此给出真实反馈，不再「剪贴板非空就报已粘贴」。
     PasteClipboardCommands(clipboardStr) {
         cmds := SplitMacro(clipboardStr)
         if (!cmds.Length)
-            return
+            return { ok: false, count: 0, reason: GetLang("剪贴板里没有可粘贴的指令") }
 
         tree := this.MacroTreeViewCon
         anchorID := this.CurItemID
         anchorText := CmdStripCurPos(tree.GetText(anchorID))
+        ; 配置行（⎖）是分支参数而非指令，落在它上面粘贴不会成功，必须如实告知。
         if (SubStr(anchorText, 1, 1) == "⎖")
-            return
+            return { ok: false, count: 0, reason: GetLang("配置行上不能粘贴指令") }
         if (anchorText == "")
             anchorID := 0
 
@@ -508,17 +510,18 @@
                 this.LastItemID := tree.roots[tree.roots.Length].id
                 this.CurItemID := firstInserted
                 tree.Modify(firstInserted, "Select")
-                return
+                return { ok: true, count: cmds.Length, reason: "" }
             }
             if (isContainer) {
                 this.PasteIntoContainer(anchorID, cmds)
-                return
+                return { ok: true, count: cmds.Length, reason: "" }
             }
             if (cmds.Length == 1) {
                 this.OnNextInsertCmd(cmds[1])
-                return
+                return { ok: true, count: cmds.Length, reason: "" }
             }
             this._PasteAfterBranchCommand(cmds, parentID, anchorID)
+            return { ok: true, count: cmds.Length, reason: "" }
         } finally {
             ; 在结束批次前统一登记，侧栏只回写一次宏串。
             this._NotifyMacroChanged()

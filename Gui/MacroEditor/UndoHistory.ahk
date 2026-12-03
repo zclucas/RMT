@@ -46,6 +46,8 @@
             this._undoStack.RemoveAt(1)
         this._redoStack := []
         this._SyncUndoBtns()
+        ; 只有真正会改内容的操作才走到这里，脏标记挂在这里最省事。
+        this._SetDirty(true)
     }
 
     Undo() {
