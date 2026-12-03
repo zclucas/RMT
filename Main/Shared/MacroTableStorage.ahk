@@ -44,8 +44,8 @@ LoadCurMacroSetting(saveChanges := true) {
         CreateTableItemArr(!MacroFileSeedDefaults)
         migrated := true
     }
-    if (EnsureBuiltInMacroTable("Network", "网络宏", "Replace")) {
-        RMTLogSysInfo("网络触发", "旧配置迁移：已自动补建「网络宏」表（插在按键替换之后）")
+    if (EnsureBuiltInMacroTable("Network", "网络宏", "Timing")) {
+        RMTLogSysInfo("网络触发", "旧配置迁移：已自动补建「网络宏」表（插在定时宏之后）")
         migrated := true
     }
     if (EnsureBuiltInMacroTable("Gesture", "手势宏", "String"))
@@ -907,9 +907,9 @@ MacroCategoryDefs() {
         ["UI", "浮窗宏", 5],
         ["Voice", "语音宏", 6],
         ["Timing", "定时宏", 7],
-        ["SubMacro", "宏", 8],
-        ["Replace", "按键替换", 9],
-        ["Network", "网络宏", 10]
+        ["Network", "网络宏", 8],
+        ["SubMacro", "宏", 9],
+        ["Replace", "按键替换", 10]
     ]
     return defs
 }
