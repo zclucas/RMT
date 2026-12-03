@@ -51,8 +51,11 @@ _ShowError(msg, stack := "", commandContext := "") {
         return
     _ErrShowing := true
     try {
-        ; 主进程：归口系统日志 + 弹错误弹窗
-        RMTLogSys(RMT_LV_ERROR, "Master", fullMsg)
+        ; 主进程：只写日志，弹窗由本函数统一负责。
+        ; RMTLogSys → RMTLogNotifyUser 会按级别自己弹一次错误窗，
+        ; 这里再 ShowGui 就会叠成两个窗（用户看到的就是「同一错误弹两次」）。
+        ; 故写日志时压掉通知，避免二次弹窗。
+        _LogErrorSilently(fullMsg)
         ; 必须立刻落盘：启动期出错时自动执行线程就此结束、进程随即退出，
         ; 日志只留在缓冲区里，用户看到的就是「托盘一闪就没了」且零痕迹。
         try FlushRMTLogAsync()
@@ -62,4 +65,13 @@ _ShowError(msg, stack := "", commandContext := "") {
     } finally {
         _ErrShowing := false
     }
+}
+
+; 写系统日志但抑制随后的用户通知（调用方自己负责弹窗）。
+_LogErrorSilently(msg) {
+    global RMTLogSuppressNotify
+    prev := (IsSet(RMTLogSuppressNotify) ? RMTLogSuppressNotify : false)
+    RMTLogSuppressNotify := true
+    try RMTLogSys(RMT_LV_ERROR, "Master", msg)
+    finally RMTLogSuppressNotify := prev
 }

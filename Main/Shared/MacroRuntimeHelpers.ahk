@@ -120,6 +120,19 @@ PlayMacroIterationCue(tableItem, itemIndex, phase, isFirst, isLast) {
     item := tableItem.Items[itemIndex]
     if (!item)
         return
+    if (item.TipSoundRules != "") {
+        if (item.Killed)
+            return
+        if (phase == "开始") {
+            if (isFirst)
+                MacroCueRules.PlayPhase(item, "pre")
+            MacroCueRules.PlayPhase(item, "loopPre")
+        } else {
+            MacroCueRules.PlayPhase(item, "loopPost")
+
+        }
+        return
+    }
     if (phase == "开始") {
         if (RuntimeChoice.Key("StartTipSound", item.StartTipSound) == "无")
             return
@@ -174,4 +187,51 @@ GetLastEnabledExtractRow(Arr) {
         break
     }
     return Length
+}
+
+; 提示音规则使用稳定的时机键，空配置按旧数字配置迁移；{} 表示全部静音。
+class MacroCueRules {
+    static Get(item) {
+        if (item.TipSoundRules != "") {
+            try {
+                rules := JSON.parse(item.TipSoundRules)
+                if (rules is Map) {
+                    valid := Map()
+                    for phase in ["pre", "post", "stop", "loopPre", "loopPost"] {
+                        if (rules.Has(phase) && Type(rules[phase]) == "String" && rules[phase] != "")
+                            valid[phase] := rules[phase]
+                    }
+                    return valid
+                }
+            }
+            return Map()
+        }
+        rules := Map()
+        start := RuntimeChoice.Key("StartTipSound", item.StartTipSound)
+        finish := RuntimeChoice.Key("EndTipSound", item.EndTipSound)
+        if (start != "无")
+            rules[start == "触发提示" ? "loopPre" : "pre"] := "开始"
+        if (finish != "无")
+            rules[finish == "结束提示" ? "loopPost" : "post"] := "结束"
+        if (RuntimeChoice.Key("StopTipSound", item.StopTipSound) == "终止提示")
+            rules["stop"] := "终止"
+        return rules
+    }
+
+    static PlayPhase(item, phase) {
+        rules := this.Get(item)
+        if (rules.Has(phase))
+            this.Play(rules[phase])
+    }
+
+    static Play(sound) {
+        try {
+            if (sound == "开始" || sound == "结束" || sound == "终止")
+                PlayTipSound(sound)
+            else if (FileExist(sound))
+                SoundPlay(sound)
+        } catch as err {
+            RMTLog(RMT_LV_WARN, "macro", "提示音", err.Message)
+        }
+    }
 }

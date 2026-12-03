@@ -509,9 +509,11 @@ OnItemCopyMacroBtnClick_Impl(tableItem, CopyIndex) {
     exportData["指令列表"] := macroText
     exportData["执行前"] := item.PreMacro
     exportData["执行后"] := item.PostMacro
+    exportData["终止时"] := item.StopMacro
+    exportData["提示音规则"] := item.TipSoundRules
     
     cmdConfigMap := Map()
-    cmdArr := SplitMacro(macroText "," item.PreMacro "," item.PostMacro)
+    cmdArr := SplitMacro(macroText "," item.PreMacro "," item.PostMacro "," item.StopMacro)
 
     ; 第1轮：收集直接引用的配置
     for cmdStr in cmdArr {
@@ -641,13 +643,14 @@ OnItemPasteMacroBtnClick(tableItem, foldIndex, *) {
         newCmdList := GetLangMacro(ObjAccess(importData, ["指令列表", "CommandList", "commandList", "MacroList"]), 2)
         newPreMacro := GetLangMacro(ObjAccess(importData, ["执行前"]), 2)
         newPostMacro := GetLangMacro(ObjAccess(importData, ["执行后"]), 2)
+        newStopMacro := GetLangMacro(ObjAccess(importData, ["终止时"]), 2)
         configMap := ObjAccess(importData, ["指令配置", "ConfigMap", "configMap"])
         sameSource := ObjAccess(importData, ["来源会话"]) == MacroClipboardSource()
 
         parsedConfigs := []
         serialReplaceMap := Map()
         operationRefs := Map()
-        for serial in MergeUtil.ExtractResourceSerials(newCmdList "," newPreMacro "," newPostMacro) {
+        for serial in MergeUtil.ExtractResourceSerials(newCmdList "," newPreMacro "," newPostMacro "," newStopMacro) {
             if (MacroOperationSerial(serial) != "")
                 operationRefs[serial] := false
         }
@@ -741,6 +744,7 @@ OnItemPasteMacroBtnClick(tableItem, foldIndex, *) {
             newCmdList := RemapCommandSerials(newCmdList, serialReplaceMap)
             newPreMacro := RemapCommandSerials(newPreMacro, serialReplaceMap)
             newPostMacro := RemapCommandSerials(newPostMacro, serialReplaceMap)
+            newStopMacro := RemapCommandSerials(newStopMacro, serialReplaceMap)
         }
 
         if (newCmdList == "" || !IsObject(newCmdList) && StrLen(Trim(newCmdList)) == 0) {
@@ -755,6 +759,8 @@ OnItemPasteMacroBtnClick(tableItem, foldIndex, *) {
         item.Macro := newCmdList
         item.PreMacro := newPreMacro
         item.PostMacro := newPostMacro
+        item.StopMacro := newStopMacro
+        item.TipSoundRules := ObjAccess(importData, ["提示音规则"])
         item.Remark := Format("{} {}", GetLang("从剪贴板导入"), FormatTime(, "HH:mm"))
         tableItem.Items.InsertAt(AddIndex, item)
     } else {

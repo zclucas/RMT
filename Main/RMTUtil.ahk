@@ -412,7 +412,7 @@ ReportRMTStatus(trigger := "startup") {
     ; 异步请求也只发起一次，网络失败不因反复勾选而重复提交。
     RmtDataReportSession.Sent := true
     try {
-        RMT_Http.BeginGetStatus(RMT_VERSION_DISPLAY, GetClientLanguageCode())
+        RMT_Http.BeginGetStatus(RMT_VERSION_DISPLAY, GetClientLanguageCode(), A_ScriptDir)
         RMT_StatusPollFn := PollRMTServerStatus
         SetTimer(RMT_StatusPollFn, 200)
     } catch as error
@@ -777,8 +777,8 @@ StopMacro(tableItem, itemIndex, playStopTip := false, source := "") {
     item := tableItem.Items[itemIndex]
     if (!item)
         return
-    if (playStopTip && RuntimeChoice.Key("StopTipSound", item.StopTipSound) == "终止提示")
-        PlayTipSound("终止")
+    if (playStopTip)
+        MacroCueRules.PlayPhase(item, "stop")
     item.GraphBranchCount := 0
     FeedbackDiagnostics.Macro(tableItem, itemIndex, "停止", source)
 

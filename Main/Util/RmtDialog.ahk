@@ -33,10 +33,11 @@ class RmtDialog {
 
     ; 多按钮选择（XAML 版 CustomMsgBox）。返回按钮序号（1 起）；点关闭/按 Esc → 0。
     ; 返回值语义与旧 CustomMsgBox 一致，方便调用处 1:1 替换。
-    static Choose(msg, title := "", buttons := [], owner := 0, sourceUrls := 0) {
+    ; defaultIdx：可选，指定 Enter 触发的按钮（按钮里没有「确定」时才有意义）。
+    static Choose(msg, title := "", buttons := [], owner := 0, sourceUrls := 0, defaultIdx := 0) {
         RmtDialog._Trace("Choose enter msg=" RmtDialog._Clip(msg) " n=" buttons.Length)
         try {
-            btn := RmtDialog._Show(String(msg), title != "" ? title : GetLang("提示"), buttons, Chr(0xE9CE), "{DynamicResource Accent}", owner, "", 0, sourceUrls)
+            btn := RmtDialog._Show(String(msg), title != "" ? title : GetLang("提示"), buttons, Chr(0xE9CE), "{DynamicResource Accent}", owner, "", 0, sourceUrls, defaultIdx)
             if (btn == "" || btn == "Closed")
                 return 0
             loop buttons.Length {
@@ -51,7 +52,9 @@ class RmtDialog {
     }
 
     ; 单行文本输入（兼容 AHK InputBox 返回对象），使用同一套 XAML 外壳。
-    static Input(prompt, title := "", defaultValue := "", owner := 0) {
+    ; validate：可选回调，收到输入串、返回空串表示通过，返回非空串即为就地显示的错误文案。
+    ; 校验在「确定」分支内完成，失败不关窗、保留输入并重新聚焦全选，避免用户重开重打。
+    static Input(prompt, title := "", defaultValue := "", owner := 0, validate := 0) {
         owner := XamlWin.ModalOwner(RmtDialog._NormalizeOwner(owner))
         if (title == "")
             title := GetLang("输入")
@@ -76,6 +79,9 @@ class RmtDialog {
             .Background("{TemplateBinding Background}").BorderBrush("{TemplateBinding BorderBrush}")
             .BorderThickness("{TemplateBinding BorderThickness}")
             .Add("ScrollViewer").Name("PART_ContentHost").VerticalAlignment("{TemplateBinding VerticalContentAlignment}")
+        ; 字段级错误就地显示：窗口是 SizeToContent=Height，出现时自动长高，不需要预先估算高度。
+        body.Add("TextBlock").Name("InputError").Foreground("{DynamicResource ErrorColor}")
+            .TextWrapping("Wrap").MaxWidth("376").Margin("0,6,0,0").Visibility("Collapsed")
         row := main.Add("StackPanel").Grid_Row(2).Orientation("Horizontal").HorizontalAlignment("Center").Margin("0,4,0,10")
         row.Add("Button").Name("BtnOk").Content(GetLang("确定")).Width(96).Height(34).IsDefault("True")
             .Background("{DynamicResource ActionBg}").Foreground("{DynamicResource ActionText}")
@@ -90,13 +96,24 @@ class RmtDialog {
         ui.xaml := StrReplace(ui.xaml, "%resources%", "")
         if (ff != "")
             ui.xaml := StrReplace(ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' RmtDialog._XmlEsc(ff) '"')
-        rec := { Done: false, OK: false, Value: String(defaultValue) }
+        rec := { Done: false, OK: false, Value: String(defaultValue), HasErr: false }
         finish := (ok) => (rec.Value := ok ? ui.Query("InputValue") : rec.Value, rec.OK := ok, rec.Done := true, ui.Update("Window", "Close", ""))
+        ; 错误态只改显示，不动 rec.Done：外层 while 仍在等，窗口保持打开。
+        ; 这里不碰光标：TextChanged 清错误态时若跟着全选，会把用户正在输入的字吃掉。
+        ; HasErr 挡住重复刷新：TextChanged 每次按键都会来，无脑发 3 条 Update 是白跑。
+        showErr := (msg) => (
+            rec.HasErr := (msg != ""),
+            ui.Update("InputError", "Text", msg),
+            ui.Update("InputError", "Visibility", msg == "" ? "Collapsed" : "Visible"),
+            ui.Update("InputValue", "BorderBrush", msg == "" ? "{DynamicResource InputStroke}" : "{DynamicResource ErrorColor}"))
         ui.OnEvent("Window", "Closing", (*) => (rec.Done := true))
-        ui.OnEvent("Window", "LoadedHwnd", (*) => XamlWin.OnLoadTheme(ui))
+        ui.OnEvent("Window", "LoadedHwnd", (*) => (XamlWin.OnLoadTheme(ui), RmtDialog._FocusSelect(ui, "InputValue")))
         ui.OnEvent("BtnClosePanel", "Click", (*) => finish(false))
         ui.OnEvent("BtnCancel", "Click", (*) => finish(false))
-        ui.OnEvent("BtnOk", "Click", (*) => finish(true))
+        ; 确定（含 Enter，按钮是 IsDefault）：先校验，失败原地返回而不置 Done，窗口不关。
+        ui.OnEvent("BtnOk", "Click", (*) => RmtDialog._AcceptInput(ui, rec, validate, finish, showErr))
+        ; 输入变化即清错误态，避免红线挂到下一次提交；本来就没有错误时直接跳过。
+        try ui.OnEvent("InputValue", "TextChanged", (*) => rec.HasErr ? showErr("") : "")
         ui._holdZOrder := true
         if (!XamlWin.Open(ui, "", owner))
             return { Value: String(defaultValue), Result: "Cancel" }
@@ -105,6 +122,38 @@ class RmtDialog {
         if (rec.Done && rec.OK)
             return { Value: rec.Value, Result: "OK" }
         return { Value: String(defaultValue), Result: "Cancel" }
+    }
+
+    ; 「确定」提交：校验通过才落值并关窗；失败就地提示并保持窗口。
+    ; 不置 rec.Done，外层 while 继续等待，所以不需要额外的重入控制。
+    static _AcceptInput(ui, rec, validate, finish, showErr) {
+        val := ui.Query("InputValue")
+        if (IsObject(validate)) {
+            err := ""
+            try err := String(validate.Call(val))
+            catch as e {
+                RMTLogUi("弹窗", "Input 校验回调异常: " e.Message, RMT_LV_ERROR)
+                err := GetLang("输入无法校验，请修改后重试")
+            }
+            if (err != "") {
+                showErr(err)
+                RmtDialog._FocusSelect(ui, "InputValue")
+                return
+            }
+        }
+        rec.Value := val
+        finish(true)
+    }
+
+    ; 聚焦并全选。SelectAll 命令在引擎里只对 RichTextBox 实现，
+    ; 普通 TextBox 必须用 SelectionStart/SelectionLength 两条属性。
+    static _FocusSelect(ui, ctrlName) {
+        if (!IsObject(ui))
+            return
+        val := String(ui.Query(ctrlName))
+        try ui.Update(ctrlName, "Focus", "True")
+        try ui.Update(ctrlName, "SelectionStart", "0")
+        try ui.Update(ctrlName, "SelectionLength", String(StrLen(val)))
     }
 
     static _PrimaryButtonStyle() {
@@ -208,7 +257,8 @@ class RmtDialog {
         }
     }
 
-    static _Show(msg, title, buttons, iconChar, iconColor, owner := 0, options := "", bodyBuilder := 0, sourceUrls := 0) {
+    ; defaultIdx：多按钮且没有「确定」时，指定按 Enter 触发的按钮序号（1 起）；0 = 维持原规则。
+    static _Show(msg, title, buttons, iconChar, iconColor, owner := 0, options := "", bodyBuilder := 0, sourceUrls := 0, defaultIdx := 0) {
         owner := XamlWin.ModalOwner(RmtDialog._NormalizeOwner(owner))
         try XAMLHost.EnsureDaemonHealthy()
 
@@ -293,7 +343,7 @@ class RmtDialog {
                 .BorderBrush(isSecondary ? "{DynamicResource ControlBorder}" : "{DynamicResource ActionStroke}")
                 .BorderThickness("1")
                 .FontSize(fs).Cursor("Hand").Width(btnW).Height(34).Margin(gap)
-            if (btnText == okText || buttons.Length == 1)
+            if (btnText == okText || buttons.Length == 1 || (defaultIdx && idx == defaultIdx))
                 btnEl.IsDefault("True")
             if (isSecondary || btnText == cancelText)
                 btnEl.IsCancel("True")

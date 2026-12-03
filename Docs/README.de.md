@@ -301,3 +301,7 @@ Tritt der **offiziellen RMT-Community** bei, um Konfigurationen zu teilen, die N
 ---
 
 <p align="center">❤️ Danke an jeden Mitwirkenden und Benutzer, der Open Source wärmer und bedeutungsvoller macht.</p>
+
+<p align="center">
+  Kostenlose Codesignierung bereitgestellt von <a href="https://signpath.io/">SignPath.io</a>, mit einem Zertifikat der <a href="https://signpath.org/">SignPath Foundation</a>.
+</p>

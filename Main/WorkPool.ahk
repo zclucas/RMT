@@ -422,6 +422,7 @@ class WorkPool {
             itemState := 3
             ReleaseTableItemHoldKeys(tableItem, itemIndex)
         }
+        wasKilled := item.Killed
         item.Killed := false
         item.IsWorkIndex := 0
         item.GraphBranchCount := 0
@@ -429,7 +430,9 @@ class WorkPool {
         GraphPoolLog("图形宏结束", Format("tab={1} item={2} state={3}", tableID, itemID, itemState))
         ; 多分支场景：分支 Worker 只跑自己那条链，谁都不负责后置钩子，
         ; 由这里统一补派一次（钩子宏串仍交给 Worker 执行，主进程只投递）。
-        this.DispatchPostHook(tableItem, item)
+        if (!wasKilled && item.TipSoundRules != "")
+            MacroCueRules.PlayPhase(item, "post")
+        this.DispatchPostHook(tableItem, item, wasKilled ? "stop" : "post")
     }
 
     DrainItemTaskQueue(tableID, itemID) {
@@ -532,26 +535,30 @@ class WorkPool {
         ReleaseTableItemHoldKeys(tableItem, itemIndex)
         item.IsWorkIndex := 0
         SetTableItemState(tableItem, itemIndex, 3)
-        ; 强停时 Worker 侧走不到后置钩子（进程被杀，或分支没机会收尾），由主进程补派。
+        ; 停止确认后，由主进程统一补派终止宏，普通 Worker 不执行这段收尾。
         ; 此时 Killed 已经是 true，钩子以 force 模式执行，否则清理会被自身的终止判断拦住。
-        this.DispatchPostHook(tableItem, item)
+        this.DispatchPostHook(tableItem, item, "stop")
     }
 
-    ; 补派后置钩子：主进程只负责投递，钩子宏串仍然在 Worker 里执行。
+    ; 派发正常结束或终止宏：主进程只投递，宏串仍在 Worker 里执行。
     ; 任务身份用「主条目 ID + _hook」而不是主条目 ID —— 否则会被 HasItemWork 判成
     ; 「宏还在跑」，导致 FinishGraphMacroItem 永远收尾不了；也会被按主 ID 过滤的
     ; DrainItemTaskQueue 当成残留任务清掉。
-    DispatchPostHook(tableItem, item) {
-        if (!IsObject(item) || !item.HasProp("PostMacro"))
+    DispatchPostHook(tableItem, item, phase := "post") {
+        if (phase == "stop" && this.HasOwnProp("deferStopHooks") && this.deferStopHooks)
             return false
-        if (Trim(item.PostMacro) == "")
+        field := phase == "stop" ? "StopMacro" : "PostMacro"
+        fired := phase == "stop" ? "StopHookFired" : "PostHookFired"
+        if (!IsObject(item) || !item.HasProp(field))
             return false
-        if (item.HasProp("PostHookFired") && item.PostHookFired)
+        if (Trim(item.%field%) == "")
             return false
-        item.PostHookFired := true
+        if (item.%fired%)
+            return false
         if (!WorkPoolEnabled())
             return false
-        cmd := EncodeBatch(EncodeCommand("HM", tableItem.ID, item.ID, "post", "1"))
+        item.%fired% := true
+        cmd := EncodeBatch(EncodeCommand("HM", tableItem.ID, item.ID, phase, "1"))
         this.taskQueue.Push({ cmd: cmd, tableID: tableItem.ID, itemID: item.ID "_hook", isGraphBranch: false, isHook: true })
         GraphPoolLog("后置钩子派发", Format("tab={1} item={2} 队列={3}"
             , tableItem.ID, item.ID, this.taskQueue.Size()))
@@ -576,7 +583,8 @@ class WorkPool {
         if (killed)
             ReleaseTableItemHoldKeys(tableItem, itemIndex)
         item.HoldKey := Map()
-        item.PostHookFired := false   ; 新一轮触发：后置钩子重新可派
+        item.PostHookFired := false   ; 新一轮触发：收尾宏重新可派
+        item.StopHookFired := false
     }
 
     ; 协作式通知 Worker 停止并松开按键（强杀前尽量先走这一步）
@@ -1191,6 +1199,8 @@ class WorkPool {
             else if (!this.HasItemWork(tableID, itemID))
                 this.FinishGraphMacroItem(tableID, itemID)
         }
+        if (item && !isGraphTask && !stopping && result != "0")
+            this.DispatchPostHook(tableItem, item, "stop")
         this.Dispatch()
     }
 

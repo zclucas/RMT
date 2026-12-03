@@ -301,3 +301,7 @@ Puedes explorar o contribuir con configuraciones a través de la plataforma a co
 ---
 
 <p align="center">❤️ Gracias a cada colaborador y usuario que hace que el código abierto sea más cálido y significativo.</p>
+
+<p align="center">
+  Firma de código gratuita proporcionada por <a href="https://signpath.io/">SignPath.io</a>, con certificado de <a href="https://signpath.org/">SignPath Foundation</a>.
+</p>

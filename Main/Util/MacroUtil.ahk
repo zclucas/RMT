@@ -4,6 +4,8 @@ RunMacroTrigger(tableItem, macro, index, prepared := false) {
     if (!item)
         return
     if (!prepared) {
+        item.StopHookFired := false
+        item.PostHookFired := false
         item.Killed := false
         item.Pause := false
     }
@@ -65,8 +67,16 @@ RunMacroTrigger(tableItem, macro, index, prepared := false) {
     skipFinish := item.GraphBranchCount > 0
     ; 执行后钩子：只在本进程独占该条目时执行。多分支场景下本 Worker 只是分支之一，
     ; 收尾由主进程 FinishGraphMacroItem 统一补派后置钩子任务，此处跳过以免跑多份。
-    if (!skipFinish)
-        RunMacroHook(tableItem, item, "post")
+    if (!skipFinish) {
+        ; Worker 的终止宏统一由主进程确认停止后派发，避免强杀/协作停止重复执行。
+        if (!item.Killed) {
+            if (item.TipSoundRules != "")
+                MacroCueRules.PlayPhase(item, "post")
+            RunMacroHook(tableItem, item, "post")
+        }
+        else if (workIndex == 0)
+            RunMacroHook(tableItem, item, "stop", true)
+    }
     if (!skipFinish)
         FinalizeMacroRun(tableItem, macro, index)
 }
@@ -76,7 +86,7 @@ FinalizeMacroRun(tableItem, macro, index) {
     if (!item)
         return
     ; 提前终止时，补播按「末轮结束」策略配置的提示音。
-    if (item.Killed && RuntimeChoice.Key("EndTipSound", item.EndTipSound) == "循环结束提示")
+    if (item.TipSoundRules == "" && item.Killed && RuntimeChoice.Key("EndTipSound", item.EndTipSound) == "循环结束提示")
         PlayTipSound("结束")
 
     if (RuntimeChoice.Key("TriggerType", item.TriggerType) == "开关") { ;开关状态下
@@ -155,13 +165,13 @@ AcquireMacroHookTable() {
     return t
 }
 
-; phase: "pre" = 执行前钩子，其余按 "post" = 执行后钩子
+; phase: pre 开始前，post 正常结束后，stop 被终止时。
 ; force: true = 即使主条目已被终止也继续跑完（主进程补派的清理钩子用这个模式，
 ;        强停时 item.Killed 已经是 true，不强制的话清理会一行都不执行）
 RunMacroHook(tableItem, item, phase, force := false) {
     if (!IsObject(item))
         return false
-    field := (phase == "pre") ? "PreMacro" : "PostMacro"
+    field := phase == "pre" ? "PreMacro" : phase == "stop" ? "StopMacro" : "PostMacro"
     if (!item.HasProp(field))
         return false
     macroStr := item.%field%

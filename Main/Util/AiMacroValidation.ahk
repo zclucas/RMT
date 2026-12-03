@@ -28,7 +28,7 @@ class AiMacroValidation {
         if (args.Has("item_id") && args["item_id"] !== item.ID)
             throw Error("目标宏已变化，请重新读取")
         check := AiMacroValidation()
-        if (Trim(item.Macro) == "" && Trim(item.PreMacro) == "" && Trim(item.PostMacro) == "")
+        if (Trim(item.Macro) == "" && Trim(item.PreMacro) == "" && Trim(item.PostMacro) == "" && Trim(item.StopMacro) == "")
             check.Issue("warning", "empty_macro", "macro", "此宏没有指令")
         check.Macro(table, idx, "macro", 0)
         return Map("ok", JSON.true, "valid", check.errors = 0 ? JSON.true : JSON.false,
@@ -73,6 +73,8 @@ class AiMacroValidation {
             this.Text(table, idx, item.Macro, location "/body", depth)
             if (includeHooks)
                 this.Text(table, idx, item.PostMacro, location "/post", depth)
+            if (includeHooks)
+                this.Text(table, idx, item.StopMacro, location "/stop", depth)
         } finally {
             this.macroStack.Delete(key)
         }

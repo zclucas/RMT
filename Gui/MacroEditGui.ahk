@@ -117,6 +117,14 @@ class MacroEditGui {
         this.OnMacroChanged := ""
         this._sideActive := true           ; 侧栏实例：当前页签是否前台（热键门控）
         this._pendingSideNotify := false
+        ; 未保存保护：_dirty 表示「自打开/上次保存以来动过内容」。
+        ; 只由写操作置真（_PushUndo / 文本模式改字），由保存、确定、重新载入置假。
+        this._dirty := false
+        this._closeConfirming := false     ; 关闭确认进行中，防重复弹窗
+        this._closeRequested := false      ; 关闭请求已排队（延后一拍处理）
+        ; 稳定的绑定对象：SetTimer 关闭时要靠同一个引用才能命中，不能每次新建 ObjBindMethod。
+        this._closeConfirmTimer := ObjBindMethod(this, "_RunCloseConfirm")
+        this._cleanSnapshot := ""          ; 最近一次「干净」的文本模式内容，用于判脏
 
         this.SureBtnAction := ""
         this.SaveBtnAction := ""
@@ -188,7 +196,7 @@ class MacroEditGui {
         this._BuildAndShow(CommandStr, ShowSaveBtn)
 
         ; 注册快捷键热键（仅编辑器前台时拦截，失焦时按键透传给其他程序；关闭时注销）
-        this._hkIds := WinHotkey.Register([this._GetContinueHotkey(), this._GetStepOverHotkey(), this._GetStepIntoHotkey(), this._GetStepOutHotkey(), this._GetRunToCursorHotkey(), "$" this._GetToggleSkipHotkey(), this._GetRunAllHotkey(), "$Delete", "$^c", "$^v", "$^z", "$^y"], ObjBindMethod(this, "_OnHotkey"), this.Hwnd())
+        this._hkIds := WinHotkey.Register([this._GetContinueHotkey(), this._GetStepOverHotkey(), this._GetStepIntoHotkey(), this._GetStepOutHotkey(), this._GetRunToCursorHotkey(), "$" this._GetToggleSkipHotkey(), this._GetRunAllHotkey(), "$Delete", "$^c", "$^v", "$^z", "$^y", "$!F4"], ObjBindMethod(this, "_OnHotkey"), this.Hwnd())
 
         ; 注册拖拽消息监听（先注销再注册，避免重复打开时叠多个处理器）
         OnMessage(0x0201, this._lbtnHandler, 0)
@@ -275,7 +283,69 @@ class MacroEditGui {
     }
 
     OnCancelClick(state, ctrl, event) {
+        ; 标题栏 X = 「取消」语义，但有未保存改动时必须先问，不能静默丢弃。
+        ; 确认弹窗不能在本回调里同步开：XAML Click 回调里同步 CREATE_WINDOW 会嵌套死锁，
+        ; 因此统一 SetTimer(-1) 延后一拍。
+        if (this._dirty && !this._sideMode) {
+            this._RequestCloseConfirm()
+            return
+        }
         this._CloseWindow()
+    }
+
+    ; 文本模式打字记脏。这里用「与上次干净快照比对」而不是抑制标志：
+    ; InitMacroText / 模式切换 / 撤销重放都会程序化写值，抑制标志要靠定时器消抖才能覆盖，
+    ; 比对快照则天然正确——写回的内容等于快照就不算改动。
+    _OnMacroTextChanged(state, ctrl, event) {
+        if (this.EditModeCon.Value != 2 || !IsObject(this.MacroEditTextCon))
+            return
+        if (this.MacroEditTextCon.Value == this._cleanSnapshot)
+            return
+        this._SetDirty(true)
+    }
+
+    _RequestCloseConfirm() {
+        if (this._closeConfirming || this._closeRequested)
+            return
+        this._closeRequested := true
+        SetTimer(this._closeConfirmTimer, -1)
+    }
+
+    ; 三选一：保存 / 不保存 / 取消关闭。取消时什么都不做，窗口留着。
+    _RunCloseConfirm() {
+        this._closeRequested := false
+        if (!this._dirty || this._closed || this._closeConfirming)
+            return
+        this._closeConfirming := true
+        try {
+            choice := RmtDialog.Choose(GetLang("当前宏还有未保存的修改，关闭后将丢失。"), GetLang("未保存的修改")
+                , [GetLang("保存并关闭"), GetLang("不保存"), GetLang("取消")], this.Hwnd(), 0, 1)
+        } finally {
+            this._closeConfirming := false
+        }
+        if (choice == 1)
+            this.OnSureBtnClick()          ; 保存并关闭（沿用既有确定链路，含落盘与关闭）
+        else if (choice == 2)
+            this._CloseWindow()            ; 明确放弃
+        ; choice == 3 / 0（Esc 或点关闭）＝ 取消关闭，什么都不做
+    }
+
+    ; 脏标记 + 标题徽标。标题文字模板在 _BuildAndShow 里存进 _title。
+    _SetDirty(dirty) {
+        d := !!dirty
+        if (this.HasOwnProp("_dirty") && this._dirty == d)
+            return
+        this._dirty := d
+        if (!IsObject(this.ui) || this._sideMode)
+            return
+        title := this.HasOwnProp("_title") ? this._title : ""
+        if (title == "")
+            return
+        dispTitle := title
+        try dispTitle := CmdEditorDisplayTitle(title)
+        if (d)
+            dispTitle := GetLang("未保存") " · " dispTitle
+        try this.ui.Update("MacroEditorTitle", "Text", dispTitle)
     }
 
     _CloseWindow() {
@@ -283,6 +353,7 @@ class MacroEditGui {
         this._closed := true
         if (IsObject(this._debugToolbar))
             this._debugToolbar.Hide()
+        this._debugToolbar := ""
         this._DragEndReset()
         if (this._hkIds.Length > 0) {
             WinHotkey.UnregisterAll(this._hkIds)
@@ -306,6 +377,11 @@ class MacroEditGui {
         ; 若在 DoDebugStep 激活(active:=true) 与复位之间进程被杀/异常退出，会残留 active=true →
         ; 之后真实触发宏时 TryInterceptDebugBranch 误拦截、静默跳过分支体。_CloseDebugHook 仅清标志，安全。
         this._CloseDebugHook()
+        ; 关闭/确定/取消三条路径都要复位，否则排队中的关闭确认会在下次打开时误触发。
+        try SetTimer(this._closeConfirmTimer, 0)
+        this._closeRequested := false
+        this._closeConfirming := false
+        this._dirty := false
         ToolTip()
         this._debugToolbar := ""
         this.ui := ""
@@ -363,6 +439,7 @@ class MacroEditGui {
 
         this.ClearMultiSelection()
         this.CurItemID := 0
+        this._SetDirty(false)              ; 刚载入＝与磁盘一致
         this.MacroTreeViewCon.Focus()
         if (IsObject(this.MacroTreeViewCon) && this.MacroTreeViewCon.HasMethod("Unselect"))
             this.MacroTreeViewCon.Unselect()
@@ -481,6 +558,7 @@ class MacroEditGui {
         macroStr := GetLangMacro(macroStr, 2)
         action := this.SureBtnAction
         action(macroStr)
+        this._SetDirty(false)              ; 已落盘
 
         this.SureBtnAction := ""
 
@@ -505,6 +583,7 @@ class MacroEditGui {
         macroStr := GetLangMacro(macroStr, 2)
         action := this.SureBtnAction
         action(macroStr)
+        this._SetDirty(false)              ; 确定＝已交回宿主并落盘
 
         this.SureBtnAction := ""
 

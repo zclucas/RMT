@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <a href="DISCLAIMER.md">📜 免责声明</a> | <a href="LICENSE">🧾 开源许可证</a><br>
+  <a href="DISCLAIMER.md">📜 免责声明</a> | <a href="LICENSE">🧾 开源许可证</a> | <a href="PRIVACY.md">🔒 隐私政策</a><br>
   <b>简体中文</b> |
   <a href="Docs/README.zh-TW.md">繁體中文</a> |
   <a href="Docs/README.en.md">English</a> |
@@ -300,4 +300,8 @@ RMT 支持用户自由 **分享 / 下载** 宏配置文件，你可以在以下�
 
 <p align="center">
   ❤️ 感谢每一位贡献者与使用者，让开源更有温度。
+</p>
+
+<p align="center">
+  免费代码签名由 <a href="https://signpath.io/">SignPath.io</a> 提供，证书由 <a href="https://signpath.org/">SignPath Foundation</a> 提供。
 </p>

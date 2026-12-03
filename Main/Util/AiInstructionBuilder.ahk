@@ -14,7 +14,7 @@ class AiInstructionBuilder {
             throw Error("宏序号不存在。")
         item := table.Items[index]
         if (args["config_name"] != MySoftData.CurSettingName || args["item_id"] != item.ID
-            || args["expected_macro"] != item.Macro || args["expected_pre_macro"] != item.PreMacro || args["expected_post_macro"] != item.PostMacro)
+            || args["expected_macro"] != item.Macro || args["expected_pre_macro"] != item.PreMacro || args["expected_post_macro"] != item.PostMacro || args.Get("expected_stop_macro", "") != item.StopMacro)
             throw Error("配置或宏已改变，请重新read_macro核对。")
         if (MainSoftData.IsSuspend || ParseBoolInt(item.Forbid) || GetItemFoldForbidState(table,index))
             throw Error("软件休眠或该宏已禁用，请先由用户确认运行状态。")
@@ -30,7 +30,7 @@ class AiInstructionBuilder {
         ; 审批窗口可重入，启动前再次核对目标和正文。
         if (!AiAssist.CanRun() || args["config_name"] != MySoftData.CurSettingName
             || GetItemIndexInTable(table,item.ID) != index || args["expected_macro"] != item.Macro
-            || args["expected_pre_macro"] != item.PreMacro || args["expected_post_macro"] != item.PostMacro
+            || args["expected_pre_macro"] != item.PreMacro || args["expected_post_macro"] != item.PostMacro || args.Get("expected_stop_macro", "") != item.StopMacro
             || MainSoftData.IsSuspend || ParseBoolInt(item.Forbid) || GetItemFoldForbidState(table,index)
             || item.ColorState || MyWorkPool.HasItemWork(table.ID,item.ID))
             throw Error("运行条件已变化，请重新读取宏。")

@@ -3,6 +3,9 @@
         this.MacroEditTextCon.Visible := this.EditModeCon.Value == 2
 
         content := RegExReplace(MacroStr, "[,，⫶]", "`n")
+        ; 先更新干净基线再写值：写值会同步触发 TextChanged，顺序反了的话
+        ; 回调里比对到的还是上一个宏的快照，会被误判成「有未保存修改」。
+        this._cleanSnapshot := content
         this.MacroEditTextCon.Value := content
     }
 
@@ -127,6 +130,12 @@
         ; 去掉 ~ / $ 前缀后再比较（$ 用于防止 Send 再次触发自身热键）
         rawKey := key
         key := LTrim(key, "~$")
+        ; Alt+F4：引擎的 Closing 是 C# 侧异步上报、AHK 无法取消，必须在这里先拦下，
+        ; 统一走与标题栏 X 相同的未保存确认。
+        if (StrLower(key) == "!f4") {
+            this.OnCancelClick("", "", "")
+            return
+        }
         ; 窗口热键会拦截编辑键，输入框聚焦时将按键交还给 WPF。
         if (this._PassEditKeyToTextInput(key)) {
             Send(key == "Delete" ? "{Delete}" : key)

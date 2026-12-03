@@ -81,6 +81,7 @@ LoadMainSetting() {
     MainSoftData.MenuWheelShowTooltip := CfgRead(SettingFile, SettingSection, "MenuWheelShowTooltip", false)
     MainSoftData.MenuWheelScale := CfgRead(SettingFile, SettingSection, "MenuWheelScale", 100)
     MainSoftData.Theme := CfgRead(SettingFile, SettingSection, "Theme", "RMT_Light")
+    MainSoftData.TrayTipShown := (CfgRead(SettingFile, SettingSection, "TrayTipShown", "0") == "1")
     ; 界面缩放独立于主题颜色；只有新键缺失时才迁移旧字号。
     global XAML_FontSizeDelta, XAML_FontSizeBase, XAML_FontSizeDefault, XAML_FontWeight, XAML_TextClarity
     uiScale := CfgRead(SettingFile, SettingSection, "UiScale", "")

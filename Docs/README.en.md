@@ -303,3 +303,7 @@ Join the **official RMT community** to share configurations, discuss usage, repo
 <p align="center">
   ❤️ Thank you to every contributor and user for making open source warmer and more meaningful.
 </p>
+
+<p align="center">
+  Free code signing provided by <a href="https://signpath.io/">SignPath.io</a>, certificate by <a href="https://signpath.org/">SignPath Foundation</a>
+</p>

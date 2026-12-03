@@ -489,8 +489,8 @@ WorkDelGlobalVariable(names) {
         item := GetItemByIndex(tableItem, itemIndex)
         tID := IsObject(tableItem) ? tableItem.ID : String(tableItem)
         iID := WorkResolveItemID(tableItem, itemIndex)
-        if (playStopTip && IsObject(item) && RuntimeChoice.Key("StopTipSound", item.StopTipSound) == "终止提示")
-            PlayTipSound("终止")
+        if (playStopTip && IsObject(item))
+            MacroCueRules.PlayPhase(item, "stop")
         if (workerTask && workerTask.item && workerTask.table.ID == tID && workerTask.item.ID == iID) {
             workerTask.stopped := true
             KillTableItemMacro(workerTask.table, workerTask.index)
