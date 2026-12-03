@@ -438,7 +438,7 @@ class MacroEditGui {
         this._redoStack := []
         this._undoBatch := 0
         this.SaveBtnCtrl.Visible := false
-        this.InitTreeView(MacroStr)
+        this.InitTreeView(MacroStr, true)
         this.InitMacroText(MacroStr)
 
         this.ClearMultiSelection()
@@ -517,6 +517,7 @@ class MacroEditGui {
         this._PushUndo()
         this.MacroTreeViewCon.Delete()
         this.MacroEditTextCon.Value := ""
+        this._NotifyMacroChanged()
         ; T4：清空全部命令后树上已无任何标记 → 重采集(得 "") 剪掉所有残留断点签名
         if (this._bpAllowed)
             this._NotifyBpChanged()

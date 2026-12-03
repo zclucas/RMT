@@ -119,6 +119,7 @@ class VirtualListHost {
             . US . (HasTimingConfig(item) ? "1" : "0")
             . US . ((tableItem.Symbol == "Voice" || tableItem.Symbol == "Gesture") ? "1" : "0")
             . this._GestureFields(tableItem, item)
+            . this._MacroPreviewFields(item.Macro)
         this._ui.Update("FoldList_" t, "VL_ROW", val)
     }
 
@@ -188,6 +189,7 @@ class VirtualListHost {
                     . US . (HasTimingConfig(item) ? "1" : "0")
                     . US . ((isVoice || tableItem.Symbol == "Gesture") ? "1" : "0")  ; 单次事件触发
                     . this._GestureFields(tableItem, item)
+                    . this._MacroPreviewFields(item.Macro)
                     . RS
             }
             ; 搜索时空模块整块隐藏，避免结果里出现一串空分组。
@@ -251,10 +253,18 @@ class VirtualListHost {
 
     _GestureFields(tableItem, item) {
         if (tableItem.Symbol != "Gesture")
-            return ""
+            return US US US US US
         display := GestureCardDisplay(item.TK)
         return US display.MouseStart US display.MousePath US this._Esc(display.TouchText)
             . US display.MouseVis US display.TouchVis
+    }
+
+    _MacroPreviewFields(macroStr) {
+        paths := GetMacroPreviewIconPaths(macroStr)
+        fields := ""
+        loop 4
+            fields .= US this._Esc(paths.Length >= A_Index ? paths[A_Index] : "")
+        return fields
     }
 
     _ConfigImagePath(t, item) {

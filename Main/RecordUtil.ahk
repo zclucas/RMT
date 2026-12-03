@@ -392,6 +392,7 @@ OnStartRecordInner(*) {
     try BackgroundRecorder.Prepare()
     catch as err {
         UIControls.ToolCheckRecord.Value := false
+        SyncRecordButtons(false)
         if (IsObject(MainSoftData.MacroEditGui))
             UIControls.RecordToggle.Value := false
         RMTErrorShow(err.Message, RMT_LV_WARN, "背景录制")
@@ -650,6 +651,7 @@ OnRecordAddMacroStr(keyName, isDown, curTime, &macroStr) {
 OnFinishRecordMacro() {
     global RI_isActive, MainSoftData
     RI_isActive := false
+    SyncRecordButtons(false)
     isBG := BackgroundRecorder.Active
     if (MainSoftData.RecordAutoLoosen && isBG) {
         macroStr := MainSoftData.RecordMacroStr
@@ -892,6 +894,16 @@ OnClickToolRecordMacro(toggleState, *) {
     SetTimer(action, -1)
 }
 
+; 点击、快捷键、倒计时取消和启动失败共用录制按钮状态。
+SyncRecordButtons(on) {
+    if (IsSet(MyMainWin) && IsObject(MyMainWin) && IsObject(MyMainWin.ui)) {
+        for t in MyMainWin._useVirtual
+            try MyMainWin.SyncSideToolToggle(t, "Record", on)
+    }
+    if (IsObject(MainSoftData.MacroEditGui))
+        try MainSoftData.MacroEditGui._SyncFoldToggle("BtnRecord", on)
+}
+
 OnToolRecordMacro(isHotkey, stopClick := "") {
     global MainSoftData, MySoftData
 
@@ -904,9 +916,7 @@ OnToolRecordMacro(isHotkey, stopClick := "") {
     if (MainSoftData.MacroEditGui != "") {
         UIControls.RecordToggle.Value := state
     }
-    if (IsSet(MyMainWin) && IsObject(MyMainWin) && IsObject(MyMainWin._sideTree)) {
-        try MyMainWin._sideTree.SyncToolToggles(MainSoftData.TableIndex)
-    }
+    SyncRecordButtons(state)
 
     if (state) {
         ShowRecordCountdown(DoStartRecord.Bind(isHotkey))
@@ -941,6 +951,7 @@ OnForceEndRecord() {
 
     if (wasCountingDown) {
         HideRecordCountdown()
+        SyncRecordButtons(false)
         MainSoftData.RecordMacroStr := ""
         MainSoftData.RecordHoldKeyMap := Map()
         MainSoftData.RecordInitialHoldMap := Map()

@@ -13,9 +13,10 @@
             . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>'
             . '</Border><Rectangle x:Name="BottomLine" Height="1.5" VerticalAlignment="Bottom" Margin="3,0,3,0" Fill="{TemplateBinding BorderBrush}" IsHitTestVisible="False"/>'
             . '</Grid><ControlTemplate.Triggers>'
-            . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource EditHoverBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/><Setter TargetName="BottomLine" Property="Fill" Value="{DynamicResource Accent}"/></Trigger>'
-            . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource BtnPressBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/><Setter TargetName="BottomLine" Property="Fill" Value="{DynamicResource Accent}"/></Trigger>'
+            . '<MultiTrigger><MultiTrigger.Conditions><Condition Property="IsEnabled" Value="True"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions><Setter TargetName="Bd" Property="Background" Value="{DynamicResource EditHoverBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/><Setter TargetName="BottomLine" Property="Fill" Value="{DynamicResource Accent}"/></MultiTrigger>'
+            . '<MultiTrigger><MultiTrigger.Conditions><Condition Property="IsEnabled" Value="True"/><Condition Property="IsPressed" Value="True"/></MultiTrigger.Conditions><Setter TargetName="Bd" Property="Background" Value="{DynamicResource BtnPressBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/><Setter TargetName="BottomLine" Property="Fill" Value="{DynamicResource Accent}"/></MultiTrigger>'
             . MacroDebugToolbar.ActiveTrigger()
+            . '<Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.35"/><Setter Property="Cursor" Value="Arrow"/></Trigger>'
             . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
         ; 录制选中后使用操作色，悬停与按下保留深色底，避免白色图标落在浅底上。
         recordBtn := StrReplace(fold, 'x:Key="RmtFoldToolBtn"', 'x:Key="RmtEditRecordBtn"')
@@ -144,7 +145,7 @@
     _AddEditFoldBtn(bar, name, glyph, tip, isToggle := false, danger := false) {
         host := bar.Add("Grid").Margin("0,0,7,0").ClipToBounds("False")
         btn := host.Add("Button").Name(name).Style(name == "BtnRecord" ? "{StaticResource RmtEditRecordBtn}" : "{StaticResource RmtFoldToolBtn}")
-            .Width(31).Height(31).MinHeight(31)
+            .Width(name == "BtnRecord" ? 96 : 31).Height(31).MinHeight(31)
             .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(14)
             .ToolTip(tip)
             .Background("{DynamicResource ControlBg}")
@@ -152,13 +153,17 @@
             .BorderThickness("1.5")
             ; 清空/删除这类按钮用错误色前景，与其它编辑工具区分。
             .Foreground(danger ? "{DynamicResource ErrorColor}" : "{DynamicResource TextMain}")
-        if (name == "BtnVarListen" || name == "BtnCmdTip")
-            RmtMonitorIcons.Add(btn, name == "BtnVarListen" ? "variable" : "macro")
-        else if (glyph != "")
+        if (name == "BtnRecord") {
+            content := btn.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center")
+            content.Add("TextBlock").Text(glyph).VerticalAlignment("Center")
+            content.Add("TextBlock").Name("BtnRecordText").Text(GetLang("录制"))
+                .FontFamily(MainSoftData.FontType).FontSize(14).Margin("6,0,0,0").VerticalAlignment("Center")
+        } else if (glyph != "")
             btn.Content(glyph)
         if (isToggle) {
             dotHost := host.Add("Grid").Name(name "Dot").Visibility("Collapsed").IsHitTestVisible("False")
-            dotHost.Add("Ellipse").Width(7).Height(7).Fill("{DynamicResource Accent}")
+            dotHost.Add("Ellipse").Width(7).Height(7)
+                .Fill(name == "BtnRecord" ? "{DynamicResource ActionText}" : "{DynamicResource Accent}")
                 .HorizontalAlignment("Right").VerticalAlignment("Top")
                 .Margin("0,1,1,0").IsHitTestVisible("False")
         }
@@ -201,8 +206,15 @@
     _SyncFoldToggle(btn, on) {
         if (!IsObject(this.ui) || btn == "")
             return
-        if (btn == "BtnRecord")
+        if (btn == "BtnTopMost") {
+            try this.ui.Update(btn, "Background", on ? "{DynamicResource MainButtonHoverBg}" : "Transparent")
+            try this.ui.Update(btn, "ToolTip", GetLang(on ? "取消置顶" : "窗口置顶"))
+            return
+        }
+        if (btn == "BtnRecord") {
             try this.ui.Update(btn, "Tag", on ? "RecordActive" : "")
+            try this.ui.Update("BtnRecordText", "Text", GetLang(on ? "录制中" : "录制"))
+        }
         if (on) {
             try this.ui.Update(btn, "Background", "{DynamicResource ActionBg}")
             try this.ui.Update(btn, "BorderBrush", "{DynamicResource ActionStroke}")
@@ -222,10 +234,6 @@
         rec := false
         try rec := this.RecordMacroCon.Value
         this._SyncFoldToggle("BtnRecord", rec)
-        varOn := IsObject(this.ToolMenu) && this.ToolMenu.HasMethod("IsChecked") && this.ToolMenu.IsChecked(GetLang("变量监视"))
-        tipOn := IsObject(this.ToolMenu) && this.ToolMenu.HasMethod("IsChecked") && this.ToolMenu.IsChecked(GetLang("宏监视器"))
-        this._SyncFoldToggle("BtnVarListen", varOn)
-        this._SyncFoldToggle("BtnCmdTip", tipOn)
         this._SyncFoldToggle("BtnTopMost", this._topOn)
     }
 
@@ -255,12 +263,12 @@
         this.OnClickRecordTog()
     }
 
-    _OnToggleZoom(*) {
-        if (this._allExpanded)
-            this.CollapseAll()
-        else
+    _OnSetTreeExpanded(expanded, *) {
+        if (expanded)
             this.ExpandAll()
-        this._allExpanded := !this._allExpanded
+        else
+            this.CollapseAll()
+        this._allExpanded := expanded
     }
 
     _BuildAndShow(CommandStr, ShowSaveBtn) {
@@ -276,7 +284,7 @@
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(XAMLHost.MacroBodyFontSize())
         main.Rows(titleHeight, "*")
 
-        chrome := XAMLHost.AddMacroTitleBar(main, title)
+        chrome := XAMLHost.AddMacroTitleBar(main, title, , , , , , true)
 
         ; === 主体：左指令列表贯穿全高，右为工具栏 + 树 ===
         body := main.Add("Grid").Grid_Row(1)
@@ -377,19 +385,15 @@
         this._AddEditVSplit(leftTools)
 
         this._AddEditFoldBtn(leftTools, "BtnRecord", Chr(0xE7C8), recTip, true)
-        this._AddEditFoldBtn(leftTools, "BtnExpand", Chr(0xE73F), GetLang("缩放"))
-        this._AddEditFoldBtn(leftTools, "BtnUndo", Chr(0xE7A7), GetLang("撤销")).IsEnabled("False")
-        this._AddEditFoldBtn(leftTools, "BtnRedo", Chr(0xE7A6), GetLang("恢复")).IsEnabled("False")
-        this._AddEditFoldBtn(leftTools, "BtnBack", Chr(0xE750), GetLang("删除末尾"))
-        this._AddEditFoldBtn(leftTools, "BtnClear", Chr(0xE74D), GetLang("清空"), false, true)
         this._AddEditVSplit(leftTools)
-
         this._AddEditFoldBtn(leftTools, "BtnDebugToolbar", Chr(0xEBE8), GetLang("调试"), true)
         this._AddEditVSplit(leftTools)
-
-        this._AddEditFoldBtn(leftTools, "BtnVarListen", "", GetLang("变量监视"), true)
-        this._AddEditFoldBtn(leftTools, "BtnCmdTip", "", GetLang("宏监视器"), true)
-        this._AddEditFoldBtn(leftTools, "BtnTopMost", Chr(0xE840), GetLang("窗口置顶"), true)
+        this._AddEditFoldBtn(leftTools, "BtnExpand", Chr(0xE740), GetLang("全部展开"))
+        this._AddEditFoldBtn(leftTools, "BtnCollapse", Chr(0xE73F), GetLang("全部收起"))
+        this._AddEditFoldBtn(leftTools, "BtnUndo", Chr(0xE72B), GetLang("后退（撤销）")).IsEnabled("False")
+        this._AddEditFoldBtn(leftTools, "BtnRedo", Chr(0xE72A), GetLang("前向（重做）")).IsEnabled("False")
+        this._AddEditFoldBtn(leftTools, "BtnBack", Chr(0xE750), GetLang("删除末尾"))
+        this._AddEditFoldBtn(leftTools, "BtnClear", Chr(0xE74D), GetLang("清空"), false, true)
 
         rightTools := toolRow.Add("StackPanel").Grid_Column(1).Orientation("Horizontal").VerticalAlignment("Center").Margin("0,0,8,0")
         rightTools.Add("Button").Name("BtnOk").Content(GetLang("确定")).Style("{StaticResource RmtEditOkBtn}")
@@ -468,11 +472,10 @@
         this.ui.OnEvent("BtnRedo", "Click", (*) => this.Redo())
         this.ui.OnEvent("BtnOk", "Click", (*) => this.OnSureBtnClick())
         this.ui.OnEvent("SaveBtn", "Click", (*) => this.OnSaveBtnClick())
-        this.ui.OnEvent("BtnExpand", "Click", ObjBindMethod(this, "_OnToggleZoom"))
+        this.ui.OnEvent("BtnExpand", "Click", ObjBindMethod(this, "_OnSetTreeExpanded", true))
+        this.ui.OnEvent("BtnCollapse", "Click", ObjBindMethod(this, "_OnSetTreeExpanded", false))
         this._debugToolbar := MacroDebugToolbar(this.ui, "BtnDebugToolbar", "BtnDebugToolbarDot"
             , this.treeName, this, ObjBindMethod(MacroDebugToolbar, "Run", this))
-        this.ui.OnEvent("BtnVarListen", "Click", (*) => this.MenuHandler(GetLang("变量监视")))
-        this.ui.OnEvent("BtnCmdTip", "Click", (*) => this.MenuHandler(GetLang("宏监视器")))
         this.ui.OnEvent("BtnTopMost", "Click", (*) => this.MenuHandler(GetLang("窗口置顶")))
         this.ui.OnEvent("MenuContinue", "Click", (*) => this.MenuHandler(this._ContinueLabel()))
         this.ui.OnEvent("MenuStepOver", "Click", (*) => this.MenuHandler(this._StepOverLabel()))

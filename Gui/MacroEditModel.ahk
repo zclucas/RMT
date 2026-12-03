@@ -239,6 +239,21 @@ class MacroTreeAdapter {
             this.ui.Update(this.treeName, "SelectByTag", id)
     }
 
+    ; 等插入与分栏重绘完成后，再定位两张相邻指令卡片。
+    EnsureInsertedPairVisible(anchorID, insertedID) {
+        SetTimer(ObjBindMethod(this, "_ShowInsertedPair", anchorID, insertedID), -1)
+    }
+
+    _ShowInsertedPair(anchorID, insertedID) {
+        if (!IsObject(this.ui) || !this.ui.wpfHwnd
+            || !this.nodes.Has(anchorID) || !this.nodes.Has(insertedID))
+            return
+        this.ui.BatchUpdate([
+            {ControlName: "CardBd_" anchorID, PropertyName: "BringIntoView", Value: ""},
+            {ControlName: "CardBd_" insertedID, PropertyName: "BringIntoView", Value: ""}
+        ])
+    }
+
     ; ---------------- 添加 ----------------
 
     Add(text, parentID := 0, options := "", dropTarget := false) {

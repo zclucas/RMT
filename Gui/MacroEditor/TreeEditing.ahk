@@ -395,6 +395,7 @@
     OnPreInsertCmd(CommandStr) {
         this._PushUndo()
         this.ResetDebugState()
+        anchorItemID := this.CurItemID
         displayStr := MySoftData.FormatCmdJoyDisplay(CommandStr)
         ParentID := this.MacroTreeViewCon.GetParent(this.CurItemID)
         PreItemID := this.MacroTreeViewCon.GetPrev(this.CurItemID)
@@ -402,6 +403,7 @@
         iconStr := this.GetCmdIconStr(CommandStr)
         newItemID := this.MacroTreeViewCon.Add(displayStr, ParentID, Seq " " iconStr)
         this.TreeAddBranch(newItemID, CommandStr)
+        this.MacroTreeViewCon.EnsureInsertedPairVisible(anchorItemID, newItemID)
         if (ParentID == 0) {
             this._NotifyMacroChanged()
             return
@@ -444,6 +446,7 @@
             this.CurItemID := newItemID
             this.MacroTreeViewCon.Modify(newItemID, "Select")
             this._NotifyMacroChanged()
+            this.MacroTreeViewCon.EnsureInsertedPairVisible(anchorItemID, newItemID)
             return newItemID
         }
 
@@ -456,6 +459,7 @@
         this.CurItemID := newItemID
         this.MacroTreeViewCon.Modify(newItemID, "Select")
         this._NotifyMacroChanged()
+        this.MacroTreeViewCon.EnsureInsertedPairVisible(anchorItemID, newItemID)
         return newItemID
     }
 

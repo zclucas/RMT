@@ -21,7 +21,7 @@
 
     OnMacroSearchClear(t, state, ctrl, event) {
         try this.ui.Update("MacroSearch_" t, "Text", "")
-        if (!IsObject(this._macroSearch))
+        if (!this.HasOwnProp("_macroSearch") || !IsObject(this._macroSearch))
             this._macroSearch := Map()
         this._macroSearch[t] := ""
         this._ApplyMacroSearch(t)

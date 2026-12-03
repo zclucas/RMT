@@ -215,6 +215,7 @@ class XAMLHost {
         this.events := Map()
         this.tracked := Map()
         this.wpfHwnd := 0
+        this._closeRequested := false
         this.pid := 0
         this.skipFontScale := false
         ; 建窗是否走异步通道（共享内存 + PostMessage）。
@@ -304,6 +305,7 @@ class XAMLHost {
         ; 而且必须排在下面的 wpfHwnd 判空之前：句柄还没回填（窗口刚建、LoadedHwnd 未到）时，
         ; 关窗请求会被塞进 _updateQueue 等一个永远不会再来的 flush，窗口就关不掉了。
         if (controlName = "Window" && (propertyName = "Close" || propertyName = "close")) {
+            this._closeRequested := true
             ; 建窗用的映射到这里可以释放了：要么引擎早读完了，要么这个窗口不要了
             try this._ReleaseCreateMap()
             try this._ReleaseAsyncUpdSlot()
@@ -504,7 +506,8 @@ class XAMLHost {
 
     ; 直接发送已拼装的多行指令（收集模式的产物）
     SendRaw(text) {
-        if (!this.wpfHwnd || text == "")
+        ; 回调可能已异步关窗；finally 中收集的刷新不得再发送给正在销毁的窗口。
+        if (this._closeRequested || !this.wpfHwnd || text == "")
             return false
         ; 异步：整段同样是一帧多行指令，排队投递即可
         if (this.asyncUpdate && this._asyncReady) {
@@ -1112,11 +1115,11 @@ class XAMLHost {
     }
 
     ; 宏指令编辑器标题栏使用较大的文字和图标。
-    static AddMacroTitleBar(main, title, titleHeight := "", closeName := "BtnClosePanel", titleName := "", titleIcon := "", titleIconColor := "") {
-        return XAMLHost._AddEditorTitleBar(main, title, titleHeight, closeName, titleName, titleIcon, titleIconColor, true)
+    static AddMacroTitleBar(main, title, titleHeight := "", closeName := "BtnClosePanel", titleName := "", titleIcon := "", titleIconColor := "", pinBeforeHelp := false) {
+        return XAMLHost._AddEditorTitleBar(main, title, titleHeight, closeName, titleName, titleIcon, titleIconColor, true, Chr(0xECAF), pinBeforeHelp)
     }
 
-    static _AddEditorTitleBar(main, title, titleHeight, closeName, titleName, titleIcon, titleIconColor, macroStyle, f1Glyph := Chr(0xECAF)) {
+    static _AddEditorTitleBar(main, title, titleHeight, closeName, titleName, titleIcon, titleIconColor, macroStyle, f1Glyph := Chr(0xECAF), pinBeforeHelp := false) {
         if (titleHeight == "")
             titleHeight := XAMLHost.GetTitleBarHeight()
         if (titleIcon == "") {
@@ -1176,6 +1179,10 @@ class XAMLHost {
         chrome.Targeter.ToolTip(tgtTip)
         chrome.Play := XAMLHost.AddTitleChromeBtn(chrome.Btns, "BtnCmdPlay", titleHeight, Chr(0xE768), "Collapsed", "{StaticResource TitleBarChromeButton}", cmdBtnW, glyphSize)
         chrome.Play.ToolTip(playTip)
+        if (pinBeforeHelp) {
+            chrome.EditPin := XAMLHost.AddTitleChromeBtn(chrome.Btns, "BtnTopMost", titleHeight, Chr(0xE840), "Visible", "{StaticResource TitleBarChromeButton}", cmdBtnW, glyphSize)
+            chrome.EditPin.ToolTip(GetLang("窗口置顶"))
+        }
         chrome.Help := XAMLHost.AddTitleChromeBtn(chrome.Btns, "BtnCmdHelp", titleHeight, Chr(0xE8F1), "Visible", "{StaticResource TitleBarChromeButton}", cmdBtnW, glyphSize)
         chrome.Video := XAMLHost.AddTitleChromeBtn(chrome.Btns, "BtnCmdVideo", titleHeight, Chr(0xE786), "Visible", "{StaticResource TitleBarChromeButton}", cmdBtnW, glyphSize)
         helpTip := "手册"
@@ -1723,16 +1730,20 @@ class XAMLHost {
         process := XAMLHost.daemonProcessHandle
         XAMLHost.daemonProcessHandle := 0
         if (process) {
-            if (!XAMLHost.IsInProcessDaemon())
-                DllCall("kernel32\TerminateProcess", "Ptr", process, "UInt", 0)
+            if (!XAMLHost.IsInProcessDaemon()) {
+                if (DllCall("kernel32\TerminateProcess", "Ptr", process, "UInt", 0))
+                    DllCall("kernel32\WaitForSingleObject", "Ptr", process, "UInt", 3000, "UInt")
+            }
             DllCall("kernel32\CloseHandle", "Ptr", process)
         } else if (hwnd) {
             try {
                 pid := 0
                 DllCall("user32\GetWindowThreadProcessId", "Ptr", hwnd, "UInt*", &pid)
                 ; 进程内模式或 PID 即自身时，只清句柄，禁止自杀式 ProcessClose
-                if (pid && pid != ProcessExist() && !XAMLHost.IsInProcessDaemon())
+                if (pid && pid != ProcessExist() && !XAMLHost.IsInProcessDaemon()) {
                     ProcessClose(pid)
+                    ProcessWaitClose(pid, 3)
+                }
             }
         }
         ; 不按文件名清理：其他 RMT 实例或测试可能使用同名引擎。
@@ -2457,7 +2468,14 @@ class XAMLHost {
             }
         }
 
-        try FileDelete(sharedExe)
+        ; 进程退出后，映像与安全软件的文件句柄可能稍晚释放；只短暂重试当前目标。
+        loop 10 {
+            try FileDelete(sharedExe)
+            if (!FileExist(sharedExe))
+                break
+            if (A_Index < 10)
+                Sleep(100)
+        }
         if FileExist(sharedExe) {
             SplitPath(sharedExe, &sharedName)
             MsgBox("Error: The target DLL '" sharedName "' is locked by a running process.`n`nPlease close all running instances of your application and try compiling again.", "Build Error", "Iconx")
@@ -3029,6 +3047,8 @@ class XAMLHost {
         if (targetExe == "")
             return
 
+        if (!this.HasOwnProp("_pendingClose") || !this._pendingClose)
+            this._closeRequested := false
         trackedCsv := this._BuildTrackedCsv()
 
         if (assetPath != "") {

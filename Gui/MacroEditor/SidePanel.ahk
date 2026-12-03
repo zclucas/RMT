@@ -85,7 +85,8 @@
         if (!IsObject(this.MacroTreeViewCon))
             return
         this._bpStr := bpStr ? bpStr : ""
-        this.InitTreeView(MacroStr)
+        this.InitTreeView(MacroStr, true)
+        this._SyncUndoBtns()
         this.ClearMultiSelection()
         this.CurItemID := 0
         if (IsObject(this.MacroTreeViewCon) && this.MacroTreeViewCon.HasMethod("Unselect"))

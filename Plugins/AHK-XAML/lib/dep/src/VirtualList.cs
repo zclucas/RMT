@@ -472,6 +472,7 @@ public class VirtualListHost
             dr.IsLastInFold = sr.IsLastInFold;
             dr.IsLastModule = sr.IsLastModule;
             dr.EditKind = sr.EditKind;
+            dr.EditPreview = sr.EditPreview;
             dr.FoldForbid = sr.FoldForbid;
             dr.NetHelpVis = sr.NetHelpVis;
             dr.NetTypeVis = sr.NetTypeVis;
@@ -1266,6 +1267,7 @@ public class VirtualListHost
         r.TKThumbVis = (isImageConfigRow && r.HasConfigImage) ? "Visible" : "Collapsed";
         r.ClockVis = (isTimingRow && !r.HasTimingConfig) ? "Visible" : "Collapsed";
         r.TimerVis = (isTimingRow && r.HasTimingConfig) ? "Visible" : "Collapsed";
+        r.EditPreview = new VListEditPreview(f);
         r.Gesture = r.TKType == -1 && f.Length > 20 ? new VListGestureDisplay(f) : null;
     }
 
@@ -1324,8 +1326,38 @@ public abstract class VLItem : System.ComponentModel.INotifyPropertyChanged
 
 public class VListAddFold : VLItem { }
 
+public class VListEditIcon
+{
+    public string Path { get; private set; }
+    public string ImageVis { get; private set; }
+    public string FallbackVis { get; private set; }
+    public VListEditIcon(string path)
+    {
+        bool fallback = path == "-";
+        Path = fallback ? null : path;
+        ImageVis = fallback ? "Collapsed" : "Visible";
+        FallbackVis = fallback ? "Visible" : "Collapsed";
+    }
+}
+
+public class VListEditPreview
+{
+    public VListEditIcon[] Icons { get; private set; }
+    public string EmptyVis { get { return Icons.Length == 0 ? "Visible" : "Collapsed"; } }
+    public string IconsVis { get { return Icons.Length == 0 ? "Collapsed" : "Visible"; } }
+    public VListEditPreview(string[] fields)
+    {
+        var icons = new System.Collections.Generic.List<VListEditIcon>();
+        // f[16..20] 固定预留手势字段；f[21..24] 为前四条指令图标。
+        for (int i = 21; i < Math.Min(fields.Length, 25); i++)
+            if (!string.IsNullOrEmpty(fields[i])) icons.Add(new VListEditIcon(fields[i]));
+        Icons = icons.ToArray();
+    }
+}
+
 public class VListRow : VLItem
 {
+    public VListEditPreview EditPreview { get { return _EditPreview; } set { Set(ref _EditPreview, value, "EditPreview"); } } private VListEditPreview _EditPreview;
     public string Remark { get { return _Remark; } set { Set(ref _Remark, value, "Remark"); } } private string _Remark;
     public string TKStr { get { return _TKStr; } set { Set(ref _TKStr, value, "TKStr"); } } private string _TKStr;
     public int TKType { get { return _TKType; } set { Set(ref _TKType, value, "TKType"); } } private int _TKType;

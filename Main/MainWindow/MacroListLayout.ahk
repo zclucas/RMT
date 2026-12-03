@@ -140,17 +140,18 @@
     }
 
     _BuildFoldLayoutColDefs() {
-        ; 组间距始终按列表剩余宽度分配，随扩展区拖动、动画和窗口缩放自动调整。
+        ; 左右预留等宽区域，前台整组与列表中轴对齐；右侧工具栏靠右。
         gapCol := '<ColumnDefinition Width="100*" MinWidth="' this._AiPanelGapMin() '"/>'
-        lastCol := '<ColumnDefinition Width="*"/>'
+        lastCol := '<ColumnDefinition Width="0"/>'
         h := this._CtrlH()
         remarkGroupW := h + 6 + this._foldFieldW
         frontGroupW := 20 + 6 + this._foldFrontW + 4 + h + 4 + h
         ; 四个带右间距的按钮 + 最右侧删除按钮，防止删除被列宽裁掉。
         toolbarW := 4 * (h + 4) + h
-        return '<ColumnDefinition Width="' remarkGroupW '"/>' gapCol
+        sideW := Max(remarkGroupW, toolbarW)
+        return '<ColumnDefinition Width="' sideW '"/>' gapCol
             . '<ColumnDefinition Width="' frontGroupW '"/>' gapCol
-            . '<ColumnDefinition Width="' toolbarW '"/>' lastCol
+            . '<ColumnDefinition Width="' sideW '"/>' lastCol
     }
 
     ; 模块头主行：备注 | 间距 | 前台 | 同距 | 操作按钮 | 剩余
@@ -164,7 +165,7 @@
             . '<Grid.ColumnDefinitions>' this._BuildFoldLayoutColDefs() '</Grid.ColumnDefinitions>'
             . '<StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">' this._BuildFoldCollapseBtnXaml(t, f, folded, vlMode) this._BuildFoldRemarkFieldXaml(t, f, remark, vlMode) '</StackPanel>'
             . '<StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center"' this._FoldFrontVisAttr(t, vlMode) '>' this._BuildFoldFrontCenterXaml(t, f, frontInfo, vlMode) '</StackPanel>'
-            . '<StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">' this._BuildFoldToolbarXaml(t, f, forbidState, vlMode) '</StackPanel>'
+            . '<StackPanel Grid.Column="4" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">' this._BuildFoldToolbarXaml(t, f, forbidState, vlMode) '</StackPanel>'
             . '</Grid>'
     }
 
@@ -277,18 +278,26 @@
             . '</Border></Grid>'
             . '<ControlTemplate.Triggers>' this._RmtBtnInteractionTriggers("Bd") activeTriggers '</ControlTemplate.Triggers>'
             . '</ControlTemplate></Setter.Value></Setter></Style>'
+        toolInteraction := this._RmtBtnInteractionTriggers("Bd")
+        enabledInteraction := StrReplace(toolInteraction, '<Trigger Property=', '<MultiTrigger><MultiTrigger.Conditions><Condition Property="IsEnabled" Value="True"/><Condition Property=')
+        enabledInteraction := StrReplace(enabledInteraction, 'Value="True">', 'Value="True"/></MultiTrigger.Conditions>')
+        enabledInteraction := StrReplace(enabledInteraction, '</Trigger>', '</MultiTrigger>')
+        toolBtn := StrReplace(toolBtn, toolInteraction, enabledInteraction)
+        toolBtn := StrReplace(toolBtn, '</ControlTemplate.Triggers>', '<Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.35"/><Setter Property="Cursor" Value="Arrow"/></Trigger></ControlTemplate.Triggers>')
         primaryBtn := StrReplace(toolBtn, 'x:Key="RmtFoldToolBtn"', 'x:Key="RmtItemPrimaryBtn"')
         primaryBtn := StrReplace(primaryBtn, 'Width" Value="' h '"', 'Width" Value="48"')
         editBtn := StrReplace(toolBtn, 'x:Key="RmtFoldToolBtn"', 'x:Key="RmtItemEditBtn"')
-        editBtn := StrReplace(editBtn, 'Width" Value="' h '"', 'Width" Value="64"')
-        ; 删除按钮保持红底白字，悬停与按下使用主题错误色派生的深底。
+        editBtn := StrReplace(editBtn, '{DynamicResource ControlBg}', '{DynamicResource MainEditButtonBg}')
+        editBtn := StrReplace(editBtn, 'Width" Value="' h '"', 'Width" Value="150"')
+        editBtn := StrReplace(editBtn, '<ContentPresenter HorizontalAlignment="Center"', '<ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"')
+        editBtn := StrReplace(editBtn, '<Setter Property="Padding" Value="0"/>', '<Setter Property="Padding" Value="10,0"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>')
+        editBtn := StrReplace(editBtn, 'CornerRadius="4" Margin=', 'Padding="{TemplateBinding Padding}" CornerRadius="4" Margin=')
+        ; 删除按钮用柔和红底提示危险操作，图标沿用普通文字色。
         dangerBtn := StrReplace(toolBtn, 'x:Key="RmtFoldToolBtn"', 'x:Key="RmtFoldDangerBtn"')
-        dangerBtn := StrReplace(dangerBtn, '{DynamicResource TextMain}', '#FFFFFFFF')
-        dangerBtn := StrReplace(dangerBtn, '{DynamicResource ControlBg}', '{DynamicResource ErrorColor}')
-        dangerBtn := StrReplace(dangerBtn, '{DynamicResource ControlBorder}', '{DynamicResource ErrorColor}')
-        dangerBtn := StrReplace(dangerBtn, this._RmtBtnInteractionTriggers("Bd") activeTriggers
-            , '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainDangerSolidHoverBg}"/></Trigger>'
-            . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainDangerSolidPressBg}"/></Trigger>')
+        dangerBtn := StrReplace(dangerBtn, '{DynamicResource ControlBg}', '{DynamicResource MainDeleteButtonBg}')
+        dangerBtn := StrReplace(dangerBtn, enabledInteraction activeTriggers
+            , '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainDangerHoverBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ErrorColor}"/></Trigger>'
+            . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainDangerPressBg}"/></Trigger>')
         forbidBtn := '<Style x:Key="RmtFoldForbidBtn" TargetType="Button">'
             . '<Setter Property="Width" Value="' h '"/><Setter Property="Height" Value="' h '"/><Setter Property="MinHeight" Value="' h '"/>'
             . '<Setter Property="Padding" Value="0"/><Setter Property="Margin" Value="0,0,4,0"/>'
@@ -525,7 +534,7 @@
         remarkW := (8 + this._CtrlH() + 6 + this._foldFieldW) - inner0 - colorW - seqW
         tkW := 125
         typeW := 82
-        editCol := 68
+        editCol := 154
         loopCol := 86
         settingCol := 48
         tkLeft := tabW * 4 - toTab - inner0
@@ -542,9 +551,14 @@
     _ItemInnerColDefs() {
         L := this._ItemLayoutWide()
         minG := this._AiPanelGapMin()
-        sp := '<ColumnDefinition Width="100*" MinWidth="' minG '"/>'
+        ; 以整行中轴为基准，补偿左侧拖拽列及外框左右内边距差。
+        ; 工具栏预留区与左侧等宽，按钮靠右，不能只比较两处伸缩间距。
+        sp := '<ColumnDefinition Width="*" MinWidth="' minG '"/>'
+        ; 编辑按钮加宽后收紧两组之间的留白，保持中间操作区居中且适应窄列表。
+        innerGap := '<ColumnDefinition Width="8"/>'
+        toolbarW := L["color"] + L["seq"] + L["remark"] + this._ItemDragColW() + 4 - 6
         return '<ColumnDefinition Width="' L["color"] '"/><ColumnDefinition Width="' L["seq"] '"/><ColumnDefinition Width="' L["remark"] '"/>'
             . sp . '<ColumnDefinition Width="' L["tk"] '"/><ColumnDefinition Width="' L["type"] '"/>'
-            . sp . '<ColumnDefinition Width="' L["edit"] '"/><ColumnDefinition Width="' L["loop"] '"/><ColumnDefinition Width="' L["setting"] '"/>'
-            . sp . '<ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/>'
+            . innerGap . '<ColumnDefinition Width="' L["edit"] '"/><ColumnDefinition Width="' L["loop"] '"/><ColumnDefinition Width="' L["setting"] '"/>'
+            . sp . '<ColumnDefinition Width="' toolbarW '"/><ColumnDefinition Width="0"/>'
     }

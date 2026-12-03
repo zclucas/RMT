@@ -753,10 +753,11 @@ class CmdEditorForm {
 
     static WindowBindingCombo(parent, name) {
         ; 保留文本展示和候选选择，绑定值只由选窗编辑器或候选项写入。
-        ; 注意：WPF 的 ComboBox 没有 IsReadOnly 属性，写进 XAML 会直接抛
-        ; “无法设置未知成员 ComboBox.IsReadOnly”，整个窗口都建不出来。
-        ; 只读效果改在创建后对内部 TextBox 设置（见 SetComboReadOnly）。
         combo := this.Combo(parent, name, true).IsTextSearchEnabled("True")
+        ; 经 Setter 解析依赖属性，避开部分引擎中直接属性的未知成员异常。
+        style := combo.Add("ComboBox.Style").Add("Style").TargetType("ComboBox")
+            .BasedOn("{StaticResource {x:Type ComboBox}}")
+        style.Add("Setter").Property("IsReadOnly").Value("True")
         for option in this.WindowBindingOptions {
             item := combo.Add("ComboBoxItem").Content(GetLang(option[1])).TextSearch_Text("{}" option[2])
             this.DecorateComboItem(item)

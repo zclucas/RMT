@@ -946,6 +946,8 @@ class AppThemeUtil {
         strong := AppThemeUtil.RgbLuma(bg) < 140
         actionContrast := AppThemeUtil.RgbLuma(actionText) >= 140 ? "#FF000000" : "#FFFFFFFF"
         return Map(
+            "MainEditButtonBg", AppThemeUtil.BlendRgb(bg, accent, strong ? 0.12 : 0.08),
+            "MainDeleteButtonBg", AppThemeUtil.BlendRgb(bg, danger, strong ? 0.18 : 0.14),
             "MainButtonHoverBg", AppThemeUtil.ButtonStateBg(bg, accent, text, strong ? 0.30 : 0.22, 28),
             "MainButtonPressBg", AppThemeUtil.ButtonStateBg(bg, accent, text, strong ? 0.44 : 0.34, 45),
             "MainSwitchHoverBg", AppThemeUtil.ButtonStateBg(track, accent, text, 0.30, 32),

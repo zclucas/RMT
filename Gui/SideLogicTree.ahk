@@ -9,9 +9,6 @@ class SideLogicTree {
     __New(mainWin) {
         this.mainWin := mainWin
         this.editors := Map()
-        this._topOn := false
-        this._varOn := false
-        this._cmdTipOn := false
         this._allExpanded := true   ; 默认树节点展开；工具钮切换全部展开/收起
     }
 
@@ -21,6 +18,8 @@ class SideLogicTree {
         if (!IsObject(this.mainWin) || !IsObject(this.mainWin.ui))
             return ""
         ed := MacroEditGui(true)
+        ed._undoBtnName := "SideToolUndo_" t
+        ed._redoBtnName := "SideToolRedo_" t
         names := {
             treeName: "SideTreeList_" t,
             insertLineName: "SideDragInsertLine_" t,
@@ -102,16 +101,6 @@ class SideLogicTree {
         try recordOn := !!UIControls.ToolCheckRecord.Value
         this.mainWin.SyncSideToolToggle(t, "Record", recordOn)
 
-        ; 收起为浮标仍是启用状态，与主界面入口使用同一份状态。
-        varOn := !!MainSoftData.IsOpenListenVar
-        this._varOn := varOn
-        this.mainWin.SyncSideToolToggle(t, "Var", varOn)
-
-        tipOn := !!(MySoftData.HasProp("CMDTip") && MySoftData.CMDTip)
-        this._cmdTipOn := tipOn
-        this.mainWin.SyncSideToolToggle(t, "CmdTip", tipOn)
-        this.mainWin.SyncSideToolToggle(t, "Top", this._topOn)
-        this.mainWin._SyncSideExpandBtn(t)
     }
 
     RefreshBranchLayout() {

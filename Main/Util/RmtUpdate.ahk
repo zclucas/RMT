@@ -25,10 +25,11 @@ class RmtUpdate {
         stage := ""
         try {
             helper := A_ScriptDir "\Thread\Update.exe"
-            if (FileExist(helper))
-                command := '"' helper '"'
-            else if (!A_IsCompiled)
+            ; 开发运行始终使用源码，避免残留的旧更新器沿用已停用的接口。
+            if (!A_IsCompiled)
                 command := '"' A_AhkPath '" /ErrorStdOut "' A_ScriptDir '\Thread\Update.ahk"'
+            else if (FileExist(helper))
+                command := '"' helper '"'
             else
                 throw Error(GetLang("无法启动更新程序。"))
 
