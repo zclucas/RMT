@@ -62,7 +62,7 @@ MainWinReadyTick() {
     SetTimer(MainWinReadyTick, 0)
     RmtWinReadyTimerOn := false
     msg := ready ? ("MainWin hwnd=" MyMainWin.ui.wpfHwnd) : "MainWin hwnd timeout，仍继续 UI 收尾"
-    try XamlUiDiag(msg, "MainWin")
+    try XamlUiDiag(msg, "MainWin", RMT_LV_INFO)
     ; 揭盖走引擎的 LoadedHwnd 回调 + InitialUpdateComplete。句柄已到说明该回调已入队，
     ; 先让出一轮消息处理把它放行，再做适配器/OnOpen 这些长任务，否则窗口要多等它们跑完才可见。
     Sleep(-1)
@@ -1209,7 +1209,7 @@ FindChromiumBrowser() {
 }
 
 ; ---------------- 错误统一展示（宏内业务错误） ----------------
-; 这是同名两套实现里的「主进程版」：写系统日志 + 按级别通知（warn 托盘气泡 / error 错误中心）。
+; 这是同名两套实现里的「主进程版」：写系统日志 + 按级别提示（warn 托盘气泡 / error 错误弹窗）。
 ; Worker 版在 Thread\WorkUtil.ahk，只做一条 IPC 上报。两边由包含链决定，函数里没有角色分支。
 ; 返回 true 表示已处理（调用方无需再弹窗）。
 RMTErrorShow(msg, level := RMT_LV_ERROR, source := "", commandContext := "") {
@@ -1218,24 +1218,12 @@ RMTErrorShow(msg, level := RMT_LV_ERROR, source := "", commandContext := "") {
         direct.messages.Push(Map("message", msg, "level", level, "source", source))
         return true
     }
-    if (!IsObject(commandContext))
-        commandContext := CommandErrorContext.Current()
     if (source == "")
         source := "Master"
 
+    ; 落盘 + 告警分发都在日志入口里做（RMTLogNotifyUser），这里不再重复一份，
+    ; 否则同一条错误会弹两次气泡、弹两次错误弹窗。
     RMTLogSys(level, source, msg)
-    if (level == RMT_LV_WARN) {
-        ; warn：托盘气泡（2s 自动消失）
-        if (!(IsSet(MainSoftData) && ObjHasOwnProp(MainSoftData, "LogWarnBubble") && !MainSoftData.LogWarnBubble)) {
-            try TrayTip(Format("[{1}] {2}", source, msg), GetLang("RMT 警告"), 1)
-            try SetTimer(() => TrayTip(), -2000)
-        }
-    } else if (level == RMT_LV_ERROR) {
-        ; error：错误中心聚合
-        if (IsSet(MyErrorMsgBoxGui) && IsObject(MyErrorMsgBoxGui)
-            && !(IsSet(MainSoftData) && ObjHasOwnProp(MainSoftData, "LogErrorBadge") && !MainSoftData.LogErrorBadge))
-            MyErrorMsgBoxGui.ShowGui(Format("[{1}] {2}", source, msg), commandContext)
-    }
     return true
 }
 

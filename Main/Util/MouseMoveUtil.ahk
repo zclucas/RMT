@@ -12,35 +12,9 @@
 ; - 驱动与虚拟设备沿用各自的发送方式，步进速度按 AHK 的剩余距离衰减
 
 ; ========== 诊断日志 ==========
-; 输出到 Log\MouseMoveDebug.log，用于排查位移偏差问题
-global _mmLogInit := false
-global _mmLogPath := ""
-
-_MouseMoveLogInit() {
-    global _mmLogInit, _mmLogPath
-    if (_mmLogInit)
-        return
-    try {
-        logDir := A_WorkingDir "\Log"
-        if !DirExist(logDir)
-            DirCreate(logDir)
-        _mmLogPath := logDir "\MouseMoveDebug.log"
-        _mmLogInit := true
-    }
-}
-
+; 统一走「运行诊断」通道（Log\Diagnostic\日期.log，debug 级），用于排查位移偏差问题。
 MouseMoveLog(tag, msg) {
-    global _mmLogInit, _mmLogPath
-    if (!IsSet(RMTLogSysMinLevel) || !RMTLogLevelEnabled("debug", RMTLogSysMinLevel))
-        return
-    if (!_mmLogInit)
-        _MouseMoveLogInit()
-    if (_mmLogPath == "")
-        return
-    try {
-        FileAppend(FormatTime(, "HH:mm:ss") "." SubStr(A_TickCount, -2) " [" tag "] " msg "`n"
-            , _mmLogPath, "UTF-8")
-    }
+    RMTLogDiag("移动/" tag, msg, RMT_LV_DEBUG)
 }
 
 ; 从宏项读取按键类型

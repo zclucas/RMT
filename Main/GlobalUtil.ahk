@@ -91,12 +91,10 @@
 #Include ..\Gui\FrontInfoGui.ahk
 #Include ..\Gui\HudGui.ahk
 #Include ..\Gui\MacroStatusGui.ahk
-#Include ..\Gui\CMDTipSettingGui.ahk
 #Include ..\Gui\CustomMsgBoxGui.ahk
 #Include ..\Gui\AgreementGui.ahk
 #Include ..\Gui\ErrorMsgBoxGui.ahk
 #Include ..\Gui\LogCenterGui.ahk
-#Include ..\Gui\LogSettingGui.ahk
 #Include ..\Gui\AiSettingGui.ahk
 #Include ..\Gui\AiHistoryGui.ahk
 #Include ..\Gui\CustomInputGui.ahk

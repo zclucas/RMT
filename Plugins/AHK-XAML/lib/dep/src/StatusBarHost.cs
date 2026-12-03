@@ -333,7 +333,7 @@ public partial class AhkWpfEngine
         catch (Exception ex)
         {
             statusRunning = false;
-            LogDebug("StatusBar start failed: " + ex.Message);
+            LogLine("error", "Engine:StatusBar", "StatusBar start failed: " + ex.Message);
         }
     }
 
@@ -362,7 +362,7 @@ public partial class AhkWpfEngine
         }
         catch (Exception ex)
         {
-            LogDebug("StatusBar stop failed: " + ex.Message);
+            LogLine("warn", "Engine:StatusBar", "StatusBar stop failed: " + ex.Message);
         }
     }
 
@@ -574,7 +574,8 @@ public partial class AhkWpfEngine
         }
         catch (Exception ex)
         {
-            LogDebug("StatusBar sample failed: " + ex.Message);
+            // 每秒一次的采样失败只记 debug：通道默认不写 debug，避免刷屏。
+            LogLine("debug", "Engine:StatusBar", "StatusBar sample failed: " + ex.Message);
         }
         finally
         {
@@ -607,7 +608,7 @@ public partial class AhkWpfEngine
         }
         catch (Exception ex)
         {
-            LogDebug("StatusBar apply failed: " + ex.Message);
+            LogLine("debug", "Engine:StatusBar", "StatusBar apply failed: " + ex.Message);
         }
     }
 
@@ -988,7 +989,7 @@ public partial class AhkWpfEngine
             if (!statusPdhLogged)
             {
                 statusPdhLogged = true;
-                LogDebug("StatusBar PDH query open failed");
+                LogLine("warn", "Engine:StatusBar", "StatusBar PDH query open failed");
             }
             return;
         }
@@ -1007,7 +1008,7 @@ public partial class AhkWpfEngine
         uint status = PdhAddEnglishCounter(query, path, IntPtr.Zero, out counter);
         if (status != 0)
         {
-            LogDebug("StatusBar PDH counter failed (" + status.ToString(CultureInfo.InvariantCulture) + "): " + path);
+            LogLine("warn", "Engine:StatusBar", "StatusBar PDH counter failed (" + status.ToString(CultureInfo.InvariantCulture) + "): " + path);
             return IntPtr.Zero;
         }
         return counter;

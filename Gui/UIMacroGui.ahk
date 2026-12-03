@@ -1734,7 +1734,7 @@ class UIMacroGui {
 
     ; 悬浮球跟随诊断：只在「同一个 key + tag 的状态内容变了」时写一行，
     ; 50ms 的跟随定时器不会刷爆日志。只记球（传面板时直接跳过）。
-    ; 文件：Log\UIMacroBall.log，累计 400 行后停写。
+    ; 统一走「界面与窗口」通道（debug 级，默认不写），累计 2000 行后停写。
     _BallTrace(tag, panelKey, info := "", extra := "") {
         static last := Map()
         static count := 0
@@ -1766,8 +1766,7 @@ class UIMacroGui {
         if (count >= 2000)
             return
         count += 1
-        try FileAppend(FormatTime(A_Now, "HH:mm:ss") " [" tag "] " key " " line "`n"
-            , A_ScriptDir "\Log\UIMacroBall.log")
+        RMTLogUi("悬浮球", "[" tag "] " key " " line, RMT_LV_DEBUG)
     }
 
     _BallToPanel(panelKey) {

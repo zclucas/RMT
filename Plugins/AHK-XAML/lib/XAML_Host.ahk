@@ -156,6 +156,7 @@ class XAMLHost {
         return XAMLHost._appDir
     }
 
+    ; 日志统一由 RMT 的 LogUtil 按通道写入（Log\Plugin 等），库内不再直接写文件。
     static GetLogDir() {
         return A_WorkingDir "\Log"
     }
@@ -234,9 +235,12 @@ class XAMLHost {
         this._asyncSeq := 0
         this._asyncInFlight := 0
         XAMLHost.GetAppDir()
-        if !DirExist(A_WorkingDir "\Log")
-            DirCreate(A_WorkingDir "\Log")
-        this.errLog := A_WorkingDir "\Log\AhkWpfError.log"
+        ; 引擎崩溃转储不是日志：放 Cache\Build，与引擎共用 RMT_XAML_BUILD_DIR
+        buildDir := A_WorkingDir "\Cache\Build"
+        try if !DirExist(buildDir)
+            DirCreate(buildDir)
+        EnvSet("RMT_XAML_BUILD_DIR", buildDir)
+        this.errLog := buildDir "\AhkWpfError.log"
 
 
         this.receiver := Gui()
@@ -2331,7 +2335,7 @@ class XAMLHost {
         }
 
         XAMLHost.RestoreWebView2Dlls()
-        errLog := XAMLHost.GetLogDir() "\AhkWpfError.log"
+        errLog := A_WorkingDir "\Cache\Build\AhkWpfError.log"
         ; 桥接源码已拆分为 lib\dep\src\*.cs（单文件不超 1500 行），全部参与编译
         srcDir := libDir "\dep\src"
         if !DirExist(srcDir) {
@@ -2503,6 +2507,8 @@ class XAMLHost {
                 }
             }
 
+            ; 编译日志本身不进日志中心（构建产物），但失败结果要能在日志里看到
+            try RMTLogPlugin("界面引擎", "编译失败: " (reason != "" ? reason : "详见 " errLog), RMT_LV_ERROR)
             XAMLHost.ShowErrorDialog("Engine Compile Error", "Failed to compile background engine.", snippet, errOut, false, reason)
             return false
         }
@@ -3132,8 +3138,27 @@ class XAMLHost {
                 XAMLHost.LogDevTools("IN", payload)
             }
         }
+        ; 统一走日志中心的「运行诊断」通道，不再单独写 AhkTrace.log
         if (!IsSet(XAML_ENABLE_LOGGING) || XAML_ENABLE_LOGGING)
-            try FileAppend("OnCopyData: " payload "`n", XAMLHost.GetLogDir() "\AhkTrace.log", "UTF-8")
+            XAMLHost.Diag("OnCopyData: " payload, "管道")
+        ; 引擎日志：引擎只负责投递，落盘、级别过滤、滚动全部由日志中心统一处理。
+        ; 格式 LOG|级别|来源|消息，消息里的换行在引擎侧已转义为 \n 字面量。
+        if (InStr(payload, "LOG|") == 1) {
+            ; 一批可能有多条（引擎攒够一次投递），逐行处理
+            for line in StrSplit(payload, "`n", "`r") {
+                if (SubStr(line, 1, 4) != "LOG|")
+                    continue
+                lp := StrSplit(line, "|", , 4)
+                if (lp.Length < 4)
+                    continue
+                level := lp[2], src := lp[3]
+                body := StrReplace(lp[4], "\n", "`n")
+                ; 引擎事件归「软件」通道；级别由引擎给出，是否真正落盘由通道级别决定
+                RMTLog(level, "system", src, body)
+            }
+            return 1
+        }
+
         if (!InStr(payload, "EVENT|") && !InStr(payload, "DAEMON|") && !InStr(payload, "MRESPONSE|") && !InStr(payload, "MRESPONSE2|"))
             return 0
 
@@ -3176,9 +3201,8 @@ class XAMLHost {
             return 0
 
         winId := parts[2], ctrlName := parts[3], eventName := parts[4]
-        if (eventName == "WebMessageReceived") {
-            try FileAppend("AHK OnCopyData WebMessageReceived: " payload "`n", A_WorkingDir "\Log\AhkWebViewDebug.log")
-        }
+        if (eventName == "WebMessageReceived")
+            XAMLHost.Diag("OnCopyData WebMessageReceived: " payload, "WebView")
         ; 异步更新的协议控制帧：不走事件表，也不该出现在回调里
         if (ctrlName == "Window" && (eventName == "AsyncAck" || eventName == "AsyncReady")) {
             if !XAMLHost._instances.Has(winId)
@@ -3399,9 +3423,8 @@ class XAMLHost {
             if (!instance._pendingLoadedCallbacks)
                 instance.Update("Window", "InitialUpdateComplete", "")
         }
-        if (!IsSet(XAML_ENABLE_LOGGING) || XAML_ENABLE_LOGGING) {
-            try FileAppend("OnCopyData dispatch check: " ctrlName "." eventName " hasEvent=" (hasEvent ? "true" : "false") " eventsCount=" (instance.events.Has(ctrlName) ? instance.events[ctrlName].Count : 0) "`n", XAMLHost.GetLogDir() "\AhkTrace.log", "UTF-8")
-        }
+        if (!IsSet(XAML_ENABLE_LOGGING) || XAML_ENABLE_LOGGING)
+            XAMLHost.Diag("dispatch " ctrlName "." eventName " hasEvent=" (hasEvent ? "true" : "false") " eventsCount=" (instance.events.Has(ctrlName) ? instance.events[ctrlName].Count : 0), "管道")
 
         if (hasEvent) {
             if (baseEventName == "SelectionBox" || baseEventName == "CtrlSelectionBox") {
@@ -3409,7 +3432,7 @@ class XAMLHost {
                 for k, v in stateMap
                     str .= k "=" v ", "
                 if (!IsSet(XAML_ENABLE_LOGGING) || XAML_ENABLE_LOGGING)
-                    try FileAppend("OnCopyData SelectionBox: " str "`n", A_ScriptDir "\debug.log")
+                    XAMLHost.Diag("SelectionBox: " str, "管道")
             }
             for matchName in matchNames {
                 evtList := instance.events[ctrlName][matchName]

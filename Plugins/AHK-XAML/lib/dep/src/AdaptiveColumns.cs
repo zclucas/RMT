@@ -130,12 +130,14 @@ public partial class AhkWpfEngine
         }
         catch (Exception ex)
         {
+            // 异常转储是给宿主读取的产物，不是日志：放 Cache\Build，日志只留一条摘要。
             try
             {
-                System.IO.File.AppendAllText(GetLogPath("AdaptiveLayoutError.log"),
+                System.IO.File.AppendAllText(System.IO.Path.Combine(GetBuildDir(), "AdaptiveLayoutError.log"),
                     DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff") + "\n" + ex + "\n\n");
             }
             catch { }
+            LogLine("error", "Engine:Adaptive", "Relayout cascade failed: " + ex.Message + " (dump: AdaptiveLayoutError.log)");
         }
         finally { st.Busy = false; }
     }

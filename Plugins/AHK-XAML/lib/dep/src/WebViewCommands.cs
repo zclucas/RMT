@@ -31,14 +31,13 @@ public partial class AhkWpfEngine
         if (string.IsNullOrEmpty(xaml)) return;
         try
         {
-            var logPath = GetLogPath("AhkWebViewDebug.log");
-            System.IO.File.AppendAllText(logPath, "PreprocessXamlAndExtractWebViewSources called. XAML Length: " + xaml.Length + "\n");
+            LogLine("debug", "Engine:WebView", "PreprocessXamlAndExtractWebViewSources called. XAML Length: " + xaml.Length);
             
             var regex = new System.Text.RegularExpressions.Regex(@"<wv2:WebView2\b[^>]*>", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
             xaml = regex.Replace(xaml, (System.Text.RegularExpressions.Match match) =>
             {
                 string tag = match.Value;
-                System.IO.File.AppendAllText(logPath, "Found tag: " + tag + "\n");
+                LogLine("debug", "Engine:WebView", "Found tag: " + tag);
                 
                 var nameMatch = System.Text.RegularExpressions.Regex.Match(tag, @"\b(?:x:)?Name\s*=\s*""([^""]*)""", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
                 var sourceMatch = System.Text.RegularExpressions.Regex.Match(tag, @"\bSource\s*=\s*""([^""]*)""", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
@@ -49,20 +48,20 @@ public partial class AhkWpfEngine
                     string source = sourceMatch.Groups[1].Value;
                     
                     _initialWebViewSources[name] = source;
-                    System.IO.File.AppendAllText(logPath, "Successfully extracted Name='" + name + "', Source='" + source + "'\n");
+                    LogLine("debug", "Engine:WebView", "Successfully extracted Name='" + name + "', Source='" + source + "'");
                     
                     tag = System.Text.RegularExpressions.Regex.Replace(tag, @"\bSource\s*=\s*""[^""]*""\s*", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
                 }
                 else
                 {
-                    System.IO.File.AppendAllText(logPath, "Tag mismatch: NameMatch=" + nameMatch.Success + ", SourceMatch=" + sourceMatch.Success + "\n");
+                    LogLine("debug", "Engine:WebView", "Tag mismatch: NameMatch=" + nameMatch.Success + ", SourceMatch=" + sourceMatch.Success);
                 }
                 return tag;
             });
         }
         catch (Exception ex)
         {
-            try { System.IO.File.AppendAllText(GetLogPath("AhkWebViewDebug.log"), "Regex Error: " + ex.ToString() + "\n"); } catch {}
+            try { LogLine("error", "Engine:WebView", "Regex Error: " + ex.ToString()); } catch {}
         }
     }
 
@@ -105,16 +104,14 @@ public partial class AhkWpfEngine
 
             string customDir = Environment.GetEnvironmentVariable("AHK_XAML_WEBVIEW_DIR");
             string wvDataDir = !string.IsNullOrEmpty(customDir) ? customDir : System.IO.Path.Combine(GetLogDir(), "WebView2Data");
-            var logPath = GetLogPath("AhkWebViewDebug.log");
-            
-            System.IO.File.AppendAllText(logPath, "InitializeWebView2IfPresent called. Found " + webViews.Count + " WebViews. wvDataDir: " + wvDataDir + "\n");
+            LogLine("debug", "Engine:WebView", "InitializeWebView2IfPresent called. Found " + webViews.Count + " WebViews. wvDataDir: " + wvDataDir);
             
             foreach (var wv in webViews) {
                 try {
-                    System.IO.File.AppendAllText(logPath, "Initializing WebView with Name: '" + wv.Name + "'\n");
+                    LogLine("debug", "Engine:WebView", "Initializing WebView with Name: '" + wv.Name + "'");
                     wv.WebMessageReceived += (ws, we) => {
                         string debugMsg = we.WebMessageAsJson;
-                        try { System.IO.File.AppendAllText(GetLogPath("AhkWebViewDebug.log"), "C# WebMessageReceived: " + debugMsg + "\n"); } catch {}
+                        try { LogLine("debug", "Engine:WebView", "C# WebMessageReceived: " + debugMsg); } catch {}
                         SendToAhk("EVENT|" + winId + "|" + wv.Name + "|WebMessageReceived|" + BridgeUtil.LengthPrefix(debugMsg) + "\n");
                     };
                     wv.NavigationCompleted += (ws, we) => {
@@ -123,26 +120,26 @@ public partial class AhkWpfEngine
                     
                     var env = await CoreWebView2Environment.CreateAsync(null, wvDataDir);
                     await wv.EnsureCoreWebView2Async(env);
-                    System.IO.File.AppendAllText(logPath, "EnsureCoreWebView2Async completed successfully.\n");
+                    LogLine("debug", "Engine:WebView", "EnsureCoreWebView2Async completed successfully.");
 
                     if (!string.IsNullOrEmpty(wv.Name) && _initialWebViewSources.ContainsKey(wv.Name))
                     {
-                        System.IO.File.AppendAllText(logPath, "Navigating to extracted Source URL: " + _initialWebViewSources[wv.Name] + "\n");
+                        LogLine("debug", "Engine:WebView", "Navigating to extracted Source URL: " + _initialWebViewSources[wv.Name]);
                         wv.Source = new Uri(_initialWebViewSources[wv.Name]);
                     }
                     else
                     {
-                        System.IO.File.AppendAllText(logPath, "No extracted source URL found in _initialWebViewSources (Name='" + wv.Name + "', keyExists=" + _initialWebViewSources.ContainsKey(wv.Name ?? "") + ")\n");
+                        LogLine("warn", "Engine:WebView", "No extracted source URL found in _initialWebViewSources (Name='" + wv.Name + "', keyExists=" + _initialWebViewSources.ContainsKey(wv.Name ?? "") + ")");
                     }
                 } catch (Exception ex) {
-                    System.IO.File.AppendAllText(logPath, "WebView Init Exception: " + ex.ToString() + "\n");
+                    LogLine("error", "Engine:WebView", "WebView Init Exception: " + ex.ToString());
                     System.Windows.MessageBox.Show("WebView Init Error:\n" + ex.ToString(), "AHK-XAML WebView Error");
                 }
             }
         }
         catch (Exception ex)
         {
-            try { System.IO.File.AppendAllText(GetLogPath("AhkWebViewDebug.log"), "InitializeWebView2IfPresent outer Exception: " + ex.ToString() + "\n"); } catch {}
+            try { LogLine("error", "Engine:WebView", "InitializeWebView2IfPresent outer Exception: " + ex.ToString()); } catch {}
         }
     }
 }

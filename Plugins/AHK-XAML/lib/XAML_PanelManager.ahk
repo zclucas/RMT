@@ -21,11 +21,9 @@ class PanelManager {
     static hHook := 0
     static isMainSnappedState := false
 
+    ; 统一走日志中心的「运行诊断」通道，不再单独写 AhkTrace.log
     static Trace(msg) {
-        logDir := A_WorkingDir "\Log"
-        if !DirExist(logDir)
-            DirCreate(logDir)
-        try FileAppend(msg "`n", logDir "\AhkTrace.log", "UTF-8")
+        try Func("XamlUiDiag").Call(msg, "面板")
     }
 
     static GetWindowRects(hwnd) {

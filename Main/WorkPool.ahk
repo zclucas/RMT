@@ -1258,13 +1258,13 @@ class WorkPool {
                         ViGJoySetState(args[1], args[2], args[3])
                     case "ER":
                         ; Worker 错误上报（统一日志 C 项）：payload = "级别|workerIdx|完整信息"
-                        ; 主进程聚合到错误中心 + 写系统日志；错误中心已有 ErrorList 累积显示
+                        ; 主进程写系统日志 + 弹错误弹窗；弹窗内已有 ErrorList 累积显示
                         try {
                             erParts := StrSplit(args[1], "|", , 3)
                             erLevel := erParts.Length >= 1 ? erParts[1] : "error"
                             erSrc := erParts.Length >= 2 ? ("Worker#" erParts[2]) : ("Worker#" wd.idx)
                             erMsg := erParts.Length >= 3 ? erParts[3] : args[1]
-                            ; 走 RMTErrorShow 统一按级别通知（warn 气泡 / error 错误中心，均可开关）
+                            ; 走 RMTErrorShow 统一按级别提示（warn 气泡 / error 错误弹窗，均可开关）
                             erContext := ""
                             if (args.Length >= 2 && args[2] != "") {
                                 try {

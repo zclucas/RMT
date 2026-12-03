@@ -649,7 +649,7 @@ public partial class AhkWpfEngine
                 {
                     if (EnableLogging)
                     {
-                        try { System.IO.File.AppendAllText(GetLogPath("AhkWpfDebug.log"), "ProcessMessage line failed: " + line + " => " + ex.Message + "\n"); } catch { }
+                        try { LogLine("error", "Engine:Command", "ProcessMessage line failed: " + line + " => " + ex.Message); } catch { }
                     }
                 }
             }
@@ -1298,7 +1298,7 @@ public partial class AhkWpfEngine
             {
                 if (EnableLogging && AhkWpfEngine.VerboseBindLog)
                 {
-                    try { System.IO.File.AppendAllText(GetLogPath("AhkWpfDebug.log"), "Control not found: " + parts[0] + "\n"); } catch { }
+                    try { LogLine("debug", "Engine:Command", "Control not found: " + parts[0]); } catch { }
                 }
             }
             if (ctrl != null)
@@ -1457,10 +1457,8 @@ public partial class AhkWpfEngine
                                         }
                                     } catch (Exception ex) {
                                         try {
-                                            System.IO.File.AppendAllText(
-                                                GetLogPath("AhkWpfDebug.log"),
-                                                "RegisterName Error for " + fe.Name + ": " + ex.ToString() + "\n"
-                                            );
+                                            LogLine("error", "Engine:Command",
+                                                "RegisterName Error for " + fe.Name + ": " + ex.ToString());
                                         } catch { }
                                     }
                                 }
@@ -1515,10 +1513,7 @@ public partial class AhkWpfEngine
                     {
                         try
                         {
-                            System.IO.File.AppendAllText(
-                                GetLogPath("AhkWpfDebug.log"),
-                                "XamlParse Error in AddXamlItem:\n" + ex.ToString() + "\n\n"
-                            );
+                            LogLine("error", "Engine:Command", "XamlParse Error in AddXamlItem: " + ex.ToString());
                         }
                         catch { }
                         Console.WriteLine("XamlParse Error: " + ex.Message);
@@ -1576,7 +1571,7 @@ public partial class AhkWpfEngine
                     }
                     catch (Exception ex)
                     {
-                        try { System.IO.File.AppendAllText(GetLogPath("AhkWpfDebug.log"), "XamlParse Error in InsertXamlItem:\n" + ex.ToString() + "\n\n"); } catch { }
+                        try { LogLine("error", "Engine:Command", "XamlParse Error in InsertXamlItem: " + ex.ToString()); } catch { }
                         Console.WriteLine("XamlParse Error: " + ex.Message);
                     }
                 }
@@ -1643,7 +1638,7 @@ public partial class AhkWpfEngine
                     {
                         if (EnableLogging)
                         {
-                            try { System.IO.File.AppendAllText("xaml_parse_error.log", "Parse Error: " + ex.Message + "\n" + (ex.InnerException != null ? ex.InnerException.Message : "") + "\nString: " + parts[2] + "\n\n"); } catch { }
+                            try { LogLine("error", "Engine:Command", "Parse Error: " + ex.Message + "\n" + (ex.InnerException != null ? ex.InnerException.Message : "") + "\nString: " + TruncateForLog(parts[2], 2000)); } catch { }
                         }
                     }
                 }
@@ -3535,8 +3530,7 @@ public partial class AhkWpfEngine
                                 string currentTheme = (containerEl != null && containerEl.Tag is string) ? (string)containerEl.Tag : "Normal";
                                 ApplyViewMode(rtb, viewMode, currentTheme, win);
                             } catch (Exception ex) {
-                                string debugPath = System.IO.Path.Combine(GetLogDir(), "ahk_editor_debug.log");
-                                System.IO.File.AppendAllText(debugPath, "SetPageView EXCEPTION: " + ex.ToString() + "\n");
+                                LogLine("error", "Engine:Command", "SetPageView EXCEPTION: " + ex.ToString());
                             }
                             break;
                         }
@@ -4190,8 +4184,7 @@ public partial class AhkWpfEngine
                     // Navigate through the Effect property to set sub-properties on ShaderEffect objects.
                     // e.g. "MyBorder|Effect.BlurRadius|0.5" => get MyBorder.Effect, then set .BlurRadius = 0.5
                     var effect = ((UIElement)ctrl).Effect;
-                    string debugPath = System.IO.Path.Combine(GetLogDir(), "ahk_effect_debug.log");
-                    try { System.IO.File.AppendAllText(debugPath, DateTime.Now.ToString("HH:mm:ss.fff") + " ctrl=" + parts[0] + " type=" + ctrl.GetType().Name + " effect=" + (effect != null ? effect.GetType().FullName : "NULL") + " prop=" + parts[1] + " val=" + parts[2] + "\n"); } catch { }
+                    LogLine("debug", "Engine:Command", "Effect ctrl=" + parts[0] + " type=" + ctrl.GetType().Name + " effect=" + (effect != null ? effect.GetType().FullName : "NULL") + " prop=" + parts[1] + " val=" + parts[2]);
                     if (effect != null)
                     {
                         string subPropName = parts[1].Substring(7); // strip "Effect."
@@ -4218,7 +4211,7 @@ public partial class AhkWpfEngine
                         }
                         else
                         {
-                            try { System.IO.File.AppendAllText(debugPath, "  -> Property '" + subPropName + "' NOT FOUND on " + effect.GetType().Name + "\n"); } catch { }
+                            LogLine("warn", "Engine:Command", "Effect property '" + subPropName + "' NOT FOUND on " + effect.GetType().Name);
                         }
                     }
                 }

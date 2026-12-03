@@ -93,10 +93,14 @@ OnSaveSetting(*) {
     CheckAndAddDirty("TranslateGlossary", MainSoftData.TranslateGlossary)
     CheckAndAddDirty("SoftBGColor", MainSoftData.SoftBGColor)
     CheckAndAddDirty("NoVariableTip", MainSoftData.NoVariableTip)
-    CheckAndAddDirty("BusinessLog", MainSoftData.BusinessLog)
+    ; 两个历史字段以运行时通道表为准，先同步再比较，否则脏检查读到的是上一次的值
+    MainSoftData.SysLogMinLevel := RMTLogChannelSelected("system")
+    MainSoftData.BusinessLog := RMTLogBusinessEnabled
     CheckAndAddDirty("SysLogLevels", MainSoftData.SysLogMinLevel)
-    CheckAndAddDirty("LogWarnBubble", MainSoftData.LogWarnBubble)
-    CheckAndAddDirty("LogErrorBadge", MainSoftData.LogErrorBadge)
+    CheckAndAddDirty("BusinessLog", MainSoftData.BusinessLog)
+    CheckAndAddDirty("LogChannelLevels", RMTLogChannelConfigString())
+    CheckAndAddDirty("LogWarnMode", MainSoftData.LogWarnMode)
+    CheckAndAddDirty("LogErrorMode", MainSoftData.LogErrorMode)
     CheckAndAddDirty("AiApiKey", MainSoftData.HasProp("AiApiKey") ? MainSoftData.AiApiKey : "")
     CheckAndAddDirty("AiApiBaseUrl", MainSoftData.HasProp("AiApiBaseUrl") ? MainSoftData.AiApiBaseUrl : "https://api.openai.com/v1")
     CheckAndAddDirty("AiProvider", MainSoftData.HasProp("AiProvider") ? MainSoftData.AiProvider : "openai")
@@ -172,7 +176,7 @@ OnSaveSetting(*) {
     CheckAndAddDirty("CMDFontColor", MainSoftData.CMDFontColor)
     CheckAndAddDirty("CMDFontSize", MainSoftData.CMDFontSize)
     ; 内联设置不再经过各独立设置窗口的 SaveData，统一保存这些字段。
-    for key in ["CMDLogToFile", "CMDLogPinned", "CMDLogFilePath", "CMDLogAutoClear", "StartTipAudio", "EndTipAudio", "StopTipAudio",
+    for key in ["LogDir", "StartTipAudio", "EndTipAudio", "StopTipAudio",
         "FixedMenuWheel", "MenuWheelShowTooltip", "MenuWheelSelectMode", "MenuWheelScale",
         "UIPanelShowOnActive",
         "UIPanelBtnWidth", "UIPanelBtnHeight", "UIPanelFontSize", "UIPanelCols", "UIPanelBall", "UIPanelBallPos", "UIPanelPos",
@@ -187,7 +191,8 @@ OnSaveSetting(*) {
     for key, value in dirtySettings {
         CfgWrite(value, SettingFile, SettingSection, key)
     }
-    RMTLogSysMinLevel := MainSoftData.SysLogMinLevel
+    ; 运行时通道表已是最新，这里只把它序列化留给下次启动读
+    MainSoftData.LogChannelLevels := RMTLogChannelConfigString()
 
     ; 设置中心：主题方案与颜色 1~14 走 AppThemeUtil 自有落盘格式（[ThemeColors] + [UserSettings] AppTheme），
     ; 与「主题选项」窗口一致；此处统一在「应用并保存」时落盘。
@@ -288,10 +293,6 @@ SaveCurWinPos() {
         ListenGui.GetPos(&x, &y, &w, &h)
         CfgWrite(Format("{}π{}", x, y), SettingFile, SettingSection, "ListenVarPos")
     }
-}
-
-OnEditCMDTipGui() {
-    CMDTipSettingGui.ShowGui()
 }
 
 OnTabValueChanged(*) {

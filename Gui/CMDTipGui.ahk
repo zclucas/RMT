@@ -58,10 +58,6 @@ class CMDTipGui {
         ; 指令流水与补样式共用 XAMLHost 的异步槽，此处不单独持有。
         this._buildScheduled := false
         ; 日志输出（异步写入缓冲区）
-        this._logFlushBuffers := Map()
-        this._logFlushTimer := ""
-        this.LogToFile := false
-        this.LogPinned := true
         this.LogFilePath := ""
         ; 自动清理：0=从不 1=每天 2=每周。按日志文件修改时间判断，不记在内存里
         this.AutoClear := 2
@@ -293,12 +289,7 @@ class CMDTipGui {
         this.ShowKeys := !!MainSoftData.CMDShowKeys
         this.FontSize := MainSoftData.CMDFontSize
         this.FontColor := this._ToXamlColor(MainSoftData.CMDFontColor)
-        ; 日志输出。空配置 = 软件所在目录\Log\日期.log。
-        this.LogToFile := MainSoftData.HasProp("CMDLogToFile") ? MainSoftData.CMDLogToFile : false
-        this.LogPinned := MainSoftData.HasProp("CMDLogPinned") ? MainSoftData.CMDLogPinned : true
-        rawPath := MainSoftData.HasProp("CMDLogFilePath") ? MainSoftData.CMDLogFilePath : ""
-        this.LogFilePath := CMDLogResolveFile(rawPath)
-        this.AutoClear := MainSoftData.HasProp("CMDLogAutoClear") && IsNumber(MainSoftData.CMDLogAutoClear) ? Integer(MainSoftData.CMDLogAutoClear) : 2
+        ; 监视器内容也会抄进「宏执行」日志，是否落盘由该通道级别决定（见设置 → 日志）。
     }
 
     _ToRgb6(c) {
@@ -780,10 +771,8 @@ class CMDTipGui {
             SetTimer(this._flushFn, -wait)
         }
 
-        ; 异步写入日志文件，不阻塞主线程
-        if (pinned ? this.LogPinned : this.LogToFile) {
-            this._LogToFile(CMDStr, pinned)
-        }
+        ; 另抄一份进日志（异步，不阻塞主线程）。日志的开关与级别由日志通道决定。
+        this._LogToFile(CMDStr, pinned)
     }
 
     ; 帧末提交：本帧累积的所有行由一次 Update 处理完毕。
@@ -864,43 +853,19 @@ class CMDTipGui {
         return out
     }
 
-    ; 写入日志文件：缓冲累积，定时批量写出
+    ; 监视器内容另抄一份进宏执行日志。是否抄与监视器是否显示是两件事：
+    ; 日志通道关掉、级别不够时这里直接返回，浮窗照常显示。
     _LogToFile(text, pinned := false) {
-        ts := FormatTime(, "yyyy-MM-dd HH:mm:ss")
-        path := CMDLogFileForDate(this.LogFilePath, SubStr(ts, 1, 10))
-        level := pinned ? "pinned" : "monitor"
-        source := pinned ? "宏监视器置顶" : "宏监视器"
-        entry := "[" source "] [" RMTLogPid() "] [" ts "] [" level "] " text "`n"
-        this._logFlushBuffers[path] := this._logFlushBuffers.Get(path, "") entry
-        if (this._logFlushTimer == "") {
-            this._logFlushTimer := ObjBindMethod(this, "_FlushLog")
-            SetTimer(this._logFlushTimer, -3000)
-        }
-        if (StrLen(this._logFlushBuffers[path]) >= 50 * 1024)
-            SetTimer(this._logFlushTimer, -1)
+        RMTLogMonitor(pinned ? "输出提示" : "指令流水", text)
     }
 
+    ; 立即落盘（日志中心打开或退出前调用）。
     _FlushLog() {
-        buffers := this._logFlushBuffers
-        this._logFlushBuffers := Map()
-        if (this._logFlushTimer != "")
-            SetTimer(this._logFlushTimer, 0)
-        this._logFlushTimer := ""
-        for path, text in buffers {
-            try {
-                SplitPath path, , &logDir
-                if (!DirExist(logDir))
-                    DirCreate(logDir)
-                FileAppend text, path, "UTF-8-RAW"
-                CMDLogTryAutoClear(path, this.AutoClear)
-                _rmtLogNotify()
-            }
-        }
+        try FlushRMTLogAsync()
     }
 
-    ; 清理过期的每日文件，当前屏幕与尚未落盘的新消息不受影响。
+    ; 日志体积由 LogUtil 按大小滚动控制，界面侧不再按天清理。
     _AutoClearCheck() {
-        CMDLogTryAutoClear(this.LogFilePath, this.AutoClear)
     }
 
     Hide() {

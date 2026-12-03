@@ -71,7 +71,7 @@ IniImport_ConvertDir(dir) {
                 result["Skipped"] += 1
                 try FileDelete(iniPath)
                 catch as e
-                    RMTLogSys(RMT_LV_ERROR, "配置导入", Format("删除空配置 {1} 失败: {2}", name, e.Message))
+                    RMTLogConfig("配置导入", Format("删除空配置 {1} 失败: {2}", name, e.Message), RMT_LV_ERROR)
                 continue
             }
             IniImport_WriteToml(tomlPath, sectionMap)
@@ -80,11 +80,11 @@ IniImport_ConvertDir(dir) {
             ms := A_TickCount - tFile
             ; 单文件耗时观测：>600ms 才记，用于定位拖慢转换的大文件
             if (ms > 600)
-                RMTLogSysInfo("配置导入", Format("  {1} 转换耗时 {2}ms（{3} 字节）", name, ms, A_LoopFileSize))
+                RMTLogConfig("配置导入", Format("  {1} 转换耗时 {2}ms（{3} 字节）", name, ms, A_LoopFileSize), RMT_LV_INFO)
             ; 校验通过后删掉原 INI（数据已在 toml；留着会被下次导入重复处理）
             try FileDelete(iniPath)
             catch as e
-                RMTLogSys(RMT_LV_ERROR, "配置导入", Format("删除原 INI 失败 {1}: {2}", name, e.Message))
+                RMTLogConfig("配置导入", Format("删除原 INI 失败 {1}: {2}", name, e.Message), RMT_LV_ERROR)
         } catch as e {
             result["Failed"][name] := e.Message
         }
@@ -355,10 +355,10 @@ IniImport_ReadTableItemFlat(tableItem, filePath := "") {
             if (IsObject(parsed) && ObjHasOwnProp(parsed, "IndexSpanArr") && IsObject(parsed.IndexSpanArr))
                 oldFoldInfo := parsed
             else
-                RMTLogSysInfo("配置导入", Format("  {1} FoldInfo 内容异常（无 IndexSpanArr），按单模块处理", symbol))
+                RMTLogConfig("配置导入", Format("  {1} FoldInfo 内容异常（无 IndexSpanArr），按单模块处理", symbol), RMT_LV_INFO)
         } catch as e {
             ; 不静默：FoldInfo 解析失败会静默丢掉全部模块分档，必须留痕
-            RMTLogSysInfo("配置导入", Format("  {1} FoldInfo 解析失败：{2}", symbol, e.Message))
+            RMTLogConfig("配置导入", Format("  {1} FoldInfo 解析失败：{2}", symbol, e.Message), RMT_LV_INFO)
             oldFoldInfo := ""
         }
     }
@@ -400,7 +400,7 @@ IniImport_ReadTableItemFlat(tableItem, filePath := "") {
         fold.Remark := GetLang("RMT默认初始化配置")
         folds.Push(fold)
     }
-    RMTLogSysInfo("配置导入", Format("  展开 {1}：模块 {2} 个 / 条目 {3} 个", symbol, folds.Length, itemCount))
+    RMTLogConfig("配置导入", Format("  展开 {1}：模块 {2} 个 / 条目 {3} 个", symbol, folds.Length, itemCount), RMT_LV_INFO)
     tableItem.Folds := folds
     tableItem.FoldMap := Map()
     for fold in folds
@@ -513,7 +513,7 @@ IniImport_ExpandFlatMacroFile(settingDir) {
             continue
         msTb := A_TickCount - tTb
         if (msTb > 500)                     ; 慢表单独记：旧配置条目多时便于定位
-            RMTLogSysInfo("配置导入", Format("  展开 {1} 耗时 {2}ms（{3} 条宏）", tb.ID, msTb, tb.Items.Length))
+            RMTLogConfig("配置导入", Format("  展开 {1} 耗时 {2}ms（{3} 条宏）", tb.ID, msTb, tb.Items.Length), RMT_LV_INFO)
         EnsureTableHasFold(tb)
         flatArr.Push(tb)
         if (tb.Symbol == "Gesture")
@@ -580,7 +580,7 @@ IniImport_ExpandFlatMacroFile(settingDir) {
     refsPath := settingDir "\SubMacroFile.toml"
     if (CfgHasSection(refsPath, "FlatMacroRefSource"))
         CfgDeleteSegs(refsPath, "FlatMacroRefSource")
-    RMTLogSysInfo("配置导入", Format("MacroFile 扁平数组布局已展开为三级段：{1}（落盘 {2}ms，总计 {3}ms）",
+    RMTLogConfig("配置导入", Format("MacroFile 扁平数组布局已展开为三级段：{1}（落盘 {2}ms，总计 {3}ms）",
         macroPath, A_TickCount - tWrite, A_TickCount - tAll))
     return true
 }

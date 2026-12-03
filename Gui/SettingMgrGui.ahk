@@ -387,7 +387,7 @@ class SettingMgrGui {
         MySoftData.CurSettingName := imported.Selected
         ; 重载退出会保存内存中的次数，先同步为已安装的迁移值。
         MySoftData.MacroTotalCount := imported.MacroTotalCount
-        RMTLogSysInfo("配置导入", Format("配置列表已重建：{1}", imported.Names))
+        RMTLogConfig("配置导入", Format("配置列表已重建：{1}", imported.Names), RMT_LV_INFO)
         RmtDialog.Info(GetLang("配置迁移成功"), GetLang("提示"), this.ui.wpfHwnd)
         SafeReload()
     }
@@ -614,7 +614,7 @@ class SettingMgrGui {
         try {
             return Compat_UpgradeDir(SettringDir)
         } catch as e {
-            RMTLogSys(RMT_LV_ERROR, "配置导入", SettringDir ": " e.Message)
+            RMTLogConfig("配置导入", SettringDir ": " e.Message, RMT_LV_ERROR)
             if (strict)
                 throw e
             return false

@@ -45,7 +45,7 @@ class L2dHost {
             workDir := A_ScriptDir
         try Run(cmd, workDir, "Hide", &pid)
         catch as e {
-            RMTLogSys(RMT_LV_WARN, "L2dHost", e.Message)
+            RMTLogPlugin("L2dHost", e.Message)
             return L2dHost._FailStart()
         }
         L2dHost.Pid := pid

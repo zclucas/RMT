@@ -88,7 +88,7 @@ Cfg_Load(file, forWrite := false) {
             if (TomlUtil_Valid(t))
                 Cfg_Flatten(t.tomap(), root, "")
         } catch as e {
-            try RMTLogSys(RMT_LV_ERROR, "ConfigUtil", Format("解析配置 {1} 失败: {2}", file, e.Message))
+            try RMTLogConfig("ConfigUtil", Format("解析配置 {1} 失败: {2}", file, e.Message), RMT_LV_ERROR)
         }
     }
     Cfg_Cache[file] := {Stamp: stamp, Root: root}
@@ -148,7 +148,7 @@ Cfg_WriteRoot(root, file) {
         FileMove(file ".tmp", file, 1)
         ok := true
     } catch as e {
-        try RMTLogSys(RMT_LV_ERROR, "ConfigUtil", Format("写配置 {1} 失败: {2}", file, e.Message))
+        try RMTLogConfig("ConfigUtil", Format("写配置 {1} 失败: {2}", file, e.Message), RMT_LV_ERROR)
         throw e
     } finally {
         ; 写失败时不更新缓存：指纹不变，下次 Cfg_Load 会按磁盘重解析，语义与旧行为一致
