@@ -109,3 +109,21 @@ def retire_mirrors():
             raise ValueError('Standalone mirror remains: ' + tag)
         removed.append(tag)
     return removed
+
+
+def sync_consolidated():
+    """Sync archived dependencies before the four Common files and their catalog."""
+    from resource_layout import managed_tag
+
+    assets = []
+    # A Common replacement may have archived an older package in any version.
+    for source in mirror.pages(mirror.gh, '/releases'):
+        if source['draft'] or not managed_tag(source['tag_name']):
+            continue
+        if any(a['name'] == 'TesseractOcr.zip' for a in mirror.pages(
+                mirror.gh, '/releases/' + str(source['id']) + '/assets')):
+            assets.extend(mirror.sync([source['tag_name']], 'TesseractOcr.zip', workers=2))
+    for name in [n for names in SOURCES.values() for n in names] + ['A-Assets.json']:
+        assets.extend(mirror.sync(['Common'], name, workers=2))
+    removed = retire_mirrors()
+    return dict(status='passed', assets=assets, retired=removed)

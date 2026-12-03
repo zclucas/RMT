@@ -515,6 +515,6 @@ jobs:
       actions: read
     uses: ./.github/workflows/sync-gitcode.yml
     with:
-      operation: ${{ inputs.operation == 'release-notes' && 'metadata' || 'mirror-all' }}
+      operation: ${{ inputs.operation == 'release-notes' && 'metadata' || inputs.operation == 'consolidate-common' && 'consolidate-common' || 'mirror-all' }}
     secrets:
       GITCODE_RELEASE: ${{ secrets.GITCODE_RELEASE }}

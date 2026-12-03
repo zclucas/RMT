@@ -16,7 +16,7 @@ on:
         description: mirror 同步两仓库；metadata 仅主仓库发行说明；sync 定向同步附件
         type: choice
         default: plan-presentation
-        options: [plan-presentation, mirror, metadata, sync, rebuild-presentation]
+        options: [plan-presentation, mirror, metadata, sync, consolidate-common, rebuild-presentation]
       repository:
         description: sync 的目标仓库
         type: choice
@@ -96,7 +96,7 @@ jobs:
           path: ${{ runner.temp }}/gitcode-sync.json
 
   resources:
-    if: github.repository == 'zclucas/RMT' && ((github.event_name == 'workflow_dispatch' && inputs.operation != 'mirror' && inputs.operation != 'mirror-all') || inputs.operation == 'metadata' || inputs.operation == 'sync')
+    if: github.repository == 'zclucas/RMT' && ((github.event_name == 'workflow_dispatch' && inputs.operation != 'mirror' && inputs.operation != 'mirror-all') || inputs.operation == 'metadata' || inputs.operation == 'sync' || inputs.operation == 'consolidate-common')
     concurrency:
       group: rmt-resource-publication
       cancel-in-progress: false
@@ -123,6 +123,8 @@ jobs:
             if ($env:RELEASE_TAG) { $syncArgs += @('--tag', $env:RELEASE_TAG) }
             if ($env:ASSET_NAME) { $syncArgs += @('--asset-name', $env:ASSET_NAME) }
             python3 @syncArgs
+          } elseif ($env:RESOURCE_OPERATION -eq 'consolidate-common') {
+            python3 -u .github/scripts/sync_gitcode_assets.py consolidate-common --repo RMTAssets
           } elseif ($env:RESOURCE_OPERATION -eq 'metadata') {
             python3 -u .github/scripts/sync_gitcode_assets.py metadata --repo RMT
           } else {

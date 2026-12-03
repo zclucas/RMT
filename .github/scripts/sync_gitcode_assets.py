@@ -739,7 +739,7 @@ def prepare_model(preferred='auto'):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('mode', choices=('model', 'sync', 'metadata', 'sponsor-cleanup'))
+    parser.add_argument('mode', choices=('consolidate-common', 'model', 'sync', 'metadata', 'sponsor-cleanup'))
     parser.add_argument('--repo', choices=('RMT', 'RMTAssets'), default='RMTAssets')
     parser.add_argument('--tag', default='')
     parser.add_argument('--tags', default='')
@@ -757,7 +757,10 @@ if __name__ == '__main__':
         parser.error('Model operations apply only to RMTAssets')
     result = {}
     try:
-        if args.mode == 'sponsor-cleanup':
+        if args.mode == 'consolidate-common':
+            from consolidate_common_resources import sync_consolidated
+            result = sync_consolidated()
+        elif args.mode == 'sponsor-cleanup':
             result = retire_sponsor_logo()
         elif args.mode == 'model':
             choice = args.model_mode
