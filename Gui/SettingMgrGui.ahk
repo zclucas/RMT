@@ -334,13 +334,10 @@ class SettingMgrGui {
     }
 
     OnReNameBtnClick(state, ctrl, event) {
-        newFileName := RmtDialog.Input(GetLang("请输入新的配置名："), GetLang("重命名"), "")
+        newFileName := RmtDialog.Input(GetLang("请输入新的配置名："), GetLang("重命名"), ""
+            , 0, ObjBindMethod(this, "_SettingNameError"))
         if newFileName.Result = "Cancel" || newFileName.Value = ""
             return
-
-        isVaild := this.CheckIfExistAndValid(newFileName.Value)
-        if (!isVaild)
-            return false
 
         NewSettingArrStr := ""
         for index, settingName in this.SettingList {
@@ -559,13 +556,10 @@ class SettingMgrGui {
     }
 
     OnAddBtnClick(state, ctrl, event) {
-        newFileName := RmtDialog.Input(GetLang("请输入新的配置名："), GetLang("新增配置"), "")
+        newFileName := RmtDialog.Input(GetLang("请输入新的配置名："), GetLang("新增配置"), ""
+            , 0, ObjBindMethod(this, "_SettingNameError"))
         if newFileName.Result = "Cancel" || newFileName.Value = ""
             return
-
-        isVaild := this.CheckIfExistAndValid(newFileName.Value)
-        if (!isVaild)
-            return false
 
         if (FileExist(A_WorkingDir "\Setting\" newFileName.Value)) {
             RmtDialog.Info(GetLang("配置名已存在"), GetLang("错误"), this.ui.wpfHwnd)
@@ -580,13 +574,10 @@ class SettingMgrGui {
     }
 
     OnCopyBtnClick(state := unset, ctrl := unset, event := unset) {
-        newFileName := RmtDialog.Input(GetLang("请输入新的配置名："), GetLang("复制配置"), "")
+        newFileName := RmtDialog.Input(GetLang("请输入新的配置名："), GetLang("复制配置"), ""
+            , 0, ObjBindMethod(this, "_SettingNameError"))
         if newFileName.Result = "Cancel" || newFileName.Value = ""
             return
-
-        isVaild := this.CheckIfExistAndValid(newFileName.Value)
-        if (!isVaild)
-            return false
 
         try Compat_TransferProfile(A_WorkingDir, MySoftData.CurSettingName, newFileName.Value,
             ObjBindMethod(this, "_RegisterCopy", newFileName.Value))
@@ -621,20 +612,19 @@ class SettingMgrGui {
         }
     }
 
-    CheckIfExistAndValid(FileName) {
-        isVaild := this.IsValidFolderName(FileName)
-        if (!isVaild) {
-            RmtDialog.Info(GetLang("配置名不符合文件目录命名规则，请修改"))
-            return false
-        }
-
+    ; 输入框就地校验器：返回空串通过，非空即弹窗内红字文案。
+    ; 取代原先「先关窗、再另弹一次 Info」的 CheckIfExistAndValid，用户不必重开重打。
+    _SettingNameError(name) {
+        n := Trim(String(name))
+        if (n == "")
+            return GetLang("名称不能为空")
+        if (!this.IsValidFolderName(n))
+            return GetLang("配置名不符合文件目录命名规则，请修改")
         for settingName in this.SettingList {
-            if (FileName = settingName) {
-                RmtDialog.Info(GetLang("配置名已存在"))
-                return false
-            }
+            if (n = settingName)
+                return GetLang("配置名已存在")
         }
-        return true
+        return ""
     }
 
     IsValidFolderName(folderName) {

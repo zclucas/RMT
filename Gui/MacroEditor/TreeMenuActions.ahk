@@ -208,8 +208,12 @@
             }
             case GetLang("粘贴"):
             {
-                this.PasteClipboardCommands(A_Clipboard)
-                if (Trim(A_Clipboard, " `t`r`n") != "")
+                res := this.PasteClipboardCommands(A_Clipboard)
+                if (!res.ok)
+                    Toast.Warning(res.reason)
+                else if (res.count > 1)
+                    Toast.Show(Format(GetLang("已粘贴 {1} 条指令"), res.count))
+                else
                     Toast.Show(GetLang("已粘贴"))
             }
             case "SharedCopy":
