@@ -155,7 +155,8 @@ class UIMacroSchema {
             return ""
         try {
             obj := IsObject(str) ? str : JSON.parse(String(str), , false)
-        } catch {
+        } catch as e {
+            try RMTLogDiag("界面宏", "解析界面配置失败: " e.Message)
             return ""
         }
         if (!IsObject(obj) || !ObjHasOwnProp(obj, "controls"))
@@ -164,7 +165,8 @@ class UIMacroSchema {
         ; 读不出配置的后果只能是「降级回自动模式」，不能是浮窗/设计器崩掉。
         try {
             return UIMacroSchema.Normalize(obj)
-        } catch {
+        } catch as e {
+            try RMTLogDiag("界面宏", "规范化界面配置失败: " e.Message)
             return ""
         }
     }
@@ -189,7 +191,8 @@ class UIMacroSchema {
     static ToString(schema) {
         try {
             return JSON.stringify(schema, 0)
-        } catch {
+        } catch as e {
+            try RMTLogDiag("界面宏", "序列化界面配置失败: " e.Message)
             return ""
         }
     }

@@ -432,7 +432,8 @@ PollRMTServerStatus(*) {
     }
     try {
         st := Integer(RMT_Http.GetStatusState())
-    } catch {
+    } catch as e {
+        try RMTLogDiag("网络", "读取状态码失败: " e.Message)
         if (RMT_StatusPollFn != "")
             SetTimer(RMT_StatusPollFn, 0)
         return
@@ -630,7 +631,8 @@ EnsureSponsorLogo(logo) {
         if (RmtExtractAssetBundle(bundle, files, pg) != "ok")
             return ""
         return RmtAssetMissing(path) ? "" : path
-    } catch {
+    } catch as e {
+        try RMTLogDiag("资源", "解析资源路径失败: " e.Message)
         return ""
     } finally {
         busy := false

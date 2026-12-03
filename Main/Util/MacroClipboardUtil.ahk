@@ -60,7 +60,8 @@ ObjAccess(obj, keys, value?, index?) {
                         return obj.%key%
                 }
             }
-        } catch {
+        } catch as e {
+            try RMTLogDiag("剪贴板", "反射读取属性失败: " e.Message)
         }
     }
     return IsSet(value) ? false : ""
@@ -72,7 +73,8 @@ GetObjectCount(obj) {
         return 0
     try {
         return (Type(obj) == "Map") ? obj.Count : ObjCountOwnProps(obj)
-    } catch {
+    } catch as e {
+        try RMTLogDiag("剪贴板", "统计对象属性数失败: " e.Message)
         return 0
     }
 }
@@ -94,7 +96,8 @@ EnumerateObject(obj) {
         try {
             for propName in obj.OwnProps()
                 keysArr.Push(Map("key", propName, "value", obj.%propName%))
-        } catch {
+        } catch as e {
+            try RMTLogDiag("剪贴板", "枚举对象属性失败: " e.Message)
         }
     }
     return { Keys: keysArr, Index: 0 }
@@ -220,7 +223,8 @@ FindOrValidateSerial(serialPart, cmdType) {
             if (CfgRead(DataFile, SettingSection, cmdType . testPart, "") != "")
                 return cmdType . testPart
         }
-    } catch {
+    } catch as e {
+        try RMTLogDiag("剪贴板", "解析指令序列码失败: " e.Message)
     }
 
     return ""
@@ -394,7 +398,8 @@ SerialExistsInDataFile(cmdType, serialStr) {
         if (DataFile == "" || !FileExist(DataFile))
             return false
         return CfgRead(DataFile, SettingSection, serialStr, "") != ""
-    } catch {
+    } catch as e {
+        try RMTLogDiag("剪贴板", "检查序列码占用失败: " e.Message)
         return false
     }
 }

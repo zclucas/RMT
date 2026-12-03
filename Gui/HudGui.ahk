@@ -290,7 +290,8 @@ class HudGui {
             return ""
         try {
             return GetMacroCMDData(this.serialStr)
-        } catch {
+        } catch as e {
+            try RMTLogDiag("HUD", "读取指令数据失败: " e.Message)
             return ""
         }
     }
@@ -305,7 +306,8 @@ class HudGui {
             if (hwnd && !WinExist("ahk_id " hwnd))
                 return 0
             return hwnd
-        } catch {
+        } catch as e {
+            try RMTLogDiag("HUD", "解析目标窗口失败: " e.Message)
             return 0
         }
     }

@@ -1259,7 +1259,8 @@ class BrowserUtil {
             try {
                 if (!WindowControl._Int(tab.selection, 6))
                     return true
-            } catch {
+            } catch as e {
+                try RMTLogDiag("浏览器", "检查标签选中状态失败: " e.Message)
                 return true
             }
             Sleep(25)

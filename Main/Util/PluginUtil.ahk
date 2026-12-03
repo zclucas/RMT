@@ -238,7 +238,8 @@ OpenCvAdaptiveReady() {
     try {
         if (DllCall("RMT_OpenCV.dll\GetApiVersion", "Cdecl Int") >= 2)
             cached := 1
-    } catch {
+    } catch as e {
+        try RMTLogDiag("插件", "读取 OpenCV 版本失败: " e.Message)
     }
     return cached
 }
@@ -285,7 +286,8 @@ MultiPointApiReady() {
         return false
     try {
         return DllCall("RMT_OpenCV.dll\GetApiVersion", "CDecl Int") >= 11
-    } catch {
+    } catch as e {
+        try RMTLogDiag("插件", "OpenCV 能力探测失败: " e.Message)
         return false
     }
 }
@@ -295,7 +297,8 @@ AutoSelectPointsApiReady() {
         return false
     try {
         return DllCall("RMT_OpenCV.dll\GetApiVersion", "CDecl Int") >= 11
-    } catch {
+    } catch as e {
+        try RMTLogDiag("插件", "OpenCV 能力探测失败: " e.Message)
         return false
     }
 }
@@ -305,7 +308,8 @@ MultiPointSuperApiReady() {
         return false
     try {
         return DllCall("RMT_OpenCV.dll\GetApiVersion", "CDecl Int") >= 11
-    } catch {
+    } catch as e {
+        try RMTLogDiag("插件", "OpenCV 能力探测失败: " e.Message)
         return false
     }
 }
@@ -353,7 +357,8 @@ GetImageLastErrorText() {
     try {
         pBuf := DllCall("RMT_OpenCV.dll\GetImageLastError", "CDecl Ptr")
         return pBuf ? StrGet(pBuf, "UTF-16") : ""
-    } catch {
+    } catch as e {
+        try RMTLogDiag("插件", "读取 OpenCV 错误信息失败: " e.Message)
         return ""
     }
 }

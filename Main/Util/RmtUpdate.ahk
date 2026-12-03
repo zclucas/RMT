@@ -237,7 +237,8 @@ class RmtUpdate {
             }
             if (replace)
                 ExitApp()
-        } catch {
+        } catch as e {
+            try RMTLogUi("更新", "启动更新失败: " e.Message, RMT_LV_WARN)
             if (pid && ProcessExist(pid)) {
                 try FileAppend("", stage "\cancel")
             } else

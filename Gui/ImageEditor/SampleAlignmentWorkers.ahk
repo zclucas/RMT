@@ -137,7 +137,8 @@
                             this._SampleCountAlignmentStat("edgeCacheBuilds", response.edgeCacheBuilds)
                             results.Push({taskIndex: task.taskIndex, refIdx: task.refIdx
                                 , sampleIdx: task.sampleIdx, offset: offset, diagnostic: diagnostic})
-                        } catch {
+                        } catch as e {
+                            try RMTLogDiag("样本对齐", "处理对齐结果失败: " e.Message)
                             return 0
                         }
                         worker.busy := false
@@ -158,7 +159,8 @@
                     Sleep(5)
             }
             return results.Length == pending.Length ? results : 0
-        } catch {
+        } catch as e {
+            try RMTLogUi("样本对齐", "对齐计算失败: " e.Message, RMT_LV_WARN)
             return 0
         }
     }

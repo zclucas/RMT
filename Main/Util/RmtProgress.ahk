@@ -90,7 +90,8 @@ class RmtProgress {
                 ui.OnEvent("Window", "LoadedHwnd", ObjBindMethod(this, "_OnLoaded", ui))
                 XamlWin.OpenNoWait(ui, "", this.owner)
             }
-        } catch {
+        } catch as e {
+            try RMTLogDiag("进度窗", "创建进度窗口失败: " e.Message)
             this.Close()
         } finally this.opening := false
     }

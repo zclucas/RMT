@@ -190,7 +190,8 @@ class AiDecision {
             if (index > options.Length)
                 throw ValueError()
             return options[index].Value
-        } catch {
+        } catch as e {
+            try RMTLogDiag("AI判断", "解析选项失败: " e.Message)
             throw Error(GetLang("AI 返回了无效选项。"))
         }
     }

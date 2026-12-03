@@ -129,7 +129,8 @@ class MouseProcessMonitor {
             NumPut("UInt", this._pid, memory.ptr, memory.size - 8)
             child := LaunchWorkerProcess(exe, args "--mouse-gpu-info", memory.hMap)
             this._job := {Handle: child.handle, Memory: memory, Started: A_TickCount, LastData: A_TickCount}
-        } catch {
+        } catch as e {
+            try RMTLogDiag("鼠标监视", "启动 GPU 信息进程失败: " e.Message)
             this._nextSample := A_TickCount + 1000
         } finally Critical(previousCritical)
     }

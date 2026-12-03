@@ -48,7 +48,8 @@ class SettingMgrGui {
             inst._instanceKey := key
             inst._BuildAndShow()
             SettingMgrGui.instances[key] := inst
-        } catch {
+        } catch as e {
+            try RMTLogUi("配置管理", "打开窗口失败: " e.Message, RMT_LV_WARN)
         } finally {
             SettingMgrGui._opening := false
         }

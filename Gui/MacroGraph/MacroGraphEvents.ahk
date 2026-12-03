@@ -442,7 +442,8 @@ class MacroGraphEventsMixin {
             try {
                 live := this.ui.Query(g.id ">CanvasMouseLive")
                 origin := this._ParseCanvasPoint(live, g)
-            } catch {
+            } catch as e {
+                try RMTLogDiag("流程图", "读取画布鼠标坐标失败: " e.Message)
             }
         }
         if (!IsObject(origin))

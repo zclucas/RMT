@@ -81,7 +81,8 @@ class UIMacroFieldPicker {
                 this._macroTypeIdx := typeIdx
                 this.ui.Update("MacroTypeCon", "SelectedIndex", String(typeIdx))
                 this._ReloadMacroCombo(this._macroId)
-            } catch {
+            } catch as e {
+                try RMTLogDiag("字段选择器", "恢复界面状态失败: " e.Message)
             } finally {
                 this._loading := wasLoading
             }
@@ -207,7 +208,8 @@ class UIMacroFieldPicker {
             this.ui.Show()
             this.ui.Update("MacroTypeCon", "SelectedIndex", String(this._macroTypeIdx))
             this.ui.Update("MacroCon", "SelectedIndex", String(this._macroIdx))
-        } catch {
+        } catch as e {
+            try RMTLogDiag("字段选择器", "恢复界面状态失败: " e.Message)
         } finally {
             this._loading := wasLoading
         }
@@ -287,7 +289,8 @@ class UIMacroFieldPicker {
             }
             this._macroIdx := this._MacroComboIndex(macroId)
             this.ui.Update("MacroCon", "SelectedIndex", String(this._macroIdx))
-        } catch {
+        } catch as e {
+            try RMTLogDiag("字段选择器", "恢复界面状态失败: " e.Message)
         } finally {
             this._loading := wasLoading
         }
@@ -380,7 +383,8 @@ class UIMacroFieldPicker {
             this._FlushListBatch(batch)
             if (selectedIndex >= 0 && selectedIndex + 1 <= this._rows.Length)
                 this._FillCtrlChoices(this._rows[selectedIndex + 1].node)
-        } catch {
+        } catch as e {
+            try RMTLogDiag("字段选择器", "恢复界面状态失败: " e.Message)
         } finally {
             this._loading := wasLoading
         }
@@ -481,7 +485,8 @@ class UIMacroFieldPicker {
             this._RenderAll(batch, anchorNode)
             batch.Push({ ControlName: "FieldList", PropertyName: "SelectedIndex", Value: "-1" })
             this._FlushListBatch(batch)
-        } catch {
+        } catch as e {
+            try RMTLogDiag("字段选择器", "刷新列表失败: " e.Message)
         }
         this._loading := false
     }
@@ -636,7 +641,8 @@ class UIMacroFieldPicker {
                 this.ui.Update("CtrlTypeCon", "AddItem", c.label)
             this.ui.Update("CtrlTypeCon", "SelectedIndex", "0")
             this.ui.Update("TipText", "Text", "")
-        } catch {
+        } catch as e {
+            try RMTLogDiag("字段选择器", "恢复界面状态失败: " e.Message)
         } finally {
             this._loading := wasLoading
         }

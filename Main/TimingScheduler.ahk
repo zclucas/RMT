@@ -425,7 +425,8 @@ GetTimingDurationSeconds(Data) {
             endStr := TimingAddMonths(StampToTimeStr(now), n)
             secs := (TimeStrToStamp(endStr) - now) // 1000
             return secs > 0 ? secs : 0
-        } catch {
+        } catch as e {
+            try RMTLogDiag("定时", "解析结束时间失败: " e.Message)
             return 0
         }
     }

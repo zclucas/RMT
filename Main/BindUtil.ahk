@@ -24,7 +24,8 @@ UnbindAllMacroHotkeys() {
         try {
             Hotkey(k, "Off")
             disabled++
-        } catch {
+        } catch as e {
+            try RMTLogDiag("热键", "注销 " k " 失败: " e.Message)
         }
         try Hotkey(k, "")
         catch {
@@ -757,7 +758,8 @@ OnExitSoft(*) {
     try {
         MyChineseOcr := ""
         MyEnglishOcr := ""
-    } catch {
+    } catch as e {
+        try RMTLogDiag("退出", "释放 OCR 对象失败: " e.Message)
     }
     try CleanupAllMacroStates()
     catch as e {

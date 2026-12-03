@@ -61,7 +61,9 @@ _ShowError(msg, stack := "", commandContext := "") {
         try FlushRMTLogAsync()
         if (IsSet(MyErrorMsgBoxGui) && IsObject(MyErrorMsgBoxGui))
             MyErrorMsgBoxGui.ShowGui(Format("[Master] {}", fullMsg), commandContext)
-    } catch {
+    } catch as e {
+        ; 错误处理自身再出错时无处上报，只能尽力留在系统日志
+        try RMTLogSys(RMT_LV_ERROR, "Master", "错误处理流程异常: " e.Message)
     } finally {
         _ErrShowing := false
     }

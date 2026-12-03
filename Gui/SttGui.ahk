@@ -761,7 +761,8 @@ class SttGui {
             Run(cmd, RmtCacheDir(), "Hide", &pid)
             this.dlPid := pid
             return true
-        } catch {
+        } catch as e {
+            try RMTLogDiag("璇煶璇嗗埆", "瑙ｅ帇妯″瀷澶辫触: " e.Message)
             return false
         }
     }
@@ -819,7 +820,8 @@ class SttGui {
             license := "voice-models-LICENSE.txt"
             if (FileExist(src "\" license) && !spec.Has("krokoBlocks"))
                 FileCopy(src "\" license, spec["dir"] "\" license, true)
-        } catch {
+        } catch as e {
+            try RMTLogDiag("璇煶璇嗗埆", "澶嶅埗璁稿彲鏂囦欢澶辫触: " e.Message)
             return false
         }
         return true

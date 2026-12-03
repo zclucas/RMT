@@ -191,7 +191,8 @@
                 for itemID in selectedItems {
                     try {
                         text := this.MacroTreeViewCon.GetText(itemID)
-                    } catch {
+                    } catch as e {
+                            try RMTLogDiag("宏编辑器", "读取节点文本失败: " e.Message)
                         continue
                     }
                     text := CmdStripCurPos(CmdStripDebug(text))
@@ -231,7 +232,8 @@
                 for itemID in selectedItems {
                     try {
                         text := this.MacroTreeViewCon.GetText(itemID)
-                    } catch {
+                    } catch as e {
+                            try RMTLogDiag("宏编辑器", "读取节点文本失败: " e.Message)
                         continue
                     }
                     text := CmdStripCurPos(CmdStripDebug(text))

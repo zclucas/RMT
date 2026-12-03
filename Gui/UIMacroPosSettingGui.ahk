@@ -217,7 +217,8 @@ class UIMacroPosSettingGui {
             Hotkey("*LButton", this._pickClick, "On")
             Hotkey("*RButton", this._pickCancel, "On")
             Hotkey("Escape", this._pickCancel, "On")
-        } catch {
+        } catch as e {
+            try RMTLogDiag("界面宏", "注册位置拾取热键失败: " e.Message)
             this._EndPick()
         }
     }
