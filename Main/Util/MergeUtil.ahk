@@ -14,6 +14,7 @@ class MergeTreeNode {
         this.MacroStr := ""
         this.PreMacro := ""
         this.PostMacro := ""
+        this.StopMacro := ""
         this.ResourceSerials := []
         this.ModuleName := ""
         this.ItemIndex := 0
@@ -33,14 +34,15 @@ class MergeTreeNode {
         node.MacroStr := source.Macro
         node.PreMacro := source.PreMacro
         node.PostMacro := source.PostMacro
+        node.StopMacro := source.StopMacro
         node.ModuleName := moduleName
         node.SourceFold := fold
         node.Options := {}
         for field in ["Mode", "Forbid", "LoopCount", "TriggerType", "HoldTime", "UnorderedTrigger",
-            "StartTipSound", "EndTipSound", "StopTipSound", "BindWindow", "IcoPath", "VoiceKeywords", "Breakpoints"]
+            "StartTipSound", "EndTipSound", "StopTipSound", "TipSoundRules", "BindWindow", "IcoPath", "VoiceKeywords", "Breakpoints"]
             node.Options.%field% := source.%field%
         node.TimingSerial := GetTableSymbol(tabIndex) == "Timing" ? source.TimingSerial : ""
-        node.ResourceSerials := MergeUtil.ExtractResourceSerials(source.Macro "," source.PreMacro "," source.PostMacro)
+        node.ResourceSerials := MergeUtil.ExtractResourceSerials(source.Macro "," source.PreMacro "," source.PostMacro "," source.StopMacro)
         return node
     }
 
@@ -66,6 +68,7 @@ class MergeTreeNode {
         item.Macro := node.MacroStr
         item.PreMacro := node.HasOwnProp("PreMacro") ? node.PreMacro : ""
         item.PostMacro := node.HasOwnProp("PostMacro") ? node.PostMacro : ""
+        item.StopMacro := node.HasOwnProp("StopMacro") ? node.StopMacro : ""
         item.TimingSerial := node.HasOwnProp("TimingSerial") ? node.TimingSerial : ""
         return item
     }
@@ -688,7 +691,7 @@ class MergeUtil {
         updatedItems := []
 
         for item in checkedItems {
-            for field in ["MacroStr", "PreMacro", "PostMacro"]
+            for field in ["MacroStr", "PreMacro", "PostMacro", "StopMacro"]
                 item.%field% := RemapCommandSerials(GetLangMacro(item.%field%, 2), serialReplaceMap)
             updatedItems.Push(item)
         }
@@ -840,7 +843,7 @@ class MergeUtil {
         visitSerials := Map()
 
         for item in checkedItems {
-            for field in ["MacroStr", "PreMacro", "PostMacro"]
+            for field in ["MacroStr", "PreMacro", "PostMacro", "StopMacro"]
                 MergeUtil.CollectVarsWalkingMacro(item.%field%, sourceSettingDir, sourceDataFileMap, visitSerials, varMap)
         }
 
@@ -938,7 +941,7 @@ class MergeUtil {
         if (!IsObject(varReplaceMap) || GetObjectCount(varReplaceMap) == 0)
             return checkedItems
         for item in checkedItems {
-            for field in ["MacroStr", "PreMacro", "PostMacro"]
+            for field in ["MacroStr", "PreMacro", "PostMacro", "StopMacro"]
                 item.%field% := MergeUtil.ApplyVarRenameToMacroStr(item.%field%, varReplaceMap)
         }
         return checkedItems

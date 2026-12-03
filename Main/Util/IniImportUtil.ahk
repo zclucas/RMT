@@ -454,7 +454,7 @@ IniImport_ReadTableItemFlat(tableItem, filePath := "") {
     loop itemCount {
         index := A_Index
         item := tableItem.Items[index]
-        for field in ["Macro", "PreMacro", "PostMacro"]
+        for field in ["Macro", "PreMacro", "PostMacro", "StopMacro"]
             item.%field% := StrReplace(IniImport_Kv(kv, symbol field "Arr" index), "⫶", "`n")
     }
 

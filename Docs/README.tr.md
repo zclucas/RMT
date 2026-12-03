@@ -303,3 +303,5 @@ Yapılandırmaları paylaşmak, kullanımı tartışmak, sorun bildirmek veya ya
 <p align="center">
   ❤️ Açık kaynağı daha sıcak ve anlamlı kılan her katkıda bulunana ve kullanıcıya teşekkürler.
 </p>
+
+Windows için ücretsiz kod imzalama [SignPath.io](https://signpath.io/) tarafından, sertifika ise [SignPath Foundation](https://signpath.org/) tarafından sağlanmaktadır.

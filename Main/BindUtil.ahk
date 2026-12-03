@@ -367,7 +367,10 @@ OnKillAllMacro(args*) {
     FeedbackDiagnostics.Record("终止所有宏（" source "）")
     ; 只停正在跑的宏，不要取消 AI 对话；取消走输入框暂停按钮
 
-    shouldPlayStopTip := false
+    stoppedItems := []
+    stopSounds := Map()
+    if (IsObject(MyWorkPool))
+        MyWorkPool.deferStopHooks := true
     try {
         ReleaseReplaceKeys()
         CloseMenuWheel()
@@ -378,22 +381,30 @@ OnKillAllMacro(args*) {
         for tableItem in MySoftData.TableInfo {
             for index, item in tableItem.Items {
                 if (item.ColorState == 1 || item.ColorState == 2) {
-                    if (RuntimeChoice.Key("StopTipSound", item.StopTipSound) == "终止提示")
-                        shouldPlayStopTip := true
+                    stoppedItems.Push({table: tableItem, item: item})
+                    cue := MacroCueRules.Get(item)
+                    if (cue.Has("stop"))
+                        stopSounds[cue["stop"]] := true
                     MyStopMacro(tableItem, index)
                 }
             }
         }
         KillSingleTableMacro(MySoftData.SpecialTableItem)
     } finally {
-        if (IsObject(MyWorkPool))
-            MyWorkPool.StopAllWorkers()
+        if (IsObject(MyWorkPool)) {
+            try MyWorkPool.StopAllWorkers()
+            finally MyWorkPool.deferStopHooks := false
+        }
     }
 
     ClearGlobalPauseAfterStop()
 
-    if (shouldPlayStopTip)
-        PlayTipSound("终止")
+    for sound, _ in stopSounds
+        MacroCueRules.Play(sound)
+    if (WorkPoolEnabled()) {
+        for target in stoppedItems
+            MyWorkPool.DispatchPostHook(target.table, target.item, "stop")
+    }
 
     tipStr := GetLang("终止所有宏")
     if (MySoftData.CMDTip)

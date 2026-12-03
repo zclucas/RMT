@@ -276,7 +276,7 @@ Compat_RewriteMacroFiles(dir, rewriteMacro, rewriteBranches, beforeWrite := "", 
                     continue
                 for key, value in fields {
                     field := TomlUtil_StripKey(key)
-                    if (Type(value) == "String" && RegExMatch(field, "^(?:Macro|PreMacro|PostMacro|[A-Za-z]+MacroArr\d+)$")) {
+                    if (Type(value) == "String" && RegExMatch(field, "^(?:Macro|PreMacro|PostMacro|StopMacro|[A-Za-z]+MacroArr\d+)$")) {
                         next := rewriteMacro.Call(value)
                         if (next != value) {
                             fields[key] := next

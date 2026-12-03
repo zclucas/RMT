@@ -777,8 +777,8 @@ StopMacro(tableItem, itemIndex, playStopTip := false, source := "") {
     item := tableItem.Items[itemIndex]
     if (!item)
         return
-    if (playStopTip && RuntimeChoice.Key("StopTipSound", item.StopTipSound) == "终止提示")
-        PlayTipSound("终止")
+    if (playStopTip)
+        MacroCueRules.PlayPhase(item, "stop")
     item.GraphBranchCount := 0
     FeedbackDiagnostics.Macro(tableItem, itemIndex, "停止", source)
 

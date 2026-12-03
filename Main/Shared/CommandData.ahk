@@ -482,7 +482,7 @@ CleanupUnusedCmdConfigs(candidates, macroRoot := 0) {
         for _, seg in root {
             if !(seg is Map)
                 continue
-            for _, field in ["Macro", "PreMacro", "PostMacro"] {
+            for _, field in ["Macro", "PreMacro", "PostMacro", "StopMacro"] {
                 if (seg.Has(field) && seg[field] != "")
                     CollectCmdSerialsFromText(GetLangMacro(String(seg[field]), 2), used)
             }

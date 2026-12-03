@@ -399,6 +399,8 @@ ReadStoredMacroItem(mseg) {
     item.Macro := GetLangMacro(TomlUtil_Str(mseg, "Macro"), 2)
     item.PreMacro := GetLangMacro(TomlUtil_Str(mseg, "PreMacro"), 2)
     item.PostMacro := GetLangMacro(TomlUtil_Str(mseg, "PostMacro"), 2)
+    item.StopMacro := GetLangMacro(TomlUtil_Str(mseg, "StopMacro"), 2)
+    item.TipSoundRules := TomlUtil_Str(mseg, "TipSoundRules")
     item.Breakpoints := TomlUtil_Str(mseg, "Breakpoints")   ;断点集合（缺省 ""）
     return item
 }
@@ -699,7 +701,7 @@ CollectTableCmdSerialsFromRoot(root, tableID) {
             continue
         if !(seg is Map)
             continue
-        for _, field in ["Macro", "PreMacro", "PostMacro"] {
+        for _, field in ["Macro", "PreMacro", "PostMacro", "StopMacro"] {
             if (seg.Has(field) && seg[field] != "")
                 CollectCmdSerialsFromText(GetLangMacro(String(seg[field]), 2), out)
         }
@@ -720,6 +722,7 @@ CollectTableCmdSerialsFromTableItem(tableItem) {
         CollectCmdSerialsFromText(item.Macro, out)
         CollectCmdSerialsFromText(item.PreMacro, out)
         CollectCmdSerialsFromText(item.PostMacro, out)
+        CollectCmdSerialsFromText(item.StopMacro, out)
         if (item.TimingSerial != "") {
             ts := ExtractCmdSerial(item.TimingSerial)
             if (ts != "")
@@ -823,6 +826,8 @@ SaveTableItemInfoTomlCore(root, tableItem) {
             ; 执行前/后钩子：与 Macro 同段的条目级宏串（缺省 ""，不启用）
             mseg["PreMacro"] := item.HasProp("PreMacro") ? GetLangMacro(item.PreMacro, 2) : ""
             mseg["PostMacro"] := item.HasProp("PostMacro") ? GetLangMacro(item.PostMacro, 2) : ""
+            mseg["StopMacro"] := GetLangMacro(item.StopMacro, 2)
+            mseg["TipSoundRules"] := item.TipSoundRules
             ; 断点集合：与 Macro 同段的条目级字段，值形如 ",sig1,sig2,"（缺省 ""）
             mseg["Breakpoints"] := item.Breakpoints
             root[macroSeg] := mseg

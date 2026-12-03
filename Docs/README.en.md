@@ -303,3 +303,5 @@ Join the **official RMT community** to share configurations, discuss usage, repo
 <p align="center">
   ❤️ Thank you to every contributor and user for making open source warmer and more meaningful.
 </p>
+
+Free code signing on Windows provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).

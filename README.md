@@ -301,3 +301,5 @@ RMT 支持用户自由 **分享 / 下载** 宏配置文件，你可以在以下�
 <p align="center">
   ❤️ 感谢每一位贡献者与使用者，让开源更有温度。
 </p>
+
+Windows 免费代码签名由 [SignPath.io](https://signpath.io/) 提供，证书由 [SignPath Foundation](https://signpath.org/) 提供。

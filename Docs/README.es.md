@@ -301,3 +301,5 @@ Puedes explorar o contribuir con configuraciones a través de la plataforma a co
 ---
 
 <p align="center">❤️ Gracias a cada colaborador y usuario que hace que el código abierto sea más cálido y significativo.</p>
+
+Firma de código gratuita para Windows proporcionada por [SignPath.io](https://signpath.io/), con certificado de [SignPath Foundation](https://signpath.org/).

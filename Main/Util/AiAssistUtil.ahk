@@ -385,15 +385,15 @@ class AiAssist {
         tools.Push(AiAssist._ToolDef("mcp_tools", "检查软件自带MCP服务是否可用，读取真实工具schema。生成配置优先MCP；不可用时返回原生生成工具。", "[]"))
         if (AiAssist.CanRun()) {
             tools.Push(AiAssist._ToolDef("execute_instruction", "立即执行一条现有指令并返回结果，不创建宏或配置。必须先查询 list_instructions，按返回的参数传 parameters 对象。操作后检查结果；电脑操作需要完全访问。", '[{"name":"command","type":"string","desc":"list_instructions 返回的指令名称","req":true},{"name":"parameters","type":"object","desc":"该指令的参数对象；字段以 list_instructions 为准","req":true}]'))
-            tools.Push(AiAssist._ToolDef("run_macro", "仅当用户要求执行已有或生成的宏配置时使用。先read_macro核对配置和全文，静态检查通过后提交正常工作进程；一次性电脑任务用execute_instruction。", '[{"name":"tab","type":"integer","req":true},{"name":"index","type":"integer","req":true},{"name":"item_id","type":"string","req":true},{"name":"config_name","type":"string","req":true},{"name":"expected_macro","type":"string","req":true},{"name":"expected_pre_macro","type":"string","req":true},{"name":"expected_post_macro","type":"string","req":true}]'))
+            tools.Push(AiAssist._ToolDef("run_macro", "仅当用户要求执行已有或生成的宏配置时使用。先read_macro核对配置和全文，静态检查通过后提交正常工作进程；一次性电脑任务用execute_instruction。", '[{"name":"tab","type":"integer","req":true},{"name":"index","type":"integer","req":true},{"name":"item_id","type":"string","req":true},{"name":"config_name","type":"string","req":true},{"name":"expected_macro","type":"string","req":true},{"name":"expected_pre_macro","type":"string","req":true},{"name":"expected_post_macro","type":"string","req":true},{"name":"expected_stop_macro","type":"string","req":true}]'))
             tools.Push(AiAssist._ToolDef("macro_run_status", "检查run_macro返回的run_id。运行后优先wait_ms=10000~30000等待结束，避免短间隔反复轮询耗尽工具轮次。idle不表示业务成功，仍需验证实际结果。", '[{"name":"run_id","type":"string","req":true},{"name":"wait_ms","type":"integer","desc":"最多等待毫秒数0~30000，推荐30000"}]'))
         }
         if (AiAssist.CanReadFile()) {
             tools.Push(AiAssist._ToolDef("read_file", "读取任意本地文本文件。用户拖入/粘贴的附件优先用这个（或看消息里已附的正文）。", '[{"name":"path","type":"string","desc":"绝对路径或相对工作目录的路径"},{"name":"max_chars","type":"integer","desc":"最多返回字符数，默认 20000"}]'))
             tools.Push(AiAssist._ToolDef("list_dir", "列出任意本地目录下的文件和子目录。", '[{"name":"path","type":"string","desc":"目录路径，默认工作目录","req":false}]'))
             tools.Push(AiAssist._ToolDef("list_macros", "分页列出当前配置的宏。返回页签、宏序号、触发键、备注及指令摘要。", '[{"name":"tab","type":"integer","desc":"页签序号；省略时遍历所有宏页签"},{"name":"offset","type":"integer","desc":"跳过的条数，下一页用返回的 next_offset"},{"name":"limit","type":"integer","desc":"每页条数，默认 30，最多 80"}]'))
-            tools.Push(AiAssist._ToolDef("read_macro", "读取宏的触发设置、原始指令串和执行前后钩子。", '[{"name":"tab","type":"integer","desc":"页签序号，1-based"},{"name":"index","type":"integer","desc":"宏序号，1-based"}]'))
-            tools.Push(AiAssist._ToolDef("read_macro_step", "读取宏步骤的生效参数；根级步骤用command_index，嵌套配置可用调试状态里的command_serial定位。嵌套读取返回根步骤与父容器链，不执行或修改。", '[{"name":"tab","type":"integer","desc":"页签序号，1-based"},{"name":"index","type":"integer","desc":"宏序号，1-based"},{"name":"command_index","type":"integer","desc":"根级步骤序号，1-based；只传command_serial时可省略"},{"name":"command_serial","type":"string","desc":"可选：当前宏内的真实配置序列号，如数组2；支持循环/条件分支嵌套，不接受无关配置"},{"name":"phase","type":"string","desc":"body（默认）、pre（执行前）或 post（执行后）"}]'))
+            tools.Push(AiAssist._ToolDef("read_macro", "读取宏的触发设置、原始指令串和开始前、正常结束后及终止时的宏。", '[{"name":"tab","type":"integer","desc":"页签序号，1-based"},{"name":"index","type":"integer","desc":"宏序号，1-based"}]'))
+            tools.Push(AiAssist._ToolDef("read_macro_step", "读取宏步骤的生效参数；根级步骤用command_index，嵌套配置可用调试状态里的command_serial定位。嵌套读取返回根步骤与父容器链，不执行或修改。", '[{"name":"tab","type":"integer","desc":"页签序号，1-based"},{"name":"index","type":"integer","desc":"宏序号，1-based"},{"name":"command_index","type":"integer","desc":"根级步骤序号，1-based；只传command_serial时可省略"},{"name":"command_serial","type":"string","desc":"可选：当前宏内的真实配置序列号，如数组2；支持循环/条件分支嵌套，不接受无关配置"},{"name":"phase","type":"string","desc":"body（默认）、pre（执行前）、post（正常结束后）或 stop（被终止时）"}]'))
             tools.Push(AiAssist._ToolDef("validate_macro", "运行前静态检查指定宏及其钩子、分支和调用。返回问题位置，不运行宏。", '[{"name":"tab","type":"integer","desc":"页签序号","req":true},{"name":"index","type":"integer","desc":"宏序号"},{"name":"item_id","type":"string","desc":"可传 read_macro 返回的宏 ID 以核对目标"}]'))
         }
         if (AiAssist.CanWrite()) {
@@ -401,7 +401,7 @@ class AiAssist {
             tools.Push(AiAssist._ToolDef("create_instruction", "仅在用户要求生成可复用配置时使用。MCP不可用或生成不理想后，按instruction_schema字段生成并保存一条原生指令，返回真实序列码；不运行宏。", '[{"name":"kind","type":"string","desc":"原生指令类型","req":true},{"name":"config_name","type":"string","desc":"instruction_schema返回的当前配置名","req":true},{"name":"data","type":"object","desc":"按defaults覆盖的原生参数对象","req":true}]'))
             tools.Push(AiAssist._ToolDef("update_macro", "就地修改一条已有宏并立即保存、刷新界面。macro 或 commands 会整体替换指令。", '[{"name":"tab","type":"integer","desc":"页签序号","req":true},{"name":"index","type":"integer","desc":"宏序号"},{"name":"item_id","type":"string","desc":"read_macro 返回的宏 ID","req":true},{"name":"trigger_key","type":"string","desc":"触发键，如 r / F6"},{"name":"remark","type":"string","desc":"备注"},{"name":"macro","type":"string","desc":"完整指令串，如 按键_LButton_点击_50,间隔_100"},{"name":"commands","type":"string","desc":"JSON 数组，元素 type=key|interval|move"},{"name":"loop_count","type":"string","desc":"循环次数"},{"name":"forbid","type":"boolean","desc":"是否禁用"},{"name":"trigger_type","type":"integer","desc":"1按下 2松开 3松止 4开关 5长按 6双击"}]'))
             tools.Push(AiAssist._ToolDef("add_macro", "在指定页签新增一条宏并立即保存。", '[{"name":"tab","type":"integer","desc":"页签序号，默认当前页"},{"name":"trigger_key","type":"string","desc":"触发键"},{"name":"remark","type":"string","desc":"备注"},{"name":"macro","type":"string","desc":"指令串"},{"name":"commands","type":"string","desc":"JSON 指令数组"}]'))
-            tools.Push(AiAssist._ToolDef("set_macro_step_enabled", "启用或跳过宏正文或钩子里的一步，保留其他步骤及分隔符。先调用 read_macro_step。", '[{"name":"tab","type":"integer","desc":"页签序号","req":true},{"name":"index","type":"integer","desc":"宏序号"},{"name":"item_id","type":"string","desc":"读取时返回的宏 ID","req":true},{"name":"command_index","type":"integer","desc":"步骤序号，1-based","req":true},{"name":"phase","type":"string","desc":"body（默认）、pre 或 post"},{"name":"expected_command","type":"string","desc":"读取时返回的 command 原文","req":true},{"name":"enabled","type":"boolean","desc":"true 执行，false 跳过","req":true}]'))
+            tools.Push(AiAssist._ToolDef("set_macro_step_enabled", "启用或跳过宏正文或钩子里的一步，保留其他步骤及分隔符。先调用 read_macro_step。", '[{"name":"tab","type":"integer","desc":"页签序号","req":true},{"name":"index","type":"integer","desc":"宏序号"},{"name":"item_id","type":"string","desc":"读取时返回的宏 ID","req":true},{"name":"command_index","type":"integer","desc":"步骤序号，1-based","req":true},{"name":"phase","type":"string","desc":"body（默认）、pre、post 或 stop"},{"name":"expected_command","type":"string","desc":"读取时返回的 command 原文","req":true},{"name":"enabled","type":"boolean","desc":"true 执行，false 跳过","req":true}]'))
             for tool in AiMacroEdit.Tools()
                 tools.Push(tool)
         }
@@ -602,7 +602,7 @@ class AiAssist {
         item := tableItem.Items[idx]
         return JSON.stringify(Map("ok", JSON.true, "tab", tableItem.Index, "index", idx,
             "item_id", item.ID, "config_name",MySoftData.CurSettingName,"module", tableItem.Symbol, "trigger_key", item.TK, "remark", item.Remark,
-            "macro", item.Macro, "pre_macro", item.PreMacro, "post_macro", item.PostMacro,
+            "macro", item.Macro, "pre_macro", item.PreMacro, "post_macro", item.PostMacro, "stop_macro", item.StopMacro,
             "send_mode", Integer(item.Mode), "bind_window", item.BindWindow, "loop_count", String(item.LoopCount),
             "forbid", item.Forbid ? JSON.true : JSON.false, "trigger_type", Integer(item.TriggerType)), 0)
     }
@@ -614,9 +614,9 @@ class AiAssist {
             throw Error(GetLang("宏序号不存在"))
         item := tableItem.Items[idx]
         phase := args.Get("phase", "body")
-        fields := Map("body", "Macro", "pre", "PreMacro", "post", "PostMacro")
+        fields := Map("body", "Macro", "pre", "PreMacro", "post", "PostMacro", "stop", "StopMacro")
         if (!fields.Has(phase))
-            throw Error("phase 必须是 body、pre 或 post")
+            throw Error("phase 必须是 body、pre、post 或 stop")
         field := fields[phase]
         steps := SplitMacro(item.%field%)
         step := Integer(args.Get("command_index", 0))

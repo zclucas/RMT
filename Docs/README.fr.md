@@ -301,3 +301,5 @@ Rejoignez la **communauté officielle RMT** pour partager des configurations, di
 ---
 
 <p align="center">❤️ Merci à chaque contributeur et utilisateur qui rend l'open source plus chaleureux et plus significatif.</p>
+
+Signature de code gratuite pour Windows fournie par [SignPath.io](https://signpath.io/), avec un certificat de [SignPath Foundation](https://signpath.org/).
