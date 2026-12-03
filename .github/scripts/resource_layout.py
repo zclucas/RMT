@@ -446,7 +446,7 @@ def common_entries(store):
                 continue
             expected_scope = ('Patch' if name in POLICY['patch'] else
                               'Common' if name in POLICY.get('common', []) else None)
-            if expected_scope and scope != expected_scope:
+            if scope != expected_scope:
                 continue
             entries[name] = store.describe(scope, asset)
     required_globals = set(POLICY.get('common', [])) | (set(POLICY['patch']) - set(bundle_names()))

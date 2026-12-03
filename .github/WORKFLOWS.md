@@ -8,7 +8,9 @@ PR 创建或更新、Dev 分支推送时执行编译与源码编码检查。不�
 
 GitHub 的发行版、资源附件、清单和资源标签均由此入口管理。
 
-`consolidate-common` 将 VIIPER、Tesseract OCR 独立发行附件迁入 Common，保留旧版本依赖后退役独立 Release；定向同步旧依赖、四个附件与 Common 清单，校验完成后清理对应 GitCode Release。
+`consolidate-common` 将 VIIPER、Tesseract OCR 独立发行附件迁入 Common，保留旧版本依赖后退役独立 Release；定向同步旧依赖，再同步 Common 整个标签，校验完成后清理对应 GitCode Release。
+
+同时核对 Tesseract、RapidOCR、Voice 双架构包，清理已入包且无历史清单引用的模型散文件；逐项比对大小与 SHA-256 后更新 Common 清单，再删除重复附件。Common 整标签同步在回读校验后清理 GitCode 多余散文件。新版本只收录策略中声明的共享资源。
 
 - 版本标签 `v*` 推送：校验版本号、语言包和更新日志，双架构打包，发布本仓库 Release 与附件，再发布 RMTAssets 分层资源。
 - 手动运行：默认 `inspect` 只查看 GitHub 发行列表；可选择共享资源更新、清单补齐、发行说明与标签排序整理、历史资源迁移、恢复或废弃资源清理。

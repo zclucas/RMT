@@ -70,7 +70,9 @@ def consolidate(store):
         mirror.gh('/releases/' + str(release_id), method='DELETE')
         # Keep inert historical tags; only the redundant Releases are retired.
         removed.append(tag)
-    return dict(status='passed', consolidated=removed, destination='Common')
+    from deduplicate_resources import retire_bundled_files
+    duplicates = retire_bundled_files(store)
+    return dict(status='passed', consolidated=removed, destination='Common', duplicates=duplicates)
 
 
 def retire_mirrors():
@@ -112,7 +114,7 @@ def retire_mirrors():
 
 
 def sync_consolidated():
-    """Sync archived dependencies before the four Common files and their catalog."""
+    """Sync archived dependencies, then Common and its retired loose copies."""
     from resource_layout import managed_tag
 
     assets = []
@@ -123,7 +125,8 @@ def sync_consolidated():
         if any(a['name'] == 'TesseractOcr.zip' for a in mirror.pages(
                 mirror.gh, '/releases/' + str(source['id']) + '/assets')):
             assets.extend(mirror.sync([source['tag_name']], 'TesseractOcr.zip', workers=2))
-    for name in [n for names in SOURCES.values() for n in names] + ['A-Assets.json']:
-        assets.extend(mirror.sync(['Common'], name, workers=2))
+    # An unfiltered tag sync also prunes loose files retired on GitHub, after
+    # every remaining Common attachment has passed public readback.
+    assets.extend(mirror.sync(['Common'], workers=2))
     removed = retire_mirrors()
     return dict(status='passed', assets=assets, retired=removed)
