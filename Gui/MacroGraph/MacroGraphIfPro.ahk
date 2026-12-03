@@ -1073,7 +1073,7 @@ class MacroGraphIfProMixin {
         wrap := sec.Add("StackPanel")
         innerFull := wrap.Add("StackPanel").Name(p "Full_" id)
         innerFull.Visibility(folded ? "Collapsed" : "Visible")
-        innerFull.Add("TextBlock").Text("情况" caseIdx).Foreground(fg).FontWeight("Bold").FontSize(fs)
+        innerFull.Add("TextBlock").Text(GetLang("情况") caseIdx).Foreground(fg).FontWeight("Bold").FontSize(fs)
         cc := this._IfProCaseCondiCount(data, caseIdx)
         logicTypes := this._IfProLogicTypes()
         lt := data.LogicTypeArr[caseIdx]
@@ -1092,7 +1092,7 @@ class MacroGraphIfProMixin {
         ; 收起：条件摘要 + 本情况分支指令
         innerSum := wrap.Add("StackPanel").Name(p "Sum_" id)
         innerSum.Visibility(folded ? "Visible" : "Collapsed")
-        innerSum.Add("TextBlock").Text("情况" caseIdx).Foreground(fg).FontWeight("Bold").FontSize(fs)
+        innerSum.Add("TextBlock").Text(GetLang("情况") caseIdx).Foreground(fg).FontWeight("Bold").FontSize(fs)
         this._FillIfProCaseSummaryRows(innerSum, id, caseIdx, data)
         this._FillIfProCaseBranchBlock(innerSum, id, caseIdx - 1)
     }
