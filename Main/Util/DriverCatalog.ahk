@@ -1,4 +1,4 @@
-﻿#Requires AutoHotkey v2.0
+#Requires AutoHotkey v2.0
 
 ; 安装状态由系统检测；VIIPER 下载后才提供安装入口。
 class RmtDriverCatalog {

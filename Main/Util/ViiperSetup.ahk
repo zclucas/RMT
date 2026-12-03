@@ -1,4 +1,4 @@
-﻿#Requires AutoHotkey v2.0
+#Requires AutoHotkey v2.0
 
 ; 官方 v0.9.0 独立服务端；版本、大小及 SHA-256 来自 GitHub Release 元数据。
 class RmtViiperSetup {

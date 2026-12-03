@@ -1,4 +1,4 @@
-﻿    _BuildStatusBar(main) {
+    _BuildStatusBar(main) {
         status := main.Add("Grid").Grid_Row(2).Grid_ColumnSpan(2).Background("{DynamicResource TitleBarColor}")
         status.Cols("*", "Auto")
         status.InjectResources('<Style x:Key="RmtStatusHover" TargetType="Grid">'

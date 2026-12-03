@@ -1,4 +1,4 @@
-﻿#Requires AutoHotkey v2.0
+#Requires AutoHotkey v2.0
 
 ; 按需下载的模型与外部组件，共用现有下载及安装流程。
 class RmtExtensionCatalog {
