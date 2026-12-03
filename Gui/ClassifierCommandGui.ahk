@@ -1,6 +1,54 @@
 #Requires AutoHotkey v2.0
 
-class ClassifierCommandGui extends CommentGui {
+class ClassifierCommandGui {
+    __New() {
+        this.ParentTile := ""
+        this.ui := ""
+        this.Gui := ""
+        this.SureBtnAction := ""
+        this.OwnerHwnd := ""
+        this._closed := true
+        this._batch := []
+        this._batching := false
+    }
+
+    Hwnd() {
+        return (IsObject(this.ui) && this.ui.HasProp("wpfHwnd")) ? this.ui.wpfHwnd : 0
+    }
+
+    _EscapeXml(s) => EscapeXamlXml(s)
+
+    ; batching 中入队，_flushBatch 一次性 BatchUpdate（合并 Init 的多次 Update 为一次 IPC）
+    _ComboPush(comboName, propertyName, value) {
+        CmdEditorForm.NormalizeComboItem(&propertyName, &value)
+        if (this._batching)
+            this._batch.Push({ControlName: comboName, PropertyName: propertyName, Value: value})
+        else
+            this.ui.Update(comboName, propertyName, value)
+    }
+
+    _flushBatch() {
+        this._batching := false
+        if (IsObject(this.ui) && this._batch.Length > 0) {
+            this.ui.BatchUpdate(this._batch)
+            this._batch := []
+        }
+    }
+
+    OnCancelClick(state, ctrl, event) {
+        this._CloseWindow()
+    }
+
+    OnClickSureBtn(state, ctrl, event) {
+        if (!this.CheckIfValid())
+            return
+        this.SaveData()
+        CommandStr := this.GetCommandStr()
+        action := this.SureBtnAction
+        action(CommandStr)
+        this._CloseWindow()
+    }
+
     _pickAction := ""
     HasResultField := true
     HasErrorField := true
@@ -223,12 +271,23 @@ class ClassifierCommandGui extends CommentGui {
 
     OnWindowClosing(state, ctrl, event) {
         this._CancelPick()
-        super.OnWindowClosing(state, ctrl, event)
+        if (this.OwnerHwnd != "" && MainSoftData.IsModalSubGui) {
+            try SafeGuiFromHwnd(this.OwnerHwnd).Opt("-Disabled")
+        }
+        this.ui := ""
+        this._closed := true
     }
 
     _CloseWindow() {
         this._CancelPick()
-        super._CloseWindow()
+        if (this.OwnerHwnd != "" && MainSoftData.IsModalSubGui) {
+            try SafeGuiFromHwnd(this.OwnerHwnd).Opt("-Disabled")
+        }
+        if (IsObject(this.ui)) {
+            try this.ui.Update("Window", "Close", "")
+        }
+        this.ui := ""
+        this._closed := true
     }
 }
 

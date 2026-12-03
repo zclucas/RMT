@@ -15,6 +15,13 @@
 - 新增或调整指令编辑器表单时，每列标签按 5 个中文字加 1 个全角冒号的宽度预留，随当前字号变化。输入控件紧接标签列，同列起点对齐。
 - 标签简写到 5 个字以内。悬停提示只用于补充用法、取值或限制等信息。
 
+# 指令编辑器基类
+
+- 指令编辑器之间**不共用代码**：窗口生命周期（`ShowGui` / `Hwnd` / `_CloseWindow` / `OnWindowClosing` / `OnWindowLoad` / `OnClickSureBtn` / `_ComboPush` / `_flushBatch`）各写各的，不要为省几行而抽基类或互相继承。
+- `CommentGui` 只是「注释」这一条指令的编辑器，是独立类，**不是基类**。它的 `SerialStr` / `Data` 是注释业务字段，其他编辑器继承它只会白拿两个用不上的字段。
+- 新增指令编辑器直接写 `class XxxGui {`，不要 `extends CommentGui`。
+- `Main/MacroGraph/MacroGraphGui.ahk` 里的 `this.CommentGui := CommentGui()` 是真正的注释指令实例，属于正常用法。
+
 # 日志
 
 - 所有运行时日志统一经日志中心写入（`Main/Util/LogUtil.ahk` 的 `RMTLog` 及各通道封装），不允许任何模块、插件或组件在软件目录另写独立日志文件。
