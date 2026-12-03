@@ -62,10 +62,8 @@ public partial class AhkWpfEngine
             {
                 try
                 {
-                    System.IO.File.AppendAllText(
-                        GetLogPath("AhkWpfDebug.log"),
-                        string.Format("BindEvent info: Control '{0}' not found for event '{1}' (may be dynamic)\n", ctrlName, eventName)
-                    );
+                    LogLine("debug", "Engine:Event",
+                        string.Format("BindEvent info: Control '{0}' not found for event '{1}' (may be dynamic)", ctrlName, eventName));
                 } catch { }
             }
             return;
@@ -141,8 +139,8 @@ public partial class AhkWpfEngine
                     ((UIElement)ctrl).AddHandler(UIElement.LostKeyboardFocusEvent, onFocus, true);
                     try
                     {
-                        System.IO.File.AppendAllText(GetLogPath("AhkWpfDebug.log"),
-                            "BindEvent: Window:FocusEditable installed (" + ctrlName + ")\n");
+                        LogLine("debug", "Engine:Event",
+                            "BindEvent: Window:FocusEditable installed (" + ctrlName + ")");
                     }
                     catch { }
                 }
@@ -360,10 +358,8 @@ public partial class AhkWpfEngine
             if (_boundEventCtrls != null)
                 _boundEventCtrls.Remove(eventKey);
             try {
-                System.IO.File.AppendAllText(
-                    GetLogPath("AhkWpfDebug.log"),
-                    string.Format("BindEvent exception: Control '{0}', Event '{1}' - {2}\n", ctrlName, eventName, ex.ToString())
-                );
+                LogLine("error", "Engine:Event",
+                    string.Format("BindEvent exception: Control '{0}', Event '{1}' - {2}", ctrlName, eventName, ex.ToString()));
             } catch { }
         }
     }

@@ -10,13 +10,9 @@ global AHI_Driver := ""
 global AHI_KeyboardId := 0   ; 初始化时从实际设备列表选择
 global AHI_MouseId := 0      ; 不假定设备编号连续或从 11 开始
 
-; 诊断日志（写入 Log\MouseMoveDebug.log，与 MouseMoveUtil 共用）
+; 诊断日志：统一走「运行诊断」通道（debug 级），与 MouseMoveUtil 汇流，不另建文件。
 _AHI_Log(tag, msg) {
-    try {
-        logPath := (A_WorkingDir "\Log\MouseMoveDebug.log")
-        FileAppend(FormatTime(, "HH:mm:ss") "." SubStr(A_TickCount, -2) " [" tag "] " msg "`n"
-            , logPath, "UTF-8")
-    }
+    RMTLogDiag("AHI/" tag, msg, RMT_LV_DEBUG)
 }
 
 ; 鼠标键映射表（名称 → AHI 按钮编号）

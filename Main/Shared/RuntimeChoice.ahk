@@ -25,7 +25,6 @@ class RuntimeChoice {
         "RecordMouseTrail", {legacyBase: 0, fallback: "关键点位", names: ["不录制", "关键点位", "关键点相对位移", "全量"]},
         "MenuWheelSelectMode", {legacyBase: 1, fallback: "划线选择", names: ["点击选择", "划线选择"]},
         "CountDownStyle", {legacyBase: 1, fallback: "智能", names: ["时分秒", "智能", "秒"]},
-        "CMDLogAutoClear", {legacyBase: 0, fallback: "从不", names: ["从不", "每天", "每周"]},
         "KeyMode", {legacyBase: 1, fallback: "AHK Send", names: ["AHK Send", "keybd_event", "罗技", "AHI", "VIIPER"]},
         "TriggerType", {legacyBase: 1, fallback: "按下", names: ["按下", "松开", "松止", "开关", "长按", "双击"]},
         "StartTipSound", {legacyBase: 1, fallback: "无", names: ["无", "触发提示", "循环首次提示"]},
@@ -36,7 +35,7 @@ class RuntimeChoice {
         "CmbOCRType", "OCRTypeValue", "CmbExcelBackend", "ExcelBackend", "CmbMacroStop", "MacroStopType",
         "CmbKeyDownDown", "KeyDownDownType", "CmbRemarkAuto", "RemarkAutoType", "CmbPreferredEditor", "PreferredMacroEditor",
         "MouseTrailModeCon", "RecordMouseTrail", "WheelSelectModeCon", "MenuWheelSelectMode",
-        "CountDownStyleCon", "CountDownStyle", "CmdTipAutoClearCon", "CMDLogAutoClear")
+        "CountDownStyleCon", "CountDownStyle")
 
     static Key(kind, value) {
         definition := this.Definitions[kind]

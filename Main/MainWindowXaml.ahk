@@ -609,7 +609,7 @@ class MainWin {
         try {
             this.PopulateAll(deferOtherTabs)
         } catch as e {
-            XamlUiDiag("PopulateAll 异常: " e.Message " @ " e.File ":" e.Line "`n" e.Stack, "MainWin")
+            XamlUiDiag("PopulateAll 异常: " e.Message " @ " e.File ":" e.Line "`n" e.Stack, "MainWin", RMT_LV_ERROR)
         }
         ; 主题资源在 Show 之前入队（与弹窗同一套做法）：首帧就能拿到 BgColor/TextMain，
         ; 不必等 Loaded 之后再刷，避免窗口先露一帧无背景色。
@@ -699,7 +699,7 @@ class MainWin {
         try
             this.%fn%()
         catch as e
-            XamlUiDiag(fn " 异常: " e.Message " @ " e.File ":" e.Line, "MainWin")
+            XamlUiDiag(fn " 异常: " e.Message " @ " e.File ":" e.Line, "MainWin", RMT_LV_ERROR)
     }
 
     ; 主题字号预览及 VL_INIT 重建虚拟行后补刷字号
@@ -742,7 +742,7 @@ class MainWin {
             ; 句柄回传（LoadedHwnd）：补做依赖句柄的收尾（AI 输入框拖放目标等）
             this._AfterHwndReady()
         } catch as e {
-            XamlUiDiag("MainWin OnWindowLoad err: " e.Message, "MainWin")
+            XamlUiDiag("MainWin OnWindowLoad err: " e.Message, "MainWin", RMT_LV_ERROR)
         }
         ; VirtualList 在 Loaded 时已按最终视口测量；此处再次 Reset 会重建行并跳动。
     }

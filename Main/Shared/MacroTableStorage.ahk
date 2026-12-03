@@ -45,7 +45,7 @@ LoadCurMacroSetting(saveChanges := true) {
         migrated := true
     }
     if (EnsureBuiltInMacroTable("Network", "网络宏", "Timing")) {
-        RMTLogSysInfo("网络触发", "旧配置迁移：已自动补建「网络宏」表（插在定时宏之后）")
+        RMTLogConfig("网络触发", "旧配置迁移：已自动补建「网络宏」表（插在定时宏之后）", RMT_LV_INFO)
         migrated := true
     }
     if (EnsureBuiltInMacroTable("Gesture", "手势宏", "String"))
@@ -136,7 +136,7 @@ MacroFileMustKeep(symbol) {
     }
     t := TomlUtil_Read(MacroFile)
     if (!TomlUtil_Valid(t)) {
-        try RMTLogSys(RMT_LV_ERROR, "配置导入", "MacroFile 无法解析，已停止写入默认宏：" MacroFile)
+        try RMTLogConfig("配置导入", "MacroFile 无法解析，已停止写入默认宏：" MacroFile, RMT_LV_ERROR)
         return true
     }
     if (symbol == "")
@@ -148,7 +148,7 @@ MacroFileMustKeep(symbol) {
         return true
     }
     if (kv.Has(symbol "ModeArr") || kv.Has(symbol "FoldInfo") || kv.Has(symbol "MacroArr1")) {
-        try RMTLogSys(RMT_LV_ERROR, "配置导入", "MacroFile 仍是扁平布局，已停止用默认宏覆盖：" symbol)
+        try RMTLogConfig("配置导入", "MacroFile 仍是扁平布局，已停止用默认宏覆盖：" symbol, RMT_LV_ERROR)
         return true
     }
     return false

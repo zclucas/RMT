@@ -102,7 +102,7 @@ class NetworkServer {
         err := WinsockStartup()
         if (err) {
             this.bindError := "WSAStartup 失败（错误码 " err "）"
-            RMTLogSysWarn("网络触发", this.bindError)
+            RMTLogNetwork("网络触发", this.bindError, RMT_LV_WARN)
             if (this.bindError != prevErr)
                 try Toast.Warning(this.bindError)
             return
@@ -113,7 +113,7 @@ class NetworkServer {
             this.bindError := errMsg
             ; P0-1：端口占用不自动顺延（URL 显式含端口，静默换端口会让已分发 URL 失效）；
             ; 仅告警，软件其余功能不受影响；用户改端口保存后经热重载调和自动重试
-            RMTLogSysWarn("网络触发", "监听启动失败: " errMsg "（软件其余功能不受影响，修改端口保存后将自动重试）")
+            RMTLogNetwork("网络触发", "监听启动失败: " errMsg "（软件其余功能不受影响，修改端口保存后将自动重试）", RMT_LV_WARN)
             if (errMsg != prevErr)   ;同一错误重复重试（如占用端口下每次配置变更/同步调和）不重复弹
                 try Toast.Warning("网络触发监听启动失败: " errMsg)
             return
@@ -123,7 +123,7 @@ class NetworkServer {
         this.bindError := ""
         this.running := true
         SetTimer(this.pollTimerFunc, NetworkHttpLimits.PollIntervalMs)    ;50ms 轮询（与 TimingScheduler 轮询风格一致）
-        RMTLogSysInfo("网络触发", "HTTP 监听已启动: http://127.0.0.1:" port)
+        RMTLogNetwork("网络触发", "HTTP 监听已启动: http://127.0.0.1:" port)
     }
 
     ; ---------- 轮询状态机 ----------
@@ -374,7 +374,7 @@ class NetworkServer {
         try
             TriggerMacroHandler(tableItem, itemID, "网络")
         catch as e {
-            RMTLogSysError("网络触发", "宏派发异常: id=" itemID " err=" e.Message)
+            RMTLogNetwork("网络触发", "宏派发异常: id=" itemID " err=" e.Message, RMT_LV_ERROR)
         }
     }
 
@@ -400,7 +400,7 @@ class NetworkServer {
                 return
             OnToggleTriggerMacro(tableItem, itemIndex, "网络")
         } catch as e {
-            RMTLogSysError("网络触发", "宏开启异常: id=" itemID " err=" e.Message)
+            RMTLogNetwork("网络触发", "宏开启异常: id=" itemID " err=" e.Message, RMT_LV_ERROR)
         }
     }
 
@@ -409,7 +409,7 @@ class NetworkServer {
         try
             MyStopMacro(tableItem, itemID)
         catch as e {
-            RMTLogSysError("网络触发", "宏关闭异常: id=" itemID " err=" e.Message)
+            RMTLogNetwork("网络触发", "宏关闭异常: id=" itemID " err=" e.Message, RMT_LV_ERROR)
         }
     }
 
@@ -437,7 +437,7 @@ class NetworkServer {
             for i, n in nameArr
                 varStr .= (i > 1 ? "," : "") n
         }
-        RMTLogBusiness("网络触发", Format("{1} {2} ip={3} id={4} code={5} 变量=[{6}]"
+        RMTLogNetwork("网络触发", Format("{1} {2} ip={3} id={4} code={5} 变量=[{6}]"
             , req.method, req.path, req.clientIP, (req.macroID == "" ? "-" : req.macroID), code, varStr))
     }
 

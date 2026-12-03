@@ -327,13 +327,14 @@ class XDialog {
                     try RmtDialog._Trace("XDialog wait elapsed=" elapsed " hwnd=" ui.wpfHwnd " exist=" (ui.wpfHwnd && WinExist("ahk_id " ui.wpfHwnd) ? 1 : 0) " pos=" wx "," wy " size=" ww "x" wh)
                 }
                 if (ui.wpfHwnd == 0 && A_TickCount - waitStart > 5000) {
+                    ; 现场 XAML 是排查产物，不是日志：放 Cache\Build，日志里记一笔
+                    dumpPath := A_ScriptDir "\Cache\Build\XDialog.last.xaml"
                     try {
-                        dir := A_ScriptDir "\Log"
-                        if !DirExist(dir)
-                            DirCreate(dir)
-                        FileAppend(ui.xaml, dir "\XDialog.last.xaml", "UTF-8")
+                        if !DirExist(A_ScriptDir "\Cache\Build")
+                            DirCreate(A_ScriptDir "\Cache\Build")
+                        FileAppend(ui.xaml, dumpPath, "UTF-8")
                     }
-                    try RmtDialog._Trace("XDialog timeout hwnd=0 dumped XDialog.last.xaml len=" StrLen(ui.xaml))
+                    try RmtDialog._Trace("XDialog timeout hwnd=0 dumped " dumpPath " len=" StrLen(ui.xaml))
                     throw Error("Dialog window failed to open")
                 }
                 Sleep(50)

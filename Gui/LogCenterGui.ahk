@@ -1,6 +1,7 @@
 #Requires AutoHotkey v2.0
 
-; 按日期浏览系统、业务与监视器日志，中文级别筛选，自动更新文件尾部。
+; 统一日志中心：按「通道 + 级别」浏览软件的全部日志，自动更新文件尾部，可清空或导出。
+; 路径、通道、文件命名一律来自 LogUtil（RMTLogChannelPath / RMTLogDir），这里不拼任何路径。
 
 class LogCenterGui {
     static instances := Map()
@@ -9,18 +10,19 @@ class LogCenterGui {
     __New() {
         this.ui := ""
         this.closed := true
-        this._date := FormatTime(, "yyyy-MM-dd")
-        this._today := this._date
-        this._dates := []
-        this._dateSignature := ""
-        this._dateCheckTick := 0
-        this._syncDates := false
         this._signature := ""
-        this._levelFilter := ""         ; 空=全部；debug/info/warn/error
-        this._filterCurrent := ""
+        this._levelFilter := "info"     ; 显示该级别及以上；默认看信息以上（调试太吵）
+        this._channelFilter := ""       ; 空=全部通道
         this._filterTail := ""
+        this._fileTails := Map()        ; 通道 key → 该文件上次留下的半行
         this._shown := ""
-        this._maxChars := 60000         ; 界面只留最近一段，整文件（可达数 MB）会堵死 WPF 和主线程
+        ; 按行分页：打开只读最后 N 行（日志工具都这么做），点「加载更多」往前加一页。
+        ; 一次把 10 MB 全灌进 WPF 文本框会直接卡死。
+        this._maxLines := 800
+        this._linesStep := 800
+        this._linesCap := 8000          ; 上限：再多文本框也扛不住
+        this._loadingMore := false
+        this._userScrolled := false     ; 用户下拉查看更早日志后不再自动回到顶部
         this._busy := false
         this._pendingFull := false
         this._ready := false
@@ -49,81 +51,13 @@ class LogCenterGui {
         }
     }
 
-    LogDir() {
-        return CMDLogAppDir() "\Log"
-    }
-
-    _Sources() {
-        dir := CMDLogResolveDir(MainSoftData.CMDLogFilePath)
-        return [
-            {dir: this.LogDir() "\System", legacy: this.LogDir() "\System.log", level: ""},
-            {dir: this.LogDir() "\Business", legacy: this.LogDir() "\Business.log", level: ""},
-            {dir: dir, legacy: CMDLogLegacyFile(MainSoftData.CMDLogFilePath), level: "monitor"}
-        ]
-    }
-
-    _FindDates() {
-        dates := Map(FormatTime(, "yyyy-MM-dd"), true)
-        legacy := false
-        for source in this._Sources() {
-            loop files source.dir "\*.log", "F" {
-                if (RegExMatch(A_LoopFileName, "^(\d{4}-\d{2}-\d{2})\.log$", &date))
-                    dates[date[1]] := true
-            }
-            if (FileExist(source.legacy) || FileExist(source.legacy ".old"))
-                legacy := true
-        }
-        list := ""
-        for date in dates
-            list .= date "`n"
-        result := StrSplit(Trim(Sort(list, "R"), "`n"), "`n")
-        if (legacy)
-            result.Push("legacy")
-        return result
-    }
-
-    _RefreshDates() {
-        today := FormatTime(, "yyyy-MM-dd")
-        if (today != this._today) {
-            if (this._date == this._today)
-                this._date := today
-            this._today := today
-        }
-        dates := this._FindDates()
-        signature := ""
-        for date in dates
-            signature .= date "|"
-        signature .= this._date
-        if (signature == this._dateSignature)
-            return
-        this._dateSignature := signature
-        this._dates := dates
-        selected := 0
-        updates := [{ControlName: "CmbDate", PropertyName: "ClearItems", Value: ""}]
-        for i, date in dates {
-            updates.Push({ControlName: "CmbDate", PropertyName: "AddItem", Value: date == "legacy" ? GetLang("旧版日志") : date})
-            if (date == this._date)
-                selected := i - 1
-        }
-        this._syncDates := true
-        try {
-            this._date := dates[selected + 1]
-            updates.Push({ControlName: "CmbDate", PropertyName: "SelectedIndex", Value: String(selected)})
-            this.ui.BatchUpdate(updates)
-        } finally this._syncDates := false
-    }
-
+    ; 当前要读的日志文件：全部通道，或选中的那一个。
     _CurrentPaths() {
         paths := []
-        seen := Map()
-        for source in this._Sources() {
-            candidates := this._date == "legacy" ? [source.legacy ".old", source.legacy] : [source.dir "\" this._date ".log"]
-            for path in candidates {
-                if (!seen.Has(StrLower(path))) {
-                    paths.Push({path: path, level: this._date == "legacy" ? source.level : ""})
-                    seen[StrLower(path)] := true
-                }
-            }
+        for def in RMTLogChannelDefs() {
+            if (this._channelFilter != "" && this._channelFilter != def.key)
+                continue
+            paths.Push({path: RMTLogChannelPath(def.key), key: def.key})
         }
         return paths
     }
@@ -136,35 +70,53 @@ class LogCenterGui {
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(XAMLHost.FontSize())
         main.Rows(titleHeight, "*")
 
-        ; === 标题栏 ===
         chrome := XAMLHost.AddTitleBar(main, title, titleHeight)
 
-        ; === 主体 ===
         body := main.Add("Grid").Grid_Row(1).Margin("10,6,10,10")
         body.Rows("Auto", "*")
         body.Cols("*", "Auto", "Auto")
 
-        ; 顶栏：日期、中文级别、清空与导出。
-        topBar := body.Add("StackPanel").Grid_Row(0).Grid_ColumnSpan(3).Orientation("Horizontal").VerticalAlignment("Center").Margin("0,0,0,6")
-        topBar.Add("TextBlock").Text(GetLang("日期：")).VerticalAlignment("Center").Margin("0,0,4,0").Foreground("{DynamicResource TextSub}")
-        topBar.Add("ComboBox").Name("CmbDate").Width(138).Height(28).MinHeight(28).VerticalContentAlignment("Center")
-            .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1").Margin("0,0,12,0")
-        topBar.Add("TextBlock").Text(GetLang("级别：")).VerticalAlignment("Center").Margin("0,0,4,0").Foreground("{DynamicResource TextSub}")
-        lvCombo := topBar.Add("ComboBox").Name("CmbLevel").Width(150).Height(28).MinHeight(28).VerticalContentAlignment("Center").Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1").VerticalAlignment("Center").Margin("0,0,12,0")
-        for label in ["全部", "调试", "信息", "警告", "错误", "宏监视器", "宏监视器置顶"]
-            lvCombo.Add("ComboBoxItem").Content(GetLang(label))
-        lvCombo.SelectedIndex("0")
+        ; 顶栏分两行：通道单选 + 级别按钮（与设置页同一套外观），右侧放清空与导出。
+        toolBar := body.Add("Grid").Grid_Row(0).Grid_ColumnSpan(3).Margin("0,0,0,6")
+        toolBar.Cols("*", "Auto")
 
-        btnClear := topBar.Add("Button").Name("BtnClear").Content(GetLang("清空")).Height(28).MinHeight(28).Padding("14,0").Margin("0,4,8,4")
-        btnExport := topBar.Add("Button").Name("BtnExport").Content(GetLang("导出")).Height(28).MinHeight(28).Padding("14,0").Margin("0,4,0,4")
+        filters := toolBar.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center")
 
-        ; 日志内容区
-        ; 外层 Border 提供背景/边框；内层 ScrollViewer 管理滚动，滚动条固定在外层 ScrollViewer 底部/右侧
-        ; （即文本框控件区域的边缘，属于控件本身、不随内容滚动）；内层 TextBox 仅承载文本、禁用内部滚动
+        ; 通道：横向单选（全部通道 + 每个通道）
+        filters.Add("TextBlock").Text(GetLang("通道：")).VerticalAlignment("Center").Margin("0,0,6,0").Foreground("{DynamicResource TextSub}")
+        chKeys := [""]
+        chChoices := [GetLang("全部通道")]
+        for def in RMTLogChannelDefs() {
+            chKeys.Push(def.key)
+            chChoices.Push(GetLang(def.label))
+        }
+        for i, text in chChoices {
+            filters.Add("RadioButton").Name("Ch" (i - 1)).Content(text).GroupName("LogChannelFilter")
+                .Style("{StaticResource LogRadio}").IsChecked(i == 1 ? "True" : "False")
+                .Margin("0,0,16,0").VerticalAlignment("Center")
+        }
+
+        ; 级别沿用一般日志工具的习惯：选中的级别**及其以上**都显示。
+        ; 选「警告」= 看警告和错误；选「调试」= 全都看。没有单独的「全部」档。
+        filters.Add("TextBlock").Text(GetLang("级别：")).VerticalAlignment("Center").Margin("16,0,6,0").Foreground("{DynamicResource TextSub}")
+        lvChoices := [GetLang("调试"), GetLang("信息"), GetLang("警告"), GetLang("错误")]
+        for i, text in lvChoices {
+            ; 默认选中「信息」（索引 1）
+            filters.Add("RadioButton").Name("Lv" (i - 1)).Content(text).GroupName("LogLevelFilter")
+                .Style("{StaticResource LogLevelBtn}").IsChecked(i == 2 ? "True" : "False")
+                .VerticalAlignment("Center")
+        }
+
+        btnRow := toolBar.Add("StackPanel").Grid_Column(1).Orientation("Horizontal").VerticalAlignment("Center")
+        btnRow.Add("Button").Name("BtnOpenDir").Content(GetLang("打开目录")).Height(28).MinHeight(28).Padding("14,0").Margin("0,0,8,0")
+        btnRow.Add("Button").Name("BtnClear").Content(GetLang("清空")).Height(28).MinHeight(28).Padding("14,0").Margin("0,0,8,0")
+        btnRow.Add("Button").Name("BtnExport").Content(GetLang("导出")).Height(28).MinHeight(28).Padding("14,0")
+
+        ; 内容区：外层 Border 提供背景/边框，内层 ScrollViewer 管滚动，TextBox 只承载文本。
         contentBdr := body.Add("Border").Grid_Row(1).Grid_ColumnSpan(3)
             .Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
         contentSv := contentBdr.Add("ScrollViewer").Name("LogScroll").VerticalScrollBarVisibility("Auto").HorizontalScrollBarVisibility("Auto")
-        this._content := contentSv.Add("TextBox").Name("LogCon")
+        contentSv.Add("TextBox").Name("LogCon")
             .AcceptsReturn("True").TextWrapping("NoWrap").IsReadOnly("True")
             .VerticalContentAlignment("Top").HorizontalAlignment("Left").VerticalAlignment("Top")
             .FontFamily("Consolas").FontSize("11")
@@ -173,19 +125,25 @@ class LogCenterGui {
             .ScrollViewer_VerticalScrollBarVisibility("Disabled")
             .ScrollViewer_HorizontalScrollBarVisibility("Disabled")
 
-        ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", 0)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' title '" Width="760" Height="480"')
+        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' title '" Width="880" Height="480"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
-        this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
+        this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', LogCenterFilterStyles())
 
-        ; === 事件 ===
         this.ui.OnEvent("Window", "Closing", ObjBindMethod(this, "OnWindowClosing"))
         this.ui.OnEvent("Window", "LoadedHwnd", ObjBindMethod(this, "OnWindowLoad"))
         this.ui.OnEvent("BtnClosePanel", "Click", ObjBindMethod(this, "OnCloseClick"))
-        this.ui.OnEvent("CmbDate", "SelectionChanged", ObjBindMethod(this, "OnDateChanged"))
-        this.ui.OnEvent("CmbLevel", "SelectionChanged", ObjBindMethod(this, "OnLevelChanged"))
+        for idx, key in chKeys
+            this.ui.OnEvent("Ch" (idx - 1), "Click", ObjBindMethod(this, "OnChannelClick", key))
+        Loop lvChoices.Length
+            this.ui.OnEvent("Lv" (A_Index - 1), "Click", ObjBindMethod(this, "OnLevelClick", A_Index - 1))
+        ; 滚到底自动往前加载一页（日志工具的常见做法）
+        this.ui.Track("LogScroll>VerticalOffset")
+        this.ui.Track("LogScroll>ScrollableHeight")
+        this.ui.Track("LogScroll>ViewportHeight")
+        this.ui.OnEvent("LogScroll", "ScrollChanged", ObjBindMethod(this, "OnScrollChanged")).Limit(60)
+        this.ui.OnEvent("BtnOpenDir", "Click", ObjBindMethod(this, "OnOpenDir"))
         this.ui.OnEvent("BtnClear", "Click", ObjBindMethod(this, "OnClear"))
         this.ui.OnEvent("BtnExport", "Click", ObjBindMethod(this, "OnExport"))
 
@@ -195,7 +153,7 @@ class LogCenterGui {
         }
 
         ; 先让窗口能点，再异步读日志尾部。同步灌入整文件时 SendMessage 会把主线程和日志窗口一起卡住
-        this._RefreshDates()
+        this._PaintLevelButtons(1)
         this._ready := true
         this._loadCb := ObjBindMethod(this, "_InitialLoad")
         SetTimer(this._loadCb, -50)
@@ -237,6 +195,8 @@ class LogCenterGui {
 
     OnWindowClosing(state, ctrl, event) {
         Critical "On"
+        ; 关窗前把缓冲写下去：用户可能是看完就走，别让这几条留在内存里
+        try FlushRMTLogAsync()
         this.ui := ""
         this.closed := true
         if (LogCenterGui.instances.Get("main", 0) == this)
@@ -260,40 +220,114 @@ class LogCenterGui {
         try this.ui.Update("Window", "Close", "")
     }
 
-    OnDateChanged(state, ctrl, event) {
-        if (!this._ready || this._syncDates || this.closed || !IsObject(this.ui))
+    OnChannelClick(ch, state := "", ctrl := "", event := "") {
+        if (!this._ready || this.closed || !IsObject(this.ui))
             return
-        idx := this.ui.Query("CmbDate>SelectedIndex")
-        if (!IsNumber(idx) || idx < 0 || idx >= this._dates.Length)
+        if (ch == this._channelFilter)
             return
-        date := this._dates[Integer(idx) + 1]
-        if (date == this._date)
-            return
-        this._date := date
+        this._channelFilter := ch
+        this._userScrolled := false
         this._Reload(true)
     }
 
-    OnLevelChanged(state, ctrl, event) {
+    OnLevelClick(idx, state := "", ctrl := "", event := "") {
         if (!this._ready || this.closed || !IsObject(this.ui))
             return
-        idxRaw := this.ui.Query("CmbLevel>SelectedIndex")
-        idx := IsNumber(idxRaw) ? Integer(idxRaw) : 0
-        idx := Min(6, Max(0, idx))
-        filter := idx <= 0 ? "" : ["debug", "info", "warn", "error", "monitor", "pinned"][idx]
+        idx := Min(3, Max(0, Integer(idx)))
+        filter := ["debug", "info", "warn", "error"][idx + 1]
         if (filter == this._levelFilter)
             return
         this._levelFilter := filter
+        this._userScrolled := false
+        this._PaintLevelButtons(idx)
         this._Reload(true)
     }
 
+    ; 级别按钮涂色：选中的最深，它右侧（级别更高、也会显示）的浅色，左侧未选中样式。
+    ; 与设置页「日志」页的规则一致：右侧发亮 = 这些级别同样会出现在列表里。
+    _PaintLevelButtons(levelIdx) {
+        if (!IsObject(this.ui))
+            return
+        updates := []
+        Loop 4 {
+            pos := A_Index - 1
+            name := "Lv" pos
+            if (pos == levelIdx) {
+                updates.Push({ControlName: name, PropertyName: "Background", Value: "{DynamicResource Accent}"})
+                updates.Push({ControlName: name, PropertyName: "BorderBrush", Value: "{DynamicResource Accent}"})
+                updates.Push({ControlName: name, PropertyName: "Foreground", Value: "{DynamicResource ActionText}"})
+            } else if (pos > levelIdx) {
+                updates.Push({ControlName: name, PropertyName: "Background", Value: "{DynamicResource EditHoverBg}"})
+                updates.Push({ControlName: name, PropertyName: "BorderBrush", Value: "{DynamicResource Accent}"})
+                updates.Push({ControlName: name, PropertyName: "Foreground", Value: "{DynamicResource TextMain}"})
+            } else {
+                updates.Push({ControlName: name, PropertyName: "Background", Value: "{DynamicResource InputBg}"})
+                updates.Push({ControlName: name, PropertyName: "BorderBrush", Value: "{DynamicResource ControlBorder}"})
+                updates.Push({ControlName: name, PropertyName: "Foreground", Value: "{DynamicResource TextSub}"})
+            }
+        }
+        try this.ui.BatchUpdate(updates)
+    }
+
+    ; 滚到底部时自动多加载一页。逆序显示（最新在上）时，
+    ; 「更早的日志」在下方，所以触底 = 想看更早的内容。
+    OnScrollChanged(state := "", ctrl := "", event := "") {
+        if (this.closed || !IsObject(this.ui) || !this._ready)
+            return
+        if (this._maxLines >= this._linesCap || this._loadingMore)
+            return
+        offset := 0.0
+        scrollable := 0.0
+        viewport := 0.0
+        if (IsObject(state)) {
+            if (state.Has("LogScroll>VerticalOffset"))
+                offset := Float(state["LogScroll>VerticalOffset"])
+            if (state.Has("LogScroll>ScrollableHeight"))
+                scrollable := Float(state["LogScroll>ScrollableHeight"])
+            if (state.Has("LogScroll>ViewportHeight"))
+                viewport := Float(state["LogScroll>ViewportHeight"])
+        }
+        if (scrollable <= 0)
+            return
+        ; 用户已经往下翻看更早的日志：后续刷新不要把他拉回顶部
+        if (offset > 8)
+            this._userScrolled := true
+        ; 离底部不足 40 像素就补一页
+        if (offset + viewport < scrollable - 40)
+            return
+        this._loadingMore := true
+        try {
+            this._maxLines := Min(this._linesCap, this._maxLines + this._linesStep)
+            this._signature := ""       ; 强制重读
+            this._Reload(true)
+        } finally {
+            this._loadingMore := false
+        }
+    }
+
+    ; 打开日志目录：找不到就现建一个，避免资源管理器弹"位置不可用"
+    OnOpenDir(state, ctrl, event) {
+        dir := RMTLogDir()
+        if (!DirExist(dir)) {
+            try DirCreate(dir)
+        }
+        if (!DirExist(dir)) {
+            Toast.Warning(GetLang("日志目录不存在"))
+            return
+        }
+        try Run('explorer.exe "' dir '"')
+    }
+
     OnClear(state, ctrl, event) {
-        ; 清空所选日期的日志文件（确认后）。
-        result := RmtDialog.Confirm(GetLang("确定清空所选日期的全部日志文件？"), GetLang("日志中心"))
-        if (!result)
+        scope := this._channelFilter == "" ? GetLang("全部通道") : GetLang(RMTLogChannelDef(this._channelFilter).label)
+        if (!RmtDialog.Confirm(Format(GetLang("确定清空「{}」的日志文件？"), scope), GetLang("日志中心")))
             return
         this._FlushPendingLogs()
         for item in this._CurrentPaths() {
-            try FileDelete(item.path)
+            RMTLogDropChannel(item.key)
+            ; 文件没了，上次留下的半行也必须清掉，否则会拼进清空后的新内容
+            if (this._fileTails.Has(item.key))
+                this._fileTails.Delete(item.key)
         }
         this._signature := ""
         this._shown := ""
@@ -301,14 +335,25 @@ class LogCenterGui {
     }
 
     OnExport(state, ctrl, event) {
-        txt := this._shown
-        if (txt == "")
+        ; 导出的是磁盘上的完整日志，不是界面上截断过的那一段
+        this._FlushPendingLogs()
+        paths := this._CurrentPaths()
+        hasAny := false
+        for item in paths {
+            if FileExist(item.path) {
+                hasAny := true
+                break
+            }
+        }
+        if (!hasAny) {
+            Toast.Warning(GetLang("没有日志可导出"))
             return
-        defName := this._date == "legacy" ? "Legacy.log" : this._date ".log"
+        }
+        defName := this._channelFilter == "" ? "RMT-Log.log" : RMTLogChannelDef(this._channelFilter).file ".log"
         savePath := FileSelect("S16", defName, GetLang("导出日志"), "日志文件 (*.log)")
         if (savePath == "")
             return
-        for item in this._CurrentPaths() {
+        for item in paths {
             if (ResolvePathNoDotDot(savePath) = ResolvePathNoDotDot(item.path)) {
                 Toast.Warning(GetLang("请选择不同于当前日志的导出文件"))
                 return
@@ -316,8 +361,16 @@ class LogCenterGui {
         }
         try {
             output := FileOpen(savePath, "w", "UTF-8")
-            try output.Write(txt)
-            finally output.Close()
+            try {
+                for item in paths {
+                    if !FileExist(item.path)
+                        continue
+                    ; 多通道导出时用一行分隔，避免内容直接串在一起
+                    if (paths.Length > 1)
+                        output.Write("===== " item.key " =====" "`n")
+                    output.Write(FileRead(item.path, "UTF-8"))
+                }
+            } finally output.Close()
             Toast.Success(GetLang("已导出"))
         } catch as e {
             Toast.Error(e.Message)
@@ -329,10 +382,6 @@ class LogCenterGui {
     _PollTick() {
         if (this.closed || !IsObject(this.ui))
             return
-        if (!this._dateCheckTick || A_TickCount - this._dateCheckTick >= 5000) {
-            this._dateCheckTick := A_TickCount
-            this._RefreshDates()
-        }
         this._Reload(false)
     }
 
@@ -342,7 +391,7 @@ class LogCenterGui {
             try MyCMDTipGui._FlushLog()
     }
 
-    ; 仅在文件改变时读取各来源的有限尾部，合并后最多显示 _maxChars 个字符。
+    ; 仅在文件改变时读取各通道最后 _maxLines 行，合并后同样按行截断。
     _Reload(full := false) {
         if (this.closed || !IsObject(this.ui))
             return
@@ -355,7 +404,7 @@ class LogCenterGui {
         this._pendingFull := false
         try {
             paths := this._CurrentPaths()
-            signature := this._date "|" this._levelFilter
+            signature := this._channelFilter "|" this._levelFilter
             for item in paths {
                 if (FileExist(item.path))
                     signature .= "|" item.path ":" FileGetSize(item.path) ":" FileGetTime(item.path)
@@ -365,20 +414,27 @@ class LogCenterGui {
             this._signature := signature
             chunks := []
             for item in paths {
-                if (!FileExist(item.path))
+                if (!FileExist(item.path)) {
+                    ; 文件不在（被清空或还没生成）：对应残留半行也要丢掉
+                    if (this._fileTails.Has(item.key))
+                        this._fileTails.Delete(item.key)
                     continue
-                text := this._ReadTail(item.path, &pos)
-                if (item.level == "monitor") {
-                    ts := FormatTime(FileGetTime(item.path), "yyyy-MM-dd HH:mm:ss")
-                    text := "[宏监视器] [0] [" ts "] [monitor] " text "`n"
                 }
-                chunks.Push(this._Filter(text))
+                ; 每个通道各自的重读状态：跨通道共用会把上一个文件的残行拼进来
+                tail := this._fileTails.Has(item.key) ? this._fileTails[item.key] : ""
+                text := this._ReadLastLines(item.path, this._maxLines)
+                filtered := this._Filter(text, tail)
+                this._fileTails[item.key] := this._filterTail
+                chunks.Push(filtered)
             }
-            text := this._TrimShown(this._Merge(chunks))
+            text := this._TrimLines(this._Merge(chunks))
             if (full || text != this._shown) {
                 this._shown := text
                 this.ui.Update("LogCon", "Text", text)
-                try this.ui.Update("LogScroll", "ScrollToEnd", "")
+                ; 逆序显示，最新内容在顶部：切换到顶部而不是末尾。
+                ; 但用户正在往下翻看更早日志时不要把视图拉走。
+                if (!this._userScrolled)
+                    try this.ui.Update("LogScroll", "ScrollToTop", "")
             }
         } catch {
         } finally {
@@ -388,8 +444,12 @@ class LogCenterGui {
         }
     }
 
-    _ReadTail(path, &pos) {
-        pos := 0
+    ; 读取文件最后 maxLines 行。
+    ;
+    ; 做法：以字节为单位定位起点——从文件尾部每次回退一块，统计块内换行数，
+    ; 凑够 maxLines 就停；然后从算出的字节偏移读到最后。这样 10 MB 文件也只读几十 KB。
+    ; 注意不要混用 File.Read(n)（参数是字符数）和字节偏移，否则 UTF-8 汉字会被截断。
+    _ReadLastLines(path, maxLines) {
         f := ""
         try f := FileOpen(path, "r-wd", "UTF-8")
         catch
@@ -398,17 +458,41 @@ class LogCenterGui {
             return ""
         try {
             size := f.Length
-            budget := this._maxChars * 4
-            if (size > budget) {
-                f.Pos := size - budget
-                try f.ReadLine()
+            if (size <= 0)
+                return ""
+            ; 先粗扫：按 64 KB 回退，累计换行数
+            blockSize := 64 * 1024
+            pos := size
+            newlines := 0
+            dataStart := 0
+            while (pos > 0 && newlines < maxLines) {
+                readSize := Min(blockSize, pos)
+                pos -= readSize
+                f.Pos := pos
+                buf := f.Read(readSize)
+                newlines += this._CountNewlines(buf)
+                dataStart := pos
             }
+            ; dataStart 处可能从半行开始，读到最后再去掉首行残缺
+            f.Pos := dataStart
             text := f.Read()
-            pos := f.Pos
+            if (dataStart > 0) {
+                nl := InStr(text, "`n")
+                if (nl)
+                    text := SubStr(text, nl + 1)
+            }
             return text
         } finally {
             f.Close()
         }
+    }
+
+    _CountNewlines(text) {
+        n := 0
+        p := 0
+        while (p := InStr(text, "`n", , p + 1))
+            n++
+        return n
     }
 
     ; 按日志头时间合并多个来源，续行/堆栈始终跟随所属记录。
@@ -418,9 +502,12 @@ class LogCenterGui {
         sequence := 0
         for chunk in chunks {
             key := ""
-            for line in StrSplit(chunk, "`n", "`r") {
-                if (line == "" && key == "")
-                    continue
+            ; 先剥掉末尾换行再按行拆：留着的话 StrSplit 会多出一个空元素，
+            ; 它会被拼进上一条记录，显示时每两条之间就多出一个空行。
+            text := RTrim(chunk, "`r`n")
+            if (text == "")
+                continue
+            for line in StrSplit(text, "`n", "`r") {
                 isHeader := RegExMatch(line, RMTLogHeaderPattern(), &header)
                 if (isHeader || key == "") {
                     sequence++
@@ -431,43 +518,99 @@ class LogCenterGui {
                 entries[key] .= line "`n"
             }
         }
+        ; 逆序输出：最新的记录在最上面。按记录块整体倒排，
+        ; 续行/堆栈始终跟在它所属的那条记录后面。
+        keyList := StrSplit(Trim(Sort(keys, "R"), "`n"), "`n")
         merged := ""
-        for key in StrSplit(Trim(Sort(keys), "`n"), "`n") {
+        for key in keyList {
             if (entries.Has(key))
                 merged .= entries[key]
         }
         return merged
     }
 
-    _TrimShown(text) {
-        if (StrLen(text) <= this._maxChars)
+    ; 逆序显示：内容已经是「新 → 旧」，截断时保留最前面（最新）的 N 行，
+    ; 并在末尾提示下方还能继续加载。
+    _TrimLines(text) {
+        if (text == "")
+            return ""
+        lines := StrSplit(RTrim(text, "`n"), "`n", "`r")
+        if (lines.Length <= this._maxLines)
             return text
-        text := SubStr(text, -this._maxChars)
-        nl := InStr(text, "`n")
-        if (nl)
-            text := SubStr(text, nl + 1)
-        return GetLang("仅显示最近日志") "`n" text
+        out := ""
+        loop this._maxLines
+            out .= lines[A_Index] "`n"
+        return out Format(GetLang("↑ 上方为最新 · 下拉可加载更早的日志（已显示 {1} 行）"), this._maxLines) "`n"
     }
 
-    _Filter(content, reset := true) {
-        if (reset) {
-            this._filterCurrent := ""
+    ; content: 本次读到的内容；tail: 上次留下的半行（每个通道各自保存）
+    ; 结束时把本次末尾的半行写回 this._filterTail，由调用方存回该通道。
+    _Filter(content, tail := "") {
+        ; 「调试」等于不过滤，直接原样返回，省掉整轮正则
+        if (this._levelFilter == "" || this._levelFilter == "debug") {
             this._filterTail := ""
-        }
-        if (this._levelFilter == "")
             return content
-        ; 只识别真正的日志头；匹配该条的级别后，保留所有续行和堆栈。
-        ; 轮询可能读到尚未写完的一行，等下次补齐再解析。
-        lines := StrSplit(this._filterTail content, "`n", "`r")
-        this._filterTail := lines.Length ? lines.Pop() : ""
+        }
+        minLevel := RMTLogLevelRank(this._levelFilter)
+        ; content 以换行结尾时最后一个是空串，不是"半行"，不该留到下次
+        combined := tail content
+        endsWithNewline := SubStr(combined, -1) == "`n"
+        lines := StrSplit(combined, "`n", "`r")
+        if (endsWithNewline) {
+            this._filterTail := ""
+            if (lines.Length && lines[lines.Length] == "")
+                lines.Pop()
+        } else {
+            ; 真正的半行：留到下次和续读内容拼起来再判断
+            this._filterTail := lines.Length ? lines.Pop() : ""
+        }
         filtered := ""
         VarSetStrCapacity(&filtered, StrLen(content))
+        ; 首行若不带头（是从上次截断处接上的），级别未知，不显示
+        showCurrent := false
         for line in lines {
             if (RegExMatch(line, RMTLogHeaderPattern(), &header))
-                this._filterCurrent := header[2]
-            if (this._filterCurrent == this._levelFilter)
+                showCurrent := RMTLogLevelRank(header[2]) >= minLevel
+            if (showCurrent)
                 filtered .= line "`n"
         }
         return filtered
     }
+}
+
+; 日志中心的筛选控件样式：
+;   LogLevelBtn —— 与设置页「日志」页同一套外观（圆角按钮）
+;   LogRadio    —— 通道用简单圆圈单选
+LogCenterFilterStyles() {
+    ; 选中/浅色/未选中三态都由代码涂（见 _PaintLevelButtons），
+    ; 因为"选中项右侧也会显示"这件事单选控件自身表达不了。
+    style := '<Style x:Key="LogLevelBtn" TargetType="RadioButton">'
+        . '<Setter Property="Cursor" Value="Hand"/><Setter Property="FontSize" Value="12"/>'
+        . '<Setter Property="Foreground" Value="{DynamicResource TextMain}"/>'
+        . '<Setter Property="Background" Value="{DynamicResource InputBg}"/>'
+        . '<Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>'
+        . '<Setter Property="Width" Value="58"/><Setter Property="Height" Value="30"/>'
+        . '<Setter Property="Margin" Value="0,0,6,0"/>'
+        . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">'
+        . '<Border x:Name="Bd" CornerRadius="{DynamicResource CardRadius}" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">'
+        . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}"/>'
+        . '</Border>'
+        . '<ControlTemplate.Triggers>'
+        . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>'
+        . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
+    style .= '<Style x:Key="LogRadio" TargetType="RadioButton">'
+        . '<Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="{DynamicResource TextMain}"/><Setter Property="FontSize" Value="12"/>'
+        . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">'
+        . '<StackPanel Orientation="Horizontal" Background="Transparent">'
+        . '<Grid Width="16" Height="16" VerticalAlignment="Center" Margin="0,0,6,0">'
+        . '<Ellipse x:Name="Ring" Fill="{DynamicResource InputBg}" Stroke="{DynamicResource InputStroke}" StrokeThickness="1"/>'
+        . '<Ellipse x:Name="Dot" Width="8" Height="8" Fill="{DynamicResource Accent}" Visibility="Collapsed"/>'
+        . '</Grid>'
+        . '<ContentPresenter VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}"/>'
+        . '</StackPanel>'
+        . '<ControlTemplate.Triggers>'
+        . '<Trigger Property="IsChecked" Value="True"><Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource Accent}"/><Setter TargetName="Dot" Property="Visibility" Value="Visible"/></Trigger>'
+        . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource Accent}"/></Trigger>'
+        . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
+    return style
 }

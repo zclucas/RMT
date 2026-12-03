@@ -245,12 +245,13 @@ class MainConfig {
 
         ; ========== 提示选项 ==========
         this.NoVariableTip := false     ; 未找到变量时是否弹窗提醒
-        this.BusinessLog := false       ; 业务日志开关（统一日志 C 项：宏运行流水）
+        this.BusinessLog := true        ; 宏执行通道开关（Log\Macro：宏运行流水）
 
         ; ========== 日志与错误（C 项阶段5）==========
-        this.SysLogMinLevel := "warn,error" ; 系统日志写入级别，逗号分隔
-        this.LogWarnBubble := true      ; warn 级托盘气泡（2s 自动消失）
-        this.LogErrorBadge := true      ; error 级错误中心聚合
+        this.SysLogMinLevel := "warn,error" ; 系统日志写入级别（软件通道），逗号分隔
+        this.LogChannelLevels := ""     ; 各日志通道级别（channel=levels;…，空=用默认）
+        this.LogWarnMode := 1           ; 警告提示方式 0=不提示 1=气泡 2=弹窗
+        this.LogErrorMode := 2          ; 错误提示方式 0=不提示 1=气泡 2=弹窗
 
         ; ========== §23 网络触发（HTTP/Webhook）==========
         this.NetworkPort := 16888       ; HTTP 监听端口（默认 16888；仅绑定 127.0.0.1，不自动换端口）
@@ -316,10 +317,7 @@ class MainConfig {
         this.CMDTransparency := 50      ; CMD 背景透明度 (0=不透明，100=完全透明)
         this.CMDFontSize := "12"        ; CMD 字体大小
         this.CMDFontColor := "5C3317"   ; CMD 字体颜色 (由主题同步)
-        this.CMDLogToFile := false      ; 是否输出到日志文件
-        this.CMDLogPinned := true       ; 置顶消息独立写入宏监视器日志
-        this.CMDLogFilePath := ""       ; 日志目录（空=软件所在目录\Log，相对路径，换文件夹后自动跟着走）
-        this.CMDLogAutoClear := 2       ; 自动清理 0=从不, 1=每天, 2=每周
+        this.LogDir := ""               ; 日志目录（空=软件所在目录\Log，相对路径，换文件夹后自动跟着走）
         this.ShowL2dMascot := false     ; 独立进程看板娘（不进 RMT.dll / XAML 守护进程）
         this.L2dMascotHotkey := ""      ; 显示/隐藏看板娘快捷键（空=不绑定）
         ; ========== 宏提示音文件 ==========

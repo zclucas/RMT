@@ -320,9 +320,10 @@ public partial class AhkWpfEngine
                     {
                         try
                         {
-                            System.IO.File.AppendAllText(GetLogPath("daemon_error.txt"), "Error loading components: " + ex.ToString() + "\n");
+                            System.IO.File.AppendAllText(System.IO.Path.Combine(GetBuildDir(), "daemon_error.txt"), "Error loading components: " + ex.ToString() + "\n");
                         }
                         catch { }
+                        LogLine("error", "Engine:Host", "Error loading components: " + ex.Message + " (dump: daemon_error.txt)");
                     }
 
                     // 预热窗口实验结论（2026-11，实测主窗可见时间，其余条件相同）：
@@ -440,7 +441,9 @@ public partial class AhkWpfEngine
                             try
                             {
                                 string state = engine.CollectState();
-                                System.IO.File.WriteAllText(GetLogPath("AhkWpf_StateDump_" + scriptName + ".ini"), state);
+                                string dumpFile = "AhkWpf_StateDump_" + scriptName + ".ini";
+                                System.IO.File.WriteAllText(System.IO.Path.Combine(GetBuildDir(), dumpFile), state);
+                                LogLine("debug", "Engine:Host", "State dump written: " + dumpFile);
                             }
                             catch { }
                             Environment.Exit(0);
@@ -457,9 +460,10 @@ public partial class AhkWpfEngine
         {
             try
             {
-                if (EnableLogging) System.IO.File.WriteAllText(GetLogPath("AhkWpfError.log"), ex.ToString());
+                if (EnableLogging) System.IO.File.WriteAllText(System.IO.Path.Combine(GetBuildDir(), "AhkWpfError.log"), ex.ToString());
             }
             catch { }
+            LogLine("error", "Engine:Host", "Engine main failed: " + ex.Message + " (dump: AhkWpfError.log)");
             Environment.Exit(1);
         }
     }
@@ -485,6 +489,15 @@ public partial class AhkWpfEngine
         lock (_activeEngines)
         {
             _activeEngines[winId] = this;
+        }
+        // 把日志投递接到宿主通道：引擎只发消息，不写文件（落盘由 AHK 日志中心负责）。
+        if (LogSink == null)
+        {
+            LogSink = text => SendToAhkAsync(text);
+            // 兜底刷子：不足一批的日志每秒投递一次，避免尾部记录压在队列里
+            var logTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            logTimer.Tick += (sender, args) => { try { AhkWpfEngine.FlushLogQueue(); } catch { } };
+            logTimer.Start();
         }
         tracked = trackedCsv.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
 
@@ -675,17 +688,16 @@ public partial class AhkWpfEngine
                 {
                     xamlExists = xamlStream != null;
                 }
-                System.IO.File.WriteAllText(
-                    GetLogPath("xaml_debug_startup.log"),
+                LogLine("debug", "Engine:Host",
                     "Assembly: " + asm.FullName + "\n" +
                     "Resources: " + names + "\n" +
                     "app_payload.baml exists: " + bamlExists + "\n" +
-                    "app_payload.xaml exists: " + xamlExists + "\n"
-                );
+                    "app_payload.xaml exists: " + xamlExists);
             }
             catch (Exception ex)
             {
-                try { System.IO.File.WriteAllText(GetLogPath("xaml_debug_err.log"), ex.ToString()); } catch { }
+                try { System.IO.File.WriteAllText(System.IO.Path.Combine(GetBuildDir(), "xaml_debug_err.log"), ex.ToString()); } catch { }
+                LogLine("error", "Engine:Host", "Startup debug dump failed: " + ex.Message + " (dump: xaml_debug_err.log)");
             }
         }
 
@@ -779,7 +791,8 @@ public partial class AhkWpfEngine
                 {
                     if (EnableLogging)
                     {
-                        try { System.IO.File.WriteAllText(GetLogPath("decomp_err.log"), dx.ToString()); } catch { }
+                        try { System.IO.File.WriteAllText(System.IO.Path.Combine(GetBuildDir(), "decomp_err.log"), dx.ToString()); } catch { }
+                        LogLine("error", "Engine:Host", "Payload decompress failed: " + dx.Message + " (dump: decomp_err.log)");
                     }
                     payload = Encoding.UTF8.GetString(compressed);
                 }
@@ -815,7 +828,8 @@ public partial class AhkWpfEngine
             {
                 if (EnableLogging)
                 {
-                    try { System.IO.File.WriteAllText(GetLogPath("xaml_load_err.log"), ex.ToString()); } catch { }
+                    try { System.IO.File.WriteAllText(System.IO.Path.Combine(GetBuildDir(), "xaml_load_err.log"), ex.ToString()); } catch { }
+                    LogLine("error", "Engine:Host", "Embedded XAML load failed: " + ex.Message + " (dump: xaml_load_err.log)");
                 }
             }
         }
@@ -928,10 +942,8 @@ public partial class AhkWpfEngine
                 {
                     try
                     {
-                        System.IO.File.AppendAllText(
-                            GetLogPath("baml_debug.log"),
-                            DateTime.Now + " BAML NameScope: registered " + nameCount + " names. FindName test DGX_Table_List=" + (win.FindName("DGX_Table_List") != null) + "\n"
-                        );
+                        LogLine("debug", "Engine:Host",
+                            "BAML NameScope: registered " + nameCount + " names. FindName test DGX_Table_List=" + (win.FindName("DGX_Table_List") != null));
                     }
                     catch { }
                 }
@@ -978,9 +990,10 @@ public partial class AhkWpfEngine
                     try
                     {
                         System.IO.File.AppendAllText(
-                            GetLogPath("baml_err.log"),
+                            System.IO.Path.Combine(GetBuildDir(), "baml_err.log"),
                             DateTime.Now + " BAML load failed: " + bamlEx.ToString() + "\n"
                         );
+                        LogLine("warn", "Engine:Host", "BAML load failed, falling back to text XAML: " + bamlEx.Message + " (dump: baml_err.log)");
                     }
                     catch { }
                 }
@@ -1006,7 +1019,8 @@ public partial class AhkWpfEngine
             // Text-based path (existing behavior)
             if (EnableLogging)
             {
-                try { System.IO.File.WriteAllText(GetLogPath("xaml_content_debug.log"), xamlContent ?? "NULL"); } catch { }
+                try { System.IO.File.WriteAllText(System.IO.Path.Combine(GetBuildDir(), "xaml_content_debug.log"), xamlContent ?? "NULL"); } catch { }
+                LogLine("debug", "Engine:Host", "XAML content dump written: xaml_content_debug.log (" + (xamlContent == null ? 0 : xamlContent.Length) + " chars)");
             }
             byte[] xamlBytes;
             if (string.IsNullOrWhiteSpace(xamlContent))
@@ -1081,7 +1095,7 @@ public partial class AhkWpfEngine
         } // end text-based path
         if (!string.IsNullOrEmpty(scriptName))
         {
-            string dumpPath = GetLogPath("AhkWpf_StateDump_" + scriptName + ".ini");
+            string dumpPath = System.IO.Path.Combine(GetBuildDir(), "AhkWpf_StateDump_" + scriptName + ".ini");
             if (System.IO.File.Exists(dumpPath))
             {
                 try

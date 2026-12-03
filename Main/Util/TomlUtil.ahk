@@ -44,7 +44,7 @@ TomlUtil_Read(filePath := "") {
         try {
             obj := Toml().read(FileRead(filePath, "UTF-8"))
         } catch as e {
-            RMTLogSys(RMT_LV_ERROR, "TomlUtil", Format("解析 {1} 失败: {2}", filePath, e.Message))
+            RMTLogConfig("TomlUtil", Format("解析 {1} 失败: {2}", filePath, e.Message), RMT_LV_ERROR)
             obj := ""
         }
     }
@@ -87,7 +87,7 @@ TomlUtil_Write(root, filePath := "") {
             f.Close()
         FileMove(filePath ".tmp", filePath, 1)
     } catch as e {
-        RMTLogSys(RMT_LV_ERROR, "TomlUtil", Format("写 {1} 失败: {2}", filePath, e.Message))
+        RMTLogConfig("TomlUtil", Format("写 {1} 失败: {2}", filePath, e.Message), RMT_LV_ERROR)
         throw e
     } finally {
         TomlUtil_Invalidate(filePath)

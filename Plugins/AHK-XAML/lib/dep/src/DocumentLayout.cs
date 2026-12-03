@@ -235,7 +235,6 @@ public partial class AhkWpfEngine
 
     private void LogEditorState(string context, RichTextBox rtb) {
         try {
-            string debugPath = System.IO.Path.Combine(GetLogDir(), "ahk_editor_debug.log");
             var sb = new StringBuilder();
             sb.AppendLine(string.Format("--- Editor State: {0} ({1:HH:mm:ss.fff}) ---", context, DateTime.Now));
             if (rtb == null) {
@@ -275,7 +274,7 @@ public partial class AhkWpfEngine
                 }
             }
             sb.AppendLine();
-            System.IO.File.AppendAllText(debugPath, sb.ToString());
+            LogLine("debug", "Engine:Document", sb.ToString());
         } catch { }
     }
 
@@ -1133,8 +1132,7 @@ public partial class AhkWpfEngine
                 }
             }
         } catch (Exception ex) {
-            string debugPath = System.IO.Path.Combine(GetLogDir(), "ahk_editor_debug.log");
-            System.IO.File.AppendAllText(debugPath, string.Format("InsertSpacers ERROR: {0}\n", ex.ToString()));
+            LogLine("error", "Engine:Document", string.Format("InsertSpacers ERROR: {0}", ex.ToString()));
         } finally {
             rtb.EndChange();
             _isUpdatingSpacers = false;
@@ -1441,8 +1439,7 @@ public partial class AhkWpfEngine
             double est = lines * lineHeight + top + bottom + 4;
             
             try {
-                string debugPath = System.IO.Path.Combine(GetLogDir(), "ahk_editor_debug.log");
-                System.IO.File.AppendAllText(debugPath, string.Format("EstimateBlockHeight: textLen={0}, fontSize={1}, lineHeight={2}, charsPerLine={3}, lines={4}, margin.top={5}, margin.bottom={6}, est={7}\n",
+                LogLine("debug", "Engine:Document", string.Format("EstimateBlockHeight: textLen={0}, fontSize={1}, lineHeight={2}, charsPerLine={3}, lines={4}, margin.top={5}, margin.bottom={6}, est={7}",
                     text != null ? text.Length : 0, fontSize, lineHeight, charsPerLine, lines, top, bottom, est));
             } catch { }
 

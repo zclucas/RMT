@@ -75,9 +75,8 @@
             "AiModelCon", "E99A", "AiAccessCon", "E8D7",
             "TranslateEngineCon", "E99A", "TranslateGlossarySummary", "E8F1",
             "VarMonitorInteractCon", "E7C9", "ChkL2dMascot", "E77B",
-            "CmdTipLogFileCon", "E74E", "CmdTipLogPinnedCon", "E718", "LogLevel_debug", "E71C", "ChkLogWarnBubble", "E7BA",
-            "ChkLogErrorBadge", "EA39", "CmdTipLogPathCon", "E8B7", "CmdTipAutoClearCon", "EA99",
-            "BtnLogCenter", "E8FD")
+            "LogChannel_system", "E9D9", "CmbLogWarnMode", "E7BA", "LogDirCon", "E8B7",
+            "CmbLogErrorMode", "EA39", "BtnLogCenter", "E8FD")
         if glyphs.Has(name)
             return "&#x" glyphs[name] ";"
         switch {
@@ -143,12 +142,10 @@
             "EditCoordYFloat", "垂直偏移（像素）",
             "BackgroundTogCon", "将录制操作转为后台指令",
             "BackgroundWinCon", "按标题、类名等匹配窗口",
-            "CmdTipLogFileCon", "将宏监视器内容写入日志",
-            "CmdTipLogPinnedCon", "将宏监视器置顶消息写入日志",
-            "ChkLogWarnBubble", "托盘气泡提示警告",
-            "ChkLogErrorBadge", "集中查看宏运行错误",
-            "CmdTipLogPathCon", "宏监视器日志的保存目录",
-            "CmdTipAutoClearCon", "仅清理宏监视器日志")
+            "LogDirCon", "日志文件保存目录",
+            "CmbLogWarnMode", "警告的提示方式",
+            "CmbLogErrorMode", "错误的提示方式",
+            "LogChannel_macro", "宏执行日志级别")
         optionSummaries := Map(
             "调用 Windows 自带截图工具。", "Windows 自带截图",
             "内置框选截图，支持边缘吸附。", "内置框选与边缘吸附",
@@ -214,6 +211,40 @@
             . '<Trigger Property="IsChecked" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource EditHoverBg}"/><Setter TargetName="Bar" Property="Visibility" Value="Visible"/><Setter Property="FontWeight" Value="Bold"/></Trigger>'
             . '<MultiTrigger><MultiTrigger.Conditions><Condition Property="IsMouseOver" Value="True"/><Condition Property="IsChecked" Value="True"/></MultiTrigger.Conditions><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainNavSelectedHoverBg}"/></MultiTrigger>'
             . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonPressBg}"/></Trigger>'
+            . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
+        ; ---- 级别按钮组：关闭 / 调试 / 信息 / 警告 / 错误 ----
+        ; 外观与「显示页签」那排按钮一致（圆角、细边框、居中文字）。
+        ; 背景与边框用 TemplateBinding：选中项和「它右侧的各项」都由
+        ; OnLogLevelSegmentClick 运行时上色，单选本身靠 GroupName 保证。
+        segStyle := '<Style x:Key="SetLevelBtn" TargetType="RadioButton">'
+            . '<Setter Property="Cursor" Value="Hand"/><Setter Property="FontSize" Value="12"/>'
+            . '<Setter Property="Foreground" Value="{DynamicResource TextMain}"/>'
+            . '<Setter Property="Background" Value="{DynamicResource InputBg}"/>'
+            . '<Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>'
+            . '<Setter Property="Width" Value="58"/><Setter Property="Height" Value="30"/>'
+            . '<Setter Property="Margin" Value="0,0,6,0"/>'
+            . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">'
+            . '<Border x:Name="Bd" CornerRadius="{DynamicResource CardRadius}" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">'
+            . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}"/>'
+            . '</Border>'
+            . '<ControlTemplate.Triggers>'
+            . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>'
+            . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
+        ; ---- 提示方式：单选项，横向排列 ----
+        radioStyle := '<Style x:Key="SetRadioItem" TargetType="RadioButton">'
+            . '<Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="0,0,18,0"/><Setter Property="VerticalAlignment" Value="Center"/>'
+            . '<Setter Property="Foreground" Value="{DynamicResource TextMain}"/><Setter Property="FontSize" Value="12"/>'
+            . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">'
+            . '<StackPanel Orientation="Horizontal" Background="Transparent">'
+            . '<Grid Width="16" Height="16" VerticalAlignment="Center" Margin="0,0,6,0">'
+            . '<Ellipse x:Name="Ring" Fill="{DynamicResource InputBg}" Stroke="{DynamicResource InputStroke}" StrokeThickness="1"/>'
+            . '<Ellipse x:Name="Dot" Width="8" Height="8" Fill="{DynamicResource Accent}" Visibility="Collapsed"/>'
+            . '</Grid>'
+            . '<ContentPresenter VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}"/>'
+            . '</StackPanel>'
+            . '<ControlTemplate.Triggers>'
+            . '<Trigger Property="IsChecked" Value="True"><Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource Accent}"/><Setter TargetName="Dot" Property="Visibility" Value="Visible"/></Trigger>'
+            . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource Accent}"/></Trigger>'
             . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
         switchStyle := '<Style x:Key="SetSwitch" TargetType="CheckBox"><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="50"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Border x:Name="Track" Width="42" Height="24" CornerRadius="{DynamicResource PillRadius}" Background="{DynamicResource ControlBorder}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="1"><Grid><TextBlock x:Name="OffGlyph" Text="×" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextSub}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,7,1"/><Ellipse x:Name="Thumb" Width="18" Height="18" Fill="{DynamicResource ControlBg}" HorizontalAlignment="Left" Margin="2"/></Grid></Border><ContentPresenter Grid.Column="1" VerticalAlignment="Center"/></Grid><ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="Track" Property="Background" Value="{DynamicResource ActionBg}"/><Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/><Setter TargetName="OffGlyph" Property="Visibility" Value="Collapsed"/></Trigger><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Track" Property="Background" Value="{DynamicResource MainSwitchHoverBg}"/><Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger><MultiTrigger><MultiTrigger.Conditions><Condition Property="IsChecked" Value="True"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions><Setter TargetName="Track" Property="Background" Value="{DynamicResource MainActionHoverBg}"/></MultiTrigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="Track" Property="Background" Value="{DynamicResource MainSwitchPressBg}"/><Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger><MultiTrigger><MultiTrigger.Conditions><Condition Property="IsChecked" Value="True"/><Condition Property="IsPressed" Value="True"/></MultiTrigger.Conditions><Setter TargetName="Track" Property="Background" Value="{DynamicResource MainActionPressBg}"/></MultiTrigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
 
@@ -336,6 +367,32 @@
             }
             return row(label, ctrl, tip)
         }
+        ; 级别按钮组：一排独立按钮，靠 GroupName 保证单选。
+        ; 控件名固定为 <name>_0..<name>_4（0=关闭 … 4=错误），事件在 BuildSettingTab 里统一绑定。
+        seg(label, name, sel, tip := "") {
+            levels := RMTLogLevelChoices()
+            cells := ""
+            for i, text in levels {
+                cells .= '<RadioButton Name="' name "_" (i - 1) '" GroupName="' name '" Content="' this._XmlEsc(text) '"'
+                    . ' IsChecked="' (Integer(sel) == (i - 1) ? "True" : "False") '"'
+                    . ' Style="{StaticResource SetLevelBtn}" ToolTip="' this._XmlEsc(label) "：" this._XmlEsc(text) '"/>'
+            }
+            return row(label, '<StackPanel Orientation="Horizontal">' cells '</StackPanel>', tip)
+        }
+
+        ; 提示方式：横向单选（不提示 / 气泡 / 弹窗）
+        radio(label, name, sel, tip := "") {
+            items := RMTNotifyModeNames()
+            body := ""
+            for i, text in items {
+                radioName := name "_" (i - 1)
+                body .= '<RadioButton Name="' radioName '" GroupName="' name '" Content="' this._XmlEsc(text) '"'
+                    . ' IsChecked="' (Integer(sel) == (i - 1) ? "True" : "False") '"'
+                    . ' Style="{StaticResource SetRadioItem}"/>'
+            }
+            return row(label, '<StackPanel Orientation="Horizontal">' body '</StackPanel>', tip)
+        }
+
         txtRow(label, name, val, tip := "") {
             escaped := this._XmlEsc(String(val))
             if (SubStr(escaped, 1, 1) == "{")
@@ -531,32 +588,27 @@
         hotkeyPage := page("hotkey", twoCol(hotkeyCards[1] . hotkeyCards[2], hotkeyCards[3]))
 
         ; ---------- 页：日志 ----------
+        ; 通道只有两类；其余事件按级别并入「软件」。
         this._setSearchPage := "diagnostic"
-        logLevels := [
-            ["debug", "调试", "记录手柄按键输出、插件初始化等调试细节。"],
-            ["info", "信息", "记录网络监听启动、配置导入等常规事件。"],
-            ["warn", "警告", "只记录警告。"],
-            ["error", "错误", "只记录错误。"]
-        ]
-        logLevelButtons := '<UniformGrid Columns="4">'
-        logLevelHelp := GetLang("可同时勾选多个级别。系统日志只写入勾选的级别，全部取消则暂停写入。")
-        for level in logLevels {
-            description := GetLang(level[3])
-            logLevelHelp .= "`n" GetLang(level[2]) " · " description
-            logLevelButtons .= '<CheckBox Name="LogLevel_' level[1] '" Style="{StaticResource SetTabButton}" Width="Auto"'
-                . ' IsChecked="' (RMTLogLevelEnabled(level[1], MainSoftData.SysLogMinLevel) ? "True" : "False") '" Content="' this._XmlEsc(GetLang(level[2])) '" ToolTip="' this._XmlEsc(description) '"/>'
+        logChannelHelp := GetLang("软件自身的日志记在「软件」，宏运行过程记在「宏执行」。")
+            . "\n" GetLang("级别表示写入该级别及以上的日志；选「关闭」则该通道不写。")
+            . "\n" GetLang("单个文件超过 1 MB 会自动滚动，上一份保留为 .1.log。")
+        logChannelRows := ""
+        for def in RMTLogChannelDefs() {
+            sel := RMTLogLevelsChoice(RMTLogChannelSelected(def.key))
+            tip := def.key == "system" ? logChannelHelp : GetLang("宏运行过程、网络触发以及宏监视器里显示的内容。")
+            logChannelRows .= seg(GetLang(def.label), "LogChannel_" def.key, sel, tip)
         }
-        logLevelButtons .= '</UniformGrid>'
-        logPage := page("diagnostic", twoCol(card(GetLang("日志与错误"), "&#xE81C;", row(GetLang("日志级别"), logLevelButtons, , , logLevelHelp)
-                . tog(GetLang("警告气泡"), "ChkLogWarnBubble", MainSoftData.LogWarnBubble, GetLang("宏运行警告通过托盘气泡提醒"))
-                . tog(GetLang("错误中心"), "ChkLogErrorBadge", MainSoftData.LogErrorBadge, GetLang("汇总宏运行错误，便于集中查看"))
-                . tog(GetLang("宏监视器"), "CmdTipLogFileCon", MainSoftData.CMDLogToFile, GetLang("把宏监视器普通流水写入日志文件"))
-                . tog(GetLang("宏监视器置顶"), "CmdTipLogPinnedCon", MainSoftData.CMDLogPinned, GetLang("把宏监视器置顶消息写入日志文件，独立于普通流水开关"))
-                . row(GetLang("日志文件路径"), '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="' optionWidth '"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBox Name="CmdTipLogPathCon"' selfTip pathBoxAttr ' Text="' this._XmlEsc(CMDLogPathDisplay(MainSoftData.CMDLogFilePath)) '"/><Button Name="BtnCmdTipBrowse" Grid.Column="1" Content="' GetLang("浏览") ' ↗" Width="76" Height="32" Margin="8,0,0,0" Padding="6,0"/></Grid>'
-                    , GetLang("这是宏监视器输出到文件时使用的路径。") "`n" GetLang("默认是软件所在目录下的 Log。把整个 RMT 文件夹换个位置后，会自动改到新目录，不用重新选择。"))
-                . cmb(GetLang("自动清理时间"), "CmdTipAutoClearCon", GetLangArr(["从不", "每天", "每周"]), MainSoftData.CMDLogAutoClear, true
-                    , GetLang("宏监视器日志按日期分文件保存。") "`n" GetLang("每天保留当天；每周保留本周；从不则保留全部。"))
-                . row(GetLang("日志中心"), '<Button Name="BtnLogCenter" Content="' GetLang("打开日志中心") ' ↗" HorizontalAlignment="Left" Padding="10,0"/>'), "0", "", "logErr")))
+        ; 一张卡：级别决定「记不记」，提示方式决定「提不提醒」，目录与查看入口一并放这里。
+        logRows := logChannelRows
+        logRows .= radio(GetLang("警告提示"), "LogWarnMode", MainSoftData.LogWarnMode
+            , GetLang("警告的提示方式。") "\n" GetLang("不提示：只写日志。") "\n" GetLang("气泡：托盘提示，2 秒自动消失。") "\n" GetLang("弹窗：需要手动关闭。"))
+        logRows .= radio(GetLang("错误提示"), "LogErrorMode", MainSoftData.LogErrorMode
+            , GetLang("错误的提示方式。") "\n" GetLang("不提示：只写日志。") "\n" GetLang("气泡：托盘提示，2 秒自动消失。") "\n" GetLang("弹窗：带现场信息与反馈入口。"))
+        logRows .= row(GetLang("日志目录"), '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="' optionWidth '"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBox Name="LogDirCon"' selfTip pathBoxAttr ' Text="' this._XmlEsc(CMDLogPathDisplay(MainSoftData.LogDir)) '"/><Button Name="BtnLogDirBrowse" Grid.Column="1" Content="' GetLang("浏览") ' ↗" Width="76" Height="32" Margin="8,0,0,0" Padding="6,0"/></Grid>'
+            , GetLang("日志文件保存位置。") "\n" GetLang("默认是软件所在目录下的 Log。把整个 RMT 文件夹换个位置后，会自动改到新目录，不用重新选择。"))
+        logRows .= row(GetLang("查看日志"), '<Button Name="BtnLogCenter" Content="' GetLang("打开日志中心") ' ↗" HorizontalAlignment="Left" Padding="10,0"/>')
+        logPage := page("diagnostic", twoCol(card(GetLang("日志"), "&#xE81C;", logRows, "0", "", "logChannels")))
 
         ; ---------- 页：界面 ----------
         ; 自定义界面：面板下拉的数据源（界面宏的折叠框）
@@ -718,7 +770,7 @@
             . '<Button.ToolTip><ToolTip Placement="Mouse" HorizontalOffset="12" VerticalOffset="-8" Padding="11,9" Background="{DynamicResource ControlBg}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="1">'
             . '<TextBlock MaxWidth="320" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextMain}" Text="' this._XmlEsc(GetLang("把当前设置页的所有项恢复为默认值，不影响其它页。")) '"/>'
             . '</ToolTip></Button.ToolTip></Button>'
-        Add('<Grid ' ns '><Grid.Resources>' navStyle . switchStyle . fieldStyles '</Grid.Resources>'
+        Add('<Grid ' ns '><Grid.Resources>' navStyle . switchStyle . segStyle . radioStyle . fieldStyles '</Grid.Resources>'
             . '<Grid.ColumnDefinitions><ColumnDefinition Width="153"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
             . '<Border BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="0,0,1,0" SnapsToDevicePixels="True"><Grid><Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>'
             . '<ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>' navAll . '</StackPanel></ScrollViewer>'
@@ -819,11 +871,20 @@
             for hd in hg.defs
                 this._Bind("BtnEdit_" hd.f, "Click", ObjBindMethod(this, "OnSettingEditHotkey", hd.f, hd.t))
 
-        ; ---- 设置中心：日志 ----
-        for level in logLevels
-            this._Bind("LogLevel_" level[1], "Click", ObjBindMethod(this, "OnLogLevelChanged", level[1]))
-        this._Bind("ChkLogWarnBubble", "Click", ObjBindMethod(this, "OnCheckEdit", "LogWarnBubble"))
-        this._Bind("ChkLogErrorBadge", "Click", ObjBindMethod(this, "OnCheckEdit", "LogErrorBadge"))
+        ; ---- 设置中心：日志通道 ----
+        for def in RMTLogChannelDefs() {
+            for i in RMTLogLevelChoices() {
+                idx := A_Index - 1
+                this._Bind("LogChannel_" def.key "_" idx, "Click", ObjBindMethod(this, "OnLogLevelSegmentClick", def.key, idx))
+            }
+        }
+        for i in RMTNotifyModeNames() {
+            idx := A_Index - 1
+            this._Bind("LogWarnMode_" idx, "Click", ObjBindMethod(this, "OnLogNotifyModeClick", "LogWarnMode", idx))
+            this._Bind("LogErrorMode_" idx, "Click", ObjBindMethod(this, "OnLogNotifyModeClick", "LogErrorMode", idx))
+        }
+        this._Bind("BtnLogDirBrowse", "Click", ObjBindMethod(this, "OnSettingLogDirBrowse"))
+        this._Bind("LogDirCon", "LostFocus", ObjBindMethod(this, "OnTextEdit", "LogDir"))
 
         ; ---- 设置中心：宏监视器 ----
         this._Bind("CmdTipPosXCon", "LostFocus", ObjBindMethod(this, "OnIntEdit", "CMDPosX"))
@@ -835,11 +896,6 @@
         this._Bind("CmdTipShowKeysCon", "Click", ObjBindMethod(this, "OnCheckEdit", "CMDShowKeys"))
         this._Bind("CmdTipAlphaCon", "ValueChanged", ObjBindMethod(this, "OnSettingSlider", "CMDTransparency", "CmdTipAlphaVal", 0, 100))
         this._Bind("CmdTipAlphaVal", "LostFocus", ObjBindMethod(this, "OnSettingNumText", "CMDTransparency", "CmdTipAlphaCon", 0, 100))
-        this._Bind("CmdTipLogFileCon", "Click", ObjBindMethod(this, "OnCheckEdit", "CMDLogToFile"))
-        this._Bind("CmdTipLogPinnedCon", "Click", ObjBindMethod(this, "OnCheckEdit", "CMDLogPinned"))
-        this._Bind("BtnCmdTipBrowse", "Click", ObjBindMethod(this, "OnSettingLogBrowse"))
-        this._Bind("CmdTipLogPathCon", "LostFocus", ObjBindMethod(this, "OnTextEdit", "CMDLogFilePath"))
-        this._Bind("CmdTipAutoClearCon", "SelectionChanged", ObjBindMethod(this, "OnComboIndex0", "CMDLogAutoClear"))
 
         this._Bind("VarMonitorInteractCon", "Click", ObjBindMethod(this, "OnCheckEdit", "VarListenInteractive"))
         for axis in ["X", "Y"]
@@ -898,4 +954,6 @@
         this._BindSettingModuleResets()
         this._RefreshAllSettingModules()
         this._RefreshSettingDirtyState()
+        ; 刻度条的明暗要在控件存在之后画（XAML 里的 IsChecked 只管当前段）
+        this._PaintAllLevelSegments()
     }
