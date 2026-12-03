@@ -4,6 +4,27 @@
 class RmtViiperSetup {
     static Version := "v0.9.0"
     static promptQueued := false
+    static downloadPromptQueued := false
+
+    static RequestDownload() {
+        if (this.downloadPromptQueued || this.Available())
+            return
+        target := StrLower(this.InstallerPath())
+        if (RmtDownloadManager.jobs.Has(target)
+            && (RmtDownloadManager.jobs[target].status == "queued" || RmtDownloadManager.jobs[target].status == "downloading"))
+            return
+        this.downloadPromptQueued := true
+        SetTimer(ObjBindMethod(this, "PromptDownload"), -1)
+    }
+
+    static PromptDownload(*) {
+        try {
+            if (!this.Available())
+                this.Download()
+        } catch as error {
+            Toast.Error(error.Message)
+        } finally this.downloadPromptQueued := false
+    }
 
     static Supported() => A_Is64bitOS
 
@@ -93,7 +114,13 @@ class RmtViiperSetup {
         if (!this.Supported())
             throw Error(GetLang("VIIPER 需要 64 位 Windows。"))
         spec := this.Spec()
-        return RmtDownloadManager.Enqueue("VIIPER", IsObject(urls) ? urls : spec.urls, this.InstallerPath(), spec.bytes, 7200,
+        if (!IsObject(urls)) {
+            url := RmtDownloadSource.Choose(GetLang("VIIPER 未下载，请选择下载源。"), GetLang("下载 VIIPER"), spec.urls)
+            if (url == "")
+                return ""
+            urls := [url]
+        }
+        return RmtDownloadManager.Enqueue("VIIPER", urls, this.InstallerPath(), spec.bytes, 7200,
             ObjBindMethod(this, "OnDownloaded"), "Common")
     }
 
@@ -107,7 +134,6 @@ class RmtViiperSetup {
             return
         }
         RmtDriverCatalog.checkedAt := 0
-        Toast.Success(GetLang("下载完成") "：VIIPER")
         if (!this.promptQueued && !this.IsInstalled()) {
             this.promptQueued := true
             SetTimer(ObjBindMethod(this, "PromptInstall"), -1)

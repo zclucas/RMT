@@ -61,6 +61,7 @@ class MacroSettingGui {
         title := GetLang("宏高级设置")
         this._title := title
         titleHeight := "30"
+        labelWidth := CmdEditorForm.LabelWidth()
 
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(XAMLHost.FontSize())
         main.Rows(titleHeight, "*")
@@ -68,47 +69,49 @@ class MacroSettingGui {
         XAMLHost.AddTitleBar(main, title, titleHeight)
 
         ; === 内容 ===
-        ; 边距：左/右 15，上 4（相对原 14 上移 10），下 10（相对原 14 略收）
-        body := main.Add("Grid").Grid_Row(1).Margin("15,4,15,10")
+        ; 左右边距与控件操作编辑器一致，上下保留原有布局。
+        body := main.Add("Grid").Grid_Row(1).Margin("16,4,16,10")
         body.Rows("36", "36", "36", "36", "36", "*")
         toolHover := FrontInfoGui._ToolBtnHoverStyle()
         okStyle := FrontInfoGui._OkBtnHoverStyle()
 
         ; 窗口绑定放在首行，默认值由 MacroItem.BindWindow 提供
         bwGrid := body.Add("Grid").Grid_Row(0).VerticalAlignment("Center")
-        bwGrid.Cols("90", "*", "Auto")
+        bwGrid.Cols(labelWidth, "*", "Auto")
         bwGrid.Add("TextBlock").Grid_Column(0).Text(GetLang("窗口绑定：")).VerticalAlignment("Center")
-        bwGrid.Add("TextBox").Grid_Column(1).Name("BindWindowCon").Height(26).MinHeight(26).Margin("0,0,6,0")
+        bwGrid.Add("TextBox").Grid_Column(1).Name("BindWindowCon").IsReadOnly("True").Height(26).MinHeight(26).Margin("0,0,6,0")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1").VerticalContentAlignment("Center").Padding("4,0")
-        editBtn := bwGrid.Add("Button").Grid_Column(2).Name("BtnBindWinEdit").Content(GetLang("编辑")).Width(56).Height(26).MinHeight(26).Padding("12,0").Cursor("Hand")
+        editBtn := bwGrid.Add("Button").Grid_Column(2).Name("BtnBindWinEdit").Content(Chr(0xE70F)).ToolTip(GetLang("编辑"))
+            .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(12)
+            .Width(28).Height(26).MinHeight(26).Padding("0").Cursor("Hand")
             .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1.25")
             .Foreground("{DynamicResource TextMain}")
         editBtn.InjectResources(toolHover)
 
         ; 按键类型
-        tkRow := body.Add("StackPanel").Grid_Row(1).Orientation("Horizontal").VerticalAlignment("Center")
-        tkRow.Add("TextBlock").Text(GetLang("按键类型：")).Width(90).VerticalAlignment("Center")
-        tk := tkRow.Add("ComboBox").Name("TKTypeCombo").Width(125).Height(26).MinHeight(26)
+        tkRow := body.Add("Grid").Grid_Row(1).Cols(CmdEditorForm.PairColumns()*).VerticalAlignment("Center")
+        tkRow.Add("TextBlock").Grid_Column(0).Text(GetLang("按键类型：")).VerticalAlignment("Center")
+        tk := tkRow.Add("ComboBox").Grid_Column(1).Name("TKTypeCombo").Height(26).MinHeight(26)
         for t in GetLangArr(MacroSettingGui.KeyModeOptions)
             tk.Add("ComboBoxItem").Content(t)
-        helpBtn := FrontInfoGui._AddSquareHelpBtn(tkRow, "BtnHelp")
+        helpBtn := FrontInfoGui._AddSquareHelpBtn(tkRow, "BtnHelp").Grid_Column(3).HorizontalAlignment("Left")
         helpBtn.InjectResources(toolHover)
 
-        ; 开始/结束提示音使用固定小间距，避免弹性列把结束提示音推到窗口边缘。
+        ; 与控件操作编辑器共用等宽双列，所有选项填满标签后的剩余空间。
         tipGrid := body.Add("Grid").Grid_Row(2).VerticalAlignment("Center")
-        tipGrid.Cols("90", "125", "8", "90", "125")
+        tipGrid.Cols(CmdEditorForm.PairColumns()*)
         tipGrid.Add("TextBlock").Grid_Column(0).Text(GetLang("开始音效：")).VerticalAlignment("Center")
         st := tipGrid.Add("ComboBox").Grid_Column(1).Name("StartTipCombo").Height(26).MinHeight(26)
         for t in GetLangArr(MacroSettingGui.StartCueOptions)
             st.Add("ComboBoxItem").Content(t)
-        tipGrid.Add("TextBlock").Grid_Column(3).Text(GetLang("结束音效：")).VerticalAlignment("Center").HorizontalAlignment("Right").Margin("0,0,8,0")
+        tipGrid.Add("TextBlock").Grid_Column(3).Text(GetLang("结束音效：")).VerticalAlignment("Center")
         et := tipGrid.Add("ComboBox").Grid_Column(4).Name("EndTipCombo").Height(26).MinHeight(26).HorizontalAlignment("Stretch")
         for t in GetLangArr(MacroSettingGui.EndCueOptions)
             et.Add("ComboBoxItem").Content(t)
 
         stopGrid := body.Add("Grid").Grid_Row(3).VerticalAlignment("Center")
-        stopGrid.Cols("90", "125", "*")
+        stopGrid.Cols(CmdEditorForm.PairColumns()*)
         stopGrid.Add("TextBlock").Grid_Column(0).Text(GetLang("终止音效：")).VerticalAlignment("Center")
         stop := stopGrid.Add("ComboBox").Grid_Column(1).Name("StopTipCombo").Height(26).MinHeight(26)
         for t in GetLangArr(MacroSettingGui.StopCueOptions)
@@ -116,7 +119,7 @@ class MacroSettingGui {
 
         ; 执行前 / 执行后钩子：在 Worker 里于主宏循环前后各执行一次的宏串，留空即不启用
         hookRow := body.Add("StackPanel").Grid_Row(4).Orientation("Horizontal").VerticalAlignment("Center")
-        hookRow.Add("TextBlock").Text(GetLang("执行钩子：")).Width(90).VerticalAlignment("Center")
+        hookRow.Add("TextBlock").Text(GetLang("执行钩子：")).Width(labelWidth).VerticalAlignment("Center")
         preBtn := hookRow.Add("Button").Name("BtnPreHookEdit").Content(GetLang("执行前")).Width(80).Height(26).MinHeight(26).Padding("8,0").Cursor("Hand")
             .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1.25")
             .Foreground("{DynamicResource TextMain}").Margin("0,0,8,0")
@@ -133,10 +136,10 @@ class MacroSettingGui {
         okBtn.InjectResources(okStyle)
 
         ; === 创建 XAMLHost ===
-        ; 适配提示音标签完整显示，同时控制窗口宽度。
+        ; 窗口宽度统一为 620，标签按当前字号预留五字加全角冒号。
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="500" Height="290"')
+        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="620" Height="290"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 
@@ -312,6 +315,12 @@ class MacroSettingGui {
                 needReboot := (ShowInterceptionInstallTip() = "reboot")
         }
         if (mode == 5) {
+            if (!RmtViiperSetup.Available()) {
+                try RmtViiperSetup.Download()
+                catch as err
+                    RmtDialog.Info(err.Message, "VIIPER")
+                return
+            }
             try ViiperInput.Request("ping")
             catch as err {
                 RmtDialog.Info(err.Message, "VIIPER")

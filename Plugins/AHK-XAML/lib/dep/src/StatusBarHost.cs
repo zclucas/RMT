@@ -26,6 +26,55 @@ using System.Windows.Threading;
 //   内存 —— GlobalMemoryStatusEx 取整机，psapi 逐进程取工作集。
 public partial class AhkWpfEngine
 {
+    // Clone the glyph before AHK removes the row. The overlay survives list refreshes.
+    private void AnimateStatusExtensionFlight(string sourceName)
+    {
+        var source = FindControlByPath(sourceName) as TextBlock;
+        var target = FindControlByPath("StatusTabDownloadsGlyph") as FrameworkElement;
+        var layer = FindControlByPath("StatusDownloadFlightLayer") as Canvas;
+        if (source == null || target == null || layer == null || !source.IsVisible || !target.IsVisible)
+            return;
+        Point start = source.TranslatePoint(new Point(source.ActualWidth / 2, source.ActualHeight / 2), layer);
+        Point end = target.TranslatePoint(new Point(target.ActualWidth / 2, target.ActualHeight / 2), layer);
+        var glyph = new TextBlock {
+            Text = source.Text, FontFamily = source.FontFamily, FontSize = 30,
+            Foreground = source.Foreground, Width = 40, Height = 40,
+            TextAlignment = TextAlignment.Center, IsHitTestVisible = false,
+            RenderTransformOrigin = new Point(0.5, 0.5)
+        };
+        Canvas.SetLeft(glyph, -20);
+        Canvas.SetTop(glyph, -20);
+        var transform = new TransformGroup();
+        var scale = new ScaleTransform(1, 1);
+        var move = new TranslateTransform();
+        transform.Children.Add(scale);
+        transform.Children.Add(move);
+        glyph.RenderTransform = transform;
+        var figure = new PathFigure { StartPoint = start };
+        figure.Segments.Add(new QuadraticBezierSegment(
+            new Point(start.X + (end.X - start.X) * 0.2, Math.Min(start.Y, end.Y) - 70), end, true));
+        var path = new PathGeometry();
+        path.Figures.Add(figure);
+        path.Freeze();
+        var duration = new Duration(TimeSpan.FromMilliseconds(480));
+        var x = new System.Windows.Media.Animation.DoubleAnimationUsingPath {
+            PathGeometry = path, Source = System.Windows.Media.Animation.PathAnimationSource.X,
+            Duration = duration, AccelerationRatio = 0.15, DecelerationRatio = 0.3
+        };
+        var y = new System.Windows.Media.Animation.DoubleAnimationUsingPath {
+            PathGeometry = path, Source = System.Windows.Media.Animation.PathAnimationSource.Y,
+            Duration = duration, AccelerationRatio = 0.15, DecelerationRatio = 0.3
+        };
+        x.Completed += delegate { layer.Children.Remove(glyph); };
+        layer.Children.Add(glyph);
+        move.BeginAnimation(TranslateTransform.XProperty, x);
+        move.BeginAnimation(TranslateTransform.YProperty, y);
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty,
+            new System.Windows.Media.Animation.DoubleAnimation(1, 0.55, duration));
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty,
+            new System.Windows.Media.Animation.DoubleAnimation(1, 0.55, duration));
+    }
+
     private const uint StatusTh32CsSnapshotProcess = 0x00000002;
     private const uint StatusProcessQueryLimited = 0x1000;
     private const uint StatusProcessVmRead = 0x0010;

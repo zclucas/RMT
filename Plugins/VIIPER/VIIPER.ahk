@@ -50,6 +50,8 @@ class ViiperInput {
             return s
         } catch as err {
             DllCall("Ws2_32\closesocket", "Ptr", s)
+            ; Worker 仅请求主进程提示；来源选择与下载都在主进程执行。
+            try RmtRequestInternalDownload("viiper")
             throw Error(err.Message "`n请安装 usbip-win2，并运行 viiper server；参见 Plugins\VIIPER\README.md。")
         }
     }

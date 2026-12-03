@@ -131,6 +131,72 @@ class MainWin {
             . '</Trigger>'
     }
 
+    QueueWindowRecovery() {
+        if (this.HasOwnProp("_windowRecoveryPending") && this._windowRecoveryPending)
+            return
+        this._windowRecoveryPending := true
+        SetTimer(ObjBindMethod(this, "_RecoverWindow"), -1)
+    }
+
+    _RecoverWindow() {
+        try {
+            ; 只重建失效窗口；健康/繁忙窗口保留原样，绝不强杀共享引擎。
+            if (IsObject(this.ui) && this.ui.wpfHwnd && DllCall("user32\IsWindow", "Ptr", this.ui.wpfHwnd, "Int")) {
+                this._FinishWindowRecovery(this.ui)
+                MainSoftData.MyGui.Show()
+                return
+            }
+            XamlUiDiag("rebuilding missing main window", "MainWin")
+            this._windowRecoveryFailed := false
+            this._StopStatusBar()
+            if (IsObject(this.ui)) {
+                oldUi := this.ui
+                try oldUi._ReleaseAsyncUpdSlot()
+                try oldUi._ReleaseCreateMap()
+                ; 丢弃旧窗口的迟到事件，避免其 Closing 清空新窗口。
+                oldUi.events := Map()
+                if (!oldUi.wpfHwnd)
+                    oldUi.Update("Window", "Close", "")
+                else if (XAMLHost._instances.Has(oldUi.id))
+                    XAMLHost._instances.Delete(oldUi.id)
+            }
+            ; 保留宏数据、设置标记及 AI 会话；只清除依赖旧视觉树的缓存。
+            this._sideTreeBound := Map()
+            this._sideCtxBuilt := false
+            this._sideTree := ""
+            this._aiSeededTabs := Map()
+            this._aiPendingCaret := Map()
+            this._aiNormGuard := Map()
+            for property in ["_statusCounterSig", "_statusRunSig", "_statusTotalSig", "_statusRunTooltipSig", "_statusLabelSig", "_statusFooterSig"]
+                if (this.HasOwnProp(property))
+                    this.DeleteProp(property)
+            this._aiAnim := false
+            this._aiDrag := false
+            this.BuildAndShow(,, MainSoftData.TableIndex)
+            WaitMainWinReady(ObjBindMethod(this, "_FinishWindowRecovery", this.ui))
+        } catch as e {
+            this._windowRecoveryPending := false
+            this._windowRecoveryFailed := true
+            XamlUiDiag("main recovery failed: " e.Message, "MainWin")
+            throw e
+        }
+    }
+
+    _FinishWindowRecovery(ui) {
+        this._windowRecoveryPending := false
+        if (this.ui != ui || !MainWinHwndReady()) {
+            this._windowRecoveryFailed := true
+            XamlUiDiag("main recovery timed out", "MainWin")
+            return
+        }
+        InitUIFinishUI(false)
+        this._windowRecoveryFailed := false
+        this._RefreshSettingDirtyState()
+        if (this._settingDirty.Count)
+            try RmtNotifications.Add(GetLang("主界面已恢复，请检查未应用的设置。"), "warning")
+        XamlUiDiag("main recovery complete hwnd=" ui.wpfHwnd, "MainWin")
+    }
+
     BuildAndShow(windowPos := unset, maximized := false, initialTab := 0, deferOtherTabs := false) {
         this._EnsureRestartBaseline()
         this._InitUseVirtual()
@@ -598,6 +664,8 @@ class MainWin {
         this.ui.OnEvent("StatusTabDrivers", "Click", ObjBindMethod(this, "_SelectStatusDownloadTab", "drivers"))
         this.ui.OnEvent("StatusTabDownloaded", "Click", ObjBindMethod(this, "_SelectStatusDownloadTab", "downloaded"))
         this.ui.OnEvent("StatusTabDownloads", "Click", ObjBindMethod(this, "_SelectStatusDownloadTab", "downloads"))
+        for spec in [["All", "all"], ["Models", "models"], ["Other", "other"]]
+            this.ui.OnEvent("StatusFilter" spec[1], "Click", ObjBindMethod(this, "_SelectStatusExtensionFilter", spec[2]))
         ; 底栏指标上的悬停与点击不在这里绑：引擎自己接管容器事件（StatusBarHost.cs），
         ; 省掉「事件回 AHK → SetTimer 转回引擎」这一圈
 

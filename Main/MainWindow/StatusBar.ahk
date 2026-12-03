@@ -83,6 +83,8 @@
         detailBox.Add("TextBlock").Name("StatusDetailText").Text("").Foreground("{DynamicResource TextMain}")
             .TextWrapping("Wrap")
         this._BuildStatusPop(main)
+        main.Add("Canvas").Name("StatusDownloadFlightLayer").Grid_Row(0).Grid_RowSpan(3).Grid_Column(0).Grid_ColumnSpan(2)
+            .Panel_ZIndex(100).IsHitTestVisible("False")
     }
 
     ; 下载和通知是窗口右下角的层，不再另开窗口。遮罩只盖住状态栏以上，底栏按钮仍可点。
@@ -91,6 +93,7 @@
         this._statusPopMode := ""
         this._statusPopSig := ""
         this._statusDownloadTab := "extensions"
+        this._statusExtensionFilter := "all"
         layer := main.Add("Grid").Grid_Row(0).Grid_RowSpan(3).Grid_Column(0).Grid_ColumnSpan(2).Panel_ZIndex(40)
         layer.Add("Border").Name("StatusPopMask").Visibility("Collapsed")
             .Background("#01000000").Margin("0,0,0,36")
@@ -99,16 +102,7 @@
             .Width(540).Height(520).MaxHeight(520).Margin("0,0,10,44").Panel_ZIndex(2)
             .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource OutlineStroke}")
             .BorderThickness("1").CornerRadius("4")
-        pop.InjectResources('<Style x:Key="StatusDownloadSourceButton" TargetType="Button">'
-            . '<Setter Property="Background" Value="White"/><Setter Property="Foreground" Value="#334155"/>'
-            . '<Setter Property="BorderBrush" Value="#CBD5E1"/><Setter Property="Cursor" Value="Hand"/>'
-            . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
-            . '<Border x:Name="Bd" Background="White" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="4">'
-            . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>'
-            . '<ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True">'
-            . '<Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>'
-            . '<Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5"/></Trigger>'
-            . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
+        pop.InjectResources(RmtDownloadSource.ButtonStyle("StatusDownloadSourceButton"))
         pop.InjectResources('<Style x:Key="StatusDeleteButton" TargetType="Button">'
             . '<Setter Property="Foreground" Value="White"/><Setter Property="Background" Value="#DC2626"/>'
             . '<Setter Property="Cursor" Value="Hand"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
@@ -131,7 +125,7 @@
             . '<Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5"/></Trigger>'
             . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
         g := pop.Add("Grid")
-        g.Rows(40, "Auto", "*", "Auto")
+        g.Rows(40, "Auto", "Auto", "*", "Auto")
         head := g.Add("Grid").Margin("14,0,6,0")
         head.Cols("*", "32")
         head.Add("TextBlock").Name("StatusPopTitle").Text(GetLang("通知"))
@@ -142,7 +136,7 @@
             .Background("Transparent").BorderThickness("0").Cursor("Hand")
             .Foreground("{DynamicResource TextMain}")
         tabs := g.Add("StackPanel").Orientation("Horizontal").HorizontalAlignment("Left").Name("StatusDownloadTabs").Grid_Row(1).Margin("10,0,10,0").Visibility("Collapsed")
-        tabs.InjectResources('<Style x:Key="StatusDownloadTab" TargetType="RadioButton">'
+        pop.InjectResources('<Style x:Key="StatusDownloadTab" TargetType="RadioButton">'
             . '<Setter Property="Foreground" Value="{DynamicResource TextSub}"/><Setter Property="Cursor" Value="Hand"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">'
             . '<Grid><Border x:Name="Bd" Background="Transparent" BorderBrush="{DynamicResource InputStroke}" BorderThickness="0,0,0,1" CornerRadius="4,4,0,0">'
@@ -158,13 +152,34 @@
             tab := tabs.Add("RadioButton").Name("StatusTab" spec[1]).GroupName("StatusDownloadsTab")
                 .Style("{StaticResource StatusDownloadTab}").IsChecked(spec[1] == "Extensions" ? "True" : "False")
             row := tab.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center")
-            row.Add("TextBlock").Text(Chr(spec[3])).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(16)
+            row.Add("TextBlock").Name("StatusTab" spec[1] "Glyph").Text(Chr(spec[3])).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(16)
                 .Width(20).Margin("0,0,6,0").VerticalAlignment("Center").TextAlignment("Center")
             row.Add("TextBlock").Name("StatusTab" spec[1] "Text").Text(GetLang(spec[2])).VerticalAlignment("Center")
         }
-        scroll := g.Add("ScrollViewer").Name("StatusPopScroll").Grid_Row(2).VerticalScrollBarVisibility("Auto").Margin("10,0,10,0")
+        filters := g.Add("StackPanel").Name("StatusExtensionFilters").Grid_Row(2).Orientation("Horizontal")
+            .HorizontalAlignment("Left").Margin("10,3,10,3").Visibility("Collapsed")
+        filters.InjectResources('<Style x:Key="StatusExtensionFilter" TargetType="RadioButton">'
+            . '<Setter Property="Foreground" Value="{DynamicResource TextSub}"/><Setter Property="Cursor" Value="Hand"/>'
+            . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">'
+            . '<Grid><Border x:Name="Bd" Background="Transparent" CornerRadius="4"/>'
+            . '<Border x:Name="Selected" Background="{DynamicResource Accent}" Opacity="0.12" CornerRadius="4" Visibility="Collapsed"/>'
+            . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid>'
+            . '<ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True">'
+            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/></Trigger>'
+            . '<Trigger Property="IsChecked" Value="True"><Setter TargetName="Selected" Property="Visibility" Value="Visible"/>'
+            . '<Setter Property="Foreground" Value="{DynamicResource Accent}"/></Trigger>'
+            . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
+        for spec in [["All", "全部", 0xE71D], ["Models", "模型", 0xE99A], ["Other", "其他", 0xE712]] {
+            tab := filters.Add("RadioButton").Name("StatusFilter" spec[1]).GroupName("StatusExtensionFilter")
+                .Style("{StaticResource StatusExtensionFilter}").IsChecked(spec[1] == "All" ? "True" : "False")
+                .Width(38).Height(28).MinHeight(0).Margin("0,0,4,0").ToolTip(GetLang(spec[2]))
+                .SetProp("AutomationProperties.Name", GetLang(spec[2]))
+            tab.Add("TextBlock").Text(Chr(spec[3])).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets")
+                .FontSize(16).VerticalAlignment("Center").HorizontalAlignment("Center")
+        }
+        scroll := g.Add("ScrollViewer").Name("StatusPopScroll").Grid_Row(3).VerticalScrollBarVisibility("Auto").Margin("10,0,10,0")
         scroll.Add("StackPanel").Name("StatusPopItems")
-        foot := g.Add("Grid").Name("StatusPopFooter").Grid_Row(3).Height(44).Margin("12,0,12,0").Visibility("Collapsed")
+        foot := g.Add("Grid").Name("StatusPopFooter").Grid_Row(4).Height(44).Margin("12,0,12,0").Visibility("Collapsed")
         foot.Cols("*", "Auto")
         foot.Add("TextBlock").Name("StatusPopSummary").VerticalAlignment("Center")
             .Foreground("{DynamicResource TextSub}").TextTrimming("CharacterEllipsis")
@@ -202,9 +217,20 @@
         if (this.HasOwnProp("_statusPopOpen") && this._statusPopOpen)
             this._RefreshStatusPop(true)
         active := 0
-        for job in RmtDownloadManager.Snapshot()
-            if (job.status == "queued" || job.status == "downloading")
+        for job in RmtDownloadManager.Snapshot() {
+            if (job.status != "queued" && job.status != "downloading")
+                continue
+            ; 按任务 ID 延后计数，不影响途中失败、取消或其他并发下载。
+            inFlight := false
+            if (this.HasOwnProp("_statusFlights"))
+                for , jobId in this._statusFlights
+                    if (jobId == job.id) {
+                        inFlight := true
+                        break
+                    }
+            if (!inFlight)
                 active++
+        }
         counters := active "|" RmtNotifications.unread
         if (counters != (this.HasOwnProp("_statusCounterSig") ? this._statusCounterSig : "")) {
             this._statusCounterSig := counters
@@ -372,6 +398,21 @@
         return GetLang("下载中") (active > 0 ? "(" active ")" : "")
     }
 
+    _SelectStatusExtensionFilter(filter, *) {
+        this._statusExtensionFilter := filter
+        this._statusPopSig := ""
+        SetTimer(ObjBindMethod(this, "_RefreshStatusPop"), -1)
+        this.ui.Update("StatusPopScroll", "ScrollToTop", "")
+    }
+
+    _StatusMatchesExtensionFilter(entry) {
+        switch this._statusExtensionFilter {
+            case "models": return entry.kind == "translate" || entry.kind == "stt"
+            case "other": return entry.kind != "translate" && entry.kind != "stt"
+            default: return true
+        }
+    }
+
     _UpdateStatusPopAction() {
         signature := this._statusPopMode "|" this._statusDownloadTab
         if (signature == (this.HasOwnProp("_statusFooterSig") ? this._statusFooterSig : ""))
@@ -379,6 +420,7 @@
         this._statusFooterSig := signature
         download := this._statusPopMode == "download"
         this.ui.BatchUpdate([
+            {ControlName: "StatusExtensionFilters", PropertyName: "Visibility", Value: download && this._statusDownloadTab == "extensions" ? "Visible" : "Collapsed"},
             {ControlName: "StatusPopFooter", PropertyName: "Visibility", Value: !download || this._statusDownloadTab == "downloads" ? "Visible" : "Collapsed"},
             {ControlName: "StatusPopAction", PropertyName: "Visibility", Value: !download || this._statusDownloadTab == "downloads" ? "Visible" : "Collapsed"},
             {ControlName: "StatusPopSummary", PropertyName: "Visibility", Value: !download || this._statusDownloadTab == "downloads" ? "Visible" : "Collapsed"},
@@ -398,7 +440,7 @@
             return
         }
         entries := RmtExtensionCatalog.Snapshot()
-        signature := this._statusDownloadTab
+        signature := this._statusDownloadTab "|" this._statusExtensionFilter
         for entry in entries
             signature .= "|" entry.id "|" entry.detail "|" entry.busy "|" entry.installed
         if (this._statusDownloadTab == "downloaded")
@@ -414,6 +456,10 @@
             if (entry.kind == "viiper" && entry.installed)
                 continue
             if ((this._statusDownloadTab == "downloaded") != !!entry.installed)
+                continue
+            if (this._statusDownloadTab == "extensions" && entry.busy)
+                continue
+            if (this._statusDownloadTab == "extensions" && !this._StatusMatchesExtensionFilter(entry))
                 continue
             visibleCount++
             this._StatusGroupAdd(groups, this._StatusEntryCategory(entry), this._StatusExtensionRowXaml(index, entry))
@@ -437,6 +483,10 @@
                 continue
             if ((this._statusDownloadTab == "downloaded") != !!entry.installed)
                 continue
+            if (this._statusDownloadTab == "extensions" && entry.busy)
+                continue
+            if (this._statusDownloadTab == "extensions" && !this._StatusMatchesExtensionFilter(entry))
+                continue
             this._Bind("StatusExtension_" index, "Click", this._StatusExtensionClick(entry.id))
             if (entry.installed)
                 this._Bind("StatusExtensionDelete_" index, "Click", this._StatusExtensionDeleteClick(entry.id))
@@ -449,7 +499,7 @@
     }
 
     _StatusEntryCategory(entry) {
-        return entry.kind == "asset" ? "ocr" : entry.kind == "viiper" ? "keyboard-driver" : entry.kind
+        return entry.kind == "asset" ? "ocr" : entry.kind == "yolo" ? "vision" : entry.kind == "viiper" ? "keyboard-driver" : entry.kind
     }
 
     _StatusDriverCategory(entry) {
@@ -461,6 +511,7 @@
             case "stt": return GetLang("语音模型")
             case "translate": return GetLang("翻译模型")
             case "ocr": return "OCR"
+            case "vision": return "YOLO"
             case "keyboard-driver": return GetLang("键盘驱动")
             case "gamepad-driver": return GetLang("手柄驱动")
             default: return GetLang("文件下载")
@@ -472,6 +523,7 @@
             case "stt": return "#200EA5E9"
             case "translate": return "#208B5CF6"
             case "ocr": return "#20F59E0B"
+            case "vision": return "#203B82F6"
             case "keyboard-driver": return "#2010B981"
             case "gamepad-driver": return "#20EC4899"
             default: return "#2094A3B8"
@@ -610,11 +662,9 @@
     }
 
     _StatusExtensionDownloadButtonXaml(name, url, primary, busy) {
-        return '<Button Style="{DynamicResource StatusDownloadSourceButton}" Name="' name '" ToolTipService.ShowOnDisabled="True" ToolTip="' this._XmlEsc(RmtExtensionCatalog.SourceTip(url)) '" IsEnabled="' (busy ? "False" : "True") '" Width="' (primary ? 58 : 50) '" Height="32" MinHeight="32" Padding="0" Margin="6,0,0,0"'
+        return '<Button Style="{DynamicResource StatusDownloadSourceButton}" Name="' name '" ToolTipService.ShowOnDisabled="True" ToolTip="' this._XmlEsc(RmtExtensionCatalog.SourceTip(url)) '" IsEnabled="' (busy ? "False" : "True") '" Width="58" Height="32" MinHeight="32" Padding="0" Margin="6,0,0,0"'
             . (primary ? ' BorderBrush="#64748B"' : '') '>'
-            . '<StackPanel Orientation="Horizontal" VerticalAlignment="Center">' RmtExtensionCatalog.SourceLogoXaml(url)
-            . '<TextBlock Text="' Chr(0xE896) '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="' (primary ? 16 : 13) '" Margin="5,0,0,0" VerticalAlignment="Center"/>'
-            . '</StackPanel></Button>'
+            . RmtDownloadSource.ContentXaml(url, primary) '</Button>'
     }
 
     _StatusExtensionRowXaml(index, entry) {
@@ -627,7 +677,7 @@
         badge := this._StatusCategoryColor(this._StatusEntryCategory(entry))
         return '<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Margin="0" Padding="10,10" Background="Transparent" BorderThickness="0">'
             . '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="44"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>'
-            . '<TextBlock Text="' Chr(entry.icon) '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="30" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,0,10,0" Foreground="{DynamicResource TextMain}"/>'
+            . '<TextBlock Name="StatusExtensionIcon_' index '" Text="' Chr(entry.icon) '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="30" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,0,10,0" Foreground="{DynamicResource TextMain}"/>'
             . '<StackPanel Grid.Column="1" Margin="0,0,8,0" VerticalAlignment="Center">'
             . '<Border Background="' badge '" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1" CornerRadius="4" Padding="7,3" HorizontalAlignment="Left">'
             . '<TextBlock Text="' this._XmlEsc(this._StatusEntryLabel(entry)) '" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextMain}"/></Border>'
@@ -659,11 +709,43 @@
     }
 
     _RunStatusExtension(id, backup := false) {
-        try RmtExtensionCatalog.Activate(id, backup)
-        catch as error
+        try {
+            RmtExtensionCatalog.Activate(id, backup)
+            if (!this.HasOwnProp("_statusFlights"))
+                this._statusFlights := Map()
+            if (this._statusPopOpen && this._statusDownloadTab == "extensions" && !this._statusFlights.Has(id)) {
+                for entry in RmtExtensionCatalog.Snapshot() {
+                    if (entry.id != id || !entry.busy || entry.installed)
+                        continue
+                    for index, shown in this._statusExtensions {
+                        if (shown.id != id)
+                            continue
+                        jobId := ""
+                        for job in RmtDownloadManager.Snapshot()
+                            if ((job.status == "queued" || job.status == "downloading") && this._StatusJobEntry(job, [entry])) {
+                                jobId := job.id
+                                break
+                            }
+                        if (jobId == "")
+                            break
+                        this._statusFlights[id] := jobId
+                        this.ui.Update("Window", "StatusExtensionFlight", "StatusExtensionIcon_" index)
+                        SetTimer(ObjBindMethod(this, "_FinishStatusExtensionFlight", id), -480)
+                        break
+                    }
+                    break
+                }
+            }
+        } catch as error
             RmtDialog.Info(error.Message, GetLang("扩展"), this.ui.wpfHwnd)
         this._statusPopSig := ""
         this._RefreshStatusPop(true)
+    }
+
+    _FinishStatusExtensionFlight(id, *) {
+        if (this.HasOwnProp("_statusFlights") && this._statusFlights.Has(id))
+            this._statusFlights.Delete(id)
+        this._PushStatusCounters()
     }
 
     _RefreshStatusDownloads() {
@@ -692,7 +774,10 @@
         for index, job in jobs {
             canCancel := job.status == "queued" || job.status == "downloading"
             removeAction := canCancel ? "Cancel" : "Delete"
-            for action in ["Open", "Retry", removeAction]
+            actions := ["Open", removeAction]
+            if (!canCancel)
+                actions.Push("Retry")
+            for action in actions
                 this._Bind("StatusDl" action "_" index, "Click", this._StatusPopJob(job.id, action))
         }
     }
@@ -760,7 +845,7 @@
             . '<TextBlock Text="' detail '" TextWrapping="Wrap" Margin="0,3,0,6" Foreground="{DynamicResource TextSub}"/>'
             . '</StackPanel><StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">'
             . this._StatusIconButtonXaml("StatusDlOpen_" index, 0xE8B7, "打开目录")
-            . this._StatusIconButtonXaml("StatusDlRetry_" index, 0xE72C, "重试", canRetry)
+            . (canRetry ? this._StatusIconButtonXaml("StatusDlRetry_" index, 0xE72C, "重试") : "")
             . this._StatusIconButtonXaml("StatusDl" removeAction "_" index, canCancel ? 0xE711 : 0xE74D, canCancel ? "取消" : "删除", true, !canCancel)
             . '</StackPanel></Grid></StackPanel></Grid></Border>'
     }

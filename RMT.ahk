@@ -26,6 +26,7 @@ FeedbackDiagnostics.Init()
 XAMLHost.Prewarm()
 InitFilePath()              ;初始化文件路径.
 LoadCurMacroSetting()       ;加载当前宏配置
+RmtDataReportSession.Init() ;先消费内部重启标记，避免传给随后创建的 Worker
 HandleOpenArg()             ;处理打开软件的参数
 RegisterNativeComboWheelGuard()
 InitData()                  ;初始化软件数据，加载所有的宏指令
@@ -35,6 +36,7 @@ SetEditData()               ;缓存编辑器数据，设置下拉框变量，检
 ;放后面初始化，因为这初始化时间比较长
 ;注意：PluginInit 里会创建 WorkPool，随即拉起 Worker 进程。Worker 只读配置，所以必须排在 LoadCurMacroSetting之后
 PluginInit()
+ReportRMTStatus()           ;启动或首次开启在线功能上报，应用内重启与保存不重复
 MyTimingScheduler.Start()
 MyNetworkServer.Start()     ;§23 网络触发：启动 HTTP 监听（默认 127.0.0.1:16888，bind 失败仅告警不阻塞）
 InitVoiceEngine().Start()    ;启动语音触发监听（引擎 DLL 缺失时安全降级，不影响其余功能）

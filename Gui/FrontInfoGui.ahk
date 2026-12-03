@@ -245,7 +245,7 @@ class FrontInfoGui {
             .Foreground("{DynamicResource InputText}").VerticalContentAlignment("Center")
             .HorizontalScrollBarVisibility("Disabled").VerticalScrollBarVisibility("Disabled")
         if (idx == 2)
-            input.VerticalAlignment("Center")
+            input.VerticalAlignment("Center").IsReadOnly("True")
     }
 
     Init(winInfoCon) {

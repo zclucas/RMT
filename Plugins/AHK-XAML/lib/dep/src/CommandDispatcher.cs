@@ -708,6 +708,11 @@ public partial class AhkWpfEngine
         // 状态栏：采样、读数、明细与悬停/钉住都在引擎进程内完成（见 StatusBarHost.cs）。
         // AHK 只发三条：启停、下载/通知计数、运行中宏的标签 —— 都是它才知道的状态。
         // 停止不在这条协议里：窗口 Closed 时引擎自己收（此刻同步投递会和引擎互相等待）。
+        if (parts[0] == "Window" && parts[1] == "StatusExtensionFlight")
+        {
+            AnimateStatusExtensionFlight(parts.Length > 2 ? parts[2] : "");
+            return;
+        }
         if (parts[0] == "Window" && parts[1] == "StatusBarStart")
         {
             StartStatusBar();
@@ -734,9 +739,11 @@ public partial class AhkWpfEngine
 
         // MQUERY: batched targeted query — returns values for specific controls in one IPC call
         // Format: MQUERY|ctrl1,ctrl2,ctrl3  or  MQUERY|*  (all tracked)
-        if (parts[0] == "MQUERY" && parts.Length >= 2)
+        // MQUERY2|requestId|names echoes requestId so a late reply cannot satisfy a newer query.
+        if ((parts[0] == "MQUERY" && parts.Length >= 2) || (parts[0] == "MQUERY2" && parts.Length >= 3))
         {
-            string query = parts.Length >= 3 ? parts[1] + "|" + parts[2] : parts[1];
+            bool correlated = parts[0] == "MQUERY2";
+            string query = correlated ? parts[2] : (parts.Length >= 3 ? parts[1] + "|" + parts[2] : parts[1]);
             string stateData;
             if (query.Trim() == "*")
             {
@@ -767,7 +774,8 @@ public partial class AhkWpfEngine
                 stateData = values.ToString();
             }
             int count = stateData.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries).Length;
-            SendToAhk("MRESPONSE|" + winId + "|" + count + "\n" + stateData);
+            SendToAhk((correlated ? "MRESPONSE2|" + winId + "|" + parts[1] : "MRESPONSE|" + winId)
+                + "|" + count + "\n" + stateData);
             return;
         }
 

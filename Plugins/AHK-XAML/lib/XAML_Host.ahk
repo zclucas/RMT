@@ -120,8 +120,10 @@ class XAMLHost {
     static _instances := Map()
     static _msgHooked := false
     static daemonHwnd := 0
+    static daemonProcessHandle := 0
     static daemonReceiver := 0
     static instanceCounter := 0
+    static queryCounter := 0
     static _appDir := ""
     static CLR_Started := false
     static CLR_BridgeAssembly := ""
@@ -340,7 +342,7 @@ class XAMLHost {
         NumPut("UInt", buf.Size, cds, A_PtrSize)
         NumPut("Ptr", buf.Ptr, cds, A_PtrSize * 2)
 
-        DllCall("user32\SendMessageW", "Ptr", this.wpfHwnd, "UInt", 0x004A, "Ptr", 0, "Ptr", cds.Ptr)
+        XAMLHost.SendCopyData(this.wpfHwnd, cds)
         ; 注意：Opacity 由引擎 LWA_ALPHA 处理。禁止此处 WinHide/WinShow，否则会出现「白壳→隐藏→再显示」。
     }
 
@@ -419,7 +421,7 @@ class XAMLHost {
             NumPut("UInt", buf.Size, cds, A_PtrSize)
             NumPut("Ptr", buf.Ptr, cds, A_PtrSize * 2)
 
-            DllCall("user32\SendMessageW", "Ptr", this.wpfHwnd, "UInt", 0x004A, "Ptr", 0, "Ptr", cds.Ptr)
+            XAMLHost.SendCopyData(this.wpfHwnd, cds)
         }
     }
 
@@ -511,7 +513,7 @@ class XAMLHost {
         NumPut("Ptr", 0, cds, 0)
         NumPut("UInt", buf.Size, cds, A_PtrSize)
         NumPut("Ptr", buf.Ptr, cds, A_PtrSize * 2)
-        DllCall("user32\SendMessageW", "Ptr", this.wpfHwnd, "UInt", 0x004A, "Ptr", 0, "Ptr", cds.Ptr)
+        XAMLHost.SendCopyData(this.wpfHwnd, cds)
         return true
     }
 
@@ -611,6 +613,7 @@ class XAMLHost {
         this._asyncReady := false
         this._asyncLegacy := false
         this._asyncInFlight := 0
+        this._asyncQ := []
     }
 
     ; 异步投递一帧已拼装的多行指令。返回 false 表示通道不可用，调用方回退同步发送。
@@ -660,14 +663,15 @@ class XAMLHost {
     ; 所以这里串成「发一帧 → 等引擎回执 → 发下一帧」，期间新到的更新只入队。
     ; 同一轮里连着的多次 Update 会被合并成一帧（一次布局结算），比逐条同步快得多。
     ;
-    ; 超时兜底：回执 800ms 未到（引擎正忙 / 消息队列拥堵）就放弃等待继续发，
-    ; 否则一次丢包会把后续更新全卡住。
+    ; 回执迟到仅记录诊断；不覆盖尚未确认的共享槽，Query 会有限等待并报告失败。
     ; ---------------------------------------------------------------
     _AsyncEnqueue(text) {
         if (text == "")
             return true
         if (!this.HasOwnProp("_asyncQ"))
             this._asyncQ := []
+        if (this._asyncQ.Length >= 1024)
+            throw Error("界面更新积压，请稍后重试。", "XAMLHost._AsyncEnqueue")
         this._asyncQ.Push(text)
         this._AsyncPump()
         return true
@@ -703,9 +707,9 @@ class XAMLHost {
     _AsyncTimeout(seq) {
         if (!this._asyncInFlight || this._asyncInFlight != seq)
             return
-        ; 回执迟迟不来：当作已执行，继续发后续帧，避免队列永久卡死
-        this._asyncInFlight := 0
-        this._AsyncPump()
+        ; 共享槽仍可能未被读取，不能清除 inFlight 后覆盖它。
+        ; 保留这一帧等待迟到回执；显式查询由 FlushAsync 有限等待并报错。
+        XAMLHost.Diag("async acknowledgement delayed hwnd=" this.wpfHwnd " seq=" seq, "IPC")
     }
 
     ; 引擎回执（Window|AsyncAck|<seq>）
@@ -736,6 +740,19 @@ class XAMLHost {
                 this._AsyncPump()
             Sleep(2)
         }
+        throw Error("界面更新尚未完成，请稍后重试。", "XAMLHost.FlushAsync")
+    }
+
+    ; 所有同步控件消息共用超时保护。失败不能当作空值/成功，否则保存会覆盖原值。
+    static SendCopyData(hwnd, cds, timeoutMs := 2000) {
+        result := 0
+        ok := DllCall("user32\SendMessageTimeoutW", "Ptr", hwnd, "UInt", 0x004A
+            , "Ptr", 0, "Ptr", cds.Ptr, "UInt", 0x22, "UInt", timeoutMs, "UPtr*", &result, "Ptr")
+        if (!ok) {
+            XAMLHost.Diag("COPYDATA timeout/exit hwnd=" hwnd, "IPC")
+            throw Error("界面暂时无响应，请稍后重试。", "XAMLHost.SendCopyData")
+        }
+        return result
     }
 
     ; 同步投递一帧（异步通道不可用时的兜底，也是 asyncUpdate 关闭时的原路径）
@@ -750,7 +767,7 @@ class XAMLHost {
         NumPut("Ptr", 0, cds, 0)
         NumPut("UInt", buf.Size, cds, A_PtrSize)
         NumPut("Ptr", buf.Ptr, cds, A_PtrSize * 2)
-        DllCall("user32\SendMessageW", "Ptr", this.wpfHwnd, "UInt", 0x004A, "Ptr", 0, "Ptr", cds.Ptr)
+        XAMLHost.SendCopyData(this.wpfHwnd, cds)
         return true
     }
 
@@ -812,7 +829,15 @@ class XAMLHost {
 
     ; 引擎 HWND 是否仍有效（进程崩溃/被杀后需清零以便重启）
     static IsDaemonAlive() {
-        return XAMLHost.daemonHwnd && DllCall("user32\IsWindow", "Ptr", XAMLHost.daemonHwnd, "Int")
+        if (!XAMLHost.daemonHwnd || !DllCall("user32\IsWindow", "Ptr", XAMLHost.daemonHwnd, "Int"))
+            return false
+        process := XAMLHost.daemonProcessHandle
+        if (!process)
+            return true
+        pid := 0
+        DllCall("user32\GetWindowThreadProcessId", "Ptr", XAMLHost.daemonHwnd, "UInt*", &pid)
+        return DllCall("kernel32\WaitForSingleObject", "Ptr", process, "UInt", 0, "UInt") == 0x102
+            && pid == DllCall("kernel32\GetProcessId", "Ptr", process, "UInt")
     }
 
     ; 窗口消息泵是否仍响应（卡死但 HWND 仍在时 IsWindow 为真，需用超时探测）
@@ -1691,7 +1716,13 @@ class XAMLHost {
         XAMLHost.daemonHwnd := 0
         ; 重置健康检查时间窗，避免新 daemon 被判定为刚探测过
         XAMLHost._daemonHealthyTick := 0
-        if (hwnd) {
+        process := XAMLHost.daemonProcessHandle
+        XAMLHost.daemonProcessHandle := 0
+        if (process) {
+            if (!XAMLHost.IsInProcessDaemon())
+                DllCall("kernel32\TerminateProcess", "Ptr", process, "UInt", 0)
+            DllCall("kernel32\CloseHandle", "Ptr", process)
+        } else if (hwnd) {
             try {
                 pid := 0
                 DllCall("user32\GetWindowThreadProcessId", "Ptr", hwnd, "UInt*", &pid)
@@ -1700,17 +1731,7 @@ class XAMLHost {
                     ProcessClose(pid)
             }
         }
-        ; 进程内模式没有独立 ahk-xaml 进程
-        if (XAMLHost.IsInProcessDaemon())
-            return
-        try {
-            loop 10 {
-                if !ProcessExist("ahk-xaml.dll")
-                    break
-                ProcessClose("ahk-xaml.dll")
-                Sleep(50)
-            }
-        }
+        ; 不按文件名清理：其他 RMT 实例或测试可能使用同名引擎。
     }
 
     ; 上次确认 daemon 健康的时刻。WM_NULL 探测为同步 ping：daemon 渲染时该消息
@@ -1721,11 +1742,17 @@ class XAMLHost {
     static EnsureDaemonHealthy() {
         if (!XAMLHost.daemonHwnd)
             return
-        if (XAMLHost._daemonHealthyTick && A_TickCount - XAMLHost._daemonHealthyTick < 2000)
-            return
         alive := XAMLHost.IsDaemonAlive()
+        ; HWND 的存活检查不能缓存，否则引擎刚退出时会把新建窗发给旧句柄。
+        if (alive && XAMLHost._daemonHealthyTick && A_TickCount - XAMLHost._daemonHealthyTick < 2000)
+            return
         resp := alive ? XAMLHost.IsDaemonResponsive(500) : false
         if (!alive || !resp) {
+            ; 暂时繁忙不等于崩溃。杀掉共享引擎会丢失所有窗口中的未保存内容。
+            if (alive) {
+                XAMLHost.Diag("EnsureDaemonHealthy busy; preserved", "IPC")
+                throw Error("界面暂时繁忙，请稍后重试。", "XAMLHost.EnsureDaemonHealthy")
+            }
             XAMLHost.Diag(Format("EnsureDaemonHealthy BAD alive={} resp={} -> Kill", alive, resp))
             XAMLHost.KillDaemon()
             XAMLHost._daemonHealthyTick := 0
@@ -1821,7 +1848,7 @@ class XAMLHost {
 
         if (A_IsCompiled) {
             targetExe := A_ScriptDir "\Plugins\AHK-XAML\lib\dep\" baseDllName
-        } else if (!A_IsCompiled) {
+        } else if (!A_IsCompiled && exePath == "") {
             buildLoc := IsSet(XAML_ENGINE_BUILD_LOCATION) ? XAML_ENGINE_BUILD_LOCATION : "temp"
             if (exePath == "") {
                 if (buildLoc == "lib/dep") {
@@ -1871,12 +1898,15 @@ class XAMLHost {
         ; 同一个引擎不要连拉两次：daemon 从进程创建到发布 hwnd 要两三百毫秒，
         ; 这段时间里 Prewarm 会被再调一次（脚本启动时一次、Show 里 _EnsureDaemon 又一次），
         ; 结果同时起两个 WPF 进程——两个冷启动互相抢 CPU，首帧明显变慢，还多留一个常驻进程。
-        ; 只在「确实还有引擎进程活着」时才跳过：进程已死（崩溃/被超时逻辑杀掉）照常重拉。
-        static lastSpawnTick := 0
-        if (lastSpawnTick && A_TickCount - lastSpawnTick < 8000 && ProcessExist(baseDllName))
-            return
-        lastSpawnTick := A_TickCount
-        XAMLHost.RunProcess(targetExe, '--daemon "' ProcessExist() '" "' String(XAMLHost.daemonReceiver.Hwnd) '"' logArg, "", true)
+        ; 只检查本实例持有的进程句柄，其他同名引擎不能阻止本实例启动。
+        process := XAMLHost.daemonProcessHandle
+        if (process) {
+            if (DllCall("kernel32\WaitForSingleObject", "Ptr", process, "UInt", 0, "UInt") == 0x102)
+                return
+            DllCall("kernel32\CloseHandle", "Ptr", process)
+            XAMLHost.daemonProcessHandle := 0
+        }
+        XAMLHost.daemonProcessHandle := XAMLHost.RunProcess(targetExe, '--daemon "' ProcessExist() '" "' String(XAMLHost.daemonReceiver.Hwnd) '"' logArg, "", true)
     }
 
     static RunProcess(exePath, args, workingDir := "", hide := true) {
@@ -1907,9 +1937,9 @@ class XAMLHost {
             return false
         hProcess := NumGet(pi, 0, "Ptr")
         hThread := NumGet(pi, A_PtrSize, "Ptr")
-        DllCall("kernel32\CloseHandle", "Ptr", hProcess)
         DllCall("kernel32\CloseHandle", "Ptr", hThread)
-        return true
+        ; 调用方持有进程句柄：用于预热去重、确认退出及只清理本实例的引擎。
+        return hProcess
     }
 
     static RunProcessWait(exePath, args, workingDir := "", hide := true) {
@@ -2679,7 +2709,7 @@ class XAMLHost {
 
         if (A_IsCompiled) {
             targetExe := A_ScriptDir "\Plugins\AHK-XAML\lib\dep\" baseDllName
-        } else if (!A_IsCompiled) {
+        } else if (!A_IsCompiled && this.exePath == "") {
             srcDir := libDir "\dep\src"
             ; 取 src 下最新的 .cs 修改时间作为"源码是否更新"的基准（拆分后为多文件）
             newestSrcTime := "00000000000000"
@@ -2702,18 +2732,12 @@ class XAMLHost {
                 targetExe := A_WorkingDir "\Cache\AhkWpf\" baseDllName
             }
 
-            ; 先重编译（必要时杀掉任意 ahk-xaml），再校验 daemon 路径，避免误连桌面 Release 旧引擎
+            ; 只结束本实例的引擎；其他实例占用编译目标时应报告失败，不能按名称结束进程。
             if (forceCompile && DirExist(srcDir)) {
                 compileTarget := (buildLoc == "temp") ? targetExe : sharedExe
                 needCompile := !FileExist(compileTarget) || Max(newestSrcTime, configTime, componentsTime) > FileGetTime(compileTarget)
                 if (needCompile) {
                     XAMLHost.KillDaemon()
-                    try {
-                        while ProcessExist(baseDllName) {
-                            ProcessClose(baseDllName)
-                            Sleep(50)
-                        }
-                    }
                     try FileDelete(compileTarget)
                     if !XAMLHost.CompileEngine(libDir, compileTarget)
                         return ""
@@ -2854,6 +2878,8 @@ class XAMLHost {
             Sleep(50)
         if (this.wpfHwnd)
             return
+        if (XAMLHost.IsDaemonAlive())
+            throw Error("界面创建尚未完成，请稍后重试。", "XAMLHost._SendToEngine")
         XAMLHost.Diag(Format("SendToEngine TIMEOUT cost={}ms head=[{}] -> Kill+retry", A_TickCount - t0, head))
         XAMLHost.KillDaemon()
         this._EnsureDaemon()
@@ -3108,7 +3134,7 @@ class XAMLHost {
         }
         if (!IsSet(XAML_ENABLE_LOGGING) || XAML_ENABLE_LOGGING)
             try FileAppend("OnCopyData: " payload "`n", XAMLHost.GetLogDir() "\AhkTrace.log", "UTF-8")
-        if (!InStr(payload, "EVENT|") && !InStr(payload, "DAEMON|") && !InStr(payload, "MRESPONSE|"))
+        if (!InStr(payload, "EVENT|") && !InStr(payload, "DAEMON|") && !InStr(payload, "MRESPONSE|") && !InStr(payload, "MRESPONSE2|"))
             return 0
 
         lines := StrSplit(payload, "`n", "`r")
@@ -3120,11 +3146,16 @@ class XAMLHost {
         }
 
         ; Handle MQUERY responses (targeted query results)
-        if (parts[1] == "MRESPONSE") {
+        if (parts[1] == "MRESPONSE" || parts[1] == "MRESPONSE2") {
             winId := parts[2]
             if !XAMLHost._instances.Has(winId)
                 return 0
             inst := XAMLHost._instances[winId]
+            ; 只接受本轮查询；超时后的迟到回包不能污染下一次读数。
+            if (parts[1] != "MRESPONSE2" || parts.Length < 4
+                || !inst.HasOwnProp("_queryId") || parts[3] != String(inst._queryId)
+                || !inst.HasOwnProp("_queryWaiting") || !inst._queryWaiting)
+                return 1
             ; Parse length-prefixed state lines from lines[2..n]
             resultMap := Map()
             Loop lines.Length {
@@ -3243,7 +3274,7 @@ class XAMLHost {
             NumPut("UInt", buf.Size, cds, A_PtrSize)
             NumPut("Ptr", buf.Ptr, cds, A_PtrSize * 2)
 
-            DllCall("user32\SendMessageW", "Ptr", targetHwnd, "UInt", 0x004A, "Ptr", 0, "Ptr", cds.Ptr)
+            XAMLHost.SendCopyData(targetHwnd, cds)
             payload := ""
             buf := ""
             return 1
@@ -3251,6 +3282,7 @@ class XAMLHost {
 
         if (ctrlName == "Window" && eventName == "LoadedHwnd") {
             instance.wpfHwnd := Integer(parts[5])
+            instance._loadedOnce := true
             ; 句柄回来之前就请求过关窗（窗口刚建就被点掉）：这里补发一次
             if (instance.HasOwnProp("_pendingClose") && instance._pendingClose) {
                 instance._pendingClose := false
@@ -3474,8 +3506,13 @@ class XAMLHost {
     Query(names*) {
         if (names.Length == 0)
             return Map()
-        if (!this.wpfHwnd)
+        if (!this.wpfHwnd) {
+            if (this.HasOwnProp("_loadedOnce") && this._loadedOnce)
+                throw Error("界面已关闭，无法读取控件值。", "XAMLHost.Query")
             return this._QueryQueued(names*)
+        }
+        if (this.HasOwnProp("_queryWaiting") && this._queryWaiting)
+            throw Error("界面查询正在进行，请稍后重试。", "XAMLHost.Query")
         this._FlushEditorRefresh(names*)
         ; 异步更新可能还在队列里：先发完再查，否则读到的是改动前的旧值
         this.FlushAsync()
@@ -3487,7 +3524,8 @@ class XAMLHost {
         csv := RTrim(csv, ",")
 
         ; Send MQUERY to the WPF engine
-        payload := "MQUERY|" csv
+        this._queryId := ++XAMLHost.queryCounter
+        payload := "MQUERY2|" this._queryId "|" csv
         buf := Buffer(StrPut(payload, "UTF-8"))
         StrPut(payload, buf, "UTF-8")
         cds := Buffer(A_PtrSize * 3)
@@ -3497,16 +3535,18 @@ class XAMLHost {
 
         this._queryResult := Map()
         this._queryWaiting := true
-        DllCall("user32\SendMessageW", "Ptr", this.wpfHwnd, "UInt", 0x004A, "Ptr", 0, "Ptr", cds.Ptr)
-
-        ; Wait for MRESPONSE (arrives via OnCopyData during message pump)
-        startTick := A_TickCount
-        while (this._queryWaiting && A_TickCount - startTick < 500)
-            Sleep(1)
-
-        result := this._queryResult
-        this._queryResult := ""
-        this._queryWaiting := false
+        try {
+            XAMLHost.SendCopyData(this.wpfHwnd, cds)
+            startTick := A_TickCount
+            while (this._queryWaiting && A_TickCount - startTick < 500)
+                Sleep(1)
+            if (this._queryWaiting)
+                throw Error("界面查询未返回，请稍后重试。", "XAMLHost.Query")
+            result := this._queryResult
+        } finally {
+            this._queryResult := ""
+            this._queryWaiting := false
+        }
 
         ; Single query returns a plain string; multi returns Map
         if (names.Length == 1 && names[1] != "*")

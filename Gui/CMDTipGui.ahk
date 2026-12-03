@@ -28,7 +28,6 @@ class CMDTipGui {
         this.Data := ""
         this.isLoadParams := false
         this.ShowCount := 0
-        this._wheelCb := ""
         this._textLen := 0
         this._viewPos := 0
         this._contentText := ""
@@ -198,12 +197,6 @@ class CMDTipGui {
         if (CMDStr != "")
             this.AddCMD(CMDStr, pinned)
 
-        if (!this._wheelCb) {
-            this._wheelCb := ObjBindMethod(this, "_OnWheel")
-            WinHotkey.SubscribeMouse("WheelUp", this._wheelCb)
-            WinHotkey.SubscribeMouse("WheelDown", this._wheelCb)
-        }
-
         ; §7 启动按键轮询（常驻定时器，窗口不可见时自动跳过）
         this._StartKeyPolling()
     }
@@ -328,6 +321,12 @@ class CMDTipGui {
         return Format("#{:02X}{}", this.BgAlpha, rgb6)
     }
 
+    _KeyBrush(rgb) {
+        r := Integer("0x" SubStr(rgb, 1, 2)), g := Integer("0x" SubStr(rgb, 3, 2)), b := Integer("0x" SubStr(rgb, 5, 2))
+        offset := (r * 299 + g * 587 + b * 114) / 1000 >= 128 ? -40 : 40
+        return this._BgBrush(Format("{:02X}{:02X}{:02X}", Max(0, Min(255, r + offset)), Max(0, Min(255, g + offset)), Max(0, Min(255, b + offset))))
+    }
+
     ; 显示文本与原始文本一致：不插入零宽空格，不做改写。
     ; （早期为配合 TextWrapping="Wrap" 在字符间插入 ZWSP；改为 NoWrap 后不再需要，
     ;  且会污染复制文本并增加一次全文正则开销。）
@@ -360,7 +359,7 @@ class CMDTipGui {
         savedText := this._contentText
         savedCount := this.ShowCount
         wasVisible := this._IsVisible()
-        this._DestroyUi(false)
+        this._DestroyUi()
         if (!wasVisible)
             return
 
@@ -400,8 +399,8 @@ class CMDTipGui {
             .Background("Transparent").BorderThickness("0").CornerRadius("0")
         grid := main.Add("Grid")
         grid.Rows(titleHeight, "*", this.ShowKeys ? "42" : "0")
-        ; 内容与按键区域共用一层背景，避免半透明画刷叠加变得更不透明。
-        grid.Add("Border").Name("MonitorBody").Grid_Row(1).Grid_RowSpan(2).Background(bg)
+        ; 内容默认穿透；按键使用独立键帽底色与边框。
+        grid.Add("Border").Name("MonitorBody").Tag("RmtContentPassThrough").Grid_Row(1).Grid_RowSpan(2).Background(bg).IsHitTestVisible("False")
         chrome := XAMLHost.AddTitleBarChrome(grid, GetLang("宏监视器"))
         collapseBtn := chrome.Btns.Add("Button").Name("BtnCollapseMonitor")
             .Style("{StaticResource TitleBarChromeButton}").WindowChrome_IsHitTestVisibleInChrome("True")
@@ -413,14 +412,15 @@ class CMDTipGui {
         XAMLHost.AddTitleCloseBtn(chrome.Btns, "BtnCloseMonitor", titleHeight)
         ; 置顶输出与流水共用内容行，通过 ZIndex 覆盖，不预留独立行。
         pinned := grid.Add("Border").Name("PinnedOutputPanel").Grid_Row(1).Panel_ZIndex(10)
-            .VerticalAlignment("Top").Visibility("Collapsed")
+            .VerticalAlignment("Top").Visibility("Collapsed").IsHitTestVisible("False")
             .Margin("4,2,4,2").MaxHeight(60).Padding("2,1")
             .Background("{DynamicResource TitleBarColor}").BorderBrush("{DynamicResource Accent}")
             .BorderThickness("2,0,0,0").CornerRadius(3)
         pinned.Add("TextBox").Name("PinnedOutputText").Style("{StaticResource RmtMultiLineTextBox}")
             .IsReadOnly("True").AcceptsReturn("True").TextWrapping("Wrap").BorderThickness(0).Padding("0").MinHeight(0)
             .Background("Transparent").Foreground("{DynamicResource TitleBarForeground}").FontSize(fs).FontWeight("SemiBold")
-            .ScrollViewer_VerticalScrollBarVisibility("Auto").ScrollViewer_HorizontalScrollBarVisibility("Disabled")
+            .ScrollViewer_VerticalScrollBarVisibility("Hidden").ScrollViewer_HorizontalScrollBarVisibility("Disabled")
+            .IsHitTestVisible("False").Focusable("False").Cursor("Arrow")
         grid.Add("TextBox").Name("ContentCon").Grid_Row(1)
             .Text("")
             .IsReadOnly("True")
@@ -439,26 +439,34 @@ class CMDTipGui {
             .FontSize(fs)
             .FontFamily(MainSoftData.FontType)
             .Padding("6,4")
-            .VerticalScrollBarVisibility("Auto")
-            .HorizontalScrollBarVisibility("Auto")
+            .VerticalScrollBarVisibility("Hidden")
+            .HorizontalScrollBarVisibility("Hidden")
             .IsTabStop("False")
             .Focusable("False")
-            .IsHitTestVisible("True")
+            .IsHitTestVisible("False").Cursor("Arrow")
             .CaretBrush("Transparent")
 
-        ; §7 当前按下按键展示区：固定 8 个槽位按钮（32×32，长键名宽度随内容自适应不截断），
+        ; §7 当前按下按键展示区：固定 8 个键帽，长键名宽度自适应不截断。
         ; 只显示当前按下的按键，按键槽本身不参与交互。
-        keysRow := grid.Add("WrapPanel").Name("KeysPanel").Grid_Row(2)
-            .Visibility(this.ShowKeys ? "Visible" : "Collapsed")
-            .Orientation("Horizontal").VerticalAlignment("Center").Margin("6,2")
+        keyFrame := grid.Add("Border").Name("KeysFrame").Grid_Row(2).Margin("6,2")
+            .HorizontalAlignment("Left").VerticalAlignment("Center").Padding("3,1")
+            .BorderThickness(0).CornerRadius(4)
+            .Visibility("Collapsed").IsHitTestVisible("False")
+        keyFrame.InjectResources('<Style x:Key="RmtMonitorKey" TargetType="Button">'
+            . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
+            . '<Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3" Padding="{TemplateBinding Padding}">'
+            . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>'
+            . '</Border></ControlTemplate></Setter.Value></Setter></Style>')
+        keysRow := keyFrame.Add("WrapPanel").Name("KeysPanel")
+            .Orientation("Horizontal").VerticalAlignment("Center")
         loop this._keySlots {
-            keysRow.Add("Button").Name("KeyBtn_" (A_Index - 1))
-                .MinWidth(32).Height(32).Margin("2,0,0,0").Padding("6,0")
+            keysRow.Add("Button").Name("KeyBtn_" (A_Index - 1)).Style("{StaticResource RmtMonitorKey}")
+                .MinWidth(32).Height(30).Margin("2,0").Padding("6,0")
                 .Content("").Visibility("Collapsed")
                 .VerticalContentAlignment("Center").HorizontalContentAlignment("Center")
                 .FontSize("11").Foreground(fg)
-                .Background("Transparent").BorderThickness("1")
-                .BorderBrush("#44FFFFFF").Cursor("Arrow").IsHitTestVisible("False").Focusable("False")
+                .Background(this._KeyBrush(this.BGColor)).BorderThickness("1")
+                .BorderBrush("#88" SubStr(fg, 2)).Cursor("Arrow").IsHitTestVisible("False").Focusable("False")
         }
 
         ; 配置为物理像素；XAML Left/Top/Width/Height 使用 DIP
@@ -548,7 +556,7 @@ class CMDTipGui {
         try SetTimer(ObjBindMethod(this, "_AfterWindowReady", version), -1)
     }
 
-    ; 本地窗口样式（非 XAML）：保留鼠标操作、不激活、工具窗口、置顶。
+    ; 本地窗口样式：不激活、工具窗口、置顶；标题和边缘保留操作。
     ; 幂等：已符合目标值时不做修改。
     _ApplyNativeStyles() {
         hwnd := (IsObject(this.ui) && this.ui.HasProp("wpfHwnd")) ? this.ui.wpfHwnd : 0
@@ -559,8 +567,8 @@ class CMDTipGui {
         ; WS_EX_TOPMOST 0x8：XAML 里写了 Topmost="True"，引擎建窗时通常已经设过
         if (!(ex & 0x8))
             try WinSetAlwaysOnTop(1, "ahk_id " hwnd)
-        ; 清除 WS_EX_TRANSPARENT，标题栏和滚动区域需要响应鼠标。
-        want := (ex & ~0x20) | 0x80 | 0x08000000
+        ; 内容穿透由引擎按指针位置切换；此处保留其 WS_EX_TRANSPARENT 状态。
+        want := ex | 0x80 | 0x08000000
         if (ex != want)
             try DllCall("user32\SetWindowLongW", "Ptr", hwnd, "Int", -20, "UInt", want, "UInt")
     }
@@ -627,6 +635,11 @@ class CMDTipGui {
         try this.ui.Update("ContentCon", "FontSize", String(this.FontSize))
         try this.ui.Update("PinnedOutputText", "Foreground", MainSoftData.UIPanelTitleText)
         try this.ui.Update("PinnedOutputText", "FontSize", String(this.FontSize))
+        loop this._keySlots {
+            try this.ui.Update("KeyBtn_" (A_Index - 1), "Background", this._KeyBrush(rgb))
+            try this.ui.Update("KeyBtn_" (A_Index - 1), "Foreground", this.FontColor)
+            try this.ui.Update("KeyBtn_" (A_Index - 1), "BorderBrush", "#88" SubStr(this.FontColor, 2))
+        }
     }
 
     ; 仅设置位置与尺寸等 XAML 属性（在 _AfterWindowReady 中由 collect 包裹，一次异步投递）。
@@ -646,7 +659,7 @@ class CMDTipGui {
             return
         if (!this._exiting && !MainSoftData.MacroMonitorCollapsed)
             SetMacroMonitorEnabled(false)
-        this._DestroyUi(true)
+        this._DestroyUi()
     }
 
     CloseMonitor() {
@@ -672,7 +685,7 @@ class CMDTipGui {
         }
     }
 
-    _DestroyUi(clearWheel) {
+    _DestroyUi() {
         oldUi := this.ui
         this._displayRequested := false
         this._buildVersion += 1
@@ -684,11 +697,6 @@ class CMDTipGui {
         this.Gui := ""
         this._windowOK := false
         this._buildScheduled := false
-        if (clearWheel && this._wheelCb) {
-            try WinHotkey.UnsubscribeMouse("WheelUp", this._wheelCb)
-            try WinHotkey.UnsubscribeMouse("WheelDown", this._wheelCb)
-            this._wheelCb := ""
-        }
         if (this._keyTimer) {
             SetTimer(this._keyTimer, 0)
             this._keyTimer := ""
@@ -740,7 +748,7 @@ class CMDTipGui {
     _SetKeyButtons(keys) {
         if (this.closed || !IsObject(this.ui))
             return
-        batch := []
+        batch := [{ControlName: "KeysFrame", PropertyName: "Visibility", Value: this.ShowKeys && keys.Length ? "Visible" : "Collapsed"}]
         loop this._keySlots {
             i := A_Index - 1
             if (i < keys.Length) {
@@ -912,11 +920,6 @@ class CMDTipGui {
         if (IsObject(this.ui))
             try this.ui.Update("ContentCon", "Text", "")
 
-        if (this._wheelCb) {
-            try WinHotkey.UnsubscribeMouse("WheelUp", this._wheelCb)
-            try WinHotkey.UnsubscribeMouse("WheelDown", this._wheelCb)
-            this._wheelCb := ""
-        }
     }
 
     _HideWindowOnly() {
@@ -970,10 +973,6 @@ class CMDTipGui {
         return false
     }
 
-    _OnWheel(key, *) {
-        this.OnScrollWheel(key)
-    }
-
     OnToggleMacroWorkState() {
         if (this.closed || !IsObject(this.ui))
             return
@@ -982,28 +981,4 @@ class CMDTipGui {
         this._ApplyContentColors()
     }
 
-    OnScrollWheel(key) {
-        if (this.closed || !IsObject(this.ui))
-            return
-        if (!this._IsVisible())
-            return
-
-        ; 穿透窗口收不到原生滚轮，靠全局热键：指针在指令显示区域内时滚动内容
-        CoordMode("Mouse", "Screen")
-        MouseGetPos &mouseX, &mouseY
-        isOnWin := mouseX >= this.PosX && mouseY >= this.PosY
-        isOnWin := isOnWin && mouseX <= this.PosX + this.Width && mouseY <= this.PosY + this.Height
-        if (!isOnWin)
-            return
-
-        isDown := InStr(key, "Down", "Off") ? true : false
-        ; 每次滚轮约 3 行，带动右侧滚动条
-        loop 3 {
-            if (isDown) {
-                try this.ui.Update("ContentCon", "LineDown", "")
-            } else {
-                try this.ui.Update("ContentCon", "LineUp", "")
-            }
-        }
-    }
 }

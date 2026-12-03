@@ -382,7 +382,7 @@ RuntimeOfflinePrompt(name := "") {
         . "原因：Windows 7 默认未启用 TLS 1.2，根证书库也缺少 GitHub 与 CDN 使用的根证书，"
         . "系统自带的下载组件又不支持忽略证书错误。`n`n"
         . "请在任意一台能上网的电脑下载离线运行环境包（" RuntimeOfflineBundleName() "）：`n"
-        . url "`n备用下载地址：`n" RmtDownloadDirectUrl(url) "`n`n"
+        . url "`nGitHub 下载地址：`n" RmtDownloadDirectUrl(url) "`n`n"
         . "拷到本机解压，双击解压出来的 InstallRuntime.bat，它会按依赖顺序装齐全部组件，"
         . "中途需要重启就重启后把脚本再跑一次。装完再启动 RMT 即可。"
     if (name != "")
@@ -416,11 +416,13 @@ RuntimePrepareAsset(name, hint, expectSize := 0) {
         try FileDelete(path)
     }
 
+    url := RmtDownloadSource.Choose(hint, "RMT 运行环境", RmtAssetsBaseUrl("Patch") name, 0, true)
+    if (url == "")
+        return ""
     pg := NativeProgress("RMT 运行环境", hint)
     pg.Show()
     result := ""
     try {
-        url := RmtAssetsBaseUrl("Patch") name
         result := DownloadResourceWithRetry(url, path, 3600, pg)
     } finally pg.Close()
 
@@ -449,8 +451,6 @@ class NativeProgress {
         this.txt := g.Add("Text", "w400", text)
         this.bar := g.Add("Progress", "w400 h14 Range0-100", 0)
         this.sub := g.Add("Text", "w400 cGray", "已用时 0 秒")
-        this.alternativeLabel := g.AddText("w400 Hidden", "备用下载地址")
-        this.alternativeUrl := g.AddEdit("w400 r3 ReadOnly -VScroll Hidden")
         g.OnEvent("Close", (*) => this.Cancelled := true)
         g.Show("AutoSize Center")
         this.gui := g
@@ -468,16 +468,6 @@ class NativeProgress {
             this.txt.Value := msg
             this.bar.Value := Round(pct)
         }
-    }
-
-    SetDownloadAlternative(url, label := "备用下载地址") {
-        if (this.alternativeUrl.Value == url)
-            return
-        this.alternativeLabel.Value := label
-        this.alternativeUrl.Value := url
-        this.alternativeLabel.Visible := url != ""
-        this.alternativeUrl.Visible := url != ""
-        this.gui.Show("AutoSize NA")
     }
 
     Tick() {
@@ -554,8 +544,8 @@ SelfCheckMissingFiles() {
         detailStr .= "可选文件 (" missingOptional ")"
     tipMsg := "检测到 " totalMissing " 个资源文件缺失`n" detailStr "`n`n" fileListStr "`n版本：" tag "`n点击【取消】跳过下载，部分功能可能不可用。"
 
-    result := RmtDialog.Choose(tipMsg, GetLang("RMT 资源自检"), [GetLang("下载"), GetLang("取消")])
-    if (result != 1) {
+    sourceUrl := RmtDownloadSource.Choose(tipMsg, GetLang("RMT 资源自检"), baseUrl "Lang.zip")
+    if (sourceUrl == "") {
         if (missingCritical > 0) {
             criticalNames := ""
             for file in allMissing {
@@ -573,7 +563,8 @@ SelfCheckMissingFiles() {
     try {
         for url, download in downloads {
             pg.Report("正在下载：" download.name, 100 * (A_Index - 1) / downloads.Count)
-            result := DownloadRmtAssetBundle(url, download.files, pg)
+            selectedUrl := RmtDownloadSourceName(sourceUrl) == "GitHub" ? RmtDownloadDirectUrl(url) : url
+            result := DownloadRmtAssetBundle(selectedUrl, download.files, pg)
             if (result == "cancel") {
                 cancelled := true
                 break
@@ -618,9 +609,6 @@ DownloadResourceWithRetry(url, savePath, timeoutSec, pg) {
         if (timeoutSec > 120)
             timeoutSec := 120
     }
-    alternative := RmtDownloadDirectUrl(url)
-    if (alternative != "")
-        maxRetry := Max(maxRetry, 2)
     Loop maxRetry {
         if (pg.Cancelled)
             return "cancel"
@@ -628,7 +616,7 @@ DownloadResourceWithRetry(url, savePath, timeoutSec, pg) {
         if (A_Index > 1)
             pg.Report(Format("重试 ({}/{})...", A_Index - 1, maxRetry - 1), pg.percent)
 
-        result := DownloadResourceOnce(A_Index > 1 && alternative != "" ? alternative : url, savePath, timeoutSec, pg)
+        result := DownloadResourceOnce(url, savePath, timeoutSec, pg)
         if (result == "ok")
             return "ok"
         if (result == "cancel")
@@ -645,9 +633,6 @@ DownloadResourceWithRetry(url, savePath, timeoutSec, pg) {
 DownloadResourceOnce(url, savePath, timeoutSec, pg) {
     headers := savePath ".headers"
     pid := 0
-    total := 0
-    started := A_TickCount
-    label := GetLang("备用下载地址")
     sample := SampleDownload
     try {
         cmd := RmtAssetDownloadCommand(url, savePath, headers, timeoutSec)
@@ -663,8 +648,6 @@ DownloadResourceOnce(url, savePath, timeoutSec, pg) {
         return "fail"
     } finally {
         SetTimer(sample, 0)
-        if (HasMethod(pg, "SetDownloadAlternative"))
-            pg.SetDownloadAlternative("")
         try FileDelete(savePath ".progress")
         try FileDelete(savePath ".volume")
         try FileDelete(headers)
@@ -676,12 +659,7 @@ DownloadResourceOnce(url, savePath, timeoutSec, pg) {
                 try ProcessClose(pid)
             return
         }
-        if (!total)
-            total := RmtDownloadContentLength(headers)
-        received := 0
-        try received := RmtDownloadReceivedBytes(savePath)
-        if (HasMethod(pg, "SetDownloadAlternative"))
-            pg.SetDownloadAlternative(RmtDownloadAlternative(url, received, total, A_TickCount - started), label)
+
     }
 }
 
@@ -796,7 +774,7 @@ VcRuntimeEnsureInstalled(ask := true) {
 }
 
 ; 下载官方 vc_redist 并静默安装。需要管理员：用户拒绝 UAC 会被 catch 掉。
-; 由版本清单锁定 Patch 内容，备用站也必须通过同一哈希校验。
+; 由版本清单锁定 Patch 内容，各来源都必须通过同一哈希校验。
 VcRuntimeRedistUrls() {
     arch := VcRuntimeArchDir()
     return [RmtAssetsBaseUrl("Patch") "VC_redist." arch ".exe"]
@@ -816,16 +794,14 @@ VcRuntimeInstallRedist() {
             RuntimeOfflinePrompt("VC_redist." arch ".exe")
             return false
         } else {
-            result := ""
-            for url in VcRuntimeRedistUrls() {
-                pg := RmtProgress("RMT 运行库修复", "正在下载官方 VC++ 运行库…", XamlWin.ActiveOwner(), "取消下载")
-                pg.Show()
-                try {
-                    result := DownloadResourceWithRetry(url, exePath, 600, pg)
-                } finally pg.Close()
-                if (result = "ok" || result = "cancel")
-                    break
-            }
+            url := RmtDownloadSource.Choose("请选择 VC++ 运行库的下载源。", "RMT 运行库修复", VcRuntimeRedistUrls()[1])
+            if (url == "")
+                return false
+            pg := RmtProgress("RMT 运行库修复", "正在下载官方 VC++ 运行库…", XamlWin.ActiveOwner(), "取消下载")
+            pg.Show()
+            try {
+                result := DownloadResourceWithRetry(url, exePath, 600, pg)
+            } finally pg.Close()
             if (result != "ok")
                 return false
         }
@@ -951,12 +927,15 @@ DirectXInstallFromRedist() {
         if (offline != "") {
             FileCopy(offline, redist, true)
         } else {
-            ; 约 95 MB，超时给足；DownloadResourceWithRetry 自带 3 次重试
+            url := RmtDownloadSource.Choose("请选择 DirectX 运行库的下载源。", "RMT 手柄组件修复", DirectXAssetUrl())
+            if (url == "")
+                return false
+            ; 约 95 MB，同一来源最多重试 3 次。
             pg := RmtProgress("RMT 手柄组件修复", "正在下载官方 DirectX 运行库…", XamlWin.ActiveOwner(), "取消下载")
             pg.Show()
             result := ""
             try {
-                result := DownloadResourceWithRetry(DirectXAssetUrl(), redist, 1800, pg)
+                result := DownloadResourceWithRetry(url, redist, 1800, pg)
             } finally pg.Close()
             if (result != "ok")
                 return false
@@ -1117,10 +1096,13 @@ IconFontStartupCheck() {
         }
         ; Win7 也尝试在线修复；原生进度窗不依赖 XAML，允许取消。
         ; 下载到临时文件，验证注册成功后才替换缓存，避免复用半成品。
+        url := RmtDownloadSource.Choose("图标字体缺失，请选择下载源。", "RMT 图标字体", IconFontAssetUrl(), 0, true)
+        if (url == "")
+            return false
         pg := NativeProgress("RMT 图标字体", "正在补齐图标字体…")
         pg.Show()
         try {
-            result := DownloadResourceWithRetry(IconFontAssetUrl(), cache ".download", 20, pg)
+            result := DownloadResourceWithRetry(url, cache ".download", 20, pg)
         } finally pg.Close()
         if (result == "ok") {
             FileMove(cache ".download", cache, true)
@@ -1134,7 +1116,7 @@ IconFontStartupCheck() {
     }
     MsgBox("未能补齐 Segoe MDL2 Assets 图标字体，按钮图标可能显示为方框。`n`n"
         . "请下载以下字体，放入软件目录 Runtime 文件夹后重新运行 RMT：`n"
-        . IconFontAssetUrl() "`n备用下载地址：`n" RmtDownloadDirectUrl(IconFontAssetUrl())
+        . IconFontAssetUrl() "`nGitHub 下载地址：`n" RmtDownloadDirectUrl(IconFontAssetUrl())
         . "`n`n目标位置：`n" A_ScriptDir "\Runtime\" IconFontFileName()
         , "RMT 图标字体", "Icon!")
     return false
@@ -1144,9 +1126,6 @@ IconFontStartupCheck() {
 class RmtSilentDownloadProgress {
     percent := 0
     Cancelled := false
-
-    SetDownloadAlternative(*) {
-    }
 
     Report(msg, pct) {
     }

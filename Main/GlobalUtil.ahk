@@ -20,6 +20,7 @@
 #Include Util\NotificationCenter.ahk
 #Include Util\CursorOutputTip.ahk
 #Include Util\RmtDialog.ahk
+#Include Util\RmtDownloadSource.ahk
 #Include Util\RmtProgress.ahk
 #Include Util\RmtDownloadManager.ahk
 #Include Util\ViiperSetup.ahk

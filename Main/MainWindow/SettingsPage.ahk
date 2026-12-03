@@ -124,7 +124,7 @@
     _SettingRowSummary(name, text) {
         summaries := Map(
             "ChkAdminStart", "后台操作可能需要提权",
-            "ChkDataReport", "更新与 AI 助手",
+            "ChkDataReport", "更新、AI 助手与扩展下载",
             "ChkModalSubGui", "子窗口打开时禁用主窗口",
             "ChkSearchImageAdaptive", "适配分辨率与 DPI 变化",
             "EditMutiThreadNum", "-1 动态；0 单线程",
@@ -421,7 +421,7 @@
             , twoCol(
                 card(GetLang("软件"), "&#xECAA;", tog(GetLang("开机自启"), "ChkBootStart", MainSoftData.IsBootStart)
                     . tog(GetLang("管理员启动"), "ChkAdminStart", MainSoftData.IsAdminStart, GetLang("后台功能与部分按键类型需要管理员权限"))
-                    . tog(GetLang("在线功能"), "ChkDataReport", MainSoftData.IsDataReport, GetLang("获取版本更新、AI 智能助手"))
+                    . tog(GetLang("在线功能"), "ChkDataReport", MainSoftData.IsDataReport, GetLang("获取版本更新、AI 智能助手、扩展下载"))
                     . cmb(GetLang("语言"), "CmbLang", MainSoftData.LangArr, MainSoftData.Lang)
                     . cmb(GetLang("首选编辑器"), "CmbPreferredEditor", GetLangArr(["逻辑树", "图形节点"]), MainSoftData.PreferredMacroEditor)
                     . tog(GetLang("模态子窗口"), "ChkModalSubGui", MainSoftData.IsModalSubGui, GetLang("打开指令编辑等子窗口时禁用主窗口")), "0", "", "soft")
@@ -480,7 +480,7 @@
                 . tog(GetLang("长按多次录制"), "HoldMutiCon", MainSoftData.RecordHoldMuti, GetLang("按住时连续录制"))
                 . tog(GetLang("结束自动添加按键松开"), "AutoLoosenCon", MainSoftData.RecordAutoLoosen, GetLang("录制结束后补充松开指令")), "0", "", "recCommon")
             . card(GetLang("背景录制"), "&#xEF1F;", tog(GetLang("开启背景录制"), "BackgroundTogCon", MainSoftData.RecordBackground, GetLang("录制时将正常操作转换为后台指令"))
-                . row(GetLang("绑定窗口"), '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="' optionWidth '"/><ColumnDefinition Width="58"/></Grid.ColumnDefinitions><TextBox Name="BackgroundWinCon"' selfTip pathBoxAttr ' Text="' (SubStr(this._XmlEsc(String(MainSoftData.RecordBackgroundWin)), 1, 1) == "{" ? "{}" : "") this._XmlEsc(String(MainSoftData.RecordBackgroundWin)) '"/><Button Grid.Column="1" Name="BtnBgWinEdit" Content="' GetLang("编辑") '" Margin="6,0,0,0" Padding="4,0"/></Grid>', GetLang("目标窗口标识（如标题/类名/进程/句柄）")), "0,10,0,0", "", "recBg")
+                . row(GetLang("绑定窗口"), '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="' optionWidth '"/><ColumnDefinition Width="58"/></Grid.ColumnDefinitions><TextBox Name="BackgroundWinCon" IsReadOnly="True"' selfTip pathBoxAttr ' Text="' (SubStr(this._XmlEsc(String(MainSoftData.RecordBackgroundWin)), 1, 1) == "{" ? "{}" : "") this._XmlEsc(String(MainSoftData.RecordBackgroundWin)) '"/><Button Grid.Column="1" Name="BtnBgWinEdit" Content="' GetLang("编辑") '" Margin="6,0,0,0" Padding="4,0"/></Grid>', GetLang("目标窗口标识（如标题/类名/进程/句柄）")), "0,10,0,0", "", "recBg")
             . card(GetLang("键盘"), "&#xE765;", tog(GetLang("键盘录制"), "KeyboardTogCon", MainSoftData.RecordKeyboard, GetLang("记录键盘操作")), "0,10,0,0", "", "recKey")
             , card(GetLang("鼠标"), "&#xE962;", tog(GetLang("鼠标录制"), "MouseTogCon", MainSoftData.RecordMouse, GetLang("记录鼠标操作"))
                 . cmb(GetLang("鼠标轨迹"), "MouseTrailModeCon", GetLangArr(["不录制", "关键点位", "关键点相对位移", "全量"]), MainSoftData.RecordMouseTrail, true)

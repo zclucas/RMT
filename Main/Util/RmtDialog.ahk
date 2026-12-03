@@ -33,10 +33,10 @@ class RmtDialog {
 
     ; 多按钮选择（XAML 版 CustomMsgBox）。返回按钮序号（1 起）；点关闭/按 Esc → 0。
     ; 返回值语义与旧 CustomMsgBox 一致，方便调用处 1:1 替换。
-    static Choose(msg, title := "", buttons := [], owner := 0) {
+    static Choose(msg, title := "", buttons := [], owner := 0, sourceUrls := 0) {
         RmtDialog._Trace("Choose enter msg=" RmtDialog._Clip(msg) " n=" buttons.Length)
         try {
-            btn := RmtDialog._Show(String(msg), title != "" ? title : GetLang("提示"), buttons, Chr(0xE9CE), "{DynamicResource Accent}", owner)
+            btn := RmtDialog._Show(String(msg), title != "" ? title : GetLang("提示"), buttons, Chr(0xE9CE), "{DynamicResource Accent}", owner, "", 0, sourceUrls)
             if (btn == "" || btn == "Closed")
                 return 0
             loop buttons.Length {
@@ -208,7 +208,7 @@ class RmtDialog {
         }
     }
 
-    static _Show(msg, title, buttons, iconChar, iconColor, owner := 0, options := "", bodyBuilder := 0) {
+    static _Show(msg, title, buttons, iconChar, iconColor, owner := 0, options := "", bodyBuilder := 0, sourceUrls := 0) {
         owner := XamlWin.ModalOwner(RmtDialog._NormalizeOwner(owner))
         try XAMLHost.EnsureDaemonHealthy()
 
@@ -230,7 +230,8 @@ class RmtDialog {
             btnW := Max(btnW, Round(RmtDialog._LinePx(buttons[A_Index], fs) + 36))
         gapX := (buttons.Length > 2) ? 18 : 52
         ; +56 = 内容区左右各 22 的边距 + 余量，保证按钮行不被窗口边缘裁切
-        winW := Max(winW, btnW * buttons.Length + gapX * Max(0, buttons.Length - 1) + 56)
+        buttonWidth := IsObject(sourceUrls) ? 58 * sourceUrls.Length + Max(64, Round(RmtDialog._LinePx(GetLang("取消"), fs) + 24)) : btnW * buttons.Length
+        winW := Max(winW, buttonWidth + gapX * Max(0, buttons.Length - 1) + 56)
         if (!bodyBuilder)
             winW := Min(640, winW)
 
@@ -285,7 +286,7 @@ class RmtDialog {
             ; 三个及以上按钮时，最后一个（通常是「取消…」）用次级配色，避免整排都是主色块
             isSecondary := (buttons.Length > 2) && isLast
             gap := isLast ? "0" : ("0,0," gapX ",0")
-            btnEl := btnRow.Add("Button").Name("Btn" idx).Content(btnText)
+            btnEl := btnRow.Add("Button").Name("Btn" idx)
                 .Background(isSecondary ? "{DynamicResource ControlBg}" : "{DynamicResource ActionBg}")
                 .Foreground(isSecondary ? "{DynamicResource TextMain}" : "{DynamicResource ActionText}")
                 .FontWeight("Bold")
@@ -298,7 +299,19 @@ class RmtDialog {
                 btnEl.IsCancel("True")
             if (IsObject(options) && options.Disabled == idx)
                 btnEl.IsEnabled("False").Opacity("0.5").ToolTip(options.DisabledHint).SetProp("ToolTipService.ShowOnDisabled", "True")
-            btnEl.InjectResources(PrimaryBtnStyle)
+            if (IsObject(sourceUrls) && idx <= sourceUrls.Length) {
+                btnEl.Width(58).Height(32).MinHeight(32).Padding("0")
+                    .FontWeight("Normal").ToolTip(btnText).SetProp("ToolTipService.ShowOnDisabled", "True")
+                    .SetProp("AutomationProperties.Name", btnText)
+                    .Background("White").Foreground("#334155").BorderBrush(idx == 1 ? "#64748B" : "#CBD5E1")
+                btnEl.Add("Grid", RmtDownloadSource.ContentXaml(sourceUrls[idx], idx == 1))
+                btnEl.InjectResources(RmtDownloadSource.ButtonStyle())
+            } else {
+                btnEl.Content(btnText)
+                if (IsObject(sourceUrls))
+                    btnEl.Width(Max(64, Round(RmtDialog._LinePx(btnText, fs) + 24)))
+                btnEl.InjectResources(PrimaryBtnStyle)
+            }
         }
         if (IsObject(options))
             panel.Add("CheckBox").Name("DialogSkip").Content(options.Checkbox)

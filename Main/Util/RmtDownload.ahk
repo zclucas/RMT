@@ -1,6 +1,6 @@
 #Requires AutoHotkey v2.0
 
-; GitCode 为资源主站；备用地址始终指向 GitHub 原文件。
+; 资源来源由用户选择；GitHub 地址始终指向原文件。
 RmtLargeAssetProxy() => "https://ghfile.geekertao.top/"
 RmtModelDownloadMode() => "lfs"
 
@@ -36,12 +36,6 @@ RmtDownloadDirectUrl(url) {
     return ""
 }
 
-RmtDownloadAlternative(url, received, total, elapsedMs) {
-    ; 取至少 3 秒的样本，以已收到字节的平均速度估算剩余时间。
-    if (elapsedMs < 3000 || received <= 0 || received >= total)
-        return ""
-    return elapsedMs * (total - received) / received > 3600000 ? RmtDownloadDirectUrl(url) : ""
-}
 
 RmtDownloadContentLength(path) {
     try {
@@ -62,4 +56,39 @@ RmtDownloadReceivedBytes(path) {
             return Integer(received)
     }
     return FileExist(path ".progress") ? 0 : FileGetSize(path)
+}
+
+; 仅列出可供用户选择的地址；下载执行器不会自动尝试其他站点。
+RmtDownloadUrls(urls) {
+    expand := !IsObject(urls)
+    if (expand)
+        urls := [String(urls)]
+    result := [], seen := Map()
+    for url in urls {
+        candidates := [url]
+        direct := RmtDownloadDirectUrl(url)
+        if (expand && direct != "")
+            candidates.Push(direct)
+        if (expand && RegExMatch(url, "^https://github\.com/zclucas/(RMT(?:Assets)?)/(releases/download/.+)$", &match))
+            candidates.Push("https://gitcode.com/ruomengtu/" match[1] "/" match[2])
+        for candidate in candidates {
+            if (candidate == "" || seen.Has(candidate))
+                continue
+            seen[candidate] := true
+            result.Push(candidate)
+        }
+    }
+    return result
+}
+
+RmtDownloadSourceName(url) {
+    if RegExMatch(url, "^https?://(?:raw\.)?gitcode\.com/", &match)
+        return "GitCode"
+    if (InStr(url, "https://github.com/") == 1)
+        return "GitHub"
+    if (InStr(url, "https://modelscope.cn/") == 1)
+        return "ModelScope"
+    if (InStr(url, "https://huggingface.co/") == 1)
+        return "Hugging Face"
+    return RegExMatch(url, "^https?://([^/]+)", &match) ? match[1] : "Download"
 }

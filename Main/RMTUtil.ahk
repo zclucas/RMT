@@ -394,13 +394,6 @@ InitRMTHttpPlugin() {
         try RMT_Ai := RMT_ASM.CreateInstance("RMT.AiAssist")
         catch
             RMT_Ai := ""
-        ; GetStatus 异步：不阻塞启动主线程。language 供服务端语言统计。
-        ; 只在打开软件时上报一次。关闭「在线功能」，或本次是应用内重载，都不访问 getstatus。
-        if (ShouldReportOnOpen()) {
-            RMT_Http.BeginGetStatus(RMT_VERSION_DISPLAY, GetClientLanguageCode())
-            RMT_StatusPollFn := PollRMTServerStatus
-            SetTimer(RMT_StatusPollFn, 200)
-        }
     } catch as e {
         RMT_Http := ""
         RMT_Ai := ""
@@ -410,20 +403,19 @@ InitRMTHttpPlugin() {
     }
 }
 
-; 打开软件才上报。关闭开关，或本次启动来自应用内重载，都不访问 getstatus。
-ShouldReportOnOpen() {
-    global SettingFile, SettingSection
-    skip := false
+; 仅由启动链及首次开启在线功能触发；本次使用的上报状态跨应用内重启保留。
+ReportRMTStatus(trigger := "startup") {
+    global RMT_Http, RMT_StatusPollFn
+    if (!RmtDataReportSession.CanReport(trigger) || !IsObject(RMT_Http))
+        return
+    ; 异步请求也只发起一次，网络失败不因反复勾选而重复提交。
+    RmtDataReportSession.Sent := true
     try {
-        raw := String(CfgRead(SettingFile, SettingSection, "SkipDataReport", false))
-        skip := (raw = "1" || raw = "true")
-        if (skip)
-            CfgDelete(SettingFile, SettingSection, "SkipDataReport")
-    } catch {
-    }
-    if (!MainSoftData.HasProp("IsDataReport") || !MainSoftData.IsDataReport)
-        return false
-    return !skip
+        RMT_Http.BeginGetStatus(RMT_VERSION_DISPLAY, GetClientLanguageCode())
+        RMT_StatusPollFn := PollRMTServerStatus
+        SetTimer(RMT_StatusPollFn, 200)
+    } catch as error
+        JoyDebugLog("启动上报失败：" error.Message, "init")
 }
 
 ; 轮询异步 GetStatus 结果

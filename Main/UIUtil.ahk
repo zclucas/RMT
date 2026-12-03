@@ -187,13 +187,21 @@ GetLastWinPos() {
 RefreshGui() {
     CfgWrite(false, SettingFile, SettingSection, "IsReload")
 
+    if (MyMainWin.closed || !IsObject(MyMainWin.ui)
+        || (MyMainWin.HasOwnProp("_windowRecoveryFailed") && MyMainWin._windowRecoveryFailed)
+        || (MyMainWin.ui.wpfHwnd && !DllCall("user32\IsWindow", "Ptr", MyMainWin.ui.wpfHwnd, "Int"))) {
+        MyMainWin.QueueWindowRecovery()
+        return
+    }
+
     ; 托盘在建窗前就可用；引擎还没回传句柄时 MyGui 仍是空对象，不能直接 Show。
     if (!HasMethod(MainSoftData.MyGui, "Show")) {
         WaitMainWinReady(RefreshGuiWhenReady)
         return
     }
     ; 建窗已恢复位置/尺寸，并由引擎按档位适配工作区；再次显示不能重放旧几何。
-    MainSoftData.MyGui.Show()
+    if (!MainSoftData.MyGui.Show())
+        return
     RefreshListenVarGui()
 }
 
@@ -744,7 +752,8 @@ class CmdEditorForm {
     }
 
     static WindowBindingCombo(parent, name) {
-        combo := this.Combo(parent, name, true).IsTextSearchEnabled("True")
+        ; 保留文本展示和候选选择，绑定值只由选窗编辑器或候选项写入。
+        combo := this.Combo(parent, name, true).IsReadOnly("True").IsTextSearchEnabled("True")
         for option in this.WindowBindingOptions {
             item := combo.Add("ComboBoxItem").Content(GetLang(option[1])).TextSearch_Text("{}" option[2])
             this.DecorateComboItem(item)

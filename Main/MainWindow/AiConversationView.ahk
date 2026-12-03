@@ -275,6 +275,15 @@
             return
         this._aiSeededTabs[t] := true
         this.aiSeeded := true
+        ; 界面进程退出后重建窗口，从主进程内存恢复已有对话。
+        if (IsObject(this._aiHist) && this._aiHist.Has(t) && this._aiHist[t].Length) {
+            for message in this._aiHist[t] {
+                if (message.Has("role") && message.Has("content")
+                    && (message["role"] == "user" || message["role"] == "assistant") && Trim(message["content"]) != "")
+                    this._AiAppendMsg(t, message["role"] == "user", message["content"])
+            }
+            return
+        }
         fence := Chr(96) Chr(96) Chr(96)
         tick := Chr(96)
         ; Cursor 风格：单条助手欢迎，不做 A/B 对聊演示

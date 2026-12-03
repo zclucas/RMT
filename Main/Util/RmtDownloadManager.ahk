@@ -10,7 +10,21 @@ class RmtDownloadManager {
     static active := Map()
     static timer := ""
 
+    static RequireOnline() {
+        if (!MainSoftData.HasProp("IsDataReport") || !MainSoftData.IsDataReport)
+            throw Error(GetLang("请在“设置”中勾选“在线功能”后使用扩展下载。"))
+    }
+
     static Enqueue(name, urls, targetPath, minBytes := 0, timeoutSec := 7200, onComplete := 0, resourceCatalog := "") {
+        this.RequireOnline()
+        if (!IsObject(urls))
+            urls := [String(urls)]
+        if (urls.Length > 1) {
+            selected := RmtDownloadSource.Choose(Format(GetLang("请选择“{}”的下载源。"), name), GetLang("下载"), urls)
+            if (selected == "")
+                return ""
+            urls := [selected]
+        }
         previousCritical := A_IsCritical
         Critical("On")
         try return this.Enqueue_Locked(name, urls, targetPath, minBytes, timeoutSec, onComplete, resourceCatalog)
@@ -18,10 +32,11 @@ class RmtDownloadManager {
     }
 
     static Enqueue_Locked(name, urls, targetPath, minBytes := 0, timeoutSec := 7200, onComplete := 0, resourceCatalog := "") {
+        this.RequireOnline()
         if (!IsObject(urls))
             urls := [String(urls)]
-        if (!urls.Length || targetPath == "")
-            throw Error("Download requires at least one URL and a target path")
+        if (urls.Length != 1 || targetPath == "")
+            throw Error("Download requires one selected URL and a target path")
 
         SplitPath(targetPath, , &targetDir)
         if (targetDir != "")
@@ -52,21 +67,6 @@ class RmtDownloadManager {
 
         job.name := name
         job.urls := urls.Clone()
-        ; GitCode 下载原文件或 LFS 模型；备用地址直连 GitHub 原附件。
-        for url in urls {
-            alternative := RmtDownloadDirectUrl(url)
-            if (RmtIsAssetUrl(url) && alternative != "") {
-                exists := false
-                for candidate in job.urls {
-                    if (candidate == alternative) {
-                        exists := true
-                        break
-                    }
-                }
-                if (!exists)
-                    job.urls.Push(alternative)
-            }
-        }
         job.targetPath := targetPath
         job.partPath := targetPath ".part"
         job.headersPath := targetPath ".headers"
@@ -105,6 +105,7 @@ class RmtDownloadManager {
             job := this.jobs[id]
             if (job.status != "completed" && job.status != "failed" && job.status != "cancelled")
                 return false
+            this.RequireOnline()
             this._DeleteJobFiles(job)
             this.Enqueue(job.name, job.urls, job.targetPath, job.minBytes, job.timeoutSec, job.onComplete, job.resourceCatalog)
             return true
@@ -220,7 +221,7 @@ class RmtDownloadManager {
             }
             this.active[id] := job
             if (!this._StartUrl(job))
-                this._TryNextUrl(job, GetLang("无法启动下载进程"))
+                this._FailJob(job, GetLang("无法启动下载进程"))
         }
         if (this.active.Count > 0 && this.timer == "") {
             this.timer := ObjBindMethod(this, "_Poll")
@@ -281,7 +282,7 @@ class RmtDownloadManager {
             if (job.pid && ProcessExist(job.pid))
                 try ProcessClose(job.pid)
             this._CloseProcessHandle(job)
-            this._TryNextUrl(job, GetLang("下载超时"))
+            this._FailJob(job, GetLang("下载超时"))
             return
         }
 
@@ -306,27 +307,21 @@ class RmtDownloadManager {
                 this._FinishActive(job)
                 return
             } catch as error {
-                this._TryNextUrl(job, error.Message)
+                this._FailJob(job, error.Message)
                 return
             }
         }
-        this._TryNextUrl(job, hasExitCode
+        this._FailJob(job, hasExitCode
             ? Format(GetLang("下载失败，错误码 {}"), exitCode) : GetLang("下载文件无效"))
     }
 
-    static _TryNextUrl(job, error) {
+    static _FailJob(job, error) {
         this._CloseProcessHandle(job)
         job.error := error
         try FileDelete(job.partPath ".progress")
         try FileDelete(job.partPath ".volume")
         try FileDelete(job.headersPath)
         try FileDelete(job.partPath ".unpacked")
-        while (job.urlIndex < job.urls.Length) {
-            job.urlIndex += 1
-            try FileDelete(job.partPath)
-            if (this._StartUrl(job))
-                return
-        }
         job.status := "failed"
         this._FinishActive(job)
     }
@@ -338,13 +333,12 @@ class RmtDownloadManager {
     }
 
     static _Notify(job) {
-        ; 扩展回调在校验、解压或加载完成后自行提示，不能提前或重复报成功。
+        ; 完成状态由下载列表展示；回调仅处理校验、解压或加载及错误。
         if (IsObject(job.onComplete)) {
             try job.onComplete.Call(job)
             catch as error
                 RMTErrorShow("下载完成回调失败：" error.Message, RMT_LV_WARN, "RmtDownloadManager")
-        } else if (job.status == "completed")
-            RmtNotifications.Add(GetLang("下载完成") "：" job.name, "success")
+        }
     }
 
     static _CloseProcessHandle(job) {

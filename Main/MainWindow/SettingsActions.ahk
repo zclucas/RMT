@@ -382,8 +382,10 @@
                 }
                 else if (f.key == "VarListenInteractive" && IsSet(MyVarListenGui) && IsObject(MyVarListenGui))
                     MyVarListenGui.ApplySettings()
-                else if (f.key == "IsDataReport")
+                else if (f.key == "IsDataReport") {
                     RmtUpdate.SyncHelp()
+                    ReportRMTStatus("online-enabled")
+                }
             case "chkMy":
                 try this.ui.Update(f.ctrl, "IsChecked", def ? "True" : "False")
                 MySoftData.CMDTip := !!def
@@ -1044,8 +1046,10 @@
             MyCMDTipGui.ApplySettings()
         if (fieldName == "VarListenInteractive" && IsSet(MyVarListenGui) && IsObject(MyVarListenGui))
             MyVarListenGui.ApplySettings()
-        if (fieldName == "IsDataReport")
+        if (fieldName == "IsDataReport") {
             RmtUpdate.SyncHelp()
+            ReportRMTStatus("online-enabled")
+        }
     }
 
     ; §10 显示页签勾选：写入 TabVisibleMap（保存后重启生效）
@@ -1080,6 +1084,18 @@
         if (this != MyMainWin || !IsObject(this.ui) || this._languageRefreshPending || newLang == MainSoftData.Lang)
             return
 
+        this._languageRefreshPending := true
+        try ready := EnsureLanguageResource(newLang, this.ui.wpfHwnd)
+        finally this._languageRefreshPending := false
+        if (!ready) {
+            for index, language in MainSoftData.LangArr {
+                if (language == MainSoftData.Lang) {
+                    this.ui.Update("CmbLang", "SelectedIndex", index - 1)
+                    break
+                }
+            }
+            return
+        }
         oldLang := MainSoftData.Lang
         oldUi := this.ui
         toolText := oldUi.Query("TxtToolText")

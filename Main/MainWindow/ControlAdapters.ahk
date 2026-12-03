@@ -137,7 +137,11 @@ class GuiAdapter {
     Show(opts := "") {
         hwnd := this.ui.wpfHwnd
         if (!hwnd || !DllCall("IsWindow", "Ptr", hwnd, "Int"))
-            return
+            return false
+        if (!XAMLHost.IsHwndResponsive(hwnd, 500)) {
+            XamlUiDiag("show deferred: unresponsive hwnd=" hwnd, "MainWin")
+            return false
+        }
         if (opts != "") {
             if (RegExMatch(opts, "i)x(\d+)", &mx) && RegExMatch(opts, "i)y(\d+)", &my)) {
                 w := RegExMatch(opts, "i)w(\d+)", &mw) ? Integer(mw[1]) : 1070
@@ -145,9 +149,11 @@ class GuiAdapter {
                 WinMove(Integer(mx[1]), Integer(my[1]), w, h, hwnd)
             }
         }
-        WinShow(hwnd)
+        ; 恢复最小化状态；显示本身不等待另一个进程的窗口过程。
+        DllCall("user32\ShowWindowAsync", "Ptr", hwnd, "Int", DllCall("user32\IsIconic", "Ptr", hwnd) ? 9 : 5)
         ; 与原生 Gui.Show 语义一致：显示即激活（托盘「显示窗口」/最小化启动恢复都走这里）
         try WinActivate(hwnd)
+        return true
     }
     Hide() {
         if (IsSet(MyMainWin) && IsObject(MyMainWin) && MyMainWin.ui == this.ui)

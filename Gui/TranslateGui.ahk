@@ -447,6 +447,12 @@ class TranslateGui {
     static BeginModelDownload(modelName, urls := 0) {
         if (TranslateEngine.HasModel(modelName))
             return
+        if (!IsObject(urls)) {
+            sourceUrl := RmtDownloadSource.Choose(Format(GetLang("请选择“{}”的下载源。"), modelName), GetLang("翻译模型"), TranslateGui._ModelUrls(modelName))
+            if (sourceUrl == "")
+                return
+            urls := [sourceUrl]
+        }
         savePath := A_WorkingDir "\Plugins\Translate\models\" modelName
         minBytes := InStr(modelName, "-9B") ? 5000 * 1024 * 1024 : 1200 * 1024 * 1024
         try {
@@ -454,7 +460,6 @@ class TranslateGui {
                 IsObject(urls) ? urls : TranslateGui._ModelUrls(modelName), savePath, minBytes, 7200,
                 (job) => TranslateGui._OnModelDownloadComplete(job),
                 modelName == TranslateEngine.DefaultModel ? "Common" : "")
-            Toast.Info(GetLang("已加入后台下载，可在右下角查看进度。"))
         } catch as error {
             RMTErrorShow("翻译模型下载任务创建失败：" error.Message, RMT_LV_ERROR, "TranslateGui")
             Toast.Error(GetLang("翻译模型下载失败，请在下载管理中重试。"))
@@ -462,9 +467,7 @@ class TranslateGui {
     }
 
     static _OnModelDownloadComplete(job) {
-        if (job.status == "completed")
-            Toast.Success(GetLang("翻译模型已就绪"))
-        else if (job.status == "failed")
+        if (job.status == "failed")
             Toast.Error(GetLang("翻译模型下载失败，请在下载管理中重试。"))
     }
 
@@ -473,11 +476,16 @@ class TranslateGui {
             return
         sizeHint := InStr(modelName, "-9B") ? "5.9 GB" : "1.3 GB"
         prompt := Format(GetLang("本地翻译模型未下载（{}，约 {}），是否加入后台下载？"), modelName, sizeHint)
-        if (RmtDialog.Confirm(prompt, GetLang("翻译")))
-            TranslateGui.BeginModelDownload(modelName)
+        url := RmtDownloadSource.Choose(prompt, GetLang("翻译"), TranslateGui._ModelUrls(modelName))
+        if (url != "")
+            TranslateGui.BeginModelDownload(modelName, [url])
     }
 
     static RequestInternalDownload(assetId) {
+        if (assetId == "viiper") {
+            RmtViiperSetup.RequestDownload()
+            return
+        }
         prefix := "translate-model:"
         if (SubStr(assetId, 1, StrLen(prefix)) != prefix)
             return
@@ -493,16 +501,18 @@ class TranslateGui {
         SetTimer((*) => TranslateGui._PromptModelDownload(modelName), -10)
     }
 
-    static _DownloadRuntimeFiles() {
+    static _DownloadRuntimeFiles(sourceUrl := "") {
         missing := TranslateGui.MissingRuntimeFiles()
         if (!missing.Length)
             return
         target := RmtCacheDir() "\Downloads\" RmtAssetsReleaseTag() "\Translate.zip"
-        url := RmtAssetsBaseUrl(RmtAssetsReleaseTag()) "Translate.zip"
+        url := sourceUrl != "" ? sourceUrl : RmtDownloadSource.Choose(GetLang("请选择翻译组件的下载源。"), GetLang("翻译"),
+            RmtAssetsBaseUrl(RmtAssetsReleaseTag()) "Translate.zip")
+        if (url == "")
+            return
         try {
             RmtDownloadManager.Enqueue(GetLang("翻译组件"), [url], target, 10 * 1024 * 1024, 120,
                 (job) => TranslateGui._OnRuntimeDownloadComplete(job, missing))
-            Toast.Info(GetLang("翻译组件已加入后台下载，可在右下角查看进度。"))
         } catch as error {
             RMTErrorShow("翻译组件下载任务创建失败：" error.Message, RMT_LV_ERROR, "TranslateGui")
             Toast.Error(GetLang("翻译组件下载失败，请在下载管理中重试。"))
@@ -526,9 +536,7 @@ class TranslateGui {
             progress.Show()
             result := RmtExtractAssetBundle(zipPath, files, progress)
         } finally progress.Close()
-        if (result == "ok")
-            Toast.Success(GetLang("翻译组件已就绪"))
-        else
+        if (result != "ok")
             Toast.Error(GetLang("翻译组件下载完成，但解压失败。"))
     }
 
@@ -542,8 +550,9 @@ class TranslateGui {
             for file in missing
                 list .= "`n  · " file.entry
             prompt := Format(GetLang("翻译组件缺少 {} 个文件：{}`n`n是否立即下载补齐？"), missing.Length, list)
-            if (RmtDialog.Confirm(prompt, GetLang("翻译"), this.Hwnd()))
-                TranslateGui._DownloadRuntimeFiles()
+            url := RmtDownloadSource.Choose(prompt, GetLang("翻译"), RmtAssetsBaseUrl(RmtAssetsReleaseTag()) "Translate.zip", this.Hwnd())
+            if (url != "")
+                TranslateGui._DownloadRuntimeFiles(url)
             return
         }
         engine := TranslateCommand.Settings().Engine

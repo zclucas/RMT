@@ -409,7 +409,7 @@ class SearchComboGui {
             . '<Grid.ColumnDefinitions><ColumnDefinition Width="' (fs * 6) '"/><ColumnDefinition Width="0"/><ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="28"/></Grid.ColumnDefinitions>'
             . '<TextBlock Grid.Column="0" Text="' GetLang("窗口绑定：") '" VerticalAlignment="Center" HorizontalAlignment="Left" Foreground="{DynamicResource TextMain}" FontSize="' fs '"/>'
             . '<ComboBox Name="' this._TN(n, "WinInfo") '" Grid.Column="2" HorizontalAlignment="Stretch" Height="28" MinHeight="28" FontSize="' fs '"'
-            . ' IsEditable="True" VerticalAlignment="Center" VerticalContentAlignment="Center">' CmdEditorForm.WindowBindingItemsXaml() '</ComboBox>'
+            . ' IsEditable="True" IsReadOnly="True" IsTextSearchEnabled="True" VerticalAlignment="Center" VerticalContentAlignment="Center">' CmdEditorForm.WindowBindingItemsXaml() '</ComboBox>'
             . '<Button Name="' this._TN(n, "WinInfoEditBtn") '" Grid.Column="4" Width="28" Height="28" MinHeight="28" Padding="0" Cursor="Hand"'
             . ' FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="' fs '" Content="' Chr(0xE70F) '"'
             . ' ToolTip="' GetLang("编辑") '" Foreground="{DynamicResource TextMain}"'

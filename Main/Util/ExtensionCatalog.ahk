@@ -30,7 +30,18 @@ class RmtExtensionCatalog {
         for file in RmtTesseractResourceFiles()
             entry.files.Push({fullPath: A_WorkingDir "\" file.path, entry: file.entry})
         this.pending.Push(entry)
-        ; 随软件发行的运行库不作为扩展重复列出；缺失修复仍由文件校验负责。
+        entry := this.NewEntry("yolo", "YOLO", "yolo")
+        entry.icon := 0xE714
+        entry.description := "视觉推理组件，模型需自行导入"
+        entry.dir := Yolo.Dir()
+        entry.url := RmtAssetsBaseUrl("Common") "Yolo_" (A_PtrSize == 8 ? "x64" : "x86") ".zip"
+        entry.urls := [entry.url]
+        if ((alternative := RmtDownloadDirectUrl(entry.url)) != "")
+            entry.urls.Push(alternative)
+        for name in Yolo.Files
+            entry.files.Push({fullPath: entry.dir "\" name, entry: name})
+        this.pending.Push(entry)
+        ; 其他随软件发行的运行库不重复列出；缺失修复仍由文件校验负责。
         if (A_PtrSize == 8) {
             for label, model in TranslateCommand.EngineModels {
                 shortName := RegExMatch(model, "-(\d+B)\.", &match) ? match[1] : label
@@ -126,6 +137,8 @@ class RmtExtensionCatalog {
 
     ; HEAD 异步读取发布文件的 Content-Length，同时最多两个请求，避免阻塞界面。
     static PollSizes() {
+        if (!MainSoftData.IsDataReport)
+            return
         count := this.requests.Length
         loop count {
             index := count - A_Index + 1
@@ -182,21 +195,7 @@ class RmtExtensionCatalog {
         return false
     }
 
-    static SourceTip(url) {
-        if (InStr(url, "https://gitcode.com/") == 1 || InStr(url, "https://raw.gitcode.com/") == 1)
-            source := "GitCode"
-        else if (InStr(url, "https://github.com/") == 1)
-            source := "GitHub"
-        else if (InStr(url, "https://modelscope.cn/") == 1)
-            source := "ModelScope"
-        else if (InStr(url, "https://huggingface.co/") == 1)
-            source := "Hugging Face"
-        else if (RegExMatch(url, "^https?://([^/]+)", &match))
-            source := match[1]
-        else
-            source := GetLang("下载")
-        return source
-    }
+    static SourceTip(url) => RmtDownloadSourceName(url)
 
     ; Platform marks: Simple Icons (CC0), downloaded from https://cdn.jsdelivr.net/npm/simple-icons@latest/icons/{slug}.svg
     ; Marks identify download sources; their trademarks belong to the respective owners.
@@ -224,12 +223,13 @@ class RmtExtensionCatalog {
                     Run('"' entry.dir '"')
                 return
             }
+            RmtDownloadManager.RequireOnline()
             urls := entry.urls.Clone()
-            if (backup && urls.Length > 1)
-                urls.InsertAt(1, urls.RemoveAt(2))
-            if (entry.kind == "asset") {
-                ; 完整组件包使用新缓存名，避免复用此前缺许可证的旧 ZIP。
-                target := RmtCacheDir() "\Downloads\Common\TesseractOcr_20261203_" (A_PtrSize == 8 ? "x64" : "x86") ".zip"
+            urls := [urls[backup && urls.Length > 1 ? 2 : 1]]
+            if (entry.kind == "asset" || entry.kind == "yolo") {
+                ; Tesseract 保留完整组件缓存名，避免复用此前缺许可证的旧 ZIP。
+                archive := (entry.kind == "yolo" ? "Yolo_" : "TesseractOcr_20261203_") (A_PtrSize == 8 ? "x64" : "x86") ".zip"
+                target := RmtCacheDir() "\Downloads\Common\" archive
                 RmtDownloadManager.Enqueue(entry.name, urls, target, 1024, 120,
                     ObjBindMethod(this, "InstallAsset", entry), "Common")
             } else if (entry.kind == "stt")
@@ -251,8 +251,8 @@ class RmtExtensionCatalog {
                 job.status := "failed"
                 job.error := GetLang("扩展解压失败，请重试")
                 Toast.Error(job.error)
-            } else
-                Toast.Success(entry.name)
+            } else if (entry.kind == "yolo")
+                Yolo.ResetDll()
         } finally entry.installing := false
     }
 

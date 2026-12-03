@@ -188,24 +188,53 @@ CheckOcrIdle() {
     }
 }
 
-SafeReload() {
-    ; 重载是同一次使用里的重启，不算再次打开软件，跳过下一次 getstatus
-    try {
-        CfgWrite(true, SettingFile, SettingSection, "SkipDataReport")
-        Cfg_FlushFile(SettingFile)
+class RmtDataReportSession {
+    static Initialized := false
+    static Sent := false
+    static SkipStartup := false
+
+    static Init() {
+        if (this.Initialized)
+            return
+        this.Initialized := true
+        inherited := EnvGet("RMT_REPORT_SESSION")
+        EnvSet("RMT_REPORT_SESSION", "")
+        this.SkipStartup := inherited == "reported" || inherited == "pending"
+        this.Sent := inherited == "reported"
+        ; 兼容旧版本遗留标记，消费后立即落盘，避免影响下一次手动打开。
+        try {
+            raw := String(CfgRead(SettingFile, SettingSection, "SkipDataReport", false))
+            if (raw = "1" || raw = "true") {
+                this.SkipStartup := true
+                this.Sent := true
+                CfgDelete(SettingFile, SettingSection, "SkipDataReport")
+                Cfg_FlushFile(SettingFile)
+            }
+        }
     }
+
+    static CanReport(trigger) {
+        this.Init()
+        return MainSoftData.HasProp("IsDataReport") && MainSoftData.IsDataReport && !this.Sent
+            && (trigger == "online-enabled" || (trigger == "startup" && !this.SkipStartup))
+    }
+}
+
+SafeReload() {
+    ; 仅由新子进程继承会话状态；不写持久设置，也不影响之后的手动启动。
+    RmtDataReportSession.Init()
+    previousReportSession := EnvGet("RMT_REPORT_SESSION")
+    EnvSet("RMT_REPORT_SESSION", RmtDataReportSession.Sent ? "reported" : "pending")
     ; 使用程序目录启动，并由 AHK 的重载协议在新实例执行前完成旧实例的退出清理。
-    command := RmtCmdHostCommand("/restart") (A_IsAdmin ? " -elevated" : "")
-    try Run(command, A_ScriptDir)
+    try {
+        command := RmtCmdHostCommand("/restart") (A_IsAdmin ? " -elevated" : "")
+        Run(command, A_ScriptDir)
+    }
     catch as e {
         code := A_LastError
-        try {
-            CfgDelete(SettingFile, SettingSection, "SkipDataReport")
-            Cfg_FlushFile(SettingFile)
-        }
         try RMTLogSys(RMT_LV_ERROR, "SafeReload", e.Message " (Win32: " code ")")
         RmtDialog.Info(GetLang("自动重启失败，请关闭后重新打开若梦兔。"), GetLang("提示"))
-    }
+    } finally EnvSet("RMT_REPORT_SESSION", previousReportSession)
 }
 
 WorkPoolEnabled() {

@@ -169,6 +169,13 @@ class RmtUpdate {
             this.Available := ""
             this.SyncHelp()
         }
+        if ((result == replaceText && canReplace) || result == downloadText) {
+            url := RmtDownloadSource.Choose(GetLang("请选择软件更新的下载源。"), GetLang("软件更新"), asset.url, owner)
+            if (url == "")
+                return
+            asset := asset.Clone()
+            asset.url := url
+        }
         if (result == replaceText && canReplace)
             this.Start(helper, asset, "", true)
         else if (result == downloadText) {
@@ -207,7 +214,7 @@ class RmtUpdate {
         pid := 0
         try {
             texts := Map("软件更新", GetLang("软件更新"), "等待 RMT 退出…", GetLang("等待 RMT 退出…"),
-                "正在下载更新包…", GetLang("正在下载更新包…"), "备用下载地址", GetLang("备用下载地址"),
+                "正在下载更新包…", GetLang("正在下载更新包…"),
                 "正在验证更新包…", GetLang("正在验证更新包…"),
                 "正在解压更新包…", GetLang("正在解压更新包…"), "正在替换程序文件…", GetLang("正在替换程序文件…"),
                 "正在备份配置…", GetLang("正在备份配置…"), "正在恢复原程序…", GetLang("正在恢复原程序…"), "更新失败。", GetLang("更新失败。"),

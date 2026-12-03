@@ -139,7 +139,8 @@ class YoloGui {
         for path in missing
             list .= "`n  · " path
         prompt := Format(GetLang("YOLO 插件缺少 {} 个文件：{}`n`n是否立即下载补齐？"), missing.Length, list)
-        if (!RmtDialog.Confirm(prompt, GetLang(this.CmdKey), this.Hwnd()))
+        url := RmtDownloadSource.Choose(prompt, GetLang(this.CmdKey), RmtAssetsBaseUrl(RmtAssetsReleaseTag()) "Yolo.zip", this.Hwnd())
+        if (url == "")
             return
 
         entries := []
@@ -153,12 +154,11 @@ class YoloGui {
         result := ""
         try {
             progress.Report("Yolo.zip")
-            result := DownloadRmtAssetBundle(RmtAssetsBaseUrl(RmtAssetsReleaseTag()) "Yolo.zip", entries, progress)
+            result := DownloadRmtAssetBundle(url, entries, progress)
         } finally progress.Close()
 
         if (result == "ok") {
             Yolo.ResetDll()
-            Toast.Success(GetLang("YOLO 插件已就绪"))
         } else if (result != "cancel") {
             Toast.Error(GetLang("YOLO 插件下载失败，请稍后重试"))
         }

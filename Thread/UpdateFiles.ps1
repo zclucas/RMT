@@ -1,39 +1,26 @@
 ﻿param([int]$CleanupPid = 0, [switch]$Recover)
 $ErrorActionPreference = 'Stop'
 
-function Write-RmtUpdateProgress([string]$Phase, [string]$Percent = '', [bool]$ShowAlternative = $false) {
+function Write-RmtUpdateProgress([string]$Phase, [string]$Percent = '') {
     $progress = "$Percent|$Phase"
-    if ($ShowAlternative) { $progress += '|1' }
     try { [IO.File]::WriteAllText((Join-Path $PSScriptRoot 'progress.txt'), $progress, [Text.Encoding]::UTF8) } catch { }
 }
 
 function Receive-RmtPackage($Job, [string]$Path) {
     Write-RmtUpdateProgress '正在下载更新包…'
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-    $backup = if ($Job.url -like 'https://gitcode.com/ruomengtu/RMT/releases/download/*') {
-        $Job.url.Replace('https://gitcode.com/ruomengtu/', 'https://github.com/zclucas/')
-    }
-    try { Receive-RmtPackageFromUrl $Job $Path $Job.url ([bool]$backup) }
-    catch {
-        if (!$backup) { throw }
-        [IO.File]::Delete($Path)
-        Write-RmtUpdateProgress '正在下载更新包…'
-        Receive-RmtPackageFromUrl $Job $Path $backup $false
-    }
+    Receive-RmtPackageFromUrl $Job $Path $Job.url
 }
 
-function Receive-RmtPackageFromUrl($Job, [string]$Path, [string]$url, [bool]$hasAlternative) {
+function Receive-RmtPackageFromUrl($Job, [string]$Path, [string]$url) {
     $helper = Join-Path $PSScriptRoot 'RmtParallelDownload.ps1'
     if (!(Test-Path -LiteralPath $helper)) { $helper = Join-Path $PSScriptRoot '../Main/Util/RmtParallelDownload.ps1' }
     . $helper
-    $timer = [Diagnostics.Stopwatch]::StartNew()
     Receive-RmtHttpFile $url $Path ([DateTime]::UtcNow.AddMinutes(30)) ([long]$Job.bytes) $null {
         param($done, $total)
         if ($total -gt 0) {
             $percent = [int][Math]::Floor(65 * $done / $total)
-            $elapsed = $timer.Elapsed.TotalSeconds
-            $showAlternative = $hasAlternative -and $done -gt 0 -and $elapsed -ge 3 -and $elapsed * ($total - $done) / $done -gt 3600
-            Write-RmtUpdateProgress '正在下载更新包…' $percent $showAlternative
+            Write-RmtUpdateProgress '正在下载更新包…' $percent
         }
     }
     if ((Get-Item -LiteralPath $Path).Length -le 0) { throw 'Incomplete package.' }

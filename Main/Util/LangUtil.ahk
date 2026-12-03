@@ -30,7 +30,10 @@ LangCmdKeyArr := [
     "翻译", "翻译编辑器", "来源", "内容", "目标语言", "引擎", "术语表", "固定文本",
     "简体中文", "繁体中文", "英语", "日语", "韩语", "俄语", "法语", "德语", "西班牙语",
     "翻译内容为空", "翻译模型未下载", "翻译组件缺失，请先编译 Plugins\Translate", "翻译组件版本不匹配，请重新编译", "翻译已取消", "翻译组件仅支持 64 位",
-    "扩展", "扩展与下载", "打开下载缓存", "下载大小", "已占用", "正在读取下载大小", "下载大小暂不可用",
+    "请选择“{}”的下载源。", "VIIPER 未下载，请选择下载源。", "下载 VIIPER", "语音识别模型未就绪，请选择下载源。", "语音引擎未就绪，请选择下载源。",
+    "请选择翻译组件的下载源。", "请选择软件更新的下载源。", "语言包", "语言包“{}”未下载，请选择下载源。", "语言包下载失败，请重新选择下载源后重试。",
+    "扩展", "扩展与下载", "全部", "模型", "其他", "驱动", "翻译模型", "视觉推理组件，模型需自行导入", "打开下载缓存", "下载大小", "已占用", "正在读取下载大小", "下载大小暂不可用",
+    "获取版本更新、AI 智能助手、扩展下载", "更新、AI 助手与扩展下载", "请在“设置”中勾选“在线功能”后使用扩展下载。",
     "共 {} 项扩展，已安装 {} 项", "扩展解压失败，请重试", "语音模型", "核心组件", "键鼠输入", "提示音", "虚拟手柄", "界面引擎", "图像识别与抓图", "OCR（RapidOCR）", "OCR（Tesseract）", "键鼠驱动", "YOLO 视觉检测", "本地翻译组件", "界面图标",
     "翻译超时(ms)", "本地与 AI 通道共用，范围 1000～3600000 毫秒。", "下载管理", "管理下载", "打开下载目录", "打开目录",
     "共 {} 个下载任务，{} 个进行中", "排队中", "下载中", "已完成", "失败", "已取消", "取消", "重试",
@@ -62,25 +65,25 @@ LangInitSetting() {
     MainSoftData.LangArr := ["简中"]   ; 简中为内置默认，首位展示
     LangMap := Map("简中", 1)
 
+    officialNames := ["繁體中文"]
+    for name in OfficialLanguages() {
+        if (name != "简中" && name != "繁體中文")
+            officialNames.Push(name)
+    }
+    for name in officialNames {
+        MainSoftData.LangArr.Push(name)
+        if (FileExist(LangDir "\" name ".txt"))
+            LangMap[name] := 1
+    }
     if (DirExist(LangDir)) {
-        officialNames := ["繁體中文"]
-        for name in OfficialLanguages() {
-            if (name != "简中" && name != "繁體中文")
-                officialNames.Push(name)
-        }
-        for name in officialNames {
-            if (FileExist(LangDir "\" name ".txt")) {
-                LangMap[name] := 1
-                MainSoftData.LangArr.Push(name)
-            }
-        }
         loop files, LangDir "\*.txt" {
             SplitPath A_LoopFileName, &OutFileName, &OutDir, &OutExtension, &OutNameNoExt, &OutDrive
             if (OutNameNoExt == "简中" || OutNameNoExt == "中文")
                 continue
             if (!LangMap.Has(OutNameNoExt)) {
                 LangMap[OutNameNoExt] := 1
-                MainSoftData.LangArr.Push(OutNameNoExt)
+                if (!OfficialLanguages().Has(OutNameNoExt))
+                    MainSoftData.LangArr.Push(OutNameNoExt)
             }
         }
     }
@@ -95,6 +98,32 @@ LangInitSetting() {
         else
             MainSoftData.Lang := "简中"
     }
+}
+
+EnsureLanguageResource(language, owner := 0) {
+    if (language == "简中" || !RmtAssetMissing(LangDir "\" language ".txt"))
+        return true
+    languages := OfficialLanguages()
+    if (!languages.Has(language) || !languages[language].HasOwnProp("entry"))
+        return false
+    url := RmtDownloadSource.Choose(Format(GetLang("语言包“{}”未下载，请选择下载源。"), language), GetLang("语言包"),
+        RmtAssetsBaseUrl(RmtAssetsReleaseTag()) "Lang.zip", owner)
+    if (url == "")
+        return false
+    info := languages[language]
+    files := [{fullPath: LangDir "\" language ".txt", entry: info.entry}]
+    if (info.flag != "" && RmtAssetMissing(LangDir "\Flags\" info.flag ".png"))
+        files.Push({fullPath: LangDir "\Flags\" info.flag ".png", entry: "Flags/" info.flag ".png"})
+    try result := RmtProgress.Run(GetLang("语言包"), GetLang("准备下载"), (pg) => DownloadRmtAssetBundle(url, files, pg), owner)
+    catch as error {
+        RmtDialog.Info(error.Message, GetLang("语言包"), owner)
+        return false
+    }
+    if (result == "ok" && !RmtAssetMissing(files[1].fullPath))
+        return true
+    if (result != "cancel")
+        RmtDialog.Info(GetLang("语言包下载失败，请重新选择下载源后重试。"), GetLang("语言包"), owner)
+    return false
 }
 
 LangKeysInit() {

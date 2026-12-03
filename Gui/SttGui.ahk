@@ -47,15 +47,10 @@ class SttGui {
             if (SttGui._extensionInstalling || IsObject(SttGui.activeDownload))
                 return
             if (!engine._TryLoadDll()) {
-                if (RmtDialog.Choose(GetLang("语音引擎未就绪，是否下载语音扩展？"), GetLang("提示")
-                    , [GetLang("下载语音扩展"), GetLang("取消")]) == 1)
-                    SttGui._InstallVoiceExtension(language)
+                SttGui._InstallVoiceExtension(language)
                 return
             }
             if (engine.IsStreamModelReady(language))
-                return
-            choice := RmtDialog.Choose(GetLang("语音识别模型未就绪，是否下载？"), GetLang("提示"), [GetLang("下载识别模型"), GetLang("取消")])
-            if (choice != 1)
                 return
             SttGui._BeginModelDownload(language)
         } finally {
@@ -66,6 +61,12 @@ class SttGui {
     static _BeginModelDownload(language, sourceUrl := "") {
         if (IsObject(SttGui.activeDownload))
             return true
+        if (sourceUrl == "") {
+            spec := SttGui.ModelSpecs(language)[1]
+            sourceUrl := RmtDownloadSource.Choose(GetLang("语音识别模型未就绪，请选择下载源。"), GetLang("下载识别模型"), spec["url"])
+            if (sourceUrl == "")
+                return false
+        }
         inst := SttGui()
         inst._StartModelDownload(language, sourceUrl)
         return inst.downloadState == "wait" || inst.downloadState == "dl" || inst.downloadState == "ex"
@@ -85,12 +86,16 @@ class SttGui {
                 SttGui._CompleteVoiceExtensionInstall(language)
                 return
             }
-            runtimeUrl := RmtAssetsBaseUrl(RmtAssetsReleaseTag())
+            sourceUrl := RmtDownloadSource.Choose(GetLang("语音引擎未就绪，请选择下载源。"), GetLang("下载语音扩展"),
+                RmtAssetsBaseUrl(RmtAssetsReleaseTag()) "Voice.zip")
+            if (sourceUrl == "") {
+                SttGui._extensionInstalling := false
+                return
+            }
             targetPath := RmtCacheDir() "\Downloads\" RmtAssetsReleaseTag() "\Voice.zip"
-            RmtDownloadManager.Enqueue(GetLang("下载语音扩展"), [runtimeUrl "Voice.zip"], targetPath,
+            RmtDownloadManager.Enqueue(GetLang("下载语音扩展"), [sourceUrl], targetPath,
                 10 * 1024 * 1024, 3600,
                 ObjBindMethod(SttGui, "_OnVoiceExtensionDownloaded", language))
-            Toast.Info(GetLang("已加入后台下载，可在右下角查看进度。"))
         } catch as error {
             SttGui._extensionInstalling := false
             RMTErrorShow("语音扩展下载任务创建失败：" error.Message, RMT_LV_ERROR, "SttGui")
@@ -156,8 +161,6 @@ class SttGui {
             DownloadManagerGui.Open()
         } else if (!engine.IsStreamModelReady(language)) {
             SttGui._BeginModelDownload(language)
-        } else {
-            Toast.Success(GetLang("语音扩展已就绪"))
         }
     }
 
@@ -489,9 +492,7 @@ class SttGui {
                     window._RefreshUi()
                     SetTimer(window.preloadFunc, -300)
                 }
-                if (this.downloadState == "")
-                    Toast.Success(GetLang("语音识别模型下载成功"))
-                else
+                if (this.downloadState != "")
                     Toast.Error(GetLang("模型下载失败，请检查网络后重试"))
                 SttGui._StartPendingArchive()
             }
@@ -666,8 +667,6 @@ class SttGui {
         }
         if (SttGui.instances.Has("global"))
             SttGui.instances["global"]._RefreshUi()
-        if (this.downloadState != "err")
-            Toast.Info(GetLang("已加入后台下载，可在右下角查看进度。"))
     }
 
     _StartNextDownload() {
@@ -679,8 +678,6 @@ class SttGui {
             assetName := spec.Has("pkg") ? spec["pkg"] : "stt-" SttEngine.ModelLanguage(this.language)
             this.dlTar := RmtCacheDir() "\Downloads\" RmtAssetsReleaseTag() "\Stt\" assetName ".download"
             urls := [spec["url"]]
-            if ((alternative := RmtDownloadDirectUrl(spec["url"])) != "" && alternative != spec["url"])
-                urls.Push(alternative)
             minBytes := spec.Get("exactBytes", spec.Get("minBytes", 0))
             this.downloadState := "wait"
             this.dlJobId := RmtDownloadManager.Enqueue(

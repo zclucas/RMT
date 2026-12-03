@@ -139,7 +139,7 @@ function Receive-LfsModel($Manifest) {
 }
 
 function Receive-Asset {
-    # GitHub fallback always downloads the original, even when volumes are published there.
+    # The GitHub source always downloads the original, even when volumes are published there.
     $manifest = $null
     $address = [Uri]$Url
     if ($address.Host -eq 'gitcode.com' -and $address.AbsolutePath -like '*/releases/download/*') {
