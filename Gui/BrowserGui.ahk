@@ -6,7 +6,71 @@
 ; 浏览器编辑器 (BrowserGui)
 ; ==============================================================================
 
-class BrowserGui extends CommentGui {
+class BrowserGui {
+    __New() {
+        this.ParentTile := ""
+        this.ui := ""
+        this.Gui := ""
+        this.SureBtnAction := ""
+        this.OwnerHwnd := ""
+        this._closed := true
+        this._batch := []
+        this._batching := false
+    }
+
+    Hwnd() {
+        return (IsObject(this.ui) && this.ui.HasProp("wpfHwnd")) ? this.ui.wpfHwnd : 0
+    }
+
+    _EscapeXml(s) => EscapeXamlXml(s)
+
+    ; batching 中入队，_flushBatch 一次性 BatchUpdate（合并 Init 的多次 Update 为一次 IPC）
+    _ComboPush(comboName, propertyName, value) {
+        CmdEditorForm.NormalizeComboItem(&propertyName, &value)
+        if (this._batching)
+            this._batch.Push({ControlName: comboName, PropertyName: propertyName, Value: value})
+        else
+            this.ui.Update(comboName, propertyName, value)
+    }
+
+    _flushBatch() {
+        this._batching := false
+        if (IsObject(this.ui) && this._batch.Length > 0) {
+            this.ui.BatchUpdate(this._batch)
+            this._batch := []
+        }
+    }
+
+    ShowGui(cmd) {
+        if (IsObject(this.ui) && !this._closed)
+            this._CloseWindow()
+        this._BuildAndShow()
+        if (this.OwnerHwnd != "" && MainSoftData.IsModalSubGui) {
+            try SafeGuiFromHwnd(this.OwnerHwnd).Opt("+Disabled")
+        }
+        this._batching := true
+        try this.Init(cmd)
+        finally {
+            this._flushBatch()
+        }
+        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))
+            this._closed := true
+    }
+
+    OnCancelClick(state, ctrl, event) {
+        this._CloseWindow()
+    }
+
+    OnClickSureBtn(state, ctrl, event) {
+        if (!this.CheckIfValid())
+            return
+        this.SaveData()
+        CommandStr := this.GetCommandStr()
+        action := this.SureBtnAction
+        action(CommandStr)
+        this._CloseWindow()
+    }
+
     static SelectorTypes := ["CSS", "XPath"]
     static WaitTypes := BrowserWait.Types
     _waitConditionCount := 1
@@ -290,7 +354,7 @@ class BrowserGui extends CommentGui {
     }
 
     OnWindowLoad(state, ctrl, event) {
-        super.OnWindowLoad(state, ctrl, event)
+        XamlWin.OnLoadTheme(this.ui)
         SetTimer(this._UpdateDragPreviewButton.Bind(this), -1)
         if (!this._playHotkeys.Length)
             this._playHotkeys := WinHotkey.Register(["!l"], XamlWin.BindCurrent(this, "TriggerMacro"), this.Hwnd())
@@ -1344,7 +1408,11 @@ class BrowserGui extends CommentGui {
         this._UnregisterPlayHotkeys()
         if (this._picking)
             this._FinishPicker()
-        super.OnWindowClosing(state, ctrl, event)
+        if (this.OwnerHwnd != "" && MainSoftData.IsModalSubGui) {
+            try SafeGuiFromHwnd(this.OwnerHwnd).Opt("-Disabled")
+        }
+        this.ui := ""
+        this._closed := true
     }
 
     _CloseWindow() {
@@ -1353,7 +1421,14 @@ class BrowserGui extends CommentGui {
         this._UnregisterPlayHotkeys()
         if (this._picking)
             this._FinishPicker()
-        super._CloseWindow()
+        if (this.OwnerHwnd != "" && MainSoftData.IsModalSubGui) {
+            try SafeGuiFromHwnd(this.OwnerHwnd).Opt("-Disabled")
+        }
+        if (IsObject(this.ui)) {
+            try this.ui.Update("Window", "Close", "")
+        }
+        this.ui := ""
+        this._closed := true
     }
 
     Init(cmd) {
