@@ -207,6 +207,9 @@ TryGetTabVarValue(&Value, tableItem, index, varName, variTip := true, allowLiter
 }
 
 ShowNoVariableTip(VarName) {
+    msg := Format("{1}: {{{2}}}", GetLang("当前环境不存在变量"), VarName)
+    try Toast.Error(msg)
+    try RMTLogSys(RMT_LV_WARN, "宏", msg)
     if (MainSoftData.NoVariableTip) {
         str1 := GetLang("当前环境不存在变量") VarName
         str2 := Format(GetLang("tip1:请确保有创建变量-{}的相关指令"), VarName)
