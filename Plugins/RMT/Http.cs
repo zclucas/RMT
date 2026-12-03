@@ -32,7 +32,7 @@ namespace RMT
         /// 异步拉取服务器状态（不阻塞调用线程）。
         /// AHK：BeginGetStatus → 定时器轮询 GetStatusState，为 2 时 TakeStatusResult。
         /// </summary>
-        public void BeginGetStatus(string version = "", string language = "")
+        public void BeginGetStatus(string version = "", string language = "", string projectDirectory = "")
         {
             int seq;
             lock (_statusLock)
@@ -52,7 +52,7 @@ namespace RMT
                 string result = "";
                 try
                 {
-                    result = await GetStatusCoreAsync(ver, lang).ConfigureAwait(false);
+                    result = await GetStatusCoreAsync(ver, lang, projectDirectory).ConfigureAwait(false);
                 }
                 catch
                 {
@@ -105,9 +105,9 @@ namespace RMT
             }
         }
 
-        private static async Task<string> GetStatusCoreAsync(string version, string language)
+        private static async Task<string> GetStatusCoreAsync(string version, string language, string projectDirectory = "")
         {
-            string deviceId = Device.GetDeviceId();
+            string deviceId = Device.GetDeviceId(projectDirectory);
             if (deviceId == "")
                 return "";
 
