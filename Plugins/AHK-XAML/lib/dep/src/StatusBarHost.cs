@@ -973,32 +973,53 @@ public partial class AhkWpfEngine
         uint size = 0;
         uint count = 0;
         uint status = PdhGetFormattedCounterArray(counter, StatusPdhFmtDouble, ref size, out count, IntPtr.Zero);
-        if (status != StatusPdhMoreData || size == 0 || count == 0)
+        if (status != StatusPdhMoreData || size == 0 || size > int.MaxValue || count == 0)
             return values;
 
-        IntPtr buffer = Marshal.AllocHGlobal((int)size);
+        int capacity = (int)size;
+        IntPtr buffer = Marshal.AllocHGlobal(capacity);
         try
         {
             status = PdhGetFormattedCounterArray(counter, StatusPdhFmtDouble, ref size, out count, buffer);
-            if (status != 0 || count == 0)
+            if (status != 0 || size > capacity)
                 return values;
-            // 缓冲区由 PDH 按它自己的结构体大小分配；能用 size/count 反推就更稳
-            int stride = (size % count == 0) ? (int)(size / count) : Marshal.SizeOf(typeof(StatusPdhItem));
-            for (uint i = 0; i < count; i++)
-            {
-                IntPtr address = new IntPtr(buffer.ToInt64() + (long)i * stride);
-                var item = (StatusPdhItem)Marshal.PtrToStructure(address, typeof(StatusPdhItem));
-                if (item.Value.Status != 0)
-                    continue;
-                string name = Marshal.PtrToStringUni(item.Name);
-                if (string.IsNullOrEmpty(name))
-                    continue;
-                values.Add(new KeyValuePair<string, double>(name, item.Value.DoubleValue));
-            }
+            return ParseStatusCounterBuffer(buffer, (int)size, count);
         }
         finally
         {
             Marshal.FreeHGlobal(buffer);
+        }
+    }
+
+    private static List<KeyValuePair<string, double>> ParseStatusCounterBuffer(IntPtr buffer, int size, uint count)
+    {
+        var values = new List<KeyValuePair<string, double>>();
+        int stride = Marshal.SizeOf(typeof(StatusPdhItem));
+        if (buffer == IntPtr.Zero || size < stride || count == 0 || count > (uint)(size / stride))
+            return values;
+        // PDH 返回固定长度结构数组，后面还有实例名字符串；总字节数/count 不是结构步长。
+        long start = buffer.ToInt64();
+        long namesStart = start + (long)count * stride;
+        long end = start + size;
+        for (uint i = 0; i < count; i++)
+        {
+            IntPtr address = new IntPtr(start + (long)i * stride);
+            var item = (StatusPdhItem)Marshal.PtrToStructure(address, typeof(StatusPdhItem));
+            // PDH_CSTATUS_VALID_DATA / PDH_CSTATUS_NEW_DATA 都是有效采样。
+            if (item.Value.Status > 1)
+                continue;
+            long nameAddress = item.Name.ToInt64();
+            if (nameAddress < namesStart || nameAddress >= end || (nameAddress - start) % 2 != 0)
+                continue;
+            // 限定在本次分配的缓冲区内找终止符，避免损坏的指针或字符串越界读取。
+            int available = (int)((end - nameAddress) / 2);
+            int length = 0;
+            while (length < available && Marshal.ReadInt16(item.Name, length * 2) != 0)
+                length++;
+            if (length == 0 || length == available)
+                continue;
+            string name = Marshal.PtrToStringUni(item.Name, length);
+            values.Add(new KeyValuePair<string, double>(name, item.Value.DoubleValue));
         }
         return values;
     }

@@ -475,7 +475,13 @@ function New-Release {
         # 复制文字识别插件 RapidOcr (x64)
         Write-Log "复制 RapidOcr 插件 (x64)..." "Gray"
         Copy-RapidOcr -ReleaseDir $releaseDir -Arch "x64"
-        Copy-TesseractOcr -ReleaseDir $releaseDir -Arch "x64"
+        # Tesseract 改为扩展下载；清理重复打包时上次留下的运行库与模型。
+        $tesseractDir = [IO.Path]::GetFullPath((Join-Path $releaseDir "Plugins\TesseractOcr"))
+        $expectedDir = [IO.Path]::GetFullPath((Join-Path $ProjectRoot "ReleaseX64\Plugins\TesseractOcr"))
+        if ($tesseractDir -ne $expectedDir) { throw "Tesseract 清理目录不符: $tesseractDir" }
+        if (Test-Path -LiteralPath $tesseractDir) {
+            Remove-Item -LiteralPath $tesseractDir -Recurse -Force
+        }
 
         # 复制 AHK-XAML DLL
         Write-Log "复制 AHK-XAML DLL..." "Gray"
@@ -1345,7 +1351,10 @@ function New-RMTAssets {
             @{ Dest = "tesseract50.dll"; Src = "Plugins\TesseractOcr\$Arch\tesseract50.dll" },
             @{ Dest = "leptonica-1.82.0.dll"; Src = "Plugins\TesseractOcr\$Arch\leptonica-1.82.0.dll" },
             @{ Dest = "chi_sim.traineddata"; Src = "Plugins\TesseractOcr\tessdata\chi_sim.traineddata" },
-            @{ Dest = "eng.traineddata"; Src = "Plugins\TesseractOcr\tessdata\eng.traineddata" }
+            @{ Dest = "eng.traineddata"; Src = "Plugins\TesseractOcr\tessdata\eng.traineddata" },
+            @{ Dest = "LICENSE"; Src = "Plugins\TesseractOcr\LICENSE" },
+            @{ Dest = "Leptonica-LICENSE.txt"; Src = "Plugins\TesseractOcr\Leptonica-LICENSE.txt" },
+            @{ Dest = "NOTICE.txt"; Src = "Plugins\TesseractOcr\NOTICE.txt" }
         )
         "AhiDriver.zip" = @(
             @{ Dest = "AutoHotInterception.dll"; Src = "Plugins\AhiDriver\AutoHotInterception.dll" },

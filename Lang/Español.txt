@@ -3620,3 +3620,4 @@ Excel打开方式=Modo de acceso a Excel
 后台鼠标操作时在目标位置显示虚拟光标=Mostrar un cursor virtual en la posición de destino durante las operaciones del ratón en segundo plano
 运行个数=Macros en ejecución
 宏执行次数=Número de ejecuciones de macros
+Tesseract OCR 可以在插件处下载。=Tesseract OCR se puede descargar en Complementos.

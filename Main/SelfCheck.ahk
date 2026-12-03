@@ -1175,10 +1175,6 @@ RmtResourceFileGroups() {
         {path: "Plugins\OpenCV\" arch "\RMT_OpenCV.dll", entry: "RMT_OpenCV.dll", bundle: "OpenCV.zip"},
         {path: "Plugins\OpenCV\" arch "\opencv_world481.dll", entry: "opencv_world481.dll", bundle: "OpenCV.zip"},
         {path: "Plugins\RapidOcr\" bitArch "\RapidOcrOnnx.dll", entry: "RapidOcrOnnx.dll", bundle: "RapidOcr.zip"},
-        {path: "Plugins\TesseractOcr\" arch "\tesseract50.dll", entry: "tesseract50.dll", bundle: "TesseractOcr.zip"},
-        {path: "Plugins\TesseractOcr\" arch "\leptonica-1.82.0.dll", entry: "leptonica-1.82.0.dll", bundle: "TesseractOcr.zip"},
-        {path: "Plugins\TesseractOcr\tessdata\chi_sim.traineddata", entry: "chi_sim.traineddata", bundle: "TesseractOcr.zip"},
-        {path: "Plugins\TesseractOcr\tessdata\eng.traineddata", entry: "eng.traineddata", bundle: "TesseractOcr.zip"},
         {path: "Plugins\ScreenCapture\ScreenCapture.exe", entry: "ScreenCapture.exe", bundle: "OpenCV.zip"},
         {path: "Plugins\AhiDriver\AutoHotInterception.dll", entry: "AutoHotInterception.dll", bundle: "AhiDriver.zip"},
         {path: "Plugins\AhiDriver\" arch "\interception.dll", entry: "interception_" arch ".dll", bundle: "AhiDriver.zip"},
@@ -1210,6 +1206,9 @@ RmtResourceFileGroups() {
         ; 发行包会带上；旧包用文件校验从 RMT.zip 补齐后重启即可恢复。
         {path: "Plugins\ShmVar\ShmVar.dll", entry: "ShmVar.dll", bundle: "RMT.zip"},
     ]
+    ; Tesseract 按需安装，缺失时仅列为可选文件。
+    for file in RmtTesseractResourceFiles()
+        optionalFiles.Push(file)
     ; 源码运行时，RmtUpdate 可直接用 AutoHotkey 启动 Update.ahk。
     if (A_IsCompiled || RmtAssetMissing(A_ScriptDir "\Thread\Update.ahk"))
         optionalFiles.InsertAt(2, {path: "Thread\Update.exe", entry: "Update.exe", bundle: "RMT.zip"})
@@ -1243,4 +1242,18 @@ RmtResourceFileGroups() {
         criticalFiles.Push({path: "Images\Soft\" name, entry: name, bundle: "ico.zip"})
 
     return [criticalFiles, optionalFiles]
+}
+
+; 插件下载与文件校验共用同一份条目及安装路径。
+RmtTesseractResourceFiles() {
+    arch := A_PtrSize == 8 ? "x64" : "x86"
+    files := [
+        {path: "Plugins\TesseractOcr\" arch "\tesseract50.dll", entry: "tesseract50.dll", bundle: "TesseractOcr.zip"},
+        {path: "Plugins\TesseractOcr\" arch "\leptonica-1.82.0.dll", entry: "leptonica-1.82.0.dll", bundle: "TesseractOcr.zip"},
+        {path: "Plugins\TesseractOcr\tessdata\chi_sim.traineddata", entry: "chi_sim.traineddata", bundle: "TesseractOcr.zip"},
+        {path: "Plugins\TesseractOcr\tessdata\eng.traineddata", entry: "eng.traineddata", bundle: "TesseractOcr.zip"},
+    ]
+    for name in ["LICENSE", "Leptonica-LICENSE.txt", "NOTICE.txt"]
+        files.Push({path: "Plugins\TesseractOcr\" name, entry: name, bundle: "TesseractOcr.zip"})
+    return files
 }

@@ -39,7 +39,7 @@ OnWait(tableItem, cmd, index) {
         timedOut := WaitRunOnce(tableItem, index, Data, t)
         if (cancelled() || timedOut == "")
             return
-        if (!timedOut || !TimeoutPolicy.CanRetry(action, A_Index))
+        if (!timedOut || !TimeoutPolicy.CanRetry(action, A_Index, Data))
             break
         if (!TimeoutPolicy.WaitBeforeRetry(cancelled))
             return

@@ -337,7 +337,7 @@ RunWaitConfirmation(tableItem, index, Data, waitData := "") {
         action := cancelled() ? "" : InputBtnResult(result)
         if (ibType == "3" && action == "cancel")
             action := "terminate"
-        if (action != "timeout" || !TimeoutPolicy.CanRetry(timeoutAction, A_Index))
+        if (action != "timeout" || !TimeoutPolicy.CanRetry(timeoutAction, A_Index, IsObject(waitData) ? waitData : Data))
             break
         if (!TimeoutPolicy.WaitBeforeRetry(cancelled)) {
             action := ""

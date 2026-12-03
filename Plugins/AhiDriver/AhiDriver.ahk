@@ -123,7 +123,7 @@ ShowInterceptionInstallTip() {
         return false
     }
 
-    ps := A_WinDir "\System32\WindowsPowerShell\v1.0\powershell.exe"
+    ps := A_WinDir (A_Is64bitOS && A_PtrSize == 4 ? "\Sysnative" : "\System32") "\WindowsPowerShell\v1.0\powershell.exe"
     if !FileExist(ps)
         ps := "powershell.exe"
     cmd := Format('"{1}" -NoProfile -ExecutionPolicy Bypass -File "{2}" -Action install -NoPause', ps, installPs1)

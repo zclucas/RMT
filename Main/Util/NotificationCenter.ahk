@@ -47,6 +47,8 @@ class RmtNotifications {
             level := GetLang("错误")
         else if (level == "info")
             level := GetLang("信息")
+        else if (level == "success")
+            level := GetLang("成功")
         return entry.time "  [" level "]  " entry.message
     }
 

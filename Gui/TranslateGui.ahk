@@ -444,15 +444,16 @@ class TranslateGui {
     }
 
     ; 模型下载由通用下载管理器执行；翻译模块只提供来源、目标和完成提示。
-    static BeginModelDownload(modelName) {
+    static BeginModelDownload(modelName, urls := 0) {
         if (TranslateEngine.HasModel(modelName))
             return
         savePath := A_WorkingDir "\Plugins\Translate\models\" modelName
         minBytes := InStr(modelName, "-9B") ? 5000 * 1024 * 1024 : 1200 * 1024 * 1024
         try {
             RmtDownloadManager.Enqueue(Format(GetLang("翻译模型：{}"), modelName),
-                TranslateGui._ModelUrls(modelName), savePath, minBytes, 7200,
-                (job) => TranslateGui._OnModelDownloadComplete(job))
+                IsObject(urls) ? urls : TranslateGui._ModelUrls(modelName), savePath, minBytes, 7200,
+                (job) => TranslateGui._OnModelDownloadComplete(job),
+                modelName == TranslateEngine.DefaultModel ? "Common" : "")
             Toast.Info(GetLang("已加入后台下载，可在右下角查看进度。"))
         } catch as error {
             RMTErrorShow("翻译模型下载任务创建失败：" error.Message, RMT_LV_ERROR, "TranslateGui")
@@ -620,21 +621,33 @@ class TranslateGlossaryGui extends TranslateGui {
         XAMLHost.AddCmdTitleBar(main, title, height)
         body := main.Add("StackPanel").Grid_Row(1).Margin("12,8,12,12")
         modes := body.Add("StackPanel").Orientation("Horizontal").Margin("0,0,0,8")
-            .InjectResources(XamlTabOptionStyle(false))
+            .InjectResources(StrReplace(XamlTabOptionStyle(false), "ToggleButton", "RadioButton"))
         for index, label in ["映射编辑", "文本编辑"]
-            modes.Add("ToggleButton").Name("GlossaryMode" (index - 1)).Content(GetLang(label))
+            modes.Add("RadioButton").Name("GlossaryMode" (index - 1)).Content(GetLang(label)).GroupName("GlossaryMode")
                 .Style("{StaticResource SetTabButton}").Margin("0,0,8,0")
                 .IsChecked(index == 1 ? "True" : "False")
-        editorHeight := 280, inputRowHeight := 36
-        mapping := body.Add("Grid").Name("GlossaryMappingPanel").MaxHeight(editorHeight).Rows("*", "Auto")
-        mapping.Add("ScrollViewer").Name("GlossaryMappingScroll").Grid_Row(0).MaxHeight(editorHeight - inputRowHeight)
+        editorHeight := 280
+        ; Hidden 保留文本编辑区的测量高度，两种模式共用同一块编辑空间。
+        editor := body.Add("Grid")
+        mapping := editor.Add("Grid").Name("GlossaryMappingPanel").Rows("*", "Auto")
+            .Height("{Binding ActualHeight, ElementName=GlossaryTextPanel}")
+        mapping.Add("ScrollViewer").Name("GlossaryMappingScroll").Grid_Row(0)
             .VerticalScrollBarVisibility("Auto").HorizontalScrollBarVisibility("Disabled")
             .Add("WrapPanel").Name("GlossaryTags")
-        add := mapping.Add("Grid").Grid_Row(1).Margin("0,8,0,0").Cols("*", 8, "*", "Auto")
-        this._TextBox(add, "GlossarySrc").Grid_Column(0)
-        this._TextBox(add, "GlossaryDst").Grid_Column(2)
-        CmdEditorForm.IconButton(add, "BtnGlossAdd", 0xE710, "添加术语对照").Grid_Column(3)
-        textPanel := body.Add("StackPanel").Name("GlossaryTextPanel").Visibility("Collapsed")
+        add := mapping.Add("Grid").Grid_Row(1).Margin("0,8,0,0").Cols("*", 8, "*", 8, "Auto")
+        for index, field in ["GlossarySrc", "GlossaryDst"] {
+            input := add.Add("Grid").Grid_Column((index - 1) * 2)
+            this._TextBox(input, field)
+            hint := input.Add("TextBlock").Text(GetLang(index == 1 ? "原文" : "译文"))
+                .Margin("6,0").VerticalAlignment("Center").Foreground("{DynamicResource TextSub}")
+                .Opacity("0.65").IsHitTestVisible("False")
+            style := hint.Add("TextBlock.Style").Add("Style").TargetType("TextBlock")
+            style.Add("Setter").Property("Visibility").Value("Collapsed")
+            style.Add("Style.Triggers").Add("DataTrigger").Binding("{Binding Text, ElementName=" field "}").Value("")
+                .Add("Setter").Property("Visibility").Value("Visible")
+        }
+        CmdEditorForm.IconButton(add, "BtnGlossAdd", 0xE710, "添加术语对照").Grid_Column(4)
+        textPanel := editor.Add("StackPanel").Name("GlossaryTextPanel").Visibility("Hidden")
         textPanel.Add("TextBlock").Text(GetLang("每行一条 key=value；支持复制、粘贴和批量修改。"))
             .TextWrapping("Wrap").Foreground("{DynamicResource TextSub}").Margin("0,0,0,6")
         textPanel.Add("TextBox").Name("GlossaryText").Style("{StaticResource RmtMultiLineTextBox}")
@@ -688,10 +701,10 @@ class TranslateGlossaryGui extends TranslateGui {
             }
         }
         this.ui.BatchUpdate([
-            {ControlName: "GlossaryMode0", PropertyName: "IsChecked", Value: this._glossMode == 0},
-            {ControlName: "GlossaryMode1", PropertyName: "IsChecked", Value: this._glossMode == 1},
-            {ControlName: "GlossaryMappingPanel", PropertyName: "Visibility", Value: this._glossMode == 0 ? "Visible" : "Collapsed"},
-            {ControlName: "GlossaryTextPanel", PropertyName: "Visibility", Value: this._glossMode == 1 ? "Visible" : "Collapsed"}
+            {ControlName: "GlossaryMode0", PropertyName: "IsChecked", Value: this._glossMode == 0 ? "True" : "False"},
+            {ControlName: "GlossaryMode1", PropertyName: "IsChecked", Value: this._glossMode == 1 ? "True" : "False"},
+            {ControlName: "GlossaryMappingPanel", PropertyName: "Visibility", Value: this._glossMode == 0 ? "Visible" : "Hidden"},
+            {ControlName: "GlossaryTextPanel", PropertyName: "Visibility", Value: this._glossMode == 1 ? "Visible" : "Hidden"}
         ])
     }
 

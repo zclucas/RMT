@@ -4095,6 +4095,10 @@ public partial class AhkWpfEngine
                             }));
                     }
                 }
+                else if (parts[1] == "ScrollToTop" && ctrl is System.Windows.Controls.ScrollViewer)
+                {
+                    ((System.Windows.Controls.ScrollViewer)ctrl).ScrollToTop();
+                }
                 else if (parts[1] == "ScrollToEnd")
                 {
                     if (ctrl is System.Windows.Controls.TextBox)

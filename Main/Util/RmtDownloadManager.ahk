@@ -10,14 +10,14 @@ class RmtDownloadManager {
     static active := Map()
     static timer := ""
 
-    static Enqueue(name, urls, targetPath, minBytes := 0, timeoutSec := 7200, onComplete := 0) {
+    static Enqueue(name, urls, targetPath, minBytes := 0, timeoutSec := 7200, onComplete := 0, resourceCatalog := "") {
         previousCritical := A_IsCritical
         Critical("On")
-        try return this.Enqueue_Locked(name, urls, targetPath, minBytes, timeoutSec, onComplete)
+        try return this.Enqueue_Locked(name, urls, targetPath, minBytes, timeoutSec, onComplete, resourceCatalog)
         finally Critical(previousCritical)
     }
 
-    static Enqueue_Locked(name, urls, targetPath, minBytes := 0, timeoutSec := 7200, onComplete := 0) {
+    static Enqueue_Locked(name, urls, targetPath, minBytes := 0, timeoutSec := 7200, onComplete := 0, resourceCatalog := "") {
         if (!IsObject(urls))
             urls := [String(urls)]
         if (!urls.Length || targetPath == "")
@@ -38,6 +38,13 @@ class RmtDownloadManager {
                 job.onComplete := onComplete
                 this._Notify(job)
                 return id
+            }
+            ; 用户改选下载来源后从所选站点开始，不能沿用旧来源的索引及断点。
+            if (job.urls.Length && job.urls[1] != urls[1]) {
+                for path in [job.partPath, job.partPath ".unpacked", job.partPath ".volume", job.partPath ".progress", job.headersPath]
+                    if (FileExist(path))
+                        FileDelete(path)
+                resumeIndex := 1
             }
         } else {
             job := {id: id, createdAt: A_TickCount}
@@ -66,6 +73,7 @@ class RmtDownloadManager {
         job.minBytes := Max(0, Integer(minBytes))
         job.timeoutSec := Max(1, Integer(timeoutSec))
         job.onComplete := onComplete
+        job.resourceCatalog := resourceCatalog
         job.urlIndex := Min(Max(1, resumeIndex), job.urls.Length)
         job.pid := 0
         job.processHandle := 0
@@ -98,7 +106,7 @@ class RmtDownloadManager {
             if (job.status != "completed" && job.status != "failed" && job.status != "cancelled")
                 return false
             this._DeleteJobFiles(job)
-            this.Enqueue(job.name, job.urls, job.targetPath, job.minBytes, job.timeoutSec, job.onComplete)
+            this.Enqueue(job.name, job.urls, job.targetPath, job.minBytes, job.timeoutSec, job.onComplete, job.resourceCatalog)
             return true
         } finally Critical(previousCritical)
     }
@@ -232,7 +240,7 @@ class RmtDownloadManager {
         job.receivedBytes := 0
         job.expectedBytes := 0
         try {
-            cmd := RmtAssetDownloadCommand(job.urls[job.urlIndex], job.partPath, job.headersPath, job.timeoutSec)
+            cmd := RmtAssetDownloadCommand(job.urls[job.urlIndex], job.partPath, job.headersPath, job.timeoutSec, job.resourceCatalog)
             Run(cmd, A_WorkingDir, "Hide", &pid)
             job.pid := pid
             job.processHandle := DllCall("OpenProcess", "UInt", 0x1000, "Int", false, "UInt", pid, "Ptr")
@@ -330,11 +338,13 @@ class RmtDownloadManager {
     }
 
     static _Notify(job) {
+        ; 扩展回调在校验、解压或加载完成后自行提示，不能提前或重复报成功。
         if (IsObject(job.onComplete)) {
             try job.onComplete.Call(job)
             catch as error
                 RMTErrorShow("下载完成回调失败：" error.Message, RMT_LV_WARN, "RmtDownloadManager")
-        }
+        } else if (job.status == "completed")
+            RmtNotifications.Add(GetLang("下载完成") "：" job.name, "success")
     }
 
     static _CloseProcessHandle(job) {
@@ -346,9 +356,9 @@ class RmtDownloadManager {
 }
 
 ; 主程序内嵌脚本，发行版不依赖源码目录；独立进程可被下载取消直接终止。
-RmtAssetDownloadCommand(url, path, headers, timeoutSec) {
+RmtAssetDownloadCommand(url, path, headers, timeoutSec, resourceCatalog := "") {
     global RMT_VERSION
-    resourceTag := "v" RMT_VERSION "_" (A_PtrSize == 8 ? "x64" : "x86")
+    resourceTag := resourceCatalog != "" ? resourceCatalog : "v" RMT_VERSION "_" (A_PtrSize == 8 ? "x64" : "x86")
     static script := ""
     if (script == "" || !FileExist(script)) {
         dir := A_Temp "\RMT-AssetDownload-" DllCall("GetCurrentProcessId")

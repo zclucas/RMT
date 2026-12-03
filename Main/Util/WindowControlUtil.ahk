@@ -1114,7 +1114,7 @@ OnWindowControl(tableItem, cmd, index) {
         } catch as e {
             failure := e.Message
             timedOut := e is WindowControlTimeoutError
-            if (!timedOut || !TimeoutPolicy.CanRetry(action, A_Index))
+            if (!timedOut || !TimeoutPolicy.CanRetry(action, A_Index, data))
                 break
             if (!TimeoutPolicy.WaitBeforeRetry(cancelled))
                 return

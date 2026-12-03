@@ -34,7 +34,7 @@ OnBrowser(tableItem, cmd, index) {
         } catch as err {
             lastError := err
             lastErrMsg := err.Message
-            retry := usesTimeout && (err is BrowserTimeoutError) && TimeoutPolicy.CanRetry(timeoutAction, A_Index)
+            retry := usesTimeout && (err is BrowserTimeoutError) && TimeoutPolicy.CanRetry(timeoutAction, A_Index, data)
             if (!retry)
                 break
             if (!TimeoutPolicy.WaitBeforeRetry(() => item.Killed))

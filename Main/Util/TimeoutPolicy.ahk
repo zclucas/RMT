@@ -36,6 +36,8 @@ class TimeoutPolicy {
     }
 
     static WriteStatus(data, timedOut) {
+        if (timedOut)
+            this.NotifyTimeout(data)
         name := this.StatusVar(data)
         if (name != "")
             MySetGlobalVariable([name], [timedOut ? 1 : 0], false)
@@ -43,9 +45,20 @@ class TimeoutPolicy {
 
     static Stops(action) => action != "" && action != "忽略"
 
-    static CanRetry(action, attempt) {
+    static NotifyTimeout(data) {
+        names := Map("WaitData", "等待", "WaitConfirmData", "等待确定", "BrowserData", "浏览器", "WindowControlData", "窗口控件",
+            "HttpRequestData", "HTTP请求", "AiDecisionData", "AI判断", "TranslateData", "翻译")
+        name := names.Get(Type(data), Type(data))
+        RMTErrorShow(GetLang(name) "：" GetLang("等待超时。") " [" GetLang(this.Get(data)) "]", RMT_LV_WARN, "宏")
+    }
+
+    static CanRetry(action, attempt, data := "") {
         limit := this.RetryLimits.Get(action, 0)
-        return limit == -1 || attempt <= limit
+        retry := limit == -1 || attempt <= limit
+        ; 重试中的超时也可见；最后一次由 WriteStatus 统一记录，避免重复。
+        if (retry && IsObject(data))
+            this.NotifyTimeout(data)
+        return retry
     }
 
     static WaitBeforeRetry(cancelled) {

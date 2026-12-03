@@ -3622,3 +3622,4 @@ Excel打开方式=Excel erişim yöntemi
 后台鼠标操作时在目标位置显示虚拟光标=Arka plan fare işlemleri sırasında hedef konumda sanal bir imleç göster
 运行个数=Çalışan makrolar
 宏执行次数=Makro çalıştırma sayısı
+Tesseract OCR 可以在插件处下载。=Tesseract OCR, Eklentiler bölümünden indirilebilir.

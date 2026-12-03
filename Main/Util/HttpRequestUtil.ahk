@@ -147,7 +147,7 @@ HttpRequestExecute(data, resolve, cancelled := () => false) {
                 try request.Abort()
             }
         }
-        retry := result.TimedOut && TimeoutPolicy.CanRetry(timeoutAction, A_Index)
+        retry := result.TimedOut && TimeoutPolicy.CanRetry(timeoutAction, A_Index, data)
         if (!retry)
             return result
         if (!TimeoutPolicy.WaitBeforeRetry(cancelled))
