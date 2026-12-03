@@ -25,9 +25,15 @@ else()
 
     set(SHMVAR_LINK_OPTIONS
             -flto
-            -static-libgcc -static-libstdc++
-            -Wl,--gc-sections
     )
+    if(APPLE)
+        list(APPEND SHMVAR_LINK_OPTIONS -Wl,-dead_strip)
+    else()
+        list(APPEND SHMVAR_LINK_OPTIONS
+                -static-libgcc -static-libstdc++
+                -Wl,--gc-sections
+        )
+    endif()
 endif()
 
 # ==========================================
@@ -60,6 +66,14 @@ target_compile_options(ShmVar
 target_link_options(ShmVar
     PRIVATE ${SHMVAR_LINK_OPTIONS}
 )
+
+if(UNIX)
+    find_package(Threads REQUIRED)
+    target_link_libraries(ShmVar PRIVATE Threads::Threads)
+    if(NOT APPLE)
+        target_link_libraries(ShmVar PRIVATE rt)
+    endif()
+endif()
 
 # ==========================================
 # Test Executable

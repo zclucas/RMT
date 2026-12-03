@@ -15,7 +15,7 @@ extern "C" {
     #define SHMVAR_API __declspec(dllimport)
   #endif
 #else
-  #define SHMVAR_API
+  #define SHMVAR_API __attribute__((visibility("default")))
 #endif
 
 // Return codes
