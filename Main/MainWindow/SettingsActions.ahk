@@ -85,12 +85,33 @@
         else if (ctrl == "EditNetPort")
             pageId := "behavior"
         if (pageId != "") {
-            this._settingDirty[pageId] := true
+            ; 按「项」记录：同一个控件重复改只算一项，文案才能给出真实数量。
+            if (!IsObject(this._settingDirty))
+                this._settingDirty := Map()
+            this._settingDirty[ctrl] := pageId
             labels := Map("behavior", "系统", "macro", "宏", "record", "指令录制", "trigger", "界面", "hotkey", "快捷键", "appearance", "主题", "extensions", "扩展", "diagnostic", "日志")
             try this.ui.Update("SetNavText_" pageId, "Text", GetLang(labels[pageId]) " *")
         }
         this._RefreshSettingDirtyState()
         this._RefreshAllSettingModules()
+    }
+
+    ; 待应用清单：控件名 → 「设置名（所属页）」，供提示展开与无障碍说明复用。
+    _SettingDirtyList() {
+        out := []
+        if (!this.HasOwnProp("_settingDirty") || !IsObject(this._settingDirty))
+            return out
+        labels := Map("behavior", "系统", "macro", "宏", "record", "指令录制", "trigger", "界面", "hotkey", "快捷键", "appearance", "主题", "extensions", "扩展", "diagnostic", "日志")
+        for ctrl, pageId in this._settingDirty {
+            name := ctrl
+            try {
+                if (IsSet(FeedbackDiagnostics) && FeedbackDiagnostics.SettingNames.Has(ctrl))
+                    name := FeedbackDiagnostics.SettingNames[ctrl]
+            }
+            pageLabel := labels.Has(pageId) ? GetLang(labels[pageId]) : pageId
+            out.Push(Format(GetLang("{1}（{2}）"), GetLang(name), pageLabel))
+        }
+        return out
     }
 
     ClearSettingDirty() {
@@ -101,11 +122,27 @@
         this._RefreshSettingDirtyState()
     }
 
+    ; 待应用清单的悬停文本：逐项一行，超过 12 项截断并给出剩余数量。
+    _SettingDirtyToolTip(items) {
+        if (items.Length == 0)
+            return ""
+        tip := GetLang("待应用的设置：")
+        limit := Min(items.Length, 12)
+        loop limit
+            tip .= "`n• " items[A_Index]
+        if (items.Length > limit)
+            tip .= "`n" Format(GetLang("…… 另有 {1} 项"), items.Length - limit)
+        return tip
+    }
+
     _RefreshSettingDirtyState() {
-        count := this.HasOwnProp("_settingDirty") && IsObject(this._settingDirty) ? this._settingDirty.Count : 0
+        items := this._SettingDirtyList()
+        count := items.Length
         updates := [
-            {ControlName: "TxtSaveState", PropertyName: "Text", Value: count ? Format(GetLang("待应用：{1} 页"), count) : ""},
+            {ControlName: "TxtSaveState", PropertyName: "Text", Value: count ? Format(GetLang("待应用：{1} 项"), count) : ""},
             {ControlName: "TxtSaveState", PropertyName: "Visibility", Value: count ? "Visible" : "Collapsed"},
+            ; 悬停直接给出清单，不必点开。
+            {ControlName: "TxtSaveState", PropertyName: "ToolTip", Value: count ? this._SettingDirtyToolTip(items) : ""},
             {ControlName: "SaveDirtyDot", PropertyName: "Visibility", Value: count ? "Visible" : "Collapsed"},
             {ControlName: "BtnSave", PropertyName: "ToolTip", Value: GetLang("所有修改应用并保存后才生效")}
         ]
@@ -170,15 +207,50 @@
         this._RefreshRestartRequiredState()
     }
 
+    ; 「重启」按钮：待应用设置未保存时不允许重启——重启后改动照样没生效，
+    ; 用户会以为重启坏了。这里说明原因并引导先保存。
+    _OnReloadClick(state := unset, ctrl := unset, event := unset) {
+        required := this.HasOwnProp("_restartRequired") && this._restartRequired
+        count := this.HasOwnProp("_settingDirty") && IsObject(this._settingDirty) ? this._settingDirty.Count : 0
+        if (required && count > 0) {
+            try RmtDialog.Info(GetLang("请先点「应用并保存」，重启才会生效。"), GetLang("提示"), this.ui.wpfHwnd)
+            return
+        }
+        MenuReload()
+    }
+
     _RefreshRestartRequiredState(updates := unset) {
         if (!IsSet(updates))
             updates := []
         required := this.HasOwnProp("_restartRequired") && this._restartRequired
         count := this.HasOwnProp("_settingDirty") && IsObject(this._settingDirty) ? this._settingDirty.Count : 0
+        ; 两个独立状态，此前被混成一句「需重启」：
+        ;   pending  = 改了但还没应用保存 → 重启也没用，必须先保存
+        ;   ready    = 已保存，重启才生效
+        pending := required && count > 0
         ready := required && count == 0
-        updates.Push({ControlName: "TxtRestartState", PropertyName: "Text", Value: required ? GetLang("需重启") : ""})
+        stateText := ""
+        ; 侧栏窄，提示必须短：完整说明放 ToolTip，文字只留结论。
+        if (pending)
+            stateText := GetLang("未保存,待重启")
+        else if (ready)
+            stateText := GetLang("重启后生效")
+        updates.Push({ControlName: "TxtRestartState", PropertyName: "Text", Value: stateText})
         updates.Push({ControlName: "TxtRestartState", PropertyName: "Visibility", Value: required ? "Visible" : "Collapsed"})
+        tipText := ""
+        if (pending)
+            tipText := GetLang("已修改，保存后重启生效。请先点「应用并保存」。")
+        else if (ready)
+            tipText := GetLang("已保存，重启后生效。")
+        updates.Push({ControlName: "TxtRestartState", PropertyName: "ToolTip", Value: tipText})
+        ; 同一位置两态：未保存时禁用，避免「点了重启却没变化」。
+        ; IsEnabled 在该按钮的自定义模板下视觉与命中都不够可靠，
+        ; 额外压 IsHitTestVisible 与 Cursor，确保真的点不动。
         updates.Push({ControlName: "BtnReload", PropertyName: "Visibility", Value: ready ? "Collapsed" : "Visible"})
+        updates.Push({ControlName: "BtnReload", PropertyName: "IsEnabled", Value: ready ? "False" : "True"})
+        updates.Push({ControlName: "BtnReload", PropertyName: "IsHitTestVisible", Value: ready ? "False" : "True"})
+        updates.Push({ControlName: "BtnReload", PropertyName: "Opacity", Value: ready ? "0.45" : "1"})
+        updates.Push({ControlName: "BtnReload", PropertyName: "Cursor", Value: ready ? "Arrow" : "Hand"})
         updates.Push({ControlName: "RestartReadyGrid", PropertyName: "Visibility", Value: ready ? "Visible" : "Collapsed"})
         fields := this.HasOwnProp("_restartFields") && IsObject(this._restartFields) ? this._restartFields : Map()
         updates.Push({ControlName: "RestartBadge_CmbFont", PropertyName: "Visibility", Value: fields.Has("CmbFont") ? "Visible" : "Collapsed"})

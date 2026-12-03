@@ -57,7 +57,8 @@
             return
         if (this._useVirtual.Has(t)) {
             ; Epic5：1 次 VL_INIT 填充虚拟列表（模型已由 VL_CHANGE 保持，视图全量重建成本 O(1) IPC）
-            this._vl.Init(t, tableItem)
+            ; 有筛选串时按筛选重建；筛选状态由 _macroSearch 持有。
+            this._vl.Init(t, tableItem, "", this._MacroSearchText(t))
             return
         }
         this.RenderedItems[t] := Map()

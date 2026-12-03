@@ -385,7 +385,10 @@ RMTLog(level, channel, source, msg) {
 
     ; 告警分发：日志本身只落盘；气泡与错误弹窗是各自独立的开关，
     ; 由 MainSoftData.LogWarnMode / LogErrorMode 控制，宏执行通道不打扰用户。
-    if ((level == RMT_LV_WARN || level == RMT_LV_ERROR) && ch == "system")
+    ; 调用方要自己负责弹窗时（如 _ShowError），置 RMTLogSuppressNotify 跳过这一步。
+    global RMTLogSuppressNotify
+    suppress := (IsSet(RMTLogSuppressNotify) && RMTLogSuppressNotify)
+    if (!suppress && (level == RMT_LV_WARN || level == RMT_LV_ERROR) && ch == "system")
         RMTLogNotifyUser(level, source, msg)
 
     ts := FormatTime(, "yyyy-MM-dd HH:mm:ss")
