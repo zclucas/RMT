@@ -3,7 +3,8 @@
 # 完整的发行包打包见 PackRMT.ps1。
 #
 # 没有位置参数时：x64，编译主程序 + Worker，不清理。
-# 每次编译都会刷新两个发行目录的 Update.exe，并将所选架构同步到 Thread。
+# 更新程序只编译所选架构，直接输出到 Thread\Update.exe；本脚本不碰发行目录，
+# ReleaseX64 / ReleaseX86 全部由 PackRMT.ps1 生成。
 # 带参数时按参数执行，参数之间没有顺序要求：
 #
 #   .\Scripts\Build.ps1              主程序 + Worker（x64）
@@ -291,24 +292,23 @@ function Compile([string]$AhkFile, [string]$OutputExe, [string]$Name, [string]$B
         $exeArgs = @("/in", "`"$AhkFile`"", "/icon", "`"$IconPath`"", "/base", "`"$Base`"", "/out", "`"$OutputExe`"", "/silent")
     }
 
-    $buildLogDir = Join-Path $Root "Log"
-    if (-not (Test-Path -LiteralPath $buildLogDir)) { New-Item -ItemType Directory -Path $buildLogDir | Out-Null }
-    $logOut = Join-Path $buildLogDir "rmt-build-$Name.out.log"
-    $logErr = Join-Path $buildLogDir "rmt-build-$Name.err.log"
-    Remove-Item -LiteralPath $logOut, $logErr -Force -ErrorAction SilentlyContinue
-    # 用 cmd 重定向而不是 Start-Process：本机环境变量里若同时存在 HTTPS_PROXY / https_proxy
+    # 用 cmd 而不是 Start-Process：本机环境变量里若同时存在 HTTPS_PROXY / https_proxy
     # 这类只差大小写的键，Start-Process 会因字典冲突直接抛异常。
-    $cmdLine = "`"$Ahk2Exe`" $($exeArgs -join ' ') > `"$logOut`" 2> `"$logErr`""
-    & $env:ComSpec /c $cmdLine | Out-Null
-    $code = $LASTEXITCODE
+    $cmdLine = "`"$Ahk2Exe`" $($exeArgs -join ' ')"
+    # 编译输出只在内存里收，不落日志文件；Ahk2Exe 的错误走 stderr，
+    # 脚本顶部是 Stop，这里临时放宽，否则 stderr 会被当成终止错误。
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        $compileOutput = @(& $env:ComSpec /c $cmdLine 2>&1 | ForEach-Object { "$_" })
+        $code = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $prevEap
+    }
 
     if ($code -ne 0 -or -not (Test-Path -LiteralPath $OutputExe -PathType Leaf) -or (Get-Item -LiteralPath $OutputExe).Length -eq 0) {
         Write-Err "$Name 编译失败（退出码 $code）"
-        foreach ($log in @($logErr, $logOut)) {
-            if ((Test-Path -LiteralPath $log) -and (Get-Item $log).Length -gt 0) {
-                Get-Content -LiteralPath $log | Select-Object -First 20 | ForEach-Object { Write-Host "    $_" -ForegroundColor DarkYellow }
-            }
-        }
+        $compileOutput | Select-Object -First 20 | ForEach-Object { Write-Host "    $_" -ForegroundColor DarkYellow }
         return $false
     }
 
@@ -321,21 +321,13 @@ $failed = $false
 $stamp = Get-Date -Format "HH:mm:ss"
 
 if ($WantUpdate) {
-    Write-Step "编译更新程序 Update.exe (x64 + x86)"
+    Write-Step "编译更新程序 Update.exe ($Arch)"
     $updateAhk = Join-Path $Root "Thread\Update.ahk"
-    foreach ($targetArch in $Bases.Keys) {
-        $releaseThread = Join-Path $Root "Release$($targetArch.ToUpperInvariant())\Thread"
-        New-Item -ItemType Directory -Path $releaseThread -Force | Out-Null
-        $output = Join-Path $releaseThread "Update.exe"
-        if (-not (Compile -AhkFile $updateAhk -OutputExe $output -Name "更新程序-$targetArch" -Base $Bases[$targetArch])) {
-            exit 1
-        }
-        if ($targetArch -eq $Arch) { $selectedUpdate = $output }
-    }
     $localUpdate = Join-Path $Root "Thread\Update.exe"
-    Stop-OwnerIfLocked $localUpdate
-    Copy-Item -LiteralPath $selectedUpdate -Destination $localUpdate -Force
-    Write-Ok "已同步 $Arch 更新程序 -> $localUpdate"
+    # 只编所选架构，直接写到实际使用的位置；发行目录一律由 PackRMT.ps1 生成。
+    if (-not (Compile -AhkFile $updateAhk -OutputExe $localUpdate -Name "更新程序" -Base $Bases[$Arch])) {
+        exit 1
+    }
 }
 
 if ($WantRmt) {

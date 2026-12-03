@@ -383,20 +383,15 @@
                 . '<Border Background="{DynamicResource TitleBarColor}" CornerRadius="{DynamicResource CardHeaderRadius}" Padding="10,0"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel Orientation="Horizontal" VerticalAlignment="Center">' g '<TextBlock Text="' this._XmlEsc(title) '" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource TitleBarForeground}" VerticalAlignment="Center"/></StackPanel><StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">' headerRight '</StackPanel></Grid></Border>'
                 . '<StackPanel Grid.Row="1" Margin="15,6,15,3">' body '</StackPanel></Grid></Border>'
         }
-        twoCol(l, r) {
-            ; AHK 只把两组卡片按原顺序拼进去，不做任何布局计算。
+        twoCol(l, r := "") {
+            ; AHK 只把卡片按原顺序拼进去，不做任何布局计算。
             ; 分几列、每张卡进哪列，全部由引擎按实际渲染高度决定
             ; （见引擎的 AdaptiveColumns）。这样避免在 AHK 里切字符串、算高度。
+            ; 只传一组时也走同一个容器：单张卡不会再被写死占左半列。
             return '<Grid Name="SetAdaptive_' (this._adaptiveSeq += 1) '" VerticalAlignment="Top" HorizontalAlignment="Stretch"'
                 . ' MinWidth="' colMinW '">'
                 . '<Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
                 . l . r '</Grid>'
-        }
-
-        fixedPair(left, right := "") {
-            place(card, column) => StrReplace(card, '<Border Name=', '<Border Grid.Column="' column '" VerticalAlignment="Top" Name=', , , 1)
-            return '<Grid MinWidth="' colMinW '"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
-                . place(left, 0) . place(right, 2) . '</Grid>'
         }
 
         navItem(id, glyph, text, checked := false) {
@@ -552,7 +547,7 @@
                 . ' IsChecked="' (RMTLogLevelEnabled(level[1], MainSoftData.SysLogMinLevel) ? "True" : "False") '" Content="' this._XmlEsc(GetLang(level[2])) '" ToolTip="' this._XmlEsc(description) '"/>'
         }
         logLevelButtons .= '</UniformGrid>'
-        logPage := page("diagnostic", fixedPair(card(GetLang("日志与错误"), "&#xE81C;", row(GetLang("日志级别"), logLevelButtons, , , logLevelHelp)
+        logPage := page("diagnostic", twoCol(card(GetLang("日志与错误"), "&#xE81C;", row(GetLang("日志级别"), logLevelButtons, , , logLevelHelp)
                 . tog(GetLang("警告气泡"), "ChkLogWarnBubble", MainSoftData.LogWarnBubble, GetLang("宏运行警告通过托盘气泡提醒"))
                 . tog(GetLang("错误中心"), "ChkLogErrorBadge", MainSoftData.LogErrorBadge, GetLang("汇总宏运行错误，便于集中查看"))
                 . tog(GetLang("宏监视器"), "CmdTipLogFileCon", MainSoftData.CMDLogToFile, GetLang("把宏监视器普通流水写入日志文件"))
@@ -607,9 +602,7 @@
                         . tog(GetLang("补零"), "CountDownPadCon", MainSoftData.CountDownPadZero, GetLang("如 1:30:9 显示为 01:30:09；仅秒不补"))
                         . sld(GetLang("透明度"), "CountDownAlphaCon", "CountDownAlphaVal", MainSoftData.CountDownAlpha, 0, 100, 1)
                         . sld(GetLang("字体大小"), "CountDownFontCon", "CountDownFontVal", MainSoftData.CountDownFontSize, 8, 72, 1), "0,18,0,0", "", "countdown")
-        triggerPage := page("trigger", fixedPair(wheelCard, uiPanelCard)
-            . fixedPair(varMonitorCard, macroMonitorCard)
-            . fixedPair(mascotCard, countdownCard))
+        triggerPage := page("trigger", twoCol(wheelCard . uiPanelCard . varMonitorCard . macroMonitorCard . mascotCard . countdownCard))
 
         ; ---------- 页：主题 ----------
         tcMap := (MainSoftData.HasProp("ThemeColors") && IsObject(MainSoftData.ThemeColors)) ? MainSoftData.ThemeColors : AppThemeUtil.NewColorMapFromPreset(AppThemeUtil.GetDefaultPreset())

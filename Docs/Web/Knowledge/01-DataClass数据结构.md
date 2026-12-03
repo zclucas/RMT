@@ -126,9 +126,9 @@
 | 5 | 界面宏 | `UI` |
 | 6 | 语音宏 | `Voice` |
 | 7 | 定时宏 | `Timing` |
-| 8 | 宏 | `SubMacro` |
-| 9 | 按键替换 | `Replace` |
-| 10 | 网络宏 | `Network` |
+| 8 | 网络宏 | `Network` |
+| 9 | 宏 | `SubMacro` |
+| 10 | 按键替换 | `Replace` |
 | 11 | 工具 | `Tool` |
 | 12 | 设置 | `Setting` |
 | 13 | 帮助 | `Help` |
