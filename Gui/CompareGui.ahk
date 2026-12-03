@@ -189,7 +189,7 @@ class CompareGui {
     }
 
     _FitHeight() {
-        return Integer(XAMLHost.CmdTitleBarHeight()) + 10 + 14 + 34 + this._CondiBoxRowH() + 108 + 34 + 48
+        return Integer(XAMLHost.CmdTitleBarHeight()) + 10 + 14 + 34 + this._CondiBoxRowH() + 108 + 34 + 48 + 24
     }
 
     _EnsureCondiDataLen() {

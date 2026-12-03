@@ -178,7 +178,7 @@ class LoopGui {
     }
 
     _FitHeight() {
-        return Integer(XAMLHost.CmdTitleBarHeight()) + 86 + this._CondiBoxRowH() + 28 + 80 + 8 + 48
+        return Integer(XAMLHost.CmdTitleBarHeight()) + 86 + this._CondiBoxRowH() + 28 + 80 + 8 + 48 + 24
     }
 
     _EnsureCondiDataLen() {
