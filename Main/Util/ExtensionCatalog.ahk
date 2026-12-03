@@ -23,7 +23,7 @@ class RmtExtensionCatalog {
         entry.description := "Tesseract 中英文识别"
         entry.dir := A_WorkingDir "\Plugins\TesseractOcr"
         ; 固定组件版本与哈希清单，开发版无需等待整包发行。
-        entry.url := RmtAssetsBaseUrl("TesseractOCR-20261203") "TesseractOcr_" (A_PtrSize == 8 ? "x64" : "x86") ".zip"
+        entry.url := RmtAssetsBaseUrl("Common") "TesseractOcr_" (A_PtrSize == 8 ? "x64" : "x86") ".zip"
         entry.urls := [entry.url]
         if ((alternative := RmtDownloadDirectUrl(entry.url)) != "")
             entry.urls.Push(alternative)
@@ -231,7 +231,7 @@ class RmtExtensionCatalog {
                 ; 完整组件包使用新缓存名，避免复用此前缺许可证的旧 ZIP。
                 target := RmtCacheDir() "\Downloads\Common\TesseractOcr_20261203_" (A_PtrSize == 8 ? "x64" : "x86") ".zip"
                 RmtDownloadManager.Enqueue(entry.name, urls, target, 1024, 120,
-                    ObjBindMethod(this, "InstallAsset", entry), "TesseractOCR-20261203")
+                    ObjBindMethod(this, "InstallAsset", entry), "Common")
             } else if (entry.kind == "stt")
                 SttGui._BeginModelDownload(entry.language, urls[1])
             else if (entry.kind == "translate")

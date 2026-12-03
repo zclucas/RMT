@@ -60,6 +60,8 @@
     "Voice.zip": "语音识别内核与唤醒词模型",
     "RapidOcr.zip": "RapidOCR 引擎与模型",
     "TesseractOcr.zip": "Tesseract 引擎与语言数据",
+    "viiper-windows-amd64.exe": "VIIPER 64 位虚拟键鼠服务",
+    "viiper-windows-arm64.exe": "VIIPER ARM64 虚拟键鼠服务",
     "Yolo.zip": "YOLO 推理内核",
     "Translate.zip": "本地翻译内核",
     "Sponsor.zip": "赞助 Logo",

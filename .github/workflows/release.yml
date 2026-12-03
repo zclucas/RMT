@@ -19,6 +19,7 @@ on:
           - inspect
           - release-notes
           - shared-url
+          - consolidate-common
           - complete-catalogs
           - presentation
           - normalize

@@ -459,6 +459,9 @@ def sync(tags=None, asset_name='', workers=4):
                 if stale['name'] not in names and not (REPO == 'RMTAssets' and stale['name'].startswith(MODEL)):
                     gc('/releases/' + quote(tag, safe='') + '/attach_files/' + str(int(stale['id'])), method='DELETE')
     if not tags and not asset_name:
+        if REPO == 'RMTAssets':
+            from consolidate_common_resources import retire_mirrors
+            retire_mirrors()
         prune_retired_previews(sources)
     return receipts
 

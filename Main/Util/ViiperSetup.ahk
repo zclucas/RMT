@@ -13,7 +13,7 @@ class RmtViiperSetup {
         return {name: name, bytes: arm ? 12372808 : 13536584,
             hash: arm ? "683bb22a7f2bebb48e1125482c7d9a8bf7c5c1642abe04c75cae09fe6eda02a6" : "142c144f6abee8b8a5f6a1abbc7018683444de71d2e45102cde6aaab9b2223e6",
             url: "https://github.com/Alia5/VIIPER/releases/download/" this.Version "/" name,
-            urls: [RmtAssetsBaseUrl("VIIPER-" this.Version) name,
+            urls: [RmtAssetsBaseUrl("Common") name,
                 "https://github.com/Alia5/VIIPER/releases/download/" this.Version "/" name]}
     }
 
@@ -94,7 +94,7 @@ class RmtViiperSetup {
             throw Error(GetLang("VIIPER 需要 64 位 Windows。"))
         spec := this.Spec()
         return RmtDownloadManager.Enqueue("VIIPER", IsObject(urls) ? urls : spec.urls, this.InstallerPath(), spec.bytes, 7200,
-            ObjBindMethod(this, "OnDownloaded"), "VIIPER-" this.Version)
+            ObjBindMethod(this, "OnDownloaded"), "Common")
     }
 
     static OnDownloaded(job) {

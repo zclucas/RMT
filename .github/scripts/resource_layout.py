@@ -811,7 +811,7 @@ def normalize_resources(store):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('mode', choices=('migrate', 'publish', 'shared', 'shared-url', 'complete-catalogs', 'normalize', 'presentation', 'rebuild-presentation', 'plan-presentation', 'catalog-names', 'retire-obsolete', 'restore-stable'))
+    parser.add_argument('mode', choices=('consolidate-common', 'migrate', 'publish', 'shared', 'shared-url', 'complete-catalogs', 'normalize', 'presentation', 'rebuild-presentation', 'plan-presentation', 'catalog-names', 'retire-obsolete', 'restore-stable'))
     parser.add_argument('--directory', type=Path)
     parser.add_argument('--scope', choices=('Common', 'Patch'))
     parser.add_argument('--url')
@@ -822,7 +822,10 @@ if __name__ == '__main__':
     try:
         with tempfile.TemporaryDirectory(dir=os.environ.get('RUNNER_TEMP')) as directory:
             store = Store(directory)
-            if args.mode == 'migrate':
+            if args.mode == 'consolidate-common':
+                from consolidate_common_resources import consolidate
+                result = consolidate(store)
+            elif args.mode == 'migrate':
                 result = migrate(store)
             elif args.mode == 'retire-obsolete':
                 from retire_obsolete_resources import retire_resources
