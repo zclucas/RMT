@@ -23,7 +23,7 @@ class ErrorMsgBoxGui {
         this.ErrorList.Push(Desc)
         this.ContextList.Push(this._diagnostics)
         if (IsObject(this.ui) && !this._closed)
-            this._CloseWindow()
+            this._TearDownWindow()
         this._BuildAndShow()
         if (IsObject(this.ui))
             this.ui.Update("TextCon", "Text", this.GetErrorText())
@@ -132,11 +132,27 @@ class ErrorMsgBoxGui {
     }
 
     _CloseWindow() {
+        this._TearDownWindow()
+        ; 关闭即清空历史：否则下次报错会带着上一次的旧错一起显示，
+        ; 用户分不清哪条是刚发生的，正文也会越滚越长。
+        this._ResetHistory()
+    }
+
+    ; 只拆窗口、不动历史。重建窗口时必须走这个，
+    ; 否则 ShowGui 里先 Push 的新错误会被一并清掉。
+    _TearDownWindow() {
         if (IsObject(this.ui)) {
             try this.ui.Update("Window", "Close", "")
         }
         this.ui := ""
         this._closed := true
+    }
+
+    ; 清空累积的错误与上下文（保留环境信息，它每次 ShowGui 都会重新采集）。
+    _ResetHistory() {
+        this.ErrorList := []
+        this.ContextList := []
+        this.Desc := ""
     }
 
     OnCopyBtnClick(state, ctrl, event) {

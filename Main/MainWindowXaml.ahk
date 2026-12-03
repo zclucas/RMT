@@ -862,6 +862,15 @@ class MainWin {
             if (choice == 1)
                 try OnSaveSetting()
         }
+        ; 首次关闭给一次提示，之后不再打扰（记在配置里）。
+        ; 用软件自己的 Toast，不用 TrayTip——后者会弹 Windows 通知横幅，与界面风格割裂。
+        ; 必须在 WinHide 之前发起：Toast 会把自己挂到「当前前台窗口」下，
+        ; 若等窗口藏完再弹，owner 指向一个已隐藏的窗口，提示就跟着看不见了。
+        if (!MainSoftData.HasOwnProp("TrayTipShown") || !MainSoftData.TrayTipShown) {
+            try Toast.Show(GetLang("已最小化到托盘，双击图标可恢复窗口。"))
+            try MainSoftData.TrayTipShown := true
+            try CfgWrite("1", SettingFile, SettingSection, "TrayTipShown")
+        }
         ; 先藏窗再做清理：_AiPersistAllTabs 每个页签都要整库读 + 整库写，历史多时是几百毫秒级，
         ; 放在 WinHide 之前就等于让窗口挂在那儿等。
         try WinHide(this.ui.wpfHwnd)
@@ -869,12 +878,7 @@ class MainWin {
         this._AiPersistAllTabs()
         this.HideSideDebugTools()
         OnGuiClose()
-        ; 首次关闭给一次托盘气泡，之后不再打扰（记在配置里）。
-        if (!MainSoftData.HasProp("TrayTipShown") || !MainSoftData.TrayTipShown) {
-            try TrayTip(GetLang("已最小化到托盘"), GetLang("双击托盘图标可恢复窗口。"), 1)
-            try MainSoftData.TrayTipShown := true
-            try CfgWrite("1", SettingFile, SettingSection, "TrayTipShown")
-        }    }
+    }
 
     OnMinimizeClick(state, ctrl, event) {
         try this.ui.Update("Window", "WindowState", "Minimized")

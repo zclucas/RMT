@@ -1,4 +1,18 @@
 
+    ; 首次启动调试的一次性确认：F5 未开始调试时会真实执行宏，先问一句。
+    ; 不能在被调用的按键回调里同步弹窗（嵌套死锁），统一延后一拍。
+    _ConfirmDebugStart() {
+        job := this._pendingDebugStart
+        this._pendingDebugStart := ""
+        if (!IsObject(job) || this._closed)
+            return
+        if (!RmtDialog.Confirm(GetLang("即将开始调试，宏会真实执行（键鼠会被操作）。继续吗？"), GetLang("开始调试")))
+            return
+        this._debugStartConfirmed := true
+        if (job.kind == "continue")
+            this.ContinueRun()
+    }
+
     ; 重置调试状态（清空位置/→标记 + 清空步入栈 + 关闭拦截钩子 + 清控制标志）
     ResetDebugState() {
         this.DebugItemID := 0
@@ -7,6 +21,15 @@
             this.DebugStack := []
         this._CloseDebugHook()
         this._ClearFlags()
+        ; 回到空闲：工具栏圆点收起，用户能确认宏已经停了
+        if (IsObject(this._debugToolbar))
+            try this._debugToolbar.SetState("")
+    }
+
+    ; 同步工具栏调试态：running = 正在逐条执行；paused = 停在某条上等下一步。
+    _SyncDebugIndicator(state := "") {
+        if (IsObject(this._debugToolbar))
+            try this._debugToolbar.SetState(state)
     }
 
     ; 标记当前位置（纯指针：只改节点字段 + Cur_ 图标可见性，绝不写文本，解 G1）
@@ -60,6 +83,8 @@
     _Goto(itemID) {
         this.DebugItemID := itemID
         this.MarkCurrentPosition(itemID)
+        ; 停下等下一步 = 已暂停（区别于「正在逐条跑」）
+        this._SyncDebugIndicator("paused")
     }
 
     ; 节点文本：去 →/▶/⭐（保留 🚫/⎖，供 _IsSkippable 判定）
@@ -398,6 +423,13 @@
         deadline := A_TickCount + 120000            ; V2：2 分钟硬上限（继续=跑到断点，批量执行请用 Ctrl+F5）
         ; 无会话 → 定位起点（=IDE F5 启动）
         if (this.DebugItemID == 0) {
+            ; 首次从「未开始调试」状态按 F5 会真实逐条执行宏（键鼠真的在动），
+            ; 给一次确认，避免误按后在游戏/工作窗口中乱动。确认过就记住，不再打扰。
+            if (!this._debugStartConfirmed) {
+                this._pendingDebugStart := {kind: "continue"}
+                SetTimer(this._debugStartTimer, -1)
+                return
+            }
             MyCMDTipGui.Hide()
             id := this.FindDebugStartItem()
             if (!id)
@@ -631,6 +663,8 @@
         tableItem := MySoftData.SpecialTableItem
         if (tableItem.Items.Length >= 1 && tableItem.Items[1].ColorState != 0)
             return
+        ; 一旦真正开始执行，工具栏切到「运行中」
+        this._SyncDebugIndicator("running")
         ; 阶段1: 定位（首次或终止后，查找⭐起点或第一项）
         if (this.DebugItemID == 0) {
             MyCMDTipGui.Hide()
