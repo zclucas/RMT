@@ -300,7 +300,8 @@ class BGMouseGui {
             Hotkey("*RButton", ObjBindMethod(this, "_EndPick"), "On")
             Hotkey("Escape", ObjBindMethod(this, "_EndPick"), "On")
             ToolTip(GetLang("请点击选取坐标，右键或 Esc 取消"), , , 20)
-        } catch {
+        } catch as e {
+            try RMTLogDiag("后台鼠标", "注册取点热键失败: " e.Message)
             this._EndPick()
         }
     }
@@ -331,7 +332,8 @@ class BGMouseGui {
                 try {
                     WinPID := WinGetPID("ahk_id " winId)
                     process := ProcessGetName(WinPID)
-                } catch {
+                } catch as e {
+                    try RMTLogDiag("后台鼠标", "读取进程名失败: " e.Message)
                     process := ""
                 }
                 this.ui.Update("TargetTitleCon", "Text", title "⎖" className "⎖" process)
@@ -371,7 +373,8 @@ class BGMouseGui {
             try {
                 WinPID := WinGetPID("ahk_id " winId)
                 process := ProcessGetName(WinPID)
-            } catch {
+            } catch as e {
+                try RMTLogDiag("后台鼠标", "读取目标进程名失败: " e.Message)
                 process := ""
             }
             this.ui.Update("TargetTitleCon", "Text", title "⎖" className "⎖" process)

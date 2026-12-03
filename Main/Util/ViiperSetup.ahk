@@ -214,7 +214,8 @@ class RmtViiperSetup {
                 throw Error("Unexpected VIIPER ping response")
               RmtNotifications.Add(GetLang("驱动已安装，重启电脑后生效"), "success")
               RmtDialog.Info(GetLang("驱动已安装，重启电脑后生效"), "VIIPER")
-        } catch {
+        } catch as e {
+              try RMTLogUi("VIIPER", "安装后校验失败: " e.Message, RMT_LV_WARN)
               RmtNotifications.Add(GetLang("VIIPER 已安装，需要重启电脑后才能生效，并确认 VIIPER 服务已启动。"), "warning")
               RmtDialog.Info(GetLang("VIIPER 已安装，需要重启电脑后才能生效，并确认 VIIPER 服务已启动。"), "VIIPER")
         }

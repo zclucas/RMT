@@ -199,7 +199,8 @@
                 return ""
             }
             return output
-        } catch {
+        } catch as e {
+            try RMTLogDiag("图像编辑", "擦除生成图片失败: " e.Message)
             try FileDelete(output)
             return ""
         } finally {
@@ -249,7 +250,8 @@
                 return ""
             }
             return output
-        } catch {
+        } catch as e {
+            try RMTLogDiag("图像编辑", "清除生成图片失败: " e.Message)
             try FileDelete(output)
             return ""
         } finally {
@@ -437,7 +439,8 @@
             Gdip_UnlockBits(p32, &bd)
             locked := false
             return Gdip_SaveBitmapToFile(p32, dst) == 0
-        } catch {
+        } catch as e {
+            try RMTLogDiag("图像编辑", "保存位图失败: " e.Message)
             return false
         } finally {
             if (lockedMask)

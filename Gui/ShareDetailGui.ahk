@@ -416,7 +416,8 @@ class ShareDetailGui {
             return 0
         try {
             return JSON.parse(this._HtmlUnescape(m[1]))
-        } catch {
+        } catch as e {
+            try RMTLogDiag("分享详情", "解析嵌入数据失败: " e.Message)
             return 0
         }
     }

@@ -186,7 +186,8 @@ class UIMacroLayerGui {
                     this.ui.Update(e.ControlName, e.PropertyName, e.Value)
             }
             try this.ui.Update("LayerHint", "Text", "第 " this._designer._page " 页    " n " 个控件")
-        } catch {
+        } catch as e {
+            try RMTLogDiag("层管理器", "刷新提示文本失败: " e.Message)
         }
         this._loading := false
         this._SyncSelection()

@@ -50,7 +50,8 @@ class PromptGui {
         try {
             if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))
                 this.Close()
-        } catch {
+        } catch as e {
+            try RMTLogUi("提示窗", "打开失败: " e.Message, RMT_LV_WARN)
             this.Close()
             throw
         }

@@ -459,7 +459,8 @@ class MMProGui {
             if (!hwnds.Length)
                 throw Error("Window not found")
             WinGetPos(&wx, &wy, , , "ahk_id " hwnds[1])
-        } catch {
+        } catch as e {
+            try RMTLogDiag("移动Pro", "取目标窗口位置失败: " e.Message)
             RmtDialog.Info(GetLang("预览未找到目标窗口。"))
             return false
         }

@@ -452,7 +452,8 @@
         }
 
         navItem(id, glyph, text, checked := false) {
-            return '<RadioButton Name="SetNav_' id '" GroupName="SetNav" Style="{StaticResource SetNavItem}"' (checked ? ' IsChecked="True"' : '') '><DockPanel Margin="12,0,8,0"><TextBlock DockPanel.Dock="Left" Text="' glyph '" FontFamily="' iconFont '" FontSize="14" Foreground="{DynamicResource TextMain}" Margin="0,0,9,0" VerticalAlignment="Center"/><Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" VerticalAlignment="Center"><TextBlock Name="SetNavText_' id '" Text="' this._XmlEsc(text) '" FontSize="13"/></Viewbox></DockPanel></RadioButton>'
+            ; 不再用 Viewbox 缩字号：列宽已随内容自适应，长文案改为省略号 + 悬停看全称。
+            return '<RadioButton Name="SetNav_' id '" GroupName="SetNav" Style="{StaticResource SetNavItem}"' (checked ? ' IsChecked="True"' : '') '><DockPanel Margin="12,0,8,0"><TextBlock DockPanel.Dock="Left" Text="' glyph '" FontFamily="' iconFont '" FontSize="14" Foreground="{DynamicResource TextMain}" Margin="0,0,9,0" VerticalAlignment="Center"/><TextBlock Name="SetNavText_' id '" Text="' this._XmlEsc(text) '" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="' this._XmlEsc(text) '"/></DockPanel></RadioButton>'
         }
         pending(body) {
             return '<Expander Header="' GetLang("待确认的原有功能") '" IsExpanded="False" Margin="0,20,0,0" Foreground="{DynamicResource TextSub}"><StackPanel Margin="12">' body '</StackPanel></Expander>'
@@ -777,7 +778,9 @@
             . '<TextBlock MaxWidth="320" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextMain}" Text="' this._XmlEsc(GetLang("把当前设置页的所有项恢复为默认值，不影响其它页。")) '"/>'
             . '</ToolTip></Button.ToolTip></Button>'
         Add('<Grid ' ns '><Grid.Resources>' navStyle . switchStyle . segStyle . radioStyle . fieldStyles '</Grid.Resources>'
-            . '<Grid.ColumnDefinitions><ColumnDefinition Width="153"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
+            ; 导航列宽改为 Auto + 下限：写死 153 时其它语言的长文案只能靠 Viewbox 缩字号，
+            ; 缩到小得看不清。Auto 让列按最长项撑开，MinWidth 保证短语言时不塌陷。
+            . '<Grid.ColumnDefinitions><ColumnDefinition Width="Auto" MinWidth="120" MaxWidth="220"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
             . '<Border BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="0,0,1,0" SnapsToDevicePixels="True"><Grid><Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>'
             . '<ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>' navAll . '</StackPanel></ScrollViewer>'
             . '<StackPanel Grid.Row="1">' resetNavBtn '</StackPanel></Grid></Border>'

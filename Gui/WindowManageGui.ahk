@@ -410,7 +410,8 @@ class WindowManageGui {
             Hotkey("Escape", ObjBindMethod(this, "_EndPositionPick"), "On")
             prompt := action == "相对移动" ? "请点击偏移起点，右键或 Esc 取消" : "请点击选取坐标，右键或 Esc 取消"
             ToolTip(GetLang(prompt), , , 20)
-        } catch {
+        } catch as e {
+            try RMTLogDiag("窗口操作", "启动坐标拾取失败: " e.Message)
             this._EndPositionPick()
         }
     }

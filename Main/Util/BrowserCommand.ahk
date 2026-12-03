@@ -80,7 +80,8 @@ BrowserResolveToolJson(text, resolve) {
     try {
         JSON.parse(text)
         return text
-    } catch {
+    } catch as e {
+        try RMTLogDiag("浏览器", "JSON 解析失败，按普通文本处理: " e.Message)
         return resolve(text)
     }
 }

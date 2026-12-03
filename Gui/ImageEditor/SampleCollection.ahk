@@ -138,7 +138,8 @@
                     || !this._SampleAdd(path))
                     throw Error(GetLang("图片读取失败"))
                 path := ""
-            } catch {
+            } catch as e {
+                try RMTLogDiag("图像编辑", "读取图片失败: " e.Message)
                 failed += 1
             } finally {
                 if (bmp)

@@ -877,7 +877,8 @@ class UIMacroGui {
                 }
                 if (info.HasProp("_macroSnapshot") && IsObject(info._macroSnapshot))
                     info._macroSnapshot.Delete(snapKey)
-            } catch {
+            } catch as e {
+                try RMTLogUi("界面宏", "落盘失败: " e.Message, RMT_LV_WARN)
                 failed += 1
                 if (firstMsg == "")
                     firstMsg := "落盘失败：宏表保存出错"
@@ -2142,7 +2143,7 @@ class UIMacroGui {
                 bottomBar := bottomRow.Add("StackPanel").Grid_Column(1)
                     .Orientation("Horizontal")
                     .HorizontalAlignment("Right").VerticalAlignment("Top")
-                wb := bottomBar.Add("Button").Name("BtnWriteBack").Content("写入宏")
+                wb := bottomBar.Add("Button").Name("BtnWriteBack").Content(GetLang("写入宏"))
                     .Width(76).Height(26).MinHeight(26)
                     .FontSize(11).Padding("0").Cursor("Hand")
                     .Foreground("{DynamicResource UIPanelBtnText}")
@@ -2519,7 +2520,8 @@ class UIMacroGui {
             try {
                 if (panelInfo.wpfHwnd && DllCall("user32\IsWindow", "Ptr", panelInfo.wpfHwnd))
                     UIMacroScreen.GetPos(panelInfo.wpfHwnd, &px, &py)
-            } catch {
+            } catch as e {
+                try RMTLogDiag("界面宏", "读取面板位置失败: " e.Message)
             }
             panelInfo._ballDragging := false
             ; 只有球才需要把落点折算回偏移（球的位置就等于偏移 + 窗口矩形）；
@@ -2852,7 +2854,8 @@ class UIMacroGui {
                 try {
                     isMin := WinGetMinMax("ahk_id " panelInfo.targetHwnd) == -1
                     targetVisible := !isMin && DllCall("user32\IsWindowVisible", "Ptr", panelInfo.targetHwnd)
-                } catch {
+                } catch as e {
+                    try RMTLogDiag("界面宏", "读取目标窗口可见性失败: " e.Message)
                     targetVisible := false
                 }
                 
@@ -2960,7 +2963,8 @@ class UIMacroGui {
                     }
                 }
             }
-        } catch {
+        } catch as e {
+            try RMTLogDiag("界面宏", "跟随目标窗口失败: " e.Message)
         }
     }
 
@@ -3374,7 +3378,8 @@ class UIMacroGui {
             rect := this.GetWindowRectCoords(panelInfo.wpfHwnd)
             pw := rect["right"] - rect["left"]
             ph := rect["bottom"] - rect["top"]
-        } catch {
+        } catch as e {
+            try RMTLogDiag("界面宏", "读取面板尺寸失败，用默认值: " e.Message)
             pw := 250, ph := 200
         }
         if (pw <= 0)

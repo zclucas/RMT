@@ -27,7 +27,8 @@ class FreePasteGui {
         try {
             if (!this._BuildAndShow(isImage, value, name, temporary, center) && temporary)
                 PromptReleaseImage(value)
-        } catch {
+        } catch as e {
+            try RMTLogUi("自由贴", "显示失败: " e.Message, RMT_LV_WARN)
             if (temporary)
                 PromptReleaseImage(value)
             throw
@@ -138,7 +139,8 @@ class FreePasteGui {
                 win := "ahk_id " localUi.wpfHwnd
                 WinGetPos(,, &width, &height, win)
                 WinMove(center[1] - width // 2, center[2] - height // 2,,, win)
-            } catch {
+            } catch as e {
+                try RMTLogUi("自由贴", "定位窗口失败: " e.Message, RMT_LV_WARN)
                 this.DestroyGui(localUi)
                 throw
             }

@@ -436,7 +436,8 @@ class LogCenterGui {
                 if (!this._userScrolled)
                     try this.ui.Update("LogScroll", "ScrollToTop", "")
             }
-        } catch {
+        } catch as e {
+            try RMTLogDiag("日志中心", "刷新日志视图失败: " e.Message)
         } finally {
             this._busy := false
             if (this._pendingFull && !this.closed && IsObject(this.ui))

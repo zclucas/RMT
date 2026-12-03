@@ -113,7 +113,8 @@ class UIMacroPanelStore {
             f.Close()
             FileMove(tmp, p, 1)
             return true
-        } catch {
+        } catch as e {
+            try RMTLogDiag("界面宏", "保存面板配置失败: " e.Message)
             try f.Close()
             try FileDelete(tmp)
             return false
@@ -176,7 +177,8 @@ class UIMacroPanelStore {
             FileDelete(p)
             this._StoreForget(p)
             return true
-        } catch {
+        } catch as e {
+            try RMTLogDiag("界面宏", "删除面板配置失败: " e.Message)
             return false
         }
     }

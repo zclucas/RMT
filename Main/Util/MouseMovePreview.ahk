@@ -304,7 +304,8 @@ class MouseMovePreview {
                         if (!IsObject(hwnds) || !hwnds.Length)
                             return
                         WinGetPos(&ox, &oy, , , "ahk_id " hwnds[1])
-                    } catch {
+                    } catch as e {
+                        try RMTLogDiag("移动预览", "读取目标窗口位置失败: " e.Message)
                         return
                     }
                 }

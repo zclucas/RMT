@@ -145,7 +145,8 @@ class SttEngine {
                 if (path != "" && FileOpen(path, "r").Length == 0)
                     return false
             }
-        } catch {
+        } catch as e {
+            try RMTLogDiag("语音识别", "模型操作失败: " e.Message)
             return false
         }
         return true
@@ -439,7 +440,8 @@ SttWarmupStreamAsync(language := "") {
         if (st == 1 && engine._AsyncLangMatches(language))     ; 后台正在加载
             return true
         return engine.StreamEnsureInitAsync(language)
-    } catch {
+    } catch as e {
+        try RMTLogDiag("语音识别", "初始化识别引擎失败: " e.Message)
         return false
     }
 }

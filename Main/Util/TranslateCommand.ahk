@@ -217,7 +217,8 @@ class TranslateCommand {
         try {
             body := JSON.parse(response.Body)
             content := Trim(body["choices"][1]["message"]["content"], " `t`r`n")
-        } catch {
+        } catch as e {
+            try RMTLogDiag("翻译", "解析 AI 响应失败: " e.Message)
             throw TranslateCommand.UserError(GetLang("AI 返回内容无法解析"))
         }
         if (content == "")

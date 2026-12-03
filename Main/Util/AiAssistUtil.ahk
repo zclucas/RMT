@@ -449,7 +449,8 @@ class AiAssist {
                     }
                 }
             }
-        } catch {
+        } catch as e {
+            try RMTLogDiag("AI助手", "解析工具参数定义失败: " e.Message)
         }
         req := (required != "") ? ',"required":[' required ']' : ""
         return '{"type":"function","function":{"name":"' name '","description":"' AiAssist._JsonEsc(desc) '","parameters":{"type":"object","properties":{' props '}' req '}}}'
@@ -474,7 +475,8 @@ class AiAssist {
             obj := JSON.parse(raw)
             if (Type(obj) = "Map")
                 return obj
-        } catch {
+        } catch as e {
+            try RMTLogDiag("AI助手", "解析回复 JSON 失败: " e.Message)
         }
         return ""
     }
@@ -1189,7 +1191,8 @@ class AiAssist {
                 }
                 return ids
             }
-        } catch {
+        } catch as e {
+            try RMTLogDiag("AI助手", "解析会话 ID 失败: " e.Message)
         }
         pos := 1
         while (RegExMatch(json, '"((?:\\.|[^"\\])*)"', &m, pos)) {
@@ -1230,7 +1233,8 @@ class AiChatStore {
                 return obj.sessions
             if (Type(obj) = "Array")
                 return obj
-        } catch {
+        } catch as e {
+            try RMTLogDiag("AI助手", "解析会话列表失败: " e.Message)
         }
         return []
     }
@@ -1253,7 +1257,8 @@ class AiChatStore {
             if (FileExist(path))
                 FileDelete(path)
             FileMove(tmp, path)
-        } catch {
+        } catch as e {
+            try RMTLogUi("AI助手", "保存会话失败: " e.Message, RMT_LV_WARN)
             try {
                 if (FileExist(tmp))
                     FileDelete(tmp)

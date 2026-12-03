@@ -810,7 +810,8 @@ class MainWin {
             this._aiRowH := Map()
             for t in this._useVirtual
                 this._FitAiInput(t)
-        } catch {
+        } catch as e {
+            try RMTLogDiag("主界面", "刷新字体后适配 AI 输入框失败: " e.Message)
         }
     }
 

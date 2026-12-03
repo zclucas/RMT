@@ -167,7 +167,7 @@ class FeedbackGui {
         this._AddBtn(attachRow, "RemoveAttachment", GetLang("移除"), 66).Grid_Column(2).IsEnabled("False")
         details.Add("CheckBox").Name("AttachCurrentConfig").Content(GetLang("附上当前配置文件"))
             .IsChecked("True").Foreground("{DynamicResource TextMain}").Margin("2,8,0,0")
-        steps := details.Add("Expander").Name("DiagnosticsPanel").Header("指令诊断（随反馈附带）").Margin("2,6,0,0")
+        steps := details.Add("Expander").Name("DiagnosticsPanel").Header(GetLang("指令诊断（随反馈附带）")).Margin("2,6,0,0")
             .Visibility(this._kind == "bug" ? "Visible" : "Collapsed")
         steps.Add("ScrollViewer").MaxHeight(100).VerticalScrollBarVisibility("Auto")
             .Add("TextBlock").Name("RecentOperations").Text(FeedbackDiagnostics.Report(this._diagnostics))

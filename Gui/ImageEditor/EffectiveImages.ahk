@@ -40,7 +40,8 @@
             info := this._Call(0, 0, 0, 0, zoomPercent, o1, o2, 0, seedsText, this.Tol)
             if (info.ret == 1)
                 path := this._CreateEffectiveImage(o1, o2, w0, h0, zoomPercent, true)
-        } catch {
+        } catch as e {
+            try RMTLogDiag("图像编辑", "生成效果图失败: " e.Message)
             path := ""
         } finally {
             this.CanvasSide := oldSide
@@ -117,7 +118,8 @@
                 return ""
             }
             return output
-        } catch {
+        } catch as e {
+            try RMTLogDiag("图像编辑", "生成图像失败: " e.Message)
             return ""
         } finally {
             if (brush)
@@ -293,7 +295,8 @@
                 return ""
             }
             return output
-        } catch {
+        } catch as e {
+            try RMTLogDiag("图像编辑", "生成图像失败: " e.Message)
             return ""
         } finally {
             if (lockedM)

@@ -137,7 +137,8 @@ class MacroDebugToolbar {
                 popup.OnEvent("MacroDebug" action.name, "Click", ObjBindMethod(this, "_OnAction", popup, action.label))
             XamlWin.QueueTheme(popup)
             popup.Show()
-        } catch {
+        } catch as e {
+            try RMTLogDiag("调试", "打开调试浮窗失败: " e.Message)
             this.Hide()
         }
     }

@@ -358,7 +358,8 @@ class ProcessManageGui extends CommentGui {
         try {
             value := this._matchMode == "PID" ? String(WinGetPID(hwnd)) : WinGetProcessName(hwnd)
             this.ui.Update("Target", "Text", value)
-        } catch {
+        } catch as e {
+            try RMTLogDiag("进程管理", "读取进程信息失败: " e.Message)
             Toast.Info(GetLang("未找到目标窗口。"))
         }
     }
@@ -379,7 +380,8 @@ class ProcessManageGui extends CommentGui {
             this._BindWindowPickClicks("On")
             this.ui.Update("BtnCmdF1", "Background", "{DynamicResource ActionBg}")
             ToolTip(GetLang("请点击目标窗口，右键或 Esc 取消"), , , 20)
-        } catch {
+        } catch as e {
+            try RMTLogDiag("进程管理", "启动窗口拾取失败: " e.Message)
             this._StopWindowPick()
         }
     }

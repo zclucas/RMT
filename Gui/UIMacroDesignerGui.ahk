@@ -168,7 +168,7 @@ class UIMacroDesignerGui {
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").CornerRadius("4")
         wsGrid := wsHost.Add("Grid")
         wsGrid.Rows("24", "*")
-        wsGrid.Add("TextBlock").Grid_Row(0).Text("设计画布").FontSize("11").Margin("8,6,0,0")
+        wsGrid.Add("TextBlock").Grid_Row(0).Text(GetLang("设计画布")).FontSize("11").Margin("8,6,0,0")
             .Foreground("{DynamicResource TextSub}")
 
         ; ---- 左侧图标栏：类型纵向排列，操作按钮固定在底部 ----
@@ -190,7 +190,7 @@ class UIMacroDesignerGui {
         ghg.Add("TextBlock").Name("SideGrpCaret0").Text("▾").FontSize("9")
             .Foreground("{DynamicResource TextSub}").Margin("4,0,4,0")
             .HorizontalAlignment("Left").VerticalAlignment("Center")
-        ghg.Add("TextBlock").Text("控件").FontSize("11")
+        ghg.Add("TextBlock").Text(GetLang("控件")).FontSize("11")
             .Foreground("{DynamicResource TextSub}").Margin("16,0,0,0")
             .HorizontalAlignment("Left").VerticalAlignment("Center")
 
@@ -207,7 +207,7 @@ class UIMacroDesignerGui {
         ghg2.Add("TextBlock").Name("SideGrpCaret1").Text("▾").FontSize("9")
             .Foreground("{DynamicResource TextSub}").Margin("4,0,4,0")
             .HorizontalAlignment("Left").VerticalAlignment("Center")
-        ghg2.Add("TextBlock").Text("图形").FontSize("11")
+        ghg2.Add("TextBlock").Text(GetLang("图形")).FontSize("11")
             .Foreground("{DynamicResource TextSub}").Margin("16,0,0,0")
             .HorizontalAlignment("Left").VerticalAlignment("Center")
 
@@ -225,7 +225,7 @@ class UIMacroDesignerGui {
         this._IconBtn(sideFooter, "BtnDel", Chr(0xE74D), "删除选中控件", 30)
         layerBtn := sideFooter.Add("Button").Name("BtnLayers")
             .Width(30).Height(28).MinHeight(28).Margin("0,0,3,3").Padding("0")
-            .HorizontalAlignment("Center").Cursor("Hand").ToolTip("打开控件列表")
+            .HorizontalAlignment("Center").Cursor("Hand").ToolTip(GetLang("打开控件列表"))
             .Foreground("{DynamicResource TextMain}").Background("Transparent").BorderThickness("0")
         layerGlyph := layerBtn.Add("Grid").Width(14).Height(14)
         layerGlyph.Add("Border").Width(9).Height(6).Margin("4,0,0,0")
@@ -303,7 +303,7 @@ class UIMacroDesignerGui {
         pp := propScroll.Add("StackPanel").Margin("10")
 
         propHeader := pp.Add("Grid").Cols("*", "Auto").Margin("0,0,0,2")
-        propHeader.Add("TextBlock").Text("属性").FontSize("13").FontWeight("SemiBold")
+        propHeader.Add("TextBlock").Text(GetLang("属性")).FontSize("13").FontWeight("SemiBold")
             .VerticalAlignment("Center").Foreground("{DynamicResource TextMain}")
         propHeader.Add("TextBlock").Name("TypeVal").Grid_Column(1).Text("-").FontSize("11")
             .VerticalAlignment("Center").Foreground("{DynamicResource TextSub}")
@@ -325,7 +325,7 @@ class UIMacroDesignerGui {
         this._PropRow(rowText, "文本", "TextCon")
         rowFontSize := rowAppearance.Add("Grid").Name("rowFontSize")
             .Cols("44", "*").Margin("0,0,0,6")
-        rowFontSize.Add("TextBlock").Name("FontSizeLabel").Text("字号").ToolTip("自定义字号：8 到 48").FontSize("11")
+        rowFontSize.Add("TextBlock").Name("FontSizeLabel").Text(GetLang("字号")).ToolTip(GetLang("自定义字号：8 到 48")).FontSize("11")
             .VerticalAlignment("Center").Foreground("{DynamicResource TextSub}")
         fontSizeGrid := rowFontSize.Add("Grid").Grid_Column(1).Cols("27", "3", "*", "3", "27")
         fontMinus := this._IconBtn(fontSizeGrid, "BtnFontSizeDown", Chr(0xE738), "缩小字号", 24)
@@ -339,16 +339,16 @@ class UIMacroDesignerGui {
         fontPlus.Grid_Column(4)
         rowTextColor := rowAppearance.Add("Grid").Name("rowTextColor")
             .Cols("44", "*").Margin("0,0,0,8")
-        rowTextColor.Add("TextBlock").Text("文字色").FontSize("11")
+        rowTextColor.Add("TextBlock").Text(GetLang("文字色")).FontSize("11")
             .VerticalAlignment("Center").Foreground("{DynamicResource TextSub}")
         colorRow := rowTextColor.Add("Grid").Grid_Column(1).Cols("*", "Auto", "4", "Auto")
-        colorRow.Add("TextBlock").Name("TextColorMode").Text("跟随主题")
+        colorRow.Add("TextBlock").Name("TextColorMode").Text(GetLang("跟随主题"))
             .FontSize("11").VerticalAlignment("Center").Foreground("{DynamicResource TextSub}")
         colorPick := colorRow.Add("Button").Name("BtnTextColorPick").Grid_Column(1)
             .Width(32).Height(26).MinHeight(26).Padding("0").Cursor("Hand")
             .Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
-            .ToolTip("选择文字颜色")
+            .ToolTip(GetLang("选择文字颜色"))
         colorPick.Add("Border").Name("TextColorSwatch").Width(20).Height(14)
             .Background("{DynamicResource UIPanelBtnText}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
@@ -361,33 +361,33 @@ class UIMacroDesignerGui {
         rowShape := pp.Add("StackPanel").Name("rowShape").Visibility("Collapsed")
         this._PropSection(rowShape, "图形")
         shapeColorRow := rowShape.Add("Grid").Cols("44", "*").Margin("0,0,0,8")
-        shapeColorRow.Add("TextBlock").Name("ShapeColorLabel").Text("颜色")
+        shapeColorRow.Add("TextBlock").Name("ShapeColorLabel").Text(GetLang("颜色"))
             .FontSize("11").VerticalAlignment("Center").Foreground("{DynamicResource TextSub}")
         sc := shapeColorRow.Add("ComboBox").Name("ShapeColorCon").Grid_Column(1)
             .Height(26).MinHeight(26)
-        sc.Add("ComboBoxItem").Content("跟随主题")
-        sc.Add("ComboBoxItem").Content("强调色")
-        sc.Add("ComboBoxItem").Content("次要色")
+        sc.Add("ComboBoxItem").Content(GetLang("跟随主题"))
+        sc.Add("ComboBoxItem").Content(GetLang("强调色"))
+        sc.Add("ComboBoxItem").Content(GetLang("次要色"))
 
         ; 绑定摘要只读显示；修改绑定统一通过挑选器完成。
         rowBind := pp.Add("StackPanel").Name("rowBind")
         bindHeader := rowBind.Add("Grid").Cols("*", "Auto").Margin("0,8,0,6")
-        bindHeader.Add("TextBlock").Text("绑定").FontSize("11").FontWeight("SemiBold")
+        bindHeader.Add("TextBlock").Text(GetLang("绑定")).FontSize("11").FontWeight("SemiBold")
             .VerticalAlignment("Center").Foreground("{DynamicResource TextSub}")
         pb := this._IconBtn(bindHeader, "BtnFieldPicker", Chr(0xE74C), "选择绑定字段", 26, true)
         pb.Grid_Column(1).Height(26).MinHeight(26).Margin("0")
 
         bindRows := rowBind.Add("Grid").Name("BindSummaryRows")
             .Cols("44", "*").Rows("Auto", "Auto")
-        bindRows.Add("TextBlock").Grid_Row(0).Text("宏").FontSize("11")
+        bindRows.Add("TextBlock").Grid_Row(0).Text(GetLang("宏")).FontSize("11")
             .Margin("0,2,0,6").Foreground("{DynamicResource TextSub}")
         bindRows.Add("TextBlock").Name("MacroSummary").Grid_Row(0).Grid_Column(1)
-            .Text("未设置").FontSize("12").Margin("0,0,0,6")
+            .Text(GetLang("未设置")).FontSize("12").Margin("0,0,0,6")
             .TextWrapping("Wrap").Foreground("{DynamicResource TextMain}")
-        bindRows.Add("TextBlock").Grid_Row(1).Text("字段").FontSize("11")
+        bindRows.Add("TextBlock").Grid_Row(1).Text(GetLang("字段")).FontSize("11")
             .Margin("0,2,0,4").Foreground("{DynamicResource TextSub}")
         bindRows.Add("TextBlock").Name("BindingSummary").Grid_Row(1).Grid_Column(1)
-            .Text("未绑定").FontSize("12").Margin("0,0,0,4")
+            .Text(GetLang("未绑定")).FontSize("12").Margin("0,0,0,4")
             .TextWrapping("Wrap").Foreground("{DynamicResource TextMain}")
 
         pp.Add("Border").Height("1").Margin("0,8,0,8").Background("{DynamicResource ControlBorder}")
@@ -583,8 +583,9 @@ class UIMacroDesignerGui {
         this._loading := true
         try {
             this._SyncPropsCore()
-        } catch {
+        } catch as e {
             ; 属性面板刷新失败（控件未就绪等）不得影响画布选中框与后续交互
+            try RMTLogDiag("界面设计器", "刷新属性面板失败: " e.Message)
         } finally {
             this._loading := false
         }
@@ -1491,7 +1492,8 @@ class UIMacroDesignerGui {
                 }
             }
             UIMacroRenderer.SetValue(this.ui, ctrl.id, "ComboBox", val, spec)
-        } catch {
+        } catch as e {
+            try RMTLogDiag("界面设计器", "回填控件值失败: " e.Message)
         }
         this._loading := false
     }
@@ -1866,7 +1868,8 @@ class UIMacroDesignerGui {
                 for e in batch
                     this.ui.Update(e.ControlName, e.PropertyName, e.Value)
             }
-        } catch {
+        } catch as e2 {
+            try RMTLogDiag("界面设计器", "批量刷新控件失败: " e2.Message)
         } finally {
             this._loading := wasLoading
         }
@@ -2099,7 +2102,8 @@ class UIMacroDesignerGui {
             ; 页码按钮的显隐也要刷：_Rebuild 走原地重灌时不会执行到函数尾部
             this._ReloadPageCombo()
             return true
-        } catch {
+        } catch as e {
+            try RMTLogUi("界面设计器", "加载页面失败: " e.Message, RMT_LV_WARN)
             return false
         }
     }
@@ -2122,7 +2126,8 @@ class UIMacroDesignerGui {
                     spec := UIMacroStepBinding.SpecOfData(b.kind, b.field)
                 else
                     spec := UIMacroStepBinding.SpecOfBindingDeep(this._tableItem, b)
-            } catch {
+            } catch as e {
+                try RMTLogDiag("界面设计器", "解析绑定规格失败: " e.Message)
             }
             if (!IsObject(spec))
                 continue

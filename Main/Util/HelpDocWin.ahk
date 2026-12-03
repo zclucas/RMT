@@ -44,7 +44,8 @@ class HelpDocWin {
                 HelpDocWin.curHash := pageHash
                 try WinActivate("ahk_id " HelpDocWin.ui.wpfHwnd)
                 return true
-            } catch {
+            } catch as e {
+                try RMTLogDiag("帮助", "激活文档窗口失败: " e.Message)
                 HelpDocWin.isOpen := false
             }
         }
@@ -75,7 +76,8 @@ class HelpDocWin {
             if (IsSet(MainSoftData) && IsObject(MainSoftData) && MainSoftData.HasProp("MyGui")
                 && IsObject(MainSoftData.MyGui) && MainSoftData.MyGui.Hwnd)
                 return MainSoftData.MyGui.Hwnd
-        } catch {
+        } catch as e {
+            try RMTLogDiag("帮助", "解析属主窗口失败: " e.Message)
         }
         return ""
     }
@@ -105,8 +107,9 @@ class HelpDocWin {
             HelpDocWin.ui.OnEvent("BtnOnlineDoc", "Click", (*) => Run(HelpDocWin.OnlineUrl()))
             HelpDocWin.ui.OnEvent("Window", "Closing", HelpDocWin._OnClosing)
             return true
-        } catch {
+        } catch as e {
             ; 引擎没编进 WebView2 支持、或 WebView2 组件不可用时走到这里
+            try RMTLogUi("帮助", "创建文档窗口失败: " e.Message, RMT_LV_WARN)
             HelpDocWin.ui := ""
             return false
         }

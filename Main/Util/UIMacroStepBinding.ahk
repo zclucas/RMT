@@ -421,7 +421,8 @@ class UIMacroStepBinding {
                     spec := UIMacroStepBinding.SpecOfData(b.kind, b.field)
                 else
                     spec := UIMacroStepBinding.SpecOfBindingDeep(tableItem, b)
-            } catch {
+            } catch as e {
+                try RMTLogDiag("界面宏", "解析步骤绑定规格失败: " e.Message)
             }
             if (!IsObject(spec))
                 continue
@@ -726,7 +727,8 @@ class UIMacroStepBinding {
                     && textOnly != "间隔" && textOnly != "按键")
                     return { mode: "data", kind: textOnly, serial: textOnly numbersOnly }
             }
-        } catch {
+        } catch as e {
+            try RMTLogDiag("界面宏", "解析序列码失败: " e.Message)
         }
         return { mode: "step", kind: "", serial: "" }
     }
@@ -842,7 +844,8 @@ class UIMacroStepBinding {
         try {
             obj := GetMacroCMDData(String(serial))
             return IsObject(obj) ? obj : ""
-        } catch {
+        } catch as e {
+            try RMTLogDiag("界面宏", "读取指令数据失败: " e.Message)
             return ""
         }
     }
@@ -906,7 +909,8 @@ class UIMacroStepBinding {
         try {
             SaveMacroCMDData(obj)
             return true
-        } catch {
+        } catch as e {
+            try RMTLogUi("界面宏", "保存指令数据失败: " e.Message, RMT_LV_WARN)
             return false
         }
     }
@@ -979,7 +983,8 @@ class UIMacroStepBinding {
                     ids[id] := true
             }
             return { ok: true, ids: ids, count: tableItem.Folds.Length }
-        } catch {
+        } catch as e {
+            try RMTLogDiag("界面宏", "收集步骤 ID 失败: " e.Message)
             return { ok: false, ids: ids, count: 0 }
         }
     }
@@ -1140,7 +1145,8 @@ class UIMacroStepBinding {
             try {
                 SaveTableItemInfo(owner.tableItem)
                 return true
-            } catch {
+            } catch as e {
+                try RMTLogUi("界面宏", "保存表数据失败: " e.Message, RMT_LV_WARN)
                 return false
             }
         }

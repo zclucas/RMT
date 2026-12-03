@@ -206,7 +206,8 @@ class WindowControl {
                     throw ValueError()
             }
             return selector
-        } catch {
+        } catch as e {
+            try RMTLogDiag("控件操作", "解析控件选择器失败: " e.Message)
             throw Error(GetLang("控件选择器无效，请重新拾取。"))
         }
     }
@@ -228,7 +229,8 @@ class WindowControl {
                     if (element)
                         element := this._ResolvePath(element, selector["path"])
                 }
-            } catch {
+            } catch as e {
+                try RMTLogDiag("控件操作", "解析控件路径失败: " e.Message)
                 continue
             }
             if (!element)
@@ -793,7 +795,8 @@ class WindowControl {
                 return {supported: true}
             bounds := this._Bounds(element)
             return {supported: !!this._Int(element, 28) && bounds.right > bounds.left && bounds.bottom > bounds.top}
-        } catch {
+        } catch as e {
+            try RMTLogDiag("控件操作", "检查控件是否支持选中模式失败: " e.Message)
             return {supported: false}
         }
     }

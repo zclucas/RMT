@@ -175,7 +175,8 @@ HttpRequestResponseText(request) {
         stream.Type := 2
         stream.Charset := charset
         return stream.ReadText()
-    } catch {
+    } catch as e {
+        try RMTLogDiag("网络请求", "按字符集解码失败，回退原始文本: " e.Message)
         return request.ResponseText
     } finally {
         if (IsObject(stream))

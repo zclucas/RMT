@@ -320,7 +320,8 @@ class Yolo {
             return ""
         try {
             info := this._ReadInfo(handle)
-        } catch {
+        } catch as e {
+            try RMTLogDiag("YOLO", "读取模型信息失败: " e.Message)
             return ""
         } finally {
             DllCall("RMT_YOLO.dll\RMT_Yolo_Destroy", "Ptr", handle, "Cdecl")

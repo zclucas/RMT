@@ -31,7 +31,8 @@ RunInputFilePicker(parent, mappingHandle, parentHandle) {
         } else {
             NumPut("Int", InputFilePickerIpc.Cancelled, memory.ptr)
         }
-    } catch {
+    } catch as e {
+        try RMTLogSys(RMT_LV_WARN, "文件选择", "选择文件失败: " e.Message)
         NumPut("Int", InputFilePickerIpc.Failed, memory.ptr)
     } finally {
         SetTimer(monitor, 0)

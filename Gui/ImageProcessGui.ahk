@@ -298,7 +298,8 @@ class ImageProcessGui {
             try {
                 FileMove(src, dst, true)
                 return true
-            } catch {
+            } catch as e {
+                try RMTLogDiag("图像处理", "移动文件失败，稍后重试: " e.Message)
                 Sleep 120
             }
         }

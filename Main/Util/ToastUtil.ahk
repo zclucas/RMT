@@ -296,7 +296,8 @@ class Toast {
                     px := ox + ow // 2
                     py := oy + oh // 2
                     hasRef := true
-                } catch {
+                } catch as e {
+                    try RMTLogDiag("气泡", "读取 owner 窗口位置失败: " e.Message)
                     hasRef := false
                 }
             }
