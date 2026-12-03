@@ -816,6 +816,8 @@
         this._Bind("EditMutiThreadNum", "LostFocus", ObjBindMethod(this, "OnIntEdit", "MutiThreadNum"))
         this._Bind("EditMutiThreadNum", "SelectionChanged", ObjBindMethod(this, "OnIntEdit", "MutiThreadNum"))
         this._Bind("EditTranslateTimeout", "LostFocus", ObjBindMethod(this, "OnSettingBoundedIntText", "TranslateTimeoutMs", 1000, 3600000))
+        ; 网络宏端口原先没有任何绑定，改了既不落盘也不生效。按 1-65535 校验并回填。
+        this._Bind("EditNetPort", "LostFocus", ObjBindMethod(this, "OnSettingBoundedIntText", "NetworkPort", 1, 65535))
         this._Bind("CmbFont", "SelectionChanged", ObjBindMethod(this, "OnComboText", "FontType"))
         this._Bind("ChkBootStart", "Click", OnBootStartChanged)
         this._Bind("ChkAdminStart", "Click", OnAdminStartChanged)

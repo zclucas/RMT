@@ -608,9 +608,36 @@
             return
         }
         v := Max(mn, Min(mx, Integer(t)))
+        ; 网络端口是即时生效项：写盘并立刻重绑监听，不进入「待应用」。
+        ; 之前它会先落内存、再被标成待应用，用户看到待应用提示却又发现已经生效，前后矛盾。
+        if (fieldName == "NetworkPort")
+            return this._ApplyNetworkPortImmediate(v, ctrl)
         MainSoftData.%fieldName% := v
         this.MarkSettingDirty(ctrl)
         try this.ui.Update(ctrl, "Text", String(v))
+    }
+
+    ; 端口即时应用：写盘 → 同步调和监听 → 反馈结果（失败保持原端口）。
+    _ApplyNetworkPortImmediate(v, ctrl) {
+        old := MainSoftData.NetworkPort
+        try this.ui.Update(ctrl, "Text", String(v))
+        if (v == old)
+            return
+        MainSoftData.NetworkPort := v
+        CfgWrite(v, SettingFile, SettingSection, "NetworkPort")
+        try MyNetworkServer.OnConfigChanged(0, 0)
+        err := ""
+        try err := MyNetworkServer.GetBindError()
+        if (err != "") {
+            ; 绑定失败（如端口被占用）：回退到原端口并提示，避免界面值与实际监听不一致。
+            MainSoftData.NetworkPort := old
+            CfgWrite(old, SettingFile, SettingSection, "NetworkPort")
+            try MyNetworkServer.OnConfigChanged(0, 0)
+            try this.ui.Update(ctrl, "Text", String(old))
+            Toast.Error(err)
+            return
+        }
+        Toast.Success(GetLang("已保存，监听端口: ") v)
     }
 
     ; 缩放档位即时预览并直接落盘，不进入「待应用」状态。
