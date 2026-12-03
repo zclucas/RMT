@@ -13,13 +13,19 @@
 #include <limits>
 #include <type_traits>
 #include <cstring>
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 namespace shm {
 
 // Process-local context structure
 struct ShmContext {
+#ifdef _WIN32
     HANDLE hMapFile = nullptr;
+#else
+    int shmFd = -1;
+#endif
     uint8_t* baseAddr = nullptr;
     size_t mappedSize = 0;
     ShmSyncHandles sync;
@@ -79,13 +85,23 @@ int32_t SetScalarValue(ShmHeader& header, uint8_t* base, std::string_view key, u
 int32_t SetBlobValue(ShmHeader& header, uint8_t* base, std::string_view key, uint32_t keyHash, const void* data, size_t size, uint32_t type, bool nullTerminate) noexcept;
 
 // Reliable notification via event signaling
-inline void NotifyChange(ShmHeader* header, HANDLE hEvent) noexcept {
+inline void NotifyChange(ShmHeader* header, const ShmSyncHandles& sync) noexcept {
     if (header) {
         header->changeCount++;
     }
-    if (hEvent) {
-        SetEvent(hEvent);
+#ifdef _WIN32
+    if (sync.hNotifyEvent) {
+        SetEvent(sync.hNotifyEvent);
     }
+#else
+    (void)sync;
+    if (header) {
+        pthread_mutex_lock(&header->notifyMutex);
+        header->notifySeq.fetch_add(1, std::memory_order_release);
+        pthread_cond_broadcast(&header->notifyCond);
+        pthread_mutex_unlock(&header->notifyMutex);
+    }
+#endif
 }
 
 // Internal close without lock

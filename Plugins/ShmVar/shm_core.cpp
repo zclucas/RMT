@@ -3,6 +3,10 @@
 #endif
 
 #include "shm_core.hpp"
+#ifndef _WIN32
+#include <sys/mman.h>
+#include <unistd.h>
+#endif
 
 namespace shm {
 
@@ -141,6 +145,7 @@ int32_t SetBlobValue(ShmHeader& header, uint8_t* base, std::string_view key, uin
 
 // Internal close without lock
 void CloseInternal() noexcept {
+#ifdef _WIN32
     if (g_ctx.baseAddr) {
         UnmapViewOfFile(g_ctx.baseAddr);
         g_ctx.baseAddr = nullptr;
@@ -161,6 +166,16 @@ void CloseInternal() noexcept {
         CloseHandle(g_ctx.sync.hNotifyEvent);
         g_ctx.sync.hNotifyEvent = nullptr;
     }
+#else
+    if (g_ctx.baseAddr) {
+        munmap(g_ctx.baseAddr, g_ctx.mappedSize);
+        g_ctx.baseAddr = nullptr;
+    }
+    if (g_ctx.shmFd >= 0) {
+        close(g_ctx.shmFd);
+        g_ctx.shmFd = -1;
+    }
+#endif
     g_ctx.mappedSize = 0;
     g_ctx.mapName.clear();
     g_ctx.isCreator = false;

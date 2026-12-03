@@ -8,7 +8,9 @@
 #include <string_view>
 #include <concepts>
 #include <atomic>
-#include <windows.h>
+#ifndef _WIN32
+#include <pthread.h>
+#endif
 #include "shm_var.h"
 
 namespace shm {
@@ -32,6 +34,13 @@ struct ShmHeader {
     std::atomic<uint32_t> readerCount; // Active concurrent readers in all processes
     std::atomic<uint32_t> writerWaiting; // Flag/count indicating writer waiting (prevents reader starvation)
     uint32_t reserved;
+
+#ifndef _WIN32
+    pthread_rwlock_t rwlock;
+    pthread_mutex_t notifyMutex;
+    pthread_cond_t notifyCond;
+    std::atomic<uint64_t> notifySeq;
+#endif
 
     uint32_t buckets[HASH_BUCKET_COUNT]; // Offset to head of linked list in each bucket
 };

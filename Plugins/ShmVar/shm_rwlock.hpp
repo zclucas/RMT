@@ -2,13 +2,16 @@
 #define SHM_RWLOCK_HPP
 
 #include "shm_internal.hpp"
+#ifdef _WIN32
 #include <windows.h>
+#endif
 #include <atomic>
 #include <thread>
 #include <chrono>
 
 namespace shm {
 
+#ifdef _WIN32
 // Cross-process synchronization handles
 struct ShmSyncHandles {
     HANDLE hWriterMutex = nullptr;  // Named Mutex: serializes writers & blocks new readers
@@ -117,6 +120,60 @@ private:
     const ShmSyncHandles& m_handles;
     bool m_acquired;
 };
+
+#else // POSIX (macOS / Linux)
+
+struct ShmSyncHandles {
+    // Synchronization primitives reside inside ShmHeader for POSIX
+};
+
+class CrossProcessExclusiveLock {
+public:
+    CrossProcessExclusiveLock(ShmHeader* header, const ShmSyncHandles&, uint32_t = 0xFFFFFFFFu)
+        : m_header(header), m_acquired(false) {
+        if (!m_header) return;
+        if (pthread_rwlock_wrlock(&m_header->rwlock) == 0) {
+            m_acquired = true;
+        }
+    }
+
+    ~CrossProcessExclusiveLock() {
+        if (m_acquired) {
+            pthread_rwlock_unlock(&m_header->rwlock);
+        }
+    }
+
+    bool isLocked() const noexcept { return m_acquired; }
+
+private:
+    ShmHeader* m_header;
+    bool m_acquired;
+};
+
+class CrossProcessSharedLock {
+public:
+    CrossProcessSharedLock(ShmHeader* header, const ShmSyncHandles&)
+        : m_header(header), m_acquired(false) {
+        if (!m_header) return;
+        if (pthread_rwlock_rdlock(&m_header->rwlock) == 0) {
+            m_acquired = true;
+        }
+    }
+
+    ~CrossProcessSharedLock() {
+        if (m_acquired) {
+            pthread_rwlock_unlock(&m_header->rwlock);
+        }
+    }
+
+    bool isLocked() const noexcept { return m_acquired; }
+
+private:
+    ShmHeader* m_header;
+    bool m_acquired;
+};
+
+#endif // _WIN32
 
 } // namespace shm
 

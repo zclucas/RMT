@@ -4,6 +4,14 @@
 
 #include "shm_var.h"
 #include "shm_core.hpp"
+#ifndef _WIN32
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <errno.h>
+#include <time.h>
+#endif
 
 using namespace shm;
 
@@ -31,6 +39,7 @@ SHMVAR_API int32_t ShmVar_Init(const char* mapName, size_t initialSize) {
         initialSize = 16 * 1024 * 1024;
     }
 
+#ifdef _WIN32
     std::string shmName = std::string("Local\\ShmVar_Map_") + mapName;
     std::string mtxName = std::string("Local\\ShmVar_Mtx_") + mapName;
     std::string nrEvtName = std::string("Local\\ShmVar_NREvt_") + mapName;
@@ -142,6 +151,104 @@ SHMVAR_API int32_t ShmVar_Init(const char* mapName, size_t initialSize) {
     g_ctx.isCreator = isCreator;
 
     return SHMVAR_OK;
+#else
+    // POSIX (macOS / Linux): shm_open requires leading '/' and no other '/'
+    std::string posixName = "/";
+    for (const char* p = mapName; *p; ++p) {
+        posixName.push_back((*p == '/') ? '_' : *p);
+    }
+
+    bool isCreator = false;
+    int fd = shm_open(posixName.c_str(), O_RDWR | O_CREAT | O_EXCL, 0666);
+    if (fd >= 0) {
+        isCreator = true;
+        if (ftruncate(fd, static_cast<off_t>(initialSize)) != 0) {
+            close(fd);
+            shm_unlink(posixName.c_str());
+            return SHMVAR_ERR_SYS_FAIL;
+        }
+    } else if (errno == EEXIST) {
+        fd = shm_open(posixName.c_str(), O_RDWR, 0666);
+        if (fd < 0) {
+            return SHMVAR_ERR_SYS_FAIL;
+        }
+        struct stat st {};
+        if (fstat(fd, &st) == 0 && st.st_size > 0) {
+            initialSize = static_cast<size_t>(st.st_size);
+        }
+    } else {
+        return SHMVAR_ERR_SYS_FAIL;
+    }
+
+    void* mapped = mmap(nullptr, initialSize, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    if (mapped == MAP_FAILED) {
+        close(fd);
+        if (isCreator) shm_unlink(posixName.c_str());
+        return SHMVAR_ERR_SYS_FAIL;
+    }
+
+    uint8_t* pBase = static_cast<uint8_t*>(mapped);
+    auto* header = reinterpret_cast<shm::ShmHeader*>(pBase);
+
+    if (isCreator) {
+        uint32_t arenaOff = static_cast<uint32_t>((sizeof(shm::ShmHeader) + 63) & ~63);
+        uint32_t arenaSz = static_cast<uint32_t>(initialSize - arenaOff);
+
+        if (!shm::ShmBuddyAllocator::Format(pBase + arenaOff, arenaSz)) {
+            munmap(pBase, initialSize);
+            close(fd);
+            shm_unlink(posixName.c_str());
+            return SHMVAR_ERR_SYS_FAIL;
+        }
+
+        header->magic = shm::SHM_MAGIC;
+        header->totalSize = initialSize;
+        header->arenaOffset = arenaOff;
+        header->arenaSize = arenaSz;
+        header->changeCount = 0;
+        header->entryCount = 0;
+        header->readerCount.store(0, std::memory_order_relaxed);
+        header->writerWaiting.store(0, std::memory_order_relaxed);
+        header->reserved = 0;
+        header->notifySeq.store(0, std::memory_order_relaxed);
+
+        pthread_rwlockattr_t rwAttr;
+        pthread_rwlockattr_init(&rwAttr);
+        pthread_rwlockattr_setpshared(&rwAttr, PTHREAD_PROCESS_SHARED);
+        pthread_rwlock_init(&header->rwlock, &rwAttr);
+        pthread_rwlockattr_destroy(&rwAttr);
+
+        pthread_mutexattr_t mtxAttr;
+        pthread_mutexattr_init(&mtxAttr);
+        pthread_mutexattr_setpshared(&mtxAttr, PTHREAD_PROCESS_SHARED);
+        pthread_mutex_init(&header->notifyMutex, &mtxAttr);
+        pthread_mutexattr_destroy(&mtxAttr);
+
+        pthread_condattr_t condAttr;
+        pthread_condattr_init(&condAttr);
+        pthread_condattr_setpshared(&condAttr, PTHREAD_PROCESS_SHARED);
+        pthread_cond_init(&header->notifyCond, &condAttr);
+        pthread_condattr_destroy(&condAttr);
+
+        for (size_t i = 0; i < shm::HASH_BUCKET_COUNT; ++i) {
+            header->buckets[i] = shm::OFFSET_NIL;
+        }
+    } else {
+        if (header->magic != shm::SHM_MAGIC) {
+            munmap(pBase, initialSize);
+            close(fd);
+            return SHMVAR_ERR_SYS_FAIL;
+        }
+    }
+
+    g_ctx.shmFd = fd;
+    g_ctx.baseAddr = pBase;
+    g_ctx.mappedSize = initialSize;
+    g_ctx.mapName = mapName;
+    g_ctx.isCreator = isCreator;
+
+    return SHMVAR_OK;
+#endif
 }
 
 SHMVAR_API int32_t ShmVar_Close(void) {
@@ -164,7 +271,7 @@ SHMVAR_API int32_t ShmVar_SetInt(const char* key, int64_t val) {
     int32_t rc = SetScalarValue(*header, g_ctx.baseAddr, keyView, keyHash, val);
     if (rc != SHMVAR_OK) return rc;
 
-    NotifyChange(header, g_ctx.sync.hNotifyEvent);
+    NotifyChange(header, g_ctx.sync);
     return SHMVAR_OK;
 }
 
@@ -202,7 +309,7 @@ SHMVAR_API int32_t ShmVar_SetDouble(const char* key, double val) {
     int32_t rc = SetScalarValue(*header, g_ctx.baseAddr, keyView, keyHash, val);
     if (rc != SHMVAR_OK) return rc;
 
-    NotifyChange(header, g_ctx.sync.hNotifyEvent);
+    NotifyChange(header, g_ctx.sync);
     return SHMVAR_OK;
 }
 
@@ -241,7 +348,7 @@ SHMVAR_API int32_t ShmVar_SetStr(const char* key, const char* str) {
     int32_t rc = SetBlobValue(*header, g_ctx.baseAddr, keyView, keyHash, valView.data(), valView.size(), SHMVAR_TYPE_STRING, true);
     if (rc != SHMVAR_OK) return rc;
 
-    NotifyChange(header, g_ctx.sync.hNotifyEvent);
+    NotifyChange(header, g_ctx.sync);
     return SHMVAR_OK;
 }
 
@@ -293,7 +400,7 @@ SHMVAR_API int32_t ShmVar_SetBytes(const char* key, const void* data, size_t siz
     int32_t rc = SetBlobValue(*header, g_ctx.baseAddr, keyView, keyHash, data, size, SHMVAR_TYPE_BYTES, false);
     if (rc != SHMVAR_OK) return rc;
 
-    NotifyChange(header, g_ctx.sync.hNotifyEvent);
+    NotifyChange(header, g_ctx.sync);
     return SHMVAR_OK;
 }
 
@@ -383,11 +490,12 @@ SHMVAR_API int32_t ShmVar_Delete(const char* key) {
         }
     }
 
-    NotifyChange(header, g_ctx.sync.hNotifyEvent);
+    NotifyChange(header, g_ctx.sync);
     return SHMVAR_OK;
 }
 
 SHMVAR_API int32_t ShmVar_WaitForChange(uint32_t timeoutMs) {
+#ifdef _WIN32
     HANDLE hEvt = nullptr;
     {
         std::lock_guard<std::mutex> guard(g_lifecycleLock);
@@ -402,6 +510,40 @@ SHMVAR_API int32_t ShmVar_WaitForChange(uint32_t timeoutMs) {
         return SHMVAR_TIMEOUT;
     }
     return SHMVAR_ERR_SYS_FAIL;
+#else
+    shm::ShmHeader* header = nullptr;
+    {
+        std::lock_guard<std::mutex> guard(g_lifecycleLock);
+        if (!g_ctx.baseAddr) return SHMVAR_ERR_NOT_INIT;
+        header = reinterpret_cast<shm::ShmHeader*>(g_ctx.baseAddr);
+    }
+
+    uint64_t seq = header->notifySeq.load(std::memory_order_acquire);
+    pthread_mutex_lock(&header->notifyMutex);
+    int rc = 0;
+    if (timeoutMs == 0xFFFFFFFFu) {
+        while (header->notifySeq.load(std::memory_order_acquire) == seq && rc == 0) {
+            rc = pthread_cond_wait(&header->notifyCond, &header->notifyMutex);
+        }
+    } else {
+        struct timespec ts {};
+        clock_gettime(CLOCK_REALTIME, &ts);
+        ts.tv_sec += static_cast<time_t>(timeoutMs / 1000);
+        ts.tv_nsec += static_cast<long>((timeoutMs % 1000) * 1000000L);
+        if (ts.tv_nsec >= 1000000000L) {
+            ts.tv_sec += 1;
+            ts.tv_nsec -= 1000000000L;
+        }
+        while (header->notifySeq.load(std::memory_order_acquire) == seq && rc == 0) {
+            rc = pthread_cond_timedwait(&header->notifyCond, &header->notifyMutex, &ts);
+        }
+    }
+    pthread_mutex_unlock(&header->notifyMutex);
+
+    if (rc == 0) return SHMVAR_OK;
+    if (rc == ETIMEDOUT) return SHMVAR_TIMEOUT;
+    return SHMVAR_ERR_SYS_FAIL;
+#endif
 }
 
 SHMVAR_API int32_t ShmVar_GetType(const char* key, int32_t* outType, size_t* outSize) {
