@@ -16,6 +16,9 @@ TITLE = re.compile(r'^RMTv(?P<version>\d+(?:\.\d+)+(?:F\d+)?) '
                    r'(?P<channel>测试版|正式版)发布（(?:x64(?: / x86)?|x86)）$')
 OFFICIAL_AUTHORS = {-2, 2}  # Bot and ruomengtu; never retire community reports.
 CATEGORIES = {'test': 97, 'stable': 47}
+DOWNLOAD_CATEGORY = 99
+DOWNLOAD_PLACEHOLDER = '/login?redirect=%2Fc%2F99'
+DOWNLOAD_TITLE = re.compile(r'^RMTv(?P<version>\d+(?:\.\d+)+F\d+) 测试版下载（x64 / x86）$')
 
 
 def version_key(tag):
@@ -128,7 +131,7 @@ def changelog(body):
                      '</ul></details>' for name, items in sections if items)
 
 
-def render(meta, stable_version):
+def render(meta, stable_version, download_topic_id=None, private_download=False):
     version, channel = meta['version'], meta['channel']
     preview = channel == 'test'
     label = '测试版' if preview else '正式版'
@@ -155,9 +158,26 @@ def render(meta, stable_version):
                      '<p>请先备份配置，完整解压到独立目录后使用。</p>'
                      f'<p data-wrap="rmt-file-meta">▣ ZIP 压缩包 · {asset["size"]/1048576:.1f} MB</p>'
                      '<div data-wrap="rmt-actions"><div data-wrap="rmt-download-choice">'
-                     f'<a href="{mirror}" title="从 GitCode 直接下载">↓ 下载 {arch} {label}</a>'
-                     f'<a href="{asset["browser_download_url"]}" title="从 GitHub 下载">备用</a>'
+                     f'<a href="{mirror}" title="GitCode 下载 {arch}">GitCode 下载 {arch}</a>'
+                     f'<a href="{asset["browser_download_url"]}" title="GitHub 下载 {arch}">GitHub 下载 {arch}</a>'
                      '</div></div><p data-wrap="rmt-download-note">直接下载使用 GitCode，备用使用 GitHub。</p></div>')
+    if private_download:
+        if not preview:
+            raise ValueError('Stable downloads must remain public')
+        return (f'RMTv{version} 测试版下载（x64 / x86）',
+                '<div data-wrap="rmt-official"><div data-wrap="rmt-download-page">'
+                f'<h2>RMTv{version} 测试版下载</h2><p>请先备份配置，再解压到独立目录试用。</p>'
+                '<div data-wrap="rmt-download-grid">' + ''.join(cards) + '</div>'
+                '<p><a href="/c/news/test-content/97">返回测试内容与更新说明</a></p></div></div>')
+    release_url = meta['release']['html_url']
+    if preview:
+        target = (f'/login?redirect=%2Ft%2Ftopic%2F{download_topic_id}'
+                  if download_topic_id else DOWNLOAD_PLACEHOLDER)
+        cards = [re.sub(r'href="https://[^\"]+"',
+                        f'href="{target}" data-wrap="rmt-test-download"', card)
+                 .replace('直接下载使用 GitCode，备用使用 GitHub。',
+                          '测试版需登录后下载；更新说明与反馈可公开查看。') for card in cards]
+        release_url = target
     raw = (f'<!-- rmt-forum-release:{meta["release"]["tag_name"]} -->\n'
            '<div data-wrap="rmt-official"><div data-wrap="rmt-download-page">'
            '<div data-wrap="rmt-hero"><div data-wrap="rmt-hero-copy">'
@@ -170,20 +190,20 @@ def render(meta, stable_version):
            f'<ol>{rows}</ol></div><div data-wrap="rmt-secondary-links">{links}</div></div></div>'
            '<div data-wrap="rmt-download-grid">' + ''.join(cards) + '</div>'
            f'<div data-wrap="rmt-release"><h3>{version} 更新内容</h3>'
-           f'<p><a href="{meta["release"]["html_url"]}">GitHub 发布页</a></p>' +
+           f'<p><a href="{release_url}">发布说明与下载入口</a></p>' +
            changelog(meta['release']['body']) + '</div></div></div>')
     return title, raw
 
 
-def official_topic(topic, category, preview_only=False):
-    match = TITLE.fullmatch(topic.get('title', ''))
+def official_topic(topic, category, preview_only=False, download_only=False):
+    match = (DOWNLOAD_TITLE if download_only else TITLE).fullmatch(topic.get('title', ''))
     if (not match or topic.get('category_id') != category or topic.get('deleted_at') or
             topic.get('archetype', 'regular') != 'regular'):
         return None
     posts = topic.get('post_stream', {}).get('posts', [])
     if not posts or posts[0].get('post_number') != 1 or posts[0]['user_id'] not in OFFICIAL_AUTHORS:
         return None
-    is_preview = 'F' in match['version'] and match['channel'] == '测试版'
+    is_preview = 'F' in match['version'] and (download_only or match['channel'] == '测试版')
     if preview_only and not is_preview:
         return None
     return match['version']
@@ -199,26 +219,52 @@ def publication_signature(meta):
 
 def plan(forum, meta, title):
     category = CATEGORIES[meta['channel']]
-    current, stale = [], []
-    for category_id in sorted({category, CATEGORIES['test']}):
+    current, downloads, stale = [], [], []
+    for category_id in sorted({category, CATEGORIES['test'], DOWNLOAD_CATEGORY}):
         for item in forum.topics(category_id):
-            if not TITLE.fullmatch(item.get('title', '')):
+            is_download = category_id == DOWNLOAD_CATEGORY
+            if not (DOWNLOAD_TITLE if is_download else TITLE).fullmatch(item.get('title', '')):
                 continue
             topic = forum.request(f'/t/{item["id"]}.json')
-            version = official_topic(topic, category_id)
+            version = official_topic(topic, category_id, download_only=is_download)
             if not version:
                 continue
-            if category_id == category and version == meta['version']:
+            if is_download and version == meta['version']:
+                downloads.append(topic)
+            elif category_id == category and version == meta['version']:
                 current.append(topic)
-            elif category_id == CATEGORIES['test'] and official_topic(topic, category_id, True):
+            elif category_id in (CATEGORIES['test'], DOWNLOAD_CATEGORY) and official_topic(
+                    topic, category_id, True, download_only=is_download):
                 key = version_key('v' + version)
                 if key > version_key(meta['release']['tag_name']):
                     raise ValueError('A newer forum preview already exists')
                 if key < version_key(meta['release']['tag_name']):
                     stale.append(topic)
-    if len(current) > 1:
+    if len(current) > 1 or len(downloads) > 1:
         raise ValueError('Duplicate current release topics; refusing ambiguous publication')
-    return dict(category=category, current=current[0] if current else None, stale=stale, title=title)
+    return dict(category=category, current=current[0] if current else None,
+                download=downloads[0] if downloads else None, stale=stale, title=title)
+
+
+def publish_download_topic(forum, meta, existing):
+    category = forum.request(f'/c/{DOWNLOAD_CATEGORY}/show.json')['category']
+    if not category.get('read_restricted'):
+        raise ValueError('Test download category must require login before publishing direct links')
+    title, raw = render(meta, '', private_download=True)
+    if existing:
+        ident = existing['id']
+        post_id = existing['post_stream']['posts'][0]['id']
+        forum.request(f'/posts/{post_id}.json', 'PUT', {'post': {'raw': raw}})
+    else:
+        ident = forum.request('/posts.json', 'POST',
+                              {'title': title, 'raw': raw, 'category': DOWNLOAD_CATEGORY})['topic_id']
+    saved = forum.request(f'/t/{ident}.json')
+    if saved['category_id'] != DOWNLOAD_CATEGORY or saved['title'] != title:
+        raise ValueError('Private download topic failed verification')
+    post = forum.request(f'/posts/{saved["post_stream"]["posts"][0]["id"]}.json')
+    if post.get('raw') != raw:
+        raise ValueError('Private download content failed verification')
+    return ident
 
 
 def apply(forum, github, meta, plan_data, raw):
@@ -226,6 +272,9 @@ def apply(forum, github, meta, plan_data, raw):
     fresh_meta = release_metadata(github, meta['release']['tag_name'])
     if publication_signature(fresh_meta) != publication_signature(meta):
         raise ValueError('Release changed during planning; render a fresh publication plan')
+    if meta['channel'] == 'test':
+        download_id = publish_download_topic(forum, meta, plan_data.get('download'))
+        raw = raw.replace(DOWNLOAD_PLACEHOLDER, f'/login?redirect=%2Ft%2Ftopic%2F{download_id}')
     topic = plan_data['current']
     if topic:
         post = topic['post_stream']['posts'][0]
@@ -250,7 +299,9 @@ def apply(forum, github, meta, plan_data, raw):
     # Validate the entire removal set before the first recoverable deletion.
     for previous in plan_data['stale']:
         current = forum.request(f'/t/{previous["id"]}.json')
-        if (not official_topic(current, CATEGORIES['test'], True) or
+        if (previous['category_id'] not in (CATEGORIES['test'], DOWNLOAD_CATEGORY) or
+                not official_topic(current, previous['category_id'], True,
+                                   download_only=previous['category_id'] == DOWNLOAD_CATEGORY) or
                 current['title'] != previous['title'] or
                 current.get('last_posted_at') != previous.get('last_posted_at') or
                 current.get('posts_count') != previous.get('posts_count')):

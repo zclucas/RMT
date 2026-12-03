@@ -25,6 +25,10 @@ GitHub 的发行版、资源附件、清单和资源标签均由此入口管理�
 
 论坛发布可单独重跑：`python .github/scripts/publish_forum_release.py --tag v1.3F4` 只生成计划和 HTML；增加 `--apply` 执行完整流程。密钥仅从环境变量读取。运行结果与旧帖备份写入 runner 临时目录，本地默认写入 `Test/output/`。网页卡片按发布分类、标题版本及架构统一识别，无需为新版本登记帖子 ID。
 
+测试帖（分类 97）公开展示介绍、更新日志和反馈；测试包链接只写入「测试版下载」（分类 99，注册用户可读）的配套下载帖。发布脚本先验证下载分类的服务端权限，再生成或复用下载帖并更新公开入口。旧测试版的公开帖和配套下载帖一起清理。正式版及历史正式版下载保持公开，不套用登录限制。
+
+下载按钮由论坛「帖子详情排版」组件的共用 CSS 统一渲染：GitCode / GitHub 渠道图标各自搭配下载图标，两个按钮等宽，统一高度 44px。图标复用 `Main/Util/DownloadSourceImages.ahk`（Simple Icons CC0 + Fluent MIT），无需逐版本设置。两个渠道仍按 GitCode、GitHub 的顺序生成，保留可访问的渠道和架构文字。
+
 ## GitCode同步（sync-gitcode.yml）
 
 全部 GitCode 写操作集中到此工作流，GitHub 令牌只读。
