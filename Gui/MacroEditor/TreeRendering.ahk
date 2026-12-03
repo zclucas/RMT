@@ -1,5 +1,5 @@
 
-    InitTreeView(MacroStr) {
+    InitTreeView(MacroStr, collapseBranches := false) {
         this.ResetDebugState()
         this.ClearMultiSelection()
         this.MacroTreeViewCon.Visible := this.EditModeCon.Value == 1
@@ -15,6 +15,8 @@
             root := this.MacroTreeViewCon.Add(displayStr, 0, iconStr)
             this.LastItemID := root
             this.TreeAddBranch(root, cmdStr)
+            if (collapseBranches)
+                this.TreeCollapse(root)
         }
         ; 树重建后按缓存断点串重放标记（Render 前设字段，Render 读字段渲染 Brk_）
         this._ApplyBreakpoints(this._bpStr)
@@ -34,7 +36,9 @@
         this.TreeAddBranch(itemID, CommandStr)
         ; F5：增量重建子节点后按缓存断点串重放 Brk_ 标记（否则编辑容器后其子节点断点视觉丢失）
         this._ApplyBreakpoints(this._bpStr)
-        ; 不再 TreeExpand：新节点默认 expanded，增量增删已呈现完整分支，无需全量重建
+        ; 编辑后展开当前指令及其分支，便于继续编辑；不影响其它指令的折叠状态。
+        this.MacroTreeViewCon.Modify(itemID, "Expand")
+        this.TreeExpandRecursive(itemID)
     }
 
     TreeAddBranch(root, cmdStr) {

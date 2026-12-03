@@ -6,17 +6,22 @@
 ; =====================================================================
 
 class MacroSettingGui {
-    ; 显示列表可调整顺序，保存时按文本映射为固定的历史配置值。
-    static KeyModeOptions := ["AHK Send", "keybd_event", "罗技", "AHI", "VIIPER"]
+    ; 显示顺序与历史配置编号分离，禁止改动 RuntimeChoice 中的旧编号。
+    static KeyModeOptions := ["AHK Send", "AHI", "VIIPER", "罗技", "keybd_event"]
+    static KeyModeLabels := ["AHK", "AHI", "VIIPER", "罗技", "keybd_event"]
+
+    static KeyModeCode(index) {
+        return index >= 0 && index < this.KeyModeOptions.Length
+            ? RuntimeChoice.Code("KeyMode", this.KeyModeOptions[index + 1]) : 0
+    }
     static MacroRules := [
         {key: "pre", title: "开始前", field: "PreMacro"},
         {key: "post", title: "正常结束后", field: "PostMacro"},
         {key: "stop", title: "被终止时", field: "StopMacro"}]
     static CueRules := [
         {key: "pre", title: "开始时"}, {key: "post", title: "正常结束时"},
-        {key: "stop", title: "被终止时"}, {key: "loopPre", title: "每轮开始时"},
-        {key: "loopPost", title: "每轮结束时"}]
-    static CueNames := ["开始提示音", "结束提示音", "终止提示音", "自定义音频…"]
+        {key: "stop", title: "被终止时"}]
+    static CueNames := ["开始提示音", "结束提示音", "终止提示音"]
     __new() {
         this.ui := ""
         this.Gui := ""
@@ -66,65 +71,68 @@ class MacroSettingGui {
         labelWidth := CmdEditorForm.LabelWidth()
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(XAMLHost.FontSize())
         main.Rows("30", "*", "52")
-        XAMLHost.AddTitleBar(main, this._title, "30")
+        XAMLHost.AddTitleBar(main, this._title, "30", "BtnClosePanel", "", Chr(0xE713))
         scroll := main.Add("ScrollViewer").Grid_Row(1).VerticalScrollBarVisibility("Auto").HorizontalScrollBarVisibility("Disabled")
         body := scroll.Add("StackPanel").Margin("16,10,16,12")
         base := body.Add("Grid").Margin("0,0,0,18")
         base.Cols(labelWidth, "0.85*", "32", "12", labelWidth, "*", "28")
         base.Add("TextBlock").Text(GetLang("按键类型：")).VerticalAlignment("Center")
         combo := base.Add("ComboBox").Grid_Column(1).Name("TKTypeCombo").Height(28)
-        for text in GetLangArr(MacroSettingGui.KeyModeOptions)
+        for text in GetLangArr(MacroSettingGui.KeyModeLabels)
             combo.Add("ComboBoxItem").Content(text)
         FrontInfoGui._AddSquareHelpBtn(base, "BtnHelp").Grid_Column(2)
         base.Add("TextBlock").Grid_Column(4).Text(GetLang("窗口绑定：")).VerticalAlignment("Center")
         base.Add("TextBox").Grid_Column(5).Name("BindWindowCon").IsReadOnly("True")
             .Style("{StaticResource RmtSingleLineTextBox}").Height(28).Margin("0,0,4,0")
-        this._Button(base, "BtnBindWinEdit", Chr(0xE70F)).Grid_Column(6).Width(28)
-            .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").ToolTip(GetLang("编辑窗口绑定"))
+        this._IconButton(base, "BtnBindWinEdit", 0xE70F, "编辑窗口绑定").Grid_Column(6)
 
-        this._Section(body, "自动执行宏", "BtnAddMacro", "每个时机执行一次。")
-        body.Add("TextBlock").Name("MacroEmpty").Text(GetLang("尚未添加自动执行的宏，点击“添加”开始设置。"))
-            .Foreground("{DynamicResource TextSub}").Margin("4,12,0,12").TextWrapping("Wrap")
+        cueSection := this._Section(body, "提示音", "BtnAddCue", "未添加的时机保持静音。", 0xE767)
+        cueItems := cueSection.Add("UniformGrid").SetProp("Rows", 1).Columns(3).Margin("8,2,8,2")
+        for rule in MacroSettingGui.CueRules {
+            row := cueItems.Add("Border").Name("CueRow_" rule.key).Margin("5,0").Visibility("Collapsed")
+                .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").CornerRadius("3")
+                .Background("{DynamicResource InputBg}").Add("Grid")
+            row.Cols("*", "28", "28")
+            cue := row.Add("ComboBox").Name("CueSound_" rule.key).Height(28)
+                .BorderThickness("0").Background("{DynamicResource InputBg}")
+            for index, text in GetLangArr(MacroSettingGui.CueNames)
+                cue.Add("ComboBoxItem").Name("CueOption_" rule.key "_" index).Content(text)
+            this._IconButton(row, "CuePlay_" rule.key, 0xE768, "播放").Grid_Column(1)
+                .BorderThickness("0").Background("Transparent")
+            this._Button(row, "CueRemove_" rule.key, "×").Grid_Column(2)
+                .BorderThickness("0").Background("Transparent").ToolTip(GetLang("删除"))
+            row.Add("Border").Grid_Column(1).BorderBrush("{DynamicResource ControlBorder}")
+                .BorderThickness("1,0,1,0").IsHitTestVisible("False")
+        }
+        macroSection := this._Section(body, "生命周期宏", "BtnAddMacro", "每个时机执行一次。", 0xE895)
         for rule in MacroSettingGui.MacroRules {
-            row := body.Add("Grid").Name("MacroRow_" rule.key).Margin("0,4,0,4").Visibility("Collapsed")
-            row.Cols("Auto", "*", "80", "32")
+            row := this._RuleRow(macroSection, "MacroRow_" rule.key)
+            row.Cols("Auto", "*", "28", "32")
             this._TimingCombo(row, "macro", rule.key, MacroSettingGui.MacroRules)
-            row.Add("TextBlock").Grid_Column(1).Name("MacroSummary_" rule.key).VerticalAlignment("Center")
-                .Foreground("{DynamicResource TextSub}").TextTrimming("CharacterEllipsis")
-            this._Button(row, "MacroEdit_" rule.key, GetLang("编辑宏")).Grid_Column(2)
+            summary := row.Add("Grid").Grid_Column(1).Margin("0,0,4,0")
+            summary.Add("TextBox").Name("MacroSummary_" rule.key).IsReadOnly("True")
+                .Style("{StaticResource RmtSingleLineTextBox}").Height(28)
+            summary.Add("ScrollViewer").Margin("6,2").VerticalScrollBarVisibility("Disabled")
+                .HorizontalScrollBarVisibility("Hidden").Add("StackPanel").Name("MacroIcons_" rule.key)
+                .Orientation("Horizontal").VerticalAlignment("Center")
+            summary.Add("TextBlock").Name("MacroPlaceholder_" rule.key).Text(GetLang("尚未设置宏"))
+                .Foreground("{DynamicResource TextSub}").Opacity("0.65").Margin("6,0")
+                .VerticalAlignment("Center").IsHitTestVisible("False")
+            this._IconButton(row, "MacroEdit_" rule.key, 0xE70F, "编辑宏").Grid_Column(2)
             this._Button(row, "MacroRemove_" rule.key, "×").Grid_Column(3).Margin("4,0,0,0").ToolTip(GetLang("删除"))
         }
-        this._Section(body, "提示音", "BtnAddCue", "未添加的时机保持静音。")
-        body.Add("TextBlock").Name("CueEmpty").Text(GetLang("尚未添加提示音，点击“添加”开始设置。"))
-            .Foreground("{DynamicResource TextSub}").Margin("4,12,0,12").TextWrapping("Wrap")
-        for rule in MacroSettingGui.CueRules {
-            row := body.Add("Grid").Name("CueRow_" rule.key).Margin("0,4,0,4").Visibility("Collapsed")
-            row.Cols("Auto", "*", "28", "60", "32")
-            row.Rows("28", "Auto")
-            this._TimingCombo(row, "cue", rule.key, MacroSettingGui.CueRules)
-            cue := row.Add("ComboBox").Grid_Column(1).Name("CueSound_" rule.key).Height(28).Margin("0,0,8,0")
-            for text in GetLangArr(MacroSettingGui.CueNames)
-                cue.Add("ComboBoxItem").Content(text)
-            this._Button(row, "CueBrowse_" rule.key, Chr(0xE70F)).Grid_Column(2).Margin("0,0,4,0")
-                .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").ToolTip(GetLang("选择提示音"))
-            this._Button(row, "CuePlay_" rule.key, GetLang("试听")).Grid_Column(3)
-            row.Add("TextBlock").Grid_Row(1).Grid_Column(1).Name("CueFile_" rule.key)
-                .Foreground("{DynamicResource TextSub}").TextTrimming("CharacterEllipsis").Margin("0,3,0,2")
-            this._Button(row, "CueRemove_" rule.key, "×").Grid_Column(4).Margin("4,0,0,0").ToolTip(GetLang("删除"))
-        }
-        footer := main.Add("StackPanel").Grid_Row(2).Orientation("Horizontal").HorizontalAlignment("Right").Margin("16,8,16,10")
-        this._Button(footer, "BtnCancel", GetLang("取消")).Width(80).Margin("0,0,8,0")
-        this._Button(footer, "BtnOk", GetLang("确定")).Width(80)
-            .Background("{DynamicResource ActionBg}").Foreground("{DynamicResource ActionText}")
+        footer := main.Add("StackPanel").Grid_Row(2).Orientation("Horizontal").HorizontalAlignment("Center").Margin("16,8,16,10")
+        AddCmdOkBtn(footer)
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", "30")
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(this._title) '" Width="700" Height="620"')
+        maxHeight := Max(1, Floor(XAMLHost.EditorDisplay(this.OwnerHwnd).WorkHeight - 16))
+        minHeight := Min(360, maxHeight)
+        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(this._title) '" Width="700" MinHeight="' minHeight '" MaxHeight="' maxHeight '" SizeToContent="Height"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
         this.ui.OnEvent("Window", "Closing", ObjBindMethod(this, "OnWindowClosing", this.ui))
         this.ui.OnEvent("Window", "LoadedHwnd", ObjBindMethod(this, "OnWindowLoad"))
         this.ui.OnEvent("BtnClosePanel", "Click", ObjBindMethod(this, "OnCancelClick"))
-        this.ui.OnEvent("BtnCancel", "Click", ObjBindMethod(this, "OnCancelClick"))
         this.ui.OnEvent("BtnHelp", "Click", ObjBindMethod(this, "OnClickModeHelpBtn"))
         this.ui.OnEvent("BtnBindWinEdit", "Click", ObjBindMethod(this, "OnClickBindWinEdit"))
         this.ui.OnEvent("BtnAddMacro", "Click", ObjBindMethod(this, "OnAddRule", "macro"))
@@ -135,9 +143,7 @@ class MacroSettingGui {
             this.ui.OnEvent("MacroRemove_" rule.key, "Click", ObjBindMethod(this, "OnRemoveRule", "macro", rule.key))
         }
         for rule in MacroSettingGui.CueRules {
-            this.ui.OnEvent("cueTiming_" rule.key, "SelectionChanged", ObjBindMethod(this, "OnTimingChanged", "cue", rule.key))
             this.ui.OnEvent("CueSound_" rule.key, "SelectionChanged", ObjBindMethod(this, "OnCueChanged", rule.key))
-            this.ui.OnEvent("CueBrowse_" rule.key, "Click", ObjBindMethod(this, "OnBrowseCue", rule.key))
             this.ui.OnEvent("CuePlay_" rule.key, "Click", ObjBindMethod(this, "OnPlayCue", rule.key))
             this.ui.OnEvent("CueRemove_" rule.key, "Click", ObjBindMethod(this, "OnRemoveRule", "cue", rule.key))
         }
@@ -152,13 +158,29 @@ class MacroSettingGui {
         return button
     }
 
-    _Section(parent, title, name, hint) {
-        row := parent.Add("Grid").Margin(name == "BtnAddCue" ? "0,18,0,8" : "0,0,0,8")
+    _IconButton(parent, name, glyph, tip) {
+        return this._Button(parent, name, Chr(glyph)).Width(28).Padding("0")
+            .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").ToolTip(GetLang(tip))
+    }
+
+    _Section(parent, title, name, hint, glyph) {
+        section := parent.Add("Border").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
+            .CornerRadius("4").Padding("0,6").Margin("0,0,0,10").Add("StackPanel")
+        row := section.Add("Grid").Margin("8,0,8,2")
         row.Cols("Auto", "*", "80")
-        row.Add("TextBlock").Text(GetLang(title)).FontWeight("Bold").VerticalAlignment("Center")
-        row.Add("TextBlock").Grid_Column(1).Text(GetLang(hint)).Foreground("{DynamicResource TextSub}")
+        heading := row.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center")
+        heading.Add("TextBlock").Text(Chr(glyph)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets")
+            .VerticalAlignment("Center").Margin("0,0,6,0")
+        heading.Add("TextBlock").Text(GetLang(title)).FontWeight("Bold").VerticalAlignment("Center")
+        row.Add("TextBlock").Grid_Column(1).Name(name "Hint").Text(GetLang(hint)).Foreground("{DynamicResource TextSub}")
             .TextWrapping("Wrap").VerticalAlignment("Center").Margin("10,0,10,0")
         this._Button(row, name, GetLang("＋ 添加")).Grid_Column(2)
+        return section
+    }
+
+    _RuleRow(parent, name) {
+        row := parent.Add("Grid").Name(name).Margin("0,1,0,1").Visibility("Collapsed")
+        return row.Add("Grid").Margin("12,3")
     }
 
     _TimingCombo(parent, kind, key, rules) {
@@ -211,7 +233,6 @@ class MacroSettingGui {
         this._present := Map()
         ; 行身份保持不变，时机单独映射，切换时不丢失内容或编辑器回写。
         this._macroTiming := Map()
-        this._cueTiming := Map()
         this._editingGeneration := HasProp(this, "_editingGeneration") ? this._editingGeneration + 1 : 1
         for rule in MacroSettingGui.MacroRules {
             this._macroTiming[rule.key] := rule.key
@@ -219,9 +240,7 @@ class MacroSettingGui {
             if (Trim(item.%rule.field%) != "")
                 this._present[rule.key] := true
         }
-        this._cues := MacroCueRules.Get(item)
-        for rule in MacroSettingGui.CueRules
-            this._cueTiming[rule.key] := rule.key
+        this._LoadCues(MacroCueRules.Get(item))
         this.ui.Update("TKTypeCombo", "SelectedIndex", String(CmdEnumIndex(RuntimeChoice.Key("KeyMode", item.Mode), MacroSettingGui.KeyModeOptions)))
         bw := item.BindWindow == "" ? "{模块窗口绑定}" : item.BindWindow
         this.ui.Update("BindWindowCon", "Text", bw)
@@ -232,38 +251,62 @@ class MacroSettingGui {
         this._refreshing := true
         try {
             this._RefreshTimings("macro")
-            this._RefreshTimings("cue")
             for rule in MacroSettingGui.MacroRules {
                 active := this._present.Has(rule.key)
                 this.ui.Update("MacroRow_" rule.key, "Visibility", active ? "Visible" : "Collapsed")
                 text := Trim(this._draft[rule.field])
-                this.ui.Update("MacroSummary_" rule.key, "Text", text == "" ? GetLang("尚未设置宏") : Format(GetLang("{} 条指令"), SplitMacro(text).Length))
+                this.ui.Update("MacroIcons_" rule.key, "ClearItems", "")
+                if (text != "")
+                    this.ui.Update("MacroIcons_" rule.key, "AddXamlItem", this._MacroIconsXaml(text))
+                this.ui.Update("MacroPlaceholder_" rule.key, "Visibility", text == "" ? "Visible" : "Collapsed")
             }
-            this.ui.Update("MacroEmpty", "Visibility", this._present.Count ? "Collapsed" : "Visible")
             this.ui.Update("BtnAddMacro", "IsEnabled", this._present.Count < 3 ? "True" : "False")
+            usedSounds := Map()
+            for key, sound in this._cues
+                usedSounds[sound] := true
             for rule in MacroSettingGui.CueRules {
                 active := this._cues.Has(rule.key)
                 this.ui.Update("CueRow_" rule.key, "Visibility", active ? "Visible" : "Collapsed")
                 if (!active)
                     continue
                 sound := this._cues[rule.key]
-                index := sound == "开始" ? 0 : sound == "结束" ? 1 : sound == "终止" ? 2 : 3
+                for optionIndex, optionSound in ["开始", "结束", "终止"]
+                    this.ui.Update("CueOption_" rule.key "_" optionIndex, "IsEnabled",
+                        sound == optionSound || !usedSounds.Has(optionSound) ? "True" : "False")
+                index := sound == "开始" ? 0 : sound == "结束" ? 1 : 2
                 this.ui.Update("CueSound_" rule.key, "SelectedIndex", String(index))
-                this.ui.Update("CueSound_" rule.key, "ToolTip", index == 3 ? sound : GetLang(MacroSettingGui.CueNames[index + 1]))
-                this.ui.Update("CueFile_" rule.key, "Text", index == 3 ? sound : "")
-                this.ui.Update("CueFile_" rule.key, "Visibility", index == 3 ? "Visible" : "Collapsed")
+                this.ui.Update("CueSound_" rule.key, "ToolTip", GetLang(MacroSettingGui.CueNames[index + 1]))
             }
-            this.ui.Update("CueEmpty", "Visibility", this._cues.Count ? "Collapsed" : "Visible")
-            this.ui.Update("BtnAddCue", "IsEnabled", this._cues.Count < 5 ? "True" : "False")
+            this.ui.Update("BtnAddCue", "IsEnabled", this._cues.Count < 3 ? "True" : "False")
+            this.ui.Update("BtnAddCueHint", "Visibility", this._cues.Count ? "Collapsed" : "Visible")
         } finally this._refreshing := false
     }
 
     OnAddRule(kind, *) {
         if (this._closed)
             return
-        rules := kind == "macro" ? MacroSettingGui.MacroRules : MacroSettingGui.CueRules
-        present := kind == "macro" ? this._present : this._cues
-        timings := kind == "macro" ? this._macroTiming : this._cueTiming
+        if (kind == "cue") {
+            for rule in MacroSettingGui.CueRules {
+                if (this._cues.Has(rule.key))
+                    continue
+                usedSounds := Map()
+                for key, sound in this._cues
+                    usedSounds[sound] := true
+                for sound in ["开始", "结束", "终止"] {
+                    if (!usedSounds.Has(sound)) {
+                        this._cues[rule.key] := sound
+                        break
+                    }
+                }
+                this._cuesChanged := true
+                this._RefreshRules()
+                return
+            }
+            return
+        }
+        rules := MacroSettingGui.MacroRules
+        present := this._present
+        timings := this._macroTiming
         used := Map()
         for key in present
             used[timings[key]] := true
@@ -274,10 +317,7 @@ class MacroSettingGui {
                 if (used.Has(timing.key))
                     continue
                 timings[rule.key] := timing.key
-                if (kind == "macro")
-                    present[rule.key] := true
-                else
-                    present[rule.key] := timing.key == "stop" ? "终止" : (timing.key == "pre" || timing.key == "loopPre") ? "开始" : "结束"
+                present[rule.key] := true
                 this._RefreshRules()
                 return
             }
@@ -285,9 +325,9 @@ class MacroSettingGui {
     }
 
     _RefreshTimings(kind) {
-        rules := kind == "macro" ? MacroSettingGui.MacroRules : MacroSettingGui.CueRules
-        present := kind == "macro" ? this._present : this._cues
-        timings := kind == "macro" ? this._macroTiming : this._cueTiming
+        rules := MacroSettingGui.MacroRules
+        present := this._present
+        timings := this._macroTiming
         used := Map()
         for key in present
             used[timings[key]] := true
@@ -304,9 +344,9 @@ class MacroSettingGui {
     OnTimingChanged(kind, key, *) {
         if (this._closed || this._refreshing)
             return
-        rules := kind == "macro" ? MacroSettingGui.MacroRules : MacroSettingGui.CueRules
-        present := kind == "macro" ? this._present : this._cues
-        timings := kind == "macro" ? this._macroTiming : this._cueTiming
+        rules := MacroSettingGui.MacroRules
+        present := this._present
+        timings := this._macroTiming
         index := this._SelIndex(kind "Timing_" key) + 1
         if (!present.Has(key) || index < 1 || index > rules.Length)
             return
@@ -322,14 +362,25 @@ class MacroSettingGui {
     }
 
     OnRemoveRule(kind, key, *) {
+        if (this._closed)
+            return
         if (kind == "macro") {
+            if (!this._present.Has(key))
+                return
+            generation := this._editingGeneration
+            if (!RmtDialog.Confirm(GetLang("确定删除这条生命周期宏？"), GetLang("删除生命周期宏"), this.Hwnd()))
+                return
+            if (this._closed || generation != this._editingGeneration || !this._present.Has(key))
+                return
             this._present.Delete(key)
             for rule in MacroSettingGui.MacroRules {
                 if (rule.key == key)
                     this._draft[rule.field] := ""
             }
-        } else
+        } else if (this._cues.Has(key)) {
             this._cues.Delete(key)
+            this._cuesChanged := true
+        }
         this._RefreshRules()
     }
 
@@ -337,32 +388,66 @@ class MacroSettingGui {
         if (this._closed || this._refreshing || !this._cues.Has(key))
             return
         index := this._SelIndex("CueSound_" key)
-        if (index < 0)
+        if (index < 0 || index >= 3)
             return
-        if (index < 3)
-            this._cues[key] := ["开始", "结束", "终止"][index + 1]
-        else {
-            this.OnBrowseCue(key)
+        sound := ["开始", "结束", "终止"][index + 1]
+        if (this._cues[key] == sound)
             return
+        for otherKey, otherSound in this._cues {
+            if (otherKey != key && otherSound == sound) {
+                this._RefreshRules()
+                return
+            }
         }
+        this._cues[key] := sound
+        this._cuesChanged := true
         this._RefreshRules()
     }
 
-    OnBrowseCue(key, *) {
-        if (this._closed || !this._cues.Has(key))
-            return
-        generation := this._editingGeneration
-        path := FileSelect(1, , GetLang("选择提示音"), "音频文件 (*.wav;*.mp3;*.wma;*.aac;*.flac)")
-        if (this._closed || generation != this._editingGeneration)
-            return
-        if (path != "")
-            this._cues[key] := path
-        this._RefreshRules()
+    _LoadCues(rules) {
+        ; 未修改提示音时保留旧版循环时机及自定义音频，避免只改其他设置就丢失配置。
+        this._originalCues := rules.Clone()
+        this._cuesChanged := false
+        this._cues := Map()
+        used := Map()
+        for phase, sound in rules {
+            if (sound != "开始" && sound != "结束" && sound != "终止")
+                continue
+            if (used.Has(sound))
+                continue
+            used[sound] := true
+            this._cues[MacroSettingGui.CueRules[this._cues.Count + 1].key] := sound
+        }
+    }
+
+    _CueValues() {
+        if (!this._cuesChanged)
+            return this._originalCues.Clone()
+        cues := Map()
+        phases := Map("开始", "pre", "结束", "post", "终止", "stop")
+        for key, sound in this._cues
+            cues[phases[sound]] := sound
+        return cues
     }
 
     OnPlayCue(key, *) {
-        if (this._cues.Has(key))
+        if (!this._closed && this._cues.Has(key))
             MacroCueRules.Play(this._cues[key])
+    }
+
+    _MacroIconsXaml(text) {
+        global MyMacroGui
+        icons := XAML_Generator("StackPanel").SetProp("xmlns", "http://schemas.microsoft.com/winfx/2006/xaml/presentation")
+            .Orientation("Horizontal")
+        for command in SplitMacro(text) {
+            path := IsObject(MyMacroGui) ? MyMacroGui.GetCmdIconStr(command) : ""
+            if (path != "")
+                icons.Add("Image").Source(path).Width(20).Height(20).Margin("0,0,4,0").ToolTip(command)
+            else
+                icons.Add("TextBlock").Text(Chr(0xE713)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets")
+                    .Width(20).Margin("0,0,4,0").VerticalAlignment("Center").ToolTip(command)
+        }
+        return icons.ToString()
     }
 
     ; §22 窗口绑定编辑：复用 FrontInfoGui 选窗
@@ -389,7 +474,7 @@ class MacroSettingGui {
             if (rule.field == field) {
                 for timing in MacroSettingGui.MacroRules {
                     if (timing.key == this._macroTiming[rule.key])
-                        this.MacroGui.ParentTile := GetLang("自动执行宏") " · " GetLang(timing.title)
+                        this.MacroGui.ParentTile := GetLang("生命周期宏") " · " GetLang(timing.title)
                 }
             }
         }
@@ -439,10 +524,10 @@ class MacroSettingGui {
         str3 := GetLang("罗技：调用罗技驱动模拟按键（需管理员权限，并使用 G HUB 2022.2.1154 及以前版本）。")
         str4 := GetLang("AHI：调用 Interception 驱动模拟按键（需安装 Interception 驱动，安装后需要重启）。")
         strViiper := GetLang("VIIPER：虚拟 USB 键鼠。先安装 usbip-win2，运行 viiper server（本机默认端口 3242）。详见 Plugins\VIIPER\README.md。")
-        str5 := GetLang("Tip:罗技按键类型（含键盘与鼠标）仅支持 G HUB 2022.2.1154 及以前版本") "`n" GetLang(
-            "Tip:AHI驱动需要安装Interception驱动并以管理员权限运行")
-        str6 := GetLang("**keybd_event、罗技、AHI、VIIPER 的按键可以作为宏的触发按键，切勿自己触发自己导致死循环**")
-        str := Format("{}`n`n{}`n`n{}`n`n{}`n`n{}`n`n{}", str1, str2, str3, str4 "`n`n" strViiper, str5, str6)
+        str5 := GetLang("Tip:AHI驱动需要安装Interception驱动并以管理员权限运行") "`n" GetLang(
+            "Tip:罗技按键类型（含键盘与鼠标）仅支持 G HUB 2022.2.1154 及以前版本")
+        str6 := GetLang("**AHI、VIIPER、罗技、keybd_event 的按键可以作为宏的触发按键，切勿自己触发自己导致死循环**")
+        str := Format("{}`n`n{}`n`n{}`n`n{}`n`n{}`n`n{}`n`n{}", str1, str4, strViiper, str3, str2, str5, str6)
         RmtDialog.Info(str, GetLang("按键类型"))
     }
 
@@ -456,7 +541,7 @@ class MacroSettingGui {
             return
         }
         ui := this.ui
-        mode := RuntimeChoice.Code("KeyMode", ui.Query("TKTypeCombo"))
+        mode := MacroSettingGui.KeyModeCode(this._SelIndex("TKTypeCombo"))
         ; 清空窗口绑定时继承所属模块。
         bw := Trim(ui.Query("BindWindowCon"))
         if (mode < 1 || mode > 5)
@@ -500,9 +585,7 @@ class MacroSettingGui {
     }
 
     _DraftValues(mode, bw) {
-        cues := Map()
-        for key, sound in this._cues
-            cues[this._cueTiming[key]] := sound
+        cues := this._CueValues()
         values := Map("Mode", mode, "TipSoundRules", JSON.stringify(cues, 0),
             "BindWindow", bw == "" ? "{模块窗口绑定}" : bw)
         for rule in MacroSettingGui.MacroRules

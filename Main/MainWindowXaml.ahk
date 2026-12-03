@@ -74,7 +74,6 @@ class MainWin {
         this._sideTree := ""
         this._sideCtxBuilt := false
         this._rowSelIdx := Map()
-        this._sideTopOn := false
         this._sideToolsExpanded := true
         this._suppressSideTreeRefresh := false
         this._aiLinkSeq := 0
@@ -214,8 +213,8 @@ class MainWin {
         ; 根内容铺满窗口。窗口大小由打开尺寸、拉伸和最大化决定；界面缩放只改字号和控件。
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}")
         main.Rows(titleHeight, "*", "36")
-        ; 左侧栏只承载全局高频操作，适度收窄，为宏列表和 AI 侧栏让出空间。
-        main.Cols("118", "*")
+        ; 左侧栏为全局操作预留 138 DIP 宽度。
+        main.Cols("138", "*")
 
         ; §11 主界面背景图（全局配置；铺满窗口最底层，内容面板未覆盖处可见）
         _bgImg := Trim(MainSoftData.BackImagePath)
@@ -286,7 +285,7 @@ class MainWin {
         leftTop.Add("TextBlock").Name("TxtPauseKey").Text(FormatHotkeyDisplay(MainSoftData.PauseHotkey)).Opacity("0.6").FontSize(11).Margin("0,0,6,0").HorizontalAlignment("Right").TextAlignment("Right")
         sidebarButton := leftTop.Add("Button").Name("BtnKill").Height(32).MinHeight(32).Margin("0,8,0,0").Style("{StaticResource RmtDangerBtn}").ToolTip(GetLang("终止所有正在运行的宏"))
         this._AddSidebarButtonContent(sidebarButton, GetLang("终止"), 0xE71A)
-        leftTop.Add("TextBlock").Name("TxtKillKey").Text(FormatHotkeyDisplay(MainSoftData.KillMacroHotkey)).Opacity("0.65").FontSize(11).Margin("0,0,6,0").HorizontalAlignment("Right").TextAlignment("Right").Foreground("{DynamicResource ErrorColor}")
+        leftTop.Add("TextBlock").Name("TxtKillKey").Text(FormatHotkeyDisplay(MainSoftData.KillMacroHotkey)).Opacity("0.6").FontSize(11).Margin("0,0,6,0").HorizontalAlignment("Right").TextAlignment("Right").Foreground("{DynamicResource TextMain}")
 
         ; 重启、开发入口和文档属于低频操作，统一下沉到底部，避免与运行控制混在一起。
         leftBottom := left.Add("StackPanel").Grid_Row(1).VerticalAlignment("Bottom")
@@ -366,12 +365,18 @@ class MainWin {
                     .Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}")
                     .BorderThickness("1").CornerRadius("3")
                 searchGrid := searchBar.Add("Grid")
-                searchGrid.Cols("Auto", "*")
+                searchGrid.Cols("Auto", "*", "Auto")
                 searchGrid.Add("TextBlock").Grid_Column(0).Text(Chr(0xE721)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets")
                     .FontSize(13).Foreground("{DynamicResource TextSub}").VerticalAlignment("Center").Margin("0,0,6,0")
                 searchGrid.Add("TextBox").Name("MacroSearch_" idx).Grid_Column(1)
                     .Style("{StaticResource RmtSingleLineTextBox}").Height(26).MinHeight(26)
+                    .BorderThickness("0").Background("Transparent")
                     .ToolTip(GetLang("按备注、触发键或指令内容筛选；Esc 清空"))
+                searchGrid.Add("Button").Name("MacroSearchClear_" idx).Grid_Column(2)
+                    .Style("{StaticResource RmtIconBtn}").Width(26).Height(26).MinHeight(26)
+                    .Margin("4,0,0,0").Padding("0").BorderThickness("0").Background("Transparent")
+                    .Content(Chr(0xE711)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(12)
+                    .ToolTip(GetLang("清空"))
                 ; 命中提示与空状态：搜索时才显示，避免平时占位。
                 vgOuter.Add("TextBlock").Name("MacroSearchInfo_" idx).Grid_Row(1)
                     .Margin("6,0,6,4").FontSize(11).Foreground("{DynamicResource TextSub}")
@@ -490,14 +495,14 @@ class MainWin {
         this._mainPrimaryActionStyle := primaryActionBtnStyle  ; 动态工具页需在独立 XAML 资源区声明该样式。
         ; 侧栏按钮别名（与默认按钮交互一致，便于显式引用）
         sidebarBtnStyle := '<Style x:Key="RmtSidebarBtn" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"/>'
-        ; 危险操作保持与普通侧栏按钮相同尺寸，但用主题错误色区分，避免误触。
+        ; 终止按钮使用与删除按钮相同的淡红背景，文字沿用普通颜色。
         ; 悬停/按下由主题错误色与窗口底色混合，保持明显反馈。
         dangerBtnStyle := '<Style x:Key="RmtDangerBtn" TargetType="Button">'
-            . '<Setter Property="Foreground" Value="{DynamicResource ErrorColor}"/><Setter Property="Background" Value="Transparent"/>'
-            . '<Setter Property="BorderBrush" Value="{DynamicResource ErrorColor}"/><Setter Property="BorderThickness" Value="1.5"/>'
+            . '<Setter Property="Foreground" Value="{DynamicResource TextMain}"/><Setter Property="Background" Value="{DynamicResource MainDeleteButtonBg}"/>'
+            . '<Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="BorderThickness" Value="1.5"/>'
             . '<Setter Property="Padding" Value="10,0"/><Setter Property="HorizontalContentAlignment" Value="Center"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Cursor" Value="Hand"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{DynamicResource ControlRadius}" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/></Border><ControlTemplate.Triggers>'
-            . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainDangerHoverBg}"/><Setter Property="Foreground" Value="{DynamicResource MainDangerText}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ErrorColor}"/></Trigger>'
+            . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainDangerHoverBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ErrorColor}"/></Trigger>'
             . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainDangerPressBg}"/></Trigger>'
             . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
         ; 已应用但仍需重启：用警告色描边强调重启入口，不使用危险操作的错误色语义。
@@ -665,6 +670,7 @@ class MainWin {
             ; 宏列表筛选框：输入即筛，Esc 由 KeyDown 单独处理
             this.ui.OnEvent("MacroSearch_" t, "TextChanged", ObjBindMethod(this, "OnMacroSearchChanged", t))
             this.ui.OnEvent("MacroSearch_" t, "PreviewKeyDown:Escape", ObjBindMethod(this, "OnMacroSearchClear", t))
+            this.ui.OnEvent("MacroSearchClear_" t, "Click", ObjBindMethod(this, "OnMacroSearchClear", t))
             ; 侧栏内的控件只有建出来的页签才有，绑定跟着建（见 _EnsureAiPanel）
             if (this._aiPanels.Has(t))
                 this._BindAiPanel(t)
@@ -982,6 +988,17 @@ class MainWin {
         titleIcon := StrReplace(GetMacroUiIconPath(state), "\", "/")
         try this.ui.BatchUpdate([
             {ControlName: "TitleIcon", PropertyName: "Source", Value: titleIcon},
+            {ControlName: "BtnKill", PropertyName: "IsEnabled", Value: sleeping ? "False" : "True"},
+            {ControlName: "BtnKill", PropertyName: "Opacity", Value: sleeping ? "0.35" : "1"},
+            {ControlName: "TxtKillKey", PropertyName: "Opacity", Value: sleeping ? "0.35" : "0.6"},
+            {ControlName: "BtnKill", PropertyName: "Cursor", Value: sleeping ? "Arrow" : "Hand"},
+            {ControlName: "BtnPause", PropertyName: "IsEnabled", Value: sleeping ? "False" : "True"},
+            {ControlName: "BtnPause", PropertyName: "Opacity", Value: sleeping ? "0.35" : "1"},
+            {ControlName: "TxtPauseKey", PropertyName: "Opacity", Value: sleeping ? "0.35" : "0.6"},
+            {ControlName: "BtnPause", PropertyName: "Cursor", Value: sleeping ? "Arrow" : "Hand"},
+            {ControlName: "BtnPauseActive", PropertyName: "IsEnabled", Value: sleeping ? "False" : "True"},
+            {ControlName: "BtnPauseActive", PropertyName: "Opacity", Value: sleeping ? "0.35" : "1"},
+            {ControlName: "BtnPauseActive", PropertyName: "Cursor", Value: sleeping ? "Arrow" : "Hand"},
             {ControlName: "GlobalStateBadge", PropertyName: "Visibility", Value: (sleeping || paused) ? "Visible" : "Collapsed"},
             {ControlName: "GlobalStateBadge", PropertyName: "ToolTip", Value: tip},
             {ControlName: "GlobalStateBadge", PropertyName: "BorderBrush", Value: sleeping ? "#FF8A8A8A" : "{DynamicResource WarnColor}"},

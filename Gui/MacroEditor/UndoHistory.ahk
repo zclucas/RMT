@@ -76,8 +76,8 @@
     _SyncUndoBtns() {
         if (!IsObject(this.ui))
             return
-        try this.ui.Update("BtnUndo", "IsEnabled", this._undoStack.Length > 0 ? "True" : "False")
-        try this.ui.Update("BtnRedo", "IsEnabled", this._redoStack.Length > 0 ? "True" : "False")
+        try this.ui.Update(this.HasOwnProp("_undoBtnName") ? this._undoBtnName : "BtnUndo", "IsEnabled", this._undoStack.Length > 0 ? "True" : "False")
+        try this.ui.Update(this.HasOwnProp("_redoBtnName") ? this._redoBtnName : "BtnRedo", "IsEnabled", this._redoStack.Length > 0 ? "True" : "False")
     }
 
     ; 恢复快照：先写回各命令 Data（缓存+文件），再重建树/文本

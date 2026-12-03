@@ -753,7 +753,11 @@ class CmdEditorForm {
 
     static WindowBindingCombo(parent, name) {
         ; 保留文本展示和候选选择，绑定值只由选窗编辑器或候选项写入。
-        combo := this.Combo(parent, name, true).IsReadOnly("True").IsTextSearchEnabled("True")
+        combo := this.Combo(parent, name, true).IsTextSearchEnabled("True")
+        ; 经 Setter 解析依赖属性，避开部分引擎中直接属性的未知成员异常。
+        style := combo.Add("ComboBox.Style").Add("Style").TargetType("ComboBox")
+            .BasedOn("{StaticResource {x:Type ComboBox}}")
+        style.Add("Setter").Property("IsReadOnly").Value("True")
         for option in this.WindowBindingOptions {
             item := combo.Add("ComboBoxItem").Content(GetLang(option[1])).TextSearch_Text("{}" option[2])
             this.DecorateComboItem(item)

@@ -391,7 +391,7 @@
                 . '<ComboBoxItem Content="' GetLang("无限") '"/>'
                 . '</ComboBox>'
                 . '<Button Grid.Column="2" Name="Setting_' t '_' i '" Style="{StaticResource RmtItemPrimaryBtn}" Margin="0" Content="&#xE713;" ToolTip="' GetLang("设置") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14"/>')
-            . '<StackPanel Grid.Column="11" Orientation="Horizontal" VerticalAlignment="Center">'
+            . '<StackPanel Grid.Column="11" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">'
             . '<Button Name="Copy_' t '_' i '" Style="{StaticResource RmtFoldToolBtn}" Content="&#xE8C8;" ToolTip="' GetLang("复制") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14"/>'
             . '<Button Name="Share_' t '_' i '" Style="{StaticResource RmtFoldToolBtn}" Content="&#xE898;" ToolTip="' GetLang("分享到论坛") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Margin="0,0,4,0"/>'
             . this._BuildItemForbidBtnXaml(t, i, item.Forbid, false)
@@ -401,47 +401,41 @@
         return xaml
     }
 
-    _BuildItemEditBtnInnerXaml(vlMode, t := 0, i := 0, kind := 0) {
-        iconAttr := ' FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center" Foreground="{DynamicResource TextMain}"'
-        x := '<StackPanel Orientation="Horizontal" VerticalAlignment="Center">'
-            . '<TextBlock Text="&#xE945;"' iconAttr '/>'
-            . '<TextBlock Text="&#xE72C;" Margin="1,0,0,0"' iconAttr '/>'
+    _BuildItemEditBtnInnerXaml(macroStr := "", vlMode := false) {
+        empty := vlMode ? "{Binding EditPreview.EmptyVis}" : (SplitMacro(macroStr).Length ? "Collapsed" : "Visible")
+        x := '<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" VerticalAlignment="Center">'
+            . '<Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
+            . '<TextBlock Text="&#xE70F;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" MinWidth="18" TextAlignment="Center" Margin="0,0,6,0" VerticalAlignment="Center"/>'
+            . '<Grid Grid.Column="1"><TextBlock Text="' this._XmlEsc(GetLang("编辑宏")) '" Visibility="' empty '" HorizontalAlignment="Center" VerticalAlignment="Center"/>'
         if (vlMode) {
-            x .= '<TextBlock' iconAttr '>'
-                . '<TextBlock.Style><Style TargetType="TextBlock">'
-                . '<Setter Property="Visibility" Value="Collapsed"/>'
-                . '<Setter Property="Margin" Value="2,0,0,0"/>'
-                . '<Style.Triggers>'
-                . '<DataTrigger Binding="{Binding EditKind}" Value="1">'
-                . '<Setter Property="Visibility" Value="Visible"/>'
-                . '<Setter Property="Text" Value="&#xE71D;"/>'
-                . '<Setter Property="Margin" Value="2,0,0,0"/>'
-                . '</DataTrigger>'
-                . '<DataTrigger Binding="{Binding EditKind}" Value="2">'
-                . '<Setter Property="Visibility" Value="Visible"/>'
-                . '<Setter Property="Text" Value="&#xE8F1;"/>'
-                . '<Setter Property="Margin" Value="3,0,0,0"/>'
-                . '</DataTrigger>'
-                . '</Style.Triggers></Style></TextBlock.Style></TextBlock>'
+            x .= '<ItemsControl ItemsSource="{Binding EditPreview.Icons}" Visibility="{Binding EditPreview.IconsVis}" HorizontalAlignment="Left">'
+                . '<ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>'
+                . '<ItemsControl.ItemTemplate><DataTemplate><Grid Width="20" Height="20" Margin="0,0,4,0">'
+                . '<Image Source="{Binding Path}" Visibility="{Binding ImageVis}"/>'
+                . '<TextBlock Text="&#xE713;" Visibility="{Binding FallbackVis}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18" VerticalAlignment="Center"/>'
+                . '</Grid></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>'
         } else {
-            vis := kind = 0 ? "Collapsed" : "Visible"
-            glyph := kind = 2 ? "&#xE8F1;" : "&#xE71D;"
-            gap := kind = 2 ? "3,0,0,0" : "2,0,0,0"
-            x .= '<TextBlock Name="EditGlyph3_' t '_' i '" Text="' glyph '" Visibility="' vis '" Margin="' gap '"' iconAttr '/>'
+            x .= '<StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">'
+            for path in GetMacroPreviewIconPaths(macroStr) {
+                if (path != "-")
+                    x .= '<Image Source="' this._XmlEsc(path) '" Width="20" Height="20" Margin="0,0,4,0"/>'
+                else
+                    x .= '<TextBlock Text="&#xE713;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18" Width="20" Margin="0,0,4,0" VerticalAlignment="Center"/>'
+            }
+            x .= '</StackPanel>'
         }
-        return x . '</StackPanel>'
+        return x '</Grid></Grid>'
     }
 
     _BuildItemEditBtnXaml(t, i, item, vlMode) {
-        tip := GetLang("编辑")
+        tip := this._XmlEsc(GetLang("编辑宏"))
         col := ' Grid.Column="0"'
         if (vlMode)
-            return '<Button' col ' Tag="Edit" Style="{StaticResource RmtItemEditBtn}" ToolTip="' tip '">' this._BuildItemEditBtnInnerXaml(true) '</Button>'
-        kind := GetMacroEditKind(item.Macro)
-        return '<Button' col ' Name="Edit_' t '_' i '" Style="{StaticResource RmtItemEditBtn}" ToolTip="' tip '">' this._BuildItemEditBtnInnerXaml(false, t, i, kind) '</Button>'
+            return '<Button' col ' Tag="Edit" Style="{StaticResource RmtItemEditBtn}" ToolTip="' tip '">' this._BuildItemEditBtnInnerXaml("", true) '</Button>'
+        return '<Button' col ' Name="Edit_' t '_' i '" Style="{StaticResource RmtItemEditBtn}" ToolTip="' tip '">' this._BuildItemEditBtnInnerXaml(item.Macro) '</Button>'
     }
 
-    ; 宏编辑器 / 循环次数 / 设置：原列宽不变。宏页签挂到模块「前台」同列，右侧压缩时一起动。
+    ; 宏编辑器 / 循环次数 / 设置：共用列宽。宏页签挂到模块「前台」同列，右侧压缩时一起动。
     _BuildItemEditGroupWrap(vlMode, t, inner) {
         body := this._BuildItemEditGroupBody(inner)
         if (!vlMode) {
@@ -723,7 +717,7 @@
         this.ui.Update("RowSelDot_" t "_" i, "Visibility", rowSel ? "Visible" : "Collapsed")
         this.ui.Update("RowSelMark_" t "_" i, "Visibility", rowSel ? "Visible" : "Collapsed")
         this.UpdateItemColor(t, i)
-        this._RefreshItemEditGlyph(t, i, item.Macro)
+        this.ui.Update("Edit_" t "_" i, "AddXamlItem", this._BuildItemEditBtnInnerXaml(item.Macro))
         this._RefreshSideTreeIfItem(t, i)
     }
 
@@ -738,17 +732,6 @@
         item := tableItem.Items[i]
         if (item && item.ID == this._sideTreeSel[t])
             this.RefreshSideTree(t)
-    }
-
-    _RefreshItemEditGlyph(t, i, macroStr) {
-        kind := GetMacroEditKind(macroStr)
-        if (kind = 0) {
-            this.ui.Update("EditGlyph3_" t "_" i, "Visibility", "Collapsed")
-            return
-        }
-        this.ui.Update("EditGlyph3_" t "_" i, "Visibility", "Visible")
-        this.ui.Update("EditGlyph3_" t "_" i, "Text", kind = 2 ? Chr(0xE8F1) : Chr(0xE71D))
-        this.ui.Update("EditGlyph3_" t "_" i, "Margin", kind = 2 ? "3,0,0,0" : "2,0,0,0")
     }
 
     _XmlEsc(s) {

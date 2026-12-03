@@ -536,7 +536,15 @@ public partial class AhkWpfEngine
             return;
         statusDetailMetric = metric;
         statusDetailText.Text = ComposeStatusDetail(metric);
+        statusDetailText.TextWrapping = metric == "notifications" ? TextWrapping.NoWrap : TextWrapping.Wrap;
         statusDetailPanel.Visibility = Visibility.Visible;
+        // 先按自然宽度测量，再贴近目标；避免上次靠右的 Margin 把提示挤成两行。
+        statusDetailPanel.Width = double.NaN;
+        statusDetailPanel.Margin = new Thickness(0);
+        double available = statusDetailPanel.Parent is FrameworkElement
+            ? ((FrameworkElement)statusDetailPanel.Parent).ActualWidth - 16 : 460;
+        statusDetailPanel.Measure(new Size(Math.Min(460, Math.Max(1, available)), double.PositiveInfinity));
+        statusDetailPanel.Width = statusDetailPanel.DesiredSize.Width;
         // 定位仍在 AnchoredPanel：目标换成被悬停的那一项，之后跟着布局自己重贴
         AttachAnchoredPanel(statusDetailPanel, controls.BoxName);
     }

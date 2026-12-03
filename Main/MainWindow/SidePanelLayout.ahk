@@ -21,7 +21,6 @@
         this._BindLive("SideAiToolHistory_" t, "Click", ObjBindMethod(this, "OnSideAiToolHistory", t))
         this._BindLive("SideAiToolValidate_" t, "Click", ObjBindMethod(this, "OnSideAiToolValidate", t))
         this._BindLive("SideAiToolSettings_" t, "Click", ObjBindMethod(this, "OnSideAiToolSettings", t))
-        this._BindLive("SideAiToolTop_" t, "Click", ObjBindMethod(this, "OnSideToolTop", t))
         this._BindSideTree(t)
     }
 
@@ -340,26 +339,32 @@
         host := toolBar.Add("Grid").Margin("0,0,4,0").ClipToBounds("False")
         btn := host.Add("Button").Name(prefix key "_" idx)
             .Style("{StaticResource RmtFoldToolBtn}")
-            .Width(26).Height(26).MinHeight(26)
+            .Width(key == "Record" ? 96 : 26).Height(26).MinHeight(26)
             .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(12)
             .ToolTip(tip)
             .Background("{DynamicResource ControlBg}")
             .BorderBrush("{DynamicResource ControlBorder}")
-            .Foreground("{DynamicResource TextMain}")
-        if (key == "Step") {
+            .Foreground(key == "Clear" ? "{DynamicResource ErrorColor}" : "{DynamicResource TextMain}")
+        if (key == "Record") {
+            content := btn.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center")
+            content.Add("TextBlock").Text(glyph).VerticalAlignment("Center")
+            content.Add("TextBlock").Name(prefix key "Text_" idx).Text(GetLang("录制"))
+                .FontFamily(MainSoftData.FontType).FontSize(12).Margin("6,0,0,0").VerticalAlignment("Center")
+        } else if (key == "Step") {
             ; 向下箭头 + 下方小圆点（单步）
             sp := btn.Add("StackPanel").Orientation("Vertical").HorizontalAlignment("Center").VerticalAlignment("Center")
             sp.Add("TextBlock").Text(Chr(0xE74B)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets")
                 .FontSize(9).HorizontalAlignment("Center").Foreground("{DynamicResource TextMain}")
             sp.Add("Ellipse").Width(3).Height(3).Fill("{DynamicResource TextMain}")
                 .HorizontalAlignment("Center").Margin("0,1,0,0")
-        } else if (key == "CmdTip" || key == "Var") {
-            RmtMonitorIcons.Add(btn, key == "Var" ? "variable" : "macro")
         } else
             btn.Content(glyph)
+        if (key == "Undo" || key == "Redo")
+            btn.IsEnabled("False")
         if (isToggle) {
             dotHost := host.Add("Grid").Name(prefix key "Dot_" idx).Visibility("Collapsed")
-            dotHost.Add("Ellipse").Width(6).Height(6).Fill("{DynamicResource Accent}")
+            dotHost.Add("Ellipse").Width(6).Height(6)
+                .Fill(key == "Record" ? "{DynamicResource ActionText}" : "{DynamicResource Accent}")
                 .HorizontalAlignment("Right").VerticalAlignment("Top")
                 .Margin("0,2,2,0").IsHitTestVisible("False")
         }
@@ -370,6 +375,8 @@
             return
         btn := prefix key "_" t
         dot := prefix key "Dot_" t
+        if (key == "Record")
+            try this.ui.Update(prefix key "Text_" t, "Text", GetLang(on ? "录制中" : "录制"))
         try this.ui.BatchUpdate([
             {ControlName: btn, PropertyName: "Tag", Value: on ? "RmtActionActive" : ""},
             {ControlName: btn, PropertyName: "Background", Value: on ? "{DynamicResource ActionBg}" : "{DynamicResource ControlBg}"},
@@ -404,12 +411,7 @@
             try this.ui.Update("BtnSideToolsToggle_" t, "ToolTip", tip)
             if ((!expanded || !isTree) && this._sideDebugTools.Has(t))
                 this._sideDebugTools[t].Hide()
-            if (expanded) {
-                if (isTree)
-                    this.SyncSideToolToggle(t, "Top", this._sideTopOn)
-                else
-                    this.SyncSideToolToggle(t, "Top", this._sideTopOn, "SideAiTool")
-            }
+
         }
     }
 

@@ -132,7 +132,20 @@ IsMacroFirstCmdGraphStart(macroStr) {
     return IsGraphStartSerial(cmdArr[1])
 }
 
-; 主窗口宏行「编辑」按钮图标：0 未编辑（闪电+刷新）/ 1 逻辑树 / 2 图形节点
+; 主窗口按顶层指令顺序预览，未知指令用通用图标占位。
+GetMacroPreviewIconPaths(macroStr) {
+    global MyMacroGui
+    paths := []
+    for command in SplitMacro(macroStr) {
+        path := IsObject(MyMacroGui) ? MyMacroGui.GetCmdIconStr(command) : ""
+        paths.Push(path != "" ? path : "-")
+        if (paths.Length >= 4)
+            break
+    }
+    return paths
+}
+
+; 宏编辑类型：0 未配置 / 1 逻辑树 / 2 图形节点
 GetMacroEditKind(macroStr) {
     if (IsEmptyMacroStr(macroStr))
         return 0

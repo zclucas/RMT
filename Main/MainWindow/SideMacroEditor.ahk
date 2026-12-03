@@ -108,16 +108,15 @@
         this._sideTreeBound[t] := true
         if (!IsObject(this._sideTree))
             this._sideTree := SideLogicTree(this)
-        this._BindLive("SideToolExpand_" t, "Click", ObjBindMethod(this, "OnSideToolExpand", t))
+        this._BindLive("SideToolExpand_" t, "Click", ObjBindMethod(this, "OnSideToolExpand", t, true))
+        this._BindLive("SideToolCollapse_" t, "Click", ObjBindMethod(this, "OnSideToolExpand", t, false))
         this._BindLive("SideToolUndo_" t, "Click", ObjBindMethod(this, "OnSideToolUndo", t))
         this._BindLive("SideToolRedo_" t, "Click", ObjBindMethod(this, "OnSideToolRedo", t))
         this._BindLive("SideToolBack_" t, "Click", ObjBindMethod(this, "OnSideToolBack", t))
+        this._BindLive("SideToolClear_" t, "Click", ObjBindMethod(this, "OnSideToolClear", t))
         this._BindLive("SideToolRecord_" t, "Click", ObjBindMethod(this, "OnSideToolRecord", t))
         this._sideDebugTools[t] := MacroDebugToolbar(this.ui, "SideToolDebug_" t, "SideToolDebugDot_" t
             , "SideTreeList_" t, MyMacroGui, ObjBindMethod(this, "OnSideDebugAction", t), true)
-        this._BindLive("SideToolVar_" t, "Click", ObjBindMethod(this, "OnSideToolVar", t))
-        this._BindLive("SideToolCmdTip_" t, "Click", ObjBindMethod(this, "OnSideToolCmdTip", t))
-        this._BindLive("SideToolTop_" t, "Click", ObjBindMethod(this, "OnSideToolTop", t))
     }
 
     RefreshSideTree(t) {
@@ -175,27 +174,16 @@
         HotReloadPublish(t, 0)
     }
 
-    OnSideToolExpand(t, *) {
+    OnSideToolExpand(t, expandAll, *) {
         ed := IsObject(this._sideTree) ? this._sideTree.Ensure(t) : ""
         if (!IsObject(ed))
             return
         this._sideTree.Activate(t)
-        expandAll := !this._sideTree._allExpanded
         if (expandAll)
             ed.ExpandAll()
         else
             ed.CollapseAll()
         this._sideTree._allExpanded := expandAll
-        this._SyncSideExpandBtn(t)
-    }
-
-    ; 下次点是展开 → E740（箭头分开）；下次点是收缩 → E73F（现图标）
-    _SyncSideExpandBtn(t) {
-        if (!IsObject(this.ui))
-            return
-        allExp := IsObject(this._sideTree) ? !!this._sideTree._allExpanded : true
-        glyph := allExp ? Chr(0xE73F) : Chr(0xE740)
-        try this.ui.Update("SideToolExpand_" t, "Content", glyph)
     }
 
     OnSideToolUndo(t, *) {
@@ -212,6 +200,14 @@
             return
         this._sideTree.Activate(t)
         ed.Redo()
+    }
+
+    OnSideToolClear(t, *) {
+        ed := IsObject(this._sideTree) ? this._sideTree.Ensure(t) : ""
+        if (!IsObject(ed))
+            return
+        this._sideTree.Activate(t)
+        ed.ClearStr()
     }
 
     OnSideToolBack(t, *) {
@@ -254,25 +250,6 @@
         if (!IsObject(ed))
             return
         ed.ContinueRun()
-    }
-
-    OnSideToolVar(t, *) {
-        ToggleVariableMonitor()
-    }
-
-    OnSideToolCmdTip(t, *) {
-        SetMacroMonitorEnabled(!MySoftData.CMDTip)
-    }
-
-    OnSideToolTop(t, *) {
-        this._sideTopOn := !this._sideTopOn
-        if (IsObject(this._sideTree))
-            this._sideTree._topOn := this._sideTopOn
-        try this.ui.Update("Window", "Topmost", this._sideTopOn ? "True" : "False")
-        for tab in this._useVirtual {
-            this.SyncSideToolToggle(tab, "Top", this._sideTopOn)
-            this.SyncSideToolToggle(tab, "Top", this._sideTopOn, "SideAiTool")
-        }
     }
 
     _FirstSideTreeItem(tableItem) {

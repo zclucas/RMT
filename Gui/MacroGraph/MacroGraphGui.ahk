@@ -443,6 +443,9 @@ class MacroGraphGui {
         ; 先摘掉回调再落盘/回写，避免 Closed 连发时二次进入（_closeHandled）或二次刷新叠列表
         this.OnClosedAction := ""
         this.SureBtnAction := ""
+        ; Closed 到达时宿主已清除窗口句柄。保留图模型用于落盘，
+        ; 先解除界面引用，避免保存时再次 Query 已关闭的控件。
+        this.ui := ""
         if (!skipApply) {
             this._SerializeAllInlineBranches()
             if (this.graph != "")
