@@ -125,6 +125,13 @@ class MacroEditGui {
         ; 稳定的绑定对象：SetTimer 关闭时要靠同一个引用才能命中，不能每次新建 ObjBindMethod。
         this._closeConfirmTimer := ObjBindMethod(this, "_RunCloseConfirm")
         this._cleanSnapshot := ""          ; 最近一次「干净」的文本模式内容，用于判脏
+        ; 调试启动确认：未开始调试时 F5 会真实执行宏，首次需确认一次
+        this._debugStartConfirmed := false
+        this._pendingDebugStart := ""
+        this._debugStartTimer := ObjBindMethod(this, "_ConfirmDebugStart")
+        ; 清空确认：稳定绑定对象 + 排队标志（SetTimer 关闭要靠同一引用）
+        this._pendingClear := false
+        this._clearConfirmTimer := ObjBindMethod(this, "_RunClearConfirm")
 
         this.SureBtnAction := ""
         this.SaveBtnAction := ""
@@ -488,6 +495,28 @@ class MacroEditGui {
     }
 
     ClearStr() {
+        ; 清空是整条宏的破坏性操作，且按钮紧邻「删除末尾」，必须先确认。
+        ; 确认框不能在 Click 回调里同步开（会嵌套死锁），延后一拍再弹。
+        this._pendingClear := true
+        SetTimer(this._clearConfirmTimer, -1)
+    }
+
+    _RunClearConfirm() {
+        if (!this._pendingClear)
+            return
+        this._pendingClear := false
+        if (this._closed || !IsObject(this.ui))
+            return
+        ; 空树不再问，避免无意义打扰。
+        hasContent := false
+        if (this.EditModeCon.Value == 1)
+            hasContent := this.MacroTreeViewCon.GetNext(0) != 0
+        else
+            hasContent := Trim(this.MacroEditTextCon.Value) != ""
+        if (hasContent) {
+            if (!RmtDialog.Confirm(GetLang("确定清空整条宏吗？清空后可用 Ctrl+Z 撤销。"), GetLang("清空指令")))
+                return
+        }
         this._PushUndo()
         this.MacroTreeViewCon.Delete()
         this.MacroEditTextCon.Value := ""

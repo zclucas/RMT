@@ -66,6 +66,7 @@ class MacroDebugToolbar {
         this.popup := ""
         this.position := ""
         this.open := false
+        this.state := ""
         ui.OnEvent(launcher, "Click", ObjBindMethod(this, "Toggle"))
         if (bindLive)
             ui.BindEventBatched(launcher, "Click")
@@ -90,6 +91,27 @@ class MacroDebugToolbar {
             this._RememberPosition(popup)
             popup.Update("Window", "Close", "")
         }
+    }
+
+    ; 调试态指示：空闲（灰）/ 运行中（红）/ 已暂停（橙）。
+    ; 之前圆点只表示浮窗开合，用户看不出宏到底在不在跑。
+    SetState(state) {
+        if (!IsObject(this.ui))
+            return
+        color := "{DynamicResource TextSub}"
+        tip := GetLang("调试：空闲")
+        if (state == "running") {
+            color := "{DynamicResource ErrorColor}"
+            tip := GetLang("调试：运行中")
+        } else if (state == "paused") {
+            color := "{DynamicResource WarnColor}"
+            tip := GetLang("调试：已暂停")
+        }
+        this.state := state
+        try this.ui.Update(this.dot, "Fill", color)
+        try this.ui.Update(this.launcher, "ToolTip", tip)
+        ; 运行中把圆点强制显示，避免浮窗关着时看不到任何提示
+        try this.ui.Update(this.dot, "Visibility", state == "" ? "Collapsed" : "Visible")
     }
 
     _Show() {
@@ -176,6 +198,9 @@ class MacroDebugToolbar {
     _SetOpen(open) {
         this.open := open
         vis := open ? "Visible" : "Collapsed"
+        ; 调试进行中圆点要常亮，不能被浮窗开合状态盖掉。
+        if (!open && this.state != "")
+            vis := "Visible"
         try this.ui.BatchUpdate([
             {ControlName: this.launcher, PropertyName: "Tag", Value: open ? "DebugToolbarOpen" : ""},
             {ControlName: this.launcher, PropertyName: "Foreground", Value: open ? "{DynamicResource ActionText}" : "{DynamicResource TextMain}"},

@@ -499,9 +499,11 @@ RMTLogNotifyUser(level, source, msg) {
     text := Format("[{1}] {2}", source, msg)
 
     if (mode == RMT_NOTIFY_TIP) {
-        ; 气泡：托盘提示，2 秒自动消失，不打断操作。
-        try TrayTip(text, title, 1)
-        try SetTimer(() => TrayTip(), -2000)
+        ; 气泡：走软件自己的 Toast，不用 TrayTip。
+        ; TrayTip 会弹 Windows 系统通知横幅，与界面风格完全割裂，用户会以为不是本软件的提示。
+        ; Toast 只在主进程（GlobalUtil 链）加载，Worker 侧没有该类；catch 掉即可静默——
+        ; 宏执行通道本就不该打扰用户。宁可静默，也不弹系统横幅。
+        try Toast.Warning(text)
         return
     }
 
