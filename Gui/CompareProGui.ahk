@@ -22,14 +22,12 @@ class CompareProGui {
         this.MacroGui := ""
         this.FocusCon := ""     ; 原生确定按钮占位（XAML 版无原生控件可传，见 OnEditItem）
         this.ItemEditGui := ""
-        this.ContextMenu := ""
         this.LVCon := ""        ; 兼容占位
         this._closed := true
         this._syncing := false
         this._title := ""
 
         this.LVRowArr := []     ; [condiStr, logicStr, macro, controlType]
-        this.CurItme := 0       ; 右键目标行（保留原生拼写）
 
         this.CompareTypeStrArr := GetLangArr(CmdEnumCompareNames())
 
@@ -456,67 +454,11 @@ class CompareProGui {
         }
     }
 
-    ShowContextMenu(ctrl, item, isRightClick, x, y) {
-        if (item == 0)
-            return
-
-        if (this.ContextMenu == "") {
-            this.ContextMenu := Menu()
-            this.ContextMenu.Add(GetLang("编辑"), (*) => this.MenuHandler(GetLang("编辑")))
-            this.ContextMenu.Add()  ; 分隔线
-            this.ContextMenu.Add(GetLang("向上插入分支"), (*) => this.MenuHandler(GetLang("向上插入分支")))
-            this.ContextMenu.Add(GetLang("向下插入分支"), (*) => this.MenuHandler(GetLang("向下插入分支")))
-            this.ContextMenu.Add()  ; 分隔线
-            this.ContextMenu.Add(GetLang("向上移动"), (*) => this.MenuHandler(GetLang("向上移动")))
-            this.ContextMenu.Add(GetLang("向下移动"), (*) => this.MenuHandler(GetLang("向下移动")))
-            this.ContextMenu.Add()  ; 分隔线
-            this.ContextMenu.Add(GetLang("删除"), (*) => this.MenuHandler(GetLang("删除")))
-        }
-        this.CurItme := item
-        MouseGetPos(&mx, &my)
-        this.ContextMenu.Show(mx, my)
-    }
 
     OnDoubleClick(ctrl, item) {
         if (item == 0)
             return
         this.OnEditItem(item)
-    }
-
-    MenuHandler(cmdStr) {
-        isFinally := this._IsFinally(this.CurItme)
-        switch cmdStr {
-            case GetLang("编辑"):
-            {
-                this.OnEditItem(this.CurItme)
-            }
-            case GetLang("向上插入分支"):
-            {
-                this.LVRowArr.InsertAt(this.CurItme, this._DefaultBranchRow())
-                this._RebuildCards()
-            }
-            case GetLang("向下插入分支"):
-            {
-                if (isFinally) {
-                    RmtDialog.Info(GetLang("不可向最后的分支插入"))
-                    return
-                }
-                this.LVRowArr.InsertAt(this.CurItme + 1, this._DefaultBranchRow())
-                this._RebuildCards()
-            }
-            case GetLang("向上移动"):
-            {
-                this.OnMoveUp(this.CurItme)
-            }
-            case GetLang("向下移动"):
-            {
-                this.OnMoveDown(this.CurItme)
-            }
-            case GetLang("删除"):
-            {
-                this.OnDelBranch(this.CurItme)
-            }
-        }
     }
 
     OnEditItem(item) {

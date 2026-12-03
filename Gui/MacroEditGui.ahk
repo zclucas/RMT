@@ -142,10 +142,6 @@ class MacroEditGui {
         this.CmdEditType := 1  ;1添加指令 2修改当前指令 3向上插入指令 4 向下插入指令
         this.CurItemID := ""  ;当前操作itemID
         this.LastItemID := "" ;最后的itemID
-        this.ContextMenu := ""
-        this.BranchContextMenu := ""
-        this._lastGenCfg := Chr(0)      ; 右键菜单配置缓存（变化时废弃重建）
-        this._lastBranchCfg := Chr(0)   ; 分支菜单配置缓存（变化时废弃重建）
         this.OpenedSubGuis := []        ; 多开时额外创建的子指令编辑器实例
         this.RecordMacroCon := ""
         this.DefaultFocusCon := ""
