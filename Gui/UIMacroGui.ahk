@@ -3119,6 +3119,12 @@ class UIMacroGui {
                 {ControlName: "Resource", PropertyName: "UIPanelTitleBg", Value: MainSoftData.UIPanelTitleBg},
                 {ControlName: "Resource", PropertyName: "UIPanelTitleText", Value: MainSoftData.UIPanelTitleText}
             ]
+            ; 球态的 Border/文字是建窗时写死的实色（窗口未注入主题资源时
+            ; DynamicResource 解析成空会让 Border 失去命中测试），改资源不会变色，单独推一次。
+            if (panelInfo.HasProp("_isBall") && panelInfo._isBall) {
+                updates.Push({ControlName: "BallView", PropertyName: "Background", Value: MainSoftData.UIPanelTitleBg})
+                updates.Push({ControlName: "BallText", PropertyName: "Foreground", Value: MainSoftData.UIPanelTitleText})
+            }
             try panelInfo.ui.BatchUpdate(updates)
             panelInfo._cfg_BtnColor := MainSoftData.UIPanelBtnColor
             panelInfo._cfg_BtnText := MainSoftData.UIPanelBtnText

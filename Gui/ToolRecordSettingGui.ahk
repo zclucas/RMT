@@ -100,7 +100,7 @@ class ToolRecordSettingGui {
         rowBg1.Add("CheckBox").Name("BackgroundTogCon").Content(GetLang("开启背景录制"))
             .Foreground(labelFg).FontSize(labelFs).VerticalAlignment("Center")
         rowBg1.Add("TextBlock").Text(GetLang("（将录制键鼠转换为后台指令）"))
-            .Foreground("{DynamicResource TextSecondary}").FontSize(11).VerticalAlignment("Center").Margin("8,0,0,0")
+            .Foreground("{DynamicResource TextSub}").FontSize(11).VerticalAlignment("Center").Margin("8,0,0,0")
 
         rowBg2 := bgInner.Add("Grid").Margin("0,8,0,0")
         rowBg2.Cols("Auto", "*", "Auto")

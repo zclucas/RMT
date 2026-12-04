@@ -115,6 +115,17 @@ class MacroStatusGui {
             this.ui := ""
     }
 
+    ; 主题切换后同步球的底色。球在建窗时把颜色写成实色（窗口未注入主题资源时
+    ; DynamicResource 会解析成空，Border 就不参与命中测试），所以切主题必须显式刷。
+    static ApplyThemeColors() {
+        if (!IsObject(this.ui) || !this.ui.HasProp("wpfHwnd") || !this.ui.wpfHwnd)
+            return
+        bg := (IsObject(MainSoftData) && MainSoftData.HasProp("UIPanelTitleBg")) ? MainSoftData.UIPanelTitleBg : ""
+        if (bg == "")
+            return
+        try this.ui.Update("StatusBall", "Background", bg)
+    }
+
     static _OnGesture(ui, state) {
         if (this.ui != ui)
             return
