@@ -391,31 +391,6 @@
             this._NotifyBpChanged()
     }
 
-    ;插入指令
-    OnPreInsertCmd(CommandStr) {
-        this._PushUndo()
-        this.ResetDebugState()
-        anchorItemID := this.CurItemID
-        displayStr := MySoftData.FormatCmdJoyDisplay(CommandStr)
-        ParentID := this.MacroTreeViewCon.GetParent(this.CurItemID)
-        PreItemID := this.MacroTreeViewCon.GetPrev(this.CurItemID)
-        Seq := PreItemID == 0 ? "First" : PreItemID
-        iconStr := this.GetCmdIconStr(CommandStr)
-        newItemID := this.MacroTreeViewCon.Add(displayStr, ParentID, Seq " " iconStr)
-        this.TreeAddBranch(newItemID, CommandStr)
-        this.MacroTreeViewCon.EnsureInsertedPairVisible(anchorItemID, newItemID)
-        if (ParentID == 0) {
-            this._NotifyMacroChanged()
-            return
-        }
-
-        macroStr := this.GetTreeMacroStr(ParentID)
-        RealItemID := this.MacroTreeViewCon.GetParent(ParentID)
-        RealCommandStr := this.MacroTreeViewCon.GetText(RealItemID)
-        this.SaveCommandData(RealCommandStr, macroStr, ParentID)
-        this._NotifyMacroChanged()
-    }
-
     ; 插入一條指令；返回刷新後可繼續作為插入錨點的 TreeView ItemID。
     OnNextInsertCmd(CommandStr) {
         ; 防止多條指令誤傳進來，避免把「运行,输出,如果」當成一個 command key。

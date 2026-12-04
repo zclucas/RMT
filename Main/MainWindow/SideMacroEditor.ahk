@@ -16,16 +16,17 @@
                 .BorderThickness("1").Foreground("{DynamicResource TextMain}")
         treeCtx.FontSize(String(XAMLHost.PopupFontSizeDeclared()))
             .FontFamily((MainSoftData.HasProp("FontType") && MainSoftData.FontType != "") ? MainSoftData.FontType : "微软雅黑")
-        ; 编辑 | 复制、粘贴 | 上插、下插 | 跳过、调试起点 | 删除
+        ; 编辑 | 复制、粘贴 | 插入指令、插入收藏指令 | 跳过、调试起点 | 删除
         treeCtx.Add("MenuItem").Name("SideMenuEditCmd").Header(GetLang("编辑"))
         treeCtx.Add("Separator")
         treeCtx.Add("MenuItem").Name("SideMenuCopyCmd").Header(GetLang("复制"))
         treeCtx.Add("MenuItem").Name("SideMenuPasteCmd").Header(GetLang("粘贴"))
         treeCtx.Add("Separator")
-        miPre := treeCtx.Add("MenuItem").Name("SideMenuInsertPreCmd").Header(GetLang("上插指令"))
-        this._AddSideCmdMenuItems(miPre, "SideMenuInsertPre_")
-        miNext := treeCtx.Add("MenuItem").Name("SideMenuInsertNextCmd").Header(GetLang("下插指令"))
-        this._AddSideCmdMenuItems(miNext, "SideMenuInsertNext_")
+        miNext := treeCtx.Add("MenuItem").Name("SideMenuInsertNextCmd").Header(GetLang("插入指令"))
+        this._AddSideCmdMenuItems(miNext, "SideMenuInsertNext_", true)
+        miFav := treeCtx.Add("MenuItem").Name("SideMenuInsertFavCmd").Header(GetLang("插入收藏指令"))
+        miFav.Add("MenuItem").Name("SideMenuInsertFavEmpty").Header(GetLang("暂无收藏指令")).IsEnabled("False").Visibility("Collapsed")
+        this._AddSideCmdMenuItems(miFav, "SideMenuInsertFav_")
         treeCtx.Add("Separator")
         treeCtx.Add("MenuItem").Name("SideMenuSkipCmd").Header(GetLang("跳过指令"))
         treeCtx.Add("MenuItem").Name("SideMenuDebugCmd").Header(GetLang("调试起点"))
@@ -48,7 +49,7 @@
         branchCtx.FontSize(String(XAMLHost.PopupFontSizeDeclared()))
             .FontFamily((MainSoftData.HasProp("FontType") && MainSoftData.FontType != "") ? MainSoftData.FontType : "微软雅黑")
         miAdd := branchCtx.Add("MenuItem").Name("SideMenuBranchAddCmd").Header(GetLang("添加指令"))
-        this._AddSideCmdMenuItems(miAdd, "SideMenuBranchAdd_")
+        this._AddSideCmdMenuItems(miAdd, "SideMenuBranchAdd_", true)
         branchCtx.Add("Separator")
         branchCtx.Add("MenuItem").Name("SideMenuBranchDelete").Header(GetLang("删除"))
 
@@ -67,21 +68,62 @@
         blankCtx.FontSize(String(XAMLHost.PopupFontSizeDeclared()))
             .FontFamily((MainSoftData.HasProp("FontType") && MainSoftData.FontType != "") ? MainSoftData.FontType : "微软雅黑")
         miBlank := blankCtx.Add("MenuItem").Name("SideMenuBlankInsertCmd").Header(GetLang("插入指令"))
-        this._AddSideCmdMenuItems(miBlank, "SideMenuBlankInsert_")
+        this._AddSideCmdMenuItems(miBlank, "SideMenuBlankInsert_", true)
+        miBlankFav := blankCtx.Add("MenuItem").Name("SideMenuBlankInsertFavCmd").Header(GetLang("插入收藏指令"))
+        miBlankFav.Add("MenuItem").Name("SideMenuBlankInsertFavEmpty").Header(GetLang("暂无收藏指令")).IsEnabled("False").Visibility("Collapsed")
+        this._AddSideCmdMenuItems(miBlankFav, "SideMenuBlankInsertFav_")
         blankCtx.Add("MenuItem").Name("SideMenuBlankPasteCmd").Header(GetLang("粘贴"))
     }
 
-    _AddSideCmdMenuItems(parentMi, namePrefix) {
+    _AddSideCmdMenuItems(parentMi, namePrefix, useCategories := false) {
         cmdArr := IsObject(MyMacroGui) ? MyMacroGui.CMDStrArr : []
         iconMap := IsObject(MyMacroGui) ? MyMacroGui.CmdIconFileMap : Map()
-        for index, value in cmdArr {
-            mi := parentMi.Add("MenuItem").Name(namePrefix index).Header(value)
-            iconRel := iconMap.Has(value) ? iconMap[value] : ""
-            if (iconRel != "") {
-                full := StrReplace(A_WorkingDir "\" iconRel, "\", "/")
-                if (FileExist(StrReplace(full, "/", "\")))
-                    mi.Add("MenuItem.Icon").Add("Image").SetProp("Source", full).Width("16").Height("16")
+        cats := (IsObject(MyMacroGui) && MyMacroGui.HasProp("CmdCategory")) ? MyMacroGui.CmdCategory : []
+        if (!useCategories || !IsObject(cats) || cats.Length == 0) {
+            for index, value in cmdArr {
+                this._AppendSideCmdMenuItem(parentMi, namePrefix, index, value, iconMap)
             }
+            return
+        }
+        keyToIdx := Map()
+        nameToIdx := Map()
+        for index, value in cmdArr {
+            nameToIdx[value] := {idx: index, val: value}
+            keyToIdx[GetCommandKey(value)] := {idx: index, val: value}
+        }
+        placed := Map()
+        for _, cat in cats {
+            catItems := []
+            for _, cmdKey in cat.cmds {
+                matched := ""
+                if (IsObject(MyMacroGui) && MyMacroGui.HasMethod("_CmdConfigOf")) {
+                    cfg := MyMacroGui._CmdConfigOf(cmdKey)
+                    if (IsObject(cfg) && nameToIdx.Has(cfg.name))
+                        matched := nameToIdx[cfg.name]
+                }
+                if (!IsObject(matched) && keyToIdx.Has(cmdKey))
+                    matched := keyToIdx[cmdKey]
+                if (IsObject(matched)) {
+                    catItems.Push(matched)
+                    placed[matched.idx] := true
+                }
+            }
+            if (catItems.Length == 0)
+                continue
+            catMi := parentMi.Add("MenuItem").Header(GetLang(cat.name))
+            for _, item in catItems {
+                this._AppendSideCmdMenuItem(catMi, namePrefix, item.idx, item.val, iconMap)
+            }
+        }
+    }
+
+    _AppendSideCmdMenuItem(parentMi, namePrefix, index, value, iconMap) {
+        mi := parentMi.Add("MenuItem").Name(namePrefix index).Header(value)
+        iconRel := iconMap.Has(value) ? iconMap[value] : ""
+        if (iconRel != "") {
+            full := StrReplace(A_WorkingDir "\" iconRel, "\", "/")
+            if (FileExist(StrReplace(full, "/", "\")))
+                mi.Add("MenuItem.Icon").Add("Image").SetProp("Source", full).Width("16").Height("16")
         }
     }
 
