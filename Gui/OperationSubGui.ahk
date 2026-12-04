@@ -49,8 +49,10 @@ class OperationSubGui {
             try SafeGuiFromHwnd(this.OwnerHwnd).Opt("+Disabled")
         }
         this.Init(Index, ExpressStr)
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))
-            this._closed := true
+        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
+            this._CloseWindow()
+            return
+        }
     }
 
     ; 兼容接口：原生 AddGui() 创建并显示窗口（MacroGraphFormal.ahk:577 直接调用）。
@@ -59,7 +61,8 @@ class OperationSubGui {
         if (IsObject(this.ui) && !this._closed)
             return
         this._BuildAndShow()
-        XamlWin.Open(this.ui, "", XamlWin.Owner(this))
+        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))
+            this._CloseWindow()
     }
 
     _BuildAndShow() {
@@ -97,7 +100,7 @@ class OperationSubGui {
 
         ; 变量：下拉框 + 添加（紧挨表达式下方）
         varRow := body.Add("StackPanel").Orientation("Horizontal").Margin("0,8,0,0")
-        varRow.Add("TextBlock").Text(GetLang("变量：")).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize("12")
+        CmdEditorForm.Label(varRow, "变量").VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize("12")
         varRow.Add("ComboBox").Name("OperaVariableCon").Width(150).Height(26).MinHeight(26).Margin("8,0,0,0")
             .VerticalContentAlignment("Center").FontSize("11")
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
@@ -148,7 +151,7 @@ class OperationSubGui {
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
         this.Gui := this.ui   ; 兼容访问器：外部仅做空判断（MacroGraphFormal.ahk:576）
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="400" Height="300"')
+        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="448" Height="300"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 

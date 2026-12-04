@@ -25,8 +25,10 @@ class MouseMoveGui {
             try SafeGuiFromHwnd(this.OwnerHwnd).Opt("+Disabled")
         }
         this.Init(cmd)
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))
-            this._closed := true
+        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
+            this._CloseWindow()
+            return
+        }
         ShowMousePreviewButton(this.ui)
         this.ToggleFunc(true)
     }
@@ -60,23 +62,23 @@ class MouseMoveGui {
         body.Add("TextBlock").Grid_Row(0).Grid_ColumnSpan(4).Name("MousePosCon").Text(GetLang("当前鼠标位置:0,0")).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
 
         ; 行1：坐标位置X/Y
-        body.Add("TextBlock").Grid_Row(1).Grid_Column(0).Name("PosXLabel").Text(GetLang("坐标位置X:")).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+        CmdEditorForm.Label(body, "坐标位置X").Grid_Row(1).Grid_Column(0).Name("PosXLabel").VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         body.Add("TextBox").Grid_Row(1).Grid_Column(1).Name("PosXCon").Height(26).MinHeight(26).VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Padding("4,0")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1").Tag("Int|NoIME|MaxLen:6")
-        body.Add("TextBlock").Grid_Row(1).Grid_Column(2).Name("PosYLabel").Text(GetLang("坐标位置Y:")).VerticalAlignment("Center").Margin("16,0,0,0").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+        CmdEditorForm.Label(body, "坐标位置Y").Grid_Row(1).Grid_Column(2).Name("PosYLabel").VerticalAlignment("Center").Margin("16,0,0,0").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         body.Add("TextBox").Grid_Row(1).Grid_Column(3).Name("PosYCon").Height(26).MinHeight(26).Margin("0").VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Padding("4,0")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1").Tag("Int|NoIME|MaxLen:6")
 
         ; 行2：移动速度 + 移动方式
         spdHost := body.Add("Border").Grid_Row(2).Grid_Column(0).Background("Transparent").VerticalAlignment("Center").ToolTip(speedTip)
-        spdHost.Add("TextBlock").Text(GetLang("移动速度：")).VerticalAlignment("Center")
+        CmdEditorForm.Label(spdHost, "移动速度").VerticalAlignment("Center")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         body.Add("TextBox").Grid_Row(2).Grid_Column(1).Name("SpeedCon").Height(26).MinHeight(26).VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Padding("4,0").Text("90")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1").Tag("NumOnly|NoIME|MaxLen:3")
-        body.Add("TextBlock").Grid_Row(2).Grid_Column(2).Text(GetLang("移动方式：")).VerticalAlignment("Center").Margin("16,0,0,0").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+        CmdEditorForm.Label(body, "移动方式").Grid_Row(2).Grid_Column(2).VerticalAlignment("Center").Margin("16,0,0,0").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         mm := body.Add("ComboBox").Grid_Row(2).Grid_Column(3).Name("MouseMoveModeCombo").Height(26).MinHeight(26).Margin("0")
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
         for m in GetLangArr(["绝对移动", "相对移动"])
@@ -193,8 +195,8 @@ class MouseMoveGui {
         if (!IsObject(this.ui))
             return
         MoveMode := this._MoveMode()
-        this.ui.Update("PosXLabel", "Text", GetLang(MoveMode == "相对移动" ? "偏移值X:" : "坐标位置X:"))
-        this.ui.Update("PosYLabel", "Text", GetLang(MoveMode == "相对移动" ? "偏移值Y:" : "坐标位置Y:"))
+        this.ui.Update("PosXLabel", "Text", GetLang(MoveMode == "相对移动" ? "偏移值X" : "坐标位置X"))
+        this.ui.Update("PosYLabel", "Text", GetLang(MoveMode == "相对移动" ? "偏移值Y" : "坐标位置Y"))
         this.ui.Update("CommandStrCon", "Text", FormatMoveInlineCmd(
             this.ui.Query("PosXCon"), this.ui.Query("PosYCon"),
             this.ui.Query("SpeedCon"), MoveMode, GetLang("移动")))

@@ -139,7 +139,7 @@ class TimingGui {
         this.closed := false
         title := GetLang("定时编辑器")
         titleHeight := "30"
-        winW := 740
+        winW := 788
         winH := 270
         this._btnStyle := '<Style TargetType="Button"><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource ActionHoverBg}"/><Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource ActionHoverStroke}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
         this._editBtnStyle := '<Style TargetType="Button"><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource EditHoverBg}"/><Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource EditHoverStroke}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
@@ -152,8 +152,8 @@ class TimingGui {
         body := main.Add("StackPanel").Grid_Row(1).Margin("16,10,16,8")
 
         timeBoxW := "176"
-        labelW := "78"
-        sideLabelW := "78"
+        labelW := CmdEditorForm.LabelWidth()
+        sideLabelW := CmdEditorForm.LabelWidth()
         modeW := "132"
         unitNames := GetLangArr(["秒", "分钟", "小时", "天", "周", "月"])
         rowGap := "0,0,0,10"
@@ -163,7 +163,7 @@ class TimingGui {
         form.Rows("Auto", "Auto", "Auto", "Auto")
         form.Cols(labelW, timeBoxW, "Auto", "Auto", "Auto", timeBoxW, "Auto", "Auto")
 
-        this._AddFormLabel(form, "", GetLang("开始时间："), labelW, "0,0,4,10")
+        this._AddFormLabel(form, "", GetLang("开始时间"), labelW, "0,0,4,10")
             .Grid_Row(0).Grid_Column(0)
         this._AddTextBox(form, "StartTimeCon", "", timeBoxW, true, true, "2,0")
             .Grid_Row(0).Grid_Column(1).Margin(rowGap)
@@ -173,7 +173,7 @@ class TimingGui {
             .VerticalAlignment("Center").Margin("36,0,2,10")
             .Foreground("{DynamicResource TextMain}")
             .Grid_Row(0).Grid_Column(3)
-        this._AddFormLabel(form, "EndLabelCon", GetLang("结束时间："), "", "0,0,4,10")
+        this._AddFormLabel(form, "EndLabelCon", GetLang("结束时间"), "", "0,0,4,10")
             .Grid_Row(0).Grid_Column(4)
         this._AddTextBox(form, "EndTimeCon", "", timeBoxW, true, true, "2,0")
             .Grid_Row(0).Grid_Column(5).Margin(rowGap)
@@ -187,25 +187,25 @@ class TimingGui {
             .Grid_Row(0).Grid_Column(7)
         helpBtn.InjectResources(this._editBtnStyle)
 
-        this._AddFormLabel(form, "", GetLang("触发类型："), labelW, "0,0,4,10")
+        this._AddFormLabel(form, "", GetLang("触发方式"), labelW, "0,0,4,10")
             .Grid_Row(1).Grid_Column(0)
         this._AddCombo(form, "TypeCon", modeW, rowGap, GetLangArr(["单次", "软件启动时", "周期触发"]))
             .Grid_Row(1).Grid_Column(1).HorizontalAlignment("Left")
         intervalPanel := form.Add("StackPanel").Name("IntervalPanel").Orientation("Horizontal")
             .Visibility("Collapsed").VerticalAlignment("Center")
             .Grid_Row(1).Grid_Column(2).Grid_ColumnSpan(6).Margin(rowGap)
-        this._AddFormLabel(intervalPanel, "IntervalLabel", GetLang("每次间隔："), sideLabelW, "6,0,4,0")
+        this._AddFormLabel(intervalPanel, "IntervalLabel", GetLang("每次间隔"), sideLabelW, "6,0,4,0")
         this._AddTextBox(intervalPanel, "IntervalCon", "10", "70", false, false, "2,0")
         this._AddCombo(intervalPanel, "UnitCon", "82", "6,0,0,0", unitNames)
 
-        this._AddFormLabel(form, "", GetLang("任务时长："), labelW, "0,0,4,10")
+        this._AddFormLabel(form, "", GetLang("任务时长"), labelW, "0,0,4,10")
             .Grid_Row(2).Grid_Column(0)
         this._AddCombo(form, "DurationModeCon", modeW, rowGap, GetLangArr(["无限制", "固定时长"]))
             .Grid_Row(2).Grid_Column(1).HorizontalAlignment("Left")
         durationPanel := form.Add("StackPanel").Name("DurationPanel").Orientation("Horizontal")
             .Visibility("Collapsed").VerticalAlignment("Center")
             .Grid_Row(2).Grid_Column(2).Grid_ColumnSpan(6).Margin(rowGap)
-        this._AddFormLabel(durationPanel, "", GetLang("时长："), sideLabelW, "6,0,4,0")
+        this._AddFormLabel(durationPanel, "", GetLang("时长"), sideLabelW, "6,0,4,0")
         this._AddTextBox(durationPanel, "DurationCon", "10", "70", false, false, "2,0")
         this._AddCombo(durationPanel, "DurationUnitCon", "82", "6,0,0,0", unitNames)
 
@@ -285,7 +285,7 @@ class TimingGui {
     }
 
     _AddFormLabel(parent, name, text, width, margin) {
-        tb := parent.Add("TextBlock").Text(text)
+        tb := CmdEditorForm.Label(parent, text)
             .Foreground("{DynamicResource TextMain}").FontSize(13)
             .VerticalAlignment("Center").Margin(margin)
         if (name != "")
@@ -543,7 +543,7 @@ class TimingGui {
 
     OnEndHelpClick(state := unset, ctrl := unset, event := unset) {
         ; 无 Icon，避免系统提示音；内容两行显示
-        RmtDialog.Info(GetLang("勾选后，到达结束时间将不再触发此定时宏；") "`n" GetLang("若宏正在运行也会被停止。"), GetLang("结束时间："))
+        RmtDialog.Info(GetLang("勾选后，到达结束时间将不再触发此定时宏；") "`n" GetLang("若宏正在运行也会被停止。"), GetLang("结束时间"))
     }
 
     _ShowDateTimePicker(which, currentText) {
@@ -589,7 +589,7 @@ class TimingGui {
         timeGrid := body.Add("Grid").Margin("0,8,0,8").HorizontalAlignment("Center")
         timeGrid.Cols("Auto", "5", "62", "3", "62", "3", "62")
 
-        timeGrid.Add("TextBlock").Text(GetLang("时间：")).Foreground("{DynamicResource TextMain}").FontSize(13).VerticalAlignment("Center").Grid_Column(0)
+        CmdEditorForm.Label(timeGrid, "时间").Foreground("{DynamicResource TextMain}").FontSize(13).VerticalAlignment("Center").Grid_Column(0)
 
         hourCmb := timeGrid.Add("ComboBox").Name("HourCon").Height(26).MinHeight(26).Grid_Column(2)
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")

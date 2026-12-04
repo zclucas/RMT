@@ -42,8 +42,10 @@ class ScreenShotGui {
         finally {
             this._flushBatch()
         }
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))
-            this._closed := true
+        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
+            this._CloseWindow()
+            return
+        }
         this.ToggleFunc(true)
     }
 
@@ -92,20 +94,20 @@ class ScreenShotGui {
         posGroup := body.Add("Grid").Grid_Row(0).Grid_Column(0).Grid_ColumnSpan(2)
         screenPos := posGroup.Add("Grid").Name("ScreenPosGroup")
         screenPos.Cols(CmdEditorForm.LabelWidth(), "*")
-        screenPos.Add("TextBlock").Grid_Column(0).Text(GetLang("屏幕坐标：")).VerticalAlignment("Center")
+        CmdEditorForm.Label(screenPos, "屏幕坐标").Grid_Column(0).VerticalAlignment("Center")
         screenPos.Add("TextBlock").Grid_Column(1).Name("MousePosCon").Text("0,0").VerticalAlignment("Center")
         winPos := posGroup.Add("Grid").Name("WinPosGroup").Visibility("Collapsed")
         winPos.Cols(CmdEditorForm.LabelWidth(), "*")
-        winPos.Add("TextBlock").Grid_Column(0).Text(GetLang("窗口坐标：")).VerticalAlignment("Center")
+        CmdEditorForm.Label(winPos, "窗口坐标").Grid_Column(0).VerticalAlignment("Center")
         winPos.Add("TextBlock").Grid_Column(1).Name("MouseWinPosCon").Text("0,0").VerticalAlignment("Center")
-        body.Add("TextBlock").Grid_Row(0).Grid_Column(3).Text(GetLang("备注：")).VerticalAlignment("Center")
+        CmdEditorForm.Label(body, "备注").Grid_Row(0).Grid_Column(3).VerticalAlignment("Center")
         body.Add("TextBox").Grid_Row(0).Grid_Column(4).Name("RemarkCon").Height(26).MinHeight(26).MaxHeight(26).VerticalAlignment("Center")
             .Style("{StaticResource RmtSingleLineTextBox}")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
 
         ; 行1：截图类型 | 保存到剪切板。
-        body.Add("TextBlock").Grid_Row(1).Grid_Column(0).Name("ShotTypeLabel").Text(GetLang("抓图类型：")).VerticalAlignment("Center")
+        CmdEditorForm.Label(body, "抓图类型").Grid_Row(1).Grid_Column(0).Name("ShotTypeLabel").VerticalAlignment("Center")
         st := body.Add("ComboBox").Grid_Row(1).Grid_Column(1).Name("ScreenShotTypeCombo").Height(26).MinHeight(26).VerticalAlignment("Center")
         st.Add("ComboBoxItem").Content(GetLang("屏幕抓图")).Tag("1")
         st.Add("ComboBoxItem").Content(GetLang("窗口抓图")).Tag("2")
@@ -116,7 +118,7 @@ class ScreenShotGui {
         ; 行2：窗口信息（屏幕抓图时 Hidden 占位，避免下面行上移）
         winRow := body.Add("Grid").Name("WinInfoRow").Grid_Row(2).Grid_ColumnSpan(5).Visibility("Hidden")
         winRow.Cols(CmdEditorForm.LabelWidth(), "*", 8, 70)
-        winRow.Add("TextBlock").Grid_Column(0).Text(GetLang("窗口绑定:")).ToolTip(GetLang("指定这条指令要操作的窗口。")).VerticalAlignment("Center")
+        CmdEditorForm.Label(winRow, "窗口绑定").Grid_Column(0).ToolTip(GetLang("指定这条指令要操作的窗口。")).VerticalAlignment("Center")
         CmdEditorForm.WindowBindingCombo(winRow, "WinInfoCon").Grid_Column(1).MaxHeight(26)
         winRow.Add("Button").Grid_Column(3).Name("BtnWinEdit").Content(GetLang("编辑")).Height(26).MinHeight(26).VerticalAlignment("Center")
 
@@ -132,18 +134,18 @@ class ScreenShotGui {
         areaBtn.InjectResources(ScreenAreaPreview.ButtonStyle())
         labels := areaBtn.Add("Grid").VerticalAlignment("Stretch")
         labels.Rows("*", "*")
-        labels.Add("TextBlock").Grid_Row(0).Text(GetLang("起始坐标：")).VerticalAlignment("Center").IsHitTestVisible("False")
-        labels.Add("TextBlock").Grid_Row(1).Text(GetLang("终止坐标：")).VerticalAlignment("Center").IsHitTestVisible("False")
+        CmdEditorForm.Label(labels, "起始坐标").Grid_Row(0).VerticalAlignment("Center").IsHitTestVisible("False")
+        CmdEditorForm.Label(labels, "终止坐标").Grid_Row(1).VerticalAlignment("Center").IsHitTestVisible("False")
         for name, pos in Map("StartPosX", [0, 1], "StartPosY", [0, 3], "EndPosX", [1, 1], "EndPosY", [1, 3])
             area.Add("ComboBox").Grid_Row(pos[1]).Grid_Column(pos[2]).Name(name).Height(28).MinHeight(28)
                 .IsEditable("True").VerticalAlignment("Center").VerticalContentAlignment("Center")
 
         ; 命名方式与结果变量。
-        body.Add("TextBlock").Grid_Row(5).Grid_Column(0).Text(GetLang("命名方式：")).VerticalAlignment("Center")
+        CmdEditorForm.Label(body, "命名方式").Grid_Row(5).Grid_Column(0).VerticalAlignment("Center")
         naming := body.Add("ComboBox").Grid_Row(5).Grid_Column(1).Name("NameTypeCombo").Height(26).MinHeight(26).VerticalAlignment("Center")
         for name in ["固定", "序号自增"]
             naming.Add("ComboBoxItem").Content(GetLang(name))
-        body.Add("TextBlock").Grid_Row(5).Grid_Column(3).Name("ResultLabel").Text(GetLang("结果变量："))
+        CmdEditorForm.Label(body, "结果变量").Grid_Row(5).Grid_Column(3).Name("ResultLabel")
             .ToolTip(GetLang("截图保存路径，留空时只保存截图，不写入变量。")).VerticalAlignment("Center")
         body.Add("ComboBox").Grid_Row(5).Grid_Column(4).Name("ResultSaveNameCombo").Height(26).MinHeight(26).IsEditable("True").VerticalAlignment("Center")
 

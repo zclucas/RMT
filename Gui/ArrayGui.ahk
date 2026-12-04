@@ -35,8 +35,10 @@ class ArrayGui {
             this._flushBatch()
         }
         this.OnRefresh()
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))
-            this._closed := true
+        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
+            this._CloseWindow()
+            return
+        }
     }
 
     Hwnd() {
@@ -80,8 +82,8 @@ class ArrayGui {
         ; 右标签列固定宽度，避免嵌套 Auto 把备注/子索引/数据/结果错开
         body.Cols(CmdEditorForm.LabelWidth(), 0, "*", 16, CmdEditorForm.LabelWidth(), 0, "*")
 
-        ; 行0：类型 + 备注
-        body.Add("TextBlock").Grid_Row(0).Grid_Column(0).Text(GetLang("类型：")).VerticalAlignment("Center").HorizontalAlignment("Left")
+        ; 行0：数组操作 + 备注
+        CmdEditorForm.Label(body, "数组操作").Grid_Row(0).Grid_Column(0).VerticalAlignment("Center").HorizontalAlignment("Left")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         tc := body.Add("ComboBox").Grid_Row(0).Grid_Column(2).Name("TypeCombo").Height(28).MinHeight(28)
             .HorizontalAlignment("Stretch").VerticalAlignment("Center")
@@ -90,7 +92,7 @@ class ArrayGui {
             .SnapsToDevicePixels("True")
         for t in GetLangArr(["创建", "克隆", "删除", "包含", "取值", "赋值", "插入", "追加", "移除", "移除最后", "反转", "长度"])
             tc.Add("ComboBoxItem").Content(t)
-        body.Add("TextBlock").Grid_Row(0).Grid_Column(4).Text(GetLang("备注：")).VerticalAlignment("Center").HorizontalAlignment("Left")
+        CmdEditorForm.Label(body, "备注").Grid_Row(0).Grid_Column(4).VerticalAlignment("Center").HorizontalAlignment("Left")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         body.Add("TextBox").Grid_Row(0).Grid_Column(6).Name("RemarkCon").Height(28).MinHeight(28)
             .HorizontalAlignment("Stretch").VerticalAlignment("Center")
@@ -99,7 +101,7 @@ class ArrayGui {
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").SnapsToDevicePixels("True")
 
         ; 行1：数组名 + 子索引 / 创建勾选
-        body.Add("TextBlock").Grid_Row(1).Grid_Column(0).Text(GetLang("数组名：")).VerticalAlignment("Center").HorizontalAlignment("Left")
+        CmdEditorForm.Label(body, "数组名").Grid_Row(1).Grid_Column(0).VerticalAlignment("Center").HorizontalAlignment("Left")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         body.Add("ComboBox").Grid_Row(1).Grid_Column(2).Name("NameCon").Height(28).MinHeight(28)
             .HorizontalAlignment("Stretch").VerticalAlignment("Center").IsEditable("True")
@@ -108,7 +110,7 @@ class ArrayGui {
             .SnapsToDevicePixels("True")
         mainIndexRow := body.Add("Grid").Name("MainIndexRow").Grid_Row(1).Grid_Column(4).Grid_ColumnSpan(3).Visibility("Collapsed")
         mainIndexRow.Cols(CmdEditorForm.LabelWidth(), 0, "*")
-        mainIndexRow.Add("TextBlock").Grid_Column(0).Text(GetLang("子索引：")).VerticalAlignment("Center").HorizontalAlignment("Left")
+        CmdEditorForm.Label(mainIndexRow, "子索引").Grid_Column(0).VerticalAlignment("Center").HorizontalAlignment("Left")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
             .ToolTip(GetLang("0 表示整个数组；N 表示第 N 项子数组"))
         mainIndexRow.Add("ComboBox").Grid_Column(2).Name("MainIndexCon").Height(28).MinHeight(28)
@@ -121,7 +123,7 @@ class ArrayGui {
             .Foreground("{DynamicResource TextMain}")
 
         ; 行2：初始数据（两行输入 + 右上角悬浮编辑，左缘与上方下拉对齐）
-        body.Add("TextBlock").Name("InitArrLabel").Grid_Row(2).Grid_Column(0).Text(GetLang("初始数据："))
+        CmdEditorForm.Label(body, "初始数据").Name("InitArrLabel").Grid_Row(2).Grid_Column(0)
             .VerticalAlignment("Top").Margin("0,8,0,0").HorizontalAlignment("Left")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
             .ToolTip(GetLang("逗号分割；[ ] 表示子数组；\\ 表示原义字符"))
@@ -142,7 +144,7 @@ class ArrayGui {
         ; 行3：索引
         argsIndexRow := body.Add("Grid").Name("ArgsIndexRow").Grid_Row(3).Grid_ColumnSpan(7).Margin("0,2,0,2").Visibility("Collapsed")
         argsIndexRow.Cols(CmdEditorForm.LabelWidth(), 0, "*", 16, CmdEditorForm.LabelWidth(), 0, "*")
-        argsIndexRow.Add("TextBlock").Grid_Column(0).Text(GetLang("索引：")).VerticalAlignment("Center").HorizontalAlignment("Left")
+        CmdEditorForm.Label(argsIndexRow, "索引").Grid_Column(0).VerticalAlignment("Center").HorizontalAlignment("Left")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         argsIndexRow.Add("ComboBox").Grid_Column(2).Name("ArgsIndexCon").Height(28).MinHeight(28)
             .HorizontalAlignment("Stretch").VerticalAlignment("Center").IsEditable("True")
@@ -153,7 +155,7 @@ class ArrayGui {
         ; 行4：数据
         argsDataRow := body.Add("Grid").Name("ArgsDataRow").Grid_Row(4).Grid_ColumnSpan(7).Margin("0,2,0,2").Visibility("Collapsed")
         argsDataRow.Cols(CmdEditorForm.LabelWidth(), 0, "*", 16, CmdEditorForm.LabelWidth(), 0, "*")
-        argsDataRow.Add("TextBlock").Grid_Column(0).Text(GetLang("数据：")).VerticalAlignment("Center").HorizontalAlignment("Left")
+        CmdEditorForm.Label(argsDataRow, "数据").Grid_Column(0).VerticalAlignment("Center").HorizontalAlignment("Left")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         at := argsDataRow.Add("ComboBox").Grid_Column(2).Name("ArgsTypeCon").Height(28).MinHeight(28)
             .HorizontalAlignment("Stretch").VerticalAlignment("Center")
@@ -171,7 +173,7 @@ class ArrayGui {
         ; 行5：结果
         resRow := body.Add("Grid").Name("ResultRow").Grid_Row(5).Grid_ColumnSpan(7).Margin("0,2,0,2").Visibility("Collapsed")
         resRow.Cols(CmdEditorForm.LabelWidth(), 0, "*", 16, CmdEditorForm.LabelWidth(), 0, "*")
-        resRow.Add("TextBlock").Grid_Column(0).Text(GetLang("结果：")).VerticalAlignment("Center").HorizontalAlignment("Left")
+        CmdEditorForm.Label(resRow, "结果").Grid_Column(0).VerticalAlignment("Center").HorizontalAlignment("Left")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         st := resRow.Add("ComboBox").Grid_Column(2).Name("SaveTypeCon").Height(28).MinHeight(28)
             .HorizontalAlignment("Stretch").VerticalAlignment("Center")
@@ -373,14 +375,14 @@ class ArrayGui {
         this.InitEditGui.Update("InitEditCon", "Text", curText)
         owner := (this.Hwnd() ? this.Hwnd() : this.OwnerHwnd)
         if (!XamlWin.Open(this.InitEditGui, "", owner))
-            this._initEditClosed := true
+            this._CloseInitEditor()
     }
 
     _BuildInitEditor() {
         global MySoftData
         this._CloseInitEditor()
         this._initEditClosed := false
-        title := this.ParentTile GetLang("初始数据：")
+        title := this.ParentTile GetLang("初始数据")
         titleHeight := XAMLHost.CmdTitleBarHeight()
 
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(CmdEditorForm.FontSize())
@@ -407,7 +409,7 @@ class ArrayGui {
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         owner := (this.Hwnd() ? this.Hwnd() : this.OwnerHwnd)
         this.InitEditGui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", owner)
-        this.InitEditGui.xaml := StrReplace(this.InitEditGui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="520" Height="320"')
+        this.InitEditGui.xaml := StrReplace(this.InitEditGui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="568" Height="320"')
         this.InitEditGui.xaml := StrReplace(this.InitEditGui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.InitEditGui.xaml := StrReplace(this.InitEditGui.xaml, '%resources%', '')
 

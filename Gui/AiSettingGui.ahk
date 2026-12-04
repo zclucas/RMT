@@ -111,13 +111,13 @@ class AiSettingGui {
         ; 改为每行 Grid(Auto|*)，字段列 HorizontalAlignment=Stretch 吃满 body。
         body := main.Add("Grid").Grid_Row(1).Margin("16,14,17,14")
         body.Rows("36", "36", "36", "36", "Auto", "36", "44", "*")
-        labelW := 64
+        labelW := CmdEditorForm.LabelWidth()
         gap := 2
 
         ; 行0：模型商
         row0 := body.Add("Grid").Grid_Row(0).VerticalAlignment("Center")
         row0.Cols(String(labelW), "*")
-        row0.Add("TextBlock").Text(GetLang("模型商：")).Grid_Column(0).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize("12")
+        CmdEditorForm.Label(row0, "模型商").Grid_Column(0).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize("12")
         cmbProv := this._StyleCombo(row0.Add("ComboBox").Name("CmbAiProvider").Grid_Column(1).Margin(gap ",0,0,0").HorizontalAlignment("Stretch"))
         for p in AiAssist.Providers
             cmbProv.Add("ComboBoxItem").Content(GetLang(p["name"]))
@@ -125,19 +125,19 @@ class AiSettingGui {
         ; 行1：API URL
         row1 := body.Add("Grid").Grid_Row(1).VerticalAlignment("Center")
         row1.Cols(String(labelW), "*")
-        row1.Add("TextBlock").Name("AiBaseUrlLabel").Text(GetLang("API URL：")).ToolTip(GetLang("OpenAI 兼容接口，例如 https://api.openai.com/v1")).Grid_Column(0).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize("12")
+        CmdEditorForm.Label(row1, "API URL").Name("AiBaseUrlLabel").ToolTip(GetLang("OpenAI 兼容接口，例如 https://api.openai.com/v1")).Grid_Column(0).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize("12")
         this._AddFieldTextBox(row1, "TxtAiBaseUrl", gap)
 
         ; 行2：API Key
         row2 := body.Add("Grid").Grid_Row(2).VerticalAlignment("Center")
         row2.Cols(String(labelW), "*")
-        row2.Add("TextBlock").Text(GetLang("API Key：")).Grid_Column(0).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize("12")
+        CmdEditorForm.Label(row2, "API Key").Grid_Column(0).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize("12")
         this._AddFieldTextBox(row2, "TxtAiApiKey", gap, true)
 
         ; 行3：模型列表 + 刷新
         row3 := body.Add("Grid").Grid_Row(3).VerticalAlignment("Center")
         row3.Cols(String(labelW), "*")
-        row3.Add("TextBlock").Text(GetLang("模型列表：")).Grid_Column(0).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize("12")
+        CmdEditorForm.Label(row3, "模型列表").Grid_Column(0).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize("12")
         modelHost := row3.Add("Grid").Grid_Column(1).Height(h).Margin(gap ",0,0,0").HorizontalAlignment("Stretch")
         modelHost.Cols("*", "Auto")
         this._StyleCombo(modelHost.Add("ComboBox").Name("CmbAiModel").Grid_Column(0).Margin("0,0," gap ",0").HorizontalAlignment("Stretch").IsEditable("True"))
@@ -148,7 +148,7 @@ class AiSettingGui {
         ; 行5：写入权限
         row4 := body.Add("Grid").Grid_Row(5).VerticalAlignment("Center")
         row4.Cols(String(labelW), "*")
-        row4.Add("TextBlock").Name("AiAccessLabel").Text(GetLang("写入权限：")).ToolTip(GetLang("只读：只能读取任意文件内容") "`n" GetLang("工作区：可以读取任意文件，写入仅限软件目录") "`n" GetLang("完全访问") "：" GetLang("读写不限路径，可执行命令和脚本。")).Grid_Column(0).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize("12")
+        CmdEditorForm.Label(row4, "写入权限").Name("AiAccessLabel").ToolTip(GetLang("只读：只能读取任意文件内容") "`n" GetLang("工作区：可以读取任意文件，写入仅限软件目录") "`n" GetLang("完全访问") "：" GetLang("读写不限路径，可执行命令和脚本。")).Grid_Column(0).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize("12")
         permHost := row4.Add("Grid").Grid_Column(1).Height(h).Margin(gap ",0,0,0").HorizontalAlignment("Stretch")
         permHost.Cols("*")
         cmbAccess := this._StyleCombo(permHost.Add("ComboBox").Name("CmbAiAccess").Grid_Column(0)
@@ -161,7 +161,7 @@ class AiSettingGui {
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", 0)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="460" SizeToContent="Height"')
+        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="493" SizeToContent="Height"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 

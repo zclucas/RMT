@@ -48,8 +48,10 @@ class BGKeyGui {
         }
         this.Init(cmd)
         this.Refresh()
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))
-            this._closed := true
+        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
+            this._CloseWindow()
+            return
+        }
         this.ToggleFunc(true)
     }
 
@@ -79,13 +81,13 @@ class BGKeyGui {
             .HorizontalAlignment("Center").VerticalAlignment("Center").Margin("0,2,0,4")
 
         front := top.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center")
-        front.Add("TextBlock").Text(GetLang("窗口绑定:")).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+        CmdEditorForm.Label(front, "窗口绑定").VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
             .ToolTip(this._BGHelpText())
         CmdEditorForm.WindowBindingCombo(front, "FrontCon").Width(200).Margin("4,0,0,0")
         front.Add("Button").Name("BtnEdit").Content(GetLang("编辑")).Height(28).MinHeight(28).Padding("14,0").Margin("6,0,0,0").Cursor("Hand")
 
         remark := top.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center").Margin("200,0,0,0")
-        remark.Add("TextBlock").Text(GetLang("备注：")).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+        CmdEditorForm.Label(remark, "备注").VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         remark.Add("TextBox").Name("RemarkCon").Width(200).Height(26).MinHeight(26).Margin("4,0,0,0")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1").VerticalContentAlignment("Center").Padding("4,0")
@@ -98,22 +100,22 @@ class BGKeyGui {
 
         ; 行2：类型 / 点击时长 / 点击次数 / 每次间隔（居中）
         bottom := body.Add("StackPanel").Grid_Row(2).Orientation("Horizontal").HorizontalAlignment("Center").Margin("10,12,10,2").VerticalAlignment("Center")
-        bottom.Add("TextBlock").Text(GetLang("类型:")).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+        CmdEditorForm.Label(bottom, "按键操作").VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         kt := bottom.Add("ComboBox").Name("KeyTypeCon").Width(80).Height(26).MinHeight(26).Margin("4,0,0,0")
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
         for t in GetLangArr(["按下", "松开", "点击"])
             kt.Add("ComboBoxItem").Content(t)
-        bottom.Add("TextBlock").Name("HoldTimeTipCon").Text(GetLang("点击时长:")).ToolTip(GetLang("从按下到松开的毫秒数。")).VerticalAlignment("Center").Margin("15,0,0,0").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+        CmdEditorForm.Label(bottom, "点击时长").Name("HoldTimeTipCon").ToolTip(GetLang("从按下到松开的毫秒数。")).VerticalAlignment("Center").Margin("15,0,0,0").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         bottom.Add("TextBox").Name("HoldTimeCon").Width(60).Height(26).MinHeight(26)
             .VerticalContentAlignment("Center").Padding("4,0").TextAlignment("Center").FontSize(CmdEditorForm.FontSize()).Margin("6,0,0,0")
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1").Tag("NumOnly|NoIME|MaxLen:5")
-        bottom.Add("TextBlock").Name("KeyCountTipCon").Text(GetLang("点击次数：")).VerticalAlignment("Center").Margin("15,0,0,0").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+        CmdEditorForm.Label(bottom, "点击次数").Name("KeyCountTipCon").VerticalAlignment("Center").Margin("15,0,0,0").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         bottom.Add("TextBox").Name("KeyCountCon").Width(60).Height(26).MinHeight(26)
             .VerticalContentAlignment("Center").Padding("4,0").TextAlignment("Center").FontSize(CmdEditorForm.FontSize()).Margin("6,0,0,0")
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1").Tag("NumOnly|NoIME|MaxLen:5")
-        bottom.Add("TextBlock").Name("PerIntervalTipCon").Text(GetLang("每次间隔：")).ToolTip(GetLang("两次操作之间等待的毫秒数。")).VerticalAlignment("Center").Margin("15,0,0,0").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+        CmdEditorForm.Label(bottom, "每次间隔").Name("PerIntervalTipCon").ToolTip(GetLang("两次操作之间等待的毫秒数。")).VerticalAlignment("Center").Margin("15,0,0,0").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         bottom.Add("TextBox").Name("PerIntervalCon").Width(60).Height(26).MinHeight(26)
             .VerticalContentAlignment("Center").Padding("4,0").TextAlignment("Center").FontSize(CmdEditorForm.FontSize()).Margin("6,0,0,0")
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
@@ -134,7 +136,7 @@ class BGKeyGui {
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="1140" Height="460"')
+        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="1188" Height="460"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 

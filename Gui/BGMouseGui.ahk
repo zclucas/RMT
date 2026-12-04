@@ -37,8 +37,10 @@ class BGMouseGui {
             this._flushBatch()
         }
         this.OnRefresh()
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))
-            this._closed := true
+        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
+            this._CloseWindow()
+            return
+        }
         this.ToggleFunc(true)
     }
 
@@ -90,7 +92,7 @@ class BGMouseGui {
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         remarkHost := body.Add("Grid").Grid_Row(0).Grid_Column(2).Grid_ColumnSpan(2)
         remarkHost.Cols(CmdEditorForm.LabelWidth() + 16, "*")
-        remarkHost.Add("TextBlock").Grid_Column(0).Text(GetLang("备注：")).VerticalAlignment("Center")
+        CmdEditorForm.Label(remarkHost, "备注").Grid_Column(0).VerticalAlignment("Center")
             .Margin(rightLabelMargin).Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         remarkHost.Add("TextBox").Grid_Column(1).Name("RemarkCon").Height(26).MinHeight(26).Margin("0")
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Padding("4,0")
@@ -98,14 +100,14 @@ class BGMouseGui {
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
 
         ; 行1：窗口信息
-        body.Add("TextBlock").Grid_Row(1).Grid_Column(0).Text(GetLang("窗口绑定:")).VerticalAlignment("Center")
+        CmdEditorForm.Label(body, "窗口绑定").Grid_Row(1).Grid_Column(0).VerticalAlignment("Center")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize()).ToolTip(this._BGHelpText())
         CmdEditorForm.WindowBindingCombo(body, "TargetTitleCon").Grid_Row(1).Grid_Column(1).Grid_ColumnSpan(2).FontSize(CmdEditorForm.FontSize())
         body.Add("Button").Grid_Row(1).Grid_Column(3).Name("BtnEdit").Content(GetLang("编辑")).Height(26).MinHeight(26)
             .HorizontalAlignment("Left").Margin("6,0,0,0").Cursor("Hand")
 
         ; 行2：鼠标按键 + 操作类型
-        body.Add("TextBlock").Grid_Row(2).Grid_Column(0).Text(GetLang("鼠标按键:")).VerticalAlignment("Center")
+        CmdEditorForm.Label(body, "鼠标按键").Grid_Row(2).Grid_Column(0).VerticalAlignment("Center")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         mt := body.Add("ComboBox").Grid_Row(2).Grid_Column(1).Name("MouseTypeCombo").Height(26).MinHeight(26)
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize())
@@ -113,7 +115,7 @@ class BGMouseGui {
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
         for m in GetLangArr(["左键", "中键", "右键", "滚轮"])
             mt.Add("ComboBoxItem").Content(m)
-        body.Add("TextBlock").Grid_Row(2).Grid_Column(2).Name("OperateTipCon").Text(GetLang("操作类型:")).VerticalAlignment("Center")
+        CmdEditorForm.Label(body, "按键操作").Grid_Row(2).Grid_Column(2).Name("OperateTipCon").VerticalAlignment("Center")
             .HorizontalAlignment("Left").Margin(rightLabelMargin).Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         ot := body.Add("ComboBox").Grid_Row(2).Grid_Column(3).Name("OperateTypeCombo").Height(26).MinHeight(26)
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize())
@@ -123,13 +125,13 @@ class BGMouseGui {
             ot.Add("ComboBoxItem").Content(o)
 
         ; 行3：窗口坐标 X/Y
-        body.Add("TextBlock").Grid_Row(3).Grid_Column(0).Text(GetLang("窗口坐标X:")).VerticalAlignment("Center")
+        CmdEditorForm.Label(body, "窗口坐标X").Grid_Row(3).Grid_Column(0).VerticalAlignment("Center")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         body.Add("ComboBox").Grid_Row(3).Grid_Column(1).Name("PosVarX").Height(26).MinHeight(26).IsEditable("True")
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize())
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
-        body.Add("TextBlock").Grid_Row(3).Grid_Column(2).Text(GetLang("窗口坐标Y:")).VerticalAlignment("Center")
+        CmdEditorForm.Label(body, "窗口坐标Y").Grid_Row(3).Grid_Column(2).VerticalAlignment("Center")
             .HorizontalAlignment("Left").Margin(rightLabelMargin).Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         body.Add("ComboBox").Grid_Row(3).Grid_Column(3).Name("PosVarY").Height(26).MinHeight(26).IsEditable("True")
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize())
@@ -139,7 +141,7 @@ class BGMouseGui {
         ; 行4：点击时间 / 垂直+水平滚动
         clickRow := body.Add("Grid").Grid_Row(4).Grid_ColumnSpan(4).Name("ClickTimeRow")
         clickRow.Cols(CmdEditorForm.LabelWidth(), "*", CmdEditorForm.LabelWidth() + 16, "*")
-        clickRow.Add("TextBlock").Grid_Column(0).Text(GetLang("点击时间:")).ToolTip(GetLang("从按下到松开的毫秒数。")).VerticalAlignment("Center")
+        CmdEditorForm.Label(clickRow, "点击时间").Grid_Column(0).ToolTip(GetLang("从按下到松开的毫秒数。")).VerticalAlignment("Center")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         clickRow.Add("TextBox").Grid_Column(1).Name("ClickTimeCon").Height(26).MinHeight(26)
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Padding("4,0")
@@ -148,13 +150,13 @@ class BGMouseGui {
 
         scrollRow := body.Add("Grid").Grid_Row(4).Grid_ColumnSpan(4).Name("ScrollRow").Visibility("Collapsed")
         scrollRow.Cols(CmdEditorForm.LabelWidth(), "*", CmdEditorForm.LabelWidth() + 16, "*")
-        scrollRow.Add("TextBlock").Grid_Column(0).Text(GetLang("垂直滚动:")).VerticalAlignment("Center")
+        CmdEditorForm.Label(scrollRow, "垂直滚动").Grid_Column(0).VerticalAlignment("Center")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         scrollRow.Add("TextBox").Grid_Column(1).Name("ScrollV").Height(26).MinHeight(26)
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Padding("4,0")
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
-        scrollRow.Add("TextBlock").Grid_Column(2).Text(GetLang("水平滚动:")).VerticalAlignment("Center")
+        CmdEditorForm.Label(scrollRow, "水平滚动").Grid_Column(2).VerticalAlignment("Center")
             .HorizontalAlignment("Left").Margin(rightLabelMargin).Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         scrollRow.Add("TextBox").Grid_Column(3).Name("ScrollH").Height(26).MinHeight(26)
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Padding("4,0")

@@ -86,7 +86,7 @@ class VoiceGui {
         panel.Rows("Auto", "Auto", "Auto", "Auto")
         panel.InjectResources(this._InputStyles(lineH, radius, sendW, addW, fs))
         panel.Add("TextBlock").Name("LblKeywords").Uid("ahk:Voice.Keywords.Label")
-            .Grid_Row(0).Text(GetLang("关键词：")).Foreground("{DynamicResource TextMain}")
+            .Grid_Row(0).Text(GetLang("关键词")).Foreground("{DynamicResource TextMain}")
             .Margin("0,0,0,6").TextWrapping("Wrap")
         chipBox := panel.Add("Border").Name("KwChipHost").Grid_Row(1)
             .Height(124).MinHeight(124).MaxHeight(124).Padding("4,2,4,2")

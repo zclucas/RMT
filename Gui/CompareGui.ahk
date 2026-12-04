@@ -45,8 +45,10 @@ class CompareGui {
         }
         this.Init(cmd)
         this.OnRefresh()
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))
-            this._closed := true
+        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
+            this._CloseWindow()
+            return
+        }
         this.ToggleFunc(true)
     }
 
@@ -69,15 +71,15 @@ class CompareGui {
 
         ; === 逻辑关系 + 备注（备注与比较下拉左对齐）===
         top := body.Add("Grid").Grid_Row(0).Grid_ColumnSpan(7)
-        top.Cols("28", "*", "8", "90", "8", "*", "28")
+        top.Cols("28", "*", "8", CmdEditorForm.LabelWidth(), "8", "*", "28")
         logicSp := top.Add("StackPanel").Grid_Column(0).Grid_ColumnSpan(2).Orientation("Horizontal").VerticalAlignment("Center")
-        logicSp.Add("TextBlock").Text(GetLang("逻辑关系：")).ToolTip(GetLang("选择全部条件成立，或任一条件成立。")).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+        CmdEditorForm.Label(logicSp, "逻辑关系").ToolTip(GetLang("选择全部条件成立，或任一条件成立。")).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         logicCon := logicSp.Add("ComboBox").Name("LogicalTypeCon").Width(70).Height(26).MinHeight(26).Margin("4,0,0,0").SelectedIndex("0")
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource InputText}")
             .Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
         for t in GetLangArr(["且", "或"])
             logicCon.Add("ComboBoxItem").Content(t)
-        top.Add("TextBlock").Grid_Column(3).Text(GetLang("备注：")).VerticalAlignment("Center").HorizontalAlignment("Left").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+        CmdEditorForm.Label(top, "备注").Grid_Column(3).VerticalAlignment("Center").HorizontalAlignment("Left").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         top.Add("TextBox").Grid_Column(5).Grid_ColumnSpan(2).Name("RemarkCon").Height(26).MinHeight(26).VerticalAlignment("Center")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1").VerticalContentAlignment("Center").Padding("4,0")
@@ -125,8 +127,8 @@ class CompareGui {
         saveRow := body.Add("Grid").Grid_Row(3).Grid_ColumnSpan(7).VerticalAlignment("Center")
         saveRow.Cols("*", "8", "*")
         saveLeft := saveRow.Add("Grid").Grid_Column(0)
-        saveLeft.Cols(6 * XAMLHost.ScaleFontSize(XAMLHost.FontSize()), "*")
-        saveLeft.Add("TextBlock").Name("ResultSaveLabel").Text(GetLang("结果变量："))
+        saveLeft.Cols(CmdEditorForm.LabelWidth(), "*")
+        CmdEditorForm.Label(saveLeft, "结果变量").Name("ResultSaveLabel")
             .ToolTip(GetLang("条件成立时保存 1，不成立时保存 0；留空则不保存。"))
             .VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         saveLeft.Add("ComboBox").Grid_Column(1).Name("SaveNameCon").Height(26).MinHeight(26)
@@ -143,7 +145,7 @@ class CompareGui {
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="620" Height="' this._FitHeight() '"')
+        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="' CmdEditorForm.Width '" Height="' this._FitHeight() '"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', this._CondiScrollStyles())
 

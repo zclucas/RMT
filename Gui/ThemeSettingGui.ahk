@@ -79,7 +79,7 @@ class ThemeSettingGui {
 
         uiFs := XAMLHost.FontSize()
         this._colorUi := {
-            labelFg: "{DynamicResource TextMain}", labelFs: uiFs, labelW: 100,
+            labelFg: "{DynamicResource TextMain}", labelFs: uiFs, labelW: CmdEditorForm.LabelWidth(),
             boxW: 110, boxH: 26, boxFs: uiFs,
             previewW: 26, previewH: 26, previewMargin: 6, colGap: "50,0,0,0"
         }
@@ -97,7 +97,7 @@ class ThemeSettingGui {
 
         familyCol := fontRow.Add("Grid").Grid_Column(0).HorizontalAlignment("Left").Width(this._colorUi.itemW)
         familyCol.Cols(String(this._colorUi.labelW), "*")
-        familyCol.Add("TextBlock").Grid_Column(0).Text(GetLang("软件字体") "：")
+        CmdEditorForm.Label(familyCol, "软件字体").Grid_Column(0)
             .Foreground(this._colorUi.labelFg).FontSize(this._colorUi.labelFs)
             .VerticalAlignment("Center")
         fontCombo := familyCol.Add("ComboBox").Grid_Column(1).Name("FontFamilyCon")
@@ -112,14 +112,14 @@ class ThemeSettingGui {
 
         sizeCol := panel.Add("Grid").Width(this._colorUi.twoColW).HorizontalAlignment("Left").Margin("0,6,0,0")
         sizeCol.Cols(String(this._colorUi.labelW), "*")
-        sizeCol.Add("TextBlock").Grid_Column(0).Text(GetLang("界面缩放") "：")
+        CmdEditorForm.Label(sizeCol, "界面缩放").Grid_Column(0)
             .Foreground(this._colorUi.labelFg).FontSize(this._colorUi.labelFs)
             .VerticalAlignment("Center")
         sizeCol.Add("Grid", UiScaleSelectorXaml("UiScaleCon", MainSoftData.UiScale, 260, this._instanceKey, false)).Grid_Column(1)
 
         themeRow := panel.Add("Grid").Margin("0,10,0,0").Width(this._colorUi.twoColW)
         themeRow.Cols(String(this._colorUi.labelW), "*")
-        themeRow.Add("TextBlock").Grid_Column(0).Text(GetLang("选择主题") "：")
+        CmdEditorForm.Label(themeRow, "选择主题").Grid_Column(0)
             .Foreground(this._colorUi.labelFg).FontSize(this._colorUi.labelFs)
             .VerticalAlignment("Center")
         themeCombo := themeRow.Add("ComboBox").Grid_Column(1).Name("ThemeCombo")
@@ -195,7 +195,7 @@ class ThemeSettingGui {
         if (col == 1)
             item.Margin(ui.colGap)
         item.Cols(String(ui.labelW), String(ui.boxW), "Auto")
-        item.Add("TextBlock").Name("PaletteLabel_" slot).Grid_Column(0).Text(GetLang("颜色") slot "：")
+        CmdEditorForm.Label(item, GetLang("颜色") slot).Name("PaletteLabel_" slot).Grid_Column(0)
             .Foreground(ui.labelFg).FontSize(ui.labelFs)
             .VerticalAlignment("Center")
         item.Add("TextBox").Name("PaletteText_" slot).Grid_Column(1)
@@ -275,7 +275,7 @@ class ThemeSettingGui {
             if (!visible)
                 continue
             entry := this._palette[slot]
-            updates.Push({ControlName: "PaletteLabel_" slot, PropertyName: "Text", Value: GetLang("颜色") slot "："})
+            updates.Push({ControlName: "PaletteLabel_" slot, PropertyName: "Text", Value: GetLang("颜色") slot})
             updates.Push({ControlName: "PaletteText_" slot, PropertyName: "Text", Value: entry.Color})
             updates.Push({ControlName: "PalettePreview_" slot, PropertyName: "Background", Value: entry.Color})
             updates.Push({ControlName: "PalettePreview_" slot, PropertyName: "BorderBrush", Value: AppThemeUtil.PaletteSwatchStroke(this._colors, entry.Color)})

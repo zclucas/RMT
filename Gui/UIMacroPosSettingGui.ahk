@@ -63,7 +63,7 @@ class UIMacroPosSettingGui {
 
         body := main.Add("Grid").Grid_Row(1).Margin("16,12,16,14")
         body.Cols("*", "16", "*").Rows("Auto", "Auto", "Auto")
-        labelW := 6 * XAMLHost.ScaleFontSize(XAMLHost.FontSize())
+        labelW := CmdEditorForm.LabelWidth()
 
         modeRow := this._AddField(body, GetLang("位置模式"), labelW).Grid_Row(0).Grid_Column(0)
         mode := modeRow.Add("ComboBox").Name("PosModeCon").Grid_Column(1).Height(30).MinHeight(30)
@@ -89,7 +89,7 @@ class UIMacroPosSettingGui {
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="620" Height="190"')
+        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="' CmdEditorForm.Width '" Height="190"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 
@@ -113,7 +113,7 @@ class UIMacroPosSettingGui {
     _AddField(parent, label, labelW) {
         field := parent.Add("Grid").VerticalAlignment("Center")
         field.Cols(String(labelW), "*")
-        field.Add("TextBlock").Text(label "：").Grid_Column(0).TextAlignment("Right")
+        CmdEditorForm.Label(field, label).Grid_Column(0).TextAlignment("Right")
             .VerticalAlignment("Center").Margin("0")
         return field
     }

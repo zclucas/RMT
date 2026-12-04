@@ -80,8 +80,10 @@ class FrontInfoGui {
             try SafeGuiFromHwnd(this.OwnerHwnd).Opt("+Disabled")
         }
         this.Init(winInfoCon)
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))
-            this._closed := true
+        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
+            this._CloseWindow()
+            return
+        }
         this.ToggleFunc(true)
     }
 
@@ -130,16 +132,16 @@ class FrontInfoGui {
 
         ; === 主体 ===
         body := main.Add("Grid").Grid_Row(2).Margin("10,4,10,12")
-        body.Cols("90", "*")
+        body.Cols(CmdEditorForm.LabelWidth(), "*")
         body.Rows("Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "*", "Auto")
-        body.Add("TextBlock").Name("CurWinLabel").Text(GetLang("当前鼠标下窗口信息：")).Grid_Row(0).Grid_ColumnSpan(2).VerticalAlignment("Center")
+        CmdEditorForm.Label(body, "当前窗口").Name("CurWinLabel").Grid_Row(0).Grid_ColumnSpan(2).VerticalAlignment("Center")
         body.Add("TextBox").Name("CurWinInfoCon").Grid_Row(1).Grid_ColumnSpan(2).Height(97).Margin("0,2,0,4").IsReadOnly("True")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1").VerticalContentAlignment("Top").Padding("4,2").FontSize(11)
             .AcceptsReturn("True").TextWrapping("NoWrap")
             .HorizontalScrollBarVisibility("Auto").VerticalScrollBarVisibility("Disabled")
 
-        body.Add("TextBlock").Grid_Row(2).Grid_Column(0).Text(GetLang("绑定来源：")).VerticalAlignment("Center").Margin("0,8,0,8")
+        CmdEditorForm.Label(body, "绑定来源").Grid_Row(2).Grid_Column(0).VerticalAlignment("Center").Margin("0,8,0,8")
         source := body.Add("ComboBox").Grid_Row(2).Grid_Column(1).Name("SourceCombo").Width(240).Height(28).MinHeight(28)
             .HorizontalAlignment("Left").Margin("0,8,0,8")
         ; 模块只提供固定匹配或所有窗口；其他层级可在运行时取窗。
@@ -162,10 +164,10 @@ class FrontInfoGui {
         }
         for label in this.sources
             source.Add("ComboBoxItem").Content(GetLang(label))
-        this._AddInfoRow(body, 3, 2, GetLang("句柄ID："))
+        this._AddInfoRow(body, 3, 2, GetLang("句柄ID"))
         varRow := body.Add("StackPanel").Name("VarRow").Grid_Row(4).Grid_Column(1).Orientation("Horizontal")
             .HorizontalAlignment("Right").Margin("0,4,0,0")
-        varRow.Add("TextBlock").Name("VariTipCon").Text(GetLang("变量:")).VerticalAlignment("Center")
+        CmdEditorForm.Label(varRow, "变量").Name("VariTipCon").VerticalAlignment("Center")
         varRow.Add("ComboBox").Name("VariCon").Width(130).Height(26).MinHeight(26).Margin("4,0,0,0").IsEditable("True")
         addVarBtn := varRow.Add("Button").Name("BtnAddVar").Content(GetLang("追加变量值")).Width(110).Height(26).MinHeight(26).Padding("12,0").Margin("6,0,0,0").Cursor("Hand")
             .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1.25")
@@ -191,7 +193,7 @@ class FrontInfoGui {
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
         this.ui._batchEditorRefresh := true
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="480" Height="400"')
+        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="513" Height="400"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'ResizeMode="CanResize"', 'ResizeMode="NoResize"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         pinStyle := '<Style x:Key="FrontPinBtn" TargetType="Button">'
@@ -229,7 +231,7 @@ class FrontInfoGui {
     }
 
     _AddInfoRow(parent, row, idx, label) {
-        labelCon := parent.Add(idx == 2 ? "TextBlock" : "CheckBox").Name("Tog" idx).Grid_Row(row).Grid_Column(0)
+        labelCon := (idx == 2 ? CmdEditorForm.Label(parent, label) : parent.Add("CheckBox")).Name("Tog" idx).Grid_Row(row).Grid_Column(0)
             .VerticalAlignment("Center").Margin("0,4,8,0")
         if (idx == 2)
             labelCon.Text(label)
@@ -329,10 +331,10 @@ class FrontInfoGui {
         static labels := ""
         if (labels == "") {
             labels := {
-                hwnd: GetLang("句柄ID："),
-                title: GetLang("标题："),
-                class: GetLang("窗口类："),
-                process: GetLang("进程名：")
+                hwnd: GetLang("句柄ID"),
+                title: GetLang("标题"),
+                class: GetLang("窗口类"),
+                process: GetLang("进程名")
             }
         }
 

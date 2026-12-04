@@ -66,13 +66,13 @@ class MenuWheelGlobalSettingGui {
         row1.Add("CheckBox").Name("FixedPosCon").Content(GetLang("固定位置（屏幕中下方）")).Foreground("{DynamicResource TextMain}").FontSize(13)
 
         row2 := panel.Add("StackPanel").Orientation("Horizontal").Margin("0,8,0,0")
-        row2.Add("TextBlock").Text(GetLang("选择模式") "：").Foreground("{DynamicResource TextMain}").FontSize(13).VerticalAlignment("Center").Width(70)
+        CmdEditorForm.Label(row2, "选择方式").Foreground("{DynamicResource TextMain}").FontSize(13).VerticalAlignment("Center").Width(CmdEditorForm.LabelWidth())
         modeCombo := row2.Add("ComboBox").Name("SelectModeCon").Width(140).Height(26).MinHeight(26).Margin("8,0,0,0")
         modeCombo.Add("ComboBoxItem").Content(GetLang("点击选择"))
         modeCombo.Add("ComboBoxItem").Content(GetLang("划线选择"))
 
         row4 := panel.Add("StackPanel").Orientation("Horizontal").Margin("0,10,0,0")
-        row4.Add("TextBlock").Text(GetLang("轮盘大小") "：").Foreground("{DynamicResource TextMain}").FontSize(13).VerticalAlignment("Center").Width(70)
+        CmdEditorForm.Label(row4, "轮盘大小").Foreground("{DynamicResource TextMain}").FontSize(13).VerticalAlignment("Center").Width(CmdEditorForm.LabelWidth())
         row4.Add("Slider").Name("WheelScaleCon").Width(160).Height(28).Margin("8,0,8,0").Minimum(50).Maximum(200).Value(100).IsSnapToTickEnabled("True").TickFrequency("10").Tag("Throttle:50")
         row4.Add("TextBlock").Name("WheelScaleValText").Foreground("{DynamicResource TextMain}").FontSize(13).VerticalAlignment("Center").Width(40)
 
@@ -91,7 +91,7 @@ class MenuWheelGlobalSettingGui {
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", "")
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' title '" ShowInTaskbar="True" Width="340" Height="250"')
+        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' title '" ShowInTaskbar="True" Width="388" Height="250"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'CornerRadius="{DynamicResource WindowRadius}"', 'CornerRadius="{DynamicResource PanelRadius}"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '<CornerRadius x:Key="PanelRadius">8</CornerRadius>')

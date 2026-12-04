@@ -52,8 +52,10 @@ class TriggerStrGui {
         showSaveBtn := !IsToolEdit
         this.Init(triggerKey, showSaveBtn)
         this.Refresh()
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))
-            this._closed := true
+        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
+            this._CloseWindow()
+            return
+        }
     }
 
     _BuildAndShow() {

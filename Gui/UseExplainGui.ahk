@@ -57,15 +57,15 @@ class UseExplainGui {
         chrome.Close := XAMLHost.AddTitleCloseBtn(chrome.Btns, "BtnClosePanel", titleHeight)
 
         body := main.Add("Grid").Grid_Row(1).Margin("12,8,12,4")
-        body.Cols("80", "*")
+        body.Cols(CmdEditorForm.LabelWidth(), "*")
         body.Rows("26", "32", "60", "*", "Auto")
 
-        body.Add("TextBlock").Grid_Row(0).Grid_Column(0).Text(GetLang("配置名称：")).VerticalAlignment("Center")
+        CmdEditorForm.Label(body, "配置名称").Grid_Row(0).Grid_Column(0).VerticalAlignment("Center")
             .Foreground("{DynamicResource TextMain}")
         body.Add("TextBlock").Grid_Row(0).Grid_Column(1).Text(MySoftData.CurSettingName).VerticalAlignment("Center").Margin("4,0,0,0")
             .Foreground("{DynamicResource TextMain}")
 
-        body.Add("TextBlock").Grid_Row(1).Grid_Column(0).Text(GetLang("作者：")).VerticalAlignment("Center")
+        CmdEditorForm.Label(body, "作者").Grid_Row(1).Grid_Column(0).VerticalAlignment("Center")
             .Foreground("{DynamicResource TextMain}")
         authorHost := body.Add("Grid").Grid_Row(1).Grid_Column(1).Margin("0,3,0,3")
         authorHost.Add("TextBox").Name("AuthorCon").Height(26).MinHeight(26)
@@ -74,7 +74,7 @@ class UseExplainGui {
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1").VerticalContentAlignment("Center")
         this._Placeholder(authorHost, "AuthorCon", GetLang("请填写作者名称"))
 
-        body.Add("TextBlock").Grid_Row(2).Grid_Column(0).Text(GetLang("配置作用：")).VerticalAlignment("Top").Margin("0,4,0,0")
+        CmdEditorForm.Label(body, "配置作用").Grid_Row(2).Grid_Column(0).VerticalAlignment("Top").Margin("0,4,0,0")
             .Foreground("{DynamicResource TextMain}")
         effectHost := body.Add("Grid").Grid_Row(2).Grid_Column(1).Margin("0,0,0,6")
         effectHost.Add("TextBox").Name("EffectCon")
@@ -84,7 +84,7 @@ class UseExplainGui {
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1").VerticalContentAlignment("Top")
         this._Placeholder(effectHost, "EffectCon", GetLang("请简要说明配置用途"), true)
 
-        body.Add("TextBlock").Grid_Row(3).Grid_Column(0).Text(GetLang("操作说明：")).VerticalAlignment("Top").Margin("0,4,0,0")
+        CmdEditorForm.Label(body, "操作说明").Grid_Row(3).Grid_Column(0).VerticalAlignment("Top").Margin("0,4,0,0")
             .Foreground("{DynamicResource TextMain}")
         operHost := body.Add("Grid").Grid_Row(3).Grid_Column(1).Margin("0,0,0,8")
         operHost.Add("TextBox").Name("OperCon")
@@ -105,7 +105,7 @@ class UseExplainGui {
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", "")
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="620" Height="520"')
+        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="668" Height="520"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 

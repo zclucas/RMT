@@ -314,7 +314,7 @@ class SttGui {
             .VerticalAlignment("Center").Margin("0,0,0,0").Foreground("{DynamicResource TextMain}")
 
         ; 结果标题
-        body.Add("TextBlock").Grid_Row(3).Text(GetLang("识别结果：")).Margin("0,8,0,4").VerticalAlignment("Center")
+        CmdEditorForm.Label(body, "识别结果").Grid_Row(3).Margin("0,8,0,4").VerticalAlignment("Center")
 
         ; 结果编辑框（只读，可全选复制）
         body.Add("TextBox").Grid_Row(4).Name("EdResult").TextWrapping("Wrap").IsReadOnly("True")
@@ -332,7 +332,7 @@ class SttGui {
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         selector.Add("ComboBox", languageItems).Name("SttLanguage").MinWidth(155).MinHeight(28).SelectedIndex(selectedIndex)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", ownerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="640" Height="440"')
+        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="688" Height="440"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 

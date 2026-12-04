@@ -264,7 +264,7 @@ GetLang(Key) {
             case "文件读写编辑器": return "文件编辑器"
             case "抓图": return "截图"
             case "抓图编辑器": return "截图编辑器"
-            case "抓图类型：": return "截图类型："
+            case "抓图类型": return "截图类型"
             case "屏幕抓图": return "屏幕截图"
             case "窗口抓图": return "窗口截图"
             case "完整路径匹配": return "完整路径"

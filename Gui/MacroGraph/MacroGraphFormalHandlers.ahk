@@ -1467,14 +1467,14 @@ class MacroGraphFormalHandlersMixin {
 
     _FormalTextOpsArgsLabel(type, mode) {
         if (type == "文本拼接")
-            return GetLang(mode == "数组" ? "拼接符号：" : "拼接内容：")
-        return GetLang("参数值：")
+            return GetLang(mode == "数组" ? "拼接符号" : "拼接内容")
+        return GetLang("参数值")
     }
 
     _RefreshTextOpsFields(id, type, mode, source, args) {
         isArraySource := type == "文本拼接" && mode == "数组"
-        this.ui.Update("TxtArgsTypeLabel_" id, "Text", GetLang(type == "文本拼接" ? "文本来源:" : "参数类型："))
-        this.ui.Update("TxtNameLabel_" id, "Text", GetLang(isArraySource ? "数组名：" : "文本变量："))
+        this.ui.Update("TxtArgsTypeLabel_" id, "Text", GetLang(type == "文本拼接" ? "文本来源" : "参数类型"))
+        this.ui.Update("TxtNameLabel_" id, "Text", GetLang(isArraySource ? "数组名" : "文本变量"))
         this.ui.Update("TxtArgsNameLabel_" id, "Text", this._FormalTextOpsArgsLabel(type, mode))
         nameControl := "TxtName_" id
         argsControl := "TxtArgsName_" id
@@ -1899,8 +1899,8 @@ class MacroGraphFormalHandlersMixin {
             at := this._WmReadLiveAction(id)
         at := GetLangKey(at)
         this._FormalSetVis(id, "WmCloseProcessRow_" id, at == "关闭窗口")
-        this.ui.Update("WmXLabel_" id, "Text", GetLang(at == "相对移动" ? "偏移X：" : "坐标X："))
-        this.ui.Update("WmYLabel_" id, "Text", GetLang(at == "相对移动" ? "偏移Y：" : "坐标Y："))
+        this.ui.Update("WmXLabel_" id, "Text", GetLang(at == "相对移动" ? "偏移X" : "坐标X"))
+        this.ui.Update("WmYLabel_" id, "Text", GetLang(at == "相对移动" ? "偏移Y" : "坐标Y"))
         if (at == "移动窗口" || at == "相对移动" || at == "位置和宽高") {
             for axis in ["X", "Y"]
                 this._SetVariableComboItems("Wm" axis "_" id, at == "相对移动" ? GetGuiVarArr() : GetGuiVarArr(StrLower(axis)))

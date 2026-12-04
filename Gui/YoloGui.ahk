@@ -51,8 +51,10 @@ class YoloGui {
         finally {
             this._flushBatch()
         }
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))
-            this._closed := true
+        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
+            this._CloseWindow()
+            return
+        }
     }
 
     Hwnd() {
@@ -104,7 +106,7 @@ class YoloGui {
         main.Rows(height, "Auto")
         XAMLHost.AddCmdTitleBar(main, title, height)
         body := main.Add("StackPanel").Grid_Row(1).Margin("16,8,16,12").Grid_IsSharedSizeScope("True")
-        this._Field(body, "备注：", "Remark")
+        this._Field(body, "备注", "Remark")
         this._BuildFields(body)
         this._BuildResultFields(body)
         CmdEditorForm.Footer(body)
@@ -198,42 +200,42 @@ class YoloGui {
     }
 
     _BuildFields(body) {
-        model := this._Row(body, "模型：", "ModelName", , ,
+        model := this._Row(body, "模型", "ModelName", , ,
             GetLang("从全局模型库选择；点右侧按钮可挑选新的 ONNX 文件并登记")).Add("Grid").Grid_Column(1)
         model.Cols("*", 6, "Auto")
         CmdEditorForm.Combo(model, "ModelName", true)
         CmdEditorForm.IconButton(model, "BtnBrowse", 0xE8E5, "选择 ONNX 模型文件").Grid_Column(2)
 
         ; 任务不是选项，是模型自带的：只做展示，让用户知道接下来会看到哪套参数。
-        taskRow := this._Row(body, "任务：", "TaskInfo", "Center", "CommandLabel",
+        taskRow := this._Row(body, "任务", "TaskInfo", "Center", "CommandLabel",
             GetLang("任务由模型元数据决定，参数和输出都跟着任务走"))
         taskRow.Add("TextBlock").Name("TaskInfo").Grid_Column(1)
             .VerticalAlignment("Center").Foreground("{DynamicResource TextSub}")
 
-        deviceRow := this._Row(body, "设备：", "Device")
+        deviceRow := this._Row(body, "设备", "Device")
         CmdEditorForm.Combo(deviceRow, "Device").Grid_Column(1)
-        CmdEditorForm.Combo(this._Row(body, "检测来源：", "Source"), "Source").Grid_Column(1)
-        this._Field(body, "图片路径：", "ImagePath").ToolTip(GetLang("图片文件在后台检测，结果为图片坐标，不执行屏幕点击。"))
+        CmdEditorForm.Combo(this._Row(body, "检测来源", "Source"), "Source").Grid_Column(1)
+        this._Field(body, "图片路径", "ImagePath").ToolTip(GetLang("图片文件在后台检测，结果为图片坐标，不执行屏幕点击。"))
 
-        this._Param(body, "置信度：", "ConfLevel", GetLang("0~1 之间，也可填百分数如 50。"))
-        this._Param(body, "IoU：", "Iou", GetLang("NMS 的合并阈值，0~1。目标挤在一起时调小，重叠目标被误合并时调大。"))
-        this._Param(body, "最大目标：", "MaxDet", GetLang("最多保留多少个目标，默认 300。"))
-        this._Param(body, "类别过滤：", "Classes", GetLang("填类别名或序号，逗号分隔，例如 person,0；留空表示全部类别"))
-        this._Param(body, "掩膜下限：", "MinMaskRatio", GetLang("掩膜面积占画面的比例下限，0~1；太小的碎块直接丢掉"))
-        this._Param(body, "关键点阈值：", "KeypointConf", GetLang("关键点可信度下限，0~1；低于它的点不参与定位"))
-        this._Param(body, "点击锚点：", "AnchorKpt", GetLang("用第几个关键点当点击位置，-1 表示用框中心（COCO：0 鼻子、5 左肩、6 右肩…）"))
-        this._Param(body, "Top-K：", "TopK", GetLang("分类结果保留前多少个候选，1~20"))
-        this._Param(body, "覆盖率下限：", "MinRatio", GetLang("类别像素占比下限，0~1；低于它的类别不输出"))
+        this._Param(body, "置信度", "ConfLevel", GetLang("0~1 之间，也可填百分数如 50。"))
+        this._Param(body, "IoU", "Iou", GetLang("NMS 的合并阈值，0~1。目标挤在一起时调小，重叠目标被误合并时调大。"))
+        this._Param(body, "最大目标", "MaxDet", GetLang("最多保留多少个目标，默认 300。"))
+        this._Param(body, "类别过滤", "Classes", GetLang("填类别名或序号，逗号分隔，例如 person,0；留空表示全部类别"))
+        this._Param(body, "掩膜下限", "MinMaskRatio", GetLang("掩膜面积占画面的比例下限，0~1；太小的碎块直接丢掉"))
+        this._Param(body, "关键点阈值", "KeypointConf", GetLang("关键点可信度下限，0~1；低于它的点不参与定位"))
+        this._Param(body, "点击锚点", "AnchorKpt", GetLang("用第几个关键点当点击位置，-1 表示用框中心（COCO：0 鼻子、5 左肩、6 右肩…）"))
+        this._Param(body, "Top-K", "TopK", GetLang("分类结果保留前多少个候选，1~20"))
+        this._Param(body, "覆盖率下限", "MinRatio", GetLang("类别像素占比下限，0~1；低于它的类别不输出"))
         this._BuildSampleRow(body)
-        this._PickerField(body, "检测区域：", "Region", "框选检测区域，留空表示主屏全屏")
-        this._ChoiceParam(body, "目标选择：", "TargetMode", GetLang("命中多个目标时取第一个的规则"))
-        this._ChoiceParam(body, "找到后：", "ActionType")
+        this._PickerField(body, "检测区域", "Region", "框选检测区域，留空表示主屏全屏")
+        this._ChoiceParam(body, "目标选择", "TargetMode", GetLang("命中多个目标时取第一个的规则"))
+        this._ChoiceParam(body, "找到后", "ActionType")
         this._BuildOffsetRow(body)
     }
 
     ; 采样点是两个数，放一行；用不到的任务整行收起。
     _BuildSampleRow(body) {
-        row := this._Row(body, "采样点：", "SamplePoint", "Center", "CommandLabel",
+        row := this._Row(body, "采样点", "SamplePoint", "Center", "CommandLabel",
             GetLang("检测坐标 X,Y；图片文件用图片像素坐标，留空取区域平均距离"))
         inner := row.Add("StackPanel").Orientation("Horizontal").Grid_Column(1)
         inner.Add("TextBlock").Text("X").Margin("0,0,4,0").VerticalAlignment("Center")
@@ -246,7 +248,7 @@ class YoloGui {
     }
 
     _BuildOffsetRow(body) {
-        row := this._Row(body, "点击偏移：", "OffsetX", "Center", "CommandLabel",
+        row := this._Row(body, "点击偏移", "OffsetX", "Center", "CommandLabel",
             GetLang("在目标中心点基础上偏移的像素数。"))
         inner := row.Add("StackPanel").Orientation("Horizontal").Grid_Column(1)
         inner.Add("TextBlock").Text("X").Margin("0,0,4,0").VerticalAlignment("Center")
@@ -262,14 +264,14 @@ class YoloGui {
         first := body.Add("Grid").Margin("0,8,0,0")
         first.Cols("*", 16, "*")
         left := first.Add("StackPanel").Grid_Column(0)
-        this._Variable(left, "数量变量：", "CountVar")
-        this._Variable(left, "类别变量：", "ClassVar")
-        this._Variable(left, "置信度变量：", "ConfVar")
-        this._Variable(left, "覆盖率变量：", "RatioVar")
-        this._Variable(left, "距离变量：", "DepthVar")
+        this._Variable(left, "数量变量", "CountVar")
+        this._Variable(left, "类别变量", "ClassVar")
+        this._Variable(left, "置信度变量", "ConfVar")
+        this._Variable(left, "覆盖率变量", "RatioVar")
+        this._Variable(left, "距离变量", "DepthVar")
         right := first.Add("StackPanel").Grid_Column(2)
-        this._Variable(right, "结果变量：", "ResultVar", false)
-        this._Variable(right, "错误变量：", "ErrorVar", false)
+        this._Variable(right, "结果变量", "ResultVar", false)
+        this._Variable(right, "错误变量", "ErrorVar", false)
     }
 
     _PickerField(body, label, name, tip) {

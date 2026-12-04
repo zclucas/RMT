@@ -27,9 +27,9 @@ class TextOpsGui {
         this._timestampDragTick := ObjBindMethod(this, "_FollowTimestampDrag")
 
         this.ArgsTipMap := Map(
-            GetLang("内容分割"), GetLang("分割文本："),
-            GetLang("定长分割"), GetLang("分割长度："),
-            GetLang("正则匹配"), GetLang("正则表达式："))
+            GetLang("内容分割"), GetLang("分割文本"),
+            GetLang("定长分割"), GetLang("分割长度"),
+            GetLang("正则匹配"), GetLang("正则表达式"))
     }
 
     ShowGui(cmd) {
@@ -45,8 +45,10 @@ class TextOpsGui {
         finally {
             this._flushBatch()
         }
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))
-            this._closed := true
+        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
+            this._CloseWindow()
+            return
+        }
     }
 
     Hwnd() {
@@ -72,7 +74,7 @@ class TextOpsGui {
     }
 
     _AddLabel(parent, text, margin := "0,0,0,0") {
-        return parent.Add("TextBlock").Text(text).VerticalAlignment("Center")
+        return CmdEditorForm.Label(parent, text).VerticalAlignment("Center")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize()).Margin(margin)
             .TextWrapping("NoWrap")
     }
@@ -129,14 +131,14 @@ class TextOpsGui {
         top.Rows("36", "36")
         top.Cols(CmdEditorForm.PairColumns()*)
 
-        this._AddLabel(top, GetLang("备注：")).Grid_Row(0).Grid_Column(0)
+        this._AddLabel(top, GetLang("备注")).Grid_Row(0).Grid_Column(0)
         this._StyleBox(top.Add("TextBox").Name("RemarkCon").Grid_Row(0).Grid_Column(1).Grid_ColumnSpan(4))
 
-        this._AddLabel(top, GetLang("处理类型:")).Grid_Row(1).Grid_Column(0)
+        this._AddLabel(top, GetLang("文本操作")).Grid_Row(1).Grid_Column(0)
         tc := this._StyleCombo(top.Add("ComboBox").Name("TypeCombo").Grid_Row(1).Grid_Column(1))
         for t in GetLangArr(TextOpsTypeNames())
             tc.Add("ComboBoxItem").Content(t)
-        this._AddLabel(top, GetLang("文本来源:")).Grid_Row(1).Grid_Column(3).Name("NameTip")
+        this._AddLabel(top, GetLang("文本来源")).Grid_Row(1).Grid_Column(3).Name("NameTip")
         this._StyleCombo(top.Add("ComboBox").Name("NameCon").Grid_Row(1).Grid_Column(4).IsEditable("True"))
         concatSource := this._StyleCombo(top.Add("ComboBox").Name("ConcatSource").Grid_Row(1).Grid_Column(4))
         for mode in GetLangArr(TextOpsModes("文本拼接"))
@@ -152,19 +154,19 @@ class TextOpsGui {
         argsGrid := param.Add("Grid").Name("ArgsGrid").Grid_Row(0).Grid_RowSpan(2).Grid_ColumnSpan(5)
         argsGrid.Rows("36", "36")
         argsGrid.Cols(CmdEditorForm.PairColumns()*)
-        this._AddLabel(argsGrid, GetLang("类型选项:")).Grid_Row(0).Grid_Column(0)
+        this._AddLabel(argsGrid, GetLang("处理方式")).Grid_Row(0).Grid_Column(0)
         this._StyleCombo(argsGrid.Add("ComboBox").Name("ArgsTypeCombo").Grid_Row(0).Grid_Column(1))
-        this._AddLabel(argsGrid, GetLang("类型参数:")).Grid_Row(0).Grid_Column(3).Name("ArgsNameTip")
+        this._AddLabel(argsGrid, GetLang("类型参数")).Grid_Row(0).Grid_Column(3).Name("ArgsNameTip")
         this._StyleCombo(argsGrid.Add("ComboBox").Name("ArgsNameCon").Grid_Row(0).Grid_Column(4).IsEditable("True"))
 
         searchRow := argsGrid.Add("Grid").Name("SearchRow").Grid_Row(1).Grid_ColumnSpan(5).Visibility("Hidden")
         searchRow.Cols(CmdEditorForm.PairColumns()*)
-        this._AddLabel(searchRow, GetLang("查找文本:")).Grid_Column(0)
+        this._AddLabel(searchRow, GetLang("查找文本")).Grid_Column(0)
         this._StyleCombo(searchRow.Add("ComboBox").Name("SearchCon").Grid_Column(1).IsEditable("True"))
-        this._AddLabel(searchRow, GetLang("替换文本:")).Grid_Column(3)
+        this._AddLabel(searchRow, GetLang("替换文本")).Grid_Column(3)
         this._StyleCombo(searchRow.Add("ComboBox").Name("ReplaceCon").Grid_Column(4).IsEditable("True"))
 
-        this._AddLabel(argsGrid, GetLang("时间量：")).ToolTip(GetLang("选择要从时间戳中提取的部分，例如年或月。")).Grid_Column(3).Name("TimestampComponentLabel").Visibility("Collapsed")
+        this._AddLabel(argsGrid, GetLang("时间量")).ToolTip(GetLang("选择要从时间戳中提取的部分，例如年或月。")).Grid_Column(3).Name("TimestampComponentLabel").Visibility("Collapsed")
         componentCombo := this._StyleCombo(argsGrid.Add("ComboBox").Name("TimestampComponent").Grid_Column(4).Visibility("Collapsed"))
         for label in TextOpsTimestampComponentLabels()
             componentCombo.Add("ComboBoxItem").Content(label)
@@ -198,15 +200,15 @@ class TextOpsGui {
 
         concatArrayRow := param.Add("Grid").Name("ConcatArrayRow").Grid_Row(0).Grid_ColumnSpan(5).Visibility("Collapsed")
         concatArrayRow.Cols(CmdEditorForm.PairColumns()*)
-        this._AddLabel(concatArrayRow, GetLang("数组名：")).Grid_Column(0)
+        this._AddLabel(concatArrayRow, GetLang("数组名")).Grid_Column(0)
         this._StyleCombo(concatArrayRow.Add("ComboBox").Name("ConcatArrayName").Grid_Column(1).IsEditable("True"))
-        this._AddLabel(concatArrayRow, GetLang("拼接符号：")).Grid_Column(3)
+        this._AddLabel(concatArrayRow, GetLang("拼接符号")).Grid_Column(3)
         this._StyleCombo(concatArrayRow.Add("ComboBox").Name("ConcatSeparator").Grid_Column(4).IsEditable("True"))
 
         res := body.Add("Grid").Grid_Row(2).Margin("13,0,13,0")
         res.Cols(CmdEditorForm.LabelWidth(), 96, 16, "*")
         res.Rows("36")
-        this._AddLabel(res, GetLang("结果：")).Grid_Column(0)
+        this._AddLabel(res, GetLang("结果")).Grid_Column(0)
         st := this._StyleCombo(res.Add("ComboBox").Name("SaveTypeCombo").Grid_Column(1).IsEnabled("False"))
         st.Add("ComboBoxItem").Content(GetLang("变量"))
         st.Add("ComboBoxItem").Content(GetLang("数组"))
@@ -508,7 +510,7 @@ class TextOpsGui {
         isReplace := type == "文本替换"
         if (!isConcat)
             this._SetDDL("ArgsTypeCombo", GetLangArr(TextOpsModes(type)), GetLang(this._activeMode))
-        this._ComboPush("NameTip", "Text", GetLang(type == "时间戳处理" ? "时间戳：" : "文本来源:"))
+        this._ComboPush("NameTip", "Text", GetLang(type == "时间戳处理" ? "时间戳" : "文本来源"))
         this._Vis("NameCon", !isConcat)
         this._Vis("ConcatSource", isConcat)
         this._Vis("ArgsGrid", !isConcat)
@@ -544,7 +546,7 @@ class TextOpsGui {
     _RefreshModeControls(saveName) {
         type := this._activeType
         mode := this._activeMode
-        this._ComboPush("ArgsNameTip", "Text", this.ArgsTipMap.Get(GetLang(mode), GetLang("类型参数:")))
+        this._ComboPush("ArgsNameTip", "Text", this.ArgsTipMap.Get(GetLang(mode), GetLang("类型参数")))
         showArgs := type == "文本分割" || (type == "文本提取" && mode == "正则匹配")
         this._Vis("ArgsNameTip", showArgs, false)
         this._Vis("ArgsNameCon", showArgs, false)
@@ -605,8 +607,8 @@ class TextOpsGui {
             .ScrollViewer_VerticalScrollBarVisibility("Auto")
 
         row1 := body.Add("Grid").Grid_Row(2).VerticalAlignment("Center")
-        row1.Cols("88", "80", "8", "200", "8", "70", "8", "70")
-        row1.Add("TextBlock").Grid_Column(0).Text(GetLang("变量数组：")).ToolTip(GetLang("追加名插入名称，追加值在执行时取值。")).VerticalAlignment("Center")
+        row1.Cols(CmdEditorForm.LabelWidth(), "80", "8", "200", "8", "70", "8", "70")
+        CmdEditorForm.Label(row1, "变量数组").Grid_Column(0).ToolTip(GetLang("追加名插入名称，追加值在执行时取值。")).VerticalAlignment("Center")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         vt := row1.Add("ComboBox").Grid_Column(1).Name("ConcatEditVarTypeCombo").Height(26).MinHeight(26).VerticalAlignment("Center").SelectedIndex("0")
         vt.Add("ComboBoxItem").Content(GetLang("变量"))
@@ -621,7 +623,7 @@ class TextOpsGui {
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         owner := (this.Hwnd() ? this.Hwnd() : this.OwnerHwnd)
         this.ConcatEditGui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", owner)
-        this.ConcatEditGui.xaml := StrReplace(this.ConcatEditGui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="580" SizeToContent="Height"')
+        this.ConcatEditGui.xaml := StrReplace(this.ConcatEditGui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="628" SizeToContent="Height"')
         this.ConcatEditGui.xaml := StrReplace(this.ConcatEditGui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ConcatEditGui.xaml := StrReplace(this.ConcatEditGui.xaml, '%resources%', '')
 

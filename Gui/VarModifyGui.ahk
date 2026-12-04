@@ -52,12 +52,12 @@ class VarModifyGui {
 
         body := main.Add("StackPanel").Grid_Row(1).Margin("20, 12, 20, 8")
         nameRow := body.Add("StackPanel").Orientation("Horizontal").Margin("0,0,0,12")
-        nameRow.Add("TextBlock").Text(GetLang("变量名：")).Foreground("{DynamicResource TextMain}").FontSize(13).VerticalAlignment("Center")
+        CmdEditorForm.Label(nameRow, "变量名").Foreground("{DynamicResource TextMain}").FontSize(13).VerticalAlignment("Center")
         nameRow.Add("TextBlock").Name("NameCon").Text("")
             .Foreground("{DynamicResource TextMain}").FontSize(13).FontWeight("SemiBold")
             .TextWrapping("Wrap").VerticalAlignment("Center")
 
-        body.Add("TextBlock").Text(GetLang("值：")).Foreground("{DynamicResource TextMain}").FontSize(13).Margin("0,0,0,4")
+        CmdEditorForm.Label(body, "值").Foreground("{DynamicResource TextMain}").FontSize(13).Margin("0,0,0,4")
         body.Add("TextBox").Name("ValueCon")
             .Text("")
             .AcceptsReturn("True")
@@ -107,8 +107,13 @@ class VarModifyGui {
 
         this.Gui := this  ; 兼容：若外部读 .Gui，指向自身（含 Hwnd）
         this._ApplyValuesToUI()
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))
+        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
+            ui := this.ui
+            this.ui := ""
+            this.Gui := ""
             this.closed := true
+            try ui.Update("Window", "Close", "")
+        }
     }
 
     Hwnd {

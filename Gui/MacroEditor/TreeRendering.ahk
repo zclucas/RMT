@@ -107,7 +107,7 @@
             iconStr := this.GetCmdIconStr(GetLang("条件"))
 
             loop Data.VariNameArr.Length {
-                CondiStr := GetLang("条件：") . CompareProData.GetCondiStr(Data, A_Index)
+                CondiStr := GetLang("条件") . CompareProData.GetCondiStr(Data, A_Index)
                 CondiRoot := this.MacroTreeViewCon.Add(CondiStr, root, iconStr)
 
                 this.TreeAddSubTree(CondiRoot, GetLangMacro(Data.MacroArr[A_Index], 1))

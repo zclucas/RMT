@@ -94,19 +94,19 @@ class ShareUploadGui {
             .VerticalContentAlignment("Center").Grid_Column(0).IsReadOnly("True")
         this._AddBtn(pathRow, "SelectFileBtn", GetLang("选择文件"), 80).Grid_Column(1)
 
-        this._AddFieldRow(form, "名称：", 1)
+        this._AddFieldRow(form, "名称", 1)
         form.Add("TextBox").Name("NameInput").Height(26).Margin("0,0,0,10")
             .Foreground("{DynamicResource TextMain}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
             .VerticalContentAlignment("Center")
 
-        this._AddFieldRow(form, "版本（可选）：", 3, GetLang("如 1.0 / 2026-09。填了会在共享详情里显示，便于区分版本"))
+        this._AddFieldRow(form, "版本（可选）", 3, GetLang("如 1.0 / 2026-09。填了会在共享详情里显示，便于区分版本"))
         form.Add("TextBox").Name("VerInput").Height(26).Margin("0,0,0,10")
             .Foreground("{DynamicResource TextMain}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
             .VerticalContentAlignment("Center")
 
-        this._AddFieldRow(form, "说明（可选）：", 2)
+        this._AddFieldRow(form, "说明（可选）", 2)
         form.Add("TextBox").Name("NoteInput").Height(60).Margin("0,0,0,2")
             .TextWrapping("Wrap").AcceptsReturn("True")
             .VerticalScrollBarVisibility("Auto")
@@ -131,7 +131,7 @@ class ShareUploadGui {
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", "")
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' title '" ShowInTaskbar="True"' posAttr ' Width="480" SizeToContent="Height"')
+        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' title '" ShowInTaskbar="True"' posAttr ' Width="528" SizeToContent="Height"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'CornerRadius="{DynamicResource WindowRadius}"', 'CornerRadius="{DynamicResource PanelRadius}"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '<CornerRadius x:Key="PanelRadius">8</CornerRadius>')
@@ -154,7 +154,7 @@ class ShareUploadGui {
     }
 
     _AddFieldRow(parent, label, _, tip := "") {
-        caption := parent.Add("TextBlock").Name("FieldLabel" _).Text(GetLang(label))
+        caption := CmdEditorForm.Label(parent, label).Name("FieldLabel" _)
             .Foreground("{DynamicResource TextMain}").FontSize(13)
             .Margin("0,0,0,4")
         if (tip != "")

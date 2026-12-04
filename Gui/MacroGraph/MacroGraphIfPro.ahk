@@ -992,7 +992,7 @@ class MacroGraphIfProMixin {
         logicTypes := this._IfProLogicTypes()
         lt := data.LogicTypeArr[caseIdx]
         logicName := logicTypes[CmdEnumIndex(lt, CmdEnumLogicNames()) + 1]
-        return { show: true, text: GetLang("逻辑关系：") logicName }
+        return { show: true, text: GetLang("逻辑关系") logicName }
     }
 
     _FillIfProCaseSummaryRows(box, id, caseIdx, data) {
@@ -1048,9 +1048,9 @@ class MacroGraphIfProMixin {
             block.Visibility("Collapsed")
         block.Add("Border").Name(p "Sep_" id).Height("1").Margin("0,6,0,4").BorderThickness("0").Background("{DynamicResource ControlBorder}").IsHitTestVisible("False")
         this._AddCheckRow(block, p "TogChk_" id, p "Tog_" id, GetLang("条件") slot, on, true)
-        this._AddEditableComboRow(block, p "NameRow_" id, GetLang("变量："), p "Name_" id, GetCompareGuiVarArr(cmp), TranslateBuiltinVarReferences(nm, true), on && showRow, lw, cw)
-        this._AddComboRow(block, p "CmpRow_" id, GetLang("比较："), p "Cmp_" id, cmpTypes, CompareTypeToComboIndex(cmp), on && showRow, true, lw, cw)
-        this._AddEditableComboRow(block, p "VarRow_" id, GetLang("值："), p "Var_" id, GetCompareGuiVarArr(cmp), TranslateBuiltinVarReferences(vr, true), on && showRow && showVal, lw, cw)
+        this._AddEditableComboRow(block, p "NameRow_" id, GetLang("变量"), p "Name_" id, GetCompareGuiVarArr(cmp), TranslateBuiltinVarReferences(nm, true), on && showRow, lw, cw)
+        this._AddComboRow(block, p "CmpRow_" id, GetLang("比较"), p "Cmp_" id, cmpTypes, CompareTypeToComboIndex(cmp), on && showRow, true, lw, cw)
+        this._AddEditableComboRow(block, p "VarRow_" id, GetLang("值"), p "Var_" id, GetCompareGuiVarArr(cmp), TranslateBuiltinVarReferences(vr, true), on && showRow && showVal, lw, cw)
     }
 
     ; 收起态：某一情况/默认分支的指令列表（嵌在对应组框内、逻辑摘要下方）
@@ -1079,7 +1079,7 @@ class MacroGraphIfProMixin {
         lt := data.LogicTypeArr[caseIdx]
         showLogic := cc > 1
         lw := this._FormalLW(), cw := this._FormalCW()
-        this._AddComboRow(innerFull, p "LogicRow_" id, GetLang("逻辑关系："), p "LogicCmb_" id, logicTypes, CmdEnumIndex(lt, CmdEnumLogicNames()), showLogic, true, lw, cw)
+        this._AddComboRow(innerFull, p "LogicRow_" id, GetLang("逻辑关系"), p "LogicCmb_" id, logicTypes, CmdEnumIndex(lt, CmdEnumLogicNames()), showLogic, true, lw, cw)
         prevOn := true
         loop 4 {
             slot := A_Index

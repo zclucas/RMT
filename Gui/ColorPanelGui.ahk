@@ -42,7 +42,10 @@ class ColorPanelGui {
         body := card.Add("StackPanel")
         head := body.Add("Grid").Height(28).Margin("0,0,0,8")
         head.Cols("*", "28")
-        head.Add("TextBlock").Text(GetLang("定位取色器")).FontSize(16).FontWeight("SemiBold").VerticalAlignment("Center")
+        heading := head.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center")
+        heading.Add("TextBlock").Text(Chr(0xE790)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets")
+            .FontSize(16).Margin("0,0,8,0").VerticalAlignment("Center")
+        heading.Add("TextBlock").Text(GetLang("定位取色器")).FontSize(16).FontWeight("SemiBold").VerticalAlignment("Center")
         ; 整块卡片就是 DragArea（窗口无系统标题栏，靠它拖动），引擎的 WM_NCHITTEST 会把落在这块
         ; 区域里的点击判成标题栏，按钮就再也收不到 Click。标上 IsHitTestVisibleInChrome 让引擎
         ; 放行——和标题栏上的最小化/关闭钮同一个约定。

@@ -104,13 +104,13 @@ class ClassifierCommandGui {
 
     _PlayAction() => ""
 
-    _BuildHeaderFields(body) => this._Field(body, "备注：", "Remark")
+    _BuildHeaderFields(body) => this._Field(body, "备注", "Remark")
 
     _BuildResultFields(body) {
         results := body.Add("Grid")
         results.Cols("*", 16, "*")
-        this._Variable(results, "结果变量：", "ResultVar")
-        this._Variable(results, "错误变量：", "ErrorVar", 2)
+        this._Variable(results, "结果变量", "ResultVar")
+        this._Variable(results, "错误变量", "ErrorVar", 2)
     }
 
     _Row(body, label, name, labelAlignment := "Center", labelGroup := "CommandLabel", labelTip := "") {
@@ -324,8 +324,8 @@ class WindowControlGui extends ClassifierCommandGui {
 
     _BuildHeaderFields(body) {
         header := body.Add("Grid").Cols("*", 16, "*")
-        this._Choice(header, "操作：")
-        row := this._Row(header, "备注：", "Remark").Grid_Column(2)
+        this._Choice(header, "操作")
+        row := this._Row(header, "备注", "Remark").Grid_Column(2)
         this._TextBox(row, "Remark").Style("{StaticResource RmtSingleLineTextBox}").Padding("1.5,0").Grid_Column(1)
     }
 
@@ -376,7 +376,7 @@ class WindowControlGui extends ClassifierCommandGui {
     }
 
     _BuildFields(body) {
-        target := this._Row(body, "目标控件：", "TargetControl").Add("Grid").Grid_Column(1)
+        target := this._Row(body, "目标控件", "TargetControl").Add("Grid").Grid_Column(1)
         target.Cols("*", 6, "Auto", 6, "Auto")
         CmdEditorForm.Combo(target, "TargetSummary", true).ToolTipService_IsEnabled("False")
         hint := target.Add("TextBlock").Name("TargetHint").Text(GetLang("请拾取控件或选择控件变量"))
@@ -396,15 +396,15 @@ class WindowControlGui extends ClassifierCommandGui {
         this._BuildArgumentField(body)
     }
 
-    _BuildArgumentField(body) => this._Field(body, "控件参数：", "Argument")
+    _BuildArgumentField(body) => this._Field(body, "控件参数", "Argument")
 
     _BuildResultFields(body) {
         results := body.Add("Grid")
         if (this.HasErrorField)
             results.Cols("*", 16, "*")
-        this._Variable(results, "结果变量：", "ResultVar")
+        this._Variable(results, "结果变量", "ResultVar")
         if (this.HasErrorField)
-            this._Variable(results, "错误变量：", "ErrorVar", 2)
+            this._Variable(results, "错误变量", "ErrorVar", 2)
         CommandTimeoutFields.Add(body, false, , , CmdEditorForm.LabelWidth())
     }
 
@@ -481,7 +481,7 @@ class WindowControlGui extends ClassifierCommandGui {
     }
 
     OnWindowLoad(state, ctrl, event) {
-        super.OnWindowLoad(state, ctrl, event)
+        XamlWin.OnLoadTheme(this.ui)
         if (!this._pickHotkeys.Length && this.Hwnd())
             this._pickHotkeys := WinHotkey.Register(["F1"], XamlWin.BindCurrent(this, "OnPickControl"), this.Hwnd())
     }
@@ -535,10 +535,10 @@ class WindowControlGui extends ClassifierCommandGui {
         if (this.HasTimeoutFields)
             this._ComboPush("CommandTimeoutRow", "Visibility", WindowControl.UsesTimeout(action) ? "Visible" : "Collapsed")
         this._ComboPush("ArgumentRow", "Visibility", WindowControl.UsesArgument(action) ? "Visible" : "Collapsed")
-        label := action == "设置勾选" ? GetLang("勾选状态：")
-            : GetLang(action == "设置范围值" ? "数值：" : "写入内容：")
+        label := action == "设置勾选" ? GetLang("勾选状态")
+            : GetLang(action == "设置范围值" ? "数值" : "写入内容")
         this._ComboPush("ArgumentLabel", "Text", label)
-        this._ComboPush("ArgumentLabel", "ToolTip", action == "设置勾选" ? GetLang("勾选状态（0/1）：") : "")
+        this._ComboPush("ArgumentLabel", "ToolTip", action == "设置勾选" ? GetLang("勾选状态（0/1）") : "")
     }
 
     _Validate(data) {
@@ -555,6 +555,24 @@ class WindowControlGui extends ClassifierCommandGui {
 }
 
 class ControlInfoGui extends WindowControlGui {
+    ShowGui(cmd) {
+        if (IsObject(this.ui) && !this._closed)
+            this._CloseWindow()
+        this._BuildAndShow()
+        if (this.OwnerHwnd != "" && MainSoftData.IsModalSubGui) {
+            try SafeGuiFromHwnd(this.OwnerHwnd).Opt("+Disabled")
+        }
+        this._batching := true
+        try this.Init(cmd)
+        finally {
+            this._flushBatch()
+        }
+        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
+            this._CloseWindow()
+            return
+        }
+    }
+
     CmdKey := "控件信息"
     Choices := WindowControl.InfoActions
     HasErrorField := false
@@ -565,23 +583,23 @@ class ControlInfoGui extends WindowControlGui {
 
     _BuildResultFields(body) {
         position := body.Add("Grid").Name("InfoPositionRow").Cols("*", 16, "*")
-        this._Variable(position, "屏幕坐标X：", "XVar")
-        this._Variable(position, "屏幕坐标Y：", "YVar", 2)
+        this._Variable(position, "屏幕坐标X", "XVar")
+        this._Variable(position, "屏幕坐标Y", "YVar", 2)
         window := body.Add("Grid").Name("InfoWindowPositionRow").Cols("*", 16, "*")
-        this._Variable(window, "窗口坐标X：", "WindowXVar")
-        this._Variable(window, "窗口坐标Y：", "WindowYVar", 2)
+        this._Variable(window, "窗口坐标X", "WindowXVar")
+        this._Variable(window, "窗口坐标Y", "WindowYVar", 2)
         size := body.Add("Grid").Name("InfoSizeRow").Cols("*", 16, "*")
-        this._Variable(size, "宽度变量：", "WidthVar")
-        this._Variable(size, "高度变量：", "HeightVar", 2)
+        this._Variable(size, "宽度变量", "WidthVar")
+        this._Variable(size, "高度变量", "HeightVar", 2)
         results := body.Add("Grid").Cols("*", 16, "*")
-        this._Variable(results, "结果变量：", "ResultVar", 0, false)
-        this._Variable(results, "控件值变量：", "ValueVar", 2, false)
+        this._Variable(results, "结果变量", "ResultVar", 0, false)
+        this._Variable(results, "控件值变量", "ValueVar", 2, false)
         handles := body.Add("Grid").Name("InfoHandleRow").Cols("*", 16, "*")
-        this._Variable(handles, "控件变量：", "ControlVar", 0, false)
-        hwndRow := this._Variable(handles, "句柄ID变量：", "HwndVar", 2, false)
+        this._Variable(handles, "控件变量", "ControlVar", 0, false)
+        hwndRow := this._Variable(handles, "句柄ID变量", "HwndVar", 2, false)
         CmdEditorForm.OutputVariablePlaceholder(hwndRow, "HwndVar", "ConHwnd", 1)
         states := body.Add("Grid").Name("InfoStateRow").Cols("*", 16, "*")
-        stateRow := this._Variable(states, "控件状态：", "StateVar", 0, false)
+        stateRow := this._Variable(states, "控件状态", "StateVar", 0, false)
         CmdEditorForm.OutputVariablePlaceholder(stateRow, "StateVar", "ConState", 1)
     }
 
@@ -713,7 +731,7 @@ class ControlInfoGui extends WindowControlGui {
         tip := action == "检测控件存在" ? GetLang("1存在，0不存在") : ""
         this._ComboPush("ResultVar", "ToolTip", "")
         this._ComboPush("ResultVarLabel", "ToolTip", tip)
-        this._ComboPush("ResultVarLabel", "Text", GetLang(action == "检测控件存在" ? "存在变量：" : "结果变量："))
+        this._ComboPush("ResultVarLabel", "Text", GetLang(action == "检测控件存在" ? "存在变量" : "结果变量"))
         position := action == "读取位置/宽高"
         this._ComboPush("ResultVarRow", "Visibility", position ? "Collapsed" : "Visible")
         this._ComboPush("InfoPositionRow", "Visibility", position ? "Visible" : "Collapsed")
@@ -754,6 +772,24 @@ class ControlInfoGui extends WindowControlGui {
 }
 
 class ControlOperationGui extends WindowControlGui {
+    ShowGui(cmd) {
+        if (IsObject(this.ui) && !this._closed)
+            this._CloseWindow()
+        this._BuildAndShow()
+        if (this.OwnerHwnd != "" && MainSoftData.IsModalSubGui) {
+            try SafeGuiFromHwnd(this.OwnerHwnd).Opt("+Disabled")
+        }
+        this._batching := true
+        try this.Init(cmd)
+        finally {
+            this._flushBatch()
+        }
+        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
+            this._CloseWindow()
+            return
+        }
+    }
+
     CmdKey := "控件操作"
     Choices := WindowControl.OperationActions
     HasResultField := false
@@ -856,24 +892,24 @@ class ControlOperationGui extends WindowControlGui {
     _BuildArgumentField(body) {
         this._argumentChoicesKind := ""
         this._conditionKind := "text", this._conditionOperatorsKind := ""
-        this._Row(body, "控件说明：", "WaitValueHint", "Top").Add("TextBlock").Name("WaitValueHint").Grid_Column(1)
+        this._Row(body, "控件说明", "WaitValueHint", "Top").Add("TextBlock").Name("WaitValueHint").Grid_Column(1)
             .TextWrapping("Wrap").Foreground("{DynamicResource TextSub}")
-        this._Row(body, "控件说明：", "WriteHint", "Top").Add("TextBlock").Name("WriteHint").Grid_Column(1)
+        this._Row(body, "控件说明", "WriteHint", "Top").Add("TextBlock").Name("WriteHint").Grid_Column(1)
             .TextWrapping("Wrap").Foreground("{DynamicResource TextSub}")
         clicks := body.Add("Grid").Cols("*", 16, "*")
-        this._OperationCombo(clicks, "操作类型：", "ClickType", WindowControl.InteractionTypes)
-        hold := this._Row(clicks, "长按时间：", "ClickHoldMs", , , GetLang("毫秒，支持自定义数值或 {变量}。")).Grid_Column(2)
+        this._OperationCombo(clicks, "操作类型", "ClickType", WindowControl.InteractionTypes)
+        hold := this._Row(clicks, "长按时间", "ClickHoldMs", , , GetLang("毫秒，支持自定义数值或 {变量}。")).Grid_Column(2)
         CmdEditorForm.Combo(hold, "ClickHoldMs", true).Grid_Column(1)
         waits := body.Add("Grid").Name("WaitTypeRow").Cols("*", 16, "*")
-        waitType := CmdEditorForm.Combo(this._Row(waits, "等待类型：", "WaitTypeChoice"), "WaitType").Grid_Column(1)
+        waitType := CmdEditorForm.Combo(this._Row(waits, "等待类型", "WaitTypeChoice"), "WaitType").Grid_Column(1)
         for choice in WindowControl.WaitTypes
             waitType.Add("ComboBoxItem").Content(GetLang(choice))
-        logic := this._Row(waits, "条件关系：", "WaitLogic", , "CommandRightLabel").Grid_Column(2)
+        logic := this._Row(waits, "条件关系", "WaitLogic", , "CommandRightLabel").Grid_Column(2)
         relation := CmdEditorForm.Combo(logic, "WaitLogic").Grid_Column(1)
         for choice in ["且", "或"]
             relation.Add("ComboBoxItem").Content(GetLang(choice))
         CmdEditorForm.ConditionPanel(body, "WaitConditionPanel", "WaitConditionScroll", "WaitConditions", "BtnAddWaitCondition")
-        combo := CmdEditorForm.Combo(this._Row(body, "控件参数：", "Argument"), "Argument", true).Grid_Column(1)
+        combo := CmdEditorForm.Combo(this._Row(body, "控件参数", "Argument"), "Argument", true).Grid_Column(1)
             .Width("{Binding ActualWidth, ElementName=ActionType}").HorizontalAlignment("Left")
         for value in GetGuiVarReferences()
             CmdEditorForm.ComboItem(combo, value)
@@ -894,7 +930,7 @@ class ControlOperationGui extends WindowControlGui {
 
     _BuildFields(body) {
         super._BuildFields(body)
-        textRow := this._Row(body, "写入文本：", "ArgumentText", "Top")
+        textRow := this._Row(body, "写入文本", "ArgumentText", "Top")
         host := textRow.Add("Border").Grid_Column(1)
             .Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness(1).CornerRadius(3)
             .Add("Grid")
@@ -1212,8 +1248,8 @@ class ControlOperationGui extends WindowControlGui {
         this._ComboPush("ArgumentTextRow", "Visibility", text ? "Visible" : "Collapsed")
         this._ComboPush("WriteHintRow", "Visibility", hint == "" ? "Collapsed" : "Visible")
         this._ComboPush("WriteHint", "Text", hint)
-        stateLabels := Map("expand", "展开状态：", "selection", "选中状态：", "switch", "开关状态：", "toggle", "勾选状态：")
-        this._ComboPush("ArgumentLabel", "Text", GetLang(this._writeKind == "index" ? "选项序号：" : this._writeKind == "ratio" ? "写入比例：" : stateLabels.Get(stateType, "写入状态：")))
+        stateLabels := Map("expand", "展开状态", "selection", "选中状态", "switch", "开关状态", "toggle", "勾选状态")
+        this._ComboPush("ArgumentLabel", "Text", GetLang(this._writeKind == "index" ? "选项序号" : this._writeKind == "ratio" ? "写入比例" : stateLabels.Get(stateType, "写入状态")))
         this._ComboPush("ArgumentLabel", "ToolTip", hint)
         if (text && this.ui.Query("ArgumentText") != this.ui.Query("Argument"))
             this._ComboPush("ArgumentText", "Text", this.ui.Query("Argument"))
@@ -1350,8 +1386,8 @@ class WindowControlPickOverlay {
                     } else if (this.action == "写入控件值") {
                         profile := WindowControl.ProbeWrite(bounds.element)
                         kinds := Map("text", "文本", "state", "0/1 状态", "index", "1～n 选项序号", "ratio", "0～1 比例")
-                        tip .= profile.supported ? GetLang("可写入值：") GetLang(kinds[profile.kind])
-                            : GetLang("无法写入值：") profile.reason
+                        tip .= profile.supported ? GetLang("可写入值") GetLang(kinds[profile.kind])
+                            : GetLang("无法写入值") profile.reason
 
                     }
                     this._ShowTip(tip)
@@ -1391,7 +1427,7 @@ class WindowControlPickOverlay {
             GetLang("选项序号（1～n，未选 0）"), GetLang("选项序号，0未选/1～n"))
         preview := StrReplace(StrReplace(String(result.value), "`r", ""), "`n", " ↵ ")
         preview := preview == "" ? GetLang("空文本") : SubStr(preview, 1, 100)
-        return GetLang("值：") preview "（" descriptions.Get(result.kind, result.kind) "）"
+        return GetLang("值") preview "（" descriptions.Get(result.kind, result.kind) "）"
     }
 
     _Draw(bounds) {
@@ -1492,13 +1528,27 @@ class AiDecisionGui extends ClassifierCommandGui {
     ShowGui(cmd) {
         if (A_IsCompiled && !AiAssist.IsConfigured())
             RmtDialog.Info(GetLang("请先在设置-AI中填写 API Key、API URL 与模型"), GetLang(this.CmdKey), this.OwnerHwnd)
-        super.ShowGui(cmd)
+        if (IsObject(this.ui) && !this._closed)
+            this._CloseWindow()
+        this._BuildAndShow()
+        if (this.OwnerHwnd != "" && MainSoftData.IsModalSubGui) {
+            try SafeGuiFromHwnd(this.OwnerHwnd).Opt("+Disabled")
+        }
+        this._batching := true
+        try this.Init(cmd)
+        finally {
+            this._flushBatch()
+        }
+        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
+            this._CloseWindow()
+            return
+        }
     }
 
     _PlayAction() => XamlWin.BindCurrent(this, "TriggerMacro")
 
     OnWindowLoad(state, ctrl, event) {
-        super.OnWindowLoad(state, ctrl, event)
+        XamlWin.OnLoadTheme(this.ui)
         if (!this._playHotkeys.Length && this.Hwnd())
             this._playHotkeys := WinHotkey.Register(["!l"], this._PlayAction(), this.Hwnd())
     }
@@ -1524,24 +1574,24 @@ class AiDecisionGui extends ClassifierCommandGui {
     _BuildHeaderFields(body) {
         header := body.Add("Grid")
         header.Cols("*", 16, "*")
-        this._Choice(header, "判断依据：")
-        remark := this._Row(header, "备注：", "Remark", , "CommandRightLabel").Grid_Column(2)
+        this._Choice(header, "判断依据")
+        remark := this._Row(header, "备注", "Remark", , "CommandRightLabel").Grid_Column(2)
         this._TextBox(remark, "Remark").Grid_Column(1)
     }
 
     _BuildFields(body) {
-        question := this._Row(body, "判断问题：", "Question").Add("Grid").Grid_Column(1)
+        question := this._Row(body, "判断问题", "Question").Add("Grid").Grid_Column(1)
         this._TextBox(question, "Question", 64)
         this._Placeholder(question, "Question", GetLang("今天星期几？"), true)
 
-        binding := this._Row(body, "窗口绑定：", "WinInfo").Visibility("Collapsed").Add("Grid").Grid_Column(1)
+        binding := this._Row(body, "窗口绑定", "WinInfo").Visibility("Collapsed").Add("Grid").Grid_Column(1)
         binding.Cols("*", 6, "Auto")
         CmdEditorForm.WindowBindingCombo(binding, "WinInfo")
         CmdEditorForm.TextButton(binding, "BtnWinEdit", "编辑").Grid_Column(2)
         this._BuildRange(body, "Region")
         this._BuildRange(body, "WindowRegion")
 
-        choices := this._Row(body, "候选选项：", "Options", "Top").Add("StackPanel").Grid_Column(1)
+        choices := this._Row(body, "候选选项", "Options", "Top").Add("StackPanel").Grid_Column(1)
         border := choices.Add("Border").BorderBrush("{DynamicResource ControlBorder}").BorderThickness(1).CornerRadius(4)
         scroll := border.Add("ScrollViewer").Name("ChoicesScroll").Height(4 * 30)
             .VerticalScrollBarVisibility("Auto").HorizontalScrollBarVisibility("Disabled")
@@ -1581,7 +1631,7 @@ class AiDecisionGui extends ClassifierCommandGui {
         labels := preview.Add("Grid").IsHitTestVisible("False")
         labels.Rows("*", "*")
         for i, endpoint in ["起始坐标", "终止坐标"] {
-            labels.Add("TextBlock").Grid_Row(i - 1).Text(GetLang(endpoint "："))
+            labels.Add("TextBlock").Grid_Row(i - 1).Text(GetLang(endpoint))
                 .VerticalAlignment("Center").Foreground("{DynamicResource TextMain}")
             for j, axis in ["X", "Y"] {
                 name := field AiDecisionGui.CoordFields[2 * (i - 1) + j]
@@ -1596,7 +1646,7 @@ class AiDecisionGui extends ClassifierCommandGui {
     _BuildResultFields(body) {
         results := body.Add("Grid")
         results.Cols("*", 16, "*")
-        this._Variable(results, "结果变量：", "ResultVar")
+        this._Variable(results, "结果变量", "ResultVar")
         CommandTimeoutFields.Add(body, false, , , CmdEditorForm.LabelWidth())
     }
 

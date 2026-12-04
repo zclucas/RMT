@@ -70,8 +70,10 @@ class SearchProGui {
             try SafeGuiFromHwnd(this.OwnerHwnd).Opt("+Disabled")
         }
         this.Init(cmd)
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))
-            this._closed := true
+        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
+            this._CloseWindow()
+            return
+        }
         this.ToggleFunc(true)
     }
 
@@ -101,14 +103,14 @@ class SearchProGui {
 
         ; 行0：屏幕或窗口坐标（按类型切换） | 鼠标颜色
         posLeft := body.Add("Grid").Grid_Row(0).Grid_Column(0)
-        posLeft.Cols("78", "8", "*")
-        posLeft.Add("TextBlock").Grid_Column(0).Name("PosLabelCon").Text(GetLang("屏幕坐标：")).VerticalAlignment("Center").HorizontalAlignment("Left")
+        posLeft.Cols(CmdEditorForm.LabelWidth(), "8", "*")
+        CmdEditorForm.Label(posLeft, "屏幕坐标").Grid_Column(0).Name("PosLabelCon").VerticalAlignment("Center").HorizontalAlignment("Left")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         posLeft.Add("TextBlock").Grid_Column(2).Name("MousePosCon").Text("0,0").VerticalAlignment("Center").HorizontalAlignment("Left")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         colorRight := body.Add("Grid").Grid_Row(0).Grid_Column(2)
         colorRight.Cols("Auto", "8", "56", "8", "20")
-        colorRight.Add("TextBlock").Grid_Column(0).Text(GetLang("鼠标颜色：")).VerticalAlignment("Center").HorizontalAlignment("Left")
+        CmdEditorForm.Label(colorRight, "鼠标颜色").Grid_Column(0).VerticalAlignment("Center").HorizontalAlignment("Left")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         colorRight.Add("TextBlock").Grid_Column(2).Name("MouseColorCon").Text("FFFFFF").VerticalAlignment("Center").HorizontalAlignment("Left")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
@@ -117,8 +119,8 @@ class SearchProGui {
 
         ; 行1：搜索类型 | 备注
         typeLeft := body.Add("Grid").Grid_Row(1).Grid_Column(0)
-        typeLeft.Cols("78", "8", "*", "8", "*")
-        typeLeft.Add("TextBlock").Grid_Column(0).Text(GetLang("搜索类型：")).VerticalAlignment("Center").HorizontalAlignment("Left")
+        typeLeft.Cols(CmdEditorForm.LabelWidth(), "8", "*", "8", "*")
+        CmdEditorForm.Label(typeLeft, "搜索类型").Grid_Column(0).VerticalAlignment("Center").HorizontalAlignment("Left")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         stc := typeLeft.Add("ComboBox").Grid_Column(2).Name("SearchTypeCon").Height(28).MinHeight(28)
             .HorizontalAlignment("Stretch").VerticalAlignment("Center").VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize())
@@ -128,7 +130,7 @@ class SearchProGui {
             stc.Add("ComboBoxItem").Content(t)
         remarkRight := body.Add("Grid").Grid_Row(1).Grid_Column(2)
         remarkRight.Cols("Auto", "8", "*")
-        remarkRight.Add("TextBlock").Grid_Column(0).Text(GetLang("备注：")).VerticalAlignment("Center").HorizontalAlignment("Left")
+        CmdEditorForm.Label(remarkRight, "备注").Grid_Column(0).VerticalAlignment("Center").HorizontalAlignment("Left")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         remarkRight.Add("TextBox").Grid_Column(2).Name("RemarkCon").Height(28).MinHeight(28)
             .HorizontalAlignment("Stretch").VerticalAlignment("Center").VerticalContentAlignment("Center").Padding("2,0").FontSize(CmdEditorForm.FontSize())
@@ -140,7 +142,7 @@ class SearchProGui {
         mid.Cols("*", "12", "*")
         coord := mid.Add("Grid").Grid_Column(0)
         coord.Rows("Auto", "32", "32", this.IsAll ? "0" : "32")
-        coord.Cols("78", "8", "*", "8", "*")
+        coord.Cols(CmdEditorForm.LabelWidth(), "8", "*", "8", "*")
 
         areaWrap := coord.Add("Grid").Grid_Row(0).Grid_ColumnSpan(5).Margin("0,0,0,2")
         areaWrap.Rows("32", "32")
@@ -153,16 +155,16 @@ class SearchProGui {
         areaBtn.InjectResources(ScreenAreaPreview.ButtonStyle())
         areaLabels := areaBtn.Add("Grid").HorizontalAlignment("Stretch").VerticalAlignment("Stretch")
         areaLabels.Rows("*", "*")
-        areaLabels.Add("TextBlock").Grid_Row(0).Text(GetLang("起始坐标：")).VerticalAlignment("Center").HorizontalAlignment("Left")
+        CmdEditorForm.Label(areaLabels, "起始坐标").Grid_Row(0).VerticalAlignment("Center").HorizontalAlignment("Left")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize()).IsHitTestVisible("False")
-        areaLabels.Add("TextBlock").Grid_Row(1).Text(GetLang("终止坐标：")).VerticalAlignment("Center").HorizontalAlignment("Left")
+        CmdEditorForm.Label(areaLabels, "终止坐标").Grid_Row(1).VerticalAlignment("Center").HorizontalAlignment("Left")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize()).IsHitTestVisible("False")
         this._AddEditCombo(areaWrap, "StartPosXCon", 0, 2)
         this._AddEditCombo(areaWrap, "StartPosYCon", 0, 4)
         this._AddEditCombo(areaWrap, "EndPosXCon", 1, 2)
         this._AddEditCombo(areaWrap, "EndPosYCon", 1, 4)
 
-        coord.Add("TextBlock").Grid_Row(1).Grid_Column(0).Text(GetLang("搜索次数：")).ToolTip(GetLang("左侧设置尝试次数，右侧设置重试前等待的毫秒数。")).VerticalAlignment("Center").HorizontalAlignment("Left")
+        CmdEditorForm.Label(coord, "搜索次数").Grid_Row(1).Grid_Column(0).ToolTip(GetLang("左侧设置尝试次数，右侧设置重试前等待的毫秒数。")).VerticalAlignment("Center").HorizontalAlignment("Left")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         this._AddEditCombo(coord, "SearchCountCon", 1, 2)
         intervalHost := coord.Add("Grid").Grid_Row(1).Grid_Column(4).Name("SearchIntervalHost")
@@ -177,7 +179,7 @@ class SearchProGui {
         if (this.IsAll) {
             this.BuildAllSortField(coord)
         } else {
-            coord.Add("TextBlock").Grid_Row(2).Grid_Column(0).Text(GetLang("鼠标动作：")).VerticalAlignment("Center").HorizontalAlignment("Left")
+            CmdEditorForm.Label(coord, "鼠标动作").Grid_Row(2).Grid_Column(0).VerticalAlignment("Center").HorizontalAlignment("Left")
                 .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
             mac := coord.Add("ComboBox").Grid_Row(2).Grid_Column(2).Grid_ColumnSpan(3).Name("MouseActionTypeCon").Height(28).MinHeight(28)
                 .HorizontalAlignment("Stretch").VerticalAlignment("Center").VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize())
@@ -186,7 +188,7 @@ class SearchProGui {
             CmdEditorForm.SearchMouseActionItemStyle(mac, true)
             for t in GetLangArr(CmdEnumSearchMouseActItems(true))
                 mac.Add("ComboBoxItem").Content(t)
-            coord.Add("TextBlock").Grid_Row(3).Grid_Column(0).Name("SpeedTipCon").Text(GetLang("移动速度：")).ToolTip(GetLang("左侧填写移动速度，右侧填写点击次数。")).VerticalAlignment("Center").HorizontalAlignment("Left")
+            CmdEditorForm.Label(coord, "移动速度").Grid_Row(3).Grid_Column(0).Name("SpeedTipCon").ToolTip(GetLang("左侧填写移动速度，右侧填写点击次数。")).VerticalAlignment("Center").HorizontalAlignment("Left")
                 .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
             coord.Add("TextBox").Grid_Row(3).Grid_Column(2).Name("SpeedCon").Height(28).MinHeight(28)
                 .HorizontalAlignment("Stretch").VerticalAlignment("Center").VerticalContentAlignment("Center").Padding("2,0").TextAlignment("Center").FontSize(CmdEditorForm.FontSize())
@@ -202,8 +204,8 @@ class SearchProGui {
         extra := mid.Add("StackPanel").Grid_Column(2).Orientation("Vertical").VerticalAlignment("Top")
 
         winPanel := extra.Add("Grid").Name("WinInfoPanel").Height(32).MinHeight(32).Margin("0,0,0,0")
-        winPanel.Cols("78", "8", "*", "8", "50")
-        winPanel.Add("TextBlock").Grid_Column(0).Name("WinInfoTipCon").Text(GetLang("窗口绑定:")).VerticalAlignment("Center").HorizontalAlignment("Left")
+        winPanel.Cols(CmdEditorForm.LabelWidth(), "8", "*", "8", "50")
+        CmdEditorForm.Label(winPanel, "窗口绑定").Grid_Column(0).Name("WinInfoTipCon").VerticalAlignment("Center").HorizontalAlignment("Left")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         CmdEditorForm.WindowBindingCombo(winPanel, "WinInfoCon").Grid_Column(2).Height(28).MinHeight(28).FontSize(CmdEditorForm.FontSize())
         winPanel.Add("Button").Grid_Column(4).Name("BtnWinEdit").Width(50).Height(28).MinHeight(28).Padding("0").Cursor("Hand")
@@ -216,7 +218,7 @@ class SearchProGui {
         imgPanel.Rows("32", "32", "104")
         imgRow0 := imgPanel.Add("Grid").Grid_Row(0)
         imgRow0.Cols("Auto", "6", "56", "10", "Auto", "*")
-        imgRow0.Add("TextBlock").Grid_Column(0).Name("SimilarTipCon").Text(GetLang("相似度(%)：")).ToolTip(GetLang("百分比越高，匹配要求越严格。")).VerticalAlignment("Center")
+        CmdEditorForm.Label(imgRow0, "相似度(%)").Grid_Column(0).Name("SimilarTipCon").ToolTip(GetLang("百分比越高，匹配要求越严格。")).VerticalAlignment("Center")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         imgRow0.Add("TextBox").Grid_Column(2).Name("SimilarCon").Height(28).MinHeight(28)
             .HorizontalAlignment("Stretch").VerticalAlignment("Center").VerticalContentAlignment("Center").Padding("2,0").TextAlignment("Center").FontSize(CmdEditorForm.FontSize())
@@ -225,7 +227,7 @@ class SearchProGui {
         imgRow1 := imgPanel.Add("Grid").Grid_Row(1)
         colorMatch := imgRow0.Add("StackPanel").Grid_Column(4).Name("ColorMatchHost").Orientation("Horizontal").VerticalAlignment("Center")
         colorMatch.InjectResources('<Style x:Key="ColorMatchSwitch" TargetType="CheckBox"><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="50"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Border x:Name="Track" Width="42" Height="24" CornerRadius="12" Background="{DynamicResource ControlBorder}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="1"><Grid><TextBlock x:Name="OffGlyph" Text="×" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextSub}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,7,1"/><Ellipse x:Name="Thumb" Width="18" Height="18" Fill="{DynamicResource ControlBg}" HorizontalAlignment="Left" Margin="2"/></Grid></Border><ContentPresenter Grid.Column="1" VerticalAlignment="Center"/></Grid><ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="Track" Property="Background" Value="{DynamicResource ActionBg}"/><Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/><Setter TargetName="OffGlyph" Property="Visibility" Value="Collapsed"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
-        colorMatch.Add("TextBlock").Text(GetLang("颜色匹配") "：").Margin("0,0,6,0")
+        CmdEditorForm.Label(colorMatch, "颜色匹配").Margin("0,0,6,0")
             .VerticalAlignment("Center").Foreground("{DynamicResource TextMain}")
         colorMatch.Add("CheckBox").Name("ColorMatchCon").Style("{StaticResource ColorMatchSwitch}")
             .VerticalAlignment("Center").IsChecked("False")
@@ -262,13 +264,13 @@ class SearchProGui {
         clrPanel := typeHost.Add("Grid").Name("ColorPanel").VerticalAlignment("Top").Visibility("Collapsed")
         clrPanel.Rows("32", "32")
         clrPanel.Cols("Auto", "8", "90", "8", "20")
-        clrPanel.Add("TextBlock").Grid_Row(0).Grid_Column(0).Name("ColorSimilarTipCon").Text(GetLang("相似度(%)：")).ToolTip(GetLang("百分比越高，匹配要求越严格。")).VerticalAlignment("Center")
+        CmdEditorForm.Label(clrPanel, "相似度(%)").Grid_Row(0).Grid_Column(0).Name("ColorSimilarTipCon").ToolTip(GetLang("百分比越高，匹配要求越严格。")).VerticalAlignment("Center")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         clrPanel.Add("TextBox").Grid_Row(0).Grid_Column(2).Name("ColorSimilarCon").Width(90).Height(28).MinHeight(28)
             .HorizontalAlignment("Left").VerticalAlignment("Center").VerticalContentAlignment("Center").Padding("2,0").TextAlignment("Center").FontSize(CmdEditorForm.FontSize())
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").Tag("NumOnly|NoIME|MaxLen:3")
-        clrPanel.Add("TextBlock").Grid_Row(1).Grid_Column(0).Text(GetLang("搜索颜色：")).ToolTip(GetLang("颜色使用六位十六进制 RGB")).VerticalAlignment("Center")
+        CmdEditorForm.Label(clrPanel, "搜索颜色").Grid_Row(1).Grid_Column(0).ToolTip(GetLang("颜色使用六位十六进制 RGB")).VerticalAlignment("Center")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         clrPanel.Add("ComboBox").Grid_Row(1).Grid_Column(2).Name("HexColorCon").Width(90).Height(28).MinHeight(28).IsEditable("True")
             .HorizontalAlignment("Left").VerticalAlignment("Center").VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize())
@@ -280,7 +282,7 @@ class SearchProGui {
         txtPanel := typeHost.Add("Grid").Name("TextPanel").VerticalAlignment("Top").Visibility("Collapsed")
         txtPanel.Rows("22", "32")
         txtPanel.Cols("*", 8, 28)
-        txtPanel.Add("TextBlock").Grid_Row(0).Grid_ColumnSpan(3).Text(GetLang("搜索文本：")).VerticalAlignment("Center").HorizontalAlignment("Left")
+        CmdEditorForm.Label(txtPanel, "搜索文本").Grid_Row(0).Grid_ColumnSpan(3).VerticalAlignment("Center").HorizontalAlignment("Left")
             .Foreground("{DynamicResource TextSub}").FontSize(CmdEditorForm.FontSize())
         txtPanel.Add("ComboBox").Grid_Row(1).Grid_Column(0).Name("TextCon").Height(28).MinHeight(28).IsEditable("True")
             .HorizontalAlignment("Stretch").VerticalAlignment("Center").VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize())
@@ -333,9 +335,9 @@ class SearchProGui {
         ; 行4：结果保存 | 目标点保存
         saveRow := body.Add("Grid").Grid_Row(4).Grid_ColumnSpan(3).Margin("0,6,0,0")
         saveRow.Cols("*", "12", "*")
-        labelWidth := 6 * XAMLHost.ScaleFontSize(XAMLHost.FontSize())
+        labelWidth := CmdEditorForm.LabelWidth()
         resCol := saveRow.Add("Grid").VerticalAlignment("Center").Cols(labelWidth, "*")
-        resCol.Add("TextBlock").Name("ResultSaveLabel").Text(GetLang("结果变量："))
+        CmdEditorForm.Label(resCol, "结果变量").Name("ResultSaveLabel")
             .ToolTip(GetLang("找到时保存 1，未找到时保存 0；留空则不保存。"))
             .VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         resCol.Add("ComboBox").Grid_Column(1).Name("ResultSaveNameCon").Height(28).MinHeight(28)
@@ -349,7 +351,7 @@ class SearchProGui {
         } else {
             coordCol := saveRow.Add("Grid").Grid_Column(2).VerticalAlignment("Center")
             coordCol.Cols(labelWidth, "*", "8", "*")
-            coordCol.Add("TextBlock").Name("CoordSaveLabel").Text(GetLang("目标坐标："))
+            CmdEditorForm.Label(coordCol, "目标坐标").Name("CoordSaveLabel")
                 .VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
             coordCol.Add("ComboBox").Grid_Column(1).Name("CoordXNameCon").Height(28).MinHeight(28)
                 .IsEditable("True").VerticalAlignment("Center").VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize())
@@ -367,7 +369,7 @@ class SearchProGui {
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        winSize := 'Title="' this._EscapeXml(title) '" Width="720" SizeToContent="Height"'
+        winSize := 'Title="' this._EscapeXml(title) '" Width="768" SizeToContent="Height"'
         this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', winSize)
         if (InStr(this.ui.xaml, 'Width="940"') || InStr(this.ui.xaml, 'Height="700"')) {
             cnt := 0
@@ -886,7 +888,7 @@ class SearchProGui {
                 this.ui.Update("SimilarCon", "Text", cs)
         }
         this._SetWinInfoVisible(isWin)
-        this.ui.Update("PosLabelCon", "Text", isWin ? GetLang("窗口坐标：") : GetLang("屏幕坐标："))
+        this.ui.Update("PosLabelCon", "Text", isWin ? GetLang("窗口坐标") : GetLang("屏幕坐标"))
         this.SetConArrState(this.FalseConArr, true, !isInfinite)
         if (isColor)
             this._ApplyColorSwatch()

@@ -79,8 +79,10 @@ class RMTCMDGui {
             this._flushBatch()
         }
         this.OnCmdChange()
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))
-            this._closed := true
+        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
+            this._CloseWindow()
+            return
+        }
         else
             this.ToggleFunc(true)
     }
@@ -111,7 +113,7 @@ class RMTCMDGui {
     _AddChoiceRow(parent, label, rowName, controlName, visible := true) {
         row := parent.Add("Grid").Name(rowName).Margin("0,5")
         row.Visibility(visible ? "Visible" : "Collapsed")
-        row.Cols(String(6 * XAMLHost.ScaleFontSize(XAMLHost.FontSize())), "*")
+        row.Cols(String(CmdEditorForm.LabelWidth()), "*")
         CmdEditorForm.Label(row, label).Name(rowName "Label").Grid_Column(0).Margin("0")
         return CmdEditorForm.Combo(row, controlName).Grid_Column(1)
             .Height(30).MinHeight(30).HorizontalAlignment("Stretch")
@@ -119,13 +121,13 @@ class RMTCMDGui {
 
     _BuildForm(parent) {
         body := parent.Add("StackPanel").Margin("16,10,16,14")
-        category := this._AddChoiceRow(body, "类别：", "CategoryRow", "CategoryCombo")
+        category := this._AddChoiceRow(body, "类别", "CategoryRow", "CategoryCombo")
         for label in this.CategoriesArr
             this._DecorateChoice(category.Add("ComboBoxItem").Tag("{}" label).Content(label), label)
-        this._AddChoiceRow(body, "指令：", "CommandRow", "CmdTypeCombo").MaxDropDownHeight(360)
-        this._AddChoiceRow(body, "轮盘序号：", "MenuRow", "MenuDLCombo", false)
-        this._AddChoiceRow(body, "页签：", "TabRow", "TabCombo", false)
-        this._AddChoiceRow(body, "模块：", "FoldRow", "FoldCombo", false)
+        this._AddChoiceRow(body, "指令", "CommandRow", "CmdTypeCombo").MaxDropDownHeight(360)
+        this._AddChoiceRow(body, "轮盘序号", "MenuRow", "MenuDLCombo", false)
+        this._AddChoiceRow(body, "页签", "TabRow", "TabCombo", false)
+        this._AddChoiceRow(body, "模块", "FoldRow", "FoldCombo", false)
         buttons := body.Add("StackPanel").Orientation("Horizontal").HorizontalAlignment("Center").Margin("0,14,0,0")
         AddCmdOkBtn(buttons)
         return body
@@ -144,7 +146,7 @@ class RMTCMDGui {
         template := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(template, "%app%", main.ToString()), "", this.OwnerHwnd)
         this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"',
-            'Title="' this._EscapeXml(title) '" Width="360" SizeToContent="Height"')
+            'Title="' this._EscapeXml(title) '" Width="408" SizeToContent="Height"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"',
             'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')

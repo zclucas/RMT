@@ -4,23 +4,82 @@
 class RmtReleaseScan {
     static Request(url, deadline) {
         if (A_TickCount >= deadline)
-            throw Error("Release check timed out.")
-        req := ComObject("Msxml2.ServerXMLHTTP.6.0")
-        req.setTimeouts(4500, 4500, 4500, 6500)
-        req.open("GET", url, true)
-        req.setRequestHeader("User-Agent", "RMT-Updater")
-        req.send()
+            throw Error("请求超时 · " url)
         deadline := Min(deadline, A_TickCount + 8500)
-        while (req.readyState != 4) {
-            if (A_TickCount >= deadline) {
-                req.abort()
-                throw Error(url)
+        req := ComObject("WinHttp.WinHttpRequest.5.1")
+        try {
+            ; 与扩展目录一致，显式启用 TLS 1.2，并保留系统证书校验。
+            req.Option[9] := 0x800
+            req.setTimeouts(4500, 4500, 4500, 6500)
+            req.open("GET", url, true)
+            req.setRequestHeader("User-Agent", "RMT-Updater")
+            req.send()
+            ; 等待异步响应并取得连接错误；单读 readyState 会把失败误报为超时。
+            loop {
+                if (A_TickCount >= deadline)
+                    throw Error("请求超时")
+                if (req.waitForResponse(0))
+                    break
+                Sleep(45)
             }
-            Sleep(45)
+            if (req.status != 200)
+                throw Error("HTTP " req.status)
+            return req.responseText
+        } catch as err {
+            detail := err.Message
+            ; AHK 的 COM 异常将 HRESULT 放在消息开头，并不提供 Number 属性。
+            if (RegExMatch(detail, "i)^\(0x([0-9a-f]{8})\)", &code)) {
+                number := Integer("0x" code[1])
+                ; 部分进程的系统安全通道初始化失败，交由系统 curl 独立进程请求。
+                ; 只处理通道内部错误，不绕过证书校验，也不更换更新源。
+                if (number == 0x80072F7D && this.CurlPath() != "")
+                    return this.RequestCurl(url, deadline)
+                detail := number == 0x80072EE2 ? "请求超时"
+                    : number == 0x80072F7D || number == 0x80072F8F ? "TLS 安全连接失败" : "连接失败"
+                detail .= " (" Format("0x{:08X}", number) ")"
+            }
+            throw Error(detail " · " url)
+        } finally {
+            try req.abort()
         }
-        if (req.status != 200)
-            throw Error("HTTP " req.status " · " url)
-        return req.responseText
+    }
+
+    static CurlPath() {
+        path := A_WinDir (A_Is64bitOS && A_PtrSize == 4 ? "\Sysnative\curl.exe" : "\System32\curl.exe")
+        return FileExist(path) ? path : ""
+    }
+
+    static RequestCurl(url, deadline) {
+        if (A_TickCount >= deadline)
+            throw Error("请求超时 · " url)
+        if (!RegExMatch(url, '^https://[^"\r\n]+$'))
+            throw ValueError("无效的更新地址")
+        path := A_Temp "\RMT-Release-" ProcessExist() "-" A_TickCount "-" Random(100000, 999999)
+        try {
+            seconds := Max(0.001, (deadline - A_TickCount) / 1000)
+            command := '"' this.CurlPath() '" --silent --location --fail --proto "=https" --proto-redir "=https"'
+                . ' --max-time ' Format("{:.3f}", seconds) ' --user-agent "RMT-Updater"'
+                . ' --output "' path '" --dump-header "' path '.headers" "' url '"'
+            result := RunWait(command, , "Hide")
+            if (result) {
+                detail := result == 28 ? "请求超时" : "连接失败 (curl " result ")"
+                if (result == 22 && FileExist(path ".headers")) {
+                    headers := FileRead(path ".headers", "UTF-8")
+                    pos := 1
+                    while (pos := RegExMatch(headers, "m)^HTTP/\S+ (\d{3})", &status, pos)) {
+                        detail := "HTTP " status[1]
+                        pos += status.Len
+                    }
+                }
+                throw Error(detail " · " url)
+            }
+            return FileRead(path, "UTF-8")
+        } finally {
+            for file in [path, path ".headers"] {
+                if (FileExist(file))
+                    try FileDelete(file)
+            }
+        }
     }
 
     static ParseApi(text) {
@@ -95,7 +154,7 @@ class RmtReleaseScan {
             detail := ""
             for message in errors
                 detail .= (detail == "" ? "" : "`n") message
-            throw Error(detail)
+            throw Error("检查更新失败，所有更新源均不可用。`n" detail)
         }
         ; 同一包保留 GitHub 的大小和摘要，优先使用 GitCode 附件。
         github := Map()

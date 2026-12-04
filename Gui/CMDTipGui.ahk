@@ -392,7 +392,7 @@ class CMDTipGui {
         grid.Rows(titleHeight, "*", this.ShowKeys ? "42" : "0")
         ; 内容默认穿透；按键使用独立键帽底色与边框。
         grid.Add("Border").Name("MonitorBody").Tag("RmtContentPassThrough").Grid_Row(1).Grid_RowSpan(2).Background(bg).IsHitTestVisible("False")
-        chrome := XAMLHost.AddTitleBarChrome(grid, GetLang("宏监视器"))
+        chrome := XAMLHost.AddTitleBarChrome(grid, GetLang("宏监视器"), , "monitor:macro")
         collapseBtn := chrome.Btns.Add("Button").Name("BtnCollapseMonitor")
             .Style("{StaticResource TitleBarChromeButton}").WindowChrome_IsHitTestVisibleInChrome("True")
             .Width(46).Height(titleHeight).MinHeight(titleHeight).Padding(0)

@@ -29,8 +29,10 @@ class WinRuleGui {
             this.ui.Update("HeightCon", "Text", A_ScreenHeight)
             this.ui.Update("RemarkCon", "Text", GetLang("全屏"))
         }
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))
-            this._closed := true
+        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
+            this._CloseWindow()
+            return
+        }
     }
 
     Hwnd() {
@@ -55,19 +57,19 @@ class WinRuleGui {
         ; === 内容 ===
         body := main.Add("Grid").Grid_Row(1).Margin("10,14")
         body.Rows("36", "36", "36", "*")
-        body.Cols("100", "100")
+        body.Cols(CmdEditorForm.LabelWidth(), "100")
 
-        body.Add("TextBlock").Grid_Row(0).Grid_Column(0).Text(GetLang("屏幕宽度：")).VerticalAlignment("Center")
+        CmdEditorForm.Label(body, "屏幕宽度").Grid_Row(0).Grid_Column(0).VerticalAlignment("Center")
         body.Add("TextBox").Grid_Row(0).Grid_Column(1).Name("WidthCon").Height(26).MinHeight(26).VerticalContentAlignment("Center")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1").Tag("NumOnly|NoIME|MaxLen:4")
 
-        body.Add("TextBlock").Grid_Row(1).Grid_Column(0).Text(GetLang("屏幕高度：")).VerticalAlignment("Center")
+        CmdEditorForm.Label(body, "屏幕高度").Grid_Row(1).Grid_Column(0).VerticalAlignment("Center")
         body.Add("TextBox").Grid_Row(1).Grid_Column(1).Name("HeightCon").Height(26).MinHeight(26).VerticalContentAlignment("Center")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1").Tag("NumOnly|NoIME|MaxLen:4")
 
-        body.Add("TextBlock").Grid_Row(2).Grid_Column(0).Text(GetLang("备注：")).VerticalAlignment("Center")
+        CmdEditorForm.Label(body, "备注").Grid_Row(2).Grid_Column(0).VerticalAlignment("Center")
         body.Add("TextBox").Grid_Row(2).Grid_Column(1).Name("RemarkCon").Height(26).MinHeight(26).VerticalContentAlignment("Center")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
@@ -78,7 +80,7 @@ class WinRuleGui {
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="230" Height="185"')
+        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="278" Height="185"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 

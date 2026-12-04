@@ -83,7 +83,7 @@ class LogCenterGui {
         filters := toolBar.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center")
 
         ; 通道：横向单选（全部通道 + 每个通道）
-        filters.Add("TextBlock").Text(GetLang("通道：")).VerticalAlignment("Center").Margin("0,0,6,0").Foreground("{DynamicResource TextSub}")
+        CmdEditorForm.Label(filters, "通道").VerticalAlignment("Center").Margin("0,0,6,0").Foreground("{DynamicResource TextSub}")
         chKeys := [""]
         chChoices := [GetLang("全部通道")]
         for def in RMTLogChannelDefs() {
@@ -98,7 +98,7 @@ class LogCenterGui {
 
         ; 级别沿用一般日志工具的习惯：选中的级别**及其以上**都显示。
         ; 选「警告」= 看警告和错误；选「调试」= 全都看。没有单独的「全部」档。
-        filters.Add("TextBlock").Text(GetLang("级别：")).VerticalAlignment("Center").Margin("16,0,6,0").Foreground("{DynamicResource TextSub}")
+        CmdEditorForm.Label(filters, "级别").VerticalAlignment("Center").Margin("16,0,6,0").Foreground("{DynamicResource TextSub}")
         lvChoices := [GetLang("调试"), GetLang("信息"), GetLang("警告"), GetLang("错误")]
         for i, text in lvChoices {
             ; 默认选中「信息」（索引 1）
@@ -127,7 +127,7 @@ class LogCenterGui {
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", 0)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' title '" Width="880" Height="480"')
+        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' title '" Width="928" Height="480"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', LogCenterFilterStyles())
 

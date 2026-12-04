@@ -47,8 +47,10 @@ class ProcessManageGui {
         finally {
             this._flushBatch()
         }
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))
-            this._closed := true
+        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
+            this._CloseWindow()
+            return
+        }
     }
 
     OnCancelClick(state, ctrl, event) {
@@ -73,9 +75,9 @@ class ProcessManageGui {
         "ResultArray", "Procs", "ExistVar", "Exists", "StatusVar", "Status", "StartTimeVar", "Start",
         "UptimeVar", "Time", "CpuVar", "CPU", "GpuVar", "GPU")
     static MetricRows := [
-        [["NameVar", "进程名：", "匹配进程的可执行文件名。"], ["StatusVar", "状态：", "正常、无响应、阻塞、加载或挂起。"]],
-        [["StartTimeVar", "启动时间：", "本地时间，格式为 yyyy-MM-dd HH:mm:ss。"], ["UptimeVar", "运行时长：", "从进程启动到查询时的秒数。"]],
-        [["CpuVar", "CPU 占用：", "短时采样，占全部逻辑处理器的百分比。"], ["GpuVar", "GPU 占用：", "进程最忙的 GPU 引擎占用率（%）。"]]]
+        [["NameVar", "进程名", "匹配进程的可执行文件名。"], ["StatusVar", "状态", "正常、无响应、阻塞、加载或挂起。"]],
+        [["StartTimeVar", "启动时间", "本地时间，格式为 yyyy-MM-dd HH:mm:ss。"], ["UptimeVar", "运行时长", "从进程启动到查询时的秒数。"]],
+        [["CpuVar", "CPU 占用", "短时采样，占全部逻辑处理器的百分比。"], ["GpuVar", "GPU 占用", "进程最忙的 GPU 引擎占用率（%）。"]]]
     WindowBindingContext := ""
     _playHotkeys := []
     _pickKeys := []
@@ -92,26 +94,26 @@ class ProcessManageGui {
         chrome.F1.ToolTip(StrReplace(GetLang("F1:确定信息"), "F1:", "F1："))
         body := main.Add("StackPanel").Grid_Row(1).Margin("16,8,16,12")
         row := this._Pair(body)
-        this._Choice(row, "操作：", "Action", ProcessManage.Actions)
-        this._TextField(row, "备注：", "Remark", true)
+        this._Choice(row, "操作", "Action", ProcessManage.Actions)
+        this._TextField(row, "备注", "Remark", true)
 
         row := this._Pair(body)
-        this._Choice(row, "匹配方式：", "MatchBy", ProcessManage.MatchModes)
+        this._Choice(row, "匹配方式", "MatchBy", ProcessManage.MatchModes)
         this._TargetField(row)
 
         tip := GetLang("成功：1、失败：0")
         row := this._Pair(body).Name("ProcessResultVariableRow")
-        this._Output(row, "ResultVar", "结果变量：", false, tip)
+        this._Output(row, "ResultVar", "结果变量", false, tip)
         this._ShowFor(row, [0])
 
         row := this._Pair(body)
-        pick := this._Choice(row, "选取方式：", "PickMatch", ProcessManage.MatchPicks)
+        pick := this._Choice(row, "选取方式", "PickMatch", ProcessManage.MatchPicks)
         pick.Name("ProcessPickRow")
-        this._Output(row, "ExistVar", "是否存在：", true, GetLang("存在：1，不存在：0。"))
+        this._Output(row, "ExistVar", "是否存在", true, GetLang("存在：1，不存在：0。"))
         this._ShowFor(row, [CurrentCommandChoiceIndex("进程信息", ProcessManage.Actions)])
         row := this._Pair(body)
-        this._Output(row, "PidVar", "PID：")
-        this._Output(row, "PathVar", "程序路径：", true)
+        this._Output(row, "PidVar", "PID")
+        this._Output(row, "PathVar", "程序路径", true)
         this._ShowFor(row, [CurrentCommandChoiceIndex("进程信息", ProcessManage.Actions)])
         for fields in ProcessManageGui.MetricRows {
             row := this._Pair(body)
@@ -120,7 +122,7 @@ class ProcessManageGui {
             this._ShowFor(row, [CurrentCommandChoiceIndex("进程信息", ProcessManage.Actions)])
         }
         row := this._Pair(body)
-        this._Output(row, "ResultArray", "结果数组：", false, GetLang("所有匹配的PID"))
+        this._Output(row, "ResultArray", "结果数组", false, GetLang("所有匹配的PID"))
         this._ShowFor(row, [CurrentCommandChoiceIndex("列出进程", ProcessManage.Actions)])
         CmdEditorForm.Footer(body)
 
@@ -178,7 +180,7 @@ class ProcessManageGui {
     }
 
     _TargetField(body) {
-        row := this._FieldRow(body, "目标：", true, GetLang("输入进程名、程序完整路径、PID 或正则，支持 {变量}。完整路径忽略大小写；正则匹配进程名。"))
+        row := this._FieldRow(body, "目标", true, GetLang("输入进程名、程序完整路径、PID 或正则，支持 {变量}。完整路径忽略大小写；正则匹配进程名。"))
             .Name("ProcessTargetRow")
         CmdEditorForm.Combo(row, "Target", true).Grid_Column(1)
         hint := row.Add("TextBlock").Name("TargetHint").Grid_Column(1)
@@ -200,7 +202,7 @@ class ProcessManageGui {
         trigger.Add("Setter").Property("Visibility").Value("Visible")
         trigger.Add("Setter").Property("Text").Value(GetLang("请输入程序完整路径"))
 
-        row := this._FieldRow(body, "窗口绑定：", true, GetLang("指定这条指令要操作的窗口。")).Name("ProcessWindowRow")
+        row := this._FieldRow(body, "窗口绑定", true, GetLang("指定这条指令要操作的窗口。")).Name("ProcessWindowRow")
         binding := row.Add("Grid").Grid_Column(1).Cols("*", 6, 28)
         CmdEditorForm.WindowBindingCombo(binding, "ProcessWindowBinding").MaxHeight(26)
         CmdEditorForm.IconButton(binding, "BtnEditProcessWindow", 0xE70F, "编辑").Grid_Column(2)
@@ -557,7 +559,7 @@ class ProcessManageGui {
             ProcessManage.ValidateTarget(data, target)
             if (data.Action == "结束进程") {
                 action := GetLang("结束进程")
-                if (RmtDialog.Choose(GetLang("目标：") " " target "`n" action, title,
+                if (RmtDialog.Choose(GetLang("目标") " " target "`n" action, title,
                     [GetLang("结束进程"), GetLang("取消")], owner) != 1)
                     return
             }
@@ -577,23 +579,23 @@ class ProcessManageGui {
         shown(value) => value == "" ? "—" : String(value)
         percent(value) => value == "" ? "—" : Format("{:.2f}%", value)
         fields := [
-            [GetLang("是否存在："), String(result.ExistVar), GetLang("（1存在，0不存在）")],
-            [GetLang("进程名："), shown(result.NameVar)],
-            [GetLang("PID："), shown(result.PidVar)],
-            [GetLang("程序路径："), shown(result.PathVar)],
-            [GetLang("状态："), shown(result.StatusVar), GetLang("正常、无响应、阻塞、加载、挂起")],
-            [[GetLang("启动时间："), shown(result.StartTimeVar)],
-                [GetLang("运行时长："), result.UptimeVar == "" ? "—" : ProcessInfo.FormatUptime(result.UptimeVar)]],
-            [[GetLang("CPU 占用："), percent(result.CpuVar)], [GetLang("GPU 占用："), percent(result.GpuVar)]]]
+            [GetLang("是否存在"), String(result.ExistVar), GetLang("（1存在，0不存在）")],
+            [GetLang("进程名"), shown(result.NameVar)],
+            [GetLang("PID"), shown(result.PidVar)],
+            [GetLang("程序路径"), shown(result.PathVar)],
+            [GetLang("状态"), shown(result.StatusVar), GetLang("正常、无响应、阻塞、加载、挂起")],
+            [[GetLang("启动时间"), shown(result.StartTimeVar)],
+                [GetLang("运行时长"), result.UptimeVar == "" ? "—" : ProcessInfo.FormatUptime(result.UptimeVar)]],
+            [[GetLang("CPU 占用"), percent(result.CpuVar)], [GetLang("GPU 占用"), percent(result.GpuVar)]]]
         if (result.ErrorVar != "")
-            fields.Push([GetLang("错误信息："), result.ErrorVar])
+            fields.Push([GetLang("错误信息"), result.ErrorVar])
         return fields
     }
 
     _PreviewMessage(action, result) {
         switch action {
             case "检测进程":
-                message := GetLang("结果变量：") " " result.ResultVar
+                message := GetLang("结果变量") " " result.ResultVar
             case "结束进程":
                 message := Format(GetLang("已提交 {} 个结束请求。"), result.EndedCount)
             case "进程信息":

@@ -312,6 +312,12 @@ class FeedbackDiagnostics {
                     err.RmtCommandContext.command .= "`n" snapshot.command
                 }
             }
+            ; 保留失败现场后清理半初始化窗口，恢复属主并释放各编辑器资源。
+            if (HasMethod(editor, "_CloseWindow")) {
+                try editor._CloseWindow()
+            } else if (HasMethod(editor, "Close")) {
+                try editor.Close()
+            }
             throw err
         }
     }

@@ -5,9 +5,9 @@ class CommandTimeoutFields {
         panel := parent.Add("Grid").Name("CommandTimeoutRow")
         panel.Rows("Auto", "Auto")
         panel.Cols("*", 16, "*")
-        time := this._Row(panel, "超时(ms)：", labelGroup, "", GetLang("本次操作最多等待的毫秒数。"), labelWidth)
-        status := this._Row(panel, "超时状态：", rightLabelGroup, "TimeoutStatusLabel", "", labelWidth).Grid_Column(2)
-        action := this._Row(panel, "超时处理：", labelGroup, "TimeoutActionLabel", "", labelWidth).Grid_Row(1)
+        time := this._Row(panel, "超时(ms)", labelGroup, "", GetLang("本次操作最多等待的毫秒数。"), labelWidth)
+        status := this._Row(panel, "超时状态", rightLabelGroup, "TimeoutStatusLabel", "", labelWidth).Grid_Column(2)
+        action := this._Row(panel, "超时处理", labelGroup, "TimeoutActionLabel", "", labelWidth).Grid_Row(1)
         times := ["5000"]
         if (allowUnlimited)
             times.Push("不限时")

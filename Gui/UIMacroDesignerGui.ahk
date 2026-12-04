@@ -508,7 +508,7 @@ class UIMacroDesignerGui {
     }
 
     _PropRow(parent, label, name, toolTip := "") {
-        caption := parent.Add("TextBlock").Name(name "Label").Text(label).FontSize("11").Margin("0,0,0,2")
+        caption := CmdEditorForm.Label(parent, label).Name(name "Label").FontSize("11").Margin("0,0,0,2")
             .Foreground("{DynamicResource TextSub}")
         if (toolTip != "")
             caption.ToolTip(toolTip)

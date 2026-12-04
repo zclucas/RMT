@@ -104,7 +104,7 @@ class ToolRecordSettingGui {
 
         rowBg2 := bgInner.Add("Grid").Margin("0,8,0,0")
         rowBg2.Cols("Auto", "*", "Auto")
-        rowBg2.Add("TextBlock").Grid_Column(0).Name("BgWinTipCon").Text(GetLang("绑定窗口："))
+        CmdEditorForm.Label(rowBg2, "绑定窗口").Grid_Column(0).Name("BgWinTipCon")
             .Foreground(labelFg).FontSize(labelFs).VerticalAlignment("Center")
         CmdEditorForm.WindowBindingCombo(rowBg2, "BackgroundWinCon").Grid_Column(1).Height(26).MinHeight(26).Margin("4,0,0,0").FontSize(11)
         rowBg2.Add("Button").Grid_Column(2).Name("BtnEditBgWin").Content(GetLang("编辑")).Height(26).MinHeight(26)
@@ -126,7 +126,7 @@ class ToolRecordSettingGui {
         rowMouse1 := mouseInner.Add("StackPanel").Orientation("Horizontal").Margin("0,2,0,0")
         rowMouse1.Add("CheckBox").Name("MouseTogCon").Content(GetLang("录制开关"))
             .Foreground(labelFg).FontSize(labelFs).Width(110).VerticalAlignment("Center")
-        rowMouse1.Add("TextBlock").Name("TrailSpeedTipCon").Text(GetLang("速度(0~100)："))
+        CmdEditorForm.Label(rowMouse1, "速度(0~100)").Name("TrailSpeedTipCon")
             .Foreground(labelFg).FontSize(labelFs).VerticalAlignment("Center").Margin("120,0,0,0")
         rowMouse1.Add("TextBox").Name("MouseTrailSpeedCon")
             .Width(60).Height(24).MinHeight(24).VerticalContentAlignment("Center").Padding("4,0")
@@ -136,7 +136,7 @@ class ToolRecordSettingGui {
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
 
         rowMouse2 := mouseInner.Add("StackPanel").Orientation("Horizontal").Margin("0,10,0,0")
-        rowMouse2.Add("TextBlock").Text(GetLang("鼠标轨迹") "：")
+        CmdEditorForm.Label(rowMouse2, "鼠标轨迹")
             .Foreground(labelFg).FontSize(labelFs).VerticalAlignment("Center")
         trailCombo := rowMouse2.Add("ComboBox").Name("MouseTrailModeCon").Width(140).Height(26).MinHeight(26).Margin("6,0,0,0")
         for modeName in ToolRecordSettingGui.TrailModes
@@ -150,7 +150,7 @@ class ToolRecordSettingGui {
         rowJoy := joyInner.Add("StackPanel").Orientation("Horizontal").Margin("0,2,0,0")
         rowJoy.Add("CheckBox").Name("JoyTogCon").Content(GetLang("录制开关"))
             .Foreground(labelFg).FontSize(labelFs).Width(110).VerticalAlignment("Center")
-        rowJoy.Add("TextBlock").Name("JoyIntervalTipCon").Text(GetLang("检测间隔(ms)："))
+        CmdEditorForm.Label(rowJoy, "检测间隔(ms)").Name("JoyIntervalTipCon")
             .Foreground(labelFg).FontSize(labelFs).VerticalAlignment("Center").Margin("120,0,0,0")
         rowJoy.Add("TextBox").Name("JoyIntervalCon")
             .Width(60).Height(24).MinHeight(24).VerticalContentAlignment("Center").Padding("4,0")
@@ -176,7 +176,7 @@ class ToolRecordSettingGui {
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", "")
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' title '" ShowInTaskbar="False" Width="480" Height="500"')
+        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' title '" ShowInTaskbar="False" Width="528" Height="500"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'CornerRadius="{DynamicResource WindowRadius}"', 'CornerRadius="{DynamicResource PanelRadius}"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '<CornerRadius x:Key="PanelRadius">8</CornerRadius>')

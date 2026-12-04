@@ -11,9 +11,9 @@ class WaitGui {
     static ProcessTargetTypes := ["进程名", "PID"]
     static ConfirmModes := ["继续", "继续&终止&暂停"]
     static ConfirmOptions := [
-        ["PauseType", "交互时:", ["暂停当前宏", "暂停所有宏"]],
-        ["TerminateType", "终止时:", ["终止当前宏", "终止所有宏"]],
-        ["PauseBtnType", "暂停时:", ["暂停当前宏", "暂停所有宏"]]
+        ["PauseType", "交互时", ["暂停当前宏", "暂停所有宏"]],
+        ["TerminateType", "终止时", ["终止当前宏", "终止所有宏"]],
+        ["PauseBtnType", "暂停时", ["暂停当前宏", "暂停所有宏"]]
     ]
 
     __new() {
@@ -74,16 +74,16 @@ class WaitGui {
         ; === 内容 ===
         body := main.Add("StackPanel").Grid_Row(1).Margin("16,8,16,12").Grid_IsSharedSizeScope("True")
 
-        remark := CmdEditorForm.Row(body, "备注：")
+        remark := CmdEditorForm.Row(body, "备注")
         CmdEditorForm.TextBox(remark, "RemarkCon").Grid_Column(1)
 
         types := body.Add("Grid")
         types.Cols("*", 16, "*")
-        typeRow := CmdEditorForm.Row(types, "等待对象：")
+        typeRow := CmdEditorForm.Row(types, "等待对象")
         this._Choice(typeRow, "WaitTypeCon", WaitGroupNames()).Grid_Column(1)
-        conditionRow := CmdEditorForm.Row(types, "条件：", "WaitConditionRow", "CommandRightLabel", "Center", "WaitConditionLabel").Grid_Column(2)
+        conditionRow := CmdEditorForm.Row(types, "条件", "WaitConditionRow", "CommandRightLabel", "Center", "WaitConditionLabel").Grid_Column(2)
         CmdEditorForm.Combo(conditionRow, "WaitConditionCon").Grid_Column(1)
-        logicRow := CmdEditorForm.Row(types, "条件关系：", "VarLogicRow", "CommandRightLabel", , , GetLang("选择全部条件成立，或任一条件成立。"))
+        logicRow := CmdEditorForm.Row(types, "条件关系", "VarLogicRow", "CommandRightLabel", , , GetLang("选择全部条件成立，或任一条件成立。"))
             .Grid_Column(2).Visibility("Collapsed")
         this._Choice(logicRow, "VarLogicCon", CmdEnumLogicNames()).Grid_Column(1)
 
@@ -93,16 +93,16 @@ class WaitGui {
 
         ; 按键面板
         kp := pStack.Add("StackPanel").Name("KeyPanel").Visibility("Collapsed")
-        keyRow := CmdEditorForm.Row(kp, "按键：").Add("Grid").Grid_Column(1)
+        keyRow := CmdEditorForm.Row(kp, "按键").Add("Grid").Grid_Column(1)
         keyRow.Cols("*", 6, "Auto", 6, "Auto")
         CmdEditorForm.TextBox(keyRow, "KeyCon")
         CmdEditorForm.IconButton(keyRow, "BtnPickKey", 0xE92E, "键盘按键选择").Grid_Column(2).FontSize(18)
         CmdEditorForm.IconButton(keyRow, "BtnPickJoy", 0xE7FC, "手柄按键选择").Grid_Column(4).FontSize(18)
         keyOptions := kp.Add("Grid")
         keyOptions.Cols("*", 16, "*")
-        mode := CmdEditorForm.Row(keyOptions, "检测模式:")
+        mode := CmdEditorForm.Row(keyOptions, "检测模式")
         this._Choice(mode, "KeyCheckTypeCon", []).Grid_Column(1)
-        state := CmdEditorForm.Row(keyOptions, "检测类型:", "", "CommandRightLabel", , , GetLang("物理状态看实际按键，逻辑状态看系统收到的输入。")).Grid_Column(2)
+        state := CmdEditorForm.Row(keyOptions, "检测类型", "", "CommandRightLabel", , , GetLang("物理状态看实际按键，逻辑状态看系统收到的输入。")).Grid_Column(2)
         this._Choice(state, "KeyStateTypeCon", CmdEnumStateNames()).Grid_Column(1)
 
         ; 范围面板：起始X/Y、终止X/Y
@@ -120,8 +120,8 @@ class WaitGui {
         preview.InjectResources(ScreenAreaPreview.ButtonStyle())
         labels := preview.Add("Grid").IsHitTestVisible("False")
         labels.Rows("*", "*")
-        labels.Add("TextBlock").Text(GetLang("起始坐标：")).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}")
-        labels.Add("TextBlock").Grid_Row(1).Text(GetLang("终止坐标：")).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}")
+        CmdEditorForm.Label(labels, "起始坐标").VerticalAlignment("Center").Foreground("{DynamicResource TextMain}")
+        CmdEditorForm.Label(labels, "终止坐标").Grid_Row(1).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}")
         for i, endpoint in ["Start", "End"] {
             for j, axis in ["X", "Y"] {
                 rp.Add("ComboBox").Grid_Row(i - 1).Grid_Column(2 * j - 1).Name(endpoint "Pos" axis)
@@ -132,21 +132,21 @@ class WaitGui {
 
         ; 进程面板
         proc := pStack.Add("StackPanel").Name("ProcPanel").Visibility("Collapsed")
-        pp := CmdEditorForm.Row(proc, "匹配方式：").Add("Grid").Grid_Column(1)
+        pp := CmdEditorForm.Row(proc, "匹配方式").Add("Grid").Grid_Column(1)
         pp.Cols("*", 16, "1.6*")
         this._Choice(pp, "ProcTargetTypeCon", WaitGui.ProcessTargetTypes)
         CmdEditorForm.Combo(pp, "ProcCon", true).Grid_Column(2)
         CmdEditorForm.Combo(pp, "ProcPidCon", true).Grid_Column(2).Visibility("Collapsed")
 
         ; 窗口面板
-        wp := CmdEditorForm.Row(pStack, "窗口绑定：", "WinPanel").Visibility("Collapsed")
+        wp := CmdEditorForm.Row(pStack, "窗口绑定", "WinPanel").Visibility("Collapsed")
         winInput := wp.Add("Grid").Grid_Column(1)
         winInput.Cols("*", 6, "Auto")
         CmdEditorForm.WindowBindingCombo(winInput, "WinInfoCon")
         CmdEditorForm.TextButton(winInput, "BtnWinEdit", "编辑").Grid_Column(2)
 
         ; 文件面板
-        fp := CmdEditorForm.Row(pStack, "文件路径：", "FilePanel").Visibility("Collapsed")
+        fp := CmdEditorForm.Row(pStack, "文件路径", "FilePanel").Visibility("Collapsed")
         fileInput := fp.Add("Grid").Grid_Column(1)
         fileInput.Cols("*", 6, "Auto")
         fileField := fileInput.Add("Grid")
@@ -161,21 +161,21 @@ class WaitGui {
         tp := pStack.Add("StackPanel").Name("TimePanel").Visibility("Collapsed")
         tr := tp.Add("Grid")
         tr.Cols("*", 16, "*")
-        timeMode := CmdEditorForm.Row(tr, "时间格式：", "", "CommandLabel", "Center", "TimeModeLabel")
+        timeMode := CmdEditorForm.Row(tr, "时间格式", "", "CommandLabel", "Center", "TimeModeLabel")
         this._Choice(timeMode, "TimeKindCon", []).Grid_Column(1)
-        targetRow := CmdEditorForm.Row(tr, "目标：", "TimeTargetFields", "CommandRightLabel", "Center", "TimeValueLabel").Grid_Column(2)
+        targetRow := CmdEditorForm.Row(tr, "目标", "TimeTargetFields", "CommandRightLabel", "Center", "TimeValueLabel").Grid_Column(2)
         CmdEditorForm.Combo(targetRow, "TimeValueCon", true).Grid_Column(1)
         tr.Add("CheckBox").Grid_Column(2).Name("TimeWaitOutsideCon")
             .Content(GetLang("在区间外继续")).VerticalAlignment("Center").Visibility("Collapsed")
         rangeRow := tp.Add("Grid").Name("TimeRangeFields")
         rangeRow.Cols("*", 16, "*")
-        startRow := CmdEditorForm.Row(rangeRow, "开始：", "", "CommandLabel", "Center", "TimeStartLabel")
+        startRow := CmdEditorForm.Row(rangeRow, "开始", "", "CommandLabel", "Center", "TimeStartLabel")
         CmdEditorForm.Combo(startRow, "TimeStartCon", true).Grid_Column(1)
-        endRow := CmdEditorForm.Row(rangeRow, "结束：", "", "CommandRightLabel", "Center", "TimeEndLabel").Grid_Column(2)
+        endRow := CmdEditorForm.Row(rangeRow, "结束", "", "CommandRightLabel", "Center", "TimeEndLabel").Grid_Column(2)
         CmdEditorForm.Combo(endRow, "TimeEndCon", true).Grid_Column(1)
 
         confirm := pStack.Add("StackPanel").Name("ConfirmPanel").Visibility("Collapsed")
-        promptRow := CmdEditorForm.Row(confirm, "提示：")
+        promptRow := CmdEditorForm.Row(confirm, "提示")
         promptField := promptRow.Add("Grid").Grid_Column(1)
         CmdEditorForm.TextBox(promptField, "ConfirmPrompt").Style("{StaticResource RmtSingleLineTextBox}")
         this._Placeholder(promptField, "ConfirmPrompt", "请输入交互提示")
@@ -229,8 +229,10 @@ class WaitGui {
     }
 
     _ShowWindow() {
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))
-            this._closed := true
+        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
+            this._CloseWindow()
+            return
+        }
     }
 
     OnWindowLoad(id, *) {
@@ -891,13 +893,13 @@ class WaitGui {
         random := kind == "毫秒-随机"
         pair := range || random
         this._RefreshTimeTarget(range, kind)
-        label := kind == "毫秒" ? "时长(ms)：" : (kind == "时刻" || kind == "时间戳" ? "目标时间：" : "时长：")
+        label := kind == "毫秒" ? "时长(ms)" : (kind == "时刻" || kind == "时间戳" ? "目标时间" : "时长")
         help := CmdEditorForm.TimeValueTip(kind)
         for name in ["TimeValueLabel", "TimeStartLabel", "TimeEndLabel"]
             this.ui.Update(name, "ToolTip", help)
         this.ui.Update("TimeValueLabel", "Text", GetLang(label))
-        this.ui.Update("TimeStartLabel", "Text", GetLang(random ? "最短：" : "开始："))
-        this.ui.Update("TimeEndLabel", "Text", GetLang(random ? "最长：" : "结束："))
+        this.ui.Update("TimeStartLabel", "Text", GetLang(random ? "最短" : "开始"))
+        this.ui.Update("TimeEndLabel", "Text", GetLang(random ? "最长" : "结束"))
         this.ui.Update("TimeTargetFields", "Visibility", pair ? "Collapsed" : "Visible")
         this.ui.Update("TimeRangeFields", "Visibility", pair ? "Visible" : "Collapsed")
         this.ui.Update("TimeWaitOutsideCon", "Visibility", range ? "Visible" : "Collapsed")

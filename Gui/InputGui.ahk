@@ -34,8 +34,10 @@ class InputGui {
             this._flushBatch()
         }
         this.RefreshConVisable()
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))
-            this._closed := true
+        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
+            this._CloseWindow()
+            return
+        }
     }
 
     Hwnd() {
@@ -75,28 +77,28 @@ class InputGui {
         body.Rows("36", "36", "36", "36", "36", "36", "56")
         body.Cols(CmdEditorForm.PairColumns()*)
 
-        body.Add("TextBlock").Grid_Row(0).Grid_Column(0).Text(GetLang("备注：")).VerticalAlignment("Center")
+        CmdEditorForm.Label(body, "备注").Grid_Row(0).Grid_Column(0).VerticalAlignment("Center")
         body.Add("TextBox").Grid_Row(0).Grid_Column(1).Name("RemarkCon").Height(26).MinHeight(26).MaxHeight(26).VerticalAlignment("Center")
             .VerticalContentAlignment("Center").Padding("2,0")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
         cancelRow := body.Add("Grid").Grid_Row(0).Grid_Column(3).Grid_ColumnSpan(2).Name("CancelRow").Visibility("Collapsed")
         cancelRow.Cols(CmdEditorForm.LabelWidth(), "*")
-        cancelRow.Add("TextBlock").Grid_Column(0).Text(GetLang("取消时:")).VerticalAlignment("Center")
+        CmdEditorForm.Label(cancelRow, "取消时").Grid_Column(0).VerticalAlignment("Center")
         ct := cancelRow.Add("ComboBox").Grid_Column(1).Name("CancelTypeCombo").Height(26).MinHeight(26).VerticalAlignment("Center")
         for t in GetLangArr(["终止当前宏", "终止所有宏"])
             ct.Add("ComboBoxItem").Content(t)
 
-        body.Add("TextBlock").Grid_Row(1).Grid_Column(0).Text(GetLang("输入类型:")).VerticalAlignment("Center")
+        CmdEditorForm.Label(body, "输入类型").Grid_Row(1).Grid_Column(0).VerticalAlignment("Center")
         tc := body.Add("ComboBox").Grid_Row(1).Grid_Column(1).Name("TypeCombo").Height(26).MinHeight(26).VerticalAlignment("Center")
         for t in GetLangArr(InputTypeKeys())
             tc.Add("ComboBoxItem").Content(t)
-        body.Add("TextBlock").Grid_Row(1).Grid_Column(3).Text(GetLang("交互时:")).VerticalAlignment("Center")
+        CmdEditorForm.Label(body, "交互时").Grid_Row(1).Grid_Column(3).VerticalAlignment("Center")
         pt := body.Add("ComboBox").Grid_Row(1).Grid_Column(4).Name("PauseTypeCombo").Height(26).MinHeight(26).VerticalAlignment("Center")
         for t in GetLangArr(["暂停当前宏", "暂停所有宏"])
             pt.Add("ComboBoxItem").Content(t)
 
-        body.Add("TextBlock").Grid_Row(2).Grid_Column(0).Text(GetLang("提示：")).VerticalAlignment("Center")
+        CmdEditorForm.Label(body, "提示").Grid_Row(2).Grid_Column(0).VerticalAlignment("Center")
         body.Add("TextBox").Grid_Row(2).Grid_Column(1).Grid_ColumnSpan(4).Name("PromptCon").Height(26).MinHeight(26).MaxHeight(26).VerticalAlignment("Center")
             .VerticalContentAlignment("Center").Padding("2,0")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
@@ -104,7 +106,7 @@ class InputGui {
 
         optRow := body.Add("Grid").Grid_Row(3).Grid_ColumnSpan(5).Name("OptionsRow")
         optRow.Cols(CmdEditorForm.LabelWidth(), "*")
-        optRow.Add("TextBlock").Grid_Column(0).Text(GetLang("选项：")).ToolTip(GetLang("逗号分隔选项")).VerticalAlignment("Center")
+        CmdEditorForm.Label(optRow, "选项").Grid_Column(0).ToolTip(GetLang("逗号分隔选项")).VerticalAlignment("Center")
         optRow.Add("TextBox").Grid_Column(1).Name("OptionsCon").Height(26).MinHeight(26).MaxHeight(26).VerticalAlignment("Center")
             .VerticalContentAlignment("Center").Padding("2,0")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
@@ -114,22 +116,22 @@ class InputGui {
         defRow.Cols(CmdEditorForm.PairColumns()*)
         resultRow := defRow.Add("Grid").Grid_Column(0).Grid_ColumnSpan(2).Name("ResultRow")
         resultRow.Cols(CmdEditorForm.LabelWidth(), "*")
-        resultRow.Add("TextBlock").Grid_Column(0).Text(GetLang("结果变量：")).VerticalAlignment("Center")
+        CmdEditorForm.Label(resultRow, "结果变量").Grid_Column(0).VerticalAlignment("Center")
         resultRow.Add("ComboBox").Grid_Column(1).Name("SaveNameCombo").Height(26).MinHeight(26).IsEditable("True").VerticalAlignment("Center")
-        defRow.Add("TextBlock").Grid_Column(3).Name("DefaultLabel").Text(GetLang("默认值：")).VerticalAlignment("Center")
+        CmdEditorForm.Label(defRow, "默认值").Grid_Column(3).Name("DefaultLabel").VerticalAlignment("Center")
         defRow.Add("TextBox").Grid_Column(4).Name("DefaultCon").Height(26).MinHeight(26).MaxHeight(26).VerticalAlignment("Center")
             .VerticalContentAlignment("Center").Padding("2,0")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
 
-        body.Add("TextBlock").Grid_Row(5).Grid_Column(0).Text(GetLang("超时(ms)：")).ToolTip(GetLang("本次操作最多等待的毫秒数。")).VerticalAlignment("Center")
+        CmdEditorForm.Label(body, "超时(ms)").Grid_Row(5).Grid_Column(0).ToolTip(GetLang("本次操作最多等待的毫秒数。")).VerticalAlignment("Center")
         timeoutCombo := body.Add("ComboBox").Grid_Row(5).Grid_Column(1).Name("TimeoutCon").Height(26).MinHeight(26).VerticalAlignment("Center")
             .IsEditable("True").IsTextSearchEnabled("False").Tag("AllowPassive")
         timeoutCombo.Add("ComboBoxItem").Content(GetLang("不限时"))
         timeoutCombo.Add("ComboBoxItem").Content("10000")
         timeoutActionRow := body.Add("Grid").Grid_Row(5).Grid_Column(3).Grid_ColumnSpan(2).Name("TimeoutActionRow").Visibility("Collapsed")
         timeoutActionRow.Cols(CmdEditorForm.LabelWidth(), "*")
-        timeoutActionRow.Add("TextBlock").Grid_Column(0).Text(GetLang("超时后:")).VerticalAlignment("Center")
+        CmdEditorForm.Label(timeoutActionRow, "超时后").Grid_Column(0).VerticalAlignment("Center")
         ta := timeoutActionRow.Add("ComboBox").Grid_Column(1).Name("TimeoutActionCombo").Height(26).MinHeight(26).VerticalAlignment("Center")
         for t in GetLangArr(["无", "用默认值", "保持原值", "终止当前宏", "终止所有宏"])
             ta.Add("ComboBoxItem").Content(t)

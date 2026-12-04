@@ -48,8 +48,10 @@ class HttpRequestGui {
         finally {
             this._flushBatch()
         }
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))
-            this._closed := true
+        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
+            this._CloseWindow()
+            return
+        }
     }
 
     OnCancelClick(state, ctrl, event) {
@@ -105,27 +107,27 @@ class HttpRequestGui {
         XAMLHost.AddCmdTitleBar(main, title, height)
         body := main.Add("StackPanel").Grid_Row(1).Margin("16,10").Grid_IsSharedSizeScope("True")
         request := body.Add("Grid").Cols("*", 16, "*")
-        method := this._Row(request, "类型：").Add("Grid").Grid_Column(1).Cols("*", "Auto")
+        method := this._Row(request, "请求操作").Add("Grid").Grid_Column(1).Cols("*", "Auto")
         this._Choice(method, "Method", HttpRequestGui.Methods)
         method.Add("Button").Grid_Column(1).Name("BtnMethodHelp").Content("?").ToolTip(GetLang("请求类型说明"))
             .Width(28).Height(28).MinHeight(28).Margin("6,0,0,0").Padding("0").Cursor("Hand")
-        remark := this._Row(request, "备注：").Grid_Column(2)
+        remark := this._Row(request, "备注").Grid_Column(2)
         this._TextBox(remark, "Remark").Grid_Column(1)
-        this._Field(body, "URL：", "Url", false)
-        this._Field(body, "Header：", "Headers", true, 78)
+        this._Field(body, "URL", "Url", false)
+        this._Field(body, "Header", "Headers", true, 78)
         payload := body.Add("StackPanel").Name("BodySettings")
         style := payload.Add("StackPanel.Style").Add("Style").TargetType("StackPanel")
         style.Add("Style.Triggers").Add("DataTrigger").Binding("{Binding SelectedIndex, ElementName=Method}").Value("0")
             .Add("Setter").Property("Visibility").Value("Collapsed")
-        this._Choice(this._Row(payload, "Body 类型："), "BodyType", HttpRequestGui.BodyTypes).Grid_Column(1)
-        this._Field(payload, "Body：", "Body", true, 110)
+        this._Choice(this._Row(payload, "Body 类型"), "BodyType", HttpRequestGui.BodyTypes).Grid_Column(1)
+        this._Field(payload, "Body", "Body", true, 110)
 
         options := body.Add("Grid")
         options.Rows("Auto", "Auto")
         options.Cols("*", 16, "*")
-        this._Option(options, 0, 0, "状态码变量：", "StatusVar", "保存 HTTP 状态码，未收到响应时为 0。")
-        this._Option(options, 0, 2, "响应体变量：", "ResponseVar", "保存服务器返回的响应体，包括 HTTP 错误响应的正文。")
-        this._Option(options, 1, 0, "错误体变量：", "ErrorVar", "保存 HTTP 错误状态或请求失败信息，无错误时为空。")
+        this._Option(options, 0, 0, "状态码变量", "StatusVar", "保存 HTTP 状态码，未收到响应时为 0。")
+        this._Option(options, 0, 2, "响应体变量", "ResponseVar", "保存服务器返回的响应体，包括 HTTP 错误响应的正文。")
+        this._Option(options, 1, 0, "错误体变量", "ErrorVar", "保存 HTTP 错误状态或请求失败信息，无错误时为空。")
         CommandTimeoutFields.Add(body, false, "HttpRequestLabel", "HttpRequestLabel", CmdEditorForm.LabelWidth())
         buttons := body.Add("StackPanel").Orientation("Horizontal").HorizontalAlignment("Center").Margin("0,8,0,0")
         AddCmdOkBtn(buttons)
@@ -144,7 +146,7 @@ class HttpRequestGui {
     }
 
     _Row(body, label, tip := "") {
-        if (label == "Header：")
+        if (label == "Header")
             tip := GetLang("Header 每行 名称: 值；")
         return CmdEditorForm.Row(body, label, , "HttpRequestLabel", , , tip).Margin("0,3")
     }

@@ -64,7 +64,7 @@ class MenuMacroSettingGui {
         this.closed := false
         title := "Icon-扇区" this.CurrentIndex " "
         titleHeight := "30"
-        winW := 420
+        winW := 444
         winH := 200
         this._editBtnStyle := '<Style TargetType="Button"><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource EditHoverBg}"/><Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource EditHoverStroke}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
 
@@ -80,7 +80,7 @@ class MenuMacroSettingGui {
             .Margin("0").SetProp("Stretch", "Uniform")
 
         content := body.Add("StackPanel").Margin("18,44,18,14")
-        content.Add("TextBlock").Text(GetLang("图标文件：")).Foreground("{DynamicResource TextMain}").FontSize(13).Margin("0,0,0,8")
+        CmdEditorForm.Label(content, "图标文件").Foreground("{DynamicResource TextMain}").FontSize(13).Margin("0,0,0,8")
 
         pathRow := content.Add("Grid").Margin("0,0,0,18").Height(28)
         pathRow.Cols("*", "Auto")

@@ -119,7 +119,7 @@ class FeedbackGui {
         this._AddBtn(kindRow, "KindBug", GetLang("Bug 反馈"), 92).Margin("0,0,6,0")
         this._AddBtn(kindRow, "KindIdea", GetLang("功能建议"), 92)
 
-        root.Add("TextBlock").Name("TitleInputLabel").Grid_Row(1).Text(GetLang("标题")).ToolTip(GetLang("一句话说清问题，至少 4 个字；不要和已有帖子重名"))
+        CmdEditorForm.Label(root, "标题").Name("TitleInputLabel").Grid_Row(1).ToolTip(GetLang("一句话说清问题，至少 4 个字；不要和已有帖子重名"))
             .Foreground("{DynamicResource TextSub}").FontSize(12).Margin("2,0,0,5")
         root.Add("TextBox").Name("TitleInput").Grid_Row(2).Height(28).Margin("0,0,0,12")
             .Foreground("{DynamicResource TextMain}").Background("{DynamicResource InputBg}")
@@ -128,7 +128,7 @@ class FeedbackGui {
 
         descriptionRow := root.Add("Grid").Grid_Row(3).Margin("2,0,0,5")
         descriptionRow.Cols("Auto", "*")
-        descriptionRow.Add("TextBlock").Grid_Column(0).Text(GetLang("描述"))
+        CmdEditorForm.Label(descriptionRow, "描述").Grid_Column(0)
             .Foreground("{DynamicResource TextSub}").FontSize(12).VerticalAlignment("Center")
         descriptionRow.Add("TextBlock").Grid_Column(1).Text(GetLang("支持 Markdown，Ctrl+V 添加图片附件"))
             .Foreground("{DynamicResource TextSub}").FontSize(11).VerticalAlignment("Center")
@@ -140,7 +140,7 @@ class FeedbackGui {
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
 
         bugPanel := root.Add("StackPanel").Name("BugPanel").Grid_Row(5).Margin("0,10,0,0")
-        bugPanel.Add("TextBlock").Text(GetLang("报错信息"))
+        CmdEditorForm.Label(bugPanel, "报错信息")
             .Foreground("{DynamicResource TextSub}").FontSize(12).Margin("2,0,0,5")
         bugPanel.Add("TextBox").Name("ErrorInput").Height(76)
             .TextWrapping("Wrap").AcceptsReturn("True").VerticalScrollBarVisibility("Auto")
@@ -190,7 +190,7 @@ class FeedbackGui {
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", "")
         ; 固定高度：引擎按 SizeToContent 算高会少一截，底部按钮会被裁掉
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' EscapeXamlXml(title "  " this._EnvPreview()) '" ShowInTaskbar="True"' posAttr ' Width="610" Height="700"')
+        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' EscapeXamlXml(title "  " this._EnvPreview()) '" ShowInTaskbar="True"' posAttr ' Width="634" Height="700"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'CornerRadius="{DynamicResource WindowRadius}"', 'CornerRadius="{DynamicResource PanelRadius}"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '<CornerRadius x:Key="PanelRadius">8</CornerRadius>')
@@ -754,7 +754,7 @@ class FeedbackGui {
         }
         try GetDiscourse().BeginUserAuth(GetShareServerUrl())
         catch as e {
-            this._SetStatus(GetLang("无法开始授权：") e.Message, "err")
+            this._SetStatus(GetLang("无法开始授权") e.Message, "err")
             return
         }
         this._SetStatus(GetLang("已打开浏览器，请登录论坛并点「授权」…（再点「登录论坛」可取消）"))

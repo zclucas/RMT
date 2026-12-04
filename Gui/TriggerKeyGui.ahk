@@ -482,7 +482,7 @@ class TriggerKeyGui {
         detectRow := keyInner.Add("StackPanel").Grid_Row(0).Orientation("Horizontal")
             .HorizontalAlignment("Center").VerticalAlignment("Top").Margin("-20,2,0,0").Panel_ZIndex(2)
         detectRow.Visibility(isJoy ? "Collapsed" : "Visible")
-        detectRow.Add("TextBlock").Text(GetLang("键盘触发键检测：")).VerticalAlignment("Center")
+        CmdEditorForm.Label(detectRow, "按键检测").VerticalAlignment("Center")
         detectRow.Add("TextBox").Name("HotkeyCon").Width(180).Height(26).MinHeight(26).Margin("4,0,0,0")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1").VerticalContentAlignment("Center").Padding("4,0")
@@ -510,7 +510,7 @@ class TriggerKeyGui {
             unorderedCon.Visibility("Collapsed")
 
         r1 := opt.Add("StackPanel").Grid_Row(1).Orientation("Horizontal").HorizontalAlignment(isJoy ? "Center" : "Left").Margin(isJoy ? "0" : "100,0,0,0")
-        r1.Add("TextBlock").Name("HoldTimeLabelCon").Text(GetLang("长按时间/双击时间：")).ToolTip(GetLang("此设置只在触发模式是【长按】/【双击】时有效")).VerticalAlignment("Center")
+        CmdEditorForm.Label(r1, "触发时长").Name("HoldTimeLabelCon").ToolTip(GetLang("此设置只在触发模式是【长按】/【双击】时有效")).VerticalAlignment("Center")
         r1.Add("TextBox").Name("HoldTimeCon").Width(100).Height(24).MinHeight(24)
             .VerticalContentAlignment("Center").Padding("4,0").TextAlignment("Center").FontSize(11).Margin("4,0,0,0")
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")

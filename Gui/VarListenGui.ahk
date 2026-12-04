@@ -119,7 +119,7 @@ class VarListenGui {
         main.Add("Border").Grid_Row(1).Background("{DynamicResource BgColor}")
 
         ; 标题栏
-        chrome := XAMLHost.AddTitleBarChrome(main, title)
+        chrome := XAMLHost.AddTitleBarChrome(main, title, , "monitor:variable")
         collapse := chrome.Btns.Add("Button").Name("BtnCollapseVarMonitor")
             .Style("{StaticResource TitleBarChromeButton}").WindowChrome_IsHitTestVisibleInChrome("True")
             .Width(46).Height(titleHeight).MinHeight(titleHeight).Padding(0)

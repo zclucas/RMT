@@ -44,7 +44,7 @@ class CustomMsgBoxGui {
         main.Rows(titleHeight, "*")
 
         ; === 标题栏 ===
-        chrome := XAMLHost.AddTitleBar(main, title, titleHeight)
+        chrome := XAMLHost.AddTitleBar(main, title, titleHeight, , , "Images\Soft\Output.png")
 
         ; === 内容 ===
         body := main.Add("Grid").Grid_Row(1).Margin("10,12")

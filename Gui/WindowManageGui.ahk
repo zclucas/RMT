@@ -59,8 +59,10 @@ class WindowManageGui {
         } finally {
             this._flushBatch()
         }
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))
-            this._closed := true
+        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
+            this._CloseWindow()
+            return
+        }
         this.ToggleFunc(true)
     }
 
@@ -104,18 +106,18 @@ class WindowManageGui {
         pairCols := [labelWidth, "*", 8, "*"]
         body.Cols(fieldCols*)
 
-        body.Add("TextBlock").Grid_Row(compactLayout ? 0 : 2).Grid_Column(0).Text(GetLang(compactLayout ? "类型：" : "操作类别：")).VerticalAlignment("Center")
+        CmdEditorForm.Label(body, compactLayout ? "类型" : "操作类别").Grid_Row(compactLayout ? 0 : 2).Grid_Column(0).VerticalAlignment("Center")
         act := body.Add("ComboBox").Grid_Row(compactLayout ? 0 : 2).Grid_Column(1).Name("ActionTypeCon").Height(26).MinHeight(26).VerticalAlignment("Center")
         for t in this.ActionTypeArr
             act.Add("ComboBoxItem").Content(t)
 
-        body.Add("TextBlock").Grid_Row(0).Grid_Column(compactLayout ? 3 : 0).Text(GetLang("备注：")).VerticalAlignment("Center")
+        CmdEditorForm.Label(body, "备注").Grid_Row(0).Grid_Column(compactLayout ? 3 : 0).VerticalAlignment("Center")
         body.Add("TextBox").Grid_Row(0).Grid_Column(compactLayout ? 4 : 1).Grid_ColumnSpan(compactLayout ? 1 : 4).Name("RemarkCon").Height(26).MinHeight(26).MaxHeight(26).VerticalAlignment("Center")
             .VerticalContentAlignment("Center").Padding("2,0")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
 
-        body.Add("TextBlock").Grid_Row(1).Grid_Column(0).Text(GetLang("窗口绑定：")).ToolTip(GetLang("指定这条指令要操作的窗口。")).VerticalAlignment("Center")
+        CmdEditorForm.Label(body, "窗口绑定").Grid_Row(1).Grid_Column(0).ToolTip(GetLang("指定这条指令要操作的窗口。")).VerticalAlignment("Center")
         wiRow := body.Add("Grid").Grid_Row(1).Grid_Column(1).Grid_ColumnSpan(compactLayout ? 1 : 4)
         wiRow.Cols("*", "6", "28")
         CmdEditorForm.WindowBindingCombo(wiRow, "SearchValueCon").MaxHeight(26)
@@ -124,32 +126,32 @@ class WindowManageGui {
             .Height(26).MinHeight(26).Padding("0").Cursor("Hand").VerticalAlignment("Center")
 
         if (compactLayout) {
-            body.Add("TextBlock").Grid_Row(1).Grid_Column(3).Text(GetLang("匹配方式：")).VerticalAlignment("Center")
+            CmdEditorForm.Label(body, "匹配方式").Grid_Row(1).Grid_Column(3).VerticalAlignment("Center")
             body.Add("ComboBox").Grid_Row(1).Grid_Column(4).Name("MatchModeCon").Height(26).MinHeight(26).VerticalAlignment("Center")
         }
 
         modeRow := body.Add("Grid").Grid_Row(2).Grid_Column(isAdjust ? 0 : 3).Grid_ColumnSpan(2).Name("WindowModeRow").Height(36).Visibility("Collapsed")
         modeRow.Cols(labelWidth, "*")
-        modeRow.Add("TextBlock").Grid_Column(0).Text(GetLang("模式：")).VerticalAlignment("Center")
+        CmdEditorForm.Label(modeRow, "模式").Grid_Column(0).VerticalAlignment("Center")
         modeRow.Add("ComboBox").Grid_Column(1).Name("WindowModeCon").Height(26).MinHeight(26).VerticalAlignment("Center")
 
         ; 按操作类别显示参数
         extra := body.Add("StackPanel").Grid_Row(3).Grid_ColumnSpan(5)
         transRow := extra.Add("Grid").Name("TransparencyRelateRow").Height(36).Visibility("Collapsed")
         transRow.Cols(fieldCols*)
-        transRow.Add("TextBlock").Grid_Column(0).Text(GetLang("透明度：")).ToolTip(GetLang("0 为完全透明，100 为完全不透明。")).VerticalAlignment("Center")
+        CmdEditorForm.Label(transRow, "透明度").Grid_Column(0).ToolTip(GetLang("0 为完全透明，100 为完全不透明。")).VerticalAlignment("Center")
         transRow.Add("ComboBox").Grid_Column(1).Name("TransparencyCon").Height(26).MinHeight(26).IsEditable("True").VerticalAlignment("Center")
 
         closeProcess := isAdjust
             ? body.Add("CheckBox").Grid_Row(2).Grid_Column(4)
-            : extra.Add("CheckBox").Height(36).Margin("108,0,0,0")
+            : extra.Add("CheckBox").Height(36).Margin(CmdEditorForm.LabelWidth() ",0,0,0")
         closeProcess.Name("CloseProcessCon").Content(GetLang("关闭进程")).Visibility("Collapsed")
             .ToolTip(GetLang("结束窗口所属进程及其所有窗口")).VerticalAlignment("Center")
 
         posRow := extra.Add("Grid").Name("PosRelateRow").Visibility("Collapsed")
         posRow.Rows("36")
         posRow.Cols(pairCols*)
-        posRow.Add("TextBlock").Name("PositionLabel").Grid_Column(0).VerticalAlignment("Center")
+        CmdEditorForm.Label(posRow, "坐标值").Name("PositionLabel").Grid_Column(0).VerticalAlignment("Center")
         for i, axis in ["X", "Y"] {
             posRow.Add("ComboBox").Grid_Column(i == 1 ? 1 : 3).Name("Pos" axis "Con").Height(26).MinHeight(26)
                 .IsEditable("True").VerticalAlignment("Center")
@@ -158,7 +160,7 @@ class WindowManageGui {
         sizeRow := extra.Add("Grid").Name("SizeRelateRow").Visibility("Collapsed")
         sizeRow.Rows("36")
         sizeRow.Cols(pairCols*)
-        sizeRow.Add("TextBlock").Grid_Column(0).Text(GetLang("宽高：")).VerticalAlignment("Center")
+        CmdEditorForm.Label(sizeRow, "宽高").Grid_Column(0).VerticalAlignment("Center")
             .ToolTip(GetLang(WindowEditorHint("调整宽高")))
         sizeRow.Add("ComboBox").Grid_Column(1).Name("WidthCon").Height(26).MinHeight(26).IsEditable("True").VerticalAlignment("Center")
         sizeRow.Add("ComboBox").Grid_Column(3).Name("HeightCon").Height(26).MinHeight(26).IsEditable("True").VerticalAlignment("Center")
@@ -166,7 +168,7 @@ class WindowManageGui {
         titleRow := extra.Add("Grid").Name("TitleRelateRow").Visibility("Collapsed")
         titleRow.Rows("36")
         titleRow.Cols(fieldCols*)
-        titleRow.Add("TextBlock").Grid_Column(0).Text(GetLang("新标题：")).VerticalAlignment("Center")
+        CmdEditorForm.Label(titleRow, "新标题").Grid_Column(0).VerticalAlignment("Center")
         titleRow.Add("ComboBox").Grid_Column(1).Grid_ColumnSpan(4).Name("NewTitleCon").Height(26).MinHeight(26).IsEditable("True").VerticalAlignment("Center")
 
         results := extra.Add("Grid").Name("InfoResultsGrid").Visibility("Collapsed")
@@ -174,7 +176,7 @@ class WindowManageGui {
         Loop 7 {
             row := results.Add("Grid").Name("InfoResultRow" A_Index).Grid_Row((A_Index - 1) // 2).Grid_Column(Mod(A_Index - 1, 2) * 2).Visibility("Collapsed")
             row.Rows("36").Cols(labelWidth, "*")
-            row.Add("TextBlock").Name("InfoResultLabel" A_Index).Grid_Column(0).VerticalAlignment("Center")
+            CmdEditorForm.Label(row, "结果变量").Name("InfoResultLabel" A_Index).Grid_Column(0).VerticalAlignment("Center")
             row.Add("ComboBox").Name("InfoResultCon" A_Index).Grid_Column(1).Height(26).MinHeight(26).MaxDropDownHeight(220).IsEditable("True").IsTextSearchEnabled("False").VerticalAlignment("Center")
         }
         extra.Add("TextBlock").Name("ActionHint").TextWrapping("Wrap").Margin("0,6,0,8").Opacity(0.75)
@@ -354,7 +356,7 @@ class WindowManageGui {
         isShowTitle := actionKey == "修改标题"
         isShowTransparency := actionKey == "修改透明度"
 
-        this._ComboPush("PositionLabel", "Text", GetLang(actionKey == "相对移动" ? "偏移值" : "坐标值") "：")
+        this._ComboPush("PositionLabel", "Text", GetLang(actionKey == "相对移动" ? "偏移值" : "坐标值"))
         if (isShowPos)
             this._ComboPush("PositionLabel", "ToolTip", GetLang(WindowEditorHint(actionKey == "相对移动" ? actionKey : "移动窗口")))
         if (this.CmdKey == "窗口操作") {
@@ -372,7 +374,7 @@ class WindowManageGui {
         Loop 7 {
             this._ComboPush("InfoResultRow" A_Index, "Visibility", A_Index <= fields.Length ? "Visible" : "Collapsed")
             if (A_Index <= fields.Length) {
-                suffix := this.CmdKey == "窗口信息" || actionKey == "匹配窗口列表" ? "：" : GetLang("变量：")
+                suffix := this.CmdKey == "窗口信息" || actionKey == "匹配窗口列表" ? "" : GetLang("变量")
                 this._ComboPush("InfoResultLabel" A_Index, "Text", GetLang(fields[A_Index]) suffix)
                 this._ComboPush("InfoResultLabel" A_Index, "ToolTip", GetLang(WindowInfoFieldTip(actionKey, A_Index)))
             }

@@ -45,8 +45,10 @@ class TranslateGui {
         finally {
             this._flushBatch()
         }
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))
-            this._closed := true
+        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
+            this._CloseWindow()
+            return
+        }
         if (!this._closed)
             this.ToggleFunc(true)
         ; 延迟查缺组件与模型：建窗消息里不能弹对话框，SetTimer(-50) 等窗口稳了再问
@@ -86,15 +88,15 @@ class TranslateGui {
         body := main.Add("StackPanel").Grid_Row(1).Margin("16,8,16,12").Grid_IsSharedSizeScope("True")
 
         head := body.Add("Grid").Margin("0,4").Cols("*", 16, "*")
-        this._Choice(this._Row(head, "目标语言：", "Target"), "Target", TranslateGui.Choices["Target"])
-        this._TextBox(this._Row(head, "备注：", "Remark").Grid_Column(2), "Remark").Grid_Column(1)
+        this._Choice(this._Row(head, "目标语言", "Target"), "Target", TranslateGui.Choices["Target"])
+        this._TextBox(this._Row(head, "备注", "Remark").Grid_Column(2), "Remark").Grid_Column(1)
 
         ; 目标语言选「自定义」时展开，填任意语言名（模型支持 150 种语言）
-        tcRow := this._Row(body, "自定义语言：", "TargetCustom", GetLang("填语言名称，模型支持 150 种语言。"))
+        tcRow := this._Row(body, "自定义语言", "TargetCustom", GetLang("填语言名称，模型支持 150 种语言。"))
         tcRow.Visibility("Collapsed")
         this._TextBox(tcRow, "TargetCustom").Grid_Column(1)
 
-        content := this._Row(body, "内容：", "Text", GetLang("填写原文，支持文本构造和 {变量}。"), "Top")
+        content := this._Row(body, "内容", "Text", GetLang("填写原文，支持文本构造和 {变量}。"), "Top")
             .Add("Border").Grid_Column(1).Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness(1).CornerRadius(3).Add("Grid")
         this._TextBox(content, "Text", 64).BorderThickness(0).Background("Transparent").Padding("1.5,0,30,3")
@@ -104,7 +106,7 @@ class TranslateGui {
         ; AddXamlItem 整片重建；添加区固定在标签流最下面，一框原文一框译文点 + 添加，
         ; 用户不用考虑 原文:译文 格式。
         results := body.Add("Grid").Margin("0,4").Cols("*", 16, "*")
-        this._Variable(results, "结果变量：", "ResultVar", 0, GetLang("译文写入该变量。"))
+        this._Variable(results, "结果变量", "ResultVar", 0, GetLang("译文写入该变量。"))
         CommandTimeoutFields.Add(body, false, , , CmdEditorForm.LabelWidth())
 
         CmdEditorForm.Footer(body)

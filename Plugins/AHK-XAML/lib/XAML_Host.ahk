@@ -1068,6 +1068,10 @@ class XAMLHost {
 
     ; 标题栏骨架（铬钮不进 DragArea）。titleIcon 画在标题文字左侧。返回 { Root, Drag, Btns }
     static AddTitleBarChrome(main, title, titleName := "", titleIcon := "", titleIconColor := "", iconSize := 16) {
+        if (titleIcon == "") {
+            titleIcon := Chr(0xE8A5)
+            try titleIcon := RmtWindowTitleIcon(title)
+        }
         tb := main.Add("Grid").Name("TitleBarRoot").Grid_Row(0).Background("{DynamicResource TitleBarColor}")
             .VerticalAlignment("Stretch").HorizontalAlignment("Stretch")
         tb.Cols("*", "Auto")
@@ -1075,7 +1079,11 @@ class XAMLHost {
         row := drag.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center").Margin("15,0,0,0")
         if (titleIcon != "") {
             isImg := InStr(titleIcon, ".") || InStr(titleIcon, "\") || InStr(titleIcon, "/")
-            if (isImg) {
+            if (titleIcon == "monitor:variable" || titleIcon == "monitor:macro") {
+                icColor := (titleIconColor != "") ? titleIconColor : "{DynamicResource TitleBarForeground}"
+                row.Add("Grid", RmtMonitorIcons.Xaml(SubStr(titleIcon, 9), iconSize, icColor))
+                    .Margin("0,0,10,0").VerticalAlignment("Center").IsHitTestVisible("False")
+            } else if (isImg) {
                 src := titleIcon
                 if (!InStr(src, ":") && SubStr(src, 1, 1) != "/")
                     src := A_WorkingDir "\" src

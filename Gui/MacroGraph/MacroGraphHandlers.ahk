@@ -576,8 +576,8 @@ class MacroGraphHandlersMixin {
         isSimpleDrag := !isGameView && modeZh == "绝对移动" && actionZh == "拖拽"
         this.ui.Update("MPEndXRow_" id, "Visibility", isABDrag ? "Visible" : "Collapsed")
         this.ui.Update("MPEndYRow_" id, "Visibility", isABDrag ? "Visible" : "Collapsed")
-        this.ui.Update("MPPosXRow_" id "Label", "Text", GetLang(isABDrag ? "起始坐标X:" : (isSimpleDrag ? "目标点：" : (modeZh == "相对移动" ? "偏移值" : "坐标位置X:"))))
-        this.ui.Update("MPPosYRow_" id "Label", "Text", GetLang(isABDrag || isSimpleDrag || modeZh == "相对移动" ? "" : "坐标位置Y:"))
+        this.ui.Update("MPPosXRow_" id "Label", "Text", GetLang(isABDrag ? "起始坐标X" : (isSimpleDrag ? "目标点" : (modeZh == "相对移动" ? "偏移值" : "坐标位置X"))))
+        this.ui.Update("MPPosYRow_" id "Label", "Text", GetLang(isABDrag || isSimpleDrag || modeZh == "相对移动" ? "" : "坐标位置Y"))
         useScreen := modeZh == "绝对移动" && CmdEnumRef(data.HasOwnProp("RefMode") ? data.RefMode : "屏幕") != "窗口"
         for name in ["MPPosX", "MPPosY", "MPEndX", "MPEndY"]
             this._SetVariableComboItems(name "_" id, useScreen ? GetGuiVarArr(StrLower(SubStr(name, -1))) : GetGuiVarArr())

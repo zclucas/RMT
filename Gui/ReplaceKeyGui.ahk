@@ -164,7 +164,7 @@ class ReplaceKeyGui {
         ; === 底部：当前配置 + 清空/确定 ===
         bottom := main.Add("Grid").Grid_Row(2).Margin("10,4")
         bottom.Cols("*", "Auto")
-        bottom.Add("TextBlock").Name("CheckedInfoCon").Text(GetLang("当前配置：")).VerticalAlignment("Center").Grid_Column(0)
+        CmdEditorForm.Label(bottom, "当前配置").Name("CheckedInfoCon").VerticalAlignment("Center").Grid_Column(0)
         btnStack := bottom.Add("StackPanel").Grid_Column(1).Orientation("Horizontal")
         btnStack.Add("Button").Name("BtnClear").Content(GetLang("清空")).Width(100).Height(32).MinHeight(32).Margin("4,0").Cursor("Hand")
         btnStack.Add("Button").Name("BtnOk").Content(GetLang("确定")).Width(100).Height(32).MinHeight(32).Margin("4,0").Cursor("Hand")
@@ -175,7 +175,7 @@ class ReplaceKeyGui {
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", "")
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="1280" Height="515"')
+        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="1328" Height="515"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 
@@ -300,7 +300,7 @@ class ReplaceKeyGui {
 
     Refresh() {
         replaceKey := this.GetReplaceKey()
-        this.ui.Update("CheckedInfoCon", "Text", Format("{}{}", GetLang("当前配置："), replaceKey))
+        this.ui.Update("CheckedInfoCon", "Text", Format("{}{}", GetLang("当前配置"), replaceKey))
         this.UpdateJoyBtnDisplay()
     }
 

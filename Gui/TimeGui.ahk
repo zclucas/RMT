@@ -17,7 +17,7 @@ class TimeGui {
         this.SerialStr := ""
         this.ModeKeys := ["等待", "区间判断"]
         this._syncing := false
-        this._labW := 96
+        this._labW := CmdEditorForm.LabelWidth()
         this._fldW := 152  ; 与「时+：+分」同宽，右缘对齐分下拉
     }
 
@@ -47,7 +47,8 @@ class TimeGui {
         this.Init(cmd)
         this.OnModeChange()
         this._ShowWindow()
-        this.ToggleFunc(true)
+        if (!this._closed)
+            this.ToggleFunc(true)
     }
 
     Hwnd() {
@@ -59,7 +60,7 @@ class TimeGui {
     _Lab(parent, text, width := "", margin := "0") {
         if (width == "")
             width := this._labW
-        return parent.Add("TextBlock").Text(GetLang(text)).Width(String(width)).VerticalAlignment("Center")
+        return CmdEditorForm.Label(parent, text).Width(String(width)).VerticalAlignment("Center")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize()).Margin(margin)
     }
 
@@ -97,7 +98,7 @@ class TimeGui {
 
     _PairCols(g) {
         ; 与备注、目标时间共用标签宽度，避免剩余空间将类型行居中。
-        g.HorizontalAlignment("Left").Cols(String(this._labW), String(this._fldW), "108", String(this._fldW))
+        g.HorizontalAlignment("Left").Cols(String(this._labW), String(this._fldW), this._labW, String(this._fldW))
         return g
     }
 
@@ -119,15 +120,15 @@ class TimeGui {
         body.Cols("*")
 
         r0 := body.Add("StackPanel").Grid_Row(0).Orientation("Horizontal").VerticalAlignment("Center").Margin("0,0,0,8")
-        this._Lab(r0, "备注：")
+        this._Lab(r0, "备注")
         this._Edit(r0, "RemarkCon").Width(420).TextAlignment("Left")
 
         r1 := this._PairCols(body.Add("Grid").Grid_Row(1).VerticalAlignment("Center").Margin("0,0,0,4"))
-        this._Lab(r1, "类型：").Grid_Column(0)
+        this._Lab(r1, "时间操作").Grid_Column(0)
         tm := this._Combo(r1, "TimeModeCon", false, this._fldW).Grid_Column(1)
         for t in GetLangArr(this.ModeKeys)
             tm.Add("ComboBoxItem").Content(t)
-        this._Lab(r1, "模式：").Grid_Column(2)
+        this._Lab(r1, "计时模式").Grid_Column(2)
         wunit := this._Combo(r1, "WaitUnitCon", false, this._fldW).Grid_Column(3)
         for u in GetLangArr(TimeGui.WaitUnitKeys)
             wunit.Add("ComboBoxItem").Content(u)
@@ -139,36 +140,36 @@ class TimeGui {
 
         p1 := pStack.Add("StackPanel").Name("WaitPanel")
         p1Time := p1.Add("StackPanel").Name("WaitTimeRow").Orientation("Horizontal").Height("32").VerticalAlignment("Center")
-        this._Lab(p1Time, "目标时间：").ToolTip(GetLang("按时、分、秒填写一天中的时刻。"))
+        this._Lab(p1Time, "目标时间").ToolTip(GetLang("按时、分、秒填写一天中的时刻。"))
         this._AddHms(p1Time, "Wait")
 
         p1Dur := p1.Add("StackPanel").Name("WaitDurRow").Orientation("Horizontal").Height("32").VerticalAlignment("Center").Visibility("Collapsed")
-        this._Lab(p1Dur, "时长：").ToolTip(GetLang("按时、分、秒填写持续时间。"))
+        this._Lab(p1Dur, "时长").ToolTip(GetLang("按时、分、秒填写持续时间。"))
         this._AddHms(p1Dur, "")
 
         p1Var := p1.Add("StackPanel").Name("WaitVarRow").Orientation("Horizontal").Height("32").VerticalAlignment("Center").Visibility("Collapsed")
-        this._Lab(p1Var, "时间戳：").ToolTip(GetLang("填写毫秒时间戳或选择时间变量。"))
+        this._Lab(p1Var, "时间戳").ToolTip(GetLang("填写毫秒时间戳或选择时间变量。"))
         this._Combo(p1Var, "WaitVarCon", true, 220)
 
         p2 := pStack.Add("StackPanel").Name("WindowPanel").Visibility("Collapsed")
         p2r1 := p2.Add("StackPanel").Name("WinTimeRow").Orientation("Horizontal").Height("32").VerticalAlignment("Center")
-        this._Lab(p2r1, "开始时间：").ToolTip(GetLang("按时、分、秒填写一天中的时刻。"))
+        this._Lab(p2r1, "开始时间").ToolTip(GetLang("按时、分、秒填写一天中的时刻。"))
         this._AddHms(p2r1, "Start")
 
         p2r1b := p2.Add("StackPanel").Name("WinTimeRow2").Orientation("Horizontal").Height("32").VerticalAlignment("Center")
-        this._Lab(p2r1b, "结束时间：").ToolTip(GetLang("按时、分、秒填写一天中的时刻。"))
+        this._Lab(p2r1b, "结束时间").ToolTip(GetLang("按时、分、秒填写一天中的时刻。"))
         this._AddHms(p2r1b, "End")
 
         p2Var := p2.Add("StackPanel").Name("WinVarRow").Orientation("Horizontal").Height("32").VerticalAlignment("Center").Visibility("Collapsed")
-        this._Lab(p2Var, "开始时间：").ToolTip(GetLang("填写毫秒时间戳或选择时间变量。"))
+        this._Lab(p2Var, "开始时间").ToolTip(GetLang("填写毫秒时间戳或选择时间变量。"))
         this._Combo(p2Var, "StartVarCon", true, 220)
 
         p2Var2 := p2.Add("StackPanel").Name("WinVarRow2").Orientation("Horizontal").Height("32").VerticalAlignment("Center").Visibility("Collapsed")
-        this._Lab(p2Var2, "结束时间：").ToolTip(GetLang("填写毫秒时间戳或选择时间变量。"))
+        this._Lab(p2Var2, "结束时间").ToolTip(GetLang("填写毫秒时间戳或选择时间变量。"))
         this._Combo(p2Var2, "EndVarCon", true, 220)
 
         p2r3 := p2.Add("StackPanel").Orientation("Horizontal").Height("32").VerticalAlignment("Center")
-        this._Lab(p2r3, "动作：")
+        this._Lab(p2r3, "动作")
         act := this._Combo(p2r3, "MismatchActionCon", false, this._fldW)
         for a in GetLangArr(TimeGui.MismatchActionKeys)
             act.Add("ComboBoxItem").Content(a)
@@ -178,7 +179,7 @@ class TimeGui {
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="560" Height="280" SizeToContent="Height"')
+        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="608" Height="280" SizeToContent="Height"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 
@@ -193,8 +194,10 @@ class TimeGui {
     }
 
     _ShowWindow() {
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))
-            this._closed := true
+        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
+            this._CloseWindow()
+            return
+        }
     }
 
     ToggleFunc(state) {

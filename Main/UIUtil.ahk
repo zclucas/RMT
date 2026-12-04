@@ -1,4 +1,5 @@
 #Include Util\MonitorIcons.ahk
+#Include Util\WindowTitleIcons.ahk
 
 ; 全局 UI 控件容器（存放需要外部程序化更新的 GUI 控件对象）
 ; 这些控件不在 MainSoftData/SoftData 中存储，仅在 UI 层访问
@@ -522,9 +523,11 @@ CmdEditorTitleIcon(title) {
 ; 指令编辑器确定按钮：与间隔编辑器同款
 class CmdEditorForm {
     ; 常规指令表单以控件信息编辑器为基准；专用布局不引用此宽度。
-    static Width := 620
+    static Width := 638
     static FontSize() => XAMLHost.FontSize()
-    static LabelWidth() => 6 * XAMLHost.ScaleFontSize(this.FontSize())
+    static IconGap := 1
+    static IconWidth() => XAMLHost.ScaleFontSize(this.FontSize()) + 3 + this.IconGap
+    static LabelWidth() => this.IconWidth() + 5 * XAMLHost.ScaleFontSize(this.FontSize())
     static PairColumns() => [this.LabelWidth(), "*", 16, this.LabelWidth(), "*"]
     static TimeValueTip(kind) {
         switch kind {
@@ -557,8 +560,20 @@ class CmdEditorForm {
     }
 
     static Label(parent, text) {
-        return parent.Add("TextBlock").Text(GetLang(text)).Margin("0,0,8,0")
+        ; 保留 TextBlock 的名字和 Text 更新协议，图标由独立列显示。
+        caption := parent.Add("TextBlock")
+        ObjSetBase(caption, RmtFormLabel.Prototype)
+        return caption.Text(RTrim(GetLang(RTrim(text, " ：:")), " ：:")).Margin("0")
             .VerticalAlignment("Center").Foreground("{DynamicResource TextMain}")
+    }
+
+    ; 字符串拼装的动态表单也通过同一标签生成器取图标。
+    static LabelXaml(text, props := 0) {
+        parent := XAML_Generator("Grid")
+        caption := this.Label(parent, text)
+        if (IsObject(props))
+            caption.Apply(props)
+        return caption.ToString()
     }
 
     static TextBox(parent, name, height := 26) {
@@ -1276,4 +1291,179 @@ OnAdminStartChanged(ctrl, *) {
     if (MainSoftData.IsBootStart)
         ApplyBootStartRegistry(true)
     try MyMainWin._RefreshAllSettingModules()
+}
+
+; 表单显示原语；不承接任何编辑器生命周期或业务字段。
+class RmtFormLabel extends XAMLElement {
+    _CollectXaml(parts, indent) {
+        shell := XAMLElement("Grid").Tag("RmtFormLabel")
+        shell.Cols("Auto", "*")
+        text := shell.Add("TextBlock")
+        text._Props := this._Props.Clone()
+        text._RawProps := this._RawProps.Clone()
+        text._Children := this._Children
+        text._TextContent := this._TextContent
+        ; 标签的布局仍占原来单元格；内部名字仍指向文字，兼容运行时更新。
+        for key in ["Margin", "Width", "MinWidth", "MaxWidth", "Height", "MinHeight", "MaxHeight", "HorizontalAlignment", "VerticalAlignment", "Grid.Row", "Grid.Column", "Grid.RowSpan", "Grid.ColumnSpan", "DockPanel.Dock"] {
+            if (text._Props.Has(key)) {
+                shell._Props[key] := text._Props[key]
+                text._Props.Delete(key)
+            }
+        }
+        text.Grid_Column(1).VerticalAlignment("Center")
+        fontSize := this._Props.Get("FontSize", CmdEditorForm.FontSize())
+        iconSize := Max(IsNumber(fontSize) ? fontSize : 0, CmdEditorForm.FontSize()) + 3
+        icon := shell.Add("TextBlock").Text(Chr(this._Glyph()))
+            .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(iconSize)
+            .LineHeight(iconSize).LineStackingStrategy("BlockLineHeight").Margin("0,0," CmdEditorForm.IconGap ",0").Padding("0")
+            .VerticalAlignment("Center").HorizontalAlignment("Left").IsHitTestVisible("False")
+        for key in ["Foreground", "Opacity", "Visibility"] {
+            if (this._Props.Has(key))
+                icon._Props[key] := this._Props[key]
+        }
+        name := this._Props.Get("Name", this._Props.Get("x:Name", ""))
+        if (name != "") {
+            ; 禁用、隐藏及动态改色时图标跟随文字；修改 Text 不会清除图标。
+            for key in ["Foreground", "Opacity", "Visibility"]
+                icon.SetMarkup(key, "{Binding " key ", ElementName=" name "}")
+            variants := this._IconVariants(name)
+            if (variants.Length) {
+                ; 使用样式触发器而非本地 Text，运行时更新标签即可同步图标。
+                icon._Props.Delete("Text")
+                style := icon.Add("TextBlock.Style").Add("Style").TargetType("TextBlock")
+                style.Add("Setter").Property("Text").Value(Chr(this._Glyph()))
+                triggers := style.Add("Style.Triggers")
+                for label in variants {
+                    values := [GetLang(label), GetLang(label "："), GetLang(label ":"), GetLang(label) "：", GetLang(label) ":"]
+                    if (SubStr(label, -2) == "变量") {
+                        field := SubStr(label, 1, StrLen(label) - 2)
+                        values.Push(GetLang(field) GetLang("变量"))
+                    }
+                    seen := Map()
+                    for value in values {
+                        normalized := RTrim(value, " ：:")
+                        for caption in [value, normalized] {
+                            if (seen.Has(caption))
+                                continue
+                            seen[caption] := true
+                            triggers.Add("DataTrigger").SetMarkup("Binding", "{Binding Text, ElementName=" name "}")
+                                .Value(caption).Add("Setter").Property("Text").Value(Chr(RmtFormLabel.GlyphFor(caption)))
+                        }
+                    }
+                }
+            }
+        }
+        shell._CollectXaml(parts, indent)
+    }
+
+    _Glyph() {
+        return RmtFormLabel.GlyphFor(this._Props.Get("Text", ""))
+    }
+
+    ; 先判断完整语义，再匹配层级词。码点名称依据 Microsoft Segoe Fluent Icons。
+    static GlyphFor(label) {
+        key := GetLangKey(label)
+        if (key == label)
+            key := GetLangKey(RegExReplace(label, "：$", ":"))
+        label := RTrim(key, " ：:")
+        static groups := [
+            [["备注", "注释"], 0xE90A], ; Comment
+            [["提示类别"], 0xE8F1], ; Library
+            [["提示内容", "语音文本"], 0xE8C1], ; Characters
+            [["报错", "错误"], 0xE783], ; Error
+            [["提示音", "音量", "声音", "音频"], 0xE767], ; Volume
+            [["描述", "说明", "提示"], 0xE946], ; Info
+            [["存在变量", "是否存在", "检测结果"], 0xE73E], ; CheckMark
+            [["句柄", "进程ID", "PID", "选项序号"], 0xE8EC], ; Tag / identifier
+            [["变量", "正则", "表达式", "脚本", "JS", "编码", "API Key"], 0xE943], ; Code
+            [["字体大小", "字号"], 0xE8E9], ; FontSize
+            [["字体"], 0xE8D2], ; Font
+            [["透明度", "相似度"], 0xE7A1], ; Contrast
+            [["颜色"], 0xE790], ; Color
+            [["图片", "图像", "图标文件"], 0xE8B9], ; Picture
+            [["抓图", "截图"], 0xE722], ; Camera
+            [["移动", "轨迹"], 0xE7C2], ; Move
+            [["坐标", "偏移", "目标点", "位置", "起点", "终点", "屏幕 X", "屏幕 Y", "中心 X", "中心 Y"], 0xE707], ; MapPin
+            [["宽度", "高度", "宽高", "大小"], 0xE799], ; AspectRatio
+            [["范围", "区域"], 0xE7A8], ; Crop
+            [["时长", "间隔", "延时", "超时", "持续"], 0xE916], ; Stopwatch
+            [["时间", "时刻", "时间戳", "计时"], 0xE917], ; Clock
+            [["日期", "周期"], 0xE787], ; Calendar
+            [["次数", "数量", "长度", "序号", "索引", "数值", "比例", "速度", "行号", "列号"], 0xE8EF], ; Calculator
+            [["触发方式", "触发模式", "执行时机"], 0xE945], ; LightningBolt
+            [["检测模式", "检测类型", "状态类型"], 0xE9D5], ; CheckList
+            [["勾选", "选中", "状态", "条件", "条件关系"], 0xE9D5], ; CheckList
+            [["鼠标按键"], 0xE8B0], ; Click
+            [["按键", "热键", "键盘", "输入方式"], 0xE765], ; KeyboardClassic
+            [["交互操作", "交互方式", "鼠标"], 0xE8B0], ; Click
+            [["窗口绑定", "绑定来源"], 0xE71B], ; Link
+            [["控件对象", "网页元素", "控件参数", "控件"], 0xE950], ; Component
+            [["窗口"], 0xE8F9], ; SwitchApps
+            [["浏览器", "网址", "URL", "请求对象", "调试连接"], 0xE774], ; Globe
+            [["请求操作", "输出操作", "输出方式"], 0xE724], ; Send
+            [["Body 类型", "Body类型"], 0xE8EC], ; Tag
+            [["请求头", "Header", "正文类型", "字段"], 0xE8FD], ; BulletedList
+            [["目标标签页", "页签"], 0xE7C3], ; Page
+            [["进程"], 0xE9F3], ; Process
+            [["运行对象", "指令操作", "指令", "宏对象"], 0xE756], ; CommandPrompt
+            [["调用操作", "调用方式"], 0xE768], ; Play
+            [["播放"], 0xE768], ; Play
+            [["文件路径", "程序路径", "文件操作"], 0xE8E5], ; OpenFile
+            [["目录", "路径", "配置", "文件"], 0xE8B7], ; Folder
+            [["数组", "列表"], 0xE8FD], ; BulletedList
+            [["文本操作", "文本", "字符", "内容", "正文", "Body"], 0xE8C1], ; Characters
+            [["标题", "名称", "命名"], 0xE8AC], ; Rename
+            [["音量", "声音", "提示音"], 0xE767], ; Volume
+            [["匹配方式", "选取方式", "选择方式", "搜索类型", "检测方式"], 0xE721], ; Search
+            [["类别"], 0xE8F1], ; Library
+            [["类型"], 0xE8EC], ; Tag
+            [["对象", "目标"], 0xE950], ; Component
+            [["操作"], 0xE8AD], ; Go
+            [["方式"], 0xE8AB], ; Switch
+            [["模式", "选项"], 0xE713], ; Settings
+            [["参数"], 0xE9E9], ; Equalizer
+            [["来源"], 0xE8B5], ; Import
+            [["结果", "输出", "保存", "存入", "存至"], 0xE74E] ; Save
+        ]
+        for group in groups {
+            for key in group[1] {
+                if (InStr(label, key) || InStr(label, GetLang(key)))
+                    return group[2]
+            }
+        }
+        return 0xE946
+    }
+
+    _IconVariants(name) {
+        switch name {
+            case "NameTip": return ["文本来源", "时间戳"]
+            case "ArgsNameTip": return ["类型参数", "分割文本", "分割长度", "正则表达式"]
+            case "UrlLabel": return ["网址", "标题"]
+            case "JsCodeLabel": return ["JS 脚本", "值"]
+            case "AttrNameLabel": return ["属性", "字段"]
+            case "TextLabel": return ["输入内容", "匹配文字", "选项值", "按键"]
+            case "ResultVarLabel": return ["结果变量", "存在变量"]
+            case "ArgumentLabel", "ElementWriteValueLabel":
+                return ["控件参数", "勾选状态", "数值", "写入内容", "选项序号", "写入比例", "开关状态", "展开状态", "选中状态", "写入状态", "写入值"]
+            case "PointModeLabel": return ["终点方式", "目标点"]
+            case "LabelPosX": return ["屏幕 X", "中心 X"]
+            case "LabelPosY": return ["屏幕 Y", "中心 Y"]
+            case "LabelText": return ["提示内容", "语音文本"]
+        }
+        if (RegExMatch(name, "^TxtArgsTypeLabel_"))
+            return ["文本来源", "参数类型"]
+        if (RegExMatch(name, "^TxtNameLabel_"))
+            return ["数组名", "文本变量"]
+        if (RegExMatch(name, "^TxtArgsNameLabel_"))
+            return ["拼接符号", "拼接内容", "参数值"]
+        if (RegExMatch(name, "^(InfoResultLabel\d+$|WmResultLabel\d+_)")) {
+            labels := []
+            for field in ["坐标X", "坐标Y", "宽度", "高度", "标题", "类名", "句柄", "进程名", "进程ID", "程序路径", "存在", "激活", "最小化", "最大化", "置顶", "透明度", "鼠标穿透", "句柄数组"] {
+                labels.Push(field)
+                labels.Push(field "变量")
+            }
+            return labels
+        }
+        return []
+    }
 }

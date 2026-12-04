@@ -77,7 +77,7 @@ class SettingMgrGui {
         replaceW := 168
 
         ; 组内操作行：与「配置选项 + 下拉」同宽，左右按钮分别贴齐两端
-        optLabelW := 78
+        optLabelW := CmdEditorForm.LabelWidth()
         comboW := 200
         comboMargin := 8
         operRowW := optLabelW + comboMargin + comboW
@@ -98,7 +98,7 @@ class SettingMgrGui {
         rowCur.Cols("*", "Auto")
         curLeft := rowCur.Add("Grid").Grid_Column(0).VerticalAlignment("Center")
         curLeft.Cols("Auto", "*")
-        curLeft.Add("TextBlock").Text(GetLang("当前配置："))
+        CmdEditorForm.Label(curLeft, "当前配置")
             .Foreground("{DynamicResource TextMain}").FontSize(13)
             .VerticalAlignment("Center").Grid_Column(0)
         ; 当前配置名：剩余宽度内 Viewbox 仅缩小不放大；颜色跟随主题主文字
@@ -130,7 +130,7 @@ class SettingMgrGui {
 
         rowOpt := operInner.Add("StackPanel").Orientation("Horizontal").Margin("0,2,0,0")
             .HorizontalAlignment("Center").Width(operRowW)
-        rowOpt.Add("TextBlock").Text(GetLang("配置选项："))
+        CmdEditorForm.Label(rowOpt, "配置选项")
             .Foreground("{DynamicResource TextMain}").FontSize(13)
             .VerticalAlignment("Center").Width(optLabelW)
         rowOpt.Add("ComboBox").Name("OperSettingCon").Width(comboW).Height(26).MinHeight(26)
@@ -143,7 +143,7 @@ class SettingMgrGui {
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", "")
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' title '" ShowInTaskbar="True" Width="440" Height="340"')
+        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' title '" ShowInTaskbar="True" Width="488" Height="340"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'CornerRadius="{DynamicResource WindowRadius}"', 'CornerRadius="{DynamicResource PanelRadius}"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '<CornerRadius x:Key="PanelRadius">8</CornerRadius>')

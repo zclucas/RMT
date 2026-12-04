@@ -96,7 +96,7 @@ class ShareCenterGui {
         ; 筛选行：级别下拉 + 排序下拉 + 搜索框 + 搜索按钮
         filterRow := root.Add("Grid").Grid_Row(0).Margin("0,2,0,8")
         filterRow.Cols("Auto", "Auto", "Auto", "Auto", "*", "Auto", "Auto", "Auto")
-        filterRow.Add("TextBlock").Text(GetLang("级别："))
+        CmdEditorForm.Label(filterRow, "级别")
             .Foreground("{DynamicResource TextMain}").FontSize(13)
             .VerticalAlignment("Center").Grid_Column(0)
         filterRow.Add("ComboBox").Name("LevelDDL").Width(80).Height(26).MinHeight(26)
@@ -135,7 +135,7 @@ class ShareCenterGui {
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", "")
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' title '" ShowInTaskbar="True" Width="620" Height="560"')
+        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' title '" ShowInTaskbar="True" Width="668" Height="560"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'CornerRadius="{DynamicResource WindowRadius}"', 'CornerRadius="{DynamicResource PanelRadius}"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         groupBoxStyle := '<Style TargetType="GroupBox"><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Foreground" Value="{DynamicResource TextMain}"/></Style>'

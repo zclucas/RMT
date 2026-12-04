@@ -27,8 +27,10 @@ class EditHotkeyGui {
         this.OnlyTriggerKey := OnlyTriggerKey
         if (IsObject(this.ui))
             this.ui.Update("BtnStr", "IsEnabled", !this.OnlyTriggerKey ? "True" : "False")
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))
-            this._closed := true
+        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
+            this._CloseWindow()
+            return
+        }
     }
 
     Hwnd() {

@@ -93,26 +93,26 @@ class SubMacroGui {
         body.Cols(CmdEditorForm.PairColumns()*)
 
         ; 行0：备注（宽度与宏类型下拉一致）
-        body.Add("TextBlock").Grid_Row(0).Grid_Column(0).Text(GetLang("备注：")).VerticalAlignment("Center")
+        CmdEditorForm.Label(body, "备注").Grid_Row(0).Grid_Column(0).VerticalAlignment("Center")
         body.Add("TextBox").Grid_Row(0).Grid_Column(1).Name("RemarkCon").Height(26).MinHeight(26).MaxHeight(26).VerticalAlignment("Center")
             .VerticalContentAlignment("Center").Padding("2,0")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
 
         ; 行1：宏类型 + 宏序号（序号整体左移 20px，下拉加宽 50px）
-        body.Add("TextBlock").Grid_Row(1).Grid_Column(0).Text(GetLang("宏类型：")).VerticalAlignment("Center")
+        CmdEditorForm.Label(body, "宏类型").Grid_Row(1).Grid_Column(0).VerticalAlignment("Center")
         tc := body.Add("ComboBox").Grid_Row(1).Grid_Column(1).Name("TypeCombo").Height(26).MinHeight(26).VerticalAlignment("Center")
         for t in GetLangArr(SubMacroGui.MacroTypes())
             tc.Add("ComboBoxItem").Content(t)
-        body.Add("TextBlock").Grid_Row(1).Grid_Column(3).Text(GetLang("宏序号：")).VerticalAlignment("Center")
+        CmdEditorForm.Label(body, "宏序号").Grid_Row(1).Grid_Column(3).VerticalAlignment("Center")
         body.Add("ComboBox").Grid_Row(1).Grid_Column(4).Name("DropDownIndexCombo").Height(26).MinHeight(26).VerticalAlignment("Center")
 
         ; 行2：操作类型 + 调用次数（仅调用时显示在操作类型后）
-        body.Add("TextBlock").Grid_Row(2).Grid_Column(0).Text(GetLang("操作类型:")).ToolTip(GetLang("调用会等待目标宏结束，触发会让两个宏同时运行。")).VerticalAlignment("Center")
+        CmdEditorForm.Label(body, "操作类型").Grid_Row(2).Grid_Column(0).ToolTip(GetLang("调用会等待目标宏结束，触发会让两个宏同时运行。")).VerticalAlignment("Center")
         body.Add("ComboBox").Grid_Row(2).Grid_Column(1).Name("CallTypeCombo").Height(26).MinHeight(26).VerticalAlignment("Center")
         insertRow := body.Add("Grid").Name("InsertRow").Grid_Row(2).Grid_Column(3).Grid_ColumnSpan(2).Visibility("Collapsed")
         insertRow.Cols(CmdEditorForm.LabelWidth(), "*")
-        insertRow.Add("TextBlock").Grid_Column(0).Text(GetLang("调用次数：")).VerticalAlignment("Center")
+        CmdEditorForm.Label(insertRow, "调用次数").Grid_Column(0).VerticalAlignment("Center")
         insertRow.Add("ComboBox").Grid_Column(1).Name("InsertCountCombo").Height(26).MinHeight(26).IsEditable("True").VerticalAlignment("Center")
 
         ; 行3-4：提示

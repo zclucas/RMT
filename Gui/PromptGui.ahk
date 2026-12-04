@@ -3,7 +3,7 @@
 class PromptGui {
     _autoRemark := ""
     _playHotkeys := []
-    static WindowWidth := 620
+    static WindowWidth := CmdEditorForm.Width
     static BodyInset := 16
     static PairGap := 16
     static TimePartWidth := 136
@@ -123,7 +123,7 @@ class PromptGui {
         this.AddField(body, "ImagePath", "图片路径", , "file")
         this.AddField(body, "AudioPath", "音频路径", , "file")
         this.AddField(body, "Text", "提示内容", , "multiline")
-        vars := this.AddField(body, "Vars", "变量数组：", , "tools")
+        vars := this.AddField(body, "Vars", "变量数组", , "tools")
         vars.Cols("90", "*", "Auto", "Auto")
         kind := vars.Add("ComboBox").Name("InsertKind").SelectedIndex(0).MinHeight(28)
         for label in ["变量", "数组"]
@@ -210,12 +210,12 @@ class PromptGui {
             .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness(1)
         button.InjectResources(ScreenAreaPreview.ButtonStyle())
         labels := button.Add("Grid").Rows("*", "*")
-        labels.Add("TextBlock").Name("RegionStartLabel").Text(GetLang("起始坐标：")).VerticalAlignment("Center")
+        CmdEditorForm.Label(labels, "起始坐标").Name("RegionStartLabel").VerticalAlignment("Center")
             .Foreground("{DynamicResource TextMain}").IsHitTestVisible("False")
-        labels.Add("TextBlock").Name("RegionEndLabel").Grid_Row(1).Text(GetLang("终止坐标：")).VerticalAlignment("Center")
+        CmdEditorForm.Label(labels, "终止坐标").Name("RegionEndLabel").Grid_Row(1).VerticalAlignment("Center")
             .Foreground("{DynamicResource TextMain}").IsHitTestVisible("False")
-        for field in [["RegionStartX", 0, 2, "起始X："], ["RegionStartY", 0, 4, "起始Y："]
-            , ["RegionEndX", 1, 2, "终止X："], ["RegionEndY", 1, 4, "终止Y："]] {
+        for field in [["RegionStartX", 0, 2, "起始X"], ["RegionStartY", 0, 4, "起始Y"]
+            , ["RegionEndX", 1, 2, "终止X"], ["RegionEndY", 1, 4, "终止Y"]] {
             area.Add("TextBox").Name(field[1]).Grid_Row(field[2]).Grid_Column(field[3])
                 .Margin("0,2").Padding("1.5,2")
                 .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
@@ -229,7 +229,7 @@ class PromptGui {
         this.fields[name] := {label: label, options: options, kind: kind}
         row := body.Add("Grid").Name("Row" name).Margin("0,0,0,8")
         row.Visibility(this.FieldVisible(name, this.data) ? "Visible" : "Collapsed")
-        caption := row.Add("TextBlock").Name("Label" name).Text(this.FieldCaption(name, this.data))
+        caption := CmdEditorForm.Label(row, this.FieldCaption(name, this.data)).Name("Label" name)
         if (labelTip != "")
             caption.ToolTip(labelTip)
         if (kind == "multiline") {
@@ -335,7 +335,7 @@ class PromptGui {
                 label := "中心 Y"
         }
         text := GetLang(label)
-        return RTrim(text, " `t:：") ":"
+        return RTrim(text, " `t:：")
     }
 
     OptionCaption(name, value) {

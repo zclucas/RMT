@@ -408,14 +408,14 @@
             . '<TextBlock Text="&#xE70F;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" MinWidth="18" TextAlignment="Center" Margin="0,0,6,0" VerticalAlignment="Center"/>'
             . '<Grid Grid.Column="1"><TextBlock Text="' this._XmlEsc(GetLang("编辑宏")) '" Visibility="' empty '" HorizontalAlignment="Center" VerticalAlignment="Center"/>'
         if (vlMode) {
-            x .= '<ItemsControl ItemsSource="{Binding EditPreview.Icons}" Visibility="{Binding EditPreview.IconsVis}" HorizontalAlignment="Left">'
+            x .= '<ItemsControl ItemsSource="{Binding EditPreview.Icons}" Visibility="{Binding EditPreview.IconsVis}" HorizontalAlignment="Center">'
                 . '<ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>'
                 . '<ItemsControl.ItemTemplate><DataTemplate><Grid Width="20" Height="20" Margin="0,0,4,0">'
                 . '<Image Source="{Binding Path}" Visibility="{Binding ImageVis}"/>'
                 . '<TextBlock Text="&#xE713;" Visibility="{Binding FallbackVis}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18" VerticalAlignment="Center"/>'
                 . '</Grid></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>'
         } else {
-            x .= '<StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">'
+            x .= '<StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">'
             for path in GetMacroPreviewIconPaths(macroStr) {
                 if (path != "-")
                     x .= '<Image Source="' this._XmlEsc(path) '" Width="20" Height="20" Margin="0,0,4,0"/>'

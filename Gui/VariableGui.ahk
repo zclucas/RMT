@@ -79,8 +79,8 @@ class VariableGui {
         ; 行0：备注 + 存在则不改 + 帮助
         top := body.Add("Grid").Grid_Row(0)
         top.Cols("*", "*")
-        remark := top.Add("Grid").Grid_Column(0).Cols("48", "200")
-        remark.Add("TextBlock").Grid_Column(0).Text(GetLang("备注：")).VerticalAlignment("Center")
+        remark := top.Add("Grid").Grid_Column(0).Cols(CmdEditorForm.LabelWidth(), "200")
+        CmdEditorForm.Label(remark, "备注").Grid_Column(0).VerticalAlignment("Center")
             .Foreground("{DynamicResource TextMain}").FontWeight("Bold")
         remark.Add("TextBox").Grid_Column(1).Name("RemarkCon").Width(200).Height(26).MinHeight(26).VerticalAlignment("Center")
             .HorizontalAlignment("Left").VerticalContentAlignment("Center").Padding("2,0")
@@ -124,7 +124,7 @@ class VariableGui {
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="660" Height="330"')
+        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="708" Height="330"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', this._VarScrollStyles())
 
@@ -139,8 +139,10 @@ class VariableGui {
     }
 
     _ShowWindow() {
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))
-            this._closed := true
+        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
+            this._CloseWindow()
+            return
+        }
     }
 
     OnWindowLoad(state, ctrl, event) {

@@ -24,7 +24,7 @@ class MacroGraphConnectionsMixin {
         dInj := this._ParseNodeCommand(node.CurCMD)
         nodeType := dInj.type
         nodeTitle := this._NodeTitleText(dInj)
-        nodeW := (nodeType == GetLang("搜索Pro")) ? 380 : (this._IsFormalNodeType(nodeType) ? this._FormalNodeWidth(nodeType) : 200)
+        nodeW := this._CommandNodeWidth(nodeType)
         g.nodes.Push({ Id: id, Title: nodeTitle, X: x, Y: y, W: nodeW, H: 60, Type: "Process" })
 
         ; 引擎拖动/选中处理（移动端口与连线、整体拖拽、高亮）
@@ -97,7 +97,7 @@ class MacroGraphConnectionsMixin {
         if (d.type == GetLang("手柄"))
             return this._JoyCmdSummary(d)
         if (IsMoveCmd(d.type))
-            return "(" d.posx ", " d.posy ")  " GetLang("移动速度：") d.speed
+            return "(" d.posx ", " d.posy ")  " GetLang("移动速度") d.speed
         if (IsDeltaMoveCmd(d.type)) {
             s := GetLang("增量移动") "  (" d.posx ", " d.posy ")"
             if (d.HasOwnProp("count") && d.count != "" && d.count != "1" && d.count != 1)

@@ -59,7 +59,7 @@ class ExVariableGui {
     _EscapeXml(s) => EscapeXamlXml(s)
 
     _AddLabel(parent, text, margin := "0,0,0,0") {
-        return parent.Add("TextBlock").Text(text).VerticalAlignment("Center")
+        return CmdEditorForm.Label(parent, text).VerticalAlignment("Center")
             .Foreground("{DynamicResource TextMain}").Margin(margin)
     }
 
@@ -126,35 +126,35 @@ class ExVariableGui {
         paramCard := body.Add("Border").Grid_Row(0).CornerRadius("8").Padding("12,10,12,8").Margin("0,0,0,8")
             .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
         param := paramCard.Add("Grid")
-        labelWidth := String(XAMLHost.FontSize() * 6)
+        labelWidth := CmdEditorForm.LabelWidth()
         param.Rows("36", "36", "36", "36", "36", "36", "12")
         param.Cols(labelWidth, "*", "12", labelWidth, "*", "12", labelWidth, "*")
 
-        this._AddLabel(param, GetLang("提取来源：")).Grid_Row(0).Grid_Column(0)
+        this._AddLabel(param, GetLang("提取来源")).Grid_Row(0).Grid_Column(0)
         et := this._StyleCombo(param.Add("ComboBox").Name("ExtractTypeCombo").Grid_Row(0).Grid_Column(1), "96")
         et.HorizontalAlignment("Left")
         et.Add("ComboBoxItem").Content(GetLang("屏幕")).Tag("1")
         et.Add("ComboBoxItem").Content(GetLang("剪切板")).Tag("2")
         et.Add("ComboBoxItem").Content(GetLang("窗口")).Tag("3")
-        this._AddLabel(param, GetLang("备注：")).Grid_Row(0).Grid_Column(3)
+        this._AddLabel(param, GetLang("备注")).Grid_Row(0).Grid_Column(3)
         this._StyleBox(param.Add("TextBox").Name("RemarkCon").Grid_Row(0).Grid_Column(4).Grid_ColumnSpan(4))
 
         winRow := param.Add("Grid").Name("WinInfoRow").Grid_Row(1).Grid_ColumnSpan(8).Visibility("Hidden")
         winRow.Cols(labelWidth, "*", "8", "28")
-        this._AddLabel(winRow, GetLang("窗口绑定：")).Grid_Column(0)
+        this._AddLabel(winRow, GetLang("窗口绑定")).Grid_Column(0)
         this._StyleCombo(CmdEditorForm.WindowBindingCombo(winRow, "WinInfoCon").Grid_Column(1))
         CmdEditorForm.IconButton(winRow, "BtnWinEdit", 0xE70F, "编辑").Grid_Column(3)
 
         extRow := param.Add("Grid").Grid_Row(2).Grid_ColumnSpan(8)
         extRow.Cols(labelWidth, "*", "8", "28")
-        this._AddLabel(extRow, GetLang("提取文本：")).ToolTip(GetLang("源文本留空则全部写入第一个变量；只需包含要提取的片段即可。")).Grid_Column(0)
+        this._AddLabel(extRow, GetLang("提取文本")).ToolTip(GetLang("源文本留空则全部写入第一个变量；只需包含要提取的片段即可。")).Grid_Column(0)
         this._StyleBox(extRow.Add("TextBox").Name("ExtractStrCon").Grid_Column(1))
         CmdEditorForm.IconButton(extRow, "BtnExtractEdit", 0xE70F, "编辑").Grid_Column(3)
 
-        this._AddLabel(param, GetLang("提取次数:")).Grid_Row(3).Grid_Column(0)
+        this._AddLabel(param, GetLang("提取次数")).Grid_Row(3).Grid_Column(0)
         this._StyleCombo(param.Add("ComboBox").Name("SearchCountCombo").Grid_Row(3).Grid_Column(1).IsEditable("True"), "80")
             .HorizontalAlignment("Left")
-        this._AddLabel(param, GetLang("每次间隔：")).ToolTip(GetLang("两次操作之间等待的毫秒数。")).Grid_Row(4).Grid_Column(0)
+        this._AddLabel(param, GetLang("每次间隔")).ToolTip(GetLang("两次操作之间等待的毫秒数。")).Grid_Row(4).Grid_Column(0)
         this._StyleBox(param.Add("TextBox").Name("SearchIntervalCon").Grid_Row(4).Grid_Column(1), "80")
             .TextAlignment("Center").HorizontalAlignment("Left")
 
@@ -169,15 +169,15 @@ class ExVariableGui {
         areaBtn.InjectResources(ScreenAreaPreview.ButtonStyle())
         areaLabels := areaBtn.Add("Grid")
         areaLabels.Rows("*", "*")
-        this._AddLabel(areaLabels, GetLang("起始坐标：")).Grid_Row(0).IsHitTestVisible("False")
-        this._AddLabel(areaLabels, GetLang("终止坐标：")).Grid_Row(1).IsHitTestVisible("False")
+        this._AddLabel(areaLabels, GetLang("起始坐标")).Grid_Row(0).IsHitTestVisible("False")
+        this._AddLabel(areaLabels, GetLang("终止坐标")).Grid_Row(1).IsHitTestVisible("False")
         for i, name in ExVariableGui.AreaFields {
             this._StyleCombo(area.Add("ComboBox").Name(name).Grid_Row((i - 1) // 2)
                 .Grid_Column(Mod(i - 1, 2) ? 4 : 2).IsEditable("True").SetProp("Panel.ZIndex", "2"))
         }
         ocrRow := param.Add("Grid").Name("OcrEngineRow").Grid_Row(5).Grid_ColumnSpan(8)
         ocrRow.Cols(labelWidth, "*")
-        this._AddLabel(ocrRow, GetLang("OCR模型："))
+        this._AddLabel(ocrRow, GetLang("OCR模型"))
         this._StyleCombo(CmdEditorForm.OcrCombo(ocrRow, "OcrEngineCon").Grid_Column(1))
 
         resCard := body.Add("Border").Grid_Row(1).Name("ResultGroup").CornerRadius("8").Padding("12,6,12,18")
@@ -202,7 +202,7 @@ class ExVariableGui {
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="680" SizeToContent="Height"')
+        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="752" SizeToContent="Height"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 

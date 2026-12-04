@@ -692,15 +692,7 @@ NetworkShowHelpDialog(macroID := "") {
     main.Rows(titleHeight, "Auto")
 
     ; 标题栏（与 RmtDialog 同壳：拖拽区 + 统一关闭钮）
-    tb := main.Add("Border").Grid_Row(0).Background("{DynamicResource TitleBarColor}").Name("DragArea")
-    tbInner := tb.Add("Grid")
-    tbInner.Add("TextBlock").Text(GetLang("网络触发说明")).Foreground("{DynamicResource TitleBarForeground}")
-        .FontSize(XAMLHost.TitleFontSize()).FontWeight("Bold").VerticalAlignment("Center").Margin("15,0,0,0").Padding("0")
-    btnGroup := tbInner.Add("StackPanel").Orientation("Horizontal").HorizontalAlignment("Right").VerticalAlignment("Stretch")
-    closeBtn := btnGroup.Add("Button").Name("BtnClosePanel").Style("{StaticResource TitleBarCloseButton}")
-        .WindowChrome_IsHitTestVisibleInChrome("True").Width(46).Height(titleHeight).MinHeight(titleHeight).Padding("0")
-        .VerticalAlignment("Stretch").Background("Transparent").Foreground("{DynamicResource TitleBarForeground}").BorderThickness(0)
-    XAMLHost._AddTitleChromeGlyph(closeBtn, "BtnClosePanelGlyph", Chr(0xE8BB), 10)
+    XAMLHost.AddTitleBar(main, GetLang("网络触发说明"), titleHeight, , , "Images\Soft\HttpRequest.png")
 
     body := main.Add("Border").Grid_Row(1).Background("{DynamicResource BgColor}")
     panel := body.Add("StackPanel").Margin("16,12,16,12")

@@ -14,6 +14,14 @@ class MacroGraphNodeUIMixin {
         return String(base + 1)
     }
 
+    _MGLabelWidth(width) => Max(width + CmdEditorForm.IconWidth(), 5 * this._MGFontSize(12) + CmdEditorForm.IconWidth())
+
+    _CommandNodeWidth(type) {
+        if (this._IsFormalNodeType(type))
+            return this._FormalNodeWidth(type)
+        return type == GetLang("搜索Pro") ? 444 : 232
+    }
+
     ; ----------------------------------------------------------------- 节点构建
 
     ; 开始/结束等无内联控件的节点
@@ -25,7 +33,7 @@ class MacroGraphNodeUIMixin {
     ; 指令节点（含内联编辑控件）
     _BuildCmdNode(id, node) {
         d := this._ParseNodeCommand(node.CurCMD)
-        nodeW := this._IsFormalNodeType(d.type) ? this._FormalNodeWidth(d.type) : ""
+        nodeW := this._CommandNodeWidth(d.type)
         body := ""
         this._NewNodeShell(id, d.type, "Process", &body, nodeW)
         this._FillNodeBody(id, d, body)
@@ -45,58 +53,58 @@ class MacroGraphNodeUIMixin {
         if (d.type == GetLang("间隔")) {
             isRandom := d.itype == GetLang("随机")
             ; 间隔类型下拉（固定/随机）—— 标签与下拉同行
-            this._AddComboRow(body, "ITypeRow_" id, GetLang("类型："), "ITypeCmb_" id
+            this._AddComboRow(body, "ITypeRow_" id, GetLang("间隔模式"), "ITypeCmb_" id
                 , [GetLang("固定"), GetLang("随机")], this._IntervalTypeIndex(d.itype), true)
             ; 时间：可编辑下拉（既能下拉选变量，也能手动输入数值），与间隔编辑器一致
             varList := GetGuiVarArr("count")
             ; 固定值 / 随机最小值
-            this._AddEditableComboRow(body, "Time1Row_" id, GetLang("时间A："), "Time_" id, varList, GetLang(d.time), true, , , , GetLang("等待的毫秒数；随机模式下为最短时长。"))
+            this._AddEditableComboRow(body, "Time1Row_" id, GetLang("时间A"), "Time_" id, varList, GetLang(d.time), true, , , , GetLang("等待的毫秒数；随机模式下为最短时长。"))
             ; 随机最大值（仅随机模式显示）
-            this._AddEditableComboRow(body, "Time2Row_" id, GetLang("时间B："), "Time2_" id, varList, GetLang(d.time2), isRandom, , , , GetLang("随机等待的最长毫秒数。"))
+            this._AddEditableComboRow(body, "Time2Row_" id, GetLang("时间B"), "Time2_" id, varList, GetLang(d.time2), isRandom, , , , GetLang("随机等待的最长毫秒数。"))
         }
         else if (d.type == GetLang("按键")) {
             body.Add("TextBlock").Name("KeyName_" id).Text(d.key).Foreground("{DynamicResource EditText}").FontWeight("Bold").FontSize(this._MGFontSize(13)).TextWrapping("Wrap")
 
             ; 按键类型下拉 —— 标签与下拉同行
-            this._AddComboRow(body, "TypeRow_" id, GetLang("类型:"), "TypeCmb_" id
+            this._AddComboRow(body, "TypeRow_" id, GetLang("按键操作"), "TypeCmb_" id
                 , [GetLang("按下"), GetLang("松开"), GetLang("点击")], this._KeyActionIndex(d.ktype), true)
 
             isClick := d.ktype == GetLang("点击")
             showInter := isClick && IsNumber(d.count) && (d.count + 0) > 1
 
-            this._AddFieldRow(body, "HoldRow_" id, GetLang("点击时长:"), "Hold_" id, d.hold, isClick, true, id, "hold", , , , , GetLang("从按下到松开的毫秒数。"))
-            this._AddFieldRow(body, "CountRow_" id, GetLang("点击次数："), "Count_" id, d.count, isClick, true, id, "count")
-            this._AddFieldRow(body, "InterRow_" id, GetLang("每次间隔："), "Inter_" id, d.inter, showInter, true, id, "inter", , , , , GetLang("两次操作之间等待的毫秒数。"))
+            this._AddFieldRow(body, "HoldRow_" id, GetLang("点击时长"), "Hold_" id, d.hold, isClick, true, id, "hold", , , , , GetLang("从按下到松开的毫秒数。"))
+            this._AddFieldRow(body, "CountRow_" id, GetLang("点击次数"), "Count_" id, d.count, isClick, true, id, "count")
+            this._AddFieldRow(body, "InterRow_" id, GetLang("每次间隔"), "Inter_" id, d.inter, showInter, true, id, "inter", , , , , GetLang("两次操作之间等待的毫秒数。"))
         }
         else if (d.type == GetLang("手柄")) {
             isAnalog := InStr(d.key, ":") || InStr(d.HasOwnProp("raw") ? d.raw : "", ":")
             body.Add("TextBlock").Name("JoySum_" id).Text(this._JoyCmdSummary(d)).Foreground("{DynamicResource EditText}").FontWeight("Bold").FontSize(this._MGFontSize(13)).TextWrapping("Wrap")
-            this._AddComboRow(body, "TypeRow_" id, GetLang("类型:"), "TypeCmb_" id
+            this._AddComboRow(body, "TypeRow_" id, GetLang("按键操作"), "TypeCmb_" id
                 , [GetLang("按下"), GetLang("松开"), GetLang("点击")], this._KeyActionIndex(d.ktype), !isAnalog)
             isClick := d.ktype == GetLang("点击")
             showInter := isClick && IsNumber(d.count) && (d.count + 0) > 1
-            this._AddFieldRow(body, "HoldRow_" id, GetLang("点击时长:"), "Hold_" id, d.hold, !isAnalog && isClick, true, id, "hold", , , , , GetLang("从按下到松开的毫秒数。"))
-            this._AddFieldRow(body, "CountRow_" id, GetLang("点击次数："), "Count_" id, d.count, !isAnalog && isClick, true, id, "count")
-            this._AddFieldRow(body, "InterRow_" id, GetLang("每次间隔："), "Inter_" id, d.inter, !isAnalog && showInter, true, id, "inter", , , , , GetLang("两次操作之间等待的毫秒数。"))
+            this._AddFieldRow(body, "HoldRow_" id, GetLang("点击时长"), "Hold_" id, d.hold, !isAnalog && isClick, true, id, "hold", , , , , GetLang("从按下到松开的毫秒数。"))
+            this._AddFieldRow(body, "CountRow_" id, GetLang("点击次数"), "Count_" id, d.count, !isAnalog && isClick, true, id, "count")
+            this._AddFieldRow(body, "InterRow_" id, GetLang("每次间隔"), "Inter_" id, d.inter, !isAnalog && showInter, true, id, "inter", , , , , GetLang("两次操作之间等待的毫秒数。"))
             body.Add("TextBlock").Text(GetLang("双击打开手柄编辑器")).Foreground("{DynamicResource TextSub}").FontSize(this._MGFontSize(11)).Margin("0,6,0,0")
         }
         else if (IsMoveCmd(d.type)) {
             isGameView := (d.mode == "2" || d.mode == 2)   ; 旧配置游戏视角兼容（新配置无此值）
             ; 坐标X / 坐标Y / 移动速度 —— 标签与数值同行
-            this._AddFieldRow(body, "PosXRow_" id, GetLang("坐标位置X:"), "PosX_" id, d.posx, true, true, id, "posx")
-            this._AddFieldRow(body, "PosYRow_" id, GetLang("坐标位置Y:"), "PosY_" id, d.posy, true, true, id, "posy")
-            this._AddFieldRow(body, "SpeedRow_" id, GetLang("移动速度："), "Speed_" id, isGameView ? "100" : d.speed, true, !isGameView, id, "speed")
+            this._AddFieldRow(body, "PosXRow_" id, GetLang("坐标位置X"), "PosX_" id, d.posx, true, true, id, "posx")
+            this._AddFieldRow(body, "PosYRow_" id, GetLang("坐标位置Y"), "PosY_" id, d.posy, true, true, id, "posy")
+            this._AddFieldRow(body, "SpeedRow_" id, GetLang("移动速度"), "Speed_" id, isGameView ? "100" : d.speed, true, !isGameView, id, "speed")
             ; 移动方式下拉 —— §20 去「游戏视角」（已拆为增量移动指令）
-            this._AddComboRow(body, "ModeRow_" id, GetLang("移动方式") "：", "ModeCmb_" id
+            this._AddComboRow(body, "ModeRow_" id, GetLang("移动方式"), "ModeCmb_" id
                 , [GetLang("绝对移动"), GetLang("相对移动")], this._MoveModeIndex(d.mode), true)
         }
         else if (IsDeltaMoveCmd(d.type)) {
             ; §20 增量移动：X/Y 相对位移 + 偏移次数（可编辑下拉支持变量）
             varList := GetGuiVarArr()
-            this._AddEditableComboRow(body, "DPosXRow_" id, GetLang("偏移值X:"), "DPosX_" id, varList, d.posx, true)
-            this._AddEditableComboRow(body, "DPosYRow_" id, GetLang("偏移值Y:"), "DPosY_" id, varList, d.posy, true)
-            this._AddEditableComboRow(body, "DCountRow_" id, GetLang("偏移次数："), "DCount_" id, GetGuiVarArr("count"), GetLang(d.HasOwnProp("count") && d.count != "" ? d.count : "1"), true)
-            this._AddEditableComboRow(body, "DIntervalRow_" id, GetLang("每次间隔："), "DInterval_" id, varList, d.HasOwnProp("interval") && d.interval != "" ? d.interval : "0", true, , , , GetLang("两次操作之间等待的毫秒数。"))
+            this._AddEditableComboRow(body, "DPosXRow_" id, GetLang("偏移值X"), "DPosX_" id, varList, d.posx, true)
+            this._AddEditableComboRow(body, "DPosYRow_" id, GetLang("偏移值Y"), "DPosY_" id, varList, d.posy, true)
+            this._AddEditableComboRow(body, "DCountRow_" id, GetLang("偏移次数"), "DCount_" id, GetGuiVarArr("count"), GetLang(d.HasOwnProp("count") && d.count != "" ? d.count : "1"), true)
+            this._AddEditableComboRow(body, "DIntervalRow_" id, GetLang("每次间隔"), "DInterval_" id, varList, d.HasOwnProp("interval") && d.interval != "" ? d.interval : "0", true, , , , GetLang("两次操作之间等待的毫秒数。"))
         }
         else if (IsMoveProCmd(d.type)) {
             mmmode := CmdEnumMoveMode(d.HasOwnProp("mmmode") ? d.mmmode : "绝对移动")
@@ -113,23 +121,23 @@ class MacroGraphNodeUIMixin {
             isSimpleDrag := actionType == "拖拽" && mmmode == "绝对移动"
             isTargetPoint := mmmode == "绝对移动" && !isABDrag
             ; 坐标X / 坐标Y：可编辑下拉（既能下拉选变量，也能手动输入数值）
-            this._AddEditableComboRow(body, "MPPosXRow_" id, GetLang(isABDrag ? "起始点" : (isTargetPoint ? "目标点：" : "偏移值")), "MPPosX_" id, useScreen ? GetGuiVarArr("x") : GetGuiVarArr(), this._MMProVarText(d, "posVarX"), true)
-            this._AddEditableComboRow(body, "MPPosYRow_" id, GetLang(isABDrag || isTargetPoint ? "" : "偏移值Y:"), "MPPosY_" id, useScreen ? GetGuiVarArr("y") : GetGuiVarArr(), this._MMProVarText(d, "posVarY"), true)
-            this._AddEditableComboRow(body, "MPEndXRow_" id, GetLang("终止坐标X:"), "MPEndX_" id, useScreen ? GetGuiVarArr("x") : GetGuiVarArr(), this._MMProVarText(d, "endPosVarX"), isABDrag)
-            this._AddEditableComboRow(body, "MPEndYRow_" id, GetLang("终止坐标Y:"), "MPEndY_" id, useScreen ? GetGuiVarArr("y") : GetGuiVarArr(), this._MMProVarText(d, "endPosVarY"), isABDrag)
+            this._AddEditableComboRow(body, "MPPosXRow_" id, GetLang(isABDrag ? "起始点" : (isTargetPoint ? "目标点" : "偏移值")), "MPPosX_" id, useScreen ? GetGuiVarArr("x") : GetGuiVarArr(), this._MMProVarText(d, "posVarX"), true)
+            this._AddEditableComboRow(body, "MPPosYRow_" id, GetLang(isABDrag || isTargetPoint ? "" : "偏移值Y"), "MPPosY_" id, useScreen ? GetGuiVarArr("y") : GetGuiVarArr(), this._MMProVarText(d, "posVarY"), true)
+            this._AddEditableComboRow(body, "MPEndXRow_" id, GetLang("终止坐标X"), "MPEndX_" id, useScreen ? GetGuiVarArr("x") : GetGuiVarArr(), this._MMProVarText(d, "endPosVarX"), isABDrag)
+            this._AddEditableComboRow(body, "MPEndYRow_" id, GetLang("终止坐标Y"), "MPEndY_" id, useScreen ? GetGuiVarArr("y") : GetGuiVarArr(), this._MMProVarText(d, "endPosVarY"), isABDrag)
             ; 移动速度（文本框，支持标签拖拽改值）；游戏视角固定100且禁用
-            this._AddFieldRow(body, "MPSpeedRow_" id, GetLang("移动速度："), "MPSpeed_" id, isGameView ? "100" : (d.HasOwnProp("speed") ? d.speed : "90"), true, !isGameView, id, "")
+            this._AddFieldRow(body, "MPSpeedRow_" id, GetLang("移动速度"), "MPSpeed_" id, isGameView ? "100" : (d.HasOwnProp("speed") ? d.speed : "90"), true, !isGameView, id, "")
             ; 鼠标动作下拉：绝对模式增加普通拖拽与 A 到 B 拖拽两种动作。
-            this._AddComboRow(body, "MPActionRow_" id, GetLang("鼠标动作："), "MPActionCmb_" id
+            this._AddComboRow(body, "MPActionRow_" id, GetLang("鼠标动作"), "MPActionCmb_" id
                 , (mmmode == "绝对移动" ? [GetLang("移动"), GetLang("移动后单击"), GetLang("移动后双击"), GetLang("拖拽"), GetLang("A到B拖拽")] : [GetLang("移动"), GetLang("移动后单击"), GetLang("移动后双击"), GetLang("拖拽")]), this._MMProActionIndex(actionType, mmmode), true, actionEnabled)
             ; 移动方式下拉；拟真轨迹开启时禁用（§20 去「游戏视角」）
-            this._AddComboRow(body, "MPModeRow_" id, GetLang("移动方式") "：", "MPModeCmb_" id
+            this._AddComboRow(body, "MPModeRow_" id, GetLang("移动方式"), "MPModeCmb_" id
                 , [GetLang("绝对移动"), GetLang("相对移动")], this._MoveModeIndex(mmmode), true, !isHuman)
             ; 启用拟真轨迹（复选框）；游戏视角下取消勾选并禁用
             this._AddCheckRow(body, "MPHumanRow_" id, "MPHuman_" id, GetLang("启用拟真轨迹"), (isHuman && !isGameView) ? 1 : 0, true, !isGameView)
             ; 移动次数 / 每次间隔（仅游戏视角显示）
-            this._AddFieldRow(body, "MPCountRow_" id, GetLang("移动次数:"), "MPCount_" id, d.HasOwnProp("count") ? d.count : "1", isGameView, true, id, "")
-            this._AddFieldRow(body, "MPIntervalRow_" id, GetLang("每次间隔："), "MPInterval_" id, d.HasOwnProp("interval") ? d.interval : "1000", isGameView, true, id, "", , , , , GetLang("两次操作之间等待的毫秒数。"))
+            this._AddFieldRow(body, "MPCountRow_" id, GetLang("移动次数"), "MPCount_" id, d.HasOwnProp("count") ? d.count : "1", isGameView, true, id, "")
+            this._AddFieldRow(body, "MPIntervalRow_" id, GetLang("每次间隔"), "MPInterval_" id, d.HasOwnProp("interval") ? d.interval : "1000", isGameView, true, id, "", , , , , GetLang("两次操作之间等待的毫秒数。"))
         }
         else if (d.type == GetLang("搜索All")) {
             body.Add("TextBlock").Text(GetLang("批量返回坐标数组")).TextWrapping("Wrap").Foreground("{DynamicResource TextSub}")
@@ -146,23 +154,23 @@ class MacroGraphNodeUIMixin {
 
             ; 搜索类型下拉
             typeNames := [GetLang("屏幕图片"), GetLang("屏幕颜色"), GetLang("屏幕文本")]
-            this._AddComboRow(body, "STypeRow_" id, GetLang("搜索类型："), "STypeCmb_" id, typeNames, CmdEnumIndex(st, ["屏幕图片", "屏幕颜色", "屏幕文本"]), true)
+            this._AddComboRow(body, "STypeRow_" id, GetLang("搜索类型"), "STypeCmb_" id, typeNames, CmdEnumIndex(st, ["屏幕图片", "屏幕颜色", "屏幕文本"]), true)
 
             ; 颜色（仅颜色搜索可见）
-            this._AddFieldRow(body, "SColorRow_" id, GetLang("搜索颜色："), "SColor_" id, d.HasOwnProp("searchColor") ? d.searchColor : "FFFFFF", st == "屏幕颜色", true, id, "")
+            this._AddFieldRow(body, "SColorRow_" id, GetLang("搜索颜色"), "SColor_" id, d.HasOwnProp("searchColor") ? d.searchColor : "FFFFFF", st == "屏幕颜色", true, id, "")
             ; 文本（仅文本搜索可见）
-            this._AddFieldRow(body, "STextRow_" id, GetLang("搜索文本："), "SText_" id, d.HasOwnProp("searchText") ? d.searchText : "", st == "屏幕文本", true, id, "")
+            this._AddFieldRow(body, "STextRow_" id, GetLang("搜索文本"), "SText_" id, d.HasOwnProp("searchText") ? d.searchText : "", st == "屏幕文本", true, id, "")
             ; 图片名（只读显示；仅图片搜索可见）
             imgPath := d.HasOwnProp("searchImagePath") ? d.searchImagePath : ""
             imgName := imgPath != "" ? RegExReplace(imgPath, ".*\\", "") : GetLang("未设置")
-            this._AddFieldRow(body, "SImgRow_" id, GetLang("搜索图片："), "SImg_" id, imgName, st == "屏幕图片", false)
+            this._AddFieldRow(body, "SImgRow_" id, GetLang("搜索图片"), "SImg_" id, imgName, st == "屏幕图片", false)
             ; 图片预览改为浮动在节点左侧（见 _BuildHeader / _AddFloatingImgPreview），此处不再内嵌
 
             ; 搜索范围坐标（可手动输入数值）
-            this._AddFieldRow(body, "SStartXRow_" id, GetLang("起始坐标X："), "SStartX_" id, d.HasOwnProp("startPosX") ? d.startPosX : 0, true, true, id, "")
-            this._AddFieldRow(body, "SStartYRow_" id, GetLang("起始坐标Y："), "SStartY_" id, d.HasOwnProp("startPosY") ? d.startPosY : 0, true, true, id, "")
-            this._AddFieldRow(body, "SEndXRow_" id, GetLang("终止坐标X："), "SEndX_" id, d.HasOwnProp("endPosX") ? d.endPosX : A_ScreenWidth, true, true, id, "")
-            this._AddFieldRow(body, "SEndYRow_" id, GetLang("终止坐标Y："), "SEndY_" id, d.HasOwnProp("endPosY") ? d.endPosY : A_ScreenHeight, true, true, id, "")
+            this._AddFieldRow(body, "SStartXRow_" id, GetLang("起始坐标X"), "SStartX_" id, d.HasOwnProp("startPosX") ? d.startPosX : 0, true, true, id, "")
+            this._AddFieldRow(body, "SStartYRow_" id, GetLang("起始坐标Y"), "SStartY_" id, d.HasOwnProp("startPosY") ? d.startPosY : 0, true, true, id, "")
+            this._AddFieldRow(body, "SEndXRow_" id, GetLang("终止坐标X"), "SEndX_" id, d.HasOwnProp("endPosX") ? d.endPosX : A_ScreenWidth, true, true, id, "")
+            this._AddFieldRow(body, "SEndYRow_" id, GetLang("终止坐标Y"), "SEndY_" id, d.HasOwnProp("endPosY") ? d.endPosY : A_ScreenHeight, true, true, id, "")
 
             ; 鼠标动作：仅下拉；宽度=标签80+输入96，右边与上方坐标输入框右对齐
             actionNames := [GetLang("无动作"), GetLang("移动至目标"), GetLang("移动至目标点击1次"), GetLang("移动至目标点击2次")]
@@ -194,10 +202,10 @@ class MacroGraphNodeUIMixin {
             pauseNames := GetLangArr(["暂停当前宏", "暂停所有宏"])
             cancelNames := GetLangArr(["终止当前宏", "终止所有宏"])
             varList := GetGuiVarArr()
-            this._AddComboRow(body, "InTypeRow_" id, GetLang("输入类型:"), "InTypeCmb_" id, typeNames, this._InputTypeIndex(typeKey), true)
-            this._AddComboRow(body, "InPauseRow_" id, GetLang("交互时:"), "InPauseCmb_" id, pauseNames, this._InputPauseTypeIndex(pauseKey), true)
-            this._AddComboRow(body, "InCancelRow_" id, GetLang("取消时:"), "InCancelCmb_" id, cancelNames, this._InputCancelTypeIndex(cancelKey), showCancel)
-            this._AddEditableComboRow(body, "InSaveRow_" id, GetLang("结果变量："), "InSave_" id, varList, saveName, showRes)
+            this._AddComboRow(body, "InTypeRow_" id, GetLang("输入类型"), "InTypeCmb_" id, typeNames, this._InputTypeIndex(typeKey), true)
+            this._AddComboRow(body, "InPauseRow_" id, GetLang("交互时"), "InPauseCmb_" id, pauseNames, this._InputPauseTypeIndex(pauseKey), true)
+            this._AddComboRow(body, "InCancelRow_" id, GetLang("取消时"), "InCancelCmb_" id, cancelNames, this._InputCancelTypeIndex(cancelKey), showCancel)
+            this._AddEditableComboRow(body, "InSaveRow_" id, GetLang("结果变量"), "InSave_" id, varList, saveName, showRes)
         }
         else if (d.type == GetLang("输出")) {
             outputTypeKey := d.HasOwnProp("outputType") ? d.outputType : "发送内容"
@@ -206,10 +214,10 @@ class MacroGraphNodeUIMixin {
             textVal := d.HasOwnProp("text") ? GetLangStr(d.text, 1) : GetLang("将要输出的文本")
             varName := (d.HasOwnProp("variableName") && d.variableName != "") ? d.variableName : "Data"
             varList := GetGuiVarArr()
-            this._AddComboRow(body, "OutTypeRow_" id, GetLang("输出类型:"), "OutTypeCmb_" id, outputTypeNames, this._OutputTypeIndex(outputTypeKey), true)
-            this._AddEditableComboRow(body, "OutVarRow_" id, GetLang("保存变量") "：", "OutVar_" id, varList, varName, isCharVar)
+            this._AddComboRow(body, "OutTypeRow_" id, GetLang("输出操作"), "OutTypeCmb_" id, outputTypeNames, this._OutputTypeIndex(outputTypeKey), true)
+            this._AddEditableComboRow(body, "OutVarRow_" id, GetLang("保存变量"), "OutVar_" id, varList, varName, isCharVar)
             ; 节点宽 200、Padding/Margin 0 → 与单行控件同宽
-            this._AddMultilineFieldBlock(body, "OutTextBlock_" id, GetLang("输出内容："), "OutText_" id, textVal, true, "188")
+            this._AddMultilineFieldBlock(body, "OutTextBlock_" id, GetLang("输出内容"), "OutText_" id, textVal, true, "188")
         }
         else if (this._IsFormalNodeType(d.type)) {
             this._FillFormalNodeBody(id, d, body)
@@ -230,37 +238,37 @@ class MacroGraphNodeUIMixin {
 
         ; 搜索类型（整行；标签宽与下方一致，下拉左边缘与左列控件对齐）
         typeNames := [GetLang("屏幕图片"), GetLang("屏幕颜色"), GetLang("屏幕文本"), GetLang("窗口图片"), GetLang("窗口颜色"), GetLang("窗口文本")]
-        this._AddComboRow(body, "STypeRow_" id, GetLang("搜索类型："), "STypeCmb_" id, typeNames, CmdEnumIndex(st, CmdEnumSearchNames()), true, true, LW, "150")
+        this._AddComboRow(body, "STypeRow_" id, GetLang("搜索类型"), "STypeCmb_" id, typeNames, CmdEnumIndex(st, CmdEnumSearchNames()), true, true, LW, "150")
 
         ; 窗口信息（整行，含「编辑」按钮打开窗口信息编辑器；仅窗口搜索类型显示）
         winRow := body.Add("StackPanel").Name("SWinRow_" id).Orientation("Horizontal").Margin("0,5,0,0")
         if (!c.isWin)
             winRow.Visibility("Collapsed")
-        winRow.Add("TextBlock").Text(GetLang("窗口绑定:")).Foreground("{DynamicResource TextMain}").FontSize(this._MGFontSize(12)).Width(LW).VerticalAlignment("Center")
+        CmdEditorForm.Label(winRow, "窗口绑定").Foreground("{DynamicResource TextMain}").FontSize(this._MGFontSize(12)).Width(LW).VerticalAlignment("Center")
         this._MakeWindowBindingCombo(winRow, "SWin_" id, d.HasOwnProp("winInfo") ? d.winInfo : "", "196")
         winRow.Add("Button").Name("SWinEdit_" id).Content(GetLang("编辑")).FontSize(this._MGFontSize(11)).Height("20").Margin("4,0,0,0").Padding("8,0")
 
         ; 颜色 / 文本 / 图片（整行，按类型显隐）；文本/图片输入宽 276，右缘与起点Y 对齐
-        this._AddFieldRow(body, "SColorRow_" id, GetLang("搜索颜色："), "SColor_" id, d.HasOwnProp("searchColor") ? d.searchColor : "FFFFFF", c.isColor, true, id, "", "", LW, "150")
-        this._AddFieldRow(body, "STextRow_" id, GetLang("搜索文本："), "SText_" id, d.HasOwnProp("searchText") ? d.searchText : "", c.isText, true, id, "", "", LW, "276")
+        this._AddFieldRow(body, "SColorRow_" id, GetLang("搜索颜色"), "SColor_" id, d.HasOwnProp("searchColor") ? d.searchColor : "FFFFFF", c.isColor, true, id, "", "", LW, "150")
+        this._AddFieldRow(body, "STextRow_" id, GetLang("搜索文本"), "SText_" id, d.HasOwnProp("searchText") ? d.searchText : "", c.isText, true, id, "", "", LW, "276")
         imgPath := d.HasOwnProp("searchImagePath") ? d.searchImagePath : ""
-        this._AddFieldRow(body, "SImgRow_" id, GetLang("搜索图片："), "SImg_" id, this._SearchImgDisplayText(imgPath), c.isImage, true, id, "", "", LW, "276", "Right")
+        this._AddFieldRow(body, "SImgRow_" id, GetLang("搜索图片"), "SImg_" id, this._SearchImgDisplayText(imgPath), c.isImage, true, id, "", "", LW, "276", "Right")
 
         ; 搜索范围坐标（可编辑下拉，选变量或手输数值）：起点X|起点Y 一行，终点X|终点Y 一行
         rStart := body.Add("StackPanel").Orientation("Horizontal").Margin("0,5,0,0")
-        this._ProCellEdit(rStart, "SStartXRow_" id, GetLang("起始坐标X："), "SStartX_" id, c.isWin ? varList : GetGuiVarArr("x"), GetLang(d.HasOwnProp("startPosX") ? d.startPosX : 0), true, LW, CW, false)
-        this._ProCellEdit(rStart, "SStartYRow_" id, GetLang("起始坐标Y："), "SStartY_" id, c.isWin ? varList : GetGuiVarArr("y"), GetLang(d.HasOwnProp("startPosY") ? d.startPosY : 0), true, LW, CW, true)
+        this._ProCellEdit(rStart, "SStartXRow_" id, GetLang("起始坐标X"), "SStartX_" id, c.isWin ? varList : GetGuiVarArr("x"), GetLang(d.HasOwnProp("startPosX") ? d.startPosX : 0), true, LW, CW, false)
+        this._ProCellEdit(rStart, "SStartYRow_" id, GetLang("起始坐标Y"), "SStartY_" id, c.isWin ? varList : GetGuiVarArr("y"), GetLang(d.HasOwnProp("startPosY") ? d.startPosY : 0), true, LW, CW, true)
         rEnd := body.Add("StackPanel").Orientation("Horizontal").Margin("0,5,0,0")
-        this._ProCellEdit(rEnd, "SEndXRow_" id, GetLang("终止坐标X："), "SEndX_" id, c.isWin ? varList : GetGuiVarArr("x"), GetLang(d.HasOwnProp("endPosX") ? d.endPosX : A_ScreenWidth), true, LW, CW, false)
-        this._ProCellEdit(rEnd, "SEndYRow_" id, GetLang("终止坐标Y："), "SEndY_" id, c.isWin ? varList : GetGuiVarArr("y"), GetLang(d.HasOwnProp("endPosY") ? d.endPosY : A_ScreenHeight), true, LW, CW, true)
+        this._ProCellEdit(rEnd, "SEndXRow_" id, GetLang("终止坐标X"), "SEndX_" id, c.isWin ? varList : GetGuiVarArr("x"), GetLang(d.HasOwnProp("endPosX") ? d.endPosX : A_ScreenWidth), true, LW, CW, false)
+        this._ProCellEdit(rEnd, "SEndYRow_" id, GetLang("终止坐标Y"), "SEndY_" id, c.isWin ? varList : GetGuiVarArr("y"), GetLang(d.HasOwnProp("endPosY") ? d.endPosY : A_ScreenHeight), true, LW, CW, true)
 
         ; 搜索次数（含「无限」）| 每次间隔（次数为无限或大于1时显示）同一行
         cnt := d.HasOwnProp("searchCount") ? d.searchCount : 1
         cntText := (cnt == -1 || cnt == "-1") ? GetLang("无限") : "" cnt
         isCount := (cnt == -1 || cnt == "-1" || (IsNumber(cnt) && cnt + 0 > 1))
         rCnt := body.Add("StackPanel").Orientation("Horizontal").Margin("0,5,0,0")
-        this._ProCellEdit(rCnt, "SCountRow_" id, GetLang("搜索次数："), "SCount_" id, [GetLang("无限")], cntText, true, LW, CW, false)
-        this._ProCellField(rCnt, "SIntervalRow_" id, GetLang("每次间隔："), "SInterval_" id, d.HasOwnProp("searchInterval") ? d.searchInterval : 1000, isCount, id, LW, CW, true, , GetLang("两次操作之间等待的毫秒数。"))
+        this._ProCellEdit(rCnt, "SCountRow_" id, GetLang("搜索次数"), "SCount_" id, [GetLang("无限")], cntText, true, LW, CW, false)
+        this._ProCellField(rCnt, "SIntervalRow_" id, GetLang("每次间隔"), "SInterval_" id, d.HasOwnProp("searchInterval") ? d.searchInterval : 1000, isCount, id, LW, CW, true, , GetLang("两次操作之间等待的毫秒数。"))
 
         ; 鼠标动作：仅下拉；宽度=两列坐标行(70+96+14+70+96)，右边与上方终点Y输入框右对齐
         actionNames := [GetLang("无动作"), GetLang("移动至目标"), GetLang("移动至目标点击")]
@@ -272,8 +280,8 @@ class MacroGraphNodeUIMixin {
         showSpeed := (ma != "无动作" && !c.isWin)
         showClick := (ma == "移动至目标点击1次" && !c.isWin)
         rMouse := body.Add("StackPanel").Orientation("Horizontal").Margin("0,5,0,0")
-        this._ProCellField(rMouse, "SSpeedRow_" id, GetLang("移动速度："), "SSpeed_" id, d.HasOwnProp("speed") ? d.speed : 90, showSpeed, id, LW, CW, false)
-        this._ProCellField(rMouse, "SClickRow_" id, GetLang("点击次数："), "SClick_" id, d.HasOwnProp("clickCount") ? d.clickCount : 1, showClick, id, LW, CW, true)
+        this._ProCellField(rMouse, "SSpeedRow_" id, GetLang("移动速度"), "SSpeed_" id, d.HasOwnProp("speed") ? d.speed : 90, showSpeed, id, LW, CW, false)
+        this._ProCellField(rMouse, "SClickRow_" id, GetLang("点击次数"), "SClick_" id, d.HasOwnProp("clickCount") ? d.clickCount : 1, showClick, id, LW, CW, true)
 
         ; 操作按钮（按类型显隐）
         ops := body.Add("WrapPanel").Margin("0,6,0,0")
@@ -298,12 +306,12 @@ class MacroGraphNodeUIMixin {
         cntText := (cnt == -1 || cnt == "-1") ? GetLang("无限") : "" cnt
         sat := d.HasOwnProp("satisfyCount") ? d.satisfyCount : -1
         satText := (sat == -1 || sat == "-1") ? GetLang("全部") : "" sat
-        this._AddFieldRow(body, "SSatRow_" id, GetLang("满足个数："), "SSat_" id, satText, true)
-        this._AddFieldRow(body, "SCountRow_" id, GetLang("搜索次数："), "SCount_" id, cntText, true)
+        this._AddFieldRow(body, "SSatRow_" id, GetLang("满足个数"), "SSat_" id, satText, true)
+        this._AddFieldRow(body, "SCountRow_" id, GetLang("搜索次数"), "SCount_" id, cntText, true)
         actionNames := [GetLang("无动作"), GetLang("移动至目标"), GetLang("移动至目标点击")]
         ma := CmdEnumMouseAct(d.HasOwnProp("mouseAction") ? d.mouseAction : "移动至目标")
         maIdx := ma == "无动作" ? 0 : (ma == "移动至目标" ? 1 : 2)
-        this._AddComboRow(body, "SActRow_" id, GetLang("鼠标动作："), "SActCmb_" id, actionNames, maIdx, true)
+        this._AddComboRow(body, "SActRow_" id, GetLang("鼠标动作"), "SActCmb_" id, actionNames, maIdx, true)
     }
 
     ; 行内单元格：标签 + 文本框（自成命名 StackPanel，便于按显隐切换）；rightCell=true 时加左间距形成第二列
@@ -313,7 +321,7 @@ class MacroGraphNodeUIMixin {
             cell.Margin("14,0,0,0")
         if (!visible)
             cell.Visibility("Collapsed")
-        caption := cell.Add("TextBlock").Text(label).Foreground("{DynamicResource TextMain}").FontSize(this._MGFontSize(12)).Width(lw).VerticalAlignment("Center")
+        caption := CmdEditorForm.Label(cell, label).Foreground("{DynamicResource TextMain}").FontSize(this._MGFontSize(12)).Width(this._MGLabelWidth(lw)).VerticalAlignment("Center")
         if (labelTip != "")
             caption.ToolTip(labelTip)
         box := this._MakeTextBox(cell, boxName, val, cw, id, "")
@@ -329,7 +337,7 @@ class MacroGraphNodeUIMixin {
             cell.Margin("14,0,0,0")
         if (!visible)
             cell.Visibility("Collapsed")
-        cell.Add("TextBlock").Text(label).Foreground("{DynamicResource TextMain}").FontSize(this._MGFontSize(12)).Width(lw).VerticalAlignment("Center")
+        CmdEditorForm.Label(cell, label).Foreground("{DynamicResource TextMain}").FontSize(this._MGFontSize(12)).Width(this._MGLabelWidth(lw)).VerticalAlignment("Center")
         cmb := cell.Add("ComboBox").Name(comboName).Width(cw).Height("22").MinHeight("0").FontSize(this._MGFontSize(12)).Padding(this._MGComboPadding()).MaxDropDownHeight("200").Foreground("{DynamicResource InputText}").IsEditable("True").IsTextSearchEnabled("False")
         for it in items
             CmdEditorForm.ComboItem(cmb, it)
@@ -343,7 +351,7 @@ class MacroGraphNodeUIMixin {
             cell.Margin("14,0,0,0")
         if (!visible)
             cell.Visibility("Collapsed")
-        cell.Add("TextBlock").Text(label).Foreground("{DynamicResource TextMain}").FontSize(this._MGFontSize(12)).Width(lw).VerticalAlignment("Center")
+        CmdEditorForm.Label(cell, label).Foreground("{DynamicResource TextMain}").FontSize(this._MGFontSize(12)).Width(this._MGLabelWidth(lw)).VerticalAlignment("Center")
         cmb := cell.Add("ComboBox").Name(comboName).Width(cw).Height("22").MinHeight("0").FontSize(this._MGFontSize(12)).Padding(this._MGComboPadding()).MaxDropDownHeight("200").SelectedIndex(selIndex)
             .Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
         for it in items
@@ -373,7 +381,7 @@ class MacroGraphNodeUIMixin {
         cell := rowSP.Add("StackPanel").Name(p "TogRow_" id).Orientation("Horizontal")
         if (rightCell)
             cell.Margin("14,0,0,0")
-        left := cell.Add("StackPanel").Orientation("Horizontal").Width(LW).VerticalAlignment("Center")
+        left := cell.Add("StackPanel").Orientation("Horizontal").Width(this._MGLabelWidth(LW)).VerticalAlignment("Center")
         chk := left.Add("CheckBox").Name(p "Tog_" id).Content(GetLang("变量") slot).Foreground("{DynamicResource TextMain}").FontSize(this._MGFontSize(12)).VerticalAlignment("Center")
         if (on)
             chk.IsChecked("True")
@@ -424,18 +432,18 @@ class MacroGraphNodeUIMixin {
             fields.Visibility("Collapsed")
         if (isResult) {
             ; 变量名下拉宽 240；真/假值行总宽同为 240，假值右缘与变量名下拉右对齐
-            this._AddEditableComboRow(fields, "SResNameRow_" id, GetLang("变量名") "：", "SResName_" id, varList, "" (d.HasOwnProp("resultSaveName") ? d.resultSaveName : ""), true, "70", "240")
+            this._AddEditableComboRow(fields, "SResNameRow_" id, GetLang("变量名"), "SResName_" id, varList, "" (d.HasOwnProp("resultSaveName") ? d.resultSaveName : ""), true, "70", "240")
             tfRow := fields.Add("StackPanel").Orientation("Horizontal").Margin("70,5,0,0")
-            tfRow.Add("TextBlock").Text(GetLang("真值") "：").Foreground("{DynamicResource TextMain}").FontSize(this._MGFontSize(12)).Width("40").VerticalAlignment("Center")
+            tfRow.Add("TextBlock").Text(GetLang("真值")).Foreground("{DynamicResource TextMain}").FontSize(this._MGFontSize(12)).Width("40").VerticalAlignment("Center")
             this._MakeTextBox(tfRow, "SResTrue_" id, "" (d.HasOwnProp("trueValue") ? d.trueValue : 1), "52")
             ; 40+52 + midGap + 40+52 = 240 → midGap=56
-            tfRow.Add("TextBlock").Text(GetLang("假值") "：").Foreground("{DynamicResource TextMain}").FontSize(this._MGFontSize(12)).Width("40").Margin("56,0,0,0").VerticalAlignment("Center")
+            tfRow.Add("TextBlock").Text(GetLang("假值")).Foreground("{DynamicResource TextMain}").FontSize(this._MGFontSize(12)).Width("40").Margin("56,0,0,0").VerticalAlignment("Center")
             this._MakeTextBox(tfRow, "SResFalse_" id, "" (d.HasOwnProp("falseValue") ? d.falseValue : 0), "52")
         }
         else {
             ; 目标点 X/Y 变量名：可编辑下拉（ComboBox）；总宽与结果保存变量名行一致
-            this._AddEditableComboRow(fields, "SCoordXRow_" id, GetLang("坐标X变量名") "：", "SCoordX_" id, varList, "" (d.HasOwnProp("coordXName") ? d.coordXName : ""), true, "96", "214")
-            this._AddEditableComboRow(fields, "SCoordYRow_" id, GetLang("坐标Y变量名") "：", "SCoordY_" id, varList, "" (d.HasOwnProp("coordYName") ? d.coordYName : ""), true, "96", "214")
+            this._AddEditableComboRow(fields, "SCoordXRow_" id, GetLang("坐标X变量名"), "SCoordX_" id, varList, "" (d.HasOwnProp("coordXName") ? d.coordXName : ""), true, "96", "214")
+            this._AddEditableComboRow(fields, "SCoordYRow_" id, GetLang("坐标Y变量名"), "SCoordY_" id, varList, "" (d.HasOwnProp("coordYName") ? d.coordYName : ""), true, "96", "214")
         }
         return card
     }
@@ -515,7 +523,7 @@ class MacroGraphNodeUIMixin {
         if (this._IsIfProNodeId(parentId))
             return this._IfProNodeWidth()
         if (this._IsIfNodeId(parentId))
-            return 200
+            return this._CommandNodeWidth(GetLang("如果"))
         if (this._IsLoopNodeId(parentId))
             return this._LoopNodeWidth(parentId)
         return this._SearchNodeWidth(parentId)
@@ -530,7 +538,7 @@ class MacroGraphNodeUIMixin {
 
     ; 搜索/搜索Pro 节点宽度（Pro 更宽，分支节点需据此偏移，避免重叠）
     _SearchNodeWidth(searchId) {
-        return this._IsNodePro(searchId) ? 380 : 200
+        return this._IsNodePro(searchId) ? 444 : 232
     }
 
     ; 图形网格吸附（与 EnableDrag grid=20 一致）
@@ -1200,7 +1208,7 @@ class MacroGraphNodeUIMixin {
         pres := "http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xns := "http://schemas.microsoft.com/winfx/2006/xaml"
 
-        nodeW := (d.type == GetLang("搜索Pro")) ? 380 : (this._IsFormalNodeType(d.type) ? this._FormalNodeWidth(d.type) : 200)
+        nodeW := this._CommandNodeWidth(d.type)
         border := XAMLElement("Border")
         border.SetProp("xmlns", pres).SetProp("xmlns:x", xns)
         border.Name("Node_" id).Background("{DynamicResource DropdownBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1").CornerRadius("6").Width(String(nodeW)).Padding("0").Margin("0").SetProp("ClipToBounds", "False").SetProp("Canvas.Left", String(x)).SetProp("Canvas.Top", String(y))
@@ -1273,7 +1281,7 @@ class MacroGraphNodeUIMixin {
         ; 开始(Input)与普通节点一致：用主题标题背景；Output 仍区分结束色
         headerColor := nodeType == "Output" ? "#5A2E2E" : "{DynamicResource TitleBarColor}"
         if (nodeW == "")
-            nodeW := (title == GetLang("搜索Pro")) ? 380 : 200
+            nodeW := nodeType == "Process" ? this._CommandNodeWidth(title) : 200
 
         node := g.canvas.Add("Border").Name("Node_" id).Background("{DynamicResource DropdownBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1").CornerRadius("6").Width(String(nodeW)).Padding("0").Margin("0").SetProp("ClipToBounds", "False").SetProp("Canvas.Left", String(x)).SetProp("Canvas.Top", String(y))
         ; 循环/如果Pro 不设 MinHeight（底部异色/重叠空块）；如果保留最小高度保证真假端口落点
@@ -1457,7 +1465,7 @@ class MacroGraphNodeUIMixin {
         row := body.Add("StackPanel").Name(rowName).Orientation("Horizontal").Margin("0,5,0,0")
         if (!visible)
             row.Visibility("Collapsed")
-        caption := row.Add("TextBlock").Name(rowName "Label").Text(labelText).Foreground("{DynamicResource TextMain}").FontSize(this._MGFontSize(12)).Width(labelW).VerticalAlignment("Center")
+        caption := CmdEditorForm.Label(row, labelText).Name(rowName "Label").Foreground("{DynamicResource TextMain}").FontSize(this._MGFontSize(12)).Width(this._MGLabelWidth(labelW)).VerticalAlignment("Center")
         if (labelTip != "")
             caption.ToolTip(labelTip)
         box := this._MakeTextBox(row, boxName, boxValue, boxW, nodeId, field)
@@ -1483,7 +1491,7 @@ class MacroGraphNodeUIMixin {
         row := body.Add("StackPanel").Name(rowName).Orientation("Horizontal").Margin("0,5,0,0")
         if (!visible)
             row.Visibility("Collapsed")
-        label := row.Add("TextBlock").Text(labelText).Foreground("{DynamicResource TextMain}").FontSize(this._MGFontSize(12)).Width(labelW).VerticalAlignment("Center")
+        label := CmdEditorForm.Label(row, labelText).Foreground("{DynamicResource TextMain}").FontSize(this._MGFontSize(12)).Width(this._MGLabelWidth(labelW)).VerticalAlignment("Center")
         if (labelName != "")
             label.Name(labelName)
         if (labelTip != "")
@@ -1506,7 +1514,7 @@ class MacroGraphNodeUIMixin {
         if (!visible)
             row.Visibility("Collapsed")
         if (labelText != "")
-            row.Add("TextBlock").Text(labelText).Foreground("{DynamicResource TextMain}").FontSize(this._MGFontSize(12)).Margin("0,0,0,4")
+            CmdEditorForm.Label(row, labelText).Foreground("{DynamicResource TextMain}").FontSize(this._MGFontSize(12)).Margin("0,0,0,4")
         ; Min/MaxWidth 锁定外框宽度；Padding 与节点 TextBox 左边距一致，避免显示区左偏造成右缘视觉错位
         cmb := row.Add("ComboBox").Name(comboName).Width(comboW).MinWidth(comboW).MaxWidth(comboW).Height("22").MinHeight("0").FontSize(this._MGFontSize(12)).Padding(this._MGComboPadding()).MaxDropDownHeight("200")
             .Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1").HorizontalAlignment("Left")
@@ -1523,7 +1531,7 @@ class MacroGraphNodeUIMixin {
         block := body.Add("StackPanel").Name(blockName).Margin("0,5,0,0")
         if (!visible)
             block.Visibility("Collapsed")
-        block.Add("TextBlock").Text(labelText).Foreground("{DynamicResource TextMain}").FontSize(this._MGFontSize(12)).Margin("0,0,0,4")
+        CmdEditorForm.Label(block, labelText).Foreground("{DynamicResource TextMain}").FontSize(this._MGFontSize(12)).Margin("0,0,0,4")
         tb := block.Add("TextBox").Name(boxName).Text(boxValue).Width(boxW).Height("54").MinHeight("0").FontSize(this._MGFontSize(12)).Padding("2,2")
             .Foreground("{DynamicResource InputText}").CaretBrush("{DynamicResource InputText}").Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
         tb.SetProp("TextWrapping", "Wrap")
@@ -1552,7 +1560,7 @@ class MacroGraphNodeUIMixin {
         row := body.Add("StackPanel").Name(rowName).Orientation("Horizontal").Margin("0,5,0,0")
         if (!visible)
             row.Visibility("Collapsed")
-        label := row.Add("TextBlock").Text(labelText).Foreground("{DynamicResource TextMain}").FontSize(this._MGFontSize(12)).Width(labelW).VerticalAlignment("Center")
+        label := CmdEditorForm.Label(row, labelText).Foreground("{DynamicResource TextMain}").FontSize(this._MGFontSize(12)).Width(this._MGLabelWidth(labelW)).VerticalAlignment("Center")
         if (labelName != "")
             label.Name(labelName)
         if (labelTip != "")

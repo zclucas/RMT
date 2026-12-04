@@ -83,7 +83,7 @@ class UIMacroPanelSettingGui {
         ; 内容区（内容固定高度，无需滚动条；滚动条会挤压右侧数值框导致右边框被裁切）
         body := main.Add("Border").Grid_Row(1).Background("{DynamicResource BgColor}")
         panel := body.Add("StackPanel").Margin("24, 6, 24, 8")
-        labelStyle := { fg: "{DynamicResource TextMain}", fs: 13, w: 90 }
+        labelStyle := { fg: "{DynamicResource TextMain}", fs: 13, w: CmdEditorForm.LabelWidth() }
         sliderW := 136
         valBoxW := 50
 
@@ -95,7 +95,7 @@ class UIMacroPanelSettingGui {
 
         ; 下拉框：浮窗出现位置
         row2 := panel.Add("StackPanel").Orientation("Horizontal").Margin("0,8,0,0")
-        row2.Add("TextBlock").Text(GetLang("出现位置") "：")
+        CmdEditorForm.Label(row2, "出现位置")
             .Foreground(labelStyle.fg).FontSize(labelStyle.fs)
             .VerticalAlignment("Center").Width(labelStyle.w)
         posCombo := row2.Add("ComboBox").Name("DefaultPosCon")
@@ -105,7 +105,7 @@ class UIMacroPanelSettingGui {
 
         ; 位置偏移 X / Y
         rowOffX := panel.Add("StackPanel").Orientation("Horizontal").Margin("0,10,0,0")
-        rowOffX.Add("TextBlock").Text(GetLang("位置偏移X") "：")
+        CmdEditorForm.Label(rowOffX, "位置偏移X")
             .Foreground(labelStyle.fg).FontSize(labelStyle.fs)
             .VerticalAlignment("Center").Width(labelStyle.w)
         rowOffX.Add("Slider").Name("OffsetXCon")
@@ -121,7 +121,7 @@ class UIMacroPanelSettingGui {
             .SetMarkup("Text", "{Binding Value, ElementName=OffsetXCon}")
 
         rowOffY := panel.Add("StackPanel").Orientation("Horizontal").Margin("0,10,0,0")
-        rowOffY.Add("TextBlock").Text(GetLang("位置偏移Y") "：")
+        CmdEditorForm.Label(rowOffY, "位置偏移Y")
             .Foreground(labelStyle.fg).FontSize(labelStyle.fs)
             .VerticalAlignment("Center").Width(labelStyle.w)
         rowOffY.Add("Slider").Name("OffsetYCon")
@@ -138,7 +138,7 @@ class UIMacroPanelSettingGui {
 
         ; 按钮宽度
         row6b := panel.Add("StackPanel").Orientation("Horizontal").Margin("0,10,0,0")
-        row6b.Add("TextBlock").Text(GetLang("按钮宽度") "：")
+        CmdEditorForm.Label(row6b, "按钮宽度")
             .Foreground(labelStyle.fg).FontSize(labelStyle.fs)
             .VerticalAlignment("Center").Width(labelStyle.w)
         widthSlider := row6b.Add("Slider").Name("BtnWidthCon")
@@ -155,7 +155,7 @@ class UIMacroPanelSettingGui {
 
         ; 按钮高度
         row6 := panel.Add("StackPanel").Orientation("Horizontal").Margin("0,10,0,0")
-        row6.Add("TextBlock").Text(GetLang("按钮高度") "：")
+        CmdEditorForm.Label(row6, "按钮高度")
             .Foreground(labelStyle.fg).FontSize(labelStyle.fs)
             .VerticalAlignment("Center").Width(labelStyle.w)
         heightSlider := row6.Add("Slider").Name("BtnHeightCon")
@@ -172,7 +172,7 @@ class UIMacroPanelSettingGui {
 
         ; 按钮字体大小
         rowFont := panel.Add("StackPanel").Orientation("Horizontal").Margin("0,10,0,0")
-        rowFont.Add("TextBlock").Text(GetLang("字体大小") "：")
+        CmdEditorForm.Label(rowFont, "字体大小")
             .Foreground(labelStyle.fg).FontSize(labelStyle.fs)
             .VerticalAlignment("Center").Width(labelStyle.w)
         rowFont.Add("Slider").Name("FontSizeCon")
@@ -189,7 +189,7 @@ class UIMacroPanelSettingGui {
 
         ; 按钮每行最大个数
         row7 := panel.Add("StackPanel").Orientation("Horizontal").Margin("0,10,0,0")
-        row7.Add("TextBlock").Text(GetLang("每行个数") "：")
+        CmdEditorForm.Label(row7, "每行个数")
             .Foreground(labelStyle.fg).FontSize(labelStyle.fs)
             .VerticalAlignment("Center").Width(labelStyle.w)
         colsSlider := row7.Add("Slider").Name("ColsCon")
@@ -222,7 +222,7 @@ class UIMacroPanelSettingGui {
         ; 编译 XAML
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", "")
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' title '" ShowInTaskbar="False" Width="370" Height="400"')
+        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' title '" ShowInTaskbar="False" Width="418" Height="400"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'CornerRadius="{DynamicResource WindowRadius}"', 'CornerRadius="{DynamicResource PanelRadius}"')
 

@@ -25,8 +25,10 @@ class ExVariableEditGui {
             try SafeGuiFromHwnd(this.OwnerHwnd).Opt("+Disabled")
         }
         this.Init(ExtractStr)
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))
-            this._closed := true
+        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
+            this._CloseWindow()
+            return
+        }
     }
 
     Hwnd() {
@@ -60,7 +62,7 @@ class ExVariableEditGui {
 
         src := content.Add("Grid").Grid_Row(0).Margin("0,0,0,8")
         src.Rows("24", "Auto")
-        src.Add("TextBlock").Grid_Row(0).Text(GetLang("源文本内容：")).VerticalAlignment("Center")
+        CmdEditorForm.Label(src, "源文本内容").Grid_Row(0).VerticalAlignment("Center")
             .Foreground("{DynamicResource TextMain}").FontSize("12")
         src.Add("TextBox").Grid_Row(1).Name("OriTextCon").AcceptsReturn("True").TextWrapping("Wrap")
             .VerticalContentAlignment("Top").Padding("2,2").FontSize("11").Height("71").MinHeight("71")
@@ -71,13 +73,13 @@ class ExVariableEditGui {
         extCard := content.Add("Border").Grid_Row(1).CornerRadius("8").Padding("12,10,12,12")
             .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
         ext := extCard.Add("Grid")
-        ext.Cols("100", "*", "12", "100", "*")
+        ext.Cols(CmdEditorForm.LabelWidth(), "*", 12, CmdEditorForm.LabelWidth(), "*")
         ext.Rows("32", "32", "32")
         loop 6 {
             i := A_Index
             r := (i - 1) // 2
             c := Mod(i - 1, 2) * 3
-            ext.Add("TextBlock").Grid_Row(r).Grid_Column(c).Text(Format("{}{}：", GetLang("提取内容"), i))
+            CmdEditorForm.Label(ext, Format("{}{}", GetLang("提取内容"), i)).Grid_Row(r).Grid_Column(c)
                 .VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize("12")
             ext.Add("TextBox").Grid_Row(r).Grid_Column(c + 1).Name("VarText" i).Height(26).MinHeight(26)
                 .VerticalAlignment("Center").VerticalContentAlignment("Center").Padding("2,0").FontSize("11")
@@ -90,7 +92,7 @@ class ExVariableEditGui {
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="600" SizeToContent="Height"')
+        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="636" SizeToContent="Height"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 

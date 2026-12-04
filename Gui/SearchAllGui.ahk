@@ -8,7 +8,7 @@ class SearchAllGui extends SearchProGui {
     SortOrders => ["上下左右", "上下右左", "下上左右", "下上右左"]
 
     BuildAllSortField(coord) {
-        coord.Add("TextBlock").Grid_Row(2).Text(GetLang("搜索顺序：")).ToolTip(GetLang("决定匹配坐标在结果数组中的排列顺序。")).VerticalAlignment("Center")
+        CmdEditorForm.Label(coord, "搜索顺序").Grid_Row(2).ToolTip(GetLang("决定匹配坐标在结果数组中的排列顺序。")).VerticalAlignment("Center")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         sort := coord.Add("ComboBox").Grid_Row(2).Grid_Column(2).Grid_ColumnSpan(3).Name("AllSortCon").Height(28).MinHeight(28)
             .VerticalAlignment("Center").VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize())
@@ -20,8 +20,8 @@ class SearchAllGui extends SearchProGui {
 
     BuildAllArrayField(saveRow) {
         coord := saveRow.Add("Grid").Grid_Column(2)
-        coord.Cols(6 * XAMLHost.ScaleFontSize(XAMLHost.FontSize()), "*")
-        coord.Add("TextBlock").Name("AllSaveLabel").Text(GetLang("坐标数据：")).VerticalAlignment("Center")
+        coord.Cols(CmdEditorForm.LabelWidth(), "*")
+        CmdEditorForm.Label(coord, "坐标数据").Name("AllSaveLabel").VerticalAlignment("Center")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         this._AddEditCombo(coord, "AllSaveNameCon", 0, 1, "{Binding ActualWidth, ElementName=SearchCountCon}")
     }
