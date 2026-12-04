@@ -961,7 +961,11 @@ class WaitGui {
 
     _ConditionRow(i, canDelete) {
         row := XAML_Generator("Grid").Margin("0,2")
+        ; 片段会被 XamlReader.Parse 单独解析，必须自带命名空间。
+        ; DangerIconButton 注入的样式里有 x:Name="Bd"，只声明默认 xmlns 会报
+        ; 「x 是未声明的前缀」，整行加不进来。
         row.SetProp("xmlns", "http://schemas.microsoft.com/winfx/2006/xaml/presentation")
+        row.SetProp("xmlns:x", "http://schemas.microsoft.com/winfx/2006/xaml")
         row.Cols("*", 8, "*", 8, "*", 6, 28)
         ; 比较符两侧各让出 20px 给变量框，保留整行宽度与控件间距。
         CmdEditorForm.Combo(row, "VarName_" i, true).Margin("0,0,-20,0")

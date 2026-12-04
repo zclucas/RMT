@@ -728,6 +728,11 @@ public partial class AhkWpfEngine
             SetStatusBarLabels(parts.Length > 2 ? parts[2] : "");
             return;
         }
+        if (parts[0] == "Window" && parts[1] == "StatusBarLocale")
+        {
+            SetStatusBarLocale(parts.Length > 2 ? parts[2] : "");
+            return;
+        }
 
         // 释放 UI 线程级鼠标捕获。捕获泄漏会让同一引擎里的其它窗口全部收不到点击
         // （表现为窗口关不掉、按钮点不动），拖拽结束/取消时由 AHK 主动补一刀。

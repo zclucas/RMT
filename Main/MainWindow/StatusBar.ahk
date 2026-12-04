@@ -17,8 +17,8 @@
             .VerticalAlignment("Center").Foreground("{DynamicResource TextMain}")
         stats := lead.Add("Grid").VerticalAlignment("Stretch").Margin("0")
         stats.Cols(104, 104, 104)
-        this._AddStatusMetric(stats, "StatusCpu", "CPU", 0)
-        this._AddStatusMetric(stats, "StatusGpu", "GPU", 1)
+        this._AddStatusMetric(stats, "StatusCpu", GetLang("CPU"), 0)
+        this._AddStatusMetric(stats, "StatusGpu", GetLang("GPU"), 1)
         this._AddStatusMetric(stats, "StatusMemory", GetLang("内存"), 2)
         statusButtons := status.Add("StackPanel").Grid_Column(1).Orientation("Horizontal").VerticalAlignment("Center")
         statusButtons.InjectResources('<Style x:Key="StatusMonitorSwitch" TargetType="CheckBox">'
@@ -269,6 +269,20 @@
             if (signature != "")
                 signature .= "|"
             signature .= pid "=" StrReplace(StrReplace(label, "|", " "), "=", " ")
+        }
+        ; 明细浮层的固定词一起推：引擎是 .NET 进程，拿不到 GetLang，
+        ; 这几个词只有 AHK 侧能翻译。用 Tab 分隔，最后一段之后不再追加。
+        localeParts := [GetLang("内存"), GetLang("系统"), GetLang("不可用")
+            , GetLang("利用率"), GetLang("部分内部进程未计入"), GetLang("无数据")]
+        localePayload := ""
+        for part in localeParts {
+            if (localePayload != "")
+                localePayload .= A_Tab
+            localePayload .= StrReplace(StrReplace(String(part), A_Tab, " "), "|", " ")
+        }
+        if (localePayload != (this.HasOwnProp("_statusLocaleSig") ? this._statusLocaleSig : "")) {
+            this._statusLocaleSig := localePayload
+            this.ui.Update("Window", "StatusBarLocale", localePayload)
         }
         if (signature != (this.HasOwnProp("_statusLabelSig") ? this._statusLabelSig : "")) {
             this._statusLabelSig := signature

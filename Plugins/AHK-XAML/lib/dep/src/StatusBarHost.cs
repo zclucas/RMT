@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Runtime.InteropServices;
@@ -16,7 +16,6 @@ using System.Windows.Threading;
 // 不放 AHK 的原因：AHK 没有线程，WMI/PDH 这类阻塞查询只能再起一个进程、再配一套
 // 共享内存与序号协议；引擎本身是常驻 .NET 进程，采样丢线程池即可。
 // AHK 只推两样（都不涉及持久化）：启动、下载/通知计数与运行中的宏标签。
-// 文案直接写中文：底栏这几个词不参与多语言（GetLang 里也没有「内存」这个键）。
 //
 // 采样口径与旧的 AHK 版一致，改之前先对一遍：
 //   CPU  —— GetSystemTimes 的 delta 作分母；RMT 取内部进程 kernel+user 之和的占比，
@@ -388,6 +387,39 @@ public partial class AhkWpfEngine
             statusNotificationsButton = FindControlByPath("StatusNotifications") as Button;
         SetStatusButtonCount(statusDownloadsButton, "StatusDownloadsCount", downloads);
         SetStatusButtonCount(statusNotificationsButton, "StatusNotificationsCount", notifications);
+    }
+
+    // 明细浮层要用的几个固定词，由 AHK 侧按当前语言推过来。
+    // 引擎是常驻 .NET 进程，拿不到 AHK 的 GetLang，所以这里的文案不能写死中文。
+    // 顺序：0=内存 1=系统 2=不可用 3=利用率 4=部分内部进程未计入 5=无数据
+    private static readonly string[] StatusLocaleDefaults =
+    {
+        "\u5185\u5B58", "\u7CFB\u7EDF", "\u4E0D\u53EF\u7528",
+        "\u5229\u7528\u7387", "\u90E8\u5206\u5185\u90E8\u8FDB\u7A0B\u672A\u8BA1\u5165", "\u65E0\u6570\u636E"
+    };
+
+    private string[] statusLocale = (string[])StatusLocaleDefaults.Clone();
+
+    internal void SetStatusBarLocale(string payload)
+    {
+        string[] parts = string.IsNullOrEmpty(payload) ? new string[0] : payload.Split('\t');
+        var next = (string[])StatusLocaleDefaults.Clone();
+        for (int i = 0; i < next.Length && i < parts.Length; i++)
+        {
+            if (!string.IsNullOrEmpty(parts[i]))
+                next[i] = parts[i];
+        }
+        statusLocale = next;
+        if (statusDetailMetric != null)
+            ApplyStatusDetail();
+    }
+
+    private string StatusLocale(int index)
+    {
+        string[] current = statusLocale;
+        if (current != null && index >= 0 && index < current.Length && current[index] != null)
+            return current[index];
+        return StatusLocaleDefaults[index];
     }
 
     // pid=标签|pid=标签：宏类型-模块名-宏名，只有 AHK 的表结构知道
@@ -1094,10 +1126,10 @@ public partial class AhkWpfEngine
             return statusMetricControls.TryGetValue(metric, out controls)
                 ? controls.Box.Tag as string ?? "" : "";
         }
-        string title = metric == "gpu" ? "GPU" : (metric == "cpu" ? "CPU" : "内存");
+        string title = metric == "gpu" ? "GPU" : (metric == "cpu" ? "CPU" : StatusLocale(0));
         StatusSnapshot snapshot = statusSnapshot;
         if (snapshot == null || snapshot.Rows.Count == 0)
-            return title + "\n不可用";
+            return title + "\n" + StatusLocale(2);
 
         var mine = new List<StatusRow>();
         var others = new List<StatusRow>();
@@ -1119,15 +1151,19 @@ public partial class AhkWpfEngine
             : StatusMemoryPercent(snapshot.RmtMemory, snapshot.TotalMemory));
         double system = metric == "cpu" ? snapshot.SystemCpu : (metric == "gpu" ? snapshot.SystemGpu
             : StatusMemoryPercent(snapshot.SystemMemory, snapshot.TotalMemory));
-        text.Append(title).Append(metric == "gpu" ? " 利用率  " : "  ")
+        text.Append(title).Append(metric == "gpu" ? " " + StatusLocale(3) + "  " : "  ")
             .Append(FormatStatusPercent(rmt)).Append(" / ").Append(FormatStatusPercent(system));
-        // 分组顺序跟底栏读数一致：RMT 在前，系统在后
-        string rmtHeader = "RMT  " + FormatStatusMemory(metric == "gpu" ? snapshot.RmtGpuMemory : snapshot.RmtMemory);
-        string systemHeader = "系统  " + FormatStatusMemory(metric == "gpu" ? snapshot.SystemGpuMemory : snapshot.SystemMemory);
+        // 分组顺序跟底栏读数一致：RMT 在前，系统在后。
+        // 单位必须与 metric 一致：之前这里一律按内存格式化，导致 CPU / GPU 明细下
+        // 分组的汇总量显示成 MB/GB，和它下面逐进程的百分比对不上。
+        string rmtHeader = "RMT  " + FormatStatusMetricValue(metric
+            , snapshot.RmtCpu, snapshot.RmtGpu, snapshot.RmtMemory, snapshot.RmtGpuMemory, snapshot.TotalMemory);
+        string systemHeader = StatusLocale(1) + "  " + FormatStatusMetricValue(metric
+            , snapshot.SystemCpu, snapshot.SystemGpu, snapshot.SystemMemory, snapshot.SystemGpuMemory, snapshot.TotalMemory);
         AppendStatusDetailSection(text, rmtHeader, mine, metric, labels, 0);
         AppendStatusDetailSection(text, systemHeader, others, metric, labels, StatusSystemTopLimit);
         if (!snapshot.InternalComplete)
-            text.Append("\n\n部分内部进程未计入");
+            text.Append("\n\n").Append(StatusLocale(4));
         return text.ToString();
     }
 
@@ -1161,7 +1197,7 @@ public partial class AhkWpfEngine
             text.Append("\n").Append(line);
         }
         if (shown == 0)
-            text.Append("\n无数据");
+            text.Append("\n").Append(StatusLocale(5));
     }
 
     private static double StatusRowValue(StatusRow row, string metric)
@@ -1193,7 +1229,7 @@ public partial class AhkWpfEngine
         if (controls.RmtPie != null)
             controls.RmtPie.Data = StatusPieGeometry(visibleRmt);
         System.Windows.Automation.AutomationProperties.SetHelpText(controls.Box,
-            "RMT " + FormatStatusPercent(rmt) + " / 系统 " + FormatStatusPercent(system));
+            "RMT " + FormatStatusPercent(rmt) + " / " + StatusLocale(1) + " " + FormatStatusPercent(system));
     }
 
     private static double StatusMemoryPercent(double bytes, double total)
@@ -1269,14 +1305,35 @@ public partial class AhkWpfEngine
         return value;
     }
 
-    private static string FormatStatusPercent(double value)
+    // 明细里「汇总量」的格式化：单位必须跟着 metric 走，和逐进程行保持一致。
+    //   cpu    → 百分比（RmtCpu / SystemCpu）
+    //   gpu    → 显存占用（GpuMemory），没有显存数据时退回百分比
+    //   memory → 工作集（Bytes）
+    private string FormatStatusMetricValue(string metric, double cpu, double gpu,
+        double memoryBytes, double gpuMemoryBytes, double totalMemory)
+    {
+        if (metric == "memory")
+        {
+            // 与逐进程行一致：内存显示绝对占用，不显示占比。
+            return FormatStatusMemory(memoryBytes);
+        }
+        if (metric == "gpu")
+        {
+            if (gpuMemoryBytes > 0)
+                return FormatStatusMemory(gpuMemoryBytes);
+            return FormatStatusPercent(gpu);
+        }
+        return FormatStatusPercent(cpu);
+    }
+
+    private string FormatStatusPercent(double value)
     {
         if (double.IsNaN(value))
             return "不可用";
         return ClampPercent(value).ToString("0.0", CultureInfo.InvariantCulture) + "%";
     }
 
-    private static string FormatStatusMemory(double bytes)
+    private string FormatStatusMemory(double bytes)
     {
         if (double.IsNaN(bytes) || bytes < 0)
             return "不可用";

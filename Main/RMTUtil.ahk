@@ -370,9 +370,10 @@ InitNativePlugins() {
     ; 加载 OpenCV 插件，失败时诊断具体原因（如缺少 VC++ 运行库）
     ocvReason := OpenCvEnsure()
     if (ocvReason != "") {
-        ; 错误窗口的反馈按钮会携带完整诊断；Worker 的共享加载入口只写日志。
-        try MyErrorMsgBoxGui.ShowGui("OpenCV 插件加载失败，抓图/搜图等功能将无法使用。`n`n"
-            . ocvReason "`n`n请点击下方“反馈”，提交此错误及诊断信息，并补充是否首次运行、此前是否正常。"
+        JoyDebugLog(Format("OpenCV 插件初始化失败：{}", ocvReason), "init")
+        ; 错误窗口保留反馈入口和完整诊断；主提示使用多语言资源。
+        try MyErrorMsgBoxGui.ShowGui(Format(GetLang("OpenCV 插件不可用，抓图/搜图等功能将无法使用：`n`n{}"), ocvReason)
+            . "`n`n请点击下方“反馈”，提交此错误及诊断信息，并补充是否首次运行、此前是否正常。"
             . "`n也可通过日志中心提供本次 OpenCV 错误附近的日志。`n`n加载诊断：`n" OpenCvEnsureDiagnostics)
     }
 

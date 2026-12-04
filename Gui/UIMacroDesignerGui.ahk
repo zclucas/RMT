@@ -614,7 +614,7 @@ class UIMacroDesignerGui {
         ctrl := UIMacroSchema.FindById(this._schema, this._selId)
         if (!ctrl) {
             if (this._windowSelected) {
-                try this.ui.Update("TypeVal", "Text", "窗体")
+                try this.ui.Update("TypeVal", "Text", GetLang("窗体"))
                 try this.ui.Update("TextCon", "Text", "")
                 try this.ui.Update("XCon", "Text", "")
                 try this.ui.Update("YCon", "Text", "")
@@ -2230,7 +2230,7 @@ class UIMacroDesignerGui {
             return
         }
         if (UIMacroSchema.WriteStoreByKey(this._foldKey, json, true)) {
-            try this.ui.Update("TipCon", "Text", "已保存 " Format("{:02}:{:02}", A_Hour, A_Min))
+            try this.ui.Update("TipCon", "Text", Format(GetLang("已保存 {1}"), Format("{:02}:{:02}", A_Hour, A_Min)))
             ; 保存即生效：销毁该面板缓存，下次触发按键会按新配置重建（无需重启）
             ; 用 DestroyFoldPanels：带前台信息的面板 key 是 "<idx>|<hwnd>"，
             ; 直接 DestroyPanel(idx) 会因 Has(idx) 不成立而静默失效。
