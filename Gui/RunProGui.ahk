@@ -459,7 +459,7 @@ class RunProGui {
         if (CmdEnumFromIndex(this._SelIndex("RunModeCombo"), CmdEnumRunModeNames()) == "不等待+输入") {
             for enc in [this.ui.Query("EncIn"), this.ui.Query("EncOut")] {
                 if (enc != "UTF-8" && enc != "UTF-16" && (SubStr(enc, 1, 2) != "CP")) {
-                    RmtDialog.Info(Format("不支持{}编码", enc))
+                    RmtDialog.Info(Format(GetLang("不支持{}编码"), enc))
                     return
                 }
             }

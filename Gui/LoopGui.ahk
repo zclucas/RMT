@@ -113,7 +113,7 @@ class LoopGui {
             .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize("12").Content(Chr(0xE710))
             .Foreground("{DynamicResource TextMain}").Background("{DynamicResource ControlBg}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").Padding("0")
-            .FocusVisualStyle("{x:Null}").IsHitTestVisible("True")
+            .FocusVisualStyle("{DynamicResource GlobalFocusVisual}").IsHitTestVisible("True")
 
         ; === 循环体 ===
         body := main.Add("StackPanel").Grid_Row(3).Orientation("Vertical").Margin("16,4,16,0")
@@ -225,7 +225,7 @@ class LoopGui {
             . ' Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1">' cmpItems '</ComboBox>'
             . '<ComboBox Grid.Column="5" Name="VariableCon_' i '" Height="26" MinHeight="26" IsEditable="True" VerticalContentAlignment="Center" SnapsToDevicePixels="True"'
             . ' Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1"/>'
-            . '<Button Grid.Column="6" Name="DelCondi_' i '" Width="24" Height="24" MinHeight="24" Padding="0" Cursor="Hand" FocusVisualStyle="{x:Null}" IsHitTestVisible="True"'
+            . '<Button Grid.Column="6" Name="DelCondi_' i '" Width="24" Height="24" MinHeight="24" Padding="0" Cursor="Hand" FocusVisualStyle="{DynamicResource GlobalFocusVisual}" IsHitTestVisible="True"'
             . ' FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Content="&#xE74D;" ToolTip="' tip '"'
             . ' Foreground="{DynamicResource ErrorColor}" Background="{DynamicResource ControlBg}"'
             . ' BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1" HorizontalAlignment="Center" VerticalAlignment="Center"/>'

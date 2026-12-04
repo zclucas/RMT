@@ -164,22 +164,6 @@
             this._restartFields := Map()
     }
 
-    _CopyRestartStateTo(target) {
-        this._EnsureRestartBaseline()
-        tabs := Map()
-        for sym, vis in this._restartBaseline["Tabs"]
-            tabs[sym] := vis
-        target._restartBaseline := Map(
-            "FontType", this._restartBaseline["FontType"],
-            "Tabs", tabs,
-            "BackImagePath", this._restartBaseline["BackImagePath"])
-        target._restartFields := Map()
-        if (this.HasOwnProp("_restartFields") && IsObject(this._restartFields))
-            for field, _ in this._restartFields
-                target._restartFields[field] := true
-        target._restartRequired := target._restartFields.Count > 0
-    }
-
     _SyncRestartField(field) {
         this._EnsureRestartBaseline()
         changed := false
@@ -1243,15 +1227,16 @@
             SetTimer(ObjBindMethod(this, "RefreshLanguage", newLang), -1)
     }
 
+    ; 切换语言：写盘 + 重启，与全项目其它「需要重建界面」的场景保持一致
+    ; （表管理、配置管理、侧栏「重启」都走 OnSaveSetting / MenuReload → SafeReload）。
+    ; 早前这里是「原地重建一个 MainWin」并手工搬运页签、工具条文字、置顶状态与窗口
+    ; 几何，那套搬运正是切换后窗口铺满屏、内容按旧尺寸排版的来源；语言切换本就是
+    ; 重量级操作，重启与会话内重建对用户的体感没有区别，没必要单独维护一条路径。
     RefreshLanguage(newLang) {
-        global MyMainWin
-        if (this != MyMainWin || !IsObject(this.ui) || this._languageRefreshPending || newLang == MainSoftData.Lang)
+        if (newLang == MainSoftData.Lang)
             return
-
-        this._languageRefreshPending := true
-        try ready := EnsureLanguageResource(newLang, this.ui.wpfHwnd)
-        finally this._languageRefreshPending := false
-        if (!ready) {
+        ; 语言包缺失时先给下载引导；失败就把下拉框选回当前语言，不做任何切换。
+        if (!EnsureLanguageResource(newLang, this.ui.wpfHwnd)) {
             for index, language in MainSoftData.LangArr {
                 if (language == MainSoftData.Lang) {
                     this.ui.Update("CmbLang", "SelectedIndex", index - 1)
@@ -1260,64 +1245,15 @@
             }
             return
         }
-        oldLang := MainSoftData.Lang
-        oldUi := this.ui
-        toolText := oldUi.Query("TxtToolText")
-        alwaysOnTop := oldUi.Query("ChkAlwaysOnTop") == "True"
-        win := "ahk_id " oldUi.wpfHwnd
-        maximized := WinGetMinMax(win) == 1
-        WinGetPos(&x, &y, &w, &h, win)
-        pos := maximized ? [] : [x, y, w, h]
-
-        selectedTab := MainSoftData.TableIndex
-        this._languageRefreshPending := true
-        SetAppLanguage(newLang)
-        ; 独立构建新窗口，句柄就绪后再关闭旧窗口。
-        replacement := MainWin()
-        replacement._settingDirty := this._settingDirty.Clone()
-        this._CopyRestartStateTo(replacement)
-        try {
-            replacement.BuildAndShow(pos, maximized, selectedTab)
-        } catch as e {
-            RestoreLanguage()
-            throw e
-        }
-        MyMainWin := replacement
-        WaitMainWinReady(FinishLanguageRefresh)
-
-        FinishLanguageRefresh() {
-            if (!MainWinHwndReady()) {
-                RestoreLanguage()
-                return
-            }
-            try {
-                InitUIFinishUI(false)
-                CfgWrite(newLang, SettingFile, SettingSection, "Lang")
-                replacement.ui.Update("TxtToolText", "Text", toolText)
-                if (alwaysOnTop) {
-                    replacement.ui.Update("ChkAlwaysOnTop", "IsChecked", "True")
-                    MainSoftData.MyGui.Opt("+AlwaysOnTop")
-                }
-            } finally {
-                oldUi.Update("Window", "Close", "")
-            }
-        }
-
-        RestoreLanguage() {
-            global MyMainWin
-            MyMainWin := this
-            MainSoftData.TableIndex := selectedTab
-            SetAppLanguage(oldLang)
-            this.LoadLeftBarValues()
-            this._languageRefreshPending := false
-            for index, lang in MainSoftData.LangArr {
-                if (lang == oldLang) {
-                    oldUi.Update("CmbLang", "SelectedIndex", index - 1)
-                    break
-                }
-            }
-        }
+        ; SafeReload 只负责拉起新进程、不写配置，语言必须在这里落盘，
+        ; 否则重启读到的还是旧值。
+        MainSoftData.Lang := newLang
+        CfgWrite(newLang, SettingFile, SettingSection, "Lang")
+        ; 先保存再重启：与 TableMgrGui 等处的约定一致，避免重建后改动丢失。
+        try OnSaveSetting()
+        MenuReload()
     }
+
     OnComboText(fieldName, state, ctrl, event) {
         MainSoftData.%fieldName% := this.ui.Query(ctrl)
         this.MarkSettingDirty(ctrl)

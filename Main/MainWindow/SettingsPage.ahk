@@ -373,9 +373,9 @@
             levels := RMTLogLevelChoices()
             cells := ""
             for i, text in levels {
-                cells .= '<RadioButton Name="' name "_" (i - 1) '" GroupName="' name '" Content="' this._XmlEsc(text) '"'
+                cells .= '<RadioButton Name="' name "_" (i - 1) '" GroupName="' name '" Content="' this._XmlEsc(GetLang(text)) '"'
                     . ' IsChecked="' (Integer(sel) == (i - 1) ? "True" : "False") '"'
-                    . ' Style="{StaticResource SetLevelBtn}" ToolTip="' this._XmlEsc(label) "：" this._XmlEsc(text) '"/>'
+                    . ' Style="{StaticResource SetLevelBtn}" ToolTip="' this._XmlEsc(label) "：" this._XmlEsc(GetLang(text)) '"/>'
             }
             return row(label, '<StackPanel Orientation="Horizontal">' cells '</StackPanel>', tip)
         }
@@ -386,7 +386,7 @@
             body := ""
             for i, text in items {
                 radioName := name "_" (i - 1)
-                body .= '<RadioButton Name="' radioName '" GroupName="' name '" Content="' this._XmlEsc(text) '"'
+                body .= '<RadioButton Name="' radioName '" GroupName="' name '" Content="' this._XmlEsc(GetLang(text)) '"'
                     . ' IsChecked="' (Integer(sel) == (i - 1) ? "True" : "False") '"'
                     . ' Style="{StaticResource SetRadioItem}"/>'
             }

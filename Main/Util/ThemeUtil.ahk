@@ -749,7 +749,11 @@ class AppThemeUtil {
         graphConn := AppThemeUtil.ResolveColor(colors, "Win_GraphConn")
         graphConnSel := AppThemeUtil.ResolveColor(colors, "Win_GraphConnSel")
         labelColor := AppThemeUtil.ResolveColor(colors, "Win_LabelColor")
-        textSub := AppThemeUtil.WithAlpha(labelColor, "99")
+        ; 次要文字不再用「主文字 + 0x99 透明度」派生：那样叠在窗口底/底栏上只有
+        ; 3.6~4.4:1，低于 AA 4.5:1（11px 小字最吃对比度）。改为对实际会落到的
+        ; 两种底色（窗口底、底栏）取更难的那个，反算达标的同色相取值。
+        textSub := AppThemeUtil.SecondaryTextColor(labelColor
+            , [AppThemeUtil.ResolveColor(colors, "Win_WindowBg"), AppThemeUtil.ResolveColor(colors, "Win_TitleBg")])
         inputBg := AppThemeUtil.ResolveColor(colors, "Win_InputBg")
         inputStroke := AppThemeUtil.ResolveColor(colors, "Win_InputStroke")
         inputText := AppThemeUtil.ResolveColor(colors, "Win_InputText")
@@ -823,6 +827,8 @@ class AppThemeUtil {
                 {ControlName: "Resource", PropertyName: "ActionHoverStroke", Value: actionHoverStroke},
                 {ControlName: "Resource", PropertyName: "Accent", Value: progress},
                 {ControlName: "Resource", PropertyName: "ProgressBar", Value: progress},
+                ; 键盘焦点框跟随主色：组件库里是写死兜底值，这里刷成当前主题。
+                {ControlName: "Resource", PropertyName: "FocusVisualBrush", Value: progress},
                 ; 页签选中背景（主窗口 tabItemStyle 用）
                 {ControlName: "Resource", PropertyName: "TabSelBg", Value: tabSelBg},
                 {ControlName: "Resource", PropertyName: "BtnPressBg", Value: btnPressBg},
@@ -907,6 +913,7 @@ class AppThemeUtil {
             try ui.Update("Resource", "ActionHoverStroke", actionHoverStroke)
             try ui.Update("Resource", "Accent", progress)
             try ui.Update("Resource", "ProgressBar", progress)
+            try ui.Update("Resource", "FocusVisualBrush", progress)
             ; 页签选中背景（主窗口 tabItemStyle 用）
             try ui.Update("Resource", "TabSelBg", tabSelBg)
             try ui.Update("Resource", "BtnPressBg", btnPressBg)
@@ -1048,6 +1055,67 @@ class AppThemeUtil {
     static WithAlpha(color, alphaHex) {
         c := AppThemeUtil.NormalizeArgb(color)      ; #AARRGGBB
         return "#" alphaHex SubStr(c, 4)
+    }
+
+    ; 次要文字色：从主文字色出发，朝底色方向退，退到「刚好还达标」为止。
+    ; 直接拿主文字色当次要文字会丢掉层级；一直退到不达标又会低于 AA。
+    ; bgList 传实际会落到的底色（窗口底、底栏），按其中最难的那个保证下限。
+    ; 返回不透明色值：透明度叠加会随底色漂移，同一个 0x99 在不同主题下差近 1 个对比度档。
+    static SecondaryTextColor(baseColor, bgList, targetRatio := 4.5) {
+        if (!IsObject(bgList))
+            bgList := [bgList]
+        c := AppThemeUtil.NormalizeArgb(baseColor)
+        bgs := []
+        for bgColor in bgList {
+            b := AppThemeUtil.NormalizeArgb(bgColor)
+            bgs.Push((Integer("0x" SubStr(b, 4, 2)) << 16) | (Integer("0x" SubStr(b, 6, 2)) << 8) | Integer("0x" SubStr(b, 8, 2)))
+        }
+        ; 用第一项底色判断方向：亮底往浅退，暗底往深退。
+        base := bgs[1]
+        br := (base >> 16) & 0xFF, bgc := (base >> 8) & 0xFF, bb := base & 0xFF
+        towardBg := ((0.2126 * br + 0.7152 * bgc + 0.0722 * bb) / 255) > 0.5
+        r := Integer("0x" SubStr(c, 4, 2)), g := Integer("0x" SubStr(c, 6, 2)), bl := Integer("0x" SubStr(c, 8, 2))
+        best := c
+        loop 255 {
+            nr := towardBg ? Min(255, r + 3) : Max(0, r - 3)
+            ng := towardBg ? Min(255, g + 3) : Max(0, g - 3)
+            nb := towardBg ? Min(255, bl + 3) : Max(0, bl - 3)
+            if (nr == r && ng == g && nb == bl)
+                break
+            cand := Format("#FF{:02X}{:02X}{:02X}", nr, ng, nb)
+            candRgb := (nr << 16) | (ng << 8) | nb
+            ok := true
+            for bgRgb in bgs {
+                if (AppThemeUtil._ContrastOn(candRgb, bgRgb) < targetRatio) {
+                    ok := false
+                    break
+                }
+            }
+            if (!ok)
+                break       ; 再退就不达标，保留上一档
+            best := cand
+            r := nr, g := ng, bl := nb
+        }
+        return best
+    }
+
+    ; 两色 WCAG 对比度（输入为 0xRRGGBB 整数）。
+    static _ContrastOn(rgb1, rgb2) {
+        l1 := AppThemeUtil._RelLuminance(rgb1)
+        l2 := AppThemeUtil._RelLuminance(rgb2)
+        hi := Max(l1, l2), lo := Min(l1, l2)
+        return (hi + 0.05) / (lo + 0.05)
+    }
+
+    static _RelLuminance(rgb) {
+        channels := [(rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF]
+        sum := 0.0, weights := [0.2126, 0.7152, 0.0722]
+        loop 3 {
+            c := channels[A_Index] / 255
+            c := c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+            sum += c * weights[A_Index]
+        }
+        return sum
     }
 
     ; 刷新已打开的全部 XAML 窗口（主题确定后主界面、编辑窗、设置窗等）

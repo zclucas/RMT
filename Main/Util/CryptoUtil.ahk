@@ -398,7 +398,7 @@ RMTC_PwdGuiShow(title, tip, wrong, confirmMode, owner := 0) {
     }
 
     ; 提示行：默认留空占位，出错时填文字，避免窗口高度跳动
-    panel.Add("TextBlock").Name("ErrText").Text(wrong ? "密码不对，请重试。" : "")
+    panel.Add("TextBlock").Name("ErrText").Text(wrong ? GetLang("密码不对，请重试。") : "")
         .Foreground(RMTC_ErrColor).FontSize(fs).Margin("0,8,0,0").TextWrapping("Wrap")
 
     btnStyle := '<Style TargetType="Button"><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource ActionHoverBg}"/><Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource ActionHoverStroke}"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource ActionPressBg}"/><Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource ActionHoverStroke}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
@@ -455,15 +455,15 @@ RMTC_PwdGuiShow(title, tip, wrong, confirmMode, owner := 0) {
                 return
             }
             if (v == "") {
-                ui.Update("ErrText", "Text", "请输入密码，或勾选「不加密」。")
+                ui.Update("ErrText", "Text", GetLang("请输入密码，或勾选「不加密」。"))
                 return
             }
             if (v != ui.Query("PwdBox2")) {
-                ui.Update("ErrText", "Text", "两次输入的密码不一致。")
+                ui.Update("ErrText", "Text", GetLang("两次输入的密码不一致。"))
                 return
             }
         } else if (v == "") {
-            ui.Update("ErrText", "Text", "请输入密码。")
+            ui.Update("ErrText", "Text", GetLang("请输入密码。"))
             return
         }
         finish(v, true)
