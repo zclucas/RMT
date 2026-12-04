@@ -155,12 +155,10 @@
             id := state["HitTag"]
         else {
             name := "MacroGroupSelect_" t
-            if (!state.Has(name) || !IsInteger(state[name]) || !this._macroGroupKeys.Has(t))
+            if (!state.Has(name))
                 return
-            index := Integer(state[name]) + 1
-            if (index < 1 || index > this._macroGroupKeys[t].Length)
-                return
-            id := this._macroGroupKeys[t][index]
+            ; 原生 ListBox 快照优先返回选中项的 Tag（组 ID）。
+            id := state[name]
         }
         if (!MySoftData.MacroGroups.Has(id) || id == this._SelectedMacroGroup())
             return
