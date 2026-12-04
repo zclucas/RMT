@@ -58,7 +58,7 @@ LanguageOptionXaml(key, label, flag := "") {
         return '<ComboBoxItem' attrs ' Content="' label '"/>'
     return '<ComboBoxItem' attrs '><StackPanel Orientation="Horizontal">'
         . '<Image Width="20" Height="14" Margin="0,0,7,0" Source="' EscapeXamlXml(StrReplace(path, "\", "/")) '"/>'
-        . '<TextBlock VerticalAlignment="Center" Text="' label '"/></StackPanel></ComboBoxItem>'
+        . '<TextBlock VerticalAlignment="Center" Foreground="{DynamicResource InputText}" Text="' label '"/></StackPanel></ComboBoxItem>'
 }
 
 LangInitSetting() {

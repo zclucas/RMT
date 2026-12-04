@@ -447,6 +447,7 @@
         this.TreeAddBranch(newItem, sourceText)
 
         this.MacroTreeViewCon.Delete(sourceItem)
+        this._ScheduleMinimapRefresh()
 
         if (sourceParent != 0) {
             macroStrSource := this.GetTreeMacroStr(sourceParent)

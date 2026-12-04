@@ -394,6 +394,8 @@
         this._AddEditVSplit(leftTools)
         this._AddEditFoldBtn(leftTools, "BtnExpand", Chr(0xE740), GetLang("全部展开"))
         this._AddEditFoldBtn(leftTools, "BtnCollapse", Chr(0xE73F), GetLang("全部收起"))
+        this._AddEditVSplit(leftTools)
+        this._AddEditFoldBtn(leftTools, "BtnMinimap", Chr(0xE8A9), GetLang("代码预览"), true)
         this._AddEditFoldBtn(leftTools, "BtnUndo", Chr(0xE72B), GetLang("后退（撤销）")).IsEnabled("False")
         this._AddEditFoldBtn(leftTools, "BtnRedo", Chr(0xE72A), GetLang("前向（重做）")).IsEnabled("False")
         this._AddEditFoldBtn(leftTools, "BtnBack", Chr(0xE750), GetLang("删除末尾"))
@@ -404,6 +406,7 @@
             .Height(31).MinHeight(31).Padding("12,0")
 
         view := content.Add("Grid").Grid_Column(1).Grid_Row(1)
+        view.Cols("*", "Auto")
         ; 关虚拟化（注入真实 ListBoxItem，虚拟化会导致插入后滚动条复位）+ 去 ListBoxItem 默认内边距/选中高亮
         lbStyle := '<Style TargetType="ListBoxItem"><Setter Property="Padding" Value="0"/><Setter Property="Margin" Value="0"/><Setter Property="BorderThickness" Value="0"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><Border x:Name="Bd" Background="Transparent" SnapsToDevicePixels="True"><ContentPresenter/></Border></ControlTemplate></Setter.Value></Setter></Style>'
         view.Add("ListBox").Name("MacroTree").Background("{DynamicResource BgColor}").Foreground("{DynamicResource TextMain}")
@@ -435,6 +438,7 @@
             .Height(31).MinHeight(31)
             .HorizontalAlignment("Right").VerticalAlignment("Top").Margin("0,8,8,0")
             .SetProp("Panel.ZIndex", "20")
+        this._BuildCodeMinimap(view)
 
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
@@ -478,6 +482,9 @@
         this.ui.OnEvent("SaveBtn", "Click", (*) => this.OnSaveBtnClick())
         this.ui.OnEvent("BtnExpand", "Click", ObjBindMethod(this, "_OnSetTreeExpanded", true))
         this.ui.OnEvent("BtnCollapse", "Click", ObjBindMethod(this, "_OnSetTreeExpanded", false))
+        this.ui.OnEvent("BtnMinimap", "Click", ObjBindMethod(this, "_OnToggleMinimap"))
+        this.ui.OnEvent("MinimapList", "SelectionChanged", ObjBindMethod(this, "_OnMinimapSelectionChanged"))
+        this._SyncFoldToggle("BtnMinimap", this._minimapVisible)
         this._debugToolbar := MacroDebugToolbar(this.ui, "BtnDebugToolbar", "BtnDebugToolbarDot"
             , this.treeName, this, ObjBindMethod(MacroDebugToolbar, "Run", this))
         this.ui.OnEvent("BtnTopMost", "Click", (*) => this.MenuHandler(GetLang("窗口置顶")))
