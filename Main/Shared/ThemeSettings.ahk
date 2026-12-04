@@ -1,15 +1,15 @@
 ; 百分比档位只改字号和控件尺寸，不改变窗口大小。
-global RMT_UiScalePresets := [80, 90, 100, 110, 125, 150]
+global RMT_UiScalePresets := [80, 90, 100, 110, 120, 130]
 
 NormalizeUiScale(value) {
     if (!IsNumber(value))
-        return 100
+        return 110
     value := Number(value)
     if (value <= RMT_UiScalePresets[1])
         return RMT_UiScalePresets[1]
     if (value >= RMT_UiScalePresets[-1])
         return RMT_UiScalePresets[-1]
-    nearest := 100
+    nearest := RMT_UiScalePresets[1]
     for percent in RMT_UiScalePresets {
         if (Abs(percent - value) < Abs(nearest - value))
             nearest := percent
@@ -23,7 +23,7 @@ UiScaleIndex(value) {
         if (percent == value)
             return i
     }
-    return 3
+    return 4
 }
 
 UiScaleLabels() {
@@ -43,7 +43,7 @@ UiScaleSelectorXaml(name, value, width := 300, groupId := "", showToolTips := tr
     group := (groupId == "") ? name : name "_" groupId
     cell := Round(width / RMT_UiScalePresets.Length, 1)
     half := Round(cell / 2, 1)
-    labels := Map(1, GetLang("小"), 3, GetLang("默认"), RMT_UiScalePresets.Length, GetLang("大"))
+    labels := Map(1, GetLang("小"), UiScaleIndex(110), GetLang("默认"), RMT_UiScalePresets.Length, GetLang("大"))
     xaml := '<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Orientation="Horizontal" HorizontalAlignment="Left">'
         . '<Grid Name="' name '" Width="' width '" VerticalAlignment="Center">'
         . '<Grid.Resources><Style x:Key="RmtUiScaleTick" TargetType="RadioButton">'
@@ -82,7 +82,7 @@ SyncUiScaleSelector(ui, name, value) {
 
 ; 旧字号只参与一次迁移；新配置存在时绝不重复换算。
 UiScaleFromLegacyFontSize(value) {
-    return NormalizeUiScale(IsNumber(value) ? Max(15, Min(20, Number(value))) / 15 * 100 : 100)
+    return NormalizeUiScale(IsNumber(value) ? Max(15, Min(20, Number(value))) / 15 * 100 : 110)
 }
 
 ; 主题资源文件（XAML Resource_* / Window_DWM / 字体）路径

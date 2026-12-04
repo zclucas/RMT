@@ -1348,7 +1348,7 @@ public partial class AhkWpfEngine
 
     private static bool IsUiScalePreset(double value)
     {
-        return value == 0.8 || value == 0.9 || value == 1 || value == 1.1 || value == 1.25 || value == 1.5;
+        return value == 0.8 || value == 0.9 || value == 1 || value == 1.1 || value == 1.2 || value == 1.3;
     }
 
     private bool SkipUiScale()
@@ -1453,7 +1453,7 @@ public partial class AhkWpfEngine
 
     private sealed class UiMetricBase
     {
-        public double Font = double.NaN, H = double.NaN, MinH = double.NaN, MaxH = double.NaN;
+        public double Font = double.NaN, LineHeight = double.NaN, H = double.NaN, MinH = double.NaN, MaxH = double.NaN;
         public double W = double.NaN, MinW = double.NaN, Track = double.NaN, PadL = double.NaN;
         public Thickness Pad;
     }
@@ -1498,6 +1498,7 @@ public partial class AhkWpfEngine
         if (fe == null) return;
         if (fe is ToolTip || fe is ContextMenu) return;
         ApplyUiMetricFont(fe, factor);
+        ApplyUiMetricLineHeight(fe, factor);
         if (fe is Window || UiMetricSkipBox(fe)) return;
         ApplyUiMetricLength(fe, FrameworkElement.HeightProperty, factor, 96, true);
         ApplyUiMetricLength(fe, FrameworkElement.MinHeightProperty, factor, 96, false);
@@ -1539,6 +1540,32 @@ public partial class AhkWpfEngine
         object cur = node.GetValue(TextElement.FontSizeProperty);
         if (!(cur is double) || Math.Abs((double)cur - next) > 0.05)
             node.SetValue(TextElement.FontSizeProperty, next);
+    }
+
+    // 显式行高与字号同倍率缩放，避免 Fluent 字形被固定行框挤偏；Auto 和绑定由 WPF 自行计算。
+    private static void ApplyUiMetricLineHeight(FrameworkElement element, double factor)
+    {
+        var text = element as TextBlock;
+        if (text == null) return;
+        UiMetricBase data = _uiMetricBases.GetOrCreateValue(text);
+        if (double.IsNaN(data.LineHeight))
+        {
+            var src = DependencyPropertyHelper.GetValueSource(text, TextBlock.LineHeightProperty);
+            double current = text.LineHeight;
+            bool setHere = src.BaseValueSource == BaseValueSource.Local || src.BaseValueSource == BaseValueSource.Style
+                || src.BaseValueSource == BaseValueSource.ParentTemplate || src.BaseValueSource == BaseValueSource.ParentTemplateTrigger
+                || src.BaseValueSource == BaseValueSource.StyleTrigger;
+            if (src.IsExpression || !setHere || double.IsNaN(current) || current <= 0)
+            {
+                if (text.IsLoaded) data.LineHeight = -1;
+            }
+            else
+                data.LineHeight = current;
+        }
+        if (double.IsNaN(data.LineHeight) || data.LineHeight <= 0) return;
+        double next = data.LineHeight * factor;
+        if (Math.Abs(text.LineHeight - next) > 0.05)
+            text.LineHeight = next;
     }
 
     private static void ApplyUiMetricLength(FrameworkElement fe, DependencyProperty prop, double factor, double cap, bool heightLike)

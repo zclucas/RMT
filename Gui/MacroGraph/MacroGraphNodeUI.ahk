@@ -14,7 +14,7 @@ class MacroGraphNodeUIMixin {
         return String(base + 1)
     }
 
-    _MGLabelWidth(width) => Max(width + CmdEditorForm.IconWidth(), 5 * this._MGFontSize(12) + CmdEditorForm.IconWidth())
+    _MGLabelWidth(width) => Max(width + CmdEditorForm.IconWidth(), 5 * this._MGFontSize(12) + CmdEditorForm.IconWidth()) + CmdEditorForm.InputGap
 
     _CommandNodeWidth(type) {
         if (this._IsFormalNodeType(type))

@@ -82,14 +82,18 @@ LoadMainSetting() {
     MainSoftData.MenuWheelScale := CfgRead(SettingFile, SettingSection, "MenuWheelScale", 100)
     MainSoftData.Theme := CfgRead(SettingFile, SettingSection, "Theme", "RMT_Light")
     MainSoftData.TrayTipShown := (CfgRead(SettingFile, SettingSection, "TrayTipShown", "0") == "1")
-    ; 界面缩放独立于主题颜色；只有新键缺失时才迁移旧字号。
+    ; 已有缩放/旧版显式字号沿用；没有用户设置时默认 110%。
     global XAML_FontSizeDelta, XAML_FontSizeBase, XAML_FontSizeDefault, XAML_FontWeight, XAML_TextClarity
     uiScale := CfgRead(SettingFile, SettingSection, "UiScale", "")
     if (uiScale == "") {
         fs := CfgRead(SettingFile, SettingSection, "FontSize", "")
-        if (fs == "" || !IsNumber(fs))
-            fs := CfgRead(GetThemesPath(), MainSoftData.Theme, "FontSize", 15)
-        uiScale := UiScaleFromLegacyFontSize(fs)
+        if (IsNumber(fs)) {
+            uiScale := UiScaleFromLegacyFontSize(fs)
+        } else {
+            themeFs := CfgRead(GetThemesPath(), MainSoftData.Theme, "FontSize", "")
+            ; 主题的基准字号 15 不视为用户选择的旧缩放。
+            uiScale := IsNumber(themeFs) && Number(themeFs) != 15 ? UiScaleFromLegacyFontSize(themeFs) : 110
+        }
     }
     ApplyUserUiScale(uiScale, false)
     try {

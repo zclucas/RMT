@@ -1262,7 +1262,7 @@ class XAMLHost {
     static GetUiScale() {
         if (IsSet(MainSoftData) && IsObject(MainSoftData) && MainSoftData.HasProp("UiScale"))
             return NormalizeUiScale(MainSoftData.UiScale) / 100
-        return 1.0
+        return 1.1
     }
 
     static ApplyUiScaleResources(&xaml, skip := false) {

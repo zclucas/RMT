@@ -1122,10 +1122,18 @@ IconFontStartupCheck() {
     } finally {
         try FileDelete(cache ".download")
     }
+    ; 提示手动放置前先建好目录，避免首次运行时找不到 Runtime。
+    runtimeDir := A_ScriptDir "\Runtime"
+    folderHint := "Runtime 文件夹已准备好。"
+    try DirCreate(runtimeDir)
+    catch as e {
+        folderHint := "无法创建 Runtime 文件夹，请将软件移至可写目录，再重新运行或手动创建该文件夹。"
+        try RMTLogDiag("自检", "创建字体离线目录失败: " e.Message)
+    }
     MsgBox("未能补齐 Segoe MDL2 Assets 图标字体，按钮图标可能显示为方框。`n`n"
-        . "请下载以下字体，放入软件目录 Runtime 文件夹后重新运行 RMT：`n"
+        . folderHint "`n请下载以下字体，放入软件目录 Runtime 文件夹后重新运行 RMT：`n"
         . IconFontAssetUrl() "`nGitHub 下载地址：`n" RmtDownloadDirectUrl(IconFontAssetUrl())
-        . "`n`n目标位置：`n" A_ScriptDir "\Runtime\" IconFontFileName()
+        . "`n`n目标位置：`n" runtimeDir "\" IconFontFileName()
         , "RMT 图标字体", "Icon!")
     return false
 }

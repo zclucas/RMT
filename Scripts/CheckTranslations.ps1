@@ -61,6 +61,7 @@ $ahkFiles = Get-ChildItem -Path $Root -Filter "*.ahk" -Recurse | Where-Object {
 $codeKeys = [System.Collections.Generic.HashSet[string]]::new()
 $codeOrigins = @{}
 $fullCodeBuilder = [System.Text.StringBuilder]::new()
+$graphLabelHelpers = [System.Collections.Generic.List[object]]::new()
 
 $getLangRegex = [regex]'GetLang(?:Key)?\s*\(\s*(["''])(.*?)\1\s*\)'
 $getLangChoiceRegex = [regex]'\bGetLang\(\s*[^()\r\n]+?\?\s*(["''])([^"''\r\n]*)\1\s*:\s*(["''])([^"''\r\n]*)\3\s*\)'
@@ -84,6 +85,46 @@ foreach ($file in $ahkFiles) {
         $cleanLines.Add($l)
     }
     $cleanContent = [string]::Join("`n", $cleanLines)
+
+    # 共用表单组件在查翻译前移除标签末尾的冒号与空格。
+    $formLabelPatterns = @(
+        'CmdEditorForm\.(?:Label|Row)\([^,\r\n]+,\s*"([^"\r\n]+)"',
+        'CmdEditorForm\.LabelXaml\("([^"\r\n]+)"',
+        'CmdEditorForm\.Label\([^,\r\n]+,\s*[^?\r\n]+\?\s*"([^"\r\n]+)"\s*:\s*"([^"\r\n]+)"'
+    )
+    foreach ($pattern in $formLabelPatterns) {
+        foreach ($match in [regex]::Matches($cleanContent, $pattern)) {
+            foreach ($group in ($match.Groups | Select-Object -Skip 1)) {
+                $val = $group.Value.TrimEnd([char[]]' ：:')
+                if ($val -ne "") {
+                    [void]$codeKeys.Add($val)
+                    if (-not $codeOrigins.ContainsKey($val)) { $codeOrigins[$val] = $rel }
+                }
+            }
+        }
+    }
+
+    # 跟踪当前文件里传入共用表单组件的标签辅助方法。
+    $helperMethods = [regex]::Matches($cleanContent, '(?ms)^    (\w+)\(([^\r\n]*)\)[^\r\n]*\{\n(.*?)^    }')
+    foreach ($method in $helperMethods) {
+        $labelUse = [regex]::Match($method.Groups[3].Value, 'CmdEditorForm\.(?:Label|Row)\([^,]+,\s*(label|text)\b')
+        if (-not $labelUse.Success) { continue }
+        $parameters = @($method.Groups[2].Value -split ',' | ForEach-Object { ($_.Trim() -split '\s+')[0] })
+        $labelIndex = [Array]::IndexOf($parameters, $labelUse.Groups[1].Value)
+        if ($labelIndex -lt 0) { continue }
+        $pattern = '\bthis\.' + [regex]::Escape($method.Groups[1].Value) + '\((?:[^,\r\n]*,){' + $labelIndex + '}\s*"([^"\r\n]+)"'
+        # 图形编辑器的辅助方法定义与调用分散在多个包含文件中。
+        if ($rel -like 'Gui\MacroGraph\*') {
+            $graphLabelHelpers.Add(@{ Pattern = $pattern; Origin = $rel })
+            continue
+        }
+        $calls = $cleanContent
+        foreach ($match in [regex]::Matches($calls, $pattern)) {
+            $val = $match.Groups[1].Value.TrimEnd([char[]]' ：:')
+            [void]$codeKeys.Add($val)
+            if (-not $codeOrigins.ContainsKey($val)) { $codeOrigins[$val] = $rel }
+        }
+    }
 
     # 提取 GetLang("...") / GetLangKey("...")
     foreach ($m in $getLangRegex.Matches($cleanContent)) {
@@ -115,6 +156,15 @@ foreach ($file in $ahkFiles) {
                 if (-not $codeOrigins.ContainsKey($val)) { $codeOrigins[$val] = $rel }
             }
         }
+    }
+}
+
+# 等全部包含文件读完后，检查分散在图形编辑器其他文件中的调用。
+foreach ($helper in $graphLabelHelpers) {
+    foreach ($match in [regex]::Matches($fullCodeBuilder.ToString(), $helper.Pattern)) {
+        $val = $match.Groups[1].Value.TrimEnd([char[]]' ：:')
+        [void]$codeKeys.Add($val)
+        if (-not $codeOrigins.ContainsKey($val)) { $codeOrigins[$val] = $helper.Origin }
     }
 }
 
@@ -155,6 +205,10 @@ $dynamicSources = @{
     'Main\MainWindow\SettingsPage.ahk' = @(
         '(?ms)^\s*(?:summaries|optionSummaries)\s*:=\s*Map\((.*?)\)\s*$',
         '\b(?:title|l):\s*"([^"]*\p{IsCJKUnifiedIdeographs}[^"]*)"'
+    )
+    'Gui\MacroSettingGui.ahk' = @(
+        '\btitle:\s*"([^"\r\n]+)"',
+        '(?m)^\s*static CueNames := \[(.*?)\]'
     )
     'Gui\BrowserGui.ahk' = @(
         '(?ms)^\s*(?:hints|limits|labels)\s*:=\s*Map\((.*?)\)\s*$',
@@ -198,7 +252,7 @@ foreach ($rel in $dynamicSources.Keys) {
         }
     }
     if ($rel -eq 'Gui\BrowserGui.ahk') {
-        # 输出行在传给 _Row 时才附加冒号，实际查找的是完整标签。
+        # 输出行直接传给共用标签组件，使用不带冒号的键。
         $labelPatterns = @(
             '(?m)^\s*labels := action == "元素信息" \? (.*)$',
             '(?m)^\s*for field in (\[.*\]) \{'
@@ -206,9 +260,31 @@ foreach ($rel in $dynamicSources.Keys) {
         foreach ($pattern in $labelPatterns) {
             foreach ($match in [regex]::Matches($content, $pattern)) {
                 foreach ($item in $itemRegex.Matches($match.Groups[1].Value)) {
-                    $val = $item.Groups[1].Value + '：'
+                    $val = $item.Groups[1].Value.TrimEnd([char[]]' ：:')
                     [void]$codeKeys.Add($val)
                     if (-not $codeOrigins.ContainsKey($val)) { $codeOrigins[$val] = $rel }
+                }
+            }
+        }
+    }
+}
+
+# 标签图标组件列出了运行时会切换到的完整标签。
+$uiUtilPath = Join-Path $Root 'Main\UIUtil.ahk'
+if (Test-Path $uiUtilPath) {
+    $uiContent = [System.IO.File]::ReadAllText($uiUtilPath, [System.Text.Encoding]::UTF8)
+    $variantStart = $uiContent.IndexOf('    _IconVariants(name)')
+    if ($variantStart -ge 0) {
+        $variants = $uiContent.Substring($variantStart)
+        foreach ($match in [regex]::Matches($variants, 'return \[(.*?)\]')) {
+            foreach ($item in $itemRegex.Matches($match.Groups[1].Value)) {
+                [void]$codeKeys.Add($item.Groups[1].Value)
+            }
+        }
+        foreach ($match in [regex]::Matches($variants, 'for field in \[(.*?)\]')) {
+            foreach ($item in $itemRegex.Matches($match.Groups[1].Value)) {
+                foreach ($suffix in '', '变量') {
+                    [void]$codeKeys.Add($item.Groups[1].Value + $suffix)
                 }
             }
         }

@@ -16,6 +16,7 @@
 ; 所以状态放全局，不能用函数内 static（外部无法清除）。
 global OpenCvEnsureTried := false
 global OpenCvEnsureReason := ""
+global OpenCvEnsureDiagnostics := ""
 
 OpenCvDllDir() {
     ; 目录由路径表统一给出（ProjectRootDir），主进程和 Worker 是同一个值，
@@ -36,14 +37,15 @@ GetMissingVcRuntime() {
 
 ; 运行库补齐后调用，让下一次 OpenCvEnsure() 重新尝试加载
 OpenCvResetEnsureCache() {
-    global OpenCvEnsureTried, OpenCvEnsureReason
+    global OpenCvEnsureTried, OpenCvEnsureReason, OpenCvEnsureDiagnostics
     OpenCvEnsureTried := false
     OpenCvEnsureReason := ""
+    OpenCvEnsureDiagnostics := ""
 }
 
 ; 确保 OpenCV DLL 可用。返回 "" 表示可用；否则返回失败原因（会话内只诊断/加载一次，避免刷日志）。
 OpenCvEnsure() {
-    global OpenCvEnsureTried, OpenCvEnsureReason
+    global OpenCvEnsureTried, OpenCvEnsureReason, OpenCvEnsureDiagnostics
 
     if (IsOpenCvLoaded())
         return ""
@@ -52,6 +54,7 @@ OpenCvEnsure() {
         return OpenCvEnsureReason
 
     reason := ""
+    loadStage := "检查插件文件", loadError := 0
     dllDir := OpenCvDllDir()
     rmtDll := dllDir "\RMT_OpenCV.dll"
     worldDll := dllDir "\opencv_world481.dll"
@@ -64,6 +67,7 @@ OpenCvEnsure() {
         hWorld := DllCall("LoadLibraryEx", "Str", worldDll, "Ptr", 0, "UInt", 8, "Ptr")
         if (!hWorld) {
             worldErr := A_LastError
+            loadStage := "加载 opencv_world481.dll", loadError := worldErr
             vc := GetMissingVcRuntime()
             if (vc != "")
                 reason := Format("缺少 Microsoft Visual C++ 运行库（{}）", vc)
@@ -72,7 +76,8 @@ OpenCvEnsure() {
         } else {
             hRmt := DllCall("LoadLibraryEx", "Str", rmtDll, "Ptr", 0, "UInt", 8, "Ptr")
             if (!hRmt) {
-                reason := Format("RMT_OpenCV.dll 加载失败（错误码 {}）", A_LastError)
+                loadError := A_LastError, loadStage := "加载 RMT_OpenCV.dll"
+                reason := Format("RMT_OpenCV.dll 加载失败（错误码 {}）", loadError)
                 DllCall("FreeLibrary", "Ptr", hWorld)
             }
         }
@@ -80,9 +85,53 @@ OpenCvEnsure() {
 
     OpenCvEnsureTried := true
     OpenCvEnsureReason := reason
-    if (reason != "")
-        SearchDebugLog(Format("OpenCV 不可用：{}", reason), "opencv")
+    if (reason != "") {
+        ; 诊断失败不能影响启动；保留原始加载错误码，不让后续探测覆盖它。
+        OpenCvEnsureDiagnostics := Format("阶段={}；Win32Error={} (0x{:X})", loadStage, loadError, loadError)
+        try OpenCvEnsureDiagnostics .= "`n" OpenCvFailureDiagnostics(dllDir)
+        ; 共享加载入口只落盘，主进程启动处统一展示带反馈入口的错误窗口。
+        global RMTLogSuppressNotify
+        previousSuppress := IsSet(RMTLogSuppressNotify) ? RMTLogSuppressNotify : false
+        RMTLogSuppressNotify := true
+        try RMTLogDiag("OpenCV", reason "`n" OpenCvEnsureDiagnostics, RMT_LV_ERROR)
+        finally RMTLogSuppressNotify := previousSuppress
+    }
     return reason
+}
+
+OpenCvDiagnosticFile(path) {
+    if (!FileExist(path))
+        return path " | 缺失"
+    size := "未知", version := "未知"
+    try size := FileGetSize(path)
+    try version := FileGetVersion(path)
+    return Format("{} | bytes={} | version={}", path, size, version)
+}
+
+OpenCvFailureDiagnostics(dllDir) {
+    product := "未知", servicePack := "无/未知"
+    key := "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion"
+    try product := RegRead(key, "ProductName")
+    try servicePack := RegRead(key, "CSDVersion")
+    report := Format("系统={}；版本={}；SP={}；系统位数={}；进程位数={}；AHK={}；PID={}"
+        , product, A_OSVersion, servicePack, A_Is64bitOS ? 64 : 32, A_PtrSize * 8, A_AhkVersion, DllCall("GetCurrentProcessId"))
+    report .= "`nCPU=" EnvGet("PROCESSOR_IDENTIFIER") "`n程序=" A_ScriptFullPath
+    report .= "`n插件：`n" OpenCvDiagnosticFile(dllDir "\opencv_world481.dll")
+        . "`n" OpenCvDiagnosticFile(dllDir "\RMT_OpenCV.dll")
+    report .= "`nVC++：" VcRuntimeStatusText()
+    for name in VcRuntimeRequiredFiles() {
+        report .= "`n" OpenCvDiagnosticFile(VcRuntimeSystemDir() "\" name)
+        ; 文件存在不代表实际使用它，记录已加载的同名运行库来源。
+        module := DllCall("GetModuleHandle", "Str", name, "Ptr")
+        if (module) {
+            path := Buffer(65536, 0)
+            if (DllCall("GetModuleFileNameW", "Ptr", module, "Ptr", path, "UInt", 32768))
+                report .= "`n已加载：" OpenCvDiagnosticFile(StrGet(path))
+        }
+    }
+    report .= "`nUCRT：`n" OpenCvDiagnosticFile(VcRuntimeSystemDir() "\ucrtbase.dll")
+        . "`n" OpenCvDiagnosticFile(VcRuntimeSystemDir() "\api-ms-win-crt-runtime-l1-1-0.dll")
+    return report
 }
 
 SearchColorHex(value) {

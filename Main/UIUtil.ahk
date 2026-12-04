@@ -523,11 +523,12 @@ CmdEditorTitleIcon(title) {
 ; 指令编辑器确定按钮：与间隔编辑器同款
 class CmdEditorForm {
     ; 常规指令表单以控件信息编辑器为基准；专用布局不引用此宽度。
-    static Width := 638
+    static Width := 642
     static FontSize() => XAMLHost.FontSize()
-    static IconGap := 1
+    static IconGap := 2
+    static InputGap := 2
     static IconWidth() => XAMLHost.ScaleFontSize(this.FontSize()) + 3 + this.IconGap
-    static LabelWidth() => this.IconWidth() + 5 * XAMLHost.ScaleFontSize(this.FontSize())
+    static LabelWidth() => this.IconWidth() + 5 * XAMLHost.ScaleFontSize(this.FontSize()) + this.InputGap
     static PairColumns() => [this.LabelWidth(), "*", 16, this.LabelWidth(), "*"]
     static TimeValueTip(kind) {
         switch kind {
@@ -1310,7 +1311,7 @@ class RmtFormLabel extends XAMLElement {
                 text._Props.Delete(key)
             }
         }
-        text.Grid_Column(1).VerticalAlignment("Center")
+        text.Grid_Column(1).VerticalAlignment("Center").Margin("0,0," CmdEditorForm.InputGap ",0")
         fontSize := this._Props.Get("FontSize", CmdEditorForm.FontSize())
         iconSize := Max(IsNumber(fontSize) ? fontSize : 0, CmdEditorForm.FontSize()) + 3
         icon := shell.Add("TextBlock").Text(Chr(this._Glyph()))
@@ -1360,78 +1361,110 @@ class RmtFormLabel extends XAMLElement {
         return RmtFormLabel.GlyphFor(this._Props.Get("Text", ""))
     }
 
-    ; 先判断完整语义，再匹配层级词。码点名称依据 Microsoft Segoe Fluent Icons。
+    ; 完整标签与近义词共用映射。禁止按宽泛子串抢占变量、路径等完整语义。
     static GlyphFor(label) {
+        label := Trim(label, " `t`r`n")
         key := GetLangKey(label)
         if (key == label)
             key := GetLangKey(RegExReplace(label, "：$", ":"))
+        if (key == label)
+            key := GetLangKey(RTrim(label, " ：:"))
         label := RTrim(key, " ：:")
-        static groups := [
-            [["备注", "注释"], 0xE90A], ; Comment
-            [["提示类别"], 0xE8F1], ; Library
-            [["提示内容", "语音文本"], 0xE8C1], ; Characters
-            [["报错", "错误"], 0xE783], ; Error
-            [["提示音", "音量", "声音", "音频"], 0xE767], ; Volume
-            [["描述", "说明", "提示"], 0xE946], ; Info
-            [["存在变量", "是否存在", "检测结果"], 0xE73E], ; CheckMark
-            [["句柄", "进程ID", "PID", "选项序号"], 0xE8EC], ; Tag / identifier
-            [["变量", "正则", "表达式", "脚本", "JS", "编码", "API Key"], 0xE943], ; Code
-            [["字体大小", "字号"], 0xE8E9], ; FontSize
-            [["字体"], 0xE8D2], ; Font
-            [["透明度", "相似度"], 0xE7A1], ; Contrast
-            [["颜色"], 0xE790], ; Color
-            [["图片", "图像", "图标文件"], 0xE8B9], ; Picture
-            [["抓图", "截图"], 0xE722], ; Camera
-            [["移动", "轨迹"], 0xE7C2], ; Move
-            [["坐标", "偏移", "目标点", "位置", "起点", "终点", "屏幕 X", "屏幕 Y", "中心 X", "中心 Y"], 0xE707], ; MapPin
-            [["宽度", "高度", "宽高", "大小"], 0xE799], ; AspectRatio
-            [["范围", "区域"], 0xE7A8], ; Crop
-            [["时长", "间隔", "延时", "超时", "持续"], 0xE916], ; Stopwatch
-            [["时间", "时刻", "时间戳", "计时"], 0xE917], ; Clock
-            [["日期", "周期"], 0xE787], ; Calendar
-            [["次数", "数量", "长度", "序号", "索引", "数值", "比例", "速度", "行号", "列号"], 0xE8EF], ; Calculator
-            [["触发方式", "触发模式", "执行时机"], 0xE945], ; LightningBolt
-            [["检测模式", "检测类型", "状态类型"], 0xE9D5], ; CheckList
-            [["勾选", "选中", "状态", "条件", "条件关系"], 0xE9D5], ; CheckList
-            [["鼠标按键"], 0xE8B0], ; Click
-            [["按键", "热键", "键盘", "输入方式"], 0xE765], ; KeyboardClassic
-            [["交互操作", "交互方式", "鼠标"], 0xE8B0], ; Click
-            [["窗口绑定", "绑定来源"], 0xE71B], ; Link
-            [["控件对象", "网页元素", "控件参数", "控件"], 0xE950], ; Component
-            [["窗口"], 0xE8F9], ; SwitchApps
-            [["浏览器", "网址", "URL", "请求对象", "调试连接"], 0xE774], ; Globe
-            [["请求操作", "输出操作", "输出方式"], 0xE724], ; Send
-            [["Body 类型", "Body类型"], 0xE8EC], ; Tag
-            [["请求头", "Header", "正文类型", "字段"], 0xE8FD], ; BulletedList
-            [["目标标签页", "页签"], 0xE7C3], ; Page
-            [["进程"], 0xE9F3], ; Process
-            [["运行对象", "指令操作", "指令", "宏对象"], 0xE756], ; CommandPrompt
-            [["调用操作", "调用方式"], 0xE768], ; Play
-            [["播放"], 0xE768], ; Play
-            [["文件路径", "程序路径", "文件操作"], 0xE8E5], ; OpenFile
-            [["目录", "路径", "配置", "文件"], 0xE8B7], ; Folder
-            [["数组", "列表"], 0xE8FD], ; BulletedList
-            [["文本操作", "文本", "字符", "内容", "正文", "Body"], 0xE8C1], ; Characters
-            [["标题", "名称", "命名"], 0xE8AC], ; Rename
-            [["音量", "声音", "提示音"], 0xE767], ; Volume
-            [["匹配方式", "选取方式", "选择方式", "搜索类型", "检测方式"], 0xE721], ; Search
-            [["类别"], 0xE8F1], ; Library
-            [["类型"], 0xE8EC], ; Tag
-            [["对象", "目标"], 0xE950], ; Component
-            [["操作"], 0xE8AD], ; Go
-            [["方式"], 0xE8AB], ; Switch
-            [["模式", "选项"], 0xE713], ; Settings
-            [["参数"], 0xE9E9], ; Equalizer
-            [["来源"], 0xE8B5], ; Import
-            [["结果", "输出", "保存", "存入", "存至"], 0xE74E] ; Save
-        ]
-        for group in groups {
-            for key in group[1] {
-                if (InStr(label, key) || InStr(label, GetLang(key)))
-                    return group[2]
-            }
+        static glyphs := RmtFormLabel._BuildGlyphMap()
+        if (glyphs.Has(label))
+            return glyphs[label]
+        ; 编号标签的译文只翻译前缀，需先恢复前缀语义再选图标。
+        if (RegExMatch(label, "^(.*?)(\d+)$", &numbered)) {
+            prefix := GetLangKey(RTrim(numbered[1]))
+            if (prefix == "颜色" || prefix == "调色板")
+                return 0xE790 ; Color
+            if (prefix == "提取内容")
+                return 0xEF60 ; TextEdit
         }
-        return 0xE946
+        ; 仅使用明确的字段后缀作为扩展规则；复合标签不得被前缀中的业务词抢占。
+        if (RegExMatch(label, "数组(变量)?$"))
+            return 0xEA37 ; List
+        if (RegExMatch(label, "变量$"))
+            return 0xE943 ; Code
+        if (RegExMatch(label, "路径$"))
+            return 0xE8E5 ; OpenFile
+        if (RegExMatch(label, "编码$"))
+            return 0xF2B7 ; LocaleLanguage
+        return 0xE946 ; Info：未知字段不猜测业务含义
+    }
+
+    static _BuildGlyphMap() {
+        static groups := [
+            [0xE90A, "备注|注释|注释内容|自由贴"], ; Comment
+            [0xE946, "配置作用|说明|描述|控件说明|元素说明|功能说明|使用说明|使用演示|当前提示|操作说明"], ; Info
+            [0xE783, "错误|报错|报错信息|错误信息"], ; Error
+            [0xE8FD, "类别|类型|指令类别|操作类别|操作类型|Body 类型|Body类型|正文类型|保存类型|值类型|参数类型|变量类型|存储类型|宏类型|输入类型|内容类型|条件类型|任务类型|等待类型|等待类别|通道|级别|按钮内容|类别过滤"], ; BulletedList
+            [0xE945, "操作|动作|行为|指令操作|调用操作|提示操作|计时操作|贴片操作|区域操作|替换"], ; LightningBolt
+            [0xE713, "方式|模式|选项|打开模式|确认模式|读写模式|运行模式|窗口模式|等待模式|等待方式|状态模式|间隔模式|位置模式|终点方式|命名方式|选择方式|选取方式|关闭方式|处理方式|输入方式设置|移动方式|界面缩放|检测顺序|搜索顺序|条件关系设置"], ; Settings
+            [0xE9E9, "参数|参数值|类型参数|处理参数|控件参数|属性|字段|数据|初始数据|值|数值|写入值|选项值|初始值|默认值|匹配值|最大目标|Top-K|满足个数|每行个数"], ; Equalizer
+            [0xE943, "变量|结果|输出|存入|存至|变量名|存在变量|检测结果|返回值"], ; Code
+            [0xEA37, "候选选项|数组|列表|数组名|数组对象|数组操作|写入数组|结果数组|变量数组|句柄数组|句柄数组变量|Header|请求头|源文本列表"], ; List
+            [0xE8EC, "句柄|进程ID|PID|标签页ID|类名|屏幕编号|状态码|句柄ID"], ; Tag
+            [0xE81D, "坐标X|坐标Y|坐标值|坐标数据|坐标位置X|坐标位置Y|坐标偏移X|坐标偏移Y|屏幕 X|屏幕 Y|中心 X|中心 Y|屏幕坐标|屏幕坐标X|屏幕坐标Y|窗口坐标|窗口坐标X|窗口坐标Y|滚轮偏移X|滚轮偏移Y|目标坐标|目标点|目标点X|目标点Y|终点坐标X|终点坐标Y|终止坐标|起始坐标|显示位置|显示位置X|显示位置Y|偏移值X|偏移值Y|位置偏移X|位置偏移Y|点击偏移|点击锚点|采样点|展开位置|出现位置|锚点|坐标基准"], ; Location
+            [0xE7A8, "检测区域|搜索区域|区域|范围"], ; Crop
+            [0xE799, "宽度|高度|宽高|轮盘大小|按钮宽度|按钮高度|屏幕宽度|屏幕高度|大小"], ; AspectRatio
+            [0xE916, "时长|任务时长|运行时长|显示时长|每次间隔|点击时长|长按时间|触发时间|时间量|间隔|超时|超时(ms)|采样间隔(ms)|采样间隔|检测间隔(ms)|延时|持续时间|单次闪光|触发时长"], ; Stopwatch
+            [0xE917, "时间|时间戳|开始时间|启动时间|结束时间|目标时间|时间A|时间B|点击时间|时间操作|计时模式|计时方式"], ; Clock
+            [0xE787, "日期|周期"], ; Calendar
+            [0xE8EE, "次数|循环次数|搜索次数|点击次数|调用次数|闪光次数|偏移次数|提取次数"], ; RepeatAll
+            [0xEA37, "序号|索引|子索引|宏序号|宏对象|轮盘序号|选项序号|列号|行号|终止列|终止行|终止列号|终止行号|表格列号|表格行号|表名或序号|1.|2.|3.|4.|5.|6."], ; List
+            [0xED5E, "分割长度|文本长度|长度"], ; Ruler
+            [0xE94C, "透明度|相似度|相似度(%)|写入比例|比例|置信度|IoU|掩膜下限|关键点阈值|覆盖率下限"], ; CalculatorPercentage
+            [0xEC4A, "速度|移动速度|轨迹速度|速度(0~100)"], ; SpeedHigh
+            [0xE9D5, "状态|是否存在|存在|激活|最小化|最大化|置顶|元素状态|写入状态|加载状态|勾选状态|展开状态|开关状态|控件状态|等待状态|选中状态|超时状态|检测状态|检测类型|状态类型"], ; CheckList
+            [0xEF90, "条件|逻辑关系|条件关系|条件类别|判断条件|判断依据|检测模式|检测方式"], ; Flow
+            [0xE765, "按键|热键|键盘|输入方式|按键对象|按键操作|快捷键|组合快捷键|按键检测|按键类型"], ; KeyboardClassic
+            [0xE962, "鼠标|鼠标动作|鼠标按键|鼠标操作|鼠标穿透|水平滚动|垂直滚动|鼠标信息"], ; Mouse
+            [0xE71B, "窗口绑定|绑定窗口|绑定来源|窗口来源"], ; Link
+            [0xECAA, "控件|目标|目标控件|控件对象|目标元素|网页元素|等待对象|交互对象|模块"], ; AppIconDefault
+            [0xE923, "窗口|当前窗口|目标窗口|目标标签页|页签|窗口操作|标签操作"], ; ChromeRestore
+            [0xE774, "URL|网址|API URL|浏览器|浏览器类型|请求对象|调试连接|网络地址"], ; Globe
+            [0xE8E5, "路径|文件路径|程序路径|图片路径|音频路径|浏览器路径|截图路径|保存路径|图标文件|文件操作|文件"], ; OpenFile
+            [0xE8B7, "配置|目录|当前配置|配置选项|配置对象|文件夹"], ; Folder
+            [0xE8B9, "图片|图像|图标"], ; Picture
+            [0xE722, "截图|抓图|截图操作|屏幕截图|截图类型|抓图类型"], ; Camera
+            [0xEF60, "判断问题|文本|内容|Body|正文内容|提示内容|语音文本|写入内容|写入文本|分割文本|拼接内容|文本行|替换文本|输入内容|输出内容|文本操作|输入|输出文本|识别结果|源文本内容|提取文本|提取内容1|提取内容2|提取内容3|提取内容4|提取内容5|提取内容6|文本提取"], ; TextEdit
+            [0xE943, "JS 脚本|JS|脚本|正则表达式|表达式"], ; Code
+            [0xF2B7, "编码|文件编码|输入编码|输出编码|目标语言|自定义语言|语言|错误编码"], ; LocaleLanguage
+            [0xE8AC, "名称|标题|新标题|表名|保存名|配置名称|文本名称"], ; Rename
+            [0xE767, "提示音|音量|声音|音频|音频类型"], ; Volume
+            [0xE768, "播放方式|播放|宏|指令|循环体|分支指令|运行对象|开始|结束|运行|播放/继续"], ; Play
+            [0xE721, "匹配方式|匹配文字|查找文本|搜索文本|查找|搜索|目标选择|搜索类型"], ; Search
+            [0xE724, "请求操作|输出操作|输出方式"], ; Send
+            [0xE7F4, "显示屏|设备"], ; TVMonitor
+            [0xE9D9, "CPU 占用|GPU 占用"], ; Diagnostic
+            [0xE8D7, "API Key|写入权限|访问权限|审批模式"], ; Permissions
+            [0xF7DB, "模型|模型商|模型列表|任务|识别库|OCR模型"], ; LearningTools
+            [0xE8B5, "来源|内容来源|文本来源|检测来源|提取来源|数据源"], ; Import
+            [0xE8D2, "字体|软件字体|字体大小|文字大小|字号"], ; Font
+            [0xEF90, "开始时|结束时|终止时|交互时|播放时|显示后|暂停时|取消时|找到后|超时后|超时处理|步进|步入|步出|运行到光标|跳过指令"], ; Flow
+            [0xE7E7, "提示|通知|提示类别|提示类型"], ; ActionCenterNotification
+            [0xEC34, "时间格式|格式|拼接符号|拼接分隔符"], ; FormatText
+            [0xE77B, "作者|看板娘"], ; Contact
+            [0xE769, "暂停|暂停宏"], ; Pause
+            [0xE71A, "终止|终止宏"], ; Stop
+            [0xE7C8, "录制|指令录制"], ; Record
+            [0xE720, "语音输入|转录"], ; Microphone
+            [0xE708, "软件休眠|休眠"], ; QuietHours
+            [0xE7C9, "交互操作|交互方式"], ; TouchPointer
+            [0xE945, "触发方式|触发模式|执行时机"], ; LightningBolt
+            [0xE9F3, "进程|进程名|进程对象|进程操作"], ; Process
+            [0xE7C2, "移动|鼠标轨迹"], ; Move
+            [0xE790, "颜色|搜索颜色|颜色匹配|鼠标颜色|选择主题"], ; Color
+            [0xE7FC, "手柄|手柄按键|手柄操作"] ; Game
+        ]
+        glyphs := Map()
+        glyphs.CaseSense := false
+        for group in groups {
+            for label in StrSplit(group[2], "|")
+                glyphs[label] := group[1]
+        }
+        return glyphs
     }
 
     _IconVariants(name) {
