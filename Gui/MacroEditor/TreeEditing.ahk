@@ -9,6 +9,7 @@
             root := this.MacroTreeViewCon.Add(displayStr, 0, iconStr)
             this.TreeAddBranch(root, CommandStr)
             this.LastItemID := root
+            this._ScheduleMinimapRefresh()
         }
         else {
             MacroStr := this.GetMacroStr()
@@ -416,6 +417,7 @@
         if (anchorItemID == this.LastItemID)
             this.LastItemID := newItemID
         this.TreeAddBranch(newItemID, CommandStr)
+        this._ScheduleMinimapRefresh()
 
         if (ParentID == 0) {
             this.CurItemID := newItemID

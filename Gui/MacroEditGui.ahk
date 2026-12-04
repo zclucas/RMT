@@ -45,11 +45,13 @@ class MacroEditGui {
     ; MacroEditor 下的类内 #Include 共用编辑器实例及树状态。
     static Hotkeys := ["f5", "f6", "delete"]
 #Include MacroEditor\DebugShortcuts.ahk
+#Include MacroEditor\CodeMinimap.ahk
 
     __new(reuseShared := false) {
         this.ParentTile := ""
         this.ui := ""                     ; XAMLHost 实例
         this._debugToolbar := ""
+        this._minimapVisible := true
         this._closed := true
         this._dragEnabled := false        ; 原生 OnMessage 拖拽保持禁用（拖拽由引擎内实现）
         ; 命中测试/坐标换算都要查引擎，而鼠标事件回调本身运行在「引擎发给 AHK 的 send 消息」里，
