@@ -99,7 +99,10 @@ class FreePasteGui {
         title := "RMT-FreePaste"
         this._title := title
 
-        main := XAML_Generator("Grid").Name("OverlayCon").Background("White")
+        ; 图片面板保留白底：透明 PNG 需要衬底，且图片不随主题变色；
+        ; 文本面板跟随主题，否则暗色主题下是刺眼的白底黑字。
+        bgBrush := isImage ? "White" : "{DynamicResource BgColor}"
+        main := XAML_Generator("Grid").Name("OverlayCon").Background(bgBrush)
 
         if (isImage) {
             size := GetImageSize(value)
@@ -109,7 +112,7 @@ class FreePasteGui {
         }
         else {
             main.Add("TextBlock").Name("TextCon").Text(value).FontSize(13).FontWeight("SemiBold")
-                .Margin("10").Foreground("#FF000000")
+                .Margin("10").Foreground("{DynamicResource TextMain}")
         }
 
         ; === 创建 XAMLHost ===
@@ -184,7 +187,7 @@ class FreePasteGui {
     }
 
     OnWindowLoad(state, ctrl, event) {
-        ; 粘贴面板固定白底黑字，不套主题，保持与原生 BackColor=FFFFFF 一致
+        ; 主题已在 XamlWin.Open 入队（QueueTheme），揭盖前已刷进资源，这里不再重复应用。
     }
 
     ; 拖动函数（原生 PostMessage 语义，仅目标窗口句柄改为 wpfHwnd）

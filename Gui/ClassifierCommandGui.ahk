@@ -35,6 +35,22 @@ class ClassifierCommandGui {
         }
     }
 
+    ShowGui(cmd) {
+        if (IsObject(this.ui) && !this._closed)
+            this._CloseWindow()
+        this._BuildAndShow()
+        if (this.OwnerHwnd != "" && MainSoftData.IsModalSubGui) {
+            try SafeGuiFromHwnd(this.OwnerHwnd).Opt("+Disabled")
+        }
+        this._batching := true
+        try this.Init(cmd)
+        finally {
+            this._flushBatch()
+        }
+        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))
+            this._closed := true
+    }
+
     OnCancelClick(state, ctrl, event) {
         this._CloseWindow()
     }
@@ -267,6 +283,10 @@ class ClassifierCommandGui {
     _CancelPick(*) {
         if (this._pickAction != "" && MainSoftData.SelectAreaAction == this._pickAction)
             TogSelectArea(false)
+    }
+
+    OnWindowLoad(state, ctrl, event) {
+        XamlWin.OnLoadTheme(this.ui)
     }
 
     OnWindowClosing(state, ctrl, event) {

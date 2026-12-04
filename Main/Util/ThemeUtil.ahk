@@ -1073,6 +1073,29 @@ class AppThemeUtil {
             MyCMDTipGui.ApplyThemeColors()
         if (IsSet(MyMenuWheel) && IsObject(MyMenuWheel))
             MyMenuWheel.ApplyThemeColors()
+        ; 以下窗口的配色在开窗时以实色写进 XAML，不引用 DynamicResource，
+        ; 只刷资源不会变色，必须显式推一次控件属性。
+        try {
+            if (IsSet(MyHudMap) && IsObject(MyHudMap)) {
+                for , hud in MyHudMap {
+                    if (IsObject(hud) && hud.HasMethod("ApplyThemeColors"))
+                        hud.ApplyThemeColors()
+                }
+            }
+        }
+        try AppThemeUtil._RefreshBallThemes()
+    }
+
+    ; 悬浮球类：球的底色是实色，切主题需单独刷新
+    static _RefreshBallThemes() {
+        try {
+            if (IsSet(MacroStatusGui))
+                MacroStatusGui.ApplyThemeColors()
+        }
+        try {
+            if (IsSet(MyVarListenGui) && IsObject(MyVarListenGui))
+                MyVarListenGui.ApplyBallThemeColor()
+        }
     }
 
     ; 刷新已打开的通用窗口类设置界面（主题保存后同步）

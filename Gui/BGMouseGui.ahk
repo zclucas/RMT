@@ -94,7 +94,7 @@ class BGMouseGui {
             .Margin(rightLabelMargin).Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         remarkHost.Add("TextBox").Grid_Column(1).Name("RemarkCon").Height(26).MinHeight(26).Margin("0")
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Padding("4,0")
-            .Foreground("{DynamicResource InputText}").Background("#FFFFFF")
+            .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
 
         ; 行1：窗口信息
@@ -143,7 +143,7 @@ class BGMouseGui {
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         clickRow.Add("TextBox").Grid_Column(1).Name("ClickTimeCon").Height(26).MinHeight(26)
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Padding("4,0")
-            .Foreground("{DynamicResource InputText}").Background("#FFFFFF")
+            .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
 
         scrollRow := body.Add("Grid").Grid_Row(4).Grid_ColumnSpan(4).Name("ScrollRow").Visibility("Collapsed")
@@ -152,13 +152,13 @@ class BGMouseGui {
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         scrollRow.Add("TextBox").Grid_Column(1).Name("ScrollV").Height(26).MinHeight(26)
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Padding("4,0")
-            .Foreground("{DynamicResource InputText}").Background("#FFFFFF")
+            .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
         scrollRow.Add("TextBlock").Grid_Column(2).Text(GetLang("水平滚动:")).VerticalAlignment("Center")
             .HorizontalAlignment("Left").Margin(rightLabelMargin).Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         scrollRow.Add("TextBox").Grid_Column(3).Name("ScrollH").Height(26).MinHeight(26)
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Padding("4,0")
-            .Foreground("{DynamicResource InputText}").Background("#FFFFFF")
+            .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
 
         ; 行5：确定（下移 5px；底部留白使整体高度 +8）

@@ -285,6 +285,25 @@ class HudGui {
         this._lastShown := ""
     }
 
+    ; 主题切换后同步配色。窗体的颜色在建窗时以实色写入 XAML，
+    ; 不引用 DynamicResource，单靠 ApplyWinThemeToXaml 刷资源不会变色。
+    ApplyThemeColors() {
+        if (!this._opened || !IsObject(this.ui))
+            return false
+        colors := IsObject(MainSoftData.ThemeColors) ? MainSoftData.ThemeColors : Map()
+        try {
+            this.ui.BatchUpdate([
+                {ControlName: "DragArea", PropertyName: "Background", Value: AppThemeUtil.ResolveColor(colors, "Win_InputBg")},
+                {ControlName: "DragArea", PropertyName: "BorderBrush", Value: AppThemeUtil.ResolveColor(colors, "Win_InputStroke")},
+                {ControlName: "HudText", PropertyName: "Foreground", Value: AppThemeUtil.ResolveColor(colors, "Win_InputText")}
+            ])
+            return true
+        } catch as e {
+            try RMTLogDiag("HUD", "刷新主题失败: " e.Message)
+            return false
+        }
+    }
+
     _Data() {
         if (this.serialStr == "")
             return ""

@@ -456,6 +456,16 @@ class VarListenGui {
         this.ball := ""
     }
 
+    ; 主题切换后同步球的底色（球用实色写入，不引用 DynamicResource）
+    ApplyBallThemeColor() {
+        if (!IsObject(this.ball) || !this.ball.HasProp("wpfHwnd") || !this.ball.wpfHwnd)
+            return
+        bg := (IsObject(MainSoftData) && MainSoftData.HasProp("UIPanelTitleBg")) ? MainSoftData.UIPanelTitleBg : ""
+        if (bg == "")
+            return
+        try this.ball.Update("VariableBall", "Background", bg)
+    }
+
     _ShowBall() {
         if (IsObject(this.ball))
             return
