@@ -1,4 +1,4 @@
-﻿#Include Util\MonitorIcons.ahk
+#Include Util\MonitorIcons.ahk
 #Include Util\WindowTitleIcons.ahk
 
 ; 全局 UI 控件容器（存放需要外部程序化更新的 GUI 控件对象）

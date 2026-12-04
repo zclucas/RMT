@@ -1,4 +1,4 @@
-﻿#Requires AutoHotkey v2.0
+#Requires AutoHotkey v2.0
 
     ; 一套组列表统领当前配置的全部宏页签。
     _BuildMacroGroupPanel(parent, t) {
