@@ -1,4 +1,4 @@
-#Include Util\MonitorIcons.ahk
+﻿#Include Util\MonitorIcons.ahk
 #Include Util\WindowTitleIcons.ahk
 
 ; 全局 UI 控件容器（存放需要外部程序化更新的 GUI 控件对象）
@@ -1314,44 +1314,46 @@ class RmtFormLabel extends XAMLElement {
         text.Grid_Column(1).VerticalAlignment("Center").Margin("0,0," CmdEditorForm.InputGap ",0")
         fontSize := this._Props.Get("FontSize", CmdEditorForm.FontSize())
         iconSize := Max(IsNumber(fontSize) ? fontSize : 0, CmdEditorForm.FontSize()) + 3
-        icon := shell.Add("TextBlock").Text(Chr(this._Glyph()))
-            .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(iconSize)
-            .LineHeight(iconSize).LineStackingStrategy("BlockLineHeight").Margin("0,0," CmdEditorForm.IconGap ",0").Padding("0")
-            .VerticalAlignment("Center").HorizontalAlignment("Left").IsHitTestVisible("False")
+        icon := shell.Add("Grid").Width(iconSize).Height(iconSize)
+            .Margin("0,0," CmdEditorForm.IconGap ",0").VerticalAlignment("Center")
+            .HorizontalAlignment("Left").IsHitTestVisible("False")
         for key in ["Foreground", "Opacity", "Visibility"] {
             if (this._Props.Has(key))
-                icon._Props[key] := this._Props[key]
+                icon._Props[key == "Foreground" ? "TextElement.Foreground" : key] := this._Props[key]
         }
         name := this._Props.Get("Name", this._Props.Get("x:Name", ""))
         if (name != "") {
-            ; 禁用、隐藏及动态改色时图标跟随文字；修改 Text 不会清除图标。
             for key in ["Foreground", "Opacity", "Visibility"]
-                icon.SetMarkup(key, "{Binding " key ", ElementName=" name "}")
-            variants := this._IconVariants(name)
-            if (variants.Length) {
-                ; 使用样式触发器而非本地 Text，运行时更新标签即可同步图标。
-                icon._Props.Delete("Text")
-                style := icon.Add("TextBlock.Style").Add("Style").TargetType("TextBlock")
-                style.Add("Setter").Property("Text").Value(Chr(this._Glyph()))
-                triggers := style.Add("Style.Triggers")
-                for label in variants {
-                    values := [GetLang(label), GetLang(label "："), GetLang(label ":"), GetLang(label) "：", GetLang(label) ":"]
-                    if (SubStr(label, -2) == "变量") {
-                        field := SubStr(label, 1, StrLen(label) - 2)
-                        values.Push(GetLang(field) GetLang("变量"))
-                    }
-                    seen := Map()
-                    for value in values {
-                        normalized := RTrim(value, " ：:")
-                        for caption in [value, normalized] {
-                            if (seen.Has(caption))
-                                continue
-                            seen[caption] := true
-                            triggers.Add("DataTrigger").SetMarkup("Binding", "{Binding Text, ElementName=" name "}")
-                                .Value(caption).Add("Setter").Property("Text").Value(Chr(RmtFormLabel.GlyphFor(caption)))
-                        }
+                icon.SetMarkup(key == "Foreground" ? "TextElement.Foreground" : key, "{Binding " key ", ElementName=" name "}")
+        }
+        ; 每个候选图标共用同一图标格，标签文字变化时切换可见项。
+        initial := this._Glyph(), glyphs := Map(initial, true), captions := Map()
+        if (name != "") {
+            for label in this._IconVariants(name) {
+                values := [GetLang(label), GetLang(label "："), GetLang(label ":"), GetLang(label) "：", GetLang(label) ":"]
+                if (SubStr(label, -2) == "变量") {
+                    field := SubStr(label, 1, StrLen(label) - 2)
+                    values.Push(GetLang(field) GetLang("变量"))
+                }
+                for value in values {
+                    for caption in [value, RTrim(value, " ：:")] {
+                        glyph := RmtFormLabel.GlyphFor(caption)
+                        captions[caption] := glyph
+                        glyphs[glyph] := true
                     }
                 }
+            }
+        }
+        for glyph in glyphs {
+            element := RmtFormLabel._AddGlyph(icon, glyph, iconSize)
+            if (!captions.Count)
+                continue
+            style := element.Add(element._Tag ".Style").Add("Style").TargetType(element._Tag)
+            style.Add("Setter").Property("Visibility").Value(glyph == initial ? "Visible" : "Collapsed")
+            triggers := style.Add("Style.Triggers")
+            for caption, selected in captions {
+                triggers.Add("DataTrigger").SetMarkup("Binding", "{Binding Text, ElementName=" name "}")
+                    .Value(caption).Add("Setter").Property("Visibility").Value(selected == glyph ? "Visible" : "Collapsed")
             }
         }
         shell._CollectXaml(parts, indent)
@@ -1361,15 +1363,68 @@ class RmtFormLabel extends XAMLElement {
         return RmtFormLabel.GlyphFor(this._Props.Get("Text", ""))
     }
 
+    ; 七层链路使用固定矢量，内部编号只作语义标记，不依赖字体私用区字形。
+    static _ChainGlyph(label) {
+        static levels := Map("类别", 0xE001, "类型", 0xE002, "对象", 0xE003,
+            "操作", 0xE004, "方式", 0xE005, "模式", 0xE006, "参数", 0xE007)
+        if (RegExMatch(label, "(类别|类型|对象|操作|方式|模式|参数)$", &match))
+            return levels[match[1]]
+        if (label == "动作" || label == "行为")
+            return levels["操作"]
+        if (label == "类别过滤")
+            return levels["类别"]
+        return 0
+    }
+
+    static _AddGlyph(parent, glyph, size) {
+        ; 24 DIP 画布、2 DIP 圆头线条，与参考图的七种轮廓保持一致。
+        static paths := Map(
+            0xE001, "M5,3 H19 L23,9 H1 Z M3,13 H21 M3,17 H21 M3,21 H21",
+            0xE002, "M8,8 L12,2 L16,8 Z M2,16 A4,4 0 1 0 10,16 A4,4 0 1 0 2,16 M16,12 H22 V20 H16 Z",
+            0xE003, "M12,2 L22,7 V17 L12,22 L2,17 V7 Z M2,7 L12,12 L22,7 M12,12 V22",
+            0xE004, "M13,2 L3,14 H11 L10,22 L21,10 H13 Z",
+            0xE005, "M3,18 A3,3 0 1 0 9,18 A3,3 0 1 0 3,18 M9,9 A3,3 0 1 0 15,9 A3,3 0 1 0 9,9 M15,4 A3,3 0 1 0 21,4 A3,3 0 1 0 15,4 M8,16 L10,12 M14,7 L16,6",
+            0xE006, "M3,4 H9 M13,4 H21 M9,1 V7 M3,12 H15 M19,12 H21 M15,9 V15 M3,20 H6 M10,20 H21 M10,17 V23",
+            0xE007, "M2,7 H7 M13,7 H22 M7,7 A3,3 0 1 0 13,7 A3,3 0 1 0 7,7 M2,17 H13 M19,17 H22 M13,17 A3,3 0 1 0 19,17 A3,3 0 1 0 13,17")
+        if (paths.Has(glyph)) {
+            view := parent.Add("Viewbox").Tag("RmtChainGlyph:" glyph).Width(size).Height(size).Stretch("Uniform")
+            ; 几何坐标系固定为 24；绑定避免宿主缩放画布后抵消 Viewbox 的缩放。
+            canvas := view.Add("Canvas").Tag(24)
+                .SetMarkup("Width", "{Binding Tag, RelativeSource={RelativeSource Self}}")
+                .SetMarkup("Height", "{Binding Tag, RelativeSource={RelativeSource Self}}")
+            canvas.Add("Path").Data(paths[glyph]).Fill("Transparent").StrokeThickness(2)
+                .StrokeStartLineCap("Round").StrokeEndLineCap("Round").StrokeLineJoin("Round")
+                .SetMarkup("Stroke", "{Binding (TextElement.Foreground), RelativeSource={RelativeSource Self}}")
+            return view
+        }
+        return parent.Add("TextBlock").Text(Chr(glyph)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets")
+            .FontSize(size).LineHeight(size).LineStackingStrategy("BlockLineHeight").Padding("0")
+            .VerticalAlignment("Center").HorizontalAlignment("Center")
+    }
+
     ; 完整标签与近义词共用映射。禁止按宽泛子串抢占变量、路径等完整语义。
     static GlyphFor(label) {
-        label := Trim(label, " `t`r`n")
+        ; 先统一冒号和留白，再反查译文，避免转换冒号后误判为已命中译文。
+        label := RTrim(Trim(label, " `t`r`n"), " ：:")
         key := GetLangKey(label)
-        if (key == label)
-            key := GetLangKey(RegExReplace(label, "：$", ":"))
-        if (key == label)
-            key := GetLangKey(RTrim(label, " ：:"))
+        if (key == label) {
+            ; 旧译文可能自带冒号或前导空格；缓存规范化的反查表。
+            static values := Map(), sourceMap := 0, language := ""
+            if (IsSet(LangValueMap) && IsObject(LangValueMap)) {
+                currentLanguage := MainSoftData.Lang
+                if (sourceMap != LangValueMap || language != currentLanguage) {
+                    values := Map()
+                    for value, canonical in LangValueMap
+                        values[RTrim(Trim(value, " `t`r`n"), " ：:")] := canonical
+                    sourceMap := LangValueMap
+                    language := currentLanguage
+                }
+                key := values.Get(label, label)
+            }
+        }
         label := RTrim(key, " ：:")
+        if (chain := RmtFormLabel._ChainGlyph(label))
+            return chain
         static glyphs := RmtFormLabel._BuildGlyphMap()
         if (glyphs.Has(label))
             return glyphs[label]
@@ -1395,55 +1450,60 @@ class RmtFormLabel extends XAMLElement {
 
     static _BuildGlyphMap() {
         static groups := [
-            [0xE90A, "备注|注释|注释内容|自由贴"], ; Comment
+            [0xE70B, "备注|注释|注释内容|自由贴"], ; QuickNote：补充记录使用便签
             [0xE946, "配置作用|说明|描述|控件说明|元素说明|功能说明|使用说明|使用演示|当前提示|操作说明"], ; Info
             [0xE783, "错误|报错|报错信息|错误信息"], ; Error
-            [0xE8FD, "类别|类型|指令类别|操作类别|操作类型|Body 类型|Body类型|正文类型|保存类型|值类型|参数类型|变量类型|存储类型|宏类型|输入类型|内容类型|条件类型|任务类型|等待类型|等待类别|通道|级别|按钮内容|类别过滤"], ; BulletedList
-            [0xE945, "操作|动作|行为|指令操作|调用操作|提示操作|计时操作|贴片操作|区域操作|替换"], ; LightningBolt
-            [0xE713, "方式|模式|选项|打开模式|确认模式|读写模式|运行模式|窗口模式|等待模式|等待方式|状态模式|间隔模式|位置模式|终点方式|命名方式|选择方式|选取方式|关闭方式|处理方式|输入方式设置|移动方式|界面缩放|检测顺序|搜索顺序|条件关系设置"], ; Settings
-            [0xE9E9, "参数|参数值|类型参数|处理参数|控件参数|属性|字段|数据|初始数据|值|数值|写入值|选项值|初始值|默认值|匹配值|最大目标|Top-K|满足个数|每行个数"], ; Equalizer
+            [0xE8FD, "通道|级别|按钮内容"], ; BulletedList
+            [0xE945, "替换"], ; LightningBolt
+            [0xE8AB, "选项"], ; Switch：通用策略选择
+            [0xE713, "输入方式设置"], ; Settings：只用于设置本身
+            [0xE73A, "勾选"], ; CheckboxComposite
+            [0xE71E, "界面缩放"], ; Zoom
+            [0xE8CB, "检测顺序|搜索顺序"], ; Sort
+            [0xEF90, "条件关系设置"], ; Flow
+            [0xE9E9, "参数值|属性|字段|数据|初始数据|值|数值|写入值|选项值|初始值|默认值|匹配值"], ; Equalizer
+            [0xE75F, "最大目标|Top-K|满足个数|每行个数"], ; Dialpad：数量上限与计数
             [0xE943, "变量|结果|输出|存入|存至|变量名|存在变量|检测结果|返回值"], ; Code
-            [0xEA37, "候选选项|数组|列表|数组名|数组对象|数组操作|写入数组|结果数组|变量数组|句柄数组|句柄数组变量|Header|请求头|源文本列表"], ; List
+            [0xEA37, "候选选项|数组|列表|数组名|写入数组|结果数组|变量数组|句柄数组|句柄数组变量|Header|请求头|源文本列表"], ; List
             [0xE8EC, "句柄|进程ID|PID|标签页ID|类名|屏幕编号|状态码|句柄ID"], ; Tag
             [0xE81D, "坐标X|坐标Y|坐标值|坐标数据|坐标位置X|坐标位置Y|坐标偏移X|坐标偏移Y|屏幕 X|屏幕 Y|中心 X|中心 Y|屏幕坐标|屏幕坐标X|屏幕坐标Y|窗口坐标|窗口坐标X|窗口坐标Y|滚轮偏移X|滚轮偏移Y|目标坐标|目标点|目标点X|目标点Y|终点坐标X|终点坐标Y|终止坐标|起始坐标|显示位置|显示位置X|显示位置Y|偏移值X|偏移值Y|位置偏移X|位置偏移Y|点击偏移|点击锚点|采样点|展开位置|出现位置|锚点|坐标基准"], ; Location
             [0xE7A8, "检测区域|搜索区域|区域|范围"], ; Crop
             [0xE799, "宽度|高度|宽高|轮盘大小|按钮宽度|按钮高度|屏幕宽度|屏幕高度|大小"], ; AspectRatio
             [0xE916, "时长|任务时长|运行时长|显示时长|每次间隔|点击时长|长按时间|触发时间|时间量|间隔|超时|超时(ms)|采样间隔(ms)|采样间隔|检测间隔(ms)|延时|持续时间|单次闪光|触发时长"], ; Stopwatch
-            [0xE917, "时间|时间戳|开始时间|启动时间|结束时间|目标时间|时间A|时间B|点击时间|时间操作|计时模式|计时方式"], ; Clock
+            [0xE917, "时间|时间戳|开始时间|启动时间|结束时间|目标时间|时间A|时间B|点击时间"], ; Clock
             [0xE787, "日期|周期"], ; Calendar
             [0xE8EE, "次数|循环次数|搜索次数|点击次数|调用次数|闪光次数|偏移次数|提取次数"], ; RepeatAll
-            [0xEA37, "序号|索引|子索引|宏序号|宏对象|轮盘序号|选项序号|列号|行号|终止列|终止行|终止列号|终止行号|表格列号|表格行号|表名或序号|1.|2.|3.|4.|5.|6."], ; List
+            [0xEA37, "序号|索引|子索引|宏序号|轮盘序号|选项序号|列号|行号|终止列|终止行|终止列号|终止行号|表格列号|表格行号|表名或序号|1.|2.|3.|4.|5.|6."], ; List
             [0xED5E, "分割长度|文本长度|长度"], ; Ruler
             [0xE94C, "透明度|相似度|相似度(%)|写入比例|比例|置信度|IoU|掩膜下限|关键点阈值|覆盖率下限"], ; CalculatorPercentage
             [0xEC4A, "速度|移动速度|轨迹速度|速度(0~100)"], ; SpeedHigh
-            [0xE9D5, "状态|是否存在|存在|激活|最小化|最大化|置顶|元素状态|写入状态|加载状态|勾选状态|展开状态|开关状态|控件状态|等待状态|选中状态|超时状态|检测状态|检测类型|状态类型"], ; CheckList
-            [0xEF90, "条件|逻辑关系|条件关系|条件类别|判断条件|判断依据|检测模式|检测方式"], ; Flow
-            [0xE765, "按键|热键|键盘|输入方式|按键对象|按键操作|快捷键|组合快捷键|按键检测|按键类型"], ; KeyboardClassic
-            [0xE962, "鼠标|鼠标动作|鼠标按键|鼠标操作|鼠标穿透|水平滚动|垂直滚动|鼠标信息"], ; Mouse
+            [0xE9D5, "状态|是否存在|存在|激活|最小化|最大化|置顶|元素状态|写入状态|加载状态|勾选状态|展开状态|开关状态|控件状态|等待状态|选中状态|超时状态|检测状态"], ; CheckList
+            [0xEF90, "条件|逻辑关系|条件关系|判断条件|判断依据"], ; Flow
+            [0xE765, "按键|热键|键盘|快捷键|组合快捷键|按键检测"], ; KeyboardClassic
+            [0xE962, "鼠标|鼠标动作|鼠标按键|鼠标穿透|水平滚动|垂直滚动|鼠标信息"], ; Mouse
             [0xE71B, "窗口绑定|绑定窗口|绑定来源|窗口来源"], ; Link
-            [0xECAA, "控件|目标|目标控件|控件对象|目标元素|网页元素|等待对象|交互对象|模块"], ; AppIconDefault
-            [0xE923, "窗口|当前窗口|目标窗口|目标标签页|页签|窗口操作|标签操作"], ; ChromeRestore
-            [0xE774, "URL|网址|API URL|浏览器|浏览器类型|请求对象|调试连接|网络地址"], ; Globe
-            [0xE8E5, "路径|文件路径|程序路径|图片路径|音频路径|浏览器路径|截图路径|保存路径|图标文件|文件操作|文件"], ; OpenFile
-            [0xE8B7, "配置|目录|当前配置|配置选项|配置对象|文件夹"], ; Folder
+            [0xECAA, "控件|目标|目标控件|目标元素|网页元素|模块"], ; AppIconDefault
+            [0xE923, "窗口|当前窗口|目标窗口|目标标签页|页签"], ; ChromeRestore
+            [0xE774, "URL|网址|API URL|浏览器|调试连接|网络地址"], ; Globe
+            [0xE8E5, "路径|文件路径|程序路径|图片路径|音频路径|浏览器路径|截图路径|保存路径|图标文件|文件"], ; OpenFile
+            [0xE8B7, "配置|目录|当前配置|配置选项|文件夹"], ; Folder
             [0xE8B9, "图片|图像|图标"], ; Picture
-            [0xE722, "截图|抓图|截图操作|屏幕截图|截图类型|抓图类型"], ; Camera
-            [0xEF60, "判断问题|文本|内容|Body|正文内容|提示内容|语音文本|写入内容|写入文本|分割文本|拼接内容|文本行|替换文本|输入内容|输出内容|文本操作|输入|输出文本|识别结果|源文本内容|提取文本|提取内容1|提取内容2|提取内容3|提取内容4|提取内容5|提取内容6|文本提取"], ; TextEdit
+            [0xE722, "截图|抓图|屏幕截图"], ; Camera
+            [0xEF60, "判断问题|文本|内容|Body|正文内容|提示内容|语音文本|写入内容|写入文本|分割文本|拼接内容|文本行|替换文本|输入内容|输出内容|输入|输出文本|识别结果|源文本内容|提取文本|提取内容1|提取内容2|提取内容3|提取内容4|提取内容5|提取内容6|文本提取"], ; TextEdit
             [0xE943, "JS 脚本|JS|脚本|正则表达式|表达式"], ; Code
             [0xF2B7, "编码|文件编码|输入编码|输出编码|目标语言|自定义语言|语言|错误编码"], ; LocaleLanguage
             [0xE8AC, "名称|标题|新标题|表名|保存名|配置名称|文本名称"], ; Rename
-            [0xE767, "提示音|音量|声音|音频|音频类型"], ; Volume
-            [0xE768, "播放方式|播放|宏|指令|循环体|分支指令|运行对象|开始|结束|运行|播放/继续"], ; Play
-            [0xE721, "匹配方式|匹配文字|查找文本|搜索文本|查找|搜索|目标选择|搜索类型"], ; Search
-            [0xE724, "请求操作|输出操作|输出方式"], ; Send
+            [0xE767, "提示音|音量|声音|音频"], ; Volume
+            [0xE768, "播放|宏|指令|循环体|分支指令|开始|结束|运行|播放/继续"], ; Play
+            [0xE721, "匹配文字|查找文本|搜索文本|查找|搜索|目标选择"], ; Search
             [0xE7F4, "显示屏|设备"], ; TVMonitor
             [0xE9D9, "CPU 占用|GPU 占用"], ; Diagnostic
-            [0xE8D7, "API Key|写入权限|访问权限|审批模式"], ; Permissions
+            [0xE8D7, "API Key|写入权限|访问权限"], ; Permissions
             [0xF7DB, "模型|模型商|模型列表|任务|识别库|OCR模型"], ; LearningTools
             [0xE8B5, "来源|内容来源|文本来源|检测来源|提取来源|数据源"], ; Import
             [0xE8D2, "字体|软件字体|字体大小|文字大小|字号"], ; Font
             [0xEF90, "开始时|结束时|终止时|交互时|播放时|显示后|暂停时|取消时|找到后|超时后|超时处理|步进|步入|步出|运行到光标|跳过指令"], ; Flow
-            [0xE7E7, "提示|通知|提示类别|提示类型"], ; ActionCenterNotification
+            [0xE7E7, "提示|通知"], ; ActionCenterNotification
             [0xEC34, "时间格式|格式|拼接符号|拼接分隔符"], ; FormatText
             [0xE77B, "作者|看板娘"], ; Contact
             [0xE769, "暂停|暂停宏"], ; Pause
@@ -1451,12 +1511,11 @@ class RmtFormLabel extends XAMLElement {
             [0xE7C8, "录制|指令录制"], ; Record
             [0xE720, "语音输入|转录"], ; Microphone
             [0xE708, "软件休眠|休眠"], ; QuietHours
-            [0xE7C9, "交互操作|交互方式"], ; TouchPointer
-            [0xE945, "触发方式|触发模式|执行时机"], ; LightningBolt
-            [0xE9F3, "进程|进程名|进程对象|进程操作"], ; Process
+            [0xE945, "执行时机"], ; LightningBolt
+            [0xE9F3, "进程|进程名"], ; Process
             [0xE7C2, "移动|鼠标轨迹"], ; Move
             [0xE790, "颜色|搜索颜色|颜色匹配|鼠标颜色|选择主题"], ; Color
-            [0xE7FC, "手柄|手柄按键|手柄操作"] ; Game
+            [0xE7FC, "手柄|手柄按键"] ; Game
         ]
         glyphs := Map()
         glyphs.CaseSense := false

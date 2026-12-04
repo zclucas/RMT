@@ -1067,7 +1067,7 @@ class XAMLHost {
     }
 
     ; 标题栏骨架（铬钮不进 DragArea）。titleIcon 画在标题文字左侧。返回 { Root, Drag, Btns }
-    static AddTitleBarChrome(main, title, titleName := "", titleIcon := "", titleIconColor := "", iconSize := 16) {
+    static AddTitleBarChrome(main, title, titleName := "", titleIcon := "", titleIconColor := "", iconSize := 18) {
         if (titleIcon == "") {
             titleIcon := Chr(0xE8A5)
             try titleIcon := RmtWindowTitleIcon(title)
@@ -1139,14 +1139,14 @@ class XAMLHost {
             titleFs := XAMLHost.TitleFontSize()
             glyphSize := XAMLHost.MacroTitleGlyphSize()
             cmdBtnW := "46"
-            iconSize := 20
+            iconSize := 22
         } else {
             if (titleName == "")
                 titleName := "CmdEditorTitle"
             titleFs := XAMLHost.FontSize(-2)
             glyphSize := XAMLHost.CmdTitleGlyphSize()
             cmdBtnW := XAMLHost.CmdChromeBtnWidth()
-            iconSize := 14
+            iconSize := 18
         }
         dispTitle := title
         try dispTitle := CmdEditorDisplayTitle(title)
