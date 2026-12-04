@@ -203,7 +203,7 @@ class FrontInfoGui {
             . '<Setter Property="BorderBrush" Value="Transparent"/>'
             . '<Setter Property="BorderThickness" Value="0"/>'
             . '<Setter Property="Foreground" Value="{DynamicResource TitleBarForeground}"/>'
-            . '<Setter Property="FocusVisualStyle" Value="{x:Null}"/>'
+            . '<Setter Property="FocusVisualStyle" Value="{DynamicResource GlobalFocusVisual}"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
             . '<Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3">'
             . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>'

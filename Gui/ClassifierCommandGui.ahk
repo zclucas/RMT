@@ -1753,6 +1753,9 @@ class AiDecisionGui extends ClassifierCommandGui {
             name := "DeleteChoice_" i
             row := XAML_Generator("Grid").Margin("0,2")
             row.SetProp("xmlns", "http://schemas.microsoft.com/winfx/2006/xaml/presentation")
+            ; 片段经 AddXamlItem 单独解析；本轮用到 DangerIconButton，其注入样式含
+            ; x:Name="Bd"，不声明 xmlns:x 会报「x 是未声明的前缀」，整行加不进来。
+            row.SetProp("xmlns:x", "http://schemas.microsoft.com/winfx/2006/xaml")
             ; 两列平分剩余宽度，选项列多占 300，实际各增减 150。
             row.Cols(300, "*", 8, "*", 8, 28)
             this._TextBox(row, "OptionLabel_" i).Grid_ColumnSpan(2)

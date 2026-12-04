@@ -90,7 +90,6 @@ class MainWin {
         this._aiNormGuard := Map()
         this._pendingMacroNav := ""
         this._settingDirty := Map()
-        this._languageRefreshPending := false
     }
 #Include MainWindow\SidePanelMetrics.ahk
 
@@ -267,7 +266,7 @@ class MainWin {
         globalOps.Add("Button").Grid_Column(1).Name("BtnToggleHotkeyHint").Content(Chr(0xE70D)).Width(24).Height(24).MinHeight(24).Margin("0,0,2,0").HorizontalAlignment("Right").VerticalAlignment("Center").FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(10).Style("{StaticResource RmtIconBtn}")
         ; 唤醒以亮黄色实底呼应太阳图标。
         suspendGrid := leftTop.Add("Grid").Height(32).Margin("2,0,0,0")
-        sidebarButton := suspendGrid.Add("Button").Name("BtnSuspend").Height(32).MinHeight(32).Style("{StaticResource RmtSidebarBtn}").ToolTip(GetLang("终止所有宏，不再触发任何宏"))
+        sidebarButton := suspendGrid.Add("Button").Name("BtnSuspend").Height(32).MinHeight(32).Style("{StaticResource RmtSidebarBtn}").ToolTip(GetLang("休眠：终止运行中的宏并停止触发"))
         this._AddSidebarButtonContent(sidebarButton, GetLang("休眠"), 0xE708)
         susGridAct := suspendGrid.Add("Grid").Name("SuspendActiveGrid").Visibility("Collapsed")
         sidebarButton := susGridAct.Add("Button").Name("BtnSuspendActive").Height(32).MinHeight(32).Style("{StaticResource WakeBtnActive}").ToolTip(GetLang("唤醒软件，恢复宏触发"))
@@ -283,7 +282,7 @@ class MainWin {
         this._AddSidebarButtonContent(sidebarButton, GetLang("继续"), 0xE768)
         pauGridAct.Add("Ellipse").Name("PauseDot").Width(8).Height(8).Fill("#FF458A36").HorizontalAlignment("Right").VerticalAlignment("Top").Margin("0,4,4,0").IsHitTestVisible("False")
         leftTop.Add("TextBlock").Name("TxtPauseKey").Text(FormatHotkeyDisplay(MainSoftData.PauseHotkey)).Opacity("0.6").FontSize(11).Margin("0,0,6,0").HorizontalAlignment("Right").TextAlignment("Right")
-        sidebarButton := leftTop.Add("Button").Name("BtnKill").Height(32).MinHeight(32).Margin("0,8,0,0").Style("{StaticResource RmtDangerBtn}").ToolTip(GetLang("终止所有正在运行的宏"))
+        sidebarButton := leftTop.Add("Button").Name("BtnKill").Height(32).MinHeight(32).Margin("0,8,0,0").Style("{StaticResource RmtDangerBtn}").ToolTip(GetLang("只终止正在运行的宏，触发保持有效"))
         this._AddSidebarButtonContent(sidebarButton, GetLang("终止"), 0xE71A)
         leftTop.Add("TextBlock").Name("TxtKillKey").Text(FormatHotkeyDisplay(MainSoftData.KillMacroHotkey)).Opacity("0.6").FontSize(11).Margin("0,0,6,0").HorizontalAlignment("Right").TextAlignment("Right").Foreground("{DynamicResource TextMain}")
 

@@ -185,7 +185,7 @@ class UIMacroLayerGui {
                 for e in batch
                     this.ui.Update(e.ControlName, e.PropertyName, e.Value)
             }
-            try this.ui.Update("LayerHint", "Text", "第 " this._designer._page " 页    " n " 个控件")
+            try this.ui.Update("LayerHint", "Text", Format(GetLang("第 {1} 页    {2} 个控件"), this._designer._page, n))
         } catch as e {
             try RMTLogDiag("层管理器", "刷新提示文本失败: " e.Message)
         }

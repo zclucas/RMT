@@ -55,6 +55,9 @@ class YoloGui {
             this._CloseWindow()
             return
         }
+        ; 行显隐必须在窗口真正建好之后推：改 ui.xaml 字符串只对下一次构造有效，
+        ; 而 _BuildAndShow 时还读不到任务类型。放在这里既有时机也有任务信息。
+        this._HideUnusedRows()
     }
 
     Hwnd() {
@@ -127,8 +130,10 @@ class YoloGui {
         this.ui.OnEvent("ActionType", "SelectionChanged", XamlWin.BindCurrent(this, "OnActionChanged"))
         this.ui.OnEvent("Source", "SelectionChanged", XamlWin.BindCurrent(this, "OnSourceChanged"))
         BindCmdEditorChrome(this.ui, "#指令手册/" this.CmdKey)
-        ; 插件文件缺失时先补齐再让用户填参数；延后一拍，让窗口先画出来再弹询问。
-        SetTimer(ObjBindMethod(this, "_EnsurePluginFiles"), -50)
+        ; 插件文件缺失时先补齐再让用户填参数。
+        ; 必须等窗口真正激活后再弹：用 -50 会在 XamlWin.Open 尚未完成激活时抢跑，
+        ; 对话框会被随后显示的编辑器压到后面，点不到也看不见。
+        SetTimer(ObjBindMethod(this, "_EnsurePluginFiles"), -350)
     }
 
     ; 只更新核心文件、手删过插件目录，都会落到这里：打开编辑器就查缺，
@@ -141,7 +146,12 @@ class YoloGui {
         for path in missing
             list .= "`n  · " path
         prompt := Format(GetLang("YOLO 插件缺少 {} 个文件：{}`n`n是否立即下载补齐？"), missing.Length, list)
-        url := RmtDownloadSource.Choose(prompt, GetLang(this.CmdKey), RmtAssetsBaseUrl(RmtAssetsReleaseTag()) "Yolo.zip", this.Hwnd())
+        ; 以编辑器自身为 owner 再弹：owner 传空时 RmtDialog 只能猜最上层窗口，
+        ; 猜错就会落到别的窗口后面去。
+        owner := IsObject(this.ui) && this.ui.HasProp("wpfHwnd") ? this.ui.wpfHwnd : this.Hwnd()
+        if (owner)
+            try WinActivate("ahk_id " owner)
+        url := RmtDownloadSource.Choose(prompt, GetLang(this.CmdKey), RmtAssetsBaseUrl(RmtAssetsReleaseTag()) "Yolo.zip", owner)
         if (url == "")
             return
 
@@ -311,8 +321,6 @@ class YoloGui {
         this._ApplyTask(task,
             task == "classify" || task == "depth" ? "无动作" : CurrentCommandChoice(this.Data.ActionType, Yolo.Actions), this.Data.ModelName)
         this._ApplySource(this.Data.Source)
-        ; 首帧就按任务收好行，落点交给模板里的 CenterScreen 一次算准。
-        this._HideRowsInXaml()
     }
 
     _FillChoice(name, names, current) {
@@ -392,22 +400,31 @@ class YoloGui {
     ; 行收起走 Init 的批次更新，要等 LoadedHwnd 才发到引擎，于是首帧按「全部行展开」
     ; 的高度居中，收完行窗变矮而 Top 不动，看着就不在屏幕中间（差 行数差×34/2）。
     ; 这里把用不上的行在 Show 之前直接写进 XAML，首帧高度即最终高度，其余与别的编辑器一致。
-    _HideRowsInXaml() {
+    ; 首帧收起用不上的行。
+    ; 注意：不能改 this.ui.xaml —— 窗口在 XAMLHost 构造时就已经投递给引擎了，
+    ; 之后再改字符串只影响下一次构造，对当前窗口无效。这里必须走运行时 Update，
+    ; 否则 24 行全部展开，窗口高度撑出屏幕，下面的内容就看不到了。
+    _HideUnusedRows() {
         if (!IsObject(this.ui))
             return
-        layout := YoloGui.Layout.Has(this._task) ? YoloGui.Layout[this._task] : YoloGui.Fallback
+        hidden := []
         hiddenSource := this._source == "图片文件" ? "RegionRow" : "ImagePathRow"
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Name="' hiddenSource '"', 'Name="' hiddenSource '" Visibility="Collapsed"')
+        hidden.Push(hiddenSource)
+        layout := YoloGui.Layout.Has(this._task)
+            ? YoloGui.Layout[this._task] : YoloGui.Fallback
         for name, _ in this._rows {
             if (this._Has(layout, name))
                 continue
-            this.ui.xaml := StrReplace(this.ui.xaml, 'Name="' name 'Row"',
-                'Name="' name 'Row" Visibility="Collapsed"')
+            hidden.Push(name "Row")
         }
         ; 偏移行不在任务映射里，单独按动作类型决定。
         if (!this._offsetVisible)
-            this.ui.xaml := StrReplace(this.ui.xaml, 'Name="OffsetXRow"',
-                'Name="OffsetXRow" Visibility="Collapsed"')
+            hidden.Push("OffsetXRow")
+        updates := []
+        for rowName in hidden
+            updates.Push({ControlName: rowName, PropertyName: "Visibility", Value: "Collapsed"})
+        if (updates.Length)
+            try this.ui.BatchUpdate(updates)
     }
 
     _ReadData() {

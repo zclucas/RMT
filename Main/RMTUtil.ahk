@@ -373,7 +373,7 @@ InitNativePlugins() {
         JoyDebugLog(Format("OpenCV 插件初始化失败：{}", ocvReason), "init")
         ; 提示只在这里做：这是主进程专属的启动流程，Worker 那边（WorkPluginInit）只写日志。
         ; 共享代码里不再出现「是不是 Worker」的分支。
-        try RmtDialog.Info(Format("OpenCV 插件不可用，抓图/搜图等功能将无法使用：`n`n{}", ocvReason), "RMT 提示", 48)
+        try RmtDialog.Info(Format(GetLang("OpenCV 插件不可用，抓图/搜图等功能将无法使用：`n`n{}"), ocvReason), GetLang("RMT 提示"), 48)
     }
 
     IBPath := ProjectRootDir "\Plugins\IbInputSimulator\IbInputSimulator.dll"
