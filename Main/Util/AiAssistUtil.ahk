@@ -222,9 +222,11 @@ class AiAssist {
         ai := GetRmtAi()
         try idsJson := ai.GetModels(baseUrl, apiKey)
         catch as e {
-            hint := RegExMatch(e.Message, "HTTP (401|403)\b")
-                ? GetLang("请检查 Key 是否属于当前模型商、区域及套餐，并确认接口权限。")
-                : GetLang("请检查 API URL；服务不支持模型列表时，可直接手填模型 ID。")
+            hint := InStr(e.Message, "网络请求失败") || InStr(e.Message, "请求超时")
+                ? GetLang("请检查网络、代理与 HTTPS/TLS；连接失败不代表 API URL 无效。")
+                : RegExMatch(e.Message, "HTTP (401|403)\b")
+                    ? GetLang("请检查 Key 是否属于当前模型商、区域及套餐，并确认接口权限。")
+                    : GetLang("请检查 API URL；服务不支持模型列表时，可直接手填模型 ID。")
             throw Error(e.Message "`n" hint)
         }
         ids := AiAssist._ParseJsonStringArray(idsJson)

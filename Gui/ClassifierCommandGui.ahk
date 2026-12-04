@@ -897,11 +897,11 @@ class ControlOperationGui extends WindowControlGui {
         this._Row(body, "控件说明", "WriteHint", "Top").Add("TextBlock").Name("WriteHint").Grid_Column(1)
             .TextWrapping("Wrap").Foreground("{DynamicResource TextSub}")
         clicks := body.Add("Grid").Cols("*", 16, "*")
-        this._OperationCombo(clicks, "操作类型", "ClickType", WindowControl.InteractionTypes)
+        this._OperationCombo(clicks, "操作方式", "ClickType", WindowControl.InteractionTypes)
         hold := this._Row(clicks, "长按时间", "ClickHoldMs", , , GetLang("毫秒，支持自定义数值或 {变量}。")).Grid_Column(2)
         CmdEditorForm.Combo(hold, "ClickHoldMs", true).Grid_Column(1)
         waits := body.Add("Grid").Name("WaitTypeRow").Cols("*", 16, "*")
-        waitType := CmdEditorForm.Combo(this._Row(waits, "等待类型", "WaitTypeChoice"), "WaitType").Grid_Column(1)
+        waitType := CmdEditorForm.Combo(this._Row(waits, "等待模式", "WaitTypeChoice"), "WaitType").Grid_Column(1)
         for choice in WindowControl.WaitTypes
             waitType.Add("ComboBoxItem").Content(GetLang(choice))
         logic := this._Row(waits, "条件关系", "WaitLogic", , "CommandRightLabel").Grid_Column(2)

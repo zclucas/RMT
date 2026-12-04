@@ -14,6 +14,20 @@ RecordMacroHotkey(hotkeyStr) {
 
 UnbindAllMacroHotkeys() {
     global BoundMacroHotkeyList
+    global BoundFoldHotstrings
+    if (IsSet(BoundFoldHotstrings)) {
+        for binding in BoundFoldHotstrings {
+            try {
+                HotIf(binding.Condition)
+                Hotstring(binding.Key, , "Off")
+            } catch as e {
+                RMTLogSys(RMT_LV_WARN, "Hotkey", "注销模块字串失败: " binding.Key "｜" e.Message)
+            } finally {
+                HotIf()
+            }
+        }
+    }
+    BoundFoldHotstrings := []
     ReleaseReplaceKeys()
     GestureTriggers.Reset()
     if (!IsSet(BoundMacroHotkeyList) || !IsObject(BoundMacroHotkeyList))
@@ -65,6 +79,7 @@ BindKey() {
     InitTriggerKeyMap()
     BindMenuHotKey()
     BindUIPanelHotKey()
+    BindFoldStringHotkeys()
     BindTabHotKey()
     BindFoldSwitchHotkey()
     GestureTriggers.Bind()
@@ -89,6 +104,8 @@ AuditTriggerKeyMap() {
             continue
         if (sym == "Normal") {
             for i, item in t.Items {
+                if (GetMacroTriggerSymbol(t, item) != "Normal")
+                    continue
                 if (item.TK == "" || item.Forbid)
                     continue
                 if (GetItemFoldForbidState(t, i))
@@ -99,7 +116,7 @@ AuditTriggerKeyMap() {
             }
         } else {
             for f, fold in t.Folds {
-                if (fold.TK == "" || fold.ForbidState)
+                if (fold.TK == "" || fold.ForbidState || !FoldUsesKeyTrigger(fold))
                     continue
                 k := StrLower(LTrim(fold.TK, "~"))
                 if (!MySoftData.TriggerKeyMap.Has(k))
@@ -122,6 +139,7 @@ RebindAllTriggerKeys() {
     InitTriggerKeyMap()
     BindMenuHotKey()
     BindUIPanelHotKey()
+    BindFoldStringHotkeys()
     BindTabHotKey()
     BindFoldSwitchHotkey()
     GestureTriggers.Bind()
@@ -786,12 +804,65 @@ CloseRmtMcps() {
     AiMcp.Stop()
 }
 
+; 字串和语音都是单次事件：轮盘切换显示，浮窗切换面板。
+TriggerFoldPanel(tableID, foldID, source, *) {
+    if (!CanTriggerFoldPanel(tableID, foldID, source))
+        return false
+    tableItem := GetTableByID(tableID)
+    index := GetFoldIndexInTable(tableItem, foldID)
+    if (tableItem.Symbol == "Menu")
+        OpenMenuWheel(index, true, tableItem.ID)
+    else if (tableItem.Symbol == "UI")
+        UIMacroGui.ForTable(tableItem, true).TogglePanel(index)
+    else
+        return false
+    return true
+}
+
+CanTriggerFoldPanel(tableID, foldID, source, *) {
+    if (A_IsSuspended || MainSoftData.IsPause)
+        return false
+    tableItem := GetTableByID(tableID)
+    fold := tableItem ? tableItem.GetFold(foldID) : ""
+    if (!fold || fold.ForbidState || GetFoldTriggerSource(fold) != source || !CheckFrontWindowActive(fold.FrontInfo))
+        return false
+    return !!GetFoldIndexInTable(tableItem, foldID)
+}
+
+BindFoldStringHotkeys() {
+    global BoundFoldHotstrings
+    static conditions := Map()
+    if (!IsSet(BoundFoldHotstrings))
+        BoundFoldHotstrings := []
+    for tableItem in MySoftData.TableInfo {
+        if (tableItem.Symbol != "Menu" && tableItem.Symbol != "UI")
+            continue
+        for fold in tableItem.Folds {
+            if (fold.ForbidState || GetFoldTriggerSource(fold) != "String" || fold.StringTK == "")
+                continue
+            identity := tableItem.ID "|" fold.ID
+            if (!conditions.Has(identity))
+                conditions[identity] := CanTriggerFoldPanel.Bind(tableItem.ID, fold.ID, "String")
+            condition := conditions[identity]
+            try {
+                HotIf(condition)
+                Hotstring(fold.StringTK, TriggerFoldPanel.Bind(tableItem.ID, fold.ID, "String"), "On")
+                BoundFoldHotstrings.Push({Key: fold.StringTK, Condition: condition})
+            } catch as e {
+                RMTLogSys(RMT_LV_WARN, "Hotkey", "注册模块字串失败: " fold.ID "｜" e.Message)
+            } finally {
+                HotIf()
+            }
+        }
+    }
+}
+
 BindMenuHotKey() {
     tableItem := GetTableBySymbol("Menu")
     if (!tableItem)
         return
     for index, fold in tableItem.Folds {
-        if (fold.ForbidState || fold.TK == "")
+        if (fold.ForbidState || fold.TK == "" || !FoldUsesKeyTrigger(fold))
             continue
 
         oriKey := fold.TK
@@ -864,7 +935,7 @@ BindUIPanelHotKey() {
         return
 
     for index, fold in tableItem.Folds {
-        if (fold.ForbidState || fold.TK == "")
+        if (fold.ForbidState || fold.TK == "" || !FoldUsesKeyTrigger(fold))
             continue
 
         oriKey := fold.TK
@@ -930,11 +1001,14 @@ BindTabHotKey() {
         symbol := tableItem.Symbol
         ; 按键替换以前靠固定下标 7 绑定。插入「语音宏」后 7 变成了子宏，
         ; 改按 Symbol 时把替换表漏掉了，这里按类型补回。
-        canBind := symbol == "Normal" || symbol == "String" || symbol == "SubMacro" || symbol == "Replace"
+        canBind := IsLegacyTriggerSymbol(symbol) || symbol == "SubMacro" || symbol == "Replace"
         if (!canBind)
             continue
 
         for index, item in tableItem.Items {
+            symbol := GetMacroTriggerSymbol(tableItem, item)
+            if (symbol != "Normal" && symbol != "String" && symbol != "SubMacro" && symbol != "Replace")
+                continue
             ; 优化：一次调用获取所有Fold信息（避免重复遍历Folds）
             foldData := GetItemFoldData(tableItem, index)
             if (foldData.forbidState)
@@ -1048,6 +1122,8 @@ InitTriggerKeyMap() {
     tableItem := GetTableBySymbol("Normal")
     if (tableItem) {
         for index, item in tableItem.Items {
+            if (GetMacroTriggerSymbol(tableItem, item) != "Normal")
+                continue
             if (GetItemFoldForbidState(tableItem, index))
                 continue
 
@@ -1086,7 +1162,7 @@ InitTriggerKeyMap() {
     tableItem := GetTableBySymbol("Menu")
     if (tableItem) {
         for index, fold in tableItem.Folds {
-            if (fold.ForbidState || fold.TK == "")
+            if (fold.ForbidState || fold.TK == "" || !FoldUsesKeyTrigger(fold))
                 continue
             key := LTrim(fold.TK, "~")
             key := StrLower(key)
@@ -1117,7 +1193,7 @@ InitTriggerKeyMap() {
     tableItem := GetTableBySymbol("UI")
     if (tableItem) {
         for index, fold in tableItem.Folds {
-            if (fold.ForbidState || fold.TK == "")
+            if (fold.ForbidState || fold.TK == "" || !FoldUsesKeyTrigger(fold))
                 continue
             key := LTrim(fold.TK, "~")
             key := StrLower(key)
@@ -1138,7 +1214,7 @@ GetMacroAction(tableIndex, index) {
     item := GetItemByIndex(tableItem, index)
     if (!item || item.ID == "")
         return ["", ""]
-    tableSymbol := tableItem.Symbol
+    tableSymbol := GetMacroTriggerSymbol(tableItem, tableItem.Items[index])
     actionDown := ""
     actionUp := ""
 

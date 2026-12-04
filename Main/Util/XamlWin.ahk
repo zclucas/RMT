@@ -67,9 +67,10 @@ class XamlWin {
 
     ; XAML 回调由定时器分发。编辑器重用时，旧窗的回调不能操作新窗。
     static BindCurrent(editor, method, boundArgs*) {
-        ui := editor.ui
+        ui := editor.HasProp("ui") ? editor.ui : ""
         callback := ObjBindMethod(editor, method, boundArgs*)
-        return (args*) => editor.ui == ui ? ui._RunDiagnosticCallback(callback, args*) : ""
+        return (args*) => (IsObject(ui) && editor.HasProp("ui") && editor.ui == ui)
+            ? ui._RunDiagnosticCallback(callback, args*) : ""
     }
 
     ; 弹窗该挂哪个窗口当属主：当前用户正在用的那一层（搜索 Pro / 宏编辑 / 主窗口）。

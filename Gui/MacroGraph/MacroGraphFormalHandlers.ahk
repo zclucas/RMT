@@ -1294,7 +1294,7 @@ class MacroGraphFormalHandlersMixin {
         if (this.ui == "")
             return
         d := this._FormalDFromId(id)
-        mt := d.HasOwnProp("macroType") ? d.macroType : "按键宏"
+        mt := SubMacroGui.CanonicalMacroType(d.HasOwnProp("macroType") ? d.macroType : "触发宏")
         ct := d.HasOwnProp("callType") ? d.callType : "触发"
         this._FormalSetVis(id, "SubIdxRow_" id, mt != "当前宏")
         this._FormalSetVis(id, "SubInsRow_" id, ct == "插入到当前宏")
@@ -1473,7 +1473,7 @@ class MacroGraphFormalHandlersMixin {
 
     _RefreshTextOpsFields(id, type, mode, source, args) {
         isArraySource := type == "文本拼接" && mode == "数组"
-        this.ui.Update("TxtArgsTypeLabel_" id, "Text", GetLang(type == "文本拼接" ? "文本来源" : "参数类型"))
+        this.ui.Update("TxtArgsTypeLabel_" id, "Text", GetLang(type == "文本拼接" ? "文本来源" : "处理方式"))
         this.ui.Update("TxtNameLabel_" id, "Text", GetLang(isArraySource ? "数组名" : "文本变量"))
         this.ui.Update("TxtArgsNameLabel_" id, "Text", this._FormalTextOpsArgsLabel(type, mode))
         nameControl := "TxtName_" id
@@ -2589,7 +2589,7 @@ class MacroGraphFormalHandlersMixin {
 
     _RefreshSubMacroInline(id, d) {
         macroTypes := GetLangArr(SubMacroGui.MacroTypes())
-        mt := d.HasOwnProp("macroType") ? d.macroType : "按键宏"
+        mt := SubMacroGui.CanonicalMacroType(d.HasOwnProp("macroType") ? d.macroType : "触发宏")
         ct := d.HasOwnProp("callType") ? d.callType : "触发"
         ins := d.HasOwnProp("insertCount") ? d.insertCount : "1"
         callTypes := this._FormalSubMacroCallLabels(mt)

@@ -231,7 +231,7 @@ class MacroGraphFormalMixin {
         row := body.Add("StackPanel").Name("TxtArgsTypeRow_" id).Orientation("Horizontal").Margin("0,5,0,0")
         if (!visible)
             row.Visibility("Collapsed")
-        CmdEditorForm.Label(row, tt == "文本拼接" ? "文本来源" : "参数类型").Name("TxtArgsTypeLabel_" id)
+        CmdEditorForm.Label(row, tt == "文本拼接" ? "文本来源" : "处理方式").Name("TxtArgsTypeLabel_" id)
             .Foreground("{DynamicResource TextMain}").FontSize(this._MGFontSize(12)).Width(this._MGLabelWidth(lw)).VerticalAlignment("Center")
         slot := row.Add("StackPanel").Name("TxtArgsTypeSlot_" id)
         activeTi := this._FormalTextOpsTypeIdx(tt)
@@ -498,7 +498,7 @@ class MacroGraphFormalMixin {
     _FillSubMacroBody(id, d, body) {
         lw := this._FormalLW(), cw := this._FormalCW()
         macroTypes := GetLangArr(SubMacroGui.MacroTypes())
-        mt := d.HasOwnProp("macroType") ? d.macroType : "按键宏"
+        mt := SubMacroGui.CanonicalMacroType(d.HasOwnProp("macroType") ? d.macroType : "触发宏")
         ct := d.HasOwnProp("callType") ? d.callType : "触发"
         ins := d.HasOwnProp("insertCount") ? d.insertCount : "1"
         target := this._FormalSubMacroTargets(id, mt, d.HasOwnProp("macroSerial") ? d.macroSerial : "")
@@ -506,7 +506,7 @@ class MacroGraphFormalMixin {
         showIdx := mt != "当前宏"
         showIns := ct == "插入到当前宏"
         this._AddComboRow(body, "SubTypeRow_" id, GetLang("宏类型"), "SubTypeCmb_" id, macroTypes, this._IndexInLangArr(macroTypes, GetLang(mt)), true, true, lw, cw)
-        this._AddComboRow(body, "SubCallRow_" id, GetLang("操作类型"), "SubCallCmb_" id, callTypes, SubMacroGui.CallIndex(mt, ct), true, true, lw, cw)
+        this._AddComboRow(body, "SubCallRow_" id, GetLang("操作方式"), "SubCallCmb_" id, callTypes, SubMacroGui.CallIndex(mt, ct), true, true, lw, cw)
         this._AddEditableComboRow(body, "SubInsRow_" id, GetLang("调用次数"), "SubIns_" id, GetGuiVarArr("count"), GetLang(ins), showIns, lw, cw)
         this._AddComboRow(body, "SubIdxRow_" id, GetLang("宏序号"), "SubIdxCmb_" id, target.Items, target.Selected, showIdx, true, lw, cw)
     }
@@ -862,7 +862,7 @@ class MacroGraphFormalMixin {
         RunTargetRow := body.Add("StackPanel").Name("RunTargetRow_" id).Orientation("Horizontal").Margin("0,5,0,0")
         RunTargetRow.Add("TextBox").Name("RunTarget_" id).Text(rp).Width(cw + 25).Height("22").MinHeight("0").FontSize("12").Padding("4,0").VerticalContentAlignment("Center")
         this._ApplyActionBtnStyle(RunTargetRow.Add("Button").Name("RunTargetBrowse_" id).Content(GetLang("文件")).Width("50").Height("22").FontSize(this._MGFontSize(10)).Padding("0").Margin("4,0,0,0").VerticalAlignment("Center").Cursor("Hand").Background("{DynamicResource ActionBg}").Foreground("{DynamicResource ActionText}").BorderThickness("1").BorderBrush("{DynamicResource ActionStroke}"))
-        this._AddComboRow(body, "RunModeRow_" id, GetLang("运行模式"), "RunModeCmb_" id, modes, CmdEnumIndex(rm, CmdEnumRunModeNames()), true, true, lw, cw)
+        this._AddComboRow(body, "RunModeRow_" id, GetLang("运行方式"), "RunModeCmb_" id, modes, CmdEnumIndex(rm, CmdEnumRunModeNames()), true, true, lw, cw)
 
         options := GetLangArr(["后台", "默认", "最小化", "最大化"])
         this._AddComboRow(body, "RunHideRow_" id, GetLang("窗口模式"), "RunOptionCmb_" id, options, optionVal, true, true, lw, cw)
@@ -971,7 +971,7 @@ class MacroGraphFormalMixin {
         showSave := IsRead
         IsResOnlyVar := this._FIOResOnlyVar(ot, om)
         autoSaveType := IsResOnlyVar ? GetLang("变量") : GetLang("数组")
-        this._AddFieldRow(body, "FIOSaveTypeRow_" id, GetLang("保存类型"), "FIOSaveType_" id, autoSaveType, showSave, false)
+        this._AddFieldRow(body, "FIOSaveTypeRow_" id, GetLang("结果"), "FIOSaveType_" id, autoSaveType, showSave, false)
         ; 保存类型是变量时用变量列表，是数组时用数组列表
         saveNameList := IsResOnlyVar ? GetGuiVarArr() : GetArrayVariableNames()
         this._AddEditableComboRow(body, "FIOSaveRow_" id, GetLang("保存名"), "FIOSave_" id, saveNameList, sn, showSave, lw, cw)
@@ -1011,7 +1011,7 @@ class MacroGraphFormalMixin {
         this._AddFieldRow(body, "TxtSearchRow_" id, GetLang("查找"), "TxtSearch_" id, sr, IsReplace, true, "", "", "", lw, cw)
         this._AddFieldRow(body, "TxtReplaceRow_" id, GetLang("替换"), "TxtReplace_" id, rp, IsReplace, true, "", "", "", lw, cw)
         ; 保存类型固定为文本框（参考文件读写节点），避免切换类型时闪烁
-        this._AddFieldRow(body, "TxtSaveTypeRow_" id, GetLang("保存类型"), "TxtSaveTypeTxt_" id, GetLang(fixedSt), true, false, "", "", "", lw, cw)
+        this._AddFieldRow(body, "TxtSaveTypeRow_" id, GetLang("结果"), "TxtSaveTypeTxt_" id, GetLang(fixedSt), true, false, "", "", "", lw, cw)
         this._AddEditableComboRow(body, "TxtSaveRow_" id, GetLang("保存名"), "TxtSave_" id, saveOptions, sn, true, lw, cw)
     }
 
@@ -1043,9 +1043,9 @@ class MacroGraphFormalMixin {
         this._AddFieldRow(body, "ArrInitRow_" id, GetLang("初始值"), "ArrInit_" id, initTxt, f.IsCreate, true, "", "", "", lw, cw)
         this._AddEditableComboRow(body, "ArrMainRow_" id, GetLang("子索引"), "ArrMain_" id, GetGuiVarArr("count"), GetLang(mi), f.IsShowMainIndex, lw, cw)
         this._AddEditableComboRow(body, "ArrArgsIdxRow_" id, GetLang("索引"), "ArrArgsIdx_" id, GetGuiVarArr("count"), GetLang(ai), showIdx, lw, cw)
-        this._AddComboRow(body, "ArrArgsTypeRow_" id, GetLang("参数类型"), "ArrArgsTypeCmb_" id, argsTypes, this._IndexInLangArr(argsTypes, GetLang(agt)), showData, true, lw, cw)
+        this._AddComboRow(body, "ArrArgsTypeRow_" id, GetLang("数据"), "ArrArgsTypeCmb_" id, argsTypes, this._IndexInLangArr(argsTypes, GetLang(agt)), showData, true, lw, cw)
         this._AddEditableComboRow(body, "ArrArgsNameRow_" id, GetLang("参数值"), "ArrArgsName_" id, argsNameList, agn, showData, lw, cw)
-        this._AddComboRow(body, "ArrSaveTypeRow_" id, GetLang("保存类型"), "ArrSaveTypeCmb_" id, saveTypes, this._IndexInLangArr(saveTypes, GetLang(effSt)), f.IsShowResult, fixedSt == "", lw, cw)
+        this._AddComboRow(body, "ArrSaveTypeRow_" id, GetLang("结果"), "ArrSaveTypeCmb_" id, saveTypes, this._IndexInLangArr(saveTypes, GetLang(effSt)), f.IsShowResult, fixedSt == "", lw, cw)
         this._AddEditableComboRow(body, "ArrSaveRow_" id, GetLang("保存名"), "ArrSave_" id, saveNameList, sn, f.IsShowResult, lw, cw)
     }
 
@@ -1173,8 +1173,8 @@ class MacroGraphFormalMixin {
         vn := d.HasOwnProp("kcVarName") ? d.kcVarName : ""
         keyStr := d.HasOwnProp("kcKeyStr") ? d.kcKeyStr : ""
         body.Add("TextBlock").Name("KcKeys_" id).Text(keyStr).Foreground("{DynamicResource EditText}").FontWeight("Bold").FontSize(this._MGFontSize(13)).TextWrapping("Wrap")
-        this._AddComboRow(body, "KcCheckRow_" id, GetLang("检测"), "KcCheckCmb_" id, checkTypes, CmdEnumIndex(ct, this._KeyCheckIsAnalog(d) ? CmdEnumJoyAnalogNames() : CmdEnumKeyCheckNames()), true, true, lw, cw)
-        this._AddComboRow(body, "KcStateRow_" id, GetLang("状态类型"), "KcStateCmb_" id, stateTypes, CmdEnumIndex(st, CmdEnumStateNames()), true, true, lw, cw)
+        this._AddComboRow(body, "KcCheckRow_" id, GetLang("检测方式"), "KcCheckCmb_" id, checkTypes, CmdEnumIndex(ct, this._KeyCheckIsAnalog(d) ? CmdEnumJoyAnalogNames() : CmdEnumKeyCheckNames()), true, true, lw, cw)
+        this._AddComboRow(body, "KcStateRow_" id, GetLang("状态模式"), "KcStateCmb_" id, stateTypes, CmdEnumIndex(st, CmdEnumStateNames()), true, true, lw, cw)
         this._AddEditableComboRow(body, "KcVarRow_" id, GetLang("变量"), "KcVar_" id, GetGuiVarArr(), vn, true, lw, cw)
     }
 

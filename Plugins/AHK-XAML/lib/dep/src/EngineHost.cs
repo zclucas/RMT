@@ -1361,6 +1361,8 @@ public partial class AhkWpfEngine
     {
         if (_uiScalePrepared || win == null) return;
         _uiScalePrepared = true;
+        FluentIconTypography.EnsureLoadedHook();
+        MacroRowLayout.EnsureHook();
         EnsureUiScalePopupHooks();
         bool skip = SkipUiScale();
         var root = win.Content as FrameworkElement;
@@ -1499,6 +1501,7 @@ public partial class AhkWpfEngine
         if (fe is ToolTip || fe is ContextMenu) return;
         ApplyUiMetricFont(fe, factor);
         ApplyUiMetricLineHeight(fe, factor);
+        FluentIconTypography.Apply(fe);
         if (fe is Window || UiMetricSkipBox(fe)) return;
         ApplyUiMetricLength(fe, FrameworkElement.HeightProperty, factor, 96, true);
         ApplyUiMetricLength(fe, FrameworkElement.MinHeightProperty, factor, 96, false);
@@ -1632,6 +1635,9 @@ public partial class AhkWpfEngine
 
     private static void ApplyUiMetricTrack(DependencyObject node, double factor, bool row)
     {
+        // Width/Height bindings own adaptive tracks; a local scaled value would detach them.
+        if (DependencyPropertyHelper.GetValueSource(node, row ? RowDefinition.HeightProperty : ColumnDefinition.WidthProperty).IsExpression)
+            return;
         UiMetricBase data = _uiMetricBases.GetOrCreateValue(node);
         double cap = row ? 96 : 140;
         if (double.IsNaN(data.Track))

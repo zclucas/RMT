@@ -447,6 +447,7 @@ IniImport_ReadTableItemFlat(tableItem, filePath := "") {
         ut := IniImport_ArrAt(unorderedTriggerArr, A_Index, "0")
         item.UnorderedTrigger := (ut == "1" || ut == "true")
         item.VoiceKeywords := IniImport_ArrAt(voiceKeywordsArr, A_Index, "")
+        InitializeMacroTriggerSource(tableItem, item)
         tableItem.Items.Push(item)
         tableItem.ItemMap[item.ID] := item
     }
@@ -483,7 +484,7 @@ IniImport_ExpandFlatMacroFile(settingDir) {
 
     ; 扁平标记：模块信息或 ModeArr；子宏可以没有快捷键。
     flatMark := false
-    for def in CreateDefaultTableDefs() {
+    for def in CreateDefaultTableDefs(true) {
         if (IniImport_Kv(kv, def[1] "FoldInfo") != "" || IniImport_Kv(kv, def[1] "ModeArr") != ""
             || kv.Has(def[1] "MacroArr1")) {
             flatMark := true
@@ -495,7 +496,7 @@ IniImport_ExpandFlatMacroFile(settingDir) {
 
     ; 旧配置无 [[table]] 表集合定义 → 用默认表骨架（Tab 顺序即默认顺序）
     tblArr := []
-    for def in CreateDefaultTableDefs() {
+    for def in CreateDefaultTableDefs(true) {
         tb := TableItem()
         tb.ID := def[1]
         tb.Symbol := def[1]

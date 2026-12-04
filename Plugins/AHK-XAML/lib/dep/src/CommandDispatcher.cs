@@ -1186,6 +1186,7 @@ public partial class AhkWpfEngine
                                 node.SetValue(TextElement.FontSizeProperty, useSize);
                         }
                         FitControlHeightToFont(node, useSize);
+                        FluentIconTypography.Apply(node);
                     }
                     catch { }
                 };

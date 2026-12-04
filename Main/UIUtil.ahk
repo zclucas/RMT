@@ -1468,6 +1468,7 @@ class RmtFormLabel extends XAMLElement {
             [0xE8EC, "句柄|进程ID|PID|标签页ID|类名|屏幕编号|状态码|句柄ID"], ; Tag
             [0xE81D, "坐标X|坐标Y|坐标值|坐标数据|坐标位置X|坐标位置Y|坐标偏移X|坐标偏移Y|屏幕 X|屏幕 Y|中心 X|中心 Y|屏幕坐标|屏幕坐标X|屏幕坐标Y|窗口坐标|窗口坐标X|窗口坐标Y|滚轮偏移X|滚轮偏移Y|目标坐标|目标点|目标点X|目标点Y|终点坐标X|终点坐标Y|终止坐标|起始坐标|显示位置|显示位置X|显示位置Y|偏移值X|偏移值Y|位置偏移X|位置偏移Y|点击偏移|点击锚点|采样点|展开位置|出现位置|锚点|坐标基准"], ; Location
             [0xE7A8, "检测区域|搜索区域|区域|范围"], ; Crop
+            [0xE7F1, "存储区域"], ; HardDrive：网页存储位置
             [0xE799, "宽度|高度|宽高|轮盘大小|按钮宽度|按钮高度|屏幕宽度|屏幕高度|大小"], ; AspectRatio
             [0xE916, "时长|任务时长|运行时长|显示时长|每次间隔|点击时长|长按时间|触发时间|时间量|间隔|超时|超时(ms)|采样间隔(ms)|采样间隔|检测间隔(ms)|延时|持续时间|单次闪光|触发时长"], ; Stopwatch
             [0xE917, "时间|时间戳|开始时间|启动时间|结束时间|目标时间|时间A|时间B|点击时间"], ; Clock
@@ -1543,7 +1544,7 @@ class RmtFormLabel extends XAMLElement {
             case "LabelText": return ["提示内容", "语音文本"]
         }
         if (RegExMatch(name, "^TxtArgsTypeLabel_"))
-            return ["文本来源", "参数类型"]
+            return ["文本来源", "处理方式"]
         if (RegExMatch(name, "^TxtNameLabel_"))
             return ["数组名", "文本变量"]
         if (RegExMatch(name, "^TxtArgsNameLabel_"))

@@ -26,6 +26,8 @@ RebuildTableLocator() {
         if (tableItem.ID == "")
             tableItem.ID := tableItem.Symbol == "" ? GetTableSerialStr() : tableItem.Symbol
         MySoftData.TableMap[tableItem.ID] := tableItem
+        for alias in tableItem.LegacyTableIDs
+            MySoftData.TableMap[alias] := tableItem
         tableItem.RebuildIndex()
         for item in tableItem.Items {
             if (item.ID != "")
@@ -52,7 +54,8 @@ GetTableIndexByID(tableID) {
         if (t.ID == tableID)
             return i
     }
-    return 0
+    alias := GetTableByID(tableID)
+    return alias ? GetTableIndexByID(alias.ID) : 0
 }
 
 ; 按表 Symbol 取第一个匹配表（无则 ""）——表可多实例同 Symbol，取第一个
@@ -108,7 +111,8 @@ GetItemTableGlobal(itemID) {
 ; 宏操作目标使用稳定条目 ID，再核对类别，支持同类别的多个页签。
 GetMacroTypeTargetTable(macroType, itemID) {
     tableItem := GetItemTableGlobal(itemID)
-    return tableItem && tableItem.Symbol == MacroTypeSymbol(macroType) ? tableItem : ""
+    symbol := MacroTypeSymbol(macroType)
+    return tableItem && (tableItem.Symbol == symbol || (tableItem.Symbol == "Normal" && IsLegacyTriggerSymbol(symbol))) ? tableItem : ""
 }
 
 ; ===== 折叠框查询 API =====
@@ -306,6 +310,10 @@ MacroTypeSymbol(macroType) {
     if (macroType == "菜单宏")
         return "Menu"
     for def in MacroCategoryDefs() {
+        if (def[2] == macroType)
+            return def[1]
+    }
+    for def in LegacyMacroCategoryDefs() {
         if (def[2] == macroType)
             return def[1]
     }

@@ -156,7 +156,7 @@ GetTableSymbol(index) {
 GetTimingTableIndex() {
     global MySoftData
     for i, t in MySoftData.TableInfo {
-        if (t.Symbol == "Timing")
+        if (t.Symbol == "Normal")
             return i
     }
     return ""
@@ -169,12 +169,14 @@ GetTableIndex(SymbolOrName) {
         if (SymbolOrName == t.Name || SymbolOrName == t.Symbol)
             return i
     }
-    return 0
+    return IsLegacyTriggerSymbol(SymbolOrName) ? GetTableIndexByID("Normal") : 0
 }
 
 ; 判断某个 Symbol 是否为参与宏的条目类型（与 CheckIsItemTable(index) 同集合，但直接按 Symbol 判定，
 ; 不依赖 tableItem.Index 走 GetTableIndexByID 的定位，避免在表集合尚未完全构建／表索引错位时误判）。
 IsItemSymbol(symbol) {
+    if (IsLegacyTriggerSymbol(symbol))
+        return true
     for def in MacroCategoryDefs() {
         if (def[1] == symbol)
             return true
@@ -251,4 +253,118 @@ CheckIsSubMacroTable(index) {
     if (symbol == "SubMacro")
         return true
     return false
+}
+
+; 触发来源用稳定英文值存盘，不随界面语言变化。
+MacroTriggerSources() => ["Keyboard", "Joy", "String", "Mouse", "Touch", "Voice", "Timing", "Network"]
+MacroTriggerLabels() => ["键鼠", "手柄", "字串", "鼠标手势", "触控板手势", "语音", "定时", "网络"]
+FoldTriggerSources() => ["Keyboard", "Joy", "String", "Mouse", "Touch", "Voice"]
+
+GetFoldTriggerSource(fold) {
+    if (fold.TriggerSource != "")
+        return fold.TriggerSource
+    if (fold.TK != "")
+        return RegExMatch(fold.TK, "i)Joy") ? "Joy" : "Keyboard"
+    if (fold.StringTK != "")
+        return "String"
+    if (fold.GestureTK != "")
+        return GestureBinding(fold.GestureTK, "Mouse") != "" ? "Mouse" : "Touch"
+    return fold.VoiceKeywords != "" ? "Voice" : "Keyboard"
+}
+
+FoldTriggerSourceIndex(fold) {
+    for index, source in FoldTriggerSources() {
+        if (source == GetFoldTriggerSource(fold))
+            return index - 1
+    }
+    return 0
+}
+
+FoldUsesKeyTrigger(fold) => fold.TriggerSource == "" || fold.TriggerSource == "Keyboard" || fold.TriggerSource == "Joy"
+
+SetFoldTriggerSource(fold, source) {
+    if (source != "Keyboard" && source != "Joy" && source != "String" && source != "Mouse" && source != "Touch" && source != "Voice")
+        return false
+    previous := GetFoldTriggerSource(fold)
+    if (fold.TriggerSource == source)
+        return false
+    if (previous == "Keyboard" || previous == "Joy")
+        fold.TriggerBindings[previous] := fold.TK
+    fold.TriggerSource := source
+    if (source == "Keyboard" || source == "Joy")
+        fold.TK := fold.TriggerBindings.Get(source, "")
+    return true
+}
+
+FoldTriggerDisplay(fold) {
+    switch GetFoldTriggerSource(fold) {
+        case "String": return fold.StringTK
+        case "Voice": return fold.VoiceKeywords
+        case "Mouse": return GestureDisplay(GestureBinding(fold.GestureTK, "Mouse"))
+        case "Touch": return GestureDisplay(GestureBinding(fold.GestureTK, "Touch"))
+    }
+    return FormatHotkeyDisplay(MySoftData.FormatJoyTriggerKey(fold.TK))
+}
+IsLegacyTriggerSymbol(symbol) => symbol == "Normal" || symbol == "String" || symbol == "Gesture" || symbol == "Voice" || symbol == "Timing" || symbol == "Network"
+
+GetMacroTriggerSource(tableItem, item) {
+    if (item.TriggerSource != "")
+        return item.TriggerSource
+    switch tableItem.Symbol {
+        case "Normal": return RegExMatch(item.TK, "i)Joy") ? "Joy" : "Keyboard"
+        case "Gesture": return InStr(item.TK, "Mouse|") || item.TK == "" ? "Mouse" : "Touch"
+        case "String", "Voice", "Timing", "Network": return tableItem.Symbol
+    }
+    return ""
+}
+
+GetMacroTriggerSymbol(tableItem, item) {
+    source := GetMacroTriggerSource(tableItem, item)
+    switch source {
+        case "Keyboard", "Joy": return "Normal"
+        case "Mouse", "Touch": return "Gesture"
+    }
+    return source == "" ? tableItem.Symbol : source
+}
+
+MacroTriggerSourceIndex(tableItem, item) {
+    for index, source in MacroTriggerSources() {
+        if (source == GetMacroTriggerSource(tableItem, item))
+            return index - 1
+    }
+    return -1
+}
+
+SetMacroTriggerSource(tableItem, item, source) {
+    valid := false
+    for candidate in MacroTriggerSources() {
+        if (source == candidate)
+            valid := true
+    }
+    if (!valid || !IsLegacyTriggerSymbol(tableItem.Symbol))
+        return false
+    previous := GetMacroTriggerSource(tableItem, item)
+    if (previous == source)
+        return false
+    if (item.TriggerBindings.Has("LegacyVoice"))
+        item.TriggerBindings.Delete("LegacyVoice")
+    if (item.TriggerBindings.Has("LegacyGesture"))
+        item.TriggerBindings.Delete("LegacyGesture")
+    item.TriggerBindings[previous] := item.TK
+    item.TriggerSource := source
+    item.TK := item.TriggerBindings.Get(source, "")
+    ; 旧双手势仍保留两个入口的数据，选来源后取该来源的绑定。
+    if (source == "Mouse" || source == "Touch")
+        item.TK := GestureBinding(item.TK != "" ? item.TK : item.TriggerBindings.Get(previous, ""), source)
+    return true
+}
+
+InitializeMacroTriggerSource(tableItem, item) {
+    if (item.TriggerSource != "")
+        return
+    if (tableItem.Symbol == "Gesture" && InStr(item.TK, "Mouse|") && (InStr(item.TK, "Touch|") || InStr(item.TK, "Touchpad|")))
+        item.TriggerBindings["LegacyGesture"] := item.TK
+    if (tableItem.Symbol != "Voice" && item.VoiceKeywords != "")
+        item.TriggerBindings["LegacyVoice"] := item.VoiceKeywords
+    item.TriggerSource := GetMacroTriggerSource(tableItem, item)
 }

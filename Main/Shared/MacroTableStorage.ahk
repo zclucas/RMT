@@ -39,18 +39,14 @@ LoadCurMacroSetting(saveChanges := true) {
             MySoftData.TableInfo := BuildTableItemListFromToml(tables)
             RebuildTableLocator()
         } else {
-            CreateTableItemArr(!MacroFileSeedDefaults && !HasThreeLevelData("Gesture"))
+            CreateTableItemArr(!MacroFileSeedDefaults)
             migrated := true
         }
     } else {
         CreateTableItemArr(!MacroFileSeedDefaults)
         migrated := true
     }
-    if (EnsureBuiltInMacroTable("Network", "网络宏", "Timing")) {
-        RMTLogConfig("网络触发", "旧配置迁移：已自动补建「网络宏」表（插在定时宏之后）", RMT_LV_INFO)
-        migrated := true
-    }
-    if (EnsureBuiltInMacroTable("Gesture", "手势宏", "String"))
+    if (EnsureBuiltInMacroTable("Normal", "触发宏", ""))
         migrated := true
     for tableItem in MySoftData.TableInfo {
         if (ReadTableItemInfo(tableItem))
@@ -60,12 +56,13 @@ LoadCurMacroSetting(saveChanges := true) {
     groupsMigrated := NormalizeMacroGroups()
     if (groupsMigrated)
         migrated := true
+    if (ConsolidateTriggerTables())
+        migrated := true
     RebuildTableLocator()
     if (saveChanges && migrated) {
-        if (MacroFileSeedDefaults || groupsMigrated)
-            SaveAllTableItemInfo(MySoftData.TableInfo)
-        else
-            SaveTableCollection()
+        if (MacroFileNonEmpty(MacroFile) && !FileExist(MacroFile ".before-trigger-merge.bak"))
+            FileCopy(MacroFile, MacroFile ".before-trigger-merge.bak")
+        SaveAllTableItemInfo(MySoftData.TableInfo)
     }
 }
 
@@ -313,6 +310,7 @@ ReadTableItemInfoNew(tableItem, segID := "") {
     if (!TomlUtil_Valid(t))
         return
     tableSeg := TomlUtil_Table(t, tableID)
+    tableItem.LegacyTableIDs := TomlUtil_List(tableSeg, "LegacyTableIDs")
     tableItem.LegacyGroups := Map()
     rawGroups := TomlUtil_Str(tableSeg, "Groups", "")
     if (rawGroups != "") {
@@ -344,8 +342,8 @@ ReadTableItemInfoNew(tableItem, segID := "") {
         foldRef := Trim(foldRef, "`r`n ")
         if (foldRef == "")
             continue
-        foldSeg := tableID "." foldRef
-        if (!HasSegment(foldSeg, foldSegs))
+        foldSeg := InStr(foldRef, ".") ? foldRef : tableID "." foldRef
+        if (!TomlUtil_Valid(TomlUtil_Table(t, foldSeg)))
             continue
         fseg := TomlUtil_Table(t, foldSeg)
         if (!TomlUtil_Valid(fseg))
@@ -384,6 +382,18 @@ ReadStoredMacroFold(fseg, foldSeg) {
     fold.TKType := Integer(TomlUtil_Str(fseg, "TKType", "4"))
     fold.TK := TomlUtil_Str(fseg, "TK")
     fold.GestureTK := TomlUtil_Str(fseg, "GestureTK")
+    fold.TriggerSource := TomlUtil_Str(fseg, "TriggerSource")
+    if (fold.TriggerSource != "" && !RegExMatch(fold.TriggerSource, "^(Keyboard|Joy|String|Mouse|Touch|Voice)$"))
+        fold.TriggerSource := ""
+    fold.StringTK := TomlUtil_Str(fseg, "StringTK")
+    fold.VoiceKeywords := TomlUtil_Str(fseg, "VoiceKeywords")
+    if (bindings := TomlUtil_Str(fseg, "TriggerBindings")) {
+        try {
+            parsed := JSON.parse(bindings)
+            if (parsed is Map)
+                fold.TriggerBindings := parsed
+        }
+    }
     fold.PosMode := TomlUtil_Int(fseg, "PosMode", 0) == 1 ? 1 : 0
     fold.Anchor := TomlUtil_Int(fseg, "Anchor", 6)
     if (fold.Anchor < 0 || fold.Anchor > 8)
@@ -399,6 +409,15 @@ ReadStoredMacroFold(fseg, foldSeg) {
 
 ReadStoredMacroItem(mseg) {
     item := MacroItem()
+    item.TriggerSource := TomlUtil_Str(mseg, "TriggerSource")
+    bindings := TomlUtil_Str(mseg, "TriggerBindings")
+    if (bindings != "") {
+        try {
+            parsed := JSON.parse(bindings, true)
+            if (parsed is Map)
+                item.TriggerBindings := parsed
+        }
+    }
     item.TK := TomlUtil_Str(mseg, "TK")
     item.HoldTime := TomlUtil_Str(mseg, "HoldTime", "500")
     item.UnorderedTrigger := !!TomlUtil_Bool(mseg, "UnorderedTrigger")
@@ -767,6 +786,8 @@ SaveTableItemInfoTomlCore(root, tableItem) {
 
     ; 先剔除本表旧段（本次重建覆盖 + 孤儿自动清除），保留其他表段与 table 数组
     TomlUtil_DeleteSegs(root, tableID)
+    for legacyID in tableItem.LegacyTableIDs
+        TomlUtil_DeleteSegs(root, legacyID)
 
     ; 孤儿宏（FoldID 无匹配模块）先归入首模块，保证不丢失
     fallbackFold := tableItem.Folds.Length > 0 ? tableItem.Folds[1] : ""
@@ -783,10 +804,11 @@ SaveTableItemInfoTomlCore(root, tableItem) {
             RMTLogSys(RMT_LV_ERROR, "SaveTableItemInfo", "模块缺少路径身份(ID)，无法确定段名，跳过")
             continue
         }
-        moduleOrder.Push(GetSegTail(foldSeg))
+        moduleOrder.Push(InStr(foldSeg, tableID ".") == 1 ? GetSegTail(foldSeg) : foldSeg)
     }
     tableSeg := Map()
     tableSeg["ModuleOrder"] := moduleOrder
+    tableSeg["LegacyTableIDs"] := tableItem.LegacyTableIDs
     tableSeg["PathCounters"] := JSON.stringify(tableItem.PathCounters, 0)
     root[tableID] := tableSeg
 
@@ -806,6 +828,14 @@ SaveTableItemInfoTomlCore(root, tableItem) {
         fseg["TK"] := fold.TK
         if (fold.GestureTK != "")
             fseg["GestureTK"] := fold.GestureTK
+        if (fold.TriggerSource != "")
+            fseg["TriggerSource"] := fold.TriggerSource
+        if (fold.TriggerBindings.Count)
+            fseg["TriggerBindings"] := JSON.stringify(fold.TriggerBindings, 0)
+        if (fold.StringTK != "")
+            fseg["StringTK"] := fold.StringTK
+        if (fold.VoiceKeywords != "")
+            fseg["VoiceKeywords"] := fold.VoiceKeywords
         fseg["HoldTime"] := String(fold.HoldTime)
         fseg["UnorderedTrigger"] := fold.UnorderedTrigger ? 1 : 0
         if (tableItem.Symbol == "UI") {
@@ -830,6 +860,8 @@ SaveTableItemInfoTomlCore(root, tableItem) {
             macroOrder.Push(ResolveMacroOrderPath(tableID, foldSeg, GetSegTail(macroSeg)) == macroSeg
                 ? GetSegTail(macroSeg) : macroSeg)
             mseg := Map()
+            mseg["TriggerSource"] := GetMacroTriggerSource(tableItem, item)
+            mseg["TriggerBindings"] := JSON.stringify(item.TriggerBindings, 0)
             mseg["TK"] := item.TK
             mseg["HoldTime"] := String(item.HoldTime)
             mseg["Mode"] := String(item.Mode)
@@ -926,7 +958,7 @@ SaveTableCollection() {
 ;Table信息相关
 ; 默认表定义（新体系：动态表集合的初始骨架）
 ; 每项 [Symbol, 显示名(语言键), 顺序]
-MacroCategoryDefs() {
+LegacyMacroCategoryDefs() {
     static defs := [
         ["Normal", "按键宏", 1],
         ["String", "字串宏", 2],
@@ -942,8 +974,10 @@ MacroCategoryDefs() {
     return defs
 }
 
-CreateDefaultTableDefs() {
-    defs := MacroCategoryDefs().Clone()
+MacroCategoryDefs() => [["Normal", "触发宏", 1], ["Menu", "轮盘宏", 2], ["UI", "浮窗宏", 3], ["SubMacro", "宏", 4], ["Replace", "按键替换", 5]]
+
+CreateDefaultTableDefs(legacy := false) {
+    defs := (legacy ? LegacyMacroCategoryDefs() : MacroCategoryDefs()).Clone()
     for entry in [["Tool", "工具"], ["Setting", "设置"], ["Help", "帮助"], ["Reward", "支持我们"], ["Thank", "特别感谢"]]
         defs.Push([entry[1], entry[2], defs.Length + 1])
     return defs
@@ -1026,4 +1060,56 @@ EnsureBuiltInMacroTable(symbol, name, afterSymbol) {
         MySoftData.TableInfo[A_Index].Order := A_Index
     RebuildTableLocator()
     return true
+}
+
+; 仅合并触发分类；模块与宏的原始路径身份不变，引用通过表别名继续解析。
+ConsolidateTriggerTables() {
+    global MySoftData
+    target := GetTableBySymbol("Normal")
+    if (!target)
+        return false
+    changed := false
+    remaining := []
+    for tbl in MySoftData.TableInfo {
+        if (!IsLegacyTriggerSymbol(tbl.Symbol)) {
+            remaining.Push(tbl)
+            continue
+        }
+        for item in tbl.Items {
+            if (item.TriggerSource == "") {
+                InitializeMacroTriggerSource(tbl, item)
+                changed := true
+            }
+        }
+        if (tbl == target)
+            continue
+        target.LegacyTableIDs.Push(tbl.ID)
+        for alias in tbl.LegacyTableIDs
+            target.LegacyTableIDs.Push(alias)
+        for fold in tbl.Folds
+            target.Folds.Push(fold)
+        for item in tbl.Items
+            target.Items.Push(item)
+        for parent, count in tbl.PathCounters
+            target.PathCounters[parent] := Max(target.PathCounters.Get(parent, 0), count)
+        changed := true
+    }
+    ; 内置分类的旧 TableID 也用于 1.2.2 转换后的子宏引用。
+    known := Map()
+    for alias in target.LegacyTableIDs
+        known[alias] := true
+    for symbol in ["String", "Gesture", "Voice", "Timing", "Network"] {
+        if (!known.Has(symbol)) {
+            target.LegacyTableIDs.Push(symbol)
+            changed := true
+        }
+    }
+    if (MySoftData.TableInfo[1] != target)
+        changed := true
+    target.Name := "触发宏"
+    remaining.InsertAt(1, target)
+    MySoftData.TableInfo := remaining
+    loop remaining.Length
+        remaining[A_Index].Order := A_Index
+    return changed
 }

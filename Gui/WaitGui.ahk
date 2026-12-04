@@ -100,9 +100,9 @@ class WaitGui {
         CmdEditorForm.IconButton(keyRow, "BtnPickJoy", 0xE7FC, "手柄按键选择").Grid_Column(4).FontSize(18)
         keyOptions := kp.Add("Grid")
         keyOptions.Cols("*", 16, "*")
-        mode := CmdEditorForm.Row(keyOptions, "检测模式")
+        mode := CmdEditorForm.Row(keyOptions, "检测方式")
         this._Choice(mode, "KeyCheckTypeCon", []).Grid_Column(1)
-        state := CmdEditorForm.Row(keyOptions, "检测类型", "", "CommandRightLabel", , , GetLang("物理状态看实际按键，逻辑状态看系统收到的输入。")).Grid_Column(2)
+        state := CmdEditorForm.Row(keyOptions, "状态模式", "", "CommandRightLabel", , , GetLang("物理状态看实际按键，逻辑状态看系统收到的输入。")).Grid_Column(2)
         this._Choice(state, "KeyStateTypeCon", CmdEnumStateNames()).Grid_Column(1)
 
         ; 范围面板：起始X/Y、终止X/Y

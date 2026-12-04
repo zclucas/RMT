@@ -39,9 +39,9 @@ class MergeTreeNode {
         node.SourceFold := fold
         node.Options := {}
         for field in ["Mode", "Forbid", "LoopCount", "TriggerType", "HoldTime", "UnorderedTrigger",
-            "StartTipSound", "EndTipSound", "StopTipSound", "TipSoundRules", "BindWindow", "IcoPath", "VoiceKeywords", "Breakpoints"]
-            node.Options.%field% := source.%field%
-        node.TimingSerial := GetTableSymbol(tabIndex) == "Timing" ? source.TimingSerial : ""
+            "StartTipSound", "EndTipSound", "StopTipSound", "TipSoundRules", "BindWindow", "IcoPath", "VoiceKeywords", "Breakpoints", "TriggerSource", "TriggerBindings"]
+            node.Options.%field% := field == "TriggerBindings" ? source.TriggerBindings.Clone() : source.%field%
+        node.TimingSerial := GetMacroTriggerSource(MySoftData.TableInfo[tabIndex], source) == "Timing" ? source.TimingSerial : ""
         node.ResourceSerials := MergeUtil.ExtractResourceSerials(source.Macro "," source.PreMacro "," source.PostMacro "," source.StopMacro)
         return node
     }
@@ -61,7 +61,7 @@ class MergeTreeNode {
         item := MacroItem()
         if (node.HasOwnProp("Options")) {
             for name, value in node.Options.OwnProps()
-                item.%name% := value
+                item.%name% := name == "TriggerBindings" ? value.Clone() : value
         }
         item.TK := node.TriggerKey
         item.Remark := node.Remark
@@ -154,16 +154,16 @@ class MergeUtil {
 
         modules := []
         for tbl in TomlUtil_Tables(t, "table") {
-            if (TomlUtil_Str(tbl, "symbol", "") == symbol) {
+            if (TomlUtil_Str(tbl, "symbol", "") == symbol || (symbol == "Normal" && IsLegacyTriggerSymbol(TomlUtil_Str(tbl, "symbol", "")))) {
                 tableID := TomlUtil_Str(tbl, "id", symbol)
-                for node in this._ParseMacroTableToml(t, tableID, tabIndex)
+                for node in this._ParseMacroTableToml(t, tableID, tabIndex, TomlUtil_Str(tbl, "symbol", symbol))
                     modules.Push(node)
             }
         }
         return modules
     }
 
-    static _ParseMacroTableToml(t, tableID, tabIndex) {
+    static _ParseMacroTableToml(t, tableID, tabIndex, sourceSymbol := "Normal") {
         tableSeg := TomlUtil_Table(t, tableID)
         if (!TomlUtil_Valid(tableSeg))
             return []
@@ -171,7 +171,7 @@ class MergeUtil {
         moduleNodes := []
         loadedMacros := Map()
         for tail in TomlUtil_List(tableSeg, "ModuleOrder") {
-            foldSeg := tableID "." tail
+            foldSeg := InStr(tail, ".") ? tail : tableID "." tail
             fseg := TomlUtil_Table(t, foldSeg)
             if (!TomlUtil_Valid(fseg))
                 continue
@@ -191,6 +191,8 @@ class MergeUtil {
                     continue
                 loadedMacros[macroSeg] := true
                 source := ReadStoredMacroItem(mseg)
+                if (source.TriggerSource == "")
+                    source.TriggerSource := GetMacroTriggerSource({Symbol: sourceSymbol}, source)
                 source.ID := macroSeg
                 item := MergeTreeNode.FromMacro(source, tabIndex, moduleName, fold)
                 item.ItemIndex := items.Length + 1
@@ -643,6 +645,8 @@ class MergeUtil {
             if (!Data.HasOwnProp("MacroType") || Data.MacroType == "当前宏")
                 continue
             symbol := MacroTypeSymbol(Data.MacroType)
+            if (IsLegacyTriggerSymbol(symbol))
+                symbol := "Normal"
             targets := macroTargets.Get(symbol, Map())
             serial := Data.HasOwnProp("MacroSerial") ? Data.MacroSerial : ""
             target := targets.Get(serial, "")

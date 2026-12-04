@@ -319,10 +319,23 @@ class VoiceEngineMgr {
         for t in MySoftData.TableInfo {
             if (!CheckIsItemTable(GetTableIndexByID(t.ID)))
                 continue
+            if (t.Symbol == "Menu" || t.Symbol == "UI") {
+                for fold in t.Folds {
+                    if (fold.ForbidState || GetFoldTriggerSource(fold) != "Voice")
+                        continue
+                    for kw in StrSplit(fold.VoiceKeywords, ",") {
+                        kw := Trim(kw)
+                        if (kw == "" || this.keywordMap.Has(kw))
+                            continue
+                        this.keywordMap[kw] := t.ID "|" fold.ID "|Fold"
+                        scanList.Push([kw, t.ID, fold.ID])
+                    }
+                }
+            }
             ; 启用/禁用由主界面「禁用」（Forbid）控制：禁用则跳过；关键词非空即可作为唤醒词
             for i, item in t.Items {
                 ; §2 模块级禁用联动：所属模块禁用则该模块语音宏不触发
-                if (item.Forbid || GetItemFoldForbidState(t, i))
+                if ((IsLegacyTriggerSymbol(t.Symbol) && GetMacroTriggerSymbol(t, item) != "Voice" && !item.TriggerBindings.Has("LegacyVoice")) || item.Forbid || GetItemFoldForbidState(t, i))
                     continue
                 kwStr := item.VoiceKeywords
                 if (kwStr == "")
@@ -422,6 +435,10 @@ class VoiceEngineMgr {
             return
         loc := this.keywordMap[kw]
         p := StrSplit(loc, "|")
+        if (p.Length == 3 && p[3] == "Fold") {
+            TriggerFoldPanel(p[1], p[2], "Voice")
+            return
+        }
         if (p.Length != 2)
             return
         tableID := p[1], itemID := p[2]

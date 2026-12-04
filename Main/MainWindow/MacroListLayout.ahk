@@ -126,15 +126,10 @@
             . this._BuildFoldDividerXaml(false, isFirst)
             . this._BuildFoldHeaderRowXaml(t, f, fold, false)
         if (isMenu || isUI) {
-            tkStr := FormatHotkeyDisplay(MySoftData.FormatJoyTriggerKey(fold.TK))
             xaml .= '<Grid Margin="0,4,0,0" Visibility="' (fold.FoldState ? "Collapsed" : "Visible") '">'
                 . '<Grid.ColumnDefinitions>' this._BuildFoldLayoutColDefs() '</Grid.ColumnDefinitions>'
-                . '<StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">'
-                . this._TriggerEntries('<Button Name="FoldTKEdit_' t '_' f '" Style="{StaticResource RmtItemFieldBtn}" Width="120" Margin="0,0,4,0" ToolTip="' GetLang("触发键") '">' this._BuildTKBtnInnerXaml(tkStr, false) '</Button>', false, "FoldTKEdit_" t "_" f, tkStr)
-                . this._GestureEntries(false, "FoldGesture_" t "_" f "_", , true)
-                . '<ComboBox Name="FoldTKType_' t '_' f '" Style="{StaticResource RmtItemCombo}" Width="82" Margin="0" SelectedIndex="' (fold.TKType - 1) '" IsEnabled="' (isUI ? "False" : "True") '" ToolTip="' GetLang("触发类型") '">'
-                . '<ComboBoxItem Content="' GetLang("按下") '"/><ComboBoxItem Content="' GetLang("松开") '"/><ComboBoxItem Content="' GetLang("松止") '"/><ComboBoxItem Content="' GetLang("开关") '"/><ComboBoxItem Content="' GetLang("长按") '"/><ComboBoxItem Content="' GetLang("双击") '"/>'
-                . '</ComboBox>' this._BuildFoldPosBtnXaml(t, f, false) '</StackPanel></Grid>'
+                . '<StackPanel Grid.ColumnSpan="6" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">'
+                . this._BuildFoldTriggerEditor(false, t, f) '</StackPanel></Grid>'
         }
         xaml .= '</StackPanel></Border>'
         return xaml
@@ -151,7 +146,7 @@
         toolbarW := 4 * (h + 4) + h
         sideW := Max(remarkGroupW, toolbarW)
         return '<ColumnDefinition Width="' sideW '"/>' gapCol
-            . '<ColumnDefinition Width="' frontGroupW '"/>' gapCol
+            . '<ColumnDefinition Width="Auto" MinWidth="' frontGroupW '"/>' gapCol
             . '<ColumnDefinition Width="' sideW '"/>' lastCol
     }
 
@@ -395,7 +390,7 @@
             . '<ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border Background="Transparent">'
             . '<Path Fill="{DynamicResource TextMain}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0" Data="M 0 0 L 4 4 L 8 0 Z"/>'
             . '</Border></ControlTemplate></ToggleButton.Template></ToggleButton>'
-            . '<ContentPresenter x:Name="ContentSite" IsHitTestVisible="False" Content="{TemplateBinding SelectionBoxItem}" Margin="{TemplateBinding Padding}" VerticalAlignment="Center" HorizontalAlignment="Left"/>'
+            . '<ContentPresenter x:Name="ContentSite" IsHitTestVisible="False" Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" Margin="{TemplateBinding Padding}" VerticalAlignment="Center" HorizontalAlignment="Left"/>'
             . '<TextBox x:Name="PART_EditableTextBox" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Margin="{TemplateBinding Padding}" Focusable="True" Background="Transparent" Foreground="{TemplateBinding Foreground}" BorderThickness="0" Visibility="Hidden" IsReadOnly="{TemplateBinding IsReadOnly}"/>'
             . '<Popup x:Name="Popup" Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}" AllowsTransparency="True" Focusable="False" PopupAnimation="Slide">'
             . '<Border x:Name="DropDownBorder" Background="{DynamicResource DropdownBg}" BorderThickness="1" BorderBrush="{DynamicResource ControlBorder}" CornerRadius="4" Margin="0,4,0,0" Width="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}" MaxHeight="350">'
@@ -535,7 +530,7 @@
         colorW := 20
         seqW := 22
         remarkW := (8 + this._CtrlH() + 6 + this._foldFieldW) - inner0 - colorW - seqW
-        tkW := 125
+        tkW := 259
         typeW := 82
         editCol := 154
         loopCol := 86
@@ -554,14 +549,18 @@
     _ItemInnerColDefs() {
         L := this._ItemLayoutWide()
         minG := this._AiPanelGapMin()
-        ; 以整行中轴为基准，补偿左侧拖拽列及外框左右内边距差。
-        ; 工具栏预留区与左侧等宽，按钮靠右，不能只比较两处伸缩间距。
+        ; 展开、拖动和收起始终等分两侧空白，中间所有控件作为整体居中。
         sp := '<ColumnDefinition Width="*" MinWidth="' minG '"/>'
-        ; 编辑按钮加宽后收紧两组之间的留白，保持中间操作区居中且适应窄列表。
-        innerGap := '<ColumnDefinition Width="8"/>'
-        toolbarW := L["color"] + L["seq"] + L["remark"] + this._ItemDragColW() + 4 - 6
+        closedBinding := '{Binding Tag, RelativeSource={RelativeSource AncestorType=Window}}'
+        ; 侧栏收起后拉开触发组与宏编辑组；展开时保留窄列表所需的紧凑间距。
+        innerGap := '<ColumnDefinition Width="Auto"><ColumnDefinition.Style><Style TargetType="ColumnDefinition">'
+            . '<Setter Property="MinWidth" Value="8"/><Style.Triggers><DataTrigger Binding="' closedBinding '" Value="SidePanelClosed">'
+            . '<Setter Property="MinWidth" Value="32"/></DataTrigger></Style.Triggers></Style></ColumnDefinition.Style></ColumnDefinition>'
+        centeredToolbarW := L["color"] + L["seq"] + L["remark"] + this._ItemDragColW() + 4 - 6
+        ; 初值供首帧排版；共用布局组件随后按实际列宽与内边距镜像右侧预留。
+        toolbarCol := '<ColumnDefinition Width="' centeredToolbarW '"/>'
         return '<ColumnDefinition Width="' L["color"] '"/><ColumnDefinition Width="' L["seq"] '"/><ColumnDefinition Width="' L["remark"] '"/>'
-            . sp . '<ColumnDefinition Width="' L["tk"] '"/><ColumnDefinition Width="' L["type"] '"/>'
-            . innerGap . '<ColumnDefinition Width="' L["edit"] '"/><ColumnDefinition Width="' L["loop"] '"/><ColumnDefinition Width="' L["setting"] '"/>'
-            . sp . '<ColumnDefinition Width="' toolbarW '"/><ColumnDefinition Width="0"/>'
+            . sp . '<ColumnDefinition Width="Auto" MinWidth="' L["tk"] '"/><ColumnDefinition Width="' L["type"] '"/>'
+            . innerGap . '<ColumnDefinition Width="Auto" MinWidth="' L["edit"] '"/><ColumnDefinition Width="' L["loop"] '"/><ColumnDefinition Width="' L["setting"] '"/>'
+            . sp . toolbarCol . '<ColumnDefinition Width="0"/>'
     }

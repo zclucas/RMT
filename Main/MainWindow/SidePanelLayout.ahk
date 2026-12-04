@@ -119,6 +119,8 @@
     _ApplyAiPanelUi() {
         if (this.aiAssistOpen)
             this._CloseMacroGroupsForRightPanel()
+        ; 宏行模板监听窗口状态，切换侧栏时同步居中，无需重建虚拟列表。
+        this.ui.Update("Window", "Tag", this.aiAssistOpen ? "" : "SidePanelClosed")
         this._ApplyAiPanelGlyph()
         opening := this.aiAssistOpen
         ; 先开启动画，重活延后，避免首次展开卡顿

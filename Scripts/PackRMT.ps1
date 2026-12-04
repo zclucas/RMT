@@ -419,7 +419,7 @@ function New-Release {
         Write-Log "编译 Plugins\RMT\RMT.dll ..." "Gray"
         & powershell -NoProfile -ExecutionPolicy Bypass -File $rmtBuild -NoPause
         if ($LASTEXITCODE -ne 0) {
-            throw "RMT.dll 编译失败，请检查 $env:TEMP\RMT-dll-build.log"
+            throw "RMT.dll 编译失败，请检查 $ProjectRoot\Cache\Build\RMT-dll-build.log"
         }
     }
 

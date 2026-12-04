@@ -7,7 +7,9 @@ $ErrorActionPreference = "Stop"
 $RmtDir = $PSScriptRoot
 $OutDll = Join-Path $RmtDir "RMT.dll"
 $OutHelper = Join-Path $RmtDir "RMT.ExcelHelper.exe"
-$ErrLog = Join-Path $env:TEMP "RMT-dll-build.log"
+$BuildDir = Join-Path $RmtDir '..\..\Cache\Build'
+[void][IO.Directory]::CreateDirectory($BuildDir)
+$ErrLog = Join-Path $BuildDir "RMT-dll-build.log"
 
 function Find-Csc {
     $candidates = New-Object System.Collections.Generic.List[string]

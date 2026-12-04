@@ -21,7 +21,7 @@ ResolveMacroOrderPath(tableID, foldSeg, macroRef) {
     if (!InStr(macroRef, "."))
         return foldSeg "." macroRef
     parts := StrSplit(macroRef, ".")
-    return (parts.Length == 3 && parts[1] == tableID) ? macroRef : ""
+    return (parts.Length == 3 && (parts[1] == tableID || tableID == "Normal")) ? macroRef : ""
 }
 
 ; ---------- 文件级 ----------

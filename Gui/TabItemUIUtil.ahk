@@ -194,11 +194,12 @@ OnItemEditTriggerStr(tableItem, index, *) {
 ;自定义编辑触发按键（触发键按钮右键）
 ;现提供菜单：语音触发设置 / 自定义触发串
 OnItemCustomEditTriggerStr(tableItem, index, *) {
-    isNormal := CheckIsNormalTable(tableItem.Index)
+    isNormal := GetMacroTriggerSymbol(tableItem, tableItem.Items[index]) == "Normal"
     MyMainWin.ReadTabValues(tableItem)
 
     m := Menu()
-    m.Add(GetLang("语音触发"), (*) => OnItemVoiceTriggerSetting(tableItem, index))
+    if (!IsLegacyTriggerSymbol(tableItem.Symbol))
+        m.Add(GetLang("语音触发"), (*) => OnItemVoiceTriggerSetting(tableItem, index))
     if (isNormal)
         m.Add(GetLang("自定义触发串"), (*) => OnItemCustomEditTriggerStrInput(tableItem, index))
     handler := OnItemCustomEditTriggerStr.Bind(tableItem, index)
@@ -487,6 +488,38 @@ FoldSaveDebounceFlush() {
     FoldSavePending := Map()
 }
 
+OnFoldTriggerSourceChange(tableItem, foldIndex, *) {
+    index := Integer(MyMainWin.ui.Query("FoldSource_" tableItem.Index "_" foldIndex ">SelectedIndex")) + 1
+    if (index < 1 || index > FoldTriggerSources().Length)
+        return
+    MyMainWin.ReadTabValues(tableItem)
+    if (SetFoldTriggerSource(tableItem.Folds[foldIndex], FoldTriggerSources()[index])) {
+        MyMainWin.RenderTab(tableItem)
+        HotReloadPublish(tableItem.Index, 0)
+    }
+}
+
+OnFoldTriggerEdit(tableItem, foldIndex, *) {
+    if (!tableItem.Folds.Has(foldIndex))
+        return
+    fold := tableItem.Folds[foldIndex]
+    switch source := GetFoldTriggerSource(fold) {
+        case "Keyboard", "Joy": OnFlodTKEditClick(tableItem, foldIndex, source == "Joy" ? "joy" : "keyboard")
+        case "Mouse", "Touch": OnFoldEditGesture(tableItem, foldIndex, source)
+        case "Voice": MyVoiceGui.ShowGui(tableItem, foldIndex, false, true)
+        case "String":
+            MyMainWin.ReadTabValues(tableItem)
+            SureAction(value) {
+                fold.StringTK := value
+                MyMainWin.RenderTab(tableItem)
+                HotReloadPublish(tableItem.Index, 0)
+            }
+            MyTriggerStrGui.SaveBtnAction := OnSaveSetting
+            MyTriggerStrGui.SureBtnAction := SureAction
+            MyTriggerStrGui.ShowGui(fold.StringTK, 0, false)
+    }
+}
+
 OnFlodTKEditClick(tableItem, foldIndex, mode := "", *) {
     mode := mode == "joy" || mode == "keyboard" ? mode : ""
     fold := tableItem.Folds[foldIndex]
@@ -740,7 +773,7 @@ NetworkShowHelpDialog(macroID := "") {
     ui.xaml := StrReplace(ui.xaml, 'CornerRadius="{DynamicResource WindowRadius}"', 'CornerRadius="{DynamicResource PanelRadius}"')
     ui.xaml := StrReplace(ui.xaml, '%resources%', '<CornerRadius x:Key="PanelRadius">8</CornerRadius>')
 
-    resultObj := { Button: "" }
+    resultObj := { Button: "", Instance: ui, Options: 0 }
     closeDlg := (btnText) => RmtDialog._OnPick(ui, resultObj, btnText, owner)
     ui.OnEvent("Window", "Closing", (state, ctrl, event) => RmtDialog._OnClosing(resultObj, owner))
     ui.OnEvent("Window", "LoadedHwnd", (state, ctrl, event) => (RmtDialog._OnLoad(ui, owner), NetworkApplyHelpUrlFontSize(ui)))

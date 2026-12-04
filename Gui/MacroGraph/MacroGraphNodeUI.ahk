@@ -214,7 +214,7 @@ class MacroGraphNodeUIMixin {
             textVal := d.HasOwnProp("text") ? GetLangStr(d.text, 1) : GetLang("将要输出的文本")
             varName := (d.HasOwnProp("variableName") && d.variableName != "") ? d.variableName : "Data"
             varList := GetGuiVarArr()
-            this._AddComboRow(body, "OutTypeRow_" id, GetLang("输出操作"), "OutTypeCmb_" id, outputTypeNames, this._OutputTypeIndex(outputTypeKey), true)
+            this._AddComboRow(body, "OutTypeRow_" id, GetLang("输出方式"), "OutTypeCmb_" id, outputTypeNames, this._OutputTypeIndex(outputTypeKey), true)
             this._AddEditableComboRow(body, "OutVarRow_" id, GetLang("保存变量"), "OutVar_" id, varList, varName, isCharVar)
             ; 节点宽 200、Padding/Margin 0 → 与单行控件同宽
             this._AddMultilineFieldBlock(body, "OutTextBlock_" id, GetLang("输出内容"), "OutText_" id, textVal, true, "188")

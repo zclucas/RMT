@@ -107,8 +107,8 @@ class SubMacroGui {
         CmdEditorForm.Label(body, "宏序号").Grid_Row(1).Grid_Column(3).VerticalAlignment("Center")
         body.Add("ComboBox").Grid_Row(1).Grid_Column(4).Name("DropDownIndexCombo").Height(26).MinHeight(26).VerticalAlignment("Center")
 
-        ; 行2：操作类型 + 调用次数（仅调用时显示在操作类型后）
-        CmdEditorForm.Label(body, "操作类型").Grid_Row(2).Grid_Column(0).ToolTip(GetLang("调用会等待目标宏结束，触发会让两个宏同时运行。")).VerticalAlignment("Center")
+        ; 行2：操作方式 + 调用次数（仅调用时显示在操作方式后）
+        CmdEditorForm.Label(body, "操作方式").Grid_Row(2).Grid_Column(0).ToolTip(GetLang("调用会等待目标宏结束，触发会让两个宏同时运行。")).VerticalAlignment("Center")
         body.Add("ComboBox").Grid_Row(2).Grid_Column(1).Name("CallTypeCombo").Height(26).MinHeight(26).VerticalAlignment("Center")
         insertRow := body.Add("Grid").Name("InsertRow").Grid_Row(2).Grid_Column(3).Grid_ColumnSpan(2).Visibility("Collapsed")
         insertRow.Cols(CmdEditorForm.LabelWidth(), "*")
@@ -184,6 +184,10 @@ class SubMacroGui {
         return this._callKeys.Has(index) ? this._callKeys[index] : ""
     }
 
+    static CanonicalMacroType(macroType) {
+        return IsLegacyTriggerSymbol(MacroTypeSymbol(macroType)) ? "触发宏" : macroType
+    }
+
     static MacroTypes() {
         types := ["当前宏"]
         for def in MacroCategoryDefs() {
@@ -236,6 +240,7 @@ class SubMacroGui {
         this.SerialStr := cmdArr.Length >= 1 ? cmdArr[1] : AllocateCommandSerial("宏操作")
         this._ComboPush("RemarkCon", "Text", cmdArr.Length >= 2 ? cmdArr[2] : "")
         this.Data := GetMacroCMDData(this.SerialStr)
+        this.Data.MacroType := SubMacroGui.CanonicalMacroType(this.Data.MacroType)
         this._autoRemark := ReadCommandAutoRemark(this.Data, this._GenerateRemark.Bind(this))
         this.DLVariableArr := GetGuiVarArr("count")
 
@@ -330,7 +335,7 @@ class SubMacroGui {
     CheckIfValid(macroType, callKey, targetIndex, &target) {
         target := ""
         if (this._targetType != macroType || SubMacroGui.CallIndex(macroType, callKey) < 0) {
-            RmtDialog.Info(GetLang("请选择操作类型"))
+            RmtDialog.Info(GetLang("请选择操作方式"))
             return false
         }
         if (macroType != "当前宏") {

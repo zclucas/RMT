@@ -101,6 +101,7 @@ class VirtualListHost {
     RefreshRow(t, i) {
         tableItem := MySoftData.TableInfo[t]
         item := tableItem.Items[i]
+        symbol := GetMacroTriggerSymbol(tableItem, item)
         isImageConfig := CheckIsMenuMacroTable(t) || GetTableSymbol(t) == "UI"
         configImagePath := isImageConfig ? this._ConfigImagePath(t, item) : ""
         val := "R" t "_" i
@@ -112,15 +113,16 @@ class VirtualListHost {
             . US . this._Color(tableItem, i)
             . US . (i ".")
             . US . String(GetMacroEditKind(item.Macro))
-            . US . (GetTableSymbol(t) == "Network" ? "1" : "0")   ;§23 网络宏标志（说明按钮/触发类型隐藏）
+            . US . (symbol == "Network" ? "1" : "0")   ;§23 网络宏标志（说明按钮/触发类型隐藏）
             . US . (isImageConfig ? "1" : "0")                    ; 菜单宏/UI宏：图片配置按钮 + 隐藏触发类型
             . US . (configImagePath != "" ? "1" : "0")           ; 图片是否已配置且可读取
             . US . this._Esc(StrReplace(configImagePath, "\", "/"))
-            . US . (CheckIsTimingMacroTable(t) ? "1" : "0")      ; 定时宏：时钟/秒表配置按钮
+            . US . (symbol == "Timing" ? "1" : "0")      ; 定时宏：时钟/秒表配置按钮
             . US . (HasTimingConfig(item) ? "1" : "0")
-            . US . ((tableItem.Symbol == "Voice" || tableItem.Symbol == "Gesture") ? "1" : "0")
+            . US . ((symbol == "Voice" || symbol == "Gesture") ? "1" : "0")
             . this._GestureFields(tableItem, item)
             . this._MacroPreviewFields(item.Macro)
+            . US MacroTriggerSourceIndex(tableItem, item)
         this._ui.Update("FoldList_" t, "VL_ROW", val)
     }
 
@@ -174,6 +176,7 @@ class VirtualListHost {
                     continue
                 if (isSearch && !this._RowMatchesFilter(tableItem, i, t, ql, fold))
                     continue
+                symbol := GetMacroTriggerSymbol(tableItem, item)
                 configImagePath := isImageConfig ? this._ConfigImagePath(t, item) : ""
                 hitRows .= "R" t "_" i
                     . US . this._Esc(item.Remark)
@@ -184,15 +187,16 @@ class VirtualListHost {
                     . US . this._Color(tableItem, i)
                     . US . (i ".")
                     . US . String(GetMacroEditKind(item.Macro))
-                    . US . (GetTableSymbol(t) == "Network" ? "1" : "0")   ;§23 网络宏标志
+                    . US . (symbol == "Network" ? "1" : "0")   ;§23 网络宏标志
                     . US . (isImageConfig ? "1" : "0")                    ; 菜单宏/UI宏图片配置标志
                     . US . (configImagePath != "" ? "1" : "0")           ; 图片是否已配置且可读取
                     . US . this._Esc(StrReplace(configImagePath, "\", "/"))
-                    . US . (isTiming ? "1" : "0")                         ; 定时宏：时钟/秒表配置按钮
+                    . US . (symbol == "Timing" ? "1" : "0")                         ; 定时宏：时钟/秒表配置按钮
                     . US . (HasTimingConfig(item) ? "1" : "0")
-                    . US . ((isVoice || tableItem.Symbol == "Gesture") ? "1" : "0")  ; 单次事件触发
+                    . US . ((symbol == "Voice" || symbol == "Gesture") ? "1" : "0")  ; 单次事件触发
                     . this._GestureFields(tableItem, item)
                     . this._MacroPreviewFields(item.Macro)
+                    . US MacroTriggerSourceIndex(tableItem, item)
                     . RS
             }
             ; 搜索时空模块整块隐藏，避免结果里出现一串空分组。
@@ -208,6 +212,8 @@ class VirtualListHost {
                 . US . showTKRow
                 . US . this._Esc(FormatHotkeyDisplay(MySoftData.FormatJoyTriggerKey(fold.TK)))
                 . US . (isSubMacro ? "0" : "1")
+                . US . FoldTriggerSourceIndex(fold)
+                . US . this._Esc(FoldTriggerDisplay(fold))
                 . RS
             records .= hitRows
         }
@@ -234,17 +240,18 @@ class VirtualListHost {
 
     _TKStr(tableItem, i, t) {
         item := tableItem.Items[i]
-        isTiming := CheckIsTimingMacroTable(t)
-        if (GetTableSymbol(t) == "Voice") {
+        symbol := GetMacroTriggerSymbol(tableItem, item)
+        isTiming := symbol == "Timing"
+        if (symbol == "Voice") {
             ; 语音宏：触发键列显示唤醒词
             tkStr := item.VoiceKeywords
-            return tkStr == "" ? GetLang("编辑") : tkStr
+            return tkStr
         }
-        if (GetTableSymbol(t) == "Network") {
+        if (symbol == "Network") {
             ; §23 网络宏：触发键列显示「复制链接」，点击/右键=直接复制单次 URL
             return item.ID == "" ? GetLang("编辑") : GetLang("复制链接")
         }
-        if (tableItem.Symbol == "Gesture")
+        if (symbol == "Gesture")
             return GestureDisplay(item.TK)
         if (isTiming)
             return ""
@@ -255,7 +262,7 @@ class VirtualListHost {
     }
 
     _GestureFields(tableItem, item) {
-        if (tableItem.Symbol != "Gesture")
+        if (GetMacroTriggerSymbol(tableItem, item) != "Gesture")
             return US US US US US
         display := GestureCardDisplay(item.TK)
         return US display.MouseStart US display.MousePath US this._Esc(display.TouchText)
@@ -265,7 +272,7 @@ class VirtualListHost {
     _MacroPreviewFields(macroStr) {
         paths := GetMacroPreviewIconPaths(macroStr)
         fields := ""
-        loop 4
+        loop 5
             fields .= US this._Esc(paths.Length >= A_Index ? paths[A_Index] : "")
         return fields
     }
@@ -283,7 +290,7 @@ class VirtualListHost {
 
     _TKType(tableItem, i, t) {
         ; 手势没有按下/松开类型，虚拟卡片用 -1 选择双入口。
-        if (tableItem.Symbol == "Gesture")
+        if (GetMacroTriggerSymbol(tableItem, tableItem.Items[i]) == "Gesture")
             return "-1"
         item := tableItem.Items[i]
         isUI := GetTableSymbol(t) == "UI"
@@ -296,7 +303,7 @@ class VirtualListHost {
     }
 
     _IsLoopLocked(tableItem, item) {
-        return tableItem.Symbol == "Normal" && RuntimeChoice.Key("TriggerType", item.TriggerType) == "松止"
+        return GetMacroTriggerSymbol(tableItem, item) == "Normal" && RuntimeChoice.Key("TriggerType", item.TriggerType) == "松止"
     }
 
     _Color(tableItem, i) {
@@ -346,8 +353,10 @@ class VirtualListHost {
                 case "TKBtn": this._DeferDialog("TKBtn", this._EditTK.Bind(this, tableItem, idx, event))
                 case "TKBtnR":
                     ; §23 网络宏：右键触发键列 = 直接复制单次 URL；其余表保持自定义触发串
-                    if (GetTableSymbol(t) == "Network")
+                    if (GetMacroTriggerSymbol(tableItem, tableItem.Items[idx]) == "Network")
                         OnItemNetworkCopyUrl(tableItem, idx, "", event)
+                    else if (IsLegacyTriggerSymbol(tableItem.Symbol) && GetMacroTriggerSymbol(tableItem, tableItem.Items[idx]) != "Normal")
+                        this._DeferDialog("TriggerSourceEdit", this._EditTK.Bind(this, tableItem, idx, event))
                     else
                         OnItemCustomEditTriggerStr(tableItem, idx, event)
                 case "NetHelp":
@@ -373,6 +382,7 @@ class VirtualListHost {
                 ; 触发编辑器要弹窗，同上必须离开 VL_CLICK
                 case "FoldFrontBtn": this._DeferDialog("FoldFrontBtn", OnFoldFrontInfoEdit.Bind(tableItem, idx))
                 case "FoldFrontHelp": this._DeferDialog("FoldFrontHelp", OnFoldFrontHelp.Bind(tableItem, idx))
+                case "FoldTriggerEdit": this._DeferDialog("FoldTriggerEdit", OnFoldTriggerEdit.Bind(tableItem, idx))
                 case "FoldTKEdit": this._DeferDialog("FoldTKEdit", OnFlodTKEditClick.Bind(tableItem, idx))
                 case "FoldGestureMouse": OnFoldEditGesture(tableItem, idx, "Mouse")
                 case "FoldGestureTouch": OnFoldEditGesture(tableItem, idx, "Touch")
@@ -393,22 +403,26 @@ class VirtualListHost {
     ; 触发键按钮分发表类型（复刻旧 _BindItemRow）
     _EditTK(tableItem, i, event) {
         t := tableItem.Index
-        if (CheckIsStringMacroTable(t))
+        source := GetMacroTriggerSource(tableItem, tableItem.Items[i])
+        symbol := GetMacroTriggerSymbol(tableItem, tableItem.Items[i])
+        if (symbol == "String")
             OnItemEditTriggerStr(tableItem, i, event)
-        else if (CheckIsTimingMacroTable(t))
+        else if (symbol == "Timing")
             OnItemEditTiming(tableItem, i, event)
         else if (CheckIsMenuMacroTable(t))
             OnItemMenuMacroSettingClick(tableItem, i, event)
         else if (GetTableSymbol(t) == "UI")
             OnUIMacroSettingClick(tableItem, i, event)
-        else if (GetTableSymbol(t) == "Voice")
+        else if (symbol == "Voice")
             ; 虚拟列表事件来自 XAML IPC；延后到当前 VL_CLICK 返回后再创建 XAML 子窗，
             ; 避免在桥接事件回调中同步创建第二个引擎窗口导致宿主直接退出。
             this._DeferDialog("VoiceTrigger", OnItemVoiceTriggerSetting.Bind(tableItem, i))
-        else if (GetTableSymbol(t) == "Network")
+        else if (symbol == "Network")
             OnItemNetworkCopyUrl(tableItem, i, "", event)   ; §23 网络宏：触发键列点击 = 直接复制单次 URL
+        else if (symbol == "Gesture")
+            OnItemEditGesture(tableItem, i, source)
         else
-            OnItemEditTriggerKey(tableItem, i, event)
+            OnItemEditTriggerKey(tableItem, i, source == "Joy" ? "joy" : (source == "Keyboard" ? "keyboard" : ""))
     }
 
     _OnVLChange(t, state, ctrl, event) {
@@ -557,6 +571,15 @@ class VirtualListHost {
             if (!item)
                 return
             switch field {
+                case "Source":
+                    sourceIndex := Integer(value) + 1
+                    if (sourceIndex < 1 || sourceIndex > MacroTriggerSources().Length)
+                        return
+                    if (SetMacroTriggerSource(tableItem, item, MacroTriggerSources()[sourceIndex])) {
+                        this.RefreshRow(tableItem.Index, idx)
+                        HotReloadPublish(tableItem.Index, idx)
+                    }
+                    return
                 case "Remark": item.Remark := value
                 case "TKType":
                     if (this._IsLoopLocked(tableItem, item))
@@ -565,16 +588,25 @@ class VirtualListHost {
                 case "Loop": item.LoopCount := (value == GetLang("无限")) ? "-1" : value
                 case "Forbid": item.Forbid := (value == "1")
             }
-            if ((field == "TKType" || field == "Loop") && this._IsLoopLocked(tableItem, item) && item.LoopCount != "-1") {
+            if ((field == "TKType" || field == "Loop") && this._IsLoopLocked(tableItem, item))
                 item.LoopCount := "-1"
+            if (field == "TKType" || field == "Loop")
                 this.RefreshRow(tableItem.Index, idx)
-            }
         }
         else {
             fold := tableItem.Folds[idx]
             if (!fold)
                 return
             switch field {
+                case "FoldSource":
+                    sourceIndex := Integer(value) + 1
+                    if (sourceIndex < 1 || sourceIndex > FoldTriggerSources().Length)
+                        return
+                    if (SetFoldTriggerSource(fold, FoldTriggerSources()[sourceIndex])) {
+                        MyMainWin.RenderTab(tableItem)
+                        HotReloadPublish(tableItem.Index, 0)
+                    }
+                    return
                 case "FoldRemark": fold.Remark := value
                 case "FoldTKType": fold.TKType := Integer(value) + 1
                 case "FoldTK": fold.TK := value

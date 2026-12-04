@@ -345,6 +345,7 @@ class MainWin {
             ; 静态页标题不受旧配置中保存的历史名称影响。
             ; Reward 曾保存为「赞助」，此处固定显示新名称「支持我们」。
             switch tableItem.Symbol {
+                case "Normal": tabTitle := GetLang("触发宏")
                 case "Setting": tabTitle := GetLang("设置")
                 case "Reward": tabTitle := GetLang("支持我们")
                 default: tabTitle := GetLang(tableItem.Name)
@@ -895,10 +896,13 @@ class MainWin {
     }
 
     OnTabChanged(state, ctrl, event) {
-        v := this.ui.Query("TabControl>SelectedIndex")
-        if (v == "")
+        ; 页签索引随事件快照发送，不能在回调中再次同步 Query：
+        ; 展开模块/生成下拉项时事件可能打断尚未返回的查询。
+        if (!(state is Map) || !state.Has("TabControl") || !IsInteger(state["TabControl"]))
             return
-        sel := Integer(v) + 1
+        sel := Integer(state["TabControl"]) + 1
+        if (sel < 1 || !this.HasOwnProp("_tabOrder") || sel > this._tabOrder.Length)
+            return
         ; §10 页签位置 → TableInfo 下标（隐藏页签后位置与下标不再 1:1）
         idx := (this.HasOwnProp("_tabOrder") && IsObject(this._tabOrder) && sel >= 1 && sel <= this._tabOrder.Length)
             ? this._tabOrder[sel] : sel

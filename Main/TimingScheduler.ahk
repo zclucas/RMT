@@ -24,7 +24,7 @@ class TimingScheduler {
             return false
         if (t < 1 || t > MySoftData.TableInfo.Length)
             return false
-        return MySoftData.TableInfo[t].Symbol == "Timing"
+        return MySoftData.TableInfo[t].Symbol == "Normal"
     }
 
     OnConfigChanged(tableIndex, itemIndex) {
@@ -33,7 +33,7 @@ class TimingScheduler {
 
     _ResolveTableID() {
         if (this.tableID == "") {
-            t := GetTableBySymbol("Timing")
+            t := GetTableBySymbol("Normal")
             this.tableID := t ? t.ID : ""
         }
         return this.tableID
@@ -438,6 +438,7 @@ GetTimingDurationSeconds(Data) {
 TimingCheckItemIfValid(tableItem, index) {
     item := tableItem.Items[index]
     return item
+        && GetMacroTriggerSymbol(tableItem, item) == "Timing"
         && (item.Macro != "")
         && !item.Forbid
         && !GetItemFoldForbidState(tableItem, index)

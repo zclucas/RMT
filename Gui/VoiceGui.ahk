@@ -26,16 +26,19 @@ class VoiceGui {
     }
 
     ; ShowGui(tableItem, index)
-    ShowGui(tableItem, index, isUpdate := false) {
+    ShowGui(tableItem, index, isUpdate := false, isFold := false) {
         if (!CheckIsItemTable(GetTableIndexByID(tableItem.ID)))
             return
         this.tableItem := tableItem
         this.index := index
+        this.isFold := isFold
 
         curKeywords := ""
-        item := tableItem.Items[index]
-        if (item)
-            curKeywords := item.VoiceKeywords
+        item := isFold ? tableItem.Folds[index] : tableItem.Items[index]
+        if (!item)
+            return
+        this.targetID := item.ID
+        curKeywords := item.VoiceKeywords
 
         if (this.hasGui && IsObject(this.Gui)) {
             if (!this._CanReuseWindow()) {
@@ -447,11 +450,11 @@ class VoiceGui {
         global MyVoiceEngine, MyHotReloadBus
         tableItem := this.tableItem
         index := this.index
-        item := tableItem.Items[index]
+        item := this.isFold ? tableItem.GetFold(this.targetID) : tableItem.Items[index]
         if (!item)
             return
         item.VoiceKeywords := keywords
-        HotReloadPublish(GetTableIndexByID(tableItem.ID), index)
+        HotReloadPublish(GetTableIndexByID(tableItem.ID), this.isFold ? 0 : index)
     }
 
     OnSureClick(*) {

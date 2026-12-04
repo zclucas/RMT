@@ -198,6 +198,16 @@ LoadMainSetting() {
                 MainSoftData.TabVisibleMap[p[1]] := (p[2] == "1")
         }
     }
+    ; 旧分类页签合并后，只要原来有一个触发页可见，统一入口就保持可见。
+    if (InStr(rawTabVis, "String=") || InStr(rawTabVis, "Timing=")) {
+        visible := false
+        for seg in StrSplit(rawTabVis, "π") {
+            pair := StrSplit(seg, "=")
+            if (pair.Length == 2 && IsLegacyTriggerSymbol(pair[1]) && pair[2] == "1")
+                visible := true
+        }
+        MainSoftData.TabVisibleMap["Normal"] := visible
+    }
     MainSoftData.Lang := CfgRead(SettingFile, SettingSection, "Lang", "简中")
     MainSoftData.FontType := CfgRead(SettingFile, SettingSection, "FontType", "微软雅黑")
     MainSoftData.JoyType := CfgRead(SettingFile, SettingSection, "JoyType", "Xbox")

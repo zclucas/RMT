@@ -419,17 +419,22 @@ class GestureTriggers {
         for tableItem in MySoftData.TableInfo {
             if (tableItem.Symbol == "Menu" || tableItem.Symbol == "UI") {
                 for fold in tableItem.Folds {
-                    if (!fold.ForbidState)
-                        this.AddBindings(tableItem.ID, fold.GestureTK, "", fold.ID)
+                    if (!fold.ForbidState && (fold.TriggerSource == "" || fold.TriggerSource == "Mouse" || fold.TriggerSource == "Touch")) {
+                        config := fold.TriggerSource == "" ? fold.GestureTK : GestureBinding(fold.GestureTK, fold.TriggerSource)
+                        this.AddBindings(tableItem.ID, config, "", fold.ID)
+                    }
                 }
                 continue
             }
-            if (tableItem.Symbol != "Gesture")
+            if (!IsLegacyTriggerSymbol(tableItem.Symbol))
                 continue
             for index, item in tableItem.Items {
+                if (GetMacroTriggerSymbol(tableItem, item) != "Gesture")
+                    continue
                 if (item.Macro == "" || ParseBoolInt(item.Forbid) || GetItemFoldForbidState(tableItem, index))
                     continue
-                this.AddBindings(tableItem.ID, item.TK, item.ID, "")
+                config := item.TriggerBindings.Has("LegacyGesture") ? item.TK : GestureBinding(item.TK, GetMacroTriggerSource(tableItem, item))
+                this.AddBindings(tableItem.ID, config, item.ID, "")
             }
         }
         if (this.Touch.Count && !GestureTouchpad.Start())
@@ -590,7 +595,10 @@ class GestureTriggers {
             return false
         if (gesture.FoldID != "") {
             fold := GetFoldByID(gesture.TableID, gesture.FoldID)
-            return fold && !fold.ForbidState && fold.GestureTK == gesture.Config && CheckFrontWindowActive(fold.FrontInfo)
+            if (!fold || fold.ForbidState || (fold.TriggerSource != "" && fold.TriggerSource != gesture.Source))
+                return false
+            config := fold.TriggerSource == "" ? fold.GestureTK : GestureBinding(fold.GestureTK, fold.TriggerSource)
+            return config == gesture.Config && CheckFrontWindowActive(fold.FrontInfo)
         }
         resolved := ResolveMacroItem(gesture.TableID, gesture.ItemID)
         if (!resolved || resolved.Item.TK != gesture.Config || resolved.Item.Macro == "" || ParseBoolInt(resolved.Item.Forbid))

@@ -55,11 +55,11 @@ class NetworkServer {
 
     ; 是否存在可被网络触发的条目（非禁用且有 ID）——决定是否需要监听
     HasEnabledNetworkMacro() {
-        tableItem := GetTableBySymbol("Network")
+        tableItem := GetTableBySymbol("Normal")
         if (!tableItem)
             return false
         for i, item in tableItem.Items {
-            if (item.ID != "" && !ParseBoolInt(item.Forbid) && !GetItemFoldForbidState(tableItem, i))
+            if (GetMacroTriggerSymbol(tableItem, item) == "Network" && item.ID != "" && !ParseBoolInt(item.Forbid) && !GetItemFoldForbidState(tableItem, i))
                 return true
         }
         return false
@@ -346,11 +346,13 @@ class NetworkServer {
             return {code: NetworkCode.SUSPENDED, msg: "软件休眠中，网络触发被拒绝"}
         ; ④ 宏 ID 不存在（安全裁定：仅查网络表 Symbol="Network"，
         ;    其他表宏即使 ID 匹配也一律拒绝——网络表是对外触发的显式 opt-in 面）
-        tableItem := GetTableBySymbol("Network")
+        tableItem := GetTableBySymbol("Normal")
         if (!tableItem || req.macroID == "" || !tableItem.ItemMap.Has(req.macroID))
             return {code: NetworkCode.MACRO_NOT_FOUND, msg: "网络表中不存在宏 ID: " (req.macroID == "" ? "(空路径)" : req.macroID)}
         itemIndex := GetItemIndexInTable(tableItem, req.macroID)
         item := tableItem.Items[itemIndex]
+        if (GetMacroTriggerSymbol(tableItem, item) != "Network")
+            return {code: NetworkCode.MACRO_NOT_FOUND, msg: "宏未启用网络触发: " req.macroID}
         ; ⑤ 宏被禁用（条目禁用 / 所属模块禁用）
         if (!item || ParseBoolInt(item.Forbid) || GetItemFoldForbidState(tableItem, itemIndex))
             return {code: NetworkCode.MACRO_FORBIDDEN, msg: "宏已被禁用: " req.macroID}

@@ -107,7 +107,7 @@ class ProcessManageGui {
         this._ShowFor(row, [0])
 
         row := this._Pair(body)
-        pick := this._Choice(row, "选取方式", "PickMatch", ProcessManage.MatchPicks)
+        pick := this._Choice(row, "选取模式", "PickMatch", ProcessManage.MatchPicks)
         pick.Name("ProcessPickRow")
         this._Output(row, "ExistVar", "是否存在", true, GetLang("存在：1，不存在：0。"))
         this._ShowFor(row, [CurrentCommandChoiceIndex("进程信息", ProcessManage.Actions)])

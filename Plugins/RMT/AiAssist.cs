@@ -169,13 +169,7 @@ namespace RMT
             {
                 if (ex.Message != null && ex.Message.StartsWith("API 请求失败"))
                     throw;
-                if (ex is AggregateException)
-                {
-                    AggregateException ae = (AggregateException)ex;
-                    if (ae.InnerException != null)
-                        throw new Exception(ae.InnerException.Message, ae.InnerException);
-                }
-                throw new Exception(ex.Message, ex);
+                throw RequestFailure(ex);
             }
         }
 
@@ -405,7 +399,7 @@ namespace RMT
                             return;
                         _chatError = failure is OperationCanceledException
                             ? "模型请求超时，请检查网络或稍后重试。"
-                            : failure.Message ?? "请求失败";
+                            : ex.Message ?? "请求失败";
                         _chatState = 3;
                     }
                 }
@@ -476,29 +470,40 @@ namespace RMT
                         req.Content = new StringContent(jsonBody, Encoding.UTF8, "application/json");
                     }
 
-                    HttpResponseMessage resp = Client.SendAsync(req).ConfigureAwait(false).GetAwaiter().GetResult();
-                    string text = resp.Content.ReadAsStringAsync().ConfigureAwait(false).GetAwaiter().GetResult() ?? "";
-                    int code = (int)resp.StatusCode;
-                    if (code < 200 || code >= 300)
+                    using (HttpResponseMessage resp = Client.SendAsync(req).ConfigureAwait(false).GetAwaiter().GetResult())
                     {
-                        string snippet = ErrorSnippet(text);
-                        throw new Exception("API 请求失败 HTTP " + code + (snippet.Length > 0 ? "\n" + snippet : ""));
+                        string text = resp.Content.ReadAsStringAsync().ConfigureAwait(false).GetAwaiter().GetResult() ?? "";
+                        int code = (int)resp.StatusCode;
+                        if (code < 200 || code >= 300)
+                        {
+                            string snippet = ErrorSnippet(text);
+                            throw new Exception("API 请求失败 HTTP " + code + (snippet.Length > 0 ? "\n" + snippet : ""));
+                        }
+                        return text;
                     }
-                    return text;
                 }
             }
             catch (Exception ex)
             {
-                if (ex is AggregateException)
-                {
-                    AggregateException ae = (AggregateException)ex;
-                    if (ae.InnerException != null)
-                        throw new Exception(ae.InnerException.Message, ae.InnerException);
-                }
                 if (ex.Message != null && ex.Message.StartsWith("API 请求失败"))
                     throw;
-                throw new Exception(ex.Message, ex);
+                throw RequestFailure(ex);
             }
+        }
+
+        // COM 只显示最外层 Message；保留根因，否则 TLS/DNS/代理失败只剩“发送请求时出错”。
+        private static Exception RequestFailure(Exception error)
+        {
+            if (error is OperationCanceledException)
+                return new Exception("模型请求超时，请检查网络或稍后重试。", error);
+            var messages = new List<string>();
+            for (Exception current = error; current != null; current = current.InnerException)
+            {
+                string message = (current.Message ?? "").Trim();
+                if (message.Length > 0 && !messages.Contains(message))
+                    messages.Add(message);
+            }
+            return new Exception("网络请求失败：" + string.Join(" → ", messages.ToArray()), error);
         }
 
         public static string NormalizeBaseUrl(string url)

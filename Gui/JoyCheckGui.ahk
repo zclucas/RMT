@@ -1,7 +1,7 @@
 #Requires AutoHotkey v2.0
 
 ; =====================================================================
-; 手柄检测编辑器 —— 手柄图与手柄指令相同；底部为检测模式/检测类型/结果变量
+; 手柄检测编辑器 —— 手柄图与手柄指令相同；底部为检测方式/状态模式/结果变量
 ; 序列号指令：手柄检测N，数据与 KeyCheckData 同结构，存 JoyCheckFile.toml
 ; =====================================================================
 
@@ -60,13 +60,13 @@ class JoyCheckGui extends JoyGui {
 
         check := param.Add("StackPanel").Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center").MinHeight("26")
         if (!this.HasProp("SelectionData")) {
-            CmdEditorForm.Label(check, "检测模式").VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+            CmdEditorForm.Label(check, "检测方式").VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
             cc := check.Add("ComboBox").Name("CheckTypeCon").Width(140).Height(26).MinHeight(26).Margin("4,0,0,0")
                 .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
                 .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
             for t in GetLangArr(["同时按下", "有一个按下"])
                 cc.Add("ComboBoxItem").Content(t)
-            CmdEditorForm.Label(check, "检测类型").ToolTip(GetLang("物理状态看实际按键，逻辑状态看系统收到的输入。")).VerticalAlignment("Center").Margin("14,0,0,0").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+            CmdEditorForm.Label(check, "状态模式").ToolTip(GetLang("物理状态看实际按键，逻辑状态看系统收到的输入。")).VerticalAlignment("Center").Margin("14,0,0,0").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
             st := check.Add("ComboBox").Name("StateTypeCon").Width(120).Height(26).MinHeight(26).Margin("4,0,0,0")
                 .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
                 .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")

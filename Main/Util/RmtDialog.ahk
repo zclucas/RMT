@@ -452,7 +452,7 @@ class RmtDialog {
     }
 
     static _OnClosing(resultObj, owner, state := "", ctrl := "", event := "") {
-        if (resultObj.Button == "")
+        if (!resultObj.HasProp("Button") || resultObj.Button == "")
             resultObj.Button := "Closed"
         if (owner) {
             try WinSetEnabled(1, "ahk_id " owner)
@@ -461,7 +461,10 @@ class RmtDialog {
     }
 
     static _OnPick(ui, resultObj, btnText, owner, state := "", ctrl := "", event := "") {
-        if (IsObject(resultObj.Options))
+        ; 已关闭或已选按钮时，忽略排队中的重复点击，避免改写第一次选择。
+        if (resultObj.HasProp("Button") && resultObj.Button != "")
+            return
+        if (resultObj.HasProp("Options") && IsObject(resultObj.Options))
             try resultObj.Options.Checked := ui.Query("DialogSkip>IsChecked") = "True"
         resultObj.Button := btnText
         if (owner) {

@@ -139,7 +139,7 @@ GetMacroPreviewIconPaths(macroStr) {
     for command in SplitMacro(macroStr) {
         path := IsObject(MyMacroGui) ? MyMacroGui.GetCmdIconStr(command) : ""
         paths.Push(path != "" ? path : "-")
-        if (paths.Length >= 4)
+        if (paths.Length >= 5)
             break
     }
     return paths

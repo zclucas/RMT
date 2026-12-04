@@ -121,7 +121,7 @@ class BrowserGui {
         actions := body.Add("Grid")
         actions.Cols("*", 16, "*")
         category := this._Row(actions, "类别")
-        operation := this._Row(actions, "操作", "ActionTypeRow").Grid_Column(2)
+        operation := this._Row(actions, "类型", "ActionTypeRow").Grid_Column(2)
         groupNames := []
         for group in BrowserActions.Groups
             groupNames.Push(group.name)
@@ -155,7 +155,7 @@ class BrowserGui {
         this._Row(body, "元素说明", "ElementDescriptionRow", , , "Top").Add("TextBlock")
             .Name("ElementDescription").Grid_Column(1).TextWrapping("Wrap").Foreground("{DynamicResource TextSub}")
         clicks := body.Add("Grid").Name("ElementClickRow").Cols("*", 16, "*")
-        this._Choice(this._Row(clicks, "操作类型"), "ClickType", WindowControl.InteractionTypes).Grid_Column(1)
+        this._Choice(this._Row(clicks, "操作方式"), "ClickType", WindowControl.InteractionTypes).Grid_Column(1)
         hold := this._Row(clicks, "长按时间", "ClickHoldMsRow", , GetLang("毫秒，支持自定义数值或 {变量}。")).Grid_Column(2)
         CmdEditorForm.Combo(hold, "ClickHoldMs", true).Grid_Column(1)
         closeOptions := body.Add("Grid").Name("TabCloseModeRow").Cols("*", 16, "*")
@@ -223,7 +223,7 @@ class BrowserGui {
             }
         }
 
-        this._Choice(this._Row(body, "值类型", "ElementWriteKindRow"), "ElementWriteKind", ["文本", "状态", "值"]).Grid_Column(1)
+        this._Choice(this._Row(body, "写入对象", "ElementWriteKindRow"), "ElementWriteKind", ["文本", "状态", "值"]).Grid_Column(1)
             .Width("{Binding ActualWidth, ElementName=ActionGroup}").HorizontalAlignment("Left")
         writeText := this._Row(body, "写入文本", "ElementWriteTextRow", "ElementWriteTextLabel", , "Top").Add("Border").Grid_Column(1)
             .Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness(1).CornerRadius(3)
@@ -239,7 +239,7 @@ class BrowserGui {
             .Width("{Binding ActualWidth, ElementName=ActionGroup}").HorizontalAlignment("Left")
 
         waits := body.Add("Grid").Name("WaitTypeRow").Cols("*", 16, "*")
-        this._Choice(this._Row(waits, "等待类型"), "WaitType", BrowserGui.WaitTypes).Grid_Column(1)
+        this._Choice(this._Row(waits, "等待模式"), "WaitType", BrowserGui.WaitTypes).Grid_Column(1)
         this._Choice(this._Row(waits, "条件关系", "WaitLogicRow").Grid_Column(2), "WaitLogic", ["且", "或"]).Grid_Column(1)
         CmdEditorForm.ConditionPanel(body, "WaitConditionPanel", "WaitConditionScroll", "WaitConditions", "BtnAddWaitCondition")
         this._Choice(this._Row(body, "等待状态", "ConditionRow"), "Condition", BrowserGui.Conditions).Grid_Column(1)
@@ -298,7 +298,7 @@ class BrowserGui {
         ; 按键修饰键/鼠标按键行
         toolOptions := body.Add("Grid").Name("ToolBehaviorRow").Cols("*", 16, "*")
         this._Choice(this._Row(toolOptions, "行为"), "ToolBehavior", ["读取", "读取所有", "设置", "设置所有", "清空"]).Grid_Column(1)
-        this._Choice(this._Row(toolOptions, "存储类型", "StorageTypeRow", , GetLang("Local按网站长期保存并在同源标签页共享；Session仅在当前标签页会话中保存，刷新保留，关闭标签页后清除。")).Grid_Column(2), "StorageType", BrowserGui.StorageTypes).Grid_Column(1)
+        this._Choice(this._Row(toolOptions, "存储区域", "StorageTypeRow", , GetLang("Local按网站长期保存并在同源标签页共享；Session仅在当前标签页会话中保存，刷新保留，关闭标签页后清除。")).Grid_Column(2), "StorageType", BrowserGui.StorageTypes).Grid_Column(1)
 
         CmdEditorForm.Combo(this._Row(body, "字段", "AttrNameRow", "AttrNameLabel"), "AttrName", true).Grid_Column(1)
             .Width("{Binding ActualWidth, ElementName=ActionGroup}").HorizontalAlignment("Left")

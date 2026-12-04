@@ -3,6 +3,8 @@
 本目录 C# 源码（`Http.cs` / `Device.cs` / `AiAssist.cs` …）由项目内 `csc.exe` 自编译为 `RMT.dll`，
 **无需**再开 Visual Studio 类库工程手动替换 DLL（与 AHK-XAML 的 BridgeUtil 同类做法）。
 
+AI 请求直接在 `RMT.dll` 内通过 HttpClient 执行，无需独立网络进程。
+
 #### 一键编译
 
 ```powershell

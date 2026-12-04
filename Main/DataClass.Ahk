@@ -7,6 +7,8 @@
 class MacroItem {
     __New() {
         this.ID := ""           ;条目唯一 ID（复用 AllocateCommandSerial("Item") 机制，全局唯一）
+        this.TriggerSource := "" ;触发来源；空值由旧页签推断
+        this.TriggerBindings := Map() ;各来源分别保留触发串
         this.TK := ""           ;触发键
         this.Macro := ""        ;宏内容
         this.PreMacro := ""     ;执行前钩子（宏串，空=不启用）
@@ -64,6 +66,10 @@ class MacroFold {
         this.TKType := 4            ;触发类型
         this.TK := ""               ;触发按键，菜单栏功能
         this.GestureTK := ""        ;打开菜单轮盘或界面浮窗的手势
+        this.TriggerSource := ""    ;空值兼容旧版同时配置按键与手势
+        this.TriggerBindings := Map()
+        this.StringTK := ""
+        this.VoiceKeywords := ""
         this.HoldTime := 500        ;时间参数（长按=长按时间，双击=双击间隔）
         this.UnorderedTrigger := false  ;顺序触发
         ; 界面宏浮窗位置（仅 UI 表使用并落盘）
@@ -93,6 +99,7 @@ class TableItem {
         this.Folds := []        ;MacroFold 对象数组
         this.FoldMap := Map()   ;FoldID -> MacroFold 快速索引
         this.LegacyGroups := Map() ;兼容旧版逐页分组，加载时迁移到配置级分组
+        this.LegacyTableIDs := [] ;合并前的表身份，保留旧宏引用
         this.PathCounters := Map()  ;父路径 → 已分配的最大序号，删除后保留
 
         ; ===== UI 运行时状态 =====
@@ -1335,7 +1342,7 @@ class FileIOData {
 class SubMacroData {
     __New() {
         this.SerialStr := ""
-        this.MacroType := "按键宏"
+        this.MacroType := "触发宏"
         this.CallType := "触发"
         this.InsertCount := 1
         this.Index := 1

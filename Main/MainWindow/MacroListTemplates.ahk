@@ -13,6 +13,7 @@
             . '<DataTrigger Binding="{Binding ImageConfigVis}" Value="Visible"><Setter Property="Margin" Value="45,0,-45,0"/></DataTrigger>'
             . '<DataTrigger Binding="{Binding TKBtnEnabled}" Value="False"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>'
             . '</Style.Triggers></Style></DockPanel.Style>'
+            . this._BuildTriggerSourceCombo(true)
             . '<ContentControl><ContentControl.Style><Style TargetType="ContentControl">'
             . '<Style.Triggers><DataTrigger Binding="{Binding TKType}" Value="-1"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>'
             . '</Style></ContentControl.Style>'
@@ -36,12 +37,7 @@
                 . '<ComboBox Grid.Column="1" Tag="Loop" IsEditable="True" Margin="0,0,4,0" ToolTip="' GetLang("循环次数") '">'
                 . '<ComboBox.Style><Style TargetType="ComboBox" BasedOn="{StaticResource RmtItemCombo}">'
                 . '<Setter Property="Text" Value="{Binding LoopText}"/><Setter Property="IsEnabled" Value="{Binding LoopEnabled}"/>'
-                . '<Style.Triggers><MultiDataTrigger><MultiDataTrigger.Conditions>'
-                . '<Condition Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="Normal"/>'
-                . '<Condition Binding="{Binding TKType}" Value="2"/>'
-                . '</MultiDataTrigger.Conditions><Setter Property="IsEnabled" Value="False"/><Setter Property="Opacity" Value="0.55"/>'
-                . '<Setter Property="Text" Value="' GetLang("无限") '"/>'
-                . '</MultiDataTrigger></Style.Triggers></Style></ComboBox.Style>'
+                . '</Style></ComboBox.Style>'
                 . '<ComboBoxItem Content="' GetLang("无限") '"/>'
                 . '</ComboBox>'
                 . '<Button Grid.Column="2" Tag="Setting" Style="{StaticResource RmtItemPrimaryBtn}" Margin="0" Content="&#xE713;" ToolTip="' GetLang("设置") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14"/>')
@@ -62,12 +58,8 @@
             . this._BuildFoldHeaderRowXaml(0, 0, "", true)
             . '<Grid Margin="0,4,0,0"><Grid.Style><Style TargetType="Grid"><Setter Property="Visibility" Value="{Binding ShowTKRowVisibility}"/><Style.Triggers><DataTrigger Binding="{Binding Folded}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></Grid.Style>'
             . '<Grid.ColumnDefinitions>' this._BuildFoldLayoutColDefs() '</Grid.ColumnDefinitions>'
-            . '<StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">'
-            . this._TriggerEntries('<Button Tag="FoldTKEdit" Style="{StaticResource RmtItemFieldBtn}" Width="120" Margin="0,0,4,0" ToolTip="' GetLang("触发键") '">' this._BuildTKBtnInnerXaml("", true, "FoldTKStr") '</Button>', true, "FoldTKEdit")
-            . this._GestureEntries(true, , , true)
-            . '<ComboBox Tag="FoldTKType" SelectedIndex="{Binding FoldTKType}" IsEnabled="{Binding FoldTKTypeEnabled}" Style="{StaticResource RmtItemCombo}" Width="82" Margin="0" ToolTip="' GetLang("触发类型") '">'
-            . '<ComboBoxItem Content="' GetLang("按下") '"/><ComboBoxItem Content="' GetLang("松开") '"/><ComboBoxItem Content="' GetLang("松止") '"/><ComboBoxItem Content="' GetLang("开关") '"/><ComboBoxItem Content="' GetLang("长按") '"/><ComboBoxItem Content="' GetLang("双击") '"/>'
-            . '</ComboBox>' this._BuildFoldPosBtnXaml(0, 0, true) '</StackPanel></Grid>'
+            . '<StackPanel Grid.ColumnSpan="6" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">'
+            . this._BuildFoldTriggerEditor(true) '</StackPanel></Grid>'
             . '</StackPanel></Border></DataTemplate>'
         return row . fold . this._BuildAddFoldTemplate()
     }

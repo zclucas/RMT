@@ -660,6 +660,19 @@ public partial class AhkWpfEngine
 
     private void DumpStateWithArgs(string cName, string eName, object e)
     {
+        if (eName == "SelectionChanged")
+        {
+            var tab = FindControlByPath(cName) as TabControl;
+            if (tab != null)
+            {
+                var selection = e as SelectionChangedEventArgs;
+                // Child ComboBox/ListBox changes bubble through the tab. They do not select a tab.
+                if (selection == null || !object.ReferenceEquals(selection.OriginalSource, tab))
+                    return;
+                DumpState(cName, eName);
+                return;
+            }
+        }
         if (e is System.Windows.Input.KeyEventArgs)
         {
             var ke = (System.Windows.Input.KeyEventArgs)e;
@@ -1143,6 +1156,10 @@ public partial class AhkWpfEngine
             // Full mode (default): send all tracked controls' values.
             // Backwards compatible — callbacks can read any tracked control from state map.
             sb.Append(CollectState());
+            // A tab callback always receives its index, including when the tab is not tracked.
+            // Keep the full tracked snapshot for other callbacks using the default event mode.
+            if (ctrl is TabControl && eName == "SelectionChanged" && !tracked.Contains(cName))
+                sb.Append(cName + "=" + BridgeUtil.LengthPrefix(((TabControl)ctrl).SelectedIndex.ToString()) + "\n");
         }
         SendToAhkAsync(sb.ToString());
     }

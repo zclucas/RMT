@@ -31,7 +31,7 @@
             . this._BuildRowSelIconXaml(t == 0, t, i, rowSel)
             . '<Grid VerticalAlignment="Center" HorizontalAlignment="Left" Margin="12,0,2,0">' this._BuildDragHandleXaml() '</Grid>'
             . '</Grid>'
-            . '<Grid Grid.Column="1" MinHeight="' this._CtrlH() '">'
+            . '<Grid Grid.Column="1" Uid="RmtMacroRowLayout" MinHeight="' this._CtrlH() '">'
     }
 
     _ItemCardClose() {
@@ -128,7 +128,7 @@
 
     _TriggerEntries(field, virtual, id, text := "") {
         field := RegExReplace(field, '<TextBlock Text="&#xE92E;"[^>]*/>', "")
-        visibility := virtual ? "{Binding TKGlyphVis}" : (text == "" ? "Visible" : "Collapsed")
+        visibility := virtual ? (id == "TKBtn" ? "{Binding LegacyEntriesVis}" : "{Binding TKGlyphVis}") : (text == "" ? "Visible" : "Collapsed")
         result := '<Grid Width="124">' field '<StackPanel ' (virtual ? '' : 'Name="' id '_Entries" ') 'Orientation="Horizontal" Visibility="' visibility '">'
         for entry in [["Keyboard", "&#xE92E;", "按键触发键"], ["Joy", "&#xE7FC;", "手柄触发键"]] {
             attr := virtual ? 'Tag="' id entry[1] '"' : 'Name="' id '_' entry[1] '"'
@@ -155,7 +155,7 @@
                 continue
             }
             tooltip := virtual ? "{Binding TKStr}" : this._XmlEsc(GestureDisplay(value))
-            visibility := virtual ? "{Binding Gesture." source "Vis}" : display.%source "Vis"%
+            visibility := virtual ? "{Binding " source "EntryVis}" : display.%source "Vis"%
             iconVis := virtual ? "{Binding Gesture." source "IconVis}" : this._GestureIconVis(display, source)
             iconName := virtual ? "" : ' Name="' id source 'Icon"'
             xaml .= ' Visibility="' visibility '" ToolTip="' tooltip '" HorizontalContentAlignment="Stretch"><Grid>'
@@ -247,7 +247,7 @@
 
     _BuildVirtualItemConfigBtnInnerXaml() {
         return '<Grid>'
-            . '<Grid Visibility="{Binding KeyInputVis}">' this._BuildTKBtnInnerXaml("", true) '</Grid>'
+            . '<Grid Visibility="{Binding KeyInputVis}"><TextBlock Text="{Binding SourceGlyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding TKGlyphVis}"/><TextBlock Text="{Binding TKStr}" VerticalAlignment="Center" TextAlignment="Center" TextTrimming="CharacterEllipsis" Visibility="{Binding TKTextVis}"/></Grid>'
             . '<Grid Visibility="{Binding ImageConfigVis}">' this._BuildImageConfigBtnInnerXaml(true) '</Grid>'
             . '<Grid Visibility="{Binding TimingConfigVis}">' this._BuildTimingConfigBtnInnerXaml(true) '</Grid>'
             . '</Grid>'
@@ -345,7 +345,7 @@
         isUI := GetTableSymbol(t) == "UI"
         isVoice := GetTableSymbol(t) == "Voice"
         isNetwork := GetTableSymbol(t) == "Network"
-        canEditTKType := isNormal || isTriggerStr
+        canEditTKType := GetMacroTriggerSymbol(tableItem, item) == "Normal" || GetTableSymbol(t) == "Replace"
 
         if (isVoice) {
             ; 语音宏：触发键列显示唤醒词
@@ -382,7 +382,7 @@
             . ((isNormal || GetTableSymbol(t) == "Replace") ? this._TriggerEntries(triggerField, false, "TKBtn_" t "_" i, tkStr) : triggerField)
             . '</DockPanel>'
             . (isNetwork ? '<Button Grid.Column="5" Name="NetHelp_' t '_' i '" Style="{StaticResource RmtItemFieldBtn}" Width="' this._CtrlH() '" HorizontalAlignment="Left" Margin="0,0,4,0" Content="&#xE946;" ToolTip="' GetLang("网络触发说明") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14"/>' : '')
-            . '<ComboBox Grid.Column="5" Name="TKType_' t '_' i '" Style="{StaticResource RmtItemCombo}" Margin="0" SelectedIndex="' tkTypeIdx '" IsEnabled="' (canEditTKType ? "True" : "False") '" Visibility="' ((isSubMacro || isNetwork || isMenu || isUI || isVoice || isTiming || tableItem.Symbol == "Gesture") ? "Collapsed" : "Visible") '" ToolTip="' GetLang("触发类型") '">'
+            . '<ComboBox Grid.Column="5" Name="TKType_' t '_' i '" Style="{StaticResource RmtItemCombo}" Margin="0" SelectedIndex="' tkTypeIdx '" IsEnabled="' (canEditTKType ? "True" : "False") '" Visibility="' ((GetMacroTriggerSymbol(tableItem, item) == "String" || isSubMacro || isNetwork || isMenu || isUI || isVoice || isTiming || tableItem.Symbol == "Gesture") ? "Collapsed" : "Visible") '" ToolTip="' GetLang("触发类型") '">'
             . '<ComboBoxItem Content="' GetLang("按下") '"/><ComboBoxItem Content="' GetLang("松开") '"/><ComboBoxItem Content="' GetLang("松止") '"/><ComboBoxItem Content="' GetLang("开关") '"/><ComboBoxItem Content="' GetLang("长按") '"/><ComboBoxItem Content="' GetLang("双击") '"/>'
             . '</ComboBox>'
             . this._BuildItemEditGroupWrap(false, t
@@ -405,7 +405,7 @@
         empty := vlMode ? "{Binding EditPreview.EmptyVis}" : (SplitMacro(macroStr).Length ? "Collapsed" : "Visible")
         x := '<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" VerticalAlignment="Center">'
             . '<Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
-            . '<TextBlock Text="&#xE70F;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" MinWidth="18" TextAlignment="Center" Margin="0,0,6,0" VerticalAlignment="Center"/>'
+            . '<TextBlock Text="&#xE70F;" Visibility="' empty '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" MinWidth="18" TextAlignment="Center" Margin="0,0,6,0" VerticalAlignment="Center"/>'
             . '<Grid Grid.Column="1"><TextBlock Text="' this._XmlEsc(GetLang("编辑宏")) '" Visibility="' empty '" HorizontalAlignment="Center" VerticalAlignment="Center"/>'
         if (vlMode) {
             x .= '<ItemsControl ItemsSource="{Binding EditPreview.Icons}" Visibility="{Binding EditPreview.IconsVis}" HorizontalAlignment="Center">'
@@ -431,8 +431,8 @@
         tip := this._XmlEsc(GetLang("编辑宏"))
         col := ' Grid.Column="0"'
         if (vlMode)
-            return '<Button' col ' Tag="Edit" Style="{StaticResource RmtItemEditBtn}" ToolTip="' tip '">' this._BuildItemEditBtnInnerXaml("", true) '</Button>'
-        return '<Button' col ' Name="Edit_' t '_' i '" Style="{StaticResource RmtItemEditBtn}" ToolTip="' tip '">' this._BuildItemEditBtnInnerXaml(item.Macro) '</Button>'
+            return '<Button' col ' Tag="Edit" Width="Auto" HorizontalAlignment="Stretch" Style="{StaticResource RmtItemEditBtn}" ToolTip="' tip '">' this._BuildItemEditBtnInnerXaml("", true) '</Button>'
+        return '<Button' col ' Name="Edit_' t '_' i '" Width="Auto" HorizontalAlignment="Stretch" Style="{StaticResource RmtItemEditBtn}" ToolTip="' tip '">' this._BuildItemEditBtnInnerXaml(item.Macro) '</Button>'
     }
 
     ; 宏编辑器 / 循环次数 / 设置：共用列宽。宏页签挂到模块「前台」同列，右侧压缩时一起动。
@@ -451,7 +451,7 @@
         L := this._ItemLayoutWide()
         return '<Grid HorizontalAlignment="Left" VerticalAlignment="Stretch">'
             . '<Grid.ColumnDefinitions>'
-            . '<ColumnDefinition Width="' L["edit"] '"/>'
+            . '<ColumnDefinition Width="Auto" MinWidth="' L["edit"] '"/>'
             . '<ColumnDefinition Width="' L["loop"] '"/>'
             . '<ColumnDefinition Width="' L["setting"] '"/>'
             . '</Grid.ColumnDefinitions>'
@@ -470,7 +470,7 @@
         return '<Grid Grid.Column="0" Grid.ColumnSpan="13" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Margin="' this._SubMacroOverlayMargin() '" ClipToBounds="False">'
             . visStyle
             . '<Grid.ColumnDefinitions>' this._BuildFoldLayoutColDefs() '</Grid.ColumnDefinitions>'
-            . '<Grid Grid.Column="2" HorizontalAlignment="Left" VerticalAlignment="Stretch" Margin="' this._SubMacroFrontOffset() ',0,0,0">'
+            . '<Grid Grid.ColumnSpan="6" HorizontalAlignment="Center" VerticalAlignment="Stretch" Margin="' this._SubMacroCenteredMargin() ',0,0,0">'
             . body
             . '</Grid></Grid>'
     }
@@ -499,6 +499,15 @@
         remarkGroupW := this._CtrlH() + 6 + this._foldFieldW
         frontLeft := 8 + remarkGroupW + 8 + this._foldFrontShift
         return editLeft - this._subMacroEditShift - frontLeft
+    }
+
+    ; 覆盖层使用整行宽度，按原前台列位置偏移，避免组内后两列被前台列裁切。
+    _SubMacroCenteredMargin() {
+        L := this._ItemLayoutWide()
+        h := this._CtrlH()
+        frontGroupW := 20 + 6 + this._foldFrontW + 4 + h + 4 + h
+        editGroupW := L["edit"] + L["loop"] + L["setting"]
+        return 2 * this._SubMacroFrontOffset() + editGroupW - frontGroupW
     }
 
     _BuildItemForbidBtnXaml(t, i, forbidState, vlMode) {
@@ -597,12 +606,9 @@
             this._Bind("FoldBtn_" t "_" f, "Click", OnFoldBtnClick.Bind(tableItem, f))
             if (GetTableSymbol(t) == "UI")
                 this._Bind("FoldPosBtn_" t "_" f, "Click", this._DeferClick(OnFoldPosSetting.Bind(tableItem, f)))
-            this._Bind("FoldTKEdit_" t "_" f, "Click", this._DeferClick(OnFlodTKEditClick.Bind(tableItem, f)))
-            this._Bind("FoldTKEdit_" t "_" f "_Keyboard", "Click", this._DeferClick(OnTriggerEntry.Bind(tableItem, f, true, "keyboard")))
-            this._Bind("FoldTKEdit_" t "_" f "_Joy", "Click", this._DeferClick(OnTriggerEntry.Bind(tableItem, f, true, "joy")))
             if (tableItem.Symbol == "Menu" || tableItem.Symbol == "UI") {
-                for source in ["Mouse", "Touch"]
-                    this._Bind("FoldGesture_" t "_" f "_" source, "Click", OnFoldEditGesture.Bind(tableItem, f, source))
+                this._Bind("FoldTriggerEdit_" t "_" f, "Click", this._DeferClick(OnFoldTriggerEdit.Bind(tableItem, f)))
+                this._Bind("FoldSource_" t "_" f, "SelectionChanged", this._DeferClick(OnFoldTriggerSourceChange.Bind(tableItem, f)))
             }
             this._Bind("FoldAddMacro_" t "_" f, "Click", OnItemAddMacroBtnClick.Bind(tableItem, f))
             this._Bind("FoldPasteMacro_" t "_" f, "Click", OnItemPasteMacroBtnClick.Bind(tableItem, f))
@@ -740,4 +746,40 @@
         s := StrReplace(s, "`n", "&#10;")
         s := StrReplace(s, "`r", "&#10;")
         return s
+    }
+
+    _BuildTriggerSourceCombo(virtual, t := 0, i := 0, isFold := false) {
+        index := virtual ? (isFold ? "{Binding FoldSource}" : "{Binding Source}") : (isFold ? FoldTriggerSourceIndex(MySoftData.TableInfo[t].Folds[i]) : MacroTriggerSourceIndex(MySoftData.TableInfo[t], MySoftData.TableInfo[t].Items[i]))
+        attr := virtual ? (isFold ? 'Tag="FoldSource"' : 'Tag="Source" Visibility="{Binding SourceVis}"') : 'Name="' (isFold ? "FoldSource_" : "Source_") t '_' i '"'
+        xaml := '<ComboBox DockPanel.Dock="Left" ' attr ' SelectedIndex="' index '" Style="{StaticResource RmtItemCombo}" Width="130" Margin="0,0,4,0" ToolTip="' GetLang("触发来源") '">'
+        glyphs := ["E92E", "E7FC", "E8D2", "E962", "EFA5", "E720", "E787", "E774"]
+        for n, label in MacroTriggerLabels() {
+            if (isFold && n > FoldTriggerSources().Length)
+                break
+            text := this._XmlEsc(GetLang(label))
+            xaml .= '<ComboBoxItem Content="' text '" AutomationProperties.Name="' text '"><ComboBoxItem.ContentTemplate><DataTemplate><StackPanel Orientation="Horizontal" VerticalAlignment="Center">'
+                . '<TextBlock Text="&#x' glyphs[n] ';" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="17" Width="20" Margin="0,0,2,0" TextAlignment="Center" VerticalAlignment="Center"/>'
+                . '<TextBlock Text="{Binding}" VerticalAlignment="Center"/></StackPanel></DataTemplate></ComboBoxItem.ContentTemplate></ComboBoxItem>'
+        }
+        return xaml '</ComboBox>'
+    }
+
+    _BuildFoldTriggerEditor(virtual, t := 0, f := 0) {
+        fold := virtual ? "" : MySoftData.TableInfo[t].Folds[f]
+        text := virtual ? "{Binding FoldTriggerText}" : this._XmlEsc(FoldTriggerDisplay(fold))
+        glyphs := ["E92E", "E7FC", "E8D2", "E962", "EFA5", "E720"]
+        glyph := virtual ? "{Binding FoldTriggerGlyph}" : "&#x" glyphs[FoldTriggerSourceIndex(fold) + 1] ";"
+        attr := virtual ? 'Tag="FoldTriggerEdit"' : 'Name="FoldTriggerEdit_' t '_' f '"'
+        xaml := this._BuildTriggerSourceCombo(virtual, t, f, true)
+            . '<Button ' attr ' Style="{StaticResource RmtItemFieldBtn}" Width="124" Margin="0,0,4,0" ToolTip="' GetLang("编辑") '"><Grid>'
+            . '<Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
+            . '<TextBlock Text="' glyph '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18" Margin="2,0,4,0" VerticalAlignment="Center"/>'
+            . '<TextBlock Grid.Column="1" Text="' text '" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>'
+            . '</Grid></Button>'
+        visibility := virtual ? "{Binding FoldKeyVis}" : (FoldTriggerSourceIndex(fold) < 2 ? "Visible" : "Collapsed")
+        typeAttr := virtual ? 'Tag="FoldTKType" SelectedIndex="{Binding FoldTKType}" IsEnabled="{Binding FoldTKTypeEnabled}"' : 'Name="FoldTKType_' t '_' f '" SelectedIndex="' (fold.TKType - 1) '" IsEnabled="' (GetTableSymbol(t) == "UI" ? "False" : "True") '"'
+        xaml .= '<ComboBox ' typeAttr ' Visibility="' visibility '" Style="{StaticResource RmtItemCombo}" Width="82" Margin="0" ToolTip="' GetLang("触发类型") '">'
+        for label in ["按下", "松开", "松止", "开关", "长按", "双击"]
+            xaml .= '<ComboBoxItem Content="' GetLang(label) '"/>'
+        return xaml '</ComboBox>' this._BuildFoldPosBtnXaml(t, f, virtual)
     }
