@@ -29,7 +29,16 @@ class AiSettingGui {
         this._selectedProvider := ""
     }
 
+    static SyncCurrent() {
+        for _, inst in AiSettingGui.instances {
+            if (!inst.closed && IsObject(inst.ui))
+                inst._ApplyCurrent()
+        }
+    }
+
     static ShowGui() {
+        ; 与扩展页共用当前表单值，未失焦的输入也先提交。
+        MyMainWin._CommitAiSettingsForm()
         key := "main"
         if (AiSettingGui.instances.Has(key)) {
             oldInst := AiSettingGui.instances[key]
@@ -110,7 +119,7 @@ class AiSettingGui {
         ; 右缘留白根因：StackPanel+固定 fieldW 不拉伸；内容宽≈386，窗宽460→右侧空约 30px。
         ; 改为每行 Grid(Auto|*)，字段列 HorizontalAlignment=Stretch 吃满 body。
         body := main.Add("Grid").Grid_Row(1).Margin("16,14,17,14")
-        body.Rows("36", "36", "36", "36", "Auto", "36", "44", "*")
+        body.Rows("36", "36", "36", "36", "36", "44")
         labelW := CmdEditorForm.LabelWidth()
         gap := 2
 
@@ -142,11 +151,9 @@ class AiSettingGui {
         modelHost.Cols("*", "Auto")
         this._StyleCombo(modelHost.Add("ComboBox").Name("CmbAiModel").Grid_Column(0).Margin("0,0," gap ",0").HorizontalAlignment("Stretch").IsEditable("True"))
         this._StyleActionBtn(modelHost.Add("Button").Name("BtnRefreshModels").Grid_Column(1).Content(GetLang("刷新")))
-        body.Add("TextBlock").Name("AiProviderHint").Grid_Row(4).Margin("0,4,0,8")
-            .TextWrapping("Wrap").Foreground("{DynamicResource TextSub}").FontSize("11")
 
-        ; 行5：写入权限
-        row4 := body.Add("Grid").Grid_Row(5).VerticalAlignment("Center")
+        ; 行4：写入权限
+        row4 := body.Add("Grid").Grid_Row(4).VerticalAlignment("Center")
         row4.Cols(String(labelW), "*")
         CmdEditorForm.Label(row4, "写入权限").Name("AiAccessLabel").ToolTip(GetLang("只读：只能读取任意文件内容") "`n" GetLang("工作区：可以读取任意文件，写入仅限软件目录") "`n" GetLang("完全访问") "：" GetLang("读写不限路径，可执行命令和脚本。")).Grid_Column(0).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize("12")
         permHost := row4.Add("Grid").Grid_Column(1).Height(h).Margin(gap ",0,0,0").HorizontalAlignment("Stretch")
@@ -156,7 +163,7 @@ class AiSettingGui {
         for lab in AiAssist.AccessLabels
             cmbAccess.Add("ComboBoxItem").Content(GetLang(lab))
 
-        btnRow := body.Add("StackPanel").Grid_Row(6).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center")
+        btnRow := body.Add("StackPanel").Grid_Row(5).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center")
         btnRow.Add("Button").Name("BtnOk").Content(GetLang("确定")).Height(28).MinHeight(28).Padding("18,0")
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
@@ -204,14 +211,10 @@ class AiSettingGui {
             pIdx := AiAssist.ProviderIndex(MainSoftData.AiProvider) - 1
             this._selectedProvider := MainSoftData.AiProvider
             this.ui.Update("CmbAiProvider", "SelectedIndex", String(pIdx))
-            oldHunyuan := MainSoftData.AiProvider = "hunyuan"
-                && AiAssist.NormalizeBaseUrl(MainSoftData.AiApiBaseUrl) = "https://api.hunyuan.cloud.tencent.com/v1"
-            baseUrl := oldHunyuan ? AiAssist.ProviderByIndex(pIdx + 1)["url"] : MainSoftData.AiApiBaseUrl
-            this.ui.Update("TxtAiBaseUrl", "Text", baseUrl)
+            this.ui.Update("TxtAiBaseUrl", "Text", MainSoftData.AiApiBaseUrl)
             this._ApplyUrlEditable(this._IsUrlEditable(MainSoftData.AiProvider))
-            this.ui.Update("AiProviderHint", "Text", AiAssist.ProviderHint(MainSoftData.AiProvider))
-            this.ui.Update("TxtAiApiKey", "Password", oldHunyuan ? "" : MainSoftData.AiApiKey)
-            this._FillModelCombo(oldHunyuan ? [] : AiAssist.ModelListArr(), oldHunyuan ? "" : MainSoftData.AiModel)
+            this.ui.Update("TxtAiApiKey", "Password", MainSoftData.AiApiKey)
+            this._FillModelCombo(AiAssist.ModelListArr(), MainSoftData.AiModel)
             this.ui.Update("CmbAiAccess", "SelectedIndex", String(MainSoftData.AiAccessMode - 1))
         } catch as e {
             try RMTLogDiag("AI设置", "回填模型下拉失败: " e.Message)
@@ -231,9 +234,9 @@ class AiSettingGui {
     _IsUrlEditable(providerId) {
         for p in AiAssist.Providers {
             if (p["id"] = providerId)
-                return (p["id"] = "custom" || Trim(p["url"]) == "")
+                return p["id"] = "custom"
         }
-        return true
+        return false
     }
 
     _FillModelCombo(ids, selected := "") {
@@ -261,6 +264,8 @@ class AiSettingGui {
         pIdx := this.ui.Query("CmbAiProvider>SelectedIndex")
         prov := AiAssist.ProviderByIndex(IsNumber(pIdx) ? Integer(pIdx) + 1 : AiAssist.Providers.Length)
         providerId := prov["id"]
+        if (providerId != "custom")
+            baseUrl := prov["url"]
         accessMode := RuntimeChoice.Code("AiAccessMode", this.ui.Query("CmbAiAccess"))
         approvalMode := 3
         if (accessMode < 1 || accessMode > 3)
@@ -299,9 +304,8 @@ class AiSettingGui {
         ; 不把上一家的凭据与模型带到新平台；取消时不改已保存的配置。
         this.ui.Update("TxtAiApiKey", "Password", "")
         this._FillModelCombo([])
-        this.ui.Update("AiProviderHint", "Text", AiAssist.ProviderHint(prov["id"]))
         this._ApplyUrlEditable(this._IsUrlEditable(prov["id"]))
-        if (prov["id"] = "custom" || Trim(prov["url"]) == "")
+        if (prov["id"] = "custom")
             this.ui.Update("TxtAiBaseUrl", "Text", Trim(prov["url"]))
         else
             this.ui.Update("TxtAiBaseUrl", "Text", prov["url"])
@@ -380,6 +384,7 @@ class AiSettingGui {
         MainSoftData.AiAccessMode := accessMode
         MainSoftData.AiApprovalMode := approvalMode
         AiAssist.SaveToToml()
+        MyMainWin._RefreshAiSettingsUi()
         try MyMainWin._AiRefreshAccess()
         Toast.Success(GetLang("AI 设置已保存"))
         try this.ui.Update("Window", "Close", "")

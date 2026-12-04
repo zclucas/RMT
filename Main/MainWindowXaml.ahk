@@ -583,15 +583,6 @@ class MainWin {
             . '<sys:Double x:Key="AiChatFontSizeSmall">' XAMLHost.ChatSmallFontSize() '</sys:Double>'
         this._foldFieldW := 198
         this._foldFrontW := this._foldFieldW + 80
-        ; 备注右缘对齐「菜单宏」右分割线(3×80)；前台左缘对齐「定时宏」左分割线(5×80)
-        ; 间隙 160，扣掉备注右侧 Margin 8 → 前台左移 152；触发类型列 +5 → 157
-        ; 宏行工具列收窄 10、TK 列 +5，Del 右缘左移 5 → 工具栏右移量 155
-        ; 备注右缘到前台左缘：备注右侧 Margin 8 + 此前台左移 157
-        ; 前台组右侧加了问号钮（24），整组左移 24 以免挤到操作按钮
-        this._foldFrontShift := 133
-        this._itemToolbarShift := 200
-        ; 宏页签无触发键/触发类型：相对原「宏编辑器」列左移，并与模块前台保持固定间距
-        this._subMacroEditShift := 210
         resStr := tabStyle . tabItemStyle . tabSelBgRes . stateBtnStyle . defaultBtnStyle . primaryActionBtnStyle . sidebarBtnStyle . dangerBtnStyle . restartReadyBtnStyle . iconBtnStyle . foldRowStyles . this._BuildVListTemplates()
         ; 按需注入 AI 侧栏时作为解析上下文的资源副本（见 _EnsureAiPanel）。
         ; 剔除画刷/字号标量：这些键在 Window.Resources 里已被主题与字体设置覆盖，

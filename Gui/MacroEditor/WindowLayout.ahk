@@ -16,6 +16,14 @@
             . '<MultiTrigger><MultiTrigger.Conditions><Condition Property="IsEnabled" Value="True"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions><Setter TargetName="Bd" Property="Background" Value="{DynamicResource EditHoverBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/><Setter TargetName="BottomLine" Property="Fill" Value="{DynamicResource Accent}"/></MultiTrigger>'
             . '<MultiTrigger><MultiTrigger.Conditions><Condition Property="IsEnabled" Value="True"/><Condition Property="IsPressed" Value="True"/></MultiTrigger.Conditions><Setter TargetName="Bd" Property="Background" Value="{DynamicResource BtnPressBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/><Setter TargetName="BottomLine" Property="Fill" Value="{DynamicResource Accent}"/></MultiTrigger>'
             . MacroDebugToolbar.ActiveTrigger()
+            . '<MultiTrigger><MultiTrigger.Conditions><Condition Property="Tag" Value="MinimapActive"/><Condition Property="IsEnabled" Value="True"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions>'
+            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource ActionHoverBg}"/>'
+            . '<Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ActionHoverStroke}"/>'
+            . '<Setter TargetName="BottomLine" Property="Fill" Value="{DynamicResource ActionHoverStroke}"/></MultiTrigger>'
+            . '<MultiTrigger><MultiTrigger.Conditions><Condition Property="Tag" Value="MinimapActive"/><Condition Property="IsEnabled" Value="True"/><Condition Property="IsPressed" Value="True"/></MultiTrigger.Conditions>'
+            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource ActionPressBg}"/>'
+            . '<Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ActionHoverStroke}"/>'
+            . '<Setter TargetName="BottomLine" Property="Fill" Value="{DynamicResource ActionHoverStroke}"/></MultiTrigger>'
             . '<Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.35"/><Setter Property="Cursor" Value="Arrow"/></Trigger>'
             . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
         ; 录制选中后使用操作色，悬停与按下保留深色底，避免白色图标落在浅底上。
@@ -215,6 +223,8 @@
             try this.ui.Update(btn, "Tag", on ? "RecordActive" : "")
             try this.ui.Update("BtnRecordText", "Text", GetLang(on ? "录制中" : "录制"))
         }
+        if (btn == "BtnMinimap")
+            try this.ui.Update(btn, "Tag", on ? "MinimapActive" : "")
         if (on) {
             try this.ui.Update(btn, "Background", "{DynamicResource ActionBg}")
             try this.ui.Update(btn, "BorderBrush", "{DynamicResource ActionStroke}")

@@ -32,6 +32,8 @@ OnSaveSetting(*) {
     if (!CheckAllValueSettingValid(threadCount))
         return
     MainSoftData.MutiThreadNum := Integer(threadCount)
+    MyMainWin._CommitAiSettingsForm()
+    AiSettingGui.SyncCurrent()
 
     ; Epic5：虚拟化列表保存前兜底提交实体化行全字段（覆盖纯键盘后未失焦路径）。
     ; VL_COMMIT_ALL 回传经 SetTimer(-1) 异步写模型，Sleep(-1) 处理 pending timer 后再读，防丢

@@ -4,7 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 
-// Mirror the row's real left reserve, including drag handle and asymmetric padding.
+// Mirror the left reserve around the module binding axis, including padding and its offset.
 // Bindings keep the center stable while the sidebar, theme or DPI changes.
 internal static class MacroRowLayout
 {
@@ -45,6 +45,7 @@ internal static class MacroRowLayout
             fit.Bindings.Add(new Binding("Width") { Source = grid.ColumnDefinitions[0] });
             fit.Bindings.Add(new Binding("Width") { Source = grid.ColumnDefinitions[1] });
             fit.Bindings.Add(new Binding("Padding") { Source = border });
+            fit.Bindings.Add(new Binding("Tag") { Source = grid });
             BindingOperations.SetBinding(grid.ColumnDefinitions[2], ColumnDefinition.WidthProperty, fit);
         }
         if (BindingOperations.IsDataBound(reserve, ColumnDefinition.WidthProperty)) return;
@@ -53,6 +54,7 @@ internal static class MacroRowLayout
             binding.Bindings.Add(new Binding("Width") { Source = grid.ColumnDefinitions[i] });
         binding.Bindings.Add(new Binding("Width") { Source = outer.ColumnDefinitions[0] });
         binding.Bindings.Add(new Binding("Padding") { Source = border });
+        binding.Bindings.Add(new Binding("Tag") { Source = grid });
         BindingOperations.SetBinding(reserve, ColumnDefinition.WidthProperty, binding);
     }
 
@@ -62,16 +64,16 @@ internal static class MacroRowLayout
         internal RemarkConverter(double maximum) { _maximum = maximum; }
         public object Convert(object[] values, Type type, object parameter, CultureInfo culture)
         {
-            if (values.Length != 9) return new GridLength(_maximum);
+            if (values.Length != 10) return new GridLength(_maximum);
             foreach (object value in values)
                 if (value == DependencyProperty.UnsetValue || value == null) return new GridLength(_maximum);
             double available = (double)values[0], trigger = (double)values[1], editor = (double)values[2];
             if (available <= 0 || trigger <= 0 || editor <= 0) return new GridLength(_maximum);
             double middle = trigger + editor + ((GridLength)values[3]).Value + (double)values[4];
             var padding = (Thickness)values[8];
-            double reserve = (available - middle - 2 * ((GridLength)values[5]).Value - padding.Left + padding.Right) / 2;
+            double reserve = (available - middle - 2 * ((GridLength)values[5]).Value - padding.Left + padding.Right + System.Convert.ToDouble(values[9], CultureInfo.InvariantCulture)) / 2;
             double remark = reserve - ((GridLength)values[6]).Value - ((GridLength)values[7]).Value - 4;
-            return new GridLength(Math.Max(48, Math.Min(_maximum, remark)));
+            return new GridLength(Math.Max(32, Math.Min(_maximum, remark)));
         }
         public object[] ConvertBack(object value, Type[] types, object parameter, CultureInfo culture)
         {
@@ -83,7 +85,7 @@ internal static class MacroRowLayout
     {
         public object Convert(object[] values, Type type, object parameter, CultureInfo culture)
         {
-            if (values.Length != 5 || !(values[4] is Thickness)) return DependencyProperty.UnsetValue;
+            if (values.Length != 6 || !(values[4] is Thickness)) return DependencyProperty.UnsetValue;
             double width = 0;
             for (int i = 0; i < 4; i++)
             {
@@ -91,7 +93,7 @@ internal static class MacroRowLayout
                 width += ((GridLength)values[i]).Value;
             }
             var padding = (Thickness)values[4];
-            return new GridLength(Math.Max(0, width + padding.Left - padding.Right));
+            return new GridLength(Math.Max(0, width + padding.Left - padding.Right - System.Convert.ToDouble(values[5], CultureInfo.InvariantCulture)));
         }
         public object[] ConvertBack(object value, Type[] types, object parameter, CultureInfo culture)
         {

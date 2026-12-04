@@ -396,6 +396,8 @@
         } finally {
             this._setModLock := false
         }
+        if (modId == "aiAssist")
+            MainSoftData.AiModelList := ""
         if (modId == "translate")
             this._RefreshTranslateSettingsUi()
         if (modId == "audio") {
@@ -664,25 +666,82 @@
         OnOpenEditHotkeyGui(showCon, keyCon, onlyTrigger)
     }
 
-    ; AI：模型商 → 写 id，并同步 API URL 可编辑性（仅 azure / 自定义可编辑）
+    ; AI：模型商 → 同步固定 URL，仅自定义可编辑
     OnAiProviderChanged(state, ctrl, event) {
+        if (this.HasOwnProp("_aiSettingsApplying") && this._aiSettingsApplying)
+            return
         idx := this.ui.Query("AiProviderCon>SelectedIndex")
         if (!IsNumber(idx))
             return
         prov := AiAssist.ProviderByIndex(Integer(idx) + 1)
+        changed := MainSoftData.AiProvider != prov["id"]
         MainSoftData.AiProvider := prov["id"]
-        this.MarkSettingDirty(ctrl)
-        editable := (prov["id"] = "custom" || Trim(prov["url"]) == "")
+        editable := prov["id"] = "custom"
         try this.ui.Update("AiBaseUrlCon", "IsReadOnly", editable ? "False" : "True")
         try this.ui.Update("AiBaseUrlCon", "IsEnabled", editable ? "True" : "False")
-        try this.ui.Update("AiBaseUrlCon", "Text", Trim(prov["url"]))
+        ; 初始化或重复事件保留凭据，并校正预设 URL。
+        if (!changed) {
+            AiAssist.EnsureDefaults()
+            this.ui.Update("AiBaseUrlCon", "Text", MainSoftData.AiApiBaseUrl)
+            return
+        }
+        MainSoftData.AiApiBaseUrl := Trim(prov["url"])
+        MainSoftData.AiApiKey := ""
+        MainSoftData.AiModel := ""
+        MainSoftData.AiModelList := ""
+        this.ui.Update("AiBaseUrlCon", "Text", MainSoftData.AiApiBaseUrl)
+        this.ui.Update("AiApiKeyCon", "Password", "")
+        this.ui.Update("AiModelCon", "ClearItems", "")
+        this.ui.Update("AiModelCon", "Text", "")
+        for name in [ctrl, "AiBaseUrlCon", "AiApiKeyCon", "AiModelCon"]
+            this.MarkSettingDirty(name)
+    }
+
+    ; 弹窗保存后同步扩展页，避免旧控件值在下次保存时覆盖新配置。
+    _RefreshAiSettingsUi() {
+        if (!this.HasOwnProp("_builtTabs") || !this._builtTabs.Has(GetTableIndexByID("Setting")))
+            return
+        AiAssist.EnsureDefaults()
+        this._aiSettingsApplying := true
+        try {
+            this.ui.Update("AiProviderCon", "SelectedIndex", AiAssist.ProviderIndex() - 1)
+            this.ui.Update("AiBaseUrlCon", "Text", MainSoftData.AiApiBaseUrl)
+            this.ui.Update("AiApiKeyCon", "Password", MainSoftData.AiApiKey)
+            this.ui.Update("AiModelCon", "ClearItems", "")
+            for id in AiAssist.ModelListArr()
+                this.ui.Update("AiModelCon", "AddItem", id)
+            this.ui.Update("AiModelCon", "Text", MainSoftData.AiModel)
+            this.ui.Update("AiAccessCon", "SelectedIndex", MainSoftData.AiAccessMode - 1)
+        } finally {
+            this._aiSettingsApplying := false
+        }
+        this.OnAiProviderChanged("", "AiProviderCon", "")
+        this._RefreshAllSettingModules()
+    }
+
+    ; 保存、请求前提交当前表单，覆盖键盘编辑后尚未失焦的情况。
+    _CommitAiSettingsForm() {
+        if (!this.HasOwnProp("_builtTabs") || !this._builtTabs.Has(GetTableIndexByID("Setting")))
+            return
+        for pair in [["AiApiBaseUrl", "AiBaseUrlCon"], ["AiApiKey", "AiApiKeyCon"], ["AiModel", "AiModelCon"]] {
+            value := Trim(this.ui.Query(pair[2]))
+            if (pair[1] == "AiApiBaseUrl") {
+                AiAssist.EnsureDefaults()
+                value := MainSoftData.AiProvider == "custom" ? AiAssist.NormalizeBaseUrl(value) : MainSoftData.AiApiBaseUrl
+                this.ui.Update(pair[2], "Text", value)
+            }
+            if (MainSoftData.%pair[1]% == value)
+                continue
+            MainSoftData.%pair[1]% := value
+            this.MarkSettingDirty(pair[2])
+        }
     }
 
     ; AI：模型列表（可编辑下拉）→ AiModel + 合并 AiModelList
     OnAiModelChanged(state, ctrl, event) {
-        m := Trim(this.ui.Query("AiModelCon"))
-        if (m == "")
+        if (this.HasOwnProp("_aiSettingsApplying") && this._aiSettingsApplying)
             return
+        m := Trim(this.ui.Query("AiModelCon"))
         MainSoftData.AiModel := m
         this.MarkSettingDirty(ctrl)
         list := m
@@ -697,7 +756,7 @@
     ; AI：拉取模型列表（仅写内存，落盘由「应用并保存」统一处理）
     OnAiRefreshModels(state, ctrl, event) {
         baseUrl := Trim(this.ui.Query("AiBaseUrlCon"))
-        apiKey := Trim(this.ui.Query("AiApiKeyCon"))
+        apiKey := AiAssist.ResolveApiKey(baseUrl, this.ui.Query("AiApiKeyCon"))
         if (apiKey == "" || baseUrl == "") {
             Toast.Warning(GetLang("请先填写 API Key 与 API URL"))
             return
@@ -710,13 +769,18 @@
             MainSoftData.AiModelList := ""
             for id in ids
                 MainSoftData.AiModelList .= (MainSoftData.AiModelList == "" ? "" : ",") id
+            keep := Trim(this.ui.Query("AiModelCon"))
             try this.ui.Update("AiModelCon", "ClearItems", "")
             for id in ids
                 try this.ui.Update("AiModelCon", "AddItem", id)
-            keep := MainSoftData.AiModel
-            if (keep == "")
+            found := false
+            for id in ids
+                if (id == keep)
+                    found := true
+            if (!found)
                 keep := ids[1]
-            try this.ui.Update("AiModelCon", "Text", keep)
+            this.ui.Update("AiModelCon", "Text", keep)
+            this.OnAiModelChanged("", "AiModelCon", "")
             Toast.Success(GetLang("已刷新模型列表"))
         } catch as e {
             Toast.Error(e.Message)

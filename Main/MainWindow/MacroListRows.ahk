@@ -31,7 +31,7 @@
             . this._BuildRowSelIconXaml(t == 0, t, i, rowSel)
             . '<Grid VerticalAlignment="Center" HorizontalAlignment="Left" Margin="12,0,2,0">' this._BuildDragHandleXaml() '</Grid>'
             . '</Grid>'
-            . '<Grid Grid.Column="1" Uid="RmtMacroRowLayout" MinHeight="' this._CtrlH() '">'
+            . '<Grid Grid.Column="1" Uid="RmtMacroRowLayout" Tag="' this._FoldCenterOffset() '" MinHeight="' this._CtrlH() '">'
     }
 
     _ItemCardClose() {
@@ -470,7 +470,7 @@
         return '<Grid Grid.Column="0" Grid.ColumnSpan="13" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Margin="' this._SubMacroOverlayMargin() '" ClipToBounds="False">'
             . visStyle
             . '<Grid.ColumnDefinitions>' this._BuildFoldLayoutColDefs() '</Grid.ColumnDefinitions>'
-            . '<Grid Grid.ColumnSpan="6" HorizontalAlignment="Center" VerticalAlignment="Stretch" Margin="' this._SubMacroCenteredMargin() ',0,0,0">'
+            . '<Grid Grid.Column="1" Grid.ColumnSpan="3" HorizontalAlignment="Center" VerticalAlignment="Stretch">'
             . body
             . '</Grid></Grid>'
     }
@@ -488,26 +488,7 @@
     ; 宏行内容区相对模块头内边距的差：把覆盖层原点对齐到模块头
     _SubMacroOverlayMargin() {
         itemPad := 4, foldPad := 8
-        return (foldPad - itemPad - this._ItemDragColW()) ",0,0,0"
-    }
-
-    ; 宽布局下「宏编辑器」相对模块前台左缘的间距；压缩时沿用此值，相对位置不变
-    _SubMacroFrontOffset() {
-        L := this._ItemLayoutWide()
-        itemLeft := 4 + this._ItemDragColW()
-        editLeft := itemLeft + L["color"] + L["seq"] + L["remark"] + L["spacerTK"] + L["tk"] + L["type"] + L["spacerEdit"]
-        remarkGroupW := this._CtrlH() + 6 + this._foldFieldW
-        frontLeft := 8 + remarkGroupW + 8 + this._foldFrontShift
-        return editLeft - this._subMacroEditShift - frontLeft
-    }
-
-    ; 覆盖层使用整行宽度，按原前台列位置偏移，避免组内后两列被前台列裁切。
-    _SubMacroCenteredMargin() {
-        L := this._ItemLayoutWide()
-        h := this._CtrlH()
-        frontGroupW := 20 + 6 + this._foldFrontW + 4 + h + 4 + h
-        editGroupW := L["edit"] + L["loop"] + L["setting"]
-        return 2 * this._SubMacroFrontOffset() + editGroupW - frontGroupW
+        return (foldPad - itemPad - this._ItemDragColW()) ",0,2,0"
     }
 
     _BuildItemForbidBtnXaml(t, i, forbidState, vlMode) {

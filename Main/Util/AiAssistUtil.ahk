@@ -16,7 +16,6 @@ class AiAssist {
     ; 模型商：id / 显示名 / API URL（自定义 url 为空，需手填）
     static Providers := [
         Map("id", "openai", "name", "OpenAI", "url", "https://api.openai.com/v1"),
-        Map("id", "azure", "name", "Azure OpenAI", "url", ""),
         Map("id", "deepseek", "name", "DeepSeek", "url", "https://api.deepseek.com/v1"),
         Map("id", "dashscope", "name", "通义千问", "url", "https://dashscope.aliyuncs.com/compatible-mode/v1"),
         Map("id", "volcengine", "name", "火山方舟", "url", "https://ark.cn-beijing.volces.com/api/v3"),
@@ -62,6 +61,15 @@ class AiAssist {
         if (!MainSoftData.HasOwnProp("AiAccessMode"))
             MainSoftData.AiAccessMode := 2   ; 工作区（可读任意，写入仅软件目录）
         MainSoftData.AiApprovalMode := 3 ; 指令审批固定为完全访问。
+        ; 预设模型商始终使用其固定地址；资源专属地址（如 Azure）用自定义。
+        for p in AiAssist.Providers {
+            if (p["id"] != MainSoftData.AiProvider)
+                continue
+            if (p["id"] != "custom")
+                MainSoftData.AiApiBaseUrl := p["url"]
+            return
+        }
+        MainSoftData.AiProvider := "custom"
     }
 
     static LoadFromToml() {
@@ -78,11 +86,7 @@ class AiAssist {
             MainSoftData.AiAccessMode := 2
         if (Trim(MainSoftData.AiProvider) == "")
             MainSoftData.AiProvider := AiAssist.MatchProviderId(MainSoftData.AiApiBaseUrl)
-        ; 只更新预设的旧地址；用户填写的自定义网关保持原值。
-        oldUrl := AiAssist.NormalizeBaseUrl(MainSoftData.AiApiBaseUrl)
-        legacy := Map("minimax", "https://api.minimax.chat/v1", "together", "https://api.together.xyz/v1")
-        if (legacy.Has(MainSoftData.AiProvider) && oldUrl = legacy[MainSoftData.AiProvider])
-            MainSoftData.AiApiBaseUrl := AiAssist.ProviderByIndex(AiAssist.ProviderIndex())["url"]
+        AiAssist.EnsureDefaults()
     }
 
     static SaveToToml() {
@@ -154,21 +158,6 @@ class AiAssist {
             throw Error(GetLang("腾讯混元旧平台已下线，请重新选择腾讯云 TokenHub，并填写新平台的 API Key。"))
     }
 
-    static ProviderHint(providerId) {
-        hint := GetLang("API Key 必须由所选模型商签发；Cursor 的 Key 不能用于模型聊天。")
-        switch providerId {
-            case "azure":
-                hint .= "`n" GetLang("地址填写 https://资源名.openai.azure.com/openai/v1；模型填写部署名称。")
-            case "hunyuan":
-                hint .= "`n" GetLang("旧混元平台已迁移，请使用 TokenHub 的新 Key；套餐专用地址请选择自定义。")
-            case "ollama", "lmstudio":
-                hint := GetLang("本地服务未启用鉴权时，API Key 可留空；启用鉴权后请填写服务令牌。")
-            case "modelscope":
-                hint .= "`n" GetLang("使用魔搭访问令牌，模型填写模型页的完整 ID。")
-        }
-        return hint "`n" GetLang("刷新不可用时可手填模型 ID；请选择支持聊天与工具调用的模型。")
-    }
-
     static NormalizeBaseUrl(url) {
         url := Trim(url)
         url := RTrim(url, "/\")
@@ -207,12 +196,12 @@ class AiAssist {
     }
 
     ; GET {base}/models → 模型 id 数组（C# RMT.AiAssist）
-    static FetchModels(baseUrl := "", apiKey := "") {
+    static FetchModels(baseUrl := "", apiKey := unset) {
         global MainSoftData
         AiAssist.EnsureDefaults()
         if (baseUrl == "")
             baseUrl := MainSoftData.AiApiBaseUrl
-        if (apiKey == "")
+        if (!IsSet(apiKey))
             apiKey := MainSoftData.AiApiKey
         baseUrl := AiAssist.NormalizeBaseUrl(baseUrl)
         AiAssist.ValidateEndpoint(baseUrl)
@@ -236,12 +225,12 @@ class AiAssist {
     }
 
     ; messages: [{role, content}, ...] ；返回助手文本（C# RMT.AiAssist）
-    static Chat(messages, model := "", baseUrl := "", apiKey := "") {
+    static Chat(messages, model := "", baseUrl := "", apiKey := unset) {
         global MainSoftData
         AiAssist.EnsureDefaults()
         if (baseUrl == "")
             baseUrl := MainSoftData.AiApiBaseUrl
-        if (apiKey == "")
+        if (!IsSet(apiKey))
             apiKey := MainSoftData.AiApiKey
         if (model == "")
             model := MainSoftData.AiModel
@@ -256,12 +245,12 @@ class AiAssist {
     }
 
     ; 异步对话：不阻塞 AHK。随后用 ChatState / TakeChat 取结果。
-    static BeginChat(messages, model := "", baseUrl := "", apiKey := "") {
+    static BeginChat(messages, model := "", baseUrl := "", apiKey := unset) {
         global MainSoftData
         AiAssist.EnsureDefaults()
         if (baseUrl == "")
             baseUrl := MainSoftData.AiApiBaseUrl
-        if (apiKey == "")
+        if (!IsSet(apiKey))
             apiKey := MainSoftData.AiApiKey
         if (model == "")
             model := MainSoftData.AiModel

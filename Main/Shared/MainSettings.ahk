@@ -155,15 +155,7 @@ LoadMainSetting() {
     MainSoftData.SysLogMinLevel := RMTLogChannelSelected("system")
     MainSoftData.BusinessLog := RMTLogBusinessEnabled
     ; AI 助手（OpenAI 兼容）
-    MainSoftData.AiApiKey := CfgRead(SettingFile, SettingSection, "AiApiKey", "")
-    MainSoftData.AiApiBaseUrl := CfgRead(SettingFile, SettingSection, "AiApiBaseUrl", "https://api.openai.com/v1")
-    MainSoftData.AiProvider := CfgRead(SettingFile, SettingSection, "AiProvider", "openai")
-    MainSoftData.AiModel := CfgRead(SettingFile, SettingSection, "AiModel", "")
-    MainSoftData.AiModelList := CfgRead(SettingFile, SettingSection, "AiModelList", "")
-    MainSoftData.AiAccessMode := Integer(CfgRead(SettingFile, SettingSection, "AiAccessMode", 2))
-    MainSoftData.AiApprovalMode := 3
-    if (MainSoftData.AiAccessMode < 1 || MainSoftData.AiAccessMode > 3)
-        MainSoftData.AiAccessMode := 2
+    AiAssist.LoadFromToml()
     rawPanelW := CfgRead(SettingFile, SettingSection, "AiPanelWidth", 500)
     MainSoftData.AiPanelWidth := IsNumber(rawPanelW) ? Integer(rawPanelW) : 500
     rawSideMode := CfgRead(SettingFile, SettingSection, "SidePanelMode", "AI助手")

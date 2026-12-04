@@ -9,6 +9,7 @@
             Toast.Info(GetLang("正在等待上一条回复…"))
             return
         }
+        this._CommitAiSettingsForm()
         AiAssist.EnsureDefaults()
         if (!AiAssist.IsConfigured()) {
             Toast.Warning(GetLang("请先在设置中填写 API Key、API URL 与模型"))
@@ -76,6 +77,8 @@
 
     _AiErrText(e) {
         errMsg := IsObject(e) && e.HasProp("Message") ? e.Message : String(e)
+        if (RegExMatch(errMsg, "HTTP (401|403)\b"))
+            errMsg .= "`n" GetLang("请在设置 → 扩展 → AI 助手中核对 API URL 与 API Key，Key 必须属于该接口对应的模型商及套餐。")
         detail := errMsg
         if (IsObject(e) && e.HasProp("File") && e.File != "")
             detail .= "`n" e.File (e.HasProp("Line") ? ":" e.Line : "")

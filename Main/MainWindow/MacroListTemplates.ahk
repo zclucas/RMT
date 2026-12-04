@@ -58,7 +58,7 @@
             . this._BuildFoldHeaderRowXaml(0, 0, "", true)
             . '<Grid Margin="0,4,0,0"><Grid.Style><Style TargetType="Grid"><Setter Property="Visibility" Value="{Binding ShowTKRowVisibility}"/><Style.Triggers><DataTrigger Binding="{Binding Folded}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></Grid.Style>'
             . '<Grid.ColumnDefinitions>' this._BuildFoldLayoutColDefs() '</Grid.ColumnDefinitions>'
-            . '<StackPanel Grid.ColumnSpan="6" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">'
+            . '<StackPanel Grid.Column="1" Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">'
             . this._BuildFoldTriggerEditor(true) '</StackPanel></Grid>'
             . '</StackPanel></Border></DataTemplate>'
         return row . fold . this._BuildAddFoldTemplate()
@@ -66,8 +66,8 @@
 
     _BuildAddFoldTemplate() {
         return '<DataTemplate x:Key="RmtAddFold">'
-            . '<Grid Height="72" HorizontalAlignment="Stretch">'
-            . '<Button Tag="AddFold" Width="56" Height="56" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0" Cursor="Hand" ToolTip="' GetLang("新增模块") '">'
+            . '<Grid Height="72" HorizontalAlignment="Stretch" Margin="8,0,8,0"><Grid.ColumnDefinitions>' this._BuildFoldLayoutColDefs() '</Grid.ColumnDefinitions>'
+            . '<Button Grid.Column="1" Grid.ColumnSpan="3" Tag="AddFold" Width="56" Height="56" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0" Cursor="Hand" ToolTip="' GetLang("新增模块") '">'
             . '<Button.Template><ControlTemplate TargetType="Button"><Grid>'
             . '<Ellipse x:Name="Bd" Stroke="{DynamicResource ControlBorder}" StrokeThickness="2" Fill="{DynamicResource ControlBg}"/>'
             . '<Grid Width="24" Height="24" IsHitTestVisible="False">'
