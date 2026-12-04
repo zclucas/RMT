@@ -53,6 +53,7 @@ class MacroItem {
 class MacroFold {
     __New() {
         this.ID := ""               ;折叠框唯一 ID
+        this.GroupID := "g1"        ;管理分组；仅影响列表筛选，不参与触发与启用判断
         this.Remark := ""           ;折叠框备注
         this.FrontInfo := ""        ;折叠框前台信息
         this.ForbidState := false   ;禁用状态
@@ -91,6 +92,7 @@ class TableItem {
         this.ItemMap := Map()   ;ItemID -> MacroItem 快速索引
         this.Folds := []        ;MacroFold 对象数组
         this.FoldMap := Map()   ;FoldID -> MacroFold 快速索引
+        this.LegacyGroups := Map() ;兼容旧版逐页分组，加载时迁移到配置级分组
         this.PathCounters := Map()  ;父路径 → 已分配的最大序号，删除后保留
 
         ; ===== UI 运行时状态 =====
@@ -174,6 +176,7 @@ class MainConfig {
         this.BackImagePath := ""        ; §11 主界面背景图（全局配置，空=不启用；保存重启生效）
         this.Theme := "RMT_Light"       ; XAML 界面主题名称
         this.ShowSplitLine := false     ; 表格是否显示分割线
+        this.ShowMacroGroups := false   ;默认隐藏宏列表左侧分组管理入口
         this.IsModalSubGui := true      ; 子窗口是否模态（阻止主窗口操作）
         this.TrayTipShown := false      ; 关闭到托盘的提示是否已显示过（只提示首次）
 
@@ -411,6 +414,10 @@ class SoftData {
 
         ; ========== 宏表格数据 ==========
         this.TableInfo := []            ;TableItem 表对象数组（顺序即显示顺序，元素为 TableItem）
+        this.MacroGroups := Map("g1", "组1") ;跨所有宏表共用的管理分组
+        this.MacroGroupOrder := ["g1"]
+        this.MacroGroupSerial := 1
+        this.MacroGroupsLoaded := false
         this.TableMap := Map()          ;TableID -> TableItem 快速索引（RebuildTableLocator 构建）
         this.GlobalItemMap := Map()     ;ItemID -> {TableID, Item} 全局条目索引（RebuildTableLocator 构建）
 

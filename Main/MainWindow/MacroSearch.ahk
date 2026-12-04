@@ -53,7 +53,7 @@
                     break
                 }
             }
-            if (this._vl._RowMatchesFilter(tableItem, i, t, ql, fold))
+            if (IsObject(fold) && this._MacroGroupMatches(t, fold) && this._vl._RowMatchesFilter(tableItem, i, t, ql, fold))
                 hits += 1
         }
         text := hits ? Format(GetLang("命中 {1} 条"), hits) : GetLang("没有匹配的宏，Esc 清空筛选")

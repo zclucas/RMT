@@ -1,6 +1,7 @@
 ; ============================================================
 ; TOML 宏配置读写（MacroFile 指向 MacroFile.toml，操作封装在 Util\TomlUtil.ahk）
 ; ============================================================
+#Include MacroGroups.ahk
 
 ; 从 TOML [[table]] 数组构建 TableItem 列表（每项为 Toml 对象，字段 id/symbol/name/order）
 BuildTableItemListFromToml(tables) {
@@ -29,6 +30,7 @@ LoadCurMacroSetting(saveChanges := true) {
 
     ; ---- 表集合 [[table]] 数组 ----
     t := TomlUtil_Read()
+    LoadMacroGroups(t)
     if (TomlUtil_Valid(t)) {
         tables := TomlUtil_Tables(t, "table")
         if (tables.Length > 0) {
@@ -55,9 +57,12 @@ LoadCurMacroSetting(saveChanges := true) {
             migrated := true
         EnsureTableHasFold(tableItem)
     }
+    groupsMigrated := NormalizeMacroGroups()
+    if (groupsMigrated)
+        migrated := true
     RebuildTableLocator()
     if (saveChanges && migrated) {
-        if (MacroFileSeedDefaults)
+        if (MacroFileSeedDefaults || groupsMigrated)
             SaveAllTableItemInfo(MySoftData.TableInfo)
         else
             SaveTableCollection()
@@ -308,6 +313,19 @@ ReadTableItemInfoNew(tableItem, segID := "") {
     if (!TomlUtil_Valid(t))
         return
     tableSeg := TomlUtil_Table(t, tableID)
+    tableItem.LegacyGroups := Map()
+    rawGroups := TomlUtil_Str(tableSeg, "Groups", "")
+    if (rawGroups != "") {
+        try {
+            groups := JSON.parse(rawGroups, true)
+            if (groups is Map) {
+                for id, name in groups {
+                    if (id != "" && id != "*" && Type(name) == "String" && Trim(name) != "")
+                        tableItem.LegacyGroups[id] := name
+                }
+            }
+        }
+    }
     rawCounters := TomlUtil_Str(tableSeg, "PathCounters", "")
     if (rawCounters != "") {
         try {
@@ -357,6 +375,7 @@ ReadTableItemInfoNew(tableItem, segID := "") {
 ReadStoredMacroFold(fseg, foldSeg) {
     fold := MacroFold()
     fold.ID := foldSeg
+    fold.GroupID := TomlUtil_Str(fseg, "GroupID")
     fold.Remark := TomlUtil_Str(fseg, "Remark")
     fold.FrontInfo := TomlUtil_Str(fseg, "FrontInfo")
     fold.ForbidState := !!TomlUtil_Bool(fseg, "ForbidState")
@@ -737,6 +756,7 @@ CollectTableCmdSerialsFromTableItem(tableItem) {
 ; 把单表三级段组装进 root（不写文件）：供单表保存与批量保存共用
 ; 只重建本表全部段（先剔除旧段再写入），其他表段与 [[table]] 数组原样保留
 SaveTableItemInfoTomlCore(root, tableItem) {
+    SaveMacroGroupsToRoot(root)
     tableID := tableItem.ID
 
     ; 非配置表（Tool/Setting/Help/Reward/Thank 等静态页）：清空本表全部段，保证磁盘零配置、零残留。
@@ -776,6 +796,7 @@ SaveTableItemInfoTomlCore(root, tableItem) {
         if (foldSeg == "")
             continue
         fseg := Map()
+        fseg["GroupID"] := fold.GroupID
         fseg["Remark"] := fold.Remark
         fseg["FrontInfo"] := fold.FrontInfo
         fseg["ForbidState"] := fold.ForbidState ? 1 : 0

@@ -59,6 +59,7 @@
             ; Epic5：1 次 VL_INIT 填充虚拟列表（模型已由 VL_CHANGE 保持，视图全量重建成本 O(1) IPC）
             ; 有筛选串时按筛选重建；筛选状态由 _macroSearch 持有。
             this._vl.Init(t, tableItem, "", this._MacroSearchText(t))
+            this._UpdateMacroSearchInfo(t, tableItem)
             return
         }
         this.RenderedItems[t] := Map()
@@ -428,6 +429,8 @@
             . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Fill" Value="{DynamicResource MainButtonPressBg}"/><Setter TargetName="Bd" Property="Stroke" Value="{DynamicResource Accent}"/></Trigger>'
             . '</ControlTemplate.Triggers>'
             . '</ControlTemplate></Setter.Value></Setter></Style>'
+        groupRail := StrReplace(aiRail, "RmtAiRailBtn", "RmtGroupRailBtn")
+        groupRail := StrReplace(groupRail, "M 18,0 L 18,200 L 0,176 L 0,24 Z", "M 0,0 L 0,200 L 18,176 L 18,24 Z")
         sideModeTab := '<Style x:Key="RmtSideModeTab" TargetType="Button">'
             . '<Setter Property="Foreground" Value="{DynamicResource TextMain}"/>'
             . '<Setter Property="Background" Value="Transparent"/>'
@@ -487,7 +490,7 @@
             . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/></Trigger>'
             . '<Trigger Property="IsSelected" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource TabSelBg}"/></Trigger>'
             . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
-        return fieldBox . chatBox . aiIconBtn . aiMsgBox . toolBtn . primaryBtn . editBtn . dangerBtn . forbidBtn . itemForbid . itemFieldBtn . itemCombo . aiRail . sideModeTab . sideTreeItem
+        return fieldBox . chatBox . aiIconBtn . aiMsgBox . toolBtn . primaryBtn . editBtn . dangerBtn . forbidBtn . itemForbid . itemFieldBtn . itemCombo . aiRail . groupRail . sideModeTab . sideTreeItem
     }
 
     ; 模块头输入框：RmtFoldFieldBox 覆盖全局 TextBox Padding=12，保证与占位符左对齐

@@ -117,6 +117,8 @@
     }
 
     _ApplyAiPanelUi() {
+        if (this.aiAssistOpen)
+            this._CloseMacroGroupsForRightPanel()
         this._ApplyAiPanelGlyph()
         opening := this.aiAssistOpen
         ; 先开启动画，重活延后，避免首次展开卡顿

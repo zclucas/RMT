@@ -501,16 +501,19 @@ public partial class AhkWpfEngine
         listBox.AllowDrop = true;
         Point dragStart = new Point();
         bool isDragging = false;
+        ListBoxItem dragItem = null;
 
         listBox.PreviewMouseLeftButtonDown += (s, e) =>
         {
             if (e.ClickCount >= 2)
             {
                 isDragging = false;
+                dragItem = null;
                 return;
             }
             dragStart = e.GetPosition(null);
-            isDragging = true;
+            dragItem = GetListBoxItemUnderMouse(listBox, e.GetPosition(listBox));
+            isDragging = dragItem != null;
         };
 
         listBox.PreviewMouseMove += (s, e) =>
@@ -522,7 +525,8 @@ public partial class AhkWpfEngine
                     Math.Abs(pos.Y - dragStart.Y) > SystemParameters.MinimumVerticalDragDistance)
                 {
 
-                    var item = GetListBoxItemUnderMouse(listBox, e.GetPosition(listBox));
+                    // 始终移动按下时的项目，快速跨过相邻行也不会换成另一组。
+                    var item = dragItem;
                     if (item != null)
                     {
                         int srcIdx = listBox.ItemContainerGenerator.IndexFromContainer(item);

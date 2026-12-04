@@ -99,6 +99,8 @@ OnItemAddFoldBtnClick(tableItem, foldIndex, *) {
 
     fold := MacroFold()
     fold.ID := NewModulePath(tableItem)   ; 路径身份 Normal.Module{max+1}
+    groupID := MyMainWin._SelectedMacroGroup(tableItem.Index)
+    fold.GroupID := MySoftData.MacroGroups.Has(groupID) ? groupID : "g1"
     tableItem.Folds.InsertAt(foldIndex + 1, fold)
 
     if (isMenu)

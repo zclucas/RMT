@@ -54,7 +54,7 @@
     _SettingRowGlyph(name) {
         ; 优先匹配具体功能，避免日志、尺寸等行被同一个分类图标覆盖。
         static glyphs := Map(
-            "ChkBootStart", "E7E8", "ChkAdminStart", "E7EF", "ChkDataReport", "E774",
+            "ChkMacroGroups", "E8B7", "ChkBootStart", "E7E8", "ChkAdminStart", "E7EF", "ChkDataReport", "E774",
             "CmbLang", "E775", "CmbPreferredEditor", "EF60", "ChkModalSubGui", "E7C4",
             "CmbScreenShot", "E722", "CmbExcelBackend", "E80A",
             "CmbSearchImage", "E8B9", "ChkSearchImageAdaptive", "E9A6", "EditMutiThreadNum", "E9F5",
@@ -483,6 +483,7 @@
                     . cmb(GetLang("语言"), "CmbLang", MainSoftData.LangArr, MainSoftData.Lang)
                     . cmb(GetLang("首选编辑器"), "CmbPreferredEditor", GetLangArr(["逻辑树", "图形节点"]), MainSoftData.PreferredMacroEditor)
                     . tog(GetLang("模态子窗口"), "ChkModalSubGui", MainSoftData.IsModalSubGui, GetLang("打开指令编辑等子窗口时禁用主窗口")), "0", "", "soft")
+                . card(GetLang("分组管理"), "&#xE8B7;", tog(GetLang("分组管理"), "ChkMacroGroups", MainSoftData.ShowMacroGroups, GetLang("在宏页左侧显示扩展按钮；各分组配置同时生效")), "0,10,0,0", "", "groups")
                 . card(GetLang("显示页签"), "&#xE7C4;", tabsBody, "0,10,0,0", restartBadge("Tabs"), "tabs")
                 . card(GetLang("手柄"), "&#xE7FC;", cmb(GetLang("手柄映射"), "CmbTriggerJoyType", ["Xbox", "PS5"], MainSoftData.TriggerJoyType)
                     . cmb(GetLang("宏手柄类型"), "CmbJoyType", ["Xbox", "PS5"], MainSoftData.JoyType)
@@ -829,6 +830,7 @@
         this._Bind("ChkAutoLoosen", "Click", ObjBindMethod(this, "OnCheckEdit", "AutoLoosenModifier"))
         this._Bind("ChkContinuous", "Click", ObjBindMethod(this, "OnCheckEdit", "ContinuousTrigger"))
         this._Bind("ChkNoVariable", "Click", ObjBindMethod(this, "OnCheckEdit", "NoVariableTip"))
+        this._Bind("ChkMacroGroups", "Click", ObjBindMethod(this, "OnCheckEdit", "ShowMacroGroups"))
         this._Bind("ChkModalSubGui", "Click", ObjBindMethod(this, "OnCheckEdit", "IsModalSubGui"))
         this._Bind("ChkDataReport", "Click", ObjBindMethod(this, "OnCheckEdit", "IsDataReport"))
         this._Bind("CmbLang", "SelectionChanged", ObjBindMethod(this, "OnLangChanged"))

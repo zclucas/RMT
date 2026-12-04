@@ -84,6 +84,7 @@ OnSaveSetting(*) {
     CheckAndAddDirty("IsBootStart", MainSoftData.IsBootStart)
     CheckAndAddDirty("IsDataReport", MainSoftData.HasProp("IsDataReport") ? MainSoftData.IsDataReport : true)
     CheckAndAddDirty("ShowSplitLine", MainSoftData.ShowSplitLine)
+    CheckAndAddDirty("ShowMacroGroups", MainSoftData.ShowMacroGroups)
     CheckAndAddDirty("IsModalSubGui", MainSoftData.IsModalSubGui)
     CheckAndAddDirty("BackImagePath", MainSoftData.BackImagePath)   ; §11 主界面背景图
     CheckAndAddDirty("MutiThreadNum", MainSoftData.MutiThreadNum)

@@ -68,6 +68,7 @@ class VirtualListHost {
     ; 但空模块不带行、不显示，避免搜索结果里挂一堆空分组。
     Init(t, tableItem, refreshFonts := "", filter := "") {
         this.EnsureEvents(t)
+        MyMainWin._RefreshMacroGroupPanel(t)
         this._ui.Update("FoldList_" t, "VL_INIT", this._BuildRecords(t, tableItem, filter))
         ; 只在本窗第一次 VL 填充时刷字号。每个页签首切都 ApplyFonts 会整窗重测，切页偶发抖动
         doFonts := refreshFonts == "" ? !this._vlFonts.Has(0) : refreshFonts
@@ -164,6 +165,8 @@ class VirtualListHost {
             . RS
         showTKRow := (isMenu || isUI) ? "1" : "0"
         for f, fold in tableItem.Folds {
+            if (IsSet(MyMainWin) && IsObject(MyMainWin) && !MyMainWin._MacroGroupMatches(t, fold))
+                continue
             ; 先算出本模块下命中的行，再决定要不要输出模块头。
             hitRows := ""
             for i, item in tableItem.Items {

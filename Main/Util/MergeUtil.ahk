@@ -1142,6 +1142,7 @@ class MergeUtil {
             for moduleItems in moduleGroups {
                 fold := MergeTreeNode.MakeFold(moduleItems[1])
                 fold.ID := NewModulePath(tableItem)   ; 路径身份，按目标表重建
+                fold.GroupID := "g1" ; 外部配置的组 ID 不属于当前配置，默认归入组1
                 fold.Remark .= " (" sourceName ")"
                 tableItem.Folds.Push(fold)
                 panelIDs := Map()
