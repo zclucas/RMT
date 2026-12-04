@@ -107,9 +107,13 @@ class MacroEditGui {
         this.menuDeleteName := "MenuDeleteCmd"
         this.menuBranchDeleteName := "MenuBranchDelete"
         this.menuBlankPasteName := "MenuBlankPasteCmd"
-        this.menuInsertPrePrefix := "MenuInsertPre_"
         this.menuInsertNextPrefix := "MenuInsertNext_"
+        this.menuInsertFavName := "MenuInsertFavCmd"
+        this.menuInsertFavEmptyName := "MenuInsertFavEmpty"
+        this.menuInsertFavPrefix := "MenuInsertFav_"
         this.menuBlankInsertPrefix := "MenuBlankInsert_"
+        this.menuBlankInsertFavEmptyName := "MenuBlankInsertFavEmpty"
+        this.menuBlankInsertFavPrefix := "MenuBlankInsertFav_"
         this.menuInsertPrefix := "MenuInsert_"  ; 兼容旧绑定
         this.menuBranchAddPrefix := "MenuBranchAdd_"
         this._sideMode := false

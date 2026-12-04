@@ -39,9 +39,11 @@
             this._BindTreeUiEvent("MenuBranchUndoCmd", "Click", (*) => this.Undo())
         }
         for index, value in this.CMDStrArr {
-            this._BindTreeUiEvent(this.menuInsertPrePrefix index, "Click", this.ContentMenuHandler.Bind(this, "Pre_" value))
             this._BindTreeUiEvent(this.menuInsertNextPrefix index, "Click", this.ContentMenuHandler.Bind(this, "Next_" value))
+            this._BindTreeUiEvent(this.menuInsertFavPrefix index, "Click", this.ContentMenuHandler.Bind(this, "Next_" value))
             this._BindTreeUiEvent(this.menuBlankInsertPrefix index, "Click", this.ContentMenuHandler.Bind(this, "Root_" value))
+            if (this.HasProp("menuBlankInsertFavPrefix") && this.menuBlankInsertFavPrefix != "")
+                this._BindTreeUiEvent(this.menuBlankInsertFavPrefix index, "Click", this.ContentMenuHandler.Bind(this, "Root_" value))
             this._BindTreeUiEvent(this.menuBranchAddPrefix index, "Click", this.ContentMenuHandler.Bind(this, "Add_" value))
         }
     }
@@ -152,15 +154,52 @@
         return XAMLHost.PopupFontSizeDeclared()
     }
 
-    ; 指令子菜单项 + 图标
-    _AddCmdMenuItems(parentMi, namePrefix) {
-        for index, value in this.CMDStrArr {
-            mi := parentMi.Add("MenuItem").Name(namePrefix index).Header(value)
-            iconRel := this.CmdIconFileMap.Has(value) ? this.CmdIconFileMap[value] : ""
-            if (iconRel != "") {
-                full := StrReplace(A_WorkingDir "\" iconRel, "\", "/")
-                if (FileExist(StrReplace(full, "/", "\")))
-                    mi.Add("MenuItem.Icon").Add("Image").SetProp("Source", full).Width("16").Height("16")
+    ; 指令子菜单项 + 图标（useCategories 为 true 时按 CmdCategory 分组为二级子菜单）
+    _AddCmdMenuItems(parentMi, namePrefix, useCategories := false) {
+        if (!useCategories || !this.HasProp("CmdCategory") || !IsObject(this.CmdCategory) || this.CmdCategory.Length == 0) {
+            for index, value in this.CMDStrArr {
+                this._AppendCmdMenuItem(parentMi, namePrefix, index, value)
             }
+            return
+        }
+        keyToIdx := Map()
+        nameToIdx := Map()
+        for index, value in this.CMDStrArr {
+            nameToIdx[value] := {idx: index, val: value}
+            keyToIdx[GetCommandKey(value)] := {idx: index, val: value}
+        }
+        placed := Map()
+        for _, cat in this.CmdCategory {
+            catItems := []
+            for _, cmdKey in cat.cmds {
+                matched := ""
+                if (this.HasMethod("_CmdConfigOf")) {
+                    cfg := this._CmdConfigOf(cmdKey)
+                    if (IsObject(cfg) && nameToIdx.Has(cfg.name))
+                        matched := nameToIdx[cfg.name]
+                }
+                if (!IsObject(matched) && keyToIdx.Has(cmdKey))
+                    matched := keyToIdx[cmdKey]
+                if (IsObject(matched)) {
+                    catItems.Push(matched)
+                    placed[matched.idx] := true
+                }
+            }
+            if (catItems.Length == 0)
+                continue
+            catMi := parentMi.Add("MenuItem").Header(GetLang(cat.name))
+            for _, item in catItems {
+                this._AppendCmdMenuItem(catMi, namePrefix, item.idx, item.val)
+            }
+        }
+    }
+
+    _AppendCmdMenuItem(parentMi, namePrefix, index, value) {
+        mi := parentMi.Add("MenuItem").Name(namePrefix index).Header(value)
+        iconRel := this.CmdIconFileMap.Has(value) ? this.CmdIconFileMap[value] : ""
+        if (iconRel != "") {
+            full := StrReplace(A_WorkingDir "\" iconRel, "\", "/")
+            if (FileExist(StrReplace(full, "/", "\")))
+                mi.Add("MenuItem.Icon").Add("Image").SetProp("Source", full).Width("16").Height("16")
         }
     }

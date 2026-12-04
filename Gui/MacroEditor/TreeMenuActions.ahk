@@ -101,9 +101,7 @@
         paramsArr := StrSplit(cmdStr, "_")
         if (paramsArr.Length == 2) {
             modeType := 5
-            if (paramsArr[1] == "Pre")
-                modeType := 3
-            else if (paramsArr[1] == "Next")
+            if (paramsArr[1] == "Next")
                 modeType := 4
             else if (paramsArr[1] == "Root")
                 modeType := 1

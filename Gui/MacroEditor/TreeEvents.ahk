@@ -644,8 +644,50 @@
     _OpenCtxMenu(menuName) {
         if (!IsObject(this.ui) || menuName == "")
             return
+        if (menuName == this.ctxMenuName)
+            this._RefreshFavInsertMenu()
         this._SyncCtxMenuFont(menuName)
         try this.ui.Update(menuName, "IsOpen", "True")
+    }
+
+    _GetFavCmdSet() {
+        if (!this._sideMode && IsObject(this._favSet))
+            return this._favSet
+        favSet := Map()
+        favStr := CfgRead(SettingFile, SettingSection, "CmdFav", "间隔,按键,搜索,移动")
+        if (favStr != "") {
+            for _, name in StrSplit(favStr, ",") {
+                name := Trim(name)
+                if (name == "鼠标移动" || name == "鼠标移动Pro")
+                    name := StrReplace(name, "鼠标", "")
+                name := GetCommandKey(name)
+                if (name != "")
+                    favSet[name] := true
+            }
+        }
+        return favSet
+    }
+
+    _RefreshFavInsertMenu() {
+        if (!IsObject(this.ui) || !this.HasProp("menuInsertFavPrefix"))
+            return
+        favSet := this._GetFavCmdSet()
+        hasAny := false
+        hasBlankFav := this.HasProp("menuBlankInsertFavPrefix") && this.menuBlankInsertFavPrefix != ""
+        for index, value in this.CMDStrArr {
+            isFav := favSet.Has(GetCommandKey(value))
+            if (isFav)
+                hasAny := true
+            vis := isFav ? "Visible" : "Collapsed"
+            try this.ui.Update(this.menuInsertFavPrefix index, "Visibility", vis)
+            if (hasBlankFav)
+                try this.ui.Update(this.menuBlankInsertFavPrefix index, "Visibility", vis)
+        }
+        emptyVis := hasAny ? "Collapsed" : "Visible"
+        if (this.HasProp("menuInsertFavEmptyName"))
+            try this.ui.Update(this.menuInsertFavEmptyName, "Visibility", emptyVis)
+        if (this.HasProp("menuBlankInsertFavEmptyName") && this.menuBlankInsertFavEmptyName != "")
+            try this.ui.Update(this.menuBlankInsertFavEmptyName, "Visibility", emptyVis)
     }
 
     OnDoubleClick(ctrl, item) {
