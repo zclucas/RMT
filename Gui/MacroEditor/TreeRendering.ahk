@@ -21,6 +21,7 @@
         ; 树重建后按缓存断点串重放标记（Render 前设字段，Render 读字段渲染 Brk_）
         this._ApplyBreakpoints(this._bpStr)
         this.MacroTreeViewCon.Opt("+Redraw")
+        this._UpdateCodeMinimap()
     }
 
     RefreshTree(itemID) {

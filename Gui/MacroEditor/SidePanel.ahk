@@ -102,6 +102,7 @@
     }
 
     _NotifyMacroChanged() {
+        this._ScheduleMinimapRefresh()
         if (!this._sideMode || !IsObject(this.OnMacroChanged))
             return
         if (this._undoBatch > 0) {
