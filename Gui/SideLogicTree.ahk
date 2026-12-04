@@ -38,9 +38,13 @@ class SideLogicTree {
             menuDeleteName: "SideMenuDeleteCmd",
             menuBranchDeleteName: "SideMenuBranchDelete",
             menuBlankPasteName: "SideMenuBlankPasteCmd",
-            menuInsertPrePrefix: "SideMenuInsertPre_",
             menuInsertNextPrefix: "SideMenuInsertNext_",
+            menuInsertFavName: "SideMenuInsertFavCmd",
+            menuInsertFavEmptyName: "SideMenuInsertFavEmpty",
+            menuInsertFavPrefix: "SideMenuInsertFav_",
             menuBlankInsertPrefix: "SideMenuBlankInsert_",
+            menuBlankInsertFavEmptyName: "SideMenuBlankInsertFavEmpty",
+            menuBlankInsertFavPrefix: "SideMenuBlankInsertFav_",
             menuBranchAddPrefix: "SideMenuBranchAdd_"
         }
         bindCtx := !SideLogicTree.CtxMenuBound

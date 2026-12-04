@@ -121,9 +121,6 @@
         else if (editType == 2) {
             this.OnModifyCmd(CommandStr)
         }
-        else if (editType == 3) {
-            this.OnPreInsertCmd(CommandStr)
-        }
         else if (editType == 4) {
             this.OnNextInsertCmd(CommandStr)
         }

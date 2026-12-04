@@ -106,7 +106,7 @@
             {class: AiDecisionGui, name: "AI判断", icon: "Images\Soft\AiDecision.png", propName: "AiDecisionGui"},
             {class: ProcessManageGui, name: "进程管理", icon: "Images\Soft\ProcessManage.png", propName: "ProcessManageGui"},
             {class: YoloGui, name: "YOLO检测", icon: "Images\Soft\Yolo.png", propName: "YoloGui"},
-            {class: TranslateGui, name: "翻译", icon: "Images\Soft\TextOps.png", propName: "TranslateGui"},
+            {class: TranslateGui, name: GetLang("翻译"), icon: "Images\Soft\TextOps.png", propName: "TranslateGui"},
             {class: WindowManageGui, name: "窗口管理", icon: "Images\Soft\WindowManage.png", propName: "WindowManageGui"},
             {class: KeyCheckGui, name: "按键检测", icon: "Images\Soft\KeyListen.png", propName: "KeyCheckGui"},
             {class: JoyCheckGui, name: "手柄检测", icon: "Images\Soft\JoyListen.png", propName: "JoyCheckGui"},
