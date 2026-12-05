@@ -4,6 +4,18 @@
 
 PR 创建或更新、Dev 分支推送时执行编译与源码编码检查。不打包发行、不发布附件。
 
+## SignPath签名（signpath.yml）
+
+在 GitHub Actions 选择「SignPath签名」并手动运行。使用 GitHub 托管的 Windows runner 从当前所选分支/标签源码编译 x64 主程序，上传包含 `RMT/RMT.exe` 的 ZIP 产物，调用 `test-signing` 并保存签名结果。不创建 Release，也不调用正式签名策略。
+
+- 必需仓库 Actions secret：`SIGNPATH_API_TOKEN`，使用有 `test-signing` 提交权限的 CI builds 用户 Token。
+- 组织 ID：`ef274ca8-0e9b-4594-abdd-7f51300e0206`；项目 slug：`RMT`。
+- 默认使用 SignPath 项目的默认 Artifact Configuration，必须包含 `<zip-file>` 和 `<pe-file path="RMT/RMT.exe">`。需要指定非默认配置时，设置仓库 Actions variable `SIGNPATH_ARTIFACT_CONFIGURATION_SLUG`。
+- SignPath 侧需将项目关联到可信构建系统 `GitHub.com`，并按要求授权 SignPath GitHub App 访问 RMT 仓库。
+- 成功后下载 `RMT-x64-test-signed` 产物，内部为 `RMT/RMT.exe`。这是单个主程序的测试签名样品，不是完整可运行发行包；自签名测试证书通常不受 Windows 信任。
+- 工作流检查返回文件含有签名、拒绝哈希损坏，并在运行摘要记录 SHA-256 与 SignPath 请求链接；将请求链接及 Actions 运行链接交给 SignPath 检查接入配置。
+- 上传前后的文件都放在 `Test/output/signpath/`；失败的请求详情在 SignPath 查看。签名最多等待 20 分钟，若策略要求审批，应在等待期间审批。
+
 ## Github资源管理（release.yml）
 
 GitHub 的发行版、资源附件、清单和资源标签均由此入口管理。
