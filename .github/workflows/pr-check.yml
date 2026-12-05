@@ -40,7 +40,7 @@ jobs:
 
     steps:
       - name: 检出代码
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: 准备 AutoHotkey
         uses: ./.github/actions/setup-ahk
@@ -95,7 +95,7 @@ jobs:
             bytes: 5780090304
             sha256: 9cc6758b0007f4cbf42ea3400768cbff91ae74ef8d640e467158348426d33713
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         if: env.CHECK_SELECTED == 'true'
         with:
           persist-credentials: false
@@ -189,7 +189,7 @@ jobs:
           Get-Content (Join-Path $test 'report.json')
       - name: 保存验证结果
         if: always() && env.CHECK_SELECTED == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: extension-download-${{ matrix.id }}
           path: |

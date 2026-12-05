@@ -69,10 +69,10 @@ jobs:
 
     steps:
       - name: 检出代码
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: 准备 Node（打包帮助文档 Docs/Web/JS/SingleHtml.js 需要）
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: "20"
 
@@ -245,7 +245,7 @@ jobs:
 
       - name: 上传打包产物（供后续资源发布任务使用）
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: rmt-release
           path: |
@@ -257,7 +257,7 @@ jobs:
 
       - name: 上传打包日志
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: pack-logs
           path: Log/*.log
@@ -323,7 +323,7 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: 校验版本标签仍指向当前提交
@@ -339,7 +339,7 @@ jobs:
             throw '版本标签已删除或改指向，停止发布旧提交的资源。'
           }
       - name: 下载本次打包产物
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: rmt-release
           path: ${{ runner.temp }}/rmt-release
@@ -369,7 +369,7 @@ jobs:
           }
       - name: 保存资源发布结果
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: resource-layout-result
           path: |
@@ -403,10 +403,10 @@ jobs:
       FORUM_API_USERNAME: ${{ vars.FORUM_API_USERNAME || 'Bot' }}
       RELEASE_TAG: ${{ github.ref_name }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - name: 校验一次性论坛连接配置
@@ -421,7 +421,7 @@ jobs:
         run: python .github/scripts/publish_forum_release.py --tag "$RELEASE_TAG" --apply
       - name: 保存论坛发布结果与旧帖备份
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: forum-release-result
           path: |
@@ -440,7 +440,7 @@ jobs:
     runs-on: ${{ inputs.resource_runner || ((inputs.operation == 'inspect' || inputs.operation == 'release-notes' || inputs.operation == 'shared-url' || inputs.operation == 'sponsor-cleanup' || inputs.operation == 'prerelease-cleanup') && 'ubuntu-latest' || 'macos-latest') }}
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: 执行所选维护操作
@@ -495,7 +495,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: 保存维护结果与重建备份
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: resource-maintenance-result
           path: |
