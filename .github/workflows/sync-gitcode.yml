@@ -191,7 +191,7 @@ jobs:
           path: ${{ runner.temp }}/gitcode-sync.json
 
   resources:
-    name: Assets/RMT · 维护 Release 资源
+    name: 资源管理
     if: github.repository == 'zclucas/RMT' && ((github.event_name == 'workflow_dispatch' && inputs.operation != 'mirror' && inputs.operation != 'mirror-all') || inputs.operation == 'metadata' || inputs.operation == 'sync' || inputs.operation == 'consolidate-common')
     runs-on: ubuntu-latest
     timeout-minutes: 180

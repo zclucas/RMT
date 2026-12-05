@@ -28,7 +28,7 @@ GitHub 的发行版、资源附件、清单和资源标签均由此入口管理�
 - RMT：创建草稿 Release → 分别上传 x64、x86 Release 附件。
 - Assets：发布 Patch Release → 发布 Common Release → 发布版本 Release → 刷新 Patch/Common 清单。
 - 收尾：公开完整 RMT Release → 清理旧测试 Release → GitCode同步。
-- 维护节点统一显示「RMT/Assets · 维护 Release 资源」；具体操作由手动参数选择，在步骤日志中查看。
+- 维护节点统一显示「资源管理」；具体操作由手动参数选择，在步骤日志中查看。
 
 x64、x86 共用一个版本 Release，各自上传一个附件；不会为同一版本创建两个重复 Release。新 Release 在两个架构附件、版本资源及共享清单均就绪前保持草稿。构建产物按架构保存，元数据单独保存，发布附件时仅下载对应架构。
 
@@ -57,7 +57,7 @@ x64、x86 共用一个版本 Release，各自上传一个附件；不会为同�
 
 - RMT：同步代码、分支、标签 → 同步 RMT Release。
 - Assets：先归档历史依赖，再同步 Patch Release → Common Release → 版本 Release。
-- 定向维护：节点显示「Assets/RMT · 维护 Release 资源」，具体目标和操作在步骤日志中查看。
+- 定向维护：节点显示「资源管理」，具体目标和操作在步骤日志中查看。
 
 历史依赖先同步，版本清单最后同步；只有全部阶段成功才清理过时镜像。每个节点调用对应范围的同步命令，不重复执行全量同步。
 

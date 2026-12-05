@@ -611,7 +611,7 @@ jobs:
     permissions:
       contents: write
       actions: read
-    name: RMT/Assets · 维护 Release 资源
+    name: 资源管理
     runs-on: ${{ inputs.resource_runner || ((inputs.operation == 'inspect' || inputs.operation == 'release-notes' || inputs.operation == 'shared-url' || inputs.operation == 'sponsor-cleanup' || inputs.operation == 'prerelease-cleanup') && 'ubuntu-latest' || 'macos-latest') }}
     timeout-minutes: 180
     steps:
