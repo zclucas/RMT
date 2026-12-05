@@ -25,7 +25,7 @@ jobs:
 
     steps:
       - name: 检出代码
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           persist-credentials: false
 
@@ -48,9 +48,10 @@ jobs:
       # 上传父目录，ZIP 内部保留 RMT/x64/... 和 RMT/x86/...，不再手动套一层 ZIP。
       - name: 上传待签名文件
         id: unsigned
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: RMT-unsigned
+          archive: true
           path: Test/output/signpath/unsigned/
           if-no-files-found: error
           retention-days: 7
@@ -76,7 +77,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: 保存已签名测试文件
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: RMT-test-signed
           path: Test/output/signpath/signed/
@@ -85,7 +86,7 @@ jobs:
 
       - name: 保存签名清单和校验记录
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: RMT-signing-report
           include-hidden-files: true
