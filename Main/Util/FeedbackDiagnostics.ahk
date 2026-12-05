@@ -87,7 +87,7 @@ class FeedbackDiagnostics {
         "OutputGui", "输出编辑", "FileIOGui", "文件读写", "BrowserGui", "浏览器编辑",
         "WindowControlGui", "窗口操作", "ControlInfoGui", "控件信息", "ControlOperationGui", "控件操作",
         "ClassifierCommandGui", "指令编辑",
-        "CommentGui", "备注编辑", "HttpRequestGui", "网络请求", "RunProGui", "运行Pro",
+        "CommentGui", "备注编辑", "HttpRequestGui", "网络请求",
         "AiDecisionGui", "AI判断", "AiSettingGui", "AI设置", "AiHistoryGui", "AI历史",
         "ThemeSettingGui", "主题设置", "HotkeySettingGui", "快捷键设置", "EditHotkeyGui", "快捷键编辑",
         "MenuWheelGlobalSettingGui", "轮盘设置", "MenuWheelGui", "菜单轮", "MenuMacroSettingGui", "轮盘宏设置",

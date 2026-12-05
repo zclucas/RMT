@@ -2,7 +2,7 @@
     InitCommandConfigs() {
         ; 指令名称：移动、移动Pro、增量移动（原游戏视角）
         this.CMDStrArr := GetLangArr(["间隔", "按键", "手柄", "搜索", "搜索Pro", "搜索All", "搜索Combo", "移动", "移动Pro", "增量移动", "输入", "输出", "提示", "循环", "宏操作", "变量", "变量提取",
-            "如果", "如果Pro", "运算", "运行", "运行Pro", "文件读写", "Excel", "网络请求", "浏览器", "文本处理", "数组", "RMT指令", "后台鼠标", "后台按键", "窗口信息", "窗口操作", "按键检测", "手柄检测", "等待", "注释", "抓图", "控件信息", "控件操作", "AI判断", "YOLO检测", "翻译", "进程管理"])
+            "如果", "如果Pro", "运算", "运行", "文件读写", "Excel", "网络请求", "浏览器", "文本处理", "数组", "RMT指令", "后台鼠标", "后台按键", "窗口信息", "窗口操作", "按键检测", "手柄检测", "等待", "注释", "抓图", "控件信息", "控件操作", "AI判断", "YOLO检测", "翻译", "进程管理"])
 
         this.CMDIconFileArr := ["Images\Soft\Time.png", "Images\Soft\Key.png", "Images\Soft\Joy.png",
             "Images\Soft\Search.png", "Images\Soft\SearchPro.png", "Images\Soft\SearchAll.png", "Images\Soft\SearchCombo.png",
@@ -11,7 +11,7 @@
             "Images\Soft\Loop.png", "Images\Soft\MacroAction.png",
             "Images\Soft\Var.png", "Images\Soft\Extract.png",
             "Images\Soft\If.png", "Images\Soft\IfPro.png",
-            "Images\Soft\Operation.png", "Images\Soft\Run.png", "Images\Soft\RunPro.png",
+            "Images\Soft\Operation.png", "Images\Soft\Run.png",
             "Images\Soft\FileIO.png", "Images\Soft\Excel.png", "Images\Soft\HttpRequest.png", "Images\Soft\Browser.png", "Images\Soft\TextOps.png",
             "Images\Soft\Arr.png", "Images\Soft\RmtCommand.png",
             "Images\Soft\Mouse.png", "Images\Soft\BGKey.png",
@@ -21,7 +21,7 @@
 
         this.IconMap := Map(GetLang("间隔"), "Icon1", GetLang("按键"), "Icon2", GetLang("手柄"), "Icon38", GetLang("搜索"), "Icon3",
         GetLang("搜索Pro"), "Icon4", GetLang("搜索All"), "IconSearchAll", GetLang("搜索Combo"), "Icon39", GetLang("移动"), "Icon5", GetLang("移动Pro"), "Icon6", GetLang("增量移动"), "Icon34", GetLang("输出"), "Icon7",
-        GetLang("运行"), "Icon8", GetLang("运行Pro"), "Icon40", GetLang("循环"), "Icon9", GetLang("宏操作"), "Icon10", GetLang("变量"), "Icon11",
+        GetLang("运行"), "Icon8", GetLang("循环"), "Icon9", GetLang("宏操作"), "Icon10", GetLang("变量"), "Icon11",
         GetLang("变量提取"), "Icon12", GetLang("如果"), "Icon13", GetLang("如果Pro"), "Icon14", GetLang("运算"), "Icon15",
         GetLang("RMT指令"), "Icon16", GetLang("后台鼠标"), "Icon17", GetLang("后台按键"), "Icon18", GetLang("真"), "Icon19",
         GetLang("假"), "Icon20", GetLang("循环次数"), "Icon21", GetLang("条件"), "Icon22", GetLang("循环体"), "Icon23",
@@ -52,7 +52,6 @@
             "Icon38", "Images\Soft\Joy.png",
             "IconSearchAll", "Images\Soft\SearchAll.png",
             "Icon39", "Images\Soft\SearchCombo.png",
-            "Icon40", "Images\Soft\RunPro.png",
             "IconHttpRequest", "Images\Soft\HttpRequest.png", "IconBrowser", "Images\Soft\Browser.png",
             "Icon41", "Images\Soft\Excel.png",
             "Icon42", "Images\Soft\JoyListen.png",
@@ -89,7 +88,6 @@
             {class: CompareProGui, name: "如果Pro", icon: "Images\Soft\IfPro.png", propName: "CompareProGui"},
             {class: OperationGui, name: "运算", icon: "Images\Soft\Operation.png", propName: "OperationGui"},
             {class: RunGui, name: "运行", icon: "Images\Soft\Run.png", propName: "RunGui"},
-            {class: RunProGui, name: "运行Pro", icon: "Images\Soft\RunPro.png", propName: "RunProGui"},
             {class: HttpRequestGui, name: "网络请求", icon: "Images\Soft\HttpRequest.png", propName: "HttpRequestGui"},
             {class: BrowserGui, name: "浏览器", icon: "Images\Soft\Browser.png", propName: "BrowserGui"},
             {class: FileIOGui, name: "文件读写", icon: "Images\Soft\FileIO.png", propName: "FileIOGui"},

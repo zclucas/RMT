@@ -282,7 +282,6 @@ MacroCommandActions() {
         "移动Pro", OnMMPro,
         "增量移动", OnDeltaMove,
         "运行", OnRunFile,
-        "运行Pro", OnRunFile,
         "如果", OnCompare,
         "如果Pro", OnComparePro,
         "输出", OnOutput,
