@@ -154,8 +154,7 @@ LoadMainSetting() {
     RMTLogApplyChannelConfig(MainSoftData.LogChannelLevels)
     MainSoftData.SysLogMinLevel := RMTLogChannelSelected("system")
     MainSoftData.BusinessLog := RMTLogBusinessEnabled
-    ; AI 助手（OpenAI 兼容）
-    AiAssist.LoadFromToml()
+    ; 侧栏布局由主进程与 Worker 共用；AI 助手配置仅在主进程加载。
     rawPanelW := CfgRead(SettingFile, SettingSection, "AiPanelWidth", 500)
     MainSoftData.AiPanelWidth := IsNumber(rawPanelW) ? Integer(rawPanelW) : 500
     rawSideMode := CfgRead(SettingFile, SettingSection, "SidePanelMode", "AI助手")
