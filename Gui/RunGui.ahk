@@ -21,6 +21,7 @@ class RunGui {
 
         this.StdInEditGui := ""
         this._stdInClosed := true
+        this._textEditTarget := "StdInCon"
     }
 
     ShowGui(cmd) {
@@ -50,11 +51,10 @@ class RunGui {
     _EscapeXml(s) => EscapeXamlXml(s)
 
     static AddTargetCombo(parent) {
-        combo := parent.Add("ComboBox").Name("PathTextCon").Height(26).MinHeight(26).VerticalAlignment("Center")
-            .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).IsEditable("True").IsTextSearchEnabled("False")
-        combo.Add("ComboBoxItem").Content(GetLang("30 秒后关机")).TextSearch_Text("shutdown.exe /s /t 30")
-        combo.Add("ComboBoxItem").Content(GetLang("30 秒后重启")).TextSearch_Text("shutdown.exe /r /t 30")
-        return combo
+        return parent.Add("TextBox").Name("PathTextCon").Style("{StaticResource RmtSingleLineTextBox}").Height(26).MinHeight(26).VerticalAlignment("Center")
+            .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Padding("4,0,26,0")
+            .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
+            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
     }
 
     static ResetTargetSelection(ui, *) {
@@ -99,7 +99,7 @@ class RunGui {
 
         ; === 内容：统一列，返回值/输入编码、输出/输出编码分别左对齐 ===
         body := main.Add("Grid").Grid_Row(1).Margin("16,10,16,12")
-        body.Rows("34", "Auto", "Auto", "34", "Auto", "Auto", "Auto", "40")
+        body.Rows("34", "Auto", "34", "Auto", "Auto", "Auto", "40")
         body.Cols(CmdEditorForm.LabelWidth(), "*", "16", CmdEditorForm.LabelWidth(), "*", "12", "80", "*")
 
         ; 行0：备注 + 进阶开关
@@ -125,58 +125,53 @@ class RunGui {
         for o in GetLangArr(["后台", "默认", "最小化", "最大化"])
             opt.Add("ComboBoxItem").Content(o)
 
-        ; 行2：变量（进阶）
-        varRow := body.Add("Grid").Name("VarRow").Height("34").Grid_Row(2).Grid_ColumnSpan(8)
-        varRow.Cols(CmdEditorForm.LabelWidth(), "*", "16", CmdEditorForm.LabelWidth(), "*", "12", "80", "*")
-        CmdEditorForm.Label(varRow, "变量").Grid_Column(0).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        varRow.Add("ComboBox").Grid_Column(1).Name("VariCombo").Height(26).MinHeight(26).VerticalAlignment("Center").IsEditable("True")
-            .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
-        varBtns := varRow.Add("StackPanel").Grid_Column(3).Grid_ColumnSpan(5).Orientation("Horizontal").VerticalAlignment("Center")
-        varBtns.Add("Button").Name("BtnAddName").Content(GetLang("追加名")).Height(26).MinHeight(26).Cursor("Hand")
-        varBtns.Add("Button").Name("BtnAddValue").Content(GetLang("追加值")).Height(26).MinHeight(26).Margin("6,0,0,0").Cursor("Hand")
-
-        ; 行3：目标
-        CmdEditorForm.Label(body, "目标").Grid_Row(3).Grid_Column(0).Name("TargetLabel").ToolTip(GetLang("支持启动程序（如.exe、.bat）、打开文件（如.txt、.mp4）或网址等等") "`n" GetLang("倒计时结束时会强制关闭应用")).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        targetHost := body.Add("Grid").Grid_Row(3).Grid_Column(1).Grid_ColumnSpan(6).Name("RunTargetHost").Margin("0,0,8,0")
+        ; 行2：目标
+        CmdEditorForm.Label(body, "目标").Grid_Row(2).Grid_Column(0).Name("TargetLabel").ToolTip(GetLang("支持启动程序（如.exe、.bat）、打开文件（如.txt、.mp4）或网址等等") "`n" GetLang("倒计时结束时会强制关闭应用")).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+        targetHost := body.Add("Grid").Grid_Row(2).Grid_Column(1).Grid_ColumnSpan(6).Name("RunTargetHost").Margin("0,0,8,0")
         RunGui.AddTargetCombo(targetHost)
-        body.Add("Button").Grid_Row(3).Grid_Column(7).Name("BtnSelectFile").Content(GetLang("选择文件")).Height(26).MinHeight(26).VerticalAlignment("Center").HorizontalAlignment("Stretch").Cursor("Hand")
+        targetHost.Add("Button").Name("BtnTargetEdit").Width("22").Height("22").MinHeight("22").Padding("0")
+            .HorizontalAlignment("Right").VerticalAlignment("Center").Margin("0,0,2,0").Cursor("Hand")
+            .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize("12").Content(Chr(0xE70F))
+            .ToolTip(GetLang("文本构造")).Foreground("{DynamicResource TextMain}")
+            .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").Visibility("Collapsed")
+        body.Add("Button").Grid_Row(2).Grid_Column(7).Name("BtnSelectFileMain").Content(GetLang("选择文件")).Height(26).MinHeight(26).VerticalAlignment("Center").HorizontalAlignment("Stretch").Cursor("Hand")
 
-        ; 行4：返回值 / 输出 / 错误
-        sn1 := body.Add("Grid").Name("SaveName1Row").Height("34").Grid_Row(4).Grid_Column(0).Grid_ColumnSpan(2)
+        ; 行3：返回值 / 输出 / 错误
+        sn1 := body.Add("Grid").Name("SaveName1Row").Height("34").Grid_Row(3).Grid_Column(0).Grid_ColumnSpan(2)
         sn1.Cols(CmdEditorForm.LabelWidth(), "*")
         CmdEditorForm.Label(sn1, "返回值").Name("SaveNameTip1").Grid_Column(0).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         sn1.Add("ComboBox").Name("SaveName1").Grid_Column(1).Height(26).MinHeight(26).VerticalAlignment("Center").IsEditable("True")
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
-        sn2 := body.Add("Grid").Name("SaveName2Row").Height("34").Grid_Row(4).Grid_Column(3).Grid_ColumnSpan(2)
+        sn2 := body.Add("Grid").Name("SaveName2Row").Height("34").Grid_Row(3).Grid_Column(3).Grid_ColumnSpan(2)
         sn2.Cols(CmdEditorForm.LabelWidth(), "*")
         CmdEditorForm.Label(sn2, "输出").Name("SaveNameTip2").Grid_Column(0).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         sn2.Add("ComboBox").Name("SaveName2").Grid_Column(1).Height(26).MinHeight(26).VerticalAlignment("Center").IsEditable("True")
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
-        sn3 := body.Add("Grid").Name("SaveName3Row").Height("34").Grid_Row(4).Grid_Column(6).Grid_ColumnSpan(2)
+        sn3 := body.Add("Grid").Name("SaveName3Row").Height("34").Grid_Row(3).Grid_Column(6).Grid_ColumnSpan(2)
         sn3.Cols(CmdEditorForm.LabelWidth(), "*")
         CmdEditorForm.Label(sn3, "错误").Name("SaveNameTip3").Grid_Column(0).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         sn3.Add("ComboBox").Name("SaveName3").Grid_Column(1).Height(26).MinHeight(26).VerticalAlignment("Center").IsEditable("True")
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
 
-        ; 行5：输入编码 / 输出编码 / 错误编码
-        ei := body.Add("Grid").Name("EncInRow").Height("34").Grid_Row(5).Grid_Column(0).Grid_ColumnSpan(2)
+        ; 行4：输入编码 / 输出编码 / 错误编码
+        ei := body.Add("Grid").Name("EncInRow").Height("34").Grid_Row(4).Grid_Column(0).Grid_ColumnSpan(2)
         ei.Cols(CmdEditorForm.LabelWidth(), "*")
         CmdEditorForm.Label(ei, "输入编码").Name("EncInTip").Grid_Column(0).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         ei.Add("ComboBox").Name("EncIn").Grid_Column(1).Height(26).MinHeight(26).VerticalAlignment("Center").IsEditable("True")
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
-        eo := body.Add("Grid").Name("EncOutRow").Height("34").Grid_Row(5).Grid_Column(3).Grid_ColumnSpan(2)
+        eo := body.Add("Grid").Name("EncOutRow").Height("34").Grid_Row(4).Grid_Column(3).Grid_ColumnSpan(2)
         eo.Cols(CmdEditorForm.LabelWidth(), "*")
         CmdEditorForm.Label(eo, "输出编码").Name("EncOutTip").Grid_Column(0).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         eo.Add("ComboBox").Name("EncOut").Grid_Column(1).Height(26).MinHeight(26).VerticalAlignment("Center").IsEditable("True")
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
-        ee := body.Add("Grid").Name("EncErrRow").Height("34").Grid_Row(5).Grid_Column(6).Grid_ColumnSpan(2)
+        ee := body.Add("Grid").Name("EncErrRow").Height("34").Grid_Row(4).Grid_Column(6).Grid_ColumnSpan(2)
         ee.Cols(CmdEditorForm.LabelWidth(), "*")
         CmdEditorForm.Label(ee, "错误编码").Name("EncErrTip").Grid_Column(0).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         ee.Add("ComboBox").Name("EncErr").Grid_Column(1).Height(26).MinHeight(26).VerticalAlignment("Center").IsEditable("True")
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
 
-        ; 行6：输入（白底框 + 右上角悬浮编辑，打开文本构造）
-        stdRow := body.Add("Grid").Name("StdInRow").Height("52").Grid_Row(6).Grid_ColumnSpan(8)
+        ; 行5：输入（白底框 + 右上角悬浮编辑，打开文本构造）
+        stdRow := body.Add("Grid").Name("StdInRow").Height("52").Grid_Row(5).Grid_ColumnSpan(8)
         stdRow.Cols(CmdEditorForm.LabelWidth(), "*")
         CmdEditorForm.Label(stdRow, "输入").Grid_Column(0).VerticalAlignment("Top").Margin("0,6,0,0").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         stdHost := stdRow.Add("Grid").Grid_Column(1)
@@ -192,8 +187,8 @@ class RunGui {
             .ToolTip(GetLang("编辑")).Foreground("{DynamicResource TextMain}")
             .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
 
-        ; 行7：确定
-        btnRow := body.Add("StackPanel").Grid_Row(7).Grid_ColumnSpan(8).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center")
+        ; 行6：确定
+        btnRow := body.Add("StackPanel").Grid_Row(6).Grid_ColumnSpan(8).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center")
         AddCmdOkBtn(btnRow)
 
         ; === 创建 XAMLHost ===
@@ -211,13 +206,11 @@ class RunGui {
         this.ui.OnEvent("AdvToggle", "Checked", ObjBindMethod(this, "OnAdvToggle"))
         this.ui.OnEvent("AdvToggle", "Unchecked", ObjBindMethod(this, "OnAdvToggle"))
         this.ui.OnEvent("RunModeCombo", "SelectionChanged", ObjBindMethod(this, "OnModeChange"))
-        this.ui.OnEvent("BtnAddName", "Click", ObjBindMethod(this, "OnClickAddVarNameBtn"))
-        this.ui.OnEvent("BtnAddValue", "Click", ObjBindMethod(this, "OnClickAddVarValueBtn"))
         this.ui.OnEvent("PathTextCon", "GotKeyboardFocus", (*) => this._SetVariableTarget("PathTextCon"))
-        this.ui.OnEvent("PathTextCon", "DropDownOpened", RunGui.ResetTargetSelection.Bind(RunGui, this.ui))
         this.ui.OnEvent("StdInCon", "GotKeyboardFocus", (*) => this._SetVariableTarget("StdInCon"))
-        this.ui.OnEvent("BtnSelectFile", "Click", ObjBindMethod(this, "OnClickFileSelectBtn"))
-        this.ui.OnEvent("BtnStdInEdit", "Click", ObjBindMethod(this, "OpenStdInEditor"))
+        this.ui.OnEvent("BtnSelectFileMain", "Click", ObjBindMethod(this, "OnClickFileSelectBtn"))
+        this.ui.OnEvent("BtnTargetEdit", "Click", (*) => this.OpenTextEditor("PathTextCon"))
+        this.ui.OnEvent("BtnStdInEdit", "Click", (*) => this.OpenTextEditor("StdInCon"))
         this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "OnClickSureBtn"))
 
     }
@@ -289,7 +282,6 @@ class RunGui {
         this.ui.Update("PathTextCon", "Text", UnescapeVarText(this.Data.Target))
 
         this.ActiveEdit := "PathTextCon"
-        this._SetCombo("VariCombo", GetGuiVarArr("clipboard"), "")
 
         this.ui.Update("RunModeCombo", "SelectedIndex", String(CmdEnumIndex(this.Data.Mode, CmdEnumRunModeNames())))
         this.ui.Update("OptionCombo", "SelectedIndex", String(CmdEnumIndex(ObjHasOwnProp(this.Data, "Option") ? this.Data.Option : "默认", CmdEnumRunOptionNames(), 0)))
@@ -342,7 +334,7 @@ class RunGui {
             return
         adv := (this.ui.Query("AdvToggle>IsChecked") == "True")
         this._Vis("ModeRow", adv)
-        this._Vis("VarRow", adv)
+        this._Vis("BtnTargetEdit", adv)
         val := CmdEnumFromIndex(this._SelIndex("RunModeCombo"), CmdEnumRunModeNames())
         showSN1 := adv && (val == "等待+返回值" || val == "等待+输入输出")
         showSN23 := adv && (val == "等待+输入输出")
@@ -362,16 +354,22 @@ class RunGui {
         fileString := FileSelect("S1", "", GetLang("选择要运行的文件"))
         if (fileString == "")
             return
-        this.ui.Update("PathTextCon", "Text", '"' fileString '"')
+        quoted := '"' fileString '"'
+        if (IsObject(this.StdInEditGui) && !this._stdInClosed) {
+            this.StdInEditGui.Update("StdInEditCon", "Text", quoted)
+        }
+        if (IsObject(this.ui))
+            this.ui.Update("PathTextCon", "Text", quoted)
     }
 
-    OpenStdInEditor(state := "", ctrl := "", event := "") {
+    OpenTextEditor(targetCtrl := "StdInCon") {
+        this._textEditTarget := targetCtrl
         if (!IsObject(this.StdInEditGui) || this._stdInClosed) {
             this.AddStdInEditorGui()
         }
         this._FillStdInEditNameCombo()
 
-        curText := IsObject(this.ui) ? this.ui.Query("StdInCon") : ""
+        curText := IsObject(this.ui) ? this.ui.Query(targetCtrl) : ""
         this.StdInEditGui.Update("StdInEditCon", "Text", curText)
 
         owner := (this.Hwnd() ? this.Hwnd() : this.OwnerHwnd)
@@ -452,7 +450,7 @@ class RunGui {
     OnStdInEditChange(state := "", ctrl := "", event := "") {
         if (IsObject(this.StdInEditGui) && !this._stdInClosed && IsObject(this.ui)) {
             val := this.StdInEditGui.Query("StdInEditCon")
-            this.ui.Update("StdInCon", "Text", val)
+            this.ui.Update(this._textEditTarget, "Text", val)
         }
     }
 
