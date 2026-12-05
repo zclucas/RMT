@@ -24,7 +24,7 @@ class MacroGraphDataMixin {
     _CloneMMPro(srcCmd) {
         srcArr := SplitCommand(srcCmd)
         srcSerial := srcArr.Length >= 1 ? srcArr[1] : srcCmd
-        newSerial := AllocateCommandSerial("移动Pro")
+        newSerial := AllocateCommandSerial("鼠标")
         newData := MMProData()
         newData.SerialStr := newSerial
         try {

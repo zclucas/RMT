@@ -1042,6 +1042,7 @@ class MainWin {
 #Include MainWindow\MacroListRows.ahk
 #Include MainWindow\MacroListTemplates.ahk
 #Include MainWindow\ToolsPage.ahk
+#Include MainWindow\FluentPicker.ahk
 #Include MainWindow\SettingsPage.ahk
 #Include MainWindow\SettingsActions.ahk
 #Include MainWindow\HelpPage.ahk

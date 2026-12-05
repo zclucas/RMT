@@ -100,7 +100,7 @@ class BGMouseGui {
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
 
         ; 行1：窗口信息
-        CmdEditorForm.Label(body, "窗口绑定").Grid_Row(1).Grid_Column(0).VerticalAlignment("Center")
+        CmdEditorForm.Label(body, "目标窗口").Grid_Row(1).Grid_Column(0).VerticalAlignment("Center")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize()).ToolTip(this._BGHelpText())
         CmdEditorForm.WindowBindingCombo(body, "TargetTitleCon").Grid_Row(1).Grid_Column(1).Grid_ColumnSpan(2).FontSize(CmdEditorForm.FontSize())
         body.Add("Button").Grid_Row(1).Grid_Column(3).Name("BtnEdit").Content(GetLang("编辑")).Height(26).MinHeight(26)
@@ -414,7 +414,7 @@ class BGMouseGui {
 
     CheckIfValid() {
         if (this.ui.Query("TargetTitleCon") == "") {
-            RmtDialog.Info(GetLang("窗口绑定不能为空"))
+            RmtDialog.Info(GetLang("目标窗口不能为空"))
             return false
         }
         return true

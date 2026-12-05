@@ -81,7 +81,7 @@ class BGKeyGui {
             .HorizontalAlignment("Center").VerticalAlignment("Center").Margin("0,2,0,4")
 
         front := top.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center")
-        CmdEditorForm.Label(front, "窗口绑定").VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+        CmdEditorForm.Label(front, "目标窗口").VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
             .ToolTip(this._BGHelpText())
         CmdEditorForm.WindowBindingCombo(front, "FrontCon").Width(200).Margin("4,0,0,0")
         front.Add("Button").Name("BtnEdit").Content(GetLang("编辑")).Height(28).MinHeight(28).Padding("14,0").Margin("6,0,0,0").Cursor("Hand")
@@ -346,7 +346,7 @@ class BGKeyGui {
 
     CheckIfValid() {
         if (this.ui.Query("FrontCon") == "" || this.ui.Query("FrontCon") == "⎖⎖⎖") {
-            RmtDialog.Info(GetLang("请编辑窗口绑定"))
+            RmtDialog.Info(GetLang("请编辑目标窗口"))
             return false
         }
 

@@ -78,6 +78,7 @@
             .HorizontalContentAlignment("Left").VerticalContentAlignment("Center")
         sp := b.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center")
         sp.Add("Image").Source(StrReplace(A_WorkingDir "\" config.icon, "\", "/")).Width(c.rowIcon).Height(c.rowIcon).Margin("0,0," c.gap ",0")
+            .SetProp("RenderOptions.BitmapScalingMode", "HighQuality").SnapsToDevicePixels("True")
         sp.Add("TextBlock").Text(GetLang(config.name)).FontSize(XAMLHost.MacroBodyFontSize()).VerticalAlignment("Center")
             .TextTrimming("CharacterEllipsis").Foreground("{DynamicResource TextMain}")
     }

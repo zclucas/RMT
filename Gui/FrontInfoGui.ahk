@@ -90,7 +90,7 @@ class FrontInfoGui {
     _BuildAndShow() {
         global MySoftData
         this._closed := false
-        title := GetLang("窗口绑定编辑器")
+        title := GetLang("目标窗口编辑器")
         this._title := title
         titleHeight := "30"
 
@@ -141,7 +141,7 @@ class FrontInfoGui {
             .AcceptsReturn("True").TextWrapping("NoWrap")
             .HorizontalScrollBarVisibility("Auto").VerticalScrollBarVisibility("Disabled")
 
-        CmdEditorForm.Label(body, "绑定来源").Grid_Row(2).Grid_Column(0).VerticalAlignment("Center").Margin("0,8,0,8")
+        CmdEditorForm.Label(body, "窗口来源").Grid_Row(2).Grid_Column(0).VerticalAlignment("Center").Margin("0,8,0,8")
         source := body.Add("ComboBox").Grid_Row(2).Grid_Column(1).Name("SourceCombo").Width(240).Height(28).MinHeight(28)
             .HorizontalAlignment("Left").Margin("0,8,0,8")
         ; 模块只提供固定匹配或所有窗口；其他层级可在运行时取窗。
@@ -155,11 +155,11 @@ class FrontInfoGui {
             this.sourceModes.Push(0)
         }
         if (this.scope == "command") {
-            this.sources.Push("宏窗口绑定")
+            this.sources.Push("宏目标窗口")
             this.sourceModes.Push(5)
         }
         if (this.scope != "module") {
-            this.sources.Push("模块窗口绑定")
+            this.sources.Push("模块目标窗口")
             this.sourceModes.Push(4)
         }
         for label in this.sources
@@ -320,8 +320,8 @@ class FrontInfoGui {
             "句柄支持多个 ID，用 | 分隔。",
             "窗口信息中的标题、窗口类和进程名共同参与匹配。",
             "本模块不限制窗口。",
-            "引用所属模块的窗口绑定。修改模块后自动生效；模块未绑定时没有可用目标。",
-            "引用当前宏设置的窗口绑定，并跟随其对模块的继承。修改父级后自动生效。"]
+            "引用所属模块的目标窗口。修改模块后自动生效；模块未指定窗口时没有可用目标。",
+            "引用当前宏设置的目标窗口，并跟随其对模块的继承。修改父级后自动生效。"]
         if (mode >= 0 && mode < hints.Length)
             this.ui.Update("SourceHint", "Text", GetLang(hints[mode + 1]))
         this.OnTogClick(3)
@@ -379,7 +379,7 @@ class FrontInfoGui {
                 return false
             }
             if (this.isFront && InStr(value, "{")) {
-                RmtDialog.Info(GetLang("模块窗口绑定的句柄ID不能使用变量"), "", "Owner" this.Hwnd())
+                RmtDialog.Info(GetLang("模块目标窗口的句柄ID不能使用变量"), "", "Owner" this.Hwnd())
                 return false
             }
         }

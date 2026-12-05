@@ -7,6 +7,11 @@
 ; =====================================================================
 
 class TriggerKeyGui {
+    static KeyGap := 10
+    static KeyHeight := 28
+    static KeyRowPitch := 38
+    static MainKeyWidth := 735
+
     __new() {
         this.Gui := ""
         this.ui := ""
@@ -441,7 +446,7 @@ class TriggerKeyGui {
         titleHeight := "30"
 
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(XAMLHost.FontSize())
-        main.Rows(titleHeight, "*", "Auto")
+        main.Rows(titleHeight, isJoy ? "*" : "Auto", "Auto")
 
         ; === 标题栏 ===
         chrome := XAMLHost.AddTitleBarChrome(main, title)
@@ -476,8 +481,11 @@ class TriggerKeyGui {
             .Background(joyGroupBg).ClipToBounds("False")
         keyGroup.Apply({SnapsToDevicePixels: "True", UseLayoutRounding: "False"})
         keyInner := keyGroup.Add("Grid").ClipToBounds("False")
-        ; 单层叠放：检测行置顶居中；按键区铺满
-        keyInner.Rows("*")
+        ; 键盘模式下检测栏独占一行，窗口高度随按键区内容收紧。
+        if (isJoy)
+            keyInner.Rows("*")
+        else
+            keyInner.Rows("Auto", "Auto")
 
         detectRow := keyInner.Add("StackPanel").Grid_Row(0).Orientation("Horizontal")
             .HorizontalAlignment("Center").VerticalAlignment("Top").Margin("-20,2,0,0").Panel_ZIndex(2)
@@ -491,32 +499,60 @@ class TriggerKeyGui {
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
         detectBtn.InjectResources(toolBtnStyle)
 
-        sv := keyInner.Add("ScrollViewer").Grid_Row(0).Panel_ZIndex(1)
-            .VerticalScrollBarVisibility("Auto").HorizontalScrollBarVisibility("Disabled").ClipToBounds("False")
-        this._keyGrid := sv.Add("Canvas").Name("TriggerPadCanvas").Width(isJoy ? "640" : "1240").Height(isJoy ? "390" : "315").Margin("-10,0,0,0")
+        if (isJoy) {
+            sv := keyInner.Add("ScrollViewer").Grid_Row(0).Panel_ZIndex(1)
+                .VerticalScrollBarVisibility("Auto").HorizontalScrollBarVisibility("Disabled").ClipToBounds("False")
+            this._keyGrid := sv.Add("Canvas").Name("TriggerPadCanvas").Width(640).Height(390).Margin("-10,0,0,0")
+        } else {
+            sv := keyInner.Add("ScrollViewer").Name("TriggerKeyBodyScroll").Grid_Row(1)
+                .VerticalScrollBarVisibility("Auto").HorizontalScrollBarVisibility("Disabled")
+            keyBody := sv.Add("Grid").Margin("16,8,16,12")
+            keyBody.Rows("Auto", "Auto")
+            ; 行0：键盘，保留 F1～F24 与完整主键区
+            sv := keyBody.Add("ScrollViewer").Name("KeyboardViewport").Grid_Row(0)
+                .VerticalScrollBarVisibility("Disabled").HorizontalScrollBarVisibility("Disabled").ClipToBounds("True")
+            kbHost := sv.Add("Viewbox").Name("KeyboardViewbox").Stretch("Uniform").StretchDirection("DownOnly")
+                .SetMarkup("Width", "{Binding ViewportWidth, ElementName=KeyboardViewport}")
+            this._keyGrid := kbHost.Add("Canvas").Name("KeyboardCanvas").Tag("RmtKeyboardLayout")
+
+            ; 行1：鼠标，图标使用 Fluent Mouse，并补充按键/滚动方向标识。
+            mouseKeys := keyBody.Add("UniformGrid").Name("MouseKeys").Grid_Row(1)
+                .SetProp("Rows", 1).Columns(9).Margin("0,16,0,0")
+            mouseDefs := [
+                ["LButton", "左键", Chr(0xE962), "L"], ["MButton", "中键", Chr(0xE962), "M"],
+                ["RButton", "右键", Chr(0xE962), "R"],
+                ["WheelDown", "下滚轮", Chr(0xE962), "Down"],
+                ["WheelUp", "上滚轮", Chr(0xE962), "Up"],
+                ["WheelLeft", "滚轮左键", Chr(0xE962), "Left"],
+                ["WheelRight", "滚轮右键", Chr(0xE962), "Right"],
+                ["XButton1", "侧键1", Chr(0xE962), "1"], ["XButton2", "侧键2", Chr(0xE962), "2"]]
+            for def in mouseDefs
+                this._PlaceMouseKey(mouseKeys, def[1], GetLang(def[2]), def[3], def[4])
+
+        }
 
         ; === 底部：选项+说明+清空/确定，整体上移 15px（不改包裹框内按键）===
         bottom := main.Add("Grid").Grid_Row(2).Margin("0,-15,0,4").ClipToBounds("False")
         bottom.Rows("Auto", "44")
 
         opt := bottom.Add("Grid").Grid_Row(0).Margin("10,4").ClipToBounds("False")
-        opt.Rows("28", "30", "26")
+        opt.Rows(isJoy ? "28" : "Auto", isJoy ? "30" : "Auto", isJoy ? "26" : "Auto")
 
-        r0 := opt.Add("StackPanel").Grid_Row(0).Orientation("Horizontal").HorizontalAlignment(isJoy ? "Center" : "Left").Margin(isJoy ? "0" : "100,0,0,0")
+        r0 := opt.Add("StackPanel").Grid_Row(0).MinHeight(28).Orientation("Horizontal").HorizontalAlignment(isJoy ? "Center" : "Left").Margin(isJoy ? "0" : "100,0,0,0")
         r0.Add("CheckBox").Name("EnableTriggerKeyCon").Content(GetLang("保留触发键原本功能")).VerticalAlignment("Center")
         unorderedCon := r0.Add("CheckBox").Name("UnorderedTriggerCon").Content(GetLang("顺序触发")).VerticalAlignment("Center").Margin("24,0,0,0")
             .ToolTip(GetLang("普通触发键多选生效"))
         if (isJoy)
             unorderedCon.Visibility("Collapsed")
 
-        r1 := opt.Add("StackPanel").Grid_Row(1).Orientation("Horizontal").HorizontalAlignment(isJoy ? "Center" : "Left").Margin(isJoy ? "0" : "100,0,0,0")
+        r1 := opt.Add("StackPanel").Grid_Row(1).MinHeight(30).Orientation("Horizontal").HorizontalAlignment(isJoy ? "Center" : "Left").Margin(isJoy ? "0" : "100,0,0,0")
         CmdEditorForm.Label(r1, "触发时长").Name("HoldTimeLabelCon").ToolTip(GetLang("此设置只在触发模式是【长按】/【双击】时有效")).VerticalAlignment("Center")
         r1.Add("TextBox").Name("HoldTimeCon").Width(100).Height(24).MinHeight(24)
             .VerticalContentAlignment("Center").Padding("4,0").TextAlignment("Center").FontSize(11).Margin("4,0,0,0")
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
 
-        r2 := opt.Add("StackPanel").Grid_Row(2).Orientation("Horizontal").HorizontalAlignment(isJoy ? "Center" : "Left").Margin(isJoy ? "0" : "100,0,0,0")
+        r2 := opt.Add("StackPanel").Grid_Row(2).MinHeight(26).Orientation("Horizontal").HorizontalAlignment(isJoy ? "Center" : "Left").Margin(isJoy ? "0" : "100,0,0,0")
         r2.Add("TextBlock").Name("CheckedInfoCon").Text(GetLang("当前配置的触发键：无")).VerticalAlignment("Center")
         r2.Add("TextBlock").Name("CheckedInvalidTipCon").Text(GetLang("当前配置无效,请浏览勾选规则后，检查配置")).Foreground("#FF0000").VerticalAlignment("Center").Margin("20,0,0,0").Visibility("Collapsed")
 
@@ -549,8 +585,8 @@ class TriggerKeyGui {
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", "")
         winW := isJoy ? "720" : "1280"
-        winH := isJoy ? "620" : "555"
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="' winW '" Height="' winH '"')
+        winHeight := isJoy ? 'Height="620"' : 'SizeToContent="Height"'
+        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="' winW '" ' winHeight)
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 
@@ -577,27 +613,13 @@ class TriggerKeyGui {
 
     ; ---------------- 按键网格 ----------------
 
-    _KeyLabelBox(parent) {
-        ; 键帽文字可能同时受窗口缩放和 Viewbox 缩放。使用连续字形度量，
-        ; 避免在不同坐标系中先按像素取整、再缩放时裁掉字形边缘。
-        return parent.Add("Viewbox").Stretch("Uniform").StretchDirection("DownOnly")
-            .UseLayoutRounding("False").SnapsToDevicePixels("False")
-            .SetProp("TextOptions.TextFormattingMode", "Ideal")
-    }
-
-    _PlaceLabel(text, x, y) {
-        ; 标题和下一行按键之间只有 20 DIP，大号主题文字也要放进这段高度。
-        label := this._KeyLabelBox(this._keyGrid).Height(20)
-            .SetProp("Canvas.Left", String(x)).SetProp("Canvas.Top", String(y))
-        label.Add("TextBlock").Text(text).FontWeight("SemiBold").FontSize(12)
-    }
-
     _SetKeyBtnState(con, key, selected) {
         defaultBg := this._joyBtnDefBg.Has(con) ? this._joyBtnDefBg[con] : this.UnSelectColor
         defaultBd := this._joyBtnDefBd.Has(con) ? this._joyBtnDefBd[con] : "{DynamicResource InputStroke}"
         this.ui.Update(con, "Background", selected ? this.SelectColor : defaultBg)
         this.ui.Update(con, "BorderBrush", selected ? "{DynamicResource ActionStroke}" : defaultBd)
         this.ui.Update(con, "Tag", selected ? "1" : "0")
+        this.ui.Update(con, "Foreground", selected ? "{DynamicResource ActionText}" : "{DynamicResource TextMain}")
         if (this._btnTxtMap.Has(key))
             this.ui.Update(this._btnTxtMap[key], "Foreground", selected ? "{DynamicResource ActionText}" : "{DynamicResource TextMain}")
     }
@@ -622,92 +644,132 @@ class TriggerKeyGui {
         }
     }
 
-    _PlaceKey(value, display, x, y, width, height := 25) {
-        global MySoftData
+    _PlaceKey(value, display, x, y, width) {
         this._keySeq += 1
         name := "KeyBtn_" this._keySeq
-        txtName := name "_Txt"
-        btn := this._keyGrid.Add("Button").Name(name).Width(width).Height(height)
-            .SetProp("Canvas.Left", String(x)).SetProp("Canvas.Top", String(y))
-            .Cursor("Hand").Tag("0")
-            .HorizontalContentAlignment("Stretch").VerticalContentAlignment("Stretch")
+        btn := this._keyGrid.Add("Button").Name(name).Width(width).Height(TriggerKeyGui.KeyHeight)
+            .SetProp("Canvas.Left", String(x - 20)).SetProp("Canvas.Top", String(y))
+            .Content(display).FontSize(CmdEditorForm.FontSize()).Cursor("Hand").Padding("2,0").Tag("0")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource TextMain}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
-        btn.InjectResources(this.EditorMode == "joy" ? StrReplace(FrontInfoGui._KeyPickBtnStyle(), 'CornerRadius="3"', 'CornerRadius="12"') : FrontInfoGui._KeyPickBtnStyle())
-        ; 按钮模板不读取 Padding，直接为文字留出内边距。
-        vb := this._KeyLabelBox(btn).Margin("2,1").HorizontalAlignment("Center").VerticalAlignment("Center")
-        tb := vb.Add("TextBlock").Name(txtName).Text(display).FontSize(11)
-            .Foreground("{DynamicResource TextMain}")
-            .TextAlignment("Center").TextWrapping("NoWrap")
-        ff := MySoftData.GetJoyBtnFontFamily(value)
-        if (ff != "")
-            tb.FontFamily(ff)
+        btn.InjectResources(FrontInfoGui._KeyPickBtnStyle())
         this.ConMap.Set(value, name)
         this._btnKeyMap.Set(name, value)
-        this._btnTxtMap.Set(value, txtName)
     }
 
     _AddKeyRow(keys, y) {
+        ; 主键区按原按键宽度比例排布，保留 Tab/Shift 等宽键与错行关系。
+        ; 功能键保留分组，导航键与数字键由统一的列宽和间距定位。
+        mainKeys := []
         for item in keys {
-            this._PlaceKey(item[1], item[2], item[3], y, item[4])
+            if (item[3] <= TriggerKeyGui.MainKeyWidth + 20)
+                mainKeys.Push(item)
         }
+        if (y >= 60 && mainKeys.Length) {
+            totalWidth := 0
+            for item in mainKeys
+                totalWidth += item[4]
+            rowWidth := (y == 210) ? (3 * 60 + 2 * TriggerKeyGui.KeyGap) : TriggerKeyGui.MainKeyWidth
+            scale := (rowWidth - (mainKeys.Length - 1) * TriggerKeyGui.KeyGap) / totalWidth
+            nextX := 20
+            for item in mainKeys {
+                item[3] := nextX
+                item[4] := Round(item[4] * scale, 2)
+                nextX += item[4] + TriggerKeyGui.KeyGap
+            }
+        } else {
+            for item in mainKeys {
+                if (RegExMatch(item[1], "^F\d+$")) {
+                    item[3] -= 5
+                    item[4] := 40
+                }
+            }
+        }
+        for item in keys
+            this._PlaceKey(item[1], item[2], item[3], y / 30 * TriggerKeyGui.KeyRowPitch, item[4])
+    }
+
+    _PlaceMouseKey(parent, value, display, glyphs, badge := "") {
+        this._keySeq += 1
+        name := "KeyBtn_" this._keySeq
+        btn := parent.Add("Button").Name(name).Height(32).Margin("4").Padding("8,0").Cursor("Hand").Tag("0")
+            .Background("{DynamicResource InputBg}").Foreground("{DynamicResource TextMain}")
+            .BorderBrush("{DynamicResource InputStroke}").BorderThickness(1)
+        btn.InjectResources(FrontInfoGui._KeyPickBtnStyle())
+        this._AddIconKeyContent(btn, display, glyphs, badge)
+        this.ConMap.Set(value, name)
+        this._btnKeyMap.Set(name, value)
+    }
+
+    _AddIconKeyContent(btn, display, glyphs, badge := "", iconData := "") {
+        fit := btn.Add("Viewbox").StretchDirection("DownOnly").Stretch("Uniform")
+        row := fit.Add("StackPanel").Orientation("Horizontal")
+        icons := row.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center").Margin("0,0,5,0")
+        if (iconData != "") {
+            icons.Add("Viewbox").Width(20).Height(20).VerticalAlignment("Center")
+                .Add("Canvas").Width(24).Height(24).Add("Path").Data(iconData)
+                .SetMarkup("Fill", "{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}")
+        } else {
+            for glyph in StrSplit(glyphs)
+                icons.Add("TextBlock").Text(glyph).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(16).VerticalAlignment("Center")
+        }
+        if (badge != "") {
+            ; 所有辅助标识共用 12×12 坐标系，按可见轮廓归一化，避免字体行高和字宽造成大小不一。
+            badgeBox := icons.Add("Viewbox").Width(12).Height(12).Stretch("Uniform")
+                .VerticalAlignment("Center").Margin("1,0,0,0")
+            ; 仅上移绘制位置，保留整行的居中布局与标识统一缩放。
+            badgeBox.Add("Viewbox.RenderTransform").Add("TranslateTransform").Y(-5)
+            badgeBox.Add("Canvas").Width(12).Height(12).Add("Path").Data(KeyGui._MouseKeyBadgeData(badge))
+                .SetMarkup("Fill", "{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}")
+        }
+        row.Add("TextBlock").Text(display).FontSize(CmdEditorForm.FontSize()).VerticalAlignment("Center")
     }
 
     _BuildKeyGrid() {
-        global MySoftData
-        ; 「键盘」在 Esc 上方（同「鼠标」相对左键）；整体上移由 ScrollViewer/Canvas Margin 完成，勿再 +30 抵消
-        this._PlaceLabel(GetLang("键盘"), 20, 0)
+        nx := TriggerKeyGui.MainKeyWidth + 20 + 18, nw := 50, ng := TriggerKeyGui.KeyGap
+        n1 := nx, n2 := nx + nw + ng, n3 := nx + 2 * (nw + ng)
+        px := n3 + nw + 18, pw := 50, pg := TriggerKeyGui.KeyGap
+        p1 := px, p2 := px + pw + pg, p3 := px + 2 * (pw + pg), p4 := px + 3 * (pw + pg)
+        this._keyboardWidth := p4 + pw - 20
+        this._keyGrid.Width(this._keyboardWidth).Height(7 * TriggerKeyGui.KeyRowPitch + TriggerKeyGui.KeyHeight + 4)
+
+        this._AddKeyRow([
+            ["F13","F13",120,35],["F14","F14",170,35],["F15","F15",220,35],["F16","F16",270,35],
+            ["F17","F17",345,35],["F18","F18",395,35],["F19","F19",445,35],["F20","F20",495,35],
+            ["F21","F21",570,35],["F22","F22",620,35],["F23","F23",670,35],["F24","F24",720,35]], 0)
         this._AddKeyRow([
             ["Esc","Esc",20,40],["F1","F1",120,35],["F2","F2",170,35],["F3","F3",220,35],["F4","F4",270,35],
             ["F5","F5",345,35],["F6","F6",395,35],["F7","F7",445,35],["F8","F8",495,35],
             ["F9","F9",570,35],["F10","F10",620,35],["F11","F11",670,35],["F12","F12",720,35],
-            ["PrintScreen","PrtScr",795,45],["ScrollLock","Scroll",870,45],["Pause","Pause",945,45]], 20)
+            ["PrintScreen","PrtScr",n1,nw],["ScrollLock","Scroll",n2,nw],["Pause","Pause",n3,nw]], 30)
         this._AddKeyRow([
             ["``","~",20,35],["1","1",70,35],["2","2",120,35],["3","3",170,35],["4","4",220,35],
             ["5","5",270,35],["6","6",320,35],["7","7",370,35],["8","8",420,35],["9","9",470,35],
             ["0","0",520,35],["-","-",570,35],["=","=",620,35],["BS","Backspace",670,85],
-            ["Ins","Ins",795,45],["Home","Home",870,45],["PgUp","PgUp",945,45],
-            ["NumLock","Num",1045,35],["NumpadDiv","/",1095,35],["NumpadMult","*",1145,35],["NumpadSub","-",1195,35]], 50)
+            ["Ins","Ins",n1,nw],["Home","Home",n2,nw],["PgUp","PgUp",n3,nw],
+            ["NumLock","Num",p1,pw],["NumpadDiv","/",p2,pw],["NumpadMult","*",p3,pw],["NumpadSub","-",p4,pw]], 60)
         this._AddKeyRow([
             ["Tab","Tab",20,60],["q","Q",100,35],["w","W",150,35],["e","E",200,35],["r","R",250,35],
             ["t","T",300,35],["y","Y",350,35],["u","U",400,35],["i","I",450,35],["o","O",500,35],
             ["p","P",550,35],["[","[",600,35],["]","]",650,35],["\","\",705,50],
-            ["Del","Del",795,45],["End","End",870,45],["PgDn","PgDn",945,45],
-            ["Numpad7","7",1045,35],["Numpad8","8",1095,35],["Numpad9","9",1145,35],["NumpadAdd","+",1195,35]], 80)
+            ["Del","Del",n1,nw],["End","End",n2,nw],["PgDn","PgDn",n3,nw],
+            ["Numpad7","7",p1,pw],["Numpad8","8",p2,pw],["Numpad9","9",p3,pw],["NumpadAdd","+",p4,pw]], 90)
         this._AddKeyRow([
             ["CapsLock","CapsLock",20,75],["a","A",120,35],["s","S",170,35],["d","D",220,35],["f","F",270,35],
             ["g","G",320,35],["h","H",370,35],["j","J",420,35],["k","K",470,35],["l","L",520,35],
             [";",";",570,35],["'","'",620,35],["Enter","Enter",680,75],
-            ["Numpad4","4",1045,35],["Numpad5","5",1095,35],["Numpad6","6",1145,35]], 110)
+            ["Numpad4","4",p1,pw],["Numpad5","5",p2,pw],["Numpad6","6",p3,pw]], 120)
         this._AddKeyRow([
             ["LShift","LShift",20,85],["z","Z",130,35],["x","X",180,35],["c","C",230,35],["v","V",280,35],
             ["b","B",330,35],["n","N",380,35],["m","M",430,35],["逗号",",",480,35],[".",".",530,35],
-            ["/","/",580,35],["RShift","RShift",670,85],["Up","↑",870,45],
-            ["Numpad1","1",1045,35],["Numpad2","2",1095,35],["Numpad3","3",1145,35],["NumpadEnter","Enter",1195,35]], 140)
+            ["/","/",580,35],["RShift","RShift",670,85],["Up","↑",n2,nw],
+            ["Numpad1","1",p1,pw],["Numpad2","2",p2,pw],["Numpad3","3",p3,pw],["NumpadEnter","Enter",p4,pw]], 150)
         this._AddKeyRow([
             ["LCtrl","LCtrl",20,60],["LWin","LWin",95,60],["LAlt","LAlt",170,60],["Space","Space",245,210],
             ["RAlt","RAlt",470,60],["RWin","RWin",545,60],["AppsKey","AppsKey",620,60],["RCtrl","RCtrl",695,60],
-            ["Left","←",795,45],["Down","↓",870,45],["Right","→",945,45],["Numpad0","0",1045,35],["NumpadDot","Del",1145,35]], 170)
+            ["Left","←",n1,nw],["Down","↓",n2,nw],["Right","→",n3,nw],["Numpad0","0",p1,p2 + pw - p1],["NumpadDot","Del",p3,pw]], 180)
         this._AddKeyRow([
-            ["Ctrl","Ctrl",20,60],["Shift","Shift",95,60],["Alt","Alt",170,60],
-            ["Browser_Back",GetLang("后退"),245,60],["Browser_Forward",GetLang("前进"),320,60],
-            ["Browser_Refresh",GetLang("刷新"),395,60],["Browser_Stop",GetLang("停止"),470,60],
-            ["Browser_Search",GetLang("搜索"),545,60],["Browser_Favorites",GetLang("收藏夹"),620,60],
-            ["Browser_Home",GetLang("主页"),695,60],["Volume_Mute",GetLang("静音"),790,60],
-            ["Volume_Down",GetLang("音量-"),865,60],["Volume_Up",GetLang("音量+"),940,60],
-            ["Bright_Down",GetLang("亮度-"),1045,60],["Bright_Up",GetLang("亮度+"),1120,60]], 200)
-        this._AddKeyRow([
-            ["Launch_App1",GetLang("此电脑"),20,60],["Launch_App2",GetLang("计算器"),95,60],
-            ["Media_Next",GetLang("下一首"),170,60],["Media_Prev",GetLang("上一首"),245,60],
-            ["Media_Stop",GetLang("停止"),320,60],["Media_Play_Pause",GetLang("播放/暂停"),395,80]], 230)
-
-        this._PlaceLabel(GetLang("鼠标"), 20, 260)
-        this._AddKeyRow([
-            ["LButton",GetLang("左键"),20,60],["MButton",GetLang("中键"),95,60],["RButton",GetLang("右键"),170,60],
-            ["WheelDown",GetLang("下滚轮"),245,60],["WheelUp",GetLang("上滚轮"),320,60],
-            ["WheelLeft",GetLang("滚轮左键"),395,60],["WheelRight",GetLang("滚轮右键"),470,60],
-            ["XButton1",GetLang("侧键1"),545,60],["XButton2",GetLang("侧键2"),620,60]], 280)
-
+            ["Ctrl","Ctrl",20,60],["Shift","Shift",95,60],["Alt","Alt",170,60]], 210)
     }
 
     ; 手柄触发键直接复用 JoyGui 的真实绘制代码，避免两套手柄视觉漂移。

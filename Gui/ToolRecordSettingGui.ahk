@@ -104,7 +104,7 @@ class ToolRecordSettingGui {
 
         rowBg2 := bgInner.Add("Grid").Margin("0,8,0,0")
         rowBg2.Cols("Auto", "*", "Auto")
-        CmdEditorForm.Label(rowBg2, "绑定窗口").Grid_Column(0).Name("BgWinTipCon")
+        CmdEditorForm.Label(rowBg2, "目标窗口").Grid_Column(0).Name("BgWinTipCon")
             .Foreground(labelFg).FontSize(labelFs).VerticalAlignment("Center")
         CmdEditorForm.WindowBindingCombo(rowBg2, "BackgroundWinCon").Grid_Column(1).Height(26).MinHeight(26).Margin("4,0,0,0").FontSize(11)
         rowBg2.Add("Button").Grid_Column(2).Name("BtnEditBgWin").Content(GetLang("编辑")).Height(26).MinHeight(26)

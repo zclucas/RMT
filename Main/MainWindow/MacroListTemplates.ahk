@@ -40,7 +40,7 @@
                 . '</Style></ComboBox.Style>'
                 . '<ComboBoxItem Content="' GetLang("无限") '"/>'
                 . '</ComboBox>'
-                . '<Button Grid.Column="2" Tag="Setting" Style="{StaticResource RmtItemPrimaryBtn}" Margin="0" Content="&#xE713;" ToolTip="' GetLang("设置") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14"/>')
+                . '<Button Grid.Column="2" Tag="Setting" Style="{StaticResource RmtItemPrimaryBtn}" Margin="0" ToolTip="' GetLang("设置") '">' RmtWindowTitleFluentXaml("flash-settings", 20, "{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}") '</Button>')
             . '<StackPanel Grid.Column="11" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">'
             . '<Button Tag="Copy" Style="{StaticResource RmtFoldToolBtn}" Content="&#xE8C8;" ToolTip="' GetLang("复制") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14"/>'
             . '<Button Tag="Share" Style="{StaticResource RmtFoldToolBtn}" Content="&#xE898;" ToolTip="' GetLang("分享到论坛") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Margin="0,0,4,0"/>'

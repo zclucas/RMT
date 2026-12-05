@@ -1584,7 +1584,7 @@ class AiDecisionGui extends ClassifierCommandGui {
         this._TextBox(question, "Question", 64)
         this._Placeholder(question, "Question", GetLang("今天星期几？"), true)
 
-        binding := this._Row(body, "窗口绑定", "WinInfo").Visibility("Collapsed").Add("Grid").Grid_Column(1)
+        binding := this._Row(body, "目标窗口", "WinInfo").Visibility("Collapsed").Add("Grid").Grid_Column(1)
         binding.Cols("*", 6, "Auto")
         CmdEditorForm.WindowBindingCombo(binding, "WinInfo")
         CmdEditorForm.TextButton(binding, "BtnWinEdit", "编辑").Grid_Column(2)
@@ -1811,7 +1811,7 @@ class AiDecisionGui extends ClassifierCommandGui {
         AiDecision.ParseOptions(data.Options)
         if (AiDecision.IsWindowSource(data.Source)) {
             if (data.WinInfo == "")
-                throw Error(GetLang("窗口绑定不能为空"))
+                throw Error(GetLang("目标窗口不能为空"))
             AiDecision.ParseRegion(data.WindowRegion, true, true)
         } else if (AiDecision.IsScreenSource(data.Source))
             AiDecision.ParseRegion(data.Region, false, true)

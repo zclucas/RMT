@@ -121,7 +121,7 @@ const COMMAND_ICON_FILES = {
   "倒计时": "Images/Soft/Time.png",
   "提示": "Images/Soft/Prompt.png",
   "移动": "Images/Soft/Move.png",
-  "移动Pro": "Images/Soft/MovePro.png",
+  "鼠标": "Images/Soft/MovePro.png",
   "组合搜索": "Images/Soft/SearchCombo.png",
   "搜索Multi": "Images/Soft/SearchCombo.png"
 };
@@ -485,7 +485,7 @@ function findPageIndexByRoute(route){
   // 指令重排后，编辑器及旧书签里的编号可能过期，优先按完整指令名定位。
   if(group === '指令手册'){
     // 别名统一为「旧名 -> 现名」：新名直接与页面标题相等，旧名经别名映射后命中，保证新编辑器与历史书签都能跳转
-    const aliases = {'鼠标移动': '移动', '鼠标移动Pro': '移动Pro', '组合搜索': '搜索Combo', '搜索Multi': '搜索Combo', '时间': '提示', '倒计时': '提示', '自由贴': '提示', '等待确定': '等待', '窗口管理': '窗口信息', '窗口控件': '控件信息', '控件': '控件信息', '控件信息与操作': '控件信息', '进程管理': '进程', '流程跳转': '宏操作', '跳转': '宏操作'};
+    const aliases = {'鼠标移动': '移动', '移动Pro': '鼠标', '鼠标移动Pro': '鼠标', '组合搜索': '搜索Combo', '搜索Multi': '搜索Combo', '时间': '提示', '倒计时': '提示', '自由贴': '提示', '等待确定': '等待', '窗口管理': '窗口信息', '窗口控件': '控件信息', '控件': '控件信息', '控件信息与操作': '控件信息', '进程管理': '进程', '流程跳转': '宏操作', '跳转': '宏操作'};
     const name = key.replace(/^\\d+(?:\\.\\d+)?[-\\s]+/, '');
     const command = aliases[name] || name;
     idx = PAGE_META.findIndex(p => p.group === group && p.title.replace(/^\\d+(?:\\.\\d+)?\\s+/, '') === command);

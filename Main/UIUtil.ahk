@@ -462,7 +462,7 @@ CmdEditorTitleIcon(title) {
     static pairs := ""
     if (!IsObject(pairs)) {
         pairs := [
-            ["移动Pro", "Images\Soft\MovePro.png"],
+            ["鼠标", "Images\Soft\MouseCommandBright32.png"],
             ["搜索Pro", "Images\Soft\SearchPro.png"],
             ["搜索All", "Images\Soft\SearchAll.png"],
             ["搜索Combo", "Images\Soft\SearchCombo.png"],
@@ -754,8 +754,8 @@ class CmdEditorForm {
         get {
             options := [
                 ["运行时窗口", "{运行时句柄ID}"],
-                ["宏窗口绑定", "{宏设置窗口绑定}"],
-                ["模块窗口绑定", "{模块窗口绑定}"]]
+                ["宏目标窗口", "{宏设置窗口绑定}"],
+                ["模块目标窗口", "{模块窗口绑定}"]]
             if (MySoftData.HasOwnProp("HandleVarMap")) {
                 for name in MySoftData.HandleVarMap {
                     if (name != "")
@@ -1295,6 +1295,8 @@ OnAdminStartChanged(ctrl, *) {
 
 ; 表单显示原语；不承接任何编辑器生命周期或业务字段。
 class RmtFormLabel extends XAMLElement {
+    static _PreviewIcons := Map()
+
     _CollectXaml(parts, indent) {
         shell := XAMLElement("Grid").Tag("RmtFormLabel")
         shell.Cols("Auto", "*")
@@ -1362,7 +1364,7 @@ class RmtFormLabel extends XAMLElement {
         return RmtFormLabel.GlyphFor(this._Props.Get("Text", ""))
     }
 
-    ; 七层链路使用固定矢量，内部编号只作语义标记，不依赖字体私用区字形。
+    ; 选择链共用矢量图标，内部编号只作语义标记，不依赖字体私用区字形。
     static _ChainGlyph(label) {
         static levels := Map("类别", 0xE001, "类型", 0xE002, "对象", 0xE003,
             "操作", 0xE004, "方式", 0xE005, "模式", 0xE006, "参数", 0xE007)
@@ -1375,25 +1377,74 @@ class RmtFormLabel extends XAMLElement {
         return 0
     }
 
-    static _AddGlyph(parent, glyph, size) {
-        ; 24 DIP 画布、2 DIP 圆头线条，与参考图的七种轮廓保持一致。
+    static _VectorSpec(glyph) {
+        ; 方式：Microsoft Fluent UI System Icons 的 Flow Dot / 24 Regular（MIT）。
+        ; https://github.com/microsoft/fluentui-system-icons/blob/main/assets/Flow%20Dot/SVG/ic_fluent_flow_dot_24_regular.svg
+        ; 备注：Microsoft Fluent UI System Icons 的 Tag / 24 Regular（MIT）。
+        ; https://github.com/microsoft/fluentui-system-icons/blob/main/assets/Tag/SVG/ic_fluent_tag_24_regular.svg
+        ; 坐标：Microsoft Fluent UI System Icons 的 Location / 24 Regular（MIT）。
+        ; https://raw.githubusercontent.com/microsoft/fluentui-system-icons/main/assets/Location/SVG/ic_fluent_location_24_regular.svg
+        ; 窗口绑定：Microsoft Fluent UI System Icons 的 Window / 24 Regular（MIT）。
+        ; https://raw.githubusercontent.com/microsoft/fluentui-system-icons/main/assets/Window/SVG/ic_fluent_window_24_regular.svg
+        ; 坐标基准：Microsoft Fluent UI System Icons 的 Cube / 24 Regular（MIT）。
+        ; https://raw.githubusercontent.com/microsoft/fluentui-system-icons/main/assets/Cube/SVG/ic_fluent_cube_24_regular.svg
+        ; 原始 SVG 使用填充轮廓；其余图标保留 2 DIP 圆头线条。
         static paths := Map(
             0xE001, "M5,3 H19 L23,9 H1 Z M3,13 H21 M3,17 H21 M3,21 H21",
             0xE002, "M8,8 L12,2 L16,8 Z M2,16 A4,4 0 1 0 10,16 A4,4 0 1 0 2,16 M16,12 H22 V20 H16 Z",
             0xE003, "M12,2 L22,7 V17 L12,22 L2,17 V7 Z M2,7 L12,12 L22,7 M12,12 V22",
             0xE004, "M13,2 L3,14 H11 L10,22 L21,10 H13 Z",
-            0xE005, "M3,18 A3,3 0 1 0 9,18 A3,3 0 1 0 3,18 M9,9 A3,3 0 1 0 15,9 A3,3 0 1 0 9,9 M15,4 A3,3 0 1 0 21,4 A3,3 0 1 0 15,4 M8,16 L10,12 M14,7 L16,6",
+            0xE005, "F1 M5.5 2.25C6.61933 2.25 7.56613 2.98584 7.88477 4H16.75L16.9688 4.00586C19.2143 4.11972 21 5.97616 21 8.25C21 10.5972 19.0972 12.5 16.75 12.5H7.25C5.73122 12.5 4.5 13.7312 4.5 15.25C4.5 16.7688 5.73122 18 7.25 18H16.1152C16.4339 16.9858 17.3807 16.25 18.5 16.25C19.8807 16.25 21 17.3693 21 18.75C21 20.1307 19.8807 21.25 18.5 21.25C17.3807 21.25 16.4339 20.5142 16.1152 19.5H7.25C4.90279 19.5 3 17.5972 3 15.25C3 12.9028 4.90279 11 7.25 11H16.75C18.2688 11 19.5 9.76878 19.5 8.25C19.5 6.82618 18.4179 5.65553 17.0312 5.51465L16.75 5.5H7.88477C7.56613 6.51416 6.61933 7.25 5.5 7.25C4.11929 7.25 3 6.13071 3 4.75C3 3.36929 4.11929 2.25 5.5 2.25Z",
             0xE006, "M3,4 H9 M13,4 H21 M9,1 V7 M3,12 H15 M19,12 H21 M15,9 V15 M3,20 H6 M10,20 H21 M10,17 V23",
-            0xE007, "M2,7 H7 M13,7 H22 M7,7 A3,3 0 1 0 13,7 A3,3 0 1 0 7,7 M2,17 H13 M19,17 H22 M13,17 A3,3 0 1 0 19,17 A3,3 0 1 0 13,17")
-        if (paths.Has(glyph)) {
+            0xE007, "M2,7 H7 M13,7 H22 M7,7 A3,3 0 1 0 13,7 A3,3 0 1 0 7,7 M2,17 H13 M19,17 H22 M13,17 A3,3 0 1 0 19,17 A3,3 0 1 0 13,17",
+            0xE81D, "F1 M5.84325 4.56799C9.24367 1.16776 14.7573 1.16764 18.1577 4.56799C21.558 7.96834 21.5579 13.482 18.1577 16.8824L16.9702 18.0563C16.0953 18.915 14.9598 20.0192 13.5639 21.3688C12.6917 22.2117 11.308 22.2111 10.436 21.3678L6.94481 17.9723C6.50614 17.5416 6.13904 17.1782 5.84325 16.8824C2.44284 13.482 2.44284 7.9684 5.84325 4.56799ZM17.0962 5.62951C14.2816 2.81489 9.71842 2.81489 6.90379 5.62951C4.08948 8.44416 4.08927 13.0074 6.90379 15.8219L8.3911 17.2887C9.20996 18.0901 10.2394 19.0908 11.479 20.2897C11.7697 20.5708 12.2312 20.5708 12.522 20.2897L15.9165 16.9889C16.3853 16.5288 16.7786 16.1395 17.0962 15.8219C19.9108 13.0073 19.9108 8.44414 17.0962 5.62951ZM12.0005 7.49963C13.9331 7.49988 15.5003 9.06696 15.5005 10.9996C15.5005 12.9325 13.9333 14.4994 12.0005 14.4996C10.0675 14.4996 8.50047 12.9326 8.50047 10.9996C8.50067 9.0668 10.0676 7.49963 12.0005 7.49963ZM12.0005 8.99963C10.896 8.99963 10.0007 9.89523 10.0005 10.9996C10.0005 12.1042 10.8959 12.9996 12.0005 12.9996C13.1048 12.9994 14.0005 12.104 14.0005 10.9996C14.0003 9.89539 13.1047 8.99988 12.0005 8.99963Z",
+            0xE00A, "F1 M6.04873 7.98306C6.19566 7.59578 6.62872 7.40094 7.016 7.54788L12 9.43876L16.9839 7.54788C17.3712 7.40094 17.8043 7.59578 17.9512 7.98306C18.0981 8.37034 17.9033 8.8034 17.516 8.95033L12.75 10.7585V16.2491C12.75 16.6634 12.4142 16.9991 12 16.9991C11.5858 16.9991 11.25 16.6634 11.25 16.2491V10.7586L6.48392 8.95033C6.09664 8.8034 5.9018 8.37034 6.04873 7.98306ZM10.5911 2.51106C11.4947 2.14475 12.5053 2.14475 13.4089 2.51106L20.9075 5.55102C21.5679 5.81876 22 6.4602 22 7.17282V16.8255C22 17.5381 21.5679 18.1796 20.9075 18.4473L13.4089 21.4873C12.5053 21.8536 11.4947 21.8536 10.5911 21.4873L3.09252 18.4473C2.43211 18.1796 2 17.5381 2 16.8255V7.17282C2 6.4602 2.43211 5.81876 3.09252 5.55102L10.5911 2.51106ZM12.8453 3.90116C12.3032 3.68138 11.6968 3.68138 11.1547 3.90116L3.65607 6.94113C3.56173 6.97938 3.5 7.07102 3.5 7.17282V16.8255C3.5 16.9273 3.56173 17.019 3.65607 17.0572L11.1547 20.0972C11.6968 20.317 12.3032 20.317 12.8453 20.0972L20.3439 17.0572C20.4383 17.019 20.5 16.9273 20.5 16.8255V7.17282C20.5 7.07102 20.4383 6.97938 20.3439 6.94113L12.8453 3.90116Z",
+            0xE009, "F1 M6.25 3C4.45507 3 3 4.45507 3 6.25V17.75C3 19.5449 4.45507 21 6.25 21H17.75C19.5449 21 21 19.5449 21 17.75V6.25C21 4.45507 19.5449 3 17.75 3H6.25ZM19.5 7H4.5V6.25C4.5 5.2835 5.2835 4.5 6.25 4.5H17.75C18.7165 4.5 19.5 5.2835 19.5 6.25V7ZM4.5 8.5H19.5V17.75C19.5 18.7165 18.7165 19.5 17.75 19.5H6.25C5.2835 19.5 4.5 18.7165 4.5 17.75V8.5Z",
+            0xE008, "F1 M19.7498 2C20.9925 2 21.9998 3.00736 21.9998 4.25V9.71196C21.9998 10.5738 21.6575 11.4003 21.0482 12.0098L12.5472 20.5129C11.2777 21.7798 9.22195 21.7807 7.95079 20.5143L3.48909 16.0592C2.21862 14.7913 2.21699 12.7334 3.48531 11.4632L11.985 2.95334C12.5946 2.34297 13.4218 2 14.2845 2H19.7498ZM19.7498 3.5H14.2845C13.82 3.5 13.3745 3.68467 13.0463 4.01333L4.53412 12.5358C3.86389 13.2207 3.86898 14.3191 4.54884 14.9977L9.01006 19.4522C9.69493 20.1345 10.8033 20.134 11.487 19.4518L19.9874 10.9492C20.3155 10.6211 20.4998 10.176 20.4998 9.71196V4.25C20.4998 3.83579 20.164 3.5 19.7498 3.5ZM16.9998 5.50218C17.8282 5.50218 18.4998 6.17374 18.4998 7.00216C18.4998 7.83057 17.8282 8.50213 16.9998 8.50213C16.1714 8.50213 15.4998 7.83057 15.4998 7.00216C15.4998 6.17374 16.1714 5.50218 16.9998 5.50218Z")
+        return {data: paths.Get(glyph, ""), filled: glyph == 0xE005 || glyph == 0xE008 || glyph == 0xE009 || glyph == 0xE00A || glyph == 0xE81D}
+    }
+
+    ; 开发选择器的覆盖只保留在内存中；正式图标映射不变。
+    static PreviewGlyph(glyph, data := "") {
+        if (A_IsCompiled)
+            return
+        if (glyph < 0xE001 || glyph > 0xE007)
+            throw Error("不支持的选择链图标")
+        if (data == "") {
+            if (this._PreviewIcons.Has(glyph))
+                this._PreviewIcons.Delete(glyph)
+            spec := this._VectorSpec(glyph)
+        } else {
+            this._PreviewIcons[glyph] := data
+            spec := {data: data, filled: true}
+        }
+        payload := glyph "|" (spec.filled ? "fill" : "stroke") "|" spec.data
+        hosts := []
+        for _, host in XAMLHost._instances
+            hosts.Push(host)
+        for host in hosts {
+            if (host.wpfHwnd && DllCall("user32\IsWindow", "Ptr", host.wpfHwnd, "Int"))
+                host.Update("Window", "PreviewFormGlyph", payload)
+        }
+    }
+
+    static _AddGlyph(parent, glyph, size) {
+        spec := this._VectorSpec(glyph)
+        if (!A_IsCompiled && this._PreviewIcons.Has(glyph))
+            spec := {data: this._PreviewIcons[glyph], filled: true}
+        if (spec.data != "") {
             view := parent.Add("Viewbox").Tag("RmtChainGlyph:" glyph).Width(size).Height(size).Stretch("Uniform")
             ; 几何坐标系固定为 24；绑定避免宿主缩放画布后抵消 Viewbox 的缩放。
             canvas := view.Add("Canvas").Tag(24)
                 .SetMarkup("Width", "{Binding Tag, RelativeSource={RelativeSource Self}}")
                 .SetMarkup("Height", "{Binding Tag, RelativeSource={RelativeSource Self}}")
-            canvas.Add("Path").Data(paths[glyph]).Fill("Transparent").StrokeThickness(2)
-                .StrokeStartLineCap("Round").StrokeEndLineCap("Round").StrokeLineJoin("Round")
-                .SetMarkup("Stroke", "{Binding (TextElement.Foreground), RelativeSource={RelativeSource Self}}")
+            path := canvas.Add("Path").Data(spec.data).Tag("RmtFormGlyph:" glyph)
+            if (spec.filled)
+                path.SetMarkup("Fill", "{Binding (TextElement.Foreground), RelativeSource={RelativeSource Self}}")
+            else
+                path.Fill("Transparent").StrokeThickness(2)
+                    .StrokeStartLineCap("Round").StrokeEndLineCap("Round").StrokeLineJoin("Round")
+                    .SetMarkup("Stroke", "{Binding (TextElement.Foreground), RelativeSource={RelativeSource Self}}")
             return view
         }
         return parent.Add("TextBlock").Text(Chr(glyph)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets")
@@ -1449,7 +1500,8 @@ class RmtFormLabel extends XAMLElement {
 
     static _BuildGlyphMap() {
         static groups := [
-            [0xE70B, "备注|注释|注释内容|自由贴"], ; QuickNote：补充记录使用便签
+            [0xE008, "备注"], ; Fluent Tag：指令备注共用官方矢量图标
+            [0xE70B, "注释|注释内容|自由贴"], ; QuickNote：补充记录使用便签
             [0xE946, "配置作用|说明|描述|控件说明|元素说明|功能说明|使用说明|使用演示|当前提示|操作说明"], ; Info
             [0xE783, "错误|报错|报错信息|错误信息"], ; Error
             [0xE8FD, "通道|级别|按钮内容"], ; BulletedList
@@ -1465,7 +1517,8 @@ class RmtFormLabel extends XAMLElement {
             [0xE943, "变量|结果|输出|存入|存至|变量名|存在变量|检测结果|返回值"], ; Code
             [0xEA37, "候选选项|数组|列表|数组名|写入数组|结果数组|变量数组|句柄数组|句柄数组变量|Header|请求头|源文本列表"], ; List
             [0xE8EC, "句柄|进程ID|PID|标签页ID|类名|屏幕编号|状态码|句柄ID"], ; Tag
-            [0xE81D, "坐标X|坐标Y|坐标值|坐标数据|坐标位置X|坐标位置Y|坐标偏移X|坐标偏移Y|屏幕 X|屏幕 Y|中心 X|中心 Y|屏幕坐标|屏幕坐标X|屏幕坐标Y|窗口坐标|窗口坐标X|窗口坐标Y|滚轮偏移X|滚轮偏移Y|目标坐标|目标点|目标点X|目标点Y|终点坐标X|终点坐标Y|终止坐标|起始坐标|显示位置|显示位置X|显示位置Y|偏移值X|偏移值Y|位置偏移X|位置偏移Y|点击偏移|点击锚点|采样点|展开位置|出现位置|锚点|坐标基准"], ; Location
+            [0xE81D, "坐标位置|偏移值|坐标X|坐标Y|坐标值|坐标数据|坐标位置X|坐标位置Y|坐标偏移X|坐标偏移Y|屏幕 X|屏幕 Y|中心 X|中心 Y|屏幕坐标|屏幕坐标X|屏幕坐标Y|窗口坐标|窗口坐标X|窗口坐标Y|滚轮偏移X|滚轮偏移Y|目标坐标|目标点|起始点|终止点|目标点X|目标点Y|终点坐标X|终点坐标Y|终止坐标|起始坐标|显示位置|显示位置X|显示位置Y|偏移值X|偏移值Y|位置偏移X|位置偏移Y|点击偏移|点击锚点|采样点|展开位置|出现位置|锚点"], ; Location
+            [0xE00A, "坐标基准"], ; Fluent Cube
             [0xE7A8, "检测区域|搜索区域|区域|范围"], ; Crop
             [0xE7F1, "存储区域"], ; HardDrive：网页存储位置
             [0xE799, "宽度|高度|宽高|轮盘大小|按钮宽度|按钮高度|屏幕宽度|屏幕高度|大小"], ; AspectRatio
@@ -1480,10 +1533,10 @@ class RmtFormLabel extends XAMLElement {
             [0xE9D5, "状态|是否存在|存在|激活|最小化|最大化|置顶|元素状态|写入状态|加载状态|勾选状态|展开状态|开关状态|控件状态|等待状态|选中状态|超时状态|检测状态"], ; CheckList
             [0xEF90, "条件|逻辑关系|条件关系|判断条件|判断依据"], ; Flow
             [0xE765, "按键|热键|键盘|快捷键|组合快捷键|按键检测"], ; KeyboardClassic
-            [0xE962, "鼠标|鼠标动作|鼠标按键|鼠标穿透|水平滚动|垂直滚动|鼠标信息"], ; Mouse
-            [0xE71B, "窗口绑定|绑定窗口|绑定来源|窗口来源"], ; Link
+            [0xE962, "鼠标|鼠标按键|鼠标穿透|水平滚动|垂直滚动|鼠标信息"], ; Mouse
+            [0xE009, "目标窗口|窗口绑定|绑定窗口|绑定来源|窗口来源"], ; Fluent Window
             [0xECAA, "控件|目标|目标控件|目标元素|网页元素|模块"], ; AppIconDefault
-            [0xE923, "窗口|当前窗口|目标窗口|目标标签页|页签"], ; ChromeRestore
+            [0xE923, "窗口|当前窗口|目标标签页|页签"], ; ChromeRestore
             [0xE774, "URL|网址|API URL|浏览器|调试连接|网络地址"], ; Globe
             [0xE8E5, "路径|文件路径|程序路径|图片路径|音频路径|浏览器路径|截图路径|保存路径|图标文件|文件"], ; OpenFile
             [0xE8B7, "配置|目录|当前配置|配置选项|文件夹"], ; Folder
@@ -1538,6 +1591,7 @@ class RmtFormLabel extends XAMLElement {
             case "ArgumentLabel", "ElementWriteValueLabel":
                 return ["控件参数", "勾选状态", "数值", "写入内容", "选项序号", "写入比例", "开关状态", "展开状态", "选中状态", "写入状态", "写入值"]
             case "PointModeLabel": return ["终点方式", "目标点"]
+            case "PosXLabel": return ["偏移值", "起始点", "目标点"]
             case "LabelPosX": return ["屏幕 X", "中心 X"]
             case "LabelPosY": return ["屏幕 Y", "中心 Y"]
             case "LabelText": return ["提示内容", "语音文本"]

@@ -1002,7 +1002,7 @@ IsMoveCmd(t) {
     SplitSerialTextAndNumbers(String(t), &text, &num)
     return GetCommandKey(text) == "移动"
 }
-IsMoveProCmd(t) => GetCommandKey(t) == "移动Pro"
+IsMoveProCmd(t) => GetCommandKey(t) == "鼠标"
 IsDeltaMoveCmd(t) => GetCommandKey(t) == "增量移动"
 
 CreateTableItemArr(legacyOrder := false) {

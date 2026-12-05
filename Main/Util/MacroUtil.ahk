@@ -279,7 +279,7 @@ MacroCommandActions() {
         "搜索All", SearchOnTrigger,
         "搜索Combo", SearchOnTrigger,
         "移动", OnMouseMove,
-        "移动Pro", OnMMPro,
+        "鼠标", OnMMPro,
         "增量移动", OnDeltaMove,
         "运行", OnRunFile,
         "如果", OnCompare,
@@ -1019,7 +1019,8 @@ OnMMProOnce(tableItem, index, Data) {
     if (MoveMode == "游戏视角")
         return MoveMouseGameView(PosX, PosY)
 
-    Speed := Data.Speed
+    if (!TryGetTabVarValue(&Speed, tableItem, index, Data.Speed))
+        return
     action := CmdEnumMMAction(Data.ActionType)
     isDrag := action == "A到B拖拽" || action == "拖拽"
     isABDrag := action == "A到B拖拽"

@@ -54,35 +54,49 @@ class MouseMoveGui {
 
         ; === 内容 ===
         body := main.Add("Grid").Grid_Row(1).Margin("16,8,16,13")
-        body.Rows("26", "36", "36", "34", "*")
+        body.Rows("26", "36", "Auto", "34", "*")
         body.Cols(CmdEditorForm.LabelWidth(), "*", CmdEditorForm.LabelWidth() + 16, "*")
         speedTip := GetLang("移动速度0~100，100为瞬移")
 
         ; 行0：鼠标位置
         body.Add("TextBlock").Grid_Row(0).Grid_ColumnSpan(4).Name("MousePosCon").Text(GetLang("当前鼠标位置:0,0")).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
 
-        ; 行1：坐标位置X/Y
-        CmdEditorForm.Label(body, "坐标位置X").Grid_Row(1).Grid_Column(0).Name("PosXLabel").VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        body.Add("TextBox").Grid_Row(1).Grid_Column(1).Name("PosXCon").Height(26).MinHeight(26).VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Padding("4,0")
+        ; 行1：坐标标签与 X、Y 输入框共占左半行。
+        CmdEditorForm.Label(body, "坐标位置").Grid_Row(1).Grid_Column(0).Name("PosLabel").VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+        posRow := body.Add("Grid").Grid_Row(1).Grid_Column(1)
+        posRow.Cols("*", "2", "*")
+        posRow.Add("TextBox").Grid_Column(0).Name("PosXCon").Style("{StaticResource RmtSingleLineTextBox}").Height(26).MinHeight(26).VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).ToolTip(GetLang("坐标X"))
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1").Tag("Int|NoIME|MaxLen:6")
-        CmdEditorForm.Label(body, "坐标位置Y").Grid_Row(1).Grid_Column(2).Name("PosYLabel").VerticalAlignment("Center").Margin("16,0,0,0").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        body.Add("TextBox").Grid_Row(1).Grid_Column(3).Name("PosYCon").Height(26).MinHeight(26).Margin("0").VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Padding("4,0")
+        posRow.Add("TextBox").Grid_Column(2).Name("PosYCon").Style("{StaticResource RmtSingleLineTextBox}").Height(26).MinHeight(26).Margin("0").VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).ToolTip(GetLang("坐标Y"))
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1").Tag("Int|NoIME|MaxLen:6")
 
-        ; 行2：移动速度 + 移动方式
-        spdHost := body.Add("Border").Grid_Row(2).Grid_Column(0).Background("Transparent").VerticalAlignment("Center").ToolTip(speedTip)
+        ; 行1右侧：移动速度。
+        spdHost := body.Add("Border").Grid_Row(1).Grid_Column(2).Margin("16,0,0,0").Background("Transparent").VerticalAlignment("Center").ToolTip(speedTip)
         CmdEditorForm.Label(spdHost, "移动速度").VerticalAlignment("Center")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        body.Add("TextBox").Grid_Row(2).Grid_Column(1).Name("SpeedCon").Height(26).MinHeight(26).VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Padding("4,0").Text("90")
+        body.Add("TextBox").Grid_Row(1).Grid_Column(3).Name("SpeedCon").Height(26).MinHeight(26).VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Padding("4,0").Text("90")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1").Tag("NumOnly|NoIME|MaxLen:3")
-        CmdEditorForm.Label(body, "移动方式").Grid_Row(2).Grid_Column(2).VerticalAlignment("Center").Margin("16,0,0,0").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        mm := body.Add("ComboBox").Grid_Row(2).Grid_Column(3).Name("MouseMoveModeCombo").Height(26).MinHeight(26).Margin("0")
-            .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
-        for m in GetLangArr(["绝对移动", "相对移动"])
-            mm.Add("ComboBoxItem").Content(m)
+        ; 行2：并排单选卡片，Tag 保持预览所读的移动方式值。
+        modeSection := body.Add("StackPanel").Grid_Row(2).Grid_ColumnSpan(4).Margin("0,8,0,4")
+        CmdEditorForm.Label(modeSection, "移动方式").HorizontalAlignment("Left").Foreground("{DynamicResource TextMain}")
+        mm := modeSection.Add("ListBox").Name("MouseMoveModeCombo").Margin("0,6,0,0")
+            .Background("Transparent").BorderThickness(0).Padding(0).SelectionMode("Single")
+            .ScrollViewer_HorizontalScrollBarVisibility("Disabled").ScrollViewer_VerticalScrollBarVisibility("Disabled")
+        mm.Add("ListBox.ItemsPanel").Add("ItemsPanelTemplate").Add("UniformGrid").Apply({Rows: 1, Columns: 2})
+        mm.InjectResources(this._MoveModeCardStyle())
+        for index, mode in ["绝对移动", "相对移动"] {
+            card := mm.Add("ListBoxItem").Tag(mode).Style("{StaticResource MoveModeCard}")
+                .Margin(index == 1 ? "0,0,4,0" : "4,0,0,0")
+            content := card.Add("StackPanel")
+            content.Add("TextBlock").Name("MoveModeTitle" index).Text(GetLang(mode)).FontWeight("SemiBold").Foreground("{DynamicResource TextMain}")
+            content.Add("TextBlock").Name("MoveModeDescription" index).Text(GetLang(index == 1 ? "按屏幕坐标移动到指定位置。" : "以当前鼠标位置为起点移动偏移量。"))
+                .FontSize("{DynamicResource MoveModeDescriptionFontSize}").TextWrapping("Wrap").Margin("0,5,0,0").Foreground("{DynamicResource TextSub}")
+            content.Add("TextBlock").Name("MoveModeCoordinateHelp" index).Text(GetLang(index == 1 ? "坐标位置填写目标点的屏幕 X、Y 坐标。" : "偏移值：X 正右负左，Y 正下负上。"))
+                .FontSize("{DynamicResource MoveModeDescriptionFontSize}").TextWrapping("Wrap").Margin("0,3,0,0").Foreground("{DynamicResource TextSub}")
+        }
 
         ; 行3：当前指令
         body.Add("TextBlock").Grid_Row(3).Grid_ColumnSpan(4).Name("CommandStrCon").Text(GetLang("当前指令：移动")).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
@@ -110,6 +124,31 @@ class MouseMoveGui {
         BindMouseMovePreview(this.ui, "move")
         this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "OnClickSureBtn"))
 
+    }
+
+    _MoveModeCardStyle() {
+        ; 数值 FontSize 会被主题下限抬高；资源表达式保留小字号，并在此仅应用一次界面缩放。
+        descriptionSize := XAMLHost.FormatFontSize(XAMLHost.ScaleFontSizeRelative(Max(7, CmdEditorForm.FontSize() - 5)) * XAMLHost.GetUiScale())
+        return '<sys:Double x:Key="MoveModeDescriptionFontSize">' descriptionSize '</sys:Double>'
+            . '<Style x:Key="MoveModeCard" TargetType="ListBoxItem">'
+            . '<Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Cursor" Value="Hand"/>'
+            . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">'
+            . '<Border x:Name="Card" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1" CornerRadius="8" Background="{DynamicResource InputBg}" Padding="12,10">'
+            . '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
+            . '<Border x:Name="Tint" Grid.ColumnSpan="2" Background="{DynamicResource Accent}" Opacity="0" Margin="-12,-10" CornerRadius="8"/>'
+            . '<Grid Width="12" Height="12" VerticalAlignment="Top" Margin="0,4,0,0">'
+            . '<Ellipse x:Name="Ring" Stroke="{DynamicResource TextSub}" StrokeThickness="1.5"/>'
+            . '<Ellipse x:Name="Dot" Width="6" Height="6" Fill="{DynamicResource Accent}" Visibility="Collapsed"/></Grid>'
+            . '<ContentPresenter Grid.Column="1" HorizontalAlignment="Stretch"/></Grid></Border>'
+            . '<ControlTemplate.Triggers>'
+            . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>'
+            . '<Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>'
+            . '<Trigger Property="IsSelected" Value="True">'
+            . '<Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource Accent}"/>'
+            . '<Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource Accent}"/>'
+            . '<Setter TargetName="Dot" Property="Visibility" Value="Visible"/>'
+            . '<Setter TargetName="Tint" Property="Opacity" Value="0.10"/>'
+            . '</Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
     }
 
     OnWindowLoad(state, ctrl, event) {
@@ -195,8 +234,7 @@ class MouseMoveGui {
         if (!IsObject(this.ui))
             return
         MoveMode := this._MoveMode()
-        this.ui.Update("PosXLabel", "Text", GetLang(MoveMode == "相对移动" ? "偏移值X" : "坐标位置X"))
-        this.ui.Update("PosYLabel", "Text", GetLang(MoveMode == "相对移动" ? "偏移值Y" : "坐标位置Y"))
+        this.ui.Update("PosLabel", "Text", GetLang(MoveMode == "相对移动" ? "偏移值" : "坐标位置"))
         this.ui.Update("CommandStrCon", "Text", FormatMoveInlineCmd(
             this.ui.Query("PosXCon"), this.ui.Query("PosYCon"),
             this.ui.Query("SpeedCon"), MoveMode, GetLang("移动")))

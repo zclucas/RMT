@@ -244,7 +244,7 @@ class MacroGraphNodeUIMixin {
         winRow := body.Add("StackPanel").Name("SWinRow_" id).Orientation("Horizontal").Margin("0,5,0,0")
         if (!c.isWin)
             winRow.Visibility("Collapsed")
-        CmdEditorForm.Label(winRow, "窗口绑定").Foreground("{DynamicResource TextMain}").FontSize(this._MGFontSize(12)).Width(LW).VerticalAlignment("Center")
+        CmdEditorForm.Label(winRow, "目标窗口").Foreground("{DynamicResource TextMain}").FontSize(this._MGFontSize(12)).Width(LW).VerticalAlignment("Center")
         this._MakeWindowBindingCombo(winRow, "SWin_" id, d.HasOwnProp("winInfo") ? d.winInfo : "", "196")
         winRow.Add("Button").Name("SWinEdit_" id).Content(GetLang("编辑")).FontSize(this._MGFontSize(11)).Height("20").Margin("4,0,0,0").Padding("8,0")
 

@@ -117,7 +117,7 @@ class WindowManageGui {
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
 
-        CmdEditorForm.Label(body, "窗口绑定").Grid_Row(1).Grid_Column(0).ToolTip(GetLang("指定这条指令要操作的窗口。")).VerticalAlignment("Center")
+        CmdEditorForm.Label(body, "目标窗口").Grid_Row(1).Grid_Column(0).ToolTip(GetLang("指定这条指令要操作的窗口。")).VerticalAlignment("Center")
         wiRow := body.Add("Grid").Grid_Row(1).Grid_Column(1).Grid_ColumnSpan(compactLayout ? 1 : 4)
         wiRow.Cols("*", "6", "28")
         CmdEditorForm.WindowBindingCombo(wiRow, "SearchValueCon").MaxHeight(26)
@@ -458,7 +458,7 @@ class WindowManageGui {
     CheckIfValid(allowNoResults := false) {
         actionType := IsObject(this.ui) ? GetLang(this._SelectedAction()) : ""
         if (this.ui.Query("SearchValueCon") == "") {
-            RmtDialog.Info(GetLang("窗口绑定不能为空"), "", this.Hwnd())
+            RmtDialog.Info(GetLang("目标窗口不能为空"), "", this.Hwnd())
             return false
         }
 

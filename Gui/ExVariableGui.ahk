@@ -141,7 +141,7 @@ class ExVariableGui {
 
         winRow := param.Add("Grid").Name("WinInfoRow").Grid_Row(1).Grid_ColumnSpan(8).Visibility("Hidden")
         winRow.Cols(labelWidth, "*", "8", "28")
-        this._AddLabel(winRow, GetLang("窗口绑定")).Grid_Column(0)
+        this._AddLabel(winRow, GetLang("目标窗口")).Grid_Column(0)
         this._StyleCombo(CmdEditorForm.WindowBindingCombo(winRow, "WinInfoCon").Grid_Column(1))
         CmdEditorForm.IconButton(winRow, "BtnWinEdit", 0xE70F, "编辑").Grid_Column(3)
 
@@ -554,7 +554,7 @@ class ExVariableGui {
 
     CheckIfValid() {
         if (this._TypeValue() == "窗口" && this.ui.Query("WinInfoCon") == "") {
-            RmtDialog.Info(GetLang("窗口绑定不能为空"))
+            RmtDialog.Info(GetLang("目标窗口不能为空"))
             return false
         }
 

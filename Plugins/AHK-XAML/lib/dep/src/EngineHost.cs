@@ -1457,6 +1457,7 @@ public partial class AhkWpfEngine
     {
         public double Font = double.NaN, LineHeight = double.NaN, H = double.NaN, MinH = double.NaN, MaxH = double.NaN;
         public double W = double.NaN, MinW = double.NaN, Track = double.NaN, PadL = double.NaN;
+        public double KeyboardX = double.NaN, KeyboardY = double.NaN;
         public Thickness Pad;
     }
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<DependencyObject, UiMetricBase> _uiMetricBases
@@ -1503,6 +1504,29 @@ public partial class AhkWpfEngine
         ApplyUiMetricLineHeight(fe, factor);
         FluentIconTypography.Apply(fe);
         if (fe is Window || UiMetricSkipBox(fe)) return;
+        // The key picker is a fixed-coordinate drawing: scale its coordinates and
+        // complete canvas together with every key (including the wide Space key).
+        // A surrounding Viewbox fits that complete drawing into the viewport.
+        var keyboard = fe as Canvas;
+        var keyboardParent = fe.Parent as Canvas;
+        bool isKeyboardCanvas = keyboard != null && string.Equals(keyboard.Tag as string, "RmtKeyboardLayout", StringComparison.Ordinal);
+        bool isKeyboardKey = keyboardParent != null && string.Equals(keyboardParent.Tag as string, "RmtKeyboardLayout", StringComparison.Ordinal);
+        if (isKeyboardCanvas || isKeyboardKey)
+        {
+            ApplyUiMetricLength(fe, FrameworkElement.WidthProperty, factor, double.PositiveInfinity, true);
+            ApplyUiMetricLength(fe, FrameworkElement.HeightProperty, factor, double.PositiveInfinity, true);
+            ApplyUiMetricLength(fe, FrameworkElement.MinHeightProperty, factor, double.PositiveInfinity, false);
+            ApplyUiMetricPadding(fe, factor);
+            if (isKeyboardKey)
+            {
+                UiMetricBase keyData = _uiMetricBases.GetOrCreateValue(fe);
+                if (double.IsNaN(keyData.KeyboardX)) keyData.KeyboardX = Canvas.GetLeft(fe);
+                if (double.IsNaN(keyData.KeyboardY)) keyData.KeyboardY = Canvas.GetTop(fe);
+                if (!double.IsNaN(keyData.KeyboardX)) Canvas.SetLeft(fe, keyData.KeyboardX * factor);
+                if (!double.IsNaN(keyData.KeyboardY)) Canvas.SetTop(fe, keyData.KeyboardY * factor);
+            }
+            return;
+        }
         ApplyUiMetricLength(fe, FrameworkElement.HeightProperty, factor, 96, true);
         ApplyUiMetricLength(fe, FrameworkElement.MinHeightProperty, factor, 96, false);
         ApplyUiMetricLength(fe, FrameworkElement.MaxHeightProperty, factor, 96, false);

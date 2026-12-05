@@ -217,7 +217,7 @@ Compat13_UpgradeDir(dir) {
                 Compat13_Store(values, key, data)
                 Compat13_Rename(values, key, "运行Pro", renames)
             }
-            else if (stem == "MMProFile" && RegExMatch(key, "^(移动Pro|鼠标移动Pro)\d+$")) {
+            else if (stem == "MMProFile" && RegExMatch(key, "^(鼠标|移动Pro|鼠标移动Pro)\d+$")) {
                 if (Compat13_IsGameView(data)) {
                     renames[key] := Compat13_MoveGameView(dir, key, data)
                     values.Delete(key)

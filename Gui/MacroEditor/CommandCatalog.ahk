@@ -1,12 +1,12 @@
 
     InitCommandConfigs() {
-        ; 指令名称：移动、移动Pro、增量移动（原游戏视角）
-        this.CMDStrArr := GetLangArr(["间隔", "按键", "手柄", "搜索", "移动", "移动Pro", "增量移动", "输入", "输出", "提示", "循环", "宏操作", "变量", "变量提取",
+        ; 指令名称：移动、鼠标、增量移动（原游戏视角）
+        this.CMDStrArr := GetLangArr(["间隔", "按键", "手柄", "搜索", "搜索Pro", "搜索All", "搜索Combo", "移动", "鼠标", "增量移动", "输入", "输出", "提示", "循环", "宏操作", "变量", "变量提取",
             "如果", "如果Pro", "运算", "运行", "文件读写", "Excel", "网络请求", "浏览器", "文本处理", "数组", "RMT指令", "后台鼠标", "后台按键", "窗口信息", "窗口操作", "按键检测", "手柄检测", "等待", "注释", "抓图", "控件信息", "控件操作", "AI判断", "YOLO检测", "翻译", "进程管理"])
 
         this.CMDIconFileArr := ["Images\Soft\Time.png", "Images\Soft\Key.png", "Images\Soft\Joy.png",
-            "Images\Soft\Search.png",
-            "Images\Soft\Move.png", "Images\Soft\MovePro.png", "Images\Soft\DeltaMove.png",
+            "Images\Soft\Search.png", "Images\Soft\SearchPro.png", "Images\Soft\SearchAll.png", "Images\Soft\SearchCombo.png",
+            "Images\Soft\Move.png", "Images\Soft\MouseCommandBright32.png", "Images\Soft\DeltaMove.png",
             "Images\Soft\Input.png", "Images\Soft\Output.png", "Images\Soft\Prompt.png",
             "Images\Soft\Loop.png", "Images\Soft\MacroAction.png",
             "Images\Soft\Var.png", "Images\Soft\Extract.png",
@@ -20,7 +20,7 @@
             "Images\Soft\Comment.png", "Images\Soft\ScreenShot.png", "Images\Soft\ControlInfo.png", "Images\Soft\ControlOperation.png", "Images\Soft\AiDecision.png", "Images\Soft\Yolo.png", "Images\Soft\TextOps.png", "Images\Soft\ProcessManage.png"]
 
         this.IconMap := Map(GetLang("间隔"), "Icon1", GetLang("按键"), "Icon2", GetLang("手柄"), "Icon38", GetLang("搜索"), "Icon3",
-        GetLang("搜索Pro"), "Icon4", GetLang("搜索All"), "IconSearchAll", GetLang("搜索Combo"), "Icon39", GetLang("移动"), "Icon5", GetLang("移动Pro"), "Icon6", GetLang("增量移动"), "Icon34", GetLang("输出"), "Icon7",
+        GetLang("搜索Pro"), "Icon4", GetLang("搜索All"), "IconSearchAll", GetLang("搜索Combo"), "Icon39", GetLang("移动"), "Icon5", GetLang("鼠标"), "Icon6", GetLang("增量移动"), "Icon34", GetLang("输出"), "Icon7",
         GetLang("运行"), "Icon8", GetLang("循环"), "Icon9", GetLang("宏操作"), "Icon10", GetLang("变量"), "Icon11",
         GetLang("变量提取"), "Icon12", GetLang("如果"), "Icon13", GetLang("如果Pro"), "Icon14", GetLang("运算"), "Icon15",
         GetLang("RMT指令"), "Icon16", GetLang("后台鼠标"), "Icon17", GetLang("后台按键"), "Icon18", GetLang("真"), "Icon19",
@@ -33,7 +33,7 @@
         this.IconFileByNumber := Map(
             "Icon1", "Images\Soft\Time.png", "Icon2", "Images\Soft\Key.png",
             "Icon3", "Images\Soft\Search.png", "Icon4", "Images\Soft\SearchPro.png",
-            "Icon5", "Images\Soft\Move.png", "Icon6", "Images\Soft\MovePro.png",
+            "Icon5", "Images\Soft\Move.png", "Icon6", "Images\Soft\MouseCommandBright32.png",
             "Icon7", "Images\Soft\Output.png", "Icon8", "Images\Soft\Run.png",
             "Icon9", "Images\Soft\Loop.png", "Icon10", "Images\Soft\MacroAction.png",
             "Icon11", "Images\Soft\Var.png", "Icon12", "Images\Soft\Extract.png",
@@ -60,6 +60,7 @@
         ; 指令名 → 图标文件（XAML 树节点 Image.Source 用）
         this.CmdIconFileMap := Map()
         this.IconMap[GetLang("鼠标移动")] := "Icon5"
+        this.IconMap[GetLang("移动Pro")] := "Icon6"
         this.IconMap[GetLang("鼠标移动Pro")] := "Icon6"
         for name, iconN in this.IconMap
             this.CmdIconFileMap[name] := this.IconFileByNumber.Get(iconN, "")
@@ -75,7 +76,7 @@
             {class: SearchProGui, name: "搜索All", icon: "Images\Soft\SearchAll.png", propName: "SearchAllGui"},
             {class: SearchProGui, name: "搜索Combo", icon: "Images\Soft\SearchCombo.png", propName: "SearchComboGui"},
             {class: MouseMoveGui, name: "移动", icon: "Images\Soft\Move.png", propName: "MouseMoveGui"},
-            {class: MMProGui, name: "移动Pro", icon: "Images\Soft\MovePro.png", propName: "MMProGui"},
+            {class: MMProGui, name: "鼠标", icon: "Images\Soft\MouseCommandBright32.png", propName: "MMProGui"},
             {class: DeltaMoveGui, name: "增量移动", icon: "Images\Soft\DeltaMove.png", propName: "DeltaMoveGui"},
             {class: InputGui, name: "输入", icon: "Images\Soft\Input.png", propName: "InputGui"},
             {class: OutputGui, name: "输出", icon: "Images\Soft\Output.png", propName: "OutputGui"},
@@ -123,8 +124,12 @@
                 guiInstance.CmdKey := config.name
             guiInstance.SureBtnAction := (CommandStr) => this.OnSubGuiSureBtnClick(CommandStr)
             this.SubGuiMap.Set(GetLang(config.name), guiInstance)
-            if (config.name == "移动" || config.name == "移动Pro")
-                this.SubGuiMap.Set(GetLang("鼠标" config.name), guiInstance)
+            if (config.name == "移动")
+                this.SubGuiMap.Set(GetLang("鼠标移动"), guiInstance)
+            if (config.name == "鼠标") {
+                this.SubGuiMap.Set(GetLang("移动Pro"), guiInstance)
+                this.SubGuiMap.Set(GetLang("鼠标移动Pro"), guiInstance)
+            }
             this.%config.propName% := guiInstance
         }
         this.SubGuiMap[GetLang("等待确定")] := this.WaitGui

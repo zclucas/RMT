@@ -118,7 +118,7 @@ class ScreenShotGui {
         ; 行2：窗口信息（屏幕抓图时 Hidden 占位，避免下面行上移）
         winRow := body.Add("Grid").Name("WinInfoRow").Grid_Row(2).Grid_ColumnSpan(5).Visibility("Hidden")
         winRow.Cols(CmdEditorForm.LabelWidth(), "*", 8, 70)
-        CmdEditorForm.Label(winRow, "窗口绑定").Grid_Column(0).ToolTip(GetLang("指定这条指令要操作的窗口。")).VerticalAlignment("Center")
+        CmdEditorForm.Label(winRow, "目标窗口").Grid_Column(0).ToolTip(GetLang("指定这条指令要操作的窗口。")).VerticalAlignment("Center")
         CmdEditorForm.WindowBindingCombo(winRow, "WinInfoCon").Grid_Column(1).MaxHeight(26)
         winRow.Add("Button").Grid_Column(3).Name("BtnWinEdit").Content(GetLang("编辑")).Height(26).MinHeight(26).VerticalAlignment("Center")
 
@@ -275,7 +275,7 @@ class ScreenShotGui {
             }
         }
         if (isWin && this.ui.Query("WinInfoCon") == "") {
-            RmtDialog.Info(GetLang("窗口绑定不能为空"))
+            RmtDialog.Info(GetLang("目标窗口不能为空"))
             return false
         }
         resultName := Trim(this.ui.Query("ResultSaveNameCombo"))

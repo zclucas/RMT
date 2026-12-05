@@ -281,9 +281,11 @@ class RmtDialog {
         gapX := (buttons.Length > 2) ? 18 : 52
         ; +56 = 内容区左右各 22 的边距 + 余量，保证按钮行不被窗口边缘裁切
         buttonWidth := IsObject(sourceUrls) ? 58 * sourceUrls.Length + Max(64, Round(RmtDialog._LinePx(GetLang("取消"), fs) + 24)) : btnW * buttons.Length
-        winW := Max(winW, buttonWidth + gapX * Max(0, buttons.Length - 1) + 56)
         if (!bodyBuilder)
             winW := Min(640, winW)
+        ; 引擎会缩放按钮宽度，但窗口宽度及 Margin 不随之缩放。
+        ; 按放大后的按钮行兜底，且不受正文宽度上限裁切；缩小时保留原有留白。
+        winW := Max(winW, Ceil(buttonWidth * Max(1, XAMLHost.GetUiScale())) + gapX * Max(0, buttons.Length - 1) + 56)
 
         main := XAML_Generator("Grid").Name("RmtDialogRoot").Background("{DynamicResource BgColor}")
         if (fontFamily != "")

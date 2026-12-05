@@ -249,7 +249,7 @@ class SearchProGui {
 
         winPanel := extra.Add("Grid").Name("WinInfoPanel").Height(32).MinHeight(32).Margin("0,0,0,0")
         winPanel.Cols(CmdEditorForm.LabelWidth(), "8", "*", "8", "50")
-        CmdEditorForm.Label(winPanel, "窗口绑定").Grid_Column(0).Name("WinInfoTipCon").VerticalAlignment("Center").HorizontalAlignment("Left")
+        CmdEditorForm.Label(winPanel, "目标窗口").Grid_Column(0).Name("WinInfoTipCon").VerticalAlignment("Center").HorizontalAlignment("Left")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         CmdEditorForm.WindowBindingCombo(winPanel, "WinInfoCon").Grid_Column(2).Height(28).MinHeight(28).FontSize(CmdEditorForm.FontSize())
         winPanel.Add("Button").Grid_Column(4).Name("BtnWinEdit").Width(50).Height(28).MinHeight(28).Padding("0").Cursor("Hand")
@@ -928,7 +928,7 @@ class SearchProGui {
             }
         }
         if (isWin && this.ui.Query("WinInfoCon") == "") {
-            RmtDialog.Info(GetLang("窗口绑定不能为空"))
+            RmtDialog.Info(GetLang("目标窗口不能为空"))
             return false
         }
         if ((Trim(this.ui.Query("ResultSaveNameCon")) != "") && !CheckVarNameIfValid(this.ui.Query("ResultSaveNameCon")))

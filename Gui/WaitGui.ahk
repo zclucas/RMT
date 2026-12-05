@@ -139,7 +139,7 @@ class WaitGui {
         CmdEditorForm.Combo(pp, "ProcPidCon", true).Grid_Column(2).Visibility("Collapsed")
 
         ; 窗口面板
-        wp := CmdEditorForm.Row(pStack, "窗口绑定", "WinPanel").Visibility("Collapsed")
+        wp := CmdEditorForm.Row(pStack, "目标窗口", "WinPanel").Visibility("Collapsed")
         winInput := wp.Add("Grid").Grid_Column(1)
         winInput.Cols("*", 6, "Auto")
         CmdEditorForm.WindowBindingCombo(winInput, "WinInfoCon")
@@ -695,7 +695,7 @@ class WaitGui {
                 }
             case "等待窗口存在", "等待窗口激活", "等待窗口屏幕变化", "等待窗口大小变化", "等待窗口移动", "等待窗口关闭", "等待窗口最小化":
                 if (this.ui.Query("WinInfoCon") == "") {
-                    RmtDialog.Info(GetLang("窗口绑定不能为空"))
+                    RmtDialog.Info(GetLang("目标窗口不能为空"))
                     return false
                 }
             case "等待文件存在", "等待文件删除", "等待文件变化":

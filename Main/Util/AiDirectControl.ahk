@@ -21,7 +21,7 @@ class AiDirectControl {
             "激活窗口", {source: "窗口操作", help: "激活窗口；hwnd 必须来自窗口列表。", fields: "hwnd", required: "hwnd"},
             "移动", {source: "移动", help: "移动到屏幕绝对坐标 x,y；speed 1~100，默认90。", fields: "x,y,speed", required: "x,y"},
             "点击", {source: "按键/移动", help: "在屏幕坐标 x,y 点击；button=LButton/RButton/MButton；count=1或2。", fields: "x,y,button,count,speed", required: "x,y"},
-            "拖拽", {source: "移动Pro", help: "从屏幕 x,y 按住左键拖到 end_x,end_y，结束或失败时松开。", fields: "x,y,end_x,end_y,speed", required: "x,y,end_x,end_y"},
+            "拖拽", {source: "鼠标", help: "从屏幕 x,y 按住左键拖到 end_x,end_y，结束或失败时松开。", fields: "x,y,end_x,end_y,speed", required: "x,y,end_x,end_y"},
             "按键", {source: "按键", help: "keys 为 AHK 键名数组，如 [Ctrl,s]，组合按下后逆序松开。hold_ms=1~2000。只接受键名，不接受脚本或 Send 表达式。", fields: "keys,hold_ms", required: "keys"},
             "输入文本", {source: "输出", help: "将 text 作为纯文本输入当前焦点，不解释快捷键。", fields: "text", required: "text"},
             "等待", {source: "等待", help: "condition=duration/window_exists/window_closed/file_exists/file_deleted；duration 的 ms=0~30000，其余 target 为窗口 HWND 或文件绝对路径；timeout_ms=1~30000，interval_ms=20~1000。返回 matched/timed_out。", fields: "condition,ms,target,timeout_ms,interval_ms", required: "condition"},

@@ -123,7 +123,7 @@ class AiInstructionBuilder {
         help := AiDirectNative.FieldHelp(name)
         help["window_binding"] := "WinInfo或SearchValue窗口绑定：已知HWND用十进制字符串；按标题/类名/进程匹配用 标题⎖类名⎖进程名（三段，未知段留空）。不要把普通标题或ahk_id字符串当绑定。"
         switch name {
-            case "移动Pro":
+            case "鼠标":
                 help["coordinates"] := "绝对移动+屏幕基准：屏幕像素。窗口基准：相对窗口外框左上角（包含标题栏，不是客户区）。A到B拖拽用PosVarX/Y为起点、EndPosVarX/Y为终点；移动后单击会完成点击。"
             case "Excel","文件读写":
                 help["excel"] := "OperType=写入Excel/读取Excel；单元格模式用FilePath、NameOrSerial（工作表名或1起序号）、RowVar、ColVar，写入Content，读取SaveName。指定区域用RowEndVar/ColEndVar、ArrName或SaveName，数组模式读回数组。"
@@ -175,7 +175,7 @@ class AiInstructionBuilder {
 
     static Choices(name) {
         choices := AiDirectNative.Choices(name)
-        if (name == "移动Pro") {
+        if (name == "鼠标") {
             choices["ActionType"] := ["移动","移动后单击","移动后双击","A到B拖拽","拖拽"]
             choices["MouseMoveMode"] := ["绝对移动","相对移动"]
             choices["RefMode"] := ["屏幕","窗口"]

@@ -1083,6 +1083,10 @@ class XAMLHost {
                 icColor := (titleIconColor != "") ? titleIconColor : "{DynamicResource TitleBarForeground}"
                 row.Add("Grid", RmtMonitorIcons.Xaml(SubStr(titleIcon, 9), iconSize, icColor))
                     .Margin("0,0,10,0").VerticalAlignment("Center").IsHitTestVisible("False")
+            } else if (SubStr(titleIcon, 1, 7) == "fluent:") {
+                icColor := (titleIconColor != "") ? titleIconColor : "{DynamicResource TitleBarForeground}"
+                row.Add("Grid", RmtWindowTitleFluentXaml(SubStr(titleIcon, 8), iconSize, icColor))
+                    .Margin("0,0,10,0").VerticalAlignment("Center").IsHitTestVisible("False")
             } else if (isImg) {
                 src := titleIcon
                 if (!InStr(src, ":") && SubStr(src, 1, 1) != "/")
@@ -1124,6 +1128,8 @@ class XAMLHost {
 
     ; 宏指令编辑器标题栏使用较大的文字和图标。
     static AddMacroTitleBar(main, title, titleHeight := "", closeName := "BtnClosePanel", titleName := "", titleIcon := "", titleIconColor := "", pinBeforeHelp := false) {
+        if (titleIcon == "")
+            titleIcon := "fluent:script"
         return XAMLHost._AddEditorTitleBar(main, title, titleHeight, closeName, titleName, titleIcon, titleIconColor, true, Chr(0xECAF), pinBeforeHelp)
     }
 

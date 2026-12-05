@@ -94,6 +94,10 @@
             . '</Grid>'
             . '<Border Grid.Row="2">' card(GetLang("录制指令或提取文本内容"), "", outputBody, "0", clearToolTextBtn) '</Border></Grid>'
         Add(toolXaml)
+        if (!A_IsCompiled) {
+            Add(this._FluentPickerXaml())
+            this._InitFluentPicker()
+        }
         ; 上半部分三张卡按瀑布流分配：宽度够就并排两列，窄屏（掌机）自动变单列。
         ; 单列时每张卡至少 360 宽才放得下「监视」那张的字段。
         ; 参数：最小列宽|列间距|最多列数|未用。

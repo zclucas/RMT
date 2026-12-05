@@ -143,7 +143,7 @@ DirectCommandScope(value := unset) {
 }
 
 CommandHas122Resource(cmd) {
-    static commands := Map("搜索",true,"搜索Pro",true,"移动Pro",true,"鼠标移动Pro",true,
+    static commands := Map("搜索",true,"搜索Pro",true,"鼠标",true,"鼠标移动Pro",true,
         "输出",true,"运行",true,"循环",true,"宏操作",true,"变量",true,"变量提取",true,
         "如果",true,"如果Pro",true,"运算",true,"后台鼠标",true,"后台按键",true,
         "文本处理",true,"Timing",true,"数组",true,"输入",true,"文件读写",true,

@@ -651,7 +651,7 @@ class MacroGraphFormalMixin {
         ; 窗口信息（窗口类型才显示）
         winRow := body.Add("StackPanel").Name("ExWinRow_" id).Orientation("Horizontal").Margin("0,5,0,0")
             .Visibility(isWin ? "Visible" : "Collapsed")
-        CmdEditorForm.Label(winRow, "窗口绑定").Foreground("{DynamicResource TextMain}").FontSize(this._MGFontSize(12)).Width(this._MGLabelWidth(LW)).VerticalAlignment("Center")
+        CmdEditorForm.Label(winRow, "目标窗口").Foreground("{DynamicResource TextMain}").FontSize(this._MGFontSize(12)).Width(this._MGLabelWidth(LW)).VerticalAlignment("Center")
         this._MakeWindowBindingCombo(winRow, "ExWin_" id, wi, "226")
 
         ; 起始X | 起始Y

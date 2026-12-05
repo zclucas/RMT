@@ -51,7 +51,7 @@ class ProcessManage {
             if (data.MatchBy == "窗口绑定") {
                 if (!editing && data.Target != "")
                     return
-                throw ValueError(GetLang("窗口绑定不能为空"))
+                throw ValueError(GetLang("目标窗口不能为空"))
             }
             if (data.Action == "列出进程" && data.MatchBy == "进程名" && Trim(data.Target) == "")
                 return

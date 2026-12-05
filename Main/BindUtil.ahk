@@ -601,9 +601,9 @@ OnClickModalSubGuiHelpBtn(*) {
 }
 
 OnClickCheckForegroundHelpBtn(*) {
-    str1 := GetLang("开启后：宏运行时会检查所属模块的窗口绑定；若当前前台窗口不匹配，则终止该宏。")
+    str1 := GetLang("开启后：宏运行时会检查所属模块的目标窗口；若当前前台窗口不匹配，则终止该宏。")
     str2 := GetLang("关闭后：不校验前台窗口，宏按原逻辑继续执行。")
-    str3 := GetLang("提示：模块窗口绑定选择「所有窗口」时不限制窗口，也不会因前台窗口变化终止宏。")
+    str3 := GetLang("提示：模块目标窗口选择「所有窗口」时不限制窗口，也不会因前台窗口变化终止宏。")
 
     str := Format("{}`n{}`n{}", str1, str2, str3)
     return str

@@ -184,7 +184,7 @@ CmdEnumMoveMode(value) {
 CanonicalMoveCommandName(key) {
     switch key, false {
         case "移动", "鼠标移动", "滑鼠移動", "移動", "Mouse Move", "Move": return "移动"
-        case "移动Pro", "鼠标移动Pro", "滑鼠移動Pro", "移動Pro", "Mouse Move Pro", "Move Pro", "Move+": return "移动Pro"
+        case "鼠标", "移动Pro", "鼠标移动Pro", "滑鼠", "Mouse", "滑鼠移動Pro", "移動Pro", "Mouse Move Pro", "Move Pro", "Move+": return "鼠标"
     }
     return key
 }
@@ -289,7 +289,7 @@ CmdEnumNorm(cmd, Data) {
             if (cmd == "搜索Combo")
                 for target in Data.SearchTargetArr
                     target.SearchType := CurrentCommandChoice(target.SearchType, CmdEnumSearchNames())
-        case "移动Pro", "鼠标移动Pro":
+        case "鼠标", "移动Pro", "鼠标移动Pro":
             CmdEnumSet(Data, "MouseMoveMode", CmdEnumMoveModeNames(), 0)
             ; 相对模式旧编号 4 是「拖拽」；绝对模式的 4 才是「A到B拖拽」
             if (Data.MouseMoveMode == "相对移动" && (Data.ActionType == 4 || Data.ActionType == "4"))

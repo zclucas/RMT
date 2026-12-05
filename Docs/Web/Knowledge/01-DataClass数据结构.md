@@ -230,7 +230,7 @@
 | 指令名 | 文件 | 类 |
 |--------|------|-----|
 | 搜索 / 搜索Pro | SearchFile.ini / SearchProFile.ini | SearchData |
-| 移动Pro | MMProFile.ini | MMProData |
+| 鼠标 | MMProFile.ini | MMProData |
 | 输出 | OutputFile.ini | OutputData |
 | 运行 / 运行Pro | RunFile.ini | RunData |
 | 循环 | LoopFile.ini | LoopData |
@@ -329,7 +329,7 @@
 | `MacroArr` | 每条分支指令 |
 | `DefaultControlType` / `DefaultMacro` | 「以上都不是」 |
 
-### 6.5 MMProData（移动Pro）
+### 6.5 MMProData（鼠标）
 
 | 字段 | 含义 |
 |------|------|

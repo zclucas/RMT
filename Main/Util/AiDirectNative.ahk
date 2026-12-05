@@ -39,7 +39,7 @@ class AiDirectNative {
 
     static Coverage(catalog) {
         aliases := Map("间隔", "等待", "搜索", "搜索图片/搜索文本", "搜索Pro", "搜索图片/搜索文本",
-            "搜索All", "搜索文本/控件列表", "搜索Combo", "搜索图片/搜索文本", "移动Pro", "拖拽", "输出", "输入文本",
+            "搜索All", "搜索文本/控件列表", "搜索Combo", "搜索图片/搜索文本", "鼠标", "拖拽", "输出", "输入文本",
             "Excel", "Excel读取/Excel写入", "控件信息", "控件列表", "抓图", "截图")
         result := Map()
         for name in MacroCommandActions() {

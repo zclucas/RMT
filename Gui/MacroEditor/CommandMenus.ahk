@@ -201,5 +201,6 @@
             full := StrReplace(A_WorkingDir "\" iconRel, "\", "/")
             if (FileExist(StrReplace(full, "/", "\")))
                 mi.Add("MenuItem.Icon").Add("Image").SetProp("Source", full).Width("16").Height("16")
+                    .SetProp("RenderOptions.BitmapScalingMode", "HighQuality").SnapsToDevicePixels("True")
         }
     }

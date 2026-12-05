@@ -699,6 +699,48 @@ public partial class AhkWpfEngine
             return;
         }
 
+        // Developer-only form-icon preview: update existing labels without rebuilding windows.
+        if (parts[0] == "Window" && parts[1] == "PreviewFormGlyph" && parts.Length >= 3)
+        {
+            string[] values = parts[2].Split(new[] { '|' }, 3);
+            if (values.Length != 3) return;
+            string tag = "RmtFormGlyph:" + values[0];
+            bool filled = values[1] == "fill";
+            var geometry = Geometry.Parse(values[2]);
+            if (geometry.CanFreeze) geometry.Freeze();
+            var visited = new System.Collections.Generic.HashSet<DependencyObject>();
+            Action<DependencyObject> apply = node =>
+            {
+                if (!visited.Add(node)) return;
+                var path = node as System.Windows.Shapes.Path;
+                if (path == null || !string.Equals(path.Tag as string, tag, StringComparison.Ordinal)) return;
+                path.Data = geometry;
+                var color = new System.Windows.Data.Binding
+                {
+                    Path = new PropertyPath("(0)", TextElement.ForegroundProperty),
+                    RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.Self)
+                };
+                if (filled)
+                {
+                    path.ClearValue(System.Windows.Shapes.Shape.StrokeProperty);
+                    path.StrokeThickness = 0;
+                    System.Windows.Data.BindingOperations.SetBinding(path, System.Windows.Shapes.Shape.FillProperty, color);
+                }
+                else
+                {
+                    path.Fill = Brushes.Transparent;
+                    path.StrokeThickness = 2;
+                    path.StrokeStartLineCap = PenLineCap.Round;
+                    path.StrokeEndLineCap = PenLineCap.Round;
+                    path.StrokeLineJoin = PenLineJoin.Round;
+                    System.Windows.Data.BindingOperations.SetBinding(path, System.Windows.Shapes.Shape.StrokeProperty, color);
+                }
+            };
+            WalkLogicalTree(win, apply);
+            WalkVisualTree(win, apply);
+            return;
+        }
+
         if (parts[0] == "Window" && parts[1] == "InitialUpdateComplete")
         {
             if (firstFrame != null) firstFrame.CompleteInitialization();

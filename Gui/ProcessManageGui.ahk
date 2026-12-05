@@ -202,7 +202,7 @@ class ProcessManageGui {
         trigger.Add("Setter").Property("Visibility").Value("Visible")
         trigger.Add("Setter").Property("Text").Value(GetLang("请输入程序完整路径"))
 
-        row := this._FieldRow(body, "窗口绑定", true, GetLang("指定这条指令要操作的窗口。")).Name("ProcessWindowRow")
+        row := this._FieldRow(body, "目标窗口", true, GetLang("指定这条指令要操作的窗口。")).Name("ProcessWindowRow")
         binding := row.Add("Grid").Grid_Column(1).Cols("*", 6, 28)
         CmdEditorForm.WindowBindingCombo(binding, "ProcessWindowBinding").MaxHeight(26)
         CmdEditorForm.IconButton(binding, "BtnEditProcessWindow", 0xE70F, "编辑").Grid_Column(2)
