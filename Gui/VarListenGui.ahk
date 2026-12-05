@@ -39,6 +39,9 @@ class VarListenGui {
         this.Gui := ""
         this.closed := true
         this.ModifyGui := VarModifyGui()
+        this._rows := []
+        this._refreshing := false
+        this._refreshTimer := ObjBindMethod(this, "Refresh")
         this._rowKeys := []          ; 当前列表顺序对应的 key（数组前缀 ε）
         this._btnStyle := ""
         this._lastClickTick := 0
@@ -96,10 +99,12 @@ class VarListenGui {
     }
 
     _BuildAndShow() {
+        SetTimer(this._refreshTimer, 0)
         SetTimer(this._interactionTimer, 0)
         this._clickThrough := false
         this._interactionRect := ""
         this.closed := false
+        this._rows := []
         title := GetLang("变量监视器")
         titleHeight := "30"
         this._btnStyle := '<Style TargetType="Button"><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Opacity" Value="0.85"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
@@ -211,6 +216,8 @@ class VarListenGui {
         this._ApplyBackgroundTransparency()
         UIMacroScreen.Size(this.ui.wpfHwnd, Max(320, Integer(MainSoftData.VarListenWidth)), Max(320, Integer(MainSoftData.VarListenHeight)))
         this._ApplyTopMost()
+        this.Refresh()
+        SetTimer(this._refreshTimer, 200)
     }
 
     OnWindowClosing(state, ctrl, event) {
@@ -231,6 +238,7 @@ class VarListenGui {
     _OnClosed() {
         this._CloseBall()
         SetTimer(this._saveSizeTimer, 0)
+        SetTimer(this._refreshTimer, 0)
         SetTimer(this._interactionTimer, 0)
         this.closed := true
         VarListenGui._opening := false
@@ -424,10 +432,13 @@ class VarListenGui {
         }
         try WinShow("ahk_id " hwnd)
         this._ApplyInteraction()
+        this.Refresh()
+        SetTimer(this._refreshTimer, 200)
         try WinActivate("ahk_id " hwnd)
     }
 
     _HideWindow() {
+        SetTimer(this._refreshTimer, 0)
         SetTimer(this._interactionTimer, 0)
         this._CloseBall()
         this.SaveGeometry()
@@ -440,6 +451,7 @@ class VarListenGui {
     }
 
     OnCollapse(*) {
+        SetTimer(this._refreshTimer, 0)
         SetTimer(this._interactionTimer, 0)
         this._collapsePoint := MonitorFloatScreenPoint(this.ui, "BtnCollapseVarMonitor")
         this.SaveGeometry()
@@ -544,10 +556,50 @@ class VarListenGui {
     }
 
     Refresh() {
-        if (!IsObject(this.ui) || this.closed || !this._IsVisible())
+        if (this._refreshing || !IsObject(this.ui) || this.closed || !this._IsVisible())
             return
+        this._refreshing := true
+        try this._RefreshRows()
+        finally this._refreshing := false
+    }
 
-        ; 清理旧行事件
+    _RefreshRows() {
+        ; Worker 直接写共享内存，不经过主进程的 CommitGlobalData 通知。
+        ; 可见期间轮询快照，仅在名称/顺序变化时重建列表。
+        rows := []
+        for key, value in MySoftData.VariableMap
+            rows.Push([key, IsTimeVar(key) ? GetLang("时间") : GetLang("值"), String(value), false])
+        for key, value in MySoftData.ArrayMap
+            rows.Push([key, GetLang("数组"), FormatArrayText(value), true])
+
+        rebuild := rows.Length != this._rows.Length
+        if (!rebuild) {
+            for i, row in rows {
+                old := this._rows[i]
+                if (!(row[1] == old[1]) || row[4] != old[4]) {
+                    rebuild := true
+                    break
+                }
+            }
+        }
+        if (!rebuild) {
+            batch := []
+            for i, row in rows {
+                old := this._rows[i]
+                if (!(row[2] == old[2]))
+                    batch.Push({ControlName: "VarType_" i, PropertyName: "Text", Value: row[2]})
+                if (!(row[3] == old[3])) {
+                    batch.Push({ControlName: "VarValue_" i, PropertyName: "Text", Value: row[3]})
+                    batch.Push({ControlName: "VarValue_" i, PropertyName: "ToolTip", Value: row[3]})
+                }
+            }
+            if (batch.Length)
+                this.ui.BatchUpdate(batch)
+            this._rows := rows
+            return
+        }
+
+        ; 清理旧行事件，保留表头和窗口事件。
         toDel := []
         for key, _ in this.ui.events {
             if (InStr(key, "VarRow_") == 1)
@@ -558,16 +610,13 @@ class VarListenGui {
 
         this.ui.Update("VarList", "ClearItems", "")
         this._rowKeys := []
-
-        for key, value in MySoftData.VariableMap {
-            this._rowKeys.Push(key)
-            typeText := IsTimeVar(key) ? GetLang("时间") : GetLang("值")
-            this._AddRow(this._rowKeys.Length, key, typeText, String(value), false)
+        this._lastClickTick := 0
+        this._lastClickRow := 0
+        for i, row in rows {
+            this._rowKeys.Push((row[4] ? "ε" : "") row[1])
+            this._AddRow(i, row[1], row[2], row[3], row[4])
         }
-        for key, value in MySoftData.ArrayMap {
-            this._rowKeys.Push("ε" key)
-            this._AddRow(this._rowKeys.Length, key, GetLang("数组"), FormatArrayText(value), true)
-        }
+        this._rows := rows
     }
 
     _AddRow(rowId, name, typeText, valueText, isArray) {
@@ -586,9 +635,9 @@ class VarListenGui {
             . '</Grid.ColumnDefinitions>'
             . '<TextBlock Grid.Column="0" Text="' this._XmlEsc(name) '" Foreground="{DynamicResource TextMain}"'
             . ' FontSize="12" VerticalAlignment="Center" Margin="4,0,4,0" TextTrimming="CharacterEllipsis"/>'
-            . '<TextBlock Grid.Column="2" Text="' this._XmlEsc(typeText) '" Foreground="{DynamicResource TextSub}"'
+            . '<TextBlock Name="VarType_' rowId '" Grid.Column="2" Text="' this._XmlEsc(typeText) '" Foreground="{DynamicResource TextSub}"'
             . ' FontSize="12" VerticalAlignment="Center" HorizontalAlignment="Center"/>'
-            . '<TextBlock Grid.Column="4" Text="' this._XmlEsc(valueText) '" ToolTip="' this._XmlEsc(valueText) '" Foreground="{DynamicResource TextMain}"'
+            . '<TextBlock Name="VarValue_' rowId '" Grid.Column="4" Text="' this._XmlEsc(valueText) '" ToolTip="' this._XmlEsc(valueText) '" Foreground="{DynamicResource TextMain}"'
             . ' FontSize="12" VerticalAlignment="Center" Margin="8,0,8,0" TextTrimming="CharacterEllipsis"/>'
             . '</Grid>'
             . '</ListBoxItem>'

@@ -171,6 +171,7 @@ if (FileExist(SettingFile) || FileExist(A_WorkingDir "\Setting\MainSettings.ini"
 ; 也不该在这里落下任何文件。
 EnsureXAMLThemesToml()
 LoadMainSetting()               ;加载通用设置（纯读，Worker 共用同一份）
+AiAssist.LoadFromToml()          ;AI 助手仅供主进程使用，Worker 不加载此类
 EnsureMainSettingPersisted()    ;主进程：把校正结果与兜底默认值写回设置文件
 SyncBootStartRegistry()         ;主进程：开机自启选项与注册表对账（Worker 勿调用）
 
