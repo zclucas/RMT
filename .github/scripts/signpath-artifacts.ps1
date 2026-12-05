@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('Prepare', 'Verify')][string]$Mode = 'Prepare',
+    [ValidateSet('Check', 'Prepare', 'Verify')][string]$Mode = 'Prepare',
     [string]$Directory = '',
     [string]$Manifest = ''
 )
@@ -37,6 +37,32 @@ foreach ($relative in $paths) {
         ($relative -split '/') -contains '..') {
         throw "Unsupported artifact path: $relative. Use explicit EXE/DLL paths under RMT/x64 or RMT/x86."
     }
+}
+
+function Get-ArtifactSource([string]$Arch, [string]$PackagePath) {
+    if ($PackagePath -in 'RMT.exe', 'Thread/Work.exe', 'Thread/Update.exe') {
+        return [IO.Path]::ChangeExtension($PackagePath, '.ahk')
+    }
+    if ($PackagePath -eq 'Plugins/Browser/RMT_Browser.dll' -and $Arch -eq 'x86') {
+        return 'Plugins/Browser/x86/RMT_Browser.dll'
+    }
+    if ($PackagePath -eq 'Plugins/ShmVar/ShmVar.dll') { return "Plugins/ShmVar/bin/$Arch/ShmVar.dll" }
+    return $PackagePath
+}
+
+if ($Mode -eq 'Check') {
+    foreach ($relative in $paths) {
+        $parts = $relative -split '/', 3
+        if ($parts[2] -eq 'Plugins/AHK-XAML/lib/dep/ahk-xaml.dll') {
+            $source = Join-Path $project 'Plugins/AHK-XAML/lib/dep/src'
+            if (!@(Get-ChildItem -LiteralPath $source -Filter '*.cs' -File).Count) { throw 'XAML engine sources are missing.' }
+        } else {
+            $source = Join-Path $project (Get-ArtifactSource $parts[1] $parts[2])
+            if (!(Test-Path -LiteralPath $source -PathType Leaf)) { throw "Manifest source missing: $relative" }
+        }
+    }
+    Write-Host "Checked $($paths.Count) manifest paths and their source files."
+    exit 0
 }
 
 function Assert-FileSet {
@@ -120,12 +146,7 @@ foreach ($relative in $paths) {
     } elseif ($packagePath -eq 'Plugins/AHK-XAML/lib/dep/ahk-xaml.dll') {
         Build-XamlReleaseEngine -SourceDir (Join-Path $project 'Plugins/AHK-XAML/lib/dep') -Destination $target -Arch $arch
     } else {
-        $sourcePath = $packagePath
-        if ($packagePath -eq 'Plugins/Browser/RMT_Browser.dll' -and $arch -eq 'x86') {
-            $sourcePath = 'Plugins/Browser/x86/RMT_Browser.dll'
-        } elseif ($packagePath -eq 'Plugins/ShmVar/ShmVar.dll') {
-            $sourcePath = "Plugins/ShmVar/bin/$arch/ShmVar.dll"
-        }
+        $sourcePath = Get-ArtifactSource $arch $packagePath
         $source = Join-Path $project $sourcePath
         if (!(Test-Path -LiteralPath $source -PathType Leaf)) { throw "Manifest source missing: $relative <- $sourcePath" }
         # Preserve existing signatures: do not send a signed upstream file for replacement signing.

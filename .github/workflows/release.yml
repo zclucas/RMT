@@ -63,9 +63,10 @@ concurrency:
 jobs:
   pack:
     if: github.event_name == 'push' || inputs.operation == 'build-only'
-    name: 编译与打包
+    name: 构建软件包
     outputs:
       artifact-id: ${{ steps.package.outputs.artifact-id }}
+      release-tag: ${{ steps.tag.outputs.release-tag }}
     runs-on: windows-latest
     timeout-minutes: 20
     defaults:
@@ -106,6 +107,7 @@ jobs:
           }
 
           Add-Content -Path $env:GITHUB_ENV -Value "RMT_RELEASE_TAG=$tag"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "release-tag=$tag"
           Add-Content -Path $env:GITHUB_ENV -Value "RMT_TAG_VERSION=$version"
           Add-Content -Path $env:GITHUB_ENV -Value "RMT_TAG_CHANNEL=$channel"
           Add-Content -Path $env:GITHUB_ENV -Value "RMT_TAG_ASSET=$version"
@@ -269,9 +271,32 @@ jobs:
 
           $md | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
 
-  publish:
-    name: 校验并发布 GitHub 发行包
+  validate:
+    name: 核验构建包
     needs: pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: 下载本次构建产物
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.pack.outputs.artifact-id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/RMTRelease
+      - name: 核验提交、标签和包哈希
+        shell: pwsh
+        env:
+          EXPECTED_TAG: ${{ needs.pack.outputs.release-tag }}
+        run: |
+          & .github/scripts/check-release-package.ps1 -Directory (Join-Path $env:RUNNER_TEMP 'RMTRelease') -ExpectedTag $env:EXPECTED_TAG
+
+  publish:
+    name: 发布软件包
+    needs: [pack, validate]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     permissions:
       contents: write
@@ -355,7 +380,7 @@ jobs:
 
 
   upload:
-    name: 发布 GitHub 分层资源
+    name: 发布依赖资源
     needs: [pack, publish]
     permissions:
       contents: write
@@ -429,7 +454,7 @@ jobs:
             ${{ runner.temp }}/prerelease-cleanup-*.json
 
   sync_release:
-    name: 同步 GitCode
+    name: 镜像到 GitCode
     needs: upload
     permissions:
       contents: read
@@ -449,7 +474,7 @@ jobs:
       group: ${{ inputs.operation == 'release-notes' && 'rmt-release-notes' || 'rmt-resource-publication' }}
       cancel-in-progress: false
       queue: max
-    name: 资源维护 / ${{ inputs.operation }}
+    name: ${{ inputs.operation == 'inspect' && '查看发行列表' || inputs.operation == 'release-notes' && '更新发行说明' || inputs.operation == 'shared-url' && '更新指定附件' || inputs.operation == 'consolidate-common' && '归并共享资源' || inputs.operation == 'complete-catalogs' && '补齐资源清单' || inputs.operation == 'presentation' && '整理发行展示' || inputs.operation == 'normalize' && '整理资源结构' || inputs.operation == 'catalog-names' && '规范清单名称' || inputs.operation == 'retire-obsolete' && '清理废弃资源' || inputs.operation == 'prerelease-cleanup' && '清理旧测试版' || inputs.operation == 'restore-stable' && '恢复正式资源' || inputs.operation == 'migrate' && '迁移历史资源' || inputs.operation == 'sponsor-cleanup' && '清理赞助资源' || '维护资源' }}
     runs-on: ${{ inputs.resource_runner || ((inputs.operation == 'inspect' || inputs.operation == 'release-notes' || inputs.operation == 'shared-url' || inputs.operation == 'sponsor-cleanup' || inputs.operation == 'prerelease-cleanup') && 'ubuntu-latest' || 'macos-latest') }}
     timeout-minutes: 180
     steps:
@@ -520,7 +545,7 @@ jobs:
 
 
   sync_maintenance:
-    name: 同步维护结果到 GitCode
+    name: 同步维护结果
     needs: maintain
     if: inputs.operation != 'inspect'
     permissions:

@@ -16,8 +16,22 @@ env:
   SIGNPATH_PROJECT_SLUG: RMT
 
 jobs:
+  check:
+    name: 检查签名清单
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: 检查清单及源文件
+        shell: pwsh
+        run: ./.github/scripts/signpath-artifacts.ps1 -Mode Check
+
   prepare:
-    name: 编译并准备双架构文件
+    name: 编译签名文件
+    needs: check
     runs-on: windows-latest
     timeout-minutes: 15
     outputs:
@@ -61,7 +75,7 @@ jobs:
           retention-days: 7
 
   sign:
-    name: SignPath 测试签名
+    name: 执行测试签名
     needs: prepare
     runs-on: windows-latest
     timeout-minutes: 25
@@ -113,7 +127,7 @@ jobs:
           'Policy: test-signing. This is a test certificate, not a production release.' | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
 
   verify:
-    name: 校验签名并生成报告
+    name: 校验文件签名
     needs: sign
     runs-on: windows-latest
     timeout-minutes: 10
