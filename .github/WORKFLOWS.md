@@ -27,8 +27,8 @@ GitHub 的发行版、资源附件、清单和资源标签均由此入口管理�
 - 构建：`RMT/Assets · 构建 x64/x86 资源` → `RMT/Assets · 核验版本及资源哈希`。
 - RMT：创建草稿 Release → 分别上传 x64、x86 Release 附件。
 - Assets：发布 Patch Release → 发布 Common Release → 发布版本 Release → 刷新 Patch/Common 清单。
-- 收尾：公开完整 RMT Release → 清理旧测试 Release → 镜像到 GitCode。
-- 维护节点显示具体操作，例如「更新指定附件」「归并共享资源」，完成后同步对应结果。
+- 收尾：公开完整 RMT Release → 清理旧测试 Release → GitCode同步。
+- 维护节点统一显示「RMT/Assets · 维护 Release 资源」；具体操作由手动参数选择，在步骤日志中查看。
 
 x64、x86 共用一个版本 Release，各自上传一个附件；不会为同一版本创建两个重复 Release。新 Release 在两个架构附件、版本资源及共享清单均就绪前保持草稿。构建产物按架构保存，元数据单独保存，发布附件时仅下载对应架构。
 
@@ -44,7 +44,7 @@ x64、x86 共用一个版本 Release，各自上传一个附件；不会为同�
 - `shared-url` 完成后仅同步指定标签下的对应附件，避免单文件维护触发全部历史发行包回读。
 - GitHub 写操作使用 `RMT_RESOURCE_PROVIDER=github`，不直接修改 GitCode。
 - 测试版两个架构的资源发布完整后，校验保留版本的资源依赖，再删除更早的测试版 Release 与资源；正式版和共享资源保持保留。
-- 发布或维护成功后调用 `GitCode同步`，读取已完成的 GitHub 资源并同步到 GitCode。
+- 发布或维护成功后统一进入一个「GitCode同步」节点，内部步骤读取已完成的 GitHub 资源并同步到 GitCode，不展开子工作流节点。
 - 已删除按历史 run 手动补传；版本发布仅消费本次打包产物，校验标签及提交一致性。
 
 手动维护模式：`shared-url`、`complete-catalogs`、`presentation`、`normalize`、`catalog-names`、`retire-obsolete`、`prerelease-cleanup`、`restore-stable`、`migrate`、`sponsor-cleanup`。既有版本依赖与正式版附件保护规则保持有效。
@@ -53,20 +53,20 @@ x64、x86 共用一个版本 Release，各自上传一个附件；不会为同�
 
 ## GitCode同步（sync-gitcode.yml）
 
-全部 GitCode 写操作集中到此工作流，GitHub 令牌只读，按仓库和 Release 类型显示节点：
+独立运行本工作流时，GitHub 令牌只读，按仓库和 Release 类型显示节点；Github资源管理中则合并为一个「GitCode同步」节点，调用相同同步脚本：
 
 - RMT：同步代码、分支、标签 → 同步 RMT Release。
 - Assets：先归档历史依赖，再同步 Patch Release → Common Release → 版本 Release。
-- 定向维护：节点直接显示目标仓库、标签或具体操作。
+- 定向维护：节点显示「Assets/RMT · 维护 Release 资源」，具体目标和操作在步骤日志中查看。
 
 历史依赖先同步，版本清单最后同步；只有全部阶段成功才清理过时镜像。每个节点调用对应范围的同步命令，不重复执行全量同步。
 
 - 分支/标签推送、创建、删除及每日北京时间 12:17：镜像 GitHub 的分支和标签。
 - 标签推送或 GitHub Release 发布、编辑：额外同步本仓库发行版及附件。
-- Github资源管理成功后的内部调用 `mirror-all`：同步代码、本仓库发行附件以及 RMTAssets 资源附件与清单。
+- Github资源管理成功后的「GitCode同步」节点：同步代码、本仓库发行附件以及 RMTAssets 资源附件与清单。
 - 全量附件校验成功后，删除 GitHub 已退役的旧测试版镜像；保留正式版、共享资源及较新测试版。按标签或附件同步不执行此清理。
 - 手动 `mirror`：同步两仓库；`sync`：仅同步资源，可按标签或附件过滤。
 - 手动默认 `plan-presentation`：只预览 GitCode 发行顺序；`rebuild-presentation`：按校验备份重建 GitCode 发行顺序。
 
-两个管理入口在整条发布/同步链路持有同一资源写入锁，避免多个版本交叉修改共享资源。发行流程调用 GitCode 子流程时显式交接锁，避免父子流程互相等待。只读查看及 build-only 使用独立构建并发组。
+两个管理入口在整条发布/同步链路持有同一资源写入锁，避免多个版本交叉修改共享资源。发行流程在自身的「GitCode同步」节点内执行同步，复用同一把锁，不再调用并展开子工作流。只读查看及 build-only 使用独立构建并发组。
 历史维护能力已经迁入相应平台入口，不再保留独立资源上传、资源维护工作流。

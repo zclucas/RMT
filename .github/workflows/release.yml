@@ -606,25 +606,12 @@ jobs:
           path: ${{ runner.temp }}/prerelease-cleanup-*.json
           if-no-files-found: ignore
 
-  sync_release:
-    name: RMT/Assets · 镜像 Release 到 GitCode
-    needs: cleanup
-    permissions:
-      contents: read
-      actions: read
-    uses: ./.github/workflows/sync-gitcode.yml
-    with:
-      operation: mirror-all
-      publication_lock_held: true
-    secrets:
-      GITCODE_RELEASE: ${{ secrets.GITCODE_RELEASE }}
-
   maintain:
     if: github.event_name == 'workflow_dispatch' && inputs.operation != 'build-only'
     permissions:
       contents: write
       actions: read
-    name: ${{ inputs.operation == 'inspect' && 'RMT/Assets · 查看 Release 列表' || inputs.operation == 'release-notes' && 'RMT · 更新 Release 说明' || inputs.operation == 'shared-url' && format('Assets · 更新 {0} Release 附件', inputs.scope) || inputs.operation == 'consolidate-common' && 'Assets · 归并 Common Release' || inputs.operation == 'complete-catalogs' && 'Assets · 补齐版本 Release 清单' || inputs.operation == 'presentation' && 'Assets · 整理 Release 展示' || inputs.operation == 'normalize' && 'Assets · 整理 Release 资源' || inputs.operation == 'catalog-names' && 'Assets · 统一 Release 清单名' || inputs.operation == 'retire-obsolete' && 'Assets · 清理废弃 Release 资源' || inputs.operation == 'prerelease-cleanup' && 'RMT/Assets · 清理旧测试 Release' || inputs.operation == 'restore-stable' && 'Assets · 恢复正式 Release 资源' || inputs.operation == 'migrate' && 'Assets · 迁移历史 Release 资源' || inputs.operation == 'sponsor-cleanup' && 'Assets · 清理 Common 赞助资源' || 'Assets · 维护指定 Release' }}
+    name: RMT/Assets · 维护 Release 资源
     runs-on: ${{ inputs.resource_runner || ((inputs.operation == 'inspect' || inputs.operation == 'release-notes' || inputs.operation == 'shared-url' || inputs.operation == 'sponsor-cleanup' || inputs.operation == 'prerelease-cleanup') && 'ubuntu-latest' || 'macos-latest') }}
     timeout-minutes: 180
     steps:
@@ -694,19 +681,66 @@ jobs:
             ${{ runner.temp }}/prerelease-cleanup-*.json
 
 
-  sync_maintenance:
-    name: GitCode · 同步维护涉及的 Release
-    needs: maintain
-    if: inputs.operation != 'inspect'
+  sync_gitcode:
+    name: GitCode同步
+    needs: [cleanup, maintain]
+    if: ${{ always() && !cancelled() && (needs.cleanup.result == 'success' || (needs.maintain.result == 'success' && inputs.operation != 'inspect')) }}
     permissions:
       contents: read
       actions: read
-    uses: ./.github/workflows/sync-gitcode.yml
-    with:
-      operation: ${{ inputs.operation == 'release-notes' && 'metadata' || inputs.operation == 'shared-url' && 'sync' || inputs.operation == 'consolidate-common' && 'consolidate-common' || 'mirror-all' }}
-      publication_lock_held: true
-      repository: RMTAssets
-      tag: ${{ inputs.operation == 'shared-url' && inputs.scope || '' }}
-      asset_name: ${{ inputs.operation == 'shared-url' && inputs.asset_name || '' }}
-    secrets:
-      GITCODE_RELEASE: ${{ secrets.GITCODE_RELEASE }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GITCODE_TOKEN: ${{ secrets.GITCODE_RELEASE }}
+      GIT_TERMINAL_PROMPT: '0'
+      SYNC_OPERATION: ${{ needs.cleanup.result == 'success' && 'mirror-all' || inputs.operation == 'release-notes' && 'metadata' || inputs.operation == 'shared-url' && 'sync' || inputs.operation == 'consolidate-common' && 'consolidate-common' || 'mirror-all' }}
+    steps:
+      - name: 检出同步脚本
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: 同步 RMT 代码、分支与标签
+        if: env.SYNC_OPERATION == 'mirror-all'
+        run: python3 -u .github/scripts/mirror_rmt_refs.py
+      - name: 同步 RMT Release
+        if: env.SYNC_OPERATION == 'mirror-all'
+        run: python3 -u .github/scripts/sync_gitcode_assets.py sync --repo RMT --workers 2 --output "$RUNNER_TEMP/gitcode-rmt.json"
+      - name: 归档 Assets 历史依赖
+        if: env.SYNC_OPERATION == 'mirror-all'
+        run: python3 -u .github/scripts/sync_gitcode_assets.py sync --repo RMTAssets --workers 2 --scope versions --files-only --output "$RUNNER_TEMP/gitcode-history.json"
+      - name: 同步 Assets Patch Release
+        if: env.SYNC_OPERATION == 'mirror-all'
+        run: python3 -u .github/scripts/sync_gitcode_assets.py sync --repo RMTAssets --workers 2 --scope patch --output "$RUNNER_TEMP/gitcode-patch.json"
+      - name: 同步 Assets Common Release
+        if: env.SYNC_OPERATION == 'mirror-all'
+        run: python3 -u .github/scripts/sync_gitcode_assets.py sync --repo RMTAssets --workers 2 --scope common --output "$RUNNER_TEMP/gitcode-common.json"
+      - name: 同步 Assets 版本 Release 并清理旧镜像
+        if: env.SYNC_OPERATION == 'mirror-all'
+        run: python3 -u .github/scripts/sync_gitcode_assets.py sync --repo RMTAssets --workers 2 --scope versions --finalize --output "$RUNNER_TEMP/gitcode-versions.json"
+      - name: 同步维护涉及的 Release
+        if: env.SYNC_OPERATION != 'mirror-all'
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ inputs.scope }}
+          ASSET_NAME: ${{ inputs.asset_name }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:SYNC_OPERATION -eq 'sync') {
+            if (-not $env:RELEASE_TAG -or -not $env:ASSET_NAME) { throw '定向同步必须提供标签和附件名。' }
+            python3 -u .github/scripts/sync_gitcode_assets.py sync --repo RMTAssets --workers 2 --tag $env:RELEASE_TAG --asset-name $env:ASSET_NAME
+          } elseif ($env:SYNC_OPERATION -eq 'metadata') {
+            python3 -u .github/scripts/sync_gitcode_assets.py metadata --repo RMT
+          } elseif ($env:SYNC_OPERATION -eq 'consolidate-common') {
+            python3 -u .github/scripts/sync_gitcode_assets.py consolidate-common --repo RMTAssets
+          } else {
+            throw '不支持的 GitCode 同步操作。'
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: 保存 GitCode 同步结果
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gitcode-sync-result
+          path: ${{ runner.temp }}/gitcode-*.json
+          if-no-files-found: ignore

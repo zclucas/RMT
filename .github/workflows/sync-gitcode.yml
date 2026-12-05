@@ -30,9 +30,6 @@ on:
         type: string
   workflow_call:
     inputs:
-      publication_lock_held:
-        type: boolean
-        default: false
       operation:
         type: string
         required: true
@@ -51,9 +48,8 @@ on:
 permissions:
   contents: read
   actions: read
-# Called from the release workflow, the parent already owns the publication lock.
 concurrency:
-  group: ${{ inputs.publication_lock_held && format('rmt-mirror-child-{0}', github.run_id) || 'rmt-resource-publication' }}
+  group: rmt-resource-publication
   cancel-in-progress: false
   queue: max
 jobs:
@@ -195,7 +191,7 @@ jobs:
           path: ${{ runner.temp }}/gitcode-sync.json
 
   resources:
-    name: ${{ inputs.operation == 'metadata' && 'RMT · 同步 Release 说明' || inputs.operation == 'plan-presentation' && 'Assets · 预览 Release 顺序' || inputs.operation == 'rebuild-presentation' && 'Assets · 重排 Release 顺序' || inputs.operation == 'consolidate-common' && 'Assets · 归并 Common Release' || format('{0} · 同步 {1} Release', inputs.repository == 'RMT' && 'RMT' || 'Assets', inputs.tag || '全部') }}
+    name: Assets/RMT · 维护 Release 资源
     if: github.repository == 'zclucas/RMT' && ((github.event_name == 'workflow_dispatch' && inputs.operation != 'mirror' && inputs.operation != 'mirror-all') || inputs.operation == 'metadata' || inputs.operation == 'sync' || inputs.operation == 'consolidate-common')
     runs-on: ubuntu-latest
     timeout-minutes: 180
