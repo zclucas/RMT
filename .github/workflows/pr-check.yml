@@ -29,7 +29,23 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  source:
+    name: 源码编码检查
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: 检查 .ahk 编码 (UTF-8 / BOM 策略 / CRLF)
+        shell: pwsh
+        run: |
+          & (Join-Path $env:GITHUB_WORKSPACE '.github/scripts/check-encoding.ps1')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
   verify:
+    needs: source
     if: github.event_name != 'workflow_dispatch' || !inputs.extension_downloads
     name: 编译与编码检查 (x64)
     runs-on: windows-latest
@@ -62,13 +78,8 @@ jobs:
           & (Join-Path $env:GITHUB_WORKSPACE 'Scripts\Build.ps1') x64
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: 检查 .ahk 编码 (UTF-8 / BOM 策略 / CRLF)
-        shell: pwsh
-        run: |
-          & (Join-Path $env:GITHUB_WORKSPACE '.github\scripts\check-encoding.ps1')
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
   extension_downloads:
+    needs: source
     if: github.event_name == 'workflow_dispatch' && inputs.extension_downloads
     name: 模型下载及推理 / ${{ matrix.id }}
     runs-on: windows-latest

@@ -1562,7 +1562,7 @@ $script:Transcript = $null
 
 try {
     if ($ProjectRoot) {
-        $logDir = Join-Path $ProjectRoot "Log"
+        $logDir = Join-Path $ProjectRoot "Cache\Build"
         if (-not (Test-Path $logDir)) { New-Item -ItemType Directory -Path $logDir -Force | Out-Null }
         $script:Transcript = Join-Path $logDir "PackRMT_$(Get-Date -Format 'yyyyMMdd_HHmmss_fff')_$PID.log"
         Start-Transcript -Path $script:Transcript -Force | Out-Null
