@@ -7,7 +7,7 @@ class AiDirectNative {
             "变量", "赋值、删除变量；数组长度必须一致。",
             "手柄", "复用按键指令发送虚拟手柄按钮点击或轴值；KeyName必须以Joy开头。点击后松开，轴操作结束回中；依赖现有ViGEm驱动，不自动安装。",
             "运行", "仅直接打开已有exe程序；Target为完整exe路径，Mode必须不等待。不接受命令行或脚本。",
-            "运行Pro", "仅直接打开已有exe程序；Target为完整exe路径，Mode必须不等待。不接受命令行或脚本。",
+            "运行", "仅直接打开已有exe程序；Target为完整exe路径，Mode必须不等待。不接受命令行或脚本。",
             "提示", "复用软件弹窗、临时提示、区域高亮等辅助反馈，最多30秒；音频及倒计时不阻塞等待。",
             "运算", "使用现有表达式计算器，不是脚本执行器。",
             "文本处理", "Type=文本分割/文本提取/文本替换/时间戳处理/去除空格/大小写转换/文本统计/文本拼接。",
@@ -195,7 +195,7 @@ class AiDirectNative {
             if (!IsViGEmInstalled())
                 throw Error("ViGEm驱动不可用，请诊断环境；手柄输出需要现有驱动。")
         }
-        if (name == "运行" || name == "运行Pro") {
+        if (name == "运行") {
             target := AiAssist._ResolveUserPath(data.Target, true)
             if (!RegExMatch(target, "i)\.exe$") || !FileExist(target) || data.Mode != "不等待")
                 throw Error("运行只接受已有exe完整路径，Mode必须为不等待；禁止脚本或命令行代替操作。")

@@ -35,7 +35,6 @@ class MacroGraphFormalMixin {
             GetLang("变量提取"), this.ExVariableGui,
             GetLang("运算"), this.OperationGui,
             GetLang("运行"), this.RunGui,
-            GetLang("运行Pro"), this.RunProGui,
             GetLang("网络请求"), this.HttpRequestGui,
             GetLang("浏览器"), this.BrowserGui,
             GetLang("控件信息"), this.ControlInfoGui,
@@ -298,7 +297,7 @@ class MacroGraphFormalMixin {
             this._FillExVariableBody(id, d, body)
         else if (d.type == GetLang("运算"))
             this._FillOperationBody(id, d, body)
-        else if (d.type == GetLang("运行Pro"))
+        else if (d.type == GetLang("运行"))
             this._FillRunBody(id, d, body)
         else if (d.type == GetLang("运行"))
             this._FillRunSimpleBody(id, d, body)
@@ -1663,11 +1662,10 @@ class MacroGraphFormalMixin {
                 this._FormalTrackField(id, p "Expr", h, runtime)
                 this._BindCtrl(p "ExprEdit_" id, "Click", this._OnOperationExprEdit.Bind(this, id, A_Index), runtime)
             }
-        } else if (t == GetLang("运行") || t == GetLang("运行Pro")) {
+        } else if (t == GetLang("运行")) {
             h := this._OnFormalRun.Bind(this, id)
             this._FormalTrackField(id, "runTarget", h, runtime)
             this._BindCtrl("RunTargetBrowse_" id, "Click", this._OnRunTargetBrowse.Bind(this, id), runtime)
-            if (t == GetLang("运行Pro")) {
                 this._FormalTrackCombo(id, "RunModeCmb", h, runtime)
                 this._FormalTrackCombo(id, "RunOptionCmb", h, runtime)
                 this._FormalTrackField(id, "RunStdIn", h, runtime)
@@ -1676,7 +1674,6 @@ class MacroGraphFormalMixin {
                 this._FormalTrackCombo(id, "RunEncErrCmb", h, runtime)
                 loop 3
                     this._FormalTrackEditCombo(id, "RunSave" A_Index, h, runtime)
-            }
         } else if (this._IsFileIOType(t)) {
             ; 类型/模式各自独立处理（含派生选项刷新），普通字段统一走 _OnFIOField，互不干扰
             hType := this._OnFIOType.Bind(this, id)
