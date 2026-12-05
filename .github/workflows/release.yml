@@ -1,4 +1,5 @@
 name: Github资源管理
+run-name: ${{ github.event_name == 'workflow_dispatch' && format('资源管理 / {0}', inputs.operation) || format('版本发布 / {0}', github.ref_name) }}
 
 # 由 tag 触发，tag 决定版本性质：
 #   v1.3    （无 F 后缀）= 正式版，PackRMT -Release both，本仓库 Release 为 latest
@@ -17,6 +18,7 @@ on:
         default: inspect
         options:
           - inspect
+          - build-only
           - release-notes
           - shared-url
           - consolidate-common
@@ -50,17 +52,23 @@ on:
         type: string
 
 permissions:
-  contents: write
+  contents: read
+  actions: read
 
 concurrency:
-  group: rmt-release-${{ github.ref }}
+  group: ${{ github.event_name == 'workflow_dispatch' && (inputs.operation == 'inspect' || inputs.operation == 'build-only') && format('rmt-build-{0}', github.ref) || 'rmt-resource-publication' }}
   cancel-in-progress: false
   queue: max
 
 jobs:
   pack:
-    if: github.event_name == 'push'
-    name: 打包
+    if: github.event_name == 'push' || inputs.operation == 'build-only'
+    name: RMT/Assets · 构建 x64/x86 资源
+    outputs:
+      x64-id: ${{ steps.package_x64.outputs.artifact-id }}
+      x86-id: ${{ steps.package_x86.outputs.artifact-id }}
+      metadata-id: ${{ steps.metadata.outputs.artifact-id }}
+      release-tag: ${{ steps.tag.outputs.release-tag }}
     runs-on: windows-latest
     timeout-minutes: 20
     defaults:
@@ -69,10 +77,10 @@ jobs:
 
     steps:
       - name: 检出代码
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: 准备 Node（打包帮助文档 Docs/Web/JS/SingleHtml.js 需要）
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: "20"
 
@@ -84,21 +92,24 @@ jobs:
         id: tag
         run: |
           $ErrorActionPreference = 'Stop'
-          $tag = $env:GITHUB_REF_NAME
+          $rmt = Get-Content -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'RMT.ahk') -Raw -Encoding UTF8
+          if ($rmt -notmatch '(?m)^\s*global\s+RMT_VERSION\s*:=\s*"([^"]+)"') {
+            throw 'Cannot read RMT_VERSION from RMT.ahk'
+          }
+          $sourceVersion = $Matches[1]
+          $tag = if ($env:GITHUB_EVENT_NAME -eq 'push') { $env:GITHUB_REF_NAME } else { 'v' + $sourceVersion }
           if ($tag -notmatch '^v(?<ver>\d+\.\d+(?:\.\d+)*)(?<pre>F\d+)?$') {
             throw "Unexpected tag format: $tag (expected v1.3 / v1.3F2)"
           }
           $version = $Matches.ver + $Matches.pre
           $channel = if ($Matches.pre) { 'test' } else { 'stable' }
 
-          $rmt = Get-Content -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'RMT.ahk') -Raw -Encoding UTF8
-          if ($rmt -notmatch '(?m)^\s*global\s+RMT_VERSION\s*:=\s*"([^"]+)"') {
-            throw 'Cannot read RMT_VERSION from RMT.ahk'
-          }
-          if ($Matches[1] -ne $version) {
-            throw "Tag $tag does not match RMT_VERSION '$($Matches[1])' in RMT.ahk"
+          if ($sourceVersion -ne $version) {
+            throw "Tag $tag does not match RMT_VERSION '$sourceVersion' in RMT.ahk"
           }
 
+          Add-Content -Path $env:GITHUB_ENV -Value "RMT_RELEASE_TAG=$tag"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "release-tag=$tag"
           Add-Content -Path $env:GITHUB_ENV -Value "RMT_TAG_VERSION=$version"
           Add-Content -Path $env:GITHUB_ENV -Value "RMT_TAG_CHANNEL=$channel"
           Add-Content -Path $env:GITHUB_ENV -Value "RMT_TAG_ASSET=$version"
@@ -123,7 +134,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          python .github/scripts/release_notes.py --tag $env:GITHUB_REF_NAME --notes-file (Join-Path $env:RUNNER_TEMP 'rmt-release-notes.md')
+          python .github/scripts/release_notes.py --tag $env:RMT_RELEASE_TAG --notes-file (Join-Path $env:RUNNER_TEMP 'rmt-release-notes.md')
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: 运行 PackRMT.ps1（严格模式，任一环节失败即失败）
@@ -179,89 +190,66 @@ jobs:
             version   = $env:RMT_TAG_VERSION
             channel   = $env:RMT_TAG_CHANNEL
             asset_tag = $env:RMT_TAG_ASSET
-            tag       = $env:GITHUB_REF_NAME
+            tag       = $env:RMT_RELEASE_TAG
             sha       = $env:GITHUB_SHA
+            signing   = 'unsigned'
+            packages  = @(Get-ChildItem -LiteralPath $outDir -Filter 'RMTv*.zip' -File | ForEach-Object {
+              [ordered]@{ name = $_.Name; bytes = $_.Length; sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() }
+            })
           }
-          $info | ConvertTo-Json | Out-File -FilePath (Join-Path $outDir 'release-info.json') -Encoding utf8
+          Copy-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'rmt-release-notes.md') -Destination (Join-Path $outDir 'release-notes.md')
+          $info | ConvertTo-Json -Depth 5 | Out-File -FilePath (Join-Path $outDir 'release-info.json') -Encoding utf8
           Write-Host (Get-Content (Join-Path $outDir 'release-info.json') -Raw)
 
-      - name: 创建本仓库 Release（测试版标记 pre-release）
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: 校验本次完整构建产物
+        shell: pwsh
         run: |
-          $ErrorActionPreference = 'Stop'
-          function Assert-ReleaseTag {
-            $remoteSha = gh api "repos/$env:GITHUB_REPOSITORY/commits/$env:GITHUB_REF" --jq '.sha'
-            if ($LASTEXITCODE -ne 0 -or -not $remoteSha -or $remoteSha.Trim() -cne $env:GITHUB_SHA) {
-              throw 'Release tag was deleted or moved; refusing to publish stale artifacts.'
-            }
-          }
-          Assert-ReleaseTag
-          $outDir = Join-Path $env:RUNNER_TEMP 'RMTRelease'
-          $notesPath = Join-Path $env:RUNNER_TEMP 'rmt-release-notes.md'
-          $zips = @(Get-ChildItem -LiteralPath $outDir -Filter 'RMTv*.zip' -File)
-          if ($zips.Count -eq 0) { throw 'no RMTv*.zip found to attach to the release' }
-          $extra = @()
-          if ($env:RMT_TAG_CHANNEL -eq 'test') { $extra += '--prerelease' }
-          # PS5.1: never redirect native stderr (2>$null/2>&1) with ErrorActionPreference=Stop;
-          # it converts stderr lines into terminating errors. "release not found" in the
-          # log is expected on first publish; the exit code below is the real signal.
-          gh release view $env:GITHUB_REF_NAME | Out-Null
-          if ($LASTEXITCODE -eq 0) {
-            if ($env:RMT_TAG_CHANNEL -eq 'test') {
-              Assert-ReleaseTag
-              gh release upload $env:GITHUB_REF_NAME @($zips.FullName) --clobber
-              if ($LASTEXITCODE -ne 0) { throw "failed to upload assets for $env:GITHUB_REF_NAME" }
-            } else {
-              $releaseJson = gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/$env:GITHUB_REF_NAME"
-              if ($LASTEXITCODE -ne 0) { throw 'failed to inspect existing stable assets' }
-              $release = $releaseJson | ConvertFrom-Json
-              $missing = @()
-              # Validate every existing attachment before adding any new file.
-              foreach ($zip in $zips) {
-                $existing = @($release.assets | Where-Object { $_.name -eq $zip.Name })
-                if ($existing.Count -eq 0) { $missing += $zip; continue }
-                $digest = 'sha256:' + (Get-FileHash -LiteralPath $zip.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-                if ($existing.Count -ne 1 -or $existing[0].size -ne $zip.Length -or $existing[0].digest -ne $digest) {
-                  throw "stable release is append-only; cannot replace $($zip.Name)"
-                }
-              }
-              foreach ($zip in $missing) {
-                Assert-ReleaseTag
-                gh release upload $env:GITHUB_REF_NAME $zip.FullName
-                if ($LASTEXITCODE -ne 0) { throw "failed to add $($zip.Name)" }
-              }
-            }
-            Assert-ReleaseTag
-            gh release edit $env:GITHUB_REF_NAME --title "RMT$env:GITHUB_REF_NAME" --notes-file $notesPath
-          } else {
-            Assert-ReleaseTag
-            gh release create $env:GITHUB_REF_NAME @($zips.FullName) @($extra) --verify-tag --target $env:GITHUB_SHA `
-              --title "RMT$env:GITHUB_REF_NAME" `
-              --notes-file $notesPath
-          }
-          if ($LASTEXITCODE -ne 0) { throw "failed to publish release $env:GITHUB_REF_NAME" }
-          Write-Host "Published $($zips.Count) zip(s) to release $env:GITHUB_REF_NAME"
+          & .github/scripts/check-release-package.ps1 -Directory (Join-Path $env:RUNNER_TEMP 'RMTRelease') -ExpectedTag $env:RMT_RELEASE_TAG
 
-      - name: 上传打包产物（供后续资源发布任务使用）
-        if: always()
-        uses: actions/upload-artifact@v4
+      - name: 保存 x64 构建产物
+        id: package_x64
+        uses: actions/upload-artifact@v7
         with:
-          name: rmt-release
+          name: rmt-release-x64
           path: |
             ${{ runner.temp }}/RMTRelease/release-info.json
-            ${{ runner.temp }}/RMTRelease/RMTv*.zip
-            ${{ runner.temp }}/RMTRelease/RMTAssets_*
+            ${{ runner.temp }}/RMTRelease/release-notes.md
+            ${{ runner.temp }}/RMTRelease/RMTv*_x64.zip
+            ${{ runner.temp }}/RMTRelease/RMTAssets_x64
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: 保存 x86 构建产物
+        id: package_x86
+        uses: actions/upload-artifact@v7
+        with:
+          name: rmt-release-x86
+          path: |
+            ${{ runner.temp }}/RMTRelease/release-info.json
+            ${{ runner.temp }}/RMTRelease/release-notes.md
+            ${{ runner.temp }}/RMTRelease/RMTv*_x86.zip
+            ${{ runner.temp }}/RMTRelease/RMTAssets_x86
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: 保存 Release 说明与元数据
+        id: metadata
+        uses: actions/upload-artifact@v7
+        with:
+          name: rmt-release-metadata
+          path: |
+            ${{ runner.temp }}/RMTRelease/release-info.json
+            ${{ runner.temp }}/RMTRelease/release-notes.md
           if-no-files-found: error
           retention-days: 30
 
       - name: 上传打包日志
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: pack-logs
-          path: Log/*.log
-          if-no-files-found: warn
+          path: Cache/Build/*.log
+          if-no-files-found: ignore
           retention-days: 14
 
       - name: 汇总日志到任务摘要
@@ -269,15 +257,15 @@ jobs:
         shell: pwsh
         run: |
           $md = @()
-          $md += '## RMT GitHub 资源发布'
+          $md += '## RMT 双架构构建'
           $md += ''
           $md += '| 项目 | 值 |'
           $md += '| --- | --- |'
-          $md += "| tag | $env:GITHUB_REF_NAME |"
+          $md += "| tag | $env:RMT_RELEASE_TAG |"
           $md += '| 类型 | ' + $(if ($env:RMT_TAG_CHANNEL -eq 'stable') { '正式版' } else { '测试版' }) + ' |'
           $md += "| 提交 | $($env:GITHUB_SHA.Substring(0,7)) |"
 
-          $log = Get-ChildItem -Path (Join-Path $env:GITHUB_WORKSPACE 'Log') -Filter 'PackRMT_*.log' -ErrorAction SilentlyContinue |
+          $log = Get-ChildItem -Path (Join-Path $env:GITHUB_WORKSPACE 'Cache/Build') -Filter 'PackRMT_*.log' -ErrorAction SilentlyContinue |
                  Sort-Object LastWriteTime -Descending | Select-Object -First 1
 
           if (-not $log) {
@@ -309,138 +297,338 @@ jobs:
 
           $md | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
 
-  upload:
-    name: 发布 GitHub 分层资源
+  validate:
+    name: RMT/Assets · 核验版本及资源哈希
     needs: pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: 下载本次构建产物
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.pack.outputs.x64-id }},${{ needs.pack.outputs.x86-id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/RMTRelease
+      - name: 核验提交、标签和包哈希
+        shell: pwsh
+        env:
+          EXPECTED_TAG: ${{ needs.pack.outputs.release-tag }}
+        run: |
+          & .github/scripts/check-release-package.ps1 -Directory (Join-Path $env:RUNNER_TEMP 'RMTRelease') -ExpectedTag $env:EXPECTED_TAG
+
+  create_release:
+    name: RMT · 创建草稿 Release
+    needs: [pack, validate]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    concurrency:
-      group: rmt-resource-publication
-      cancel-in-progress: false
-      queue: max
+    permissions:
+      contents: write
+      actions: read
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: 下载 Release 说明与元数据
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.pack.outputs.metadata-id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/RMTRelease
+      - name: 创建草稿并保留现有 Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./.github/scripts/publish-rmt-release.ps1 -Phase Create -Directory (Join-Path $env:RUNNER_TEMP 'RMTRelease')
+
+  publish:
+    name: RMT · 发布 ${{ matrix.arch }} Release 附件
+    needs: [pack, create_release]
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, x86]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+      actions: read
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: 下载对应架构构建产物
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ matrix.arch == 'x64' && needs.pack.outputs.x64-id || needs.pack.outputs.x86-id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/RMTRelease
+      - name: 校验并发布对应架构附件
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ARCH: ${{ matrix.arch }}
+        run: ./.github/scripts/publish-rmt-release.ps1 -Phase Upload -Architecture $env:RELEASE_ARCH -Directory (Join-Path $env:RUNNER_TEMP 'RMTRelease')
+
+  assets_patch:
+    name: Assets · 发布 Patch Release
+    needs: [pack, publish]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: read
+      actions: read
     runs-on: windows-latest
     timeout-minutes: 180
     defaults:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: 校验版本标签仍指向当前提交
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          RELEASE_REF: ${{ github.ref }}
-          RELEASE_SHA: ${{ github.sha }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $remoteSha = gh api "repos/$env:REPO/commits/$env:RELEASE_REF" --jq '.sha'
-          if ($LASTEXITCODE -ne 0 -or -not $remoteSha -or $remoteSha.Trim() -ne $env:RELEASE_SHA) {
-            throw '版本标签已删除或改指向，停止发布旧提交的资源。'
-          }
-      - name: 下载本次打包产物
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
-          name: rmt-release
-          path: ${{ runner.temp }}/rmt-release
-      - name: 上传 GitHub 资源
+          artifact-ids: ${{ needs.pack.outputs.x64-id }},${{ needs.pack.outputs.x86-id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/RMTRelease
+      - name: 核验本次构建产物
+        run: ./.github/scripts/check-release-package.ps1 -Directory (Join-Path $env:RUNNER_TEMP 'RMTRelease')
+      - name: 发布 Patch 资源及清单
         env:
           GH_TOKEN: ${{ secrets.RMT_ASSETS_TOKEN }}
           RMT_RESOURCE_PROVIDER: github
-          RELEASE_SHA: ${{ github.sha }}
         run: |
-          $ErrorActionPreference = 'Stop'
-          $out = Join-Path $env:RUNNER_TEMP 'rmt-release'
-          $infoPath = Join-Path $out 'release-info.json'
-          $info = Get-Content -LiteralPath $infoPath -Raw | ConvertFrom-Json
-          if ($info.sha -ne $env:RELEASE_SHA) { throw '打包产物与当前提交不匹配。' }
-          & (Join-Path $env:GITHUB_WORKSPACE '.github/scripts/Upload-RmtAssets.ps1') -InfoPath $infoPath -OutDir $out -Repo 'zclucas/RMTAssets'
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: 仅保留最新测试版及其资源
+          $sha = gh api "repos/$env:GITHUB_REPOSITORY/commits/$env:GITHUB_REF" --jq '.sha'
+          if ($LASTEXITCODE -ne 0 -or $sha.Trim() -cne $env:GITHUB_SHA) { throw 'Release tag was moved or deleted.' }
+          $out = Join-Path $env:RUNNER_TEMP 'RMTRelease'
+          & .github/scripts/Upload-RmtAssets.ps1 -InfoPath (Join-Path $out 'release-info.json') -OutDir $out -Repo 'zclucas/RMTAssets' -Phase patch
+      - name: 保存 Patch 发布结果
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: assets-patch-result
+          path: ${{ runner.temp }}/resource-layout-result.json
+          if-no-files-found: ignore
+
+  assets_common:
+    name: Assets · 发布 Common Release
+    needs: [pack, assets_patch]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: read
+      actions: read
+    runs-on: windows-latest
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.pack.outputs.x64-id }},${{ needs.pack.outputs.x86-id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/RMTRelease
+      - name: 核验本次构建产物
+        run: ./.github/scripts/check-release-package.ps1 -Directory (Join-Path $env:RUNNER_TEMP 'RMTRelease')
+      - name: 发布 Common 资源及清单
+        env:
+          GH_TOKEN: ${{ secrets.RMT_ASSETS_TOKEN }}
+          RMT_RESOURCE_PROVIDER: github
+        run: |
+          $sha = gh api "repos/$env:GITHUB_REPOSITORY/commits/$env:GITHUB_REF" --jq '.sha'
+          if ($LASTEXITCODE -ne 0 -or $sha.Trim() -cne $env:GITHUB_SHA) { throw 'Release tag was moved or deleted.' }
+          $out = Join-Path $env:RUNNER_TEMP 'RMTRelease'
+          & .github/scripts/Upload-RmtAssets.ps1 -InfoPath (Join-Path $out 'release-info.json') -OutDir $out -Repo 'zclucas/RMTAssets' -Phase common
+      - name: 保存 Common 发布结果
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: assets-common-result
+          path: ${{ runner.temp }}/resource-layout-result.json
+          if-no-files-found: ignore
+
+  assets_versions:
+    name: Assets · 发布版本 Release
+    needs: [pack, assets_common]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: read
+      actions: read
+    runs-on: windows-latest
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.pack.outputs.x64-id }},${{ needs.pack.outputs.x86-id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/RMTRelease
+      - name: 核验本次构建产物
+        run: ./.github/scripts/check-release-package.ps1 -Directory (Join-Path $env:RUNNER_TEMP 'RMTRelease')
+      - name: 发布 版本 资源及清单
+        env:
+          GH_TOKEN: ${{ secrets.RMT_ASSETS_TOKEN }}
+          RMT_RESOURCE_PROVIDER: github
+        run: |
+          $sha = gh api "repos/$env:GITHUB_REPOSITORY/commits/$env:GITHUB_REF" --jq '.sha'
+          if ($LASTEXITCODE -ne 0 -or $sha.Trim() -cne $env:GITHUB_SHA) { throw 'Release tag was moved or deleted.' }
+          $out = Join-Path $env:RUNNER_TEMP 'RMTRelease'
+          & .github/scripts/Upload-RmtAssets.ps1 -InfoPath (Join-Path $out 'release-info.json') -OutDir $out -Repo 'zclucas/RMTAssets' -Phase versions
+      - name: 保存 版本 发布结果
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: assets-versions-result
+          path: ${{ runner.temp }}/resource-layout-result.json
+          if-no-files-found: ignore
+
+  assets_indexes:
+    name: Assets · 刷新 Patch/Common 清单
+    needs: [pack, assets_versions]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: read
+      actions: read
+    runs-on: windows-latest
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.pack.outputs.x64-id }},${{ needs.pack.outputs.x86-id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/RMTRelease
+      - name: 核验本次构建产物
+        run: ./.github/scripts/check-release-package.ps1 -Directory (Join-Path $env:RUNNER_TEMP 'RMTRelease')
+      - name: 刷新共享资源清单
+        env:
+          GH_TOKEN: ${{ secrets.RMT_ASSETS_TOKEN }}
+          RMT_RESOURCE_PROVIDER: github
+        run: |
+          $sha = gh api "repos/$env:GITHUB_REPOSITORY/commits/$env:GITHUB_REF" --jq '.sha'
+          if ($LASTEXITCODE -ne 0 -or $sha.Trim() -cne $env:GITHUB_SHA) { throw 'Release tag was moved or deleted.' }
+          $out = Join-Path $env:RUNNER_TEMP 'RMTRelease'
+          & .github/scripts/Upload-RmtAssets.ps1 -InfoPath (Join-Path $out 'release-info.json') -OutDir $out -Repo 'zclucas/RMTAssets' -Phase indexes
+      - name: 保存共享清单结果
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: assets-indexes-result
+          path: ${{ runner.temp }}/resource-layout-result.json
+          if-no-files-found: ignore
+
+  publish_release:
+    name: RMT · 公开完整版本 Release
+    needs: [pack, assets_indexes]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+      actions: read
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: 下载 Release 说明与元数据
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.pack.outputs.metadata-id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/RMTRelease
+      - name: 确认两个附件后公开 Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./.github/scripts/publish-rmt-release.ps1 -Phase Publish -Directory (Join-Path $env:RUNNER_TEMP 'RMTRelease')
+
+  cleanup:
+    name: RMT/Assets · 清理旧测试 Release
+    needs: [pack, publish_release]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+      actions: read
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: 下载 Release 说明与元数据
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.pack.outputs.metadata-id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/RMTRelease
+      - name: 保留最新测试版和历史正式版
         env:
           GH_TOKEN: ${{ github.token }}
           RMT_ASSETS_TOKEN: ${{ secrets.RMT_ASSETS_TOKEN }}
         run: |
-          $ErrorActionPreference = 'Stop'
-          $info = Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'rmt-release/release-info.json') -Raw | ConvertFrom-Json
+          $info = Get-Content (Join-Path $env:RUNNER_TEMP 'RMTRelease/release-info.json') -Raw | ConvertFrom-Json
           if ($info.channel -eq 'test') {
             python -u .github/scripts/cleanup_prereleases.py --keep-tag $info.tag --apply
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-      - name: 保存资源发布结果
+      - name: 保存清理记录
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: resource-layout-result
-          path: |
-            ${{ runner.temp }}/resource-layout-result.json
-            ${{ runner.temp }}/prerelease-cleanup-*.json
+          name: prerelease-cleanup-result
+          path: ${{ runner.temp }}/prerelease-cleanup-*.json
+          if-no-files-found: ignore
 
   sync_release:
-    name: 同步 GitCode
-    needs: upload
+    name: RMT/Assets · 镜像 Release 到 GitCode
+    needs: cleanup
     permissions:
       contents: read
       actions: read
     uses: ./.github/workflows/sync-gitcode.yml
     with:
       operation: mirror-all
+      publication_lock_held: true
     secrets:
       GITCODE_RELEASE: ${{ secrets.GITCODE_RELEASE }}
 
-  publish_forum:
-    name: 统一发布论坛版本帖
-    needs: sync_release
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    concurrency:
-      group: rmt-forum-publication
-      cancel-in-progress: false
-      queue: max
-    env:
-      FORUM_API_KEY: ${{ secrets.FORUM_API_KEY }}
-      FORUM_API_USERNAME: ${{ vars.FORUM_API_USERNAME || 'Bot' }}
-      RELEASE_TAG: ${{ github.ref_name }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: 校验一次性论坛连接配置
-        run: |
-          if [ -z "$FORUM_API_KEY" ]; then
-            echo '::error::请为仓库配置一次 FORUM_API_KEY（现有官方发布账号密钥）。后续版本无需单独配置。'
-            exit 1
-          fi
-      - name: 预览本次统一发布计划
-        run: python .github/scripts/publish_forum_release.py --tag "$RELEASE_TAG"
-      - name: 发布并置顶新帖，再清理旧测试帖
-        run: python .github/scripts/publish_forum_release.py --tag "$RELEASE_TAG" --apply
-      - name: 保存论坛发布结果与旧帖备份
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: forum-release-result
-          path: |
-            ${{ runner.temp }}/forum-release-result.json
-            ${{ runner.temp }}/forum-release-backup.json
-            ${{ runner.temp }}/forum-release.html
-          if-no-files-found: warn
-
   maintain:
-    if: github.event_name == 'workflow_dispatch'
-    concurrency:
-      group: ${{ inputs.operation == 'release-notes' && 'rmt-release-notes' || 'rmt-resource-publication' }}
-      cancel-in-progress: false
-      queue: max
-    name: 资源维护 / ${{ inputs.operation }}
+    if: github.event_name == 'workflow_dispatch' && inputs.operation != 'build-only'
+    permissions:
+      contents: write
+      actions: read
+    name: ${{ inputs.operation == 'inspect' && 'RMT/Assets · 查看 Release 列表' || inputs.operation == 'release-notes' && 'RMT · 更新 Release 说明' || inputs.operation == 'shared-url' && format('Assets · 更新 {0} Release 附件', inputs.scope) || inputs.operation == 'consolidate-common' && 'Assets · 归并 Common Release' || inputs.operation == 'complete-catalogs' && 'Assets · 补齐版本 Release 清单' || inputs.operation == 'presentation' && 'Assets · 整理 Release 展示' || inputs.operation == 'normalize' && 'Assets · 整理 Release 资源' || inputs.operation == 'catalog-names' && 'Assets · 统一 Release 清单名' || inputs.operation == 'retire-obsolete' && 'Assets · 清理废弃 Release 资源' || inputs.operation == 'prerelease-cleanup' && 'RMT/Assets · 清理旧测试 Release' || inputs.operation == 'restore-stable' && 'Assets · 恢复正式 Release 资源' || inputs.operation == 'migrate' && 'Assets · 迁移历史 Release 资源' || inputs.operation == 'sponsor-cleanup' && 'Assets · 清理 Common 赞助资源' || 'Assets · 维护指定 Release' }}
     runs-on: ${{ inputs.resource_runner || ((inputs.operation == 'inspect' || inputs.operation == 'release-notes' || inputs.operation == 'shared-url' || inputs.operation == 'sponsor-cleanup' || inputs.operation == 'prerelease-cleanup') && 'ubuntu-latest' || 'macos-latest') }}
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: 执行所选维护操作
@@ -494,8 +682,8 @@ jobs:
           }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: 保存维护结果与重建备份
-        if: always()
-        uses: actions/upload-artifact@v4
+        if: always() && inputs.operation != 'inspect'
+        uses: actions/upload-artifact@v7
         with:
           name: resource-maintenance-result
           path: |
@@ -507,7 +695,7 @@ jobs:
 
 
   sync_maintenance:
-    name: 同步维护结果到 GitCode
+    name: GitCode · 同步维护涉及的 Release
     needs: maintain
     if: inputs.operation != 'inspect'
     permissions:
@@ -515,6 +703,10 @@ jobs:
       actions: read
     uses: ./.github/workflows/sync-gitcode.yml
     with:
-      operation: ${{ inputs.operation == 'release-notes' && 'metadata' || inputs.operation == 'consolidate-common' && 'consolidate-common' || 'mirror-all' }}
+      operation: ${{ inputs.operation == 'release-notes' && 'metadata' || inputs.operation == 'shared-url' && 'sync' || inputs.operation == 'consolidate-common' && 'consolidate-common' || 'mirror-all' }}
+      publication_lock_held: true
+      repository: RMTAssets
+      tag: ${{ inputs.operation == 'shared-url' && inputs.scope || '' }}
+      asset_name: ${{ inputs.operation == 'shared-url' && inputs.asset_name || '' }}
     secrets:
       GITCODE_RELEASE: ${{ secrets.GITCODE_RELEASE }}

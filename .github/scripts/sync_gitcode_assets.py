@@ -420,7 +420,7 @@ def mirror_model(tag, asset):
     return dict(tag=tag, name=MODEL, size=asset['size'], digest=asset['digest'])
 
 
-def sync(tags=None, asset_name='', workers=4):
+def sync(tags=None, asset_name='', workers=4, files_only=False):
     sources = source_releases(tags)
     if not sources or (tags and set(tags) != {r['tag_name'] for r in sources}):
         raise ValueError('A selected published release is absent')
@@ -431,7 +431,8 @@ def sync(tags=None, asset_name='', workers=4):
         tag = source['tag_name']
         originals = [a for a in pages(gh, '/releases/' + str(source['id']) + '/assets')
                      if a.get('state') == 'uploaded' and not re.search(r'\.(?:parts\.json|part\d{4})$', a['name'])
-                     and (not asset_name or a['name'] == asset_name)]
+                     and (not asset_name or a['name'] == asset_name)
+                     and (not files_only or a['name'] not in ('A-Assets.json', 'resources.json'))]
         if not originals and asset_name:
             raise ValueError('Selected ordinary original attachment is absent')
         ensure_release(source)
@@ -445,7 +446,7 @@ def sync(tags=None, asset_name='', workers=4):
     for phase in phases:
         with ThreadPoolExecutor(max_workers=workers) as pool:
             receipts.extend(pool.map(lambda task: mirror_model(*task) if REPO == 'RMTAssets' and task[1]['name'] == MODEL else mirror_asset(*task), phase))
-    if not asset_name:
+    if not asset_name and not files_only:
         # Prune only after every source file has passed full public readback.
         for tag, (source, originals) in expected_by_tag.items():
             if not mutable_tag(tag):
@@ -458,7 +459,7 @@ def sync(tags=None, asset_name='', workers=4):
             for stale in attachments(release(tag)):
                 if stale['name'] not in names and not (REPO == 'RMTAssets' and stale['name'].startswith(MODEL)):
                     gc('/releases/' + quote(tag, safe='') + '/attach_files/' + str(int(stale['id'])), method='DELETE')
-    if not tags and not asset_name:
+    if not tags and not asset_name and not files_only:
         if REPO == 'RMTAssets':
             from consolidate_common_resources import retire_mirrors
             retire_mirrors()
@@ -746,6 +747,9 @@ if __name__ == '__main__':
     parser.add_argument('--asset-name', default='')
     parser.add_argument('--workers', type=int, default=4, choices=range(1, 7))
     parser.add_argument('--output', default='')
+    parser.add_argument('--scope', choices=('all','versions','patch','common'), default='all')
+    parser.add_argument('--files-only', action='store_true')
+    parser.add_argument('--finalize', action='store_true')
     parser.add_argument('--model-mode', choices=('configured', 'auto', 'lfs', 'zip', 'parts', 'github'), default='configured')
     args = parser.parse_args()
     REPO = args.repo
@@ -774,7 +778,22 @@ if __name__ == '__main__':
             result = sync_metadata()
         else:
             tags = json.loads(args.tags) if args.tags else [args.tag] if args.tag else None
-            result = dict(status='passed', assets=sync(tags, args.asset_name, args.workers), metadata=sync_metadata(tags))
+            if args.scope != 'all':
+                if REPO != 'RMTAssets' or tags or args.asset_name:
+                    raise ValueError('Scoped synchronization requires RMTAssets without explicit tag/file filters')
+                tags = [r['tag_name'] for r in source_releases()
+                        if (r['tag_name'] not in ('Patch','Common') if args.scope == 'versions'
+                            else r['tag_name'] == args.scope.title())]
+                if not tags and args.scope != 'versions':
+                    raise ValueError('Requested shared Release is absent: ' + args.scope)
+            if args.finalize and (REPO != 'RMTAssets' or args.scope != 'versions' or args.files_only):
+                raise ValueError('Finalization requires the completed version synchronization phase')
+            assets = sync(tags, args.asset_name, args.workers, args.files_only) if tags or args.scope == 'all' else []
+            result = dict(status='passed', assets=assets, metadata=sync_metadata(tags) if tags or args.scope == 'all' else [])
+            if args.finalize:
+                from consolidate_common_resources import retire_mirrors
+                retire_mirrors()
+                prune_retired_previews(source_releases())
     except Exception as exc:
         result = dict(status='failed', mode=args.mode, error=type(exc).__name__)
         result['location'] = [dict(file=Path(frame.filename).name, function=frame.name, line=frame.lineno)

@@ -29,9 +29,41 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  source:
+    name: RMT · 检查 AHK 源码编码
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: 检查 .ahk 编码 (UTF-8 / BOM 策略 / CRLF)
+        shell: pwsh
+        run: |
+          & (Join-Path $env:GITHUB_WORKSPACE '.github/scripts/check-encoding.ps1')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  translations:
+    name: RMT · 检查七种语言词条
+    needs: source
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: 检查七种语言包
+        shell: pwsh
+        run: |
+          & ./Scripts/CheckTranslations.ps1 -Strict
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
   verify:
+    needs: translations
     if: github.event_name != 'workflow_dispatch' || !inputs.extension_downloads
-    name: 编译与编码检查 (x64)
+    name: RMT · 编译 x64 EXE
     runs-on: windows-latest
     timeout-minutes: 15
     defaults:
@@ -40,7 +72,7 @@ jobs:
 
     steps:
       - name: 检出代码
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: 准备 AutoHotkey
         uses: ./.github/actions/setup-ahk
@@ -62,15 +94,44 @@ jobs:
           & (Join-Path $env:GITHUB_WORKSPACE 'Scripts\Build.ps1') x64
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: 检查 .ahk 编码 (UTF-8 / BOM 策略 / CRLF)
-        shell: pwsh
+  verify_x86:
+    needs: translations
+    if: github.event_name != 'workflow_dispatch' || !inputs.extension_downloads
+    name: RMT · 编译 x86 EXE
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: powershell
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v6
+
+      - name: 准备 AutoHotkey
+        uses: ./.github/actions/setup-ahk
+
+      # Build.ps1 的编译器路径是固定默认值（C:\Program Files\AutoHotkey\...），
+      # runner 有管理员权限，把下载的 exe 就位即可，无需改 Build.ps1。
+      - name: 就位编译器到系统路径
         run: |
-          & (Join-Path $env:GITHUB_WORKSPACE '.github\scripts\check-encoding.ps1')
+          $ErrorActionPreference = 'Stop'
+          $dst = 'C:\Program Files\AutoHotkey'
+          New-Item -ItemType Directory -Force -Path (Join-Path $dst 'Compiler'), (Join-Path $dst 'v2') | Out-Null
+          Copy-Item -LiteralPath $env:A2X   -Destination (Join-Path $dst 'Compiler\Ahk2Exe.exe') -Force
+          Copy-Item -LiteralPath $env:AHK64 -Destination (Join-Path $dst 'v2\AutoHotkey64.exe') -Force
+          Copy-Item -LiteralPath $env:AHK32 -Destination (Join-Path $dst 'v2\AutoHotkey32.exe') -Force
+          Write-Host "installed: $dst"
+
+      - name: 编译主程序和 Worker (x86) 及更新程序 (x86)
+        run: |
+          & (Join-Path $env:GITHUB_WORKSPACE 'Scripts\Build.ps1') x86
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   extension_downloads:
+    needs: translations
     if: github.event_name == 'workflow_dispatch' && inputs.extension_downloads
-    name: 模型下载及推理 / ${{ matrix.id }}
+    name: 翻译模型 · 下载与推理 / ${{ matrix.id }}
     runs-on: windows-latest
     timeout-minutes: 60
     env:
@@ -95,7 +156,7 @@ jobs:
             bytes: 5780090304
             sha256: 9cc6758b0007f4cbf42ea3400768cbff91ae74ef8d640e467158348426d33713
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         if: env.CHECK_SELECTED == 'true'
         with:
           persist-credentials: false
@@ -189,7 +250,7 @@ jobs:
           Get-Content (Join-Path $test 'report.json')
       - name: 保存验证结果
         if: always() && env.CHECK_SELECTED == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: extension-download-${{ matrix.id }}
           path: |

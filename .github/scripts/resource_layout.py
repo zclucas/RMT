@@ -322,8 +322,8 @@ class Store:
             path.write_text(json.dumps(catalog, ensure_ascii=True, indent=2) + '\n', encoding='utf-8')
         self.put(tag, CATALOG, path, replace=append_missing)
 
-    def shared_indexes(self):
-        for scope in ('Common', 'Patch'):
+    def shared_indexes(self, scopes=('Common', 'Patch')):
+        for scope in scopes:
             entries = {a['name']: self.describe(scope, a) for a in self.assets(scope)
                        if a['name'] not in METADATA_FILES
                        and not re.search(r'\.(?:parts\.json|part\d{4})$', a['name'])}
@@ -595,7 +595,7 @@ def validate_build_coverage(directory, known, tags):
             validate_retired_files(path)
 
 
-def publish(store, directory):
+def publish(store, directory, phase='all'):
     info = json.loads((directory / 'release-info.json').read_text(encoding='utf-8-sig'))
     known = catalogs(store)
     new_tags = ['v' + info['asset_tag'] + '_' + arch for arch in ('x64', 'x86')]
@@ -605,8 +605,29 @@ def publish(store, directory):
     latest = max((version_key(tag) for tag in known), default=())
     if any(version_key(tag) < latest and tag not in known for tag in new_tags):
         raise ValueError('Stale release replay cannot change shared resources')
+    if phase in ('patch', 'common'):
+        scope = 'Patch' if phase == 'patch' else 'Common'
+        store.ensure(scope)
+        published = []
+        for tag, arch in zip(new_tags, ('x64', 'x86')):
+            for path in sorted((directory / ('RMTAssets_' + arch)).glob('*.zip')):
+                destination = (tag if path.name in POLICY['versioned'] else
+                               'Patch' if path.name in POLICY['patch'] else 'Common')
+                if destination != scope:
+                    continue
+                # A replay or a half-published family must retain its original shared generation.
+                if tag in known or any(other in known for other in new_tags):
+                    continue
+                alias = shared_name(path.name, arch)
+                publish_shared(store, known, scope, alias, path)
+                published.append(alias)
+        store.shared_indexes((scope,))
+        return dict(status='passed', phase=phase, assets=published, asset_tags=[scope])
     store.ensure('Common')
     store.ensure('Patch')
+    if phase == 'indexes':
+        store.shared_indexes()
+        return dict(status='passed', phase=phase, asset_tags=['Common','Patch'])
     result = []
     pending = {}
     retirements = []
@@ -652,6 +673,12 @@ def publish(store, directory):
                         # Preserve this build as a version override instead of rolling it back.
                         entry = store.put(tag, name, path)
                     entries[name] = dict(scope=scope, name=alias, **entry)
+                elif phase == 'versions':
+                    current = store.asset(scope, alias)
+                    if not current or fingerprint(store.download(scope, current)) != fingerprint(path):
+                        raise ValueError('Shared publication must complete before version catalogs: ' + scope + '/' + alias)
+                    entries[name] = store.describe(scope, current)
+                    store.verify(scope, alias, entries[name])
                 else:
                     entries[name] = publish_shared(store, known, scope, alias, path)
             else:
@@ -672,7 +699,8 @@ def publish(store, directory):
     for catalog in pending.values():
         store.put_catalog(catalog)
     finish_retirements(store, retirements)
-    store.shared_indexes()
+    if phase == 'all':
+        store.shared_indexes()
     return dict(status='passed', catalogs=result, asset_tags=result + ['Common', 'Patch'])
 
 
@@ -817,6 +845,7 @@ if __name__ == '__main__':
     parser.add_argument('--url')
     parser.add_argument('--name')
     parser.add_argument('--sha256')
+    parser.add_argument('--phase', choices=('all', 'patch', 'common', 'versions', 'indexes'), default='all')
     args = parser.parse_args()
     report = Path(os.environ.get('RUNNER_TEMP', 'Test/output')) / 'resource-layout-result.json'
     try:
@@ -866,7 +895,7 @@ if __name__ == '__main__':
             elif not args.directory:
                 raise ValueError('--directory is required')
             elif args.mode == 'publish':
-                result = publish(store, args.directory)
+                result = publish(store, args.directory, args.phase)
             else:
                 result = update_shared(store, catalogs(store), args.scope, args.directory)
             if args.mode not in ('normalize', 'presentation', 'rebuild-presentation', 'plan-presentation'):

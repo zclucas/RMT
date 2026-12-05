@@ -11,24 +11,115 @@ concurrency:
   group: signpath-test-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  SIGNPATH_ORGANIZATION_ID: ef274ca8-0e9b-4594-abdd-7f51300e0206
+  SIGNPATH_PROJECT_SLUG: RMT
+
 jobs:
-  test-signing:
-    name: RMT x64 测试签名
+  check:
+    name: RMT · 检查 x64/x86 签名清单
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: 检查清单及源文件
+        shell: pwsh
+        run: ./.github/scripts/signpath-artifacts.ps1 -Mode Check
+
+  prepare:
+    name: RMT · 编译 ${{ matrix.arch }} 待签名文件
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, x86]
     runs-on: windows-latest
-    timeout-minutes: 35
+    timeout-minutes: 15
     defaults:
       run:
         shell: pwsh
-    env:
-      SIGNPATH_ORGANIZATION_ID: ef274ca8-0e9b-4594-abdd-7f51300e0206
-      SIGNPATH_PROJECT_SLUG: RMT
-
     steps:
       - name: 检出代码
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           persist-credentials: false
 
+      - name: 准备 AutoHotkey
+        uses: ./.github/actions/setup-ahk
+
+      - name: 按签名清单编译并准备两个架构
+        env:
+          RELEASE_ARCH: ${{ matrix.arch }}
+        run: |
+          & .github/scripts/signpath-artifacts.ps1 -Mode Prepare -Architecture $env:RELEASE_ARCH
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # 上传父目录，ZIP 内部保留 RMT/x64/... 和 RMT/x86/...，不再手动套一层 ZIP。
+
+      - name: 上传待签名文件
+        id: unsigned
+        uses: actions/upload-artifact@v7
+        with:
+          name: RMT-unsigned-${{ matrix.arch }}
+          archive: true
+          path: Test/output/signpath/unsigned/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: 保存编译失败记录
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: RMT-preparation-errors-${{ matrix.arch }}
+          path: Cache/Build/signpath-*.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  bundle:
+    name: RMT · 合并 x64/x86 签名包
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: 合并两个架构产物
+        uses: actions/download-artifact@v8
+        with:
+          pattern: RMT-unsigned-*
+          merge-multiple: true
+          path: Test/output/signpath/unsigned
+      - name: 核对完整签名清单
+        shell: pwsh
+        run: ./.github/scripts/signpath-artifacts.ps1 -Mode CheckFiles -Directory Test/output/signpath/unsigned
+      - name: 上传双架构待签名包
+        id: unsigned
+        uses: actions/upload-artifact@v7
+        with:
+          name: RMT-unsigned
+          path: Test/output/signpath/unsigned/
+          archive: true
+          if-no-files-found: error
+          retention-days: 7
+
+  sign:
+    name: SignPath · 签名 x64/x86 EXE、DLL
+    needs: bundle
+    runs-on: windows-latest
+    timeout-minutes: 25
+    outputs:
+      artifact-id: ${{ steps.signed.outputs.artifact-id }}
+      request-url: ${{ steps.signing.outputs.signing-request-web-url }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
       - name: 检查签名密钥
         env:
           SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -36,41 +127,6 @@ jobs:
           if ([string]::IsNullOrWhiteSpace($env:SIGNPATH_API_TOKEN)) {
             throw 'Missing repository Actions secret: SIGNPATH_API_TOKEN.'
           }
-
-      - name: 准备 AutoHotkey
-        uses: ./.github/actions/setup-ahk
-
-      - name: 就位编译器到系统路径
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $dst = 'C:\Program Files\AutoHotkey'
-          New-Item -ItemType Directory -Force -Path (Join-Path $dst 'Compiler'), (Join-Path $dst 'v2') | Out-Null
-          Copy-Item -LiteralPath $env:A2X -Destination (Join-Path $dst 'Compiler\Ahk2Exe.exe') -Force
-          Copy-Item -LiteralPath $env:AHK64 -Destination (Join-Path $dst 'v2\AutoHotkey64.exe') -Force
-          Copy-Item -LiteralPath $env:AHK32 -Destination (Join-Path $dst 'v2\AutoHotkey32.exe') -Force
-
-      - name: 编译主程序 (x64)
-        shell: powershell
-        run: |
-          & (Join-Path $env:GITHUB_WORKSPACE 'Scripts\Build.ps1') x64 rmt
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - name: 准备 RMT 目录
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $target = 'Test/output/signpath/unsigned/RMT'
-          New-Item -ItemType Directory -Force -Path $target | Out-Null
-          Copy-Item -LiteralPath 'RMT.exe' -Destination (Join-Path $target 'RMT.exe')
-
-      # 上传父目录，GitHub 自动生成的 ZIP 内部保留 RMT/RMT.exe；不要再手动套一层 ZIP。
-      - name: 上传待签名文件
-        id: unsigned
-        uses: actions/upload-artifact@v4
-        with:
-          name: RMT-x64-unsigned
-          path: Test/output/signpath/unsigned/
-          if-no-files-found: error
-          retention-days: 7
 
       - name: 提交 SignPath 测试签名
         id: signing
@@ -82,33 +138,16 @@ jobs:
           signing-policy-slug: test-signing
           # 留空时使用项目默认配置；需要指定其他配置时设置此仓库变量。
           artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
-          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          github-artifact-id: ${{ needs.bundle.outputs.artifact-id }}
           wait-for-completion: true
           wait-for-completion-timeout-in-seconds: 1200
           output-artifact-directory: Test/output/signpath/signed
 
-      - name: 检查签名结果
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $exe = 'Test/output/signpath/signed/RMT/RMT.exe'
-          if (!(Test-Path -LiteralPath $exe -PathType Leaf)) {
-            throw 'Signed artifact is missing RMT/RMT.exe. Check the artifact configuration.'
-          }
-          $signature = Get-AuthenticodeSignature -LiteralPath $exe
-          # 测试证书未受 Windows 信任是正常情况，但不能接受未签名或文件哈希损坏。
-          if ($null -eq $signature.SignerCertificate -or
-              $signature.Status -notin @('Valid', 'NotTrusted', 'UnknownError')) {
-            throw "Signature verification failed: $($signature.Status) - $($signature.StatusMessage)"
-          }
-          Write-Host "Signature status: $($signature.Status)"
-          Write-Host "Signer: $($signature.SignerCertificate.Subject)"
-          $hash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
-          "RMT/RMT.exe SHA256: $hash" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
-
-      - name: 保存已签名测试文件
-        uses: actions/upload-artifact@v4
+      - name: 保存待校验签名文件
+        id: signed
+        uses: actions/upload-artifact@v7
         with:
-          name: RMT-x64-test-signed
+          name: RMT-test-signed
           path: Test/output/signpath/signed/
           if-no-files-found: error
           retention-days: 14
@@ -120,3 +159,49 @@ jobs:
         run: |
           "SignPath request: $env:SIGNING_REQUEST_URL" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
           'Policy: test-signing. This is a test certificate, not a production release.' | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+
+  verify:
+    name: RMT · 核验 x64/x86 EXE、DLL 签名
+    needs: sign
+    runs-on: windows-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: 下载本次签名结果
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.sign.outputs.artifact-id }}
+          merge-multiple: true
+          path: Test/output/signpath/signed
+
+      - name: 检查签名结果
+        run: |
+          & .github/scripts/signpath-artifacts.ps1 -Mode Verify
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: 保存签名清单和校验记录
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: RMT-signing-report
+          include-hidden-files: true
+          path: |
+            .github/signpath-artifact.xml
+            Test/output/signpath/signed-files.json
+            Cache/Build/signpath-*.log
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: 汇总测试签名结果
+        env:
+          SIGNING_REQUEST_URL: ${{ needs.sign.outputs.request-url }}
+        run: |
+          'x64 + x86 test signing and per-file verification completed.' | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+          "SignPath request: $env:SIGNING_REQUEST_URL" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY

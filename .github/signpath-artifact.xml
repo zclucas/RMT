@@ -1,0 +1,269 @@
+<?xml version="1.0" encoding="utf-8"?>
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <directory path="RMT">
+      <directory path="x64">
+        <directory path="Plugins">
+          <directory path="AhiDriver">
+            <pe-file path="installer/install-interception.exe">
+              <authenticode-sign />
+            </pe-file>
+            <pe-file path="x64/interception.dll">
+              <authenticode-sign />
+            </pe-file>
+            <pe-file path="AutoHotInterception.dll">
+              <authenticode-sign />
+            </pe-file>
+          </directory>
+          <directory path="AHK-XAML/lib/dep">
+            <pe-file path="WpfAnimatedGif/WpfAnimatedGif.dll">
+              <authenticode-sign />
+            </pe-file>
+            <pe-file path="ahk-xaml.dll">
+              <authenticode-sign />
+            </pe-file>
+          </directory>
+          <pe-file path="Browser/RMT_Browser.dll">
+            <authenticode-sign />
+          </pe-file>
+          <pe-file path="IbInputSimulator/IbInputSimulator.dll">
+            <authenticode-sign />
+          </pe-file>
+          <directory path="L2dHost">
+            <pe-file-set>
+              <include path="L2dHost.exe" />
+              <include path="p2l_runtime.dll" />
+              <for-each>
+                <authenticode-sign />
+              </for-each>
+            </pe-file-set>
+          </directory>
+          <pe-file path="MouseControl/MouseControl.dll">
+            <authenticode-sign />
+          </pe-file>
+          <directory path="OpenCV/x64">
+            <pe-file-set>
+              <include path="opencv_world481.dll" />
+              <include path="RMT_OpenCV.dll" />
+              <for-each>
+                <authenticode-sign />
+              </for-each>
+            </pe-file-set>
+          </directory>
+          <pe-file path="RapidOcr/64bit/RapidOcrOnnx.dll">
+            <authenticode-sign />
+          </pe-file>
+          <directory path="RMT">
+            <pe-file-set>
+              <include path="RMT.dll" />
+              <include path="RMT.ExcelHelper.exe" />
+              <for-each>
+                <authenticode-sign />
+              </for-each>
+            </pe-file-set>
+          </directory>
+          <directory path="RMTMcps">
+            <pe-file-set>
+              <include path="RMTMcps.Core.dll" />
+              <include path="Tomlyn.dll" />
+              <for-each>
+                <authenticode-sign />
+              </for-each>
+            </pe-file-set>
+          </directory>
+          <pe-file path="ShmVar/ShmVar.dll">
+            <authenticode-sign />
+          </pe-file>
+          <directory path="SupportQr">
+            <pe-file-set>
+              <include path="QrDecode.exe" />
+              <include path="zxing.dll" />
+              <for-each>
+                <authenticode-sign />
+              </for-each>
+            </pe-file-set>
+          </directory>
+          <directory path="Translate/x64">
+            <pe-file-set>
+              <include path="ggml-base.dll" />
+              <include path="ggml-cpu-alderlake.dll" />
+              <include path="ggml-cpu-cannonlake.dll" />
+              <include path="ggml-cpu-cascadelake.dll" />
+              <include path="ggml-cpu-haswell.dll" />
+              <include path="ggml-cpu-icelake.dll" />
+              <include path="ggml-cpu-sandybridge.dll" />
+              <include path="ggml-cpu-skylakex.dll" />
+              <include path="ggml-cpu-sse42.dll" />
+              <include path="ggml-cpu-x64.dll" />
+              <include path="ggml-vulkan.dll" />
+              <include path="ggml.dll" />
+              <include path="llama.dll" />
+              <include path="TranslateDll.dll" />
+              <for-each>
+                <authenticode-sign />
+              </for-each>
+            </pe-file-set>
+          </directory>
+          <directory path="ViGEm">
+            <pe-file path="ViGEmWrapper.dll">
+              <authenticode-sign />
+            </pe-file>
+          </directory>
+          <directory path="Voice/x64">
+            <pe-file-set>
+              <include path="onnxruntime.dll" />
+              <include path="onnxruntime_providers_shared.dll" />
+              <include path="sherpa-onnx-c-api.dll" />
+              <include path="VoiceDll.dll" />
+              <for-each>
+                <authenticode-sign />
+              </for-each>
+            </pe-file-set>
+          </directory>
+        </directory>
+        <directory path="Thread">
+          <pe-file-set>
+            <include path="Update.exe" />
+            <include path="Work.exe" />
+            <for-each>
+              <authenticode-sign />
+            </for-each>
+          </pe-file-set>
+        </directory>
+        <pe-file path="RMT.exe">
+          <authenticode-sign />
+        </pe-file>
+      </directory>
+      <directory path="x86">
+        <directory path="Plugins">
+          <directory path="AhiDriver">
+            <pe-file path="installer/install-interception.exe">
+              <authenticode-sign />
+            </pe-file>
+            <pe-file path="x86/interception.dll">
+              <authenticode-sign />
+            </pe-file>
+            <pe-file path="AutoHotInterception.dll">
+              <authenticode-sign />
+            </pe-file>
+          </directory>
+          <directory path="AHK-XAML/lib/dep">
+            <pe-file path="WpfAnimatedGif/WpfAnimatedGif.dll">
+              <authenticode-sign />
+            </pe-file>
+            <pe-file path="ahk-xaml.dll">
+              <authenticode-sign />
+            </pe-file>
+          </directory>
+          <pe-file path="Browser/RMT_Browser.dll">
+            <authenticode-sign />
+          </pe-file>
+          <pe-file path="IbInputSimulator/IbInputSimulator.dll">
+            <authenticode-sign />
+          </pe-file>
+          <directory path="L2dHost">
+            <pe-file-set>
+              <include path="L2dHost.exe" />
+              <include path="p2l_runtime.dll" />
+              <for-each>
+                <authenticode-sign />
+              </for-each>
+            </pe-file-set>
+          </directory>
+          <pe-file path="MouseControl/MouseControl.dll">
+            <authenticode-sign />
+          </pe-file>
+          <directory path="OpenCV/x86">
+            <pe-file-set>
+              <include path="opencv_world481.dll" />
+              <include path="RMT_OpenCV.dll" />
+              <for-each>
+                <authenticode-sign />
+              </for-each>
+            </pe-file-set>
+          </directory>
+          <pe-file path="RapidOcr/32bit/RapidOcrOnnx.dll">
+            <authenticode-sign />
+          </pe-file>
+          <directory path="RMT">
+            <pe-file-set>
+              <include path="RMT.dll" />
+              <include path="RMT.ExcelHelper.exe" />
+              <for-each>
+                <authenticode-sign />
+              </for-each>
+            </pe-file-set>
+          </directory>
+          <directory path="RMTMcps">
+            <pe-file-set>
+              <include path="RMTMcps.Core.dll" />
+              <include path="Tomlyn.dll" />
+              <for-each>
+                <authenticode-sign />
+              </for-each>
+            </pe-file-set>
+          </directory>
+          <pe-file path="ShmVar/ShmVar.dll">
+            <authenticode-sign />
+          </pe-file>
+          <directory path="SupportQr">
+            <pe-file-set>
+              <include path="QrDecode.exe" />
+              <include path="zxing.dll" />
+              <for-each>
+                <authenticode-sign />
+              </for-each>
+            </pe-file-set>
+          </directory>
+          <directory path="TesseractOcr/x86">
+            <pe-file-set>
+              <include path="leptonica-1.82.0.dll" />
+              <include path="tesseract50.dll" />
+              <for-each>
+                <authenticode-sign />
+              </for-each>
+            </pe-file-set>
+          </directory>
+          <directory path="ViGEm">
+            <pe-file path="ViGEmWrapper.dll">
+              <authenticode-sign />
+            </pe-file>
+          </directory>
+          <directory path="Voice/x86">
+            <pe-file-set>
+              <include path="onnxruntime.dll" />
+              <include path="onnxruntime_providers_shared.dll" />
+              <include path="sherpa-onnx-c-api.dll" />
+              <include path="VoiceDll.dll" />
+              <for-each>
+                <authenticode-sign />
+              </for-each>
+            </pe-file-set>
+          </directory>
+          <directory path="YOLO/x86">
+            <pe-file-set>
+              <include path="onnxruntime.dll" />
+              <include path="onnxruntime_providers_shared.dll" />
+              <include path="RMT_YOLO.dll" />
+              <for-each>
+                <authenticode-sign />
+              </for-each>
+            </pe-file-set>
+          </directory>
+        </directory>
+        <directory path="Thread">
+          <pe-file-set>
+            <include path="Update.exe" />
+            <include path="Work.exe" />
+            <for-each>
+              <authenticode-sign />
+            </for-each>
+          </pe-file-set>
+        </directory>
+        <pe-file path="RMT.exe">
+          <authenticode-sign />
+        </pe-file>
+      </directory>
+    </directory>
+  </zip-file>
+</artifact-configuration>
