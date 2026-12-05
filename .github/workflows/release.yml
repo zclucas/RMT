@@ -272,7 +272,7 @@ jobs:
           $md | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
 
   validate:
-    name: 核验构建包
+    name: 校验版本哈希
     needs: pack
     runs-on: ubuntu-latest
     timeout-minutes: 10
