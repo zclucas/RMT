@@ -3,7 +3,7 @@
     SaveCommandData(RealCommandStr, macroStr, nodeItemID, preserveBranch := false) {
         paramArr := StrSplit(RealCommandStr, "_")
         cmd := GetCommandKey(GetCmdOnlyText(paramArr[1]))
-        static branchCommands := Map("搜索", true, "搜索Pro", true, "搜索All", true, "搜索Combo", true,
+        static branchCommands := Map("搜索", true,
             "抓图", true, "如果", true, "如果Pro", true, "循环", true)
         if (!branchCommands.Has(cmd))
             return

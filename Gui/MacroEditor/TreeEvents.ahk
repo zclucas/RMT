@@ -366,8 +366,7 @@
         if (SubStr(cmdText, 1, 2) == "🚫")
             return
         Cmd := GetCommandKey(GetCmdOnlyText(cmdText))
-        IsSearch := Cmd == "搜索" || Cmd == "搜索Pro"
-            || Cmd == "搜索All" || Cmd == "搜索Combo"
+        IsSearch := Cmd == "搜索"
         IsIf := Cmd == "如果"
         IsIfPro := Cmd == "如果Pro"
         IsLoop := Cmd == "循环"
@@ -761,8 +760,6 @@
             cmd := GetLang("手柄")
         if (cmd == GetLang("运行") && this._RunNeedsProEditor(GetCmdStr(cleanText)))
             cmd := GetLang("运行Pro")
-        if (cmd == GetLang("搜索Pro") && this._SearchNeedsMultiEditor(GetCmdStr(cleanText)))
-            cmd := GetLang("搜索Combo")
         if (PromptUsesEditor(itemCmd))
             cmd := GetLang("提示")
         if (!this.SubGuiMap.Has(cmd))
