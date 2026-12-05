@@ -2,7 +2,9 @@ param(
     [Parameter(Mandatory)][string]$Directory,
     [string]$ExpectedSha = $env:GITHUB_SHA,
     [string]$ExpectedTag = $env:GITHUB_REF_NAME,
-    [switch]$ExportEnvironment
+    [switch]$ExportEnvironment,
+    [ValidateSet('x64','x86')][string]$Architecture = '',
+    [switch]$MetadataOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -25,15 +27,19 @@ $packages = @($info.packages)
 if ($packages.Count -ne 2 -or @(Compare-Object $expectedNames @($packages.name)).Count) {
     throw 'Release metadata must describe exactly the x64 and x86 packages.'
 }
-$actualNames = @(Get-ChildItem -LiteralPath $Directory -Filter 'RMTv*.zip' -File | Select-Object -ExpandProperty Name)
-if (@(Compare-Object $expectedNames $actualNames).Count) {
-    throw 'Unexpected or missing release ZIP files.'
-}
-foreach ($package in $packages) {
-    $file = Get-Item -LiteralPath (Join-Path $Directory $package.name)
-    if ($file.Length -ne $package.bytes -or
-        (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant() -cne $package.sha256) {
-        throw "Release ZIP size or SHA-256 mismatch: $($package.name)"
+$selected = @($packages | Where-Object { !$Architecture -or $_.name -ceq "RMTv$($info.version)_$Architecture.zip" })
+if ($Architecture) { $expectedNames = @($selected.name) }
+if (!$MetadataOnly) {
+    $actualNames = @(Get-ChildItem -LiteralPath $Directory -Filter 'RMTv*.zip' -File | Select-Object -ExpandProperty Name)
+    if (@(Compare-Object $expectedNames $actualNames).Count) {
+        throw 'Unexpected or missing release ZIP files.'
+    }
+    foreach ($package in $selected) {
+        $file = Get-Item -LiteralPath (Join-Path $Directory $package.name)
+        if ($file.Length -ne $package.bytes -or
+            (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant() -cne $package.sha256) {
+            throw "Release ZIP size or SHA-256 mismatch: $($package.name)"
+        }
     }
 }
 if (!(Test-Path -LiteralPath (Join-Path $Directory 'release-notes.md') -PathType Leaf)) {
@@ -44,4 +50,5 @@ if ($ExportEnvironment) {
     @("RMT_TAG_VERSION=$($info.version)", "RMT_TAG_CHANNEL=$($info.channel)", "RMT_TAG_ASSET=$($info.asset_tag)") |
         Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8
 }
-Write-Host "Verified release $($info.tag), commit $($info.sha), both package hashes; signing=$($info.signing)."
+$checked = if ($MetadataOnly) { 'metadata' } elseif ($Architecture) { "$Architecture package hash" } else { 'both package hashes' }
+Write-Host "Verified release $($info.tag), commit $($info.sha), $checked; signing=$($info.signing)."

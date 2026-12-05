@@ -1,7 +1,8 @@
 param(
-    [ValidateSet('Check', 'Prepare', 'Verify')][string]$Mode = 'Prepare',
+    [ValidateSet('Check', 'CheckFiles', 'Prepare', 'Verify')][string]$Mode = 'Prepare',
     [string]$Directory = '',
-    [string]$Manifest = ''
+    [string]$Manifest = '',
+    [ValidateSet('all','x64','x86')][string]$Architecture = 'all'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -38,6 +39,12 @@ foreach ($relative in $paths) {
         throw "Unsupported artifact path: $relative. Use explicit EXE/DLL paths under RMT/x64 or RMT/x86."
     }
 }
+if ($Architecture -ne 'all') {
+    $selectedPaths = @($paths | Where-Object { $_.StartsWith("RMT/$Architecture/") })
+    if (!$selectedPaths.Count) { throw "No manifest files for architecture $Architecture." }
+    $paths.Clear()
+    $paths.AddRange([string[]]$selectedPaths)
+}
 
 function Get-ArtifactSource([string]$Arch, [string]$PackagePath) {
     if ($PackagePath -in 'RMT.exe', 'Thread/Work.exe', 'Thread/Update.exe') {
@@ -71,6 +78,11 @@ function Assert-FileSet {
     })
     $differences = @(Compare-Object @($paths.ToArray()) $actual)
     if ($differences.Count) { throw ('Artifact paths differ from XML manifest: ' + ($differences | Out-String)) }
+}
+if ($Mode -eq 'CheckFiles') {
+    Assert-FileSet
+    Write-Host "Checked exactly $($paths.Count) staged manifest files."
+    exit 0
 }
 
 if ($Mode -eq 'Verify') {

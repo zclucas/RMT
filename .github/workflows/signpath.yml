@@ -17,7 +17,7 @@ env:
 
 jobs:
   check:
-    name: 检查签名清单
+    name: RMT · 检查 x64/x86 签名清单
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -30,12 +30,14 @@ jobs:
         run: ./.github/scripts/signpath-artifacts.ps1 -Mode Check
 
   prepare:
-    name: 编译签名文件
+    name: RMT · 编译 ${{ matrix.arch }} 待签名文件
     needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, x86]
     runs-on: windows-latest
     timeout-minutes: 15
-    outputs:
-      artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
     defaults:
       run:
         shell: pwsh
@@ -49,8 +51,10 @@ jobs:
         uses: ./.github/actions/setup-ahk
 
       - name: 按签名清单编译并准备两个架构
+        env:
+          RELEASE_ARCH: ${{ matrix.arch }}
         run: |
-          & .github/scripts/signpath-artifacts.ps1 -Mode Prepare
+          & .github/scripts/signpath-artifacts.ps1 -Mode Prepare -Architecture $env:RELEASE_ARCH
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       # 上传父目录，ZIP 内部保留 RMT/x64/... 和 RMT/x86/...，不再手动套一层 ZIP。
@@ -59,7 +63,7 @@ jobs:
         id: unsigned
         uses: actions/upload-artifact@v7
         with:
-          name: RMT-unsigned
+          name: RMT-unsigned-${{ matrix.arch }}
           archive: true
           path: Test/output/signpath/unsigned/
           if-no-files-found: error
@@ -69,14 +73,44 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: RMT-preparation-errors
+          name: RMT-preparation-errors-${{ matrix.arch }}
           path: Cache/Build/signpath-*.log
           if-no-files-found: ignore
           retention-days: 7
 
-  sign:
-    name: 执行测试签名
+  bundle:
+    name: RMT · 合并 x64/x86 签名包
     needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: 合并两个架构产物
+        uses: actions/download-artifact@v8
+        with:
+          pattern: RMT-unsigned-*
+          merge-multiple: true
+          path: Test/output/signpath/unsigned
+      - name: 核对完整签名清单
+        shell: pwsh
+        run: ./.github/scripts/signpath-artifacts.ps1 -Mode CheckFiles -Directory Test/output/signpath/unsigned
+      - name: 上传双架构待签名包
+        id: unsigned
+        uses: actions/upload-artifact@v7
+        with:
+          name: RMT-unsigned
+          path: Test/output/signpath/unsigned/
+          archive: true
+          if-no-files-found: error
+          retention-days: 7
+
+  sign:
+    name: SignPath · 签名 x64/x86 EXE、DLL
+    needs: bundle
     runs-on: windows-latest
     timeout-minutes: 25
     outputs:
@@ -104,7 +138,7 @@ jobs:
           signing-policy-slug: test-signing
           # 留空时使用项目默认配置；需要指定其他配置时设置此仓库变量。
           artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
-          github-artifact-id: ${{ needs.prepare.outputs.artifact-id }}
+          github-artifact-id: ${{ needs.bundle.outputs.artifact-id }}
           wait-for-completion: true
           wait-for-completion-timeout-in-seconds: 1200
           output-artifact-directory: Test/output/signpath/signed
@@ -127,7 +161,7 @@ jobs:
           'Policy: test-signing. This is a test certificate, not a production release.' | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
 
   verify:
-    name: 校验文件签名
+    name: RMT · 核验 x64/x86 EXE、DLL 签名
     needs: sign
     runs-on: windows-latest
     timeout-minutes: 10

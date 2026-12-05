@@ -30,7 +30,7 @@ concurrency:
 
 jobs:
   source:
-    name: 检查源码编码
+    name: RMT · 检查 AHK 源码编码
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -45,7 +45,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   translations:
-    name: 检查语言词条
+    name: RMT · 检查七种语言词条
     needs: source
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -63,7 +63,7 @@ jobs:
   verify:
     needs: translations
     if: github.event_name != 'workflow_dispatch' || !inputs.extension_downloads
-    name: 编译与编码检查 (x64)
+    name: RMT · 编译 x64 EXE
     runs-on: windows-latest
     timeout-minutes: 15
     defaults:
@@ -97,7 +97,7 @@ jobs:
   verify_x86:
     needs: translations
     if: github.event_name != 'workflow_dispatch' || !inputs.extension_downloads
-    name: 编译程序 (x86)
+    name: RMT · 编译 x86 EXE
     runs-on: windows-latest
     timeout-minutes: 15
     defaults:
@@ -131,7 +131,7 @@ jobs:
   extension_downloads:
     needs: translations
     if: github.event_name == 'workflow_dispatch' && inputs.extension_downloads
-    name: 模型下载及推理 / ${{ matrix.id }}
+    name: 翻译模型 · 下载与推理 / ${{ matrix.id }}
     runs-on: windows-latest
     timeout-minutes: 60
     env:
