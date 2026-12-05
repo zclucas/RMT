@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   test-signing:
-    name: RMT x64 测试签名
+    name: RMT x64 + x86 测试签名
     runs-on: windows-latest
     timeout-minutes: 35
     defaults:
@@ -40,34 +40,17 @@ jobs:
       - name: 准备 AutoHotkey
         uses: ./.github/actions/setup-ahk
 
-      - name: 就位编译器到系统路径
+      - name: 按签名清单编译并准备两个架构
         run: |
-          $ErrorActionPreference = 'Stop'
-          $dst = 'C:\Program Files\AutoHotkey'
-          New-Item -ItemType Directory -Force -Path (Join-Path $dst 'Compiler'), (Join-Path $dst 'v2') | Out-Null
-          Copy-Item -LiteralPath $env:A2X -Destination (Join-Path $dst 'Compiler\Ahk2Exe.exe') -Force
-          Copy-Item -LiteralPath $env:AHK64 -Destination (Join-Path $dst 'v2\AutoHotkey64.exe') -Force
-          Copy-Item -LiteralPath $env:AHK32 -Destination (Join-Path $dst 'v2\AutoHotkey32.exe') -Force
-
-      - name: 编译主程序 (x64)
-        shell: powershell
-        run: |
-          & (Join-Path $env:GITHUB_WORKSPACE 'Scripts\Build.ps1') x64 rmt
+          & .github/scripts/signpath-artifacts.ps1 -Mode Prepare
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: 准备 RMT 目录
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $target = 'Test/output/signpath/unsigned/RMT'
-          New-Item -ItemType Directory -Force -Path $target | Out-Null
-          Copy-Item -LiteralPath 'RMT.exe' -Destination (Join-Path $target 'RMT.exe')
-
-      # 上传父目录，GitHub 自动生成的 ZIP 内部保留 RMT/RMT.exe；不要再手动套一层 ZIP。
+      # 上传父目录，ZIP 内部保留 RMT/x64/... 和 RMT/x86/...，不再手动套一层 ZIP。
       - name: 上传待签名文件
         id: unsigned
         uses: actions/upload-artifact@v4
         with:
-          name: RMT-x64-unsigned
+          name: RMT-unsigned
           path: Test/output/signpath/unsigned/
           if-no-files-found: error
           retention-days: 7
@@ -89,28 +72,28 @@ jobs:
 
       - name: 检查签名结果
         run: |
-          $ErrorActionPreference = 'Stop'
-          $exe = 'Test/output/signpath/signed/RMT/RMT.exe'
-          if (!(Test-Path -LiteralPath $exe -PathType Leaf)) {
-            throw 'Signed artifact is missing RMT/RMT.exe. Check the artifact configuration.'
-          }
-          $signature = Get-AuthenticodeSignature -LiteralPath $exe
-          # 测试证书未受 Windows 信任是正常情况，但不能接受未签名或文件哈希损坏。
-          if ($null -eq $signature.SignerCertificate -or
-              $signature.Status -notin @('Valid', 'NotTrusted', 'UnknownError')) {
-            throw "Signature verification failed: $($signature.Status) - $($signature.StatusMessage)"
-          }
-          Write-Host "Signature status: $($signature.Status)"
-          Write-Host "Signer: $($signature.SignerCertificate.Subject)"
-          $hash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
-          "RMT/RMT.exe SHA256: $hash" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+          & .github/scripts/signpath-artifacts.ps1 -Mode Verify
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: 保存已签名测试文件
         uses: actions/upload-artifact@v4
         with:
-          name: RMT-x64-test-signed
+          name: RMT-test-signed
           path: Test/output/signpath/signed/
           if-no-files-found: error
+          retention-days: 14
+
+      - name: 保存签名清单和校验记录
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: RMT-signing-report
+          include-hidden-files: true
+          path: |
+            .github/signpath-artifact.xml
+            Test/output/signpath/signed-files.json
+            Cache/Build/signpath-*.log
+          if-no-files-found: warn
           retention-days: 14
 
       - name: 记录签名请求链接
