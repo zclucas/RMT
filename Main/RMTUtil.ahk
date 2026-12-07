@@ -141,9 +141,8 @@ OnSaveSetting(*) {
     ; 工具设置
     CheckAndAddDirty("ToolCheckHotKey", MainSoftData.ToolCheckHotkey)
     CheckAndAddDirty("RecordMacroHotKey", MainSoftData.ToolRecordMacroHotKey)
-    CheckAndAddDirty("ToolTextFilterHotKey", MainSoftData.ToolTextFilterHotKey)
-    CheckAndAddDirty("ScreenShotHotKey", MainSoftData.ScreenShotHotKey)
-    CheckAndAddDirty("FreePasteHotKey", MainSoftData.FreePasteHotKey)
+    for def in ToolShortcutDefs()
+        CheckAndAddDirty(def.f, MainSoftData.%def.f%)
     CheckAndAddDirty("RecordKeyboard", MainSoftData.RecordKeyboard)
     CheckAndAddDirty("RecordMouse", MainSoftData.RecordMouse)
     CheckAndAddDirty("RecordJoy", MainSoftData.RecordJoy)
@@ -207,6 +206,7 @@ OnSaveSetting(*) {
     }
 
     ; §17 保存后不再弹窗/重启：宏表已即时落盘，全局设置走热重载；需要整进程重启用侧栏「重启」
+    BindToolShortcuts()
     HotReloadPublish(0, 0)
     ; 总线是 SetTimer(-1) 异步 flush，保存后端口要立刻生效就得同步调和一次。
     ; 幂等：后续总线 flush 再调不会重复绑定（running/port 已一致时直接返回）。

@@ -8,7 +8,7 @@
         ns := 'xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"'
         iconFont := 'Segoe Fluent Icons, Segoe MDL2 Assets'
         field(label, name, value) {
-            return '<Grid Margin="0,0,12,10"><Grid.ColumnDefinitions><ColumnDefinition Width="' CmdEditorForm.LabelWidth() '"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
+            return '<Grid Margin="0,0,32,10"><Grid.ColumnDefinitions><ColumnDefinition Width="' CmdEditorForm.LabelWidth() '"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
                 . CmdEditorForm.LabelXaml(label)
                 . '<TextBox Grid.Column="1" Name="' name '" Text="' this._XmlEsc(value) '" Style="{StaticResource RmtSingleLineTextBox}" Height="26" MinHeight="26" VerticalContentAlignment="Center" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/></Grid>'
         }
@@ -24,13 +24,14 @@
             mRight := parts.Length >= 3 ? Trim(parts[3]) : "0"
             cardGap := mLeft ",0," mRight ",10"
             return '<Border Margin="' cardGap '" Background="{DynamicResource ControlBg}" BorderBrush="{DynamicResource OutlineStroke}" TextElement.Foreground="{DynamicResource TextMain}" BorderThickness="1" CornerRadius="{DynamicResource CardRadius}" Padding="0">'
-                . '<Grid><Grid.RowDefinitions><RowDefinition Height="38"/><RowDefinition Height="*"/></Grid.RowDefinitions>'
+                . '<Grid><Grid.RowDefinitions><RowDefinition Height="30"/><RowDefinition Height="*"/></Grid.RowDefinitions>'
                 . '<Border Background="{DynamicResource TitleBarColor}" CornerRadius="{DynamicResource CardHeaderRadius}" Padding="12,0"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel Orientation="Horizontal" VerticalAlignment="Center">' glyphXaml '<TextBlock Text="' this._XmlEsc(title) '" FontWeight="Bold" Foreground="{DynamicResource TitleBarForeground}" VerticalAlignment="Center"/></StackPanel><StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">' headerRight '</StackPanel></Grid></Border>'
-                . '<Grid Grid.Row="1" Margin="14,12,14,14">' body '</Grid></Grid></Border>'
+                . '<Grid Grid.Row="1" Margin="14,12,14,4">' body '</Grid></Grid></Border>'
         }
         toolBtn(name, glyph, text, tip := "") {
             measure := name "IconMeasure"
-            return '<Button Name="' name '" ToolTip="' this._XmlEsc(tip) '" Width="140" Height="80" MinHeight="80" Padding="10,6" Margin="0,0,12,8" Background="{DynamicResource ControlBg}" Foreground="{DynamicResource TextMain}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1" Cursor="Hand">'
+            tipXaml := tip == "" ? "" : ' ToolTip="' this._XmlEsc(tip) '"'
+            return '<Button Name="' name '"' tipXaml ' Width="140" Height="80" MinHeight="80" Padding="10,6" Margin="0,0,12,8" Background="{DynamicResource ControlBg}" Foreground="{DynamicResource TextMain}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1" Cursor="Hand">'
                 ; 用同字号的两行文本测量图标区，卡片固定 140×80。
                 . '<StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"><Grid HorizontalAlignment="Center" Margin="0,0,0,6"><TextBlock Name="' measure '" Text="&#x200B;&#xA;&#x200B;" Visibility="Hidden"/><Viewbox Width="{Binding ActualHeight, ElementName=' measure '}" Height="{Binding ActualHeight, ElementName=' measure '}"><TextBlock Text="' glyph '" FontFamily="' iconFont '"/></Viewbox></Grid><TextBlock Text="' this._XmlEsc(text) '" TextWrapping="Wrap" TextAlignment="Center"/></StackPanel></Button>'
         }
@@ -54,22 +55,24 @@
             . processField("GpuVar", "GPU 占用：") '</UniformGrid></Grid>'
 
         softwareBody := '<WrapPanel>' toolBtn("BtnFileCheck", "&#xE8B7;", GetLang("文件校验"), OnClickFileCheckHelpBtn())
-            . toolBtn("BtnToolShareRepo", "&#xE753;", GetLang("共享仓库"))
-            . toolBtn("BtnToolUpdate", "&#xE895;", GetLang("检查更新"))
-            . toolBtn("BtnToolBugFeedback", "&#xE7BA;", GetLang("Bug 反馈"))
-            . toolBtn("BtnToolFeatureRequest", "&#xE8F2;", GetLang("需求建议"))
+            . toolBtn("BtnToolShareRepo", "&#xE753;", GetLang("共享仓库"), GetLang("浏览和下载社区分享的宏配置。"))
+            . toolBtn("BtnToolUpdate", "&#xE895;", GetLang("检查更新"), GetLang("检查新版本并按提示下载更新。"))
+            . toolBtn("BtnToolBugFeedback", "&#xE7BA;", GetLang("Bug 反馈"), GetLang("提交软件问题，支持附带截图和日志。"))
+            . toolBtn("BtnToolFeatureRequest", "&#xE8F2;", GetLang("需求建议"), GetLang("提交功能需求和改进建议。"))
             . '</WrapPanel>'
         textBody := '<WrapPanel>' toolBtn("BtnStt", "&#xE720;", GetLang("语音输入"))
             . toolBtn("BtnTextShot", "&#xE7A8;", GetLang("截图取字"))
             . toolBtn("BtnTextImage", "&#xE8B9;", GetLang("图片取字"))
-            . toolBtn("BtnTranslateShot", "&#xF2B7;", GetLang("截图翻译"), GetLang("识别后使用设置中的目标语言和翻译引擎。"))
-            . toolBtn("BtnTranslateImage", "&#xF2B7;", GetLang("图片翻译"), GetLang("识别后使用设置中的目标语言和翻译引擎。"))
+            . toolBtn("BtnTranslateShot", "&#xF2B7;", GetLang("截图翻译"))
+            . toolBtn("BtnTranslateImage", "&#xF2B7;", GetLang("图片翻译"))
             . toolBtn("BtnTextTranslate", "&#xF2B7;", GetLang("文本翻译"))
             . toolBtn("BtnTextDiff", "&#xE8F1;", GetLang("文本对比")) '</WrapPanel>'
         imageBody := '<WrapPanel>' toolBtn("BtnToolScreenshot", "&#xE722;", GetLang("截图"))
             . toolBtn("BtnImageCompress", "&#xE8B3;", GetLang("压缩"))
             . toolBtn("BtnImageEditor", "&#xE790;", GetLang("图片编辑")) '</WrapPanel>'
         generalBody := '<WrapPanel>' toolBtn("BtnToolFreePaste", "&#xE70B;", GetLang("自由贴"))
+            . toolBtn("BtnFileManage", "&#xE8B7;", GetLang("文件管理"))
+            . toolBtn("BtnDiskClean", "&#xE7F1;", GetLang("磁盘清理"))
             . toolBtn("BtnQrDecode", "&#xED14;", GetLang("二维码识别"))
             . toolBtn("BtnQrGenerate", "&#xED14;", GetLang("二维码生成")) '</WrapPanel>'
 
@@ -102,6 +105,8 @@
         this._Bind("BtnImageEditor", "Click", (*) => ToolImageGui.ShowGui("editor"))
         this._Bind("BtnToolScreenshot", "Click", OnToolScreenShot)
         this._Bind("BtnToolFreePaste", "Click", OnToolFreePaste)
+        this._Bind("BtnFileManage", "Click", (*) => ToolFileGui.ShowGui())
+        this._Bind("BtnDiskClean", "Click", (*) => ToolDiskGui.ShowGui())
         this._Bind("BtnQrDecode", "Click", (*) => ToolQrGui.ShowGui("decode"))
         this._Bind("BtnQrGenerate", "Click", (*) => ToolQrGui.ShowGui("generate"))
         this._Bind("BtnStt", "Click", (*) => SttGui.ShowGui())

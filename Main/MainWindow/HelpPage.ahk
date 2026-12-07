@@ -59,7 +59,7 @@
         this._FlushLinks()
     }
 
-    _HelpCard(title, glyph, body, hint := "", margin := "0", warning := false, headH := 42) {
+    _HelpCard(title, glyph, body, hint := "", margin := "0", warning := false, headH := 30) {
         ns := 'xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"'
         accent := warning ? '{DynamicResource Accent}' : '{DynamicResource OutlineStroke}'
         titleSize := headH <= 30 ? "12" : "13"

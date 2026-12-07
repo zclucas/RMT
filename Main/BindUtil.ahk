@@ -64,6 +64,56 @@ IsBareMacroHotkeyBound(coreName) {
     return false
 }
 
+; 只有主进程注册和执行工具动作；Worker 共用的目录只包含字段和标签。
+OnToolShortcut(field, *) {
+    switch field {
+        case "ToolVoiceInputHotkey": return SttGui.ShowGui()
+        case "ToolTextFilterHotKey": return OnToolTextFilterScreenShot()
+        case "ToolImageTextHotkey": return OnToolTextFilterSelectImage()
+        case "ToolTranslateShotHotkey": return StartToolTextCapture(ToolTranslateText)
+        case "ToolTranslateImageHotkey": return ReadToolImageText(ToolTranslateText)
+        case "ToolTextTranslateHotkey": return ToolTextTranslateGui.ShowGui()
+        case "ToolTextDiffHotkey": return ToolTextDiffGui.ShowGui()
+        case "ScreenShotHotKey": return OnToolScreenShot()
+        case "ToolImageCompressHotkey": return ToolImageGui.ShowGui("compress")
+        case "ToolImageEditorHotkey": return ToolImageGui.ShowGui("editor")
+        case "FreePasteHotKey": return OnToolFreePaste()
+        case "ToolFileManageHotkey": return ToolFileGui.ShowGui()
+        case "ToolDiskCleanHotkey": return ToolDiskGui.ShowGui()
+        case "ToolQrDecodeHotkey": return ToolQrGui.ShowGui("decode")
+        case "ToolQrGenerateHotkey": return ToolQrGui.ShowGui("generate")
+    }
+}
+
+BindToolShortcuts() {
+    static bound := []
+    ; 改键、清空或恢复默认后先注销旧绑定，防止旧键残留。
+    for binding in bound {
+        if (binding.isString) {
+            try Hotstring(binding.key, , "Off")
+        } else {
+            try Hotkey(binding.key, "Off")
+        }
+    }
+    bound := []
+    for def in ToolShortcutDefs() {
+        value := MainSoftData.%def.f%
+        if (value == "")
+            continue
+        isString := SubStr(value, 1, 1) == ":"
+        key := isString || IsComboKey(value) ? value : "$*~" value
+        try {
+            if (isString)
+                Hotstring(key, OnToolShortcut.Bind(def.f), "On")
+            else
+                Hotkey(key, OnToolShortcut.Bind(def.f), "On")
+            bound.Push({key: key, isString: isString})
+        } catch as e {
+            RMTLogSys(RMT_LV_WARN, "Hotkey", "工具快捷键注册失败: " def.f "｜" e.Message)
+        }
+    }
+}
+
 BindKey() {
     UnbindAllMacroHotkeys()
     ResetJoyMacroMaps()
@@ -71,9 +121,7 @@ BindKey() {
     BindShortcut(MainSoftData.PauseHotkey, OnPauseHotKey)
     BindShortcut(MainSoftData.KillMacroHotkey, OnKillAllMacro)
     BindShortcut(MainSoftData.ToolCheckHotKey, OnToolCheckHotkey)
-    BindShortcut(MainSoftData.ToolTextFilterHotKey, OnToolTextFilterScreenShot)
-    BindShortcut(MainSoftData.ScreenShotHotKey, OnToolScreenShot)
-    BindShortcut(MainSoftData.FreePasteHotKey, OnToolFreePaste)
+    BindToolShortcuts()
     BindShortcut(MainSoftData.ToolRecordMacroHotKey, OnHotToolRecordMacro)
     BindL2dMascotHotkey()
     InitTriggerKeyMap()

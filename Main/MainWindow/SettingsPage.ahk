@@ -316,7 +316,7 @@
             labelXaml := '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
                 . '<Grid Width="20" Height="20" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False">' icon '</Grid>'
                 . '<TextBlock Grid.Column="1"' (lblName == "" ? "" : ' Name="' lblName '"') ' Text="' this._XmlEsc(label) '" Margin="0,0,8,0" TextWrapping="Wrap" VerticalAlignment="Center" FontWeight="Normal" Foreground="{DynamicResource TextMain}" FontSize="13"/></Grid>'
-            translateForm := RegExMatch(name, "^(Translate|EditTranslate)")
+            translateForm := RegExMatch(name, "^(Translate|EditTranslate|Val_)")
             if (translateForm)
                 labelXaml := CmdEditorForm.LabelXaml(label)
             labelWidth := translateForm ? CmdEditorForm.LabelWidth() : rowLabelWidth + 26
@@ -562,13 +562,10 @@
                 {f: "PauseHotkey", l: "暂停宏", t: false, glyph: "&#xE769;"},
                 {f: "KillMacroHotkey", l: "终止宏", t: false, glyph: "&#xE71A;"},
                 {f: "ToolRecordMacroHotKey", l: "指令录制", t: false, glyph: "&#xE7C8;"},
-                {f: "ToolCheckHotkey", l: "鼠标信息", t: false, glyph: "&#xE962;"}]},
-            {title: "工具", glyph: "&#xE90F;", defs: [
-                {f: "VoiceInputHotkey", l: "语音输入", t: true, glyph: "&#xE720;"},
-                {f: "ToolTextFilterHotKey", l: "文本提取", t: false, glyph: "&#xEC34;"},
-                {f: "ScreenShotHotKey", l: "屏幕截图", t: false, glyph: "&#xE722;"},
-                {f: "FreePasteHotKey", l: "自由贴", t: false, glyph: "&#xE8A7;"},
+                {f: "ToolCheckHotkey", l: "鼠标信息", t: false, glyph: "&#xE962;"},
+                {f: "VoiceInputHotkey", l: "按住说话", t: true, glyph: "&#xE720;"},
                 {f: "L2dMascotHotkey", l: "桌宠", t: true, glyph: "&#xE77B;"}]},
+            {title: "工具", glyph: "&#xE90F;", defs: ToolShortcutDefs()},
             {title: "调试", glyph: "&#xEBE8;", defs: [
                 {f: "DebugRunHotkey", l: "播放/继续", t: true, glyph: "&#xE768;"},
                 {f: "DebugStepOverHotkey", l: "步进", t: true, glyph: "&#xE76C;"},
@@ -585,17 +582,13 @@
             for hd in hg.defs {
                 hv := MainSoftData.HasProp(hd.f) ? String(MainSoftData.%hd.f%) : ""
                 hdisp := hv == "" ? GetLang("无") : FormatHotkeyDisplay(hv)
-                icon := hd.HasOwnProp("path")
-                    ? '<Path Data="' hd.path '" Width="14" Height="14" HorizontalAlignment="Center" VerticalAlignment="Center" Stretch="Uniform" Stroke="{DynamicResource TextMain}" StrokeThickness="1.5" StrokeLineJoin="Round"/>'
-                    : '<TextBlock Text="' hd.glyph '" FontFamily="' iconFont '" FontSize="14" FontWeight="Normal" Foreground="{DynamicResource TextMain}" HorizontalAlignment="Center" VerticalAlignment="Center"/>'
-                hb .= row(GetLang(hd.l), '<Grid HorizontalAlignment="Left"><Grid.ColumnDefinitions><ColumnDefinition Width="' optionWidth '"/><ColumnDefinition Width="40"/></Grid.ColumnDefinitions><TextBox Name="Val_' hd.f '" Text="' this._XmlEsc(hdisp) '" Width="' optionWidth '" Style="{StaticResource RmtSingleLineTextBox}" IsReadOnly="True" Background="{DynamicResource InputBg}" Foreground="{DynamicResource InputText}" BorderBrush="{DynamicResource InputStroke}"/><Button Grid.Column="1" Name="BtnEdit_' hd.f '" Content="&#xE70F;" FontFamily="' iconFont '" ToolTip="' GetLang("录入快捷键") '" Margin="8,0,0,0" Padding="0"/></Grid>', , , , icon)
+                hb .= row(GetLang(hd.l), '<Grid HorizontalAlignment="Left"><Grid.ColumnDefinitions><ColumnDefinition Width="' optionWidth '"/><ColumnDefinition Width="40"/></Grid.ColumnDefinitions><TextBox Name="Val_' hd.f '" Text="' this._XmlEsc(hdisp) '" Width="' optionWidth '" Style="{StaticResource RmtSingleLineTextBox}" IsReadOnly="True" Background="{DynamicResource InputBg}" Foreground="{DynamicResource InputText}" BorderBrush="{DynamicResource InputStroke}"/><Button Grid.Column="1" Name="BtnEdit_' hd.f '" Content="&#xE70F;" FontFamily="' iconFont '" ToolTip="' GetLang("录入快捷键") '" Margin="8,0,0,0" Padding="0"/></Grid>')
             }
-            ; 左列放两张卡（全局 + 截图），第二张要和上面留出间距；右列只有一张，不用
-            mg := (hi == 2) ? "0,10,0,0" : "0"
+            ; 全局和调试放左列，完整工具列表放右列。
+            mg := (hi == 3) ? "0,10,0,0" : "0"
             hotkeyCards.Push(card(GetLang(hg.title), hg.glyph, hb, mg, "", "hk" hi))
         }
-        ; 三张卡：左列「全局 + 工具」，右列「调试」（项多，单独占一列）
-        hotkeyPage := page("hotkey", twoCol(hotkeyCards[1] . hotkeyCards[2], hotkeyCards[3]))
+        hotkeyPage := page("hotkey", twoCol(hotkeyCards[1] . hotkeyCards[3], hotkeyCards[2]))
 
         ; ---------- 页：日志 ----------
         ; 通道只有两类；其余事件按级别并入「软件」。

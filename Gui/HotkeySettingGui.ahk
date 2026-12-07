@@ -19,11 +19,8 @@ class HotkeySettingGui {
         {Field: "SuspendHotkey", Label: "软件休眠", OnlyTrigger: true, Default: "!p"},
         {Field: "PauseHotkey", Label: "暂停宏", OnlyTrigger: false, Default: "!i"},
         {Field: "KillMacroHotkey", Label: "终止宏", OnlyTrigger: false, Default: "!k"},
-        {Field: "VoiceInputHotkey", Label: "语音输入", OnlyTrigger: true, Default: ""},
+        {Field: "VoiceInputHotkey", Label: "按住说话", OnlyTrigger: true, Default: ""},
         {Field: "ToolRecordMacroHotKey", Label: "指令录制", OnlyTrigger: false, Default: "!r"},
-        {Field: "ToolTextFilterHotKey", Label: "文本提取", OnlyTrigger: false, Default: ""},
-        {Field: "ScreenShotHotKey", Label: "屏幕截图", OnlyTrigger: false, Default: ""},
-        {Field: "FreePasteHotKey", Label: "自由贴", OnlyTrigger: false, Default: ""},
         {Field: "L2dMascotHotkey", Label: "桌宠", OnlyTrigger: true, Default: ""},
         {Field: "ToolCheckHotkey", Label: "鼠标信息", OnlyTrigger: false, Default: "!o"},
         {Field: "DebugRunHotkey", Label: "播放/继续", OnlyTrigger: true, Default: "f5"},
@@ -34,6 +31,13 @@ class HotkeySettingGui {
         {Field: "DebugToggleSkipHotkey", Label: "跳过指令", OnlyTrigger: true, Default: "^/"},
         {Field: "DebugRunAllHotkey", Label: "运行", OnlyTrigger: true, Default: "^f5"}
     ]
+
+    static GetHotkeyDefs() {
+        defs := this.HotkeyDefs.Clone()
+        for tool in ToolShortcutDefs()
+            defs.Push({Field: tool.f, Label: tool.l, OnlyTrigger: tool.t, Default: ""})
+        return defs
+    }
 
     __new() {
         this.ui := 0
@@ -104,7 +108,7 @@ class HotkeySettingGui {
         ; 紧凑「编辑」按钮：主题编辑色，去掉默认 Padding
         this._editBtnStyle := '<Style TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="Padding" Value="0"/><Setter Property="Margin" Value="0"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3" Padding="0"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource EditHoverBg}"/><Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource EditHoverStroke}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
 
-        defs := HotkeySettingGui.HotkeyDefs
+        defs := HotkeySettingGui.GetHotkeyDefs()
         half := Integer((defs.Length + 1) // 2)
         loop half {
             i := A_Index
@@ -178,7 +182,7 @@ class HotkeySettingGui {
 
     LoadInitValues() {
         this._values := Map()
-        for def in HotkeySettingGui.HotkeyDefs {
+        for def in HotkeySettingGui.GetHotkeyDefs() {
             field := def.Field
             this._values[field] := MainSoftData.HasProp(field) ? String(MainSoftData.%field%) : ""
         }
@@ -189,7 +193,7 @@ class HotkeySettingGui {
             return
         this._syncing := true
         try {
-            for def in HotkeySettingGui.HotkeyDefs {
+            for def in HotkeySettingGui.GetHotkeyDefs() {
                 val := this._values.Has(def.Field) ? this._values[def.Field] : ""
                 this.ui.Update("Val_" def.Field, "Text", this._DisplayVal(val))
             }
@@ -222,7 +226,7 @@ class HotkeySettingGui {
     OnRevertClick(state, ctrl, event) {
         if (this._ShouldIgnoreConfirm())
             return
-        for def in HotkeySettingGui.HotkeyDefs {
+        for def in HotkeySettingGui.GetHotkeyDefs() {
             this._values[def.Field] := def.Default
             MainSoftData.%def.Field% := def.Default
         }
@@ -232,7 +236,7 @@ class HotkeySettingGui {
     OnConfirmClick(state, ctrl, event) {
         if (this._ShouldIgnoreConfirm())
             return
-        for def in HotkeySettingGui.HotkeyDefs {
+        for def in HotkeySettingGui.GetHotkeyDefs() {
             if (this._values.Has(def.Field))
                 MainSoftData.%def.Field% := this._values[def.Field]
         }
