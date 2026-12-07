@@ -1,6 +1,6 @@
 #Requires AutoHotkey v2.0
 #Include MacroEditGui.ahk
-#Include ImageProcessGui.ahk
+#Include ImageToolsGui.ahk
 
 ; =====================================================================
 ; 搜索Pro编辑器 —— 1.2.2 单目标界面的 XAML 版
@@ -254,7 +254,7 @@ class SearchProGui {
             .Width(28).Height(28).MinHeight(28).Padding("0").Cursor("Hand")
             .HorizontalAlignment("Left").VerticalAlignment("Top").Margin("104,4,0,0")
             .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").Content(Chr(0xE70F)).FontSize("12").Tag("0")
-            .ToolTip(GetLang("裁剪、抠除；多点找图"))
+            .ToolTip(GetLang("图片编辑"))
             .Foreground("{DynamicResource TextMain}").Background("{DynamicResource ControlBg}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
         clrPanel := typeHost.Add("Grid").Name("ColorPanel").VerticalAlignment("Top").Visibility("Collapsed")
@@ -557,22 +557,21 @@ class SearchProGui {
             path := ""
         points := path == "" ? [] : this.MultiPointData
         seeds := path == "" ? [] : this.MultiPointSeedData
-        superSeeds := path == "" ? [] : this.SuperMultiPointSeedData
         matchMode := path == "" ? "" : this.MultiPointMode
-        ignoreData := path == "" ? "" : this.SuperMultiPointIgnoreData
         tol := path == "" ? 8 : this.MultiPointTolerance
-        superTol := path == "" ? 8 : this.SuperMultiPointTolerance
-        if (!IsObject(this.ImageProcessGui))
-            this.ImageProcessGui := ImageProcessGui(!this.IsAll)
-        this.ImageProcessGui.SureAction := (points, seeds, tol, matchMode, superSeeds, superTol, ignoreData) =>
-            this.ApplyMultiPoint(points, seeds, tol, matchMode, superSeeds, superTol, ignoreData)
-        this.ImageProcessGui.CropAction := (newPath, points := "", seeds := "", superSeeds := "", ignoreData := "") =>
-            this.ApplyCroppedImage(newPath, points, seeds, superSeeds, ignoreData)
-        this.ImageProcessGui.ReleaseAction := () => this._ReleaseImageSource()
-        this.ImageProcessGui.ImageSelectAction := (newPath) => this.OnProcessImageSelected(newPath)
-        this.ImageProcessGui.OwnerHwnd := this.Hwnd()
-        this.ImageProcessGui.ShowGui(path, points, seeds
-            , tol, matchMode, superSeeds, superTol, ignoreData)
+        if (IsObject(this.ImageProcessGui) && IsObject(this.ImageProcessGui.ui)) {
+            try WinActivate("ahk_id " this.ImageProcessGui.ui.wpfHwnd)
+            return
+        }
+        this.ImageProcessGui := ToolImageGui.ShowSearch(this.Hwnd(), path, points, seeds, tol, matchMode
+            , ObjBindMethod(this, "OnSearchImageEdited", this._windowToken, this.Data), !this.IsAll)
+    }
+
+    OnSearchImageEdited(windowToken, data, path, points, seeds, tolerance, mode) {
+        if (this._closed || !IsObject(this.ui) || windowToken != this._windowToken || data != this.Data)
+            return
+        this.ApplyCroppedImage(path, points, seeds, [], "")
+        this.ApplyMultiPoint(points, seeds, tolerance, mode, [], 8, "")
     }
 
     ApplyMultiPoint(points, seeds, tol, matchMode := "", superSeeds := "", superTol := 8, ignoreData := "") {
@@ -623,20 +622,12 @@ class SearchProGui {
     _SyncImageProcessBtn() {
         if (!IsObject(this.ui))
             return
-        matchMode := this.MultiPointMode
-        if ((matchMode == "multi" && this.MultiPointData.Length < 1)
-            || (matchMode == "super" && this.SuperMultiPointSeedData.Length < 1))
-            matchMode := ""
-        on := matchMode == "multi" || matchMode == "super"
+        on := this.MultiPointMode == "multi" && this.MultiPointData.Length > 0
         try this.ui.Update("ImageProcessBtn", "Content", Chr(0xE70F))
         try this.ui.Update("ImageProcessBtn", "Tag", on ? "1" : "0")
         try this.ui.Update("ImageProcessBtn", "ToolTip", on
-            ? (matchMode == "super"
-                ? Format(GetLang("超多点找图：{} 个基准色，容差 {}")
-                    , this.SuperMultiPointSeedData.Length, this.SuperMultiPointTolerance)
-                : Format(GetLang("多点找图：{} 个点，容差 {}")
-                    , this.MultiPointData.Length, this.MultiPointTolerance))
-            : GetLang("裁剪、抠除；多点找图"))
+            ? Format(GetLang("多点找图：{} 个点，容差 {}"), this.MultiPointData.Length, this.MultiPointTolerance)
+            : GetLang("图片编辑"))
         if (on) {
             try this.ui.Update("ImageProcessBtn", "Background", "{DynamicResource ActionBg}")
             try this.ui.Update("ImageProcessBtn", "BorderBrush", "{DynamicResource ActionStroke}")
@@ -1131,6 +1122,15 @@ class SearchProGui {
         this.RefreshPreviewArea()
     }
 
+    _CloseImageEditor() {
+        if (IsObject(this.ImageProcessGui) && IsObject(this.ImageProcessGui.ui)) {
+            ui := this.ImageProcessGui.ui
+            this.ImageProcessGui.OnWindowClosing()
+            try ui.Update("Window", "Close", "")
+        }
+        this.ImageProcessGui := ""
+    }
+
     _CloseTextBuilder() {
         if (IsObject(this._textBuilder))
             this._textBuilder._CloseWindow()
@@ -1561,6 +1561,7 @@ class SearchProGui {
     OnWindowClosing(windowToken, state, ctrl, event) {
         if (windowToken != this._windowToken)
             return
+        this._CloseImageEditor()
         this._CloseTextBuilder()
         this.StopPreviewFollow()
         this.HidePreviewRect()
@@ -1578,6 +1579,7 @@ class SearchProGui {
     }
 
     _CloseWindow() {
+        this._CloseImageEditor()
         this._CloseTextBuilder()
         this.StopPreviewFollow()
         this.HidePreviewRect()

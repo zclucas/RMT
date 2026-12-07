@@ -21,7 +21,7 @@
         this._AddStatusMetric(stats, "StatusGpu", GetLang("GPU"), 1)
         this._AddStatusMetric(stats, "StatusMemory", GetLang("内存"), 2)
         statusButtons := status.Add("StackPanel").Grid_Column(1).Orientation("Horizontal").VerticalAlignment("Center")
-        statusButtons.InjectResources(XamlStateButtonStyle("StatusMonitorSwitch", "CheckBox", "0"))
+        statusButtons.InjectResources(StrReplace(StrReplace(StrReplace(XamlStateButtonStyle("StatusMonitorSwitch", "CheckBox", "0"), "MainButtonHoverBg", "MainChromeHoverBg"), "MainButtonPressBg", "MainChromePressBg"), "MainNavSelectedHoverBg", "MainChromeHoverBg"))
         for spec in [["StatusVariableMonitor", "variable", "变量监视器", MainSoftData.IsOpenListenVar],
             ["StatusMacroMonitor", "macro", "宏监视器", MySoftData.CMDTip]] {
             monitor := statusButtons.Add("CheckBox").Name(spec[1]).Tag(GetLang(spec[3]))
@@ -642,7 +642,7 @@
 
     _StatusExtensionDownloadButtonXaml(name, url, primary, busy) {
         return '<Button Style="{DynamicResource StatusDownloadSourceButton}" Name="' name '" ToolTipService.ShowOnDisabled="True" ToolTip="' this._XmlEsc(RmtExtensionCatalog.SourceTip(url)) '" IsEnabled="' (busy ? "False" : "True") '" Width="58" Height="32" MinHeight="32" Padding="0" Margin="6,0,0,0"'
-            . (primary ? ' BorderBrush="#64748B"' : '') '>'
+            . (primary ? ' BorderBrush="{DynamicResource Accent}"' : '') '>'
             . RmtDownloadSource.ContentXaml(url, primary) '</Button>'
     }
 

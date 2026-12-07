@@ -221,6 +221,8 @@ class MainConfig {
         this.TranslateTimeoutMs := 30000 ; 翻译请求全局超时（毫秒）
         this.TranslateEngine := "Index-Translate 2B"
         this.TranslateDevice := "自动"
+        this.TranslateTarget := "简体中文"
+        this.TranslateTargetCustom := ""
         this.TranslateGlossary := "[]"
 
         ; ========== 按键选项 ==========

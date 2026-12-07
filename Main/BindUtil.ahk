@@ -528,27 +528,90 @@ OnClickMenuWheelSettingBtn(*) {
 }
 
 OnToolTextFilterScreenShot(*) {
-    if (RuntimeChoice.Key("ScreenShotType", MainSoftData.ScreenShotType) == "微软截图") {
-        SetClipboard("")
-        Run("ms-screenclip:")
-        SetTimer(OnToolTextCheckScreenShot, 500)
+    StartToolTextCapture()
+}
+
+StartToolTextCapture(onText := "") {
+    ToolTextCapture.Start(onText)
+}
+
+; 截图会话独立管理 Escape 和超时，取消后不再误识别后来复制的图片。
+class ToolTextCapture {
+    static sequence := 0
+    static active := false
+    static pending := ""
+    static keyboard := ""
+
+    static Start(onText := "") {
+        this.Cancel()
+        this.sequence++, id := this.sequence
+        this.active := true, this.onText := onText, this.deadline := A_TickCount + 120000
+        this.pending := this.Poll.Bind(this, id)
+        this.keyboard := InputHook("V")
+        this.keyboard.KeyOpt("{Esc}", "N")
+        this.keyboard.OnKeyDown := (*) => this.Cancel()
+        this.keyboard.Start()
+        try {
+            switch RuntimeChoice.Key("ScreenShotType", MainSoftData.ScreenShotType) {
+                case "微软截图":
+                    SetClipboard("")
+                    Run("ms-screenclip:")
+                    SetTimer(this.pending, 500)
+                case "SC截图":
+                    if (!RunScreenCapture(this.pending))
+                        this.Cancel()
+                default:
+                    TogSelectArea(true, this.AreaPicked.Bind(this, id))
+            }
+        } catch as error {
+            this.Cancel()
+            throw error
+        }
     }
-    else if (RuntimeChoice.Key("ScreenShotType", MainSoftData.ScreenShotType) == "SC截图") {
-        RunScreenCapture(OnToolTextCheckScreenShot)
+
+    static Poll(id) {
+        if (!this.active || id != this.sequence)
+            return
+        if (A_TickCount >= this.deadline) {
+            this.Cancel()
+            return
+        }
+        if (DllCall("IsClipboardFormatAvailable", "UInt", 8)) {
+            action := this.onText
+            this.Cancel()
+            OnToolTextCheckScreenShot(action)
+        }
     }
-    else {
-        TogSelectArea(true, OnToolTextFilterGetArea)
+
+    static AreaPicked(id, x1, y1, x2, y2) {
+        if (!this.active || id != this.sequence)
+            return
+        action := this.onText
+        this.Cancel()
+        OnToolTextFilterGetArea(x1, y1, x2, y2, action)
+    }
+
+    static Cancel(*) {
+        this.active := false
+        if (IsObject(this.pending))
+            SetTimer(this.pending, 0)
+        if (IsObject(this.keyboard))
+            this.keyboard.Stop()
+        this.pending := "", this.keyboard := "", this.onText := ""
     }
 }
 
 OnToolScreenShot(*) {
+    ToolTextCapture.Cancel()
     if (RuntimeChoice.Key("ScreenShotType", MainSoftData.ScreenShotType) == "微软截图") {
         Run("ms-screenclip:")
     }
     else if (RuntimeChoice.Key("ScreenShotType", MainSoftData.ScreenShotType) == "SC截图") {
         scPath := A_WorkingDir "\Plugins\ScreenCapture\ScreenCapture.exe"
-        if !FileExist(scPath)
+        if !FileExist(scPath) {
+            RmtDialog.Info(GetLang("截图组件缺失，请执行文件校验。"), GetLang("截图"))
             return
+        }
         SetClipboard("")
         Run('"' scPath '" --tool:"rect,ellipse,arrow,number,line,text,mosaic,eraser,|,undo,redo,|,pin,clipboard,save,close"')
     }
@@ -558,22 +621,26 @@ OnToolScreenShot(*) {
 }
 
 OnToolScreenShotGetArea(x1, y1, x2, y2) {
-    width := X2 - X1
-    height := Y2 - Y1
-    pBitmap := Gdip_BitmapFromScreen(X1 "|" Y1 "|" width "|" height)
+    width := Abs(x2 - x1), height := Abs(y2 - y1)
+    if (width < 1 || height < 1)
+        return
+    pBitmap := Gdip_BitmapFromScreen(Min(x1, x2) "|" Min(y1, y2) "|" width "|" height)
     Gdip_SetBitmapToClipboard(pBitmap)
     Gdip_DisposeImage(pBitmap)
 }
 
 RunScreenCapture(callback := "") {
     scPath := A_WorkingDir "\Plugins\ScreenCapture\ScreenCapture.exe"
-    if !FileExist(scPath)
-        return
+    if !FileExist(scPath) {
+        RmtDialog.Info(GetLang("截图组件缺失，请执行文件校验。"), GetLang("截图"))
+        return false
+    }
     SetClipboard("")
     if (callback != "") {
         SetTimer(callback, 500)
     }
     Run('"' scPath '" --tool:"clipboard,close"')
+    return true
 }
 
 OnToolFreePaste(*) {
@@ -668,15 +735,7 @@ OnClickSharedCopyHelpBtn(*) {
 }
 
 OnClickFileCheckHelpBtn(*) {
-    str1 := GetLang("文件校验：检查运行所需的插件、模型、图标、音频等资源文件是否齐全。")
-    str2 := GetLang("若发现缺失，可一键从 GitHub 资源仓库自动下载补全（需联网）。")
-    str3 := GetLang("适用场景：安装包不完整、杀毒误删、自行替换/删除插件文件后功能异常等。")
-    str4 := GetLang("提示：此检查不会在启动时自动执行，需要时在「工具」页手动点击「文件校验」。")
-    str5 := GetLang("测试版使用对应版本的资源，例如 1.3F3 使用 1.3 的资源。")
-    str6 := GetLang("语音组件可通过「语音扩展」单独补齐。")
-
-    ; 悬停提示需要多段文本，用换行拼接后交给 ToolTip 卡片渲染（不再弹窗）。
-    return Format("{}`n{}`n{}`n{}`n{}`n{}", str1, str2, str3, str4, str5, str6)
+    return GetLang("检查资源完整性，联网补齐缺失文件。")
 }
 
 OnClickMacroJoyTypeHelpBtn(*) {

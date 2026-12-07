@@ -288,18 +288,14 @@ SearchSuperMultiPointIgnoreData(Data) {
         ? String(Data.SuperMultiPointIgnoreData) : ""
 }
 
-SearchMultiPointSuperOn(Data) {
-    return SearchMatchMode(Data) == "super"
-        && SearchSuperMultiPointSeedData(Data).Length >= 1
-}
 
 SearchMatchMode(Data) {
     points := ObjHasOwnProp(Data, "MultiPointData") && IsObject(Data.MultiPointData)
         ? Data.MultiPointData : []
-    superSeeds := SearchSuperMultiPointSeedData(Data)
     mode := ObjHasOwnProp(Data, "MultiPointMode") ? Data.MultiPointMode : ""
+    ; 超多点已移除，旧配置回退普通图片匹配。
     if (mode == "super")
-        return superSeeds.Length > 0 ? "super" : ""
+        return ""
     if (mode == "multi")
         return points.Length > 0 ? "multi" : ""
     return ""
@@ -321,21 +317,7 @@ BuildMultiPointText(points) {
     return text
 }
 
-BuildMultiPointSeedText(points) {
-    if (!IsObject(points) || points.Length < 1)
-        return ""
-    text := ""
-    for point in points {
-        if (!IsObject(point) || !ObjHasOwnProp(point, "X") || !ObjHasOwnProp(point, "Y")
-            || !ObjHasOwnProp(point, "Color"))
-            return ""
-        color := StrUpper(RegExReplace(String(point.Color), "^#|^0[xX]"))
-        if (!RegExMatch(color, "^[0-9A-F]{6}$") || !IsNumber(point.X) || !IsNumber(point.Y))
-            return ""
-        text .= (text == "" ? "" : ";") Integer(point.X) "," Integer(point.Y) "," color
-    }
-    return text
-}
+
 SearchColorMatchOn(Data) {
     return ObjHasOwnProp(Data, "ColorMatch") && (Data.ColorMatch == 1 || Data.ColorMatch == "true")
 }
@@ -351,22 +333,6 @@ SearchAdaptiveOn(Data) {
 }
 
 SearchImage(Data, X1, Y1, X2, Y2, ImagePath, &ResX, &ResY) {
-    if (SearchMultiPointSuperOn(Data)) {
-        if (!MultiPointSuperApiReady()) {
-            SearchDebugLog("超多点匹配不可用：OpenCV 插件不支持超多点接口")
-            return false
-        }
-        seeds := BuildMultiPointSeedText(SearchSuperMultiPointSeedData(Data))
-        tolerance := ObjHasOwnProp(Data, "SuperMultiPointTolerance")
-            ? Data.SuperMultiPointTolerance : 8
-        ignoreData := SearchSuperMultiPointIgnoreData(Data)
-        ret := seeds != "" ? FindScreenImageMultiPointSuper(&ResX, &ResY, ImagePath, X1, Y1, X2, Y2
-            , Data.Similar, seeds, tolerance, ignoreData) : -4
-        if (ret != 1)
-            SearchDebugLog(Format("超多点匹配未命中 区域=({},{})-({},{}) 基准点数={} 返回={} 详情={}"
-                , X1, Y1, X2, Y2, SearchSuperMultiPointSeedData(Data).Length, ret, GetImageLastErrorText()))
-        return ret == 1
-    }
     if (SearchMultiPointOn(Data)) {
         if (!MultiPointApiReady()) {
             SearchDebugLog("多点找图不可用：OpenCV 插件不支持多点接口")
@@ -419,31 +385,18 @@ SearchText(Data, X1, Y1, X2, Y2, &ResX, &ResY, Text) {
 }
 
 SearchWinImage(Data, hwndList, X1, Y1, X2, Y2, ImagePath, &ResXList, &ResYList, &ResHwndList) {
-    useSuper := SearchMultiPointSuperOn(Data)
-    useMultiPoint := useSuper || SearchMultiPointOn(Data)
-    if (useSuper && !MultiPointSuperApiReady()) {
-        SearchDebugLog("超多点匹配不可用：OpenCV 插件不支持超多点接口")
-        return false
-    }
-    if (useMultiPoint && !useSuper && !MultiPointApiReady()) {
+    useMultiPoint := SearchMultiPointOn(Data)
+    if (useMultiPoint && !MultiPointApiReady()) {
         SearchDebugLog("多点找图不可用：OpenCV 插件不支持多点接口")
         return false
     }
-    superSeeds := useSuper ? SearchSuperMultiPointSeedData(Data) : []
-    multiPointText := useSuper ? BuildMultiPointSeedText(superSeeds)
-        : (useMultiPoint ? BuildMultiPointText(Data.MultiPointData) : "")
-    superIgnoreData := useSuper ? SearchSuperMultiPointIgnoreData(Data) : ""
+    multiPointText := useMultiPoint ? BuildMultiPointText(Data.MultiPointData) : ""
 
     found := false
     ResXList := [], ResYList := [], ResHwndList := []
     for i, hwnd in hwndList {
         ResX := 0, ResY := 0
-        if (useSuper)
-            isFound := multiPointText != "" ? FindWinImageMultiPointSuper(&ResX, &ResY, ImagePath, hwnd
-                , X1, Y1, X2, Y2, Data.Similar, multiPointText
-                , ObjHasOwnProp(Data, "SuperMultiPointTolerance") ? Data.SuperMultiPointTolerance : 8
-                , superIgnoreData) : false
-        else if (useMultiPoint)
+        if (useMultiPoint)
             isFound := multiPointText != "" ? FindWinImageMultiPoint(&ResX, &ResY, ImagePath, hwnd
                 , X1, Y1, X2, Y2, Data.Similar, multiPointText, Data.MultiPointTolerance) : false
         else

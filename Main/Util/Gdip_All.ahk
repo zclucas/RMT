@@ -1648,28 +1648,20 @@ Gdip_SaveBitmapToFile(pBitmap, sOutput, Quality:=75)
 		return -3
 	}
 
-	if (Quality != 75) {
-		Quality := (Quality < 0) ? 0 : (Quality > 100) ? 100 : Quality
-
-		if RegExMatch(extension, "^\.(?i:JPG|JPEG|JPE|JFIF)$") {
-			DllCall("gdiplus\GdipGetEncoderParameterListSize", "UPtr", pBitmap, "UPtr", pCodec, "uint*", &nSize)
-			EncoderParameters := Buffer(nSize, 0)
-			DllCall("gdiplus\GdipGetEncoderParameterList", "UPtr", pBitmap, "UPtr", pCodec, "UInt", nSize, "UPtr", EncoderParameters.Ptr)
-			nCount := NumGet(EncoderParameters, "UInt")
-			loop nCount
-			{
-				elem := (24+(A_PtrSize ? A_PtrSize : 4))*(A_Index-1) + 4 + (pad := A_PtrSize = 8 ? 4 : 0)
-				if (NumGet(EncoderParameters, elem+16, "UInt") = 1) && (NumGet(EncoderParameters, elem+20, "UInt") = 6)
-				{
-					_p := elem + EncoderParameters.Ptr - pad - 4
-					NumPut("UInt", Quality, NumGet(NumPut("UInt", 4, NumPut("UInt", 1, _p+0)+20), "UInt"))
-					break
-				}
-			}
-		}
+	if (Quality != 75 && RegExMatch(extension, "^\.(?i:JPG|JPEG|JPE|JFIF)$")) {
+		Quality := Max(0, Min(100, Quality))
+		; EncoderParameters 的 Count 和指针需按架构对齐；Quality 的类型为 Long。
+		qualityValue := Buffer(4)
+		NumPut("UInt", Quality, qualityValue)
+		EncoderParameters := Buffer(24 + 2 * A_PtrSize, 0)
+		NumPut("UPtr", 1, EncoderParameters, 0)
+		DllCall("ole32\CLSIDFromString", "WStr", "{1D5BE4B5-FA4A-452D-9CDD-5DB35105E7EB}", "Ptr", EncoderParameters.Ptr + A_PtrSize, "HRESULT")
+		NumPut("UInt", 1, "UInt", 4, EncoderParameters, 16 + A_PtrSize)
+		NumPut("Ptr", qualityValue.Ptr, EncoderParameters, 24 + A_PtrSize)
+		_p := EncoderParameters.Ptr
 	}
 
-	_E := DllCall("gdiplus\GdipSaveImageToFile", "UPtr", pBitmap, "UPtr", StrPtr(sOutput), "UPtr", pCodec, "UInt", _p ? _p : 0)
+	_E := DllCall("gdiplus\GdipSaveImageToFile", "UPtr", pBitmap, "UPtr", StrPtr(sOutput), "UPtr", pCodec, "Ptr", _p)
 
 	return _E ? -5 : 0
 }

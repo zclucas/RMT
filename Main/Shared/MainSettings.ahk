@@ -129,6 +129,8 @@ LoadMainSetting() {
     rawTranslateTimeout := CfgRead(SettingFile, SettingSection, "TranslateTimeoutMs", 30000)
     MainSoftData.TranslateEngine := CurrentCommandChoice(CfgRead(SettingFile, SettingSection, "TranslateEngine", "Index-Translate 2B"), TranslateCommand.Engines)
     MainSoftData.TranslateDevice := CurrentCommandChoice(CfgRead(SettingFile, SettingSection, "TranslateDevice", "自动"), TranslateCommand.Devices)
+    MainSoftData.TranslateTarget := CurrentCommandChoice(CfgRead(SettingFile, SettingSection, "TranslateTarget", "简体中文"), TranslateCommand.Targets)
+    MainSoftData.TranslateTargetCustom := CfgRead(SettingFile, SettingSection, "TranslateTargetCustom", "")
     MainSoftData.TranslateGlossary := JSON.stringify(TranslateCommand.ParseGlossary(CfgRead(SettingFile, SettingSection, "TranslateGlossary", "[]")), 0)
     MainSoftData.TranslateTimeoutMs := IsInteger(rawTranslateTimeout) ? Integer(rawTranslateTimeout) : 30000
     if (MainSoftData.TranslateTimeoutMs < 1000 || MainSoftData.TranslateTimeoutMs > 3600000)

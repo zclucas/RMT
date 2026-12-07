@@ -367,17 +367,6 @@ AutoSelectPointsApiReady() {
     }
 }
 
-MultiPointSuperApiReady() {
-    if (OpenCvEnsure() != "")
-        return false
-    try {
-        return DllCall("RMT_OpenCV.dll\GetApiVersion", "CDecl Int") >= 11
-    } catch as e {
-        try RMTLogDiag("插件", "OpenCV 能力探测失败: " e.Message)
-        return false
-    }
-}
-
 FindScreenImageMultiPoint(ResXPtr, ResYPtr, targetPath, X1, Y1, X2, Y2, matchThreshold, points, tolerance := 8) {
     if (OpenCvEnsure() != "")
         return -5
@@ -393,24 +382,6 @@ FindWinImageMultiPoint(ResXPtr, ResYPtr, targetPath, hwnd, X1, Y1, X2, Y2, match
     return DllCall("RMT_OpenCV.dll\FindWinImageMultiPoint", "Str", targetPath, "Int", hwnd
         , "Int", X1, "Int", Y1, "Int", X2 - X1, "Int", Y2 - Y1
         , "Int", matchThreshold, "Str", points, "Int", tolerance
-        , "Int*", ResXPtr, "Int*", ResYPtr, "CDecl Int")
-}
-
-FindScreenImageMultiPointSuper(ResXPtr, ResYPtr, targetPath, X1, Y1, X2, Y2, matchThreshold, seedPoints, tolerance := 8, ignoreData := "") {
-    if (!MultiPointSuperApiReady())
-        return -5
-    return DllCall("RMT_OpenCV.dll\FindScreenImageMultiPointSuper", "Str", targetPath
-        , "Int", X1, "Int", Y1, "Int", X2 - X1, "Int", Y2 - Y1
-        , "Int", matchThreshold, "Str", seedPoints, "Int", tolerance, "Str", ignoreData
-        , "Int*", ResXPtr, "Int*", ResYPtr, "CDecl Int")
-}
-
-FindWinImageMultiPointSuper(ResXPtr, ResYPtr, targetPath, hwnd, X1, Y1, X2, Y2, matchThreshold, seedPoints, tolerance := 8, ignoreData := "") {
-    if (!MultiPointSuperApiReady())
-        return -5
-    return DllCall("RMT_OpenCV.dll\FindWinImageMultiPointSuper", "Str", targetPath, "Int", hwnd
-        , "Int", X1, "Int", Y1, "Int", X2 - X1, "Int", Y2 - Y1
-        , "Int", matchThreshold, "Str", seedPoints, "Int", tolerance, "Str", ignoreData
         , "Int*", ResXPtr, "Int*", ResYPtr, "CDecl Int")
 }
 

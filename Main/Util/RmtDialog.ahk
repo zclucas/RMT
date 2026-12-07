@@ -355,7 +355,7 @@ class RmtDialog {
                 btnEl.Width(58).Height(32).MinHeight(32).Padding("0")
                     .FontWeight("Normal").ToolTip(btnText).SetProp("ToolTipService.ShowOnDisabled", "True")
                     .SetProp("AutomationProperties.Name", btnText)
-                    .Background("White").Foreground("#334155").BorderBrush(idx == 1 ? "#64748B" : "#CBD5E1")
+                    .Background("{DynamicResource ControlBg}").Foreground("{DynamicResource TextMain}").BorderBrush(idx == 1 ? "{DynamicResource Accent}" : "{DynamicResource ControlBorder}")
                 btnEl.Add("Grid", RmtDownloadSource.ContentXaml(sourceUrls[idx], idx == 1))
                 btnEl.InjectResources(RmtDownloadSource.ButtonStyle())
             } else {

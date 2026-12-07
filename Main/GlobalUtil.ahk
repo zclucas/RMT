@@ -107,6 +107,9 @@
 #Include Util\ShareExportUtil.ahk
 #Include ..\Gui\VoiceGui.ahk
 #Include ..\Gui\SttGui.ahk
+#Include ..\Gui\TextToolsGui.ahk
+#Include ..\Gui\QrToolsGui.ahk
+#Include ..\Gui\ImageToolsGui.ahk
 #Include ..\Gui\DownloadManagerGui.ahk
 #Include ..\Gui\CommandTimeoutFields.ahk
 #Include ..\Gui\WaitGui.ahk

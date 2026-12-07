@@ -316,12 +316,16 @@
             labelXaml := '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
                 . '<Grid Width="20" Height="20" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False">' icon '</Grid>'
                 . '<TextBlock Grid.Column="1"' (lblName == "" ? "" : ' Name="' lblName '"') ' Text="' this._XmlEsc(label) '" Margin="0,0,8,0" TextWrapping="Wrap" VerticalAlignment="Center" FontWeight="Normal" Foreground="{DynamicResource TextMain}" FontSize="13"/></Grid>'
+            translateForm := RegExMatch(name, "^(Translate|EditTranslate)")
+            if (translateForm)
+                labelXaml := CmdEditorForm.LabelXaml(label)
+            labelWidth := translateForm ? CmdEditorForm.LabelWidth() : rowLabelWidth + 26
             badge := name == "CmbFont" ? restartBadge("CmbFont") : ""
             ; 搜索同时匹配标签、行内提示与问号里的完整说明，输入说明中的词也能找到该行。
             this._setSearchRows.Push({row: rowName, card: "", page: this._setSearchPage, label: label
                 , extra: Trim(tip " " help " " this._SettingRowHelpText(help, label))})
             return '<Border Name="' rowName '" MinHeight="48" Padding="0,5" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="0,0,0,0.5"><Grid><Grid.ColumnDefinitions>'
-                . '<ColumnDefinition Width="' (rowLabelWidth + 26) '"/><ColumnDefinition Width="' optionWidth '" MinWidth="120"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*" MinWidth="60"/><ColumnDefinition Width="32"/></Grid.ColumnDefinitions>'
+                . '<ColumnDefinition Width="' labelWidth '"/><ColumnDefinition Width="' optionWidth '" MinWidth="120"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*" MinWidth="60"/><ColumnDefinition Width="32"/></Grid.ColumnDefinitions>'
                 . labelXaml
                 . '<Grid Grid.Column="1" Grid.ColumnSpan="3" VerticalAlignment="Center">' ctrl '</Grid>'
                 . '<DockPanel Grid.Column="3" LastChildFill="True">' badge '</DockPanel>'
@@ -752,6 +756,8 @@
         translateCard := card(GetLang("翻译模块"), "&#xE8F2;",
             cmb(GetLang("模型"), "TranslateEngineCon", GetLangArr(TranslateCommand.Engines), CurrentCommandChoiceIndex(MainSoftData.TranslateEngine, TranslateCommand.Engines), true)
             . cmb(GetLang("设备"), "TranslateDeviceCon", GetLangArr(TranslateCommand.Devices), CurrentCommandChoiceIndex(MainSoftData.TranslateDevice, TranslateCommand.Devices), true)
+            . cmb(GetLang("目标语言"), "TranslateTargetCon", GetLangArr(TranslateCommand.Targets), CurrentCommandChoiceIndex(MainSoftData.TranslateTarget, TranslateCommand.Targets), true)
+            . row(GetLang("自定义语言"), '<TextBox Name="TranslateTargetCustomCon" Style="{StaticResource RmtSingleLineTextBox}" Text="' this._XmlEsc(MainSoftData.TranslateTargetCustom) '" Width="' optionWidth '" HorizontalAlignment="Left" IsEnabled="' (MainSoftData.TranslateTarget == "自定义" ? "True" : "False") '"/>')
             . row(GetLang("术语表"), '<StackPanel Orientation="Horizontal"><TextBlock Name="TranslateGlossarySummary" Text="' this._XmlEsc(Format(GetLang("已配置 {} 条术语"), TranslateCommand.ParseGlossary(MainSoftData.TranslateGlossary).Length)) '" Foreground="{DynamicResource TextSub}" VerticalAlignment="Center" Margin="0,0,10,0"/><Button Name="BtnTranslateGlossary" Content="&#xE70F;" FontFamily="' iconFont '" FontSize="14" Width="32" Height="32" MinWidth="32" MinHeight="32" Padding="0" ToolTip="' GetLang("编辑") '" AutomationProperties.Name="' GetLang("编辑") '"/></StackPanel>')
             . num(GetLang("翻译超时(ms)"), "EditTranslateTimeout", MainSoftData.TranslateTimeoutMs, GetLang("本地模型的翻译时限；AI翻译使用指令中的超时设置。")), "0", "", "translate")
         moduleCard := card(GetLang("模块设置"), "&#xEA86;", cmb(GetLang("截图工具"), "CmbScreenShot", GetLangArr(["微软截图", "RMT截图", "SC截图"]), MainSoftData.ScreenShotType, false, ""
@@ -955,6 +961,8 @@
         this.OnAiProviderChanged("", "AiProviderCon", "")
         this._Bind("TranslateEngineCon", "SelectionChanged", ObjBindMethod(this, "OnTranslateSettingChoice", "TranslateEngine", TranslateCommand.Engines))
         this._Bind("TranslateDeviceCon", "SelectionChanged", ObjBindMethod(this, "OnTranslateSettingChoice", "TranslateDevice", TranslateCommand.Devices))
+        this._Bind("TranslateTargetCon", "SelectionChanged", ObjBindMethod(this, "OnTranslateSettingChoice", "TranslateTarget", TranslateCommand.Targets))
+        this._Bind("TranslateTargetCustomCon", "LostFocus", ObjBindMethod(this, "OnTextEdit", "TranslateTargetCustom"))
         this._Bind("BtnTranslateGlossary", "Click", ObjBindMethod(this, "OnTranslateGlossary"))
         this._RefreshTranslateSettingsUi()
         this._Bind("AiBaseUrlCon", "LostFocus", ObjBindMethod(this, "OnTextEdit", "AiApiBaseUrl"))

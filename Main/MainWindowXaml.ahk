@@ -241,12 +241,17 @@ class MainWin {
         titleInfo.Add("TextBlock").Text(title).Foreground("{DynamicResource TitleBarForeground}").FontSize(XAMLHost.TitleFontSize()).FontWeight("Bold").VerticalAlignment("Center").Padding("0")
         this._BuildGlobalStateBadge(titleInfo)
         btnGroup := tb.Add("StackPanel").Grid_Column(1).Orientation("Horizontal").VerticalAlignment("Stretch")
-        chromeFlat := '<Style TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="VerticalAlignment" Value="Stretch"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="border" Background="{TemplateBinding Background}" CornerRadius="0" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="border" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="border" Property="Background" Value="{DynamicResource MainButtonPressBg}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
+        chromeFlat := '<Style x:Key="TitleBarChromeButton" TargetType="Button"><Setter Property="BorderThickness" Value="0"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="VerticalAlignment" Value="Stretch"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="border" Background="{TemplateBinding Background}" CornerRadius="0" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="border" Property="Background" Value="{DynamicResource MainChromeHoverBg}"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="border" Property="Background" Value="{DynamicResource MainChromePressBg}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
+        chromeClose := StrReplace(StrReplace(chromeFlat, "TitleBarChromeButton", "TitleBarCloseButton"), 'CornerRadius="0"', 'CornerRadius="{DynamicResource CloseBtnRadius}"')
+        pin := btnGroup.Add("CheckBox").Name("BtnPin").WindowChrome_IsHitTestVisibleInChrome("True")
+            .Width(46).Height(titleHeight).MinHeight(titleHeight).Padding("0").BorderThickness(0).VerticalAlignment("Stretch")
+            .Style("{StaticResource MainPinStateButton}").Foreground("{DynamicResource TitleBarForeground}").ToolTip(GetLang("窗口置顶"))
+        btnGroup.InjectResources(StrReplace(StrReplace(StrReplace(XamlStateButtonStyle("MainPinStateButton", "CheckBox"), "MainButtonHoverBg", "MainChromeHoverBg"), "MainButtonPressBg", "MainChromePressBg"), "MainNavSelectedHoverBg", "MainChromeHoverBg"))
+        pin.Add("TextBlock").Text(Chr(0xE718)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(XAMLHost.TitleFontSize())
+        UIControls.AlwaysOnTop := CtrlAdapter("BtnPin", this.ui, "IsChecked")
         minBtn := btnGroup.Add("Button").Name("BtnMinimize").Style("{StaticResource TitleBarCloseButton}").WindowChrome_IsHitTestVisibleInChrome("True").Width(46).Height(titleHeight).MinHeight(titleHeight).Padding("0").VerticalAlignment("Stretch").Background("Transparent").Foreground("{DynamicResource TitleBarForeground}").BorderThickness(0)
-        minBtn.InjectResources(chromeFlat)
         minBtn.Add("TextBlock").Text(Chr(0xE921)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(XAMLHost.TitleFontSize()).VerticalAlignment("Center").HorizontalAlignment("Center")
         maxBtn := btnGroup.Add("Button").Name("BtnMaximize").Style("{StaticResource TitleBarCloseButton}").WindowChrome_IsHitTestVisibleInChrome("True").Width(46).Height(titleHeight).MinHeight(titleHeight).Padding("0").VerticalAlignment("Stretch").Background("Transparent").Foreground("{DynamicResource TitleBarForeground}").BorderThickness(0)
-        maxBtn.InjectResources(chromeFlat)
         maxBtn.Add("TextBlock").Text(Chr(0xE922)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(XAMLHost.TitleFontSize()).VerticalAlignment("Center").HorizontalAlignment("Center")
         closeBtn := btnGroup.Add("Button").Name("BtnWinClose").Style("{StaticResource TitleBarCloseButton}").WindowChrome_IsHitTestVisibleInChrome("True").Width(46).Height(titleHeight).MinHeight(titleHeight).Padding("0").VerticalAlignment("Stretch").Background("Transparent").Foreground("{DynamicResource TitleBarForeground}").BorderThickness(0)
         XAMLHost._AddTitleChromeGlyph(closeBtn, "BtnWinCloseGlyph", Chr(0xE8BB), XAMLHost.TitleFontSize())
@@ -482,7 +487,6 @@ class MainWin {
         primaryActionBtnStyle := StrReplace(defaultBtnStyle, '<Style TargetType="Button">', '<Style x:Key="RmtPrimaryActionBtn" TargetType="Button">')
         primaryActionBtnStyle := StrReplace(primaryActionBtnStyle, "MainButtonHoverBg", "MainActionHoverBg")
         primaryActionBtnStyle := StrReplace(primaryActionBtnStyle, "MainButtonPressBg", "MainActionPressBg")
-        this._mainPrimaryActionStyle := primaryActionBtnStyle  ; 动态工具页需在独立 XAML 资源区声明该样式。
         ; 侧栏按钮别名（与默认按钮交互一致，便于显式引用）
         sidebarBtnStyle := '<Style x:Key="RmtSidebarBtn" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"/>'
         ; 终止按钮使用与删除按钮相同的淡红背景，文字沿用普通颜色。
@@ -568,7 +572,8 @@ class MainWin {
             . '</ControlTemplate></Setter.Value></Setter>'
             . '</Style>'
         ; 页签选中背景默认占位（主题应用时由 ApplyWinThemeToXaml 用 Accent 低透明度覆盖）
-        tabSelBgRes := '<SolidColorBrush x:Key="TabSelBg" Color="#80FFFFFF"/>'
+        tabSelBgRes := '<SolidColorBrush x:Key="MainChromeHoverBg" Color="#FFCED8E5"/><SolidColorBrush x:Key="MainChromePressBg" Color="#FFB5C7DC"/>'
+            . '<SolidColorBrush x:Key="TabSelBg" Color="#80FFFFFF"/>'
             . '<SolidColorBrush x:Key="BtnPressBg" Color="#400078D7"/>'
             . '<SolidColorBrush x:Key="ActionPressBg" Color="#FF106EBE"/>'
             . '<SolidColorBrush x:Key="ListAltBg" Color="#40000000"/>'
@@ -583,7 +588,7 @@ class MainWin {
             . '<sys:Double x:Key="AiChatFontSizeSmall">' XAMLHost.ChatSmallFontSize() '</sys:Double>'
         this._foldFieldW := 198
         this._foldFrontW := this._foldFieldW + 80
-        resStr := tabStyle . tabItemStyle . tabSelBgRes . stateBtnStyle . defaultBtnStyle . primaryActionBtnStyle . sidebarBtnStyle . dangerBtnStyle . restartReadyBtnStyle . iconBtnStyle . foldRowStyles . this._BuildVListTemplates()
+        resStr := chromeFlat . chromeClose . tabStyle . tabItemStyle . tabSelBgRes . stateBtnStyle . defaultBtnStyle . primaryActionBtnStyle . sidebarBtnStyle . dangerBtnStyle . restartReadyBtnStyle . iconBtnStyle . foldRowStyles . this._BuildVListTemplates()
         ; 按需注入 AI 侧栏时作为解析上下文的资源副本（见 _EnsureAiPanel）。
         ; 剔除画刷/字号标量：这些键在 Window.Resources 里已被主题与字体设置覆盖，
         ; 包装 Grid 若带着这里的静态默认值，会遮蔽主题值（注入面板配色退回未主题化的旧色）
@@ -635,6 +640,7 @@ class MainWin {
         this.ui.OnEvent("Window", "PreviewMouseMove", ObjBindMethod(this, "OnAiSplitMove"))
         this.ui.OnEvent("Window", "PreviewMouseLeftButtonUp", ObjBindMethod(this, "OnAiSplitEnd"))
         this.ui.OnEvent("BtnWinClose", "Click", ObjBindMethod(this, "OnCloseClick"))
+        this.ui.OnEvent("BtnPin", "Click", OnToolAlwaysOnTop)
         this.ui.OnEvent("BtnMinimize", "Click", ObjBindMethod(this, "OnMinimizeClick"))
         this.ui.OnEvent("BtnMaximize", "Click", ObjBindMethod(this, "OnMaximizeClick"))
         this.ui.OnEvent("TabControl", "SelectionChanged", ObjBindMethod(this, "OnTabChanged"))
@@ -909,8 +915,6 @@ class MainWin {
         MainSoftData.TableIndex := idx
         ; 惰性构建：首次切到某个页签才生成它的内容（启动时只建当前页签）
         this._EnsureTabBuilt(idx)
-        if (idx == GetTableIndexByID("Tool"))
-            this.RefreshVoiceExtensionButton()
         this._EnsureAiPanel(idx)
         try MainSoftData.TabCtrl._value := idx
         OnTabValueChanged()

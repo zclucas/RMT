@@ -283,7 +283,7 @@
             {id: "theme", fields: [{key: "AppTheme", def: "Default", ctrl: "ThemePresetCon", kind: "theme"}]},
             {id: "font", fields: [{key: "FontType", def: ResolveUiFont(MainSoftData.FontList), ctrl: "CmbFont", kind: "cmbText"}, {key: "UiScale", def: 110, ctrl: "ThemeUiScaleCon", kind: "uiScale"}]},
             {id: "palette", fields: [{key: "AppTheme", def: "Default", ctrl: "ThemePresetCon", kind: "theme"}]},
-            {id: "translate", fields: [{key: "TranslateEngine", def: "Index-Translate 2B", ctrl: "TranslateEngineCon", kind: "cmbText"}, {key: "TranslateDevice", def: "自动", ctrl: "TranslateDeviceCon", kind: "cmbText"}, {key: "TranslateGlossary", def: "[]", ctrl: "TranslateGlossarySummary", kind: "txt"}, {key: "TranslateTimeoutMs", def: 30000, ctrl: "EditTranslateTimeout", kind: "num"}]},
+            {id: "translate", fields: [{key: "TranslateEngine", def: "Index-Translate 2B", ctrl: "TranslateEngineCon", kind: "cmbText"}, {key: "TranslateDevice", def: "自动", ctrl: "TranslateDeviceCon", kind: "cmbText"}, {key: "TranslateTarget", def: "简体中文", ctrl: "TranslateTargetCon", kind: "cmbText"}, {key: "TranslateTargetCustom", def: "", ctrl: "TranslateTargetCustomCon", kind: "txt"}, {key: "TranslateGlossary", def: "[]", ctrl: "TranslateGlossarySummary", kind: "txt"}, {key: "TranslateTimeoutMs", def: 30000, ctrl: "EditTranslateTimeout", kind: "num"}]},
             {id: "aiAssist", fields: [{key: "AiProvider", def: "openai", ctrl: "AiProviderCon", kind: "aiProv"}, {key: "AiApiBaseUrl", def: "https://api.openai.com/v1", ctrl: "AiBaseUrlCon", kind: "txt"}, {key: "AiApiKey", def: "", ctrl: "AiApiKeyCon", kind: "pwd"}, {key: "AiModel", def: "", ctrl: "AiModelCon", kind: "txt"}, {key: "AiAccessMode", def: 2, ctrl: "AiAccessCon", kind: "cmb"}]}
         ]
     }
@@ -1034,12 +1034,16 @@
         if (!IsInteger(index) || index < 0 || index >= choices.Length)
             return
         MainSoftData.%field% := choices[index+1]
+        this.ui.Update("TranslateTargetCustomCon", "IsEnabled", MainSoftData.TranslateTarget == "自定义" ? "True" : "False")
         this.ui.Update("TranslateDeviceCon", "IsEnabled", TranslateCommand.IsLocal(MainSoftData.TranslateEngine) ? "True" : "False")
         this.MarkSettingDirty(ctrl)
     }
 
     _RefreshTranslateSettingsUi() {
         this.ui.BatchUpdate([
+            {ControlName:"TranslateTargetCon", PropertyName:"SelectedIndex", Value:CurrentCommandChoiceIndex(MainSoftData.TranslateTarget, TranslateCommand.Targets)},
+            {ControlName:"TranslateTargetCustomCon", PropertyName:"Text", Value:MainSoftData.TranslateTargetCustom},
+            {ControlName:"TranslateTargetCustomCon", PropertyName:"IsEnabled", Value:MainSoftData.TranslateTarget == "自定义" ? "True" : "False"},
             {ControlName:"TranslateEngineCon", PropertyName:"SelectedIndex", Value:CurrentCommandChoiceIndex(MainSoftData.TranslateEngine, TranslateCommand.Engines)},
             {ControlName:"TranslateDeviceCon", PropertyName:"SelectedIndex", Value:CurrentCommandChoiceIndex(MainSoftData.TranslateDevice, TranslateCommand.Devices)},
             {ControlName:"TranslateDeviceCon", PropertyName:"IsEnabled", Value:TranslateCommand.IsLocal(MainSoftData.TranslateEngine) ? "True" : "False"},

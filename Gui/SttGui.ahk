@@ -146,7 +146,6 @@ class SttGui {
 
     static _CompleteVoiceExtensionInstall(language) {
         SttGui._extensionInstalling := false
-        try MyMainWin.RefreshVoiceExtensionButton()
         engine := InitSttEngine()
         if (!engine._TryLoadDll()) {
             Toast.Warning(GetLang("语音引擎未就绪"))

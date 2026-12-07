@@ -11,7 +11,6 @@
         this.SampleMode := on
         if (on) {
             this._ExitOriginalTool()
-            SetTimer(this._thumbTimer, 0)
             this._SampleRetile()
             this._SampleRefreshPreview()
         } else {

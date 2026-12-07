@@ -1,25 +1,17 @@
 
     OnThumbClick(*) {
-        if (this.SampleMode && this.EditorMode == "original") {
-            showing := this.ui.Query("SampleEnlargePane>Visibility") == "Visible"
-            try this.ui.Update("SampleEnlargePane", "Visibility", showing ? "Collapsed" : "Visible")
-            try this.ui.Update("SampleGridPane", "Visibility", showing ? "Visible" : "Collapsed")
+        if (!this.SampleMode || this.EditorMode != "original")
             return
-        }
-        this.SetViewMode(this.ViewMode == "effective" ? "edit" : "effective")
+        showing := this.ui.Query("SampleEnlargePane>Visibility") == "Visible"
+        this.ui.Update("SampleEnlargePane", "Visibility", showing ? "Collapsed" : "Visible")
+        this.ui.Update("SampleGridPane", "Visibility", showing ? "Visible" : "Collapsed")
     }
 
-    ; 缩略预览的选中态：外框加粗并换成强调色
-    ; 右栏提示：当前状态下点保存会应用的匹配方式
     _SyncModeInfo() {
         if (!IsObject(this.ui))
             return
         lines := []
-        if (this.EditorMode == "super") {
-            title := GetLang("超多点")
-            lines.Push(Format("{} {}", GetLang("基准点"), this.SuperSeedPoints.Length))
-            lines.Push(Format("{} {}", GetLang("容差"), this.Tol))
-        } else if (this.EditorMode == "multi") {
+        if (this.EditorMode == "multi") {
             title := GetLang("多点")
             lines.Push(Format("{} {}", GetLang("基准点"), this.SeedPoints.Length))
             lines.Push(Format("{} {}", GetLang("容差"), this.Tol))
@@ -41,30 +33,11 @@
         }
     }
 
-    _SyncThumbState() {
-        if (!IsObject(this.ui))
-            return
-        active := this.ViewMode == "effective"
-        try this.ui.Update("EffectiveThumbPane", "BorderThickness", active ? "3" : "1")
-        try this.ui.Update("EffectiveThumbPane", "BorderBrush"
-            , active ? "{DynamicResource ActionStroke}" : "{DynamicResource ControlBorder}")
-    }
-
     ; 静默回到编辑态：只改状态，不触发重绘（调用方自己会 _Render）
     _ResetViewModeQuiet() {
         if (this.ViewMode == "edit")
             return
         this.ViewMode := "edit"
-        this._SyncThumbState()
-    }
-
-    ; 视图互斥：edit（编辑，带叠加）/ effective（只留匹配色块）；original 保留给内部状态
-    SetViewMode(mode) {
-        if (this.ViewMode == mode)
-            return
-        this.ViewMode := mode
-        this._SyncThumbState()
-        this._Render()
     }
 
     _SyncMatchModeUi() {
@@ -77,21 +50,19 @@
             try this.ui.Update(name, "BorderBrush", active ? "{DynamicResource ActionStroke}" : "{DynamicResource ControlBorder}")
             try this.ui.Update(name, "Foreground", active ? "{DynamicResource ActionText}" : "{DynamicResource TextMain}")
         }
-        ; 勾选框状态不做程序化同步：初始态在 _Build 写死，之后只随用户操作变化
         isOriginal := this.EditorMode == "original"
         isMulti := this.EditorMode == "multi"
-        isSeedMode := this.EditorMode == "super"
         ; 左栏两套内容互斥：匹配页参数 / 原图页文件与图片编辑
         try this.ui.Update("MatchControlsCon", "Visibility", isOriginal ? "Collapsed" : "Visible")
         try this.ui.Update("OriginalPanelCon", "Visibility", isOriginal ? "Visible" : "Collapsed")
-        try this.ui.Update("ToolLabelCon", "Text", GetLang(isSeedMode ? "忽略蒙版" : "点位修改"))
+        try this.ui.Update("ToolLabelCon", "Text", GetLang("点位修改"))
         try this.ui.Update("LeftBottomCon", "Visibility", isOriginal ? "Collapsed" : "Visible")
-        ; 样本预览和普通有效图使用独立图片源，避免延迟渲染互相覆盖。
+        ; 右侧缩略图只用于样本抠图预览。
         sampleOn := isOriginal && this.SampleMode
         try this.ui.Update("RightPane", "Visibility", sampleOn ? "Collapsed" : "Visible")
         try this.ui.Update("SampleGridPane", "Visibility", sampleOn ? "Visible" : "Collapsed")
-        try this.ui.Update("EffPanelCon", "Visibility", (sampleOn || !isOriginal) ? "Visible" : "Collapsed")
-        try this.ui.Update("InfoPanelCon", "Visibility", (isOriginal && !sampleOn) ? "Visible" : "Collapsed")
+        try this.ui.Update("EffPanelCon", "Visibility", sampleOn ? "Visible" : "Collapsed")
+        try this.ui.Update("InfoPanelCon", "Visibility", !sampleOn ? "Visible" : "Collapsed")
         try this.ui.Update("SampleCtl1Con", "Visibility", sampleOn ? "Visible" : "Collapsed")
         try this.ui.Update("SampleImportCon", "Visibility", sampleOn ? "Visible" : "Collapsed")
         try this.ui.Update("SampleCtl2Con", "Visibility", sampleOn ? "Visible" : "Collapsed")
@@ -100,11 +71,8 @@
         try this.ui.Update("SamplePreviewImg", "Visibility", sampleOn ? "Visible" : "Collapsed")
         try this.ui.Update("SampleStatusText", "Visibility", sampleOn ? "Visible" : "Collapsed")
         try this.ui.Update("SampleUnalignedText", "Visibility", sampleOn ? "Visible" : "Collapsed")
-        try this.ui.Update("EffectiveThumbImg", "Visibility", sampleOn ? "Collapsed" : "Visible")
-        try this.ui.Update("RightPreviewToolsCon", "Visibility", isSeedMode ? "Visible" : "Collapsed")
         try this.ui.Update("MultiPointEditToolsCon", "Visibility", isMulti ? "Visible" : "Collapsed")
         try this.ui.Update("BtnPointUndo", "Visibility", isMulti ? "Visible" : "Collapsed")
-        try this.ui.Update("BtnIgnoreUndo", "Visibility", isSeedMode ? "Visible" : "Collapsed")
         try this.ui.Update("AutoPointsCon", "Visibility", isMulti ? "Visible" : "Collapsed")
         this._SyncModeInfo()
         this._SyncPointToolControls()
@@ -149,35 +117,21 @@
             , sampleOn ? "{DynamicResource TextSub}" : "{DynamicResource TextMain}")
     }
 
-    ; 顶栏「多点」：已在这一页（手工点或勾选超多点）时再点一次 = 关掉多点页
+    ; 顶栏「多点」：再次点击返回原图页。
     OnModeMultiClick(*) {
         if (this.EditorMode == "multi" || this.EditorMode == "super")
             this.OnMatchMode("original")
         else
-            this.OnMatchMode(this.SuperEntryChecked ? "super" : "multi")
-    }
-
-    ; 勾选框【超多点】：勾上 = 按色自动（原超多点整页并入），取消 = 手工点。
-    ; 只换数据来源，算法与相似度语义沿用各自原有实现。
-    OnSuperPointCheck(checked, *) {
-        if (this.EditorMode != "multi" && this.EditorMode != "super")
-            return
-        this.SuperEntryChecked := checked
-        target := checked ? "super" : "multi"
-        if (this.MatchMode == target)
-            return
-        this.OnMatchMode(target)
+            this.OnMatchMode("multi")
     }
 
     _SyncPointToolControls() {
         if (!IsObject(this.ui))
             return
         try this.ui.Update("BtnMultiSeedTool", "Visibility", this.EditorMode == "multi" ? "Visible" : "Collapsed")
-        try this.ui.Update("BtnSuperSeedTool", "Visibility", this.EditorMode == "super" ? "Visible" : "Collapsed")
         for name, active in Map(
             "BtnMultiSeedTool", this.EditorMode == "multi" && this.PointTool == "seed",
-            "BtnMultiPointTool", this.EditorMode == "multi" && this.PointTool == "point",
-            "BtnSuperSeedTool", this.EditorMode == "super" && this.PointTool == "seed") {
+            "BtnMultiPointTool", this.EditorMode == "multi" && this.PointTool == "point") {
             try this.ui.Update(name, "Background", active ? "{DynamicResource ActionBg}" : "{DynamicResource ControlBg}")
             try this.ui.Update(name, "BorderBrush", active ? "{DynamicResource ActionStroke}" : "{DynamicResource ControlBorder}")
             try this.ui.Update(name, "Foreground", active ? "{DynamicResource ActionText}" : "{DynamicResource TextMain}")
@@ -221,11 +175,12 @@
             try this.ui.Update(name, "BorderBrush", active ? "{DynamicResource ActionStroke}" : "{DynamicResource ControlBorder}")
             try this.ui.Update(name, "Foreground", active ? "{DynamicResource ActionText}" : "{DynamicResource TextMain}")
         }
-        try this.ui.Update("BtnIgnoreUndo", "IsEnabled", this.IgnoreUndo.Length > 0 ? "True" : "False")
         this._SyncCanvasActions()
     }
 
     OnMatchMode(requestedMode, *) {
+        if (requestedMode == "super")
+            return
         if (this.SampleMode && requestedMode != "original")
             this._SampleCleanupTemp()
         ; 切模式一律回到编辑态：原图/有效图只是临时查看，残留会让加点、涂抹看不到任何反馈
@@ -325,7 +280,6 @@
     _ApplyModeStyle() {
         if (!IsObject(this.ui))
             return
-        this._SyncThumbState()
         this._SyncOriginalToolUi()
         this._RefreshEraseOverlay()
     }

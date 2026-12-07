@@ -795,6 +795,9 @@ class AppThemeUtil {
         ; 主界面主要轮廓描边沿用主题分组描边。
         outlineStroke := groupStroke
         mainButtonColors := AppThemeUtil.MainButtonColors(windowBg, progress, labelColor, actionBg, actionText, errorColor, warnColor, groupStroke)
+        ; 标题栏和底栏按钮以实际标题底色计算，确保悬停与底色有足够差异。
+        mainButtonColors["MainChromeHoverBg"] := AppThemeUtil.ButtonStateBg(titleBg, progress, titleText, 0.26, 32)
+        mainButtonColors["MainChromePressBg"] := AppThemeUtil.ButtonStateBg(titleBg, progress, titleText, 0.40, 48)
         mainButtonColors["MainNavSelectedHoverBg"] := AppThemeUtil.ButtonStateBg(editHoverBg, progress, labelColor, 0.28, 28)
 
         ; 合并为一次 BatchUpdate：~28 条资源逐条 Update 是 28 次同步 IPC 往返（拖慢开窗）
