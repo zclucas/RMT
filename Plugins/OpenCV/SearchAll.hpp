@@ -166,6 +166,9 @@ inline std::vector<cv::Point> images(const cv::Mat& shot, const cv::Mat& origina
                 continue;
             }
             if (accepted) {
+                // Prefer an original-size hit; only search other scales if it misses.
+                // Batch searches still collect matches at every scale.
+                if (firstOnly && scale == 1.0) return {pos};
                 hits.push_back({cv::Rect(pos, size), best});
                 if (firstOnly) break; // Earliest accepted position at this scale.
             }

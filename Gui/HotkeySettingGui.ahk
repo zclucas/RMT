@@ -24,7 +24,7 @@ class HotkeySettingGui {
         {Field: "ToolTextFilterHotKey", Label: "文本提取", OnlyTrigger: false, Default: ""},
         {Field: "ScreenShotHotKey", Label: "屏幕截图", OnlyTrigger: false, Default: ""},
         {Field: "FreePasteHotKey", Label: "自由贴", OnlyTrigger: false, Default: ""},
-        {Field: "L2dMascotHotkey", Label: "看板娘", OnlyTrigger: true, Default: ""},
+        {Field: "L2dMascotHotkey", Label: "桌宠", OnlyTrigger: true, Default: ""},
         {Field: "ToolCheckHotkey", Label: "鼠标信息", OnlyTrigger: false, Default: "!o"},
         {Field: "DebugRunHotkey", Label: "播放/继续", OnlyTrigger: true, Default: "f5"},
         {Field: "DebugStepOverHotkey", Label: "步进", OnlyTrigger: true, Default: "f10"},

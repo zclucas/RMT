@@ -65,7 +65,7 @@
             "EditIntervalFloat", "E917",
             "StartTipAudioCon", "E8D6", "EndTipAudioCon", "E8D6", "StopTipAudioCon", "E8D6",
             "ShowBorderCon", "E9A6", "HoldMutiCon", "E8EE",
-            "BackgroundWinCon", "E7C4", "KeyboardTogCon", "E765",
+            "KeyboardTogCon", "E765",
             "MouseTogCon", "E962", "MouseTrailModeCon", "E7C9", "MouseTrailSpeedCon", "EC4A",
             "WheelFixedPosCon", "E718", "WheelShowTooltipCon", "E8F2", "WheelSelectModeCon", "E7C9",
             "WheelScaleCon", "E71E", "CountDownStyleCon", "E916",
@@ -90,6 +90,11 @@
     }
 
     _SettingRowIcon(name, iconFont, fallback := "") {
+        if (name == "BackgroundWinCon") {
+            parent := XAML_Generator("Grid")
+            RmtFormLabel._AddGlyph(parent, RmtFormLabel.GlyphFor("目标窗口"), 18)
+            return parent.ToString()
+        }
         path := ""
         switch {
             case RegExMatch(name, "i)Width"):
@@ -479,11 +484,10 @@
             , twoCol(
                 card(GetLang("软件"), "&#xECAA;", tog(GetLang("开机自启"), "ChkBootStart", MainSoftData.IsBootStart)
                     . tog(GetLang("管理员启动"), "ChkAdminStart", MainSoftData.IsAdminStart, GetLang("后台功能与部分按键类型需要管理员权限"))
-                    . tog(GetLang("在线功能"), "ChkDataReport", MainSoftData.IsDataReport, GetLang("获取版本更新、AI 智能助手、扩展下载"))
                     . cmb(GetLang("语言"), "CmbLang", MainSoftData.LangArr, MainSoftData.Lang)
                     . cmb(GetLang("首选编辑器"), "CmbPreferredEditor", GetLangArr(["逻辑树", "图形节点"]), MainSoftData.PreferredMacroEditor)
-                    . tog(GetLang("模态子窗口"), "ChkModalSubGui", MainSoftData.IsModalSubGui, GetLang("打开指令编辑等子窗口时禁用主窗口")), "0", "", "soft")
-                . card(GetLang("分组管理"), "&#xE8B7;", tog(GetLang("分组管理"), "ChkMacroGroups", MainSoftData.ShowMacroGroups, GetLang("在宏页左侧显示扩展按钮；各分组配置同时生效")), "0,10,0,0", "", "groups")
+                    . tog(GetLang("模态子窗口"), "ChkModalSubGui", MainSoftData.IsModalSubGui, GetLang("打开指令编辑等子窗口时禁用主窗口"))
+                    . tog(GetLang("在线功能"), "ChkDataReport", MainSoftData.IsDataReport, GetLang("获取版本更新、AI 智能助手、扩展下载")), "0", "", "soft")
                 . card(GetLang("显示页签"), "&#xE7C4;", tabsBody, "0,10,0,0", restartBadge("Tabs"), "tabs")
                 . card(GetLang("手柄"), "&#xE7FC;", cmb(GetLang("手柄映射"), "CmbTriggerJoyType", ["Xbox", "PS5"], MainSoftData.TriggerJoyType)
                     . cmb(GetLang("宏手柄类型"), "CmbJoyType", ["Xbox", "PS5"], MainSoftData.JoyType)
@@ -515,7 +519,7 @@
                     . cmb(GetLang("宏终止方式"), "CmbMacroStop", GetLangArr(["智能终止", "强制终止"]), MainSoftData.MacroStopType)
                     . cmb(GetLang("重复按下行为"), "CmbKeyDownDown", GetLangArr(["自动松开", "忽略重复按下", "允许重复按下"]), MainSoftData.KeyDownDownType)
                     . tog(GetLang("无变量提醒"), "ChkNoVariable", MainSoftData.NoVariableTip, GetLang("变量为空时提示")), "0", "", "trig")
-                , card(GetLang("随机浮动"), "&#xE823;", num(GetLang("点击时间浮动"), "EditHoldFloat", MainSoftData.HoldFloat
+                , card(GetLang("随机浮动"), "&#xE823;", num(GetLang("点击时间(%)"), "EditHoldFloat", MainSoftData.HoldFloat
                         , GetLang("按键指令点击时的按住时长（%）")
                         , GetLang("按键指令点击时长为 100 ms。填 10，按住约 90～110 ms；填 -10，按住约 90～100 ms。") floatOff)
                     . num(GetLang("每次间隔浮动"), "EditPreIntervalFloat", MainSoftData.PreIntervalFloat
@@ -524,7 +528,7 @@
                     . num(GetLang("间隔指令浮动"), "EditIntervalFloat", MainSoftData.IntervalFloat
                         , GetLang("间隔指令的等待时长（%）")
                         , GetLang("间隔指令设为 1000 ms。填 10，约等 900～1100 ms；填 -10，约等 900～1000 ms。") floatOff)
-                    . num(GetLang("坐标X浮动"), "EditCoordXFloat", MainSoftData.CoordXFloat
+                    . num(GetLang("坐标X(px)"), "EditCoordXFloat", MainSoftData.CoordXFloat
                         , GetLang("鼠标目标坐标的水平偏移（像素）")
                         , GetLang("鼠标绝对移动的目标 X 为 400。填 10，X 在 390～410 间随机；填 -10，只向左浮动，X 为 390～400。") floatOff)
                     . num(GetLang("坐标Y浮动"), "EditCoordYFloat", MainSoftData.CoordYFloat
@@ -538,8 +542,8 @@
             card(GetLang("通用"), "&#xE7C8;", tog(GetLang("录制显示边框"), "ShowBorderCon", MainSoftData.RecordShowBorder, GetLang("录制时显示范围边框"))
                 . tog(GetLang("长按多次录制"), "HoldMutiCon", MainSoftData.RecordHoldMuti, GetLang("按住时连续录制"))
                 . tog(GetLang("结束自动添加按键松开"), "AutoLoosenCon", MainSoftData.RecordAutoLoosen, GetLang("录制结束后补充松开指令")), "0", "", "recCommon")
-            . card(GetLang("背景录制"), "&#xEF1F;", tog(GetLang("开启背景录制"), "BackgroundTogCon", MainSoftData.RecordBackground, GetLang("录制时将正常操作转换为后台指令"))
-                . row(GetLang("目标窗口"), '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="' optionWidth '"/><ColumnDefinition Width="58"/></Grid.ColumnDefinitions><TextBox Name="BackgroundWinCon" IsReadOnly="True"' selfTip pathBoxAttr ' Text="' (SubStr(this._XmlEsc(String(MainSoftData.RecordBackgroundWin)), 1, 1) == "{" ? "{}" : "") this._XmlEsc(String(MainSoftData.RecordBackgroundWin)) '"/><Button Grid.Column="1" Name="BtnBgWinEdit" Content="' GetLang("编辑") '" Margin="6,0,0,0" Padding="4,0"/></Grid>', GetLang("目标窗口标识（如标题/类名/进程/句柄）")), "0,10,0,0", "", "recBg")
+            . card(GetLang("后台指令"), "&#xEF1F;", tog(GetLang("后台化"), "BackgroundTogCon", MainSoftData.RecordBackground, GetLang("目标窗口不支持后台时指令无效"))
+                . row(GetLang("目标窗口"), '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="' optionWidth '"/><ColumnDefinition Width="40"/></Grid.ColumnDefinitions><TextBox Name="BackgroundWinCon" IsReadOnly="True"' selfTip pathBoxAttr ' Text="' (SubStr(this._XmlEsc(String(MainSoftData.RecordBackgroundWin)), 1, 1) == "{" ? "{}" : "") this._XmlEsc(String(MainSoftData.RecordBackgroundWin)) '"/><Button Grid.Column="1" Name="BtnBgWinEdit" Content="&#xE70F;" FontFamily="' iconFont '" FontSize="14" Width="32" Height="32" MinWidth="32" MinHeight="32" Margin="8,0,0,0" Padding="0" ToolTip="' GetLang("编辑目标窗口") '" AutomationProperties.Name="' GetLang("编辑目标窗口") '"/></Grid>'), "0,10,0,0", "", "recBg")
             . card(GetLang("键盘"), "&#xE765;", tog(GetLang("键盘录制"), "KeyboardTogCon", MainSoftData.RecordKeyboard, GetLang("记录键盘操作")), "0,10,0,0", "", "recKey")
             , card(GetLang("鼠标"), "&#xE962;", tog(GetLang("鼠标录制"), "MouseTogCon", MainSoftData.RecordMouse, GetLang("记录鼠标操作"))
                 . cmb(GetLang("鼠标轨迹"), "MouseTrailModeCon", GetLangArr(["不录制", "关键点位", "关键点相对位移", "全量"]), MainSoftData.RecordMouseTrail, true)
@@ -560,7 +564,7 @@
                 {f: "ToolTextFilterHotKey", l: "文本提取", t: false, glyph: "&#xEC34;"},
                 {f: "ScreenShotHotKey", l: "屏幕截图", t: false, glyph: "&#xE722;"},
                 {f: "FreePasteHotKey", l: "自由贴", t: false, glyph: "&#xE8A7;"},
-                {f: "L2dMascotHotkey", l: "看板娘", t: true, glyph: "&#xE77B;"}]},
+                {f: "L2dMascotHotkey", l: "桌宠", t: true, glyph: "&#xE77B;"}]},
             {title: "调试", glyph: "&#xEBE8;", defs: [
                 {f: "DebugRunHotkey", l: "播放/继续", t: true, glyph: "&#xE768;"},
                 {f: "DebugStepOverHotkey", l: "步进", t: true, glyph: "&#xE76C;"},
@@ -593,8 +597,8 @@
         ; 通道只有两类；其余事件按级别并入「软件」。
         this._setSearchPage := "diagnostic"
         logChannelHelp := GetLang("软件自身的日志记在「软件」，宏运行过程记在「宏执行」。")
-            . "\n" GetLang("级别表示写入该级别及以上的日志；选「关闭」则该通道不写。")
-            . "\n" GetLang("单个文件超过 1 MB 会自动滚动，上一份保留为 .1.log。")
+            . "`n" GetLang("级别表示写入该级别及以上的日志；选「关闭」则该通道不写。")
+            . "`n" GetLang("单个文件超过 1 MB 会自动滚动，上一份保留为 .1.log。")
         logChannelRows := ""
         for def in RMTLogChannelDefs() {
             sel := RMTLogLevelsChoice(RMTLogChannelSelected(def.key))
@@ -604,11 +608,11 @@
         ; 一张卡：级别决定「记不记」，提示方式决定「提不提醒」，目录与查看入口一并放这里。
         logRows := logChannelRows
         logRows .= radio(GetLang("警告提示"), "LogWarnMode", MainSoftData.LogWarnMode
-            , GetLang("警告的提示方式。") "\n" GetLang("不提示：只写日志。") "\n" GetLang("气泡：托盘提示，2 秒自动消失。") "\n" GetLang("弹窗：需要手动关闭。"))
+            , GetLang("警告的提示方式。") "`n" GetLang("不提示：只写日志。") "`n" GetLang("气泡：托盘提示，2 秒自动消失。") "`n" GetLang("弹窗：需要手动关闭。"))
         logRows .= radio(GetLang("错误提示"), "LogErrorMode", MainSoftData.LogErrorMode
-            , GetLang("错误的提示方式。") "\n" GetLang("不提示：只写日志。") "\n" GetLang("气泡：托盘提示，2 秒自动消失。") "\n" GetLang("弹窗：带现场信息与反馈入口。"))
+            , GetLang("错误的提示方式。") "`n" GetLang("不提示：只写日志。") "`n" GetLang("气泡：托盘提示，2 秒自动消失。") "`n" GetLang("弹窗：带现场信息与反馈入口。"))
         logRows .= row(GetLang("日志目录"), '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="' optionWidth '"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBox Name="LogDirCon"' selfTip pathBoxAttr ' Text="' this._XmlEsc(CMDLogPathDisplay(MainSoftData.LogDir)) '"/><Button Name="BtnLogDirBrowse" Grid.Column="1" Content="' GetLang("浏览") ' ↗" Width="76" Height="32" Margin="8,0,0,0" Padding="6,0"/></Grid>'
-            , GetLang("日志文件保存位置。") "\n" GetLang("默认是软件所在目录下的 Log。把整个 RMT 文件夹换个位置后，会自动改到新目录，不用重新选择。"))
+            , GetLang("日志文件保存位置。") "`n" GetLang("默认是软件所在目录下的 Log。把整个 RMT 文件夹换个位置后，会自动改到新目录，不用重新选择。"))
         logRows .= row(GetLang("查看日志"), '<Button Name="BtnLogCenter" Content="' GetLang("打开日志中心") ' ↗" HorizontalAlignment="Left" Padding="10,0"/>')
         logPage := page("diagnostic", twoCol(card(GetLang("日志"), "&#xE81C;", logRows, "0", "", "logChannels")))
 
@@ -627,6 +631,9 @@
         if (uiFoldNames.Length == 0)
             uiFoldNames.Push(GetLang("面板") " 1")
         this._setSearchPage := "trigger"
+        uiGeneralCard := card(GetLang("通用"), "&#xE713;", tog(GetLang("桌宠"), "ChkL2dMascot", MainSoftData.ShowL2dMascot, GetLang("独立窗口显示若梦兔，不影响宏运行"))
+                . tog(GetLang("后台鼠标光标"), "ChkBGMouseCursor", MainSoftData.BGMouseCursor, GetLang("后台鼠标操作时在目标位置显示虚拟光标"))
+                . tog(GetLang("分组管理"), "ChkMacroGroups", MainSoftData.ShowMacroGroups, GetLang("在宏页左侧显示扩展按钮；各分组配置同时生效")), "0", "", "uiGeneral")
         wheelCard := card(GetLang("轮盘宏-轮盘"), "&#xEB05;", tog(GetLang("固定位置"), "WheelFixedPosCon", MainSoftData.FixedMenuWheel, GetLang("固定在屏幕中下方"))
                     . tog(GetLang("显示扇区名称提示"), "WheelShowTooltipCon", MainSoftData.MenuWheelShowTooltip, GetLang("悬停显示扇区名称"))
                     . cmb(GetLang("选择模式"), "WheelSelectModeCon", GetLangArr(["点击选择", "划线选择"]), MainSoftData.MenuWheelSelectMode)
@@ -650,13 +657,11 @@
                 . sld(GetLang("显示宽度"), "CmdTipWidthCon", "CmdTipWidthVal", MainSoftData.CMDWidth, 320, 800, 5)
                 . sld(GetLang("显示高度"), "CmdTipHeightCon", "CmdTipHeightVal", MainSoftData.CMDHeight, 320, 600, 5)
                 . sld(GetLang("背景透明度"), "CmdTipAlphaCon", "CmdTipAlphaVal", MainSoftData.CMDTransparency, 0, 100, 1), "0", "", "cmdTip")
-        mascotCard := card(GetLang("看板娘"), "&#xE77B;", tog(GetLang("显示看板娘"), "ChkL2dMascot", MainSoftData.ShowL2dMascot, GetLang("独立窗口显示若梦兔，不影响宏运行"))
-                . tog(GetLang("后台鼠标光标"), "ChkBGMouseCursor", MainSoftData.BGMouseCursor, GetLang("后台鼠标操作时在目标位置显示虚拟光标")), "0,18,0,0", "", "l2d")
         countdownCard := card(GetLang("时间-倒计时"), "&#xE916;", cmb(GetLang("样式"), "CountDownStyleCon", GetLangArr(["时分秒", "智能", "秒"]), MainSoftData.CountDownStyle)
                         . tog(GetLang("补零"), "CountDownPadCon", MainSoftData.CountDownPadZero, GetLang("如 1:30:9 显示为 01:30:09；仅秒不补"))
                         . sld(GetLang("透明度"), "CountDownAlphaCon", "CountDownAlphaVal", MainSoftData.CountDownAlpha, 0, 100, 1)
                         . sld(GetLang("字体大小"), "CountDownFontCon", "CountDownFontVal", MainSoftData.CountDownFontSize, 8, 72, 1), "0,18,0,0", "", "countdown")
-        triggerPage := page("trigger", twoCol(wheelCard . uiPanelCard . varMonitorCard . macroMonitorCard . mascotCard . countdownCard))
+        triggerPage := page("trigger", twoCol(uiGeneralCard . wheelCard . uiPanelCard . varMonitorCard . macroMonitorCard . countdownCard))
 
         ; ---------- 页：主题 ----------
         tcMap := (MainSoftData.HasProp("ThemeColors") && IsObject(MainSoftData.ThemeColors)) ? MainSoftData.ThemeColors : AppThemeUtil.NewColorMapFromPreset(AppThemeUtil.GetDefaultPreset())

@@ -395,7 +395,7 @@ OnStartRecordInner(*) {
         SyncRecordButtons(false)
         if (IsObject(MainSoftData.MacroEditGui))
             UIControls.RecordToggle.Value := false
-        RMTErrorShow(err.Message, RMT_LV_WARN, "背景录制")
+        RMTErrorShow(err.Message, RMT_LV_WARN, "后台指令")
         return
     }
 

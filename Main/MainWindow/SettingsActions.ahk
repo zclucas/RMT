@@ -257,7 +257,6 @@
             tabFields.Push({key: def[1], def: true, ctrl: "TabVisible_" def[1], kind: "tab"})
         this._setMods := [
             {id: "modules", fields: [{key: "OCRTypeValue", def: 1, ctrl: "CmbOCRType", kind: "cmb"}, {key: "ExcelBackend", def: 1, ctrl: "CmbExcelBackend", kind: "cmb"}, {key: "ScreenShotType", def: 3, ctrl: "CmbScreenShot", kind: "cmb"}, {key: "SearchImageType", def: 1, ctrl: "CmbSearchImage", kind: "cmb"}, {key: "SearchImageAdaptive", def: false, ctrl: "ChkSearchImageAdaptive", kind: "chk"}]},
-            {id: "groups", fields: [{key: "ShowMacroGroups", def: false, ctrl: "ChkMacroGroups", kind: "chk"}]},
             {id: "soft", fields: [{key: "IsBootStart", def: false, ctrl: "ChkBootStart", kind: "chk", hook: "boot"}, {key: "IsAdminStart", def: false, ctrl: "ChkAdminStart", kind: "chk", hook: "admin"}, {key: "IsDataReport", def: true, ctrl: "ChkDataReport", kind: "chk"}, {key: "Lang", def: "简中", ctrl: "CmbLang", kind: "cmbText"}, {key: "PreferredMacroEditor", def: 1, ctrl: "CmbPreferredEditor", kind: "cmb"}, {key: "IsModalSubGui", def: true, ctrl: "ChkModalSubGui", kind: "chk"}]},
             {id: "general", fields: [{key: "MutiThreadNum", def: -1, ctrl: "EditMutiThreadNum", kind: "num"}, {key: "NetworkPort", def: 16888, ctrl: "EditNetPort", kind: "num"}, {key: "RemarkAutoType", def: 2, ctrl: "CmbRemarkAuto", kind: "cmb"}]},
             {id: "trig", fields: [{key: "CheckForeground", def: false, ctrl: "ChkForeground", kind: "chk"}, {key: "AutoLoosenModifier", def: true, ctrl: "ChkAutoLoosen", kind: "chk"}, {key: "ContinuousTrigger", def: true, ctrl: "ChkContinuous", kind: "chk"}, {key: "MacroStopType", def: 1, ctrl: "CmbMacroStop", kind: "cmb"}, {key: "KeyDownDownType", def: 1, ctrl: "CmbKeyDownDown", kind: "cmb"}, {key: "NoVariableTip", def: false, ctrl: "ChkNoVariable", kind: "chk"}]},
@@ -278,7 +277,7 @@
             {id: "logChannels", fields: [{key: "LogChannelLevels", def: "system=warn,error;macro=info,warn,error", ctrl: "LogChannel_system", kind: "logChannels"}, {key: "LogWarnMode", def: 1, ctrl: "LogWarnMode_1", kind: "cmb0"}, {key: "LogErrorMode", def: 2, ctrl: "LogErrorMode_2", kind: "cmb0"}, {key: "LogDir", def: "", ctrl: "LogDirCon", kind: "txt"}]},
             {id: "wheel", fields: [{key: "FixedMenuWheel", def: false, ctrl: "WheelFixedPosCon", kind: "chk"}, {key: "MenuWheelShowTooltip", def: false, ctrl: "WheelShowTooltipCon", kind: "chk"}, {key: "MenuWheelSelectMode", def: 2, ctrl: "WheelSelectModeCon", kind: "cmb"}, {key: "MenuWheelScale", def: 100, ctrl: "WheelScaleCon", kind: "sld", val: "WheelScaleVal"}]},
             {id: "countdown", fields: [{key: "CountDownStyle", def: 2, ctrl: "CountDownStyleCon", kind: "cmb"}, {key: "CountDownPadZero", def: true, ctrl: "CountDownPadCon", kind: "chk"}, {key: "CountDownAlpha", def: 70, ctrl: "CountDownAlphaCon", kind: "sld", val: "CountDownAlphaVal"}, {key: "CountDownFontSize", def: 15, ctrl: "CountDownFontCon", kind: "sld", val: "CountDownFontVal"}]},
-            {id: "l2d", fields: [{key: "ShowL2dMascot", def: false, ctrl: "ChkL2dMascot", kind: "chk", hook: "l2d"}, {key: "BGMouseCursor", def: false, ctrl: "ChkBGMouseCursor", kind: "chk"}]},
+            {id: "uiGeneral", fields: [{key: "ShowMacroGroups", def: false, ctrl: "ChkMacroGroups", kind: "chk"}, {key: "ShowL2dMascot", def: false, ctrl: "ChkL2dMascot", kind: "chk", hook: "l2d"}, {key: "BGMouseCursor", def: false, ctrl: "ChkBGMouseCursor", kind: "chk"}]},
             {id: "varMonitor", fields: [{key: "VarListenInteractive", def: false, ctrl: "VarMonitorInteractCon", kind: "chk"}, {key: "VarListenWidth", def: 400, ctrl: "VarMonitorWidthCon", kind: "sld", val: "VarMonitorWidthVal"}, {key: "VarListenHeight", def: 420, ctrl: "VarMonitorHeightCon", kind: "sld", val: "VarMonitorHeightVal"}, {key: "VarListenTransparency", def: 50, ctrl: "VarMonitorAlphaCon", kind: "sld", val: "VarMonitorAlphaVal"}, {key: "ListenVarPos", def: "", ctrl: "VarMonitorXCon", kind: "varPos"}]},
             {id: "uipanel", fields: [{key: "UIPanelBtnWidth", def: 80, ctrl: "UIPanelBtnWidthCon", kind: "sld", val: "UIPanelBtnWidthVal"}, {key: "UIPanelBtnHeight", def: 34, ctrl: "UIPanelBtnHeightCon", kind: "sld", val: "UIPanelBtnHeightVal"}, {key: "UIPanelCols", def: 3, ctrl: "UIPanelColsCon", kind: "sld", val: "UIPanelColsVal"}, {key: "UIPanelShowOnActive", def: true, ctrl: "UIPanelShowOnActiveCon", kind: "chk"}]},
             {id: "theme", fields: [{key: "AppTheme", def: "Default", ctrl: "ThemePresetCon", kind: "theme"}]},
@@ -404,11 +403,9 @@
             StartTipAudio := MainSoftData.StartTipAudio
             EndTipAudio := MainSoftData.EndTipAudio
             StopTipAudio := MainSoftData.StopTipAudio
-        } else if (modId == "l2d") {
+        } else if (modId == "uiGeneral") {
             CfgWrite(MainSoftData.ShowL2dMascot ? 1 : 0, SettingFile, SettingSection, "ShowL2dMascot")
             CfgWrite(MainSoftData.L2dMascotHotkey, SettingFile, SettingSection, "L2dMascotHotkey")
-            this._RefreshAllSettingModules()
-            return
         } else if (modId == "theme" || modId == "palette") {
             this._RefreshAllSettingModules()
             return

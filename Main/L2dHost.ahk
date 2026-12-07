@@ -171,7 +171,7 @@ class L2dHost {
             if (IsSet(MyMainWin) && IsObject(MyMainWin))
                 MyMainWin.ui.Update("ChkL2dMascot", "IsChecked", "False")
         }
-        Toast.Warning(GetLang("看板娘资源未找到"), 2500)
+        Toast.Warning(GetLang("桌宠资源未找到"), 2500)
         return false
     }
 
