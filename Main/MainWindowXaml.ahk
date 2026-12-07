@@ -89,6 +89,12 @@ class MainWin {
         this._aiScrollTab := 0
         this._aiNormGuard := Map()
         this._pendingMacroNav := ""
+        this._globalSearchHits := []
+        this._globalSearchSel := 0
+        this._globalSearchHk := ""
+        this._globalSearchLive := false
+        this._globalSearchOpen := false
+        this._searchPulse := ""
         this._macroGroupsOpen := false
         this._macroGroupID := ""
         this._macroGroupContextID := ""
@@ -262,6 +268,8 @@ class MainWin {
         left := main.Add("Grid").Grid_Row(1).Grid_Column(0).Margin("6,6,4,6")
         left.Rows("*", "Auto")
         leftTop := left.Add("StackPanel").Grid_Row(0)
+        ; 全局搜索在配置名上方：输入即列出位置，点一下跳过去。
+        this._BuildGlobalSearch(leftTop, main, titleHeight)
         ; 当前配置名称：单行居中、非粗体；字号=主题字号；超长由 Viewbox 仅缩小不放大（改 FontSize 会被主题下限钳制）
         curNameBox := leftTop.Add("Viewbox").Margin("0,3,0,2").Stretch("Uniform").StretchDirection("DownOnly").HorizontalAlignment("Stretch")
         curNameBox.Add("TextBlock").Name("TxtCurSetting").Text(MySoftData.CurSettingName).TextAlignment("Center").HorizontalAlignment("Center").VerticalAlignment("Center").TextWrapping("NoWrap")
@@ -663,6 +671,21 @@ class MainWin {
             if (this._aiPanels.Has(t))
                 this._BindAiPanel(t)
         }
+        this.ui.OnEvent("GlobalSearchBar", "PreviewMouseLeftButtonDown", ObjBindMethod(this, "OnGlobalSearchBarDown"))
+        this.ui.OnEvent("GlobalSearch", "TextChanged", ObjBindMethod(this, "OnGlobalSearchChanged"))
+        this.ui.OnEvent("GlobalSearch", "GotKeyboardFocus", ObjBindMethod(this, "OnGlobalSearchFocus"))
+        this.ui.OnEvent("GlobalSearch", "GotFocus", ObjBindMethod(this, "OnGlobalSearchFocus"))
+        this.ui.OnEvent("GlobalSearch", "LostKeyboardFocus", ObjBindMethod(this, "OnGlobalSearchBlur"))
+        this.ui.OnEvent("GlobalSearch", "LostFocus", ObjBindMethod(this, "OnGlobalSearchBlur"))
+        this.ui.OnEvent("Window", "PreviewMouseLeftButtonDown", ObjBindMethod(this, "OnGlobalSearchPointerDown"))
+        this.ui.OnEvent("Window", "PreviewMouseLeftButtonUp", ObjBindMethod(this, "OnGlobalSearchPointerUp"))
+        this.ui.OnEvent("GlobalSearch", "PreviewKeyDown:Escape", ObjBindMethod(this, "OnGlobalSearchKey", "Escape"))
+        this.ui.OnEvent("GlobalSearch", "PreviewKeyDown:Return", ObjBindMethod(this, "OnGlobalSearchKey", "Return"))
+        this.ui.OnEvent("GlobalSearch", "PreviewKeyDown:Down", ObjBindMethod(this, "OnGlobalSearchKey", "Down"))
+        this.ui.OnEvent("GlobalSearch", "PreviewKeyDown:Up", ObjBindMethod(this, "OnGlobalSearchKey", "Up"))
+        this.ui.OnEvent("GlobalSearchClear", "Click", ObjBindMethod(this, "OnGlobalSearchClear"))
+        this.ui.OnEvent("GlobalSearchList", "PreviewMouseLeftButtonDown", ObjBindMethod(this, "OnGlobalSearchPick"))
+        this.ui.OnEvent("Window", "Deactivated", ObjBindMethod(this, "OnGlobalSearchDeactivated"))
         this.ui.OnEvent("BtnKill", "Click", OnKillAllMacro)
         ; 未保存的改动用 BtnReload（会被置灰）；拦住误触并说明原因，而不是直接重启。
         this.ui.OnEvent("BtnReload", "Click", ObjBindMethod(this, "_OnReloadClick"))
@@ -719,6 +742,7 @@ class MainWin {
         this._hwndReadyDone := true
         SetTimer(ObjBindMethod(this, "_StartStatusBar"), -1000)
         XamlUiDiag("MainWin hwnd=" this.ui.wpfHwnd, "MainWin")
+        this._BindGlobalSearchHotkey()
         ; AI 输入框的 OLE 拖放目标需多个页签各两次同步 IPC（实测 350ms）。
         ; 此时首屏已可见，不必阻塞主线程，推迟到窗口出现后执行。
         try SetTimer(ObjBindMethod(this, "_EnableAiInputFileDrop"), -120)
@@ -833,6 +857,7 @@ class MainWin {
     }
 
     OnWindowClosing(state, ctrl, event) {
+        this._UnbindGlobalSearchHotkey()
         this._StopStatusBar()
         this.HideSideDebugTools()
         this._AiVoiceClose()
@@ -1042,6 +1067,7 @@ class MainWin {
 #Include MainWindow\AiSessions.ahk
 #Include MainWindow\MacroListLayout.ahk
 #Include MainWindow\MacroSearch.ahk
+#Include MainWindow\GlobalSearch.ahk
 #Include MainWindow\MacroGroups.ahk
 #Include MainWindow\MacroListRows.ahk
 #Include MainWindow\MacroListTemplates.ahk

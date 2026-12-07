@@ -73,6 +73,7 @@ OnSaveSetting(*) {
         _tvStr .= (_tvStr == "" ? "" : "π") _sym "=" (_vis ? 1 : 0)
     CheckAndAddDirty("TabVisible", _tvStr)
     CheckAndAddDirty("SuspendHotkey", MainSoftData.SuspendHotkey)
+    CheckAndAddDirty("GlobalSearchHotkey", MainSoftData.HasProp("GlobalSearchHotkey") ? MainSoftData.GlobalSearchHotkey : "^f")
     CheckAndAddDirty("PauseHotkey", MainSoftData.PauseHotkey)
     CheckAndAddDirty("KillMacroHotkey", MainSoftData.KillMacroHotkey)
     CheckAndAddDirty("VoiceInputHotkey", MainSoftData.HasProp("VoiceInputHotkey") ? MainSoftData.VoiceInputHotkey : "")
@@ -207,6 +208,10 @@ OnSaveSetting(*) {
 
     ; §17 保存后不再弹窗/重启：宏表已即时落盘，全局设置走热重载；需要整进程重启用侧栏「重启」
     BindToolShortcuts()
+    try {
+        if (IsSet(MyMainWin) && IsObject(MyMainWin) && MyMainWin.HasMethod("_ApplyGlobalSearchHotkey"))
+            MyMainWin._ApplyGlobalSearchHotkey()
+    }
     HotReloadPublish(0, 0)
     ; 总线是 SetTimer(-1) 异步 flush，保存后端口要立刻生效就得同步调和一次。
     ; 幂等：后续总线 flush 再调不会重复绑定（running/port 已一致时直接返回）。
