@@ -434,14 +434,10 @@ internal static class RmtWindowFrame
 
     static double DpiScale(IntPtr hwnd)
     {
-        uint dpi = 96;
+        uint dpi = 0;
         try { dpi = GetDpiForWindow(hwnd); } catch { }
-        if (dpi < 96)
-        {
-            try { dpi = AhkWpfEngine.GetDpiForSystem(); } catch { dpi = 96; }
-        }
-        if (dpi < 96) dpi = 96;
-        return dpi / 96.0;
+        // Win7 has neither DPI API; use the system DC instead of assuming 96 DPI.
+        return dpi > 0 ? dpi / 96.0 : AhkWpfEngine.UiScaleSystemDpi();
     }
 
     static double RadiusOf(Window w)

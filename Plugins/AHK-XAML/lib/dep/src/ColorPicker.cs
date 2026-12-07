@@ -156,8 +156,10 @@ public partial class AhkWpfEngine
                 var panel = win.FindName("InfoPanel") as FrameworkElement;
                 if (panel != null)
                 {
-                    double scale = 1.0;
-                    try { scale = GetDpiForSystem() / 96.0; } catch { }
+                    // WPF exposes the actual window scale on Win7 too.
+                    var source = PresentationSource.FromVisual(win);
+                    double scale = source != null && source.CompositionTarget != null
+                        ? source.CompositionTarget.TransformToDevice.M11 : UiScaleSystemDpi();
                     double dipX = x / scale, dipY = y / scale;
                     double pw = st.PanelW > 0 ? st.PanelW : panel.ActualWidth;
                     double ph = st.PanelH > 0 ? st.PanelH : panel.ActualHeight;

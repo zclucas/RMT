@@ -1411,7 +1411,7 @@ public partial class AhkWpfEngine
     [DllImport("gdi32.dll", EntryPoint = "GetDeviceCaps")]
     private static extern int UiScaleGetDeviceCaps(IntPtr dc, int index);
 
-    private static double UiScaleSystemDpi()
+    internal static double UiScaleSystemDpi()
     {
         // GetDpiForWindow/GetDpiForSystem do not exist on Windows 7.
         IntPtr dc = GetDC(IntPtr.Zero);

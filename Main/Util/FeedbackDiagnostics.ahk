@@ -417,8 +417,10 @@ class FeedbackDiagnostics {
                 height := NumGet(info, 16, "Int") - NumGet(info, 8, "Int")
             }
             dx := 0, dy := 0
-            if (DllCall("shcore\GetDpiForMonitor", "Ptr", monitor, "Int", 0, "UInt*", &dx, "UInt*", &dy, "Int") == 0 && dx)
-                dpi := dx
+            try {
+                if (DllCall("shcore\GetDpiForMonitor", "Ptr", monitor, "Int", 0, "UInt*", &dx, "UInt*", &dy, "Int") == 0 && dx)
+                    dpi := dx
+            }
             ; WPF 窗口按显示器感知 DPI；优先使用窗口的实际缩放。
             try {
                 windowDpi := DllCall("user32\GetDpiForWindow", "Ptr", hwnd, "UInt")

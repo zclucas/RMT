@@ -869,6 +869,7 @@ class ScreenAreaPreview {
         this.TargetHwnd := 0
         this.MouseDown := ""
         this.SetCursor := ""
+        this.TopmostTimer := ""
     }
 
     Show(x, y, w, h, apply, targetHwnd := 0, context := "") {
@@ -885,6 +886,10 @@ class ScreenAreaPreview {
             this.TargetHwnd := targetHwnd
             this.Context := context
             this._Draw(rect)
+            if (!IsObject(this.TopmostTimer)) {
+                this.TopmostTimer := this._RaiseWindows.Bind(this)
+                SetTimer(this.TopmostTimer, 100)
+            }
         } finally {
             Critical(wasCritical)
         }
@@ -896,6 +901,9 @@ class ScreenAreaPreview {
         Critical("On")
         try {
             this._StopDrag()
+            if (IsObject(this.TopmostTimer))
+                SetTimer(this.TopmostTimer, 0)
+            this.TopmostTimer := ""
             if (IsObject(this.MouseDown))
                 OnMessage(0x0201, this.MouseDown, 0) ; WM_LBUTTONDOWN
             if (IsObject(this.SetCursor))
@@ -931,8 +939,10 @@ class ScreenAreaPreview {
     }
 
     _Draw(rect) {
-        if (this._SameRect(rect, this.Rect))
+        if (this._SameRect(rect, this.Rect)) {
+            this._RaiseWindows()
             return
+        }
         this.Rect := rect
         left := rect[1], top := rect[2], right := rect[3], bottom := rect[4]
         width := right - left, height := bottom - top
@@ -958,11 +968,25 @@ class ScreenAreaPreview {
             this.GripByHwnd[g.Hwnd] := ScreenAreaPreview.Grips[i]
             g.Show("NA x" part[1] " y" part[2] " w" part[3] " h" part[4])
         }
+        this._RaiseWindows()
         if (this.MouseDown == "") {
             this.MouseDown := this._OnMouseDown.Bind(this)
             this.SetCursor := this._OnSetCursor.Bind(this)
             OnMessage(0x0201, this.MouseDown)
             OnMessage(0x0020, this.SetCursor)
+        }
+    }
+
+    ; 任务栏等置顶窗口可能后来盖住边框，显示期间维持层级但不激活窗口。
+    _RaiseWindows() {
+        wasCritical := A_IsCritical
+        Critical("On")
+        try {
+            for g in this.Windows
+                DllCall("SetWindowPos", "ptr", g.Hwnd, "ptr", -1, "int", 0, "int", 0,
+                    "int", 0, "int", 0, "uint", 0x13) ; HWND_TOPMOST；不移动、不缩放、不激活
+        } finally {
+            Critical(wasCritical)
         }
     }
 
