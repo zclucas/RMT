@@ -8,7 +8,8 @@ permissions:
   actions: read
 
 concurrency:
-  group: signpath-test-${{ github.ref }}
+  # 所有分支共用服务器配置，串行执行同步与签名，避免相互覆盖。
+  group: signpath-test-RMT
   cancel-in-progress: false
 
 env:
@@ -109,7 +110,7 @@ jobs:
           retention-days: 7
 
   sign:
-    name: SignPath · 签名 x64/x86 EXE、DLL
+    name: SignPath · 同步清单并签名 x64/x86
     needs: bundle
     runs-on: windows-latest
     timeout-minutes: 25
@@ -120,6 +121,11 @@ jobs:
       run:
         shell: pwsh
     steps:
+      - name: 检出代码
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
       - name: 检查签名密钥
         env:
           SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -127,6 +133,17 @@ jobs:
           if ([string]::IsNullOrWhiteSpace($env:SIGNPATH_API_TOKEN)) {
             throw 'Missing repository Actions secret: SIGNPATH_API_TOKEN.'
           }
+
+      - name: 同步并核对 SignPath 服务器清单
+        id: configuration
+        env:
+          SIGNPATH_CONFIGURATION_API_TOKEN: ${{ secrets.SIGNPATH_CONFIGURATION_API_TOKEN || secrets.SIGNPATH_API_TOKEN }}
+          SIGNPATH_ARTIFACT_CONFIGURATION_SLUG: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+        run: |
+          & .github/scripts/sync-signpath-configuration.ps1 `
+            -OrganizationId $env:SIGNPATH_ORGANIZATION_ID `
+            -ProjectSlug $env:SIGNPATH_PROJECT_SLUG `
+            -ArtifactConfigurationSlug $env:SIGNPATH_ARTIFACT_CONFIGURATION_SLUG
 
       - name: 提交 SignPath 测试签名
         id: signing
@@ -136,8 +153,8 @@ jobs:
           organization-id: ${{ env.SIGNPATH_ORGANIZATION_ID }}
           project-slug: ${{ env.SIGNPATH_PROJECT_SLUG }}
           signing-policy-slug: test-signing
-          # 留空时使用项目默认配置；需要指定其他配置时设置此仓库变量。
-          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+          # 显式使用刚刚完成同步和回读核对的配置。
+          artifact-configuration-slug: ${{ steps.configuration.outputs.artifact-configuration-slug }}
           github-artifact-id: ${{ needs.bundle.outputs.artifact-id }}
           wait-for-completion: true
           wait-for-completion-timeout-in-seconds: 1200

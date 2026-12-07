@@ -62,8 +62,9 @@
 
 - `.github/signpath-artifact.xml` 是双架构签名清单的唯一来源，对应桌面 `RMT/x64`、`RMT/x86` 的文件结构；清单纳入 Git 保存。
 - 修改、增加、删除或移动发行资源时，核对是否影响待签名 EXE/DLL；涉及路径或签名范围变化，必须同步更新 XML 及 `.github/scripts/signpath-artifacts.ps1` 的来源映射，删除失效条目，不把已有上游签名的文件加入待签名集合。
-- 清单变更后，运行 `pwsh -File .github/scripts/signpath-artifacts.ps1 -Mode Check`，再运行同脚本的 `-Mode Export`，将双架构待签名文件整合导出到桌面，供手动同步服务器 SignPath 配置。
-- 导出目录内的 `RMT/` 与 `RMT.zip` 保存待签名文件，`signpath-artifact.xml` 用于服务器配置，`signpath-files.txt` 用于核对路径；每次使用新目录，保留之前的桌面文件。服务器配置不会由脚本自动修改。
+- 清单变更后，运行 `pwsh -File .github/scripts/signpath-artifacts.ps1 -Mode Check`，再运行同脚本的 `-Mode Export`，将双架构待签名文件整合导出到桌面，供核对或手动上传。
+- 导出目录内的 `RMT/` 与 `RMT.zip` 保存待签名文件，`signpath-artifact.xml` 用于服务器配置，`signpath-files.txt` 用于核对路径；每次使用新目录，保留之前的桌面文件。
+- 签名 CI 通过 `.github/scripts/sync-signpath-configuration.ps1` 比较并同步服务器 XML，更新后必须回读一致才提交签名；同步失败不得继续签名。配置密钥优先使用 `SIGNPATH_CONFIGURATION_API_TOKEN`，未设置时沿用签名密钥；更新需要 RMT 项目 Configurator 权限。桌面导出不修改服务器。
 
 # CI 临时分支
 
