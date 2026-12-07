@@ -558,6 +558,7 @@
         ; ---------- 页：快捷键 ----------
         hotkeyGroups := [
             {title: "全局", glyph: "&#xEDA7;", defs: [
+                {f: "GlobalSearchHotkey", l: "全局搜索", t: true, glyph: "&#xE721;"},
                 {f: "SuspendHotkey", l: "软件休眠", t: true, glyph: "&#xE708;"},
                 {f: "PauseHotkey", l: "暂停宏", t: false, glyph: "&#xE769;"},
                 {f: "KillMacroHotkey", l: "终止宏", t: false, glyph: "&#xE71A;"},

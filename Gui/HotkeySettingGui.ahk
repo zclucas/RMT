@@ -16,6 +16,7 @@ class HotkeySettingGui {
 
     ; 与设置页「快捷键修改」同一批字段；OnlyTrigger=true 时不可用字串触发
     static HotkeyDefs := [
+        {Field: "GlobalSearchHotkey", Label: "全局搜索", OnlyTrigger: true, Default: "^f"},
         {Field: "SuspendHotkey", Label: "软件休眠", OnlyTrigger: true, Default: "!p"},
         {Field: "PauseHotkey", Label: "暂停宏", OnlyTrigger: false, Default: "!i"},
         {Field: "KillMacroHotkey", Label: "终止宏", OnlyTrigger: false, Default: "!k"},
@@ -214,6 +215,8 @@ class HotkeySettingGui {
             this._values[fieldName] := newVal
             MainSoftData.%fieldName% := newVal
             try this.ui.Update("Val_" fieldName, "Text", this._DisplayVal(newVal))
+            if (fieldName == "GlobalSearchHotkey" && IsSet(MyMainWin) && IsObject(MyMainWin))
+                MyMainWin._ApplyGlobalSearchHotkey()
             ; 子窗「确定」的 Enter 可能回传到本窗并触发默认按钮，短时忽略关闭
             this._ignoreConfirmUntil := A_TickCount + 500
             try WinActivate("ahk_id " this.ui.wpfHwnd)
@@ -231,6 +234,8 @@ class HotkeySettingGui {
             MainSoftData.%def.Field% := def.Default
         }
         this.ApplyValuesToUI()
+        if (IsSet(MyMainWin) && IsObject(MyMainWin))
+            MyMainWin._ApplyGlobalSearchHotkey()
     }
 
     OnConfirmClick(state, ctrl, event) {
