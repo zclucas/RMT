@@ -226,7 +226,7 @@ class UIMacroDesignerGui {
         layerBtn := sideFooter.Add("Button").Name("BtnLayers")
             .Width(30).Height(28).MinHeight(28).Margin("0,0,3,3").Padding("0")
             .HorizontalAlignment("Center").Cursor("Hand").ToolTip(GetLang("打开控件列表"))
-            .Foreground("{DynamicResource TextMain}").Background("Transparent").BorderThickness("0")
+            .Foreground("{DynamicResource TextMain}").Background("Transparent").BorderThickness(1)
         layerGlyph := layerBtn.Add("Grid").Width(14).Height(14)
         layerGlyph.Add("Border").Width(9).Height(6).Margin("4,0,0,0")
             .HorizontalAlignment("Left").VerticalAlignment("Top")
@@ -502,7 +502,7 @@ class UIMacroDesignerGui {
             .Cursor("Hand").ToolTip(tip)
             .Foreground(primary ? "{DynamicResource ActionText}" : "{DynamicResource TextMain}")
             .Background(primary ? "{DynamicResource ActionBg}" : "Transparent")
-            .BorderThickness("0")
+            .BorderThickness(1)
         try btn.InjectResources(UIMacroRenderer.BtnStyle)
         return btn
     }

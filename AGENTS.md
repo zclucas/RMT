@@ -58,6 +58,13 @@
 - **文件改名同步引用**：移动、改名或新增文件时，同步检查 `#Include`、`FileInstall` 及打包路径，确保依赖已纳入 Git，不引用本机临时文件或已删除文件。
 - **避免整文件误改**：局部修改保留原编码、换行及无关内容；合并冲突时同时核对源码与语言键，避免带回旧词条、BOM 或冲突标记。发现整文件差异时先排查转码、换行变化。
 
+# 签名清单
+
+- `.github/signpath-artifact.xml` 是双架构签名清单的唯一来源，对应桌面 `RMT/x64`、`RMT/x86` 的文件结构；清单纳入 Git 保存。
+- 修改、增加、删除或移动发行资源时，核对是否影响待签名 EXE/DLL；涉及路径或签名范围变化，必须同步更新 XML 及 `.github/scripts/signpath-artifacts.ps1` 的来源映射，删除失效条目，不把已有上游签名的文件加入待签名集合。
+- 清单变更后，运行 `pwsh -File .github/scripts/signpath-artifacts.ps1 -Mode Check`，再运行同脚本的 `-Mode Export`，将双架构待签名文件整合导出到桌面，供手动同步服务器 SignPath 配置。
+- 导出目录内的 `RMT/` 与 `RMT.zip` 保存待签名文件，`signpath-artifact.xml` 用于服务器配置，`signpath-files.txt` 用于核对路径；每次使用新目录，保留之前的桌面文件。服务器配置不会由脚本自动修改。
+
 # CI 临时分支
 
 - 已有工作流支持的维护操作，优先通过 `workflow_dispatch` 在默认分支执行。

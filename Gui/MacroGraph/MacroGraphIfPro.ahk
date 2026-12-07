@@ -578,7 +578,7 @@ class MacroGraphIfProMixin {
         ; 如果Pro 情况分支：标题栏右侧「内联展开/折叠」
         ilOn := this.HasOwnProp("_ilExpanded") && this._ilExpanded.Has(brId) && this._ilExpanded[brId]
         hgrid.Add("Button").Name("ILExpand_" brId).Content(ilOn ? "▾" : "▸").ToolTip(ilOn ? GetLang("收起") : GetLang("展开"))
-            .Foreground(titleFg).Background("#22FFFFFF").BorderThickness("0").FontSize(this._MGFontSize(11))
+            .Foreground(titleFg).Background("#22FFFFFF").BorderThickness(1).FontSize(this._MGFontSize(11))
             .Width("22").Height("20").Padding("0").Margin("0,0,4,0").Cursor("Hand")
             .HorizontalAlignment("Right").VerticalAlignment("Center")
         body := grid.Add("StackPanel").Grid_Row(1).Margin("10,0,0,8")

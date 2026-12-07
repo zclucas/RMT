@@ -31,7 +31,7 @@ RmtWindowTitleIcon(title) {
         ["共享中心", Chr(0xE72D)],
         ["共享详情", Chr(0xE72D)],
         ["上传分享", Chr(0xE898)],
-        ["语音转文字", Chr(0xE720)],
+        ["语音输入", Chr(0xE720)],
         ["AI 设置", Chr(0xE713)],
         ["对话记录", Chr(0xE8F2)],
         ["右键菜单", Chr(0xE700)],

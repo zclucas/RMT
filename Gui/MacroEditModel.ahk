@@ -706,9 +706,9 @@ class MacroTreeAdapter {
         src := StrReplace(src, "\", "/")
         return '<Button Name="' name '" Width="16" Height="16" Margin="0,2,3,0" Padding="0" Cursor="Hand"'
             . ' HorizontalAlignment="Right" VerticalAlignment="Top"'
-            . ' Focusable="False" Background="Transparent" BorderThickness="0" ToolTip="' this._EscapeXml(tip) '">'
+            . ' Focusable="False" Background="Transparent" BorderThickness="1" ToolTip="' this._EscapeXml(tip) '">'
             . '<Button.Template><ControlTemplate TargetType="Button">'
-            . '<Border x:Name="Bd" Background="Transparent" CornerRadius="2" Width="16" Height="16">'
+            . '<Border x:Name="Bd" Background="Transparent" CornerRadius="2" Width="16" Height="16" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">'
             . '<Image Source="' this._EscapeXml(src) '" Width="12" Height="12" Opacity="' opacity '"'
             . ' HorizontalAlignment="Center" VerticalAlignment="Center"/>'
             . '</Border>'
@@ -860,10 +860,10 @@ class MacroTreeAdapter {
         align := overlay ? ' HorizontalAlignment="Center"' : ""
         return '<Button Name="Arrow_' node.id '" Width="' w '" Height="' w '" Margin="0" Padding="0"'
             . ' Cursor="Hand" Focusable="False" VerticalAlignment="Center"' align
-            . ' Background="Transparent" BorderThickness="0" Panel.ZIndex="1"'
+            . ' Background="Transparent" BorderThickness="1" Panel.ZIndex="1"'
             . ' HorizontalContentAlignment="Center" VerticalContentAlignment="Center">'
             . '<Button.Template><ControlTemplate TargetType="Button">'
-            . '<Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="0" Width="' w '" Height="' w '">'
+            . '<Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="0" Width="' w '" Height="' w '" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">'
             . '<TextBlock Name="Arrow_' node.id '_Txt" Text="' glyph '"'
             . ' FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="' fontSz '" FontWeight="Bold"'
             . ' Foreground="{DynamicResource TextMain}" HorizontalAlignment="Center" VerticalAlignment="Center"/>'

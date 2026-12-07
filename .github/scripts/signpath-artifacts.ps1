@@ -1,15 +1,32 @@
 param(
-    [ValidateSet('Check', 'CheckFiles', 'Prepare', 'Verify')][string]$Mode = 'Prepare',
+    [ValidateSet('Check', 'CheckFiles', 'Prepare', 'Verify', 'Export')][string]$Mode = 'Prepare',
     [string]$Directory = '',
     [string]$Manifest = '',
-    [ValidateSet('all','x64','x86')][string]$Architecture = 'all'
+    [ValidateSet('all','x64','x86')][string]$Architecture = 'all',
+    [string]$ExportDirectory = ''
 )
 
 $ErrorActionPreference = 'Stop'
 $project = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 if (!$Manifest) { $Manifest = Join-Path $project '.github/signpath-artifact.xml' }
+if ($Mode -eq 'Export') {
+    if ($Architecture -ne 'all') { throw 'Desktop export requires both x64 and x86.' }
+    $exportName = 'RMT-signpath-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff')
+    if (!$ExportDirectory) { $ExportDirectory = Join-Path ([Environment]::GetFolderPath('Desktop')) $exportName }
+    $ExportDirectory = [IO.Path]::GetFullPath($ExportDirectory)
+    if (Test-Path -LiteralPath $ExportDirectory) { throw "Export directory already exists: $ExportDirectory" }
+    if (!$Directory) { $Directory = Join-Path $project "Test/output/signpath/$exportName" }
+}
 if (!$Directory) { $Directory = Join-Path $project ('Test/output/signpath/' + $(if ($Mode -eq 'Prepare') { 'unsigned' } else { 'signed' })) }
 $Directory = [IO.Path]::GetFullPath($Directory)
+if ($Mode -eq 'Export') {
+    $stagePrefix = $Directory.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+    $exportPrefix = $ExportDirectory.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+    if ($stagePrefix.StartsWith($exportPrefix, [StringComparison]::OrdinalIgnoreCase) -or
+        $exportPrefix.StartsWith($stagePrefix, [StringComparison]::OrdinalIgnoreCase)) {
+        throw 'Staging and export directories must not overlap.'
+    }
+}
 [xml]$configuration = Get-Content -LiteralPath $Manifest -Raw -Encoding UTF8
 $paths = [Collections.Generic.List[string]]::new()
 
@@ -172,3 +189,20 @@ foreach ($relative in $paths) {
 }
 Assert-FileSet
 Write-Host "Prepared exactly $($paths.Count) EXE/DLL files from the artifact manifest."
+
+if ($Mode -eq 'Export') {
+    # Keep XML and the readable list outside RMT and its ZIP: the signing file set is exact.
+    New-Item -ItemType Directory -Path $ExportDirectory -ErrorAction Stop | Out-Null
+    Copy-Item -LiteralPath (Join-Path $Directory 'RMT') -Destination $ExportDirectory -Recurse
+    Copy-Item -LiteralPath $Manifest -Destination (Join-Path $ExportDirectory 'signpath-artifact.xml')
+    [IO.File]::WriteAllLines((Join-Path $ExportDirectory 'signpath-files.txt'), [string[]]$paths.ToArray(), [Text.UTF8Encoding]::new($false))
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip = Join-Path $ExportDirectory 'RMT.zip'
+    [IO.Compression.ZipFile]::CreateFromDirectory($Directory, $zip)
+    $archive = [IO.Compression.ZipFile]::OpenRead($zip)
+    try {
+        $entries = @($archive.Entries | Where-Object { $_.Name } | ForEach-Object { $_.FullName.Replace('\', '/') })
+        if (@(Compare-Object @($paths.ToArray()) $entries).Count) { throw 'Exported ZIP differs from the artifact manifest.' }
+    } finally { $archive.Dispose() }
+    Write-Host "Exported $($paths.Count) signing files, ZIP and XML: $ExportDirectory"
+}

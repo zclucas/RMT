@@ -1302,7 +1302,6 @@ yyyy-MM-dd HH:mm:ss=yyyy-MM-dd HH:mm:ss
 首个=Primo:
 最后=Ultimo
 新变量=Nuovo Variabile
-语音转文字=Trascrizione vocale
 录音中 =Registrazione
 识别结果=Risultato
 识别模型未就绪，请先下载模型=Scarica il modello vocale per continuare
@@ -2538,7 +2537,6 @@ AI 修改确认=Conferma di modifica dell'AI
 JSON=JSON
 识别语言=Lingua di riconoscimento
 中英混合=Cinese e inglese
-语音在本地实时转写。首次使用某种语言时需下载模型。=L’audio viene trascritto in tempo reale sul dispositivo. Scarica il modello al primo utilizzo di una lingua.
 已有语音录入正在进行=È già in corso una registrazione
 用多个色块匹配；相似度\=命中比例；可点击右上角效果图，查看搜索时参与的色块。操作流程：选基准点后可自动补点或手动增删，最多 256 点。=Confronta più aree di colore. La somiglianza indica la percentuale di corrispondenze. Apri l’anteprima in alto a destra per vedere le aree usate. Scegli un punto di riferimento, poi aggiungi o modifica fino a 256 punti.
 坐标基准\=窗口时，坐标按所选窗口左上角偏移计算（绝对移动）。=Con la finestra come riferimento, il movimento assoluto è calcolato dal suo angolo in alto a sinistra.
@@ -3797,3 +3795,10 @@ Label=Etichetta
 后台化=Esegui in background
 背景录制=Registrazione in background
 开启背景录制=Abilita registrazione in background
+Space：按住输入=Space: Tieni premuto per dettare
+按住说话=Tieni per parlare
+连续输入=Dettatura continua
+停止输入=Interrompi dettatura
+未找到可用的麦克风，请检查设备连接=Nessun microfono disponibile. Controlla il collegamento del dispositivo.
+麦克风不可用，请检查权限或设备占用=Microfono non disponibile. Controlla le autorizzazioni o se è utilizzato da un’altra app.
+麦克风采集启动失败=Impossibile avviare l’acquisizione del microfono

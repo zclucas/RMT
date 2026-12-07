@@ -10,7 +10,7 @@
 ;   chunk 档位 160/480/960/1920ms，见 SttGui.StreamPkg（默认 480ms）
 ; 见 Main\Util\SttUtil.ahk 的 SttEngine.Stream* 系列封装。
 ; 西班牙语、法语、德语使用 Kroko 流式模型，首次使用时按需下载。
-; 默认不置顶；窗口内提供「窗口置顶」可选框。
+; 默认不置顶；标题栏提供置顶按钮，支持按住麦克风或 Space 说话。
 ; =================================================================
 
 class SttGui {
@@ -193,6 +193,14 @@ class SttGui {
         this.hasGui := false
         this.language := SttEngine.DefaultLanguage()
         this.recording := false
+        this.microphoneError := ""
+        this.microphoneCheckTick := 0
+        this.inputError := ""
+        this.holdSource := ""
+        this.spaceDown := false
+        this.spacePassKeys := []
+        this.baseText := ""
+        this.audioLevel := 0.0
         this.recordStartTick := 0
         this.lastLiveText := ""        ; 上一次 Poll 到的文本（避免重复入队）
         this.shownText := ""           ; 已上屏文本
@@ -276,7 +284,7 @@ class SttGui {
     _BuildAndShow() {
         global MainSoftData
         this.hasGui := true
-        title := GetLang("语音转文字")
+        title := GetLang("语音输入")
         titleHeight := "30"
 
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(XAMLHost.FontSize())
@@ -284,13 +292,17 @@ class SttGui {
 
         ; === 标题栏 ===
         chrome := XAMLHost.AddTitleBar(main, title, titleHeight)
+        chrome.Pin.Visibility("Visible").ToolTip(GetLang("窗口置顶"))
 
         ; === 内容 ===
         body := main.Add("Grid").Grid_Row(1).Margin("12,10")
-        body.Rows("Auto", "26", "40", "Auto", "*", "Auto")
+        body.Rows("Auto", "*", "Auto")
 
-        selector := body.Add("StackPanel").Orientation("Horizontal").Margin("0,0,0,6")
-        selector.Add("TextBlock").Text(GetLang("识别语言")).VerticalAlignment("Center").Margin("0,0,10,0")
+        header := body.Add("Grid").Margin("0,0,0,8")
+        header.Rows("Auto", "Auto")
+        header.Cols(CmdEditorForm.LabelWidth(), "*", "Auto")
+        selector := header
+        CmdEditorForm.Label(selector, "识别语言").VerticalAlignment("Center")
         languageItems := ""
         selectedIndex := 0
         for code, info in SttEngine.LanguageModels {
@@ -299,40 +311,56 @@ class SttGui {
                 selectedIndex := A_Index - 1
         }
 
-        ; 状态行
-        body.Add("TextBlock").Grid_Row(1).Name("TxtStatus").Text("").Foreground("{DynamicResource TextMain}")
-            .VerticalAlignment("Center").TextTrimming("CharacterEllipsis")
+        ; 两行卡片：图标在上、文字在下，按钮组与内容框右边缘对齐。
+        this.voiceButtonsWidth := 0
+        voiceButtons := header.Add("StackPanel").Grid_Column(2).Grid_RowSpan(2).Orientation("Horizontal").VerticalAlignment("Top")
+        hold := this._VoiceButton(voiceButtons, "BtnHold", "按住说话", false).Margin("0,0,8,0")
+        hold.ToolTip(GetLang("Space：按住输入"))
+        holdContent := hold.Add("StackPanel").VerticalAlignment("Center")
+        mic := holdContent.Add("Viewbox").Width(22).Height(22).HorizontalAlignment("Center")
+            .Add("Grid").Name("HoldGlyph").Width(24).Height(24)
+        ; Microsoft Fluent UI System Icons / Mic 24 Regular（MIT）。
+        ; https://github.com/microsoft/fluentui-system-icons/blob/main/assets/Mic/SVG/ic_fluent_mic_24_regular.svg
+        mic.Add("Path").Data("M18.25 11C18.6297 11 18.9435 11.2822 18.9932 11.6482L19 11.75V12.25C19 15.8094 16.245 18.7254 12.751 18.9817L12.75 21.25C12.75 21.6642 12.4142 22 12 22C11.6203 22 11.3065 21.7178 11.2568 21.3518L11.25 21.25L11.25 18.9818C7.83323 18.7316 5.12283 15.938 5.00406 12.4863L5 12.25V11.75C5 11.3358 5.33579 11 5.75 11C6.1297 11 6.44349 11.2822 6.49315 11.6482L6.5 11.75V12.25C6.5 15.077 8.73445 17.3821 11.5336 17.4956L11.75 17.5H12.25C15.077 17.5 17.3821 15.2656 17.4956 12.4664L17.5 12.25V11.75C17.5 11.3358 17.8358 11 18.25 11ZM12 2C14.2091 2 16 3.79086 16 6V12C16 14.2091 14.2091 16 12 16C9.79086 16 8 14.2091 8 12V6C8 3.79086 9.79086 2 12 2ZM12 3.5C10.6193 3.5 9.5 4.61929 9.5 6V12C9.5 13.3807 10.6193 14.5 12 14.5C13.3807 14.5 14.5 13.3807 14.5 12V6C14.5 4.61929 13.3807 3.5 12 3.5Z")
+            .Fill("{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}")
+        mic.Add("Border").Name("MicFill").Width(5).Height(0).CornerRadius("2.5")
+            .HorizontalAlignment("Left").VerticalAlignment("Bottom").Margin("9.5,0,0,9.5")
+            .Background("{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}")
+        holdContent.Add("TextBlock").Name("HoldCaption").Text(GetLang("按住说话"))
+            .HorizontalAlignment("Center").TextAlignment("Center").Margin("0,4,0,0")
+        continuous := this._VoiceButton(voiceButtons, "BtnToggle", "连续输入", true)
+        continuousContent := continuous.Add("StackPanel").VerticalAlignment("Center")
+        wave := continuousContent.Add("Viewbox").Width(22).Height(22).HorizontalAlignment("Center")
+            .Add("Grid").Name("WaveGlyph").Width(26).Height(26)
+        wave.Add("Path").Name("WaveBars").Data(this._WavePath(0, 0))
+            .Stroke("{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}")
+            .StrokeThickness(2).StrokeStartLineCap("Round").StrokeEndLineCap("Round")
+        continuousContent.Add("TextBlock").Name("ToggleCaption").Text(GetLang("连续输入"))
+            .HorizontalAlignment("Center").TextAlignment("Center").Margin("0,4,0,0")
 
-        ; 按钮行（置顶开关靠右）
-        btnRow := body.Add("Grid").Grid_Row(2)
-        btnRow.Cols("Auto", "Auto", "Auto", "Auto", "*", "Auto")
-        btnRow.Add("Button").Grid_Column(0).Name("BtnStart").Content(GetLang("开始")).MinWidth(80).Padding("8,0").Height(32).MinHeight(32).Margin("0,4,6,4")
-        btnRow.Add("Button").Grid_Column(1).Name("BtnStop").Content(GetLang("停止")).Width(80).Height(32).MinHeight(32).Margin("0,4,6,4")
-        btnRow.Add("Button").Grid_Column(2).Name("BtnCopy").Content(GetLang("复制")).Width(80).Height(32).MinHeight(32).Margin("0,4,6,4")
-        btnRow.Add("Button").Grid_Column(3).Name("BtnClear").Content(GetLang("清空")).Width(80).Height(32).MinHeight(32).Margin("0,4,6,4")
-        btnRow.Add("CheckBox").Grid_Column(5).Name("TopCon").Content(GetLang("窗口置顶"))
-            .VerticalAlignment("Center").Margin("0,0,0,0").Foreground("{DynamicResource TextMain}")
-
-        ; 结果标题
-        CmdEditorForm.Label(body, "识别结果").Grid_Row(3).Margin("0,8,0,4").VerticalAlignment("Center")
-
-        ; 结果编辑框（只读，可全选复制）
-        body.Add("TextBox").Grid_Row(4).Name("EdResult").TextWrapping("Wrap").IsReadOnly("True")
-            .VerticalContentAlignment("Top").Margin("0,0,0,4")
+        ; 输入内容标签与复制、清空共用框外标题行。
+        CmdEditorForm.Label(header, "输入内容").Grid_Row(1).Margin("0,4,0,0").VerticalAlignment("Center")
+        actions := header.Add("StackPanel").Grid_Row(1).Grid_Column(1).Orientation("Horizontal")
+            .HorizontalAlignment("Left").VerticalAlignment("Center").Margin("0,4,0,0")
+        CmdEditorForm.IconButton(actions, "BtnCopy", 0xE8C8, "复制").FontSize(16).Margin("0,0,4,0").Focusable("False")
+        CmdEditorForm.IconButton(actions, "BtnClear", 0xE74D, "清空").FontSize(16).Focusable("False")
+        body.Add("TextBox").Grid_Row(1).Name("EdResult").Style("{StaticResource RmtMultiLineTextBox}")
+            .TextWrapping("Wrap").IsReadOnly("True").VerticalContentAlignment("Top")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
             .ScrollViewer_VerticalScrollBarVisibility("Auto")
 
-        ; 提示文案
-        body.Add("TextBlock").Grid_Row(5).Text(GetLang("语音在本地实时转写。首次使用某种语言时需下载模型。"))
-            .Foreground("{DynamicResource TextSub}").TextWrapping("Wrap").Margin("0,2,0,0")
+        ; 加载、录音和错误状态统一显示在输入内容框下方。
+        body.Add("TextBlock").Grid_Row(2).Name("TxtStatus").Text("").Foreground("{DynamicResource TextSub}")
+            .TextWrapping("Wrap").Margin("0,6,0,0")
 
         ; === 创建 XAMLHost ===
         ownerHwnd := (IsObject(MainSoftData.MyGui) && MainSoftData.MyGui.HasProp("Hwnd")) ? MainSoftData.MyGui.Hwnd : 0
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
-        selector.Add("ComboBox", languageItems).Name("SttLanguage").MinWidth(155).MinHeight(28).SelectedIndex(selectedIndex)
+        selector.Add("ComboBox", languageItems).Grid_Column(1).Name("SttLanguage").Width(200).MinWidth(200).HorizontalAlignment("Left").MinHeight(28).SelectedIndex(selectedIndex)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", ownerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="688" Height="440"')
+        minWidth := Max(600, Ceil((CmdEditorForm.LabelWidth() + 200 + this.voiceButtonsWidth + 44) * Max(1, XAMLHost.GetUiScale())))
+        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="' Max(688, minWidth) '" Height="380" MinWidth="' minWidth '" MinHeight="300"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 
@@ -340,13 +368,16 @@ class SttGui {
         this.ui.OnEvent("Window", "Closing", ObjBindMethod(this, "OnWindowClosing"))
         this.ui.OnEvent("Window", "LoadedHwnd", ObjBindMethod(this, "OnWindowLoad"))
         this.ui.OnEvent("BtnClosePanel", "Click", ObjBindMethod(this, "OnClose"))
-        this.ui.OnEvent("BtnStart", "Click", ObjBindMethod(this, "OnStartClick"))
-        this.ui.OnEvent("BtnStop", "Click", ObjBindMethod(this, "OnStopClick"))
+        this.ui.OnEvent("BtnToggle", "Click", ObjBindMethod(this, "OnToggleClick"))
+        this.ui.OnEvent("BtnHold", "PreviewMouseLeftButtonDown", ObjBindMethod(this, "OnHoldMouseDown"))
+        this.ui.OnEvent("BtnHold", "PreviewMouseLeftButtonUp", ObjBindMethod(this, "OnHoldMouseUp"))
+        this.ui.OnEvent("Window", "Deactivated", ObjBindMethod(this, "OnHoldFocusLost"))
+        this.ui.OnEvent("Window", "PreviewKeyDown:Space", ObjBindMethod(this, "OnHoldSpaceDown"))
+        this.ui.OnEvent("Window", "PreviewKeyUp:Space", ObjBindMethod(this, "OnHoldSpaceUp"))
         this.ui.OnEvent("BtnCopy", "Click", ObjBindMethod(this, "OnCopyClick"))
         this.ui.OnEvent("BtnClear", "Click", ObjBindMethod(this, "OnClearClick"))
         this.ui.OnEvent("SttLanguage", "SelectionChanged", ObjBindMethod(this, "OnLanguageChanged"))
-        this.ui.OnEvent("TopCon", "Checked", ObjBindMethod(this, "OnTogTop"))
-        this.ui.OnEvent("TopCon", "Unchecked", ObjBindMethod(this, "OnTogTop"))
+        this.ui.OnEvent("BtnPin", "Click", ObjBindMethod(this, "OnTogTop"))
 
         if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
             this.hasGui := false
@@ -362,6 +393,8 @@ class SttGui {
 
     OnWindowLoad(state, ctrl, event) {
         XamlWin.OnLoadTheme(this.ui)
+        ; 让窗口收到 Space，避免全局宏热键先吞键；输入状态仍由 WPF 事件管理。
+        this.spacePassKeys := WinHotkey.Register(["~*Space", "~*Space Up"], (*) => 0, this.Hwnd())
     }
 
     OnWindowClosing(state, ctrl, event) {
@@ -379,23 +412,109 @@ class SttGui {
 
     ; ---------- 开关 ----------
     OnTogTop(state := unset, ctrl := unset, event := unset) {
-        ; XAML 侧勾选/取消传 event=Checked/Unchecked；批量回传时走 state 字典
-        if (IsSet(event) && event != "")
-            this._topOn := (event == "Checked")
-        else if (IsSet(state) && IsObject(state) && state.Has("TopCon"))
-            this._topOn := (state["TopCon"] = "True" || state["TopCon"] = 1)
-        else
-            return
+        this._topOn := !this._topOn
         this._ApplyTopMost()
     }
 
     _ApplyTopMost() {
         if (!IsObject(this.ui))
             return
+        this.ui.Update("BtnPin", "Background", this._topOn ? "{DynamicResource BtnPressBg}" : "Transparent")
+        this.ui.Update("BtnPin", "Foreground", this._topOn ? "{DynamicResource Accent}" : "{DynamicResource TitleBarForeground}")
         try this.ui.Update("Window", "Topmost", this._topOn ? "True" : "False")
         hwnd := this.Hwnd()
         if (hwnd)
             try WinSetAlwaysOnTop(this._topOn ? 1 : 0, "ahk_id " hwnd)
+    }
+
+    _VoiceButton(parent, name, caption, primary) {
+        activeCaption := primary ? GetLang("停止输入") : GetLang("正在聆听…")
+        width := Max(90, Ceil(Max(RmtDialog._LinePx(GetLang(caption), 13), RmtDialog._LinePx(activeCaption, 13)) + 16))
+        this.voiceButtonsWidth += width
+        button := parent.Add("Button").Name(name).Width(width).MinWidth(width).Height(60).MinHeight(60)
+            .Padding("8,6").FontSize(XAMLHost.FontSize(-2)).Cursor("Hand").Focusable("False")
+            .Background("Transparent").BorderBrush("{DynamicResource InputStroke}").BorderThickness(1)
+            .Foreground("{DynamicResource Accent}")
+        button.InjectResources('<Style TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Grid><Border x:Name="Card" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><Ellipse x:Name="StateDot" Width="5" Height="5" Fill="{DynamicResource ActionText}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="6" Visibility="Collapsed" IsHitTestVisible="False"/></Grid><ControlTemplate.Triggers><Trigger Property="Tag" Value="VoiceInputActive"><Setter TargetName="StateDot" Property="Visibility" Value="Visible"/></Trigger><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Card" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/></Trigger><MultiTrigger><MultiTrigger.Conditions><Condition Property="Tag" Value="VoiceInputActive"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions><Setter TargetName="Card" Property="Background" Value="{DynamicResource MainActionHoverBg}"/></MultiTrigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="Card" Property="Background" Value="{DynamicResource MainButtonPressBg}"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="Card" Property="Opacity" Value="0.45"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
+        return button
+    }
+
+    ; 与 VoiceDll 的 WASAPI 采集设备一致：优先通信麦克风，再回退默认麦克风。
+    ; 只读取 IAudioMeterInformation 的峰值，不创建第二路录音。
+    _ReadAudioLevel() {
+        if (!this.HasProp("audioMeterTried") || !this.audioMeterTried) {
+            this.audioMeterTried := true
+            this.audioMeter := 0
+            device := 0
+            try {
+                audioEnumerator := ComObject("{BCDE0395-E52F-467C-8E3D-C4579291692E}", "{A95664D2-9614-4F35-A746-DE8DB63617E6}")
+                try ComCall(4, audioEnumerator, "Int", 1, "Int", 2, "Ptr*", &device)
+                catch
+                    ComCall(4, audioEnumerator, "Int", 1, "Int", 0, "Ptr*", &device)
+                iid := Buffer(16)
+                DllCall("ole32\IIDFromString", "WStr", "{C02216F6-8C67-4B5B-9D00-D008E73E0064}", "Ptr", iid, "HRESULT")
+                meter := 0
+                ComCall(3, device, "Ptr", iid, "UInt", 23, "Ptr", 0, "Ptr*", &meter)
+                this.audioMeter := meter
+            } catch {
+                this.audioMeter := 0
+            } finally {
+                if (device)
+                    ObjRelease(device)
+            }
+        }
+        peak := 0.0
+        if (this.audioMeter) {
+            try ComCall(3, this.audioMeter, "Float*", &peak)
+            catch {
+                this._CloseAudioMeter()
+                this.audioMeterTried := true
+            }
+        }
+        return Min(1.0, Max(0.0, peak))
+    }
+
+    _CloseAudioMeter() {
+        if (this.HasProp("audioMeter") && this.audioMeter)
+            ObjRelease(this.audioMeter)
+        this.audioMeter := 0
+        this.audioMeterTried := false
+    }
+
+    _AnimateVoice() {
+        ; 平方根放大小音量，快起慢落，避免每拍骤变；静音时填充归零。
+        target := Sqrt(this._ReadAudioLevel())
+        this.audioLevel := target > this.audioLevel ? target : Max(target, this.audioLevel * 0.65)
+        phase := (A_TickCount - this.recordStartTick) / 150
+        glyph := this.holdSource != "" ? "HoldGlyph" : "WaveGlyph"
+        this.ui.Update(glyph, "Opacity", Format("{:.2f}", 0.85 + 0.15 * Sin(phase)))
+        if (this.holdSource != "")
+            this.ui.Update("MicFill", "Height", Format("{:.2f}", 11 * this.audioLevel))
+        else
+            this.ui.Update("WaveBars", "Data", this._WavePath(this.audioLevel, phase))
+    }
+
+    _WavePath(level, phase) {
+        path := ""
+        loop 5 {
+            ; Fluent 风格圆端声波，五根竖线随音量和相位循环变化。
+            height := level == 0 && phase == 0 ? [7, 13, 21, 13, 7][A_Index]
+                : 3 + 20 * level * (0.35 + 0.65 * Abs(Sin(phase + A_Index * 0.8)))
+            x := 3 + (A_Index - 1) * 5
+            path .= Format("M{} {:.2f}V{:.2f} ", x, 13 - height / 2, 13 + height / 2)
+        }
+        return path
+    }
+
+    _CheckMicrophone(force := false) {
+        if (!force && this.microphoneCheckTick && A_TickCount - this.microphoneCheckTick < 1000)
+            return false
+        previous := this.microphoneError
+        this.microphoneError := InitSttEngine().CaptureDeviceError()
+        this.microphoneCheckTick := A_TickCount
+        if (previous != "" && this.microphoneError == "")
+            this.inputError := ""
+        return previous != this.microphoneError
     }
 
     ; ---------- 状态刷新 ----------
@@ -403,6 +522,8 @@ class SttGui {
         if (!IsObject(this.ui))
             return
         engine := InitSttEngine()
+        if (!this.recording)
+            this._CheckMicrophone()
         dllOk := engine.IsDllReady()
         streamOk := engine.IsStreamModelReady(this.language)
         download := SttGui.activeDownload
@@ -410,6 +531,7 @@ class SttGui {
             && SttEngine.ModelLanguage(download.language) == SttEngine.ModelLanguage(this.language)
         canStart := !this.recording && !this.loading && !downloading
 
+        canRecord := canStart && (!dllOk || !streamOk || this.microphoneError == "")
         if (this.loading) {
             status := GetLang("模型正在加载…")
         } else if (downloading && (download.downloadState == "wait" || download.downloadState == "dl")) {
@@ -425,16 +547,41 @@ class SttGui {
             status := GetLang("语音插件未安装（缺少 VoiceDll.dll）")
         } else if (!streamOk) {
             status := GetLang("识别模型未就绪，请先下载模型")
+        } else if (this.microphoneError != "") {
+            status := engine._ErrText(this.microphoneError, false)
+        } else if (this.inputError != "") {
+            status := this.inputError
         } else if (engine.streamLanguage != this.language) {
             status := GetLang("就绪（模型预热中）")
         } else {
             status := GetLang("就绪（流式模型已加载）")
         }
         this.ui.Update("TxtStatus", "Text", status)
-        this.ui.Update("BtnStart", "Content", dllOk && streamOk ? GetLang("开始") : GetLang("下载识别模型"))
-        this.ui.Update("BtnStart", "IsEnabled", canStart ? "True" : "False")
+        held := this.recording && this.holdSource != ""
+        continuous := this.recording && !held
+        this.ui.Update("HoldCaption", "Text", held ? GetLang("正在聆听…") : GetLang("按住说话"))
+        this.ui.Update("ToggleCaption", "Text", continuous ? GetLang("停止输入") : GetLang("连续输入"))
+        this.ui.Update("BtnToggle", "ToolTip", continuous ? GetLang("停止输入") : (dllOk && streamOk ? GetLang("连续输入") : GetLang("下载识别模型")))
+        this.ui.Update("BtnToggle", "IsEnabled", (canRecord || continuous) ? "True" : "False")
+        this.ui.Update("BtnHold", "IsEnabled", (canRecord || this.recording && this.holdSource != "") ? "True" : "False")
+        this.ui.Update("BtnHold", "Background", held ? "{DynamicResource ActionPressBg}" : "Transparent")
+        this.ui.Update("BtnHold", "Foreground", held ? "{DynamicResource ActionText}" : "{DynamicResource Accent}")
+        this.ui.Update("BtnToggle", "Background", continuous ? "{DynamicResource ActionPressBg}" : "Transparent")
+        this.ui.Update("BtnToggle", "Foreground", continuous ? "{DynamicResource ActionText}" : "{DynamicResource Accent}")
+        this.ui.Update("BtnHold", "Tag", held ? "VoiceInputActive" : "")
+        this.ui.Update("BtnToggle", "Tag", continuous ? "VoiceInputActive" : "")
+        this.ui.Update("BtnHold", "BorderBrush", held ? "{DynamicResource Accent}" : "{DynamicResource InputStroke}")
+        this.ui.Update("BtnToggle", "BorderBrush", continuous ? "{DynamicResource Accent}" : "{DynamicResource InputStroke}")
+        this.ui.Update("HoldGlyph", "Opacity", "1")
+        this.ui.Update("WaveGlyph", "Opacity", "1")
+        this.ui.Update("MicFill", "Height", "0")
+        this.ui.Update("WaveBars", "Data", this._WavePath(0, 0))
+        if (!this.recording) {
+            this.audioLevel := 0.0
+            this._CloseAudioMeter()
+        }
         this.ui.Update("SttLanguage", "IsEnabled", canStart ? "True" : "False")
-        this.ui.Update("BtnStop", "IsEnabled", this.recording ? "True" : "False")
+        this.ui.Update("BtnClear", "IsEnabled", this.recording || this.loading ? "False" : "True")
     }
 
     _FormatElapsed() {
@@ -502,9 +649,19 @@ class SttGui {
         if (!this.hasGui || !IsObject(this.ui))
             return
 
-        if (!this.recording)
+        if (this.holdSource != "") {
+            if (!WinActive("ahk_id " this.Hwnd()) || !this._IsHoldPressed(this.holdSource)) {
+                this._EndHold()
+                return
+            }
+        }
+        if (!this.recording) {
+            if (this._CheckMicrophone())
+                this._RefreshUi()
             return
+        }
 
+        this._AnimateVoice()
         engine := InitSttEngine()
 
         ; --- 流式：增量上屏（平滑逐字渲染） ---
@@ -560,8 +717,9 @@ class SttGui {
 
     ; 写结果框并滚到末尾
     _RenderResult(t) {
-        this.ui.Update("EdResult", "Text", t)
-        try this.ui.Update("EdResult", "CaretIndex", StrLen(t))
+        text := this.baseText (this.baseText != "" && t != "" && !RegExMatch(this.baseText, "\s$") ? " " : "") t
+        this.ui.Update("EdResult", "Text", text)
+        try this.ui.Update("EdResult", "CaretIndex", StrLen(text))
     }
 
     ; 最终文本（精修结果/回溯修正）：整段落地，不走动画
@@ -573,13 +731,77 @@ class SttGui {
     }
 
     ; ---------- 按钮 ----------
+    OnToggleClick(*) {
+        if (this.recording)
+            this.OnStopClick()
+        else
+            this.OnStartClick()
+    }
+
+    OnHoldMouseDown(*) => this._BeginHold("mouse")
+    OnHoldMouseUp(*) {
+        if (this.holdSource == "mouse")
+            this._EndHold()
+    }
+
+    OnHoldSpaceDown(*) {
+        if (this.spaceDown)
+            return
+        this.spaceDown := true
+        this._BeginHold("space")
+    }
+
+    OnHoldSpaceUp(*) {
+        this.spaceDown := false
+        if (this.holdSource == "space")
+            this._EndHold()
+    }
+
+    OnHoldFocusLost(*) {
+        this.spaceDown := false
+        this._EndHold()
+    }
+
+    ; WPF owns Space events; querying the AHK process key queue can miss a foreign window's key state.
+    _IsHoldPressed(source) => source == "space" ? this.spaceDown : (DllCall("user32\GetAsyncKeyState", "Int", 1, "Short") & 0x8000) != 0
+
+    _BeginHold(source) {
+        if (!this.hasGui || this.recording || this.loading || this.holdSource != "")
+            return
+        if (!this._IsHoldPressed(source) || !WinActive("ahk_id " this.Hwnd()))
+            return
+        this.holdSource := source
+        this.OnStartClick()
+        ; 加载期间可能已经松开，不能在模型就绪后继续录音。
+        if (!this.recording || !this._IsHoldPressed(source) || !WinActive("ahk_id " this.Hwnd()))
+            this._EndHold()
+    }
+
+    _EndHold() {
+        if (this.holdSource == "")
+            return
+        this.holdSource := ""
+        if (this.recording)
+            this.OnStopClick()
+        else if (this.hasGui)
+            this._RefreshUi()
+    }
+
     OnStartClick(state := "", ctrl := "", event := "") {
         engine := InitSttEngine()
-        if (this.recording || this.loading)
+        if (!this.hasGui || this.recording || this.loading)
             return
 
         if (!SttGui.RequestModelDownload(this.language))
             return
+        this.inputError := ""
+        this._CheckMicrophone(true)
+        if (this.microphoneError != "") {
+            this._RefreshUi()
+            return
+        }
+
+        hold := this.holdSource
         ; 若预热还没跑完（开窗 300ms 内就点了开始），这里会阻塞加载一次；
         ; 正常情况下 OnPreload 已加载好，这一步直接返回。
         if (engine.streamLanguage != this.language) {
@@ -587,22 +809,32 @@ class SttGui {
             this._RefreshUi()
             Sleep(50)
         }
+        if (!this.hasGui || (hold != "" && (this.holdSource != hold
+            || !this._IsHoldPressed(hold) || !WinActive("ahk_id " this.Hwnd())))) {
+            this.loading := false
+            if (this.hasGui)
+                this._RefreshUi()
+            return
+        }
         ok := engine.StreamBegin(this.language)
         this.loading := false
         if (!ok) {
+            this.inputError := GetLang("开始录音失败：") engine._ErrText(engine.lastError)
+            level := InStr(engine.lastError, "WASAPI ") == 1 ? RMT_LV_WARN : RMT_LV_ERROR
+            try RMTLogUi("语音输入", "录音启动失败: " engine.lastError, level)
             this.ui.Update("EdResult", "Foreground", "{DynamicResource InputText}")
+            this._CheckMicrophone(true)
             this._RefreshUi()
-            this.ui.Update("TxtStatus", "Text", GetLang("开始录音失败：") engine._ErrText(engine.lastError))
             return
         }
         this.recording := true
+        this.baseText := this.ui.Query("EdResult")
         this.lastLiveText := ""
         this.shownText := ""
         this.pendingText := ""
         this.liveRate := 1.0
         this.liveAcc := 0.0
         this.recordStartTick := A_TickCount
-        this.ui.Update("EdResult", "Text", "")
         this.ui.Update("EdResult", "Foreground", "{DynamicResource TextSub}")
         this._RefreshUi()
     }
@@ -614,9 +846,9 @@ class SttGui {
         ; 单模型：停止即收尾（refine=0），最终结果由流式识别器直接给出
         if (!engine.StreamEnd(0)) {
             this.recording := false
+            this.inputError := GetLang("识别失败：") engine._ErrText(engine.StreamGetLastError())
             this.ui.Update("EdResult", "Foreground", "{DynamicResource InputText}")
             this._RefreshUi()
-            this.ui.Update("TxtStatus", "Text", GetLang("识别失败：") engine._ErrText(engine.StreamGetLastError()))
             return
         }
         this._SetFinalText(engine.StreamGetResult())
@@ -634,6 +866,9 @@ class SttGui {
     }
 
     OnClearClick(state := "", ctrl := "", event := "") {
+        if (this.recording || this.loading)
+            return
+        this.baseText := ""
         this.ui.Update("EdResult", "Text", "")
         this.ui.Update("EdResult", "Foreground", "{DynamicResource InputText}")
         this.lastLiveText := ""
@@ -843,6 +1078,11 @@ class SttGui {
         if (this != SttGui.activeDownload)
             SetTimer(this.timerFunc, 0)
         SetTimer(this.preloadFunc, 0)
+        WinHotkey.UnregisterAll(this.spacePassKeys)
+        this.spacePassKeys := []
+        this.holdSource := ""
+        this.spaceDown := false
+        this._CloseAudioMeter()
         engine := InitSttEngine()
         if (this.recording)
             engine.StreamCancel()

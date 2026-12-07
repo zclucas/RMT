@@ -148,7 +148,7 @@ public partial class AhkWpfEngine
             }
 
             // KeyDown:Return / KeyUp:Alt / PreviewKeyDown:Delete 等：绑底层键盘事件，仅在目标键时上报
-            if (eventName.StartsWith("KeyDown:") || eventName.StartsWith("PreviewKeyDown:") || eventName.StartsWith("KeyUp:"))
+            if (eventName.StartsWith("KeyDown:") || eventName.StartsWith("PreviewKeyDown:") || eventName.StartsWith("KeyUp:") || eventName.StartsWith("PreviewKeyUp:"))
             {
                 int colon = eventName.IndexOf(':');
                 string baseEvt = eventName.Substring(0, colon);
@@ -165,8 +165,19 @@ public partial class AhkWpfEngine
                                 DumpStateWithArgs(ctrlName, baseEvt, e);
                                 // Enter：交给 AHK（发送 / Shift+换行），阻止 TextBox 再插入换行
                                 // Tab：交给 AHK 处理，阻止默认焦点移动（绑了 Tab 的窗口才会走到）
-                                if (keyFilter == "Return" || keyFilter == "Tab")
+                                if (keyFilter == "Return" || keyFilter == "Tab" || keyFilter == "Space")
                                     e.Handled = true;
+                            }
+                        };
+                    }
+                    else if (baseEvt == "PreviewKeyUp")
+                    {
+                        ue.PreviewKeyUp += (s, e) =>
+                        {
+                            if (KeyMatchesFilter(e, keyFilter))
+                            {
+                                DumpStateWithArgs(ctrlName, baseEvt, e);
+                                if (keyFilter == "Space") e.Handled = true;
                             }
                         };
                     }

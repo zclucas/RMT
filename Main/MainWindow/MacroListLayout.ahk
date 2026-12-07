@@ -104,7 +104,7 @@
         icon := ' FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Margin="4,0,0,0" Content="&#xE713;" ToolTip="' tip '"'
         if (vlMode) {
             return '<Button Tag="FoldPos"' icon '>'
-                . '<Button.Style><Style TargetType="Button" BasedOn="{StaticResource RmtFoldToolBtn}">'
+                . '<Button.Style><Style TargetType="Button" BasedOn="{StaticResource RmtFoldToolBtn}"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>'
                 . '<Setter Property="Visibility" Value="Collapsed"/>'
                 . '<Style.Triggers><DataTrigger Binding="{Binding FoldTKTypeEnabled}" Value="False">'
                 . '<Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>'
@@ -174,7 +174,7 @@
         iconStyle := ' Style="{StaticResource RmtIconBtn}"'
         if (vlMode) {
             return '<Button Tag="FoldBtn" Width="' this._CtrlH() '" MinHeight="' this._CtrlH() '" Margin="0,0,6,0" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14">'
-                . '<Button.Style><Style TargetType="Button" BasedOn="{StaticResource RmtIconBtn}">'
+                . '<Button.Style><Style TargetType="Button" BasedOn="{StaticResource RmtIconBtn}"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>'
                 . '<Setter Property="Content" Value="&#xE70D;"/>'
                 . '<Style.Triggers><DataTrigger Binding="{Binding Folded}" Value="True"><Setter Property="Content" Value="&#xE76C;"/></DataTrigger></Style.Triggers>'
                 . '</Style></Button.Style></Button>'
@@ -231,11 +231,11 @@
             . '<Setter Property="Padding" Value="0"/><Setter Property="Margin" Value="0"/>'
             . '<Setter Property="Cursor" Value="Hand"/>'
             . '<Setter Property="Background" Value="Transparent"/>'
-            . '<Setter Property="BorderBrush" Value="Transparent"/>'
-            . '<Setter Property="BorderThickness" Value="0"/>'
+            . '<Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>'
+            . '<Setter Property="BorderThickness" Value="1"/>'
             . '<Setter Property="Foreground" Value="{DynamicResource TextSub}"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
-            . '<Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4" Width="22" Height="22">'
+            . '<Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4" Width="22" Height="22" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">'
             . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>'
             . '</Border>'
             . '<ControlTemplate.Triggers>'
@@ -406,7 +406,7 @@
             . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
         railHoverW := this._AiRailHoverW()
         tabW := this._AiTabW()
-        aiRail := '<Style x:Key="RmtAiRailBtn" TargetType="Button">'
+        aiRail := '<Style x:Key="RmtAiRailBtn" TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>'
             . '<Setter Property="Width" Value="' railHoverW '"/><Setter Property="MinWidth" Value="' railHoverW '"/>'
             . '<Setter Property="MaxWidth" Value="' railHoverW '"/>'
             . '<Setter Property="Height" Value="200"/>'
@@ -431,10 +431,10 @@
             . '</ControlTemplate></Setter.Value></Setter></Style>'
         groupRail := StrReplace(aiRail, "RmtAiRailBtn", "RmtGroupRailBtn")
         groupRail := StrReplace(groupRail, "M 18,0 L 18,200 L 0,176 L 0,24 Z", "M 0,0 L 0,200 L 18,176 L 18,24 Z")
-        sideModeTab := '<Style x:Key="RmtSideModeTab" TargetType="Button">'
+        sideModeTab := '<Style x:Key="RmtSideModeTab" TargetType="Button"><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>'
             . '<Setter Property="Foreground" Value="{DynamicResource TextMain}"/>'
             . '<Setter Property="Background" Value="Transparent"/>'
-            . '<Setter Property="BorderThickness" Value="0"/>'
+            . '<Setter Property="BorderThickness" Value="1"/>'
             . '<Setter Property="Padding" Value="5,4"/>'
             . '<Setter Property="Width" Value="' tabW '"/>'
             . '<Setter Property="MinWidth" Value="' tabW '"/>'
@@ -447,7 +447,7 @@
             . '<Setter Property="VerticalContentAlignment" Value="Center"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
             . '<Grid Height="28" ClipToBounds="True">'
-            . '<Border x:Name="Bd" Background="Transparent" BorderThickness="0" Padding="{TemplateBinding Padding}" Cursor="Hand" CornerRadius="0">'
+            . '<Border x:Name="Bd" Background="Transparent" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}" Cursor="Hand" CornerRadius="0" BorderBrush="{TemplateBinding BorderBrush}">'
             . '<Grid>'
             . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="{DynamicResource TextMain}" TextElement.FontSize="14" TextElement.FontWeight="SemiBold"/>'
             . '<Ellipse x:Name="SelDot" Width="6" Height="6" Fill="{DynamicResource Accent}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-3,-1,-3" Visibility="Collapsed" IsHitTestVisible="False"/>'

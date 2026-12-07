@@ -815,7 +815,7 @@ class CmdEditorForm {
             .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(12)
             .Width(28).Height(26).MinHeight(26).Padding("0").Cursor("Hand").VerticalAlignment("Center")
             .Foreground("{DynamicResource ErrorColor}")
-        btn.InjectResources('<Style TargetType="Button"><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource DangerHoverBg}"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource DangerPressBg}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
+        btn.InjectResources('<Style TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource DangerHoverBg}"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource DangerPressBg}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
         return btn
     }
 
@@ -842,7 +842,7 @@ class ScreenAreaPreview {
 
     static ButtonStyle() {
         ; 左移的距离抵消边框与内边距，让内容与同列普通标签对齐。
-        return '<Style TargetType="Button"><Setter Property="Width" Value="' this.ButtonWidth '"/><Setter Property="HorizontalAlignment" Value="Left"/><Setter Property="Margin" Value="-7,0,0,0"/><Setter Property="Padding" Value="6,0"/>'
+        return '<Style TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="Width" Value="' this.ButtonWidth '"/><Setter Property="HorizontalAlignment" Value="Left"/><Setter Property="Margin" Value="-7,0,0,0"/><Setter Property="Padding" Value="6,0"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
             . '<Border x:Name="surface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3" SnapsToDevicePixels="True">'
             . '<Grid><Border x:Name="hoverTint" Background="{DynamicResource Accent}" Opacity="0.16" CornerRadius="2" Visibility="Collapsed" IsHitTestVisible="False"/>'
@@ -1568,7 +1568,7 @@ class RmtFormLabel extends XAMLElement {
             [0xE722, "截图|抓图|屏幕截图"], ; Camera
             [0xEF60, "判断问题|文本|内容|Body|正文内容|提示内容|语音文本|写入内容|写入文本|分割文本|拼接内容|文本行|替换文本|输入内容|输出内容|输入|输出文本|识别结果|源文本内容|提取文本|提取内容1|提取内容2|提取内容3|提取内容4|提取内容5|提取内容6|文本提取"], ; TextEdit
             [0xE943, "JS 脚本|JS|脚本|正则表达式|表达式"], ; Code
-            [0xF2B7, "编码|文件编码|输入编码|输出编码|目标语言|自定义语言|语言|错误编码"], ; LocaleLanguage
+            [0xF2B7, "编码|文件编码|输入编码|输出编码|目标语言|自定义语言|识别语言|语言|错误编码"], ; LocaleLanguage
             [0xE8AC, "名称|标题|新标题|表名|保存名|配置名称|文本名称"], ; Rename
             [0xE767, "提示音|音量|声音|音频"], ; Volume
             [0xE768, "播放|宏|指令|循环体|分支指令|开始|结束|运行|播放/继续"], ; Play

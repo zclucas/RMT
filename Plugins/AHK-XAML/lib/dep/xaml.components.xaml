@@ -588,7 +588,7 @@
     </Style>
 
     <!-- 标题栏中间铬钮（最小/最大）：hover 直角。关闭钮才用右上圆角。 -->
-    <Style x:Key="TitleBarChromeButton" TargetType="Button">
+    <Style x:Key="TitleBarChromeButton" TargetType="Button"><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>
         <Setter Property="Width" Value="46"/>
         <Setter Property="Height" Value="30"/>
         <Setter Property="MinWidth" Value="46"/>
@@ -605,12 +605,12 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="border" Background="{TemplateBinding Background}" CornerRadius="0" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" SnapsToDevicePixels="True">
+                    <Border x:Name="border" Background="{TemplateBinding Background}" CornerRadius="0" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" SnapsToDevicePixels="True" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0"/>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="border" Property="Background" Value="{DynamicResource EditHoverBg}"/>
+                            <Setter TargetName="border" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/>
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
                             <Setter TargetName="border" Property="Background" Value="{DynamicResource BtnPressBg}"/>
@@ -622,11 +622,11 @@
     </Style>
 
     <!-- 标题栏最右侧关闭钮：hover 右上圆角贴窗口角 -->
-    <Style x:Key="TitleBarCloseButton" TargetType="Button" BasedOn="{StaticResource TitleBarChromeButton}">
+    <Style x:Key="TitleBarCloseButton" TargetType="Button" BasedOn="{StaticResource TitleBarChromeButton}"><Setter Property="BorderThickness" Value="0"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="border" Background="{TemplateBinding Background}" CornerRadius="{DynamicResource CloseBtnRadius}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" SnapsToDevicePixels="True">
+                    <Border x:Name="border" Background="{TemplateBinding Background}" CornerRadius="{DynamicResource CloseBtnRadius}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" SnapsToDevicePixels="True" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0"/>
                     </Border>
                     <ControlTemplate.Triggers>
@@ -983,7 +983,7 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <primitives:DatePickerTextBox x:Name="PART_TextBox" Grid.Column="0" Focusable="{TemplateBinding Focusable}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center" Background="Transparent" BorderThickness="0" Foreground="{TemplateBinding Foreground}" Padding="5,0,5,0" Margin="0,-2,0,0"/>
-                            <Button x:Name="PART_Button" Grid.Column="1" Focusable="False" Margin="2" Padding="4" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource TextSub}">
+                            <Button x:Name="PART_Button" Grid.Column="1" Focusable="False" Margin="2" Padding="4" Background="Transparent" BorderThickness="1" Foreground="{DynamicResource TextSub}">
                                 <TextBlock Text="&#xE787;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center" HorizontalAlignment="Center"/>
                             </Button>
                             <Popup x:Name="PART_Popup" AllowsTransparency="True" Placement="Bottom" StaysOpen="False">
@@ -1076,17 +1076,17 @@
 
 
 
-    <Style x:Key="DropdownMenuItem" TargetType="Button">
+    <Style x:Key="DropdownMenuItem" TargetType="Button"><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="Foreground" Value="{DynamicResource TextMain}"/>
-        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="Padding" Value="8,6"/>
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="HorizontalContentAlignment" Value="Left"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="3">
+                    <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="3" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
                         <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
@@ -1202,16 +1202,16 @@
     </Style>
 
     <!-- Breadcrumb Button -->
-    <Style x:Key="BreadcrumbButton" TargetType="Button">
+    <Style x:Key="BreadcrumbButton" TargetType="Button"><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="Foreground" Value="{DynamicResource TextSub}"/>
-        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Padding" Value="6,4"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border Background="{TemplateBinding Background}" CornerRadius="3" Padding="{TemplateBinding Padding}">
+                    <Border Background="{TemplateBinding Background}" CornerRadius="3" Padding="{TemplateBinding Padding}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
@@ -1234,10 +1234,10 @@
         <Setter Property="Padding" Value="8,4,4,4"/>
         <Setter Property="Margin" Value="0,0,6,6"/>
     </Style>
-    <Style x:Key="TagTokenCloseBtn" TargetType="Button">
+    <Style x:Key="TagTokenCloseBtn" TargetType="Button"><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="Foreground" Value="{DynamicResource TextSub}"/>
-        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Width" Value="20"/>
         <Setter Property="Height" Value="20"/>
@@ -1245,7 +1245,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border Background="{TemplateBinding Background}" CornerRadius="3">
+                    <Border Background="{TemplateBinding Background}" CornerRadius="3" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
                         <TextBlock Text="&#xE711;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
@@ -1380,7 +1380,7 @@
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="Foreground" Value="{DynamicResource TextMain}"/>
         <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>
         <Setter Property="Width" Value="56"/>
         <Setter Property="Height" Value="66"/>
         <Setter Property="Cursor" Value="Hand"/>
@@ -1411,7 +1411,7 @@
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="Foreground" Value="{DynamicResource TextMain}"/>
         <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>
         <Setter Property="Height" Value="22"/>
         <Setter Property="Padding" Value="6,0"/>
         <Setter Property="Cursor" Value="Hand"/>

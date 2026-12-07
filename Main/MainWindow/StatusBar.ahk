@@ -21,25 +21,11 @@
         this._AddStatusMetric(stats, "StatusGpu", GetLang("GPU"), 1)
         this._AddStatusMetric(stats, "StatusMemory", GetLang("内存"), 2)
         statusButtons := status.Add("StackPanel").Grid_Column(1).Orientation("Horizontal").VerticalAlignment("Center")
-        statusButtons.InjectResources('<Style x:Key="StatusMonitorSwitch" TargetType="CheckBox">'
-            . '<Setter Property="Foreground" Value="{DynamicResource TextMain}"/>'
-            . '<Setter Property="Cursor" Value="Hand"/>'
-            . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">'
-            . '<Border x:Name="Bd" Background="Transparent" CornerRadius="4" BorderBrush="Transparent" BorderThickness="1">'
-            . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>'
-            . '<ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True">'
-            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/></Trigger>'
-            . '<Trigger Property="IsChecked" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource ActionBg}"/>'
-            . '<Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ActionStroke}"/>'
-            . '<Setter Property="Foreground" Value="{DynamicResource ActionText}"/></Trigger>'
-            . '<MultiTrigger><MultiTrigger.Conditions><Condition Property="IsChecked" Value="True"/>'
-            . '<Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions>'
-            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainActionHoverBg}"/></MultiTrigger>'
-            . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
+        statusButtons.InjectResources(XamlStateButtonStyle("StatusMonitorSwitch", "CheckBox", "0"))
         for spec in [["StatusVariableMonitor", "variable", "变量监视器", MainSoftData.IsOpenListenVar],
             ["StatusMacroMonitor", "macro", "宏监视器", MySoftData.CMDTip]] {
             monitor := statusButtons.Add("CheckBox").Name(spec[1]).Tag(GetLang(spec[3]))
-                .Style("{StaticResource StatusMonitorSwitch}").IsChecked(spec[4] ? "True" : "False")
+                .Style("{StaticResource StatusMonitorSwitch}").BorderThickness(0).IsChecked(spec[4] ? "True" : "False")
                 .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(15)
                 .Width(34).Height(32).Margin("0,0,4,0")
             RmtMonitorIcons.Add(monitor, spec[2])
@@ -103,17 +89,17 @@
             .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource OutlineStroke}")
             .BorderThickness("1").CornerRadius("4")
         pop.InjectResources(RmtDownloadSource.ButtonStyle("StatusDownloadSourceButton"))
-        pop.InjectResources('<Style x:Key="StatusDeleteButton" TargetType="Button">'
+        pop.InjectResources('<Style x:Key="StatusDeleteButton" TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>'
             . '<Setter Property="Foreground" Value="White"/><Setter Property="Background" Value="#DC2626"/>'
             . '<Setter Property="Cursor" Value="Hand"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
-            . '<Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4">'
+            . '<Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">'
             . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>'
             . '<ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True">'
             . '<Setter TargetName="Bd" Property="Background" Value="#B91C1C"/></Trigger>'
             . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="#991B1B"/></Trigger>'
             . '<Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5"/></Trigger>'
             . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
-        pop.InjectResources('<Style x:Key="StatusIconButton" TargetType="Button">'
+        pop.InjectResources('<Style x:Key="StatusIconButton" TargetType="Button"><Setter Property="BorderThickness" Value="1"/>'
             . '<Setter Property="Background" Value="{DynamicResource ControlBg}"/><Setter Property="Foreground" Value="{DynamicResource TextMain}"/>'
             . '<Setter Property="BorderBrush" Value="{DynamicResource InputStroke}"/><Setter Property="Cursor" Value="Hand"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
@@ -133,21 +119,10 @@
         head.Add("Button").Grid_Column(1).Name("StatusPopClose").Content(Chr(0xE8BB))
             .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(12)
             .Width(32).Height(32).MinHeight(32).Padding("0")
-            .Background("Transparent").BorderThickness("0").Cursor("Hand")
+            .Background("Transparent").BorderThickness(1).Cursor("Hand")
             .Foreground("{DynamicResource TextMain}")
         tabs := g.Add("StackPanel").Orientation("Horizontal").HorizontalAlignment("Left").Name("StatusDownloadTabs").Grid_Row(1).Margin("10,0,10,0").Visibility("Collapsed")
-        pop.InjectResources('<Style x:Key="StatusDownloadTab" TargetType="RadioButton">'
-            . '<Setter Property="Foreground" Value="{DynamicResource TextSub}"/><Setter Property="Cursor" Value="Hand"/>'
-            . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">'
-            . '<Grid><Border x:Name="Bd" Background="Transparent" BorderBrush="{DynamicResource InputStroke}" BorderThickness="0,0,0,1" CornerRadius="4,4,0,0">'
-            . '<ContentPresenter Margin="10,9" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>'
-            . '</Grid>'
-            . '<ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True">'
-            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/></Trigger>'
-            . '<Trigger Property="IsChecked" Value="True">'
-            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource ActionBg}"/>'
-            . '<Setter Property="Foreground" Value="{DynamicResource ActionText}"/>'
-            . '</Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
+        pop.InjectResources(XamlStateButtonStyle("StatusDownloadTab", "RadioButton", "10,9"))
         for spec in [["Extensions", "扩展", 0xEA86], ["Drivers", "驱动", 0xE964], ["Downloaded", "已下载", 0xE930], ["Downloads", "下载中", 0xE896]] {
             tab := tabs.Add("RadioButton").Name("StatusTab" spec[1]).GroupName("StatusDownloadsTab")
                 .Style("{StaticResource StatusDownloadTab}").IsChecked(spec[1] == "Extensions" ? "True" : "False")
@@ -158,17 +133,7 @@
         }
         filters := g.Add("StackPanel").Name("StatusExtensionFilters").Grid_Row(2).Orientation("Horizontal")
             .HorizontalAlignment("Left").Margin("10,3,10,3").Visibility("Collapsed")
-        filters.InjectResources('<Style x:Key="StatusExtensionFilter" TargetType="RadioButton">'
-            . '<Setter Property="Foreground" Value="{DynamicResource TextSub}"/><Setter Property="Cursor" Value="Hand"/>'
-            . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">'
-            . '<Grid><Border x:Name="Bd" Background="Transparent" CornerRadius="4"/>'
-            . '<Border x:Name="Selected" Background="{DynamicResource Accent}" Opacity="0.12" CornerRadius="4" Visibility="Collapsed"/>'
-            . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid>'
-            . '<ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True">'
-            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/></Trigger>'
-            . '<Trigger Property="IsChecked" Value="True"><Setter TargetName="Selected" Property="Visibility" Value="Visible"/>'
-            . '<Setter Property="Foreground" Value="{DynamicResource Accent}"/></Trigger>'
-            . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
+        filters.InjectResources(XamlStateButtonStyle("StatusExtensionFilter", "RadioButton", "0"))
         for spec in [["All", "全部", 0xE71D], ["Models", "模型", 0xE99A], ["Other", "其他", 0xE712]] {
             tab := filters.Add("RadioButton").Name("StatusFilter" spec[1]).GroupName("StatusExtensionFilter")
                 .Style("{StaticResource StatusExtensionFilter}").IsChecked(spec[1] == "All" ? "True" : "False")

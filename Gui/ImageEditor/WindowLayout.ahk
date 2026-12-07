@@ -318,7 +318,7 @@
             tile.Add("Button").Name("BtnSampleDel" i).Content("✕").Width(18).Height(18)
                 .HorizontalAlignment("Right").VerticalAlignment("Top").Margin("0,2,2,0")
                 .FontSize("10").Padding("0").Cursor("Hand").FontWeight("Bold")
-                .Foreground("#FFFFFFFF").Background("#99000000").BorderThickness("0")
+                .Foreground("#FFFFFFFF").Background("#99000000").BorderThickness(1)
                 .ToolTip(GetLang("删除该样本"))
         }
         ; 点击右栏预览 → 中栏放大显示提取结果

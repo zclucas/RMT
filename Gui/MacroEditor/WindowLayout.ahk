@@ -52,17 +52,17 @@
             . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource ActionHoverBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ActionHoverStroke}"/></Trigger>'
             . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource ActionPressBg}"/></Trigger>'
             . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
-        modeTab := '<Style x:Key="RmtEditModeTab" TargetType="Button">'
+        modeTab := '<Style x:Key="RmtEditModeTab" TargetType="Button"><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>'
             . '<Setter Property="Height" Value="36"/><Setter Property="MinHeight" Value="36"/><Setter Property="MaxHeight" Value="36"/>'
             . '<Setter Property="Padding" Value="12,0"/><Setter Property="Cursor" Value="Hand"/>'
             . '<Setter Property="Background" Value="Transparent"/>'
-            . '<Setter Property="BorderThickness" Value="0"/>'
+            . '<Setter Property="BorderThickness" Value="1"/>'
             . '<Setter Property="Foreground" Value="{DynamicResource TextMain}"/>'
             . '<Setter Property="HorizontalContentAlignment" Value="Center"/>'
             . '<Setter Property="VerticalContentAlignment" Value="Center"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
             . '<Grid ClipToBounds="False">'
-            . '<Border x:Name="Bd" Background="Transparent" BorderThickness="0" Padding="{TemplateBinding Padding}" Cursor="Hand">'
+            . '<Border x:Name="Bd" Background="Transparent" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}" Cursor="Hand" BorderBrush="{TemplateBinding BorderBrush}">'
             . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="{DynamicResource TextMain}" TextElement.FontSize="' bodyFs '" TextElement.FontWeight="SemiBold"/>'
             . '</Border>'
             . '<Ellipse x:Name="SelDot" Width="6" Height="6" Fill="{DynamicResource Accent}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,3,3,0" Visibility="Collapsed" IsHitTestVisible="False"/>'
@@ -75,9 +75,9 @@
             . '<Trigger Property="Tag" Value="sel-first"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource TabSelBg}"/><Setter TargetName="Bd" Property="CornerRadius" Value="2,0,0,2"/><Setter TargetName="SelDot" Property="Visibility" Value="Visible"/></Trigger>'
             . '<Trigger Property="Tag" Value="sel-last"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource TabSelBg}"/><Setter TargetName="Bd" Property="CornerRadius" Value="0,2,2,0"/><Setter TargetName="SelDot" Property="Visibility" Value="Visible"/></Trigger>'
             . '<MultiTrigger><MultiTrigger.Conditions><Condition Property="IsMouseOver" Value="True"/><Condition Property="Tag" Value="sel-first"/></MultiTrigger.Conditions>'
-            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource TabSelBg}"/></MultiTrigger>'
+            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainSelectedHoverBg}"/></MultiTrigger>'
             . '<MultiTrigger><MultiTrigger.Conditions><Condition Property="IsMouseOver" Value="True"/><Condition Property="Tag" Value="sel-last"/></MultiTrigger.Conditions>'
-            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource TabSelBg}"/></MultiTrigger>'
+            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainSelectedHoverBg}"/></MultiTrigger>'
             . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
         graphFloat := '<Style x:Key="RmtEditGraphFloat" TargetType="Button">'
             . '<Setter Property="Height" Value="31"/><Setter Property="MinHeight" Value="31"/><Setter Property="MinWidth" Value="72"/>'
@@ -124,25 +124,25 @@
             . '<ScrollBar x:Name="PART_HorizontalScrollBar" Height="6" MinHeight="0" Orientation="Horizontal" Grid.Column="0" Grid.Row="1" Value="{TemplateBinding HorizontalOffset}" Maximum="{TemplateBinding ScrollableWidth}" ViewportSize="{TemplateBinding ViewportWidth}" Visibility="{TemplateBinding ComputedHorizontalScrollBarVisibility}" Style="{StaticResource RmtSbHorizontal}"/>'
             . '</Grid></ControlTemplate></Setter.Value></Setter></Style>'
         svImplicit := StrReplace(svStyle, 'x:Key="RmtThemedScrollViewer" ', '')
-        cmdRow := '<Style x:Key="RmtCmdRowBtn" TargetType="Button">'
-            . '<Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/>'
+        cmdRow := '<Style x:Key="RmtCmdRowBtn" TargetType="Button"><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>'
+            . '<Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="1"/>'
             . '<Setter Property="HorizontalContentAlignment" Value="Left"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
-            . '<Border x:Name="Bd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="3">'
+            . '<Border x:Name="Bd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="3" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">'
             . '<ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center"/>'
             . '</Border><ControlTemplate.Triggers>'
             . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource EditHoverBg}"/></Trigger>'
             . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource BtnPressBg}"/></Trigger>'
             . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
-        catHead := '<Style x:Key="RmtCatHeadBtn" TargetType="Button">'
-            . '<Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/>'
+        catHead := '<Style x:Key="RmtCatHeadBtn" TargetType="Button"><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>'
+            . '<Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="1"/>'
             . '<Setter Property="HorizontalContentAlignment" Value="Stretch"/>'
             . '<Setter Property="Padding" Value="6,0,4,0"/>'
             . '<Setter Property="ClipToBounds" Value="False"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
             . '<Grid Background="Transparent" ClipToBounds="False">'
             . '<Border Background="{TemplateBinding Background}" CornerRadius="3" Opacity="0.13" IsHitTestVisible="False"/>'
-            . '<Border x:Name="Hover" BorderThickness="1" CornerRadius="3" IsHitTestVisible="False"/>'
+            . '<Border x:Name="Hover" BorderThickness="1" CornerRadius="3" IsHitTestVisible="False" BorderBrush="{TemplateBinding BorderBrush}"/>'
             . '<ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Stretch" VerticalAlignment="Center" ClipToBounds="False"/>'
             . '</Grid><ControlTemplate.Triggers>'
             . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hover" Property="BorderBrush" Value="{DynamicResource OutlineStroke}"/></Trigger>'
@@ -156,7 +156,7 @@
             .Width(name == "BtnRecord" ? 96 : 31).Height(31).MinHeight(31)
             .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(14)
             .ToolTip(tip)
-            .Background("{DynamicResource ControlBg}")
+            .Background(isToggle ? "Transparent" : "{DynamicResource ControlBg}")
             .BorderBrush("{DynamicResource ControlBorder}")
             .BorderThickness("1.5")
             ; 清空/删除这类按钮用错误色前景，与其它编辑工具区分。
@@ -186,7 +186,7 @@
 
     _AddEditModeSeg(bar) {
         seg := bar.Add("Border").Height(36).MinHeight(36).Margin("0,0,8,0").VerticalAlignment("Center")
-            .Background("{DynamicResource ControlBg}")
+            .Background("Transparent")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1.5").CornerRadius("3")
             .SnapsToDevicePixels("True")
         inner := seg.Add("Grid")
@@ -215,7 +215,7 @@
         if (!IsObject(this.ui) || btn == "")
             return
         if (btn == "BtnTopMost") {
-            try this.ui.Update(btn, "Background", on ? "{DynamicResource MainButtonHoverBg}" : "Transparent")
+            try this.ui.Update(btn, "Background", on ? "{DynamicResource EditHoverBg}" : "Transparent")
             try this.ui.Update(btn, "ToolTip", GetLang(on ? "取消置顶" : "窗口置顶"))
             return
         }
@@ -231,7 +231,7 @@
             try this.ui.Update(btn, "Foreground", "{DynamicResource ActionText}")
             try this.ui.Update(btn "Dot", "Visibility", "Visible")
         } else {
-            try this.ui.Update(btn, "Background", "{DynamicResource ControlBg}")
+            try this.ui.Update(btn, "Background", "Transparent")
             try this.ui.Update(btn, "BorderBrush", "{DynamicResource ControlBorder}")
             try this.ui.Update(btn, "Foreground", "{DynamicResource TextMain}")
             try this.ui.Update(btn "Dot", "Visibility", "Collapsed")

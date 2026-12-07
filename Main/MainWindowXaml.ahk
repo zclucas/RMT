@@ -241,7 +241,7 @@ class MainWin {
         titleInfo.Add("TextBlock").Text(title).Foreground("{DynamicResource TitleBarForeground}").FontSize(XAMLHost.TitleFontSize()).FontWeight("Bold").VerticalAlignment("Center").Padding("0")
         this._BuildGlobalStateBadge(titleInfo)
         btnGroup := tb.Add("StackPanel").Grid_Column(1).Orientation("Horizontal").VerticalAlignment("Stretch")
-        chromeFlat := '<Style TargetType="Button"><Setter Property="VerticalAlignment" Value="Stretch"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="border" Background="{TemplateBinding Background}" CornerRadius="0" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="border" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="border" Property="Background" Value="{DynamicResource MainButtonPressBg}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
+        chromeFlat := '<Style TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="VerticalAlignment" Value="Stretch"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="border" Background="{TemplateBinding Background}" CornerRadius="0" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="border" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="border" Property="Background" Value="{DynamicResource MainButtonPressBg}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
         minBtn := btnGroup.Add("Button").Name("BtnMinimize").Style("{StaticResource TitleBarCloseButton}").WindowChrome_IsHitTestVisibleInChrome("True").Width(46).Height(titleHeight).MinHeight(titleHeight).Padding("0").VerticalAlignment("Stretch").Background("Transparent").Foreground("{DynamicResource TitleBarForeground}").BorderThickness(0)
         minBtn.InjectResources(chromeFlat)
         minBtn.Add("TextBlock").Text(Chr(0xE921)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(XAMLHost.TitleFontSize()).VerticalAlignment("Center").HorizontalAlignment("Center")
@@ -454,7 +454,7 @@ class MainWin {
             . '<Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#FFB5E58F"/><Setter Property="BorderBrush" Value="#FF5C9F36"/></Trigger>'
             . '<Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="#FF98D169"/><Setter Property="BorderBrush" Value="#FF4F8B2E"/></Trigger>'
             . '</Style.Triggers></Style>'
-            . '<Style x:Key="WakeBtnActive" TargetType="Button" BasedOn="{StaticResource StateBtnActive}">'
+            . '<Style x:Key="WakeBtnActive" TargetType="Button" BasedOn="{StaticResource StateBtnActive}"><Setter Property="BorderThickness" Value="1"/>'
             . '<Setter Property="Foreground" Value="#FF604500"/>'
             . '<Setter Property="Background" Value="#FFFFE7A3"/>'
             . '<Setter Property="BorderBrush" Value="#FFD5AB45"/>'
@@ -507,8 +507,8 @@ class MainWin {
         ; 图标按钮：透明底 + 主题派生悬停色 / 按下色
         iconBtnStyle := '<Style x:Key="RmtIconBtn" TargetType="Button">'
             . '<Setter Property="Background" Value="Transparent"/>'
-            . '<Setter Property="BorderBrush" Value="Transparent"/>'
-            . '<Setter Property="BorderThickness" Value="0"/>'
+            . '<Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>'
+            . '<Setter Property="BorderThickness" Value="1"/>'
             . '<Setter Property="Padding" Value="0"/>'
             . '<Setter Property="Cursor" Value="Hand"/>'
             . '<Setter Property="Foreground" Value="{DynamicResource TextMain}"/>'

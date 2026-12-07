@@ -64,9 +64,9 @@ class PromptGui {
         main.Rows(titleHeight, "*", 56)
         chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight)
         chrome.F1.Style("{StaticResource PromptPickButton}").Tag("0")
-        main.InjectResources('<Style x:Key="PromptPickButton" TargetType="Button" BasedOn="{StaticResource TitleBarChromeButton}">'
+        main.InjectResources('<Style x:Key="PromptPickButton" TargetType="Button" BasedOn="{StaticResource TitleBarChromeButton}"><Setter Property="BorderThickness" Value="0"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
-            . '<Border x:Name="surface" Background="{TemplateBinding Background}">'
+            . '<Border x:Name="surface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">'
             . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>'
             . '<ControlTemplate.Triggers>'
             . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="surface" Property="Background" Value="{DynamicResource EditHoverBg}"/></Trigger>'

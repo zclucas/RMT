@@ -20,6 +20,26 @@ PR 创建或更新、Dev 分支推送时，先在 Ubuntu 检查源码编码和�
 - 清单包含第三方二进制，本流程仅用于自签名测试。正式证书使用范围需按基金会要求确认，不能因测试签名成功就认定第三方文件可以正式签名。
 - 上传前后的文件都放在 `Test/output/signpath/`；失败的请求详情在 SignPath 查看。签名最多等待 20 分钟，若策略要求审批，应在等待期间审批。
 
+### 本地维护与桌面导出
+
+`.github/signpath-artifact.xml` 纳入 Git 保存，是唯一签名清单。当前与桌面 `RMT` 的 75 个路径一致。资源增删、改名或移动时，核对待签名范围，更新 XML 和脚本中的来源映射；已有上游签名的文件不加入待签名集合。
+
+在项目根目录运行：
+
+```powershell
+pwsh -File .github/scripts/signpath-artifacts.ps1 -Mode Check
+pwsh -File .github/scripts/signpath-artifacts.ps1 -Mode Export
+```
+
+`Export` 复用 CI 的双架构编译与文件集合校验，将当前源码编译的主程序、Worker、更新程序、XAML 引擎与其他待签名资源整合到桌面新建的 `RMT-signpath-时间戳/`，保留已有桌面 `RMT`。中间文件放在 `Test/output/signpath/`。需要本机安装双架构 AutoHotkey 和 Ahk2Exe；可通过 `A2X`、`AHK64`、`AHK32` 环境变量覆盖工具路径。
+
+- `RMT/x64/`、`RMT/x86/`：双架构待签名文件。
+- `RMT.zip`：内部路径从 `RMT/` 开始，与 XML 逐项核对。
+- `signpath-artifact.xml`：复制到服务器 SignPath Artifact Configuration 的配置。
+- `signpath-files.txt`：供人工核对的路径列表，由 XML 生成，不单独维护。
+
+可用 `-ExportDirectory` 指定尚不存在的导出目录。清单变化后重新导出，并手动同步服务器 XML；导出不会提交签名请求或修改服务器。
+
 ## Github资源管理（release.yml）
 
 GitHub 的发行版、资源附件、清单和资源标签均由此入口管理，节点明确标出仓库、架构和 Release 类型：

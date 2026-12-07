@@ -43,7 +43,7 @@
             .ToolTip(GetLang("按备注、触发键或指令内容筛选；Esc 清空"))
         searchGrid.Add("Button").Name("MacroSearchClear_" t).Grid_Column(2)
             .Style("{StaticResource RmtIconBtn}").Width(26).Height(26).MinHeight(26)
-            .Margin("4,0,0,0").Padding("0").BorderThickness("0").Background("Transparent")
+            .Margin("4,0,0,0").Padding("0").BorderThickness(1).Background("Transparent")
             .Content(Chr(0xE711)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(12)
             .ToolTip(GetLang("清空"))
         ; 命中提示与空状态：搜索时才显示，避免平时占位。

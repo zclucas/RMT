@@ -1064,17 +1064,17 @@ class DateRangePickerEx {
 
         iconBtn := mainGrid.Add("Button").Name(this.id "_IconBtn").Grid_Column(0).Width(38).Cursor("Hand")
         iconBtn.Add("TextBlock").Text(Chr(0xE787)).FontFamily("Segoe Fluent Icons").FontSize(14).Foreground("{DynamicResource TextSub}").HorizontalAlignment("Center").VerticalAlignment("Center")
-        iconBtn.InjectResources('<Style TargetType="Button"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4,0,0,4"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource EditHoverBg}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
+        iconBtn.InjectResources('<Style TargetType="Button"><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4,0,0,4" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource EditHoverBg}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
 
         mainGrid.Add("Border").Width(1).Background("{DynamicResource ControlBorder}").VerticalAlignment("Stretch").Grid_Column(1)
 
         startBtn := mainGrid.Add("Button").Name(this.id "_MainStartBtn").Content(this.GetFormattedDate(this.startStr)).Grid_Column(2).Cursor("Hand").FontWeight("SemiBold").Foreground("{DynamicResource TextMain}")
-        startBtn.InjectResources('<Style TargetType="Button"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="0"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource EditHoverBg}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
+        startBtn.InjectResources('<Style TargetType="Button"><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="0" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource EditHoverBg}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
 
         mainGrid.Add("Border").Width(1).Background("{DynamicResource ControlBorder}").VerticalAlignment("Stretch").Grid_Column(3)
 
         endBtn := mainGrid.Add("Button").Name(this.id "_MainEndBtn").Content(this.GetFormattedDate(this.endStr)).Grid_Column(4).Cursor("Hand").FontWeight("SemiBold").Foreground("{DynamicResource TextMain}")
-        endBtn.InjectResources('<Style TargetType="Button"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="0,4,4,0"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource EditHoverBg}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
+        endBtn.InjectResources('<Style TargetType="Button"><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="0,4,4,0" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource EditHoverBg}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
 
         pop := btn.AddRichPopover()
 
@@ -1136,8 +1136,8 @@ class DateRangePickerEx {
                 rangeBg.InjectResources('<Style TargetType="Border"><Setter Property="Background" Value="Transparent"/><Style.Triggers><Trigger Property="Tag" Value="Range"><Setter Property="Background" Value="{DynamicResource Accent}"/><Setter Property="Opacity" Value="0.2"/></Trigger></Style.Triggers></Style>')
 
                 ; Layer 2: Circular hover/selection button
-                btnDay := cell.Add("Button").Name(this.id "_Day_" dayId).Width(32).Height(32).BorderThickness("0").Cursor("Hand")
-                btnDay.InjectResources('<Style TargetType="Button"><Setter Property="Foreground" Value="{DynamicResource TextMain}"/><Setter Property="Background" Value="Transparent"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="16" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource EditHoverBg}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter><Style.Triggers><Trigger Property="Tag" Value="Selected"><Setter Property="Background" Value="{DynamicResource Accent}"/><Setter Property="Foreground" Value="White"/></Trigger><Trigger Property="Tag" Value="Today"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource Accent}"/><Setter Property="Foreground" Value="{DynamicResource Accent}"/></Trigger></Style.Triggers></Style>')
+                btnDay := cell.Add("Button").Name(this.id "_Day_" dayId).Width(32).Height(32).BorderThickness(1).Cursor("Hand")
+                btnDay.InjectResources('<Style TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="Foreground" Value="{DynamicResource TextMain}"/><Setter Property="Background" Value="Transparent"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="16" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource EditHoverBg}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter><Style.Triggers><Trigger Property="Tag" Value="Selected"><Setter Property="Background" Value="{DynamicResource Accent}"/><Setter Property="Foreground" Value="White"/></Trigger><Trigger Property="Tag" Value="Today"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource Accent}"/><Setter Property="Foreground" Value="{DynamicResource Accent}"/></Trigger></Style.Triggers></Style>')
             }
         }
 
@@ -1381,8 +1381,8 @@ _BreadcrumbBar(this, paths) {
     sp := this.Add("StackPanel").Orientation("Horizontal").Margin("0,0,0,15")
 
     for i, p in paths {
-        btn := sp.Add("Button").Content(p).Background("Transparent").BorderThickness(0).Foreground(i == paths.Length ? "{DynamicResource TextMain}" : "{DynamicResource Accent}").FontWeight(i == paths.Length ? "Bold" : "Normal").Cursor("Hand")
-        btn.InjectResources('<Style TargetType="Button"><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border Background="{TemplateBinding Background}"><ContentPresenter/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Opacity" Value="0.8"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
+        btn := sp.Add("Button").Content(p).Background("Transparent").BorderThickness(1).Foreground(i == paths.Length ? "{DynamicResource TextMain}" : "{DynamicResource Accent}").FontWeight(i == paths.Length ? "Bold" : "Normal").Cursor("Hand")
+        btn.InjectResources('<Style TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"><ContentPresenter/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Opacity" Value="0.8"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
 
         if (i < paths.Length) {
             chevron := sp.Add("ToggleButton").Content(Chr(0xE76C)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(10).Foreground("{DynamicResource TextSub}").Background("Transparent").BorderThickness(0).Margin("4,0").Cursor("Hand")
@@ -1390,9 +1390,9 @@ _BreadcrumbBar(this, paths) {
 
             pop := chevron.AddRichPopover()
             pop.Add("TextBlock").Text("Sibling Folders").FontWeight("Bold").Margin("0,0,0,5").Foreground("{DynamicResource TextSub}")
-            pop.Add("Button").Content(p " Resources").Background("Transparent").BorderThickness(0).HorizontalAlignment("Left")
-            pop.Add("Button").Content(p " Configs").Background("Transparent").BorderThickness(0).HorizontalAlignment("Left")
-            pop.Add("Button").Content(p " Utils").Background("Transparent").BorderThickness(0).HorizontalAlignment("Left")
+            pop.Add("Button").Content(p " Resources").Background("Transparent").BorderThickness(1).HorizontalAlignment("Left")
+            pop.Add("Button").Content(p " Configs").Background("Transparent").BorderThickness(1).HorizontalAlignment("Left")
+            pop.Add("Button").Content(p " Utils").Background("Transparent").BorderThickness(1).HorizontalAlignment("Left")
         }
     }
     return sp
@@ -1498,7 +1498,7 @@ _DataTableView(this, id, dataArray) {
 
     for i, col in columns {
         colIdx := (i - 1) * 2
-        headerGrid.Add("Button").Name(id "_Header_" StrReplace(col, " ", "")).Content(col).Grid_Column(colIdx).Background("Transparent").Foreground("{DynamicResource TextSub}").BorderThickness("0").FontSize(11).FontWeight("Bold").HorizontalContentAlignment("Left").Padding("10,0").Cursor("Hand")
+        headerGrid.Add("Button").Name(id "_Header_" StrReplace(col, " ", "")).Content(col).Grid_Column(colIdx).Background("Transparent").Foreground("{DynamicResource TextSub}").BorderThickness(1).FontSize(11).FontWeight("Bold").HorizontalContentAlignment("Left").Padding("10,0").Cursor("Hand")
 
         if (i < columns.Length) {
             headerGrid.Add("GridSplitter").Grid_Column(colIdx + 1).Width(1).HorizontalAlignment("Center").VerticalAlignment("Stretch").Background("{DynamicResource ControlBorder}")
@@ -1825,7 +1825,7 @@ _Snackbar(this, message, actionText := "") {
     sp.Add("TextBlock").Text(message).Foreground("{DynamicResource TextMain}").VerticalAlignment("Center").FontSize(13)
 
     if (actionText != "") {
-        sp.Add("Button").Content(actionText).Foreground("{DynamicResource Accent}").Background("Transparent").BorderThickness(0).Margin("15,0,0,0").FontWeight("Bold").VerticalAlignment("Center").Cursor("Hand")
+        sp.Add("Button").Content(actionText).Foreground("{DynamicResource Accent}").Background("Transparent").BorderThickness(1).Margin("15,0,0,0").FontWeight("Bold").VerticalAlignment("Center").Cursor("Hand")
     }
     return bdr
 }
@@ -2046,7 +2046,7 @@ class DataGridEx {
         startColIdx := 1
         for i, col in this.columns {
             colIdx := startColIdx + (i - 1) * 2
-            headerGrid.Add("Button").Name(this.id "_Table_Header_" StrReplace(col, " ", "")).Content(col).Grid_Column(colIdx).Background("Transparent").Foreground("{DynamicResource TextSub}").BorderThickness("0").FontSize(11).FontWeight("Bold").HorizontalContentAlignment("Left").Padding("10,0").Cursor("Hand")
+            headerGrid.Add("Button").Name(this.id "_Table_Header_" StrReplace(col, " ", "")).Content(col).Grid_Column(colIdx).Background("Transparent").Foreground("{DynamicResource TextSub}").BorderThickness(1).FontSize(11).FontWeight("Bold").HorizontalContentAlignment("Left").Padding("10,0").Cursor("Hand")
             headerGrid.Add("Border").Grid_Column(colIdx + 1).Width(1).HorizontalAlignment("Center").Background("{DynamicResource ControlBorder}").IsHitTestVisible("False")
             headerGrid.Add("GridSplitter").Name(this.id "_Table_Splitter_" i).Grid_Column(colIdx + 1).Width(7).HorizontalAlignment("Center").VerticalAlignment("Stretch").Background("Transparent").Cursor("SizeWE").ResizeBehavior("PreviousAndNext").ToolTip("Drag to resize, double-click to auto-fit")
         }
@@ -2698,12 +2698,12 @@ _Rating(this, id, opts := {}) {
 
             ; Left half button (covers left 50%)
             leftVal := idx - 0.5
-            leftBtn := starGrid.Add("Button").Name(id "_Half_" (idx * 2 - 1)).Width(iconSize / 2).HorizontalAlignment("Left").Background("Transparent").BorderThickness("0").Cursor("Hand").Padding("0").Tag(leftVal)
+            leftBtn := starGrid.Add("Button").Name(id "_Half_" (idx * 2 - 1)).Width(iconSize / 2).HorizontalAlignment("Left").Background("Transparent").BorderThickness(1).Cursor("Hand").Padding("0").Tag(leftVal)
             leftBtn.Add("TextBlock").Text(leftVal <= defaultVal ? icon : iconEmpty).FontFamily(iconFont).FontSize(iconSize).Foreground(leftVal <= defaultVal ? color : emptyColor).Margin("-" iconSize / 4 ",0,0,0")
 
             ; Right half button (covers right 50%)
             rightVal := idx
-            rightBtn := starGrid.Add("Button").Name(id "_Half_" (idx * 2)).Width(iconSize / 2).HorizontalAlignment("Right").Background("Transparent").BorderThickness("0").Cursor("Hand").Padding("0").Tag(rightVal)
+            rightBtn := starGrid.Add("Button").Name(id "_Half_" (idx * 2)).Width(iconSize / 2).HorizontalAlignment("Right").Background("Transparent").BorderThickness(1).Cursor("Hand").Padding("0").Tag(rightVal)
             rightBtn.Add("TextBlock").Text(rightVal <= defaultVal ? icon : iconEmpty).FontFamily(iconFont).FontSize(iconSize).Foreground(rightVal <= defaultVal ? color : emptyColor).Margin("0,0,-" iconSize / 4 ",0")
         }
     } else {
@@ -2711,7 +2711,7 @@ _Rating(this, id, opts := {}) {
         loop maxVal {
             idx := A_Index
             isFilled := idx <= defaultVal
-            btn := sp.Add("Button").Name(id "_Star_" idx).Background("Transparent").BorderThickness("0").Cursor("Hand").Padding("2,0").Margin("1,0").Tag(idx)
+            btn := sp.Add("Button").Name(id "_Star_" idx).Background("Transparent").BorderThickness(1).Cursor("Hand").Padding("2,0").Margin("1,0").Tag(idx)
             btn.Add("TextBlock").Text(isFilled ? icon : iconEmpty).FontFamily(iconFont).FontSize(iconSize).Foreground(isFilled ? color : emptyColor).Name(id "_StarIcon_" idx)
         }
     }
@@ -2856,7 +2856,7 @@ _EmojiPicker(this, id, opts := {}) {
     for i, emoji in allEmoji {
         url := _GetTwemojiUrl(emoji)
 
-        btn := emojiGrid.Add("Button").Name(id "_E_" i).Width(35).Height(35).Background("Transparent").BorderThickness("0").Cursor("Hand").Padding("6").Margin("1").ToolTip(emoji)
+        btn := emojiGrid.Add("Button").Name(id "_E_" i).Width(35).Height(35).Background("Transparent").BorderThickness(1).Cursor("Hand").Padding("6").Margin("1").ToolTip(emoji)
         btn.Add("Image").Source(url).Stretch("Uniform")
     }
 

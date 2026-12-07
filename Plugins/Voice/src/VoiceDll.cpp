@@ -69,6 +69,7 @@
 #include <chrono>
 #include <algorithm>
 #include <condition_variable>
+#include <cmath>
 
 #include "sherpa-onnx/c-api/c-api.h"
 
@@ -134,140 +135,194 @@ private:
 // ---------------------------------------------------------------------
 // WASAPI 麦克风采集（16k 单声道 float）
 // ---------------------------------------------------------------------
+// WASAPI uses the device mix format; conversion to mono/16 kHz stays in this worker.
 class WasapiCapture {
 public:
     bool Start(int targetRate);
-    // drainMs>0：先让采集线程继续跑这么久，把设备缓冲里最后几十毫秒的音频收进 pool_，
-    // 再停下。收尾要的「尾音」是流的属性，由本类负责，调用方不需要知道缓冲有多深。
     void Stop(int drainMs = 0);
-    // 提取所有等待的采样（float, [-1,1]），供喂给 KWS。非阻塞。
     int PullSamples(std::vector<float>& out);
-
+    std::string LastError() { std::lock_guard<std::mutex> lock(errorMx_); return error_; }
 private:
     void CaptureLoop();
+    void SetError(const char* step, HRESULT hr) {
+        char text[160];
+        snprintf(text, sizeof(text), "WASAPI %s (0x%08lX)", step, static_cast<unsigned long>(hr));
+        std::lock_guard<std::mutex> lock(errorMx_);
+        error_ = text;
+    }
     std::atomic<bool> running_{false};
     std::thread thread_;
-    IMMDevice* dev_ = nullptr;
-    IAudioClient* client_ = nullptr;
-    IAudioCaptureClient* capture_ = nullptr;
     int sampleRate_ = 16000;
-    std::vector<float> pool_;       // 待消费采样缓冲
-    std::mutex poolMx_;
+    std::vector<float> pool_;
+    std::mutex poolMx_, errorMx_, startupMx_;
+    std::condition_variable startupCv_;
+    bool startupReady_ = false, startupOk_ = false;
+    std::string error_;
 };
 
+// The valid bits in extensible PCM are left-aligned in their storage container.
+static float CaptureSample(const BYTE* p, WORD bits, bool floatingPoint) {
+    if (floatingPoint) {
+        double value = 0;
+        if (bits == 32) { float sample; memcpy(&sample, p, 4); value = sample; }
+        else if (bits == 64) memcpy(&value, p, 8);
+        return std::isfinite(value) ? static_cast<float>(std::max(-1.0, std::min(1.0, value))) : 0.0f;
+    }
+    if (bits == 8) return (static_cast<int>(*p) - 128) / 128.0f;
+    if (bits == 16) { int16_t v; memcpy(&v, p, 2); return v / 32768.0f; }
+    if (bits == 24) {
+        int32_t v = p[0] | (p[1] << 8) | (p[2] << 16);
+        if (v & 0x800000) v |= ~0xffffff;
+        return v / 8388608.0f;
+    }
+    int32_t v; memcpy(&v, p, 4); return static_cast<float>(v / 2147483648.0);
+}
+
 bool WasapiCapture::Start(int targetRate) {
+    Stop();
     sampleRate_ = targetRate;
-    HRESULT hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-    if (FAILED(hr) && hr != RPC_E_CHANGED_MODE && hr != S_FALSE) {
-        return false;
-    }
-    struct ComScope {
-        bool initialized;
-        ~ComScope() { if (initialized) CoUninitialize(); }
-    } com{SUCCEEDED(hr)};
-    IMMDeviceEnumerator* enumerator = nullptr;
-    hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL,
-                          IID_PPV_ARGS(&enumerator));
-    if (FAILED(hr)) return false;
-
-    // 默认录音设备（麦克风）
-    hr = enumerator->GetDefaultAudioEndpoint(eCapture, eCommunications, &dev_);
-    if (FAILED(hr)) {
-        // 回退：eConsole 类别
-        hr = enumerator->GetDefaultAudioEndpoint(eCapture, eConsole, &dev_);
-    }
-    enumerator->Release();
-    if (FAILED(hr)) return false;
-
-    hr = dev_->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr,
-                        reinterpret_cast<void**>(&client_));
-    if (FAILED(hr)) return false;
-
-    WAVEFORMATEX* mixFmt = nullptr;
-    hr = client_->GetMixFormat(&mixFmt);
-    if (FAILED(hr)) return false;
-
-    CoTaskMemFree(mixFmt);
-
-    // 构造请求格式：16k 单声道 float
-    WAVEFORMATEX fmt;
-    fmt.wFormatTag = WAVE_FORMAT_IEEE_FLOAT;
-    fmt.nChannels = 1;
-    fmt.nSamplesPerSec = targetRate;
-    fmt.wBitsPerSample = 32;
-    fmt.nBlockAlign = (fmt.wBitsPerSample / 8) * fmt.nChannels;
-    fmt.nAvgBytesPerSec = fmt.nSamplesPerSec * fmt.nBlockAlign;
-    fmt.cbSize = 0;
-
-    hr = client_->Initialize(AUDCLNT_SHAREMODE_SHARED,
-                             AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM,
-                             200000, 0, &fmt, nullptr);
-    if (FAILED(hr)) return false;
-
-    hr = client_->GetService(IID_PPV_ARGS(&capture_));
-    if (FAILED(hr)) return false;
-
+    { std::lock_guard<std::mutex> lock(poolMx_); pool_.clear(); }
+    { std::lock_guard<std::mutex> lock(errorMx_); error_.clear(); }
+    startupReady_ = startupOk_ = false;
     running_ = true;
-    thread_ = std::thread(&WasapiCapture::CaptureLoop, this);
-    return true;
+    try { thread_ = std::thread(&WasapiCapture::CaptureLoop, this); }
+    catch (...) { running_ = false; SetError("thread", E_OUTOFMEMORY); return false; }
+    std::unique_lock<std::mutex> lock(startupMx_);
+    startupCv_.wait(lock, [this] { return startupReady_; });
+    bool ok = startupOk_;
+    lock.unlock();
+    if (!ok && thread_.joinable()) thread_.join();
+    return ok;
 }
 
 void WasapiCapture::Stop(int drainMs) {
-    // 设备缓冲里的音频还没被拉走，停了就永久丢失（WASAPI 共享模式缓冲约 20ms，
-    // 采集线程 10ms 拉一次）。收尾时给足一拍再停，让最后一句话完整进流。
-    if (drainMs > 0 && running_)
-        Sleep(drainMs);
+    if (drainMs > 0 && running_) Sleep(drainMs);
     running_ = false;
     if (thread_.joinable()) thread_.join();
-    if (capture_) { capture_->Release(); capture_ = nullptr; }
-    if (client_) { client_->Stop(); client_->Release(); client_ = nullptr; }
-    if (dev_) { dev_->Release(); dev_ = nullptr; }
 }
 
 void WasapiCapture::CaptureLoop() {
-    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-    // MMCSS 提升采集优先级
-    DWORD taskIndex = 0;
-    HANDLE task = AvSetMmThreadCharacteristicsW(L"Audio", &taskIndex);
-    client_->Start();
-
-    UINT32 nFrames = 0;
-    while (running_) {
-        UINT32 packetLen = 0;
-        int32_t outFlags = 0;
-        // 兼容 VISTA: GetNextPacketSize
-        {
-            IAudioCaptureClient* cap = capture_;
-            if (!cap) break;
+    HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    IMMDeviceEnumerator* enumerator = nullptr;
+    IMMDevice* device = nullptr;
+    IAudioClient* client = nullptr;
+    IAudioCaptureClient* capture = nullptr;
+    WAVEFORMATEX* format = nullptr;
+    const SherpaOnnxLinearResampler* resampler = nullptr;
+    bool floatingPoint = false;
+    const char* step = "COM";
+    HRESULT hr = com;
+    auto initialize = [&]() -> HRESULT {
+        if (FAILED(com)) return com;
+        step = "enumerator";
+        HRESULT result = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&enumerator));
+        if (FAILED(result)) return result;
+        step = "default microphone";
+        result = enumerator->GetDefaultAudioEndpoint(eCapture, eCommunications, &device);
+        if (FAILED(result)) result = enumerator->GetDefaultAudioEndpoint(eCapture, eConsole, &device);
+        if (FAILED(result)) return result;
+        step = "activate";
+        result = device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(&client));
+        if (FAILED(result)) return result;
+        step = "mix format";
+        result = client->GetMixFormat(&format);
+        if (FAILED(result)) return result;
+        WORD tag = format->wFormatTag;
+        if (tag == WAVE_FORMAT_EXTENSIBLE && format->cbSize >= 22) {
+            const auto* extended = reinterpret_cast<const WAVEFORMATEXTENSIBLE*>(format);
+            const GUID pcm = {WAVE_FORMAT_PCM, 0, 0x0010, {0x80, 0, 0, 0xaa, 0, 0x38, 0x9b, 0x71}};
+            const GUID ieee = {WAVE_FORMAT_IEEE_FLOAT, 0, 0x0010, {0x80, 0, 0, 0xaa, 0, 0x38, 0x9b, 0x71}};
+            tag = IsEqualGUID(extended->SubFormat, pcm) ? WAVE_FORMAT_PCM
+                : IsEqualGUID(extended->SubFormat, ieee) ? WAVE_FORMAT_IEEE_FLOAT : 0;
         }
-        // 循环取所有可用的数据包（非阻塞）
-        while (capture_->GetNextPacketSize(&packetLen) == S_OK && packetLen != 0) {
-            BYTE* data = nullptr;
-            UINT32 framesAvail = 0;
-            DWORD flags = 0;
-            HRESULT hr = capture_->GetBuffer(&data, &framesAvail, &flags, nullptr, nullptr);
-            if (FAILED(hr)) break;
-            if (framesAvail > 0 && data) {
-                const float* src = reinterpret_cast<const float*>(data);
-                {
-                    std::lock_guard<std::mutex> lk(poolMx_);
-                    pool_.insert(pool_.end(), src, src + framesAvail);
-                }
-            }
-            capture_->ReleaseBuffer(framesAvail);
+        floatingPoint = tag == WAVE_FORMAT_IEEE_FLOAT;
+        bool validBits = floatingPoint ? (format->wBitsPerSample == 32 || format->wBitsPerSample == 64)
+            : (tag == WAVE_FORMAT_PCM && (format->wBitsPerSample == 8 || format->wBitsPerSample == 16 || format->wBitsPerSample == 24 || format->wBitsPerSample == 32));
+        if (!validBits || !format->nChannels || !format->nSamplesPerSec
+            || format->nBlockAlign < format->nChannels * (format->wBitsPerSample / 8)) return AUDCLNT_E_UNSUPPORTED_FORMAT;
+        if (format->nSamplesPerSec != static_cast<DWORD>(sampleRate_)) {
+            step = "resampler";
+            resampler = SherpaOnnxCreateLinearResampler(format->nSamplesPerSec, sampleRate_, 0, 0);
+            if (!resampler) return E_FAIL;
         }
-        Sleep(10);
+        step = "initialize";
+        result = client->Initialize(AUDCLNT_SHAREMODE_SHARED, 0, 0, 0, format, nullptr);
+        if (FAILED(result)) return result;
+        step = "capture service";
+        result = client->GetService(IID_PPV_ARGS(&capture));
+        if (FAILED(result)) return result;
+        step = "start";
+        return client->Start();
+    };
+    try { hr = initialize(); }
+    catch (...) { hr = E_OUTOFMEMORY; }
+    if (FAILED(hr)) { SetError(step, hr); running_ = false; }
+    {
+        std::lock_guard<std::mutex> lock(startupMx_);
+        startupOk_ = SUCCEEDED(hr); startupReady_ = true;
     }
-    AvRevertMmThreadCharacteristics(task);
-    CoUninitialize();
+    startupCv_.notify_one();
+    DWORD taskIndex = 0;
+    HANDLE task = SUCCEEDED(hr) ? AvSetMmThreadCharacteristicsW(L"Audio", &taskIndex) : nullptr;
+    auto append = [&](const float* samples, int count) {
+        if (samples && count > 0) {
+            std::lock_guard<std::mutex> lock(poolMx_);
+            pool_.insert(pool_.end(), samples, samples + count);
+        }
+    };
+    try {
+        while (running_) {
+            UINT32 packets = 0;
+            hr = capture->GetNextPacketSize(&packets);
+            if (FAILED(hr)) { SetError("packet", hr); break; }
+            while (packets && running_) {
+                BYTE* data = nullptr; UINT32 frames = 0; DWORD flags = 0;
+                hr = capture->GetBuffer(&data, &frames, &flags, nullptr, nullptr);
+                if (FAILED(hr)) { SetError("buffer", hr); running_ = false; break; }
+                std::vector<float> mono(frames, 0.0f);
+                if (data && !(flags & AUDCLNT_BUFFERFLAGS_SILENT)) {
+                    const int bytes = format->wBitsPerSample / 8;
+                    for (UINT32 i = 0; i < frames; ++i) {
+                        double sum = 0;
+                        for (WORD ch = 0; ch < format->nChannels; ++ch)
+                            sum += CaptureSample(data + i * format->nBlockAlign + ch * bytes, format->wBitsPerSample, floatingPoint);
+                        mono[i] = static_cast<float>(sum / format->nChannels);
+                    }
+                }
+                capture->ReleaseBuffer(frames);
+                if (resampler) {
+                    const auto* output = SherpaOnnxLinearResamplerResample(resampler, mono.data(), static_cast<int>(mono.size()), 0);
+                    if (output) { append(output->samples, output->n); SherpaOnnxLinearResamplerResampleFree(output); }
+                } else append(mono.data(), static_cast<int>(mono.size()));
+                hr = capture->GetNextPacketSize(&packets);
+                if (FAILED(hr)) { SetError("packet", hr); running_ = false; break; }
+            }
+            Sleep(10);
+        }
+        if (resampler) {
+            const auto* output = SherpaOnnxLinearResamplerResample(resampler, nullptr, 0, 1);
+            if (output) { append(output->samples, output->n); SherpaOnnxLinearResamplerResampleFree(output); }
+        }
+    } catch (...) { SetError("capture", E_OUTOFMEMORY); }
+    running_ = false;
+    // All COM audio objects are started, used and released on this same thread.
+    if (capture) capture->Release();
+    if (client) { client->Stop(); client->Release(); }
+    if (device) device->Release();
+    if (enumerator) enumerator->Release();
+    if (format) CoTaskMemFree(format);
+    if (resampler) SherpaOnnxDestroyLinearResampler(resampler);
+    if (task) AvRevertMmThreadCharacteristics(task);
+    if (SUCCEEDED(com)) CoUninitialize();
 }
 
 int WasapiCapture::PullSamples(std::vector<float>& out) {
-    std::lock_guard<std::mutex> lk(poolMx_);
+    std::lock_guard<std::mutex> lock(poolMx_);
     if (pool_.empty()) return 0;
     out.swap(pool_);
-    return (int)out.size();
+    return static_cast<int>(out.size());
 }
+
 
 // ---------------------------------------------------------------------
 // 全局引擎状态
@@ -512,7 +567,7 @@ __declspec(dllexport) int Voice_Start() {
     std::lock_guard<std::mutex> lk(g_engineMx);
     if (!g_spotter || !g_enabled) return 0;
     if (!g_capture.Start(16000)) {
-        SetErr("麦克风采集启动失败");
+        SetErr(g_capture.LastError());
         return 0;
     }
     if (!g_workRunning) {
@@ -700,7 +755,7 @@ __declspec(dllexport) int Stt_Begin() {
     g_sttCapture.PullSamples(discard);
     g_sttResult.clear();
     if (!g_sttCapture.Start(16000)) {
-        SttSetErr("麦克风采集启动失败");
+        SttSetErr(g_sttCapture.LastError());
         return 0;
     }
     g_sttState = 1;
@@ -1087,7 +1142,7 @@ __declspec(dllexport) int SttStream_Begin() {
         std::lock_guard<std::mutex> dk(g_ssDecMx);
         SherpaOnnxDestroyOnlineStream(g_ssStream);
         g_ssStream = nullptr;
-        SsSetErr("麦克风采集启动失败");
+        SsSetErr(g_ssCapture.LastError());
         return 0;
     }
     g_ssState = 1;

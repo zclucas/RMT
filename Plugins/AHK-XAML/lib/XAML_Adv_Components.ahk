@@ -18,7 +18,7 @@ class XCommandBar {
 
     AddButton(iconHex, text, callbackName := "", tooltip := "") {
         btn := this.sp.Add("Button").Margin("2,0").Padding("8,4")
-        btn.InjectResources('<Style TargetType="Button"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Foreground" Value="{DynamicResource TextMain}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="bg" Background="{TemplateBinding Background}" CornerRadius="4"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bg" Property="Background" Value="{DynamicResource EditHoverBg}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
+        btn.InjectResources('<Style TargetType="Button"><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Foreground" Value="{DynamicResource TextMain}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="bg" Background="{TemplateBinding Background}" CornerRadius="4" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bg" Property="Background" Value="{DynamicResource EditHoverBg}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
         if (tooltip != "")
             btn.ToolTip(tooltip)
 
@@ -361,8 +361,8 @@ class XKanbanBoard {
         lb.InjectResources('<Style TargetType="ListBoxItem"><Setter Property="Margin" Value="0,0,0,6"/><Setter Property="Padding" Value="0"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><Border x:Name="bd" Background="{DynamicResource DropdownBg}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1" CornerRadius="6" Padding="12,10" Cursor="Hand"><Border.Effect><DropShadowEffect BlurRadius="4" ShadowDepth="1" Opacity="0.2" Direction="270" Color="Black"/></Border.Effect><ContentPresenter TextElement.Foreground="{DynamicResource TextMain}"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource Accent}"/><Setter TargetName="bd" Property="Background" Value="{DynamicResource ControlBg}"/></Trigger><Trigger Property="IsSelected" Value="True"><Setter TargetName="bd" Property="BorderBrush" Value="' accentColor '"/><Setter TargetName="bd" Property="Background" Value="{DynamicResource ControlBg}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
 
         ; Add Card button
-        addBtn := grid.Add("Button").Name(addBtnId).Grid_Row(2).Margin("0,8,0,0").Background("Transparent").Foreground("{DynamicResource TextSub}").BorderThickness("0").Cursor("Hand").HorizontalAlignment("Stretch")
-        addBtn.InjectResources('<Style TargetType="Button"><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="bg" Background="Transparent" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1" CornerRadius="6" Padding="8,7"><TextBlock Text="+ Add Card" HorizontalAlignment="Center" Foreground="{DynamicResource TextSub}" FontSize="12"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bg" Property="Background" Value="{DynamicResource ControlBg}"/><Setter TargetName="bg" Property="BorderBrush" Value="' accentColor '"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
+        addBtn := grid.Add("Button").Name(addBtnId).Grid_Row(2).Margin("0,8,0,0").Background("Transparent").Foreground("{DynamicResource TextSub}").BorderThickness(1).Cursor("Hand").HorizontalAlignment("Stretch")
+        addBtn.InjectResources('<Style TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="bg" Background="Transparent" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1" CornerRadius="6" Padding="8,7"><TextBlock Text="+ Add Card" HorizontalAlignment="Center" Foreground="{DynamicResource TextSub}" FontSize="12"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bg" Property="Background" Value="{DynamicResource ControlBg}"/><Setter TargetName="bg" Property="BorderBrush" Value="' accentColor '"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
 
         colObj := { Title: title, Id: colId, AddBtnId: addBtnId, CountId: countId, ListBox: lb, Data: [], Color: accentColor, Index: colIdx }
         this.columns.Push(colObj)
@@ -1423,16 +1423,16 @@ class XMediaPlayerEx {
         btnGrid := this.controlsOverlay.Add("Grid").Grid_Row(1).Margin("5,0,5,5")
         btnGrid.Cols("Auto", "Auto", "Auto", "Auto", "*", "Auto", "80")
 
-        this.btnPlay := btnGrid.Add("Button").Name(this.id "_BtnPlay").Grid_Column(0).Background("Transparent").Foreground("White").BorderThickness("0").Cursor("Hand").Width("30").Height("30")
+        this.btnPlay := btnGrid.Add("Button").Name(this.id "_BtnPlay").Grid_Column(0).Background("Transparent").Foreground("White").BorderThickness(1).Cursor("Hand").Width("30").Height("30")
         this.btnPlay.Add("TextBlock").Text(Chr(0xE768)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize("14").VerticalAlignment("Center").HorizontalAlignment("Center")
 
-        btnStop := btnGrid.Add("Button").Name(this.id "_BtnStop").Grid_Column(1).Background("Transparent").Foreground("White").BorderThickness("0").Cursor("Hand").Width("30").Height("30")
+        btnStop := btnGrid.Add("Button").Name(this.id "_BtnStop").Grid_Column(1).Background("Transparent").Foreground("White").BorderThickness(1).Cursor("Hand").Width("30").Height("30")
         btnStop.Add("TextBlock").Text(Chr(0xE71A)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize("12").VerticalAlignment("Center").HorizontalAlignment("Center")
 
-        this.btnLoad := btnGrid.Add("Button").Name(this.id "_BtnLoad").Grid_Column(2).Background("Transparent").Foreground("White").BorderThickness("0").Cursor("Hand").Width("30").Height("30").ToolTip("Load File")
+        this.btnLoad := btnGrid.Add("Button").Name(this.id "_BtnLoad").Grid_Column(2).Background("Transparent").Foreground("White").BorderThickness(1).Cursor("Hand").Width("30").Height("30").ToolTip("Load File")
         this.btnLoad.Add("TextBlock").Text(Chr(0xE8E5)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize("12").VerticalAlignment("Center").HorizontalAlignment("Center")
 
-        btnUrl := btnGrid.Add("Button").Name(this.id "_BtnUrl").Grid_Column(3).Background("Transparent").Foreground("White").BorderThickness("0").Cursor("Hand").Width("30").Height("30").ToolTip("Open URL")
+        btnUrl := btnGrid.Add("Button").Name(this.id "_BtnUrl").Grid_Column(3).Background("Transparent").Foreground("White").BorderThickness(1).Cursor("Hand").Width("30").Height("30").ToolTip("Open URL")
         btnUrl.Add("TextBlock").Text(Chr(0xE774)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize("12").VerticalAlignment("Center").HorizontalAlignment("Center")
 
         ; Volume
@@ -2720,7 +2720,7 @@ class XWebView extends XAMLElement {
         this.txtUrl := sp.Add("TextBox").Name(this.txtUrlId).Width("400").Margin("0,0,10,0").VerticalAlignment("Center").Text("https://google.com/")
 
         this.btnGoId := this.id "_BtnGo"
-        this.btnGo := sp.Add("Button").Name(this.btnGoId).Background("{DynamicResource Accent}").Foreground("White").BorderThickness("0").Padding("15,6").Content("Go").Margin("0,0,10,0")
+        this.btnGo := sp.Add("Button").Name(this.btnGoId).Background("{DynamicResource Accent}").Foreground("White").BorderThickness(1).Padding("15,6").Content("Go").Margin("0,0,10,0")
 
         this.btnDevToolsId := this.id "_BtnDevTools"
         this.btnDevTools := sp.Add("Button").Name(this.btnDevToolsId).Background("#10FFFFFF").Foreground("{DynamicResource TextMain}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").Padding("15,6").Content("DevTools").Margin("0,0,10,0")
@@ -3478,7 +3478,7 @@ class XCommandPalette {
                 shortcutBlock .= '</StackPanel>'
             }
 
-            xamlStr := '<Button xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Name="' btnId '" Background="' highlightBg '" BorderThickness="0" HorizontalContentAlignment="Stretch" Cursor="Hand" Margin="0,1"><Button.Template><ControlTemplate TargetType="Button"><Border x:Name="bg" Background="{TemplateBinding Background}" CornerRadius="4" Padding="10,7"><ContentPresenter/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bg" Property="Background" Value="{DynamicResource EditHoverBg}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Button.Template><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Grid.Column="0" Text="' iconText '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Foreground="{DynamicResource Accent}" FontSize="14" VerticalAlignment="Center" Margin="0,0,10,0"/><TextBlock Grid.Column="1" Text="' item.label '" Foreground="{DynamicResource TextMain}" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>' shortcutBlock '</Grid></Button>'
+            xamlStr := '<Button xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Name="' btnId '" Background="' highlightBg '" BorderThickness="1" HorizontalContentAlignment="Stretch" Cursor="Hand" Margin="0,1"><Button.Template><ControlTemplate TargetType="Button"><Border x:Name="bg" Background="{TemplateBinding Background}" CornerRadius="4" Padding="10,7" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"><ContentPresenter/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bg" Property="Background" Value="{DynamicResource EditHoverBg}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Button.Template><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Grid.Column="0" Text="' iconText '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Foreground="{DynamicResource Accent}" FontSize="14" VerticalAlignment="Center" Margin="0,0,10,0"/><TextBlock Grid.Column="1" Text="' item.label '" Foreground="{DynamicResource TextMain}" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>' shortcutBlock '</Grid></Button>'
 
             this.ui.Update(this.id "_Results", "AddXamlItem", xamlStr)
 
@@ -3598,7 +3598,7 @@ class XCarousel {
         ; Outer container with animation support on hover
         bdr := this.sp.Add("Button").Name(cardId).Width(width).Height(height).Margin("0,0,20,0").Cursor("Hand").Background("{DynamicResource DropdownBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").HorizontalContentAlignment("Stretch").VerticalContentAlignment("Stretch")
 
-        bdr.InjectResources('<Style TargetType="Button"><Setter Property="RenderTransform"><Setter.Value><ScaleTransform ScaleX="1" ScaleY="1" CenterX="' (width / 2) '" CenterY="' (height / 2) '"/></Setter.Value></Setter><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="bg" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8"><ContentPresenter/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bg" Property="Background" Value="{DynamicResource EditHoverBg}"/><Setter TargetName="bg" Property="BorderBrush" Value="#40FFFFFF"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
+        bdr.InjectResources('<Style TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="RenderTransform"><Setter.Value><ScaleTransform ScaleX="1" ScaleY="1" CenterX="' (width / 2) '" CenterY="' (height / 2) '"/></Setter.Value></Setter><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="bg" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8"><ContentPresenter/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bg" Property="Background" Value="{DynamicResource EditHoverBg}"/><Setter TargetName="bg" Property="BorderBrush" Value="#40FFFFFF"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
 
         grid := bdr.Add("Grid")
         grid.Rows("*", "Auto")
@@ -3991,16 +3991,16 @@ class XDocumentEditor {
         ; Inject styling resources into container
         styles := '
         (
-            <Style TargetType="Button">
+            <Style TargetType="Button"><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>
                 <Setter Property="Background" Value="Transparent"/>
-                <Setter Property="BorderThickness" Value="0"/>
+                <Setter Property="BorderThickness" Value="1"/>
                 <Setter Property="Foreground" Value="{DynamicResource TextMain}"/>
                 <Setter Property="HorizontalContentAlignment" Value="Center"/>
                 <Setter Property="VerticalContentAlignment" Value="Center"/>
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="Button">
-                            <Border x:Name="bg" Background="{TemplateBinding Background}" CornerRadius="4">
+                            <Border x:Name="bg" Background="{TemplateBinding Background}" CornerRadius="4" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
                                 <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" Margin="{TemplateBinding Padding}"/>
                             </Border>
                             <ControlTemplate.Triggers>
@@ -4329,7 +4329,7 @@ class XDocumentEditor {
         findHeader.Cols("*", "Auto")
         findHeader.Add("TextBlock").Text("Find and Replace").FontWeight("Bold").Foreground("{DynamicResource TextMain}").VerticalAlignment("Center")
         closeBtn := findHeader.Add("Button").Name(this.id "_BtnCloseFind").Content(Chr(0xE711)).Grid_Column(1)
-            .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").Background("Transparent").BorderThickness(0)
+            .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").Background("Transparent").BorderThickness(1)
             .Foreground("{DynamicResource TextSub}").Cursor("Hand").Padding("4,2")
 
         ; Find Input row
@@ -4368,13 +4368,13 @@ class XDocumentEditor {
         pBtnGrid := previewPanel.Add("Grid")
         pBtnGrid.Cols("*", "Auto")
 
-        pConfirmBtn := pBtnGrid.Add("Button").Name(this.id "_BtnConfirmReplace").Content("Confirm").Padding("12,6").HorizontalAlignment("Left").Background("{DynamicResource Accent}").Foreground("White").BorderThickness(0).Cursor("Hand")
+        pConfirmBtn := pBtnGrid.Add("Button").Name(this.id "_BtnConfirmReplace").Content("Confirm").Padding("12,6").HorizontalAlignment("Left").Background("{DynamicResource Accent}").Foreground("White").BorderThickness(1).Cursor("Hand")
         pCancelBtn := pBtnGrid.Add("Button").Name(this.id "_BtnCancelReplace").Content("Cancel").Padding("12,6").Grid_Column(1).HorizontalAlignment("Right").Background("Transparent").BorderThickness(1).Cursor("Hand")
     }
 
     _TBtn(parent, name, content, tooltip) {
         btn := parent.Add("Button").Name(name).Content(content)
-            .Background("Transparent").BorderThickness(0).Foreground("{DynamicResource TextMain}")
+            .Background("Transparent").BorderThickness(1).Foreground("{DynamicResource TextMain}")
             .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(14)
             .Padding("8,4").Margin("1,0").Cursor("Hand").ToolTip(tooltip).Focusable("False")
         return btn
@@ -4382,7 +4382,7 @@ class XDocumentEditor {
 
     _TTextBtn(parent, name, content, tooltip, fontWeight := "Normal", fontStyle := "Normal") {
         btn := parent.Add("Button").Name(name).Content(content)
-            .Background("Transparent").BorderThickness(0).Foreground("{DynamicResource TextMain}")
+            .Background("Transparent").BorderThickness(1).Foreground("{DynamicResource TextMain}")
             .FontFamily("Segoe UI").FontSize(13)
             .Padding("8,4").Margin("1,0").Cursor("Hand").ToolTip(tooltip).Focusable("False")
             .FontWeight(fontWeight).FontStyle(fontStyle)
@@ -5306,7 +5306,7 @@ class XColorPickerLive {
                 pName := this.id "_Preset_" r "_" c
                 this.presetNames.Push({ Name: pName, Hex: hex })
                 btn := presetGrid.Add("Button").Name(pName).Grid_Row(r - 1).Grid_Column(c - 1).Width("24").Height("24").Margin("2").Background(hex).BorderThickness("1").BorderBrush("{DynamicResource ControlBorder}").Cursor("Hand").Focusable("False")
-                btn.InjectResources('<Style TargetType="Button"><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="bg" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3"><ContentPresenter/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bg" Property="BorderBrush" Value="{DynamicResource Accent}"/><Setter TargetName="bg" Property="BorderThickness" Value="2"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
+                btn.InjectResources('<Style TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="bg" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3"><ContentPresenter/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bg" Property="BorderBrush" Value="{DynamicResource Accent}"/><Setter TargetName="bg" Property="BorderThickness" Value="2"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
             }
         }
 

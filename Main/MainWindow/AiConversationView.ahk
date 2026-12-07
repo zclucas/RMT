@@ -33,7 +33,7 @@
             .Margin("0,0,6,0").VerticalAlignment("Center").HorizontalAlignment("Right")
             .Content(Chr(0xE70E)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(12)
             .ToolTip(GetLang("收起操作"))
-            .Background("Transparent").BorderBrush("Transparent").BorderThickness("0")
+            .Background("Transparent").BorderBrush("{DynamicResource ControlBorder}").BorderThickness(1)
             .Foreground("{DynamicResource TextMain}")
         head.Add("Rectangle").Grid_Row(1).Height(1.5).Fill("{DynamicResource OutlineStroke}")
             .HorizontalAlignment("Stretch").IsHitTestVisible("False")

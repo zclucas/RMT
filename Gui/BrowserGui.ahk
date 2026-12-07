@@ -312,7 +312,7 @@ class BrowserGui {
         notice := body.Add("StackPanel").Name("CdpNotice").Orientation("Horizontal").HorizontalAlignment("Center").Margin("0,6,0,0").Visibility("Collapsed")
         notice.Add("TextBlock").Text(GetLang("该指令需要 ")).Foreground("#D32F2F").VerticalAlignment("Center")
         link := notice.Add("Button").Name("BtnCdpHelp").Padding(0).MinWidth(0).MinHeight(0)
-            .BorderThickness(0).Background("Transparent").Foreground("#D32F2F").Cursor("Hand").ToolTip(GetLang("查看 CDP 说明"))
+            .BorderThickness(1).Background("Transparent").Foreground("#D32F2F").Cursor("Hand").ToolTip(GetLang("查看 CDP 说明"))
         link.Add("Button.Template").Add("ControlTemplate").TargetType("Button").Add("ContentPresenter")
         link.Add("TextBlock").Text("CDP").TextDecorations("Underline").Foreground("#D32F2F").VerticalAlignment("Center")
         notice.Add("TextBlock").Text(GetLang(" 支持")).Foreground("#D32F2F").VerticalAlignment("Center")

@@ -85,11 +85,11 @@ class ColorPanelGui {
         actions.Cols("72", "8", "*")
         reset := actions.Add("Button").Name("Reset").Content(GetLang("复位")).Height(34).Cursor("Hand")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
-            .BorderBrush("{DynamicResource InputStroke}").BorderThickness(1).WindowChrome_IsHitTestVisibleInChrome("True").ToolTip(GetLang("将准星移回本屏幕中央"))
+            .BorderBrush("{DynamicResource InputStroke}").BorderThickness(0).WindowChrome_IsHitTestVisibleInChrome("True").ToolTip(GetLang("将准星移回本屏幕中央"))
         reset.InjectResources(this._ButtonStyle(false))
         confirm := actions.Add("Button").Name("Confirm").Grid_Column(2).Content(GetLang("确定选取  ↵")).Height(34).Cursor("Hand")
             .Background("{DynamicResource ActionBg}").Foreground("{DynamicResource ActionText}")
-            .BorderBrush("{DynamicResource ActionStroke}").BorderThickness(1).WindowChrome_IsHitTestVisibleInChrome("True")
+            .BorderBrush("{DynamicResource ActionStroke}").BorderThickness(0).WindowChrome_IsHitTestVisibleInChrome("True")
         confirm.InjectResources(this._ButtonStyle(true))
         this.ui := XAMLHost(win.ToString(), "", MyTargetGui.Hwnd())
         this.ui.skipFontScale := true
@@ -111,7 +111,7 @@ class ColorPanelGui {
         hover := hoverResource != "" ? hoverResource : (primary ? "ActionHoverBg" : "EditHoverBg")
         stroke := primary ? "ActionHoverStroke" : "EditHoverStroke"
         pressed := primary ? "ActionPressBg" : "BtnPressBg"
-        return '<Style TargetType="Button"><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
+        return '<Style TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
             . '<Border x:Name="Surface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="5" Padding="{TemplateBinding Padding}">'
             . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers>'
             . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource ' hover '}"/><Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource ' stroke '}"/></Trigger>'
