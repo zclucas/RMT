@@ -335,3 +335,151 @@ class RmtDiskTools {
             binSize:hr == 0 ? NumGet(bin, A_PtrSize, "Int64") : 0, binCount:hr == 0 ? NumGet(bin, A_PtrSize + 8, "Int64") : 0, binError:hr}
     }
 }
+
+; 分片枚举目录，保留 FindFirstFileEx 句柄，避免一次读取整个目录阻塞界面。
+class RmtFileSearch {
+    handle := 0
+    data := Buffer(592, 0)
+    pending := []
+    current := ""
+    done := false
+    limited := false
+    scanned := 0
+    matched := 0
+    skipped := 0
+
+    __New(dir, query := "", extensions := "", mode := 0, scope := 0, recursive := true, folders := false, limit := 10000) {
+        attr := RmtFileTools.Attr(dir)
+        if (attr == 0xFFFFFFFF || !(attr & 16) || (attr & 0x400))
+            throw Error(GetLang("目录不可访问或为链接目录"))
+        this.query := query, this.mode := mode, this.scope := scope
+        this.recursive := recursive, this.folders := folders, this.limit := limit
+        ; 根目录保留末尾反斜杠，避免 GetFileAttributes 将盘符当作无效扩展路径。
+        this.pending := [dir], this.extensions := Map(), this.words := []
+        this.extensions.CaseSense := "Off"
+        for ext in StrSplit(RegExReplace(extensions, "[,，；\s]+", ";"), ";") {
+            ext := RegExReplace(Trim(ext), "^\*?\.")
+            if (ext != "")
+                this.extensions[ext] := true
+        }
+        if (mode == 1)
+            RegExMatch("", query) ; 先校验正则，不清空已有列表后才报语法错误。
+        else {
+            for word in StrSplit(Trim(RegExReplace(query, "\s+", " ")), " ")
+                if (word != "")
+                    this.words.Push(word)
+        }
+    }
+
+    Matches(text) {
+        if (this.mode == 1)
+            return RegExMatch(text, this.query) != 0
+        for word in this.words
+            if (!InStr(text, word, false))
+                return false
+        return true
+    }
+
+    ContentMatches(item) {
+        ; 内容搜索限制单个文件大小，防止巨型文件占满主进程内存。
+        if (item.size > 8 * 1024 * 1024) {
+            this.skipped += 1
+            return false
+        }
+        stream := FileOpen(item.path, "r", "UTF-8")
+        if (!IsObject(stream)) {
+            this.skipped += 1
+            return false
+        }
+        try {
+            ; FileOpen 已识别 UTF-8 / UTF-16 BOM；无 BOM 按 UTF-8 读取。
+            if (stream.Encoding != "UTF-16" && stream.Encoding != "CP1200" && stream.Encoding != "CP1201") {
+                pos := stream.Pos, sample := Buffer(Min(4096, item.size))
+                count := stream.RawRead(sample)
+                stream.Pos := pos
+                if (count && DllCall("msvcrt\memchr", "Ptr", sample, "Int", 0, "UPtr", count, "CDecl Ptr")) {
+                    this.skipped += 1
+                    return false
+                }
+            }
+            return this.Matches(stream.Read())
+        } finally stream.Close()
+    }
+
+    Step(maxItems := 128, maxMs := 12) {
+        batch := [], started := A_TickCount, count := 0
+        while (!this.done && count < maxItems && A_TickCount - started < maxMs) {
+            if (!this.handle) {
+                if (!this.pending.Length) {
+                    this.done := true
+                    break
+                }
+                this.current := this.pending.Pop()
+                attr := RmtFileTools.Attr(this.current)
+                if (attr == 0xFFFFFFFF || !(attr & 16) || (attr & 0x400)) {
+                    this.skipped += 1
+                    continue
+                }
+                h := DllCall("FindFirstFileExW", "Str", RTrim(this.current, "\") "\*", "Int", 1, "Ptr", this.data,
+                    "Int", 0, "Ptr", 0, "UInt", 0, "Ptr")
+                if (h == -1) {
+                    if (A_LastError != 2)
+                        this.skipped += 1
+                    continue
+                }
+                this.handle := h
+            }
+            name := StrGet(this.data.Ptr + 44, 260, "UTF-16"), attr := NumGet(this.data, 0, "UInt")
+            count += 1
+            if (name != "." && name != ".." && !(attr & 0x400)) {
+                item := {name:name, path:RTrim(this.current, "\") "\" name, attr:attr,
+                    size:(NumGet(this.data, 28, "UInt") << 32) | NumGet(this.data, 32, "UInt"), stamp:NumGet(this.data, 20, "Int64")}
+                directory := !!(attr & 16)
+                this.scanned += 1
+                if (directory && this.recursive)
+                    this.pending.Push(item.path)
+                eligible := directory ? this.folders && this.scope != 2 && !this.extensions.Count : true
+                if (eligible && !directory && this.extensions.Count) {
+                    SplitPath name, , , &ext
+                    eligible := this.extensions.Has(ext)
+                }
+                if (eligible) {
+                    try matches := this.scope == 2 ? this.ContentMatches(item)
+                        : this.Matches(this.scope == 1 ? RmtFileTools.Display(item.path) : name)
+                    catch OSError {
+                        this.skipped += 1
+                        matches := false
+                    }
+                    if (matches) {
+                        batch.Push(item), this.matched += 1
+                        if (this.matched >= this.limit) {
+                            this.limited := true
+                            this.Close()
+                            break
+                        }
+                    }
+                }
+            }
+            if (!DllCall("FindNextFileW", "Ptr", this.handle, "Ptr", this.data)) {
+                if (A_LastError != 18)
+                    this.skipped += 1
+                this.CloseHandle()
+            }
+        }
+        return batch
+    }
+
+    CloseHandle() {
+        if (this.handle) {
+            DllCall("FindClose", "Ptr", this.handle)
+            this.handle := 0
+        }
+    }
+
+    Close() {
+        this.CloseHandle()
+        this.pending := [], this.done := true
+    }
+
+    __Delete() => this.CloseHandle()
+}

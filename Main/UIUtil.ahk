@@ -1633,7 +1633,7 @@ class RmtFormLabel extends XAMLElement {
             [0xE8AC, "名称|标题|窗口标题|新标题|表名|保存名|配置名称|文本名称"], ; Rename
             [0xE767, "提示音|音量|声音|音频"], ; Volume
             [0xE768, "播放|宏|指令|循环体|分支指令|开始|结束|运行|播放/继续"], ; Play
-            [0xE721, "文件筛选|匹配文字|查找文本|搜索文本|查找|搜索|目标选择"], ; Search
+            [0xE721, "关键词|后缀筛选|查找范围|文件筛选|匹配文字|查找文本|搜索文本|查找|搜索|目标选择"], ; Search
             [0xE7F4, "显示屏|设备"], ; TVMonitor
             [0xE9D9, "CPU 占用|GPU 占用"], ; Diagnostic
             [0xE8D7, "API Key|写入权限|访问权限"], ; Permissions

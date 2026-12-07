@@ -8,6 +8,8 @@ class ToolFileGui {
     entries := []
     plan := []
     snapshot := ""
+    search := ""
+    searchTimer := 0
 
     static ShowGui() {
         old := this.instance
@@ -21,10 +23,11 @@ class ToolFileGui {
 
     Show() {
         this.closed := false
-        this.ui := XamlWin.Create(GetLang("文件管理"), this.BuildContent(), 1000, 780)
+        this.ui := XamlWin.Create(GetLang("文件管理"), this.BuildContent(), 1000, 880)
         this.ui.OnEvent("Window", "Closing", ObjBindMethod(this, "OnWindowClosing"))
         for spec in [["FileFolder", "Folder"], ["FileBrowse", "Browse"], ["FileLoad", "Load"],
-            ["FileDelete", "Delete"], ["FilePreview", "Preview"], ["FileRename", "Rename"]]
+            ["FileDelete", "Delete"], ["FilePreview", "Preview"], ["FileRename", "Rename"],
+            ["FileSearch", "StartSearch"], ["FileSearchStop", "StopSearch"]]
             this.ui.OnEvent(spec[1], "Click", ObjBindMethod(this, spec[2]))
         this.ui.OnEvent("FileItems", "SelectionChanged", ObjBindMethod(this, "SelectItem"))
         this.ui.OnEvent("FileMode", "SelectionChanged", ObjBindMethod(this, "ModeChanged"))
@@ -33,19 +36,44 @@ class ToolFileGui {
     }
 
     BuildContent() {
-        body := XAML_Generator("Grid").Margin(14).Rows("Auto", "Auto", "*", "Auto", "Auto", "Auto", "Auto", "Auto", "*", "Auto")
+        body := XAML_Generator("Grid").Margin(14).Rows("Auto", "Auto", "Auto", "Auto", "*", "Auto", "Auto", "Auto", "Auto", "Auto", "*", "Auto")
         row := CmdEditorForm.Row(body, "目录").Grid_Row(0)
         CmdEditorForm.TextBox(row, "FileDir").Grid_Column(1).Style("{StaticResource RmtSingleLineTextBox}")
-        bar := body.Add("WrapPanel").Grid_Row(1).Margin("0,6")
+        searchForm := body.Add("Grid").Grid_Row(1).Cols("*", 12, "*").Rows("Auto", "Auto")
+        row := CmdEditorForm.Row(searchForm, "关键词").Grid_Row(0)
+        CmdEditorForm.TextBox(row, "FileSearchQuery").Grid_Column(1).Style("{StaticResource RmtSingleLineTextBox}")
+            .ToolTip(GetLang("模糊匹配不区分大小写，空格分隔多个关键词；留空匹配全部。正则可用 i) 忽略大小写。"))
+        row := CmdEditorForm.Row(searchForm, "匹配方式").Grid_Row(0).Grid_Column(2)
+        combo := CmdEditorForm.Combo(row, "FileSearchMode").Grid_Column(1).SelectedIndex(0)
+        for text in GetLangArr(["模糊匹配", "正则匹配"])
+            combo.Add("ComboBoxItem").Content(text)
+        row := CmdEditorForm.Row(searchForm, "后缀筛选").Grid_Row(1)
+        CmdEditorForm.TextBox(row, "FileSearchExt").Grid_Column(1).Style("{StaticResource RmtSingleLineTextBox}")
+            .ToolTip(GetLang("例如 txt;pdf;png，也支持 .txt、*.txt；留空不限后缀。"))
+        row := CmdEditorForm.Row(searchForm, "查找范围").Grid_Row(1).Grid_Column(2)
+        combo := CmdEditorForm.Combo(row, "FileSearchScope").Grid_Column(1).SelectedIndex(0)
+        for text in GetLangArr(["文件名", "完整路径", "文件内容"])
+            combo.Add("ComboBoxItem").Content(text)
+        combo.ToolTip(GetLang("文件内容支持 UTF-8、带 BOM 的 UTF-16 文本；跳过二进制及超过 8 MB 的文件。"))
+        searchBar := body.Add("StackPanel").Grid_Row(2)
+        buttons := searchBar.Add("WrapPanel").Margin("0,6")
+        buttons.Add("Button").Name("FileSearch").Content(GetLang("查找文件")).MinWidth(100).Height(30).Margin("0,0,8,0")
+        buttons.Add("Button").Name("FileSearchStop").Content(GetLang("停止")).IsEnabled("False").MinWidth(80).Height(30).Margin("0,0,16,0")
+        buttons.Add("CheckBox").Name("FileSearchRecursive").Content(GetLang("包含子目录")).IsChecked("True").VerticalAlignment("Center").Margin("0,0,16,0")
+        buttons.Add("CheckBox").Name("FileSearchFolders").Content(GetLang("包含文件夹")).VerticalAlignment("Center")
+        searchBar.Add("TextBlock").Name("FileSearchStatus").TextWrapping("Wrap").Margin("0,0,0,4")
+        bar := body.Add("WrapPanel").Grid_Row(3).Margin("0,6")
         for spec in [["FileFolder", "选择目录"], ["FileLoad", "读取目录"], ["FileBrowse", "选择文件"]]
             bar.Add("Button").Name(spec[1]).Content(GetLang(spec[2])).MinWidth(100).Height(30).Margin("0,0,8,0")
-        body.Add("ListBox").Grid_Row(2).Name("FileItems").MinHeight(90)
+        body.Add("ListBox").Grid_Row(4).Name("FileItems").MinHeight(90)
+            .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
+            .BorderBrush("{DynamicResource InputStroke}").BorderThickness(1)
             .ScrollViewer_HorizontalScrollBarVisibility("Auto")
-        row := CmdEditorForm.Row(body, "路径").Grid_Row(3)
+        row := CmdEditorForm.Row(body, "路径").Grid_Row(5)
         CmdEditorForm.TextBox(row, "FileTarget").Grid_Column(1).Style("{StaticResource RmtSingleLineTextBox}")
             .ToolTip(GetLang("可粘贴长路径、保留名称及末尾带点或空格的路径。"))
-        body.Add("Button").Grid_Row(4).Name("FileDelete").Content(GetLang("永久删除")).HorizontalAlignment("Right").MinWidth(110).Height(30).Margin("0,4")
-        settings := body.Add("Grid").Grid_Row(5).Cols("*", 12, "*").Rows("Auto", "Auto", "Auto")
+        body.Add("Button").Grid_Row(6).Name("FileDelete").Content(GetLang("永久删除")).HorizontalAlignment("Right").MinWidth(110).Height(30).Margin("0,4")
+        settings := body.Add("Grid").Grid_Row(7).Cols("*", 12, "*").Rows("Auto", "Auto", "Auto")
         row := CmdEditorForm.Row(settings, "方式").Grid_Row(0)
         combo := CmdEditorForm.Combo(row, "FileMode").Grid_Column(1).SelectedIndex(0)
         for key in ["文本替换", "正则替换", "自增编号"]
@@ -62,14 +90,14 @@ class ToolFileGui {
         CmdEditorForm.TextBox(row, "FileStart").Grid_Column(1).Style("{StaticResource RmtSingleLineTextBox}").Text("1").IsEnabled("False")
         row := CmdEditorForm.Row(settings, "序号位数").Grid_Row(2).Grid_Column(2)
         CmdEditorForm.TextBox(row, "FileDigits").Grid_Column(1).Style("{StaticResource RmtSingleLineTextBox}").Text("3").IsEnabled("False")
-        body.Add("CheckBox").Grid_Row(6).Name("FileRecursive").Content(GetLang("包含子目录")).Margin("0,6")
-        body.Add("Button").Grid_Row(7).Name("FilePreview").Content(GetLang("预览重命名")).HorizontalAlignment("Right").MinWidth(120).Height(30).Margin("0,4")
-        body.Add("TextBox").Grid_Row(8).Name("FileResult").IsReadOnly("True").AcceptsReturn("True").MinHeight(90)
+        body.Add("CheckBox").Grid_Row(8).Name("FileRecursive").Content(GetLang("包含子目录")).Margin("0,6")
+        body.Add("Button").Grid_Row(9).Name("FilePreview").Content(GetLang("预览重命名")).HorizontalAlignment("Right").MinWidth(120).Height(30).Margin("0,4")
+        body.Add("TextBox").Grid_Row(10).Name("FileResult").IsReadOnly("True").AcceptsReturn("True").MinHeight(90)
             .Style("{StaticResource RmtMultiLineTextBox}").ScrollViewer_VerticalScrollBarVisibility("Auto")
             .ScrollViewer_HorizontalScrollBarVisibility("Auto").TextWrapping("NoWrap")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness(1)
-        body.Add("Button").Grid_Row(9).Name("FileRename").Content(GetLang("执行重命名")).HorizontalAlignment("Right").MinWidth(120).Height(32).Margin("0,8,0,0")
+        body.Add("Button").Grid_Row(11).Name("FileRename").Content(GetLang("执行重命名")).HorizontalAlignment("Right").MinWidth(120).Height(32).Margin("0,8,0,0")
         return body
     }
 
@@ -102,15 +130,87 @@ class ToolFileGui {
             this.ui.Update("FileItems", "ClearItems", "")
             for entry in RmtFileTools.Entries(dir) {
                 this.entries.Push(entry)
-                item := XAML_Generator("ListBoxItem").Content((entry.attr & 16 ? "[D] " : "[F] ") entry.name)
+                item := XAML_Generator("ListBoxItem").SetProp("xmlns", "http://schemas.microsoft.com/winfx/2006/xaml/presentation").Content((entry.attr & 16 ? "[D] " : "[F] ") entry.name)
                 this.ui.Update("FileItems", "AddXamlItem", item.ToString())
             }
         } catch as error
             this.Error(error)
     }
 
+    StartSearch(*) {
+        if (this.busy || this.closed)
+            return
+        try {
+            checked(name) => this.ui.Query(name ">IsChecked") == "True" || this.ui.Query(name ">IsChecked") == "1"
+            scan := RmtFileSearch(RmtFileTools.Path(this.ui.Query("FileDir")), this.ui.Query("FileSearchQuery"),
+                this.ui.Query("FileSearchExt"), Integer(this.ui.Query("FileSearchMode>SelectedIndex")),
+                Integer(this.ui.Query("FileSearchScope>SelectedIndex")), checked("FileSearchRecursive"), checked("FileSearchFolders"))
+            this.search := scan, this.busy := true
+            this.plan := [], this.snapshot := "", this.entries := []
+            this.ui.Update("FileItems", "ClearItems", "")
+            this.ui.Update("FileResult", "Text", "")
+            this.ui.Update("FileTarget", "Text", "")
+            this.ui.Update("FileSearch", "IsEnabled", "False")
+            this.ui.Update("FileSearchStop", "IsEnabled", "True")
+            this.ui.Update("FileSearchStatus", "Text", GetLang("正在查找…"))
+            this.searchTimer := ObjBindMethod(this, "SearchTick")
+            SetTimer(this.searchTimer, 20)
+        } catch as error {
+            this.StopSearch()
+            this.Error(error)
+        }
+    }
+
+    SearchTick(*) {
+        if (this.closed || !IsObject(this.search)) {
+            this.StopSearch()
+            return
+        }
+        try {
+            scan := this.search
+            updates := []
+            for entry in scan.Step(64) {
+                this.entries.Push(entry)
+                item := XAML_Generator("ListBoxItem").SetProp("xmlns", "http://schemas.microsoft.com/winfx/2006/xaml/presentation").Content((entry.attr & 16 ? "[D] " : "[F] ") RmtFileTools.Display(entry.path))
+                updates.Push({ControlName:"FileItems", PropertyName:"AddXamlItem", Value:item.ToString()})
+            }
+            if (updates.Length)
+                this.ui.BatchUpdate(updates)
+            this.ui.Update("FileSearchStatus", "Text", Format(GetLang("已扫描 {} 项，匹配 {} 项，跳过 {} 项。"), scan.scanned, scan.matched, scan.skipped))
+            if (scan.done) {
+                suffix := scan.limited ? GetLang("结果已达 10000 项，请缩小范围后重查。") : GetLang("查找完成")
+                this.ui.Update("FileSearchStatus", "Text", Format(GetLang("已扫描 {} 项，匹配 {} 项，跳过 {} 项。"), scan.scanned, scan.matched, scan.skipped) " " suffix)
+                this.EndSearch()
+            }
+        } catch as error {
+            this.EndSearch()
+            this.Error(error)
+        }
+    }
+
+    EndSearch() {
+        if (this.searchTimer)
+            SetTimer(this.searchTimer, 0)
+        this.searchTimer := 0
+        if (IsObject(this.search))
+            this.search.Close()
+        this.search := "", this.busy := false
+        if (!this.closed) {
+            this.ui.Update("FileSearch", "IsEnabled", "True")
+            this.ui.Update("FileSearchStop", "IsEnabled", "False")
+        }
+    }
+
+    StopSearch(*) {
+        if (!IsObject(this.search))
+            return
+        if (!this.closed)
+            this.ui.Update("FileSearchStatus", "Text", GetLang("已取消"))
+        this.EndSearch()
+    }
+
     SelectItem(*) {
-        if (this.closed || this.busy)
+        if (this.closed || (this.busy && !IsObject(this.search)))
             return
         index := Integer(this.ui.Query("FileItems>SelectedIndex")) + 1
         if (index >= 1 && index <= this.entries.Length)
@@ -220,6 +320,7 @@ class ToolFileGui {
 
     OnWindowClosing(*) {
         this.closed := true
+        this.StopSearch()
         if (!this.busy)
             this.ui := ""
     }
