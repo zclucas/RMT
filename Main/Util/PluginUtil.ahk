@@ -309,9 +309,11 @@ FindScreenImage(ResXPtr, ResYPtr, targetPath, X1, Y1, X2, Y2, matchThreshold, Ad
     searchW := X2 - X1
     searchH := Y2 - Y1
     OpenCvExplicitImageReady()
-    return DllCall("RMT_OpenCV.dll\FindScreenImageEx", "AStr", targetPath, "Int", searchX,
+    result := DllCall("RMT_OpenCV.dll\FindScreenImageEx", "AStr", targetPath, "Int", searchX,
         "Int", searchY, "Int", searchW, "Int", searchH, "Int", matchThreshold, "Int", ColorMatch ? 1 : 0, "Int", Adaptive ? 1 : 0, "Int*", ResXPtr, "Int*", ResYPtr,
         "Cdecl Int")
+    OpenCvLogImageSearch("屏幕找图", result, searchX, searchY, searchW, searchH, matchThreshold, Adaptive, ColorMatch)
+    return result
 }
 
 ; OpenCV窗口图片识别    返回窗口的坐标
@@ -324,9 +326,22 @@ FindWinImage(ResXPtr, ResYPtr, targetPath, hwnd, X1, Y1, X2, Y2, matchThreshold,
     searchW := X2 - X1
     searchH := Y2 - Y1
     OpenCvExplicitImageReady()
-    return DllCall("RMT_OpenCV.dll\FindWinImageEx", "AStr", targetPath, "Int", hwnd, "Int", searchX,
+    result := DllCall("RMT_OpenCV.dll\FindWinImageEx", "AStr", targetPath, "Int", hwnd, "Int", searchX,
         "Int", searchY, "Int", searchW, "Int", searchH, "Int", matchThreshold, "Int", ColorMatch ? 1 : 0, "Int", Adaptive ? 1 : 0, "Int*", ResXPtr, "Int*", ResYPtr,
         "Cdecl Int")
+    OpenCvLogImageSearch("窗口找图", result, searchX, searchY, searchW, searchH, matchThreshold, Adaptive, ColorMatch)
+    return result
+}
+
+OpenCvLogImageSearch(kind, result, x, y, w, h, threshold, adaptive, colorMatch) {
+    trace := ""
+    try {
+        buf := DllCall("RMT_OpenCV.dll\GetSearchTrace", "Cdecl Ptr")
+        if (buf)
+            trace := StrGet(buf, "UTF-16")
+    }
+    RMTLog(RMT_LV_DEBUG, "macro", "搜索/找图", Format("{1} 结果={2} 区域={3},{4} {5}x{6} 相似度={7} 自适应={8} 颜色={9} {10}"
+        , kind, result, x, y, w, h, threshold, adaptive ? 1 : 0, colorMatch ? 1 : 0, trace))
 }
 
 ; 多点找图 API

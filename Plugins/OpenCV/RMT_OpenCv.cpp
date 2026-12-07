@@ -26,6 +26,7 @@
 #include <limits>
 #include "WindowCapture.hpp"
 #include "SearchAll.hpp"
+#include "FeatureMatch.hpp"
 #pragma comment(lib, "Dwmapi.lib")
 
 // Win7 兼容：VS2022 在 C++ 异常抛出路径上会自动引用 RoOriginateLanguageException，
@@ -1710,13 +1711,94 @@ extern "C" IMAGEFINDER_API int __cdecl GetApiVersion()
 
 // Ex 接口保留旧导出 ABI；颜色模式沿用原彩色模板的相似度算法，
 // 不允许灰度/边缘回退绕过颜色检查。未勾选时沿用灰度匹配。
-static int findImageExplicitCore(const cv::Mat& captured, const cv::Mat& tpl,
-	int threshold, bool colorMatch, bool adaptive, cv::Point* pt)
+namespace {
+thread_local wchar_t g_searchTrace[1024] = L"";
+
+double SearchNowMs()
 {
-    if (captured.empty() || tpl.empty()) return 0;
-    auto positions = rmt_search_all::images(captured, tpl,
-        std::max(0, std::min(100, threshold)), colorMatch, adaptive, true);
-    if (positions.empty()) return 0;
+	static LARGE_INTEGER freq = [] {
+		LARGE_INTEGER value;
+		QueryPerformanceFrequency(&value);
+		return value;
+	}();
+	LARGE_INTEGER value;
+	QueryPerformanceCounter(&value);
+	return value.QuadPart * 1000.0 / freq.QuadPart;
+}
+
+void SearchTraceSet(const wchar_t* text)
+{
+	wcsncpy_s(g_searchTrace, text ? text : L"", _TRUNCATE);
+}
+
+void SearchTraceAdd(const wchar_t* text)
+{
+	if (text == nullptr || text[0] == L'\0')
+		return;
+	wcsncat_s(g_searchTrace, text, _TRUNCATE);
+}
+
+void SearchTraceFmt(const wchar_t* fmt, ...)
+{
+	wchar_t buffer[320] = {};
+	va_list args;
+	va_start(args, fmt);
+	_vsnwprintf_s(buffer, _countof(buffer), _TRUNCATE, fmt, args);
+	va_end(args);
+	SearchTraceAdd(buffer);
+}
+
+const wchar_t* FeatCodeText(int code)
+{
+	switch (code) {
+	case 1: return L"\u547d\u4e2d";
+	case 2: return L"\u672a\u4e2d";
+	case 3: return L"\u6a21\u677f\u8fc7\u5c0f";
+	case 4: return L"\u65e0\u6a21\u578b";
+	case 5: return L"\u753b\u9762\u8fc7\u5927";
+	case 6: return L"\u5931\u8d25";
+	default: return L"\u672a\u8dd1";
+	}
+}
+}
+
+static int findImageExplicitCore(const cv::Mat& captured, const cv::Mat& tpl,
+	int threshold, bool colorMatch, bool adaptive, cv::Point* pt, const char* cacheKey)
+{
+    if (captured.empty() || tpl.empty()) {
+        SearchTraceAdd(L"\u753b\u9762\u6216\u6a21\u677f\u4e3a\u7a7a ");
+        return 0;
+    }
+    SearchTraceFmt(L"\u753b\u9762 %dx%d \u6a21\u677f %dx%d ", captured.cols, captured.rows, tpl.cols, tpl.rows);
+    const int similar = std::max(0, std::min(100, threshold));
+    double mark = SearchNowMs();
+    auto positions = rmt_search_all::images(captured, tpl, similar, colorMatch, false, true);
+    const auto& original = rmt_search_all::lastImagePass();
+    SearchTraceFmt(L"\u539f\u5c3a\u5bf8 %.0fms %d\u6b21\u76f8\u5173 \u5019\u9009%d %s ",
+        SearchNowMs() - mark, original.templates, original.candidates, positions.empty() ? L"\u672a\u4e2d" : L"\u547d\u4e2d");
+    if (!positions.empty()) {
+        *pt = positions.front();
+        return 1;
+    }
+    // \u539f\u5c3a\u5bf8\u6ca1\u4e2d\u540e\u7acb\u523b\u505a\u7279\u5f81\u8865\u5145\u3002\u7279\u5f81\u4e5f\u6ca1\u6709\uff0c\u518d\u8d70\u5176\u4f59\u7f29\u653e\u6863\u3002
+    if (adaptive) {
+        mark = SearchNowMs();
+        const bool found = rmt_feature::find(captured, tpl, threshold, colorMatch, cacheKey, pt);
+        const auto& feat = rmt_feature::lastFeatTrace();
+        SearchTraceFmt(L"\u7279\u5f81 %.0fms \u753b\u9762%.0f \u6a21\u677f%.0f \u76f8\u5173%.0f \u8fb9\u7f18%.0f \u6863%d %s ",
+            SearchNowMs() - mark, feat.sceneMs, feat.templMs, feat.mapMs, feat.refineMs, feat.scales, FeatCodeText(feat.code));
+        if (found)
+            return 1;
+    }
+    if (!adaptive)
+        return 0;
+    mark = SearchNowMs();
+    positions = rmt_search_all::images(captured, tpl, similar, colorMatch, true, true, true);
+    const auto& scaled = rmt_search_all::lastImagePass();
+    SearchTraceFmt(L"\u5176\u4f59\u7f29\u653e %.0fms %d\u6b21\u76f8\u5173 \u5019\u9009%d %s ",
+        SearchNowMs() - mark, scaled.templates, scaled.candidates, positions.empty() ? L"\u672a\u4e2d" : L"\u547d\u4e2d");
+    if (positions.empty())
+        return 0;
     *pt = positions.front();
     return 1;
 }
@@ -1725,26 +1807,54 @@ extern "C" IMAGEFINDER_API int __cdecl FindScreenImageEx(const char* path,
 	int sx, int sy, int sw, int sh, int threshold, int colorMatch, int adaptive, int* x, int* y)
 {
 	if (!path || !x || !y || sw <= 0 || sh <= 0) return 0;
+	const double started = SearchNowMs();
+	SearchTraceSet(L"");
 	try {
+		double mark = SearchNowMs();
 		cv::Mat tpl = cv::imread(path, cv::IMREAD_UNCHANGED);
+		const double readMs = SearchNowMs() - mark;
+		mark = SearchNowMs();
 		cv::Mat image = captureScreen(sx, sy, sw, sh);
+		SearchTraceFmt(L"\u8bfb\u56fe %.0fms \u6293\u56fe %.0fms ", readMs, SearchNowMs() - mark);
 		cv::Point pt;
-		if (!findImageExplicitCore(image, tpl, threshold, colorMatch != 0, adaptive != 0, &pt)) return 0;
-		*x = sx + pt.x; *y = sy + pt.y; return 1;
-	} catch (const cv::Exception&) { return 0; }
+		if (!findImageExplicitCore(image, tpl, threshold, colorMatch != 0, adaptive != 0, &pt, path)) {
+			SearchTraceFmt(L"\u5408\u8ba1 %.0fms", SearchNowMs() - started);
+			return 0;
+		}
+		*x = sx + pt.x; *y = sy + pt.y;
+		SearchTraceFmt(L"\u5408\u8ba1 %.0fms", SearchNowMs() - started);
+		return 1;
+	} catch (const cv::Exception&) {
+		SearchTraceFmt(L"\u5f02\u5e38 \u5408\u8ba1 %.0fms", SearchNowMs() - started);
+		return 0;
+	}
 }
 
 extern "C" IMAGEFINDER_API int __cdecl FindWinImageEx(const char* path, int hwnd,
 	int sx, int sy, int sw, int sh, int threshold, int colorMatch, int adaptive, int* x, int* y)
 {
 	if (!path || !x || !y || sw <= 0 || sh <= 0) return 0;
+	const double started = SearchNowMs();
+	SearchTraceSet(L"");
 	try {
+		double mark = SearchNowMs();
 		cv::Mat tpl = cv::imread(path, cv::IMREAD_UNCHANGED);
+		const double readMs = SearchNowMs() - mark;
+		mark = SearchNowMs();
 		cv::Mat image = captureScreen(hwnd, sx, sy, sw, sh);
+		SearchTraceFmt(L"\u8bfb\u56fe %.0fms \u6293\u56fe %.0fms ", readMs, SearchNowMs() - mark);
 		cv::Point pt;
-		if (!findImageExplicitCore(image, tpl, threshold, colorMatch != 0, adaptive != 0, &pt)) return 0;
-		*x = sx + pt.x; *y = sy + pt.y; return 1;
-	} catch (const cv::Exception&) { return 0; }
+		if (!findImageExplicitCore(image, tpl, threshold, colorMatch != 0, adaptive != 0, &pt, path)) {
+			SearchTraceFmt(L"\u5408\u8ba1 %.0fms", SearchNowMs() - started);
+			return 0;
+		}
+		*x = sx + pt.x; *y = sy + pt.y;
+		SearchTraceFmt(L"\u5408\u8ba1 %.0fms", SearchNowMs() - started);
+		return 1;
+	} catch (const cv::Exception&) {
+		SearchTraceFmt(L"\u5f02\u5e38 \u5408\u8ba1 %.0fms", SearchNowMs() - started);
+		return 0;
+	}
 }
 
 extern "C" IMAGEFINDER_API int __cdecl FindScreenImageAdaptive(
@@ -1929,6 +2039,11 @@ static bool ApplySeedColorPreview(cv::Mat& scaled, const cv::Mat& sourceView,
 extern "C" IMAGEFINDER_API const wchar_t* __cdecl GetImageLastError()
 {
 	return g_imageLastError;
+}
+
+extern "C" IMAGEFINDER_API const wchar_t* __cdecl GetSearchTrace()
+{
+	return g_searchTrace;
 }
 
 extern "C" IMAGEFINDER_API int __cdecl RenderImagePreview(

@@ -161,6 +161,8 @@ extern "C" IMAGEFINDER_API int __cdecl GetImagePixelAtEx(
 
 extern "C" IMAGEFINDER_API const wchar_t* __cdecl GetImageLastError();
 
+extern "C" IMAGEFINDER_API const wchar_t* __cdecl GetSearchTrace();
+
 #include <cstdint>
 
 // Sample masking alignment helpers. Output is capacity rows of
