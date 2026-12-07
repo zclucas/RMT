@@ -20,8 +20,9 @@
             .VerticalAlignment("Center").Margin(contentInset ",0," contentInset ",0")
 
         this._AddBtn(bar, "BtnModeOriginal", GetLang("原图"), 64)
+            .Visibility(this.ToolOnly != "" ? "Collapsed" : "Visible")
         this._AddBtn(bar, "BtnModeMultiPoint", GetLang("多点"), 64)
-            .Visibility(this.AllowMultiPoint ? "Visible" : "Collapsed")
+            .Visibility(this.AllowMultiPoint && this.ToolOnly == "" ? "Visible" : "Collapsed")
         bar.Add("Button").Name("BtnHelp").Content("?")
             .Width(24).Height(24).MinWidth(24).MinHeight(24).MaxWidth(24).MaxHeight(24)
             .Padding("0").Margin("10,0,0,0").FontSize("11").Cursor("Hand")
@@ -31,7 +32,10 @@
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
 
         ; ---- 三栏骨架：每栏一张圆角卡片，靠左排；原图页收起左栏内容后右侧留白（按草图）----
-        prev := main.Add("Grid").Grid_Row(2).Margin("17,10,17,12")
+        ; 小工作区只缩放操作区；标题栏保留原尺寸，鼠标坐标仍以画布局部坐标读取。
+        previewFit := main.Add("Viewbox").Grid_Row(2).Stretch("Uniform").StretchDirection("DownOnly")
+            .HorizontalAlignment("Left").VerticalAlignment("Top")
+        prev := previewFit.Add("Grid").Width(856).Height(444).Margin("17,10,17,12")
         prev.Cols("Auto", this.CanvasSide + 14, "12", "174", "*")
 
         ; ---- 左栏卡片：区块标题 + 控件；匹配页=选点参数，原图页=文件与图片编辑 ----
@@ -47,23 +51,22 @@
         ; ===== 匹配页（多点 / 按色自动）=====
         matchPanel := panelsHost.Add("StackPanel").Name("MatchControlsCon").Orientation("Vertical")
 
-        ; 勾选【超多点】= 按色自动；不勾 = 手工点。（勾选框放在面板底部，见下）
+        ; 多点只保留普通特征点。
 
         this._AddSection(matchPanel, GetLang("基准色"))
         seedRow := matchPanel.Add("Grid").Height(30).Margin("0,0,0,2")
-        seedRow.Cols("64", "*", "32")
-        seedRow.Add("TextBlock").Grid_Column(0).Text(GetLang("基准点")).FontSize("12")
+        seedRow.Cols(CmdEditorForm.LabelWidth(), "*", "32")
+        CmdEditorForm.Label(seedRow, "基准点").Grid_Column(0)
             .VerticalAlignment("Center").Foreground("{DynamicResource TextMain}")
         seedActions := seedRow.Add("StackPanel").Grid_Column(1).Grid_ColumnSpan(2)
             .Orientation("Horizontal").VerticalAlignment("Center")
         this._AddCrosshairBtn(seedActions, "BtnMultiSeedTool"
             , GetLang("点击图片选取基准颜色"))
-        this._AddCrosshairBtn(seedActions, "BtnSuperSeedTool"
-            , GetLang("点击图片选取基准颜色"))
+
 
         tolRow := matchPanel.Add("Grid").Height(30).Margin("0,0,0,2")
-        tolRow.Cols("64", "*", "32")
-        tolRow.Add("TextBlock").Grid_Column(0).Text(GetLang("容差")).FontSize("12")
+        tolRow.Cols(CmdEditorForm.LabelWidth(), "*", "32")
+        CmdEditorForm.Label(tolRow, "容差").Grid_Column(0)
             .VerticalAlignment("Center").Foreground("{DynamicResource TextMain}")
         tolRow.Add("Slider").Grid_Column(1).Name("TolSlider")
             .VerticalAlignment("Center").Margin("0,0,6,0").Minimum(0).Maximum(255).Value(this.Tol)
@@ -74,8 +77,8 @@
 
         autoHost := matchPanel.Add("StackPanel").Name("AutoPointsCon").Orientation("Vertical")
         densityRow := autoHost.Add("Grid").Height(30).Margin("0,0,0,2")
-        densityRow.Cols("64", "*", "32")
-        densityRow.Add("TextBlock").Grid_Column(0).Text(GetLang("密集度")).FontSize("12")
+        densityRow.Cols(CmdEditorForm.LabelWidth(), "*", "32")
+        CmdEditorForm.Label(densityRow, "密集度").Grid_Column(0)
             .VerticalAlignment("Center").Foreground("{DynamicResource TextMain}")
         densityRow.Add("Slider").Grid_Column(1).Name("DensitySlider")
             .VerticalAlignment("Center").Margin("0,0,6,0").Minimum(0).Maximum(100).Value(this.AutoPointDensity)
@@ -89,57 +92,24 @@
 
         this._AddSection(matchPanel, GetLang("工具栏"))
         toolRowL := matchPanel.Add("Grid").Name("MatchToolRowCon").Height(30).Margin("0,0,0,2")
-        toolRowL.Cols("64", "Auto", "*")
-        toolRowL.Add("TextBlock").Grid_Column(0).Name("ToolLabelCon").Text(GetLang("点位修改"))
+        toolRowL.Cols(CmdEditorForm.LabelWidth(), "Auto", "*")
+        CmdEditorForm.Label(toolRowL, "点位修改").Grid_Column(0).Name("ToolLabelCon")
             .FontSize("12").VerticalAlignment("Center").Foreground("{DynamicResource TextMain}")
         multiTools := toolRowL.Add("StackPanel").Grid_Column(1).Name("MultiPointEditToolsCon")
             .Orientation("Horizontal").VerticalAlignment("Center")
         this._AddIconBtn(multiTools, "BtnMultiPointTool", "✎"
             , GetLang("添加或移除匹配点")).Margin("0")
-        superTools := toolRowL.Add("StackPanel").Grid_Column(1).Name("RightPreviewToolsCon")
-            .Orientation("Horizontal").VerticalAlignment("Center").Visibility("Collapsed")
-        this._AddIconBtn(superTools, "BtnIgnoreBrush", "✎"
-            , GetLang("标记不参与匹配的区域")).Margin("0,0,4,0")
-        this._AddIconBtn(superTools, "BtnIgnoreEraser", Chr(0xE75C)
-            , GetLang("恢复被忽略的区域")).Margin("0")
-            .SetProp("FontFamily", "Segoe MDL2 Assets").FontSize("15")
-
-        ; 画笔大小浮窗：点画笔 / 橡皮后在其下方出现
-        brushSizePop := matchPanel.Add("Border").Name("BrushSizePopCon").Margin("64,6,0,0")
-            .Padding("8,6").CornerRadius("6").HorizontalAlignment("Stretch")
-            .Background("{DynamicResource BgColor}")
-            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
-            .Visibility("Collapsed")
-        popGrid2 := brushSizePop.Add("Grid")
-        popGrid2.Cols("40", "*", "26")
-        popGrid2.Add("TextBlock").Grid_Column(0).Text(GetLang("大小")).FontSize("12")
-            .VerticalAlignment("Center").Foreground("{DynamicResource TextMain}")
-        popGrid2.Add("Slider").Grid_Column(1).Name("IgnoreSizeSlider")
-            .VerticalAlignment("Center").Margin("0,0,6,0").Minimum(1).Maximum(8).Value(this.IgnoreBrushSize)
-        popGrid2.Add("TextBlock").Grid_Column(2).Name("IgnoreSizeVal")
-            .Text(String(this.IgnoreBrushSize)).FontSize("11").TextAlignment("Center")
-            .VerticalAlignment("Center").Foreground("{DynamicResource TextMain}")
-
-        ; ===== 底部行：左「超多点」勾选框 + 右动作条（仅匹配页显示）=====
+        ; ===== 点位撤销与清空 =====
         bottomRow := leftGrid.Add("Grid").Grid_Row(1).Name("LeftBottomCon").Height(28)
             .Margin("0,8,0,0")
         bottomRow.Cols("*", "Auto")
-        bottomRow.Add("CheckBox").Name("ChkSuperPoint").Content(GetLang("超多点"))
-            .FontSize("12").VerticalAlignment("Center").HorizontalAlignment("Left")
-            .Foreground("{DynamicResource TextMain}")
-            .SetProp("IsChecked", this.SuperEntryChecked ? "True" : "False")
-            .ToolTip(GetLang("勾选后按基准色匹配整幅图，可涂蒙版忽略干扰区"))
-
         actionsRow := bottomRow.Add("Grid").Grid_Column(1).Name("LeftActionsCon")
             .HorizontalAlignment("Right").VerticalAlignment("Center")
         actionsRow.Cols("Auto", "Auto")
         this._AddIconBtn(actionsRow, "BtnPointUndo", Chr(0xE7A7), GetLang("撤回上一次点位改动"))
             .Grid_Column(0).Margin("0,0,4,0")     ; 图标按钮之间统一 4px
             .SetProp("FontFamily", "Segoe MDL2 Assets").FontSize("15")
-        this._AddIconBtn(actionsRow, "BtnIgnoreUndo", Chr(0xE7A7), GetLang("撤销上一步蒙版编辑"))
-            .Grid_Column(0).Margin("0,0,4,0").Visibility("Collapsed")
-            .SetProp("FontFamily", "Segoe MDL2 Assets").FontSize("15")
-        this._AddIconBtn(actionsRow, "BtnCanvasClear", Chr(0xE74D), GetLang("清除画布上的蒙版和基准点"))
+        this._AddIconBtn(actionsRow, "BtnCanvasClear", Chr(0xE74D), GetLang("清空点位"))
             .Grid_Column(1).Margin("0")
             .SetProp("FontFamily", "Segoe MDL2 Assets").FontSize("15")
 
@@ -148,8 +118,9 @@
             .Visibility("Collapsed")
 
         editPanel := origPanel.Add("StackPanel").Name("ImageEditControlsCon").Orientation("Vertical")
-        this._AddSection(editPanel, GetLang("文件属性"))
-        renameRow := editPanel.Add("Grid").Name("RenameRowCon").Height(30).Margin("0,0,0,2")
+        filePanel := editPanel.Add("StackPanel").Visibility(this.ToolOnly != "" ? "Collapsed" : "Visible")
+        this._AddSection(filePanel, GetLang("文件属性"))
+        renameRow := filePanel.Add("Grid").Name("RenameRowCon").Height(30).Margin("0,0,0,2")
         renameRow.Cols("*", "34", "34")
         renameRow.Add("TextBox").Grid_Column(0).Name("NameCon").Height(28).MinHeight(28)
             .VerticalAlignment("Center").VerticalContentAlignment("Center").FontSize("11")
@@ -208,8 +179,9 @@
 
         ; ---- 自动抠图区块：开始/退出 按钮（文案随模式切换）----
         ; 注意：必须放在 ImageEditControlsCon 之外——样本模式下该容器整体禁用，子控件无法覆盖
-        this._AddSection(origPanel, GetLang("自动抠图"))
-        autoRow := origPanel.Add("Grid").Name("AutoMaskRowCon").Height(30).Margin("0,0,0,2")
+        samplePanel := origPanel.Add("StackPanel").Visibility(this.ToolOnly == "crop" || this.ToolOnly == "multi" ? "Collapsed" : "Visible")
+        this._AddSection(samplePanel, GetLang("自动抠图"))
+        autoRow := samplePanel.Add("Grid").Name("AutoMaskRowCon").Height(30).Margin("0,0,0,2")
         autoRow.Cols("Auto", "*")
         this._AddBtn(autoRow, "BtnSampleTool", GetLang("开始"), 72)
             .HorizontalAlignment("Left").Margin("0")
@@ -318,7 +290,7 @@
             tile.Add("Button").Name("BtnSampleDel" i).Content("✕").Width(18).Height(18)
                 .HorizontalAlignment("Right").VerticalAlignment("Top").Margin("0,2,2,0")
                 .FontSize("10").Padding("0").Cursor("Hand").FontWeight("Bold")
-                .Foreground("#FFFFFFFF").Background("#99000000").BorderThickness("0")
+                .Foreground("#FFFFFFFF").Background("#99000000").BorderThickness(1)
                 .ToolTip(GetLang("删除该样本"))
         }
         ; 点击右栏预览 → 中栏放大显示提取结果
@@ -343,9 +315,8 @@
             .Background("#FF1E1E1E")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
             .CornerRadius("4").ClipToBounds("True").Cursor("Hand")
-            .ToolTip(GetLang("点击切换有效图预览"))
+            .ToolTip(GetLang("样本抠图"))
         thumbImages := thumb.Add("Grid")
-        thumbImages.Add("Image").Name("EffectiveThumbImg").Stretch("Uniform").IsHitTestVisible("False")
         thumbImages.Add("Image").Name("SamplePreviewImg").Stretch("Uniform").IsHitTestVisible("False")
             .Visibility("Collapsed")
         effPanel.Add("TextBlock").Name("SampleStatusText").Margin("0,6,0,0")
@@ -386,8 +357,17 @@
         ; ---- 宿主 ----
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", 0)
+        refHwnd := this.OwnerHwnd ? this.OwnerHwnd : DllCall("GetForegroundWindow", "Ptr")
+        display := XAMLHost.EditorDisplay(refHwnd)
+        maxWidth := Max(1, Floor(display.WorkWidth - 16)), maxHeight := Max(1, Floor(display.WorkHeight - 16))
+        width := Min(890, maxWidth), height := Min(540, maxHeight)
         this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"'
-            , 'Title="' this._Esc(title) '" Width="890" Height="540" MinWidth="890" MinHeight="540"')
+            , 'Title="' this._Esc(title) '" Width="' width '" Height="' height
+                . '" MinWidth="' Min(600, width) '" MinHeight="' Min(360, height)
+                . '" MaxWidth="' maxWidth '" MaxHeight="' maxHeight '"')
+        if (position := XamlWin.PosAttr(width, height, refHwnd))
+            this.ui.xaml := StrReplace(this.ui.xaml, 'WindowStartupLocation="CenterScreen"'
+                , 'WindowStartupLocation="Manual"' position)
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"'
             , 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
@@ -414,21 +394,14 @@
         this.ui.OnEvent("EraseBrushSlider", "ValueChanged", ObjBindMethod(this, "OnEraseBrushSlider"))
         this.ui.OnEvent("BtnModeOriginal", "Click", ObjBindMethod(this, "OnMatchMode", "original"))
         this.ui.OnEvent("BtnModeMultiPoint", "Click", ObjBindMethod(this, "OnModeMultiClick"))
-        this.ui.OnEvent("ChkSuperPoint", "Checked", ObjBindMethod(this, "OnSuperPointCheck", true))
-        this.ui.OnEvent("ChkSuperPoint", "Unchecked", ObjBindMethod(this, "OnSuperPointCheck", false))
         this.ui.OnEvent("BtnHelp", "Click", ObjBindMethod(this, "OnHelp"))
         this.ui.OnEvent("BtnMultiSeedTool", "Click", ObjBindMethod(this, "OnPointTool", "seed"))
         this.ui.OnEvent("BtnMultiPointTool", "Click", ObjBindMethod(this, "OnPointTool", "point"))
-        this.ui.OnEvent("BtnSuperSeedTool", "Click", ObjBindMethod(this, "OnPointTool", "seed"))
         this.ui.OnEvent("BtnRename", "Click", ObjBindMethod(this, "OnRename"))
         this.ui.OnEvent("NameCon", "TextChanged", ObjBindMethod(this, "OnNameChanged"))
         this.ui.OnEvent("BtnCanvasClear", "Click", ObjBindMethod(this, "OnCanvasClear"))
         this.ui.OnEvent("BtnPointUndo", "Click", ObjBindMethod(this, "OnPointUndo"))
         this.ui.OnEvent("BtnAutoPoints", "Click", ObjBindMethod(this, "OnAutoSelectPoints"))
-        this.ui.OnEvent("BtnIgnoreBrush", "Click", ObjBindMethod(this, "OnIgnoreTool", "brush"))
-        this.ui.OnEvent("BtnIgnoreEraser", "Click", ObjBindMethod(this, "OnIgnoreTool", "eraser"))
-        this.ui.OnEvent("IgnoreSizeSlider", "ValueChanged", ObjBindMethod(this, "OnIgnoreSizeSlider"))
-        this.ui.OnEvent("BtnIgnoreUndo", "Click", ObjBindMethod(this, "OnIgnoreUndo"))
         this.ui.OnEvent("BtnSure", "Click", ObjBindMethod(this, "OnSure"))
         this.ui.OnEvent("BtnCancel", "Click", ObjBindMethod(this, "OnCancelButton"))
         this.ui.OnEvent("BtnClosePanel", "Click", ObjBindMethod(this, "OnCancel"))

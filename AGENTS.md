@@ -50,6 +50,22 @@
 - 确认不会重复添加
 - 清除过时、重复功能
 
+# 编辑时避免 CI 报错
+
+- **保留 UTF-8 与 BOM 策略**：编辑 `.ahk` 时保留原文件 BOM；新增文件默认无 BOM，白名单以 `.github/scripts/check-encoding.ps1` 的 `$bomAllowed` 为准。写文件时显式指定编码，不依赖 PowerShell 默认编码，不批量加、去 BOM。
+- **保留换行与扩展名规则**：`.ahk` 工作区使用 CRLF，避免混入裸 LF；保留 `.gitattributes` 的 `*.[aA][hH][kK] text eol=crlf`，文件匹配兼容扩展名大小写。
+- **文案与七种语言同步**：新增、改名、删除标签、提示、选项时，同步维护 `Lang/` 七种语言包；留意动态标签和条件分支，补齐新键，确认无引用后删除旧键，避免重复键。自动补键不能代替实际翻译。
+- **文件改名同步引用**：移动、改名或新增文件时，同步检查 `#Include`、`FileInstall` 及打包路径，确保依赖已纳入 Git，不引用本机临时文件或已删除文件。
+- **避免整文件误改**：局部修改保留原编码、换行及无关内容；合并冲突时同时核对源码与语言键，避免带回旧词条、BOM 或冲突标记。发现整文件差异时先排查转码、换行变化。
+
+# 签名清单
+
+- `.github/signpath-artifact.xml` 是双架构签名清单的唯一来源，对应桌面 `RMT/x64`、`RMT/x86` 的文件结构；清单纳入 Git 保存。
+- 修改、增加、删除或移动发行资源时，核对是否影响待签名 EXE/DLL；涉及路径或签名范围变化，必须同步更新 XML 及 `.github/scripts/signpath-artifacts.ps1` 的来源映射，删除失效条目，不把已有上游签名的文件加入待签名集合。
+- 清单变更后，运行 `pwsh -File .github/scripts/signpath-artifacts.ps1 -Mode Check`，再运行同脚本的 `-Mode Export`，将双架构待签名文件整合导出到桌面，供核对或手动上传。
+- 导出目录内的 `RMT/` 与 `RMT.zip` 保存待签名文件，`signpath-artifact.xml` 用于服务器配置，`signpath-files.txt` 用于核对路径；每次使用新目录，保留之前的桌面文件。
+- 签名 CI 通过 `.github/scripts/sync-signpath-configuration.ps1` 比较并同步服务器 XML，更新后必须回读一致才提交签名；同步失败不得继续签名。配置密钥优先使用 `SIGNPATH_CONFIGURATION_API_TOKEN`，未设置时沿用签名密钥；更新需要 RMT 项目 Configurator 权限。桌面导出不修改服务器。
+
 # CI 临时分支
 
 - 已有工作流支持的维护操作，优先通过 `workflow_dispatch` 在默认分支执行。

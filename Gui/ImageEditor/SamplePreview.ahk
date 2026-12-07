@@ -194,6 +194,7 @@
         this._sampleComputing := true
         this._SampleSyncControls()
         pBmp := 0, rawBmp := 0
+        closeAfterExport := false
         try {
             if (session != this._sampleSession || revision != this._sampleRevision
                 || threshold != this.SampleThreshold)
@@ -224,7 +225,12 @@
                 RmtDialog.Info(GetLang("提取失败"), GetLang("样本抠图"))
                 return
             }
-            RmtDialog.Info(GetLang("提取完成：") " " savePath, GetLang("样本抠图"))
+            if (this.ToolOnly == "cutout" && this.CropAction != "") {
+                action := this.CropAction
+                ; 只有父窗保存独立快照成功，才结束取样。
+                closeAfterExport := action(savePath)
+            } else
+                RmtDialog.Info(GetLang("提取完成：") " " savePath, GetLang("样本抠图"))
         } finally {
             if (rawBmp)
                 Gdip_DisposeImage(rawBmp)
@@ -236,6 +242,8 @@
             if (!this._SampleCommitQueuedFrames() && this._samplePending && this.SampleMode)
                 SetTimer(this._sampleTimer, -150)
         }
+        if (closeAfterExport)
+            this.OnCancel()
     }
 
     _SampleCropToContent(bitmap, origin := 0) {

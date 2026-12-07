@@ -59,7 +59,7 @@
         this._FlushLinks()
     }
 
-    _HelpCard(title, glyph, body, hint := "", margin := "0", warning := false, headH := 42) {
+    _HelpCard(title, glyph, body, hint := "", margin := "0", warning := false, headH := 30) {
         ns := 'xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"'
         accent := warning ? '{DynamicResource Accent}' : '{DynamicResource OutlineStroke}'
         titleSize := headH <= 30 ? "12" : "13"
@@ -99,7 +99,7 @@
         this._linkCounter := this._linkCounter + 1
         name := "HelpLink_" this._linkCounter
         this._linkQueue.Push({ name: name, url: url, event: "Click" })
-        return '<Button Name="' name '" Cursor="Hand" Background="Transparent" BorderThickness="0" Padding="0" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"><Grid Margin="10"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions><Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Border Width="26" Height="26" CornerRadius="6" Background="{DynamicResource IconBadgeBg}"><TextBlock Text="' glyph '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Foreground="{DynamicResource TextLink}" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><TextBlock Grid.Column="1" Text="' this._XmlEsc(title) '" FontWeight="Bold" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource TextMain}"/><TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="' this._XmlEsc(description) '" TextWrapping="Wrap" FontSize="10" Foreground="{DynamicResource TextSub}" Margin="0,7,0,0"/></Grid></Button>'
+        return '<Button Name="' name '" Cursor="Hand" Background="Transparent" BorderThickness="1" Padding="0" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"><Grid Margin="10"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions><Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Border Width="26" Height="26" CornerRadius="6" Background="{DynamicResource IconBadgeBg}"><TextBlock Text="' glyph '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Foreground="{DynamicResource TextLink}" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><TextBlock Grid.Column="1" Text="' this._XmlEsc(title) '" FontWeight="Bold" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource TextMain}"/><TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="' this._XmlEsc(description) '" TextWrapping="Wrap" FontSize="10" Foreground="{DynamicResource TextSub}" Margin="0,7,0,0"/></Grid></Button>'
     }
 
     _HelpLinkButton(url, text, accent := false) {

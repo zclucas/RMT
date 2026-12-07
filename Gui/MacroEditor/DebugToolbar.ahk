@@ -14,6 +14,8 @@ class MacroDebugToolbar {
             . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource ActionBg}"/>'
             . '<Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ActionStroke}"/>'
             . '</Trigger>'
+            . '<MultiTrigger><MultiTrigger.Conditions><Condition Property="Tag" Value="DebugToolbarOpen"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions><Setter TargetName="Bd" Property="Background" Value="{DynamicResource ActionHoverBg}"/></MultiTrigger>'
+            . '<MultiTrigger><MultiTrigger.Conditions><Condition Property="Tag" Value="DebugToolbarOpen"/><Condition Property="IsPressed" Value="True"/></MultiTrigger.Conditions><Setter TargetName="Bd" Property="Background" Value="{DynamicResource ActionPressBg}"/></MultiTrigger>'
     }
 
     static Build(editor) {
@@ -29,7 +31,7 @@ class MacroDebugToolbar {
         row.Add("Border").Name("DragArea").Width(22).Cursor("SizeAll").Background("Transparent").ToolTip(GetLang("拖拽"))
             .Add("TextBlock").Text("⠿").FontFamily("Segoe UI Symbol").FontSize(16).IsHitTestVisible("False")
             .Foreground("{DynamicResource TextSub}").HorizontalAlignment("Center").VerticalAlignment("Center")
-        row.InjectResources('<Style TargetType="Button"><Setter Property="Template"><Setter.Value>'
+        row.InjectResources('<Style TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="Template"><Setter.Value>'
             . '<ControlTemplate TargetType="Button"><Border x:Name="Surface" Background="Transparent" CornerRadius="3"'
             . ' BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1.25">'
             . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers>'

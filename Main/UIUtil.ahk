@@ -9,13 +9,13 @@ global UIControls := {
     CMDTip: "",
     RecordToggle: "",
     ToolCheck: "",
-    ToolCheckRecord: "",
+    ToolCheckRecord: {Value: false},
     AlwaysOnTop: "",
-    ToolText: "",
+    ToolText: {Value: ""},
     OCRType: ""
 }
 
-; 设置工具页文本显示内容（Master 有 GUI，Worker 无操作）
+; 缓存提取或录制结果；工具页不再显示独立输出区。
 SetToolTextDisplay(text) {
     if (UIControls.ToolText)
         UIControls.ToolText.Value := text
@@ -815,7 +815,7 @@ class CmdEditorForm {
             .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(12)
             .Width(28).Height(26).MinHeight(26).Padding("0").Cursor("Hand").VerticalAlignment("Center")
             .Foreground("{DynamicResource ErrorColor}")
-        btn.InjectResources('<Style TargetType="Button"><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource DangerHoverBg}"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource DangerPressBg}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
+        btn.InjectResources('<Style TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource DangerHoverBg}"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource DangerPressBg}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
         return btn
     }
 
@@ -842,7 +842,7 @@ class ScreenAreaPreview {
 
     static ButtonStyle() {
         ; 左移的距离抵消边框与内边距，让内容与同列普通标签对齐。
-        return '<Style TargetType="Button"><Setter Property="Width" Value="' this.ButtonWidth '"/><Setter Property="HorizontalAlignment" Value="Left"/><Setter Property="Margin" Value="-7,0,0,0"/><Setter Property="Padding" Value="6,0"/>'
+        return '<Style TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="Width" Value="' this.ButtonWidth '"/><Setter Property="HorizontalAlignment" Value="Left"/><Setter Property="Margin" Value="-7,0,0,0"/><Setter Property="Padding" Value="6,0"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
             . '<Border x:Name="surface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3" SnapsToDevicePixels="True">'
             . '<Grid><Border x:Name="hoverTint" Background="{DynamicResource Accent}" Opacity="0.16" CornerRadius="2" Visibility="Collapsed" IsHitTestVisible="False"/>'
@@ -869,6 +869,7 @@ class ScreenAreaPreview {
         this.TargetHwnd := 0
         this.MouseDown := ""
         this.SetCursor := ""
+        this.TopmostTimer := ""
     }
 
     Show(x, y, w, h, apply, targetHwnd := 0, context := "") {
@@ -885,6 +886,10 @@ class ScreenAreaPreview {
             this.TargetHwnd := targetHwnd
             this.Context := context
             this._Draw(rect)
+            if (!IsObject(this.TopmostTimer)) {
+                this.TopmostTimer := this._RaiseWindows.Bind(this)
+                SetTimer(this.TopmostTimer, 100)
+            }
         } finally {
             Critical(wasCritical)
         }
@@ -896,6 +901,9 @@ class ScreenAreaPreview {
         Critical("On")
         try {
             this._StopDrag()
+            if (IsObject(this.TopmostTimer))
+                SetTimer(this.TopmostTimer, 0)
+            this.TopmostTimer := ""
             if (IsObject(this.MouseDown))
                 OnMessage(0x0201, this.MouseDown, 0) ; WM_LBUTTONDOWN
             if (IsObject(this.SetCursor))
@@ -931,8 +939,10 @@ class ScreenAreaPreview {
     }
 
     _Draw(rect) {
-        if (this._SameRect(rect, this.Rect))
+        if (this._SameRect(rect, this.Rect)) {
+            this._RaiseWindows()
             return
+        }
         this.Rect := rect
         left := rect[1], top := rect[2], right := rect[3], bottom := rect[4]
         width := right - left, height := bottom - top
@@ -958,11 +968,25 @@ class ScreenAreaPreview {
             this.GripByHwnd[g.Hwnd] := ScreenAreaPreview.Grips[i]
             g.Show("NA x" part[1] " y" part[2] " w" part[3] " h" part[4])
         }
+        this._RaiseWindows()
         if (this.MouseDown == "") {
             this.MouseDown := this._OnMouseDown.Bind(this)
             this.SetCursor := this._OnSetCursor.Bind(this)
             OnMessage(0x0201, this.MouseDown)
             OnMessage(0x0020, this.SetCursor)
+        }
+    }
+
+    ; 任务栏等置顶窗口可能后来盖住边框，显示期间维持层级但不激活窗口。
+    _RaiseWindows() {
+        wasCritical := A_IsCritical
+        Critical("On")
+        try {
+            for g in this.Windows
+                DllCall("SetWindowPos", "ptr", g.Hwnd, "ptr", -1, "int", 0, "int", 0,
+                    "int", 0, "int", 0, "uint", 0x13) ; HWND_TOPMOST；不移动、不缩放、不激活
+        } finally {
+            Critical(wasCritical)
         }
     }
 
@@ -1255,18 +1279,75 @@ ProcessTag() {
 ; 这些回调都要碰界面（读 MyMainWin、写工具文本），只在这个进程里存在。
 
 OnToolTextFilterSelectImage(*) {
-    global MainSoftData
+    ReadToolImageText()
+}
+
+ReadToolImageText(onText := "") {
     path := FileSelect(, , GetLang("选择图片"))
     if (path == "")
         return
-    ocr := GetChineseOcr() ; v6 统一多语言模型，不再区分语言
-    result := ocr.ocr_from_file(path)
-    SetToolTextDisplay(result)
-    SetClipboard(result)
+    ReadToolOcrFile(path, onText)
 }
 
-OnClearToolText(*) {
-    SetToolTextDisplay("")
+ReadToolOcrFile(path, onText := "") {
+    try {
+        ; 文件以宽字符 API 读取，再传二进制给引擎，支持表情及所有 Unicode 文件名。
+        data := FileRead(path, "RAW")
+        ocr := GetChineseOcr()
+        result := ocr.ocr_from_binary(data, data.Size)
+        OnToolOcrText(result, onText)
+        return true
+    } catch as error {
+        RmtDialog.Info(error.Message, GetLang("文本提取"))
+        return false
+    }
+}
+
+; OCR 采集共用入口；取字复制原文，翻译工具接收识别出的原始文本。
+OnToolOcrText(text, onText := "") {
+    if (Trim(text) == "") {
+        RmtDialog.Info(GetLang("未识别到文字"), GetLang("文本提取"))
+        return
+    }
+    if (IsObject(onText))
+        onText(text)
+    else {
+        SetToolTextDisplay(text)
+        SetClipboard(text)
+    }
+}
+
+ToolTranslateText(text) {
+    if (Trim(text) == "") {
+        RmtDialog.Info(GetLang("未识别到文字"), GetLang("翻译"))
+        return
+    }
+    data := TranslateCommand.WithDefaultTarget(TranslateData())
+    data.Source := "固定文本", data.Text := text
+    data.RemoteTimeout := true, data.TimeoutMs := TranslateCommand.TimeoutMs()
+    try {
+        ; 固定文本直接传给引擎，保留 OCR 结果中的花括号等原文。
+        result := TranslateCommand.Execute(data, (value) => value, () => false, &timedOut)
+        if (timedOut && Trim(result) == "")
+            throw TranslateCommand.UserError(GetLang("请求超时"))
+        SetToolTextDisplay(result)
+        SetClipboard(result)
+        hint := timedOut ? GetLang("结果可能不完整") "`n`n" : ""
+        RmtDialog.Info(hint result, GetLang("翻译结果"))
+    } catch as error {
+        ToolShowTranslationError(error)
+    }
+}
+
+ToolShowTranslationError(error, owner := 0) {
+    message := error.Message
+    if (SubStr(message, 1, StrLen(TranslateCommand.MissingModelPrefix)) == TranslateCommand.MissingModelPrefix) {
+        TranslateGui._PromptModelDownload(SubStr(message, StrLen(TranslateCommand.MissingModelPrefix) + 1))
+        return
+    }
+    if (SubStr(message, 1, StrLen(TranslateCommand.FriendlyErrorPrefix)) == TranslateCommand.FriendlyErrorPrefix)
+        message := SubStr(message, StrLen(TranslateCommand.FriendlyErrorPrefix) + 1)
+    RmtDialog.Info(message, GetLang("翻译"), owner)
 }
 
 OnBootStartChanged(ctrl, *) {
@@ -1516,19 +1597,22 @@ class RmtFormLabel extends XAMLElement {
             [0xE75F, "最大目标|Top-K|满足个数|每行个数"], ; Dialpad：数量上限与计数
             [0xE943, "变量|结果|输出|存入|存至|变量名|存在变量|检测结果|返回值"], ; Code
             [0xEA37, "候选选项|数组|列表|数组名|写入数组|结果数组|变量数组|句柄数组|句柄数组变量|Header|请求头|源文本列表"], ; List
-            [0xE8EC, "句柄|进程ID|PID|标签页ID|类名|屏幕编号|状态码|句柄ID"], ; Tag
-            [0xE81D, "坐标位置|偏移值|坐标X|坐标Y|坐标值|坐标数据|坐标位置X|坐标位置Y|坐标偏移X|坐标偏移Y|屏幕 X|屏幕 Y|中心 X|中心 Y|屏幕坐标|屏幕坐标X|屏幕坐标Y|窗口坐标|窗口坐标X|窗口坐标Y|滚轮偏移X|滚轮偏移Y|目标坐标|目标点|起始点|终止点|目标点X|目标点Y|终点坐标X|终点坐标Y|终止坐标|起始坐标|显示位置|显示位置X|显示位置Y|偏移值X|偏移值Y|位置偏移X|位置偏移Y|点击偏移|点击锚点|采样点|展开位置|出现位置|锚点"], ; Location
+            [0xE8EC, "句柄|句柄 Id|进程 PID|窗口类|进程ID|PID|标签页ID|类名|屏幕编号|状态码|句柄ID"], ; Tag
+            [0xE81D, "位置|坐标位置|偏移值|坐标X|坐标Y|坐标值|坐标数据|坐标位置X|坐标位置Y|坐标偏移X|坐标偏移Y|屏幕 X|屏幕 Y|中心 X|中心 Y|屏幕坐标|客户区坐标|窗口位置|屏幕坐标X|屏幕坐标Y|窗口坐标|窗口坐标X|窗口坐标Y|滚轮偏移X|滚轮偏移Y|目标坐标|目标点|起始点|终止点|目标点X|目标点Y|终点坐标X|终点坐标Y|终止坐标|起始坐标|显示位置|显示位置X|显示位置Y|偏移值X|偏移值Y|位置偏移X|位置偏移Y|点击偏移|点击锚点|采样点|展开位置|出现位置|锚点"], ; Location
+            [0xE81D, "基准点"], ; Location：图像特征的基准采样位置
+            [0xE9E9, "容差|密集度"], ; Filter：匹配色差与选点密度
+            [0xE70F, "点位修改"], ; Edit：编辑图像特征点
             [0xE00A, "坐标基准"], ; Fluent Cube
             [0xE7A8, "检测区域|搜索区域|区域|范围"], ; Crop
-            [0xE7F1, "存储区域"], ; HardDrive：网页存储位置
-            [0xE799, "宽度|高度|宽高|轮盘大小|按钮宽度|按钮高度|屏幕宽度|屏幕高度|大小"], ; AspectRatio
+            [0xE7F1, "存储区域|磁盘"], ; HardDrive：网页存储位置
+            [0xE799, "宽度|高度|宽高|窗口宽高|轮盘大小|按钮宽度|按钮高度|屏幕宽度|屏幕高度|大小"], ; AspectRatio
             [0xE916, "时长|任务时长|运行时长|显示时长|每次间隔|点击时长|长按时间|触发时间|时间量|间隔|超时|超时(ms)|采样间隔(ms)|采样间隔|检测间隔(ms)|延时|持续时间|单次闪光|触发时长"], ; Stopwatch
             [0xE917, "时间|时间戳|开始时间|启动时间|结束时间|目标时间|时间A|时间B|点击时间"], ; Clock
             [0xE787, "日期|周期"], ; Calendar
             [0xE8EE, "次数|循环次数|搜索次数|点击次数|调用次数|闪光次数|偏移次数|提取次数"], ; RepeatAll
-            [0xEA37, "序号|索引|子索引|宏序号|轮盘序号|选项序号|列号|行号|终止列|终止行|终止列号|终止行号|表格列号|表格行号|表名或序号|1.|2.|3.|4.|5.|6."], ; List
+            [0xEA37, "起始序号|序号位数|序号|索引|子索引|宏序号|轮盘序号|选项序号|列号|行号|终止列|终止行|终止列号|终止行号|表格列号|表格行号|表名或序号|1.|2.|3.|4.|5.|6."], ; List
             [0xED5E, "分割长度|文本长度|长度"], ; Ruler
-            [0xE94C, "透明度|相似度|相似度(%)|写入比例|比例|置信度|IoU|掩膜下限|关键点阈值|覆盖率下限"], ; CalculatorPercentage
+            [0xE94C, "透明度|不透明度|相似度|相似度(%)|写入比例|比例|置信度|IoU|掩膜下限|关键点阈值|覆盖率下限"], ; CalculatorPercentage
             [0xEC4A, "速度|移动速度|轨迹速度|速度(0~100)"], ; SpeedHigh
             [0xE9D5, "状态|是否存在|存在|激活|最小化|最大化|置顶|元素状态|写入状态|加载状态|勾选状态|展开状态|开关状态|控件状态|等待状态|选中状态|超时状态|检测状态"], ; CheckList
             [0xEF90, "条件|逻辑关系|条件关系|判断条件|判断依据"], ; Flow
@@ -1540,15 +1624,16 @@ class RmtFormLabel extends XAMLElement {
             [0xE774, "URL|网址|API URL|浏览器|调试连接|网络地址"], ; Globe
             [0xE8E5, "路径|文件路径|程序路径|图片路径|音频路径|浏览器路径|截图路径|保存路径|图标文件|文件"], ; OpenFile
             [0xE8B7, "配置|目录|当前配置|配置选项|文件夹"], ; Folder
-            [0xE8B9, "图片|图像|图标"], ; Picture
+            [0xE8A5, "导出格式"], ; Page：导出的图片文件格式
+            [0xE8B9, "图片|图像|图标|原图|预览"], ; Picture
             [0xE722, "截图|抓图|屏幕截图"], ; Camera
-            [0xEF60, "判断问题|文本|内容|Body|正文内容|提示内容|语音文本|写入内容|写入文本|分割文本|拼接内容|文本行|替换文本|输入内容|输出内容|输入|输出文本|识别结果|源文本内容|提取文本|提取内容1|提取内容2|提取内容3|提取内容4|提取内容5|提取内容6|文本提取"], ; TextEdit
+            [0xEF60, "判断问题|文本|原文|译文|原始文本|修改文本|内容|Body|正文内容|提示内容|语音文本|写入内容|写入文本|分割文本|拼接内容|文本行|替换文本|输入内容|输出内容|输入|输出文本|识别结果|源文本内容|提取文本|提取内容1|提取内容2|提取内容3|提取内容4|提取内容5|提取内容6|文本提取"], ; TextEdit
             [0xE943, "JS 脚本|JS|脚本|正则表达式|表达式"], ; Code
-            [0xF2B7, "编码|文件编码|输入编码|输出编码|目标语言|自定义语言|语言|错误编码"], ; LocaleLanguage
-            [0xE8AC, "名称|标题|新标题|表名|保存名|配置名称|文本名称"], ; Rename
+            [0xF2B7, "编码|文件编码|输入编码|输出编码|目标语言|自定义语言|识别语言|语言|错误编码"], ; LocaleLanguage
+            [0xE8AC, "名称|标题|窗口标题|新标题|表名|保存名|配置名称|文本名称"], ; Rename
             [0xE767, "提示音|音量|声音|音频"], ; Volume
             [0xE768, "播放|宏|指令|循环体|分支指令|开始|结束|运行|播放/继续"], ; Play
-            [0xE721, "匹配文字|查找文本|搜索文本|查找|搜索|目标选择"], ; Search
+            [0xE721, "关键词|后缀筛选|查找范围|文件筛选|匹配文字|查找文本|搜索文本|查找|搜索|目标选择"], ; Search
             [0xE7F4, "显示屏|设备"], ; TVMonitor
             [0xE9D9, "CPU 占用|GPU 占用"], ; Diagnostic
             [0xE8D7, "API Key|写入权限|访问权限"], ; Permissions
@@ -1562,12 +1647,21 @@ class RmtFormLabel extends XAMLElement {
             [0xE769, "暂停|暂停宏"], ; Pause
             [0xE71A, "终止|终止宏"], ; Stop
             [0xE7C8, "录制|指令录制"], ; Record
-            [0xE720, "语音输入|转录"], ; Microphone
+            [0xE720, "语音输入|转录|按住说话"], ; Microphone
             [0xE708, "软件休眠|休眠"], ; QuietHours
             [0xE945, "执行时机"], ; LightningBolt
             [0xE9F3, "进程|进程名"], ; Process
             [0xE7C2, "移动|鼠标轨迹"], ; Move
-            [0xE790, "颜色|搜索颜色|颜色匹配|鼠标颜色|选择主题"], ; Color
+            [0xE790, "颜色|原色|新颜色|背景色|位置颜色|搜索颜色|颜色匹配|鼠标颜色|选择主题"], ; Color
+            [0xE7A8, "截图取字"],
+            [0xE8B9, "图片取字"],
+            [0xF2B7, "截图翻译|图片翻译|文本翻译"],
+            [0xE8F1, "文本对比"],
+            [0xE8B3, "压缩"],
+            [0xE790, "图片编辑"],
+            [0xE8B7, "文件管理"],
+            [0xE7F1, "磁盘清理"],
+            [0xED14, "二维码识别|二维码生成"],
             [0xE7FC, "手柄|手柄按键"] ; Game
         ]
         glyphs := Map()

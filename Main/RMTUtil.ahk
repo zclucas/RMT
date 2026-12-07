@@ -93,6 +93,8 @@ OnSaveSetting(*) {
     CheckAndAddDirty("TranslateTimeoutMs", MainSoftData.TranslateTimeoutMs)
     CheckAndAddDirty("TranslateEngine", MainSoftData.TranslateEngine)
     CheckAndAddDirty("TranslateDevice", MainSoftData.TranslateDevice)
+    CheckAndAddDirty("TranslateTarget", MainSoftData.TranslateTarget)
+    CheckAndAddDirty("TranslateTargetCustom", MainSoftData.TranslateTargetCustom)
     CheckAndAddDirty("TranslateGlossary", MainSoftData.TranslateGlossary)
     CheckAndAddDirty("SoftBGColor", MainSoftData.SoftBGColor)
     CheckAndAddDirty("NoVariableTip", MainSoftData.NoVariableTip)
@@ -139,9 +141,8 @@ OnSaveSetting(*) {
     ; 工具设置
     CheckAndAddDirty("ToolCheckHotKey", MainSoftData.ToolCheckHotkey)
     CheckAndAddDirty("RecordMacroHotKey", MainSoftData.ToolRecordMacroHotKey)
-    CheckAndAddDirty("ToolTextFilterHotKey", MainSoftData.ToolTextFilterHotKey)
-    CheckAndAddDirty("ScreenShotHotKey", MainSoftData.ScreenShotHotKey)
-    CheckAndAddDirty("FreePasteHotKey", MainSoftData.FreePasteHotKey)
+    for def in ToolShortcutDefs()
+        CheckAndAddDirty(def.f, MainSoftData.%def.f%)
     CheckAndAddDirty("RecordKeyboard", MainSoftData.RecordKeyboard)
     CheckAndAddDirty("RecordMouse", MainSoftData.RecordMouse)
     CheckAndAddDirty("RecordJoy", MainSoftData.RecordJoy)
@@ -205,6 +206,7 @@ OnSaveSetting(*) {
     }
 
     ; §17 保存后不再弹窗/重启：宏表已即时落盘，全局设置走热重载；需要整进程重启用侧栏「重启」
+    BindToolShortcuts()
     HotReloadPublish(0, 0)
     ; 总线是 SetTimer(-1) 异步 flush，保存后端口要立刻生效就得同步调和一次。
     ; 幂等：后续总线 flush 再调不会重复绑定（running/port 已一致时直接返回）。
@@ -1303,27 +1305,40 @@ ScreenShot(X1, Y1, X2, Y2, FileName) {
     Gdip_DisposeImage(pBitmap)
 }
 
-OnToolTextFilterGetArea(x1, y1, x2, y2) {
-    filePath := A_WorkingDir "\Images\ScreenShot\TextFilter.png"
-    ScreenShot(x1, y1, x2, y2, filePath)
-    ocr := GetChineseOcr() ; v6 统一多语言模型，不再区分语言
-    result := ocr.ocr_from_file(filePath)
-    UIControls.ToolText.Value := result
-    SetClipboard(result)
+ToolOcrCapturePath() {
+    static serial := 0
+    serial++
+    dir := RmtCacheDir() "\ToolCapture"
+    DirCreate(dir)
+    return dir "\" DllCall("GetCurrentProcessId") "-" A_TickCount "-" serial ".png"
 }
 
-OnToolTextCheckScreenShot() {
-    ; 如果剪贴板中有图像
-    if DllCall("IsClipboardFormatAvailable", "uint", 8)  ; 8 是 CF_BITMAP 格式
-    {
-        filePath := A_WorkingDir "\Images\ScreenShot\TextFilter.png"
-        SaveClipToBitmap(filePath)
-        ocr := GetChineseOcr() ; v6 统一多语言模型，不再区分语言
-        result := ocr.ocr_from_file(filePath)
-        UIControls.ToolText.Value := result
-        SetClipboard(result)
-        ; 停止监听
+OnToolTextFilterGetArea(x1, y1, x2, y2, onText := "") {
+    if (Abs(x2 - x1) < 1 || Abs(y2 - y1) < 1)
+        return
+    filePath := ToolOcrCapturePath()
+    try {
+        ScreenShot(Min(x1, x2), Min(y1, y2), Max(x1, x2), Max(y1, y2), filePath)
+        ReadToolOcrFile(filePath, onText)
+    } finally {
+        try FileDelete(filePath)
+    }
+}
+
+OnToolTextCheckScreenShot(onText := "", deadline := 0) {
+    if (deadline && A_TickCount >= deadline) {
         SetTimer(, 0)
+        return
+    }
+    if (DllCall("IsClipboardFormatAvailable", "UInt", 8)) {
+        SetTimer(, 0)
+        filePath := ToolOcrCapturePath()
+        try {
+            SaveClipToBitmap(filePath)
+            ReadToolOcrFile(filePath, onText)
+        } finally {
+            try FileDelete(filePath)
+        }
     }
 }
 

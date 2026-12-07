@@ -427,7 +427,7 @@
         this._aiPendingFileActs.Push({name: mDir, act: "folder", path: path, paths: allPaths})
         this._aiPendingFileActs.Push({name: mAll, act: "folders", path: path, paths: allPaths})
         return '<InlineUIContainer BaselineAlignment="Center">'
-            . '<Button Name="' btn '" Cursor="Hand" Background="Transparent" BorderThickness="0"'
+            . '<Button Name="' btn '" Cursor="Hand" Background="Transparent" BorderThickness="1"'
             . ' Padding="0" Margin="0,0,2,0" VerticalAlignment="Center"'
             . ' ToolTip="' this._AiXamlLiteral(path) '">'
             . '<Button.ContextMenu><ContextMenu MinWidth="160" Placement="MousePoint"'
@@ -472,7 +472,7 @@
         tip := GetLang("跳转到宏配置") " T" tab " #" idx
         return '<InlineUIContainer BaselineAlignment="Center">'
             . '<Button Name="' name '" Tag="' tab "|" idx '" Cursor="Hand"'
-            . ' Background="Transparent" BorderThickness="0" Padding="0" Margin="0,0,0,0"'
+            . ' Background="Transparent" BorderThickness="1" Padding="0" Margin="0,0,0,0"'
             . ' VerticalAlignment="Center" ToolTip="' this._XmlEsc(tip) '">'
             . '<TextBlock Text="' this._AiXamlLiteral(label) '" TextDecorations="Underline"'
             . ' Foreground="{DynamicResource TextLink}" FontSize="' this._AiChatBodyFontSize() '" Cursor="Hand"/>'

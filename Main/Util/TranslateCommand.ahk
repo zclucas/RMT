@@ -77,6 +77,14 @@ class TranslateCommand {
         data.Engine := settings.Engine, data.Device := settings.Device, data.GlossaryItems := settings.GlossaryItems
         return data
     }
+    ; 工具使用默认目标；宏指令继续保留自身设置的目标语言。
+    static WithDefaultTarget(data) {
+        global MainSoftData
+        data := data.Clone()
+        data.Target := CurrentCommandChoice(MainSoftData.TranslateTarget, this.Targets)
+        data.TargetCustom := MainSoftData.TranslateTargetCustom
+        return data
+    }
     static UsesTimeout(data) => !this.IsLocal(data.Engine) && data.RemoteTimeout
 
     static EditorText(data) {
@@ -151,6 +159,8 @@ class TranslateCommand {
     static ExecuteLocal(text, target, glossaryItems, data, cancelled, &timedOut := false, &elapsedMs := 0) {
         if (cancelled())
             return ""
+        if (A_PtrSize == 4)
+            throw TranslateCommand.UserError(GetLang("翻译组件仅支持 64 位"))
         engine := TranslateEngine.Shared()
         if (!engine.IsDllReady() && !TranslateEngine.Available())
             throw Error(GetLang("翻译组件缺失，请先编译 Plugins\Translate"))

@@ -255,6 +255,9 @@
         tabFields := []
         for def in MacroCategoryDefs()
             tabFields.Push({key: def[1], def: true, ctrl: "TabVisible_" def[1], kind: "tab"})
+        toolHotkeyFields := []
+        for def in ToolShortcutDefs()
+            toolHotkeyFields.Push({key: def.f, def: "", ctrl: "Val_" def.f, kind: "hk"})
         this._setMods := [
             {id: "modules", fields: [{key: "OCRTypeValue", def: 1, ctrl: "CmbOCRType", kind: "cmb"}, {key: "ExcelBackend", def: 1, ctrl: "CmbExcelBackend", kind: "cmb"}, {key: "ScreenShotType", def: 3, ctrl: "CmbScreenShot", kind: "cmb"}, {key: "SearchImageType", def: 1, ctrl: "CmbSearchImage", kind: "cmb"}, {key: "SearchImageAdaptive", def: false, ctrl: "ChkSearchImageAdaptive", kind: "chk"}]},
             {id: "soft", fields: [{key: "IsBootStart", def: false, ctrl: "ChkBootStart", kind: "chk", hook: "boot"}, {key: "IsAdminStart", def: false, ctrl: "ChkAdminStart", kind: "chk", hook: "admin"}, {key: "IsDataReport", def: true, ctrl: "ChkDataReport", kind: "chk"}, {key: "Lang", def: "简中", ctrl: "CmbLang", kind: "cmbText"}, {key: "PreferredMacroEditor", def: 1, ctrl: "CmbPreferredEditor", kind: "cmb"}, {key: "IsModalSubGui", def: true, ctrl: "ChkModalSubGui", kind: "chk"}]},
@@ -269,8 +272,8 @@
             {id: "recKey", fields: [{key: "RecordKeyboard", def: true, ctrl: "KeyboardTogCon", kind: "chk"}]},
             {id: "recMouse", fields: [{key: "RecordMouse", def: true, ctrl: "MouseTogCon", kind: "chk"}, {key: "RecordMouseTrail", def: 1, ctrl: "MouseTrailModeCon", kind: "cmb0"}, {key: "RecordMouseTrailSpeed", def: 95, ctrl: "MouseTrailSpeedCon", kind: "num"}]},
             {id: "recJoy", fields: [{key: "RecordJoy", def: false, ctrl: "JoyTogCon", kind: "chk"}, {key: "RecordJoyInterval", def: 100, ctrl: "JoyIntervalCon", kind: "num"}]},
-            {id: "hk1", fields: [{key: "SuspendHotkey", def: "!p", ctrl: "Val_SuspendHotkey", kind: "hk"}, {key: "PauseHotkey", def: "!i", ctrl: "Val_PauseHotkey", kind: "hk"}, {key: "KillMacroHotkey", def: "!k", ctrl: "Val_KillMacroHotkey", kind: "hk"}, {key: "ToolRecordMacroHotKey", def: "!r", ctrl: "Val_ToolRecordMacroHotKey", kind: "hk"}, {key: "ToolCheckHotkey", def: "!o", ctrl: "Val_ToolCheckHotkey", kind: "hk"}]},
-            {id: "hk2", fields: [{key: "VoiceInputHotkey", def: "", ctrl: "Val_VoiceInputHotkey", kind: "hk"}, {key: "ToolTextFilterHotKey", def: "", ctrl: "Val_ToolTextFilterHotKey", kind: "hk"}, {key: "ScreenShotHotKey", def: "", ctrl: "Val_ScreenShotHotKey", kind: "hk"}, {key: "FreePasteHotKey", def: "", ctrl: "Val_FreePasteHotKey", kind: "hk"}, {key: "L2dMascotHotkey", def: "", ctrl: "Val_L2dMascotHotkey", kind: "hk"}]},
+            {id: "hk1", fields: [{key: "SuspendHotkey", def: "!p", ctrl: "Val_SuspendHotkey", kind: "hk"}, {key: "PauseHotkey", def: "!i", ctrl: "Val_PauseHotkey", kind: "hk"}, {key: "KillMacroHotkey", def: "!k", ctrl: "Val_KillMacroHotkey", kind: "hk"}, {key: "ToolRecordMacroHotKey", def: "!r", ctrl: "Val_ToolRecordMacroHotKey", kind: "hk"}, {key: "ToolCheckHotkey", def: "!o", ctrl: "Val_ToolCheckHotkey", kind: "hk"}, {key: "VoiceInputHotkey", def: "", ctrl: "Val_VoiceInputHotkey", kind: "hk"}, {key: "L2dMascotHotkey", def: "", ctrl: "Val_L2dMascotHotkey", kind: "hk"}]},
+            {id: "hk2", fields: toolHotkeyFields},
             {id: "hk3", fields: [{key: "DebugRunHotkey", def: "f5", ctrl: "Val_DebugRunHotkey", kind: "hk"}, {key: "DebugStepOverHotkey", def: "f10", ctrl: "Val_DebugStepOverHotkey", kind: "hk"}, {key: "DebugStepHotkey", def: "f11", ctrl: "Val_DebugStepHotkey", kind: "hk"}, {key: "DebugStepOutHotkey", def: "+f11", ctrl: "Val_DebugStepOutHotkey", kind: "hk"}, {key: "DebugRunToCursorHotkey", def: "^f10", ctrl: "Val_DebugRunToCursorHotkey", kind: "hk"}, {key: "DebugToggleSkipHotkey", def: "^/", ctrl: "Val_DebugToggleSkipHotkey", kind: "hk"}, {key: "DebugRunAllHotkey", def: "^f5", ctrl: "Val_DebugRunAllHotkey", kind: "hk"}]},
             {id: "cmdTip", fields: [{key: "CMDShowKeys", def: true, ctrl: "CmdTipShowKeysCon", kind: "chk"}, {key: "CMDWidth", defFn: "cmdW", ctrl: "CmdTipWidthCon", kind: "sld", val: "CmdTipWidthVal"}, {key: "CMDHeight", def: 420, ctrl: "CmdTipHeightCon", kind: "sld", val: "CmdTipHeightVal"}, {key: "CMDPosX", defFn: "cmdX", ctrl: "CmdTipPosXCon", kind: "num"}, {key: "CMDPosY", def: GetDefaultCMDTipY(), ctrl: "CmdTipPosYCon", kind: "num"}, {key: "CMDTransparency", def: 50, ctrl: "CmdTipAlphaCon", kind: "sld", val: "CmdTipAlphaVal"}]},
             ; 日志页只有一张卡：通道级别、提示方式、目录都在这里，「还原本页」一起恢复。
@@ -283,7 +286,7 @@
             {id: "theme", fields: [{key: "AppTheme", def: "Default", ctrl: "ThemePresetCon", kind: "theme"}]},
             {id: "font", fields: [{key: "FontType", def: ResolveUiFont(MainSoftData.FontList), ctrl: "CmbFont", kind: "cmbText"}, {key: "UiScale", def: 110, ctrl: "ThemeUiScaleCon", kind: "uiScale"}]},
             {id: "palette", fields: [{key: "AppTheme", def: "Default", ctrl: "ThemePresetCon", kind: "theme"}]},
-            {id: "translate", fields: [{key: "TranslateEngine", def: "Index-Translate 2B", ctrl: "TranslateEngineCon", kind: "cmbText"}, {key: "TranslateDevice", def: "自动", ctrl: "TranslateDeviceCon", kind: "cmbText"}, {key: "TranslateGlossary", def: "[]", ctrl: "TranslateGlossarySummary", kind: "txt"}, {key: "TranslateTimeoutMs", def: 30000, ctrl: "EditTranslateTimeout", kind: "num"}]},
+            {id: "translate", fields: [{key: "TranslateEngine", def: "Index-Translate 2B", ctrl: "TranslateEngineCon", kind: "cmbText"}, {key: "TranslateDevice", def: "自动", ctrl: "TranslateDeviceCon", kind: "cmbText"}, {key: "TranslateTarget", def: "简体中文", ctrl: "TranslateTargetCon", kind: "cmbText"}, {key: "TranslateTargetCustom", def: "", ctrl: "TranslateTargetCustomCon", kind: "txt"}, {key: "TranslateGlossary", def: "[]", ctrl: "TranslateGlossarySummary", kind: "txt"}, {key: "TranslateTimeoutMs", def: 30000, ctrl: "EditTranslateTimeout", kind: "num"}]},
             {id: "aiAssist", fields: [{key: "AiProvider", def: "openai", ctrl: "AiProviderCon", kind: "aiProv"}, {key: "AiApiBaseUrl", def: "https://api.openai.com/v1", ctrl: "AiBaseUrlCon", kind: "txt"}, {key: "AiApiKey", def: "", ctrl: "AiApiKeyCon", kind: "pwd"}, {key: "AiModel", def: "", ctrl: "AiModelCon", kind: "txt"}, {key: "AiAccessMode", def: 2, ctrl: "AiAccessCon", kind: "cmb"}]}
         ]
     }
@@ -1034,12 +1037,16 @@
         if (!IsInteger(index) || index < 0 || index >= choices.Length)
             return
         MainSoftData.%field% := choices[index+1]
+        this.ui.Update("TranslateTargetCustomCon", "IsEnabled", MainSoftData.TranslateTarget == "自定义" ? "True" : "False")
         this.ui.Update("TranslateDeviceCon", "IsEnabled", TranslateCommand.IsLocal(MainSoftData.TranslateEngine) ? "True" : "False")
         this.MarkSettingDirty(ctrl)
     }
 
     _RefreshTranslateSettingsUi() {
         this.ui.BatchUpdate([
+            {ControlName:"TranslateTargetCon", PropertyName:"SelectedIndex", Value:CurrentCommandChoiceIndex(MainSoftData.TranslateTarget, TranslateCommand.Targets)},
+            {ControlName:"TranslateTargetCustomCon", PropertyName:"Text", Value:MainSoftData.TranslateTargetCustom},
+            {ControlName:"TranslateTargetCustomCon", PropertyName:"IsEnabled", Value:MainSoftData.TranslateTarget == "自定义" ? "True" : "False"},
             {ControlName:"TranslateEngineCon", PropertyName:"SelectedIndex", Value:CurrentCommandChoiceIndex(MainSoftData.TranslateEngine, TranslateCommand.Engines)},
             {ControlName:"TranslateDeviceCon", PropertyName:"SelectedIndex", Value:CurrentCommandChoiceIndex(MainSoftData.TranslateDevice, TranslateCommand.Devices)},
             {ControlName:"TranslateDeviceCon", PropertyName:"IsEnabled", Value:TranslateCommand.IsLocal(MainSoftData.TranslateEngine) ? "True" : "False"},

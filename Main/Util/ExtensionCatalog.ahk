@@ -210,7 +210,7 @@ class RmtExtensionCatalog {
         name := this.SourceTip(url)
         if (!paths.Has(name))
             return '<TextBlock Text="' Chr(0xE774) '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16"/>'
-        color := name == "GitCode" ? "#DA203E" : name == "ModelScope" ? "#624AFF" : name == "Hugging Face" ? "#EAAA00" : "#181717"
+        color := name == "GitCode" ? "#DA203E" : name == "ModelScope" ? "#624AFF" : name == "Hugging Face" ? "#EAAA00" : "{DynamicResource TextMain}"
         return '<Path Width="17" Height="17" Stretch="Uniform" Fill="' color '" Data="F1 ' paths[name] '"/>'
     }
 

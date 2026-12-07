@@ -268,6 +268,23 @@ class SttEngine {
         return this.asyncLanguage == "" || this.asyncLanguage == language
     }
 
+    ; 只检查默认输入端点，不启动录音；每次查询都释放 COM 设备引用。
+    CaptureDeviceError() {
+        device := 0
+        try {
+            audioEnumerator := ComObject("{BCDE0395-E52F-467C-8E3D-C4579291692E}", "{A95664D2-9614-4F35-A746-DE8DB63617E6}")
+            hr := ComCall(4, audioEnumerator, "Int", 1, "Int", 2, "Ptr*", &device, "Int")
+            if (hr < 0)
+                hr := ComCall(4, audioEnumerator, "Int", 1, "Int", 0, "Ptr*", &device, "Int")
+            return hr < 0 ? "WASAPI default microphone (" Format("0x{:08X}", hr & 0xFFFFFFFF) ")" : ""
+        } catch as e {
+            return "WASAPI enumerator (" Format("0x{:08X}", e.HasProp("Number") ? e.Number & 0xFFFFFFFF : 0x80004005) ")"
+        } finally {
+            if (device)
+                ObjRelease(device)
+        }
+    }
+
     ; 建流 + 起采集
     StreamBegin(language := "zh-en") {
         wasCritical := A_IsCritical
@@ -281,7 +298,9 @@ class SttEngine {
             this.lastError := GetLang("已有语音录入正在进行")
             return false
         }
-        this.lastError := ""
+        this.lastError := this.CaptureDeviceError()
+        if (this.lastError != "")
+            return false
         if (!this.StreamEnsureInit(language)) {
             if (this.lastError == "")
                 this.lastError := GetLang("识别模型未就绪，请先下载模型")
@@ -378,8 +397,17 @@ class SttEngine {
     }
 
     ; 错误消息兜底（空错误串 → 未知错误）
-    _ErrText(err) {
-        return (err != "") ? err : "未知错误"
+    _ErrText(err, includeDetail := true) {
+        if (InStr(err, "WASAPI ") == 1) {
+            if (InStr(err, "0x80070490"))
+                message := GetLang("未找到可用的麦克风，请检查设备连接")
+            else if (InStr(err, "0x80070005") || InStr(err, "0x8889000A"))
+                message := GetLang("麦克风不可用，请检查权限或设备占用")
+            else
+                message := GetLang("麦克风采集启动失败")
+            return includeDetail ? message " (" err ")" : message
+        }
+        return (err != "") ? err : GetLang("未知错误")
     }
 
     ; 返回目录下第一个匹配 glob 的完整路径；无则 ""

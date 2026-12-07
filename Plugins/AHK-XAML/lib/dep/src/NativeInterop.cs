@@ -129,8 +129,6 @@ public partial class AhkWpfEngine
     public static extern bool BitBlt(IntPtr hdcDest, int x, int y, int w, int h, IntPtr hdcSrc, int x1, int y1, uint rop);
     [DllImport("gdi32.dll")]
     public static extern IntPtr CreateDIBSection(IntPtr hdc, ref BITMAPINFO pbmi, uint usage, out IntPtr ppvBits, IntPtr hSection, uint offset);
-    [DllImport("user32.dll")]
-    public static extern uint GetDpiForSystem();
 
 
     private static ITaskbarList _taskbarList = null;

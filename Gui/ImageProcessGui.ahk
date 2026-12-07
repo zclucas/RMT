@@ -11,6 +11,8 @@
 ; ===========================================================================
 class ImageProcessGui {
     ; 界面和 Worker 样本对齐共用这个入口，按职责引入 ImageEditor 下的方法。
+    ToolOnly := ""
+
     __new(allowMultiPoint := true) {
         this.AllowMultiPoint := allowMultiPoint
         this.ui := ""
@@ -43,7 +45,6 @@ class ImageProcessGui {
         this.SuperEntryChecked := false  ; 勾选框【超多点】的状态（进多点页时沿用）
         this._renderBusy := false        ; 渲染重入保护
         this._renderAgain := false       ; 渲染期间又有请求 → 结束后补渲
-        this._thumbBusy := false         ; 缩略图渲染中（临时改 CanvasSide）
         this._selApplyShown := false     ; 裁剪 ✓ 当前是否已显示
         this._modeInfoText := ""         ; 右栏匹配方式提示（避免重复 Update）
         this.SampleMode := false
@@ -102,7 +103,6 @@ class ImageProcessGui {
         this._selOverlaySeq := 0
         this._lastSelOverlay := ""
         this._ptsSeq := 0
-        this._thumbTimer := ObjBindMethod(this, "_FlushThumb")
         this._eraseStrokeTimer := ObjBindMethod(this, "_PollEraseStroke")
         this._eraseOverlayTimer := ObjBindMethod(this, "_FlushEraseOverlay")
         this.MatchMode := ""
@@ -185,8 +185,7 @@ class ImageProcessGui {
         this.IgnoreCurrentOp := ""
         this.MatchMode := ""
         if (this.AllowMultiPoint)
-            this.MatchMode := matchMode == "super" && this.SuperSeedPoints.Length > 0
-                ? "super" : (matchMode == "multi" && this.Points.Length > 0 ? "multi" : "")
+            this.MatchMode := matchMode == "multi" && this.Points.Length > 0 ? "multi" : ""
         this.EditorMode := this.MatchMode == "" ? "original" : this.MatchMode
         this.PointTool := ""
         this.OriginalTool := ""
@@ -233,15 +232,16 @@ class ImageProcessGui {
 #Include ImageEditor\WindowLayout.ahk
 
     OnHelp(*) {
-        text := GetLang("一、图片处理") "`n"
-            . GetLang("改名：改完按右侧对勾应用。裁剪：框选保留区域后应用。抠除：画笔涂掉背景、笔擦擦回，再应用生成透明底。")
-        if (this.AllowMultiPoint)
-            text .= "`n`n" GetLang("二、多点搜图") "`n"
-                . GetLang("用多个色块匹配；相似度=命中比例；可点击右上角效果图，查看搜索时参与的色块。操作流程：选基准点后可自动补点或手动增删，最多 256 点。") "`n"
-                . GetLang("超多点：选基准色 + 容差匹配整幅图，蒙版涂抹区域不参与匹配。")
-        text .= "`n`n" GetLang(this.AllowMultiPoint ? "三、自动抠图" : "二、自动抠图") "`n"
-            . GetLang("采集 2 张以上同一区域的样本（截屏或导入），自动对齐后提取所有样本共同不变的像素，生成透明底 PNG。")
-        RmtDialog.Info(text, GetLang("图片处理说明"))
+        if (this.ToolOnly == "multi" || this.AllowMultiPoint) {
+            text := GetLang("选择目标上颜色稳定的特征点，按颜色及相对位置找图；避开动画和变化背景。")
+                . "`n`n" GetLang("容差控制色差，相似度控制命中点比例；改变图片后需重新选点。")
+            title := GetLang("多点找图")
+        } else {
+            text := GetLang("改名：改完按右侧对勾应用。裁剪：框选保留区域后应用。抠除：画笔涂掉背景、笔擦擦回，再应用生成透明底。")
+                . "`n`n" GetLang("采集 2 张以上同一区域的样本（截屏或导入），自动对齐后提取所有样本共同不变的像素，生成透明底 PNG。")
+            title := GetLang("图片处理说明")
+        }
+        RmtDialog.Info(text, title)
     }
 #Include ImageEditor\Canvas.ahk
 #Include ImageEditor\IgnoreMask.ahk
@@ -257,7 +257,6 @@ class ImageProcessGui {
 #Include ImageEditor\SampleAlignmentEdges.ahk
 #Include ImageEditor\SampleTempFiles.ahk
 #Include ImageEditor\Eraser.ahk
-#Include ImageEditor\EffectiveImages.ahk
 #Include ImageEditor\ImageFileActions.ahk
 
     ; 让父窗口的缩略图先松开文件（WPF 的 Image.Source 会占用句柄）
@@ -349,6 +348,7 @@ class ImageProcessGui {
     }
 
     OnCancel(*) {
+        this._committed := true
         this._Close()
     }
 

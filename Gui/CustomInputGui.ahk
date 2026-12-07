@@ -109,7 +109,7 @@ class CustomInputGui {
     _MicButtonStyle() {
         return '
         (
-        <Style TargetType="Button">
+        <Style TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Foreground" Value="{DynamicResource EditText}"/>
             <Setter Property="FocusVisualStyle" Value="{DynamicResource GlobalFocusVisual}"/>

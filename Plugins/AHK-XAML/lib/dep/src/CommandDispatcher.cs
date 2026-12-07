@@ -258,10 +258,15 @@ public partial class AhkWpfEngine
         {
             try
             {
-                _maxBtnPressed = false;
                 var btn = win.FindName("BtnMaximize") as System.Windows.Controls.Button;
+                POINT pt;
+                // 从客户区进入 HTMAXBUTTON 时也会收到 WM_MOUSELEAVE，不能清掉刚设置的悬停色。
+                bool over = btn != null && GetCursorPos(out pt)
+                    && MaxBtnContainsScreen(btn, (short)pt.x, (short)pt.y);
+                if (!over)
+                    _maxBtnPressed = false;
                 if (btn != null)
-                    SetMaxBtnChrome(btn, false, false);
+                    SetMaxBtnChrome(btn, over, over && _maxBtnPressed);
             }
             catch { }
         }
@@ -611,12 +616,20 @@ public partial class AhkWpfEngine
         Brush brush = System.Windows.Media.Brushes.Transparent;
         try
         {
-            string key = pressed ? "BtnPressBg" : (hover ? "EditHoverBg" : null);
-            if (key != null && win != null)
+            string key = pressed ? "MainChromePressBg" : (hover ? "MainChromeHoverBg" : null);
+            if (key != null)
             {
-                Brush found = win.TryFindResource(key) as Brush;
+                // 主窗口与其它标题栏按钮共用交互色；其它窗口兼容原有资源。
+                if (!(btn.TryFindResource(key) is Brush))
+                    key = pressed ? "BtnPressBg" : "EditHoverBg";
+                Brush found = btn.TryFindResource(key) as Brush;
                 if (found != null)
-                    brush = found;
+                {
+                    // 保持动态资源引用，鼠标悬停期间切换主题也能同步更新。
+                    if (!object.ReferenceEquals(btn.Background, found))
+                        btn.SetResourceReference(Control.BackgroundProperty, key);
+                    return;
+                }
             }
         }
         catch { }

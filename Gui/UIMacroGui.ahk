@@ -392,7 +392,7 @@ class UIMacroGui {
 
         ; 按钮样式挂在控件本地，避免无 x:Key 的 Style 进 Window.Resources 后被同步到
         ; Application.Current，关闭浮窗后污染其它 XAML 窗口
-        panelBtnStyle := '<Style TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="Padding" Value="0"/><Setter Property="Cursor" Value="Arrow"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="1,0"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource UIPanelTitleBg}"/><Setter TargetName="Bd" Property="BorderThickness" Value="1"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource UIPanelTitleBg}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
+        panelBtnStyle := '<Style TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="Padding" Value="0"/><Setter Property="Cursor" Value="Arrow"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="1,0"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource UIPanelTitleBg}"/><Setter TargetName="Bd" Property="BorderThickness" Value="1"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource UIPanelTitleBg}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
 
         ; 列定义：根据按钮宽度显式设置
         colDefs := body.Add("Grid.ColumnDefinitions")
@@ -2074,7 +2074,7 @@ class UIMacroGui {
                 pgBtn := pgBar.Add("Button").Name("BtnPage" n)
                     .WindowChrome_IsHitTestVisibleInChrome("True")
                     .Width(16).Height(18).MinHeight(18).Margin("1,0,0,0").Padding("0").Cursor("Hand")
-                    .Background("Transparent").BorderThickness("0")
+                    .Background("Transparent").BorderThickness(1)
                 try pgBtn.InjectResources(UIMacroRenderer.BtnStyle)
                 pgBtn.Add("TextBlock").Name("PageNum" n).Text(String(n))
                     .FontSize("9").Foreground("{DynamicResource UIPanelTitleText}")
@@ -2148,7 +2148,7 @@ class UIMacroGui {
                     .FontSize(11).Padding("0").Cursor("Hand")
                     .Foreground("{DynamicResource UIPanelBtnText}")
                     .Background("{DynamicResource UIPanelBtnColor}")
-                    .BorderThickness("0")
+                    .BorderThickness(1)
                 wb.InjectResources(UIMacroRenderer.BtnStyle)
                 break
             }

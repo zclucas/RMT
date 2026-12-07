@@ -755,6 +755,14 @@ function Copy-OpenCV {
         Copy-Item $_.FullName -Destination $dstDir -Force
         Write-Log "  已复制: OpenCV/$Arch/$($_.Name)" "Gray"
     }
+
+    $featureModel = Join-Path $ProjectRoot "Plugins\OpenCV\models\feat_s8.onnx"
+    if (Test-Path -LiteralPath $featureModel) {
+        $dstModels = Join-Path $ReleaseDir "Plugins\OpenCV\models"
+        New-Item -ItemType Directory -Path $dstModels -Force | Out-Null
+        Copy-Item -LiteralPath $featureModel -Destination $dstModels -Force
+        Write-Log "  已复制: OpenCV/models/feat_s8.onnx" "Gray"
+    }
 }
 
 function Build-XamlReleaseEngine {
@@ -1327,6 +1335,7 @@ function New-RMTAssets {
         "OpenCV.zip" = @(
             @{ Dest = "RMT_OpenCV.dll"; Src = "Plugins\OpenCV\$Arch\RMT_OpenCV.dll" },
             @{ Dest = "opencv_world481.dll"; Src = "Plugins\OpenCV\$Arch\opencv_world481.dll" },
+            @{ Dest = "feat_s8.onnx"; Src = "Plugins\OpenCV\models\feat_s8.onnx" },
             @{ Dest = "ScreenCapture.exe"; Src = "Plugins\ScreenCapture\ScreenCapture.exe" }
         )
         # 只带系统拿不到的私有组件。VC++ 运行库由客户端检测后装进系统，不重复随包，

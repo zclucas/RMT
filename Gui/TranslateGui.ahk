@@ -346,7 +346,7 @@ class TranslateGui {
             . '<StackPanel Orientation="Horizontal">'
             . '<TextBlock Text="' esc '" Foreground="{DynamicResource InputText}" VerticalAlignment="Center" Margin="0,0,4,0"/>'
             . '<Button Name="BtnGlossDel_' id '" Content="✕" FontSize="15" Padding="3,1" Margin="0,-2,-3,0"'
-            . ' Background="Transparent" BorderThickness="0" Foreground="{DynamicResource InputText}"'
+            . ' Background="Transparent" BorderThickness="1" Foreground="{DynamicResource InputText}"'
             . ' VerticalAlignment="Center" Cursor="Hand"/>'
             . '</StackPanel></Border>'
     }

@@ -16,22 +16,6 @@
                 path := this._CreateEraseOverlay()
         }
         this._SetIgnoreOverlaySource(path)
-        ; 涂抹过程中让右下角缩略图跟着变（一次性定时器，避免每 30ms 重算）
-        SetTimer(this._thumbTimer, -150)
-    }
-
-    ; 只刷新缩略图，不重绘整个画布（涂抹时走这条，成本几十毫秒）
-    _FlushThumb() {
-        if (this.SampleMode && this.EditorMode == "original")
-            return
-        if (!IsObject(this.ui) || this.TemplatePath == "")
-            return
-        path := this._CreateEffectiveThumb()
-        old := this._lastThumb
-        this._lastThumb := path
-        try this.ui.Update("EffectiveThumbImg", "Source", path == "" ? "" : StrReplace(path, "\", "/"))
-        if (old != path)
-            try FileDelete(old)
     }
 
     ; 兼容既有调用点

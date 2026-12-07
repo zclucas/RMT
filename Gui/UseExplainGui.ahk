@@ -153,7 +153,7 @@ class UseExplainGui {
             . '<Image.Source><BitmapImage UriSource="' src '" CacheOption="OnLoad" CreateOptions="IgnoreImageCache"/></Image.Source>'
             . '</Image>'
             . '<Button Name="BtnImgClose_' id '" Width="22" Height="22" HorizontalAlignment="Right" VerticalAlignment="Top"'
-            . ' Margin="0,2,2,0" Padding="0" Cursor="Hand" Background="{DynamicResource TitleBarColor}" BorderThickness="0"'
+            . ' Margin="0,2,2,0" Padding="0" Cursor="Hand" Background="{DynamicResource TitleBarColor}" BorderThickness="1"'
             . ' Foreground="{DynamicResource TitleBarForeground}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="10"'
             . ' Content="' Chr(0xE711) '" ToolTip="' this._EscapeXml(GetLang("删除")) '"/>'
             . '</Grid>'

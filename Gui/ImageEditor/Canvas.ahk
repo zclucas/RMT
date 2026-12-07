@@ -213,7 +213,7 @@
             this._SampleRefreshPreview()
             return
         }
-        if (this._renderBusy || this._thumbBusy) {
+        if (this._renderBusy) {
             this._renderAgain := true      ; 记下这次请求，当前帧结束后补渲
             return
         }
@@ -298,18 +298,8 @@
         this._renderedViewY := renderViewY
         pointOverlayPath := this._CreateModePointOverlay()
         ignoreOverlayPath := this._CreateModeIgnoreOverlay()
-        ; 底图三选一：
-        ;   edit     → outEff（按容差压暗后的预览，这是调参的核心反馈）
-        ;   original → outOrig（真原图）
-        ;   effective→ 只留参与匹配的像素
-        ; 有效图只在有效视图下生成：编辑视图显示的是压暗预览，缩略图另行生成，
-        ; 这份逐像素结果没人看，白算（超多点尤其贵）→ 按需生成
-        effectivePath := this.ViewMode == "effective"
-            ? this._CreateEffectiveImage(outOrig, outEff, vw, vh, zoomPercent) : ""
-        thumbPath := this._CreateEffectiveThumb()
-        basePath := this.ViewMode == "original" ? outOrig : outEff
-        if (this.ViewMode == "effective" && effectivePath != "")
-            basePath := effectivePath
+        effectivePath := ""
+        basePath := outOrig
         showOverlay := this.ViewMode == "edit"
         ; 顺序：先变换 → 再换图。反序会「新图配旧位移」，渲染落地时看起来就是跳位
         sourceUpdates := []
@@ -320,8 +310,6 @@
             , Value: pointOverlayPath == "" ? "" : StrReplace(pointOverlayPath, "\", "/") })
         sourceUpdates.Push({ ControlName: "IgnoreOverlayImg", PropertyName: "Source"
             , Value: ignoreOverlayPath == "" ? "" : StrReplace(ignoreOverlayPath, "\", "/") })
-        sourceUpdates.Push({ ControlName: "EffectiveThumbImg", PropertyName: "Source"
-            , Value: StrReplace(thumbPath, "\", "/") })
         sourceUpdates.Push({ ControlName: "RightPointOverlayImg", PropertyName: "Visibility"
             , Value: showOverlay ? "Visible" : "Collapsed" })
         sourceUpdates.Push({ ControlName: "IgnoreOverlayImg", PropertyName: "Visibility"
@@ -341,10 +329,6 @@
             try FileDelete(oldIgnoreOverlay)
         if (oldMasked != effectivePath)
             try FileDelete(oldMasked)
-        oldThumb := this._lastThumb
-        this._lastThumb := thumbPath
-        if (oldThumb != thumbPath)
-            try FileDelete(oldThumb)
         if (this._ignoreOverlayRefreshPending) {
             this._ignoreOverlayRefreshPending := false
             this._RefreshIgnoreOverlay()

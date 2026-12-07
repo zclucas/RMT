@@ -221,6 +221,8 @@ class MainConfig {
         this.TranslateTimeoutMs := 30000 ; 翻译请求全局超时（毫秒）
         this.TranslateEngine := "Index-Translate 2B"
         this.TranslateDevice := "自动"
+        this.TranslateTarget := "简体中文"
+        this.TranslateTargetCustom := ""
         this.TranslateGlossary := "[]"
 
         ; ========== 按键选项 ==========
@@ -363,9 +365,8 @@ class MainConfig {
         ; ---------- 工具检测：热键 ----------
         this.ToolCheckHotKey := "!o"        ; 鼠标信息检测快捷键（Alt+O）
         this.ToolRecordMacroHotKey := "!r"  ; 指令录制快捷键（Alt+R）
-        this.ToolTextFilterHotKey := ""     ; 文本提取快捷键
-        this.ScreenShotHotKey := ""         ; 屏幕截图快捷键 (工具页)
-        this.FreePasteHotKey := ""          ; 自由贴快捷键
+        for def in ToolShortcutDefs()
+            this.%def.f% := ""
 
         ; ---------- 工具检测：实时信息 ----------
         this.IsToolCheck := false       ; 鼠标信息检测开关

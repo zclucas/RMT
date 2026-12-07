@@ -23,12 +23,13 @@ class TriggerKeyData {
         this.DblClickKeyDown := false  ; 同一次按住期间只计一次，避免重复按下通知被当成双击
         this.DblClickInterval := 300  ;双击间隔时间（毫秒）
         this.NeedReleaseBeforeRetrigger := false  ; 连续触发关闭时：需先松开才能再次触发
-        this.LastDownWasStop := false  ; 本次按下是否为「关闭开关宏」动作（见 OnTriggerKeyDown）
-        this.ReleaseWatchFn := ""  ; 组合键「松开」轮询定时器（组合键没有 up 热键，见 StartReleaseWatch）
+        this.ReleaseWatchFn := ""  ; 键鼠松开轮询，补偿窗口切换时丢失的 up
 
         ; 缓存相关字段（性能优化）
         this.cacheTime := 0          ;上次更新缓存的时间戳
-        this.cacheValidDuration := 200  ;缓存有效期（毫秒），窗口切换通常不会频繁发生
+        this.cacheValidDuration := 200  ; 同一前台及鼠标窗口内的缓存有效期（毫秒）
+        this.cacheFrontHwnd := 0
+        this.cacheMouseHwnd := 0
 
         this.InitState()
     }
@@ -46,8 +47,11 @@ class TriggerKeyData {
     RefreshTriggerLists(forceUpdate := false) {
         now := A_TickCount
 
-        ; 缓存检查：如果缓存有效且不是强制更新，跳过重建
-        if (!forceUpdate && (now - this.cacheTime) < this.cacheValidDuration)
+        frontHwnd := WinExist("A")
+        MouseGetPos , , &mouseHwnd
+        ; 前台变化立即重建；运行时鼠标句柄绑定也不能沿用鼠标移窗前的结果。
+        if (!forceUpdate && frontHwnd == this.cacheFrontHwnd && mouseHwnd == this.cacheMouseHwnd
+            && (now - this.cacheTime) < this.cacheValidDuration)
             return
 
         this.DownArr := []
@@ -57,7 +61,6 @@ class TriggerKeyData {
         this.HoldArr := []
         this.DblClickArr := []
 
-        MyMouseInfo.UpdateInfo()
         this.UpdateArrByFront(this.OriDownArr, this.DownArr)
         this.UpdateArrByFront(this.OriLoosenArr, this.LoosenArr)
         this.UpdateArrByFront(this.OriLoosenStopArr, this.LoosenStopArr)
@@ -78,18 +81,19 @@ class TriggerKeyData {
 
         ; 更新缓存时间戳
         this.cacheTime := now
+        this.cacheFrontHwnd := frontHwnd
+        this.cacheMouseHwnd := mouseHwnd
     }
 
     UpdateArrByFront(OriArr, ResArr) {
-        ; 仅用 MyMouseInfo 匹配前台窗口，不依赖具体表；保留 tableItem 占位避免空引用
-        tableItem := GetTableBySymbol("Normal")
+        ; 与热键注册的前台条件一致；仅运行时鼠标句柄绑定使用鼠标所在窗口。
         for index, value in OriArr {
             infoStr := value.GetFrontStr()
             realInfoStr := GetParamsWinInfoStr(infoStr)
-            if (realInfoStr == "")
+            if (realInfoStr == "" && !IsMouseWindowBinding(infoStr))
                 continue
 
-            if (MyMouseInfo.CheckIfMatch(infoStr, false))
+            if (CheckFrontWindowActive(infoStr))
                 ResArr.Push(value)
         }
 
@@ -98,7 +102,7 @@ class TriggerKeyData {
             for index, value in OriArr {
                 infoStr := value.GetFrontStr()
                 realInfoStr := GetParamsWinInfoStr(infoStr)
-                if (realInfoStr == "")
+                if (realInfoStr == "" && !IsMouseWindowBinding(infoStr))
                     ResArr.Push(value)
             }
         }
@@ -122,12 +126,11 @@ class TriggerKeyData {
         return false
     }
 
-    ; 组合键（Ctrl & A）在 BindTabHotKey 里从不注册 "xxx up" 热键，收不到 OnTriggerKeyUp，
-    ; 靠事件无法解除「先松开才能再触发」锁定 → 连续触发关闭后组合键只能触发一次。
-    ; 改为短周期轮询物理键态：松手即解锁；按住不放（键盘自动重复）则继续保持锁定。
+    ; 组合键没有 up 热键，普通键也可能在切换窗口时丢失 up。
+    ; 键鼠统一轮询物理键态恢复锁定；手柄继续使用 JoyMacro 的松开边沿。
     LockUntilRelease() {
         this.NeedReleaseBeforeRetrigger := true
-        if (InStr(this.Key, " & "))
+        if (!InStr(this.Key, "joy"))
             this.StartReleaseWatch()
     }
 
@@ -202,8 +205,6 @@ class TriggerKeyData {
         ; 连续触发关闭时：按下/开关/长按需先松开触发键才能再次触发。
         ; 滚轮等脉冲键没有松开事件，必须始终允许下一次独立脉冲。
         blockRetrigger := !isOnlyDownKey && !MainSoftData.ContinuousTrigger && this.NeedReleaseBeforeRetrigger
-        ; 本帧是否有「关闭开关宏」动作（由 Action() 置位），用于结尾跳过「先松开」锁定
-        this.LastDownWasStop := false
 
         for index, value in this.DownArr {
             if (blockRetrigger)
@@ -239,11 +240,9 @@ class TriggerKeyData {
         if (!blockRetrigger)
             this.SetHoldTimeChecker()
 
-        ; 本次按下是「关闭开关宏」时不再要求先松开：关闭流程里若丢掉这次 Up，
-        ; 锁定会一直卡在 true，表现为关闭后再按没反应、要再按一次才恢复。
-        wasStop := this.LastDownWasStop
-        this.LastDownWasStop := false
-        if (!wasStop && !isOnlyDownKey && !MainSoftData.ContinuousTrigger
+        ; 启动和停止都等待真实松开，避免按住开关键时停完又立即启动。
+        ; 丢失 up 由松开轮询恢复，不依赖跨对象的停止标记。
+        if (!isOnlyDownKey && !MainSoftData.ContinuousTrigger
             && (this.DownArr.Length > 0 || this.TogArr.Length > 0 || this.HoldArr.Length > 0))
             this.LockUntilRelease()
     }
@@ -446,7 +445,6 @@ class TriggerKeyInfo {
                 if (!isRunning && WorkPoolEnabled() && MyWorkPool.HasItemWork(t.ID, item.ID))
                     isRunning := true
                 if (isRunning) {
-                    this.LastDownWasStop := true
                     MyStopMacro(t, itemIndex, false, RegExMatch(this.GetTK(), "i)Joy") ? "手柄" : "快捷键")
                     return
                 }

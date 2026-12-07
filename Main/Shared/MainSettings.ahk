@@ -1,3 +1,26 @@
+; 工具页文本、图片、通用的快捷键目录；软件维护入口不参与。
+; 设置展示、恢复默认、配置读写和注册共用，所有工具默认不绑定。
+ToolShortcutDefs() {
+    static defs := [
+        {f: "ToolVoiceInputHotkey", l: "语音输入", t: false},
+        {f: "ToolTextFilterHotKey", l: "截图取字", t: false},
+        {f: "ToolImageTextHotkey", l: "图片取字", t: false},
+        {f: "ToolTranslateShotHotkey", l: "截图翻译", t: false},
+        {f: "ToolTranslateImageHotkey", l: "图片翻译", t: false},
+        {f: "ToolTextTranslateHotkey", l: "文本翻译", t: false},
+        {f: "ToolTextDiffHotkey", l: "文本对比", t: false},
+        {f: "ScreenShotHotKey", l: "截图", t: false},
+        {f: "ToolImageCompressHotkey", l: "压缩", t: false},
+        {f: "ToolImageEditorHotkey", l: "图片编辑", t: false},
+        {f: "FreePasteHotKey", l: "自由贴", t: false},
+        {f: "ToolFileManageHotkey", l: "文件管理", t: false},
+        {f: "ToolDiskCleanHotkey", l: "磁盘清理", t: false},
+        {f: "ToolQrDecodeHotkey", l: "二维码识别", t: false},
+        {f: "ToolQrGenerateHotkey", l: "二维码生成", t: false}
+    ]
+    return defs
+}
+
 ReadMacroTotalCount(file, fallback := 0) {
     count := CfgRead(file, "UserSettings", "MacroTotalCount")
     if (IsInteger(count) && count >= 0)
@@ -43,9 +66,8 @@ LoadMainSetting() {
     MainSoftData.IsToolCheck := CfgRead(SettingFile, SettingSection, "IsToolCheck", false)
     MainSoftData.ToolCheckHotKey := CfgRead(SettingFile, SettingSection, "ToolCheckHotKey", "!o")
     MainSoftData.ToolRecordMacroHotKey := CfgRead(SettingFile, SettingSection, "RecordMacroHotKey", "!r")
-    MainSoftData.ToolTextFilterHotKey := CfgRead(SettingFile, SettingSection, "ToolTextFilterHotKey", "")
-    MainSoftData.ScreenShotHotKey := CfgRead(SettingFile, SettingSection, "ScreenShotHotKey", "")
-    MainSoftData.FreePasteHotKey := CfgRead(SettingFile, SettingSection, "FreePasteHotKey", "")
+    for def in ToolShortcutDefs()
+        MainSoftData.%def.f% := CfgRead(SettingFile, SettingSection, def.f, "")
     MainSoftData.RecordKeyboard := CfgRead(SettingFile, SettingSection, "RecordKeyboard", true)
     MainSoftData.RecordMouse := CfgRead(SettingFile, SettingSection, "RecordMouse", true)
     MainSoftData.RecordJoy := CfgRead(SettingFile, SettingSection, "RecordJoy", false)
@@ -129,6 +151,8 @@ LoadMainSetting() {
     rawTranslateTimeout := CfgRead(SettingFile, SettingSection, "TranslateTimeoutMs", 30000)
     MainSoftData.TranslateEngine := CurrentCommandChoice(CfgRead(SettingFile, SettingSection, "TranslateEngine", "Index-Translate 2B"), TranslateCommand.Engines)
     MainSoftData.TranslateDevice := CurrentCommandChoice(CfgRead(SettingFile, SettingSection, "TranslateDevice", "自动"), TranslateCommand.Devices)
+    MainSoftData.TranslateTarget := CurrentCommandChoice(CfgRead(SettingFile, SettingSection, "TranslateTarget", "简体中文"), TranslateCommand.Targets)
+    MainSoftData.TranslateTargetCustom := CfgRead(SettingFile, SettingSection, "TranslateTargetCustom", "")
     MainSoftData.TranslateGlossary := JSON.stringify(TranslateCommand.ParseGlossary(CfgRead(SettingFile, SettingSection, "TranslateGlossary", "[]")), 0)
     MainSoftData.TranslateTimeoutMs := IsInteger(rawTranslateTimeout) ? Integer(rawTranslateTimeout) : 30000
     if (MainSoftData.TranslateTimeoutMs < 1000 || MainSoftData.TranslateTimeoutMs > 3600000)

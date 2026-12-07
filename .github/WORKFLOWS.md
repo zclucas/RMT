@@ -8,17 +8,40 @@ PR 创建或更新、Dev 分支推送时，先在 Ubuntu 检查源码编码和�
 
 在 GitHub Actions 选择「SignPath签名」并手动运行。使用 GitHub 托管的 Windows runner，按 `.github/signpath-artifact.xml` 准备 x64、x86 两个架构的 EXE/DLL，上传包含 `RMT/x64/…` 和 `RMT/x86/…` 的 ZIP，调用 `test-signing` 并保存签名结果。不创建 Release，也不调用正式签名策略。
 
-签名节点按实际对象划分：「RMT 检查 x64/x86 签名清单 → 分别编译 x64、x86 待签名文件 → 合并双架构签名包 → SignPath 签名双架构 EXE/DLL → 核验文件签名」。清单检查提前核对 75 个路径及其来源，避免编译后才发现文件缺失。各阶段通过本次运行的 artifact ID 传递文件，签名密钥只提供给签名阶段。只有整个工作流成功后，`RMT-test-signed` 才算校验通过。
+签名节点按实际对象划分：「RMT 检查 x64/x86 签名清单 → 分别编译 x64、x86 待签名文件 → 合并双架构签名包 → SignPath 同步清单并签名 x64/x86 → 核验文件签名」。清单检查提前核对 75 个路径及其来源，避免编译后才发现文件缺失。各阶段通过本次运行的 artifact ID 传递文件，签名密钥只提供给签名阶段。只有整个工作流成功后，`RMT-test-signed` 才算校验通过。
 
 - 必需仓库 Actions secret：`SIGNPATH_API_TOKEN`，使用有 `test-signing` 提交权限的 CI builds 用户 Token。
 - 组织 ID：`ef274ca8-0e9b-4594-abdd-7f51300e0206`；项目 slug：`RMT`。
-- 默认使用 SignPath 项目的默认 Artifact Configuration，网站配置必须与 `.github/signpath-artifact.xml` 同步。需要指定非默认配置时，设置仓库 Actions variable `SIGNPATH_ARTIFACT_CONFIGURATION_SLUG`。
+- 默认读取 SignPath 项目的默认 Artifact Configuration；需要指定其他配置时，设置仓库 Actions variable `SIGNPATH_ARTIFACT_CONFIGURATION_SLUG`。同步成功后将解析出的 slug 显式传给签名步骤。
+- 签名前自动比较服务器 XML 与 `.github/signpath-artifact.xml`，有变化时调用 `EditXml` 更新并回读核对；内容一致时跳过写入。读取、更新或核对失败均停止签名，不自动创建配置或修改项目默认配置。
+- 可配置独立 Actions secret `SIGNPATH_CONFIGURATION_API_TOKEN`，使用具有 RMT 项目 Configurator 权限的账号；未配置时沿用 `SIGNPATH_API_TOKEN`，需要更新时该账号也必须有配置权限。普通签名提交权限不足以修改 XML。不要在工作流中输出 Token。
+- 所有分支的此工作流共用并发组，串行执行，避免覆盖服务器配置；运行摘要显示配置 slug 及是否更新。外部人工修改仍需避开同步和签名时段。
 - SignPath 侧需将项目关联到可信构建系统 `GitHub.com`，并按要求授权 SignPath GitHub App 访问 RMT 仓库。
 - 当前清单为 x64 42 个、x86 33 个文件。主程序、Worker、更新程序和 XAML 引擎从当前源码编译；其他文件从仓库按发行路径选取，Browser、ShmVar 按架构映射。缺少文件、重复路径、已签名文件仍列在清单中均报错，不静默缩减网站要求的文件集合。
 - 成功后下载 `RMT-test-signed`，内部为 `RMT/x64/…` 与 `RMT/x86/…`。仅包含清单要求的二进制文件，不是完整可运行发行包；自签名测试证书通常不受 Windows 信任。
 - 工作流逐项检查返回文件集合和签名、拒绝哈希损坏；`RMT-signing-report` 保存 XML 和每个文件的 SHA-256、签名状态、签名者，运行摘要记录 SignPath 请求链接。
 - 清单包含第三方二进制，本流程仅用于自签名测试。正式证书使用范围需按基金会要求确认，不能因测试签名成功就认定第三方文件可以正式签名。
 - 上传前后的文件都放在 `Test/output/signpath/`；失败的请求详情在 SignPath 查看。签名最多等待 20 分钟，若策略要求审批，应在等待期间审批。
+
+### 本地维护与桌面导出
+
+`.github/signpath-artifact.xml` 纳入 Git 保存，是唯一签名清单。当前与桌面 `RMT` 的 75 个路径一致。资源增删、改名或移动时，核对待签名范围，更新 XML 和脚本中的来源映射；已有上游签名的文件不加入待签名集合。
+
+在项目根目录运行：
+
+```powershell
+pwsh -File .github/scripts/signpath-artifacts.ps1 -Mode Check
+pwsh -File .github/scripts/signpath-artifacts.ps1 -Mode Export
+```
+
+`Export` 复用 CI 的双架构编译与文件集合校验，将当前源码编译的主程序、Worker、更新程序、XAML 引擎与其他待签名资源整合到桌面新建的 `RMT-signpath-时间戳/`，保留已有桌面 `RMT`。中间文件放在 `Test/output/signpath/`。需要本机安装双架构 AutoHotkey 和 Ahk2Exe；可通过 `A2X`、`AHK64`、`AHK32` 环境变量覆盖工具路径。
+
+- `RMT/x64/`、`RMT/x86/`：双架构待签名文件。
+- `RMT.zip`：内部路径从 `RMT/` 开始，与 XML 逐项核对。
+- `signpath-artifact.xml`：复制到服务器 SignPath Artifact Configuration 的配置。
+- `signpath-files.txt`：供人工核对的路径列表，由 XML 生成，不单独维护。
+
+可用 `-ExportDirectory` 指定尚不存在的导出目录。清单变化后重新导出，用于本地核对或手动上传；服务器 XML 由签名 CI 自动同步，也可手动更新。桌面导出本身不会提交签名请求或修改服务器。
 
 ## Github资源管理（release.yml）
 

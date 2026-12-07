@@ -254,7 +254,7 @@
         switchStyle := '<Style x:Key="SetSwitch" TargetType="CheckBox"><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="50"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Border x:Name="Track" Width="42" Height="24" CornerRadius="{DynamicResource PillRadius}" Background="{DynamicResource ControlBorder}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="1"><Grid><TextBlock x:Name="OffGlyph" Text="×" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextSub}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,7,1"/><Ellipse x:Name="Thumb" Width="18" Height="18" Fill="{DynamicResource ControlBg}" HorizontalAlignment="Left" Margin="2"/></Grid></Border><ContentPresenter Grid.Column="1" VerticalAlignment="Center"/></Grid><ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="Track" Property="Background" Value="{DynamicResource ActionBg}"/><Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/><Setter TargetName="OffGlyph" Property="Visibility" Value="Collapsed"/></Trigger><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Track" Property="Background" Value="{DynamicResource MainSwitchHoverBg}"/><Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger><MultiTrigger><MultiTrigger.Conditions><Condition Property="IsChecked" Value="True"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions><Setter TargetName="Track" Property="Background" Value="{DynamicResource MainActionHoverBg}"/></MultiTrigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="Track" Property="Background" Value="{DynamicResource MainSwitchPressBg}"/><Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger><MultiTrigger><MultiTrigger.Conditions><Condition Property="IsChecked" Value="True"/><Condition Property="IsPressed" Value="True"/></MultiTrigger.Conditions><Setter TargetName="Track" Property="Background" Value="{DynamicResource MainActionPressBg}"/></MultiTrigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
 
         fieldStyles := '<Style TargetType="TextBox"><Setter Property="Height" Value="32"/><Setter Property="MinHeight" Value="32"/><Setter Property="Padding" Value="10,0"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Foreground" Value="{DynamicResource InputText}"/><Setter Property="Background" Value="{DynamicResource InputBg}"/><Setter Property="BorderBrush" Value="{DynamicResource InputStroke}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox"><Border CornerRadius="{DynamicResource ControlRadius}" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"><ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"/></Border></ControlTemplate></Setter.Value></Setter></Style>'
-            . '<Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="MinHeight" Value="32"/></Style>'
+            . '<Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="MinHeight" Value="32"/></Style>'
             . XamlTabOptionStyle()
 
         ; ---------- 行/卡片构建 ----------
@@ -316,12 +316,16 @@
             labelXaml := '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
                 . '<Grid Width="20" Height="20" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False">' icon '</Grid>'
                 . '<TextBlock Grid.Column="1"' (lblName == "" ? "" : ' Name="' lblName '"') ' Text="' this._XmlEsc(label) '" Margin="0,0,8,0" TextWrapping="Wrap" VerticalAlignment="Center" FontWeight="Normal" Foreground="{DynamicResource TextMain}" FontSize="13"/></Grid>'
+            translateForm := RegExMatch(name, "^(Translate|EditTranslate|Val_)")
+            if (translateForm)
+                labelXaml := CmdEditorForm.LabelXaml(label)
+            labelWidth := translateForm ? CmdEditorForm.LabelWidth() : rowLabelWidth + 26
             badge := name == "CmbFont" ? restartBadge("CmbFont") : ""
             ; 搜索同时匹配标签、行内提示与问号里的完整说明，输入说明中的词也能找到该行。
             this._setSearchRows.Push({row: rowName, card: "", page: this._setSearchPage, label: label
                 , extra: Trim(tip " " help " " this._SettingRowHelpText(help, label))})
             return '<Border Name="' rowName '" MinHeight="48" Padding="0,5" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="0,0,0,0.5"><Grid><Grid.ColumnDefinitions>'
-                . '<ColumnDefinition Width="' (rowLabelWidth + 26) '"/><ColumnDefinition Width="' optionWidth '" MinWidth="120"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*" MinWidth="60"/><ColumnDefinition Width="32"/></Grid.ColumnDefinitions>'
+                . '<ColumnDefinition Width="' labelWidth '"/><ColumnDefinition Width="' optionWidth '" MinWidth="120"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*" MinWidth="60"/><ColumnDefinition Width="32"/></Grid.ColumnDefinitions>'
                 . labelXaml
                 . '<Grid Grid.Column="1" Grid.ColumnSpan="3" VerticalAlignment="Center">' ctrl '</Grid>'
                 . '<DockPanel Grid.Column="3" LastChildFill="True">' badge '</DockPanel>'
@@ -432,7 +436,7 @@
             if (glyph == "VariableMonitor" || glyph == "MacroMonitor")
                 g := '<Grid Margin="0,0,6,0">' RmtMonitorIcons.Xaml(glyph == "VariableMonitor" ? "variable" : "macro", "{Binding (TextElement.FontSize), RelativeSource={RelativeSource AncestorType=Grid}}", "{DynamicResource TitleBarForeground}") '</Grid>'
             if (modId != "")
-                headerRight := '<Button Name="BtnSetReset_' modId '" Content="&#xE72C;" FontFamily="' iconFont '" FontSize="12" Width="22" Height="22" MinHeight="22" Padding="0" Margin="0,0,2,0" VerticalAlignment="Center" Cursor="Hand" ToolTip="' this._XmlEsc(GetLang("重置")) '" Visibility="Visible" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource TextSub}"/>' headerRight
+                headerRight := '<Button Name="BtnSetReset_' modId '" Content="&#xE72C;" FontFamily="' iconFont '" FontSize="12" Width="22" Height="22" MinHeight="22" Padding="0" Margin="0,0,2,0" VerticalAlignment="Center" Cursor="Hand" ToolTip="' this._XmlEsc(GetLang("重置")) '" Visibility="Visible" Background="Transparent" BorderThickness="1" Foreground="{DynamicResource TextSub}"/>' headerRight
             ; 卡片间距统一由布局控制：外边距只保留左右，上下恒为 0，底边固定 10。
             ; 之前把调用方传的「上边距」原样带上（有些卡传了 0,10,0,0），
             ; 导致同一列里有的卡上方多 10、有的没有，看起来像卡片顶部没对齐。
@@ -558,13 +562,10 @@
                 {f: "PauseHotkey", l: "暂停宏", t: false, glyph: "&#xE769;"},
                 {f: "KillMacroHotkey", l: "终止宏", t: false, glyph: "&#xE71A;"},
                 {f: "ToolRecordMacroHotKey", l: "指令录制", t: false, glyph: "&#xE7C8;"},
-                {f: "ToolCheckHotkey", l: "鼠标信息", t: false, glyph: "&#xE962;"}]},
-            {title: "工具", glyph: "&#xE90F;", defs: [
-                {f: "VoiceInputHotkey", l: "语音输入", t: true, glyph: "&#xE720;"},
-                {f: "ToolTextFilterHotKey", l: "文本提取", t: false, glyph: "&#xEC34;"},
-                {f: "ScreenShotHotKey", l: "屏幕截图", t: false, glyph: "&#xE722;"},
-                {f: "FreePasteHotKey", l: "自由贴", t: false, glyph: "&#xE8A7;"},
+                {f: "ToolCheckHotkey", l: "鼠标信息", t: false, glyph: "&#xE962;"},
+                {f: "VoiceInputHotkey", l: "按住说话", t: true, glyph: "&#xE720;"},
                 {f: "L2dMascotHotkey", l: "桌宠", t: true, glyph: "&#xE77B;"}]},
+            {title: "工具", glyph: "&#xE90F;", defs: ToolShortcutDefs()},
             {title: "调试", glyph: "&#xEBE8;", defs: [
                 {f: "DebugRunHotkey", l: "播放/继续", t: true, glyph: "&#xE768;"},
                 {f: "DebugStepOverHotkey", l: "步进", t: true, glyph: "&#xE76C;"},
@@ -581,17 +582,13 @@
             for hd in hg.defs {
                 hv := MainSoftData.HasProp(hd.f) ? String(MainSoftData.%hd.f%) : ""
                 hdisp := hv == "" ? GetLang("无") : FormatHotkeyDisplay(hv)
-                icon := hd.HasOwnProp("path")
-                    ? '<Path Data="' hd.path '" Width="14" Height="14" HorizontalAlignment="Center" VerticalAlignment="Center" Stretch="Uniform" Stroke="{DynamicResource TextMain}" StrokeThickness="1.5" StrokeLineJoin="Round"/>'
-                    : '<TextBlock Text="' hd.glyph '" FontFamily="' iconFont '" FontSize="14" FontWeight="Normal" Foreground="{DynamicResource TextMain}" HorizontalAlignment="Center" VerticalAlignment="Center"/>'
-                hb .= row(GetLang(hd.l), '<Grid HorizontalAlignment="Left"><Grid.ColumnDefinitions><ColumnDefinition Width="' optionWidth '"/><ColumnDefinition Width="40"/></Grid.ColumnDefinitions><TextBox Name="Val_' hd.f '" Text="' this._XmlEsc(hdisp) '" Width="' optionWidth '" Style="{StaticResource RmtSingleLineTextBox}" IsReadOnly="True" Background="{DynamicResource InputBg}" Foreground="{DynamicResource InputText}" BorderBrush="{DynamicResource InputStroke}"/><Button Grid.Column="1" Name="BtnEdit_' hd.f '" Content="&#xE70F;" FontFamily="' iconFont '" ToolTip="' GetLang("录入快捷键") '" Margin="8,0,0,0" Padding="0"/></Grid>', , , , icon)
+                hb .= row(GetLang(hd.l), '<Grid HorizontalAlignment="Left"><Grid.ColumnDefinitions><ColumnDefinition Width="' optionWidth '"/><ColumnDefinition Width="40"/></Grid.ColumnDefinitions><TextBox Name="Val_' hd.f '" Text="' this._XmlEsc(hdisp) '" Width="' optionWidth '" Style="{StaticResource RmtSingleLineTextBox}" IsReadOnly="True" Background="{DynamicResource InputBg}" Foreground="{DynamicResource InputText}" BorderBrush="{DynamicResource InputStroke}"/><Button Grid.Column="1" Name="BtnEdit_' hd.f '" Content="&#xE70F;" FontFamily="' iconFont '" ToolTip="' GetLang("录入快捷键") '" Margin="8,0,0,0" Padding="0"/></Grid>')
             }
-            ; 左列放两张卡（全局 + 截图），第二张要和上面留出间距；右列只有一张，不用
-            mg := (hi == 2) ? "0,10,0,0" : "0"
+            ; 全局和调试放左列，完整工具列表放右列。
+            mg := (hi == 3) ? "0,10,0,0" : "0"
             hotkeyCards.Push(card(GetLang(hg.title), hg.glyph, hb, mg, "", "hk" hi))
         }
-        ; 三张卡：左列「全局 + 工具」，右列「调试」（项多，单独占一列）
-        hotkeyPage := page("hotkey", twoCol(hotkeyCards[1] . hotkeyCards[2], hotkeyCards[3]))
+        hotkeyPage := page("hotkey", twoCol(hotkeyCards[1] . hotkeyCards[3], hotkeyCards[2]))
 
         ; ---------- 页：日志 ----------
         ; 通道只有两类；其余事件按级别并入「软件」。
@@ -752,6 +749,8 @@
         translateCard := card(GetLang("翻译模块"), "&#xE8F2;",
             cmb(GetLang("模型"), "TranslateEngineCon", GetLangArr(TranslateCommand.Engines), CurrentCommandChoiceIndex(MainSoftData.TranslateEngine, TranslateCommand.Engines), true)
             . cmb(GetLang("设备"), "TranslateDeviceCon", GetLangArr(TranslateCommand.Devices), CurrentCommandChoiceIndex(MainSoftData.TranslateDevice, TranslateCommand.Devices), true)
+            . cmb(GetLang("目标语言"), "TranslateTargetCon", GetLangArr(TranslateCommand.Targets), CurrentCommandChoiceIndex(MainSoftData.TranslateTarget, TranslateCommand.Targets), true)
+            . row(GetLang("自定义语言"), '<TextBox Name="TranslateTargetCustomCon" Style="{StaticResource RmtSingleLineTextBox}" Text="' this._XmlEsc(MainSoftData.TranslateTargetCustom) '" Width="' optionWidth '" HorizontalAlignment="Left" IsEnabled="' (MainSoftData.TranslateTarget == "自定义" ? "True" : "False") '"/>')
             . row(GetLang("术语表"), '<StackPanel Orientation="Horizontal"><TextBlock Name="TranslateGlossarySummary" Text="' this._XmlEsc(Format(GetLang("已配置 {} 条术语"), TranslateCommand.ParseGlossary(MainSoftData.TranslateGlossary).Length)) '" Foreground="{DynamicResource TextSub}" VerticalAlignment="Center" Margin="0,0,10,0"/><Button Name="BtnTranslateGlossary" Content="&#xE70F;" FontFamily="' iconFont '" FontSize="14" Width="32" Height="32" MinWidth="32" MinHeight="32" Padding="0" ToolTip="' GetLang("编辑") '" AutomationProperties.Name="' GetLang("编辑") '"/></StackPanel>')
             . num(GetLang("翻译超时(ms)"), "EditTranslateTimeout", MainSoftData.TranslateTimeoutMs, GetLang("本地模型的翻译时限；AI翻译使用指令中的超时设置。")), "0", "", "translate")
         moduleCard := card(GetLang("模块设置"), "&#xEA86;", cmb(GetLang("截图工具"), "CmbScreenShot", GetLangArr(["微软截图", "RMT截图", "SC截图"]), MainSoftData.ScreenShotType, false, ""
@@ -955,6 +954,8 @@
         this.OnAiProviderChanged("", "AiProviderCon", "")
         this._Bind("TranslateEngineCon", "SelectionChanged", ObjBindMethod(this, "OnTranslateSettingChoice", "TranslateEngine", TranslateCommand.Engines))
         this._Bind("TranslateDeviceCon", "SelectionChanged", ObjBindMethod(this, "OnTranslateSettingChoice", "TranslateDevice", TranslateCommand.Devices))
+        this._Bind("TranslateTargetCon", "SelectionChanged", ObjBindMethod(this, "OnTranslateSettingChoice", "TranslateTarget", TranslateCommand.Targets))
+        this._Bind("TranslateTargetCustomCon", "LostFocus", ObjBindMethod(this, "OnTextEdit", "TranslateTargetCustom"))
         this._Bind("BtnTranslateGlossary", "Click", ObjBindMethod(this, "OnTranslateGlossary"))
         this._RefreshTranslateSettingsUi()
         this._Bind("AiBaseUrlCon", "LostFocus", ObjBindMethod(this, "OnTextEdit", "AiApiBaseUrl"))

@@ -309,9 +309,11 @@ FindScreenImage(ResXPtr, ResYPtr, targetPath, X1, Y1, X2, Y2, matchThreshold, Ad
     searchW := X2 - X1
     searchH := Y2 - Y1
     OpenCvExplicitImageReady()
-    return DllCall("RMT_OpenCV.dll\FindScreenImageEx", "AStr", targetPath, "Int", searchX,
+    result := DllCall("RMT_OpenCV.dll\FindScreenImageEx", "AStr", targetPath, "Int", searchX,
         "Int", searchY, "Int", searchW, "Int", searchH, "Int", matchThreshold, "Int", ColorMatch ? 1 : 0, "Int", Adaptive ? 1 : 0, "Int*", ResXPtr, "Int*", ResYPtr,
         "Cdecl Int")
+    OpenCvLogImageSearch("屏幕找图", result, searchX, searchY, searchW, searchH, matchThreshold, Adaptive, ColorMatch)
+    return result
 }
 
 ; OpenCV窗口图片识别    返回窗口的坐标
@@ -324,9 +326,22 @@ FindWinImage(ResXPtr, ResYPtr, targetPath, hwnd, X1, Y1, X2, Y2, matchThreshold,
     searchW := X2 - X1
     searchH := Y2 - Y1
     OpenCvExplicitImageReady()
-    return DllCall("RMT_OpenCV.dll\FindWinImageEx", "AStr", targetPath, "Int", hwnd, "Int", searchX,
+    result := DllCall("RMT_OpenCV.dll\FindWinImageEx", "AStr", targetPath, "Int", hwnd, "Int", searchX,
         "Int", searchY, "Int", searchW, "Int", searchH, "Int", matchThreshold, "Int", ColorMatch ? 1 : 0, "Int", Adaptive ? 1 : 0, "Int*", ResXPtr, "Int*", ResYPtr,
         "Cdecl Int")
+    OpenCvLogImageSearch("窗口找图", result, searchX, searchY, searchW, searchH, matchThreshold, Adaptive, ColorMatch)
+    return result
+}
+
+OpenCvLogImageSearch(kind, result, x, y, w, h, threshold, adaptive, colorMatch) {
+    trace := ""
+    try {
+        buf := DllCall("RMT_OpenCV.dll\GetSearchTrace", "Cdecl Ptr")
+        if (buf)
+            trace := StrGet(buf, "UTF-16")
+    }
+    RMTLog(RMT_LV_DEBUG, "macro", "搜索/找图", Format("{1} 结果={2} 区域={3},{4} {5}x{6} 相似度={7} 自适应={8} 颜色={9} {10}"
+        , kind, result, x, y, w, h, threshold, adaptive ? 1 : 0, colorMatch ? 1 : 0, trace))
 }
 
 ; 多点找图 API
@@ -352,17 +367,6 @@ AutoSelectPointsApiReady() {
     }
 }
 
-MultiPointSuperApiReady() {
-    if (OpenCvEnsure() != "")
-        return false
-    try {
-        return DllCall("RMT_OpenCV.dll\GetApiVersion", "CDecl Int") >= 11
-    } catch as e {
-        try RMTLogDiag("插件", "OpenCV 能力探测失败: " e.Message)
-        return false
-    }
-}
-
 FindScreenImageMultiPoint(ResXPtr, ResYPtr, targetPath, X1, Y1, X2, Y2, matchThreshold, points, tolerance := 8) {
     if (OpenCvEnsure() != "")
         return -5
@@ -378,24 +382,6 @@ FindWinImageMultiPoint(ResXPtr, ResYPtr, targetPath, hwnd, X1, Y1, X2, Y2, match
     return DllCall("RMT_OpenCV.dll\FindWinImageMultiPoint", "Str", targetPath, "Int", hwnd
         , "Int", X1, "Int", Y1, "Int", X2 - X1, "Int", Y2 - Y1
         , "Int", matchThreshold, "Str", points, "Int", tolerance
-        , "Int*", ResXPtr, "Int*", ResYPtr, "CDecl Int")
-}
-
-FindScreenImageMultiPointSuper(ResXPtr, ResYPtr, targetPath, X1, Y1, X2, Y2, matchThreshold, seedPoints, tolerance := 8, ignoreData := "") {
-    if (!MultiPointSuperApiReady())
-        return -5
-    return DllCall("RMT_OpenCV.dll\FindScreenImageMultiPointSuper", "Str", targetPath
-        , "Int", X1, "Int", Y1, "Int", X2 - X1, "Int", Y2 - Y1
-        , "Int", matchThreshold, "Str", seedPoints, "Int", tolerance, "Str", ignoreData
-        , "Int*", ResXPtr, "Int*", ResYPtr, "CDecl Int")
-}
-
-FindWinImageMultiPointSuper(ResXPtr, ResYPtr, targetPath, hwnd, X1, Y1, X2, Y2, matchThreshold, seedPoints, tolerance := 8, ignoreData := "") {
-    if (!MultiPointSuperApiReady())
-        return -5
-    return DllCall("RMT_OpenCV.dll\FindWinImageMultiPointSuper", "Str", targetPath, "Int", hwnd
-        , "Int", X1, "Int", Y1, "Int", X2 - X1, "Int", Y2 - Y1
-        , "Int", matchThreshold, "Str", seedPoints, "Int", tolerance, "Str", ignoreData
         , "Int*", ResXPtr, "Int*", ResYPtr, "CDecl Int")
 }
 

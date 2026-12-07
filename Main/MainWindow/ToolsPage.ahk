@@ -7,13 +7,13 @@
 
         ns := 'xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"'
         iconFont := 'Segoe Fluent Icons, Segoe MDL2 Assets'
-        field(label, glyph, name, value) {
-            return '<Grid Margin="0,0,16,10"><Grid.ColumnDefinitions><ColumnDefinition Width="116"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
-                . '<DockPanel Margin="0,0,6,0"><TextBlock DockPanel.Dock="Left" Text="' glyph '" FontFamily="' iconFont '" Foreground="{DynamicResource Accent}" Margin="0,0,6,0" VerticalAlignment="Center"/><Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" VerticalAlignment="Center"><TextBlock Text="' this._XmlEsc(label) '"/></Viewbox></DockPanel>'
+        field(label, name, value) {
+            return '<Grid Margin="0,0,32,10"><Grid.ColumnDefinitions><ColumnDefinition Width="' CmdEditorForm.LabelWidth() '"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
+                . CmdEditorForm.LabelXaml(label)
                 . '<TextBox Grid.Column="1" Name="' name '" Text="' this._XmlEsc(value) '" Style="{StaticResource RmtSingleLineTextBox}" Height="26" MinHeight="26" VerticalContentAlignment="Center" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/></Grid>'
         }
-        processField(key, label, glyph) {
-            return field(RTrim(GetLang(label), " ：:"), glyph, "TxtTool" key, MouseProcessMonitor.Text(key))
+        processField(key, label) {
+            return field(RTrim(label, " ：:"), "TxtTool" key, MouseProcessMonitor.Text(key))
         }
         card(title, glyph, body, margin := "0", headerRight := "") {
             glyphXaml := glyph == "" ? "" : '<TextBlock Text="' glyph '" FontFamily="' iconFont '" Foreground="{DynamicResource TitleBarForeground}" FontSize="13" Margin="0,0,7,0" VerticalAlignment="Center"/>'
@@ -24,106 +24,94 @@
             mRight := parts.Length >= 3 ? Trim(parts[3]) : "0"
             cardGap := mLeft ",0," mRight ",10"
             return '<Border Margin="' cardGap '" Background="{DynamicResource ControlBg}" BorderBrush="{DynamicResource OutlineStroke}" TextElement.Foreground="{DynamicResource TextMain}" BorderThickness="1" CornerRadius="{DynamicResource CardRadius}" Padding="0">'
-                . '<Grid><Grid.RowDefinitions><RowDefinition Height="38"/><RowDefinition Height="*"/></Grid.RowDefinitions>'
+                . '<Grid><Grid.RowDefinitions><RowDefinition Height="30"/><RowDefinition Height="*"/></Grid.RowDefinitions>'
                 . '<Border Background="{DynamicResource TitleBarColor}" CornerRadius="{DynamicResource CardHeaderRadius}" Padding="12,0"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel Orientation="Horizontal" VerticalAlignment="Center">' glyphXaml '<TextBlock Text="' this._XmlEsc(title) '" FontWeight="Bold" Foreground="{DynamicResource TitleBarForeground}" VerticalAlignment="Center"/></StackPanel><StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">' headerRight '</StackPanel></Grid></Border>'
-                . '<Grid Grid.Row="1" Margin="14,12,14,14">' body '</Grid></Grid></Border>'
+                . '<Grid Grid.Row="1" Margin="14,12,14,4">' body '</Grid></Grid></Border>'
         }
-        openBtn(name, glyph, text, primary := false, margin := "0") {
-            bg := primary ? '{DynamicResource ActionBg}' : '{DynamicResource ControlBg}'
-            fg := primary ? '{DynamicResource ActionText}' : '{DynamicResource TextMain}'
-            br := primary ? '{DynamicResource ActionStroke}' : '{DynamicResource ControlBorder}'
-            style := primary ? ' Style="{StaticResource RmtPrimaryActionBtn}"' : ""
-            return '<Button' style ' Name="' name '" Height="28" MinHeight="28" Padding="10,0" Margin="' margin '" Background="' bg '" Foreground="' fg '" BorderBrush="' br '" BorderThickness="1" Cursor="Hand">'
-                . '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="10"/></Grid.ColumnDefinitions><TextBlock Text="' glyph '" FontFamily="' iconFont '" VerticalAlignment="Center" Margin="0,0,6,0"/><TextBlock Grid.Column="1" Text="' this._XmlEsc(text) '" VerticalAlignment="Center"/><TextBlock Grid.Column="2" Text="↗" FontSize="8" VerticalAlignment="Top" HorizontalAlignment="Right"/></Grid></Button>'
-        }
-        actionRow(title, detail, hotkey, buttonXaml) {
-            return '<Border Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1" CornerRadius="5" Padding="10,7" Margin="0,0,0,8"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>'
-                . '<StackPanel><StackPanel Orientation="Horizontal"><TextBlock Text="' this._XmlEsc(title) '" FontWeight="Bold"/><TextBlock Text="' this._XmlEsc(hotkey) '" Opacity="0.65" Margin="7,0,0,0"/></StackPanel><TextBlock Text="' this._XmlEsc(detail) '" FontSize="11" Opacity="0.7" Margin="0,3,8,0" TextWrapping="Wrap"/></StackPanel>'
-                . '<StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">' buttonXaml '</StackPanel></Grid></Border>'
-        }
-        iconBtn(name, glyph, tip, action := false) {
-            bg := action ? '{DynamicResource ActionBg}' : '{DynamicResource ControlBg}'
-            fg := action ? '{DynamicResource ActionText}' : '{DynamicResource TextMain}'
-            br := action ? '{DynamicResource ActionStroke}' : '{DynamicResource ControlBorder}'
-            style := action ? ' Style="{StaticResource RmtPrimaryActionBtn}"' : ""
-            return '<Button' style ' Name="' name '" Content="' glyph '" ToolTip="' this._XmlEsc(tip) '" FontFamily="' iconFont '" FontSize="12" Width="30" Height="28" MinHeight="28" Padding="0" Margin="0,0,6,0" Background="' bg '" Foreground="' fg '" BorderBrush="' br '" BorderThickness="1" Cursor="Hand"/>'
+        toolBtn(name, glyph, text, tip := "") {
+            measure := name "IconMeasure"
+            tipXaml := tip == "" ? "" : ' ToolTip="' this._XmlEsc(tip) '"'
+            return '<Button Name="' name '"' tipXaml ' Width="140" Height="80" MinHeight="80" Padding="10,6" Margin="0,0,12,8" Background="{DynamicResource ControlBg}" Foreground="{DynamicResource TextMain}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1" Cursor="Hand">'
+                ; 用同字号的两行文本测量图标区，卡片固定 140×80。
+                . '<StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"><Grid HorizontalAlignment="Center" Margin="0,0,0,6"><TextBlock Name="' measure '" Text="&#x200B;&#xA;&#x200B;" Visibility="Hidden"/><Viewbox Width="{Binding ActualHeight, ElementName=' measure '}" Height="{Binding ActualHeight, ElementName=' measure '}"><TextBlock Text="' glyph '" FontFamily="' iconFont '"/></Viewbox></Grid><TextBlock Text="' this._XmlEsc(text) '" TextWrapping="Wrap" TextAlignment="Center"/></StackPanel></Button>'
         }
 
         monitorBody := '<Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>'
             . '<StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,12" VerticalAlignment="Center"><TextBlock Text="&#xE962;" FontFamily="' iconFont '" Foreground="{DynamicResource TextLink}" Margin="0,0,7,0" VerticalAlignment="Center"/><TextBlock Text="' GetLang("鼠标信息：") '" FontWeight="Bold" VerticalAlignment="Center"/><TextBlock Name="TxtToolCheckKey" Text="' FormatHotkeyDisplay(MainSoftData.ToolCheckHotkey) '" Opacity="0.65" Margin="9,0,8,0" VerticalAlignment="Center"/><CheckBox Name="ChkToolCheck" Style="{StaticResource ToolSwitch}"/> </StackPanel>'
-            . '<Grid Grid.Row="1"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><StackPanel>'
-            . field(GetLang("屏幕坐标"), "&#xE81D;", "TxtMousePos", MainSoftData.PosStr)
-            . field(GetLang("窗口位置"), "&#xE7B7;", "TxtWinOrigin", MainSoftData.WinOriginStr)
-            . field(GetLang("窗口标题"), "&#xE8A5;", "TxtProcessTile", MainSoftData.ProcessTile)
-            . field(GetLang("窗口类"), "&#xE8D7;", "TxtProcessClass", MainSoftData.ProcessClass)
-            . field(GetLang("句柄 Id"), "&#xE71B;", "TxtProcessId", MainSoftData.ProcessId)
-            . processField("StartTimeVar", "启动时间：", "&#xE823;")
-            . processField("CpuVar", "CPU 占用：", "&#xE950;") '</StackPanel><StackPanel Grid.Column="1">'
-            . field(GetLang("窗口客户区坐标"), "&#xE7F4;", "TxtWinPos", MainSoftData.WinPosStr)
-            . field(GetLang("窗口宽高"), "&#xE740;", "TxtWinSize", MainSoftData.WinSizeStr)
-            . field(GetLang("进程名"), "&#xE9D9;", "TxtProcessName", MainSoftData.ProcessName)
-            . field(GetLang("进程 PID"), "&#xE950;", "TxtProcessPid", MainSoftData.ProcessPid)
-            . field(GetLang("位置颜色"), "&#xE790;", "TxtColor", MainSoftData.Color)
-            . processField("UptimeVar", "运行时长：", "&#xE916;")
-            . processField("GpuVar", "GPU 占用：", "&#xE7F4;") '</StackPanel></Grid></Grid>'
+            . '<UniformGrid Grid.Row="1" Columns="4">'
+            . field("屏幕坐标", "TxtMousePos", MainSoftData.PosStr)
+            . field("客户区坐标", "TxtWinPos", MainSoftData.WinPosStr)
+            . field("窗口位置", "TxtWinOrigin", MainSoftData.WinOriginStr)
+            . field("窗口宽高", "TxtWinSize", MainSoftData.WinSizeStr)
+            . field("窗口标题", "TxtProcessTile", MainSoftData.ProcessTile)
+            . field("进程名", "TxtProcessName", MainSoftData.ProcessName)
+            . field("窗口类", "TxtProcessClass", MainSoftData.ProcessClass)
+            . field("进程 PID", "TxtProcessPid", MainSoftData.ProcessPid)
+            . field("句柄 Id", "TxtProcessId", MainSoftData.ProcessId)
+            . field("位置颜色", "TxtColor", MainSoftData.Color)
+            . processField("StartTimeVar", "启动时间：")
+            . processField("UptimeVar", "运行时长：")
+            . processField("CpuVar", "CPU 占用：")
+            . processField("GpuVar", "GPU 占用：") '</UniformGrid></Grid>'
 
-        auxiliaryBody := '<StackPanel><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><TextBlock Text="&#xE840;" FontFamily="' iconFont '" Foreground="{DynamicResource TextLink}" Margin="0,0,7,0"/><TextBlock Text="' GetLang("窗口置顶") '" Foreground="{DynamicResource TextMain}" FontWeight="Bold" VerticalAlignment="Center"/><CheckBox Name="ChkAlwaysOnTop" Style="{StaticResource ToolSwitch}" Margin="12,0,0,0"/></StackPanel>'
-            . '<StackPanel Orientation="Horizontal" Margin="0,12,0,0">' openBtn("BtnFileCheck", "&#xE8B7;", GetLang("文件校验"), true)
-            . '<Button Name="BtnFileCheckHelp" Content="?" Width="24" MinHeight="24" Padding="4,2" FontSize="11" FontWeight="Bold" VerticalAlignment="Center" Cursor="Help" Margin="8,0,0,0" ToolTipService.InitialShowDelay="0" ToolTipService.ShowDuration="600000"><Button.ToolTip>' this._HelpTipXaml(GetLang("文件校验说明"), OnClickFileCheckHelpBtn()) '</Button.ToolTip></Button>'
-            . openBtn("BtnVoiceExtension", "&#xE896;", GetLang("语音扩展"), true, "208,0,0,0") '</StackPanel></StackPanel>'
-        recordBody := '<StackPanel>'
-            . actionRow(GetLang("指令录制"), GetLang("记录鼠标与键盘操作"), FormatHotkeyDisplay(MainSoftData.ToolRecordMacroHotKey), iconBtn("BtnRecordSetting", "&#xE713;", GetLang("录制选项")) '<CheckBox Name="ChkToolCheckRecord" Content="&#xE7C8;" ToolTip="' GetLang("开始或停止录制") '" Style="{StaticResource ToolRecordSwitch}"/>')
-            . actionRow(GetLang("图片提取文本"), GetLang("从截图或本地图片识别文本"), FormatHotkeyDisplay(MainSoftData.ToolTextFilterHotKey), iconBtn("BtnTextShot", "&#xE7A8;", GetLang("截图提取文本")) iconBtn("BtnTextImage", "&#xE8B7;", GetLang("从图片提取文本")))
-            . actionRow(GetLang("语音提取文本"), GetLang("打开语音识别窗口并写入输出区"), "", openBtn("BtnStt", "&#xE720;", GetLang("打开"), true)) '</StackPanel>'
-        outputBody := '<TextBox Name="TxtToolText" Text="" Height="200" AcceptsReturn="True" VerticalContentAlignment="Top" TextWrapping="Wrap" Padding="8,6" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>'
-        clearToolTextBtn := '<Button Name="BtnClearToolText" Content="&#xE74D;" ToolTip="' GetLang("清空内容") '" FontFamily="' iconFont '" Width="28" Height="26" MinHeight="26" Padding="0" Foreground="{DynamicResource ErrorColor}"/>'
+        softwareBody := '<WrapPanel>' toolBtn("BtnFileCheck", "&#xE8B7;", GetLang("文件校验"), OnClickFileCheckHelpBtn())
+            . toolBtn("BtnToolShareRepo", "&#xE753;", GetLang("共享仓库"), GetLang("浏览和下载社区分享的宏配置。"))
+            . toolBtn("BtnToolUpdate", "&#xE895;", GetLang("检查更新"), GetLang("检查新版本并按提示下载更新。"))
+            . toolBtn("BtnToolBugFeedback", "&#xE7BA;", GetLang("Bug 反馈"), GetLang("提交软件问题，支持附带截图和日志。"))
+            . toolBtn("BtnToolFeatureRequest", "&#xE8F2;", GetLang("需求建议"), GetLang("提交功能需求和改进建议。"))
+            . '</WrapPanel>'
+        textBody := '<WrapPanel>' toolBtn("BtnStt", "&#xE720;", GetLang("语音输入"))
+            . toolBtn("BtnTextShot", "&#xE7A8;", GetLang("截图取字"))
+            . toolBtn("BtnTextImage", "&#xE8B9;", GetLang("图片取字"))
+            . toolBtn("BtnTranslateShot", "&#xF2B7;", GetLang("截图翻译"))
+            . toolBtn("BtnTranslateImage", "&#xF2B7;", GetLang("图片翻译"))
+            . toolBtn("BtnTextTranslate", "&#xF2B7;", GetLang("文本翻译"))
+            . toolBtn("BtnTextDiff", "&#xE8F1;", GetLang("文本对比")) '</WrapPanel>'
+        imageBody := '<WrapPanel>' toolBtn("BtnToolScreenshot", "&#xE722;", GetLang("截图"))
+            . toolBtn("BtnImageCompress", "&#xE8B3;", GetLang("压缩"))
+            . toolBtn("BtnImageEditor", "&#xE790;", GetLang("图片编辑")) '</WrapPanel>'
+        generalBody := '<WrapPanel>' toolBtn("BtnToolFreePaste", "&#xE70B;", GetLang("自由贴"))
+            . toolBtn("BtnFileManage", "&#xE8B7;", GetLang("文件管理"))
+            . toolBtn("BtnDiskClean", "&#xE7F1;", GetLang("磁盘清理"))
+            . toolBtn("BtnQrDecode", "&#xED14;", GetLang("二维码识别"))
+            . toolBtn("BtnQrGenerate", "&#xED14;", GetLang("二维码生成")) '</WrapPanel>'
 
-    toolXaml := '<Grid ' ns ' Margin="2,2,3,10" TextElement.Foreground="{DynamicResource TextMain}"><Grid.Resources>'
-            . this._mainPrimaryActionStyle
+        toolXaml := '<StackPanel ' ns ' Margin="2,2,3,10" TextElement.Foreground="{DynamicResource TextMain}"><StackPanel.Resources>'
             . '<Style x:Key="ToolSwitch" TargetType="CheckBox"><Setter Property="Margin" Value="0"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox"><StackPanel Orientation="Horizontal"><Border x:Name="Track" Width="34" Height="18" CornerRadius="9" Background="{DynamicResource ControlBorder}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="1"><Ellipse x:Name="Thumb" Width="12" Height="12" Fill="{DynamicResource ControlBg}" HorizontalAlignment="Left" Margin="2"/></Border><ContentPresenter Margin="7,0,0,0" VerticalAlignment="Center"/></StackPanel><ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="Track" Property="Background" Value="{DynamicResource ActionBg}"/><Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/></Trigger><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Track" Property="Background" Value="{DynamicResource MainSwitchHoverBg}"/><Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger><MultiTrigger><MultiTrigger.Conditions><Condition Property="IsChecked" Value="True"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions><Setter TargetName="Track" Property="Background" Value="{DynamicResource MainActionHoverBg}"/></MultiTrigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="Track" Property="Background" Value="{DynamicResource MainSwitchPressBg}"/><Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger><MultiTrigger><MultiTrigger.Conditions><Condition Property="IsChecked" Value="True"/><Condition Property="IsPressed" Value="True"/></MultiTrigger.Conditions><Setter TargetName="Track" Property="Background" Value="{DynamicResource MainActionPressBg}"/></MultiTrigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
-            . '<Style x:Key="ToolRecordSwitch" TargetType="CheckBox"><Setter Property="Width" Value="30"/><Setter Property="Height" Value="28"/><Setter Property="Padding" Value="0"/><Setter Property="FontFamily" Value="' iconFont '"/><Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="{DynamicResource TextMain}"/><Setter Property="Background" Value="{DynamicResource ControlBg}"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="HorizontalContentAlignment" Value="Center"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox"><Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource ActionBg}"/><Setter Property="Foreground" Value="{DynamicResource ActionText}"/></Trigger><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger><MultiTrigger><MultiTrigger.Conditions><Condition Property="IsChecked" Value="True"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainActionHoverBg}"/></MultiTrigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonPressBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger><MultiTrigger><MultiTrigger.Conditions><Condition Property="IsChecked" Value="True"/><Condition Property="IsPressed" Value="True"/></MultiTrigger.Conditions><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainActionPressBg}"/></MultiTrigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
-            . '</Grid.Resources><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="14"/><RowDefinition Height="*"/></Grid.RowDefinitions>'
-            ; 上半部分三张卡平铺，由引擎按真实高度做瀑布流分配（与设置页一致）。
-            ; 顺序按「辅助操作 → 监视 → 录制与提取」：前两张较矮、并排在上，
-            ; 「监视」最高、落在第一列，「录制与提取」在第二列，底部大致齐平。
-            ; 底部输出区仍是独立一行、横跨全宽。
-            . '<Grid Name="ToolAdaptiveCards" HorizontalAlignment="Stretch">'
-            . card(GetLang("辅助操作"), "&#xE713;", auxiliaryBody)
+            . '</StackPanel.Resources>'
             . card(GetLang("监视"), "&#xE7B3;", monitorBody)
-            . card(GetLang("录制与提取"), "&#xE7C8;", recordBody)
-            . '</Grid>'
-            . '<Border Grid.Row="2">' card(GetLang("录制指令或提取文本内容"), "", outputBody, "0", clearToolTextBtn) '</Border></Grid>'
+            . card(GetLang("软件"), "&#xE8A5;", softwareBody)
+            . card(GetLang("文本"), "&#xEF60;", textBody)
+            . card(GetLang("图片"), "&#xE8B9;", imageBody)
+            . card(GetLang("通用"), "&#xE713;", generalBody) '</StackPanel>'
         Add(toolXaml)
         if (!A_IsCompiled) {
             Add(this._FluentPickerXaml())
             this._InitFluentPicker()
         }
-        ; 上半部分三张卡按瀑布流分配：宽度够就并排两列，窄屏（掌机）自动变单列。
-        ; 单列时每张卡至少 360 宽才放得下「监视」那张的字段。
-        ; 参数：最小列宽|列间距|最多列数|未用。
-        ; 「监视」那张卡字段多，每列至少 360 才放得下，所以上限保持 2；
-        ; 窄屏（掌机）会自动降到 1 列。
-        try this.ui.Update("ToolAdaptiveCards", "AdaptiveColumns", "360|14|2|0")
-        ; 工具页外层 ScrollViewer 已改为 Auto（滚动条可见即可滚），
-        ; 不再需要 TrapScroll 手动接管滚轮。
-        this.RefreshVoiceExtensionButton()
-
         this._Bind("BtnFileCheck", "Click", (*) => SelfCheckMissingFiles())
-        ; 问号只做悬停提示，不再绑定点击弹窗（与设置页一致）。
-        this._Bind("BtnVoiceExtension", "Click", (*) => SttGui.DownloadVoiceExtension())
+        this._Bind("BtnToolUpdate", "Click", (*) => RmtUpdate.Check(false, this.ui.wpfHwnd))
+        this._Bind("BtnToolBugFeedback", "Click", (*) => FeedbackGui.ShowGui("bug"))
+        this._Bind("BtnToolFeatureRequest", "Click", (*) => FeedbackGui.ShowGui("idea"))
+        this._Bind("BtnToolShareRepo", "Click", (*) => Run("https://forum.ruomengtu.com/c/share/61"))
         this._Bind("ChkToolCheck", "Click", OnToolCheckHotkey)
-        this._Bind("ChkAlwaysOnTop", "Click", OnToolAlwaysOnTop)
-        this._Bind("BtnRecordSetting", "Click", (*) => ToolRecordSettingGui.ShowGui())
-        this._Bind("ChkToolCheckRecord", "Click", OnClickToolRecordMacro.Bind(false))
         this._Bind("BtnTextShot", "Click", OnToolTextFilterScreenShot)
         this._Bind("BtnTextImage", "Click", OnToolTextFilterSelectImage)
+        this._Bind("BtnTranslateShot", "Click", (*) => StartToolTextCapture(ToolTranslateText))
+        this._Bind("BtnTranslateImage", "Click", (*) => ReadToolImageText(ToolTranslateText))
+        this._Bind("BtnTextTranslate", "Click", (*) => ToolTextTranslateGui.ShowGui())
+        this._Bind("BtnTextDiff", "Click", (*) => ToolTextDiffGui.ShowGui())
+        this._Bind("BtnImageCompress", "Click", (*) => ToolImageGui.ShowGui("compress"))
+        this._Bind("BtnImageEditor", "Click", (*) => ToolImageGui.ShowGui("editor"))
+        this._Bind("BtnToolScreenshot", "Click", OnToolScreenShot)
+        this._Bind("BtnToolFreePaste", "Click", OnToolFreePaste)
+        this._Bind("BtnFileManage", "Click", (*) => ToolFileGui.ShowGui())
+        this._Bind("BtnDiskClean", "Click", (*) => ToolDiskGui.ShowGui())
+        this._Bind("BtnQrDecode", "Click", (*) => ToolQrGui.ShowGui("decode"))
+        this._Bind("BtnQrGenerate", "Click", (*) => ToolQrGui.ShowGui("generate"))
         this._Bind("BtnStt", "Click", (*) => SttGui.ShowGui())
-        this._Bind("BtnClearToolText", "Click", OnClearToolText)
 
         UIControls.ToolCheck := CtrlAdapter("ChkToolCheck", this.ui, "IsChecked")
-        UIControls.AlwaysOnTop := CtrlAdapter("ChkAlwaysOnTop", this.ui, "IsChecked")
-        UIControls.ToolCheckRecord := CtrlAdapter("ChkToolCheckRecord", this.ui, "IsChecked")
-        UIControls.ToolText := CtrlAdapter("TxtToolText", this.ui, "Text")
         MainSoftData.ToolMousePosCtrl := CtrlAdapter("TxtMousePos", this.ui, "Text")
         MainSoftData.ToolMouseWinPosCtrl := CtrlAdapter("TxtWinPos", this.ui, "Text")
         MainSoftData.ToolWinOriginCtrl := CtrlAdapter("TxtWinOrigin", this.ui, "Text")
@@ -139,12 +127,6 @@
             MainSoftData.ToolProcessMetricsCtrls[fieldName] := CtrlAdapter("TxtTool" fieldName, this.ui, "Text")
 
         this.ui.Update("ChkToolCheck", "IsChecked", MainSoftData.IsToolCheck ? "True" : "False")
-        this.ui.Update("ChkToolCheckRecord", "IsChecked", MainSoftData.IsToolRecord ? "True" : "False")
-        this.ui.Update("ChkAlwaysOnTop", "IsChecked", "False")
         ; 配置恢复为开启时也启动采集，不能只恢复开关外观。
         SetTimer(SetToolCheckInfo, MainSoftData.IsToolCheck ? 100 : 0)
-    }
-
-    RefreshVoiceExtensionButton() {
-        this.ui.Update("BtnVoiceExtension", "Visibility", SttGui.MissingVoiceExtensionFiles().Length ? "Visible" : "Collapsed")
     }

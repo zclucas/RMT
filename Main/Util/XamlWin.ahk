@@ -641,13 +641,23 @@ class XamlWin {
     }
 }
 
+; 普通状态按钮：透明底和边框，选中填色，悬停独立反馈。
+XamlStateButtonStyle(key, targetType := "CheckBox", padding := "0", setters := "") {
+    return '<Style x:Key="' key '" TargetType="' targetType '"><Setter Property="BorderThickness" Value="1"/>' setters '<Setter Property="Foreground" Value="{DynamicResource TextMain}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="' targetType '"><Border x:Name="Bd" Background="Transparent" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4" Padding="' padding '"><Grid><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid></Border><ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource EditHoverBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>'
+        . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/></Trigger>'
+        . '<MultiTrigger><MultiTrigger.Conditions><Condition Property="IsChecked" Value="True"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainNavSelectedHoverBg}"/></MultiTrigger>'
+        . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonPressBg}"/></Trigger>'
+        . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>'
+        . '</Style>'
+}
+
 XamlTabOptionStyle(showDot := true, centerContent := false) {
     contentMargin := showDot ? (centerContent ? "10,0" : "5,0,15,0") : "5,0"
     return '<Style x:Key="SetTabButton" TargetType="ToggleButton">'
         . '<Setter Property="Foreground" Value="{DynamicResource TextMain}"/><Setter Property="Cursor" Value="Hand"/>'
         . '<Setter Property="Width" Value="85"/><Setter Property="Height" Value="32"/><Setter Property="Margin" Value="0,4,8,4"/>'
         . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleButton">'
-        . '<Border x:Name="Bd" CornerRadius="{DynamicResource CardRadius}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1"><Grid>'
+        . '<Border x:Name="Bd" CornerRadius="{DynamicResource CardRadius}" Background="Transparent" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1"><Grid>'
         . '<Viewbox Margin="' contentMargin '" StretchDirection="DownOnly" HorizontalAlignment="Center" VerticalAlignment="Center"><ContentPresenter TextElement.Foreground="{TemplateBinding Foreground}"/></Viewbox>'
         . '<Ellipse x:Name="Dot" Visibility="Collapsed" Width="7" Height="7" Fill="{DynamicResource TextMain}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,5,6,0"/>'
         . '</Grid></Border><ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True">'
@@ -655,7 +665,10 @@ XamlTabOptionStyle(showDot := true, centerContent := false) {
         . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource EditHoverBg}"/>'
         . (showDot ? '<Setter TargetName="Dot" Property="Visibility" Value="Visible"/>' : '')
         . '<Setter Property="FontWeight" Value="Bold"/>'
-        . '</Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
+        . '</Trigger>'
+        . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/></Trigger>'
+        . '<MultiTrigger><MultiTrigger.Conditions><Condition Property="IsChecked" Value="True"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainNavSelectedHoverBg}"/></MultiTrigger>'
+        . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
 }
 
 ; ---------------- XAML 窗口诊断与主题应用（仅主进程） ----------------
