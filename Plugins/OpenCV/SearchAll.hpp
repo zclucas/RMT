@@ -68,8 +68,15 @@ inline bool colorMatches(const cv::Mat& patch, const cv::Mat& target, const cv::
     return true;
 }
 
+struct ImagePass { int templates = 0; int candidates = 0; double ms = 0; };
+inline ImagePass& lastImagePass() {
+    static thread_local ImagePass pass;
+    return pass;
+}
+
 inline std::vector<cv::Point> images(const cv::Mat& shot, const cv::Mat& original,
-    int threshold, bool color, bool adaptive, bool firstOnly = false) {
+    int threshold, bool color, bool adaptive, bool firstOnly = false, bool skipOriginal = false) {
+    lastImagePass() = {};
     cv::Mat image = channels(shot, color), templ = channels(original, color), alpha;
     if (original.channels() == 4) {
         cv::extractChannel(original, alpha, 3);
@@ -81,29 +88,73 @@ inline std::vector<cv::Point> images(const cv::Mat& shot, const cv::Mat& origina
         }
         if (visiblePixels == alpha.total()) alpha.release();
     }
-    std::vector<double> scales{1.0};
+    std::vector<double> scales;
+    if (!skipOriginal)
+        scales.push_back(1.0);
     if (adaptive) {
         const double ladder[] = {1.25, .8, 1.5, .6667, 1.75, .5714, 2., .5};
-        for (double s : ladder) {
+        for (double s : ladder)
             scales.push_back(s);
-            for (int d = -3; d <= 3; ++d) if (d) scales.push_back(s * (1. + d * .02));
-        }
     }
     // Keep the existing adaptive grayscale tolerance for re-rasterized text:
     // scaled weak matches require matching edges; transparent pixels are excluded.
     cv::Mat imageEdges, templateEdges;
     std::vector<Hit> hits;
-    for (double scale : scales) {
-        cv::Size size(std::max(1, cvRound(templ.cols * scale)), std::max(1, cvRound(templ.rows * scale)));
-        if (size.width > image.cols || size.height > image.rows) continue;
+    struct PassClock {
+        double start = cv::getTickCount();
+        PassClock() { lastImagePass() = {}; }
+        ~PassClock() {
+            lastImagePass().ms = (cv::getTickCount() - start) / cv::getTickFrequency() * 1000.0;
+        }
+    } passClock;
+    struct ScaleJob {
+        double scale = 1;
+        cv::Size size;
         cv::Mat target, mask, scores;
-        cv::resize(templ, target, size, 0, 0, scale < 1 ? cv::INTER_AREA : cv::INTER_LINEAR);
-        if (!alpha.empty()) cv::resize(alpha, mask, size, 0, 0, cv::INTER_NEAREST);
+        bool constant = false;
+        int method = cv::TM_CCOEFF_NORMED;
+        bool ready = false;
+    };
+    std::vector<ScaleJob> jobs;
+    jobs.reserve(scales.size());
+    for (double scale : scales) {
+        ScaleJob job;
+        job.scale = scale;
+        job.size = cv::Size(std::max(1, cvRound(templ.cols * scale)), std::max(1, cvRound(templ.rows * scale)));
+        if (job.size.width > image.cols || job.size.height > image.rows) {
+            jobs.push_back(std::move(job));
+            continue;
+        }
+        cv::resize(templ, job.target, job.size, 0, 0, scale < 1 ? cv::INTER_AREA : cv::INTER_LINEAR);
+        if (!alpha.empty()) cv::resize(alpha, job.mask, job.size, 0, 0, cv::INTER_NEAREST);
         cv::Scalar mean, deviation;
-        cv::meanStdDev(target, mean, deviation, mask);
-        bool constant = cv::sum(deviation)[0] < 1e-6;
-        int method = constant ? cv::TM_SQDIFF : mask.empty() ? cv::TM_CCOEFF_NORMED : cv::TM_CCORR_NORMED;
-        cv::matchTemplate(image, target, scores, method, mask);
+        cv::meanStdDev(job.target, mean, deviation, job.mask);
+        job.constant = cv::sum(deviation)[0] < 1e-6;
+        job.method = job.constant ? cv::TM_SQDIFF : job.mask.empty() ? cv::TM_CCOEFF_NORMED : cv::TM_CCORR_NORMED;
+        job.ready = true;
+        jobs.push_back(std::move(job));
+    }
+    // 全图相关本身是单线程。各缩放档互不依赖，一起算；谁算命中仍按原来的档位顺序。
+    constexpr int batchWidth = 16;
+    for (int base = 0; base < static_cast<int>(jobs.size()); base += batchWidth) {
+        const int count = std::min(batchWidth, static_cast<int>(jobs.size()) - base);
+        cv::parallel_for_(cv::Range(0, count), [&](const cv::Range& range) {
+            for (int i = range.start; i < range.end; ++i) {
+                ScaleJob& job = jobs[base + i];
+                if (!job.ready) continue;
+                cv::matchTemplate(image, job.target, job.scores, job.method, job.mask);
+            }
+        });
+    }
+    for (ScaleJob& job : jobs) {
+        if (!job.ready) continue;
+        const double scale = job.scale;
+        cv::Size size = job.size;
+        cv::Mat& target = job.target;
+        cv::Mat& mask = job.mask;
+        cv::Mat& scores = job.scores;
+        const bool constant = job.constant;
+        ++lastImagePass().templates;
         double norm = (mask.empty() ? target.total() : cv::countNonZero(mask)) * target.channels() * 255.0 * 255.0;
         const bool relaxed = adaptive && !color && !constant && std::abs(scale - 1.) >= .005;
         const double required = threshold / 100.0;
@@ -120,6 +171,7 @@ inline std::vector<cv::Point> images(const cv::Mat& shot, const cv::Mat& origina
                 }
             }
         }
+        lastImagePass().candidates += static_cast<int>(candidates.size());
         if (candidates.empty()) continue;
         // Single-result searches follow scan order, even when a later point
         // has a higher score. Batch searches still use peaks to deduplicate.
@@ -139,6 +191,7 @@ inline std::vector<cv::Point> images(const cv::Mat& shot, const cv::Mat& origina
             cv::Mat targetEdges;
             cv::resize(templateEdges, targetEdges, size, 0, 0, scale < 1 ? cv::INTER_AREA : cv::INTER_LINEAR);
             cv::matchTemplate(imageEdges, targetEdges, edgeScores, cv::TM_CCOEFF_NORMED);
+            ++lastImagePass().templates;
             cv::patchNaNs(edgeScores, -1);
         }
         for (cv::Point pos : candidates) {

@@ -1190,6 +1190,8 @@ RmtResourceFileGroups() {
     }
     optionalFiles := [
         {path: "Plugins\Browser\LICENSE.txt", entry: "Browser-LICENSE.txt", bundle: "RMT.zip"},
+        ; 特征模型只影响自适应搜图的补充查找，缺了像素匹配仍可用。发行包和 OpenCV.zip 都带上。
+        {path: "Plugins\OpenCV\models\feat_s8.onnx", entry: "feat_s8.onnx", bundle: "OpenCV.zip"},
         {path: "Plugins\MouseControl\MouseControl.dll", entry: "MouseControl.dll", bundle: "Input.zip"},
         {path: "Plugins\AhiDriver\installer\使用说明.txt", entry: "InstallReadme.txt", bundle: "AhiDriver.zip"},
         ; YOLO 是可选指令：缺了只影响这一个指令，不该按关键文件告警，

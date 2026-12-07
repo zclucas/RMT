@@ -2,7 +2,8 @@
 .SYNOPSIS
     RMT 精简版 OpenCV World 编译脚本
 .DESCRIPTION
-    仅编译 core + imgcodecs + imgproc + highgui → 单文件 world DLL
+    编译 core + imgcodecs + imgproc + highgui + dnn → 单文件 world DLL
+    dnn 自带 protobuf，用来读取搜图特征模型，不能从清单里去掉
     产物输出到 ../x64 或 ../x86 目录（无文件名后缀）
 .PARAMETER Arch
     目标架构: x86 或 x64，默认 x64
@@ -101,7 +102,7 @@ Write-Host "        MSVC: $(Split-Path (Split-Path $VcVarsBat -Parent) -Leaf)" -
 Write-Host ""
 Write-Host "[2/6] 检查 OpenCV 源码..." -ForegroundColor Green
 
-if (-not (Test-Path (Join-Path $SrcDir ".git"))) {
+if (-not (Test-Path (Join-Path $SrcDir "CMakeLists.txt"))) {
     Write-Host "        正在克隆 OpenCV $OpenCVVersion 源码..." -ForegroundColor Yellow
     Write-Host "        （首次下载约需 2~5 分钟，取决于网络）"
     & git clone --depth 1 --branch $OpenCVTag https://github.com/opencv/opencv.git $SrcDir
@@ -129,10 +130,15 @@ $cmakeArgs = @(
     "-DCMAKE_INSTALL_PREFIX=$DistDir",
     "-DBUILD_SHARED_LIBS=ON",
     "-DOPENCV_GENERATE_PKGCONFIG=OFF",
-    '-DBUILD_LIST=core;imgcodecs;imgproc;highgui',
+    '-DBUILD_LIST=core;imgcodecs;imgproc;highgui;dnn',
+    "-DWITH_PROTOBUF=ON",
+    "-DBUILD_PROTOBUF=ON",
+    "-DPROTOBUF_UPDATE_FILES=OFF",
+    "-DWITH_EIGEN=OFF",
     "-DBUILD_opencv_world=ON",
     "-DBUILD_opencv_python2=OFF",
     "-DBUILD_opencv_python3=OFF",
+    "-DOPENCV_PYTHON_SKIP_DETECTION=ON",
     "-DBUILD_opencv_java=OFF",
     "-DBUILD_TESTS=OFF",
     "-DBUILD_PERF_TESTS=OFF",
