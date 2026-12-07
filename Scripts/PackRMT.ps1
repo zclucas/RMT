@@ -755,6 +755,14 @@ function Copy-OpenCV {
         Copy-Item $_.FullName -Destination $dstDir -Force
         Write-Log "  已复制: OpenCV/$Arch/$($_.Name)" "Gray"
     }
+
+    $featureModel = Join-Path $ProjectRoot "Plugins\OpenCV\models\feat_s8.onnx"
+    if (Test-Path -LiteralPath $featureModel) {
+        $dstModels = Join-Path $ReleaseDir "Plugins\OpenCV\models"
+        New-Item -ItemType Directory -Path $dstModels -Force | Out-Null
+        Copy-Item -LiteralPath $featureModel -Destination $dstModels -Force
+        Write-Log "  已复制: OpenCV/models/feat_s8.onnx" "Gray"
+    }
 }
 
 function Build-XamlReleaseEngine {
