@@ -226,7 +226,7 @@ CheckValueSettingValid(Name, Value) {
 }
 
 CheckAllValueSettingValid(threadCount) {
-    if (!CheckValueSettingValid(GetLang("点击时间浮动"), MainSoftData.HoldFloat))
+    if (!CheckValueSettingValid(GetLang("点击时间(%)"), MainSoftData.HoldFloat))
         return false
 
     if (!CheckValueSettingValid(GetLang("每次间隔浮动"), MainSoftData.PreIntervalFloat))
@@ -235,7 +235,7 @@ CheckAllValueSettingValid(threadCount) {
     if (!CheckValueSettingValid(GetLang("间隔指令浮动"), MainSoftData.IntervalFloat))
         return false
 
-    if (!CheckValueSettingValid(GetLang("坐标X浮动"), MainSoftData.CoordXFloat))
+    if (!CheckValueSettingValid(GetLang("坐标X(px)"), MainSoftData.CoordXFloat))
         return false
 
     if (!CheckValueSettingValid(GetLang("坐标Y浮动"), MainSoftData.CoordYFloat))

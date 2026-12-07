@@ -335,19 +335,19 @@ class RmtDialog {
             idx := A_Index
             btnText := buttons[idx]
             isLast := (idx == buttons.Length)
-            ; 三个及以上按钮时，最后一个（通常是「取消…」）用次级配色，避免整排都是主色块
-            isSecondary := (buttons.Length > 2) && isLast
+            ; 多按钮弹窗统一使用操作按钮配色，最后一项仍保留 Esc 取消行为。
+            isCancel := ((buttons.Length > 2) && isLast) || btnText == cancelText
             gap := isLast ? "0" : ("0,0," gapX ",0")
             btnEl := btnRow.Add("Button").Name("Btn" idx)
-                .Background(isSecondary ? "{DynamicResource ControlBg}" : "{DynamicResource ActionBg}")
-                .Foreground(isSecondary ? "{DynamicResource TextMain}" : "{DynamicResource ActionText}")
+                .Background("{DynamicResource ActionBg}")
+                .Foreground("{DynamicResource ActionText}")
                 .FontWeight("Bold")
-                .BorderBrush(isSecondary ? "{DynamicResource ControlBorder}" : "{DynamicResource ActionStroke}")
+                .BorderBrush("{DynamicResource ActionStroke}")
                 .BorderThickness("1")
                 .FontSize(fs).Cursor("Hand").Width(btnW).Height(34).Margin(gap)
             if (btnText == okText || buttons.Length == 1 || (defaultIdx && idx == defaultIdx))
                 btnEl.IsDefault("True")
-            if (isSecondary || btnText == cancelText)
+            if (isCancel)
                 btnEl.IsCancel("True")
             if (IsObject(options) && options.Disabled == idx)
                 btnEl.IsEnabled("False").Opacity("0.5").ToolTip(options.DisabledHint).SetProp("ToolTipService.ShowOnDisabled", "True")
