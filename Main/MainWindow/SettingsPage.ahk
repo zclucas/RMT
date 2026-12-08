@@ -308,7 +308,7 @@
         restartBadge(name) {
             return '<Border DockPanel.Dock="Left" Name="RestartBadge_' name '" Visibility="Collapsed" Background="{DynamicResource WarnBadgeBg}" BorderBrush="{DynamicResource WarnColor}" BorderThickness="1" CornerRadius="{DynamicResource BadgeRadius}" Padding="6,1" Margin="0,0,8,0" VerticalAlignment="Center"><TextBlock Text="' GetLang("需重启") '" Foreground="{DynamicResource WarnColor}" FontSize="10" FontWeight="SemiBold"/></Border>'
         }
-        row(label, ctrl, tip := "", lblName := "", help := "", icon := "", helpName := "", isSwitch := false) {
+        row(label, ctrl, tip := "", lblName := "", help := "", icon := "", helpName := "", isSwitch := false, compact := false) {
             if (IsObject(ctrl))
                 ctrl := ctrl.control
             name := RegExMatch(ctrl, 'Name="([^"]+)"', &match) ? match[1] : ""
@@ -329,11 +329,15 @@
                 . '<Grid Width="20" Height="20" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False">' icon '</Grid>'
                 . '<TextBlock Grid.Column="1"' (lblName == "" ? "" : ' Name="' lblName '"') ' Text="' this._XmlEsc(label) '" Margin="0,0,8,0" TextWrapping="Wrap" VerticalAlignment="Center" FontWeight="Normal" Foreground="{DynamicResource TextMain}" FontSize="13"/></Grid>'
             labelWidth := rowLabelWidth + 26
+            if (compact) {
+                labelWidth := Round(Float(XAMLHost.ScaleFontSize(13)) * 5) + Max(13, CmdEditorForm.FontSize()) + 7
+                labelXaml := CmdEditorForm.LabelXaml(label, Map("FontSize", 13))
+            }
             badge := name == "CmbFont" ? restartBadge("CmbFont") : ""
             ; 搜索同时匹配标签、行内提示与问号里的完整说明，输入说明中的词也能找到该行。
             this._setSearchRows.Push({row: rowName, card: "", page: this._setSearchPage, label: label
                 , extra: Trim(tip " " help " " this._SettingRowHelpText(help, label))})
-            rowXaml := '<Border Name="' rowName '"' (isSwitch ? ' Tag="SetSwitchRow"' : '') ' MinHeight="48" Padding="0,5" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="' (isSwitch ? '0' : '0,0,0,0.5') '"><Grid><Grid.ColumnDefinitions>'
+            rowXaml := '<Border Name="' rowName '"' (isSwitch ? ' Tag="SetSwitchRow"' : '') ' MinHeight="48" Padding="0,5" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="' (isSwitch || compact ? '0' : '0,0,0,0.5') '"><Grid><Grid.ColumnDefinitions>'
                 . '<ColumnDefinition Width="' labelWidth '"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
                 . labelXaml
                 . '<Grid Grid.Column="1" VerticalAlignment="Center">' ctrl '</Grid>'
@@ -465,7 +469,8 @@
                     item.cardTitle := title
                 }
             ; 每张卡的最后一行不画下分隔线；前面的行保留，用于所有类别的统一布局。
-            body := RegExReplace(body, 's)(.*)<Border([^>]*?)BorderThickness="0,0,0,0\.5"', '$1<Border$2BorderThickness="0"')
+            if (!InStr(body, 'Tag="SetHotkeyGroup"'))
+                body := RegExReplace(body, 's)(.*)<Border([^>]*?)BorderThickness="0,0,0,0\.5"', '$1<Border$2BorderThickness="0"')
             g := glyph == "" ? "" : '<TextBlock Text="' glyph '" FontFamily="' iconFont '" Foreground="{DynamicResource TitleBarForeground}" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Center"/>'
             if (glyph == "VariableMonitor" || glyph == "MacroMonitor")
                 g := '<Grid Margin="0,0,6,0">' RmtMonitorIcons.Xaml(glyph == "VariableMonitor" ? "variable" : "macro", "{Binding (TextElement.FontSize), RelativeSource={RelativeSource AncestorType=Grid}}", "{DynamicResource TitleBarForeground}") '</Grid>'
@@ -628,13 +633,27 @@
         ]
         this._setSearchPage := "hotkey"
         hotkeyCards := []
+        hotkeyWidth := 160
         for hi, hg in hotkeyGroups {
-            hb := ""
-            for hd in hg.defs {
+            hb := "", hotkeyTracks := "", hotkeyLines := ""
+            for hdi, hd in hg.defs {
+                if (Mod(hdi, 2))
+                    hotkeyTracks .= '<RowDefinition Height="Auto"/>'
+
                 hv := MainSoftData.HasProp(hd.f) ? String(MainSoftData.%hd.f%) : ""
                 hdisp := hv == "" ? GetLang("无") : FormatHotkeyDisplay(hv)
-                hb .= row(GetLang(hd.l), '<Grid HorizontalAlignment="Left"><Grid.ColumnDefinitions><ColumnDefinition Width="' optionWidth '"/><ColumnDefinition Width="40"/></Grid.ColumnDefinitions><TextBox Name="Val_' hd.f '" Text="' this._XmlEsc(hdisp) '" Width="' optionWidth '" Style="{StaticResource RmtSingleLineTextBox}" IsReadOnly="True" Background="{DynamicResource InputBg}" Foreground="{DynamicResource InputText}" BorderBrush="{DynamicResource InputStroke}"/><Button Grid.Column="1" Name="BtnEdit_' hd.f '" Content="&#xE70F;" FontFamily="' iconFont '" ToolTip="' GetLang("录入快捷键") '" Margin="8,0,0,0" Padding="0"/></Grid>')
+                hotkeyRow := row(GetLang(hd.l), '<Grid HorizontalAlignment="Left"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBox Name="Val_' hd.f '" Text="' this._XmlEsc(hdisp) '" Width="' hotkeyWidth '" Style="{StaticResource RmtSingleLineTextBox}" IsReadOnly="True" Background="{DynamicResource InputBg}" Foreground="{DynamicResource InputText}" BorderBrush="{DynamicResource InputStroke}"/><Button Grid.Column="1" Name="BtnEdit_' hd.f '" Content="&#xE70F;" FontFamily="' iconFont '" ToolTip="' GetLang("录入快捷键") '" Width="32" MinWidth="32" Height="32" MinHeight="32" Margin="2,0,0,0" Padding="0"/></Grid>', , , , , , false, true)
+                hb .= '<Border Grid.Row="' ((hdi - 1) // 2) '" Grid.Column="' (Mod(hdi - 1, 2) * 2) '">' hotkeyRow '</Border>'
+                if (Mod(hdi, 2) == 0 && hdi < hg.defs.Length) {
+                    ; 分割线跨过中间留白；搜索隐藏整行时同步隐藏分割线。
+                    hotkeyLines .= '<Border Grid.Row="' ((hdi - 1) // 2) '" Grid.ColumnSpan="3" VerticalAlignment="Bottom" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="0,0,0,0.5" IsHitTestVisible="False"><Border.Style><Style TargetType="Border"><Style.Triggers><MultiDataTrigger><MultiDataTrigger.Conditions>'
+                        . '<Condition Binding="{Binding Visibility, ElementName=SetRow_Val_' hg.defs[hdi - 1].f '}" Value="Collapsed"/>'
+                        . '<Condition Binding="{Binding Visibility, ElementName=SetRow_Val_' hd.f '}" Value="Collapsed"/>'
+                        . '</MultiDataTrigger.Conditions><Setter Property="Visibility" Value="Collapsed"/></MultiDataTrigger></Style.Triggers></Style></Border.Style></Border>'
+                }
             }
+            ; 模块内两项一行，固定 30 DIP 列间距；保留原有控件名与搜索索引。
+            hb := '<Grid Tag="SetHotkeyGroup"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="30"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Grid.RowDefinitions>' hotkeyTracks '</Grid.RowDefinitions>' hb hotkeyLines '</Grid>'
             ; 全局和调试放左列，完整工具列表放右列。
             mg := (hi == 3) ? "0,10,0,0" : "0"
             hotkeyCards.Push(card(GetLang(hg.title), hg.glyph, hb, mg, "", "hk" hi))

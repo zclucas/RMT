@@ -96,13 +96,8 @@ class SettingMgrGui {
         ; 当前配置 + 重命名 / 校准
         rowCur := panel.Add("Grid").Margin("0,10,0,0")
         rowCur.Cols("*", "Auto")
-        curLeft := rowCur.Add("Grid").Grid_Column(0).VerticalAlignment("Center")
-        curLeft.Cols("Auto", "*")
-        CmdEditorForm.Label(curLeft, "当前配置")
-            .Foreground("{DynamicResource TextMain}").FontSize(13)
-            .VerticalAlignment("Center").Grid_Column(0)
         ; 当前配置名：剩余宽度内省略，悬停看全称；颜色跟随主题主文字
-        curLeft.Add("TextBlock").Name("CurSettingCon").Grid_Column(1).Margin("4,0,8,0")
+        rowCur.Add("TextBlock").Name("CurSettingCon").Grid_Column(0).Margin("0,0,8,0")
             .Text("").Foreground("{DynamicResource TextMain}").FontSize(13)
             .HorizontalAlignment("Stretch").VerticalAlignment("Center")
             .TextAlignment("Left").TextWrapping("NoWrap").TextTrimming("CharacterEllipsis")
