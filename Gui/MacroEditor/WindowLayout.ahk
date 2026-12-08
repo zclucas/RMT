@@ -4,17 +4,17 @@
         fold := '<Style x:Key="RmtFoldToolBtn" TargetType="Button">'
             . '<Setter Property="Width" Value="31"/><Setter Property="Height" Value="31"/><Setter Property="MinHeight" Value="31"/>'
             . '<Setter Property="Padding" Value="0"/><Setter Property="Cursor" Value="Hand"/>'
-            . '<Setter Property="Background" Value="{DynamicResource ControlBg}"/>'
-            . '<Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>'
-            . '<Setter Property="BorderThickness" Value="1.5"/>'
+            . '<Setter Property="Background" Value="Transparent"/>'
+            . '<Setter Property="BorderBrush" Value="Transparent"/>'
+            . '<Setter Property="BorderThickness" Value="1"/>'
             . '<Setter Property="Foreground" Value="{DynamicResource TextMain}"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Grid>'
-            . '<Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3" SnapsToDevicePixels="True" UseLayoutRounding="True">'
+            . '<Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4" SnapsToDevicePixels="True" UseLayoutRounding="True">'
             . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>'
-            . '</Border><Rectangle x:Name="BottomLine" Height="1.5" VerticalAlignment="Bottom" Margin="3,0,3,0" Fill="{TemplateBinding BorderBrush}" IsHitTestVisible="False"/>'
+            . '</Border><Rectangle x:Name="BottomLine" Height="1.5" VerticalAlignment="Bottom" Margin="3,0,3,0" Fill="Transparent" IsHitTestVisible="False"/>'
             . '</Grid><ControlTemplate.Triggers>'
-            . '<MultiTrigger><MultiTrigger.Conditions><Condition Property="IsEnabled" Value="True"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions><Setter TargetName="Bd" Property="Background" Value="{DynamicResource EditHoverBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/><Setter TargetName="BottomLine" Property="Fill" Value="{DynamicResource Accent}"/></MultiTrigger>'
-            . '<MultiTrigger><MultiTrigger.Conditions><Condition Property="IsEnabled" Value="True"/><Condition Property="IsPressed" Value="True"/></MultiTrigger.Conditions><Setter TargetName="Bd" Property="Background" Value="{DynamicResource BtnPressBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/><Setter TargetName="BottomLine" Property="Fill" Value="{DynamicResource Accent}"/></MultiTrigger>'
+            . '<MultiTrigger><MultiTrigger.Conditions><Condition Property="IsEnabled" Value="True"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions><Setter TargetName="Bd" Property="Background" Value="{DynamicResource EditHoverBg}"/></MultiTrigger>'
+            . '<MultiTrigger><MultiTrigger.Conditions><Condition Property="IsEnabled" Value="True"/><Condition Property="IsPressed" Value="True"/></MultiTrigger.Conditions><Setter TargetName="Bd" Property="Background" Value="{DynamicResource BtnPressBg}"/></MultiTrigger>'
             . MacroDebugToolbar.ActiveTrigger()
             . '<MultiTrigger><MultiTrigger.Conditions><Condition Property="Tag" Value="MinimapActive"/><Condition Property="IsEnabled" Value="True"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions>'
             . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource ActionHoverBg}"/>'
@@ -124,18 +124,18 @@
             . '<ScrollBar x:Name="PART_HorizontalScrollBar" Height="6" MinHeight="0" Orientation="Horizontal" Grid.Column="0" Grid.Row="1" Value="{TemplateBinding HorizontalOffset}" Maximum="{TemplateBinding ScrollableWidth}" ViewportSize="{TemplateBinding ViewportWidth}" Visibility="{TemplateBinding ComputedHorizontalScrollBarVisibility}" Style="{StaticResource RmtSbHorizontal}"/>'
             . '</Grid></ControlTemplate></Setter.Value></Setter></Style>'
         svImplicit := StrReplace(svStyle, 'x:Key="RmtThemedScrollViewer" ', '')
-        cmdRow := '<Style x:Key="RmtCmdRowBtn" TargetType="Button"><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>'
-            . '<Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/>'
+        cmdRow := '<Style x:Key="RmtCmdRowBtn" TargetType="Button"><Setter Property="BorderBrush" Value="Transparent"/>'
+            . '<Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="1"/>'
             . '<Setter Property="HorizontalContentAlignment" Value="Left"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
-            . '<Border x:Name="Bd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="3" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">'
+            . '<Border x:Name="Bd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="4" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">'
             . '<ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center"/>'
             . '</Border><ControlTemplate.Triggers>'
-            . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource EditHoverBg}"/></Trigger>'
-            . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource BtnPressBg}"/></Trigger>'
+            . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource EditHoverBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ControlBorder}"/></Trigger>'
+            . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource BtnPressBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ControlBorder}"/></Trigger>'
             . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
-        catHead := '<Style x:Key="RmtCatHeadBtn" TargetType="Button"><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>'
-            . '<Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/>'
+        catHead := '<Style x:Key="RmtCatHeadBtn" TargetType="Button"><Setter Property="BorderBrush" Value="Transparent"/>'
+            . '<Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="1"/>'
             . '<Setter Property="HorizontalContentAlignment" Value="Stretch"/>'
             . '<Setter Property="Padding" Value="6,0,4,0"/>'
             . '<Setter Property="ClipToBounds" Value="False"/>'
@@ -156,9 +156,9 @@
             .Width(name == "BtnRecord" ? 96 : 31).Height(31).MinHeight(31)
             .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(14)
             .ToolTip(tip)
-            .Background(isToggle ? "Transparent" : "{DynamicResource ControlBg}")
-            .BorderBrush("{DynamicResource ControlBorder}")
-            .BorderThickness("1.5")
+            .Background("Transparent")
+            .BorderBrush("Transparent")
+            .BorderThickness("0")
             ; 清空/删除这类按钮用错误色前景，与其它编辑工具区分。
             .Foreground(danger ? "{DynamicResource ErrorColor}" : "{DynamicResource TextMain}")
         if (name == "BtnRecord") {
@@ -185,30 +185,73 @@
     }
 
     _AddEditModeSeg(bar) {
-        seg := bar.Add("Border").Height(36).MinHeight(36).Margin("0,0,8,0").VerticalAlignment("Center")
-            .Background("Transparent")
-            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").CornerRadius("3")
-            .SnapsToDevicePixels("True").UseLayoutRounding("True")
+        seg := bar.Add("Border").Height(32).MinHeight(32).Margin("0,0,8,0").VerticalAlignment("Center")
+            .Background("{DynamicResource ControlBg}")
+            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").CornerRadius("6")
+            .Padding("2").SnapsToDevicePixels("True")
         inner := seg.Add("Grid")
-        inner.Cols("Auto", "Auto", "Auto")
-        this._AddEditModeBtn(inner, "BtnModeTree", GetLang("逻辑树"), 92, "sel-first").Grid_Column(0)
-        inner.Add("Rectangle").Grid_Column(1).Width("1").Fill("{DynamicResource ControlBorder}")
-            .VerticalAlignment("Stretch").Margin("0,7,0,7").IsHitTestVisible("False").SnapsToDevicePixels("True")
-        this._AddEditModeBtn(inner, "BtnModeText", GetLang("文本"), 68, "last").Grid_Column(2)
+        inner.Cols(88, 68)
+        inner.Add("Border").Name("ModeSegThumb").Grid_Column(0).Grid_ColumnSpan(2)
+            .HorizontalAlignment("Left").VerticalAlignment("Stretch")
+            .Width(88).Margin("0,0,0,0").CornerRadius("4")
+            .Background("{DynamicResource TabSelBg}")
+            .BorderBrush("{DynamicResource Accent}").BorderThickness("1")
+            .Panel_ZIndex(0).IsHitTestVisible("False")
+        this._AddEditModeBtn(inner, "BtnModeTree", GetLang("逻辑树"), 88, "sel-first").Grid_Column(0)
+        this._AddEditModeBtn(inner, "BtnModeText", GetLang("文本"), 68, "last").Grid_Column(1)
+        this._modeSegX := 0
+        this._modeSegW := 88
+        this._modeSegTimer := ""
         return seg
     }
 
     _AddEditModeBtn(parent, name, text, w, tag) {
         return parent.Add("Button").Name(name).Style("{StaticResource RmtEditModeTab}")
-            .Content(text).Width(w).MinWidth(w).MaxWidth(w).Height("Auto").MinHeight(0).Tag(tag)
-            .Foreground("{DynamicResource TextMain}")
+            .Content(text).Width(w).MinWidth(w).MaxWidth(w).Height(26).MinHeight(26).MaxHeight(26).Tag(tag)
+            .Panel_ZIndex(1).Background("Transparent").BorderThickness("0")
+            .Foreground(InStr(tag, "sel-") ? "{DynamicResource TextMain}" : "{DynamicResource TextSub}")
     }
 
     _SyncModeSeg(mode) {
         if (!IsObject(this.ui))
             return
-        try this.ui.Update("BtnModeTree", "Tag", Integer(mode) == 1 ? "sel-first" : "first")
-        try this.ui.Update("BtnModeText", "Tag", Integer(mode) == 2 ? "sel-last" : "last")
+        isTree := Integer(mode) == 1
+        try this.ui.Update("BtnModeTree", "Tag", isTree ? "sel-first" : "first")
+        try this.ui.Update("BtnModeText", "Tag", isTree ? "last" : "sel-last")
+        try this.ui.Update("BtnModeTree", "Foreground", isTree ? "{DynamicResource TextMain}" : "{DynamicResource TextSub}")
+        try this.ui.Update("BtnModeText", "Foreground", isTree ? "{DynamicResource TextSub}" : "{DynamicResource TextMain}")
+        targetX := isTree ? 0 : 88
+        targetW := isTree ? 88 : 68
+        startX := this.HasProp("_modeSegX") ? this._modeSegX : targetX
+        startW := this.HasProp("_modeSegW") ? this._modeSegW : targetW
+        if (startX == targetX && startW == targetW)
+            return
+        if (this.HasProp("_modeSegTimer") && this._modeSegTimer) {
+            SetTimer(this._modeSegTimer, 0)
+            this._modeSegTimer := ""
+        }
+        step := 0
+        totalSteps := 10
+        fn := (*) => (
+            step++,
+            t := step / totalSteps,
+            ease := 1 - (1 - t) ** 3,
+            curX := Round(startX + (targetX - startX) * ease),
+            curW := Round(startW + (targetW - startW) * ease),
+            this._modeSegX := curX,
+            this._modeSegW := curW,
+            (IsObject(this.ui) ? (
+                this._SafeUiUpdate("ModeSegThumb", "Margin", curX ",0,0,0"),
+                this._SafeUiUpdate("ModeSegThumb", "Width", curW)
+            ) : 0),
+            (step >= totalSteps ? (SetTimer(fn, 0), this._modeSegTimer := "") : 0)
+        )
+        this._modeSegTimer := fn
+        SetTimer(fn, 16)
+    }
+
+    _SafeUiUpdate(name, prop, val) {
+        try this.ui.Update(name, prop, val)
     }
 
     _SyncFoldToggle(btn, on) {

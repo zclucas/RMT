@@ -143,7 +143,7 @@
                 favCnt++
 
         favBlock := panel.Add("Border").Background("{DynamicResource EditHoverBg}")
-            .BorderBrush("{DynamicResource OutlineStroke}").BorderThickness("1").CornerRadius("4")
+            .BorderBrush("Transparent").BorderThickness("0").CornerRadius("4")
             .Padding("0,4,2,6").Margin("0,0,0,8")
         favInner := favBlock.Add("StackPanel")
         this._AddCmdSectionHead(favInner, "FavToggle", "FavArrow", "FavCount", Chr(0xE734), GetLang("收藏"), this._favOpen, favCnt)

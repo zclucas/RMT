@@ -343,7 +343,7 @@
         host := toolBar.Add("Grid").Margin("0,0,4,0").ClipToBounds("False")
         btn := host.Add("Button").Name(prefix key "_" idx)
             .Style("{StaticResource RmtFoldToolBtn}")
-            .Width(key == "Record" ? 96 : 26).Height(26).MinHeight(26)
+            .Width(key == "Record" ? 88 : 26).Height(26).MinHeight(26)
             .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(12)
             .ToolTip(tip)
             .Background("{DynamicResource ControlBg}")
