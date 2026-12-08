@@ -178,7 +178,7 @@ class TextOpsGui {
             .Visibility("Collapsed").InjectResources(XamlTabOptionStyle(false))
         for i, component in TextOpsTimestampComponents() {
             pair := formatRow.Add("StackPanel").Name("TimestampPair" i).Orientation("Horizontal")
-            pair.Add("ToggleButton").Name("TimestampField" i).Content(component[2]).Width(TextOpsGui.TimestampButtonWidth).Height("26")
+            pair.Add("ToggleButton").Name("TimestampField" i).Content(component[2]).Width(TextOpsGui.TimestampButtonWidth).MinWidth(TextOpsGui.TimestampButtonWidth).Height("26")
                 .Margin("0,0,2,0").VerticalAlignment("Center").Style("{StaticResource SetTabButton}")
             this._StyleBox(pair.Add("TextBox").Name("TimestampSuffix" i), "25")
                 .Padding("0").TextAlignment("Center").Visibility("Collapsed")

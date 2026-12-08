@@ -30,20 +30,30 @@
         label := XAML_Generator("Grid").Width(CmdEditorForm.LabelWidth()).VerticalAlignment("Center")
         CmdEditorForm.Label(label, "Label").FontSize(CmdEditorForm.FontSize())
         return '<Border ' ns ' Background="{DynamicResource ControlBg}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="1" CornerRadius="{DynamicResource CardRadius}" Margin="2,0,3,10">'
-            . '<StackPanel><Border Background="{DynamicResource TitleBarColor}" Padding="12,10"><TextBlock Text="Fluent 图标选择" Foreground="{DynamicResource TitleBarForeground}" FontWeight="Bold"/></Border><StackPanel Margin="14,12">'
-            . '<StackPanel Orientation="Horizontal" Margin="0,0,0,12"><RadioButton Name="FluentModeSeries" Content="系列选择" GroupName="FluentPickerMode" IsChecked="False" VerticalAlignment="Center" Margin="0,0,20,0"/><RadioButton Name="FluentModeSingle" Content="单项选择" GroupName="FluentPickerMode" IsChecked="True" VerticalAlignment="Center" Margin="0"/></StackPanel>'
-            . '<StackPanel Name="FluentSeriesPanel"><ComboBox Name="FluentSeriesSet" Width="220" HorizontalAlignment="Left" SelectedIndex="2" Margin="0,0,0,10"><ComboBoxItem Content="选择链"/><ComboBoxItem Content="鼠标按键"/><ComboBoxItem Content="鼠标拖拽"/></ComboBox>'
-            . '<WrapPanel Name="FluentGroupPanel">' chain '</WrapPanel><TextBlock Text="点击上方项目切换 30 个候选。鼠标拖拽提供手势、指针和起终点路径图标；系列卡片显示预览。" TextWrapping="Wrap" Foreground="{DynamicResource TextSub}" Margin="0,2,0,4"/>'
-            . '<TextBlock Text="逐项确定后复制当前系列结果；鼠标九项须用不同图标。切换系列、模式或重新打开会清空上一轮选择。" Foreground="{DynamicResource TextSub}" Margin="0,0,0,12"/></StackPanel>'
+            . '<StackPanel><Border Background="{DynamicResource TitleBarColor}" Padding="12,10"><TextBlock Text="' GetLang("Fluent 图标选择") '" Foreground="{DynamicResource TitleBarForeground}" FontWeight="Bold"/></Border><StackPanel Margin="14,12">'
+            . '<StackPanel Orientation="Horizontal" Margin="0,0,0,12"><RadioButton Name="FluentModeSeries" Content="' GetLang("系列选择") '" GroupName="FluentPickerMode" IsChecked="False" VerticalAlignment="Center" Margin="0,0,20,0"/><RadioButton Name="FluentModeSingle" Content="' GetLang("单项选择") '" GroupName="FluentPickerMode" IsChecked="True" VerticalAlignment="Center" Margin="0"/></StackPanel>'
+            . '<StackPanel Name="FluentSeriesPanel"><ComboBox Name="FluentSeriesSet" Width="220" HorizontalAlignment="Left" SelectedIndex="2" Margin="0,0,0,10"><ComboBoxItem Content="' GetLang("选择链") '"/><ComboBoxItem Content="' GetLang("鼠标按键") '"/><ComboBoxItem Content="' GetLang("鼠标拖拽") '"/></ComboBox>'
+            . '<WrapPanel Name="FluentGroupPanel">' chain '</WrapPanel><TextBlock Text="' GetLang("点击上方项目切换 30 个候选。鼠标拖拽提供手势、指针和起终点路径图标；系列卡片显示预览。") '" TextWrapping="Wrap" Foreground="{DynamicResource TextSub}" Margin="0,2,0,4"/>'
+            . '<TextBlock Text="' GetLang("逐项确定后复制当前系列结果；鼠标九项须用不同图标。切换系列、模式或重新打开会清空上一轮选择。") '" TextWrapping="Wrap" Foreground="{DynamicResource TextSub}" Margin="0,0,0,12"/></StackPanel>'
             . '<StackPanel Orientation="Horizontal" Margin="0,0,0,10">' label.ToString()
-            . '<TextBox Name="FluentTarget" Text="' EscapeXamlXml(this._fluentTarget) '" IsReadOnly="True" Width="150" Style="{StaticResource RmtSingleLineTextBox}"/>'
-            . '<TextBlock Text="30 个候选 · Fluent / 组合" VerticalAlignment="Center" Margin="16,0,0,0" Foreground="{DynamicResource TextSub}"/></StackPanel>'
+            . '<TextBox Name="FluentTarget" Text="' EscapeXamlXml(GetLang(this._fluentTarget)) '" IsReadOnly="True" Width="150" Style="{StaticResource RmtSingleLineTextBox}"/>'
+            . '<TextBlock Text="' GetLang("30 个候选 · Fluent / 组合") '" VerticalAlignment="Center" Margin="16,0,0,0" Foreground="{DynamicResource TextSub}"/></StackPanel>'
             . '<ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"><Grid Name="FluentCandidates">' this._FluentTilesXaml() '</Grid></ScrollViewer>'
-            . '<WrapPanel Name="FluentSeriesActions" Margin="0,12,0,0"><Button Name="FluentConfirm" Content="确定此项" Padding="12,4" Margin="0,0,8,6" IsEnabled="False"/>'
-            . '<Button Name="FluentResetCurrent" Content="恢复当前" Padding="12,4" Margin="0,0,8,6"/><Button Name="FluentResetAll" Content="恢复全部原图" Padding="12,4" Margin="0,0,8,6"/>'
-            . '<Button Name="FluentCopyAll" Content="复制整组结果" Padding="12,4" Margin="0,0,12,6" IsEnabled="False"/><TextBlock Name="FluentProgress" Text="0 / 2 已确定" VerticalAlignment="Center" Margin="0,0,0,6"/></WrapPanel>'
-            . '<TextBox Name="FluentSelection" IsReadOnly="True" Text="尚未选择图标" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Height="142" Style="{StaticResource RmtMultiLineTextBox}" Margin="0,8,0,0"/>'
+            . '<WrapPanel Name="FluentSeriesActions" Margin="0,12,0,0"><Button Name="FluentConfirm" Content="' GetLang("确定此项") '" Padding="12,4" Margin="0,0,8,6" IsEnabled="False"/>'
+            . '<Button Name="FluentResetCurrent" Content="' GetLang("恢复当前") '" Padding="12,4" Margin="0,0,8,6"/><Button Name="FluentResetAll" Content="' GetLang("恢复全部原图") '" Padding="12,4" Margin="0,0,8,6"/>'
+            . '<Button Name="FluentCopyAll" Content="' GetLang("复制整组结果") '" Padding="12,4" Margin="0,0,12,6" IsEnabled="False"/><TextBlock Name="FluentProgress" Text="0 / 2 ' GetLang("已确定") '" VerticalAlignment="Center" Margin="0,0,0,6"/></WrapPanel>'
+            . '<TextBox Name="FluentSelection" IsReadOnly="True" Text="' GetLang("尚未选择图标") '" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Height="142" Style="{StaticResource RmtMultiLineTextBox}" Margin="0,8,0,0"/>'
             . '</StackPanel></StackPanel></Border>'
+    }
+
+    _FluentMeaning(icon) {
+        meaning := icon["meaning"]
+        if (MainSoftData.Lang == "简中" || meaning == "")
+            return meaning
+        translated := GetLang(meaning)
+        if (translated != meaning)
+            return translated
+        return RegExReplace(icon["name"], "i) / (Regular|Filled)$", "")
     }
 
     _FluentTilesXaml() {
@@ -52,7 +62,7 @@
             tiles .= '<Button Name="FluentTile_' i '" Margin="3" Padding="5,8" MinHeight="120" Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextMain}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1" HorizontalContentAlignment="Stretch" Cursor="Hand" ToolTip="' EscapeXamlXml(icon["symbol"] "`n" icon["meaning"]) '">'
                 . '<StackPanel><Viewbox Width="32" Height="32" Margin="0,0,0,8"><Canvas Width="24" Height="24"><Path Data="' EscapeXamlXml(icon["data"]) '" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/></Canvas></Viewbox>'
                 . '<TextBlock Text="' EscapeXamlXml(icon["name"]) '" TextAlignment="Center" TextWrapping="Wrap" FontSize="10" Height="40"/>'
-                . '<TextBlock Text="' EscapeXamlXml(icon["meaning"]) '" TextAlignment="Center" Foreground="{DynamicResource TextSub}" FontSize="10"/></StackPanel></Button>'
+                . '<TextBlock Text="' EscapeXamlXml(this._FluentMeaning(icon)) '" TextAlignment="Center" Foreground="{DynamicResource TextSub}" FontSize="10"/></StackPanel></Button>'
         }
         return '<UniformGrid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Rows="2" Columns="15" MinWidth="1080" Width="{Binding ViewportWidth, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">' tiles '</UniformGrid>'
     }
@@ -131,7 +141,7 @@
                 for group in this._fluentGroups {
                     label := group["label"]
                     if (label != this._fluentTarget && this._fluentDraft.Has(label) && this._fluentDraft[label]["symbol"] == icon["symbol"]) {
-                        this.ui.Update("FluentSelection", "Text", "此图标已用于“" label "”，请为九个鼠标按键选择不同图标。")
+                        this.ui.Update("FluentSelection", "Text", Format(GetLang("此图标已用于“{}”，请为九个鼠标按键选择不同图标。"), GetLang(label)))
                         return
                     }
                 }
@@ -170,17 +180,17 @@
         for group in this._fluentGroups {
             label := group["label"]
             selected := this._fluentDraft.Has(label)
-            text .= (text == "" ? "" : "`n") label " → " (selected ? this._fluentDraft[label]["symbol"] : "未选择")
+            text .= (text == "" ? "" : "`n") GetLang(label) " → " (selected ? this._fluentDraft[label]["symbol"] : GetLang("未选择"))
             if (!includeSources && selected)
-                text .= this._fluentConfirmed.Has(label) ? "（已确定）" : "（预览中）"
+                text .= this._fluentConfirmed.Has(label) ? "（" GetLang("已确定") "）" : "（" GetLang("预览中") "）"
         }
         if (includeSources) {
-            text := this._fluentSets[this._fluentSetIndex]["name"] " Fluent 图标调整`n" text "`n`n官方来源：`n"
+            text := GetLang(this._fluentSets[this._fluentSetIndex]["name"]) " " GetLang("Fluent 图标调整") "`n" text "`n`n" GetLang("官方来源：") "`n"
             for group in this._fluentGroups {
                 icon := this._fluentDraft[group["label"]]
-                text .= group["label"] "：" icon["source"] "`n"
+                text .= GetLang(group["label"]) "：" icon["source"] "`n"
                 if (icon.Has("componentSource"))
-                    text .= "  组合元素：" icon["componentSource"] "`n"
+                    text .= "  " GetLang("组合元素：") icon["componentSource"] "`n"
             }
         }
         return text
@@ -188,35 +198,35 @@
 
     _OnFluentCopyAll(*) {
         if (this._FluentConfirmedCount() != this._fluentGroups.Length) {
-            this.ui.Update("FluentSelection", "Text", "请先为当前系列的每一项选择图标，并点击“确定此项”。`n" this._FluentSeriesText())
+            this.ui.Update("FluentSelection", "Text", GetLang("请先为当前系列的每一项选择图标，并点击“确定此项”。") "`n" this._FluentSeriesText())
             return
         }
         A_Clipboard := this._FluentSeriesText(true)
-        this.ui.Update("FluentSelection", "Text", "整组结果已复制，可粘贴给我统一调整正式映射。`n" A_Clipboard)
+        this.ui.Update("FluentSelection", "Text", GetLang("整组结果已复制，可粘贴给我统一调整正式映射。") "`n" A_Clipboard)
     }
 
     _UpdateFluentState() {
         series := this._fluentMode == "series"
         this._fluentSelected := this._FluentSelectedIndex()
-        batch := [{ControlName: "FluentTarget", PropertyName: "Text", Value: this._fluentTarget},
+        batch := [{ControlName: "FluentTarget", PropertyName: "Text", Value: GetLang(this._fluentTarget)},
             {ControlName: "FluentModeSeries", PropertyName: "IsChecked", Value: series ? "True" : "False"},
             {ControlName: "FluentModeSingle", PropertyName: "IsChecked", Value: series ? "False" : "True"},
             {ControlName: "FluentSeriesPanel", PropertyName: "Visibility", Value: series ? "Visible" : "Collapsed"},
             {ControlName: "FluentSeriesActions", PropertyName: "Visibility", Value: series ? "Visible" : "Collapsed"},
             {ControlName: "FluentConfirm", PropertyName: "IsEnabled", Value: series && this._fluentSelected ? "True" : "False"},
             {ControlName: "FluentCopyAll", PropertyName: "IsEnabled", Value: this._FluentConfirmedCount() == this._fluentGroups.Length ? "True" : "False"},
-            {ControlName: "FluentProgress", PropertyName: "Text", Value: this._FluentConfirmedCount() " / " this._fluentGroups.Length " 已确定"}]
+            {ControlName: "FluentProgress", PropertyName: "Text", Value: this._FluentConfirmedCount() " / " this._fluentGroups.Length " " GetLang("已确定")}]
         for i, group in this._fluentGroups {
             label := group["label"]
             chosen := this._fluentDraft.Has(label)
-            state := this._fluentConfirmed.Has(label) ? "已确定" : (chosen ? "预览中" : "未选择")
+            state := this._fluentConfirmed.Has(label) ? GetLang("已确定") : (chosen ? GetLang("预览中") : GetLang("未选择"))
             batch.Push({ControlName: "FluentStatus_" i, PropertyName: "Text", Value: state})
             batch.Push({ControlName: "FluentGroup_" i, PropertyName: "BorderBrush", Value: i == this._fluentGroupIndex ? "{DynamicResource Accent}" : "{DynamicResource ControlBorder}"})
-            batch.Push({ControlName: "FluentGroup_" i, PropertyName: "ToolTip", Value: chosen ? this._fluentDraft[label]["symbol"] : "当前正式图标"})
+            batch.Push({ControlName: "FluentGroup_" i, PropertyName: "ToolTip", Value: chosen ? this._fluentDraft[label]["symbol"] : GetLang("当前正式图标")})
         }
         loop 30
             batch.Push({ControlName: "FluentTile_" A_Index, PropertyName: "BorderBrush", Value: A_Index == this._fluentSelected ? "{DynamicResource Accent}" : "{DynamicResource ControlBorder}"})
-        text := series ? this._FluentSeriesText() : (this._fluentSelected ? "已复制：" this._fluentTarget " → " this._fluentCandidates[this._fluentSelected]["symbol"] : "点击图标复制官方名称，选定后统一替换对应标签。")
+        text := series ? this._FluentSeriesText() : (this._fluentSelected ? GetLang("已复制：") GetLang(this._fluentTarget) " → " this._fluentCandidates[this._fluentSelected]["symbol"] : GetLang("点击图标复制官方名称，选定后统一替换对应标签。"))
         batch.Push({ControlName: "FluentSelection", PropertyName: "Text", Value: text})
         this.ui.BatchUpdate(batch)
     }
@@ -245,7 +255,7 @@
                     .SetMarkup("Fill", "{DynamicResource TextMain}")
             }
             tiles .= '<Button xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Name="FluentGroup_' i '" Width="116" Margin="0,0,6,6" Padding="8" Foreground="{DynamicResource TextMain}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1" Cursor="Hand"><StackPanel>' preview.ToString()
-                . '<TextBlock Text="' EscapeXamlXml(label) '" FontSize="16" TextAlignment="Center" Margin="0,5,0,3"/><TextBlock Name="FluentStatus_' i '" Text="未选择" FontSize="11" TextAlignment="Center" Foreground="{DynamicResource TextSub}"/></StackPanel></Button>'
+                . '<TextBlock Text="' EscapeXamlXml(GetLang(label)) '" FontSize="16" TextAlignment="Center" Margin="0,5,0,3"/><TextBlock Name="FluentStatus_' i '" Text="' GetLang("未选择") '" FontSize="11" TextAlignment="Center" Foreground="{DynamicResource TextSub}"/></StackPanel></Button>'
         }
         return tiles
     }

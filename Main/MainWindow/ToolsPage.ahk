@@ -29,11 +29,9 @@
                 . '<Grid Grid.Row="1" Margin="14,12,14,4">' body '</Grid></Grid></Border>'
         }
         toolBtn(name, glyph, text, tip := "") {
-            measure := name "IconMeasure"
             tipXaml := tip == "" ? "" : ' ToolTip="' this._XmlEsc(tip) '"'
             return '<Button Name="' name '"' tipXaml ' Width="140" Height="80" MinHeight="80" Padding="10,6" Margin="0,0,12,8" Background="{DynamicResource ControlBg}" Foreground="{DynamicResource TextMain}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1" Cursor="Hand">'
-                ; 用同字号的两行文本测量图标区，卡片固定 140×80。
-                . '<StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"><Grid HorizontalAlignment="Center" Margin="0,0,0,6"><TextBlock Name="' measure '" Text="&#x200B;&#xA;&#x200B;" Visibility="Hidden"/><Viewbox Width="{Binding ActualHeight, ElementName=' measure '}" Height="{Binding ActualHeight, ElementName=' measure '}"><TextBlock Text="' glyph '" FontFamily="' iconFont '"/></Viewbox></Grid><TextBlock Text="' this._XmlEsc(text) '" TextWrapping="Wrap" TextAlignment="Center"/></StackPanel></Button>'
+                . '<StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"><TextBlock Text="' glyph '" FontFamily="' iconFont '" FontSize="32" HorizontalAlignment="Center" Margin="0,0,0,6"/><TextBlock Text="' this._XmlEsc(text) '" TextWrapping="Wrap" TextAlignment="Center"/></StackPanel></Button>'
         }
 
         monitorBody := '<Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>'

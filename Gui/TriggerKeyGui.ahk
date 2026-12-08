@@ -702,9 +702,9 @@ class TriggerKeyGui {
     }
 
     _AddIconKeyContent(btn, display, glyphs, badge := "", iconData := "") {
-        fit := btn.Add("Viewbox").StretchDirection("DownOnly").Stretch("Uniform")
-        row := fit.Add("StackPanel").Orientation("Horizontal")
-        icons := row.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center").Margin("0,0,5,0")
+        btn.ToolTip(display)
+        row := btn.Add("DockPanel").LastChildFill("True")
+        icons := row.Add("StackPanel").DockPanel_Dock("Left").Orientation("Horizontal").VerticalAlignment("Center").Margin("0,0,5,0")
         if (iconData != "") {
             icons.Add("Viewbox").Width(20).Height(20).VerticalAlignment("Center")
                 .Add("Canvas").Width(24).Height(24).Add("Path").Data(iconData)
@@ -723,6 +723,7 @@ class TriggerKeyGui {
                 .SetMarkup("Fill", "{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}")
         }
         row.Add("TextBlock").Text(display).FontSize(CmdEditorForm.FontSize()).VerticalAlignment("Center")
+            .TextWrapping("NoWrap").TextTrimming("CharacterEllipsis")
     }
 
     _BuildKeyGrid() {

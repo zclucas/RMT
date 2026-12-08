@@ -270,17 +270,19 @@ class MainWin {
         leftTop := left.Add("StackPanel").Grid_Row(0)
         ; 全局搜索在配置名上方：输入即列出位置，点一下跳过去。
         this._BuildGlobalSearch(leftTop, main, titleHeight)
-        ; 当前配置名称：单行居中、非粗体；字号=主题字号；超长由 Viewbox 仅缩小不放大（改 FontSize 会被主题下限钳制）
-        curNameBox := leftTop.Add("Viewbox").Margin("0,3,0,2").Stretch("Uniform").StretchDirection("DownOnly").HorizontalAlignment("Stretch")
-        curNameBox.Add("TextBlock").Name("TxtCurSetting").Text(MySoftData.CurSettingName).TextAlignment("Center").HorizontalAlignment("Center").VerticalAlignment("Center").TextWrapping("NoWrap")
-        sidebarButton := leftTop.Add("Button").Name("BtnConfig").Height(32).MinHeight(32).Margin("0,3,0,2").Style("{StaticResource RmtSidebarBtn}")
+        ; 当前配置名称：单行居中、非粗体；字号=主题字号；放不下时省略，悬停看全称。
+        leftTop.Add("TextBlock").Name("TxtCurSetting").Margin("0,3,0,2").Text(MySoftData.CurSettingName)
+            .TextAlignment("Center").HorizontalAlignment("Stretch").VerticalAlignment("Center")
+            .TextWrapping("NoWrap").TextTrimming("CharacterEllipsis")
+        sidebarButton := leftTop.Add("Button").Name("BtnConfig").Height(32).MinHeight(32).Margin("0,3,0,2").Style("{StaticResource RmtSidebarBtn}").ToolTip(GetLang("配置管理"))
         this._AddSidebarButtonContent(sidebarButton, GetLang("配置管理"), 0xE8B7)
         leftTop.Add("Rectangle").Height(1).Margin("2,6,2,6").Fill("{DynamicResource ControlBorder}").Stretch("Fill")
         ; 全局操作标题 + 右侧展开按钮（控制休眠/暂停/终止所有宏的快捷键提示显隐，默认显示）
         globalOps := leftTop.Add("Grid").Margin("4,0,0,4")
         globalOps.Cols("*", "26")
-        opsTitle := globalOps.Add("Viewbox").StretchDirection("DownOnly").HorizontalAlignment("Left").VerticalAlignment("Center")
-        opsTitle.Add("TextBlock").Text(GetLang("全局操作")).FontWeight("Bold").FontSize(11).Opacity("0.7").VerticalAlignment("Center").HorizontalAlignment("Left")
+        globalOps.Add("TextBlock").Text(GetLang("全局操作")).FontWeight("Bold").FontSize(11).Opacity("0.7")
+            .VerticalAlignment("Center").HorizontalAlignment("Stretch")
+            .TextWrapping("NoWrap").TextTrimming("CharacterEllipsis").ToolTip(GetLang("全局操作"))
         globalOps.Add("Button").Grid_Column(1).Name("BtnToggleHotkeyHint").Content(Chr(0xE70D)).Width(24).Height(24).MinHeight(24).Margin("0,0,2,0").HorizontalAlignment("Right").VerticalAlignment("Center").FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(10).Style("{StaticResource RmtIconBtn}")
         ; 唤醒以亮黄色实底呼应太阳图标。
         suspendGrid := leftTop.Add("Grid").Height(32).Margin("2,0,0,0")
@@ -312,10 +314,10 @@ class MainWin {
             .FontSize(10).FontWeight("SemiBold").Foreground("{DynamicResource WarnColor}").Margin("2,0,2,3")
             .HorizontalAlignment("Center").TextAlignment("Center")
         restartGrid := leftBottom.Add("Grid").Height(32).Margin("0,0,0,2")
-        sidebarButton := restartGrid.Add("Button").Name("BtnReload").Height(32).MinHeight(32).Style("{StaticResource RmtSidebarBtn}")
+        sidebarButton := restartGrid.Add("Button").Name("BtnReload").Height(32).MinHeight(32).Style("{StaticResource RmtSidebarBtn}").ToolTip(GetLang("重启"))
         this._AddSidebarButtonContent(sidebarButton, GetLang("重启"), 0xE777)
         restartReadyGrid := restartGrid.Add("Grid").Name("RestartReadyGrid").Visibility("Collapsed")
-        sidebarButton := restartReadyGrid.Add("Button").Name("BtnReloadReady").Height(32).MinHeight(32).Style("{StaticResource RmtRestartReadyBtn}")
+        sidebarButton := restartReadyGrid.Add("Button").Name("BtnReloadReady").Height(32).MinHeight(32).Style("{StaticResource RmtRestartReadyBtn}").ToolTip(GetLang("重启"))
         this._AddSidebarButtonContent(sidebarButton, GetLang("重启"), 0xE777)
         ; 开发入口、文档和应用按钮同样在底部。
         sidebarButton := leftBottom.Add("Button").Name("BtnHelp").Height(32).MinHeight(32).Margin("0,0,0,4").Style("{StaticResource RmtSidebarBtn}").ToolTip(GetLang("打开 RMT 使用文档"))
@@ -363,7 +365,7 @@ class MainWin {
                 case "Reward": tabTitle := GetLang("支持我们")
                 default: tabTitle := GetLang(tableItem.Name)
             }
-            tabItem := tab.Add("TabItem").Header(tabTitle)
+            tabItem := tab.Add("TabItem").Header(tabTitle).ToolTip(tabTitle)
             this._AddTabIconTemplate(tabItem, "TabItem.Header", this._MainTabGlyph(tableItem.Symbol))
             ; 首个/末个页签打 Tag，模板按 Tag 适配圆角（首个左圆角、末个右圆角），末个同时隐藏分割线
             if (pos == 1)
@@ -536,19 +538,20 @@ class MainWin {
             . '</Style>'
         foldRowStyles := this._BuildFoldRowStyles()
         ; 主窗口页签样式（隐式 Style，只作用于本窗口）：
-        ; - 宽 94、高 34，字号 14；超长标题仍由 Viewbox 只缩不放，页签间用垂直线分割
+        ; - 高 34、字号 14，宽度随标题；放不下整行时才省略，页签间用垂直线分割
         ; - 每行底部横线由引擎按实际行宽补上，最后一行用页签条外框收口
         ; - 选中态：整块主题强调色低透明度背景（TabSelBg，各主题自动适配）+ 右上角 Accent 小圆点
         ; - 悬停：EditHoverBg，与按钮一致（TabItem 无 IsPressed，按下态无法用 Storyboard+DynamicResource，故仅做 hover）
         ; - 页签本身不切圆角，外框圆角由页签条承担；换行后首尾圆角会落在行中间
         tabItemStyle := '<Style TargetType="TabItem">'
-            . '<Setter Property="Width" Value="94"/>'
+            . '<Setter Property="Width" Value="Auto"/>'
             . '<Setter Property="MinHeight" Value="34"/>'
+            . '<Setter Property="HorizontalAlignment" Value="Left"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TabItem">'
             . '<Grid ClipToBounds="True">'
             . '<Border x:Name="Bd" Background="Transparent" BorderThickness="0" BorderBrush="Transparent" Padding="6,4" Cursor="Hand" CornerRadius="0">'
             . '<Grid>'
-            . '<Viewbox StretchDirection="DownOnly" HorizontalAlignment="Center" VerticalAlignment="Center"><ContentPresenter ContentSource="Header" TextElement.Foreground="{DynamicResource TextMain}" TextElement.FontSize="14" TextElement.FontWeight="SemiBold"/></Viewbox>'
+            . '<ContentPresenter ContentSource="Header" HorizontalAlignment="Stretch" VerticalAlignment="Center" TextElement.Foreground="{DynamicResource TextMain}" TextElement.FontSize="14" TextElement.FontWeight="SemiBold"/>'
             . '<Ellipse x:Name="SelDot" Width="6" Height="6" Fill="{DynamicResource Accent}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-3,-1,-3" Visibility="Collapsed" IsHitTestVisible="False"/>'
             . '</Grid>'
             . '</Border>'
@@ -970,13 +973,16 @@ class MainWin {
     }
 
     ; 保留 Header/Content 的原始文字，图标只负责显示，不影响页签读取和事件。
+    ; 短标题整组居中；超长时图标靠左，文字在右端省略。
     _AddTabIconTemplate(control, property, glyph) {
-        fit := control.Add(property "Template").Add("DataTemplate").Add("Viewbox")
-            .StretchDirection("DownOnly").HorizontalAlignment("Center").VerticalAlignment("Center")
-        label := fit.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center")
-        label.Add("TextBlock").Text(Chr(glyph)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets")
+        label := control.Add(property "Template").Add("DataTemplate").Add("DockPanel")
+            .LastChildFill("True").HorizontalAlignment("Center")
+        label.Add("TextBlock").DockPanel_Dock("Left").Text(Chr(glyph))
+            .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets")
             .FontSize(14).FontWeight("Normal").Margin("0,0,5,0").VerticalAlignment("Center")
-        label.Add("TextBlock").SetMarkup("Text", "{Binding}").VerticalAlignment("Center")
+        label.Add("TextBlock").SetMarkup("Text", "{Binding}")
+            .FontSize(14).FontWeight("SemiBold").VerticalAlignment("Center")
+            .TextWrapping("NoWrap").TextTrimming("CharacterEllipsis")
     }
 
     _BuildGlobalStateBadge(parent) {
@@ -1026,15 +1032,19 @@ class MainWin {
     }
 
     _AddSidebarButtonContent(button, label, glyph) {
-        fit := button.Add("Viewbox").StretchDirection("DownOnly")
-        content := fit.Add("StackPanel").Orientation("Horizontal")
-        content.Add("TextBlock").Text(Chr(glyph)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets")
+        ; 短标签整组居中；长标签在按钮宽度内省略，图标不再跟着缩小。
+        row := button.Add("DockPanel").LastChildFill("True")
+        row.Add("TextBlock").DockPanel_Dock("Left").Text(Chr(glyph))
+            .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets")
             .FontSize(14).Margin("0,0,7,0").VerticalAlignment("Center")
-        content.Add("TextBlock").Text(label).VerticalAlignment("Center")
+        row.Add("TextBlock").Text(label).VerticalAlignment("Center")
+            .TextWrapping("NoWrap").TextTrimming("CharacterEllipsis")
     }
 
     LoadLeftBarValues() {
-        this.ui.Update("TxtCurSetting", "Text", MySoftData.CurSettingName == "RMT默认配置" ? GetLang("RMT默认配置") : MySoftData.CurSettingName)
+        curName := MySoftData.CurSettingName == "RMT默认配置" ? GetLang("RMT默认配置") : MySoftData.CurSettingName
+        this.ui.Update("TxtCurSetting", "Text", curName)
+        this.ui.Update("TxtCurSetting", "ToolTip", curName)
         ; 休眠/暂停按钮按状态切换恢复入口；BindUtil 通过 UIControls.*Toggle.Value 写入状态。
         UIControls.SuspendToggle := StateBtnAdapter("BtnSuspend", "SuspendActiveGrid", this.ui)
         UIControls.PauseToggle := StateBtnAdapter("BtnPause", "PauseActiveGrid", this.ui)
