@@ -77,10 +77,6 @@ class SettingMgrGui {
         replaceW := 168
 
         ; 组内操作行：与「配置选项 + 下拉」同宽，左右按钮分别贴齐两端
-        optLabelW := CmdEditorForm.LabelWidth()
-        comboW := 200
-        comboMargin := 8
-        operRowW := optLabelW + comboMargin + comboW
         operBtnW := 100
 
         ; 共享仓库和旧版配置升级并排显示
@@ -128,18 +124,14 @@ class SettingMgrGui {
             .Background("Transparent")
         operInner := operGroup.Add("StackPanel").Margin("12, 8, 12, 10")
 
-        rowOpt := operInner.Add("StackPanel").Orientation("Horizontal").Margin("0,2,0,0")
-            .HorizontalAlignment("Center").Width(operRowW)
-        CmdEditorForm.Label(rowOpt, "配置选项")
-            .Foreground("{DynamicResource TextMain}").FontSize(13)
-            .VerticalAlignment("Center").Width(optLabelW)
-        rowOpt.Add("ComboBox").Name("OperSettingCon").Width(comboW).Height(26).MinHeight(26)
-            .Margin(comboMargin ",0,0,0")
+        rowOpt := CmdEditorForm.Row(operInner, "配置选项").Margin("0,2,0,0")
+            .HorizontalAlignment("Stretch")
+        rowOpt.Add("ComboBox").Name("OperSettingCon").Grid_Column(1).MinWidth(156).Height(26).MinHeight(26)
 
         this._AddPairBtnRow(operInner, "BtnLoad", GetLang("加载配置"), "BtnPack", GetLang("导出配置"),
-            operRowW, operBtnW, "0,12,0,0")
+            operBtnW, "0,12,0,0")
         this._AddPairBtnRow(operInner, "BtnCourse", GetLang("使用说明"), "BtnDel", GetLang("删除配置"),
-            operRowW, operBtnW, "0,10,0,0")
+            operBtnW, "0,10,0,0")
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", "")
@@ -204,8 +196,8 @@ class SettingMgrGui {
     }
 
     ; 左右两端贴齐：左按钮对齐行起点，右按钮对齐行终点（与配置选项行同宽）
-    _AddPairBtnRow(parent, leftName, leftText, rightName, rightText, rowW, btnW, margin) {
-        row := parent.Add("Grid").Margin(margin).HorizontalAlignment("Center").Width(rowW)
+    _AddPairBtnRow(parent, leftName, leftText, rightName, rightText, btnW, margin) {
+        row := parent.Add("Grid").Margin(margin).HorizontalAlignment("Stretch")
         row.Cols("*", "*")
         this._AddBtn(row, leftName, leftText, btnW)
             .Grid_Column(0).HorizontalAlignment("Left")

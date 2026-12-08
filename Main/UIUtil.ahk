@@ -1641,10 +1641,14 @@ class RmtFormLabel extends XAMLElement {
             [0xF7DB, "模型|模型商|模型列表|任务|识别库|OCR模型"], ; LearningTools
             [0xE8B5, "来源|内容来源|文本来源|检测来源|提取来源|数据源"], ; Import
             [0xE8D2, "字体|软件字体|字体大小|文字大小|字号"], ; Font
-            [0xEF90, "开始时|结束时|终止时|交互时|播放时|显示后|暂停时|取消时|找到后|超时后|超时处理|步进|步入|步出|运行到光标|跳过指令"], ; Flow
+            [0xEF90, "开始时|结束时|终止时|交互时|播放时|显示后|暂停时|取消时|找到后|超时后|超时处理"], ; Flow
             [0xE7E7, "提示|通知"], ; ActionCenterNotification
             [0xEC34, "时间格式|格式|拼接符号|拼接分隔符"], ; FormatText
             [0xE77B, "作者|桌宠"], ; Contact
+            [0xE893, "步进|跳过指令"], ; Next
+            [0xE74B, "步入"], ; Down
+            [0xE74A, "步出"], ; Up
+            [0xE8B0, "运行到光标"], ; Click
             [0xE769, "暂停|暂停宏"], ; Pause
             [0xE71A, "终止|终止宏"], ; Stop
             [0xE7C8, "录制|指令录制"], ; Record
