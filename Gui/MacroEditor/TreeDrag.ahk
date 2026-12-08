@@ -299,6 +299,7 @@
             cleanItemText == GetLang("真")
             || cleanItemText == GetLang("假")
             || cleanItemText == GetLang("循环体")
+            || cleanItemText == GetLang("区块体")
             || isCondi
         )
     }

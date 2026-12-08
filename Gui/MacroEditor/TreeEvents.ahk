@@ -701,7 +701,7 @@
             return
 
         this.CurItemID := item
-        if (itemText == GetLang("真") || itemText == GetLang("假") || itemText == GetLang("循环体")) {
+        if (itemText == GetLang("真") || itemText == GetLang("假") || itemText == GetLang("循环体") || itemText == GetLang("区块体")) {
             if (this.SubMacroEditGui == "")
                 this.SubMacroEditGui := MacroEditGui()
 
