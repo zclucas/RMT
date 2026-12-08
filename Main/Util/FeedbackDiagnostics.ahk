@@ -56,7 +56,7 @@ class FeedbackDiagnostics {
         "CmbLogErrorMode", "错误提示",
         "CmdTipAutoClearCon", "自动清理时间",
         "WheelFixedPosCon", "固定位置",
-        "WheelShowTooltipCon", "显示扇区名称提示",
+        "WheelShowTooltipCon", "显示扇区名称",
         "WheelSelectModeCon", "选择模式",
         "WheelScaleCon", "轮盘大小",
         "CountDownStyleCon", "样式",

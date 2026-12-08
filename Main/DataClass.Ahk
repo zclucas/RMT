@@ -288,7 +288,7 @@ class MainConfig {
         ; ========== 菜单轮盘 ==========
         this.FixedMenuWheel := false    ; 是否固定菜单轮盘位置
         this.MenuWheelSelectMode := 2   ; 轮盘选择模式 (1=点击选择, 2=划线选择)
-        this.MenuWheelShowTooltip := false  ; 是否显示扇区名称提示
+        this.MenuWheelShowTooltip := false  ; 是否显示扇区名称
         this.MenuWheelScale := 100      ; 轮盘大小 (百分比, 50~200)
         this.CurMenuWheelIndex := -1    ; 当前显示的菜单轮盘索引
 

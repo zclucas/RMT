@@ -545,6 +545,7 @@ class MainWin {
         ; - 页签本身不切圆角，外框圆角由页签条承担；换行后首尾圆角会落在行中间
         tabItemStyle := '<Style TargetType="TabItem">'
             . '<Setter Property="Width" Value="Auto"/>'
+            . '<Setter Property="MinWidth" Value="94"/>'
             . '<Setter Property="MinHeight" Value="34"/>'
             . '<Setter Property="HorizontalAlignment" Value="Left"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TabItem">'
@@ -967,7 +968,7 @@ class MainWin {
         static glyphs := Map("Normal", 0xE765, "String", 0xE8D2, "Gesture", 0xE7C9,
             "Menu", 0xEB05, "UI", 0xE8A7, "Voice", 0xE720, "Timing", 0xE917,
             "SubMacro", 0xE768, "Replace", 0xE8AB, "Network", 0xE774,
-            "Tool", 0xE90F, "Setting", 0xE713, "Help", 0xE897,
+            "Tool", 0xE90F, "Setting", 0xE713, "Help", 0xE736,
             "Reward", 0xE8D4, "Thank", 0xE734)
         return glyphs.Get(symbol, 0xE8A5)
     }

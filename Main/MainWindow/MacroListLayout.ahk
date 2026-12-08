@@ -536,7 +536,7 @@
         colorW := 20
         seqW := 22
         remarkW := (8 + this._CtrlH() + 6 + this._foldFieldW) - inner0 - colorW - seqW
-        tkW := 259
+        tkW := 262  ; 来源下拉框 130 + 间距 4 + 触发键 124 + 间距 4
         typeW := 82
         editCol := 154
         loopCol := 86
@@ -576,7 +576,7 @@
         ; 初值供首帧排版；共用布局组件随后按实际列宽与内边距镜像右侧预留。
         toolbarCol := '<ColumnDefinition Width="' centeredToolbarW '"/>'
         return '<ColumnDefinition Width="' L["color"] '"/><ColumnDefinition Width="' L["seq"] '"/><ColumnDefinition Width="' L["remark"] '"/>'
-            . sp . this._ItemMiddleColDef("2*", 140) . this._ItemMiddleColDef(L["type"])
+            . sp . this._ItemMiddleColDef(L["tk"], L["tk"]) . this._ItemMiddleColDef(L["type"])
             . innerGap . this._ItemMiddleColDef("Auto", L["edit"]) . this._ItemMiddleColDef(L["loop"]) . this._ItemMiddleColDef(L["setting"])
             . sp . toolbarCol . '<ColumnDefinition Width="0"/>'
     }
