@@ -17,6 +17,11 @@
             this._macroSearch := Map()
         this._macroSearch[t] := text
         this._ApplyMacroSearch(t)
+        if (this.HasOwnProp("_revealMacro") && IsObject(this._revealMacro) && this._revealMacro.tab == t) {
+            idx := this._revealMacro.index
+            this._revealMacro := ""
+            this.SelectSideTreeItem(t, idx)
+        }
     }
 
     OnMacroSearchClear(t, state, ctrl, event) {

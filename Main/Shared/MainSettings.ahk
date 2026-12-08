@@ -51,6 +51,7 @@ LoadMainSetting() {
     MainSoftData.CoordXFloat := CfgRead(SettingFile, SettingSection, "CoordXFloat", 0)
     MainSoftData.CoordYFloat := CfgRead(SettingFile, SettingSection, "CoordYFloat", 0)
     MainSoftData.SuspendHotkey := CfgRead(SettingFile, SettingSection, "SuspendHotkey", "!p")
+    MainSoftData.GlobalSearchHotkey := CfgRead(SettingFile, SettingSection, "GlobalSearchHotkey", "^f")
     MainSoftData.PauseHotkey := CfgRead(SettingFile, SettingSection, "PauseHotkey", "!i")
     MainSoftData.KillMacroHotkey := CfgRead(SettingFile, SettingSection, "KillMacroHotkey", "!k")
     ; 输入弹窗「按住说话」（设置→快捷键→工具→语音输入）。默认不绑定。
