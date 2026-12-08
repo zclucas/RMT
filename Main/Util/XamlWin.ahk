@@ -655,10 +655,11 @@ XamlTabOptionStyle(showDot := true, centerContent := false) {
     contentMargin := showDot ? (centerContent ? "10,0" : "5,0,15,0") : "5,0"
     return '<Style x:Key="SetTabButton" TargetType="ToggleButton">'
         . '<Setter Property="Foreground" Value="{DynamicResource TextMain}"/><Setter Property="Cursor" Value="Hand"/>'
-        . '<Setter Property="Width" Value="85"/><Setter Property="Height" Value="32"/><Setter Property="Margin" Value="0,4,8,4"/>'
+        . '<Setter Property="MinWidth" Value="54"/><Setter Property="Height" Value="32"/><Setter Property="Margin" Value="0,4,8,4"/>'
         . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleButton">'
         . '<Border x:Name="Bd" CornerRadius="{DynamicResource CardRadius}" Background="Transparent" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1"><Grid>'
-        . '<Viewbox Margin="' contentMargin '" StretchDirection="DownOnly" HorizontalAlignment="Center" VerticalAlignment="Center"><ContentPresenter TextElement.Foreground="{TemplateBinding Foreground}"/></Viewbox>'
+        . '<ContentPresenter Margin="' contentMargin '" HorizontalAlignment="Stretch" VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}">'
+        . '<ContentPresenter.ContentTemplate><DataTemplate><TextBlock Text="{Binding}" TextAlignment="Center" HorizontalAlignment="Stretch" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/></DataTemplate></ContentPresenter.ContentTemplate></ContentPresenter>'
         . '<Ellipse x:Name="Dot" Visibility="Collapsed" Width="7" Height="7" Fill="{DynamicResource TextMain}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,5,6,0"/>'
         . '</Grid></Border><ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True">'
         . '<Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/>'

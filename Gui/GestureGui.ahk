@@ -126,14 +126,13 @@ class GestureGui {
         modifiers := current ? current.Modifiers : 0
         if (modifiers == 128)
             modifiers := 0x0A ; 旧 Ctrl+Alt 配置在编辑时提供左侧按键作为初始选项。
-        ; 整排一起缩放，避免较长的键名被单独缩小。
-        row := panel.Add("Viewbox").StretchDirection("DownOnly").HorizontalAlignment("Center")
-            .Add("UniformGrid").SetProp("Rows", 1)
+        ; 窄窗口由格子均分，放不下的键名省略，悬停看全称。
+        row := panel.Add("UniformGrid").SetProp("Rows", 1).HorizontalAlignment("Stretch")
             .InjectResources(XamlTabOptionStyle(true, true))
         for index, key in GestureModifierKeys() {
             row.Add("ToggleButton").Name("TouchModifier" index).Content(key[1])
                 .Width("Auto").MinWidth(54).FontWeight("Normal")
-                .Margin("2.5,4")
+                .Margin("2.5,4").ToolTip(key[1])
                 .Style("{StaticResource SetTabButton}").IsChecked(modifiers & (1 << (index - 1)) ? "True" : "False")
         }
         hintParts := StrSplit(GetLang("仅在按住 {1} 时触发"), "{1}", , 2)
