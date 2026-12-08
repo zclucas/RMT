@@ -53,10 +53,10 @@
             . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource ActionPressBg}"/></Trigger>'
             . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
         modeTab := '<Style x:Key="RmtEditModeTab" TargetType="Button"><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>'
-            . '<Setter Property="Height" Value="36"/><Setter Property="MinHeight" Value="36"/><Setter Property="MaxHeight" Value="36"/>'
+            . '<Setter Property="MinHeight" Value="0"/>'
             . '<Setter Property="Padding" Value="12,0"/><Setter Property="Cursor" Value="Hand"/>'
             . '<Setter Property="Background" Value="Transparent"/>'
-            . '<Setter Property="BorderThickness" Value="1"/>'
+            . '<Setter Property="BorderThickness" Value="0"/>'
             . '<Setter Property="Foreground" Value="{DynamicResource TextMain}"/>'
             . '<Setter Property="HorizontalContentAlignment" Value="Center"/>'
             . '<Setter Property="VerticalContentAlignment" Value="Center"/>'
@@ -125,7 +125,7 @@
             . '</Grid></ControlTemplate></Setter.Value></Setter></Style>'
         svImplicit := StrReplace(svStyle, 'x:Key="RmtThemedScrollViewer" ', '')
         cmdRow := '<Style x:Key="RmtCmdRowBtn" TargetType="Button"><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>'
-            . '<Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="1"/>'
+            . '<Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/>'
             . '<Setter Property="HorizontalContentAlignment" Value="Left"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
             . '<Border x:Name="Bd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="3" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">'
@@ -135,14 +135,14 @@
             . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource BtnPressBg}"/></Trigger>'
             . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
         catHead := '<Style x:Key="RmtCatHeadBtn" TargetType="Button"><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>'
-            . '<Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="1"/>'
+            . '<Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/>'
             . '<Setter Property="HorizontalContentAlignment" Value="Stretch"/>'
             . '<Setter Property="Padding" Value="6,0,4,0"/>'
             . '<Setter Property="ClipToBounds" Value="False"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
             . '<Grid Background="Transparent" ClipToBounds="False">'
             . '<Border Background="{TemplateBinding Background}" CornerRadius="3" Opacity="0.13" IsHitTestVisible="False"/>'
-            . '<Border x:Name="Hover" BorderThickness="1" CornerRadius="3" IsHitTestVisible="False" BorderBrush="{TemplateBinding BorderBrush}"/>'
+            . '<Border x:Name="Hover" BorderThickness="0" CornerRadius="3" IsHitTestVisible="False" BorderBrush="{TemplateBinding BorderBrush}"/>'
             . '<ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Stretch" VerticalAlignment="Center" ClipToBounds="False"/>'
             . '</Grid><ControlTemplate.Triggers>'
             . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hover" Property="BorderBrush" Value="{DynamicResource OutlineStroke}"/></Trigger>'
@@ -187,12 +187,12 @@
     _AddEditModeSeg(bar) {
         seg := bar.Add("Border").Height(36).MinHeight(36).Margin("0,0,8,0").VerticalAlignment("Center")
             .Background("Transparent")
-            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1.5").CornerRadius("3")
-            .SnapsToDevicePixels("True")
+            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").CornerRadius("3")
+            .SnapsToDevicePixels("True").UseLayoutRounding("True")
         inner := seg.Add("Grid")
         inner.Cols("Auto", "Auto", "Auto")
         this._AddEditModeBtn(inner, "BtnModeTree", GetLang("逻辑树"), 92, "sel-first").Grid_Column(0)
-        inner.Add("Rectangle").Grid_Column(1).Width("1.5").Fill("{DynamicResource ControlBorder}")
+        inner.Add("Rectangle").Grid_Column(1).Width("1").Fill("{DynamicResource ControlBorder}")
             .VerticalAlignment("Stretch").Margin("0,7,0,7").IsHitTestVisible("False").SnapsToDevicePixels("True")
         this._AddEditModeBtn(inner, "BtnModeText", GetLang("文本"), 68, "last").Grid_Column(2)
         return seg
@@ -200,7 +200,7 @@
 
     _AddEditModeBtn(parent, name, text, w, tag) {
         return parent.Add("Button").Name(name).Style("{StaticResource RmtEditModeTab}")
-            .Content(text).Width(w).MinWidth(w).MaxWidth(w).Height(36).MinHeight(36).MaxHeight(36).Tag(tag)
+            .Content(text).Width(w).MinWidth(w).MaxWidth(w).Height("Auto").MinHeight(0).Tag(tag)
             .Foreground("{DynamicResource TextMain}")
     }
 
