@@ -89,7 +89,12 @@
         }
     }
 
-    _SettingRowIcon(name, iconFont, fallback := "") {
+    _SettingRowIcon(name, iconFont, fallback := "", label := "") {
+        if (RegExMatch(name, "^(Val_|Translate|EditTranslate)")) {
+            parent := XAML_Generator("Grid")
+            RmtFormLabel._AddGlyph(parent, RmtFormLabel.GlyphFor(label), 18)
+            return parent.ToString()
+        }
         if (name == "BackgroundWinCon") {
             parent := XAML_Generator("Grid")
             RmtFormLabel._AddGlyph(parent, RmtFormLabel.GlyphFor("目标窗口"), 18)
@@ -310,16 +315,13 @@
             if (tip != "" && help == "")
                 help := tip
             helpBtn := dot(help, label, helpName)
-            icon := this._SettingRowIcon(name, iconFont, icon)
+            icon := this._SettingRowIcon(name, iconFont, icon, label)
             ; 图标容器按字号给尺寸：14 号图标字形宽度略大于 16，写死 16×16 会把左边缘裁掉
             ; （缩放后更明显）。这里给 20×20 并允许字形完整绘制。
             labelXaml := '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
                 . '<Grid Width="20" Height="20" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False">' icon '</Grid>'
                 . '<TextBlock Grid.Column="1"' (lblName == "" ? "" : ' Name="' lblName '"') ' Text="' this._XmlEsc(label) '" Margin="0,0,8,0" TextWrapping="Wrap" VerticalAlignment="Center" FontWeight="Normal" Foreground="{DynamicResource TextMain}" FontSize="13"/></Grid>'
-            translateForm := RegExMatch(name, "^(Translate|EditTranslate|Val_)")
-            if (translateForm)
-                labelXaml := CmdEditorForm.LabelXaml(label)
-            labelWidth := translateForm ? CmdEditorForm.LabelWidth() : rowLabelWidth + 26
+            labelWidth := rowLabelWidth + 26
             badge := name == "CmbFont" ? restartBadge("CmbFont") : ""
             ; 搜索同时匹配标签、行内提示与问号里的完整说明，输入说明中的词也能找到该行。
             this._setSearchRows.Push({row: rowName, card: "", page: this._setSearchPage, label: label
