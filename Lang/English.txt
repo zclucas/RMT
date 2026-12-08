@@ -1,4 +1,4 @@
-﻿- 以管理员身份运行本软件，否则该指令无效。=- Run as Admin, otherwise invalid.
+- 以管理员身份运行本软件，否则该指令无效。=- Run as Admin, otherwise invalid.
 - 低版本配置到高版本时，进行兼容适配升级=- Compatibility upgrade for versions.
 - 必须 以管理员身份运行本软件，否则该指令无效。=- Must run as Admin.
 - 针对覆盖配置文件后，搜索图片的配置路径矫正=- Correct image-search paths after replacing a configuration file.
@@ -3921,7 +3921,6 @@ Space：按住输入=Space: Hold to dictate
 请选择同级指令进行打包=Please select sibling commands to pack
 区块注释编辑器=Block Comment Editor
 区块颜色=Block Color
-请输入有效的十六进制颜色，例如 #3B82F6=Please enter a valid hex color, e.g. #3B82F6
 区块标题=Block Title
 区块说明=Description
 打包为区块注释=Pack into Block Comment

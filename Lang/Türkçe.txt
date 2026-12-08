@@ -1,4 +1,4 @@
-﻿- 以管理员身份运行本软件，否则该指令无效。=- Bu yazılımı yönetici olarak çalıştırın, aksi halde bu komut geçersizdir.
+- 以管理员身份运行本软件，否则该指令无效。=- Bu yazılımı yönetici olarak çalıştırın, aksi halde bu komut geçersizdir.
 - 低版本配置到高版本时，进行兼容适配升级=- Düşük sürüm yapılandırmaları yüksek sürüme aktarılırken uyumluluk güncellemesi yapılır
 - 必须 以管理员身份运行本软件，否则该指令无效。=- Bu yazılımı mutlaka yönetici olarak çalıştırın, aksi halde bu komut geçersizdir.
 - 针对覆盖配置文件后，搜索图片的配置路径矫正=- Yapılandırma dosyası değiştirildikten sonra görsel arama yollarının düzeltilmesi
@@ -3921,7 +3921,6 @@ Space：按住输入=Space: Dikte etmek için basılı tutun
 请选择同级指令进行打包=Lütfen paketlemek için aynı düzeydeki komutları seçin
 区块注释编辑器=Blok Açıklama Düzenleyici
 区块颜色=Blok Rengi
-请输入有效的十六进制颜色，例如 #3B82F6=Lütfen geçerli bir hex renk girin, örn. #3B82F6
 区块标题=Blok Başlığı
 区块说明=Açıklama
 打包为区块注释=Blok Açıklamaya Paketle
