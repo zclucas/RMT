@@ -349,6 +349,8 @@
         this._AddCmdMenuItems(miInsertFav, "MenuInsertFav_")
         treeCtx.Add("Separator")
         treeCtx.Add("MenuItem").Name("MenuSkipCmd").Header(GetLang("跳过指令"))
+        treeCtx.Add("MenuItem").Name("MenuPackBlockCommentCmd").Header(GetLang("打包为区块注释"))
+        treeCtx.Add("MenuItem").Name("MenuUnpackBlockCommentCmd").Header(GetLang("拆包区块注释"))
         treeCtx.Add("MenuItem").Name("MenuDebugCmd").Header(GetLang("调试起点"))
         ; F3：仅在宿主已接线断点持久化时才显示（子集子编辑器默认隐藏，避免误设后静默丢失）
         treeCtx.Add("MenuItem").Name("MenuBpCmd").Header(GetLang("断点")).Visibility(this._bpAllowed ? "Visible" : "Collapsed")

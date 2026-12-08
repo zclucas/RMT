@@ -805,12 +805,12 @@ class MacroTreeAdapter {
         return t
     }
 
-    ; 真 / 假 / 循环体 / 条件*：分支容器（自身不接上级连线）
+    ; 真 / 假 / 循环体 / 区块体 / 条件*：分支容器（自身不接上级连线）
     _IsBranchContainer(node) {
         if (!IsObject(node))
             return false
         t := this._CleanNodeText(node)
-        if (t == GetLang("真") || t == GetLang("假") || t == GetLang("循环体"))
+        if (t == GetLang("真") || t == GetLang("假") || t == GetLang("循环体") || t == GetLang("区块体"))
             return true
         cond := GetLang("条件")
         return (cond != "" && SubStr(t, 1, StrLen(cond)) == cond)
@@ -908,7 +908,7 @@ class MacroTreeAdapter {
             . '</Grid>'
     }
 
-    _BuildCardPrefixXml(node, depth, colMode := false) {
+    _BuildCardPrefixXml(node, depth, colMode := false, skipLeft := 0) {
         hasChild := node.children.Length > 0
         isBranch := this._IsBranchContainer(node)
         glyph := hasChild ? (node.expanded ? Chr(0xE70D) : Chr(0xE76C)) : ""
@@ -918,7 +918,10 @@ class MacroTreeAdapter {
             if (depth == 0)
                 return hasChild ? this._BuildArrowBtnXml(node, glyph, false, this._SlotW()) : this._PadSlotXml(this._SlotW())
             line := "{DynamicResource ControlBorder}"
+            skipCols := skipLeft > 0 ? Integer(skipLeft // 16) : 0
             loop (depth - 1) {
+                if (A_Index <= skipCols)
+                    continue
                 prefix .= '<Grid Width="16" VerticalAlignment="Stretch">'
                     . '<Rectangle Width="1" Margin="8,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Stretch" Fill="' line '" SnapsToDevicePixels="True"/>'
                     . '</Grid>'
@@ -929,7 +932,7 @@ class MacroTreeAdapter {
         if (depth == 0) {
             prefix := hasChild ? this._BuildArrowBtnXml(node, glyph, false, this._SlotW()) : this._PadSlotXml(this._SlotW())
         } else if (isBranch) {
-            pad := this._WidthBeforeIcon(node.parent)
+            pad := Max(0, this._WidthBeforeIcon(node.parent) - skipLeft)
             if (pad > 0)
                 prefix .= this._PadSlotXml(pad)
             prefix .= hasChild ? this._BuildArrowBtnXml(node, glyph, false) : this._PadSlotXml(20)
@@ -937,9 +940,19 @@ class MacroTreeAdapter {
             branchAnc := this._FindBranchAncestor(node)
             if (IsObject(branchAnc)) {
                 pad := this._WidthBeforeIcon(branchAnc)
+                gap := this._Depth(node) - this._Depth(branchAnc) - 1
+                if (skipLeft > 0) {
+                    if (pad >= skipLeft) {
+                        pad -= skipLeft
+                    } else {
+                        rem := skipLeft - pad
+                        pad := 0
+                        skipGaps := Min(gap, Integer(rem // 20))
+                        gap -= skipGaps
+                    }
+                }
                 if (pad > 0)
                     prefix .= this._PadSlotXml(pad)
-                gap := this._Depth(node) - this._Depth(branchAnc) - 1
                 line := "{DynamicResource ControlBorder}"
                 loop gap {
                     prefix .= '<Grid Width="20" VerticalAlignment="Stretch">'
@@ -948,7 +961,7 @@ class MacroTreeAdapter {
                 }
                 prefix .= this._BuildIconColGuideXml(node, !this._IsLastChild(node), hasChild, glyph)
             } else {
-                pad := this._WidthBeforeIcon(node.parent)
+                pad := Max(0, this._WidthBeforeIcon(node.parent) - skipLeft)
                 if (pad > 0)
                     prefix .= this._PadSlotXml(pad)
                 if (hasChild)
@@ -961,15 +974,33 @@ class MacroTreeAdapter {
     }
 
     _BuildCardInnerXml(node, depth, flatIdx := 0, colMode := false) {
-        prefix := this._BuildCardPrefixXml(node, depth, colMode)
+        blk := this._BlockCommentMeta(node)
+        blkMarginLeft := 0
+        if (IsObject(blk)) {
+            if (colMode) {
+                blkRelDepth := depth - (this._Depth(node) - this._Depth(blk.blkNode))
+                if (blkRelDepth > 0)
+                    blkMarginLeft := blkRelDepth * 16
+            } else if (IsObject(blk.blkNode.parent)) {
+                blkMarginLeft := this._WidthBeforeIcon(blk.blkNode.parent)
+            }
+        }
+        prefix := this._BuildCardPrefixXml(node, depth, colMode, blkMarginLeft)
         cardBg := this._CardBgXml(node, flatIdx)
         skipOp := this._NodeIsSkip(node) ? "0.42" : "1"
         dbgVis := CmdIsDebug(node.text) ? "Visible" : "Collapsed"
         curVis := (node.HasProp("debugCur") && node.debugCur) ? "Visible" : "Collapsed"
         brkVis := (node.HasProp("debugBp") && node.debugBp) ? "Visible" : "Collapsed"
-        dispText := this._EscapeXml(this._DisplayText(node.text))
+        dispText := this._EscapeXml(this._DisplayText(node.text, node))
         dispText := StrReplace(StrReplace(dispText, "`r", "&#13;"), "`n", "&#10;")
-        xml := '<Border Name="CardBd_' node.id '" Tag="' node.id '" CornerRadius="0" BorderThickness="0" Background="' cardBg '" Margin="0" Padding="' this._CardPad() '" HorizontalAlignment="Stretch">'
+        bdAttr := 'CornerRadius="0" BorderThickness="0" Background="' cardBg '"'
+        bdMargin := "0"
+        if (IsObject(blk)) {
+            bdAttr := 'CornerRadius="' blk.radius '" BorderThickness="' blk.thickness '" BorderBrush="' blk.border '" Background="' blk.bg '"'
+            if (blkMarginLeft > 0)
+                bdMargin := blkMarginLeft ',0,0,0'
+        }
+        xml := '<Border Name="CardBd_' node.id '" Tag="' node.id '" ' bdAttr ' Margin="' bdMargin '" Padding="' this._CardPad() '" HorizontalAlignment="Stretch">'
             . '<StackPanel Name="CardInner_' node.id '" Orientation="Horizontal" VerticalAlignment="Stretch" MinHeight="28" Opacity="' skipOp '">'
             . prefix
         if (node.icon != "")
@@ -1002,12 +1033,29 @@ class MacroTreeAdapter {
             . '</ListBoxItem>'
     }
 
-    ; 注释正文以配置 Content 为准；只替换视图文字，保留节点原始指令供执行、复制和保存。
-    _DisplayText(text) {
+    ; 注释正文以配置 Content 为准；区块注释显示标题与折叠指令数；只替换视图文字，保留节点原始指令。
+    _DisplayText(text, node := "") {
         displayText := CmdStripDebug(text)
         head := StrSplit(displayText, "_", , 2)[1]
         serial := GetCmdStr(CmdStripCurPos(head))
-        if (GetCmdOnlyText(serial) != GetLang("注释") || !RegExMatch(serial, "\d+$"))
+        cmdOnly := GetCmdOnlyText(serial)
+        if (cmdOnly == GetLang("区块注释") && RegExMatch(serial, "\d+$")) {
+            try {
+                data := GetMacroCMDData(serial)
+                if (IsObject(data)) {
+                    title := (data.HasOwnProp("Title") && data.Title != "") ? data.Title : GetLang("区块注释")
+                    if (IsObject(node) && !node.expanded) {
+                        cnt := node.children.Length == 1 ? node.children[1].children.Length : node.children.Length
+                        return head "_" title " (" cnt " " GetLang("条指令") ")"
+                    }
+                    if (data.HasOwnProp("Description") && data.Description != "")
+                        return head "_" title " — " StrReplace(data.Description, "`n", " ")
+                    return head "_" title
+                }
+            }
+            return displayText
+        }
+        if (cmdOnly != GetLang("注释") || !RegExMatch(serial, "\d+$"))
             return displayText
         try {
             data := GetMacroCMDData(serial)
@@ -1016,6 +1064,65 @@ class MacroTreeAdapter {
         }
         ; 缺失或损坏的配置不妨碍显示原指令。
         return displayText
+    }
+
+    _IsBlockCommentNode(node) {
+        if (!IsObject(node))
+            return false
+        head := StrSplit(CmdStripDebug(node.text), "_", , 2)[1]
+        serial := GetCmdStr(CmdStripCurPos(head))
+        return GetCmdOnlyText(serial) == GetLang("区块注释") && RegExMatch(serial, "\d+$")
+    }
+
+    _BlockCommentColor(node) {
+        head := StrSplit(CmdStripDebug(node.text), "_", , 2)[1]
+        serial := GetCmdStr(CmdStripCurPos(head))
+        try {
+            data := GetMacroCMDData(serial)
+            if (IsObject(data) && data.HasOwnProp("Color") && RegExMatch(data.Color, "^#[0-9A-Fa-f]{6}$"))
+                return data.Color
+        }
+        return "#3B82F6"
+    }
+
+    _LastVisibleDescendant(node) {
+        cur := node
+        while (cur.expanded && cur.children.Length > 0) {
+            cur := cur.children[cur.children.Length]
+        }
+        return cur
+    }
+
+    _BlockCommentMeta(node) {
+        blkNode := ""
+        if (this._IsBlockCommentNode(node)) {
+            blkNode := node
+        } else {
+            p := node.parent
+            while (IsObject(p)) {
+                if (this._IsBlockCommentNode(p)) {
+                    blkNode := p
+                    break
+                }
+                p := p.parent
+            }
+        }
+        if (!IsObject(blkNode))
+            return ""
+        hex := this._BlockCommentColor(blkNode)
+        hexBody := SubStr(hex, 2)
+        bg := "#1A" hexBody
+        isHeader := (node == blkNode)
+        isEmptyOrCollapsed := (!blkNode.expanded || blkNode.children.Length == 0)
+        isLast := (isHeader && isEmptyOrCollapsed) || (!isHeader && node == this._LastVisibleDescendant(blkNode))
+        if (isHeader && isEmptyOrCollapsed) {
+            return {blkNode: blkNode, border: hex, bg: bg, thickness: "3,1,1,1", radius: "4"}
+        } else if (isHeader) {
+            return {blkNode: blkNode, border: hex, bg: bg, thickness: "3,1,1,0", radius: "4,4,0,0"}
+        } else if (isLast) {
+            return {blkNode: blkNode, border: hex, bg: bg, thickness: "3,0,1,1", radius: "0,0,4,4"}
+        }
+        return {blkNode: blkNode, border: hex, bg: bg, thickness: "3,0,1,0", radius: "0"}
     }
 
     _EscapeXml(s) => EscapeXamlXml(s)

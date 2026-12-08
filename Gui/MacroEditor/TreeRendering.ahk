@@ -40,6 +40,7 @@
         ; 编辑后展开当前指令及其分支，便于继续编辑；不影响其它指令的折叠状态。
         this.MacroTreeViewCon.Modify(itemID, "Expand")
         this.TreeExpandRecursive(itemID)
+        this.MacroTreeViewCon.Render()
     }
 
     TreeAddBranch(root, cmdStr) {
@@ -55,8 +56,9 @@
         IsIf := Cmd == "如果"
         IsIfPro := Cmd == "如果Pro"
         IsLoop := Cmd == "循环"
+        IsBlockComment := Cmd == "区块注释"
 
-        if (!IsSearch && !IsIf && !IsIfPro && !IsLoop)
+        if (!IsSearch && !IsIf && !IsIfPro && !IsLoop && !IsBlockComment)
             return
 
         ; 避免重複建立相同命令的分支
@@ -102,6 +104,11 @@
                 GetLang("循环体"), root, this.GetCmdIconStr(GetLang("循环体")))
 
             this.TreeAddSubTree(BodyRoot, GetLangMacro(Data.LoopBody, 1))
+        }
+        else if (IsBlockComment) {
+            BodyRoot := this.MacroTreeViewCon.Add(
+                GetLang("区块体"), root, this.GetCmdIconStr(GetLang("注释")))
+            this.TreeAddSubTree(BodyRoot, GetLangMacro(Data.BodyMacro, 1))
         }
         else if (IsIfPro) {
             iconStr := this.GetCmdIconStr(GetLang("条件"))
