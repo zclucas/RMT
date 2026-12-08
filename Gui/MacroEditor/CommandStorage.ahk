@@ -4,7 +4,7 @@
         paramArr := StrSplit(RealCommandStr, "_")
         cmd := GetCommandKey(GetCmdOnlyText(paramArr[1]))
         static branchCommands := Map("搜索", true,
-            "抓图", true, "如果", true, "如果Pro", true, "循环", true)
+            "抓图", true, "如果", true, "如果Pro", true, "循环", true, "区块注释", true)
         if (!branchCommands.Has(cmd))
             return
 
@@ -13,6 +13,9 @@
         macroStr := GetLangMacro(macroStr, 2)
         if (cmd == "循环") {
             Data.LoopBody := macroStr
+        }
+        else if (cmd == "区块注释") {
+            Data.BodyMacro := macroStr
         }
         else if (cmd == "如果Pro") {
             if (ItemNumber > Data.VariNameArr.Length) {

@@ -315,6 +315,7 @@ MacroCommandActions() {
         "时间", OnTimeData,
         "提示", OnPrompt,
         "注释", (*) => "",
+        "区块注释", (*) => "",
         "抓图", OnScreenShot,
         "图形开始节点", OnGraphStartNode
     )

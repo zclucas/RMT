@@ -1869,6 +1869,16 @@ class CommentData {
     }
 }
 
+class BlockCommentData {
+    __New() {
+        this.SerialStr := ""
+        this.Title := GetLang("区块注释")
+        this.Description := ""
+        this.Color := "#3B82F6"
+        this.BodyMacro := ""
+    }
+}
+
 class CountDownData {
     __New() {
         this.SerialStr := ""

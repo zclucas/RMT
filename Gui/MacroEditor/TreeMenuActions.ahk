@@ -138,6 +138,14 @@
                 ; 薄封装：与 Ctrl+/ 同源（单条走 ids=[CurItemID]，语义完全一致）
                 this.ToggleSkipSelected()
             }
+            case "PackBlockComment":
+            {
+                this.PackSelectedToBlockComment()
+            }
+            case "UnpackBlockComment":
+            {
+                this.UnpackBlockComment()
+            }
             case "Debug":
                 if (SubStr(cleanItemText, 1, 2) == "🚫") {
                     RmtDialog.Info(GetLang("跳过指令不可设置为调试起点"), "", "Owner" this.Gui.Hwnd)
@@ -285,4 +293,78 @@
                 this.OnDeleteCmd()
             }
         }
+    }
+
+    PackSelectedToBlockComment() {
+        selected := this._CollectSelectedItems()
+        if (selected.Length == 0)
+            return
+        ; 仅打包同级指令，避免跨层级破坏树结构
+        firstParent := this.MacroTreeViewCon.GetParent(selected[1])
+        cmdList := []
+        for itemID in selected {
+            if (this.MacroTreeViewCon.GetParent(itemID) != firstParent) {
+                RmtDialog.Info(GetLang("请选择同级指令进行打包"))
+                return
+            }
+            cmdList.Push(this.MacroTreeViewCon.GetText(itemID))
+        }
+        serial := AllocateCommandSerial("区块注释")
+        data := BlockCommentData()
+        data.SerialStr := serial
+        data.Title := GetLang("区块注释")
+        data.Color := "#3B82F6"
+        bodyStr := ""
+        for idx, c in cmdList {
+            bodyStr .= (idx > 1 ? "," : "") c
+        }
+        data.BodyMacro := GetLangMacro(bodyStr, 2)
+        SaveMacroCMDData(data)
+
+        this.SaveUndoSnapshot()
+        this.MacroTreeViewCon.Opt("-Redraw")
+        newCmd := serial "_" data.Title
+        firstID := selected[1]
+        prevID := this.MacroTreeViewCon.GetPrev(firstID)
+        insertOpt := prevID != 0 ? prevID : "First"
+        newID := this.MacroTreeViewCon.Add(newCmd, firstParent, this.GetCmdIconStr(newCmd), insertOpt)
+        for itemID in selected {
+            this.MacroTreeViewCon.Delete(itemID)
+        }
+        this.TreeAddBranch(newID, newCmd)
+        this.MacroTreeViewCon.Modify(newID, "Expand Select")
+        this.MacroTreeViewCon.Opt("+Redraw")
+        if (firstParent != 0)
+            this.SaveParentBranchData(firstParent)
+        this.SyncCurrentMacroStr()
+    }
+
+    UnpackBlockComment() {
+        itemID := this.MacroTreeViewCon.GetSelection()
+        if (itemID == 0)
+            return
+        cmdText := this.MacroTreeViewCon.GetText(itemID)
+        serial := GetCmdStr(StrSplit(CmdStripDebug(cmdText), "_", , 2)[1])
+        if (GetCmdOnlyText(serial) != GetLang("区块注释"))
+            return
+        data := GetMacroCMDData(serial)
+        bodyMacro := IsObject(data) && data.HasOwnProp("BodyMacro") ? GetLangMacro(data.BodyMacro, 1) : ""
+        parentID := this.MacroTreeViewCon.GetParent(itemID)
+        prevID := this.MacroTreeViewCon.GetPrev(itemID)
+        insertAfter := prevID != 0 ? prevID : "First"
+
+        this.SaveUndoSnapshot()
+        this.MacroTreeViewCon.Opt("-Redraw")
+        if (bodyMacro != "") {
+            for childCmd in SplitMacro(bodyMacro) {
+                childID := this.MacroTreeViewCon.Add(childCmd, parentID, this.GetCmdIconStr(childCmd), insertAfter)
+                this.TreeAddBranch(childID, childCmd)
+                insertAfter := childID
+            }
+        }
+        this.MacroTreeViewCon.Delete(itemID)
+        this.MacroTreeViewCon.Opt("+Redraw")
+        if (parentID != 0)
+            this.SaveParentBranchData(parentID)
+        this.SyncCurrentMacroStr()
     }

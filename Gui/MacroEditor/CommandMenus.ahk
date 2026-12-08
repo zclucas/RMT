@@ -28,6 +28,8 @@
             return
         this._BindTreeUiEvent(this.menuEditName, "Click", (*) => this.ContentMenuHandler(GetLang("编辑")))
         this._BindTreeUiEvent(this.menuSkipName, "Click", (*) => this.ContentMenuHandler("Skip"))
+        this._BindTreeUiEvent("MenuPackBlockCommentCmd", "Click", (*) => this.ContentMenuHandler("PackBlockComment"))
+        this._BindTreeUiEvent("MenuUnpackBlockCommentCmd", "Click", (*) => this.ContentMenuHandler("UnpackBlockComment"))
         this._BindTreeUiEvent(this.menuDebugName, "Click", (*) => this.ContentMenuHandler("Debug"))
         this._BindTreeUiEvent(this.menuBpName, "Click", (*) => this.ContentMenuHandler("Bp"))
         this._BindTreeUiEvent(this.menuCopyName, "Click", (*) => this.ContentMenuHandler(GetLang("复制")))

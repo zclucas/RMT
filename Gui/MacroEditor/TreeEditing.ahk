@@ -57,7 +57,7 @@
             }
             ; V5：分支容器节点（真/假/循环体/条件：…）不是指令，加 🚫 只会污染显示
             ; （数据侧有 SaveCommandData 的 fileMap 守卫兜底不落盘，但 UI 混乱且该次编辑静默丢失）
-            if (clean == GetLang("真") || clean == GetLang("假") || clean == GetLang("循环体")
+            if (clean == GetLang("真") || clean == GetLang("假") || clean == GetLang("循环体") || clean == GetLang("区块体")
                 || (condPrefix != "" && SubStr(clean, 1, condPrefixLen) == condPrefix)) {
                 skipBranch += 1
                 continue

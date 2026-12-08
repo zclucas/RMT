@@ -508,6 +508,7 @@ CmdEditorTitleIcon(title) {
             ["时间", "Images\Soft\Time.png"],
             ["倒计时", "Images\Soft\Time.png"],
             ["提示", "Images\Soft\Prompt.png"],
+            ["区块注释", "Images\Soft\Comment.png"],
             ["注释", "Images\Soft\Comment.png"],
             ["抓图", "Images\Soft\ScreenShot.png"]
         ]
