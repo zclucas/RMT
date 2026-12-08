@@ -270,7 +270,7 @@
             . '<Setter Property="Padding" Value="0"/><Setter Property="Margin" Value="0,0,4,0"/>'
             . '<Setter Property="Cursor" Value="Hand"/>'
             . '<Setter Property="Background" Value="Transparent"/>'
-            . '<Setter Property="BorderBrush" Value="Transparent"/>'
+            . '<Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>'
             . '<Setter Property="BorderThickness" Value="1"/>'
             . '<Setter Property="Foreground" Value="{DynamicResource TextMain}"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Grid UseLayoutRounding="False" ClipToBounds="False">'
@@ -288,17 +288,15 @@
         primaryBtn := StrReplace(toolBtn, 'x:Key="RmtFoldToolBtn"', 'x:Key="RmtItemPrimaryBtn"')
         primaryBtn := StrReplace(primaryBtn, 'Width" Value="' h '"', 'Width" Value="48"')
         primaryBtn := StrReplace(primaryBtn, '<Setter Property="Background" Value="Transparent"/>', '<Setter Property="Background" Value="{DynamicResource ControlBg}"/>')
-        primaryBtn := StrReplace(primaryBtn, '<Setter Property="BorderBrush" Value="Transparent"/>', '<Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>')
         editBtn := StrReplace(toolBtn, 'x:Key="RmtFoldToolBtn"', 'x:Key="RmtItemEditBtn"')
         editBtn := StrReplace(editBtn, '<Setter Property="Background" Value="Transparent"/>', '<Setter Property="Background" Value="{DynamicResource MainEditButtonBg}"/>')
-        editBtn := StrReplace(editBtn, '<Setter Property="BorderBrush" Value="Transparent"/>', '<Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>')
         editBtn := StrReplace(editBtn, 'Width" Value="' h '"', 'Width" Value="150"')
         editBtn := StrReplace(editBtn, '<ContentPresenter HorizontalAlignment="Center"', '<ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"')
         editBtn := StrReplace(editBtn, '<Setter Property="Padding" Value="0"/>', '<Setter Property="Padding" Value="10,0"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>')
         editBtn := StrReplace(editBtn, 'CornerRadius="4" Margin=', 'Padding="{TemplateBinding Padding}" CornerRadius="4" Margin=')
         ; 删除按钮用柔和红底提示危险操作，图标沿用普通文字色。
         dangerBtn := StrReplace(toolBtn, 'x:Key="RmtFoldToolBtn"', 'x:Key="RmtFoldDangerBtn"')
-        dangerBtn := StrReplace(dangerBtn, '{DynamicResource ControlBg}', '{DynamicResource MainDeleteButtonBg}')
+        dangerBtn := StrReplace(dangerBtn, '<Setter Property="Background" Value="Transparent"/>', '<Setter Property="Background" Value="{DynamicResource MainDeleteButtonBg}"/>')
         dangerBtn := StrReplace(dangerBtn, enabledInteraction activeTriggers
             , '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainDangerHoverBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ErrorColor}"/></Trigger>'
             . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainDangerPressBg}"/></Trigger>')
@@ -309,7 +307,7 @@
             . '<Setter Property="FontSize" Value="14"/>'
             . '<Setter Property="Cursor" Value="Hand"/>'
             . '<Setter Property="Background" Value="Transparent"/>'
-            . '<Setter Property="BorderBrush" Value="Transparent"/>'
+            . '<Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>'
             . '<Setter Property="BorderThickness" Value="1"/>'
             . '<Setter Property="Foreground" Value="{DynamicResource TextMain}"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Grid UseLayoutRounding="False" ClipToBounds="False">'
@@ -401,8 +399,8 @@
             . '<ContentPresenter x:Name="ContentSite" IsHitTestVisible="False" Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" Margin="{TemplateBinding Padding}" VerticalAlignment="Center" HorizontalAlignment="Left"/>'
             . '<TextBox x:Name="PART_EditableTextBox" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Margin="{TemplateBinding Padding}" Focusable="True" Background="Transparent" Foreground="{TemplateBinding Foreground}" BorderThickness="0" Visibility="Hidden" IsReadOnly="{TemplateBinding IsReadOnly}"/>'
             . '<Popup x:Name="Popup" Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}" AllowsTransparency="True" Focusable="False" PopupAnimation="Slide">'
-            . '<Border x:Name="DropDownBorder" Background="{DynamicResource DropdownBg}" BorderThickness="1" BorderBrush="{DynamicResource ControlBorder}" CornerRadius="4" Margin="0,4,0,0" Width="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}" MaxHeight="350">'
-            . '<ScrollViewer Margin="0" SnapsToDevicePixels="True" Tag="ContainScroll"><StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained"/></ScrollViewer>'
+            . '<Border x:Name="DropDownBorder" Background="{DynamicResource DropdownBg}" BorderThickness="1" BorderBrush="{DynamicResource ControlBorder}" CornerRadius="4" Margin="0,4,0,0" MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}" HorizontalAlignment="Left" MaxHeight="350">'
+            . '<ScrollViewer Margin="0" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" SnapsToDevicePixels="True" Tag="ContainScroll"><StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained"/></ScrollViewer>'
             . '</Border></Popup></Grid>'
             . '<ControlTemplate.Triggers>'
             . '<Trigger Property="IsEditable" Value="True"><Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible"/><Setter TargetName="ContentSite" Property="Visibility" Value="Hidden"/></Trigger>'
@@ -538,7 +536,7 @@
         colorW := 20
         seqW := 22
         remarkW := (8 + this._CtrlH() + 6 + this._foldFieldW) - inner0 - colorW - seqW
-        tkW := 259
+        tkW := 262  ; 来源下拉框 130 + 间距 4 + 触发键 124 + 间距 4
         typeW := 82
         editCol := 154
         loopCol := 86
@@ -578,7 +576,7 @@
         ; 初值供首帧排版；共用布局组件随后按实际列宽与内边距镜像右侧预留。
         toolbarCol := '<ColumnDefinition Width="' centeredToolbarW '"/>'
         return '<ColumnDefinition Width="' L["color"] '"/><ColumnDefinition Width="' L["seq"] '"/><ColumnDefinition Width="' L["remark"] '"/>'
-            . sp . this._ItemMiddleColDef("Auto", L["tk"]) . this._ItemMiddleColDef(L["type"])
+            . sp . this._ItemMiddleColDef(L["tk"], L["tk"]) . this._ItemMiddleColDef(L["type"])
             . innerGap . this._ItemMiddleColDef("Auto", L["edit"]) . this._ItemMiddleColDef(L["loop"]) . this._ItemMiddleColDef(L["setting"])
             . sp . toolbarCol . '<ColumnDefinition Width="0"/>'
     }

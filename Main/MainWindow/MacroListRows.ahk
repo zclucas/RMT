@@ -129,7 +129,7 @@
     _TriggerEntries(field, virtual, id, text := "") {
         field := RegExReplace(field, '<TextBlock Text="&#xE92E;"[^>]*/>', "")
         visibility := virtual ? (id == "TKBtn" ? "{Binding LegacyEntriesVis}" : "{Binding TKGlyphVis}") : (text == "" ? "Visible" : "Collapsed")
-        result := '<Grid Width="124">' field '<StackPanel ' (virtual ? '' : 'Name="' id '_Entries" ') 'Orientation="Horizontal" Visibility="' visibility '">'
+        result := '<Grid HorizontalAlignment="Stretch">' field '<StackPanel ' (virtual ? '' : 'Name="' id '_Entries" ') 'Orientation="Horizontal" Visibility="' visibility '">'
         for entry in [["Keyboard", "&#xE92E;", "按键触发键"], ["Joy", "&#xE7FC;", "手柄触发键"]] {
             attr := virtual ? 'Tag="' id entry[1] '"' : 'Name="' id '_' entry[1] '"'
             result .= '<Button ' attr ' Style="{StaticResource RmtItemFieldBtn}" Width="58" Margin="0,0,4,0" ToolTip="' GetLang(entry[3]) '">'
@@ -192,17 +192,14 @@
             ; 内联 DataTrigger 在注入模板中不生效，不能靠它切换
             binding := "{Binding " bindingName "}"
             return '<Grid>'
-                . '<Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Stretch" VerticalAlignment="Center" Visibility="{Binding TKTextVis}">'
-                . '<TextBlock Text="' binding '" TextWrapping="NoWrap" TextAlignment="Center" FontSize="14"/>'
-                . '</Viewbox>'
+                . '<TextBlock Text="' binding '" TextWrapping="NoWrap" TextAlignment="Center" HorizontalAlignment="Stretch" FontSize="14" TextTrimming="CharacterEllipsis" ToolTip="{Binding ' bindingName '}" Visibility="{Binding TKTextVis}"/>'
                 . '<TextBlock Text="' kb '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding TKGlyphVis}"/>'
                 . '</Grid>'
         }
         if (tkStr == "")
             return '<TextBlock Text="' kb '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center"/>'
-        return '<Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Stretch" VerticalAlignment="Center">'
-            . '<TextBlock Text="' this._XmlEsc(tkStr) '" TextWrapping="NoWrap" TextAlignment="Center" FontSize="14"/>'
-            . '</Viewbox>'
+        esc := this._XmlEsc(tkStr)
+        return '<TextBlock Text="' esc '" ToolTip="' esc '" TextWrapping="NoWrap" TextAlignment="Center" HorizontalAlignment="Stretch" FontSize="14" TextTrimming="CharacterEllipsis"/>'
     }
 
     ; 定时宏「宏配置」：未编辑=时钟 E121；已保存=秒表 E916
@@ -247,7 +244,7 @@
 
     _BuildVirtualItemConfigBtnInnerXaml() {
         return '<Grid>'
-            . '<Grid Visibility="{Binding KeyInputVis}"><TextBlock Text="{Binding SourceGlyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding TKGlyphVis}"/><TextBlock Text="{Binding TKStr}" VerticalAlignment="Center" TextAlignment="Center" TextTrimming="CharacterEllipsis" Visibility="{Binding TKTextVis}"/></Grid>'
+            . '<Grid Visibility="{Binding KeyInputVis}"><TextBlock Text="{Binding SourceGlyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding TKGlyphVis}"/><TextBlock Text="{Binding TKStr}" HorizontalAlignment="Stretch" VerticalAlignment="Center" TextAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding TKStr}" Visibility="{Binding TKTextVis}"/></Grid>'
             . '<Grid Visibility="{Binding ImageConfigVis}">' this._BuildImageConfigBtnInnerXaml(true) '</Grid>'
             . '<Grid Visibility="{Binding TimingConfigVis}">' this._BuildTimingConfigBtnInnerXaml(true) '</Grid>'
             . '</Grid>'
@@ -374,7 +371,7 @@
             tkStr := ""
         ns := 'xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"'
         rowSel := this._sideTreeSel.Has(t) && this._sideTreeSel[t] == item.ID
-        triggerField := '<Button Name="TKBtn_' t '_' i '" Style="{StaticResource RmtItemFieldBtn}" Width="120" Margin="0,0,4,0" ToolTip="' GetLang((isMenu || isUI) ? "编辑" : (isTiming ? "定时" : "触发键")) '" IsEnabled="' (isSubMacro ? "False" : "True") '">' ((isMenu || isUI) ? this._BuildImageConfigBtnInnerXaml(false, t, i, this._GetItemConfigImagePath(t, item)) : (isTiming ? this._BuildTimingConfigBtnInnerXaml(false, t, i, HasTimingConfig(item)) : this._BuildTKBtnInnerXaml(tkStr, false))) '</Button>'
+        triggerField := '<Button Name="TKBtn_' t '_' i '" Style="{StaticResource RmtItemFieldBtn}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Width="124" MinWidth="124" Margin="0,0,4,0" ToolTip="' GetLang((isMenu || isUI) ? "编辑" : (isTiming ? "定时" : "触发键")) '" IsEnabled="' (isSubMacro ? "False" : "True") '">' ((isMenu || isUI) ? this._BuildImageConfigBtnInnerXaml(false, t, i, this._GetItemConfigImagePath(t, item)) : (isTiming ? this._BuildTimingConfigBtnInnerXaml(false, t, i, HasTimingConfig(item)) : this._BuildTKBtnInnerXaml(tkStr, false))) '</Button>'
         if (tableItem.Symbol == "Gesture")
             triggerField := this._GestureEntries(false, "Gesture_" t "_" i "_", item.TK)
         xaml := this._BuildItemCardOpen(ns, t, i, item.Forbid || GetItemFoldForbidState(tableItem, i), rowSel, colorHex)

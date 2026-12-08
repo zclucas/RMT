@@ -5,7 +5,7 @@
             . '<Setter Property="Width" Value="31"/><Setter Property="Height" Value="31"/><Setter Property="MinHeight" Value="31"/>'
             . '<Setter Property="Padding" Value="0"/><Setter Property="Cursor" Value="Hand"/>'
             . '<Setter Property="Background" Value="Transparent"/>'
-            . '<Setter Property="BorderBrush" Value="Transparent"/>'
+            . '<Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>'
             . '<Setter Property="BorderThickness" Value="1"/>'
             . '<Setter Property="Foreground" Value="{DynamicResource TextMain}"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Grid>'
@@ -157,8 +157,8 @@
             .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(14)
             .ToolTip(tip)
             .Background("Transparent")
-            .BorderBrush("Transparent")
-            .BorderThickness("0")
+            .BorderBrush("{DynamicResource ControlBorder}")
+            .BorderThickness("1")
             ; 清空/删除这类按钮用错误色前景，与其它编辑工具区分。
             .Foreground(danger ? "{DynamicResource ErrorColor}" : "{DynamicResource TextMain}")
         if (name == "BtnRecord") {
@@ -186,72 +186,29 @@
 
     _AddEditModeSeg(bar) {
         seg := bar.Add("Border").Height(32).MinHeight(32).Margin("0,0,8,0").VerticalAlignment("Center")
-            .Background("{DynamicResource ControlBg}")
-            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").CornerRadius("6")
-            .Padding("2").SnapsToDevicePixels("True")
+            .Background("Transparent")
+            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").CornerRadius("3")
+            .SnapsToDevicePixels("True")
         inner := seg.Add("Grid")
-        inner.Cols(88, 68)
-        inner.Add("Border").Name("ModeSegThumb").Grid_Column(0).Grid_ColumnSpan(2)
-            .HorizontalAlignment("Left").VerticalAlignment("Stretch")
-            .Width(88).Margin("0,0,0,0").CornerRadius("4")
-            .Background("{DynamicResource TabSelBg}")
-            .BorderBrush("{DynamicResource Accent}").BorderThickness("1")
-            .Panel_ZIndex(0).IsHitTestVisible("False")
+        inner.Cols("Auto", "Auto", "Auto")
         this._AddEditModeBtn(inner, "BtnModeTree", GetLang("逻辑树"), 88, "sel-first").Grid_Column(0)
-        this._AddEditModeBtn(inner, "BtnModeText", GetLang("文本"), 68, "last").Grid_Column(1)
-        this._modeSegX := 0
-        this._modeSegW := 88
-        this._modeSegTimer := ""
+        inner.Add("Rectangle").Grid_Column(1).Width(1).Fill("{DynamicResource ControlBorder}")
+            .VerticalAlignment("Stretch").Margin("0,5,0,5").IsHitTestVisible("False")
+        this._AddEditModeBtn(inner, "BtnModeText", GetLang("文本"), 68, "last").Grid_Column(2)
         return seg
     }
 
     _AddEditModeBtn(parent, name, text, w, tag) {
         return parent.Add("Button").Name(name).Style("{StaticResource RmtEditModeTab}")
-            .Content(text).Width(w).MinWidth(w).MaxWidth(w).Height(26).MinHeight(26).MaxHeight(26).Tag(tag)
-            .Panel_ZIndex(1).Background("Transparent").BorderThickness("0")
-            .Foreground(InStr(tag, "sel-") ? "{DynamicResource TextMain}" : "{DynamicResource TextSub}")
+            .Content(text).Width(w).MinWidth(w).MaxWidth(w).Height(30).MinHeight(30).MaxHeight(30).Tag(tag)
+            .BorderThickness("0").Foreground("{DynamicResource TextMain}")
     }
 
     _SyncModeSeg(mode) {
         if (!IsObject(this.ui))
             return
-        isTree := Integer(mode) == 1
-        try this.ui.Update("BtnModeTree", "Tag", isTree ? "sel-first" : "first")
-        try this.ui.Update("BtnModeText", "Tag", isTree ? "last" : "sel-last")
-        try this.ui.Update("BtnModeTree", "Foreground", isTree ? "{DynamicResource TextMain}" : "{DynamicResource TextSub}")
-        try this.ui.Update("BtnModeText", "Foreground", isTree ? "{DynamicResource TextSub}" : "{DynamicResource TextMain}")
-        targetX := isTree ? 0 : 88
-        targetW := isTree ? 88 : 68
-        startX := this.HasProp("_modeSegX") ? this._modeSegX : targetX
-        startW := this.HasProp("_modeSegW") ? this._modeSegW : targetW
-        if (startX == targetX && startW == targetW)
-            return
-        if (this.HasProp("_modeSegTimer") && this._modeSegTimer) {
-            SetTimer(this._modeSegTimer, 0)
-            this._modeSegTimer := ""
-        }
-        step := 0
-        totalSteps := 10
-        fn := (*) => (
-            step++,
-            t := step / totalSteps,
-            ease := 1 - (1 - t) ** 3,
-            curX := Round(startX + (targetX - startX) * ease),
-            curW := Round(startW + (targetW - startW) * ease),
-            this._modeSegX := curX,
-            this._modeSegW := curW,
-            (IsObject(this.ui) ? (
-                this._SafeUiUpdate("ModeSegThumb", "Margin", curX ",0,0,0"),
-                this._SafeUiUpdate("ModeSegThumb", "Width", curW)
-            ) : 0),
-            (step >= totalSteps ? (SetTimer(fn, 0), this._modeSegTimer := "") : 0)
-        )
-        this._modeSegTimer := fn
-        SetTimer(fn, 16)
-    }
-
-    _SafeUiUpdate(name, prop, val) {
-        try this.ui.Update(name, prop, val)
+        try this.ui.Update("BtnModeTree", "Tag", Integer(mode) == 1 ? "sel-first" : "first")
+        try this.ui.Update("BtnModeText", "Tag", Integer(mode) == 2 ? "sel-last" : "last")
     }
 
     _SyncFoldToggle(btn, on) {

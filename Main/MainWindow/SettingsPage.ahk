@@ -205,6 +205,7 @@
         this._setSearchRows := []
         this._setSearchSeq := 0
         this._setCardSeq := 0
+        this._setSwitchRows := Map()
         this._setSearchPage := "behavior"
         this._settingPageId := "behavior"
         ; 左侧 8 页导航 + 右侧卡片页，全部设置内联；控件沿用既有 Name 与 MainSoftData 字段；
@@ -231,7 +232,7 @@
             . '<Setter Property="Foreground" Value="{DynamicResource TextMain}"/>'
             . '<Setter Property="Background" Value="{DynamicResource InputBg}"/>'
             . '<Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>'
-            . '<Setter Property="Width" Value="58"/><Setter Property="Height" Value="30"/>'
+            . '<Setter Property="MinWidth" Value="44"/><Setter Property="Height" Value="30"/><Setter Property="Padding" Value="8,0"/>'
             . '<Setter Property="Margin" Value="0,0,6,0"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">'
             . '<Border x:Name="Bd" CornerRadius="{DynamicResource CardRadius}" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">'
@@ -267,8 +268,12 @@
         labelWidth := (MainSoftData.Lang == "简中" || MainSoftData.Lang == "繁體中文") ? 84 : 112
         rowLabelWidth := Round(Float(XAMLHost.ScaleFontSize(13)) * 8) + 8
         optionWidth := 220
-        ; 内容区宽度阈值：窄于 colMinW 时两列并排会挤，引擎据此改成单列。
-        colMinW := rowLabelWidth + 26 + optionWidth + 12 + 32 + 40
+        ; 一列要容下标签、最宽控件和紧跟其后的问号，再加上卡片左右内边距。
+        ; 列宽一小于这个值就减一列。只剩一列时才允许内容被挡住。
+        cardChrome := 36
+        helpReserve := 28
+        wideControl := Max(optionWidth + 96, 400)
+        colMinW := rowLabelWidth + 26 + wideControl + helpReserve + cardChrome
         this._adaptiveSeq := 0
         this._setHelpSeq := 0
         helpFnByLabel := Map()
@@ -297,13 +302,13 @@
             tipXaml := this._HelpTipXaml(title != "" ? title : GetLang("说明"), text)
             ; 移入立即显示、停留时间长：InitialShowDelay / ShowDuration 是 ToolTipService 的
             ; 附加属性，必须挂在被提示的控件（Button）上，写在 ToolTip 元素里不生效。
-            return '<Button Grid.Column="4" Name="' name '" Content="?" Width="24" MinHeight="24" Padding="4,2" FontSize="11" FontWeight="Bold" HorizontalAlignment="Left" VerticalAlignment="Center" Cursor="Help" ToolTipService.InitialShowDelay="0" ToolTipService.ShowDuration="600000"><Button.ToolTip>' tipXaml '</Button.ToolTip></Button>'
+            return '<Button Grid.Column="3" Name="' name '" Content="?" Width="24" MinHeight="24" Margin="4,0,0,0" Padding="4,2" FontSize="11" FontWeight="Bold" HorizontalAlignment="Left" VerticalAlignment="Center" Cursor="Help" ToolTipService.InitialShowDelay="0" ToolTipService.ShowDuration="600000"><Button.ToolTip>' tipXaml '</Button.ToolTip></Button>'
         }
 
         restartBadge(name) {
             return '<Border DockPanel.Dock="Left" Name="RestartBadge_' name '" Visibility="Collapsed" Background="{DynamicResource WarnBadgeBg}" BorderBrush="{DynamicResource WarnColor}" BorderThickness="1" CornerRadius="{DynamicResource BadgeRadius}" Padding="6,1" Margin="0,0,8,0" VerticalAlignment="Center"><TextBlock Text="' GetLang("需重启") '" Foreground="{DynamicResource WarnColor}" FontSize="10" FontWeight="SemiBold"/></Border>'
         }
-        row(label, ctrl, tip := "", lblName := "", help := "", icon := "", helpName := "") {
+        row(label, ctrl, tip := "", lblName := "", help := "", icon := "", helpName := "", isSwitch := false) {
             if (IsObject(ctrl))
                 ctrl := ctrl.control
             name := RegExMatch(ctrl, 'Name="([^"]+)"', &match) ? match[1] : ""
@@ -315,6 +320,8 @@
             if (tip != "" && help == "")
                 help := tip
             helpBtn := dot(help, label, helpName)
+            if (isSwitch && helpBtn == "")
+                helpBtn := '<Border Grid.Column="3" Width="24" Margin="4,0,0,0"/>'
             icon := this._SettingRowIcon(name, iconFont, icon, label)
             ; 图标容器按字号给尺寸：14 号图标字形宽度略大于 16，写死 16×16 会把左边缘裁掉
             ; （缩放后更明显）。这里给 20×20 并允许字形完整绘制。
@@ -326,22 +333,29 @@
             ; 搜索同时匹配标签、行内提示与问号里的完整说明，输入说明中的词也能找到该行。
             this._setSearchRows.Push({row: rowName, card: "", page: this._setSearchPage, label: label
                 , extra: Trim(tip " " help " " this._SettingRowHelpText(help, label))})
-            return '<Border Name="' rowName '" MinHeight="48" Padding="0,5" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="0,0,0,0.5"><Grid><Grid.ColumnDefinitions>'
-                . '<ColumnDefinition Width="' labelWidth '"/><ColumnDefinition Width="' optionWidth '" MinWidth="120"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*" MinWidth="60"/><ColumnDefinition Width="32"/></Grid.ColumnDefinitions>'
+            rowXaml := '<Border Name="' rowName '"' (isSwitch ? ' Tag="SetSwitchRow"' : '') ' MinHeight="48" Padding="0,5" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="' (isSwitch ? '0' : '0,0,0,0.5') '"><Grid><Grid.ColumnDefinitions>'
+                . '<ColumnDefinition Width="' labelWidth '"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
                 . labelXaml
-                . '<Grid Grid.Column="1" Grid.ColumnSpan="3" VerticalAlignment="Center">' ctrl '</Grid>'
-                . '<DockPanel Grid.Column="3" LastChildFill="True">' badge '</DockPanel>'
+                . '<Grid Grid.Column="1" VerticalAlignment="Center">' ctrl '</Grid>'
+                . '<DockPanel Grid.Column="2" VerticalAlignment="Center">' badge '</DockPanel>'
                 . helpBtn '</Grid></Border>'
+            if (isSwitch) {
+                ; 暂存完整行，卡片组装时统一置顶、两两配对，不重建控件或解析 XAML。
+                switchId := this._setSwitchRows.Count + 1
+                this._setSwitchRows[switchId] := rowXaml
+                return "@@SET_SWITCH_" switchId "@@"
+            }
+            return rowXaml
         }
         tog(label, name, val, tip := "") {
-            return row(label, '<CheckBox Name="' name '" IsChecked="' (val ? "True" : "False") '" Style="{StaticResource SetSwitch}"/>', tip)
+            return row(label, '<CheckBox Name="' name '" IsChecked="' (val ? "True" : "False") '" Style="{StaticResource SetSwitch}"/>', tip, , , , , true)
         }
         togI(label, name, val) {
             rowName := "SetRow_" name
             this._setSearchRows.Push({row: rowName, card: "", page: this._setSearchPage, label: label})
             return '<Border Name="' rowName '" Background="Transparent" Padding="0,1" Margin="0,2,8,2"><CheckBox Name="' name '" Content="' this._XmlEsc(label) '" IsChecked="' (val ? "True" : "False") '" Style="{StaticResource SetTabButton}" ToolTip="' GetLang("隐藏的页签不影响宏触发，应用后重启生效。") '"/></Border>'
         }
-        cmb(label, name, items, sel, zero := false, tip := "", descriptions := [], width := 0, editable := false) {
+        cmb(label, name, items, sel, zero := false, tip := "", descriptions := [], width := 0, editable := false, suffix := "") {
             if (RuntimeChoice.Controls.Has(name))
                 sel := GetLang(RuntimeChoice.Key(RuntimeChoice.Controls[name], sel))
             selIdx := ""
@@ -366,6 +380,8 @@
                 selAttr := ' IsEditable="True" IsTextSearchEnabled="False" Text="' this._XmlEsc(String(sel)) '"'
             widthAttr := ' Width="' optionWidth '" HorizontalAlignment="Left"'
             ctrl := '<ComboBox Name="' name '" Height="32" MinHeight="32" Padding="10,0" VerticalContentAlignment="Center" FontSize="12" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"' selAttr widthAttr '>' itemsXaml '</ComboBox>'
+            if (suffix != "")
+                ctrl := '<StackPanel Orientation="Horizontal">' ctrl suffix '</StackPanel>'
             if (descriptions.Length) {
                 descriptionsHelp := ""
                 for k, description in descriptions
@@ -421,6 +437,22 @@
                 . '<TextBox Grid.Column="2" Name="' valName '" Text="' val '" Width="80" Style="{StaticResource RmtSingleLineTextBox}" TextAlignment="Center"/></Grid>', tip)
         }
         card(title, glyph, body, margin := "0", headerRight := "", modId := "") {
+            ; 同一模块的开关按原顺序置顶：每行两个，奇数项留在最后一行左侧。
+            switchCells := "", switchTracks := "", switchCount := 0
+            while (RegExMatch(body, "@@SET_SWITCH_(\d+)@@", &switchMatch)) {
+                switchRow := this._setSwitchRows[Integer(switchMatch[1])]
+                body := StrReplace(body, switchMatch[0], "")
+                if (Mod(switchCount, 2) == 0) {
+                    switchTracks .= '<RowDefinition Height="Auto"/>'
+                    ; 后续开关行顶部跨三列绘制细线，覆盖中间列间距。
+                    if (switchCount > 0)
+                        switchCells .= '<Border Grid.Row="' (switchCount // 2) '" Grid.ColumnSpan="3" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="0,0.5,0,0" IsHitTestVisible="False"/>'
+                }
+                switchCells .= '<Border Grid.Row="' (switchCount // 2) '" Grid.Column="' (Mod(switchCount, 2) * 2) '">' switchRow '</Border>'
+                switchCount += 1
+            }
+            if (switchCount)
+                body := '<Border BorderBrush="{DynamicResource ControlBorder}" BorderThickness="' (body == "" ? '0' : '0,0,0,0.5') '"><Grid Tag="SetSwitchGroup"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Grid.RowDefinitions>' switchTracks '</Grid.RowDefinitions>' switchCells '</Grid></Border>' body
             this._setCardSeq += 1
             cardId := "SetCard_" this._setCardSeq
             ; 登记卡片与模块的对应关系，「还原本页」按页反查模块时要用。
@@ -486,24 +518,35 @@
 
         ; ---------- 页：系统（按参考稿逐行排列） ----------
         ltRtSwitch := '<CheckBox Name="ChkJoyLtRtAsButton" IsChecked="' (MainSoftData.JoyLtRtAsButton ? "True" : "False") '" Style="{StaticResource SetSwitch}"/>'
-        behaviorPage := page("behavior"
-            , twoCol(
-                card(GetLang("软件"), "&#xECAA;", tog(GetLang("开机自启"), "ChkBootStart", MainSoftData.IsBootStart)
-                    . tog(GetLang("管理员启动"), "ChkAdminStart", MainSoftData.IsAdminStart, GetLang("后台功能与部分按键类型需要管理员权限"))
-                    . cmb(GetLang("语言"), "CmbLang", MainSoftData.LangArr, MainSoftData.Lang)
-                    . cmb(GetLang("首选编辑器"), "CmbPreferredEditor", GetLangArr(["逻辑树", "图形节点"]), MainSoftData.PreferredMacroEditor)
-                    . tog(GetLang("模态子窗口"), "ChkModalSubGui", MainSoftData.IsModalSubGui, GetLang("打开指令编辑等子窗口时禁用主窗口"))
-                    . tog(GetLang("在线功能"), "ChkDataReport", MainSoftData.IsDataReport, GetLang("获取版本更新、AI 智能助手、扩展下载")), "0", "", "soft")
-                . card(GetLang("显示页签"), "&#xE7C4;", tabsBody, "0,10,0,0", restartBadge("Tabs"), "tabs")
-                . card(GetLang("手柄"), "&#xE7FC;", cmb(GetLang("手柄映射"), "CmbTriggerJoyType", ["Xbox", "PS5"], MainSoftData.TriggerJoyType)
-                    . cmb(GetLang("宏手柄类型"), "CmbJoyType", ["Xbox", "PS5"], MainSoftData.JoyType)
-                    . row(this._JoyLtRtAsButtonLabel(), ltRtSwitch, this._JoyLtRtAsButtonDesc(), "LblJoyLtRtAsButton", "", "", "BtnSetHelp_JoyLtRt"), "0,10,0,0", "", "joy")
-                , card(GetLang("通用"), "&#xE713;", cmb(GetLang("多线程数"), "EditMutiThreadNum", ["-1", "0"], MainSoftData.MutiThreadNum, false
-                        , GetLang("-1：动态多线程；0：单线程；n：固定线程数（推荐 3~5）"), , , true)
-                    . num(GetLang("网络宏端口"), "EditNetPort", MainSoftData.NetworkPort, GetLang("网络宏端口 1-65535，默认 16888；仅监听本机回环地址。"))
-                    . cmb(GetLang("指令备注"), "CmbRemarkAuto", GetLangArr(["不生成", "自动生成", "覆盖生成"]), MainSoftData.RemarkAutoType), "0", "", "general")
-                )
-            , true)
+        ; 系统页固定分组顺序；两列各自纵向紧排，避免共享行高留下空白。
+        systemSoftware := card(GetLang("软件"), "&#xECAA;", tog(GetLang("开机自启"), "ChkBootStart", MainSoftData.IsBootStart)
+            . tog(GetLang("管理员启动"), "ChkAdminStart", MainSoftData.IsAdminStart, GetLang("后台功能与部分按键类型需要管理员权限"))
+            . cmb(GetLang("语言"), "CmbLang", MainSoftData.LangArr, MainSoftData.Lang)
+            . cmb(GetLang("首选编辑器"), "CmbPreferredEditor", GetLangArr(["逻辑树", "图形节点"]), MainSoftData.PreferredMacroEditor)
+            . tog(GetLang("模态子窗口"), "ChkModalSubGui", MainSoftData.IsModalSubGui, GetLang("打开指令编辑等子窗口时禁用主窗口"))
+            . tog(GetLang("在线功能"), "ChkDataReport", MainSoftData.IsDataReport, GetLang("获取版本更新、AI 智能助手、扩展下载")), "0", "", "soft")
+        systemTabs := card(GetLang("显示页签"), "&#xE7C4;", tabsBody, "0,10,0,0", restartBadge("Tabs"), "tabs")
+        systemJoy := card(GetLang("手柄"), "&#xE7FC;", cmb(GetLang("手柄映射"), "CmbTriggerJoyType", ["Xbox", "PS5"], MainSoftData.TriggerJoyType)
+            . cmb(GetLang("宏手柄类型"), "CmbJoyType", ["Xbox", "PS5"], MainSoftData.JoyType)
+            . row(this._JoyLtRtAsButtonLabel(), ltRtSwitch, this._JoyLtRtAsButtonDesc(), "LblJoyLtRtAsButton", "", "", "BtnSetHelp_JoyLtRt", true), "0,10,0,0", "", "joy")
+        systemGeneral := card(GetLang("通用"), "&#xE713;", tog(GetLang("桌宠"), "ChkL2dMascot", MainSoftData.ShowL2dMascot, GetLang("独立窗口显示若梦兔，不影响宏运行"))
+            . tog(GetLang("后台鼠标光标"), "ChkBGMouseCursor", MainSoftData.BGMouseCursor, GetLang("后台鼠标操作时在目标位置显示虚拟光标"))
+            . tog(GetLang("分组管理"), "ChkMacroGroups", MainSoftData.ShowMacroGroups, GetLang("在宏页左侧显示扩展按钮；各分组配置同时生效"))
+            . cmb(GetLang("截图工具"), "CmbScreenShot", GetLangArr(["微软截图", "RMT截图", "SC截图"]), MainSoftData.ScreenShotType, false, ""
+                , ["调用 Windows 自带截图工具。", "内置框选截图，支持边缘吸附。", "支持标注、马赛克和贴图。"], 132)
+            . cmb(GetLang("多线程数"), "EditMutiThreadNum", ["-1", "0"], MainSoftData.MutiThreadNum, false
+                , GetLang("-1：动态多线程；0：单线程；n：固定线程数（推荐 3~5）"), , , true)
+            . num(GetLang("网络宏端口"), "EditNetPort", MainSoftData.NetworkPort, GetLang("网络宏端口 1-65535，默认 16888；仅监听本机回环地址。"))
+            . cmb(GetLang("指令备注"), "CmbRemarkAuto", GetLangArr(["不生成", "自动生成", "覆盖生成"]), MainSoftData.RemarkAutoType), "0", "", "general")
+        systemSearch := card(GetLang("搜索模块"), "&#xE721;", tog(GetLang("图片搜索自适应"), "ChkSearchImageAdaptive", MainSoftData.SearchImageAdaptive, GetLang("仅 OpenCV 生效，匹配分辨率或 DPI 缩放变化后的图片"))
+            . cmb(GetLang("图片搜索模块"), "CmbSearchImage", GetLangArr(["OpenCV", "RMT搜图"]), MainSoftData.SearchImageType, false, ""
+                , ["默认灰度匹配，支持颜色匹配和缩放自适应。", "使用 AHK 内置的图片搜索。"], 132)
+            . cmb(GetLang("OCR类别"), "CmbOCRType", ["RapidOCR", "Tesseract OCR"], MainSoftData.OCRTypeValue, false, GetLang("Tesseract OCR 可以在插件处下载。")
+                , ["默认引擎，使用 PP-OCRv6 识别中英文。", "使用 Tesseract 语言包识别中英文。"], 132), "0,10,0,0", "", "searchModules")
+        systemLayout := '<Grid Name="SetSystemLayout" VerticalAlignment="Top"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
+            . '<StackPanel Grid.Column="0" VerticalAlignment="Top">' systemSoftware systemGeneral '</StackPanel>'
+            . '<StackPanel Grid.Column="2" VerticalAlignment="Top">' systemTabs systemSearch systemJoy '</StackPanel></Grid>'
+        behaviorPage := page("behavior", systemLayout, true)
 
         ; ---------- 页：宏 ----------
         this._setSearchPage := "macro"
@@ -515,9 +558,9 @@
         pathBoxAttr := ' Style="{StaticResource RmtSingleLineTextBox}" Width="' optionWidth '" HorizontalAlignment="Left"'
         ; 音效路径填满选项区，右侧保留编辑按钮的位置。
         audioPathAttr := ' Style="{StaticResource RmtSingleLineTextBox}" HorizontalAlignment="Stretch" Background="{DynamicResource InputBg}" Foreground="{DynamicResource InputText}" BorderBrush="{DynamicResource InputStroke}"'
-        audioRows := row(GetLang("开始音效"), '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="40"/></Grid.ColumnDefinitions><TextBox Name="StartTipAudioCon"' selfTip audioPathAttr ' Text="' this._XmlEsc(MainSoftData.StartTipAudio) '"/><Button Grid.Column="1" Name="BtnStartTipBrowse" Content="&#xE70F;" FontFamily="' iconFont '" FontSize="14" Width="32" Height="32" MinWidth="32" MinHeight="32" Margin="8,0,0,0" Padding="0" ToolTip="' GetLang("编辑") '"/></Grid>')
-            . row(GetLang("结束音效"), '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="40"/></Grid.ColumnDefinitions><TextBox Name="EndTipAudioCon"' selfTip audioPathAttr ' Text="' this._XmlEsc(MainSoftData.EndTipAudio) '"/><Button Grid.Column="1" Name="BtnEndTipBrowse" Content="&#xE70F;" FontFamily="' iconFont '" FontSize="14" Width="32" Height="32" MinWidth="32" MinHeight="32" Margin="8,0,0,0" Padding="0" ToolTip="' GetLang("编辑") '"/></Grid>')
-            . row(GetLang("终止音效"), '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="40"/></Grid.ColumnDefinitions><TextBox Name="StopTipAudioCon"' selfTip audioPathAttr ' Text="' this._XmlEsc(MainSoftData.StopTipAudio) '"/><Button Grid.Column="1" Name="BtnStopTipBrowse" Content="&#xE70F;" FontFamily="' iconFont '" FontSize="14" Width="32" Height="32" MinWidth="32" MinHeight="32" Margin="8,0,0,0" Padding="0" ToolTip="' GetLang("编辑") '"/></Grid>')
+        audioRows := row(GetLang("开始音效"), '<Grid HorizontalAlignment="Left"><Grid.ColumnDefinitions><ColumnDefinition Width="350"/><ColumnDefinition Width="40"/></Grid.ColumnDefinitions><TextBox Name="StartTipAudioCon"' selfTip audioPathAttr ' Text="' this._XmlEsc(MainSoftData.StartTipAudio) '"/><Button Grid.Column="1" Name="BtnStartTipBrowse" Content="&#xE70F;" FontFamily="' iconFont '" FontSize="14" Width="32" Height="32" MinWidth="32" MinHeight="32" Margin="8,0,0,0" Padding="0" ToolTip="' GetLang("编辑") '"/></Grid>')
+            . row(GetLang("结束音效"), '<Grid HorizontalAlignment="Left"><Grid.ColumnDefinitions><ColumnDefinition Width="350"/><ColumnDefinition Width="40"/></Grid.ColumnDefinitions><TextBox Name="EndTipAudioCon"' selfTip audioPathAttr ' Text="' this._XmlEsc(MainSoftData.EndTipAudio) '"/><Button Grid.Column="1" Name="BtnEndTipBrowse" Content="&#xE70F;" FontFamily="' iconFont '" FontSize="14" Width="32" Height="32" MinWidth="32" MinHeight="32" Margin="8,0,0,0" Padding="0" ToolTip="' GetLang("编辑") '"/></Grid>')
+            . row(GetLang("终止音效"), '<Grid HorizontalAlignment="Left"><Grid.ColumnDefinitions><ColumnDefinition Width="350"/><ColumnDefinition Width="40"/></Grid.ColumnDefinitions><TextBox Name="StopTipAudioCon"' selfTip audioPathAttr ' Text="' this._XmlEsc(MainSoftData.StopTipAudio) '"/><Button Grid.Column="1" Name="BtnStopTipBrowse" Content="&#xE70F;" FontFamily="' iconFont '" FontSize="14" Width="32" Height="32" MinWidth="32" MinHeight="32" Margin="8,0,0,0" Padding="0" ToolTip="' GetLang("编辑") '"/></Grid>')
         macroPage := page("macro", twoCol(
                 card(GetLang("通用"), "&#xE8D4;", tog(GetLang("仅前台运行宏"), "ChkForeground", MainSoftData.CheckForeground, GetLang("窗口不匹配则终止运行的宏"))
                     . tog(GetLang("自动松开修饰键"), "ChkAutoLoosen", MainSoftData.AutoLoosenModifier, GetLang("组合键触发前先松开修饰键"))
@@ -544,18 +587,23 @@
 
         ; ---------- 页：指令录制 ----------
         this._setSearchPage := "record"
-        recordPage := page("record", twoCol(
-            card(GetLang("通用"), "&#xE7C8;", tog(GetLang("录制显示边框"), "ShowBorderCon", MainSoftData.RecordShowBorder, GetLang("录制时显示范围边框"))
+        recordCommon := card(GetLang("通用"), "&#xE7C8;", tog(GetLang("录制显示边框"), "ShowBorderCon", MainSoftData.RecordShowBorder, GetLang("录制时显示范围边框"))
                 . tog(GetLang("长按多次录制"), "HoldMutiCon", MainSoftData.RecordHoldMuti, GetLang("按住时连续录制"))
-                . tog(GetLang("结束自动添加按键松开"), "AutoLoosenCon", MainSoftData.RecordAutoLoosen, GetLang("录制结束后补充松开指令")), "0", "", "recCommon")
-            . card(GetLang("后台指令"), "&#xEF1F;", tog(GetLang("后台化"), "BackgroundTogCon", MainSoftData.RecordBackground, GetLang("目标窗口不支持后台时指令无效"))
-                . row(GetLang("目标窗口"), '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="' optionWidth '"/><ColumnDefinition Width="40"/></Grid.ColumnDefinitions><TextBox Name="BackgroundWinCon" IsReadOnly="True"' selfTip pathBoxAttr ' Text="' (SubStr(this._XmlEsc(String(MainSoftData.RecordBackgroundWin)), 1, 1) == "{" ? "{}" : "") this._XmlEsc(String(MainSoftData.RecordBackgroundWin)) '"/><Button Grid.Column="1" Name="BtnBgWinEdit" Content="&#xE70F;" FontFamily="' iconFont '" FontSize="14" Width="32" Height="32" MinWidth="32" MinHeight="32" Margin="8,0,0,0" Padding="0" ToolTip="' GetLang("编辑目标窗口") '" AutomationProperties.Name="' GetLang("编辑目标窗口") '"/></Grid>'), "0,10,0,0", "", "recBg")
-            . card(GetLang("键盘"), "&#xE765;", tog(GetLang("键盘录制"), "KeyboardTogCon", MainSoftData.RecordKeyboard, GetLang("记录键盘操作")), "0,10,0,0", "", "recKey")
-            , card(GetLang("鼠标"), "&#xE962;", tog(GetLang("鼠标录制"), "MouseTogCon", MainSoftData.RecordMouse, GetLang("记录鼠标操作"))
-                . cmb(GetLang("鼠标轨迹"), "MouseTrailModeCon", GetLangArr(["不录制", "关键点位", "关键点相对位移", "全量"]), MainSoftData.RecordMouseTrail, true)
-                . num(GetLang("速度 (0~100)"), "MouseTrailSpeedCon", MainSoftData.RecordMouseTrailSpeed), "0", "", "recMouse")
-            . card(GetLang("手柄"), "&#xE7FC;", tog(GetLang("手柄录制"), "JoyTogCon", MainSoftData.RecordJoy, GetLang("记录手柄操作"))
-                . num(GetLang("检测间隔 (ms)"), "JoyIntervalCon", MainSoftData.RecordJoyInterval), "0,10,0,0", "", "recJoy")))
+                . tog(GetLang("结束自动添加按键松开"), "AutoLoosenCon", MainSoftData.RecordAutoLoosen, GetLang("录制结束后补充松开指令"))
+                . tog(GetLang("键盘录制"), "KeyboardTogCon", MainSoftData.RecordKeyboard, GetLang("记录键盘操作"))
+                . tog(GetLang("鼠标录制"), "MouseTogCon", MainSoftData.RecordMouse, GetLang("记录鼠标操作"))
+                . tog(GetLang("手柄录制"), "JoyTogCon", MainSoftData.RecordJoy, GetLang("记录手柄操作"))
+                . tog(GetLang("后台化"), "BackgroundTogCon", MainSoftData.RecordBackground, GetLang("目标窗口不支持后台时指令无效")), "0", "", "recCommon")
+        recordOptions := card(GetLang("选项"), "&#xE713;", cmb(GetLang("鼠标轨迹"), "MouseTrailModeCon", GetLangArr(["不录制", "关键点位", "关键点相对位移", "全量"]), MainSoftData.RecordMouseTrail, true)
+                . num(GetLang("速度 (0~100)"), "MouseTrailSpeedCon", MainSoftData.RecordMouseTrailSpeed)
+                . num(GetLang("手柄间隔(ms)"), "JoyIntervalCon", MainSoftData.RecordJoyInterval)
+                . row(GetLang("目标窗口"), '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="' optionWidth '"/><ColumnDefinition Width="40"/></Grid.ColumnDefinitions><TextBox Name="BackgroundWinCon" IsReadOnly="True"' selfTip pathBoxAttr ' Text="' (SubStr(this._XmlEsc(String(MainSoftData.RecordBackgroundWin)), 1, 1) == "{" ? "{}" : "") this._XmlEsc(String(MainSoftData.RecordBackgroundWin)) '"/><Button Grid.Column="1" Name="BtnBgWinEdit" Content="&#xE70F;" FontFamily="' iconFont '" FontSize="14" Width="32" Height="32" MinWidth="32" MinHeight="32" Margin="8,0,0,0" Padding="0" ToolTip="' GetLang("编辑目标窗口") '" AutomationProperties.Name="' GetLang("编辑目标窗口") '"/></Grid>'), "0", "", "recOptions")
+
+        ; 固定左右位置，避免自适应分栏按卡片高度重新排列。
+        recordLayout := '<Grid Name="SetRecordLayout" VerticalAlignment="Top"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
+            . '<StackPanel Grid.Column="0" VerticalAlignment="Top">' recordCommon '</StackPanel>'
+            . '<StackPanel Grid.Column="2" VerticalAlignment="Top">' recordOptions '</StackPanel></Grid>'
+        recordPage := page("record", recordLayout)
 
         ; ---------- 页：快捷键 ----------
         hotkeyGroups := [
@@ -631,11 +679,8 @@
         if (uiFoldNames.Length == 0)
             uiFoldNames.Push(GetLang("面板") " 1")
         this._setSearchPage := "trigger"
-        uiGeneralCard := card(GetLang("通用"), "&#xE713;", tog(GetLang("桌宠"), "ChkL2dMascot", MainSoftData.ShowL2dMascot, GetLang("独立窗口显示若梦兔，不影响宏运行"))
-                . tog(GetLang("后台鼠标光标"), "ChkBGMouseCursor", MainSoftData.BGMouseCursor, GetLang("后台鼠标操作时在目标位置显示虚拟光标"))
-                . tog(GetLang("分组管理"), "ChkMacroGroups", MainSoftData.ShowMacroGroups, GetLang("在宏页左侧显示扩展按钮；各分组配置同时生效")), "0", "", "uiGeneral")
         wheelCard := card(GetLang("轮盘宏-轮盘"), "&#xEB05;", tog(GetLang("固定位置"), "WheelFixedPosCon", MainSoftData.FixedMenuWheel, GetLang("固定在屏幕中下方"))
-                    . tog(GetLang("显示扇区名称提示"), "WheelShowTooltipCon", MainSoftData.MenuWheelShowTooltip, GetLang("悬停显示扇区名称"))
+                    . tog(GetLang("显示扇区名称"), "WheelShowTooltipCon", MainSoftData.MenuWheelShowTooltip, GetLang("悬停显示扇区名称"))
                     . cmb(GetLang("选择模式"), "WheelSelectModeCon", GetLangArr(["点击选择", "划线选择"]), MainSoftData.MenuWheelSelectMode)
                     . sld(GetLang("轮盘大小"), "WheelScaleCon", "WheelScaleVal", MainSoftData.MenuWheelScale, 50, 200, 10), "0", "", "wheel")
         uiPanelCard := card(GetLang("界面宏-浮窗"), "&#xE737;", tog(GetLang("界面激活时显示"), "UIPanelShowOnActiveCon", MainSoftData.UIPanelShowOnActive)
@@ -661,7 +706,9 @@
                         . tog(GetLang("补零"), "CountDownPadCon", MainSoftData.CountDownPadZero, GetLang("如 1:30:9 显示为 01:30:09；仅秒不补"))
                         . sld(GetLang("透明度"), "CountDownAlphaCon", "CountDownAlphaVal", MainSoftData.CountDownAlpha, 0, 100, 1)
                         . sld(GetLang("字体大小"), "CountDownFontCon", "CountDownFontVal", MainSoftData.CountDownFontSize, 8, 72, 1), "0,18,0,0", "", "countdown")
-        triggerPage := page("trigger", twoCol(uiGeneralCard . wheelCard . uiPanelCard . varMonitorCard . macroMonitorCard . countdownCard))
+        ; 宏监视器与倒计时作为一组参与分栏，保持同列上下顺序。
+        monitorCountdownGroup := '<StackPanel VerticalAlignment="Top">' macroMonitorCard countdownCard '</StackPanel>'
+        triggerPage := page("trigger", twoCol(wheelCard . uiPanelCard . varMonitorCard . monitorCountdownGroup))
 
         ; ---------- 页：主题 ----------
         tcMap := (MainSoftData.HasProp("ThemeColors") && IsObject(MainSoftData.ThemeColors)) ? MainSoftData.ThemeColors : AppThemeUtil.NewColorMapFromPreset(AppThemeUtil.GetDefaultPreset())
@@ -742,29 +789,25 @@
             aiModelXaml .= '<ComboBoxItem Content="' this._XmlEsc(String(mi)) '"/>'
         this._setSearchPage := "extensions"
         aiCard := card(GetLang("AI 助手"), "&#xE99A;", cmb(GetLang("模型商"), "AiProviderCon", aiProviderNames, AiAssist.ProviderIndex(MainSoftData.AiProvider) - 1, true)
-                    . row(GetLang("API URL"), '<TextBox Name="AiBaseUrlCon" Text="' this._XmlEsc(MainSoftData.AiApiBaseUrl) '" Height="32" MinHeight="32" Padding="6,0,18,0" VerticalContentAlignment="Center" FontSize="12" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>')
-                    . row(GetLang("API Key"), '<PasswordBox Name="AiApiKeyCon" Password="' this._XmlEsc(MainSoftData.AiApiKey) '" Height="32" MinHeight="32" Padding="6,0,18,0" VerticalContentAlignment="Center" FontSize="12" Background="{DynamicResource InputBg}" Foreground="{DynamicResource InputText}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>')
+                    . row(GetLang("API URL"), '<TextBox Name="AiBaseUrlCon" Width="350" HorizontalAlignment="Left" Text="' this._XmlEsc(MainSoftData.AiApiBaseUrl) '" Height="32" MinHeight="32" Padding="6,0,18,0" VerticalContentAlignment="Center" FontSize="12" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>')
+                    . row(GetLang("API Key"), '<PasswordBox Name="AiApiKeyCon" Width="350" HorizontalAlignment="Left" Password="' this._XmlEsc(MainSoftData.AiApiKey) '" Height="32" MinHeight="32" Padding="6,0,18,0" VerticalContentAlignment="Center" FontSize="12" Background="{DynamicResource InputBg}" Foreground="{DynamicResource InputText}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>')
                     . row(GetLang("模型列表"), '<Grid HorizontalAlignment="Left"><Grid.ColumnDefinitions><ColumnDefinition Width="' optionWidth '"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><ComboBox Name="AiModelCon" IsEditable="True" Text="' this._XmlEsc(MainSoftData.AiModel) '" Height="32" MinHeight="32" VerticalContentAlignment="Center" FontSize="12" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1">' aiModelXaml '</ComboBox><Button Grid.Column="1" Name="BtnAiRefreshModels" Content="&#xE72C;" FontFamily="' iconFont '" FontSize="14" Width="32" Height="32" MinWidth="32" MinHeight="32" Padding="0" Margin="8,0,0,0" ToolTip="' this._XmlEsc(GetLang("刷新")) '"/></Grid>')
                     . cmb(GetLang("写入权限"), "AiAccessCon", aiAccessNames, MainSoftData.AiAccessMode, false, ""
                         , ["只能读取文件和配置。", "写入仅限软件目录。", "读写不限路径，可执行命令和脚本。"], 132), "0", "", "aiAssist")
 
         this._setSearchPage := "extensions"
+        ; 自定义目标紧跟下拉框；空值占位由 WPF 绑定控制，输入时不修改实际文本。
+        targetCustom := '<Grid Name="TranslateTargetCustomHost" Width="200" Margin="8,0,0,0" Visibility="' (MainSoftData.TranslateTarget == "自定义" ? "Visible" : "Collapsed") '">'
+            . '<TextBox Name="TranslateTargetCustomCon" Style="{StaticResource RmtSingleLineTextBox}" Text="' this._XmlEsc(MainSoftData.TranslateTargetCustom) '" Width="200" Height="32" MinHeight="32" VerticalContentAlignment="Center" FontSize="12" Background="White" Foreground="Black" CaretBrush="Black" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>'
+            . '<TextBlock Text="' this._XmlEsc(GetLang("请输入目标语言")) '" Margin="6,0,6,0" VerticalAlignment="Center" FontSize="12" Foreground="#777777" IsHitTestVisible="False"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=TranslateTargetCustomCon}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock></Grid>'
         translateCard := card(GetLang("翻译模块"), "&#xE8F2;",
             cmb(GetLang("模型"), "TranslateEngineCon", GetLangArr(TranslateCommand.Engines), CurrentCommandChoiceIndex(MainSoftData.TranslateEngine, TranslateCommand.Engines), true)
             . cmb(GetLang("设备"), "TranslateDeviceCon", GetLangArr(TranslateCommand.Devices), CurrentCommandChoiceIndex(MainSoftData.TranslateDevice, TranslateCommand.Devices), true)
-            . cmb(GetLang("目标语言"), "TranslateTargetCon", GetLangArr(TranslateCommand.Targets), CurrentCommandChoiceIndex(MainSoftData.TranslateTarget, TranslateCommand.Targets), true)
-            . row(GetLang("自定义语言"), '<TextBox Name="TranslateTargetCustomCon" Style="{StaticResource RmtSingleLineTextBox}" Text="' this._XmlEsc(MainSoftData.TranslateTargetCustom) '" Width="' optionWidth '" HorizontalAlignment="Left" IsEnabled="' (MainSoftData.TranslateTarget == "自定义" ? "True" : "False") '"/>')
+            . cmb(GetLang("目标语言"), "TranslateTargetCon", GetLangArr(TranslateCommand.Targets), CurrentCommandChoiceIndex(MainSoftData.TranslateTarget, TranslateCommand.Targets), true, , , , , targetCustom)
             . row(GetLang("术语表"), '<StackPanel Orientation="Horizontal"><TextBlock Name="TranslateGlossarySummary" Text="' this._XmlEsc(Format(GetLang("已配置 {} 条术语"), TranslateCommand.ParseGlossary(MainSoftData.TranslateGlossary).Length)) '" Foreground="{DynamicResource TextSub}" VerticalAlignment="Center" Margin="0,0,10,0"/><Button Name="BtnTranslateGlossary" Content="&#xE70F;" FontFamily="' iconFont '" FontSize="14" Width="32" Height="32" MinWidth="32" MinHeight="32" Padding="0" ToolTip="' GetLang("编辑") '" AutomationProperties.Name="' GetLang("编辑") '"/></StackPanel>')
             . num(GetLang("翻译超时(ms)"), "EditTranslateTimeout", MainSoftData.TranslateTimeoutMs, GetLang("本地模型的翻译时限；AI翻译使用指令中的超时设置。")), "0", "", "translate")
-        moduleCard := card(GetLang("模块设置"), "&#xEA86;", cmb(GetLang("截图工具"), "CmbScreenShot", GetLangArr(["微软截图", "RMT截图", "SC截图"]), MainSoftData.ScreenShotType, false, ""
-                        , ["调用 Windows 自带截图工具。", "内置框选截图，支持边缘吸附。", "支持标注、马赛克和贴图。"], 132)
-                    . cmb(GetLang("OCR类型"), "CmbOCRType", ["RapidOCR", "Tesseract OCR"], MainSoftData.OCRTypeValue, false, GetLang("Tesseract OCR 可以在插件处下载。")
-                        , ["默认引擎，使用 PP-OCRv6 识别中英文。", "使用 Tesseract 语言包识别中英文。"], 132)
-                    . cmb(GetLang("Excel打开方式"), "CmbExcelBackend", GetLangArr(["C# DLL", "AHK（兼容）"]), MainSoftData.ExcelBackend, false, ""
-                        , ["默认方式，优先连接已打开的工作簿。", "使用原有 AHK 读写方式。"], 132)
-                    . cmb(GetLang("图片识别模型"), "CmbSearchImage", GetLangArr(["OpenCV", "RMT搜图"]), MainSoftData.SearchImageType, false, ""
-                        , ["默认灰度匹配，支持颜色匹配和缩放自适应。", "使用 AHK 内置的图片搜索。"], 132)
-                    . tog(GetLang("图片识别自适应"), "ChkSearchImageAdaptive", MainSoftData.SearchImageAdaptive, GetLang("仅 OpenCV 生效，匹配分辨率或 DPI 缩放变化后的图片")), "0,10,0,0", "", "modules")
+        moduleCard := card(GetLang("模块设置"), "&#xEA86;", cmb(GetLang("Excel打开方式"), "CmbExcelBackend", GetLangArr(["C# DLL", "AHK（兼容）"]), MainSoftData.ExcelBackend, false, ""
+                        , ["默认方式，优先连接已打开的工作簿。", "使用原有 AHK 读写方式。"], 132), "0,10,0,0", "", "modules")
         extensionPage := page("extensions", twoCol(aiCard, translateCard . moduleCard))
 
         ; ---------- 组装：左侧导航 + 右侧页面 ----------

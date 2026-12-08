@@ -60,7 +60,7 @@ class MenuWheelGlobalSettingGui {
         panel := scrollViewer.Add("StackPanel").Margin("30, 6, 30, 12")
 
         row3 := panel.Add("StackPanel").Orientation("Horizontal").Margin("0,4,0,0")
-        row3.Add("CheckBox").Name("ShowTooltipCon").Content(GetLang("显示扇区名称提示")).Foreground("{DynamicResource TextMain}").FontSize(13)
+        row3.Add("CheckBox").Name("ShowTooltipCon").Content(GetLang("显示扇区名称")).Foreground("{DynamicResource TextMain}").FontSize(13)
 
         row1 := panel.Add("StackPanel").Orientation("Horizontal").Margin("0,8,0,0")
         row1.Add("CheckBox").Name("FixedPosCon").Content(GetLang("固定位置（屏幕中下方）")).Foreground("{DynamicResource TextMain}").FontSize(13)

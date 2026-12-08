@@ -65,6 +65,10 @@ class SettingMgrGui {
         main.Rows(titleHeight, "*")
 
         chrome := XAMLHost.AddTitleBar(main, title, titleHeight)
+        ; 关闭钮使用独立的危险操作反馈，避免普通悬停色与标题栏底色接近。
+        closeStyle := StrReplace(AppThemeUtil.TitleCloseBtnStyle(), '<Style TargetType="Button">', '<Style x:Key="TitleBarCloseButton" TargetType="Button">')
+        closeStyle := StrReplace(closeStyle, "{DynamicResource EditHoverBg}", "{DynamicResource MainDangerHoverBg}")
+        closeStyle := StrReplace(closeStyle, "{DynamicResource BtnPressBg}", "{DynamicResource MainDangerPressBg}")
 
         body := main.Add("Border").Grid_Row(1).Background("{DynamicResource BgColor}")
         scrollViewer := body.Add("ScrollViewer").VerticalScrollBarVisibility("Auto").HorizontalScrollBarVisibility("Disabled")
@@ -76,8 +80,8 @@ class SettingMgrGui {
         topBtnGap := 8
         replaceW := 168
 
-        ; 组内操作行：与「配置选项 + 下拉」同宽，左右按钮分别贴齐两端
-        operBtnW := 100
+        ; 组内操作行：每行两个按钮，固定宽度与列间距，整体居中
+        operBtnW := 120
 
         ; 共享仓库和旧版配置升级并排显示
         rowTop := panel.Add("Grid").Margin("0,2,0,0")
@@ -97,13 +101,11 @@ class SettingMgrGui {
         CmdEditorForm.Label(curLeft, "当前配置")
             .Foreground("{DynamicResource TextMain}").FontSize(13)
             .VerticalAlignment("Center").Grid_Column(0)
-        ; 当前配置名：剩余宽度内 Viewbox 仅缩小不放大；颜色跟随主题主文字
-        curNameBox := curLeft.Add("Viewbox").Grid_Column(1).Margin("4,0,8,0")
-            .Stretch("Uniform").StretchDirection("DownOnly")
-            .HorizontalAlignment("Left").VerticalAlignment("Center")
-        curNameBox.Add("TextBlock").Name("CurSettingCon").Text("")
-            .Foreground("{DynamicResource TextMain}").FontSize(13)
-            .VerticalAlignment("Center").TextAlignment("Left").TextWrapping("NoWrap")
+        ; 当前配置名：剩余宽度内省略，悬停看全称；颜色跟随主题主文字
+        curLeft.Add("TextBlock").Name("CurSettingCon").Grid_Column(1).Margin("4,0,8,0")
+            .Text("").Foreground("{DynamicResource TextMain}").FontSize(13)
+            .HorizontalAlignment("Stretch").VerticalAlignment("Center")
+            .TextAlignment("Left").TextWrapping("NoWrap").TextTrimming("CharacterEllipsis")
         curRight := rowCur.Add("StackPanel").Orientation("Horizontal").Grid_Column(1)
             .HorizontalAlignment("Right").VerticalAlignment("Center").Width(renameW + topBtnGap + repairW)
         this._AddBtn(curRight, "BtnRename", GetLang("重命名"), renameW).Margin("0,0," topBtnGap ",0")
@@ -125,8 +127,8 @@ class SettingMgrGui {
         operInner := operGroup.Add("StackPanel").Margin("12, 8, 12, 10")
 
         rowOpt := CmdEditorForm.Row(operInner, "配置选项").Margin("0,2,0,0")
-            .HorizontalAlignment("Stretch")
-        rowOpt.Add("ComboBox").Name("OperSettingCon").Grid_Column(1).MinWidth(156).Height(26).MinHeight(26)
+            .HorizontalAlignment("Center")
+        rowOpt.Add("ComboBox").Name("OperSettingCon").Grid_Column(1).Width(200).Height(26).MinHeight(26)
 
         this._AddPairBtnRow(operInner, "BtnLoad", GetLang("加载配置"), "BtnPack", GetLang("导出配置"),
             operBtnW, "0,12,0,0")
@@ -138,7 +140,7 @@ class SettingMgrGui {
         this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' title '" ShowInTaskbar="True" Width="488" Height="340"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'CornerRadius="{DynamicResource WindowRadius}"', 'CornerRadius="{DynamicResource PanelRadius}"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
-        this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '<CornerRadius x:Key="PanelRadius">8</CornerRadius>')
+        this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '<CornerRadius x:Key="PanelRadius">8</CornerRadius>' closeStyle)
 
         this.ui.OnEvent("Window", "Closing", ObjBindMethod(this, "OnWindowClosing"))
         this.ui.OnEvent("Window", "LoadedHwnd", ObjBindMethod(this, "OnWindowLoad"))
@@ -178,9 +180,10 @@ class SettingMgrGui {
             .FontSize(12).Cursor("Hand").Width(width).Height(28)
         btnStyle := this._btnStyle
         if (name == "BtnDel") {
-            btn.Background("#C42B1C").Foreground("#FFFFFF").BorderBrush("#C42B1C")
-            btnStyle := StrReplace(btnStyle, "{DynamicResource EditHoverBg}", "#A4262C")
-            btnStyle := StrReplace(btnStyle, "{DynamicResource EditHoverStroke}", "#A4262C")
+            btn.Background("{DynamicResource MainDeleteButtonBg}").Foreground("{DynamicResource TextMain}")
+            btnStyle := StrReplace(btnStyle, "{DynamicResource EditHoverBg}", "{DynamicResource MainDangerHoverBg}")
+            btnStyle := StrReplace(btnStyle, "{DynamicResource EditHoverStroke}", "{DynamicResource ErrorColor}")
+            btnStyle := StrReplace(btnStyle, "</ControlTemplate.Triggers>", '<Trigger Property="IsPressed" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource MainDangerPressBg}"/></Trigger></ControlTemplate.Triggers>')
         }
         btn.InjectResources(btnStyle)
         iconOnly := (name == "BtnRename" || name == "BtnRepair")
@@ -195,14 +198,14 @@ class SettingMgrGui {
         return btn
     }
 
-    ; 左右两端贴齐：左按钮对齐行起点，右按钮对齐行终点（与配置选项行同宽）
+    ; 两列按钮整体居中，列间固定留出 80 DIP
     _AddPairBtnRow(parent, leftName, leftText, rightName, rightText, btnW, margin) {
-        row := parent.Add("Grid").Margin(margin).HorizontalAlignment("Stretch")
-        row.Cols("*", "*")
+        row := parent.Add("Grid").Margin(margin).HorizontalAlignment("Center")
+        row.Cols(btnW, 80, btnW)
         this._AddBtn(row, leftName, leftText, btnW)
             .Grid_Column(0).HorizontalAlignment("Left")
         this._AddBtn(row, rightName, rightText, btnW)
-            .Grid_Column(1).HorizontalAlignment("Right")
+            .Grid_Column(2).HorizontalAlignment("Right")
         return row
     }
 
@@ -247,6 +250,7 @@ class SettingMgrGui {
         selIdx := 0
         try {
             this.ui.Update("CurSettingCon", "Text", MySoftData.CurSettingName)
+            this.ui.Update("CurSettingCon", "ToolTip", MySoftData.CurSettingName)
             this.ui.Update("OperSettingCon", "ClearItems", "")
             ns := 'xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"'
             for i, name in this.SettingList {

@@ -187,6 +187,51 @@ public partial class AhkWpfEngine
     public struct MONITORINFO { public int cbSize; public RECT rcMonitor; public RECT rcWork; public uint dwFlags; }
     [StructLayout(LayoutKind.Sequential)]
     public struct RECT { public int left, top, right, bottom; }
+    // APPBARDATA contains pointer-sized fields; default packing matches both x86 and x64.
+    [StructLayout(LayoutKind.Sequential)]
+    private struct APPBARDATA
+    {
+        public uint cbSize;
+        public IntPtr hWnd;
+        public uint uCallbackMessage;
+        public uint uEdge;
+        public RECT rc;
+        public IntPtr lParam;
+    }
+    [DllImport("shell32.dll")]
+    private static extern IntPtr SHAppBarMessage(uint message, ref APPBARDATA data);
+
+    private static RECT GetMaximizedWorkArea(IntPtr monitor, MONITORINFO info)
+    {
+        RECT work = info.rcWork;
+        // An auto-hidden taskbar may leave rcWork equal to rcMonitor. Keep its
+        // reveal edge exposed, in physical pixels, without adding to an existing inset.
+        for (uint edge = 0; edge < 4; edge++)
+        {
+            APPBARDATA data = new APPBARDATA();
+            data.cbSize = (uint)Marshal.SizeOf(typeof(APPBARDATA));
+            data.uEdge = edge;
+            data.rc = info.rcMonitor;
+            IntPtr bar = SHAppBarMessage(0x0000000B, ref data); // ABM_GETAUTOHIDEBAREX
+            if (bar == IntPtr.Zero)
+            {
+                // Older shells only expose the primary taskbar through this query.
+                bar = SHAppBarMessage(0x00000007, ref data); // ABM_GETAUTOHIDEBAR
+                if (bar != IntPtr.Zero && MonitorFromWindow(bar, 0) != monitor)
+                    bar = IntPtr.Zero;
+            }
+            if (bar == IntPtr.Zero) continue;
+            switch (edge)
+            {
+                case 0: work.left = Math.Max(work.left, info.rcMonitor.left + 2); break;
+                case 1: work.top = Math.Max(work.top, info.rcMonitor.top + 2); break;
+                case 2: work.right = Math.Min(work.right, info.rcMonitor.right - 2); break;
+                case 3: work.bottom = Math.Min(work.bottom, info.rcMonitor.bottom - 2); break;
+            }
+        }
+        return work;
+    }
+
     [DllImport("user32.dll")]
     public static extern IntPtr MonitorFromWindow(IntPtr handle, int flags);
     [DllImport("user32.dll", CharSet = CharSet.Auto)]

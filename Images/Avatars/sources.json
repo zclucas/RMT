@@ -1,0 +1,156 @@
+[
+  {
+    "file": "Contributors/boxstudy.jpg",
+    "name": "boxstudy",
+    "kind": "contributor",
+    "source": "https://github.com/boxstudy",
+    "note": "预先下载的账号头像；仅用于贡献者身份展示。"
+  },
+  {
+    "file": "Contributors/burakceliks.png",
+    "name": "burakceliks",
+    "kind": "contributor",
+    "source": "https://github.com/burakceliks",
+    "note": "预先下载的账号头像；仅用于贡献者身份展示。 已无损压缩，保留原尺寸。"
+  },
+  {
+    "file": "Contributors/gushulily.jpg",
+    "name": "gushulily",
+    "kind": "contributor",
+    "source": "https://github.com/gushulily",
+    "note": "预先下载的账号头像；仅用于贡献者身份展示。"
+  },
+  {
+    "file": "Contributors/mywen35-beep.jpg",
+    "name": "mywen35-beep",
+    "kind": "contributor",
+    "source": "https://github.com/mywen35-beep",
+    "note": "预先下载的账号头像；仅用于贡献者身份展示。"
+  },
+  {
+    "file": "Contributors/olekeep.png",
+    "name": "olekeep",
+    "kind": "contributor",
+    "source": "https://github.com/olekeep",
+    "note": "预先下载的账号头像；仅用于贡献者身份展示。 已无损压缩，保留原尺寸。"
+  },
+  {
+    "file": "Contributors/sovaedv776.png",
+    "name": "sovaedv776",
+    "kind": "contributor",
+    "source": "https://github.com/sovaedv776",
+    "note": "预先下载的账号头像；仅用于贡献者身份展示。 已无损压缩，保留原尺寸。"
+  },
+  {
+    "file": "Contributors/t8numen.jpg",
+    "name": "t8numen",
+    "kind": "contributor",
+    "source": "https://github.com/t8numen",
+    "note": "预先下载的账号头像；仅用于贡献者身份展示。"
+  },
+  {
+    "file": "Contributors/yun.jpg",
+    "name": "yun",
+    "kind": "contributor",
+    "source": "https://github.com/yunkuangao",
+    "note": "预先下载的账号头像；仅用于贡献者身份展示。"
+  },
+  {
+    "file": "Contributors/zclucas.jpg",
+    "name": "zclucas",
+    "kind": "contributor",
+    "source": "https://github.com/zclucas",
+    "note": "预先下载的账号头像；仅用于贡献者身份展示。"
+  },
+  {
+    "file": "Projects/discourse.png",
+    "name": "Discourse",
+    "kind": "project",
+    "source": "https://raw.githubusercontent.com/discourse/discourse/HEAD/images/discourse-readme-logo.png",
+    "note": "原始字标保留；界面通过 CroppedBitmap 选取左侧 D 标识（10,10,66,66）。 已用 256 色索引压缩，保留尺寸及透明背景。"
+  },
+  {
+    "file": "Projects/opencv.png",
+    "name": "OpenCV",
+    "kind": "project",
+    "source": "https://github.com/opencv.png?size=128",
+    "note": "上游公开标识，按原比例缩小。 已用 256 色索引压缩，保留尺寸及透明背景。"
+  },
+  {
+    "file": "Projects/autohotkey.png",
+    "name": "AutoHotkey v2",
+    "kind": "project",
+    "source": "https://github.com/AutoHotkey.png?size=128",
+    "note": "上游公开标识，按原比例缩小。 已无损压缩，保留原尺寸。"
+  },
+  {
+    "file": "Projects/onnxruntime.png",
+    "name": "ONNX Runtime",
+    "kind": "project",
+    "source": "https://raw.githubusercontent.com/microsoft/onnxruntime/HEAD/docs/images/ONNX_Runtime_logo_dark.png",
+    "note": "原始字标保留；界面通过 CroppedBitmap 选取左侧图形（24,28,80,84）。 已用 256 色索引压缩，保留尺寸及透明背景。"
+  },
+  {
+    "file": "Projects/viiper.png",
+    "name": "VIIPER",
+    "kind": "project",
+    "source": "https://raw.githubusercontent.com/Alia5/VIIPER/HEAD/docs/viiper.svg",
+    "note": "上游公开标识，按原比例缩小；SVG 转为 PNG。"
+  },
+  {
+    "file": "Projects/usbip-win2.png",
+    "name": "usbip-win2",
+    "kind": "project",
+    "source": "https://raw.githubusercontent.com/vadimgrn/usbip-win2/HEAD/userspace/wusbip/resources/USBip.svg",
+    "note": "上游公开标识，按原比例缩小；SVG 转为 PNG。 已用 256 色索引压缩，保留尺寸及透明背景。"
+  },
+  {
+    "file": "Projects/zxing-net.png",
+    "name": "ZXing.Net",
+    "kind": "project",
+    "source": "https://raw.githubusercontent.com/micjahn/ZXing.Net/master/Icons/logo.jpg",
+    "note": "上游公开标识，按原比例缩小。 已用 256 色索引压缩，保留尺寸及透明背景。"
+  },
+  {
+    "file": "Projects/psd2live.png",
+    "name": "PSD2Live / p2l-runtime",
+    "kind": "project",
+    "source": "https://raw.githubusercontent.com/tsunehimatoi/psd2live/HEAD/docs/branding/psd2live-icon-mesh.png",
+    "note": "上游公开标识，按原比例缩小。 已用 256 色索引压缩，保留尺寸及透明背景。"
+  },
+  {
+    "file": "Projects/newtonsoft-json.png",
+    "name": "Newtonsoft.Json",
+    "kind": "project",
+    "source": "https://raw.githubusercontent.com/JamesNK/Newtonsoft.Json/HEAD/Doc/icons/logo.jpg",
+    "note": "上游公开标识，按原比例缩小。 已无损压缩，保留原尺寸。"
+  },
+  {
+    "file": "Projects/tomlyn.png",
+    "name": "Tomlyn",
+    "kind": "project",
+    "source": "https://xoofx.github.io/Tomlyn/img/Tomlyn.png",
+    "note": "上游项目站点 Logo。 已无损压缩，保留原尺寸。"
+  },
+  {
+    "file": "Projects/screencapture.png",
+    "name": "ScreenCapture",
+    "kind": "project",
+    "source": "Plugins/ScreenCapture/ScreenCapture.exe",
+    "note": "从仓库内原版程序提取应用图标。"
+  },
+  {
+    "file": "Projects/vigem-bus.png",
+    "name": "ViGEm Bus",
+    "kind": "project",
+    "source": "Plugins/ViGEm/installer/ViGEmBus.exe",
+    "note": "从仓库内原版安装程序提取应用图标。"
+  },
+  {
+    "file": "../Soft/rmt.png",
+    "name": "RMT",
+    "kind": "brand",
+    "source": "RMT 项目现有品牌图",
+    "note": "RMT 自身品牌图，共用于 README 和赞助默认占位；无损压缩并保留原尺寸。"
+  }
+]
