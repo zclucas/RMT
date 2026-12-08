@@ -315,7 +315,7 @@ MacroCommandActions() {
         "时间", OnTimeData,
         "提示", OnPrompt,
         "注释", (*) => "",
-        "区块注释", (*) => "",
+        "区块注释", OnBlockComment,
         "抓图", OnScreenShot,
         "图形开始节点", OnGraphStartNode
     )
@@ -1149,6 +1149,13 @@ OnOutput(tableItem, cmd, index) {
         Content := GetReplaceVarText(tableItem, index, Data.Text)
         MySetGlobalVariable([VarName], [Content], false)
     }
+}
+
+OnBlockComment(tableItem, cmd, index) {
+    paramArr := StrSplit(cmd, "_")
+    Data := GetMacroCMDData(paramArr[1])
+    if (IsObject(Data) && Data.HasOwnProp("BodyMacro") && Data.BodyMacro != "")
+        RunMacroBodyOnce(tableItem, Data.BodyMacro, index)
 }
 
 OnLoop(tableItem, cmd, index) {
