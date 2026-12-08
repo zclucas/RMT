@@ -1,4 +1,6 @@
-<h1 align="center">🐇 RMT（若梦兔）</h1>
+<p align="center"><img src="Images/Soft/rabit.ico" alt="RMT" width="128" height="128"></p>
+
+<h1 align="center">RMT（若梦兔）</h1>
 
 <p align="center">
   <b>基于 AutoHotkey v2 的可视化自动化工具</b><br>

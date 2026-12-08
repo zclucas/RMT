@@ -1,3 +1,5 @@
+<p align="center"><img src="../Images/Soft/rmt.png" alt="RMT" width="128" height="128"></p>
+
 <h1 align="center">🐇 RMT（若夢兔）</h1>
 
 <p align="center">

@@ -384,8 +384,9 @@ public partial class AhkWpfEngine
                 {
                     MONITORINFO monitorInfo = new MONITORINFO();
                     monitorInfo.cbSize = Marshal.SizeOf(typeof(MONITORINFO));
-                    GetMonitorInfo(monitor, ref monitorInfo);
-                    RECT rcWorkArea = monitorInfo.rcWork;
+                    if (!GetMonitorInfo(monitor, ref monitorInfo))
+                        return IntPtr.Zero;
+                    RECT rcWorkArea = GetMaximizedWorkArea(monitor, monitorInfo);
                     RECT rcMonitorArea = monitorInfo.rcMonitor;
                     mmi.ptMaxPosition.x = Math.Abs(rcWorkArea.left - rcMonitorArea.left);
                     mmi.ptMaxPosition.y = Math.Abs(rcWorkArea.top - rcMonitorArea.top);

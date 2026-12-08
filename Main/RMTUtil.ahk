@@ -622,6 +622,13 @@ EnsureSponsorLogo(logo) {
         return ""
     dir := GetSponsorLogoDir()
     path := dir "\" name
+    if (name = "rmt.png" && RmtAssetMissing(path)) {
+        try {
+            if (!DirExist(dir))
+                DirCreate(dir)
+            FileInstall "Images\Soft\rmt.png", path, 1
+        }
+    }
     if (!RmtAssetMissing(path))
         return path
     if (busy || (!bundleReady && A_TickCount < retryAfter))

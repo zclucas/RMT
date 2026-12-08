@@ -69,6 +69,9 @@ Compat_UpgradeDir(dir, installed := false) {
         }
         if (FileExist(dir "\MainSettings.toml"))
             Compat13_UpgradeSettings(dir)
+        ; 1.2 已使用自增宏序号；遗留时间戳在 1.2.2 来源阶段消歧并重绑。
+        ; 先建立唯一宏身份，再进行 1.3 指令语义迁移。
+        IniImport_ExpandFlatMacroFile(dir)
         Compat13_UpgradeProfile(dir)
     } else if (upgradePreview) {
         ; 已安装的上一版预览配置只需迁移分支末尾的流程控制。

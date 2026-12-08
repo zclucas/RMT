@@ -484,7 +484,6 @@ Compat13_Settings(sections) {
 
 Compat13_UpgradeProfile(dir) {
     Compat13_UpgradeDir(dir)
-    IniImport_ExpandFlatMacroFile(dir)
     Compat13_UpgradeBuiltinVariables(dir)
     Compat13_UpgradeWindowBindings(dir)
     Compat13_UpgradePrompts(dir)

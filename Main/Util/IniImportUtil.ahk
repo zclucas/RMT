@@ -586,7 +586,8 @@ IniImport_ExpandFlatMacroFile(settingDir) {
     return true
 }
 
-; 重排宏后优先按源身份重绑。完整旧列表保留 1.2.2 找不到序列号时的索引回退。
+; 1.2.2 来源兼容：1.2 新建宏已用自增序号，但旧配置仍可能保留重复时间戳。
+; 完整列表先核对旧序号 + 索引；分享列表仅接受唯一旧序号，不能猜测重排前的位置。
 ; 映射仅来自导入包，不能使用当前正在运行的配置。
 IniImport_MigrateMacroRefs(settingDir, tables, legacyKv) {
     path := settingDir "\SubMacroFile.toml"
@@ -614,7 +615,7 @@ IniImport_MigrateMacroRefs(settingDir, tables, legacyKv) {
         serialLists[symbol] := serials
         indices := Map()
         for i, oldSerial in serials {
-            if (oldSerial != "" && (!full || !indices.Has(oldSerial)))
+            if (oldSerial != "")
                 indices[oldSerial] := indices.Has(oldSerial) ? 0 : i
         }
         serialIndices[symbol] := indices
@@ -636,7 +637,9 @@ IniImport_MigrateMacroRefs(settingDir, tables, legacyKv) {
                 idx := oldIndex
             else if (oldSerial != "")
                 idx := indices.Get(oldSerial, 0)
-            if (!idx && (fullLists[symbol] || (!data.HasOwnProp("MacroSerial") && indices.Count == 0)))
+            ; 重复时间戳必须由匹配的旧索引消歧，不能退回任意同号宏或冲突位置。
+            ambiguous := oldSerial != "" && indices.Has(oldSerial) && indices[oldSerial] == 0
+            if (!idx && !ambiguous && (fullLists[symbol] || (!data.HasOwnProp("MacroSerial") && indices.Count == 0)))
                 idx := oldIndex
         }
         if (!tb || idx < 1 || idx > tb.Items.Length) {
