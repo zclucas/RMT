@@ -338,6 +338,9 @@ public class VirtualListHost
                 fo.FoldTKTypeEnabled = _foldTKTypeEn;
                 fo.FoldSource = f.Length > 10 ? ParseInt(f[10]) : 0;
                 fo.FoldTriggerText = f.Length > 11 ? f[11] : fo.FoldTKStr;
+                fo.FoldKind = f.Length > 12 ? ParseInt(f[12]) : 0;
+                fo.FoldKindLabel = f.Length > 13 ? f[13] : "";
+                fo.FoldKindGlyph = f.Length > 14 && f[14].Length > 0 ? f[14] : "\uE8C9";
                 _byId[fo.Id] = fo;
                 newItems.Add(fo);
                 inFold = fo.Folded ? fo : null; // 折叠态 fold 吸收入后续行
@@ -345,16 +348,25 @@ public class VirtualListHost
             else if (inFold != null)
             {
                 VListRow r = ParseRow(f);
-                r.TKBtnEnabled = _tkBtnEn;
-                if (r.Source < 0) { r.TKTypeEnabled = _tkTypeEn; r.LoopEnabled = _loopEn; }
+                // 种类码来自行本身；只有旧协议（无种类码）才回落到页签级标志
+                if (f.Length <= 27) {
+                    r.TKBtnEnabled = _tkBtnEn;
+                    if (r.Source < 0) { r.TKTypeEnabled = _tkTypeEn; r.LoopEnabled = _loopEn; }
+                } else {
+                    r.TKBtnEnabled = (r.Kind == 3 || r.Source == 8) ? false : _tkBtnEn;
+                }
                 _byId[r.Id] = r;
                 inFold.ChildRows.Add(r);
             }
             else
             {
                 VListRow r = ParseRow(f);
-                r.TKBtnEnabled = _tkBtnEn;
-                if (r.Source < 0) { r.TKTypeEnabled = _tkTypeEn; r.LoopEnabled = _loopEn; }
+                if (f.Length <= 27) {
+                    r.TKBtnEnabled = _tkBtnEn;
+                    if (r.Source < 0) { r.TKTypeEnabled = _tkTypeEn; r.LoopEnabled = _loopEn; }
+                } else {
+                    r.TKBtnEnabled = (r.Kind == 3 || r.Source == 8) ? false : _tkBtnEn;
+                }
                 _byId[r.Id] = r;
                 newItems.Add(r);
             }
@@ -513,6 +525,7 @@ public class VirtualListHost
             df.FoldTKStr = sf.FoldTKStr;
             df.Folded = sf.Folded;
             df.HasBody = sf.HasBody;
+            df.IsLastInFold = sf.IsLastInFold;
             df.IsFirstFold = sf.IsFirstFold;
             df.IsLastFold = sf.IsLastFold;
             df.IsAltFold = sf.IsAltFold;
@@ -520,6 +533,9 @@ public class VirtualListHost
             df.ShowFront = sf.ShowFront;
             df.FoldTKTypeEnabled = sf.FoldTKTypeEnabled;
             df.FoldSource = sf.FoldSource;
+            df.FoldKind = sf.FoldKind;
+            df.FoldKindLabel = sf.FoldKindLabel;
+            df.FoldKindGlyph = sf.FoldKindGlyph;
             df.FoldTriggerText = sf.FoldTriggerText;
             df.ChildRows = sf.ChildRows;
             return;
@@ -1117,6 +1133,8 @@ public class VirtualListHost
         if (fold != null)
         {
             fold.HasBody = lastRow != null;
+            // 模块下面没有可见行（折叠或无条目）时，模块头本身就是这一组的最后一行
+            fold.IsLastInFold = lastRow == null;
             foreach (VListRow r in fold.ChildRows)
                 r.FoldForbid = fold.FoldForbid;
         }
@@ -1257,7 +1275,10 @@ public class VirtualListHost
     private static void ApplyRowConfigFlags(VListRow r, string[] f)
     {
         r.Source = f.Length > 26 ? ParseInt(f[26]) : -1;
-        string[] glyphs = { "\uE92E", "\uE7FC", "\uE8D2", "\uE962", "\uEFA5", "\uE720", "\uE787", "\uE774" };
+        // 行种类码（0=触发 1=轮盘 2=浮窗 3=替换）：合并后同一张表里可混排，
+        // 行级语义一律以它为准，不再由页签 Symbol 决定。
+        r.Kind = f.Length > 27 ? ParseInt(f[27]) : 0;
+        string[] glyphs = { "\uE92E", "\uE7FC", "\uE8D2", "\uE962", "\uEFA5", "\uE720", "\uE787", "\uE774", "\uE768" };
         r.SourceGlyph = r.Source >= 0 && r.Source < glyphs.Length ? glyphs[r.Source] : "\uE92E";
         r.MouseEntryVis = r.Source == 3 ? "Visible" : "Collapsed";
         r.TouchEntryVis = r.Source == 4 ? "Visible" : "Collapsed";
@@ -1265,12 +1286,17 @@ public class VirtualListHost
             r.TKTypeEnabled = r.Source <= 1;
             r.LoopEnabled = !(r.Source <= 1 && r.TKType == 2);
         }
+        // 按键替换行不是指令流：不给宏编辑器入口、不开循环次数
+        if (r.Kind == 3) {
+            r.TKTypeEnabled = false;
+            r.LoopEnabled = false;
+        }
         bool isNetRow = f.Length > 9 && f[9] == "1";
         bool isImageConfigRow = f.Length > 10 && f[10] == "1";
         bool isTimingRow = f.Length > 13 && f[13] == "1";
         bool isVoiceRow = f.Length > 15 && f[15] == "1";
         r.NetHelpVis = isNetRow ? "Visible" : "Collapsed";
-        r.NetTypeVis = (r.Source == 2 || isNetRow || isImageConfigRow || isTimingRow || isVoiceRow) ? "Collapsed" : "Visible";
+        r.NetTypeVis = (r.Source == 2 || r.Source == 8 || isNetRow || isImageConfigRow || isTimingRow || isVoiceRow) ? "Collapsed" : "Visible";
         r.KeyInputVis = (isImageConfigRow || isTimingRow) ? "Collapsed" : "Visible";
         r.ImageConfigVis = isImageConfigRow ? "Visible" : "Collapsed";
         r.HasConfigImage = f.Length > 11 && f[11] == "1";
@@ -1383,6 +1409,8 @@ public class VListRow : VLItem
     public string TKStr { get { return _TKStr; } set { Set(ref _TKStr, value, "TKStr"); } } private string _TKStr;
     public int Source { get { return _Source; } set { Set(ref _Source, value, "Source"); Set(ref _SourceVis, value >= 0 ? "Visible" : "Collapsed", "SourceVis"); } } private int _Source = -1;
     public string SourceVis { get { return _SourceVis; } } private string _SourceVis = "Collapsed";
+    // 行种类码：0=触发 1=轮盘 2=浮窗 3=替换
+    public int Kind { get; set; }
     public string LegacyEntriesVis { get { return _LegacyEntriesVis; } set { Set(ref _LegacyEntriesVis, value, "LegacyEntriesVis"); } } private string _LegacyEntriesVis;
     public string SourceGlyph { get { return _SourceGlyph; } set { Set(ref _SourceGlyph, value, "SourceGlyph"); } } private string _SourceGlyph;
     public string MouseEntryVis { get { return _MouseEntryVis; } set { Set(ref _MouseEntryVis, value, "MouseEntryVis"); } } private string _MouseEntryVis;
@@ -1458,6 +1486,10 @@ public class VListFold : VLItem
         }
     }
     private int _FoldSource;
+    // 模块种类码：0=触发 1=轮盘 2=浮窗 3=替换。只用于显示，不可切换。
+    public int FoldKind { get { return _FoldKind; } set { Set(ref _FoldKind, value, "FoldKind"); } } private int _FoldKind;
+    public string FoldKindLabel { get { return _FoldKindLabel; } set { Set(ref _FoldKindLabel, value, "FoldKindLabel"); } } private string _FoldKindLabel = "";
+    public string FoldKindGlyph { get { return _FoldKindGlyph; } set { Set(ref _FoldKindGlyph, value, "FoldKindGlyph"); } } private string _FoldKindGlyph = "\uE8C9";
     public string FoldKeyVis { get { return _FoldKeyVis; } } private string _FoldKeyVis = "Visible";
     public string FoldTriggerGlyph { get { return _FoldTriggerGlyph; } } private string _FoldTriggerGlyph = "\uE92E";
     public string FoldTriggerText { get { return _FoldTriggerText; } set { Set(ref _FoldTriggerText, value, "FoldTriggerText"); } }
@@ -1482,6 +1514,8 @@ public class VListFold : VLItem
     public string TKGlyphVis { get { return _TKGlyphVis; } set { Set(ref _TKGlyphVis, value, "TKGlyphVis"); } } private string _TKGlyphVis;
     public bool Folded { get { return _Folded; } set { Set(ref _Folded, value, "Folded"); } } private bool _Folded;
     public bool HasBody { get { return _HasBody; } set { Set(ref _HasBody, value, "HasBody"); } } private bool _HasBody;
+    // 这一组（模块）的最后一行：折叠或无条目时模块头自己是最后一行，用来收卡片圆角与下边线
+    public bool IsLastInFold { get { return _IsLastInFoldFold; } set { Set(ref _IsLastInFoldFold, value, "IsLastInFold"); } } private bool _IsLastInFoldFold;
     public bool IsFirstFold { get { return _IsFirstFold; } set { Set(ref _IsFirstFold, value, "IsFirstFold"); } } private bool _IsFirstFold;
     public bool IsLastFold { get { return _IsLastFold; } set { Set(ref _IsLastFold, value, "IsLastFold"); } } private bool _IsLastFold;
     public bool IsAltFold { get { return _IsAltFold; } set { Set(ref _IsAltFold, value, "IsAltFold"); } } private bool _IsAltFold;

@@ -687,9 +687,10 @@
         ; 自定义界面：面板下拉的数据源（界面宏的折叠框）
         uiFoldNames := []
         try {
-            uiTable := GetTableBySymbol("UI")
+            uiTable := UIMacroGui.DefaultTable()
             if (uiTable) {
-                for i, f in uiTable.Folds {
+                ; 下拉序号与设计器/位置设置一致：按本表浮窗模块顺序
+                for i, f in GetKindFolds(uiTable, "Panel") {
                     nm := Trim(String(f.Remark))
                     uiFoldNames.Push(nm == "" ? (GetLang("面板") " " i) : (i ". " nm))
                 }

@@ -21,11 +21,7 @@ ResetUIPanelCustomSchema(mainWin) {
 
     ; 存储键 = 折叠框 ID（与设计器/运行时一致）；取不到才退回数组下标
     fold := ""
-    try {
-        tableItem := GetTableBySymbol("UI")
-        if (tableItem && tableItem.Folds.Length >= foldIndex)
-            fold := tableItem.Folds[foldIndex]
-    }
+    try fold := GetKindFoldAt(UIMacroGui.DefaultTable(), "Panel", foldIndex)
     foldKey := UIMacroSchema.FoldKey(fold)
     if (foldKey == "")
         foldKey := String(foldIndex)

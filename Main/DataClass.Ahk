@@ -55,6 +55,9 @@ class MacroItem {
 class MacroFold {
     __New() {
         this.ID := ""               ;折叠框唯一 ID
+        ; 模块种类：Trigger/Wheel/Panel/Replace；空值由所属表推断（旧配置兼容）。
+        ; 模块级触发键的含义、条目渲染、浮窗位置是否落盘都以它为准，不再依赖表 Symbol。
+        this.Kind := ""
         this.GroupID := "g1"        ;管理分组；仅影响列表筛选，不参与触发与启用判断
         this.Remark := ""           ;折叠框备注
         this.FrontInfo := ""        ;折叠框前台信息

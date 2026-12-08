@@ -108,11 +108,19 @@ GetItemTableGlobal(itemID) {
     return GetTableByID(MySoftData.GlobalItemMap[itemID].TableID)
 }
 
-; 宏操作目标使用稳定条目 ID，再核对类别，支持同类别的多个页签。
+; 宏操作目标使用稳定条目 ID，再核对类别。
+; 合并后所有宏都在同一张表里，按行所属模块种类核对，不再比对表 Symbol。
 GetMacroTypeTargetTable(macroType, itemID) {
     tableItem := GetItemTableGlobal(itemID)
-    symbol := MacroTypeSymbol(macroType)
-    return tableItem && (tableItem.Symbol == symbol || (tableItem.Symbol == "Normal" && IsLegacyTriggerSymbol(symbol))) ? tableItem : ""
+    if (!tableItem)
+        return ""
+    kind := MacroKindOfName(macroType)
+    if (kind == "")
+        return tableItem   ; 当前宏等无种类约束的类别
+    item := tableItem.GetItem(itemID)
+    if (!item)
+        return ""
+    return GetFoldKind(tableItem.GetFold(item.FoldID), tableItem) == kind ? tableItem : ""
 }
 
 ; ===== 折叠框查询 API =====
@@ -319,3 +327,25 @@ MacroTypeSymbol(macroType) {
     }
     return macroType
 }
+
+; 宏操作下拉的类别名（含已并入触发宏表的旧分类）→ 模块种类；无种类约束返回 ""
+MacroKindOfName(macroType) {
+    name := String(macroType)
+    if (name == "" || name == "当前宏" || name == "触发宏" || name == "按键宏")
+        return name == "触发宏" || name == "按键宏" ? "Trigger" : ""
+    symbol := MacroTypeSymbol(name)
+    switch symbol {
+        case "Normal", "String", "Voice", "Timing", "Network": return "Trigger"
+        case "Gesture": return "Trigger"
+        case "Menu": return "Wheel"
+        case "UI": return "Panel"
+        case "SubMacro": return "Trigger"
+        case "Replace": return "Replace"
+    }
+    return ""
+}
+
+; 宏操作类别 → 显示名（用于下拉回显与旧配置兼容）
+MacroKindCategoryDefs() => [["Wheel", "轮盘宏"], ["Panel", "浮窗宏"], ["Replace", "按键替换"]]
+
+MacroKinds() => [["Trigger", "触发宏"], ["Wheel", "轮盘宏"], ["Panel", "浮窗宏"], ["Replace", "按键替换"]]

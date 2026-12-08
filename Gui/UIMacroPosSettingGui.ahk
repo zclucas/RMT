@@ -177,9 +177,8 @@ class UIMacroPosSettingGui {
     }
 
     _Fold() {
-        if (!IsObject(this.tableItem) || this.foldIndex < 1 || this.foldIndex > this.tableItem.Folds.Length)
-            return ""
-        return this.tableItem.Folds[this.foldIndex]
+        ; 序号基准 = 本表内浮窗模块的顺序（合并前与 UI 表 Folds 下标等价）
+        return GetKindFoldAt(this.tableItem, "Panel", this.foldIndex)
     }
 
     _SelIndex(name) {

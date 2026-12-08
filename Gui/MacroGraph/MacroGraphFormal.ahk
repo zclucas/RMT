@@ -172,9 +172,10 @@ class MacroGraphFormalMixin {
     _FormalMenuIndexItems() {
         items := []
         try {
-            tableItem := GetTableBySymbol("Menu")
-            if (tableItem) {
-                for f, fold in tableItem.Folds
+            for tbl in MySoftData.TableInfo {
+                if (IsStaticTable(tbl))
+                    continue
+                for f, fold in GetKindFolds(tbl, "Wheel")
                     items.Push(f ". " fold.Remark)
             }
         }

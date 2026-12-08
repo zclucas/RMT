@@ -10,13 +10,14 @@
         return '<Border' nsAttr nameAttr ' BorderBrush="{DynamicResource OutlineStroke}" ClipToBounds="False"' this._BorderSnap() '>'
             . '<Border.Style><Style TargetType="Border">'
             . '<Setter Property="CornerRadius" Value="0"/>'
-            . '<Setter Property="BorderThickness" Value="0"/>'
-            . '<Setter Property="Margin" Value="0"/>'
+            . '<Setter Property="BorderThickness" Value="1,0,1,0"/>'
+            . '<Setter Property="BorderBrush" Value="{DynamicResource OutlineStroke}"/>'
+            . '<Setter Property="Margin" Value="6,0,6,0"/>'
             . '<Setter Property="Padding" Value="4,3,6,3"/>'
             . '<Setter Property="Background" Value="' defBg '"/>'
             . '<Setter Property="MinHeight" Value="' (this._CtrlH() + 8) '"/>'
             . '<Style.Triggers>'
-            . '<DataTrigger Binding="{Binding IsAltRow}" Value="True"><Setter Property="Background" Value="{DynamicResource ListRowAltBg}"/></DataTrigger>'
+            . '<DataTrigger Binding="{Binding IsLastInFold}" Value="True"><Setter Property="BorderThickness" Value="1,0,1,1"/><Setter Property="CornerRadius" Value="0,0,6,6"/></DataTrigger>'
             . '<DataTrigger Binding="{Binding Forbid}" Value="True"><Setter Property="Background" Value="{DynamicResource ListRowForbidBg}"/></DataTrigger>'
             . '<DataTrigger Binding="{Binding FoldForbid}" Value="True"><Setter Property="Background" Value="{DynamicResource ListRowForbidBg}"/></DataTrigger>'
             . '<DataTrigger Binding="{Binding RowSel}" Value="True"><Setter Property="Background" Value="{DynamicResource TabSelBg}"/></DataTrigger>'
@@ -97,31 +98,19 @@
             . '</Grid>'
     }
 
-    _BuildFoldDividerXaml(vlMode, isFirst := false) {
-        ; 左右缩进的浅色细线，避开输入框上下边，避免三条线叠在一起。
-        rect := '<Rectangle Height="1" Margin="10,2,10,8" Fill="{DynamicResource FoldDivider}" SnapsToDevicePixels="True"'
-        if (vlMode) {
-            return rect . '>'
-                . '<Rectangle.Style><Style TargetType="Rectangle">'
-                . '<Setter Property="Visibility" Value="Visible"/>'
-                . '<Style.Triggers>'
-                . '<DataTrigger Binding="{Binding IsFirstFold}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>'
-                . '</Style.Triggers></Style></Rectangle.Style></Rectangle>'
-        }
-        if (isFirst)
-            return ""
-        return rect . '/>'
-    }
-
+    ; 模块 = 一张卡片：头行是卡片上半部（圆角在上），条目行补左右边线，
+    ; 最后一行收底边与下圆角。折叠或无条目时，模块头自己就是整张卡片。
     _BuildFoldCardBorderOpen() {
         return '<Border BorderBrush="{DynamicResource OutlineStroke}" ClipToBounds="False"' this._BorderSnap() '>'
             . '<Border.Style><Style TargetType="Border">'
             . '<Setter Property="Background" Value="{DynamicResource FoldHeaderBg}"/>'
-            . '<Setter Property="CornerRadius" Value="0"/>'
-            . '<Setter Property="BorderThickness" Value="0"/>'
-            . '<Setter Property="Margin" Value="0"/>'
-            . '<Setter Property="Padding" Value="8,6,8,6"/>'
+            . '<Setter Property="CornerRadius" Value="6,6,0,0"/>'
+            . '<Setter Property="BorderThickness" Value="1"/>'
+            . '<Setter Property="Margin" Value="6,12,6,0"/>'
+            . '<Setter Property="Padding" Value="0"/>'
             . '<Style.Triggers>'
+            . '<DataTrigger Binding="{Binding IsFirstFold}" Value="True"><Setter Property="Margin" Value="6,0,6,0"/></DataTrigger>'
+            . '<DataTrigger Binding="{Binding IsLastInFold}" Value="True"><Setter Property="CornerRadius" Value="6,6,6,6"/></DataTrigger>'
             . '<DataTrigger Binding="{Binding FoldForbid}" Value="True"><Setter Property="Background" Value="{DynamicResource ListRowForbidBg}"/></DataTrigger>'
             . '</Style.Triggers></Style></Border.Style>'
     }
@@ -185,8 +174,8 @@
         return empty ? "Visible" : "Collapsed"
     }
 
-    _BuildTKBtnInnerXaml(tkStr, vlMode, bindingName := "TKStr") {
-        kb := '&#xE92E;'
+    _BuildTKBtnInnerXaml(tkStr, vlMode, bindingName := "TKStr", glyph := "") {
+        kb := glyph != "" ? glyph : '&#xE92E;'
         if (vlMode) {
             ; 可见性由数据侧直接给 TKTextVis / TKGlyphVis（VListRow / VListFold 均有），
             ; 内联 DataTrigger 在注入模板中不生效，不能靠它切换
@@ -261,6 +250,31 @@
         return FileExist(fullPath) ? fullPath : ""
     }
 
+    ; 模块类型徽标：只显示，不可切换。
+    ; 类型在新建模块时一次性确定，之后固定——模块的触发通道、渲染方式和存储字段都由它决定，
+    ; 允许中途改会让已有宏的语义前后不一致（例如触发宏改成轮盘宏后，原来的触发键就没意义了）。
+    _BuildFoldKindXaml(t, f, fold, vlMode) {
+        fs := this._ListFs()
+        attrs := ' Width="' this._foldKindW '" Height="' this._CtrlH() '" Margin="0,0,4,0" CornerRadius="4"'
+            . ' Background="{DynamicResource ControlBg}" BorderBrush="{DynamicResource ControlBorder}"'
+            . ' BorderThickness="1" IsHitTestVisible="False"'
+        glyphAttrs := ' FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="' (fs + 1) '"'
+            . ' Margin="0,0,4,0" Foreground="{DynamicResource TextSub}" VerticalAlignment="Center"'
+        textAttrs := ' FontSize="' fs '" Foreground="{DynamicResource TextSub}"'
+            . ' TextTrimming="CharacterEllipsis" VerticalAlignment="Center"'
+        if (vlMode) {
+            return '<Border' attrs '><StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">'
+                . '<TextBlock Text="{Binding FoldKindGlyph}"' glyphAttrs '/>'
+                . '<TextBlock Text="{Binding FoldKindLabel}"' textAttrs '/>'
+                . '</StackPanel></Border>'
+        }
+        kind := GetFoldKind(fold, MySoftData.TableInfo[t])
+        return '<Border' attrs '><StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">'
+            . '<TextBlock Text="' this._XmlEsc(FoldKindGlyph(kind)) '"' glyphAttrs '/>'
+            . '<TextBlock Text="' this._XmlEsc(GetLang(FoldKindLabel(kind))) '"' textAttrs '/>'
+            . '</StackPanel></Border>'
+    }
+
     _BuildFoldRemarkFieldXaml(t, f, remark, vlMode) {
         foldFs := this._ListFs()
         ph := this._XmlEsc(GetLang("请输入备注信息"))
@@ -304,12 +318,10 @@
             . '</Style></TextBlock.Style></TextBlock></Grid>'
     }
 
-    ; 宏页签不展示模块前台；虚拟列表用绑定，实体行按表类型折叠
+    ; 宏页签不展示模块前台；虚拟列表用绑定，实体行按模块种类折叠
     _FoldFrontVisAttr(t, vlMode) {
         if (vlMode)
             return ' Visibility="{Binding ShowFrontVisibility}"'
-        if (t > 0 && CheckIsSubMacroTable(t))
-            return ' Visibility="Collapsed"'
         return ""
     }
 
@@ -336,16 +348,20 @@
     _BuildItemRow(t, i) {
         tableItem := MySoftData.TableInfo[t]
         item := tableItem.Items[i]
-        isMacro := CheckIsMacroTable(t)
-        isNormal := CheckIsNormalTable(t)
-        isTriggerStr := CheckIsStringMacroTable(t)
-        isTiming := CheckIsTimingMacroTable(t)
-        isSubMacro := CheckIsSubMacroTable(t)
-        isMenu := CheckIsMenuMacroTable(t)
-        isUI := GetTableSymbol(t) == "UI"
-        isVoice := GetTableSymbol(t) == "Voice"
-        isNetwork := GetTableSymbol(t) == "Network"
-        canEditTKType := GetMacroTriggerSymbol(tableItem, item) == "Normal" || GetTableSymbol(t) == "Replace"
+        ; 行类型由所属模块种类决定；触发通道由条目自身的 TriggerSource 决定。
+        ; 合并后所有宏同表混排，都不能再按表 Symbol 判定。
+        kind := GetItemFoldData(tableItem, i).kind
+        triggerSymbol := GetMacroTriggerSymbol(tableItem, item)
+        isMenu := kind == "Wheel"
+        isUI := kind == "Panel"
+        isImageConfig := isMenu || isUI
+        isTiming := triggerSymbol == "Timing"
+        isVoice := triggerSymbol == "Voice"
+        isNetwork := triggerSymbol == "Network"
+        isGesture := triggerSymbol == "Gesture"
+        isMacroLib := triggerSymbol == "SubMacro"   ; 触发方式=宏：不绑触发，供宏操作调用
+        canEditTKType := triggerSymbol == "Normal" && kind != "Replace"
+        hasTriggerEntries := kind == "Trigger" || kind == "Replace"
 
         if (isVoice) {
             ; 语音宏：触发键列显示唤醒词
@@ -354,7 +370,7 @@
         } else if (isNetwork) {
             ; §23 网络宏：触发键列显示「复制链接」，点击/右键=直接复制单次 URL
             tkStr := item.ID == "" ? GetLang("编辑") : GetLang("复制链接")
-        } else if (isTiming || tableItem.Symbol == "Gesture") {
+        } else if (isTiming || isGesture || isMacroLib) {
             tkStr := ""
         } else {
             tkStr := FormatHotkeyDisplay(MySoftData.FormatJoyTriggerKey(item.TK))
@@ -367,27 +383,27 @@
         if (isUI)
             tkTypeIdx := 3
 
-        if ((isNormal || GetTableSymbol(t) == "Replace") && tkStr == GetLang("编辑"))
+        if (hasTriggerEntries && tkStr == GetLang("编辑"))
             tkStr := ""
         ns := 'xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"'
         rowSel := this._sideTreeSel.Has(t) && this._sideTreeSel[t] == item.ID
-        triggerField := '<Button Name="TKBtn_' t '_' i '" Style="{StaticResource RmtItemFieldBtn}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Width="124" MinWidth="124" Margin="0,0,4,0" ToolTip="' GetLang((isMenu || isUI) ? "编辑" : (isTiming ? "定时" : "触发键")) '" IsEnabled="' (isSubMacro ? "False" : "True") '">' ((isMenu || isUI) ? this._BuildImageConfigBtnInnerXaml(false, t, i, this._GetItemConfigImagePath(t, item)) : (isTiming ? this._BuildTimingConfigBtnInnerXaml(false, t, i, HasTimingConfig(item)) : this._BuildTKBtnInnerXaml(tkStr, false))) '</Button>'
-        if (tableItem.Symbol == "Gesture")
+        triggerField := '<Button Name="TKBtn_' t '_' i '" Style="{StaticResource RmtItemFieldBtn}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Width="124" MinWidth="124" Margin="0,0,4,0" ToolTip="' GetLang(isImageConfig ? "编辑" : (isTiming ? "定时" : "触发键")) '" IsEnabled="' (isMacroLib ? "False" : "True") '">' (isImageConfig ? this._BuildImageConfigBtnInnerXaml(false, t, i, this._GetItemConfigImagePath(t, item)) : (isTiming ? this._BuildTimingConfigBtnInnerXaml(false, t, i, HasTimingConfig(item)) : this._BuildTKBtnInnerXaml(tkStr, false, "TKStr", isMacroLib ? '&#xE768;' : ""))) '</Button>'
+        if (isGesture)
             triggerField := this._GestureEntries(false, "Gesture_" t "_" i "_", item.TK)
         xaml := this._BuildItemCardOpen(ns, t, i, item.Forbid || GetItemFoldForbidState(tableItem, i), rowSel, colorHex)
             . '<Grid.ColumnDefinitions>' this._ItemInnerColDefs() '</Grid.ColumnDefinitions>'
             . this._BuildSeqNoXaml(false, t, i, rowSel)
             . this._BuildItemRemarkFieldXaml(t, i, item.Remark, false)
-            . '<DockPanel Grid.Column="4" LastChildFill="True" HorizontalAlignment="Stretch" Visibility="' (isSubMacro ? "Collapsed" : "Visible") '" Margin="' ((isMenu || isUI) ? "45,0,-45,0" : "0") '">'
-            . ((isNormal || GetTableSymbol(t) == "Replace") ? this._TriggerEntries(triggerField, false, "TKBtn_" t "_" i, tkStr) : triggerField)
+            . '<DockPanel Grid.Column="4" LastChildFill="True" HorizontalAlignment="Stretch" Visibility="' (kind == "Replace" ? "Visible" : "Visible") '" Margin="' (isImageConfig ? "45,0,-45,0" : "0") '">'
+            . (hasTriggerEntries ? this._TriggerEntries(triggerField, false, "TKBtn_" t "_" i, tkStr) : triggerField)
             . '</DockPanel>'
             . (isNetwork ? '<Button Grid.Column="5" Name="NetHelp_' t '_' i '" Style="{StaticResource RmtItemFieldBtn}" Width="' this._CtrlH() '" HorizontalAlignment="Left" Margin="0,0,4,0" Content="&#xE946;" ToolTip="' GetLang("网络触发说明") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14"/>' : '')
-            . '<ComboBox Grid.Column="5" Name="TKType_' t '_' i '" Style="{StaticResource RmtItemCombo}" Margin="0" SelectedIndex="' tkTypeIdx '" IsEnabled="' (canEditTKType ? "True" : "False") '" Visibility="' ((GetMacroTriggerSymbol(tableItem, item) == "String" || isSubMacro || isNetwork || isMenu || isUI || isVoice || isTiming || tableItem.Symbol == "Gesture") ? "Collapsed" : "Visible") '" ToolTip="' GetLang("触发类型") '">'
+            . '<ComboBox Grid.Column="5" Name="TKType_' t '_' i '" Style="{StaticResource RmtItemCombo}" Margin="0" SelectedIndex="' tkTypeIdx '" IsEnabled="' (canEditTKType ? "True" : "False") '" Visibility="' ((GetMacroTriggerSymbol(tableItem, item) == "String" || kind == "Replace" || isMacroLib || isNetwork || isMenu || isUI || isVoice || isTiming || isGesture) ? "Collapsed" : "Visible") '" ToolTip="' GetLang("触发类型") '">'
             . '<ComboBoxItem Content="' GetLang("按下") '"/><ComboBoxItem Content="' GetLang("松开") '"/><ComboBoxItem Content="' GetLang("松止") '"/><ComboBoxItem Content="' GetLang("开关") '"/><ComboBoxItem Content="' GetLang("长按") '"/><ComboBoxItem Content="' GetLang("双击") '"/>'
             . '</ComboBox>'
             . this._BuildItemEditGroupWrap(false, t
                 , this._BuildItemEditBtnXaml(t, i, item, false)
-                . '<ComboBox Grid.Column="1" Name="Loop_' t '_' i '" Style="{StaticResource RmtItemCombo}" Margin="0,0,4,0" IsEditable="True" IsEnabled="' (isMacro ? "True" : "False") '" ToolTip="' GetLang("循环次数") '">'
+                . '<ComboBox Grid.Column="1" Name="Loop_' t '_' i '" Style="{StaticResource RmtItemCombo}" Margin="0,0,4,0" IsEditable="True" IsEnabled="' (kind == "Replace" ? "False" : "True") '" ToolTip="' GetLang("循环次数") '">'
                 . '<ComboBoxItem Content="' GetLang("无限") '"/>'
                 . '</ComboBox>'
                 . '<Button Grid.Column="2" Name="Setting_' t '_' i '" Style="{StaticResource RmtItemPrimaryBtn}" Margin="0" ToolTip="' GetLang("设置") '">' RmtWindowTitleFluentXaml("flash-settings", 20, "{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}") '</Button>')
@@ -438,11 +454,8 @@
     ; 宏编辑器 / 循环次数 / 设置：共用列宽。宏页签挂到模块「前台」同列，右侧压缩时一起动。
     _BuildItemEditGroupWrap(vlMode, t, inner) {
         body := this._BuildItemEditGroupBody(inner)
-        if (!vlMode) {
-            if (t > 0 && CheckIsSubMacroTable(t))
-                return this._BuildItemEditOverlayHost(body, "")
+        if (!vlMode)
             return this._BuildItemEditNormalHost(body, "")
-        }
         return this._BuildItemEditNormalHost(body, this._EditGroupHostVis(true))
             . this._BuildItemEditOverlayHost(body, this._EditGroupHostVis(false))
     }
@@ -514,22 +527,25 @@
 
     _BindItemRow(t, i) {
         tableItem := MySoftData.TableInfo[t]
-        isMacro := CheckIsMacroTable(t)
-        isTriggerStr := CheckIsStringMacroTable(t)
-        isTiming := CheckIsTimingMacroTable(t)
-        isMenu := CheckIsMenuMacroTable(t)
-        isUI := GetTableSymbol(t) == "UI"
-        isNetwork := GetTableSymbol(t) == "Network"
+        ; 行类型按所属模块种类（合并后同表可混排）
+        kind := GetItemFoldData(tableItem, i).kind
+        triggerSymbol := GetMacroTriggerSymbol(tableItem, tableItem.Items[i])
+        isTriggerStr := triggerSymbol == "String"
+        isTiming := triggerSymbol == "Timing"
+        isGesture := triggerSymbol == "Gesture"
+        isMenu := kind == "Wheel"
+        isUI := kind == "Panel"
+        isNetwork := triggerSymbol == "Network"
 
         editTK := isTriggerStr ? OnItemEditTriggerStr : OnItemEditTriggerKey
         editTK := isTiming ? OnItemEditTiming : editTK
         editTK := isMenu ? OnItemMenuMacroSettingClick : editTK
-        editMacro := isMacro ? OnItemEditMacro : OnItemEditReplaceKey
+        editMacro := kind == "Replace" ? OnItemEditReplaceKey : OnItemEditMacro
         if (isUI)
             editTK := OnUIMacroSettingClick
         else if (isNetwork)
             editTK := (*) => OnItemNetworkCopyUrl(tableItem, i)   ; §23 网络宏：触发键列点击 → 直接复制单次 URL
-        else if (GetTableSymbol(t) == "Voice")
+        else if (triggerSymbol == "Voice")
             ; 与虚拟列表路径一致：离开 XAML 点击回调后再创建语音编辑窗口。
             editTK := ObjBindMethod(this, "_DeferVoiceTrigger")
 
@@ -537,18 +553,18 @@
         this.ui.Update("Loop_" t "_" i, "Text", loopStr)
 
         this._Bind("SeqBtn_" t "_" i, "Click", ObjBindMethod(this, "SelectSideTreeItem", t, i))
-        if (tableItem.Symbol == "Gesture") {
+        if (isGesture) {
             for source in ["Mouse", "Touch"]
                 this._Bind("Gesture_" t "_" i "_" source, "Click", OnItemEditGesture.Bind(tableItem, i, source))
         } else {
             this._Bind("TKBtn_" t "_" i, "Click", editTK.Bind(tableItem, i))
         }
-        if (CheckIsNormalTable(t) || GetTableSymbol(t) == "Replace") {
+        if (kind == "Trigger" || kind == "Replace") {
             this._Bind("TKBtn_" t "_" i "_Keyboard", "Click", OnTriggerEntry.Bind(tableItem, i, false, "keyboard"))
             this._Bind("TKBtn_" t "_" i "_Joy", "Click", OnTriggerEntry.Bind(tableItem, i, false, "joy"))
         }
         ; §23 网络宏：右键同为直接复制单次 URL；其余表保持自定义触发串
-        if (tableItem.Symbol != "Gesture")
+        if (!isGesture)
             this._Bind("TKBtn_" t "_" i, "MouseRightButtonUp", isNetwork ? ((*) => OnItemNetworkCopyUrl(tableItem, i)) : OnItemCustomEditTriggerStr.Bind(tableItem, i))
         ; §23 网络宏：触发键左侧「?」按钮 → 网络触发说明弹窗（仅网络表行存在该按钮）
         if (isNetwork)
@@ -585,9 +601,10 @@
             this._Bind("FoldFrontBtn_" t "_" f, "Click", this._DeferClick(OnFoldFrontInfoEdit.Bind(tableItem, f)))
             this._Bind("FoldFrontHelp_" t "_" f, "Click", this._DeferClick(OnFoldFrontHelp.Bind(tableItem, f)))
             this._Bind("FoldBtn_" t "_" f, "Click", OnFoldBtnClick.Bind(tableItem, f))
-            if (GetTableSymbol(t) == "UI")
+            foldKind := GetFoldKind(tableItem.Folds[f], tableItem)
+            if (foldKind == "Panel")
                 this._Bind("FoldPosBtn_" t "_" f, "Click", this._DeferClick(OnFoldPosSetting.Bind(tableItem, f)))
-            if (tableItem.Symbol == "Menu" || tableItem.Symbol == "UI") {
+            if (FoldKindUsesModuleKey(foldKind)) {
                 this._Bind("FoldTriggerEdit_" t "_" f, "Click", this._DeferClick(OnFoldTriggerEdit.Bind(tableItem, f)))
                 this._Bind("FoldSource_" t "_" f, "SelectionChanged", this._DeferClick(OnFoldTriggerSourceChange.Bind(tableItem, f)))
             }
@@ -641,15 +658,21 @@
         item := tableItem.Items[i]
         if (!item)
             return
-        isTiming := CheckIsTimingMacroTable(t)
-        isMenu := CheckIsMenuMacroTable(t)
-        isUI := GetTableSymbol(t) == "UI"
-        isVoice := GetTableSymbol(t) == "Voice"
+        ; 触发通道由条目自身的 TriggerSource 决定，与表身份无关
+        triggerSymbol := GetMacroTriggerSymbol(tableItem, item)
+        isTiming := triggerSymbol == "Timing"
+        isGesture := triggerSymbol == "Gesture"
+        isMacroLib := triggerSymbol == "SubMacro"
+        kind := GetItemFoldData(tableItem, i).kind
+        isMenu := kind == "Wheel"
+        isUI := kind == "Panel"
+        isVoice := triggerSymbol == "Voice"
+        hasTriggerEntries := kind == "Trigger" || kind == "Replace"
         if (isVoice) {
             ; 语音宏：触发键列显示唤醒词（无按键）
             tkStr := item.VoiceKeywords
             tkStr := tkStr == "" ? GetLang("编辑") : tkStr
-        } else if (isTiming || tableItem.Symbol == "Gesture") {
+        } else if (isTiming || isGesture || isMacroLib) {
             tkStr := ""
         } else {
             tkStr := FormatHotkeyDisplay(MySoftData.FormatJoyTriggerKey(item.TK))
@@ -660,7 +683,7 @@
         if (isUI)
             tkTypeIdx := 3
         this.ui.Update("Remark_" t "_" i, "Text", item.Remark)
-        if ((CheckIsNormalTable(t) || GetTableSymbol(t) == "Replace") && tkStr == GetLang("编辑"))
+        if (hasTriggerEntries && tkStr == GetLang("编辑"))
             tkStr := ""
         if (isMenu || isUI) {
             imagePath := this._GetItemConfigImagePath(t, item)
@@ -672,7 +695,7 @@
             configured := HasTimingConfig(item)
             this.ui.Update("TimingCfgEmpty_" t "_" i, "Visibility", configured ? "Collapsed" : "Visible")
             this.ui.Update("TimingCfgSet_" t "_" i, "Visibility", configured ? "Visible" : "Collapsed")
-        } else if (tableItem.Symbol == "Gesture") {
+        } else if (isGesture) {
             display := GestureCardDisplay(item.TK)
             tooltip := GestureDisplay(item.TK)
             id := "Gesture_" t "_" i "_"
@@ -690,7 +713,7 @@
         } else {
             this.ui.Update("TKBtn_" t "_" i, "Content", tkStr)
         }
-        if (CheckIsNormalTable(t) || GetTableSymbol(t) == "Replace") {
+        if (hasTriggerEntries) {
             this.ui.Update("TKBtn_" t "_" i "_Entries", "Visibility", item.TK == "" ? "Visible" : "Collapsed")
             this.ui.Update("TKBtn_" t "_" i, "FontFamily", MainSoftData.FontType)
         }
@@ -733,7 +756,7 @@
         index := virtual ? (isFold ? "{Binding FoldSource}" : "{Binding Source}") : (isFold ? FoldTriggerSourceIndex(MySoftData.TableInfo[t].Folds[i]) : MacroTriggerSourceIndex(MySoftData.TableInfo[t], MySoftData.TableInfo[t].Items[i]))
         attr := virtual ? (isFold ? 'Tag="FoldSource"' : 'Tag="Source" Visibility="{Binding SourceVis}"') : 'Name="' (isFold ? "FoldSource_" : "Source_") t '_' i '"'
         xaml := '<ComboBox DockPanel.Dock="Left" ' attr ' SelectedIndex="' index '" Style="{StaticResource RmtItemCombo}" Width="130" Margin="0,0,4,0" ToolTip="' GetLang("触发来源") '">'
-        glyphs := ["E92E", "E7FC", "E8D2", "E962", "EFA5", "E720", "E787", "E774"]
+        glyphs := ["E92E", "E7FC", "E8D2", "E962", "EFA5", "E720", "E787", "E774", "E768"]
         for n, label in MacroTriggerLabels() {
             if (isFold && n > FoldTriggerSources().Length)
                 break

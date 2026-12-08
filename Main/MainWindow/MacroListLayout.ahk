@@ -110,22 +110,28 @@
                 . '<Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>'
                 . '</Style></Button.Style></Button>'
         }
-        if (t < 1 || GetTableSymbol(t) != "UI")
+        fold := MySoftData.TableInfo[t].Folds[f]
+        if (!fold || GetFoldKind(fold, MySoftData.TableInfo[t]) != "Panel")
             return ""
         return '<Button Name="FoldPosBtn_' t '_' f '" Style="{StaticResource RmtFoldToolBtn}"' icon '/>'
     }
 
     _BuildFoldTitleRow(t, f, isFirst := false) {
-        fold := MySoftData.TableInfo[t].Folds[f]
-        isMenu := CheckIsMenuMacroTable(t)
-        isUI := GetTableSymbol(t) == "UI"
+        tableItem := MySoftData.TableInfo[t]
+        fold := tableItem.Folds[f]
+        if (!fold)
+            return ""
+        ; 模块种类取代页签 Symbol：同一张表里可同时有轮盘与浮窗模块
+        usesModuleKey := FoldIsModuleKeyKind(fold, tableItem)
         ns := 'xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"'
         foldBg := fold.ForbidState ? "{DynamicResource ListRowForbidBg}" : "{DynamicResource FoldHeaderBg}"
-        xaml := '<Border ' ns ' Name="FoldCard_' t '_' f '" CornerRadius="0" BorderThickness="0" BorderBrush="{DynamicResource OutlineStroke}" Background="' foldBg '" Margin="0" Padding="8,6,8,6" SnapsToDevicePixels="True" UseLayoutRounding="False">'
-            . '<StackPanel Name="FoldCardInner_' t '_' f '" Opacity="' (fold.ForbidState ? this._ForbidContentOpacity() : "1") '" VerticalAlignment="Center" TextElement.FontSize="' this._ListFs() '">'
-            . this._BuildFoldDividerXaml(false, isFirst)
+        ; 模块头是卡片的头：圆角在上，跟下面的条目行共用左右边线
+        margin := isFirst ? "6,0,6,0" : "6,12,6,0"
+        radius := fold.FoldState ? "6,6,6,6" : "6,6,0,0"
+        xaml := '<Border ' ns ' Name="FoldCard_' t '_' f '" CornerRadius="' radius '" BorderThickness="1" BorderBrush="{DynamicResource OutlineStroke}" Background="' foldBg '" Margin="' margin '" Padding="0" SnapsToDevicePixels="True" UseLayoutRounding="False">'
+            . '<StackPanel Name="FoldCardInner_' t '_' f '" Margin="8,6,8,6" Opacity="' (fold.ForbidState ? this._ForbidContentOpacity() : "1") '" VerticalAlignment="Center" TextElement.FontSize="' this._ListFs() '">'
             . this._BuildFoldHeaderRowXaml(t, f, fold, false)
-        if (isMenu || isUI) {
+        if (usesModuleKey) {
             xaml .= '<Grid Margin="0,4,0,0" Visibility="' (fold.FoldState ? "Collapsed" : "Visible") '">'
                 . '<Grid.ColumnDefinitions>' this._BuildFoldLayoutColDefs() '</Grid.ColumnDefinitions>'
                 . '<StackPanel Grid.Column="1" Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">'
@@ -140,7 +146,7 @@
         gapCol := '<ColumnDefinition Width="100*" MinWidth="' this._AiPanelGapMin() '"/>'
         lastCol := '<ColumnDefinition Width="0"/>'
         h := this._CtrlH()
-        remarkGroupW := h + 6 + this._foldFieldW
+        remarkGroupW := h + 6 + this._foldKindW + 4 + this._foldFieldW
         frontGroupW := 20 + 6 + this._foldFrontW + 4 + h + 4 + h
         ; 四个带右间距的按钮 + 最右侧删除按钮，防止删除被列宽裁掉。
         toolbarW := 4 * (h + 4) + h
@@ -152,7 +158,7 @@
     ; 相对整行中点的两倍偏移，供宏行和添加按钮共用同一中轴。
     _FoldCenterOffset() {
         h := this._CtrlH()
-        return h + 6 + this._foldFieldW - (4 * (h + 4) + h)
+        return h + 6 + this._foldKindW + 4 + this._foldFieldW - (4 * (h + 4) + h)
     }
 
     ; 模块头主行：备注 | 间距 | 前台 | 同距 | 操作按钮 | 剩余
@@ -164,7 +170,7 @@
         forbidState := vlMode ? false : fold.ForbidState
         return '<Grid ' ns ' VerticalAlignment="Center">'
             . '<Grid.ColumnDefinitions>' this._BuildFoldLayoutColDefs() '</Grid.ColumnDefinitions>'
-            . '<StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">' this._BuildFoldCollapseBtnXaml(t, f, folded, vlMode) this._BuildFoldRemarkFieldXaml(t, f, remark, vlMode) '</StackPanel>'
+            . '<StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">' this._BuildFoldCollapseBtnXaml(t, f, folded, vlMode) this._BuildFoldKindXaml(t, f, fold, vlMode) this._BuildFoldRemarkFieldXaml(t, f, remark, vlMode) '</StackPanel>'
             . '<StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center"' this._FoldFrontVisAttr(t, vlMode) '>' this._BuildFoldFrontCenterXaml(t, f, frontInfo, vlMode) '</StackPanel>'
             . '<StackPanel Grid.Column="4" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">' this._BuildFoldToolbarXaml(t, f, forbidState, vlMode) '</StackPanel>'
             . '</Grid>'
@@ -535,7 +541,7 @@
         inner0 := 4 + this._ItemDragColW()
         colorW := 20
         seqW := 22
-        remarkW := (8 + this._CtrlH() + 6 + this._foldFieldW) - inner0 - colorW - seqW
+        remarkW := (8 + this._CtrlH() + 6 + this._foldKindW + 4 + this._foldFieldW) - inner0 - colorW - seqW
         tkW := 262  ; 来源下拉框 130 + 间距 4 + 触发键 124 + 间距 4
         typeW := 82
         editCol := 154

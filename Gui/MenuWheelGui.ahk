@@ -6,6 +6,7 @@ class MenuWheelGui {
 
     __new() {
         this.MenuIndex := 1
+        this.FoldID := ""       ; 本轮的轮盘模块唯一 ID（同一表内可有序号相同的其它种类模块）
         this.TableID := ""
         this.Gui := ""
         this.isOpen := false
@@ -35,24 +36,25 @@ class MenuWheelGui {
         RMTLogSys(RMT_LV_WARN, "MenuWheel", msg)
     }
 
-    ShowGui(MenuIndex, tableItem) {
+    ShowGui(MenuIndex, tableItem, foldID := "") {
         this.PreviousActiveWindow := WinExist("A")
-        this.ShowRadialMenu(MenuIndex, tableItem)
+        this.ShowRadialMenu(MenuIndex, tableItem, foldID)
     }
 
-    ShowRadialMenu(MenuIndex, tableItem) {
+    ShowRadialMenu(MenuIndex, tableItem, foldID := "") {
         this.MenuIndex := MenuIndex
         this.showTooltip := !!MainSoftData.MenuWheelShowTooltip
         this.selectMode := MainSoftData.HasProp("MenuWheelSelectMode") ? MainSoftData.MenuWheelSelectMode : 2
 
         this.Close()
-        if (!tableItem.Folds.Has(MenuIndex)) {
-            this._WarnOnce("no-index", "轮盘打开失败：模块下标不存在 " MenuIndex " (表 " tableItem.ID ")")
+        ; 优先按模块唯一 ID 定位；序号只在调用方没给 ID 时兜底（按同类模块序号解析）
+        fold := foldID != "" ? tableItem.GetFold(foldID) : GetKindFoldAt(tableItem, "Wheel", MenuIndex)
+        if (!fold) {
+            this._WarnOnce("no-index", "轮盘打开失败：轮盘模块不存在 " MenuIndex " (表 " tableItem.ID ")")
             return
         }
-        fold := tableItem.Folds[MenuIndex]
-        if (!fold || fold.ForbidState) {
-            this._WarnOnce("forbid", "轮盘打开失败：模块不存在或已被禁用 " MenuIndex " (表 " tableItem.ID ")")
+        if (fold.ForbidState) {
+            this._WarnOnce("forbid", "轮盘打开失败：模块已被禁用 " fold.ID " (表 " tableItem.ID ")")
             return
         }
         foldItems := GetFoldItems(tableItem, fold)
@@ -66,6 +68,7 @@ class MenuWheelGui {
             return
         }
         this.TableID := tableItem.ID
+        this.FoldID := fold.ID
 
         itemCount := visibleIndices.Length
 
@@ -534,7 +537,7 @@ class MenuWheelGui {
         this.Gui := { Hwnd: ui.wpfHwnd }
 
         tableItem := GetTableByID(this.TableID)
-        fold := tableItem && tableItem.Folds.Has(this.MenuIndex) ? tableItem.Folds[this.MenuIndex] : ""
+        fold := tableItem ? tableItem.GetFold(this.FoldID) : ""
         if (!fold)
             return
         idx := 0

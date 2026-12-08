@@ -82,12 +82,22 @@ class TableMgrGui {
     }
 
     _AskSymbol() {
-        m := Menu()
-        result := ""
+        candidates := []
         for def in MacroCategoryDefs() {
             ; 网络服务只绑定内置网络宏表。
             if (def[1] == "Network")
                 continue
+            candidates.Push(def)
+        }
+        ; 合并后只剩一种表类型时，不必再弹一个只有唯一选项的菜单
+        if (candidates.Length == 0)
+            return ""
+        if (candidates.Length == 1)
+            return candidates[1][1]
+
+        result := ""
+        m := Menu()
+        for def in candidates {
             ; 必须绑定值而非闭包捕获循环变量（AHK v2 箭头函数捕获引用，所有项会取到最后一个）
             m.Add(GetLang(def[2]), TableMgrGui._PickSymbol.Bind(&result, def[1]))
         }

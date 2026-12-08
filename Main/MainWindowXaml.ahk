@@ -360,7 +360,7 @@ class MainWin {
             ; 静态页标题不受旧配置中保存的历史名称影响。
             ; Reward 曾保存为「赞助」，此处固定显示新名称「支持我们」。
             switch tableItem.Symbol {
-                case "Normal": tabTitle := GetLang("触发宏")
+                case "Normal": tabTitle := GetLang("宏")
                 case "Setting": tabTitle := GetLang("设置")
                 case "Reward": tabTitle := GetLang("支持我们")
                 default: tabTitle := GetLang(tableItem.Name)
@@ -593,19 +593,23 @@ class MainWin {
             . '<SolidColorBrush x:Key="ListRowForbidBg" Color="#FFF0E6DC"/>'
             . '<SolidColorBrush x:Key="FoldHeaderBg" Color="#FF333333"/>'
             . '<SolidColorBrush x:Key="FoldAltBg" Color="#FF3A3A3A"/>'
-            . '<SolidColorBrush x:Key="FoldDivider" Color="#66999999"/>'
             ; 主界面主要轮廓描边（按钮/页签/模块）：比 InputStroke 更深，随主题由 ApplyWinThemeToXaml 覆盖
             . '<SolidColorBrush x:Key="OutlineStroke" Color="#FF999999"/>'
             . '<sys:Double x:Key="AiChatFontSize">' XAMLHost.ChatBodyFontSize() '</sys:Double>'
             . '<sys:Double x:Key="AiChatFontSizeSmall">' XAMLHost.ChatSmallFontSize() '</sys:Double>'
         this._foldFieldW := 198
         this._foldFrontW := this._foldFieldW + 80
+        this._foldKindW := 100     ; 模块头「类型」下拉宽度
         resStr := chromeFlat . chromeClose . tabStyle . tabItemStyle . tabSelBgRes . stateBtnStyle . defaultBtnStyle . primaryActionBtnStyle . sidebarBtnStyle . dangerBtnStyle . restartReadyBtnStyle . iconBtnStyle . foldRowStyles . this._BuildVListTemplates()
         ; 按需注入 AI 侧栏时作为解析上下文的资源副本（见 _EnsureAiPanel）。
         ; 剔除画刷/字号标量：这些键在 Window.Resources 里已被主题与字体设置覆盖，
         ; 包装 Grid 若带着这里的静态默认值，会遮蔽主题值（注入面板配色退回未主题化的旧色）
         this._resInjectStr := RegExReplace(resStr, '<SolidColorBrush\b[^>]*/>', "")
         this._resInjectStr := RegExReplace(this._resInjectStr, '<sys:Double x:Key="[^"]+">[^<]*</sys:Double>', "")
+        ; 菜单属于附加功能：构建失败只记日志，绝不能让主窗建不出来
+        try this._BuildMacroListContextMenus(main)
+        catch as e
+            XamlUiDiag("build macro ctx menus failed: " e.Message " @" e.Line, "MainWin", RMT_LV_ERROR)
         appStr := main.ToString()
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         tmp := StrReplace(tmp, "%resources%", resStr)
@@ -696,6 +700,9 @@ class MainWin {
         this.ui.OnEvent("BtnReloadReady", "Click", MenuReload)
         this.ui.OnEvent("BtnHelp", "Click", (*) => OnOpenRmtDoc())
         this.ui.OnEvent("BtnSave", "Click", OnSaveSetting)
+        try this._BindMacroListContextMenus()
+        catch as e
+            XamlUiDiag("bind macro ctx menus failed: " e.Message " @" e.Line, "MainWin", RMT_LV_ERROR)
         this.ui.OnEvent("StatusVariableMonitor", "Click", ToggleVariableMonitor)
         this.ui.OnEvent("StatusMacroMonitor", "Click", (*) => SetMacroMonitorEnabled(!MySoftData.CMDTip))
         this.ui.OnEvent("StatusDownloads", "Click", ObjBindMethod(this, "_OpenStatusDownloads"))
@@ -967,7 +974,7 @@ class MainWin {
     }
 
     _MainTabGlyph(symbol) {
-        static glyphs := Map("Normal", 0xE765, "String", 0xE8D2, "Gesture", 0xE7C9,
+        static glyphs := Map("Normal", 0xE768, "String", 0xE8D2, "Gesture", 0xE7C9,
             "Menu", 0xEB05, "UI", 0xE8A7, "Voice", 0xE720, "Timing", 0xE917,
             "SubMacro", 0xE768, "Replace", 0xE8AB, "Network", 0xE774,
             "Tool", 0xE90F, "Setting", 0xE713, "Help", 0xE736,
@@ -986,6 +993,98 @@ class MainWin {
         label.Add("TextBlock").SetMarkup("Text", "{Binding}")
             .FontSize(14).FontWeight("SemiBold").VerticalAlignment("Center")
             .TextWrapping("NoWrap").TextTrimming("CharacterEllipsis")
+    }
+
+    ; ============================================================
+    ; 宏列表的两个弹出菜单（模块新增类型 / 触发键列右键）
+    ; 跟随软件主题的 WPF ContextMenu，不用系统原生菜单（原生菜单配色割裂）。
+    ; 宿主 Border 零尺寸且折叠，只作为 ContextMenu 的挂载点。
+    ; ============================================================
+    _BuildMacroListContextMenus(host) {
+        menuFs := String(XAMLHost.PopupFontSizeDeclared())
+        ff := (MainSoftData.HasProp("FontType") && MainSoftData.FontType != "") ? MainSoftData.FontType : "微软雅黑"
+
+        kindHost := host.Add("Border").Name("FoldAddKindCMHost").Grid_Row(1).Grid_Column(0)
+            .Width("0").Height("0").Visibility("Collapsed")
+        kindCm := kindHost.Add("Border.ContextMenu").Add("ContextMenu").Name("FoldAddKindCM")
+            .MinWidth("140").Placement("MousePoint").FontSize(menuFs).FontFamily(ff)
+        for def in MacroKinds()
+            kindCm.Add("MenuItem").Name("FoldAddKind_" def[1]).Header(GetLang(def[2]))
+
+        tkHost := host.Add("Border").Name("TriggerKeyCMHost").Grid_Row(1).Grid_Column(0)
+            .Width("0").Height("0").Visibility("Collapsed")
+        tkCm := tkHost.Add("Border.ContextMenu").Add("ContextMenu").Name("TriggerKeyCM")
+            .MinWidth("150").Placement("MousePoint").FontSize(menuFs).FontFamily(ff)
+        tkCm.Add("MenuItem").Name("TriggerKeyMIVoice").Header(GetLang("语音触发"))
+        tkCm.Add("MenuItem").Name("TriggerKeyMICustom").Header(GetLang("自定义触发串"))
+    }
+
+    _BindMacroListContextMenus() {
+        for def in MacroKinds()
+            this._Bind("FoldAddKind_" def[1], "Click", this._OnFoldAddKindPicked.Bind(this, def[1]))
+        this._Bind("TriggerKeyMIVoice", "Click", this._OnTriggerKeyPicked.Bind(this, "Voice"))
+        this._Bind("TriggerKeyMICustom", "Click", this._OnTriggerKeyPicked.Bind(this, "Custom"))
+    }
+
+    ; 打开「新增模块」：类型在建模块时一次选定，之后只显示不可改
+    OpenFoldAddKindMenu(tableItem, foldIndex) {
+        if (!IsObject(this.ui) || this.closed)
+            return
+        this._foldAddCtx := {tableItem: tableItem, foldIndex: foldIndex}
+        this._SyncMainCtxMenuFont("FoldAddKindCM")
+        try this.ui.Update("FoldAddKindCM", "IsOpen", "True")
+    }
+
+    ; 打开触发键列右键菜单。按条目情况隐藏无关项，避免弹出空菜单。
+    OpenTriggerKeyMenu(tableItem, index) {
+        if (!IsObject(this.ui) || this.closed)
+            return
+        item := tableItem.Items[index]
+        if (!item)
+            return
+        showVoice := !IsLegacyTriggerSymbol(tableItem.Symbol)
+        showCustom := GetMacroTriggerSymbol(tableItem, item) == "Normal"
+        if (!showVoice && !showCustom)
+            return
+        this._triggerKeyCtx := {tableItem: tableItem, index: index}
+        this.ui.Update("TriggerKeyMIVoice", "Visibility", showVoice ? "Visible" : "Collapsed")
+        this.ui.Update("TriggerKeyMICustom", "Visibility", showCustom ? "Visible" : "Collapsed")
+        this._SyncMainCtxMenuFont("TriggerKeyCM")
+        try this.ui.Update("TriggerKeyCM", "IsOpen", "True")
+    }
+
+    _OnFoldAddKindPicked(kind, *) {
+        ctx := this.HasOwnProp("_foldAddCtx") ? this._foldAddCtx : ""
+        this._foldAddCtx := ""
+        if (!IsObject(ctx))
+            return
+        InsertFoldOfKind(ctx.tableItem, ctx.foldIndex, kind)
+    }
+
+    _OnTriggerKeyPicked(which, *) {
+        ctx := this.HasOwnProp("_triggerKeyCtx") ? this._triggerKeyCtx : ""
+        this._triggerKeyCtx := ""
+        if (!IsObject(ctx))
+            return
+        ; 菜单回调仍压在引擎事件里，弹编辑窗口必须离开回调
+        if (which == "Voice")
+            SetTimer(OnItemVoiceTriggerSetting.Bind(ctx.tableItem, ctx.index), -50)
+        else
+            SetTimer(OnItemCustomEditTriggerStrInput.Bind(ctx.tableItem, ctx.index), -50)
+    }
+
+    ; 弹层跑在 Viewbox 之外，字号要按 PopupFontSize 单独同步
+    _SyncMainCtxMenuFont(menuName) {
+        fs := XAMLHost.PopupFontSize()
+        ff := (MainSoftData.HasProp("FontType") && MainSoftData.FontType != "") ? MainSoftData.FontType : "微软雅黑"
+        oldSkip := this.ui.HasProp("skipFontScale") ? this.ui.skipFontScale : false
+        this.ui.skipFontScale := true
+        try {
+            try this.ui.Update(menuName, "FontSize", String(fs))
+            try this.ui.Update(menuName, "FontFamily", ff)
+        } finally {
+            this.ui.skipFontScale := oldSkip
+        }
     }
 
     _BuildGlobalStateBadge(parent) {

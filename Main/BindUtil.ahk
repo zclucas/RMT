@@ -146,30 +146,28 @@ AuditTriggerKeyMap() {
     if (!IsObject(MySoftData) || !MySoftData.HasProp("TriggerKeyMap") || !IsObject(MySoftData.TriggerKeyMap))
         return
     missing := ""
-    for sym in ["Normal", "Menu", "UI"] {
-        t := GetTableBySymbol(sym)
-        if (!t)
+    for tableItem in MySoftData.TableInfo {
+        if (IsStaticTable(tableItem))
             continue
-        if (sym == "Normal") {
-            for i, item in t.Items {
-                if (GetMacroTriggerSymbol(t, item) != "Normal")
-                    continue
-                if (item.TK == "" || item.Forbid)
-                    continue
-                if (GetItemFoldForbidState(t, i))
-                    continue
-                k := StrLower(LTrim(item.TK, "~"))
-                if (!MySoftData.TriggerKeyMap.Has(k))
-                    missing .= "Normal/" item.TK " "
-            }
-        } else {
-            for f, fold in t.Folds {
-                if (fold.TK == "" || fold.ForbidState || !FoldUsesKeyTrigger(fold))
-                    continue
-                k := StrLower(LTrim(fold.TK, "~"))
-                if (!MySoftData.TriggerKeyMap.Has(k))
-                    missing .= sym "/" (fold.Remark == "" ? fold.ID : fold.Remark) "(" fold.TK ") "
-            }
+        for i, item in tableItem.Items {
+            if (GetMacroTriggerSymbol(tableItem, item) != "Normal")
+                continue
+            if (item.TK == "" || item.Forbid)
+                continue
+            if (GetItemFoldForbidState(tableItem, i))
+                continue
+            k := StrLower(LTrim(item.TK, "~"))
+            if (!MySoftData.TriggerKeyMap.Has(k))
+                missing .= tableItem.Name "/" item.TK " "
+        }
+        for f, fold in tableItem.Folds {
+            if (!FoldIsModuleKeyKind(fold, tableItem))
+                continue
+            if (fold.TK == "" || fold.ForbidState || !FoldUsesKeyTrigger(fold))
+                continue
+            k := StrLower(LTrim(fold.TK, "~"))
+            if (!MySoftData.TriggerKeyMap.Has(k))
+                missing .= tableItem.Name "/" (fold.Remark == "" ? fold.ID : fold.Remark) "(" fold.TK ") "
         }
     }
     if (missing != "" && missing != lastMissing) {
@@ -917,12 +915,14 @@ TriggerFoldPanel(tableID, foldID, source, *) {
         return false
     tableItem := GetTableByID(tableID)
     index := GetFoldIndexInTable(tableItem, foldID)
-    if (tableItem.Symbol == "Menu")
-        OpenMenuWheel(index, true, tableItem.ID)
-    else if (tableItem.Symbol == "UI")
-        UIMacroGui.ForTable(tableItem, true).TogglePanel(index)
-    else
-        return false
+    switch GetFoldKind(tableItem.GetFold(foldID), tableItem) {
+        case "Wheel":
+            OpenMenuWheel(GetKindFoldIndex(tableItem, foldID, "Wheel"), true, tableItem.ID)
+        case "Panel":
+            UIMacroGui.ForTable(tableItem, true).TogglePanel(index)
+        default:
+            return false
+    }
     return true
 }
 
@@ -942,9 +942,9 @@ BindFoldStringHotkeys() {
     if (!IsSet(BoundFoldHotstrings))
         BoundFoldHotstrings := []
     for tableItem in MySoftData.TableInfo {
-        if (tableItem.Symbol != "Menu" && tableItem.Symbol != "UI")
-            continue
         for fold in tableItem.Folds {
+            if (!FoldIsModuleKeyKind(fold, tableItem))
+                continue
             if (fold.ForbidState || GetFoldTriggerSource(fold) != "String" || fold.StringTK == "")
                 continue
             identity := tableItem.ID "|" fold.ID
@@ -965,121 +965,80 @@ BindFoldStringHotkeys() {
 }
 
 BindMenuHotKey() {
-    tableItem := GetTableBySymbol("Menu")
-    if (!tableItem)
-        return
-    for index, fold in tableItem.Folds {
-        if (fold.ForbidState || fold.TK == "" || !FoldUsesKeyTrigger(fold))
-            continue
-
-        oriKey := fold.TK
-        isCombo := IsComboKey(oriKey)
-        if (isCombo) {
-            key := oriKey
-        }
-        else {
-            key := "$*" oriKey
-        }
-        actionArr := GetBindMacroAction(oriKey)
-        isJoyKey := RegExMatch(oriKey, "Joy")
-        frontInfo := fold.FrontInfo
-        realFrontStr := GetParamsWinInfoStr(frontInfo)
-
-        if (IsMouseWindowBinding(frontInfo))
-            HotIf(WindowBindingMouseActive)
-        else if (realFrontStr != "") {
-            HotIfWinActive(realFrontStr)
-        }
-
-        if (isJoyKey) {
-            MyJoyMacro.AddMacro(oriKey, actionArr[1], frontInfo, actionArr[2])
-        }
-        else {
-            try {
-                ; 必须显式传 "On"：变体被先 "Off" 过、Hotkey(k,"") 又删不掉，不传就一直禁用。
-                if (actionArr[1] != "") {
-                    Hotkey(key, actionArr[1], "On")
-                    RecordMacroHotkey(key)
-                }
-
-                if (actionArr[2] != "" && !isCombo && !IsPulseTriggerKey(oriKey)) {
-                    Hotkey(key " up", actionArr[2], "On")
-                    RecordMacroHotkey(key " up")
-                }
-
-                ; 顺序触发（默认无序）：注册反向组合键；勾选顺序时不注册
-                if (isCombo && !fold.UnorderedTrigger) {
-                    reversedKey := GetReversedComboKey(oriKey)
-                    if (reversedKey != "") {
-                        try {
-                            Hotkey(reversedKey, actionArr[1], "On")
-                            RecordMacroHotkey(reversedKey)
-                            if (actionArr[2] != "" && !isCombo)
-                                Hotkey(reversedKey " up", actionArr[2], "On")
-                        }
-                        catch as e {
-                        }
-                    }
-                }
-            }
-            catch as e {
-                RMTLogSys(RMT_LV_WARN, "Hotkey", "注册触发键失败: " oriKey " → " key "｜" (e.HasProp("Message") ? e.Message : ""))
-            }
-        }
-
-        if (IsMouseWindowBinding(frontInfo) || realFrontStr != "") {
-            HotIfWinActive
-        }
-    }
+    BindFoldKindHotKey("Wheel")
 }
 
 ; 界面宏模块级触发键：走 TriggerKeyMap 统一分发（与菜单宏一致）
 ; 不可单独 Hotkey→TogglePanel：与按键宏共用同一键时会被 BindTabHotKey 覆盖，
 ; 且旧逻辑在 TriggerKeyInfo 里误把 targetKind=3 当成菜单宏打开轮盘。
 BindUIPanelHotKey() {
-    tableItem := GetTableBySymbol("UI")
-    if (!tableItem)
-        return
+    BindFoldKindHotKey("Panel")
+}
 
-    for index, fold in tableItem.Folds {
-        if (fold.ForbidState || fold.TK == "" || !FoldUsesKeyTrigger(fold))
+; 按模块种类注册模块级触发键。种类取代原先「按表 Symbol 找表」的入口，
+; 同一张表里可以同时存在轮盘模块与浮窗模块。
+BindFoldKindHotKey(kind) {
+    for tableItem in MySoftData.TableInfo {
+        if (IsStaticTable(tableItem))
             continue
+        for index, fold in tableItem.Folds {
+            if (GetFoldKind(fold, tableItem) != kind)
+                continue
+            if (fold.ForbidState || fold.TK == "" || !FoldUsesKeyTrigger(fold))
+                continue
 
-        oriKey := fold.TK
-        isCombo := IsComboKey(oriKey)
-        key := isCombo ? oriKey : ("$*" oriKey)
-        actionArr := GetBindMacroAction(oriKey)
-        isJoyKey := RegExMatch(oriKey, "Joy")
-        frontInfo := fold.FrontInfo
-        realFrontStr := GetParamsWinInfoStr(frontInfo)
+            oriKey := fold.TK
+            isCombo := IsComboKey(oriKey)
+            key := isCombo ? oriKey : ("$*" oriKey)
+            actionArr := GetBindMacroAction(oriKey)
+            isJoyKey := RegExMatch(oriKey, "Joy")
+            frontInfo := fold.FrontInfo
+            realFrontStr := GetParamsWinInfoStr(frontInfo)
 
-        if (IsMouseWindowBinding(frontInfo))
-            HotIf(WindowBindingMouseActive)
-        else if (realFrontStr != "")
-            HotIfWinActive(realFrontStr)
+            if (IsMouseWindowBinding(frontInfo))
+                HotIf(WindowBindingMouseActive)
+            else if (realFrontStr != "")
+                HotIfWinActive(realFrontStr)
 
-        if (isJoyKey) {
-            MyJoyMacro.AddMacro(oriKey, actionArr[1], frontInfo, actionArr[2])
-        }
-        else {
-            try {
-                ; 同 BindMenuHotKey：显式 "On"，否则被 Off 过的变体重绑后不会恢复
-                if (actionArr[1] != "") {
-                    Hotkey(key, actionArr[1], "On")
-                    RecordMacroHotkey(key)
+            if (isJoyKey) {
+                MyJoyMacro.AddMacro(oriKey, actionArr[1], frontInfo, actionArr[2])
+            }
+            else {
+                try {
+                    ; 必须显式传 "On"：变体被先 "Off" 过、Hotkey(k,"") 又删不掉，不传就一直禁用。
+                    if (actionArr[1] != "") {
+                        Hotkey(key, actionArr[1], "On")
+                        RecordMacroHotkey(key)
+                    }
+
+                    if (actionArr[2] != "" && !isCombo && !IsPulseTriggerKey(oriKey)) {
+                        Hotkey(key " up", actionArr[2], "On")
+                        RecordMacroHotkey(key " up")
+                    }
+
+                    ; 顺序触发（默认无序）：注册反向组合键；勾选顺序时不注册
+                    if (isCombo && !fold.UnorderedTrigger) {
+                        reversedKey := GetReversedComboKey(oriKey)
+                        if (reversedKey != "") {
+                            try {
+                                Hotkey(reversedKey, actionArr[1], "On")
+                                RecordMacroHotkey(reversedKey)
+                                if (actionArr[2] != "" && !isCombo)
+                                    Hotkey(reversedKey " up", actionArr[2], "On")
+                            }
+                            catch as e {
+                            }
+                        }
+                    }
                 }
-                if (actionArr[2] != "" && !isCombo && !IsPulseTriggerKey(oriKey)) {
-                    Hotkey(key " up", actionArr[2], "On")
-                    RecordMacroHotkey(key " up")
+                catch as e {
+                    RMTLogSys(RMT_LV_WARN, "Hotkey", "注册触发键失败: " oriKey " → " key "｜" (e.HasProp("Message") ? e.Message : ""))
                 }
             }
-            catch as e {
-                RMTLogSys(RMT_LV_WARN, "Hotkey", "注册界面宏触发键失败: " oriKey " → " key "｜" (e.HasProp("Message") ? e.Message : ""))
-            }
-        }
 
-        if (IsMouseWindowBinding(frontInfo) || realFrontStr != "")
-            HotIfWinActive
+            if (IsMouseWindowBinding(frontInfo) || realFrontStr != "")
+                HotIfWinActive
+        }
     }
 }
 
@@ -1105,11 +1064,9 @@ BindTabHotKey() {
     loop MySoftData.TableInfo.Length {
         tableItem := MySoftData.TableInfo[A_Index]
         tableIndex := A_Index
-        symbol := tableItem.Symbol
-        ; 按键替换以前靠固定下标 7 绑定。插入「语音宏」后 7 变成了子宏，
-        ; 改按 Symbol 时把替换表漏掉了，这里按类型补回。
-        canBind := IsLegacyTriggerSymbol(symbol) || symbol == "SubMacro" || symbol == "Replace"
-        if (!canBind)
+        ; 条目级绑定只跳过「按键替换模块」：替换由 OnReplaceDownKey 负责，走独立通道。
+        ; 轮盘/浮窗模块的条目没有触发键，下面的 item.TK == "" 判定自然会跳过。
+        if (IsStaticTable(tableItem))
             continue
 
         for index, item in tableItem.Items {
@@ -1265,10 +1222,15 @@ InitTriggerKeyMap() {
         }
     }
 
-    ; 菜单宏：模块级（折叠框）触发键
-    tableItem := GetTableBySymbol("Menu")
-    if (tableItem) {
+    ; 模块级触发键（轮盘呼出 / 浮窗切换）：按模块种类登记，不再按表 Symbol
+    for tableItem in MySoftData.TableInfo {
+        if (IsStaticTable(tableItem))
+            continue
         for index, fold in tableItem.Folds {
+            kind := GetFoldKind(fold, tableItem)
+            targetKind := kind == "Wheel" ? "菜单模块" : (kind == "Panel" ? "界面模块" : "")
+            if (targetKind == "")
+                continue
             if (fold.ForbidState || fold.TK == "" || !FoldUsesKeyTrigger(fold))
                 continue
             key := LTrim(fold.TK, "~")
@@ -1278,7 +1240,7 @@ InitTriggerKeyMap() {
             }
             info := TriggerKeyInfo()
             info.tableID := tableItem.ID
-            info.targetKind := "菜单模块"
+            info.targetKind := targetKind
             info.foldID := fold.ID
             MySoftData.TriggerKeyMap[key].AddData(info)
 
@@ -1295,25 +1257,6 @@ InitTriggerKeyMap() {
             }
         }
     }
-
-    ; 界面宏的Fold触发键（悬浮面板切换）
-    tableItem := GetTableBySymbol("UI")
-    if (tableItem) {
-        for index, fold in tableItem.Folds {
-            if (fold.ForbidState || fold.TK == "" || !FoldUsesKeyTrigger(fold))
-                continue
-            key := LTrim(fold.TK, "~")
-            key := StrLower(key)
-            if (!MySoftData.TriggerKeyMap.Has(key)) {
-                MySoftData.TriggerKeyMap[key] := TriggerKeyData(key)
-            }
-            info := TriggerKeyInfo()
-            info.tableID := tableItem.ID
-            info.targetKind := "界面模块"  ; 界面宏面板类型
-            info.foldID := fold.ID
-            MySoftData.TriggerKeyMap[key].AddData(info)
-        }
-    }
 }
 
 GetMacroAction(tableIndex, index) {
@@ -1321,6 +1264,10 @@ GetMacroAction(tableIndex, index) {
     item := GetItemByIndex(tableItem, index)
     if (!item || item.ID == "")
         return ["", ""]
+    ; 替换按所属模块种类判定：同表内的替换模块仍需走替换通道
+    if (GetFoldKind(tableItem.GetFold(item.FoldID), tableItem) == "Replace") {
+        return [OnReplaceDownKey.Bind(tableItem.ID, item.ID), OnReplaceUpKey.Bind(tableItem.ID, item.ID)]
+    }
     tableSymbol := GetMacroTriggerSymbol(tableItem, tableItem.Items[index])
     actionDown := ""
     actionUp := ""
@@ -1486,7 +1433,8 @@ StartTriggeredMacro(tableItem, itemIndex, press := 0, trigger := 0, source := ""
     ; Forbid 用 ParseBoolInt 归一（防旧配置遗留字符串 "0" 被当 truthy）
     if (ParseBoolInt(item.Forbid) || GetItemFoldForbidState(tableItem, itemIndex))
         return
-    if ((tableItem.Symbol == "Menu" || tableItem.Symbol == "UI") && (item.ColorState == 1 || item.ColorState == 2))
+    ; 轮盘/浮窗条目的「同一条目同一时刻只跑一份」按模块种类判定，不再看表 Symbol
+    if (FoldKindUsesModuleKey(GetItemFoldData(tableItem, itemIndex).kind) && (item.ColorState == 1 || item.ColorState == 2))
         return
     macro := item.Macro
     tableID := tableItem.ID
@@ -1511,7 +1459,7 @@ StartTriggeredMacro(tableItem, itemIndex, press := 0, trigger := 0, source := ""
             MyWorkPool.PrepareItemRun(tableID, itemID)
             GraphPoolLog("宏触发", Format("tab={1} item={2}", tableID, itemID))
             ; 自定义界面可直接编辑内存里的宏参数，Worker 要执行点击时的内容。
-            cmd := EncodeBatch(tableItem.Symbol == "UI"
+            cmd := EncodeBatch(GetItemFoldData(tableItem, itemIndex).kind == "Panel"
                 ? EncodeCommand("TR", tableID, itemID, "", macro)
                 : EncodeCommand("TR", tableID, itemID))
             item.IsWorkIndex := true

@@ -32,15 +32,12 @@ RecycleTabItem(tableItem) {
 
 ;增加宏配置
 OnItemAddMacroBtnClick(tableItem, foldIndex, *) {
-    isMenu := CheckIsMenuMacroTable(tableItem.Index)
-    if (isMenu) {
-        fold := tableItem.Folds[foldIndex]
-        if (fold) {
-            Count := GetFoldItemCount(tableItem, fold)
-            if (Count >= 8) {
-                RmtDialog.Info(GetLang("轮盘最多只能添加8个"), GetLang("提示"))
-                return
-            }
+    fold := (foldIndex >= 1 && foldIndex <= tableItem.Folds.Length) ? tableItem.Folds[foldIndex] : ""
+    if (fold && GetFoldKind(fold, tableItem) == "Wheel") {
+        Count := GetFoldItemCount(tableItem, fold)
+        if (Count >= 8) {
+            RmtDialog.Info(GetLang("轮盘最多只能添加8个"), GetLang("提示"))
+            return
         }
     }
     MyMainWin.ReadTabValues(tableItem)
@@ -90,23 +87,32 @@ OnItemDelMacro(tableItem, itemIndex) {
     try RebindAllTriggerKeys()
 }
 
-;增加宏模块
+;增加宏模块：类型在新建时一次选定
 OnItemAddFoldBtnClick(tableItem, foldIndex, *) {
-    isMenu := CheckIsMenuMacroTable(tableItem.Index)
-    isUI := GetTableSymbol(tableItem.Index) == "UI"
     MyMainWin.ReadTabValues(tableItem)
     NormalizeFoldItemOrder(tableItem)   ; 先把历史错位的条目按模块归位（老数据自愈）
 
+    ; 合并成一张表后，模块类型决定它的触发通道、渲染方式和存储字段，
+    ; 所以必须在建的时候选，之后列表里的类型徽标只显示、不可改。
+    ; 菜单是主窗里的 WPF ContextMenu；从这里（列表点击回调）弹出要延后一帧。
+    SetTimer(ObjBindMethod(MyMainWin, "OpenFoldAddKindMenu", tableItem, foldIndex), -50)
+}
+
+; 按指定类型插入模块（并补该类型的默认条目）
+InsertFoldOfKind(tableItem, foldIndex, kind) {
     fold := MacroFold()
     fold.ID := NewModulePath(tableItem)   ; 路径身份 Normal.Module{max+1}
+    fold.Kind := kind
     groupID := MyMainWin._SelectedMacroGroup(tableItem.Index)
     fold.GroupID := MySoftData.MacroGroups.Has(groupID) ? groupID : "g1"
     tableItem.Folds.InsertAt(foldIndex + 1, fold)
 
-    if (isMenu)
-        OnItemAddMenuItem(tableItem, foldIndex + 1, 4)
-    else if (isUI)
-        OnItemAddMenuItem(tableItem, foldIndex + 1, 3)
+    switch kind {
+        case "Wheel":
+            OnItemAddMenuItem(tableItem, foldIndex + 1, 4)
+        case "Panel":
+            OnItemAddMenuItem(tableItem, foldIndex + 1, 3)
+    }
 
     tableItem.RebuildIndex()
     MyMainWin.RenderTab(tableItem)
@@ -192,18 +198,11 @@ OnItemEditTriggerStr(tableItem, index, *) {
 }
 
 ;自定义编辑触发按键（触发键按钮右键）
-;现提供菜单：语音触发设置 / 自定义触发串
+;菜单在主窗的 WPF ContextMenu 里：语音触发设置 / 自定义触发串
 OnItemCustomEditTriggerStr(tableItem, index, *) {
-    isNormal := GetMacroTriggerSymbol(tableItem, tableItem.Items[index]) == "Normal"
     MyMainWin.ReadTabValues(tableItem)
-
-    m := Menu()
-    if (!IsLegacyTriggerSymbol(tableItem.Symbol))
-        m.Add(GetLang("语音触发"), (*) => OnItemVoiceTriggerSetting(tableItem, index))
-    if (isNormal)
-        m.Add(GetLang("自定义触发串"), (*) => OnItemCustomEditTriggerStrInput(tableItem, index))
-    handler := OnItemCustomEditTriggerStr.Bind(tableItem, index)
-    m.Show()
+    ; 列表点击回调里不直接开弹层，延后一帧再弹
+    SetTimer(ObjBindMethod(MyMainWin, "OpenTriggerKeyMenu", tableItem, index), -50)
 }
 
 ; 原「自定义触发串」InputBox 逻辑（保留，走菜单项）
@@ -560,17 +559,6 @@ OnFoldForbidHKEditClick(tableItem, foldIndex, *) {
     MyTriggerKeyGui.SureBtnAction := SureAction
     MyTriggerKeyGui.UnorderedTrigger := false
     MyTriggerKeyGui.ShowGui(fold.ForbidHotkey, 500, false)
-}
-
-; §11 模块三横杠菜单（行内「新增宏/粘贴宏/新增模块/删除模块」按钮移入此菜单）
-OnFoldMenuClick(tableItem, foldIndex, *) {
-    MyMainWin.ReadTabValues(tableItem)
-    m := Menu()
-    m.Add(GetLang("新增宏"), (*) => OnItemAddMacroBtnClick(tableItem, foldIndex))
-    m.Add(GetLang("粘贴宏"), (*) => OnItemPasteMacroBtnClick(tableItem, foldIndex))
-    m.Add(GetLang("新增模块"), (*) => OnItemAddFoldBtnClick(tableItem, foldIndex))
-    m.Add(GetLang("删除模块"), (*) => OnItemDelFoldBtnClick(tableItem, foldIndex))
-    m.Show()
 }
 
 ; 折叠框内条目数（用于菜单宏 8 上限校验）

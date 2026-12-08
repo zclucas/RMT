@@ -46,7 +46,7 @@ LoadCurMacroSetting(saveChanges := true) {
         CreateTableItemArr(!MacroFileSeedDefaults)
         migrated := true
     }
-    if (EnsureBuiltInMacroTable("Normal", "触发宏", ""))
+    if (EnsureBuiltInMacroTable("Normal", "宏", ""))
         migrated := true
     for tableItem in MySoftData.TableInfo {
         if (ReadTableItemInfo(tableItem))
@@ -56,6 +56,21 @@ LoadCurMacroSetting(saveChanges := true) {
     groupsMigrated := NormalizeMacroGroups()
     if (groupsMigrated)
         migrated := true
+    ; 模块种类必须在合并前补，合并后表 Symbol 统一，就再也推不出原来的种类
+    if (NormalizeFoldKinds())
+        migrated := true
+    ; 原「宏」页签条目：触发来源回到「宏」（合并前按表身份，合并后按路径身份，两处都覆盖）
+    if (NormalizeSubMacroItems())
+        migrated := true
+    ; 页签名：全部宏并成一页后叫「宏」，旧配置里的「触发宏」一并改掉
+    if (NormalizeMacroTableName())
+        migrated := true
+    ; 表结构调整（多表并成一表）：合并前留一份可回退的快照，第二轮合并也要留
+    if (saveChanges && MacroFileNonEmpty(MacroFile) && NeedsTableConsolidation()) {
+        bak := MacroFile ".before-fold-merge.bak"
+        if (!FileExist(bak))
+            FileCopy(MacroFile, bak)
+    }
     if (ConsolidateTriggerTables())
         migrated := true
     RebuildTableLocator()
@@ -64,6 +79,18 @@ LoadCurMacroSetting(saveChanges := true) {
             FileCopy(MacroFile, MacroFile ".before-trigger-merge.bak")
         SaveAllTableItemInfo(MySoftData.TableInfo)
     }
+}
+
+; 是否仍有需要并入「触发宏」的旧表（决定要不要在合并前留快照）
+NeedsTableConsolidation() {
+    global MySoftData
+    if (!IsObject(MySoftData) || !MySoftData.HasProp("TableInfo"))
+        return false
+    for tableItem in MySoftData.TableInfo {
+        if (tableItem.Symbol != "Normal" && IsItemSymbol(tableItem.Symbol))
+            return true
+    }
+    return false
 }
 
 ; ============================================================
@@ -207,6 +234,7 @@ EnsureTableHasFold(tableItem) {
         return
     fold := MacroFold()
     fold.ID := NewModulePath(tableItem)   ; 路径身份 Normal.Module{max+1}
+    fold.Kind := FoldKindFromSymbol(tableItem.Symbol)
     fold.Remark := GetLang("RMT默认初始化配置")
     tableItem.Folds.Push(fold)
     for item in tableItem.Items
@@ -373,6 +401,9 @@ ReadTableItemInfoNew(tableItem, segID := "") {
 ReadStoredMacroFold(fseg, foldSeg) {
     fold := MacroFold()
     fold.ID := foldSeg
+    fold.Kind := TomlUtil_Str(fseg, "Kind")
+    if (!IsFoldKind(fold.Kind))
+        fold.Kind := ""   ; 旧配置/非法值留空，由所属表推断
     fold.GroupID := TomlUtil_Str(fseg, "GroupID")
     fold.Remark := TomlUtil_Str(fseg, "Remark")
     fold.FrontInfo := TomlUtil_Str(fseg, "FrontInfo")
@@ -818,6 +849,8 @@ SaveTableItemInfoTomlCore(root, tableItem) {
         if (foldSeg == "")
             continue
         fseg := Map()
+        ; 种类显式落盘：模块键含义不再由表 Symbol 决定
+        fseg["Kind"] := GetFoldKind(fold, tableItem)
         fseg["GroupID"] := fold.GroupID
         fseg["Remark"] := fold.Remark
         fseg["FrontInfo"] := fold.FrontInfo
@@ -838,7 +871,7 @@ SaveTableItemInfoTomlCore(root, tableItem) {
             fseg["VoiceKeywords"] := fold.VoiceKeywords
         fseg["HoldTime"] := String(fold.HoldTime)
         fseg["UnorderedTrigger"] := fold.UnorderedTrigger ? 1 : 0
-        if (tableItem.Symbol == "UI") {
+        if (GetFoldKind(fold, tableItem) == "Panel") {
             fseg["PosMode"] := fold.PosMode == 1 ? 1 : 0
             fseg["Anchor"] := fold.HasProp("Anchor") ? Integer(fold.Anchor) : 6
             fseg["OffsetX"] := fold.HasProp("OffsetX") ? Integer(fold.OffsetX) : -50
@@ -974,7 +1007,11 @@ LegacyMacroCategoryDefs() {
     return defs
 }
 
-MacroCategoryDefs() => [["Normal", "触发宏", 1], ["Menu", "轮盘宏", 2], ["UI", "浮窗宏", 3], ["SubMacro", "宏", 4], ["Replace", "按键替换", 5]]
+MacroCategoryDefs() => [["Normal", "触发宏", 1]]
+
+; 曾经独立成页签、现已并入「触发宏」表的旧分类。
+; 合并后它们只作为表别名存在，用于解析旧配置里的表引用与段名。
+ConsolidatedTableSymbols() => ["String", "Gesture", "Menu", "UI", "Voice", "Timing", "Network", "SubMacro", "Replace"]
 
 CreateDefaultTableDefs(legacy := false) {
     defs := (legacy ? LegacyMacroCategoryDefs() : MacroCategoryDefs()).Clone()
@@ -1015,7 +1052,9 @@ CreateTableItemArr(legacyOrder := false) {
         t := TableItem()
         t.ID := def[1]      ; 表身份固定 = 表类型 Symbol（Normal/String/...），不用动态 t_xxx → 重启不漂移，段名固定
         t.Symbol := def[1]
-        t.Name := def[2]
+        ; 合并后这一页装着全部宏（触发/轮盘/浮窗/按键替换/宏），页签名就叫「宏」；
+        ; 具体是哪一类由模块的类型徽标区分，不再用页签名暗示单一类型。
+        t.Name := def[1] == "Normal" ? "宏" : def[2]
         t.Order := Arr.Length + 1
         Arr.Push(t)
     }
@@ -1062,7 +1101,57 @@ EnsureBuiltInMacroTable(symbol, name, afterSymbol) {
     return true
 }
 
-; 仅合并触发分类；模块与宏的原始路径身份不变，引用通过表别名继续解析。
+; 模块种类补值：旧配置没有 Kind 字段，按所属表推断一次并写回；
+; 返回 true 表示发生了补值（需要落盘）。必须在 ConsolidateTriggerTables 之前调用。
+NormalizeFoldKinds() {
+    global MySoftData
+    changed := false
+    for tableItem in MySoftData.TableInfo {
+        if (IsStaticTable(tableItem))
+            continue
+        for fold in tableItem.Folds {
+            if (IsFoldKind(fold.Kind))
+                continue
+            fold.Kind := FoldKindFromSymbol(tableItem.Symbol)
+            changed := true
+        }
+    }
+    return changed
+}
+
+; 宏表页签名：合并后这一页装着全部宏，旧配置里存的还是「触发宏」，统一改成「宏」。
+NormalizeMacroTableName() {
+    global MySoftData
+    t := GetTableBySymbol("Normal")
+    if (!t || t.Name == "宏")
+        return false
+    t.Name := "宏"
+    return true
+}
+
+; 旧「宏」页签的条目并进触发宏表后，触发来源应回到「宏」。
+; 路径身份仍是 SubMacro.ModuleN.MacroM，按它认回来，用户不用重设。
+NormalizeSubMacroItems() {
+    global MySoftData
+    changed := false
+    for tableItem in MySoftData.TableInfo {
+        if (IsStaticTable(tableItem))
+            continue
+        for item in tableItem.Items {
+            if (SubStr(item.ID, 1, 9) != "SubMacro.")
+                continue
+            if (GetMacroTriggerSource(tableItem, item) == "SubMacro")
+                continue
+            item.TriggerSource := "SubMacro"
+            item.TK := ""
+            changed := true
+        }
+    }
+    return changed
+}
+
+; 合并全部宏分类到单一「触发宏」表；模块与宏的原始路径身份不变，引用通过表别名继续解析。
+; 模块种类（Kind）必须已在 NormalizeFoldKinds 中补好：合并后表 Symbol 统一，就再也推不出种类。
 ConsolidateTriggerTables() {
     global MySoftData
     target := GetTableBySymbol("Normal")
@@ -1071,18 +1160,26 @@ ConsolidateTriggerTables() {
     changed := false
     remaining := []
     for tbl in MySoftData.TableInfo {
-        if (!IsLegacyTriggerSymbol(tbl.Symbol)) {
-            remaining.Push(tbl)
+        if (!IsItemSymbol(tbl.Symbol) || tbl.Symbol == "Normal") {
+            if (tbl != target)
+                remaining.Push(tbl)
             continue
         }
+        ; 触发来源只对条目级入口有意义；替换/轮盘/浮窗条目按模块种类另行判定
         for item in tbl.Items {
-            if (item.TriggerSource == "") {
+            if (item.TriggerSource == "")
                 InitializeMacroTriggerSource(tbl, item)
-                changed := true
+            ; 原「宏」页签的条目并进来后触发来源就是「宏」：不绑触发，由宏操作调用
+            if (tbl.Symbol == "SubMacro") {
+                item.TriggerSource := "SubMacro"
+                item.TK := ""
             }
         }
-        if (tbl == target)
-            continue
+        ; 版本差异：旧表的模块种类先按表身份补一次，避免依赖调用顺序
+        for fold in tbl.Folds {
+            if (!IsFoldKind(fold.Kind))
+                fold.Kind := FoldKindFromSymbol(tbl.Symbol)
+        }
         target.LegacyTableIDs.Push(tbl.ID)
         for alias in tbl.LegacyTableIDs
             target.LegacyTableIDs.Push(alias)
@@ -1094,19 +1191,23 @@ ConsolidateTriggerTables() {
             target.PathCounters[parent] := Max(target.PathCounters.Get(parent, 0), count)
         changed := true
     }
-    ; 内置分类的旧 TableID 也用于 1.2.2 转换后的子宏引用。
+    ; 内置分类的旧 TableID 也用于旧版转换后的子宏/宏操作引用。
     known := Map()
     for alias in target.LegacyTableIDs
         known[alias] := true
-    for symbol in ["String", "Gesture", "Voice", "Timing", "Network"] {
-        if (!known.Has(symbol)) {
+    for symbol in ConsolidatedTableSymbols() {
+        if (symbol != "Normal" && !known.Has(symbol)) {
             target.LegacyTableIDs.Push(symbol)
             changed := true
         }
     }
-    if (MySoftData.TableInfo[1] != target)
+    if (MySoftData.TableInfo.Length == 1 && MySoftData.TableInfo[1] == target && !changed)
+        return false
+    ; 合并后这一页装着全部宏，页签名用「宏」，不再暗示只有触发
+    target.Name := "宏"
+    ; 触发宏表恒排在静态页之前
+    if (!remaining.Length || MySoftData.TableInfo[1] != target)
         changed := true
-    target.Name := "触发宏"
     remaining.InsertAt(1, target)
     MySoftData.TableInfo := remaining
     loop remaining.Length

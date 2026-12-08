@@ -282,7 +282,9 @@
             item := table.GetItem(worker.itemID)
             macroName := (IsObject(item) && item.Remark != "") ? item.Remark
                 : (IsObject(item) && item.TK != "") ? item.TK : ""
-            label := this._StatusTableTypeName(table.Symbol) "-" table.Name
+            ; 宏表页签名就叫「宏」，和类型名相同，不再重复拼一遍
+            typeName := this._StatusTableTypeName(table.Symbol)
+            label := (table.Name != "" && GetLang(table.Name) != typeName) ? typeName "-" table.Name : typeName
             if (macroName != "")
                 label .= "-" macroName
             labels[worker.pid] := label
@@ -291,7 +293,13 @@
     }
 
     _StatusTableTypeName(symbol) {
+        ; 合并后的宏表页签名就是「宏」，类型名与页签名一致
+        if (symbol == "Normal")
+            return GetLang("宏")
         for entry in MacroCategoryDefs()
+            if (entry[1] == symbol)
+                return GetLang(entry[2])
+        for entry in LegacyMacroCategoryDefs()
             if (entry[1] == symbol)
                 return GetLang(entry[2])
         return symbol

@@ -100,8 +100,8 @@ class UIMacroDesignerGui {
     ; 数据
     ; ------------------------------------------------------------------
     _LoadData() {
-        tableItem := GetTableBySymbol("UI")
-        fold := (tableItem && tableItem.Folds.Length >= this._foldIndex) ? tableItem.Folds[this._foldIndex] : ""
+        tableItem := UIMacroGui.DefaultTable()
+        fold := GetKindFoldAt(tableItem, "Panel", this._foldIndex)
         this._items := (tableItem && fold) ? GetFoldItems(tableItem, fold) : []
 
         this._tableItem := tableItem        ; 绑定候选要遍历宏行，留一份引用
@@ -1709,11 +1709,11 @@ class UIMacroDesignerGui {
     ; 宏可能在别处被新增、删除、改名或修改；重载摘要数据但保留画布草稿。
     _OnReloadMacros(*) {
         tableItem := ""
-        try tableItem := GetTableBySymbol("UI")
+        try tableItem := UIMacroGui.DefaultTable()
         if (!IsObject(tableItem))
             return
         this._tableItem := tableItem
-        fold := (tableItem.Folds.Length >= this._foldIndex) ? tableItem.Folds[this._foldIndex] : ""
+        fold := GetKindFoldAt(tableItem, "Panel", this._foldIndex)
         this._items := fold ? GetFoldItems(tableItem, fold) : []
         this._bindTargetsCtrlId := ""
         this._Rebuild()
@@ -1974,7 +1974,7 @@ class UIMacroDesignerGui {
     ; 打开挑选器；已有绑定时定位到当前字段，未绑定时默认跟随触发宏。
     _OnPickFromMacro(*) {
         tableItem := ""
-        try tableItem := GetTableBySymbol("UI")
+        try tableItem := UIMacroGui.DefaultTable()
         if (!IsObject(tableItem)) {
             MsgBox("宏表未就绪", "挑选器", "Icon!")
             return
@@ -1986,7 +1986,7 @@ class UIMacroDesignerGui {
     ; 打开创建模式；保留当前控件的宏作为初始来源，但不把选择器置于重新绑定状态。
     _OnCreateFromField(*) {
         tableItem := ""
-        try tableItem := GetTableBySymbol("UI")
+        try tableItem := UIMacroGui.DefaultTable()
         if (!IsObject(tableItem)) {
             MsgBox("宏表未就绪", "挑选器", "Icon!")
             return

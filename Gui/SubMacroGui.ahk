@@ -185,28 +185,52 @@ class SubMacroGui {
     }
 
     static CanonicalMacroType(macroType) {
-        return IsLegacyTriggerSymbol(MacroTypeSymbol(macroType)) ? "触发宏" : macroType
+        ; 合并后只剩一张「触发宏」表，同一个名字要按模块种类归一成该种类的标签。
+        ; 「宏」（原子宏表）没有单独类型，已并入触发宏，所以旧的「宏」也归到「触发宏」。
+        name := String(macroType)
+        kind := ""
+        for def in MacroKinds() {
+            if (name == def[1] || name == def[2]) {
+                kind := def[1]
+                break
+            }
+        }
+        if (kind == "")
+            kind := MacroKindOfName(name)
+        for def in MacroKinds() {
+            if (def[1] == kind)
+                return def[2]
+        }
+        return name
     }
 
     static MacroTypes() {
         types := ["当前宏"]
-        for def in MacroCategoryDefs() {
-            if (def[1] != "Replace")
-                types.Push(def[2])
+        for def in MacroCategoryDefs()
+            types.Push(def[2])
+        for def in MacroKindCategoryDefs() {
+            if (def[2] == "按键替换")
+                continue   ; 替换不是指令流，不能作为宏操作目标
+            types.Push(def[2])
         }
         return types
     }
 
     static Targets(macroType) {
         targets := []
-        tables := GetTablesBySymbol(MacroTypeSymbol(macroType))
-        for tableItem in tables {
-            prefix := tables.Length > 1 ? GetLang(tableItem.Name) " · " : ""
-            for i, item in tableItem.Items {
-                label := prefix i ". " item.Remark
-                if (tableItem.Symbol == "Gesture" && item.TK != "")
-                    label .= " [" GestureDisplay(item.TK) "]"
-                targets.Push({ID: item.ID, Label: label})
+        kind := MacroKindOfName(macroType)
+        for tableItem in MySoftData.TableInfo {
+            if (IsStaticTable(tableItem))
+                continue
+            folds := kind == "" ? [] : GetKindFolds(tableItem, kind)
+            for fold in folds {
+                ; 模块名参与标签：合并成一张表后靠模块区分来源
+                for i, item in GetFoldItems(tableItem, fold) {
+                    label := (fold.Remark != "" ? fold.Remark " · " : "") item.Remark
+                    if (label == "" || label == " · ")
+                        label := item.ID
+                    targets.Push({ID: item.ID, Label: label})
+                }
             }
         }
         return targets
