@@ -269,8 +269,8 @@
             . '<Setter Property="FontSize" Value="14"/>'
             . '<Setter Property="Padding" Value="0"/><Setter Property="Margin" Value="0,0,4,0"/>'
             . '<Setter Property="Cursor" Value="Hand"/>'
-            . '<Setter Property="Background" Value="{DynamicResource ControlBg}"/>'
-            . '<Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>'
+            . '<Setter Property="Background" Value="Transparent"/>'
+            . '<Setter Property="BorderBrush" Value="Transparent"/>'
             . '<Setter Property="BorderThickness" Value="1"/>'
             . '<Setter Property="Foreground" Value="{DynamicResource TextMain}"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Grid UseLayoutRounding="False" ClipToBounds="False">'
@@ -287,8 +287,11 @@
         toolBtn := StrReplace(toolBtn, '</ControlTemplate.Triggers>', '<Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.35"/><Setter Property="Cursor" Value="Arrow"/></Trigger></ControlTemplate.Triggers>')
         primaryBtn := StrReplace(toolBtn, 'x:Key="RmtFoldToolBtn"', 'x:Key="RmtItemPrimaryBtn"')
         primaryBtn := StrReplace(primaryBtn, 'Width" Value="' h '"', 'Width" Value="48"')
+        primaryBtn := StrReplace(primaryBtn, '<Setter Property="Background" Value="Transparent"/>', '<Setter Property="Background" Value="{DynamicResource ControlBg}"/>')
+        primaryBtn := StrReplace(primaryBtn, '<Setter Property="BorderBrush" Value="Transparent"/>', '<Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>')
         editBtn := StrReplace(toolBtn, 'x:Key="RmtFoldToolBtn"', 'x:Key="RmtItemEditBtn"')
-        editBtn := StrReplace(editBtn, '{DynamicResource ControlBg}', '{DynamicResource MainEditButtonBg}')
+        editBtn := StrReplace(editBtn, '<Setter Property="Background" Value="Transparent"/>', '<Setter Property="Background" Value="{DynamicResource MainEditButtonBg}"/>')
+        editBtn := StrReplace(editBtn, '<Setter Property="BorderBrush" Value="Transparent"/>', '<Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>')
         editBtn := StrReplace(editBtn, 'Width" Value="' h '"', 'Width" Value="150"')
         editBtn := StrReplace(editBtn, '<ContentPresenter HorizontalAlignment="Center"', '<ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"')
         editBtn := StrReplace(editBtn, '<Setter Property="Padding" Value="0"/>', '<Setter Property="Padding" Value="10,0"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>')
@@ -305,8 +308,8 @@
             . '<Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>'
             . '<Setter Property="FontSize" Value="14"/>'
             . '<Setter Property="Cursor" Value="Hand"/>'
-            . '<Setter Property="Background" Value="{DynamicResource ControlBg}"/>'
-            . '<Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>'
+            . '<Setter Property="Background" Value="Transparent"/>'
+            . '<Setter Property="BorderBrush" Value="Transparent"/>'
             . '<Setter Property="BorderThickness" Value="1"/>'
             . '<Setter Property="Foreground" Value="{DynamicResource TextMain}"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Grid UseLayoutRounding="False" ClipToBounds="False">'
@@ -449,7 +452,7 @@
             . '<Grid Height="28" ClipToBounds="True">'
             . '<Border x:Name="Bd" Background="Transparent" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}" Cursor="Hand" CornerRadius="0" BorderBrush="{TemplateBinding BorderBrush}">'
             . '<Grid>'
-            . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="{DynamicResource TextMain}" TextElement.FontSize="14" TextElement.FontWeight="SemiBold"/>'
+            . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="{DynamicResource TextMain}" TextElement.FontSize="13" TextElement.FontWeight="SemiBold"/>'
             . '<Ellipse x:Name="SelDot" Width="6" Height="6" Fill="{DynamicResource Accent}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-3,-1,-3" Visibility="Collapsed" IsHitTestVisible="False"/>'
             . '</Grid></Border></Grid>'
             . '<ControlTemplate.Triggers>'

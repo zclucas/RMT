@@ -40,7 +40,7 @@
             .SnapsToDevicePixels("True")
 
         toolBar := head.Add("StackPanel").Name("SideToolBar_" idx).Grid_Row(2)
-            .Orientation("Horizontal").Height(30).Margin("4,4,4,4").VerticalAlignment("Center")
+            .Orientation("Horizontal").Height(32).Margin("6,3,6,3").VerticalAlignment("Center")
             .Visibility(treeVis)
         this._AddSideToolBtn(toolBar, idx, "Record", Chr(0xE7C8), GetLang("指令录制"), true)
         this._AddSideToolSep(toolBar)
@@ -54,7 +54,7 @@
         this._AddSideToolBtn(toolBar, idx, "Clear", Chr(0xE74D), GetLang("清空"), false)
 
         aiToolBar := head.Add("StackPanel").Name("SideAiToolBar_" idx).Grid_Row(2)
-            .Orientation("Horizontal").Height(30).Margin("4,4,4,4").VerticalAlignment("Center")
+            .Orientation("Horizontal").Height(32).Margin("6,3,6,3").VerticalAlignment("Center")
             .Visibility(aiVis)
         this._AddSideToolBtn(aiToolBar, idx, "History", Chr(0xE81C), GetLang("对话记录"), false, "SideAiTool")
         this._AddSideToolBtn(aiToolBar, idx, "Validate", Chr(0xE9D9), GetLang("运行前校验"), false, "SideAiTool")
@@ -73,7 +73,7 @@
         treeHost := body.Add("Grid").Name("SideTreePane_" idx).Visibility(treeVis)
         lbStyle := '<Style TargetType="ListBoxItem"><Setter Property="Padding" Value="0"/><Setter Property="Margin" Value="0"/><Setter Property="BorderThickness" Value="0"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><Border x:Name="Bd" Background="Transparent" SnapsToDevicePixels="True"><ContentPresenter/></Border></ControlTemplate></Setter.Value></Setter></Style>'
         treeLb := treeHost.Add("ListBox").Name("SideTreeList_" idx)
-            .BorderThickness("0").Background("Transparent").Padding("0")
+            .BorderThickness("0").Background("Transparent").Padding("4,4,4,4")
             .HorizontalContentAlignment("Stretch")
             .ScrollViewer_HorizontalScrollBarVisibility("Disabled")
             .ScrollViewer_VerticalScrollBarVisibility("Auto")
@@ -91,10 +91,14 @@
         ghostRow.Add("Image").Name("SideDragGhostImg_" idx).Width(16).Height(16).Margin("0,0,6,0").VerticalAlignment("Center")
         ghostRow.Add("TextBlock").Name("SideDragGhostTxt_" idx).MaxWidth("280").TextTrimming("CharacterEllipsis")
             .Foreground("{DynamicResource TextMain}").FontSize("12").VerticalAlignment("Center")
-        treeHost.Add("TextBlock").Name("SideTreeEmpty_" idx).Text(GetLang("暂无指令"))
+        emptyBox := treeHost.Add("StackPanel").Name("SideTreeEmpty_" idx).Orientation("Vertical")
+            .HorizontalAlignment("Center").VerticalAlignment("Center").IsHitTestVisible("False")
+        emptyBox.Add("TextBlock").Text(Chr(0xE8FD)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets")
+            .FontSize(22).Foreground("{DynamicResource TextSub}").Opacity("0.55")
+            .HorizontalAlignment("Center").Margin("0,0,0,6")
+        emptyBox.Add("TextBlock").Text(GetLang("暂无指令"))
             .Foreground("{DynamicResource TextSub}").FontSize(12)
-            .HorizontalAlignment("Center").VerticalAlignment("Center")
-            .IsHitTestVisible("False")
+            .HorizontalAlignment("Center")
 
         if (!this._sideCtxBuilt) {
             this._sideCtxBuilt := true

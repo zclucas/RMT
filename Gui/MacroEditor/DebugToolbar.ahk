@@ -25,24 +25,28 @@ class MacroDebugToolbar {
             .Title(GetLang("调试")).WindowStyle("None").ResizeMode("NoResize").SizeToContent("WidthAndHeight")
             .ShowInTaskbar("False").ShowActivated("False").AllowsTransparency("True")
             .WindowStartupLocation("Manual").Background("Transparent").Opacity(0)
-        frame := win.Add("Border").CornerRadius(5).Padding("4")
-            .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource OutlineStroke}").BorderThickness(1.5)
-        row := frame.Add("StackPanel").Orientation("Horizontal")
-        row.Add("Border").Name("DragArea").Width(22).Cursor("SizeAll").Background("Transparent").ToolTip(GetLang("拖拽"))
-            .Add("TextBlock").Text("⠿").FontFamily("Segoe UI Symbol").FontSize(16).IsHitTestVisible("False")
-            .Foreground("{DynamicResource TextSub}").HorizontalAlignment("Center").VerticalAlignment("Center")
-        row.InjectResources('<Style TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="Template"><Setter.Value>'
-            . '<ControlTemplate TargetType="Button"><Border x:Name="Surface" Background="Transparent" CornerRadius="3"'
-            . ' BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1.25">'
+        frame := win.Add("Border").CornerRadius(8).Padding("6,4")
+            .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource OutlineStroke}").BorderThickness(1)
+        row := frame.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center")
+        dragWrap := row.Add("Grid").Width(16).Height(28)
+        dragWrap.Add("Path").Data("M 1,1 A 1,1 0 1 1 1,1.01 M 5,1 A 1,1 0 1 1 5,1.01 M 1,5 A 1,1 0 1 1 1,5.01 M 5,5 A 1,1 0 1 1 5,5.01 M 1,9 A 1,1 0 1 1 1,9.01 M 5,9 A 1,1 0 1 1 5,9.01")
+            .Width(6).Height(10).Stretch("Uniform").Stroke("{DynamicResource TextSub}").StrokeThickness(1.4).StrokeStartLineCap("Round").StrokeEndLineCap("Round")
+            .Opacity("0.55").IsHitTestVisible("False").HorizontalAlignment("Center").VerticalAlignment("Center")
+        dragWrap.Add("Border").Name("DragArea").Cursor("SizeAll").Background("Transparent").Opacity("0").ToolTip(GetLang("拖拽"))
+        row.Add("Rectangle").Width(1).Height(16).Fill("{DynamicResource ControlBorder}")
+            .VerticalAlignment("Center").Margin("2,0,4,0").IsHitTestVisible("False").SnapsToDevicePixels("True")
+        row.InjectResources('<Style TargetType="Button"><Setter Property="BorderThickness" Value="0"/><Setter Property="Template"><Setter.Value>'
+            . '<ControlTemplate TargetType="Button"><Border x:Name="Surface" Background="Transparent" CornerRadius="5">'
             . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers>'
             . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource EditHoverBg}"/></Trigger>'
             . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource BtnPressBg}"/></Trigger>'
             . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
         for action in this.Actions {
+            isKill := (action.name == "Kill")
             button := row.Add("Button").Name("MacroDebug" action.name).ToolTip(this.Label(editor, action.label))
-                .Width(28).Height(28).Margin("3,0,0,0").Cursor("Hand").Focusable("False")
-                .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(14).FontWeight("Bold")
-                .Foreground("{DynamicResource TextMain}")
+                .Width(28).Height(28).Margin("2,0,0,0").Cursor("Hand").Focusable("False")
+                .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(14).FontWeight("Normal")
+                .Foreground(isKill ? "{DynamicResource ErrorColor}" : "{DynamicResource TextMain}")
             if (action.HasOwnProp("path")) {
                 button.Add("Path").Data(action.path).Width(16).Height(14).Stretch("Uniform")
                     .Stroke("{DynamicResource TextMain}").StrokeThickness(1.5).StrokeLineJoin("Round")

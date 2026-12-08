@@ -584,8 +584,13 @@ class MacroTreeAdapter {
         return false
     }
 
-    ; 如果与搜索共用左右分栏；仅最内层使用分栏，避免多层嵌套挤窄。
+    ; 仅搜索使用左右分栏；如果指令维持树状显示。
     _ShouldUseSplit(node) {
+        if (!IsObject(node))
+            return false
+        cmdText := StrSplit(node.text, "_")[1]
+        if (GetCommandKey(GetCmdOnlyText(cmdText)) == "如果")
+            return false
         pair := this._FindTrueFalsePair(node)
         if (!IsObject(pair) || pair.true.dropTarget || pair.false.dropTarget)
             return false
@@ -706,7 +711,7 @@ class MacroTreeAdapter {
         src := StrReplace(src, "\", "/")
         return '<Button Name="' name '" Width="16" Height="16" Margin="0,2,3,0" Padding="0" Cursor="Hand"'
             . ' HorizontalAlignment="Right" VerticalAlignment="Top"'
-            . ' Focusable="False" Background="Transparent" BorderThickness="1" ToolTip="' this._EscapeXml(tip) '">'
+            . ' Focusable="False" Background="Transparent" BorderThickness="0" ToolTip="' this._EscapeXml(tip) '">'
             . '<Button.Template><ControlTemplate TargetType="Button">'
             . '<Border x:Name="Bd" Background="Transparent" CornerRadius="2" Width="16" Height="16" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">'
             . '<Image Source="' this._EscapeXml(src) '" Width="12" Height="12" Opacity="' opacity '"'
@@ -860,10 +865,10 @@ class MacroTreeAdapter {
         align := overlay ? ' HorizontalAlignment="Center"' : ""
         return '<Button Name="Arrow_' node.id '" Width="' w '" Height="' w '" Margin="0" Padding="0"'
             . ' Cursor="Hand" Focusable="False" VerticalAlignment="Center"' align
-            . ' Background="Transparent" BorderThickness="1" Panel.ZIndex="1"'
+            . ' Background="Transparent" BorderThickness="0" Panel.ZIndex="1"'
             . ' HorizontalContentAlignment="Center" VerticalContentAlignment="Center">'
             . '<Button.Template><ControlTemplate TargetType="Button">'
-            . '<Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="0" Width="' w '" Height="' w '" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">'
+            . '<Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="3" Width="' w '" Height="' w '" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">'
             . '<TextBlock Name="Arrow_' node.id '_Txt" Text="' glyph '"'
             . ' FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="' fontSz '" FontWeight="Bold"'
             . ' Foreground="{DynamicResource TextMain}" HorizontalAlignment="Center" VerticalAlignment="Center"/>'
