@@ -170,18 +170,7 @@ function Install-RmtPackage($Job, [string]$Zip, [string]$UpdaterExe) {
     try {
         Write-RmtUpdateProgress '正在解压更新包…' 70
         $files = Expand-RmtPackage $Zip $staged $Job.arch $Job.name
-        if ($Job.name -match '^RMTv[0-9.]+F\d+_(x64|x86|x32)\.zip$') {
-            $settings = Get-RmtInstallPath $root 'Setting'
-            if ([IO.Directory]::Exists($settings)) {
-                Write-RmtUpdateProgress '正在备份配置…' 80
-                $settingsBackup = Get-RmtInstallPath $root 'SettingOld'
-                [void][IO.Directory]::CreateDirectory($settingsBackup)
-                $stagedSettings = Join-Path $stage 'Setting'
-                Copy-Item -LiteralPath $settings -Destination $stagedSettings -Recurse -Force
-                $backupName = 'Update-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [Guid]::NewGuid().ToString('N')
-                [IO.Directory]::Move($stagedSettings, (Join-Path $settingsBackup $backupName))
-            }
-        }
+        # 主程序已在二次确认后备份整个 Setting 并告知路径，此处不重复备份。
         $pending = @($files.Keys | Where-Object { $_ -ine 'RMT.exe' } | Sort-Object) + @('RMT.exe')
         # DLL 包升级时将旧宿主纳入替换事务，失败可随其它文件一起恢复。
         if ($files.ContainsKey('Plugins\RMTMcps\RMTMcps.Core.dll')) {

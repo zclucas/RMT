@@ -134,7 +134,8 @@ class RmtViiperSetup {
             return
         }
         RmtDriverCatalog.checkedAt := 0
-        if (!this.promptQueued && !this.IsInstalled()) {
+        RmtNotifications.Add("VIIPER：" GetLang("已下载驱动安装资源，驱动需要安装后才能正式生效。"), "success")
+        if (!this.promptQueued) {
             this.promptQueued := true
             SetTimer(ObjBindMethod(this, "PromptInstall"), -1)
         }
@@ -142,7 +143,12 @@ class RmtViiperSetup {
 
     static PromptInstall(*) {
         try {
-            if (!this.IsInstalled() && RmtDialog.Confirm(GetLang("VIIPER 已下载，是否立即安装？`n安装器可同时安装 USBIP 驱动并启动服务。`n暂不安装可稍后在“驱动”页继续。"), GetLang("安装 VIIPER")))
+            message := GetLang("已下载驱动安装资源，驱动需要安装后才能正式生效。")
+            if (this.IsInstalled()) {
+                RmtDialog.Info(message, GetLang("下载 VIIPER"))
+                return
+            }
+            if (RmtDialog.Confirm(message "`n`n" GetLang("VIIPER 已下载，是否立即安装？`n安装器可同时安装 USBIP 驱动并启动服务。`n暂不安装可稍后在“驱动”页继续。"), GetLang("安装 VIIPER")))
                 RmtDriverCatalog.Activate("viiper", "install")
         } catch as error {
             Toast.Error(error.Message)

@@ -170,6 +170,8 @@ class RmtUpdate {
             this.Available := ""
             this.SyncHelp()
         }
+        if (result == replaceText && canReplace && !this.PrepareReplacement(owner))
+            return
         if ((result == replaceText && canReplace) || result == downloadText) {
             url := RmtDownloadSource.Choose(GetLang("请选择软件更新的下载源。"), GetLang("软件更新"), asset.url, owner)
             if (url == "")
@@ -193,6 +195,40 @@ class RmtUpdate {
                     this.DownloadInApp(asset, path, owner, overwrite)
             }
         }
+    }
+
+    static PrepareReplacement(owner) {
+        if (!RmtDialog.Confirm(GetLang("确定替换更新吗？确认后将自动备份当前配置，并退出 RMT 进行更新。"), GetLang("替换更新"), owner))
+            return false
+        try {
+            backup := RmtProgress.Run(GetLang("替换更新"), GetLang("正在备份配置…"),
+                (pg) => this.BackupCurrentConfig(ObjBindMethod(pg, "Report")), owner)
+        } catch as err {
+            RMTLogSys(RMT_LV_WARN, "Update", "配置备份失败，已取消替换更新: " err.Message)
+            RmtDialog.Info(GetLang("配置备份失败，已取消替换更新。") "`n" err.Message, GetLang("替换更新"), owner)
+            return false
+        }
+        RmtDialog.Info(Format(GetLang("已自动备份当前配置到：{}"), backup)
+            . "`n`n" GetLang("如果升级后出现任何报错，可以使用旧版本导入此备份配置。")
+            . "`n`n" GetLang("欢迎反馈升级后遇到的各种问题，我们会尽力维护。"), GetLang("替换更新"), owner)
+        return true
+    }
+
+    static BackupCurrentConfig(report) {
+        global Cfg_Dirty
+        ; 延迟写入失败会留在脏表中，不能把旧磁盘内容误报为已备份。
+        source := A_ScriptDir "\Setting"
+        ; 所有配置及面板先落盘，再按原目录结构复制整个 Setting。
+        loop files, source "\*", "D"
+            Compat_FlushProfile(A_LoopFileFullPath)
+        CfgFlushAll()
+        if (Cfg_Dirty.Count)
+            throw Error(GetLang("配置尚未保存，请稍后重试。"))
+        backup := A_ScriptDir "\SettingOld\Update-" RMT_VERSION "-" A_Now "-" A_TickCount "-" Random(100000, 999999)
+        DirCreate(A_ScriptDir "\SettingOld")
+        report(GetLang("正在复制配置文件"))
+        DirCopy(source, backup)
+        return backup
     }
 
     static DownloadInApp(asset, path, owner, overwrite) {

@@ -586,6 +586,20 @@ SelfCheckMissingFiles() {
         }
     }
 
+    driversDownloaded := false
+    for file in allMissing {
+        if (RegExMatch(file.path, "i)^Plugins\\(?:AhiDriver|ViGEm)\\installer\\.+\.exe$") && !RmtAssetMissing(file.fullPath)) {
+            driversDownloaded := true
+            break
+        }
+    }
+    if (driversDownloaded) {
+        RmtDriverCatalog.checkedAt := 0
+        message := GetLang("已下载驱动安装资源，驱动需要安装后才能正式生效。")
+        RmtNotifications.Add(message, "success")
+        RmtDialog.Info(message, GetLang("驱动"), XamlWin.ActiveOwner())
+    }
+
     successCount := totalMissing - failed.Length
     if (cancelled) {
         cancelMsg := "下载已取消。`n已成功补齐 " successCount "/" totalMissing " 个文件。`n可再次点击「文件校验」继续下载。"

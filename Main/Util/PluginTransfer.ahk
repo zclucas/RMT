@@ -1,0 +1,142 @@
+#Requires AutoHotkey v2.0
+
+; 扩展目录沿用下载及文件校验清单；不读取系统驱动文件，也不执行安装程序。
+class RmtPluginTransfer {
+    static Busy := false
+
+    static Rules() {
+        exact := Map(), trees := []
+        for group in RmtResourceFileGroups() {
+            for file in group {
+                if (InStr(file.path, "Plugins\") == 1)
+                    exact[file.path] := true
+            }
+        }
+        ; 开发运行可使用 WebView2 引擎，发行包沿用固定的 ahk-xaml.dll 路径。
+        exact["Plugins\AHK-XAML\lib\dep\ahk-xaml.dll"] := true
+        exact["Plugins\AHK-XAML\lib\dep\ahk-xaml-wv2.dll"] := true
+        for file in SttGui.MissingVoiceExtensionFiles(false)
+            exact[SubStr(file.fullPath, StrLen(A_WorkingDir) + 2)] := true
+        RmtExtensionCatalog.Init()
+        for entry in RmtExtensionCatalog.entries {
+            for file in entry.files
+                exact[SubStr(file.fullPath, StrLen(A_WorkingDir) + 2)] := true
+        }
+        ; 模型库可含用户自行安装的模型及配套词表；只接收数据扩展名。
+        for dir in ["Plugins\Voice\models", "Plugins\Translate\models", "Plugins\YOLO\models", "Plugins\RapidOcr\ch_models"]
+            trees.Push(dir)
+        paths := []
+        for path in exact
+            paths.Push(path)
+        return {exact: paths, trees: trees}
+    }
+
+    static Files(rules) {
+        files := Map()
+        for path in rules.exact {
+            full := A_WorkingDir "\" path
+            if (!RmtAssetMissing(full))
+                files[StrLower(path)] := {path: path, source: full}
+        }
+        for dir in rules.trees {
+            loop files, A_WorkingDir "\" dir "\*", "FR" {
+                if (RegExMatch(A_LoopFileName, "i)\.(onnx|gguf|bin|model|txt|md|json|yaml|yml|tokens|vocab)$") && !RmtAssetMissing(A_LoopFileFullPath)) {
+                    path := SubStr(A_LoopFileFullPath, StrLen(A_WorkingDir) + 2)
+                    files[StrLower(path)] := {path: path, source: A_LoopFileFullPath}
+                }
+            }
+        }
+        ; 保留各插件已有的许可证与署名，避免把开发源码或下载断点打进包。
+        dirs := Map()
+        for key, file in files {
+            SplitPath(file.source, , &dir)
+            dirs[dir] := true
+        }
+        for dir in dirs {
+            loop files, dir "\*", "F" {
+                if (RegExMatch(A_LoopFileName, "i)^(?:.*(?:LICENSE|COPYING|NOTICE|README).*)\.(txt|md)$")) {
+                    path := SubStr(A_LoopFileFullPath, StrLen(A_WorkingDir) + 2)
+                    files[StrLower(path)] := {path: path, source: A_LoopFileFullPath}
+                }
+            }
+        }
+        result := []
+        for key, file in files
+            result.Push(file)
+        return result
+    }
+
+    static Export(owner := 0) {
+        if (this.Busy)
+            return
+        this.Busy := true
+        try {
+            if (!RmtDialog.Confirm(GetLang("确定将本地已安装的扩展和驱动安装资源导出为 RMT-Plugins.zip 吗？不包含软件本体和个人配置。"), GetLang("扩展导出"), owner))
+                return
+            folder := DirSelect(, , GetLang("选择扩展包保存目录"))
+            if (folder == "")
+                return
+            path := folder "\RMT-Plugins.zip"
+            overwrite := !!FileExist(path)
+            if (overwrite && !RmtDialog.Confirm(GetLang("文件已存在，是否覆盖？"), GetLang("扩展导出"), owner))
+                return
+            rules := this.Rules()
+            files := this.Files(rules)
+            if (!files.Length)
+                throw Error(GetLang("未找到可导出的本地扩展。"))
+            this.Run({mode: "export", root: A_WorkingDir, archive: path, overwrite: overwrite, rules: rules, files: files}, GetLang("扩展导出"), owner)
+            RmtDialog.Info(GetLang("扩展导出完成。") "`n" path, GetLang("扩展导出"), owner)
+        } catch as err
+            this.Error(err, owner)
+        finally this.Busy := false
+    }
+
+    static Import(owner := 0) {
+        if (this.Busy)
+            return
+        this.Busy := true
+        try {
+            path := FileSelect(1, , GetLang("选择 RMT-Plugins.zip"), "RMT-Plugins.zip (RMT-Plugins.zip)")
+            if (path == "")
+                return
+            SplitPath(path, &name)
+            if (StrLower(name) != "rmt-plugins.zip")
+                throw Error(GetLang("只能选择 RMT-Plugins.zip 文件。"))
+            result := this.Run({mode: "import", root: A_WorkingDir, archive: path, rules: this.Rules()}, GetLang("扩展导入"), owner)
+            RmtDriverCatalog.checkedAt := 0
+            message := GetLang("扩展导入完成，重启 RMT 后生效。")
+            if (result.drivers)
+                message .= "`n`n" GetLang("已导入驱动安装资源，驱动需要安装后才能正式生效。")
+            RmtDialog.Info(message, GetLang("扩展导入"), owner)
+        } catch as err
+            this.Error(err, owner)
+        finally this.Busy := false
+    }
+
+    static Run(job, title, owner) {
+        job.arch := A_PtrSize == 8 ? "x64" : "x86"
+        job.version := RMT_VERSION
+        work := RMTLogBuildDir() "\PluginTransfer-" A_Now "-" A_TickCount "-" Random(100000, 999999)
+        DirCreate(work)
+        script := work "\PluginTransfer.ps1"
+        FileInstall("Main\Util\PluginTransfer.ps1", script, true)
+        FileAppend(JSON.stringify(job, 0), work "\job.json", "UTF-8")
+        progress := RmtProgress(title, GetLang("正在处理扩展文件…"), owner)
+        pid := 0
+        try {
+            progress.Show()
+            ps := A_WinDir "\System32\WindowsPowerShell\v1.0\powershell.exe"
+            Run('"' ps '" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' script '" -JobPath "' work '\job.json"', work, "Hide", &pid)
+            while (ProcessExist(pid))
+                Sleep(100)
+            if (!FileExist(work "\success"))
+                throw Error(FileExist(work "\error.txt") ? FileRead(work "\error.txt", "UTF-8") : GetLang("扩展处理失败，请检查文件是否被占用。"))
+            return JSON.parse(FileRead(work "\success", "UTF-8"), , false)
+        } finally progress.Close()
+    }
+
+    static Error(err, owner) {
+        RMTLogSys(RMT_LV_WARN, "PluginTransfer", err.Message)
+        RmtDialog.Info(GetLang("扩展处理失败，请检查文件是否被占用。") "`n" err.Message, GetLang("提示"), owner)
+    }
+}

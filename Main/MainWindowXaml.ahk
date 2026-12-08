@@ -702,6 +702,8 @@ class MainWin {
         this.ui.OnEvent("StatusNotifications", "Click", ObjBindMethod(this, "_OpenStatusNotifications"))
         this.ui.OnEvent("StatusPopMask", "MouseLeftButtonUp", ObjBindMethod(this, "_CloseStatusPop"))
         this.ui.OnEvent("StatusPopClose", "Click", ObjBindMethod(this, "_CloseStatusPop"))
+        this.ui.OnEvent("StatusPluginExport", "Click", ObjBindMethod(this, "_StatusPluginTransfer", "export"))
+        this.ui.OnEvent("StatusPluginImport", "Click", ObjBindMethod(this, "_StatusPluginTransfer", "import"))
         this.ui.OnEvent("StatusPopAction", "Click", ObjBindMethod(this, "_StatusPopAction"))
         this.ui.OnEvent("StatusTabExtensions", "Click", ObjBindMethod(this, "_SelectStatusDownloadTab", "extensions"))
         this.ui.OnEvent("StatusTabDrivers", "Click", ObjBindMethod(this, "_SelectStatusDownloadTab", "drivers"))

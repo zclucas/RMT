@@ -6,10 +6,11 @@
         this._fluentSingle := JSON.parse(FileRead(root "candidates.json", "UTF-8"))
         this._fluentSets := [JSON.parse(FileRead(root "series.json", "UTF-8")),
             JSON.parse(FileRead(root "mouse-series.json", "UTF-8")),
-            JSON.parse(FileRead(root "drag-series.json", "UTF-8"))]
-        this._fluentSetIndex := 3
+            JSON.parse(FileRead(root "drag-series.json", "UTF-8")),
+            JSON.parse(FileRead(root "transfer-series.json", "UTF-8"))]
+        this._fluentSetIndex := 4
         this._fluentGroups := this._fluentSets[this._fluentSetIndex]["groups"]
-        if (this._fluentSets[1]["groups"].Length != 7 || this._fluentSets[2]["groups"].Length != 9 || this._fluentGroups.Length != 2 || this._fluentSingle["icons"].Length != 30)
+        if (this._fluentSets[1]["groups"].Length != 7 || this._fluentSets[2]["groups"].Length != 9 || this._fluentSets[3]["groups"].Length != 2 || this._fluentGroups.Length != 2 || this._fluentSingle["icons"].Length != 30)
             throw Error("Fluent 候选配置不完整")
         for series in this._fluentSets {
             for group in series["groups"] {
@@ -20,9 +21,9 @@
         ; 每次打开从空白开始，撤销上一轮的临时标签预览。
         this._ClearFluentSelection(false)
         this._fluentMode := this._fluentSets[this._fluentSetIndex].Get("defaultMode", this._fluentSingle.Get("defaultMode", "single"))
-        this._fluentGroupIndex := 1
-        this._fluentCandidates := this._fluentMode == "single" ? this._fluentSingle["icons"] : this._fluentGroups[1]["icons"]
-        this._fluentTarget := this._fluentMode == "single" ? this._fluentSingle["label"] : this._fluentGroups[1]["label"]
+        this._fluentGroupIndex := this._fluentSets[this._fluentSetIndex].Get("defaultGroup", 1)
+        this._fluentCandidates := this._fluentMode == "single" ? this._fluentSingle["icons"] : this._fluentGroups[this._fluentGroupIndex]["icons"]
+        this._fluentTarget := this._fluentMode == "single" ? this._fluentSingle["label"] : this._fluentGroups[this._fluentGroupIndex]["label"]
         this._fluentSingleSelected := 0
         this._fluentSelected := this._FluentSelectedIndex()
         ns := 'xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"'
@@ -32,7 +33,7 @@
         return '<Border ' ns ' Background="{DynamicResource ControlBg}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="1" CornerRadius="{DynamicResource CardRadius}" Margin="2,0,3,10">'
             . '<StackPanel><Border Background="{DynamicResource TitleBarColor}" Padding="12,10"><TextBlock Text="' GetLang("Fluent 图标选择") '" Foreground="{DynamicResource TitleBarForeground}" FontWeight="Bold"/></Border><StackPanel Margin="14,12">'
             . '<StackPanel Orientation="Horizontal" Margin="0,0,0,12"><RadioButton Name="FluentModeSeries" Content="' GetLang("系列选择") '" GroupName="FluentPickerMode" IsChecked="False" VerticalAlignment="Center" Margin="0,0,20,0"/><RadioButton Name="FluentModeSingle" Content="' GetLang("单项选择") '" GroupName="FluentPickerMode" IsChecked="True" VerticalAlignment="Center" Margin="0"/></StackPanel>'
-            . '<StackPanel Name="FluentSeriesPanel"><ComboBox Name="FluentSeriesSet" Width="220" HorizontalAlignment="Left" SelectedIndex="2" Margin="0,0,0,10"><ComboBoxItem Content="' GetLang("选择链") '"/><ComboBoxItem Content="' GetLang("鼠标按键") '"/><ComboBoxItem Content="' GetLang("鼠标拖拽") '"/></ComboBox>'
+            . '<StackPanel Name="FluentSeriesPanel"><ComboBox Name="FluentSeriesSet" Width="220" HorizontalAlignment="Left" SelectedIndex="3" Margin="0,0,0,10"><ComboBoxItem Content="' GetLang("选择链") '"/><ComboBoxItem Content="' GetLang("鼠标按键") '"/><ComboBoxItem Content="' GetLang("鼠标拖拽") '"/><ComboBoxItem Content="' GetLang("扩展与下载") '"/></ComboBox>'
             . '<WrapPanel Name="FluentGroupPanel">' chain '</WrapPanel><TextBlock Text="' GetLang("点击上方项目切换 30 个候选。鼠标拖拽提供手势、指针和起终点路径图标；系列卡片显示预览。") '" TextWrapping="Wrap" Foreground="{DynamicResource TextSub}" Margin="0,2,0,4"/>'
             . '<TextBlock Text="' GetLang("逐项确定后复制当前系列结果；鼠标九项须用不同图标。切换系列、模式或重新打开会清空上一轮选择。") '" TextWrapping="Wrap" Foreground="{DynamicResource TextSub}" Margin="0,0,0,12"/></StackPanel>'
             . '<StackPanel Orientation="Horizontal" Margin="0,0,0,10">' label.ToString()
@@ -275,7 +276,7 @@
         this._ClearFluentSelection()
         this._fluentSetIndex := index
         this._fluentGroups := this._fluentSets[index]["groups"]
-        this._fluentGroupIndex := 1
+        this._fluentGroupIndex := this._fluentSets[this._fluentSetIndex].Get("defaultGroup", 1)
         this.ui.Update("FluentGroupPanel", "ClearItems", "")
         this.ui.Update("FluentGroupPanel", "AddXamlItem", '<WrapPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">' this._FluentGroupsXaml() '</WrapPanel>')
         this._BindFluentGroups()

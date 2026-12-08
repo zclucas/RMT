@@ -113,7 +113,7 @@
         g := pop.Add("Grid")
         g.Rows(40, "Auto", "Auto", "*", "Auto")
         head := g.Add("Grid").Margin("14,0,6,0")
-        head.Cols("*", "32")
+        head.Cols("*", "Auto")
         head.Add("TextBlock").Name("StatusPopTitle").Text(GetLang("通知"))
             .VerticalAlignment("Center").FontWeight("SemiBold").Foreground("{DynamicResource TextMain}")
         head.Add("Button").Grid_Column(1).Name("StatusPopClose").Content(Chr(0xE8BB))
@@ -121,6 +121,18 @@
             .Width(32).Height(32).MinHeight(32).Padding("0")
             .Background("Transparent").BorderThickness(1).Cursor("Hand")
             .Foreground("{DynamicResource TextMain}")
+        transfer := head.Add("StackPanel").Grid_Column(1).Name("StatusPluginTransfer").Orientation("Horizontal")
+            .VerticalAlignment("Center").Visibility("Collapsed")
+        for spec in [["Export", "导出"], ["Import", "导入"]] {
+            button := transfer.Add("Button").Name("StatusPlugin" spec[1]).Height(30).MinHeight(30)
+                .Padding("8,0").Margin("4,0,0,0")
+            row := button.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center")
+            if (spec[1] == "Export")
+                row.Add("Grid", RmtTransferIcons.ExportXaml()).Margin("0,0,4,0")
+            else
+                row.Add("Grid", RmtTransferIcons.ImportXaml()).Margin("0,0,4,0")
+            row.Add("TextBlock").Text(GetLang(spec[2])).VerticalAlignment("Center")
+        }
         tabs := g.Add("StackPanel").Orientation("Horizontal").HorizontalAlignment("Left").Name("StatusDownloadTabs").Grid_Row(1).Margin("10,0,10,0").Visibility("Collapsed")
         pop.InjectResources(XamlStateButtonStyle("StatusDownloadTab", "RadioButton", "10,9"))
         for spec in [["Extensions", "扩展", 0xEA86], ["Drivers", "驱动", 0xE964], ["Downloaded", "已下载", 0xE930], ["Downloads", "下载中", 0xE896]] {
@@ -312,6 +324,8 @@
         this.ui.Update("StatusPopMask", "Visibility", "Visible")
         this.ui.Update("StatusPop", "Visibility", "Visible")
         this.ui.Update("StatusPopTitle", "Text", mode == "download" ? GetLang("扩展与下载") : GetLang("通知"))
+        this.ui.Update("StatusPopClose", "Visibility", mode == "download" ? "Collapsed" : "Visible")
+        this.ui.Update("StatusPluginTransfer", "Visibility", mode == "download" ? "Visible" : "Collapsed")
         this.ui.Update("StatusDownloadTabs", "Visibility", mode == "download" ? "Visible" : "Collapsed")
         this.ui.Update("StatusDownloadsSel", "Visibility", mode == "download" ? "Visible" : "Collapsed")
         this.ui.Update("StatusNotificationsSel", "Visibility", mode == "notify" ? "Visible" : "Collapsed")
@@ -332,6 +346,21 @@
         this.ui.Update("StatusPopMask", "Visibility", "Collapsed")
         this.ui.Update("StatusDownloadsSel", "Visibility", "Collapsed")
         this.ui.Update("StatusNotificationsSel", "Visibility", "Collapsed")
+    }
+
+    _StatusPluginTransfer(mode, *) {
+        SetTimer(ObjBindMethod(this, "_RunStatusPluginTransfer", mode), -1)
+    }
+
+    _RunStatusPluginTransfer(mode, *) {
+        if (this.closed || !IsObject(this.ui))
+            return
+        if (mode == "export")
+            RmtPluginTransfer.Export(this.ui.wpfHwnd)
+        else
+            RmtPluginTransfer.Import(this.ui.wpfHwnd)
+        this._statusPopSig := ""
+        this._RefreshStatusPop(true)
     }
 
     _StatusPopAction(*) {

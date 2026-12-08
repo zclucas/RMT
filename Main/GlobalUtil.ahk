@@ -113,6 +113,8 @@
 #Include ..\Gui\FileToolsGui.ahk
 #Include ..\Gui\ImageToolsGui.ahk
 #Include ..\Gui\DownloadManagerGui.ahk
+#Include Util\PluginTransfer.ahk
+#Include Util\TransferIcons.ahk
 #Include ..\Gui\CommandTimeoutFields.ahk
 #Include ..\Gui\WaitGui.ahk
 #Include ..\Gui\TimeGui.ahk

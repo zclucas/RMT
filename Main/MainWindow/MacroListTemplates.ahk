@@ -43,7 +43,7 @@
                 . '<Button Grid.Column="2" Tag="Setting" Style="{StaticResource RmtItemPrimaryBtn}" Margin="0" ToolTip="' GetLang("设置") '">' RmtWindowTitleFluentXaml("flash-settings", 20, "{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}") '</Button>')
             . '<StackPanel Grid.Column="11" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">'
             . '<Button Tag="Copy" Style="{StaticResource RmtFoldToolBtn}" Content="&#xE8C8;" ToolTip="' GetLang("复制") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14"/>'
-            . '<Button Tag="Share" Style="{StaticResource RmtFoldToolBtn}" Content="&#xE898;" ToolTip="' GetLang("分享到论坛") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Margin="0,0,4,0"/>'
+            . '<Button Tag="Share" Style="{StaticResource RmtFoldToolBtn}" ToolTip="' GetLang("分享到论坛") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Margin="0,0,4,0">' RmtTransferIcons.ShareXaml(14) '</Button>'
             . this._BuildItemForbidBtnXaml(0, 0, false, true)
             . '<Button Tag="Del" Style="{StaticResource RmtFoldDangerBtn}" Content="&#xE74D;" ToolTip="' GetLang("删除") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Margin="0"/>'
             . '</StackPanel>'
@@ -85,19 +85,19 @@
         font := isIcon ? ' FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14"' : ' FontSize="14"'
         ; 删除类按钮统一使用红底白字的 RmtFoldDangerBtn。
         style := danger ? "RmtFoldDangerBtn" : "RmtFoldToolBtn"
-        attrs := ' Style="{StaticResource ' style '}" Content="' content '" ToolTip="' tip '"' . font
+        attrs := ' Style="{StaticResource ' style '}"' (tag == "FoldShare" ? "" : ' Content="' content '"') ' ToolTip="' tip '"' . font
         if (last)
             attrs .= ' Margin="0"'
-        if (vlMode)
-            return '<Button Tag="' tag '" ' attrs '/>'
-        return '<Button Name="' name '_' t '_' f '" Tag="' tag '" ' attrs '/>'
+        button := vlMode ? '<Button Tag="' tag '" ' attrs
+            : '<Button Name="' name '_' t '_' f '" Tag="' tag '" ' attrs
+        return button (tag == "FoldShare" ? '>' RmtTransferIcons.ShareXaml(14) '</Button>' : '/>')
     }
 
     ; 模块行工具按钮：新增宏 / 粘贴宏 / 分享到论坛 / 禁用 / 删除
     _BuildFoldToolbarXaml(t, f, forbidState, vlMode := false) {
         return this._BuildFoldIconBtn("FoldAddMacro", "FoldAddMacro", t, f, "+", GetLang("新增宏"), vlMode, false)
             . this._BuildFoldIconBtn("FoldPasteMacro", "FoldPasteMacro", t, f, "&#xE77F;", GetLang("粘贴宏"), vlMode)
-            . this._BuildFoldIconBtn("FoldShare", "FoldShare", t, f, "&#xE898;", GetLang("分享到论坛"), vlMode)
+            . this._BuildFoldIconBtn("FoldShare", "FoldShare", t, f, "", GetLang("分享到论坛"), vlMode)
             . this._BuildFoldForbidBtnXaml(t, f, forbidState, vlMode)
             . this._BuildFoldIconBtn("FoldDel", "FoldDel", t, f, "&#xE74D;", GetLang("删除模块"), vlMode, true, true, true)
     }
