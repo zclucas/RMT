@@ -174,9 +174,15 @@ GetTableIndex(SymbolOrName) {
 
 ; 判断某个 Symbol 是否为参与宏的条目类型（与 CheckIsItemTable(index) 同集合，但直接按 Symbol 判定，
 ; 不依赖 tableItem.Index 走 GetTableIndexByID 的定位，避免在表集合尚未完全构建／表索引错位时误判）。
+; 已并入触发宏表的旧分类（Menu/UI/SubMacro/Replace 等）也必须算条目类型：
+; 否则它们会被当成静态表，保存时整表段被清空。
 IsItemSymbol(symbol) {
     if (IsLegacyTriggerSymbol(symbol))
         return true
+    for candidate in ConsolidatedTableSymbols() {
+        if (candidate == symbol)
+            return true
+    }
     for def in MacroCategoryDefs() {
         if (def[1] == symbol)
             return true
@@ -203,7 +209,9 @@ CheckIsItemTable(index) => IsItemSymbol(GetTableSymbol(index))
 
 CheckIsMacroTable(index) {
     symbol := GetTableSymbol(index)
-    return symbol != "Replace" && IsItemSymbol(symbol)
+    ; 表级判定保留：Replace 不再是独立表，按表判定已无替换表可排除；
+    ; 行级替换判断统一走 GetItemFoldData(...).kind == "Replace"
+    return IsItemSymbol(symbol)
 }
 
 CheckIsStringMacroTable(index) {
@@ -256,9 +264,122 @@ CheckIsSubMacroTable(index) {
 }
 
 ; 触发来源用稳定英文值存盘，不随界面语言变化。
-MacroTriggerSources() => ["Keyboard", "Joy", "String", "Mouse", "Touch", "Voice", "Timing", "Network"]
-MacroTriggerLabels() => ["键鼠", "手柄", "字串", "鼠标手势", "触控板手势", "语音", "定时", "网络"]
+; SubMacro＝「宏」：不绑定任何触发，只作为可复用宏由「宏操作」调用。
+MacroTriggerSources() => ["Keyboard", "Joy", "String", "Mouse", "Touch", "Voice", "Timing", "Network", "SubMacro"]
+MacroTriggerLabels() => ["键鼠", "手柄", "字串", "鼠标手势", "触控板手势", "语音", "定时", "网络", "宏"]
 FoldTriggerSources() => ["Keyboard", "Joy", "String", "Mouse", "Touch", "Voice"]
+
+; ============================================================
+; 模块种类：模块自带类型，不再由所属表 Symbol 推断。
+;   Trigger  普通触发模块（条目各自带触发键）
+;   Wheel    轮盘模块（模块键呼出轮盘，条目是扇区）
+;   Panel    浮窗模块（模块键切换浮窗，条目是按钮）
+;   Replace  按键替换模块（条目内容是「原键,目标键」映射）
+; 多个种类可以共存于同一张表；表仍保留 Symbol 作为存储段名与兼容入口。
+; ============================================================
+FoldKinds() => ["Trigger", "Wheel", "Panel", "Replace"]
+
+; 列表协议里的种类码（虚拟列表按行判定，避免同表混排时一律按页签渲染）
+FoldKindCode(kind) {
+    switch kind {
+        case "Wheel": return 1
+        case "Panel": return 2
+        case "Replace": return 3
+    }
+    return 0
+}
+
+; ============================================================
+; 模块种类 → 界面显示（标签语言键 + Fluent 图标）
+; 图标与页签图标保持一致，用户一眼能认出这是原来哪个页签的模块。
+; ============================================================
+FoldKindLabel(kind) {
+    switch kind {
+        case "Wheel": return "轮盘宏"
+        case "Panel": return "浮窗宏"
+        case "Replace": return "按键替换"
+    }
+    return "触发宏"
+}
+
+; 种类图标：返回真实字符（不是 XAML 实体），既能直接写进 XAML 文本，
+; 也能经列表协议传给引擎绑定，两处都不用再转义。
+; 取页签同款图标：触发宏用原「触发宏」页签图标。
+FoldKindGlyph(kind) {
+    switch kind {
+        case "Wheel": return Chr(0xEB05)
+        case "Panel": return Chr(0xE8A7)
+        case "Replace": return Chr(0xE8AB)
+    }
+    return Chr(0xE765)
+}
+
+; 该种类是否把触发键挂在模块上（其余种类挂在条目上或不用触发键）
+FoldKindUsesModuleKey(kind) => kind == "Wheel" || kind == "Panel"
+
+IsFoldKind(kind) {
+    for candidate in FoldKinds() {
+        if (kind == candidate)
+            return true
+    }
+    return false
+}
+
+; 由表 Symbol 推断模块种类：旧配置没有 Kind 字段时唯一的来源
+FoldKindFromSymbol(symbol) {
+    switch symbol {
+        case "Menu": return "Wheel"
+        case "UI": return "Panel"
+        case "Replace": return "Replace"
+    }
+    return "Trigger"
+}
+
+; 模块种类（空值按所属表推断；表也取不到时按普通触发模块）
+GetFoldKind(fold, tableItem := "") {
+    if (IsObject(fold) && fold.HasProp("Kind") && IsFoldKind(fold.Kind))
+        return fold.Kind
+    return FoldKindFromSymbol(IsObject(tableItem) ? tableItem.Symbol : "")
+}
+
+; 模块的触发键是否走模块级（轮盘/浮窗）而非条目级
+FoldIsModuleKeyKind(fold, tableItem := "") => FoldKindUsesModuleKey(GetFoldKind(fold, tableItem))
+
+; ============================================================
+; 同种类模块序列
+; 轮盘序号 / 浮窗序号的基准是「本表内同种类模块里的第几个」，不是整表 Folds 下标。
+; 合并前一张表只有一种种类，两者完全等价，所以已存的序号合并后依然指向同一个模块。
+; ============================================================
+GetKindFolds(tableItem, kind) {
+    result := []
+    if (!IsObject(tableItem) || !tableItem.HasProp("Folds"))
+        return result
+    for fold in tableItem.Folds {
+        if (GetFoldKind(fold, tableItem) == kind)
+            result.Push(fold)
+    }
+    return result
+}
+
+; 同种类序列中的下标（1 基；不属于该种类返回 0）
+GetKindFoldIndex(tableItem, foldID, kind) {
+    for i, fold in GetKindFolds(tableItem, kind) {
+        if (fold.ID == foldID)
+            return i
+    }
+    return 0
+}
+
+; 同种类序列中的第 index 个（1 基；越界返回 ""）
+GetKindFoldAt(tableItem, kind, index) {
+    if (!IsNumber(index))
+        return ""
+    index := Integer(index)
+    if (index < 1)
+        return ""
+    folds := GetKindFolds(tableItem, kind)
+    return index <= folds.Length ? folds[index] : ""
+}
 
 GetFoldTriggerSource(fold) {
     if (fold.TriggerSource != "")

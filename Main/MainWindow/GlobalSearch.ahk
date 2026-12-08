@@ -407,7 +407,7 @@
 
     _GlobalSearchTabTitle(tableItem) {
         switch tableItem.Symbol {
-            case "Normal": return GetLang("触发宏")
+            case "Normal": return GetLang("宏")
             case "Setting": return GetLang("设置")
             case "Reward": return GetLang("支持我们")
             default: return GetLang(tableItem.Name)

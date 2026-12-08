@@ -405,10 +405,9 @@ class TriggerKeyInfo {
         if (this.targetKind == "菜单模块") {
             t := GetTableByID(this.tableID)
             if (t) {
-                for f, fold in t.Folds {
-                    if (fold.ID == this.foldID)
-                        return MyMenuWheel.TableID == t.ID && MainSoftData.CurMenuWheelIndex == f
-                }
+                ; 与 OpenMenuWheel 一致：比较的是同种类模块序号
+                idx := GetKindFoldIndex(t, this.foldID, "Wheel")
+                return idx && MyMenuWheel.TableID == t.ID && MainSoftData.CurMenuWheelIndex == idx
             }
             return false
         }
@@ -459,6 +458,7 @@ class TriggerKeyInfo {
                 this._WarnOnce("menu-table", "菜单宏触发键找不到菜单表: " this.tableID)
                 return
             }
+            ; 轮盘序号基准是同种类模块序号（GetKindFoldIndex），不再是整表 Folds 下标
             foldIndex := GetFoldIndexInTable(t, this.foldID)
             ; fold 解析不到时 OpenMenuWheel 会静默返回，留一条一次性告警
             if (!foldIndex) {
@@ -470,7 +470,7 @@ class TriggerKeyInfo {
                 if (press)
                     press.actions[this] := true
             }
-            OpenMenuWheel(foldIndex, triggerType == "开关", t.ID)
+            OpenMenuWheel(GetKindFoldIndex(t, this.foldID, "Wheel"), triggerType == "开关", t.ID)
         }
         else if (this.targetKind == "界面模块") {
             ; 界面宏：切换悬浮面板，绝不能误开菜单轮盘

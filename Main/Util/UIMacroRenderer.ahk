@@ -50,7 +50,7 @@ class UIMacroRenderer {
         if (opt.HasProp("tableItem"))
             tableItem := opt.tableItem
         else
-            try tableItem := GetTableBySymbol("UI")
+            try tableItem := UIMacroGui.DefaultTable()
 
         panelW := opt.HasProp("panelWidth") ? Integer(opt.panelWidth) : Integer(schema.window.width)
         btnColor := opt.HasProp("btnColor") ? opt.btnColor : "{DynamicResource UIPanelBtnColor}"

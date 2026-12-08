@@ -2076,8 +2076,21 @@ FormatIntegerWithCommas(num) {
 }
 
 OpenMenuWheel(MenuIndex, isTog, tableID := "") {
-    tableItem := tableID == "" ? GetTableBySymbol("Menu") : GetTableByID(tableID)
-    if (!tableItem || !tableItem.Folds.Has(MenuIndex))
+    ; 未指定表时取含轮盘模块的表（合并后只剩「触发宏」一张宏表）
+    tableItem := tableID != "" ? GetTableByID(tableID) : ""
+    if (!tableItem) {
+        for tbl in MySoftData.TableInfo {
+            if (GetKindFolds(tbl, "Wheel").Length) {
+                tableItem := tbl
+                break
+            }
+        }
+    }
+    if (!tableItem)
+        tableItem := GetTableBySymbol("Normal")
+    ; 序号按「同种类模块里的第几个」解析：合并前一张表只有轮盘一种，与旧配置完全等价
+    fold := GetKindFoldAt(tableItem, "Wheel", MenuIndex)
+    if (!fold)
         return
     ; 状态自愈：isOpen 为真但窗口已不存在（建窗失败/引擎重启）时，会一直命中 toggle 分支被吞掉
     if (IsObject(MyMenuWheel) && MyMenuWheel.isOpen) {
@@ -2098,7 +2111,7 @@ OpenMenuWheel(MenuIndex, isTog, tableID := "") {
     }
 
     MainSoftData.CurMenuWheelIndex := MenuIndex
-    MyMenuWheel.ShowGui(MenuIndex, tableItem)
+    MyMenuWheel.ShowGui(MenuIndex, tableItem, fold.ID)
 }
 
 CloseMenuWheel() {

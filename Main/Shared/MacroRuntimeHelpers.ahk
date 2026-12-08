@@ -54,7 +54,7 @@ GetItemFoldIndex(tableItem, itemIndex) {
 GetItemFoldData(tableItem, itemIndex) {
     item := tableItem.Items[itemIndex]
     if (!item || item.FoldID == "")
-        return { foldIndex: 0, forbidState: false, frontInfo: "", offset: 1 }
+        return { foldIndex: 0, forbidState: false, frontInfo: "", kind: "Trigger", offset: 1 }
 
     for Index, fold in tableItem.Folds {
         if (fold.ID == item.FoldID) {
@@ -62,11 +62,12 @@ GetItemFoldData(tableItem, itemIndex) {
                 foldIndex: Index,
                 forbidState: fold.ForbidState,
                 frontInfo: fold.FrontInfo,
+                kind: GetFoldKind(fold, tableItem),
                 offset: 1
             }
         }
     }
-    return { foldIndex: 0, forbidState: false, frontInfo: "", offset: 1 }
+    return { foldIndex: 0, forbidState: false, frontInfo: "", kind: "Trigger", offset: 1 }
 }
 
 GetItemFoldForbidState(tableItem, itemIndex) {

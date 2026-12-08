@@ -974,15 +974,16 @@ class UIMacroStepBinding {
     static _LiveFoldIds() {
         ids := Map()
         try {
-            tableItem := GetTableBySymbol("UI")
+            tableItem := UIMacroGui.DefaultTable()
             if (!IsObject(tableItem) || !tableItem.HasProp("Folds"))
                 return { ok: false, ids: ids, count: 0 }
-            for fold in tableItem.Folds {
+            panels := GetKindFolds(tableItem, "Panel")
+            for fold in panels {
                 id := UIMacroSchema.FoldKey(fold)
                 if (id != "")
                     ids[id] := true
             }
-            return { ok: true, ids: ids, count: tableItem.Folds.Length }
+            return { ok: true, ids: ids, count: panels.Length }
         } catch as e {
             try RMTLogDiag("界面宏", "收集步骤 ID 失败: " e.Message)
             return { ok: false, ids: ids, count: 0 }

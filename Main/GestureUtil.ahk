@@ -417,14 +417,15 @@ class GestureTriggers {
         if (this.ShuttingDown)
             return
         for tableItem in MySoftData.TableInfo {
-            if (tableItem.Symbol == "Menu" || tableItem.Symbol == "UI") {
-                for fold in tableItem.Folds {
-                    if (!fold.ForbidState && (fold.TriggerSource == "" || fold.TriggerSource == "Mouse" || fold.TriggerSource == "Touch")) {
-                        config := fold.TriggerSource == "" ? fold.GestureTK : GestureBinding(fold.GestureTK, fold.TriggerSource)
-                        this.AddBindings(tableItem.ID, config, "", fold.ID)
-                    }
-                }
+            if (IsStaticTable(tableItem))
                 continue
+            for fold in tableItem.Folds {
+                if (!FoldIsModuleKeyKind(fold, tableItem))
+                    continue
+                if (fold.ForbidState || (fold.TriggerSource != "" && fold.TriggerSource != "Mouse" && fold.TriggerSource != "Touch"))
+                    continue
+                config := fold.TriggerSource == "" ? fold.GestureTK : GestureBinding(fold.GestureTK, fold.TriggerSource)
+                this.AddBindings(tableItem.ID, config, "", fold.ID)
             }
             if (!IsLegacyTriggerSymbol(tableItem.Symbol))
                 continue
@@ -622,9 +623,11 @@ class GestureTriggers {
         foldIndex := GetFoldIndexInTable(tableItem, gesture.FoldID)
         if (!foldIndex)
             return
-        if (tableItem.Symbol == "Menu")
-            OpenMenuWheel(foldIndex, true, tableItem.ID)
-        else if (tableItem.Symbol == "UI")
-            UIMacroGui.ForTable(tableItem, true).TogglePanel(foldIndex)
+        switch GetFoldKind(tableItem.GetFold(gesture.FoldID), tableItem) {
+            case "Wheel":
+                OpenMenuWheel(GetKindFoldIndex(tableItem, gesture.FoldID, "Wheel"), true, tableItem.ID)
+            case "Panel":
+                UIMacroGui.ForTable(tableItem, true).TogglePanel(foldIndex)
+        }
     }
 }

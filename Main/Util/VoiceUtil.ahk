@@ -319,17 +319,18 @@ class VoiceEngineMgr {
         for t in MySoftData.TableInfo {
             if (!CheckIsItemTable(GetTableIndexByID(t.ID)))
                 continue
-            if (t.Symbol == "Menu" || t.Symbol == "UI") {
-                for fold in t.Folds {
-                    if (fold.ForbidState || GetFoldTriggerSource(fold) != "Voice")
+            ; 模块级唤醒词只对轮盘/浮窗模块生效，按模块种类判定
+            for fold in t.Folds {
+                if (!FoldIsModuleKeyKind(fold, t))
+                    continue
+                if (fold.ForbidState || GetFoldTriggerSource(fold) != "Voice")
+                    continue
+                for kw in StrSplit(fold.VoiceKeywords, ",") {
+                    kw := Trim(kw)
+                    if (kw == "" || this.keywordMap.Has(kw))
                         continue
-                    for kw in StrSplit(fold.VoiceKeywords, ",") {
-                        kw := Trim(kw)
-                        if (kw == "" || this.keywordMap.Has(kw))
-                            continue
-                        this.keywordMap[kw] := t.ID "|" fold.ID "|Fold"
-                        scanList.Push([kw, t.ID, fold.ID])
-                    }
+                    this.keywordMap[kw] := t.ID "|" fold.ID "|Fold"
+                    scanList.Push([kw, t.ID, fold.ID])
                 }
             }
             ; 启用/禁用由主界面「禁用」（Forbid）控制：禁用则跳过；关键词非空即可作为唤醒词

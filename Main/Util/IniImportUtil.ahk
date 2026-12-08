@@ -582,7 +582,7 @@ IniImport_ExpandFlatMacroFile(settingDir) {
     if (CfgHasSection(refsPath, "FlatMacroRefSource"))
         CfgDeleteSegs(refsPath, "FlatMacroRefSource")
     RMTLogConfig("配置导入", Format("MacroFile 扁平数组布局已展开为三级段：{1}（落盘 {2}ms，总计 {3}ms）",
-        macroPath, A_TickCount - tWrite, A_TickCount - tAll))
+        macroPath, A_TickCount - tWrite, A_TickCount - tAll), RMT_LV_INFO)
     return true
 }
 

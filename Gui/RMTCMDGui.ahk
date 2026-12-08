@@ -329,13 +329,13 @@ class RMTCMDGui {
         this._SetDDL("CategoryCombo", this.CategoriesArr, GetLang(categoryKey))
         this._SetCommandChoices(categoryKey, cmdStr)
 
-        ; 轮盘轮盘下拉选项
-        tableItem := GetTableBySymbol("Menu")
+        ; 轮盘下拉选项：合并后按模块种类收集全部轮盘模块，序号即同类模块序号
         DropDownArr := []
-        if (tableItem) {
-            for f, fold in tableItem.Folds {
-                DropDownArr.Push(f ". " fold.Remark)
-            }
+        for tbl in MySoftData.TableInfo {
+            if (IsStaticTable(tbl))
+                continue
+            for idx, fold in GetKindFolds(tbl, "Wheel")
+                DropDownArr.Push(idx ". " fold.Remark)
         }
         this._ComboPush("MenuDLCombo", "ClearItems", "")
         for it in DropDownArr

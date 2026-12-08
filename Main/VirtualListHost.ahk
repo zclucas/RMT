@@ -102,7 +102,8 @@ class VirtualListHost {
         tableItem := MySoftData.TableInfo[t]
         item := tableItem.Items[i]
         symbol := GetMacroTriggerSymbol(tableItem, item)
-        isImageConfig := CheckIsMenuMacroTable(t) || GetTableSymbol(t) == "UI"
+        kind := GetItemFoldData(tableItem, i).kind
+        isImageConfig := FoldKindUsesModuleKey(kind)
         configImagePath := isImageConfig ? this._ConfigImagePath(t, item) : ""
         val := "R" t "_" i
             . US . this._Esc(item.Remark)
@@ -114,7 +115,7 @@ class VirtualListHost {
             . US . (i ".")
             . US . String(GetMacroEditKind(item.Macro))
             . US . (symbol == "Network" ? "1" : "0")   ;§23 网络宏标志（说明按钮/触发类型隐藏）
-            . US . (isImageConfig ? "1" : "0")                    ; 菜单宏/UI宏：图片配置按钮 + 隐藏触发类型
+            . US . (isImageConfig ? "1" : "0")                    ; 轮盘/浮窗模块：图片配置按钮 + 隐藏触发类型
             . US . (configImagePath != "" ? "1" : "0")           ; 图片是否已配置且可读取
             . US . this._Esc(StrReplace(configImagePath, "\", "/"))
             . US . (symbol == "Timing" ? "1" : "0")      ; 定时宏：时钟/秒表配置按钮
@@ -123,6 +124,7 @@ class VirtualListHost {
             . this._GestureFields(tableItem, item)
             . this._MacroPreviewFields(item.Macro)
             . US MacroTriggerSourceIndex(tableItem, item)
+            . US FoldKindCode(kind)
         this._ui.Update("FoldList_" t, "VL_ROW", val)
     }
 
@@ -149,26 +151,20 @@ class VirtualListHost {
         q := Trim(String(filter))
         isSearch := (q != "")
         ql := StrLower(q)
-        isMacro := CheckIsMacroTable(t)
-        isNormal := CheckIsNormalTable(t)
-        isTriggerStr := CheckIsStringMacroTable(t)
-        isTiming := CheckIsTimingMacroTable(t)
-        isVoice := GetTableSymbol(t) == "Voice"
-        isSubMacro := CheckIsSubMacroTable(t)
-        isMenu := CheckIsMenuMacroTable(t)
-        isUI := GetTableSymbol(t) == "UI"
-        isImageConfig := isMenu || isUI
-        ; 表类型标志行（per tab 恒定，C# 按此设行控件 IsEnabled）
+        ; 表级标志行只作为旧协议兜底；合并后由每行的种类码（FoldKindCode）决定
         records := "T" t "_0"
-            . US . (isSubMacro ? "0" : "1")
-            . US . ((isNormal || isTriggerStr) ? "1" : "0")
-            . US . (isMacro ? "1" : "0")
-            . US . (isUI ? "0" : "1")
+            . US . "1"
+            . US . "0"
+            . US . "1"
+            . US . "1"
             . RS
-        showTKRow := (isMenu || isUI) ? "1" : "0"
         for f, fold in tableItem.Folds {
             if (IsSet(MyMainWin) && IsObject(MyMainWin) && !MyMainWin._MacroGroupMatches(t, fold))
                 continue
+            foldKind := GetFoldKind(fold, tableItem)
+            foldIsImage := FoldKindUsesModuleKey(foldKind)
+            foldShowTK := foldIsImage
+            foldShowFront := true
             ; 先算出本模块下命中的行，再决定要不要输出模块头。
             hitRows := ""
             for i, item in tableItem.Items {
@@ -177,7 +173,7 @@ class VirtualListHost {
                 if (isSearch && !this._RowMatchesFilter(tableItem, i, t, ql, fold))
                     continue
                 symbol := GetMacroTriggerSymbol(tableItem, item)
-                configImagePath := isImageConfig ? this._ConfigImagePath(t, item) : ""
+                configImagePath := foldIsImage ? this._ConfigImagePath(t, item) : ""
                 hitRows .= "R" t "_" i
                     . US . this._Esc(item.Remark)
                     . US . this._Esc(this._TKStr(tableItem, i, t))
@@ -188,7 +184,7 @@ class VirtualListHost {
                     . US . (i ".")
                     . US . String(GetMacroEditKind(item.Macro))
                     . US . (symbol == "Network" ? "1" : "0")   ;§23 网络宏标志
-                    . US . (isImageConfig ? "1" : "0")                    ; 菜单宏/UI宏图片配置标志
+                    . US . (foldIsImage ? "1" : "0")                    ; 轮盘/浮窗模块图片配置标志
                     . US . (configImagePath != "" ? "1" : "0")           ; 图片是否已配置且可读取
                     . US . this._Esc(StrReplace(configImagePath, "\", "/"))
                     . US . (symbol == "Timing" ? "1" : "0")                         ; 定时宏：时钟/秒表配置按钮
@@ -197,6 +193,7 @@ class VirtualListHost {
                     . this._GestureFields(tableItem, item)
                     . this._MacroPreviewFields(item.Macro)
                     . US MacroTriggerSourceIndex(tableItem, item)
+                    . US FoldKindCode(foldKind)
                     . RS
             }
             ; 搜索时空模块整块隐藏，避免结果里出现一串空分组。
@@ -209,11 +206,14 @@ class VirtualListHost {
                 . US . (fold.TKType - 1)
                 . US . this._Esc(fold.TK)
                 . US . (fold.FoldState ? "1" : "0")
-                . US . showTKRow
+                . US . (foldShowTK ? "1" : "0")
                 . US . this._Esc(FormatHotkeyDisplay(MySoftData.FormatJoyTriggerKey(fold.TK)))
-                . US . (isSubMacro ? "0" : "1")
+                . US . (foldShowFront ? "1" : "0")
                 . US . FoldTriggerSourceIndex(fold)
                 . US . this._Esc(FoldTriggerDisplay(fold))
+                . US . FoldKindCode(foldKind)
+                . US . this._Esc(GetLang(FoldKindLabel(foldKind)))
+                . US . FoldKindGlyph(foldKind)
                 . RS
             records .= hitRows
         }
@@ -256,7 +256,9 @@ class VirtualListHost {
         if (isTiming)
             return ""
         tkStr := FormatHotkeyDisplay(MySoftData.FormatJoyTriggerKey(item.TK))
-        if (tkStr == "" && (CheckIsNormalTable(t) || GetTableSymbol(t) == "Replace"))
+        ; 空键在「触发宏/按键替换」行显示为空（由键盘/手柄两个子入口承载），其余行显示「编辑」
+        kind := GetItemFoldData(tableItem, i).kind
+        if (tkStr == "" && (kind == "Trigger" || kind == "Replace"))
             return ""
         return tkStr == "" ? GetLang("编辑") : tkStr
     }
@@ -283,9 +285,14 @@ class VirtualListHost {
             return ""
         if (FileExist(path))
             return path
+        ; 图标目录按模块种类分流；旧配置两种目录都试一遍，避免合并后找不到图
         dirName := GetTableSymbol(t) == "UI" ? "UIIcon" : "MenuIcon"
         fullPath := A_WorkingDir "\Setting\" MySoftData.CurSettingName "\Images\" dirName "\" path
-        return FileExist(fullPath) ? fullPath : ""
+        if (FileExist(fullPath))
+            return fullPath
+        otherDir := dirName == "UIIcon" ? "MenuIcon" : "UIIcon"
+        altPath := A_WorkingDir "\Setting\" MySoftData.CurSettingName "\Images\" otherDir "\" path
+        return FileExist(altPath) ? altPath : ""
     }
 
     _TKType(tableItem, i, t) {
@@ -293,8 +300,8 @@ class VirtualListHost {
         if (GetMacroTriggerSymbol(tableItem, tableItem.Items[i]) == "Gesture")
             return "-1"
         item := tableItem.Items[i]
-        isUI := GetTableSymbol(t) == "UI"
-        return isUI ? "3" : (item.TriggerType - 1)
+        ; 浮窗按钮固定「开关」语义，按所属模块种类判定
+        return GetItemFoldData(tableItem, i).kind == "Panel" ? "3" : (item.TriggerType - 1)
     }
 
     _Loop(tableItem, i) {

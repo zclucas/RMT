@@ -12,14 +12,39 @@ class UIMacroGui {
     static AdditionalTables := Map()
 
     static ForTable(tableItem, create := false) {
-        if (tableItem == GetTableBySymbol("UI"))
+        if (!IsObject(tableItem))
+            return MyUIMacroGui
+        if (tableItem == UIMacroGui.DefaultTable())
             return MyUIMacroGui
         if (create && !this.AdditionalTables.Has(tableItem.ID))
             this.AdditionalTables[tableItem.ID] := UIMacroGui(tableItem.ID)
         return this.AdditionalTables.Get(tableItem.ID, "")
     }
 
-    GetTable() => this.TableID == "" ? GetTableBySymbol("UI") : GetTableByID(this.TableID)
+    ; 默认浮窗宿主所在表：合并后只有「触发宏」一张宏表，取第一个含浮窗模块的表
+    static DefaultTable() {
+        global MySoftData
+        if (!IsObject(MySoftData) || !MySoftData.HasProp("TableInfo"))
+            return ""
+        t := GetTableBySymbol("UI")
+        if (t)
+            return t
+        for tableItem in MySoftData.TableInfo {
+            if (IsStaticTable(tableItem))
+                continue
+            if (GetKindFolds(tableItem, "Panel").Length)
+                return tableItem
+        }
+        return GetTableBySymbol("Normal")
+    }
+
+    GetTable() => this.TableID == "" ? UIMacroGui.DefaultTable() : GetTableByID(this.TableID)
+
+    ; 浮窗模块序列中的第 foldIndex 个（序号基准 = 本表内 Panel 种类模块的顺序，
+    ; 与合并前的「UI 表 Folds 下标」完全等价）
+    _PanelFold(foldIndex) {
+        return GetKindFoldAt(this.GetTable(), "Panel", foldIndex)
+    }
 
     __new(tableID := "") {
         this.TableID := tableID
@@ -116,9 +141,9 @@ class UIMacroGui {
         tableItem := this.GetTable()
         if (!tableItem)
             return ""
-        if (!tableItem.Folds.Has(foldIndex))
+        fold := this._PanelFold(foldIndex)
+        if (!fold)
             return ""
-        fold := tableItem.Folds[foldIndex]
         if (!fold || fold.ForbidState)
             return ""
         return { tableItem: tableItem, fold: fold, items: GetFoldItems(tableItem, fold) }
@@ -330,7 +355,7 @@ class UIMacroGui {
         fontSize := Integer(MainSoftData.UIPanelFontSize)
 
         tableItem := this.GetTable()
-        fold := tableItem ? tableItem.Folds[foldIndex] : ""
+        fold := this._PanelFold(foldIndex)
         foldRemark := fold ? fold.Remark : ""
 
         rows := Ceil(btnItems.Length / cols)
@@ -1172,7 +1197,7 @@ class UIMacroGui {
     ;
     _GetCustomSchema(foldIndex) {
         tableItem := this.GetTable()
-        fold := (tableItem && tableItem.Folds.Length >= foldIndex) ? tableItem.Folds[foldIndex] : ""
+        fold := this._PanelFold(foldIndex)
         foldKey := UIMacroSchema.FoldKey(fold)
         if (foldKey == "")
             return ""
@@ -2032,7 +2057,7 @@ class UIMacroGui {
         fontSize := Integer(MainSoftData.UIPanelFontSize)
 
         tableItem := this.GetTable()
-        fold := (tableItem && tableItem.Folds.Length >= foldIndex) ? tableItem.Folds[foldIndex] : ""
+        fold := this._PanelFold(foldIndex)
         foldRemark := ""
         if (fold)
             foldRemark := fold.Remark
@@ -2639,7 +2664,7 @@ class UIMacroGui {
         ; 每次触发实时读取，避免编辑前台后仍用旧判断
         frontInfo := ""
         if (tableItem) {
-            fold := tableItem.Folds[foldIndex]
+            fold := this._PanelFold(foldIndex)
             if (fold)
                 frontInfo := fold.FrontInfo
         }
@@ -2928,7 +2953,8 @@ class UIMacroGui {
 
                     tableItem := this.GetTable()
                     if (tableItem) {
-                        for foldIndex, fold in tableItem.Folds {
+                        ; 只遍历浮窗模块，序号按同种类顺序（与 TogglePanel/PanelMap 的键一致）
+                        for foldIndex, fold in GetKindFolds(tableItem, "Panel") {
                             ; 用户点过 ✕ → 这次会话内不再自动弹回来（快捷键/点按钮仍可打开）
                             if (this.UserClosedFolds.Has(foldIndex))
                                 continue
@@ -3088,9 +3114,10 @@ class UIMacroGui {
         tableItem := this.GetTable()
         if (!tableItem)
             return
-        loop tableItem.Folds.Length {
+        panels := GetKindFolds(tableItem, "Panel")
+        loop panels.Length {
             foldIndex := A_Index
-            fold := tableItem.Folds[foldIndex]
+            fold := panels[foldIndex]
             if (!fold || fold.ForbidState)
                 continue
             ctx := this._GetFoldContext(foldIndex)
@@ -3197,9 +3224,11 @@ class UIMacroGui {
     ; 把已打开的该模块浮窗立刻挪到当前保存的位置。
     ApplyFoldPosition(foldIndex) {
         tableItem := this.GetTable()
-        if (!tableItem || foldIndex < 1 || foldIndex > tableItem.Folds.Length)
+        if (!tableItem)
             return
-        fold := tableItem.Folds[foldIndex]
+        fold := this._PanelFold(foldIndex)
+        if (!fold)
+            return
         this._PosForget("UIPanelPos", foldIndex)
         for key, panelInfo in this.PanelMap {
             if (!IsObject(panelInfo))
@@ -3224,10 +3253,11 @@ class UIMacroGui {
         if (!tableItem || !IsObject(panelInfo) || !panelInfo.HasProp("foldIndex"))
             return ""
         idx := panelInfo.foldIndex
-        if (IsInteger(idx) && idx >= 1 && idx <= tableItem.Folds.Length)
-            return tableItem.Folds[idx]
+        ; 面板键优先是模块 ID；纯数字按钮键才按同种类序号回退
         if (tableItem.FoldMap.Has(idx))
             return tableItem.FoldMap[idx]
+        if (IsInteger(idx))
+            return this._PanelFold(idx)
         return ""
     }
 

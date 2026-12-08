@@ -51,10 +51,9 @@
         foldFs := this._ListFs()
         fold := '<DataTemplate x:Key="RmtFoldHeader">'
             . this._BuildFoldCardBorderOpen()
-            . '<StackPanel VerticalAlignment="Center" TextElement.FontSize="' foldFs '">'
+            . '<StackPanel Margin="8,6,8,6" VerticalAlignment="Center" TextElement.FontSize="' foldFs '">'
             . '<StackPanel.Style><Style TargetType="StackPanel"><Setter Property="Opacity" Value="1"/>'
             . '<Style.Triggers><DataTrigger Binding="{Binding FoldForbid}" Value="True"><Setter Property="Opacity" Value="' this._ForbidContentOpacity() '"/></DataTrigger></Style.Triggers></Style></StackPanel.Style>'
-            . this._BuildFoldDividerXaml(true)
             . this._BuildFoldHeaderRowXaml(0, 0, "", true)
             . '<Grid Margin="0,4,0,0"><Grid.Style><Style TargetType="Grid"><Setter Property="Visibility" Value="{Binding ShowTKRowVisibility}"/><Style.Triggers><DataTrigger Binding="{Binding Folded}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></Grid.Style>'
             . '<Grid.ColumnDefinitions>' this._BuildFoldLayoutColDefs() '</Grid.ColumnDefinitions>'

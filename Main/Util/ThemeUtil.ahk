@@ -856,9 +856,8 @@ class AppThemeUtil {
                 {ControlName: "Resource", PropertyName: "ListAltBg", Value: AppThemeUtil.MakeListAltBg(titleBg)},
                 {ControlName: "Resource", PropertyName: "ListRowAltBg", Value: AppThemeUtil.MakeListRowAltBg(windowBg, actionBg)},
                 {ControlName: "Resource", PropertyName: "ListRowForbidBg", Value: AppThemeUtil.MakeListRowForbidBg(windowBg, actionBg)},
-                {ControlName: "Resource", PropertyName: "FoldHeaderBg", Value: AppThemeUtil.MakeFoldHeaderBg(windowBg, titleBg)},
+                {ControlName: "Resource", PropertyName: "FoldHeaderBg", Value: AppThemeUtil.MakeFoldHeaderBg(windowBg, progress)},
                 {ControlName: "Resource", PropertyName: "FoldAltBg", Value: AppThemeUtil.MakeFoldAltBg(windowBg, actionBg)},
-                {ControlName: "Resource", PropertyName: "FoldDivider", Value: AppThemeUtil.WithAlpha(groupStroke, "55")},
                 {ControlName: "DragArea", PropertyName: "Background", Value: titleBg},
                 {ControlName: "Window", PropertyName: "Background", Value: windowBg}
             ]
@@ -940,9 +939,8 @@ class AppThemeUtil {
             try ui.Update("Resource", "ListAltBg", AppThemeUtil.MakeListAltBg(titleBg))
             try ui.Update("Resource", "ListRowAltBg", AppThemeUtil.MakeListRowAltBg(windowBg, actionBg))
             try ui.Update("Resource", "ListRowForbidBg", AppThemeUtil.MakeListRowForbidBg(windowBg, actionBg))
-            try ui.Update("Resource", "FoldHeaderBg", AppThemeUtil.MakeFoldHeaderBg(windowBg, titleBg))
+            try ui.Update("Resource", "FoldHeaderBg", AppThemeUtil.MakeFoldHeaderBg(windowBg, progress))
             try ui.Update("Resource", "FoldAltBg", AppThemeUtil.MakeFoldAltBg(windowBg, actionBg))
-            try ui.Update("Resource", "FoldDivider", AppThemeUtil.WithAlpha(groupStroke, "55"))
             try ui.Update("DragArea", "Background", titleBg)
             if (!isLayeredWin)
                 try ui.Update("Window", "Background", windowBg)
@@ -1041,8 +1039,9 @@ class AppThemeUtil {
     }
 
     ; 模块头与偶数宏行同色（ControlBg / 窗口底），奇数行才用斑马纹加深
-    static MakeFoldHeaderBg(windowBg, titleBg) {
-        return windowBg
+    ; 模块头底色：由主题主色混出的淡底（不写死颜色，换主题跟着变）
+    static MakeFoldHeaderBg(windowBg, accent) {
+        return AppThemeUtil.BlendRgb(windowBg, accent, 0.20)
     }
 
     ; 按 factor 缩放 RGB（factor<1 略加深，用于按钮按下背景）
