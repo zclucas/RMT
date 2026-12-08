@@ -155,12 +155,7 @@ public partial class AhkWpfEngine
         }
         if (cols > st.Items.Count) cols = Math.Max(1, st.Items.Count);
 
-        // 迟滞：降列数要多让出 40 像素，避免拖动时在临界点反复切换
-        if (cols < st.Cols)
-        {
-            double needForPrev = st.Cols * st.Slot + (st.Cols - 1) * st.Gap + 40;
-            if (avail >= needForPrev) cols = st.Cols;
-        }
+        // 列宽一小于一列所需就减列。问号贴在行末，多留余量会先把它挡住。
 
         // 是否已拿到真实高度
         bool haveHeights = false;

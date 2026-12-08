@@ -223,6 +223,7 @@ class ImageProcessGui {
             this._RestoreOwner()
             return
         }
+        this._FitPreviewChrome()
 
         this._BindWheel()
         this._SyncControls()

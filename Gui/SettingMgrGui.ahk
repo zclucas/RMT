@@ -97,13 +97,11 @@ class SettingMgrGui {
         CmdEditorForm.Label(curLeft, "当前配置")
             .Foreground("{DynamicResource TextMain}").FontSize(13)
             .VerticalAlignment("Center").Grid_Column(0)
-        ; 当前配置名：剩余宽度内 Viewbox 仅缩小不放大；颜色跟随主题主文字
-        curNameBox := curLeft.Add("Viewbox").Grid_Column(1).Margin("4,0,8,0")
-            .Stretch("Uniform").StretchDirection("DownOnly")
-            .HorizontalAlignment("Left").VerticalAlignment("Center")
-        curNameBox.Add("TextBlock").Name("CurSettingCon").Text("")
-            .Foreground("{DynamicResource TextMain}").FontSize(13)
-            .VerticalAlignment("Center").TextAlignment("Left").TextWrapping("NoWrap")
+        ; 当前配置名：剩余宽度内省略，悬停看全称；颜色跟随主题主文字
+        curLeft.Add("TextBlock").Name("CurSettingCon").Grid_Column(1).Margin("4,0,8,0")
+            .Text("").Foreground("{DynamicResource TextMain}").FontSize(13)
+            .HorizontalAlignment("Stretch").VerticalAlignment("Center")
+            .TextAlignment("Left").TextWrapping("NoWrap").TextTrimming("CharacterEllipsis")
         curRight := rowCur.Add("StackPanel").Orientation("Horizontal").Grid_Column(1)
             .HorizontalAlignment("Right").VerticalAlignment("Center").Width(renameW + topBtnGap + repairW)
         this._AddBtn(curRight, "BtnRename", GetLang("重命名"), renameW).Margin("0,0," topBtnGap ",0")
@@ -247,6 +245,7 @@ class SettingMgrGui {
         selIdx := 0
         try {
             this.ui.Update("CurSettingCon", "Text", MySoftData.CurSettingName)
+            this.ui.Update("CurSettingCon", "ToolTip", MySoftData.CurSettingName)
             this.ui.Update("OperSettingCon", "ClearItems", "")
             ns := 'xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"'
             for i, name in this.SettingList {

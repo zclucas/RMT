@@ -17,7 +17,7 @@
             . '<ContentControl><ContentControl.Style><Style TargetType="ContentControl">'
             . '<Style.Triggers><DataTrigger Binding="{Binding TKType}" Value="-1"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>'
             . '</Style></ContentControl.Style>'
-            . this._TriggerEntries('<Button Tag="TKBtn" IsEnabled="{Binding TKBtnEnabled}" Style="{StaticResource RmtItemFieldBtn}" Width="120" Margin="0,0,4,0" ToolTip="' GetLang("编辑") '">' this._BuildVirtualItemConfigBtnInnerXaml() '</Button>', true, "TKBtn")
+            . this._TriggerEntries('<Button Tag="TKBtn" IsEnabled="{Binding TKBtnEnabled}" Style="{StaticResource RmtItemFieldBtn}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" MinWidth="72" Margin="0,0,4,0" ToolTip="' GetLang("编辑") '">' this._BuildVirtualItemConfigBtnInnerXaml() '</Button>', true, "TKBtn")
             . '</ContentControl>'
             . '<ContentControl><ContentControl.Style><Style TargetType="ContentControl"><Setter Property="Visibility" Value="Collapsed"/>'
             . '<Style.Triggers><DataTrigger Binding="{Binding TKType}" Value="-1"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>'

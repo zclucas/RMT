@@ -32,10 +32,12 @@
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
 
         ; ---- 三栏骨架：每栏一张圆角卡片，靠左排；原图页收起左栏内容后右侧留白（按草图）----
-        ; 小工作区只缩放操作区；标题栏保留原尺寸，鼠标坐标仍以画布局部坐标读取。
-        previewFit := main.Add("Viewbox").Grid_Row(2).Stretch("Uniform").StretchDirection("DownOnly")
-            .HorizontalAlignment("Left").VerticalAlignment("Top")
+        ; 小窗口滚动操作区，标题栏不跟着缩。画布仍用局部坐标。
+        previewFit := main.Add("ScrollViewer").Name("PreviewFitScroll").Grid_Row(2)
+            .HorizontalScrollBarVisibility("Auto").VerticalScrollBarVisibility("Auto")
+            .HorizontalAlignment("Stretch").VerticalAlignment("Stretch")
         prev := previewFit.Add("Grid").Width(856).Height(444).Margin("17,10,17,12")
+            .HorizontalAlignment("Left").VerticalAlignment("Top")
         prev.Cols("Auto", this.CanvasSide + 14, "12", "174", "*")
 
         ; ---- 左栏卡片：区块标题 + 控件；匹配页=选点参数，原图页=文件与图片编辑 ----
@@ -361,6 +363,10 @@
         display := XAMLHost.EditorDisplay(refHwnd)
         maxWidth := Max(1, Floor(display.WorkWidth - 16)), maxHeight := Max(1, Floor(display.WorkHeight - 16))
         width := Min(890, maxWidth), height := Min(540, maxHeight)
+        this._previewWinW := width
+        this._previewWinH := height
+        this._previewMaxW := maxWidth
+        this._previewMaxH := maxHeight
         this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"'
             , 'Title="' this._Esc(title) '" Width="' width '" Height="' height
                 . '" MinWidth="' Min(600, width) '" MinHeight="' Min(360, height)
@@ -413,4 +419,33 @@
 
         this._ApplyModeStyle()
         this._SyncMatchModeUi()
+    }
+
+    ; 边框或舍入让操作区差一截时，滚动条会再占约 16。工作区还放得下就加上这一截。
+    _FitPreviewChrome() {
+        if (!IsObject(this.ui) || !this.HasOwnProp("_previewMaxW"))
+            return
+        loop 2 {
+            sw := this._PreviewScrollable("ScrollableWidth")
+            sh := this._PreviewScrollable("ScrollableHeight")
+            grew := false
+            if (sh > 1 && this._previewWinH + 16 <= this._previewMaxH) {
+                this._previewWinH += 16
+                try this.ui.Update("Window", "Height", String(this._previewWinH))
+                grew := true
+            }
+            if (sw > 1 && this._previewWinW + 16 <= this._previewMaxW) {
+                this._previewWinW += 16
+                try this.ui.Update("Window", "Width", String(this._previewWinW))
+                grew := true
+            }
+            if (!grew)
+                break
+        }
+    }
+
+    _PreviewScrollable(prop) {
+        raw := ""
+        try raw := this.ui.Query("PreviewFitScroll>" prop)
+        return IsNumber(raw) ? Float(raw) : 0
     }

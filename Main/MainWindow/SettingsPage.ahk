@@ -231,7 +231,7 @@
             . '<Setter Property="Foreground" Value="{DynamicResource TextMain}"/>'
             . '<Setter Property="Background" Value="{DynamicResource InputBg}"/>'
             . '<Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>'
-            . '<Setter Property="Width" Value="58"/><Setter Property="Height" Value="30"/>'
+            . '<Setter Property="MinWidth" Value="44"/><Setter Property="Height" Value="30"/><Setter Property="Padding" Value="8,0"/>'
             . '<Setter Property="Margin" Value="0,0,6,0"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">'
             . '<Border x:Name="Bd" CornerRadius="{DynamicResource CardRadius}" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">'
@@ -267,8 +267,12 @@
         labelWidth := (MainSoftData.Lang == "简中" || MainSoftData.Lang == "繁體中文") ? 84 : 112
         rowLabelWidth := Round(Float(XAMLHost.ScaleFontSize(13)) * 8) + 8
         optionWidth := 220
-        ; 内容区宽度阈值：窄于 colMinW 时两列并排会挤，引擎据此改成单列。
-        colMinW := rowLabelWidth + 26 + optionWidth + 12 + 32 + 40
+        ; 一列要容下标签、最宽控件和紧跟其后的问号，再加上卡片左右内边距。
+        ; 列宽一小于这个值就减一列。只剩一列时才允许内容被挡住。
+        cardChrome := 36
+        helpReserve := 28
+        wideControl := Max(optionWidth + 96, 400)
+        colMinW := rowLabelWidth + 26 + wideControl + helpReserve + cardChrome
         this._adaptiveSeq := 0
         this._setHelpSeq := 0
         helpFnByLabel := Map()
@@ -297,7 +301,7 @@
             tipXaml := this._HelpTipXaml(title != "" ? title : GetLang("说明"), text)
             ; 移入立即显示、停留时间长：InitialShowDelay / ShowDuration 是 ToolTipService 的
             ; 附加属性，必须挂在被提示的控件（Button）上，写在 ToolTip 元素里不生效。
-            return '<Button Grid.Column="4" Name="' name '" Content="?" Width="24" MinHeight="24" Padding="4,2" FontSize="11" FontWeight="Bold" HorizontalAlignment="Left" VerticalAlignment="Center" Cursor="Help" ToolTipService.InitialShowDelay="0" ToolTipService.ShowDuration="600000"><Button.ToolTip>' tipXaml '</Button.ToolTip></Button>'
+            return '<Button Grid.Column="3" Name="' name '" Content="?" Width="24" MinHeight="24" Margin="4,0,0,0" Padding="4,2" FontSize="11" FontWeight="Bold" HorizontalAlignment="Left" VerticalAlignment="Center" Cursor="Help" ToolTipService.InitialShowDelay="0" ToolTipService.ShowDuration="600000"><Button.ToolTip>' tipXaml '</Button.ToolTip></Button>'
         }
 
         restartBadge(name) {
@@ -327,10 +331,10 @@
             this._setSearchRows.Push({row: rowName, card: "", page: this._setSearchPage, label: label
                 , extra: Trim(tip " " help " " this._SettingRowHelpText(help, label))})
             return '<Border Name="' rowName '" MinHeight="48" Padding="0,5" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="0,0,0,0.5"><Grid><Grid.ColumnDefinitions>'
-                . '<ColumnDefinition Width="' labelWidth '"/><ColumnDefinition Width="' optionWidth '" MinWidth="120"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*" MinWidth="60"/><ColumnDefinition Width="32"/></Grid.ColumnDefinitions>'
+                . '<ColumnDefinition Width="' labelWidth '"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
                 . labelXaml
-                . '<Grid Grid.Column="1" Grid.ColumnSpan="3" VerticalAlignment="Center">' ctrl '</Grid>'
-                . '<DockPanel Grid.Column="3" LastChildFill="True">' badge '</DockPanel>'
+                . '<Grid Grid.Column="1" VerticalAlignment="Center">' ctrl '</Grid>'
+                . '<DockPanel Grid.Column="2" VerticalAlignment="Center">' badge '</DockPanel>'
                 . helpBtn '</Grid></Border>'
         }
         tog(label, name, val, tip := "") {
