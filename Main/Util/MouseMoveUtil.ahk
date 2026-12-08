@@ -330,7 +330,7 @@ SearchMouseActionByStrategy(keyMode, actionType, x, y, speed := 90, clickCount :
 
 ; 拖拽统一入口：绝对模式先定位起点，相对模式从当前位置按偏移拖动。
 ; 按下后始终在 finally 松开，避免移动异常导致左键保持按下。
-MouseDragByStrategy(tableItem, index, keyMode, moveMode, x, y, endX, endY, speed := 90, isHuman := false) {
+MouseDragByStrategy(tableItem, index, keyMode, moveMode, x, y, endX, endY, speed := 90, isHuman := false, button := "LButton") {
     keyMode := RuntimeChoice.Key("KeyMode", keyMode)
     moveMode := CmdEnumMoveMode(moveMode)
     item := GetItemByIndex(tableItem, index)
@@ -343,36 +343,19 @@ MouseDragByStrategy(tableItem, index, keyMode, moveMode, x, y, endX, endY, speed
     if (keyMode == "罗技" && !InitLogitechGHubNew())
         return false
     try {
-        MouseDragButtonByKeyMode(keyMode, true, tableItem, index)
+        MouseDragButtonByKeyMode(keyMode, true, tableItem, index, button)
         return (moveMode == "相对移动")
             ? MouseMoveRelByKeyMode(keyMode, x, y, speed, isHuman, item)
             : MouseMoveAbsByKeyMode(keyMode, endX, endY, speed, isHuman, item)
     }
     finally {
-        if (!item || !item.Killed || item.HoldKey.Has("LButton"))
-            MouseDragButtonByKeyMode(keyMode, false, tableItem, index)
+        if (!item || !item.Killed || item.HoldKey.Has(button))
+            MouseDragButtonByKeyMode(keyMode, false, tableItem, index, button)
     }
 }
 
-MouseDragButtonByKeyMode(keyMode, isDown, tableItem, index) {
-    keyMode := RuntimeChoice.Key("KeyMode", keyMode)
-    if (keyMode == "VIIPER")
-        return SendViiperKey("LButton", isDown, tableItem, index)
-    if (keyMode == "罗技")
-        IbClick(isDown ? "Down" : "Up")
-    else if (keyMode == "AHI") {
-        if (isDown)
-            AhiMouseDown("L")
-        else
-            AhiMouseUp("L")
-    }
-    else {
-        SendMode("Event")
-        Click(isDown ? "Down" : "Up")
-    }
-    bucket := GetHoldBucket(tableItem, index)
-    if (isDown)
-        TrackDown(bucket, "LButton", keyMode == "罗技" ? "Logic" : keyMode == "AHI" ? "AHI" : "Normal", tableItem, index)
-    else
-        TrackUp(bucket, "LButton", tableItem, index)
+MouseDragButtonByKeyMode(keyMode, isDown, tableItem, index, button := "LButton") {
+    actionMap := Map("AHK Send", SendNormalKey, "keybd_event", SendGameModeKey, "罗技", SendLogicKey, "AHI", SendAHIKey, "VIIPER", SendViiperKey)
+    action := actionMap[RuntimeChoice.Key("KeyMode", keyMode)]
+    SendKeyWrapper(button, 0, tableItem, index, isDown ? "按下" : "松开", action)
 }

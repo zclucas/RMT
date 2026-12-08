@@ -1774,6 +1774,8 @@ class MacroGraphHandlersMixin {
         data := this._MMProData(id)
         if (data == "")
             return
+        if (data.HasOwnProp("MouseObject") && data.MouseObject != "")
+            return
         dirty := false
         for field, prefix in Map("EndPosVarX", "MPEndX_", "EndPosVarY", "MPEndY_", "PosVarX", "MPPosX_", "PosVarY", "MPPosY_") {
             if (!this._InlineVal(state, prefix id, &val))

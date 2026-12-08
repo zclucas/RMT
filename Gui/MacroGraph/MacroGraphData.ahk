@@ -30,19 +30,10 @@ class MacroGraphDataMixin {
         try {
             src := GetMacroCMDData(srcSerial)
             if (IsObject(src)) {
-                newData.PosVarX := src.PosVarX
-                newData.PosVarY := src.PosVarY
-                newData.Speed := src.Speed
-                newData.ActionType := src.ActionType
-                newData.MouseMoveMode := src.MouseMoveMode
-                newData.Count := src.Count
-                newData.Interval := src.Interval
-                if (ObjHasOwnProp(src, "IsHumanMouse"))
-                    newData.IsHumanMouse := src.IsHumanMouse
-                if (ObjHasOwnProp(src, "ConfigName"))
-                    newData.ConfigName := src.ConfigName
-                if (ObjHasOwnProp(src, "ConfigArr"))
-                    newData.ConfigArr := src.ConfigArr
+                for field, value in src.OwnProps() {
+                    if (field != "SerialStr")
+                        newData.%field% := value
+                }
             }
         }
         SaveMacroCMDData(newData)
@@ -1055,6 +1046,9 @@ class MacroGraphDataMixin {
                     d.endPosVarX := data.HasOwnProp("EndPosVarX") ? data.EndPosVarX : 200
                     d.endPosVarY := data.HasOwnProp("EndPosVarY") ? data.EndPosVarY : 200
                     d.speed := data.Speed
+                    d.mouseObject := data.HasOwnProp("MouseObject") ? data.MouseObject : ""
+                    d.clickCount := MMProClickCount(data)
+                    d.scrollCount := data.HasOwnProp("ScrollCount") ? data.ScrollCount : 1
                     d.actionType := data.ActionType
                     d.mmmode := data.MouseMoveMode
                     d.isHuman := ObjHasOwnProp(data, "IsHumanMouse") ? data.IsHumanMouse : 0

@@ -52,7 +52,13 @@ Compat13_ApplyEnums(data, key) {
     prefix := RegExReplace(String(key), "\d+$", "")
     if (prefix == "" && data.HasProp("SerialStr"))
         prefix := RegExReplace(String(data.SerialStr), "\d+$", "")
-    CmdEnumNorm(CanonicalMoveCommandName(prefix), data)
+    command := CanonicalMoveCommandName(prefix)
+    CmdEnumNorm(command, data)
+    if (command == "鼠标") {
+        data.MouseObject := MMProMouseObject(data)
+        data.ClickCount := MMProClickCount(data)
+        data.ActionType := MMProExecuteAction(data)
+    }
 }
 
 Compat13_Store(values, key, data) {
@@ -75,6 +81,9 @@ Compat13_Normalize(data, stem) {
     if (stem == "TextOpsFile" && data.HasOwnProp("Type") && data.Type == "文本替换"
         && data.HasOwnProp("MatchType"))
         data.ArgsType := data.MatchType
+    ; 旧鼠标缺失动作时原默认是移动，不沿用新版的左键点击默认值。
+    if (stem == "MMProFile" && !data.HasOwnProp("ActionType"))
+        data.ActionType := "移动"
     defaults := schemas[stem]()
     ; 旧条件必须完成裸名称到引用的转换后才能标记新版语义。
     if ((stem == "CompareFile" || stem == "CompareProFile" || stem == "LoopFile") && defaults.HasOwnProp("ConditionOperandsVersion"))

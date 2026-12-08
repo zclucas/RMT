@@ -42,6 +42,8 @@ ReadMousePreview(ui, kind, cx, cy, notify := false) {
         x := state.Get("DeltaXCon", ""), y := state.Get("DeltaYCon", ""), count := state.Get("CountCon", "")
     } else {
         mode := CmdEnumMoveMode(state.Get("MouseMoveModeCombo", "绝对移动"))
+        if (mode == "不移动")
+            return ""
         if (kind == "pro") {
             x := state.Get("PosVarX", ""), y := state.Get("PosVarY", "")
             action := CmdEnumZh(state.Get("ActionTypeCombo", "移动"), CmdEnumMMActionNames())

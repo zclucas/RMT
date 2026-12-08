@@ -1008,8 +1008,11 @@ OnMMProOnce(tableItem, index, Data) {
     keyMode := GetMacroInputBackend(tableItem, index)
     IsHumanMouse := ObjHasOwnProp(Data, "IsHumanMouse") ? Data.IsHumanMouse : 0
 
-    hasPosVarX := TryGetTabVarValue(&PosX, tableItem, index, Data.PosVarX)
-    hasPosVarY := TryGetTabVarValue(&PosY, tableItem, index, Data.PosVarY)
+    noMove := MoveMode == "不移动"
+    hasPosVarX := noMove || TryGetTabVarValue(&PosX, tableItem, index, Data.PosVarX)
+    hasPosVarY := noMove || TryGetTabVarValue(&PosY, tableItem, index, Data.PosVarY)
+    if (noMove)
+        PosX := 0, PosY := 0
     if (!hasPosVarX || !hasPosVarY)
         return
 
@@ -1020,9 +1023,12 @@ OnMMProOnce(tableItem, index, Data) {
     if (MoveMode == "游戏视角")
         return MoveMouseGameView(PosX, PosY)
 
-    if (!TryGetTabVarValue(&Speed, tableItem, index, Data.Speed))
+    Speed := 90
+    if (!noMove && !TryGetTabVarValue(&Speed, tableItem, index, Data.Speed))
         return
-    action := CmdEnumMMAction(Data.ActionType)
+    action := MMProExecuteAction(Data)
+    mouseObject := MMProMouseObject(Data)
+    button := mouseObject == "右键" ? "RButton" : mouseObject == "中键" ? "MButton" : "LButton"
     isDrag := action == "A到B拖拽" || action == "拖拽"
     isABDrag := action == "A到B拖拽"
     EndX := 0, EndY := 0
@@ -1054,13 +1060,33 @@ OnMMProOnce(tableItem, index, Data) {
         if (action == "拖拽" && MoveMode == "绝对移动") {
             CoordMode("Mouse", "Screen")
             MouseGetPos(&startX, &startY)
-            return MouseDragByStrategy(tableItem, index, keyMode, MoveMode, startX, startY, PosX, PosY, Speed, IsHumanMouse)
+            return MouseDragByStrategy(tableItem, index, keyMode, MoveMode, startX, startY, PosX, PosY, Speed, IsHumanMouse, button)
         }
-        return MouseDragByStrategy(tableItem, index, keyMode, MoveMode, PosX, PosY, EndX, EndY, Speed, IsHumanMouse)
+        return MouseDragByStrategy(tableItem, index, keyMode, MoveMode, PosX, PosY, EndX, EndY, Speed, IsHumanMouse, button)
     }
 
-    clickCount := (action == "移动") ? 0 : (action == "移动后单击" ? 1 : 2)
-    MouseMoveByStrategy(keyMode, MoveMode, PosX, PosY, Speed, clickCount, IsHumanMouse, GetItemByIndex(tableItem, index))
+    item := GetItemByIndex(tableItem, index)
+    if (!noMove && !MouseMoveByStrategy(keyMode, MoveMode, PosX, PosY, Speed, 0, IsHumanMouse, item))
+        return
+    if (action == "移动" || (item && item.Killed))
+        return
+    count := 1
+    if (action == "点击" || mouseObject == "滚轮") {
+        countValue := mouseObject == "滚轮" ? (Data.HasOwnProp("ScrollCount") ? Data.ScrollCount : 1) : MMProClickCount(Data)
+        if (!TryGetTabVarValue(&count, tableItem, index, countValue) || !IsNumber(count) || count < 1)
+            return
+        count := Integer(count)
+    }
+    if (mouseObject == "滚轮")
+        button := action == "向下滚动" ? "WheelDown" : "WheelUp"
+    actionMap := Map("AHK Send", SendNormalKey, "keybd_event", SendGameModeKey, "罗技", SendLogicKey, "AHI", SendAHIKey, "VIIPER", SendViiperKey)
+    sendAction := actionMap[RuntimeChoice.Key("KeyMode", keyMode)]
+    loop count {
+        WaitIfPaused(tableItem, index)
+        if (item && item.Killed)
+            return
+        SendKeyWrapper(button, 0, tableItem, index, action == "按下" || action == "松开" ? action : "点击", sendAction)
+    }
 }
 
 ; §20 增量移动指令（原移动Pro-游戏视角拆出）：X/Y 相对位移，固定走 mouse_event，与按键类型无关

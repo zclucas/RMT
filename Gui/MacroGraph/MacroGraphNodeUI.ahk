@@ -106,6 +106,16 @@ class MacroGraphNodeUIMixin {
             this._AddEditableComboRow(body, "DCountRow_" id, GetLang("偏移次数"), "DCount_" id, GetGuiVarArr("count"), GetLang(d.HasOwnProp("count") && d.count != "" ? d.count : "1"), true)
             this._AddEditableComboRow(body, "DIntervalRow_" id, GetLang("每次间隔"), "DInterval_" id, varList, d.HasOwnProp("interval") && d.interval != "" ? d.interval : "0", true, , , , GetLang("两次操作之间等待的毫秒数。"))
         }
+        else if (IsMoveProCmd(d.type) && d.HasOwnProp("mouseObject") && d.mouseObject != "") {
+            ; 新版鼠标配置使用完整编辑器，避免旧内联控件覆盖对象、动作和次数。
+            body.Add("TextBlock").Text(GetLang("鼠标对象") "  " GetLang(d.mouseObject)).Foreground("{DynamicResource TextMain}")
+            body.Add("TextBlock").Text(GetLang("执行操作") "  " GetLang(d.actionType)).Foreground("{DynamicResource TextMain}")
+            body.Add("TextBlock").Text(GetLang("移动方式") "  " GetLang(d.mmmode)).Foreground("{DynamicResource TextMain}")
+            if (d.actionType == "点击")
+                body.Add("TextBlock").Text(GetLang("点击次数") "  " d.clickCount).Foreground("{DynamicResource TextMain}")
+            if (d.mouseObject == "滚轮")
+                body.Add("TextBlock").Text(GetLang("滚动次数") "  " d.scrollCount).Foreground("{DynamicResource TextMain}")
+        }
         else if (IsMoveProCmd(d.type)) {
             mmmode := CmdEnumMoveMode(d.HasOwnProp("mmmode") ? d.mmmode : "绝对移动")
             isGameView := mmmode == "游戏视角"

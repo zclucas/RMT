@@ -915,12 +915,12 @@ class XAMLHost {
     }
 
     static CmdTitleFontSize() {
-        return XAMLHost.FormatFontSize(XAMLHost.GetThemeFontSize() - 2)
+        return XAMLHost.FormatFontSize(XAMLHost.GetThemeFontSize() + 2)
     }
 
     static CmdChromeBtnWidth() {
-        ; 指令窗不再整页缩放；比宏指令的 46 再收一档，避免看起来过宽
-        return 38
+        ; 与宏指令编辑器共用交互按钮宽度。
+        return 46
     }
 
     static CmdTitleGlyphSize() {
@@ -1121,7 +1121,7 @@ class XAMLHost {
         return chrome
     }
 
-    ; 指令编辑器标题栏使用较小的文字和图标。宏指令用 AddMacroTitleBar。
+    ; 指令编辑器与宏指令编辑器使用相同的标题字号和图标尺寸。
     static AddCmdTitleBar(main, title, titleHeight := "", closeName := "BtnClosePanel", titleName := "", titleIcon := "", titleIconColor := "", f1Glyph := Chr(0xECAF)) {
         return XAMLHost._AddEditorTitleBar(main, title, titleHeight, closeName, titleName, titleIcon, titleIconColor, false, f1Glyph)
     }
@@ -1149,10 +1149,10 @@ class XAMLHost {
         } else {
             if (titleName == "")
                 titleName := "CmdEditorTitle"
-            titleFs := XAMLHost.FontSize(-2)
+            titleFs := XAMLHost.TitleFontSize()
             glyphSize := XAMLHost.CmdTitleGlyphSize()
             cmdBtnW := XAMLHost.CmdChromeBtnWidth()
-            iconSize := 18
+            iconSize := 22
         }
         dispTitle := title
         try dispTitle := CmdEditorDisplayTitle(title)
@@ -1527,7 +1527,7 @@ class XAMLHost {
             || InStr(tag, 'Name="BtnMinimize"') || InStr(tag, 'Name="BtnMaximize"') || InStr(tag, 'Name="BtnPin"')
     }
 
-    ; 标题栏：主窗标题 = 主题字号+2 且粗体；指令/宏指令编辑器标题 = 主题字号
+    ; 主窗与指令/宏指令编辑器标题统一为主题字号+2 且粗体
     static _PatchTitleBarXaml(mid) {
         titleHeight := XAMLHost.GetTitleBarHeight()
         titleFs := XAMLHost.FormatFontSize(XAMLHost.GetThemeFontSize() + 2)
@@ -1563,7 +1563,7 @@ class XAMLHost {
                 } else {
                     useFs := titleFs
                     if (InStr(tag, 'Name="CmdEditorTitle"'))
-                        useFs := XAMLHost.FormatFontSize(XAMLHost.GetThemeFontSize() - 2)
+                        useFs := XAMLHost.CmdTitleFontSize()
                     else if (InStr(tag, 'Name="MacroEditorTitle"'))
                         useFs := titleFs
                     if (RegExMatch(tag, 'FontSize="\d+(?:\.\d+)?"'))
@@ -1682,7 +1682,7 @@ class XAMLHost {
         rangeSize := XAMLHost._ChromeGlyphDrawSize("RangeSelect", glyphSize)
         try host.Update("BtnCmdF1RangeGlyph", "Width", rangeSize)
         try host.Update("BtnCmdF1RangeGlyph", "Height", rangeSize)
-        iconFs := InStr(host.xaml, 'Name="MacroEditorTitle"') ? "20" : "14"
+        iconFs := "20"
         try host.Update("TitleIconGlyph", "FontSize", iconFs)
     }
 

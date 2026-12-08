@@ -4388,8 +4388,7 @@ public partial class AhkWpfEngine
 
     static double TitleChromeFontSize(Window owner, double themeSize)
     {
-        return owner != null && owner.FindName("CmdEditorTitle") != null
-            ? Math.Max(6, themeSize - 2) : themeSize + 2;
+        return themeSize + 2;
     }
 
     static void ApplyTitleBarNode(DependencyObject node, double themeSize)
@@ -4410,8 +4409,8 @@ public partial class AhkWpfEngine
             string fam = tb.FontFamily != null ? tb.FontFamily.Source : "";
             if (fam.IndexOf("Segoe Fluent") < 0 && fam.IndexOf("MDL2") < 0)
             {
-                // 指令/宏指令编辑器标题跟主题字号；主窗等其它标题仍是主题+2
-                tb.FontSize = (tb.Name == "CmdEditorTitle") ? Math.Max(6, themeSize - 2) : themeSize + 2;
+                // 指令与宏指令编辑器共用标题字号，主题切换后仍保持一致。
+                tb.FontSize = themeSize + 2;
                 tb.FontWeight = FontWeights.Bold;
             }
             else
@@ -4426,7 +4425,7 @@ public partial class AhkWpfEngine
                     if (owner != null)
                     {
                         if (tb.Name == "TitleIconGlyph")
-                            tb.FontSize = (owner.FindName("MacroEditorTitle") != null) ? 20 : 14;
+                            tb.FontSize = (owner.FindName("MacroEditorTitle") != null || owner.FindName("CmdEditorTitle") != null) ? 20 : 14;
                         else
                             tb.FontSize = TitleChromeFontSize(owner, themeSize);
                     }
@@ -4453,12 +4452,7 @@ public partial class AhkWpfEngine
             Window owner = Window.GetWindow(btn);
             if (owner != null)
             {
-                if (owner.FindName("CmdEditorTitle") != null)
-                {
-                    barH = 26;
-                    closeW = 31;
-                }
-                else if (owner.FindName("MacroEditorTitle") != null)
+                if (owner.FindName("CmdEditorTitle") != null || owner.FindName("MacroEditorTitle") != null)
                 {
                     barH = 38;
                     closeW = 46;

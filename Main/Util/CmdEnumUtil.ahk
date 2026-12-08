@@ -138,8 +138,8 @@ CmdEnumSearchMouseActIndex(value, variableCount := false) {
         act := "移动并左击"
     return CmdEnumIndex(act, CmdEnumSearchMouseActValues(variableCount))
 }
-CmdEnumMMActionNames() => ["移动", "移动后单击", "移动后双击", "A到B拖拽", "拖拽"]
-CmdEnumMoveModeNames() => ["绝对移动", "相对移动", "游戏视角"]
+CmdEnumMMActionNames() => ["移动", "移动后单击", "移动后双击", "A到B拖拽", "拖拽", "点击", "按下", "松开", "向上滚动", "向下滚动"]
+CmdEnumMoveModeNames() => ["绝对移动", "相对移动", "游戏视角", "不移动"]
 CmdEnumRefNames() => ["屏幕", "窗口"]
 CmdEnumCondiNames() => ["无", "继续条件", "退出条件"]
 CmdEnumIntervalNames() => ["固定", "随机"]
@@ -584,4 +584,20 @@ WindowInfoFieldTip(action, index) {
         "1：已开启鼠标穿透；0：未开启或未找到窗口。开启时点击穿过窗口作用于下方窗口。"
     ]
     return index >= 1 && index <= tips.Length ? tips[index] : ""
+}
+
+; 新鼠标对象与旧动作兼容；旧配置没有对象、次数字段。
+MMProMouseObject(data) {
+    if (data.HasOwnProp("MouseObject") && data.MouseObject != "")
+        return CmdEnumZh(data.MouseObject, ["左键", "右键", "中键", "滚轮", "光标"])
+    return CmdEnumMMAction(data.ActionType) == "移动" ? "光标" : "左键"
+}
+MMProExecuteAction(data) {
+    action := CmdEnumMMAction(data.ActionType)
+    return action == "移动后单击" || action == "移动后双击" ? "点击" : action
+}
+MMProClickCount(data) {
+    if (data.HasOwnProp("ClickCount") && data.ClickCount != "")
+        return data.ClickCount
+    return CmdEnumMMAction(data.ActionType) == "移动后双击" ? 2 : 1
 }

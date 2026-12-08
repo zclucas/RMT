@@ -1262,7 +1262,10 @@ class MMProData {
         this.PosVarY := 100
         this.EndPosVarX := 200       ;绝对拖拽终止坐标（PosVarX/Y 为起始坐标）
         this.EndPosVarY := 200
-        this.ActionType := "移动"          ;移动 移动后单击 移动后双击 A到B拖拽 拖拽
+        this.MouseObject := ""     ; 空值按旧动作推断光标或左键
+        this.ClickCount := ""      ; 空值沿用旧单击/双击次数
+        this.ScrollCount := 1
+        this.ActionType := "点击"          ;移动 点击 按下 松开 向上滚动 向下滚动 A到B拖拽 拖拽
         this.MouseMoveMode := "绝对移动"      ;绝对移动 相对移动（旧值 游戏视角 已拆为「增量移动」指令，仅旧配置兼容执行）
         this.RefMode := "屏幕"            ;屏幕 窗口（选窗口时配合 WinInfo）
         this.WinInfo := "{宏设置窗口绑定}"           ;§20 窗口信息（基准=窗口时的标题/类名等）
