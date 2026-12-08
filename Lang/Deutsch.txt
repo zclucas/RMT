@@ -1,4 +1,4 @@
-﻿- 以管理员身份运行本软件，否则该指令无效。=- Führen Sie als Admin aus, ansonsten ungültig.
+- 以管理员身份运行本软件，否则该指令无效。=- Führen Sie als Admin aus, ansonsten ungültig.
 - 低版本配置到高版本时，进行兼容适配升级=- Kompatibilitäts-Upgrade für Versionen.
 - 必须 以管理员身份运行本软件，否则该指令无效。=- Muss als Admin laufen.
 - 针对覆盖配置文件后，搜索图片的配置路径矫正=- Pfadkorrektur für Suchbilder.
@@ -3921,7 +3921,6 @@ Space：按住输入=Space: Zum Diktieren gedrückt halten
 请选择同级指令进行打包=Bitte wählen Sie Befehle derselben Ebene zum Packen aus
 区块注释编辑器=Blockkommentar-Editor
 区块颜色=Blockfarbe
-请输入有效的十六进制颜色，例如 #3B82F6=Bitte geben Sie eine gültige Hex-Farbe ein, z. B. #3B82F6
 区块标题=Blocktitel
 区块说明=Beschreibung
 打包为区块注释=In Blockkommentar packen
