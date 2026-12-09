@@ -12,10 +12,10 @@
 ;    - 在 ColorDefs 增加 {Key, Group, Label}；Group/Label 用于调色板提示，不再生成分组标题
 ;    - 至少在默认主题（DefaultThemeKey）Preset 上写上同名属性；其它预设建议一并补齐
 ;    - 若该色需驱动运行时字段，在 ApplyToRuntime / ApplyWinThemeToXaml 增加映射
-;    - 主题设置 UI 固定展开 14 个语义槽位为双列调色板，一般不必改 ThemeSettingGui
+;    - 主题设置 UI 按 ColorDefs.Length 展开双列调色板，一般不必改 ThemeSettingGui
 ; 2. 删除颜色项：从 ColorDefs（及各 Preset 属性、ApplyToRuntime）移除即可；
 ;    旧 ini 残留键会被忽略，不影响加载
-; 3. 颜色键直接使用固定的 14 个主题槽位，不迁移旧版本的颜色设置。
+; 3. 颜色键直接使用固定的语义主题槽位，不迁移旧版本的颜色设置。
 ; 4. 缺省回退规则（兼容自定义主题与版本升级）：
 ;    任意路径取不到某 Key（未保存 / 预设未写 / Map 残缺）时，
 ;    一律使用默认主题（DefaultThemeKey）对应色，禁止用纯黑凑数（纯黑仅作开发兜底）
@@ -23,11 +23,12 @@
 ;    以默认主题为底图，再叠加 ini 中已保存的逐项颜色；新增 Key 自动得默认色
 ; 6. 预设增删：只改 Presets；未知 Key 在 LoadFromToml 因 IsPresetKey 失败而回退到默认主题
 ; 7. ColorDefs 的 Group/Label 只描述颜色用途，不再作为主题设置页分组标题；
-;    主题设置页固定显示 14 个语义槽位，修改一个槽位会同步其全部用途键。
+;    主题设置页按 ColorDefs 展示语义槽位，修改一个槽位会同步其全部用途键。
+; 8. 蒙层 / 禁用面等由窗口底或内容面派生，不占独立槽位。
 ; =============================================================================
 
 class AppThemeUtil {
-    ; Canonical theme palette. Every preset exposes these 14 slots in the same order.
+    ; Canonical theme palette. Every preset exposes these slots in the same order.
     static ColorDefs := [
         {Key: "Theme_Color01", Source: "Theme_Color01", Group: "控件", Label: "主色", Uses: ["操作按钮背景", "图形选中边框", "进度条", "菜单轮盘划线", "界面浮窗按钮"]},
         {Key: "Theme_Color02", Source: "Theme_Color02", Group: "控件", Label: "主色悬停", Uses: ["操作按钮悬停", "输入框悬停边框"]},
@@ -46,7 +47,10 @@ class AppThemeUtil {
         {Key: "Theme_Color15", Source: "Theme_Color15", Group: "状态", Label: "警告色", Uses: ["待重启提示与徽章", "警告类通知与气泡"]},
         {Key: "Theme_Color16", Source: "Theme_Color16", Group: "状态", Label: "错误色", Uses: ["危险操作按钮", "错误类通知与日志标记"]},
         {Key: "Theme_Color17", Source: "Theme_Color17", Group: "状态", Label: "通知色", Uses: ["普通通知与提示", "信息类徽章"]},
-        {Key: "Theme_Color18", Source: "Theme_Color18", Group: "文字", Label: "链接文字", Uses: ["可点击文字", "链接图标", "帮助页外链"]}
+        {Key: "Theme_Color18", Source: "Theme_Color18", Group: "文字", Label: "链接文字", Uses: ["可点击文字", "链接图标", "帮助页外链"]},
+        {Key: "Theme_Color19", Source: "Theme_Color19", Group: "背景", Label: "浮层背景", Uses: ["下拉菜单", "弹出层", "工具提示"]},
+        {Key: "Theme_Color20", Source: "Theme_Color20", Group: "状态", Label: "成功色", Uses: ["成功通知", "完成状态"]},
+        {Key: "Theme_Color21", Source: "Theme_Color21", Group: "背景", Label: "侧栏背景", Uses: ["侧栏面板", "大纲栏", "工具条衬底"]}
     ]
 
     ; All runtime color keys resolve to the same canonical slot for every preset.
@@ -73,265 +77,306 @@ class AppThemeUtil {
         "Win_GraphLine", "Theme_Color12",
         "Win_GraphConn", "Theme_Color13",
         "Win_ActionText", "Theme_Color14", "Panel_BtnText", "Theme_Color14",
-        ; 语义色：警告 / 错误 / 通知，供提示文字、徽章、危险按钮等消耗
+        ; 语义色：警告 / 错误 / 通知 / 成功，供提示文字、徽章、危险按钮等消耗
         "Win_WarnColor", "Theme_Color15", "Win_ErrorColor", "Theme_Color16",
         "Win_NoticeColor", "Theme_Color17",
-        "Win_TextLink", "Theme_Color18"
+        "Win_TextLink", "Theme_Color18",
+        "Win_ElevatedBg", "Theme_Color19", "Win_DropdownBg", "Theme_Color19",
+        "Win_SuccessColor", "Theme_Color20",
+        "Win_SidebarColor", "Theme_Color21"
     )
     ; 颜色权威清单：UI 编辑项、ini 读写、完整 Map 均以此为准
     ; 分组顺序即主题选项页展示顺序；「通用窗口」置于菜单轮盘之上
-    ; 预设只存固定的 14 个主题槽位；用途资源由 ColorAliases 映射，避免再出现可配置的旧颜色字段。
+    ; 预设只存固定语义槽位；用途资源由 ColorAliases 映射，避免再出现可配置的旧颜色字段。
+    ; Fluent 2 克制版：窗底 / 内容面分层、边框降饱和、主色点缀；状态色跨主题统一语义。
     static Presets := [
         {Key: "Default", Name: "默认",
-            Theme_Color01: "#FF0078D7",
+            Theme_Color01: "#FF0078D4",
             Theme_Color02: "#FF106EBE",
-            Theme_Color03: "#FFE3F2FD",
-            Theme_Color04: "#FFD8DDE5",
-            Theme_Color05: "#FF1A1A1A",
-            Theme_Color06: "#FFF0F0F0",
+            Theme_Color03: "#FFEFF6FC",
+            Theme_Color04: "#FFF7F7F7",
+            Theme_Color05: "#FF242424",
+            Theme_Color06: "#FFEBEBEB",
             Theme_Color07: "#FFFFFFFF",
-            Theme_Color08: "#FFCCCCCC",
-            Theme_Color09: "#FF999999",
-            Theme_Color10: "#FF1A1A1A",
-            Theme_Color11: "#FF1A1A1A",
-            Theme_Color12: "#FF333333",
-            Theme_Color13: "#FF3E6687",
+            Theme_Color08: "#FFE0E0E0",
+            Theme_Color09: "#FFC7C7C7",
+            Theme_Color10: "#FF242424",
+            Theme_Color11: "#FF242424",
+            Theme_Color12: "#FFBDBDBD",
+            Theme_Color13: "#FF5B8DEF",
             Theme_Color14: "#FFFFFFFF",
-            Theme_Color15: "#FFF59E0B",
+            Theme_Color15: "#FFC19C00",
             Theme_Color16: "#FFD13438",
-            Theme_Color17: "#FF0078D7",
-            Theme_Color18: "#FF2D6CDF"},
+            Theme_Color17: "#FF0078D4",
+            Theme_Color18: "#FF0066BF",
+            Theme_Color19: "#FFFFFFFF",
+            Theme_Color20: "#FF107C10",
+            Theme_Color21: "#FFE5E5E5"},
         {Key: "FrostGray", Name: "霜灰",
             Theme_Color01: "#FF475569",
             Theme_Color02: "#FF334155",
-            Theme_Color03: "#FFE2E8F0",
-            Theme_Color04: "#FFD9E1EA",
-            Theme_Color05: "#FF1E293B",
-            Theme_Color06: "#FFF8FAFC",
+            Theme_Color03: "#FFF1F5F9",
+            Theme_Color04: "#FFF8FAFC",
+            Theme_Color05: "#FF0F172A",
+            Theme_Color06: "#FFE8EEF4",
             Theme_Color07: "#FFFFFFFF",
-            Theme_Color08: "#FFCBD5E1",
-            Theme_Color09: "#FF94A3B8",
-            Theme_Color10: "#FF1E293B",
-            Theme_Color11: "#FF1E293B",
-            Theme_Color12: "#FF2E3540",
-            Theme_Color13: "#FF475569",
+            Theme_Color08: "#FFE2E8F0",
+            Theme_Color09: "#FFCBD5E1",
+            Theme_Color10: "#FF0F172A",
+            Theme_Color11: "#FF0F172A",
+            Theme_Color12: "#FFCBD5E1",
+            Theme_Color13: "#FF64748B",
             Theme_Color14: "#FFFFFFFF",
-            Theme_Color15: "#FFF59E0B",
+            Theme_Color15: "#FFC19C00",
             Theme_Color16: "#FFD13438",
             Theme_Color17: "#FF475569",
-            Theme_Color18: "#FF2563EB"},
+            Theme_Color18: "#FF2563EB",
+            Theme_Color19: "#FFFFFFFF",
+            Theme_Color20: "#FF107C10",
+            Theme_Color21: "#FFDEE5ED"},
         {Key: "DarkNight", Name: "暗夜",
-            Theme_Color01: "#FF4A4A4A",
-            Theme_Color02: "#FF5A5A5A",
-            Theme_Color03: "#FF3D3D3D",
-            Theme_Color04: "#FF383838",
-            Theme_Color05: "#FFE8E8E8",
-            Theme_Color06: "#FF1E1E1E",
-            Theme_Color07: "#FF2D2D2D",
-            Theme_Color08: "#FF6E6E6E",
-            Theme_Color09: "#FF666666",
-            Theme_Color10: "#FFE0E0E0",
-            Theme_Color11: "#FFE8E8E8",
+            Theme_Color01: "#FF6B7280",
+            Theme_Color02: "#FF9CA3AF",
+            Theme_Color03: "#FF374151",
+            Theme_Color04: "#FF1F1F1F",
+            Theme_Color05: "#FFF3F4F6",
+            Theme_Color06: "#FF141414",
+            Theme_Color07: "#FF2A2A2A",
+            Theme_Color08: "#FF3F3F46",
+            Theme_Color09: "#FF52525B",
+            Theme_Color10: "#FFE5E7EB",
+            Theme_Color11: "#FFF3F4F6",
             Theme_Color12: "#FF2A2A2A",
-            Theme_Color13: "#FFE8E8E8",
+            Theme_Color13: "#FF9CA3AF",
             Theme_Color14: "#FFFFFFFF",
-            Theme_Color15: "#FFFFC04D",
+            Theme_Color15: "#FFE3B341",
             Theme_Color16: "#FFFF6B6B",
-            Theme_Color17: "#FF4FC3F7",
-            Theme_Color18: "#FF6CB4FF"},
+            Theme_Color17: "#FF60A5FA",
+            Theme_Color18: "#FF93C5FD",
+            Theme_Color19: "#FF303030",
+            Theme_Color20: "#FF3FB950",
+            Theme_Color21: "#FF1A1A1A"},
         {Key: "WarmSun", Name: "暖阳",
-            Theme_Color01: "#FFFF8C00",
-            Theme_Color02: "#FFE67E00",
-            Theme_Color03: "#FFFFE4B5",
-            Theme_Color04: "#FFFFE4B5",
-            Theme_Color05: "#FF5C3317",
-            Theme_Color06: "#FFFFF8DC",
+            Theme_Color01: "#FFE67E22",
+            Theme_Color02: "#FFD35400",
+            Theme_Color03: "#FFFFF4E5",
+            Theme_Color04: "#FFFFF7ED",
+            Theme_Color05: "#FF7C2D12",
+            Theme_Color06: "#FFFFFBF5",
             Theme_Color07: "#FFFFFFFF",
-            Theme_Color08: "#FFE8B86D",
-            Theme_Color09: "#FFE8B86D",
-            Theme_Color10: "#FF5C3317",
-            Theme_Color11: "#FF5C3317",
-            Theme_Color12: "#FF3A3228",
-            Theme_Color13: "#FF8A551F",
+            Theme_Color08: "#FFF0DFC8",
+            Theme_Color09: "#FFE8C9A0",
+            Theme_Color10: "#FF7C2D12",
+            Theme_Color11: "#FF7C2D12",
+            Theme_Color12: "#FFD6C7B0",
+            Theme_Color13: "#FFC2410C",
             Theme_Color14: "#FFFFFFFF",
             Theme_Color15: "#FFB45309",
             Theme_Color16: "#FFB91C1C",
-            Theme_Color17: "#FF8A551F",
-            Theme_Color18: "#FF9A4B0F"},
+            Theme_Color17: "#FFC2410C",
+            Theme_Color18: "#FF9A3412",
+            Theme_Color19: "#FFFFFFFF",
+            Theme_Color20: "#FF107C10",
+            Theme_Color21: "#FFFFF5EB"},
         {Key: "Ocean", Name: "海洋",
-            Theme_Color01: "#FF1E90FF",
-            Theme_Color02: "#FF187BCD",
-            Theme_Color03: "#FFE0F0FF",
-            Theme_Color04: "#FFC7E1F4",
-            Theme_Color05: "#FF1A365D",
-            Theme_Color06: "#FFF0F8FF",
+            Theme_Color01: "#FF0284C7",
+            Theme_Color02: "#FF0369A1",
+            Theme_Color03: "#FFF0F9FF",
+            Theme_Color04: "#FFE0F2FE",
+            Theme_Color05: "#FF0C4A6E",
+            Theme_Color06: "#FFF8FBFF",
             Theme_Color07: "#FFFFFFFF",
-            Theme_Color08: "#FF90CAF9",
-            Theme_Color09: "#FF7EB3E8",
-            Theme_Color10: "#FF1A365D",
-            Theme_Color11: "#FF1A365D",
-            Theme_Color12: "#FF283848",
-            Theme_Color13: "#FF28618E",
+            Theme_Color08: "#FFBAE6FD",
+            Theme_Color09: "#FF7DD3FC",
+            Theme_Color10: "#FF0C4A6E",
+            Theme_Color11: "#FF0C4A6E",
+            Theme_Color12: "#FFBAE6FD",
+            Theme_Color13: "#FF0284C7",
             Theme_Color14: "#FFFFFFFF",
-            Theme_Color15: "#FFF59E0B",
+            Theme_Color15: "#FFC19C00",
             Theme_Color16: "#FFD13438",
-            Theme_Color17: "#FF1E90FF",
-            Theme_Color18: "#FF1163C7"},
+            Theme_Color17: "#FF0284C7",
+            Theme_Color18: "#FF0369A1",
+            Theme_Color19: "#FFFFFFFF",
+            Theme_Color20: "#FF107C10",
+            Theme_Color21: "#FFF0F7FC"},
         {Key: "PinkSakura", Name: "绯樱",
             Theme_Color01: "#FFDB2777",
             Theme_Color02: "#FFBE185D",
-            Theme_Color03: "#FFFFE4EC",
-            Theme_Color04: "#FFF7CEDD",
+            Theme_Color03: "#FFFFF1F5",
+            Theme_Color04: "#FFFFE4EC",
             Theme_Color05: "#FF9F1239",
-            Theme_Color06: "#FFFFF0F5",
+            Theme_Color06: "#FFFFF7FA",
             Theme_Color07: "#FFFFFFFF",
-            Theme_Color08: "#FFFFB6C1",
-            Theme_Color09: "#FFF9A8C4",
+            Theme_Color08: "#FFFBCFE8",
+            Theme_Color09: "#FFF9A8D4",
             Theme_Color10: "#FF9F1239",
             Theme_Color11: "#FF9F1239",
-            Theme_Color12: "#FF3A2830",
-            Theme_Color13: "#FF9F3159",
+            Theme_Color12: "#FFF9A8D4",
+            Theme_Color13: "#FFDB2777",
             Theme_Color14: "#FFFFFFFF",
-            Theme_Color15: "#FFF59E0B",
+            Theme_Color15: "#FFC19C00",
             Theme_Color16: "#FFD13438",
             Theme_Color17: "#FFDB2777",
-            Theme_Color18: "#FFBE185D"},
+            Theme_Color18: "#FFBE185D",
+            Theme_Color19: "#FFFFFFFF",
+            Theme_Color20: "#FF107C10",
+            Theme_Color21: "#FFFFF0F5"},
         {Key: "Matcha", Name: "抹茶",
             Theme_Color01: "#FF65A30D",
             Theme_Color02: "#FF4D7C0F",
-            Theme_Color03: "#FFECF4D3",
-            Theme_Color04: "#FFDDE9B7",
+            Theme_Color03: "#FFF7FEE7",
+            Theme_Color04: "#FFECFCCB",
             Theme_Color05: "#FF365314",
-            Theme_Color06: "#FFF7FBEA",
+            Theme_Color06: "#FFFBFDF4",
             Theme_Color07: "#FFFFFFFF",
-            Theme_Color08: "#FFA3B18A",
-            Theme_Color09: "#FF8FA076",
+            Theme_Color08: "#FFD9E2C5",
+            Theme_Color09: "#FFBECDA0",
             Theme_Color10: "#FF365314",
             Theme_Color11: "#FF365314",
-            Theme_Color12: "#FF2E3828",
-            Theme_Color13: "#FF466927",
+            Theme_Color12: "#FFBECDA0",
+            Theme_Color13: "#FF4D7C0F",
             Theme_Color14: "#FFFFFFFF",
-            Theme_Color15: "#FFF59E0B",
+            Theme_Color15: "#FFC19C00",
             Theme_Color16: "#FFD13438",
             Theme_Color17: "#FF4D7C0F",
-            Theme_Color18: "#FF3F6212"},
+            Theme_Color18: "#FF3F6212",
+            Theme_Color19: "#FFFFFFFF",
+            Theme_Color20: "#FF4D7C0F",
+            Theme_Color21: "#FFF5F9EC"},
         {Key: "Celadon", Name: "青瓷",
-            Theme_Color01: "#FF0D9488",
-            Theme_Color02: "#FF0F766E",
-            Theme_Color03: "#FFCCFBF1",
-            Theme_Color04: "#FFBFE9DF",
+            Theme_Color01: "#FF0F766E",
+            Theme_Color02: "#FF0D9488",
+            Theme_Color03: "#FFF0FDFA",
+            Theme_Color04: "#FFCCFBF1",
             Theme_Color05: "#FF134E4A",
-            Theme_Color06: "#FFF0FDFA",
+            Theme_Color06: "#FFF7FFFD",
             Theme_Color07: "#FFFFFFFF",
             Theme_Color08: "#FF99F6E4",
             Theme_Color09: "#FF5EEAD4",
             Theme_Color10: "#FF134E4A",
             Theme_Color11: "#FF134E4A",
-            Theme_Color12: "#FF283836",
-            Theme_Color13: "#FF286D63",
+            Theme_Color12: "#FF99F6E4",
+            Theme_Color13: "#FF0F766E",
             Theme_Color14: "#FFFFFFFF",
-            Theme_Color15: "#FFF59E0B",
+            Theme_Color15: "#FFC19C00",
             Theme_Color16: "#FFD13438",
             Theme_Color17: "#FF0F766E",
-            Theme_Color18: "#FF0E7490"},
+            Theme_Color18: "#FF0E7490",
+            Theme_Color19: "#FFFFFFFF",
+            Theme_Color20: "#FF107C10",
+            Theme_Color21: "#FFF0FAF8"},
         {Key: "DuskPurple", Name: "暮紫",
             Theme_Color01: "#FF7C3AED",
             Theme_Color02: "#FF6D28D9",
-            Theme_Color03: "#FFF3E8FF",
-            Theme_Color04: "#FFE5D3F5",
+            Theme_Color03: "#FFFAF5FF",
+            Theme_Color04: "#FFF3E8FF",
             Theme_Color05: "#FF4C1D95",
-            Theme_Color06: "#FFFAF5FF",
+            Theme_Color06: "#FFFCFAFF",
             Theme_Color07: "#FFFFFFFF",
-            Theme_Color08: "#FFDDD6FE",
-            Theme_Color09: "#FFC4B5FD",
+            Theme_Color08: "#FFE9D5FF",
+            Theme_Color09: "#FFD8B4FE",
             Theme_Color10: "#FF4C1D95",
             Theme_Color11: "#FF4C1D95",
-            Theme_Color12: "#FF322840",
-            Theme_Color13: "#FF624A87",
+            Theme_Color12: "#FFD8B4FE",
+            Theme_Color13: "#FF7C3AED",
             Theme_Color14: "#FFFFFFFF",
-            Theme_Color15: "#FFF59E0B",
+            Theme_Color15: "#FFC19C00",
             Theme_Color16: "#FFD13438",
             Theme_Color17: "#FF7C3AED",
-            Theme_Color18: "#FF6D28D9"},
-        ; ---- 以下为彩色主色的暗色主题 ----
-        ; 纯灰主色（暗夜）在图标/强调元素上缺乏辨识度，这里补几个带明确色相的高对比版本。
-        ; 背景与文字层级沿用暗色主题的明度关系，只把主色换成饱和度足够高的彩色。
+            Theme_Color18: "#FF6D28D9",
+            Theme_Color19: "#FFFFFFFF",
+            Theme_Color20: "#FF107C10",
+            Theme_Color21: "#FFF7F5FC"},
+        ; ---- 彩色主色的暗色主题：背景分层 + 高对比强调色 ----
         {Key: "NeonBlue", Name: "霓虹蓝",
-            Theme_Color01: "#FF2E9BFF",
-            Theme_Color02: "#FF5FB4FF",
-            Theme_Color03: "#FF24405C",
-            Theme_Color04: "#FF2A2F3A",
+            Theme_Color01: "#FF3B9EFF",
+            Theme_Color02: "#FF60B4FF",
+            Theme_Color03: "#FF1E3A5F",
+            Theme_Color04: "#FF1B2330",
             Theme_Color05: "#FFE8F2FF",
-            Theme_Color06: "#FF14171C",
-            Theme_Color07: "#FF1F242B",
-            Theme_Color08: "#FF3A4450",
-            Theme_Color09: "#FF4F6070",
-            Theme_Color10: "#FFE6EEF7",
-            Theme_Color11: "#FFF0F6FF",
-            Theme_Color12: "#FF252B33",
-            Theme_Color13: "#FF9FC3E8",
+            Theme_Color06: "#FF11151A",
+            Theme_Color07: "#FF1A222C",
+            Theme_Color08: "#FF334155",
+            Theme_Color09: "#FF475569",
+            Theme_Color10: "#FFE2E8F0",
+            Theme_Color11: "#FFF1F5F9",
+            Theme_Color12: "#FF1E293B",
+            Theme_Color13: "#FF7DD3FC",
             Theme_Color14: "#FF06121F",
-            Theme_Color15: "#FFFFC04D",
+            Theme_Color15: "#FFE3B341",
             Theme_Color16: "#FFFF6B6B",
-            Theme_Color17: "#FF4FC3F7",
-            Theme_Color18: "#FF6CB4FF"},
+            Theme_Color17: "#FF38BDF8",
+            Theme_Color18: "#FF7DD3FC",
+            Theme_Color19: "#FF1E2732",
+            Theme_Color20: "#FF3FB950",
+            Theme_Color21: "#FF161B22"},
         {Key: "NeonGreen", Name: "霓虹绿",
-            Theme_Color01: "#FF3DDC84",
-            Theme_Color02: "#FF63E89D",
-            Theme_Color03: "#FF1F3D2E",
-            Theme_Color04: "#FF2A322D",
+            Theme_Color01: "#FF34D399",
+            Theme_Color02: "#FF6EE7B7",
+            Theme_Color03: "#FF14532D",
+            Theme_Color04: "#FF1A2420",
             Theme_Color05: "#FFE4F7EC",
-            Theme_Color06: "#FF141A16",
-            Theme_Color07: "#FF1E2620",
-            Theme_Color08: "#FF39473D",
-            Theme_Color09: "#FF4C6354",
-            Theme_Color10: "#FFE4F0E8",
-            Theme_Color11: "#FFEFFBF4",
-            Theme_Color12: "#FF232B25",
-            Theme_Color13: "#FFA8D9C0",
-            Theme_Color14: "#FF08150E",
-            Theme_Color15: "#FFFFC04D",
+            Theme_Color06: "#FF101612",
+            Theme_Color07: "#FF18201B",
+            Theme_Color08: "#FF365314",
+            Theme_Color09: "#FF4D7C0F",
+            Theme_Color10: "#FFE2E8E4",
+            Theme_Color11: "#FFF0FDF4",
+            Theme_Color12: "#FF1A2E22",
+            Theme_Color13: "#FF86EFAC",
+            Theme_Color14: "#FF052E16",
+            Theme_Color15: "#FFE3B341",
             Theme_Color16: "#FFFF6B6B",
-            Theme_Color17: "#FF4FC3F7",
-            Theme_Color18: "#FF63E89D"},
+            Theme_Color17: "#FF34D399",
+            Theme_Color18: "#FF6EE7B7",
+            Theme_Color19: "#FF1B241F",
+            Theme_Color20: "#FF3FB950",
+            Theme_Color21: "#FF141A16"},
         {Key: "AmberDark", Name: "琥珀夜",
-            Theme_Color01: "#FFFFB020",
-            Theme_Color02: "#FFFFC552",
-            Theme_Color03: "#FF453520",
-            Theme_Color04: "#FF332C24",
-            Theme_Color05: "#FFFFF1DC",
-            Theme_Color06: "#FF191410",
-            Theme_Color07: "#FF241D16",
-            Theme_Color08: "#FF4A3C2C",
-            Theme_Color09: "#FF6B5540",
-            Theme_Color10: "#FFF2E7D8",
-            Theme_Color11: "#FFFFF4E6",
-            Theme_Color12: "#FF2A2118",
-            Theme_Color13: "#FFE0C08A",
-            Theme_Color14: "#FF241703",
-            Theme_Color15: "#FFFFD166",
+            Theme_Color01: "#FFF59E0B",
+            Theme_Color02: "#FFFBBF24",
+            Theme_Color03: "#FF451A03",
+            Theme_Color04: "#FF241C14",
+            Theme_Color05: "#FFFFF7ED",
+            Theme_Color06: "#FF14100C",
+            Theme_Color07: "#FF1C1610",
+            Theme_Color08: "#FF44403C",
+            Theme_Color09: "#FF78716C",
+            Theme_Color10: "#FFF5E6D3",
+            Theme_Color11: "#FFFFF7ED",
+            Theme_Color12: "#FF292524",
+            Theme_Color13: "#FFFCD34D",
+            Theme_Color14: "#FF1C0A00",
+            Theme_Color15: "#FFFBBF24",
             Theme_Color16: "#FFFF6B6B",
-            Theme_Color17: "#FF4FC3F7",
-            Theme_Color18: "#FFFFC552"},
+            Theme_Color17: "#FF38BDF8",
+            Theme_Color18: "#FFFBBF24",
+            Theme_Color19: "#FF201910",
+            Theme_Color20: "#FF3FB950",
+            Theme_Color21: "#FF18140F"},
         {Key: "RoseDark", Name: "玫瑰夜",
-            Theme_Color01: "#FFFF5C8A",
-            Theme_Color02: "#FFFF85A9",
-            Theme_Color03: "#FF4A2533",
-            Theme_Color04: "#FF332428",
-            Theme_Color05: "#FFFFE9F0",
-            Theme_Color06: "#FF1A1216",
-            Theme_Color07: "#FF261A1F",
-            Theme_Color08: "#FF4D3340",
-            Theme_Color09: "#FF6E4A58",
-            Theme_Color10: "#FFF5E4EC",
-            Theme_Color11: "#FFFFF0F5",
-            Theme_Color12: "#FF2C1E24",
-            Theme_Color13: "#FFE8A8C0",
+            Theme_Color01: "#FFF472B6",
+            Theme_Color02: "#FFF9A8D4",
+            Theme_Color03: "#FF4C0519",
+            Theme_Color04: "#FF24151C",
+            Theme_Color05: "#FFFFF1F5",
+            Theme_Color06: "#FF140E12",
+            Theme_Color07: "#FF1C1418",
+            Theme_Color08: "#FF4C1D3A",
+            Theme_Color09: "#FF9D174D",
+            Theme_Color10: "#FFFCE7F3",
+            Theme_Color11: "#FFFFF1F5",
+            Theme_Color12: "#FF2A1620",
+            Theme_Color13: "#FFF9A8D4",
             Theme_Color14: "#FF2B0A16",
-            Theme_Color15: "#FFFFC04D",
+            Theme_Color15: "#FFE3B341",
             Theme_Color16: "#FFFF6B6B",
-            Theme_Color17: "#FF4FC3F7",
-            Theme_Color18: "#FFFF85A9"}
+            Theme_Color17: "#FF38BDF8",
+            Theme_Color18: "#FFF9A8D4",
+            Theme_Color19: "#FF20171C",
+            Theme_Color20: "#FF3FB950",
+            Theme_Color21: "#FF181215"}
     ]
 
     ; 程序默认主题（缺键 / 废弃预设 / Custom 底图均回退到此）
@@ -387,7 +432,7 @@ class AppThemeUtil {
         return names
     }
 
-    ; 将主题的 14 个语义颜色键按固定槽位顺序展开，保证不同主题的颜色 X 用途一致。
+    ; 将主题语义颜色键按固定槽位顺序展开，保证不同主题的颜色 X 用途一致。
     static BuildPalette(colors) {
         complete := AppThemeUtil.BuildCompleteColorMap(colors)
         palette := []
@@ -534,7 +579,7 @@ class AppThemeUtil {
             colors[key] := val
             used[val] := true
         }
-        ; ThemeColors 仅保留 Theme_Color01～Theme_Color14。
+        ; ThemeColors 仅保留 ColorDefs 中的 Theme_Color 槽位。
         ; 旧用途名只在 ResolveColor 时临时映射，绝不再写入主题 Map 或 INI。
         return colors
     }
@@ -623,7 +668,7 @@ class AppThemeUtil {
     static ApplyToRuntime(colors) {
         if (!IsObject(colors))
             colors := Map()
-        ; BuildComplete 只读取固定的 14 个主题槽位，并重新生成运行时别名。
+        ; BuildComplete 只读取固定主题槽位，并重新生成运行时别名。
         colors := AppThemeUtil.BuildCompleteColorMap(colors)
 
         MainSoftData.UIPanelTitleBg := AppThemeUtil.ResolveColor(colors, "Panel_TitleBg")
@@ -698,7 +743,7 @@ class AppThemeUtil {
             val := AppThemeUtil.ResolveColor(MainSoftData.ThemeColors, def.Key)
             CfgWrite(val, SettingFile, section, def.Key)
         }
-        ; 其他界面设置仍写入原有配置段；主题颜色只写入 14 个 Theme_Color 槽位。
+        ; 其他界面设置仍写入原有配置段；主题颜色只写入 ColorDefs 中的 Theme_Color 槽位。
         CfgWrite(MainSoftData.AppTheme, SettingFile, SettingSection, "AppTheme")
         if (MainSoftData.HasProp("UiScale"))
             CfgWrite(MainSoftData.UiScale, SettingFile, SettingSection, "UiScale")
@@ -772,11 +817,20 @@ class AppThemeUtil {
         errorColor := AppThemeUtil.ResolveColor(colors, "Win_ErrorColor")
         noticeColor := AppThemeUtil.ResolveColor(colors, "Win_NoticeColor")
         textLink := AppThemeUtil.ResolveColor(colors, "Win_TextLink")
+        successColor := AppThemeUtil.ResolveColor(colors, "Win_SuccessColor")
+        sidebarColor := AppThemeUtil.ResolveColor(colors, "Win_SidebarColor")
         ; 状态色的叠加层由状态色本身派生，不占独立槽位：
         ; 同一个语义只需要一个颜色，深浅由透明度决定。
         dangerHoverBg := AppThemeUtil.WithAlpha(errorColor, "14")
         dangerPressBg := AppThemeUtil.WithAlpha(errorColor, "28")
+        errorBtnHover := AppThemeUtil.AdjustRgbBrightness(errorColor, 0.88)
+        errorBtnPress := AppThemeUtil.AdjustRgbBrightness(errorColor, 0.78)
         warnBadgeBg := AppThemeUtil.WithAlpha(warnColor, "18")
+        warnHoverBg := AppThemeUtil.WithAlpha(warnColor, "28")
+        warnPressBg := AppThemeUtil.WithAlpha(warnColor, "40")
+        successBadgeBg := AppThemeUtil.WithAlpha(successColor, "18")
+        successHoverBg := AppThemeUtil.WithAlpha(successColor, "28")
+        successPressBg := AppThemeUtil.WithAlpha(successColor, "40")
         ; 小字号状态标签混入正文色，浅色主题下避免亮黄色文字难以辨认。
         warnBadgeText := AppThemeUtil.BlendRgb(labelColor, warnColor, 0.55)
         ; 图标徽章底色：由主色（强调色）派生淡底，与输入框底色区分开。
@@ -794,6 +848,14 @@ class AppThemeUtil {
         actionPressBg := AppThemeUtil.AdjustRgbBrightness(actionHoverBg, 0.92)
         ; 主界面主要轮廓描边沿用主题分组描边。
         outlineStroke := groupStroke
+        ; 浮层优先用可配槽；缺省预设已按抬升面写好，MakeElevatedSurface 仅作兜底。
+        elevatedBg := AppThemeUtil.ResolveColor(colors, "Win_ElevatedBg")
+        if (elevatedBg == "" || elevatedBg == "#FF000000")
+            elevatedBg := AppThemeUtil.MakeElevatedSurface(inputBg, windowBg)
+        ; 蒙层 / 禁用面：由窗底明度派生，不占槽位。
+        isDarkWin := AppThemeUtil.RgbLuma(windowBg) < 140
+        modalScrim := AppThemeUtil.WithAlpha("#FF000000", isDarkWin ? "99" : "4D")
+        disabledSurface := AppThemeUtil.WithAlpha(inputBg, isDarkWin ? "66" : "80")
         mainButtonColors := AppThemeUtil.MainButtonColors(windowBg, progress, labelColor, actionBg, actionText, errorColor, warnColor, groupStroke)
         ; 标题栏和底栏按钮以实际标题底色计算，确保悬停与底色有足够差异。
         mainButtonColors["MainChromeHoverBg"] := AppThemeUtil.ButtonStateBg(titleBg, progress, titleText, 0.26, 32)
@@ -808,7 +870,8 @@ class AppThemeUtil {
                 {ControlName: "Resource", PropertyName: "BgColor", Value: windowBg},
                 {ControlName: "Resource", PropertyName: "TextMain", Value: labelColor},
                 {ControlName: "Resource", PropertyName: "TextSub", Value: textSub},
-                {ControlName: "Resource", PropertyName: "ControlBg", Value: windowBg},
+                ; 内容面用输入底色抬升一层，避免 ControlBg ≡ BgColor 糊成一片。
+                {ControlName: "Resource", PropertyName: "ControlBg", Value: inputBg},
                 {ControlName: "Resource", PropertyName: "ControlBorder", Value: groupStroke},
                 {ControlName: "Resource", PropertyName: "GroupStroke", Value: groupStroke},
                 {ControlName: "Resource", PropertyName: "WindowBorderBrush", Value: groupStroke},
@@ -838,20 +901,32 @@ class AppThemeUtil {
                 {ControlName: "Resource", PropertyName: "ActionPressBg", Value: actionPressBg},
                 {ControlName: "Resource", PropertyName: "OutlineStroke", Value: outlineStroke},
                 {ControlName: "Resource", PropertyName: "ScrollBarHover", Value: progress},
-                ; 语义色：警告 / 错误 / 通知，随主题变化（提示文字、徽章、危险按钮等使用）
+                ; 语义色：警告 / 错误 / 通知 / 成功，随主题变化（提示文字、徽章、危险按钮等使用）
                 {ControlName: "Resource", PropertyName: "WarnColor", Value: warnColor},
                 {ControlName: "Resource", PropertyName: "ErrorColor", Value: errorColor},
                 {ControlName: "Resource", PropertyName: "NoticeColor", Value: noticeColor},
+                {ControlName: "Resource", PropertyName: "SuccessColor", Value: successColor},
                 ; 可点击文字专用色：比图形强调色更亮，保证文字可读
                 {ControlName: "Resource", PropertyName: "TextLink", Value: textLink},
-                ; 状态叠加层：由 ErrorColor / WarnColor 派生，随主题自动变化
+                ; 状态叠加层：由 ErrorColor / WarnColor / SuccessColor 派生，随主题自动变化
                 {ControlName: "Resource", PropertyName: "DangerHoverBg", Value: dangerHoverBg},
                 {ControlName: "Resource", PropertyName: "DangerPressBg", Value: dangerPressBg},
+                {ControlName: "Resource", PropertyName: "ErrorBtnHover", Value: errorBtnHover},
+                {ControlName: "Resource", PropertyName: "ErrorBtnPress", Value: errorBtnPress},
                 {ControlName: "Resource", PropertyName: "WarnBadgeBg", Value: warnBadgeBg},
                 {ControlName: "Resource", PropertyName: "WarnBadgeText", Value: warnBadgeText},
+                {ControlName: "Resource", PropertyName: "WarnHoverBg", Value: warnHoverBg},
+                {ControlName: "Resource", PropertyName: "WarnPressBg", Value: warnPressBg},
+                {ControlName: "Resource", PropertyName: "SuccessBadgeBg", Value: successBadgeBg},
+                {ControlName: "Resource", PropertyName: "SuccessHoverBg", Value: successHoverBg},
+                {ControlName: "Resource", PropertyName: "SuccessPressBg", Value: successPressBg},
                 {ControlName: "Resource", PropertyName: "IconBadgeBg", Value: iconBadgeBg},
-                ; 下拉弹出层与输入框同色，避免浅色底 + 深色主题文字导致看不清
-                {ControlName: "Resource", PropertyName: "DropdownBg", Value: windowBg},
+                ; 浮层 / 侧栏 / 蒙层 / 禁用面
+                {ControlName: "Resource", PropertyName: "DropdownBg", Value: elevatedBg},
+                {ControlName: "Resource", PropertyName: "SurfaceElevated", Value: elevatedBg},
+                {ControlName: "Resource", PropertyName: "SidebarColor", Value: sidebarColor},
+                {ControlName: "Resource", PropertyName: "ModalScrim", Value: modalScrim},
+                {ControlName: "Resource", PropertyName: "DisabledSurface", Value: disabledSurface},
                 ; 列表斑马纹：取标题色 RGB，降低透明度，随主题变化
                 {ControlName: "Resource", PropertyName: "ListAltBg", Value: AppThemeUtil.MakeListAltBg(titleBg)},
                 {ControlName: "Resource", PropertyName: "ListRowAltBg", Value: AppThemeUtil.MakeListRowAltBg(windowBg, actionBg)},
@@ -886,7 +961,7 @@ class AppThemeUtil {
             try ui.Update("Resource", "BgColor", windowBg)
             try ui.Update("Resource", "TextMain", labelColor)
             try ui.Update("Resource", "TextSub", textSub)
-            try ui.Update("Resource", "ControlBg", windowBg)
+            try ui.Update("Resource", "ControlBg", inputBg)
             if (!preserveUIPanelColors) {
                 try ui.Update("Resource", "UIPanelBtnColor", panelBtnColor)
                 try ui.Update("Resource", "UIPanelBtnText", panelBtnText)
@@ -925,16 +1000,27 @@ class AppThemeUtil {
             try ui.Update("Resource", "WarnColor", warnColor)
             try ui.Update("Resource", "ErrorColor", errorColor)
             try ui.Update("Resource", "NoticeColor", noticeColor)
+            try ui.Update("Resource", "SuccessColor", successColor)
             try ui.Update("Resource", "TextLink", textLink)
             try ui.Update("Resource", "DangerHoverBg", dangerHoverBg)
             try ui.Update("Resource", "DangerPressBg", dangerPressBg)
+            try ui.Update("Resource", "ErrorBtnHover", errorBtnHover)
+            try ui.Update("Resource", "ErrorBtnPress", errorBtnPress)
             try ui.Update("Resource", "WarnBadgeBg", warnBadgeBg)
             try ui.Update("Resource", "WarnBadgeText", warnBadgeText)
+            try ui.Update("Resource", "WarnHoverBg", warnHoverBg)
+            try ui.Update("Resource", "WarnPressBg", warnPressBg)
+            try ui.Update("Resource", "SuccessBadgeBg", successBadgeBg)
+            try ui.Update("Resource", "SuccessHoverBg", successHoverBg)
+            try ui.Update("Resource", "SuccessPressBg", successPressBg)
             try ui.Update("Resource", "IconBadgeBg", iconBadgeBg)
             for key, value in mainButtonColors
                 try ui.Update("Resource", key, value)
-            ; 下拉弹出层与输入框同色，避免浅色底 + 深色主题文字导致看不清
-            try ui.Update("Resource", "DropdownBg", windowBg)
+            try ui.Update("Resource", "DropdownBg", elevatedBg)
+            try ui.Update("Resource", "SurfaceElevated", elevatedBg)
+            try ui.Update("Resource", "SidebarColor", sidebarColor)
+            try ui.Update("Resource", "ModalScrim", modalScrim)
+            try ui.Update("Resource", "DisabledSurface", disabledSurface)
             ; 列表斑马纹：取标题色 RGB，降低透明度，随主题变化
             try ui.Update("Resource", "ListAltBg", AppThemeUtil.MakeListAltBg(titleBg))
             try ui.Update("Resource", "ListRowAltBg", AppThemeUtil.MakeListRowAltBg(windowBg, actionBg))
@@ -1042,6 +1128,20 @@ class AppThemeUtil {
     ; 模块头底色：由主题主色混出的淡底（不写死颜色，换主题跟着变）
     static MakeFoldHeaderBg(windowBg, accent) {
         return AppThemeUtil.BlendRgb(windowBg, accent, 0.20)
+    }
+
+    ; 浮层表面：暗色内容面再抬亮一档；亮色已接近白则保持内容面（靠描边区分）。
+    static MakeElevatedSurface(contentBg, windowBg) {
+        luma := AppThemeUtil.RgbLuma(contentBg)
+        if (luma >= 245)
+            return AppThemeUtil.NormalizeArgb(contentBg)
+        if (luma >= 180)
+            return AppThemeUtil.BlendRgb(contentBg, "#FFFFFFFF", 0.35)
+        ; 暗色：相对内容面提亮，并略高于窗底，形成 Layer2。
+        raised := AppThemeUtil.AdjustRgbBrightness(contentBg, 1.14)
+        if (AppThemeUtil.RgbLuma(raised) <= AppThemeUtil.RgbLuma(contentBg) + 4)
+            raised := AppThemeUtil.BlendRgb(contentBg, "#FFFFFFFF", 0.10)
+        return raised
     }
 
     ; 按 factor 缩放 RGB（factor<1 略加深，用于按钮按下背景）

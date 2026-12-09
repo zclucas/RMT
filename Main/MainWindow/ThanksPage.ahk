@@ -129,7 +129,7 @@
         name := sp["name"] != "" ? sp["name"] : GetLang("企业赞助")
         logo := sp["logo"]
         url := sp["url"]
-        tip := '<Button.ToolTip><ToolTip Placement="Mouse" HorizontalOffset="12" VerticalOffset="-32" Padding="8,3" FontSize="11" Background="{DynamicResource ControlBg}" Foreground="{DynamicResource TextMain}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="1"><TextBlock Text="' this._XmlEsc(name) '" FontSize="11"/></ToolTip></Button.ToolTip>'
+        tip := '<Button.ToolTip><ToolTip Placement="Mouse" HorizontalOffset="12" VerticalOffset="-32" Padding="8,3" FontSize="11" Background="{DynamicResource DropdownBg}" Foreground="{DynamicResource TextMain}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="1"><TextBlock Text="' this._XmlEsc(name) '" FontSize="11"/></ToolTip></Button.ToolTip>'
         ; 填充和描边由同一个 Ellipse 绘制，避免独立图片、固定裁切坐标与外框错位。
         ; 高度绑定实际宽度：引擎对 100 DIP 宽高的缩放阈值不同，不能分别写死。
         img := '<Ellipse Stroke="{DynamicResource OutlineStroke}" StrokeThickness="1"><Ellipse.Fill><ImageBrush ImageSource="' this._XmlEsc(logo) '" Stretch="Uniform"/></Ellipse.Fill></Ellipse>'

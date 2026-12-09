@@ -5039,39 +5039,35 @@ class XDocumentEditor {
 
         ; Explicitly update PageBorder and all background elements to match the selected theme
         if (mode == "Dark") {
-            this.ui.Update(this.id "_EditorWrapper", "Background", "#121212")
-            this.ui.Update(this.id "_PageBorder", "Background", "#1E1E1E")
-            this.ui.Update(this.id "_PageBorder", "BorderBrush", "#333333")
+            ; 暗色模式也走主题动态资源，工具条/大纲固定 L3，避免写死灰阶与 App 主题脱节。
+            this.ui.Update(this.id "_EditorWrapper", "Background", "{DynamicResource BgColor}")
+            this.ui.Update(this.id "_PageBorder", "Background", "{DynamicResource ControlBg}")
+            this.ui.Update(this.id "_PageBorder", "BorderBrush", "{DynamicResource ControlBorder}")
 
-            ; Status Bar theme matching
-            this.ui.Update(this.id "_StatusBg", "Background", "#252526")
-            this.ui.Update(this.id "_StatusBg", "BorderBrush", "#3F3F46")
-            this.ui.Update(this.id "_WordCount", "Foreground", "#999999")
-            this.ui.Update(this.id "_ZoomLevel", "Foreground", "#999999")
+            this.ui.Update(this.id "_StatusBg", "Background", "{DynamicResource TitleBarColor}")
+            this.ui.Update(this.id "_StatusBg", "BorderBrush", "{DynamicResource ControlBorder}")
+            this.ui.Update(this.id "_WordCount", "Foreground", "{DynamicResource TextSub}")
+            this.ui.Update(this.id "_ZoomLevel", "Foreground", "{DynamicResource TextSub}")
 
-            ; Toolbar theme matching
-            this.ui.Update(this.id "_ToolbarBg", "Background", "#1E1E1E")
-            this.ui.Update(this.id "_ToolbarInner", "Background", "#2D2D2D")
-            this.ui.Update(this.id "_ToolbarInner", "BorderBrush", "#3F3F46")
+            this.ui.Update(this.id "_ToolbarBg", "Background", "{DynamicResource BgColor}")
+            this.ui.Update(this.id "_ToolbarInner", "Background", "{DynamicResource SidebarColor}")
+            this.ui.Update(this.id "_ToolbarInner", "BorderBrush", "{DynamicResource ControlBorder}")
 
-            ; ComboBox theming
-            this.ui.Update(this.id "_StyleSelect", "Background", "#3F3F46")
-            this.ui.Update(this.id "_StyleSelect", "Foreground", "#E0E0E0")
-            this.ui.Update(this.id "_StyleSelect", "BorderBrush", "#555555")
-            this.ui.Update(this.id "_FontFamily", "Background", "#3F3F46")
-            this.ui.Update(this.id "_FontFamily", "Foreground", "#E0E0E0")
-            this.ui.Update(this.id "_FontFamily", "BorderBrush", "#555555")
-            this.ui.Update(this.id "_FontSize", "Background", "#3F3F46")
-            this.ui.Update(this.id "_FontSize", "Foreground", "#E0E0E0")
-            this.ui.Update(this.id "_FontSize", "BorderBrush", "#555555")
+            this.ui.Update(this.id "_StyleSelect", "Background", "{DynamicResource ControlBg}")
+            this.ui.Update(this.id "_StyleSelect", "Foreground", "{DynamicResource TextMain}")
+            this.ui.Update(this.id "_StyleSelect", "BorderBrush", "{DynamicResource ControlBorder}")
+            this.ui.Update(this.id "_FontFamily", "Background", "{DynamicResource ControlBg}")
+            this.ui.Update(this.id "_FontFamily", "Foreground", "{DynamicResource TextMain}")
+            this.ui.Update(this.id "_FontFamily", "BorderBrush", "{DynamicResource ControlBorder}")
+            this.ui.Update(this.id "_FontSize", "Background", "{DynamicResource ControlBg}")
+            this.ui.Update(this.id "_FontSize", "Foreground", "{DynamicResource TextMain}")
+            this.ui.Update(this.id "_FontSize", "BorderBrush", "{DynamicResource ControlBorder}")
 
-            ; Outline pane
-            this.ui.Update(this.id "_OutlinePane", "Background", "#252526")
-            this.ui.Update(this.id "_OutlinePane", "BorderBrush", "#3F3F46")
+            this.ui.Update(this.id "_OutlinePane", "Background", "{DynamicResource SidebarColor}")
+            this.ui.Update(this.id "_OutlinePane", "BorderBrush", "{DynamicResource ControlBorder}")
 
-            ; Find & Replace panel
-            this.ui.Update(this.id "_FindPanel", "Background", "#252526")
-            this.ui.Update(this.id "_FindPanel", "BorderBrush", "#3F3F46")
+            this.ui.Update(this.id "_FindPanel", "Background", "{DynamicResource DropdownBg}")
+            this.ui.Update(this.id "_FindPanel", "BorderBrush", "{DynamicResource ControlBorder}")
 
             this.ui.Update(this.id, "Doc_ApplyDarkMode", "")
         } else if (mode == "Theme") {

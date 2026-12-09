@@ -125,7 +125,7 @@ class WaitGui {
         for i, endpoint in ["Start", "End"] {
             for j, axis in ["X", "Y"] {
                 rp.Add("ComboBox").Grid_Row(i - 1).Grid_Column(2 * j - 1).Name(endpoint "Pos" axis)
-                    .Height(26).MinHeight(26).VerticalAlignment("Center")
+                    .Height(28).MinHeight(28).VerticalAlignment("Center")
                     .Width("{Binding ActualWidth, ElementName=WaitTypeCon}").HorizontalAlignment("Left").Margin("-2,0,2,0").IsEditable("True")
             }
         }
@@ -153,7 +153,7 @@ class WaitGui {
         CmdEditorForm.TextBox(fileField, "FilePathCon").Style("{StaticResource RmtSingleLineTextBox}")
         this._Placeholder(fileField, "FilePathCon", "请输入文件路径或选择浏览")
         fileInput.Add("Button").Grid_Column(2).Name("BtnFileBrowse").Content(GetLang("浏览"))
-            .Height(26).MinHeight(26).Cursor("Hand")
+            .Height(28).MinHeight(28).Cursor("Hand")
 
         pStack.Add("TextBlock").Name("HintPanel").TextWrapping("Wrap").Visibility("Collapsed").Margin("0,4")
             .Foreground("{DynamicResource TextSub}").VerticalAlignment("Center")

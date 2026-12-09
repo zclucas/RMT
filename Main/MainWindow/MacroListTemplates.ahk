@@ -42,10 +42,10 @@
                 . '</ComboBox>'
                 . '<Button Grid.Column="2" Tag="Setting" Style="{StaticResource RmtItemPrimaryBtn}" Margin="0" ToolTip="' GetLang("设置") '">' RmtWindowTitleFluentXaml("flash-settings", 20, "{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}") '</Button>')
             . '<StackPanel Grid.Column="11" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">'
-            . '<Button Tag="Copy" Style="{StaticResource RmtFoldToolBtn}" Content="&#xE8C8;" ToolTip="' GetLang("复制") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14"/>'
-            . '<Button Tag="Share" Style="{StaticResource RmtFoldToolBtn}" ToolTip="' GetLang("分享到论坛") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Margin="0,0,4,0">' RmtTransferIcons.ShareXaml(14) '</Button>'
+            . '<Button Tag="Copy" Style="{StaticResource RmtFoldToolBtn}" Content="&#xE8C8;" ToolTip="' GetLang("复制") '" AutomationProperties.Name="' GetLang("复制") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14"/>'
+            . '<Button Tag="Share" Style="{StaticResource RmtFoldToolBtn}" ToolTip="' GetLang("分享到论坛") '" AutomationProperties.Name="' GetLang("分享到论坛") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Margin="0,0,4,0">' RmtTransferIcons.ShareXaml(14) '</Button>'
             . this._BuildItemForbidBtnXaml(0, 0, false, true)
-            . '<Button Tag="Del" Style="{StaticResource RmtFoldDangerBtn}" Content="&#xE74D;" ToolTip="' GetLang("删除") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Margin="0"/>'
+            . '<Button Tag="Del" Style="{StaticResource RmtFoldDangerBtn}" Content="&#xE74D;" ToolTip="' GetLang("删除") '" AutomationProperties.Name="' GetLang("删除") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Margin="0"/>'
             . '</StackPanel>'
             . this._ItemCardClose() '</DataTemplate>'
         foldFs := this._ListFs()

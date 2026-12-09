@@ -128,7 +128,7 @@
         ; 模块头是卡片的头：圆角在上，跟下面的条目行共用左右边线
         margin := isFirst ? "6,0,6,0" : "6,12,6,0"
         radius := fold.FoldState ? "6,6,6,6" : "6,6,0,0"
-        xaml := '<Border ' ns ' Name="FoldCard_' t '_' f '" CornerRadius="' radius '" BorderThickness="1" BorderBrush="{DynamicResource OutlineStroke}" Background="' foldBg '" Margin="' margin '" Padding="0" SnapsToDevicePixels="True" UseLayoutRounding="False">'
+        xaml := '<Border ' ns ' Name="FoldCard_' t '_' f '" CornerRadius="' radius '" BorderThickness="1" BorderBrush="{DynamicResource InputStroke}" Background="' foldBg '" Margin="' margin '" Padding="0" SnapsToDevicePixels="True" UseLayoutRounding="False">'
             . '<StackPanel Name="FoldCardInner_' t '_' f '" Margin="8,6,8,6" Opacity="' (fold.ForbidState ? this._ForbidContentOpacity() : "1") '" VerticalAlignment="Center" TextElement.FontSize="' this._ListFs() '">'
             . this._BuildFoldHeaderRowXaml(t, f, fold, false)
         if (usesModuleKey) {

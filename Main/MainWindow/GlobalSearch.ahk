@@ -39,9 +39,9 @@
             .Foreground("{DynamicResource TextMain}").TextTrimming("CharacterEllipsis").MaxWidth("72")
             .Visibility(disp == "" ? "Collapsed" : "Visible")
         side.Add("Button").Name("GlobalSearchClear").Style("{StaticResource RmtIconBtn}")
-            .Width(24).Height(24).MinHeight(24).Padding("0").BorderThickness(0).Background("Transparent")
+            .Width(28).Height(28).MinHeight(28).Padding("0").BorderThickness(0).Background("Transparent")
             .Visibility("Collapsed").Content(Chr(0xE711)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets")
-            .FontSize(12).ToolTip(GetLang("清空"))
+            .FontSize(12).ToolTip(GetLang("清空")).SetProp("AutomationProperties.Name", GetLang("清空"))
         ; 结果放在主窗口里。弹出层是另一扇窗口，按下时的命中到不了列表，点了也不会跳。
         ; 46 = 侧栏顶边距 6 + 搜索框上边距 4 + 框高 32 + 间隔 4。
         top := titleHeight + 46

@@ -576,19 +576,20 @@ class CmdEditorForm {
         return caption.ToString()
     }
 
-    static TextBox(parent, name, height := 26) {
+    static TextBox(parent, name, height := 28) {
         box := parent.Add("TextBox").Name(name).Height(height).MinHeight(height)
-            .Padding("4,0").VerticalContentAlignment("Center")
+            .VerticalContentAlignment("Center")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness(1)
-        if (height > 26)
-            box.AcceptsReturn("True").TextWrapping("Wrap").Padding("4,3")
+            .Style("{StaticResource RmtSingleLineTextBox}")
+        if (height > 28)
+            box.Style("{StaticResource RmtMultiLineTextBox}").AcceptsReturn("True").TextWrapping("Wrap")
                 .VerticalContentAlignment("Top").ScrollViewer_VerticalScrollBarVisibility("Auto")
         return box
     }
 
     static Combo(parent, name, editable := false) {
-        return parent.Add("ComboBox").Name(name).Height(26).MinHeight(26)
+        return parent.Add("ComboBox").Name(name).Height(28).MinHeight(28)
             .VerticalAlignment("Center").VerticalContentAlignment("Center")
             .IsEditable(editable ? "True" : "False").IsTextSearchEnabled(editable ? "False" : "True")
     }

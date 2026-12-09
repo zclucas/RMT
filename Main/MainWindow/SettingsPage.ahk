@@ -7,7 +7,7 @@
         ns := 'xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"'
         body := this._XmlEsc(text)
         head := title == "" ? "" : '<TextBlock Text="' this._XmlEsc(title) '" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource TextMain}" Margin="0,0,0,5"/>'
-        return '<ToolTip ' ns ' Placement="Mouse" HorizontalOffset="12" VerticalOffset="-8" Padding="11,9" Background="{DynamicResource ControlBg}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="1">'
+        return '<ToolTip ' ns ' Placement="Mouse" HorizontalOffset="12" VerticalOffset="-8" Padding="11,9" Background="{DynamicResource DropdownBg}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="1">'
             . '<StackPanel MaxWidth="380">' head
             . '<TextBlock Text="' body '" TextWrapping="Wrap" FontSize="12" LineHeight="19" Foreground="{DynamicResource TextMain}"/></StackPanel>'
             . '</ToolTip>'
@@ -818,8 +818,8 @@
         this._setSearchPage := "extensions"
         ; 自定义目标紧跟下拉框；空值占位由 WPF 绑定控制，输入时不修改实际文本。
         targetCustom := '<Grid Name="TranslateTargetCustomHost" Width="200" Margin="8,0,0,0" Visibility="' (MainSoftData.TranslateTarget == "自定义" ? "Visible" : "Collapsed") '">'
-            . '<TextBox Name="TranslateTargetCustomCon" Style="{StaticResource RmtSingleLineTextBox}" Text="' this._XmlEsc(MainSoftData.TranslateTargetCustom) '" Width="200" Height="32" MinHeight="32" VerticalContentAlignment="Center" FontSize="12" Background="White" Foreground="Black" CaretBrush="Black" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>'
-            . '<TextBlock Text="' this._XmlEsc(GetLang("请输入目标语言")) '" Margin="6,0,6,0" VerticalAlignment="Center" FontSize="12" Foreground="#777777" IsHitTestVisible="False"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=TranslateTargetCustomCon}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock></Grid>'
+            . '<TextBox Name="TranslateTargetCustomCon" Style="{StaticResource RmtSingleLineTextBox}" Text="' this._XmlEsc(MainSoftData.TranslateTargetCustom) '" Width="200" Height="32" MinHeight="32" VerticalContentAlignment="Center" FontSize="12" Background="{DynamicResource InputBg}" Foreground="{DynamicResource InputText}" CaretBrush="{DynamicResource InputText}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>'
+            . '<TextBlock Text="' this._XmlEsc(GetLang("请输入目标语言")) '" Margin="6,0,6,0" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource TextSub}" IsHitTestVisible="False"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=TranslateTargetCustomCon}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock></Grid>'
         translateCard := card(GetLang("翻译模块"), "&#xE8F2;",
             cmb(GetLang("模型"), "TranslateEngineCon", GetLangArr(TranslateCommand.Engines), CurrentCommandChoiceIndex(MainSoftData.TranslateEngine, TranslateCommand.Engines), true)
             . cmb(GetLang("设备"), "TranslateDeviceCon", GetLangArr(TranslateCommand.Devices), CurrentCommandChoiceIndex(MainSoftData.TranslateDevice, TranslateCommand.Devices), true)
@@ -845,14 +845,14 @@
         ; 左侧导航底部「还原本页」：把当前设置页的字段恢复默认值。
         ; 搜索时隐藏（那时所有页混在一起，没有「当前页」的概念）。
         resetNavBtn := '<Button Name="BtnSetPageReset" Content="' this._XmlEsc(GetLang("还原本页")) '" Margin="10,10,10,12" Height="32" MinHeight="32" HorizontalAlignment="Stretch" Cursor="Hand" Visibility="Visible" Background="{DynamicResource ControlBg}" Foreground="{DynamicResource TextMain}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="1">'
-            . '<Button.ToolTip><ToolTip Placement="Mouse" HorizontalOffset="12" VerticalOffset="-8" Padding="11,9" Background="{DynamicResource ControlBg}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="1">'
+            . '<Button.ToolTip><ToolTip Placement="Mouse" HorizontalOffset="12" VerticalOffset="-8" Padding="11,9" Background="{DynamicResource DropdownBg}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="1">'
             . '<TextBlock MaxWidth="320" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextMain}" Text="' this._XmlEsc(GetLang("把当前设置页的所有项恢复为默认值，不影响其它页。")) '"/>'
             . '</ToolTip></Button.ToolTip></Button>'
         Add('<Grid ' ns '><Grid.Resources>' navStyle . switchStyle . segStyle . radioStyle . fieldStyles '</Grid.Resources>'
             ; 导航列宽改为 Auto + 下限：写死 153 时其它语言的长文案只能靠 Viewbox 缩字号，
             ; 缩到小得看不清。Auto 让列按最长项撑开，MinWidth 保证短语言时不塌陷。
             . '<Grid.ColumnDefinitions><ColumnDefinition Width="Auto" MinWidth="120" MaxWidth="220"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
-            . '<Border BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="0,0,1,0" SnapsToDevicePixels="True"><Grid><Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>'
+            . '<Border Background="{DynamicResource SidebarColor}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="0,0,1,0" SnapsToDevicePixels="True"><Grid><Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>'
             . '<ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>' navAll . '</StackPanel></ScrollViewer>'
             . '<StackPanel Grid.Row="1">' resetNavBtn '</StackPanel></Grid></Border>'
             . '<Grid Grid.Column="1"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>'

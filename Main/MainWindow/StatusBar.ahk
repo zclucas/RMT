@@ -53,7 +53,7 @@
                 .CornerRadius("4").Margin("0,0,4,0").Visibility("Collapsed").IsHitTestVisible("False")
             if (spec[1] == "StatusNotifications")
                 box.Add("Border").Name("StatusNotificationsDot").Width(7).Height(7).CornerRadius("4")
-                    .Background("#EF4444").HorizontalAlignment("Right").VerticalAlignment("Top").Margin("0,3,7,0")
+                    .Background("{DynamicResource ErrorColor}").HorizontalAlignment("Right").VerticalAlignment("Top").Margin("0,3,7,0")
                     .Visibility("Collapsed").IsHitTestVisible("False")
         }
 
@@ -64,7 +64,7 @@
             .IsHitTestVisible("False").Panel_ZIndex(50)
         detailBox := detailLayer.Add("Border").Name("StatusDetail").Visibility("Collapsed")
             .HorizontalAlignment("Left").VerticalAlignment("Bottom").MaxWidth(460)
-            .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource OutlineStroke}")
+            .Background("{DynamicResource SurfaceElevated}").BorderBrush("{DynamicResource OutlineStroke}")
             .BorderThickness("1").CornerRadius("4").Padding("10,7").IsHitTestVisible("False")
         detailBox.Add("TextBlock").Name("StatusDetailText").Text("").Foreground("{DynamicResource TextMain}")
             .TextWrapping("Wrap")
@@ -82,21 +82,21 @@
         this._statusExtensionFilter := "all"
         layer := main.Add("Grid").Grid_Row(0).Grid_RowSpan(3).Grid_Column(0).Grid_ColumnSpan(2).Panel_ZIndex(40)
         layer.Add("Border").Name("StatusPopMask").Visibility("Collapsed")
-            .Background("#01000000").Margin("0,0,0,36")
+            .Background("{DynamicResource ModalScrim}").Margin("0,0,0,36")
         pop := layer.Add("Border").Name("StatusPop").Visibility("Collapsed")
             .HorizontalAlignment("Right").VerticalAlignment("Bottom")
             .Width(540).Height(520).MaxHeight(520).Margin("0,0,10,44").Panel_ZIndex(2)
-            .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource OutlineStroke}")
+            .Background("{DynamicResource SurfaceElevated}").BorderBrush("{DynamicResource OutlineStroke}")
             .BorderThickness("1").CornerRadius("4")
         pop.InjectResources(RmtDownloadSource.ButtonStyle("StatusDownloadSourceButton"))
-        pop.InjectResources('<Style x:Key="StatusDeleteButton" TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>'
-            . '<Setter Property="Foreground" Value="White"/><Setter Property="Background" Value="#DC2626"/>'
+        pop.InjectResources('<Style x:Key="StatusDeleteButton" TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ErrorColor}"/>'
+            . '<Setter Property="Foreground" Value="{DynamicResource ActionText}"/><Setter Property="Background" Value="{DynamicResource ErrorColor}"/>'
             . '<Setter Property="Cursor" Value="Hand"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
             . '<Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">'
             . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>'
             . '<ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True">'
-            . '<Setter TargetName="Bd" Property="Background" Value="#B91C1C"/></Trigger>'
-            . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="#991B1B"/></Trigger>'
+            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource ErrorBtnHover}"/></Trigger>'
+            . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource ErrorBtnPress}"/></Trigger>'
             . '<Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5"/></Trigger>'
             . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
         pop.InjectResources('<Style x:Key="StatusIconButton" TargetType="Button"><Setter Property="BorderThickness" Value="1"/>'
