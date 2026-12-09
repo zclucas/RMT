@@ -424,13 +424,8 @@ Compat13_Command(renames, match) {
 }
 
 Compat13_JoyShort(key) {
-    ; 旧录制使用 Joy1..14，旧通用按钮名使用 AxisLT / DpadUp。
-    names := ["A", "B", "X", "Y", "LB", "RB", "LT", "RT", "LS", "RS", "Back", "Start", "Home", "Pad"]
-    if (RegExMatch(key, "^Joy(\d+)$", &m) && Integer(m[1]) >= 1 && Integer(m[1]) <= names.Length)
-        return names[Integer(m[1])]
-    aliases := Map("AxisLT", "JoyLT", "AxisRT", "JoyRT", "DpadUp", "JoyDpadUp",
-        "DpadDown", "JoyDpadDown", "DpadLeft", "JoyDpadLeft", "DpadRight", "JoyDpadRight")
-    return JoyInternalToShort(aliases.Has(key) ? aliases[key] : key)
+    ; 与编辑器、录制及回放共用旧业务键名转换。
+    return JoyInternalToShort(key)
 }
 
 ; 只在旧 MainSettings.ini 转换时应用。没有对应项的键不带入，缺省值由 1.3 加载器提供。

@@ -14,7 +14,8 @@ JoyShortToInternal(short) {
             "无方向", "JoyDpadNone", "无", "JoyDpadNone",
             "LX", "JoyAxisLX", "LY", "JoyAxisLY", "RX", "JoyAxisRX", "RY", "JoyAxisRY")
     }
-    return m.Get(short, "")
+    ; 旧版录制与旧指令转换可能带入 JoyN / AxisLT / DpadUp 等业务键名。
+    return m.Get(JoyInternalToShort(short), "")
 }
 
 JoyInternalToShort(internal) {
@@ -22,6 +23,8 @@ JoyInternalToShort(internal) {
         return ""
     if (RegExMatch(internal, "^(JoyAxisL[XY]|JoyAxisR[XY]|JoyAxisLT|JoyAxisRT):(-?[0-9]+)$", &am))
         return SubStr(am[1], 8) ":" am[2]
+    if (RegExMatch(internal, "^Joy(\d+)$", &legacy) && Integer(legacy[1]) >= 1 && Integer(legacy[1]) <= 14)
+        internal := "Joy" Integer(legacy[1])
     static m := ""
     if (!IsObject(m)) {
         m := Map(
@@ -32,7 +35,14 @@ JoyInternalToShort(internal) {
             "JoyDpadUp", "上", "JoyDpadDown", "下", "JoyDpadLeft", "左", "JoyDpadRight", "右",
             "JoyDpadNone", "无方向",
             "JoyAxisLX", "LX", "JoyAxisLY", "LY", "JoyAxisRX", "RX", "JoyAxisRY", "RY",
-            "JoyAxisLT", "LT", "JoyAxisRT", "RT")
+            "JoyAxisLT", "LT", "JoyAxisRT", "RT",
+            ; 旧版通用编号的顺序（非 DirectInput 物理按钮编号）。
+            "Joy1", "A", "Joy2", "B", "Joy3", "X", "Joy4", "Y",
+            "Joy5", "LB", "Joy6", "RB", "Joy7", "LT", "Joy8", "RT",
+            "Joy9", "LS", "Joy10", "RS", "Joy11", "Back", "Joy12", "Start",
+            "Joy13", "Home", "Joy14", "Pad",
+            "AxisLT", "LT", "AxisRT", "RT", "DpadUp", "上", "DpadDown", "下",
+            "DpadLeft", "左", "DpadRight", "右")
     }
     return m.Get(internal, internal)
 }
@@ -72,7 +82,7 @@ JoyCmdToPressKeyParts(cmd) {
 }
 
 ; 非官方 XInputGetStateEx（ordinal 100）带 Guide/Home 位 0x0400；读不到则退回 XInputGetState
-JoyXInputEx(index := 0) {
+JoyXInputEx(index := 0, rawAxes := false) {
     static proc := 0
     if (proc == 0) {
         ; XInput 版本取决于系统/手柄驱动；xinput9_1_0 是很多 Xbox 手柄
@@ -108,9 +118,27 @@ JoyXInputEx(index := 0) {
         wButtons: NumGet(buf, 4, "UShort"),
         lt: NumGet(buf, 6, "UChar"),
         rt: NumGet(buf, 7, "UChar"),
-        lx: clamp(lx),
-        ly: clamp(ly),
-        rx: clamp(rx),
-        ry: clamp(ry)
+        lx: rawAxes ? NumGet(buf, 8, "Short") : clamp(lx),
+        ly: rawAxes ? NumGet(buf, 10, "Short") : clamp(ly),
+        rx: rawAxes ? NumGet(buf, 12, "Short") : clamp(rx),
+        ry: rawAxes ? NumGet(buf, 14, "Short") : clamp(ry)
     }
+}
+
+; XInput 1.4 扩展能力提供 VID/PID；旧系统或查询失败时返回 0。
+; 录制用它沿用 GameInput 的虚拟 Xbox360 过滤规则。
+JoyXInputVidPid(index) {
+    static proc := 0
+    if (proc == 0) {
+        hMod := DllCall("LoadLibrary", "Str", "xinput1_4.dll", "Ptr")
+        proc := hMod ? DllCall("GetProcAddress", "Ptr", hMod, "Ptr", 108, "Ptr") : 0
+        if (!proc)
+            proc := -1
+    }
+    if (proc == -1)
+        return 0
+    caps := Buffer(32, 0)
+    if (DllCall(proc, "UInt", 1, "UInt", index, "UInt", 0, "Ptr", caps.Ptr, "UInt") != 0)
+        return 0
+    return {vid: NumGet(caps, 20, "UShort"), pid: NumGet(caps, 22, "UShort")}
 }

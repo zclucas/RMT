@@ -1,11 +1,9 @@
 #Requires AutoHotkey v2.0
-RecordControllerNum := 10
 RecordJoyFloat := 10
 RecordAxisMaxValue := 100
-RecordJoyIndexArr := []
 
 ; ============================================================
-; GameInput 手柄读取层（替代旧 XInput / DirectInput）
+; 手柄读取层（XInput 优先，GameInput 补充）
 ; ------------------------------------------------------------
 ; 在 RMT 主进程内用 CLR 加载 Plugins/GameInput/GameInputWrapper.cs，
 ; 经 PollXboxString() 轮询 GameInput 状态并换算成 XInput 兼容布局
@@ -103,7 +101,7 @@ RecordJoyAxises := Map("JoyXMin", 0, "JoyXMax", 100, "JoyYMin", 0, "JoyYMax", 10
 RecordJoyPOVMap := Map("JoyPOV_0", 0, "JoyPOV_9000", 9000, "JoyPOV_18000", 18000, "JoyPOV_27000", 27000)
 
 XboxJoyAndPOVMap := Map("Joy1", 12, "Joy2", 13, "Joy3", 14, "Joy4", 15, "Joy5", 8, "Joy6", 9, "Joy7", 5,
-    "Joy8", 4, "Joy9", 6, "Joy10", 7,
+    "Joy8", 4, "Joy9", 6, "Joy10", 7, "Joy13", 10, "Joy14", 11,
     "JoyPOV_0", 0, "JoyPOV_9000", 3, "JoyPOV_18000", 1, "JoyPOV_27000", 2)
 
 XboxJosAxisMap := Map("JoyXMin", -32768, "JoyXMax", 32767, "JoyYMin", -32768, "JoyYMax", 32767, "JoyZMin",
@@ -171,7 +169,7 @@ RecordJoyReleasedAt := Map()
 RecordJoyLastTick := 0
 
 RecordJoyTimer() {
-    global RecordXInputStates, MainSoftData, MySoftData, RecordJoyIndexArr, RecordJoyAxises, XboxJoyAndPOVMap
+    global RecordXInputStates, MainSoftData, MySoftData, XboxJoyAndPOVMap
     global RecordJoyButtons, RecordJoyReleasedAt, RecordJoyLastTick, RI_eventQueue
 
     if (!RI_isActive || !UIControls.ToolCheckRecord.Value)
@@ -186,46 +184,14 @@ RecordJoyTimer() {
     }
     RecordJoyLastTick := now
 
-    RecordRefreshJoyIndexArr()
     RecordXInputStates := RecordCollectXInputStates()
 
-    ; 收集所有通用键名（JoyN、Axis*、Dpad*）
-    allFriendlyKeys := Map()
-    for _, physMap in [MySoftData.PhysToXboxJoyMap, MySoftData.PhysToPS5JoyMap] {
-        for rawKey, btnKey in physMap {
-            if (allFriendlyKeys.Has(btnKey))
-                continue
-            allFriendlyKeys[btnKey] := true
-        }
-    }
-
-    ; 对每个友好名，检查控制器（GameInput 统一 Xbox 布局）
-    for friendlyKey in allFriendlyKeys {
-        isPressed := false
-        for idx in RecordJoyIndexArr {
-            ; 在 Xbox 映射表中查通用键名对应的原始键
-            for rawKey, btnKey in MySoftData.PhysToXboxJoyMap {
-                if (btnKey != friendlyKey)
-                    continue
-
-                if (RecordJoyAxises.Has(rawKey)) {
-                    ; 摇杆方向/扳机不再按二进制方向键录制（真轴走下方 RecordRealAxisSpec 采样）。
-                    ; 仅需跳过：轴方向不会进入 RecordHoldKeyMap，也无需 OnRecordAddMacroStr。
-                    continue
-                }
-                else {
-                    ; 按钮 & DPad 一律按 wButtons 位判定（GameInput 换算已含 DPad 位）。
-                    ; rawKey 需在 XboxJoyAndPOVMap 中（按钮用 XInput 位，JoyPOV_* 用 DPad 位）。
-                    if (XboxJoyAndPOVMap.Has(rawKey))
-                        isPressed := XboxBtnOnXInput(rawKey, RecordXInputStates)
-                }
-
-                if (isPressed)
-                    break
-            }
-            if (isPressed)
-                break
-        }
+    ; 统一按当前内部键名录制，避免旧 Joy1/DpadUp 名称无法转换成手柄短名。
+    ; 按键直接扫描已采集状态，不依赖 GameInput 的设备计数。
+    for friendlyKey, rawKey in MySoftData.JoyXboxToAhkMap {
+        if (!XboxJoyAndPOVMap.Has(rawKey))
+            continue
+        isPressed := XboxBtnOnXInput(rawKey, RecordXInputStates)
 
         if (isPressed != RecordJoyButtons.Get(friendlyKey, false)) {
             if (isPressed && now - RecordJoyReleasedAt.Get(friendlyKey, -100) < 100)
@@ -294,15 +260,13 @@ RecordJoyAxisRecentre() {
 }
 
 RecordJoy() {
-    global RecordJoyIndexArr, RecordJoyButtons, RecordJoyReleasedAt, RecordJoyLastTick
-    ; 首次启动前确保 GameInput wrapper 就绪（无手柄/加载失败会在此暴露，不静默空录）
+    global RecordJoyButtons, RecordJoyReleasedAt, RecordJoyLastTick
+    ; GameInput 不可用时仍启动轮询，Xbox 可直接通过系统 XInput 读取。
     try {
         GI_EnsureWrapper()
     } catch as e {
-        JoyDebugLog("RecordJoy: GameInput 不可用，跳过手柄录制: " e.Message)
-        return
+        JoyDebugLog("RecordJoy: GameInput 不可用，继续使用 XInput: " e.Message)
     }
-    RecordRefreshJoyIndexArr()
     ; 真轴采样基线复位：录制开始时摇杆/扳机的既有偏转只作基线，不落成指令
     global RecordAxisLastVal, RecordAxisBase
     RecordAxisLastVal := Map()
@@ -313,16 +277,16 @@ RecordJoy() {
     SetTimer(RecordJoyTimer, -50)
 }
 
-RecordRefreshJoyIndexArr() {
-    global RecordJoyIndexArr
-    ; 不再用 GetKeyState("JoyName") 枚举 DI 手柄；有 GameInput 设备即视为 1 台
-    RecordJoyIndexArr := []
-    if (GI_HasDevice())
-        RecordJoyIndexArr.Push(1)
-}
-
 RecordCollectXInputStates() {
-    ; 用 GameInput wrapper 采样（替代旧 XInputGetState 轮询）
+    ; 全部 0~3 槽都要扫描，物理手柄未必在槽 0；不把同一手柄的两种来源重复采样。
+    states := []
+    loop 4 {
+        state := RecordXInputState(A_Index - 1)
+        if (IsObject(state))
+            states.Push(state)
+    }
+    if (states.Length > 0)
+        return states
     return GI_CollectStates()
 }
 
@@ -386,13 +350,19 @@ GetXboxAxisValueFromState(joyAxisSymbol, State) {
 }
 
 RecordXInputState(UserIndex) {
-    ; 替代旧 XInputGetState：从 GameInput 采样取对应槽位的状态对象（布局 XInput 兼容）
-    states := GI_CollectStates()
-    if (UserIndex < states.Length)
-        return states[UserIndex + 1]
-    if (states.Length > 0)
-        return states[1]
-    return 0
+    xi := JoyXInputEx(UserIndex, true)
+    if (!IsObject(xi))
+        return 0
+    ; 与 GameInput 读取层保持相同的虚拟 Xbox360 过滤，防止录入 ViGEm 输出。
+    id := JoyXInputVidPid(UserIndex)
+    if (IsObject(id) && id.vid == 0x045E && id.pid == 0x028E)
+        return 0
+    return {
+        wButtons: xi.wButtons,
+        bLeftTrigger: xi.lt, bRightTrigger: xi.rt,
+        sThumbLX: xi.lx, sThumbLY: xi.ly,
+        sThumbRX: xi.rx, sThumbRY: xi.ry
+    }
 }
 
 XInputState(UserIndex) {

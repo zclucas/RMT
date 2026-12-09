@@ -42,10 +42,14 @@ class JoyGui {
         this._dragOffY := 0
         this._dragStartX := 0
         this._dragStartY := 0
-        this._stickTick := ObjBindMethod(this, "OnStickDragTick")
+        this._stickTick := ObjBindMethod(this, "_RunStickDragTick")
         this._joyListenPrev := Map()
+        this._joyUserOff := Map()
+        this._joyStickOff := Map()
         this._selBorder := "{DynamicResource ActionStroke}"
         this._syncing := false
+        this._joyClickSeq := 0
+        this._joySession := 0
     }
 
     Hwnd() {
@@ -56,6 +60,28 @@ class JoyGui {
         return !(this.HasProp("_closed") && this._closed) && IsObject(this.ui)
     }
 
+    ; 输入回调内的同步查询会让出消息处理；阻止其他输入定时器插入刷新中间。
+    ; WM_COPYDATA 属于紧急消息，Critical 期间仍能正常接收查询回包。
+    _BindInput(method, params*) {
+        return ObjBindMethod(this, "_RunInput", this.ui, method, ObjBindMethod(this, method, params*))
+    }
+
+    _RunInput(ui, method, callback, args*) {
+        if (!this._UiAlive() || this.ui != ui || this._loading)
+            return
+        wasCritical := A_IsCritical
+        Critical("On")
+        try return callback.Call(args*)
+        catch as e {
+            this._JoyLog("input FAIL method=" method " " e.Message " @ " e.What " L" e.Line "`n" e.Stack, RMT_LV_ERROR)
+            throw e
+        } finally Critical(wasCritical)
+    }
+
+    _RunStickDragTick(*) {
+        this._RunInput(this.ui, "OnStickDragTick", ObjBindMethod(this, "OnStickDragTick"))
+    }
+
     _EscapeXml(s) => EscapeXamlXml(s)
 
     ShowGui(cmd) {
@@ -64,6 +90,9 @@ class JoyGui {
             this._CloseWindow()
         this._loading := true
         this._closing := false
+        this._joySession += 1
+        this._joyClickSeq := 0
+        this._JoyLog("open begin ahk=" A_AhkVersion " ptrSize=" A_PtrSize)
         this._BuildAndShow()
         if (this.OwnerHwnd != "" && MainSoftData.IsModalSubGui) {
             try SafeGuiFromHwnd(this.OwnerHwnd).Opt("+Disabled")
@@ -74,6 +103,7 @@ class JoyGui {
             return
         }
         this.ToggleFunc(true)
+        this._JoyLog("open done hwnd=" this.Hwnd())
     }
 
     _BuildAndShow() {
@@ -162,20 +192,20 @@ class JoyGui {
         this.ui.OnEvent("Window", "LoadedHwnd", XamlWin.BindCurrent(this, "OnWindowLoad"))
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCancelClick"))
         BindCmdEditorChrome(this.ui, "#指令手册/手柄", ObjBindMethod(this, "TriggerMacro"), "!l")
-        this.ui.OnEvent("JoyPadCanvas", "PreviewMouseLeftButtonDown", ObjBindMethod(this, "OnPadMouseDown"))
-        this.ui.OnEvent("JoyPadCanvas", "PreviewMouseMove", ObjBindMethod(this, "OnPadMouseMove"))
-        this.ui.OnEvent("JoyPadCanvas", "PreviewMouseLeftButtonUp", ObjBindMethod(this, "OnPadMouseUp"))
-        this.ui.OnEvent("KeyTypeCon", "SelectionChanged", ObjBindMethod(this, "OnChangeEditValue"))
-        this.ui.OnEvent("HoldTimeCon", "TextChanged", ObjBindMethod(this, "OnChangeEditValue"))
-        this.ui.OnEvent("KeyCountCon", "TextChanged", ObjBindMethod(this, "OnChangeEditValue"))
-        this.ui.OnEvent("PerIntervalCon", "TextChanged", ObjBindMethod(this, "OnChangeEditValue"))
-        this.ui.OnEvent("AxisSlider1", "ValueChanged", ObjBindMethod(this, "OnAxisSlider", 1))
-        this.ui.OnEvent("AxisSlider2", "ValueChanged", ObjBindMethod(this, "OnAxisSlider", 2))
-        this.ui.OnEvent("AxisVal1", "TextChanged", ObjBindMethod(this, "OnAxisText", 1))
-        this.ui.OnEvent("AxisVal2", "TextChanged", ObjBindMethod(this, "OnAxisText", 2))
-        this.ui.OnEvent("AxisVal1", "LostFocus", ObjBindMethod(this, "OnAxisTextCommit", 1))
-        this.ui.OnEvent("AxisVal2", "LostFocus", ObjBindMethod(this, "OnAxisTextCommit", 2))
-        this.ui.OnEvent("BtnClear", "Click", (*) => this.ClearAll())
+        this.ui.OnEvent("JoyPadCanvas", "PreviewMouseLeftButtonDown", this._BindInput("OnPadMouseDown"))
+        this.ui.OnEvent("JoyPadCanvas", "PreviewMouseMove", this._BindInput("OnPadMouseMove"))
+        this.ui.OnEvent("JoyPadCanvas", "PreviewMouseLeftButtonUp", this._BindInput("OnPadMouseUp"))
+        this.ui.OnEvent("KeyTypeCon", "SelectionChanged", this._BindInput("OnChangeEditValue"))
+        this.ui.OnEvent("HoldTimeCon", "TextChanged", this._BindInput("OnChangeEditValue"))
+        this.ui.OnEvent("KeyCountCon", "TextChanged", this._BindInput("OnChangeEditValue"))
+        this.ui.OnEvent("PerIntervalCon", "TextChanged", this._BindInput("OnChangeEditValue"))
+        this.ui.OnEvent("AxisSlider1", "ValueChanged", this._BindInput("OnAxisSlider", 1))
+        this.ui.OnEvent("AxisSlider2", "ValueChanged", this._BindInput("OnAxisSlider", 2))
+        this.ui.OnEvent("AxisVal1", "TextChanged", this._BindInput("OnAxisText", 1))
+        this.ui.OnEvent("AxisVal2", "TextChanged", this._BindInput("OnAxisText", 2))
+        this.ui.OnEvent("AxisVal1", "LostFocus", this._BindInput("OnAxisTextCommit", 1))
+        this.ui.OnEvent("AxisVal2", "LostFocus", this._BindInput("OnAxisTextCommit", 2))
+        this.ui.OnEvent("BtnClear", "Click", this._BindInput("ClearAll"))
         this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "OnSureBtnClick"))
     }
 
@@ -568,7 +598,7 @@ class JoyGui {
             if (this._IsAnalogId(id))
                 continue
             clickId := id
-            this.ui.OnEvent(name, "Click", ObjBindMethod(this, "OnPadClick").Bind(clickId))
+            this.ui.OnEvent(name, "Click", this._BindInput("OnPadButtonClick", clickId))
         }
     }
 
@@ -638,6 +668,7 @@ class JoyGui {
     OnPadMouseDown(state, *) {
         xy := this._EventXY(state)
         padId := this._HitPadButton(xy.x, xy.y)
+        this._JoyLog("mouse down x=" xy.x " y=" xy.y " hit=" padId)
         if (padId != "") {
             this._pendingPadClick := ""
             this._ignoreClick := false
@@ -865,8 +896,15 @@ class JoyGui {
         return Map("上", true, "下", true, "左", true, "右", true, "无方向", true)
     }
 
+    OnPadButtonClick(id, *) {
+        this._JoyLog("button Click id=" id " ignore=" this._ignoreClick)
+        this.OnPadClick(id)
+    }
+
     OnPadClick(id, *) {
-        this._JoyLog("OnPadClick " id " ignore=" this._ignoreClick " live=" (this.HasProp("_joyLiveClick") && this._joyLiveClick))
+        this._joyClickSeq += 1
+        started := A_TickCount
+        this._JoyLog("OnPadClick " id " selected=" this.CheckedArr.Length " axes=" this.AxisMap.Count " ignore=" this._ignoreClick " live=" (this.HasProp("_joyLiveClick") && this._joyLiveClick))
         if (!this._UiAlive())
             return
         if (this._ignoreClick && !(this.HasProp("_joyLiveClick") && this._joyLiveClick))
@@ -933,18 +971,16 @@ class JoyGui {
             }
             this.CheckedArr.Push(id)
         }
-        this._JoyLog("OnPadClick digital " id " found=" found)
+        this._JoyLog("OnPadClick digital " id " found=" found " selected=" this.CheckedArr.Length " highlight begin")
         this._RefreshPadHighlight()
         this.Refresh()
-        this._JoyLog("OnPadClick digital done " id)
+        this._JoyLog("OnPadClick digital done " id " elapsed=" (A_TickCount - started) "ms command=" this.CommandStr)
     }
 
     _RefreshPadHighlight() {
         if (!this._UiAlive())
             return
-        logUi := this.HasProp("_joyLogUi") && this._joyLogUi
-        if (logUi)
-            this._JoyLog("_RefreshPadHighlight begin")
+        this._JoyLog("_RefreshPadHighlight begin")
         selected := Map()
         for v in this.CheckedArr
             selected[v] := true
@@ -966,6 +1002,7 @@ class JoyGui {
                 on := on || selected.Has("LT")
             else if (id == "AxisRT")
                 on := on || selected.Has("RT")
+            this._JoyLog("highlight begin name=" name " on=" on, RMT_LV_DEBUG)
             try {
                 if (id == "AxisLS" || id == "AxisRS") {
                     knobName := "Pad_" id "KnobFill"
@@ -990,12 +1027,12 @@ class JoyGui {
                         this.ui.Update("Pad_AGlyph2", "Stroke", on ? "{DynamicResource ActionText}" : "{DynamicResource TextMain}")
                     }
                 }
+                this._JoyLog("highlight end name=" name, RMT_LV_DEBUG)
             } catch as e {
-                this._JoyLog("HL FAIL " name " id=" id " " e.Message " L" e.Line)
+                this._JoyLog("HL FAIL " name " id=" id " " e.Message " L" e.Line, RMT_LV_ERROR)
             }
         }
-        if (logUi)
-            this._JoyLog("_RefreshPadHighlight end")
+        this._JoyLog("_RefreshPadHighlight end")
     }
 
     _SyncAxisControls() {
@@ -1318,6 +1355,7 @@ class JoyGui {
             return
         this._JoyLog("Refresh begin")
         this.UpdateCommandStr()
+        this._JoyLog("Refresh command built=" this.CommandStr)
         isClick := this._KeyTypeIndex() == "点击"
         isCount := isClick
         isInter := isCount && this.ui.Query("KeyCountCon") != 1
@@ -1348,12 +1386,13 @@ class JoyGui {
                 : Format("{}{}", GetLang("当前指令："), disp)
             xaml := this._CommandStrXaml(full)
             this._JoyLog("_ShowCommandStr len=" StrLen(xaml) " text=" full)
+            this._JoyLog("_ShowCommandStr ClearItems begin")
             this.ui.Update("CommandStrCon", "ClearItems", "")
             this._JoyLog("_ShowCommandStr AddXamlItem")
             this.ui.Update("CommandStrCon", "AddXamlItem", xaml)
             this._JoyLog("_ShowCommandStr done")
         } catch as e {
-            this._JoyLog("_ShowCommandStr FAIL " e.Message " L" e.Line)
+            this._JoyLog("_ShowCommandStr FAIL " e.Message " L" e.Line, RMT_LV_ERROR)
         }
     }
 
@@ -1439,8 +1478,10 @@ class JoyGui {
     _OnLiveAnalogPicked() {
     }
 
-    _JoyLog(msg) {
-        try JoyPickerLog(msg)
+    ; 诊断走日志中心并立即落盘，非法内存访问不会触发 AHK 的 catch/OnExit。
+    ; 软件日志选择「信息」可记录完整点击链，「调试」另含逐控件刷新。
+    _JoyLog(msg, level := RMT_LV_INFO) {
+        try RMTLogDiag("手柄编辑", "session=" this._joySession " click=" this._joyClickSeq " tick=" A_TickCount " " msg, level)
     }
 
     _OnLiveButton(short) {
@@ -1454,8 +1495,8 @@ class JoyGui {
         this._joyLiveClick := true
         try this.OnPadClick(short)
         catch as e
-            this._JoyLog("_OnLiveButton OnPadClick FAIL " short " " e.Message " L" e.Line)
-        this._joyLiveClick := false
+            this._JoyLog("_OnLiveButton OnPadClick FAIL " short " " e.Message " L" e.Line, RMT_LV_ERROR)
+        finally this._joyLiveClick := false
         this._JoyLog("_OnLiveButton done " short)
     }
 
@@ -1552,12 +1593,17 @@ class JoyGui {
         try XamlWin.OnLoadTheme(this.ui)
         ; 打开编辑器后保留手柄自动选择。JoyPickerHook 自己负责边沿检测，
         ; 因此按住按键不会重复写入编辑状态。
+        this._JoyLog("load attach begin")
         try JoyPickerHook.Attach(this)
+        catch as e
+            this._JoyLog("load attach FAIL " e.Message " L" e.Line, RMT_LV_ERROR)
+        this._JoyLog("load attach done")
         this._loading := false
         try this._ShowCommandStr()
     }
 
     _StopJoyHook() {
+        this._JoyLog("close stop hook")
         this._closed := true
         this._loading := false
         try JoyPickerHook.Detach(this)
