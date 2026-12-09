@@ -276,36 +276,142 @@ OnTriggerJoyTypeSettingChange(ctrl, info) {
     MainSoftData.TriggerJoyType := ctrl.Text
 }
 
-SaveCurWinPos() {
-    MyGui := MainSoftData.MyGui
-    MyGui.GetPos(&x, &y, &w, &h)
-    ; 保存「缩放系数」而非绝对尺寸：系数 = 窗口尺寸 / (1400×787 基准 × 当前屏幕缩放 fs)。
-    ; 加载时按目标屏幕的 fs×系数推导尺寸 → 4K 到 1080p 等跨分辨率切换时窗口比例不变，不会巨大化。
-    dpi := A_ScreenDPI / 96.0
-    dipSW := A_ScreenWidth / dpi
-    dipSH := A_ScreenHeight / dpi
-    fs := Min(dipSW / 1920, dipSH / 1080)
-    ; 实际宽度可能已被工作区裁剪；只保存引擎的未裁剪普通态基准（DIP）。
-    baseWidth := ""
-    try baseWidth := MyGui.ui.Query("Window>UiBaseWidth")
-    normalPos := WinGetMinMax("ahk_id " MyGui.Hwnd) == 0
-    if (!normalPos) {
-        ; 最大化/最小化坐标不是普通态位置，沿用上次有效位置。
-        pos := GetLastWinPos()
-        normalPos := pos.Length >= 2
-        if (normalPos)
-            x := pos[1], y := pos[2]
+; WINDOWPLACEMENT（44 字节）：按系统常见做法存普通态矩形 + showCmd/flags。
+RmtWinPlacementBuf() {
+    buf := Buffer(44, 0)
+    NumPut("UInt", 44, buf, 0)
+    return buf
+}
+
+RmtGetWinPlacement(hwnd) {
+    if (!hwnd || !DllCall("user32\IsWindow", "Ptr", hwnd, "Int"))
+        return ""
+    buf := RmtWinPlacementBuf()
+    if (!DllCall("user32\GetWindowPlacement", "Ptr", hwnd, "Ptr", buf, "Int"))
+        return ""
+    return {
+        flags: NumGet(buf, 4, "UInt"),
+        showCmd: NumGet(buf, 8, "UInt"),
+        minX: NumGet(buf, 12, "Int"), minY: NumGet(buf, 16, "Int"),
+        maxX: NumGet(buf, 20, "Int"), maxY: NumGet(buf, 24, "Int"),
+        left: NumGet(buf, 28, "Int"), top: NumGet(buf, 32, "Int"),
+        right: NumGet(buf, 36, "Int"), bottom: NumGet(buf, 40, "Int")
     }
-    if (normalPos && IsNumber(baseWidth) && baseWidth > 0) {
-        scale := Number(baseWidth) / (1400 * fs)
-        CfgWrite(Format("{}π{}πSπ{:.2f}", x, y, scale), SettingFile, SettingSection, "LastWinPos")
+}
+
+; 只写普通态矩形（始终 SW_SHOWNORMAL）。最大化必须走引擎 WindowState，
+; 才能进 WM_GETMINMAXINFO / PrepareMaximizedLayoutConstraints；裸 SetWindowPlacement(Maximize)
+; 在 WindowChrome 窗上容易出现底边白边、内容被拉长（旧问题，恢复最大化后更易复现）。
+RmtSetWinPlacement(hwnd, place) {
+    if (!IsObject(place) || !hwnd || !DllCall("user32\IsWindow", "Ptr", hwnd, "Int"))
+        return false
+    buf := RmtWinPlacementBuf()
+    NumPut("UInt", Integer(place.flags) & ~0x0003, buf, 4)  ; 清 SETMINPOSITION / RESTORETOMAXIMIZED
+    NumPut("UInt", 1, buf, 8)  ; SW_SHOWNORMAL
+    NumPut("Int", place.minX, buf, 12), NumPut("Int", place.minY, buf, 16)
+    NumPut("Int", place.maxX, buf, 20), NumPut("Int", place.maxY, buf, 24)
+    NumPut("Int", place.left, buf, 28), NumPut("Int", place.top, buf, 32)
+    NumPut("Int", place.right, buf, 36), NumPut("Int", place.bottom, buf, 40)
+    return !!DllCall("user32\SetWindowPlacement", "Ptr", hwnd, "Ptr", buf, "Int")
+}
+
+; 把最小化记录归一成下次应显示的状态（1 普通 / 3 最大化）。
+RmtNormalizeShowCmd(place) {
+    showCmd := Integer(place.showCmd)
+    if (showCmd = 2 || showCmd = 6)
+        return (Integer(place.flags) & 0x2) ? 3 : 1
+    if (showCmd = 3)
+        return 3
+    return 1
+}
+
+_RmtPlacementOnScreen(place) {
+    w := place.right - place.left, h := place.bottom - place.top
+    if (w < 400 || h < 300)
+        return false
+    VirtualWidth := SysGet(78), VirtualHeight := SysGet(79)
+    virtualLeft := SysGet(76), virtualTop := SysGet(77)
+    if (place.right < virtualLeft + 80 || place.left >= virtualLeft + VirtualWidth - 80
+        || place.bottom < virtualTop + 80 || place.top >= virtualTop + VirtualHeight - 80)
+        return false
+    return true
+}
+
+; LastWinPos：WPπshowCmdπLπTπRπBπflags；兼容旧四段。
+ParseLastWinPlacement() {
+    raw := Trim(CfgRead(SettingFile, SettingSection, "LastWinPos", ""))
+    if (raw = "")
+        return ""
+    parts := StrSplit(raw, "π")
+    if (parts.Length >= 7 && Trim(parts[1]) = "WP"
+        && IsNumber(parts[2]) && IsNumber(parts[3]) && IsNumber(parts[4])
+        && IsNumber(parts[5]) && IsNumber(parts[6]) && IsNumber(parts[7])) {
+        place := {
+            flags: Integer(parts[7]), showCmd: Integer(parts[2]),
+            minX: -1, minY: -1, maxX: -1, maxY: -1,
+            left: Integer(parts[3]), top: Integer(parts[4]),
+            right: Integer(parts[5]), bottom: Integer(parts[6])
+        }
+        return _RmtPlacementOnScreen(place) ? place : ""
+    }
+    pos := GetLastWinPosFromParts(parts)
+    if (pos.Length < 4)
+        return ""
+    return {
+        flags: 0, showCmd: 1,
+        minX: -1, minY: -1, maxX: -1, maxY: -1,
+        left: Integer(pos[1]), top: Integer(pos[2]),
+        right: Integer(pos[1] + pos[3]), bottom: Integer(pos[2] + pos[4])
+    }
+}
+
+WasLastWinMaximized() {
+    place := ParseLastWinPlacement()
+    return IsObject(place) && RmtNormalizeShowCmd(place) = 3
+}
+
+SaveCurWinPos(flush := false) {
+    ; GetWindowPlacement 在最大化时仍给出普通态矩形，这是桌面软件的常规做法。
+    hwnd := 0
+    if (IsSet(MainSoftData) && IsObject(MainSoftData.MyGui))
+        hwnd := MainSoftData.MyGui.Hwnd
+    if (!hwnd && IsSet(MyMainWin) && IsObject(MyMainWin.ui))
+        hwnd := MyMainWin.ui.wpfHwnd
+    place := RmtGetWinPlacement(hwnd)
+    if (IsObject(place) && _RmtPlacementOnScreen(place)) {
+        showCmd := RmtNormalizeShowCmd(place)
+        flags := Integer(place.flags) & ~0x0001
+        if (showCmd = 3)
+            flags |= 0x2  ; 显式记「恢复为最大化」，避免只靠瞬时 showCmd=2
+        else
+            flags &= ~0x2
+        saved := "WP" "π" showCmd "π" place.left "π" place.top "π" place.right "π" place.bottom "π" flags
+        CfgWrite(saved, SettingFile, SettingSection, "LastWinPos")
     }
 
-    ListenGui := MyVarListenGui.Gui
-    if (MyVarListenGui.Gui != "") {
-        ListenGui.GetPos(&x, &y, &w, &h)
-        CfgWrite(Format("{}π{}", x, y), SettingFile, SettingSection, "ListenVarPos")
+    if (IsSet(MyVarListenGui) && MyVarListenGui.Gui != "") {
+        try {
+            MyVarListenGui.Gui.GetPos(&vx, &vy, &vw, &vh)
+            CfgWrite(Format("{}π{}", vx, vy), SettingFile, SettingSection, "ListenVarPos")
+        }
     }
+    if (flush)
+        try CfgFlushAll()
+    return true
+}
+
+; 句柄就绪后只校正普通态矩形。最大化由调用方走引擎 WindowState，避免 Chrome 底边白边。
+ApplyLastWinPos(hwnd := 0) {
+    place := ParseLastWinPlacement()
+    if (!IsObject(place))
+        return false
+    if (!hwnd) {
+        if (IsSet(MainSoftData) && IsObject(MainSoftData.MyGui))
+            hwnd := MainSoftData.MyGui.Hwnd
+        if (!hwnd && IsSet(MyMainWin) && IsObject(MyMainWin.ui))
+            hwnd := MyMainWin.ui.wpfHwnd
+    }
+    return RmtSetWinPlacement(hwnd, place)
 }
 
 OnTabValueChanged(*) {

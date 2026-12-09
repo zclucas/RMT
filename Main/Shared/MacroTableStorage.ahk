@@ -815,6 +815,14 @@ SaveTableItemInfoTomlCore(root, tableItem) {
         return
     }
 
+    ; 宏表不允许落盘空 ModuleOrder：DeleteSegs 会先清掉磁盘模块段，空列表一写就丢光配置。
+    ; 正常路径至少保留 1 个模块（删最后一个会被 UI 拦住）；空列表只可能是拖拽等逻辑故障。
+    ; 这里直接中止、不动磁盘，避免用空内存覆盖尚存的模块段。
+    if (tableItem.Folds.Length == 0) {
+        RMTLogSys(RMT_LV_ERROR, "SaveTableItemInfo", Format("拒绝保存空模块列表: table={1}", tableID))
+        return
+    }
+
     ; 先剔除本表旧段（本次重建覆盖 + 孤儿自动清除），保留其他表段与 table 数组
     TomlUtil_DeleteSegs(root, tableID)
     for legacyID in tableItem.LegacyTableIDs
