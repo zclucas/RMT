@@ -339,6 +339,8 @@ public class VirtualListHost
                 fo.FoldSource = f.Length > 10 ? ParseInt(f[10]) : 0;
                 fo.FoldTriggerText = f.Length > 11 ? f[11] : fo.FoldTKStr;
                 fo.FoldKind = f.Length > 12 ? ParseInt(f[12]) : 0;
+                fo.FoldKindEnabled = f.Length > 15 && f[15] == "1";
+                if (f.Length > 12) fo.FoldTKTypeEnabled = fo.FoldKind != 2;
                 fo.FoldKindLabel = f.Length > 13 ? f[13] : "";
                 fo.FoldKindGlyph = f.Length > 14 && f[14].Length > 0 ? f[14] : "\uE8C9";
                 _byId[fo.Id] = fo;
@@ -352,8 +354,6 @@ public class VirtualListHost
                 if (f.Length <= 27) {
                     r.TKBtnEnabled = _tkBtnEn;
                     if (r.Source < 0) { r.TKTypeEnabled = _tkTypeEn; r.LoopEnabled = _loopEn; }
-                } else {
-                    r.TKBtnEnabled = (r.Kind == 3 || r.Source == 8) ? false : _tkBtnEn;
                 }
                 _byId[r.Id] = r;
                 inFold.ChildRows.Add(r);
@@ -364,8 +364,6 @@ public class VirtualListHost
                 if (f.Length <= 27) {
                     r.TKBtnEnabled = _tkBtnEn;
                     if (r.Source < 0) { r.TKTypeEnabled = _tkTypeEn; r.LoopEnabled = _loopEn; }
-                } else {
-                    r.TKBtnEnabled = (r.Kind == 3 || r.Source == 8) ? false : _tkBtnEn;
                 }
                 _byId[r.Id] = r;
                 newItems.Add(r);
@@ -476,6 +474,7 @@ public class VirtualListHost
             dr.Remark = sr.Remark;
             dr.TKStr = sr.TKStr;
             dr.TKType = sr.TKType;
+            dr.Kind = sr.Kind;
             dr.Source = sr.Source;
             dr.SourceGlyph = sr.SourceGlyph;
             dr.LegacyEntriesVis = sr.LegacyEntriesVis;
@@ -499,6 +498,8 @@ public class VirtualListHost
             dr.NetTypeVis = sr.NetTypeVis;
             dr.KeyInputVis = sr.KeyInputVis;
             dr.ImageConfigVis = sr.ImageConfigVis;
+            dr.ConfigEditorVis = sr.ConfigEditorVis;
+            dr.GestureEditorVis = sr.GestureEditorVis;
             dr.HasConfigImage = sr.HasConfigImage;
             dr.ConfigImagePath = sr.ConfigImagePath;
             dr.TimingConfigVis = sr.TimingConfigVis;
@@ -534,6 +535,7 @@ public class VirtualListHost
             df.FoldTKTypeEnabled = sf.FoldTKTypeEnabled;
             df.FoldSource = sf.FoldSource;
             df.FoldKind = sf.FoldKind;
+            df.FoldKindEnabled = sf.FoldKindEnabled;
             df.FoldKindLabel = sf.FoldKindLabel;
             df.FoldKindGlyph = sf.FoldKindGlyph;
             df.FoldTriggerText = sf.FoldTriggerText;
@@ -833,7 +835,7 @@ public class VirtualListHost
         ComboBox cb = e.OriginalSource as ComboBox;
         if (cb == null) return;
         string tag = cb.Tag as string;
-        if (tag != "TKType" && tag != "FoldTKType" && tag != "Source" && tag != "FoldSource") return;
+        if (tag != "TKType" && tag != "FoldTKType" && tag != "Source" && tag != "FoldSource" && tag != "FoldKind") return;
         VLItem item = cb.DataContext as VLItem;
         if (item == null) return;
         // 容器首次绑定、滚动新建容器时，WPF 会补发一次"选中变化"：值没变，它照样报。
@@ -1278,25 +1280,28 @@ public class VirtualListHost
         // 行种类码（0=触发 1=轮盘 2=浮窗 3=替换）：合并后同一张表里可混排，
         // 行级语义一律以它为准，不再由页签 Symbol 决定。
         r.Kind = f.Length > 27 ? ParseInt(f[27]) : 0;
+        // “宏”来源只取消外部绑定，来源选择仍须保留；单行刷新也同步布局。
+        if (f.Length > 27) r.TKBtnEnabled = true;
         string[] glyphs = { "\uE92E", "\uE7FC", "\uE8D2", "\uE962", "\uEFA5", "\uE720", "\uE787", "\uE774", "\uE768" };
         r.SourceGlyph = r.Source >= 0 && r.Source < glyphs.Length ? glyphs[r.Source] : "\uE92E";
         r.MouseEntryVis = r.Source == 3 ? "Visible" : "Collapsed";
         r.TouchEntryVis = r.Source == 4 ? "Visible" : "Collapsed";
-        if (r.Source >= 0) {
-            r.TKTypeEnabled = r.Source <= 1;
-            r.LoopEnabled = !(r.Source <= 1 && r.TKType == 2);
-        }
-        // 按键替换行不是指令流：不给宏编辑器入口、不开循环次数
+        r.TKTypeEnabled = r.Source <= 1;
+        r.LoopEnabled = r.Kind == 1 || r.Kind == 2 || !(r.Source <= 1 && r.TKType == 2);
+        // 按键替换保留触发键和类型，编辑按钮打开替换映射，循环次数禁用
         if (r.Kind == 3) {
-            r.TKTypeEnabled = false;
+            r.TKTypeEnabled = true;
             r.LoopEnabled = false;
         }
         bool isNetRow = f.Length > 9 && f[9] == "1";
-        bool isImageConfigRow = f.Length > 10 && f[10] == "1";
-        bool isTimingRow = f.Length > 13 && f[13] == "1";
+        bool isImageConfigRow = r.Kind == 1 || r.Kind == 2 || (f.Length > 10 && f[10] == "1");
+        bool isTimingRow = !isImageConfigRow && f.Length > 13 && f[13] == "1";
         bool isVoiceRow = f.Length > 15 && f[15] == "1";
-        r.NetHelpVis = isNetRow ? "Visible" : "Collapsed";
-        r.NetTypeVis = (r.Source == 2 || r.Source == 8 || isNetRow || isImageConfigRow || isTimingRow || isVoiceRow) ? "Collapsed" : "Visible";
+        r.NetHelpVis = !isImageConfigRow && isNetRow ? "Visible" : "Collapsed";
+        bool gestureEditor = r.Kind == 0 && r.TKType == -1;
+        r.GestureEditorVis = gestureEditor ? "Visible" : "Collapsed";
+        r.ConfigEditorVis = !gestureEditor && (r.Kind != 0 || r.Source != 8) ? "Visible" : "Collapsed";
+        r.NetTypeVis = (r.Kind != 3 && (r.Source == 2 || r.Source == 8 || isNetRow || isImageConfigRow || isTimingRow || isVoiceRow)) ? "Collapsed" : "Visible";
         r.KeyInputVis = (isImageConfigRow || isTimingRow) ? "Collapsed" : "Visible";
         r.ImageConfigVis = isImageConfigRow ? "Visible" : "Collapsed";
         r.HasConfigImage = f.Length > 11 && f[11] == "1";
@@ -1308,8 +1313,8 @@ public class VirtualListHost
         // 导致键盘字形与键名同时可见并重叠；改成直接绑定后互斥关系由数据保证。
         bool isKeyInputRow = !isImageConfigRow && !isTimingRow;
         r.TKTextVis = isKeyInputRow && !string.IsNullOrEmpty(r.TKStr) ? "Visible" : "Collapsed";
-        r.LegacyEntriesVis = r.Source < 0 && isKeyInputRow && string.IsNullOrEmpty(r.TKStr) ? "Visible" : "Collapsed";
-        r.TKGlyphVis = r.Source >= 0 && isKeyInputRow && string.IsNullOrEmpty(r.TKStr) ? "Visible" : "Collapsed";
+        r.LegacyEntriesVis = (r.Source < 0 || r.Kind == 3) && isKeyInputRow && string.IsNullOrEmpty(r.TKStr) ? "Visible" : "Collapsed";
+        r.TKGlyphVis = r.Source >= 0 && r.Kind != 3 && isKeyInputRow && string.IsNullOrEmpty(r.TKStr) ? "Visible" : "Collapsed";
         r.PhotoVis = (isImageConfigRow && !r.HasConfigImage) ? "Visible" : "Collapsed";
         r.TKThumbVis = (isImageConfigRow && r.HasConfigImage) ? "Visible" : "Collapsed";
         r.ClockVis = (isTimingRow && !r.HasTimingConfig) ? "Visible" : "Collapsed";
@@ -1407,10 +1412,11 @@ public class VListRow : VLItem
     public VListEditPreview EditPreview { get { return _EditPreview; } set { Set(ref _EditPreview, value, "EditPreview"); } } private VListEditPreview _EditPreview;
     public string Remark { get { return _Remark; } set { Set(ref _Remark, value, "Remark"); } } private string _Remark;
     public string TKStr { get { return _TKStr; } set { Set(ref _TKStr, value, "TKStr"); } } private string _TKStr;
-    public int Source { get { return _Source; } set { Set(ref _Source, value, "Source"); Set(ref _SourceVis, value >= 0 ? "Visible" : "Collapsed", "SourceVis"); } } private int _Source = -1;
+    public int Source { get { return _Source; } set { Set(ref _Source, value, "Source"); UpdateSourceVisibility(); } } private int _Source = -1;
     public string SourceVis { get { return _SourceVis; } } private string _SourceVis = "Collapsed";
     // 行种类码：0=触发 1=轮盘 2=浮窗 3=替换
-    public int Kind { get; set; }
+    public int Kind { get { return _Kind; } set { Set(ref _Kind, value, "Kind"); UpdateSourceVisibility(); } } private int _Kind;
+    private void UpdateSourceVisibility() { Set(ref _SourceVis, Source >= 0 && Kind == 0 ? "Visible" : "Collapsed", "SourceVis"); }
     public string LegacyEntriesVis { get { return _LegacyEntriesVis; } set { Set(ref _LegacyEntriesVis, value, "LegacyEntriesVis"); } } private string _LegacyEntriesVis;
     public string SourceGlyph { get { return _SourceGlyph; } set { Set(ref _SourceGlyph, value, "SourceGlyph"); } } private string _SourceGlyph;
     public string MouseEntryVis { get { return _MouseEntryVis; } set { Set(ref _MouseEntryVis, value, "MouseEntryVis"); } } private string _MouseEntryVis;
@@ -1420,7 +1426,7 @@ public class VListRow : VLItem
     public bool Forbid { get { return _Forbid; } set { Set(ref _Forbid, value, "Forbid"); } } private bool _Forbid;
     public string ColorHex { get { return _ColorHex; } set { Set(ref _ColorHex, value, "ColorHex"); } } private string _ColorHex;
     public string SeqNo { get { return _SeqNo; } set { Set(ref _SeqNo, value, "SeqNo"); } } private string _SeqNo;
-    public bool TKBtnEnabled { get; set; }
+    public bool TKBtnEnabled { get { return _TKBtnEnabled; } set { Set(ref _TKBtnEnabled, value, "TKBtnEnabled"); } } private bool _TKBtnEnabled;
     public bool TKTypeEnabled { get { return _TKTypeEnabled; } set { Set(ref _TKTypeEnabled, value, "TKTypeEnabled"); } } private bool _TKTypeEnabled;
     public bool LoopEnabled { get { return _LoopEnabled; } set { Set(ref _LoopEnabled, value, "LoopEnabled"); } } private bool _LoopEnabled;
     public bool IsAltRow { get { return _IsAltRow; } set { Set(ref _IsAltRow, value, "IsAltRow"); } } private bool _IsAltRow;
@@ -1436,6 +1442,8 @@ public class VListRow : VLItem
     // 网络宏/图片配置宏的专属可见性。
     public string NetHelpVis { get { return _NetHelpVis; } set { Set(ref _NetHelpVis, value, "NetHelpVis"); } } private string _NetHelpVis;
     public string NetTypeVis { get { return _NetTypeVis; } set { Set(ref _NetTypeVis, value, "NetTypeVis"); } } private string _NetTypeVis;
+    public string ConfigEditorVis { get { return _ConfigEditorVis; } set { Set(ref _ConfigEditorVis, value, "ConfigEditorVis"); } } private string _ConfigEditorVis;
+    public string GestureEditorVis { get { return _GestureEditorVis; } set { Set(ref _GestureEditorVis, value, "GestureEditorVis"); } } private string _GestureEditorVis;
     public string KeyInputVis { get { return _KeyInputVis; } set { Set(ref _KeyInputVis, value, "KeyInputVis"); } } private string _KeyInputVis;
     public string ImageConfigVis { get { return _ImageConfigVis; } set { Set(ref _ImageConfigVis, value, "ImageConfigVis"); } } private string _ImageConfigVis;
     public bool HasConfigImage { get { return _HasConfigImage; } set { Set(ref _HasConfigImage, value, "HasConfigImage"); } } private bool _HasConfigImage;
@@ -1486,7 +1494,8 @@ public class VListFold : VLItem
         }
     }
     private int _FoldSource;
-    // 模块种类码：0=触发 1=轮盘 2=浮窗 3=替换。只用于显示，不可切换。
+    // 模块种类码：0=触发 1=轮盘 2=浮窗 3=替换；空模块可切换。
+    public bool FoldKindEnabled { get { return _FoldKindEnabled; } set { Set(ref _FoldKindEnabled, value, "FoldKindEnabled"); } } private bool _FoldKindEnabled;
     public int FoldKind { get { return _FoldKind; } set { Set(ref _FoldKind, value, "FoldKind"); } } private int _FoldKind;
     public string FoldKindLabel { get { return _FoldKindLabel; } set { Set(ref _FoldKindLabel, value, "FoldKindLabel"); } } private string _FoldKindLabel = "";
     public string FoldKindGlyph { get { return _FoldKindGlyph; } set { Set(ref _FoldKindGlyph, value, "FoldKindGlyph"); } } private string _FoldKindGlyph = "\uE8C9";

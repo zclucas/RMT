@@ -69,7 +69,7 @@ class MacroStatusGui {
             . 'xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="RMT Status" '
             . 'Width="' extent '" Height="' extent '" WindowStyle="None" ResizeMode="NoResize" '
             . 'AllowsTransparency="True" Background="Transparent" ShowInTaskbar="False" '
-            . 'Topmost="True" ShowActivated="False" Focusable="False" Tag="BallNoActivate" UseLayoutRounding="True" SnapsToDevicePixels="True" '
+            . 'Topmost="True" ShowActivated="False" Focusable="False" Tag="BallNoActivate RmtExcludeFromCapture" UseLayoutRounding="True" SnapsToDevicePixels="True" '
             . 'WindowStartupLocation="Manual" Left="' pos.x / dpi '" Top="' pos.y / dpi '">'
             . '<Grid Background="Transparent"><Border Name="StatusBall" Margin="8" '
             . 'CornerRadius="' size / 2 '" Background="' EscapeXamlXml(bg) '" '

@@ -39,7 +39,7 @@ internal static class MacroRowLayout
             fit.Bindings.Add(new Binding("ActualWidth") { Source = outer });
             fit.Bindings.Add(new Binding("ActualWidth") { Source = trigger });
             fit.Bindings.Add(new Binding("ActualWidth") { Source = editor });
-            fit.Bindings.Add(new Binding("Width") { Source = grid.ColumnDefinitions[5] });
+            fit.Bindings.Add(new Binding("ActualWidth") { Source = grid.ColumnDefinitions[5] });
             fit.Bindings.Add(new Binding("MinWidth") { Source = grid.ColumnDefinitions[6] });
             fit.Bindings.Add(new Binding("Width") { Source = outer.ColumnDefinitions[0] });
             fit.Bindings.Add(new Binding("Width") { Source = grid.ColumnDefinitions[0] });
@@ -69,7 +69,7 @@ internal static class MacroRowLayout
                 if (value == DependencyProperty.UnsetValue || value == null) return new GridLength(_maximum);
             double available = (double)values[0], trigger = (double)values[1], editor = (double)values[2];
             if (available <= 0 || trigger <= 0 || editor <= 0) return new GridLength(_maximum);
-            double middle = trigger + editor + ((GridLength)values[3]).Value + (double)values[4];
+            double middle = trigger + editor + (double)values[3] + (double)values[4];
             var padding = (Thickness)values[8];
             double reserve = (available - middle - 2 * ((GridLength)values[5]).Value - padding.Left + padding.Right + System.Convert.ToDouble(values[9], CultureInfo.InvariantCulture)) / 2;
             double remark = reserve - ((GridLength)values[6]).Value - ((GridLength)values[7]).Value - 4;

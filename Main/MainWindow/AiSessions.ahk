@@ -9,7 +9,9 @@
         if (!this._aiHist.Has(t))
             this._aiHist[t] := []
         this._aiHist[t].Push(m)
-        this._AiPersistSession(t)
+        ; 同一轮的用户、工具和助手消息合并保存，避免每条都重写历史库。
+        this._aiPersistDirty[t] := true
+        SetTimer(this.aiPersistTick, -600)
     }
 
     AiGetSessionId(t) {
@@ -52,6 +54,9 @@
         id := Trim(String(id))
         if (t < 1 || id == "")
             return
+        ; 延迟保存尚未落盘时，重新打开当前会话也必须先保存再读取。
+        if (this._aiPersistDirty.Has(t))
+            this._AiPersistSession(t)
         sess := AiChatStore.Get(id)
         if (!IsObject(sess)) {
             Toast.Warning(GetLang("找不到该对话记录"))
@@ -93,14 +98,83 @@
         if (!IsObject(this._aiSeededTabs))
             this._aiSeededTabs := Map()
         this._aiSeededTabs[t] := true
-        for m in msgs {
-            if ((m["role"] = "user" || m["role"] = "assistant") && Trim(m["content"]) != "")
-                this._AiAppendMsg(t, m["role"] = "user", m["content"])
-        }
+        this._AiQueueHistory(t, msgs)
         Toast.Success(GetLang("已打开对话"))
     }
 
+    ; 历史独占一个宿主，新消息追加在它之后；加载期间发送也不会穿插乱序。
+    _AiQueueHistory(t, messages) {
+        visible := []
+        for m in messages {
+            if (m.Has("role") && m.Has("content") && (m["role"] == "user" || m["role"] == "assistant") && Trim(m["content"]) != "")
+            {
+                if (m["role"] == "user")
+                    visible.Push(m)
+                else {
+                    start := 1
+                    while (boundary := this._AiStreamBoundary(m["content"], start)) {
+                        piece := SubStr(m["content"], start, boundary - start + 1)
+                        if (Trim(piece) != "")
+                            visible.Push(Map("role", "assistant", "content", piece))
+                        start := boundary + 1
+                    }
+                    if (Trim(SubStr(m["content"], start)) != "")
+                        visible.Push(Map("role", "assistant", "content", SubStr(m["content"], start)))
+                }
+            }
+        }
+        if (!visible.Length)
+            return
+        this._aiLinkSeq += 1
+        host := "AiHistoryMsgs_" this._aiLinkSeq
+        this.ui.Update("SideAiMsgs_" t, "AddXamlItem", '<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Name="' host '"/>')
+        this._aiHistoryJobs[t] := {messages: visible, next: 1, host: host}
+        SetTimer(this.aiHistoryTick, -15)
+    }
+
+    _AiRenderHistoryBatch() {
+        if (this.closed || !IsObject(this.ui)) {
+            this._aiHistoryJobs.Clear()
+            return
+        }
+        ; 每次最多两段；达到 12ms 后不再开始下一段，让输入和取消事件有机会执行。
+        started := A_TickCount
+        for t, job in this._aiHistoryJobs.Clone() {
+            completed := false
+            stick := this._AiIsStickBottom(t)
+            loop 2 {
+                ; 查询可能处理迟到事件；切换会话后不能再向旧宿主追加。
+                if (!this._aiHistoryJobs.Has(t) || this._aiHistoryJobs[t] != job)
+                    break
+                m := job.messages[job.next]
+                this._AiAppendMsg(t, m["role"] == "user", m["content"], job.host, false)
+                if (!this._aiHistoryJobs.Has(t) || this._aiHistoryJobs[t] != job)
+                    break
+                job.next += 1
+                if (job.next > job.messages.Length) {
+                    this._aiHistoryJobs.Delete(t)
+                    completed := true
+                    break
+                }
+                if (A_TickCount - started >= 12)
+                    break
+            }
+            if (stick && (completed || (this._aiHistoryJobs.Has(t) && this._aiHistoryJobs[t] == job)))
+                this._AiScrollToEndSoon(t)
+            if (A_TickCount - started >= 12)
+                break
+        }
+        if (this._aiHistoryJobs.Count)
+            SetTimer(this.aiHistoryTick, -15)
+    }
+
+    _AiSaveDirtySessions() {
+        for t in this._aiPersistDirty.Clone()
+            this._AiPersistSession(t)
+    }
+
     _AiPersistAllTabs() {
+        SetTimer(this.aiPersistTick, 0)
         if (!IsObject(this._aiHist))
             return
         for t, _ in this._aiHist
@@ -118,8 +192,11 @@
         curId := this._aiSessionId.Has(t) ? String(this._aiSessionId[t]) : ""
         newId := ""
         try newId := AiChatStore.Upsert(curId, msgs)
-        if (newId != "")
+        if (newId != "") {
             this._aiSessionId[t] := newId
+            if (this._aiPersistDirty.Has(t))
+                this._aiPersistDirty.Delete(t)
+        }
         try {
             if (AiHistoryGui.instances.Has("main")) {
                 inst := AiHistoryGui.instances["main"]
@@ -130,6 +207,16 @@
     }
 
     _AiClearChatUi(t) {
+        if (this._aiHistoryJobs.Has(t))
+            this._aiHistoryJobs.Delete(t)
+        if (this._aiStream.Has(t))
+            this._aiStream.Delete(t)
+        if (this._aiPersistDirty.Has(t))
+            this._aiPersistDirty.Delete(t)
+        if (this._aiScrollTab == t) {
+            SetTimer(this.aiScrollTick, 0)
+            this._aiScrollTab := 0
+        }
         try this.ui.Update("SideAiMsgs_" t, "ClearItems", "")
         this._AiHideThinking(t)
     }

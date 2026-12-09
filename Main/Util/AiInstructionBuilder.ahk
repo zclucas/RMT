@@ -197,7 +197,7 @@ class AiInstructionBuilder {
         }
         if (AiMacroEdit.IsSearch(name)) {
             choices["SearchType"] := ["屏幕图片","屏幕颜色","屏幕文本","窗口图片","窗口颜色","窗口文本"]
-            choices["OcrEngine"] := ["","RapidOCR","Tesseract OCR"]
+            choices["OcrEngine"] := ["","RapidOCR","Tesseract OCR","Windows OCR"]
             choices["ColorMatch"] := [0,1]
         }
         return choices

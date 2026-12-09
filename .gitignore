@@ -47,3 +47,7 @@ Plugins/YOLO/dll/x86/
 Plugins/YOLO/dll/runtime/
 Plugins/YOLO/models/*
 !Plugins/YOLO/models/.gitkeep
+
+# 本地 AI 的模型与官方按需下载运行库不纳入源码。
+/Plugins/AI/models/
+/Plugins/AI/runtime/

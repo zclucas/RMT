@@ -29,7 +29,7 @@ function Assert-AllowedPath([string]$Path) {
     if ($script:exact.ContainsKey($Path)) { return }
     foreach ($tree in $job.rules.trees) {
         if ($Path.StartsWith($tree + '\', [StringComparison]::OrdinalIgnoreCase) -and
-            $Path -match '(?i)\.(onnx|gguf|bin|model|txt|md|json|yaml|yml|tokens|vocab)$') { return }
+            $Path -match '(?i)\.(onnx|traineddata|gguf|bin|model|txt|md|json|yaml|yml|tokens|vocab)$') { return }
     }
     $parent = [IO.Path]::GetDirectoryName($Path)
     if ($script:licenseDirs.ContainsKey($parent) -and [IO.Path]::GetFileName($Path) -match '(?i)^.*(LICENSE|COPYING|NOTICE|README).*\.(txt|md)$') { return }

@@ -317,6 +317,26 @@ FoldKindGlyph(kind) {
 ; 该种类是否把触发键挂在模块上（其余种类挂在条目上或不用触发键）
 FoldKindUsesModuleKey(kind) => kind == "Wheel" || kind == "Panel"
 
+; 条目一旦存在就锁定，即使该条目的指令内容仍为空。
+CanChangeFoldKind(tableItem, fold) {
+    for item in tableItem.Items {
+        if (item.FoldID == fold.ID)
+            return false
+    }
+    if (fold.TK != "" || fold.GestureTK != "" || fold.StringTK != "" || fold.VoiceKeywords != "")
+        return false
+    for source, binding in fold.TriggerBindings {
+        if (binding != "")
+            return false
+    }
+    defaults := MacroFold()
+    for field in ["TKType", "HoldTime", "UnorderedTrigger", "PosMode", "Anchor", "OffsetX", "OffsetY", "PosX", "PosY"] {
+        if (fold.%field% != defaults.%field%)
+            return false
+    }
+    return true
+}
+
 IsFoldKind(kind) {
     for candidate in FoldKinds() {
         if (kind == candidate)

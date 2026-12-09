@@ -16,7 +16,7 @@ class RuntimeChoice {
         "AiApprovalMode", {legacyBase: 1, fallback: "完全访问", names: ["手动审批", "自动审批", "完全访问"]},
         "ScreenShotType", {legacyBase: 1, fallback: "SC截图", names: ["微软截图", "RMT截图", "SC截图"]},
         "SearchImageType", {legacyBase: 1, fallback: "OpenCV", names: ["OpenCV", "RMT搜图"]},
-        "OCRTypeValue", {legacyBase: 1, fallback: "RapidOCR", names: ["RapidOCR", "Tesseract OCR"]},
+        "OCRTypeValue", {legacyBase: 1, fallback: "RapidOCR", names: ["RapidOCR", "Tesseract OCR", "Windows OCR"]},
         "ExcelBackend", {legacyBase: 1, fallback: "C# DLL", names: ["C# DLL", "AHK（兼容）"]},
         "MacroStopType", {legacyBase: 1, fallback: "智能终止", names: ["智能终止", "强制终止"]},
         "KeyDownDownType", {legacyBase: 1, fallback: "自动松开", names: ["自动松开", "忽略重复按下", "允许重复按下"]},

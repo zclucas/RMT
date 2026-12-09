@@ -112,7 +112,7 @@ class AiDecision {
         key := Trim(IsSet(settings) ? settings.AiApiKey : CfgRead(SettingFile, SettingSection, "AiApiKey", ""))
         baseUrl := RTrim(Trim(IsSet(settings) ? settings.AiApiBaseUrl : CfgRead(SettingFile, SettingSection, "AiApiBaseUrl", "")), "/")
         model := Trim(IsSet(settings) ? settings.AiModel : CfgRead(SettingFile, SettingSection, "AiModel", ""))
-        if (key == "" || baseUrl == "" || model == "")
+        if ((!AiLocalModels.IsEndpoint(baseUrl) && key == "") || baseUrl == "" || model == "")
             throw Error(GetLang("请先在设置-AI中填写 API Key、API URL 与模型"))
 
         context := {date: FormatTime(A_Now, "yyyy-MM-dd"), weekday: A_WDay}
@@ -167,6 +167,11 @@ class AiDecision {
             {role: "system", content: prompt},
             {role: "user", content: userContent}
         ]}, 0)
+        if (AiLocalModels.IsEndpoint(baseUrl)) {
+            localConfig := AiLocalModels.Connection(model, request.Body)
+            request.Url := localConfig["url"] "/chat/completions"
+            request.Headers := "Content-Type: application/json; charset=utf-8`nAuthorization: Bearer " localConfig["key"]
+        }
         response := HttpRequestExecute(request, (text) => text, cancelled)
         if (cancelled())
             return ""

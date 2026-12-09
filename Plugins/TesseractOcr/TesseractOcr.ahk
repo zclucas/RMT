@@ -6,11 +6,12 @@ class TesseractOcr {
     tessModule := 0
     leptModule := 0
 
-    __New(root) {
+    __New(root, language := "chi_sim+eng") {
+        this.language := language
         this.root := root
         dir := root "\Plugins\TesseractOcr"
         bin := dir (A_PtrSize == 8 ? "\x64" : "\x86")
-        for lang in ["chi_sim", "eng"]
+        for lang in StrSplit(language, "+")
             if !FileExist(dir "\tessdata\" lang ".traineddata")
                 throw Error("Tesseract OCR 缺少语言模型：" lang ".traineddata")
         try {
@@ -22,7 +23,7 @@ class TesseractOcr {
             if !this.ptr
                 throw Error("Tesseract OCR 创建失败。")
             path := this.NativePath(dir "\tessdata")
-            if DllCall(this.Tess("TessBaseAPIInit2"), "ptr", this.ptr, "astr", path, "astr", "chi_sim+eng", "int", 1, "cdecl int")
+            if DllCall(this.Tess("TessBaseAPIInit2"), "ptr", this.ptr, "astr", path, "astr", language, "int", 1, "cdecl int")
                 throw Error("Tesseract OCR 模型初始化失败。")
             ; 屏幕中分散的文本，无需方向检测模型。
             DllCall(this.Tess("TessBaseAPISetPageSegMode"), "ptr", this.ptr, "int", 11, "cdecl")

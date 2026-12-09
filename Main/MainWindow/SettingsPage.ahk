@@ -118,7 +118,7 @@
                 path := "M1,13 V2 H14 M4,5 H18 V18 H4 Z M8,11 A3,3 0 1 0 14,11 A3,3 0 1 0 8,11"
             case name == "CountDownPadCon":
                 return '<TextBlock Text="00" FontFamily="Consolas" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextMain}" HorizontalAlignment="Center" VerticalAlignment="Center"/>'
-            case name == "CmbOCRType" || name == "Val_ToolTextFilterHotKey":
+            case name == "Val_ToolTextFilterHotKey":
                 return '<Grid Width="18" Height="18"><Path Data="M1,6 V1 H6 M12,1 H17 V6 M17,12 V17 H12 M6,17 H1 V12" Stroke="{DynamicResource TextMain}" StrokeThickness="1.3"/><TextBlock Text="A" FontFamily="Segoe UI" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TextMain}"/></Grid>'
             case name == "Val_FreePasteHotKey":
                 return '<Grid Width="20" Height="20"><TextBlock Text="&#xE8B9;" FontFamily="' iconFont '" FontSize="14" Margin="0,4,4,0" Foreground="{DynamicResource TextMain}"/><TextBlock Text="&#xE718;" FontFamily="' iconFont '" FontSize="9" HorizontalAlignment="Right" VerticalAlignment="Top" Foreground="{DynamicResource TextMain}"/></Grid>'
@@ -133,7 +133,7 @@
     _SettingRowSummary(name, text) {
         summaries := Map(
             "ChkAdminStart", "后台操作可能需要提权",
-            "ChkDataReport", "更新、AI 助手与扩展下载",
+            "ChkDataReport", "更新、若小兔与扩展下载",
             "ChkModalSubGui", "子窗口打开时禁用主窗口",
             "ChkSearchImageAdaptive", "适配分辨率与 DPI 变化",
             "EditMutiThreadNum", "-1 动态；0 单线程",
@@ -333,6 +333,8 @@
                 labelWidth := Round(Float(XAMLHost.ScaleFontSize(13)) * 5) + Max(13, CmdEditorForm.FontSize()) + 7
                 labelXaml := CmdEditorForm.LabelXaml(label, Map("FontSize", 13))
             }
+            if (name == "CmbOCRType")
+                labelXaml := CmdEditorForm.LabelXaml(label, Map("FontSize", 13, "Width", labelWidth, "VerticalAlignment", "Center"))
             badge := name == "CmbFont" ? restartBadge("CmbFont") : ""
             ; 搜索同时匹配标签、行内提示与问号里的完整说明，输入说明中的词也能找到该行。
             this._setSearchRows.Push({row: rowName, card: "", page: this._setSearchPage, label: label
@@ -529,7 +531,7 @@
             . cmb(GetLang("语言"), "CmbLang", MainSoftData.LangArr, MainSoftData.Lang)
             . cmb(GetLang("首选编辑器"), "CmbPreferredEditor", GetLangArr(["逻辑树", "图形节点"]), MainSoftData.PreferredMacroEditor)
             . tog(GetLang("模态子窗口"), "ChkModalSubGui", MainSoftData.IsModalSubGui, GetLang("打开指令编辑等子窗口时禁用主窗口"))
-            . tog(GetLang("在线功能"), "ChkDataReport", MainSoftData.IsDataReport, GetLang("获取版本更新、AI 智能助手、扩展下载")), "0", "", "soft")
+            . tog(GetLang("在线功能"), "ChkDataReport", MainSoftData.IsDataReport, GetLang("获取版本更新、若小兔、扩展下载")), "0", "", "soft")
         systemTabs := card(GetLang("显示页签"), "&#xE7C4;", tabsBody, "0,10,0,0", restartBadge("Tabs"), "tabs")
         systemJoy := card(GetLang("手柄"), "&#xE7FC;", cmb(GetLang("手柄映射"), "CmbTriggerJoyType", ["Xbox", "PS5"], MainSoftData.TriggerJoyType)
             . cmb(GetLang("宏手柄类型"), "CmbJoyType", ["Xbox", "PS5"], MainSoftData.JoyType)
@@ -543,11 +545,22 @@
                 , GetLang("-1：动态多线程；0：单线程；n：固定线程数（推荐 3~5）"), , , true)
             . num(GetLang("网络宏端口"), "EditNetPort", MainSoftData.NetworkPort, GetLang("网络宏端口 1-65535，默认 16888；仅监听本机回环地址。"))
             . cmb(GetLang("指令备注"), "CmbRemarkAuto", GetLangArr(["不生成", "自动生成", "覆盖生成"]), MainSoftData.RemarkAutoType), "0", "", "general")
+        ocrChoices := OcrLanguages.Choices()
+        this._ocrLanguageChoices := ocrChoices
+        ocrLanguageItems := "", ocrSelected := 0
+        for index, choice in ocrChoices {
+            if choice.key == OcrLanguages.Selected()
+                ocrSelected := index - 1
+            ocrLanguageItems .= '<ComboBoxItem Content="' this._XmlEsc(choice.label) '"/>'
+        }
+        ocrLanguageSuffix := '<Grid Margin="12,0,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>'
+            . CmdEditorForm.LabelXaml(GetLang("识别语言"), Map("FontSize", 13, "MinWidth", Round(Float(XAMLHost.ScaleFontSize(13)) * 5) + Max(13, CmdEditorForm.FontSize()) + 19, "Margin", "0,0,8,0", "VerticalAlignment", "Center"))
+            . '<ComboBox Grid.Column="1" Name="CmbOCRLanguage" Width="170" Height="32" MinHeight="32" Padding="10,0" VerticalContentAlignment="Center" FontSize="12" SelectedIndex="' ocrSelected '" ToolTip="' this._XmlEsc(GetLang("语言列表随引擎切换；新增语言包后重新打开设置。")) '">' ocrLanguageItems '</ComboBox></Grid>'
         systemSearch := card(GetLang("搜索模块"), "&#xE721;", tog(GetLang("图片搜索自适应"), "ChkSearchImageAdaptive", MainSoftData.SearchImageAdaptive, GetLang("仅 OpenCV 生效，匹配分辨率或 DPI 缩放变化后的图片"))
             . cmb(GetLang("图片搜索模块"), "CmbSearchImage", GetLangArr(["OpenCV", "RMT搜图"]), MainSoftData.SearchImageType, false, ""
                 , ["默认灰度匹配，支持颜色匹配和缩放自适应。", "使用 AHK 内置的图片搜索。"], 132)
-            . cmb(GetLang("OCR类别"), "CmbOCRType", ["RapidOCR", "Tesseract OCR"], MainSoftData.OCRTypeValue, false, GetLang("Tesseract OCR 可以在插件处下载。")
-                , ["默认引擎，使用 PP-OCRv6 识别中英文。", "使用 Tesseract 语言包识别中英文。"], 132), "0,10,0,0", "", "searchModules")
+            . cmb(GetLang("OCR类别"), "CmbOCRType", ["RapidOCR", "Tesseract OCR", "Windows OCR"], MainSoftData.OCRTypeValue, false, GetLang("Tesseract OCR 可以在插件处下载。")
+                , ["支持多档统一多语言模型。", "使用已下载的 Tesseract 语言包识别。", "使用 Windows 内置 OCR，需安装系统识别语言。"], 132, false, ocrLanguageSuffix), "0,10,0,0", "", "searchModules")
         systemLayout := '<Grid Name="SetSystemLayout" VerticalAlignment="Top"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
             . '<StackPanel Grid.Column="0" VerticalAlignment="Top">' systemSoftware systemGeneral '</StackPanel>'
             . '<StackPanel Grid.Column="2" VerticalAlignment="Top">' systemTabs systemSearch systemJoy '</StackPanel></Grid>'
@@ -808,9 +821,11 @@
         for mi in AiAssist.ModelListArr()
             aiModelXaml .= '<ComboBoxItem Content="' this._XmlEsc(String(mi)) '"/>'
         this._setSearchPage := "extensions"
-        aiCard := card(GetLang("AI 助手"), "&#xE99A;", cmb(GetLang("模型商"), "AiProviderCon", aiProviderNames, AiAssist.ProviderIndex(MainSoftData.AiProvider) - 1, true)
+        aiCard := card(GetLang("若小兔"), "&#xE99A;", cmb(GetLang("模型商"), "AiProviderCon", aiProviderNames, AiAssist.ProviderIndex(MainSoftData.AiProvider) - 1, true)
+                    . '<StackPanel Name="AiRemoteFields" IsEnabled="' (MainSoftData.AiProvider == "local" ? "False" : "True") '" Opacity="' (MainSoftData.AiProvider == "local" ? "0.5" : "1") '">'
                     . row(GetLang("API URL"), '<TextBox Name="AiBaseUrlCon" Width="350" HorizontalAlignment="Left" Text="' this._XmlEsc(MainSoftData.AiApiBaseUrl) '" Height="32" MinHeight="32" Padding="6,0,18,0" VerticalContentAlignment="Center" FontSize="12" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>')
                     . row(GetLang("API Key"), '<PasswordBox Name="AiApiKeyCon" Width="350" HorizontalAlignment="Left" Password="' this._XmlEsc(MainSoftData.AiApiKey) '" Height="32" MinHeight="32" Padding="6,0,18,0" VerticalContentAlignment="Center" FontSize="12" Background="{DynamicResource InputBg}" Foreground="{DynamicResource InputText}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>')
+                    . '</StackPanel><TextBlock Name="AiLocalHint" Text="' this._XmlEsc(GetLang("本地模型免 API Key，首次使用自动下载推理组件。")) '" TextWrapping="Wrap" Margin="0,6,0,8" Foreground="{DynamicResource TextSub}" Visibility="' (MainSoftData.AiProvider == "local" ? "Visible" : "Collapsed") '"/>'
                     . row(GetLang("模型列表"), '<Grid HorizontalAlignment="Left"><Grid.ColumnDefinitions><ColumnDefinition Width="' optionWidth '"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><ComboBox Name="AiModelCon" IsEditable="True" Text="' this._XmlEsc(MainSoftData.AiModel) '" Height="32" MinHeight="32" VerticalContentAlignment="Center" FontSize="12" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1">' aiModelXaml '</ComboBox><Button Grid.Column="1" Name="BtnAiRefreshModels" Content="&#xE72C;" FontFamily="' iconFont '" FontSize="14" Width="32" Height="32" MinWidth="32" MinHeight="32" Padding="0" Margin="8,0,0,0" ToolTip="' this._XmlEsc(GetLang("刷新")) '"/></Grid>')
                     . cmb(GetLang("写入权限"), "AiAccessCon", aiAccessNames, MainSoftData.AiAccessMode, false, ""
                         , ["只能读取文件和配置。", "写入仅限软件目录。", "读写不限路径，可执行命令和脚本。"], 132), "0", "", "aiAssist")
@@ -906,6 +921,7 @@
         this._Bind("CmbLang", "SelectionChanged", ObjBindMethod(this, "OnLangChanged"))
         this._Bind("CmbPreferredEditor", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "PreferredMacroEditor"))
         this._Bind("CmbScreenShot", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "ScreenShotType"))
+        this._Bind("CmbOCRLanguage", "SelectionChanged", ObjBindMethod(this, "OnOcrLanguage"))
         this._Bind("CmbOCRType", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "OCRTypeValue"))
         this._Bind("CmbExcelBackend", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "ExcelBackend"))
         this._Bind("CmbSearchImage", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "SearchImageType"))

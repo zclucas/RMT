@@ -91,17 +91,16 @@
     }
 
     _AiIsStickBottom(t) {
-        sh := ""
-        try sh := this.ui.Query("SideAiPane_" t ">ScrollableHeight")
-        if (sh == "" || !IsNumber(sh) || Float(sh) <= 2)
-            return true
-        vo := 0, vh := 0, eh := 0
-        try vo := Float(this.ui.Query("SideAiPane_" t ">VerticalOffset"))
-        try vh := Float(this.ui.Query("SideAiPane_" t ">ViewportHeight"))
-        try eh := Float(this.ui.Query("SideAiPane_" t ">ExtentHeight"))
-        if (eh <= 0)
-            return true
-        return (vo + vh >= eh - 12)
+        ; 一次查询取得同一帧的滚动快照，避免四次同步往返。
+        pane := "SideAiPane_" t
+        try {
+            state := this.ui.Query(pane ">ScrollableHeight", pane ">VerticalOffset")
+            height := state[pane ">ScrollableHeight"]
+            offset := state[pane ">VerticalOffset"]
+            if (IsNumber(height) && IsNumber(offset))
+                return Float(offset) >= Float(height) - 12
+        }
+        return true
     }
 
     _AiScrollToEndSoon(t) {
@@ -118,42 +117,14 @@
 
     OnAiInputChanged(t, state, ctrl, event) {
         ; 高度由 TextBox 自己按内容重排，这里不用再量一次、也不用发渲染指令
-        this._AiNormalizeInputBox(t)
-        this._AiSyncPlaceholder(t)
+        ; TextChanged 已携带正文；普通输入无需同步查询，也不回写 Text 干扰输入法。
+        name := "AiInput_" t
+        text := IsObject(state) && state.Has(name) ? state[name] : this.ui.Query(name)
+        this._AiSyncPlaceholder(t, text)
         ; 首次输入时校准一次行高（决定「最多几行」的上限），量到之后不再重复
         if (!IsObject(this._aiRowH) || !this._aiRowH.Has(t)) {
             this._aiFitTab := t
             SetTimer(this.aiFitTick, -30)
-        }
-    }
-
-    _AiNormalizeInputBox(t) {
-        if (this._aiNormGuard.Has(t) && this._aiNormGuard[t])
-            return
-        text := ""
-        try text := this.ui.Query("AiInput_" t)
-        if (text == "")
-            return
-        norm := this._AiNormalizeNewlines(text, true)
-        if (norm == text)
-            return
-        caret := StrLen(text)
-        try {
-            v := this.ui.Query("AiInput_" t ">CaretIndex")
-            if (v != "")
-                caret := Integer(v)
-        }
-        if (caret < 0)
-            caret := 0
-        if (caret > StrLen(text))
-            caret := StrLen(text)
-        newCaret := StrLen(this._AiNormalizeNewlines(SubStr(text, 1, caret), true))
-        this._aiNormGuard[t] := true
-        try {
-            this.ui.Update("AiInput_" t, "Text", norm)
-            this.ui.Update("AiInput_" t, "CaretIndex", String(newCaret))
-        } finally {
-            this._aiNormGuard[t] := false
         }
     }
 
@@ -461,6 +432,9 @@
 
     _AiFileUri(path) {
         p := StrReplace(path, "\", "/")
+        p := StrReplace(p, "%", "%25")
+        p := StrReplace(p, "#", "%23")
+        p := StrReplace(p, "?", "%3F")
         p := StrReplace(p, " ", "%20")
         if (RegExMatch(p, "^[A-Za-z]:"))
             p := "/" p
@@ -480,14 +454,19 @@
         this._AiRemoveAttach(t, id)
     }
 
-    _AiSyncPlaceholder(t) {
-        text := ""
-        try text := this.ui.Query("AiInput_" t)
+    _AiSyncPlaceholder(t, text := unset) {
+        if (!IsSet(text)) {
+            text := ""
+            try text := this.ui.Query("AiInput_" t)
+        }
         rec := this._aiVoiceRec && this._aiSttTab == t
         hasAtt := this._AiAttachList(t).Length > 0
         hasLive := rec && this._aiSttLive != ""
         vis := (Trim(text) == "" && !hasAtt && !hasLive) ? "Visible" : "Collapsed"
-        try this.ui.Update("AiInputPh_" t, "Visibility", vis)
+        if (this._aiPlaceholderVis.Has(t) && this._aiPlaceholderVis[t] == vis)
+            return
+        this.ui.Update("AiInputPh_" t, "Visibility", vis)
+        this._aiPlaceholderVis[t] := vis
     }
 
     _AiPasteClipboardImage(t) {

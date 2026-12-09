@@ -80,7 +80,11 @@ LoadMainSetting() {
     MainSoftData.RecordShowBorder := CfgRead(SettingFile, SettingSection, "RecordShowBorder", true)
     MainSoftData.RecordBackground := CfgRead(SettingFile, SettingSection, "RecordBackground", false)
     MainSoftData.RecordBackgroundWin := CfgRead(SettingFile, SettingSection, "RecordBackgroundWin", "{宏设置窗口绑定}")
-    MainSoftData.OCRTypeValue := CfgRead(SettingFile, SettingSection, "OCRType", 1) == 2 ? 2 : 1
+    MainSoftData.OCRTypeValue := RuntimeChoice.Code("OCRTypeValue", CfgRead(SettingFile, SettingSection, "OCRType", 1))
+    rapidModel := CfgRead(SettingFile, SettingSection, "RapidOcrModel", "tiny")
+    MainSoftData.RapidOcrModel := rapidModel == "small" || rapidModel == "medium" ? rapidModel : "tiny"
+    MainSoftData.TesseractOcrLanguage := CfgRead(SettingFile, SettingSection, "TesseractOcrLanguage", "")
+    MainSoftData.WindowsOcrLanguage := CfgRead(SettingFile, SettingSection, "WindowsOcrLanguage", "")
     MainSoftData.ExcelBackend := CfgRead(SettingFile, SettingSection, "ExcelBackend", 1) == 2 ? 2 : 1
     MainSoftData.IsBootStart := CfgRead(SettingFile, SettingSection, "IsBootStart", false)
     if (MainSoftData.IsBootStart == 1 || MainSoftData.IsBootStart == 2)

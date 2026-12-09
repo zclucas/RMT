@@ -1494,6 +1494,11 @@ public partial class AhkWpfEngine
                     try
                     {
                         object element = XamlReader.Parse(parts[2]);
+                        // Settled chat parts replace their live tail. Drop the old named TextBox
+                        // before registering the replacement so long streams do not retain old editors.
+                        var chatPart = ctrl as Border;
+                        if (chatPart != null && parts[0].StartsWith("AiStream_", StringComparison.Ordinal) && chatPart.Child != null)
+                            UnregisterNamesRecursive(chatPart.Child);
 
                         var visited = new System.Collections.Generic.HashSet<object>();
                         Action<object> registerNames = null;
@@ -1503,6 +1508,7 @@ public partial class AhkWpfEngine
                             var fe = obj as FrameworkElement;
                             if (fe != null)
                             {
+                                InitChatMediaElement(fe);
                                 if (!string.IsNullOrEmpty(fe.Name))
                                 {
                                     try {

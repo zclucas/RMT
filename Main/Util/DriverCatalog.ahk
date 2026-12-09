@@ -23,13 +23,20 @@ class RmtDriverCatalog {
         refresh := force || !this.checkedAt || A_TickCount - this.checkedAt >= 3000
         visible := []
         for entry in this.entries {
-            if (entry.id == "viiper" && (!RmtViiperSetup.Supported() || !RmtViiperSetup.Available()))
+            if (entry.id == "viiper" && !RmtViiperSetup.Supported())
                 continue
             if (refresh)
                 entry.installed := this.IsInstalled(entry.id)
             entry.busy := this.running.Has(entry.id)
-            if (entry.id == "viiper")
+            if (entry.id == "viiper") {
+                entry.available := RmtViiperSetup.Available()
                 entry.needsSetup := entry.installed && !RmtViiperSetup.UsbipReady()
+                for download in RmtExtensionCatalog.Snapshot()
+                    if (download.id == "viiper") {
+                        entry.download := download
+                        entry.busy := entry.busy || download.busy
+                    }
+            }
             visible.Push(entry)
         }
         if (refresh)

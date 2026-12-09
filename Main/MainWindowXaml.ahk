@@ -56,6 +56,12 @@ class MainWin {
         this._aiChatTab := 0
         this.aiChatTick := ObjBindMethod(this, "_AiPollChat")
         this.aiStartTick := ObjBindMethod(this, "_AiStartChat")
+        this._aiStream := Map()
+        this._aiHistoryJobs := Map()
+        this.aiHistoryTick := ObjBindMethod(this, "_AiRenderHistoryBatch")
+        this._aiPersistDirty := Map()
+        this.aiPersistTick := ObjBindMethod(this, "_AiSaveDirtySessions")
+        this._aiPlaceholderVis := Map()
         this._aiAttach := Map()      ; 页签 → [{id, kind, path, name}]
         this._aiAttachSeq := 0
         this._aiSttTab := 0          ; 正在录音的页签（同一时刻只有一路录音）
@@ -87,7 +93,6 @@ class MainWin {
         this._aiStickBottom := Map()
         this.aiScrollTick := ObjBindMethod(this, "_AiScrollPending")
         this._aiScrollTab := 0
-        this._aiNormGuard := Map()
         this._pendingMacroNav := ""
         this._globalSearchHits := []
         this._globalSearchSel := 0
@@ -96,6 +101,8 @@ class MainWin {
         this._globalSearchOpen := false
         this._searchPulse := ""
         this._macroGroupsOpen := false
+        this._macroGroupsAnim := false
+        this._macroGroupsFinishTick := ObjBindMethod(this, "_FinishMacroGroupsAnim")
         this._macroGroupID := ""
         this._macroGroupContextID := ""
         this._macroGroupKeys := Map()
@@ -174,11 +181,16 @@ class MainWin {
             this._sideTree := ""
             this._aiSeededTabs := Map()
             this._aiPendingCaret := Map()
-            this._aiNormGuard := Map()
+            this._aiStream := Map()
+            this._aiHistoryJobs := Map()
+            this._aiPlaceholderVis := Map()
+            SetTimer(this.aiHistoryTick, 0)
             for property in ["_statusCounterSig", "_statusRunSig", "_statusTotalSig", "_statusRunTooltipSig", "_statusLabelSig", "_statusFooterSig"]
                 if (this.HasOwnProp(property))
                     this.DeleteProp(property)
             this._aiAnim := false
+            this._macroGroupsAnim := false
+            SetTimer(this._macroGroupsFinishTick, 0)
             this._aiDrag := false
             this.BuildAndShow(,, MainSoftData.TableIndex)
             WaitMainWinReady(ObjBindMethod(this, "_FinishWindowRecovery", this.ui))
@@ -385,7 +397,7 @@ class MainWin {
                 vgOuter.Cols("Auto", "*")
                 this._BuildMacroGroupPanel(vgOuter, idx)
                 vg := vgOuter.Add("Grid").Name("TabGrid_" idx).Grid_Column(1)
-                vg.Margin(MainSoftData.ShowMacroGroups ? "18,0,0,0" : "0")
+                vg.Margin(MainSoftData.ShowMacroGroups ? "14,0,0,0" : "0")
                 vgOuter.Add("Button").Name("BtnMacroGroups_" idx).Grid_Column(1)
                     .HorizontalAlignment("Left").VerticalAlignment("Center").Panel_ZIndex(10)
                     .Style("{StaticResource RmtGroupRailBtn}").Margin("-2,0,0,0")
@@ -418,7 +430,7 @@ class MainWin {
                     .Panel_ZIndex(10)
                     .Style("{StaticResource RmtAiRailBtn}").Margin(this._AiRailMargin())
                     .Content(Chr(this.aiAssistOpen ? 0xE76C : 0xE76B)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(12)
-                    .ToolTip(GetLang("AI 助手"))
+                    .ToolTip(GetLang("若小兔"))
             } else {
                 ; 工具页内容已按固定工作台尺寸排版；保留滚轮滚动能力但不显示无意义的细窄滚动条。
                 ; 设置页做成固定「设置中心」工作台：外层必须 Disabled（Disabled 才会把视口高度交给内容，
@@ -728,11 +740,10 @@ class MainWin {
         this.ui.OnEvent("StatusPluginImport", "Click", ObjBindMethod(this, "_StatusPluginTransfer", "import"))
         this.ui.OnEvent("StatusPopAction", "Click", ObjBindMethod(this, "_StatusPopAction"))
         this.ui.OnEvent("StatusTabExtensions", "Click", ObjBindMethod(this, "_SelectStatusDownloadTab", "extensions"))
+        this.ui.OnEvent("StatusTabOCR", "Click", ObjBindMethod(this, "_SelectStatusDownloadTab", "ocr"))
         this.ui.OnEvent("StatusTabDrivers", "Click", ObjBindMethod(this, "_SelectStatusDownloadTab", "drivers"))
         this.ui.OnEvent("StatusTabDownloaded", "Click", ObjBindMethod(this, "_SelectStatusDownloadTab", "downloaded"))
         this.ui.OnEvent("StatusTabDownloads", "Click", ObjBindMethod(this, "_SelectStatusDownloadTab", "downloads"))
-        for spec in [["All", "all"], ["Models", "models"], ["Other", "other"]]
-            this.ui.OnEvent("StatusFilter" spec[1], "Click", ObjBindMethod(this, "_SelectStatusExtensionFilter", spec[2]))
         ; 底栏指标上的悬停与点击不在这里绑：引擎自己接管容器事件（StatusBarHost.cs），
         ; 省掉「事件回 AHK → SetTimer 转回引擎」这一圈
 
@@ -925,6 +936,8 @@ class MainWin {
         this.HideSideDebugTools()
         this._AiVoiceClose()
         this._AiPersistAllTabs()
+        SetTimer(this.aiHistoryTick, 0)
+        this._aiHistoryJobs.Clear()
         this.closed := true
         OnGuiClose()
         this.ui := ""
@@ -1038,21 +1051,13 @@ class MainWin {
     }
 
     ; ============================================================
-    ; 宏列表的两个弹出菜单（模块新增类型 / 触发键列右键）
+    ; 宏列表触发键列右键菜单
     ; 跟随软件主题的 WPF ContextMenu，不用系统原生菜单（原生菜单配色割裂）。
     ; 宿主 Border 零尺寸且折叠，只作为 ContextMenu 的挂载点。
     ; ============================================================
     _BuildMacroListContextMenus(host) {
         menuFs := String(XAMLHost.PopupFontSizeDeclared())
         ff := (MainSoftData.HasProp("FontType") && MainSoftData.FontType != "") ? MainSoftData.FontType : "微软雅黑"
-
-        kindHost := host.Add("Border").Name("FoldAddKindCMHost").Grid_Row(1).Grid_Column(0)
-            .Width("0").Height("0").Visibility("Collapsed")
-        kindCm := kindHost.Add("Border.ContextMenu").Add("ContextMenu").Name("FoldAddKindCM")
-            .MinWidth("140").Placement("MousePoint").FontSize(menuFs).FontFamily(ff)
-            .Background("{DynamicResource DropdownBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness(1)
-        for def in MacroKinds()
-            kindCm.Add("MenuItem").Name("FoldAddKind_" def[1]).Header(GetLang(def[2]))
 
         tkHost := host.Add("Border").Name("TriggerKeyCMHost").Grid_Row(1).Grid_Column(0)
             .Width("0").Height("0").Visibility("Collapsed")
@@ -1064,19 +1069,8 @@ class MainWin {
     }
 
     _BindMacroListContextMenus() {
-        for def in MacroKinds()
-            this._Bind("FoldAddKind_" def[1], "Click", this._OnFoldAddKindPicked.Bind(this, def[1]))
         this._Bind("TriggerKeyMIVoice", "Click", this._OnTriggerKeyPicked.Bind(this, "Voice"))
         this._Bind("TriggerKeyMICustom", "Click", this._OnTriggerKeyPicked.Bind(this, "Custom"))
-    }
-
-    ; 打开「新增模块」：类型在建模块时一次选定，之后只显示不可改
-    OpenFoldAddKindMenu(tableItem, foldIndex) {
-        if (!IsObject(this.ui) || this.closed)
-            return
-        this._foldAddCtx := {tableItem: tableItem, foldIndex: foldIndex}
-        this._SyncMainCtxMenuFont("FoldAddKindCM")
-        try this.ui.Update("FoldAddKindCM", "IsOpen", "True")
     }
 
     ; 打开触发键列右键菜单。按条目情况隐藏无关项，避免弹出空菜单。
@@ -1095,14 +1089,6 @@ class MainWin {
         this.ui.Update("TriggerKeyMICustom", "Visibility", showCustom ? "Visible" : "Collapsed")
         this._SyncMainCtxMenuFont("TriggerKeyCM")
         try this.ui.Update("TriggerKeyCM", "IsOpen", "True")
-    }
-
-    _OnFoldAddKindPicked(kind, *) {
-        ctx := this.HasOwnProp("_foldAddCtx") ? this._foldAddCtx : ""
-        this._foldAddCtx := ""
-        if (!IsObject(ctx))
-            return
-        InsertFoldOfKind(ctx.tableItem, ctx.foldIndex, kind)
     }
 
     _OnTriggerKeyPicked(which, *) {

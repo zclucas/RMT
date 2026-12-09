@@ -104,7 +104,7 @@ class VirtualListHost {
         symbol := GetMacroTriggerSymbol(tableItem, item)
         kind := GetItemFoldData(tableItem, i).kind
         isImageConfig := FoldKindUsesModuleKey(kind)
-        configImagePath := isImageConfig ? this._ConfigImagePath(t, item) : ""
+        configImagePath := isImageConfig ? this._ConfigImagePath(t, item, kind) : ""
         val := "R" t "_" i
             . US . this._Esc(item.Remark)
             . US . this._Esc(this._TKStr(tableItem, i, t))
@@ -112,7 +112,7 @@ class VirtualListHost {
             . US . this._Esc(this._Loop(tableItem, i))
             . US . (item.Forbid ? "1" : "0")
             . US . this._Color(tableItem, i)
-            . US . (i ".")
+            . US . (BuildMacroGroupSequenceNumbers(tableItem)[i] ".")
             . US . String(GetMacroEditKind(item.Macro))
             . US . (symbol == "Network" ? "1" : "0")   ;§23 网络宏标志（说明按钮/触发类型隐藏）
             . US . (isImageConfig ? "1" : "0")                    ; 轮盘/浮窗模块：图片配置按钮 + 隐藏触发类型
@@ -148,6 +148,7 @@ class VirtualListHost {
     ; ============ VL_INIT 数据构建 ============
     _BuildRecords(t, tableItem, filter := "") {
         NormalizeFoldItemOrder(tableItem)   ; 修复历史「新增模块插错位」导致的行号乱序（按模块稳定归位）
+        sequenceNumbers := BuildMacroGroupSequenceNumbers(tableItem)
         q := Trim(String(filter))
         isSearch := (q != "")
         ql := StrLower(q)
@@ -173,7 +174,7 @@ class VirtualListHost {
                 if (isSearch && !this._RowMatchesFilter(tableItem, i, t, ql, fold))
                     continue
                 symbol := GetMacroTriggerSymbol(tableItem, item)
-                configImagePath := foldIsImage ? this._ConfigImagePath(t, item) : ""
+                configImagePath := foldIsImage ? this._ConfigImagePath(t, item, foldKind) : ""
                 hitRows .= "R" t "_" i
                     . US . this._Esc(item.Remark)
                     . US . this._Esc(this._TKStr(tableItem, i, t))
@@ -181,7 +182,7 @@ class VirtualListHost {
                     . US . this._Esc(this._Loop(tableItem, i))
                     . US . (item.Forbid ? "1" : "0")
                     . US . this._Color(tableItem, i)
-                    . US . (i ".")
+                    . US . (sequenceNumbers[i] ".")
                     . US . String(GetMacroEditKind(item.Macro))
                     . US . (symbol == "Network" ? "1" : "0")   ;§23 网络宏标志
                     . US . (foldIsImage ? "1" : "0")                    ; 轮盘/浮窗模块图片配置标志
@@ -214,6 +215,7 @@ class VirtualListHost {
                 . US . FoldKindCode(foldKind)
                 . US . this._Esc(GetLang(FoldKindLabel(foldKind)))
                 . US . FoldKindGlyph(foldKind)
+                . US . (CanChangeFoldKind(tableItem, fold) ? "1" : "0")
                 . RS
             records .= hitRows
         }
@@ -279,14 +281,14 @@ class VirtualListHost {
         return fields
     }
 
-    _ConfigImagePath(t, item) {
+    _ConfigImagePath(t, item, kind) {
         path := item.IcoPath
         if (path == "" || path == "0")
             return ""
         if (FileExist(path))
             return path
         ; 图标目录按模块种类分流；旧配置两种目录都试一遍，避免合并后找不到图
-        dirName := GetTableSymbol(t) == "UI" ? "UIIcon" : "MenuIcon"
+        dirName := kind == "Panel" ? "UIIcon" : "MenuIcon"
         fullPath := A_WorkingDir "\Setting\" MySoftData.CurSettingName "\Images\" dirName "\" path
         if (FileExist(fullPath))
             return fullPath
@@ -296,12 +298,13 @@ class VirtualListHost {
     }
 
     _TKType(tableItem, i, t) {
-        ; 手势没有按下/松开类型，虚拟卡片用 -1 选择双入口。
-        if (GetMacroTriggerSymbol(tableItem, tableItem.Items[i]) == "Gesture")
+        ; 手势双入口仅属于触发模块，图片模块不能继承条目来源的布局。
+        kind := GetItemFoldData(tableItem, i).kind
+        if (kind == "Trigger" && GetMacroTriggerSymbol(tableItem, tableItem.Items[i]) == "Gesture")
             return "-1"
         item := tableItem.Items[i]
         ; 浮窗按钮固定「开关」语义，按所属模块种类判定
-        return GetItemFoldData(tableItem, i).kind == "Panel" ? "3" : (item.TriggerType - 1)
+        return kind == "Panel" ? "3" : (item.TriggerType - 1)
     }
 
     _Loop(tableItem, i) {
@@ -310,7 +313,8 @@ class VirtualListHost {
     }
 
     _IsLoopLocked(tableItem, item) {
-        return GetMacroTriggerSymbol(tableItem, item) == "Normal" && RuntimeChoice.Key("TriggerType", item.TriggerType) == "松止"
+        fold := tableItem.GetFold(item.FoldID)
+        return GetFoldKind(fold, tableItem) == "Trigger" && GetMacroTriggerSymbol(tableItem, item) == "Normal" && RuntimeChoice.Key("TriggerType", item.TriggerType) == "松止"
     }
 
     _Color(tableItem, i) {
@@ -360,7 +364,9 @@ class VirtualListHost {
                 case "TKBtn": this._DeferDialog("TKBtn", this._EditTK.Bind(this, tableItem, idx, event))
                 case "TKBtnR":
                     ; §23 网络宏：右键触发键列 = 直接复制单次 URL；其余表保持自定义触发串
-                    if (GetMacroTriggerSymbol(tableItem, tableItem.Items[idx]) == "Network")
+                    if (FoldKindUsesModuleKey(GetItemFoldData(tableItem, idx).kind))
+                        this._DeferDialog("ImageConfig", this._EditTK.Bind(this, tableItem, idx, event))
+                    else if (GetMacroTriggerSymbol(tableItem, tableItem.Items[idx]) == "Network")
                         OnItemNetworkCopyUrl(tableItem, idx, "", event)
                     else if (IsLegacyTriggerSymbol(tableItem.Symbol) && GetMacroTriggerSymbol(tableItem, tableItem.Items[idx]) != "Normal")
                         this._DeferDialog("TriggerSourceEdit", this._EditTK.Bind(this, tableItem, idx, event))
@@ -411,22 +417,22 @@ class VirtualListHost {
     }
 
     _OpenItemEdit(tableItem, t, idx) {
-        (CheckIsMacroTable(t) ? OnItemEditMacro : OnItemEditReplaceKey)(tableItem, idx)
+        (GetItemFoldData(tableItem, idx).kind == "Replace" ? OnItemEditReplaceKey : OnItemEditMacro)(tableItem, idx)
     }
 
-    ; 触发键按钮分发表类型（复刻旧 _BindItemRow）
+    ; 图片配置按模块种类分流；其余条目按触发来源打开编辑器。
     _EditTK(tableItem, i, event) {
-        t := tableItem.Index
         source := GetMacroTriggerSource(tableItem, tableItem.Items[i])
         symbol := GetMacroTriggerSymbol(tableItem, tableItem.Items[i])
-        if (symbol == "String")
+        kind := GetItemFoldData(tableItem, i).kind
+        if (kind == "Wheel")
+            OnItemMenuMacroSettingClick(tableItem, i, event)
+        else if (kind == "Panel")
+            OnUIMacroSettingClick(tableItem, i, event)
+        else if (symbol == "String")
             OnItemEditTriggerStr(tableItem, i, event)
         else if (symbol == "Timing")
             OnItemEditTiming(tableItem, i, event)
-        else if (CheckIsMenuMacroTable(t))
-            OnItemMenuMacroSettingClick(tableItem, i, event)
-        else if (GetTableSymbol(t) == "UI")
-            OnUIMacroSettingClick(tableItem, i, event)
         else if (symbol == "Voice")
             ; 虚拟列表事件来自 XAML IPC；延后到当前 VL_CLICK 返回后再创建 XAML 子窗，
             ; 避免在桥接事件回调中同步创建第二个引擎窗口导致宿主直接退出。
@@ -537,6 +543,21 @@ class VirtualListHost {
         tableItem.Folds.InsertAt(pos, fold)
     }
 
+    ; 替换映射与指令流不能互移；轮盘仍保留最多八项的限制。
+    _CanMoveItemToFold(tableItem, item, toFoldID) {
+        if (item.FoldID == toFoldID)
+            return true
+        sourceFold := tableItem.GetFold(item.FoldID)
+        targetFold := tableItem.GetFold(toFoldID)
+        if (!sourceFold || !targetFold)
+            return false
+        sourceKind := GetFoldKind(sourceFold, tableItem)
+        targetKind := GetFoldKind(targetFold, tableItem)
+        if ((sourceKind == "Replace") != (targetKind == "Replace"))
+            return false
+        return targetKind != "Wheel" || GetFoldItemCount(tableItem, targetFold) < 8
+    }
+
     ; 宏移动：Items[fromIdx] 移到 Items[tgtIdx] 前/后（目标宏的模块；跨模块时改 FoldID）
     MoveItemTo(tableItem, fromIdx, tgtIdx, before) {
         if (fromIdx == tgtIdx)
@@ -550,6 +571,8 @@ class VirtualListHost {
         item := tableItem.Items[fromIdx]
         tgtItem := tableItem.Items[tgtIdx]
         targetFoldID := tgtItem.FoldID
+        if (!this._CanMoveItemToFold(tableItem, item, targetFoldID))
+            return
         tableItem.Items.RemoveAt(fromIdx)
         if (tgtIdx > fromIdx)
             tgtIdx--
@@ -565,6 +588,8 @@ class VirtualListHost {
     ; 宏移入指定模块（posMode: head=模块首 tail=模块尾）
     MoveItemToFold(tableItem, fromIdx, toFoldID, posMode) {
         item := tableItem.Items[fromIdx]
+        if (!this._CanMoveItemToFold(tableItem, item, toFoldID))
+            return
         tableItem.Items.RemoveAt(fromIdx)
         item.FoldID := toFoldID
         if (posMode == "tail") {
@@ -606,6 +631,8 @@ class VirtualListHost {
                 return
             switch field {
                 case "Source":
+                    if (GetItemFoldData(tableItem, idx).kind != "Trigger")
+                        return
                     sourceIndex := Integer(value) + 1
                     if (sourceIndex < 1 || sourceIndex > MacroTriggerSources().Length)
                         return
@@ -616,6 +643,8 @@ class VirtualListHost {
                     return
                 case "Remark": item.Remark := value
                 case "TKType":
+                    if (FoldKindUsesModuleKey(GetItemFoldData(tableItem, idx).kind))
+                        return
                     if (this._IsLoopLocked(tableItem, item))
                         item.LoopCount := "-1"
                     item.TriggerType := Integer(value) + 1
@@ -632,6 +661,11 @@ class VirtualListHost {
             if (!fold)
                 return
             switch field {
+                case "FoldKind":
+                    kindIndex := Integer(value) + 1
+                    if (kindIndex >= 1 && kindIndex <= FoldKinds().Length)
+                        SetTimer(SetEmptyFoldKind.Bind(tableItem, fold, FoldKinds()[kindIndex]), -1)
+                    return
                 case "FoldSource":
                     sourceIndex := Integer(value) + 1
                     if (sourceIndex < 1 || sourceIndex > FoldTriggerSources().Length)
@@ -642,7 +676,10 @@ class VirtualListHost {
                     }
                     return
                 case "FoldRemark": fold.Remark := value
-                case "FoldTKType": fold.TKType := Integer(value) + 1
+                case "FoldTKType":
+                    if (GetFoldKind(fold, tableItem) == "Panel")
+                        return
+                    fold.TKType := Integer(value) + 1
                 case "FoldTK": fold.TK := value
             }
         }

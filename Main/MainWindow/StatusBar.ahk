@@ -79,7 +79,6 @@
         this._statusPopMode := ""
         this._statusPopSig := ""
         this._statusDownloadTab := "extensions"
-        this._statusExtensionFilter := "all"
         layer := main.Add("Grid").Grid_Row(0).Grid_RowSpan(3).Grid_Column(0).Grid_ColumnSpan(2).Panel_ZIndex(40)
         layer.Add("Border").Name("StatusPopMask").Visibility("Collapsed")
             .Background("{DynamicResource ModalScrim}").Margin("0,0,0,36")
@@ -89,14 +88,14 @@
             .Background("{DynamicResource SurfaceElevated}").BorderBrush("{DynamicResource OutlineStroke}")
             .BorderThickness("1").CornerRadius("4")
         pop.InjectResources(RmtDownloadSource.ButtonStyle("StatusDownloadSourceButton"))
-        pop.InjectResources('<Style x:Key="StatusDeleteButton" TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ErrorColor}"/>'
-            . '<Setter Property="Foreground" Value="{DynamicResource ActionText}"/><Setter Property="Background" Value="{DynamicResource ErrorColor}"/>'
+        pop.InjectResources('<Style x:Key="StatusDeleteButton" TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>'
+            . '<Setter Property="Foreground" Value="{DynamicResource TextMain}"/><Setter Property="Background" Value="{DynamicResource MainDeleteButtonBg}"/>'
             . '<Setter Property="Cursor" Value="Hand"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
             . '<Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">'
             . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>'
             . '<ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True">'
-            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource ErrorBtnHover}"/></Trigger>'
-            . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource ErrorBtnPress}"/></Trigger>'
+            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainDangerHoverBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ErrorColor}"/></Trigger>'
+            . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainDangerPressBg}"/></Trigger>'
             . '<Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5"/></Trigger>'
             . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
         pop.InjectResources('<Style x:Key="StatusIconButton" TargetType="Button"><Setter Property="BorderThickness" Value="1"/>'
@@ -111,7 +110,7 @@
             . '<Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5"/></Trigger>'
             . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
         g := pop.Add("Grid")
-        g.Rows(40, "Auto", "Auto", "*", "Auto")
+        g.Rows(40, "Auto", "*", "Auto")
         head := g.Add("Grid").Margin("14,0,6,0")
         head.Cols("*", "Auto")
         head.Add("TextBlock").Name("StatusPopTitle").Text(GetLang("通知"))
@@ -134,29 +133,18 @@
             row.Add("TextBlock").Text(GetLang(spec[2])).VerticalAlignment("Center")
         }
         tabs := g.Add("StackPanel").Orientation("Horizontal").HorizontalAlignment("Left").Name("StatusDownloadTabs").Grid_Row(1).Margin("10,0,10,0").Visibility("Collapsed")
-        pop.InjectResources(XamlStateButtonStyle("StatusDownloadTab", "RadioButton", "10,9"))
-        for spec in [["Extensions", "扩展", 0xEA86], ["Drivers", "驱动", 0xE964], ["Downloaded", "已下载", 0xE930], ["Downloads", "下载中", 0xE896]] {
+        pop.InjectResources(XamlStateButtonStyle("StatusDownloadTab", "RadioButton", "8,4"))
+        for spec in [["Extensions", "模型", 0xE99A], ["OCR", "OCR", 0xE8D2], ["Drivers", "驱动", 0xE964], ["Downloaded", "已下载", 0xE930], ["Downloads", "下载中", 0xE896]] {
             tab := tabs.Add("RadioButton").Name("StatusTab" spec[1]).GroupName("StatusDownloadsTab")
-                .Style("{StaticResource StatusDownloadTab}").IsChecked(spec[1] == "Extensions" ? "True" : "False")
+                .Style("{StaticResource StatusDownloadTab}").MinHeight(0).Height(30).IsChecked(spec[1] == "Extensions" ? "True" : "False")
             row := tab.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center")
             row.Add("TextBlock").Name("StatusTab" spec[1] "Glyph").Text(Chr(spec[3])).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(16)
                 .Width(20).Margin("0,0,6,0").VerticalAlignment("Center").TextAlignment("Center")
             row.Add("TextBlock").Name("StatusTab" spec[1] "Text").Text(GetLang(spec[2])).VerticalAlignment("Center")
         }
-        filters := g.Add("StackPanel").Name("StatusExtensionFilters").Grid_Row(2).Orientation("Horizontal")
-            .HorizontalAlignment("Left").Margin("10,3,10,3").Visibility("Collapsed")
-        filters.InjectResources(XamlStateButtonStyle("StatusExtensionFilter", "RadioButton", "0"))
-        for spec in [["All", "全部", 0xE71D], ["Models", "模型", 0xE99A], ["Other", "其他", 0xE712]] {
-            tab := filters.Add("RadioButton").Name("StatusFilter" spec[1]).GroupName("StatusExtensionFilter")
-                .Style("{StaticResource StatusExtensionFilter}").IsChecked(spec[1] == "All" ? "True" : "False")
-                .Width(38).Height(28).MinHeight(0).Margin("0,0,4,0").ToolTip(GetLang(spec[2]))
-                .SetProp("AutomationProperties.Name", GetLang(spec[2]))
-            tab.Add("TextBlock").Text(Chr(spec[3])).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets")
-                .FontSize(16).VerticalAlignment("Center").HorizontalAlignment("Center")
-        }
-        scroll := g.Add("ScrollViewer").Name("StatusPopScroll").Grid_Row(3).VerticalScrollBarVisibility("Auto").Margin("10,0,10,0")
+        scroll := g.Add("ScrollViewer").Name("StatusPopScroll").Grid_Row(2).VerticalScrollBarVisibility("Auto").Margin("10,0,10,0")
         scroll.Add("StackPanel").Name("StatusPopItems")
-        foot := g.Add("Grid").Name("StatusPopFooter").Grid_Row(4).Height(44).Margin("12,0,12,0").Visibility("Collapsed")
+        foot := g.Add("Grid").Name("StatusPopFooter").Grid_Row(3).Height(44).Margin("12,0,12,0").Visibility("Collapsed")
         foot.Cols("*", "Auto")
         foot.Add("TextBlock").Name("StatusPopSummary").VerticalAlignment("Center")
             .Foreground("{DynamicResource TextSub}").TextTrimming("CharacterEllipsis")
@@ -194,14 +182,14 @@
         if (this.HasOwnProp("_statusPopOpen") && this._statusPopOpen)
             this._RefreshStatusPop(true)
         active := 0
-        for job in RmtDownloadManager.Snapshot() {
+        for job in AiLocalModels.DownloadSnapshot(RmtDownloadManager.Snapshot()) {
             if (job.status != "queued" && job.status != "downloading")
                 continue
             ; 按任务 ID 延后计数，不影响途中失败、取消或其他并发下载。
             inFlight := false
             if (this.HasOwnProp("_statusFlights"))
                 for , jobId in this._statusFlights
-                    if (jobId == job.id) {
+                    if (jobId == job.id || (job.HasOwnProp("jobIds") && this._StatusJobContains(job, jobId))) {
                         inFlight := true
                         break
                     }
@@ -414,21 +402,6 @@
         return GetLang("下载中") (active > 0 ? "(" active ")" : "")
     }
 
-    _SelectStatusExtensionFilter(filter, *) {
-        this._statusExtensionFilter := filter
-        this._statusPopSig := ""
-        SetTimer(ObjBindMethod(this, "_RefreshStatusPop"), -1)
-        this.ui.Update("StatusPopScroll", "ScrollToTop", "")
-    }
-
-    _StatusMatchesExtensionFilter(entry) {
-        switch this._statusExtensionFilter {
-            case "models": return entry.kind == "translate" || entry.kind == "stt"
-            case "other": return entry.kind != "translate" && entry.kind != "stt"
-            default: return true
-        }
-    }
-
     _UpdateStatusPopAction() {
         signature := this._statusPopMode "|" this._statusDownloadTab
         if (signature == (this.HasOwnProp("_statusFooterSig") ? this._statusFooterSig : ""))
@@ -436,7 +409,6 @@
         this._statusFooterSig := signature
         download := this._statusPopMode == "download"
         this.ui.BatchUpdate([
-            {ControlName: "StatusExtensionFilters", PropertyName: "Visibility", Value: download && this._statusDownloadTab == "extensions" ? "Visible" : "Collapsed"},
             {ControlName: "StatusPopFooter", PropertyName: "Visibility", Value: !download || this._statusDownloadTab == "downloads" ? "Visible" : "Collapsed"},
             {ControlName: "StatusPopAction", PropertyName: "Visibility", Value: !download || this._statusDownloadTab == "downloads" ? "Visible" : "Collapsed"},
             {ControlName: "StatusPopSummary", PropertyName: "Visibility", Value: !download || this._statusDownloadTab == "downloads" ? "Visible" : "Collapsed"},
@@ -456,7 +428,7 @@
             return
         }
         entries := RmtExtensionCatalog.Snapshot()
-        signature := this._statusDownloadTab "|" this._statusExtensionFilter
+        signature := this._statusDownloadTab
         for entry in entries
             signature .= "|" entry.id "|" entry.detail "|" entry.busy "|" entry.installed
         if (this._statusDownloadTab == "downloaded")
@@ -469,13 +441,11 @@
         visibleCount := 0
         groups := Map()
         for index, entry in entries {
-            if (entry.kind == "viiper" && entry.installed)
+            if (!this._StatusEntryVisible(entry))
                 continue
-            if ((this._statusDownloadTab == "downloaded") != !!entry.installed)
+            if (this._statusDownloadTab != "ocr" && (this._statusDownloadTab == "downloaded") != !!entry.installed)
                 continue
             if (this._statusDownloadTab == "extensions" && entry.busy)
-                continue
-            if (this._statusDownloadTab == "extensions" && !this._StatusMatchesExtensionFilter(entry))
                 continue
             visibleCount++
             this._StatusGroupAdd(groups, this._StatusEntryCategory(entry), this._StatusExtensionRowXaml(index, entry))
@@ -494,14 +464,13 @@
         if (!visibleCount && !completed.Length)
             updates.Push({ControlName: "StatusPopItems", PropertyName: "AddXamlItem", Value: this._StatusPopEmptyXaml(GetLang(this._statusDownloadTab == "downloaded" ? "暂无已下载扩展或文件" : "暂无可下载扩展"))})
         this.ui.BatchUpdate(updates)
+        this._BindStatusGroupToggles()
         for index, entry in entries {
-            if (entry.kind == "viiper" && entry.installed)
+            if (!this._StatusEntryVisible(entry))
                 continue
-            if ((this._statusDownloadTab == "downloaded") != !!entry.installed)
+            if (this._statusDownloadTab != "ocr" && (this._statusDownloadTab == "downloaded") != !!entry.installed)
                 continue
             if (this._statusDownloadTab == "extensions" && entry.busy)
-                continue
-            if (this._statusDownloadTab == "extensions" && !this._StatusMatchesExtensionFilter(entry))
                 continue
             this._Bind("StatusExtension_" index, "Click", this._StatusExtensionClick(entry.id))
             if (entry.installed)
@@ -514,7 +483,18 @@
                 this._Bind("StatusDl" action "_" index, "Click", this._StatusPopJob(job.id, action))
     }
 
+    _StatusEntryVisible(entry) {
+        if (entry.kind == "viiper" || entry.kind == "driver-installer")
+            return this._statusDownloadTab == "downloaded" && entry.installed
+        ocr := InStr(this._StatusEntryCategory(entry), "ocr") == 1
+        return this._statusDownloadTab == "ocr" ? ocr : this._statusDownloadTab == "extensions" ? !ocr : true
+    }
+
     _StatusEntryCategory(entry) {
+        if (entry.HasOwnProp("module"))
+            return entry.module
+        if (entry.HasOwnProp("category"))
+            return entry.category
         return entry.kind == "asset" ? "ocr" : entry.kind == "yolo" ? "vision" : entry.kind == "viiper" ? "keyboard-driver" : entry.kind
     }
 
@@ -524,9 +504,12 @@
 
     _StatusCategoryTitle(category) {
         switch category {
+            case "ai": return GetLang("若小兔")
             case "stt": return GetLang("语音模型")
             case "translate": return GetLang("翻译模型")
             case "ocr": return "OCR"
+            case "ocr-tesseract": return "Tesseract OCR"
+            case "ocr-rapid": return "RapidOCR"
             case "vision": return "YOLO"
             case "keyboard-driver": return GetLang("键盘驱动")
             case "gamepad-driver": return GetLang("手柄驱动")
@@ -536,9 +519,10 @@
 
     _StatusCategoryColor(category) {
         switch category {
+            case "ai": return "#208B5CF6"
             case "stt": return "#200EA5E9"
             case "translate": return "#208B5CF6"
-            case "ocr": return "#20F59E0B"
+            case "ocr", "ocr-tesseract", "ocr-rapid": return "#20F59E0B"
             case "vision": return "#203B82F6"
             case "keyboard-driver": return "#2010B981"
             case "gamepad-driver": return "#20EC4899"
@@ -549,6 +533,13 @@
     _StatusEntryLabel(entry) {
         label := RegExReplace(entry.name, "^(语音模型|翻译模型)\s*[·・]\s*")
         return GetLang(entry.kind == "asset" ? RegExReplace(label, "\s+OCR$", "") : label)
+    }
+
+    _StatusEntryDescription(entry) {
+        if (this._statusDownloadTab != "extensions")
+            return GetLang(entry.description)
+        model := entry.HasOwnProp("kind") && (entry.kind == "ai" || entry.kind == "bundle" || entry.kind == "stt" || entry.kind == "translate")
+        return Format(GetLang(model ? "模型：{}" : "组件：{}"), GetLang(entry.description))
     }
 
     _StatusJobEntry(job, entries) {
@@ -582,20 +573,58 @@
 
     _StatusGroupUpdates(groups) {
         updates := [{ControlName: "StatusPopItems", PropertyName: "ClearItems", Value: ""}]
+        this._statusGroupOverflow := []
+        if (!this.HasOwnProp("_statusGroupExpanded"))
+            this._statusGroupExpanded := Map()
         if (!groups.HasOwnProp("order"))
             return updates
-        for category in groups.order {
+        order := []
+        ; 模型按 AI 助手、语音、翻译、YOLO 排列；OCR 保持 Rapid、Tesseract 顺序。
+        preferred := ["ai", "stt", "translate", "vision", "ocr-rapid", "ocr-tesseract"]
+        ordered := Map()
+        for category in preferred
+            if (groups.Has(category)) {
+                order.Push(category)
+                ordered[category] := true
+            }
+        for category in groups.order
+            if (!ordered.Has(category))
+                order.Push(category)
+        for category in order {
             rows := groups[category]
-            xaml := '<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Margin="0,0,0,12" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1" CornerRadius="4"><StackPanel>'
-                . '<TextBlock Text="' this._XmlEsc(this._StatusCategoryTitle(category)) '" FontWeight="SemiBold" Margin="10,8,10,0" Foreground="{DynamicResource TextSub}"/>'
+            expanded := this._statusGroupExpanded.Get(this._statusDownloadTab "|" category, false)
+            preview := "", overflow := "", overflowCount := 0
             for index, row in rows {
-                if (index > 1)
-                    xaml .= '<Border Height="1" Margin="10,0" Background="{DynamicResource InputStroke}"/>'
-                xaml .= row
+                separator := index > 1 ? '<Border Height="1" Margin="10,0" Background="{DynamicResource InputStroke}"/>' : ""
+                if (index > 2) {
+                    overflow .= separator row
+                    overflowCount++
+                } else
+                    preview .= separator row
+            }
+            xaml := '<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Margin="0,0,0,12" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1" CornerRadius="4"><StackPanel>'
+                . '<TextBlock Text="' this._XmlEsc(this._StatusCategoryTitle(category)) '" FontWeight="SemiBold" Margin="10,8,10,0" Foreground="{DynamicResource TextSub}"/>' preview
+            if (overflowCount) {
+                this._statusGroupOverflow.Push(category)
+                xaml .= '<StackPanel Visibility="' (expanded ? "Visible" : "Collapsed") '">' overflow '</StackPanel>'
+                    . '<Button Name="StatusGroupMore_' StrReplace(category, "-", "_") '" Margin="10,6,10,8" Padding="8,5" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="'
+                    . this._XmlEsc(expanded ? GetLang("收起") : Format(GetLang("展开其余 {} 项"), overflowCount)) '"/>'
             }
             updates.Push({ControlName: "StatusPopItems", PropertyName: "AddXamlItem", Value: xaml '</StackPanel></Border>'})
         }
         return updates
+    }
+
+    _BindStatusGroupToggles() {
+        for category in this._statusGroupOverflow
+            this._Bind("StatusGroupMore_" StrReplace(category, "-", "_"), "Click", ObjBindMethod(this, "OnStatusGroupMore", category))
+    }
+
+    OnStatusGroupMore(category, *) {
+        key := this._statusDownloadTab "|" category
+        this._statusGroupExpanded[key] := !this._statusGroupExpanded.Get(key, false)
+        this._statusPopSig := ""
+        this._RefreshStatusDownloadTab()
     }
 
     _StatusStandaloneDownload(job, entries) {
@@ -618,7 +647,7 @@
         entries := RmtDriverCatalog.Snapshot()
         signature := "drivers"
         for entry in entries
-            signature .= "|" entry.id "|" entry.installed "|" entry.busy "|" (entry.HasOwnProp("needsSetup") && entry.needsSetup)
+            signature .= "|" entry.id "|" entry.installed "|" entry.busy "|" (entry.HasOwnProp("available") && entry.available) "|" (entry.HasOwnProp("needsSetup") && entry.needsSetup)
         if (signature == this._statusPopSig)
             return
         this._statusPopSig := signature
@@ -626,7 +655,13 @@
         for index, entry in entries
             this._StatusGroupAdd(groups, this._StatusDriverCategory(entry), this._StatusDriverRowXaml(index, entry))
         this.ui.BatchUpdate(this._StatusGroupUpdates(groups))
+        this._BindStatusGroupToggles()
         for index, entry in entries {
+            if (entry.id == "viiper" && !entry.available) {
+                this._Bind("StatusExtension_DriverViiper", "Click", this._StatusExtensionClick("viiper"))
+                this._Bind("StatusExtensionBackup_DriverViiper", "Click", this._StatusExtensionClick("viiper", true))
+                continue
+            }
             this._Bind("StatusDriver_" index, "Click", this._StatusDriverClick(entry.id, entry.installed ? "uninstall" : "install"))
             if (entry.HasOwnProp("needsSetup") && entry.needsSetup)
                 this._Bind("StatusDriverSetup_" index, "Click", this._StatusDriverClick(entry.id, "repair"))
@@ -634,13 +669,15 @@
     }
 
     _StatusDriverRowXaml(index, entry) {
+        if (entry.id == "viiper" && !entry.available)
+            return this._StatusExtensionRowXaml("DriverViiper", entry.download)
         needsSetup := entry.HasOwnProp("needsSetup") && entry.needsSetup
         return '<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Margin="0" Padding="10,10" Background="Transparent" BorderThickness="0">'
             . '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="44"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>'
             . '<TextBlock Text="' Chr(entry.icon) '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="30" Margin="0,0,10,0" VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="{DynamicResource TextMain}"/>'
             . '<StackPanel Grid.Column="1" Margin="0,0,10,0" VerticalAlignment="Center">'
             . '<Border Background="' this._StatusCategoryColor(this._StatusDriverCategory(entry)) '" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1" CornerRadius="4" Padding="7,3" HorizontalAlignment="Left"><TextBlock Text="' this._XmlEsc(entry.name) '" FontWeight="SemiBold" Foreground="{DynamicResource TextMain}"/></Border>'
-            . '<TextBlock Text="' this._XmlEsc(GetLang(entry.description)) '" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{DynamicResource TextSub}"/></StackPanel>'
+            . '<TextBlock Text="' this._XmlEsc(this._StatusEntryDescription(entry)) '" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{DynamicResource TextSub}"/></StackPanel>'
             . '<StackPanel Grid.Column="2" VerticalAlignment="Center"><TextBlock Text="' this._XmlEsc(GetLang(needsSetup ? "USBIP 未就绪" : entry.installed ? "已安装" : "未安装")) '" FontSize="12" HorizontalAlignment="Right" Margin="0,0,0,5" Foreground="{DynamicResource TextSub}"/>'
             . '<StackPanel Orientation="Horizontal">'
             . (needsSetup ? this._StatusIconButtonXaml("StatusDriverSetup_" index, 0xE713, "安装依赖", !entry.busy) : "")
@@ -685,8 +722,10 @@
 
     _StatusExtensionRowXaml(index, entry) {
         button := entry.installed
-            ? this._StatusIconButtonXaml("StatusExtension_" index, 0xE8B7, "打开目录")
-                . this._StatusIconButtonXaml("StatusExtensionDelete_" index, 0xE74D, "删除", !entry.busy, true)
+            ? ((entry.HasOwnProp("rapidModel") || entry.kind == "ai")
+                ? this._StatusIconButtonXaml("StatusExtension_" index, 0xE73E, entry.selected ? "当前模型" : "使用模型", !entry.busy && !entry.selected)
+                : this._StatusIconButtonXaml("StatusExtension_" index, 0xE8B7, "打开目录"))
+                . this._StatusIconButtonXaml("StatusExtensionDelete_" index, 0xE74D, (entry.HasOwnProp("rapidModel") || entry.kind == "ai") && entry.selected ? "当前模型" : "删除", !entry.busy && !((entry.HasOwnProp("rapidModel") || entry.kind == "ai") && entry.selected), true)
             : this._StatusExtensionDownloadButtonXaml("StatusExtension_" index, entry.urls[1], true, entry.busy)
         if (!entry.installed && entry.urls.Length > 1)
             button .= this._StatusExtensionDownloadButtonXaml("StatusExtensionBackup_" index, entry.urls[2], false, entry.busy)
@@ -697,7 +736,7 @@
             . '<StackPanel Grid.Column="1" Margin="0,0,8,0" VerticalAlignment="Center">'
             . '<Border Background="' badge '" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1" CornerRadius="4" Padding="7,3" HorizontalAlignment="Left">'
             . '<TextBlock Text="' this._XmlEsc(this._StatusEntryLabel(entry)) '" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextMain}"/></Border>'
-            . '<TextBlock Text="' this._XmlEsc(GetLang(entry.description)) '" FontSize="12" Margin="0,6,0,0" TextTrimming="CharacterEllipsis" ToolTip="' this._XmlEsc(GetLang(entry.description)) '" Foreground="{DynamicResource TextSub}"/></StackPanel>'
+            . '<TextBlock Text="' this._XmlEsc(this._StatusEntryDescription(entry)) '" FontSize="12" Margin="0,6,0,0" TextTrimming="CharacterEllipsis" ToolTip="' this._XmlEsc(this._StatusEntryDescription(entry)) '" Foreground="{DynamicResource TextSub}"/></StackPanel>'
             . '<StackPanel Grid.Column="2" VerticalAlignment="Center">'
             . '<TextBlock Text="' this._XmlEsc(entry.detail) '" FontSize="12" Margin="0,0,0,5" HorizontalAlignment="Right" Foreground="{DynamicResource TextSub}"/>'
             . '<StackPanel Orientation="Horizontal" HorizontalAlignment="Right">' button '</StackPanel>'
@@ -766,7 +805,7 @@
 
     _RefreshStatusDownloads() {
         jobs := []
-        for job in RmtDownloadManager.Snapshot()
+        for job in AiLocalModels.DownloadSnapshot(RmtDownloadManager.Snapshot())
             if (job.status != "completed")
                 jobs.Push(job)
         signature := "download"
@@ -787,6 +826,7 @@
         if (!jobs.Length)
             updates.Push({ControlName: "StatusPopItems", PropertyName: "AddXamlItem", Value: this._StatusPopEmptyXaml(GetLang("暂无下载"))})
         this.ui.BatchUpdate(updates)
+        this._BindStatusGroupToggles()
         for index, job in jobs {
             canCancel := job.status == "queued" || job.status == "downloading"
             removeAction := canCancel ? "Cancel" : "Delete"
@@ -886,28 +926,48 @@
         SetTimer(ObjBindMethod(this, "_RunStatusPopJob", id, action), -1)
     }
 
+    _StatusJobContains(job, id) {
+        for member in job.jobIds
+            if (member == id)
+                return true
+        return false
+    }
+
     _RunStatusPopJob(id, action, *) {
-        if (!RmtDownloadManager.jobs.Has(id))
+        job := 0
+        for candidate in AiLocalModels.DownloadSnapshot(RmtDownloadManager.Snapshot())
+            if (candidate.id == id) {
+                job := candidate
+                break
+            }
+        if (!job)
             return
-        if (action == "Delete" && !RmtDialog.Confirm(Format(GetLang("确定删除“{}”及其文件吗？"), RmtDownloadManager.jobs[id].name), GetLang("删除确认"), this.ui.wpfHwnd))
+        if (action == "Delete" && !RmtDialog.Confirm(Format(GetLang("确定删除“{}”及其文件吗？"), job.name), GetLang("删除确认"), this.ui.wpfHwnd))
             return
-        if (action == "Open") {
-            if (RmtDownloadManager.jobs.Has(id)) {
-                SplitPath(RmtDownloadManager.jobs[id].targetPath, , &dir)
+        try {
+            if (action == "Open") {
+                SplitPath(job.targetPath, , &dir)
                 if (dir != "")
                     Run('"' dir '"')
+            } else if (job.HasOwnProp("model") && action == "Delete")
+                RmtExtensionCatalog.Delete("ai:" job.model)
+            else if (job.HasOwnProp("model") && action == "Retry")
+                AiLocalModels.DownloadModel(job.model)
+            else {
+                ids := job.HasOwnProp("jobIds") ? job.jobIds : [job.id]
+                for member in ids {
+                    if (!RmtDownloadManager.jobs.Has(member))
+                        continue
+                    if (action == "Cancel")
+                        RmtDownloadManager.Cancel(member)
+                    else if (action == "Delete")
+                        RmtDownloadManager.Delete(member)
+                    else if (action == "Retry")
+                        RmtDownloadManager.Retry(member)
+                }
             }
-        } else {
-            try {
-                if (action == "Cancel")
-                    RmtDownloadManager.Cancel(id)
-                else if (action == "Delete")
-                    RmtDownloadManager.Delete(id)
-                else if (action == "Retry")
-                    RmtDownloadManager.Retry(id)
-            } catch as error {
-                RmtDialog.Info(error.Message, GetLang("下载"), this.ui.wpfHwnd)
-            }
+        } catch as error {
+            RmtDialog.Info(error.Message, GetLang("下载"), this.ui.wpfHwnd)
         }
         this._statusPopSig := ""
         this._RefreshStatusPop(true)

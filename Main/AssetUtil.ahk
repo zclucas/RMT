@@ -31,6 +31,7 @@ RmtAssetsBaseUrl(tag) {
 #Include Util\SearchImageAssetUtil.ahk
 #Include Util\FileIOUtil.ahk
 #Include Util\HttpRequestUtil.ahk
+#Include Util\AiLocalModels.ahk
 #Include Util\AiDecisionUtil.ahk
 #Include Util\TranslateCommand.ahk
 #Include Util\YoloUtil.ahk
@@ -52,6 +53,8 @@ RmtAssetsBaseUrl(tag) {
 #Include ..\Plugins\CLR\CLR.ahk
 #Include "..\Plugins\RapidOcr\RapidOcr.ahk"
 #Include "..\Plugins\TesseractOcr\TesseractOcr.ahk"
+#Include "..\Plugins\WindowsOcr\WindowsOcr.ahk"
+#Include "Shared\OcrLanguages.ahk"
 
 ; 旧配置目录的整目录迁移（Compat_UpgradeDir）不在这里：它只在主进程需要，
 ; 由 InitFilePath 在加载配置之前统一处理；Worker 只读配置，不参与迁移。

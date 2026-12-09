@@ -26,9 +26,12 @@ class RapidOcr {
      * ocr := RapidOcr({ models: A_ScriptDir '\models' })
      * MsgBox ocr.ocr_from_file('1.jpg', param)
      */
-    __New(path, mode := 1) {
-        ; PP-OCRv6 为统一多语言模型，中/英/数字共用同一份模型，mode 仅作兼容保留
-        modelDire := "ch_models"
+    __New(path, mode := 1, model := "tiny") {
+        this.model := model
+        ; PP-OCRv6 使用配套统一多语言字典；tiny 支持49种语言，其余档支持50种。mode 仅作兼容保留
+        if (model != "tiny" && model != "small" && model != "medium")
+            throw ValueError("Invalid RapidOCR model: " model)
+        modelDire := model == "tiny" ? "ch_models" : "models\" model
         config := { models: path "\Plugins\RapidOcr\" modelDire }
         dllpath := path "\Plugins\RapidOcr\" (A_PtrSize * 8) "bit\RapidOcrOnnx.dll"
         if (!RapidOcr.dllModule) {

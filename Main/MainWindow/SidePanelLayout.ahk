@@ -18,6 +18,7 @@
         this._BindLive("AiMic_" t, "Click", ObjBindMethod(this, "OnAiMicClick", t))
         this._BindLive("AiAttach_" t, "Click", ObjBindMethod(this, "OnAiAttachClick", t))
         this._BindLive("AiAccess_" t, "SelectionChanged", ObjBindMethod(this, "OnAiAccessChanged", t))
+        this._BindLive("SideAiToolNewChat_" t, "Click", ObjBindMethod(this, "OnSideAiToolNewChat", t))
         this._BindLive("SideAiToolHistory_" t, "Click", ObjBindMethod(this, "OnSideAiToolHistory", t))
         this._BindLive("SideAiToolValidate_" t, "Click", ObjBindMethod(this, "OnSideAiToolValidate", t))
         this._BindLive("SideAiToolSettings_" t, "Click", ObjBindMethod(this, "OnSideAiToolSettings", t))
@@ -417,6 +418,10 @@
                 this._sideDebugTools[t].Hide()
 
         }
+    }
+
+    OnSideAiToolNewChat(t, *) {
+        this.AiNewChat(t, true)
     }
 
     OnSideAiToolHistory(t, *) {

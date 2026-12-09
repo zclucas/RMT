@@ -156,6 +156,9 @@ OnSaveSetting(*) {
     CheckAndAddDirty("RecordBackground", MainSoftData.RecordBackground)
     CheckAndAddDirty("RecordBackgroundWin", MainSoftData.RecordBackgroundWin)
     CheckAndAddDirty("OCRType", MainSoftData.OCRTypeValue)
+    CheckAndAddDirty("RapidOcrModel", MainSoftData.RapidOcrModel)
+    CheckAndAddDirty("TesseractOcrLanguage", MainSoftData.TesseractOcrLanguage)
+    CheckAndAddDirty("WindowsOcrLanguage", MainSoftData.WindowsOcrLanguage)
     CheckAndAddDirty("ExcelBackend", MainSoftData.ExcelBackend)
 
     ; 状态设置（这些每次都变化，始终写入）
@@ -569,16 +572,19 @@ PollRMTServerStatus(*) {
 ; 惰性取得 AI CLR 实例（初始化失败时可再试编译加载）
 GetRmtAi() {
     global RMT_Ai, RMT_ASM, RMT_HasDotNet
-    if (IsObject(RMT_Ai))
+    if (IsObject(RMT_Ai)) {
+        RMT_Ai.SetArtifactDirectory(AppRootDir "\Setting\AiArtifacts")
         return RMT_Ai
+    }
     if (!HasDotNetFramework())
-        throw Error(GetLang("需要安装 .NET Framework 4 才能使用 AI 助手"))
+        throw Error(GetLang("需要安装 .NET Framework 4 才能使用若小兔"))
     RMTPath := EnsureRmtDll()
     if (!IsObject(RMT_ASM))
         RMT_ASM := CLR_LoadLibrary(RMTPath)
     RMT_Ai := RMT_ASM.CreateInstance("RMT.AiAssist")
     if (!IsObject(RMT_Ai))
         throw Error(GetLang("无法创建 RMT.AiAssist，请重新编译 Plugins\RMT\RMT.dll"))
+    RMT_Ai.SetArtifactDirectory(AppRootDir "\Setting\AiArtifacts")
     RMT_HasDotNet := true
     return RMT_Ai
 }

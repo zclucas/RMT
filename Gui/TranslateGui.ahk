@@ -434,12 +434,8 @@ class TranslateGui {
         return missing
     }
 
-    ; 默认模型使用 GitCode LFS，备用地址直连 GitHub 原文件。
+    ; 大模型直接使用上游地址，不经 RMTAssets 中转。
     static _ModelUrls(modelName) {
-        if (modelName == TranslateEngine.DefaultModel) {
-            primary := RmtLargeAssetUrl(modelName)
-            return [primary, RmtDownloadDirectUrl(primary)]
-        }
         repo := InStr(modelName, "-9B") ? "IndexTeam/Index-Translate-9B-GGUF" : "IndexTeam/Index-Translate-2B-GGUF"
         return ["https://modelscope.cn/models/" repo "/resolve/master/" modelName,
                 "https://huggingface.co/" repo "/resolve/main/" modelName]

@@ -94,53 +94,49 @@ OnItemDelMacro(tableItem, itemIndex) {
     try RebindAllTriggerKeys()
 }
 
-;增加宏模块：类型在新建时一次选定
+; 新增空模块，类型可在标题下拉框中选择。
 OnItemAddFoldBtnClick(tableItem, foldIndex, *) {
     MyMainWin.ReadTabValues(tableItem)
-    NormalizeFoldItemOrder(tableItem)   ; 先把历史错位的条目按模块归位（老数据自愈）
-
-    ; 合并成一张表后，模块类型决定它的触发通道、渲染方式和存储字段，
-    ; 所以必须在建的时候选，之后列表里的类型徽标只显示、不可改。
-    ; 菜单是主窗里的 WPF ContextMenu；从这里（列表点击回调）弹出要延后一帧。
-    SetTimer(ObjBindMethod(MyMainWin, "OpenFoldAddKindMenu", tableItem, foldIndex), -50)
-}
-
-; 按指定类型插入模块（并补该类型的默认条目）
-InsertFoldOfKind(tableItem, foldIndex, kind) {
+    NormalizeFoldItemOrder(tableItem)
     fold := MacroFold()
-    fold.ID := NewModulePath(tableItem)   ; 路径身份 Normal.Module{max+1}
-    fold.Kind := kind
+    fold.ID := NewModulePath(tableItem)
+    fold.Kind := "Trigger"
     groupID := MyMainWin._SelectedMacroGroup(tableItem.Index)
     fold.GroupID := MySoftData.MacroGroups.Has(groupID) ? groupID : "g1"
     tableItem.Folds.InsertAt(foldIndex + 1, fold)
-
-    switch kind {
-        case "Wheel":
-            OnItemAddMenuItem(tableItem, foldIndex + 1, 4)
-        case "Panel":
-            OnItemAddMenuItem(tableItem, foldIndex + 1, 3)
-    }
-
     tableItem.RebuildIndex()
     MyMainWin.RenderTab(tableItem)
-    ; §17 热重载：新增模块 live 广播（模块开关热键 BindFoldSwitchHotkey 即时重绑）
     HotReloadPublish(tableItem.Index, 0)
 }
 
-; 菜单宏/界面宏新增模块时批量预置配置项（菜单默认 4、界面默认 3）
-OnItemAddMenuItem(tableItem, foldIndex, count := 4) {
-    fold := tableItem.Folds[foldIndex]
-    loop count {
-        AddIndex := GetFoldAddItemIndex(tableItem, foldIndex)
-        item := MacroItem()
-        item.FoldID := fold.ID
-        ; 路径身份：新宏 = foldSeg.Macro{max+1}（父模块路径）
-        item.ID := NewMacroPath(tableItem, fold.ID)
-        item.TimingSerial := AllocateCommandSerial("Timing")
-        tableItem.Items.InsertAt(AddIndex, item)
+OnFoldKindChange(tableItem, foldIndex, *) {
+    if (!tableItem.Folds.Has(foldIndex))
+        return
+    index := Integer(MyMainWin.ui.Query("FoldKind_" tableItem.Index "_" foldIndex ">SelectedIndex")) + 1
+    if (index < 1 || index > FoldKinds().Length)
+        return
+    SetEmptyFoldKind(tableItem, tableItem.Folds[foldIndex], FoldKinds()[index])
+}
+
+; UI 禁用之外再次检查实时模型，防止延迟事件或旧界面绕过锁定。
+SetEmptyFoldKind(tableItem, fold, kind) {
+    if (!IsFoldKind(kind) || !GetFoldIndexInTable(tableItem, fold.ID))
+        return false
+    MyMainWin.ReadTabValues(tableItem)
+    if (GetFoldKind(fold, tableItem) == kind)
+        return false
+    if (!CanChangeFoldKind(tableItem, fold)) {
+        MyMainWin.RenderTab(tableItem)
+        return false
     }
-    tableItem.RebuildIndex()
-    RebuildTableLocator()
+    defaults := MacroFold()
+    for field in ["TKType", "TK", "GestureTK", "TriggerSource", "TriggerBindings", "StringTK", "VoiceKeywords",
+        "HoldTime", "UnorderedTrigger", "PosMode", "Anchor", "OffsetX", "OffsetY", "PosX", "PosY"]
+        fold.%field% := defaults.%field%
+    fold.Kind := kind
+    MyMainWin.RenderTab(tableItem)
+    HotReloadPublish(tableItem.Index, 0)
+    return true
 }
 
 ;删除模块

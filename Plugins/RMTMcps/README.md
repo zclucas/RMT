@@ -1,10 +1,12 @@
 # RMT MCP（.NET Framework 4.8 DLL / Mono stdio）
 
+MCP 2.1 已按 RMT-Dev **1.3F5** 当前数据类更新，支持注册表中的 54 个指令名称（包括兼容别名）。新增指令字段、浏览器/控件操作、提示、AI 判断、YOLO、翻译、进程管理、区块注释和新版鼠标均可生成、解读、编辑及重新打包。
+
 RMT 本地使用 `RMTMcps.Core.dll`，与 `Newtonsoft.Json.dll`、`Tomlyn.dll` 一同放入 `Plugins/RMTMcps/`。RMT 的 `RMT.dll` 在后台线程直接加载核心库，不启动外部 MCP EXE，也不需要 Python。
 
 生成配置沿用 RMT 1.3 TOML 格式，兼容旧 INI 配置包。RMT 本地工作区和输出由 RMT 传入，位于 `Cache/AI/MCP/`。更新 DLL 后重启 RMT。
 
-MCP 源项目的完整发行包另含 `RMTMcps.exe`，供 Linux 的 AstrBot 通过 Mono 启动 stdio 服务；EXE 与 RMT 共用同一份核心 DLL。RMT 插件目录仅部署 DLL，不包含服务端 EXE。本机已验证 Windows stdio 调用，Linux Mono 尚待实际环境验证，部署步骤见 [Linux / Mono 说明](Linux-Mono.md)。
+完整发行包另含 `RMTMcps.exe`，供 Linux 的 AstrBot 通过 Mono 启动 stdio 服务；EXE 与 RMT 共用同一份核心 DLL。本机已验证 Windows stdio 调用，Linux Mono 尚待实际环境验证，部署步骤见 [Linux / Mono 说明](Linux-Mono.md)。
 
 运行时以 MCP `tools/list` 为准；**改工具后只更新本文件（尤其标记段），不必改 `AiAssistUtil.ahk`。**
 
@@ -15,10 +17,13 @@ MCP 源项目的完整发行包另含 `RMTMcps.exe`，供 Linux 的 AstrBot 通�
 
 通过 RMT 的 `mcp_tools` 发现工具，再用 `mcp_call` 调用 DLL 提供的工具。执行仍受 RMT 的权限和审批约束。工具名称和参数以运行时返回的 schema 为准。
 
+生成新版指令前先调用 `rmt_instruction_schema`：不传 kind 列出类型，再按 kind 查询默认字段和选项。将返回的字段放到 `commands[].config`；不要照旧字段或界面序号猜测。指令生成只保存配置，不执行浏览器、进程、AI 或模型操作。
+
 ### 工具一览
 
 | 工具 | 作用 |
 |------|------|
+| `rmt_instruction_schema` | 查询当前 RMT 原生字段、默认值和枚举选项；kind 留空列出类型 |
 | `parse_rmt` | 下载/读取 `.rmt`，解包到临时工作区，返回 `workspace_id` |
 | `list_rmt_files` | 列出工作区内文件 |
 | `read_rmt_file` | 读工作区某文件（可限 `max_chars`，默认约 12000） |
@@ -85,7 +90,7 @@ RMT 传入工作区和输出路径；TTL 默认 24 小时，可通过 `RMT_MCP_T
 
 ## Linux / AstrBot 接入
 
-将完整发行包中的 `RMTMcps.exe`、`RMTMcps.exe.config` 和三个 DLL 放在同一目录。安装 Mono 后，在 AstrBot 的 stdio 配置中使用完整发行包的 `astrbot-mcp.example.json`：
+将完整发行包中的 `RMTMcps.exe`、`RMTMcps.exe.config` 和三个 DLL 放在同一目录。安装 Mono 后，在 AstrBot 的 stdio 配置中使用 [astrbot-mcp.example.json](astrbot-mcp.example.json)：
 
 ```json
 {
@@ -101,11 +106,43 @@ RMT 传入工作区和输出路径；TTL 默认 24 小时，可通过 `RMT_MCP_T
 
 Mono 和路径必须位于 AstrBot 的运行环境中，Docker 部署时是容器内部。若 AstrBot 拒绝 `mono` 启动命令，在 **AstrBot 主进程环境** 的 `ASTRBOT_MCP_STDIO_ALLOWED_COMMANDS` 中保留已有命令并追加 `mono`，然后重启 AstrBot；不要将这个变量仅放在 MCP 的 `env` 中。
 
-Windows 外部 MCP 宿主可使用完整发行包的 `mcp.example.json` 启动其中的 EXE；相对命令路径按宿主工作目录解析，不支持时改用绝对路径。RMT 本地直接调用 DLL，无需填写这两份配置。不要使用旧 Python/venv 启动配置。完整安装、验证和更新步骤见 [Linux-Mono.md](Linux-Mono.md)。
+Windows 外部 MCP 宿主可使用 [mcp.example.json](mcp.example.json) 启动完整发行包中的 EXE；相对命令路径按宿主工作目录解析，不支持时改用绝对路径。RMT 本地直接调用 DLL，无需填写这两份配置。不要使用旧 Python/venv 启动配置。完整安装、验证和更新步骤见 [Linux-Mono.md](Linux-Mono.md)。
 
 ---
 
 ## 工具参数详解
+
+### rmt_instruction_schema
+
+- 可选 `kind`：留空列出 54 个注册名称；例如 `browser`、`控件信息`、`mouse`、`AI判断`、`yolo`、`translate`、`process`、`prompt`、`block_comment`。
+- 返回 RMT 版本、指令类型、对应 TOML 文件、原生 `defaults`、`choices` 和 `enums`。有兼容别名，实际类别以 `kind` 返回值为准。
+- 默认画面范围为 1920×1080 的通用快照，实际屏幕或窗口范围请显式填写；YOLO 模型名、翻译引擎、OCR 引擎及浏览器环境由 RMT 全局配置提供。
+
+### RMT 1.3F5 新版写法
+
+```json
+{
+  "setting_name": "CurrentConfig",
+  "macros": [{
+    "trigger_key": "F6",
+    "commands": [
+      {"type":"browser","action":"点击","selector":"#submit","config":{"TimeoutMs":5000,"TimeoutAction":"重试1次","SaveVar":"Clicked"}},
+      {"type":"mouse","action":"点击","mode":"不移动","object":"右键"},
+      {"type":"block_comment","title":"完成提示","body_commands":[{"type":"prompt","kind":"临时提示","text":"已完成"}]}
+    ],
+    "stop_macro": [{"type":"prompt","text":"已停止"}]
+  }]
+}
+```
+
+- 新增原生类型：`browser/浏览器`、`control_info/控件信息`、`control/控件操作`、`ai_decision/AI判断`、`yolo/YOLO检测`、`translate/翻译`、`process/进程管理`、`prompt/提示`、`block_comment/区块注释`、`mouse/鼠标`、`window_action/窗口操作`。
+- 原生字段优先使用 `config`。生成时拒绝未知原生字段；解读或局部编辑导入配置时保留未知字段，不裁掉新版扩展数据。
+- `stop_macro` 是停止钩子，支持字符串或指令数组；`trigger_source`、`trigger_bindings`、`tip_sound_rules`、`breakpoints` 可用于宏元数据。TriggerBindings 按 RMT 要求保存为 JSON 字符串。
+- 比较条件使用 `ConditionOperandsVersion=1` 时，`{HP}` 表示变量，`ready` 表示字面文本；结构化 `conditions` 的 left 默认按变量生成，`left_literal:true` 可指定字面值。支持 `变量不存在/not_exists`。
+- 变量 `op:"赋值"` 合并旧数值/字符赋值；`CopyVariableArr` 保留显式 `{变量}` 引用。字面花括号使用 RMT 的 `/{`、`/}` 转义。
+- 新版超时使用 `TimeoutMs`、`TimeoutAction`、`TimeoutStatusVar`，例如 `停止`、`忽略`、`重试1次`、`重试2次`、`无限重试`。TimeoutMs 可为 `{变量}`。网络请求旧 `retries` 简写只映射 0–2，其他情况直接写新版策略。
+- 搜索可在 `config.OcrEngine` 中填写当前引擎，生成时保留 SearchText 等简写目标；不以旧 SearchImageType/Adaptive 字段覆盖 RMT 全局搜图设置。
+- 解析兼容旧序列码，也兼容新版省略 SerialStr 的精简 JSON；区块注释 BodyMacro、前后置及停止钩子均递归解读并检查配置引用。
 
 ### parse_rmt
 
@@ -418,7 +455,7 @@ changes_json={"data_configs": {"变量1": {"CopyVariableArr": ["99", "0", "0", "
 
 `method` 支持 GET、POST、PUT、DELETE。URL、请求头值和请求体可引用变量。请求头用 `headers` 对象或每行一个 `名称: 值`。JSON 请求体可传对象或原始 JSON 文本，表单可传对象或每行一个 `名称=值`，也支持原始文本类型。GET 不发送请求体。
 
-`timeout_ms` 是单次请求的毫秒上限，范围 1 到 3600000。`retries` 是 0 到 10 或 `{变量名}`。网络错误、超时及 HTTP 408、429、5xx 会重试。通过三个不同的变量 `status`、`response`、`error` 保存结果。RMT 保留原始重定向响应。
+`timeout_ms` 是单次请求的毫秒上限，范围 1 到 3600000。旧 `retries` 简写支持 0、1、2，分别转换为新版超时策略；其他情况使用 `config.TimeoutAction`（如 `无限重试`），状态变量使用 `config.TimeoutStatusVar`。通过三个不同的变量 `status`、`response`、`error` 保存结果。RMT 保留原始重定向响应。
 
 #### 间隔
 
@@ -474,10 +511,10 @@ AstrBot 等沙盒与宿主机文件系统隔离，**不要**对宿主机 `output
 ## 维护
 
 - **源码仓库中的发行文档模板是 `Release.README.md`**：增删工具、改参数说明、改 `RMT_AI_PROMPT` 标记段时，先改该文件，再同步到 `Release\README.md`（以及已拷贝的 `Dev\Plugins\RMTMcps\README.md`）。
-- 在 MCP 源项目执行 `.\build.ps1 -RmtRoot <RMT项目根目录>`，部署核心 DLL、依赖及文档。独立服务端使用该项目生成的完整发行包。
-- 更新 DLL 后重启 RMT，并核对本文（尤其 `RMT_AI_PROMPT` 标记段）与运行时工具 schema 一致。**无需改 AHK。**
+- `.\build.ps1` 打包时会自动把 `Release.README.md`、`mcp.example.json` 复制进 `Release\`。
+- 重新打包 exe 后：替换本目录 `RMTMcps.exe`，并核对本文（尤其 `RMT_AI_PROMPT` 标记段）是否仍一致。**无需改 AHK。**
 - 内置 AI 只注入标记段；改标记段时注意控制长度（避免撑爆每次对话的 system prompt）。
-- MCP 源码独立维护；RMT 本地运行需要 `RMTMcps.Core.dll`、`Newtonsoft.Json.dll`、`Tomlyn.dll`，发行时附带 `THIRD-PARTY-NOTICES.txt` 和本文档。服务端配置示例仅供独立发行包使用。
+- Python 源码可独立维护于其它目录；本目录只放 **exe + 配置示例 + 本文档**。
 
 
 #### 等待

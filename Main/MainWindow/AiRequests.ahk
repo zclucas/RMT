@@ -12,7 +12,7 @@
         this._CommitAiSettingsForm()
         AiAssist.EnsureDefaults()
         if (!AiAssist.IsConfigured()) {
-            Toast.Warning(GetLang("请先在设置中填写 API Key、API URL 与模型"))
+            Toast.Warning(GetLang(MainSoftData.AiProvider == "local" ? "请先在“模型”页下载本地 AI 模型。" : "请先在设置中填写 API Key、API URL 与模型"))
             AiSettingGui.ShowGui()
             return
         }
@@ -27,6 +27,10 @@
         ; 发起请求时锁定目标宏和配置，工具轮次不会跟随用户后来切换的选中项。
         this._aiRequestMacro := this._ResolveSideTreeItem(t)
         this._aiRequestConfig := MySoftData.CurSettingName
+        AiAssist.SetWriteIntent(text,t,this._aiRequestMacro)
+        if (!this.HasOwnProp("_aiWriteRepeats"))
+            this._aiWriteRepeats := Map()
+        this._aiWriteRepeats[t] := Map()
         if (!IsObject(this._aiToolRound))
             this._aiToolRound := Map()
         this._aiToolRound[t] := 0
@@ -57,7 +61,7 @@
         try {
             msgs := this._AiBuildApiMessages(t)
             this._AiBeginRequest(t, msgs)
-            SetTimer(this.aiChatTick, 200)
+            SetTimer(this.aiChatTick, 80)
         } catch as e {
             this._AiFinishChat(t, "", this._AiErrText(e))
         }
@@ -72,19 +76,20 @@
         if (!this.HasOwnProp("_aiRequestStarted") || !IsObject(this._aiRequestStarted))
             this._aiRequestStarted := Map()
         this._aiRequestStarted[t] := A_TickCount
+        this._aiThinkNextPulse := 0
         AiAssist.BeginChat(messages)
     }
 
     _AiErrText(e) {
         errMsg := IsObject(e) && e.HasProp("Message") ? e.Message : String(e)
         if (RegExMatch(errMsg, "HTTP (401|403)\b"))
-            errMsg .= "`n" GetLang("请在设置 → 扩展 → AI 助手中核对 API URL 与 API Key，Key 必须属于该接口对应的模型商及套餐。")
+            errMsg .= "`n" GetLang("请在设置 → 扩展 → 若小兔中核对 API URL 与 API Key，Key 必须属于该接口对应的模型商及套餐。")
         detail := errMsg
         if (IsObject(e) && e.HasProp("File") && e.File != "")
             detail .= "`n" e.File (e.HasProp("Line") ? ":" e.Line : "")
         try RMTLogSys(RMT_LV_WARN, "AI", detail)
         errMsg := RegExReplace(errMsg, "i)^\s*\(0x[0-9a-f]+\)\s*")
-        return Trim(RegExReplace(errMsg, "i)\s*Source:\s*RMT\s*$"))
+        return AiLocalModels.ErrorText(Trim(RegExReplace(errMsg, "i)\s*Source:\s*RMT\s*$")))
     }
 
     _AiPollChat() {
@@ -105,13 +110,25 @@
         }
         elapsed := this.HasOwnProp("_aiRequestStarted") && this._aiRequestStarted.Has(t)
             ? A_TickCount - this._aiRequestStarted[t] : 0
-        if ((st == 1 && elapsed >= 180000) || (st == 0 && elapsed >= 1500)) {
+        preparing := AiAssist.LocalPreparationText()
+        if (IsObject(AiAssist.localPending))
+            this._aiRequestStarted[t] := A_TickCount
+        localRequest := AiAssist.localRequest
+        if ((st == 1 && !IsObject(AiAssist.localPending) && elapsed >= (localRequest ? 600000 : 180000)) || (st == 0 && elapsed >= 1500)) {
             AiAssist.CancelChat()
             this._AiFinishChat(t, "", st == 0 ? GetLang("请求已中断，请重新发送任务。") : GetLang("模型响应超时，请检查网络或稍后重试。"))
             return
         }
         if (st == 1) {
-            this._AiPulseThinking(t)
+            if (preparing != "")
+                this._aiThinkDetail[t] := preparing
+            else if (this._aiThinkDetail.Has(t) && (this._aiThinkDetail[t] == GetLang("正在准备本地推理组件") || this._aiThinkDetail[t] == GetLang("正在加载本地模型")))
+                this._aiThinkDetail[t] := GetLang("正在分析你的问题")
+            try this._AiUpdateStream(t)
+            if (A_TickCount >= this._aiThinkNextPulse) {
+                this._AiPulseThinking(t)
+                this._aiThinkNextPulse := A_TickCount + 400
+            }
             return
         }
         if (st == 0) {
@@ -140,6 +157,13 @@
         this._AiFinishChat(t, reply, errMsg)
     }
 
+    _AiWriteCallKey(name, args) {
+        if (name != "update_macro" && name != "mcp_build_macro")
+            return ""
+        try args := JSON.stringify(JSON.parse(args),0)
+        return "macro-write|" args
+    }
+
     ; 返回 true 表示已接管本轮，调用者应等待下一轮或由这里结束对话。
     _AiRunToolsAndResumeChat(t, reply) {
         payload := AiAssist.ParseToolPayload(reply)
@@ -155,12 +179,29 @@
             return false
         if (rnd >= 64) {
             this._aiToolRound[t] := 0
-            this._AiFinishChat(t, "", GetLang("本轮已达到64轮工具调用，请检查已完成结果后继续。"))
+            this._AiFinishChat(t, GetLang("本轮已达到64轮工具调用，请检查已完成结果后继续。"), "")
             return true
+        }
+        if (!this.HasOwnProp("_aiWriteRepeats"))
+            this._aiWriteRepeats := Map()
+        if (!this._aiWriteRepeats.Has(t))
+            this._aiWriteRepeats[t] := Map()
+        for call in calls {
+            key := this._AiWriteCallKey(call.Get("name",""),call.Get("arguments","{}"))
+            if (key == "")
+                continue
+            count := this._aiWriteRepeats[t].Get(key,0) + 1
+            this._aiWriteRepeats[t][key] := count
+            if (count >= 4) {
+                this._AiFinishChat(t,GetLang("模型反复提交相同修改，任务已停止。已保存的修改会保留，请核对后重试。"),"")
+                return true
+            }
         }
         this._aiToolRound[t] := rnd + 1
         this._AiShowThinking(t, true, GetLang("正在调用工具"))
         content := payload.Has("content") ? String(payload["content"]) : ""
+        if (Trim(content) != "")
+            this._AiCommitReply(t, content)
         tcParts := ""
         for call in calls {
             if (Type(call) != "Map")
@@ -188,6 +229,8 @@
                 result := "Cancelled by user"
             else if (InStr(name, "_macro") && this._aiRequestConfig != MySoftData.CurSettingName)
                 result := '{"ok":false,"error":"当前配置已切换，请在目标配置中重新发送消息"}'
+            else if ((key := this._AiWriteCallKey(name,args)) != "" && this._aiWriteRepeats[t].Get(key,0) > 2)
+                result := '{"ok":false,"error":"相同修改已提交两次，禁止重复写入。请read_macro核对；缺少步骤时调整commands，优先使用MCP，不要再次提交相同参数。"}'
             else
                 result := AiAssist.ExecTool(name, args)
             this._AiNoteToolResult(t, name, args, result)
@@ -199,7 +242,7 @@
         try {
             msgs := this._AiBuildApiMessages(t)
             this._AiBeginRequest(t, msgs)
-            SetTimer(this.aiChatTick, 200)
+            SetTimer(this.aiChatTick, 80)
             return true
         } catch as e {
             this._AiFinishChat(t, "", this._AiErrText(e))
@@ -221,7 +264,9 @@
             this._AiSetSendMode(t, false)
             this._AiHideThinking(t)
             msg := GetLang("（已取消）")
-            this._AiAppendMsg(t, false, msg)
+            if (this._aiStream.Has(t) && this._aiStream[t].text != "")
+                msg := this._aiStream[t].text "`n`n" msg
+            this._AiCommitReply(t, msg)
             try this._AiHistPush(t, "assistant", msg)
             this._AiClearToolNotes(t)
             return
@@ -233,7 +278,9 @@
             this._AiSetSendMode(t, false)
             this._AiHideThinking(t)
             fail := GetLang("请求失败") "：`n" errMsg
-            this._AiAppendMsg(t, false, fail)
+            if (this._aiStream.Has(t) && this._aiStream[t].text != "")
+                fail := this._aiStream[t].text "`n`n" fail
+            this._AiCommitReply(t, fail)
             try this._AiHistPush(t, "assistant", fail)
             this._AiClearToolNotes(t)
             return
@@ -267,7 +314,7 @@
         if (reason != "")
             asst["reasoning_content"] := reason
         try this._AiHistPushMap(t, asst)
-        this._AiAppendMsg(t, false, reply)
+        this._AiCommitReply(t, reply)
         this._AiClearToolNotes(t)
         if (IsObject(this._aiEmptyRetry))
             this._aiEmptyRetry[t] := false
@@ -329,7 +376,7 @@
         try {
             msgs := this._AiBuildApiMessages(t)
             this._AiBeginRequest(t, msgs)
-            SetTimer(this.aiChatTick, 200)
+            SetTimer(this.aiChatTick, 80)
         } catch as e {
             this._AiFinishChat(t, "", this._AiErrText(e))
         }
@@ -375,9 +422,7 @@
         if (this.HasOwnProp("_aiRequestStarted") && this._aiRequestStarted.Has(t)) {
             seconds := (A_TickCount - this._aiRequestStarted[t]) // 1000
             if (seconds >= 10) {
-                partial := ""
-                try partial := Trim(AiAssist.PeekChat())
-                label := partial != "" ? SubStr(RegExReplace(partial,"[\r\n]+"," "),1,100) : this._AiThinkLabel(t) "（" seconds "s）"
+                label := this._AiThinkLabel(t) "（" seconds "s）"
                 try this.ui.Update("AiThinkTxt_" t, "Text", label dots)
             }
         }
@@ -424,7 +469,7 @@
                 return GetLang("正在直接执行指令") (path != "" ? "：" path : "")
             case "run_script":
                 return GetLang("正在运行脚本") (fn != "" ? "：" fn : "")
-            case "update_macro", "set_macro_step_enabled", "apply_macro_step_edit", "undo_macro_step_edit":
+            case "update_macro", "mcp_build_macro", "set_macro_step_enabled", "apply_macro_step_edit", "undo_macro_step_edit":
                 return GetLang("正在修改宏")
             case "add_macro":
                 return GetLang("正在新增宏")
@@ -524,7 +569,7 @@
                 okN += 1
                 if (nm = "undo_macro_step_edit")
                     done := GetLang("已撤销参数修改")
-                else if (nm = "update_macro" || nm = "set_macro_step_enabled" || nm = "apply_macro_step_edit")
+                else if (nm = "update_macro" || nm = "mcp_build_macro" || nm = "set_macro_step_enabled" || nm = "apply_macro_step_edit")
                     done := GetLang("已按你的要求改好对应宏")
                 else if (nm = "add_macro" && done == "")
                     done := GetLang("已新增宏")

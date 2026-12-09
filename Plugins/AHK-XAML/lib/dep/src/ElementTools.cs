@@ -555,8 +555,24 @@ public partial class AhkWpfEngine
             }
         };
 
+        listBox.DragOver += (s, e) =>
+        {
+            if (!ctrlName.StartsWith("MacroGroupSelect_", StringComparison.Ordinal) || !e.Data.GetDataPresent("VLRowId")) return;
+            string moduleId, groupId;
+            e.Effects = TryGetModuleGroupDrop(listBox, ctrlName, e.Data, e.GetPosition(listBox), out moduleId, out groupId)
+                ? DragDropEffects.Move : DragDropEffects.None;
+            e.Handled = true;
+        };
         listBox.Drop += (s, e) =>
         {
+            if (ctrlName.StartsWith("MacroGroupSelect_", StringComparison.Ordinal) && e.Data.GetDataPresent("VLRowId"))
+            {
+                string moduleId, groupId;
+                if (TryGetModuleGroupDrop(listBox, ctrlName, e.Data, e.GetPosition(listBox), out moduleId, out groupId))
+                    SendToAhk("EVENT|" + winId + "|" + ctrlName + "|ItemDropped|" + BridgeUtil.LengthPrefix(moduleId + "|" + groupId) + "\n");
+                e.Handled = true;
+                return;
+            }
             if (!e.Data.GetDataPresent("KanbanItem"))
                 return;
             string content = (string)e.Data.GetData("KanbanItem");
@@ -590,6 +606,17 @@ public partial class AhkWpfEngine
             SendToAhk("EVENT|" + winId + "|" + ctrlName + "|ItemReordered|" +
                 BridgeUtil.LengthPrefix(srcIdx.ToString() + "|" + insert.ToString()) + "\n");
         };
+    }
+
+    private bool TryGetModuleGroupDrop(ListBox listBox, string ctrlName, IDataObject data, Point position, out string moduleId, out string groupId)
+    {
+        moduleId = data.GetData("VLRowId") as string;
+        groupId = null;
+        if (!ctrlName.StartsWith("MacroGroupSelect_", StringComparison.Ordinal) || moduleId == null
+            || !System.Text.RegularExpressions.Regex.IsMatch(moduleId, @"^F\d+_\d+$")) return false;
+        ListBoxItem target = GetListBoxItemUnderMouse(listBox, position);
+        groupId = target == null ? null : target.Tag as string;
+        return groupId != null && System.Text.RegularExpressions.Regex.IsMatch(groupId, @"^g\d+$");
     }
 
     private ListBoxItem GetListBoxItemUnderMouse(ListBox lb, Point p)
