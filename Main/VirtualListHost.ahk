@@ -369,12 +369,9 @@ class VirtualListHost {
                 case "NetHelp":
                     ; §23 网络宏：触发键左侧「?」按钮 → 网络触发说明弹窗（弹 XAML 窗须离开 VL_CLICK）
                     this._DeferDialog("NetHelp", OnItemNetworkHelp.Bind(tableItem, idx))
-                case "Setting":
-                    if (IsObject(MyMainWin))
-                        MyMainWin.SelectSideTreeItem(t, idx, false, true)
-                    OnItemEditMacroSetting(tableItem, idx, event)
-                case "Edit":
-                    (CheckIsMacroTable(t) ? OnItemEditMacro : OnItemEditReplaceKey)(tableItem, idx, event)
+                ; 宏设置 / 编辑都会弹 XAML 窗；须离开 VL_CLICK 后再开，否则宿主会直接退出。
+                case "Setting": this._DeferDialog("Setting", this._OpenItemSetting.Bind(this, tableItem, t, idx))
+                case "Edit": this._DeferDialog("Edit", this._OpenItemEdit.Bind(this, tableItem, t, idx))
                 case "Forbid": OnItemForbidToggle(tableItem, idx, event)
                 ; 复制/删除会弹 XAML 窗；必须离开 VL_CLICK/WM_COPYDATA 后再弹。
                 ; BoundFunc 挂在 this 上，避免匿名闭包被回收导致定时器不触发（点了没反应、也没日志）。
@@ -405,6 +402,16 @@ class VirtualListHost {
                 case "FoldDel": this._DeferDialog("FoldDel", OnItemDelFoldBtnClick.Bind(tableItem, idx))
             }
         }
+    }
+
+    _OpenItemSetting(tableItem, t, idx) {
+        if (IsObject(MyMainWin))
+            MyMainWin.SelectSideTreeItem(t, idx, false, true)
+        OnItemEditMacroSetting(tableItem, idx)
+    }
+
+    _OpenItemEdit(tableItem, t, idx) {
+        (CheckIsMacroTable(t) ? OnItemEditMacro : OnItemEditReplaceKey)(tableItem, idx)
     }
 
     ; 触发键按钮分发表类型（复刻旧 _BindItemRow）
@@ -473,7 +480,7 @@ class VirtualListHost {
         try {
             if (tgtIsAdd) {
                 if (srcIsFold)
-                    this.MoveFoldInTable(tableItem, srcIdx, tableItem.Folds.Length, false)
+                    this.MoveFoldInTable(tableItem, srcIdx, 0, false)  ; 0=移到末尾
                 else if (tableItem.Folds.Length >= 1)
                     this.MoveItemToFold(tableItem, srcIdx, tableItem.Folds[tableItem.Folds.Length].ID, "tail")
             } else if (srcIsFold && tgtIsFold) {
@@ -481,11 +488,15 @@ class VirtualListHost {
                 this.MoveFoldInTable(tableItem, srcIdx, tgtIdx, before)
             } else if (srcIsFold && !tgtIsFold) {
                 ; 模块拖到宏行：移到目标宏所在模块前/后
+                if (!tableItem.Items.Has(tgtIdx))
+                    return
                 tgtFoldIdx := GetFoldIndexInTable(tableItem, tableItem.Items[tgtIdx].FoldID)
                 if (tgtFoldIdx >= 1)
                     this.MoveFoldInTable(tableItem, srcIdx, tgtFoldIdx, before)
             } else if (!srcIsFold && tgtIsFold) {
                 ; 宏移入目标模块（模块首/尾）
+                if (!tableItem.Folds.Has(tgtIdx))
+                    return
                 this.MoveItemToFold(tableItem, srcIdx, tableItem.Folds[tgtIdx].ID, before ? "head" : "tail")
             } else {
                 ; 宏行 → 宏行：同模块排序或跨模块迁移
@@ -497,18 +508,32 @@ class VirtualListHost {
             ; §17 热重载：拖拽移动宏/模块改变索引 → 重绑触发键（防热键闭包数字索引错位误触发）
             HotReloadPublish(t, 0)
         } catch as e {
+            try RMTLogSys(RMT_LV_ERROR, "VL_DROP", Format("拖拽失败 src={1} tgt={2}: {3}", srcId, tgtId, e.Message))
         }
     }
 
-    ; 模块移动（Folds 数组移动，宏 FoldID 引用不变；toFoldIdx 为移动前下标）
+    ; 模块移动（Folds 数组移动，宏 FoldID 引用不变；toFoldIdx 为移动前下标，0=移到末尾）
+    ; 先取出再插入：InsertAt 下标必须落在 1..Length+1，越界会抛错并丢掉已 Remove 的模块
     MoveFoldInTable(tableItem, fromFoldIdx, toFoldIdx, before) {
-        fold := tableItem.Folds[fromFoldIdx]
-        tableItem.Folds.RemoveAt(fromFoldIdx)
+        if (!tableItem.Folds.Has(fromFoldIdx))
+            return
+        fold := tableItem.Folds.RemoveAt(fromFoldIdx)
+        len := tableItem.Folds.Length
+        if (toFoldIdx == 0) {
+            tableItem.Folds.Push(fold)
+            return
+        }
         if (toFoldIdx > fromFoldIdx)
             toFoldIdx--
         if (toFoldIdx < 1)
             toFoldIdx := 1
+        else if (toFoldIdx > len)
+            toFoldIdx := len
         pos := before ? toFoldIdx : (toFoldIdx + 1)
+        if (pos < 1)
+            pos := 1
+        else if (pos > len + 1)
+            pos := len + 1
         tableItem.Folds.InsertAt(pos, fold)
     }
 
@@ -532,6 +557,8 @@ class VirtualListHost {
         pos := before ? tgtIdx : (tgtIdx + 1)
         if (pos < 1)
             pos := 1
+        else if (pos > tableItem.Items.Length + 1)
+            pos := tableItem.Items.Length + 1
         tableItem.Items.InsertAt(pos, item)
     }
 

@@ -259,8 +259,8 @@
             . ' Background="{DynamicResource ControlBg}" BorderBrush="{DynamicResource ControlBorder}"'
             . ' BorderThickness="1" IsHitTestVisible="False"'
         glyphAttrs := ' FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="' (fs + 1) '"'
-            . ' Margin="0,0,4,0" Foreground="{DynamicResource TextSub}" VerticalAlignment="Center"'
-        textAttrs := ' FontSize="' fs '" Foreground="{DynamicResource TextSub}"'
+            . ' Margin="0,0,4,0" Foreground="{DynamicResource TextMain}" VerticalAlignment="Center"'
+        textAttrs := ' FontSize="' fs '" Foreground="{DynamicResource TextMain}"'
             . ' TextTrimming="CharacterEllipsis" VerticalAlignment="Center"'
         if (vlMode) {
             return '<Border' attrs '><StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">'

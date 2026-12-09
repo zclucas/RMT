@@ -144,45 +144,44 @@ GetScreenScaledWindowSize(designWidth, designHeight, screenWidth := A_ScreenWidt
     return [Round(designWidth * scale), Round(designHeight * scale)]
 }
 
-; 读取保存的主窗口位置尺寸；旧格式只有坐标，使用新版默认居中尺寸。
-; BuildAndShow 可见前置位 + RefreshGui 都复用，避免两处解析漂移
+; 读取主窗普通态物理像素 [x,y,w,h]；BuildAndShow 注入与旧调用共用。
 GetLastWinPos() {
-    LastWinPosStr := CfgRead(SettingFile, SettingSection, "LastWinPos", "")
-    WinPosArr := StrSplit(LastWinPosStr, "π")
-    if (WinPosArr.Length != 4)
-        return []
-    if (WinPosArr.Length >= 2 && IsNumber(WinPosArr[1]) && IsNumber(WinPosArr[2])) {
-        VirtualWidth := SysGet(78)
-        VirtualHeight := SysGet(79)
-        virtualLeft := SysGet(76), virtualTop := SysGet(77)
-        if (WinPosArr[1] >= virtualLeft && WinPosArr[1] < virtualLeft + VirtualWidth
-            && WinPosArr[2] >= virtualTop && WinPosArr[2] < virtualTop + VirtualHeight) {
-            ; 新格式 xπyπSπ缩放系数：尺寸 = 1400×787 基准 × 当前屏幕 fs × 系数（物理像素）
-            ; 跨分辨率（4K→1080p 等）时窗口比例不变，不会因保存的绝对尺寸而巨大化
-            if (WinPosArr.Length >= 4 && WinPosArr[3] == "S" && IsNumber(WinPosArr[4])) {
-                dpi := A_ScreenDPI / 96.0
-                dipSW := A_ScreenWidth / dpi
-                dipSH := A_ScreenHeight / dpi
-                fs := Min(dipSW / 1920, dipSH / 1080)
-                scale := Float(WinPosArr[4])
-                if (scale <= 0 || scale > 3)
-                    return []
-                ; 保存值是不含用户档位的基准；80% 时基准可大于屏幕，最终边界由引擎夹取。
-                w := Round(1400 * fs * scale * dpi)
-                h := Round(787 * fs * scale * dpi)
-                if (w < 400 || h < 300)
-                    return []
-                return [WinPosArr[1], WinPosArr[2], w, h]
-            }
-            ; 旧四段绝对尺寸只在宽高都有效时恢复，不能混用旧尺寸与新默认值。
-            if (!IsNumber(WinPosArr[3]) || !IsNumber(WinPosArr[4]) || WinPosArr[3] < 400 || WinPosArr[4] < 300)
-                return []
-            w := Min(WinPosArr[3], VirtualWidth)
-            h := Min(WinPosArr[4], VirtualHeight)
-            return [WinPosArr[1], WinPosArr[2], w, h]
-        }
-    }
+    place := ParseLastWinPlacement()
+    if (IsObject(place))
+        return [place.left, place.top, place.right - place.left, place.bottom - place.top]
     return []
+}
+
+; 旧 LastWinPos：xπyπwπh 或 xπyπSπ系数（仅给 ParseLastWinPlacement 回退）。
+GetLastWinPosFromParts(WinPosArr) {
+    if (WinPosArr.Length < 4 || !IsNumber(WinPosArr[1]) || !IsNumber(WinPosArr[2]))
+        return []
+    x := Number(WinPosArr[1]), y := Number(WinPosArr[2])
+    VirtualWidth := SysGet(78)
+    VirtualHeight := SysGet(79)
+    virtualLeft := SysGet(76), virtualTop := SysGet(77)
+    if (x < virtualLeft - 100 || x >= virtualLeft + VirtualWidth
+        || y < virtualTop - 100 || y >= virtualTop + VirtualHeight)
+        return []
+    if (WinPosArr[3] == "S" && IsNumber(WinPosArr[4])) {
+        dpi := A_ScreenDPI / 96.0
+        dipSW := A_ScreenWidth / dpi
+        dipSH := A_ScreenHeight / dpi
+        fs := Min(dipSW / 1920, dipSH / 1080)
+        scale := Float(WinPosArr[4])
+        if (fs <= 0 || scale <= 0 || scale > 3)
+            return []
+        uiScale := (IsSet(MainSoftData) && MainSoftData.HasProp("UiScale") && IsNumber(MainSoftData.UiScale))
+            ? Max(0.5, Number(MainSoftData.UiScale) / 100) : 1
+        w := Round(1400 * fs * scale * dpi * uiScale)
+        h := Round(787 * fs * scale * dpi * uiScale)
+        if (w < 400 || h < 300)
+            return []
+        return [x, y, w, h]
+    }
+    if (!IsNumber(WinPosArr[3]) || !IsNumber(WinPosArr[4]) || WinPosArr[3] < 400 || WinPosArr[4] < 300)
+        return []
+    return [x, y, Min(Number(WinPosArr[3]), VirtualWidth), Min(Number(WinPosArr[4]), VirtualHeight)]
 }
 
 RefreshGui() {

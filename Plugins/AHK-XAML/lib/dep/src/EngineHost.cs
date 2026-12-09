@@ -569,8 +569,10 @@ public partial class AhkWpfEngine
         if (btnMaximize != null) btnMaximize.Click += (s, e) => { ToggleMaximized(); };
         var btnMinimize = win.FindName("BtnMinimize") as ButtonBase;
         if (btnMinimize != null) btnMinimize.Click += (s, e) => { win.WindowState = WindowState.Minimized; };
+        // 主窗 BtnPin 是 CheckBox，由 AHK 按 IsChecked 设 Topmost；面板 Button 仍走引擎翻转。
         var btnPin = win.FindName("BtnPin") as ButtonBase;
-        if (btnPin != null) btnPin.Click += (s, e) => { win.Topmost = !win.Topmost; };
+        if (btnPin != null && !(btnPin is System.Windows.Controls.CheckBox))
+            btnPin.Click += (s, e) => { win.Topmost = !win.Topmost; };
 
         win.Resources["BaseWindowRadius"] = new CornerRadius(12);
         if (Application.Current != null) AhkWpfEngine.SetAppResource("BaseWindowRadius", win.Resources["BaseWindowRadius"]);
@@ -1149,8 +1151,10 @@ public partial class AhkWpfEngine
 
         var btnMinimize = win.FindName("BtnMinimize") as ButtonBase;
         if (btnMinimize != null) btnMinimize.Click += (s, e) => { win.WindowState = WindowState.Minimized; };
+        // 主窗 BtnPin 是 CheckBox，由 AHK 按 IsChecked 设 Topmost；面板 Button 仍走引擎翻转。
         var btnPin = win.FindName("BtnPin") as ButtonBase;
-        if (btnPin != null) btnPin.Click += (s, e) => { win.Topmost = !win.Topmost; };
+        if (btnPin != null && !(btnPin is System.Windows.Controls.CheckBox))
+            btnPin.Click += (s, e) => { win.Topmost = !win.Topmost; };
 
         win.Resources["BaseWindowRadius"] = new CornerRadius(12);
         if (Application.Current != null) AhkWpfEngine.SetAppResource("BaseWindowRadius", win.Resources["BaseWindowRadius"]);
@@ -1878,14 +1882,9 @@ public partial class AhkWpfEngine
 
     private void ToggleMaximized()
     {
+        // 标题栏点击 / 双击 / HTMAXBUTTON 与 AHK Update(WindowState) 共用同一入口。
         if (win == null) return;
-        if (win.WindowState == WindowState.Maximized)
-            win.WindowState = WindowState.Normal;
-        else
-        {
-            PrepareMaximizedLayoutConstraints();
-            win.WindowState = WindowState.Maximized;
-        }
+        ApplyRequestedWindowState(win.WindowState == WindowState.Maximized ? "Normal" : "Maximized");
     }
 
     private void ApplyRequestedWindowState(string state)
@@ -1893,11 +1892,13 @@ public partial class AhkWpfEngine
         if (win == null || string.IsNullOrEmpty(state)) return;
         if (state.Equals("Maximized", StringComparison.OrdinalIgnoreCase))
         {
+            // 与标题栏点击最大化同一路径：先 Prepare 再改 State。
+            // 已是 Maximized 时也再 Prepare 一次，避免首帧 XAML 直接 Maximized
+            // 绕开约束后出现底边白边/图标仍显示□。
+            PrepareMaximizedLayoutConstraints();
             if (win.WindowState != WindowState.Maximized)
-            {
-                PrepareMaximizedLayoutConstraints();
                 win.WindowState = WindowState.Maximized;
-            }
+            SyncChromeCaption();
             return;
         }
         if (state.Equals("Minimized", StringComparison.OrdinalIgnoreCase))
@@ -1906,6 +1907,7 @@ public partial class AhkWpfEngine
             return;
         }
         win.WindowState = WindowState.Normal;
+        SyncChromeCaption();
     }
 
     private void OnWindowStateChanged()
