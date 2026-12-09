@@ -7,7 +7,8 @@
         statusWidth := this._ItemDragColW() + layout["color"] + layout["seq"]
         statusAttrs := t == 0 ? ' Background="{Binding ColorHex}"' : ' Name="Color_' t '_' i '" Background="' colorHex '"'
         ; 宏行最小高度 30；内容随主题字号加高，外层必须同步扩展以免裁掉控件底边。
-        return '<Border' nsAttr nameAttr ' BorderBrush="{DynamicResource OutlineStroke}" ClipToBounds="False"' this._BorderSnap() '>'
+        ; 左右边框延续模块卡轮廓，描边改用较软的 InputStroke；行间靠底部分隔，选中用淡底。
+        return '<Border' nsAttr nameAttr ' BorderBrush="{DynamicResource InputStroke}" ClipToBounds="False"' this._BorderSnap() '>'
             . '<Border.Style><Style TargetType="Border">'
             . '<Setter Property="CornerRadius" Value="0"/>'
             . '<Setter Property="BorderThickness" Value="1,0,1,0"/>'
@@ -61,15 +62,20 @@
     }
 
     _BuildRowSelDotXaml(vlMode, t := 0, i := 0, rowSel := false) {
+        ; 选中：左侧 3px Accent 条 + 右上角圆点，避免只靠淡底辨认。
+        bar := '<Border Width="3" HorizontalAlignment="Left" VerticalAlignment="Stretch" Background="{DynamicResource Accent}" Margin="-4,0,0,0" CornerRadius="1.5" IsHitTestVisible="False"/>'
         if (vlMode) {
-            return '<Ellipse Width="6" Height="6" Fill="{DynamicResource Accent}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-3,-3,0,0" IsHitTestVisible="False">'
-                . '<Ellipse.Style><Style TargetType="Ellipse"><Setter Property="Visibility" Value="Collapsed"/>'
+            return '<Grid HorizontalAlignment="Stretch" VerticalAlignment="Stretch" IsHitTestVisible="False">'
+                . '<Grid.Style><Style TargetType="Grid"><Setter Property="Visibility" Value="Collapsed"/>'
                 . '<Style.Triggers><DataTrigger Binding="{Binding RowSel}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>'
-                . '</Style></Ellipse.Style></Ellipse>'
+                . '</Style></Grid.Style>' bar
+                . '<Ellipse Width="6" Height="6" Fill="{DynamicResource Accent}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-3,-3,0,0"/>'
+                . '</Grid>'
         }
         vis := rowSel ? "Visible" : "Collapsed"
-        return '<Grid Name="RowSelDot_' t '_' i '" Visibility="' vis '" HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False">'
-            . '<Ellipse Width="6" Height="6" Fill="{DynamicResource Accent}" Margin="-3,-3,0,0"/>'
+        return '<Grid Name="RowSelDot_' t '_' i '" Visibility="' vis '" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" IsHitTestVisible="False">'
+            . bar
+            . '<Ellipse Width="6" Height="6" Fill="{DynamicResource Accent}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-3,-3,0,0"/>'
             . '</Grid>'
     }
 
@@ -88,7 +94,7 @@
     ; 模块 = 一张卡片：头行是卡片上半部（圆角在上），条目行补左右边线，
     ; 最后一行收底边与下圆角。折叠或无条目时，模块头自己就是整张卡片。
     _BuildFoldCardBorderOpen() {
-        return '<Border BorderBrush="{DynamicResource OutlineStroke}" ClipToBounds="False"' this._BorderSnap() '>'
+        return '<Border BorderBrush="{DynamicResource InputStroke}" ClipToBounds="False"' this._BorderSnap() '>'
             . '<Border.Style><Style TargetType="Border">'
             . '<Setter Property="Background" Value="{DynamicResource FoldHeaderBg}"/>'
             . '<Setter Property="CornerRadius" Value="6,6,0,0"/>'
@@ -388,10 +394,10 @@
                 . '</ComboBox>'
                 . '<Button Grid.Column="2" Name="Setting_' t '_' i '" Style="{StaticResource RmtItemPrimaryBtn}" Margin="0" ToolTip="' GetLang("设置") '">' RmtWindowTitleFluentXaml("flash-settings", 20, "{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}") '</Button>')
             . '<StackPanel Grid.Column="11" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">'
-            . '<Button Name="Copy_' t '_' i '" Style="{StaticResource RmtFoldToolBtn}" Content="&#xE8C8;" ToolTip="' GetLang("复制") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14"/>'
-            . '<Button Name="Share_' t '_' i '" Style="{StaticResource RmtFoldToolBtn}" ToolTip="' GetLang("分享到论坛") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Margin="0,0,4,0">' RmtTransferIcons.ShareXaml(14) '</Button>'
+            . '<Button Name="Copy_' t '_' i '" Style="{StaticResource RmtFoldToolBtn}" Content="&#xE8C8;" ToolTip="' GetLang("复制") '" AutomationProperties.Name="' GetLang("复制") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14"/>'
+            . '<Button Name="Share_' t '_' i '" Style="{StaticResource RmtFoldToolBtn}" ToolTip="' GetLang("分享到论坛") '" AutomationProperties.Name="' GetLang("分享到论坛") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Margin="0,0,4,0">' RmtTransferIcons.ShareXaml(14) '</Button>'
             . this._BuildItemForbidBtnXaml(t, i, item.Forbid, false)
-            . '<Button Name="Del_' t '_' i '" Style="{StaticResource RmtFoldDangerBtn}" Content="&#xE74D;" ToolTip="' GetLang("删除") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Margin="0"/>'
+            . '<Button Name="Del_' t '_' i '" Style="{StaticResource RmtFoldDangerBtn}" Content="&#xE74D;" ToolTip="' GetLang("删除") '" AutomationProperties.Name="' GetLang("删除") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Margin="0"/>'
             . '</StackPanel>'
             . this._ItemCardClose()
         return xaml

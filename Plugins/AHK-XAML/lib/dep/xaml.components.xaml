@@ -1,11 +1,35 @@
 <Window.Resources>
-    <SolidColorBrush x:Key="BgColor" Color="#90111114"/>
-    <SolidColorBrush x:Key="SidebarColor" Color="#30000000"/>
+    <SolidColorBrush x:Key="BgColor" Color="#FF1E1E1E"/>
+    <!-- L3 侧栏面：实色后备；运行时由 AppThemeUtil 覆盖为 Theme_Color21 -->
+    <SolidColorBrush x:Key="SidebarColor" Color="#FF1A1A1A"/>
     <SolidColorBrush x:Key="TextMain" Color="#FFFFFF"/>
     <SolidColorBrush x:Key="TextSub" Color="#AAAAAA"/>
-    <SolidColorBrush x:Key="ControlBg" Color="#15FFFFFF"/>
-    <SolidColorBrush x:Key="ControlBorder" Color="#20FFFFFF"/>
-    <SolidColorBrush x:Key="DropdownBg" Color="#1E1E1E"/>
+    <SolidColorBrush x:Key="ControlBg" Color="#FF252526"/>
+    <SolidColorBrush x:Key="ControlBorder" Color="#FF3F3F46"/>
+    <SolidColorBrush x:Key="DropdownBg" Color="#FF252526"/>
+    <!-- L4 / 派生面后备，主题应用前避免 DynamicResource 空刷 -->
+    <SolidColorBrush x:Key="SurfaceElevated" Color="#FF2A2A2A"/>
+    <SolidColorBrush x:Key="ModalScrim" Color="#99000000"/>
+    <SolidColorBrush x:Key="DisabledSurface" Color="#66252526"/>
+    <SolidColorBrush x:Key="WarnColor" Color="#FFE3B341"/>
+    <SolidColorBrush x:Key="WarnBadgeBg" Color="#18E3B341"/>
+    <SolidColorBrush x:Key="WarnHoverBg" Color="#28E3B341"/>
+    <SolidColorBrush x:Key="WarnPressBg" Color="#40E3B341"/>
+    <SolidColorBrush x:Key="ErrorColor" Color="#FFFF6B6B"/>
+    <SolidColorBrush x:Key="ErrorBtnHover" Color="#FFE05F5F"/>
+    <SolidColorBrush x:Key="ErrorBtnPress" Color="#FFC75353"/>
+    <SolidColorBrush x:Key="NoticeColor" Color="#FF60A5FA"/>
+    <SolidColorBrush x:Key="SuccessColor" Color="#FF3FB950"/>
+    <SolidColorBrush x:Key="SuccessBadgeBg" Color="#183FB950"/>
+    <SolidColorBrush x:Key="SuccessHoverBg" Color="#283FB950"/>
+    <SolidColorBrush x:Key="SuccessPressBg" Color="#403FB950"/>
+    <SolidColorBrush x:Key="TextLink" Color="#FF93C5FD"/>
+    <SolidColorBrush x:Key="InputBg" Color="#FF2D2D2D"/>
+    <SolidColorBrush x:Key="InputStroke" Color="#FF3F3F46"/>
+    <SolidColorBrush x:Key="InputText" Color="#FFE8E8E8"/>
+    <SolidColorBrush x:Key="TitleBarColor" Color="#FF2D2D30"/>
+    <SolidColorBrush x:Key="TitleBarForeground" Color="#FFFFFFFF"/>
+    <SolidColorBrush x:Key="OutlineStroke" Color="#FF3F3F46"/>
     <SolidColorBrush x:Key="Accent" Color="#0A84FF"/>
     <!-- 按钮交互色在主题应用时覆盖；独立组件也有强调色后备值。 -->
     <SolidColorBrush x:Key="EditHoverBg" Color="#260A84FF"/>
@@ -1259,7 +1283,7 @@
         </Setter>
     </Style>
 
-    <!-- Sidebar Animation -->
+    <!-- Sidebar Animation：展开/收起统一 200ms。 -->
     <Style x:Key="SidebarAnimStyle" TargetType="Border">
         <Setter Property="Width" Value="0"/>
         <Style.Triggers>

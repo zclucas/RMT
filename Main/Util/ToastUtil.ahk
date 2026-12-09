@@ -115,15 +115,19 @@ class Toast {
             this.holdMs := Max(1000, Min(3000, Integer(holdMs)))
         }
 
-        ; 根据 type 返回 [icon前缀, fill, stroke, text] 四元素
+        ; 根据 type 返回 [icon前缀, fill, stroke, text] 四元素；语义色跟主题走。
         _TypeStyle() {
+            colors := IsObject(MainSoftData.ThemeColors) ? MainSoftData.ThemeColors : Map()
             switch this.type {
             case "success":
-                return ["✔ ", "#FFF6FFED", "#FF95DE64", "#FF389E0D"]
+                sc := AppThemeUtil.ResolveColor(colors, "Win_SuccessColor")
+                return ["✔ ", AppThemeUtil.WithAlpha(sc, "18"), AppThemeUtil.WithAlpha(sc, "90"), sc]
             case "warning":
-                return ["⚠ ", "#FFFFFBE6", "#FFE8D080", "#FFD46B08"]
+                wc := AppThemeUtil.ResolveColor(colors, "Win_WarnColor")
+                return ["⚠ ", AppThemeUtil.WithAlpha(wc, "18"), AppThemeUtil.WithAlpha(wc, "90"), wc]
             case "error":
-                return ["✖ ", "#FFFFF2F0", "#FFFFCCC7", "#FFCF1322"]
+                ec := AppThemeUtil.ResolveColor(colors, "Win_ErrorColor")
+                return ["✖ ", AppThemeUtil.WithAlpha(ec, "18"), AppThemeUtil.WithAlpha(ec, "90"), ec]
             default: ; info
                 return ["ℹ ", "", "", ""]   ; 空字符串 → 使用主题色
             }

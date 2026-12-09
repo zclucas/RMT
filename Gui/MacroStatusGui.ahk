@@ -182,9 +182,9 @@ FloatingWindowIconXaml(path, size := 32, name := "BallIcon") {
     return '<Grid Width="' size '" Height="' size '" HorizontalAlignment="Center" VerticalAlignment="Center">'
         . '<Image Name="' name '" Source="' EscapeXamlXml(path) '" Stretch="Uniform"/>'
         . '<Border Width="' badge '" Height="' badge '" HorizontalAlignment="Right" VerticalAlignment="Bottom" '
-        . 'CornerRadius="3" Background="#FF0078D7" BorderBrush="White" BorderThickness="1" IsHitTestVisible="False">'
+        . 'CornerRadius="3" Background="{DynamicResource Accent}" BorderBrush="{DynamicResource ActionText}" BorderThickness="1" IsHitTestVisible="False">'
         . '<TextBlock Text="&#xE737;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="' Max(7, badge - 4) '" '
-        . 'Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border></Grid>'
+        . 'Foreground="{DynamicResource ActionText}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border></Grid>'
 }
 
 ; 监视器直接使用带圆形角标的兔子图标，与托盘状态图标保持一致。

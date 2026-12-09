@@ -113,7 +113,7 @@ class SearchProGui {
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").CornerRadius("6").Padding("6")
         leftGrid := leftPanel.Add("Grid")
         leftGrid.Rows("28", "*")
-        leftGrid.Add("Button").Grid_Row(0).Name("BtnAddTarget").Content(GetLang("+ 添加目标")).Height(26).Margin("0,0,0,4")
+        leftGrid.Add("Button").Grid_Row(0).Name("BtnAddTarget").Content(GetLang("+ 添加目标")).Height(28).MinHeight(28).Margin("0,0,0,4")
             .Background("{DynamicResource ControlBg}").Foreground("{DynamicResource TextMain}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").Cursor("Hand")
         leftGrid.Add("ListBox").Grid_Row(1).Name("TargetList").Background("Transparent").BorderThickness("0")

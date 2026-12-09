@@ -276,8 +276,11 @@ class MainWin {
 
         this._BuildStatusBar(main)
 
-        ; ---- 左操作栏 ----
-        left := main.Add("Grid").Grid_Row(1).Grid_Column(0).Margin("6,6,4,6")
+        ; ---- 左操作栏（L3 侧栏面，与工作区拉开一档）----
+        leftChrome := main.Add("Border").Grid_Row(1).Grid_Column(0)
+            .Background("{DynamicResource SidebarColor}")
+            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("0,0,1,0")
+        left := leftChrome.Add("Grid").Margin("6,6,4,6")
         left.Rows("*", "Auto")
         leftTop := left.Add("StackPanel").Grid_Row(0)
         ; 全局搜索在配置名上方：输入即列出位置，点一下跳过去。
@@ -295,7 +298,7 @@ class MainWin {
         globalOps.Add("TextBlock").Text(GetLang("全局操作")).FontWeight("Bold").FontSize(11).Opacity("0.7")
             .VerticalAlignment("Center").HorizontalAlignment("Stretch")
             .TextWrapping("NoWrap").TextTrimming("CharacterEllipsis").ToolTip(GetLang("全局操作"))
-        globalOps.Add("Button").Grid_Column(1).Name("BtnToggleHotkeyHint").Content(Chr(0xE70D)).Width(24).Height(24).MinHeight(24).Margin("0,0,2,0").HorizontalAlignment("Right").VerticalAlignment("Center").FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(10).Style("{StaticResource RmtIconBtn}")
+        globalOps.Add("Button").Grid_Column(1).Name("BtnToggleHotkeyHint").Content(Chr(0xE70D)).Width(28).Height(28).MinHeight(28).Margin("0,0,2,0").HorizontalAlignment("Right").VerticalAlignment("Center").FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(10).Style("{StaticResource RmtIconBtn}").ToolTip(GetLang("显示或隐藏快捷键提示")).SetProp("AutomationProperties.Name", GetLang("显示或隐藏快捷键提示"))
         ; 唤醒以亮黄色实底呼应太阳图标。
         suspendGrid := leftTop.Add("Grid").Height(32).Margin("2,0,0,0")
         sidebarButton := suspendGrid.Add("Button").Name("BtnSuspend").Height(32).MinHeight(32).Style("{StaticResource RmtSidebarBtn}").ToolTip(GetLang("休眠：终止运行中的宏并停止触发"))
@@ -303,7 +306,7 @@ class MainWin {
         susGridAct := suspendGrid.Add("Grid").Name("SuspendActiveGrid").Visibility("Collapsed")
         sidebarButton := susGridAct.Add("Button").Name("BtnSuspendActive").Height(32).MinHeight(32).Style("{StaticResource WakeBtnActive}").ToolTip(GetLang("唤醒软件，恢复宏触发"))
         this._AddSidebarButtonContent(sidebarButton, GetLang("唤醒"), 0xE706)
-        susGridAct.Add("Ellipse").Name("SuspendDot").Width(8).Height(8).Fill("#FFAD7F15").HorizontalAlignment("Right").VerticalAlignment("Top").Margin("0,4,4,0").IsHitTestVisible("False")
+        susGridAct.Add("Ellipse").Name("SuspendDot").Width(8).Height(8).Fill("{DynamicResource WarnColor}").HorizontalAlignment("Right").VerticalAlignment("Top").Margin("0,4,4,0").IsHitTestVisible("False")
         leftTop.Add("TextBlock").Name("TxtSuspendKey").Text(FormatHotkeyDisplay(MainSoftData.SuspendHotkey)).Opacity("0.6").FontSize(11).Margin("0,0,6,0").HorizontalAlignment("Right").TextAlignment("Right")
         ; 暂停后显示亮绿色实底的继续入口。
         pauseGrid := leftTop.Add("Grid").Height(32).Margin("2,8,0,0")
@@ -312,7 +315,7 @@ class MainWin {
         pauGridAct := pauseGrid.Add("Grid").Name("PauseActiveGrid").Visibility("Collapsed")
         sidebarButton := pauGridAct.Add("Button").Name("BtnPauseActive").Height(32).MinHeight(32).Style("{StaticResource StateBtnActive}").ToolTip(GetLang("继续运行所有已暂停的宏"))
         this._AddSidebarButtonContent(sidebarButton, GetLang("继续"), 0xE768)
-        pauGridAct.Add("Ellipse").Name("PauseDot").Width(8).Height(8).Fill("#FF458A36").HorizontalAlignment("Right").VerticalAlignment("Top").Margin("0,4,4,0").IsHitTestVisible("False")
+        pauGridAct.Add("Ellipse").Name("PauseDot").Width(8).Height(8).Fill("{DynamicResource SuccessColor}").HorizontalAlignment("Right").VerticalAlignment("Top").Margin("0,4,4,0").IsHitTestVisible("False")
         leftTop.Add("TextBlock").Name("TxtPauseKey").Text(FormatHotkeyDisplay(MainSoftData.PauseHotkey)).Opacity("0.6").FontSize(11).Margin("0,0,6,0").HorizontalAlignment("Right").TextAlignment("Right")
         sidebarButton := leftTop.Add("Button").Name("BtnKill").Height(32).MinHeight(32).Margin("0,8,0,0").Style("{StaticResource RmtDangerBtn}").ToolTip(GetLang("只终止正在运行的宏，触发保持有效"))
         this._AddSidebarButtonContent(sidebarButton, GetLang("终止"), 0xE71A)
@@ -463,11 +466,11 @@ class MainWin {
             . '<Grid><WrapPanel Orientation="Horizontal" IsItemsHost="True"/></Grid></Border>'
             . '<Border Grid.Row="1" Background="Transparent"><ContentPresenter ContentSource="SelectedContent"/></Border>'
             . '</Grid></ControlTemplate></Setter.Value></Setter></Style>'
-        ; 继续使用亮绿底，唤醒复用交互模板并使用亮黄底。
+        ; 继续=成功色，唤醒=警告色；底/边/悬停均走主题派生资源。
         stateBtnStyle := '<Style x:Key="StateBtnActive" TargetType="Button">'
-            . '<Setter Property="Foreground" Value="#FF234B20"/>'
-            . '<Setter Property="Background" Value="#FFD7F4C2"/>'
-            . '<Setter Property="BorderBrush" Value="#FF83B866"/>'
+            . '<Setter Property="Foreground" Value="{DynamicResource SuccessColor}"/>'
+            . '<Setter Property="Background" Value="{DynamicResource SuccessBadgeBg}"/>'
+            . '<Setter Property="BorderBrush" Value="{DynamicResource SuccessColor}"/>'
             . '<Setter Property="BorderThickness" Value="1.5"/>'
             . '<Setter Property="Padding" Value="10,0"/>'
             . '<Setter Property="HorizontalContentAlignment" Value="Center"/>'
@@ -478,16 +481,16 @@ class MainWin {
             . '<ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" Margin="0"/>'
             . '</Border></ControlTemplate></Setter.Value></Setter>'
             . '<Style.Triggers>'
-            . '<Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#FFB5E58F"/><Setter Property="BorderBrush" Value="#FF5C9F36"/></Trigger>'
-            . '<Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="#FF98D169"/><Setter Property="BorderBrush" Value="#FF4F8B2E"/></Trigger>'
+            . '<Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource SuccessHoverBg}"/><Setter Property="BorderBrush" Value="{DynamicResource SuccessColor}"/></Trigger>'
+            . '<Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource SuccessPressBg}"/><Setter Property="BorderBrush" Value="{DynamicResource SuccessColor}"/></Trigger>'
             . '</Style.Triggers></Style>'
             . '<Style x:Key="WakeBtnActive" TargetType="Button" BasedOn="{StaticResource StateBtnActive}"><Setter Property="BorderThickness" Value="1"/>'
-            . '<Setter Property="Foreground" Value="#FF604500"/>'
-            . '<Setter Property="Background" Value="#FFFFE7A3"/>'
-            . '<Setter Property="BorderBrush" Value="#FFD5AB45"/>'
+            . '<Setter Property="Foreground" Value="{DynamicResource WarnColor}"/>'
+            . '<Setter Property="Background" Value="{DynamicResource WarnBadgeBg}"/>'
+            . '<Setter Property="BorderBrush" Value="{DynamicResource WarnColor}"/>'
             . '<Style.Triggers>'
-            . '<Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#FFFFD56A"/><Setter Property="BorderBrush" Value="#FFBA8A1C"/></Trigger>'
-            . '<Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="#FFF6C246"/><Setter Property="BorderBrush" Value="#FFA67510"/></Trigger>'
+            . '<Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource WarnHoverBg}"/><Setter Property="BorderBrush" Value="{DynamicResource WarnColor}"/></Trigger>'
+            . '<Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource WarnPressBg}"/><Setter Property="BorderBrush" Value="{DynamicResource WarnColor}"/></Trigger>'
             . '</Style.Triggers></Style>'
         ; 主窗口默认按钮：hover=MainButtonHoverBg，按下=MainButtonPressBg
         defaultBtnStyle := '<Style TargetType="Button">'
@@ -536,7 +539,10 @@ class MainWin {
             . '<Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>'
             . '<Setter Property="BorderThickness" Value="1"/>'
             . '<Setter Property="Padding" Value="0"/>'
+            . '<Setter Property="MinWidth" Value="28"/>'
+            . '<Setter Property="MinHeight" Value="28"/>'
             . '<Setter Property="Cursor" Value="Hand"/>'
+            . '<Setter Property="FocusVisualStyle" Value="{DynamicResource GlobalFocusVisual}"/>'
             . '<Setter Property="Foreground" Value="{DynamicResource TextMain}"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
             . '<Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{DynamicResource ControlRadius}" Padding="{TemplateBinding Padding}">'
@@ -1057,6 +1063,7 @@ class MainWin {
             .Width("0").Height("0").Visibility("Collapsed")
         tkCm := tkHost.Add("Border.ContextMenu").Add("ContextMenu").Name("TriggerKeyCM")
             .MinWidth("150").Placement("MousePoint").FontSize(menuFs).FontFamily(ff)
+            .Background("{DynamicResource DropdownBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness(1)
         tkCm.Add("MenuItem").Name("TriggerKeyMIVoice").Header(GetLang("语音触发"))
         tkCm.Add("MenuItem").Name("TriggerKeyMICustom").Header(GetLang("自定义触发串"))
     }

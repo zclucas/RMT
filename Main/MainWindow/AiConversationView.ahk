@@ -8,7 +8,7 @@
             .Visibility(this.aiAssistOpen ? "Visible" : "Collapsed").Margin("0").Panel_ZIndex(1).ClipToBounds("True")
         panel := wrap.Add("Border").Name("AiInner_" idx).Margin("0").Padding("0")
             .Width(this.aiPanelW).HorizontalAlignment("Right")
-            .Background("{DynamicResource ControlBg}")
+            .Background("{DynamicResource SidebarColor}")
         wrap.Add("Border").Name("AiSplit_" idx)
             .HorizontalAlignment("Left").Width(this._AiPanelSplitW())
             .Background("Transparent").Cursor("SizeWE")
