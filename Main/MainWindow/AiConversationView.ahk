@@ -107,6 +107,7 @@
         }
 
         aiSv := body.Add("ScrollViewer").Name("SideAiPane_" idx).Visibility(aiVis)
+            .Background("{DynamicResource ControlBg}")
             .VerticalScrollBarVisibility("Auto").HorizontalScrollBarVisibility("Disabled")
         msgs := aiSv.Add("StackPanel").Name("SideAiMsgs_" idx).Margin("12,12,12,8")
         lineH := this._AiInputLineH()

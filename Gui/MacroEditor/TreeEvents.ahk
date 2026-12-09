@@ -153,8 +153,9 @@
         if (coord == "")
             return
         ; 只有完整命中结果才能区分箭头、普通行与分栏内节点。
-        tagSlot := (IsObject(state) && state.Has("HitTag")) ? String(state["HitTag"]) : ""
-        ; 原生事件的裸 Tag 不含箭头/分栏信息，延迟回调中补取完整命中结果。
+        tagSlot := (IsObject(state) && state.Has("HitInfo")) ? String(state["HitInfo"])
+            : (IsObject(state) && state.Has("HitTag")) ? String(state["HitTag"]) : ""
+        ; 优先使用按下时的完整快照；兼容旧引擎只回传裸 Tag 的情况。
         if (!InStr(tagSlot, "|"))
             tagSlot := this._HitTest(this.treeName, coord)
         if (tagSlot == "")
@@ -188,8 +189,9 @@
         }
         ; 点选：延后一拍，等 ListBox 完成原生选中后再做多选/分栏按钮处理
         this._treeClickCoord := this._EventCoord(state, this.treeName)
-        ; 保存事件携带的命中结果，在延迟回调中按需补齐箭头及分栏信息。
-        this._treeDownHit := (IsObject(state) && state.Has("HitTag")) ? String(state["HitTag"]) : ""
+        ; 保存按下时的完整命中快照，延迟处理不再依赖重排后的鼠标位置。
+        this._treeDownHit := (IsObject(state) && state.Has("HitInfo")) ? String(state["HitInfo"])
+            : (IsObject(state) && state.Has("HitTag")) ? String(state["HitTag"]) : ""
         SetTimer(ObjBindMethod(this, "_ProcessTreeLeftClick"), -20)
     }
 
@@ -497,7 +499,7 @@
             return
         tagSlot := this._treeDownHit
         this._treeDownHit := ""
-        ; 原生事件的裸 Tag 不含箭头/分栏信息，延迟回调中补取完整命中结果。
+        ; 优先使用按下时的完整快照；兼容旧引擎只回传裸 Tag 的情况。
         if (!InStr(tagSlot, "|"))
             tagSlot := this._HitTest(this.treeName, coord)
         if (tagSlot == "") {
@@ -580,7 +582,8 @@
         if (this.EditModeCon.Value != 1 || !IsObject(this.ui))
             return
         this._rightClickCoord := this._EventCoord(state, this.treeName)
-        this._rightDownHit := (IsObject(state) && state.Has("HitTag")) ? String(state["HitTag"]) : ""
+        this._rightDownHit := (IsObject(state) && state.Has("HitInfo")) ? String(state["HitInfo"])
+            : (IsObject(state) && state.Has("HitTag")) ? String(state["HitTag"]) : ""
         SetTimer(ObjBindMethod(this, "_ProcessTreeRightClick"), -20)
     }
 
@@ -606,7 +609,7 @@
             return
         tagSlot := this._rightDownHit
         this._rightDownHit := ""
-        ; 原生事件的裸 Tag 不含箭头/分栏信息，延迟回调中补取完整命中结果。
+        ; 优先使用按下时的完整快照；兼容旧引擎只回传裸 Tag 的情况。
         if (!InStr(tagSlot, "|"))
             tagSlot := this._HitTest(this.treeName, coord)
         if (tagSlot == "") {

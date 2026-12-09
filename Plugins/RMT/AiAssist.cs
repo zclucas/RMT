@@ -26,6 +26,9 @@ namespace RMT
         }
         private readonly LocalAiRuntime localRuntime = new LocalAiRuntime();
         private readonly object _chatLock = new object();
+        private readonly object connectionLock = new object();
+        private Task<string> connectionTask;
+        private CancellationTokenSource connectionCts;
         private bool _chatIsLocal;
         private int _chatState;      // 0=idle 1=running 2=ready 3=error
         private string _chatResult = "";
@@ -171,24 +174,10 @@ namespace RMT
 
         public string ChatCompletion(string baseUrl, string apiKey, string model, string messagesJson, double temperature, string toolsJson)
         {
-            baseUrl = NormalizeBaseUrl(baseUrl);
-            if (string.IsNullOrEmpty(baseUrl) || string.IsNullOrEmpty(apiKey) || string.IsNullOrEmpty(model))
-                throw new Exception("请先在 AI 设置中填写 API Key、API URL 与模型");
-            if (string.IsNullOrEmpty(messagesJson))
-                throw new Exception("messages 不能为空");
-
-            string payload = "{\"model\":\"" + JsonEsc(model)
-                + "\",\"messages\":" + messagesJson
-                + ",\"temperature\":" + temperature.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            if (!string.IsNullOrEmpty(toolsJson))
-                payload += ",\"tools\":" + toolsJson + ",\"tool_choice\":\"auto\"";
-            payload += "}";
-
-            string body = Request("POST", baseUrl + "/chat/completions", apiKey, payload);
-            return ParseChatResult(body);
+            return ChatCompletionCore(baseUrl, apiKey, model, messagesJson, temperature, toolsJson, false, CancellationToken.None);
         }
 
-        private string ChatCompletionStream(string baseUrl, string apiKey, string model, string messagesJson, double temperature, string toolsJson, int seq, CancellationToken token)
+        private string ChatCompletionCore(string baseUrl, string apiKey, string model, string messagesJson, double temperature, string toolsJson, bool local, CancellationToken token)
         {
             baseUrl = NormalizeBaseUrl(baseUrl);
             if (string.IsNullOrEmpty(baseUrl) || string.IsNullOrEmpty(apiKey) || string.IsNullOrEmpty(model))
@@ -198,7 +187,26 @@ namespace RMT
 
             string payload = "{\"model\":\"" + JsonEsc(model)
                 + "\",\"messages\":" + messagesJson
-                + ",\"temperature\":" + temperature.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                + CompletionOptions(model, temperature, toolsJson, local);
+            if (!string.IsNullOrEmpty(toolsJson))
+                payload += ",\"tools\":" + toolsJson + ",\"tool_choice\":\"auto\"";
+            payload += "}";
+
+            string body = RequestCore("POST", baseUrl + "/chat/completions", apiKey, payload, token);
+            return ParseChatResult(body);
+        }
+
+        private string ChatCompletionStream(string baseUrl, string apiKey, string model, string messagesJson, double temperature, string toolsJson, int seq, CancellationToken token, bool local = false)
+        {
+            baseUrl = NormalizeBaseUrl(baseUrl);
+            if (string.IsNullOrEmpty(baseUrl) || string.IsNullOrEmpty(apiKey) || string.IsNullOrEmpty(model))
+                throw new Exception("请先在 AI 设置中填写 API Key、API URL 与模型");
+            if (string.IsNullOrEmpty(messagesJson))
+                throw new Exception("messages 不能为空");
+
+            string payload = "{\"model\":\"" + JsonEsc(model)
+                + "\",\"messages\":" + messagesJson
+                + CompletionOptions(model, temperature, toolsJson, local)
                 + ",\"stream\":true";
             if (!string.IsNullOrEmpty(toolsJson))
                 payload += ",\"tools\":" + toolsJson + ",\"tool_choice\":\"auto\"";
@@ -221,7 +229,7 @@ namespace RMT
                         string errText = "";
                         try { errText = resp.Content.ReadAsStringAsync().ConfigureAwait(false).GetAwaiter().GetResult() ?? ""; } catch { }
                         if (code == 400 || code == 404 || code == 422)
-                            return ChatCompletion(baseUrl, apiKey, model, messagesJson, temperature, toolsJson);
+                            return ChatCompletionCore(baseUrl, apiKey, model, messagesJson, temperature, toolsJson, local, token);
                         string snippet = ErrorSnippet(errText);
                         throw new Exception("API 请求失败 HTTP " + code + (snippet.Length > 0 ? "\n" + snippet : ""));
                     }
@@ -628,7 +636,7 @@ namespace RMT
         public string LocalChatCompletion(string executable, string modelPath, string projector, string model, string messagesJson)
         {
             return localRuntime.Invoke(executable, modelPath, projector, model, CancellationToken.None,
-                (url, secret) => ChatCompletion(url, secret, model, messagesJson));
+                (url, secret) => ChatCompletionCore(url, secret, model, messagesJson, 0.4, "", true, CancellationToken.None));
         }
 
         public bool VerifyLocalRuntimeArchive(string path, string sha256)
@@ -644,9 +652,48 @@ namespace RMT
                 (url, secret) => "{\"url\":\"" + JsonEsc(url) + "\",\"key\":\"" + JsonEsc(secret) + "\"}");
         }
 
+        // Separate state from chat: macro judgments/translations may warm up the
+        // same server without overwriting the assistant's streamed result.
+        public void BeginLocalConnection(string executable, string modelPath, string projector, string model)
+        {
+            lock (connectionLock) {
+                if (connectionCts != null) connectionCts.Cancel();
+                connectionCts = new CancellationTokenSource();
+                CancellationToken token = connectionCts.Token;
+                connectionTask = Task.Run(() => localRuntime.Invoke(executable, modelPath, projector, model, token,
+                    (url, secret) => "{\"url\":\"" + JsonEsc(url) + "\",\"key\":\"" + JsonEsc(secret) + "\"}"));
+            }
+        }
+
+        public int GetLocalConnectionState()
+        {
+            lock (connectionLock) {
+                if (connectionTask == null) return 0;
+                if (!connectionTask.IsCompleted) return 1;
+                return connectionTask.IsFaulted || connectionTask.IsCanceled ? 3 : 2;
+            }
+        }
+
+        public string TakeLocalConnection()
+        {
+            Task<string> pending;
+            lock (connectionLock) { pending = connectionTask; connectionTask = null; }
+            if (pending == null) throw new InvalidOperationException("本地模型启动失败，请检查模型文件与运行组件。");
+            return pending.GetAwaiter().GetResult();
+        }
+
+        public void CancelLocalConnection()
+        {
+            lock (connectionLock) {
+                if (connectionCts != null) connectionCts.Cancel();
+                connectionTask = null;
+            }
+        }
+
         public bool IsLocalModelLoading() { return localRuntime.Loading; }
         public void StopLocalModel()
         {
+            CancelLocalConnection();
             bool cancel;
             lock (_chatLock) cancel = _chatIsLocal && _chatState == 1;
             if (cancel) CancelChat();
@@ -693,7 +740,7 @@ namespace RMT
                     string r = executable == null
                         ? ChatCompletionStream(b, k, m, j, temp, t, seq, token)
                         : localRuntime.Invoke(executable, modelPath, projector, m, token,
-                            (url, secret) => ChatCompletionStream(url, secret, m, j, temp, t, seq, token));
+                            (url, secret) => ChatCompletionStream(url, secret, m, j, temp, t, seq, token, true));
                     lock (_chatLock)
                     {
                         if (seq != _chatSeq)
@@ -784,6 +831,11 @@ namespace RMT
         /// </summary>
         public string Request(string method, string url, string apiKey, string jsonBody)
         {
+            return RequestCore(method, url, apiKey, jsonBody, CancellationToken.None);
+        }
+
+        private string RequestCore(string method, string url, string apiKey, string jsonBody, CancellationToken token)
+        {
             try
             {
                 using (var req = new HttpRequestMessage(new HttpMethod((method ?? "GET").ToUpperInvariant()), url))
@@ -794,7 +846,7 @@ namespace RMT
                         req.Content = new StringContent(jsonBody, Encoding.UTF8, "application/json");
                     }
 
-                    using (HttpResponseMessage resp = HttpClientFor(url).SendAsync(req).ConfigureAwait(false).GetAwaiter().GetResult())
+                    using (HttpResponseMessage resp = HttpClientFor(url).SendAsync(req, token).ConfigureAwait(false).GetAwaiter().GetResult())
                     {
                         string text = resp.Content.ReadAsStringAsync().ConfigureAwait(false).GetAwaiter().GetResult() ?? "";
                         int code = (int)resp.StatusCode;
@@ -816,6 +868,21 @@ namespace RMT
         }
 
         // COM 只显示最外层 Message；保留根因，否则 TLS/DNS/代理失败只剩“发送请求时出错”。
+        private static string CompletionOptions(string model, double temperature, string toolsJson, bool local)
+        {
+            // Reasoning endpoints may reject non-default sampling. Omit the field
+            // for these named families, including OpenAI-compatible proxy routes.
+            bool reasoning = !local && Regex.IsMatch(model ?? "", @"^(?:openai/)?(?:o[134](?:-|$)|gpt-5(?:[.-]|$))", RegexOptions.IgnoreCase);
+            string options = reasoning ? "" : ",\"temperature\":" + temperature.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (local) {
+                int budget = model == "Qwen3.5-4B" ? 3072 : 4096;
+                bool useThinking = !String.IsNullOrEmpty(toolsJson) && model != "Qwen3.5-4B";
+                options += ",\"max_tokens\":" + budget + ",\"top_p\":0.9,\"top_k\":20,\"min_p\":0,\"chat_template_kwargs\":{\"enable_thinking\":" + (useThinking ? "true" : "false") + "}";
+                if (!String.IsNullOrEmpty(toolsJson)) options += ",\"parallel_tool_calls\":false";
+            }
+            return options;
+        }
+
         private static Exception RequestFailure(Exception error)
         {
             if (error is OperationCanceledException)

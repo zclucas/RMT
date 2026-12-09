@@ -82,6 +82,24 @@ public partial class AhkWpfEngine
                 BindUserValueEvents();
                 return;
             }
+            // 几何事件只用于延迟保存窗口位置。连续拖动时不逐帧收集全量控件状态。
+            // 保留最终完整快照与原事件名，兼容已有窗口回调。
+            if (ctrl is Window && (eventName == "LocationChanged" || eventName == "SizeChanged"))
+            {
+                var geometryWindow = (Window)ctrl;
+                var timer = new System.Windows.Threading.DispatcherTimer(
+                    System.Windows.Threading.DispatcherPriority.Background, geometryWindow.Dispatcher);
+                timer.Interval = TimeSpan.FromMilliseconds(120);
+                timer.Tick += (s, e) => { timer.Stop(); DumpState(ctrlName, eventName); };
+                Action schedule = () => { timer.Stop(); timer.Start(); };
+                if (eventName == "LocationChanged")
+                    geometryWindow.LocationChanged += (s, e) => schedule();
+                else
+                    geometryWindow.SizeChanged += (s, e) => schedule();
+                geometryWindow.Closed += (s, e) => timer.Stop();
+                return;
+            }
+
             // 可编辑 ComboBox：TextChanged 是内嵌 TextBox（PART_EditableTextBox）的 CLR 事件，
             // ComboBox 自身没有该事件，下方反射 GetEvent 会失败导致绑定静默丢失
             // （如 SearchProGui 坐标框 TextChanged→预览刷新不生效、TextOpsGui ArgsNameCon 同理）。
@@ -797,6 +815,9 @@ public partial class AhkWpfEngine
                         string hitTag = HitItemTagAt(ctrl, pos);
                         if (hitTag != "")
                             sb.Append("HitTag=" + BridgeUtil.LengthPrefix(hitTag) + "\n");
+                        string hitInfo = HitItemInfoAt(ctrl, pos, cName);
+                        if (hitInfo != "")
+                            sb.Append("HitInfo=" + BridgeUtil.LengthPrefix(hitInfo) + "\n");
                     }
                 }
                 SendToAhkAsync(sb.ToString());
@@ -1011,8 +1032,19 @@ public partial class AhkWpfEngine
             e.CancelCommand();
     }
 
-    // 在指定控件内按该控件的本地坐标做一次命中测试，向上找列表项/树项的 Tag。
-    // 只用于把「点了哪一行」随鼠标事件一起回传，省掉主程序那条同步 HitTest 查询。
+    // 按下时保存完整命中快照，避免长列表重排后由 AHK 延迟查询到另一行或丢失箭头信息。
+    // 与显式 HitTest 共用协议，包含分栏内节点、箭头、插入位置和行边界。
+    private string HitItemInfoAt(object root, System.Windows.Point p, string ctrlName)
+    {
+        if (root is ListBox || root is TreeView)
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            return GetControlValue(ctrlName + ">HitTest:" + p.X.ToString(inv) + ";" + p.Y.ToString(inv)) ?? "";
+        }
+        return "";
+    }
+
+    // 保留裸 Tag 协议，供分组、搜索等普通列表使用。
     private static string HitItemTagAt(object root, System.Windows.Point p)
     {
         var vis = root as System.Windows.Media.Visual;

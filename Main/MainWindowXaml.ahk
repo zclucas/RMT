@@ -615,9 +615,9 @@ class MainWin {
             . '<SolidColorBrush x:Key="OutlineStroke" Color="#FF999999"/>'
             . '<sys:Double x:Key="AiChatFontSize">' XAMLHost.ChatBodyFontSize() '</sys:Double>'
             . '<sys:Double x:Key="AiChatFontSizeSmall">' XAMLHost.ChatSmallFontSize() '</sys:Double>'
-        this._foldFieldW := 198
+        this._foldFieldW := 200
         this._foldFrontW := this._foldFieldW + 80
-        this._foldKindW := 100     ; 模块头「类型」下拉宽度
+        this._foldKindW := 130     ; 模块头「类型」下拉宽度
         resStr := chromeFlat . chromeClose . tabStyle . tabItemStyle . tabSelBgRes . stateBtnStyle . defaultBtnStyle . primaryActionBtnStyle . sidebarBtnStyle . dangerBtnStyle . restartReadyBtnStyle . iconBtnStyle . foldRowStyles . this._BuildVListTemplates()
         ; 按需注入 AI 侧栏时作为解析上下文的资源副本（见 _EnsureAiPanel）。
         ; 剔除画刷/字号标量：这些键在 Window.Resources 里已被主题与字体设置覆盖，

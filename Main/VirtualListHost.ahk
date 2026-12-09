@@ -354,7 +354,7 @@ class VirtualListHost {
             }
             switch action {
                 ; 触发键/触发编辑器要弹 XAML 窗；弹窗必须离开 VL_CLICK（WM_COPYDATA 回调）后再做，
-                ; 否则窗口建不出来，表现就是"点了没反应"。同 Copy/Del/Share 的处理。
+                ; 否则窗口建不出来，表现就是"点了没反应"。同 Copy/Del 的处理。
                 case "TKBtnKeyboard": this._DeferDialog("TKBtnKeyboard", OnTriggerEntry.Bind(tableItem, idx, false, "keyboard"))
                 case "TKBtnJoy": this._DeferDialog("TKBtnJoy", OnTriggerEntry.Bind(tableItem, idx, false, "joy"))
                 case "FoldTKEditKeyboard": this._DeferDialog("FoldTKEditKeyboard", OnTriggerEntry.Bind(tableItem, idx, true, "keyboard"))
@@ -382,7 +382,6 @@ class VirtualListHost {
                 ; 复制/删除会弹 XAML 窗；必须离开 VL_CLICK/WM_COPYDATA 后再弹。
                 ; BoundFunc 挂在 this 上，避免匿名闭包被回收导致定时器不触发（点了没反应、也没日志）。
                 case "Copy": this._DeferDialog("Copy", OnItemCopyMacroBtnClick.Bind(tableItem, idx))
-                case "Share": this._DeferDialog("Share", OnItemShareMacroBtnClick.Bind(tableItem, idx))
                 case "Del": this._DeferDialog("Del", OnItemDelMacroBtnClick.Bind(tableItem, idx))
             }
         }
@@ -403,7 +402,6 @@ class VirtualListHost {
                 case "FoldPos": this._DeferDialog("FoldPos", OnFoldPosSetting.Bind(tableItem, idx))
                 case "FoldAddMacro": OnItemAddMacroBtnClick(tableItem, idx, event)
                 case "FoldPasteMacro": OnItemPasteMacroBtnClick(tableItem, idx, event)
-                case "FoldShare": this._DeferDialog("FoldShare", OnFoldShareBtnClick.Bind(tableItem, idx))
                 case "FoldForbidBtn": OnFoldForbidToggleClick(tableItem, idx, event)
                 case "FoldDel": this._DeferDialog("FoldDel", OnItemDelFoldBtnClick.Bind(tableItem, idx))
             }

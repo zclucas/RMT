@@ -2184,6 +2184,14 @@ public partial class AhkWpfEngine
     }
 
 
+    // 写入相同的窗口资源也会使整个窗口的 DynamicResource 重新求值。
+    // 位置变化时通常无需改圆角，保留资源对象可避免逐帧使内容失效。
+    private static void SetWindowResourceIfChanged(Window window, object key, object value)
+    {
+        if (!window.Resources.Contains(key) || !SameResourceValue(window.Resources[key], value))
+            window.Resources[key] = value;
+    }
+
     private void UpdateSnapState(Window win)
     {
         if (win.AllowsTransparency)
@@ -2232,11 +2240,11 @@ public partial class AhkWpfEngine
         // On Windows 10, it fails, and the physical window remains square (0px).
         double actualRadius = (!isSnappedOrMax && wantsRound && hr == 0) ? baseRad.TopLeft : 0;
 
-        win.Resources["WindowRadius"] = new CornerRadius(actualRadius);
-        win.Resources["CloseBtnRadius"] = new CornerRadius(0, actualRadius, 0, 0);
+        SetWindowResourceIfChanged(win, "WindowRadius", new CornerRadius(actualRadius));
+        SetWindowResourceIfChanged(win, "CloseBtnRadius", new CornerRadius(0, actualRadius, 0, 0));
         if (win.Resources.Contains("PanelRadius"))
         {
-            win.Resources["PanelRadius"] = new CornerRadius(actualRadius);
+            SetWindowResourceIfChanged(win, "PanelRadius", new CornerRadius(actualRadius));
         }
 
         var chrome = System.Windows.Shell.WindowChrome.GetWindowChrome(win);

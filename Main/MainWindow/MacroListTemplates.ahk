@@ -8,11 +8,6 @@
             . this._BuildSeqNoXaml(true)
             . this._BuildItemRemarkFieldXaml(0, 0, "", true)
             . '<DockPanel Grid.Column="4" LastChildFill="True" HorizontalAlignment="Left">'
-            . '<DockPanel.Style><Style TargetType="DockPanel"><Setter Property="Margin" Value="0"/><Setter Property="Visibility" Value="Visible"/>'
-            . '<Style.Triggers>'
-            . '<DataTrigger Binding="{Binding ImageConfigVis}" Value="Visible"><Setter Property="Margin" Value="0"/></DataTrigger>'
-            . '<DataTrigger Binding="{Binding TKBtnEnabled}" Value="False"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>'
-            . '</Style.Triggers></Style></DockPanel.Style>'
             . this._BuildTriggerSourceCombo(true)
             . '<ContentControl Visibility="{Binding ConfigEditorVis}">'
             . this._TriggerEntries('<Button Tag="TKBtn" IsEnabled="{Binding TKBtnEnabled}" Style="{StaticResource RmtItemFieldBtn}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Width="124" MinWidth="124" Margin="0,0,4,0" ToolTip="' GetLang("编辑") '">' this._BuildVirtualItemConfigBtnInnerXaml() '</Button>', true, "TKBtn")
@@ -38,7 +33,6 @@
                 . '<Button Grid.Column="2" Tag="Setting" Style="{StaticResource RmtItemPrimaryBtn}" Margin="0" ToolTip="' GetLang("设置") '">' RmtWindowTitleFluentXaml("flash-settings", 20, "{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}") '</Button>')
             . '<StackPanel Grid.Column="11" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">'
             . '<Button Tag="Copy" Style="{StaticResource RmtFoldToolBtn}" Content="&#xE8C8;" ToolTip="' GetLang("复制") '" AutomationProperties.Name="' GetLang("复制") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14"/>'
-            . '<Button Tag="Share" Style="{StaticResource RmtFoldToolBtn}" ToolTip="' GetLang("分享到论坛") '" AutomationProperties.Name="' GetLang("分享到论坛") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Margin="0,0,4,0">' RmtTransferIcons.ShareXaml(14) '</Button>'
             . this._BuildItemForbidBtnXaml(0, 0, false, true)
             . '<Button Tag="Del" Style="{StaticResource RmtFoldDangerBtn}" Content="&#xE74D;" ToolTip="' GetLang("删除") '" AutomationProperties.Name="' GetLang("删除") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Margin="0"/>'
             . '</StackPanel>'
@@ -79,19 +73,18 @@
         font := isIcon ? ' FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14"' : ' FontSize="14"'
         ; 删除类按钮统一使用红底白字的 RmtFoldDangerBtn。
         style := danger ? "RmtFoldDangerBtn" : "RmtFoldToolBtn"
-        attrs := ' Style="{StaticResource ' style '}"' (tag == "FoldShare" ? "" : ' Content="' content '"') ' ToolTip="' tip '"' . font
+        attrs := ' Style="{StaticResource ' style '}" Content="' content '" ToolTip="' tip '"' . font
         if (last)
             attrs .= ' Margin="0"'
         button := vlMode ? '<Button Tag="' tag '" ' attrs
             : '<Button Name="' name '_' t '_' f '" Tag="' tag '" ' attrs
-        return button (tag == "FoldShare" ? '>' RmtTransferIcons.ShareXaml(14) '</Button>' : '/>')
+        return button '/>'
     }
 
-    ; 模块行工具按钮：新增宏 / 粘贴宏 / 分享到论坛 / 禁用 / 删除
+    ; 模块行工具按钮：新增宏 / 粘贴宏 / 禁用 / 删除
     _BuildFoldToolbarXaml(t, f, forbidState, vlMode := false) {
         return this._BuildFoldIconBtn("FoldAddMacro", "FoldAddMacro", t, f, "+", GetLang("新增宏"), vlMode, false)
             . this._BuildFoldIconBtn("FoldPasteMacro", "FoldPasteMacro", t, f, "&#xE77F;", GetLang("粘贴宏"), vlMode)
-            . this._BuildFoldIconBtn("FoldShare", "FoldShare", t, f, "", GetLang("分享到论坛"), vlMode)
             . this._BuildFoldForbidBtnXaml(t, f, forbidState, vlMode)
             . this._BuildFoldIconBtn("FoldDel", "FoldDel", t, f, "&#xE74D;", GetLang("删除模块"), vlMode, true, true, true)
     }

@@ -126,7 +126,7 @@
         ns := 'xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"'
         foldBg := fold.ForbidState ? "{DynamicResource ListRowForbidBg}" : "{DynamicResource FoldHeaderBg}"
         ; 模块头是卡片的头：圆角在上，跟下面的条目行共用左右边线
-        margin := isFirst ? "3,0,6,0" : "3,12,6,0"
+        margin := isFirst ? "3,0,6,0" : "3,4,6,0"
         radius := fold.FoldState ? "6,6,6,6" : "6,6,0,0"
         xaml := '<Border ' ns ' Name="FoldCard_' t '_' f '" CornerRadius="' radius '" BorderThickness="1" BorderBrush="{DynamicResource InputStroke}" Background="' foldBg '" Margin="' margin '" Padding="0" SnapsToDevicePixels="True" UseLayoutRounding="False">'
             . '<StackPanel Name="FoldCardInner_' t '_' f '" Margin="8,6,8,6" Opacity="' (fold.ForbidState ? this._ForbidContentOpacity() : "1") '" VerticalAlignment="Center" TextElement.FontSize="' this._ListFs() '">'
@@ -146,8 +146,8 @@
         lastCol := '<ColumnDefinition Width="0"/>'
         h := this._CtrlH()
         frontGroupW := 20 + 6 + this._foldFrontW + 4 + h + 4 + h
-        ; 四个带右间距的按钮 + 最右侧删除按钮，防止删除被列宽裁掉。
-        toolbarW := 4 * (h + 4) + h
+        ; 三个带右间距的按钮 + 最右侧删除按钮，防止删除被列宽裁掉。
+        toolbarW := 3 * (h + 4) + h
         sideCol := '<ColumnDefinition Width="*" MinWidth="' toolbarW '"/>'
         gapCol := '<ColumnDefinition Width="' this._AiPanelGapMin() '"/>'
         return sideCol gapCol
@@ -562,31 +562,21 @@
             , "spacerCopy", spacerTK)
     }
 
-    ; 无触发的宏使用覆盖层居中，收起底层闲置列，避免窄列表被撑宽。
-    _ItemMiddleColDef(width, minWidth := 0) {
-        return '<ColumnDefinition><ColumnDefinition.Style><Style TargetType="ColumnDefinition">'
-            . '<Setter Property="Width" Value="' width '"/><Setter Property="MinWidth" Value="' minWidth '"/>'
-            . '<Style.Triggers><DataTrigger Binding="{Binding TKBtnEnabled}" Value="False">'
-            . '<Setter Property="Width" Value="0"/><Setter Property="MinWidth" Value="0"/>'
-            . '</DataTrigger></Style.Triggers></Style></ColumnDefinition.Style></ColumnDefinition>'
-    }
-
     _ItemInnerColDefs() {
         L := this._ItemLayoutWide()
         minG := this._AiPanelGapMin()
         ; 展开、拖动和收起始终等分组间空白，中间控件对齐模块绑定中轴。
         sp := '<ColumnDefinition Width="*" MinWidth="' minG '"/>'
         closedBinding := '{Binding Tag, RelativeSource={RelativeSource AncestorType=Window}}'
-        ; 侧栏收起后拉开触发组与宏编辑组；展开时保留窄列表所需的紧凑间距。
+        ; 侧栏只改变统一组间距，任何触发来源都保留同一组列宽。
         innerGap := '<ColumnDefinition Width="Auto"><ColumnDefinition.Style><Style TargetType="ColumnDefinition">'
             . '<Setter Property="MinWidth" Value="8"/><Style.Triggers><DataTrigger Binding="' closedBinding '" Value="SidePanelClosed">'
-            . '<Setter Property="MinWidth" Value="32"/></DataTrigger><DataTrigger Binding="{Binding TKBtnEnabled}" Value="False">'
-            . '<Setter Property="MinWidth" Value="0"/></DataTrigger></Style.Triggers></Style></ColumnDefinition.Style></ColumnDefinition>'
+            . '<Setter Property="MinWidth" Value="32"/></DataTrigger></Style.Triggers></Style></ColumnDefinition.Style></ColumnDefinition>'
         centeredToolbarW := L["color"] + L["seq"] + L["remark"] + this._ItemDragColW() + 4 - 6 - this._FoldCenterOffset()
         ; 初值供首帧排版；共用布局组件随后按实际列宽与内边距镜像右侧预留。
         toolbarCol := '<ColumnDefinition Width="' centeredToolbarW '"/>'
         return '<ColumnDefinition Width="' L["color"] '"/><ColumnDefinition Width="' L["seq"] '"/><ColumnDefinition Width="' L["remark"] '"/>'
-            . sp . this._ItemMiddleColDef("Auto") . this._ItemMiddleColDef("Auto")
-            . innerGap . this._ItemMiddleColDef("Auto", L["edit"]) . this._ItemMiddleColDef(L["loop"]) . this._ItemMiddleColDef(L["setting"])
+            . sp . '<ColumnDefinition Width="' L["tk"] '"/><ColumnDefinition Width="' L["type"] '"/>'
+            . innerGap . '<ColumnDefinition Width="' L["edit"] '"/><ColumnDefinition Width="' L["loop"] '"/><ColumnDefinition Width="' L["setting"] '"/>'
             . sp . toolbarCol . '<ColumnDefinition Width="0"/>'
     }

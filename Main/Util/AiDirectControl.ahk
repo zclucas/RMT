@@ -76,11 +76,11 @@ class AiDirectControl {
         spec := catalog[name]
         for key, value in p {
             if (!InStr("," spec.fields ",", "," key ","))
-                throw Error("未知参数：" key)
+                throw Error("未知参数：" key "；「" name "」的parameters字段为 " spec.fields "，请list_instructions(command=" name ")查询，不要混用配置字段。")
         }
         for key in StrSplit(spec.required, ",") {
             if (key != "" && !p.Has(key))
-                throw Error("缺少参数：" key)
+                throw Error("缺少参数：" key "；请list_instructions(command=" name ")查询required及fields。")
         }
         this.sequence += 1
         item := MacroItem()

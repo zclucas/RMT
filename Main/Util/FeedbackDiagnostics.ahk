@@ -541,11 +541,11 @@ class FeedbackDiagnostics {
         static labels := Map("TKBtn", "编辑触发", "TKBtnR", "自定义触发", "TKBtnKeyboard", "键盘触发",
             "TKBtnJoy", "手柄触发", "GestureMouse", "鼠标手势", "GestureTouch", "触屏手势",
             "Setting", "宏设置", "Edit", "宏编辑", "Forbid", "禁用宏", "Copy", "复制宏",
-            "Share", "分享宏", "Del", "删除宏", "NetHelp", "网络触发说明", "Select", "选择宏",
+            "Del", "删除宏", "NetHelp", "网络触发说明", "Select", "选择宏",
             "SelectDbl", "展开逻辑树", "FoldBtn", "展开模块", "FoldFrontBtn", "模块前台设置",
             "FoldFrontHelp", "模块前台说明", "FoldTKEdit", "模块触发", "FoldTKEditKeyboard", "模块键盘触发",
             "FoldTKEditJoy", "模块手柄触发", "FoldPos", "模块位置", "FoldAddMacro", "新增宏",
-            "FoldPasteMacro", "粘贴宏", "FoldShare", "分享模块", "FoldForbidBtn", "禁用模块", "FoldDel", "删除模块",
+            "FoldPasteMacro", "粘贴宏", "FoldForbidBtn", "禁用模块", "FoldDel", "删除模块",
             "FoldGestureMouse", "模块鼠标手势", "FoldGestureTouch", "模块触屏手势",
             "Name", "名称", "Remark", "备注", "RunCount", "运行次数", "Mode", "模式", "Trigger", "触发方式")
         name := labels.Has(action) ? labels[action] : (setting ? "宏参数" : "宏操作")

@@ -1,4 +1,5 @@
 #Requires AutoHotkey v2.0
+#Include AiRequestPolicy.ahk
 
 ; 本地模型、下载目录与推理组件使用同一份定义；无需安装或配置第三方服务。
 class AiLocalModels {
@@ -181,11 +182,45 @@ class AiLocalModels {
         return ""
     }
 
-    static Connection(model, messagesJson) {
+    static Connection(model, messagesJson, cancelled := () => false) {
         this.RequireModel(model)
+        if (cancelled())
+            throw Error(GetLang("已取消"))
+        jobs := this.Prepare(model, messagesJson)
+        deadline := A_TickCount + 600000
+        for id in jobs {
+            loop {
+                if (cancelled())
+                    throw Error(GetLang("已取消"))
+                job := RmtDownloadManager.jobs[id]
+                if (job.status == "completed")
+                    break
+                if (job.status == "failed" || job.status == "cancelled")
+                    throw Error(GetLang("本地推理组件下载失败，请在下载管理中重试。") "`n" job.error)
+                if (A_TickCount >= deadline)
+                    throw Error(GetLang("请求超时"))
+                Sleep(25)
+            }
+        }
         this.RequireRuntime()
+        if (cancelled())
+            throw Error(GetLang("已取消"))
         projector := this.ProjectorFor(model, messagesJson)
-        return JSON.parse(GetRmtAi().GetLocalConnection(this.Executable(), this.ModelPath(model), projector, model))
+        ai := GetRmtAi()
+        ai.BeginLocalConnection(this.Executable(), this.ModelPath(model), projector, model)
+        try {
+            while (ai.GetLocalConnectionState() == 1) {
+                if (cancelled())
+                    throw Error(GetLang("已取消"))
+                Sleep(25)
+            }
+            if (cancelled())
+                throw Error(GetLang("已取消"))
+            return JSON.parse(ai.TakeLocalConnection())
+        } catch {
+            ai.CancelLocalConnection()
+            throw
+        }
     }
 
     static Select(model) {

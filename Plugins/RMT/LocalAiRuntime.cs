@@ -78,7 +78,7 @@ namespace RMT
                 "--model", modelPath, "--alias", model, "--host", "127.0.0.1", "--port", port.ToString(),
                 "--api-key", secret, "--ctx-size", "32768", "--parallel", "1", "--n-gpu-layers", cpuFallback ? "0" : "auto",
                 "--fit", "on", "--fit-target", "1024", "--batch-size", "512", "--ubatch-size", "128",
-                "--jinja", "--reasoning-budget", "0", "--chat-template-kwargs", "{\"enable_thinking\":false}",
+                "--jinja", "--reasoning", "auto", "--reasoning-budget", "512",
                 "--n-predict", "4096", "--no-webui", "--no-context-shift"
             };
             if (cpuFallback) { args.Add("--device"); args.Add("none"); args.Add("--no-op-offload"); }

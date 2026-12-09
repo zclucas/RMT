@@ -33,11 +33,11 @@ internal static class MacroRowLayout
             if (Grid.GetColumn(child) == 7) editor = child as Grid;
         }
         // Tight viewports use the remark field's spare width before any central control is clipped.
-        if (trigger != null && editor != null && trigger.Visibility == Visibility.Visible && !BindingOperations.IsDataBound(grid.ColumnDefinitions[2], ColumnDefinition.WidthProperty))
+        if (trigger != null && editor != null && !BindingOperations.IsDataBound(grid.ColumnDefinitions[2], ColumnDefinition.WidthProperty))
         {
             var fit = new MultiBinding { Converter = new RemarkConverter(grid.ColumnDefinitions[2].Width.Value), Mode = BindingMode.OneWay };
             fit.Bindings.Add(new Binding("ActualWidth") { Source = outer });
-            fit.Bindings.Add(new Binding("ActualWidth") { Source = trigger });
+            fit.Bindings.Add(new Binding("ActualWidth") { Source = grid.ColumnDefinitions[4] });
             fit.Bindings.Add(new Binding("ActualWidth") { Source = editor });
             fit.Bindings.Add(new Binding("ActualWidth") { Source = grid.ColumnDefinitions[5] });
             fit.Bindings.Add(new Binding("MinWidth") { Source = grid.ColumnDefinitions[6] });

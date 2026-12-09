@@ -72,7 +72,7 @@ class AiMcp {
                 throw Error("MCP请求已取消或权限已撤销。")
             line := String(this.client.TakeLine())
             if (line != "") {
-                try packet := JSON.parse(line)
+                try packet := JSON.parse(line, method == "tools/list")
                 catch
                     continue
                 if (Type(packet) != "Map")
@@ -100,10 +100,21 @@ class AiMcp {
         }
     }
 
-    static Describe(*) {
+    static Describe(args := 0) {
         try {
             this.Ensure()
-            return JSON.stringify(Map("ok",JSON.true,"available",JSON.true,"tools",this.schemas,
+            name := args is Map ? args.Get("name", "") : ""
+            tools := Map()
+            if (name != "") {
+                if (!this.schemas.Has(name))
+                    return JSON.stringify(Map("ok",JSON.false,"available",JSON.true,"error","未知MCP工具：" name),0)
+                tools[name] := this.schemas[name]
+            } else {
+                for toolName, schema in this.schemas
+                    tools[toolName] := Map("name",toolName,"description",StrSplit(schema.Get("description",""),"`n")[1])
+            }
+            return JSON.stringify(Map("ok",JSON.true,"available",JSON.true,"tools",tools,
+                "schema_lookup","传name查询指定工具的完整schema；mcp_call前先查询对应工具。",
                 "guidance","编写当前宏优先mcp_build_macro：自动使用本服务生成、校验并写回目标，保持宏ID及顺序。mcp_call操作独立工作区，不会自动更新当前宏。弹窗使用type=output、mode=软件弹窗、text=提示文字。不可用时才使用原生生成。"),0)
         } catch as e {
             return JSON.stringify(Map("ok",JSON.true,"available",JSON.false,"reason",e.Message,"fallback_tools",["instruction_schema","create_instruction"]),0)
@@ -115,7 +126,7 @@ class AiMcp {
         config := MySoftData.CurSettingName
         name := "RMT_AI_" A_TickCount
         spec := Map("setting_name",name,"macros",[Map("module","Normal","commands",commands)])
-        reply := this.Request("tools/call",Map("name","generate_rmt_config","arguments",Map("spec_json",JSON.stringify(spec,0))))
+        reply := this.Request("tools/call",Map("name","generate_rmt_config","arguments",Map("spec",spec)))
         if (reply.Get("isError",false))
             throw Error("MCP生成失败：" JSON.stringify(reply,0))
         generated := ""

@@ -9,7 +9,7 @@ class AiDecisionData {
     WinInfo := "{宏设置窗口绑定}"
     Options := ""
     ResultVar := "AiRes"
-    TimeoutMs := TimeoutPolicy.DefaultMs
+    TimeoutMs := 60000
     TimeoutAction := TimeoutPolicy.DefaultAction
     TimeoutStatusVar := TimeoutPolicy.DefaultStatusVar
 }
@@ -163,12 +163,13 @@ class AiDecision {
         userContent := JSON.stringify({question: question, context: context, choices: choices}, 0)
         if (imageUrl != "")
             userContent := [{type: "text", text: userContent}, {type: "image_url", image_url: {url: imageUrl}}]
-        request.Body := JSON.stringify({model: model, messages: [
+        payload := {model: model, messages: [
             {role: "system", content: prompt},
             {role: "user", content: userContent}
-        ]}, 0)
+        ]}
+        request.Body := JSON.stringify(AiRequestPolicy.Apply(payload, AiLocalModels.IsEndpoint(baseUrl), "decision", options.Length), 0)
         if (AiLocalModels.IsEndpoint(baseUrl)) {
-            localConfig := AiLocalModels.Connection(model, request.Body)
+            localConfig := AiLocalModels.Connection(model, request.Body, cancelled)
             request.Url := localConfig["url"] "/chat/completions"
             request.Headers := "Content-Type: application/json; charset=utf-8`nAuthorization: Bearer " localConfig["key"]
         }
@@ -186,7 +187,7 @@ class AiDecision {
     static ReadChoice(body, options) {
         try {
             response := JSON.parse(body)
-            text := Trim(response["choices"][1]["message"]["content"], " `t`r`n")
+            text := AiRequestPolicy.Content(response["choices"][1]["message"]["content"])
             if (RegExMatch(text, "is)^\x60{3}(?:json)?[ `t]*\R(.*?)\R\x60{3}$", &fenced))
                 text := fenced[1]
             if (!RegExMatch(text, '^\s*\{\s*"choice"\s*:\s*([1-9][0-9]*)\s*\}\s*$', &match))

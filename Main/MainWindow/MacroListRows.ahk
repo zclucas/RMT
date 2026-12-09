@@ -99,7 +99,7 @@
             . '<Setter Property="Background" Value="{DynamicResource FoldHeaderBg}"/>'
             . '<Setter Property="CornerRadius" Value="6,6,0,0"/>'
             . '<Setter Property="BorderThickness" Value="1"/>'
-            . '<Setter Property="Margin" Value="3,12,6,0"/>'
+            . '<Setter Property="Margin" Value="3,4,6,0"/>'
             . '<Setter Property="Padding" Value="0"/>'
             . '<Style.Triggers>'
             . '<DataTrigger Binding="{Binding IsFirstFold}" Value="True"><Setter Property="Margin" Value="3,0,6,0"/></DataTrigger>'
@@ -249,14 +249,15 @@
         attrs := vlMode ? 'Tag="FoldKind" SelectedIndex="{Binding FoldKind, Mode=OneWay}" IsEnabled="{Binding FoldKindEnabled}"'
             : 'Name="FoldKind_' t '_' f '" SelectedIndex="' FoldKindCode(GetFoldKind(fold, MySoftData.TableInfo[t])) '" IsEnabled="' (CanChangeFoldKind(MySoftData.TableInfo[t], fold) ? "True" : "False") '"'
         xaml := '<ComboBox ' attrs ' Width="' this._foldKindW '" Height="' this._CtrlH() '" Margin="0,0,4,0" ToolTipService.ShowOnDisabled="True">'
-            . '<ComboBox.Style><Style TargetType="ComboBox" BasedOn="{StaticResource RmtItemCombo}"><Setter Property="ToolTip" Value="' GetLang("空模块可切换类型，已有配置后锁定") '"/><Style.Triggers>'
+            . '<ComboBox.Style><Style TargetType="ComboBox" BasedOn="{StaticResource RmtItemCombo}"><Setter Property="Padding" Value="8,0,20,0"/><Setter Property="ToolTip" Value="' GetLang("空模块可切换类型，已有配置后锁定") '"/><Style.Triggers>'
             . '<Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5"/><Setter Property="Cursor" Value="Arrow"/><Setter Property="ToolTip" Value="' GetLang("已有配置，不能切换类型") '"/></Trigger>'
             . '</Style.Triggers></Style></ComboBox.Style>'
         for kind in FoldKinds() {
             label := this._XmlEsc(GetLang(FoldKindLabel(kind)))
-            xaml .= '<ComboBoxItem><StackPanel Orientation="Horizontal" VerticalAlignment="Center">'
-                . '<TextBlock Text="' this._XmlEsc(FoldKindGlyph(kind)) '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="' (fs + 1) '" Margin="0,0,2,0" VerticalAlignment="Center"/>'
-                . '<TextBlock Text="' label '" VerticalAlignment="Center"/></StackPanel></ComboBoxItem>'
+            ; 使用内容模板直接呈现图标，避免选中项被克隆为 VisualBrush 后裁掉字形边缘。
+            xaml .= '<ComboBoxItem Content="' label '" AutomationProperties.Name="' label '"><ComboBoxItem.ContentTemplate><DataTemplate><StackPanel Orientation="Horizontal" VerticalAlignment="Center">'
+                . '<TextBlock Text="' this._XmlEsc(FoldKindGlyph(kind)) '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="' (fs + 1) '" Width="' (fs + 5) '" TextAlignment="Center" Margin="0,0,2,0" VerticalAlignment="Center"/>'
+                . '<TextBlock Text="{Binding}" VerticalAlignment="Center"/></StackPanel></DataTemplate></ComboBoxItem.ContentTemplate></ComboBoxItem>'
         }
         return xaml '</ComboBox>'
     }
@@ -381,6 +382,7 @@
             . this._BuildSeqNoXaml(false, t, i, rowSel)
             . this._BuildItemRemarkFieldXaml(t, i, item.Remark, false)
             . '<DockPanel Grid.Column="4" LastChildFill="True" HorizontalAlignment="Left" Visibility="' (kind == "Replace" ? "Visible" : "Visible") '" Margin="0">'
+            . (kind == "Trigger" ? this._BuildTriggerSourceCombo(false, t, i) : "")
             . (hasTriggerEntries ? this._TriggerEntries(triggerField, false, "TKBtn_" t "_" i, tkStr) : triggerField)
             . '</DockPanel>'
             . (isNetwork ? '<Button Grid.Column="5" Name="NetHelp_' t '_' i '" Style="{StaticResource RmtItemFieldBtn}" Width="' this._CtrlH() '" HorizontalAlignment="Left" Margin="0,0,4,0" Content="&#xE946;" ToolTip="' GetLang("网络触发说明") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14"/>' : '')
@@ -395,7 +397,6 @@
                 . '<Button Grid.Column="2" Name="Setting_' t '_' i '" Style="{StaticResource RmtItemPrimaryBtn}" Margin="0" ToolTip="' GetLang("设置") '">' RmtWindowTitleFluentXaml("flash-settings", 20, "{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}") '</Button>')
             . '<StackPanel Grid.Column="11" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">'
             . '<Button Name="Copy_' t '_' i '" Style="{StaticResource RmtFoldToolBtn}" Content="&#xE8C8;" ToolTip="' GetLang("复制") '" AutomationProperties.Name="' GetLang("复制") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14"/>'
-            . '<Button Name="Share_' t '_' i '" Style="{StaticResource RmtFoldToolBtn}" ToolTip="' GetLang("分享到论坛") '" AutomationProperties.Name="' GetLang("分享到论坛") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Margin="0,0,4,0">' RmtTransferIcons.ShareXaml(14) '</Button>'
             . this._BuildItemForbidBtnXaml(t, i, item.Forbid, false)
             . '<Button Name="Del_' t '_' i '" Style="{StaticResource RmtFoldDangerBtn}" Content="&#xE74D;" ToolTip="' GetLang("删除") '" AutomationProperties.Name="' GetLang("删除") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Margin="0"/>'
             . '</StackPanel>'
@@ -437,57 +438,23 @@
         return '<Button' col ' Name="Edit_' t '_' i '" Width="Auto" HorizontalAlignment="Stretch" Style="{StaticResource RmtItemEditBtn}" ToolTip="' tip '">' this._BuildItemEditBtnInnerXaml(item.Macro) '</Button>'
     }
 
-    ; 宏编辑器 / 循环次数 / 设置：共用列宽。宏页签挂到模块「前台」同列，右侧压缩时一起动。
+    ; 所有模块与触发来源共用同一组宏操作列，不按触发状态切换覆盖层。
     _BuildItemEditGroupWrap(vlMode, t, inner) {
-        body := this._BuildItemEditGroupBody(inner)
-        if (!vlMode)
-            return this._BuildItemEditNormalHost(body, "")
-        return this._BuildItemEditNormalHost(body, this._EditGroupHostVis(true))
-            . this._BuildItemEditOverlayHost(body, this._EditGroupHostVis(false))
+        return '<Grid Grid.Column="7" Grid.ColumnSpan="3" HorizontalAlignment="Left" VerticalAlignment="Stretch">'
+            . this._BuildItemEditGroupBody(inner)
+            . '</Grid>'
     }
 
     _BuildItemEditGroupBody(inner) {
         L := this._ItemLayoutWide()
         return '<Grid HorizontalAlignment="Left" VerticalAlignment="Stretch">'
             . '<Grid.ColumnDefinitions>'
-            . '<ColumnDefinition Width="Auto" MinWidth="' L["edit"] '"/>'
+            . '<ColumnDefinition Width="' L["edit"] '"/>'
             . '<ColumnDefinition Width="' L["loop"] '"/>'
             . '<ColumnDefinition Width="' L["setting"] '"/>'
             . '</Grid.ColumnDefinitions>'
             . inner
             . '</Grid>'
-    }
-
-    _BuildItemEditNormalHost(body, visStyle) {
-        return '<Grid Grid.Column="7" Grid.ColumnSpan="3" HorizontalAlignment="Left" VerticalAlignment="Stretch">'
-            . visStyle
-            . body
-            . '</Grid>'
-    }
-
-    _BuildItemEditOverlayHost(body, visStyle) {
-        return '<Grid Grid.Column="0" Grid.ColumnSpan="13" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Margin="' this._SubMacroOverlayMargin() '" ClipToBounds="False">'
-            . visStyle
-            . '<Grid.ColumnDefinitions>' this._BuildFoldLayoutColDefs() '</Grid.ColumnDefinitions>'
-            . '<Grid Grid.Column="1" Grid.ColumnSpan="3" HorizontalAlignment="Center" VerticalAlignment="Stretch">'
-            . body
-            . '</Grid></Grid>'
-    }
-
-    ; 宏页签：Visible 当无触发键（TKBtnEnabled=False）；其它页签相反
-    _EditGroupHostVis(showWhenHasTK) {
-        defVis := showWhenHasTK ? "Visible" : "Collapsed"
-        altVis := showWhenHasTK ? "Collapsed" : "Visible"
-        return '<Grid.Style><Style TargetType="Grid"><Setter Property="Visibility" Value="' defVis '"/>'
-            . '<Style.Triggers><DataTrigger Binding="{Binding TKBtnEnabled}" Value="False">'
-            . '<Setter Property="Visibility" Value="' altVis '"/>'
-            . '</DataTrigger></Style.Triggers></Style></Grid.Style>'
-    }
-
-    ; 宏行内容区相对模块头内边距的差：把覆盖层原点对齐到模块头
-    _SubMacroOverlayMargin() {
-        itemPad := 4, foldPad := 8
-        return (foldPad - itemPad - this._ItemDragColW()) ",0,2,0"
     }
 
     _BuildItemForbidBtnXaml(t, i, forbidState, vlMode) {
@@ -599,7 +566,6 @@
             }
             this._Bind("FoldAddMacro_" t "_" f, "Click", OnItemAddMacroBtnClick.Bind(tableItem, f))
             this._Bind("FoldPasteMacro_" t "_" f, "Click", OnItemPasteMacroBtnClick.Bind(tableItem, f))
-            this._Bind("FoldShare_" t "_" f, "Click", OnFoldShareBtnClick.Bind(tableItem, f))
             this._Bind("FoldForbidBtn_" t "_" f, "Click", OnFoldForbidToggleClick.Bind(tableItem, f))
             this._Bind("FoldDel_" t "_" f, "Click", OnItemDelFoldBtnClick.Bind(tableItem, f))
         }

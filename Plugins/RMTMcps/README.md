@@ -1,6 +1,6 @@
 # RMT MCP（.NET Framework 4.8 DLL / Mono stdio）
 
-MCP 2.1 已按 RMT-Dev **1.3F5** 当前数据类更新，支持注册表中的 54 个指令名称（包括兼容别名）。新增指令字段、浏览器/控件操作、提示、AI 判断、YOLO、翻译、进程管理、区块注释和新版鼠标均可生成、解读、编辑及重新打包。
+MCP 2.1 已按 RMT-Dev **1.3F5** 当前数据类更新，支持44个编辑器指令入口及注册表中的54个名称（包括兼容别名）。新增指令字段、浏览器/控件操作、提示、AI 判断、YOLO、翻译、进程管理、区块注释和新版鼠标均可生成、解读、编辑及重新打包。
 
 RMT 本地使用 `RMTMcps.Core.dll`，与 `Newtonsoft.Json.dll`、`Tomlyn.dll` 一同放入 `Plugins/RMTMcps/`。RMT 的 `RMT.dll` 在后台线程直接加载核心库，不启动外部 MCP EXE，也不需要 Python。
 
@@ -17,12 +17,13 @@ RMT 本地使用 `RMTMcps.Core.dll`，与 `Newtonsoft.Json.dll`、`Tomlyn.dll` �
 
 通过 RMT 的 `mcp_tools` 发现工具，再用 `mcp_call` 调用 DLL 提供的工具。执行仍受 RMT 的权限和审批约束。工具名称和参数以运行时返回的 schema 为准。
 
-生成新版指令前先调用 `rmt_instruction_schema`：不传 kind 列出类型，再按 kind 查询默认字段和选项。将返回的字段放到 `commands[].config`；不要照旧字段或界面序号猜测。指令生成只保存配置，不执行浏览器、进程、AI 或模型操作。
+生成单条指令先调用 `rmt_instruction_schema(kind)`，读取 `example`、`field_help`、默认字段和选项，再调用 `generate_rmt_instruction(kind, config, options)`。example.config 放 config，其余顶层结构化字段放 options；不要猜字段、序列码或界面序号。完整配置仍用 `generate_rmt_config(spec)`；旧 spec_json 字符串仅作兼容。指令生成只保存配置，不执行浏览器、进程、AI 或模型操作。
 
 ### 工具一览
 
 | 工具 | 作用 |
 |------|------|
+| `generate_rmt_instruction` | 生成一条指令，自动包裹配置并分配序列码；参数为 kind、config、options |
 | `rmt_instruction_schema` | 查询当前 RMT 原生字段、默认值和枚举选项；kind 留空列出类型 |
 | `parse_rmt` | 下载/读取 `.rmt`，解包到临时工作区，返回 `workspace_id` |
 | `list_rmt_files` | 列出工作区内文件 |
@@ -36,6 +37,20 @@ RMT 本地使用 `RMTMcps.Core.dll`，与 `Newtonsoft.Json.dll`、`Tomlyn.dll` �
 | `list_rmt_outputs` | 列出 `output` 下已有 `.rmt` |
 | `export_rmt_file` | 将 output 中文件导出为 base64（大包/沙盒发送） |
 | `cleanup_rmt_workspace` | 清理：`workspace_id` / `all` / `expired` |
+
+### 单条指令与模型调用
+
+`generate_rmt_instruction` 的 `kind` 使用44个编辑器指令名，`config` 为原生参数对象，`options` 可省略。例如：
+
+```json
+{"kind":"按键","config":{"KeyName":"a","KeyType":"点击","Count":2}}
+```
+
+循环、条件分支和搜索组合也由同一入口处理；先读取对应 schema 的示例。`options` 只放示例中的结构化字段（如 targets、branches、body_commands），不放 type/config。不传完整 spec，可减少本地模型拼多层数组时的截断与层级错误。
+
+工具只在独立工作区生成配置，返回 `command`、`workspace_id`、`output_path`、`validation`，不会执行，也不会修改 RMT 当前宏。需要写回当前宏时，仍用 `mcp_build_macro` 提交完整 commands；单次电脑操作用 `execute_instruction`。失败返回修正提示；不打包、交付未通过校验的结果。结构化字段误放 config 时仅在没有冲突的情况下提升到顶层，冲突则拒绝。
+
+已有指令优先执行并回读结果。`implement_missing_capability` 是 RMT 助手的补充实现工具，不属于外部 MCP 服务：只有查询后确认缺少能力（例如合成音频）才使用；参数错误、目标未找到、依赖未就绪不算能力缺口。它需要完全访问，沿用现有审批，支持超时和取消，核验声明的输出文件后返回结果。 脚本通过环境变量 `RMT_OUTPUT_1`、`RMT_OUTPUT_2` 等读取已校验的输出路径（Python 使用 `os.environ`，PowerShell 使用 `$env:RMT_OUTPUT_1`），避免手写 Windows 路径时出现转义错误；保持用户指定的目录和文件名。
 
 ### 推荐流程
 
@@ -613,3 +628,5 @@ AstrBot 等沙盒与宿主机文件系统隔离，**不要**对宿主机 `output
 
 - `type: "comment"` 用 `content` 或 `text` 写正文，可含多行、逗号和特殊符号。正文保存在 `CommentFile.toml`，解析时完整返回。
 - 指令串附带前 20 个字符的摘要，长内容加省略号。摘要会过滤宏分隔符和执行标记。RMT 运行到注释时继续下一条指令。
+
+生成配置推荐向 `generate_rmt_config` 传 `spec` 原生 JSON 对象，减少本地小模型和云端模型的字符串转义错误；旧的 `spec_json` 字符串参数继续兼容，二者只传一个。例如 `{"spec":{"setting_name":"AutoClick","macros":[{"module":"Normal","trigger_key":"F6","commands":[{"type":"key","key":"a","count":10}]}]}}`。
