@@ -22,8 +22,13 @@ class RmtPluginTransfer {
             for file in entry.files
                 exact[SubStr(file.fullPath, StrLen(A_WorkingDir) + 2)] := true
         }
+        for file in AiLocalModels.RuntimeFiles()
+            exact[SubStr(file.fullPath, StrLen(A_WorkingDir) + 2)] := true
+        exact["Plugins\AI\LICENSE-llama.cpp.txt"] := true
+        exact["Plugins\AI\LICENSE-Qwen.txt"] := true
+        exact["Plugins\AI\README.md"] := true
         ; 模型库可含用户自行安装的模型及配套词表；只接收数据扩展名。
-        for dir in ["Plugins\Voice\models", "Plugins\Translate\models", "Plugins\YOLO\models", "Plugins\RapidOcr\ch_models"]
+        for dir in ["Plugins\AI\models", "Plugins\Voice\models", "Plugins\Translate\models", "Plugins\YOLO\models", "Plugins\RapidOcr\ch_models", "Plugins\TesseractOcr\tessdata"]
             trees.Push(dir)
         paths := []
         for path in exact
@@ -40,7 +45,7 @@ class RmtPluginTransfer {
         }
         for dir in rules.trees {
             loop files, A_WorkingDir "\" dir "\*", "FR" {
-                if (RegExMatch(A_LoopFileName, "i)\.(onnx|gguf|bin|model|txt|md|json|yaml|yml|tokens|vocab)$") && !RmtAssetMissing(A_LoopFileFullPath)) {
+                if (RegExMatch(A_LoopFileName, "i)\.(onnx|traineddata|gguf|bin|model|txt|md|json|yaml|yml|tokens|vocab)$") && !RmtAssetMissing(A_LoopFileFullPath)) {
                     path := SubStr(A_LoopFileFullPath, StrLen(A_WorkingDir) + 2)
                     files[StrLower(path)] := {path: path, source: A_LoopFileFullPath}
                 }

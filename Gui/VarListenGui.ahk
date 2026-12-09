@@ -186,7 +186,7 @@ class VarListenGui {
         this.ui.xaml := StrReplace(this.ui.xaml, 'AllowsTransparency="False"', 'AllowsTransparency="True" Topmost="True"')
         this.ui.xaml := StrReplace(this.ui.xaml, "</Window.Resources>", '<sys:Boolean x:Key="RmtPreserveWindowSize">True</sys:Boolean></Window.Resources>')
         this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"',
-            'Title="' title '" ShowInTaskbar="True" Width="' winW '" Height="' winH '" MinWidth="' minW '" MinHeight="' minH '"')
+            'Tag="RmtExcludeFromCapture" Title="' title '" ShowInTaskbar="True" Width="' winW '" Height="' winH '" MinWidth="' minW '" MinHeight="' minH '"')
         ; 有保存坐标时建窗即定位，避免先 CenterScreen 再跳转闪烁
         if (this._initX != "" && this._initY != "") {
             this.ui.xaml := StrReplace(this.ui.xaml, 'WindowStartupLocation="CenterScreen"',
@@ -498,7 +498,7 @@ class VarListenGui {
         }
         xaml := '<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" '
             . 'Title="RMT Variable Monitor" Width="' extent '" Height="' extent '" WindowStyle="None" ResizeMode="NoResize" '
-            . 'AllowsTransparency="True" Background="Transparent" ShowInTaskbar="False" Topmost="True" ShowActivated="False" Focusable="False" Tag="BallNoActivate" '
+            . 'AllowsTransparency="True" Background="Transparent" ShowInTaskbar="False" Topmost="True" ShowActivated="False" Focusable="False" Tag="BallNoActivate RmtExcludeFromCapture" '
             . 'WindowStartupLocation="Manual" Left="' x / dpi '" Top="' y / dpi '">'
             . '<Grid Background="Transparent"><Border Name="VariableBall" Margin="8" CornerRadius="' size / 2 '" '
             . 'Background="' EscapeXamlXml(MainSoftData.UIPanelTitleBg) '" ToolTip="' EscapeXamlXml(GetLang("变量监视器")) '">'

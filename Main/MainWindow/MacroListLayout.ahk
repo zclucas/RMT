@@ -126,7 +126,7 @@
         ns := 'xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"'
         foldBg := fold.ForbidState ? "{DynamicResource ListRowForbidBg}" : "{DynamicResource FoldHeaderBg}"
         ; 模块头是卡片的头：圆角在上，跟下面的条目行共用左右边线
-        margin := isFirst ? "6,0,6,0" : "6,12,6,0"
+        margin := isFirst ? "3,0,6,0" : "3,12,6,0"
         radius := fold.FoldState ? "6,6,6,6" : "6,6,0,0"
         xaml := '<Border ' ns ' Name="FoldCard_' t '_' f '" CornerRadius="' radius '" BorderThickness="1" BorderBrush="{DynamicResource OutlineStroke}" Background="' foldBg '" Margin="' margin '" Padding="0" SnapsToDevicePixels="True" UseLayoutRounding="False">'
             . '<StackPanel Name="FoldCardInner_' t '_' f '" Margin="8,6,8,6" Opacity="' (fold.ForbidState ? this._ForbidContentOpacity() : "1") '" VerticalAlignment="Center" TextElement.FontSize="' this._ListFs() '">'
@@ -142,23 +142,22 @@
     }
 
     _BuildFoldLayoutColDefs() {
-        ; 备注右缘到工具栏左缘为居中范围；两侧间距等宽。
-        gapCol := '<ColumnDefinition Width="100*" MinWidth="' this._AiPanelGapMin() '"/>'
+        ; 两侧保留等宽列，目标窗口与触发编辑器以列表可用区域为中心。
         lastCol := '<ColumnDefinition Width="0"/>'
         h := this._CtrlH()
-        remarkGroupW := h + 6 + this._foldKindW + 4 + this._foldFieldW
         frontGroupW := 20 + 6 + this._foldFrontW + 4 + h + 4 + h
         ; 四个带右间距的按钮 + 最右侧删除按钮，防止删除被列宽裁掉。
         toolbarW := 4 * (h + 4) + h
-        return '<ColumnDefinition Width="' remarkGroupW '"/>' gapCol
+        sideCol := '<ColumnDefinition Width="*" MinWidth="' toolbarW '"/>'
+        gapCol := '<ColumnDefinition Width="' this._AiPanelGapMin() '"/>'
+        return sideCol gapCol
             . '<ColumnDefinition Width="Auto" MinWidth="' frontGroupW '"/>' gapCol
-            . '<ColumnDefinition Width="' toolbarW '"/>' lastCol
+            . sideCol lastCol
     }
 
-    ; 相对整行中点的两倍偏移，供宏行和添加按钮共用同一中轴。
+    ; 宏行中轴与列表中心重合，不受左右侧栏展开状态影响。
     _FoldCenterOffset() {
-        h := this._CtrlH()
-        return h + 6 + this._foldKindW + 4 + this._foldFieldW - (4 * (h + 4) + h)
+        return 0
     }
 
     ; 模块头主行：备注 | 间距 | 前台 | 同距 | 操作按钮 | 剩余
@@ -170,7 +169,9 @@
         forbidState := vlMode ? false : fold.ForbidState
         return '<Grid ' ns ' VerticalAlignment="Center">'
             . '<Grid.ColumnDefinitions>' this._BuildFoldLayoutColDefs() '</Grid.ColumnDefinitions>'
-            . '<StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">' this._BuildFoldCollapseBtnXaml(t, f, folded, vlMode) this._BuildFoldKindXaml(t, f, fold, vlMode) this._BuildFoldRemarkFieldXaml(t, f, remark, vlMode) '</StackPanel>'
+            . '<Grid Grid.Column="0" VerticalAlignment="Center"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*" MaxWidth="' this._foldFieldW '"/></Grid.ColumnDefinitions>'
+            . '<StackPanel Orientation="Horizontal">' this._BuildFoldCollapseBtnXaml(t, f, folded, vlMode) this._BuildFoldKindXaml(t, f, fold, vlMode) '</StackPanel>'
+            . '<Grid Grid.Column="1">' this._BuildFoldRemarkFieldXaml(t, f, remark, vlMode) '</Grid></Grid>'
             . '<StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center"' this._FoldFrontVisAttr(t, vlMode) '>' this._BuildFoldFrontCenterXaml(t, f, frontInfo, vlMode) '</StackPanel>'
             . '<StackPanel Grid.Column="4" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">' this._BuildFoldToolbarXaml(t, f, forbidState, vlMode) '</StackPanel>'
             . '</Grid>'
@@ -506,15 +507,18 @@
     }
 
     _BuildDragHandleXaml() {
-        dot := '<Ellipse Width="3" Height="3" Fill="{DynamicResource TextSub}" Opacity="0.7" Margin="1"/>'
-        return '<Button Tag="DragHandle" Style="{StaticResource RmtIconBtn}" BorderThickness="0" Width="28" MinHeight="' this._CtrlH() '" ToolTip="' GetLang("拖拽调整顺序") '" VerticalAlignment="Center" HorizontalAlignment="Center" Cursor="Arrow">'
-            . '<UniformGrid Rows="3" Columns="2" Width="10" Height="14" IsHitTestVisible="False">'
-            . dot dot dot dot dot dot
-            . '</UniformGrid></Button>'
+        dots := ""
+        for y in [0, 5.5, 11]
+            for x in [0, 7]
+                dots .= '<Ellipse Canvas.Left="' x '" Canvas.Top="' y '" Width="3" Height="3" Fill="{DynamicResource TextSub}" Opacity="0.7"/>'
+        return '<Button Tag="DragHandle" Style="{StaticResource RmtIconBtn}" BorderThickness="0" Padding="0" Width="10" MinWidth="10" MinHeight="' this._CtrlH() '" ToolTip="' GetLang("拖拽调整顺序") '" VerticalAlignment="Center" HorizontalAlignment="Left" Cursor="Arrow">'
+            . '<Button.Template><ControlTemplate TargetType="Button"><Border Background="Transparent"><ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center"/></Border></ControlTemplate></Button.Template>'
+            . '<Canvas Width="10" Height="14" IsHitTestVisible="False">' dots '</Canvas></Button>'
     }
 
     _ItemDragColW() {
-        return 38
+        ; 六点图形宽 10 DIP，右侧到序号留 4 DIP。
+        return 14
     }
 
     ; 32 DIP 在 100%、125%、150%、200% DPI 下均为整数物理像素。
@@ -539,8 +543,8 @@
         tabW := 80
         toTab := 2
         inner0 := 4 + this._ItemDragColW()
-        colorW := 20
-        seqW := 22
+        colorW := 0
+        seqW := Ceil(XAMLHost.ScaleFontSize(13) * 3) + 4
         remarkW := (8 + this._CtrlH() + 6 + this._foldKindW + 4 + this._foldFieldW) - inner0 - colorW - seqW
         tkW := 262  ; 来源下拉框 130 + 间距 4 + 触发键 124 + 间距 4
         typeW := 82
@@ -582,7 +586,7 @@
         ; 初值供首帧排版；共用布局组件随后按实际列宽与内边距镜像右侧预留。
         toolbarCol := '<ColumnDefinition Width="' centeredToolbarW '"/>'
         return '<ColumnDefinition Width="' L["color"] '"/><ColumnDefinition Width="' L["seq"] '"/><ColumnDefinition Width="' L["remark"] '"/>'
-            . sp . this._ItemMiddleColDef(L["tk"], L["tk"]) . this._ItemMiddleColDef(L["type"])
+            . sp . this._ItemMiddleColDef("Auto") . this._ItemMiddleColDef("Auto")
             . innerGap . this._ItemMiddleColDef("Auto", L["edit"]) . this._ItemMiddleColDef(L["loop"]) . this._ItemMiddleColDef(L["setting"])
             . sp . toolbarCol . '<ColumnDefinition Width="0"/>'
     }

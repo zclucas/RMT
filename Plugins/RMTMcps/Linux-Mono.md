@@ -64,7 +64,7 @@ mkdir -p /root/RMTMcps/workspaces /root/RMTMcps/output
 
 `command` 按 `command -v mono` 的实际结果填写。`args` 中只放 EXE 的路径。路径均从 AstrBot 所在环境看；Docker 部署要填写容器内路径。使用绝对路径后不依赖 AstrBot 的工作目录。
 
-点击测试连接，预期发现 12 个工具，再保存并启用。不要另用 `nohup mono ...` 常驻启动它：stdio 子进程的启动和停止由 AstrBot 管理。
+点击测试连接，预期发现 13 个工具，再保存并启用。不要另用 `nohup mono ...` 常驻启动它：stdio 子进程的启动和停止由 AstrBot 管理。
 
 ### 若提示 mono 不在允许的启动命令中
 
@@ -92,7 +92,7 @@ printf '%s\n' \
   | /usr/bin/mono /root/RMTMcps/RMTMcps.exe
 ```
 
-应看到 initialize 响应和包含 12 个工具的 tools/list 响应；stdin 关闭后程序自动退出。`rmt-mcp starting ...` 写在 stderr，是启动日志；stdout 只输出每行一条 JSON-RPC。直接交互运行时程序等待 stdin 是正常行为。
+应看到 initialize 响应和包含 13 个工具的 tools/list 响应；stdin 关闭后程序自动退出。`rmt-mcp starting ...` 写在 stderr，是启动日志；stdout 只输出每行一条 JSON-RPC。直接交互运行时程序等待 stdin 是正常行为。
 
 ## 更新和排错
 

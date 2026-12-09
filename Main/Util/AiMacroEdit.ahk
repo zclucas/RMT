@@ -125,8 +125,8 @@ class AiMacroEdit {
                         case "ColorMatch": value := AiMacroEdit.Int(value,0,1,field)
                         case "OCRType": value := AiMacroEdit.Int(value,1,2,field)
                         case "OcrEngine":
-                            if (value != "" && value != "RapidOCR" && value != "Tesseract OCR")
-                                throw Error("OcrEngine 必须为RapidOCR、Tesseract OCR或空（跟随设置）")
+                            if (value != "" && value != "RapidOCR" && value != "Tesseract OCR" && value != "Windows OCR")
+                                throw Error("OcrEngine 必须为RapidOCR、Tesseract OCR、Windows OCR或空（跟随设置）")
                         case "SearchType":
                             if (!InStr("|屏幕图片|屏幕颜色|屏幕文本|窗口图片|窗口颜色|窗口文本|","|" value "|",true))
                                 throw Error("SearchType 必须是屏幕/窗口的图片、颜色或文本搜索。")

@@ -251,6 +251,7 @@ class Store:
                 raise ValueError('Refusing to overwrite immutable asset: ' + tag + '/' + name)
         self.ensure(tag)
         if not before or before['digest'] != 'sha256:' + entry['sha256']:
+            validate_upload_size(path)
             # gh takes the local basename as the attachment name.
             staged = self.directory / 'upload' / tag / mirror.safe_name(name)
             staged.parent.mkdir(parents=True, exist_ok=True)
@@ -379,6 +380,11 @@ def preserve_dependents(store, known, scope, name, old):
             store.verify(tag, logical, entry)
         else:
             raise ValueError('Unarchived historical dependency: ' + tag + '/' + logical)
+
+
+def validate_upload_size(path):
+    if path.stat().st_size > POLICY.get("max_asset_bytes", 200_000_000):
+        raise ValueError("Files above 200 MB must use their upstream download URLs: " + path.name)
 
 
 def publish_shared(store, known, scope, name, path):

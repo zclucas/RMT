@@ -328,6 +328,7 @@ internal static class RmtWindowFrame
             try
             {
                 IntPtr hwnd = new WindowInteropHelper(shade).Handle;
+                RmtCaptureExclusion.Apply(host.Owner, hwnd);
                 int ex = AhkWpfEngine.GetWindowLong(hwnd, -20);
                 ex |= 0x20;       // WS_EX_TRANSPARENT
                 ex |= 0x80;       // WS_EX_TOOLWINDOW

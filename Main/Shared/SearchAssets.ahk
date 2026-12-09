@@ -113,29 +113,38 @@ OcrEngineIndex(engine) {
         case "": return 0
         case "RapidOCR": return 1
         case "Tesseract OCR": return 2
+        case "Windows OCR": return 3
         default: throw Error("不支持的 OCR 引擎：" engine)
     }
 }
 
 OcrEngineFromIndex(index) {
-    if (!IsInteger(index) || index < 0 || index > 2)
+    if (!IsInteger(index) || index < 0 || index > 3)
         throw Error("无效的 OCR 引擎选项：" index)
-    return ["", "RapidOCR", "Tesseract OCR"][Integer(index) + 1]
+    return ["", "RapidOCR", "Tesseract OCR", "Windows OCR"][Integer(index) + 1]
 }
 
 GetChineseOcr(engine := "") {
     global MyChineseOcr, MyEnglishOcr, LastChineseOcrUseTime, LastEnglishOcrUseTime, MainSoftData
     if (engine == "")
-        engine := RuntimeChoice.Key("OCRTypeValue", MainSoftData.OCRTypeValue) == "Tesseract OCR" ? "Tesseract OCR" : "RapidOCR"
+        engine := RuntimeChoice.Key("OCRTypeValue", MainSoftData.OCRTypeValue)
+    if (engine == "Windows OCR")
+        return WindowsOcr(GetProjectRoot())
     if (engine == "RapidOCR") {
+        model := MainSoftData.RapidOcrModel
+        if (MyChineseOcr && MyChineseOcr.model != model)
+            UnloadChineseOcr()
         if (!MyChineseOcr)
-            MyChineseOcr := RapidOcr(GetProjectRoot())
+            MyChineseOcr := RapidOcr(GetProjectRoot(), 1, model)
         LastChineseOcrUseTime := A_TickCount
         return MyChineseOcr
     }
     if (engine == "Tesseract OCR") {
+        language := OcrLanguages.TesseractSelection()
+        if (MyEnglishOcr && MyEnglishOcr.language != language)
+            UnloadEnglishOcr()
         if (!MyEnglishOcr)
-            MyEnglishOcr := TesseractOcr(GetProjectRoot())
+            MyEnglishOcr := TesseractOcr(GetProjectRoot(), language)
         LastEnglishOcrUseTime := A_TickCount
         return MyEnglishOcr
     }

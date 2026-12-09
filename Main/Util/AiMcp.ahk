@@ -19,8 +19,8 @@ class AiMcp {
     static BundledPath() => A_WorkingDir "\Plugins\RMTMcps\RMTMcps.Core.dll"
 
     static Ensure() {
-        if (!AiAssist.CanRun())
-            throw Error("启动MCP服务需要完全访问权限。")
+        if (!AiAssist.CanWrite())
+            throw Error("MCP生成配置需要写入权限。")
         path := this.BundledPath()
         path := AiAssist._ResolveUserPath(path, true)
         if (!FileExist(path) || !RegExMatch(path,"i)\.dll$"))
@@ -68,7 +68,7 @@ class AiMcp {
         this.client.Send(JSON.stringify(Map("jsonrpc","2.0","id",id,"method",method,"params",parameters),0))
         deadline := A_TickCount + timeout
         loop {
-            if (this.cancelled || !AiAssist.CanRun())
+            if (this.cancelled || !AiAssist.CanWrite())
                 throw Error("MCP请求已取消或权限已撤销。")
             line := String(this.client.TakeLine())
             if (line != "") {
@@ -104,10 +104,96 @@ class AiMcp {
         try {
             this.Ensure()
             return JSON.stringify(Map("ok",JSON.true,"available",JSON.true,"tools",this.schemas,
-                "guidance","生成配置优先使用本服务。生成结果必须validate_rmt并检查目标指令字段；不理想时改用instruction_schema/create_instruction。单次电脑任务使用execute_instruction，不生成配置。"),0)
+                "guidance","编写当前宏优先mcp_build_macro：自动使用本服务生成、校验并写回目标，保持宏ID及顺序。mcp_call操作独立工作区，不会自动更新当前宏。弹窗使用type=output、mode=软件弹窗、text=提示文字。不可用时才使用原生生成。"),0)
         } catch as e {
             return JSON.stringify(Map("ok",JSON.true,"available",JSON.false,"reason",e.Message,"fallback_tools",["instruction_schema","create_instruction"]),0)
         }
+    }
+
+    static Compile(commands) {
+        this.Ensure()
+        config := MySoftData.CurSettingName
+        name := "RMT_AI_" A_TickCount
+        spec := Map("setting_name",name,"macros",[Map("module","Normal","commands",commands)])
+        reply := this.Request("tools/call",Map("name","generate_rmt_config","arguments",Map("spec_json",JSON.stringify(spec,0))))
+        if (reply.Get("isError",false))
+            throw Error("MCP生成失败：" JSON.stringify(reply,0))
+        generated := ""
+        for block in reply.Get("content",[]) {
+            if (block.Get("type","") == "text") {
+                generated := JSON.parse(block["text"])
+                break
+            }
+        }
+        if (Type(generated) != "Map" || !generated.Has("validation") || !generated["validation"].Get("valid",false))
+            throw Error("MCP生成结果未通过校验。")
+        workspace := generated.Get("workspace_id","")
+        if (!RegExMatch(workspace,"^[a-zA-Z0-9_-]+$"))
+            throw Error("MCP返回的工作区无效。")
+        root := this.root != "" ? this.root : A_WorkingDir "\Cache\AI\MCP"
+        dir := root "\workspaces\" workspace "\" name
+        document := TomlUtil_Read(dir "\MacroFile.toml")
+        macro := ""
+        for key, value in TomlUtil_RootMap(dir "\MacroFile.toml") {
+            if (RegExMatch(key,"^Normal\.[^.]+\.[^.]+$")) {
+                macro := TomlUtil_Str(TomlUtil_Table(document,key),"Macro")
+                break
+            }
+        }
+        if (macro == "")
+            throw Error("MCP没有生成宏指令。")
+        replacements := Map(), records := [], seenFiles := Map(), reserved := Map()
+        for kind, destination in MySoftData.DataFileMap {
+            SplitPath(destination,&filename)
+            source := dir "\" filename
+            if (!FileExist(source) || seenFiles.Has(source))
+                continue
+            seenFiles[source] := true
+            section := TomlUtil_Table(TomlUtil_Read(source),SettingSection)
+            if (!TomlUtil_Valid(section))
+                continue
+            for key, value in section.tomap() {
+                data := JSON.parse(value,,false)
+                original := data.SerialStr
+                actualKind := MergeUtil.InferSerialType(original)
+                if (!MySoftData.DataClassMap.Has(actualKind))
+                    throw Error("MCP返回了不支持的指令：" original)
+                target := MySoftData.DataFileMap[actualKind]
+                if (!SerialMap.Has(actualKind))
+                    SerialMap[actualKind] := SerialData(actualKind)
+                while (reserved.Has(actualKind SerialMap[actualKind].CurNum)
+                    || CfgRead(target,SettingSection,actualKind SerialMap[actualKind].CurNum,"") != "")
+                    SerialMap[actualKind].CurNum += 1
+                serial := AllocateCommandSerial(actualKind)
+                reserved[serial] := true
+                replacements[original] := serial
+                data.SerialStr := serial
+                records.Push({kind:actualKind,data:data,file:target,serial:serial})
+            }
+        }
+        for record in records {
+            UpdateConfigInternalRefs(record.data,replacements)
+            RestoreCommandDefaults(record.kind,record.data)
+            NormalizeCommandData(record.kind,record.data)
+            AiInstructionBuilder.Validate(record.kind,record.data)
+        }
+        if (!AiAssist.CanWrite() || config != MySoftData.CurSettingName)
+            throw Error("配置或权限已改变，已放弃MCP生成结果。")
+        saved := []
+        try {
+            for record in records {
+                SaveMacroCMDData(record.data)
+                saved.Push(record)
+                Cfg_FlushFile(record.file)
+            }
+        } catch as e {
+            for record in saved {
+                CfgDelete(record.file,SettingSection,record.serial)
+                Cfg_FlushFile(record.file)
+            }
+            throw e
+        }
+        return RemapCommandSerials(macro,replacements)
     }
 
     static Call(args) {

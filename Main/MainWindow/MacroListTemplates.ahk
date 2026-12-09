@@ -7,31 +7,26 @@
             . '<Grid.ColumnDefinitions>' this._ItemInnerColDefs() '</Grid.ColumnDefinitions>'
             . this._BuildSeqNoXaml(true)
             . this._BuildItemRemarkFieldXaml(0, 0, "", true)
-            . '<DockPanel Grid.Column="4" LastChildFill="True" HorizontalAlignment="Stretch">'
+            . '<DockPanel Grid.Column="4" LastChildFill="True" HorizontalAlignment="Left">'
             . '<DockPanel.Style><Style TargetType="DockPanel"><Setter Property="Margin" Value="0"/><Setter Property="Visibility" Value="Visible"/>'
             . '<Style.Triggers>'
-            . '<DataTrigger Binding="{Binding ImageConfigVis}" Value="Visible"><Setter Property="Margin" Value="45,0,-45,0"/></DataTrigger>'
+            . '<DataTrigger Binding="{Binding ImageConfigVis}" Value="Visible"><Setter Property="Margin" Value="0"/></DataTrigger>'
             . '<DataTrigger Binding="{Binding TKBtnEnabled}" Value="False"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>'
             . '</Style.Triggers></Style></DockPanel.Style>'
             . this._BuildTriggerSourceCombo(true)
-            . '<ContentControl><ContentControl.Style><Style TargetType="ContentControl">'
-            . '<Style.Triggers><DataTrigger Binding="{Binding TKType}" Value="-1"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>'
-            . '</Style></ContentControl.Style>'
+            . '<ContentControl Visibility="{Binding ConfigEditorVis}">'
             . this._TriggerEntries('<Button Tag="TKBtn" IsEnabled="{Binding TKBtnEnabled}" Style="{StaticResource RmtItemFieldBtn}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Width="124" MinWidth="124" Margin="0,0,4,0" ToolTip="' GetLang("编辑") '">' this._BuildVirtualItemConfigBtnInnerXaml() '</Button>', true, "TKBtn")
             . '</ContentControl>'
-            . '<ContentControl><ContentControl.Style><Style TargetType="ContentControl"><Setter Property="Visibility" Value="Collapsed"/>'
-            . '<Style.Triggers><DataTrigger Binding="{Binding TKType}" Value="-1"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>'
-            . '</Style></ContentControl.Style>' this._GestureEntries(true) '</ContentControl>'
+            . '<ContentControl Visibility="{Binding GestureEditorVis}">' this._GestureEntries(true) '</ContentControl>'
             . '</DockPanel>'
             . '<Button Grid.Column="5" Tag="NetHelp" Visibility="{Binding NetHelpVis}" Style="{StaticResource RmtItemFieldBtn}" Width="' this._CtrlH() '" HorizontalAlignment="Left" Margin="0,0,4,0" Content="&#xE946;" ToolTip="' GetLang("网络触发说明") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14"/>'
-            . '<ComboBox Grid.Column="5" Tag="TKType" SelectedIndex="{Binding TKType}" IsEnabled="{Binding TKTypeEnabled}" ToolTip="' GetLang("触发类型") '">'
-            . '<ComboBox.Style><Style TargetType="ComboBox" BasedOn="{StaticResource RmtItemCombo}"><Setter Property="Margin" Value="0"/><Setter Property="Visibility" Value="Visible"/>'
-            . '<Style.Triggers>'
-            . '<DataTrigger Binding="{Binding NetTypeVis}" Value="Collapsed"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>'
-            . '<DataTrigger Binding="{Binding TKBtnEnabled}" Value="False"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>'
-            . '</Style.Triggers></Style></ComboBox.Style>'
+            . '<Grid Grid.Column="5" Visibility="{Binding NetTypeVis}">'
+            . '<ComboBox Width="82" Tag="TKType" SelectedIndex="{Binding TKType}" IsEnabled="{Binding TKTypeEnabled}" ToolTip="' GetLang("触发类型") '">'
+            . '<ComboBox.Style><Style TargetType="ComboBox" BasedOn="{StaticResource RmtItemCombo}"><Setter Property="Margin" Value="0"/>'
+            . '<Style.Triggers><DataTrigger Binding="{Binding TKBtnEnabled}" Value="False"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>'
+            . '</Style></ComboBox.Style>'
             . '<ComboBoxItem Content="' GetLang("按下") '"/><ComboBoxItem Content="' GetLang("松开") '"/><ComboBoxItem Content="' GetLang("松止") '"/><ComboBoxItem Content="' GetLang("开关") '"/><ComboBoxItem Content="' GetLang("长按") '"/><ComboBoxItem Content="' GetLang("双击") '"/>'
-            . '</ComboBox>'
+            . '</ComboBox></Grid>'
             . this._BuildItemEditGroupWrap(true, 0
                 , this._BuildItemEditBtnXaml(0, 0, "", true)
                 . '<ComboBox Grid.Column="1" Tag="Loop" IsEditable="True" Margin="0,0,4,0" ToolTip="' GetLang("循环次数") '">'
@@ -65,7 +60,7 @@
 
     _BuildAddFoldTemplate() {
         return '<DataTemplate x:Key="RmtAddFold">'
-            . '<Grid Height="72" HorizontalAlignment="Stretch" Margin="8,0,8,0"><Grid.ColumnDefinitions>' this._BuildFoldLayoutColDefs() '</Grid.ColumnDefinitions>'
+            . '<Grid Height="72" HorizontalAlignment="Stretch" Margin="3,0,6,0"><Grid.ColumnDefinitions>' this._BuildFoldLayoutColDefs() '</Grid.ColumnDefinitions>'
             . '<Button Grid.Column="1" Grid.ColumnSpan="3" Tag="AddFold" Width="56" Height="56" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0" Cursor="Hand" ToolTip="' GetLang("新增模块") '">'
             . '<Button.Template><ControlTemplate TargetType="Button"><Grid>'
             . '<Ellipse x:Name="Bd" Stroke="{DynamicResource ControlBorder}" StrokeThickness="2" Fill="{DynamicResource ControlBg}"/>'

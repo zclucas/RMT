@@ -848,6 +848,9 @@ OnExitSoft(*) {
         try MyMainWin._AiPersistAllTabs()
     }
 
+    try AiAssist.CancelChat()
+    try AiLocalModels.Stop()
+
     ; ② 语音引擎先停：VoiceDll 的采集/识别线程若在进程退出时仍在运行，
     ;    DLL 卸载与线程执行竞态是 0xc0000409 崩溃的头号嫌疑，退出前必须 join 停线程。
     try {

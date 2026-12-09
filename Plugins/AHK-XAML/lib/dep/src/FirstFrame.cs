@@ -1,6 +1,7 @@
 // Keep the native window out of composition until AHK initialization and WPF rendering finish.
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -32,6 +33,7 @@ internal sealed class RmtFirstFrame
         initialized = !waitForInitialization;
         // EnsureHandle creates HWND without showing it. Taskbar styles must also be set now.
         hwnd = new WindowInteropHelper(window).EnsureHandle();
+        RmtCaptureExclusion.Apply(window, hwnd);
         Pending.Add(window);
         window.ContentRendered += OnContentRendered;
         window.Closed += OnClosed;
@@ -152,5 +154,21 @@ internal sealed class RmtFirstFrame
         CompositionTarget.Rendering -= OnRendering;
         window.ContentRendered -= OnContentRendered;
         window.Closed -= OnClosed;
+    }
+}
+
+// Display affinity must be set by the process that owns the HWND, before its first reveal.
+internal static class RmtCaptureExclusion
+{
+    [DllImport("user32.dll", SetLastError = true)]
+    static extern bool SetWindowDisplayAffinity(IntPtr hwnd, uint affinity);
+
+    internal static void Apply(Window owner, IntPtr hwnd)
+    {
+        string tag = owner.Tag as string;
+        if (tag == null || tag.IndexOf("RmtExcludeFromCapture", StringComparison.Ordinal) < 0)
+            return;
+        // Windows 10 2004+: omit the window rather than covering the captured desktop in black.
+        SetWindowDisplayAffinity(hwnd, 0x11); // WDA_EXCLUDEFROMCAPTURE
     }
 }

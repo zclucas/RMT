@@ -66,7 +66,6 @@ class AiHistoryGui {
         body.Rows("Auto", "*", "Auto")
 
         top := body.Add("StackPanel").Grid_Row(0).Orientation("Horizontal").Margin("0,0,0,8")
-        top.Add("Button").Name("BtnNewChat").Content(GetLang("新建对话")).Height(28).MinHeight(28).Padding("12,0").Margin("0,0,8,0")
         top.Add("TextBlock").Name("TxtHistHint").Text("").VerticalAlignment("Center")
             .Foreground("{DynamicResource TextSub}").FontSize("11")
 
@@ -91,7 +90,6 @@ class AiHistoryGui {
         this.ui.OnEvent("Window", "Closing", ObjBindMethod(this, "OnWindowClosing"))
         this.ui.OnEvent("Window", "LoadedHwnd", ObjBindMethod(this, "OnWindowLoad"))
         this.ui.OnEvent("BtnClosePanel", "Click", ObjBindMethod(this, "OnCloseClick"))
-        this.ui.OnEvent("BtnNewChat", "Click", ObjBindMethod(this, "OnNewChatClick"))
 
         this._applying := true
         this._revealed := false
@@ -238,17 +236,6 @@ class AiHistoryGui {
         }
         this._RefreshList()
         Toast.Success(GetLang("已删除"))
-    }
-
-    OnNewChatClick(state, ctrl, event) {
-        if (!IsSet(MyMainWin) || !IsObject(MyMainWin))
-            return
-        if (MyMainWin._AiIsBusy(this.tabIdx)) {
-            Toast.Info(GetLang("正在等待上一条回复…"))
-            return
-        }
-        MyMainWin.AiNewChat(this.tabIdx, true)
-        this.OnCloseClick("", "", "")
     }
 
     _TryReveal() {

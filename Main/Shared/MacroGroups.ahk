@@ -102,3 +102,35 @@ SaveMacroGroupsToRoot(root) {
     root["MacroGroups"] := Map("Names", JSON.stringify(MySoftData.MacroGroups, 0),
         "Order", MySoftData.MacroGroupOrder.Clone(), "Serial", MySoftData.MacroGroupSerial)
 }
+
+; 显示序号按分组独立累计；筛选、折叠不改变编号，事件仍使用原始行索引。
+BuildMacroGroupSequenceNumbers(tableItem) {
+    foldGroups := Map(), counts := Map(), numbers := Map()
+    for fold in tableItem.Folds
+        foldGroups[fold.ID] := fold.GroupID
+    for i, item in tableItem.Items {
+        groupID := MainSoftData.ShowMacroGroups ? foldGroups.Get(item.FoldID, "g1") : "*"
+        counts[groupID] := counts.Get(groupID, 0) + 1
+        numbers[i] := counts[groupID]
+    }
+    return numbers
+}
+
+; 移动整个模块到另一组末尾，条目仍引用同一 FoldID。
+MoveMacroFoldToGroup(tableItem, fold, groupID) {
+    if (!MySoftData.MacroGroups.Has(groupID) || fold.GroupID == groupID)
+        return false
+    index := GetFoldIndexInTable(tableItem, fold.ID)
+    if (!index || tableItem.Folds[index] != fold)
+        return false
+    tableItem.Folds.RemoveAt(index)
+    last := 0
+    for i, candidate in tableItem.Folds {
+        if (candidate.GroupID == groupID)
+            last := i
+    }
+    fold.GroupID := groupID
+    tableItem.Folds.InsertAt(last ? last + 1 : tableItem.Folds.Length + 1, fold)
+    NormalizeFoldItemOrder(tableItem)
+    return true
+}

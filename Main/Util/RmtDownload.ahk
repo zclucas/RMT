@@ -2,19 +2,7 @@
 
 ; 资源来源由用户选择；GitHub 地址始终指向原文件。
 RmtLargeAssetProxy() => "https://ghfile.geekertao.top/"
-RmtModelDownloadMode() => "lfs"
-
-RmtLargeAssetUrl(name) {
-    if (name == "Index-Translate-2B.Q4_K_M.gguf") {
-        switch RmtModelDownloadMode() {
-            case "github":
-                return RmtLargeAssetProxy() "https://github.com/zclucas/RMTAssets/releases/download/Common/" name
-            case "zip":
-                name .= ".zip"
-        }
-    }
-    return "https://gitcode.com/ruomengtu/RMTAssets/releases/download/Common/" name
-}
+RmtLargeAssetUrl(name) => "https://gitcode.com/ruomengtu/RMTAssets/releases/download/Common/" name
 
 RmtIsAssetUrl(url) {
     return RegExMatch(url, "^https://(?:gitcode\.com/ruomengtu/RMTAssets|github\.com/zclucas/RMTAssets)/releases/download/[^/]+/[^/?]+$")

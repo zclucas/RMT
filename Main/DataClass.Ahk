@@ -405,7 +405,10 @@ class MainConfig {
         this.RecordBackgroundWin := "{宏设置窗口绑定}" ; 背景录制绑定的窗口联系方式
 
         ; ---------- OCR ----------
-        this.OCRTypeValue := 1          ; OCR 引擎类型 (1=RapidOCR, 2=Tesseract OCR)
+        this.OCRTypeValue := 1          ; OCR 引擎类型 (1=RapidOCR, 2=Tesseract OCR, 3=Windows OCR)
+        this.RapidOcrModel := "tiny"
+        this.TesseractOcrLanguage := ""
+        this.WindowsOcrLanguage := "" ; 空值按 Windows 用户语言选择
     }
 }
 

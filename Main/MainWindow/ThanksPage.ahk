@@ -50,6 +50,7 @@
             . this._ThankProject(10, 0, "&#xE88E;", "VIIPER", "虚拟 USB 输入设备工具。", "https://github.com/Alia5/VIIPER", "0,5,5,5")
             . this._ThankProject(10, 1, "&#xE9F5;", "ONNX Runtime", "跨平台机器学习模型推理引擎。", "https://github.com/microsoft/onnxruntime", "5,5,0,5")
             . this._ThankProject(11, 0, "&#xE737;", "AHK-XAML", "AutoHotkey 的 XAML/WPF 界面框架。", "https://github.com/owhs/ahk-xaml", "0,5,5,0")
+            . this._ThankProject(11, 1, "&#xE8C1;", "Descolada/OCR", "使用 Windows 内置 OCR，需安装系统识别语言。", "https://github.com/Descolada/OCR", "5,5,0,0")
             . '</Grid>'
 
         cocreate := '<StackPanel>'

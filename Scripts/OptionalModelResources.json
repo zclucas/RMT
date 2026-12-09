@@ -1,0 +1,305 @@
+{
+  "schema": 1,
+  "tag": "Common",
+  "packages": [
+    {
+      "name": "TesseractLang_chi_sim.zip",
+      "purpose": "Tesseract chi_sim 识别语言包",
+      "files": [
+        {
+          "entry": "chi_sim.traineddata",
+          "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/chi_sim.traineddata",
+          "sha256": "a5fcb6f0db1e1d6d8522f39db4e848f05984669172e584e8d76b6b3141e1f730",
+          "bytes": 2469156
+        },
+        {
+          "entry": "chi_sim-LICENSE.txt",
+          "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/LICENSE",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "bytes": 11358
+        }
+      ],
+      "sha256": "a4a261b3aebbc1741b6833b4f94c795306f0a641a33992f34de8e6485451a96f",
+      "bytes": 1731067
+    },
+    {
+      "name": "TesseractLang_chi_tra.zip",
+      "purpose": "Tesseract chi_tra 识别语言包",
+      "files": [
+        {
+          "entry": "chi_tra.traineddata",
+          "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/chi_tra.traineddata",
+          "sha256": "529c5b5797d64b126065cd55f2bb4c7fd7b15790798091b1ff259941a829330b",
+          "bytes": 2366642
+        },
+        {
+          "entry": "chi_tra-LICENSE.txt",
+          "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/LICENSE",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "bytes": 11358
+        }
+      ],
+      "sha256": "c786fc260918234f3a2550567604989723deedca5e329c51fc238a5fec81c517",
+      "bytes": 1670792
+    },
+    {
+      "name": "TesseractLang_eng.zip",
+      "purpose": "Tesseract eng 识别语言包",
+      "files": [
+        {
+          "entry": "eng.traineddata",
+          "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/eng.traineddata",
+          "sha256": "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2",
+          "bytes": 4113088
+        },
+        {
+          "entry": "eng-LICENSE.txt",
+          "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/LICENSE",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "bytes": 11358
+        }
+      ],
+      "sha256": "789f28db14dd5b775133fb5749415737b3963d1a06807b56374c01fb4b846c5e",
+      "bytes": 1971145
+    },
+    {
+      "name": "TesseractLang_deu.zip",
+      "purpose": "Tesseract deu 识别语言包",
+      "files": [
+        {
+          "entry": "deu.traineddata",
+          "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/deu.traineddata",
+          "sha256": "19d219bbb6672c869d20a9636c6816a81eb9a71796cb93ebe0cb1530e2cdb22d",
+          "bytes": 1525436
+        },
+        {
+          "entry": "deu-LICENSE.txt",
+          "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/LICENSE",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "bytes": 11358
+        }
+      ],
+      "sha256": "17b233a3d6f62df40ded9c2aa8f2aece2ec269c823fea066baebd6b3ee4c53e6",
+      "bytes": 853387
+    },
+    {
+      "name": "TesseractLang_spa.zip",
+      "purpose": "Tesseract spa 识别语言包",
+      "files": [
+        {
+          "entry": "spa.traineddata",
+          "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/spa.traineddata",
+          "sha256": "6f2e04d02774a18f01bed44b1111f2cd7f3ba7ac9dc4373cd3f898a40ea6b464",
+          "bytes": 2294433
+        },
+        {
+          "entry": "spa-LICENSE.txt",
+          "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/LICENSE",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "bytes": 11358
+        }
+      ],
+      "sha256": "5d83b52fb9d41aa9fde61bd744584f72b974e22ce99d80487d0ea5da72ad02de",
+      "bytes": 1131058
+    },
+    {
+      "name": "TesseractLang_fra.zip",
+      "purpose": "Tesseract fra 识别语言包",
+      "files": [
+        {
+          "entry": "fra.traineddata",
+          "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/fra.traineddata",
+          "sha256": "ced037562e8c80c13122dece28dd477d399af80911a28791a66a63ac1e3445ca",
+          "bytes": 1130365
+        },
+        {
+          "entry": "fra-LICENSE.txt",
+          "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/LICENSE",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "bytes": 11358
+        }
+      ],
+      "sha256": "800a932b82e2ad1bdf98bdc63bca8d29afc96c7130d5b28d69e67845a4516de5",
+      "bytes": 608396
+    },
+    {
+      "name": "TesseractLang_ita.zip",
+      "purpose": "Tesseract ita 识别语言包",
+      "files": [
+        {
+          "entry": "ita.traineddata",
+          "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/ita.traineddata",
+          "sha256": "b8f89e1e785118dac4d51ae042c029a64edb5c3ee42ef73027a6d412748d8827",
+          "bytes": 2701314
+        },
+        {
+          "entry": "ita-LICENSE.txt",
+          "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/LICENSE",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "bytes": 11358
+        }
+      ],
+      "sha256": "815587c73c01590d795b5d01bf64bbad1c1fa65f2d24bdf4cef2676f0b81eec9",
+      "bytes": 1272305
+    },
+    {
+      "name": "TesseractLang_tur.zip",
+      "purpose": "Tesseract tur 识别语言包",
+      "files": [
+        {
+          "entry": "tur.traineddata",
+          "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/tur.traineddata",
+          "sha256": "7393381111e1152420fc4092cb44eef4237580d21b92bf30d7d221aad192c6b7",
+          "bytes": 4550554
+        },
+        {
+          "entry": "tur-LICENSE.txt",
+          "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/LICENSE",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "bytes": 11358
+        }
+      ],
+      "sha256": "cdff6115f0baf85e1cad568fce3829ea035dc6a23be146c74e4ac10c290604b8",
+      "bytes": 2005957
+    },
+    {
+      "name": "RapidOcrModels_PP-OCRv6_tiny.zip",
+      "purpose": "RapidOCR PP-OCRv6 tiny 49种语言统一模型",
+      "files": [
+        {
+          "entry": "ch_PP-OCRv6_det.onnx",
+          "source": "Plugins/RapidOcr/ch_models/ch_PP-OCRv6_det.onnx",
+          "sha256": "cd78e461cef508ebec9b179379d38e6fccb224a1d3d4934737f23370b79e9e23",
+          "bytes": 1780590
+        },
+        {
+          "entry": "ch_PP-OCRv6_rec.onnx",
+          "source": "Plugins/RapidOcr/ch_models/ch_PP-OCRv6_rec.onnx",
+          "sha256": "9ef676d6ed3c88256a2d92c640c44f25b0c40947e111b14b8be8f594091563e6",
+          "bytes": 4462639
+        },
+        {
+          "entry": "ppocrv6_tiny_dict.txt",
+          "source": "Plugins/RapidOcr/ch_models/ppocrv6_tiny_dict.txt",
+          "sha256": "2af150bab777d86fa1ce821f6a37eabea90f1bb99ab9c41f031262e892a747bc",
+          "bytes": 34060
+        },
+        {
+          "entry": "LICENSE.txt",
+          "url": "https://raw.githubusercontent.com/PaddlePaddle/PaddleOCR/v3.7.0/LICENSE",
+          "sha256": "3840c5c0c61c294264d2dd77b8777be6ddd90121ef4e0e64abcd22edea581d6e",
+          "bytes": 11376
+        }
+      ],
+      "sha256": "9485b913fc68b5efca12508f3a53503e34299723775210b50d840b59198a825e",
+      "bytes": 5721607
+    },
+    {
+      "name": "YoloModel_yolo26n_ultralytics.zip",
+      "purpose": "YOLO26n 通用目标检测模型",
+      "files": [
+        {
+          "entry": "yolo26n.onnx",
+          "url": "https://github.com/zclucas/RMTAssets/releases/download/Common/YoloModel_yolo26n_ultralytics.zip",
+          "archiveEntry": "yolo26n.onnx",
+          "sha256": "2e947b787d9e787b93a16772a5f55b1d4d8c4d86f53146149c5d6a642442d6f7",
+          "bytes": 9941957,
+          "archiveSha256": "b4eda95596a61a5eed31dc69dacee92d118f6eefc68f86d0335cdb35f93231fa"
+        },
+        {
+          "entry": "yolo26n-LICENSE.txt",
+          "source": "LICENSE",
+          "sha256": "6f1e622c82a380075843bb084a7ec3b1f1d12a4a02526d75e78b0924a860aa75",
+          "bytes": 35184
+        }
+      ],
+      "sha256": "b4eda95596a61a5eed31dc69dacee92d118f6eefc68f86d0335cdb35f93231fa",
+      "bytes": 8848446,
+      "upstream": "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26n.pt",
+      "export": {
+        "ultralytics": "8.4.38",
+        "format": "onnx",
+        "imgsz": 640,
+        "end2end": true,
+        "nms": false,
+        "output": "[1,300,6]"
+      }
+    },
+    {
+      "name": "RapidOcrModels_PP-OCRv6_small.zip",
+      "purpose": "RapidOCR PP-OCRv6 small 50种语言统一模型",
+      "files": [
+        {
+          "entry": "PP-OCRv6_det_small.onnx",
+          "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv6/det/PP-OCRv6_det_small.onnx",
+          "sha256": "ecc28f01ff810bb32c3d3b516febfb69e5449e98418b3a1fda52ec1b64e544fc",
+          "bytes": 9929594,
+          "inputSha256": "090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f",
+          "onnxIrVersion": 9
+        },
+        {
+          "entry": "PP-OCRv6_rec_small.onnx",
+          "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv6/rec/PP-OCRv6_rec_small.onnx",
+          "sha256": "d1b54662d9fb6c688170678ddae9417f4b326de1af4597ad8bc2e55cceb6d822",
+          "bytes": 21234383,
+          "inputSha256": "6f327246b50388f3c176ae304bd95767ea6dc0c9ae92153ef8cbe210b3c14884",
+          "onnxIrVersion": 9
+        },
+        {
+          "entry": "ppocrv6_small_dict.txt",
+          "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv6/rec/PP-OCRv6_rec_small.onnx",
+          "onnxCharacter": true,
+          "inputSha256": "6f327246b50388f3c176ae304bd95767ea6dc0c9ae92153ef8cbe210b3c14884",
+          "sha256": "b5f2bfe2bdd9448429e3e82b51c789775d9b42f2403d082b00662eb77e401c5d",
+          "bytes": 74947
+        },
+        {
+          "entry": "LICENSE.txt",
+          "url": "https://raw.githubusercontent.com/PaddlePaddle/PaddleOCR/v3.7.0/LICENSE",
+          "sha256": "3840c5c0c61c294264d2dd77b8777be6ddd90121ef4e0e64abcd22edea581d6e",
+          "bytes": 11376
+        }
+      ],
+      "sha256": "5b044d45e8823f66ab02229d77110b18e001fb06bcd79a93a5dffe2090c26b92",
+      "bytes": 26611366
+    },
+    {
+      "name": "RapidOcrModels_PP-OCRv6_medium.zip",
+      "purpose": "RapidOCR PP-OCRv6 medium 50种语言统一模型",
+      "files": [
+        {
+          "entry": "PP-OCRv6_det_medium.onnx",
+          "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv6/det/PP-OCRv6_det_medium.onnx",
+          "sha256": "af97bb11f3a6c97b54e8b1ed69b6902ccb1927ae9aa3ce572e203a4048715f22",
+          "bytes": 62119454,
+          "inputSha256": "92078b7355007ccfffcd4c8cd441a3afd4538904d06881b29a155e1e679907c2",
+          "onnxIrVersion": 9
+        },
+        {
+          "entry": "PP-OCRv6_rec_medium.onnx",
+          "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv6/rec/PP-OCRv6_rec_medium.onnx",
+          "sha256": "ae1a9bb36342c6bdb0f134fbb04e4ee8e8f540cd6954cc3591b599e4b21ec981",
+          "bytes": 76629984,
+          "inputSha256": "eef444829dbbe18d7fea59a3f6eb75647518d2b3a9568d27c92e42940204894b",
+          "onnxIrVersion": 9
+        },
+        {
+          "entry": "ppocrv6_medium_dict.txt",
+          "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv6/rec/PP-OCRv6_rec_medium.onnx",
+          "onnxCharacter": true,
+          "inputSha256": "eef444829dbbe18d7fea59a3f6eb75647518d2b3a9568d27c92e42940204894b",
+          "sha256": "b5f2bfe2bdd9448429e3e82b51c789775d9b42f2403d082b00662eb77e401c5d",
+          "bytes": 74947
+        },
+        {
+          "entry": "LICENSE.txt",
+          "url": "https://raw.githubusercontent.com/PaddlePaddle/PaddleOCR/v3.7.0/LICENSE",
+          "sha256": "3840c5c0c61c294264d2dd77b8777be6ddd90121ef4e0e64abcd22edea581d6e",
+          "bytes": 11376
+        }
+      ],
+      "sha256": "c9226647580d282fd1cc51b6d0779a1dc7b17d229f191d6fece19d5caad9e4c3",
+      "bytes": 105148999
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 
     _AiMdBodyXaml(text, fg, preserveLines := false) {
+        text := StrReplace(text, "[附件保存失败]", "[" GetLang("附件保存失败") "]")
         if (preserveLines)
             return this._AiPreserveLinesXaml(text, fg)
         out := ""
@@ -294,6 +295,14 @@
                     continue
                 }
             }
+            if (two == "![" && RegExMatch(SubStr(s, i), "^!\[([^\]]*)\]\(([^)]+)\)", &mi)) {
+                path := this._AiLocalMediaPath(mi[2])
+                if (path != "") {
+                    out .= this._AiFileLinkXaml(mi[1], path)
+                    i += StrLen(mi[0])
+                    continue
+                }
+            }
             if (ch == "[") {
                 rest := SubStr(s, i)
                 if (RegExMatch(rest, "^\[([^\]]+)\]\((rmtfile:[^)]+)\)", &ml)) {
@@ -303,7 +312,10 @@
                 }
                 if (RegExMatch(rest, "^\[([^\]]+)\]\(([^)]+)\)", &ml)) {
                     nav := this._AiParseNavUrl(ml[2])
-                    if (IsObject(nav))
+                    path := this._AiLocalMediaPath(ml[2])
+                    if (path != "")
+                        out .= this._AiFileLinkXaml(ml[1], path)
+                    else if (IsObject(nav))
                         out .= this._AiNavLinkXaml(ml[1], nav.tab, nav.idx)
                     else
                         out .= this._AiMdRun(ml[1], ' TextDecorations="Underline" Foreground="{DynamicResource TextLink}"')
@@ -315,7 +327,7 @@
             while (j <= len) {
                 c := SubStr(s, j, 1)
                 t2 := SubStr(s, j, 2)
-                if (t2 == "**" || t2 == "~~" || c == tick || c == "*" || c == "_" || c == "[")
+                if (t2 == "**" || t2 == "~~" || c == tick || c == "*" || c == "_" || c == "[" || SubStr(s, j, 2) == "![")
                     break
                 j++
             }
@@ -405,28 +417,62 @@
     _AiExtractFilePaths(text) {
         paths := []
         pos := 1
-        while (RegExMatch(text, "\[([^\]]+)\]\((rmtfile:[^)]+)\)", &m, pos)) {
-            paths.Push(this._AiDecodeFileUrl(m[2]))
-            pos += StrLen(m[0])
+        while (RegExMatch(text, "!?\[([^\]]*)\]\(([^)]+)\)", &m, pos)) {
+            path := this._AiLocalMediaPath(m[2])
+            if (path != "")
+                paths.Push(path)
+            pos := m.Pos(0) + StrLen(m[0])
             if (pos < 1)
                 break
         }
         return paths
     }
 
+    _AiLocalMediaPath(url) {
+        if (RegExMatch(url, "i)^rmtfile:"))
+            return this._AiDecodeFileUrl(url)
+        if (RegExMatch(url, "^[A-Za-z]:[\\/]"))
+            return url
+        return ""
+    }
+
+    ; 独立渲染或状态尚未建立时，首次分配从 1 开始；保留已有编号。
+    _AiNextLinkId() {
+        if (!this.HasProp("_aiLinkSeq"))
+            this._aiLinkSeq := 0
+        return this._aiLinkSeq += 1
+    }
+
     _AiFileLinkXaml(label, path) {
-        this._aiLinkSeq += 1
-        id := this._aiLinkSeq
+        id := this._AiNextLinkId()
+        SplitPath(path, &fileName, , &ext)
+        if (!this.HasProp("_aiPendingFileActs") || Type(this._aiPendingFileActs) != "Array")
+            this._aiPendingFileActs := []
+        if (RegExMatch(ext, "i)^(mp3|wav|ogg|flac|m4a|aac|wma|opus)$"))
+            return this._AiAudioCardXaml(label != "" ? label : fileName, path, id)
         btn := "AiFile_" id
         mOpen := "AiFileOpen_" id
         mDir := "AiFileDir_" id
         mAll := "AiFileAll_" id
-        allPaths := IsObject(this._aiMsgFilePaths) ? this._aiMsgFilePaths.Clone() : [path]
+        allPaths := (this.HasProp("_aiMsgFilePaths") && Type(this._aiMsgFilePaths) = "Array")
+            ? this._aiMsgFilePaths.Clone() : [path]
+        if (!allPaths.Length)
+            allPaths := [path]
         this._aiPendingFileActs.Push({name: btn, act: "open", path: path, paths: allPaths})
         this._aiPendingFileActs.Push({name: mOpen, act: "open", path: path, paths: allPaths})
         this._aiPendingFileActs.Push({name: mDir, act: "folder", path: path, paths: allPaths})
         this._aiPendingFileActs.Push({name: mAll, act: "folders", path: path, paths: allPaths})
-        return '<InlineUIContainer BaselineAlignment="Center">'
+        image := RegExMatch(ext, "i)^(png|jpe?g|gif|bmp|tiff?|ico)$") && FileExist(path)
+        if (label == "")
+            label := fileName
+        caption := label
+        inner := '<StackPanel MaxWidth="300">'
+        if (image)
+            inner .= '<Image Tag="' this._AiXamlLiteral("RmtChatImage|" path) '" Width="280" Height="180" MaxWidth="280" Stretch="Uniform" HorizontalAlignment="Left" Margin="0,0,0,4"/>'
+        inner .= '<TextBlock Text="' this._AiXamlLiteral(caption) '" TextWrapping="Wrap"'
+            . ' Foreground="{DynamicResource TextLink}" FontSize="' this._AiChatBodyFontSize() '"/></StackPanel>'
+        lineBreak := image ? '<LineBreak/>' : ""
+        return lineBreak '<InlineUIContainer BaselineAlignment="Center">'
             . '<Button Name="' btn '" Cursor="Hand" Background="Transparent" BorderThickness="1"'
             . ' Padding="0" Margin="0,0,2,0" VerticalAlignment="Center"'
             . ' ToolTip="' this._AiXamlLiteral(path) '">'
@@ -437,17 +483,47 @@
             . '<MenuItem Name="' mDir '" Header="' this._XmlEsc(GetLang("打开所在文件夹")) '"/>'
             . '<MenuItem Name="' mAll '" Header="' this._XmlEsc(GetLang("打开所有文件夹")) '"/>'
             . '</ContextMenu></Button.ContextMenu>'
-            . '<TextBlock Text="' this._AiXamlLiteral(label) '" TextDecorations="Underline"'
-            . ' Foreground="{DynamicResource TextLink}" FontSize="' this._AiChatBodyFontSize() '" Cursor="Hand"/>'
-            . '</Button></InlineUIContainer>'
+            . inner
+            . '</Button></InlineUIContainer>' lineBreak
+    }
+
+    _AiAudioCardXaml(label, path, id) {
+        folder := "AiAudioFolder_" id
+        this._aiPendingFileActs.Push({name: folder, act: "folder", path: path, paths: [path]})
+        return '<LineBreak/><InlineUIContainer BaselineAlignment="Center">'
+            . '<Border Name="AiAudio_' id '" Tag="' this._AiXamlLiteral("RmtChatAudio|" path) '"'
+            . ' Width="260" MaxWidth="260" Padding="8,6" Margin="0,4,0,4" CornerRadius="4"'
+            . ' Background="{DynamicResource ListAltBg}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1"'
+            . ' ToolTip="' this._AiXamlLiteral(path) '">'
+            . '<Border.ContextMenu><ContextMenu><MenuItem Name="' folder '" Header="' this._XmlEsc(GetLang("打开所在文件夹")) '"/></ContextMenu></Border.ContextMenu>'
+            . '<Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="32"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>'
+            . '<Grid.ColumnDefinitions><ColumnDefinition Width="32"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
+            . '<TextBlock Grid.Row="0" Grid.ColumnSpan="2" Text="' this._AiXamlLiteral(label) '" TextTrimming="CharacterEllipsis"'
+            . ' FontSize="' this._AiChatBodyFontSize() '" Foreground="{DynamicResource TextMain}" Margin="0,0,0,4"/>'
+            . '<Button Grid.Row="1" Width="28" Height="28" MinHeight="0" Padding="0" Content="▶"'
+            . ' ToolTip="' this._XmlEsc(GetLang("播放/暂停")) '" Foreground="{DynamicResource TextMain}" Background="Transparent"/>'
+            . '<Slider Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="1" Value="0" IsEnabled="False" IsMoveToPointEnabled="True"'
+            . ' VerticalAlignment="Center" Margin="6,0,0,0" ToolTip="' this._XmlEsc(GetLang("进度条")) '"/>'
+            . '<TextBlock Grid.Row="2" Grid.ColumnSpan="2" Tag="ChatAudioTime" Text="00:00 / --:--" HorizontalAlignment="Right"'
+            . ' FontSize="' this._AiChatSmallFontSize() '" Foreground="{DynamicResource TextSub}"/>'
+            . '</Grid></Border></InlineUIContainer><LineBreak/>'
     }
 
     OnAiFileMenu(act, *) {
-        if (!IsObject(act) || !act.HasProp("act"))
+        if (!IsObject(act) || !act.HasProp("act") || !act.HasProp("path"))
             return
         if (act.act = "open") {
-            if (act.path != "" && FileExist(act.path))
+            if (act.path == "" || !FileExist(act.path)) {
+                Toast.Warning(GetLang("文件不存在"))
+                return
+            }
+            SplitPath(act.path, , , &ext)
+            ; 可执行附件只定位，避免点击文件卡片时运行模型生成的程序。
+            if (RegExMatch(ext, "i)^(exe|com|bat|cmd|ps1|vbs|js|msi|scr|lnk|url|ahk|hta|reg)$")) {
+                try Run('explorer.exe /select,"' act.path '"')
+            } else {
                 try Run('"' act.path '"')
+            }
             return
         }
         paths := (act.HasProp("paths") && Type(act.paths) = "Array") ? act.paths : [act.path]
@@ -461,13 +537,14 @@
                 continue
             seen[dir] := true
             if (DirExist(dir))
-                try Run('explorer.exe "' dir '"')
+                try Run(FileExist(p) && !DirExist(p) ? 'explorer.exe /select,"' p '"' : 'explorer.exe "' dir '"')
         }
     }
 
     _AiNavLinkXaml(label, tab, idx) {
-        this._aiLinkSeq += 1
-        name := "AiNav_" this._aiLinkSeq
+        name := "AiNav_" this._AiNextLinkId()
+        if (!this.HasProp("_aiPendingLinks") || Type(this._aiPendingLinks) != "Array")
+            this._aiPendingLinks := []
         this._aiPendingLinks.Push(name)
         tip := GetLang("跳转到宏配置") " T" tab " #" idx
         return '<InlineUIContainer BaselineAlignment="Center">'

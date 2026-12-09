@@ -119,12 +119,12 @@ class AiSettingGui {
         ; 右缘留白根因：StackPanel+固定 fieldW 不拉伸；内容宽≈386，窗宽460→右侧空约 30px。
         ; 改为每行 Grid(Auto|*)，字段列 HorizontalAlignment=Stretch 吃满 body。
         body := main.Add("Grid").Grid_Row(1).Margin("16,14,17,14")
-        body.Rows("36", "36", "36", "36", "36", "44")
+        body.Rows("Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "44")
         labelW := CmdEditorForm.LabelWidth()
         gap := 2
 
         ; 行0：模型商
-        row0 := body.Add("Grid").Grid_Row(0).VerticalAlignment("Center")
+        row0 := body.Add("Grid").Grid_Row(0).Height(36).VerticalAlignment("Center")
         row0.Cols(String(labelW), "*")
         CmdEditorForm.Label(row0, "模型商").Grid_Column(0).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize("12")
         cmbProv := this._StyleCombo(row0.Add("ComboBox").Name("CmbAiProvider").Grid_Column(1).Margin(gap ",0,0,0").HorizontalAlignment("Stretch"))
@@ -132,19 +132,19 @@ class AiSettingGui {
             cmbProv.Add("ComboBoxItem").Content(GetLang(p["name"]))
 
         ; 行1：API URL
-        row1 := body.Add("Grid").Grid_Row(1).VerticalAlignment("Center")
+        row1 := body.Add("Grid").Grid_Row(1).Height(36).VerticalAlignment("Center").Name("AiRemoteUrlRow")
         row1.Cols(String(labelW), "*")
         CmdEditorForm.Label(row1, "API URL").Name("AiBaseUrlLabel").ToolTip(GetLang("OpenAI 兼容接口，例如 https://api.openai.com/v1")).Grid_Column(0).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize("12")
         this._AddFieldTextBox(row1, "TxtAiBaseUrl", gap)
 
         ; 行2：API Key
-        row2 := body.Add("Grid").Grid_Row(2).VerticalAlignment("Center")
+        row2 := body.Add("Grid").Grid_Row(2).Height(36).VerticalAlignment("Center").Name("AiRemoteKeyRow")
         row2.Cols(String(labelW), "*")
         CmdEditorForm.Label(row2, "API Key").Grid_Column(0).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize("12")
         this._AddFieldTextBox(row2, "TxtAiApiKey", gap, true)
 
         ; 行3：模型列表 + 刷新
-        row3 := body.Add("Grid").Grid_Row(3).VerticalAlignment("Center")
+        row3 := body.Add("Grid").Grid_Row(3).Height(36).VerticalAlignment("Center")
         row3.Cols(String(labelW), "*")
         CmdEditorForm.Label(row3, "模型列表").Grid_Column(0).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize("12")
         modelHost := row3.Add("Grid").Grid_Column(1).Height(h).Margin(gap ",0,0,0").HorizontalAlignment("Stretch")
@@ -153,7 +153,7 @@ class AiSettingGui {
         this._StyleActionBtn(modelHost.Add("Button").Name("BtnRefreshModels").Grid_Column(1).Content(GetLang("刷新")))
 
         ; 行4：写入权限
-        row4 := body.Add("Grid").Grid_Row(4).VerticalAlignment("Center")
+        row4 := body.Add("Grid").Grid_Row(4).Height(36).VerticalAlignment("Center")
         row4.Cols(String(labelW), "*")
         CmdEditorForm.Label(row4, "写入权限").Name("AiAccessLabel").ToolTip(GetLang("只读：只能读取任意文件内容") "`n" GetLang("工作区：可以读取任意文件，写入仅限软件目录") "`n" GetLang("完全访问") "：" GetLang("读写不限路径，可执行命令和脚本。")).Grid_Column(0).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize("12")
         permHost := row4.Add("Grid").Grid_Column(1).Height(h).Margin(gap ",0,0,0").HorizontalAlignment("Stretch")
@@ -163,7 +163,9 @@ class AiSettingGui {
         for lab in AiAssist.AccessLabels
             cmbAccess.Add("ComboBoxItem").Content(GetLang(lab))
 
-        btnRow := body.Add("StackPanel").Grid_Row(5).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center")
+        body.Add("TextBlock").Name("AiLocalHint").Grid_Row(5).Text(GetLang("本地模型免 API Key，首次使用自动下载推理组件。"))
+            .TextWrapping("Wrap").Foreground("{DynamicResource TextSub}").Margin("0,6,0,8").Visibility("Collapsed")
+        btnRow := body.Add("StackPanel").Grid_Row(6).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center")
         btnRow.Add("Button").Name("BtnOk").Content(GetLang("确定")).Height(28).MinHeight(28).Padding("18,0")
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
@@ -214,6 +216,7 @@ class AiSettingGui {
             this.ui.Update("TxtAiBaseUrl", "Text", MainSoftData.AiApiBaseUrl)
             this._ApplyUrlEditable(this._IsUrlEditable(MainSoftData.AiProvider))
             this.ui.Update("TxtAiApiKey", "Password", MainSoftData.AiApiKey)
+            this._ApplyLocalUi(MainSoftData.AiProvider)
             this._FillModelCombo(AiAssist.ModelListArr(), MainSoftData.AiModel)
             this.ui.Update("CmbAiAccess", "SelectedIndex", String(MainSoftData.AiAccessMode - 1))
         } catch as e {
@@ -229,6 +232,16 @@ class AiSettingGui {
         try this.ui.Update("TxtAiBaseUrl_Host", "IsEnabled", editable ? "True" : "False")
         try this.ui.Update("TxtAiBaseUrl", "IsEnabled", editable ? "True" : "False")
         try this.ui.Update("TxtAiBaseUrl", "IsReadOnly", editable ? "False" : "True")
+    }
+
+    _ApplyLocalUi(providerId) {
+        localModel := providerId == "local"
+        this.ui.Update("AiRemoteUrlRow", "IsEnabled", localModel ? "False" : "True")
+        this.ui.Update("AiRemoteUrlRow", "Opacity", localModel ? "0.5" : "1")
+        this.ui.Update("AiRemoteKeyRow", "IsEnabled", localModel ? "False" : "True")
+        this.ui.Update("AiRemoteKeyRow", "Opacity", localModel ? "0.5" : "1")
+        this.ui.Update("AiLocalHint", "Visibility", localModel ? "Visible" : "Collapsed")
+        this.ui.Update("CmbAiModel", "IsEditable", localModel ? "False" : "True")
     }
 
     _IsUrlEditable(providerId) {
@@ -303,7 +316,8 @@ class AiSettingGui {
         this._selectedProvider := prov["id"]
         ; 不把上一家的凭据与模型带到新平台；取消时不改已保存的配置。
         this.ui.Update("TxtAiApiKey", "Password", "")
-        this._FillModelCombo([])
+        this._ApplyLocalUi(prov["id"])
+        this._FillModelCombo(prov["id"] == "local" ? AiLocalModels.AvailableModels() : [])
         this._ApplyUrlEditable(this._IsUrlEditable(prov["id"]))
         if (prov["id"] = "custom")
             this.ui.Update("TxtAiBaseUrl", "Text", Trim(prov["url"]))
@@ -371,11 +385,21 @@ class AiSettingGui {
             Toast.Warning(GetLang("请选择或填写模型"))
             return
         }
+        if (providerId == "local") {
+            apiKey := ""
+            try AiLocalModels.RequireModel(model)
+            catch as e {
+                Toast.Warning(e.Message)
+                return
+            }
+        }
         try AiAssist.ValidateEndpoint(baseUrl)
         catch as e {
             Toast.Warning(e.Message)
             return
         }
+        if (MainSoftData.AiProvider != providerId || MainSoftData.AiModel != model)
+            AiAssist.StopLocal()
         MainSoftData.AiProvider := providerId
         MainSoftData.AiApiKey := apiKey
         MainSoftData.AiApiBaseUrl := AiAssist.NormalizeBaseUrl(baseUrl)

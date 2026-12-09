@@ -589,7 +589,7 @@ OnItemCopyMacroBtnClick_Impl(tableItem, CopyIndex) {
 
 ; 粘贴宏指令集（从剪贴板读取完整指令集及配置）
 OnItemPasteMacroBtnClick(tableItem, foldIndex, *) {
-    isMenu := CheckIsMenuMacroTable(tableItem.Index)
+    isMenu := tableItem.Folds.Has(foldIndex) && GetFoldKind(tableItem.Folds[foldIndex], tableItem) == "Wheel"
     if (isMenu) {
         fold := tableItem.Folds[foldIndex]
         if (fold) {
@@ -635,7 +635,7 @@ OnItemPasteMacroBtnClick(tableItem, foldIndex, *) {
     if (!result)
         return
 
-    isMenu := CheckIsMenuMacroTable(tableItem.Index)
+    isMenu := tableItem.Folds.Has(foldIndex) && GetFoldKind(tableItem.Folds[foldIndex], tableItem) == "Wheel"
     fold := tableItem.Folds.Has(foldIndex) ? tableItem.Folds[foldIndex] : ""
     AddIndex := GetFoldAddItemIndex(tableItem, foldIndex)
     if (fold && fold.FoldState)

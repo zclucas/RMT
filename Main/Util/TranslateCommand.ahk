@@ -214,6 +214,11 @@ class TranslateCommand {
             {role: "system", content: "你是翻译器，只输出译文。"},
             {role: "user", content: prompt "`n`n" text}
         ]}, 0)
+        if (AiLocalModels.IsEndpoint(baseUrl)) {
+            localConfig := AiLocalModels.Connection(model, request.Body)
+            request.Url := localConfig["url"] "/chat/completions"
+            request.Headers := "Content-Type: application/json; charset=utf-8`nAuthorization: Bearer " localConfig["key"]
+        }
         startTick := A_TickCount
         response := HttpRequestExecute(request, (t) => t, cancelled)
         elapsedMs := A_TickCount - startTick

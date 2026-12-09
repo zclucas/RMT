@@ -5,7 +5,8 @@
         panel := parent.Add("Border").Name("MacroGroups_" t).Grid_Column(0).Width(260)
             .Visibility(MainSoftData.ShowMacroGroups && this._macroGroupsOpen ? "Visible" : "Collapsed")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("0,0,1,0").Padding("6")
-        root := panel.Add("Grid")
+        panel.ClipToBounds("True")
+        root := panel.Add("Grid").Width(247).HorizontalAlignment("Left")
         root.Rows("Auto", "Auto", "Auto", "*")
         root.Add("TextBlock").Text(GetLang("分组管理")).FontWeight("SemiBold").Margin("4,4,4,6")
         search := root.Add("Grid").Grid_Row(1)
@@ -61,6 +62,7 @@
             this.ui.OnEvent("MacroGroupSelect_" t, "KeyUp:" key, ObjBindMethod(this, "OnMacroGroupSelected", t))
         this.ui.OnEvent("MacroGroupSelect_" t, "PreviewMouseRightButtonDown", ObjBindMethod(this, "OnMacroGroupContext", t))
         this.ui.OnEvent("MacroGroupSelect_" t, "ItemReordered", ObjBindMethod(this, "OnMacroGroupReordered", t))
+        this.ui.OnEvent("MacroGroupSelect_" t, "ItemDropped", ObjBindMethod(this, "OnMacroGroupModuleDropped"))
         this.ui.OnEvent("MacroGroupAdd_" t, "Click", ObjBindMethod(this, "OnMacroGroupAdd"))
         this.ui.OnEvent("MacroGroupRename_" t, "Click", ObjBindMethod(this, "OnMacroGroupRename"))
     }
@@ -86,37 +88,67 @@
             ; 左侧展开前完成右侧收起，避免动画期间两侧同时占宽。
             this._FinishAiPanelAnim()
         }
-        this._ApplyMacroGroupsVisibility()
+        this._ApplyMacroGroupsVisibility(true)
     }
 
     _CloseMacroGroupsForRightPanel() {
-        if (!this._macroGroupsOpen)
+        if (!this._macroGroupsOpen && !this._macroGroupsAnim)
             return
         this._macroGroupsOpen := false
         this._ApplyMacroGroupsVisibility()
     }
 
-    _ApplyMacroGroupsVisibility() {
+    _ApplyMacroGroupsVisibility(animate := false) {
         enabled := MainSoftData.ShowMacroGroups
         if (!enabled)
             this._macroGroupsOpen := false
+        opening := enabled && this._macroGroupsOpen
+        wasAnimating := this._macroGroupsAnim
+        SetTimer(this._macroGroupsFinishTick, 0)
+        this._macroGroupsAnim := animate && enabled
         updates := []
         for t in this._useVirtual {
-            updates.Push({ControlName: "MacroGroups_" t, PropertyName: "Visibility", Value: enabled && this._macroGroupsOpen ? "Visible" : "Collapsed"})
+            if (this._macroGroupsAnim) {
+                if (!wasAnimating)
+                    updates.Push({ControlName: "MacroGroups_" t, PropertyName: "AnimWidth", Value: (opening ? 0 : 260) ",0"})
+                updates.Push({ControlName: "MacroGroups_" t, PropertyName: "Visibility", Value: "Visible"})
+            } else {
+                updates.Push({ControlName: "MacroGroups_" t, PropertyName: "AnimWidth", Value: (opening ? 260 : 0) ",0"})
+                updates.Push({ControlName: "MacroGroups_" t, PropertyName: "Visibility", Value: opening ? "Visible" : "Collapsed"})
+            }
             updates.Push({ControlName: "BtnMacroGroups_" t, PropertyName: "Visibility", Value: enabled ? "Visible" : "Collapsed"})
             updates.Push({ControlName: "BtnMacroGroups_" t, PropertyName: "Content", Value: Chr(this._macroGroupsOpen ? 0xE76B : 0xE76C)})
-            updates.Push({ControlName: "TabGrid_" t, PropertyName: "Margin", Value: enabled ? "18,0,0,0" : "0"})
+            updates.Push({ControlName: "TabGrid_" t, PropertyName: "Margin", Value: enabled ? "14,0,0,0" : "0"})
             if (!enabled) {
                 if (this.HasOwnProp("_macroSearch"))
                     this._macroSearch[t] := ""
                 updates.Push({ControlName: "MacroSearch_" t, PropertyName: "Text", Value: ""})
             }
         }
+        if (this._macroGroupsAnim) {
+            for t in this._useVirtual
+                updates.Push({ControlName: "MacroGroups_" t, PropertyName: "AnimWidth", Value: (opening ? 260 : 0) "," this._AiPanelAnimMs()})
+        }
         this.ui.BatchUpdate(updates)
+        if (this._macroGroupsAnim)
+            SetTimer(this._macroGroupsFinishTick, -(this._AiPanelAnimMs() + 40))
         if (!enabled && IsObject(this._vl)) {
             for t in this._useVirtual
                 this.RenderTab(MySoftData.TableInfo[t])
         }
+    }
+
+    _FinishMacroGroupsAnim() {
+        if (!this._macroGroupsAnim)
+            return
+        this._macroGroupsAnim := false
+        updates := []
+        opening := MainSoftData.ShowMacroGroups && this._macroGroupsOpen
+        for t in this._useVirtual {
+            updates.Push({ControlName: "MacroGroups_" t, PropertyName: "AnimWidth", Value: (opening ? 260 : 0) ",0"})
+            updates.Push({ControlName: "MacroGroups_" t, PropertyName: "Visibility", Value: opening ? "Visible" : "Collapsed"})
+        }
+        this.ui.BatchUpdate(updates)
     }
 
     _RefreshMacroGroupPanel(t) {
@@ -234,6 +266,29 @@
         MySoftData.MacroGroups[id] := Trim(result.Value)
         this._SaveMacroGroups()
         this._RefreshMacroGroupViews()
+    }
+
+    OnMacroGroupModuleDropped(state, *) {
+        if (!(state is Map) || !state.Has("ItemDropped"))
+            return
+        parts := StrSplit(state["ItemDropped"], "|")
+        if (parts.Length != 2 || !RegExMatch(parts[1], "^F(\d+)_(\d+)$", &match))
+            return
+        t := Integer(match[1]), index := Integer(match[2]), groupID := parts[2]
+        if (t < 1 || t > MySoftData.TableInfo.Length || !MySoftData.MacroGroups.Has(groupID))
+            return
+        tableItem := MySoftData.TableInfo[t]
+        if (!tableItem.Folds.Has(index))
+            return
+        fold := tableItem.Folds[index]
+        this._CommitMacroGroupEdits()
+        if (!MoveMacroFoldToGroup(tableItem, fold, groupID))
+            return
+        tableItem.RebuildIndex()
+        RebuildTableLocator()
+        this._macroGroupID := groupID
+        this._RefreshMacroGroupViews()
+        HotReloadPublish(t, 0)
     }
 
     OnMacroGroupReordered(t, state, *) {

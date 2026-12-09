@@ -687,6 +687,18 @@ function Copy-HelpDocs {
 function Copy-LegalDocs {
     param([string]$ReleaseDir)
 
+    # 本地 AI 模型与官方运行组件按需下载；双架构只附带说明和许可文本。
+    $aiLegalDir = Join-Path $ReleaseDir "Plugins\AI"
+    New-Item -ItemType Directory -Path $aiLegalDir -Force | Out-Null
+    foreach ($name in @("README.md", "LICENSE-llama.cpp.txt", "LICENSE-Qwen.txt")) {
+        Copy-Item -LiteralPath (Join-Path $ProjectRoot ("Plugins\AI\" + $name)) -Destination $aiLegalDir -Force
+    }
+
+    # Windows OCR 封装已编译进程序，双架构发行包均附带其 MIT 许可证。
+    $ocrLegalDir = Join-Path $ReleaseDir "Plugins\WindowsOcr"
+    New-Item -ItemType Directory -Path $ocrLegalDir -Force | Out-Null
+    Copy-Item -LiteralPath (Join-Path $ProjectRoot "Plugins\WindowsOcr\LICENSE") -Destination $ocrLegalDir -Force
+
     foreach ($name in @("LICENSE", "DISCLAIMER.md")) {
         $src = Join-Path $ProjectRoot $name
         if (Test-Path -LiteralPath $src) {

@@ -172,7 +172,7 @@
         this._ApplyRowSel(t, selIdx)
         macroStr := ""
         bpStr := ""
-        if (item && CheckIsMacroTable(t) && Trim(item.Macro) != "") {
+        if (item && Trim(item.Macro) != "") {
             macroStr := GetLangMacro(item.Macro, 1)
             bpStr := item.HasProp("Breakpoints") ? item.Breakpoints : ""
         }
@@ -262,6 +262,8 @@
     }
 
     OnSideToolRecord(t, *) {
+        if (!this._ResolveSideTreeItem(t))
+            return
         OnClickToolRecordMacro(true)
         if (IsObject(this._sideTree))
             this._sideTree.SyncToolToggles(t)
@@ -324,7 +326,10 @@
         id := this._sideTreeSel.Has(t) ? this._sideTreeSel[t] : ""
         if (id == "")
             return ""
-        return tableItem.GetItem(id)
+        item := tableItem.GetItem(id)
+        if (item && GetItemFoldData(tableItem, GetItemIndexInTable(tableItem, item.ID)).kind == "Replace")
+            return ""
+        return item
     }
 
     SelectSideTreeItem(t, index, openPanel := true, deferTree := false, *) {
@@ -336,6 +341,13 @@
         item := tableItem.Items[index]
         if (!item)
             return
+        if (GetItemFoldData(tableItem, index).kind == "Replace") {
+            this._sideTreeSel[t] := item.ID
+            this._ApplyRowSel(t, index)
+            if (this._IsAiPanelOpen() && this.sidePanelMode == "逻辑树")
+                SetTimer(ObjBindMethod(this, "RefreshSideTree", t), -1)
+            return
+        }
         ; 事件回调会把 state 传到 openPanel；只有显式 false 才不展开
         doOpen := (openPanel != false && openPanel != 0)
         opened := false
@@ -361,6 +373,11 @@
 
     ; 双击宏始终展开右侧逻辑树，并显示该宏。
     OpenMacroTree(t, index) {
+        tableItem := MySoftData.TableInfo[t]
+        if (GetItemFoldData(tableItem, index).kind == "Replace") {
+            SetTimer(OnItemEditReplaceKey.Bind(tableItem, index), -1)
+            return
+        }
         this.SelectSideTreeItem(t, index, true)
     }
 
@@ -392,12 +409,10 @@
         if (on) {
             this.ui.Update("ItemCard_" t "_" i, "Background", "{DynamicResource TabSelBg}")
             this.ui.Update("RowSelDot_" t "_" i, "Visibility", "Visible")
-            this.ui.Update("RowSelMark_" t "_" i, "Visibility", "Visible")
         } else {
             bg := (item && (item.Forbid || GetItemFoldForbidState(tableItem, i))) ? "{DynamicResource ListRowForbidBg}" : "{DynamicResource ControlBg}"
             this.ui.Update("ItemCard_" t "_" i, "Background", bg)
             this.ui.Update("RowSelDot_" t "_" i, "Visibility", "Collapsed")
-            this.ui.Update("RowSelMark_" t "_" i, "Visibility", "Collapsed")
         }
     }
 

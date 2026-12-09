@@ -260,7 +260,7 @@
             toolHotkeyFields.Push({key: def.f, def: "", ctrl: "Val_" def.f, kind: "hk"})
         this._setMods := [
             {id: "modules", fields: [{key: "ExcelBackend", def: 1, ctrl: "CmbExcelBackend", kind: "cmb"}]},
-            {id: "searchModules", fields: [{key: "SearchImageAdaptive", def: false, ctrl: "ChkSearchImageAdaptive", kind: "chk"}, {key: "SearchImageType", def: 1, ctrl: "CmbSearchImage", kind: "cmb"}, {key: "OCRTypeValue", def: 1, ctrl: "CmbOCRType", kind: "cmb"}]},
+            {id: "searchModules", fields: [{key: "SearchImageAdaptive", def: false, ctrl: "ChkSearchImageAdaptive", kind: "chk"}, {key: "SearchImageType", def: 1, ctrl: "CmbSearchImage", kind: "cmb"}, {key: "OCRTypeValue", def: 1, ctrl: "CmbOCRType", kind: "cmb"}, {key: "WindowsOcrLanguage", def: "", ctrl: "CmbOCRLanguage", kind: "ocrLang"}, {key: "TesseractOcrLanguage", def: "", ctrl: "CmbOCRLanguage", kind: "ocrLang"}]},
             {id: "soft", fields: [{key: "IsBootStart", def: false, ctrl: "ChkBootStart", kind: "chk", hook: "boot"}, {key: "IsAdminStart", def: false, ctrl: "ChkAdminStart", kind: "chk", hook: "admin"}, {key: "IsDataReport", def: true, ctrl: "ChkDataReport", kind: "chk"}, {key: "Lang", def: "简中", ctrl: "CmbLang", kind: "cmbText"}, {key: "PreferredMacroEditor", def: 1, ctrl: "CmbPreferredEditor", kind: "cmb"}, {key: "IsModalSubGui", def: true, ctrl: "ChkModalSubGui", kind: "chk"}]},
             {id: "general", fields: [{key: "ShowL2dMascot", def: false, ctrl: "ChkL2dMascot", kind: "chk", hook: "l2d"}, {key: "BGMouseCursor", def: false, ctrl: "ChkBGMouseCursor", kind: "chk"}, {key: "ShowMacroGroups", def: false, ctrl: "ChkMacroGroups", kind: "chk"}, {key: "ScreenShotType", def: 3, ctrl: "CmbScreenShot", kind: "cmb"}, {key: "MutiThreadNum", def: -1, ctrl: "EditMutiThreadNum", kind: "num"}, {key: "NetworkPort", def: 16888, ctrl: "EditNetPort", kind: "num"}, {key: "RemarkAutoType", def: 2, ctrl: "CmbRemarkAuto", kind: "cmb"}]},
             {id: "trig", fields: [{key: "CheckForeground", def: false, ctrl: "ChkForeground", kind: "chk"}, {key: "AutoLoosenModifier", def: true, ctrl: "ChkAutoLoosen", kind: "chk"}, {key: "ContinuousTrigger", def: true, ctrl: "ChkContinuous", kind: "chk"}, {key: "MacroStopType", def: 1, ctrl: "CmbMacroStop", kind: "cmb"}, {key: "KeyDownDownType", def: 1, ctrl: "CmbKeyDownDown", kind: "cmb"}, {key: "NoVariableTip", def: false, ctrl: "ChkNoVariable", kind: "chk"}]},
@@ -464,6 +464,9 @@
                         try this.ui.Update(prefix (i - 1), "IsChecked", (i - 1) == Integer(def) ? "True" : "False")
                 } else
                     try this.ui.Update(f.ctrl, "SelectedIndex", Integer(def))
+            case "ocrLang":
+                MainSoftData.%f.key% := def
+                this._RefreshOcrLanguage()
             case "cmbText":
                 if (f.key == "Lang") {
                     SetTimer(ObjBindMethod(this, "RefreshLanguage", def), -1)
@@ -667,6 +670,14 @@
         OnOpenEditHotkeyGui(showCon, keyCon, onlyTrigger)
     }
 
+    _ApplyAiLocalUi() {
+        localModel := MainSoftData.AiProvider == "local"
+        this.ui.Update("AiRemoteFields", "IsEnabled", localModel ? "False" : "True")
+        this.ui.Update("AiRemoteFields", "Opacity", localModel ? "0.5" : "1")
+        this.ui.Update("AiLocalHint", "Visibility", localModel ? "Visible" : "Collapsed")
+        this.ui.Update("AiModelCon", "IsEditable", localModel ? "False" : "True")
+    }
+
     ; AI：模型商 → 同步固定 URL，仅自定义可编辑
     OnAiProviderChanged(state, ctrl, event) {
         if (this.HasOwnProp("_aiSettingsApplying") && this._aiSettingsApplying)
@@ -677,6 +688,7 @@
         prov := AiAssist.ProviderByIndex(Integer(idx) + 1)
         changed := MainSoftData.AiProvider != prov["id"]
         MainSoftData.AiProvider := prov["id"]
+        this._ApplyAiLocalUi()
         editable := prov["id"] = "custom"
         try this.ui.Update("AiBaseUrlCon", "IsReadOnly", editable ? "False" : "True")
         try this.ui.Update("AiBaseUrlCon", "IsEnabled", editable ? "True" : "False")
@@ -686,14 +698,20 @@
             this.ui.Update("AiBaseUrlCon", "Text", MainSoftData.AiApiBaseUrl)
             return
         }
+        AiAssist.StopLocal()
         MainSoftData.AiApiBaseUrl := Trim(prov["url"])
         MainSoftData.AiApiKey := ""
         MainSoftData.AiModel := ""
         MainSoftData.AiModelList := ""
+        ids := prov["id"] == "local" ? AiLocalModels.AvailableModels() : []
+        if (ids.Length)
+            MainSoftData.AiModel := ids[1]
         this.ui.Update("AiBaseUrlCon", "Text", MainSoftData.AiApiBaseUrl)
         this.ui.Update("AiApiKeyCon", "Password", "")
         this.ui.Update("AiModelCon", "ClearItems", "")
-        this.ui.Update("AiModelCon", "Text", "")
+        for id in ids
+            this.ui.Update("AiModelCon", "AddItem", id)
+        this.ui.Update("AiModelCon", "Text", MainSoftData.AiModel)
         for name in [ctrl, "AiBaseUrlCon", "AiApiKeyCon", "AiModelCon"]
             this.MarkSettingDirty(name)
     }
@@ -743,6 +761,8 @@
         if (this.HasOwnProp("_aiSettingsApplying") && this._aiSettingsApplying)
             return
         m := Trim(this.ui.Query("AiModelCon"))
+        if (MainSoftData.AiProvider == "local" && MainSoftData.AiModel != m)
+            AiAssist.StopLocal()
         MainSoftData.AiModel := m
         this.MarkSettingDirty(ctrl)
         list := m
@@ -1011,6 +1031,39 @@
             return
         MainSoftData.ListenVarPos := Integer(x) "π" Integer(y)
         this.MarkSettingDirty("VarMonitorXCon")
+    }
+
+    _RefreshOcrLanguage() {
+        this._ocrLanguageUpdating := true
+        try {
+            engine := RuntimeChoice.Key("OCRTypeValue", MainSoftData.OCRTypeValue)
+            choices := OcrLanguages.Choices(engine)
+            selectedKey := OcrLanguages.Selected(engine), selected := 0
+            updates := [{ControlName: "CmbOCRLanguage", PropertyName: "ClearItems", Value: ""}]
+            for index, choice in choices {
+                updates.Push({ControlName: "CmbOCRLanguage", PropertyName: "AddXamlItem", Value: '<ComboBoxItem xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Content="' this._XmlEsc(choice.label) '"/>'})
+                if choice.key == selectedKey
+                    selected := index - 1
+            }
+            this._ocrLanguageChoices := choices
+            updates.Push({ControlName: "CmbOCRLanguage", PropertyName: "SelectedIndex", Value: selected})
+            this.ui.BatchUpdate(updates)
+        } finally this._ocrLanguageUpdating := false
+    }
+
+    OnOcrLanguage(state, ctrl, event) {
+        if (this.HasOwnProp("_ocrLanguageUpdating") && this._ocrLanguageUpdating)
+            return
+        index := this.ui.Query(ctrl ">SelectedIndex")
+        choices := this.HasOwnProp("_ocrLanguageChoices") ? this._ocrLanguageChoices : OcrLanguages.Choices()
+        if (!IsInteger(index) || index < 0 || index >= choices.Length)
+            return
+        engine := RuntimeChoice.Key("OCRTypeValue", MainSoftData.OCRTypeValue)
+        field := engine == "Tesseract OCR" ? "TesseractOcrLanguage" : engine == "Windows OCR" ? "WindowsOcrLanguage" : ""
+        if (field == "" || MainSoftData.%field% == choices[Integer(index) + 1].key)
+            return
+        MainSoftData.%field% := choices[Integer(index) + 1].key
+        this.MarkSettingDirty("CmbOCRLanguage")
     }
 
     OnTextEdit(fieldName, state, ctrl, event) {
@@ -1371,9 +1424,18 @@
                 return
             MainSoftData.AiAccessMode := mode
             this._AiRefreshAccess()
+        } else if (fieldName == "OCRTypeValue") {
+            ; 选项 Tag 保存说明文字，必须按选中索引读取实际 OCR 引擎。
+            index := this.ui.Query(ctrl ">SelectedIndex")
+            definition := RuntimeChoice.Definitions[fieldName]
+            if (!IsInteger(index) || index < 0 || index >= definition.names.Length)
+                return
+            MainSoftData.%fieldName% := Integer(index) + definition.legacyBase
         } else
             MainSoftData.%fieldName% := RuntimeChoice.Definitions.Has(fieldName)
                 ? RuntimeChoice.Code(fieldName, this.ui.Query(ctrl)) : Integer(this.ui.Query(ctrl ">SelectedIndex")) + 1
+        if (fieldName == "OCRTypeValue")
+            this._RefreshOcrLanguage()
         this.MarkSettingDirty(ctrl)
     }
 
