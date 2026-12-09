@@ -99,8 +99,9 @@
             }
         }
         try this.ui.Update("BtnHelp", "IsEnabled", enabled)
-        try this.ui.Update("BtnHelp", "Foreground"
+        try this.ui.Update("BtnHelpGlyph", "Foreground"
             , sampleOn ? "{DynamicResource TextSub}" : "{DynamicResource TextMain}")
+        try this.ui.Update("BtnHelp", "ToolTip", this._HelpTipText())
         try this.ui.Update("BtnSampleTool", "IsEnabled", "True")
         try this.ui.Update("BtnSampleTool", "Content", sampleOn ? GetLang("退出") : GetLang("开始"))
         try this.ui.Update("BtnSampleTool", "Background"

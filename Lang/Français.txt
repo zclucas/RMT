@@ -1,4 +1,4 @@
-- 以管理员身份运行本软件，否则该指令无效。=- Courez en tant qu'administrateur, sinon invalide.
+﻿- 以管理员身份运行本软件，否则该指令无效。=- Courez en tant qu'administrateur, sinon invalide.
 - 低版本配置到高版本时，进行兼容适配升级=- Mise à niveau de compatibilité pour les versions.
 - 必须 以管理员身份运行本软件，否则该指令无效。=- Il doit courir comme Admin.
 - 针对覆盖配置文件后，搜索图片的配置路径矫正=- Correction du chemin pour les images de recherche.
@@ -4052,3 +4052,7 @@ AI 译文过长，请分段翻译。=La traduction IA est trop longue. Traduisez
 补充实现=Implémentation complémentaire
 缺少能力=Fonctionnalité manquante
 脚本正文=Code du script
+请输入主题名称=Saisir le nom du theme
+点 + 从默认新建用户主题；用户主题可重命名或删除。=Cliquez + pour creer un theme utilisateur a partir du theme par defaut. Les themes utilisateur peuvent etre renommes ou supprimes.
+确定删除主题「{}」吗？=Supprimer le theme "{}" ?
+新建主题=Nouveau theme

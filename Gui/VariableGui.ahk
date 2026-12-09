@@ -91,19 +91,16 @@ class VariableGui {
         ignore := options.Add("CheckBox").Grid_Column(0).Name("IsIgnoreExist").Content(GetLang("如果变量存在则不改变数值"))
             .VerticalAlignment("Center").Margin("0,0,8,0").Padding("0").Foreground("{DynamicResource TextMain}")
         ignore.InjectResources(this._IgnoreExistStyle())
-        help := options.Add("Button").Grid_Column(1).Name("BtnHelp").Width(22).Height(22).MinHeight(22).Padding("0")
-            .VerticalAlignment("Center").Cursor("Hand").ToolTip(GetLang("系统变量说明"))
-            .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").Content(Chr(0xE946))
-            .Foreground("{DynamicResource TextMain}").Background("{DynamicResource ControlBg}")
+        help := options.Add("Border").Grid_Column(1).Name("BtnHelp").Width(22).Height(22).MinHeight(22).Padding("0")
+            .VerticalAlignment("Center").Cursor("Help").Focusable("False")
+            .ToolTip(VariableGui.SystemVarHelpTip())
+            .Background("{DynamicResource ControlBg}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
-
-        helpTemplate := help.Add("Button.Template").Add("ControlTemplate").TargetType("Button")
-        helpTemplate.Add("Border").Name("HelpBg").Background("{TemplateBinding Background}")
-            .BorderBrush("{TemplateBinding BorderBrush}").BorderThickness("1").CornerRadius("3")
-            .Add("ContentPresenter").HorizontalAlignment("Center").VerticalAlignment("Center")
-        hover := helpTemplate.Add("ControlTemplate.Triggers").Add("Trigger").Property("IsMouseOver").Value("True")
-        hover.Add("Setter").TargetName("HelpBg").Property("Background").Value("{DynamicResource EditHoverBg}")
-        hover.Add("Setter").TargetName("HelpBg").Property("BorderBrush").Value("{DynamicResource Accent}")
+            .SetProp("ToolTipService.InitialShowDelay", "0")
+            .SetProp("ToolTipService.ShowDuration", "600000")
+        help.Add("TextBlock").Text(Chr(0xE946)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets")
+            .FontSize(12).HorizontalAlignment("Center").VerticalAlignment("Center")
+            .Foreground("{DynamicResource TextSub}").IsHitTestVisible("False")
 
         ; 列标题放在外框上方，与滚动区预留的滚动条宽度对齐。
         body.Add("StackPanel").Grid_Row(1).Name("VarHeaderPanel").Margin("1,0,9,0").HorizontalAlignment("Center")
@@ -133,7 +130,6 @@ class VariableGui {
         this.ui.OnEvent("Window", "LoadedHwnd", XamlWin.BindCurrent(this, "OnWindowLoad"))
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCancelClick"))
         BindCmdEditorChrome(this.ui, "#指令手册/变量")
-        this.ui.OnEvent("BtnHelp", "Click", ObjBindMethod(this, "OnClickTypeHelpBtn"))
         this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "OnClickSureBtn"))
         ; 行区事件在 _RebuildRows 动态绑定（OpType/EditChar/DelRow/BtnAddVar）
     }
@@ -508,11 +504,37 @@ class VariableGui {
             this._charEditGui.OwnerHwnd := ""
     }
 
-    OnClickTypeHelpBtn(state := "", ctrl := "", event := "") {
-        RmtDialog._Show("", GetLang("系统变量说明"), [GetLang("确定")], Chr(0xE946),
-            "{DynamicResource Accent}", this.Hwnd(), "", ObjBindMethod(this, "_SystemHelpBody"))
+    static SystemVarHelpTip() {
+        entries := [
+            "循环次数：如指令上级存在 循环 指令，则该变量为该循环体执行的次数",
+            "宏循环次数：配置整体执行的次数",
+            "运行时句柄ID：实时获取当前鼠标窗口句柄ID",
+            "运行时鼠标颜色：实时获取当前鼠标指针下颜色（形如EEFF44）",
+            "运行时坐标X：实时获取当前鼠标X",
+            "运行时坐标Y：实时获取当前鼠标Y",
+            "运行时剪切板：仅剪切板是文本时有效，否则变量值为「空」",
+            "运行时时间戳：当前Unix时间戳（毫秒）",
+            "运行时年：当前年份（形如2026）",
+            "运行时月：当前月份（形如4）",
+            "运行时周：当前是一年中的第几周（形如41）",
+            "运行时星期：形如1-7，1代表周一",
+            "运行时日：当前日（形如12）",
+            "运行时时：当前小时（形如19）",
+            "运行时分：当前分钟（形如46）",
+            "运行时秒：当前秒（形如58）",
+            "运行时窗口坐标X：鼠标相对所在窗口客户区的X坐标",
+            "运行时窗口坐标Y：鼠标相对所在窗口客户区的Y坐标",
+            "日期文本：当前日期，格式为 yyyy-MM-dd（如 2026-04-12）",
+            "时分文本：当前时分，格式为 HH:mm（如 19:46）",
+            "时分秒文本：当前时分秒，格式为 HH:mm:ss（如 19:46:58）"
+        ]
+        tip := GetLang("系统变量说明")
+        for line in entries
+            tip .= "`n" GetLang(line)
+        return tip
     }
 
+    ; 保留旧弹窗体构建入口，避免其它引用断裂（现已改为悬停提示）
     _SystemHelpBody(panel) {
         entries := [
             "循环次数：如指令上级存在 循环 指令，则该变量为该循环体执行的次数",

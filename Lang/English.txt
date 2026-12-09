@@ -1,4 +1,4 @@
-- 以管理员身份运行本软件，否则该指令无效。=- Run as Admin, otherwise invalid.
+﻿- 以管理员身份运行本软件，否则该指令无效。=- Run as Admin, otherwise invalid.
 - 低版本配置到高版本时，进行兼容适配升级=- Compatibility upgrade for versions.
 - 必须 以管理员身份运行本软件，否则该指令无效。=- Must run as Admin.
 - 针对覆盖配置文件后，搜索图片的配置路径矫正=- Correct image-search paths after replacing a configuration file.
@@ -4052,3 +4052,7 @@ AI 译文过长，请分段翻译。=The AI translation is too long. Translate t
 补充实现=Supplementary implementation
 缺少能力=Missing capability
 脚本正文=Script source
+请输入主题名称=Enter theme name
+点 + 从默认新建用户主题；用户主题可重命名或删除。=Click + to create a user theme from Default. User themes can be renamed or deleted.
+确定删除主题「{}」吗？=Delete theme "{}"?
+新建主题=New Theme

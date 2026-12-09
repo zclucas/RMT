@@ -1,4 +1,4 @@
-﻿#Requires AutoHotkey v2.0
+#Requires AutoHotkey v2.0
 ; §3 命令行：单实例由 EnsureSingleInstance() 自管理（命名互斥+文件命令队列 IPC），
 ; 二次启动携带参数时转发给运行实例执行，不再用 #SingleInstance Force 的替换语义（会终止运行中的宏）
 #SingleInstance Off
@@ -177,6 +177,10 @@ if (FileExist(SettingFile) || FileExist(A_WorkingDir "\Setting\MainSettings.ini"
 ; 首次安装补齐默认主题文件：写盘动作只放主进程。Worker 无界面、不读主题文件，
 ; 也不该在这里落下任何文件。
 EnsureXAMLThemesToml()
+try AppThemeUtil.EnsureThemesLoaded()  ; 装载 Themes\builtin 与 Themes\user；失败回退默认
+catch as e {
+    try AppThemeUtil.FallBackToDefault("启动装载主题: " e.Message, false)
+}
 LoadMainSetting()               ;加载通用设置（纯读，Worker 共用同一份）
 AiAssist.LoadFromToml()          ;AI 助手仅供主进程使用，Worker 不加载此类
 EnsureMainSettingPersisted()    ;主进程：把校正结果与兜底默认值写回设置文件

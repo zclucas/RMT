@@ -380,8 +380,9 @@ class MainWin {
                 case "Reward": tabTitle := GetLang("支持我们")
                 default: tabTitle := GetLang(tableItem.Name)
             }
-            tabItem := tab.Add("TabItem").Header(tabTitle).ToolTip(tabTitle)
-            this._AddTabIconTemplate(tabItem, "TabItem.Header", this._MainTabGlyph(tableItem.Symbol))
+            ; ToolTip 不能挂在 TabItem 上：WPF 会把整页内容区也当成提示热区，空白处悬停也会弹出「宏」。
+            tabItem := tab.Add("TabItem").Header(tabTitle)
+            this._AddTabIconTemplate(tabItem, "TabItem.Header", this._MainTabGlyph(tableItem.Symbol), tabTitle)
             ; 首个/末个页签打 Tag，模板按 Tag 适配圆角（首个左圆角、末个右圆角），末个同时隐藏分割线
             if (pos == 1)
                 tabItem.Tag("first")
@@ -1039,15 +1040,18 @@ class MainWin {
 
     ; 保留 Header/Content 的原始文字，图标只负责显示，不影响页签读取和事件。
     ; 短标题整组居中；超长时图标靠左，文字在右端省略。
-    _AddTabIconTemplate(control, property, glyph) {
+    ; tip 只挂在标题文字上，避免 TabItem 整页内容区空白悬停也弹出提示。
+    _AddTabIconTemplate(control, property, glyph, tip := "") {
         label := control.Add(property "Template").Add("DataTemplate").Add("DockPanel")
             .LastChildFill("True").HorizontalAlignment("Center")
         label.Add("TextBlock").DockPanel_Dock("Left").Text(Chr(glyph))
             .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets")
             .FontSize(14).FontWeight("Normal").Margin("0,0,5,0").VerticalAlignment("Center")
-        label.Add("TextBlock").SetMarkup("Text", "{Binding}")
+        title := label.Add("TextBlock").SetMarkup("Text", "{Binding}")
             .FontSize(14).FontWeight("SemiBold").VerticalAlignment("Center")
             .TextWrapping("NoWrap").TextTrimming("CharacterEllipsis")
+        if (tip != "")
+            title.ToolTip(tip)
     }
 
     ; ============================================================

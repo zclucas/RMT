@@ -1,4 +1,4 @@
-- 以管理员身份运行本软件，否则该指令无效。=- Bu yazılımı yönetici olarak çalıştırın, aksi halde bu komut geçersizdir.
+﻿- 以管理员身份运行本软件，否则该指令无效。=- Bu yazılımı yönetici olarak çalıştırın, aksi halde bu komut geçersizdir.
 - 低版本配置到高版本时，进行兼容适配升级=- Düşük sürüm yapılandırmaları yüksek sürüme aktarılırken uyumluluk güncellemesi yapılır
 - 必须 以管理员身份运行本软件，否则该指令无效。=- Bu yazılımı mutlaka yönetici olarak çalıştırın, aksi halde bu komut geçersizdir.
 - 针对覆盖配置文件后，搜索图片的配置路径矫正=- Yapılandırma dosyası değiştirildikten sonra görsel arama yollarının düzeltilmesi
@@ -4052,3 +4052,7 @@ AI 译文过长，请分段翻译。=Yapay zekâ çevirisi çok uzun. Metni daha
 补充实现=Ek uygulama
 缺少能力=Eksik yetenek
 脚本正文=Betik içeriği
+请输入主题名称=Tema adini girin
+点 + 从默认新建用户主题；用户主题可重命名或删除。=+ ile Varsayilandan kullanici temasi olusturun. Kullanici temalari yeniden adlandirilabilir veya silinebilir.
+确定删除主题「{}」吗？="{}" temasi silinsin mi?
+新建主题=Yeni tema

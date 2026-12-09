@@ -80,7 +80,7 @@ class MacroSettingGui {
         combo := base.Add("ComboBox").Grid_Column(1).Name("TKTypeCombo").Height(28)
         for text in GetLangArr(MacroSettingGui.KeyModeLabels)
             combo.Add("ComboBoxItem").Content(text)
-        FrontInfoGui._AddSquareHelpBtn(base, "BtnHelp").Grid_Column(2)
+        FrontInfoGui._AddSquareHelpBtn(base, "BtnHelp", MacroSettingGui.KeyModeHelpTip()).Grid_Column(2)
         CmdEditorForm.Label(base, "目标窗口").Grid_Column(4).VerticalAlignment("Center")
         base.Add("TextBox").Grid_Column(5).Name("BindWindowCon").IsReadOnly("True")
             .Style("{StaticResource RmtSingleLineTextBox}").Height(28).Margin("0,0,4,0")
@@ -133,7 +133,6 @@ class MacroSettingGui {
         this.ui.OnEvent("Window", "Closing", ObjBindMethod(this, "OnWindowClosing", this.ui))
         this.ui.OnEvent("Window", "LoadedHwnd", ObjBindMethod(this, "OnWindowLoad"))
         this.ui.OnEvent("BtnClosePanel", "Click", ObjBindMethod(this, "OnCancelClick"))
-        this.ui.OnEvent("BtnHelp", "Click", ObjBindMethod(this, "OnClickModeHelpBtn"))
         this.ui.OnEvent("BtnBindWinEdit", "Click", ObjBindMethod(this, "OnClickBindWinEdit"))
         this.ui.OnEvent("BtnAddMacro", "Click", ObjBindMethod(this, "OnAddRule", "macro"))
         this.ui.OnEvent("BtnAddCue", "Click", ObjBindMethod(this, "OnAddRule", "cue"))
@@ -518,7 +517,7 @@ class MacroSettingGui {
         return true
     }
 
-    OnClickModeHelpBtn(state, ctrl, event) {
+    static KeyModeHelpTip() {
         str1 := GetLang("AHK Send：通用方式，适合办公软件与大多数游戏（管理员权限可以让更多游戏有效）。")
         str2 := GetLang("keybd_event：调用 Win 系统接口模拟按键，适用比较旧的软件或游戏（需管理员权限）。")
         str3 := GetLang("罗技：调用罗技驱动模拟按键（需管理员权限，并使用 G HUB 2022.2.1154 及以前版本）。")
@@ -527,8 +526,7 @@ class MacroSettingGui {
         str5 := GetLang("Tip:AHI驱动需要安装Interception驱动并以管理员权限运行") "`n" GetLang(
             "Tip:罗技按键类型（含键盘与鼠标）仅支持 G HUB 2022.2.1154 及以前版本")
         str6 := GetLang("**AHI、VIIPER、罗技、keybd_event 的按键可以作为宏的触发按键，切勿自己触发自己导致死循环**")
-        str := Format("{}`n`n{}`n`n{}`n`n{}`n`n{}`n`n{}`n`n{}", str1, str4, strViiper, str3, str2, str5, str6)
-        RmtDialog.Info(str, GetLang("按键类型"))
+        return Format("{}`n`n{}`n`n{}`n`n{}`n`n{}`n`n{}`n`n{}", str1, str4, strViiper, str3, str2, str5, str6)
     }
 
     OnSureBtnClick(state, ctrl, event) {

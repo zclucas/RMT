@@ -179,13 +179,19 @@ class TimingGui {
             .Grid_Row(0).Grid_Column(5).Margin(rowGap)
         this._AddCalButton(form, "BtnEndCal", "BtnEndCalIcon")
             .Grid_Row(0).Grid_Column(6).Margin("6,0,0,10")
-        helpBtn := form.Add("Button").Name("BtnEndHelp").Content("?")
-            .Width(28).Height(26).MinHeight(26).Margin("6,0,0,10").Cursor("Hand").FontSize(13)
+        helpTip := GetLang("勾选后，到达结束时间将不再触发此定时宏；") "`n" GetLang("若宏正在运行也会被停止。")
+        helpBtn := form.Add("Border").Name("BtnEndHelp")
+            .Width(28).Height(26).MinHeight(26).Margin("6,0,0,10").Cursor("Help").Focusable("False")
             .VerticalAlignment("Center")
-            .Background("{DynamicResource EditBg}").Foreground("{DynamicResource EditText}")
+            .Background("{DynamicResource EditBg}")
             .BorderBrush("{DynamicResource EditStroke}").BorderThickness("1")
+            .ToolTip(helpTip)
+            .SetProp("ToolTipService.InitialShowDelay", "0")
+            .SetProp("ToolTipService.ShowDuration", "600000")
             .Grid_Row(0).Grid_Column(7)
-        helpBtn.InjectResources(this._editBtnStyle)
+        helpBtn.Add("TextBlock").Text("?").FontSize(13).FontWeight("Bold")
+            .HorizontalAlignment("Center").VerticalAlignment("Center")
+            .Foreground("{DynamicResource EditText}").IsHitTestVisible("False")
 
         this._AddFormLabel(form, "", GetLang("触发方式"), labelW, "0,0,4,10")
             .Grid_Row(1).Grid_Column(0)
@@ -244,7 +250,7 @@ class TimingGui {
         this.ui.OnEvent("BtnConfirm", "Click", ObjBindMethod(this, "OnSureBtnClick"))
         this.ui.OnEvent("BtnStartCal", "Click", ObjBindMethod(this, "OnStartCalClick"))
         this.ui.OnEvent("BtnEndCal", "Click", ObjBindMethod(this, "OnEndCalClick"))
-        this.ui.OnEvent("BtnEndHelp", "Click", ObjBindMethod(this, "OnEndHelpClick"))
+
         this.ui.Track("StartTimeCon")
         this.ui.Track("EndTimeCon")
         this.ui.Track("EndEnableCon")
@@ -541,10 +547,7 @@ class TimingGui {
         this._ShowDateTimePicker("end", seed)
     }
 
-    OnEndHelpClick(state := unset, ctrl := unset, event := unset) {
-        ; 无 Icon，避免系统提示音；内容两行显示
-        RmtDialog.Info(GetLang("勾选后，到达结束时间将不再触发此定时宏；") "`n" GetLang("若宏正在运行也会被停止。"), GetLang("结束时间"))
-    }
+
 
     _ShowDateTimePicker(which, currentText) {
         this._ClosePicker()
