@@ -631,9 +631,13 @@ class MainWin {
         this.ui.asyncUpdate := true
         ; 首帧即定死保存位置：模板 CenterScreen 会让 WPF 强制居中并覆盖后续 WinMove → 先默认位置闪一帧。
         ; 改 Manual + 注入 Left/Top/Width/Height（AHK 逻辑坐标 = WPF DIP，125% DPI 下物理 132,126 已实测吻合，无单位错位）。
-        ; LastWinPos 无效或仅含旧坐标时使用新版居中默认尺寸。
+        ; LastWinPos 无效时用居中默认。最大化不写进首帧 XAML：
+        ; 与点击最大化同一条引擎路径（PrepareMaximizedLayoutConstraints），见 OnWindowLoad。
         if (!IsSet(windowPos))
             windowPos := GetLastWinPos()
+        if (!maximized)
+            maximized := WasLastWinMaximized()
+        this._restoreMaximized := maximized
         startLoc := 'WindowStartupLocation="CenterScreen"'
         ; 主界面默认尺寸按屏幕等比缩放：1920×1080 参考 1400×787。
         ; 更宽的屏幕（横向富余）按高度缩放、更高的屏幕（纵向富余）按宽度缩放，
@@ -651,8 +655,8 @@ class MainWin {
         }
         ; 先填内容再显示：引擎等待初始化和首帧绘制完成，避免主题/列表刷入时抖动
         this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' title '" ' wh '')
-        if (maximized)
-            startLoc .= ' WindowState="Maximized"'
+        ; 注意：这里故意不写 WindowState="Maximized"。首帧 Maximized 会绕开引擎的
+        ; PrepareMaximizedLayoutConstraints，表现为铺满但底边白边/图标仍是□，拖一下才变回小窗。
         this.ui.xaml := StrReplace(this.ui.xaml, 'WindowStartupLocation="CenterScreen"', startLoc)
         ; Viewbox 或窗口非客户区露出的边缘也使用主题底色，避免透明背景呈黑色。
         winEnd := InStr(this.ui.xaml, ">")
@@ -665,12 +669,17 @@ class MainWin {
         ; ---- 壳级事件（初始 XAML 内，经 eventBindings 绑定） ----
         this.ui.OnEvent("Window", "Closing", ObjBindMethod(this, "OnWindowClosing"))
         this.ui.OnEvent("Window", "LoadedHwnd", ObjBindMethod(this, "OnWindowLoad"))
+        ; 拖动/缩放后防抖写入 LastWinPos，避免只依赖退出路径（崩溃/强杀时也能留下最近几何）
+        if (!this.HasOwnProp("_saveWinPosTimer"))
+            this._saveWinPosTimer := ObjBindMethod(this, "_SaveWinPosDebounced")
+        this.ui.OnEvent("Window", "SizeChanged", ObjBindMethod(this, "OnWindowGeometryChanged"))
+        this.ui.OnEvent("Window", "LocationChanged", ObjBindMethod(this, "OnWindowGeometryChanged"))
         this.ui.OnEvent("Window", "PreviewMouseMove", ObjBindMethod(this, "OnAiSplitMove"))
         this.ui.OnEvent("Window", "PreviewMouseLeftButtonUp", ObjBindMethod(this, "OnAiSplitEnd"))
         this.ui.OnEvent("BtnWinClose", "Click", ObjBindMethod(this, "OnCloseClick"))
         this.ui.OnEvent("BtnPin", "Click", OnToolAlwaysOnTop)
         this.ui.OnEvent("BtnMinimize", "Click", ObjBindMethod(this, "OnMinimizeClick"))
-        this.ui.OnEvent("BtnMaximize", "Click", ObjBindMethod(this, "OnMaximizeClick"))
+        ; 最大化交给引擎 ToggleMaximized / HTMAXBUTTON（与恢复最大化同路径），不再 AHK 双绑。
         this.ui.OnEvent("TabControl", "SelectionChanged", ObjBindMethod(this, "OnTabChanged"))
         this.ui.OnEvent("BtnConfig", "Click", (*) => SettingMgrGui.ShowGui())
         this.ui.OnEvent("BtnSuspend", "Click", OnSuspendHotkey)
@@ -853,8 +862,19 @@ class MainWin {
 
     OnWindowLoad(state, ctrl, event) {
         ; 引擎要等本回调（以及其它 LoadedHwnd 回调）全部返回后才发 InitialUpdateComplete 揭盖。
-        ; 这里只挂一个延迟任务，图标/左栏数值/鼠标开关这类同步 IPC 统统挪到揭盖之后做，
-        ; 否则它们的耗时会被原样加到"窗口可见"上（实测 400ms+）。
+        ; 最大化必须在揭盖前、且走与点击最大化相同的 Update("WindowState","Maximized")，
+        ; 才能进 PrepareMaximizedLayoutConstraints / WM_GETMINMAXINFO。
+        this._winPosReadyAt := A_TickCount + 1200  ; 首帧布局抖动期内不写 LastWinPos
+        ; 揭盖前同步套几何：异步 Update 可能晚于 InitialUpdateComplete，会再现白边。
+        wasAsync := this.ui.asyncUpdate
+        this.ui.asyncUpdate := false
+        try {
+            if (this.HasOwnProp("_restoreMaximized") && this._restoreMaximized)
+                this.ui.Update("Window", "WindowState", "Maximized")
+            else if (this.ui.wpfHwnd)
+                ApplyLastWinPos(this.ui.wpfHwnd)
+        }
+        this.ui.asyncUpdate := wasAsync
         try SetTimer(ObjBindMethod(this, "_AfterReveal"), -60)
     }
 
@@ -874,13 +894,37 @@ class MainWin {
             this.ui.SetWindowMouseMove(false)
             ; 句柄回传（LoadedHwnd）：补做依赖句柄的收尾（AI 输入框拖放目标等）
             this._AfterHwndReady()
+            ; 几何已在 LoadedHwnd（揭盖前）套好；这里只按最终视口重测列表。
+            if (IsObject(this.ui) && this.ui.wpfHwnd) {
+                try {
+                    t := MainSoftData.TableIndex
+                    if (t >= 1 && IsObject(this._vl))
+                        this._vl.Relayout(t)
+                }
+            }
         } catch as e {
             XamlUiDiag("MainWin OnWindowLoad err: " e.Message, "MainWin", RMT_LV_ERROR)
         }
-        ; VirtualList 在 Loaded 时已按最终视口测量；此处再次 Reset 会重建行并跳动。
+    }
+
+    OnWindowGeometryChanged(*) {
+        if (this.closed || !IsObject(this.ui) || !this.ui.wpfHwnd)
+            return
+        if (this.HasOwnProp("_winPosReadyAt") && A_TickCount < this._winPosReadyAt)
+            return
+        SetTimer(this._saveWinPosTimer, -250)
+    }
+
+    _SaveWinPosDebounced(*) {
+        if (this.closed)
+            return
+        if (this.HasOwnProp("_winPosReadyAt") && A_TickCount < this._winPosReadyAt)
+            return
+        try SaveCurWinPos()
     }
 
     OnWindowClosing(state, ctrl, event) {
+        try SaveCurWinPos(true)
         this._UnbindGlobalSearchHotkey()
         this._StopStatusBar()
         this.HideSideDebugTools()
@@ -928,14 +972,6 @@ class MainWin {
 
     OnMinimizeClick(state, ctrl, event) {
         try this.ui.Update("Window", "WindowState", "Minimized")
-    }
-
-    OnMaximizeClick(state, ctrl, event) {
-        hwnd := (IsObject(this.ui) && this.ui.HasProp("wpfHwnd")) ? this.ui.wpfHwnd : 0
-        if (!hwnd)
-            return
-        maxState := WinGetMinMax("ahk_id " hwnd)
-        this.ui.Update("Window", "WindowState", maxState == 1 ? "Normal" : "Maximized")
     }
 
     ; §11 页签底部 + 按钮：新增模块到列表末尾

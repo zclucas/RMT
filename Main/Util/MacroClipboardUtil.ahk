@@ -589,15 +589,19 @@ OnItemCopyMacroBtnClick_Impl(tableItem, CopyIndex) {
 
 ; 粘贴宏指令集（从剪贴板读取完整指令集及配置）
 OnItemPasteMacroBtnClick(tableItem, foldIndex, *) {
-    isMenu := tableItem.Folds.Has(foldIndex) && GetFoldKind(tableItem.Folds[foldIndex], tableItem) == "Wheel"
-    if (isMenu) {
-        fold := tableItem.Folds[foldIndex]
-        if (fold) {
-            Count := GetFoldItemCount(tableItem, fold)
-            if (Count >= 8) {
-                RmtDialog.Info(GetLang("轮盘最多只能添加8个"), GetLang("提示"))
-                return
-            }
+    if (!tableItem.Folds.Has(foldIndex)) {
+        EnsureTableHasFold(tableItem)
+        if (!tableItem.Folds.Has(foldIndex))
+            foldIndex := tableItem.Folds.Length
+        if (foldIndex < 1)
+            return
+    }
+    fold := tableItem.Folds[foldIndex]
+    if (GetFoldKind(fold, tableItem) == "Wheel") {
+        Count := GetFoldItemCount(tableItem, fold)
+        if (Count >= 8) {
+            RmtDialog.Info(GetLang("轮盘最多只能添加8个"), GetLang("提示"))
+            return
         }
     }
 
@@ -635,10 +639,8 @@ OnItemPasteMacroBtnClick(tableItem, foldIndex, *) {
     if (!result)
         return
 
-    isMenu := tableItem.Folds.Has(foldIndex) && GetFoldKind(tableItem.Folds[foldIndex], tableItem) == "Wheel"
-    fold := tableItem.Folds.Has(foldIndex) ? tableItem.Folds[foldIndex] : ""
     AddIndex := GetFoldAddItemIndex(tableItem, foldIndex)
-    if (fold && fold.FoldState)
+    if (fold.FoldState)
         fold.FoldState := false
 
     RecycleTabItem(tableItem)
@@ -757,9 +759,9 @@ OnItemPasteMacroBtnClick(tableItem, foldIndex, *) {
         }
 
         item := MacroItem()
-        item.FoldID := fold ? fold.ID : ""
+        item.FoldID := fold.ID
         ; 路径身份：按目标模块路径重建（foldSeg.Macro{max+1}）
-        item.ID := (fold && fold.ID != "") ? NewMacroPath(tableItem, fold.ID) : AllocateCommandSerial("Item")
+        item.ID := NewMacroPath(tableItem, fold.ID)
         item.TimingSerial := AllocateCommandSerial("Timing")
         item.Macro := newCmdList
         item.PreMacro := newPreMacro
@@ -770,9 +772,9 @@ OnItemPasteMacroBtnClick(tableItem, foldIndex, *) {
         tableItem.Items.InsertAt(AddIndex, item)
     } else {
         item := MacroItem()
-        item.FoldID := fold ? fold.ID : ""
+        item.FoldID := fold.ID
         ; 路径身份：按目标模块路径重建（foldSeg.Macro{max+1}）
-        item.ID := (fold && fold.ID != "") ? NewMacroPath(tableItem, fold.ID) : AllocateCommandSerial("Item")
+        item.ID := NewMacroPath(tableItem, fold.ID)
         item.TimingSerial := AllocateCommandSerial("Timing")
         item.Macro := clipboardText
         item.Remark := Format("{} {}", GetLang("从剪贴板导入"), FormatTime(, "HH:mm"))

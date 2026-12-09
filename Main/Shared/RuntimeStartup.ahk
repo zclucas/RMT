@@ -221,6 +221,8 @@ class RmtDataReportSession {
 }
 
 SafeReload() {
+    ; 新进程马上读配置：主窗几何必须先落盘，否则会回到默认位置/大小。
+    try SaveCurWinPos(true)
     ; 仅由新子进程继承会话状态；不写持久设置，也不影响之后的手动启动。
     RmtDataReportSession.Init()
     previousReportSession := EnvGet("RMT_REPORT_SESSION")

@@ -557,7 +557,6 @@ Stripe订阅=Stripe aboneliği
 数字提取=Sayı çıkarma
 数据=Veri
 在线功能=Çevrimiçi özellikler
-获取版本更新、AI 智能助手=Sürüm güncellemeleri ve AI asistanı
 数组=Dizi
 数组名=Dizi adı
 0 表示整个数组；N 表示第 N 项子数组=0 tüm diziyi; N, N. alt diziyi belirtir

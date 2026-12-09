@@ -557,7 +557,6 @@ Stripe订阅=Stripe Subscription
 数字提取=Extract Numbers
 数据=Data
 在线功能=Online Features
-获取版本更新、AI 智能助手=Updates and AI assistant
 数组=Array
 数组名=Name
 0 表示整个数组；N 表示第 N 项子数组=0 represents the entire array; N represents the Nth sub-array.

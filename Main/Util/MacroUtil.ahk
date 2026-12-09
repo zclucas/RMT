@@ -2106,7 +2106,10 @@ ReplaceKeySend(tableID, itemID, state) {
 MenuReload(*) {
     if (IsSet(FeedbackDiagnostics))
         FeedbackDiagnostics.Record("配置操作-重载软件")
+    ; 必须立刻落盘：SafeReload 会马上拉起新进程读配置，延迟写入会读到旧几何。
+    try SaveCurWinPos(true)
     CfgWrite(true, SettingFile, SettingSection, "IsReload")
+    try CfgFlushAll()
     SafeReload()
 }
 

@@ -2360,12 +2360,21 @@ class XAMLHost {
         }
 
         XAMLHost.RestoreWebView2Dlls()
-        errLog := A_WorkingDir "\Cache\Build\AhkWpfError.log"
+        ; 清 Cache/DLL 后 Build 目录可能不存在；重定向到不存在的路径时 cmd 直接失败，
+        ; 不会写出 AhkWpfError.log，界面只会看到 "Unknown compilation error."。
+        buildDir := A_WorkingDir "\Cache\Build"
+        try if !DirExist(buildDir)
+            DirCreate(buildDir)
+        errLog := buildDir "\AhkWpfError.log"
         ; 桥接源码已拆分为 lib\dep\src\*.cs（单文件不超 1500 行），全部参与编译
         srcDir := libDir "\dep\src"
         if !DirExist(srcDir) {
             MsgBox("C# bridge sources not found in lib\dep\src directory!`nCannot compile shared engine.", "AHK-XAML", "Iconx")
             return false
+        }
+        SplitPath(sharedExe, , &outDir)
+        if (outDir != "" && !DirExist(outDir)) {
+            try DirCreate(outDir)
         }
         srcArgs := ""
         Loop Files srcDir "\*.cs"
@@ -2500,7 +2509,7 @@ class XAMLHost {
         RunWait(cmd, "", "Hide")
 
         if !FileExist(sharedExe) {
-            errOut := FileExist(errLog) ? FileRead(errLog) : "Unknown compilation error."
+            errOut := FileExist(errLog) ? FileRead(errLog) : ("Unknown compilation error.`n`nHint: compile log missing at:`n" errLog "`nOften means Cache\Build could not be created, or csc redirect failed.")
             snippet := ""
             reason := ""
 
@@ -2738,6 +2747,8 @@ class XAMLHost {
         targetExe := (this.exePath != "") ? this.exePath : A_WorkingDir "\Cache\AhkWpf\" baseDllName
         if !DirExist(A_WorkingDir "\Cache\AhkWpf")
             DirCreate(A_WorkingDir "\Cache\AhkWpf")
+        try if !DirExist(A_WorkingDir "\Cache\Build")
+            DirCreate(A_WorkingDir "\Cache\Build")
         if FileExist(this.errLog) {
             try FileDelete(this.errLog)
         }

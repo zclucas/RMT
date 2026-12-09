@@ -32,8 +32,16 @@ RecycleTabItem(tableItem) {
 
 ;增加宏配置
 OnItemAddMacroBtnClick(tableItem, foldIndex, *) {
-    fold := (foldIndex >= 1 && foldIndex <= tableItem.Folds.Length) ? tableItem.Folds[foldIndex] : ""
-    if (fold && GetFoldKind(fold, tableItem) == "Wheel") {
+    ; VL/吸顶头偶发带回过期 foldIndex；AHK v2 越界直接抛错，先归一到现存模块
+    if (!tableItem.Folds.Has(foldIndex)) {
+        EnsureTableHasFold(tableItem)
+        if (!tableItem.Folds.Has(foldIndex))
+            foldIndex := tableItem.Folds.Length
+        if (foldIndex < 1)
+            return
+    }
+    fold := tableItem.Folds[foldIndex]
+    if (GetFoldKind(fold, tableItem) == "Wheel") {
         Count := GetFoldItemCount(tableItem, fold)
         if (Count >= 8) {
             RmtDialog.Info(GetLang("轮盘最多只能添加8个"), GetLang("提示"))
@@ -42,13 +50,12 @@ OnItemAddMacroBtnClick(tableItem, foldIndex, *) {
     }
     MyMainWin.ReadTabValues(tableItem)
     AddIndex := GetFoldAddItemIndex(tableItem, foldIndex)
-    if (foldIndex >= 1 && foldIndex <= tableItem.Folds.Length)
-        tableItem.Folds[foldIndex].FoldState := false  ;没开打的话，自动打开
+    fold.FoldState := false  ;没开打的话，自动打开
 
     item := MacroItem()
-    item.FoldID := (foldIndex >= 1 && foldIndex <= tableItem.Folds.Length) ? tableItem.Folds[foldIndex].ID : ""
+    item.FoldID := fold.ID
     ; 路径身份：新宏 = foldSeg.Macro{max+1}（父模块路径）
-    item.ID := (item.FoldID != "") ? NewMacroPath(tableItem, item.FoldID) : AllocateCommandSerial("Item")
+    item.ID := NewMacroPath(tableItem, item.FoldID)
     item.TimingSerial := AllocateCommandSerial("Timing")
     tableItem.Items.InsertAt(AddIndex, item)
 
@@ -570,6 +577,9 @@ GetFoldItemCount(tableItem, fold) {
 ; 在折叠框内新增条目的插入下标（表内顺序）：
 ; 归属该折叠框的条目之后；无归属条目时取该折叠框之前的最后条目之后（保持折叠框区块顺序）
 GetFoldAddItemIndex(tableItem, FoldIndex) {
+    ; AHK v2：Folds[越界] 抛 Invalid index，不能再靠空值回落
+    if (!tableItem.Folds.Has(FoldIndex))
+        return tableItem.Items.Length + 1
     fold := tableItem.Folds[FoldIndex]
     if (!fold)
         return tableItem.Items.Length + 1

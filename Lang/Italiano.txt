@@ -578,7 +578,6 @@ Stripe订阅=Abbonamento Stripe
 数字提取=Numeri di estratto
 数据=Dati
 在线功能=Servizi online
-获取版本更新、AI 智能助手=Aggiornamenti e assistente IA
 数组=Array
 数组名=Nome
 0 表示整个数组；N 表示第 N 项子数组=0 = array intero; N = subarray all'indice N

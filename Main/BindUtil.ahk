@@ -828,6 +828,7 @@ OnExitSoft(*) {
     ; 先记录监视器布局与开关，后续窗口关闭回调不应覆盖退出前状态。
     MyVarListenGui._exiting := true
     MyCMDTipGui._exiting := true
+    try SaveCurWinPos(true)   ; 主窗 LastWinPos：退出前立刻落盘
     try MyVarListenGui.SaveGeometry()
     try MyCMDTipGui.SaveGeometry()
     try CfgWrite(MainSoftData.IsOpenListenVar, SettingFile, SettingSection, "IsOpenListenVar")
