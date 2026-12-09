@@ -1,4 +1,4 @@
-; 一次宏触发的完整生命周期。主进程本地执行和 Worker 都从这里进入。
+﻿; 一次宏触发的完整生命周期。主进程本地执行和 Worker 都从这里进入。
 RunMacroTrigger(tableItem, macro, index, prepared := false) {
     item := GetItemByIndex(tableItem, index)
     if (!item)
