@@ -3,17 +3,20 @@
 ; =============================================================================
 ; AppThemeUtil — 统一主题调色板（窗口、节点、轮盘与运行浮层共用）
 ;
-; 存储：MainSettings.toml [ThemeColors]
+; 存储：
+;   - 内置配色：安装目录 Themes\builtin\*.toml（随版打包，更新可覆盖，运行时只读）
+;   - 当前选中与自定义色：MainSettings.toml [ThemeColors]
+;   - 用户多套主题：Themes\user\（不打包、不覆盖；与 builtin 并列）
 ; 运行时：同步到 MainSoftData.ThemeColors，以及各消费字段（UIPanel* / CMD*）
 ; 通用窗口色：经 ApplyXamlTheme(..., useAppWinTheme:=true) 覆盖到 XAML Resource
 ;
 ; ---------- 扩展约定（增删改颜色 / 预设时请遵守）----------
 ; 1. 新增颜色项：
 ;    - 在 ColorDefs 增加 {Key, Group, Label}；Group/Label 用于调色板提示，不再生成分组标题
-;    - 至少在默认主题（DefaultThemeKey）Preset 上写上同名属性；其它预设建议一并补齐
+;    - 至少在 Themes\builtin\Default.toml 写上同名槽位；其它内置主题建议一并补齐
 ;    - 若该色需驱动运行时字段，在 ApplyToRuntime / ApplyWinThemeToXaml 增加映射
 ;    - 主题设置 UI 按 ColorDefs.Length 展开双列调色板，一般不必改 ThemeSettingGui
-; 2. 删除颜色项：从 ColorDefs（及各 Preset 属性、ApplyToRuntime）移除即可；
+; 2. 删除颜色项：从 ColorDefs（及各内置 toml、ApplyToRuntime）移除即可；
 ;    旧 ini 残留键会被忽略，不影响加载
 ; 3. 颜色键直接使用固定的语义主题槽位，不迁移旧版本的颜色设置。
 ; 4. 缺省回退规则（兼容自定义主题与版本升级）：
@@ -21,7 +24,8 @@
 ;    一律使用默认主题（DefaultThemeKey）对应色，禁止用纯黑凑数（纯黑仅作开发兜底）
 ; 5. 自定义主题（AppTheme=Custom）：
 ;    以默认主题为底图，再叠加 ini 中已保存的逐项颜色；新增 Key 自动得默认色
-; 6. 预设增删：只改 Presets；未知 Key 在 LoadFromToml 因 IsPresetKey 失败而回退到默认主题
+; 6. 内置预设增删：改 Themes\builtin\*.toml 与 order.toml；禁止运行时写回 builtin；
+;    未知 Key 在 LoadFromToml 因 IsPresetKey 失败而回退到默认主题
 ; 7. ColorDefs 的 Group/Label 只描述颜色用途，不再作为主题设置页分组标题；
 ;    主题设置页按 ColorDefs 展示语义槽位，修改一个槽位会同步其全部用途键。
 ; 8. 蒙层 / 禁用面等由窗口底或内容面派生，不占独立槽位。
@@ -88,9 +92,493 @@ class AppThemeUtil {
     ; 颜色权威清单：UI 编辑项、ini 读写、完整 Map 均以此为准
     ; 分组顺序即主题选项页展示顺序；「通用窗口」置于菜单轮盘之上
     ; 预设只存固定语义槽位；用途资源由 ColorAliases 映射，避免再出现可配置的旧颜色字段。
-    ; Fluent 2 克制版：窗底 / 内容面分层、边框降饱和、主色点缀；状态色跨主题统一语义。
-    static Presets := [
-        {Key: "Default", Name: "默认",
+    ; 内置主题列表：启动时从 Themes\builtin 装载；缺目录时回退 EmbeddedDefaultPreset。
+    static Presets := []
+    static _presetsLoaded := false
+
+    ; 程序默认主题（缺键 / 废弃预设 / Custom 底图均回退到此）
+    static DefaultThemeKey := "Default"
+
+    ; ---------- 内置主题目录装载 ----------
+
+    static GetBuiltinThemesDir() {
+        global ProjectRootDir, AppRootDir
+        ; 主进程：ProjectRootDir；Worker：启动早期只有 AppRootDir（A_WorkingDir 在 Thread\）。
+        if (IsSet(ProjectRootDir) && ProjectRootDir != "")
+            return ProjectRootDir "\Themes\builtin"
+        if (IsSet(AppRootDir) && AppRootDir != "")
+            return AppRootDir "\Themes\builtin"
+        if (DirExist(A_WorkingDir "\Themes\builtin"))
+            return A_WorkingDir "\Themes\builtin"
+        return ResolvePathNoDotDot(A_WorkingDir "\..\Themes\builtin")
+    }
+
+    ; 用户主题目录：与 builtin 并列的 Themes\user（不打包、更新不覆盖）
+    static GetUserThemesDir() {
+        global ProjectRootDir, AppRootDir
+        if (IsSet(ProjectRootDir) && ProjectRootDir != "")
+            return ProjectRootDir "\Themes\user"
+        if (IsSet(AppRootDir) && AppRootDir != "")
+            return AppRootDir "\Themes\user"
+        if (DirExist(A_WorkingDir "\Themes\user") || DirExist(A_WorkingDir "\Themes\builtin"))
+            return A_WorkingDir "\Themes\user"
+        return ResolvePathNoDotDot(A_WorkingDir "\..\Themes\user")
+    }
+
+    ; 旧路径 Setting\Themes\user → Themes\user（仅迁一次文件）
+    static GetLegacyUserThemesDir() {
+        global ProjectRootDir, AppRootDir
+        if (IsSet(ProjectRootDir) && ProjectRootDir != "")
+            return ProjectRootDir "\Setting\Themes\user"
+        if (IsSet(AppRootDir) && AppRootDir != "")
+            return AppRootDir "\Setting\Themes\user"
+        if (DirExist(A_WorkingDir "\Setting\Themes\user"))
+            return A_WorkingDir "\Setting\Themes\user"
+        return ResolvePathNoDotDot(A_WorkingDir "\..\Setting\Themes\user")
+    }
+
+    static EnsureUserThemesDir() {
+        dir := AppThemeUtil.GetUserThemesDir()
+        try {
+            if (!DirExist(dir))
+                DirCreate(dir)
+            AppThemeUtil.MigrateLegacyUserThemesDir()
+        } catch as e {
+            try RMTLogConfig("Theme", "EnsureUserThemesDir: " e.Message, RMT_LV_WARN)
+        }
+        return dir
+    }
+
+    static MigrateLegacyUserThemesDir() {
+        legacy := AppThemeUtil.GetLegacyUserThemesDir()
+        dest := AppThemeUtil.GetUserThemesDir()
+        if (!DirExist(legacy))
+            return
+        if (!DirExist(dest))
+            DirCreate(dest)
+        loop files legacy "\*.toml" {
+            target := dest "\" A_LoopFileName
+            if (!FileExist(target))
+                try FileCopy(A_LoopFileFullPath, target, 0)
+        }
+    }
+
+    static UserThemes := []
+    static _userThemesLoaded := false
+    static UserThemePrefix := "user:"
+
+    static _fallingBack := false
+
+    ; 主题装载/应用异常时回退内嵌默认主题，避免报错或崩溃
+    static FallBackToDefault(reason := "", persist := true) {
+        if (AppThemeUtil._fallingBack)
+            return
+        AppThemeUtil._fallingBack := true
+        try {
+            msg := reason != "" ? reason : "主题处理失败，已回退到默认主题"
+            try RMTLogConfig("Theme", msg, RMT_LV_WARN)
+            if (!IsObject(AppThemeUtil.Presets) || AppThemeUtil.Presets.Length == 0) {
+                AppThemeUtil.Presets := [AppThemeUtil.EmbeddedDefaultPreset()]
+                AppThemeUtil._presetsLoaded := true
+            }
+            MainSoftData.AppTheme := AppThemeUtil.DefaultThemeKey
+            colors := AppThemeUtil.NewColorMapFromPreset(AppThemeUtil.EmbeddedDefaultPreset())
+            MainSoftData.ThemeColors := colors
+            try AppThemeUtil.ApplyToRuntime(colors)
+            if (persist) {
+                try CfgWrite(AppThemeUtil.DefaultThemeKey, SettingFile, "ThemeColors", "AppTheme")
+                try CfgWrite(AppThemeUtil.DefaultThemeKey, SettingFile, SettingSection, "AppTheme")
+            }
+        } finally AppThemeUtil._fallingBack := false
+    }
+
+    static EnsureThemesLoaded() {
+        try {
+            AppThemeUtil.EnsurePresetsLoaded()
+            if (AppThemeUtil._userThemesLoaded)
+                return
+            try AppThemeUtil.MigrateLegacyUserThemesDir()
+            AppThemeUtil.LoadUserThemes()
+        } catch as e {
+            AppThemeUtil.FallBackToDefault("EnsureThemesLoaded: " e.Message, false)
+            AppThemeUtil._userThemesLoaded := true
+            if (!IsObject(AppThemeUtil.UserThemes))
+                AppThemeUtil.UserThemes := []
+        }
+    }
+
+    static IsUserThemeKey(key) {
+        return InStr(String(key), AppThemeUtil.UserThemePrefix) == 1
+    }
+
+    static UserThemeStem(key) {
+        key := String(key)
+        if (AppThemeUtil.IsUserThemeKey(key))
+            return SubStr(key, StrLen(AppThemeUtil.UserThemePrefix) + 1)
+        return key
+    }
+
+    static SanitizeThemeStem(name) {
+        stem := Trim(String(name))
+        stem := RegExReplace(stem, '[\\/:*?"<>|]', "_")
+        stem := RegExReplace(stem, "\s+", "_")
+        if (stem == "" || stem == "." || stem == "..")
+            stem := "Theme"
+        if (StrLen(stem) > 64)
+            stem := SubStr(stem, 1, 64)
+        return stem
+    }
+
+    static LoadUserThemes() {
+        AppThemeUtil.UserThemes := []
+        try {
+            dir := AppThemeUtil.GetUserThemesDir()
+            if (DirExist(dir)) {
+                loop files dir "\*.toml" {
+                    try {
+                        theme := AppThemeUtil.ReadThemeFile(A_LoopFileFullPath, "user")
+                        if (!IsObject(theme) || !theme.HasProp("Key") || theme.Key == "")
+                            continue
+                        if (!AppThemeUtil.IsUserThemeKey(theme.Key)) {
+                            SplitPath A_LoopFileFullPath, , , , &stem
+                            theme.Key := AppThemeUtil.UserThemePrefix stem
+                        }
+                        theme.Kind := "user"
+                        AppThemeUtil.UserThemes.Push(theme)
+                    } catch as e {
+                        try RMTLogConfig("Theme", Format("跳过损坏的用户主题 {1}: {2}", A_LoopFileName, e.Message), RMT_LV_WARN)
+                    }
+                }
+            }
+        } catch as e {
+            try RMTLogConfig("Theme", "LoadUserThemes: " e.Message, RMT_LV_WARN)
+            AppThemeUtil.UserThemes := []
+        }
+        AppThemeUtil._userThemesLoaded := true
+    }
+
+    static ReloadUserThemes() {
+        AppThemeUtil._userThemesLoaded := false
+        AppThemeUtil.LoadUserThemes()
+    }
+
+    static GetThemeList() {
+        AppThemeUtil.EnsureThemesLoaded()
+        list := []
+        for item in AppThemeUtil.Presets
+            list.Push(item)
+        for item in AppThemeUtil.UserThemes
+            list.Push(item)
+        return list
+    }
+
+    static FindTheme(key) {
+        AppThemeUtil.EnsureThemesLoaded()
+        key := String(key)
+        if (key == "Custom") {
+            for item in AppThemeUtil.UserThemes {
+                if (item.Key == AppThemeUtil.UserThemePrefix "Custom")
+                    return item
+            }
+            return ""
+        }
+        if (AppThemeUtil.IsUserThemeKey(key)) {
+            for item in AppThemeUtil.UserThemes {
+                if (item.Key == key)
+                    return item
+            }
+            return ""
+        }
+        for item in AppThemeUtil.Presets {
+            if (item.Key == key)
+                return item
+        }
+        return ""
+    }
+
+    static IsThemeKey(key) {
+        AppThemeUtil.EnsureThemesLoaded()
+        key := String(key)
+        if (key == "")
+            return false
+        if (key == "Custom")
+            return true
+        return IsObject(AppThemeUtil.FindTheme(key))
+    }
+
+    static IsEditableTheme(key) {
+        key := String(key)
+        return key == "Custom" || AppThemeUtil.IsUserThemeKey(key)
+    }
+
+    static ThemeDisplayName(theme) {
+        if (!IsObject(theme))
+            return ""
+        name := theme.HasProp("Name") ? theme.Name : theme.Key
+        return GetLang(name)
+    }
+
+    static WriteThemeToml(path, key, name, kind, colors, basedOn := "") {
+        colors := AppThemeUtil.BuildCompleteColorMap(colors)
+        lines := []
+        lines.Push("# Theme file")
+        lines.Push("[Theme]")
+        lines.Push("Key = `"" key "`"")
+        lines.Push("Name = `"" name "`"")
+        lines.Push("Kind = `"" kind "`"")
+        if (basedOn != "")
+            lines.Push("BasedOn = `"" basedOn "`"")
+        for def in AppThemeUtil.ColorDefs {
+            val := AppThemeUtil.ResolveColor(colors, def.Key)
+            lines.Push(def.Key " = `"" val "`"")
+        }
+        text := ""
+        for line in lines
+            text .= line "`r`n"
+        SplitPath path, , &dir
+        if (dir != "" && !DirExist(dir))
+            DirCreate(dir)
+        try FileDelete(path)
+        FileAppend(text, path, "UTF-8")
+        try CfgInvalidate(path)
+    }
+
+    static UniqueUserStem(preferred) {
+        AppThemeUtil.EnsureThemesLoaded()
+        base := AppThemeUtil.SanitizeThemeStem(preferred)
+        stem := base
+        n := 1
+        loop {
+            key := AppThemeUtil.UserThemePrefix stem
+            path := AppThemeUtil.EnsureUserThemesDir() "\" stem ".toml"
+            exists := FileExist(path)
+            if (!exists) {
+                for item in AppThemeUtil.UserThemes {
+                    if (item.Key == key) {
+                        exists := true
+                        break
+                    }
+                }
+            }
+            if (!exists)
+                return stem
+            n += 1
+            stem := base "_" n
+        }
+    }
+
+    static CreateUserTheme(name, colors := "", basedOn := "") {
+        try {
+        AppThemeUtil.EnsureThemesLoaded()
+        displayName := Trim(String(name))
+        if (displayName == "")
+            displayName := GetLang("自定义")
+        stem := AppThemeUtil.UniqueUserStem(displayName)
+        key := AppThemeUtil.UserThemePrefix stem
+        if (!IsObject(colors))
+            colors := AppThemeUtil.NewColorMapFromPreset(AppThemeUtil.GetDefaultPreset())
+        else
+            colors := AppThemeUtil.CloneColorMap(colors)
+        path := AppThemeUtil.EnsureUserThemesDir() "\" stem ".toml"
+        AppThemeUtil.WriteThemeToml(path, key, displayName, "user", colors, basedOn)
+        theme := AppThemeUtil.ReadThemeFile(path, "user")
+        if (!IsObject(theme))
+            theme := {Key: key, Name: displayName, Kind: "user", BasedOn: basedOn}
+        for def in AppThemeUtil.ColorDefs {
+            if (!theme.HasProp(def.Key))
+                theme.%def.Key% := AppThemeUtil.ResolveColor(colors, def.Key)
+        }
+        AppThemeUtil.UserThemes.Push(theme)
+        return key
+        } catch as e {
+            try RMTLogConfig("Theme", "CreateUserTheme: " e.Message, RMT_LV_WARN)
+            throw e
+        }
+    }
+
+    static SaveUserThemeColors(key, colors, name := "") {
+        if (!AppThemeUtil.IsUserThemeKey(key))
+            return false
+        try {
+            AppThemeUtil.EnsureThemesLoaded()
+            stem := AppThemeUtil.UserThemeStem(key)
+            path := AppThemeUtil.EnsureUserThemesDir() "\" stem ".toml"
+            displayName := name
+            basedOn := ""
+            existing := AppThemeUtil.FindTheme(key)
+            if (displayName == "" && IsObject(existing) && existing.HasProp("Name"))
+                displayName := existing.Name
+            if (displayName == "")
+                displayName := stem
+            if (IsObject(existing) && existing.HasProp("BasedOn"))
+                basedOn := existing.BasedOn
+            colors := AppThemeUtil.CloneColorMap(colors)
+            AppThemeUtil.WriteThemeToml(path, key, displayName, "user", colors, basedOn)
+            theme := AppThemeUtil.ReadThemeFile(path, "user")
+            if (!IsObject(theme))
+                return true
+            for i, item in AppThemeUtil.UserThemes {
+                if (item.Key == key) {
+                    AppThemeUtil.UserThemes[i] := theme
+                    return true
+                }
+            }
+            AppThemeUtil.UserThemes.Push(theme)
+            return true
+        } catch as e {
+            try RMTLogConfig("Theme", "SaveUserThemeColors: " e.Message, RMT_LV_WARN)
+            return false
+        }
+    }
+
+    static DeleteUserTheme(key) {
+        if (!AppThemeUtil.IsUserThemeKey(key))
+            return false
+        AppThemeUtil.EnsureThemesLoaded()
+        stem := AppThemeUtil.UserThemeStem(key)
+        path := AppThemeUtil.EnsureUserThemesDir() "\" stem ".toml"
+        if (FileExist(path))
+            try FileDelete(path)
+        kept := []
+        for item in AppThemeUtil.UserThemes {
+            if (item.Key != key)
+                kept.Push(item)
+        }
+        AppThemeUtil.UserThemes := kept
+        try CfgInvalidate(path)
+        return true
+    }
+
+    static RenameUserTheme(key, newName) {
+        if (!AppThemeUtil.IsUserThemeKey(key))
+            return false
+        newName := Trim(String(newName))
+        if (newName == "")
+            return false
+        theme := AppThemeUtil.FindTheme(key)
+        if (!IsObject(theme))
+            return false
+        colors := AppThemeUtil.NewColorMapFromPreset(theme)
+        return AppThemeUtil.SaveUserThemeColors(key, colors, newName)
+    }
+
+    static MigrateLegacyCustom(colors) {
+        AppThemeUtil.EnsureThemesLoaded()
+        key := AppThemeUtil.UserThemePrefix "Custom"
+        path := AppThemeUtil.EnsureUserThemesDir() "\Custom.toml"
+        if (!FileExist(path)) {
+            if (!IsObject(colors))
+                colors := AppThemeUtil.NewColorMapFromPreset(AppThemeUtil.GetDefaultPreset())
+            AppThemeUtil.WriteThemeToml(path, key, "自定义", "user", colors, AppThemeUtil.DefaultThemeKey)
+        }
+        AppThemeUtil.ReloadUserThemes()
+        return key
+    }
+
+
+    static EnsurePresetsLoaded() {
+        if (AppThemeUtil._presetsLoaded && IsObject(AppThemeUtil.Presets) && AppThemeUtil.Presets.Length > 0)
+            return
+        try AppThemeUtil.LoadBuiltinPresets()
+        catch as e {
+            try RMTLogConfig("Theme", "EnsurePresetsLoaded: " e.Message, RMT_LV_WARN)
+            AppThemeUtil.Presets := [AppThemeUtil.EmbeddedDefaultPreset()]
+            AppThemeUtil._presetsLoaded := true
+        }
+    }
+
+    static LoadBuiltinPresets() {
+        AppThemeUtil.Presets := []
+        try {
+            dir := AppThemeUtil.GetBuiltinThemesDir()
+            orderKeys := []
+            orderFile := dir "\order.toml"
+            if (FileExist(orderFile)) {
+                try {
+                    raw := CfgRead(orderFile, "Order", "Keys", "")
+                    for part in StrSplit(raw, ",") {
+                        k := Trim(part)
+                        if (k != "")
+                            orderKeys.Push(k)
+                    }
+                } catch as e {
+                    try RMTLogConfig("Theme", "读取 order.toml 失败: " e.Message, RMT_LV_WARN)
+                }
+            }
+            loaded := Map()
+            if (DirExist(dir)) {
+                loop files dir "\*.toml" {
+                    if (StrLower(A_LoopFileName) == "order.toml")
+                        continue
+                    try {
+                        preset := AppThemeUtil.ReadBuiltinThemeFile(A_LoopFileFullPath)
+                        if (IsObject(preset) && preset.HasProp("Key") && preset.Key != "")
+                            loaded[preset.Key] := preset
+                    } catch as e {
+                        try RMTLogConfig("Theme", Format("跳过损坏的内置主题 {1}: {2}", A_LoopFileName, e.Message), RMT_LV_WARN)
+                    }
+                }
+            }
+            for k in orderKeys {
+                if (loaded.Has(k)) {
+                    AppThemeUtil.Presets.Push(loaded[k])
+                    loaded.Delete(k)
+                }
+            }
+            for k, preset in loaded
+                AppThemeUtil.Presets.Push(preset)
+        } catch as e {
+            try RMTLogConfig("Theme", "LoadBuiltinPresets: " e.Message, RMT_LV_WARN)
+            AppThemeUtil.Presets := []
+        }
+        if (AppThemeUtil.Presets.Length == 0)
+            AppThemeUtil.Presets.Push(AppThemeUtil.EmbeddedDefaultPreset())
+        ; 保证 Default 始终可用
+        hasDefault := false
+        for item in AppThemeUtil.Presets {
+            if (item.Key == AppThemeUtil.DefaultThemeKey) {
+                hasDefault := true
+                break
+            }
+        }
+        if (!hasDefault)
+            AppThemeUtil.Presets.InsertAt(1, AppThemeUtil.EmbeddedDefaultPreset())
+        AppThemeUtil._presetsLoaded := true
+    }
+
+    static ReadBuiltinThemeFile(path) {
+        return AppThemeUtil.ReadThemeFile(path, "builtin")
+    }
+
+    static ReadThemeFile(path, kind := "builtin") {
+        try {
+            key := CfgRead(path, "Theme", "Key", "")
+            name := CfgRead(path, "Theme", "Name", "")
+            basedOn := CfgRead(path, "Theme", "BasedOn", "")
+            if (key == "") {
+                SplitPath path, , , , &stem
+                key := stem
+            }
+            if (name == "")
+                name := key
+            preset := {Key: key, Name: name, Kind: kind}
+            if (basedOn != "")
+                preset.BasedOn := basedOn
+            for def in AppThemeUtil.ColorDefs {
+                val := CfgRead(path, "Theme", def.Key, "")
+                if (val != "")
+                    preset.%def.Key% := AppThemeUtil.NormalizeArgb(val)
+            }
+            return preset
+        } catch as e {
+            try RMTLogConfig("Theme", Format("读取主题失败 {1}: {2}", path, e.Message), RMT_LV_WARN)
+            return ""
+        }
+    }
+
+    ; Themes\builtin 缺失时的保底默认主题（与 Default.toml 一致）
+    static EmbeddedDefaultPreset() {
+        return {Key: "Default", Name: "默认", Kind: "builtin",
             Theme_Color01: "#FF0078D4",
             Theme_Color02: "#FF106EBE",
             Theme_Color03: "#FFEFF6FC",
@@ -111,308 +599,35 @@ class AppThemeUtil {
             Theme_Color18: "#FF0066BF",
             Theme_Color19: "#FFFFFFFF",
             Theme_Color20: "#FF107C10",
-            Theme_Color21: "#FFE5E5E5"},
-        {Key: "FrostGray", Name: "霜灰",
-            Theme_Color01: "#FF475569",
-            Theme_Color02: "#FF334155",
-            Theme_Color03: "#FFF1F5F9",
-            Theme_Color04: "#FFF8FAFC",
-            Theme_Color05: "#FF0F172A",
-            Theme_Color06: "#FFE8EEF4",
-            Theme_Color07: "#FFFFFFFF",
-            Theme_Color08: "#FFE2E8F0",
-            Theme_Color09: "#FFCBD5E1",
-            Theme_Color10: "#FF0F172A",
-            Theme_Color11: "#FF0F172A",
-            Theme_Color12: "#FFCBD5E1",
-            Theme_Color13: "#FF64748B",
-            Theme_Color14: "#FFFFFFFF",
-            Theme_Color15: "#FFC19C00",
-            Theme_Color16: "#FFD13438",
-            Theme_Color17: "#FF475569",
-            Theme_Color18: "#FF2563EB",
-            Theme_Color19: "#FFFFFFFF",
-            Theme_Color20: "#FF107C10",
-            Theme_Color21: "#FFDEE5ED"},
-        {Key: "DarkNight", Name: "暗夜",
-            Theme_Color01: "#FF6B7280",
-            Theme_Color02: "#FF9CA3AF",
-            Theme_Color03: "#FF374151",
-            Theme_Color04: "#FF1F1F1F",
-            Theme_Color05: "#FFF3F4F6",
-            Theme_Color06: "#FF141414",
-            Theme_Color07: "#FF2A2A2A",
-            Theme_Color08: "#FF3F3F46",
-            Theme_Color09: "#FF52525B",
-            Theme_Color10: "#FFE5E7EB",
-            Theme_Color11: "#FFF3F4F6",
-            Theme_Color12: "#FF2A2A2A",
-            Theme_Color13: "#FF9CA3AF",
-            Theme_Color14: "#FFFFFFFF",
-            Theme_Color15: "#FFE3B341",
-            Theme_Color16: "#FFFF6B6B",
-            Theme_Color17: "#FF60A5FA",
-            Theme_Color18: "#FF93C5FD",
-            Theme_Color19: "#FF303030",
-            Theme_Color20: "#FF3FB950",
-            Theme_Color21: "#FF1A1A1A"},
-        {Key: "WarmSun", Name: "暖阳",
-            Theme_Color01: "#FFE67E22",
-            Theme_Color02: "#FFD35400",
-            Theme_Color03: "#FFFFF4E5",
-            Theme_Color04: "#FFFFF7ED",
-            Theme_Color05: "#FF7C2D12",
-            Theme_Color06: "#FFFFFBF5",
-            Theme_Color07: "#FFFFFFFF",
-            Theme_Color08: "#FFF0DFC8",
-            Theme_Color09: "#FFE8C9A0",
-            Theme_Color10: "#FF7C2D12",
-            Theme_Color11: "#FF7C2D12",
-            Theme_Color12: "#FFD6C7B0",
-            Theme_Color13: "#FFC2410C",
-            Theme_Color14: "#FFFFFFFF",
-            Theme_Color15: "#FFB45309",
-            Theme_Color16: "#FFB91C1C",
-            Theme_Color17: "#FFC2410C",
-            Theme_Color18: "#FF9A3412",
-            Theme_Color19: "#FFFFFFFF",
-            Theme_Color20: "#FF107C10",
-            Theme_Color21: "#FFFFF5EB"},
-        {Key: "Ocean", Name: "海洋",
-            Theme_Color01: "#FF0284C7",
-            Theme_Color02: "#FF0369A1",
-            Theme_Color03: "#FFF0F9FF",
-            Theme_Color04: "#FFE0F2FE",
-            Theme_Color05: "#FF0C4A6E",
-            Theme_Color06: "#FFF8FBFF",
-            Theme_Color07: "#FFFFFFFF",
-            Theme_Color08: "#FFBAE6FD",
-            Theme_Color09: "#FF7DD3FC",
-            Theme_Color10: "#FF0C4A6E",
-            Theme_Color11: "#FF0C4A6E",
-            Theme_Color12: "#FFBAE6FD",
-            Theme_Color13: "#FF0284C7",
-            Theme_Color14: "#FFFFFFFF",
-            Theme_Color15: "#FFC19C00",
-            Theme_Color16: "#FFD13438",
-            Theme_Color17: "#FF0284C7",
-            Theme_Color18: "#FF0369A1",
-            Theme_Color19: "#FFFFFFFF",
-            Theme_Color20: "#FF107C10",
-            Theme_Color21: "#FFF0F7FC"},
-        {Key: "PinkSakura", Name: "绯樱",
-            Theme_Color01: "#FFDB2777",
-            Theme_Color02: "#FFBE185D",
-            Theme_Color03: "#FFFFF1F5",
-            Theme_Color04: "#FFFFE4EC",
-            Theme_Color05: "#FF9F1239",
-            Theme_Color06: "#FFFFF7FA",
-            Theme_Color07: "#FFFFFFFF",
-            Theme_Color08: "#FFFBCFE8",
-            Theme_Color09: "#FFF9A8D4",
-            Theme_Color10: "#FF9F1239",
-            Theme_Color11: "#FF9F1239",
-            Theme_Color12: "#FFF9A8D4",
-            Theme_Color13: "#FFDB2777",
-            Theme_Color14: "#FFFFFFFF",
-            Theme_Color15: "#FFC19C00",
-            Theme_Color16: "#FFD13438",
-            Theme_Color17: "#FFDB2777",
-            Theme_Color18: "#FFBE185D",
-            Theme_Color19: "#FFFFFFFF",
-            Theme_Color20: "#FF107C10",
-            Theme_Color21: "#FFFFF0F5"},
-        {Key: "Matcha", Name: "抹茶",
-            Theme_Color01: "#FF65A30D",
-            Theme_Color02: "#FF4D7C0F",
-            Theme_Color03: "#FFF7FEE7",
-            Theme_Color04: "#FFECFCCB",
-            Theme_Color05: "#FF365314",
-            Theme_Color06: "#FFFBFDF4",
-            Theme_Color07: "#FFFFFFFF",
-            Theme_Color08: "#FFD9E2C5",
-            Theme_Color09: "#FFBECDA0",
-            Theme_Color10: "#FF365314",
-            Theme_Color11: "#FF365314",
-            Theme_Color12: "#FFBECDA0",
-            Theme_Color13: "#FF4D7C0F",
-            Theme_Color14: "#FFFFFFFF",
-            Theme_Color15: "#FFC19C00",
-            Theme_Color16: "#FFD13438",
-            Theme_Color17: "#FF4D7C0F",
-            Theme_Color18: "#FF3F6212",
-            Theme_Color19: "#FFFFFFFF",
-            Theme_Color20: "#FF4D7C0F",
-            Theme_Color21: "#FFF5F9EC"},
-        {Key: "Celadon", Name: "青瓷",
-            Theme_Color01: "#FF0F766E",
-            Theme_Color02: "#FF0D9488",
-            Theme_Color03: "#FFF0FDFA",
-            Theme_Color04: "#FFCCFBF1",
-            Theme_Color05: "#FF134E4A",
-            Theme_Color06: "#FFF7FFFD",
-            Theme_Color07: "#FFFFFFFF",
-            Theme_Color08: "#FF99F6E4",
-            Theme_Color09: "#FF5EEAD4",
-            Theme_Color10: "#FF134E4A",
-            Theme_Color11: "#FF134E4A",
-            Theme_Color12: "#FF99F6E4",
-            Theme_Color13: "#FF0F766E",
-            Theme_Color14: "#FFFFFFFF",
-            Theme_Color15: "#FFC19C00",
-            Theme_Color16: "#FFD13438",
-            Theme_Color17: "#FF0F766E",
-            Theme_Color18: "#FF0E7490",
-            Theme_Color19: "#FFFFFFFF",
-            Theme_Color20: "#FF107C10",
-            Theme_Color21: "#FFF0FAF8"},
-        {Key: "DuskPurple", Name: "暮紫",
-            Theme_Color01: "#FF7C3AED",
-            Theme_Color02: "#FF6D28D9",
-            Theme_Color03: "#FFFAF5FF",
-            Theme_Color04: "#FFF3E8FF",
-            Theme_Color05: "#FF4C1D95",
-            Theme_Color06: "#FFFCFAFF",
-            Theme_Color07: "#FFFFFFFF",
-            Theme_Color08: "#FFE9D5FF",
-            Theme_Color09: "#FFD8B4FE",
-            Theme_Color10: "#FF4C1D95",
-            Theme_Color11: "#FF4C1D95",
-            Theme_Color12: "#FFD8B4FE",
-            Theme_Color13: "#FF7C3AED",
-            Theme_Color14: "#FFFFFFFF",
-            Theme_Color15: "#FFC19C00",
-            Theme_Color16: "#FFD13438",
-            Theme_Color17: "#FF7C3AED",
-            Theme_Color18: "#FF6D28D9",
-            Theme_Color19: "#FFFFFFFF",
-            Theme_Color20: "#FF107C10",
-            Theme_Color21: "#FFF7F5FC"},
-        ; ---- 彩色主色的暗色主题：背景分层 + 高对比强调色 ----
-        {Key: "NeonBlue", Name: "霓虹蓝",
-            Theme_Color01: "#FF3B9EFF",
-            Theme_Color02: "#FF60B4FF",
-            Theme_Color03: "#FF1E3A5F",
-            Theme_Color04: "#FF1B2330",
-            Theme_Color05: "#FFE8F2FF",
-            Theme_Color06: "#FF11151A",
-            Theme_Color07: "#FF1A222C",
-            Theme_Color08: "#FF334155",
-            Theme_Color09: "#FF475569",
-            Theme_Color10: "#FFE2E8F0",
-            Theme_Color11: "#FFF1F5F9",
-            Theme_Color12: "#FF1E293B",
-            Theme_Color13: "#FF7DD3FC",
-            Theme_Color14: "#FF06121F",
-            Theme_Color15: "#FFE3B341",
-            Theme_Color16: "#FFFF6B6B",
-            Theme_Color17: "#FF38BDF8",
-            Theme_Color18: "#FF7DD3FC",
-            Theme_Color19: "#FF1E2732",
-            Theme_Color20: "#FF3FB950",
-            Theme_Color21: "#FF161B22"},
-        {Key: "NeonGreen", Name: "霓虹绿",
-            Theme_Color01: "#FF34D399",
-            Theme_Color02: "#FF6EE7B7",
-            Theme_Color03: "#FF14532D",
-            Theme_Color04: "#FF1A2420",
-            Theme_Color05: "#FFE4F7EC",
-            Theme_Color06: "#FF101612",
-            Theme_Color07: "#FF18201B",
-            Theme_Color08: "#FF365314",
-            Theme_Color09: "#FF4D7C0F",
-            Theme_Color10: "#FFE2E8E4",
-            Theme_Color11: "#FFF0FDF4",
-            Theme_Color12: "#FF1A2E22",
-            Theme_Color13: "#FF86EFAC",
-            Theme_Color14: "#FF052E16",
-            Theme_Color15: "#FFE3B341",
-            Theme_Color16: "#FFFF6B6B",
-            Theme_Color17: "#FF34D399",
-            Theme_Color18: "#FF6EE7B7",
-            Theme_Color19: "#FF1B241F",
-            Theme_Color20: "#FF3FB950",
-            Theme_Color21: "#FF141A16"},
-        {Key: "AmberDark", Name: "琥珀夜",
-            Theme_Color01: "#FFF59E0B",
-            Theme_Color02: "#FFFBBF24",
-            Theme_Color03: "#FF451A03",
-            Theme_Color04: "#FF241C14",
-            Theme_Color05: "#FFFFF7ED",
-            Theme_Color06: "#FF14100C",
-            Theme_Color07: "#FF1C1610",
-            Theme_Color08: "#FF44403C",
-            Theme_Color09: "#FF78716C",
-            Theme_Color10: "#FFF5E6D3",
-            Theme_Color11: "#FFFFF7ED",
-            Theme_Color12: "#FF292524",
-            Theme_Color13: "#FFFCD34D",
-            Theme_Color14: "#FF1C0A00",
-            Theme_Color15: "#FFFBBF24",
-            Theme_Color16: "#FFFF6B6B",
-            Theme_Color17: "#FF38BDF8",
-            Theme_Color18: "#FFFBBF24",
-            Theme_Color19: "#FF201910",
-            Theme_Color20: "#FF3FB950",
-            Theme_Color21: "#FF18140F"},
-        {Key: "RoseDark", Name: "玫瑰夜",
-            Theme_Color01: "#FFF472B6",
-            Theme_Color02: "#FFF9A8D4",
-            Theme_Color03: "#FF4C0519",
-            Theme_Color04: "#FF24151C",
-            Theme_Color05: "#FFFFF1F5",
-            Theme_Color06: "#FF140E12",
-            Theme_Color07: "#FF1C1418",
-            Theme_Color08: "#FF4C1D3A",
-            Theme_Color09: "#FF9D174D",
-            Theme_Color10: "#FFFCE7F3",
-            Theme_Color11: "#FFFFF1F5",
-            Theme_Color12: "#FF2A1620",
-            Theme_Color13: "#FFF9A8D4",
-            Theme_Color14: "#FF2B0A16",
-            Theme_Color15: "#FFE3B341",
-            Theme_Color16: "#FFFF6B6B",
-            Theme_Color17: "#FF38BDF8",
-            Theme_Color18: "#FFF9A8D4",
-            Theme_Color19: "#FF20171C",
-            Theme_Color20: "#FF3FB950",
-            Theme_Color21: "#FF181215"}
-    ]
-
-    ; 程序默认主题（缺键 / 废弃预设 / Custom 底图均回退到此）
-    static DefaultThemeKey := "Default"
-
-    ; ---------- 预设查找 ----------
+            Theme_Color21: "#FFE5E5E5"}
+    }
 
     static GetDefaultPreset() {
+        AppThemeUtil.EnsurePresetsLoaded()
         for item in AppThemeUtil.Presets {
             if (item.Key == AppThemeUtil.DefaultThemeKey)
                 return item
         }
         ; 开发期保底：Presets 首项应与 DefaultThemeKey 保持一致
-        return AppThemeUtil.Presets[1]
+        if (AppThemeUtil.Presets.Length > 0)
+            return AppThemeUtil.Presets[1]
+        return AppThemeUtil.EmbeddedDefaultPreset()
     }
 
     static IsPresetKey(key) {
-        if (key == "Custom")
-            return true
-        for item in AppThemeUtil.Presets {
-            if (item.Key == key)
-                return true
-        }
-        return false
+        return AppThemeUtil.IsThemeKey(key)
     }
 
     static FindPreset(key) {
-        for item in AppThemeUtil.Presets {
-            if (item.Key == key)
-                return item
-        }
+        theme := AppThemeUtil.FindTheme(key)
+        if (IsObject(theme))
+            return theme
         return AppThemeUtil.GetDefaultPreset()
     }
 
     static FindPresetByName(name) {
-        for item in AppThemeUtil.Presets {
+        AppThemeUtil.EnsureThemesLoaded()
+        for item in AppThemeUtil.GetThemeList() {
             if (item.Name == name || GetLang(item.Name) == name)
                 return item
         }
@@ -666,87 +881,135 @@ class AppThemeUtil {
 
     ; 将 ThemeColors 同步到各运行时字段（缺键走 ResolveColor → 默认主题）
     static ApplyToRuntime(colors) {
-        if (!IsObject(colors))
-            colors := Map()
-        ; BuildComplete 只读取固定主题槽位，并重新生成运行时别名。
-        colors := AppThemeUtil.BuildCompleteColorMap(colors)
+        try {
+            if (!IsObject(colors))
+                colors := Map()
+            ; BuildComplete 只读取固定主题槽位，并重新生成运行时别名。
+            colors := AppThemeUtil.BuildCompleteColorMap(colors)
 
-        MainSoftData.UIPanelTitleBg := AppThemeUtil.ResolveColor(colors, "Panel_TitleBg")
-        MainSoftData.UIPanelTitleText := AppThemeUtil.ResolveColor(colors, "Panel_TitleText")
-        MainSoftData.UIPanelBtnColor := AppThemeUtil.ResolveColor(colors, "Panel_BtnColor")
+            MainSoftData.UIPanelTitleBg := AppThemeUtil.ResolveColor(colors, "Panel_TitleBg")
+            MainSoftData.UIPanelTitleText := AppThemeUtil.ResolveColor(colors, "Panel_TitleText")
+            MainSoftData.UIPanelBtnColor := AppThemeUtil.ResolveColor(colors, "Panel_BtnColor")
 
-        ; 按钮文本由固定的主题槽位提供。
-        MainSoftData.UIPanelBtnText := AppThemeUtil.ResolveColor(colors, "Panel_BtnText")
-        MainSoftData.UIPanelFontColor := MainSoftData.UIPanelBtnText  ; 兼容旧字段名
+            ; 按钮文本由固定的主题槽位提供。
+            MainSoftData.UIPanelBtnText := AppThemeUtil.ResolveColor(colors, "Panel_BtnText")
+            MainSoftData.UIPanelFontColor := MainSoftData.UIPanelBtnText  ; 兼容旧字段名
 
-        MainSoftData.UIPanelBgColor := AppThemeUtil.ResolveColor(colors, "Panel_BgColor")
-        MainSoftData.CMDFontColor := AppThemeUtil.ArgbToRgb6(AppThemeUtil.ResolveColor(colors, "CMD_FontColor"))
-        MainSoftData.CMDBGColor := AppThemeUtil.ArgbToRgb6(AppThemeUtil.ResolveColor(colors, "CMD_BGColor"))
-        MainSoftData.CMDRunBGColor := AppThemeUtil.ArgbToRgb6(AppThemeUtil.ResolveColor(colors, "CMD_RunBGColor"))
+            MainSoftData.UIPanelBgColor := AppThemeUtil.ResolveColor(colors, "Panel_BgColor")
+            MainSoftData.CMDFontColor := AppThemeUtil.ArgbToRgb6(AppThemeUtil.ResolveColor(colors, "CMD_FontColor"))
+            MainSoftData.CMDBGColor := AppThemeUtil.ArgbToRgb6(AppThemeUtil.ResolveColor(colors, "CMD_BGColor"))
+            MainSoftData.CMDRunBGColor := AppThemeUtil.ArgbToRgb6(AppThemeUtil.ResolveColor(colors, "CMD_RunBGColor"))
+        } catch as e {
+            if (AppThemeUtil._fallingBack)
+                return
+            AppThemeUtil.FallBackToDefault("ApplyToRuntime: " e.Message, false)
+        }
     }
 
     static ApplyPreset(key) {
-        preset := AppThemeUtil.FindPreset(key)
-        MainSoftData.AppTheme := preset.Key
-        MainSoftData.ThemeColors := AppThemeUtil.NewColorMapFromPreset(preset)
-        AppThemeUtil.ApplyToRuntime(MainSoftData.ThemeColors)
+        try {
+            preset := AppThemeUtil.FindPreset(key)
+            if (!IsObject(preset))
+                preset := AppThemeUtil.EmbeddedDefaultPreset()
+            MainSoftData.AppTheme := preset.Key
+            MainSoftData.ThemeColors := AppThemeUtil.NewColorMapFromPreset(preset)
+            AppThemeUtil.ApplyToRuntime(MainSoftData.ThemeColors)
+        } catch as e {
+            AppThemeUtil.FallBackToDefault("ApplyPreset(" key "): " e.Message)
+        }
     }
 
     ; ---------- toml 读写 ----------
 
     static LoadFromToml() {
-        static legacyTitleColors := Map(
-            "Default", "#FFEBEBEB", "FrostGray", "#FFE2E8F0", "DarkNight", "#FF111111",
-            "Ocean", "#FFD6EAF8", "PinkSakura", "#FFFFE4EC", "Matcha", "#FFECF4D3",
-            "Celadon", "#FFCCFBF1", "DuskPurple", "#FFF3E8FF")
-        static legacyGraphColors := Map(
-            "Default", "#FFFFFFFF", "FrostGray", "#FFF8FAFC", "WarmSun", "#FFFFF8DC",
-            "Ocean", "#FFF0F8FF", "PinkSakura", "#FFFFF0F5", "Matcha", "#FFF7FBEA",
-            "Celadon", "#FFF0FDFA", "DuskPurple", "#FFFAF5FF")
-        section := "ThemeColors"
-        themeKey := CfgRead(SettingFile, section, "AppTheme", AppThemeUtil.DefaultThemeKey)
-        ; 空值、未知 Key → 默认主题；Custom 是正式的可编辑主题键。
-        if (themeKey == "" || (themeKey != "Custom" && !AppThemeUtil.IsPresetKey(themeKey)))
-            themeKey := AppThemeUtil.DefaultThemeKey
-        MainSoftData.AppTheme := themeKey
+        try {
+            AppThemeUtil.EnsureThemesLoaded()
+            static legacyTitleColors := Map(
+                "Default", "#FFEBEBEB", "FrostGray", "#FFE2E8F0", "DarkNight", "#FF111111",
+                "Ocean", "#FFD6EAF8", "PinkSakura", "#FFFFE4EC", "Matcha", "#FFECF4D3",
+                "Celadon", "#FFCCFBF1", "DuskPurple", "#FFF3E8FF")
+            static legacyGraphColors := Map(
+                "Default", "#FFFFFFFF", "FrostGray", "#FFF8FAFC", "WarmSun", "#FFFFF8DC",
+                "Ocean", "#FFF0F8FF", "PinkSakura", "#FFFFF0F5", "Matcha", "#FFF7FBEA",
+                "Celadon", "#FFF0FDFA", "DuskPurple", "#FFFAF5FF")
+            section := "ThemeColors"
+            themeKey := CfgRead(SettingFile, section, "AppTheme", AppThemeUtil.DefaultThemeKey)
 
-        ; Custom：底图=默认主题；具名预设：底图=该预设（缺属性仍补默认主题）
-        baseKey := (themeKey == "Custom") ? AppThemeUtil.DefaultThemeKey : themeKey
-        colors := AppThemeUtil.NewColorMapFromPreset(AppThemeUtil.FindPreset(baseKey))
+            ; 先收集 MainSettings 中已保存的色值（旧 Custom 迁移与兼容覆盖共用）
+            savedColors := Map()
+            for def in AppThemeUtil.ColorDefs {
+                saved := CfgRead(SettingFile, section, def.Key, "")
+                if (saved != "")
+                    savedColors[def.Key] := AppThemeUtil.NormalizeArgb(saved)
+            }
 
-        ; 逐项覆盖：ini 有值才覆盖；新增 ColorDefs Key 在 ini 中不存在时保留底图色
-        for def in AppThemeUtil.ColorDefs {
-            saved := CfgRead(SettingFile, section, def.Key, "")
-            if (saved == "")
-                continue
-            color := AppThemeUtil.NormalizeArgb(saved)
-            ; 旧预设保存过全部色值，只升级仍等于旧预设的标题色；Custom 与手调颜色保留。
-            if (def.Key == "Theme_Color04" && color == legacyTitleColors.Get(themeKey, ""))
-                continue
-            ; 仅升级浅色预设的旧连线色，自定义主题按已保存值读取。
-            if (def.Key == "Theme_Color13" && color == legacyGraphColors.Get(themeKey, ""))
-                continue
-            colors[def.Key] := color
+            if (themeKey == "Custom") {
+                try themeKey := AppThemeUtil.MigrateLegacyCustom(savedColors)
+                catch as e {
+                    try RMTLogConfig("Theme", "MigrateLegacyCustom: " e.Message, RMT_LV_WARN)
+                    themeKey := AppThemeUtil.DefaultThemeKey
+                }
+            }
+
+            if (themeKey == "" || !AppThemeUtil.IsThemeKey(themeKey))
+                themeKey := AppThemeUtil.DefaultThemeKey
+
+            themeObj := AppThemeUtil.FindTheme(themeKey)
+            if (!IsObject(themeObj)) {
+                try RMTLogConfig("Theme", Format("主题「{1}」不可用，已回退默认", themeKey), RMT_LV_WARN)
+                themeKey := AppThemeUtil.DefaultThemeKey
+                themeObj := AppThemeUtil.GetDefaultPreset()
+                try CfgWrite(themeKey, SettingFile, section, "AppTheme")
+                try CfgWrite(themeKey, SettingFile, SettingSection, "AppTheme")
+            }
+
+            MainSoftData.AppTheme := themeKey
+
+            if (AppThemeUtil.IsUserThemeKey(themeKey)) {
+                ; 用户主题以 user/*.toml 为准
+                colors := AppThemeUtil.NewColorMapFromPreset(themeObj)
+            } else {
+                colors := AppThemeUtil.NewColorMapFromPreset(themeObj)
+                for def in AppThemeUtil.ColorDefs {
+                    if (!savedColors.Has(def.Key))
+                        continue
+                    color := savedColors[def.Key]
+                    if (def.Key == "Theme_Color04" && color == legacyTitleColors.Get(themeKey, ""))
+                        continue
+                    if (def.Key == "Theme_Color13" && color == legacyGraphColors.Get(themeKey, ""))
+                        continue
+                    colors[def.Key] := color
+                }
+            }
+
+            colors := AppThemeUtil.CloneColorMap(colors)
+            MainSoftData.ThemeColors := colors
+            AppThemeUtil.ApplyToRuntime(colors)
+        } catch as e {
+            AppThemeUtil.FallBackToDefault("LoadFromToml: " e.Message)
         }
-
-        colors := AppThemeUtil.CloneColorMap(colors)
-        MainSoftData.ThemeColors := colors
-        AppThemeUtil.ApplyToRuntime(colors)
     }
 
     static SaveToToml() {
-        section := "ThemeColors"
-        ; 保存前补齐，避免漏写新增 Key
-        MainSoftData.ThemeColors := AppThemeUtil.CloneColorMap(MainSoftData.ThemeColors)
-        CfgWrite(MainSoftData.AppTheme, SettingFile, section, "AppTheme")
-        for def in AppThemeUtil.ColorDefs {
-            val := AppThemeUtil.ResolveColor(MainSoftData.ThemeColors, def.Key)
-            CfgWrite(val, SettingFile, section, def.Key)
+        try {
+            section := "ThemeColors"
+            MainSoftData.ThemeColors := AppThemeUtil.CloneColorMap(MainSoftData.ThemeColors)
+            ; 旧 Custom 若仍残留，保存前迁到 user
+            if (MainSoftData.AppTheme == "Custom")
+                MainSoftData.AppTheme := AppThemeUtil.MigrateLegacyCustom(MainSoftData.ThemeColors)
+            CfgWrite(MainSoftData.AppTheme, SettingFile, section, "AppTheme")
+            for def in AppThemeUtil.ColorDefs {
+                val := AppThemeUtil.ResolveColor(MainSoftData.ThemeColors, def.Key)
+                CfgWrite(val, SettingFile, section, def.Key)
+            }
+            if (AppThemeUtil.IsUserThemeKey(MainSoftData.AppTheme))
+                try AppThemeUtil.SaveUserThemeColors(MainSoftData.AppTheme, MainSoftData.ThemeColors)
+            CfgWrite(MainSoftData.AppTheme, SettingFile, SettingSection, "AppTheme")
+            if (MainSoftData.HasProp("UiScale"))
+                CfgWrite(MainSoftData.UiScale, SettingFile, SettingSection, "UiScale")
+        } catch as e {
+            try RMTLogConfig("Theme", "SaveToToml: " e.Message, RMT_LV_WARN)
         }
-        ; 其他界面设置仍写入原有配置段；主题颜色只写入 ColorDefs 中的 Theme_Color 槽位。
-        CfgWrite(MainSoftData.AppTheme, SettingFile, SettingSection, "AppTheme")
-        if (MainSoftData.HasProp("UiScale"))
-            CfgWrite(MainSoftData.UiScale, SettingFile, SettingSection, "UiScale")
     }
 
     ; 轮盘取色：ThemeColors → 默认主题；defaultVal 仅作额外兜底（调用方可省略）
@@ -766,11 +1029,15 @@ class AppThemeUtil {
     static ApplyWinThemeToXaml(ui, colors := "", preserveUIPanelColors := false) {
         if (!IsObject(ui))
             return
+        try {
         if (ui.HasOwnProp("_preserveUIPanelColors") && ui._preserveUIPanelColors)
             preserveUIPanelColors := true
         if (!IsObject(colors))
             colors := IsObject(MainSoftData.ThemeColors) ? MainSoftData.ThemeColors : Map()
-        colors := AppThemeUtil.BuildCompleteColorMap(colors)
+        try colors := AppThemeUtil.BuildCompleteColorMap(colors)
+        catch {
+            colors := AppThemeUtil.BuildCompleteColorMap(AppThemeUtil.NewColorMapFromPreset(AppThemeUtil.EmbeddedDefaultPreset()))
+        }
 
         ; 透明分层窗（AllowsTransparency="True" 且窗口自身底色为透明/Null，如菜单轮盘、Toast）
         ; 绝不能铺窗口底色：这条 Background 更新会在 LoadedHwnd 时才刷进引擎，
@@ -1030,6 +1297,9 @@ class AppThemeUtil {
             try ui.Update("DragArea", "Background", titleBg)
             if (!isLayeredWin)
                 try ui.Update("Window", "Background", windowBg)
+        }
+        } catch as e {
+            try RMTLogConfig("Theme", "ApplyWinThemeToXaml: " e.Message, RMT_LV_WARN)
         }
     }
 

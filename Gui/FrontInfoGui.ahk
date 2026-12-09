@@ -30,20 +30,24 @@ class FrontInfoGui {
         return 24
     }
 
-    ; 方形问号：宽高锁定同一像素，避免默认 Button 内边距 / 字号适配把高度撑高
+    ; 方形问号：仅悬停提示，不可点击（避免点击把 ToolTip 关掉）
     static _AddSquareHelpBtn(parent, name := "BtnHelp", tip := "") {
         box := FrontInfoGui._SnapBox()
-        btn := parent.Add("Button").Name(name).Content("?")
+        bd := parent.Add("Border").Name(name)
             .Width(box).Height(box).MinWidth(box).MinHeight(box).MaxWidth(box).MaxHeight(box)
-            .FontSize(11).Padding("0").Margin("6,0,0,0")
+            .Padding("0").Margin("6,0,0,0")
             .VerticalAlignment("Center").HorizontalAlignment("Center")
-            .Cursor("Hand")
+            .Cursor("Help").Focusable("False")
             .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
-            .Foreground("{DynamicResource TextMain}")
             .SnapsToDevicePixels("True").UseLayoutRounding("False")
+            .SetProp("ToolTipService.InitialShowDelay", "0")
+            .SetProp("ToolTipService.ShowDuration", "600000")
         if (tip != "")
-            btn.ToolTip(tip)
-        return btn
+            bd.ToolTip(tip)
+        bd.Add("TextBlock").Text("?").FontSize(11).FontWeight("Bold")
+            .HorizontalAlignment("Center").VerticalAlignment("Center")
+            .Foreground("{DynamicResource TextSub}").IsHitTestVisible("False")
+        return bd
     }
 
     static _ToolBtnHoverStyle() {

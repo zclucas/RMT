@@ -232,17 +232,12 @@ class ImageProcessGui {
     }
 #Include ImageEditor\WindowLayout.ahk
 
-    OnHelp(*) {
-        if (this.ToolOnly == "multi" || this.AllowMultiPoint) {
-            text := GetLang("选择目标上颜色稳定的特征点，按颜色及相对位置找图；避开动画和变化背景。")
+    _HelpTipText() {
+        if (this.ToolOnly == "multi" || this.AllowMultiPoint)
+            return GetLang("选择目标上颜色稳定的特征点，按颜色及相对位置找图；避开动画和变化背景。")
                 . "`n`n" GetLang("容差控制色差，相似度控制命中点比例；改变图片后需重新选点。")
-            title := GetLang("多点找图")
-        } else {
-            text := GetLang("改名：改完按右侧对勾应用。裁剪：框选保留区域后应用。抠除：画笔涂掉背景、笔擦擦回，再应用生成透明底。")
-                . "`n`n" GetLang("采集 2 张以上同一区域的样本（截屏或导入），自动对齐后提取所有样本共同不变的像素，生成透明底 PNG。")
-            title := GetLang("图片处理说明")
-        }
-        RmtDialog.Info(text, title)
+        return GetLang("改名：改完按右侧对勾应用。裁剪：框选保留区域后应用。抠除：画笔涂掉背景、笔擦擦回，再应用生成透明底。")
+            . "`n`n" GetLang("采集 2 张以上同一区域的样本（截屏或导入），自动对齐后提取所有样本共同不变的像素，生成透明底 PNG。")
     }
 #Include ImageEditor\Canvas.ahk
 #Include ImageEditor\IgnoreMask.ahk

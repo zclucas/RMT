@@ -23,13 +23,18 @@
             .Visibility(this.ToolOnly != "" ? "Collapsed" : "Visible")
         this._AddBtn(bar, "BtnModeMultiPoint", GetLang("多点"), 64)
             .Visibility(this.AllowMultiPoint && this.ToolOnly == "" ? "Visible" : "Collapsed")
-        bar.Add("Button").Name("BtnHelp").Content("?")
+        helpBd := bar.Add("Border").Name("BtnHelp")
             .Width(24).Height(24).MinWidth(24).MinHeight(24).MaxWidth(24).MaxHeight(24)
-            .Padding("0").Margin("10,0,0,0").FontSize("11").Cursor("Hand")
+            .Padding("0").Margin("10,0,0,0").Cursor("Help").Focusable("False")
             .VerticalAlignment("Center").HorizontalAlignment("Center")
-            .ToolTip(GetLang("图片处理说明"))
-            .Foreground("{DynamicResource TextMain}").Background("{DynamicResource ControlBg}")
+            .ToolTip(this._HelpTipText())
+            .Background("{DynamicResource ControlBg}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
+            .SetProp("ToolTipService.InitialShowDelay", "0")
+            .SetProp("ToolTipService.ShowDuration", "600000")
+        helpBd.Add("TextBlock").Name("BtnHelpGlyph").Text("?").FontSize(11).FontWeight("Bold")
+            .HorizontalAlignment("Center").VerticalAlignment("Center")
+            .Foreground("{DynamicResource TextSub}").IsHitTestVisible("False")
 
         ; ---- 三栏骨架：每栏一张圆角卡片，靠左排；原图页收起左栏内容后右侧留白（按草图）----
         ; 小窗口滚动操作区，标题栏不跟着缩。画布仍用局部坐标。
@@ -400,7 +405,7 @@
         this.ui.OnEvent("EraseBrushSlider", "ValueChanged", ObjBindMethod(this, "OnEraseBrushSlider"))
         this.ui.OnEvent("BtnModeOriginal", "Click", ObjBindMethod(this, "OnMatchMode", "original"))
         this.ui.OnEvent("BtnModeMultiPoint", "Click", ObjBindMethod(this, "OnModeMultiClick"))
-        this.ui.OnEvent("BtnHelp", "Click", ObjBindMethod(this, "OnHelp"))
+
         this.ui.OnEvent("BtnMultiSeedTool", "Click", ObjBindMethod(this, "OnPointTool", "seed"))
         this.ui.OnEvent("BtnMultiPointTool", "Click", ObjBindMethod(this, "OnPointTool", "point"))
         this.ui.OnEvent("BtnRename", "Click", ObjBindMethod(this, "OnRename"))

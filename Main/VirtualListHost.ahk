@@ -373,7 +373,7 @@ class VirtualListHost {
                     else
                         OnItemCustomEditTriggerStr(tableItem, idx, event)
                 case "NetHelp":
-                    ; §23 网络宏：触发键左侧「?」按钮 → 网络触发说明弹窗（弹 XAML 窗须离开 VL_CLICK）
+                    ; §23 网络宏：说明弹窗含可复制 URL，保留点击；须离开 VL_CLICK 后再开
                     this._DeferDialog("NetHelp", OnItemNetworkHelp.Bind(tableItem, idx))
                 ; 宏设置 / 编辑都会弹 XAML 窗；须离开 VL_CLICK 后再开，否则宿主会直接退出。
                 case "Setting": this._DeferDialog("Setting", this._OpenItemSetting.Bind(this, tableItem, t, idx))
@@ -390,7 +390,6 @@ class VirtualListHost {
                 case "FoldBtn": OnFoldBtnClick(tableItem, idx, event)
                 ; 触发编辑器要弹窗，同上必须离开 VL_CLICK
                 case "FoldFrontBtn": this._DeferDialog("FoldFrontBtn", OnFoldFrontInfoEdit.Bind(tableItem, idx))
-                case "FoldFrontHelp": this._DeferDialog("FoldFrontHelp", OnFoldFrontHelp.Bind(tableItem, idx))
                 case "FoldTriggerEdit": this._DeferDialog("FoldTriggerEdit", OnFoldTriggerEdit.Bind(tableItem, idx))
                 case "FoldTKEdit": this._DeferDialog("FoldTKEdit", OnFlodTKEditClick.Bind(tableItem, idx))
                 case "FoldGestureMouse": OnFoldEditGesture(tableItem, idx, "Mouse")

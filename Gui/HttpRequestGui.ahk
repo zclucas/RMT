@@ -109,8 +109,15 @@ class HttpRequestGui {
         request := body.Add("Grid").Cols("*", 16, "*")
         method := this._Row(request, "请求操作").Add("Grid").Grid_Column(1).Cols("*", "Auto")
         this._Choice(method, "Method", HttpRequestGui.Methods)
-        method.Add("Button").Grid_Column(1).Name("BtnMethodHelp").Content("?").ToolTip(GetLang("请求类型说明"))
-            .Width(28).Height(28).MinHeight(28).Margin("6,0,0,0").Padding("0").Cursor("Hand")
+        methodHelp := method.Add("Border").Grid_Column(1).Name("BtnMethodHelp")
+            .Width(28).Height(28).MinHeight(28).Margin("6,0,0,0").Padding("0").Cursor("Help").Focusable("False")
+            .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
+            .ToolTip(HttpRequestGui.MethodHelpTip())
+            .SetProp("ToolTipService.InitialShowDelay", "0")
+            .SetProp("ToolTipService.ShowDuration", "600000")
+        methodHelp.Add("TextBlock").Text("?").FontSize(11).FontWeight("Bold")
+            .HorizontalAlignment("Center").VerticalAlignment("Center")
+            .Foreground("{DynamicResource TextSub}").IsHitTestVisible("False")
         remark := this._Row(request, "备注").Grid_Column(2)
         this._TextBox(remark, "Remark").Grid_Column(1)
         this._Field(body, "URL", "Url", false)
@@ -139,7 +146,6 @@ class HttpRequestGui {
         this.ui.OnEvent("Window", "LoadedHwnd", XamlWin.BindCurrent(this, "OnWindowLoad"))
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCancelClick"))
         this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "OnClickSureBtn"))
-        this.ui.OnEvent("BtnMethodHelp", "Click", (*) => SetTimer(ObjBindMethod(this, "_ShowMethodHelp", this.ui), -1))
         for name in ["Headers", "Body"]
             this.ui.OnEvent("BtnEdit" name, "Click", ObjBindMethod(this, "_QueueTextEditor", name))
         BindCmdEditorChrome(this.ui, "#指令手册/网络请求")
@@ -187,15 +193,12 @@ class HttpRequestGui {
         field.Add("ComboBox").Name(name).Height(28).MinHeight(28).IsEditable("True").Padding("5,0,21,0").Grid_Column(1)
     }
 
-    _ShowMethodHelp(ui) {
-        if (this.ui != ui)
-            return
-        info := GetLang("GET 获取数据，POST 提交数据")
+    static MethodHelpTip() {
+        return GetLang("GET 获取数据，POST 提交数据")
             . "`n" GetLang("PUT 更新资源，DELETE 删除资源")
             . "`n`n" GetLang("Header 每行 名称: 值；")
             . "`n" Format(GetLang("表单每行 名称{1}值（自动编码）。"), "=")
             . "`n" GetLang("网络失败状态码为 0；")
-        RmtDialog.Info(info, GetLang("请求类型说明"), "Owner" this.Hwnd())
     }
 
     _QueueTextEditor(name, *) {

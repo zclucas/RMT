@@ -409,12 +409,16 @@ OnItemMoveDown(tableItem, index, *) {
     HotReloadPublish(tableItem.Index, 0)
 }
 
-OnFoldFrontHelp(tableItem, foldIndex, *) {
+FoldFrontHelpTip() {
     str1 := GetLang("目标窗口用于指定本模块操作的窗口。")
     str2 := GetLang("选择「所有窗口」时不限制窗口；选择「句柄」或「窗口信息」时，模块触发键只在匹配窗口处于前台时生效。")
     str3 := GetLang("勾选「设置 - 仅前台运行宏」后，前台窗口不匹配则终止正在运行的宏。")
     str4 := GetLang("界面宏的面板会附着到匹配的窗口。宏设置和宏指令可以引用父级目标窗口，修改父级后自动跟随。")
-    RmtDialog.Info(Format("{}`n{}`n{}`n{}", str1, str2, str3, str4), GetLang("目标窗口说明"))
+    return Format("{}`n{}`n{}`n{}", str1, str2, str3, str4)
+}
+
+OnFoldFrontHelp(tableItem, foldIndex, *) {
+    ; 兼容旧调用：现已改为悬停提示
 }
 
 OnFoldFrontInfoEdit(tableItem, foldIndex, *) {

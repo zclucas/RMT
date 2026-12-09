@@ -292,17 +292,16 @@
         dot(tip, title := "", fixedName := "") {
             if (tip == "")
                 return ""
-            ; 问号只做悬停提示，点击不弹窗。文本优先用 helpFnByLabel 的多段说明（已改成返回字符串）；
-            ; 没有对应函数时用行内 tip。提示用可换行卡片，长说明不会撑成一条。
+            ; 问号只做悬停提示，不可点击（用 Border 而非 Button，避免点击把提示关掉）。
+            ; 文本优先用 helpFnByLabel 的多段说明；没有对应函数时用行内 tip。
             text := helpFnByLabel.Has(title) ? helpFnByLabel[title].Call() : tip
             if (text == "")
                 text := tip
             this._setHelpSeq += 1
             name := fixedName != "" ? fixedName : "BtnSetHelp_" this._setHelpSeq
             tipXaml := this._HelpTipXaml(title != "" ? title : GetLang("说明"), text)
-            ; 移入立即显示、停留时间长：InitialShowDelay / ShowDuration 是 ToolTipService 的
-            ; 附加属性，必须挂在被提示的控件（Button）上，写在 ToolTip 元素里不生效。
-            return '<Button Grid.Column="3" Name="' name '" Content="?" Width="24" MinHeight="24" Margin="4,0,0,0" Padding="4,2" FontSize="11" FontWeight="Bold" HorizontalAlignment="Left" VerticalAlignment="Center" Cursor="Help" ToolTipService.InitialShowDelay="0" ToolTipService.ShowDuration="600000"><Button.ToolTip>' tipXaml '</Button.ToolTip></Button>'
+            ; InitialShowDelay / ShowDuration 须挂在承载 ToolTip 的元素上才生效。
+            return '<Border Grid.Column="3" Name="' name '" Width="24" MinHeight="24" Margin="4,0,0,0" Padding="4,2" HorizontalAlignment="Left" VerticalAlignment="Center" Background="Transparent" Cursor="Help" Focusable="False" ToolTipService.InitialShowDelay="0" ToolTipService.ShowDuration="600000"><Border.ToolTip>' tipXaml '</Border.ToolTip><TextBlock Text="?" FontSize="11" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TextSub}"/></Border>'
         }
 
         restartBadge(name) {
@@ -375,8 +374,10 @@
                     official := OfficialLanguages()
                     itemsXaml .= LanguageOptionXaml(it, it, official.Has(it) ? official[it].flag : "")
                 } else if (name == "ThemePresetCon") {
-                    custom := k > AppThemeUtil.Presets.Length
-                    colors := custom ? MainSoftData.ThemeColors : AppThemeUtil.NewColorMapFromPreset(AppThemeUtil.Presets[k])
+                    themeList := AppThemeUtil.GetThemeList()
+                    themeObj := (k >= 1 && k <= themeList.Length) ? themeList[k] : ""
+                    custom := IsObject(themeObj) && AppThemeUtil.IsUserThemeKey(themeObj.Key)
+                    colors := IsObject(themeObj) ? AppThemeUtil.NewColorMapFromPreset(themeObj) : MainSoftData.ThemeColors
                     itemsXaml .= this._ThemeOptionXaml(it, colors, custom)
                 } else
                     itemsXaml .= '<ComboBoxItem Content="' this._XmlEsc(it) '"' descAttr '/>'
@@ -745,16 +746,13 @@
 
         ; ---------- 页：主题 ----------
         tcMap := (MainSoftData.HasProp("ThemeColors") && IsObject(MainSoftData.ThemeColors)) ? MainSoftData.ThemeColors : AppThemeUtil.NewColorMapFromPreset(AppThemeUtil.GetDefaultPreset())
+        themeList := AppThemeUtil.GetThemeList()
         themeNames := []
-        for tp in AppThemeUtil.Presets
-            themeNames.Push(GetLang(tp.Name))
-        themeNames.Push(GetLang("自定义"))
-        themeIdx := AppThemeUtil.Presets.Length
-        for ti, tp in AppThemeUtil.Presets {
-            if (tp.Key == MainSoftData.AppTheme) {
+        themeIdx := 0
+        for ti, tp in themeList {
+            themeNames.Push(AppThemeUtil.ThemeDisplayName(tp))
+            if (tp.Key == MainSoftData.AppTheme)
                 themeIdx := ti - 1
-                break
-            }
         }
         ; 主题颜色格子：按用途分组显示（背景 / 文字 / 控件 / 状态），
         ; 每组前一行小标题，组内用 UniformGrid 等分格子。
@@ -800,11 +798,17 @@
             paletteBody .= '</UniformGrid>'
         }
         paletteBody .= '</StackPanel>'
+        themeUser := AppThemeUtil.IsUserThemeKey(MainSoftData.AppTheme)
+        themeUserAttr := themeUser ? "True" : "False"
+        ; 新建=从默认主题复制；重命名/删除仅用户主题（图标按钮，避免文字挤出可视区）
+        themeManageBtns := '<Button Name="BtnSettingThemeNew" Content="&#xE710;" FontFamily="' iconFont '" FontSize="14" Width="32" Height="32" MinWidth="32" MinHeight="32" Margin="4,0,0,0" Padding="0" Cursor="Hand" ToolTip="' this._XmlEsc(GetLang("新建主题")) '" AutomationProperties.Name="' this._XmlEsc(GetLang("新建主题")) '" Background="{DynamicResource ControlBg}" Foreground="{DynamicResource TextMain}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1"/>'
+            . '<Button Name="BtnSettingThemeRename" Content="&#xE8AC;" FontFamily="' iconFont '" FontSize="14" Width="32" Height="32" MinWidth="32" MinHeight="32" Margin="4,0,0,0" Padding="0" Cursor="Hand" ToolTip="' this._XmlEsc(GetLang("重命名")) '" AutomationProperties.Name="' this._XmlEsc(GetLang("重命名")) '" IsEnabled="' themeUserAttr '" Background="{DynamicResource ControlBg}" Foreground="{DynamicResource TextMain}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1"/>'
+            . '<Button Name="BtnSettingThemeDelete" Content="&#xE74D;" FontFamily="' iconFont '" FontSize="14" Width="32" Height="32" MinWidth="32" MinHeight="32" Margin="4,0,0,0" Padding="0" Cursor="Hand" ToolTip="' this._XmlEsc(GetLang("删除")) '" AutomationProperties.Name="' this._XmlEsc(GetLang("删除")) '" IsEnabled="' themeUserAttr '" Background="{DynamicResource ControlBg}" Foreground="{DynamicResource TextMain}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1"/>'
         this._setSearchPage := "appearance"
         themePage := page("appearance"
             , twoCol(
                 card(GetLang("主题方案"), "&#xE790;", cmb(GetLang("选择主题"), "ThemePresetCon", themeNames, themeIdx, true
-                    , GetLang("选「自定义」后色块可点击取色；主题颜色修改后立即生效并保存。")), "0", "", "theme")
+                    , GetLang("点 + 从默认新建用户主题；用户主题可重命名或删除。"), , , , themeManageBtns), "0", "", "theme")
                 , card(GetLang("字体"), "&#xE8D2;", appearanceBody, "0", "", "font")
             )
             . card(GetLang("主题颜色"), "&#xE790;", paletteBody, "0,10,0,0", "", "palette")
@@ -1048,9 +1052,13 @@
 
         ; ---- 设置中心：主题（预设 + 颜色 1~14）----
         this._Bind("ThemePresetCon", "SelectionChanged", ObjBindMethod(this, "OnSettingThemeChanged"))
+        this._Bind("BtnSettingThemeNew", "Click", ObjBindMethod(this, "OnSettingThemeNew"))
+        this._Bind("BtnSettingThemeRename", "Click", ObjBindMethod(this, "OnSettingThemeRename"))
+        this._Bind("BtnSettingThemeDelete", "Click", ObjBindMethod(this, "OnSettingThemeDelete"))
         loop AppThemeUtil.ColorDefs.Length
             this._Bind("PalettePreview_" A_Index, "MouseLeftButtonDown", ObjBindMethod(this, "OnSettingPickColor", A_Index))
         this._RenderSettingPalette()
+        this._UpdateSettingThemeManageButtons()
 
         this._InitSettingModuleSpecs()
         this._BindSettingModuleResets()

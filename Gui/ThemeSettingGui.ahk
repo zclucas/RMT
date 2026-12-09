@@ -127,10 +127,13 @@ class ThemeSettingGui {
             .VerticalContentAlignment("Center").FontSize(this._colorUi.labelFs)
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
-        ; 每个主题选项带主色块，选中后仍通过 SelectedIndex 识别，避免视觉内容影响取值。
-        for item in AppThemeUtil.Presets
-            this._AddThemeOption(themeCombo, item.Name, item.Theme_Color01)
-        this._AddThemeOption(themeCombo, "自定义", "{DynamicResource ActionBg}")
+        ; 内置 + 用户主题；选中仍靠 SelectedIndex。
+        this._themeList := AppThemeUtil.GetThemeList()
+        this._comboCount := this._themeList.Length
+        for item in this._themeList {
+            swatch := item.HasProp("Theme_Color01") ? item.Theme_Color01 : "{DynamicResource ActionBg}"
+            this._AddThemeOption(themeCombo, item.Name, swatch)
+        }
 
         colorGroup := panel.Add("Border").Margin("0,10,0,0")
             .BorderBrush("{DynamicResource OutlineStroke}").BorderThickness("1.5")
@@ -152,6 +155,13 @@ class ThemeSettingGui {
         }
         PrimaryBtnStyle := '<Style TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource ActionHoverBg}"/><Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource ActionHoverStroke}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
         btnRow := panel.Add("StackPanel").Orientation("Horizontal").HorizontalAlignment("Center").Margin("0,18,0,10")
+        iconFont := "Segoe Fluent Icons, Segoe MDL2 Assets"
+        newBtn := btnRow.Add("Button").Name("BtnThemeNew").Content(Chr(0xE710)).FontFamily(iconFont).FontSize(14).Background("{DynamicResource ControlBg}").Foreground("{DynamicResource TextMain}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").Cursor("Hand").Width(32).Height(32).MinWidth(32).Padding("0").Margin("0,0,8,0").ToolTip(GetLang("新建主题"))
+        newBtn.InjectResources(PrimaryBtnStyle)
+        renameBtn := btnRow.Add("Button").Name("BtnThemeRename").Content(Chr(0xE8AC)).FontFamily(iconFont).FontSize(14).Background("{DynamicResource ControlBg}").Foreground("{DynamicResource TextMain}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").Cursor("Hand").Width(32).Height(32).MinWidth(32).Padding("0").Margin("0,0,8,0").ToolTip(GetLang("重命名"))
+        renameBtn.InjectResources(PrimaryBtnStyle)
+        deleteBtn := btnRow.Add("Button").Name("BtnThemeDelete").Content(Chr(0xE74D)).FontFamily(iconFont).FontSize(14).Background("{DynamicResource ControlBg}").Foreground("{DynamicResource TextMain}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").Cursor("Hand").Width(32).Height(32).MinWidth(32).Padding("0").Margin("0,0,8,0").ToolTip(GetLang("删除"))
+        deleteBtn.InjectResources(PrimaryBtnStyle)
         okBtn := btnRow.Add("Button").Name("BtnConfirm").Content(GetLang("确定")).Background("{DynamicResource ActionBg}").Foreground("{DynamicResource ActionText}").FontWeight("Bold").BorderBrush("{DynamicResource ActionStroke}").BorderThickness("1").FontSize(XAMLHost.FontSize()).Cursor("Hand").Width(80).Height(32).Padding("10,4")
         okBtn.InjectResources(PrimaryBtnStyle)
 
@@ -173,6 +183,9 @@ class ThemeSettingGui {
         for percent in RMT_UiScalePresets
             this.ui.OnEvent("UiScaleCon_" percent, "Click", ObjBindMethod(this, "OnUiScaleChanged", percent))
         this.ui.OnEvent("ThemeCombo", "SelectionChanged", ObjBindMethod(this, "OnThemeSelectionChanged"))
+        this.ui.OnEvent("BtnThemeNew", "Click", ObjBindMethod(this, "OnNewClick"))
+        this.ui.OnEvent("BtnThemeRename", "Click", ObjBindMethod(this, "OnRenameClick"))
+        this.ui.OnEvent("BtnThemeDelete", "Click", ObjBindMethod(this, "OnDeleteClick"))
         this.ui.OnEvent("BtnConfirm", "Click", ObjBindMethod(this, "OnConfirmClick"))
 
         loop AppThemeUtil.ColorDefs.Length
@@ -220,11 +233,11 @@ class ThemeSettingGui {
         row.Add("TextBlock").Text(GetLang(name)).VerticalAlignment("Center")
     }
     LoadInitValues() {
+        AppThemeUtil.EnsureThemesLoaded()
+        this._themeList := AppThemeUtil.GetThemeList()
         this._themeKey := MainSoftData.HasProp("AppTheme") ? MainSoftData.AppTheme : AppThemeUtil.DefaultThemeKey
-        ; 自定义主题也作为正式主题键保存，重新打开后继续允许编辑色块。
-        if (this._themeKey == "" || (this._themeKey != "Custom" && !AppThemeUtil.IsPresetKey(this._themeKey)))
+        if (this._themeKey == "" || !AppThemeUtil.IsThemeKey(this._themeKey))
             this._themeKey := AppThemeUtil.DefaultThemeKey
-        ; CloneColorMap 会以默认主题补齐缺失 Key，兼容版本升级后的自定义主题
         if (IsObject(MainSoftData.ThemeColors))
             this._colors := AppThemeUtil.CloneColorMap(MainSoftData.ThemeColors)
         else
@@ -233,18 +246,53 @@ class ThemeSettingGui {
         this._originalColors := AppThemeUtil.CloneColorMap(this._colors)
     }
 
+    _ThemeListIndex(key) {
+        list := IsObject(this._themeList) ? this._themeList : AppThemeUtil.GetThemeList()
+        for i, item in list {
+            if (item.Key == key)
+                return i - 1
+        }
+        return 0
+    }
+
+    _ThemeOptionXaml(name, color) {
+        label := this._XmlEsc(GetLang(name))
+        swatch := this._XmlEsc(color)
+        return '<ComboBoxItem xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">'
+            . '<StackPanel Orientation="Horizontal">'
+            . '<Border Width="14" Height="14" CornerRadius="2" Margin="0,0,6,0" Background="' swatch '" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1" VerticalAlignment="Center"/>'
+            . '<TextBlock Text="' label '" VerticalAlignment="Center"/>'
+            . '</StackPanel></ComboBoxItem>'
+    }
+
+    _XmlEsc(s) => EscapeXamlXml(s)
+
+    _RefreshThemeComboSelection() {
+        this._themeList := AppThemeUtil.GetThemeList()
+        this._comboCount := this._themeList.Length
+        idx := this._ThemeListIndex(this._themeKey)
+        updates := [{ControlName: "ThemeCombo", PropertyName: "ClearItems", Value: ""}]
+        for item in this._themeList {
+            swatch := item.HasProp("Theme_Color01") ? item.Theme_Color01 : "{DynamicResource ActionBg}"
+            updates.Push({ControlName: "ThemeCombo", PropertyName: "AddXamlItem", Value: this._ThemeOptionXaml(item.Name, swatch)})
+        }
+        updates.Push({ControlName: "ThemeCombo", PropertyName: "SelectedIndex", Value: String(idx)})
+        this._applyingTheme := true
+        try {
+            if (this.ui.HasMethod("BatchUpdate"))
+                this.ui.BatchUpdate(updates)
+            else {
+                for update in updates
+                    this.ui.Update(update.ControlName, update.PropertyName, update.Value)
+            }
+        } finally this._applyingTheme := false
+    }
+
     ApplyValuesToUI() {
         wasApplying := this._applyingTheme
         this._applyingTheme := true
         try {
-            themeIdx := AppThemeUtil.Presets.Length  ; 自定义
-            for i, item in AppThemeUtil.Presets {
-                if (item.Key == this._themeKey) {
-                    themeIdx := i - 1
-                    break
-                }
-            }
-            this.ui.Update("ThemeCombo", "SelectedIndex", String(themeIdx))
+            this.ui.Update("ThemeCombo", "SelectedIndex", String(this._ThemeListIndex(this._themeKey)))
             this.RebuildPalette()
             this._previewUiScale := MainSoftData.UiScale
             SyncUiScaleSelector(this.ui, "UiScaleCon", this._previewUiScale)
@@ -259,7 +307,6 @@ class ThemeSettingGui {
             }
             this.ui.Update("FontFamilyCon", "SelectedIndex", String(fIdx))
         } finally {
-            ; 开窗入队期间保持抑制：SelectionChanged/ValueChanged 是异步的，立刻清会在揭盖后再刷一遍主题
             if (!wasApplying)
                 this._applyingTheme := false
         }
@@ -268,6 +315,8 @@ class ThemeSettingGui {
     RebuildPalette() {
         this._palette := AppThemeUtil.BuildPalette(this._colors)
         updates := []
+        editable := AppThemeUtil.IsEditableTheme(this._themeKey)
+        isUser := AppThemeUtil.IsUserThemeKey(this._themeKey)
         loop AppThemeUtil.ColorDefs.Length {
             slot := A_Index
             visible := slot <= this._palette.Length
@@ -279,12 +328,13 @@ class ThemeSettingGui {
             updates.Push({ControlName: "PaletteText_" slot, PropertyName: "Text", Value: entry.Color})
             updates.Push({ControlName: "PalettePreview_" slot, PropertyName: "Background", Value: entry.Color})
             updates.Push({ControlName: "PalettePreview_" slot, PropertyName: "BorderBrush", Value: AppThemeUtil.PaletteSwatchStroke(this._colors, entry.Color)})
-            editable := this._themeKey == "Custom"
             updates.Push({ControlName: "PalettePreview_" slot, PropertyName: "Cursor", Value: editable ? "Hand" : "Arrow"})
             updates.Push({ControlName: "PalettePreview_" slot, PropertyName: "IsHitTestVisible", Value: editable ? "True" : "False"})
         }
         loop Ceil(AppThemeUtil.ColorDefs.Length / 2)
             updates.Push({ControlName: "PaletteRow_" A_Index, PropertyName: "Visibility", Value: (A_Index * 2 - 1 <= this._palette.Length) ? "Visible" : "Collapsed"})
+        updates.Push({ControlName: "BtnThemeRename", PropertyName: "IsEnabled", Value: isUser ? "True" : "False"})
+        updates.Push({ControlName: "BtnThemeDelete", PropertyName: "IsEnabled", Value: isUser ? "True" : "False"})
         if (this.ui.HasMethod("BatchUpdate"))
             this.ui.BatchUpdate(updates)
         else {
@@ -300,12 +350,10 @@ class ThemeSettingGui {
         if (!IsNumber(idx))
             return
         idx := Integer(idx)
-        if (idx < 0 || idx >= AppThemeUtil.Presets.Length) {
-            this._themeKey := "Custom"
-            this.RebuildPalette()
+        list := IsObject(this._themeList) ? this._themeList : AppThemeUtil.GetThemeList()
+        if (idx < 0 || idx >= list.Length)
             return
-        }
-        preset := AppThemeUtil.Presets[idx + 1]
+        preset := list[idx + 1]
         this._themeKey := preset.Key
         this._colors := AppThemeUtil.NewColorMapFromPreset(preset)
         this.RebuildPalette()
@@ -337,8 +385,72 @@ class ThemeSettingGui {
         this.ui.Update("Window", "ApplyUiScale", String(this._previewUiScale / 100))
     }
 
+    _PromptThemeName(titleKey, defaultName := "") {
+        if (defaultName == "")
+            defaultName := GetLang("自定义")
+        result := RmtDialog.Input(GetLang("请输入主题名称"), GetLang(titleKey), defaultName)
+        if (result.Result = "Cancel" || Trim(result.Value) = "")
+            return ""
+        return Trim(result.Value)
+    }
+
+    _EnsureEditableUserTheme() {
+        if (AppThemeUtil.IsEditableTheme(this._themeKey))
+            return true
+        name := this._PromptThemeName("新建主题")
+        if (name == "")
+            return false
+        key := AppThemeUtil.CreateUserTheme(name, this._colors, this._themeKey)
+        this._themeKey := key
+        this._colors := AppThemeUtil.CloneColorMap(this._colors)
+        this._RefreshThemeComboSelection()
+        this.RebuildPalette()
+        return true
+    }
+
+    OnNewClick(state, ctrl, event) {
+        name := this._PromptThemeName("新建主题")
+        if (name == "")
+            return
+        colors := AppThemeUtil.NewColorMapFromPreset(AppThemeUtil.GetDefaultPreset())
+        key := AppThemeUtil.CreateUserTheme(name, colors, AppThemeUtil.DefaultThemeKey)
+        this._themeKey := key
+        this._colors := colors
+        this._RefreshThemeComboSelection()
+        this.RebuildPalette()
+        AppThemeUtil.ApplyWinThemeToXaml(this.ui, this._colors)
+    }
+
+    OnRenameClick(state, ctrl, event) {
+        if (!AppThemeUtil.IsUserThemeKey(this._themeKey))
+            return
+        theme := AppThemeUtil.FindTheme(this._themeKey)
+        curName := IsObject(theme) && theme.HasProp("Name") ? theme.Name : AppThemeUtil.UserThemeStem(this._themeKey)
+        name := this._PromptThemeName("重命名", curName)
+        if (name == "")
+            return
+        AppThemeUtil.RenameUserTheme(this._themeKey, name)
+        this._RefreshThemeComboSelection()
+        this.RebuildPalette()
+    }
+
+    OnDeleteClick(state, ctrl, event) {
+        if (!AppThemeUtil.IsUserThemeKey(this._themeKey))
+            return
+        theme := AppThemeUtil.FindTheme(this._themeKey)
+        name := IsObject(theme) ? AppThemeUtil.ThemeDisplayName(theme) : AppThemeUtil.UserThemeStem(this._themeKey)
+        if (!RmtDialog.Confirm(Format(GetLang("确定删除主题「{}」吗？"), name), GetLang("删除确认"), this.ui.wpfHwnd))
+            return
+        AppThemeUtil.DeleteUserTheme(this._themeKey)
+        this._themeKey := AppThemeUtil.DefaultThemeKey
+        this._colors := AppThemeUtil.NewColorMapFromPreset(AppThemeUtil.GetDefaultPreset())
+        this._RefreshThemeComboSelection()
+        this.RebuildPalette()
+        AppThemeUtil.ApplyWinThemeToXaml(this.ui, this._colors)
+    }
+
     OnPickColor(slot, state, ctrl, event) {
-        if (this._themeKey != "Custom")
+        if (!this._EnsureEditableUserTheme())
             return
         if (!IsObject(this._palette) || slot < 1 || slot > this._palette.Length)
             return
@@ -353,13 +465,11 @@ class ThemeSettingGui {
         if (result.Status != "OK")
             return
         AppThemeUtil.SetPaletteColor(this._colors, entry, result.Color)
-        this._themeKey := "Custom"
         this.RebuildPalette()
         AppThemeUtil.ApplyWinThemeToXaml(this.ui, this._colors)
-        this._applyingTheme := true
-        try this.ui.Update("ThemeCombo", "SelectedIndex", String(AppThemeUtil.Presets.Length))
-        finally this._applyingTheme := false
+        this._RefreshThemeComboSelection()
     }
+
     OnConfirmClick(state, ctrl, event) {
         this.SaveData()
         this.ui.Update("Window", "Close", "")
@@ -376,7 +486,7 @@ class ThemeSettingGui {
     }
 
     SaveData() {
-        if (this._themeKey == "" || (this._themeKey != "Custom" && !AppThemeUtil.IsPresetKey(this._themeKey)))
+        if (this._themeKey == "" || !AppThemeUtil.IsThemeKey(this._themeKey))
             this._themeKey := AppThemeUtil.DefaultThemeKey
         MainSoftData.AppTheme := this._themeKey
         ; 补齐缺失项后再落盘，保证后续新增 ColorDefs 写入默认主题色

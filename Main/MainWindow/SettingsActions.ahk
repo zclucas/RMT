@@ -812,48 +812,162 @@
 
     ; ============ 设置中心：主题（预设 + 颜色 1~14）============
 
-    ; 预设下拉：末位为「自定义」（只切换 key，保留当前颜色）
+    ; 主题下拉：内置 + 用户主题
     OnSettingThemeChanged(state, ctrl, event) {
-        idx := this.ui.Query("ThemePresetCon>SelectedIndex")
-        if (!IsNumber(idx))
+        if (this.HasOwnProp("_themeComboUpdating") && this._themeComboUpdating)
             return
-        idx := Integer(idx)
-        if (idx < 0 || idx >= AppThemeUtil.Presets.Length) {
-            MainSoftData.AppTheme := "Custom"
-        } else {
-            preset := AppThemeUtil.Presets[idx + 1]
+        try {
+            idx := this.ui.Query("ThemePresetCon>SelectedIndex")
+            if (!IsNumber(idx))
+                return
+            idx := Integer(idx)
+            list := AppThemeUtil.GetThemeList()
+            if (idx < 0 || idx >= list.Length)
+                return
+            preset := list[idx + 1]
             MainSoftData.AppTheme := preset.Key
             colors := AppThemeUtil.NewColorMapFromPreset(preset)
             MainSoftData.ThemeColors := colors
             AppThemeUtil.ApplyToRuntime(colors)
             try AppThemeUtil.ApplyWinThemeToXaml(this.ui, colors)
+            this._RenderSettingPalette()
+            this._UpdateSettingThemeManageButtons()
+            try AppThemeUtil.SaveToToml()
+            this._RefreshAllSettingModules()
+        } catch as e {
+            AppThemeUtil.FallBackToDefault("OnSettingThemeChanged: " e.Message)
+            try AppThemeUtil.ApplyWinThemeToXaml(this.ui, MainSoftData.ThemeColors)
+            try this._RefreshSettingThemeCombo()
+            try this._RenderSettingPalette()
+            try this._UpdateSettingThemeManageButtons()
         }
-        this._RenderSettingPalette()
-        try AppThemeUtil.SaveToToml()
-        this._RefreshAllSettingModules()
     }
 
-    ; 把颜色 1~14 刷到色值框 / 色块；仅「自定义」时色块可点
+    _UpdateSettingThemeManageButtons() {
+        isUser := AppThemeUtil.IsUserThemeKey(MainSoftData.AppTheme)
+        try this.ui.Update("BtnSettingThemeRename", "IsEnabled", isUser ? "True" : "False")
+        try this.ui.Update("BtnSettingThemeDelete", "IsEnabled", isUser ? "True" : "False")
+    }
+
+    _RefreshSettingThemeCombo() {
+        this._themeComboUpdating := true
+        try {
+            list := AppThemeUtil.GetThemeList()
+            selected := 0
+            updates := [{ControlName: "ThemePresetCon", PropertyName: "ClearItems", Value: ""}]
+            for index, theme in list {
+                label := AppThemeUtil.ThemeDisplayName(theme)
+                custom := AppThemeUtil.IsUserThemeKey(theme.Key)
+                colors := AppThemeUtil.NewColorMapFromPreset(theme)
+                itemXaml := this._ThemeOptionXaml(label, colors, custom)
+                itemXaml := StrReplace(itemXaml, "<ComboBoxItem ", '<ComboBoxItem xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" ')
+                updates.Push({ControlName: "ThemePresetCon", PropertyName: "AddXamlItem", Value: itemXaml})
+                if (theme.Key == MainSoftData.AppTheme)
+                    selected := index - 1
+            }
+            updates.Push({ControlName: "ThemePresetCon", PropertyName: "SelectedIndex", Value: selected})
+            this.ui.BatchUpdate(updates)
+            this._UpdateSettingThemeManageButtons()
+        } finally this._themeComboUpdating := false
+    }
+
+    _ApplySettingThemeSelection(key, colors := "") {
+        try {
+            theme := AppThemeUtil.FindTheme(key)
+            if (!IsObject(theme))
+                theme := AppThemeUtil.GetDefaultPreset()
+            if (!IsObject(colors))
+                colors := AppThemeUtil.NewColorMapFromPreset(theme)
+            else
+                colors := AppThemeUtil.CloneColorMap(colors)
+            MainSoftData.AppTheme := IsObject(theme) ? theme.Key : AppThemeUtil.DefaultThemeKey
+            MainSoftData.ThemeColors := colors
+            AppThemeUtil.ApplyToRuntime(colors)
+            try AppThemeUtil.ApplyWinThemeToXaml(this.ui, colors)
+            this._RefreshSettingThemeCombo()
+            this._RenderSettingPalette()
+            try AppThemeUtil.SaveToToml()
+            this._RefreshAllSettingModules()
+        } catch as e {
+            AppThemeUtil.FallBackToDefault("_ApplySettingThemeSelection: " e.Message)
+            try AppThemeUtil.ApplyWinThemeToXaml(this.ui, MainSoftData.ThemeColors)
+            try this._RefreshSettingThemeCombo()
+            try this._RenderSettingPalette()
+        }
+    }
+
+    OnSettingThemeNew(state, ctrl, event) {
+        result := RmtDialog.Input(GetLang("请输入主题名称"), GetLang("新建主题"), GetLang("自定义"))
+        if (result.Result = "Cancel" || Trim(result.Value) = "")
+            return
+        try {
+            colors := AppThemeUtil.NewColorMapFromPreset(AppThemeUtil.GetDefaultPreset())
+            key := AppThemeUtil.CreateUserTheme(Trim(result.Value), colors, AppThemeUtil.DefaultThemeKey)
+            this._ApplySettingThemeSelection(key, colors)
+        } catch as e {
+            AppThemeUtil.FallBackToDefault("OnSettingThemeNew: " e.Message)
+            try this._RefreshSettingThemeCombo()
+        }
+    }
+
+    OnSettingThemeRename(state, ctrl, event) {
+        if (!AppThemeUtil.IsUserThemeKey(MainSoftData.AppTheme))
+            return
+        theme := AppThemeUtil.FindTheme(MainSoftData.AppTheme)
+        curName := IsObject(theme) && theme.HasProp("Name") ? theme.Name : AppThemeUtil.UserThemeStem(MainSoftData.AppTheme)
+        result := RmtDialog.Input(GetLang("请输入主题名称"), GetLang("重命名"), curName)
+        if (result.Result = "Cancel" || Trim(result.Value) = "")
+            return
+        AppThemeUtil.RenameUserTheme(MainSoftData.AppTheme, Trim(result.Value))
+        this._RefreshSettingThemeCombo()
+        try AppThemeUtil.SaveToToml()
+    }
+
+    OnSettingThemeDelete(state, ctrl, event) {
+        if (!AppThemeUtil.IsUserThemeKey(MainSoftData.AppTheme))
+            return
+        theme := AppThemeUtil.FindTheme(MainSoftData.AppTheme)
+        name := IsObject(theme) ? AppThemeUtil.ThemeDisplayName(theme) : AppThemeUtil.UserThemeStem(MainSoftData.AppTheme)
+        if (!RmtDialog.Confirm(Format(GetLang("确定删除主题「{}」吗？"), name), GetLang("删除确认"), this.ui.wpfHwnd))
+            return
+        AppThemeUtil.DeleteUserTheme(MainSoftData.AppTheme)
+        this._ApplySettingThemeSelection(AppThemeUtil.DefaultThemeKey)
+    }
+
+    ; 刷色值框/色块；仅用户主题可点。改内置时先另存。
     _RenderSettingPalette() {
         if (!(MainSoftData.HasProp("ThemeColors") && IsObject(MainSoftData.ThemeColors)))
             return
-        ; 自定义选项保留当前颜色，预览也随取色或预设切换更新。
         for i, key in this._ThemePreviewKeys()
             try this.ui.Update("ThemeCustomPreview_" i, "Background", AppThemeUtil.ResolveColor(MainSoftData.ThemeColors, key))
-        editable := (MainSoftData.AppTheme == "Custom")
         for i, entry in AppThemeUtil.BuildPalette(MainSoftData.ThemeColors) {
             try this.ui.Update("PaletteText_" i, "Text", entry.Color)
             try this.ui.Update("PalettePreview_" i, "Background", entry.Color)
-            try this.ui.Update("PalettePreview_" i, "Cursor", editable ? "Hand" : "Arrow")
-            try this.ui.Update("PalettePreview_" i, "IsHitTestVisible", editable ? "True" : "False")
+            ; 内置也可点：点击后先另存为用户主题再取色
+            try this.ui.Update("PalettePreview_" i, "Cursor", "Hand")
+            try this.ui.Update("PalettePreview_" i, "IsHitTestVisible", "True")
         }
     }
 
-    ; 取色：仅自定义主题；取色后写回 ThemeColors 并即时预览
+    _EnsureSettingEditableTheme() {
+        if (AppThemeUtil.IsEditableTheme(MainSoftData.AppTheme))
+            return true
+        result := RmtDialog.Input(GetLang("请输入主题名称"), GetLang("另存为"), GetLang("自定义"))
+        if (result.Result = "Cancel" || Trim(result.Value) = "")
+            return false
+        key := AppThemeUtil.CreateUserTheme(Trim(result.Value), MainSoftData.ThemeColors, MainSoftData.AppTheme)
+        MainSoftData.AppTheme := key
+        MainSoftData.ThemeColors := AppThemeUtil.CloneColorMap(MainSoftData.ThemeColors)
+        this._RefreshSettingThemeCombo()
+        try AppThemeUtil.SaveToToml()
+        return true
+    }
+
+    ; 取色：用户主题直接改；内置先另存为用户主题
     OnSettingPickColor(slot, state, ctrl, event) {
-        if (MainSoftData.AppTheme != "Custom")
-            return
         if (!(MainSoftData.HasProp("ThemeColors") && IsObject(MainSoftData.ThemeColors)))
+            return
+        if (!this._EnsureSettingEditableTheme())
             return
         key := "Theme_Color" Format("{:02}", slot)
         cur := MainSoftData.ThemeColors.Has(key) ? MainSoftData.ThemeColors[key] : "#FF000000"
@@ -864,6 +978,7 @@
         AppThemeUtil.ApplyToRuntime(MainSoftData.ThemeColors)
         try AppThemeUtil.ApplyWinThemeToXaml(this.ui, MainSoftData.ThemeColors)
         this._RenderSettingPalette()
+        this._UpdateSettingThemeManageButtons()
         try AppThemeUtil.SaveToToml()
         this._RefreshAllSettingModules()
     }

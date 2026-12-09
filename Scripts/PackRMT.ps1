@@ -1,4 +1,4 @@
-﻿# RMT 自动打包脚本
+# RMT 自动打包脚本
 # 使用 Ahk2Exe.exe 编译主程序、Worker 和更新程序
 # 此脚本需要编码格式为UTF-8 BOM 或者 UTF-16才能正常运行
 # 若运行直接闪退，请在powershell执行：Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
@@ -448,6 +448,18 @@ function New-Release {
         }
         Copy-Item -Path "$ProjectRoot\Images" -Destination "$releaseDir\Images" -Force -Recurse -ErrorAction SilentlyContinue
 
+        # 只复制 Themes\builtin；Themes\user 是本机用户主题，不进包、不被更新覆盖
+        Write-Log "复制 Themes\builtin ..." "Gray"
+        $themesBuiltinSrc = Join-Path $ProjectRoot "Themes\builtin"
+        $themesBuiltinDst = Join-Path $releaseDir "Themes\builtin"
+        if (Test-Path $themesBuiltinDst) {
+            Remove-Item $themesBuiltinDst -Recurse -Force
+        }
+        New-Item -ItemType Directory -Path (Join-Path $releaseDir "Themes") -Force | Out-Null
+        if (Test-Path $themesBuiltinSrc) {
+            Copy-Item -Path $themesBuiltinSrc -Destination $themesBuiltinDst -Force -Recurse -ErrorAction SilentlyContinue
+        }
+
         # 复制帮助文档
         Copy-HelpDocs -ReleaseDir $releaseDir
 
@@ -530,6 +542,18 @@ function New-Release {
             Remove-Item "$releaseDir\Images" -Recurse -Force
         }
         Copy-Item -Path "$ProjectRoot\Images" -Destination "$releaseDir\Images" -Force -Recurse -ErrorAction SilentlyContinue
+
+        # 只复制 Themes\builtin；Themes\user 是本机用户主题，不进包、不被更新覆盖
+        Write-Log "复制 Themes\builtin ..." "Gray"
+        $themesBuiltinSrc = Join-Path $ProjectRoot "Themes\builtin"
+        $themesBuiltinDst = Join-Path $releaseDir "Themes\builtin"
+        if (Test-Path $themesBuiltinDst) {
+            Remove-Item $themesBuiltinDst -Recurse -Force
+        }
+        New-Item -ItemType Directory -Path (Join-Path $releaseDir "Themes") -Force | Out-Null
+        if (Test-Path $themesBuiltinSrc) {
+            Copy-Item -Path $themesBuiltinSrc -Destination $themesBuiltinDst -Force -Recurse -ErrorAction SilentlyContinue
+        }
 
         # 复制帮助文档
         Copy-HelpDocs -ReleaseDir $releaseDir

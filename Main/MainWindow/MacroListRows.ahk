@@ -324,12 +324,12 @@
             return frontIcon
                 . '<TextBox Tag="FoldFront" Text="{Binding FoldFront}" Width="' fw '"' box '/>'
                 . '<Button Tag="FoldFrontBtn" Style="{StaticResource RmtFoldToolBtn}" Content="&#xE70F;" ToolTip="' GetLang("编辑") '"' iconFont ' Margin="4,0,0,0"/>'
-                . '<Button Tag="FoldFrontHelp" Style="{StaticResource RmtFoldToolBtn}" Content="?" ToolTip="' GetLang("目标窗口说明") '" FontSize="14" Margin="4,0,0,0"/>'
+                . '<Border Tag="FoldFrontHelp" Cursor="Help" Focusable="False" ToolTipService.InitialShowDelay="0" ToolTipService.ShowDuration="600000" ToolTip="' this._XmlEsc(FoldFrontHelpTip()) '" Margin="4,0,0,0" Width="' this._CtrlH() '" Height="' this._CtrlH() '" Background="Transparent" VerticalAlignment="Center"><TextBlock Text="?" FontSize="14" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TextSub}" IsHitTestVisible="False"/></Border>'
         }
         return frontIcon
             . '<TextBox Name="FoldFront_' t '_' f '" Text="' this._XmlEsc(frontInfo) '" Width="' fw '"' box '/>'
             . '<Button Name="FoldFrontBtn_' t '_' f '" Style="{StaticResource RmtFoldToolBtn}" Content="&#xE70F;" ToolTip="' GetLang("编辑") '"' iconFont ' Margin="4,0,0,0"/>'
-            . '<Button Name="FoldFrontHelp_' t '_' f '" Style="{StaticResource RmtFoldToolBtn}" Content="?" ToolTip="' GetLang("目标窗口说明") '" FontSize="14" Margin="4,0,0,0"/>'
+            . '<Border Name="FoldFrontHelp_' t '_' f '" Cursor="Help" Focusable="False" ToolTipService.InitialShowDelay="0" ToolTipService.ShowDuration="600000" ToolTip="' this._XmlEsc(FoldFrontHelpTip()) '" Margin="4,0,0,0" Width="' this._CtrlH() '" Height="' this._CtrlH() '" Background="Transparent"><TextBlock Text="?" FontSize="14" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TextSub}" IsHitTestVisible="False"/></Border>'
     }
 
     _BuildItemRow(t, i) {
@@ -521,7 +521,7 @@
             this._Bind("TKBtn_" t "_" i, "MouseRightButtonUp", editTK.Bind(tableItem, i))
         else if (!isGesture)
             this._Bind("TKBtn_" t "_" i, "MouseRightButtonUp", isNetwork ? ((*) => OnItemNetworkCopyUrl(tableItem, i)) : OnItemCustomEditTriggerStr.Bind(tableItem, i))
-        ; §23 网络宏：触发键左侧「?」按钮 → 网络触发说明弹窗（仅网络表行存在该按钮）
+        ; §23 网络宏：触发键左侧说明按钮 → 可复制 URL 的网络触发说明弹窗
         if (isNetwork)
             this._Bind("NetHelp_" t "_" i, "Click", OnItemNetworkHelp.Bind(tableItem, i))
         this._Bind("Setting_" t "_" i, "Click", OnItemEditMacroSetting.Bind(tableItem, i))
@@ -554,7 +554,6 @@
             ; 会弹 XAML 窗的按钮必须延迟：这些回调正运行在引擎发来的消息里，
             ; 在里面建窗会起不来（表现就是点了没反应）。
             this._Bind("FoldFrontBtn_" t "_" f, "Click", this._DeferClick(OnFoldFrontInfoEdit.Bind(tableItem, f)))
-            this._Bind("FoldFrontHelp_" t "_" f, "Click", this._DeferClick(OnFoldFrontHelp.Bind(tableItem, f)))
             this._Bind("FoldBtn_" t "_" f, "Click", OnFoldBtnClick.Bind(tableItem, f))
             this._Bind("FoldKind_" t "_" f, "SelectionChanged", this._DeferClick(OnFoldKindChange.Bind(tableItem, f)))
             foldKind := GetFoldKind(tableItem.Folds[f], tableItem)
