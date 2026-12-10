@@ -1,10 +1,10 @@
 #Requires AutoHotkey v2.0
 
 ; 按需下载的模型与外部组件，共用现有下载及安装流程。
+; 下载大小于 2026-12-10 按发布文件核实，单位为字节；更新资源时同步维护。
+; 界面只读取固定大小，不发起网络探测；已安装项目另显示实际占用。
 class RmtExtensionCatalog {
     static entries := []
-    static requests := []
-    static pending := []
 
     static Init() {
         if (this.entries.Length)
@@ -19,13 +19,13 @@ class RmtExtensionCatalog {
             entry.files.Push({fullPath: RmtViiperSetup.InstallerPath(), entry: spec.name})
         }
         ; 安装包与系统安装状态分开管理，只登记安装器，不包含运行库或卸载脚本。
-        for spec in [["ahi", "AHI", "Plugins\AhiDriver\installer", "install-interception.exe", "为指定键盘、鼠标发送驱动输入", "keyboard-driver", 0xE765],
-            ["vigem", "ViGEm", "Plugins\ViGEm\installer", "ViGEmBus.exe", "模拟 Xbox 360 与 DS4 虚拟手柄", "gamepad-driver", 0xE7FC]] {
+        for spec in [["ahi", "AHI", "Plugins\AhiDriver\installer", "install-interception.exe", "为指定键盘、鼠标发送驱动输入", "keyboard-driver", 0xE765, 470528],
+            ["vigem", "ViGEm", "Plugins\ViGEm\installer", "ViGEmBus.exe", "模拟 Xbox 360 与 DS4 虚拟手柄", "gamepad-driver", 0xE7FC, 6278576]] {
             entry := this.NewEntry("driver-installer:" spec[1], spec[2], "driver-installer")
             entry.driver := spec[1], entry.category := spec[6], entry.icon := spec[7]
             entry.description := spec[5], entry.dir := A_WorkingDir "\" spec[3]
             entry.files.Push({fullPath: entry.dir "\" spec[4], entry: spec[4]})
-            entry.sizeDone := true
+            entry.bytes := spec[8]
         }
         entry := this.NewEntry("tesseract", "Tesseract OCR", "asset")
         entry.icon := 0xE8D2
@@ -39,7 +39,7 @@ class RmtExtensionCatalog {
             entry.urls.Push(alternative)
         for file in RmtTesseractResourceFiles()
             entry.files.Push({fullPath: A_WorkingDir "\" file.path, entry: file.entry})
-        this.pending.Push(entry)
+        entry.bytes := A_PtrSize == 8 ? 6855232 : 6259054
         this.AddAiModels()
         this.AddOcrModels()
         this.AddYoloModels()
@@ -67,7 +67,7 @@ class RmtExtensionCatalog {
                 entry.icon := 0xE8F2
                 entry.dir := A_WorkingDir "\Plugins\Translate\models"
                 entry.files.Push({fullPath: entry.dir "\" model, entry: model})
-                this.pending.Push(entry)
+                entry.bytes := InStr(model, "-9B") ? 5780090304 : 1312164352
             }
         }
         languages := Map("zh-en", "中英文", "es", "西班牙语", "fr", "法语", "de", "德语", "it", "意大利语")
@@ -87,18 +87,13 @@ class RmtExtensionCatalog {
                 entry.urls.Push(alternative)
             entry.icon := 0xE720
             entry.dir := spec["dir"]
-            entry.bytes := spec.Get("exactBytes", 0)
+            entry.bytes := spec["exactBytes"]
             for name in spec["files"]
                 entry.files.Push({fullPath: entry.dir "\" name, entry: name})
-            if (!entry.bytes)
-                this.pending.Push(entry)
         }
-        for entry in this.entries
-            if (entry.bytes)
-                entry.sizeDone := true
     }
 
-    static Bundle(id, name, category, archive, dir, files, description) {
+    static Bundle(id, name, category, archive, bytes, dir, files, description) {
         entry := this.NewEntry(id, name, "bundle")
         entry.category := category, entry.archive := archive, entry.dir := dir
         entry.description := description, entry.icon := category == "ocr" ? 0xE8D2 : 0xE714
@@ -107,7 +102,7 @@ class RmtExtensionCatalog {
             entry.urls.Push(alternative)
         for file in files
             entry.files.Push({fullPath: dir "\" file, entry: file})
-        this.pending.Push(entry)
+        entry.bytes := bytes
         return entry
     }
 
@@ -122,21 +117,23 @@ class RmtExtensionCatalog {
     }
 
     static AddOcrModels() {
-        rapid := this.Bundle("rapid-models", "RapidOCR · PP-OCRv6 tiny", "ocr", "RapidOcrModels_PP-OCRv6_tiny.zip",
+        rapid := this.Bundle("rapid-models", "RapidOCR · PP-OCRv6 tiny", "ocr", "RapidOcrModels_PP-OCRv6_tiny.zip", 5721607,
             A_WorkingDir "\Plugins\RapidOcr\ch_models",
             ["ch_PP-OCRv6_det.onnx", "ch_PP-OCRv6_rec.onnx", "ppocrv6_tiny_dict.txt", "LICENSE.txt"],
             "统一识别49种语言，不含日语")
         rapid.module := "ocr-rapid", rapid.rapidModel := "tiny"
         for grade in ["small", "medium"] {
-            rapid := this.Bundle("rapid-models:" grade, "RapidOCR · PP-OCRv6 " grade, "ocr", "RapidOcrModels_PP-OCRv6_" grade ".zip",
+            rapid := this.Bundle("rapid-models:" grade, "RapidOCR · PP-OCRv6 " grade, "ocr", "RapidOcrModels_PP-OCRv6_" grade ".zip", grade == "medium" ? 105148999 : 26611366,
                 A_WorkingDir "\Plugins\RapidOcr\models\" grade,
                 ["PP-OCRv6_det_" grade ".onnx", "PP-OCRv6_rec_" grade ".onnx", "ppocrv6_" grade "_dict.txt", "LICENSE.txt"],
                 grade == "medium" ? "高精度模型，统一识别50种语言" : "均衡模型，统一识别50种语言")
             rapid.module := "ocr-rapid", rapid.rapidModel := grade
         }
+        languageBytes := Map("chi_sim", 1731067, "eng", 1971145, "chi_tra", 1670792, "deu", 853387,
+            "spa", 1131058, "fra", 608396, "ita", 1272305, "tur", 2005957)
         for code in ["chi_sim", "eng", "chi_tra", "deu", "spa", "fra", "ita", "tur"] {
             label := OcrLanguages.Tesseract[code]
-            entry := this.Bundle("tess-lang:" code, "Tesseract · " GetLang(label), "ocr", "TesseractLang_" code ".zip",
+            entry := this.Bundle("tess-lang:" code, "Tesseract · " GetLang(label), "ocr", "TesseractLang_" code ".zip", languageBytes[code],
                 A_WorkingDir "\Plugins\TesseractOcr\tessdata", [code ".traineddata", code "-LICENSE.txt"],
                 "Tesseract 识别语言包")
             entry.module := "ocr-tesseract"
@@ -144,16 +141,15 @@ class RmtExtensionCatalog {
     }
 
     static AddYoloModels() {
-        entry := this.Bundle("yolo-model:detect", "YOLO26n", "vision", "YoloModel_yolo26n_ultralytics.zip",
+        entry := this.Bundle("yolo-model:detect", "YOLO26n", "vision", "YoloModel_yolo26n_ultralytics.zip", 8848446,
             A_WorkingDir "\Plugins\YOLO\models", ["yolo26n.onnx", "yolo26n-LICENSE.txt"],
             "通用目标检测，支持80类物体")
-        entry.bytes := 8848446 ; 已核实的下载包大小；模型本体为 9941957 字节。
         entry.modelName := "YOLO26n", entry.modelFile := "yolo26n.onnx", entry.task := "detect"
     }
 
     static NewEntry(id, name, kind) {
         entry := {id: id, name: name, kind: kind, description: "", files: [], dir: "", url: "", urls: [], icon: 0xEA86, bytes: 0,
-            sizeDone: false, installed: false, busy: false, installing: false, detail: ""}
+            installed: false, busy: false, installing: false, detail: ""}
         this.entries.Push(entry)
         return entry
     }
@@ -166,7 +162,6 @@ class RmtExtensionCatalog {
 
     static Snapshot() {
         this.Init()
-        this.PollSizes()
         jobs := RmtDownloadManager.Snapshot()
         for entry in this.entries {
             installed := true, localBytes := 0
@@ -182,7 +177,7 @@ class RmtExtensionCatalog {
                 entry.selected := MainSoftData.AiProvider == "local" && MainSoftData.AiModel == entry.name
             }
             if entry.HasOwnProp("rapidModel")
-                entry.selected := entry.installed && MainSoftData.RapidOcrModel == entry.rapidModel
+                entry.selected := entry.installed && MainSoftData.OCRTypeValue == 1 && MainSoftData.RapidOcrModel == entry.rapidModel
             if (entry.kind == "viiper")
                 entry.installed := RmtViiperSetup.HasInstaller()
             entry.busy := entry.installing || (entry.HasOwnProp("driver") && RmtDriverCatalog.running.Has(entry.driver))
@@ -192,8 +187,6 @@ class RmtExtensionCatalog {
                 for url in job.urls {
                     if (this.HasUrl(entry, url)) {
                         entry.busy := true
-                        if (entry.kind != "ai" && job.expectedBytes > 0)
-                            entry.bytes := job.expectedBytes
                         break
                     }
                 }
@@ -204,65 +197,10 @@ class RmtExtensionCatalog {
             if (entry.HasOwnProp("driver"))
                 entry.busy := entry.busy || RmtDriverCatalog.running.Has(entry.driver)
             size := entry.bytes > 0 ? this.SizeText(entry.bytes)
-                : GetLang(entry.sizeDone ? "下载大小暂不可用" : "正在读取下载大小")
+                : GetLang("下载大小暂不可用")
             entry.detail := entry.installed && localBytes > 0 ? this.SizeText(localBytes) : size
         }
         return this.entries
-    }
-
-    ; HEAD 异步读取发布文件的 Content-Length，同时最多两个请求，避免阻塞界面。
-    static PollSizes() {
-        if (!MainSoftData.IsDataReport)
-            return
-        count := this.requests.Length
-        loop count {
-            index := count - A_Index + 1
-            item := this.requests[index]
-            done := false
-            try {
-                if (item.req.WaitForResponse(0)) {
-                    if (item.req.Status >= 200 && item.req.Status < 300
-                        && !InStr(item.req.GetResponseHeader("Content-Type"), "text/html"))
-                        item.entry.bytes := Max(0, Integer(item.req.GetResponseHeader("Content-Length")))
-                    done := true
-                }
-            } catch as e {
-                try RMTLogDiag("扩展", "获取扩展大小失败: " e.Message)
-                done := true
-            }
-            if (A_TickCount - item.started > 12000) {
-                try item.req.Abort()
-                done := true
-            }
-            if (done) {
-                this.requests.RemoveAt(index)
-                if (!item.entry.bytes && !item.fallback && item.entry.urls.Length > 1) {
-                    this.StartSizeRequest(item.entry, item.entry.urls[2], true)
-                } else {
-                    item.entry.sizeDone := true
-                }
-            }
-        }
-        while (this.requests.Length < 2 && this.pending.Length) {
-            entry := this.pending.RemoveAt(1)
-            this.StartSizeRequest(entry, entry.url)
-        }
-    }
-
-    static StartSizeRequest(entry, url, fallback := false) {
-        try {
-            req := ComObject("WinHttp.WinHttpRequest.5.1")
-            ; Win7 默认协议可能未启用 TLS 1.2；仍保留系统证书校验。
-            try req.Option[9] := 0x800
-            req.SetTimeouts(2500, 2500, 2500, 5000)
-            req.Open("HEAD", url, true)
-            req.SetRequestHeader("User-Agent", "RMT-Extensions")
-            req.Send()
-            this.requests.Push({entry: entry, req: req, started: A_TickCount, fallback: fallback})
-        } catch as e {
-            try RMTLogDiag("扩展", "发起下载请求失败: " e.Message)
-            entry.sizeDone := true
-        }
     }
 
     static HasUrl(entry, url) {
@@ -304,11 +242,16 @@ class RmtExtensionCatalog {
             if (entry.installed) {
                 if entry.HasOwnProp("rapidModel") {
                     MainSoftData.RapidOcrModel := entry.rapidModel
+                    MainSoftData.OCRTypeValue := 1
+                    CfgWrite(1, SettingFile, SettingSection, "OCRType")
                     CfgWrite(entry.rapidModel, SettingFile, SettingSection, "RapidOcrModel")
                     Cfg_FlushFile(SettingFile)
                     HotReloadPublish(0, 0)
-                    if (IsSet(MyMainWin) && IsObject(MyMainWin))
+                    if (IsSet(MyMainWin) && IsObject(MyMainWin) && MyMainWin.HasOwnProp("_builtTabs")
+                        && MyMainWin._builtTabs.Has(GetTableIndexByID("Setting"))) {
+                        try MyMainWin.ui.Update("CmbOCRType", "SelectedIndex", "0")
                         try MyMainWin._RefreshOcrLanguage()
+                    }
                     return
                 }
                 if (DirExist(entry.dir))
@@ -347,6 +290,10 @@ class RmtExtensionCatalog {
                 job.error := GetLang("扩展解压失败，请重试")
                 Toast.Error(job.error)
             } else {
+                if (entry.HasOwnProp("module") && (entry.module == "ocr-rapid" || entry.module == "ocr-tesseract")) {
+                    if (IsSet(MyMainWin) && IsObject(MyMainWin))
+                        try MyMainWin._RefreshOcrLanguage()
+                }
                 if (entry.kind == "yolo")
                     Yolo.ResetDll()
                 if (entry.HasOwnProp("modelFile")) {
@@ -377,6 +324,10 @@ class RmtExtensionCatalog {
                     return false
             }
             RmtExtensionCleanup.Apply(plan)
+            if (entry.HasOwnProp("module") && (entry.module == "ocr-rapid" || entry.module == "ocr-tesseract")) {
+                if (IsSet(MyMainWin) && IsObject(MyMainWin))
+                    try MyMainWin._RefreshOcrLanguage()
+            }
             return true
         }
     }

@@ -355,7 +355,7 @@ class ExVariableGui {
         this.ui.Update("OcrEngineRow", "Visibility", hasArea ? "Visible" : "Hidden")
         this.ui.BatchUpdate(CmdEditorF1Updates(hasArea ? "area" : ""))
         if (hasArea && this.Hwnd() && !this._f1Hotkeys.Length)
-            this._f1Hotkeys := WinHotkey.Register(["F1"], this.OnF1.Bind(this), this.Hwnd())
+            this._f1Hotkeys := WinHotkey.Register(["F1"], this.OnF1.Bind(this), this.Hwnd(), true)
         else if (!hasArea) {
             WinHotkey.UnregisterAll(this._f1Hotkeys)
             this._f1Hotkeys := []

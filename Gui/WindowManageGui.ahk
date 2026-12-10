@@ -391,7 +391,7 @@ class WindowManageGui {
 
     _BindPositionHotkey(enable) {
         if (enable && !this._positionHotkeys.Length && this.Hwnd())
-            this._positionHotkeys := WinHotkey.Register(["F1"], this.StartPositionPick.Bind(this), this.Hwnd())
+            this._positionHotkeys := WinHotkey.Register(["F1"], this.StartPositionPick.Bind(this), this.Hwnd(), true)
         else if (!enable && this._positionHotkeys.Length) {
             WinHotkey.UnregisterAll(this._positionHotkeys)
             this._positionHotkeys := []

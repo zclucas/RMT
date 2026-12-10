@@ -453,7 +453,7 @@ class WaitGui {
         this._BindConfirmHotkey(confirmation)
         if (show == "RangePanel") {
             if (!this._areaHotkeys.Length && this.Hwnd())
-                this._areaHotkeys := WinHotkey.Register(["F1"], this.OnClickPickArea.Bind(this), this.Hwnd())
+                this._areaHotkeys := WinHotkey.Register(["F1"], this.OnClickPickArea.Bind(this), this.Hwnd(), true)
         } else {
             this._ClearAreaInteraction()
         }
@@ -636,7 +636,7 @@ class WaitGui {
 
     _BindConfirmHotkey(enable) {
         if (enable && !this._confirmHotkeys.Length && this.Hwnd())
-            this._confirmHotkeys := WinHotkey.Register(["!l"], this.TriggerConfirmation.Bind(this), this.Hwnd())
+            this._confirmHotkeys := WinHotkey.Register(["!l"], this.TriggerConfirmation.Bind(this), this.Hwnd(), true)
         else if (!enable && this._confirmHotkeys.Length) {
             WinHotkey.UnregisterAll(this._confirmHotkeys)
             this._confirmHotkeys := []

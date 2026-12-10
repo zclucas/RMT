@@ -77,7 +77,6 @@ MainWinReadyTick() {
 ;窗口&UI刷新
 InitUI() {
     CmdEditorForm.InitVariableComboIcons()
-    global MacroFileSeedDefaults
     ; 首次启动：先同意免责声明，再显示主界面
     if (!MainSoftData.AgreeAgreement) {
         if (!AgreementGui.ShowAndWait())
@@ -92,7 +91,8 @@ InitUI() {
     SetTimer(RevealStartupTray, -30000)
     ; 适配器/首屏刷新依赖句柄，交给 WaitMainWinReady 在句柄回传后执行；
     ; 主线程先回落到启动链，把 PluginInit、热键绑定这类不依赖界面的活并进引擎建窗期间。
-    MyMainWin.BuildAndShow(,,, MainSoftData.IsReload && MacroFileSeedDefaults)
+    ; 首次启动也按需构建设置、帮助和感谢页，工具页仍先建以支持全局快捷键。
+    MyMainWin.BuildAndShow(,,, true)
     WaitMainWinReady(InitUIFinishUI)
 }
 
@@ -167,6 +167,25 @@ RevealStartupTray() {
 
 ; 主窗口实际属于引擎进程，需显式告诉任务栏固定后应启动 RMT，而不是引擎 DLL。
 class RmtTaskbarIdentity {
+    ; 子窗口和首次启动免责声明均在 Show 前使用同一应用身份及图标。
+    static Prepare(ui) {
+        if (!IsObject(ui) || !ui.HasProp("xaml") || ui.wpfHwnd)
+            return
+        xaml := ui.xaml
+        headEnd := InStr(xaml, ">")
+        if (!headEnd)
+            return
+        head := SubStr(xaml, 1, headEnd)
+        if (!RegExMatch(head, "\sIcon\s*=")) {
+            icon := EscapeXamlXml(StrReplace(A_WorkingDir "\Images\Soft\rabit.ico", "\", "/"))
+            head := SubStr(head, 1, -1) ' Icon="' icon '">'
+            xaml := head SubStr(xaml, headEnd + 1)
+        }
+        if (!InStr(xaml, 'x:Key="RmtTaskbarRelaunchCommand"'))
+            xaml := StrReplace(xaml, "</Window.Resources>", this.Resources() "</Window.Resources>")
+        ui.xaml := xaml
+    }
+
     static LaunchCommand() {
         return A_IsCompiled ? '"' A_ScriptFullPath '"' : '"' A_AhkPath '" "' A_ScriptFullPath '"'
     }

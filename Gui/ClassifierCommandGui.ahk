@@ -483,7 +483,7 @@ class WindowControlGui extends ClassifierCommandGui {
     OnWindowLoad(state, ctrl, event) {
         XamlWin.OnLoadTheme(this.ui)
         if (!this._pickHotkeys.Length && this.Hwnd())
-            this._pickHotkeys := WinHotkey.Register(["F1"], XamlWin.BindCurrent(this, "OnPickControl"), this.Hwnd())
+            this._pickHotkeys := WinHotkey.Register(["F1"], XamlWin.BindCurrent(this, "OnPickControl"), this.Hwnd(), true)
     }
 
     _UnregisterPickHotkeys() {
@@ -680,7 +680,7 @@ class ControlInfoGui extends WindowControlGui {
     OnWindowLoad(state, ctrl, event) {
         super.OnWindowLoad(state, ctrl, event)
         if (!this._playHotkeys.Length && this.Hwnd())
-            this._playHotkeys := WinHotkey.Register(["!l"], this._PlayAction(), this.Hwnd())
+            this._playHotkeys := WinHotkey.Register(["!l"], this._PlayAction(), this.Hwnd(), true)
     }
 
     TriggerMacro(*) {
@@ -824,7 +824,7 @@ class ControlOperationGui extends WindowControlGui {
         super.OnWindowLoad(state, ctrl, event)
         this._RefreshConditionFields()
         if (!this._playHotkeys.Length && this.Hwnd())
-            this._playHotkeys := WinHotkey.Register(["!l"], this._PlayAction(), this.Hwnd())
+            this._playHotkeys := WinHotkey.Register(["!l"], this._PlayAction(), this.Hwnd(), true)
         if (!this._targetRefreshTimer) {
             this._targetRefreshTimer := XamlWin.BindCurrent(this, "OnVariableTargetTick")
             SetTimer(this._targetRefreshTimer, 600)
@@ -1550,7 +1550,7 @@ class AiDecisionGui extends ClassifierCommandGui {
     OnWindowLoad(state, ctrl, event) {
         XamlWin.OnLoadTheme(this.ui)
         if (!this._playHotkeys.Length && this.Hwnd())
-            this._playHotkeys := WinHotkey.Register(["!l"], this._PlayAction(), this.Hwnd())
+            this._playHotkeys := WinHotkey.Register(["!l"], this._PlayAction(), this.Hwnd(), true)
     }
 
     TriggerMacro(*) {

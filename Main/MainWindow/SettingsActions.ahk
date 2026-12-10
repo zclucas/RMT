@@ -82,7 +82,7 @@
             pageId := ctrl == "ThemePresetCon" ? "appearance" : "extensions"
         else if (RegExMatch(ctrl, "i)^(CmbFont|ThemeUiScale|Palette|EditBackImage)") )
             pageId := "appearance"
-        else if (RegExMatch(ctrl, "i)^(CmbOCR|CmbScreen|CmbSearchImage|ChkSearchImageAdaptive|ChkMacroGroups|ChkL2d|ChkBGMouseCursor|ChkBoot|ChkAdmin|ChkData|ChkModal|CmbLang|CmbPreferred|CmbRemark|CmbTriggerJoy|CmbJoy|ChkJoy|EditMuti|EditTranslateTimeout|TabVisible)") )
+        else if (RegExMatch(ctrl, "i)^(CmbOCR|CmbScreen|CmbSearchImage|ChkSearchImageAdaptive|ChkMacroGroups|ChkL2d|ChkBGMouseCursor|ChkBoot|ChkAdmin|ChkData|ChkModal|CmbLang|CmbPreferred|CmbRemark|CmbTriggerJoy|CmbJoy|ChkJoy|EditMuti|EditTranslateTimeout)") )
             pageId := "behavior"
         else if (ctrl == "EditNetPort")
             pageId := "behavior"
@@ -154,13 +154,8 @@
     _EnsureRestartBaseline() {
         if (this.HasOwnProp("_restartBaseline") && IsObject(this._restartBaseline))
             return
-        tabs := Map()
-        if (IsSet(MainSoftData) && MainSoftData.HasProp("TabVisibleMap") && IsObject(MainSoftData.TabVisibleMap))
-            for sym, vis in MainSoftData.TabVisibleMap
-                tabs[sym] := !!vis
         this._restartBaseline := Map(
             "FontType", IsSet(MainSoftData) ? String(MainSoftData.FontType) : "",
-            "Tabs", tabs,
             "BackImagePath", IsSet(MainSoftData) && MainSoftData.HasProp("BackImagePath") ? String(MainSoftData.BackImagePath) : "")
         if (!this.HasOwnProp("_restartFields") || !IsObject(this._restartFields))
             this._restartFields := Map()
@@ -173,16 +168,6 @@
             changed := String(MainSoftData.FontType) != this._restartBaseline["FontType"]
         else if (field == "BackImage")
             changed := String(MainSoftData.BackImagePath) != this._restartBaseline["BackImagePath"]
-        else if (field == "Tabs") {
-            base := this._restartBaseline["Tabs"]
-            for sym, vis in MainSoftData.TabVisibleMap {
-                old := base.Has(sym) ? base[sym] : true
-                if (!!vis != !!old) {
-                    changed := true
-                    break
-                }
-            }
-        }
         if (!this.HasOwnProp("_restartFields") || !IsObject(this._restartFields))
             this._restartFields := Map()
         if (changed)
@@ -240,23 +225,10 @@
         updates.Push({ControlName: "RestartReadyGrid", PropertyName: "Visibility", Value: ready ? "Visible" : "Collapsed"})
         fields := this.HasOwnProp("_restartFields") && IsObject(this._restartFields) ? this._restartFields : Map()
         updates.Push({ControlName: "RestartBadge_CmbFont", PropertyName: "Visibility", Value: fields.Has("CmbFont") ? "Visible" : "Collapsed"})
-        hasTabs := fields.Has("Tabs")
-        if (!hasTabs) {
-            for name in fields {
-                if (InStr(name, "TabVisible_") == 1) {
-                    hasTabs := true
-                    break
-                }
-            }
-        }
-        updates.Push({ControlName: "RestartBadge_Tabs", PropertyName: "Visibility", Value: hasTabs ? "Visible" : "Collapsed"})
         try this.ui.BatchUpdate(updates)
     }
 
     _InitSettingModuleSpecs() {
-        tabFields := []
-        for def in MacroCategoryDefs()
-            tabFields.Push({key: def[1], def: true, ctrl: "TabVisible_" def[1], kind: "tab"})
         toolHotkeyFields := []
         for def in ToolShortcutDefs()
             toolHotkeyFields.Push({key: def.f, def: "", ctrl: "Val_" def.f, kind: "hk"})
@@ -267,7 +239,6 @@
             {id: "general", fields: [{key: "ShowL2dMascot", def: false, ctrl: "ChkL2dMascot", kind: "chk", hook: "l2d"}, {key: "BGMouseCursor", def: false, ctrl: "ChkBGMouseCursor", kind: "chk"}, {key: "ShowMacroGroups", def: false, ctrl: "ChkMacroGroups", kind: "chk"}, {key: "ScreenShotType", def: 3, ctrl: "CmbScreenShot", kind: "cmb"}, {key: "MutiThreadNum", def: -1, ctrl: "EditMutiThreadNum", kind: "num"}, {key: "NetworkPort", def: 16888, ctrl: "EditNetPort", kind: "num"}, {key: "RemarkAutoType", def: 2, ctrl: "CmbRemarkAuto", kind: "cmb"}]},
             {id: "trig", fields: [{key: "CheckForeground", def: false, ctrl: "ChkForeground", kind: "chk"}, {key: "AutoLoosenModifier", def: true, ctrl: "ChkAutoLoosen", kind: "chk"}, {key: "ContinuousTrigger", def: true, ctrl: "ChkContinuous", kind: "chk"}, {key: "MacroStopType", def: 1, ctrl: "CmbMacroStop", kind: "cmb"}, {key: "KeyDownDownType", def: 1, ctrl: "CmbKeyDownDown", kind: "cmb"}, {key: "NoVariableTip", def: false, ctrl: "ChkNoVariable", kind: "chk"}]},
             {id: "audio", fields: [{key: "StartTipAudio", def: A_WorkingDir "\Audio\Start.wav", ctrl: "StartTipAudioCon", kind: "txt"}, {key: "EndTipAudio", def: A_WorkingDir "\Audio\End.wav", ctrl: "EndTipAudioCon", kind: "txt"}, {key: "StopTipAudio", def: A_WorkingDir "\Audio\Stop.wav", ctrl: "StopTipAudioCon", kind: "txt"}]},
-            {id: "tabs", fields: tabFields},
             {id: "joy", fields: [{key: "TriggerJoyType", def: "Xbox", ctrl: "CmbTriggerJoyType", kind: "cmbText"}, {key: "JoyType", def: "ViGEm-Xbox", ctrl: "CmbJoyType", kind: "cmbText"}, {key: "JoyLtRtAsButton", def: true, ctrl: "ChkJoyLtRtAsButton", kind: "chk"}]},
             {id: "float", fields: [{key: "HoldFloat", def: 0, ctrl: "EditHoldFloat", kind: "num"}, {key: "PreIntervalFloat", def: 0, ctrl: "EditPreIntervalFloat", kind: "num"}, {key: "IntervalFloat", def: 0, ctrl: "EditIntervalFloat", kind: "num"}, {key: "CoordXFloat", def: 0, ctrl: "EditCoordXFloat", kind: "num"}, {key: "CoordYFloat", def: 0, ctrl: "EditCoordYFloat", kind: "num"}]},
             {id: "recCommon", fields: [{key: "RecordShowBorder", def: true, ctrl: "ShowBorderCon", kind: "chk"}, {key: "RecordHoldMuti", def: true, ctrl: "HoldMutiCon", kind: "chk"}, {key: "RecordAutoLoosen", def: true, ctrl: "AutoLoosenCon", kind: "chk"}, {key: "RecordKeyboard", def: true, ctrl: "KeyboardTogCon", kind: "chk"}, {key: "RecordMouse", def: true, ctrl: "MouseTogCon", kind: "chk"}, {key: "RecordJoy", def: false, ctrl: "JoyTogCon", kind: "chk"}, {key: "RecordBackground", def: false, ctrl: "BackgroundTogCon", kind: "chk"}]},
@@ -308,8 +279,6 @@
     }
 
     _SettingFieldCur(f) {
-        if (f.kind == "tab")
-            return this._TabVisibleVal(f.key)
         if (f.kind == "chkMy")
             return !!MySoftData.CMDTip
         if (f.kind == "pwd")
@@ -322,7 +291,7 @@
     _SettingFieldDirty(f) {
         cur := this._SettingFieldCur(f)
         def := this._SettingFieldDef(f)
-        if (f.kind == "chk" || f.kind == "chkMy" || f.kind == "tab")
+        if (f.kind == "chk" || f.kind == "chkMy")
             return !!cur != !!def
         if (IsNumber(cur) && IsNumber(def))
             return Integer(cur) != Integer(def)
@@ -418,8 +387,6 @@
         this.MarkSettingDirty(hint)
         if (modId == "font")
             this._SyncRestartField("CmbFont")
-        else if (modId == "tabs")
-            this._SyncRestartField("Tabs")
         this._RefreshAllSettingModules()
     }
 
@@ -453,9 +420,6 @@
                 try this.ui.Update(f.ctrl, "IsChecked", def ? "True" : "False")
                 MySoftData.CMDTip := !!def
                 SetCMDTipValue(!!def)
-            case "tab":
-                MainSoftData.TabVisibleMap[f.key] := !!def
-                try this.ui.Update(f.ctrl, "IsChecked", def ? "True" : "False")
             case "cmb":
                 MainSoftData.%f.key% := Integer(def)
                 try this.ui.Update(f.ctrl, "SelectedIndex", Integer(def) - 1)
@@ -1155,6 +1119,9 @@
     }
 
     _RefreshOcrLanguage() {
+        ; 设置页按需创建；未打开时由 BuildSettingTab 读取最新引擎和语言。
+        if (!this.HasOwnProp("_builtTabs") || !this._builtTabs.Has(GetTableIndexByID("Setting")))
+            return
         this._ocrLanguageUpdating := true
         try {
             engine := RuntimeChoice.Key("OCRTypeValue", MainSoftData.OCRTypeValue)
@@ -1391,19 +1358,6 @@
             RmtUpdate.SyncHelp()
             ReportRMTStatus("online-enabled")
         }
-    }
-
-    ; §10 显示页签勾选：写入 TabVisibleMap（保存后重启生效）
-    OnTabVisibleCheck(symbol, state, ctrl, event) {
-        if (!MainSoftData.TabVisibleMap.Has(symbol))
-            return
-        MainSoftData.TabVisibleMap[symbol] := this.ui.Query(ctrl) == "True"
-        this.MarkSettingDirty(ctrl)
-        this._SyncRestartField("Tabs")
-    }
-
-    _TabVisibleVal(symbol) {
-        return (MainSoftData.TabVisibleMap.Has(symbol)) ? MainSoftData.TabVisibleMap[symbol] : true
     }
 
     ; 级别按钮组（调试/信息/警告/错误/关闭）：点中的按钮最实（强调色）；
