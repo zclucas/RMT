@@ -106,8 +106,11 @@
             this._BuildSideTreeContextMenus(head)
         }
 
-        ; 消息区透到卡片面，输入框仍用 InputBg 抬起。
-        aiSv := body.Add("ScrollViewer").Name("SideAiPane_" idx).Visibility(aiVis)
+        ; 滚动模板不绘制 Background；外层 Border 承接显隐，底色透到右侧内嵌卡片面。
+        aiSurface := body.Add("Border").Name("SideAiSurface_" idx)
+            .Background("Transparent")
+            .SetProp("Visibility", "{Binding Visibility, ElementName=SideAiPane_" idx "}")
+        aiSv := aiSurface.Add("ScrollViewer").Name("SideAiPane_" idx).Visibility(aiVis)
             .Background("Transparent")
             .VerticalScrollBarVisibility("Auto").HorizontalScrollBarVisibility("Disabled")
         msgs := aiSv.Add("StackPanel").Name("SideAiMsgs_" idx).Margin("12,12,12,8")

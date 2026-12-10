@@ -152,7 +152,7 @@ AuditTriggerKeyMap() {
         for i, item in tableItem.Items {
             if (GetMacroTriggerSymbol(tableItem, item) != "Normal")
                 continue
-            if (item.TK == "" || item.Forbid)
+            if (item.TK == "" || item.Forbid || item.Macro == "")
                 continue
             if (GetItemFoldForbidState(tableItem, i))
                 continue
@@ -520,36 +520,35 @@ SetToolCheckInfo() {
     global MainSoftData
     CoordMode("Mouse", "Screen")
     MouseGetPos &mouseX, &mouseY, &winId
-    winPID := 0
-    try winPID := WinGetPID(winId)
-    if (MainSoftData.HasProp("ToolProcessMetricsCtrls"))
-        MouseProcessMonitor.Update(winId, winPID)
-    try {
-        MainSoftData.PosStr := mouseX . "," . mouseY
+    MainSoftData.PosStr := mouseX "," mouseY
+    MainSoftData.ProcessName := "", MainSoftData.ProcessTile := "", MainSoftData.ProcessClass := ""
+    MainSoftData.ProcessPid := 0, MainSoftData.ProcessId := 0
+    MainSoftData.WinOriginStr := "", MainSoftData.WinSizeStr := "", MainSoftData.WinPosStr := ""
+    ; 窗口关闭不影响鼠标坐标、颜色及面板的后续刷新。
+    try MainSoftData.Color := StrReplace(PixelGetColor(mouseX, mouseY, "Slow"), "0x", "")
+    if (winId) {
+        target := "ahk_id " winId
         try {
-            MainSoftData.ProcessName := ProcessGetName(WinPID)
+            title := WinGetTitle(target), className := WinGetClass(target), pid := WinGetPID(target)
+            process := ""
+            try process := ProcessGetName(pid)
+            if (DllCall("user32\IsWindow", "Ptr", winId)) {
+                MainSoftData.ProcessTile := title, MainSoftData.ProcessClass := className
+                MainSoftData.ProcessPid := pid, MainSoftData.ProcessId := winId, MainSoftData.ProcessName := process
+                try {
+                    WinGetPos(&winX, &winY, &winWidth, &winHeight, target)
+                    MainSoftData.WinOriginStr := winX "," winY
+                    MainSoftData.WinSizeStr := winWidth " × " winHeight
+                }
+                try {
+                    pos := ScreenPointToWindowClient(mouseX, mouseY, winId)
+                    MainSoftData.WinPosStr := pos[1] "," pos[2]
+                }
+            }
         }
-        catch {
-            MainSoftData.ProcessName := ""
-        }
-        MainSoftData.ProcessTile := WinGetTitle(winId)
-        MainSoftData.ProcessPid := winPID
-        MainSoftData.ProcessClass := WinGetClass(winId)
-        MainSoftData.ProcessId := winId
-        ; 同一次读取获取窗口外框的屏幕位置和尺寸。
-        MainSoftData.WinOriginStr := ""
-        MainSoftData.WinSizeStr := ""
-        try {
-            WinGetPos(&winX, &winY, &winWidth, &winHeight, "ahk_id " winId)
-            MainSoftData.WinOriginStr := winX "," winY
-            MainSoftData.WinSizeStr := winWidth " × " winHeight
-        }
-        MainSoftData.Color := StrReplace(PixelGetColor(mouseX, mouseY, "Slow"), "0x", "")
-
-        ; 窗口位置/尺寸用于描述外框，鼠标窗口坐标使用客户区原点。
-        WinPosArr := ScreenPointToWindowClient(mouseX, mouseY, winId)
-        MainSoftData.WinPosStr := WinPosArr[1] . "," . WinPosArr[2]
     }
+    if (MainSoftData.HasProp("ToolProcessMetricsCtrls"))
+        MouseProcessMonitor.Update(MainSoftData.ProcessId, MainSoftData.ProcessPid)
     RefreshToolUI()
 }
 
@@ -1187,8 +1186,10 @@ InitTriggerKeyMap() {
         }
     }
     MySoftData.TriggerKeyMap := Map()
-    tableItem := GetTableBySymbol("Normal")
-    if (tableItem) {
+    ; 条目触发来源可跨宏表切换，与 BindTabHotKey 使用相同的遍历范围。
+    for tableItem in MySoftData.TableInfo {
+        if (IsStaticTable(tableItem))
+            continue
         for index, item in tableItem.Items {
             if (GetMacroTriggerSymbol(tableItem, item) != "Normal")
                 continue

@@ -579,27 +579,27 @@ class AppThemeUtil {
     ; Themes\builtin 缺失时的保底默认主题（与 Default.toml 一致）
     static EmbeddedDefaultPreset() {
         return {Key: "Default", Name: "默认", Kind: "builtin",
-            Theme_Color01: "#FF0078D4",
+            Theme_Color01: "#FF0078D7",
             Theme_Color02: "#FF106EBE",
-            Theme_Color03: "#FFEFF6FC",
-            Theme_Color04: "#FFF7F7F7",
-            Theme_Color05: "#FF242424",
-            Theme_Color06: "#FFEBEBEB",
+            Theme_Color03: "#FFE3F2FD",
+            Theme_Color04: "#FFD8DDE5",
+            Theme_Color05: "#FF1A1A1A",
+            Theme_Color06: "#FFF0F0F0",
             Theme_Color07: "#FFFFFFFF",
-            Theme_Color08: "#FFE0E0E0",
-            Theme_Color09: "#FFC7C7C7",
-            Theme_Color10: "#FF242424",
-            Theme_Color11: "#FF242424",
-            Theme_Color12: "#FFBDBDBD",
-            Theme_Color13: "#FF5B8DEF",
+            Theme_Color08: "#FFCCCCCC",
+            Theme_Color09: "#FF999999",
+            Theme_Color10: "#FF1A1A1A",
+            Theme_Color11: "#FF1A1A1A",
+            Theme_Color12: "#FF333333",
+            Theme_Color13: "#FF3E6687",
             Theme_Color14: "#FFFFFFFF",
-            Theme_Color15: "#FFC19C00",
+            Theme_Color15: "#FFF59E0B",
             Theme_Color16: "#FFD13438",
-            Theme_Color17: "#FF0078D4",
-            Theme_Color18: "#FF0066BF",
-            Theme_Color19: "#FFFFFFFF",
+            Theme_Color17: "#FF0078D7",
+            Theme_Color18: "#FF2D6CDF",
+            Theme_Color19: "#FFF0F0F0",
             Theme_Color20: "#FF107C10",
-            Theme_Color21: "#FFE5E5E5"}
+            Theme_Color21: "#FFF0F0F0"}
     }
 
     static GetDefaultPreset() {
@@ -924,18 +924,10 @@ class AppThemeUtil {
     static LoadFromToml() {
         try {
             AppThemeUtil.EnsureThemesLoaded()
-            static legacyTitleColors := Map(
-                "Default", "#FFEBEBEB", "FrostGray", "#FFE2E8F0", "DarkNight", "#FF111111",
-                "Ocean", "#FFD6EAF8", "PinkSakura", "#FFFFE4EC", "Matcha", "#FFECF4D3",
-                "Celadon", "#FFCCFBF1", "DuskPurple", "#FFF3E8FF")
-            static legacyGraphColors := Map(
-                "Default", "#FFFFFFFF", "FrostGray", "#FFF8FAFC", "WarmSun", "#FFFFF8DC",
-                "Ocean", "#FFF0F8FF", "PinkSakura", "#FFFFF0F5", "Matcha", "#FFF7FBEA",
-                "Celadon", "#FFF0FDFA", "DuskPurple", "#FFFAF5FF")
             section := "ThemeColors"
             themeKey := CfgRead(SettingFile, section, "AppTheme", AppThemeUtil.DefaultThemeKey)
 
-            ; 先收集 MainSettings 中已保存的色值（旧 Custom 迁移与兼容覆盖共用）
+            ; 先收集 MainSettings 中已保存的色值（仅用于旧 Custom 迁移）
             savedColors := Map()
             for def in AppThemeUtil.ColorDefs {
                 saved := CfgRead(SettingFile, section, def.Key, "")
@@ -965,22 +957,9 @@ class AppThemeUtil {
 
             MainSoftData.AppTheme := themeKey
 
-            if (AppThemeUtil.IsUserThemeKey(themeKey)) {
-                ; 用户主题以 user/*.toml 为准
-                colors := AppThemeUtil.NewColorMapFromPreset(themeObj)
-            } else {
-                colors := AppThemeUtil.NewColorMapFromPreset(themeObj)
-                for def in AppThemeUtil.ColorDefs {
-                    if (!savedColors.Has(def.Key))
-                        continue
-                    color := savedColors[def.Key]
-                    if (def.Key == "Theme_Color04" && color == legacyTitleColors.Get(themeKey, ""))
-                        continue
-                    if (def.Key == "Theme_Color13" && color == legacyGraphColors.Get(themeKey, ""))
-                        continue
-                    colors[def.Key] := color
-                }
-            }
+            ; 内置主题以随版配色为准；用户主题以 user/*.toml 为准。
+            ; MainSettings 中的颜色快照仅用于旧 Custom 迁移，不能覆盖主题更新。
+            colors := AppThemeUtil.NewColorMapFromPreset(themeObj)
 
             colors := AppThemeUtil.CloneColorMap(colors)
             MainSoftData.ThemeColors := colors
@@ -1138,7 +1117,7 @@ class AppThemeUtil {
                 {ControlName: "Resource", PropertyName: "TextMain", Value: labelColor},
                 {ControlName: "Resource", PropertyName: "TextSub", Value: textSub},
                 ; 内容面用输入底色抬升一层，避免 ControlBg ≡ BgColor 糊成一片。
-                {ControlName: "Resource", PropertyName: "ControlBg", Value: inputBg},
+                {ControlName: "Resource", PropertyName: "ControlBg", Value: windowBg},
                 {ControlName: "Resource", PropertyName: "ControlBorder", Value: groupStroke},
                 {ControlName: "Resource", PropertyName: "GroupStroke", Value: groupStroke},
                 {ControlName: "Resource", PropertyName: "WindowBorderBrush", Value: groupStroke},
@@ -1228,7 +1207,7 @@ class AppThemeUtil {
             try ui.Update("Resource", "BgColor", windowBg)
             try ui.Update("Resource", "TextMain", labelColor)
             try ui.Update("Resource", "TextSub", textSub)
-            try ui.Update("Resource", "ControlBg", inputBg)
+            try ui.Update("Resource", "ControlBg", windowBg)
             if (!preserveUIPanelColors) {
                 try ui.Update("Resource", "UIPanelBtnColor", panelBtnColor)
                 try ui.Update("Resource", "UIPanelBtnText", panelBtnText)

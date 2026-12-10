@@ -246,18 +246,19 @@
     ; 空模块可切换类型；配置条目或类型专用配置后锁定。
     _BuildFoldKindXaml(t, f, fold, vlMode) {
         fs := this._ListFs()
+        lineH := fs + 5
         attrs := vlMode ? 'Tag="FoldKind" SelectedIndex="{Binding FoldKind, Mode=OneWay}" IsEnabled="{Binding FoldKindEnabled}"'
             : 'Name="FoldKind_' t '_' f '" SelectedIndex="' FoldKindCode(GetFoldKind(fold, MySoftData.TableInfo[t])) '" IsEnabled="' (CanChangeFoldKind(MySoftData.TableInfo[t], fold) ? "True" : "False") '"'
         xaml := '<ComboBox ' attrs ' Width="' this._foldKindW '" Height="' this._CtrlH() '" Margin="0,0,4,0" ToolTipService.ShowOnDisabled="True">'
-            . '<ComboBox.Style><Style TargetType="ComboBox" BasedOn="{StaticResource RmtItemCombo}"><Setter Property="Padding" Value="8,0,20,0"/><Setter Property="ToolTip" Value="' GetLang("空模块可切换类型，已有配置后锁定") '"/><Style.Triggers>'
+            . '<ComboBox.Style><Style TargetType="ComboBox" BasedOn="{StaticResource RmtItemCombo}"><Setter Property="Padding" Value="8,0,20,0"/><Setter Property="HorizontalContentAlignment" Value="Left"/><Setter Property="ToolTip" Value="' GetLang("空模块可切换类型，已有配置后锁定") '"/><Style.Triggers>'
             . '<Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5"/><Setter Property="Cursor" Value="Arrow"/><Setter Property="ToolTip" Value="' GetLang("已有配置，不能切换类型") '"/></Trigger>'
             . '</Style.Triggers></Style></ComboBox.Style>'
         for kind in FoldKinds() {
             label := this._XmlEsc(GetLang(FoldKindLabel(kind)))
             ; 使用内容模板直接呈现图标，避免选中项被克隆为 VisualBrush 后裁掉字形边缘。
-            xaml .= '<ComboBoxItem Content="' label '" AutomationProperties.Name="' label '"><ComboBoxItem.ContentTemplate><DataTemplate><StackPanel Orientation="Horizontal" VerticalAlignment="Center">'
-                . '<TextBlock Text="' this._XmlEsc(FoldKindGlyph(kind)) '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="' (fs + 1) '" Width="' (fs + 5) '" TextAlignment="Center" Margin="0,0,2,0" VerticalAlignment="Center"/>'
-                . '<TextBlock Text="{Binding}" VerticalAlignment="Center"/></StackPanel></DataTemplate></ComboBoxItem.ContentTemplate></ComboBoxItem>'
+            xaml .= '<ComboBoxItem Content="' label '" AutomationProperties.Name="' label '"><ComboBoxItem.ContentTemplate><DataTemplate><StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">'
+                . '<TextBlock Text="' this._XmlEsc(FoldKindGlyph(kind)) '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="' (fs + 1) '" Width="' (fs + 5) '" TextAlignment="Center" Height="' lineH '" LineHeight="' lineH '" LineStackingStrategy="BlockLineHeight" Padding="0" Margin="0,0,2,0" VerticalAlignment="Center"/>'
+                . '<TextBlock Text="{Binding}" FontSize="' fs '" Height="' lineH '" LineHeight="' lineH '" LineStackingStrategy="BlockLineHeight" Padding="0" VerticalAlignment="Center"/></StackPanel></DataTemplate></ComboBoxItem.ContentTemplate></ComboBoxItem>'
         }
         return xaml '</ComboBox>'
     }
@@ -271,14 +272,14 @@
             ; 占位符绑 TextBox.Text（模板内局部名），按键即隐；不绑 FoldRemark（LostFocus 才回写）
             return '<Grid MaxWidth="' fw '" MinWidth="32" MinHeight="' this._CtrlH() '">'
                 . '<TextBox Name="FoldRemarkBox" Tag="FoldRemark" Text="{Binding FoldRemark}"' box '/>'
-                . '<TextBlock Text="' ph '" IsHitTestVisible="False" VerticalAlignment="Center" Margin="1,0,1,0" HorizontalAlignment="Left" Foreground="{DynamicResource TextSub}" Opacity="0.55" FontSize="' foldFs '">'
+                . '<TextBlock Text="' ph '" IsHitTestVisible="False" VerticalAlignment="Center" Margin="5,0,1,0" HorizontalAlignment="Left" Foreground="{DynamicResource TextSub}" Opacity="0.55" FontSize="' foldFs '">'
                 . '<TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/>'
                 . '<Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=FoldRemarkBox}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>'
                 . '</Style></TextBlock.Style></TextBlock></Grid>'
         }
         return '<Grid MaxWidth="' fw '" MinWidth="32" MinHeight="' this._CtrlH() '">'
             . '<TextBox Name="FoldRemark_' t '_' f '" Text="' this._XmlEsc(remark) '"' box '/>'
-            . '<TextBlock Text="' ph '" IsHitTestVisible="False" VerticalAlignment="Center" Margin="1,0,1,0" HorizontalAlignment="Left" Foreground="{DynamicResource TextSub}" Opacity="0.55" FontSize="' foldFs '">'
+            . '<TextBlock Text="' ph '" IsHitTestVisible="False" VerticalAlignment="Center" Margin="5,0,1,0" HorizontalAlignment="Left" Foreground="{DynamicResource TextSub}" Opacity="0.55" FontSize="' foldFs '">'
             . '<TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/>'
             . '<Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=FoldRemark_' t '_' f '}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>'
             . '</Style></TextBlock.Style></TextBlock></Grid>'
@@ -287,19 +288,19 @@
     _BuildItemRemarkFieldXaml(t, i, remark, vlMode) {
         foldFs := this._ListFs()
         ph := this._XmlEsc(GetLang("请输入备注信息"))
-        box := this._FoldFieldBoxAttrs(' ToolTip="' GetLang("备注") '"')
+        box := this._FoldFieldBoxAttrs(' ToolTip="' GetLang("备注") '" Padding="4,0,1,0"')
         if (vlMode) {
             ; 占位符绑 TextBox.Text（模板内局部名），按键即隐；不绑 Remark（LostFocus 才回写）
             return '<Grid Grid.Column="2" MinHeight="' this._CtrlH() '" Margin="-5,0,0,0">'
                 . '<TextBox Name="RemarkBox" Tag="Remark" Text="{Binding Remark}"' box '/>'
-                . '<TextBlock Text="' ph '" IsHitTestVisible="False" VerticalAlignment="Center" Margin="1,0,1,0" HorizontalAlignment="Left" Foreground="{DynamicResource TextSub}" Opacity="0.55" FontSize="' foldFs '">'
+                . '<TextBlock Text="' ph '" IsHitTestVisible="False" VerticalAlignment="Center" Margin="5,0,1,0" HorizontalAlignment="Left" Foreground="{DynamicResource TextSub}" Opacity="0.55" FontSize="' foldFs '">'
                 . '<TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/>'
                 . '<Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=RemarkBox}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>'
                 . '</Style></TextBlock.Style></TextBlock></Grid>'
         }
         return '<Grid Grid.Column="2" MinHeight="' this._CtrlH() '" Margin="-5,0,0,0">'
             . '<TextBox Name="Remark_' t '_' i '" Text="' this._XmlEsc(remark) '"' box '/>'
-            . '<TextBlock Text="' ph '" IsHitTestVisible="False" VerticalAlignment="Center" Margin="1,0,1,0" HorizontalAlignment="Left" Foreground="{DynamicResource TextSub}" Opacity="0.55" FontSize="' foldFs '">'
+            . '<TextBlock Text="' ph '" IsHitTestVisible="False" VerticalAlignment="Center" Margin="5,0,1,0" HorizontalAlignment="Left" Foreground="{DynamicResource TextSub}" Opacity="0.55" FontSize="' foldFs '">'
             . '<TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/>'
             . '<Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=Remark_' t '_' i '}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>'
             . '</Style></TextBlock.Style></TextBlock></Grid>'
@@ -347,7 +348,7 @@
         isNetwork := !FoldKindUsesModuleKey(kind) && triggerSymbol == "Network"
         isGesture := !FoldKindUsesModuleKey(kind) && triggerSymbol == "Gesture"
         isMacroLib := !FoldKindUsesModuleKey(kind) && triggerSymbol == "SubMacro"   ; 触发方式=宏：不绑触发，供宏操作调用
-        canEditTKType := triggerSymbol == "Normal" || kind == "Replace"
+        canEditTKType := kind == "Trigger" && triggerSymbol == "Normal"
         hasTriggerEntries := kind == "Trigger" || kind == "Replace"
 
         if (isVoice) {
@@ -382,11 +383,11 @@
             . this._BuildSeqNoXaml(false, t, i, rowSel)
             . this._BuildItemRemarkFieldXaml(t, i, item.Remark, false)
             . '<DockPanel Grid.Column="4" LastChildFill="True" HorizontalAlignment="Left" Visibility="' (kind == "Replace" ? "Visible" : "Visible") '" Margin="0">'
-            . (kind == "Trigger" ? this._BuildTriggerSourceCombo(false, t, i) : "")
+            . (kind == "Trigger" ? this._BuildTriggerSourceCombo(false, t, i) : '<Border DockPanel.Dock="Left" Width="134"/>')
             . (hasTriggerEntries ? this._TriggerEntries(triggerField, false, "TKBtn_" t "_" i, tkStr) : triggerField)
             . '</DockPanel>'
             . (isNetwork ? '<Button Grid.Column="5" Name="NetHelp_' t '_' i '" Style="{StaticResource RmtItemFieldBtn}" Width="' this._CtrlH() '" HorizontalAlignment="Left" Margin="0,0,4,0" Content="&#xE946;" ToolTip="' GetLang("网络触发说明") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14"/>' : '')
-            . '<ComboBox Grid.Column="5" Name="TKType_' t '_' i '" Width="82" Style="{StaticResource RmtItemCombo}" Margin="0" SelectedIndex="' tkTypeIdx '" IsEnabled="' (canEditTKType ? "True" : "False") '" Visibility="' ((GetMacroTriggerSymbol(tableItem, item) == "String" || isMacroLib || isNetwork || isMenu || isUI || isVoice || isTiming || isGesture) ? "Collapsed" : "Visible") '" ToolTip="' GetLang("触发类型") '">'
+            . '<ComboBox Grid.Column="5" Name="TKType_' t '_' i '" Width="82" Style="{StaticResource RmtItemCombo}" Margin="0" SelectedIndex="' tkTypeIdx '" IsEnabled="' (canEditTKType ? "True" : "False") '" Visibility="' ((GetMacroTriggerSymbol(tableItem, item) == "String" || isMacroLib || isNetwork || isMenu || isUI || isVoice || isTiming || isGesture || kind == "Replace") ? "Collapsed" : "Visible") '" ToolTip="' GetLang("触发类型") '">'
             . '<ComboBoxItem Content="' GetLang("按下") '"/><ComboBoxItem Content="' GetLang("松开") '"/><ComboBoxItem Content="' GetLang("松止") '"/><ComboBoxItem Content="' GetLang("开关") '"/><ComboBoxItem Content="' GetLang("长按") '"/><ComboBoxItem Content="' GetLang("双击") '"/>'
             . '</ComboBox>'
             . this._BuildItemEditGroupWrap(false, t

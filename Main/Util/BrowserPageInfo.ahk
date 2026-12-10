@@ -159,11 +159,14 @@ class BrowserPageInfo {
             loop children.Length
                 pending.Push(children[children.Length - A_Index + 1])
         }
+        windowTitle := ""
+        if (hwnd)
+            try windowTitle := WinGetTitle("ahk_id " hwnd)
         url := ""
         for document in documents {
             ; Chromium 会在标签的可访问名称末尾追加内存占用等信息。
             if (document.title == title || (document.title != "" && InStr(title, document.title " - ", true) == 1
-                && InStr(WinGetTitle(hwnd), document.title, true) == 1)) {
+                && InStr(windowTitle, document.title, true) == 1)) {
                 url := document.url
                 title := document.title
                 break

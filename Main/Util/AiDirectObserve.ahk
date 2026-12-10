@@ -143,6 +143,11 @@ class AiDirectObserve {
         hwnd := AiDirectControl.Int(p, "hwnd", "", 1, 0x7FFFFFFFFFFFFFFF)
         if (!DllCall("IsWindow", "Ptr", hwnd))
             throw Error("目标窗口不存在。")
+        ; 固定窗口身份，枚举每个控件时不再重复查询可能已关闭的窗口。
+        target := "ahk_id " hwnd
+        try windowInfo := {exe: WinGetProcessName(target), windowClass: WinGetClass(target), title: WinGetTitle(target)}
+        catch TargetError
+            throw Error("目标窗口不存在。")
         limit := AiDirectControl.Int(p, "limit", 80, 1, 150)
         filter := String(p.Get("filter", ""))
         root := WindowControl._Object(6, WindowControl._Automation(), "Ptr", hwnd)
@@ -164,7 +169,7 @@ class AiDirectObserve {
                 if (path.Length < 10)
                     pending.Push({element: child, path: path})
                 if (filter == "" || InStr(key["name"], filter) || InStr(key["id"], filter)) {
-                    selector := Map("exe", WinGetProcessName(hwnd), "windowClass", WinGetClass(hwnd), "titleContains", WinGetTitle(hwnd), "path", path)
+                    selector := Map("exe", windowInfo.exe, "windowClass", windowInfo.windowClass, "titleContains", windowInfo.title, "path", path)
                     entry := Map("name", key["name"], "type", key["type"], "id", key["id"], "enabled", WindowControl._Int(child, 28) ? JSON.true : JSON.false,
                         "selector", JSON.stringify(selector, 0))
                     try entry["bounds"] := WindowControl._Bounds(child)
@@ -175,6 +180,8 @@ class AiDirectObserve {
                 child := WindowControl._Object(6, walker, "Ptr", child)
             }
         }
+        if (!DllCall("IsWindow", "Ptr", hwnd))
+            throw Error("目标窗口不存在。")
         return Map("hwnd", hwnd, "controls", result, "truncated", pending.Length || visited >= 600 || A_TickCount >= deadline ? JSON.true : JSON.false)
     }
 

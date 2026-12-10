@@ -344,9 +344,11 @@ class FrontInfoGui {
 
         CoordMode("Mouse", "Screen")
         MouseGetPos &mouseX, &mouseY, &winId
+        if (!winId)
+            return
         try {
-            title := WinGetTitle(winId)
-            className := WinGetClass(winId)
+            title := WinGetTitle("ahk_id " winId)
+            className := WinGetClass("ahk_id " winId)
             try {
                 WinPID := WinGetPID("ahk_id " winId)
                 process := ProcessGetName(WinPID)
@@ -470,9 +472,11 @@ class FrontInfoGui {
     OnF1() {
         CoordMode("Mouse", "Screen")
         MouseGetPos &mouseX, &mouseY, &winId
+        if (!winId)
+            return
         try {
-            title := WinGetTitle(winId)
-            className := WinGetClass(winId)
+            title := WinGetTitle("ahk_id " winId)
+            className := WinGetClass("ahk_id " winId)
             try {
                 WinPID := WinGetPID("ahk_id " winId)
                 process := ProcessGetName(WinPID)

@@ -121,7 +121,8 @@ class AiDecision {
             hwnd := this.FindWindow(resolveWindow == "" ? resolve(data.WinInfo) : resolveWindow(data.WinInfo))
         if (source == "活动窗口" || source == "屏幕文字" || hwnd) {
             infoHwnd := hwnd ? hwnd : WinExist("A")
-            try context.window := {title: WinGetTitle(infoHwnd), process: WinGetProcessName(infoHwnd), class: WinGetClass(infoHwnd)}
+            if (infoHwnd)
+                try context.window := {title: WinGetTitle(infoHwnd), process: WinGetProcessName(infoHwnd), class: WinGetClass(infoHwnd)}
         }
         imageUrl := ""
         if (this.UsesRegion(source) && !cancelled()) {

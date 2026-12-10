@@ -1740,22 +1740,21 @@ class MouseWinData {
     }
 
     UpdateInfo() {
-        this.HasError := false
+        ; 更新期间目标可能消失，失败时不能保留上一窗口的匹配信息。
+        this.HasError := true
+        this.WinId := 0, this.WinTitle := "", this.WinClass := "", this.WinProcess := ""
         MouseGetPos &mouseX, &mouseY, &winId
+        if (!winId)
+            return
+        target := "ahk_id " winId
         try {
-            this.WinId := winId
-            this.WinTitle := WinGetTitle(winId)
-            this.WinClass := WinGetClass(winId)
-            try {
-                WinPID := WinGetPID("ahk_id " winId)
-                this.WinProcess := ProcessGetName(WinPID)
-            }
-            catch {
-                this.WinProcess := ""
-            }
-        }
-        catch as e {
-            this.HasError := true
+            title := WinGetTitle(target), className := WinGetClass(target)
+            process := ""
+            try process := ProcessGetName(WinGetPID(target))
+            if (!DllCall("user32\IsWindow", "Ptr", winId))
+                return
+            this.WinId := winId, this.WinTitle := title, this.WinClass := className, this.WinProcess := process
+            this.HasError := false
         }
     }
 

@@ -1312,9 +1312,9 @@ public class VirtualListHost
         r.TouchEntryVis = r.Source == 4 ? "Visible" : "Collapsed";
         r.TKTypeEnabled = r.Source <= 1;
         r.LoopEnabled = r.Kind == 1 || r.Kind == 2 || !(r.Source <= 1 && r.TKType == 2);
-        // 按键替换保留触发键和类型，编辑按钮打开替换映射，循环次数禁用
+        // 按键替换只保留触发键，编辑按钮打开替换映射，循环次数禁用
         if (r.Kind == 3) {
-            r.TKTypeEnabled = true;
+            r.TKTypeEnabled = false;
             r.LoopEnabled = false;
         }
         bool isNetRow = f.Length > 9 && f[9] == "1";
@@ -1325,7 +1325,7 @@ public class VirtualListHost
         bool gestureEditor = r.Kind == 0 && r.TKType == -1;
         r.GestureEditorVis = gestureEditor ? "Visible" : "Collapsed";
         r.ConfigEditorVis = !gestureEditor && (r.Kind != 0 || r.Source != 8) ? "Visible" : "Collapsed";
-        r.NetTypeVis = (r.Kind != 3 && (r.Source == 2 || r.Source == 8 || isNetRow || isImageConfigRow || isTimingRow || isVoiceRow)) ? "Collapsed" : "Visible";
+        r.NetTypeVis = (r.Kind == 3 || r.Source == 2 || r.Source == 8 || isNetRow || isImageConfigRow || isTimingRow || isVoiceRow) ? "Collapsed" : "Visible";
         r.KeyInputVis = (isImageConfigRow || isTimingRow) ? "Collapsed" : "Visible";
         r.ImageConfigVis = isImageConfigRow ? "Visible" : "Collapsed";
         r.HasConfigImage = f.Length > 11 && f[11] == "1";

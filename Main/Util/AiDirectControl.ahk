@@ -191,7 +191,10 @@ class AiDirectControl {
                 WinActivate(hwnd)
                 if (!WinWaitActive(hwnd, , 2))
                     throw Error("无法激活目标窗口。")
-                return Map("hwnd", hwnd, "title", WinGetTitle(hwnd))
+                try title := WinGetTitle("ahk_id " hwnd)
+                catch TargetError
+                    throw Error("目标窗口已不存在。")
+                return Map("hwnd", hwnd, "title", title)
             case "移动", "点击", "拖拽":
                 point := this.Point(p)
                 speed := this.Int(p, "speed", 90, 1, 100)
