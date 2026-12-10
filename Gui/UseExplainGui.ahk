@@ -101,7 +101,10 @@ class UseExplainGui {
         imgSv.Add("StackPanel").Name("ImageStrip").Orientation("Horizontal").VerticalAlignment("Center").Margin("4,0")
 
         bottom := main.Add("StackPanel").Grid_Row(2).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center")
-        bottom.Add("Button").Name("BtnSure").Content(GetLang("确定")).Width(100).Height(32).MinHeight(32).Margin("4,0").Cursor("Hand")
+        sureBtn := bottom.Add("Button").Name("BtnSure").Content(GetLang("确定")).Width(100).Height(32).MinHeight(32).Margin("4,0").Cursor("Hand")
+            .Background("{DynamicResource ActionBg}").Foreground("{DynamicResource ActionText}").FontWeight("Bold")
+            .BorderBrush("{DynamicResource ActionStroke}").BorderThickness("1")
+        sureBtn.InjectResources(XamlFluentPrimaryButtonStyle())
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", "")
@@ -153,9 +156,18 @@ class UseExplainGui {
             . '<Image.Source><BitmapImage UriSource="' src '" CacheOption="OnLoad" CreateOptions="IgnoreImageCache"/></Image.Source>'
             . '</Image>'
             . '<Button Name="BtnImgClose_' id '" Width="22" Height="22" HorizontalAlignment="Right" VerticalAlignment="Top"'
-            . ' Margin="0,2,2,0" Padding="0" Cursor="Hand" Background="{DynamicResource TitleBarColor}" BorderThickness="1"'
-            . ' Foreground="{DynamicResource TitleBarForeground}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="10"'
-            . ' Content="' Chr(0xE711) '" ToolTip="' this._EscapeXml(GetLang("删除")) '"/>'
+            . ' Margin="0,2,2,0" Padding="0" Cursor="Hand" Background="{DynamicResource FoldHeaderBg}"'
+            . ' BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1"'
+            . ' Foreground="{DynamicResource TextMain}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="10"'
+            . ' Content="' Chr(0xE711) '" ToolTip="' this._EscapeXml(GetLang("删除")) '">'
+            . '<Button.Template><ControlTemplate TargetType="Button">'
+            . '<Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"'
+            . ' BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3">'
+            . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>'
+            . '<ControlTemplate.Triggers>'
+            . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>'
+            . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonPressBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>'
+            . '</ControlTemplate.Triggers></ControlTemplate></Button.Template></Button>'
             . '</Grid>'
     }
 

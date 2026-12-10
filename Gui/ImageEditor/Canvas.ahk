@@ -92,6 +92,7 @@
             .MinWidth(w).Height(28).MinHeight(28).Padding("10,0").Margin("0,0,6,0").FontSize("11").Cursor("Hand")
             .Foreground("{DynamicResource TextMain}").Background("{DynamicResource ControlBg}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
+        btn.InjectResources(XamlFluentButtonStyle())
         if (tip != "")
             btn.ToolTip(tip)
         return btn
@@ -117,6 +118,7 @@
             .Cursor("Hand").Margin("0").VerticalAlignment("Center")
             .Foreground("{DynamicResource TextMain}").Background("{DynamicResource ControlBg}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
+        btn.InjectResources(XamlFluentButtonStyle())
         if (tip != "")
             btn.ToolTip(tip)
         btn.Add("Path")
@@ -134,6 +136,7 @@
             .FontSize("13").Cursor("Hand").Margin("0").VerticalAlignment("Center")
             .Foreground("{DynamicResource TextMain}").Background("{DynamicResource ControlBg}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
+        btn.InjectResources(XamlFluentButtonStyle())
         if (tip != "")
             btn.ToolTip(tip)
         return btn

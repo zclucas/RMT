@@ -49,10 +49,7 @@ class OperationSubGui {
             try SafeGuiFromHwnd(this.OwnerHwnd).Opt("+Disabled")
         }
         this.Init(Index, ExpressStr)
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
-            this._CloseWindow()
-            return
-        }
+        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
     }
 
     ; 兼容接口：原生 AddGui() 创建并显示窗口（MacroGraphFormal.ahk:577 直接调用）。
@@ -61,8 +58,7 @@ class OperationSubGui {
         if (IsObject(this.ui) && !this._closed)
             return
         this._BuildAndShow()
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))
-            this._CloseWindow()
+        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
     }
 
     _BuildAndShow() {
@@ -71,7 +67,8 @@ class OperationSubGui {
         title := this.ParentTile GetLang("表达式")
         this._title := title
         titleHeight := "30"
-        okStyle := FrontInfoGui._OkBtnHoverStyle()
+        btnStyle := XamlFluentButtonStyle()
+        okStyle := XamlFluentPrimaryButtonStyle()
 
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(XAMLHost.FontSize())
         main.Rows(titleHeight, "*")
@@ -81,7 +78,7 @@ class OperationSubGui {
         chrome := XAMLHost.AddTitleBar(main, title, titleHeight)
 
         ; === 内容 ===
-        body := main.Add("StackPanel").Grid_Row(1).Margin("10,6,10,6")
+        body := main.Add("StackPanel").Grid_Row(1).Margin("12,8,12,10")
 
         ; 当前运算表达式（可编辑）+ 右侧清空
         body.Add("TextBlock").Text(GetLang("当前运算表达式（可编辑）")).Foreground("{DynamicResource TextMain}").FontSize("12")
@@ -89,6 +86,7 @@ class OperationSubGui {
         exprRow.Cols("*", "6", "26")
         exprRow.Add("TextBox").Name("ExpressionCon").Grid_Column(0).Height(26).MinHeight(26)
             .VerticalContentAlignment("Center").Padding("4,0").FontSize("11")
+            .Style("{StaticResource RmtSingleLineTextBox}")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
         clearExpr := exprRow.Add("Button").Name("BtnClearExpr").Grid_Column(2).Width(26).Height(26).MinHeight(26)
@@ -97,7 +95,7 @@ class OperationSubGui {
             .HorizontalContentAlignment("Center").VerticalContentAlignment("Center")
             .Foreground("{DynamicResource ErrorColor}").Background("{DynamicResource ControlBg}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
-        clearExpr.InjectResources(FrontInfoGui._ToolBtnHoverStyle())
+        clearExpr.InjectResources(btnStyle)
 
         ; 变量：下拉框 + 添加（紧挨表达式下方）
         varRow := body.Add("StackPanel").Orientation("Horizontal").Margin("0,8,0,0")
@@ -110,17 +108,18 @@ class OperationSubGui {
             .Foreground("{DynamicResource TextMain}").Background("{DynamicResource ControlBg}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
             .HorizontalContentAlignment("Center").VerticalContentAlignment("Center")
-        addVarBtn.InjectResources(FrontInfoGui._ToolBtnHoverStyle())
+        addVarBtn.InjectResources(btnStyle)
 
         ; 运算符：单行正方形按钮
         body.Add("TextBlock").Text(GetLang("运算符")).Margin("0,8,0,0").Foreground("{DynamicResource TextMain}").FontSize("12")
         opRow := body.Add("StackPanel").Orientation("Horizontal").Margin("0,4,0,0")
         for pair in this._OpBtnPairs {
-            opRow.Add("Button").Name(pair[2]).Content(pair[1]).Width(30).Height(30).MinHeight(30).Margin("0,0,6,0")
+            opBtn := opRow.Add("Button").Name(pair[2]).Content(pair[1]).Width(30).Height(30).MinHeight(30).Margin("0,0,6,0")
                 .Cursor("Hand").ToolTip(GetLang(pair[3])).Padding("0")
                 .HorizontalContentAlignment("Center").VerticalContentAlignment("Center")
                 .Foreground("{DynamicResource TextMain}").Background("{DynamicResource ControlBg}")
                 .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
+            opBtn.InjectResources(btnStyle)
         }
 
         ; 数值处理：符号按钮；最大值/最小值用文本
@@ -137,10 +136,11 @@ class OperationSubGui {
                 btn.FontSize("11")
             else
                 btn.Width(30).FontFamily(pair[6]).FontSize("13")
+            btn.InjectResources(btnStyle)
         }
 
         ; 底部：计算结果（与确定同款）+ 确定，间距 50px
-        btnRow := body.Add("StackPanel").Orientation("Horizontal").HorizontalAlignment("Center").Margin("0,10,0,0")
+        btnRow := body.Add("StackPanel").Orientation("Horizontal").HorizontalAlignment("Center").Margin("0,12,0,0")
         calcBtn := btnRow.Add("Button").Name("BtnCalcResult").Content(GetLang("计算结果"))
             .Width(100).Height(32).MinHeight(32).Margin("0,0,50,0").Cursor("Hand")
             .Background("{DynamicResource ActionBg}").Foreground("{DynamicResource ActionText}")
@@ -152,7 +152,7 @@ class OperationSubGui {
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
         this.Gui := this.ui   ; 兼容访问器：外部仅做空判断（MacroGraphFormal.ahk:576）
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="448" Height="300"')
+        CmdEditorForm.ApplyWindowSize(this.ui, title, 448, this.OwnerHwnd)
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 

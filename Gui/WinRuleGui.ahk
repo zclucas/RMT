@@ -55,7 +55,7 @@ class WinRuleGui {
         chrome := XAMLHost.AddTitleBar(main, title, titleHeight)
 
         ; === 内容 ===
-        body := main.Add("Grid").Grid_Row(1).Margin("10,14")
+        body := main.Add("Grid").Grid_Row(1).Margin("12,12")
         body.Rows("36", "36", "36", "*")
         body.Cols(CmdEditorForm.LabelWidth(), "100")
 
@@ -75,7 +75,7 @@ class WinRuleGui {
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
 
         btnRow := body.Add("StackPanel").Grid_Row(3).Grid_ColumnSpan(2).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center")
-        btnRow.Add("Button").Name("BtnOk").Content(GetLang("确定")).Width(80).Height(32).MinHeight(32)
+        AddCmdOkBtn(btnRow, "BtnOk")
 
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)

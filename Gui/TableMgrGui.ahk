@@ -18,15 +18,33 @@ class TableMgrGui {
     _Build() {
         this.closed := false
         panel := XAML_Generator("StackPanel").Margin("16")
-        panel.Add("TextBlock").Text(GetLang("管理主窗口页签：可新增/重命名/删除表。删除表会同时删除其中的全部宏。")).TextWrapping("Wrap").Margin("0,0,0,12")
-        header := panel.Add("Grid").Margin("8,0,8,6")
-        header.Cols("45", "*", "110", "80")
+        panel.Add("TextBlock").Text(GetLang("管理主窗口页签：可新增/重命名/删除表。删除表会同时删除其中的全部宏。"))
+            .TextWrapping("Wrap").Margin("0,0,0,12").Foreground("{DynamicResource TextMain}")
+        headBd := panel.Add("Border").Background("{DynamicResource FoldHeaderBg}")
+            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").CornerRadius("4").Padding("8,0").Margin("0,0,0,8")
+        header := headBd.Add("Grid").Height(32)
+        header.Cols("44", "*", "112", "80")
         for i, label in ["#", GetLang("表名"), GetLang("类型"), GetLang("条目数")]
-            header.Add("TextBlock").Grid_Column(i - 1).Text(label).FontWeight("Bold")
+            header.Add("TextBlock").Grid_Column(i - 1).Text(label).FontWeight("SemiBold")
+                .Foreground("{DynamicResource TextMain}").VerticalAlignment("Center")
         panel.Add("ListBox").Name("TableLV").Height(280).HorizontalContentAlignment("Stretch")
+            .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
+        btnStyle := XamlFluentButtonStyle()
+        primaryBtnStyle := XamlFluentPrimaryButtonStyle()
         buttons := panel.Add("StackPanel").Orientation("Horizontal").Margin("0,12,0,0")
-        for i, label in [GetLang("新增表"), GetLang("重命名"), GetLang("删除表"), GetLang("关闭")]
-            buttons.Add("Button").Name("TableBtn" i).Content(label).Width(100).MinHeight(30).Margin("0,0,8,0").IsCancel(i == 4 ? "True" : "False")
+        for i, label in [GetLang("新增表"), GetLang("重命名"), GetLang("删除表"), GetLang("关闭")] {
+            btn := buttons.Add("Button").Name("TableBtn" i).Content(label).Width(100).Height(32).MinHeight(32)
+                .Margin("0,0,8,0").Cursor("Hand").IsCancel(i == 4 ? "True" : "False")
+            if (i == 1) {
+                btn.Background("{DynamicResource ActionBg}").Foreground("{DynamicResource ActionText}").FontWeight("Bold")
+                    .BorderBrush("{DynamicResource ActionStroke}").BorderThickness("1")
+                btn.InjectResources(primaryBtnStyle)
+            } else {
+                btn.Background("{DynamicResource ControlBg}").Foreground("{DynamicResource TextMain}")
+                    .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
+                btn.InjectResources(btnStyle)
+            }
+        }
         this.ui := XamlWin.Create(GetLang("表管理"), panel, 560, 445)
         this.ui.OnEvent("TableLV", "MouseDoubleClick", (*) => this._Rename())
         this.ui.OnEvent("TableBtn1", "Click", (*) => this._Add())

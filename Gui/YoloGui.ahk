@@ -51,13 +51,16 @@ class YoloGui {
         finally {
             this._flushBatch()
         }
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
+        if (!CmdEditorForm.Open(this.ui, XamlWin.Owner(this))) {
             this._CloseWindow()
             return
         }
         ; 行显隐必须在窗口真正建好之后推：改 ui.xaml 字符串只对下一次构造有效，
         ; 而 _BuildAndShow 时还读不到任务类型。放在这里既有时机也有任务信息。
         this._HideUnusedRows()
+        ; 插件补齐对话框必须在编辑器 Open/激活完成后再弹；若在 _BuildAndShow 里
+        ; 提前 SetTimer，WaitHwnd 一慢就会抢跑，对话框被随后激活的编辑器压住。
+        SetTimer(ObjBindMethod(this, "_EnsurePluginFiles"), -1)
     }
 
     Hwnd() {
@@ -106,9 +109,9 @@ class YoloGui {
         this._title := title
         height := XAMLHost.CmdTitleBarHeight()
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(CmdEditorForm.FontSize())
-        main.Rows(height, "Auto")
-        XAMLHost.AddCmdTitleBar(main, title, height)
-        body := main.Add("StackPanel").Grid_Row(1).Margin("16,8,16,12").Grid_IsSharedSizeScope("True")
+        main.Rows(height, "*")
+        chrome := XAMLHost.AddCmdTitleBar(main, title, height)
+        body := chrome.Body.Add("StackPanel").Margin("16,8,16,12").Grid_IsSharedSizeScope("True")
         this._Field(body, "备注", "Remark")
         this._BuildFields(body)
         this._BuildResultFields(body)
@@ -116,8 +119,7 @@ class YoloGui {
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", height)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"',
-            'Title="' this._EscapeXml(title) '" Width="' CmdEditorForm.Width '" SizeToContent="Height"')
+        CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd)
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, "%resources%", "")
         this.ui.OnEvent("Window", "Closing", XamlWin.BindCurrent(this, "OnWindowClosing"))
@@ -130,10 +132,6 @@ class YoloGui {
         this.ui.OnEvent("ActionType", "SelectionChanged", XamlWin.BindCurrent(this, "OnActionChanged"))
         this.ui.OnEvent("Source", "SelectionChanged", XamlWin.BindCurrent(this, "OnSourceChanged"))
         BindCmdEditorChrome(this.ui, "#指令手册/" this.CmdKey)
-        ; 插件文件缺失时先补齐再让用户填参数。
-        ; 必须等窗口真正激活后再弹：用 -50 会在 XamlWin.Open 尚未完成激活时抢跑，
-        ; 对话框会被随后显示的编辑器压到后面，点不到也看不见。
-        SetTimer(ObjBindMethod(this, "_EnsurePluginFiles"), -350)
     }
 
     ; 只更新核心文件、手删过插件目录，都会落到这里：打开编辑器就查缺，

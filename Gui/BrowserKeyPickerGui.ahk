@@ -42,8 +42,7 @@ class BrowserKeyPickerGui {
         }
         try {
             this.Init(initialKeys)
-            if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))
-                this._CloseWindow()
+            CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
         } catch as e {
             try RMTLogUi("浏览器按键", "打开窗口失败: " e.Message, RMT_LV_WARN)
             this._CloseWindow()
@@ -65,18 +64,18 @@ class BrowserKeyPickerGui {
         chrome := XAMLHost.AddTitleBar(main, title, titleHeight)
 
         ; === 主键盘区 ===
-        body := main.Add("Grid").Grid_Row(1).Margin("12,6,12,6")
+        body := main.Add("Grid").Grid_Row(1).Margin("12,8,12,4")
         sv := body.Add("ScrollViewer").VerticalScrollBarVisibility("Auto").HorizontalScrollBarVisibility("Disabled").ClipToBounds("True")
         kbHost := sv.Add("Grid")
         this._keyGrid := kbHost.Add("Canvas").Width("1109").Height("200").HorizontalAlignment("Center").VerticalAlignment("Top")
 
         ; === 底部按钮行 ===
-        btnRow := main.Add("StackPanel").Grid_Row(2).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center").Margin("0,10,0,12")
+        btnRow := main.Add("StackPanel").Grid_Row(2).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center").Margin("0,8,0,12")
         clearBtn := btnRow.Add("Button").Name("BtnClear").Content(GetLang("清空")).Width(88).Height(32).MinHeight(32).Cursor("Hand")
             .Background("{DynamicResource ActionBg}").Foreground("{DynamicResource ActionText}")
             .BorderBrush("{DynamicResource ActionStroke}").BorderThickness("1").FontSize(13).FontWeight("Bold")
             .Margin("0,0,160,0")
-        clearBtn.InjectResources(FrontInfoGui._OkBtnHoverStyle())
+        clearBtn.InjectResources(XamlFluentPrimaryButtonStyle())
         AddCmdOkBtn(btnRow, "BtnOk")
 
         ; === 生成键盘按键网格 ===
@@ -85,7 +84,7 @@ class BrowserKeyPickerGui {
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="1130" Height="310"')
+        CmdEditorForm.ApplyWindowSize(this.ui, title, 1130, this.OwnerHwnd, Map("Height", 310))
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 

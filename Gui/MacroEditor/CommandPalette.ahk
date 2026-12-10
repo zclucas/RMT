@@ -142,9 +142,9 @@
             if (!IsDeltaMoveCmd(config.name) && this._favSet.Has(config.name))
                 favCnt++
 
-        favBlock := panel.Add("Border").Background("{DynamicResource EditHoverBg}")
-            .BorderBrush("Transparent").BorderThickness("0").CornerRadius("4")
-            .Padding("0").Margin("0,1,0,8")
+        favBlock := panel.Add("Border").Background("{DynamicResource FoldHeaderBg}")
+            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").CornerRadius("4")
+            .Padding("0").Margin("0,0,0,8")
         favInner := favBlock.Add("StackPanel")
         this._AddCmdSectionHead(favInner, "FavToggle", "FavArrow", "FavCount", Chr(0xE734), GetLang("收藏"), this._favOpen, favCnt)
         favPanel := favInner.Add("StackPanel").Name("CmdFavPanel").Visibility(this._favOpen ? "Visible" : "Collapsed")

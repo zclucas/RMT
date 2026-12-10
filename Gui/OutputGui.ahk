@@ -34,13 +34,10 @@ class OutputGui {
             this._flushBatch()
         }
         ui := this.ui
-        opened := XamlWin.Open(ui, "", XamlWin.Owner(this))
+        CmdEditorForm.Open(ui, XamlWin.Owner(this))
         if (this.ui != ui)
             return
-        if (opened)
-            this.ToggleFunc(true)
-        else
-            this._CloseWindow()
+        this.ToggleFunc(true)
     }
 
     Hwnd() {
@@ -79,8 +76,9 @@ class OutputGui {
         chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight)
 
         ; === 内容 ===
-        body := main.Add("Grid").Grid_Row(1).Margin("16,10,16,12")
-        body.Rows("36", "22", "*", "36", "36", "56")
+        body := chrome.Body.Add("Grid").Margin("16,10,16,12")
+        ; HudPosRow 可折叠：Grid 行 Auto（Collapsed 收 0），行内 Height=36 与上下同间隔。
+        body.Rows("36", "22", "Auto", "36", "Auto", "56")
         body.Cols(CmdEditorForm.PairColumns()*)
 
         ; 行0：输出类型 + 备注（白底，内边距与下拉框一致）
@@ -90,10 +88,7 @@ class OutputGui {
         for t in GetLangArr(["发送内容", "粘贴内容", "悬浮显示", "宏监视器", "复制到剪切板"])
             ot.Add("ComboBoxItem").Content(t)
         CmdEditorForm.Label(body, "备注").Grid_Row(0).Grid_Column(3).VerticalAlignment("Center")
-        body.Add("TextBox").Grid_Row(0).Grid_Column(4).Name("RemarkCon").Height(26).MinHeight(26).MaxHeight(26).VerticalAlignment("Center")
-            .VerticalContentAlignment("Center").Padding("2,0")
-            .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
-            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
+        CmdEditorForm.TextBox(body, "RemarkCon", 26).Grid_Row(0).Grid_Column(4).VerticalAlignment("Center")
 
         ; 隐藏：旧「保存变量」仍供 Init/Save 读写，字符变量类型已移除故不展示
         hidden := body.Add("StackPanel").Grid_Row(4).Name("VarNameRow").Visibility("Collapsed")
@@ -102,6 +97,7 @@ class OutputGui {
         ; 行1-2：输出内容换行；标签右移，与文本框内文字左对齐（内容边距保持不变）
         CmdEditorForm.Label(body, "输出内容").Grid_Row(1).Grid_Column(0).VerticalAlignment("Bottom").Margin("0")
         body.Add("TextBox").Grid_Row(2).Grid_Column(0).Grid_ColumnSpan(5).Name("TextCon").AcceptsReturn("True").TextWrapping("Wrap")
+            .Style("{StaticResource RmtMultiLineTextBox}")
             .VerticalContentAlignment("Top").HorizontalContentAlignment("Left").Padding("2,4").MinHeight(72).Margin("0,4,0,4")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
@@ -115,11 +111,17 @@ class OutputGui {
         vt.Add("ComboBoxItem").Content(GetLang("变量"))
         vt.Add("ComboBoxItem").Content(GetLang("数组"))
         varRow.Add("ComboBox").Grid_Column(2).Name("VariCombo").Height(26).MinHeight(26).VerticalAlignment("Center")
-        varRow.Add("Button").Grid_Column(4).Name("BtnAddName").Content(GetLang("追加名")).Height(26).MinHeight(26).VerticalAlignment("Center")
-        varRow.Add("Button").Grid_Column(6).Name("BtnAddValue").Content(GetLang("追加值")).Height(26).MinHeight(26).VerticalAlignment("Center")
+        addName := varRow.Add("Button").Grid_Column(4).Name("BtnAddName").Content(GetLang("追加名")).Height(26).MinHeight(26).VerticalAlignment("Center")
+            .Background("{DynamicResource ControlBg}").Foreground("{DynamicResource TextMain}")
+            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").Cursor("Hand")
+        addName.InjectResources(XamlFluentButtonStyle())
+        addValue := varRow.Add("Button").Grid_Column(6).Name("BtnAddValue").Content(GetLang("追加值")).Height(26).MinHeight(26).VerticalAlignment("Center")
+            .Background("{DynamicResource ControlBg}").Foreground("{DynamicResource TextMain}")
+            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").Cursor("Hand")
+        addValue.InjectResources(XamlFluentButtonStyle())
 
         ; 行 4：悬浮显示位置选择，其它输出类型下隐藏
-        hudRow := body.Add("Grid").Grid_Row(4).Grid_ColumnSpan(5).Name("HudPosRow").Visibility("Collapsed")
+        hudRow := body.Add("Grid").Grid_Row(4).Grid_ColumnSpan(5).Name("HudPosRow").Height(36).MinHeight(36).Visibility("Collapsed")
         hudRow.Cols(CmdEditorForm.LabelWidth(), "*", 16, CmdEditorForm.LabelWidth() + (CmdEditorForm.Width - 32 - 16) / 2 - CmdEditorForm.LabelWidth())
         CmdEditorForm.Label(hudRow, "显示位置").Grid_Column(0).VerticalAlignment("Center").Margin("0")
         hp := hudRow.Add("ComboBox").Grid_Column(1).Name("HudPosCombo").Height(26).MinHeight(26).VerticalAlignment("Center")
@@ -135,7 +137,7 @@ class OutputGui {
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="' CmdEditorForm.Width '" Height="330"')
+        CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd)
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 

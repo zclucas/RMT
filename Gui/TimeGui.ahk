@@ -65,10 +65,8 @@ class TimeGui {
     }
 
     _Edit(parent, name, width := "") {
-        el := parent.Add("TextBox").Name(name).Height(26).MinHeight(26).VerticalAlignment("Center").HorizontalAlignment("Left")
-            .VerticalContentAlignment("Center").Padding("2,0").TextAlignment("Center")
-            .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
-            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
+        el := CmdEditorForm.TextBox(parent, name, 26).VerticalAlignment("Center").HorizontalAlignment("Left")
+            .TextAlignment("Center")
         if (width != "")
             el.Width(width)
         return el
@@ -110,12 +108,12 @@ class TimeGui {
         titleHeight := XAMLHost.CmdTitleBarHeight()
 
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(CmdEditorForm.FontSize())
-        main.Rows(titleHeight, "Auto")
+        main.Rows(titleHeight, "*")
 
         ; === 标题栏 ===
         chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight)
 
-        body := main.Add("Grid").Grid_Row(1).Margin("16,8,16,8")
+        body := chrome.Body.Add("Grid").Margin("16,8,16,8")
         body.Rows("Auto", "Auto", "Auto", "Auto")
         body.Cols("*")
 
@@ -179,7 +177,7 @@ class TimeGui {
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="608" Height="280" SizeToContent="Height"')
+        CmdEditorForm.ApplyWindowSize(this.ui, title, 608, this.OwnerHwnd)
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 
@@ -194,10 +192,7 @@ class TimeGui {
     }
 
     _ShowWindow() {
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
-            this._CloseWindow()
-            return
-        }
+        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
     }
 
     ToggleFunc(state) {

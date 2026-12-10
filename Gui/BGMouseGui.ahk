@@ -77,7 +77,7 @@ class BGMouseGui {
         main.Rows(titleHeight, "*")
 
         ; === 标题栏（F1 定位钮与移动指令同款）===
-        chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight)
+        chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight, , , , , , false)
 
         ; 与鼠标编辑器保持相同的选择链、双列坐标和可选参数布局。
         body := main.Add("Grid").Grid_Row(1).Margin("10,8,10,18")

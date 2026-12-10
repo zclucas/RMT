@@ -75,7 +75,7 @@ class BGKeyGui {
         main.Rows(titleHeight, "*")
 
         ; === 标题栏（执行钮走通用 BtnCmdPlay）===
-        chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight)
+        chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight, , , , , , false)
 
         ; === 内容 ===
         body := main.Add("Grid").Grid_Row(1).Margin("20,6,20,20")

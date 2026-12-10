@@ -56,10 +56,7 @@ class CompareProGui {
             try SafeGuiFromHwnd(this.OwnerHwnd).Opt("+Disabled")
         }
         this.Init(cmd)
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
-            this._CloseWindow()
-            return
-        }
+        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
         this.ToggleFunc(true)
     }
 
@@ -73,7 +70,8 @@ class CompareProGui {
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(CmdEditorForm.FontSize())
         main.Rows(titleHeight, "*")
 
-        XAMLHost.AddCmdTitleBar(main, title, titleHeight)
+        ; 分支列表自带 ScrollViewer 并靠 * 行铺满固定窗高；外层 BodyScroll 会让 * 行量成 0。
+        chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight, , , , , , false)
 
         body := main.Add("Grid").Grid_Row(1).Margin("16,8,16,12")
         body.Rows("*", "44")
@@ -90,14 +88,7 @@ class CompareProGui {
         meta.Cols(CmdEditorForm.LabelWidth(), "*")
         CmdEditorForm.Label(meta, "备注").Grid_Column(0).VerticalAlignment("Center")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        ; TextBox 默认模板会裁掉上下边，用外层 Border 画四边
-        remarkBd := meta.Add("Border").Grid_Column(1).Height("28").MinHeight("28").VerticalAlignment("Center")
-            .Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource ControlBorder}")
-            .BorderThickness("1").CornerRadius("3")
-            .SnapsToDevicePixels("True").UseLayoutRounding("True")
-        remarkBd.Add("TextBox").Name("RemarkCon").BorderThickness("0").Background("Transparent")
-            .Foreground("{DynamicResource InputText}").VerticalContentAlignment("Center").Padding("4,0")
-            .VerticalAlignment("Stretch")
+        CmdEditorForm.TextBox(meta, "RemarkCon").Grid_Column(1).VerticalAlignment("Center")
 
         sv := inner.Add("ScrollViewer").Grid_Row(1).MinHeight("0").VerticalAlignment("Stretch")
             .VerticalScrollBarVisibility("Auto").HorizontalScrollBarVisibility("Disabled")
@@ -109,9 +100,9 @@ class CompareProGui {
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="' CmdEditorForm.Width '" Height="540"')
+        CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd, Map("Height", 540))
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
-        this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
+        this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', XamlFluentButtonStyle(true, "RmtFluentButton"))
 
         this.ui.OnEvent("Window", "Closing", XamlWin.BindCurrent(this, "OnWindowClosing"))
         this.ui.OnEvent("Window", "LoadedHwnd", XamlWin.BindCurrent(this, "OnWindowLoad"))
@@ -159,26 +150,6 @@ class CompareProGui {
         return [name, op, val]
     }
 
-    _FlatBtnTemplate() {
-        return '<Button.Template><ControlTemplate TargetType="Button">'
-            . '<Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"'
-            . ' BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3"'
-            . ' SnapsToDevicePixels="True" UseLayoutRounding="True">'
-            . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>'
-            . '</Border>'
-            . '<ControlTemplate.Triggers>'
-            . '<Trigger Property="IsMouseOver" Value="True">'
-            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource EditHoverBg}"/>'
-            . '<Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/>'
-            . '</Trigger>'
-            . '<Trigger Property="IsPressed" Value="True">'
-            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource BtnPressBg}"/>'
-            . '</Trigger>'
-            . '<Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>'
-            . '</ControlTemplate.Triggers>'
-            . '</ControlTemplate></Button.Template>'
-    }
-
     _ChipXml(name, op := "", val := "", hideVal := false) {
         xml := '<Border Margin="0,0,4,2" Padding="3,1" CornerRadius="3" BorderThickness="1"'
             . ' BorderBrush="{DynamicResource ControlBorder}" Background="{DynamicResource InputBg}"'
@@ -201,8 +172,7 @@ class CompareProGui {
             . ' Height="20" MinHeight="20" Padding="6,0" Margin="0,0,4,2" Cursor="Hand"'
             . ' FontWeight="Bold" Foreground="{DynamicResource Accent}"'
             . ' Background="{DynamicResource ControlBg}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1">'
-            . this._FlatBtnTemplate()
-            . '</Button>'
+            . XamlFluentButtonStyleElement() '</Button>'
     }
 
     _InsertCondiXml() {
@@ -241,8 +211,7 @@ class CompareProGui {
             . ' Foreground="' fg '" Background="{DynamicResource ControlBg}"'
             . ' BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1"'
             . ' HorizontalAlignment="Center" VerticalAlignment="Center">'
-            . this._FlatBtnTemplate()
-            . '</Button>'
+            . XamlFluentButtonStyleElement() '</Button>'
     }
 
     _OpsXml(i) {

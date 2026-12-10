@@ -141,15 +141,15 @@ class TimingGui {
         titleHeight := "30"
         winW := 788
         winH := 270
-        this._btnStyle := '<Style TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource ActionHoverBg}"/><Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource ActionHoverStroke}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
-        this._editBtnStyle := '<Style TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource EditHoverBg}"/><Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource EditHoverStroke}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
+        this._btnStyle := XamlFluentPrimaryButtonStyle()
+        this._editBtnStyle := XamlFluentButtonStyle()
 
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(XAMLHost.FontSize())
         main.Rows(titleHeight, "*")
 
         chrome := XAMLHost.AddTitleBar(main, title, titleHeight)
 
-        body := main.Add("StackPanel").Grid_Row(1).Margin("16,10,16,8")
+        body := main.Add("StackPanel").Grid_Row(1).Margin("16,12,16,8")
 
         timeBoxW := "176"
         labelW := CmdEditorForm.LabelWidth()
@@ -276,9 +276,10 @@ class TimingGui {
     }
 
     _AddTextBox(parent, name, text, width, readOnly := false, centerText := false, padding := "6,0") {
-        tb := parent.Add("TextBox").Name(name).Text(text).Height(30).MinHeight(30)
+        tb := parent.Add("TextBox").Name(name).Text(text).Height(28).MinHeight(28)
             .FontSize(12).FontFamily(MainSoftData.FontType)
             .VerticalAlignment("Center").VerticalContentAlignment("Center")
+            .Style("{StaticResource RmtSingleLineTextBox}")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1").Padding(padding)
         if (width != "*")
@@ -584,13 +585,13 @@ class TimingGui {
 
         chrome := XAMLHost.AddTitleBar(main, title, titleHeight, "BtnClosePicker")
 
-        body := main.Add("StackPanel").Grid_Row(1).Margin("15,8,15,8")
+        body := main.Add("StackPanel").Grid_Row(1).Margin("16,8,16,8")
 
         body.Add("Calendar").Name("CalendarCon").HorizontalAlignment("Center").BorderThickness(0).Background("Transparent").Margin("0,0,0,8")
         body.Add("TextBlock").Name("HiddenDateText").SetMarkup("Text", "{Binding SelectedDate, ElementName=CalendarCon, StringFormat='{}{0:yyyy-MM-dd}'}").Visibility("Collapsed")
 
         timeGrid := body.Add("Grid").Margin("0,8,0,8").HorizontalAlignment("Center")
-        timeGrid.Cols("Auto", "5", "62", "3", "62", "3", "62")
+        timeGrid.Cols("Auto", "4", "64", "4", "64", "4", "64")
 
         CmdEditorForm.Label(timeGrid, "时间").Foreground("{DynamicResource TextMain}").FontSize(13).VerticalAlignment("Center").Grid_Column(0)
 
@@ -630,7 +631,7 @@ class TimingGui {
         okBtn := btnRow.Add("Button").Name("BtnPickerConfirm").Content(GetLang("确定"))
             .Background("{DynamicResource ActionBg}").Foreground("{DynamicResource ActionText}").FontWeight("Bold")
             .BorderBrush("{DynamicResource ActionStroke}").BorderThickness("1")
-            .FontSize(12).Cursor("Hand").Width(80).Height(28).Margin("0,0,10,0")
+            .FontSize(12).Cursor("Hand").Width(80).Height(28).Margin("0,0,12,0")
         okBtn.InjectResources(this._btnStyle)
 
         cancelBtn := btnRow.Add("Button").Name("BtnPickerCancel").Content(GetLang("取消"))

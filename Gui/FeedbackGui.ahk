@@ -91,10 +91,9 @@ class FeedbackGui {
         this.closed := false
         title := GetLang("提交反馈")
         titleHeight := "30"
-        ; 次要按钮：白底描边，悬停浅色
-        this._btnStyle := '<Style TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource EditHoverBg}"/><Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource EditHoverStroke}"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource EditHoverBg}"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="bd" Property="Opacity" Value="0.45"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
-        ; 主按钮：Action 实心，悬停/按下加深
-        this._btnPrimaryStyle := '<Style TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource ActionHoverBg}"/><Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource ActionHoverStroke}"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource ActionPressBg}"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="bd" Property="Opacity" Value="0.45"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
+        ; 次要/主操作按钮：与主界面 Fluent 2 悬停态一致
+        this._btnStyle := XamlFluentButtonStyle()
+        this._btnPrimaryStyle := XamlFluentPrimaryButtonStyle()
 
         main := XAML_Generator("Grid").Name("FeedbackDropTarget")
             .Background("{DynamicResource BgColor}").TextElement_FontSize(XAMLHost.FontSize())
@@ -121,9 +120,10 @@ class FeedbackGui {
 
         CmdEditorForm.Label(root, "标题").Name("TitleInputLabel").Grid_Row(1).ToolTip(GetLang("一句话说清问题，至少 4 个字；不要和已有帖子重名"))
             .Foreground("{DynamicResource TextSub}").FontSize(12).Margin("2,0,0,5")
-        root.Add("TextBox").Name("TitleInput").Grid_Row(2).Height(28).Margin("0,0,0,12")
-            .Foreground("{DynamicResource TextMain}").Background("{DynamicResource InputBg}")
-            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
+        root.Add("TextBox").Name("TitleInput").Grid_Row(2).Height(28).MinHeight(28).Margin("0,0,0,12")
+            .Style("{StaticResource RmtSingleLineTextBox}")
+            .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
+            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
             .VerticalContentAlignment("Center")
 
         descriptionRow := root.Add("Grid").Grid_Row(3).Margin("2,0,0,5")

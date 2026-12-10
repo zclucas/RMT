@@ -477,20 +477,20 @@ class XamlWin {
                 if (owner == 0)
                     try ui.Update("Window", "NativeOwner", String(ownerHwnd))
             } else if (owner != 0) {
-                ; 非模态：解除属主（daemon 创建时可能已设置），转为独立顶级窗口
+                ; 非模态：解除属主（daemon 创建时可能已设置）。
+                ; 只改样式位 + FRAMECHANGED，禁止 hide/show —— 否则任务栏会注销再登记，图标闪一下。
                 DllCall(XamlWin._setWindowLong, "Ptr", ui.wpfHwnd, "Int", -8, "Ptr", 0)
-                DllCall("user32\ShowWindow", "Ptr", ui.wpfHwnd, "Int", 0)
-                DllCall("user32\ShowWindow", "Ptr", ui.wpfHwnd, "Int", 8)
+                DllCall("user32\SetWindowPos", "Ptr", ui.wpfHwnd, "Ptr", 0
+                    , "Int", 0, "Int", 0, "Int", 0, "Int", 0, "UInt", 0x37)
             }
             ; 有属主 + APPWINDOW：保留自身任务栏按钮与 Alt+Tab 项，同时位于主窗口之上；
             ; 无属主 + APPWINDOW：确保独立窗口始终具有任务栏按钮。
+            ; 引擎 Show 前已 ApplyTaskbarExStyle；这里只做兜底，同样不 hide/show。
             ex := DllCall(XamlWin._getWindowLong, "Ptr", ui.wpfHwnd, "Int", -20, "Ptr")
             if (!(ex & 0x40000)) {
                 DllCall(XamlWin._setWindowLong, "Ptr", ui.wpfHwnd, "Int", -20, "Ptr", ex | 0x40000)
                 DllCall("user32\SetWindowPos", "Ptr", ui.wpfHwnd, "Ptr", 0
                     , "Int", 0, "Int", 0, "Int", 0, "Int", 0, "UInt", 0x37)
-                DllCall("user32\ShowWindow", "Ptr", ui.wpfHwnd, "Int", 0)
-                DllCall("user32\ShowWindow", "Ptr", ui.wpfHwnd, "Int", 8)
             }
         }
         if (activate) {
@@ -586,6 +586,35 @@ class XamlWin {
             }
         }
     }
+}
+
+
+; 子窗普通按钮：与主界面一致的悬停/按下（MainButton* + Accent 描边）。
+; keyed=true 时带 x:Key，便于注入资源字典；false 时作 TargetType 默认样式。
+; AddXamlItem 片段经 XamlReader 独立解析，看不到 Window.Resources，
+; 动态按钮请用 XamlFluentButtonStyleElement() 嵌进 Button 本体，勿写 StaticResource。
+XamlFluentButtonStyle(keyed := false, key := "RmtFluentButton", cornerRadius := "4") {
+    styleKey := keyed ? (' x:Key="' key '"') : ""
+    return '<Style' styleKey ' TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="' cornerRadius '" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers>'
+        . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>'
+        . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonPressBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>'
+        . '<Trigger Property="IsEnabled" Value="False"><Setter TargetName="Bd" Property="Opacity" Value="0.45"/></Trigger>'
+        . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
+}
+
+; 供 AddXamlItem 动态按钮内联：片段解析时查不到 Window 资源字典。
+XamlFluentButtonStyleElement(cornerRadius := "4") {
+    return '<Button.Style>' XamlFluentButtonStyle(false, "RmtFluentButton", cornerRadius) '</Button.Style>'
+}
+
+; 子窗主操作按钮：Action 底 + MainAction* 悬停/按下。
+XamlFluentPrimaryButtonStyle(keyed := false, key := "RmtFluentPrimaryButton", cornerRadius := "4") {
+    styleKey := keyed ? (' x:Key="' key '"') : ""
+    return '<Style' styleKey ' TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ActionStroke}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="' cornerRadius '" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers>'
+        . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainActionHoverBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>'
+        . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainActionPressBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>'
+        . '<Trigger Property="IsEnabled" Value="False"><Setter TargetName="Bd" Property="Opacity" Value="0.45"/></Trigger>'
+        . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
 }
 
 ; 普通状态按钮：透明底和边框，选中填色，悬停独立反馈。

@@ -64,7 +64,7 @@ class CustomInputGui {
 
         chrome := XAMLHost.AddTitleBar(main, title, titleHeight)
 
-        body := main.Add("Grid").Grid_Row(1).Margin("10,6,10,12")
+        body := main.Add("Grid").Grid_Row(1).Margin("12,8,12,12")
         body.Rows("Auto", "*", "48")
         prompt := body.Add("StackPanel").Grid_Row(0)
         prompt.Add("TextBlock").Name("LabelCon").Text("").Margin("0,0,0,5")
@@ -128,8 +128,8 @@ class CustomInputGui {
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource EditHoverBg}"/>
-                                <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource EditHoverStroke}"/>
+                                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/>
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource Accent}"/>
                             </Trigger>
                             <Trigger Property="Tag" Value="Recording">
                                 <Setter TargetName="Surface" Property="Background" Value="{DynamicResource ActionBg}"/>
@@ -138,8 +138,8 @@ class CustomInputGui {
                                 <Setter Property="Foreground" Value="{DynamicResource ActionText}"/>
                             </Trigger>
                             <Trigger Property="Tag" Value="Starting">
-                                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource EditHoverBg}"/>
-                                <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource EditHoverStroke}"/>
+                                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/>
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource Accent}"/>
                                 <Setter Property="Cursor" Value="Wait"/>
                             </Trigger>
                             <MultiTrigger>
@@ -147,8 +147,8 @@ class CustomInputGui {
                                     <Condition Property="Tag" Value="Recording"/>
                                     <Condition Property="IsMouseOver" Value="True"/>
                                 </MultiTrigger.Conditions>
-                                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource ActionHoverBg}"/>
-                                <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource ActionHoverStroke}"/>
+                                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource MainActionHoverBg}"/>
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource Accent}"/>
                             </MultiTrigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>

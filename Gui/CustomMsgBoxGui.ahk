@@ -47,10 +47,11 @@ class CustomMsgBoxGui {
         chrome := XAMLHost.AddTitleBar(main, title, titleHeight, , , "Images\Soft\Output.png")
 
         ; === 内容 ===
-        body := main.Add("Grid").Grid_Row(1).Margin("10,12")
+        body := main.Add("Grid").Grid_Row(1).Margin("12,12")
         body.Rows("*", "48")
         body.Add("TextBox").Grid_Row(0).Name("TextCon").AcceptsReturn("True").TextWrapping("Wrap").IsReadOnly("True")
             .VerticalContentAlignment("Top")
+            .Style("{StaticResource RmtMultiLineTextBox}")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
             .ScrollViewer_VerticalScrollBarVisibility("Auto")

@@ -72,7 +72,7 @@ class WaitGui {
         chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight)
 
         ; === 内容 ===
-        body := main.Add("StackPanel").Grid_Row(1).Margin("16,8,16,12").Grid_IsSharedSizeScope("True")
+        body := chrome.Body.Add("StackPanel").Margin("16,8,16,12").Grid_IsSharedSizeScope("True")
 
         remark := CmdEditorForm.Row(body, "备注")
         CmdEditorForm.TextBox(remark, "RemarkCon").Grid_Column(1)
@@ -152,8 +152,7 @@ class WaitGui {
         fileField := fileInput.Add("Grid")
         CmdEditorForm.TextBox(fileField, "FilePathCon").Style("{StaticResource RmtSingleLineTextBox}")
         this._Placeholder(fileField, "FilePathCon", "请输入文件路径或选择浏览")
-        fileInput.Add("Button").Grid_Column(2).Name("BtnFileBrowse").Content(GetLang("浏览"))
-            .Height(28).MinHeight(28).Cursor("Hand")
+        CmdEditorForm.TextButton(fileInput, "BtnFileBrowse", "浏览").Grid_Column(2)
 
         pStack.Add("TextBlock").Name("HintPanel").TextWrapping("Wrap").Visibility("Collapsed").Margin("0,4")
             .Foreground("{DynamicResource TextSub}").VerticalAlignment("Center")
@@ -201,7 +200,7 @@ class WaitGui {
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="' CmdEditorForm.Width '" SizeToContent="Height"')
+        CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd)
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 
@@ -229,10 +228,7 @@ class WaitGui {
     }
 
     _ShowWindow() {
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
-            this._CloseWindow()
-            return
-        }
+        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
     }
 
     OnWindowLoad(id, *) {

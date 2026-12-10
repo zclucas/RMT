@@ -109,18 +109,20 @@ class GestureGui {
 
     Hwnd() => this.UI.HasProp("wpfHwnd") ? this.UI.wpfHwnd : 0
 
-    AddCombo(row, column, name, label, selected) {
-        row.Add("TextBlock").Grid_Column(column).Text(label).TextWrapping("Wrap").Margin("0,0,0,4")
+    AddCombo(row, column, name, labelKey, selected) {
+        CmdEditorForm.Label(row, labelKey).Grid_Column(column).TextWrapping("Wrap").Margin("0,0,0,4")
         return row.Add("ComboBox").Grid_Row(1).Grid_Column(column).Name(name)
-            .AutomationProperties_Name(label).Height("Auto").MinHeight(28).SelectedIndex(selected - 1)
+            .AutomationProperties_Name(GetLang(labelKey)).Height("Auto").MinHeight(28).SelectedIndex(selected - 1)
+            .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
+            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
     }
 
     BuildTouch(panel, current) {
         options := panel.Add("Grid").Margin("0,0,0,8").Cols("*", "16", "*").Rows("Auto", "Auto")
-        fingers := this.AddCombo(options, 0, "FingerCount", GetLang("手指数量"), current ? current.Fingers : 1)
+        fingers := this.AddCombo(options, 0, "FingerCount", "手指数量", current ? current.Fingers : 1)
         for index, label in GestureFingerNames()
             fingers.Add("ComboBoxItem").Tag(index).Content(GetLang(label))
-        actions := this.AddCombo(options, 2, "TouchAction", GetLang("动作"), current ? current.Action : 1)
+        actions := this.AddCombo(options, 2, "TouchAction", "动作", current ? current.Action : 1)
         for index, label in GestureTouchActions()
             actions.Add("ComboBoxItem").Tag(index).Content(GetLang(label))
         modifiers := current ? current.Modifiers : 0
@@ -140,7 +142,7 @@ class GestureGui {
             .Visibility(modifiers ? "Visible" : "Hidden")
         hint.Add("Run").Text(hintParts[1])
         hint.Add("Run").Name("TouchModifierKeys").Text(GestureModifierLabel(modifiers))
-            .Background("{DynamicResource EditHoverBg}")
+            .Background("{DynamicResource FoldHeaderBg}")
         hint.Add("Run").Text(hintParts.Length == 2 ? hintParts[2] : "")
     }
 
@@ -174,7 +176,7 @@ class GestureGui {
                 this.Custom := StrSplit(binding, "|")[3]
         }
         options := panel.Add("Grid").Margin("0,0,0,8").Cols("*", "16", "*").Rows("Auto", "Auto")
-        keyCombo := this.AddCombo(options, 0, "MouseKey", GetLang("鼠标按键"), this.KeyIndex)
+        keyCombo := this.AddCombo(options, 0, "MouseKey", "鼠标按键", this.KeyIndex)
         for index, key in this.MouseKeys
             keyCombo.Add("ComboBoxItem").Tag(index).Content(GetLang(GestureMouseKeys()[key]))
 
@@ -188,7 +190,7 @@ class GestureGui {
             if (id == (current ? current.Shape : "Custom"))
                 this.ShapeIndex := index
         }
-        shapes := this.AddCombo(options, 2, "Shape", GetLang("手势轨迹"), this.ShapeIndex).MaxDropDownHeight(340)
+        shapes := this.AddCombo(options, 2, "Shape", "手势轨迹", this.ShapeIndex).MaxDropDownHeight(340)
         chevrons := Map("Caret", 0xE96D, "V", 0xE96E, "CaretLeft", 0xE96F, "CaretRight", 0xE970)
         for index, id in this.ShapeIDs {
             item := shapes.Add("ComboBoxItem").Tag(index).MinHeight(24).VerticalContentAlignment("Center")

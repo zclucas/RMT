@@ -48,7 +48,7 @@ class TargetGui {
         win.Height(72).Cursor("SizeAll")
         canvas := win.Add("ContentControl").Name("DragArea").Add("Canvas").Width(72).Height(72).Background("#01000000")
         ; 三层描边：黑白轮廓保证对比度，主题主色突出准星。1/255 的底层让空白区域也能拖动。
-        for index, stroke in ["#FF111827", "#FFFFFFFF", "{DynamicResource ActionBg}"] {
+        for index, stroke in ["#FF111827", "#FFFFFFFF", "{DynamicResource Accent}"] {
             thick := index == 1 ? 9 : index == 2 ? 7 : 4
             canvas.Add("Ellipse").Width(40).Height(40).Canvas_Left(16).Canvas_Top(16).Stroke(stroke).StrokeThickness(thick)
             for p in [[36, 3, 36, 22], [36, 50, 36, 69], [3, 36, 22, 36], [50, 36, 69, 36]]

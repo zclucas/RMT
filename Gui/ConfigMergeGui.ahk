@@ -61,7 +61,7 @@ class ConfigMergeGui {
         this.closed := false
         title := GetLang("合并导入")
         titleHeight := "30"
-        this._btnStyle := '<Style TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource EditHoverBg}"/><Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource EditHoverStroke}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
+        this._btnStyle := XamlFluentButtonStyle()
 
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(XAMLHost.FontSize())
         main.Rows(titleHeight, "*")
@@ -79,20 +79,18 @@ class ConfigMergeGui {
         srcInner := srcGroup.Add("StackPanel").Margin("12, 8, 12, 10")
 
         fileRow := srcInner.Add("Grid").Margin("0,2,0,0")
-        fileRow.Cols("*", "Auto")
-        fileRow.Add("TextBlock").Text(GetLang("本地文件导入（.rmt）"))
-            .Foreground("{DynamicResource TextMain}").FontSize(13)
-            .VerticalAlignment("Center").Grid_Column(0)
+        fileRow.Cols(CmdEditorForm.LabelWidth(), "*")
+        CmdEditorForm.Label(fileRow, "本地文件").Grid_Column(0).VerticalAlignment("Center")
+            .ToolTip(GetLang("本地文件导入（.rmt）"))
         this._AddBtn(fileRow, "SelectFileBtn", GetLang("选择文件"), this._srcCtrlW)
             .Grid_Column(1).HorizontalAlignment("Right").Margin("0,0,50,0")
 
-        localRow := srcInner.Add("Grid").Margin("0,10,0,0")
-        localRow.Cols("*", "Auto")
-        localRow.Add("TextBlock").Text(GetLang("本地配置导入"))
-            .Foreground("{DynamicResource TextMain}").FontSize(13)
-            .VerticalAlignment("Center").Grid_Column(0)
+        localRow := srcInner.Add("Grid").Margin("0,8,0,0")
+        localRow.Cols(CmdEditorForm.LabelWidth(), "*")
+        CmdEditorForm.Label(localRow, "本地配置").Grid_Column(0).VerticalAlignment("Center")
+            .ToolTip(GetLang("本地配置导入"))
         localRow.Add("ComboBox").Name("LocalConfigDDL")
-            .Width(this._srcCtrlW).Height(26).MinHeight(26)
+            .Width(this._srcCtrlW).Height(28).MinHeight(28)
             .Grid_Column(1).HorizontalAlignment("Right").Margin("0,0,50,0")
 
         ; 已选择
@@ -110,19 +108,19 @@ class ConfigMergeGui {
         listGrid := listBorder.Add("Grid")
         listGrid.Rows("Auto", "*")
 
-        header := listGrid.Add("Grid").Grid_Row(0).Height(30)
-            .Background("{DynamicResource TitleBarColor}")
+        header := listGrid.Add("Grid").Grid_Row(0).Height(32)
+            .Background("{DynamicResource FoldHeaderBg}")
         header.Cols("*", "150")
         headerLeft := header.Add("StackPanel").Orientation("Horizontal").Grid_Column(0)
             .VerticalAlignment("Center").Margin("8,0,0,0")
         headerLeft.Add("TextBlock").Text(GetLang("选择"))
-            .Foreground("{DynamicResource TitleBarForeground}").FontSize(XAMLHost.TitleFontSize()).FontWeight("Bold")
+            .Foreground("{DynamicResource TextMain}").FontSize(13).FontWeight("SemiBold")
             .VerticalAlignment("Center").Width("40")
         headerLeft.Add("TextBlock").Text(GetLang("宏名称"))
-            .Foreground("{DynamicResource TitleBarForeground}").FontSize(XAMLHost.TitleFontSize()).FontWeight("Bold")
+            .Foreground("{DynamicResource TextMain}").FontSize(13).FontWeight("SemiBold")
             .VerticalAlignment("Center").Margin("8,0,0,0")
         header.Add("TextBlock").Text(GetLang("触发键/类型")).Grid_Column(1)
-            .Foreground("{DynamicResource TitleBarForeground}").FontSize(XAMLHost.TitleFontSize()).FontWeight("Bold")
+            .Foreground("{DynamicResource TextMain}").FontSize(13).FontWeight("SemiBold")
             .HorizontalAlignment("Center").VerticalAlignment("Center")
 
         scroll := listGrid.Add("ScrollViewer").Grid_Row(1)

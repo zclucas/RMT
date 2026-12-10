@@ -137,10 +137,11 @@ public partial class AhkWpfEngine
             {
                 short px = (short)(lParam.ToInt64() & 0xFFFF);
                 short py = (short)((lParam.ToInt64() >> 16) & 0xFFFF);
-                // 四角，以及左、右、底边都可以拖动缩放。上边留给标题栏拖动和双击最大化。
-                // 主界面的系统缩放带是 0，这三边由这里直接回缩放码。其它窗口仍有缩放带时，四边继续回 HTBORDER。
+                // 四角 + 左/右/底边可拖缩放；上边留给标题栏拖动和双击最大化。
+                // 主界面 ResizeBorderThickness=0：三边走 MainEdgeGrabPx。
+                // 指令窗等仍有 chrome 缩放带：必须回 HTLEFT/RIGHT/BOTTOM，
+                // 若回 HTBORDER 就只剩四角能拉（用户反馈「只能斜拉」）。
                 bool corner = false;
-                bool edge = false;
                 int cornerCode = 0;
                 int edgeCode = 0;
                 try
@@ -150,7 +151,7 @@ public partial class AhkWpfEngine
                     {
                         int band = ChromeResizeBandPx();
                         // 四角至少 8px：缩放带为 0 的窗口（主界面）也还能拖角缩放；
-                        // 高 DPI 下带宽可能超过 8，角区跟着放大，免得角上那段落回 HTBORDER。
+                        // 高 DPI 下带宽可能超过 8，角区跟着放大。
                         int cornerZone = Math.Max(8, band);
                         bool onLeft = px >= wr.left && px <= wr.left + cornerZone;
                         bool onRight = px >= wr.right - cornerZone && px <= wr.right;
@@ -160,8 +161,15 @@ public partial class AhkWpfEngine
                         if (corner)
                             cornerCode = onLeft ? (onTop ? 13 : 16) : (onTop ? 14 : 17); // 左上/左下/右上/右下
                         else if (band > 0)
-                            edge = (px <= wr.left + band) || (px >= wr.right - band)
-                                || (py <= wr.top + band) || (py >= wr.bottom - band);
+                        {
+                            int grab = band;
+                            if (px >= wr.left && px <= wr.left + grab)
+                                edgeCode = 10; // HTLEFT
+                            else if (px >= wr.right - grab && px <= wr.right)
+                                edgeCode = 11; // HTRIGHT
+                            else if (py >= wr.bottom - grab && py <= wr.bottom)
+                                edgeCode = 15; // HTBOTTOM
+                        }
                         else
                         {
                             int grab = MainEdgeGrabPx();
@@ -216,11 +224,6 @@ public partial class AhkWpfEngine
                 {
                     handled = true;
                     return new IntPtr(edgeCode);
-                }
-                if (edge)
-                {
-                    handled = true;
-                    return new IntPtr(18); // HTBORDER：有系统缩放带的窗口仍只许拖角
                 }
             }
             catch { }
@@ -303,8 +306,8 @@ public partial class AhkWpfEngine
                             over = MaxBtnContainsScreen(btn, (short)pt.x, (short)pt.y);
                         SetMaxBtnChrome(btn, over, false);
                     }
-                    if (doToggle && over)
-                        ToggleMaximized();
+                    if (doToggle && over && win != null)
+                        win.Dispatcher.BeginInvoke(new Action(ToggleMaximized));
                 }
                 catch { }
                 handled = true;
@@ -313,22 +316,21 @@ public partial class AhkWpfEngine
         }
         else if (msg == 0x00A3) // WM_NCLBUTTONDBLCLK
         {
-            // 标题栏双击：默认交给 DefWindowProc 走 SC_MAXIMIZE / SC_RESTORE。
-            // 但窗口刚出现、还没被激活时，第一击会被系统拿去切前台，双击序列容易被打断，
-            // 表现为「刚启动双击标题栏不最大化」。这里自己接管，不依赖窗口是否已是前台。
             try
             {
                 if (wParam.ToInt32() == 2) // HTCAPTION
                 {
-                    if (win.ResizeMode == System.Windows.ResizeMode.CanResize || win.ResizeMode == System.Windows.ResizeMode.CanResizeWithGrip)
+                    bool canResize = win.ResizeMode == System.Windows.ResizeMode.CanResize
+                        || win.ResizeMode == System.Windows.ResizeMode.CanResizeWithGrip;
+                    if (canResize)
                     {
-                        ToggleMaximized();
+                        // 退出 WndProc 再 Toggle，避免嵌套；不再 Post SC_* 排队（连点会乱序假最大化）。
+                        if (win != null)
+                            win.Dispatcher.BeginInvoke(new Action(ToggleMaximized));
                         handled = true;
                         return IntPtr.Zero;
                     }
-                    // 不可缩放的窗口（定位取色准星这类，整块内容就是 DragArea）在 WPF 侧
-                    // 收不到 MouseDoubleClick：这段客户端区域在 WM_NCHITTEST 里被判成标题栏。
-                    // 这里把双击转成事件回传，由主程序决定要不要响应（没登记就自然忽略）。
+                    // 不可缩放（取色准星等）：WPF 收不到 MouseDoubleClick。
                     SendToAhkAsync("EVENT|" + winId + "|Window|NcDoubleClick|\n");
                 }
             }
@@ -369,10 +371,12 @@ public partial class AhkWpfEngine
             catch { }
         }
         else if (msg == 0x0112)
-        { // WM_SYSCOMMAND: SizeToContent must be Manual before DefWindowProc maximizes.
+        { // WM_SYSCOMMAND: SizeToContent must be Manual before DefWindowProc maximizes / sizes.
             int sysCmd = wParam.ToInt32() & 0xFFF0;
             if (sysCmd == 0xF030) // SC_MAXIMIZE
                 PrepareMaximizedLayoutConstraints();
+            else if (sysCmd == 0xF000 && win != null && win.SizeToContent != SizeToContent.Manual) // SC_SIZE
+                win.SizeToContent = SizeToContent.Manual;
         }
         else if (msg == 0x0024)
         { // WM_GETMINMAXINFO
@@ -403,6 +407,9 @@ public partial class AhkWpfEngine
         { // WM_SIZING：左、右、底边按系统给的矩形改大小；上边仍是标题栏；四角保持宽高比。
             try
             {
+                // SizeToContent=Height 会在松手后把窗高拉回内容高，裁切内容出不了滚动条。
+                if (win != null && win.SizeToContent != SizeToContent.Manual)
+                    win.SizeToContent = SizeToContent.Manual;
                 int edge = wParam.ToInt32();
                 // 上边（3=top）不参与缩放。左、右、底（1/2/6）不再把矩形拉回原来的大小。
                 if (edge == 3)

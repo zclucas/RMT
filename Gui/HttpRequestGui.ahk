@@ -48,10 +48,7 @@ class HttpRequestGui {
         finally {
             this._flushBatch()
         }
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
-            this._CloseWindow()
-            return
-        }
+        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
     }
 
     OnCancelClick(state, ctrl, event) {
@@ -103,9 +100,9 @@ class HttpRequestGui {
         this._title := title
         height := XAMLHost.CmdTitleBarHeight()
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(CmdEditorForm.FontSize())
-        main.Rows(height, "Auto")
-        XAMLHost.AddCmdTitleBar(main, title, height)
-        body := main.Add("StackPanel").Grid_Row(1).Margin("16,10").Grid_IsSharedSizeScope("True")
+        main.Rows(height, "*")
+        chrome := XAMLHost.AddCmdTitleBar(main, title, height)
+        body := chrome.Body.Add("StackPanel").Margin("16,10").Grid_IsSharedSizeScope("True")
         request := body.Add("Grid").Cols("*", 16, "*")
         method := this._Row(request, "请求操作").Add("Grid").Grid_Column(1).Cols("*", "Auto")
         this._Choice(method, "Method", HttpRequestGui.Methods)
@@ -140,7 +137,7 @@ class HttpRequestGui {
         AddCmdOkBtn(buttons)
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", height)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="' CmdEditorForm.Width '" SizeToContent="Height"')
+        CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd)
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
         this.ui.OnEvent("Window", "Closing", XamlWin.BindCurrent(this, "OnWindowClosing"))
         this.ui.OnEvent("Window", "LoadedHwnd", XamlWin.BindCurrent(this, "OnWindowLoad"))
@@ -166,18 +163,15 @@ class HttpRequestGui {
         host := row.Add("Grid").Grid_Column(1)
         this._TextBox(host, name, height).AcceptsReturn("True").TextWrapping("Wrap").Padding("2,3,15,3")
             .VerticalContentAlignment("Top").ScrollViewer_VerticalScrollBarVisibility("Auto")
-        host.Add("Button").Name("BtnEdit" name).Width(22).Height(22).MinHeight(22).Padding("0")
+        editBtn := host.Add("Button").Name("BtnEdit" name).Width(22).Height(22).MinHeight(22).Padding("0")
             .HorizontalAlignment("Right").VerticalAlignment("Top").Margin("0,4,4,0").Cursor("Hand")
             .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(12).Content(Chr(0xE70F))
             .ToolTip(GetLang("编辑")).Foreground("{DynamicResource TextMain}")
             .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness(1)
+        editBtn.InjectResources(XamlFluentButtonStyle())
     }
 
-    _TextBox(parent, name, height := 28) {
-        return parent.Add("TextBox").Name(name).Height(height).MinHeight(height).VerticalContentAlignment("Center")
-            .Padding("2,2").Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
-            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
-    }
+    _TextBox(parent, name, height := 28) => CmdEditorForm.TextBox(parent, name, height)
 
     _Choice(parent, name, values) {
         box := parent.Add("ComboBox").Name(name).Height(28).MinHeight(28).Padding("7,0,23,0").SelectedIndex(0)

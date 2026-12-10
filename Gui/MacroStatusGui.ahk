@@ -57,7 +57,10 @@ class MacroStatusGui {
 
     static _Open(state) {
         size := this.config["StatusFloatSize"], extent := size + 16
-        bg := MainSoftData.UIPanelTitleBg
+        ; L4 浮层底：优先抬升面，回退标题铬色
+        bg := AppThemeUtil.ResolveColor(MainSoftData.ThemeColors, "Win_ElevatedBg")
+        if (bg == "" || bg == "#00000000")
+            bg := MainSoftData.UIPanelTitleBg
         UIMacroScreen.PrimarySize(&sw, &sh)
         dpi := UIMacroScreen.DpiAt(0, 0) / 96
         pos := this.Position(this.config, Round(extent * dpi), Round(extent * dpi), sw, sh)
@@ -120,7 +123,10 @@ class MacroStatusGui {
     static ApplyThemeColors() {
         if (!IsObject(this.ui) || !this.ui.HasProp("wpfHwnd") || !this.ui.wpfHwnd)
             return
-        bg := (IsObject(MainSoftData) && MainSoftData.HasProp("UIPanelTitleBg")) ? MainSoftData.UIPanelTitleBg : ""
+        bg := ""
+        try bg := AppThemeUtil.ResolveColor(MainSoftData.ThemeColors, "Win_ElevatedBg")
+        if (bg == "" || bg == "#00000000")
+            bg := (IsObject(MainSoftData) && MainSoftData.HasProp("UIPanelTitleBg")) ? MainSoftData.UIPanelTitleBg : ""
         if (bg == "")
             return
         try this.ui.Update("StatusBall", "Background", bg)

@@ -138,7 +138,7 @@ class JoyGui {
 
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(CmdEditorForm.FontSize())
         main.Rows(titleHeight, "*")
-        XAMLHost.AddCmdTitleBar(main, title, titleHeight)
+        XAMLHost.AddCmdTitleBar(main, title, titleHeight, , , , , , false)
 
         body := main.Add("Grid").Grid_Row(1).Margin("14")
         body.Rows("Auto", "Auto", "48")

@@ -55,8 +55,12 @@ class ToolTextTranslateGui {
         footer.Add("TextBlock").Name("TranslateStatus").VerticalAlignment("Center").TextWrapping("Wrap")
             .Foreground("{DynamicResource TextSub}").Margin("0,0,10,0")
         buttons := footer.Add("StackPanel").Grid_Column(1).Orientation("Horizontal")
-        buttons.Add("Button").Name("BtnTranslate").Content(GetLang("翻译")).MinWidth(90).Height(32).Margin("0,0,10,0")
-        buttons.Add("Button").Name("BtnCopyTranslation").Content(GetLang("复制译文")).MinWidth(100).Height(32).IsEnabled("False")
+        translateBtn := buttons.Add("Button").Name("BtnTranslate").Content(GetLang("翻译")).MinWidth(90).Height(32).Margin("0,0,10,0")
+            .Background("{DynamicResource ActionBg}").Foreground("{DynamicResource ActionText}")
+            .BorderBrush("{DynamicResource ActionStroke}").BorderThickness("1").FontWeight("Bold")
+        translateBtn.InjectResources(XamlFluentPrimaryButtonStyle())
+        copyBtn := buttons.Add("Button").Name("BtnCopyTranslation").Content(GetLang("复制译文")).MinWidth(100).Height(32).IsEnabled("False")
+        copyBtn.InjectResources(XamlFluentButtonStyle())
         return body
     }
 
@@ -164,7 +168,10 @@ class ToolTextDiffGui {
                 .ToolTip(GetLang("每侧最多 2000 行、10 万字符。"))
         }
         tools := body.Add("Grid").Grid_Row(1).Margin("0,10").Cols("Auto", "*")
-        tools.Add("Button").Name("BtnCompareText").Content(GetLang("开始对比")).MinWidth(100).Height(32)
+        compareBtn := tools.Add("Button").Name("BtnCompareText").Content(GetLang("开始对比")).MinWidth(100).Height(32)
+            .Background("{DynamicResource ActionBg}").Foreground("{DynamicResource ActionText}")
+            .BorderBrush("{DynamicResource ActionStroke}").BorderThickness("1").FontWeight("Bold")
+        compareBtn.InjectResources(XamlFluentPrimaryButtonStyle())
         tools.Add("TextBlock").Grid_Column(1).Name("DiffSummary").VerticalAlignment("Center").TextWrapping("Wrap")
             .Margin("12,0,0,0").Foreground("{DynamicResource TextSub}")
         body.Add("Border").Grid_Row(2).BorderBrush("{DynamicResource InputStroke}").BorderThickness(1)

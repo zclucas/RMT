@@ -52,7 +52,7 @@ class ColorPanelGui {
         closeBtn := head.Add("Button").Name("Cancel").Grid_Column(1).Width(28).Height(28).Cursor("Hand").Background("Transparent").Foreground("{DynamicResource TextMain}").BorderThickness(0).WindowChrome_IsHitTestVisibleInChrome("True").ToolTip("Esc · " GetLang("取消"))
         closeBtn.Add("Path").Data("M 0,0 L 12,12 M 12,0 L 0,12").Width(12).Height(12)
             .Stroke("{DynamicResource TextMain}").StrokeThickness(1.5).Stretch("Uniform").IsHitTestVisible("False")
-        closeBtn.InjectResources(this._ButtonStyle(false, "ControlBorder"))
+        closeBtn.InjectResources(XamlFluentButtonStyle())
         frame := body.Add("Border").BorderBrush("{DynamicResource ControlBorder}").BorderThickness(1).HorizontalAlignment("Center")
         grid := frame.Add("Canvas").Width(240).Height(176).ClipToBounds("True")
         loop 11 {
@@ -78,19 +78,19 @@ class ColorPanelGui {
             .FontFamily("Consolas").FontSize(13).VerticalAlignment("Center")
         info.Add("TextBlock").Name("CoordY").Grid_Row(1).Grid_Column(2).Text("Y —")
             .FontFamily("Consolas").FontSize(13).VerticalAlignment("Center")
-        hints := body.Add("Border").TextElement_Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}").CornerRadius(6).Padding(10).Add("StackPanel")
+        hints := body.Add("Border").TextElement_Foreground("{DynamicResource TextSub}").Background("{DynamicResource SurfaceElevated}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness(1).CornerRadius(4).Padding(10).Add("StackPanel")
         hints.Add("TextBlock").Text(GetLang("↑ ↓ ← →   微调 1 像素")).Margin("0,0,0,6")
         hints.Add("TextBlock").Text(GetLang("Enter  确定       Esc  取消")).Foreground("{DynamicResource InputText}")
         actions := body.Add("Grid").Margin("0,12,0,0")
         actions.Cols("72", "8", "*")
         reset := actions.Add("Button").Name("Reset").Content(GetLang("复位")).Height(34).Cursor("Hand")
-            .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
-            .BorderBrush("{DynamicResource InputStroke}").BorderThickness(0).WindowChrome_IsHitTestVisibleInChrome("True").ToolTip(GetLang("将准星移回本屏幕中央"))
-        reset.InjectResources(this._ButtonStyle(false))
+            .Background("{DynamicResource ControlBg}").Foreground("{DynamicResource TextMain}")
+            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness(1).WindowChrome_IsHitTestVisibleInChrome("True").ToolTip(GetLang("将准星移回本屏幕中央"))
+        reset.InjectResources(XamlFluentButtonStyle())
         confirm := actions.Add("Button").Name("Confirm").Grid_Column(2).Content(GetLang("确定选取  ↵")).Height(34).Cursor("Hand")
             .Background("{DynamicResource ActionBg}").Foreground("{DynamicResource ActionText}")
-            .BorderBrush("{DynamicResource ActionStroke}").BorderThickness(0).WindowChrome_IsHitTestVisibleInChrome("True")
-        confirm.InjectResources(this._ButtonStyle(true))
+            .BorderBrush("{DynamicResource ActionStroke}").BorderThickness(1).WindowChrome_IsHitTestVisibleInChrome("True")
+        confirm.InjectResources(XamlFluentPrimaryButtonStyle())
         this.ui := XAMLHost(win.ToString(), "", MyTargetGui.Hwnd())
         this.ui.skipFontScale := true
         ui := this.ui
@@ -106,19 +106,6 @@ class ColorPanelGui {
             this.Gui := GuiAdapter(ui)
     }
 
-    ; 独立模板覆盖默认按钮 hover，避免主题背景被全局模板清空。
-    _ButtonStyle(primary, hoverResource := "") {
-        hover := hoverResource != "" ? hoverResource : (primary ? "ActionHoverBg" : "EditHoverBg")
-        stroke := primary ? "ActionHoverStroke" : "EditHoverStroke"
-        pressed := primary ? "ActionPressBg" : "BtnPressBg"
-        return '<Style TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
-            . '<Border x:Name="Surface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="5" Padding="{TemplateBinding Padding}">'
-            . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers>'
-            . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource ' hover '}"/><Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource ' stroke '}"/></Trigger>'
-            . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource ' pressed '}"/></Trigger>'
-            . '<Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5"/></Trigger>'
-            . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
-    }
     _Loaded(*) {
         ui := this.ui
         if (!this.active || !IsObject(ui) || !ui.wpfHwnd)

@@ -14,8 +14,8 @@ class MacroDebugToolbar {
             . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource ActionBg}"/>'
             . '<Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ActionStroke}"/>'
             . '</Trigger>'
-            . '<MultiTrigger><MultiTrigger.Conditions><Condition Property="Tag" Value="DebugToolbarOpen"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions><Setter TargetName="Bd" Property="Background" Value="{DynamicResource ActionHoverBg}"/></MultiTrigger>'
-            . '<MultiTrigger><MultiTrigger.Conditions><Condition Property="Tag" Value="DebugToolbarOpen"/><Condition Property="IsPressed" Value="True"/></MultiTrigger.Conditions><Setter TargetName="Bd" Property="Background" Value="{DynamicResource ActionPressBg}"/></MultiTrigger>'
+            . '<MultiTrigger><MultiTrigger.Conditions><Condition Property="Tag" Value="DebugToolbarOpen"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainActionHoverBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/></MultiTrigger>'
+            . '<MultiTrigger><MultiTrigger.Conditions><Condition Property="Tag" Value="DebugToolbarOpen"/><Condition Property="IsPressed" Value="True"/></MultiTrigger.Conditions><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainActionPressBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/></MultiTrigger>'
     }
 
     static Build(editor) {
@@ -38,8 +38,8 @@ class MacroDebugToolbar {
         row.InjectResources('<Style TargetType="Button"><Setter Property="BorderThickness" Value="0"/><Setter Property="Template"><Setter.Value>'
             . '<ControlTemplate TargetType="Button"><Border x:Name="Surface" Background="Transparent" CornerRadius="5">'
             . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers>'
-            . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource EditHoverBg}"/></Trigger>'
-            . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource BtnPressBg}"/></Trigger>'
+            . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/></Trigger>'
+            . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource MainButtonPressBg}"/></Trigger>'
             . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
         for action in this.Actions {
             isKill := (action.name == "Kill")

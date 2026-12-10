@@ -79,12 +79,8 @@ class RMTCMDGui {
             this._flushBatch()
         }
         this.OnCmdChange()
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
-            this._CloseWindow()
-            return
-        }
-        else
-            this.ToggleFunc(true)
+        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
+        this.ToggleFunc(true)
     }
 
     Hwnd() {
@@ -111,26 +107,34 @@ class RMTCMDGui {
 
     ; 五个中文字加全角冒号；按主题实际字号计算，所有参数共用同一起点。
     _AddChoiceRow(parent, label, rowName, controlName, visible := true) {
-        row := parent.Add("Grid").Name(rowName).Margin("0,5")
+        row := parent.Add("Grid").Name(rowName).MinHeight(36).VerticalAlignment("Center")
         row.Visibility(visible ? "Visible" : "Collapsed")
         row.Cols(String(CmdEditorForm.LabelWidth()), "*")
-        CmdEditorForm.Label(row, label).Name(rowName "Label").Grid_Column(0).Margin("0")
+        CmdEditorForm.Label(row, label).Name(rowName "Label").Grid_Column(0).Margin("0").VerticalAlignment("Center")
         return CmdEditorForm.Combo(row, controlName).Grid_Column(1)
-            .Height(30).MinHeight(30).HorizontalAlignment("Stretch")
+            .Height(26).MinHeight(26).VerticalAlignment("Center").HorizontalAlignment("Stretch")
     }
 
     _BuildForm(parent) {
-        body := parent.Add("StackPanel").Margin("16,10,16,14")
-        category := this._AddChoiceRow(body, "类别", "CategoryRow", "CategoryCombo")
+        ; parent 为 shell：Auto 表单 + * 弹性 + 确定贴底
+        form := parent.Add("StackPanel").Grid_Row(0)
+        category := this._AddChoiceRow(form, "类别", "CategoryRow", "CategoryCombo")
         for label in this.CategoriesArr
             this._DecorateChoice(category.Add("ComboBoxItem").Tag("{}" label).Content(label), label)
-        this._AddChoiceRow(body, "指令", "CommandRow", "CmdTypeCombo").MaxDropDownHeight(360)
-        this._AddChoiceRow(body, "轮盘序号", "MenuRow", "MenuDLCombo", false)
-        this._AddChoiceRow(body, "页签", "TabRow", "TabCombo", false)
-        this._AddChoiceRow(body, "模块", "FoldRow", "FoldCombo", false)
-        buttons := body.Add("StackPanel").Orientation("Horizontal").HorizontalAlignment("Center").Margin("0,14,0,0")
-        AddCmdOkBtn(buttons)
-        return body
+        this._AddChoiceRow(form, "指令", "CommandRow", "CmdTypeCombo").MaxDropDownHeight(360)
+        this._AddChoiceRow(form, "轮盘序号", "MenuRow", "MenuDLCombo", false)
+        this._AddChoiceRow(form, "页签", "TabRow", "TabCombo", false)
+        this._AddChoiceRow(form, "模块", "FoldRow", "FoldCombo", false)
+
+        btnRow := parent.Add("StackPanel").Grid_Row(2).Orientation("Horizontal")
+            .HorizontalAlignment("Center").VerticalAlignment("Bottom").Margin("0,0,0,4")
+        AddCmdOkBtn(btnRow)
+        return form
+    }
+
+    _FitToContent() {
+        if (IsObject(this.ui) && this.Hwnd())
+            try this.ui.Update("Window", "SizeToContent", "Height")
     }
 
     _BuildAndShow() {
@@ -139,14 +143,17 @@ class RMTCMDGui {
         this._title := title
         titleHeight := XAMLHost.CmdTitleBarHeight()
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(CmdEditorForm.FontSize())
-        main.Rows(titleHeight, "Auto")
-        XAMLHost.AddCmdTitleBar(main, title, titleHeight)
-        this._BuildForm(main).Grid_Row(1)
+        ; *：内容区随窗高铺满；SizeToContent=Height 时弹性行量成 0，切换指令仍收/长高
+        main.Rows(titleHeight, "*")
+        chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight, , , , , , false)
+        shell := main.Add("Grid").Grid_Row(1).Margin("16,10,16,12").ClipToBounds("False")
+        shell.Rows("Auto", "*", "44")
+        this._BuildForm(shell)
 
         template := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(template, "%app%", main.ToString()), "", this.OwnerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"',
-            'Title="' this._EscapeXml(title) '" Width="408" SizeToContent="Height"')
+        CmdEditorForm.ApplyWindowSize(this.ui, title, 408, this.OwnerHwnd,
+            Map("SizeToContent", "Height", "MinHeight", titleHeight + 140))
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"',
             'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
@@ -401,6 +408,7 @@ class RMTCMDGui {
         vis := IsShowFoldParam ? "Visible" : "Collapsed"
         this.ui.Update("TabRow", "Visibility", vis)
         this.ui.Update("FoldRow", "Visibility", vis)
+        this._FitToContent()
     }
 
     ; 页签下拉切换：刷新模块下拉为该页签下的模块列表

@@ -23,6 +23,7 @@ class WindowManageGui {
         this._batch := []
         this._batching := false
         this._syncing := false
+        this._comboReady := false  ; 首帧揭窗后再灌变量下拉，避免 _updateQueue 堵住揭示
         this._positionPick := ""
         this._positionHotkeys := []
         this.Data := ""
@@ -47,22 +48,28 @@ class WindowManageGui {
         if (IsObject(this.ui) && !this._closed)   ; XAML 窗口不支持隐藏复用：关旧重建
             this._CloseWindow()
         this.ActionTypeArr := WindowCommandActions(this.CmdKey)
+        t0 := A_TickCount
         this._BuildAndShow()
+        tBuild := A_TickCount - t0
         if (this.OwnerHwnd != "" && MainSoftData.IsModalSubGui) {
             try SafeGuiFromHwnd(this.OwnerHwnd).Opt("+Disabled")
         }
+        ; 先轻量回填（文本/选中/显隐），再 OpenNoWait 出壳；变量下拉延到 LoadedHwnd 后填，
+        ; 否则引擎要等整批 AddItem 才揭示，点开半天才冒窗框。
+        this._comboReady := false
         this._syncing := true
         this._batching := true
+        t1 := A_TickCount
         try {
             this.Init(cmd)
             this.OnActionChange()
         } finally {
             this._flushBatch()
         }
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
-            this._CloseWindow()
-            return
-        }
+        tInit := A_TickCount - t1
+        xamlLen := IsObject(this.ui) && this.ui.HasProp("xaml") ? StrLen(this.ui.xaml) : 0
+        XamlWin.OpenNoWait(this.ui, "", XamlWin.Owner(this))
+        try RMTLogDiag("窗口信息", Format("open build={}ms init={}ms xaml={}B total={}ms", tBuild, tInit, xamlLen, A_TickCount - t0))
         this.ToggleFunc(true)
     }
 
@@ -90,17 +97,19 @@ class WindowManageGui {
         titleHeight := XAMLHost.CmdTitleBarHeight()
 
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(CmdEditorForm.FontSize())
-        main.Rows(titleHeight, "Auto")
+        ; *：内容区随窗高铺满；SizeToContent=Height 时弹性行量成 0，切换类型仍收/长高
+        main.Rows(titleHeight, "*")
 
-        ; === 标题栏 ===
-        chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight)
+        ; === 标题栏：不要 BodyScroll，否则高度被滚动区锁死；无 Body 时内容挂 main 第 1 行 ===
+        chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight, , , , , , false)
 
         ; === 内容 ===
         isAdjust := this.CmdKey == "窗口操作"
         isInfo := this.CmdKey == "窗口信息"
         compactLayout := isAdjust || isInfo
-        body := main.Add("Grid").Grid_Row(1).Margin("16,8,16,16")
-        body.Rows("36", "36", compactLayout ? "Auto" : "36", "Auto", "48")
+        body := main.Add("Grid").Grid_Row(1).Margin("16,10,16,12").ClipToBounds("False")
+        ; 模式/参数行 Auto（Collapsed 收 0）；* 吸余高，确定贴底
+        body.Rows("36", "36", compactLayout ? "Auto" : "36", "Auto", "*", "44")
         labelWidth := CmdEditorForm.LabelWidth()
         fieldCols := [labelWidth, "*", "16", labelWidth, "*"]
         pairCols := [labelWidth, "*", 8, "*"]
@@ -112,18 +121,14 @@ class WindowManageGui {
             act.Add("ComboBoxItem").Content(t)
 
         CmdEditorForm.Label(body, "备注").Grid_Row(0).Grid_Column(compactLayout ? 3 : 0).VerticalAlignment("Center")
-        body.Add("TextBox").Grid_Row(0).Grid_Column(compactLayout ? 4 : 1).Grid_ColumnSpan(compactLayout ? 1 : 4).Name("RemarkCon").Height(26).MinHeight(26).MaxHeight(26).VerticalAlignment("Center")
-            .VerticalContentAlignment("Center").Padding("2,0")
-            .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
-            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
+        CmdEditorForm.TextBox(body, "RemarkCon", 26).Grid_Row(0).Grid_Column(compactLayout ? 4 : 1)
+            .Grid_ColumnSpan(compactLayout ? 1 : 4).MaxHeight(26).VerticalAlignment("Center")
 
         CmdEditorForm.Label(body, "目标窗口").Grid_Row(1).Grid_Column(0).ToolTip(GetLang("指定这条指令要操作的窗口。")).VerticalAlignment("Center")
         wiRow := body.Add("Grid").Grid_Row(1).Grid_Column(1).Grid_ColumnSpan(compactLayout ? 1 : 4)
         wiRow.Cols("*", "6", "28")
         CmdEditorForm.WindowBindingCombo(wiRow, "SearchValueCon").MaxHeight(26)
-        wiRow.Add("Button").Grid_Column(2).Name("WinInfoEditBtn").Content(Chr(0xE70F)).ToolTip(GetLang("编辑"))
-            .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(12)
-            .Height(26).MinHeight(26).Padding("0").Cursor("Hand").VerticalAlignment("Center")
+        CmdEditorForm.IconButton(wiRow, "WinInfoEditBtn", 0xE70F, "编辑").Grid_Column(2)
 
         if (compactLayout) {
             CmdEditorForm.Label(body, "匹配方式").Grid_Row(1).Grid_Column(3).VerticalAlignment("Center")
@@ -181,14 +186,17 @@ class WindowManageGui {
         }
         extra.Add("TextBlock").Name("ActionHint").TextWrapping("Wrap").Margin("0,6,0,8").Opacity(0.75)
 
-        ; 确定
-        btnRow := body.Add("StackPanel").Grid_Row(4).Grid_ColumnSpan(5).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center")
+        ; 行4=* 弹性区；行5确定贴底（最大化/拖高时余量不拉开行距）
+        btnRow := body.Add("StackPanel").Grid_Row(5).Grid_ColumnSpan(5).Orientation("Horizontal")
+            .HorizontalAlignment("Center").VerticalAlignment("Bottom").Margin("0,0,0,4")
         AddCmdOkBtn(btnRow)
 
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="' CmdEditorForm.Width '" SizeToContent="Height"')
+        ; 变量下拉仍延后灌；高度按内容定，避免固定 400 底部留白
+        CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd,
+            Map("SizeToContent", "Height", "MinHeight", titleHeight + 140))
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 
@@ -231,7 +239,6 @@ class WindowManageGui {
 
     Init(cmd) {
         cmdArr := cmd != "" ? StrSplit(cmd, "_") : []
-        DLVariableArr := GetGuiVarArr()
         this.SerialStr := cmdArr.Length >= 1 ? cmdArr[1] : AllocateCommandSerial(this.CmdKey)
         this._ComboPush("RemarkCon", "Text", cmdArr.Length >= 2 ? cmdArr[2] : "")
         this.Data := GetMacroCMDData(this.SerialStr)
@@ -240,9 +247,11 @@ class WindowManageGui {
         WindowEnsureResults(this.Data)
         this._resultAction := this.Data.ActionType
         this._ComboPush("CloseProcessCon", "IsChecked", this.Data.CloseProcess ? "True" : "False")
+        ; 只写文本，不下发变量列表；_PopulateCombos 揭窗后再 ClearItems/AddItem。
+        vars := GetGuiVarArr()
         Loop 7 {
             prop := "ResultVar" A_Index
-            this._SetCombo("InfoResultCon" A_Index, DLVariableArr, this.Data.%prop%)
+            this._ComboPush("InfoResultCon" A_Index, "Text", GetVariableComboText(vars, this.Data.%prop%))
         }
         ; 操作类型：按 GetLangKey 匹配选中项（兼容非中文语言）；无匹配保持未选中（与原生 DDL.Text 行为一致）
         actIdx := -1
@@ -262,13 +271,10 @@ class WindowManageGui {
         }
         this._ComboPush("PosXCon", "Text", GetLang(this.Data.PosX))
         this._ComboPush("PosYCon", "Text", GetLang(this.Data.PosY))
-        this._SetCombo("WidthCon", DLVariableArr, this.Data.Width)
-        this._SetCombo("HeightCon", DLVariableArr, this.Data.Height)
-        this._SetCombo("NewTitleCon", GetGuiVarReferences("text"), TranslateBuiltinVarReferences(this.Data.NewTitle, true))
-        this._SetCombo("TransparencyCon", DLVariableArr, this.Data.Transparency)
-        ; 透明度：原生在变量项之后追加 0%~100% 列表
-        for p in ["0%", "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%"]
-            this._ComboPush("TransparencyCon", "AddItem", p)
+        this._ComboPush("WidthCon", "Text", GetVariableComboText(vars, this.Data.Width))
+        this._ComboPush("HeightCon", "Text", GetVariableComboText(vars, this.Data.Height))
+        this._ComboPush("NewTitleCon", "Text", GetVariableComboText(GetGuiVarReferences("text"), TranslateBuiltinVarReferences(this.Data.NewTitle, true)))
+        this._ComboPush("TransparencyCon", "Text", GetVariableComboText(vars, this.Data.Transparency))
     }
 
     _FillMatchModes(action, selected := "") {
@@ -323,6 +329,14 @@ class WindowManageGui {
             if (!wasBatching)
                 this._flushBatch()
         }
+        ; 显隐参数/结果行后按内容定高（同步回填阶段窗未出，跳过）
+        if (!this._syncing)
+            this._FitToContent()
+    }
+
+    _FitToContent() {
+        if (IsObject(this.ui))
+            try this.ui.Update("Window", "SizeToContent", "Height")
     }
 
     _RefreshAction(actionKey) {
@@ -344,14 +358,6 @@ class WindowManageGui {
         this._resultAction := actionKey
         this._ComboPush("CloseProcessCon", "Visibility", actionKey == "关闭窗口" ? "Visible" : "Collapsed")
         isShowPos := this.HasPositionAction(actionKey)
-        if (isShowPos) {
-            for axis in ["X", "Y"] {
-                field := "Pos" axis
-                name := field "Con"
-                items := actionKey == "相对移动" ? GetGuiVarArr() : GetGuiVarArr(StrLower(axis))
-                this._SetCombo(name, items, this._syncing ? GetLang(this.Data.%field%) : this.ui.Query(name))
-            }
-        }
         isShowSize := actionKey == "调整宽高" || actionKey == "位置和宽高"
         isShowTitle := actionKey == "修改标题"
         isShowTransparency := actionKey == "修改透明度"
@@ -367,10 +373,6 @@ class WindowManageGui {
         this._ComboPush("ActionHint", "Text", GetLang(WindowEditorHint(actionKey)))
         fields := WindowInfoFields(actionKey)
         this._ComboPush("InfoResultsGrid", "Visibility", fields.Length ? "Visible" : "Collapsed")
-        if (fields.Length) {
-            resultText := resultText ?? (this._syncing ? this.Data.ResultVar1 : this.ui.Query("InfoResultCon1"))
-            this._SetCombo("InfoResultCon1", actionKey == "匹配窗口列表" ? GetArrayVariableNames() : GetGuiVarArr(), resultText)
-        }
         Loop 7 {
             this._ComboPush("InfoResultRow" A_Index, "Visibility", A_Index <= fields.Length ? "Visible" : "Collapsed")
             if (A_Index <= fields.Length) {
@@ -383,6 +385,56 @@ class WindowManageGui {
         this.SetConArrState(this.SizeRelateArrCon, false, isShowSize)
         this.SetConArrState(this.TitleRelateArrCon, false, isShowTitle)
         this.SetConArrState(this.TransparencyRelateArrCon, false, isShowTransparency)
+        if (this._comboReady)
+            this._FillCombosForAction(actionKey)
+    }
+
+    ; 变量下拉项：开窗后或切换类型时再灌，避免堵首帧揭示。
+    _FillCombosForAction(actionKey) {
+        fields := WindowInfoFields(actionKey)
+        isShowPos := this.HasPositionAction(actionKey)
+        isShowSize := actionKey == "调整宽高" || actionKey == "位置和宽高"
+        isShowTitle := actionKey == "修改标题"
+        isShowTransparency := actionKey == "修改透明度"
+        if (isShowPos) {
+            for axis in ["X", "Y"] {
+                field := "Pos" axis
+                name := field "Con"
+                items := actionKey == "相对移动" ? GetGuiVarArr() : GetGuiVarArr(StrLower(axis))
+                this._SetCombo(name, items, this._syncing ? GetLang(this.Data.%field%) : this.ui.Query(name))
+            }
+        }
+        if (isShowSize) {
+            vars := GetGuiVarArr()
+            this._SetCombo("WidthCon", vars, this._syncing ? this.Data.Width : this.ui.Query("WidthCon"))
+            this._SetCombo("HeightCon", vars, this._syncing ? this.Data.Height : this.ui.Query("HeightCon"))
+        }
+        if (isShowTitle)
+            this._SetCombo("NewTitleCon", GetGuiVarReferences("text"), this._syncing ? TranslateBuiltinVarReferences(this.Data.NewTitle, true) : this.ui.Query("NewTitleCon"))
+        if (isShowTransparency) {
+            this._SetCombo("TransparencyCon", GetGuiVarArr(), this._syncing ? this.Data.Transparency : this.ui.Query("TransparencyCon"))
+            for p in ["0%", "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%"]
+                this._ComboPush("TransparencyCon", "AddItem", p)
+        }
+        if (fields.Length) {
+            items := actionKey == "匹配窗口列表" ? GetArrayVariableNames() : GetGuiVarArr()
+            Loop fields.Length {
+                name := "InfoResultCon" A_Index
+                prop := "ResultVar" A_Index
+                text := this._syncing ? this.Data.%prop% : this.ui.Query(name)
+                this._SetCombo(name, items, text)
+            }
+        }
+    }
+
+    _PopulateCombos() {
+        if (!IsObject(this.ui) || this._closed)
+            return
+        this._comboReady := true
+        this._batching := true
+        try this._FillCombosForAction(this._resultAction)
+        finally this._flushBatch()
+        this._FitToContent()
     }
 
     HasPositionAction(action) {
@@ -606,6 +658,8 @@ class WindowManageGui {
     OnWindowLoad(state, ctrl, event) {
         XamlWin.OnLoadTheme(this.ui)
         this._syncing := false
+        ; 揭窗后再灌变量下拉，避免堵在首帧揭示前。
+        SetTimer(ObjBindMethod(this, "_PopulateCombos"), -1)
         if (this.CmdKey == "窗口操作")
             this._BindPositionHotkey(this.HasPositionAction(this._SelectedAction()))
     }

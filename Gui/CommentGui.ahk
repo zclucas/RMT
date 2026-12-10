@@ -36,10 +36,7 @@ class CommentGui {
         finally {
             this._flushBatch()
         }
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
-            this._CloseWindow()
-            return
-        }
+        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
     }
 
     Hwnd() {
@@ -73,27 +70,31 @@ class CommentGui {
         titleHeight := XAMLHost.CmdTitleBarHeight()
 
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(CmdEditorForm.FontSize())
+        ; *：内容区随窗高铺满；SizeToContent=Height 时 * 量成 MinHeight
         main.Rows(titleHeight, "*")
 
-        ; === 标题栏 ===
-        chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight)
+        ; === 标题栏：不要 BodyScroll，否则高度被滚动区锁死；无 Body 时内容挂 main 第 1 行 ===
+        chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight, , , , , , false)
 
-        ; === 内容 ===
-        body := main.Add("Grid").Grid_Row(1).Margin("12,10")
-        body.Rows("24", "*", "48")
+        ; === 内容：注释框 * 铺满；确定贴底 ===
+        body := main.Add("Grid").Grid_Row(1).Margin("16,10,16,12").ClipToBounds("False")
+        body.Rows("28", "*", "44")
         CmdEditorForm.Label(body, "注释内容").Grid_Row(0).VerticalAlignment("Center")
         body.Add("TextBox").Grid_Row(1).Name("ContentCon").AcceptsReturn("True").TextWrapping("Wrap")
-            .VerticalContentAlignment("Top").Margin("0,4,0,4").Padding("2,3").FontSize(CmdEditorForm.FontSize())
+            .VerticalContentAlignment("Top").MinHeight(120).Margin("0,4,0,4").Padding("2,3").FontSize(CmdEditorForm.FontSize())
+            .Style("{StaticResource RmtMultiLineTextBox}")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
             .ScrollViewer_VerticalScrollBarVisibility("Auto")
-        btnRow := body.Add("StackPanel").Grid_Row(2).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center")
+        btnRow := body.Add("StackPanel").Grid_Row(2).Orientation("Horizontal")
+            .HorizontalAlignment("Center").VerticalAlignment("Bottom").Margin("0,0,0,4")
         AddCmdOkBtn(btnRow)
 
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="558" Height="300"')
+        CmdEditorForm.ApplyWindowSize(this.ui, title, 558, this.OwnerHwnd,
+            Map("SizeToContent", "Height", "MinHeight", titleHeight + 200))
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 

@@ -45,10 +45,7 @@ class TextOpsGui {
         finally {
             this._flushBatch()
         }
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
-            this._CloseWindow()
-            return
-        }
+        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
     }
 
     Hwnd() {
@@ -84,6 +81,7 @@ class TextOpsGui {
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Padding("4,0")
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
+            .Style("{StaticResource RmtSingleLineTextBox}")
         if (width != "")
             el.Width(width)
         return el
@@ -121,7 +119,7 @@ class TextOpsGui {
         chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight)
 
         ; === 内容：统一 90 / * / 10 / 90 / * ===
-        body := main.Add("Grid").Grid_Row(1).Margin("12,8,12,10")
+        body := chrome.Body.Add("Grid").Margin("12,8,12,10")
         body.Rows("Auto", "Auto", "Auto", "48")
 
         topCard := body.Add("Border").Grid_Row(0).CornerRadius("8").Padding("12,10,12,12").Margin("0,0,0,8")
@@ -189,14 +187,16 @@ class TextOpsGui {
         concatRow.Add("TextBox").Name("ConcatCon").AcceptsReturn("True").TextWrapping("Wrap")
             .HorizontalAlignment("Stretch").VerticalAlignment("Stretch").MinHeight("84")
             .VerticalContentAlignment("Top").Padding("4,3,26,3").FontSize(CmdEditorForm.FontSize())
+            .Style("{StaticResource RmtMultiLineTextBox}")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
             .ScrollViewer_VerticalScrollBarVisibility("Auto")
-        concatRow.Add("Button").Name("BtnConcatEdit").Width("22").Height("22").MinHeight("22").Padding("0")
+        concatEdit := concatRow.Add("Button").Name("BtnConcatEdit").Width("22").Height("22").MinHeight("22").Padding("0")
             .HorizontalAlignment("Right").VerticalAlignment("Top").Margin("0,4,4,0").Cursor("Hand")
             .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize("12").Content(Chr(0xE70F))
             .ToolTip(GetLang("编辑")).Foreground("{DynamicResource TextMain}")
             .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
+        concatEdit.InjectResources(XamlFluentButtonStyle())
 
         concatArrayRow := param.Add("Grid").Name("ConcatArrayRow").Grid_Row(0).Grid_ColumnSpan(5).Visibility("Collapsed")
         concatArrayRow.Cols(CmdEditorForm.PairColumns()*)
@@ -221,7 +221,7 @@ class TextOpsGui {
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="' CmdEditorForm.Width '" SizeToContent="Height"')
+        CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd)
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 
@@ -602,6 +602,7 @@ class TextOpsGui {
         body.Add("TextBox").Grid_Row(0).Name("ConcatEditCon").AcceptsReturn("True").TextWrapping("Wrap")
             .VerticalContentAlignment("Top").Padding("2,3").FontSize(CmdEditorForm.FontSize())
             .Height("95").MinHeight("95")
+            .Style("{StaticResource RmtMultiLineTextBox}")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
             .ScrollViewer_VerticalScrollBarVisibility("Auto")
@@ -614,8 +615,10 @@ class TextOpsGui {
         vt.Add("ComboBoxItem").Content(GetLang("变量"))
         vt.Add("ComboBoxItem").Content(GetLang("数组"))
         row1.Add("ComboBox").Grid_Column(3).Name("ConcatEditVariCombo").Width("200").Height(26).MinHeight(26).VerticalAlignment("Center").HorizontalAlignment("Left").IsEditable("True")
-        row1.Add("Button").Grid_Column(5).Name("BtnConcatAddName").Content(GetLang("追加名")).Height(26).MinHeight(26).VerticalAlignment("Center")
-        row1.Add("Button").Grid_Column(7).Name("BtnConcatAddValue").Content(GetLang("追加值")).Height(26).MinHeight(26).VerticalAlignment("Center")
+        addName := row1.Add("Button").Grid_Column(5).Name("BtnConcatAddName").Content(GetLang("追加名")).Height(26).MinHeight(26).VerticalAlignment("Center")
+        addName.InjectResources(XamlFluentButtonStyle())
+        addValue := row1.Add("Button").Grid_Column(7).Name("BtnConcatAddValue").Content(GetLang("追加值")).Height(26).MinHeight(26).VerticalAlignment("Center")
+        addValue.InjectResources(XamlFluentButtonStyle())
 
         btnRow := body.Add("StackPanel").Grid_Row(3).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center")
         AddCmdOkBtn(btnRow, "BtnConcatOk")
@@ -623,7 +626,7 @@ class TextOpsGui {
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         owner := (this.Hwnd() ? this.Hwnd() : this.OwnerHwnd)
         this.ConcatEditGui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", owner)
-        this.ConcatEditGui.xaml := StrReplace(this.ConcatEditGui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="628" SizeToContent="Height"')
+        CmdEditorForm.ApplyWindowSize(this.ConcatEditGui, title, 628, owner)
         this.ConcatEditGui.xaml := StrReplace(this.ConcatEditGui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ConcatEditGui.xaml := StrReplace(this.ConcatEditGui.xaml, '%resources%', '')
 

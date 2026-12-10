@@ -33,10 +33,7 @@ class BlockCommentGui {
         finally {
             this._flushBatch()
         }
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
-            this._CloseWindow()
-            return
-        }
+        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
     }
 
     Hwnd() {
@@ -68,40 +65,47 @@ class BlockCommentGui {
         titleHeight := XAMLHost.CmdTitleBarHeight()
 
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(CmdEditorForm.FontSize())
+        ; *：内容区随窗高铺满；SizeToContent=Height 时说明框按 MinHeight 定高
         main.Rows(titleHeight, "*")
 
-        XAMLHost.AddCmdTitleBar(main, title, titleHeight)
+        ; 不要 BodyScroll，否则高度被滚动区锁死；无 Body 时内容挂 main 第 1 行
+        chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight, , , , , , false)
 
-        body := main.Add("Grid").Grid_Row(1).Margin("12,10")
-        body.Rows("Auto", "Auto", "*", "48")
+        body := main.Add("Grid").Grid_Row(1).Margin("16,10,16,12").ClipToBounds("False")
+        ; 标题/颜色固定；说明 * 铺满；确定贴底
+        body.Rows("36", "36", "*", "44")
 
         ; 第 0 行：区块标题
-        row0 := CmdEditorForm.Row(body, "").Grid_Row(0).Margin("0,0,0,8")
-        CmdEditorForm.Label(row0, "区块标题").Grid_Column(0)
-        row0.Add("TextBox").Grid_Column(1).Name("TitleCon").Style("{StaticResource RmtSingleLineTextBox}")
+        row0 := CmdEditorForm.Row(body, "").Grid_Row(0).VerticalAlignment("Center")
+        CmdEditorForm.Label(row0, "区块标题").Grid_Column(0).VerticalAlignment("Center")
+        row0.Add("TextBox").Grid_Column(1).Name("TitleCon").Height(26).MinHeight(26).VerticalAlignment("Center")
+            .Style("{StaticResource RmtSingleLineTextBox}")
 
         ; 第 1 行：区块颜色（可点击色块）
-        row1 := CmdEditorForm.Row(body, "").Grid_Row(1).Margin("0,0,0,8")
-        CmdEditorForm.Label(row1, "区块颜色").Grid_Column(0)
+        row1 := CmdEditorForm.Row(body, "").Grid_Row(1).VerticalAlignment("Center")
+        CmdEditorForm.Label(row1, "区块颜色").Grid_Column(0).VerticalAlignment("Center")
         swatchPanel := row1.Add("StackPanel").Grid_Column(1).Orientation("Horizontal").VerticalAlignment("Center")
         for idx, hex in this._colors {
             swatchPanel.Add("Button").Name("ColorBtn_" idx).Width("24").Height("24").Margin("0,0,6,0")
                 .Background(hex).BorderBrush("Transparent").BorderThickness("2").Content("")
         }
 
-        ; 第 2 行：区块说明
-        descGrid := CmdEditorForm.Row(body, "").Grid_Row(2).Margin("0,0,0,8")
-        CmdEditorForm.Label(descGrid, "区块说明").Grid_Column(0)
+        ; 第 2 行：区块说明（* 随窗伸缩）
+        descGrid := CmdEditorForm.Row(body, "").Grid_Row(2).Margin("0,4,0,4")
+        CmdEditorForm.Label(descGrid, "区块说明").Grid_Column(0).VerticalAlignment("Top").Margin("0,4,2,0")
         descGrid.Add("TextBox").Grid_Column(1).Name("DescCon").Style("{StaticResource RmtMultiLineTextBox}")
-            .AcceptsReturn("True").TextWrapping("Wrap").ScrollViewer_VerticalScrollBarVisibility("Auto")
+            .AcceptsReturn("True").TextWrapping("Wrap").MinHeight(100)
+            .ScrollViewer_VerticalScrollBarVisibility("Auto")
 
-        ; 第 3 行：确定按钮
-        btnRow := body.Add("StackPanel").Grid_Row(3).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center")
+        ; 第 3 行：确定贴底
+        btnRow := body.Add("StackPanel").Grid_Row(3).Orientation("Horizontal")
+            .HorizontalAlignment("Center").VerticalAlignment("Bottom").Margin("0,0,0,4")
         AddCmdOkBtn(btnRow)
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="540" Height="340"')
+        CmdEditorForm.ApplyWindowSize(this.ui, title, 540, this.OwnerHwnd,
+            Map("SizeToContent", "Height", "MinHeight", titleHeight + 220))
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 

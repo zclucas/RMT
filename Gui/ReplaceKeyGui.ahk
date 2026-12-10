@@ -155,19 +155,27 @@ class ReplaceKeyGui {
         chrome := XAMLHost.AddTitleBar(main, title, titleHeight)
 
         ; === 按键网格 ===
-        keyGroup := main.Add("GroupBox").Grid_Row(1).Header(GetLang("请从下面选框中勾选替换后的按键：")).Margin("8,2,8,4")
+        keyGroup := main.Add("GroupBox").Grid_Row(1).Header(GetLang("请从下面选框中勾选替换后的按键：")).Margin("8,4,8,4")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").Foreground("{DynamicResource TextMain}")
             .ClipToBounds("True")
         sv := keyGroup.Add("ScrollViewer").VerticalScrollBarVisibility("Auto").HorizontalScrollBarVisibility("Disabled").ClipToBounds("True")
         this._keyGrid := sv.Add("Canvas").Width("1240").Height("410")
 
         ; === 底部：当前配置 + 清空/确定 ===
-        bottom := main.Add("Grid").Grid_Row(2).Margin("10,4")
+        bottom := main.Add("Grid").Grid_Row(2).Margin("8,4")
         bottom.Cols("*", "Auto")
         CmdEditorForm.Label(bottom, "当前配置").Name("CheckedInfoCon").VerticalAlignment("Center").Grid_Column(0)
+        btnStyle := XamlFluentButtonStyle()
+        primaryBtnStyle := XamlFluentPrimaryButtonStyle()
         btnStack := bottom.Add("StackPanel").Grid_Column(1).Orientation("Horizontal")
-        btnStack.Add("Button").Name("BtnClear").Content(GetLang("清空")).Width(100).Height(32).MinHeight(32).Margin("4,0").Cursor("Hand")
-        btnStack.Add("Button").Name("BtnOk").Content(GetLang("确定")).Width(100).Height(32).MinHeight(32).Margin("4,0").Cursor("Hand")
+        clearBtn := btnStack.Add("Button").Name("BtnClear").Content(GetLang("清空")).Width(100).Height(32).MinHeight(32).Margin("4,0").Cursor("Hand")
+            .Background("{DynamicResource ControlBg}").Foreground("{DynamicResource TextMain}")
+            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
+        clearBtn.InjectResources(btnStyle)
+        okBtn := btnStack.Add("Button").Name("BtnOk").Content(GetLang("确定")).Width(100).Height(32).MinHeight(32).Margin("4,0").Cursor("Hand")
+            .Background("{DynamicResource ActionBg}").Foreground("{DynamicResource ActionText}").FontWeight("Bold")
+            .BorderBrush("{DynamicResource ActionStroke}").BorderThickness("1")
+        okBtn.InjectResources(primaryBtnStyle)
 
         ; === 生成按键网格 ===
         this._BuildKeyGrid()
@@ -202,11 +210,12 @@ class ReplaceKeyGui {
         global MySoftData
         this._keySeq += 1
         name := "KeyBtn_" this._keySeq
-        btn := this._keyGrid.Add("Button").Name(name).Width(width).Height(25)
+        btn := this._keyGrid.Add("Button").Name(name).Width(width).Height(24)
             .SetProp("Canvas.Left", String(x)).SetProp("Canvas.Top", String(y))
             .Content(display).FontSize(11).Cursor("Hand").Padding("2,0")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource TextMain}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
+        btn.InjectResources(XamlFluentButtonStyle())
         ff := MySoftData.GetJoyBtnFontFamily(value)
         if (ff != "")
             btn.FontFamily(ff)

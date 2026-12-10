@@ -114,3 +114,20 @@
 9. ✅ 主窗壳：页签条/默认按钮 `BorderThickness=1` + `ControlBorder`；页签内容壳同为轻描边 `CardRadius`；页签分割线 1 DIP。
 10. ✅ 宏列表模块卡：圆角 8、`ControlBorder`、边距按 4 的倍数。
 11. ✅ 左操作栏：一整块 L2 卡片包裹搜索/配置/全局操作/底栏；分区用弱标题条，保存 Accent 描边。
+
+---
+
+## 7. 子窗 Fluent 2 对齐（已完成）
+
+范围：非指令编辑器、非主界面；**含** `MacroEditGui`；**不含** `MacroGraphGui`、轮盘（`MenuWheel*` / `MenuMacroSettingGui`）、界面宏（`UIMacro*`）。
+
+对齐项：
+
+1. 表单标签：`CmdEditorForm.Label` / `RmtFormLabel`（Fluent 图标 + 五字宽）
+2. 控件按钮态：`XamlFluentButtonStyle` / `XamlFluentPrimaryButtonStyle`（`MainButton*` / `MainAction*` + Accent）
+3. 表面分层：客户区 L0、标题 L1、卡片/输入 L2；卡片头 `FoldHeaderBg`（禁止 `TitleBarColor` 渗入内容区）
+4. 标题栏与边距：`AddTitleBar` 壳；边距按 4 的倍数
+
+共用样式入口：`Main/Util/XamlWin.ahk` 的 `XamlFluentButtonStyle` / `XamlFluentPrimaryButtonStyle`；`FrontInfoGui._ToolBtnHoverStyle` / `_OkBtnHoverStyle` 已包装上述样式，`AddCmdOkBtn` 一并受益。
+
+特殊保留：`FreePasteGui` 图片白底、`PromptOverlay` 指令载荷色、`InputFileDialog` 系统框。

@@ -66,7 +66,7 @@ class KeyGui {
         main.Rows(titleHeight, "*")
 
         ; === 标题栏 ===
-        chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight)
+        chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight, , , , , , false)
 
         ; === 内容 ===
         body := main.Add("Grid").Grid_Row(1).Margin("20,2,20,20")

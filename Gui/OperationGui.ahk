@@ -34,10 +34,7 @@ class OperationGui {
         finally {
             this._flushBatch()
         }
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
-            this._CloseWindow()
-            return
-        }
+        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
     }
 
     Hwnd() {
@@ -107,24 +104,22 @@ class OperationGui {
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(CmdEditorForm.FontSize())
         main.Rows(titleHeight, "*")
 
-        ; === 标题栏 ===
-        chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight)
+        ; === 标题栏：列表区 * 铺满；首开 SizeToContent=Height 随行数长高，最大化由引擎 Prepare 切 Manual ===
+        chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight, , , , , , false)
 
         ; === 内容 ===
         body := main.Add("Grid").Grid_Row(1).Margin("16,10,16,14")
-        body.Rows("34", this._OpBoxRowH(), "48")
+        body.Rows("34", "*", "48")
 
         ; 行0：备注
         remarkRow := body.Add("StackPanel").Grid_Row(0).Orientation("Horizontal").VerticalAlignment("Center")
         CmdEditorForm.Label(remarkRow, "备注").VerticalAlignment("Center")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        remarkRow.Add("TextBox").Name("RemarkCon").Width(180).Height(26).MinHeight(26).Margin("4,0,0,0")
-            .VerticalContentAlignment("Center").Padding("4,0").FontSize(CmdEditorForm.FontSize())
-            .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
-            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
+        CmdEditorForm.TextBox(remarkRow, "RemarkCon", 26).Width(180).Margin("4,0,0,0")
+            .FontSize(CmdEditorForm.FontSize())
 
-        ; 行1：边框包裹运算列表（表头 + 默认可视 6 行，超出右侧主题滚动条）
-        bd := body.Add("Border").Name("OpBox").Grid_Row(1)
+        ; 行1：边框包裹运算列表；滚动区随窗口伸缩，行多时框内滚动
+        bd := body.Add("Border").Name("OpBox").Grid_Row(1).MinHeight(this._OpBoxRowH())
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").CornerRadius("4")
             .Padding("8,6,0,6").Margin("0,2,0,4").ClipToBounds("True")
         bdInner := bd.Add("Grid")
@@ -135,19 +130,20 @@ class OperationGui {
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         head.Add("TextBlock").Grid_Column(3).Text(GetLang("结果保存变量")).VerticalAlignment("Center")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        sv := bdInner.Add("ScrollViewer").Name("OpScroll").Grid_Row(1).Height(this._OpViewH())
+        sv := bdInner.Add("ScrollViewer").Name("OpScroll").Grid_Row(1).MinHeight(this._OpViewH())
             .VerticalScrollBarVisibility("Auto").HorizontalScrollBarVisibility("Disabled")
             .Padding("0").Margin("0").Style("{StaticResource OpThemedSV}")
         opHost := sv.Add("StackPanel")
         opHost.Add("StackPanel").Name("OpRowsPanel")
         plusRow := opHost.Add("Grid").Name("BtnAddOpRow").Margin("0,2,0,0")
         plusRow.Cols("*", "Auto", "*")
-        plusRow.Add("Button").Name("BtnAddOp").Grid_Column(1).Width(24).Height(24).MinHeight(24)
+        addOpBtn := plusRow.Add("Button").Name("BtnAddOp").Grid_Column(1).Width(24).Height(24).MinHeight(24)
             .HorizontalAlignment("Center").VerticalAlignment("Center").Cursor("Hand").ToolTip(GetLang("添加"))
             .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize("14").Content(Chr(0xE710))
             .Foreground("{DynamicResource TextMain}").Background("{DynamicResource ControlBg}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").Padding("0")
             .HorizontalContentAlignment("Center").VerticalContentAlignment("Center")
+        addOpBtn.InjectResources(XamlFluentButtonStyle())
 
         ; 行2：确定
         btnRow := body.Add("StackPanel").Grid_Row(2).Orientation("Horizontal")
@@ -157,9 +153,12 @@ class OperationGui {
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="' CmdEditorForm.Width '" Height="' this._FitHeight() '"')
+        CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd, Map(
+            "SizeToContent", "Height",
+            "MinHeight", this._FitHeight()
+        ))
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
-        this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', this._OpScrollStyles())
+        this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', this._OpScrollStyles() . XamlFluentButtonStyle(true))
 
         ; === 事件 ===
         this.ui.OnEvent("Window", "Closing", XamlWin.BindCurrent(this, "OnWindowClosing"))
@@ -297,9 +296,11 @@ class OperationGui {
             . '<ColumnDefinition Width="120"/><ColumnDefinition Width="28"/>'
             . '</Grid.ColumnDefinitions>'
             . '<TextBox Grid.Column="0" Name="Expr' i '" Height="26" MinHeight="26" Margin="0,0,4,0" IsReadOnly="True" VerticalContentAlignment="Center"'
+            . ' Style="{StaticResource RmtSingleLineTextBox}"'
             . ' Background="{DynamicResource InputBg}" Foreground="{DynamicResource InputText}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>'
             . '<Button Grid.Column="1" Name="EditBtn' i '" Content="' GetLang("编辑") '" Height="26" MinHeight="26" Cursor="Hand"'
-            . ' Foreground="{DynamicResource TextMain}" Background="{DynamicResource ControlBg}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1"/>'
+            . ' Foreground="{DynamicResource TextMain}" Background="{DynamicResource ControlBg}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1">'
+            . XamlFluentButtonStyleElement() '</Button>'
             . '<ComboBox Grid.Column="3" Name="UpdateName' i '" Height="26" MinHeight="26" IsEditable="True" VerticalContentAlignment="Center"'
             . ' Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>'
             . '<Button Grid.Column="4" Name="DelOpRow' i '" Width="24" Height="24" MinHeight="24" Padding="0" Cursor="Hand" ToolTip="' tip '"'

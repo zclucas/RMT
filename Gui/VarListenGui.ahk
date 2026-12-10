@@ -141,7 +141,7 @@ class VarListenGui {
         listGrid.IsSharedSizeScope("True")
 
         ; 表头：变量名/类型/值，列间插入 GridSplitter 以便拖动调整列宽
-        header := listGrid.Add("Grid").Grid_Row(0).Height(28).Background("{DynamicResource TitleBarColor}")
+        header := listGrid.Add("Grid").Grid_Row(0).Height(28).Background("{DynamicResource FoldHeaderBg}")
         hColDefs := header.Add("Grid.ColumnDefinitions")
         hColDefs.Add("ColumnDefinition").Name("VarHeaderCol0").Width("120")
         hColDefs.Add("ColumnDefinition").Width("7")
@@ -149,21 +149,21 @@ class VarListenGui {
         hColDefs.Add("ColumnDefinition").Width("7")
         hColDefs.Add("ColumnDefinition").Name("VarHeaderCol2").Width("*")
         header.Add("TextBlock").Text(GetLang("变量名")).Grid_Column(0)
-            .Foreground("{DynamicResource TitleBarForeground}").FontSize(XAMLHost.FontSize()).FontWeight("Bold")
+            .Foreground("{DynamicResource TextMain}").FontSize(XAMLHost.FontSize()).FontWeight("SemiBold")
             .VerticalAlignment("Center").Margin("15,0,0,0")
         header.Add("Border").Grid_Column(1).Width(1).HorizontalAlignment("Center")
             .Background("{DynamicResource ControlBorder}").IsHitTestVisible("False")
         header.Add("GridSplitter").Grid_Column(1).Width(7).HorizontalAlignment("Center").VerticalAlignment("Stretch")
             .Background("Transparent").Cursor("SizeWE").ResizeBehavior("PreviousAndNext")
         header.Add("TextBlock").Text(GetLang("类型")).Grid_Column(2)
-            .Foreground("{DynamicResource TitleBarForeground}").FontSize(XAMLHost.FontSize()).FontWeight("Bold")
+            .Foreground("{DynamicResource TextMain}").FontSize(XAMLHost.FontSize()).FontWeight("SemiBold")
             .VerticalAlignment("Center").HorizontalAlignment("Center")
         header.Add("Border").Grid_Column(3).Width(1).HorizontalAlignment("Center")
             .Background("{DynamicResource ControlBorder}").IsHitTestVisible("False")
         header.Add("GridSplitter").Grid_Column(3).Width(7).HorizontalAlignment("Center").VerticalAlignment("Stretch")
             .Background("Transparent").Cursor("SizeWE").ResizeBehavior("PreviousAndNext")
         header.Add("TextBlock").Text(GetLang("值")).Grid_Column(4)
-            .Foreground("{DynamicResource TitleBarForeground}").FontSize(XAMLHost.FontSize()).FontWeight("Bold")
+            .Foreground("{DynamicResource TextMain}").FontSize(XAMLHost.FontSize()).FontWeight("SemiBold")
             .VerticalAlignment("Center").Margin("8,0,0,0")
 
         ; 隐藏代理网格：把表头显式列宽桥接进 SharedSizeGroup，让行宽跟随表头拖拽（修复 GridSplitter 无法带动共享列宽的问题）
@@ -307,7 +307,7 @@ class VarListenGui {
         opacity := (100 - Max(0, Min(100, Integer(MainSoftData.VarListenTransparency)))) / 100
         colors := MainSoftData.ThemeColors
         batch := []
-        for resource, key in Map("BgColor", "Win_WindowBg", "TitleBarColor", "Win_TitleBg", "InputBg", "Win_InputBg", "ControlBg", "Win_WindowBg") {
+        for resource, key in Map("BgColor", "Win_WindowBg", "TitleBarColor", "Win_TitleBg", "FoldHeaderBg", "Win_WindowBg", "InputBg", "Win_InputBg", "ControlBg", "Win_WindowBg", "SurfaceElevated", "Win_ElevatedBg") {
             color := AppThemeUtil.NormalizeArgb(AppThemeUtil.ResolveColor(colors, key))
             alpha := Round(Integer("0x" SubStr(color, 2, 2)) * opacity)
             batch.Push({ControlName: "Resource", PropertyName: resource, Value: Format("#{:02X}{}", alpha, SubStr(color, 4))})

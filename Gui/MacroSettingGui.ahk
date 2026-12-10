@@ -73,8 +73,8 @@ class MacroSettingGui {
         main.Rows("30", "*", "52")
         XAMLHost.AddTitleBar(main, this._title, "30", "BtnClosePanel")
         scroll := main.Add("ScrollViewer").Grid_Row(1).VerticalScrollBarVisibility("Auto").HorizontalScrollBarVisibility("Disabled")
-        body := scroll.Add("StackPanel").Margin("16,10,16,12")
-        base := body.Add("Grid").Margin("0,0,0,18")
+        body := scroll.Add("StackPanel").Margin("16,12,16,12")
+        base := body.Add("Grid").Margin("0,0,0,16")
         base.Cols(labelWidth, "0.85*", "32", "12", labelWidth, "*", "28")
         CmdEditorForm.Label(base, "输入方式").VerticalAlignment("Center")
         combo := base.Add("ComboBox").Grid_Column(1).Name("TKTypeCombo").Height(28)
@@ -91,10 +91,10 @@ class MacroSettingGui {
         this._IconButton(base, "BtnBindWinEdit", 0xE70F, "编辑目标窗口").Grid_Column(6)
 
         cueSection := this._Section(body, "提示音", "BtnAddCue", "未添加的时机保持静音。", 0xE767)
-        cueItems := cueSection.Add("UniformGrid").SetProp("Rows", 1).Columns(3).Margin("8,2,8,2")
+        cueItems := cueSection.Add("UniformGrid").SetProp("Rows", 1).Columns(3).Margin("4,4,4,4")
         for rule in MacroSettingGui.CueRules {
-            row := cueItems.Add("Border").Name("CueRow_" rule.key).Margin("5,0").Visibility("Collapsed")
-                .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").CornerRadius("3")
+            row := cueItems.Add("Border").Name("CueRow_" rule.key).Margin("4,0").Visibility("Collapsed")
+                .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").CornerRadius("4")
                 .Background("{DynamicResource InputBg}").Add("Grid")
             row.Cols("*", "28", "28")
             cue := row.Add("ComboBox").Name("CueSound_" rule.key).Height(28)
@@ -157,7 +157,7 @@ class MacroSettingGui {
         button := parent.Add("Button").Name(name).Content(text).Height(28).MinHeight(28).Padding("6,0").Cursor("Hand")
             .Background("{DynamicResource ControlBg}").Foreground("{DynamicResource TextMain}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
-        button.InjectResources(FrontInfoGui._ToolBtnHoverStyle())
+        button.InjectResources(XamlFluentButtonStyle())
         return button
     }
 
@@ -168,22 +168,25 @@ class MacroSettingGui {
 
     _Section(parent, title, name, hint, glyph) {
         section := parent.Add("Border").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
-            .CornerRadius("4").Padding("0,6").Margin("0,0,0,10").Add("StackPanel")
-        row := section.Add("Grid").Margin("8,0,8,2")
+            .CornerRadius("{DynamicResource CardRadius}").Margin("0,0,0,12").Background("{DynamicResource ControlBg}").Add("StackPanel")
+        head := section.Add("Border").Background("{DynamicResource FoldHeaderBg}")
+            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("0,0,0,1")
+            .CornerRadius("{DynamicResource CardHeaderRadius}").Padding("12,0")
+        row := head.Add("Grid").Height(36)
         row.Cols("Auto", "*", "80")
         heading := row.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center")
         heading.Add("TextBlock").Text(Chr(glyph)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets")
-            .VerticalAlignment("Center").Margin("0,0,6,0")
-        heading.Add("TextBlock").Text(GetLang(title)).FontWeight("Bold").VerticalAlignment("Center")
+            .Foreground("{DynamicResource TextLink}").VerticalAlignment("Center").Margin("0,0,8,0")
+        heading.Add("TextBlock").Text(GetLang(title)).FontWeight("SemiBold").Foreground("{DynamicResource TextMain}").VerticalAlignment("Center")
         row.Add("TextBlock").Grid_Column(1).Name(name "Hint").Text(GetLang(hint)).Foreground("{DynamicResource TextSub}")
-            .TextWrapping("Wrap").VerticalAlignment("Center").Margin("10,0,10,0")
-        this._Button(row, name, GetLang("＋ 添加")).Grid_Column(2)
-        return section
+            .TextWrapping("Wrap").VerticalAlignment("Center").Margin("12,0,12,0")
+        this._Button(row, name, GetLang("＋ 添加")).Grid_Column(2).VerticalAlignment("Center")
+        return section.Add("StackPanel").Margin("8,4,8,8")
     }
 
     _RuleRow(parent, name) {
-        row := parent.Add("Grid").Name(name).Margin("0,1,0,1").Visibility("Collapsed")
-        return row.Add("Grid").Margin("12,3")
+        row := parent.Add("Grid").Name(name).Margin("0,0,0,4").Visibility("Collapsed")
+        return row.Add("Grid").Margin("4,4")
     }
 
     _TimingCombo(parent, kind, key, rules) {

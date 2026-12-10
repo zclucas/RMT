@@ -108,9 +108,15 @@ class LogCenterGui {
         }
 
         btnRow := toolBar.Add("StackPanel").Grid_Column(1).Orientation("Horizontal").VerticalAlignment("Center")
-        btnRow.Add("Button").Name("BtnOpenDir").Content(GetLang("打开目录")).Height(28).MinHeight(28).Padding("14,0").Margin("0,0,8,0")
-        btnRow.Add("Button").Name("BtnClear").Content(GetLang("清空")).Height(28).MinHeight(28).Padding("14,0").Margin("0,0,8,0")
-        btnRow.Add("Button").Name("BtnExport").Content(GetLang("导出")).Height(28).MinHeight(28).Padding("14,0")
+        fluentBtn := XamlFluentButtonStyle()
+        for spec in [["BtnOpenDir", "打开目录", "0,0,8,0"], ["BtnClear", "清空", "0,0,8,0"], ["BtnExport", "导出", ""]] {
+            b := btnRow.Add("Button").Name(spec[1]).Content(GetLang(spec[2])).Height(28).MinHeight(28).Padding("14,0")
+                .Background("{DynamicResource EditBg}").Foreground("{DynamicResource EditText}")
+                .BorderBrush("{DynamicResource EditStroke}").BorderThickness("1").Cursor("Hand")
+            if (spec[3] != "")
+                b.Margin(spec[3])
+            b.InjectResources(fluentBtn)
+        }
 
         ; 内容区：外层 Border 提供背景/边框，内层 ScrollViewer 管滚动，TextBox 只承载文本。
         contentBdr := body.Add("Border").Grid_Row(1).Grid_ColumnSpan(3)
@@ -257,7 +263,7 @@ class LogCenterGui {
                 updates.Push({ControlName: name, PropertyName: "BorderBrush", Value: "{DynamicResource Accent}"})
                 updates.Push({ControlName: name, PropertyName: "Foreground", Value: "{DynamicResource ActionText}"})
             } else if (pos > levelIdx) {
-                updates.Push({ControlName: name, PropertyName: "Background", Value: "{DynamicResource EditHoverBg}"})
+                updates.Push({ControlName: name, PropertyName: "Background", Value: "{DynamicResource FoldHeaderBg}"})
                 updates.Push({ControlName: name, PropertyName: "BorderBrush", Value: "{DynamicResource Accent}"})
                 updates.Push({ControlName: name, PropertyName: "Foreground", Value: "{DynamicResource TextMain}"})
             } else {

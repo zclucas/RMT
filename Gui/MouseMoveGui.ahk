@@ -25,10 +25,7 @@ class MouseMoveGui {
             try SafeGuiFromHwnd(this.OwnerHwnd).Opt("+Disabled")
         }
         this.Init(cmd)
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
-            this._CloseWindow()
-            return
-        }
+        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
         ShowMousePreviewButton(this.ui)
         this.ToggleFunc(true)
     }
@@ -53,8 +50,8 @@ class MouseMoveGui {
         chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight)
 
         ; === 内容 ===
-        body := main.Add("Grid").Grid_Row(1).Margin("16,8,16,13")
-        body.Rows("26", "36", "Auto", "34", "*")
+        body := chrome.Body.Add("Grid").Margin("16,8,16,13")
+        body.Rows("26", "36", "Auto", "34", "Auto")
         body.Cols(CmdEditorForm.LabelWidth(), "*", CmdEditorForm.LabelWidth() + 16, "*")
         speedTip := GetLang("移动速度0~100，100为瞬移")
 
@@ -76,7 +73,7 @@ class MouseMoveGui {
         spdHost := body.Add("Border").Grid_Row(1).Grid_Column(2).Margin("16,0,0,0").Background("Transparent").VerticalAlignment("Center").ToolTip(speedTip)
         CmdEditorForm.Label(spdHost, "移动速度").VerticalAlignment("Center")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        body.Add("TextBox").Grid_Row(1).Grid_Column(3).Name("SpeedCon").Height(26).MinHeight(26).VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Padding("4,0").Text("90")
+        body.Add("TextBox").Grid_Row(1).Grid_Column(3).Name("SpeedCon").Style("{StaticResource RmtSingleLineTextBox}").Height(26).MinHeight(26).VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Padding("4,0").Text("90")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1").Tag("NumOnly|NoIME|MaxLen:3")
         ; 行2：并排单选卡片，Tag 保持预览所读的移动方式值。
@@ -108,7 +105,7 @@ class MouseMoveGui {
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="' CmdEditorForm.Width '" SizeToContent="Height"')
+        CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd)
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 

@@ -45,10 +45,7 @@ class LoopGui {
         }
         this.Init(cmd)
         this.OnRefresh()
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
-            this._CloseWindow()
-            return
-        }
+        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
         this.ToggleFunc(true)
     }
 
@@ -60,13 +57,15 @@ class LoopGui {
         titleHeight := XAMLHost.CmdTitleBarHeight()
 
         main := XAML_Generator("Grid").Name("CmdRoot").Background("{DynamicResource BgColor}").TextElement_FontSize(CmdEditorForm.FontSize())
-        main.Rows(titleHeight, "86", this._CondiBoxRowH(), "Auto", "48")
+        main.Rows(titleHeight, "*", "48")
 
-        ; === 标题栏 ===
+        ; === 标题栏（BodyScroll 承接拉矮后的裁切；底部确定钮固定在主布局）===
         chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight)
+        shell := chrome.Body.Add("Grid")
+        shell.Rows("86", this._CondiBoxRowH(), "Auto")
 
         ; === 循环次数 / 条件类型 左对齐；备注 / 逻辑关系 右列对齐 ===
-        head := main.Add("Grid").Grid_Row(1).Margin("16,8,16,6").ClipToBounds("False")
+        head := shell.Add("Grid").Grid_Row(0).Margin("16,8,16,6").ClipToBounds("False")
         head.Cols("Auto", "8", "150", "16", "Auto", "8", "*")
         head.Rows("36", "36")
 
@@ -80,6 +79,7 @@ class LoopGui {
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").VerticalContentAlignment("Center").Padding("6,0")
             .SnapsToDevicePixels("True").ClipToBounds("False")
+            .Style("{StaticResource RmtSingleLineTextBox}")
 
         CmdEditorForm.Label(head, "条件类型").Grid_Row(1).Grid_Column(0).VerticalAlignment("Center").HorizontalAlignment("Left").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         condiCon := head.Add("ComboBox").Grid_Row(1).Grid_Column(2).Name("CondiCon").Height(28).MinHeight(28).VerticalAlignment("Center")
@@ -98,7 +98,7 @@ class LoopGui {
             logicCon.Add("ComboBoxItem").Content(t)
 
         ; === 条件边框（与「如果」一致：默认 2 条、可无限增加、4 行高度）===
-        bd := main.Add("Border").Name("CondiBox").Grid_Row(2)
+        bd := shell.Add("Border").Name("CondiBox").Grid_Row(1)
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").CornerRadius("4")
             .Padding("8,6,0,6").Margin("16,2,16,4").ClipToBounds("True")
         sv := bd.Add("ScrollViewer").Name("CondiScroll").Height(this._CondiViewH())
@@ -108,33 +108,36 @@ class LoopGui {
         condiHost.Add("StackPanel").Name("CondiRowsPanel")
         plusRow := condiHost.Add("Grid").Name("BtnAddCondiRow").Margin("0,2,0,0")
         plusRow.Cols("28", "*", "8", "90", "8", "*", "28")
-        plusRow.Add("Button").Name("BtnAddCondi").Grid_Column(3).Width(24).Height(24).MinHeight(24)
+        addCondiBtn := plusRow.Add("Button").Name("BtnAddCondi").Grid_Column(3).Width(24).Height(24).MinHeight(24)
             .HorizontalAlignment("Center").VerticalAlignment("Center").Cursor("Hand").ToolTip(GetLang("添加"))
             .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize("12").Content(Chr(0xE710))
             .Foreground("{DynamicResource TextMain}").Background("{DynamicResource ControlBg}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").Padding("0")
             .FocusVisualStyle("{DynamicResource GlobalFocusVisual}").IsHitTestVisible("True")
+        addCondiBtn.InjectResources(XamlFluentButtonStyle())
 
         ; === 循环体 ===
-        body := main.Add("StackPanel").Grid_Row(3).Orientation("Vertical").Margin("16,4,16,0")
+        body := shell.Add("StackPanel").Grid_Row(2).Orientation("Vertical").Margin("16,4,16,0")
         lbRow := body.Add("StackPanel").Orientation("Horizontal")
         CmdEditorForm.Label(lbRow, "循环体").VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        lbRow.Add("Button").Name("BtnEditMacro").Content(GetLang("编辑")).Height(26).MinHeight(26).Margin("10,0,0,0").Padding("12,0").Cursor("Hand")
+        editMacroBtn := lbRow.Add("Button").Name("BtnEditMacro").Content(GetLang("编辑")).Height(26).MinHeight(26).Margin("10,0,0,0").Padding("12,0").Cursor("Hand")
             .Foreground("{DynamicResource TextMain}").Background("{DynamicResource ControlBg}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
+        editMacroBtn.InjectResources(XamlFluentButtonStyle())
         body.Add("TextBox").Name("LoopBodyCon").Height(80).Margin("0,4,0,0").AcceptsReturn("True").TextWrapping("Wrap")
             .VerticalContentAlignment("Top").Padding("4,2").FontSize(CmdEditorForm.FontSize())
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
+            .Style("{StaticResource RmtMultiLineTextBox}")
 
-        ; === 底部按钮 ===
-        btnRow := main.Add("StackPanel").Grid_Row(4).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center")
+        ; === 底部按钮（固定在主布局，不随 BodyScroll 滚动）===
+        btnRow := main.Add("StackPanel").Grid_Row(2).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center")
         AddCmdOkBtn(btnRow, "BtnSure")
 
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="' CmdEditorForm.Width '" Height="' this._FitHeight() '"')
+        CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd, Map("Height", this._FitHeight()))
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', this._CondiScrollStyles())
 

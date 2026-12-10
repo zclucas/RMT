@@ -457,20 +457,8 @@ class TriggerKeyGui {
         chrome.Close := XAMLHost.AddTitleCloseBtn(chrome.Btns, "BtnClosePanel", titleHeight)
 
         ; === 按键网格（主界面同款 1.5px Outline 外框；顶部居中：键盘触发键检测）===
-        editorBtnStyle := '<Style TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
-            . '<Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3" SnapsToDevicePixels="True" UseLayoutRounding="True">'
-            . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>'
-            . '<ControlTemplate.Triggers>'
-            . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource ActionHoverBg}"/><Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource ActionHoverStroke}"/></Trigger>'
-            . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource ActionPressBg}"/><Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource ActionHoverStroke}"/></Trigger>'
-            . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
-        toolBtnStyle := '<Style TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
-            . '<Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3" SnapsToDevicePixels="True" UseLayoutRounding="True">'
-            . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>'
-            . '<ControlTemplate.Triggers>'
-            . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource EditHoverBg}"/><Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>'
-            . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource BtnPressBg}"/><Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>'
-            . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
+        editorBtnStyle := XamlFluentPrimaryButtonStyle()
+        toolBtnStyle := XamlFluentButtonStyle()
 
         joyGroupBg := isJoy ? "{DynamicResource ControlBg}" : "Transparent"
         joyGroupBorder := isJoy ? "{DynamicResource ControlBorder}" : "{DynamicResource OutlineStroke}"
@@ -491,10 +479,11 @@ class TriggerKeyGui {
             .HorizontalAlignment("Center").VerticalAlignment("Top").Margin("-20,2,0,0").Panel_ZIndex(2)
         detectRow.Visibility(isJoy ? "Collapsed" : "Visible")
         CmdEditorForm.Label(detectRow, "按键检测").VerticalAlignment("Center")
-        detectRow.Add("TextBox").Name("HotkeyCon").Width(180).Height(26).MinHeight(26).Margin("4,0,0,0")
+        detectRow.Add("TextBox").Name("HotkeyCon").Width(180).Height(28).MinHeight(28).Margin("4,0,0,0")
+            .Style("{StaticResource RmtSingleLineTextBox}")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1").VerticalContentAlignment("Center").Padding("4,0")
-        detectBtn := detectRow.Add("Button").Name("BtnDetect").Content(GetLang("确定")).Width(56).Height(26).MinHeight(26).Padding("12,0").Margin("6,0,0,0").Cursor("Hand")
+        detectBtn := detectRow.Add("Button").Name("BtnDetect").Content(GetLang("确定")).Width(56).Height(28).MinHeight(28).Padding("12,0").Margin("4,0,0,0").Cursor("Hand")
             .Background("{DynamicResource ControlBg}").Foreground("{DynamicResource TextMain}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
         detectBtn.InjectResources(toolBtnStyle)
@@ -547,14 +536,15 @@ class TriggerKeyGui {
 
         r1 := opt.Add("StackPanel").Grid_Row(1).MinHeight(30).Orientation("Horizontal").HorizontalAlignment(isJoy ? "Center" : "Left").Margin(isJoy ? "0" : "100,0,0,0")
         CmdEditorForm.Label(r1, "触发时长").Name("HoldTimeLabelCon").ToolTip(GetLang("此设置只在触发模式是【长按】/【双击】时有效")).VerticalAlignment("Center")
-        r1.Add("TextBox").Name("HoldTimeCon").Width(100).Height(24).MinHeight(24)
+        r1.Add("TextBox").Name("HoldTimeCon").Width(100).Height(28).MinHeight(28)
+            .Style("{StaticResource RmtSingleLineTextBox}")
             .VerticalContentAlignment("Center").Padding("4,0").TextAlignment("Center").FontSize(11).Margin("4,0,0,0")
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
 
-        r2 := opt.Add("StackPanel").Grid_Row(2).MinHeight(26).Orientation("Horizontal").HorizontalAlignment(isJoy ? "Center" : "Left").Margin(isJoy ? "0" : "100,0,0,0")
+        r2 := opt.Add("StackPanel").Grid_Row(2).MinHeight(28).Orientation("Horizontal").HorizontalAlignment(isJoy ? "Center" : "Left").Margin(isJoy ? "0" : "100,0,0,0")
         r2.Add("TextBlock").Name("CheckedInfoCon").Text(GetLang("当前配置的触发键：无")).VerticalAlignment("Center")
-        r2.Add("TextBlock").Name("CheckedInvalidTipCon").Text(GetLang("当前配置无效,请浏览勾选规则后，检查配置")).Foreground("#FF0000").VerticalAlignment("Center").Margin("20,0,0,0").Visibility("Collapsed")
+        r2.Add("TextBlock").Name("CheckedInvalidTipCon").Text(GetLang("当前配置无效,请浏览勾选规则后，检查配置")).Foreground("{DynamicResource ErrorColor}").VerticalAlignment("Center").Margin("20,0,0,0").Visibility("Collapsed")
 
         helpStack := opt.Add("StackPanel").Grid_Row(0).Grid_RowSpan(3).Orientation("Vertical")
             .HorizontalAlignment("Left").VerticalAlignment("Center").Margin("620,0,10,0").Width(630)

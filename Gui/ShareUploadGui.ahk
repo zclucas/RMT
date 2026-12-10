@@ -72,7 +72,7 @@ class ShareUploadGui {
         this.closed := false
         title := GetLang("上传分享")
         titleHeight := "30"
-        this._btnStyle := '<Style TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource EditHoverBg}"/><Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource EditHoverStroke}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
+        this._btnStyle := XamlFluentButtonStyle()
 
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(XAMLHost.FontSize())
         main.Rows(titleHeight, "*")
@@ -85,33 +85,37 @@ class ShareUploadGui {
 
         form := root.Add("StackPanel").Grid_Row(0).Margin("2,2,2,2")
 
-        this._AddFieldRow(form, "分享包：", 0)
+        this._AddFieldRow(form, "分享包", 0)
         pathRow := form.Add("Grid").Margin("0,0,0,10")
         pathRow.Cols("*", "Auto")
-        pathRow.Add("TextBox").Name("PathInput").Height(26).Margin("0,0,8,0")
-            .Foreground("{DynamicResource TextMain}").Background("{DynamicResource InputBg}")
-            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
+        pathRow.Add("TextBox").Name("PathInput").Height(26).MinHeight(26).Margin("0,0,8,0")
+            .Style("{StaticResource RmtSingleLineTextBox}")
+            .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
+            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
             .VerticalContentAlignment("Center").Grid_Column(0).IsReadOnly("True")
         this._AddBtn(pathRow, "SelectFileBtn", GetLang("选择文件"), 80).Grid_Column(1)
 
         this._AddFieldRow(form, "名称", 1)
-        form.Add("TextBox").Name("NameInput").Height(26).Margin("0,0,0,10")
-            .Foreground("{DynamicResource TextMain}").Background("{DynamicResource InputBg}")
-            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
+        form.Add("TextBox").Name("NameInput").Height(26).MinHeight(26).Margin("0,0,0,10")
+            .Style("{StaticResource RmtSingleLineTextBox}")
+            .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
+            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
             .VerticalContentAlignment("Center")
 
-        this._AddFieldRow(form, "版本（可选）", 3, GetLang("如 1.0 / 2026-09。填了会在共享详情里显示，便于区分版本"))
-        form.Add("TextBox").Name("VerInput").Height(26).Margin("0,0,0,10")
-            .Foreground("{DynamicResource TextMain}").Background("{DynamicResource InputBg}")
-            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
+        this._AddFieldRow(form, "版本", 3, GetLang("如 1.0 / 2026-09。填了会在共享详情里显示，便于区分版本"))
+        form.Add("TextBox").Name("VerInput").Height(26).MinHeight(26).Margin("0,0,0,10")
+            .Style("{StaticResource RmtSingleLineTextBox}")
+            .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
+            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
             .VerticalContentAlignment("Center")
 
-        this._AddFieldRow(form, "说明（可选）", 2)
+        this._AddFieldRow(form, "说明", 2)
         form.Add("TextBox").Name("NoteInput").Height(60).Margin("0,0,0,2")
+            .Style("{StaticResource RmtMultiLineTextBox}")
             .TextWrapping("Wrap").AcceptsReturn("True")
             .VerticalScrollBarVisibility("Auto")
-            .Foreground("{DynamicResource TextMain}").Background("{DynamicResource InputBg}")
-            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
+            .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
+            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
 
         ; 状态文本给个最小高度，窗口高度随内容自动（SizeToContent=Height）时不会抖
         root.Add("TextBlock").Name("StatusText").Grid_Row(1).Margin("2,8,2,0")

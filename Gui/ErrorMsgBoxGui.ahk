@@ -20,15 +20,22 @@ class ErrorMsgBoxGui {
     ShowGui(Desc, commandContext := "") {
         this._diagnostics := FeedbackDiagnostics.Capture(this.Hwnd(), commandContext)
         ; 每条错误保存自己的上下文，合并展示时不会把上一条指令归给下一条错误。
-        this.ErrorList.Push(Desc)
+        text := Trim(String(Desc))
+        if (text == "")
+            text := GetLang("发生未知错误（无详细信息）。")
+        this.ErrorList.Push(text)
         this.ContextList.Push(this._diagnostics)
         if (IsObject(this.ui) && !this._closed)
             this._TearDownWindow()
         this._BuildAndShow()
+        full := this.GetErrorText()
         if (IsObject(this.ui))
-            this.ui.Update("TextCon", "Text", this.GetErrorText())
+            this.ui.Update("TextCon", "Text", full)
         if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))
             this._closed := true
+        ; Open 后再写一次：建窗前 Update 偶发未刷上，避免用户看到空白报错框。
+        if (IsObject(this.ui) && !this._closed)
+            try this.ui.Update("TextCon", "Text", full)
     }
 
     GetErrorText(includeContext := true) {
@@ -75,7 +82,7 @@ class ErrorMsgBoxGui {
         closeBtn := chrome.Close
 
         ; === 内容 ===
-        body := main.Add("Grid").Grid_Row(1).Margin("10,12")
+        body := main.Add("Grid").Grid_Row(1).Margin("12,12")
         body.Rows("*", "Auto", "52")
         body.Add("TextBox").Grid_Row(0).Name("TextCon").AcceptsReturn("True").TextWrapping("Wrap").IsReadOnly("True")
             .VerticalContentAlignment("Top")
@@ -89,7 +96,7 @@ class ErrorMsgBoxGui {
         feedback := btnRow.Add("Grid").Margin("0,0,50,0")
         ; 实心光晕底板置于按钮后方，柔光从按钮边缘向外渐隐，避免外框间隙。
         pulse := feedback.Add("Border").Name("FeedbackPulseBorder").Margin(-1)
-            .CornerRadius(5).Background("#FF9500")
+            .CornerRadius(5).Background("{DynamicResource WarnColor}")
             .Opacity(0).IsHitTestVisible("False")
         pulse.Add("Border.Effect").Add("DropShadowEffect").ShadowDepth(0).BlurRadius(30).Opacity(1)
             .SetProp("Color", "{Binding Background.Color, ElementName=FeedbackPulseBorder}")

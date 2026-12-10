@@ -45,10 +45,7 @@ class TranslateGui {
         finally {
             this._flushBatch()
         }
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
-            this._CloseWindow()
-            return
-        }
+        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
         if (!this._closed)
             this.ToggleFunc(true)
         ; 延迟查缺组件与模型：建窗消息里不能弹对话框，SetTimer(-50) 等窗口稳了再问
@@ -83,9 +80,9 @@ class TranslateGui {
         this._title := title
         height := XAMLHost.CmdTitleBarHeight()
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(CmdEditorForm.FontSize())
-        main.Rows(height, "Auto")
-        XAMLHost.AddCmdTitleBar(main, title, height)
-        body := main.Add("StackPanel").Grid_Row(1).Margin("16,8,16,12").Grid_IsSharedSizeScope("True")
+        main.Rows(height, "*")
+        chrome := XAMLHost.AddCmdTitleBar(main, title, height)
+        body := chrome.Body.Add("StackPanel").Margin("16,8,16,12").Grid_IsSharedSizeScope("True")
 
         head := body.Add("Grid").Margin("0,4").Cols("*", 16, "*")
         this._Choice(this._Row(head, "目标语言", "Target"), "Target", TranslateGui.Choices["Target"])
@@ -113,7 +110,7 @@ class TranslateGui {
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", height)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="' CmdEditorForm.Width '" SizeToContent="Height"')
+        CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd)
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
         this.ui.OnEvent("Window", "Closing", XamlWin.BindCurrent(this, "OnWindowClosing"))
@@ -617,16 +614,15 @@ class TranslateGlossaryGui extends TranslateGui {
         this._BuildAndShow()
         if (owner != "" && MainSoftData.IsModalSubGui)
             try SafeGuiFromHwnd(owner).Opt("+Disabled")
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))
-            this._CloseWindow()
+        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
     }
 
     _BuildAndShow() {
         this._closed := false
         height := XAMLHost.CmdTitleBarHeight(), title := GetLang("术语表")
-        main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(CmdEditorForm.FontSize()).Rows(height, "Auto")
-        XAMLHost.AddCmdTitleBar(main, title, height)
-        body := main.Add("StackPanel").Grid_Row(1).Margin("12,8,12,12")
+        main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(CmdEditorForm.FontSize()).Rows(height, "*")
+        chrome := XAMLHost.AddCmdTitleBar(main, title, height)
+        body := chrome.Body.Add("StackPanel").Margin("12,8,12,12")
         modes := body.Add("StackPanel").Orientation("Horizontal").Margin("0,0,0,8")
             .InjectResources(StrReplace(XamlTabOptionStyle(false), "ToggleButton", "RadioButton"))
         for index, label in ["映射编辑", "文本编辑"]
@@ -653,7 +649,8 @@ class TranslateGlossaryGui extends TranslateGui {
             style.Add("Style.Triggers").Add("DataTrigger").Binding("{Binding Text, ElementName=" field "}").Value("")
                 .Add("Setter").Property("Visibility").Value("Visible")
         }
-        CmdEditorForm.IconButton(add, "BtnGlossAdd", 0xE710, "添加术语对照").Grid_Column(4)
+        addBtn := CmdEditorForm.IconButton(add, "BtnGlossAdd", 0xE710, "添加术语对照").Grid_Column(4)
+        addBtn.InjectResources(XamlFluentButtonStyle())
         textPanel := editor.Add("StackPanel").Name("GlossaryTextPanel").Visibility("Hidden")
         textPanel.Add("TextBlock").Text(GetLang("每行一条 key=value；支持复制、粘贴和批量修改。"))
             .TextWrapping("Wrap").Foreground("{DynamicResource TextSub}").Margin("0,0,0,6")
@@ -662,10 +659,11 @@ class TranslateGlossaryGui extends TranslateGui {
             .VerticalContentAlignment("Top").ScrollViewer_VerticalScrollBarVisibility("Auto")
             .ScrollViewer_HorizontalScrollBarVisibility("Auto")
             .ToolTip(GetLang("字段中的等号写成\=，换行写成\n，反斜杠写成\\。译文可直接包含等号。"))
-        CmdEditorForm.Footer(body)
+        glossFoot := body.Add("StackPanel").Orientation("Horizontal").HorizontalAlignment("Center").Margin("0,8,0,0")
+        AddCmdOkBtn(glossFoot).InjectResources(XamlFluentPrimaryButtonStyle())
         xaml := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", height)
         this.ui := XAMLHost(StrReplace(xaml, "%app%", main.ToString()), "", this.OwnerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' title '" Width="' CmdEditorForm.Width '" SizeToContent="Height"')
+        CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd)
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
         this.ui.OnEvent("Window", "LoadedHwnd", XamlWin.BindCurrent(this, "OnWindowLoad"))
         this.ui.OnEvent("Window", "Closing", XamlWin.BindCurrent(this, "OnWindowClosing"))

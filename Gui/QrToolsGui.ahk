@@ -103,6 +103,7 @@ class ToolQrGui {
             footer.Add("Button").Name("BtnQrClipboard").Content(GetLang("剪贴板图片")).MinWidth(120).Height(32).Margin("0,0,10,0")
             footer.Add("Button").Name("BtnQrCopy").Content(GetLang("复制")).MinWidth(80).Height(32).IsEnabled("False")
         }
+        body.InjectResources(XamlFluentButtonStyle())
         return body
     }
 

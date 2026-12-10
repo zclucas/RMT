@@ -59,8 +59,14 @@ class AgreementGui {
         for clause in [Agreement1, Agreement2, Agreement3, Agreement4, Agreement5]
             clauses.Add("TextBlock").Text(clause).TextWrapping("Wrap").Foreground("{DynamicResource InputText}").Margin("0,0,0,12")
         btnRow := body.Add("StackPanel").Grid_Row(1).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center")
-        btnRow.Add("Button").Name("BtnDisagree").Content(GetLang("不同意")).Width(100).Height(30).MinHeight(30).Margin("0,0,24,0")
-        btnRow.Add("Button").Name("BtnAgree").Content(GetLang("同意")).Width(100).Height(30).MinHeight(30)
+        disagreeBtn := btnRow.Add("Button").Name("BtnDisagree").Content(GetLang("不同意")).Width(100).Height(30).MinHeight(30).Margin("0,0,24,0")
+            .Background("{DynamicResource EditBg}").Foreground("{DynamicResource EditText}")
+            .BorderBrush("{DynamicResource EditStroke}").BorderThickness("1").Cursor("Hand")
+        disagreeBtn.InjectResources(XamlFluentButtonStyle())
+        agreeBtn := btnRow.Add("Button").Name("BtnAgree").Content(GetLang("同意")).Width(100).Height(30).MinHeight(30)
+            .Background("{DynamicResource ActionBg}").Foreground("{DynamicResource ActionText}").FontWeight("Bold")
+            .BorderBrush("{DynamicResource ActionStroke}").BorderThickness("1").Cursor("Hand")
+        agreeBtn.InjectResources(XamlFluentPrimaryButtonStyle())
 
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
