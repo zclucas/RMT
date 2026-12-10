@@ -138,6 +138,33 @@ if (-not (Test-Path -LiteralPath $IconPath)) {
     $IconPath = ""
 }
 
+# Ahk2Exe 先在 %TEMP% 里生成临时文件，再 FileMove 到目标路径。
+# 系统 TEMP（尤其 C:\Windows\TEMP）可能无权限移出 exe，Ahk2Exe 仍会假报成功。
+# 编译前把进程 TEMP/TMP 指到项目内 Cache\Build\Ahk2ExeTemp，不依赖用户或 CI 机器的 TEMP。
+function Repair-Ahk2ExeTemp {
+    $ahkTemp = Join-Path $Root "Cache\Build\Ahk2ExeTemp"
+    if (-not (Test-Path -LiteralPath $ahkTemp)) {
+        New-Item -ItemType Directory -Path $ahkTemp -Force | Out-Null
+    }
+    $slash = [char]0x5C
+    $cur = $env:TEMP
+    $same = $cur -and ([string]::Equals(
+        [IO.Path]::GetFullPath($cur).TrimEnd($slash),
+        [IO.Path]::GetFullPath($ahkTemp).TrimEnd($slash),
+        [StringComparison]::OrdinalIgnoreCase))
+    if ($same) { return }
+
+    $env:TEMP = $ahkTemp
+    $env:TMP = $ahkTemp
+    if ($cur) {
+        Write-Warn "Ahk2Exe 临时目录改用项目内 $ahkTemp（原 TEMP=$cur）"
+    }
+}
+
+if ($WantUpdate -or $WantRmt -or $WantWork) {
+    Repair-Ahk2ExeTemp
+}
+
 # ---------- 结束本项目目录内的实例 ----------
 function Stop-ProjectProcess {
     param([string[]]$Names)
@@ -306,8 +333,14 @@ function Compile([string]$AhkFile, [string]$OutputExe, [string]$Name, [string]$B
         $ErrorActionPreference = $prevEap
     }
 
-    if ($code -ne 0 -or -not (Test-Path -LiteralPath $OutputExe -PathType Leaf) -or (Get-Item -LiteralPath $OutputExe).Length -eq 0) {
-        Write-Err "$Name 编译失败（退出码 $code）"
+    $missing = -not (Test-Path -LiteralPath $OutputExe -PathType Leaf) -or (Get-Item -LiteralPath $OutputExe).Length -eq 0
+    if ($code -ne 0 -or $missing) {
+        if ($code -eq 0 -and $missing) {
+            Write-Err "$Name 编译失败：Ahk2Exe 声称成功但未生成 $OutputExe"
+            Write-Host "  常见原因：Ahk2Exe 临时目录不可写或无法移出 exe（脚本会改用 Cache\Build\Ahk2ExeTemp）。" -ForegroundColor Yellow
+        } else {
+            Write-Err "$Name 编译失败（退出码 $code）"
+        }
         $compileOutput | Select-Object -First 20 | ForEach-Object { Write-Host "    $_" -ForegroundColor DarkYellow }
         return $false
     }

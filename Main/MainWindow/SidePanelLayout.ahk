@@ -70,8 +70,6 @@
         if (this.aiAssistOpen) {
             try this.ui.Update("AiWrap_" idx, "MinWidth", "0")
             try this.ui.Update("AiWrap_" idx, "Width", String(this.aiPanelW))
-            try this.ui.Update("AiInner_" idx, "MinWidth", "0")
-            try this.ui.Update("AiInner_" idx, "Width", String(this.aiPanelW))
             try this.ui.Update("AiWrap_" idx, "Visibility", "Visible")
             try this.ui.Update("BtnAiPanel_" idx, "Content", Chr(0xE76C))
         }
@@ -149,7 +147,6 @@
         hasFrom := (from != "")
         this._aiAnim := true
         this._aiAnimTo := to
-        innerW := to > 0 ? to : this.aiPanelW
 
         u := []
         for t in this._useVirtual {
@@ -158,9 +155,6 @@
             if (hasFrom)
                 u.Push({ControlName: "AiWrap_" t, PropertyName: "AnimWidth", Value: from ",0"})
             u.Push({ControlName: "AiWrap_" t, PropertyName: "Visibility", Value: "Visible"})
-            u.Push({ControlName: "AiInner_" t, PropertyName: "MinWidth", Value: "0"})
-            u.Push({ControlName: "AiInner_" t, PropertyName: "Width", Value: String(innerW)})
-            u.Push({ControlName: "AiInner_" t, PropertyName: "HorizontalAlignment", Value: "Right"})
         }
         ; 动画行紧跟在准备行之后、同一批下发：所有页签在同一帧开始跑，视觉才同步
         for t in this._useVirtual
@@ -191,8 +185,6 @@
             for t in this._useVirtual {
                 u.Push({ControlName: "AiWrap_" t, PropertyName: "Width", Value: String(this.aiPanelW)})
                 u.Push({ControlName: "AiWrap_" t, PropertyName: "MinWidth", Value: String(this._AiPanelMinW())})
-                u.Push({ControlName: "AiInner_" t, PropertyName: "Width", Value: String(this.aiPanelW)})
-                u.Push({ControlName: "AiInner_" t, PropertyName: "MinWidth", Value: String(this._AiPanelMinW())})
             }
         }
         if (u.Length)
@@ -297,14 +289,10 @@
         if (w == this.aiPanelW)
             return
         this.aiPanelW := w
-        ; 拖拽时外框与内框一起改：合并成一条批量命令，整帧只有一次跨进程往返。
-        ; 内框原来用 160ms 定时器缓动跟随，每帧又是 N 条同步消息；拖拽本身是连续的，
-        ; 直接跟上反而更跟手，也省掉了那组定时器。
+        ; 拖拽只改外框宽度；内层卡片 Stretch + Margin，跟手且少一次跨进程往返。
         u := []
-        for t in this._useVirtual {
+        for t in this._useVirtual
             u.Push({ControlName: "AiWrap_" t, PropertyName: "AnimWidth", Value: w ",0"})
-            u.Push({ControlName: "AiInner_" t, PropertyName: "Width", Value: String(w)})
-        }
         if (u.Length)
             try this.ui.BatchUpdate(u)
     }

@@ -54,7 +54,7 @@
 
     _BuildAddFoldTemplate() {
         return '<DataTemplate x:Key="RmtAddFold">'
-            . '<Grid Height="72" HorizontalAlignment="Stretch" Margin="3,0,6,0"><Grid.ColumnDefinitions>' this._BuildFoldLayoutColDefs() '</Grid.ColumnDefinitions>'
+            . '<Grid Height="72" HorizontalAlignment="Stretch" Margin="4,0,4,0"><Grid.ColumnDefinitions>' this._BuildFoldLayoutColDefs() '</Grid.ColumnDefinitions>'
             . '<Button Grid.Column="1" Grid.ColumnSpan="3" Tag="AddFold" Width="56" Height="56" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0" Cursor="Hand" ToolTip="' GetLang("新增模块") '">'
             . '<Button.Template><ControlTemplate TargetType="Button"><Grid>'
             . '<Ellipse x:Name="Bd" Stroke="{DynamicResource ControlBorder}" StrokeThickness="2" Fill="{DynamicResource ControlBg}"/>'

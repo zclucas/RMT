@@ -276,6 +276,28 @@ function Get-RMTBuildProcesses {
 # 编译函数
 # ============================================================
 
+# Ahk2Exe 在 %TEMP% 生成临时文件再 FileMove；系统 TEMP 可能无权限移出 exe，
+# 但仍可能报 Successfully compiled / 退出码 0。统一改用项目内临时目录。
+function Repair-Ahk2ExeTemp {
+    $ahkTemp = Join-Path $ProjectRoot "Cache\Build\Ahk2ExeTemp"
+    if (-not (Test-Path -LiteralPath $ahkTemp)) {
+        New-Item -ItemType Directory -Path $ahkTemp -Force | Out-Null
+    }
+    $slash = [char]0x5C
+    $cur = $env:TEMP
+    $same = $cur -and ([string]::Equals(
+        [IO.Path]::GetFullPath($cur).TrimEnd($slash),
+        [IO.Path]::GetFullPath($ahkTemp).TrimEnd($slash),
+        [StringComparison]::OrdinalIgnoreCase))
+    if ($same) { return }
+
+    $env:TEMP = $ahkTemp
+    $env:TMP = $ahkTemp
+    if ($cur) {
+        Write-Log "Ahk2Exe 临时目录改用项目内 $ahkTemp（原 TEMP=$cur）" "Yellow"
+    }
+}
+
 function Compile {
     param(
         [string]$AhkFile,
@@ -284,6 +306,8 @@ function Compile {
         [string]$IconPath,
         [string]$Name = "编译"
     )
+
+    Repair-Ahk2ExeTemp
 
     # /silent：禁用所有消息框（编译失败不再弹窗），错误写入 stderr、成功信息写入 stdout。
     # 日志重定向到文件后统一打印/清理。详见官方文档 Scripts.htm#ahk2exe。
