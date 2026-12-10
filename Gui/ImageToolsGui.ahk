@@ -344,6 +344,7 @@ class ToolImageGui {
         buttons.Add("Button").Name("BtnImageApply").Content(GetLang(this.kind == "compress" ? "预览" : "应用"))
             .MinWidth(90).Height(32).Margin("0,0,8,0")
         buttons.Add("Button").Name("BtnImageSave").Content(GetLang(this.kind == "search" ? "应用到搜索" : "另存为")).MinWidth(100).Height(32).IsEnabled("False")
+        body.InjectResources(XamlFluentButtonStyle())
         return body
     }
 

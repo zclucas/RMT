@@ -65,18 +65,18 @@ class BrowserKeyPickerGui {
         chrome := XAMLHost.AddTitleBar(main, title, titleHeight)
 
         ; === 主键盘区 ===
-        body := main.Add("Grid").Grid_Row(1).Margin("12,6,12,6")
+        body := main.Add("Grid").Grid_Row(1).Margin("12,8,12,4")
         sv := body.Add("ScrollViewer").VerticalScrollBarVisibility("Auto").HorizontalScrollBarVisibility("Disabled").ClipToBounds("True")
         kbHost := sv.Add("Grid")
         this._keyGrid := kbHost.Add("Canvas").Width("1109").Height("200").HorizontalAlignment("Center").VerticalAlignment("Top")
 
         ; === 底部按钮行 ===
-        btnRow := main.Add("StackPanel").Grid_Row(2).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center").Margin("0,10,0,12")
+        btnRow := main.Add("StackPanel").Grid_Row(2).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center").Margin("0,8,0,12")
         clearBtn := btnRow.Add("Button").Name("BtnClear").Content(GetLang("清空")).Width(88).Height(32).MinHeight(32).Cursor("Hand")
             .Background("{DynamicResource ActionBg}").Foreground("{DynamicResource ActionText}")
             .BorderBrush("{DynamicResource ActionStroke}").BorderThickness("1").FontSize(13).FontWeight("Bold")
             .Margin("0,0,160,0")
-        clearBtn.InjectResources(FrontInfoGui._OkBtnHoverStyle())
+        clearBtn.InjectResources(XamlFluentPrimaryButtonStyle())
         AddCmdOkBtn(btnRow, "BtnOk")
 
         ; === 生成键盘按键网格 ===

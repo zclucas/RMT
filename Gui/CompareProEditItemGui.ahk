@@ -99,6 +99,7 @@ class CompareProEditItemGui {
         ; === 内容区 ===
         body := main.Add("Grid").Grid_Row(1).Margin("16,10,16,8")
         body.Rows("34", this._CondiBoxRowH(), "28", "*")
+        btnStyle := XamlFluentButtonStyle()
 
         ; 行0：逻辑关系
         logicRow := body.Add("StackPanel").Grid_Row(0).Orientation("Horizontal").VerticalAlignment("Center")
@@ -113,6 +114,7 @@ class CompareProEditItemGui {
         bd := body.Add("Border").Name("CondiBox").Grid_Row(1)
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").CornerRadius("4")
             .Padding("8,6,0,6").Margin("0,4,0,4").ClipToBounds("True")
+            .Background("{DynamicResource ControlBg}")
         sv := bd.Add("ScrollViewer").Name("CondiScroll").Height(this._CondiViewH())
             .VerticalScrollBarVisibility("Auto").HorizontalScrollBarVisibility("Disabled")
             .Padding("0").Margin("0").Style("{StaticResource IfThemedSV}")
@@ -120,16 +122,20 @@ class CompareProEditItemGui {
         condiHost.Add("StackPanel").Name("CondiRowsPanel")
         plusRow := condiHost.Add("Grid").Name("BtnAddCondiRow").Margin("0,2,0,0")
         plusRow.Cols("*", "8", "90", "8", "*", "28")
-        plusRow.Add("Button").Name("BtnAddCondi").Grid_Column(2).Width(24).Height(24).MinHeight(24)
+        addCondi := plusRow.Add("Button").Name("BtnAddCondi").Grid_Column(2).Width(24).Height(24).MinHeight(24)
             .HorizontalAlignment("Center").VerticalAlignment("Center").Cursor("Hand").ToolTip(GetLang("添加"))
             .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize("12").Content(Chr(0xE710))
             .Foreground("{DynamicResource TextMain}").Background("{DynamicResource ControlBg}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").Padding("0")
+        addCondi.InjectResources(btnStyle)
 
         ; 行2：分支指令 + 编辑按钮
         macroLabelRow := body.Add("StackPanel").Grid_Row(2).Orientation("Horizontal").VerticalAlignment("Center")
         CmdEditorForm.Label(macroLabelRow, "分支指令").VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        macroLabelRow.Add("Button").Name("BtnEditMacro").Content(GetLang("编辑")).Height(28).MinHeight(28).Margin("10,0,0,0").Padding("12,0").Cursor("Hand")
+        editMacro := macroLabelRow.Add("Button").Name("BtnEditMacro").Content(GetLang("编辑")).Height(28).MinHeight(28).Margin("10,0,0,0").Padding("12,0").Cursor("Hand")
+            .Background("{DynamicResource ControlBg}").Foreground("{DynamicResource TextMain}")
+            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
+        editMacro.InjectResources(btnStyle)
 
         ; 行3：分支指令内容（多行）
         body.Add("TextBox").Name("MacroCon").Grid_Row(3).AcceptsReturn("True").TextWrapping("Wrap").FontSize(CmdEditorForm.FontSize())

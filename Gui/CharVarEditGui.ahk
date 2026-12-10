@@ -49,12 +49,14 @@ class CharVarEditGui {
         chrome := XAMLHost.AddTitleBar(main, title, titleHeight)
 
         ; === 内容（与文件读写 / 运行Pro 的文本构造一致）===
-        body := main.Add("Grid").Grid_Row(1).Margin("10,8").ClipToBounds("False")
+        body := main.Add("Grid").Grid_Row(1).Margin("12,8,12,10").ClipToBounds("False")
         body.Rows("Auto", "6", "32", "48")
+        btnStyle := XamlFluentButtonStyle()
 
         body.Add("TextBox").Grid_Row(0).Name("TextCon").AcceptsReturn("True").TextWrapping("Wrap")
             .VerticalContentAlignment("Top").Padding("2,3").FontSize("11")
             .Height("95").MinHeight("95")
+            .Style("{StaticResource RmtMultiLineTextBox}")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
             .ScrollViewer_VerticalScrollBarVisibility("Auto")
@@ -67,8 +69,14 @@ class CharVarEditGui {
         vt.Add("ComboBoxItem").Content(GetLang("变量"))
         vt.Add("ComboBoxItem").Content(GetLang("数组"))
         row1.Add("ComboBox").Grid_Column(3).Name("VariCombo").Width("200").Height(26).MinHeight(26).VerticalAlignment("Center").HorizontalAlignment("Left").IsEditable("True")
-        row1.Add("Button").Grid_Column(5).Name("BtnAddName").Content(GetLang("追加名")).Height(26).MinHeight(26).VerticalAlignment("Center")
-        row1.Add("Button").Grid_Column(7).Name("BtnAddValue").Content(GetLang("追加值")).Height(26).MinHeight(26).VerticalAlignment("Center")
+        addName := row1.Add("Button").Grid_Column(5).Name("BtnAddName").Content(GetLang("追加名")).Height(26).MinHeight(26).VerticalAlignment("Center")
+            .Background("{DynamicResource ControlBg}").Foreground("{DynamicResource TextMain}")
+            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").Cursor("Hand")
+        addName.InjectResources(btnStyle)
+        addValue := row1.Add("Button").Grid_Column(7).Name("BtnAddValue").Content(GetLang("追加值")).Height(26).MinHeight(26).VerticalAlignment("Center")
+            .Background("{DynamicResource ControlBg}").Foreground("{DynamicResource TextMain}")
+            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").Cursor("Hand")
+        addValue.InjectResources(btnStyle)
 
         btnRow := body.Add("StackPanel").Grid_Row(3).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center")
         AddCmdOkBtn(btnRow, "BtnOk")

@@ -80,7 +80,8 @@ class ShareCenterGui {
         this.closed := false
         title := GetLang("共享中心")
         titleHeight := "30"
-        this._btnStyle := '<Style TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource EditHoverBg}"/><Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource EditHoverStroke}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
+        this._btnStyle := XamlFluentButtonStyle()
+        this._btnStyleKeyed := XamlFluentButtonStyle(true, "RmtFluentButton")
         this._levels := [GetLang("全部"), GetLang("宏"), GetLang("模块"), GetLang("配置")]
         this._sorts := [GetLang("最新"), GetLang("最多点赞"), GetLang("最多回复")]
 
@@ -103,10 +104,11 @@ class ShareCenterGui {
             .Grid_Column(1).HorizontalAlignment("Left").Margin("4,0,10,0")
         filterRow.Add("ComboBox").Name("SortDDL").Width(80).Height(26).MinHeight(26)
             .Grid_Column(2).HorizontalAlignment("Left").Margin("0,0,10,0")
-        filterRow.Add("TextBox").Name("SearchInput").Height(26)
+        filterRow.Add("TextBox").Name("SearchInput").Height(26).MinHeight(26)
             .Grid_Column(4).Margin("4,0,10,0").VerticalContentAlignment("Center")
-            .Foreground("{DynamicResource TextMain}").Background("{DynamicResource InputBg}")
-            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
+            .Style("{StaticResource RmtSingleLineTextBox}")
+            .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
+            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
         this._AddBtn(filterRow, "SearchBtn", GetLang("搜索"), 64)
             .Grid_Column(5).VerticalAlignment("Center")
         this._AddBtn(filterRow, "UpdateBtn", GetLang("刷新"), 48)
@@ -139,7 +141,7 @@ class ShareCenterGui {
         this.ui.xaml := StrReplace(this.ui.xaml, 'CornerRadius="{DynamicResource WindowRadius}"', 'CornerRadius="{DynamicResource PanelRadius}"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         groupBoxStyle := '<Style TargetType="GroupBox"><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Foreground" Value="{DynamicResource TextMain}"/></Style>'
-        this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '<CornerRadius x:Key="PanelRadius">8</CornerRadius>' groupBoxStyle)
+        this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '<CornerRadius x:Key="PanelRadius">8</CornerRadius>' groupBoxStyle this._btnStyleKeyed)
 
         this.ui.OnEvent("Window", "Closing", ObjBindMethod(this, "OnWindowClosing"))
         this.ui.OnEvent("Window", "LoadedHwnd", ObjBindMethod(this, "OnWindowLoad"))
@@ -657,9 +659,9 @@ class ShareCenterGui {
             . '<ColumnDefinition Width="Auto"/>'
             . '</Grid.ColumnDefinitions>'
             . '<Border Grid.Column="0" Width="40" Height="40" CornerRadius="20"'
-            . ' Background="{DynamicResource TitleBarColor}" VerticalAlignment="Center">'
+            . ' Background="{DynamicResource FoldHeaderBg}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1" VerticalAlignment="Center">'
             . '<TextBlock Text="' this._XmlEsc(iconChar) '" FontSize="17"'
-            . ' Foreground="{DynamicResource TitleBarForeground}"'
+            . ' Foreground="{DynamicResource TextMain}"'
             . ' HorizontalAlignment="Center" VerticalAlignment="Center"/>'
             . '</Border>'
             . '<StackPanel Grid.Column="1" Margin="10,0,8,0" VerticalAlignment="Center">'
@@ -682,10 +684,12 @@ class ShareCenterGui {
             . '<StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">'
             . '<Button Name="' infoName '" Content="' GetLang("详情") '"'
             . ' Width="52" Height="24" Cursor="Hand" FontSize="12"'
+            . ' Style="{StaticResource RmtFluentButton}"'
             . ' Background="{DynamicResource EditBg}" Foreground="{DynamicResource EditText}"'
             . ' BorderBrush="{DynamicResource EditStroke}" BorderThickness="1"/>'
             . '<Button Name="' btnName '" Content="' GetLang("下载") '"'
             . ' Width="52" Height="24" Margin="8,0,0,0" Cursor="Hand" FontSize="12"'
+            . ' Style="{StaticResource RmtFluentButton}"'
             . ' Background="{DynamicResource EditBg}" Foreground="{DynamicResource EditText}"'
             . ' BorderBrush="{DynamicResource EditStroke}" BorderThickness="1"/>'
             . '</StackPanel>'

@@ -1,4 +1,4 @@
-﻿#Requires AutoHotkey v2.0
+#Requires AutoHotkey v2.0
 
 class SettingMgrGui {
     static instances := Map()
@@ -59,7 +59,7 @@ class SettingMgrGui {
         this.closed := false
         title := GetLang("配置管理")
         titleHeight := "30"
-        this._btnStyle := '<Style TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource EditHoverBg}"/><Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource EditHoverStroke}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
+        this._btnStyle := XamlFluentButtonStyle()
 
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(XAMLHost.FontSize())
         main.Rows(titleHeight, "*")
@@ -108,17 +108,17 @@ class SettingMgrGui {
 
         ; 新增与导入
         addGroup := panel.Add("Border").Margin("0,12,0,0")
-            .BorderBrush("{DynamicResource OutlineStroke}").BorderThickness("1.5").CornerRadius("4")
-            .Background("Transparent")
+            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").CornerRadius("{DynamicResource CardRadius}")
+            .Background("{DynamicResource ControlBg}")
         addInner := addGroup.Add("StackPanel").Orientation("Horizontal").Margin("12, 10, 12, 10").HorizontalAlignment("Center")
         this._AddBtn(addInner, "BtnAdd", GetLang("新增配置"), 100).Margin("0,0,10,0")
         this._AddBtn(addInner, "BtnUnpack", GetLang("导入配置"), 100).Margin("0,0,10,0")
         this._AddBtn(addInner, "BtnMerge", GetLang("合并导入"), 100)
 
         ; 配置操作
-        operGroup := panel.Add("Border").Margin("0,10,0,0")
-            .BorderBrush("{DynamicResource OutlineStroke}").BorderThickness("1.5").CornerRadius("4")
-            .Background("Transparent")
+        operGroup := panel.Add("Border").Margin("0,8,0,0")
+            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").CornerRadius("{DynamicResource CardRadius}")
+            .Background("{DynamicResource ControlBg}")
         operInner := operGroup.Add("StackPanel").Margin("12, 8, 12, 10")
 
         rowOpt := CmdEditorForm.Row(operInner, "配置选项").Margin("0,2,0,0")
@@ -176,9 +176,10 @@ class SettingMgrGui {
         btnStyle := this._btnStyle
         if (name == "BtnDel") {
             btn.Background("{DynamicResource MainDeleteButtonBg}").Foreground("{DynamicResource TextMain}")
-            btnStyle := StrReplace(btnStyle, "{DynamicResource EditHoverBg}", "{DynamicResource MainDangerHoverBg}")
-            btnStyle := StrReplace(btnStyle, "{DynamicResource EditHoverStroke}", "{DynamicResource ErrorColor}")
-            btnStyle := StrReplace(btnStyle, "</ControlTemplate.Triggers>", '<Trigger Property="IsPressed" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource MainDangerPressBg}"/></Trigger></ControlTemplate.Triggers>')
+            ; Fluent 样式已是 MainButton* + Accent；危险钮改危险色，勿再追加 TargetName=bd（大小写与 Bd 不一致会炸）
+            btnStyle := StrReplace(btnStyle, "{DynamicResource MainButtonHoverBg}", "{DynamicResource MainDangerHoverBg}")
+            btnStyle := StrReplace(btnStyle, "{DynamicResource MainButtonPressBg}", "{DynamicResource MainDangerPressBg}")
+            btnStyle := StrReplace(btnStyle, "{DynamicResource Accent}", "{DynamicResource ErrorColor}")
         }
         btn.InjectResources(btnStyle)
         iconOnly := (name == "BtnRename" || name == "BtnRepair")

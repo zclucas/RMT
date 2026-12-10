@@ -53,9 +53,16 @@ class EditHotkeyGui {
         chrome := XAMLHost.AddTitleBar(main, title, titleHeight)
 
         ; === 内容 ===
+        btnStyle := XamlFluentButtonStyle()
         btnRow := main.Add("StackPanel").Grid_Row(1).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center")
-        btnRow.Add("Button").Name("BtnKey").Content(GetLang("快捷键")).Width(100).Height(50).MinHeight(50).Margin("0,0,30,0")
-        btnRow.Add("Button").Name("BtnStr").Content(GetLang("字串")).Width(100).Height(50).MinHeight(50)
+        keyBtn := btnRow.Add("Button").Name("BtnKey").Content(GetLang("快捷键")).Width(100).Height(48).MinHeight(48).Margin("0,0,32,0").Cursor("Hand")
+            .Background("{DynamicResource ControlBg}").Foreground("{DynamicResource TextMain}")
+            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
+        keyBtn.InjectResources(btnStyle)
+        strBtn := btnRow.Add("Button").Name("BtnStr").Content(GetLang("字串")).Width(100).Height(48).MinHeight(48).Cursor("Hand")
+            .Background("{DynamicResource ControlBg}").Foreground("{DynamicResource TextMain}")
+            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
+        strBtn.InjectResources(btnStyle)
 
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)

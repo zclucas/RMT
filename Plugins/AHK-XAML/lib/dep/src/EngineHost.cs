@@ -1203,15 +1203,8 @@ public partial class AhkWpfEngine
             timer.Tick += (sender, args) =>
             {
                 timer.Stop();
-                // Popup dialogs are already revealed; flipping Topmost here flashes the chrome.
-                if (win.ShowInTaskbar)
-                {
-                    bool keepTopmost = win.Topmost;
-                    win.Topmost = true;
-                    win.Topmost = false;
-                    if (keepTopmost) win.Topmost = true;
-                }
-                // 窗口在 Show 时已经正常激活，这里不再补 Activate：强行抢前台会把用户切走的窗口拉回来。
+                // 不再对 ShowInTaskbar 窗做 Topmost 翻转：会把任务栏图标再顶一次并闪一下。
+                // 窗口在 Show 时已经正常激活，这里也不再补 Activate。
                 try { System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce; } catch { }
                 GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, true, true);
                 GC.WaitForPendingFinalizers();

@@ -72,8 +72,8 @@ class TriggerStrGui {
         chrome := XAMLHost.AddTitleBar(main, title, titleHeight)
 
         ; === 字符区（GroupBox + Canvas 绝对定位，复刻原生布局）===
-        gb := main.Add("GroupBox").Grid_Row(1).Header(GetLang("请从下面字符中组合你想要触发宏的字串：")).Margin("10,2,10,0")
-            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").Foreground("{DynamicResource TextMain}").Padding("10,4")
+        gb := main.Add("GroupBox").Grid_Row(1).Header(GetLang("请从下面字符中组合你想要触发宏的字串：")).Margin("8,4,8,0")
+            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").Foreground("{DynamicResource TextMain}").Padding("8,4")
         this._charGrid := gb.Add("Canvas").Width("1120").Height("240")
         this._BuildCharGrid()
 
@@ -96,11 +96,25 @@ class TriggerStrGui {
             .Foreground("{DynamicResource TextMain}").FontSize("12")
 
         ; === 底部按钮 ===
-        btnRow := main.Add("StackPanel").Grid_Row(7).Orientation("Horizontal").VerticalAlignment("Center").Margin("50,0,0,0")
-        btnRow.Add("Button").Name("BtnBackspace").Content(GetLang("退格")).Width(100).Height(40).MinHeight(40).Cursor("Hand")
-        btnRow.Add("Button").Name("BtnClear").Content(GetLang("清空字串")).Width(100).Height(40).MinHeight(40).Margin("140,0,0,0").Cursor("Hand")
-        btnRow.Add("Button").Name("BtnSure").Content(GetLang("确定")).Width(100).Height(40).MinHeight(40).Margin("140,0,0,0").Cursor("Hand")
-        btnRow.Add("Button").Name("SaveBtnCtrl").Content(GetLang("应用并保存")).Width(100).Height(40).MinHeight(40).Margin("140,0,0,0").Cursor("Hand")
+        btnStyle := XamlFluentButtonStyle()
+        primaryBtnStyle := XamlFluentPrimaryButtonStyle()
+        btnRow := main.Add("StackPanel").Grid_Row(7).Orientation("Horizontal").VerticalAlignment("Center").Margin("48,0,0,0")
+        backBtn := btnRow.Add("Button").Name("BtnBackspace").Content(GetLang("退格")).Width(100).Height(40).MinHeight(40).Cursor("Hand")
+            .Background("{DynamicResource ControlBg}").Foreground("{DynamicResource TextMain}")
+            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
+        backBtn.InjectResources(btnStyle)
+        clearBtn := btnRow.Add("Button").Name("BtnClear").Content(GetLang("清空字串")).Width(100).Height(40).MinHeight(40).Margin("140,0,0,0").Cursor("Hand")
+            .Background("{DynamicResource ControlBg}").Foreground("{DynamicResource TextMain}")
+            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
+        clearBtn.InjectResources(btnStyle)
+        sureBtn := btnRow.Add("Button").Name("BtnSure").Content(GetLang("确定")).Width(100).Height(40).MinHeight(40).Margin("140,0,0,0").Cursor("Hand")
+            .Background("{DynamicResource ActionBg}").Foreground("{DynamicResource ActionText}").FontWeight("Bold")
+            .BorderBrush("{DynamicResource ActionStroke}").BorderThickness("1")
+        sureBtn.InjectResources(primaryBtnStyle)
+        saveBtn := btnRow.Add("Button").Name("SaveBtnCtrl").Content(GetLang("应用并保存")).Width(100).Height(40).MinHeight(40).Margin("140,0,0,0").Cursor("Hand")
+            .Background("{DynamicResource ActionBg}").Foreground("{DynamicResource ActionText}").FontWeight("Bold")
+            .BorderBrush("{DynamicResource ActionStroke}").BorderThickness("1")
+        saveBtn.InjectResources(primaryBtnStyle)
 
         ; === 创建 XAMLHost ===
         pos := GetCenterPosOnActiveMonitor(1150, 500)
@@ -141,11 +155,12 @@ class TriggerStrGui {
     _AddCharBtn(ch, x, y) {
         this._charSeq += 1
         name := "CharBtn_" this._charSeq
-        btn := this._charGrid.Add("Button").Name(name).Width(45).Height(30)
+        btn := this._charGrid.Add("Button").Name(name).Width(44).Height(28)
             .SetProp("Canvas.Left", String(x)).SetProp("Canvas.Top", String(y))
             .Content(ch).FontSize(12).Cursor("Hand").Padding("0")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource TextMain}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
+        btn.InjectResources(XamlFluentButtonStyle())
         this.ConMap.Set(ch, name)
     }
 

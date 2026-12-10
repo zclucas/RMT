@@ -153,17 +153,18 @@ class ThemeSettingGui {
                 slot += 1
             }
         }
-        PrimaryBtnStyle := '<Style TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource ActionHoverBg}"/><Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource ActionHoverStroke}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
+        toolBtnStyle := XamlFluentButtonStyle()
+        primaryBtnStyle := XamlFluentPrimaryButtonStyle()
         btnRow := panel.Add("StackPanel").Orientation("Horizontal").HorizontalAlignment("Center").Margin("0,18,0,10")
         iconFont := "Segoe Fluent Icons, Segoe MDL2 Assets"
         newBtn := btnRow.Add("Button").Name("BtnThemeNew").Content(Chr(0xE710)).FontFamily(iconFont).FontSize(14).Background("{DynamicResource ControlBg}").Foreground("{DynamicResource TextMain}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").Cursor("Hand").Width(32).Height(32).MinWidth(32).Padding("0").Margin("0,0,8,0").ToolTip(GetLang("新建主题"))
-        newBtn.InjectResources(PrimaryBtnStyle)
+        newBtn.InjectResources(toolBtnStyle)
         renameBtn := btnRow.Add("Button").Name("BtnThemeRename").Content(Chr(0xE8AC)).FontFamily(iconFont).FontSize(14).Background("{DynamicResource ControlBg}").Foreground("{DynamicResource TextMain}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").Cursor("Hand").Width(32).Height(32).MinWidth(32).Padding("0").Margin("0,0,8,0").ToolTip(GetLang("重命名"))
-        renameBtn.InjectResources(PrimaryBtnStyle)
+        renameBtn.InjectResources(toolBtnStyle)
         deleteBtn := btnRow.Add("Button").Name("BtnThemeDelete").Content(Chr(0xE74D)).FontFamily(iconFont).FontSize(14).Background("{DynamicResource ControlBg}").Foreground("{DynamicResource TextMain}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").Cursor("Hand").Width(32).Height(32).MinWidth(32).Padding("0").Margin("0,0,8,0").ToolTip(GetLang("删除"))
-        deleteBtn.InjectResources(PrimaryBtnStyle)
+        deleteBtn.InjectResources(toolBtnStyle)
         okBtn := btnRow.Add("Button").Name("BtnConfirm").Content(GetLang("确定")).Background("{DynamicResource ActionBg}").Foreground("{DynamicResource ActionText}").FontWeight("Bold").BorderBrush("{DynamicResource ActionStroke}").BorderThickness("1").FontSize(XAMLHost.FontSize()).Cursor("Hand").Width(80).Height(32).Padding("10,4")
-        okBtn.InjectResources(PrimaryBtnStyle)
+        okBtn.InjectResources(primaryBtnStyle)
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", "")

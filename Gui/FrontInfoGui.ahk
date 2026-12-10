@@ -50,24 +50,25 @@ class FrontInfoGui {
         return bd
     }
 
-    static _ToolBtnHoverStyle() {
-        return '<Style TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3" SnapsToDevicePixels="True" UseLayoutRounding="True"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource EditHoverBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource BtnPressBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
-    }
+    ; 与主界面一致：普通按钮走 MainButton* + Accent，主按钮走 MainAction*。
+    static _ToolBtnHoverStyle() => XamlFluentButtonStyle()
 
-    static _OkBtnHoverStyle() {
-        return '<Style TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3" SnapsToDevicePixels="True" UseLayoutRounding="True"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource ActionHoverBg}"/><Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource ActionHoverStroke}"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource ActionPressBg}"/><Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource ActionHoverStroke}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
-    }
+    static _OkBtnHoverStyle() => XamlFluentPrimaryButtonStyle()
 
-    ; 键盘按键格：Tag=1 选中 / Tag=0 未选中；hover 分别贴近选中色与未选中色
+    ; 键盘按键格：Tag=1 选中 / Tag=0 未选中；hover 分别贴近主按钮/普通按钮态
     static _KeyPickBtnStyle() {
         return '<Style TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="Tag" Value="0"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
-            . '<Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3" SnapsToDevicePixels="True" UseLayoutRounding="True">'
+            . '<Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4" SnapsToDevicePixels="True" UseLayoutRounding="True">'
             . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>'
             . '<ControlTemplate.Triggers>'
             . '<MultiTrigger><MultiTrigger.Conditions><Condition Property="IsMouseOver" Value="True"/><Condition Property="Tag" Value="0"/></MultiTrigger.Conditions>'
-            . '<Setter TargetName="bd" Property="Background" Value="{DynamicResource EditHoverBg}"/><Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource EditHoverStroke}"/></MultiTrigger>'
+            . '<Setter TargetName="bd" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/><Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource Accent}"/></MultiTrigger>'
             . '<MultiTrigger><MultiTrigger.Conditions><Condition Property="IsMouseOver" Value="True"/><Condition Property="Tag" Value="1"/></MultiTrigger.Conditions>'
-            . '<Setter TargetName="bd" Property="Background" Value="{DynamicResource ActionHoverBg}"/><Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource ActionHoverStroke}"/></MultiTrigger>'
+            . '<Setter TargetName="bd" Property="Background" Value="{DynamicResource MainActionHoverBg}"/><Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource Accent}"/></MultiTrigger>'
+            . '<MultiTrigger><MultiTrigger.Conditions><Condition Property="IsPressed" Value="True"/><Condition Property="Tag" Value="0"/></MultiTrigger.Conditions>'
+            . '<Setter TargetName="bd" Property="Background" Value="{DynamicResource MainButtonPressBg}"/><Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource Accent}"/></MultiTrigger>'
+            . '<MultiTrigger><MultiTrigger.Conditions><Condition Property="IsPressed" Value="True"/><Condition Property="Tag" Value="1"/></MultiTrigger.Conditions>'
+            . '<Setter TargetName="bd" Property="Background" Value="{DynamicResource MainActionPressBg}"/><Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource Accent}"/></MultiTrigger>'
             . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
     }
 
@@ -121,9 +122,9 @@ class FrontInfoGui {
         XAMLHost.AddTitleCloseBtn(BtnGroup, "BtnClosePanel", titleHeight)
 
         ; === 顶部行：F1 键帽 + 确定窗口信息 ===
-        top := main.Add("StackPanel").Name("CapturePanel").Grid_Row(1).Orientation("Horizontal").Margin("10,6,10,0").VerticalAlignment("Center")
+        top := main.Add("StackPanel").Name("CapturePanel").Grid_Row(1).Orientation("Horizontal").Margin("12,8,12,0").VerticalAlignment("Center")
         box := FrontInfoGui._SnapBox()
-        f1Cap := top.Add("Border").CornerRadius("3").BorderThickness("1.25").Padding("8,0")
+        f1Cap := top.Add("Border").CornerRadius("4").BorderThickness("1").Padding("8,0")
             .Height(box).MinHeight(box)
             .BorderBrush("{DynamicResource ControlBorder}").Background("{DynamicResource ControlBg}")
             .VerticalAlignment("Center").SnapsToDevicePixels("True").UseLayoutRounding("True")
@@ -131,11 +132,11 @@ class FrontInfoGui {
         f1Cap.Add("TextBlock").Text(FormatHotkeyDisplay("F1")).FontSize(11).FontWeight("SemiBold")
             .VerticalAlignment("Center").HorizontalAlignment("Center").Foreground("{DynamicResource TextMain}")
         top.Add("TextBlock").Text(GetLang("确定窗口信息")).VerticalAlignment("Center").Margin("8,0,0,0")
-        toolHover := FrontInfoGui._ToolBtnHoverStyle()
-        okStyle := FrontInfoGui._OkBtnHoverStyle()
+        toolHover := XamlFluentButtonStyle()
+        okStyle := XamlFluentPrimaryButtonStyle()
 
         ; === 主体 ===
-        body := main.Add("Grid").Grid_Row(2).Margin("10,4,10,12")
+        body := main.Add("Grid").Grid_Row(2).Margin("12,4,12,12")
         body.Cols(CmdEditorForm.LabelWidth(), "*")
         body.Rows("Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "*", "Auto")
         CmdEditorForm.Label(body, "当前窗口").Name("CurWinLabel").Grid_Row(0).Grid_ColumnSpan(2).VerticalAlignment("Center")
@@ -213,8 +214,8 @@ class FrontInfoGui {
             . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>'
             . '</Border>'
             . '<ControlTemplate.Triggers>'
-            . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource EditHoverBg}"/></Trigger>'
-            . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource BtnPressBg}"/></Trigger>'
+            . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>'
+            . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonPressBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>'
             . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', pinStyle)
 

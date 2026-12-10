@@ -89,7 +89,7 @@ class InputBtnXamlGui {
 
         chrome := XAMLHost.AddTitleBar(main, title, titleHeight)
 
-        body := main.Add("Grid").Grid_Row(1).Margin("10,8")
+        body := main.Add("Grid").Grid_Row(1).Margin("12,8,12,12")
         body.Rows("Auto", "*")
         body.Add("TextBlock").Grid_Row(0).Name("PromptCon").Text(this.Prompt).TextWrapping("Wrap").Margin("0,0,0,8")
             .Visibility(this.Prompt != "" ? "Visible" : "Collapsed")

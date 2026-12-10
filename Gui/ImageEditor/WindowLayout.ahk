@@ -130,9 +130,10 @@
         renameRow := filePanel.Add("Grid").Name("RenameRowCon").Height(30).Margin("0,0,0,2")
         renameRow.Cols("*", "34", "34")
         renameRow.Add("TextBox").Grid_Column(0).Name("NameCon").Height(28).MinHeight(28)
+            .Style("{StaticResource RmtSingleLineTextBox}")
             .VerticalAlignment("Center").VerticalContentAlignment("Center").FontSize("11")
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
-            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
+            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
         this._AddIconBtn(renameRow, "BtnSelectImage", Chr(0xE8E5), GetLang("选择图片"))
             .Grid_Column(1).Margin("4,0,0,0")
             .SetProp("FontFamily", "Segoe Fluent Icons, Segoe MDL2 Assets")
@@ -155,6 +156,7 @@
             .ToolTip(GetLang("拖动框选要保留的区域，再点一次退出"))
             .Foreground("{DynamicResource TextMain}").Background("{DynamicResource ControlBg}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
+        cropBtn.InjectResources(XamlFluentButtonStyle())
         ; 几何从 (0,0) 起画（含描边外扩），否则内容会在按钮里偏右下
         cropBtn.Add("Path").SetProp("Data", "M0.7,6.7 L0.7,0.7 L6.7,0.7 M11.3,16.3 L16.3,16.3 L16.3,11.3")
             .SetProp("Stroke", "{DynamicResource TextMain}").SetProp("StrokeThickness", "1.4")
@@ -231,6 +233,7 @@
             .SetProp("ToolTipService.ShowOnDisabled", "True")   ; 禁用态也要能看提示
             .Foreground("{DynamicResource TextMain}").Background("{DynamicResource ControlBg}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
+        ctl3.InjectResources(XamlFluentButtonStyle())
 
         ; 画笔大小浮窗：点画笔 / 笔擦后在下方出现
         brushPop := editPanel.Add("Border").Name("BrushPopCon").Margin("56,6,0,0")
@@ -356,10 +359,16 @@
 
         sideBtns := sideCol.Add("StackPanel").Grid_Row(3).HorizontalAlignment("Center")
             .VerticalAlignment("Bottom")
-        sideBtns.Add("Button").Name("BtnCancel").Content(GetLang("取消")).Width(96).Height(32).MinHeight(32)
+        cancelBtn := sideBtns.Add("Button").Name("BtnCancel").Content(GetLang("取消")).Width(96).Height(32).MinHeight(32)
             .Cursor("Hand").ToolTip(GetLang("关闭并放弃本次点位修改"))
-        sideBtns.Add("Button").Name("BtnSure").Content(GetLang("保存")).Width(96).Height(32).MinHeight(32)
+            .Background("{DynamicResource EditBg}").Foreground("{DynamicResource EditText}")
+            .BorderBrush("{DynamicResource EditStroke}").BorderThickness("1")
+        cancelBtn.InjectResources(XamlFluentButtonStyle())
+        sureBtn := sideBtns.Add("Button").Name("BtnSure").Content(GetLang("保存")).Width(96).Height(32).MinHeight(32)
             .Margin("0,8,0,0").Cursor("Hand").ToolTip(GetLang("应用点位设置并返回搜索窗口"))
+            .Background("{DynamicResource ActionBg}").Foreground("{DynamicResource ActionText}").FontWeight("Bold")
+            .BorderBrush("{DynamicResource ActionStroke}").BorderThickness("1")
+        sureBtn.InjectResources(XamlFluentPrimaryButtonStyle())
 
         ; ---- 宿主 ----
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)

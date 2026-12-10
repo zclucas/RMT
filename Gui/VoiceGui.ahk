@@ -88,9 +88,8 @@ class VoiceGui {
         panel := XAML_Generator("Grid").Margin("16,6,16,12")
         panel.Rows("Auto", "Auto", "Auto", "Auto")
         panel.InjectResources(this._InputStyles(lineH, radius, sendW, addW, fs))
-        panel.Add("TextBlock").Name("LblKeywords").Uid("ahk:Voice.Keywords.Label")
-            .Grid_Row(0).Text(GetLang("关键词")).Foreground("{DynamicResource TextMain}")
-            .Margin("0,0,0,6").TextWrapping("Wrap")
+        CmdEditorForm.Label(panel, "关键词").Name("LblKeywords").Uid("ahk:Voice.Keywords.Label")
+            .Grid_Row(0).Margin("0,0,0,6")
         chipBox := panel.Add("Border").Name("KwChipHost").Grid_Row(1)
             .Height(124).MinHeight(124).MaxHeight(124).Padding("4,2,4,2")
             .Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}")
@@ -135,7 +134,7 @@ class VoiceGui {
             .Background("{DynamicResource ActionBg}").Foreground("{DynamicResource ActionText}")
             .BorderBrush("{DynamicResource ActionStroke}").BorderThickness("1")
             .SnapsToDevicePixels("True").UseLayoutRounding("True").IsDefault("True")
-        btnSure.InjectResources(this._FieldStrokeStyle("Button"))
+        btnSure.InjectResources(XamlFluentPrimaryButtonStyle())
         return panel
     }
 
@@ -170,8 +169,13 @@ class VoiceGui {
             . '</Border>'
             . '<ControlTemplate.Triggers>'
             . '<Trigger Property="IsMouseOver" Value="True">'
-            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource EditHoverBg}"/>'
+            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/>'
+            . '<Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/>'
             . '<Setter Property="Foreground" Value="{DynamicResource TextMain}"/>'
+            . '</Trigger>'
+            . '<Trigger Property="IsPressed" Value="True">'
+            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonPressBg}"/>'
+            . '<Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/>'
             . '</Trigger>'
             . '</ControlTemplate.Triggers>'
             . '</ControlTemplate></Setter.Value></Setter></Style>'
@@ -191,9 +195,13 @@ class VoiceGui {
             . '</Border>'
             . '<ControlTemplate.Triggers>'
             . '<Trigger Property="IsMouseOver" Value="True">'
-            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource EditHoverBg}"/>'
-            . '<Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ActionStroke}"/>'
-            . '<Setter Property="Foreground" Value="{DynamicResource ActionBg}"/>'
+            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/>'
+            . '<Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/>'
+            . '<Setter Property="Foreground" Value="{DynamicResource TextMain}"/>'
+            . '</Trigger>'
+            . '<Trigger Property="IsPressed" Value="True">'
+            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonPressBg}"/>'
+            . '<Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/>'
             . '</Trigger>'
             . '</ControlTemplate.Triggers>'
             . '</ControlTemplate></Setter.Value></Setter></Style>'
@@ -205,21 +213,6 @@ class VoiceGui {
             return false
         hwnd := this.ui.wpfHwnd
         return hwnd && DllCall("user32\IsWindow", "Ptr", hwnd, "Int")
-    }
-
-    _FieldStrokeStyle(typeName) {
-        return '<Style TargetType="' typeName '"><Setter Property="Template"><Setter.Value>'
-            . '<ControlTemplate TargetType="' typeName '">'
-            . '<Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"'
-            . ' BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3"'
-            . ' Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True" UseLayoutRounding="True">'
-            . '<ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>'
-            . '</Border>'
-            . '<ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True">'
-            . '<Setter TargetName="bd" Property="Background" Value="{DynamicResource ActionHoverBg}"/>'
-            . '<Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource ActionHoverStroke}"/>'
-            . '</Trigger></ControlTemplate.Triggers>'
-            . '</ControlTemplate></Setter.Value></Setter></Style>'
     }
 
     _ParseKeywords(keywords) {
@@ -278,7 +271,12 @@ class VoiceGui {
             . ' HorizontalAlignment="Center" VerticalAlignment="Center"/>'
             . '</Border>'
             . '<ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True">'
-            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource EditHoverBg}"/>'
+            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/>'
+            . '<Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/>'
+            . '</Trigger>'
+            . '<Trigger Property="IsPressed" Value="True">'
+            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonPressBg}"/>'
+            . '<Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/>'
             . '</Trigger></ControlTemplate.Triggers>'
             . '</ControlTemplate></Button.Template></Button>'
             . '</Grid>'

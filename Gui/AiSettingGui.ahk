@@ -100,7 +100,8 @@ class AiSettingGui {
         ctrl.Height(h).MinHeight(h).MaxHeight(h).Padding("8,0").VerticalAlignment("Center")
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
-            .SnapsToDevicePixels("True")
+            .Cursor("Hand").SnapsToDevicePixels("True")
+        ctrl.InjectResources(XamlFluentButtonStyle())
         return ctrl
     }
 
@@ -166,7 +167,10 @@ class AiSettingGui {
         body.Add("TextBlock").Name("AiLocalHint").Grid_Row(5).Text(GetLang("本地模型免 API Key，首次使用自动下载推理组件。"))
             .TextWrapping("Wrap").Foreground("{DynamicResource TextSub}").Margin("0,6,0,8").Visibility("Collapsed")
         btnRow := body.Add("StackPanel").Grid_Row(6).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center")
-        btnRow.Add("Button").Name("BtnOk").Content(GetLang("确定")).Height(28).MinHeight(28).Padding("18,0")
+        okBtn := btnRow.Add("Button").Name("BtnOk").Content(GetLang("确定")).Height(28).MinHeight(28).Padding("18,0")
+            .Background("{DynamicResource ActionBg}").Foreground("{DynamicResource ActionText}").FontWeight("Bold")
+            .BorderBrush("{DynamicResource ActionStroke}").BorderThickness("1").Cursor("Hand")
+        okBtn.InjectResources(XamlFluentPrimaryButtonStyle())
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", 0)

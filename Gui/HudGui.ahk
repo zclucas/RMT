@@ -194,13 +194,14 @@ class HudGui {
 
         ; Name="DragArea" 为引擎约定的拖动热区（引擎自行跟随鼠标，不使用 DragMove）
         border := win.Add("Border").Name("DragArea")
-        border.CornerRadius(6).BorderThickness(1).Padding("14,8")
-        border.Background(AppThemeUtil.ResolveColor(colors, "Win_InputBg"))
-        border.BorderBrush(AppThemeUtil.ResolveColor(colors, "Win_InputStroke"))
+        border.CornerRadius(8).BorderThickness(1).Padding("14,8")
+        ; L4 浮层：抬升面 + 描边，避免与内容面同色融在一起
+        border.Background(AppThemeUtil.ResolveColor(colors, "Win_ElevatedBg"))
+        border.BorderBrush(AppThemeUtil.ResolveColor(colors, "Win_GroupStroke"))
 
         ; 换行、省略与对齐由引擎处理，此处只设置外观（字体、颜色）
         border.Add("TextBlock").Name("HudText")
-            .Foreground(AppThemeUtil.ResolveColor(colors, "Win_InputText"))
+            .Foreground(AppThemeUtil.ResolveColor(colors, "Win_LabelColor"))
             .FontFamily(MainSoftData.FontType)
             .FontSize(XAMLHost.FontSize(4))
 
@@ -293,9 +294,9 @@ class HudGui {
         colors := IsObject(MainSoftData.ThemeColors) ? MainSoftData.ThemeColors : Map()
         try {
             this.ui.BatchUpdate([
-                {ControlName: "DragArea", PropertyName: "Background", Value: AppThemeUtil.ResolveColor(colors, "Win_InputBg")},
-                {ControlName: "DragArea", PropertyName: "BorderBrush", Value: AppThemeUtil.ResolveColor(colors, "Win_InputStroke")},
-                {ControlName: "HudText", PropertyName: "Foreground", Value: AppThemeUtil.ResolveColor(colors, "Win_InputText")}
+                {ControlName: "DragArea", PropertyName: "Background", Value: AppThemeUtil.ResolveColor(colors, "Win_ElevatedBg")},
+                {ControlName: "DragArea", PropertyName: "BorderBrush", Value: AppThemeUtil.ResolveColor(colors, "Win_GroupStroke")},
+                {ControlName: "HudText", PropertyName: "Foreground", Value: AppThemeUtil.ResolveColor(colors, "Win_LabelColor")}
             ])
             return true
         } catch as e {

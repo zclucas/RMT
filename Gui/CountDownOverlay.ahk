@@ -91,7 +91,7 @@ class XamlCountDownOverlay {
             . ' Title="' title '" Width="' size[1] '" Height="' size[2] '" Left="' PhysToDip(this.x) '" Top="' PhysToDip(this.y) '"'
             . ' WindowStartupLocation="Manual" WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent"'
             . ' Topmost="True" ShowInTaskbar="False" ShowActivated="False" Focusable="False" Opacity="' alpha '">'
-            . '<Border Background="#' bg '" CornerRadius="5" Padding="4">'
+            . '<Border Background="#' bg '" CornerRadius="4" Padding="4" BorderBrush="#66' textColor '" BorderThickness="1">'
             . '<TextBlock x:Name="CountDownText" Text="' CountDownFormatText(this.total) '" FontFamily="Consolas" FontSize="' fontSize '"'
             . ' Foreground="#' textColor '" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border></Window>'
         this.ui := XAMLHost(xaml)

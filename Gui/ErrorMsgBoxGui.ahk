@@ -75,7 +75,7 @@ class ErrorMsgBoxGui {
         closeBtn := chrome.Close
 
         ; === 内容 ===
-        body := main.Add("Grid").Grid_Row(1).Margin("10,12")
+        body := main.Add("Grid").Grid_Row(1).Margin("12,12")
         body.Rows("*", "Auto", "52")
         body.Add("TextBox").Grid_Row(0).Name("TextCon").AcceptsReturn("True").TextWrapping("Wrap").IsReadOnly("True")
             .VerticalContentAlignment("Top")
@@ -89,7 +89,7 @@ class ErrorMsgBoxGui {
         feedback := btnRow.Add("Grid").Margin("0,0,50,0")
         ; 实心光晕底板置于按钮后方，柔光从按钮边缘向外渐隐，避免外框间隙。
         pulse := feedback.Add("Border").Name("FeedbackPulseBorder").Margin(-1)
-            .CornerRadius(5).Background("#FF9500")
+            .CornerRadius(5).Background("{DynamicResource WarnColor}")
             .Opacity(0).IsHitTestVisible("False")
         pulse.Add("Border.Effect").Add("DropShadowEffect").ShadowDepth(0).BlurRadius(30).Opacity(1)
             .SetProp("Color", "{Binding Background.Color, ElementName=FeedbackPulseBorder}")

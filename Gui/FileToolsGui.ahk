@@ -98,6 +98,7 @@ class ToolFileGui {
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness(1)
         body.Add("Button").Grid_Row(11).Name("FileRename").Content(GetLang("执行重命名")).HorizontalAlignment("Right").MinWidth(120).Height(32).Margin("0,8,0,0")
+        body.InjectResources(XamlFluentButtonStyle())
         return body
     }
 
