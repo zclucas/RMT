@@ -25,6 +25,7 @@
 #Include Util\RmtDownloadManager.ahk
 #Include Util\ViiperSetup.ahk
 #Include Util\ExtensionCatalog.ahk
+#Include Util\ExtensionCleanup.ahk
 #Include Util\DriverCatalog.ahk
 #Include Util\RmtUpdate.ahk
 #Include RMTUtil.ahk

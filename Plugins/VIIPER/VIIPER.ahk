@@ -282,3 +282,203 @@ ReleaseViiperKey(key, source, tableItem, index) {
         TrackUp(GetHoldBucket(tableItem, index), key, tableItem, index)
     }
 }
+
+
+; 旧配置的 Xbox / DS4 / PS5 保留兼容，ViGEm 的 PS5 旧选项实际输出 DS4。
+RmtJoyOutputLabel(value) {
+    switch value {
+        case "Xbox": return "ViGEm-Xbox"
+        case "DS4", "PS5": return "ViGEm-DS4"
+    }
+    return value
+}
+
+RmtJoyOutputIsPS(value := "") {
+    value := RmtJoyOutputLabel(value == "" ? MainSoftData.JoyType : value)
+    return InStr(value, "-DS4") || InStr(value, "-PS5")
+}
+
+RmtJoyOutputOptions() {
+    options := []
+    if (RmtViiperSetup.IsInstalled())
+        options.Push("VIIPER-Xbox", "VIIPER-DS4", "VIIPER-PS5")
+    if (IsViGEmInstalled())
+        options.Push("ViGEm-Xbox", "ViGEm-DS4")
+    return options
+}
+
+; 保留仍可用的选择；首次配置或原驱动不可用时，默认使用已装驱动的 Xbox。
+RmtJoyOutputSelection(value, options := unset) {
+    if (!IsSet(options))
+        options := RmtJoyOutputOptions()
+    selected := RmtJoyOutputLabel(value)
+    for option in options
+        if (option == selected)
+            return selected
+    return options.Length ? options[1] : selected
+}
+
+RmtJoyOutputReady() {
+    selected := RmtJoyOutputLabel(MainSoftData.JoyType)
+    for option in RmtJoyOutputOptions()
+        if (option == selected)
+            return true
+    return false
+}
+
+RmtJoyDriverHelp() {
+    return GetLang("请在“扩展”页下载 ViGEm 或 VIIPER，并在“驱动”页完成安装，即可使用手柄功能。")
+}
+
+; 手柄使用独立总线，切换输出或退出时只移除自己的设备，不干扰 VIIPER 键鼠。
+class ViiperGamepad {
+    static Bus := 0
+    static Socket := -1
+    static Kind := ""
+    static Report := Buffer(0)
+    static ExitBound := false
+
+    static Ensure(selection) {
+        static kinds := Map("VIIPER-Xbox", "xbox360", "VIIPER-DS4", "dualshock4", "VIIPER-PS5", "dualsense")
+        kind := kinds[selection]
+        if (this.Socket != -1 && this.Kind == kind)
+            return
+        this.Close()
+        if (!this.ExitBound) {
+            OnExit((*) => this.Close())
+            this.ExitBound := true
+        }
+        occupied := Map()
+        if (kind == "xbox360") {
+            XInput_Init()
+            loop 4
+                if IsObject(XInput_GetState(A_Index - 1))
+                    occupied[A_Index - 1] := true
+        }
+        try {
+            this.Bus := ViiperInput.Request("bus/create")["busId"]
+            dev := ViiperInput.Request('bus/' this.Bus '/add {"type":"' kind '"}')
+            this.Kind := kind
+            this.Report := Buffer(kind == "xbox360" ? 20 : kind == "dualshock4" ? 31 : 33, 0)
+            if (kind != "xbox360")
+                NumPut("Short", -8192, this.Report, this.Report.Size - 2)
+            this.Socket := ViiperInput.Connect()
+            ViiperInput.Text(this.Socket, "bus/" this.Bus "/" dev["devId"])
+            this.Send()
+            if (kind == "xbox360") {
+                deadline := A_TickCount + 5000, ready := false
+                while (!ready && A_TickCount < deadline) {
+                    loop 4 {
+                        slot := A_Index - 1
+                        if (!occupied.Has(slot) && IsObject(XInput_GetState(slot))) {
+                            ready := true
+                            break
+                        }
+                    }
+                    if (!ready)
+                        Sleep(20)
+                }
+                if (!ready)
+                    throw Error("VIIPER: Xbox 手柄未就绪，请检查 USBIP 驱动与 XInput 插槽。")
+            } else
+                Sleep(1000)
+            this.Send()
+        } catch as err {
+            this.Close()
+            throw err
+        }
+    }
+
+    static SetState(type, key, value) {
+        this.Ensure(MainSoftData.JoyType)
+        xbox := this.Kind == "xbox360", ds4 := this.Kind == "dualshock4"
+        static xbButtons := Map("A",0x1000,"B",0x2000,"X",0x4000,"Y",0x8000,"LB",0x100,"RB",0x200,
+            "LS",0x40,"RS",0x80,"Back",0x20,"Start",0x10,"Guide",0x400,"Xbox",0x400)
+        static psButtons := Map("Cross",0x20,"Circle",0x40,"Square",0x10,"Triangle",0x80,"L1",0x100,"R1",0x200,
+            "LS",0x4000,"RS",0x8000,"Share",0x1000,"Options",0x2000)
+        static directions := Map("None",0,"Up",1,"Down",2,"Left",4,"Right",8,"UpRight",9,"DownRight",10,"DownLeft",6,"UpLeft",5)
+        offset := xbox ? 0 : 4
+        sizeType := ds4 ? "UShort" : "UInt"
+        buttons := NumGet(this.Report, offset, sizeType)
+        if (type == "Btn") {
+            if (xbox)
+                mask := xbButtons[key]
+            else if (key == "Ps")
+                mask := ds4 ? 1 : 0x10000
+            else if (key == "TouchPad")
+                mask := ds4 ? 2 : 0x20000
+            else
+                mask := psButtons[key]
+            buttons := value ? buttons | mask : buttons & ~mask
+            NumPut(sizeType, buttons, this.Report, offset)
+        } else if (type == "Dpad") {
+            if (xbox)
+                NumPut("UInt", (buttons & ~15) | directions[key], this.Report)
+            else
+                NumPut("UChar", directions[key], this.Report, ds4 ? 6 : 8)
+        } else if (type == "Axis") {
+            if (key == "LT" || key == "RT") {
+                trigger := Round(Max(0, Min(255, value)))
+                NumPut("UChar", trigger, this.Report, (xbox ? 4 : ds4 ? 7 : 9) + (key == "RT"))
+                if (!xbox) {
+                    mask := key == "LT" ? 0x400 : 0x800
+                    NumPut(sizeType, trigger ? buttons | mask : buttons & ~mask, this.Report, offset)
+                }
+            } else {
+                static axes := Map("LX",0,"LY",1,"RX",2,"RY",3)
+                position := Max(0, Min(100, value))
+                axis := xbox ? Min(32767, Round(position * 655.36 - 32768)) : Min(127, Round(position * 2.56 - 128))
+                NumPut(xbox ? "Short" : "Char", axis, this.Report, xbox ? 6 + axes[key] * 2 : axes[key])
+            }
+        } else
+            throw ValueError("VIIPER: 未知手柄输出类型", , type)
+        try this.Send()
+        catch as err {
+            this.Close()
+            throw err
+        }
+    }
+
+    static Send() {
+        ; 震动与灯光是合法反馈，持续排空，避免服务发送缓冲积压。
+        pending := Buffer(4, 0)
+        if DllCall("Ws2_32\ioctlsocket", "Ptr", this.Socket, "UInt", 0x4004667F, "Ptr", pending)
+            throw Error("VIIPER: 读取手柄连接状态失败")
+        count := NumGet(pending, 0, "UInt")
+        readable := Buffer(A_PtrSize * 2, 0), timeout := Buffer(8, 0)
+        NumPut("UInt", 1, readable), NumPut("Ptr", this.Socket, readable, A_PtrSize)
+        if (!count && DllCall("Ws2_32\select", "Int", 0, "Ptr", readable, "Ptr", 0, "Ptr", 0, "Ptr", timeout, "Int") == 1)
+            throw Error("VIIPER: 手柄设备流已断开")
+        if (count) {
+            feedback := Buffer(Min(count, 65536), 0)
+            if (DllCall("Ws2_32\recv", "Ptr", this.Socket, "Ptr", feedback, "Int", feedback.Size, "Int", 0, "Int") <= 0)
+                throw Error("VIIPER: 手柄设备流已断开")
+        }
+        ViiperInput.Write(this.Socket, this.Report)
+    }
+
+    static Close(*) {
+        if (this.Socket != -1) {
+            ; 中性报告保留 PS 手柄的静止重力，所有按键、扳机与摇杆清零。
+            neutral := Buffer(this.Report.Size, 0)
+            if (this.Kind != "xbox360")
+                NumPut("Short", -8192, neutral, neutral.Size - 2)
+            try {
+                ViiperInput.Write(this.Socket, neutral)
+                ; 先关闭发送方向并读完反馈，避免 Windows 因未读反馈发送 RST，丢掉最后的松开报告。
+                DllCall("Ws2_32\shutdown", "Ptr", this.Socket, "Int", 1)
+                timeout := Buffer(4, 0), feedback := Buffer(1024, 0)
+                NumPut("UInt", 100, timeout)
+                DllCall("Ws2_32\setsockopt", "Ptr", this.Socket, "Int", 0xFFFF, "Int", 0x1006, "Ptr", timeout, "Int", 4)
+                deadline := A_TickCount + 200
+                while (A_TickCount < deadline && DllCall("Ws2_32\recv", "Ptr", this.Socket, "Ptr", feedback, "Int", feedback.Size, "Int", 0, "Int") > 0) {
+                }
+            }
+            DllCall("Ws2_32\closesocket", "Ptr", this.Socket)
+        }
+        bus := this.Bus
+        this.Socket := -1, this.Bus := 0, this.Kind := "", this.Report := Buffer(0)
+        if (bus)
+            try ViiperInput.Request("bus/remove " bus)
+    }
+}

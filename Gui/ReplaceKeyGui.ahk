@@ -110,12 +110,12 @@ class ReplaceKeyGui {
                 break
             }
         }
-        isInstalled := IsViGEmInstalled()
+        isInstalled := RmtJoyOutputReady()
         JoyDebugLog(Format("ReplaceKeyGui.OnSureBtnClick ReplaceKey='{}' IsJoy={} ViGEmInstalled={}"
             , replaceKey, isJoy, isInstalled), "vigeminstall")
 
         if (isJoy && !isInstalled) {
-            ShowViGEmInstallTip()
+            RmtDialog.Info(RmtJoyDriverHelp())
             return
         }
 

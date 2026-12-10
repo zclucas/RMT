@@ -2686,7 +2686,7 @@ IsJoyAxisCompare(name, stored, cmpType) {
 
 MatchXInputJoyState(predicate, &connected) {
     connected := false
-    if (MainSoftData.JoyType == "DS4")
+    if (RmtJoyOutputIsPS())
         return false
     loop 4 {
         state := JoyXInputEx(A_Index - 1)

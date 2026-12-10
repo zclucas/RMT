@@ -4,6 +4,8 @@
     ; 页面切换（RadioButton 视觉态由本方法显式设置，避免依赖 GroupName 作用域）
     OnSettingNavClick(pageId, state, ctrl, event) {
         this._settingPageId := pageId
+        if (pageId == "behavior")
+            this._RefreshJoyOutputOptions()
         for pid in ["behavior", "macro", "record", "trigger", "hotkey", "appearance", "extensions", "diagnostic"]
             try this.ui.Update("SetNav_" pid, "IsChecked", pid == pageId ? "True" : "False")
         try {
@@ -266,7 +268,7 @@
             {id: "trig", fields: [{key: "CheckForeground", def: false, ctrl: "ChkForeground", kind: "chk"}, {key: "AutoLoosenModifier", def: true, ctrl: "ChkAutoLoosen", kind: "chk"}, {key: "ContinuousTrigger", def: true, ctrl: "ChkContinuous", kind: "chk"}, {key: "MacroStopType", def: 1, ctrl: "CmbMacroStop", kind: "cmb"}, {key: "KeyDownDownType", def: 1, ctrl: "CmbKeyDownDown", kind: "cmb"}, {key: "NoVariableTip", def: false, ctrl: "ChkNoVariable", kind: "chk"}]},
             {id: "audio", fields: [{key: "StartTipAudio", def: A_WorkingDir "\Audio\Start.wav", ctrl: "StartTipAudioCon", kind: "txt"}, {key: "EndTipAudio", def: A_WorkingDir "\Audio\End.wav", ctrl: "EndTipAudioCon", kind: "txt"}, {key: "StopTipAudio", def: A_WorkingDir "\Audio\Stop.wav", ctrl: "StopTipAudioCon", kind: "txt"}]},
             {id: "tabs", fields: tabFields},
-            {id: "joy", fields: [{key: "TriggerJoyType", def: "Xbox", ctrl: "CmbTriggerJoyType", kind: "cmbText"}, {key: "JoyType", def: "Xbox", ctrl: "CmbJoyType", kind: "cmbText"}, {key: "JoyLtRtAsButton", def: true, ctrl: "ChkJoyLtRtAsButton", kind: "chk"}]},
+            {id: "joy", fields: [{key: "TriggerJoyType", def: "Xbox", ctrl: "CmbTriggerJoyType", kind: "cmbText"}, {key: "JoyType", def: "ViGEm-Xbox", ctrl: "CmbJoyType", kind: "cmbText"}, {key: "JoyLtRtAsButton", def: true, ctrl: "ChkJoyLtRtAsButton", kind: "chk"}]},
             {id: "float", fields: [{key: "HoldFloat", def: 0, ctrl: "EditHoldFloat", kind: "num"}, {key: "PreIntervalFloat", def: 0, ctrl: "EditPreIntervalFloat", kind: "num"}, {key: "IntervalFloat", def: 0, ctrl: "EditIntervalFloat", kind: "num"}, {key: "CoordXFloat", def: 0, ctrl: "EditCoordXFloat", kind: "num"}, {key: "CoordYFloat", def: 0, ctrl: "EditCoordYFloat", kind: "num"}]},
             {id: "recCommon", fields: [{key: "RecordShowBorder", def: true, ctrl: "ShowBorderCon", kind: "chk"}, {key: "RecordHoldMuti", def: true, ctrl: "HoldMutiCon", kind: "chk"}, {key: "RecordAutoLoosen", def: true, ctrl: "AutoLoosenCon", kind: "chk"}, {key: "RecordKeyboard", def: true, ctrl: "KeyboardTogCon", kind: "chk"}, {key: "RecordMouse", def: true, ctrl: "MouseTogCon", kind: "chk"}, {key: "RecordJoy", def: false, ctrl: "JoyTogCon", kind: "chk"}, {key: "RecordBackground", def: false, ctrl: "BackgroundTogCon", kind: "chk"}]},
             {id: "recOptions", fields: [{key: "RecordMouseTrail", def: 1, ctrl: "MouseTrailModeCon", kind: "cmb0"}, {key: "RecordMouseTrailSpeed", def: 95, ctrl: "MouseTrailSpeedCon", kind: "num"}, {key: "RecordJoyInterval", def: 100, ctrl: "JoyIntervalCon", kind: "num"}, {key: "RecordBackgroundWin", def: "{宏设置窗口绑定}", ctrl: "BackgroundWinCon", kind: "txt"}]},
@@ -296,6 +298,8 @@
     }
 
     _SettingFieldDef(f) {
+        if (f.key == "JoyType")
+            return RmtJoyOutputSelection("")
         if (f.HasOwnProp("defFn") && f.defFn == "cmdW")
             return GetDefaultCMDTipWidth()
         if (f.HasOwnProp("defFn") && f.defFn == "cmdX")
@@ -472,7 +476,9 @@
                     SetTimer(ObjBindMethod(this, "RefreshLanguage", def), -1)
                 } else {
                     MainSoftData.%f.key% := def
-                    try this.ui.Update(f.ctrl, "Text", String(def))
+                    if (f.key == "JoyType")
+                        RmtJoyOutputPrepare()
+                    try this.ui.Update(f.ctrl, "Text", f.key == "JoyType" ? RmtJoyOutputLabel(def) : String(def))
                 }
             case "logChannels":
                 RMTLogApplyChannelConfig(def)
@@ -1497,10 +1503,43 @@
     }
 
     OnComboText(fieldName, state, ctrl, event) {
+        if (fieldName == "JoyType" && ((this.HasOwnProp("_joyOptionsUpdating") && this._joyOptionsUpdating) || this.ui.Query(ctrl) == ""))
+            return
         MainSoftData.%fieldName% := this.ui.Query(ctrl)
+        if (fieldName == "JoyType")
+            RmtJoyOutputPrepare()
         this.MarkSettingDirty(ctrl)
         if (fieldName == "FontType")
             this._SyncRestartField("CmbFont")
+    }
+
+
+    _RefreshJoyOutputOptions() {
+        options := RmtJoyOutputOptions()
+        choice := RmtJoyOutputSelection(MainSoftData.JoyType, options)
+        if (choice != MainSoftData.JoyType) {
+            MainSoftData.JoyType := choice
+            RmtJoyOutputPrepare()
+            CfgWrite(choice, SettingFile, SettingSection, "JoyType")
+            Cfg_FlushFile(SettingFile)
+        }
+        signature := choice
+        for option in options
+            signature .= "|" option
+        if (this.HasOwnProp("_joyOptionsSignature") && this._joyOptionsSignature == signature)
+            return
+        this._joyOptionsSignature := signature
+        this._joyOptionsUpdating := true
+        try {
+            selected := -1, updates := [{ControlName:"CmbJoyType", PropertyName:"ClearItems", Value:""}]
+            for index, option in options {
+                updates.Push({ControlName:"CmbJoyType", PropertyName:"AddXamlItem", Value:'<ComboBoxItem xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Content="' option '"/>'})
+                if (option == choice)
+                    selected := index - 1
+            }
+            updates.Push({ControlName:"CmbJoyType", PropertyName:"SelectedIndex", Value:selected})
+            this.ui.BatchUpdate(updates)
+        } finally this._joyOptionsUpdating := false
     }
 
     OnTriggerJoyTypeChanged(state, ctrl, event) {

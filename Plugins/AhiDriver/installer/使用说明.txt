@@ -17,7 +17,7 @@ install.ps1
 install-interception.exe
   官方命令行安装工具（与 install.ps1 同一目录）。
 
-install-log.txt
+Cache\Build\Interception-*.txt
   运行后自动生成的操作日志。
 
 （上级目录 AhiDriver\ 下另有 x64\x86 运行库 interception.dll /

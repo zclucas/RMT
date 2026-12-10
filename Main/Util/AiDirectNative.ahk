@@ -5,7 +5,7 @@ class AiDirectNative {
     static Names() {
         static names := Map(
             "变量", "赋值、删除变量；数组长度必须一致。",
-            "手柄", "复用按键指令发送虚拟手柄按钮点击或轴值；KeyName必须以Joy开头。点击后松开，轴操作结束回中；依赖现有ViGEm驱动，不自动安装。",
+            "手柄", "复用按键指令发送虚拟手柄按钮点击或轴值；KeyName必须以Joy开头。点击后松开，轴操作结束回中；依赖设置中选定的 ViGEm 或 VIIPER 驱动，不自动安装。",
             "运行", "仅直接打开已有exe程序；Target为完整exe路径，Mode必须不等待。不接受命令行或脚本。",
             "提示", "复用软件弹窗、临时提示、区域高亮等辅助反馈，最多30秒；音频及倒计时不阻塞等待。",
             "运算", "使用现有表达式计算器，不是脚本执行器。",
@@ -191,8 +191,8 @@ class AiDirectNative {
                 throw Error("手柄Count必须1~20，HoldTime必须1~2000，IntervalTime必须0~2000。")
             if (data.IsAxis && (!InStr(data.KeyName,"JoyAxis") || !IsNumber(data.AxisValue) || Abs(data.AxisValue) > 100))
                 throw Error("手柄轴名及AxisValue必须有效，范围-100~100。")
-            if (!IsViGEmInstalled())
-                throw Error("ViGEm驱动不可用，请诊断环境；手柄输出需要现有驱动。")
+            if (!RmtJoyOutputReady())
+                throw Error(RmtJoyDriverHelp())
         }
         if (name == "运行") {
             target := AiAssist._ResolveUserPath(data.Target, true)

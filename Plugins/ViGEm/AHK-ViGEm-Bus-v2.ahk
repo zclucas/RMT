@@ -40,40 +40,6 @@ IsViGEmInstalled() {
     }
 }
 
-; 未安装 ViGEmBus 时提示；返回 true 表示用户点了「安装」并已启动安装程序
-ShowViGEmInstallTip() {
-    exePath := ProjectRootDir "\Plugins\ViGEm\installer\ViGEmBus.exe"
-    JoyDebugLog(Format("ShowViGEmInstallTip enter exePath='{}' exists={}", exePath, FileExist(exePath)), "vigeminstall")
-    if (!FileExist(exePath)) {
-        RmtDialog.Info(GetLang("未找到 ViGEm 驱动安装程序") "`n" exePath, GetLang("提示"), 48)
-        return false
-    }
-
-    chosen := ""
-    tipText := GetLang("手柄功能需要使用 ViGEmBus 驱动，是否现在安装？")
-
-    g := Gui("+AlwaysOnTop -MinimizeBox", GetLang("提示"))
-    try
-        g.SetFont("S10 W550 Q2", MainSoftData.FontType)
-    catch
-        g.SetFont("S10")
-    g.Add("Text", "x20 y18 w340 h48", tipText)
-    btnInstall := g.Add("Button", "x20 y78 w150 h30 Default", GetLang("安装"))
-    btnCancel := g.Add("Button", "x190 y78 w150 h30", GetLang("取消"))
-    btnInstall.OnEvent("Click", (*) => (chosen := "install", g.Destroy()))
-    btnCancel.OnEvent("Click", (*) => (chosen := "cancel", g.Destroy()))
-    g.OnEvent("Close", (*) => (chosen := "cancel", g.Destroy()))
-    g.Show("w380 h125 Center")
-    hwnd := g.Hwnd
-    WinWaitClose("ahk_id " hwnd)
-
-    if (chosen != "install")
-        return false
-
-    Run(exePath)
-    return true
-}
-
 class ViGEmWrapper {
     static asm := 0
     static client := 0
@@ -123,11 +89,8 @@ class ViGEmWrapper {
         } catch as err {
             if (IsObject(DirectCommandScope()))
                 throw Error("ViGEm创建虚拟手柄失败：" err.Message)
-            ; MsgBox "Fallo al crear instancia de " cls ":`n" err.Message, "Error", 16
-            ; ExitApp
-            str1 := GetLang("ViGEm创建实例失败,手柄功能无法生效")
-            str2 := GetLang("请先安装 Plugins/ViGEm/installer 目录下 ViGEmBus.exe 后运行软件")
-            RmtDialog.Info(Format("{}`n{}", str1, str2))
+            throw Error(GetLang("ViGEm创建实例失败,手柄功能无法生效") "`n"
+                GetLang("请先安装 Plugins/ViGEm/installer 目录下 ViGEmBus.exe 后运行软件"), , err.Message)
         }
     }
 }
@@ -137,23 +100,13 @@ class ViGEmTarget {
 
     __New() {
         ViGEmWrapper.Init()
-        this.Instance := ViGEmWrapper.CreateInstance(this.helperClass)
-
-        ; Chequeo suave para evitar crash si falla OkCheck
-        try {
-            if (this.Instance.OkCheck() != "OK") {
-                if (IsObject(DirectCommandScope()))
-                    throw Error("ViGEm驱动未就绪。")
-                MsgBox "ViGEmWrapper.dll falló en OkCheck().`nPosible problema con el driver ViGEmBus o dependencias.",
-                    "Error de inicialización", 16
-                ExitApp
-            }
-        } catch as err {
-            if (IsObject(DirectCommandScope()))
-                throw err
-            ; MsgBox "No se pudo llamar a OkCheck(). El DLL cargó pero parece incompatible.", "Error OkCheck", 16
-            ; ExitApp
-        }
+        instance := ViGEmWrapper.CreateInstance(this.helperClass)
+        ; 创建失败必须终止构造，不能让派生类继续向空实例发送报告。
+        if (!IsObject(instance))
+            throw Error(GetLang("ViGEm创建实例失败,手柄功能无法生效"))
+        if (instance.OkCheck() != "OK")
+            throw Error(GetLang("ViGEm创建实例失败,手柄功能无法生效"))
+        this.Instance := instance
     }
 
     SendReport() {

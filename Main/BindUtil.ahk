@@ -784,10 +784,10 @@ OnClickFileCheckHelpBtn(*) {
 }
 
 OnClickMacroJoyTypeHelpBtn(*) {
-    str1 := GetLang("设置宏实际输出到的虚拟手柄类型（Xbox 360 / DS4），影响按键模拟输出。")
+    str1 := GetLang("选择驱动及虚拟手柄类型（Xbox 360 / DS4 / PS5），用于宏的手柄输出。")
     str2 := GetLang("仅影响实际模拟输出，不影响界面按键名称的显示（显示请使用「手柄映射」）。")
 
-    str := Format("{}`n{}", str1, str2)
+    str := Format("{}`n{}`n{}", str1, str2, RmtJoyDriverHelp())
     return str
 }
 
@@ -1090,7 +1090,7 @@ BindTabHotKey() {
             ; 热重载新增手柄替换时提前创建设备，避免等首次按下才连接而丢失首个报告。
             if (symbol == "Replace" && ReplaceKeysUseJoy(item.Macro)) {
                 MySoftData.HasJoyMacro := true
-                wantJoyType := MainSoftData.JoyType == "DS4" ? "DS4" : "Xbox"
+                wantJoyType := RmtJoyOutputLabel(MainSoftData.JoyType)
                 if (!IsSet(ViGJoy) || !IsSet(CurViGJoyType) || CurViGJoyType != wantJoyType)
                     InitViGEmPlugin()
             }

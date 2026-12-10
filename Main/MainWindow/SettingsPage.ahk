@@ -535,7 +535,7 @@
             . tog(GetLang("在线功能"), "ChkDataReport", MainSoftData.IsDataReport, GetLang("获取版本更新、若小兔、扩展下载")), "0", "", "soft")
         systemTabs := card(GetLang("显示页签"), "&#xE7C4;", tabsBody, "0,10,0,0", restartBadge("Tabs"), "tabs")
         systemJoy := card(GetLang("手柄"), "&#xE7FC;", cmb(GetLang("手柄映射"), "CmbTriggerJoyType", ["Xbox", "PS5"], MainSoftData.TriggerJoyType)
-            . cmb(GetLang("宏手柄类型"), "CmbJoyType", ["Xbox", "PS5"], MainSoftData.JoyType)
+            . cmb(GetLang("宏手柄类型"), "CmbJoyType", RmtJoyOutputOptions(), RmtJoyOutputLabel(MainSoftData.JoyType), false, RmtJoyDriverHelp())
             . row(this._JoyLtRtAsButtonLabel(), ltRtSwitch, this._JoyLtRtAsButtonDesc(), "LblJoyLtRtAsButton", "", "", "BtnSetHelp_JoyLtRt", true), "0,10,0,0", "", "joy")
         systemGeneral := card(GetLang("通用"), "&#xE713;", tog(GetLang("桌宠"), "ChkL2dMascot", MainSoftData.ShowL2dMascot, GetLang("独立窗口显示若梦兔，不影响宏运行"))
             . tog(GetLang("后台鼠标光标"), "ChkBGMouseCursor", MainSoftData.BGMouseCursor, GetLang("后台鼠标操作时在目标位置显示虚拟光标"))

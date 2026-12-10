@@ -1,7 +1,8 @@
 ﻿param(
     [ValidateSet("menu", "install", "uninstall", "repair", "status")]
     [string]$Action = "menu",
-    [switch]$NoPause
+    [switch]$NoPause,
+    [string]$LogDir = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -15,7 +16,9 @@ try {
 $ScriptPath = $MyInvocation.MyCommand.Path
 $Root = Split-Path -Parent $ScriptPath
 $Installer = Join-Path $Root "install-interception.exe"
-$LogFile = Join-Path $Root "install-log.txt"
+if (!$LogDir) { $LogDir = [IO.Path]::GetFullPath((Join-Path $Root '..\..\..\Cache\Build')) }
+New-Item -ItemType Directory -Path $LogDir -Force | Out-Null
+$LogFile = Join-Path $LogDir ('Interception-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff') + '.txt')
 $DriversDir = Join-Path $env:WINDIR "System32\drivers"
 $KbdSys = Join-Path $DriversDir "keyboard.sys"
 $MouSys = Join-Path $DriversDir "mouse.sys"
@@ -41,6 +44,7 @@ function Ensure-Admin {
     $ps = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
     $argList = "-NoProfile -ExecutionPolicy Bypass -File `"$ScriptPath`" -Action $Action"
     if ($NoPause) { $argList += " -NoPause" }
+    $argList += " -LogDir `"$LogDir`""
     try {
         $proc = Start-Process -FilePath $ps -ArgumentList $argList -Verb RunAs -Wait -PassThru
         if ($null -eq $proc) { exit 1 }
@@ -242,6 +246,11 @@ function Repair-Install {
 }
 
 function Uninstall-Interception {
+    foreach ($ownedFile in @($KbdSys, $MouSys)) {
+        if ((Test-Path -LiteralPath $ownedFile) -and (Get-FileProduct $ownedFile) -ne 'Interception') {
+            throw "Refusing to modify an unrelated driver: $ownedFile"
+        }
+    }
     Write-Log "开始：卸载"
     Write-Host "正在移除注册表过滤钩子..."
     $kbd = Remove-FilterName -Current (Get-UpperFilters $KbdClass) -Name "keyboard"
@@ -260,34 +269,29 @@ function Uninstall-Interception {
     [void](Invoke-OfficialInstaller "/uninstall")
 
     foreach ($name in @("keyboard", "mouse")) {
-        $svc = "HKLM:\SYSTEM\CurrentControlSet\Services\$name"
-        if (Test-Path $svc) {
-            try {
-                Remove-Item -LiteralPath $svc -Recurse -Force -ErrorAction Stop
-                Write-Log "已删除服务项：$name"
-            } catch {
-                Write-Log ("未能删除服务项 ${name}：$($_.Exception.Message)")
-            }
+        $service = "HKLM:\SYSTEM\CurrentControlSet\Services\$name"
+        if (Test-Path -LiteralPath $service) {
+            $nativeOutput = & "$env:WINDIR\System32\sc.exe" delete $name 2>&1 | Out-String
+            if ($LASTEXITCODE -notin @(0, 1060, 1072)) { throw "Cannot unregister Interception $name`: $nativeOutput" }
         }
     }
-
-    foreach ($f in @($KbdSys, $MouSys)) {
-        if (Test-Path -LiteralPath $f) {
-            try {
-                Remove-Item -LiteralPath $f -Force -ErrorAction Stop
-                Write-Log "已删除文件：$f"
-            } catch {
-                Write-Log ("未能删除文件 ${f}：$($_.Exception.Message)")
-                Write-Host "驱动文件正被占用（常见情况）。卸载钩子后重启，一般即可失效；"
-                Write-Host "若需删除文件，可重启后再执行一次卸载。"
+    foreach ($file in @($KbdSys, $MouSys)) {
+        if (!(Test-Path -LiteralPath $file)) { continue }
+        if ((Get-FileProduct $file) -ne 'Interception') { throw "Refusing to delete an unrelated driver: $file" }
+        try { Remove-Item -LiteralPath $file -Force -ErrorAction Stop }
+        catch {
+            if (!('RmtInterceptionCleanup.Native' -as [type])) {
+                Add-Type 'namespace RmtInterceptionCleanup { public static class Native { [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet=System.Runtime.InteropServices.CharSet.Unicode, SetLastError=true)] public static extern bool MoveFileEx(string existing, string replacement, int flags); } }'
             }
+            if (![RmtInterceptionCleanup.Native]::MoveFileEx($file, $null, 4)) { throw "Cannot remove or schedule Interception driver: $file" }
+            Write-Log "Driver cleanup scheduled after reboot: $file"
         }
     }
-
-    Write-Host ""
-    Write-Host "卸载操作已完成（注册表钩子已移除）。"
-    Write-Host "请重启电脑。重启后如需重装，再运行本脚本并选择「修复/补全安装」。"
-    return 0
+    if ((Get-UpperFilters $KbdClass) -contains 'keyboard' -or (Get-UpperFilters $MouClass) -contains 'mouse') {
+        throw 'Interception filter registration remains after uninstall'
+    }
+    Write-Host "Interception removed; restart required to finish driver cleanup."
+    return 3010
 }
 
 function Show-Menu {
@@ -365,7 +369,7 @@ switch ($Action) {
 }
 
 Write-Host ""
-if ($code -eq 0) {
+if ($code -eq 0 -or $code -eq 3010) {
     if ($Action -eq "install" -or $Action -eq "repair") {
         if (Confirm-Reboot) { exit 0 }
     } elseif ($Action -ne "status") {

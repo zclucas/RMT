@@ -289,7 +289,7 @@ class JoyMacro {
             "LS", "LS", "RS", "RS", "Back", "Back", "Start", "Start", "Home", "Xbox", "Pad", "A")
         static ds4Map := Map("A", "Cross", "B", "Circle", "X", "Square", "Y", "Triangle", "LB", "L1", "RB", "R1",
             "LS", "LS", "RS", "RS", "Back", "Share", "Start", "Options", "Home", "Ps", "Pad", "TouchPad")
-        btnMap := MainSoftData.JoyType == "DS4" ? ds4Map : xboxMap
+        btnMap := RmtJoyOutputIsPS() ? ds4Map : xboxMap
         static dpadMap := Map("DpadUp", "Up", "DpadRight", "Right", "DpadDown", "Down", "DpadLeft", "Left")
         if (dpadMap.Has(name))
             MyViGJoySetState("Dpad", state ? dpadMap[name] : "None", 0)

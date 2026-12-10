@@ -20,6 +20,7 @@ RmtWindowTitleIcon(title) {
         ["快捷方式编辑", Chr(0xE71B)],
         ["快捷键", "Images\Soft\Key.png"],
         ["下载管理", Chr(0xE896)],
+        ["扩展与下载", "monitor:extension"],
         ["通知", Chr(0xE7F4)],
         ["日志中心", Chr(0xE9D9)],
         ["提交反馈", Chr(0xE939)],

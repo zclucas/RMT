@@ -693,7 +693,7 @@ RmtAssetMissing(path) {
 ; 每个包下载一次，只提取本次需要补齐的条目。
 DownloadRmtAssetBundle(url, files, pg) {
     static sequence := 0
-    stage := A_WorkingDir "\.rmt-assets-" DllCall("GetCurrentProcessId") "-" A_TickCount "-" (++sequence)
+    stage := RmtCacheDir() "\Build\assets-" DllCall("GetCurrentProcessId") "-" A_TickCount "-" (++sequence)
     try {
         DirCreate(stage)
         payload := stage "\download.zip"
@@ -710,9 +710,11 @@ RmtExtractAssetBundle(zipPath, files, pg, stage := "") {
     static sequence := 0
     ownStage := stage == ""
     if (ownStage)
-        stage := A_WorkingDir "\.rmt-assets-" DllCall("GetCurrentProcessId") "-" A_TickCount "-" (++sequence)
+        stage := RmtCacheDir() "\Build\assets-" DllCall("GetCurrentProcessId") "-" A_TickCount "-" (++sequence)
     try {
         DirCreate(stage)
+        SplitPath(zipPath, &archiveName)
+        FileAppend(archiveName, stage "\.rmt-archive", "UTF-8")
         entries := ""
         for file in files
             entries .= ' "' file.entry '"'

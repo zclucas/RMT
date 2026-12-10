@@ -1079,7 +1079,7 @@ class XAMLHost {
         row := drag.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center").Margin("15,0,0,0")
         if (titleIcon != "") {
             isImg := InStr(titleIcon, ".") || InStr(titleIcon, "\") || InStr(titleIcon, "/")
-            if (titleIcon == "monitor:variable" || titleIcon == "monitor:macro") {
+            if (titleIcon == "monitor:variable" || titleIcon == "monitor:macro" || titleIcon == "monitor:extension") {
                 icColor := (titleIconColor != "") ? titleIconColor : "{DynamicResource TitleBarForeground}"
                 row.Add("Grid", RmtMonitorIcons.Xaml(SubStr(titleIcon, 9), iconSize, icColor))
                     .Margin("0,0,10,0").VerticalAlignment("Center").IsHitTestVisible("False")

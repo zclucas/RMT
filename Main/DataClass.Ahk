@@ -249,7 +249,7 @@ class MainConfig {
         this.LangArr := []              ; 可用语言列表
 
         ; ========== 手柄 ==========
-        this.JoyType := "Xbox"          ; 宏手柄类型 (Xbox/DS4)，实际模拟输出到 ViGEm 虚拟手柄的类型
+        this.JoyType := "ViGEm-Xbox"    ; 宏手柄输出驱动及设备类型；兼容旧 Xbox/DS4 配置
         this.TriggerJoyType := "Xbox"   ; 手柄映射 (Xbox/PS5)，触发键、按键指令、按键检测、手柄检测等所有手柄按键名称显示统一使用此设置
         this.JoyLtRtAsButton := true    ; LT/RT 按键化：编辑器当按键处理；关闭则当扳机轴处理
 
@@ -759,7 +759,7 @@ class SoftData {
     ; 物理原始键名 → 通用键名
     GetPhysToJoyMap() {
         joyType := MainSoftData.JoyType
-        if (joyType == "DS4")
+        if (RmtJoyOutputIsPS(joyType))
             return this.PhysToPS5JoyMap
         return this.PhysToXboxJoyMap
     }
@@ -767,7 +767,7 @@ class SoftData {
     ; 通用键名 → 物理原始键名（用于执行/绑定）
     GetJoyToPhysMap() {
         joyType := MainSoftData.JoyType
-        if (joyType == "DS4")
+        if (RmtJoyOutputIsPS(joyType))
             return this.JoyToPS5PhysMap
         return this.JoyToXboxPhysMap
     }
@@ -785,7 +785,7 @@ class SoftData {
     ; 旧映射保留兼容
     GetJoyToAhkMap() {
         joyType := MainSoftData.JoyType
-        if (joyType == "DS4")
+        if (RmtJoyOutputIsPS(joyType))
             return this.JoyPS5ToAhkMap
         return this.JoyXboxToAhkMap
     }
@@ -826,7 +826,7 @@ class SoftData {
     ; 旧：录制时 AHK 原始键名 → 友好名
     GetAhkToJoyMap() {
         joyType := MainSoftData.JoyType
-        if (joyType == "DS4")
+        if (RmtJoyOutputIsPS(joyType))
             return this.JoyAhkToPS5Map
         return this.JoyAhkToXboxMap
     }

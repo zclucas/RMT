@@ -60,12 +60,100 @@ class RmtViiperSetup {
         return ""
     }
 
-    static InstalledPath() {
-        location := this.RegistryLocation("HKCU", "VIIPER")
-        for path in [location != "" ? location "\viiper.exe" : "", EnvGet("LOCALAPPDATA") "\VIIPER\viiper.exe"]
-            if (path != "" && FileExist(path))
-                return path
+    ; 注册信息不完整时也能从命令路径识别；只读取文件位置，不执行注册表命令。
+    static ExecutablePath(value, directory := false) {
+        if (value == "")
+            return ""
+        expanded := Buffer(65536, 0)
+        length := DllCall("ExpandEnvironmentStringsW", "Str", value, "Ptr", expanded, "UInt", 32768, "UInt")
+        if (!length || length > 32768)
+            return ""
+        value := Trim(StrGet(expanded), ' `t`r`n"')
+        if (directory)
+            value := RTrim(value, "\") "\viiper.exe"
+        else if RegExMatch(value, 'i)^(.+?\.exe)(?:["\s,]|$)', &match)
+            value := match[1]
+        else
+            return ""
+        SplitPath(value, &name)
+        if (!RegExMatch(name, "i)^viiper(?:-windows-(?:amd64|arm64))?\.exe$"))
+            return ""
+        attributes := FileExist(value)
+        return attributes != "" && !InStr(attributes, "D") ? value : ""
+    }
+
+    static RegistryExecutable(root, key) {
+        previous := A_RegView
+        try {
+            for view in (A_Is64bitOS ? [64, 32] : [32]) {
+                SetRegView(view)
+                for field in ["InstallLocation", "DisplayIcon", "UninstallString", "QuietUninstallString", "ModifyPath"] {
+                    try {
+                        value := RegRead(root "\Software\Microsoft\Windows\CurrentVersion\Uninstall\" key, field)
+                        path := this.ExecutablePath(value, field == "InstallLocation")
+                        if (path != "")
+                            return path
+                    }
+                }
+            }
+        } finally SetRegView(previous)
         return ""
+    }
+
+    static RunningPath() {
+        ; 官方默认使用用户级后台进程，不要求存在名为 VIIPER 的 Windows 服务。
+        snapshot := DllCall("CreateToolhelp32Snapshot", "UInt", 2, "UInt", 0, "Ptr")
+        if (snapshot == -1)
+            return ""
+        entry := Buffer(A_PtrSize == 8 ? 568 : 556, 0)
+        NumPut("UInt", entry.Size, entry)
+        try {
+            more := DllCall("Process32FirstW", "Ptr", snapshot, "Ptr", entry)
+            while (more) {
+                name := StrGet(entry.Ptr + (A_PtrSize == 8 ? 44 : 36))
+                if (StrLower(name) == "viiper.exe") {
+                    process := DllCall("OpenProcess", "UInt", 0x1000, "Int", false, "UInt", NumGet(entry, 8, "UInt"), "Ptr")
+                    if (process) {
+                        try {
+                            imageBuffer := Buffer(65536, 0), size := 32768
+                            if DllCall("QueryFullProcessImageNameW", "Ptr", process, "UInt", 0, "Ptr", imageBuffer, "UInt*", &size) {
+                                path := this.ExecutablePath(StrGet(imageBuffer, size))
+                                if (path != "")
+                                    return path
+                            }
+                        } finally DllCall("CloseHandle", "Ptr", process)
+                    }
+                }
+                more := DllCall("Process32NextW", "Ptr", snapshot, "Ptr", entry)
+            }
+        } finally DllCall("CloseHandle", "Ptr", snapshot)
+        return ""
+    }
+
+    static InstalledPath() {
+        for hive in ["HKCU", "HKLM"] {
+            for key in ["VIIPER", "VIIPER_is1"] {
+                path := this.RegistryExecutable(hive, key)
+                if (path != "")
+                    return path
+            }
+        }
+        for directory in [EnvGet("LOCALAPPDATA"), EnvGet("ProgramW6432"), A_ProgramFiles, EnvGet("ProgramFiles(x86)")] {
+            if (directory == "")
+                continue
+            path := this.ExecutablePath(directory "\VIIPER", true)
+            if (path != "")
+                return path
+        }
+        ; 支持手动部署到 PATH 或从其他目录启动的用户级服务端。
+        for directory in StrSplit(EnvGet("PATH"), ";") {
+            if (Trim(directory, ' `t"') == "")
+                continue
+            path := this.ExecutablePath(Trim(directory, ' `t"'), true)
+            if (path != "")
+                return path
+        }
+        return this.RunningPath()
     }
 
     static IsInstalled() => this.InstalledPath() != ""
@@ -75,8 +163,25 @@ class RmtViiperSetup {
         location := this.RegistryLocation("HKLM", "{199505b0-b93d-4521-a8c7-897818e0205a}_is1")
         if (location == "")
             location := (EnvGet("ProgramW6432") != "" ? EnvGet("ProgramW6432") : A_ProgramFiles) "\USBip"
-        systemDir := A_WinDir (A_Is64bitOS && A_PtrSize == 4 ? "\Sysnative" : "\System32")
-        return !!FileExist(location "\usbip.exe") && !!FileExist(systemDir "\drivers\usbip2_ude.sys")
+        if (!FileExist(location "\usbip.exe"))
+            return false
+        ; 驱动可能从 DriverStore 加载，不能依赖 System32\drivers 下的固定文件路径。
+        manager := DllCall("advapi32\OpenSCManagerW", "Ptr", 0, "Ptr", 0, "UInt", 0x1, "Ptr")
+        if (!manager)
+            return false
+        service := 0
+        try {
+            service := DllCall("advapi32\OpenServiceW", "Ptr", manager, "Str", "usbip2_ude", "UInt", 0x4, "Ptr")
+            if (!service)
+                return false
+            status := Buffer(36, 0), needed := 0
+            return DllCall("advapi32\QueryServiceStatusEx", "Ptr", service, "Int", 0, "Ptr", status,
+                "UInt", status.Size, "UInt*", &needed) && NumGet(status, 4, "UInt") == 4
+        } finally {
+            if (service)
+                DllCall("advapi32\CloseServiceHandle", "Ptr", service)
+            DllCall("advapi32\CloseServiceHandle", "Ptr", manager)
+        }
     }
 
     static Sha256(path) {
@@ -158,23 +263,43 @@ class RmtViiperSetup {
         }
     }
 
+    static UninstallPlan() {
+        path := this.InstalledPath()
+        if (path == "")
+            throw Error(GetLang("未找到已安装的 VIIPER。"))
+        if (!RmtDialog.Confirm(GetLang("将卸载 VIIPER 和 USBIP，并清理注册表、自启动、配置及缓存。是否继续？") "`n`n" GetLang("VIIPER 安装或卸载可能卡顿约 1 分钟，请耐心等待，勿重复操作。"), GetLang("卸载 VIIPER")))
+            return 0
+        ViiperGamepad.Close()
+        ViiperInput.Close()
+        work := RMTLogBuildDir() "\ViiperUninstall-" A_Now "-" A_TickCount "-" Random(100000, 999999)
+        DirCreate(work)
+        FileInstall("Main\Util\ViiperUninstall.ps1", work "\ViiperUninstall.ps1", true)
+        job := {exe:path, cache:RmtCacheDir(), localAppData:EnvGet("LOCALAPPDATA"), appData:EnvGet("APPDATA")
+            , desktop:A_Desktop, programs:A_Programs, startup:A_Startup, userDomain:EnvGet("USERDOMAIN"), userName:A_UserName}
+        FileAppend(JSON.stringify(job, 0), work "\job.json", "UTF-8")
+        ps := A_WinDir (A_Is64bitOS && A_PtrSize == 4 ? "\Sysnative" : "\System32") "\WindowsPowerShell\v1.0\powershell.exe"
+        return {command:'"' ps '" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' work '\ViiperUninstall.ps1" -JobPath "' work '\job.json" -Mode Execute'
+            , dir:work, hidden:true, elevate:true, resultPath:work "\success.json", errorPath:work "\error.txt"}
+    }
+
     static Plan(action) {
+        ; Windows 首参数必须为子命令；分别关闭安装升级与后台更新提醒。
         if (action == "repair") {
             path := this.InstalledPath()
             if (path == "")
                 throw Error(GetLang("未找到已安装的 VIIPER。"))
-            command := '"' path '" install --no-update'
+            this.VerifyInstaller()
+            path := this.InstallerPath()
+            command := '"' path '" install --quiet --no-update --update-notify none'
         } else if (action == "install") {
             this.VerifyInstaller()
             path := this.InstallerPath()
-            command := '"' path '" install --no-update'
+            command := '"' path '" install --quiet --no-update --update-notify none'
         } else if (action == "uninstall") {
-            path := this.InstalledPath()
-            if (path == "")
-                throw Error(GetLang("未找到已安装的 VIIPER。"))
-            command := '"' path '" uninstall'
+            return this.UninstallPlan()
         } else
             throw Error(GetLang("无效的驱动操作。"))
+        RmtDialog.Info(GetLang("VIIPER 安装或卸载可能卡顿约 1 分钟，请耐心等待，勿重复操作。"), GetLang("安装 VIIPER"))
         SplitPath(path, , &dir)
         ; VIIPER 按当前用户安装；USBIP 安装器自行申请提升权限。
         return {command: command, dir: dir, hidden: false, elevate: false,
@@ -183,22 +308,20 @@ class RmtViiperSetup {
 
     static AfterOperation(action, code, plan := 0) {
         if (action == "uninstall") {
-            ; 官方 TUI 取消也可能返回 0，且卸载器会另起进程延迟清理自身。
-            loop 20 {
-                registered := this.RegistryLocation("HKCU", "VIIPER") != ""
-                if (registered || !this.IsInstalled())
-                    break
-                Sleep(100)
-            }
-            if (registered)
-                Toast.Info(GetLang("VIIPER 仍处于已安装状态，卸载未完成或已取消。"))
-            else if (!this.IsInstalled())
-                Toast.Info(GetLang("VIIPER 卸载操作已完成，USBIP 驱动仍保留。"))
-            else if (IsObject(plan) && plan.HasOwnProp("registered") && plan.registered)
-                Toast.Info(GetLang("VIIPER 已移除安装登记，文件清理将在卸载进程退出后完成。"))
-            else
-                Toast.Info(GetLang("VIIPER 文件仍在安装目录中，卸载尚未完成或已取消。"))
-            return
+            if (!IsObject(plan) || !FileExist(plan.resultPath))
+                throw Error(GetLang("VIIPER 完整卸载失败：") (IsObject(plan) && FileExist(plan.errorPath) ? FileRead(plan.errorPath, "UTF-8") : "Missing uninstall result"))
+            result := JSON.parse(FileRead(plan.resultPath, "UTF-8"))
+            if (!result.Get("complete", false))
+                throw Error(GetLang("VIIPER 完整卸载失败：") "Incomplete cleanup")
+            RmtExtensionCleanup.Driver("viiper")
+            if (result.Get("restart", false)) {
+                RmtDriverCatalog.MarkNeedsReboot("viiper")
+                message := GetLang("VIIPER 与 USBIP 已卸载，部分清理将在重启电脑后完成。")
+            } else
+                message := GetLang("VIIPER、USBIP 及相关注册表、配置和缓存已清理。")
+            RmtNotifications.Add(message, result.Get("restart", false) ? "warning" : "success")
+            RmtDialog.Info(message, "VIIPER")
+            return true
         }
         if (code == 3010 || code == 1641) {
               RmtNotifications.Add(GetLang("驱动已安装，重启电脑后生效"), "success")

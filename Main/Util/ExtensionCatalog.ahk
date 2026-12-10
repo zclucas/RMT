@@ -12,7 +12,7 @@ class RmtExtensionCatalog {
         if (RmtViiperSetup.Supported()) {
             spec := RmtViiperSetup.Spec()
             entry := this.NewEntry("viiper", "VIIPER", "viiper")
-            entry.description := "通过 USBIP 模拟键盘、鼠标输入"
+            entry.description := "通过 USBIP 模拟键盘、鼠标与手柄输入"
             entry.url := spec.urls[1], entry.urls := spec.urls.Clone(), entry.bytes := spec.bytes
             entry.icon := 0xE765, entry.driver := "viiper"
             entry.dir := RmtCacheDir() "\Downloads\VIIPER\" RmtViiperSetup.Version
@@ -185,7 +185,7 @@ class RmtExtensionCatalog {
                 entry.selected := entry.installed && MainSoftData.RapidOcrModel == entry.rapidModel
             if (entry.kind == "viiper")
                 entry.installed := RmtViiperSetup.HasInstaller()
-            entry.busy := entry.installing
+            entry.busy := entry.installing || (entry.HasOwnProp("driver") && RmtDriverCatalog.running.Has(entry.driver))
             for job in jobs {
                 if (job.status != "queued" && job.status != "downloading")
                     continue
@@ -302,10 +302,6 @@ class RmtExtensionCatalog {
             if (entry.busy)
                 return
             if (entry.installed) {
-                if (entry.kind == "ai") {
-                    AiLocalModels.Select(entry.name)
-                    return
-                }
                 if entry.HasOwnProp("rapidModel") {
                     MainSoftData.RapidOcrModel := entry.rapidModel
                     CfgWrite(entry.rapidModel, SettingFile, SettingSection, "RapidOcrModel")
@@ -370,35 +366,17 @@ class RmtExtensionCatalog {
         for entry in this.Snapshot() {
             if (entry.id != id)
                 continue
-            if (entry.kind == "ai" && entry.selected)
-                throw Error(GetLang("请先切换 AI 模型，再删除当前模型。"))
             if (entry.busy)
                 throw Error(GetLang("扩展正在下载或安装，请稍后重试。"))
-            ; 只删除清单内文件，保留目录中的其他文件；先检查占用，避免删除到一半才失败。
-            for file in entry.files {
-                path := file.fullPath
-                if (!FileExist(path))
-                    continue
-                if (InStr(path, "*") || InStr(path, "?") || InStr(FileExist(path), "D"))
-                    throw Error(GetLang("扩展文件路径无效。"))
-                handle := DllCall("CreateFileW", "Str", path, "UInt", 0x10000, "UInt", 0,
-                    "Ptr", 0, "UInt", 3, "UInt", 0x80, "Ptr", 0, "Ptr")
-                if (handle == -1)
-                    throw Error(GetLang("扩展文件正在使用或无法删除，请停止相关功能后重试。"))
-                DllCall("CloseHandle", "Ptr", handle)
+            RmtExtensionCleanup.BeforeDelete(entry)
+            plan := RmtExtensionCleanup.Plan(entry)
+            RmtExtensionCleanup.Preflight(plan)
+            if (entry.HasOwnProp("driver") && RmtDriverCatalog.IsInstalled(entry.driver)) {
+                if (!RmtDriverCatalog.Activate(entry.driver, "uninstall"))
+                    return false
             }
-            for file in entry.files
-                if (FileExist(file.fullPath))
-                    FileDelete(file.fullPath)
-            for job in RmtDownloadManager.Snapshot() {
-                for url in job.urls {
-                    if (this.HasUrl(entry, url)) {
-                        RmtDownloadManager.Delete(job.id)
-                        break
-                    }
-                }
-            }
-            return
+            RmtExtensionCleanup.Apply(plan)
+            return true
         }
     }
 }

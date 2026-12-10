@@ -336,7 +336,7 @@ SendJoyBtnKey(key, state, tableItem, index) {
         "Back", "Share", "Start", "Options", "Share", "Share", "Options", "Options",
         "Home", "Ps", "PS", "Ps", "Pad", "TouchPad", "TouchPad", "TouchPad"
     )
-    btnMap := (MainSoftData.JoyType == "DS4") ? ds4BtnMap : xboxBtnMap
+    btnMap := (RmtJoyOutputIsPS()) ? ds4BtnMap : xboxBtnMap
     if (btnMap.Has(JoyBtnName))
         JoyBtnName := btnMap[JoyBtnName]
 

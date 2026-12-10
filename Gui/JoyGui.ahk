@@ -1451,8 +1451,8 @@ class JoyGui {
         this.UpdateCommandStr()
         if (!this.CheckIfValid())
             return
-        if (!IsViGEmInstalled()) {
-            ShowViGEmInstallTip()
+        if (!RmtJoyOutputReady()) {
+            RmtDialog.Info(RmtJoyDriverHelp())
             return
         }
         action := this.SureBtnAction

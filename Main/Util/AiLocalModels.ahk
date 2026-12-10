@@ -238,6 +238,29 @@ class AiLocalModels {
         Toast.Success(GetLang("AI 设置已保存"))
     }
 
+    ; 删除前释放推理进程及文件占用，配置不能继续指向待删除模型。
+    static BeforeDelete(model) {
+        global MainSoftData, MyMainWin, SettingFile
+        if (MainSoftData.AiProvider == "local" && MainSoftData.AiModel == model) {
+            for candidate in this.AvailableModels() {
+                if (candidate != model) {
+                    this.Select(candidate)
+                    return
+                }
+            }
+            AiAssist.StopLocal()
+            ; 没有替代模型时保持未配置状态，不自动转用付费接口。
+            MainSoftData.AiProvider := "custom", MainSoftData.AiApiBaseUrl := ""
+            MainSoftData.AiApiKey := "", MainSoftData.AiModel := "", MainSoftData.AiModelList := ""
+            AiAssist.SaveToToml()
+            Cfg_FlushFile(SettingFile)
+            HotReloadPublish(0, 0)
+            if (IsSet(MyMainWin) && IsObject(MyMainWin))
+                try MyMainWin._RefreshAiSettingsUi()
+        } else
+            AiAssist.StopLocal()
+    }
+
     static ErrorText(message) {
         for key in ["本地推理组件或模型文件缺失，请重新下载。", "本地视觉模型未下载。", "本地模型加载超时，请检查可用内存和显存。", "本地模型启动失败，请检查模型文件与运行组件。"]
             if (InStr(message, key))
