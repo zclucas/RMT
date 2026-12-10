@@ -16,6 +16,8 @@ if (RmtUpdateIsRunning() || !CheckStartupDirectory(A_ScriptDir) || RmtUpdateReco
 if (!EnsureSingleInstance())
     ExitApp()
 
+RmtViiperSetup.CaptureSession() ; 记录常驻 RMT 启动前的 VIIPER 状态
+
 ; 把程序路径写入环境变量 rmt，并安装 rmt 命令（仅常驻实例执行，命令行转发进程会先退出）
 RmtRegisterCliCommand()
 ; 启动前环境预检：KB4474419 / .NET，用原生界面，必须先于引擎加载
@@ -32,6 +34,8 @@ RegisterNativeComboWheelGuard()
 InitData()                  ;初始化软件数据，加载所有的宏指令
 InitUI()                    ;初始化主界面UI
 SetEditData()               ;缓存编辑器数据，设置下拉框变量，检测是否有手柄按键
+OnExit(OnExitSoft)          ;自动启动服务前先登记退出清理
+RmtViiperSetup.StartForSession()
 
 ;放后面初始化，因为这初始化时间比较长
 ;注意：PluginInit 里会创建 WorkPool，随即拉起 Worker 进程。Worker 只读配置，所以必须排在 LoadCurMacroSetting之后

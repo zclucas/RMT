@@ -13,6 +13,8 @@ RMT 提供 GitCode 镜像与 GitHub 官方下载入口，下载 v0.9.0 独立服
 
 “驱动”页的卸载按钮会完整移除 VIIPER 与 USBIP：停止后台进程，移除虚拟控制器及驱动包，并清理安装登记、自启动、快捷方式、配置和 RMT 下载缓存。此操作需要管理员权限，也会移除其他软件共用的 USBIP。锁定文件或驱动需重启时明确提示，失败或残留不会显示清理成功。手动部署请参考 [官方安装说明](https://alia5.github.io/VIIPER/stable/getting-started/installation/)、[VIIPER 发行页](https://github.com/Alia5/VIIPER/releases)及 [usbip-win2 发行页](https://github.com/vadimgrn/usbip-win2/releases)。
 
+RMT 启动时，仅在未禁用的宏及其模块使用 VIIPER 输入方式，或含手柄输出且宏手柄类型选用 VIIPER 时启动已安装的服务。自动启动的实例不显示独立托盘；退出时先释放虚拟设备，再关闭本次启动的服务。启动前已运行的 VIIPER 保持运行。此逻辑不修改 VIIPER 的系统自启动设置。
+
 ## 支持范围
 
 - 设置 → 手柄 → 宏手柄类型：按已安装驱动显示选项，VIIPER 排在 ViGEm 前面；两者均未安装时列表为空。

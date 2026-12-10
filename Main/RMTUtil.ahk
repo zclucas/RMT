@@ -479,6 +479,11 @@ InitViGEmPlugin(force := false) {
         return
     }
 
+    ; 启动预热也遵守宏/模块禁用状态；实际运行仍允许按需创建设备。
+    if (!force && InStr(RmtJoyOutputLabel(MainSoftData.JoyType), "VIIPER-") == 1
+        && !RmtViiperSetup.NeedsService(true))
+        return
+
     global ViGJoy, CurViGJoyType
     RmtJoyOutputPrepare()
     if (!RmtJoyOutputReady())

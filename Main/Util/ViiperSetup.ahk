@@ -6,6 +6,152 @@ class RmtViiperSetup {
     static promptQueued := false
     static downloadPromptQueued := false
 
+    ; 只管理本次 RMT 创建的进程句柄，避免 PID 复用或误停外部实例。
+    static SessionCaptured := false
+    static RunningBeforeRmt := false
+    static SessionProcess := 0
+    static SessionPid := 0
+
+    static IsRunning() {
+        return ProcessExist("viiper.exe") || ProcessExist("viiper-windows-amd64.exe")
+            || ProcessExist("viiper-windows-arm64.exe")
+    }
+
+    static CaptureSession() {
+        if (this.SessionCaptured)
+            return
+        this.RunningBeforeRmt := !!this.IsRunning()
+        this.SessionCaptured := true
+    }
+
+    static NeedsService(gamepadOnly := false) {
+        gamepad := InStr(RmtJoyOutputLabel(MainSoftData.JoyType), "VIIPER-") == 1
+        for table in MySoftData.TableInfo {
+            if (IsStaticTable(table))
+                continue
+            for index, item in table.Items {
+                if (ParseBoolInt(item.Forbid) || GetItemFoldForbidState(table, index))
+                    continue
+                if (!gamepadOnly && RuntimeChoice.Key("KeyMode", item.Mode) == "VIIPER")
+                    return true
+                if (!gamepad)
+                    continue
+                if (table.Symbol == "Replace" || GetItemFoldData(table, index).kind == "Replace") {
+                    if (ReplaceKeysUseJoy(item.Macro))
+                        return true
+                    continue
+                }
+                visited := Map()
+                for field in ["Macro", "PreMacro", "PostMacro", "StopMacro"]
+                    if (this.MacroUsesGamepad(item.%field%, visited))
+                        return true
+            }
+        }
+        return false
+    }
+
+    static MacroUsesGamepad(macro, visited) {
+        for command in SplitMacro(macro) {
+            if (InStr(command, "🚫") == 1)
+                continue
+            params := StrSplit(command, "_")
+            name := GetCmdStr(params[1])
+            if (visited.Has(command))
+                continue
+            visited[command] := true
+            kind := GetCommandKey(RTrim(name, "0123456789"))
+            if (kind == "手柄")
+                return true
+            if (kind == "按键") {
+                SplitSerialTextAndNumbers(name, &text, &serial)
+                key := serial != "" ? GetMacroCMDData(name).KeyName : params.Length >= 3 ? params[2] : ""
+                if (InStr(key, "Joy"))
+                    return true
+                continue
+            }
+            if (kind != "循环" && kind != "如果" && kind != "如果Pro"
+                && kind != "搜索" && kind != "搜索Pro" && kind != "搜索All" && kind != "搜索Combo")
+                continue
+            data := GetMacroCMDData(name)
+            for field in ["LoopBody", "TrueMacro", "FalseMacro", "DefaultMacro"]
+                if (data.HasOwnProp(field) && this.MacroUsesGamepad(data.%field%, visited))
+                    return true
+            if (data.HasOwnProp("MacroArr"))
+                for branch in data.MacroArr
+                    if (this.MacroUsesGamepad(branch, visited))
+                        return true
+        }
+        return false
+    }
+
+    static ServiceReady() {
+        try {
+            reply := ViiperInput.Request("ping", false)
+            return reply.Get("server", reply.Get("Server", "")) == "VIIPER"
+        }
+        return false
+    }
+
+    static StartForSession() {
+        this.CaptureSession()
+        if (this.RunningBeforeRmt || this.SessionProcess || !this.NeedsService() || this.IsRunning())
+            return
+        path := this.InstalledPath()
+        if (path == "") {
+            RMTLogSys(RMT_LV_WARN, "VIIPER", "启用的宏需要 VIIPER，但尚未安装。")
+            return
+        }
+        try {
+            ; 托管实例不显示独立托盘、不自更新、不输出独立日志文件。
+            command := '"' path '" server --api.addr 127.0.0.1:3242 --usb.addr 127.0.0.1:3241 --no-tray --update-notify none --log.file "" --log.raw-file ""'
+            commandBuffer := Buffer((StrLen(command) + 1) * 2, 0)
+            StrPut(command, commandBuffer)
+            startup := Buffer(A_PtrSize == 8 ? 104 : 68, 0)
+            NumPut("UInt", startup.Size, startup)
+            process := Buffer(A_PtrSize == 8 ? 24 : 16, 0)
+            SplitPath(path, , &directory)
+            if (!DllCall("CreateProcessW", "Str", path, "Ptr", commandBuffer, "Ptr", 0, "Ptr", 0,
+                "Int", false, "UInt", 0x08000000, "Ptr", 0, "Str", directory, "Ptr", startup, "Ptr", process))
+                throw OSError()
+            this.SessionProcess := NumGet(process, 0, "Ptr")
+            this.SessionPid := NumGet(process, 2 * A_PtrSize, "UInt")
+            DllCall("CloseHandle", "Ptr", NumGet(process, A_PtrSize, "Ptr"))
+            started := A_TickCount
+            while (DllCall("WaitForSingleObject", "Ptr", this.SessionProcess, "UInt", 0) == 0x102) {
+                if (this.ServiceReady()) {
+                    RMTLogSys(RMT_LV_INFO, "VIIPER", "按启用宏需求启动服务，PID=" this.SessionPid)
+                    return
+                }
+                if (A_TickCount - started >= 5000)
+                    break
+                Sleep(100)
+            }
+            throw Error("VIIPER 服务未能在启动等待期内就绪。")
+        } catch as error {
+            this.StopForSession()
+            RMTLogSys(RMT_LV_WARN, "VIIPER", "自动启动失败: " error.Message)
+        }
+    }
+
+    static StopForSession() {
+        handle := this.SessionProcess
+        if (!handle)
+            return
+        this.SessionProcess := 0
+        this.SessionPid := 0
+        try {
+            ; 设备由退出链先释放；仅终止持有原始句柄的自建进程。
+            if (DllCall("WaitForSingleObject", "Ptr", handle, "UInt", 0) == 0x102) {
+                if (!DllCall("TerminateProcess", "Ptr", handle, "UInt", 0))
+                    throw OSError()
+                DllCall("WaitForSingleObject", "Ptr", handle, "UInt", 2000)
+                RMTLogSys(RMT_LV_INFO, "VIIPER", "已关闭本次 RMT 启动的服务。")
+            }
+        } catch as error {
+            RMTLogSys(RMT_LV_WARN, "VIIPER", "关闭托管服务失败: " error.Message)
+        } finally DllCall("CloseHandle", "Ptr", handle)
+    }
+
     static RequestDownload() {
         if (this.downloadPromptQueued || this.Available())
             return

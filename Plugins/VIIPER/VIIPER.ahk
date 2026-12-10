@@ -9,7 +9,7 @@ class ViiperInput {
     static Buttons := 0
     static Started := false
 
-    static Connect() {
+    static Connect(requestDownload := true) {
         if (!this.Started) {
             if DllCall("Ws2_32\WSAStartup", "UShort", 0x202, "Ptr", Buffer(512), "Int")
                 throw Error("VIIPER: Winsock 初始化失败")
@@ -51,7 +51,8 @@ class ViiperInput {
         } catch as err {
             DllCall("Ws2_32\closesocket", "Ptr", s)
             ; Worker 仅请求主进程提示；来源选择与下载都在主进程执行。
-            try RmtRequestInternalDownload("viiper")
+            if (requestDownload)
+                try RmtRequestInternalDownload("viiper")
             throw Error(err.Message "`n请安装 usbip-win2，并运行 viiper server；参见 Plugins\VIIPER\README.md。")
         }
     }
@@ -72,8 +73,8 @@ class ViiperInput {
         this.Write(s, data)
     }
 
-    static Request(command) {
-        s := this.Connect()
+    static Request(command, requestDownload := true) {
+        s := this.Connect(requestDownload)
         try {
             ; add 会同步等待 USBIP 挂载，首次枚举可能超过普通输入的超时。
             timeout := Buffer(4, 0)

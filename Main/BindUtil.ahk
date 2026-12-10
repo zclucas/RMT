@@ -136,7 +136,6 @@ BindKey() {
     if (IsSet(MyHotReloadBus) && IsObject(MyHotReloadBus))
         MyHotReloadBus.Subscribe(OnHotReloadRebindKeys)
     OnExit(HideMainWindowOnExit, -1)
-    OnExit(OnExitSoft)
 }
 
 ; 重绑后自检：配了触发键但 TriggerKeyMap 里没有 → 按下毫无反应。缺失时记一条 warn。
@@ -900,6 +899,9 @@ OnExitSoft(*) {
             RMTLogSys(RMT_LV_WARN, "Exit", "UIMacro.StopMonitor 失败: " (e.HasProp("Message") ? e.Message : ""))
         }
     }
+    try ViiperGamepad.Close()
+    try ViiperInput.Close()
+    try RmtViiperSetup.StopForSession()
     try CfgFlushAll()
 }
 
