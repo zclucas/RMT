@@ -82,7 +82,11 @@ F5:: OnRunAll()
 OnBind(*) {
     global gWinInitialized
     MouseGetPos ,, &hwnd
-    title := WinGetTitle("ahk_id " hwnd)
+    if (!hwnd)
+        return
+    try title := WinGetTitle("ahk_id " hwnd)
+    catch TargetError
+        return
     edtHwnd.Value := hwnd
 
     if (!gWinInitialized) {

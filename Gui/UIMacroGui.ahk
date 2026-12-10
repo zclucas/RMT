@@ -211,7 +211,7 @@ class UIMacroGui {
             if (!DllCall("user32\IsWindow", "Ptr", targetHwnd))
                 return
             ; 前台激活检查：目标窗口必须在前台才允许创建面板
-            activeHwnd := WinGetID("A")
+            activeHwnd := DllCall("user32\GetForegroundWindow", "Ptr")
             if (activeHwnd != targetHwnd)
                 return
         }
@@ -2393,7 +2393,7 @@ class UIMacroGui {
             ; 目标窗口不再是前台就别抢焦点，否则会把人正在操作的窗口顶掉。
             activate := true
             if (!panelInfo.isScreenMode && panelInfo.targetHwnd) {
-                try activate := (WinGetID("A") == panelInfo.targetHwnd)
+                activate := (DllCall("user32\GetForegroundWindow", "Ptr") == panelInfo.targetHwnd)
             }
             if (activate)
                 try WinActivate("ahk_id " hwnd)
@@ -2940,14 +2940,14 @@ class UIMacroGui {
         ; 会把这次焦点变化当成窗口切换而立即重建面板。这里把 _lastActiveHwnd 同步为关闭后的
         ; 当前前台窗口，使其不立即重建，等到下次真正切换窗口时再显示 —— 与快捷键隐藏的行为一致。
         if (deadFolds.Length > 0) {
-            try this._lastActiveHwnd := WinGetID("A")
+            this._lastActiveHwnd := DllCall("user32\GetForegroundWindow", "Ptr")
         }
 
         ; ====== 界面激活时默认显示（同时支持有前台和无前台模块） ======
         try {
             ; 正在创建面板时跳过：避免创建过程中（BuildXAMLPanel 的 Sleep 泵消息）重入建出重复面板
             if (!this.IsCreating && MainSoftData.UIPanelShowOnActive) {
-                activeHwnd := WinGetID("A")
+                activeHwnd := DllCall("user32\GetForegroundWindow", "Ptr")
                 if (activeHwnd != this._lastActiveHwnd) {
                     this._lastActiveHwnd := activeHwnd
 
