@@ -37,6 +37,8 @@
                 this.menuBpName := names.menuBpName
             if (names.HasProp("menuCopyName") && names.menuCopyName != "")
                 this.menuCopyName := names.menuCopyName
+            if (names.HasProp("menuSharedCopyName") && names.menuSharedCopyName != "")
+                this.menuSharedCopyName := names.menuSharedCopyName
             if (names.HasProp("menuPasteName") && names.menuPasteName != "")
                 this.menuPasteName := names.menuPasteName
             if (names.HasProp("menuDeleteName") && names.menuDeleteName != "")

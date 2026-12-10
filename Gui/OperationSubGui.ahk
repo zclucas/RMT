@@ -74,6 +74,7 @@ class OperationSubGui {
         main.Rows(titleHeight, "*")
 
         ; === 标题栏 ===
+        main._IsCommandEditor := true
         chrome := XAMLHost.AddTitleBar(main, title, titleHeight)
 
         ; === 内容 ===

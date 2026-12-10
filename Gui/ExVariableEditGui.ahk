@@ -47,6 +47,7 @@ class ExVariableEditGui {
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(XAMLHost.FontSize())
         main.Rows(titleHeight, "*")
 
+        main._IsCommandEditor := true
         chrome := XAMLHost.AddTitleBar(main, title, titleHeight)
 
         body := main.Add("Grid").Grid_Row(1).Margin("14,8,14,10")

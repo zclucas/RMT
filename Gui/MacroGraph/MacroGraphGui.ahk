@@ -45,15 +45,15 @@ class MacroGraphGui {
         this.startSerial := ""        ; 本图开始节点(MacroGraphStartNode)的 SerialStr；保存后回写 MacroArr 即此值
         this._sessionId := 0          ; 每次打开自增；用于忽略旧窗口迟到的异步关闭事件，避免覆盖写空
 
-        ; 若梦兔全部指令（移动、移动Pro、增量移动）
-        this.CmdList := GetLangArr(["间隔", "按键", "手柄", "搜索", "搜索Pro", "搜索All", "搜索Combo", "移动", "鼠标移动", "鼠标", "鼠标移动Pro", "增量移动", "输入", "输出", "提示", "循环", "宏操作",
+        ; 增量移动暂时隐藏新增入口，保留旧节点的加载与编辑。
+        this.CmdList := GetLangArr(["间隔", "按键", "手柄", "搜索", "搜索Pro", "搜索All", "搜索Combo", "移动", "鼠标移动", "鼠标", "鼠标移动Pro", "输入", "输出", "提示", "循环", "宏操作",
             "变量", "变量提取", "如果", "如果Pro", "运算", "运行", "文件读写", "Excel", "网络请求", "浏览器", "文本处理", "数组", "RMT指令", "后台鼠标",
             "后台按键", "窗口信息", "窗口操作", "按键检测", "手柄检测", "等待", "注释", "抓图", "控件信息", "控件操作", "AI判断", "YOLO检测", "翻译", "进程管理"])
 
         ; 各指令对应图标（顺序与 CmdList 一一对应，复用 MacroEditGui 的图标资源）
         this.CmdIconArr := ["Images\Soft\Time.png", "Images\Soft\Key.png", "Images\Soft\Joy.png",
             "Images\Soft\Search.png", "Images\Soft\SearchPro.png", "Images\Soft\SearchAll.png", "Images\Soft\SearchCombo.png",
-            "Images\Soft\Move.png", "Images\Soft\Move.png", "Images\Soft\MouseCommandBright32.png", "Images\Soft\MouseCommandBright32.png", "Images\Soft\DeltaMove.png",
+            "Images\Soft\Move.png", "Images\Soft\Move.png", "Images\Soft\MouseCommandBright32.png", "Images\Soft\MouseCommandBright32.png",
             "Images\Soft\Input.png", "Images\Soft\Output.png", "Images\Soft\Prompt.png",
             "Images\Soft\Loop.png", "Images\Soft\MacroAction.png",
             "Images\Soft\Var.png", "Images\Soft\Extract.png",

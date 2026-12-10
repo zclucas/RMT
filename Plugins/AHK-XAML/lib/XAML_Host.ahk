@@ -1123,6 +1123,7 @@ class XAMLHost {
 
     ; 指令编辑器与宏指令编辑器使用相同的标题字号和图标尺寸。
     static AddCmdTitleBar(main, title, titleHeight := "", closeName := "BtnClosePanel", titleName := "", titleIcon := "", titleIconColor := "", f1Glyph := Chr(0xECAF), withBodyScroll := true) {
+        main._IsCommandEditor := true
         return XAMLHost._AddEditorTitleBar(main, title, titleHeight, closeName, titleName, titleIcon, titleIconColor, false, f1Glyph, false, withBodyScroll)
     }
 

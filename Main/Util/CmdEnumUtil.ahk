@@ -144,7 +144,8 @@ CmdEnumRefNames() => ["屏幕", "窗口"]
 CmdEnumCondiNames() => ["无", "继续条件", "退出条件"]
 CmdEnumIntervalNames() => ["固定", "随机"]
 CmdEnumKeyActNames() => ["按下", "松开", "点击"]
-CmdEnumBgOperNames() => ["点击", "双击", "按下", "松开"]
+CmdEnumBgOperNames() => ["点击", "双击", "按下", "松开", "移动", "拖拽", "A到B拖拽"]
+CmdEnumBGMouseNames() => ["左键", "中键", "右键", "滚轮", "光标"]
 CmdEnumMouseBtnNames() => ["左键", "中键", "右键", "滚轮"]
 CmdEnumExtractNames() => ["屏幕", "剪切板", "窗口"]
 CmdEnumRunModeNames() => ["不等待", "等待+返回值", "不等待+输入", "等待+输入输出"]
@@ -323,7 +324,8 @@ CmdEnumNorm(cmd, Data) {
             CmdEnumSet(Data, "ExtractType", CmdEnumExtractNames())
         case "后台鼠标":
             CmdEnumSet(Data, "OperateType", CmdEnumBgOperNames())
-            CmdEnumSet(Data, "MouseType", CmdEnumMouseBtnNames())
+            CmdEnumSet(Data, "MouseType", CmdEnumBGMouseNames())
+            CmdEnumSet(Data, "MouseMoveMode", ["绝对移动", "相对移动"])
         case "后台按键":
             CmdEnumSet(Data, "Type", CmdEnumKeyActNames())
         case "按键":

@@ -547,6 +547,25 @@ namespace RMT
             return doc;
         }
 
+        // Preserve provider continuation metadata without interpreting opaque signatures.
+        private static string JsonNode(System.Xml.XmlNode node)
+        {
+            var doc = new System.Xml.XmlDocument();
+            var root = doc.CreateElement("root");
+            doc.AppendChild(root);
+            foreach (System.Xml.XmlAttribute attribute in node.Attributes)
+                root.Attributes.Append((System.Xml.XmlAttribute)doc.ImportNode(attribute, true));
+            foreach (System.Xml.XmlNode child in node.ChildNodes)
+                root.AppendChild(doc.ImportNode(child, true));
+            using (var stream = new MemoryStream())
+            {
+                using (var writer = System.Runtime.Serialization.Json.JsonReaderWriterFactory.CreateJsonWriter(stream, Encoding.UTF8, false))
+                using (var reader = new System.Xml.XmlNodeReader(doc))
+                    writer.WriteNode(reader, false);
+                return Encoding.UTF8.GetString(stream.ToArray());
+            }
+        }
+
         private static void AccToolNodes(Dictionary<int, ToolAcc> map, System.Xml.XmlNodeList nodes)
         {
             // Decode every array entry; regex over the whole array loses parallel calls.
@@ -568,6 +587,8 @@ namespace RMT
                 if (id != null && id.InnerText.Length > 0) acc.Id = id.InnerText;
                 if (name != null && name.InnerText.Length > 0) acc.Name = name.InnerText;
                 if (args != null) acc.Args.Append(args.InnerText);
+                var extra = node.SelectSingleNode("extra_content[@type='object']");
+                if (extra != null) acc.ExtraContent = JsonNode(extra);
             }
         }
         private static string BuildStreamResult(StringBuilder content, StringBuilder reasoning, Dictionary<int, ToolAcc> tools, MediaReply media)
@@ -589,7 +610,9 @@ namespace RMT
                     calls.Append("{\"id\":\"").Append(JsonEsc(id))
                         .Append("\",\"name\":\"").Append(JsonEsc(acc.Name ?? ""))
                         .Append("\",\"arguments\":\"").Append(JsonEsc(acc.Args != null ? acc.Args.ToString() : ""))
-                        .Append("\"}");
+                        .Append("\"");
+                    if (!string.IsNullOrEmpty(acc.ExtraContent)) calls.Append(",\"extra_content\":").Append(acc.ExtraContent);
+                    calls.Append("}");
                 }
                 callsJson = calls.ToString();
             }
@@ -611,6 +634,7 @@ namespace RMT
         {
             public string Id = "";
             public string Name = "";
+            public string ExtraContent = "";
             public StringBuilder Args = new StringBuilder();
         }
 
@@ -960,7 +984,10 @@ namespace RMT
                 calls.Append("{\"id\":\"").Append(JsonEsc(id))
                     .Append("\",\"name\":\"").Append(JsonEsc(name))
                     .Append("\",\"arguments\":\"").Append(JsonEsc(ReadJsonString(function, "arguments") ?? ""))
-                    .Append("\"}");
+                    .Append("\"");
+                var extra = node.SelectSingleNode("extra_content[@type='object']");
+                if (extra != null) calls.Append(",\"extra_content\":").Append(JsonNode(extra));
+                calls.Append("}");
             }
             return WrapChatPayload(FinishReplyMedia(content, media), reasoning, calls.ToString());
         }

@@ -237,14 +237,17 @@
             "Newtonsoft.Json", "Projects\newtonsoft-json.png",
             "Tomlyn", "Projects\tomlyn.png",
             "ScreenCapture", "Projects\screencapture.png")
-        if (paths.Has(id))
+        ; 裁切图必须覆盖 SourceRect，1×1 占位图不能用于 CroppedBitmap。
+        minWidth := id = "Discourse" ? 76 : id = "ONNX Runtime" ? 104 : 1
+        minHeight := id = "Discourse" ? 76 : id = "ONNX Runtime" ? 112 : 1
+        if (paths.Has(id) && RmtThankImageValid(paths[id], minWidth, minHeight))
             return paths[id]
         if (!files.Has(id))
             return ""
         rel := "Images\Avatars\" files[id]
         tempPath := RmtCacheDir() "\Avatars\" files[id]
         ; 字面量 FileInstall 独占一行，供 Ahk2Exe 收录；发行包不依赖 Images 或 Docs。
-        if (!FileExist(tempPath) || FileGetSize(tempPath) = 0) {
+        if (!RmtThankImageValid(tempPath, minWidth, minHeight)) {
             try {
                 SplitPath(tempPath, , &dir)
                 if (!DirExist(dir))
@@ -295,8 +298,8 @@
                 }
             }
         }
-        out := FileExist(tempPath) && FileGetSize(tempPath) > 0 ? tempPath : A_WorkingDir "\" rel
-        if (!FileExist(out) || FileGetSize(out) = 0)
+        out := RmtThankImageValid(tempPath, minWidth, minHeight) ? tempPath : A_WorkingDir "\" rel
+        if (!RmtThankImageValid(out, minWidth, minHeight))
             return ""
         paths[id] := StrReplace(out, "\", "/")
         return paths[id]

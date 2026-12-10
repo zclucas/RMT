@@ -287,15 +287,11 @@
             this._AiQueueHistory(t, this._aiHist[t])
             return
         }
-        fence := Chr(96) Chr(96) Chr(96)
-        tick := Chr(96)
         ; Cursor 风格：单条助手欢迎，不做 A/B 对聊演示
         welcome := GetLang("我是 **若小兔**，可以解读、修改宏配置；完全访问时，也能直接操作电脑并核对结果。`n`n")
             . GetLang("试试：`n")
             . GetLang("- 描述你想做的操作，我给出可落地的改法`n")
             . GetLang("- 粘贴或拖入文件路径，一起分析配置`n")
-            . Format(GetLang("- 用链接跳转宏项，例如 [当前页第 1 个宏](rmt:{1}:1)`n`n"), t)
-            . Format(GetLang("支持 Markdown（标题、列表、**加粗**、{1}代码{1}、表格等）。"), tick)
         this._AiAppendMsg(t, false, welcome)
     }
 

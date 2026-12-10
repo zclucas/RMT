@@ -355,7 +355,7 @@ class ProcessManageGui {
 
     OnWindowLoad(state, ctrl, event) {
         XamlWin.OnLoadTheme(this.ui)
-        this._playHotkeys := WinHotkey.Register(["!l"], XamlWin.BindCurrent(this, "Preview"), this.Hwnd())
+        this._playHotkeys := WinHotkey.Register(["!l"], XamlWin.BindCurrent(this, "Preview"), this.Hwnd(), true)
         ; 开窗后再枚举进程/提图标，避免 ShowGui 卡住
         if (this._matchMode == "进程名" || this._matchMode == "PID") {
             this._batching := true
@@ -414,7 +414,7 @@ class ProcessManageGui {
         enabled := this._matchMode == "进程名" || this._matchMode == "PID"
         this.ui.Update("BtnCmdF1", "Visibility", enabled ? "Visible" : "Collapsed")
         if (enabled && !this._pickKeys.Length && this.Hwnd())
-            this._pickKeys := WinHotkey.Register(["F1"], this._PickHoveredWindow.Bind(this), this.Hwnd())
+            this._pickKeys := WinHotkey.Register(["F1"], this._PickHoveredWindow.Bind(this), this.Hwnd(), true)
         else if (!enabled)
             this._ReleaseWindowPick()
     }

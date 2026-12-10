@@ -102,6 +102,7 @@ class MacroEditGui {
         this.menuDebugName := "MenuDebugCmd"
         this.menuBpName := "MenuBpCmd"
         this.menuCopyName := "MenuCopyCmd"
+        this.menuSharedCopyName := "MenuSharedCopyCmd"
         this.menuPasteName := "MenuPasteCmd"
         this.menuDeleteName := "MenuDeleteCmd"
         this.menuBranchDeleteName := "MenuBranchDelete"
@@ -154,7 +155,7 @@ class MacroEditGui {
         this._undoBatch := 0             ; >0 时 _PushUndo 静默（内部批量组合操作只记一次）
         ; §13 左侧指令面板：按类型分类 + 收藏星标 + 分类展开状态（持久化到 INI）
         this.CmdCategory := [
-            {name: "键鼠/手柄", icon: Chr(0xE765), cmds: ["按键", "手柄", "移动", "鼠标", "增量移动", "后台按键", "后台鼠标", "按键检测", "手柄检测"]},
+            {name: "键鼠/手柄", icon: Chr(0xE765), cmds: ["按键", "手柄", "移动", "鼠标", "后台按键", "后台鼠标", "按键检测", "手柄检测"]},
             {name: "搜索/识图", icon: Chr(0xE721), cmds: ["搜索", "搜索Pro", "搜索All", "搜索Combo", "YOLO检测"]},
             {name: "输入/输出", icon: Chr(0xE8A1), cmds: ["输入", "输出", "提示"]},
             {name: "变量/数据", icon: Chr(0xE8EF), cmds: ["变量", "变量提取", "运算", "数组", "文本处理"]},

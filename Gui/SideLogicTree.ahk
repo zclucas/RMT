@@ -34,6 +34,7 @@ class SideLogicTree {
             menuDebugName: "SideMenuDebugCmd",
             menuBpName: "SideMenuBpCmd",
             menuCopyName: "SideMenuCopyCmd",
+            menuSharedCopyName: "SideMenuSharedCopyCmd",
             menuPasteName: "SideMenuPasteCmd",
             menuDeleteName: "SideMenuDeleteCmd",
             menuBranchDeleteName: "SideMenuBranchDelete",

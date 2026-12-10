@@ -62,61 +62,31 @@ OnSaveSetting(*) {
     }
 
     ; 基础设置
-    CheckAndAddDirty("HoldFloat", MainSoftData.HoldFloat)
-    CheckAndAddDirty("PreIntervalFloat", MainSoftData.PreIntervalFloat)
-    CheckAndAddDirty("IntervalFloat", MainSoftData.IntervalFloat)
-    CheckAndAddDirty("CoordXFloat", MainSoftData.CoordXFloat)
-    CheckAndAddDirty("CoordYFloat", MainSoftData.CoordYFloat)
-    ; §10 显示页签（symbol=0/1 π 拼接）
     _tvStr := ""
     for _sym, _vis in MainSoftData.TabVisibleMap
         _tvStr .= (_tvStr == "" ? "" : "π") _sym "=" (_vis ? 1 : 0)
     CheckAndAddDirty("TabVisible", _tvStr)
-    CheckAndAddDirty("SuspendHotkey", MainSoftData.SuspendHotkey)
-    CheckAndAddDirty("GlobalSearchHotkey", MainSoftData.HasProp("GlobalSearchHotkey") ? MainSoftData.GlobalSearchHotkey : "^f")
-    CheckAndAddDirty("PauseHotkey", MainSoftData.PauseHotkey)
-    CheckAndAddDirty("KillMacroHotkey", MainSoftData.KillMacroHotkey)
-    CheckAndAddDirty("VoiceInputHotkey", MainSoftData.HasProp("VoiceInputHotkey") ? MainSoftData.VoiceInputHotkey : "")
-    CheckAndAddDirty("DebugRunHotkey", MainSoftData.HasProp("DebugRunHotkey") ? MainSoftData.DebugRunHotkey : "f5")
-    CheckAndAddDirty("DebugStepHotkey", MainSoftData.HasProp("DebugStepHotkey") ? MainSoftData.DebugStepHotkey : "f11")
-    CheckAndAddDirty("DebugStepOverHotkey", MainSoftData.HasProp("DebugStepOverHotkey") ? MainSoftData.DebugStepOverHotkey : "f10")
-    CheckAndAddDirty("DebugStepOutHotkey", MainSoftData.HasProp("DebugStepOutHotkey") ? MainSoftData.DebugStepOutHotkey : "+f11")
-    CheckAndAddDirty("DebugRunToCursorHotkey", MainSoftData.HasProp("DebugRunToCursorHotkey") ? MainSoftData.DebugRunToCursorHotkey : "^f10")
-    CheckAndAddDirty("DebugToggleSkipHotkey", MainSoftData.HasProp("DebugToggleSkipHotkey") ? MainSoftData.DebugToggleSkipHotkey : "^/")
-    CheckAndAddDirty("DebugRunAllHotkey", MainSoftData.HasProp("DebugRunAllHotkey") ? MainSoftData.DebugRunAllHotkey : "^f5")
-    CheckAndAddDirty("IsBootStart", MainSoftData.IsBootStart)
-    CheckAndAddDirty("IsDataReport", MainSoftData.HasProp("IsDataReport") ? MainSoftData.IsDataReport : true)
-    CheckAndAddDirty("ShowSplitLine", MainSoftData.ShowSplitLine)
-    CheckAndAddDirty("ShowMacroGroups", MainSoftData.ShowMacroGroups)
-    CheckAndAddDirty("IsModalSubGui", MainSoftData.IsModalSubGui)
-    CheckAndAddDirty("BackImagePath", MainSoftData.BackImagePath)   ; §11 主界面背景图
-    CheckAndAddDirty("MutiThreadNum", MainSoftData.MutiThreadNum)
-    CheckAndAddDirty("TranslateTimeoutMs", MainSoftData.TranslateTimeoutMs)
-    CheckAndAddDirty("TranslateEngine", MainSoftData.TranslateEngine)
-    CheckAndAddDirty("TranslateDevice", MainSoftData.TranslateDevice)
-    CheckAndAddDirty("TranslateTarget", MainSoftData.TranslateTarget)
-    CheckAndAddDirty("TranslateTargetCustom", MainSoftData.TranslateTargetCustom)
-    CheckAndAddDirty("TranslateGlossary", MainSoftData.TranslateGlossary)
-    CheckAndAddDirty("SoftBGColor", MainSoftData.SoftBGColor)
-    CheckAndAddDirty("NoVariableTip", MainSoftData.NoVariableTip)
+    for _k in ["HoldFloat", "PreIntervalFloat", "IntervalFloat", "CoordXFloat", "CoordYFloat",
+        "SuspendHotkey", "PauseHotkey", "KillMacroHotkey", "IsBootStart", "ShowSplitLine",
+        "ShowMacroGroups", "IsModalSubGui", "BackImagePath", "MutiThreadNum", "TranslateTimeoutMs",
+        "TranslateEngine", "TranslateDevice", "TranslateTarget", "TranslateTargetCustom",
+        "TranslateGlossary", "SoftBGColor", "NoVariableTip", "LogWarnMode", "LogErrorMode", "SidePanelMode"]
+        CheckAndAddDirty(_k, MainSoftData.%_k%)
+    for _k, _def in Map("GlobalSearchHotkey", "^f", "VoiceInputHotkey", "", "DebugRunHotkey", "f5",
+        "DebugStepHotkey", "f11", "DebugStepOverHotkey", "f10", "DebugStepOutHotkey", "+f11",
+        "DebugRunToCursorHotkey", "^f10", "DebugToggleSkipHotkey", "^/", "DebugRunAllHotkey", "^f5",
+        "IsDataReport", true, "AiApiKey", "", "AiApiBaseUrl", "https://api.openai.com/v1",
+        "AiProvider", "openai", "AiModel", "", "AiModelList", "", "AiAccessMode", 2)
+        CheckAndAddDirty(_k, MainSoftData.HasProp(_k) ? MainSoftData.%_k% : _def)
     ; 两个历史字段以运行时通道表为准，先同步再比较，否则脏检查读到的是上一次的值
     MainSoftData.SysLogMinLevel := RMTLogChannelSelected("system")
     MainSoftData.BusinessLog := RMTLogBusinessEnabled
     CheckAndAddDirty("SysLogLevels", MainSoftData.SysLogMinLevel)
     CheckAndAddDirty("BusinessLog", MainSoftData.BusinessLog)
     CheckAndAddDirty("LogChannelLevels", RMTLogChannelConfigString())
-    CheckAndAddDirty("LogWarnMode", MainSoftData.LogWarnMode)
-    CheckAndAddDirty("LogErrorMode", MainSoftData.LogErrorMode)
-    CheckAndAddDirty("AiApiKey", MainSoftData.HasProp("AiApiKey") ? MainSoftData.AiApiKey : "")
-    CheckAndAddDirty("AiApiBaseUrl", MainSoftData.HasProp("AiApiBaseUrl") ? MainSoftData.AiApiBaseUrl : "https://api.openai.com/v1")
-    CheckAndAddDirty("AiProvider", MainSoftData.HasProp("AiProvider") ? MainSoftData.AiProvider : "openai")
-    CheckAndAddDirty("AiModel", MainSoftData.HasProp("AiModel") ? MainSoftData.AiModel : "")
-    CheckAndAddDirty("AiModelList", MainSoftData.HasProp("AiModelList") ? MainSoftData.AiModelList : "")
-    CheckAndAddDirty("AiAccessMode", MainSoftData.HasProp("AiAccessMode") ? MainSoftData.AiAccessMode : 2)
     CheckAndAddDirty("AiApprovalMode", 3)
     aiPanelW := (IsSet(MyMainWin) && IsObject(MyMainWin) && MyMainWin.HasProp("aiPanelW")) ? MyMainWin.aiPanelW : (MainSoftData.HasProp("AiPanelWidth") ? MainSoftData.AiPanelWidth : 500)
     CheckAndAddDirty("AiPanelWidth", aiPanelW)
-    CheckAndAddDirty("SidePanelMode", MainSoftData.SidePanelMode)
     CheckAndAddDirty("LogicTreeBranchSplit", (MainSoftData.HasProp("LogicTreeBranchSplit") && MainSoftData.LogicTreeBranchSplit) ? 1 : 0)
     CheckAndAddDirty("CheckForeground", MainSoftData.CheckForeground)
     CheckAndAddDirty("BGMouseCursor", MainSoftData.BGMouseCursor)
@@ -753,6 +723,28 @@ SponsorLogoFileName(logo) {
     return logo
 }
 
+; 感谢页仅向 XAML 传入可解码图片；空文件、错误页及损坏缓存均按缺图处理。
+; GDI+ 已由 PluginInit 初始化，校验后立即释放，避免锁住后续缓存修复。
+RmtThankImageValid(path, minWidth := 1, minHeight := 1) {
+    bitmap := 0
+    try {
+        if (!FileExist(path) || FileGetSize(path) = 0)
+            return false
+        status := DllCall("gdiplus\GdipCreateBitmapFromFile", "wstr", path, "ptr*", &bitmap, "uint")
+        if (status != 0 || !bitmap)
+            return false
+        width := 0, height := 0
+        return DllCall("gdiplus\GdipGetImageWidth", "ptr", bitmap, "uint*", &width, "uint") = 0
+            && DllCall("gdiplus\GdipGetImageHeight", "ptr", bitmap, "uint*", &height, "uint") = 0
+            && width >= minWidth && height >= minHeight
+    } catch {
+        return false
+    } finally {
+        if (bitmap)
+            DllCall("gdiplus\GdipDisposeImage", "ptr", bitmap)
+    }
+}
+
 ; 本地已有则直接用；缺图时下载一次 Sponsor.zip，再提取所需图片。
 EnsureSponsorLogo(logo) {
     static bundleReady := false, busy := false, retryAfter := 0
@@ -761,14 +753,14 @@ EnsureSponsorLogo(logo) {
         return ""
     dir := GetSponsorLogoDir()
     path := dir "\" name
-    if (name = "rmt.png" && RmtAssetMissing(path)) {
+    if (name = "rmt.png" && !RmtThankImageValid(path)) {
         try {
             if (!DirExist(dir))
                 DirCreate(dir)
             FileInstall "Images\Soft\rmt.png", path, 1
         }
     }
-    if (!RmtAssetMissing(path))
+    if (RmtThankImageValid(path))
         return path
     if (busy || (!bundleReady && A_TickCount < retryAfter))
         return ""
@@ -787,7 +779,7 @@ EnsureSponsorLogo(logo) {
         files := [{entry: name, fullPath: path}]
         if (RmtExtractAssetBundle(bundle, files, pg) != "ok")
             return ""
-        return RmtAssetMissing(path) ? "" : path
+        return RmtThankImageValid(path) ? path : ""
     } catch as e {
         try RMTLogDiag("资源", "解析资源路径失败: " e.Message)
         return ""
@@ -2354,8 +2346,12 @@ GenerateCommandAutoRemark(data) {
                 remark .= "：" CommandRemarkPreview(source)
             result := value("SaveName")
         case "后台鼠标":
-            remark := GetLang(CmdEnumZh(value("OperateType"), CmdEnumBgOperNames())) " " GetLang(CmdEnumZh(value("MouseType"), CmdEnumMouseBtnNames()))
+            bgMouse := CmdEnumZh(value("MouseType"), CmdEnumBGMouseNames())
+            bgAction := bgMouse == "光标" ? "移动" : CmdEnumZh(value("OperateType"), CmdEnumBgOperNames())
+            remark := GetLang(bgAction) " " GetLang(bgMouse)
             remark .= "（" value("PosVarX") ", " value("PosVarY") "）"
+            if (bgMouse != "滚轮" && bgAction == "A到B拖拽")
+                remark .= " →（" value("EndPosVarX") ", " value("EndPosVarY") "）"
             if (value("TargetTitle") != "")
                 remark .= " " CommandRemarkPreview(value("TargetTitle"))
         case "后台按键":

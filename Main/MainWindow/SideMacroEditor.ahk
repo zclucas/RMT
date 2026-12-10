@@ -20,6 +20,7 @@
         treeCtx.Add("MenuItem").Name("SideMenuEditCmd").Header(GetLang("编辑"))
         treeCtx.Add("Separator")
         treeCtx.Add("MenuItem").Name("SideMenuCopyCmd").Header(GetLang("复制"))
+        treeCtx.Add("MenuItem").Name("SideMenuSharedCopyCmd").Header(GetLang("共享复制")).Visibility("Collapsed")
         treeCtx.Add("MenuItem").Name("SideMenuPasteCmd").Header(GetLang("粘贴"))
         treeCtx.Add("Separator")
         miNext := treeCtx.Add("MenuItem").Name("SideMenuInsertNextCmd").Header(GetLang("插入指令"))

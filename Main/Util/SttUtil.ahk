@@ -423,9 +423,31 @@ class SttEngine {
 global MySttEngine := ""
 InitSttEngine() {
     global MySttEngine
-    if (!IsSet(MySttEngine) || !IsObject(MySttEngine))
+    if (!IsSet(MySttEngine) || !IsObject(MySttEngine)) {
         MySttEngine := SttEngine()
+        ; 预热结束后线程仍需 join，必须在 DLL 静态线程对象析构前关闭。
+        OnExit(ShutdownSttEngine, -1)
+    }
     return MySttEngine
+}
+
+; 退出时只清理已有实例，不新建引擎、不启动加载或识别。
+ShutdownSttEngine(*) {
+    global MySttEngine
+    active := VoiceInput.Active
+    if (IsObject(active)) {
+        active.OnText := ""
+        active.OnState := ""
+        active.OnNotify := ""
+        try active.Close()
+        catch as e
+            RMTLogSys(RMT_LV_WARN, "Exit", "语音输入停止失败: " e.Message)
+    }
+    if (IsSet(MySttEngine) && IsObject(MySttEngine)) {
+        try MySttEngine.Close()
+        catch as e
+            RMTLogSys(RMT_LV_WARN, "Exit", "语音预热线程关闭失败: " e.Message)
+    }
 }
 
 ; ---------- 启动预热 ----------

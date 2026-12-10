@@ -72,7 +72,7 @@
             this._minimapIds.Push(it.id)
             if (it.id == selId)
                 selIdx := A_Index - 1
-            indent := Min(it.depth * 6, 24)
+            indent := it.depth * 6
             color := it.isBlockHeader ? it.blockHex : this._MinimapColorForCmd(it.text)
             shortTxt := this._EscapeXmlAttr(it.text)
             iconXml := ""
@@ -84,16 +84,21 @@
             }
             wrapOpen := ""
             wrapClose := ""
-            if (it.blockHex != "") {
-                bgHex := "#1A" SubStr(it.blockHex, 2)
-                blkIndent := Min(it.blockDepth * 6, 24)
+            outerBars := ""
+            if (it.blockStack.Length > 0) {
+                topBlk := it.blockStack[it.blockStack.Length]
+                bgHex := "#1A" SubStr(topBlk.hex, 2)
+                blkIndent := topBlk.depth * 6
                 indent := Max(0, indent - blkIndent)
-                wrapOpen := '<Border Margin="' blkIndent ',0,0,0" Background="' bgHex '" BorderBrush="' it.blockHex '" BorderThickness="2,0,0,0" Padding="1,0,0,0">'
+                wrapOpen := '<Border Margin="' blkIndent ',0,0,0" Background="' bgHex '" BorderBrush="' topBlk.hex '" BorderThickness="2,0,0,0" Padding="1,0,0,0">'
                 wrapClose := '</Border>'
+                Loop it.blockStack.Length - 1 {
+                    ob := it.blockStack[A_Index]
+                    obIndent := ob.depth * 6
+                    outerBars .= '<Border Width="2" HorizontalAlignment="Left" VerticalAlignment="Stretch" Background="' ob.hex '" Margin="' obIndent ',0,0,0" IsHitTestVisible="False"/>'
+                }
             }
-            xaml := '<ListBoxItem xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Tag="' it.id '" ToolTip="' shortTxt '">'
-                . wrapOpen
-                . '<Grid Margin="' indent ',0,0,0">'
+            innerGrid := '<Grid Margin="' indent ',0,0,0">'
                 . '<Grid.ColumnDefinitions><ColumnDefinition Width="2"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
                 . '<Border Grid.Column="0" Height="' miniIcon '" CornerRadius="1" Background="' color '" VerticalAlignment="Center" Margin="0,0,2,0"/>'
                 . iconXml
@@ -101,7 +106,13 @@
                 . '<TextBlock.LayoutTransform><ScaleTransform ScaleX="0.25" ScaleY="0.25"/></TextBlock.LayoutTransform>'
                 . '</TextBlock>'
                 . '</Grid>'
-                . wrapClose
+            bodyXml := wrapOpen . innerGrid . wrapClose
+            if (outerBars != "")
+                bodyXml := '<Grid HorizontalAlignment="Stretch">' outerBars bodyXml '</Grid>'
+            tipTxt := it.HasProp("tipText") && it.tipText != "" ? this._EscapeXmlAttr(it.tipText) : shortTxt
+            tipTxt := StrReplace(StrReplace(tipTxt, "`r", "&#13;"), "`n", "&#10;")
+            xaml := '<ListBoxItem xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Tag="' it.id '" ToolTip="' tipTxt '">'
+                . bodyXml
                 . '</ListBoxItem>'
             try this.ui.Update("MinimapList", "AddXamlItem", xaml)
         }
@@ -109,7 +120,9 @@
             try this.ui.Update("MinimapList", "SelectedIndex", String(selIdx))
     }
 
-    _CollectMinimapItems(parentId, depth, outArr, blockHex := "", blockDepth := 0) {
+    _CollectMinimapItems(parentId, depth, outArr, blockStack := "") {
+        if (!IsObject(blockStack))
+            blockStack := []
         if (outArr.Length >= 400)
             return
         child := this.MacroTreeViewCon.GetChild(parentId)
@@ -118,26 +131,43 @@
             icon := ""
             try txt := this.MacroTreeViewCon.GetText(child)
             try icon := this.GetCmdIconStr(txt)
-            curHex := blockHex
-            curBlkDepth := blockDepth
+            curStack := blockStack.Clone()
+            curHex := curStack.Length > 0 ? curStack[curStack.Length].hex : ""
             isHeader := false
             head := StrSplit(CmdStripDebug(txt), "_", , 2)[1]
             serial := GetCmdStr(CmdStripCurPos(head))
             if (GetCmdOnlyText(serial) == GetLang("区块注释") && RegExMatch(serial, "\d+$")) {
                 isHeader := true
-                curBlkDepth := depth
                 curHex := "#3B82F6"
+                blkTip := ""
                 try {
                     data := GetMacroCMDData(serial)
-                    if (IsObject(data) && data.HasOwnProp("Color") && RegExMatch(data.Color, "^#[0-9A-Fa-f]{6}$"))
-                        curHex := data.Color
+                    if (IsObject(data)) {
+                        if (data.HasOwnProp("Color") && RegExMatch(data.Color, "^#[0-9A-Fa-f]{6}$"))
+                            curHex := data.Color
+                        t := data.HasOwnProp("Title") && data.Title != "" ? data.Title : GetLang("区块注释")
+                        d := data.HasOwnProp("Description") ? Trim(data.Description) : ""
+                        blkTip := d != "" ? (t "`n" d) : t
+                    }
                 }
+                curStack.Push({hex: curHex, depth: depth, tip: blkTip})
             }
-            outArr.Push({id: child, depth: depth, text: txt, icon: icon, blockHex: curHex, blockDepth: curBlkDepth, isBlockHeader: isHeader})
+            tipParts := []
+            for idx, b in curStack {
+                if (b.tip != "")
+                    tipParts.Push((idx > 1 ? "↳ " : "") . b.tip)
+            }
+            if (!isHeader)
+                tipParts.Push(txt)
+            tipText := ""
+            for idx, part in tipParts {
+                tipText .= (idx > 1 ? "`n──────────`n" : "") . part
+            }
+            outArr.Push({id: child, depth: depth, text: txt, icon: icon, blockHex: curHex, blockStack: curStack, isBlockHeader: isHeader, tipText: tipText})
             if (outArr.Length >= 400)
                 return
             if (this.MacroTreeViewCon.GetChild(child))
-                this._CollectMinimapItems(child, depth + 1, outArr, curHex, curBlkDepth)
+                this._CollectMinimapItems(child, depth + 1, outArr, curStack)
             child := this.MacroTreeViewCon.GetNext(child)
         }
     }

@@ -260,7 +260,8 @@ class SttGui {
                 "url", RmtLargeAssetUrl(SttGui.StreamPkg ".tar.bz2"),
                 "dir", engine.StreamModelDir,
                 "files", ["encoder.int8.onnx", "decoder.onnx", "joiner.int8.onnx", "tokens.txt", "bpe.model"],
-                "minBytes", 100 * 1024 * 1024
+                "minBytes", 100 * 1024 * 1024,
+                "exactBytes", 133900098
             )]
         if (language == "it")
             return [Map(

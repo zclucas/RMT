@@ -485,7 +485,7 @@ class PromptGui {
             WinHotkey.UnregisterAll(this._pickHotkeys)
             this._pickHotkeys := []
         } else if (mode != "" && !this._pickHotkeys.Length) {
-            this._pickHotkeys := WinHotkey.Register(["F1"], this.OnF1.Bind(this), this.ui.wpfHwnd)
+            this._pickHotkeys := WinHotkey.Register(["F1"], this.OnF1.Bind(this), this.ui.wpfHwnd, true)
         }
         this._pickMode := mode
     }
@@ -513,7 +513,7 @@ class PromptGui {
             return
         action := this.ApplyPick.Bind(this, ui, mode)
         this._pickAction := action
-        cancelKeys := WinHotkey.Register(["Escape"], this.CancelPick.Bind(this), ui.wpfHwnd)
+        cancelKeys := WinHotkey.Register(["Escape"], this.CancelPick.Bind(this), ui.wpfHwnd, true)
         try {
             ui.Update("BtnCmdF1", "Tag", "1")
             if (mode == "area")
@@ -704,7 +704,7 @@ class PromptGui {
     OnLoaded(ui, *) {
         if (this.ui == ui) {
             XamlWin.OnLoadTheme(ui)
-            this._playHotkeys := WinHotkey.Register(["!l"], (*) => this.Preview(), ui.wpfHwnd)
+            this._playHotkeys := WinHotkey.Register(["!l"], (*) => this.Preview(), ui.wpfHwnd, true)
             this.Refresh()
         }
     }

@@ -233,7 +233,7 @@ class DownloadManagerGui {
         entries := RmtExtensionCatalog.Snapshot()
         signature := this._statusDownloadTab
         for entry in entries
-            signature .= "|" entry.id "|" entry.detail "|" entry.busy "|" entry.installed
+            signature .= "|" entry.id "|" entry.detail "|" entry.busy "|" entry.installed "|" (entry.HasOwnProp("selected") && entry.selected)
         if (this._statusDownloadTab == "downloaded")
             for job in RmtDownloadManager.Snapshot()
                 signature .= "|" job.id "|" job.status

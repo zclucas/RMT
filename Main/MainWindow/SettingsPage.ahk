@@ -194,7 +194,7 @@
         return helpText
     }
 
-    ; ============ 全局页：系统 / 宏 / 显示页签 / 界面 / AI 助手 ============
+    ; ============ 全局页：系统 / 宏 / 界面 / AI 助手 ============
     BuildSettingTab() {
         ; §23 Panel_ 编号 = TableInfo 位置：表集合新增「网络宏」后 Setting 起顺延 +1，改按 Symbol 动态取位
         p := "Panel_" GetTableIndexByID("Setting")
@@ -225,7 +225,7 @@
             . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonPressBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>'
             . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
         ; ---- 级别按钮组：关闭 / 调试 / 信息 / 警告 / 错误 ----
-        ; 外观与「显示页签」那排按钮一致（圆角、细边框、居中文字）。
+        ; 使用圆角、细边框和居中文字。
         ; 背景与边框用 TemplateBinding：选中项和「它右侧的各项」都由
         ; OnLogLevelSegmentClick 运行时上色，单选本身靠 GroupName 保证。
         segStyle := '<Style x:Key="SetLevelBtn" TargetType="RadioButton">'
@@ -369,11 +369,6 @@
         }
         tog(label, name, val, tip := "") {
             return row(label, '<CheckBox Name="' name '" IsChecked="' (val ? "True" : "False") '" Style="{StaticResource SetSwitch}"/>', tip, , , , , true)
-        }
-        togI(label, name, val) {
-            rowName := "SetRow_" name
-            this._setSearchRows.Push({row: rowName, card: "", page: this._setSearchPage, label: label})
-            return '<Border Name="' rowName '" Background="Transparent" Padding="0,1" Margin="0,2,8,2"><CheckBox Name="' name '" Content="' this._XmlEsc(label) '" IsChecked="' (val ? "True" : "False") '" Style="{StaticResource SetTabButton}" ToolTip="' GetLang("隐藏的页签不影响宏触发，应用后重启生效。") '"/></Border>'
         }
         cmb(label, name, items, sel, zero := false, tip := "", descriptions := [], width := 0, editable := false, suffix := "") {
             if (RuntimeChoice.Controls.Has(name))
@@ -529,10 +524,6 @@
         }
 
         ; ---------- 公共片段 ----------
-        tabsBody := '<WrapPanel>'
-        for def in MacroCategoryDefs()
-            tabsBody .= togI(GetLang(def[2]), "TabVisible_" def[1], this._TabVisibleVal(def[1]))
-        tabsBody .= '</WrapPanel>'
         this._setSearchPage := "appearance"
         appearanceBody := cmb(GetLang("软件字体"), "CmbFont", MainSoftData.FontList, MainSoftData.FontType, false, GetLang("软件界面使用的字体，应用后重启生效。"), , 160)
             . row(GetLang("界面缩放"), UiScaleSelectorXaml("ThemeUiScaleCon", MainSoftData.UiScale))
@@ -547,11 +538,11 @@
             . cmb(GetLang("首选编辑器"), "CmbPreferredEditor", GetLangArr(["逻辑树", "图形节点"]), MainSoftData.PreferredMacroEditor)
             . tog(GetLang("模态子窗口"), "ChkModalSubGui", MainSoftData.IsModalSubGui, GetLang("打开指令编辑等子窗口时禁用主窗口"))
             . tog(GetLang("在线功能"), "ChkDataReport", MainSoftData.IsDataReport, GetLang("获取版本更新、若小兔、扩展下载")), "0", "", "soft")
-        systemTabs := card(GetLang("显示页签"), "&#xE7C4;", tabsBody, "0,10,0,0", restartBadge("Tabs"), "tabs")
         systemJoy := card(GetLang("手柄"), "&#xE7FC;", cmb(GetLang("手柄映射"), "CmbTriggerJoyType", ["Xbox", "PS5"], MainSoftData.TriggerJoyType)
             . cmb(GetLang("宏手柄类型"), "CmbJoyType", RmtJoyOutputOptions(), RmtJoyOutputLabel(MainSoftData.JoyType), false, RmtJoyDriverHelp())
             . row(this._JoyLtRtAsButtonLabel(), ltRtSwitch, this._JoyLtRtAsButtonDesc(), "LblJoyLtRtAsButton", "", "", "BtnSetHelp_JoyLtRt", true), "0,10,0,0", "", "joy")
         systemGeneral := card(GetLang("通用"), "&#xE713;", tog(GetLang("桌宠"), "ChkL2dMascot", MainSoftData.ShowL2dMascot, GetLang("独立窗口显示若梦兔，不影响宏运行"))
+            . tog(GetLang("共享复制"), "ChkSharedCopy", MainSoftData.SharedCopy, GetLang("共享复制会原样复制指令文本（不重新分配内部序列号）"))
             . tog(GetLang("后台鼠标光标"), "ChkBGMouseCursor", MainSoftData.BGMouseCursor, GetLang("后台鼠标操作时在目标位置显示虚拟光标"))
             . tog(GetLang("分组管理"), "ChkMacroGroups", MainSoftData.ShowMacroGroups, GetLang("在宏页左侧显示扩展按钮；各分组配置同时生效"))
             . cmb(GetLang("截图工具"), "CmbScreenShot", GetLangArr(["微软截图", "RMT截图", "SC截图"]), MainSoftData.ScreenShotType, false, ""
@@ -577,7 +568,7 @@
             . cmb(GetLang("OCR类别"), "CmbOCRType", ["RapidOCR", "Tesseract OCR", "Windows OCR"], MainSoftData.OCRTypeValue, false, GetLang("Tesseract OCR 可以在插件处下载。")
                 , ["支持多档统一多语言模型。", "使用已下载的 Tesseract 语言包识别。", "使用 Windows 内置 OCR，需安装系统识别语言。"], 132, false, ocrLanguageSuffix), "0,10,0,0", "", "searchModules")
         ; 系统页卡片也走 AdaptiveColumns：宽屏瀑布流分栏，窄屏自动单列。
-        behaviorPage := page("behavior", twoCol(systemSoftware . systemGeneral . systemTabs . systemSearch . systemJoy), true)
+        behaviorPage := page("behavior", twoCol(systemSoftware . systemGeneral . systemSearch . systemJoy), true)
 
         ; ---------- 页：宏 ----------
         this._setSearchPage := "macro"
@@ -953,9 +944,6 @@
         this._Bind("StartTipAudioCon", "LostFocus", ObjBindMethod(this, "OnTextEdit", "StartTipAudio"))
         this._Bind("EndTipAudioCon", "LostFocus", ObjBindMethod(this, "OnTextEdit", "EndTipAudio"))
         this._Bind("StopTipAudioCon", "LostFocus", ObjBindMethod(this, "OnTextEdit", "StopTipAudio"))
-        ; §10 显示页签勾选
-        for def in MacroCategoryDefs()
-            this._Bind("TabVisible_" def[1], "Click", ObjBindMethod(this, "OnTabVisibleCheck", def[1]))
         ; ---- 设置中心：左侧导航 ----
         for pid in ["behavior", "macro", "record", "trigger", "hotkey", "appearance", "extensions", "diagnostic"]
             this._Bind("SetNav_" pid, "Click", ObjBindMethod(this, "OnSettingNavClick", pid))
@@ -1035,6 +1023,7 @@
         this._Bind("CountDownStyleCon", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "CountDownStyle"))
         this._Bind("CountDownPadCon", "Click", ObjBindMethod(this, "OnCheckEdit", "CountDownPadZero"))
         this._Bind("ChkL2dMascot", "Click", ObjBindMethod(this, "OnCheckEdit", "ShowL2dMascot"))
+        this._Bind("ChkSharedCopy", "Click", ObjBindMethod(this, "OnCheckEdit", "SharedCopy"))
 
         for spec in [["MenuWheelScale", "WheelScaleCon", "WheelScaleVal", 50, 200],
             ["UIPanelBtnWidth", "UIPanelBtnWidthCon", "UIPanelBtnWidthVal", 40, 250],

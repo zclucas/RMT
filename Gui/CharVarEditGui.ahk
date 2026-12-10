@@ -46,6 +46,7 @@ class CharVarEditGui {
         main.Rows(titleHeight, "*")
 
         ; === 标题栏 ===
+        main._IsCommandEditor := true
         chrome := XAMLHost.AddTitleBar(main, title, titleHeight)
 
         ; === 内容（与文件读写 / 运行Pro 的文本构造一致）===

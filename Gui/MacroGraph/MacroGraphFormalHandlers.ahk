@@ -62,6 +62,16 @@ class MacroGraphFormalHandlersMixin {
         return this._ParseNodeCommand(this.cmdNodes[id].CurCMD)
     }
 
+    _PullEditKeys(state, id, prefixes*) {
+        for p in prefixes
+            this._PullEditTextIntoState(state, p "_" id)
+    }
+
+    _ComboLangKey(state, key, items) {
+        this._EnsureComboInState(state, key, items)
+        return (state.Has(key) && state[key] != "") ? GetLangKey(state[key]) : ""
+    }
+
     ; ----------------------------------------------------------------- 内联变更处理
 
     _OnFormalSubMacro(id, field, state, *) {
@@ -144,34 +154,26 @@ class MacroGraphFormalHandlersMixin {
             state := Map()
         opTypes := this._FormalVarOpTypes()
         data.IsIgnoreExist := this._FormalReadToggle(state, "VarIgn_" id, data.IsIgnoreExist)
+        for arr in [data.ToggleArr, data.OperaTypeArr, data.VariableArr, data.CopyVariableArr, data.MinVariableArr, data.MaxVariableArr] {
+            def := (arr == data.ToggleArr) ? 0 : ""
+            while (arr.Length < 4)
+                arr.Push(def)
+        }
         loop 4 {
-            slot := A_Index
-            p := "VarS" slot
-            this._EnsureComboInState(state, p "OpCmb_" id, opTypes)
+            slot := A_Index, p := "VarS" slot
             data.ToggleArr[slot] := this._FormalReadToggle(state, p "Tog_" id, data.ToggleArr[slot])
-            if (state.Has(p "OpCmb_" id) && state[p "OpCmb_" id] != "")
-                data.OperaTypeArr[slot] := GetLangKey(state[p "OpCmb_" id])
-            ; 可编辑下拉：优先界面 Text（标签拖拽只改 Text，SelectedItem 可能仍是旧值）
-            this._PullEditTextIntoState(state, p "Name_" id)
-            this._PullEditTextIntoState(state, p "Copy_" id)
-            this._PullEditTextIntoState(state, p "Min_" id)
-            this._PullEditTextIntoState(state, p "Max_" id)
+            if ((v := this._ComboLangKey(state, p "OpCmb_" id, opTypes)) != "")
+                data.OperaTypeArr[slot] := v
+            this._PullEditKeys(state, id, p "Name", p "Copy", p "Min", p "Max")
             if (state.Has(p "Name_" id) && state[p "Name_" id] != "")
                 data.VariableArr[slot] := GetVarName(state[p "Name_" id])
             ot := CmdEnumOpera(data.OperaTypeArr[slot])
-            if (ot == "系统") {
-                sysItems := GetSystemVarArr()
-                this._EnsureComboInState(state, p "SysCmb_" id, sysItems)
-                if (state.Has(p "SysCmb_" id) && state[p "SysCmb_" id] != "")
-                    data.CopyVariableArr[slot] := GetLangKey(state[p "SysCmb_" id])
-            } else if (ot == "时间") {
-                timeItems := GetTimeCategoryVarArr()
-                this._EnsureComboInState(state, p "TimeCmb_" id, timeItems)
-                if (state.Has(p "TimeCmb_" id) && state[p "TimeCmb_" id] != "")
-                    data.CopyVariableArr[slot] := GetLangKey(state[p "TimeCmb_" id])
-            } else if (ot == "赋值") {
-                if (state.Has(p "Copy_" id))
-                    data.CopyVariableArr[slot] := TranslateBuiltinVarReferences(state[p "Copy_" id])
+            if (ot == "系统" || ot == "时间") {
+                items := (ot == "系统") ? GetSystemVarArr() : GetTimeCategoryVarArr()
+                if ((v := this._ComboLangKey(state, p (ot == "系统" ? "SysCmb_" : "TimeCmb_") id, items)) != "")
+                    data.CopyVariableArr[slot] := v
+            } else if (ot == "赋值" && state.Has(p "Copy_" id)) {
+                data.CopyVariableArr[slot] := TranslateBuiltinVarReferences(state[p "Copy_" id])
             }
             if (state.Has(p "Min_" id) && state[p "Min_" id] != "")
                 data.MinVariableArr[slot] := GetLangKey(state[p "Min_" id])
@@ -180,7 +182,7 @@ class MacroGraphFormalHandlersMixin {
         }
         SaveMacroCMDData(data)
         this._RefreshFormalVariableVisibility(id, state)
-        this._RefreshVariableSummary(id)   ; 同步收起态摘要，保证启用/取值变化即时反映
+        this._RefreshVariableSummary(id)
         this._SaveGraphAndNotifyParent()
     }
 
@@ -322,75 +324,44 @@ class MacroGraphFormalHandlersMixin {
         if (!IsObject(state))
             state := Map()
         d := this._FormalDFromId(id)
-        isSimple := IsObject(d) && d.type == GetLang("运行")
-        if (isSimple) {
+        if (IsObject(d) && d.type == GetLang("运行")) {
             this._PullEditTextIntoState(state, "RunTarget_" id)
             if (state.Has("RunTarget_" id))
                 data.Target := state["RunTarget_" id]
-            data.Mode := 1
-            data.Option := 1
-            if (ObjHasOwnProp(data, "StdIn"))
-                data.DeleteProp("StdIn")
-            if (ObjHasOwnProp(data, "SaveNameArr"))
-                data.DeleteProp("SaveNameArr")
-            if (ObjHasOwnProp(data, "Encoding"))
-                data.DeleteProp("Encoding")
-            SaveMacroCMDData(data)
-            this._SaveGraphAndNotifyParent()
+            data.Mode := 1, data.Option := 1
+            this._DelProps(data, "StdIn", "SaveNameArr", "Encoding")
+            SaveMacroCMDData(data), this._SaveGraphAndNotifyParent()
             return
         }
-        modes := this._FormalRunModeArr()
-        options := GetLangArr(["后台", "默认", "最小化", "最大化"])
         encArr := GetLangArr(["UTF-8", "UTF-16", "CP0"])
-        this._EnsureComboInState(state, "RunModeCmb_" id, modes)
-        this._EnsureComboInState(state, "RunEncInCmb_" id, encArr)
-        this._EnsureComboInState(state, "RunEncOutCmb_" id, encArr)
-        this._EnsureComboInState(state, "RunEncErrCmb_" id, encArr)
-        this._EnsureComboInState(state, "RunOptionCmb_" id, options)
-        this._PullEditTextIntoState(state, "RunTarget_" id)
-        this._PullEditTextIntoState(state, "RunStdIn_" id)
-        if (state.Has("RunOptionCmb_" id) && state["RunOptionCmb_" id] != "")
-            data.Option := GetLangKey(state["RunOptionCmb_" id])
+        if ((v := this._ComboLangKey(state, "RunOptionCmb_" id, GetLangArr(["后台", "默认", "最小化", "最大化"]))) != "")
+            data.Option := v
+        if ((v := this._ComboLangKey(state, "RunModeCmb_" id, this._FormalRunModeArr())) != "")
+            data.Mode := v
+        this._PullEditKeys(state, id, "RunTarget", "RunStdIn")
         if (state.Has("RunTarget_" id))
             data.Target := state["RunTarget_" id]
-        if (state.Has("RunModeCmb_" id) && state["RunModeCmb_" id] != "")
-            data.Mode := GetLangKey(state["RunModeCmb_" id])
-
-        ; 与 RunGui.SaveRunData 一致：按模式裁剪字段
-        if (CmdEnumZh(data.Mode, CmdEnumRunModeNames()) == "不等待") {
-            if (ObjHasOwnProp(data, "StdIn"))
-                data.DeleteProp("StdIn")
-            if (ObjHasOwnProp(data, "SaveNameArr"))
-                data.DeleteProp("SaveNameArr")
-            if (ObjHasOwnProp(data, "Encoding"))
-                data.DeleteProp("Encoding")
-        } else if (CmdEnumZh(data.Mode, CmdEnumRunModeNames()) == "等待+返回值") {
-            if (ObjHasOwnProp(data, "StdIn"))
-                data.DeleteProp("StdIn")
-            if (ObjHasOwnProp(data, "Encoding"))
-                data.DeleteProp("Encoding")
-            saveVal := (state.Has("RunSave1_" id) && state["RunSave1_" id] != "") ? GetVarName(state["RunSave1_" id]) : "ExitCode"
-            data.SaveNameArr := [saveVal]
-        } else if (CmdEnumZh(data.Mode, CmdEnumRunModeNames()) == "不等待+输入") {
+        for k in ["In", "Out", "Err"]
+            this._EnsureComboInState(state, "RunEnc" k "Cmb_" id, encArr)
+        modeZh := CmdEnumZh(data.Mode, CmdEnumRunModeNames())
+        if (modeZh == "不等待") {
+            this._DelProps(data, "StdIn", "SaveNameArr", "Encoding")
+        } else if (modeZh == "等待+返回值") {
+            this._DelProps(data, "StdIn", "Encoding")
+            data.SaveNameArr := [(state.Has("RunSave1_" id) && state["RunSave1_" id] != "") ? GetVarName(state["RunSave1_" id]) : "ExitCode"]
+        } else if (modeZh == "不等待+输入") {
             data.StdIn := state.Has("RunStdIn_" id) ? state["RunStdIn_" id] : ""
-            if (ObjHasOwnProp(data, "SaveNameArr"))
-                data.DeleteProp("SaveNameArr")
-            enc := {}
-            enc.In := (state.Has("RunEncInCmb_" id) && state["RunEncInCmb_" id] != "") ? state["RunEncInCmb_" id] : "UTF-8"
-            data.Encoding := enc
-        } else if (CmdEnumZh(data.Mode, CmdEnumRunModeNames()) == "等待+输入输出") {
+            this._DelProps(data, "SaveNameArr")
+            data.Encoding := { In: (state.Has("RunEncInCmb_" id) && state["RunEncInCmb_" id] != "") ? state["RunEncInCmb_" id] : "UTF-8" }
+        } else if (modeZh == "等待+输入输出") {
             data.StdIn := state.Has("RunStdIn_" id) ? state["RunStdIn_" id] : ""
-            arr := []
-            loop 3 {
-                def := (A_Index == 1 ? "ExitCode" : (A_Index == 2 ? "StdOut" : "StdErr"))
-                val := (state.Has("RunSave" A_Index "_" id) && state["RunSave" A_Index "_" id] != "") ? GetVarName(state["RunSave" A_Index "_" id]) : def
-                arr.Push(val)
-            }
+            arr := [], defs := ["ExitCode", "StdOut", "StdErr"]
+            loop 3
+                arr.Push((state.Has("RunSave" A_Index "_" id) && state["RunSave" A_Index "_" id] != "") ? GetVarName(state["RunSave" A_Index "_" id]) : defs[A_Index])
             data.SaveNameArr := arr
             enc := {}
-            enc.In  := (state.Has("RunEncInCmb_"  id) && state["RunEncInCmb_"  id] != "") ? state["RunEncInCmb_"  id] : "UTF-8"
-            enc.Out := (state.Has("RunEncOutCmb_" id) && state["RunEncOutCmb_" id] != "") ? state["RunEncOutCmb_" id] : "UTF-8"
-            enc.Err := (state.Has("RunEncErrCmb_" id) && state["RunEncErrCmb_" id] != "") ? state["RunEncErrCmb_" id] : "UTF-8"
+            for k in ["In", "Out", "Err"]
+                enc.%k% := (state.Has("RunEnc" k "Cmb_" id) && state["RunEnc" k "Cmb_" id] != "") ? state["RunEnc" k "Cmb_" id] : "UTF-8"
             data.Encoding := enc
         }
         SaveMacroCMDData(data)
@@ -722,21 +693,37 @@ class MacroGraphFormalHandlersMixin {
             state := Map()
 
         ; 必须用 ctrl 区分触发源：state 快照含全部已追踪控件，不能靠 Has 判断
-        if (ctrl == "TxtTypeCmb_" id) {
-            typeNames := this._FormalTextOpsTypeNames()
-            ttTxt := this._ComboText(ctrl, state, typeNames)
-            if (ttTxt == "")
-                return
-            tt := GetLangKey(ttTxt)
-            if (data.Type == tt)
-                return
-            data.Type := tt
-            mode := TextOpsDefaultMode(tt)
-            data.ArgsType := tt == "文本拼接" ? "拼接文本" : mode
-            data.Name := TextOpsDefaultSource(tt)
-            data.ArgsName := TextOpsDefaultArgs(tt, mode)
-            if (tt == "文本替换")
-                data.MatchType := mode
+        if (ctrl == "TxtTypeCmb_" id || RegExMatch(ctrl, "^TxtArgsTypeCmb_\d+_" id "$")) {
+            if (ctrl == "TxtTypeCmb_" id) {
+                ttTxt := this._ComboText(ctrl, state, this._FormalTextOpsTypeNames())
+                if (ttTxt == "" || data.Type == (tt := GetLangKey(ttTxt)))
+                    return
+                data.Type := tt, mode := TextOpsDefaultMode(tt)
+                data.ArgsType := (tt == "文本拼接") ? "拼接文本" : mode
+                data.Name := TextOpsDefaultSource(tt)
+                data.ArgsName := TextOpsDefaultArgs(tt, mode)
+                if (tt == "文本替换")
+                    data.MatchType := mode
+            } else {
+                tt := data.HasOwnProp("Type") ? data.Type : "文本分割"
+                if (ctrl != "TxtArgsTypeCmb_" this._FormalTextOpsTypeIdx(tt) "_" id)
+                    return
+                atTxt := this._ComboText(ctrl, state, this._FormalTextOpsArgsTypes(tt))
+                if (atTxt == "")
+                    return
+                newMode := GetLangKey(atTxt)
+                if (tt == "文本拼接" && newMode == "自定义")
+                    newMode := "拼接文本"
+                if (data.ArgsType == newMode)
+                    return
+                data.ArgsType := newMode, data.ArgsName := TextOpsDefaultArgs(tt, newMode)
+                if (tt == "文本拼接")
+                    data.Name := ""
+                if (tt == "文本替换")
+                    data.MatchType := newMode
+                if (tt == "时间戳处理" && newMode == "提取时间量")
+                    this.ui.Update("TxtTimestampComponent_" id, "SelectedIndex", TextOpsTimestampComponentIndex(data.ArgsName))
+            }
             data.SaveType := TextOpsResultType(tt, data.ArgsType)
             this._RefreshTextOpsFields(id, tt, data.ArgsType, data.Name, data.ArgsName)
             this._RefreshTextOpsOptions(id, tt, data.ArgsType, data.HasOwnProp("SaveName") ? data.SaveName : "")
@@ -745,86 +732,33 @@ class MacroGraphFormalHandlersMixin {
             return
         }
 
-        if (RegExMatch(ctrl, "^TxtArgsTypeCmb_\d+_" id "$")) {
-            tt := data.HasOwnProp("Type") ? data.Type : "文本分割"
-            if (ctrl != "TxtArgsTypeCmb_" this._FormalTextOpsTypeIdx(tt) "_" id)
-                return
-            argsItems := this._FormalTextOpsArgsTypes(tt)
-            atTxt := this._ComboText(ctrl, state, argsItems)
-            if (atTxt == "")
-                return
-            newMode := GetLangKey(atTxt)
-            if (tt == "文本拼接" && newMode == "自定义")
-                newMode := "拼接文本"
-            if (data.ArgsType == newMode)
-                return
-            data.ArgsType := newMode
-            data.SaveType := TextOpsResultType(tt, newMode)
-            data.ArgsName := TextOpsDefaultArgs(tt, newMode)
-            if (tt == "文本拼接")
-                data.Name := ""
-            if (tt == "文本替换")
-                data.MatchType := newMode
-            if (tt == "时间戳处理" && newMode == "提取时间量") {
-                componentIndex := TextOpsTimestampComponentIndex(data.ArgsName)
-                this.ui.Update("TxtTimestampComponent_" id, "SelectedIndex", componentIndex)
-            }
-            this._RefreshTextOpsFields(id, tt, newMode, data.Name, data.ArgsName)
-            this._RefreshTextOpsOptions(id, tt, newMode, data.SaveName)
-            SaveMacroCMDData(data)
-            this._SaveGraphAndNotifyParent()
-            return
-        }
-
         hasChange := false
-        isArraySource := data.Type == "文本拼接" && data.ArgsType == "数组"
         if (ctrl == "TxtTimestampComponent_" id && data.Type == "时间戳处理" && data.ArgsType == "提取时间量") {
-            labels := TextOpsTimestampComponentLabels()
-            componentText := this._ComboText(ctrl, state, labels)
+            labels := TextOpsTimestampComponentLabels(), componentText := this._ComboText(ctrl, state, labels)
             for i, label in labels {
                 if (label == componentText) {
-                    newComponent := TextOpsTimestampComponents()[i][1]
-                    if (data.ArgsName != newComponent) {
-                        data.ArgsName := newComponent
-                        hasChange := true
-                    }
+                    newComp := TextOpsTimestampComponents()[i][1]
+                    if (data.ArgsName != newComp)
+                        data.ArgsName := newComp, hasChange := true
                     break
                 }
             }
-        }
-        if (ctrl == "TxtName_" id && state.Has(ctrl) && (state[ctrl] != "" || data.Type == "文本拼接")) {
-            newName := Trim(state[ctrl])
-            if (!isArraySource)
-                newName := GetBuiltinVarName(newName)
-            if (data.Name != newName) {
-                data.Name := newName
-                hasChange := true
-            }
-        }
-        if (ctrl == "TxtArgsName_" id && state.Has(ctrl) && (state[ctrl] != "" || data.Type == "文本拼接")) {
-            args := this._FormalTextOpsArgsText(data.Type, data.ArgsType, state[ctrl])
-            if (data.ArgsName != args) {
-                data.ArgsName := args
-                hasChange := true
-            }
-        }
-        if (ctrl == "TxtSearch_" id && state.Has(ctrl)) {
-            if (data.Search != state[ctrl]) {
-                data.Search := state[ctrl]
-                hasChange := true
-            }
-        }
-        if (ctrl == "TxtReplace_" id && state.Has(ctrl)) {
-            if (data.Replace != state[ctrl]) {
-                data.Replace := state[ctrl]
-                hasChange := true
-            }
-        }
-        if (ctrl == "TxtSave_" id && state.Has(ctrl) && state[ctrl] != "") {
-            newSaveName := GetVarName(state[ctrl])
-            if (data.SaveName != newSaveName) {
-                data.SaveName := newSaveName
-                hasChange := true
+        } else if (state.Has(ctrl)) {
+            val := state[ctrl]
+            if (ctrl == "TxtName_" id && (val != "" || data.Type == "文本拼接")) {
+                newVal := (data.Type == "文本拼接" && data.ArgsType == "数组") ? Trim(val) : GetBuiltinVarName(Trim(val))
+                if (data.Name != newVal)
+                    data.Name := newVal, hasChange := true
+            } else if (ctrl == "TxtArgsName_" id && (val != "" || data.Type == "文本拼接")) {
+                newVal := this._FormalTextOpsArgsText(data.Type, data.ArgsType, val)
+                if (data.ArgsName != newVal)
+                    data.ArgsName := newVal, hasChange := true
+            } else if (ctrl == "TxtSearch_" id && data.Search != val) {
+                data.Search := val, hasChange := true
+            } else if (ctrl == "TxtReplace_" id && data.Replace != val) {
+                data.Replace := val, hasChange := true
+            } else if (ctrl == "TxtSave_" id && val != "" && data.SaveName != (newVal := GetVarName(val))) {
+                data.SaveName := newVal, hasChange := true
             }
         }
 
@@ -979,8 +913,8 @@ class MacroGraphFormalHandlersMixin {
             return
         if (!IsObject(state))
             state := Map()
-        opTypes := GetLangArr(["点击", "双击", "按下", "松开"])
-        mouseTypes := GetLangArr(["左键", "中键", "右键", "滚轮"])
+        opTypes := GetLangArr(CmdEnumBgOperNames())
+        mouseTypes := GetLangArr(CmdEnumBGMouseNames())
         this._EnsureComboInState(state, "BgmOpCmb_" id, opTypes)
         this._EnsureComboInState(state, "BgmMouseCmb_" id, mouseTypes)
         if (state.Has("BgmTitle_" id))
@@ -1000,6 +934,16 @@ class MacroGraphFormalHandlersMixin {
             data.ScrollV := state["BgmSV_" id]
         if (state.Has("BgmSH_" id))
             data.ScrollH := state["BgmSH_" id]
+        this._EnsureComboInState(state, "BgmMode_" id, GetLangArr(["绝对移动", "相对移动"]))
+        if (state.Has("BgmMode_" id) && state["BgmMode_" id] != "")
+            data.MouseMoveMode := GetLangKey(state["BgmMode_" id])
+        for prefix, field in Map("BgmSpeed_", "Speed", "BgmEndX_", "EndPosVarX", "BgmEndY_", "EndPosVarY") {
+            this._PullEditTextIntoState(state, prefix id)
+            if (state.Has(prefix id) && state[prefix id] != "")
+                data.%field% := GetLangKey(state[prefix id])
+        }
+        if (data.MouseType == "光标")
+            data.OperateType := "移动"
         SaveMacroCMDData(data)
         this._RefreshFormalBGMouseVisibility(id)
         this._SaveGraphAndNotifyParent()
@@ -1822,23 +1766,32 @@ class MacroGraphFormalHandlersMixin {
         if (this.ui == "")
             return
         d := this._FormalDFromId(id)
-        mt := CmdEnumZh(d.HasOwnProp("bgMouseType") ? d.bgMouseType : "左键", CmdEnumMouseBtnNames())
+        mt := CmdEnumZh(d.HasOwnProp("bgMouseType") ? d.bgMouseType : "左键", CmdEnumBGMouseNames())
         ot := CmdEnumZh(d.HasOwnProp("bgOperateType") ? d.bgOperateType : "点击", CmdEnumBgOperNames())
+        this.ui.Update("BgmOpCmb_" id, "IsEnabled", mt == "光标" ? "False" : "True")
+        if (mt == "光标" && this.ui.Query("BgmOpCmb_" id ">SelectedIndex") != CmdEnumIndex("移动", CmdEnumBgOperNames()))
+            this.ui.Update("BgmOpCmb_" id, "SelectedIndex", CmdEnumIndex("移动", CmdEnumBgOperNames()))
         isScroll := mt == "滚轮"
-        showClickTime := !isScroll && (ot == "点击" || ot == "双击")
+        isDrag := !isScroll && mt != "光标" && ot == "A到B拖拽"
+        showSpeed := !isScroll && (mt == "光标" || ot == "移动" || ot == "拖拽" || isDrag)
+        showClickTime := !isScroll && mt != "光标" && (ot == "点击" || ot == "双击")
         this._FormalSetVis(id, "BgmOpRow_" id, !isScroll)
         this._FormalSetVis(id, "BgmTimeRow_" id, showClickTime)
         this._FormalSetVis(id, "BgmSVRow_" id, isScroll)
         this._FormalSetVis(id, "BgmSHRow_" id, isScroll)
+        this._FormalSetVis(id, "BgmModeRow_" id, !isDrag)
+        this._FormalSetVis(id, "BgmSpeedRow_" id, showSpeed)
+        this._FormalSetVis(id, "BgmEndXRow_" id, isDrag)
+        this._FormalSetVis(id, "BgmEndYRow_" id, isDrag)
     }
 
     ; 后台鼠标节点：编辑器确定后就地刷新内联控件值（避免整窗 _Render 闪烁）。
     _RefreshBGMouseInline(id, d) {
-        opTypes := GetLangArr(["点击", "双击", "按下", "松开"])
-        mouseTypes := GetLangArr(["左键", "中键", "右键", "滚轮"])
+        opTypes := GetLangArr(CmdEnumBgOperNames())
+        mouseTypes := GetLangArr(CmdEnumBGMouseNames())
         tt := d.HasOwnProp("targetTitle") ? d.targetTitle : ""
         ot := CmdEnumZh(d.HasOwnProp("bgOperateType") ? d.bgOperateType : "点击", CmdEnumBgOperNames())
-        mt := CmdEnumZh(d.HasOwnProp("bgMouseType") ? d.bgMouseType : "左键", CmdEnumMouseBtnNames())
+        mt := CmdEnumZh(d.HasOwnProp("bgMouseType") ? d.bgMouseType : "左键", CmdEnumBGMouseNames())
         px := d.HasOwnProp("bgPosVarX") ? d.bgPosVarX : 100
         py := d.HasOwnProp("bgPosVarY") ? d.bgPosVarY : 100
         ctm := d.HasOwnProp("clickTime") ? d.clickTime : 50
@@ -1847,7 +1800,7 @@ class MacroGraphFormalHandlersMixin {
         varList := GetGuiVarArr()
 
         this.ui.Update("BgmTitle_" id, "Text", tt)
-        this.ui.Update("BgmMouseCmb_" id, "SelectedIndex", CmdEnumIndex(mt, CmdEnumMouseBtnNames()))
+        this.ui.Update("BgmMouseCmb_" id, "SelectedIndex", CmdEnumIndex(mt, CmdEnumBGMouseNames()))
         this.ui.Update("BgmOpCmb_" id, "SelectedIndex", CmdEnumIndex(ot, CmdEnumBgOperNames()))
         this.ui.Update("BgmTime_" id, "Text", ctm)
         this.ui.Update("BgmX_" id, "ClearItems", "")
@@ -1860,6 +1813,9 @@ class MacroGraphFormalHandlersMixin {
         this.ui.Update("BgmY_" id, "Text", GetLang(py))
         this.ui.Update("BgmSV_" id, "Text", sv)
         this.ui.Update("BgmSH_" id, "Text", sh)
+        this.ui.Update("BgmMode_" id, "SelectedIndex", CmdEnumIndex(d.bgMoveMode, ["绝对移动", "相对移动"]))
+        for prefix, field in Map("BgmSpeed_", "bgSpeed", "BgmEndX_", "bgEndPosVarX", "BgmEndY_", "bgEndPosVarY")
+            this.ui.Update(prefix id, "Text", GetLang(d.%field%))
         this._RefreshFormalBGMouseVisibility(id)
     }
 
@@ -2074,73 +2030,27 @@ class MacroGraphFormalHandlersMixin {
     ; 只设置已有控件的值（SelectedIndex/Text/IsChecked）+ 显隐刷新，不重建命名元素，
     ; 因此不会触发 NameScope 名称冲突或选中漂移。
     _RefreshFormalInline(id, d) {
+        static m := Map(
+            "等待", "_RefreshWaitVisibility", "宏操作", "_RefreshSubMacroInline", "变量", "_RefreshVariableInline",
+            "数组", "_RefreshArrayInline", "文本处理", "_RefreshTextOpsInline", "循环", "_RefreshLoopInline",
+            "如果", "_RefreshIfInline", "如果Pro", "_RefreshIfProInline", "RMT指令", "_RefreshRmtInline",
+            "后台鼠标", "_RefreshBGMouseInline", "后台按键", "_RefreshBGKeyInline",
+            "窗口管理", "_RefreshWindowManageInline", "窗口信息", "_RefreshWindowManageInline", "窗口操作", "_RefreshWindowManageInline",
+            "按键检测", "_RefreshKeyCheckInline", "手柄检测", "_RefreshKeyCheckInline",
+            "抓图", "_RefreshScreenShotInline", "注释", "_RefreshCommentInline"
+        )
         if (this.ui == "")
             return false
-        if (d.type == GetLang("等待")) {
-            this._RefreshWaitVisibility(id)
-            return true
-        }
-        if (d.type == GetLang("宏操作")) {
-            this._RefreshSubMacroInline(id, d)
-            return true
-        }
-        if (d.type == GetLang("变量")) {
-            this._RefreshVariableInline(id, d)
-            return true
-        }
         if (this._IsFileIOType(d.type)) {
             this._RefreshFileIOInline(id, d)
             return true
         }
-        if (d.type == GetLang("数组")) {
-            this._RefreshArrayInline(id, d)
-            return true
-        }
-        if (d.type == GetLang("文本处理")) {
-            this._RefreshTextOpsInline(id, d)
-            return true
-        }
-        if (d.type == GetLang("循环")) {
-            this._RefreshLoopInline(id, d)
-            return true
-        }
-        if (d.type == GetLang("如果")) {
-            this._RefreshIfInline(id, d)
-            return true
-        }
-        if (d.type == GetLang("如果Pro")) {
-            this._RefreshIfProInline(id, d)
-            return true
-        }
-        if (d.type == GetLang("RMT指令")) {
-            this._RefreshRmtInline(id, d)
-            return true
-        }
-        if (d.type == GetLang("后台鼠标")) {
-            this._RefreshBGMouseInline(id, d)
-            return true
-        }
-        if (d.type == GetLang("后台按键")) {
-            this._RefreshBGKeyInline(id, d)
-            return true
-        }
-        if ((d.type == GetLang("窗口管理") || d.type == GetLang("窗口信息") || d.type == GetLang("窗口操作"))) {
-            this._RefreshWindowManageInline(id, d)
-            return true
-        }
-        if (d.type == GetLang("按键检测") || d.type == GetLang("手柄检测")) {
-            this._RefreshKeyCheckInline(id, d)
-            return true
-        }
-        if (d.type == GetLang("抓图")) {
-            this._RefreshScreenShotInline(id, d)
-            return true
-        }
-        if (d.type == GetLang("注释")) {
-            this._RefreshCommentInline(id, d)
-            return true
-        }
-        return false
+        k := GetLangKey(d.type)
+        if (!m.Has(k))
+            return false
+        fn := m[k]
+        (k == "等待") ? this.%fn%(id) : this.%fn%(id, d)
+        return true
     }
 
     _OnFormalWait(id, state, ctrl, event) {
@@ -2635,109 +2545,83 @@ class MacroGraphFormalHandlersMixin {
         this._RefreshVariableSummary(id)
     }
 
+    _Prop(d, k, def := "") => d.HasOwnProp(k) ? d.%k% : def
+
+    _DelProps(obj, props*) {
+        for p in props
+            if (ObjHasOwnProp(obj, p))
+                obj.DeleteProp(p)
+    }
+
     _FormalSummary(d) {
-        if (d.type == GetLang("宏操作")) {
-            s := GetLang(d.HasOwnProp("macroType") ? d.macroType : "按键宏") " / " GetLang(d.HasOwnProp("callType") ? d.callType : "触发")
-            if (d.HasOwnProp("index") && GetLangKey(d.HasOwnProp("macroType") ? d.macroType : "按键宏") != "当前宏")
-                s .= " #" d.index
-            return s
-        }
-        if (d.type == GetLang("变量")) {
-            parts := []
-            loop 4 {
-                slot := A_Index
-                if (d.HasOwnProp("toggle" slot) && (d["toggle" slot] == 1 || d["toggle" slot] == "1")) {
-                    vn := d.HasOwnProp("variable" slot) ? d["variable" slot] : "Data" slot
-                    ot := d.HasOwnProp("operaType" slot) ? d["operaType" slot] : 1
-                    cv := d.HasOwnProp("copyVar" slot) ? d["copyVar" slot] : ""
-                    minv := d.HasOwnProp("minVar" slot) ? d["minVar" slot] : ""
-                    maxv := d.HasOwnProp("maxVar" slot) ? d["maxVar" slot] : ""
-                    if (CmdEnumOpera(ot) == "随机数值")
-                        parts.Push(vn "=" minv "~" maxv)
-                    else if (cv != "")
-                        parts.Push(vn "=" cv)
-                    else
-                        parts.Push(vn)
+        t := GetLangKey(d.type)
+        switch t {
+            case "宏操作":
+                mt := this._Prop(d, "macroType", "按键宏")
+                s := GetLang(mt) " / " GetLang(this._Prop(d, "callType", "触发"))
+                return (d.HasOwnProp("index") && GetLangKey(mt) != "当前宏") ? s " #" d.index : s
+            case "变量":
+                parts := []
+                loop 4 {
+                    i := A_Index
+                    if (this._Prop(d, "toggle" i, 0) == 1 || this._Prop(d, "toggle" i, 0) == "1") {
+                        vn := this._Prop(d, "variable" i, "Data" i), ot := this._Prop(d, "operaType" i, 1), cv := this._Prop(d, "copyVar" i)
+                        parts.Push(CmdEnumOpera(ot) == "随机数值" ? vn "=" this._Prop(d, "minVar" i) "~" this._Prop(d, "maxVar" i) : (cv != "" ? vn "=" cv : vn))
+                    }
                 }
-            }
-            result := ""
-            for index, part in parts {
-                if (index > 1)
-                    result .= ", "
-                result .= part
-            }
-            return parts.Length ? result : GetLang("未配置")
+                result := ""
+                for idx, part in parts
+                    result .= (idx > 1 ? ", " : "") part
+                return parts.Length ? result : GetLang("未配置")
+            case "变量提取":
+                extKeys := GetLangArr(["屏幕", "剪切板", "窗口"])
+                s := this._Prop(d, "extractStr")
+                return s != "" ? SubStr(s, 1, 16) : extKeys[this._Prop(d, "extractType", 1)]
+            case "运算":
+                loop 4 {
+                    if (this._Prop(d, "opToggle" A_Index, 0) == 1 || this._Prop(d, "opToggle" A_Index, 0) == "1")
+                        return this._Prop(d, "updateName" A_Index, "Result" A_Index) " = " SubStr(this._Prop(d, "expression" A_Index), 1, 20)
+                }
+                return GetLang("运算")
+            case "运行", "运行Pro":
+                p := this._Prop(d, "target")
+                return StrLen(p) > 28 ? SubStr(p, 1, 28) "..." : p
+            case "文本处理":
+                return GetLang(this._Prop(d, "textOpsType", "文本分割"))
+            case "数组":
+                return GetLang(this._Prop(d, "arrayType", "创建")) " / " this._Prop(d, "arrayName", "Arr")
+            case "RMT指令":
+                return GetLang(d.HasOwnProp("rmtOp") ? RmtCommandActionKey(d.rmtOp) : "截图")
+            case "后台鼠标":
+                mt := CmdEnumZh(this._Prop(d, "bgMouseType", "左键"), CmdEnumBGMouseNames())
+                return mt == "滚轮" ? GetLang("滚轮") : GetLang(CmdEnumZh(this._Prop(d, "bgOperateType", "点击"), CmdEnumBgOperNames()))
+            case "后台按键":
+                return (s := this._Prop(d, "bgKeyStr")) != "" ? s : GetLang(CmdEnumKeyAct(this._Prop(d, "bgKeyType", "按下")))
+            case "窗口管理", "窗口信息", "窗口操作":
+                return GetLang(this._Prop(d, "wmActionType", "激活窗口"))
+            case "按键检测", "手柄检测":
+                if ((s := this._Prop(d, "kcKeyStr")) != "")
+                    return s
+                return (vn := this._Prop(d, "kcVarName")) != "" ? vn : GetLang(t)
+            case "抓图":
+                return GetLang(CmdEnumZh(this._Prop(d, "ssType", "屏幕抓图"), CmdEnumShotNames()))
+            case "等待":
+                return GetLang(SubStr(CmdEnumWait(this._Prop(d, "waitType", "等待变量值")), 3))
+            case "等待确定":
+                return GetLang(this._Prop(d, "wcType", "继续"))
+            case "时间":
+                return TimeGraphNormSubMode(d) == "倒计时" ? CountDownFormatText(this._Prop(d, "cdSec", 10)) : GetLang(TimeGraphNormSubMode(d))
+            case "注释":
+                c := this._Prop(d, "commentContent")
+                c := StrLen(c) > 28 ? SubStr(c, 1, 28) "..." : c
+                return c != "" ? c : GetLang("注释")
+            case "循环":
+                lc := this._Prop(d, "loopCount", 10)
+                return ((lc == -1 || lc == "-1") ? GetLang("无限") : GetLang("循环") " " lc) " · " this._LoopBodyCmds(d).Length
         }
-        if (d.type == GetLang("变量提取")) {
-            extKeys := GetLangArr(["屏幕", "剪切板", "窗口"])
-            idx := d.HasOwnProp("extractType") ? d.extractType : 1
-            return (d.HasOwnProp("extractStr") && d.extractStr != "") ? SubStr(d.extractStr, 1, 16) : extKeys[idx]
-        }
-        if (d.type == GetLang("运算")) {
-            loop 4 {
-                if (d.HasOwnProp("opToggle" A_Index) && (d["opToggle" A_Index] == 1 || d["opToggle" A_Index] == "1"))
-                    return (d.HasOwnProp("updateName" A_Index) ? d["updateName" A_Index] : "Result" A_Index) " = " SubStr(d.HasOwnProp("expression" A_Index) ? d["expression" A_Index] : "", 1, 20)
-            }
-            return GetLang("运算")
-        }
-        if (d.type == GetLang("运行") || d.type == GetLang("运行Pro")) {
-            p := d.HasOwnProp("target") ? d.target : ""
-            if (StrLen(p) > 28)
-                p := SubStr(p, 1, 28) "..."
-            return p
-        }
-        if (this._IsFileIOType(d.type))
-            return GetLang(FileIONormType(d.HasOwnProp("operType") ? d.operType : "读取文件")) " / " GetLang(d.HasOwnProp("operMode") ? d.operMode : FileIODefaultMode(d.HasOwnProp("operType") ? d.operType : "读取文件"))
-        if (d.type == GetLang("文本处理"))
-            return GetLang(d.HasOwnProp("textOpsType") ? d.textOpsType : "文本分割")
-        if (d.type == GetLang("数组"))
-            return GetLang(d.HasOwnProp("arrayType") ? d.arrayType : "创建") " / " (d.HasOwnProp("arrayName") ? d.arrayName : "Arr")
-        if (d.type == GetLang("RMT指令"))
-            return GetLang(d.HasOwnProp("rmtOp") ? RmtCommandActionKey(d.rmtOp) : "截图")
-        if (d.type == GetLang("后台鼠标")) {
-            mt := CmdEnumZh(d.HasOwnProp("bgMouseType") ? d.bgMouseType : "左键", CmdEnumMouseBtnNames())
-            if (mt == "滚轮")
-                return GetLang("滚轮")
-            return GetLang(CmdEnumZh(d.HasOwnProp("bgOperateType") ? d.bgOperateType : "点击", CmdEnumBgOperNames()))
-        }
-        if (d.type == GetLang("后台按键")) {
-            if (d.HasOwnProp("bgKeyStr") && d.bgKeyStr != "")
-                return d.bgKeyStr
-            return GetLang(CmdEnumKeyAct(d.HasOwnProp("bgKeyType") ? d.bgKeyType : "按下"))
-        }
-        if ((d.type == GetLang("窗口管理") || d.type == GetLang("窗口信息") || d.type == GetLang("窗口操作")))
-            return GetLang(d.HasOwnProp("wmActionType") ? d.wmActionType : "激活窗口")
-        if (d.type == GetLang("按键检测") || d.type == GetLang("手柄检测")) {
-            if (d.HasOwnProp("kcKeyStr") && d.kcKeyStr != "")
-                return d.kcKeyStr
-            fallback := (d.type == GetLang("手柄检测")) ? GetLang("手柄检测") : GetLang("按键检测")
-            return (d.HasOwnProp("kcVarName") && d.kcVarName != "") ? d.kcVarName : fallback
-        }
-        if (d.type == GetLang("抓图")) {
-            return GetLang(CmdEnumZh(d.HasOwnProp("ssType") ? d.ssType : "屏幕抓图", CmdEnumShotNames()))
-        }
-        if (d.type == GetLang("等待")) {
-            return GetLang(SubStr(CmdEnumWait(d.HasOwnProp("waitType") ? d.waitType : "等待变量值"), 3))
-        }
-        if (d.type == GetLang("等待确定"))
-            return GetLang(d.HasOwnProp("wcType") ? d.wcType : "继续")
-        if (TimeGraphNormSubMode(d) == "倒计时") {
-            sec := d.HasOwnProp("cdSec") ? d.cdSec : 10
-            return CountDownFormatText(sec)
-        }
-        if (d.type == GetLang("时间")) {
-            return GetLang(TimeGraphNormSubMode(d))
-        }
-        if (d.type == GetLang("注释")) {
-            c := d.HasOwnProp("commentContent") ? d.commentContent : ""
-            if (StrLen(c) > 28)
-                c := SubStr(c, 1, 28) "..."
-            return c != "" ? c : GetLang("注释")
-        }
-        if (d.type == GetLang("循环")) {
-            lc := d.HasOwnProp("loopCount") ? d.loopCount : 10
-            cntStr := (lc == -1 || lc == "-1") ? GetLang("无限") : (GetLang("循环") " " lc)
-            return cntStr " · " this._LoopBodyCmds(d).Length
+        if (this._IsFileIOType(d.type)) {
+            ot := this._Prop(d, "operType", "读取文件")
+            return GetLang(FileIONormType(ot)) " / " GetLang(this._Prop(d, "operMode", FileIODefaultMode(ot)))
         }
         return d.raw
     }

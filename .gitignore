@@ -51,3 +51,6 @@ Plugins/YOLO/models/*
 # 本地 AI 的模型与官方按需下载运行库不纳入源码。
 /Plugins/AI/models/
 /Plugins/AI/runtime/
+
+# 按需下载的 RapidOCR small、medium 模型保留在本地。
+/Plugins/RapidOcr/models/

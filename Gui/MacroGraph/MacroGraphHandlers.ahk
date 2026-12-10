@@ -63,78 +63,58 @@ class MacroGraphHandlersMixin {
 
     ; Formal 节点按类型补拉可拖拽/可编辑字段，避免 Query(*) 漏键导致 Flush 写不回
     _PullFormalEditKeys(id, type, state) {
-        keys := []
-        if (type == GetLang("宏操作"))
-            keys := ["SubIns_" id]
-        else if (type == GetLang("变量")) {
-            loop 4 {
-                p := "VarS" A_Index
-                keys.Push(p "Name_" id, p "Copy_" id, p "Min_" id, p "Max_" id, p "CopyTxt_" id)
-            }
-        } else if (type == GetLang("变量提取")) {
-            keys := ["ExSX_" id, "ExSY_" id, "ExEX_" id, "ExEY_" id, "ExCnt_" id, "ExInt_" id]
-            loop 6
-                keys.Push("ExV" A_Index "Name_" id)
-        } else if (type == GetLang("运算")) {
+        static keyMap := Map(
+            "宏操作", ["SubIns"],
+            "文本处理", ["TxtName", "TxtArgsName", "TxtSave"],
+            "数组", ["ArrName", "ArrMain", "ArrArgsIdx", "ArrArgsName", "ArrSave"],
+            "后台鼠标", ["BgmX", "BgmY", "BgmTime"],
+            "后台按键", ["BgkTime", "BgkCount", "BgkInter"],
+            "按键检测", ["KcVar"], "手柄检测", ["KcVar"],
+            "抓图", ["SsSX", "SsSY", "SsEX", "SsEY", "SsResName"],
+            "注释", ["CommentText"],
+            "等待确定", ["WcPrompt", "WcTimeout"],
+            "等待", ["WaitInterval", "WaitVarName", "WaitVarVal", "WaitKey", "WaitSX", "WaitSY", "WaitEX", "WaitEY", "WaitProc", "WaitWin", "WaitFile", "WaitDateVal"],
+            "时间", ["TimeTarget", "TimeStart", "TimeEnd", "TimeTimeout", "TimeInterval", "CdHour", "CdMin", "CdSec", "CdVar", "CdPosX", "CdPosY"],
+            "倒计时", ["TimeTarget", "TimeStart", "TimeEnd", "TimeTimeout", "TimeInterval", "CdHour", "CdMin", "CdSec", "CdVar", "CdPosX", "CdPosY"]
+        )
+        t := GetLangKey(type)
+        prefixes := keyMap.Has(t) ? keyMap[t].Clone() : []
+        if (this._IsFileIOType(type))
+            prefixes.Push("FIORow", "FIOCol", "FIORowEnd", "FIOColEnd", "FIOTxtRow", "FIOSave", "FIOArr", "FIOSheet")
+        else if (t == "变量") {
             loop 4
-                keys.Push("OpS" A_Index "Target_" id)
-        } else if (type == GetLang("运行") || type == GetLang("运行Pro")) {
-            keys := ["RunTarget_" id]
-            if (type == GetLang("运行Pro")) {
-                keys.Push("RunStdIn_" id)
-                loop 3
-                    keys.Push("RunSave" A_Index "_" id)
-            }
-        } else if (this._IsFileIOType(type))
-            keys := ["FIORow_" id, "FIOCol_" id, "FIORowEnd_" id, "FIOColEnd_" id, "FIOTxtRow_" id, "FIOSave_" id, "FIOArr_" id, "FIOSheet_" id]
-        else if (type == GetLang("文本处理"))
-            keys := ["TxtName_" id, "TxtArgsName_" id, "TxtSave_" id]
-        else if (type == GetLang("数组"))
-            keys := ["ArrName_" id, "ArrMain_" id, "ArrArgsIdx_" id, "ArrArgsName_" id, "ArrSave_" id]
-        else if (type == GetLang("后台鼠标"))
-            keys := ["BgmX_" id, "BgmY_" id, "BgmTime_" id]
-        else if (type == GetLang("后台按键"))
-            keys := ["BgkTime_" id, "BgkCount_" id, "BgkInter_" id]
-        else if ((type == GetLang("窗口管理") || type == GetLang("窗口信息") || type == GetLang("窗口操作")))
-            keys := ["WmX_" id, "WmY_" id, "WmW_" id, "WmH_" id, "WmTrans_" id, "WmTitle_" id, "WmResult1_" id, "WmResult2_" id, "WmResult3_" id, "WmResult4_" id, "WmResult5_" id, "WmResult6_" id, "WmResult7_" id]
-        else if (type == GetLang("按键检测") || type == GetLang("手柄检测"))
-            keys := ["KcVar_" id]
-        else if (type == GetLang("抓图"))
-            keys := ["SsSX_" id, "SsSY_" id, "SsEX_" id, "SsEY_" id, "SsResName_" id]
-        else if (type == GetLang("注释"))
-            keys := ["CommentText_" id]
-        else if (type == GetLang("循环")) {
-            keys := ["LoopCount_" id]
-            loop 4 {
-                p := "LoopC" A_Index
-                keys.Push(p "Name_" id, p "Var_" id)
-            }
-        } else if (type == GetLang("如果")) {
-            keys := ["IfSaveName_" id, "IfTrueVal_" id, "IfFalseVal_" id]
-            loop 4 {
-                p := "IfC" A_Index
-                keys.Push(p "Name_" id, p "Var_" id)
-            }
-        } else if (type == GetLang("如果Pro")) {
+                prefixes.Push("VarS" A_Index "Name", "VarS" A_Index "Copy", "VarS" A_Index "Min", "VarS" A_Index "Max", "VarS" A_Index "CopyTxt")
+        } else if (t == "变量提取") {
+            prefixes.Push("ExSX", "ExSY", "ExEX", "ExEY", "ExCnt", "ExInt")
+            loop 6
+                prefixes.Push("ExV" A_Index "Name")
+        } else if (t == "运算") {
+            loop 4
+                prefixes.Push("OpS" A_Index "Target")
+        } else if (t == "运行" || t == "运行Pro") {
+            prefixes.Push("RunTarget")
+            if (t == "运行Pro")
+                prefixes.Push("RunStdIn", "RunSave1", "RunSave2", "RunSave3")
+        } else if (t == "窗口管理" || t == "窗口信息" || t == "窗口操作") {
+            prefixes.Push("WmX", "WmY", "WmW", "WmH", "WmTrans", "WmTitle")
+            loop 7
+                prefixes.Push("WmResult" A_Index)
+        } else if (t == "循环" || t == "如果") {
+            pfx := (t == "循环") ? "LoopC" : "IfC"
+            prefixes.Push((t == "循环") ? "LoopCount" : "IfSaveName")
+            if (t == "如果")
+                prefixes.Push("IfTrueVal", "IfFalseVal")
+            loop 4
+                prefixes.Push(pfx A_Index "Name", pfx A_Index "Var")
+        } else if (t == "如果Pro") {
             loop 4 {
                 ci := A_Index
-                loop 4 {
-                    ps := "IfProC" ci "S" A_Index
-                    keys.Push(ps "Name_" id, ps "Var_" id)
-                }
+                loop 4
+                    prefixes.Push("IfProC" ci "S" A_Index "Name", "IfProC" ci "S" A_Index "Var")
             }
-        } else if (type == GetLang("等待")) {
-            keys := ["WaitInterval_" id, "WaitVarName_" id, "WaitVarVal_" id, "WaitKey_" id,
-                "WaitSX_" id, "WaitSY_" id, "WaitEX_" id, "WaitEY_" id, "WaitProc_" id,
-                "WaitWin_" id, "WaitFile_" id, "WaitDateVal_" id]
-        } else if (type == GetLang("等待确定"))
-            keys := ["WcPrompt_" id, "WcTimeout_" id]
-        else if (type == GetLang("时间") || type == GetLang("倒计时")) {
-            keys := ["TimeTarget_" id, "TimeStart_" id, "TimeEnd_" id, "TimeTimeout_" id, "TimeInterval_" id,
-                "CdHour_" id, "CdMin_" id, "CdSec_" id, "CdVar_" id, "CdPosX_" id, "CdPosY_" id]
         }
-        for key in keys
-            this._PullEditTextIntoState(state, key)
+        for p in prefixes
+            this._PullEditTextIntoState(state, p "_" id)
     }
 
     ; 按键类型下拉项：0=按下 1=松开 2=点击（与 _KeyActionIndex / 节点构建顺序一致）
@@ -1639,53 +1619,31 @@ class MacroGraphHandlersMixin {
             ; 按节点补拉可拖拽数值字段（防止 Query(*) 未收录该键）
             this._PullFormalEditKeys(id, d.type, state)
         }
+        static handlerMap := Map(
+            "变量", "_OnFormalVariable", "变量提取", "_OnFormalExVariable", "运算", "_OnFormalOperation",
+            "运行", "_OnFormalRun", "运行Pro", "_OnFormalRun", "文本处理", "_OnFormalTextOps",
+            "RMT指令", "_OnRmtField", "后台鼠标", "_OnFormalBGMouse", "后台按键", "_OnFormalBGKey",
+            "窗口管理", "_OnFormalWindowManage", "窗口信息", "_OnFormalWindowManage", "窗口操作", "_OnFormalWindowManage",
+            "按键检测", "_OnFormalKeyCheck", "手柄检测", "_OnFormalKeyCheck", "抓图", "_OnFormalScreenShot",
+            "注释", "_OnFormalComment", "循环", "_OnFormalLoop", "如果", "_OnFormalIf",
+            "如果Pro", "_OnFormalIfPro", "等待", "_OnFormalWait", "等待确定", "_OnFormalWaitConfirm",
+            "时间", "_OnFormalTime", "倒计时", "_OnFormalTime"
+        )
         prev := this.HasOwnProp("_flushSilent") ? this._flushSilent : false
         this._flushSilent := true
         try {
-            t := d.type
-            if (t == GetLang("宏操作"))
+            t := d.type, k := GetLangKey(t)
+            if (k == "宏操作")
                 this._OnFormalSubMacro(id, "Count", state)
-            else if (t == GetLang("变量"))
-                this._OnFormalVariable(id, state, "", "Flush")
-            else if (t == GetLang("变量提取"))
-                this._OnFormalExVariable(id, state, "", "Flush")
-            else if (t == GetLang("运算"))
-                this._OnFormalOperation(id, state, "", "Flush")
-            else if (t == GetLang("运行") || t == GetLang("运行Pro"))
-                this._OnFormalRun(id, state, "", "Flush")
             else if (this._IsFileIOType(t))
                 this._OnFIOField(id, state, "", "Flush")
-            else if (t == GetLang("文本处理"))
-                this._OnFormalTextOps(id, state, "", "Flush")
-            else if (t == GetLang("数组")) {
+            else if (k == "数组") {
                 this._OnFormalArray(id, state, "", "Flush")
                 this._OnArrField(id, state, "", "Flush")
-            } else if (t == GetLang("RMT指令"))
-                this._OnRmtField(id, state, "", "Flush")
-            else if (t == GetLang("后台鼠标"))
-                this._OnFormalBGMouse(id, state, "", "Flush")
-            else if (t == GetLang("后台按键"))
-                this._OnFormalBGKey(id, state, "", "Flush")
-            else if ((t == GetLang("窗口管理") || t == GetLang("窗口信息") || t == GetLang("窗口操作")))
-                this._OnFormalWindowManage(id, state, "", "Flush")
-            else if (t == GetLang("按键检测") || t == GetLang("手柄检测"))
-                this._OnFormalKeyCheck(id, state, "", "Flush")
-            else if (t == GetLang("抓图"))
-                this._OnFormalScreenShot(id, state, "", "Flush")
-            else if (t == GetLang("注释"))
-                this._OnFormalComment(id, state, "", "Flush")
-            else if (t == GetLang("循环"))
-                this._OnFormalLoop(id, state, "", "Flush")
-            else if (t == GetLang("如果"))
-                this._OnFormalIf(id, state, "", "Flush")
-            else if (t == GetLang("如果Pro"))
-                this._OnFormalIfPro(id, state, "", "Flush")
-            else if (t == GetLang("等待"))
-                this._OnFormalWait(id, state, "", "Flush")
-            else if (t == GetLang("等待确定"))
-                this._OnFormalWaitConfirm(id, state, "", "Flush")
-            else if (t == GetLang("时间") || t == GetLang("倒计时"))
-                this._OnFormalTime(id, state, "", "Flush")
+            } else if (handlerMap.Has(k)) {
+                fn := handlerMap[k]
+                this.%fn%(id, state, "", "Flush")
+            }
         } finally {
             this._flushSilent := prev
         }

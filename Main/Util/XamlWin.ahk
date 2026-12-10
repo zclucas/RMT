@@ -433,6 +433,7 @@ class XamlWin {
     static Open(ui, fill := "", ownerHwnd := "", activate := true, waitMs := 0) {
         if (!IsObject(ui))
             return false
+        RmtTaskbarIdentity.Prepare(ui)
         XamlWin.QueueTheme(ui)
         if (fill != "") {
             try {
@@ -466,7 +467,7 @@ class XamlWin {
     static _ApplyChrome(ui, ownerHwnd := "", activate := true) {
         if (!IsObject(ui) || !ui.HasProp("wpfHwnd") || !ui.wpfHwnd)
             return false
-        ; 属主标记：_EnforceIndependent 据此判断该窗口已设属主，不应清除。
+        ; 保留实际属主，供关闭与激活逻辑使用。
         ui._modalOwner := ownerHwnd
         popup := InStr(ui.xaml, 'ShowInTaskbar="False"')
         if (!popup) {
@@ -497,11 +498,6 @@ class XamlWin {
             ; SetForegroundWindow / WinActivate 属重复操作，且跨进程调用耗时约 125ms。
             XamlWin._DeferActivate(ui)
         }
-        ; 兜底：若 daemon 事后异步修改属主，在 2s 与 5s 后各反制一次
-        if (!popup) {
-            SetTimer(() => XamlWin._EnforceIndependent(ui), -2000)
-            SetTimer(() => XamlWin._EnforceIndependent(ui), -5000)
-        }
         return true
     }
 
@@ -512,6 +508,7 @@ class XamlWin {
     static OpenNoWait(ui, fill := "", ownerHwnd := "", deferTheme := false, asyncCreate := true) {
         if (!IsObject(ui))
             return false
+        RmtTaskbarIdentity.Prepare(ui)
         ; deferTheme：将主题推迟到窗口显示之后。主题为约 30 条 Resource 的同步批量更新，
         ; 与 Show 叠加会使主线程额外阻塞百余毫秒；代价是首帧使用默认配色，随后更正。
         if (!deferTheme)
@@ -589,57 +586,8 @@ class XamlWin {
             }
         }
     }
-
-    ; 开窗后的状态兜底：非模态窗口保持独立身份（属主被异步设回则解除）；
-    ; 模态窗口保留属主（压主窗口上方）。
-    ; RmtTaskbarGroup 已禁用折叠，不再 DeleteTab/AddTab（那会让任务栏图标反复注销/登记闪烁）。
-    static _EnforceIndependent(ui) {
-        if (!IsObject(ui) || !ui.HasProp("wpfHwnd") || !ui.wpfHwnd)
-            return
-        ; 无任务栏浮层不参与独立窗口修饰，尤其不能在关闭后被延迟任务 WinShow。
-        if (InStr(ui.xaml, 'ShowInTaskbar="False"'))
-            return
-        try {
-            hwnd := ui.wpfHwnd
-            modal := ui.HasProp("_modalOwner") && ui._modalOwner != ""
-            owner := DllCall(XamlWin._getWindowLong, "Ptr", hwnd, "Int", -8, "Ptr")
-            changed := false
-            if (!modal && owner != 0) {
-                DllCall(XamlWin._setWindowLong, "Ptr", hwnd, "Int", -8, "Ptr", 0)
-                changed := true
-            }
-            ex := DllCall(XamlWin._getWindowLong, "Ptr", hwnd, "Int", -20, "Ptr")
-            if (!(ex & 0x40000)) {
-                DllCall(XamlWin._setWindowLong, "Ptr", hwnd, "Int", -20, "Ptr", ex | 0x40000)
-                changed := true
-            }
-            if (changed)
-                DllCall("user32\SetWindowPos", "Ptr", hwnd, "Ptr", 0
-                    , "Int", 0, "Int", 0, "Int", 0, "Int", 0, "UInt", 0x37)
-        }
-    }
-
-    ; ITaskbarList 薄封装：slot 3=HrInit 4=AddTab 5=DeleteTab
-    static _tl := 0
-    static _TabOp(hwnd, slot) {
-        try {
-            if (!XamlWin._tl) {
-                clsid := Buffer(16), iid := Buffer(16)
-                DllCall("ole32\CLSIDFromString", "WStr", "{56FDF344-FD6D-11d0-958A-006097C9A090}", "Ptr", clsid)
-                DllCall("ole32\IIDFromString", "WStr", "{56FDF342-FD6D-11d0-958A-006097C9A090}", "Ptr", iid)
-                p := 0
-                hr := DllCall("ole32\CoCreateInstance", "Ptr", clsid, "Ptr", 0, "UInt", 1, "Ptr", iid, "Ptr*", &p, "HRESULT")
-                if (hr != 0 || !p)
-                    return
-                v := NumGet(NumGet(p, "Ptr"), 3 * A_PtrSize, "Ptr")
-                DllCall(v, "Ptr", p, "HRESULT")
-                XamlWin._tl := p
-            }
-            v := NumGet(NumGet(XamlWin._tl, "Ptr"), slot * A_PtrSize, "Ptr")
-            DllCall(v, "Ptr", XamlWin._tl, "Ptr", hwnd, "HRESULT")
-        }
-    }
 }
+
 
 ; 子窗普通按钮：与主界面一致的悬停/按下（MainButton* + Accent 描边）。
 ; keyed=true 时带 x:Key，便于注入资源字典；false 时作 TargetType 默认样式。

@@ -340,6 +340,7 @@
         treeCtx.Add("MenuItem").Name("MenuEditCmd").Header(GetLang("编辑"))
         treeCtx.Add("Separator")
         treeCtx.Add("MenuItem").Name("MenuCopyCmd").Header(GetLang("复制"))
+        treeCtx.Add("MenuItem").Name("MenuSharedCopyCmd").Header(GetLang("共享复制")).Visibility("Collapsed")
         treeCtx.Add("MenuItem").Name("MenuPasteCmd").Header(GetLang("粘贴"))
         treeCtx.Add("Separator")
         miInsertNext := treeCtx.Add("MenuItem").Name("MenuInsertNextCmd").Header(GetLang("插入指令"))

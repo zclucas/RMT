@@ -511,9 +511,9 @@ class BrowserGui {
         XamlWin.OnLoadTheme(this.ui)
         SetTimer(this._UpdateDragPreviewButton.Bind(this), -1)
         if (!this._playHotkeys.Length)
-            this._playHotkeys := WinHotkey.Register(["!l"], XamlWin.BindCurrent(this, "TriggerMacro"), this.Hwnd())
+            this._playHotkeys := WinHotkey.Register(["!l"], XamlWin.BindCurrent(this, "TriggerMacro"), this.Hwnd(), true)
         if (!this._pickHotkeys.Length)
-            this._pickHotkeys := WinHotkey.Register(["F1"], XamlWin.BindCurrent(this, "OnPickF1"), this.Hwnd())
+            this._pickHotkeys := WinHotkey.Register(["F1"], XamlWin.BindCurrent(this, "OnPickF1"), this.Hwnd(), true)
     }
 
     _UpdateDragPreviewButton() {

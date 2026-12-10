@@ -1,29 +1,28 @@
 #Requires AutoHotkey v2.0
 
 ; 窗口级热键管理器：替代原 WindowHotkeyManager 和全局 SoftHotKeyArr
-; 键盘键（带 ownerHwnd）→ AHK 原生 Hotkey + HotIfWinActive，仅在目标窗口前台时拦截，失焦时按键透传给其他程序
+; 键盘键（带 ownerHwnd）→ 默认限前台；编辑窗口可指定 background，在窗口存续期间生效
 ; 键盘键（不带 ownerHwnd）→ Win32 RegisterHotKey，系统级拦截（供轮盘等需要全局捕获的场景）
 ; 鼠标键（Wheel/LButton）→ 集中注册一次，按需订阅/取消订阅
 
 class WinHotkey {
+    static _registrationOrder := 0
     static _nextId := 0xA000          ; RegisterHotKey 起始 ID
     static _handlers := Map()         ; id → { key, callback }  （RegisterHotKey 用）
-    static _ahkHkEntries := Map()     ; token → { key, winTitle }  （AHK 原生 Hotkey 用，窗口级）
+    static _ahkHkEntries := Map()     ; token → { key, winTitle, order, condition }  （AHK 原生 Hotkey 用，窗口级）
     static _mouseHandlers := Map()    ; key → [callback1, callback2, ...]  （集中式鼠标热键）
     static _wmHooked := false
 
     ; ========== 键盘热键（各组件独立注册/注销）==========
 
     ; 注册键盘热键
-    ; ownerHwnd 可选：若提供，则使用 HotIfWinActive 仅在目标窗口前台时拦截（失焦时不吞键，透传给其他程序）
+    ; ownerHwnd 可选：默认仅在目标窗口前台时拦截；background 为 true 时，后台也可用
     ; 不提供 ownerHwnd 时使用 Win32 RegisterHotKey（系统级拦截，供轮盘等需要全局捕获的场景）
     ; 返回已注册的 ID/Token 数组，供调用者后续 Unregister 时使用
-    static Register(keys, callback, ownerHwnd := 0) {
+    static Register(keys, callback, ownerHwnd := 0, background := false) {
         ids := []
         if (ownerHwnd) {
-            ; 窗口级热键：HotIfWinActive 限定，避免全局吞键
             winTitle := "ahk_id " ownerHwnd
-            HotIfWinActive(winTitle)
             for idx, k in keys {
                 token := "ahk:" ownerHwnd ":" k
                 if (WinHotkey._ahkHkEntries.Has(token)) {
@@ -33,12 +32,17 @@ class WinHotkey {
                 try {
                     ; 带 "On" 注册：关闭时用 Hotkey(..., "Off") 注销后，仅传回调不会重新启用，
                     ; 需显式 "On" 才能在再次打开编辑器时恢复热键
+                    condition := background ? ObjBindMethod(WinHotkey, "_BackgroundHotkeyAvailable", token) : ""
+                    if (background)
+                        HotIf(condition)
+                    else
+                        HotIfWinActive(winTitle)
                     Hotkey(k, callback, "On")
-                    WinHotkey._ahkHkEntries[token] := { key: k, winTitle: winTitle }
+                    WinHotkey._ahkHkEntries[token] := { key: k, winTitle: winTitle, order: ++WinHotkey._registrationOrder, condition: condition }
                     ids.Push(token)
                 }
             }
-            HotIfWinActive  ; 复位上下文，避免影响后续 Hotkey 调用
+            HotIf()  ; 复位上下文，避免影响后续 Hotkey 调用
         } else {
             ; 全局热键：Win32 RegisterHotKey（系统级拦截）
             hwnd := A_ScriptHwnd
@@ -61,15 +65,38 @@ class WinHotkey {
         return ids
     }
 
+    ; 同键优先交给前台编辑窗；都在后台时交给最近注册的窗口，避免一次触发多个编辑器。
+    static _BackgroundHotkeyAvailable(token, *) {
+        if (!WinHotkey._ahkHkEntries.Has(token))
+            return false
+        key := WinHotkey._ahkHkEntries[token].key
+        selected := ""
+        latestOrder := 0
+        for candidate, entry in WinHotkey._ahkHkEntries {
+            if (entry.key != key || !IsObject(entry.condition) || !WinExist(entry.winTitle))
+                continue
+            if (WinActive(entry.winTitle))
+                return candidate == token
+            if (entry.order > latestOrder) {
+                selected := candidate
+                latestOrder := entry.order
+            }
+        }
+        return selected == token
+    }
+
     ; 注销指定 ID/Token 的键盘热键
     static UnregisterId(id) {
         if (Type(id) == "String" && SubStr(id, 1, 4) == "ahk:") {
             ; AHK 窗口级热键注销
             if (WinHotkey._ahkHkEntries.Has(id)) {
                 entry := WinHotkey._ahkHkEntries[id]
-                HotIfWinActive(entry.winTitle)
+                if (IsObject(entry.condition))
+                    HotIf(entry.condition)
+                else
+                    HotIfWinActive(entry.winTitle)
                 try Hotkey(entry.key, "Off")
-                HotIfWinActive  ; 复位上下文
+                HotIf()  ; 复位上下文
                 WinHotkey._ahkHkEntries.Delete(id)
             }
         } else if (WinHotkey._handlers.Has(id)) {

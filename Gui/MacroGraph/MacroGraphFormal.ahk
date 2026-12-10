@@ -1081,12 +1081,16 @@ class MacroGraphFormalMixin {
     _FillBGMouseBody(id, d, body) {
         lw := this._FormalLW(), cw := this._FormalCW()
         varList := GetGuiVarArr()
-        opTypes := GetLangArr(["点击", "双击", "按下", "松开"])
-        mouseTypes := GetLangArr(["左键", "中键", "右键", "滚轮"])
+        opTypes := GetLangArr(CmdEnumBgOperNames())
+        mouseTypes := GetLangArr(CmdEnumBGMouseNames())
         ot := CmdEnumZh(d.HasOwnProp("bgOperateType") ? d.bgOperateType : "点击", CmdEnumBgOperNames())
-        mt := CmdEnumZh(d.HasOwnProp("bgMouseType") ? d.bgMouseType : "左键", CmdEnumMouseBtnNames())
+        mt := CmdEnumZh(d.HasOwnProp("bgMouseType") ? d.bgMouseType : "左键", CmdEnumBGMouseNames())
+        if (mt == "光标")
+            ot := "移动"
         isScroll := mt == "滚轮"
-        showClickTime := !isScroll && (ot == "点击" || ot == "双击")
+        isDrag := !isScroll && mt != "光标" && ot == "A到B拖拽"
+        showSpeed := !isScroll && (mt == "光标" || ot == "移动" || ot == "拖拽" || isDrag)
+        showClickTime := !isScroll && mt != "光标" && (ot == "点击" || ot == "双击")
         tt := d.HasOwnProp("targetTitle") ? d.targetTitle : ""
         px := d.HasOwnProp("bgPosVarX") ? d.bgPosVarX : 100
         py := d.HasOwnProp("bgPosVarY") ? d.bgPosVarY : 100
@@ -1096,11 +1100,15 @@ class MacroGraphFormalMixin {
         titleRow := body.Add("StackPanel").Name("BgmTitleRow_" id).Orientation("Horizontal").Margin("0,5,0,0")
         this._MakeWindowBindingCombo(titleRow, "BgmTitle_" id, tt, "130")
         titleRow.Add("Button").Name("BgmTitleEdit_" id).Content(GetLang("编辑")).FontSize(this._MGFontSize(11)).Height("20").Margin("4,0,0,0").Padding("8,0").Cursor("Hand")
-        this._AddComboRow(body, "BgmMouseRow_" id, GetLang("鼠标按键"), "BgmMouseCmb_" id, mouseTypes, CmdEnumIndex(mt, CmdEnumMouseBtnNames()), true, true, lw, cw)
-        this._AddComboRow(body, "BgmOpRow_" id, GetLang("按键操作"), "BgmOpCmb_" id, opTypes, CmdEnumIndex(ot, CmdEnumBgOperNames()), !isScroll, !isScroll, lw, cw)
+        this._AddComboRow(body, "BgmMouseRow_" id, GetLang("鼠标对象"), "BgmMouseCmb_" id, mouseTypes, CmdEnumIndex(mt, CmdEnumBGMouseNames()), true, true, lw, cw)
+        this._AddComboRow(body, "BgmOpRow_" id, GetLang("执行操作"), "BgmOpCmb_" id, opTypes, CmdEnumIndex(ot, CmdEnumBgOperNames()), !isScroll, !isScroll && mt != "光标", lw, cw)
+        this._AddComboRow(body, "BgmModeRow_" id, GetLang("移动方式"), "BgmMode_" id, GetLangArr(["绝对移动", "相对移动"]), CmdEnumIndex(d.bgMoveMode, ["绝对移动", "相对移动"]), !isDrag, true, lw, cw)
+        this._AddEditableComboRow(body, "BgmSpeedRow_" id, GetLang("移动速度"), "BgmSpeed_" id, varList, d.bgSpeed, showSpeed, lw, cw)
         this._AddFieldRow(body, "BgmTimeRow_" id, GetLang("点击时间"), "BgmTime_" id, ctm, showClickTime, true, "", "", "", lw, cw, , GetLang("从按下到松开的毫秒数。"))
         this._AddEditableComboRow(body, "BgmXRow_" id, GetLang("坐标X"), "BgmX_" id, varList, px, true, lw, cw)
         this._AddEditableComboRow(body, "BgmYRow_" id, GetLang("坐标Y"), "BgmY_" id, varList, py, true, lw, cw)
+        this._AddEditableComboRow(body, "BgmEndXRow_" id, GetLang("终点坐标X"), "BgmEndX_" id, varList, d.bgEndPosVarX, isDrag, lw, cw)
+        this._AddEditableComboRow(body, "BgmEndYRow_" id, GetLang("终点坐标Y"), "BgmEndY_" id, varList, d.bgEndPosVarY, isDrag, lw, cw)
         this._AddFieldRow(body, "BgmSVRow_" id, GetLang("垂直滚动"), "BgmSV_" id, sv, isScroll, true, "", "", "", lw, cw)
         this._AddFieldRow(body, "BgmSHRow_" id, GetLang("水平滚动"), "BgmSH_" id, sh, isScroll, true, "", "", "", lw, cw)
     }
@@ -1729,6 +1737,9 @@ class MacroGraphFormalMixin {
             this._FormalTrackCombo(id, "BgmOpCmb", h, runtime)
             this._FormalTrackCombo(id, "BgmMouseCmb", h, runtime)
             this._FormalTrackField(id, "BgmTime", h, runtime)
+            this._FormalTrackCombo(id, "BgmMode", h, runtime)
+            for prefix in ["BgmSpeed", "BgmEndX", "BgmEndY"]
+                this._FormalTrackEditCombo(id, prefix, h, runtime)
             this._FormalTrackEditCombo(id, "BgmX", h, runtime)
             this._FormalTrackEditCombo(id, "BgmY", h, runtime)
             this._FormalTrackField(id, "BgmSV", h, runtime)

@@ -1023,7 +1023,38 @@ class MacroTreeAdapter {
             . '</Grid>'
         xml .= '<TextBlock Name="Txt_' node.id '" Text="' dispText '" VerticalAlignment="Center" Foreground="{DynamicResource TextMain}" FontSize="{Binding FontSize, RelativeSource={RelativeSource AncestorType=ListBox}}" FontFamily="' this._JoyListFont() '"/>'
         xml .= '</StackPanel></Border>'
+        if (IsObject(blk))
+            xml := this._WrapOuterBlockBorders(node, blk.blkNode, xml, depth, colMode)
         return xml
+    }
+
+    _WrapOuterBlockBorders(node, innerBlkNode, innerXml, depth, colMode) {
+        outers := []
+        p := innerBlkNode.parent
+        while (IsObject(p)) {
+            if (this._IsBlockCommentNode(p))
+                outers.Push(p)
+            p := p.parent
+        }
+        if (outers.Length == 0)
+            return innerXml
+        bars := ""
+        i := outers.Length
+        while (i >= 1) {
+            ob := outers[i]
+            mLeft := 0
+            if (colMode) {
+                relD := depth - (this._Depth(node) - this._Depth(ob))
+                if (relD > 0)
+                    mLeft := relD * 16
+            } else if (IsObject(ob.parent)) {
+                mLeft := this._WidthBeforeIcon(ob.parent)
+            }
+            hex := this._BlockCommentColor(ob)
+            bars .= '<Border Width="3" HorizontalAlignment="Left" VerticalAlignment="Stretch" Background="' hex '" Margin="' mLeft ',0,0,0" IsHitTestVisible="False"/>'
+            i -= 1
+        }
+        return '<Grid HorizontalAlignment="Stretch">' bars innerXml '</Grid>'
     }
 
     _BuildCardXml(node, depth, flatIdx := 0) {

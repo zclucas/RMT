@@ -7,6 +7,11 @@
 ; =====================================================================
 
 class BGKeyGui {
+    static KeyGap := 10
+    static KeyHeight := 28
+    static KeyRowPitch := 38
+    static MainKeyWidth := 735
+
     _autoRemark := ""
     __new() {
         this.ParentTile := ""
@@ -48,7 +53,10 @@ class BGKeyGui {
         }
         this.Init(cmd)
         this.Refresh()
-        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
+        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
+            this._CloseWindow()
+            return
+        }
         this.ToggleFunc(true)
     }
 
@@ -67,71 +75,78 @@ class BGKeyGui {
         main.Rows(titleHeight, "*")
 
         ; === 标题栏（执行钮走通用 BtnCmdPlay）===
-        chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight)
+        chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight, , , , , , false)
 
         ; === 内容 ===
-        body := chrome.Body.Add("Grid").Margin("8,4,8,8")
-        body.Rows("Auto", "Auto", "Auto", "48")
+        body := main.Add("Grid").Grid_Row(1).Margin("20,6,20,20")
+        body.Rows("Auto", "Auto", "Auto", "Auto")
 
-        ; 行0：窗口信息 + 备注居中，间距 200px
-        top := body.Add("StackPanel").Grid_Row(0).Orientation("Horizontal")
-            .HorizontalAlignment("Center").VerticalAlignment("Center").Margin("0,2,0,4")
+        ; 行0：窗口信息与备注两列，输入起点由标签组件统一对齐
+        top := body.Add("Grid").Name("BGKeyTopRow").Grid_Row(0).HorizontalAlignment("Center").Margin("0,2,0,4")
+        top.Cols("Auto", "28", "Auto")
 
-        front := top.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center")
-        CmdEditorForm.Label(front, "目标窗口").VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+        front := top.Add("DockPanel").Grid_Column(0).VerticalAlignment("Center")
+        CmdEditorForm.Label(front, "目标窗口").DockPanel_Dock("Left").VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
             .ToolTip(this._BGHelpText())
-        CmdEditorForm.WindowBindingCombo(front, "FrontCon").Width(200).Margin("4,0,0,0")
-        editBtn := front.Add("Button").Name("BtnEdit").Content(GetLang("编辑")).Height(28).MinHeight(28).Padding("14,0").Margin("6,0,0,0").Cursor("Hand")
-            .Background("{DynamicResource ControlBg}").Foreground("{DynamicResource TextMain}")
-            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
-        editBtn.InjectResources(XamlFluentButtonStyle())
+        CmdEditorForm.IconButton(front, "BtnEdit", 0xE70F, "编辑").DockPanel_Dock("Right").Margin("6,0,0,0")
+        CmdEditorForm.WindowBindingCombo(front, "FrontCon").Width(200)
 
-        remark := top.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center").Margin("200,0,0,0")
-        CmdEditorForm.Label(remark, "备注").VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        remark.Add("TextBox").Name("RemarkCon").Width(200).Height(26).MinHeight(26).Margin("4,0,0,0")
-            .Style("{StaticResource RmtSingleLineTextBox}")
+        remark := top.Add("DockPanel").Grid_Column(2).VerticalAlignment("Center")
+        CmdEditorForm.Label(remark, "备注").DockPanel_Dock("Left").VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+        remark.Add("TextBox").Name("RemarkCon").Style("{StaticResource RmtSingleLineTextBox}").Width(200).Height(26).MinHeight(26)
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
-            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1").VerticalContentAlignment("Center").Padding("4,0")
+            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
 
         ; 行1：按键网格（无 GroupBox / 无提示标题）
-        sv := body.Add("ScrollViewer").Grid_Row(1).Margin("0,4,0,0")
-            .VerticalScrollBarVisibility("Auto").HorizontalScrollBarVisibility("Disabled").ClipToBounds("True")
-        kbHost := sv.Add("Grid")
-        this._keyGrid := kbHost.Add("Canvas").Width("1109").Height("270").HorizontalAlignment("Center").VerticalAlignment("Top")
+        sv := body.Add("ScrollViewer").Name("KeyboardViewport").Grid_Row(1).Margin("0,14,0,0")
+            .VerticalScrollBarVisibility("Disabled").HorizontalScrollBarVisibility("Disabled").ClipToBounds("True")
+        kbHost := sv.Add("Viewbox").Name("KeyboardViewbox").Stretch("Uniform").StretchDirection("DownOnly")
+            .SetMarkup("Width", "{Binding ViewportWidth, ElementName=KeyboardViewport}")
+        this._keyGrid := kbHost.Add("Canvas").Name("KeyboardCanvas").Tag("RmtKeyboardLayout")
 
-        ; 行2：类型 / 点击时长 / 点击次数 / 每次间隔（居中）
-        bottom := body.Add("StackPanel").Grid_Row(2).Orientation("Horizontal").HorizontalAlignment("Center").Margin("10,12,10,2").VerticalAlignment("Center")
-        CmdEditorForm.Label(bottom, "按键操作").VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        kt := bottom.Add("ComboBox").Name("KeyTypeCon").Width(80).Height(26).MinHeight(26).Margin("4,0,0,0")
+        ; 行2：类型/时长/次数/间隔（按可见参数整体居中）
+        bottom := body.Add("StackPanel").Name("KeyParameterRow").Grid_Row(2).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center").Margin("10,18,10,8")
+        typeBox := bottom.Add("StackPanel").Name("TypeBox").Orientation("Horizontal").VerticalAlignment("Center")
+        CmdEditorForm.Label(typeBox, "按键操作").Width(CmdEditorForm.LabelWidth()).Name("KeyTypeLabel").VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+        kt := typeBox.Add("ComboBox").Name("KeyTypeCon").Width(120).Height(26).MinHeight(26).Margin("0")
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
         for t in GetLangArr(["按下", "松开", "点击"])
             kt.Add("ComboBoxItem").Content(t)
-        CmdEditorForm.Label(bottom, "点击时长").Name("HoldTimeTipCon").ToolTip(GetLang("从按下到松开的毫秒数。")).VerticalAlignment("Center").Margin("15,0,0,0").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        bottom.Add("TextBox").Name("HoldTimeCon").Width(60).Height(26).MinHeight(26)
-            .Style("{StaticResource RmtSingleLineTextBox}")
-            .VerticalContentAlignment("Center").Padding("4,0").TextAlignment("Center").FontSize(CmdEditorForm.FontSize()).Margin("6,0,0,0")
-            .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
-            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1").Tag("NumOnly|NoIME|MaxLen:5")
-        CmdEditorForm.Label(bottom, "点击次数").Name("KeyCountTipCon").VerticalAlignment("Center").Margin("15,0,0,0").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        bottom.Add("TextBox").Name("KeyCountCon").Width(60).Height(26).MinHeight(26)
-            .Style("{StaticResource RmtSingleLineTextBox}")
-            .VerticalContentAlignment("Center").Padding("4,0").TextAlignment("Center").FontSize(CmdEditorForm.FontSize()).Margin("6,0,0,0")
-            .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
-            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1").Tag("NumOnly|NoIME|MaxLen:5")
-        CmdEditorForm.Label(bottom, "每次间隔").Name("PerIntervalTipCon").ToolTip(GetLang("两次操作之间等待的毫秒数。")).VerticalAlignment("Center").Margin("15,0,0,0").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        bottom.Add("TextBox").Name("PerIntervalCon").Width(60).Height(26).MinHeight(26)
-            .Style("{StaticResource RmtSingleLineTextBox}")
-            .VerticalContentAlignment("Center").Padding("4,0").TextAlignment("Center").FontSize(CmdEditorForm.FontSize()).Margin("6,0,0,0")
-            .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
-            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1").Tag("NumOnly|NoIME|MaxLen:5")
+        HoldTimeBox := bottom.Add("StackPanel").Name("HoldTimeBox").Orientation("Horizontal").VerticalAlignment("Center").Margin("40,0,0,0")
+        CmdEditorForm.Label(HoldTimeBox, "点击时长").Width(CmdEditorForm.LabelWidth()).Name("HoldTimeTipCon").ToolTip(GetLang("从按下到松开的毫秒数。")).VerticalAlignment("Center").Margin("0").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+        HoldTimeBox.Add("TextBox").Name("HoldTimeCon").Width(120).Height(26).MinHeight(26)
+            .VerticalContentAlignment("Center").Padding("4,0")
+            .TextAlignment("Center").FontSize(CmdEditorForm.FontSize()).Margin("0")
+            .Foreground("{DynamicResource InputText}")
+            .Background("{DynamicResource InputBg}")
+            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
+            .Tag("NumOnly|NoIME|MaxLen:5")
+        KeyCountBox := bottom.Add("StackPanel").Name("KeyCountBox").Orientation("Horizontal").VerticalAlignment("Center").Margin("40,0,0,0")
+        CmdEditorForm.Label(KeyCountBox, "点击次数").Width(CmdEditorForm.LabelWidth()).Name("KeyCountTipCon").VerticalAlignment("Center").Margin("0").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+        KeyCountBox.Add("TextBox").Name("KeyCountCon").Width(120).Height(26).MinHeight(26)
+            .VerticalContentAlignment("Center").Padding("4,0")
+            .TextAlignment("Center").FontSize(CmdEditorForm.FontSize()).Margin("0")
+            .Foreground("{DynamicResource InputText}")
+            .Background("{DynamicResource InputBg}")
+            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
+            .Tag("NumOnly|NoIME|MaxLen:5")
+        PerIntervalBox := bottom.Add("StackPanel").Name("PerIntervalBox").Orientation("Horizontal").VerticalAlignment("Center").Margin("40,0,0,0")
+        CmdEditorForm.Label(PerIntervalBox, "每次间隔").Width(CmdEditorForm.LabelWidth()).Name("PerIntervalTipCon").ToolTip(GetLang("两次操作之间等待的毫秒数。")).VerticalAlignment("Center").Margin("0").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+        PerIntervalBox.Add("TextBox").Name("PerIntervalCon").Width(120).Height(26).MinHeight(26)
+            .VerticalContentAlignment("Center").Padding("4,0")
+            .TextAlignment("Center").FontSize(CmdEditorForm.FontSize()).Margin("0")
+            .Foreground("{DynamicResource InputText}")
+            .Background("{DynamicResource InputBg}")
+            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
+            .Tag("NumOnly|NoIME|MaxLen:5")
 
-        ; 行3：清空 / 确定（同款样式，间距 200px）
-        btnRow := body.Add("StackPanel").Grid_Row(3).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center")
+        ; 行3：清空 / 确定（同款样式，间距 300 DIP）
+        btnRow := body.Add("StackPanel").Grid_Row(3).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Top").Margin("0,12,0,0")
         clearBtn := btnRow.Add("Button").Name("BtnClear").Content(GetLang("清空")).Width(88).Height(32).MinHeight(32).Cursor("Hand")
             .Background("{DynamicResource ActionBg}").Foreground("{DynamicResource ActionText}")
             .BorderBrush("{DynamicResource ActionStroke}").BorderThickness("1").FontSize(CmdEditorForm.FontSize()).FontWeight("Bold")
-            .Margin("0,0,200,0")
-        clearBtn.InjectResources(XamlFluentPrimaryButtonStyle())
+            .Margin("0,0,300,0")
+        clearBtn.InjectResources(FrontInfoGui._OkBtnHoverStyle())
         AddCmdOkBtn(btnRow, "BtnOk")
 
         ; === 生成按键网格 ===
@@ -140,7 +155,7 @@ class BGKeyGui {
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        CmdEditorForm.ApplyWindowSize(this.ui, title, 1188, this.OwnerHwnd, Map("Height", 460))
+        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="' (this._keyboardWidth + 48) '" SizeToContent="Height"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 
@@ -164,7 +179,7 @@ class BGKeyGui {
         this.ui.Update("KeyTypeCon", "SelectedIndex", "2")
     }
 
-    ; ---------------- 按键网格（与 KeyGui 同布局/文案，无鼠标区）----------------
+    ; ---------------- 按键网格（独立布局，仅保留可向目标窗口发送的键盘键位）----------------
 
     _SetKeyBtnState(con, selected) {
         this.ui.Update(con, "Background", selected ? this.SelectColor : this.UnSelectColor)
@@ -174,8 +189,8 @@ class BGKeyGui {
     _PlaceKey(value, display, x, y, width) {
         this._keySeq += 1
         name := "KeyBtn_" this._keySeq
-        btn := this._keyGrid.Add("Button").Name(name).Width(width).Height(25)
-            .SetProp("Canvas.Left", String(x - 10)).SetProp("Canvas.Top", String(y))
+        btn := this._keyGrid.Add("Button").Name(name).Width(width).Height(BGKeyGui.KeyHeight)
+            .SetProp("Canvas.Left", String(x - 20)).SetProp("Canvas.Top", String(y))
             .Content(display).FontSize(CmdEditorForm.FontSize()).Cursor("Hand").Padding("2,0").Tag("0")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource TextMain}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
@@ -185,16 +200,47 @@ class BGKeyGui {
     }
 
     _AddKeyRow(keys, y) {
+        ; 主键区按原按键宽度比例排布，保留 Tab/Shift 等宽键与错行关系。
+        ; 功能键保留分组，导航键与数字键由统一的列宽和间距定位。
+        mainKeys := []
         for item in keys {
-            this._PlaceKey(item[1], item[2], item[3], y, item[4])
+            if (item[3] <= BGKeyGui.MainKeyWidth + 20)
+                mainKeys.Push(item)
         }
+        if (y >= 60 && mainKeys.Length) {
+            totalWidth := 0
+            for item in mainKeys
+                totalWidth += item[4]
+            rowWidth := (y == 210) ? (3 * 60 + 2 * BGKeyGui.KeyGap) : BGKeyGui.MainKeyWidth
+            ; 移除 CapsLock 后保留字母区错行，A 行不拉伸到原锁定键位置。
+            startX := y == 120 ? 120 : 20
+            rowWidth -= startX - 20
+            scale := (rowWidth - (mainKeys.Length - 1) * BGKeyGui.KeyGap) / totalWidth
+            nextX := startX
+            for item in mainKeys {
+                item[3] := nextX
+                item[4] := Round(item[4] * scale, 2)
+                nextX += item[4] + BGKeyGui.KeyGap
+            }
+        } else {
+            for item in mainKeys {
+                if (RegExMatch(item[1], "^F\d+$")) {
+                    item[3] -= 5
+                    item[4] := 40
+                }
+            }
+        }
+        for item in keys
+            this._PlaceKey(item[1], item[2], item[3], y / 30 * BGKeyGui.KeyRowPitch, item[4])
     }
 
     _BuildKeyGrid() {
-        nx := 768, nw := 45, ng := 8
+        nx := BGKeyGui.MainKeyWidth + 20 + 18, nw := 50, ng := BGKeyGui.KeyGap
         n1 := nx, n2 := nx + nw + ng, n3 := nx + 2 * (nw + ng)
-        px := n3 + nw + 14, pw := 35, pg := 12
+        px := n3 + nw + 18, pw := 50, pg := BGKeyGui.KeyGap
         p1 := px, p2 := px + pw + pg, p3 := px + 2 * (pw + pg), p4 := px + 3 * (pw + pg)
+        this._keyboardWidth := p4 + pw - 20
+        this._keyGrid.Width(this._keyboardWidth).Height(7 * BGKeyGui.KeyRowPitch + BGKeyGui.KeyHeight + 4)
 
         this._AddKeyRow([
             ["F13","F13",120,35],["F14","F14",170,35],["F15","F15",220,35],["F16","F16",270,35],
@@ -204,13 +250,13 @@ class BGKeyGui {
             ["Esc","Esc",20,40],["F1","F1",120,35],["F2","F2",170,35],["F3","F3",220,35],["F4","F4",270,35],
             ["F5","F5",345,35],["F6","F6",395,35],["F7","F7",445,35],["F8","F8",495,35],
             ["F9","F9",570,35],["F10","F10",620,35],["F11","F11",670,35],["F12","F12",720,35],
-            ["PrintScreen","PrtScr",n1,nw],["ScrollLock","Scroll",n2,nw],["Pause","Pause",n3,nw]], 30)
+            ["Pause","Pause",n3,nw]], 30)
         this._AddKeyRow([
             ["``","~",20,35],["1","1",70,35],["2","2",120,35],["3","3",170,35],["4","4",220,35],
             ["5","5",270,35],["6","6",320,35],["7","7",370,35],["8","8",420,35],["9","9",470,35],
             ["0","0",520,35],["-","-",570,35],["=","=",620,35],["BS","Backspace",670,85],
             ["Ins","Ins",n1,nw],["Home","Home",n2,nw],["PgUp","PgUp",n3,nw],
-            ["NumLock","Num",p1,pw],["NumpadDiv","/",p2,pw],["NumpadMult","*",p3,pw],["NumpadSub","-",p4,pw]], 60)
+            ["NumpadDiv","/",p2,pw],["NumpadMult","*",p3,pw],["NumpadSub","-",p4,pw]], 60)
         this._AddKeyRow([
             ["Tab","Tab",20,60],["q","Q",100,35],["w","W",150,35],["e","E",200,35],["r","R",250,35],
             ["t","T",300,35],["y","Y",350,35],["u","U",400,35],["i","I",450,35],["o","O",500,35],
@@ -218,7 +264,7 @@ class BGKeyGui {
             ["Del","Del",n1,nw],["End","End",n2,nw],["PgDn","PgDn",n3,nw],
             ["Numpad7","7",p1,pw],["Numpad8","8",p2,pw],["Numpad9","9",p3,pw],["NumpadAdd","+",p4,pw]], 90)
         this._AddKeyRow([
-            ["CapsLock","CapsLock",20,75],["a","A",120,35],["s","S",170,35],["d","D",220,35],["f","F",270,35],
+            ["a","A",120,35],["s","S",170,35],["d","D",220,35],["f","F",270,35],
             ["g","G",320,35],["h","H",370,35],["j","J",420,35],["k","K",470,35],["l","L",520,35],
             [";",";",570,35],["'","'",620,35],["Enter","Enter",680,75],
             ["Numpad4","4",p1,pw],["Numpad5","5",p2,pw],["Numpad6","6",p3,pw]], 120)
@@ -228,21 +274,11 @@ class BGKeyGui {
             ["/","/",580,35],["RShift","RShift",670,85],["Up","↑",n2,nw],
             ["Numpad1","1",p1,pw],["Numpad2","2",p2,pw],["Numpad3","3",p3,pw],["NumpadEnter","Enter",p4,pw]], 150)
         this._AddKeyRow([
-            ["LCtrl","LCtrl",20,60],["LWin","LWin",95,60],["LAlt","LAlt",170,60],["Space","Space",245,210],
-            ["RAlt","RAlt",470,60],["RWin","RWin",545,60],["AppsKey","AppsKey",620,60],["RCtrl","RCtrl",695,60],
+            ["LCtrl","LCtrl",20,60],["LAlt","LAlt",170,60],["Space","Space",245,210],
+            ["RAlt","RAlt",470,60],["RCtrl","RCtrl",695,60],
             ["Left","←",n1,nw],["Down","↓",n2,nw],["Right","→",n3,nw],["Numpad0","0",p1,p2 + pw - p1],["NumpadDot","Del",p3,pw]], 180)
         this._AddKeyRow([
-            ["Ctrl","Ctrl",20,60],["Shift","Shift",95,60],["Alt","Alt",170,60],
-            ["Browser_Back",GetLang("后退"),245,60],["Browser_Forward",GetLang("前进"),320,60],
-            ["Browser_Refresh",GetLang("刷新"),395,60],["Browser_Stop",GetLang("停止"),470,60],
-            ["Browser_Search",GetLang("搜索"),545,60],["Browser_Favorites",GetLang("收藏夹"),620,60],
-            ["Browser_Home",GetLang("主页"),695,60],
-            ["Volume_Mute",GetLang("静音"),n1,nw],["Volume_Down",GetLang("音量-"),n2,nw],["Volume_Up",GetLang("音量+"),n3,nw]], 210)
-        this._AddKeyRow([
-            ["Launch_App1",GetLang("此电脑"),20,60],["Launch_App2",GetLang("计算器"),95,60],
-            ["Media_Next",GetLang("下一首"),170,60],["Media_Prev",GetLang("上一首"),245,60],
-            ["Media_Stop",GetLang("停止"),320,60],["Media_Play_Pause",GetLang("播放/暂停"),395,80],
-            ["Bright_Down",GetLang("亮度-"),545,60],["Bright_Up",GetLang("亮度+"),620,60]], 240)
+            ["Ctrl","Ctrl",20,60],["Shift","Shift",95,60],["Alt","Alt",170,60]], 210)
     }
 
     _RegisterKeyEvents() {
@@ -335,13 +371,9 @@ class BGKeyGui {
         isShowHoldTime := this._KeyTypeIndex() == "点击"
         isShowCount := isShowHoldTime
         isShowInterval := isShowCount && this.ui.Query("KeyCountCon") != 1
-        ; Hidden 保留占位，避免类型切换时整行控件左右跳动
-        this.ui.Update("HoldTimeTipCon", "Visibility", isShowHoldTime ? "Visible" : "Hidden")
-        this.ui.Update("HoldTimeCon", "Visibility", isShowHoldTime ? "Visible" : "Hidden")
-        this.ui.Update("KeyCountTipCon", "Visibility", isShowCount ? "Visible" : "Hidden")
-        this.ui.Update("KeyCountCon", "Visibility", isShowCount ? "Visible" : "Hidden")
-        this.ui.Update("PerIntervalTipCon", "Visibility", isShowInterval ? "Visible" : "Hidden")
-        this.ui.Update("PerIntervalCon", "Visibility", isShowInterval ? "Visible" : "Hidden")
+        this.ui.Update("HoldTimeBox", "Visibility", isShowHoldTime ? "Visible" : "Collapsed")
+        this.ui.Update("KeyCountBox", "Visibility", isShowCount ? "Visible" : "Collapsed")
+        this.ui.Update("PerIntervalBox", "Visibility", isShowInterval ? "Visible" : "Collapsed")
     }
 
     OnChangeEditValue(state, ctrl, event) {

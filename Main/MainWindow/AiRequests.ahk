@@ -211,7 +211,10 @@
             args := call.Has("arguments") ? String(call["arguments"]) : "{}"
             if (tcParts != "")
                 tcParts .= ","
-            tcParts .= '{"id":"' AiAssist._JsonEsc(cid) '","type":"function","function":{"name":"' AiAssist._JsonEsc(name) '","arguments":"' AiAssist._JsonEsc(args) '"}}'
+            tc := Map("id", cid, "type", "function", "function", Map("name", name, "arguments", args))
+            if (call.Has("extra_content") && Type(call["extra_content"]) == "Map")
+                tc["extra_content"] := call["extra_content"]
+            tcParts .= JSON.stringify(tc, 0)
         }
         asst := Map("role", "assistant", "content", content, "tool_calls", "[" tcParts "]")
         reason := AiAssist.ReasoningOf(payload)

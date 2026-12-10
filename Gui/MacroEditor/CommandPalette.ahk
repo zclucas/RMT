@@ -139,7 +139,7 @@
 
         favCnt := 0
         for config in this.SubGuiConfig
-            if (this._favSet.Has(config.name))
+            if (!IsDeltaMoveCmd(config.name) && this._favSet.Has(config.name))
                 favCnt++
 
         favBlock := panel.Add("Border").Background("{DynamicResource FoldHeaderBg}")
@@ -149,7 +149,7 @@
         this._AddCmdSectionHead(favInner, "FavToggle", "FavArrow", "FavCount", Chr(0xE734), GetLang("收藏"), this._favOpen, favCnt)
         favPanel := favInner.Add("StackPanel").Name("CmdFavPanel").Visibility(this._favOpen ? "Visible" : "Collapsed")
         for config in this.SubGuiConfig {
-            isFav := this._favSet.Has(config.name)
+            isFav := !IsDeltaMoveCmd(config.name) && this._favSet.Has(config.name)
             row := favPanel.Add("Grid").Name("FavRow_" config.propName).HorizontalAlignment("Stretch")
                 .Visibility(isFav ? "Visible" : "Collapsed")
             this._AddCmdRowBtn(row, config, "CmdBtnFav_" config.propName)
@@ -233,6 +233,8 @@
     }
 
     _CmdFilterMatch(name, q) {
+        if (IsDeltaMoveCmd(name))
+            return false
         if (q == "")
             return true
         return InStr(name, q) || InStr(GetLang(name), q)
@@ -249,7 +251,7 @@
         favVisible := 0
         for config in this.SubGuiConfig {
             match := this._CmdFilterMatch(config.name, q)
-            isFav := this._favSet.Has(config.name)
+            isFav := !IsDeltaMoveCmd(config.name) && this._favSet.Has(config.name)
             showFav := isFav && match
             try this.ui.Update("FavRow_" config.propName, "Visibility", showFav ? "Visible" : "Collapsed")
             if (showFav)
@@ -283,7 +285,7 @@
         isFav := false
         for config in this.SubGuiConfig {
             if (config.propName == propName) {
-                isFav := this._favSet.Has(config.name)
+                isFav := !IsDeltaMoveCmd(config.name) && this._favSet.Has(config.name)
                 break
             }
         }
