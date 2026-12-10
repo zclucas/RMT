@@ -1,4 +1,4 @@
-﻿
+
     _BuildItemCardOpen(ns := "", t := 0, i := 0, forbid := false, rowSel := false, colorHex := "Transparent") {
         nsAttr := ns != "" ? " " ns : ""
         nameAttr := t > 0 ? ' Name="ItemCard_' t '_' i '"' : ""

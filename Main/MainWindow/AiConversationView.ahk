@@ -1,4 +1,4 @@
-﻿
+
     _BuildAiAssistPanel(vg, idx) {
         isTree := this.sidePanelMode == "逻辑树"
         treeVis := isTree ? "Visible" : "Collapsed"

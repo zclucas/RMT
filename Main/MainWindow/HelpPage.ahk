@@ -1,4 +1,4 @@
-﻿
+
     ; ============ 帮助页 ============
     BuildHelpTab() {
         ; §23 Panel_ 编号 = TableInfo 位置：表集合新增「网络宏」后 Help 起顺延 +1，改按 Symbol 动态取位
