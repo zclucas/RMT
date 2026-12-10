@@ -315,7 +315,8 @@ class RmtExtensionCatalog {
                     Run('"' entry.dir '"')
                 return
             }
-            RmtDownloadManager.RequireOnline()
+            if (!RmtDownloadManager.ConfirmOnline(XamlWin.ActiveOwner()))
+                return
             urls := entry.urls.Clone()
             urls := [urls[backup && urls.Length > 1 ? 2 : 1]]
             if (entry.kind == "asset" || entry.kind == "yolo" || entry.kind == "bundle") {

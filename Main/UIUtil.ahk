@@ -27,6 +27,7 @@ global RMT_VERSION_DISPLAY := A_IsCompiled
     : RMT_VERSION
 
 ; 主窗句柄就绪等待：回调队列 + 截止时间 + 定时器开关（见 WaitMainWinReady）
+global RmtTrayReady := false
 global RmtWinReadyCbs := []
 global RmtWinReadyDeadline := 0
 global RmtWinReadyTimerOn := false
@@ -86,8 +87,9 @@ InitUI() {
     }
 
     ; 建窗走引擎异步通道，Show() 立即返回、这里不再 Sleep 轮询句柄。
-    ; 托盘必须在建窗前就可用：即使引擎建窗迟滞或句柄回调失败，关闭窗口后仍能恢复。
+    ; 先准备托盘菜单和图标，等主窗 LoadedHwnd 时一起显示；建窗失败则超时恢复托盘入口。
     CustomTrayMenu()
+    SetTimer(RevealStartupTray, -30000)
     ; 适配器/首屏刷新依赖句柄，交给 WaitMainWinReady 在句柄回传后执行；
     ; 主线程先回落到启动链，把 PluginInit、热键绑定这类不依赖界面的活并进引擎建窗期间。
     MyMainWin.BuildAndShow(,,, MainSoftData.IsReload && MacroFileSeedDefaults)
@@ -125,7 +127,57 @@ OnOpen() {
     }
 
     CfgWrite(false, SettingFile, SettingSection, "IsReload")
-    ; 首次打开不 WinMove/WinShow：主窗口 Opacity=0，内容填完再揭盖；再 Move 会抖一下
+    ; HWND 回传时首帧仍可能被 DWM 遮住，等揭盖后再显示并激活，避免窗口留在其它应用后面。
+    SetTimer(ShowMainWindowAfterFirstFrame.Bind(MyMainWin.ui, A_TickCount + 30000), -1)
+}
+
+ShowMainWindowAfterFirstFrame(ui, deadline) {
+    if (!IsObject(MyMainWin.ui) || MyMainWin.ui != ui || MyMainWin.closed)
+        return
+    hwnd := ui.wpfHwnd
+    if (!hwnd || !DllCall("user32\IsWindow", "Ptr", hwnd, "Int"))
+        return
+    cloaked := Buffer(4, 0)
+    pending := false
+    try pending := DllCall("dwmapi\DwmGetWindowAttribute", "Ptr", hwnd, "UInt", 14,
+        "Ptr", cloaked, "UInt", cloaked.Size, "Int") == 0 && NumGet(cloaked, 0, "UInt") != 0
+    if (pending) {
+        if (A_TickCount < deadline)
+            SetTimer(ShowMainWindowAfterFirstFrame.Bind(ui, deadline), -25)
+        else
+            RMTLogUi("主窗口", "等待首帧显示超时，保留托盘恢复入口。", RMT_LV_WARN)
+        return
+    }
+    ; 首次 Show 已由引擎完成；只在隐藏或最小化时恢复，避免重复登记任务栏按钮。
+    if (!DllCall("user32\IsWindowVisible", "Ptr", hwnd, "Int") || DllCall("user32\IsIconic", "Ptr", hwnd, "Int"))
+        MainSoftData.MyGui.Show()
+    else if (!WinActive("ahk_id " hwnd))
+        try WinActivate("ahk_id " hwnd)
+}
+
+; 主窗口开始进入任务栏时才展示托盘，启动期间的状态刷新只换图标，不提前显示。
+RevealStartupTray() {
+    global RmtTrayReady
+    SetTimer(RevealStartupTray, 0)
+    if (RmtTrayReady)
+        return
+    RmtTrayReady := true
+    A_IconHidden := false
+}
+
+; 主窗口实际属于引擎进程，需显式告诉任务栏固定后应启动 RMT，而不是引擎 DLL。
+class RmtTaskbarIdentity {
+    static LaunchCommand() {
+        return A_IsCompiled ? '"' A_ScriptFullPath '"' : '"' A_AhkPath '" "' A_ScriptFullPath '"'
+    }
+
+    static Resources() {
+        command := EscapeXamlXml(this.LaunchCommand())
+        icon := EscapeXamlXml(A_WorkingDir "\Images\Soft\rabit.ico,0")
+        return '<sys:String x:Key="RmtTaskbarRelaunchCommand">' command '</sys:String>'
+            . '<sys:String x:Key="RmtTaskbarRelaunchIcon">' icon '</sys:String>'
+    }
+
 }
 
 ; 主窗口关闭时清理所有鼠标热键订阅
@@ -318,7 +370,8 @@ UpdateMacroTrayIcon() {
     MacroStatusGui.Refresh(state)
     ; Freeze 防止源码运行时 Suspend/Pause 在回调结束后覆盖为 AHK 内置图标。
     TraySetIcon(GetMacroUiIconPath(state), 1, true)
-    A_IconHidden := false
+    if (RmtTrayReady)
+        A_IconHidden := false
     labels := Map("sleep", "休眠中", "pause", "暂停中", "running", "运行中", "idle", "就绪")
     tip := "RMTv" RMT_VERSION_DISPLAY " · " GetLang(labels[state])
     if (IsProcessElevated())

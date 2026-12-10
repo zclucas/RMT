@@ -253,6 +253,7 @@ class ViGEmXb360 extends ViGEmTarget {
             loop 4 {
                 slot := A_Index - 1
                 if (!occupied.Has(slot) && IsObject(XInput_GetState(slot))) {
+                    this.XInputSlot := slot
                     ready := true
                     break
                 }

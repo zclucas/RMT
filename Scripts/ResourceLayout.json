@@ -5,7 +5,6 @@
     "ico.zip",
     "RMT.zip",
     "Xaml.zip",
-    "Input.zip",
     "Audio.zip",
     "ViGEm.zip",
     "AhiDriver.zip",
@@ -23,7 +22,6 @@
     "Xaml.zip"
   ],
   "shared": [
-    "Input.zip",
     "Audio.zip",
     "ViGEm.zip",
     "AhiDriver.zip",
@@ -52,7 +50,6 @@
     "ico.zip": "界面图标",
     "RMT.zip": "主程序配套组件、Worker 与帮助文档",
     "Xaml.zip": "界面引擎与动图支持",
-    "Input.zip": "键鼠输入组件",
     "Audio.zip": "提示音",
     "ViGEm.zip": "虚拟 Xbox 手柄",
     "AhiDriver.zip": "底层键鼠驱动",
@@ -113,7 +110,6 @@
   ],
   "universal": [
     "Audio.zip",
-    "Input.zip",
     "ViGEm.zip"
   ],
   "required_by_arch": {
@@ -122,7 +118,6 @@
       "ico.zip",
       "RMT.zip",
       "Xaml.zip",
-      "Input.zip",
       "Audio.zip",
       "ViGEm.zip",
       "AhiDriver.zip",
@@ -138,7 +133,6 @@
       "ico.zip",
       "RMT.zip",
       "Xaml.zip",
-      "Input.zip",
       "Audio.zip",
       "ViGEm.zip",
       "AhiDriver.zip",

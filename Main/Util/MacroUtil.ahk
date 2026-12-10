@@ -1079,8 +1079,7 @@ OnMMProOnce(tableItem, index, Data) {
     }
     if (mouseObject == "滚轮")
         button := action == "向下滚动" ? "WheelDown" : "WheelUp"
-    actionMap := Map("AHK Send", SendNormalKey, "keybd_event", SendGameModeKey, "罗技", SendLogicKey, "AHI", SendAHIKey, "VIIPER", SendViiperKey)
-    sendAction := actionMap[RuntimeChoice.Key("KeyMode", keyMode)]
+    sendAction := KeyboardSender(RuntimeChoice.Key("KeyMode", keyMode))
     loop count {
         WaitIfPaused(tableItem, index)
         if (item && item.Killed)
@@ -1941,9 +1940,6 @@ OnPressKey(tableItem, cmd, index) {
     ; 录制产生的通用键名（AxisLXMin/DpadUp/AxisLT/JoyN 等）→ 友好键名（JoyAxisLXMin/JoyDpadUp/JoyLT/JoyA），
     ; 否则摇杆/方向键/扳机不含 "JoyAxis"/"JoyDpad" 前缀，会落到普通按键发送而无效
     keyName := MySoftData.GetJoyFriendlyKey(keyName)
-    isJoyKey := InStr(keyName, "Joy")
-    isJoyAxis := InStr(keyName, "JoyAxis")
-    isJoyDpad := InStr(keyName, "JoyDpad")
     item := GetItemByIndex(tableItem, index)
     if (!item)
         return
@@ -1968,22 +1964,11 @@ OnPressKey(tableItem, cmd, index) {
         JoyDebugLog(Format("OnPressKey AXIS cmd={} key={} value={} mode={} pool={} killed={}"
             , cmd, axisKey, axisValue, item.Mode, WorkPoolEnabled(), item.Killed), "press")
         ; 连续语义：恒定 state=1（设到 axisValue 并 TrackDown 保持）。axisValue=0 即回中/归零。
-        SendJoyAxisValueKey(axisKey, 1, axisValue, tableItem, index)
+        SendJoyKey(axisKey, 1, tableItem, index, axisValue)
         return
     }
 
-    actionMap := Map("AHK Send", SendNormalKey, "keybd_event", SendGameModeKey, "罗技", SendLogicKey, "AHI", SendAHIKey, "VIIPER", SendViiperKey)
-    action := actionMap[RuntimeChoice.Key("KeyMode", item.Mode)]
-    action := isJoyKey ? SendJoyBtnKey : action
-    action := isJoyAxis ? SendJoyAxisKey : action
-    action := isJoyDpad ? SendJoyDpadKey : action
-
-    if (isJoyKey || isJoyAxis || isJoyDpad) {
-        actionName := isJoyDpad ? "SendJoyDpadKey" : (isJoyAxis ? "SendJoyAxisKey" : "SendJoyBtnKey")
-        JoyDebugLog(Format("OnPressKey cmd={} key={} type={} mode={} action={} pool={} killed={} HasJoyMacro={}"
-            , cmd, keyName, keyTypeVal, item.Mode, actionName
-            , WorkPoolEnabled(), item.Killed, MySoftData.HasJoyMacro), "press")
-    }
+    action := KeyboardSender(RuntimeChoice.Key("KeyMode", item.Mode))
 
     keyType := keyTypeVal
     loop count {
@@ -2080,25 +2065,14 @@ ReplaceKeySend(tableID, itemID, state) {
     infos := StrSplit(item.Macro, ",")
     mode := "AHK Send"
     try mode := RuntimeChoice.Key("KeyMode", item.Mode)
-    actionMap := Map("AHK Send", SendNormalKey, "keybd_event", SendGameModeKey, "罗技", SendLogicKey, "AHI", SendAHIKey, "VIIPER", SendViiperKey)
-    if (!actionMap.Has(mode))
-        mode := "AHK Send"
-    baseAction := actionMap[mode]
+    baseAction := KeyboardSender(mode)
     loop infos.Length {
         assistKey := Trim(infos[A_Index])
         assistKey := StrReplace(assistKey, "逗号", ",")
         if (assistKey = "")
             continue
         assistKey := MySoftData.GetJoyFriendlyKey(assistKey)
-        ; 每个替换键独立分发，允许键鼠与手柄混选；手柄输出不受键鼠模拟模式影响。
-        action := baseAction
-        if (InStr(assistKey, "JoyAxis") == 1)
-            action := SendJoyAxisKey
-        else if (InStr(assistKey, "JoyDpad") == 1)
-            action := SendJoyDpadKey
-        else if (InStr(assistKey, "Joy") == 1)
-            action := SendJoyBtnKey
-        action(assistKey, state, tableItem, index)
+        SendSingleKey(assistKey, state, tableItem, index, baseAction)
     }
 }
 
@@ -2598,14 +2572,9 @@ IsCheckKeyPressed(key, stateMode, axisCmp := 2, isJoy := false) {
     if (RegExMatch(key, "^(?:JoyAxis)?(L[XY]|R[XY]|LT|RT):(-?[0-9]+)$", &am))
         return IsJoyAxisCompare(am[1], Integer(am[2]), axisCmp)
 
-    static shortMap := Map(
-        "A", "JoyA", "B", "JoyB", "X", "JoyX", "Y", "JoyY",
-        "LB", "JoyLB", "RB", "JoyRB", "LT", "JoyLT", "RT", "JoyRT",
-        "LS", "JoyLS", "RS", "JoyRS", "Back", "JoyBack", "Start", "JoyStart",
-        "Home", "JoyHome", "Pad", "JoyPad",
-        "上", "JoyDpadUp", "下", "JoyDpadDown", "左", "JoyDpadLeft", "右", "JoyDpadRight",
-        "无方向", "JoyDpadNone", "无", "JoyDpadNone")
-    inn := isJoy && shortMap.Has(key) ? shortMap[key] : key
+    inn := isJoy ? JoyShortToInternal(key) : key
+    if (inn == "")
+        inn := MySoftData.GetJoyFriendlyKey(key)
 
     if (isJoy && (stateMode != "P" || InStr(inn, "JoyDpad") == 1)
         && TryCheckXInputJoyButton(inn, &xinputPressed))
@@ -2686,8 +2655,6 @@ IsJoyAxisCompare(name, stored, cmpType) {
 
 MatchXInputJoyState(predicate, &connected) {
     connected := false
-    if (RmtJoyOutputIsPS())
-        return false
     loop 4 {
         state := JoyXInputEx(A_Index - 1)
         if (!state)
@@ -2701,14 +2668,14 @@ MatchXInputJoyState(predicate, &connected) {
 
 TryCheckXInputJoyButton(key, &pressed) {
     static buttons := Map("JoyA", 0x1000, "JoyB", 0x2000, "JoyX", 0x4000, "JoyY", 0x8000,
-        "JoyLB", 0x100, "JoyRB", 0x200, "JoyBack", 0x20, "JoyStart", 0x10, "JoyLS", 0x40, "JoyRS", 0x80)
+        "JoyLB", 0x100, "JoyRB", 0x200, "JoyBack", 0x20, "JoyStart", 0x10, "JoyLS", 0x40, "JoyRS", 0x80, "JoyHome", 0x400)
     static directions := Map("JoyDpadUp", 1, "JoyDpadDown", 2, "JoyDpadLeft", 4, "JoyDpadRight", 8, "JoyDpadNone", 0)
     if (buttons.Has(key)) {
         bit := buttons[key]
         pressed := MatchXInputJoyState((state) => !!(state.wButtons & bit), &connected)
     } else if (directions.Has(key)) {
         direction := directions[key]
-        pressed := MatchXInputJoyState((state) => (state.wButtons & 0xF) == direction, &connected)
+        pressed := MatchXInputJoyState((state) => direction ? !!(state.wButtons & direction) : !(state.wButtons & 0xF), &connected)
     } else if (key == "JoyLT" || key == "JoyRT") {
         axis := key == "JoyLT" ? "lt" : "rt"
         pressed := MatchXInputJoyState((state) => state.%axis% >= 30, &connected)

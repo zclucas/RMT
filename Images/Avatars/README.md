@@ -12,7 +12,7 @@ RMT 自身品牌图 `../Soft/rmt.png` 同时用于多语言 README 和企业赞�
 
 更新图片时同步核对 `sources.json`、`FileInstall` 清单、README 相对路径，并验证编译程序在没有外部图片目录时仍可显示。
 
-当前 23 个开源项目中，12 项展示 Logo；以下 11 项缺少独立标识或长字标缩小后不清晰，使用 Fluent 图标：sherpa-onnx、ahk2_lib、RapidOCR、AHK-XAML、Tesseract OCR、PaddleOCR、Interception、AutoHotInterception、IbInputSimulator、Leptonica、Sdcb.SimdPaddleOCR。
+当前 23 个开源项目中，13 项展示 Logo；以下 10 项缺少独立标识或长字标缩小后不清晰，使用 Fluent 图标：sherpa-onnx、ahk2_lib、RapidOCR、AHK-XAML、Tesseract OCR、PaddleOCR、Interception、AutoHotInterception、Leptonica、Sdcb.SimdPaddleOCR。
 
 Discourse 与 ONNX Runtime 仅在界面中裁取左侧图形，原始图片保留；RapidOCR、PaddleOCR 使用文字识别 Fluent 图标。
 

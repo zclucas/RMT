@@ -43,15 +43,11 @@ class JoyMacro {
         this.ComboMacroMap := Map()
         this.interval := 50
         this.joyFloat := 5
-        this.axisMaxValue := 100
         this.JoyIndexArr := []
         this.diActive := Map()
 
         this.timerAction := this.CheckMacro.Bind(this)
 
-        ; 轴分类/区间表（CheckMacro 分发用 joyAxises/joyPOVMap；区间统一走 Xbox 布局 xboxJosAxisMap）
-        this.joyAxises := Map("JoyXMin", 0, "JoyXMax", 100, "JoyYMin", 0, "JoyYMax", 100, "JoyZMin", 0, "JoyZMax", 100,
-            "JoyRMin", 0, "JoyRMax", 100, "JoyUMin", 0, "JoyUMax", 100, "JoyVMin", 0, "JoyVMax", 100)
         this.joyPOVMap := Map("JoyPOV_0", 0, "JoyPOV_9000", 9000, "JoyPOV_18000", 18000, "JoyPOV_27000", 27000)
 
         ; 边缘触发状态追踪（0=上次松开，1=上次按下）——统一路径唯一状态表（GameInput/XInput）
@@ -61,8 +57,7 @@ class JoyMacro {
             "Joy8", 4, "Joy9", 6, "Joy10", 7,
             "JoyPOV_0", 0, "JoyPOV_18000", 1, "JoyPOV_27000", 2, "JoyPOV_9000", 3)
         this.xboxJosAxisMap := Map("JoyXMin", -32768, "JoyXMax", 32767, "JoyYMin", -32768, "JoyYMax", 32767, "JoyZMin",
-            255, "JoyZMax", 255, "JoyRMin", -32768, "JoyRMax", 32767, "JoyUMin", -32768, "JoyUMax", 32767, "JoyVMin", -
-            32768, "JoyVMax", 32767)
+            255, "JoyZMax", 255, "JoyRMin", -32768, "JoyRMax", 32767, "JoyUMin", -32768, "JoyUMax", 32767)
 
     }
 
@@ -85,8 +80,8 @@ class JoyMacro {
         if (InStr(key, " & ")) {
             keyParts := StrSplit(key, " & ")
             if (keyParts.Length == 2) {
-                ahkKey1 := joyToAhkMap[keyParts[1]]
-                ahkKey2 := joyToAhkMap[keyParts[2]]
+                ahkKey1 := joyToAhkMap.Get(keyParts[1], "")
+                ahkKey2 := joyToAhkMap.Get(keyParts[2], "")
 
                 if (ahkKey1 == "" || ahkKey2 == "") {
                     return
@@ -100,8 +95,12 @@ class JoyMacro {
             }
         }
 
+        ahkKey := joyToAhkMap.Get(key, "")
+        if (ahkKey == "") {
+            JoyDebugLog("未识别的手柄触发键: " key, "trigger")
+            return
+        }
         macro := JoyMacro.MacroInfo(action, actionUp, processName, originalKey)
-        ahkKey := joyToAhkMap[key]
         this.MacroMap.Set(ahkKey, macro)
         this.Enable()
     }
@@ -123,8 +122,7 @@ class JoyMacro {
     Enable() {
         if (this.MacroMap.Count == 0 && this.ComboMacroMap.Count == 0)
             return
-        ; 保留 1.2.2 的 DirectInput 设备枚举：很多手柄不会出现在
-        ; GameInput/XInput，但 AHK 的 1Joy1/1Joy2 状态仍然可读。
+        ; 枚举 DirectInput 回退使用的设备。
         this.JoyIndexArr := []
         loop 10 {
             idx := A_Index
@@ -135,7 +133,7 @@ class JoyMacro {
             }
         }
         ; 手柄类型由用户通过 GUI 下拉框设置，此处不再自动覆盖。
-        ; GameInput/XInput 仍作为 DirectInput 不可用时的补充读取路径。
+        ; GameInput/XInput 负责标准手柄状态读取。
         try GI_EnsureWrapper()
         catch as e
             JoyDebugLog("JoyMacro.Enable: GameInput 不可用: " e.Message)
@@ -151,7 +149,7 @@ class JoyMacro {
         }
 
         for key, macro in this.MacroMap {
-            isJoyAxis := this.joyAxises.Has(key)
+            isJoyAxis := this.xboxJosAxisMap.Has(key)
             isJoyPOV := this.joyPOVMap.Has(key)
             isJoyBtn := !isJoyAxis && !isJoyPOV
 
@@ -168,8 +166,7 @@ class JoyMacro {
     }
 
     CheckBtnMacro(joyBtnSymbol) {
-        ; 统一单路径：按钮从 GameInput 读（wButtons 位），不再走 DirectInput。
-        ; 仅在能映射到 XInput 位时触发（JoyN / DPad 键都已含在 xboxJoyBtnMap）。
+        ; 优先读 XInput 兼容位；读不到设备时尝试 DirectInput。
         ; Xbox 手柄必须先走 XInput DLL。DirectInput 对 Xbox 经常存在设备名但
         ; 按键状态始终为 0 的情况，先读它会让宏看起来像“完全没有触发”。
         if (this.xboxJoyBtnMap.Has(joyBtnSymbol)) {
@@ -241,7 +238,7 @@ class JoyMacro {
             }
             else if (this.xboxJosAxisMap.Has(key1)) {
                 value1 := this.GetXboxAxisValue(key1, idx)
-                valueSection1 := this.GetAxisTriggerSection(key1, true)
+                valueSection1 := this.GetAxisTriggerSection(key1)
                 pressed1 := (value1 != 0 && value1 >= valueSection1[1] && value1 <= valueSection1[2])
             }
 
@@ -251,7 +248,7 @@ class JoyMacro {
             }
             else if (this.xboxJosAxisMap.Has(key2)) {
                 value2 := this.GetXboxAxisValue(key2, idx)
-                valueSection2 := this.GetAxisTriggerSection(key2, true)
+                valueSection2 := this.GetAxisTriggerSection(key2)
                 pressed2 := (value2 != 0 && value2 >= valueSection2[1] && value2 <= valueSection2[2])
             }
 
@@ -284,24 +281,7 @@ class JoyMacro {
                 JoyMacro.PassThroughKey(part, state)
             return
         }
-        name := SubStr(key, 4)
-        static xboxMap := Map("A", "A", "B", "B", "X", "X", "Y", "Y", "LB", "LB", "RB", "RB",
-            "LS", "LS", "RS", "RS", "Back", "Back", "Start", "Start", "Home", "Xbox", "Pad", "A")
-        static ds4Map := Map("A", "Cross", "B", "Circle", "X", "Square", "Y", "Triangle", "LB", "L1", "RB", "R1",
-            "LS", "LS", "RS", "RS", "Back", "Share", "Start", "Options", "Home", "Ps", "Pad", "TouchPad")
-        btnMap := RmtJoyOutputIsPS() ? ds4Map : xboxMap
-        static dpadMap := Map("DpadUp", "Up", "DpadRight", "Right", "DpadDown", "Down", "DpadLeft", "Left")
-        if (dpadMap.Has(name))
-            MyViGJoySetState("Dpad", state ? dpadMap[name] : "None", 0)
-        else if (btnMap.Has(name))
-            MyViGJoySetState("Btn", btnMap[name], state)
-        else if (name == "LT" || name == "RT")
-            MyViGJoySetState("Axis", name, state ? 255 : 0)
-        else if (RegExMatch(name, "^Axis(LX|LY|RX|RY)(Min|Max)$", &m)) {
-            axis := m[1]
-            target := state ? (m[2] == "Min" ? 0 : 100) : 50
-            MyViGJoySetState("Axis", axis, target)
-        }
+        SendJoyKey(key, state)
     }
 
     CheckPOVMacro(joyPOVSymbol) {
@@ -359,7 +339,7 @@ class JoyMacro {
     }
 
     CheckXboxAxisMacro(joyAxisSymbol) {
-        valueSection := this.GetAxisTriggerSection(joyAxisSymbol, true)
+        valueSection := this.GetAxisTriggerSection(joyAxisSymbol)
 
         ; GameInput 不读回 ViGEm 虚拟输出，无需按虚拟槽位跳过
         loop 4 {
@@ -391,19 +371,10 @@ class JoyMacro {
     }
 
     ;数据获取函数
-    GetAxisTriggerSection(axisKey, isXbox) {
-        value := this.joyAxises.Get(axisKey)
-        floatValue := this.axisMaxValue * (this.joyFloat / 100)
-        if (isXbox) {
-            value := this.xboxJosAxisMap.Get(axisKey)
-            floatValue := Abs(value) * (this.joyFloat / 100)
-        }
-        if (value <= 0) {
-            return [value, value + floatValue]
-        }
-        else {
-            return [value - floatValue, value]
-        }
+    GetAxisTriggerSection(axisKey) {
+        limit := this.xboxJosAxisMap[axisKey]
+        margin := Abs(limit) * this.joyFloat / 100
+        return limit < 0 ? [limit, limit + margin] : [limit - margin, limit]
     }
 
     GetXboxAxisValue(joyAxisSymbol, userIndex := 0) {
@@ -434,12 +405,6 @@ class JoyMacro {
         else if (joyAxisName == "JoyU") {
             return State.sThumbRX
         }
-        else if (joyAxisName == "JoyV") {
-            ; XInput/GameInput 只有双摇杆(X/Y) + 右摇杆(R/U) + 双扳机(Z)，无第 6 轴 JoyV。
-            ; 旧实现返回 sThumbRY 会与 JoyR 撞（误读右摇杆 Y），统一路径下 JoyV 无合法数据源，
-            ; 强制 return 0 使其永不触发（Xbox 映射也不含 JoyV 键，仅防御）。
-            return 0
-        }
 
         return 0
     }
@@ -449,6 +414,11 @@ class JoyMacro {
     ; UserIndex 在 GameInput 下无槽位概念，单手柄取 device[0]，多手柄按设备序映射。
     ; 两种读取源都失败时按“读不到即不触发”处理。
     XInputState(UserIndex) {
+        global ViGJoy
+        ; 跳过 RMT 亲自枚举得到的虚拟 Xbox 槽位，避免输出反复触发宏。
+        if (ViiperGamepad.XInputSlot == UserIndex
+            || (IsSet(ViGJoy) && ViGJoy.HasOwnProp("XInputSlot") && ViGJoy.XInputSlot == UserIndex))
+            return 0
         ; Xbox 手柄以系统 XInput DLL 为首选来源。GameInput 在部分驱动上
         ; 不产生 reading，不能让它的空结果阻断 XInput 0~3 槽位读取。
         try {

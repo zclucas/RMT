@@ -2,9 +2,9 @@
 #Include ..\Shared\RuntimeChoice.ahk
 
 ; 鼠标移动策略统一入口
-; 按「按键类型」(ModeArr) + 「移动模式」(绝对/相对/游戏视角) 分发到 AHK / 罗技 / AHI / VIIPER
+; 按「按键类型」(ModeArr) + 「移动模式」(绝对/相对/游戏视角) 分发到 AHK / AHI / VIIPER
 ;
-; keyMode 使用语义键：AHK Send / keybd_event / 罗技 / AHI / VIIPER。旧数字仅在入口兼容。
+; keyMode 使用语义键：AHK Send / keybd_event / AHI / VIIPER。旧数字仅在入口兼容。
 ; moveMode 使用绝对移动 / 相对移动 / 游戏视角；游戏视角仅移动不点击。
 ;
 ; 速度约定（与编辑器一致）：uiSpeed 0~100，越大越快
@@ -38,11 +38,9 @@ UiSpeedToAhkSpeed(uiSpeed) {
     return (uiSpeed >= 100) ? 0 : (100 - uiSpeed)
 }
 
-; 初始化对应后端；失败返回 false（AHI/罗技不可用时上层应中止）
+; 初始化对应后端；失败返回 false（AHI不可用时上层应中止）
 EnsureMouseBackend(keyMode, relative, usesButtons := false) {
     keyMode := RuntimeChoice.Key("KeyMode", keyMode)
-    if (keyMode == "罗技")
-        return !relative || InitMouseControl()
     if (keyMode == "VIIPER") {
         if (relative || usesButtons)
             ViiperInput.Stream("mouse")
@@ -65,12 +63,6 @@ MouseClickByKeyMode(keyMode, clickCount := 1, button := "LButton") {
             } finally ViiperInput.Key(button, false)
             Sleep(30)
         }
-        return true
-    }
-    if (keyMode == "罗技") {
-        if (!InitLogitechGHubNew())
-            return false
-        IbClick(button == "RButton" ? "Right" : "Left", , , clickCount)
         return true
     }
     if (keyMode == "AHI") {
@@ -96,21 +88,13 @@ MouseMoveAbsByKeyMode(keyMode, x, y, speed := 90, isHuman := false, item := "") 
     SendMode("Event")
     CoordMode("Mouse", "Screen")
 
-    if (isHuman && keyMode != "罗技" && keyMode != "AHI" && keyMode != "VIIPER") {
+    if (isHuman && keyMode != "AHI" && keyMode != "VIIPER") {
         hm := HumanMouse.GetInstance()
         hm.SetParams({ IsEnabled: true, Speed: uiSpeed })
         return hm.Move(x, y, , item)
     }
 
     MouseGetPos(&startX, &startY)
-    if (keyMode == "罗技") {
-        ok := MC_MoveAbsSmooth(x, y, uiSpeed, item)
-        MouseGetPos(&endX, &endY)
-        MouseMoveLog("ABS", Format("{} target=({},{}) start=({},{}) end=({},{}) dXY=({},{}) eXY=({},{}) speed={}"
-            , keyMode, x, y, startX, startY, endX, endY
-            , x - startX, y - startY, x - endX, y - endY, uiSpeed))
-        return ok
-    }
     if (keyMode == "AHI") {
         ok := AhiMoveAbsSmooth(x, y, uiSpeed, item)
         MouseGetPos(&endX, &endY)
@@ -157,7 +141,7 @@ MoveDriverCursorAbs(x, y, speed, sendPoint, item) {
     return endX == x && endY == y && (!item || !item.Killed)
 }
 
-; 罗技和 AHI 的相对报告会受系统指针加速影响，每次读取实际光标再计算下一步。
+; AHI 的相对报告会受系统指针加速影响，每次读取实际光标再计算下一步。
 MoveDriverCursorRel(dx, dy, speed, sendDelta, item) {
     CoordMode("Mouse", "Screen")
     MouseGetPos(&currentX, &currentY)
@@ -204,7 +188,7 @@ MouseMoveRelByKeyMode(keyMode, x, y, speed := 90, isHuman := false, item := "") 
     SendMode("Event")
     CoordMode("Mouse", "Screen")
 
-    if (isHuman && keyMode != "罗技" && keyMode != "AHI" && keyMode != "VIIPER") {
+    if (isHuman && keyMode != "AHI" && keyMode != "VIIPER") {
         MouseGetPos(&curX, &curY)
         hm := HumanMouse.GetInstance()
         hm.SetParams({ IsEnabled: true, Speed: uiSpeed })
@@ -212,14 +196,6 @@ MouseMoveRelByKeyMode(keyMode, x, y, speed := 90, isHuman := false, item := "") 
     }
 
     MouseGetPos(&startX, &startY)
-    if (keyMode == "罗技") {
-        ok := MC_MoveRSmooth(x, y, uiSpeed, item)
-        MouseGetPos(&endX, &endY)
-        MouseMoveLog("REL", Format("{} delta=({},{}) start=({},{}) end=({},{}) expect=({},{}) err=({},{}) speed={}"
-            , keyMode, x, y, startX, startY, endX, endY
-            , startX + x, startY + y, (startX + x) - endX, (startY + y) - endY, uiSpeed))
-        return ok
-    }
     if (keyMode == "AHI") {
         ok := AhiMoveRSmooth(x, y, uiSpeed, item)
         MouseGetPos(&endX, &endY)
@@ -267,7 +243,7 @@ MouseMoveByStrategy(keyMode, moveMode, x, y, speed := 90, clickCount := 0, isHum
     if (item && item.Killed)
         return false
 
-    ; 游戏视角与按键类型无关，直接走 mouse_event，无需初始化罗技/AHI 后端
+    ; 游戏视角与按键类型无关，直接走 mouse_event，无需初始化AHI 后端
     if (moveMode == "游戏视角")
         return MoveMouseGameView(x, y)
 
@@ -275,7 +251,7 @@ MouseMoveByStrategy(keyMode, moveMode, x, y, speed := 90, clickCount := 0, isHum
         return false
 
     ; AHK：带点击时用 Click 一步完成（含位移），避免相对位移执行两次
-    if (clickCount > 0 && keyMode != "罗技" && keyMode != "AHI" && keyMode != "VIIPER" && (!item || uiSpeed == 100)) {
+    if (clickCount > 0 && keyMode != "AHI" && keyMode != "VIIPER" && (!item || uiSpeed == 100)) {
         SendMode("Event")
         CoordMode("Mouse", "Screen")
         SetDefaultMouseSpeed(UiSpeedToAhkSpeed(uiSpeed))
@@ -293,7 +269,7 @@ MouseMoveByStrategy(keyMode, moveMode, x, y, speed := 90, clickCount := 0, isHum
         return false
 
     if (clickCount > 0) {
-        if (moveMode == "相对移动" && (keyMode == "罗技" || keyMode == "AHI" || keyMode == "VIIPER"))
+        if (moveMode == "相对移动" && (keyMode == "AHI" || keyMode == "VIIPER"))
             Sleep(30)
         if (item && item.Killed)
             return false
@@ -316,7 +292,7 @@ SearchMouseActionByStrategy(keyMode, actionType, x, y, speed := 90, clickCount :
 
     button := actionType == "移动至目标右键点击1次" ? "RButton" : "LButton"
     n := (actionType == "移动至目标点击2次") ? 2 : Max(1, Integer(clickCount))
-    if (keyMode == "罗技" || keyMode == "AHI" || keyMode == "VIIPER") {
+    if (keyMode == "AHI" || keyMode == "VIIPER") {
         if (!MouseMoveAbsByKeyMode(keyMode, x, y, uiSpeed, false))
             return false
         return MouseClickByKeyMode(keyMode, n, button)
@@ -340,8 +316,6 @@ MouseDragByStrategy(tableItem, index, keyMode, moveMode, x, y, endX, endY, speed
         return false
     if (moveMode == "绝对移动" && !MouseMoveAbsByKeyMode(keyMode, x, y, speed, false, item))
         return false
-    if (keyMode == "罗技" && !InitLogitechGHubNew())
-        return false
     try {
         MouseDragButtonByKeyMode(keyMode, true, tableItem, index, button)
         return (moveMode == "相对移动")
@@ -355,7 +329,6 @@ MouseDragByStrategy(tableItem, index, keyMode, moveMode, x, y, endX, endY, speed
 }
 
 MouseDragButtonByKeyMode(keyMode, isDown, tableItem, index, button := "LButton") {
-    actionMap := Map("AHK Send", SendNormalKey, "keybd_event", SendGameModeKey, "罗技", SendLogicKey, "AHI", SendAHIKey, "VIIPER", SendViiperKey)
-    action := actionMap[RuntimeChoice.Key("KeyMode", keyMode)]
+    action := KeyboardSender(RuntimeChoice.Key("KeyMode", keyMode))
     SendKeyWrapper(button, 0, tableItem, index, isDown ? "按下" : "松开", action)
 }

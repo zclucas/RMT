@@ -1266,7 +1266,8 @@ class WorkPool {
                     case "IC":
                         this._CancelWorkerInput(wd, Integer(args[1]))
                     case "JY":
-                        ViGJoySetState(args[1], args[2], args[3])
+                        if (args.Length == 3)
+                            ApplyJoyOutput(args[1], args[2], args[3])
                     case "ER":
                         ; Worker 错误上报（统一日志 C 项）：payload = "级别|workerIdx|完整信息"
                         ; 主进程写系统日志 + 弹错误弹窗；弹窗内已有 ErrorList 累积显示

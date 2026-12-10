@@ -30,7 +30,7 @@
 | `RemarkArr` | 宏名称 / 备注 | 文本 |
 | `TriggerTypeArr` | 触发类型 | `1` 按下 `2` 松开 `3` 松止 `4` 开关 `5` 长按 `6` 双击 |
 | `TimingSerialArr` | 定时配置序列号 | 如 `Timing1`，内容在 `TimingFile.ini` |
-| `ModeArr` | 按键模拟方式 | `1` AHK Send `2` keybd_event `3` 罗技 `4` AHI |
+| `ModeArr` | 按键模拟方式 | `1` AHK Send `2` keybd_event `3` 旧值迁移至 AHI `4` AHI |
 | `StartTipSoundArr` | 开始提示音 | `1` 无 `2` 触发提示 `3` 循环首次提示 |
 | `EndTipSoundArr` | 结束提示音 | `1` 无 `2` 结束提示 `3` 循环结束提示 |
 | `IcoPathArr` | 菜单宏图标路径 | 菜单/界面按钮用 |
@@ -216,7 +216,7 @@
 | `OnlyDownKeyMap` | 无松开事件的键：滚轮、亮度、None |
 | `SpecialKeyMap` | 名称里带下划线的特殊键（Browser_Back 等） |
 
-手柄映射表（`JoyXboxToAhkMap`、`JoyPS5ToAhkMap`、`PhysToXboxJoyMap` 等）用于把友好名（JoyA）和物理名（Joy1）互转。配置里手柄键统一存 Xbox 友好名。
+手柄映射表（`JoyXboxToAhkMap`、`JoyPS5ToAhkMap`）用于把友好名（JoyA）和物理名（Joy1）互转。配置里手柄键统一存 Xbox 友好名。
 
 ---
 
@@ -342,7 +342,7 @@
 | `Count` / `Interval` / `ConfigArr` / `IsHumanMouse` | 旧配置遗留字段，新版不再写入；`IsHumanMouse` 为拟真轨迹，缺失按 0 |
 
 拖拽（`ActionType=4`）：绝对移动时先到起始点按下左键，再移到终止点松开；相对移动时从当前指针按 `PosVarX/Y` 偏移拖动；异常中断也会松开左键。
-拟真轨迹开启时鼠标动作固定为「移动」，罗技 / AHI 按键类型下按普通轨迹移动。
+拟真轨迹开启时鼠标动作固定为「移动」，AHI 按键类型下按普通轨迹移动。
 
 ### 6.6 RunData（运行 / 运行Pro）
 
@@ -531,7 +531,7 @@ Excel 未打开时写入会很慢。
 |------|------|
 | `KeyArr` | 检测的键。按键检测为键盘鼠标名；手柄检测为 `JoyA` / `JoyDpadUp` / `JoyAxisLX:80` 等 |
 | `CheckType` | 按键：`1` 同时按下 `2` 有一个按下。摇杆：`1` 大于设定值 `2` 大于等于 `3` 等于 `4` 小于等于 `5` 小于 |
-| `StateType` | `1` 物理（手指/罗技驱动/真实手柄） `2` 逻辑（含宏模拟） |
+| `StateType` | `1` 物理（手指/AHI 驱动/真实手柄） `2` 逻辑（含宏模拟） |
 | `VarName` | 结果 1/0 |
 
 按键检测存 `KeyCheckFile.toml`，手柄检测存 `JoyCheckFile.toml`，结构相同。

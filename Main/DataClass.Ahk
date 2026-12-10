@@ -22,7 +22,7 @@ class MacroItem {
         this.Remark := ""       ;备注
         this.TriggerType := 1   ;触发类型
         this.TimingSerial := "" ;定时配置序列码
-        this.Mode := 1          ;按键模式   1.AHK Send 2.keybd_event 3.罗技 4.AHI 5.VIIPER
+        this.Mode := 1          ;按键模式   1.AHK Send 2.keybd_event 3.旧编号（迁移至 AHI） 4.AHI 5.VIIPER
         this.StartTipSound := 1 ;开始提示音 1.无   2.触发提示  3.循环首次提示
         this.EndTipSound := 1   ;结束提示音 1.无   2.结束提示  3.循环结束提示
         this.StopTipSound := 1  ;终止提示音 1.无   2.终止提示
@@ -419,8 +419,6 @@ class SoftData {
         this.IsMacroWorking := false    ;宏正在运行
 
         ; ========== 外部库初始化状态 ==========
-        this.IsLogitechInit := false    ;罗技按键初始化
-        this.IsMouseControlInit := false ;MouseControl.dll 初始化
 
         ; ========== 临时提示 ==========
         this.ToolTipText := ""          ;临时提示文本
@@ -441,7 +439,7 @@ class SoftData {
             "Browser_Search", 0, "Browser_Favorites", 0, "Browser_Home", 0, "Volume_Mute", 0, "Volume_Down", 0,
             "Volume_Up", 0, "Media_Next", 0, "Media_Prev", 0, "Media_Stop", 0, "Media_Play_Pause", 0, "Launch_Mail", 0,
             "Launch_Media", 0, "Launch_App1", 0, "Launch_App2", 0, "Bright_Down", 0, "Bright_Up", 0)
-        this.OnlyDownKeyMap := Map("WheelDown", 0, "WheelUp", 0, "Bright_Down", 0, "Bright_Up", 0, "None", 0)
+        this.OnlyDownKeyMap := Map("WheelDown", 0, "WheelUp", 0, "WheelLeft", 0, "WheelRight", 0, "Bright_Down", 0, "Bright_Up", 0, "None", 0)
         this.SpecialTableItem := TableItem()    ;特别的TableItem，用于编辑器模式测试指令
 
         ; ========== 连续触发按键 ==========
@@ -578,98 +576,6 @@ class SoftData {
             "DpadLeft", Map("Xbox", "←", "PS5", "←"),
             "DpadRight", Map("Xbox", "→", "PS5", "→")
         )
-        ; 物理原始键名 → 通用键名（Xbox）
-        this.PhysToXboxJoyMap := Map(
-            "Joy1", "Joy1",
-            "Joy2", "Joy2",
-            "Joy3", "Joy3",
-            "Joy4", "Joy4",
-            "Joy5", "Joy5",
-            "Joy6", "Joy6",
-            "Joy7", "Joy11",
-            "Joy8", "Joy12",
-            "Joy9", "Joy9",
-            "Joy10", "Joy10",
-            "Joy13", "Joy13",
-            "Joy14", "Joy14",
-            "JoyZMin", "AxisLT",
-            "JoyZMax", "AxisRT",
-            "JoyPOV_0", "DpadUp",
-            "JoyPOV_9000", "DpadRight",
-            "JoyPOV_18000", "DpadDown",
-            "JoyPOV_27000", "DpadLeft",
-            "JoyXMin", "AxisLXMin",
-            "JoyXMax", "AxisLXMax",
-            "JoyYMin", "AxisLYMin",
-            "JoyYMax", "AxisLYMax",
-            "JoyUMin", "AxisRXMin",
-            "JoyUMax", "AxisRXMax",
-            "JoyRMin", "AxisRYMin",
-            "JoyRMax", "AxisRYMax"
-        )
-        ; 物理原始键名 → 通用键名（PS5 蓝牙/DI）
-        ; 按物理位置映射：Joy1=下, Joy2=右, Joy3=左, Joy4=上
-        this.PhysToPS5JoyMap := Map(
-            "Joy1", "Joy3",   ; □(左) → 左位置
-            "Joy2", "Joy1",   ; ×(下) → 下位置
-            "Joy3", "Joy2",   ; ○(右) → 右位置
-            "Joy4", "Joy4",   ; △(上) → 上位置
-            "Joy5", "Joy5",
-            "Joy6", "Joy6",
-            "Joy7", "Joy7",
-            "Joy8", "Joy8",
-            "Joy9", "Joy11",
-            "Joy10", "Joy12",
-            "Joy11", "Joy9",
-            "Joy12", "Joy10",
-            "Joy13", "Joy13",
-            "Joy14", "Joy14",
-            "JoyPOV_0", "DpadUp",
-            "JoyPOV_9000", "DpadRight",
-            "JoyPOV_18000", "DpadDown",
-            "JoyPOV_27000", "DpadLeft",
-            "JoyXMin", "AxisLXMin",
-            "JoyXMax", "AxisLXMax",
-            "JoyYMin", "AxisLYMin",
-            "JoyYMax", "AxisLYMax",
-            "JoyZMin", "AxisRXMin",
-            "JoyZMax", "AxisRXMax",
-            "JoyRMin", "AxisRYMin",
-            "JoyRMax", "AxisRYMax",
-            "JoyUMin", "AxisRT",
-            "JoyUMax", "AxisRT",
-            "JoyVMin", "AxisLT",
-            "JoyVMax", "AxisLT"
-        )
-        ; 通用键名 → 物理原始键名（Xbox，用于执行/绑定）
-        this.JoyToXboxPhysMap := Map(
-            "Joy1", "Joy1",   "Joy2", "Joy2",   "Joy3", "Joy3",   "Joy4", "Joy4",
-            "Joy5", "Joy5",   "Joy6", "Joy6",   "Joy7", "JoyZMin", "Joy8", "JoyZMax",
-            "Joy9", "Joy9",   "Joy10", "Joy10",  "Joy11", "Joy7",  "Joy12", "Joy8",
-            "Joy13", "Joy13", "Joy14", "Joy14",
-            "AxisLT", "JoyZMin", "AxisRT", "JoyZMax",
-            "AxisLXMin", "JoyXMin", "AxisLXMax", "JoyXMax",
-            "AxisLYMin", "JoyYMin", "AxisLYMax", "JoyYMax",
-            "AxisRXMin", "JoyUMin", "AxisRXMax", "JoyUMax",
-            "AxisRYMin", "JoyRMin", "AxisRYMax", "JoyRMax",
-            "DpadUp", "JoyPOV_0", "DpadDown", "JoyPOV_18000",
-            "DpadLeft", "JoyPOV_27000", "DpadRight", "JoyPOV_9000"
-        )
-        ; 通用键名 → 物理原始键名（PS5，用于执行/绑定）
-        this.JoyToPS5PhysMap := Map(
-            "Joy1", "Joy2",   "Joy2", "Joy3",   "Joy3", "Joy1",   "Joy4", "Joy4",
-            "Joy5", "Joy5",   "Joy6", "Joy6",   "Joy7", "Joy7",   "Joy8", "Joy8",
-            "Joy9", "Joy11",  "Joy10", "Joy12", "Joy11", "Joy9",  "Joy12", "Joy10",
-            "Joy13", "Joy13", "Joy14", "Joy14",
-            "AxisLT", "JoyVMin", "AxisRT", "JoyUMin",
-            "AxisLXMin", "JoyXMin", "AxisLXMax", "JoyXMax",
-            "AxisLYMin", "JoyYMin", "AxisLYMax", "JoyYMax",
-            "AxisRXMin", "JoyZMin", "AxisRXMax", "JoyZMax",
-            "AxisRYMin", "JoyRMin", "AxisRYMax", "JoyRMax",
-            "DpadUp", "JoyPOV_0", "DpadDown", "JoyPOV_18000",
-            "DpadLeft", "JoyPOV_27000", "DpadRight", "JoyPOV_9000"
-        )
-
         ; 手柄按键统一按 Xbox 友好键名存盘；显示时按当前类型（宏手柄类型/手柄类型）映射显示名
         this.JoyBtnDisplayMap := Map(
             "JoyA", Map("Xbox", "A", "PS5", Chr(0xE711)),
@@ -694,82 +600,6 @@ class SoftData {
         ; 手柄按钮统一存盘的 Xbox 友好键名列表（显示时按类型映射；无 Xbox 对应项时直接存原名）
         this.JoyBtnKeys := ["JoyA", "JoyB", "JoyX", "JoyY", "JoyLB", "JoyRB", "JoyLT", "JoyRT",
             "JoyLS", "JoyRS", "JoyBack", "JoyStart", "JoyHome", "JoyPad"]
-        this.JoyAhkToXboxMap := Map(
-            "Joy1", "JoyA",
-            "Joy2", "JoyB",
-            "Joy3", "JoyX",
-            "Joy4", "JoyY",
-            "Joy5", "JoyLB",
-            "Joy6", "JoyRB",
-            "JoyZMin", "JoyLT",
-            "JoyZMax", "JoyRT",
-            "Joy9", "JoyLS",
-            "Joy10", "JoyRS",
-            "Joy7", "JoyBack",
-            "Joy8", "JoyStart",
-            "JoyPOV_0", "JoyDpadUp",
-            "JoyPOV_9000", "JoyDpadRight",
-            "JoyPOV_18000", "JoyDpadDown",
-            "JoyPOV_27000", "JoyDpadLeft",
-            "JoyXMin", "JoyAxisLXMin",
-            "JoyXMax", "JoyAxisLXMax",
-            "JoyYMin", "JoyAxisLYMin",
-            "JoyYMax", "JoyAxisLYMax",
-            "JoyUMin", "JoyAxisRXMin",
-            "JoyUMax", "JoyAxisRXMax",
-            "JoyRMin", "JoyAxisRYMin",
-            "JoyRMax", "JoyAxisRYMax"
-        )
-        ; PS5 原生 DI（蓝牙/有线）：和 Xbox 映射不同
-        ; JoyZ/R=右摇杆, JoyU=R2扳机, JoyV=L2扳机
-        this.JoyAhkToPS5Map := Map(
-            "Joy1", "JoyX",
-            "Joy2", "JoyA",
-            "Joy3", "JoyB",
-            "Joy4", "JoyY",
-            "Joy5", "JoyLB",
-            "Joy6", "JoyRB",
-            "Joy7", "JoyLT",
-            "Joy8", "JoyRT",
-            "Joy9", "JoyBack",
-            "Joy10", "JoyStart",
-            "Joy11", "JoyLS",
-            "Joy12", "JoyRS",
-            "Joy13", "JoyHome",
-            "Joy14", "JoyPad",
-            "JoyPOV_0", "JoyDpadUp",
-            "JoyPOV_9000", "JoyDpadRight",
-            "JoyPOV_18000", "JoyDpadDown",
-            "JoyPOV_27000", "JoyDpadLeft",
-            "JoyXMin", "JoyAxisLXMin",
-            "JoyXMax", "JoyAxisLXMax",
-            "JoyYMin", "JoyAxisLYMin",
-            "JoyYMax", "JoyAxisLYMax",
-            "JoyZMin", "JoyAxisRXMin",
-            "JoyZMax", "JoyAxisRXMax",
-            "JoyRMin", "JoyAxisRYMin",
-            "JoyRMax", "JoyAxisRYMax",
-            "JoyUMin", "JoyRT",
-            "JoyUMax", "JoyRT",
-            "JoyVMin", "JoyLT",
-            "JoyVMax", "JoyLT"
-        )
-    }
-
-    ; 物理原始键名 → 通用键名
-    GetPhysToJoyMap() {
-        joyType := MainSoftData.JoyType
-        if (RmtJoyOutputIsPS(joyType))
-            return this.PhysToPS5JoyMap
-        return this.PhysToXboxJoyMap
-    }
-
-    ; 通用键名 → 物理原始键名（用于执行/绑定）
-    GetJoyToPhysMap() {
-        joyType := MainSoftData.JoyType
-        if (RmtJoyOutputIsPS(joyType))
-            return this.JoyToPS5PhysMap
-        return this.JoyToXboxPhysMap
     }
 
     ; 通用键名 → 显示名
@@ -784,8 +614,7 @@ class SoftData {
 
     ; 旧映射保留兼容
     GetJoyToAhkMap() {
-        joyType := MainSoftData.JoyType
-        if (RmtJoyOutputIsPS(joyType))
+        if (MainSoftData.TriggerJoyType == "PS5")
             return this.JoyPS5ToAhkMap
         return this.JoyXboxToAhkMap
     }
@@ -821,14 +650,6 @@ class SoftData {
             result .= p
         }
         return result
-    }
-
-    ; 旧：录制时 AHK 原始键名 → 友好名
-    GetAhkToJoyMap() {
-        joyType := MainSoftData.JoyType
-        if (RmtJoyOutputIsPS(joyType))
-            return this.JoyAhkToPS5Map
-        return this.JoyAhkToXboxMap
     }
 
     GetJoyDisplayName(joyKey, joyType := "") {

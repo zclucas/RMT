@@ -1,6 +1,4 @@
 #Requires AutoHotkey v2.0
-RecordJoyFloat := 10
-RecordAxisMaxValue := 100
 
 ; ============================================================
 ; 手柄读取层（XInput 优先，GameInput 补充）
@@ -96,17 +94,9 @@ GI_CollectStates() {
     return states
 }
 
-RecordJoyAxises := Map("JoyXMin", 0, "JoyXMax", 100, "JoyYMin", 0, "JoyYMax", 100, "JoyZMin", 0, "JoyZMax", 100,
-    "JoyRMin", 0, "JoyRMax", 100, "JoyUMin", 0, "JoyUMax", 100, "JoyVMin", 0, "JoyVMax", 100)
-RecordJoyPOVMap := Map("JoyPOV_0", 0, "JoyPOV_9000", 9000, "JoyPOV_18000", 18000, "JoyPOV_27000", 27000)
-
 XboxJoyAndPOVMap := Map("Joy1", 12, "Joy2", 13, "Joy3", 14, "Joy4", 15, "Joy5", 8, "Joy6", 9, "Joy7", 5,
     "Joy8", 4, "Joy9", 6, "Joy10", 7, "Joy13", 10, "Joy14", 11,
     "JoyPOV_0", 0, "JoyPOV_9000", 3, "JoyPOV_18000", 1, "JoyPOV_27000", 2)
-
-XboxJosAxisMap := Map("JoyXMin", -32768, "JoyXMax", 32767, "JoyYMin", -32768, "JoyYMax", 32767, "JoyZMin",
-    255, "JoyZMax", 255, "JoyRMin", -32768, "JoyRMax", 32767, "JoyUMin", -32768, "JoyUMax", 32767, "JoyVMin", -
-    32768, "JoyVMax", 32767)
 
 RecordXInputStates := []
 
@@ -302,53 +292,6 @@ XboxBtnOnXInput(rawKey, xiStates) {
     return false
 }
 
-GetAxisTriggerSection(axisKey, isXbox) {
-    global RecordJoyAxises, XboxJosAxisMap, RecordAxisMaxValue, RecordJoyFloat
-    value := RecordJoyAxises.Get(axisKey)
-    floatValue := RecordAxisMaxValue * (RecordJoyFloat / 100)
-    if (isXbox) {
-        value := XboxJosAxisMap.Get(axisKey)
-        floatValue := Abs(value) * (RecordJoyFloat / 100)
-    }
-    if (value <= 0) {
-        return [value, value + floatValue]
-    }
-    else {
-        return [value - floatValue, value]
-    }
-}
-
-GetXboxAxisValueFromState(joyAxisSymbol, State) {
-    joyAxisName := SubStr(joyAxisSymbol, 1, 4)
-    if (State == 0)
-        return 0
-
-    if (joyAxisSymbol == "JoyZMin") {
-        return State.bLeftTrigger
-    }
-    else if (joyAxisSymbol == "JoyZMax") {
-        return State.bRightTrigger
-    }
-
-    if (joyAxisName == "JoyX") {
-        return State.sThumbLX
-    }
-    else if (joyAxisName == "JoyY") {
-        return State.sThumbLY
-    }
-    else if (joyAxisName == "JoyR") {
-        return State.sThumbRY
-    }
-    else if (joyAxisName == "JoyU") {
-        return State.sThumbRX
-    }
-    else if (joyAxisName == "JoyV") {
-        return State.sThumbRY
-    }
-
-    return 0
-}
-
 RecordXInputState(UserIndex) {
     xi := JoyXInputEx(UserIndex, true)
     if (!IsObject(xi))
@@ -363,15 +306,4 @@ RecordXInputState(UserIndex) {
         sThumbLX: xi.lx, sThumbLY: xi.ly,
         sThumbRX: xi.rx, sThumbRY: xi.ry
     }
-}
-
-XInputState(UserIndex) {
-    return RecordXInputState(UserIndex)
-}
-
-GetXboxAxisValue(joyAxisSymbol) {
-    global RecordXInputStates
-    if (RecordXInputStates.Length > 0)
-        return GetXboxAxisValueFromState(joyAxisSymbol, RecordXInputStates[1])
-    return 0
 }

@@ -81,6 +81,26 @@ JoyCmdToPressKeyParts(cmd) {
     return { axes: axes, buttons: buttons, ktype: ktype, rest: rest }
 }
 
+; 输出接口只接受内部键名。旧别名在入口转换，主进程按当前设备映射。
+JoyOutputButtonName(key) {
+    static aliases := Map("JoyO","JoyB", "JoyCircle","JoyB", "JoyCross","JoyA",
+        "JoySquare","JoyX", "JoyTriangle","JoyY", "JoyL1","JoyLB", "JoyR1","JoyRB",
+        "JoyL2","JoyLT", "JoyR2","JoyRT", "JoyZMin","JoyLT", "JoyZMax","JoyRT",
+        "JoyL3","JoyLS", "JoyR3","JoyRS", "JoyShare","JoyBack", "JoyOptions","JoyStart",
+        "JoyPS","JoyHome", "JoyGuide","JoyHome", "JoyTouchPad","JoyPad")
+    return aliases.Get(key, key)
+}
+
+JoyBackendButton(key, playStation) {
+    static xbox := Map("JoyA","A", "JoyB","B", "JoyX","X", "JoyY","Y",
+        "JoyLB","LB", "JoyRB","RB", "JoyLS","LS", "JoyRS","RS", "JoyBack","Back",
+        "JoyStart","Start", "JoyHome","Guide", "JoyPad","A")
+    static ps := Map("JoyA","Cross", "JoyB","Circle", "JoyX","Square", "JoyY","Triangle",
+        "JoyLB","L1", "JoyRB","R1", "JoyLS","LS", "JoyRS","RS", "JoyBack","Share",
+        "JoyStart","Options", "JoyHome","Ps", "JoyPad","TouchPad")
+    return (playStation ? ps : xbox).Get(key, "")
+}
+
 ; 非官方 XInputGetStateEx（ordinal 100）带 Guide/Home 位 0x0400；读不到则退回 XInputGetState
 JoyXInputEx(index := 0, rawAxes := false) {
     static proc := 0
@@ -93,11 +113,9 @@ JoyXInputEx(index := 0, rawAxes := false) {
                 hMod := DllCall("LoadLibrary", "Str", dll, "Ptr")
             if (!hMod)
                 continue
-            proc := DllCall("GetProcAddress", "Ptr", hMod, "AStr", "XInputGetState", "Ptr")
-            if (proc)
-                break
-            ; 某些旧实现只导出 ordinal 100（含 Guide 位的扩展接口）。
             proc := DllCall("GetProcAddress", "Ptr", hMod, "Ptr", 100, "Ptr")
+            if (!proc)
+                proc := DllCall("GetProcAddress", "Ptr", hMod, "AStr", "XInputGetState", "Ptr")
             if (proc)
                 break
         }

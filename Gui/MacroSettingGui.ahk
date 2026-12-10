@@ -7,8 +7,8 @@
 
 class MacroSettingGui {
     ; 显示顺序与历史配置编号分离，禁止改动 RuntimeChoice 中的旧编号。
-    static KeyModeOptions := ["AHK Send", "AHI", "VIIPER", "罗技", "keybd_event"]
-    static KeyModeLabels := ["AHK", "AHI", "VIIPER", "罗技", "keybd_event"]
+    static KeyModeOptions := ["AHK Send", "AHI", "VIIPER", "keybd_event"]
+    static KeyModeLabels := ["AHK", "AHI", "VIIPER", "keybd_event"]
 
     static KeyModeCode(index) {
         return index >= 0 && index < this.KeyModeOptions.Length
@@ -78,8 +78,12 @@ class MacroSettingGui {
         base.Cols(labelWidth, "0.85*", "32", "12", labelWidth, "*", "28")
         CmdEditorForm.Label(base, "输入方式").VerticalAlignment("Center")
         combo := base.Add("ComboBox").Grid_Column(1).Name("TKTypeCombo").Height(28)
-        for text in GetLangArr(MacroSettingGui.KeyModeLabels)
-            combo.Add("ComboBoxItem").Content(text)
+        for index, text in GetLangArr(MacroSettingGui.KeyModeLabels) {
+            option := combo.Add("ComboBoxItem").Content(text)
+            ; 暂时隐藏 keybd_event，保留索引及旧配置，后续可恢复。
+            if (MacroSettingGui.KeyModeOptions[index] == "keybd_event")
+                option.Visibility("Collapsed").IsEnabled(false)
+        }
         FrontInfoGui._AddSquareHelpBtn(base, "BtnHelp", MacroSettingGui.KeyModeHelpTip()).Grid_Column(2)
         CmdEditorForm.Label(base, "目标窗口").Grid_Column(4).VerticalAlignment("Center")
         base.Add("TextBox").Grid_Column(5).Name("BindWindowCon").IsReadOnly("True")
@@ -520,13 +524,11 @@ class MacroSettingGui {
     static KeyModeHelpTip() {
         str1 := GetLang("AHK Send：通用方式，适合办公软件与大多数游戏（管理员权限可以让更多游戏有效）。")
         str2 := GetLang("keybd_event：调用 Win 系统接口模拟按键，适用比较旧的软件或游戏（需管理员权限）。")
-        str3 := GetLang("罗技：调用罗技驱动模拟按键（需管理员权限，并使用 G HUB 2022.2.1154 及以前版本）。")
         str4 := GetLang("AHI：调用 Interception 驱动模拟按键（需安装 Interception 驱动，安装后需要重启）。")
         strViiper := GetLang("VIIPER：虚拟 USB 键鼠。先安装 usbip-win2，运行 viiper server（本机默认端口 3242）。详见 Plugins\VIIPER\README.md。")
-        str5 := GetLang("Tip:AHI驱动需要安装Interception驱动并以管理员权限运行") "`n" GetLang(
-            "Tip:罗技按键类型（含键盘与鼠标）仅支持 G HUB 2022.2.1154 及以前版本")
-        str6 := GetLang("**AHI、VIIPER、罗技、keybd_event 的按键可以作为宏的触发按键，切勿自己触发自己导致死循环**")
-        return Format("{}`n`n{}`n`n{}`n`n{}`n`n{}`n`n{}`n`n{}", str1, str4, strViiper, str3, str2, str5, str6)
+        str5 := GetLang("Tip:AHI驱动需要安装Interception驱动并以管理员权限运行")
+        str6 := GetLang("**AHI、VIIPER、keybd_event 的按键可以作为宏的触发按键，切勿自己触发自己导致死循环**")
+        return Format("{}`n`n{}`n`n{}`n`n{}`n`n{}`n`n{}", str1, str4, strViiper, str2, str5, str6)
     }
 
     OnSureBtnClick(state, ctrl, event) {
@@ -550,11 +552,9 @@ class MacroSettingGui {
                 return
             }
         }
-        ; 改成罗技(3)/AHI(4)时检查对应驱动是否已安装，未安装则弹出安装提示（运行时检测逻辑保持不变）
+        ; 改成 AHI 时检查驱动，未安装则弹出安装提示。
         needReboot := false
-        if (mode == 3) {
-            InitLogitechGHubNew()
-        } else if (mode == 4) {
+        if (mode == 4) {
             if (!IsInterceptionInstalled())
                 needReboot := (ShowInterceptionInstallTip() = "reboot")
         }

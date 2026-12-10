@@ -77,66 +77,6 @@ InitData() {
         "鼠标移动", MoveDataConfig, "移动Pro", MMProData, "鼠标移动Pro", MMProData, "增量移动", DeltaMoveData)
 }
 
-; 是否正在运行罗技软件（G HUB / LGS）
-; IbSendInit 只判断虚拟设备能否打开，进程未启动时仍可能返回成功，但按键实际无效
-IsLogitechSoftwareRunning() {
-    for name in ["lghub.exe", "lghub_agent.exe", "LCore.exe"] {
-        if ProcessExist(name)
-            return true
-    }
-    return false
-}
-
-InitLogitechGHubNew() {
-    if (MySoftData.IsLogitechInit)
-        return true
-
-    static hasTipNoGHUB := false
-
-    ; G HUB 2021 / LGS：鼠标报告 5 字节，须用 "Logitech"
-    ; 较新 G HUB：鼠标报告 8 字节，须用 "LogitechGHubNew"
-    ; 类型选错时键盘往往仍可用，但鼠标/滚轮会无效
-    res := IbSendInit("Logitech", 0)
-    if (res == false) {
-        try IbSendDestroy()
-        res := IbSendInit("LogitechGHubNew", 0)
-    }
-    if (res == false) {
-        if (!hasTipNoGHUB) {
-            hasTipNoGHUB := true
-            ShowLogitechGHubTip(false)
-        }
-        return false
-    }
-
-
-    ; 设备可打开 ≠ 软件在运行；未运行时提醒并允许下次重试
-    if (!IsLogitechSoftwareRunning()) {
-        try IbSendDestroy()
-        if (!hasTipNoGHUB) {
-            hasTipNoGHUB := true
-            ShowLogitechGHubTip(true)
-        }
-        return false
-    }
-
-    MySoftData.IsLogitechInit := true
-    return true
-}
-
-; 初始化 MouseControl.dll（用于 Logi 模式下的鼠标移动）
-InitMouseControl() {
-    if (MySoftData.IsMouseControlInit)
-        return true
-
-    res := MC_Init()
-    if (!res)
-        return false
-
-    MySoftData.IsMouseControlInit := true
-    return true
-}
-
 ;资源读取
 ; 监视器尺寸统一使用物理像素，默认宽度 400。
 GetDefaultCMDTipWidth() {

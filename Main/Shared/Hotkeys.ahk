@@ -417,22 +417,27 @@ IsPhysicalKeyPressed(mainKey) {
     if (mainKey == "")
         return true
 
-    ; 手柄键：RMT 用友好名（JoyA/JoyBack…），必须先映射成 AHK 名（1Joy1…），
-    ; 否则 GetKeyState("1JoyA") 同样非法。
-    isJoyKey := RegExMatch(mainKey, "Joy")
-    if (isJoyKey) {
-        if (IsObject(MySoftData) && MySoftData.HasProp("GetJoyToAhkMap")) {
-            try {
-                joyMap := MySoftData.GetJoyToAhkMap()
-                if (joyMap.Has(mainKey))
-                    mainKey := joyMap[mainKey]
+    if (RegExMatch(mainKey, "^Joy")) {
+        key := MySoftData.GetJoyToAhkMap().Get(mainKey, mainKey)
+        if (RegExMatch(key, "^JoyPOV_(\d+)$", &pov))
+            return IsJoyPovAt(Integer(pov[1]))
+        if (mainKey == "JoyDpadNone")
+            return IsJoyPovCentered()
+        if (RegExMatch(key, "^(Joy[XYZRUV])(Min|Max)$", &axis)) {
+            loop 4 {
+                try {
+                    value := GetKeyState(A_Index axis[1])
+                    if (IsNumber(value) && (axis[2] == "Min" ? value <= 5 : value >= 95))
+                        return true
+                }
             }
+            return false
         }
-        isJoyAxis := RegExMatch(mainKey, "Min") || RegExMatch(mainKey, "Max")
-        joyName := isJoyAxis ? SubStr(mainKey, 1, 4) : mainKey
+        if (!RegExMatch(key, "^Joy\d+$"))
+            return false
         loop 4 {
             try {
-                if (GetKeyState(A_Index joyName))
+                if (GetKeyState(A_Index key))
                     return true
             }
         }

@@ -663,7 +663,7 @@ class MainWin {
             XamlUiDiag("build macro ctx menus failed: " e.Message " @" e.Line, "MainWin", RMT_LV_ERROR)
         appStr := main.ToString()
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
-        tmp := StrReplace(tmp, "%resources%", resStr)
+        tmp := StrReplace(tmp, "%resources%", resStr . RmtTaskbarIdentity.Resources())
         this.ui := XAMLHost(StrReplace(tmp, "%app%", appStr), "", "")
         ; 首次填充含数百条属性，同步提交需等引擎逐条设完（实测 344ms），
         ; 期间主线程阻塞、窗口无法绘制。改为批量异步投递，不等回执。
@@ -692,8 +692,10 @@ class MainWin {
             startLoc := 'WindowStartupLocation="Manual" Left="' x '" Top="' y '"'
             wh := 'Width="' w '" Height="' h '"'
         }
+        ; 在 XAML 创建 HWND 前加载图标，任务栏首次登记时即使用 RMT 图标。
+        iconPath := EscapeXamlXml(StrReplace(A_WorkingDir "\Images\Soft\rabit.ico", "\", "/"))
         ; 先填内容再显示：引擎等待初始化和首帧绘制完成，避免主题/列表刷入时抖动
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' title '" ' wh '')
+        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' title '" Icon="' iconPath '" ' wh '')
         ; 注意：这里故意不写 WindowState="Maximized"。首帧 Maximized 会绕开引擎的
         ; PrepareMaximizedLayoutConstraints，表现为铺满但底边白边/图标仍是□，拖一下才变回小窗。
         this.ui.xaml := StrReplace(this.ui.xaml, 'WindowStartupLocation="CenterScreen"', startLoc)
@@ -893,6 +895,7 @@ class MainWin {
     }
 
     OnWindowLoad(state, ctrl, event) {
+        RevealStartupTray()
         ; 引擎要等本回调（以及其它 LoadedHwnd 回调）全部返回后才发 InitialUpdateComplete 揭盖。
         ; 最大化必须在揭盖前、且走与点击最大化相同的 Update("WindowState","Maximized")，
         ; 才能进 PrepareMaximizedLayoutConstraints / WM_GETMINMAXINFO。
@@ -913,11 +916,6 @@ class MainWin {
     ; 揭盖后的首批界面收尾（原 OnWindowLoad 内容）
     _AfterReveal() {
         try {
-            ; 任务栏/Alt-Tab 图标：托盘已用 rabit.ico，窗口本身也要显式设置（脚本运行时默认是 AHK 图标）
-            ; 交给引擎从文件加载，避免每次开窗分配未释放的 HICON。
-            try {
-                this.ui.Update("Window", "Icon", A_WorkingDir "\Images\Soft\rabit.ico")
-            }
             ; 首帧已使用配置配色，避免 Loaded 再次应用基础主题造成闪烁。
             this.LoadLeftBarValues()
             ; 主窗绑着 Window/PreviewMouseMove，只为拖 AI 分割条时取 DragCoords。

@@ -267,18 +267,6 @@ CheckAllValueSettingValid(threadCount) {
     return true
 }
 
-; 设置页切换「宏手柄类型」：仅记录类型；键名统一按 Xbox 存盘，不转换、不立即保存，显示时按类型映射
-OnJoyTypeSettingChange(ctrl, info) {
-    global MainSoftData
-    MainSoftData.JoyType := ctrl.Text
-}
-
-; 设置页切换「手柄映射」：仅记录类型；键名统一按 Xbox 存盘，不转换、不立即保存，显示时按类型映射
-OnTriggerJoyTypeSettingChange(ctrl, info) {
-    global MainSoftData
-    MainSoftData.TriggerJoyType := ctrl.Text
-}
-
 ; WINDOWPLACEMENT（44 字节）：按系统常见做法存普通态矩形 + showCmd/flags。
 RmtWinPlacementBuf() {
     buf := Buffer(44, 0)
@@ -466,11 +454,12 @@ RunBranchDispatch(tableItem, index, branches, fromStart) {
 
 ; 切换驱动或类型时先松开旧设备，避免旧后端留下按住的按钮或偏转轴。
 RmtJoyOutputPrepare() {
-    global ViGJoy
+    global ViGJoy, RmtJoyDpadDirection
     static active := ""
     selected := RmtJoyOutputLabel(MainSoftData.JoyType)
     if (active == selected)
         return
+    RmtJoyDpadDirection := "None"
     ViiperGamepad.Close()
     if (IsSet(ViGJoy) && IsObject(ViGJoy)) {
         for name, button in ViGJoy.Buttons
@@ -531,8 +520,6 @@ InitNativePlugins() {
             . "`n也可通过日志中心提供本次 OpenCV 错误附近的日志。`n`n加载诊断：`n" OpenCvEnsureDiagnostics)
     }
 
-    IBPath := ProjectRootDir "\Plugins\IbInputSimulator\IbInputSimulator.dll"
-    DllCall("LoadLibrary", "Str", IBPath)
 }
 
 InitRMTHttpPlugin() {
@@ -1279,67 +1266,65 @@ MsgBoxContent(content, title := "") {
     MyMsgboxGui.ShowGui(content, title)
 }
 
-ViGJoySetState(JoyType, Key, Value) {
-    global ViGJoy, CurViGJoyType
+global CurViGJoyType := ""  ; 设备尚未创建，当前后端类型为空。
+global RmtJoyDpadDirection := "None"
+
+; Worker IPC 与本地输出共用校验。实际设备名只在这里解析。
+ApplyJoyOutput(kind, key, value) {
+    global ViGJoy, CurViGJoyType, RmtJoyDpadDirection
+    static axes := Map("LX",100, "LY",100, "RX",100, "RY",100, "LT",255, "RT",255)
+    static directions := Map("None",true, "Up",true, "Down",true, "Left",true, "Right",true,
+        "UpRight",true, "UpLeft",true, "DownRight",true, "DownLeft",true)
+    selected := RmtJoyOutputLabel(MainSoftData.JoyType)
+    isViiper := InStr(selected, "VIIPER-") == 1
+    if (!IsInteger(value) && !(Type(value) == "String" && RegExMatch(value, "^\d{1,3}$")))
+        return false
+    value := Integer(value)
+    switch kind {
+        case "Btn":
+            key := JoyBackendButton(key, RmtJoyOutputIsPS(selected))
+            valid := key != "" && (value == 0 || value == 1)
+        case "Axis":
+            valid := axes.Has(key) && value >= 0 && value <= axes.Get(key, 0)
+        case "Dpad":
+            valid := directions.Has(key) && (value == 0 || value == 1)
+        default:
+            valid := false
+    }
+    if (!valid) {
+        RMTLogDiag("手柄输出", Format("无效状态 backend={} kind={} key={} value={}", selected, kind, key, value), RMT_LV_WARN)
+        return false
+    }
+
     RmtJoyOutputPrepare()
-    JoyDebugLog(Format("ViGJoySetState enter type={} key={} value={} IsSet(ViGJoy)={}"
-        , JoyType, Key, Value, IsSet(ViGJoy)), "vigem")
-
-    if (InStr(MainSoftData.JoyType, "VIIPER-") == 1) {
-        ViiperGamepad.SetState(JoyType, Key, Value)
-        return
+    if (kind == "Dpad") {
+        ; 后来的方向已覆盖旧方向，旧键松开时不能把新方向回中。
+        if (!value && (key == "None" || key != RmtJoyDpadDirection))
+            return true
+        key := value ? key : "None"
     }
-    ViiperGamepad.Close()
-    isDS4 := RmtJoyOutputIsPS()
-    wantType := RmtJoyOutputLabel(MainSoftData.JoyType)
-    if (!IsSet(ViGJoy) || !IsSet(CurViGJoyType) || CurViGJoyType != wantType) {
-        if (IsSet(ViGJoy) && IsSet(CurViGJoyType))
-            JoyDebugLog(Format("ViGJoySetState switch device {} -> {} (JoyType={})", CurViGJoyType, wantType, MainSoftData.JoyType), "vigem")
-        else
-            JoyDebugLog(Format("ViGJoySetState create {} (JoyType={})", wantType, MainSoftData.JoyType), "vigem")
-        if (!InitViGEmPlugin(true))
-            return
-    }
-
-    try instEmpty := (ViGJoy.Instance == "")
-    catch as e {
-        JoyDebugLog(Format("ViGJoySetState Instance check failed: {}", e.Message), "vigem")
-        if (IsObject(DirectCommandScope()))
-            throw e
-        return
-    }
-    if (instEmpty) {
-        JoyDebugLog("ViGJoySetState ABORT: Instance empty (ViGEmBus 未就绪/创建失败)", "vigem")
-        if (IsObject(DirectCommandScope()))
-            throw Error("ViGEm手柄实例不可用，请检查驱动。")
-        return
-    }
-
     try {
-        if (JoyType == "Btn") {
-            if (!ViGJoy.Buttons.Has(Key)) {
-                JoyDebugLog(Format("ViGJoySetState ABORT: Buttons has no key '{}'", Key), "vigem")
-                return
+        if (isViiper)
+            ViiperGamepad.SetState(kind, key, value)
+        else {
+            if (!IsSet(ViGJoy) || !IsSet(CurViGJoyType) || CurViGJoyType != selected)
+                if (!InitViGEmPlugin(true))
+                    return false
+            switch kind {
+                case "Btn": ViGJoy.Buttons[key].SetState(value)
+                case "Axis": ViGJoy.Axes[key].SetState(value)
+                case "Dpad": ViGJoy.Dpad.SetState(key)
             }
-            ViGJoy.Buttons[Key].SetState(Value)
-            ; 反回环已由读取源头 GI_CollectStates 过滤 PID=0x028E(ViGEm) 处理，无需在此记账。
-        } else if (JoyType == "Axis") {
-            if (!ViGJoy.Axes.Has(Key)) {
-                JoyDebugLog(Format("ViGJoySetState ABORT: Axes has no key '{}'", Key), "vigem")
-                return
-            }
-            ViGJoy.Axes[Key].SetState(Value)
-        } else if (JoyType == "Dpad") {
-            ViGJoy.Dpad.SetState(Key)
-        } else {
-            JoyDebugLog(Format("ViGJoySetState ABORT: unknown JoyType '{}'", JoyType), "vigem")
-            return
         }
-        JoyDebugLog(Format("ViGJoySetState OK type={} key={} value={}", JoyType, Key, Value), "vigem")
-    } catch as e {
-        JoyDebugLog(Format("ViGJoySetState EXCEPTION: {} | {}", e.Message, e.What), "vigem")
-        if (IsObject(DirectCommandScope()))
-            throw e
+        if (kind == "Dpad")
+            RmtJoyDpadDirection := key
+        JoyDebugLog(Format("output backend={} kind={} key={} value={}", selected, kind, key, value), "send")
+        return true
+    } catch as error {
+        RMTLogDiag("手柄输出", Format("backend={} kind={} key={} value={}: {}", selected, kind, key, value, error.Message), RMT_LV_WARN)
+        if (isViiper || IsObject(DirectCommandScope()))
+            throw error
+        return false
     }
 }
 

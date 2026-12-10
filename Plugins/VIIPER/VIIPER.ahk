@@ -327,11 +327,12 @@ RmtJoyOutputReady() {
 }
 
 RmtJoyDriverHelp() {
-    return GetLang("请在“扩展”页下载 ViGEm 或 VIIPER，并在“驱动”页完成安装，即可使用手柄功能。")
+    return GetLang("请在“扩展 → 驱动”页下载并安装 ViGEm 或 VIIPER，即可使用手柄功能。")
 }
 
 ; 手柄使用独立总线，切换输出或退出时只移除自己的设备，不干扰 VIIPER 键鼠。
 class ViiperGamepad {
+    static XInputSlot := -1
     static Bus := 0
     static Socket := -1
     static Kind := ""
@@ -371,6 +372,7 @@ class ViiperGamepad {
                     loop 4 {
                         slot := A_Index - 1
                         if (!occupied.Has(slot) && IsObject(XInput_GetState(slot))) {
+                            this.XInputSlot := slot
                             ready := true
                             break
                         }
@@ -458,6 +460,7 @@ class ViiperGamepad {
     }
 
     static Close(*) {
+        this.XInputSlot := -1
         if (this.Socket != -1) {
             ; 中性报告保留 PS 手柄的静止重力，所有按键、扳机与摇杆清零。
             neutral := Buffer(this.Report.Size, 0)

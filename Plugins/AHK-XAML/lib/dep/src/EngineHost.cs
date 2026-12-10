@@ -1955,6 +1955,8 @@ public partial class AhkWpfEngine
     private void ShowEngineWindow(Window win, bool isDaemon, bool startHidden = false)
     {
         PrepareWindowUiScale();
+        // Set the final app identity before the first Show registers a taskbar button.
+        RmtTaskbarIdentity.Apply(win);
         // Capture the opening monitor before Show changes the foreground window.
         IntPtr openingOwner = new WindowInteropHelper(win).Owner;
         IntPtr openingMonitor = MonitorFromWindow(openingOwner != IntPtr.Zero ? openingOwner : GetForegroundWindow(), 2);

@@ -10,7 +10,7 @@ def release_notes(tag):
     if tag == 'Common':
         intro = ('通用资源：键鼠输入、虚拟手柄、图像处理、OCR、语音识别等扩展组件，'
                  '以及提示音、语音与翻译模型、赞助 Logo。')
-        usage = ('Audio.zip、Input.zip、ViGEm.zip 为共用包；带 _x64 / _x86 后缀的组件按程序架构选择。'
+        usage = ('Audio.zip、ViGEm.zip 为共用包；带 _x64 / _x86 后缀的组件按程序架构选择。'
                  'Sponsor.zip 内为赞助 Logo 图片。')
     elif tag == 'Patch':
         intro = '环境修补：VC++、.NET、DirectX 运行库，Windows 7 系统补丁、界面字体和离线运行环境。'

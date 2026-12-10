@@ -485,3 +485,76 @@ internal static class RmtTaskbarGroup
     }
 }
 
+// The engine hosts RMT's HWND, but the taskbar must pin and relaunch RMT itself.
+internal static class RmtTaskbarIdentity
+{
+    [StructLayout(LayoutKind.Sequential)]
+    struct PropertyKey
+    {
+        public Guid Format;
+        public uint Id;
+        public PropertyKey(uint id)
+        {
+            Format = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3");
+            Id = id;
+        }
+    }
+
+    [StructLayout(LayoutKind.Explicit, Size = 24)]
+    struct PropertyValue
+    {
+        [FieldOffset(0)] public ushort Type;
+        [FieldOffset(8)] public IntPtr Text;
+    }
+
+    [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IPropertyStore
+    {
+        [PreserveSig] int GetCount(out uint count);
+        [PreserveSig] int GetAt(uint index, out PropertyKey key);
+        [PreserveSig] int GetValue(ref PropertyKey key, out PropertyValue value);
+        [PreserveSig] int SetValue(ref PropertyKey key, ref PropertyValue value);
+        [PreserveSig] int Commit();
+    }
+
+    [DllImport("shell32.dll", PreserveSig = false)]
+    static extern void SHGetPropertyStoreForWindow(IntPtr hwnd, ref Guid iid,
+        [MarshalAs(UnmanagedType.Interface)] out IPropertyStore store);
+
+    public static void Apply(Window window)
+    {
+        string command = window.Resources["RmtTaskbarRelaunchCommand"] as string;
+        if (string.IsNullOrEmpty(command)) return;
+        IPropertyStore store = null;
+        try
+        {
+            Guid iid = typeof(IPropertyStore).GUID;
+            SHGetPropertyStoreForWindow(new WindowInteropHelper(window).EnsureHandle(), ref iid, out store);
+            // Set pinning/relaunch properties first; setting the ID notifies the taskbar.
+            Set(store, 9, null);
+            Set(store, 2, command);
+            Set(store, 4, "RMT");
+            Set(store, 3, window.Resources["RmtTaskbarRelaunchIcon"] as string);
+            Set(store, 5, "Ruomengtu.RMT.Desktop");
+            Marshal.ThrowExceptionForHR(store.Commit());
+        }
+        catch (Exception error)
+        {
+            AhkWpfEngine.LogLine("warn", "Engine:Taskbar", "Cannot set RMT identity: " + error.Message);
+        }
+        finally
+        {
+            if (store != null) Marshal.ReleaseComObject(store);
+        }
+    }
+
+    static void Set(IPropertyStore store, uint id, string text)
+    {
+        PropertyKey key = new PropertyKey(id);
+        PropertyValue value = new PropertyValue();
+        value.Type = text == null ? (ushort)11 : (ushort)31; // VT_BOOL false or VT_LPWSTR
+        if (text != null) value.Text = Marshal.StringToCoTaskMemUni(text);
+        try { Marshal.ThrowExceptionForHR(store.SetValue(ref key, ref value)); }
+        finally { if (text != null) Marshal.FreeCoTaskMem(value.Text); }
+    }
+}

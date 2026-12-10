@@ -1175,7 +1175,6 @@ RmtResourceFileGroups() {
         {path: "Plugins\Browser\RMT_Browser.dll", entry: "RMT_Browser.dll", bundle: "RMT.zip"},
         {path: "Plugins\RMT\RMT.dll", entry: "RMT.dll", bundle: "RMT.zip"},
         {path: "Plugins\RMT\RMT.ExcelHelper.exe", entry: "RMT.ExcelHelper.exe", bundle: "RMT.zip"},
-        {path: "Plugins\IbInputSimulator\IbInputSimulator.dll", entry: "IbInputSimulator.dll", bundle: "Input.zip"},
         {path: "Audio\Start.wav", entry: "Start.wav", bundle: "Audio.zip"},
         {path: "Audio\End.wav", entry: "End.wav", bundle: "Audio.zip"},
         {path: "Audio\Stop.wav", entry: "Stop.wav", bundle: "Audio.zip"},
@@ -1208,7 +1207,6 @@ RmtResourceFileGroups() {
         {path: "Plugins\Browser\LICENSE.txt", entry: "Browser-LICENSE.txt", bundle: "RMT.zip"},
         ; 特征模型只影响自适应搜图的补充查找，缺了像素匹配仍可用。发行包和 OpenCV.zip 都带上。
         {path: "Plugins\OpenCV\models\feat_s8.onnx", entry: "feat_s8.onnx", bundle: "OpenCV.zip"},
-        {path: "Plugins\MouseControl\MouseControl.dll", entry: "MouseControl.dll", bundle: "Input.zip"},
         {path: "Plugins\AhiDriver\installer\使用说明.txt", entry: "InstallReadme.txt", bundle: "AhiDriver.zip"},
         ; YOLO 是可选指令：缺了只影响这一个指令，不该按关键文件告警，
         ; 但要能被「文件校验」查出来并一键补齐。清单与 Yolo.Files 保持一致。

@@ -98,7 +98,7 @@ EnsureSingleInstance() {
         return true
     }
 
-    ; 已有实例。无参数或提权切换才接管；其余参数转发给正在运行的实例。
+    ; 已有实例：普通再次启动只唤出窗口；仅明确的提权切换才接管。
     if (RmtCmdIsTakeover(A_Args)) {
         ; 普通权限进程不能读取或结束管理员实例；先提权，再校验旧进程并接管。
         ; ERROR_ACCESS_DENIED 也可能来自管理员实例创建的互斥对象。
@@ -227,10 +227,10 @@ RmtCmdHasAction(args) {
     return false
 }
 
-; 无参数，或仅有提权标记：关掉旧实例后由本进程接管
+; 仅有提权标记时关掉旧实例并接管；普通双击或任务栏入口不能终止原进程。
 RmtCmdIsTakeover(args) {
     if !(args is Array) || args.Length = 0
-        return true
+        return false
     for a in args {
         if (!RmtCmdSame(a, "-elevated"))
             return false
@@ -252,7 +252,7 @@ RmtCmdClientArgs(args) {
         return action
     if (hasMin)
         return ["-min"]
-    return []
+    return ["-show"]
 }
 
 RmtCmdTail(args, index) {
@@ -359,6 +359,12 @@ RmtCmdClientFinish(args) {
 
 RmtCmdForward(args) {
     global RMT_CmdQueueDir
+    ; 把本次任务栏/双击启动取得的前台权限交给已有实例，允许它激活引擎窗口。
+    if (args.Length && RmtCmdSame(args[1], "-show")) {
+        pid := RmtReadPid()
+        if (pid)
+            DllCall("user32\AllowSetForegroundWindow", "UInt", pid)
+    }
     if (!DirExist(RMT_CmdQueueDir))
         DirCreate(RMT_CmdQueueDir)
     reqId := Format("{}_{}_{}", A_Now, ProcessExist(), Random(1000, 99999))
@@ -540,6 +546,10 @@ RmtCmdDispatch(args) {
             return RmtCmdOk(RmtCmdHelpText())
         case "-version", "--version":
             return RmtCmdOk(RmtCmdVersionText())
+        case "-show":
+            MainSoftData.IsMinStart := false
+            RefreshGui()
+            return RmtCmdOk()
         case "-min":
             MainSoftData.IsMinStart := true
             RmtCmdHideMain()
@@ -679,6 +689,7 @@ RmtCmdHelpText() {
         . "rmt -help                  " GetLang("显示所有指令及作用") "`n"
         . "rmt -version               " GetLang("显示当前版本") "`n"
         . "rmt -min                   " GetLang("后台运行，不打开主界面") "`n"
+        . "rmt -show                  " GetLang("显示窗口") "`n"
         . "rmt -run m-n               " GetLang("启动第 m 页签的第 n 个宏") "`n"
         . "rmt -kill m-n              " GetLang("终止第 m 页签的第 n 个宏") "`n"
         . "rmt -killall               " GetLang("终止所有宏") "`n"

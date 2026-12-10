@@ -50,48 +50,28 @@ ReleaseTableItemHoldKeys(tableItem, index) {
     HoldKeyMap := item.HoldKey.Clone()
     GraphPoolLog("ReleaseHoldKeys", Format("tab={1} item={2} count={3} keys=[{4}]"
         , tableItem.ID, item.ID, HoldKeyMap.Count, HoldKeyMap.Count ? "..." : ""))
-    for key, value in HoldKeyMap {
-        if (value == "Game") {
-            SendGameModeKey(key, 0, tableItem, index)
-        }
-        else if (value == "Normal") {
-            SendNormalKey(key, 0, tableItem, index)
-        }
-        else if (value == "BGKey") {
-            target := StrSplit(key, ":", , 3)
-            SendBGKeyState(target[2], target[3], 0, tableItem, index)
-        }
-        else if (SubStr(value, 1, 8) == "BGMouse:") {
-            target := StrSplit(key, ":", , 3)
-            try SendBGMouseButton(target[2], Integer(target[3]), false, Integer(SubStr(value, 9)), tableItem, index)
-        }
-        else if (value == "Logic") {
-            SendLogicKey(key, 0, tableItem, index)
-        }
-        else if (SubStr(value, 1, 7) == "VIIPER:") {
-            ReleaseViiperKey(key, value, tableItem, index)
-        }
-        else if (value == "AHI") {
-            SendAHIKey(key, 0, tableItem, index)
-        }
-        else if (value == "Joy") {
-            SendJoyBtnKey(key, 0, tableItem, index)
-        }
-        else if (value == "JoyAxis") {
-            SendJoyAxisKey(key, 0, tableItem, index)
-        }
-        else if (value == "JoyAxisValue") {
-            ; 连续轴指令（JoyAxisLX/LY/RX/RY/LT/RT + 轴值）被中断/停止：回中/归零到 0
-            SendJoyAxisValueKey(key, 0, 0, tableItem, index)
-        }
-        else if (value == "JoyDpad") {
-            SendJoyDpadKey(key, 0, tableItem, index)
-        }
-        else if (value == "GameMouse") {
-            SendGameMouseKey(key, 0, tableItem, index)
-        }
+    for key, source in HoldKeyMap {
+        try ReleaseTrackedKey(key, source, tableItem, index)
+        catch as error
+            RMTLogDiag("按键", Format("释放失败 channel={} key={} table={} item={}: {}"
+                , source, key, tableItem.ID, item.ID, error.Message), RMT_LV_WARN)
     }
-    item.HoldKey := Map()
+}
+
+ReleaseTrackedKey(key, source, tableItem, index) {
+    static senders := Map("Normal", SendNormalKey, "AHI", SendAHIKey,
+        "Game", SendGameModeKey, "Joy", SendJoyKey)
+    if (senders.Has(source))
+        return senders[source](key, 0, tableItem, index)
+    if (InStr(source, "VIIPER:") == 1)
+        return ReleaseViiperKey(key, source, tableItem, index)
+
+    target := StrSplit(key, ":", , 3)
+    if (target.Length == 3 && source == "BGKey")
+        return SendBGKeyState(target[2], target[3], 0, tableItem, index)
+    if (target.Length == 3 && InStr(source, "BGMouse:") == 1)
+        return SendBGMouseButton(target[2], Integer(target[3]), false, Integer(SubStr(source, 9)), tableItem, index)
+    throw ValueError("Unknown held input source", , source)
 }
 
 ; Worker 同步过来的按键按住状态（供主进程强杀后松开）

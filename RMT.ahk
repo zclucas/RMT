@@ -1,5 +1,5 @@
 #Requires AutoHotkey v2.0
-; #NoTrayIcon
+#NoTrayIcon
 global RMT_VERSION := "1.3F5"
 if (RmtUpdateIsRunning() || !CheckStartupDirectory(A_ScriptDir) || RmtUpdateRecoverAtStartup())
     ExitApp()
@@ -12,7 +12,7 @@ if (RmtUpdateIsRunning() || !CheckStartupDirectory(A_ScriptDir) || RmtUpdateReco
                                ; 排在前面时 AHK 编译期会把这些当「未赋值局部变量」报 #Warn。
 #SingleInstance Off ; 命令行客户端先走应用互斥，不能由界面库的 Force 规则替换常驻进程。
 
-; §3 单实例：已有实例且携带命令行参数 → 转发命令队列后退出；否则（无参数/提权切换）接管
+; §3 单实例：已有实例时转发命令或显示窗口；只有明确的提权切换才接管。
 if (!EnsureSingleInstance())
     ExitApp()
 

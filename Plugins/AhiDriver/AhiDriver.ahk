@@ -1,5 +1,5 @@
 ; AHI Driver Wrapper
-; Description: 封装 AutoHotInterception 为通用输入驱动（类似 IbInputSimulator）
+; Description: 封装 AutoHotInterception 为通用输入驱动
 ; Version: 1.4 (支持键盘+鼠标智能识别)
 ; 基于 evilC/AutoHotInterception 库
 

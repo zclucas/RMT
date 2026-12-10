@@ -190,7 +190,7 @@ function validateCommandHandbook(parts) {
   const categories = /\{name: "([^"]+)", icon: [^\r\n]+?, cmds: \[([^\]]+)\]\}/g;
   for (const category of source.matchAll(categories)) {
     for (const name of category[2].matchAll(/"([^"]+)"/g)) {
-      expected.push({ name: name[1] === '进程管理' ? '进程' : name[1], category: category[1] });
+      expected.push({ name: name[1], category: category[1] });
     }
   }
   if (!expected.length || parts.length !== expected.length) {

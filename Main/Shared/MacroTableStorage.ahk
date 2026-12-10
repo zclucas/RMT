@@ -458,7 +458,7 @@ ReadStoredMacroItem(mseg) {
     item.TriggerType := TomlUtil_Str(mseg, "TriggerType", "1")
     item.TimingSerial := TomlUtil_Str(mseg, "TimingSerial")
     ; 兼容旧版保存的整数 Mode；字符串读取器不会自动转换整数。
-    item.Mode := TomlUtil_Str(mseg, "Mode", TomlUtil_Int(mseg, "Mode", 1))
+    item.Mode := RuntimeChoice.Code("KeyMode", TomlUtil_Str(mseg, "Mode", TomlUtil_Int(mseg, "Mode", 1)))
     item.StartTipSound := TomlUtil_Str(mseg, "StartTipSound", "1")
     item.EndTipSound := TomlUtil_Str(mseg, "EndTipSound", "1")
     item.StopTipSound := TomlUtil_Str(mseg, "StopTipSound", "1")
@@ -549,7 +549,7 @@ ApplyLegacyArraysToItems(tableItem, defs, macroArr) {
         item := tableItem.Items[A_Index]
         item.TK := (StrSplit(defs[1], "π").Has(A_Index)) ? StrSplit(defs[1], "π")[A_Index] : ""
         item.HoldTime := (StrSplit(defs[2], "π").Has(A_Index)) ? StrSplit(defs[2], "π")[A_Index] : 500
-        item.Mode := (StrSplit(defs[3], "π").Has(A_Index)) ? StrSplit(defs[3], "π")[A_Index] : 1
+        item.Mode := RuntimeChoice.Code("KeyMode", (StrSplit(defs[3], "π").Has(A_Index)) ? StrSplit(defs[3], "π")[A_Index] : 1)
         item.Forbid := (StrSplit(defs[4], "π").Has(A_Index)) ? StrSplit(defs[4], "π")[A_Index] : 0
         item.Remark := (StrSplit(defs[5], "π").Has(A_Index)) ? StrSplit(defs[5], "π")[A_Index] : ""
         item.LoopCount := (StrSplit(defs[6], "π").Has(A_Index)) ? StrSplit(defs[6], "π")[A_Index] : "1"
@@ -905,7 +905,7 @@ SaveTableItemInfoTomlCore(root, tableItem) {
             mseg["TriggerBindings"] := JSON.stringify(item.TriggerBindings, 0)
             mseg["TK"] := item.TK
             mseg["HoldTime"] := String(item.HoldTime)
-            mseg["Mode"] := String(item.Mode)
+            mseg["Mode"] := String(RuntimeChoice.Code("KeyMode", item.Mode))
             mseg["Forbid"] := item.Forbid ? 1 : 0
             mseg["Remark"] := item.Remark
             mseg["LoopCount"] := String(item.LoopCount)

@@ -674,6 +674,8 @@ class DownloadManagerGui {
         confirmKey := IsObject(owner) && owner.HasOwnProp("driver") ? "确定卸载“{}”并删除其安装文件吗？" : "确定删除“{}”及其文件吗？"
         if (action == "Delete" && !RmtDialog.Confirm(Format(GetLang(confirmKey), job.name), GetLang("删除确认"), this.ui.wpfHwnd))
             return
+        if (action == "Retry" && !RmtDownloadManager.ConfirmOnline(this.ui.wpfHwnd))
+            return
         try {
             if (action == "Open") {
                 SplitPath(job.targetPath, , &dir)

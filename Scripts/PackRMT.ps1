@@ -527,9 +527,9 @@ function New-Release {
         Write-Log "复制 AhiDriver (x64)..." "Gray"
         Copy-AhiDriver -ReleaseDir $releaseDir -Arch "x64"
 
-        # 复制罗技输入相关 DLL（按键 + 鼠标移动）
-        Write-Log "复制输入插件 DLL..." "Gray"
-        Copy-InputDlls -ReleaseDir $releaseDir
+        # 复制 VIIPER 使用说明
+        Write-Log "复制 VIIPER 使用说明..." "Gray"
+        Copy-ViiperDocs -ReleaseDir $releaseDir
 
         # 复制语音触发插件 Voice (x64)
         Write-Log "复制 Voice 插件 (x64)..." "Gray"
@@ -618,9 +618,9 @@ function New-Release {
         Write-Log "复制 AhiDriver (x86)..." "Gray"
         Copy-AhiDriver -ReleaseDir $releaseDir -Arch "x86"
 
-        # 复制罗技输入相关 DLL（按键 + 鼠标移动）
-        Write-Log "复制输入插件 DLL..." "Gray"
-        Copy-InputDlls -ReleaseDir $releaseDir
+        # 复制 VIIPER 使用说明
+        Write-Log "复制 VIIPER 使用说明..." "Gray"
+        Copy-ViiperDocs -ReleaseDir $releaseDir
 
         # 复制语音触发插件 Voice (x86)
         Write-Log "复制 Voice 插件 (x86)..." "Gray"
@@ -973,27 +973,13 @@ function Copy-AhiDriver {
     }
 }
 
-# 罗技按键(Ib) + 罗技鼠标移动(MouseControl)
-function Copy-InputDlls {
+# VIIPER 发行说明
+function Copy-ViiperDocs {
     param([string]$ReleaseDir)
 
     $dstDir = Join-Path $ReleaseDir "Plugins"
     New-Item -ItemType Directory -Path $dstDir -Force | Out-Null
 
-    $plugins = @("IbInputSimulator", "MouseControl")
-    foreach ($plugin in $plugins) {
-        $name = "$plugin.dll"
-        $src = Join-Path $ProjectRoot "Plugins\$plugin\$name"
-        $pluginDstDir = Join-Path $dstDir $plugin
-        $dst = Join-Path $pluginDstDir $name
-        if (Test-Path $src) {
-            New-Item -ItemType Directory -Path $pluginDstDir -Force | Out-Null
-            Copy-Item $src -Destination $dst -Force
-            Write-Log "  已复制: Plugins/$plugin/$name" "Gray"
-        } else {
-            Write-Log "  [WARN] 未找到: Plugins/$plugin/$name" "Yellow"
-        }
-    }
     # VIIPER 客户端已编译进程序；发行包带上驱动与服务准备说明。
     $viiperDocDir = Join-Path $dstDir "VIIPER"
     New-Item -ItemType Directory -Path $viiperDocDir -Force | Out-Null
@@ -1374,10 +1360,6 @@ function New-RMTAssets {
             # 使用整包中的成品，确保文件校验下载到的更新程序与发行版一致。
             @{ Dest = "Update.exe"; Src = (Join-Path $PackageDir "Thread\Update.exe") },
             @{ Dest = "index.html"; Src = "Docs\Web\index.html" }
-        )
-        "Input.zip" = @(
-            @{ Dest = "IbInputSimulator.dll"; Src = "Plugins\IbInputSimulator\IbInputSimulator.dll" },
-            @{ Dest = "MouseControl.dll"; Src = "Plugins\MouseControl\MouseControl.dll" }
         )
         "Audio.zip" = @(
             @{ Dest = "Start.wav"; Src = "Audio\Start.wav" },

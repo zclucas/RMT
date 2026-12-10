@@ -734,7 +734,7 @@ OnClickKeyDownDownHelpBtn(*) {
     str1 := GetLang("当宏按键已经处于按下状态，再次触发按下指令时特别处理")
     str2 := GetLang("自动松开：再次按下前，先松开该按键（确保指令正常执行）")
     str3 := GetLang("忽略重复按下：保持按键之前的状态，忽略后续的按下指令")
-    str4 := GetLang("允许重复按下：再次按下宏按键（罗技按键可能卡死）")
+    str4 := GetLang("允许重复按下：再次按下宏按键")
     str5 := GetLang("Tip1：按下时再次按下，真实键盘无法触发这个行为，这个行为通常是无效的")
     str6 := GetLang("Tip2：按下时再次按下，按键检测网站可能无法检测，但记事本中可以有效输出")
 
@@ -882,10 +882,6 @@ OnExitSoft(*) {
     try Gdip_Shutdown(MyPToken)
     catch as e {
         RMTLogSys(RMT_LV_WARN, "Exit", "Gdip_Shutdown 失败: " (e.HasProp("Message") ? e.Message : ""))
-    }
-    try IbSendDestroy()
-    catch as e {
-        RMTLogSys(RMT_LV_WARN, "Exit", "IbSendDestroy 失败: " (e.HasProp("Message") ? e.Message : ""))
     }
     try {
         MyChineseOcr := ""

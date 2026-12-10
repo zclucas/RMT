@@ -45,12 +45,11 @@
             . this._ThankProject(7, 1, "&#xE943;", "AutoHotInterception", "AutoHotkey 的 Interception 驱动封装。", "https://github.com/evilC/AutoHotInterception", "5,5,0,5")
             . this._ThankProject(8, 0, "&#xE713;", "Tomlyn", ".NET TOML 解析与序列化库。", "https://github.com/xoofx/Tomlyn", "0,5,5,5")
             . this._ThankProject(8, 1, "&#xE8C1;", "Sdcb.SimdPaddleOCR", "基于 SIMD 的 C# 文字识别库。", "https://github.com/sdcb/SimdPaddleOCR", "5,5,0,5")
-            . this._ThankProject(9, 0, "&#xE8B0;", "IbInputSimulator", "键盘与鼠标输入模拟库。", "https://github.com/Chaoses-Ib/IbInputSimulator", "0,5,5,5")
-            . this._ThankProject(9, 1, "&#xE8B7;", "ahk2_lib", "AutoHotkey v2 常用工具库。", "https://github.com/thqby/ahk2_lib", "5,5,0,5")
-            . this._ThankProject(10, 0, "&#xE88E;", "VIIPER", "虚拟 USB 输入设备工具。", "https://github.com/Alia5/VIIPER", "0,5,5,5")
-            . this._ThankProject(10, 1, "&#xE9F5;", "ONNX Runtime", "跨平台机器学习模型推理引擎。", "https://github.com/microsoft/onnxruntime", "5,5,0,5")
-            . this._ThankProject(11, 0, "&#xE737;", "AHK-XAML", "AutoHotkey 的 XAML/WPF 界面框架。", "https://github.com/owhs/ahk-xaml", "0,5,5,0")
-            . this._ThankProject(11, 1, "&#xE8C1;", "Descolada/OCR", "使用 Windows 内置 OCR，需安装系统识别语言。", "https://github.com/Descolada/OCR", "5,5,0,0")
+            . this._ThankProject(9, 0, "&#xE8B7;", "ahk2_lib", "AutoHotkey v2 常用工具库。", "https://github.com/thqby/ahk2_lib", "0,5,5,5")
+            . this._ThankProject(9, 1, "&#xE88E;", "VIIPER", "虚拟 USB 输入设备工具。", "https://github.com/Alia5/VIIPER", "5,5,0,5")
+            . this._ThankProject(10, 0, "&#xE9F5;", "ONNX Runtime", "跨平台机器学习模型推理引擎。", "https://github.com/microsoft/onnxruntime", "0,5,5,5")
+            . this._ThankProject(10, 1, "&#xE737;", "AHK-XAML", "AutoHotkey 的 XAML/WPF 界面框架。", "https://github.com/owhs/ahk-xaml", "5,5,0,5")
+            . this._ThankProject(11, 0, "&#xE8C1;", "Descolada/OCR", "使用 Windows 内置 OCR，需安装系统识别语言。", "https://github.com/Descolada/OCR", "0,5,5,0")
             . '</Grid>'
 
         cocreate := '<StackPanel>'

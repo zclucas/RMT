@@ -140,8 +140,6 @@
         if (ocvReason != "")
             GraphPoolLog("Work插件初始化", Format("OpenCV 插件初始化失败：{}", ocvReason))
 
-        IBPath := ProjectRootDir "\Plugins\IbInputSimulator\IbInputSimulator.dll"
-        DllCall('LoadLibrary', 'str', IBPath)
 
         SetTimer(CheckOcrIdle, 60000)
     }
@@ -765,9 +763,9 @@ WorkDelGlobalVariable(names) {
         return true
     }
 
-    WorkViGJoySetState(JoyType, Key, Value) {
-        JoyDebugLog(Format("WorkViGJoySetState -> master JY type={} key={} value={}", JoyType, Key, Value), "worker")
-        MsgSendHandler("Joy", JoyType, Key, Value)
+    SendWorkerJoyOutput(JoyType, Key, Value) {
+        JoyDebugLog(Format("SendWorkerJoyOutput -> master JY type={} key={} value={}", JoyType, Key, Value), "worker")
+        return !!MsgSendHandler("Joy", JoyType, Key, Value)
     }
 }
 

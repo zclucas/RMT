@@ -25,7 +25,7 @@ class RuntimeChoice {
         "RecordMouseTrail", {legacyBase: 0, fallback: "关键点位", names: ["不录制", "关键点位", "关键点相对位移", "全量"]},
         "MenuWheelSelectMode", {legacyBase: 1, fallback: "划线选择", names: ["点击选择", "划线选择"]},
         "CountDownStyle", {legacyBase: 1, fallback: "智能", names: ["时分秒", "智能", "秒"]},
-        "KeyMode", {legacyBase: 1, fallback: "AHK Send", names: ["AHK Send", "keybd_event", "罗技", "AHI", "VIIPER"]},
+        "KeyMode", {legacyBase: 1, fallback: "AHK Send", names: ["AHK Send", "keybd_event", "", "AHI", "VIIPER"]},
         "TriggerType", {legacyBase: 1, fallback: "按下", names: ["按下", "松开", "松止", "开关", "长按", "双击"]},
         "StartTipSound", {legacyBase: 1, fallback: "无", names: ["无", "触发提示", "循环首次提示"]},
         "EndTipSound", {legacyBase: 1, fallback: "无", names: ["无", "结束提示", "循环结束提示"]},
@@ -38,7 +38,13 @@ class RuntimeChoice {
         "CountDownStyleCon", "CountDownStyle")
 
     static Key(kind, value) {
+        ; 历史 keybd_event（编号 2）及罗技（编号 3）统一迁移为 AHI；编号 4/5 保持不变。
+        if (kind == "KeyMode" && ((IsInteger(value) && (Integer(value) == 2 || Integer(value) == 3))
+            || StrLower(String(value)) == "keybd_event" || value == "罗技" || value == "羅技" || StrLower(String(value)) == "logitech"))
+            return "AHI"
         definition := this.Definitions[kind]
+        if (value == "")
+            return definition.fallback
         if (IsInteger(value)) {
             index := Integer(value) - definition.legacyBase + 1
             return index >= 1 && index <= definition.names.Length ? definition.names[index] : definition.fallback
@@ -49,7 +55,7 @@ class RuntimeChoice {
         key := GetConfigKey(String(value), definition.names)
         for name in definition.names
             if (name == key)
-                return name
+                return kind == "KeyMode" && name == "keybd_event" ? "AHI" : name
         return definition.fallback
     }
 

@@ -45,7 +45,7 @@ global MyMsgBoxContent := WorkMsgBoxContent
 global MyToolTipContent := WorkToolTipContent
 global MyOutputTipContent := WorkOutputTipContent
 global MyHudOutput := WorkHudOutput
-global MyViGJoySetState := WorkViGJoySetState
+global MyJoyOutput := SendWorkerJoyOutput
 ;数组相关
 global MySetGlobalArray := WorkSetGlobalArray
 global MyCloneGlobalArray := WorkCloneGlobalArray

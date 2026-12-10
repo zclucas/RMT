@@ -59,9 +59,7 @@ RmtAssetsBaseUrl(tag) {
 ; 旧配置目录的整目录迁移（Compat_UpgradeDir）不在这里：它只在主进程需要，
 ; 由 InitFilePath 在加载配置之前统一处理；Worker 只读配置，不参与迁移。
 #Include "..\Plugins\AhiDriver\AhiDriver.ahk"
-#Include "..\Plugins\IbInputSimulator\IbInputSimulator.ahk"
 #Include "..\Plugins\VIIPER\VIIPER.ahk"
-#Include "..\Plugins\MouseControl\MouseControl.ahk"
 #Include Util\MouseMoveUtil.ahk
 #Include Util\MouseMovePreview.ahk
 #Include Util\TomlUtil.ahk

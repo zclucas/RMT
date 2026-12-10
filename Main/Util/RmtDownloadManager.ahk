@@ -10,6 +10,23 @@ class RmtDownloadManager {
     static active := Map()
     static timer := ""
 
+    ; 仅由用户下载操作调用；底层队列仍保留在线状态校验。
+    static ConfirmOnline(owner := 0) {
+        global SettingFile, SettingSection, MyMainWin
+        if (MainSoftData.HasProp("IsDataReport") && MainSoftData.IsDataReport)
+            return true
+        if (!RmtDialog.Confirm(GetLang("在线功能未开启，是否开启在线功能并下载？"), GetLang("下载"), owner))
+            return false
+        MainSoftData.IsDataReport := true
+        CfgWrite(1, SettingFile, SettingSection, "IsDataReport")
+        Cfg_FlushFile(SettingFile)
+        if (IsSet(MyMainWin) && IsObject(MyMainWin))
+            try MyMainWin.ui.Update("ChkDataReport", "IsChecked", "True")
+        RmtUpdate.SyncHelp()
+        ReportRMTStatus("online-enabled")
+        return true
+    }
+
     static RequireOnline() {
         if (!MainSoftData.HasProp("IsDataReport") || !MainSoftData.IsDataReport)
             throw Error(GetLang("请在“设置”中勾选“在线功能”后使用扩展下载。"))

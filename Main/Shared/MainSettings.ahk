@@ -230,7 +230,7 @@ LoadMainSetting() {
     }
     MainSoftData.Lang := CfgRead(SettingFile, SettingSection, "Lang", "简中")
     MainSoftData.FontType := CfgRead(SettingFile, SettingSection, "FontType", "微软雅黑")
-    MainSoftData.JoyType := RmtJoyOutputSelection(CfgRead(SettingFile, SettingSection, "JoyType", ""))
+    MainSoftData.JoyType := RmtJoyOutputLabel(CfgRead(SettingFile, SettingSection, "JoyType", ""))
     MainSoftData.TriggerJoyType := CfgRead(SettingFile, SettingSection, "TriggerJoyType", "Xbox")
     rawLtRt := CfgRead(SettingFile, SettingSection, "JoyLtRtAsButton", true)
     MainSoftData.JoyLtRtAsButton := !(rawLtRt == 0 || rawLtRt == "0" || rawLtRt == "false" || rawLtRt == "False")
@@ -292,9 +292,14 @@ EnsureMainSettingPersisted() {
     ; 仅主进程落定迁移档位，Worker 加载设置始终只读。
     if (CfgRead(SettingFile, SettingSection, "UiScale", "") != MainSoftData.UiScale)
         try CfgWrite(MainSoftData.UiScale, SettingFile, SettingSection, "UiScale")
-    ; 默认后端只由主进程落盘，后续安装另一个驱动不覆盖已有选择。
-    if (MainSoftData.JoyType != "" && CfgRead(SettingFile, SettingSection, "JoyType", "") != MainSoftData.JoyType)
-        try CfgWrite(MainSoftData.JoyType, SettingFile, SettingSection, "JoyType")
+    ; 安装检测只在主进程执行；Worker 不加载驱动安装模块，只读取已保存的类型。
+    MainSoftData.JoyType := RmtJoyOutputSelection(MainSoftData.JoyType)
+    if (MainSoftData.JoyType != "" && CfgRead(SettingFile, SettingSection, "JoyType", "") != MainSoftData.JoyType) {
+        try {
+            CfgWrite(MainSoftData.JoyType, SettingFile, SettingSection, "JoyType")
+            Cfg_FlushFile(SettingFile) ; 在启动 Worker 前落盘，避免读取到旧的默认类型。
+        }
+    }
     ; 日志体积由 LogUtil 按大小滚动控制，启动时不再做按天清理。
 }
 
