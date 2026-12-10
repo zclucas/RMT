@@ -11,7 +11,7 @@
         if (disp != "")
             tip .= " (" disp ")"
         ; 与侧栏按钮同高。放大镜和快捷键都在框里，焦点色直接画在这个外框上。
-        host := parent.Add("Grid").Margin("0,4,0,6")
+        host := parent.Add("Grid").Margin("0,0,0,8")
         bar := host.Add("Border").Name("GlobalSearchBar").Height("32").MinHeight("32")
             .Padding("8,0,4,0").SnapsToDevicePixels("True").ToolTip(tip)
         barStyle := bar.Add("Border.Style").Add("Style").TargetType("Border")
@@ -43,11 +43,11 @@
             .Visibility("Collapsed").Content(Chr(0xE711)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets")
             .FontSize(12).ToolTip(GetLang("清空")).SetProp("AutomationProperties.Name", GetLang("清空"))
         ; 结果放在主窗口里。弹出层是另一扇窗口，按下时的命中到不了列表，点了也不会跳。
-        ; 46 = 侧栏顶边距 6 + 搜索框上边距 4 + 框高 32 + 间隔 4。
-        top := titleHeight + 46
+        ; 56 = 外壳顶边距 8 + 卡片内边距 8 + 框高 32；左 16 = 外壳左边距 8 + 内边距 8。
+        top := titleHeight + 56
         layer := root.Add("Grid").Grid_Row(0).Grid_RowSpan(3).Grid_Column(0).Grid_ColumnSpan(2).Panel_ZIndex(45)
         drop := layer.Add("Border").Name("GlobalSearchDrop").Width("320").MaxHeight("380").Padding("2")
-            .HorizontalAlignment("Left").VerticalAlignment("Top").Margin("6," top ",0,0").Visibility("Collapsed")
+            .HorizontalAlignment("Left").VerticalAlignment("Top").Margin("16," top ",0,0").Visibility("Collapsed")
             .Background("{DynamicResource DropdownBg}").BorderBrush("{DynamicResource InputStroke}")
             .BorderThickness("1").CornerRadius("{DynamicResource ControlRadius}")
         drop.Add("ListBox").Name("GlobalSearchList").BorderThickness("0").Background("Transparent")
