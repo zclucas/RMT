@@ -4,7 +4,7 @@ MCP 2.1 已按 RMT-Dev **1.3F5** 当前数据类更新，支持44个编辑器指
 
 RMT 本地使用 `RMTMcps.Core.dll`，与 `Newtonsoft.Json.dll`、`Tomlyn.dll` 一同放入 `Plugins/RMTMcps/`。RMT 的 `RMT.dll` 在后台线程直接加载核心库，不启动外部 MCP EXE，也不需要 Python。
 
-生成配置沿用 RMT 1.3 TOML 格式，兼容旧 INI 配置包。RMT 本地工作区和输出由 RMT 传入，位于 `Cache/AI/MCP/`。更新 DLL 后重启 RMT。
+生成配置沿用 RMT 1.3 UTF-8 TOML 格式。RMT 本地工作区和输出由 RMT 传入，位于 `Cache/AI/MCP/`。更新 DLL 后重启 RMT。
 
 完整发行包另含 `RMTMcps.exe`，供 Linux 的 AstrBot 通过 Mono 启动 stdio 服务；EXE 与 RMT 共用同一份核心 DLL。本机已验证 Windows stdio 调用，Linux Mono 尚待实际环境验证，部署步骤见 [Linux / Mono 说明](Linux-Mono.md)。
 
@@ -55,7 +55,7 @@ RMT 本地使用 `RMTMcps.Core.dll`，与 `Newtonsoft.Json.dll`、`Tomlyn.dll` �
 ### 推荐流程
 
 1. **解读已有配置**：`parse_rmt(source)` → `explain_rmt(workspace_id)` 或 `read_rmt_file` → 用完可 `cleanup_rmt_workspace`
-2. **从零生成**：`generate_rmt_config(spec_json)`；小包看 `delivery.base64`；过大再 `export_rmt_file`
+2. **从零生成**：`generate_rmt_config(spec)`；小包看 `delivery.base64`；过大再 `export_rmt_file`
 3. **改一条宏再打包**：`parse_rmt` → `edit_rmt_macro`（看 `validation`）→ `pack_rmt`
 4. **只改一条指令**：`explain_rmt` 数出指令序号 → `edit_rmt_macro(operation="update_command", command_index=N)`；
    改配置型指令的参数则用 `data_configs` 按序列码 upsert，不必重建指令
@@ -285,7 +285,7 @@ changes_json={"data_configs": {"变量1": {"CopyVariableArr": ["99", "0", "0", "
 }
 ```
 
-- 高级：`files.MacroFile.toml` / `files.*File.toml` / `extra_files`（显式提供 `files.MacroFile.ini` 可生成旧格式）；也可用顶层 `data_configs` 或 `loop_configs` 等
+- 高级：`files.MacroFile.toml` / `files.*File.toml` / `extra_files`；也可用顶层 `data_configs` 或 `loop_configs` 等
 - 中文 `setting_name` 会被改写，见响应 `name_adjusted`
 - 小包响应常带 `delivery.base64` 与 `delivery.send_workflow`
 
@@ -402,7 +402,7 @@ changes_json={"data_configs": {"变量1": {"CopyVariableArr": ["99", "0", "0", "
 
 `{"type":"search_all","text":"OK","save":"Points","sort":"下上右左","result":"Matched"}` 一次查找同一目标的全部命中。用 `image`、`color` 或 `text` 选择目标，可通过 `window` 改用窗口搜索。命中点保存为 `[[x1,y1],[x2,y2],…]`，窗口模式为客户区坐标，屏幕模式为屏幕坐标。未找到时 `save` 收到空数组。可另用 `result` 保存成败，值由 `true_value` 和 `false_value` 指定。
 
-`sort` 可选上下左右、上下右左、下上左右、下上右左。前两个字决定行顺序，后两个字决定同一行中的左右顺序。搜索 All 先保存完整数组，再执行找到分支。需要操作鼠标时，可在分支中遍历坐标。图像和颜色批量搜索使用 OpenCV。当前 Dev 已修复搜索 All 和无限搜索命中后的流程中断。MCP 保留针对早期 RMT 1.3F2 构建的兼容提示。
+`sort` 可选上下左右、上下右左、下上左右、下上右左。前两个字决定行顺序，后两个字决定同一行中的左右顺序。搜索 All 先保存完整数组，再执行找到分支。需要操作鼠标时，可在分支中遍历坐标。图像和颜色批量搜索使用 OpenCV。
 
 #### 搜索 Combo
 
@@ -566,7 +566,7 @@ AstrBot 等沙盒与宿主机文件系统隔离，**不要**对宿主机 `output
 - 所有比较都能完成且均未匹配时执行 `default_commands`。缺少必需变量时会结束本条判断。解析保留空分支的数组位置。
 - 已有原生配置可继续提供各个分支数组。只传 `branch_commands` 会使用示例条件，生成业务宏时可以用 `branches` 为每个分支明确写出条件。
 
-图形节点执行条件、搜索分支或循环体后，当前 Dev 会继续执行直接后继。解析和校验仍会提示早期 RMT 1.3F2 可能跳过这些连线。校验也会定位导入图中的环、缺失目标和无效连线。
+图形节点执行条件、搜索分支或循环体后，当前 Dev 会继续执行直接后继。校验也会定位导入图中的环、缺失目标和无效连线。
 
 
 #### 倒计时
@@ -614,7 +614,7 @@ AstrBot 等沙盒与宿主机文件系统隔离，**不要**对宿主机 `output
 
 - `type: "rmt"` 或 `"rmt_config"`，用 `action` 选择图文、输入控制、宏控制、调试或软件自身的动作，可同时指定 `category`。
 - 显示菜单用 `menu` 选择从 1 开始的菜单序号。`rmt` 生成兼容内联格式，`rmt_config` 生成当前 Dev 支持的配置型菜单指令。
-- 禁用模块或取消禁用模块使用 `module`（页签标识）和 `fold_id`（例如 `Normal.Module1`）。当前 Dev 已修复模块操作参数位置，校验保留针对早期构建的提示。
+- 禁用模块或取消禁用模块使用 `module`（页签标识）和 `fold_id`（例如 `Normal.Module1`）。
 
 
 #### 抓图
