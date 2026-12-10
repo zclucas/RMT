@@ -172,12 +172,12 @@ class Toast {
             lbl.FontSize(14)
 
             ; 记录展示前的前台窗口（通常是逻辑树编辑器），展示后抢回焦点
-            this.restoreHwnd := WinGetID("A")
+            this.restoreHwnd := DllCall("user32\GetForegroundWindow", "Ptr")
             if (this.restoreHwnd && !DllCall("user32\IsWindow", "Ptr", this.restoreHwnd, "Int"))
                 this.restoreHwnd := 0
             ; 定位跟随用：保存编辑器窗口句柄，供 _Position 依据窗口所在屏幕定位（而不是鼠标所在屏幕）
             this.ownerHwnd := this.restoreHwnd
-            XamlUiDiag("Toast.Start capture active=" WinGetID("A") " title=" WinGetTitle("A") " restore=" this.restoreHwnd, "focus")
+            this._FocusDiag("Toast.Start capture", " restore=" this.restoreHwnd)
 
             try {
                 ; 将提示窗挂到展示前的前台窗口（如逻辑树编辑器）下，作为其 owner。
@@ -193,11 +193,11 @@ class Toast {
                 return
             }
 
-            XamlUiDiag("Toast.Start after Show active=" WinGetID("A") " title=" WinGetTitle("A"), "focus")
+            this._FocusDiag("Toast.Start after Show")
 
             ; 展示后立刻抢回焦点（若被提示窗抢走），尽量缩短主界面盖过编辑器的时间，减少闪烁
             this._RestoreFocus()
-            XamlUiDiag("Toast.Start after RestoreFocus active=" WinGetID("A") " title=" WinGetTitle("A"), "focus")
+            this._FocusDiag("Toast.Start after RestoreFocus")
 
             this.buildTick := A_TickCount
             this.gen += 1
@@ -219,7 +219,7 @@ class Toast {
                 SetTimer(ObjBindMethod(this, "_WaitHwnd", gen), -20)
                 return
             }
-            XamlUiDiag("WaitHwnd wpfHwnd=" this.ui.wpfHwnd " active=" WinGetID("A") " title=" WinGetTitle("A"), "focus")
+            this._FocusDiag("WaitHwnd wpfHwnd=" this.ui.wpfHwnd)
             ; 防止抢焦点 / 出现在 Alt-Tab 列表
             try {
                 WinSetExStyle("+0x08000000", "ahk_id " this.ui.wpfHwnd) ; WS_EX_NOACTIVATE
@@ -269,14 +269,23 @@ class Toast {
             }
         }
 
+        ; 前台窗口可短暂为空，或在读取标题前销毁；诊断不能打断提示生命周期。
+        _FocusDiag(stage, extra := "") {
+            hwnd := DllCall("user32\GetForegroundWindow", "Ptr")
+            title := ""
+            if (hwnd)
+                try title := WinGetTitle("ahk_id " hwnd)
+            try XamlUiDiag(stage " active=" hwnd " title=" title extra, "focus")
+        }
+
         ; 抢回提示窗可能抢走的前台焦点。仅当焦点确实被抢走（当前前台不是原窗口）才激活原窗口，
         ; 避免每次粘贴都强制激活原窗口造成界面闪烁。
         _RestoreFocus() {
             if (!this.restoreHwnd)
                 return
-            XamlUiDiag("RestoreFocus restore=" this.restoreHwnd " active=" WinGetID("A") " title=" WinGetTitle("A"), "focus")
+            this._FocusDiag("RestoreFocus restore=" this.restoreHwnd)
             try {
-                if (WinGetID("A") != this.restoreHwnd) {
+                if (DllCall("user32\GetForegroundWindow", "Ptr") != this.restoreHwnd) {
                     ; 用 SetForegroundWindow 直接抢回焦点。WinActivate 内部有约百毫秒的焦点抢占 hack 开销，
                     ; 会造成主界面短暂盖过编辑器（闪烁）。脚本进程本身持有前台时，此调用即时生效。
                     if (!DllCall("SetForegroundWindow", "Ptr", this.restoreHwnd))
