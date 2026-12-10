@@ -31,6 +31,9 @@ public partial class AhkWpfEngine
     // 系统阴影补丁的尺寸签名。拖动时位置在变、尺寸不变，签名相同就不再打 DWM。
     string _systemShadowSig;
     bool _systemShadowPosted;
+    // SizeChanged/LocationChanged 尾触发防抖：停稳后再 UpdateSnapState，避免最大化动画连打卡死。
+    System.Windows.Threading.DispatcherTimer _snapStateTimer;
+    bool _snapStateNeedChrome;
     System.Collections.Generic.HashSet<string> _boundEvents = new System.Collections.Generic.HashSet<string>();
     System.Collections.Generic.Dictionary<string, object> _boundEventCtrls = new System.Collections.Generic.Dictionary<string, object>();
     System.Collections.Generic.Dictionary<string, object> _controlCache = new System.Collections.Generic.Dictionary<string, object>();
@@ -594,8 +597,8 @@ public partial class AhkWpfEngine
         {
             SendToAhkAsync("EVENT|" + winId + "|Window|Deactivated\n");
         };
-        win.LocationChanged += (s, e) => UpdateSnapState(win);
-        win.SizeChanged += (s, e) => { UpdateSnapState(win); SyncChromeCaption(); RmtTabRowLines.Scan(win); };
+        win.LocationChanged += (s, e) => ScheduleSnapState(false);
+        win.SizeChanged += (s, e) => ScheduleSnapState(true);
 
         win.Loaded += (s, e) =>
         {
@@ -629,6 +632,7 @@ public partial class AhkWpfEngine
         };
         win.Closed += (s, e) =>
         {
+            if (_snapStateTimer != null) { _snapStateTimer.Stop(); _snapStateTimer = null; }
             ClearLeakedAppImplicitStyles();
             SendToAhkAsync("EVENT|" + winId + "|Window|Closed\n");
             lock (_activeEngines)
@@ -1176,8 +1180,8 @@ public partial class AhkWpfEngine
         {
             SendToAhkAsync("EVENT|" + winId + "|Window|Deactivated\n");
         };
-        win.LocationChanged += (s, e) => UpdateSnapState(win);
-        win.SizeChanged += (s, e) => { UpdateSnapState(win); SyncChromeCaption(); RmtTabRowLines.Scan(win); };
+        win.LocationChanged += (s, e) => ScheduleSnapState(false);
+        win.SizeChanged += (s, e) => ScheduleSnapState(true);
 
         win.Loaded += (s, e) =>
         {
@@ -1226,6 +1230,7 @@ public partial class AhkWpfEngine
         };
         win.Closed += (s, e) =>
         {
+            if (_snapStateTimer != null) { _snapStateTimer.Stop(); _snapStateTimer = null; }
             ClearLeakedAppImplicitStyles();
             SendToAhkAsync("EVENT|" + winId + "|Window|Closed\n");
             lock (_activeEngines)
@@ -1826,33 +1831,36 @@ public partial class AhkWpfEngine
         }
     }
 
+    bool _windowStateBusy;
+
     private void PrepareMaximizedLayoutConstraints()
     {
         if (win == null) return;
-        try
-        {
-            win.MaxWidth = double.PositiveInfinity;
-            win.MaxHeight = double.PositiveInfinity;
-        }
-        catch { }
-        if (!_maxSavedSizeToContentSet)
-        {
-            _maxSavedSizeToContent = win.SizeToContent;
-            _maxSavedSizeToContentSet = true;
-        }
-        // Width/Height/Left/Top while maximized rewrite the restore rectangle.
-        // That is what pinned SizeToContent windows at the work-area origin (top-left).
         if (win.WindowState == WindowState.Maximized)
         {
             if (win.SizeToContent != SizeToContent.Manual)
                 win.SizeToContent = SizeToContent.Manual;
             return;
         }
+        // 必须放开 Max*，否则工作区上限会挡住真正最大化；多轮后更明显。
+        // 固定尺寸窗只动 Max*，不要写 Left/Top/Size（会闪到左上角）。
+        try
+        {
+            win.MaxWidth = double.PositiveInfinity;
+            win.MaxHeight = double.PositiveInfinity;
+        }
+        catch { }
+        if (win.SizeToContent == SizeToContent.Manual)
+            return;
+        if (!_maxSavedSizeToContentSet)
+        {
+            _maxSavedSizeToContent = win.SizeToContent;
+            _maxSavedSizeToContentSet = true;
+        }
         double left = win.Left, top = win.Top;
         double liveW = win.ActualWidth > 1 ? win.ActualWidth : win.Width;
         double liveH = win.ActualHeight > 1 ? win.ActualHeight : win.Height;
-        if (win.SizeToContent != SizeToContent.Manual)
-            win.SizeToContent = SizeToContent.Manual;
+        win.SizeToContent = SizeToContent.Manual;
         if (liveW > 1) win.Width = liveW;
         if (liveH > 1) win.Height = liveH;
         if (!double.IsNaN(left)) win.Left = left;
@@ -1873,25 +1881,58 @@ public partial class AhkWpfEngine
         _maxSavedSizeToContentSet = false;
     }
 
+    private bool IsWindowMaximized()
+    {
+        if (win == null) return false;
+        if (win.WindowState == WindowState.Maximized) return true;
+        try
+        {
+            IntPtr hwnd = new WindowInteropHelper(win).Handle;
+            return hwnd != IntPtr.Zero && IsZoomed(hwnd);
+        }
+        catch { return false; }
+    }
+
+    // 同步改 WindowState（用 IsZoomed 判状态）。Post SC_* 连点会排队乱序，多轮后假最大化。
     private void ToggleMaximized()
     {
-        // 标题栏点击 / 双击 / HTMAXBUTTON 与 AHK Update(WindowState) 共用同一入口。
-        if (win == null) return;
-        ApplyRequestedWindowState(win.WindowState == WindowState.Maximized ? "Normal" : "Maximized");
+        if (win == null || _windowStateBusy) return;
+        _windowStateBusy = true;
+        try
+        {
+            if (IsWindowMaximized())
+            {
+                win.WindowState = WindowState.Normal;
+            }
+            else
+            {
+                PrepareMaximizedLayoutConstraints();
+                win.WindowState = WindowState.Maximized;
+            }
+            SyncChromeCaption();
+        }
+        finally { _windowStateBusy = false; }
     }
 
     private void ApplyRequestedWindowState(string state)
     {
-        if (win == null || string.IsNullOrEmpty(state)) return;
+        if (win == null || string.IsNullOrEmpty(state) || _windowStateBusy) return;
         if (state.Equals("Maximized", StringComparison.OrdinalIgnoreCase))
         {
-            // 与标题栏点击最大化同一路径：先 Prepare 再改 State。
-            // 已是 Maximized 时也再 Prepare 一次，避免首帧 XAML 直接 Maximized
-            // 绕开约束后出现底边白边/图标仍显示□。
-            PrepareMaximizedLayoutConstraints();
-            if (win.WindowState != WindowState.Maximized)
+            if (IsWindowMaximized())
+            {
+                PrepareMaximizedLayoutConstraints();
+                SyncChromeCaption();
+                return;
+            }
+            _windowStateBusy = true;
+            try
+            {
+                PrepareMaximizedLayoutConstraints();
                 win.WindowState = WindowState.Maximized;
-            SyncChromeCaption();
+                SyncChromeCaption();
+            }
+            finally { _windowStateBusy = false; }
             return;
         }
         if (state.Equals("Minimized", StringComparison.OrdinalIgnoreCase))
@@ -1899,7 +1940,14 @@ public partial class AhkWpfEngine
             win.WindowState = WindowState.Minimized;
             return;
         }
-        win.WindowState = WindowState.Normal;
+        if (IsWindowMaximized())
+        {
+            _windowStateBusy = true;
+            try { win.WindowState = WindowState.Normal; }
+            finally { _windowStateBusy = false; }
+        }
+        else
+            win.WindowState = WindowState.Normal;
         SyncChromeCaption();
     }
 
@@ -1953,7 +2001,8 @@ public partial class AhkWpfEngine
         // Capture the opening monitor before Show changes the foreground window.
         IntPtr openingOwner = new WindowInteropHelper(win).Owner;
         IntPtr openingMonitor = MonitorFromWindow(openingOwner != IntPtr.Zero ? openingOwner : GetForegroundWindow(), 2);
-        Action placeEditor = () => CenterEditor(openingMonitor);
+        // 揭盖前钉死 Left/Top 为 Manual：最大化时若仍是 CenterScreen+NaN，会先闪到左上角。
+        Action placeEditor = () => { CenterEditor(openingMonitor); SealWindowPosition(); };
         Action panelRevealed = () =>
         {
             if (win.Resources["RmtPanelPositionPending"] is bool && (bool)win.Resources["RmtPanelPositionPending"])
@@ -2015,15 +2064,37 @@ public partial class AhkWpfEngine
         win.MinHeight = Math.Min(win.MinHeight, height);
         win.MaxWidth = Math.Min(win.MaxWidth, width);
         win.MaxHeight = Math.Min(win.MaxHeight, height);
+        // 先写位置再改尺寸：Left/Top 仍是 NaN 时先改宽高会落到 (0,0)。
+        double left = info.rcWork.left / dpi.M11 + Math.Max(0, (width - Math.Min(win.ActualWidth, width)) / 2);
+        double top = info.rcWork.top / dpi.M22 + Math.Max(0, (height - Math.Min(win.ActualHeight, height)) / 2);
+        win.Left = left;
+        win.Top = top;
+        win.WindowStartupLocation = WindowStartupLocation.Manual;
         // Browser actions show different rows. Preserve SizeToContent so switching actions
         // can still change the height after the initial placement has completed.
         if (win.SizeToContent == SizeToContent.Manual || win.SizeToContent == SizeToContent.Height)
             win.Width = Math.Min(win.ActualWidth, width);
         if (win.SizeToContent == SizeToContent.Manual || win.SizeToContent == SizeToContent.Width)
             win.Height = Math.Min(win.ActualHeight, height);
-        win.UpdateLayout();
-        win.Left = info.rcWork.left / dpi.M11 + Math.Max(0, (width - win.ActualWidth) / 2);
-        win.Top = info.rcWork.top / dpi.M22 + Math.Max(0, (height - win.ActualHeight) / 2);
+    }
+
+    // 揭盖时把 HWND 当前位置写进 WPF Left/Top 并改 Manual，避免最大化 restore 变成 (0,0)。
+    private void SealWindowPosition()
+    {
+        if (win == null || win.WindowState != WindowState.Normal) return;
+        try
+        {
+            IntPtr hwnd = new WindowInteropHelper(win).Handle;
+            RECT rc;
+            if (hwnd == IntPtr.Zero || !GetWindowRect(hwnd, out rc)) return;
+            var src = PresentationSource.FromVisual(win);
+            if (src == null || src.CompositionTarget == null) return;
+            Point dip = src.CompositionTarget.TransformFromDevice.Transform(new Point(rc.left, rc.top));
+            win.Left = dip.X;
+            win.Top = dip.Y;
+            win.WindowStartupLocation = WindowStartupLocation.Manual;
+        }
+        catch { }
     }
 
     // 有属主的窗口默认不占任务栏位。RMT 要「压在主窗口上方 + 自己有一个任务栏按钮」，
@@ -2270,6 +2341,32 @@ public partial class AhkWpfEngine
         }
         try { RmtWindowFrame.Sync(win); } catch { }
         ScheduleSystemShadow();
+    }
+
+    // 尾触发防抖（50ms）：最大化/拖边期间 Size/Location 连打时只在停稳后刷一次圆角/阴影/热区。
+    void ScheduleSnapState(bool withChrome)
+    {
+        if (win == null) return;
+        if (withChrome) _snapStateNeedChrome = true;
+        if (_snapStateTimer == null)
+        {
+            _snapStateTimer = new System.Windows.Threading.DispatcherTimer(
+                System.Windows.Threading.DispatcherPriority.Background);
+            _snapStateTimer.Interval = TimeSpan.FromMilliseconds(50);
+            _snapStateTimer.Tick += (s, e) =>
+            {
+                _snapStateTimer.Stop();
+                bool chrome = _snapStateNeedChrome;
+                _snapStateNeedChrome = false;
+                if (win == null) return;
+                UpdateSnapState(win);
+                if (!chrome) return;
+                SyncChromeCaption();
+                RmtTabRowLines.Scan(win);
+            };
+        }
+        _snapStateTimer.Stop();
+        _snapStateTimer.Start();
     }
 
     // 边框和阴影由 RmtWindowFrame 画。系统阴影在直角窗口上会裁掉底边，

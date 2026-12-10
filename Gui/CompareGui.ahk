@@ -45,10 +45,7 @@ class CompareGui {
         }
         this.Init(cmd)
         this.OnRefresh()
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
-            this._CloseWindow()
-            return
-        }
+        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
         this.ToggleFunc(true)
     }
 
@@ -62,12 +59,13 @@ class CompareGui {
         main := XAML_Generator("Grid").Name("CmdRoot").Background("{DynamicResource BgColor}").TextElement_FontSize(CmdEditorForm.FontSize())
         main.Rows(titleHeight, "*")
 
-        ; === 标题栏 ===
-        chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight)
+        ; === 标题栏：条件区 * 铺满；首开 SizeToContent=Height，最大化由引擎 Prepare 切 Manual ===
+        chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight, , , , , , false)
 
         body := main.Add("Grid").Grid_Row(1).Margin("16,10,16,14")
-        body.Rows("34", this._CondiBoxRowH(), "108", "34", "48")
+        body.Rows("36", "*", "108", "36", "48")
         body.Cols("28", "*", "8", "90", "8", "*", "28")
+        btnStyle := XamlFluentButtonStyle()
 
         ; === 逻辑关系 + 备注（备注与比较下拉左对齐）===
         top := body.Add("Grid").Grid_Row(0).Grid_ColumnSpan(7)
@@ -81,25 +79,27 @@ class CompareGui {
             logicCon.Add("ComboBoxItem").Content(t)
         CmdEditorForm.Label(top, "备注").Grid_Column(3).VerticalAlignment("Center").HorizontalAlignment("Left").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         top.Add("TextBox").Grid_Column(5).Grid_ColumnSpan(2).Name("RemarkCon").Height(26).MinHeight(26).VerticalAlignment("Center")
+            .Style("{StaticResource RmtSingleLineTextBox}")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1").VerticalContentAlignment("Center").Padding("4,0")
 
-        ; === 条件边框：默认 4 行高度，右侧固定预留主题滚动条 ===
-        bd := body.Add("Border").Name("CondiBox").Grid_Row(1).Grid_ColumnSpan(7)
+        ; === 条件边框：* 随窗伸缩，行多时框内滚动（与运算列表同模式）===
+        bd := body.Add("Border").Name("CondiBox").Grid_Row(1).Grid_ColumnSpan(7).MinHeight(this._CondiBoxRowH())
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").CornerRadius("4")
-            .Padding("8,6,0,6").Margin("0,4,0,4").ClipToBounds("True")
-        sv := bd.Add("ScrollViewer").Name("CondiScroll").Height(this._CondiViewH())
+            .Padding("8,6,0,6").Margin("0,2,0,4").ClipToBounds("True")
+        sv := bd.Add("ScrollViewer").Name("CondiScroll").MinHeight(this._CondiViewH())
             .VerticalScrollBarVisibility("Auto").HorizontalScrollBarVisibility("Disabled")
             .Padding("0").Margin("0").Style("{StaticResource IfThemedSV}")
         condiHost := sv.Add("StackPanel")
         condiHost.Add("StackPanel").Name("CondiRowsPanel")
         plusRow := condiHost.Add("Grid").Name("BtnAddCondiRow").Margin("0,2,0,0")
         plusRow.Cols("*", "8", "90", "8", "*", "28")
-        plusRow.Add("Button").Name("BtnAddCondi").Grid_Column(2).Width(24).Height(24).MinHeight(24)
+        addCondi := plusRow.Add("Button").Name("BtnAddCondi").Grid_Column(2).Width(24).Height(24).MinHeight(24)
             .HorizontalAlignment("Center").VerticalAlignment("Center").Cursor("Hand").ToolTip(GetLang("添加"))
             .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize("12").Content(Chr(0xE710))
             .Foreground("{DynamicResource TextMain}").Background("{DynamicResource ControlBg}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").Padding("0")
+        addCondi.InjectResources(btnStyle)
 
         ; === 真/假 分支指令 ===
         macroRow := body.Add("Grid").Grid_Row(2).Grid_ColumnSpan(7)
@@ -108,18 +108,26 @@ class CompareGui {
         foundCol := macroRow.Add("StackPanel").Grid_Column(0).Orientation("Vertical")
         ft := foundCol.Add("StackPanel").Orientation("Horizontal")
         ft.Add("TextBlock").Text(GetLang("真-分支指令:（可选）")).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        ft.Add("Button").Name("BtnTrueEdit").Content(GetLang("编辑")).Height(26).MinHeight(26).Margin("8,0,0,0").Cursor("Hand")
+        trueEdit := ft.Add("Button").Name("BtnTrueEdit").Content(GetLang("编辑")).Height(26).MinHeight(26).Margin("8,0,0,0").Cursor("Hand")
+            .Background("{DynamicResource ControlBg}").Foreground("{DynamicResource TextMain}")
+            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
+        trueEdit.InjectResources(btnStyle)
         foundCol.Add("TextBox").Name("TrueMacroCon").Height(66).Margin("0,2,0,0").AcceptsReturn("True").TextWrapping("Wrap")
             .VerticalContentAlignment("Top").Padding("4,2").FontSize(CmdEditorForm.FontSize())
+            .Style("{StaticResource RmtMultiLineTextBox}")
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
 
         unfoundCol := macroRow.Add("StackPanel").Grid_Column(2).Orientation("Vertical")
         ft2 := unfoundCol.Add("StackPanel").Orientation("Horizontal")
         ft2.Add("TextBlock").Text(GetLang("假-分支指令:（可选）")).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        ft2.Add("Button").Name("BtnFalseEdit").Content(GetLang("编辑")).Height(26).MinHeight(26).Margin("8,0,0,0").Cursor("Hand")
+        falseEdit := ft2.Add("Button").Name("BtnFalseEdit").Content(GetLang("编辑")).Height(26).MinHeight(26).Margin("8,0,0,0").Cursor("Hand")
+            .Background("{DynamicResource ControlBg}").Foreground("{DynamicResource TextMain}")
+            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
+        falseEdit.InjectResources(btnStyle)
         unfoundCol.Add("TextBox").Name("FalseMacroCon").Height(66).Margin("0,2,0,0").AcceptsReturn("True").TextWrapping("Wrap")
             .VerticalContentAlignment("Top").Padding("4,2").FontSize(CmdEditorForm.FontSize())
+            .Style("{StaticResource RmtMultiLineTextBox}")
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
 
@@ -145,9 +153,12 @@ class CompareGui {
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="' CmdEditorForm.Width '" Height="' this._FitHeight() '"')
+        CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd, Map(
+            "SizeToContent", "Height",
+            "MinHeight", this._FitHeight()
+        ))
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
-        this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', this._CondiScrollStyles())
+        this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', this._CondiScrollStyles() XamlFluentButtonStyle(true, "RmtFluentButton"))
 
         ; === 事件 ===
         this.ui.OnEvent("Window", "Closing", XamlWin.BindCurrent(this, "OnWindowClosing"))
@@ -191,7 +202,8 @@ class CompareGui {
     }
 
     _FitHeight() {
-        return Integer(XAMLHost.CmdTitleBarHeight()) + 10 + 14 + 34 + this._CondiBoxRowH() + 108 + 34 + 48 + 24
+        ; 标题 + body 边距 + 顶栏/条件Min/真假/结果/确定
+        return Integer(XAMLHost.CmdTitleBarHeight()) + 10 + 14 + 36 + this._CondiBoxRowH() + 108 + 36 + 48 + 24
     }
 
     _EnsureCondiDataLen() {
@@ -238,7 +250,8 @@ class CompareGui {
             . '<Button Grid.Column="5" Name="DelCondi_' i '" Width="24" Height="24" MinHeight="24" Padding="0" Cursor="Hand"'
             . ' FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Content="&#xE74D;" ToolTip="' tip '"'
             . ' Foreground="{DynamicResource ErrorColor}" Background="{DynamicResource ControlBg}"'
-            . ' BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1" HorizontalAlignment="Center" VerticalAlignment="Center"/>'
+            . ' BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1" HorizontalAlignment="Center" VerticalAlignment="Center">'
+            . XamlFluentButtonStyleElement() '</Button>'
             . '</Grid>'
     }
 

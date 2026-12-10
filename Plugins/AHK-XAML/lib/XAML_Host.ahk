@@ -1122,18 +1122,18 @@ class XAMLHost {
     }
 
     ; 指令编辑器与宏指令编辑器使用相同的标题字号和图标尺寸。
-    static AddCmdTitleBar(main, title, titleHeight := "", closeName := "BtnClosePanel", titleName := "", titleIcon := "", titleIconColor := "", f1Glyph := Chr(0xECAF)) {
-        return XAMLHost._AddEditorTitleBar(main, title, titleHeight, closeName, titleName, titleIcon, titleIconColor, false, f1Glyph)
+    static AddCmdTitleBar(main, title, titleHeight := "", closeName := "BtnClosePanel", titleName := "", titleIcon := "", titleIconColor := "", f1Glyph := Chr(0xECAF), withBodyScroll := true) {
+        return XAMLHost._AddEditorTitleBar(main, title, titleHeight, closeName, titleName, titleIcon, titleIconColor, false, f1Glyph, false, withBodyScroll)
     }
 
     ; 宏指令编辑器标题栏使用较大的文字和图标。
     static AddMacroTitleBar(main, title, titleHeight := "", closeName := "BtnClosePanel", titleName := "", titleIcon := "", titleIconColor := "", pinBeforeHelp := false) {
         if (titleIcon == "")
             titleIcon := "fluent:script"
-        return XAMLHost._AddEditorTitleBar(main, title, titleHeight, closeName, titleName, titleIcon, titleIconColor, true, Chr(0xECAF), pinBeforeHelp)
+        return XAMLHost._AddEditorTitleBar(main, title, titleHeight, closeName, titleName, titleIcon, titleIconColor, true, Chr(0xECAF), pinBeforeHelp, false)
     }
 
-    static _AddEditorTitleBar(main, title, titleHeight, closeName, titleName, titleIcon, titleIconColor, macroStyle, f1Glyph := Chr(0xECAF), pinBeforeHelp := false) {
+    static _AddEditorTitleBar(main, title, titleHeight, closeName, titleName, titleIcon, titleIconColor, macroStyle, f1Glyph := Chr(0xECAF), pinBeforeHelp := false, withBodyScroll := true) {
         if (titleHeight == "")
             titleHeight := XAMLHost.GetTitleBarHeight()
         if (titleIcon == "") {
@@ -1219,6 +1219,15 @@ class XAMLHost {
             }
             ; 关闭钮贴齐标题栏右上角：全高 Stretch + TitleBarCloseButton 圆角，hover 才贴窗口弧
             try chrome.Close.VerticalAlignment("Stretch").Margin("0")
+            if (withBodyScroll) {
+                ; 指令窗内容区：窗口被用户拉矮/拉窄后由滚动条承接，避免裁切。
+                ; 调用方把表单挂到 chrome.Body（不要再 main.Add(...).Grid_Row(1)）；内容行用 Auto/固定高，勿用 *。
+                ; 需 * 行铺满且自带内层滚动的窗口（如如果Pro）传 withBodyScroll=false。
+                chrome.BodyScroll := main.Add("ScrollViewer").Name("CmdEditorBodyScroll").Grid_Row(1)
+                    .VerticalScrollBarVisibility("Auto").HorizontalScrollBarVisibility("Auto")
+                    .Focusable("False")
+                chrome.Body := chrome.BodyScroll
+            }
         }
         return chrome
     }

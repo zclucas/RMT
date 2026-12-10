@@ -31,10 +31,7 @@ class DeltaMoveGui {
         finally {
             this._flushBatch()
         }
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
-            this._CloseWindow()
-            return
-        }
+        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
         ShowMousePreviewButton(this.ui)
         this.ToggleFunc(true)
     }
@@ -89,13 +86,13 @@ class DeltaMoveGui {
 
         ; === 内容 ===
         ; 备注独占一行；坐标偏移X/Y 同行；偏移次数/每次间隔 同行
-        body := main.Add("Grid").Grid_Row(1).Margin("16,14,16,14")
+        body := chrome.Body.Add("Grid").Margin("16,14,16,14")
         body.Rows("36", "36", "36", "28", "40")
         body.Cols(CmdEditorForm.LabelWidth(), "*", CmdEditorForm.LabelWidth() + 16, "*")
 
         ; 行0：备注
         CmdEditorForm.Label(body, "备注").Grid_Row(0).Grid_Column(0).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        body.Add("TextBox").Grid_Row(0).Grid_Column(1).Grid_ColumnSpan(3).Name("RemarkCon").Height(26).MinHeight(26).HorizontalAlignment("Stretch")
+        body.Add("TextBox").Grid_Row(0).Grid_Column(1).Grid_ColumnSpan(3).Name("RemarkCon").Style("{StaticResource RmtSingleLineTextBox}").Height(26).MinHeight(26).HorizontalAlignment("Stretch")
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Padding("4,0")
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
@@ -134,7 +131,7 @@ class DeltaMoveGui {
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="' CmdEditorForm.Width '" SizeToContent="Height"')
+        CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd)
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 

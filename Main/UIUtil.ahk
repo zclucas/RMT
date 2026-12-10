@@ -576,12 +576,82 @@ CmdEditorTitleIcon(title) {
 class CmdEditorForm {
     ; 常规指令表单以控件信息编辑器为基准；专用布局不引用此宽度。
     static Width := 642
+    static MinContentHeight := 280
     static FontSize() => XAMLHost.FontSize()
     static IconGap := 2
     static InputGap := 2
     static IconWidth() => XAMLHost.ScaleFontSize(this.FontSize()) + 3 + this.IconGap
     static LabelWidth() => this.IconWidth() + 5 * XAMLHost.ScaleFontSize(this.FontSize()) + this.InputGap
     static PairColumns() => [this.LabelWidth(), "*", 16, this.LabelWidth(), "*"]
+
+    ; options：Map/对象，可选 Height、SizeToContent、MinWidth、MaxWidth、MinHeight、MaxHeight。
+    ; 默认 SizeToContent=Height，并按编辑器显示器工作区补 Min/Max 高宽。
+    static WindowAttrs(title, width := "", ownerHwnd := "", options := "") {
+        if (width == "")
+            width := this.Width
+        width := Integer(width)
+        display := XAMLHost.EditorDisplay(ownerHwnd)
+        workH := Max(1, Floor(display.WorkHeight - 16))
+        workW := Max(1, Floor(display.WorkWidth - 16))
+        height := this._Opt(options, "Height", "")
+        sizeToContent := this._Opt(options, "SizeToContent", "")
+        minWidth := this._Opt(options, "MinWidth", "")
+        maxWidth := this._Opt(options, "MaxWidth", "")
+        minHeight := this._Opt(options, "MinHeight", "")
+        maxHeight := this._Opt(options, "MaxHeight", "")
+        if (height == "" && sizeToContent == "")
+            sizeToContent := "Height"
+        if (maxHeight == "")
+            maxHeight := workH
+        else
+            maxHeight := Min(Integer(maxHeight), workH)
+        if (minHeight == "")
+            minHeight := Min(this.MinContentHeight, Integer(maxHeight))
+        else
+            minHeight := Min(Integer(minHeight), Integer(maxHeight))
+        if (maxWidth == "")
+            maxWidth := Max(width, workW)
+        else
+            maxWidth := Max(width, Integer(maxWidth))
+        if (minWidth == "")
+            minWidth := Min(width, Max(320, Floor(width * 0.85)))
+        else
+            minWidth := Min(Integer(minWidth), width)
+        if (height != "") {
+            height := Min(Integer(height), Integer(maxHeight))
+            height := Max(Integer(height), Integer(minHeight))
+        }
+        attrs := 'Title="' EscapeXamlXml(String(title)) '" Width="' width '"'
+            . ' MinWidth="' minWidth '" MaxWidth="' maxWidth '"'
+            . ' MinHeight="' minHeight '" MaxHeight="' maxHeight '"'
+        if (height != "")
+            attrs .= ' Height="' height '"'
+        if (sizeToContent != "")
+            attrs .= ' SizeToContent="' sizeToContent '"'
+        return attrs
+    }
+
+    static ApplyWindowSize(ui, title, width := "", ownerHwnd := "", options := "") {
+        if (!IsObject(ui))
+            return ui
+        ui.xaml := StrReplace(ui.xaml, 'Width="940" Height="700"', this.WindowAttrs(title, width, ownerHwnd, options))
+        return ui
+    }
+
+    static Open(ui, ownerHwnd := "") {
+        if (!IsObject(ui))
+            return false
+        return XamlWin.Open(ui, "", ownerHwnd)
+    }
+
+    static _Opt(options, key, default := "") {
+        if (!IsObject(options))
+            return default
+        if (options is Map)
+            return options.Has(key) ? options[key] : default
+        return options.HasOwnProp(key) ? options.%key% : default
+    }
+
     static TimeValueTip(kind) {
         switch kind {
             case "时刻": return GetLang("按时、分、秒填写一天中的时刻。")
@@ -849,13 +919,16 @@ class CmdEditorForm {
             .Padding("8,0").Cursor("Hand").VerticalAlignment("Center")
         if (tip != "")
             button.ToolTip(GetLang(tip))
+        button.InjectResources(XamlFluentButtonStyle())
         return button
     }
 
     static IconButton(parent, name, glyph, tip) {
-        return parent.Add("Button").Name(name).Content(Chr(glyph)).ToolTip(GetLang(tip))
+        button := parent.Add("Button").Name(name).Content(Chr(glyph)).ToolTip(GetLang(tip))
             .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(12)
             .Width(28).Height(26).MinHeight(26).Padding("0").Cursor("Hand").VerticalAlignment("Center")
+        button.InjectResources(XamlFluentButtonStyle())
+        return button
     }
 
     ; 删除/清空这类不可逆操作的图标按钮。
@@ -1738,36 +1811,8 @@ class RmtFormLabel extends XAMLElement {
     }
 
     _IconVariants(name) {
-        switch name {
-            case "NameTip": return ["文本来源", "时间戳"]
-            case "ArgsNameTip": return ["类型参数", "分割文本", "分割长度", "正则表达式"]
-            case "UrlLabel": return ["网址", "标题"]
-            case "JsCodeLabel": return ["JS 脚本", "值"]
-            case "AttrNameLabel": return ["属性", "字段"]
-            case "TextLabel": return ["输入内容", "匹配文字", "选项值", "按键"]
-            case "ResultVarLabel": return ["结果变量", "存在变量"]
-            case "ArgumentLabel", "ElementWriteValueLabel":
-                return ["控件参数", "勾选状态", "数值", "写入内容", "选项序号", "写入比例", "开关状态", "展开状态", "选中状态", "写入状态", "写入值"]
-            case "PointModeLabel": return ["终点方式", "目标点"]
-            case "PosXLabel": return ["偏移值", "起始点", "目标点"]
-            case "LabelPosX": return ["屏幕 X", "中心 X"]
-            case "LabelPosY": return ["屏幕 Y", "中心 Y"]
-            case "LabelText": return ["提示内容", "语音文本"]
-        }
-        if (RegExMatch(name, "^TxtArgsTypeLabel_"))
-            return ["文本来源", "处理方式"]
-        if (RegExMatch(name, "^TxtNameLabel_"))
-            return ["数组名", "文本变量"]
-        if (RegExMatch(name, "^TxtArgsNameLabel_"))
-            return ["拼接符号", "拼接内容", "参数值"]
-        if (RegExMatch(name, "^(InfoResultLabel\d+$|WmResultLabel\d+_)")) {
-            labels := []
-            for field in ["坐标X", "坐标Y", "宽度", "高度", "标题", "类名", "句柄", "进程名", "进程ID", "程序路径", "存在", "激活", "最小化", "最大化", "置顶", "透明度", "鼠标穿透", "句柄数组"] {
-                labels.Push(field)
-                labels.Push(field "变量")
-            }
-            return labels
-        }
+        ; 曾为切换文案预嵌多种矢量 Path + DataTrigger，浏览器/窗口信息等指令窗
+        ; XAML 膨胀严重、开窗变慢。文案仍可 Update；图标固定为首帧语义。
         return []
     }
 }

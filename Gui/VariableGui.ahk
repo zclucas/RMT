@@ -69,12 +69,12 @@ class VariableGui {
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(CmdEditorForm.FontSize())
         main.Rows(titleHeight, "*")
 
-        ; === 标题栏 ===
-        chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight)
+        ; === 标题栏：变量列表自带滚动并用 * 铺满；外层 BodyScroll 会把拉高变成留白 ===
+        chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight, , , , , , false)
 
         ; === 内容 ===
         body := main.Add("Grid").Grid_Row(1).Margin("16,8,16,12")
-        body.Rows("36", "22", "168", "40")
+        body.Rows("36", "22", "*", "40")
 
         ; 行0：备注 + 存在则不改 + 帮助
         top := body.Add("Grid").Grid_Row(0)
@@ -82,10 +82,8 @@ class VariableGui {
         remark := top.Add("Grid").Grid_Column(0).Cols(CmdEditorForm.LabelWidth(), "200")
         CmdEditorForm.Label(remark, "备注").Grid_Column(0).VerticalAlignment("Center")
             .Foreground("{DynamicResource TextMain}").FontWeight("Bold")
-        remark.Add("TextBox").Grid_Column(1).Name("RemarkCon").Width(200).Height(26).MinHeight(26).VerticalAlignment("Center")
-            .HorizontalAlignment("Left").VerticalContentAlignment("Center").Padding("2,0")
-            .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
-            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
+        CmdEditorForm.TextBox(remark, "RemarkCon", 26).Grid_Column(1).Width(200).VerticalAlignment("Center")
+            .HorizontalAlignment("Left")
         ; 值列起点为内容中线左侧 19，与居中的 602 宽变量行保持一致。
         options := top.Add("Grid").Grid_Column(1).Margin("-19,0,0,0").HorizontalAlignment("Left").Cols("Auto", "28")
         ignore := options.Add("CheckBox").Grid_Column(0).Name("IsIgnoreExist").Content(GetLang("如果变量存在则不改变数值"))
@@ -105,14 +103,25 @@ class VariableGui {
         ; 列标题放在外框上方，与滚动区预留的滚动条宽度对齐。
         body.Add("StackPanel").Grid_Row(1).Name("VarHeaderPanel").Margin("1,0,9,0").HorizontalAlignment("Center")
 
-        ; 行2：变量框（固定 6 行可视高度，可无限增删）
-        box := body.Add("Border").Grid_Row(2).Padding("0,4")
+        ; 行2：变量框随窗口高度伸缩；行多时在框内滚动
+        ; 加号行放在 VarRowsPanel 外，ClearItems 重建行时不会拆掉添加钮（与运算编辑器一致）
+        box := body.Add("Border").Grid_Row(2).MinHeight(168).Padding("0,4")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").CornerRadius("4")
             .Background("{DynamicResource ControlBg}").SnapsToDevicePixels("True")
         sv := box.Add("ScrollViewer").MinHeight("0")
             .VerticalScrollBarVisibility("Auto").HorizontalScrollBarVisibility("Disabled")
             .Style("{StaticResource VarThemedSV}")
-        sv.Add("StackPanel").Name("VarRowsPanel").HorizontalAlignment("Center")
+        varHost := sv.Add("StackPanel").HorizontalAlignment("Center")
+        varHost.Add("StackPanel").Name("VarRowsPanel")
+        plusRow := varHost.Add("StackPanel").Orientation("Horizontal").Height(28).Margin("0,2,0,0")
+            .HorizontalAlignment("Center")
+        plusBtn := plusRow.Add("Button").Name("BtnAddVar").Width(22).Height(22).MinHeight(22).Padding("0")
+            .Cursor("Hand").ToolTip(GetLang("添加变量"))
+            .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").Content(Chr(0xE710))
+            .Foreground("{DynamicResource TextMain}").Background("{DynamicResource ControlBg}")
+            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
+            .HorizontalAlignment("Center").VerticalAlignment("Center")
+        plusBtn.InjectResources(XamlFluentButtonStyle())
 
         ; 行3：确定
         btnRow := body.Add("StackPanel").Grid_Row(3).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center")
@@ -121,9 +130,9 @@ class VariableGui {
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="708" Height="330"')
+        CmdEditorForm.ApplyWindowSize(this.ui, title, 708, this.OwnerHwnd, Map("Height", 330))
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
-        this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', this._VarScrollStyles())
+        this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', this._VarScrollStyles() . XamlFluentButtonStyle(true))
 
         ; === 事件 ===
         this.ui.OnEvent("Window", "Closing", XamlWin.BindCurrent(this, "OnWindowClosing"))
@@ -131,14 +140,12 @@ class VariableGui {
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCancelClick"))
         BindCmdEditorChrome(this.ui, "#指令手册/变量")
         this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "OnClickSureBtn"))
-        ; 行区事件在 _RebuildRows 动态绑定（OpType/EditChar/DelRow/BtnAddVar）
+        this.ui.OnEvent("BtnAddVar", "Click", ObjBindMethod(this, "OnAddVarRow"))
+        ; 行内 OpType/EditChar/DelRow 在 _RebuildRows / 增量追加时绑定
     }
 
     _ShowWindow() {
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
-            this._CloseWindow()
-            return
-        }
+        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
     }
 
     OnWindowLoad(state, ctrl, event) {
@@ -250,25 +257,6 @@ class VariableGui {
             this.Data.MaxVariableArr.RemoveAt(this.Data.MaxVariableArr.Length)
     }
 
-    _FlatBtnTemplate() {
-        return '<Button.Template><ControlTemplate TargetType="Button">'
-            . '<Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"'
-            . ' BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3"'
-            . ' SnapsToDevicePixels="True">'
-            . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>'
-            . '</Border>'
-            . '<ControlTemplate.Triggers>'
-            . '<Trigger Property="IsMouseOver" Value="True">'
-            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource EditHoverBg}"/>'
-            . '<Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/>'
-            . '</Trigger>'
-            . '<Trigger Property="IsPressed" Value="True">'
-            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource BtnPressBg}"/>'
-            . '</Trigger>'
-            . '</ControlTemplate.Triggers>'
-            . '</ControlTemplate></Button.Template>'
-    }
-
     _IconBtnXml(name, glyph, tip, vis := "Visible", col := "", margin := "") {
         colAttr := col != "" ? ' Grid.Column="' col '"' : ""
         marAttr := margin != "" ? ' Margin="' margin '"' : ""
@@ -281,8 +269,7 @@ class VariableGui {
             . ' Foreground="' fg '" Background="{DynamicResource ControlBg}"'
             . ' BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1"'
             . ' HorizontalAlignment="Center" VerticalAlignment="Center">'
-            . this._FlatBtnTemplate()
-            . '</Button>'
+            . XamlFluentButtonStyleElement() '</Button>'
     }
 
     _IgnoreExistStyle() {
@@ -349,14 +336,9 @@ class VariableGui {
             . '</Grid>'
     }
 
-    _AddVarBtnXml() {
-        ns := 'xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"'
-        return '<StackPanel ' ns ' Orientation="Horizontal" Height="28" Margin="0,2,0,0" HorizontalAlignment="Center">'
-            . this._IconBtnXml("BtnAddVar", "&#xE710;", GetLang("添加变量"))
-            . '</StackPanel>'
-    }
+    static MaxVarRows := 80
 
-    ; 重建全部行：ClearItems + 注入 + 绑定事件 + 填值
+    ; 重建全部行：ClearItems + 注入 + 绑定事件 + 填值（加号在 VarRowsPanel 外）
     _RebuildRows() {
         if (!IsObject(this.ui))
             return
@@ -369,7 +351,6 @@ class VariableGui {
         batch.Push({ControlName: "VarRowsPanel", PropertyName: "ClearItems", Value: ""})
         loop this.Data.ToggleArr.Length
             batch.Push({ControlName: "VarRowsPanel", PropertyName: "AddXamlItem", Value: this._VarRowXml(A_Index)})
-        batch.Push({ControlName: "VarRowsPanel", PropertyName: "AddXamlItem", Value: this._AddVarBtnXml()})
         this.ui.BatchUpdate(batch)
         this._BindRowEvents()
         this._FillRows()
@@ -383,22 +364,25 @@ class VariableGui {
         this.ui.BindEventBatched(name, evt)
     }
 
-    _BindRowEvents() {
-        loop this.Data.ToggleArr.Length {
-            i := A_Index
+    _BindRowEvents(fromIdx := 1, toIdx := 0) {
+        if (toIdx <= 0)
+            toIdx := this.Data.ToggleArr.Length
+        loop (toIdx - fromIdx + 1) {
+            i := fromIdx + A_Index - 1
             this._Bind("OpType" i, "SelectionChanged", ObjBindMethod(this, "OnRefresh"))
             this._Bind("EditChar" i, "Click", ObjBindMethod(this, "OnClickEditChar", i))
             this._Bind("DelRow" i, "Click", ObjBindMethod(this, "OnDelVarRow", i))
         }
-        this._Bind("BtnAddVar", "Click", ObjBindMethod(this, "OnAddVarRow"))
     }
 
-    _FillRows() {
+    _FillRows(fromIdx := 1, toIdx := 0) {
         if (!IsObject(this.ui))
             return
+        if (toIdx <= 0)
+            toIdx := this.Data.ToggleArr.Length
         batch := []
-        loop this.Data.ToggleArr.Length {
-            i := A_Index
+        loop (toIdx - fromIdx + 1) {
+            i := fromIdx + A_Index - 1
             this._BatchSetCombo(batch, "Var" i, GetGuiVarArr(), GetLang(this.Data.VariableArr[i]))
             batch.Push({ControlName: "OpType" i, PropertyName: "SelectedIndex", Value: String(this._UiOpIndex(i))})
             copyVal := this.Data.CopyVariableArr[i]
@@ -406,23 +390,40 @@ class VariableGui {
             this._BatchSetCombo(batch, "Min" i, GetGuiVarArr("number"), GetLang(this.Data.MinVariableArr[i]))
             this._BatchSetCombo(batch, "Max" i, GetGuiVarArr("number"), GetLang(this.Data.MaxVariableArr[i]))
         }
-        this.ui.BatchUpdate(batch)
+        if (batch.Length)
+            this.ui.BatchUpdate(batch)
     }
 
-    ; 添加一行（先保存当前 UI 值再扩展数组，重建后值不丢）
+    ; 添加一行：只追加末行，避免整表 Clear+重填把 IPC 撑爆/超时后弹出空报错
     OnAddVarRow(state := "", ctrl := "", event := "") {
         if (!IsObject(this.ui))
             return
-        this._ReadVariableRows()
-        n := this.Data.ToggleArr.Length + 1
-        this.Data.ToggleArr.Push(1)
-        this.Data.OperaTypeArr.Push("赋值")
-        this.Data.VariableArr.Push("Data" n)
-        this.Data.CopyVariableArr.Push("0")
-        this.Data.MinVariableArr.Push("0")
-        this.Data.MaxVariableArr.Push("10")
-        this._RebuildRows()
-        this.OnRefresh()
+        try {
+            if (this.Data.ToggleArr.Length >= VariableGui.MaxVarRows) {
+                RmtDialog.Info(Format(GetLang("最多添加 {1} 个变量"), VariableGui.MaxVarRows))
+                return
+            }
+            this._ReadVariableRows()
+            n := this.Data.ToggleArr.Length + 1
+            this.Data.ToggleArr.Push(1)
+            this.Data.OperaTypeArr.Push("赋值")
+            this.Data.VariableArr.Push("Data" n)
+            this.Data.CopyVariableArr.Push("0")
+            this.Data.MinVariableArr.Push("0")
+            this.Data.MaxVariableArr.Push("10")
+            this.ui.Update("VarRowsPanel", "AddXamlItem", this._VarRowXml(n))
+            this._BindRowEvents(n, n)
+            this._FillRows(n, n)
+            ; 新行已是「赋值」且已填值；勿走 OnRefresh 整表重填下拉（行多时会 IPC 超时）。
+        } catch as e {
+            msg := ""
+            try msg := Trim(String(e.Message))
+            if (msg == "")
+                try msg := Trim(String(e.What))
+            if (msg == "")
+                msg := GetLang("添加变量失败，请稍后重试。")
+            RmtDialog.Info(msg)
+        }
     }
 
     OnDelVarRow(n, state := "", ctrl := "", event := "") {

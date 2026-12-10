@@ -44,10 +44,7 @@ class KeyCheckGui {
             try SafeGuiFromHwnd(this.OwnerHwnd).Opt("+Disabled")
         }
         this.Init(cmd)
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
-            this._CloseWindow()
-            return
-        }
+        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
         this.ToggleFunc(true)
     }
 
@@ -63,13 +60,14 @@ class KeyCheckGui {
         titleHeight := XAMLHost.CmdTitleBarHeight()
 
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(CmdEditorForm.FontSize())
+        ; 内容行用 Auto：固定 Height=460 装不下备注+键盘+鼠标+选项，会出现裁切/留白错位。
         main.Rows(titleHeight, "*")
 
         ; === 标题栏 ===
         chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight)
 
-        body := main.Add("Grid").Grid_Row(1).Margin("4,2,4,8")
-        body.Rows("Auto", "Auto", "Auto", "44", "48")
+        body := chrome.Body.Add("Grid").Margin("4,2,4,8")
+        body.Rows("Auto", "Auto", "Auto", "Auto", "Auto")
         body.Cols("Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "*")
 
         if (!this.HasProp("SelectionData")) {
@@ -100,9 +98,9 @@ class KeyCheckGui {
             this._PlaceFlowKey(mouseKeys, mouseDefs[A_Index][1], mouseDefs[A_Index][2], mouseDefs[A_Index][3], A_Index < mouseDefs.Length)
         }
 
-        ; 行3：检测方式 / 状态模式 / 结果变量（居中）
-        bottom := body.Add("StackPanel").Grid_Row(3).Grid_ColumnSpan(11).Orientation("Horizontal").HorizontalAlignment("Center").Margin("10,12,10,2").VerticalAlignment("Center")
+        ; 行3：检测方式 / 状态模式 / 结果变量（居中；按键选择器模式无此行）
         if (!this.HasProp("SelectionData")) {
+            bottom := body.Add("StackPanel").Grid_Row(3).Grid_ColumnSpan(11).Orientation("Horizontal").HorizontalAlignment("Center").Margin("10,12,10,8").VerticalAlignment("Center").MinHeight(26)
             CmdEditorForm.Label(bottom, "检测方式").VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
             cc := bottom.Add("ComboBox").Name("CheckTypeCon").Width(120).Height(26).MinHeight(26).Margin("4,0,0,0")
                 .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
@@ -125,7 +123,7 @@ class KeyCheckGui {
             .Background("{DynamicResource ActionBg}").Foreground("{DynamicResource ActionText}")
             .BorderBrush("{DynamicResource ActionStroke}").BorderThickness("1").FontSize(CmdEditorForm.FontSize()).FontWeight("Bold")
             .Margin("0,0,300,0")
-        clearBtn.InjectResources(FrontInfoGui._OkBtnHoverStyle())
+        clearBtn.InjectResources(XamlFluentPrimaryButtonStyle())
         AddCmdOkBtn(btnRow, "BtnOk")
 
         ; === 生成按键网格 ===
@@ -134,8 +132,8 @@ class KeyCheckGui {
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        editorHeight := 460 + (this.HasProp("SelectionData") ? 0 : Max(26, 1.4 * XAMLHost.ScaleFontSize(XAMLHost.FontSize())) + 8)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="1178" Height="' editorHeight '"')
+        ; 高度随内容（键盘画布 270 + 鼠标/选项/按钮）；勿再写死 460。
+        CmdEditorForm.ApplyWindowSize(this.ui, title, 1178, this.OwnerHwnd)
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 

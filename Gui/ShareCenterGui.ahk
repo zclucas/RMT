@@ -605,7 +605,8 @@ class ShareCenterGui {
         }
 
         ; 整页卡片拼成单个 XAML，一次注入（逐条注入会卡）
-        ns := 'xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"'
+        ; xmlns:x：内联 Fluent 按钮样式含 x:Name="Bd"，AddXamlItem 独立解析需要声明。
+        ns := 'xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"'
         allXaml := '<StackPanel ' ns '>'
         for i, topic in this._topics
             allXaml .= this._BuildCardXaml(i, topic)
@@ -684,14 +685,14 @@ class ShareCenterGui {
             . '<StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">'
             . '<Button Name="' infoName '" Content="' GetLang("详情") '"'
             . ' Width="52" Height="24" Cursor="Hand" FontSize="12"'
-            . ' Style="{StaticResource RmtFluentButton}"'
             . ' Background="{DynamicResource EditBg}" Foreground="{DynamicResource EditText}"'
-            . ' BorderBrush="{DynamicResource EditStroke}" BorderThickness="1"/>'
+            . ' BorderBrush="{DynamicResource EditStroke}" BorderThickness="1">'
+            . XamlFluentButtonStyleElement() '</Button>'
             . '<Button Name="' btnName '" Content="' GetLang("下载") '"'
             . ' Width="52" Height="24" Margin="8,0,0,0" Cursor="Hand" FontSize="12"'
-            . ' Style="{StaticResource RmtFluentButton}"'
             . ' Background="{DynamicResource EditBg}" Foreground="{DynamicResource EditText}"'
-            . ' BorderBrush="{DynamicResource EditStroke}" BorderThickness="1"/>'
+            . ' BorderBrush="{DynamicResource EditStroke}" BorderThickness="1">'
+            . XamlFluentButtonStyleElement() '</Button>'
             . '</StackPanel>'
             . '</Grid>'
             . '</Border>'

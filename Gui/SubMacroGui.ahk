@@ -43,13 +43,10 @@ class SubMacroGui {
             this._flushBatch()
         }
         ui := this.ui
-        opened := XamlWin.Open(ui, "", XamlWin.Owner(this))
+        CmdEditorForm.Open(ui, XamlWin.Owner(this))
         if (this.ui != ui)
             return
-        if (opened)
-            this.ToggleFunc(true)
-        else
-            this._CloseWindow()
+        this.ToggleFunc(true)
     }
 
     Hwnd() {
@@ -82,22 +79,20 @@ class SubMacroGui {
         titleHeight := XAMLHost.CmdTitleBarHeight()
 
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(CmdEditorForm.FontSize())
-        main.Rows(titleHeight, "Auto")
+        main.Rows(titleHeight, "*")
 
         ; === 标题栏 ===
         chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight)
 
         ; === 内容 ===
-        body := main.Add("Grid").Grid_Row(1).Margin("16,8,16,8")
+        body := chrome.Body.Add("Grid").Margin("16,8,16,8")
         body.Rows("36", "36", "36", "24", "24", "56")
         body.Cols(CmdEditorForm.PairColumns()*)
 
         ; 行0：备注（宽度与宏类型下拉一致）
         CmdEditorForm.Label(body, "备注").Grid_Row(0).Grid_Column(0).VerticalAlignment("Center")
-        body.Add("TextBox").Grid_Row(0).Grid_Column(1).Name("RemarkCon").Height(26).MinHeight(26).MaxHeight(26).VerticalAlignment("Center")
-            .VerticalContentAlignment("Center").Padding("2,0")
-            .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
-            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
+        CmdEditorForm.TextBox(body, "RemarkCon", 26).Grid_Row(0).Grid_Column(1)
+            .MaxHeight(26).VerticalAlignment("Center")
 
         ; 行1：宏类型 + 宏序号（序号整体左移 20px，下拉加宽 50px）
         CmdEditorForm.Label(body, "宏类型").Grid_Row(1).Grid_Column(0).VerticalAlignment("Center")
@@ -126,7 +121,7 @@ class SubMacroGui {
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="' CmdEditorForm.Width '" SizeToContent="Height"')
+        CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd)
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 

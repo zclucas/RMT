@@ -16,6 +16,9 @@ class BrowserGui {
         this._closed := true
         this._batch := []
         this._batching := false
+        this._remounting := false
+        this._features := Map()
+        this._builtRows := Map()
     }
 
     Hwnd() {
@@ -44,7 +47,10 @@ class BrowserGui {
     ShowGui(cmd) {
         if (IsObject(this.ui) && !this._closed)
             this._CloseWindow()
-        this._BuildAndShow()
+        ; Excel 只有十余控件；浏览器原先一次铺开全部操作面板（~95KB XAML），
+        ; 引擎解析占开窗大半。按当前操作只建需要的面板，打开网址接近 Excel 体量。
+        action := this._PeekAction(cmd)
+        this._BuildAndShow(action)
         if (this.OwnerHwnd != "" && MainSoftData.IsModalSubGui) {
             try SafeGuiFromHwnd(this.OwnerHwnd).Opt("+Disabled")
         }
@@ -53,10 +59,96 @@ class BrowserGui {
         finally {
             this._flushBatch()
         }
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
-            this._CloseWindow()
-            return
+        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
+    }
+
+    _PeekAction(cmd) {
+        parts := cmd != "" ? StrSplit(cmd, "_") : []
+        if (!parts.Length)
+            return "打开网址"
+        try {
+            data := GetMacroCMDData(parts[1])
+            action := BrowserActions.Action(data.ActionType)
+            if (action == "按键输入")
+                action := "按键点击"
+            if (action == "鼠标点击")
+                action := "鼠标拖拽"
+            if (BrowserActions.IsElementClick(action) || action == "悬停" || action == "滚动至元素")
+                action := "点击"
+            if (action == "输入" || action == "清空" || action == "选择下拉" || action == "勾选")
+                action := "修改元素值"
+            return action
+        } catch
+            return "打开网址"
+    }
+
+    _FeatureSet(action) {
+        action := BrowserActions.Action(action)
+        ; 按具体操作裁剪面板：打开网址接近 Excel 体量；同组跨操作也会重建。
+        if (action == "打开网址")
+            return Map("open", 1)
+        if (action == "标签页信息")
+            return Map("page", 1, "selector", 1) ; 元素匹配需要选择器
+        if (action == "当前标签页" || action == "切换标签页" || action == "关闭标签页")
+            return Map("tab", 1, "selector", 1)
+        group := "网页"
+        for g in BrowserActions.Groups {
+            for name in g.actions {
+                if (name == action) {
+                    group := g.name
+                    break 2
+                }
+            }
         }
+        switch group {
+            case "元素信息": return Map("selector", 1, "elementRead", 1)
+            case "元素交互": return Map("selector", 1, "elementClick", 1)
+            case "修改元素值": return Map("selector", 1, "elementWrite", 1)
+            case "键鼠模拟": return Map("selector", 1, "input", 1, "tab", 1)
+            case "等待条件": return Map("selector", 1, "wait", 1)
+            case "页面工具": return Map("tool", 1, "tab", 1, "selector", 1)
+            default: return Map("open", 1)
+        }
+    }
+
+    _HasFeature(name) => this._features is Map && this._features.Has(name)
+
+    _CoversAction(action) {
+        need := this._FeatureSet(action)
+        if (!(this._features is Map))
+            return false
+        for key, _ in need
+            if (!this._features.Has(key))
+                return false
+        return true
+    }
+
+    _RemountForAction(action) {
+        if (this._remounting || !IsObject(this.ui))
+            return
+        this._remountAction := action
+        SetTimer(ObjBindMethod(this, "_DoRemount"), -1)
+    }
+
+    _DoRemount() {
+        if (this._remounting || !IsObject(this.ui))
+            return
+        this._remounting := true
+        try {
+            try this.SaveData()
+            cmd := this.SerialStr
+            try {
+                remark := this.ui.Query("Remark")
+                if (remark != "")
+                    cmd .= "_" remark
+            }
+            ; SaveData 仍读旧类别；跨组重建前写入目标 ActionType。
+            if (IsObject(this.Data) && this.HasOwnProp("_remountAction") && this._remountAction != "") {
+                this.Data.ActionType := this._remountAction
+                SaveMacroCMDData(this.Data)
+            }
+            this.ShowGui(cmd)
+        } finally this._remounting := false
     }
 
     OnCancelClick(state, ctrl, event) {
@@ -106,16 +198,18 @@ class BrowserGui {
     _toolDefaultVar := ""
     WindowBindingContext := ""
 
-    _BuildAndShow() {
+    _BuildAndShow(action := "打开网址") {
         this._closed := false
+        this._features := this._FeatureSet(action)
+        this._builtRows := Map()
         title := this.ParentTile GetLang("浏览器")
         this._title := title
         height := XAMLHost.CmdTitleBarHeight()
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(CmdEditorForm.FontSize())
-        main.Rows(height, "Auto")
-        XAMLHost.AddCmdTitleBar(main, title, height, "BtnClosePanel", "", "", "", Chr(0xE707))
+        main.Rows(height, "*")
+        chrome := XAMLHost.AddCmdTitleBar(main, title, height, "BtnClosePanel", "", "", "", Chr(0xE707))
 
-        body := main.Add("StackPanel").Grid_Row(1).Margin("16,8,16,12").Grid_IsSharedSizeScope("True")
+        body := chrome.Body.Add("StackPanel").Margin("16,8,16,12").Grid_IsSharedSizeScope("True")
         this._Field(body, "备注", "Remark", false)
 
         actions := body.Add("Grid")
@@ -128,187 +222,218 @@ class BrowserGui {
         this._Choice(category, "ActionGroup", groupNames).Grid_Column(1)
         this._Choice(operation, "ActionType", BrowserActions.Groups[1].actions).Grid_Column(1)
 
-        browserGrid := body.Add("Grid").Cols("*", 16, "*")
-        this._Choice(this._Row(browserGrid, "浏览器", "BrowserRow", , GetLang("未勾选 CDP 时复用普通浏览器；勾选后打开可供浏览器指令操作的 CDP 窗口。")), "BrowserType", []).Grid_Column(1)
-        openModeRow := this._Row(browserGrid, "打开模式", "OpenModeRow", , GetLang("默认复用对应窗口；新窗口始终另开窗口；无痕模式复用对应无痕窗口。")).Grid_Column(2)
-        this._Choice(openModeRow, "OpenMode", BrowserActions.OpenModes).Grid_Column(1)
-        pageSourceGrid := body.Add("Grid").Name("PageSourceRow").Cols("*", 16, "*")
-        this._Choice(this._Row(pageSourceGrid, "匹配方式", , , GetLang("网址和标题精确匹配；元素匹配按CSS或XPath检查元素是否存在，需要CDP。查找时短暂切换标签页，结束后恢复。")), "PageSource", BrowserPageInfo.Sources).Grid_Column(1)
-        currentRow := body.Add("Grid").Name("CurrentTabActionRow").Cols("*", 16, "*")
-        tabAction := this._Choice(this._Row(currentRow, "标签操作", , , GetLang("刷新、后退、前进与关闭无需 CDP；清空缓存需要 CDP，清理后刷新当前标签页。")), "CurrentTabAction", BrowserActions.CurrentTabActions).Grid_Column(1)
-        this._CurrentTabActionStyle(tabAction)
-        matchGrid := body.Add("Grid").Name("TabMatchOptions").Cols("*", 16, "*")
-        this._Choice(this._Row(matchGrid, "匹配方式"), "TabMatchMode", BrowserActions.TabMatchModes).Grid_Column(1)
-        matchValueRow := this._Row(matchGrid, "匹配值", "TabMatchValueRow", , GetLang("ID、网址与标题精确匹配，支持正则表达式和变量 {变量名}。" )).Grid_Column(2)
-        CmdEditorForm.Combo(matchValueRow, "TabMatchValue", true).Grid_Column(1)
-        targetRefRow := this._Row(body, "目标标签页", "TargetRefRow", , GetLang("支持直接输入索引(1开始)、TargetID、标题/URL关键词，或选择变量 {变量名}"))
-        CmdEditorForm.Combo(targetRefRow, "TargetRef", true).Grid_Column(1)
-        selector := this._Row(body, "网页元素", "SelectorRow", "SelectorLabel",
-            GetLang("左侧选择CSS或XPath，右侧填写选择器。元素匹配查找当前CDP连接中包含该元素的标签页。")).Add("Grid").Grid_Column(1)
-        selector.Cols("Auto", 6, "*", 6, "Auto", 6, "Auto")
-        this._Choice(selector, "SelectorType", BrowserGui.SelectorTypes).Grid_Column(0).Width(77)
-        CmdEditorForm.Combo(selector, "Selector", true).Grid_Column(2)
-        CmdEditorForm.IconButton(selector, "BtnPickSelector", 0xE707, "F1：拾取网页元素").Grid_Column(4)
-        CmdEditorForm.IconButton(selector, "BtnSelectorDetails", 0xE946, "选择器详情").Grid_Column(6)
-            .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness(1)
-            .InjectResources(FrontInfoGui._ToolBtnHoverStyle())
-        this._Row(body, "元素说明", "ElementDescriptionRow", , , "Top").Add("TextBlock")
-            .Name("ElementDescription").Grid_Column(1).TextWrapping("Wrap").Foreground("{DynamicResource TextSub}")
-        clicks := body.Add("Grid").Name("ElementClickRow").Cols("*", 16, "*")
-        this._Choice(this._Row(clicks, "操作方式"), "ClickType", WindowControl.InteractionTypes).Grid_Column(1)
-        hold := this._Row(clicks, "长按时间", "ClickHoldMsRow", , GetLang("毫秒，支持自定义数值或 {变量}。")).Grid_Column(2)
-        CmdEditorForm.Combo(hold, "ClickHoldMs", true).Grid_Column(1)
-        closeOptions := body.Add("Grid").Name("TabCloseModeRow").Cols("*", 16, "*")
-        this._Choice(this._Row(closeOptions, "关闭方式"), "TabCloseMode", BrowserActions.TabCloseModes).Grid_Column(1)
-        this._Field(body, "浏览器路径", "BrowserPath", false, 26, "BrowserPathRow")
-        urlRow := this._Row(body, "网址", "UrlRow", "UrlLabel")
-        urlInput := urlRow.Add("Grid").Grid_Column(1).Cols("*", 6, "Auto")
-        CmdEditorForm.Combo(urlInput, "Url", true)
-        CmdEditorForm.IconButton(urlInput, "BtnEditUrl", 0xE70F, "文本构造").Grid_Column(2)
-        cdpRow := this._Row(body, "调试连接", "CdpOptionRow", "CdpOptionLabel",
-            GetLang("开发者工具协议（CDP）：勾选后，浏览器指令才可以选取操作网页控件、执行脚本等"))
-        cdpRow.Add("CheckBox").Name("UseCDP").Grid_Column(1).Content(GetLang("CDP（浏览器开发者工具协议）")).VerticalAlignment("Center")
-            .Foreground("{DynamicResource TextMain}")
-
-        outputsGrid := body.Add("Grid").Name("PageOutputs").Cols("*", 16, "*").Rows("Auto", "Auto")
-        for index, field in BrowserPageInfo.Fields {
-            name := BrowserPageInfo.Outputs[field]
-            label := field
-            tip := field == "加载状态" ? "返回不可访问、加载中、可交互、加载完成；需要 CDP，留空不获取。"
-                : field == "标签页ID" ? "填写变量以保存标签页ID；需要 CDP，留空不获取。" : "填写变量以保存信息，留空不获取。"
-            outputRow := this._Row(outputsGrid, label, name "Row", , GetLang(tip))
-                .Grid_Row((index - 1) // 2).Grid_Column(Mod(index - 1, 2) * 2)
-            CmdEditorForm.Combo(outputRow, name, true).Grid_Column(1)
-            if (field != "标签页ID")
-                CmdEditorForm.OutputVariablePlaceholder(outputRow, name,
-                    field == "网址" ? "Url" : field == "标题" ? "Title" : "State", 1)
-        }
-
-        for action in ["元素信息", "元素位置/宽高"] {
-            if (action == "元素位置/宽高") {
-                positions := body.Add("StackPanel").Name("ElementPositionOutputs")
-                for spec in [["屏幕坐标", "ElementXVar", "ElementYVar", "ElementScreenRow", "ElementScreenLabel"], ["窗口坐标", "ElementPageXVar", "ElementPageYVar", "ElementWindowRow", "ElementWindowLabel"]] {
-                    row := this._Row(positions, spec[1], spec[4], spec[5], GetLang("从左到右填写X、Y坐标变量；窗口坐标以浏览器客户区左上角为原点。"))
-                    pair := row.Add("Grid").Grid_Column(1).Cols("*", 8, "*")
-                    CmdEditorForm.Combo(pair, spec[2], true).Grid_Column(0)
-                    CmdEditorForm.Combo(pair, spec[3], true).Grid_Column(2)
-                }
-                size := positions.Add("Grid").Cols("*", 16, "*")
-                CmdEditorForm.Combo(this._Row(size, "宽度变量"), "ElementWidthVar", true).Grid_Column(1)
-                CmdEditorForm.Combo(this._Row(size, "高度变量").Grid_Column(2), "ElementHeightVar", true).Grid_Column(1)
-                continue
-            }
-            elementOutputs := body.Add("Grid").Name(action == "元素信息" ? "ElementInfoOutputs" : "ElementPositionOutputs").Cols("*", 16, "*")
-            fields := BrowserElementInfo.Outputs(action), index := 0, rows := []
-            loop (fields.Count + 1) // 2
-                rows.Push("Auto")
-            elementOutputs.Rows(rows*)
-            labels := action == "元素信息" ? ["存在变量", "元素值变量", "元素变量", "标签页ID", "元素状态", "HTML变量"] : ["视口X变量", "视口Y变量", "页面X变量", "页面Y变量", "宽度变量", "高度变量"]
-            for label in labels {
-                name := fields[label]
-                tip := name == "ElementExistsVar" ? "1存在，0不存在；检测时不等待元素出现。"
-                    : name == "ElementValueVar" ? "按类型取值：勾选0/1（半选0.5），下拉选项序号（未选0，多选为序号JSON数组），范围比例0～1，展开或选中0/1，文本读取当前内容；支持ARIA控件。"
-                    : name == "ElementRefVar" ? "保存元素选择器，后续网页元素可填写 {变量名}，元素匹配引用时自动锁定CSS或XPath类型；不存在时清空。"
-                    : name == "ElementTabIdVar" ? "保存匹配元素所在标签页ID；未找到时清空，留空不获取。"
-                    : name == "ElementHtmlVar" ? "保存完整元素HTML，包含标签与属性；留空不获取。"
-                    : name == "ElementStateVar" ? "返回交互-可见状态，如可交互-可见；未找到为不可见。"
-                    : InStr(name, "Page") ? "元素中心点相对整张网页左上角的坐标，单位为CSS像素。"
-                    : (name == "ElementXVar" || name == "ElementYVar") ? "元素中心点相对网页可视区域左上角的坐标，单位为CSS像素。"
-                    : "元素边界框尺寸，包含内边距与边框，单位为CSS像素。"
-                row := this._Row(elementOutputs, label, , , GetLang(tip)).Grid_Row(index // 2).Grid_Column(Mod(index, 2) * 2)
-                CmdEditorForm.Combo(row, name, true).Grid_Column(1)
-                if (name == "ElementTabIdVar" || name == "ElementStateVar" || name == "ElementHtmlVar")
-                    CmdEditorForm.OutputVariablePlaceholder(row, name, name == "ElementTabIdVar" ? "TabId" : name == "ElementHtmlVar" ? "ElHtml" : "ElState", 1)
-                index++
-            }
-        }
-
-        this._Choice(this._Row(body, "写入对象", "ElementWriteKindRow"), "ElementWriteKind", ["文本", "状态", "值"]).Grid_Column(1)
-            .Width("{Binding ActualWidth, ElementName=ActionGroup}").HorizontalAlignment("Left")
-        writeText := this._Row(body, "写入文本", "ElementWriteTextRow", "ElementWriteTextLabel", , "Top").Add("Border").Grid_Column(1)
-            .Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness(1).CornerRadius(3)
-            .Add("Grid").Cols("*", "Auto")
-        writeText.Add("TextBox").Name("ElementWriteText").Style("{StaticResource RmtMultiLineTextBox}")
-            .Height(66).MinHeight(66).AcceptsReturn("True").TextWrapping("Wrap")
-            .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}").BorderThickness(0)
-            .ScrollViewer_VerticalScrollBarVisibility("Auto").Padding("1.5,0,1.5,3")
-        CmdEditorForm.IconButton(writeText, "BtnEditElementWriteText", 0xE70F, "文本构造")
-            .Grid_Column(1).HorizontalAlignment("Right").VerticalAlignment("Top").Margin("0,3,3,0")
-        writeValue := this._Row(body, "写入状态", "ElementWriteValueRow", "ElementWriteValueLabel")
-        CmdEditorForm.Combo(writeValue, "ElementWriteValue", true).Grid_Column(1)
-            .Width("{Binding ActualWidth, ElementName=ActionGroup}").HorizontalAlignment("Left")
-
-        waits := body.Add("Grid").Name("WaitTypeRow").Cols("*", 16, "*")
-        this._Choice(this._Row(waits, "等待模式"), "WaitType", BrowserGui.WaitTypes).Grid_Column(1)
-        this._Choice(this._Row(waits, "条件关系", "WaitLogicRow").Grid_Column(2), "WaitLogic", ["且", "或"]).Grid_Column(1)
-        CmdEditorForm.ConditionPanel(body, "WaitConditionPanel", "WaitConditionScroll", "WaitConditions", "BtnAddWaitCondition")
-        this._Choice(this._Row(body, "等待状态", "ConditionRow"), "Condition", BrowserGui.Conditions).Grid_Column(1)
-        this._Choice(this._Row(body, "加载状态", "LoadStateRow"), "LoadState", BrowserGui.LoadStates).Grid_Column(1)
-        textRow := body.Add("Grid").Name("TextRow").Cols("*", 16, "*")
-        keyRow := this._Row(textRow, "", "KeyInputRow", "TextLabel")
-        keyInput := keyRow.Add("Grid").Grid_Column(1).Cols("*", "Auto")
-        this._TextBox(keyInput, "Text").Grid_Column(0)
-        CmdEditorForm.IconButton(keyInput, "BtnPickKey", 0xE92E, "打开按键选择器挑选键位")
-            .Grid_Column(1).Margin("6,0,0,0")
-        keyHold := this._Row(textRow, "点击时长", "KeyHoldMsRow", , GetLang("毫秒，必须为大于0的数值。")).Grid_Column(2)
-        holdInput := keyHold.Add("StackPanel").Grid_Column(1).Orientation("Horizontal")
-        CmdEditorForm.Combo(holdInput, "KeyHoldMs", true).Width(90)
-        holdInput.Add("TextBlock").Text("ms").VerticalAlignment("Center").Margin("6,0,0,0").Foreground("{DynamicResource TextSub}")
-
-        for option in [
-            ["ClearBefore", "清空输入框"],
-            ["Checked", "勾选(取消则不勾)"],
-            ["FullPage", "全页完整截图"]
-        ] {
-            row := this._Row(body, "打开模式", option[1] "Row")
-            row.Add("CheckBox").Name(option[1]).Grid_Column(1).Content(GetLang(option[2])).VerticalAlignment("Center")
+        if (this._HasFeature("open")) {
+            browserGrid := body.Add("Grid").Cols("*", 16, "*")
+            this._Choice(this._Row(browserGrid, "浏览器", "BrowserRow", , GetLang("未勾选 CDP 时复用普通浏览器；勾选后打开可供浏览器指令操作的 CDP 窗口。")), "BrowserType", []).Grid_Column(1)
+            openModeRow := this._Row(browserGrid, "打开模式", "OpenModeRow", , GetLang("默认复用对应窗口；新窗口始终另开窗口；无痕模式复用对应无痕窗口。")).Grid_Column(2)
+            this._Choice(openModeRow, "OpenMode", BrowserActions.OpenModes).Grid_Column(1)
+            this._Field(body, "浏览器路径", "BrowserPath", false, 26, "BrowserPathRow")
+            cdpRow := this._Row(body, "调试连接", "CdpOptionRow", "CdpOptionLabel",
+                GetLang("开发者工具协议（CDP）：勾选后，浏览器指令才可以选取操作网页控件、执行脚本等"))
+            cdpRow.Add("CheckBox").Name("UseCDP").Grid_Column(1).Content(GetLang("CDP（浏览器开发者工具协议）")).VerticalAlignment("Center")
                 .Foreground("{DynamicResource TextMain}")
         }
+        if (this._HasFeature("open") || this._HasFeature("page")) {
+            urlRow := this._Row(body, "网址", "UrlRow", "UrlLabel")
+            urlInput := urlRow.Add("Grid").Grid_Column(1).Cols("*", 6, "Auto")
+            CmdEditorForm.Combo(urlInput, "Url", true)
+            CmdEditorForm.IconButton(urlInput, "BtnEditUrl", 0xE70F, "文本构造").Grid_Column(2)
+        }
 
-        ; 坐标行 (X, Y)
-        coordRow := body.Add("Grid").Name("CoordRow").Cols("*", 16, "*")
-        this._TextBox(this._Row(coordRow, "坐标X", , "CoordLabel"), "CoordX").Grid_Column(1)
-        this._TextBox(this._Row(coordRow, "坐标Y", , "CoordYLabel").Grid_Column(2), "CoordY").Grid_Column(1)
+        if (this._HasFeature("page")) {
+            pageSourceGrid := body.Add("Grid").Name("PageSourceRow").Cols("*", 16, "*")
+            this._MarkBuilt("PageSourceRow")
+            this._Choice(this._Row(pageSourceGrid, "匹配方式", , , GetLang("网址和标题精确匹配；元素匹配按CSS或XPath检查元素是否存在，需要CDP。查找时短暂切换标签页，结束后恢复。")), "PageSource", BrowserPageInfo.Sources).Grid_Column(1)
+            outputsGrid := body.Add("Grid").Name("PageOutputs").Cols("*", 16, "*").Rows("Auto", "Auto")
+            this._MarkBuilt("PageOutputs")
+            for index, field in BrowserPageInfo.Fields {
+                name := BrowserPageInfo.Outputs[field]
+                tip := field == "加载状态" ? "返回不可访问、加载中、可交互、加载完成；需要 CDP，留空不获取。"
+                    : field == "标签页ID" ? "填写变量以保存标签页ID；需要 CDP，留空不获取。" : "填写变量以保存信息，留空不获取。"
+                outputRow := this._Row(outputsGrid, field, name "Row", , GetLang(tip))
+                    .Grid_Row((index - 1) // 2).Grid_Column(Mod(index - 1, 2) * 2)
+                CmdEditorForm.Combo(outputRow, name, true).Grid_Column(1)
+                if (field != "标签页ID")
+                    CmdEditorForm.OutputVariablePlaceholder(outputRow, name,
+                        field == "网址" ? "Url" : field == "标题" ? "Title" : "State", 1)
+            }
+        }
 
-        dragOptions := body.Add("Grid").Name("DragOptionsRow").Cols("*", 16, "*")
-        this._Choice(this._Row(dragOptions, "终点方式", "PointModeRow", "PointModeLabel"), "PointMode", this._pointModes).Grid_Column(1)
-            .Width("{Binding ActualWidth, ElementName=ActionGroup}").HorizontalAlignment("Left")
-        this._Choice(this._Row(dragOptions, "鼠标按键", "MouseBtnRow").Grid_Column(2), "MouseBtn", BrowserGui.MouseButtons).Grid_Column(1)
-            .Width("{Binding ActualWidth, ElementName=ActionGroup}").HorizontalAlignment("Left")
-        endRow := body.Add("Grid").Name("EndCoordRow").Cols("*", 16, "*")
-        CmdEditorForm.Combo(this._Row(endRow, "终点坐标X", , "EndCoordLabel"), "EndX", true).Grid_Column(1)
-            .Width("{Binding ActualWidth, ElementName=ActionGroup}").HorizontalAlignment("Left")
-        CmdEditorForm.Combo(this._Row(endRow, "终点坐标Y", , "EndCoordYLabel").Grid_Column(2), "EndY", true).Grid_Column(1)
-            .Width("{Binding ActualWidth, ElementName=ActionGroup}").HorizontalAlignment("Left")
-        wheelPosition := body.Add("Grid").Name("WheelPositionRow").Cols("*", 16, "*")
-        CmdEditorForm.Combo(this._Row(wheelPosition, "窗口坐标X", , , GetLang("以浏览器客户区左上角为原点，单位为物理像素。")), "WheelPosX", true).Grid_Column(1)
-            .Width("{Binding ActualWidth, ElementName=ActionGroup}").HorizontalAlignment("Left")
-        CmdEditorForm.Combo(this._Row(wheelPosition, "窗口坐标Y").Grid_Column(2), "WheelPosY", true).Grid_Column(1)
-            .Width("{Binding ActualWidth, ElementName=ActionGroup}").HorizontalAlignment("Left")
-        wheelRow := body.Add("Grid").Name("WheelRow").Cols("*", 16, "*")
-        CmdEditorForm.Combo(this._Row(wheelRow, "滚轮偏移X", , , GetLang("水平滚动偏移，可用负数和 {变量}。")), "WheelX", true).Grid_Column(1)
-            .Width("{Binding ActualWidth, ElementName=ActionGroup}").HorizontalAlignment("Left")
-        CmdEditorForm.Combo(this._Row(wheelRow, "滚轮偏移Y", , , GetLang("垂直滚动偏移，可用负数和 {变量}。")).Grid_Column(2), "WheelY", true).Grid_Column(1)
-            .Width("{Binding ActualWidth, ElementName=ActionGroup}").HorizontalAlignment("Left")
-        endSelector := this._Row(body, "目标元素", "EndSelectorRow", "EndSelectorLabel").Add("Grid").Grid_Column(1).Cols("Auto", 6, "*", 6, "Auto")
-        this._Choice(endSelector, "EndSelectorType", BrowserGui.SelectorTypes).Grid_Column(0).Width(77)
-        CmdEditorForm.Combo(endSelector, "EndSelector", true).Grid_Column(2)
-        CmdEditorForm.IconButton(endSelector, "BtnPickEndSelector", 0xE707, "拾取网页元素").Grid_Column(4)
+        if (this._HasFeature("tab")) {
+            currentRow := body.Add("Grid").Name("CurrentTabActionRow").Cols("*", 16, "*")
+            this._MarkBuilt("CurrentTabActionRow")
+            tabAction := this._Choice(this._Row(currentRow, "标签操作", , , GetLang("刷新、后退、前进与关闭无需 CDP；清空缓存需要 CDP，清理后刷新当前标签页。")), "CurrentTabAction", BrowserActions.CurrentTabActions).Grid_Column(1)
+            this._CurrentTabActionStyle(tabAction)
+            matchGrid := body.Add("Grid").Name("TabMatchOptions").Cols("*", 16, "*")
+            this._MarkBuilt("TabMatchOptions")
+            this._Choice(this._Row(matchGrid, "匹配方式"), "TabMatchMode", BrowserActions.TabMatchModes).Grid_Column(1)
+            matchValueRow := this._Row(matchGrid, "匹配值", "TabMatchValueRow", , GetLang("ID、网址与标题精确匹配，支持正则表达式和变量 {变量名}。" )).Grid_Column(2)
+            CmdEditorForm.Combo(matchValueRow, "TabMatchValue", true).Grid_Column(1)
+            closeOptions := body.Add("Grid").Name("TabCloseModeRow").Cols("*", 16, "*")
+            this._MarkBuilt("TabCloseModeRow")
+            this._Choice(this._Row(closeOptions, "关闭方式"), "TabCloseMode", BrowserActions.TabCloseModes).Grid_Column(1)
+            targetRefRow := this._Row(body, "目标标签页", "TargetRefRow", , GetLang("支持直接输入索引(1开始)、TargetID、标题/URL关键词，或选择变量 {变量名}"))
+            CmdEditorForm.Combo(targetRefRow, "TargetRef", true).Grid_Column(1)
+        }
 
-        ; 按键修饰键/鼠标按键行
-        toolOptions := body.Add("Grid").Name("ToolBehaviorRow").Cols("*", 16, "*")
-        this._Choice(this._Row(toolOptions, "行为"), "ToolBehavior", ["读取", "读取所有", "设置", "设置所有", "清空"]).Grid_Column(1)
-        this._Choice(this._Row(toolOptions, "存储区域", "StorageTypeRow", , GetLang("Local按网站长期保存并在同源标签页共享；Session仅在当前标签页会话中保存，刷新保留，关闭标签页后清除。")).Grid_Column(2), "StorageType", BrowserGui.StorageTypes).Grid_Column(1)
+        if (this._HasFeature("selector")) {
+            selector := this._Row(body, "网页元素", "SelectorRow", "SelectorLabel",
+                GetLang("左侧选择CSS或XPath，右侧填写选择器。元素匹配查找当前CDP连接中包含该元素的标签页。")).Add("Grid").Grid_Column(1)
+            selector.Cols("Auto", 6, "*", 6, "Auto", 6, "Auto")
+            this._Choice(selector, "SelectorType", BrowserGui.SelectorTypes).Grid_Column(0).Width(77)
+            CmdEditorForm.Combo(selector, "Selector", true).Grid_Column(2)
+            CmdEditorForm.IconButton(selector, "BtnPickSelector", 0xE707, "F1：拾取网页元素").Grid_Column(4)
+            CmdEditorForm.IconButton(selector, "BtnSelectorDetails", 0xE946, "选择器详情").Grid_Column(6)
+                .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness(1)
+            this._Row(body, "元素说明", "ElementDescriptionRow", , , "Top").Add("TextBlock")
+                .Name("ElementDescription").Grid_Column(1).TextWrapping("Wrap").Foreground("{DynamicResource TextSub}")
+        }
 
-        CmdEditorForm.Combo(this._Row(body, "字段", "AttrNameRow", "AttrNameLabel"), "AttrName", true).Grid_Column(1)
-            .Width("{Binding ActualWidth, ElementName=ActionGroup}").HorizontalAlignment("Left")
-        this._ConstructField(body, "JS 脚本", "JsCode", 78, "JsCodeRow")
-        this._Field(body, "截图路径", "SavePath", false, 26, "SavePathRow")
+        if (this._HasFeature("elementClick")) {
+            clicks := body.Add("Grid").Name("ElementClickRow").Cols("*", 16, "*")
+            this._MarkBuilt("ElementClickRow")
+            this._Choice(this._Row(clicks, "操作方式"), "ClickType", WindowControl.InteractionTypes).Grid_Column(1)
+            hold := this._Row(clicks, "长按时间", "ClickHoldMsRow", , GetLang("毫秒，支持自定义数值或 {变量}。")).Grid_Column(2)
+            CmdEditorForm.Combo(hold, "ClickHoldMs", true).Grid_Column(1)
+        }
+
+        if (this._HasFeature("elementRead")) {
+            for readAction in ["元素信息", "元素位置/宽高"] {
+                if (readAction == "元素位置/宽高") {
+                    positions := body.Add("StackPanel").Name("ElementPositionOutputs")
+                    this._MarkBuilt("ElementPositionOutputs")
+                    for spec in [["屏幕坐标", "ElementXVar", "ElementYVar", "ElementScreenRow", "ElementScreenLabel"], ["窗口坐标", "ElementPageXVar", "ElementPageYVar", "ElementWindowRow", "ElementWindowLabel"]] {
+                        row := this._Row(positions, spec[1], spec[4], spec[5], GetLang("从左到右填写X、Y坐标变量；窗口坐标以浏览器客户区左上角为原点。"))
+                        pair := row.Add("Grid").Grid_Column(1).Cols("*", 8, "*")
+                        CmdEditorForm.Combo(pair, spec[2], true).Grid_Column(0)
+                        CmdEditorForm.Combo(pair, spec[3], true).Grid_Column(2)
+                    }
+                    size := positions.Add("Grid").Cols("*", 16, "*")
+                    CmdEditorForm.Combo(this._Row(size, "宽度变量"), "ElementWidthVar", true).Grid_Column(1)
+                    CmdEditorForm.Combo(this._Row(size, "高度变量").Grid_Column(2), "ElementHeightVar", true).Grid_Column(1)
+                    continue
+                }
+                elementOutputs := body.Add("Grid").Name("ElementInfoOutputs").Cols("*", 16, "*")
+                this._MarkBuilt("ElementInfoOutputs")
+                fields := BrowserElementInfo.Outputs(readAction), index := 0, rows := []
+                loop (fields.Count + 1) // 2
+                    rows.Push("Auto")
+                elementOutputs.Rows(rows*)
+                for label in ["存在变量", "元素值变量", "元素变量", "标签页ID", "元素状态", "HTML变量"] {
+                    name := fields[label]
+                    tip := name == "ElementExistsVar" ? "1存在，0不存在；检测时不等待元素出现。"
+                        : name == "ElementValueVar" ? "按类型取值：勾选0/1（半选0.5），下拉选项序号（未选0，多选为序号JSON数组），范围比例0～1，展开或选中0/1，文本读取当前内容；支持ARIA控件。"
+                        : name == "ElementRefVar" ? "保存元素选择器，后续网页元素可填写 {变量名}，元素匹配引用时自动锁定CSS或XPath类型；不存在时清空。"
+                        : name == "ElementTabIdVar" ? "保存匹配元素所在标签页ID；未找到时清空，留空不获取。"
+                        : name == "ElementHtmlVar" ? "保存完整元素HTML，包含标签与属性；留空不获取。"
+                        : name == "ElementStateVar" ? "返回交互-可见状态，如可交互-可见；未找到为不可见。"
+                        : "元素边界框尺寸，包含内边距与边框，单位为CSS像素。"
+                    row := this._Row(elementOutputs, label, , , GetLang(tip)).Grid_Row(index // 2).Grid_Column(Mod(index, 2) * 2)
+                    CmdEditorForm.Combo(row, name, true).Grid_Column(1)
+                    if (name == "ElementTabIdVar" || name == "ElementStateVar" || name == "ElementHtmlVar")
+                        CmdEditorForm.OutputVariablePlaceholder(row, name, name == "ElementTabIdVar" ? "TabId" : name == "ElementHtmlVar" ? "ElHtml" : "ElState", 1)
+                    index++
+                }
+            }
+        }
+
+        if (this._HasFeature("elementWrite")) {
+            this._Choice(this._Row(body, "写入对象", "ElementWriteKindRow"), "ElementWriteKind", ["文本", "状态", "值"]).Grid_Column(1)
+                .Width("{Binding ActualWidth, ElementName=ActionGroup}").HorizontalAlignment("Left")
+            writeText := this._Row(body, "写入文本", "ElementWriteTextRow", "ElementWriteTextLabel", , "Top").Add("Border").Grid_Column(1)
+                .Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness(1).CornerRadius(3)
+                .Add("Grid").Cols("*", "Auto")
+            writeText.Add("TextBox").Name("ElementWriteText").Style("{StaticResource RmtMultiLineTextBox}")
+                .Height(66).MinHeight(66).AcceptsReturn("True").TextWrapping("Wrap")
+                .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}").BorderThickness(0)
+                .ScrollViewer_VerticalScrollBarVisibility("Auto").Padding("1.5,0,1.5,3")
+            CmdEditorForm.IconButton(writeText, "BtnEditElementWriteText", 0xE70F, "文本构造")
+                .Grid_Column(1).HorizontalAlignment("Right").VerticalAlignment("Top").Margin("0,3,3,0")
+            writeValue := this._Row(body, "写入状态", "ElementWriteValueRow", "ElementWriteValueLabel")
+            CmdEditorForm.Combo(writeValue, "ElementWriteValue", true).Grid_Column(1)
+                .Width("{Binding ActualWidth, ElementName=ActionGroup}").HorizontalAlignment("Left")
+            for option in [["ClearBefore", "清空输入框"], ["Checked", "勾选(取消则不勾)"]] {
+                row := this._Row(body, "打开模式", option[1] "Row")
+                row.Add("CheckBox").Name(option[1]).Grid_Column(1).Content(GetLang(option[2])).VerticalAlignment("Center")
+                    .Foreground("{DynamicResource TextMain}")
+            }
+        }
+
+        if (this._HasFeature("wait")) {
+            waits := body.Add("Grid").Name("WaitTypeRow").Cols("*", 16, "*")
+            this._MarkBuilt("WaitTypeRow")
+            this._Choice(this._Row(waits, "等待模式"), "WaitType", BrowserGui.WaitTypes).Grid_Column(1)
+            this._Choice(this._Row(waits, "条件关系", "WaitLogicRow").Grid_Column(2), "WaitLogic", ["且", "或"]).Grid_Column(1)
+            CmdEditorForm.ConditionPanel(body, "WaitConditionPanel", "WaitConditionScroll", "WaitConditions", "BtnAddWaitCondition")
+            this._Choice(this._Row(body, "等待状态", "ConditionRow"), "Condition", BrowserGui.Conditions).Grid_Column(1)
+            this._Choice(this._Row(body, "加载状态", "LoadStateRow"), "LoadState", BrowserGui.LoadStates).Grid_Column(1)
+        }
+
+        if (this._HasFeature("input")) {
+            textRow := body.Add("Grid").Name("TextRow").Cols("*", 16, "*")
+            this._MarkBuilt("TextRow")
+            keyRow := this._Row(textRow, "", "KeyInputRow", "TextLabel")
+            keyInput := keyRow.Add("Grid").Grid_Column(1).Cols("*", "Auto")
+            this._TextBox(keyInput, "Text").Grid_Column(0)
+            CmdEditorForm.IconButton(keyInput, "BtnPickKey", 0xE92E, "打开按键选择器挑选键位")
+                .Grid_Column(1).Margin("6,0,0,0")
+            keyHold := this._Row(textRow, "点击时长", "KeyHoldMsRow", , GetLang("毫秒，必须为大于0的数值。")).Grid_Column(2)
+            holdInput := keyHold.Add("StackPanel").Grid_Column(1).Orientation("Horizontal")
+            CmdEditorForm.Combo(holdInput, "KeyHoldMs", true).Width(90)
+            holdInput.Add("TextBlock").Text("ms").VerticalAlignment("Center").Margin("6,0,0,0").Foreground("{DynamicResource TextSub}")
+            coordRow := body.Add("Grid").Name("CoordRow").Cols("*", 16, "*")
+            this._MarkBuilt("CoordRow")
+            this._TextBox(this._Row(coordRow, "坐标X", , "CoordLabel"), "CoordX").Grid_Column(1)
+            this._TextBox(this._Row(coordRow, "坐标Y", , "CoordYLabel").Grid_Column(2), "CoordY").Grid_Column(1)
+            dragOptions := body.Add("Grid").Name("DragOptionsRow").Cols("*", 16, "*")
+            this._MarkBuilt("DragOptionsRow")
+            this._Choice(this._Row(dragOptions, "终点方式", "PointModeRow", "PointModeLabel"), "PointMode", this._pointModes).Grid_Column(1)
+                .Width("{Binding ActualWidth, ElementName=ActionGroup}").HorizontalAlignment("Left")
+            this._Choice(this._Row(dragOptions, "鼠标按键", "MouseBtnRow").Grid_Column(2), "MouseBtn", BrowserGui.MouseButtons).Grid_Column(1)
+                .Width("{Binding ActualWidth, ElementName=ActionGroup}").HorizontalAlignment("Left")
+            endRow := body.Add("Grid").Name("EndCoordRow").Cols("*", 16, "*")
+            this._MarkBuilt("EndCoordRow")
+            CmdEditorForm.Combo(this._Row(endRow, "终点坐标X", , "EndCoordLabel"), "EndX", true).Grid_Column(1)
+                .Width("{Binding ActualWidth, ElementName=ActionGroup}").HorizontalAlignment("Left")
+            CmdEditorForm.Combo(this._Row(endRow, "终点坐标Y", , "EndCoordYLabel").Grid_Column(2), "EndY", true).Grid_Column(1)
+                .Width("{Binding ActualWidth, ElementName=ActionGroup}").HorizontalAlignment("Left")
+            wheelPosition := body.Add("Grid").Name("WheelPositionRow").Cols("*", 16, "*")
+            this._MarkBuilt("WheelPositionRow")
+            CmdEditorForm.Combo(this._Row(wheelPosition, "窗口坐标X", , , GetLang("以浏览器客户区左上角为原点，单位为物理像素。")), "WheelPosX", true).Grid_Column(1)
+                .Width("{Binding ActualWidth, ElementName=ActionGroup}").HorizontalAlignment("Left")
+            CmdEditorForm.Combo(this._Row(wheelPosition, "窗口坐标Y").Grid_Column(2), "WheelPosY", true).Grid_Column(1)
+                .Width("{Binding ActualWidth, ElementName=ActionGroup}").HorizontalAlignment("Left")
+            wheelRow := body.Add("Grid").Name("WheelRow").Cols("*", 16, "*")
+            this._MarkBuilt("WheelRow")
+            CmdEditorForm.Combo(this._Row(wheelRow, "滚轮偏移X", , , GetLang("水平滚动偏移，可用负数和 {变量}。")), "WheelX", true).Grid_Column(1)
+                .Width("{Binding ActualWidth, ElementName=ActionGroup}").HorizontalAlignment("Left")
+            CmdEditorForm.Combo(this._Row(wheelRow, "滚轮偏移Y", , , GetLang("垂直滚动偏移，可用负数和 {变量}。")).Grid_Column(2), "WheelY", true).Grid_Column(1)
+                .Width("{Binding ActualWidth, ElementName=ActionGroup}").HorizontalAlignment("Left")
+            endSelector := this._Row(body, "目标元素", "EndSelectorRow", "EndSelectorLabel").Add("Grid").Grid_Column(1).Cols("Auto", 6, "*", 6, "Auto")
+            this._Choice(endSelector, "EndSelectorType", BrowserGui.SelectorTypes).Grid_Column(0).Width(77)
+            CmdEditorForm.Combo(endSelector, "EndSelector", true).Grid_Column(2)
+            CmdEditorForm.IconButton(endSelector, "BtnPickEndSelector", 0xE707, "拾取网页元素").Grid_Column(4)
+        }
+
+        if (this._HasFeature("tool")) {
+            toolOptions := body.Add("Grid").Name("ToolBehaviorRow").Cols("*", 16, "*")
+            this._MarkBuilt("ToolBehaviorRow")
+            this._Choice(this._Row(toolOptions, "行为"), "ToolBehavior", ["读取", "读取所有", "设置", "设置所有", "清空"]).Grid_Column(1)
+            this._Choice(this._Row(toolOptions, "存储区域", "StorageTypeRow", , GetLang("Local按网站长期保存并在同源标签页共享；Session仅在当前标签页会话中保存，刷新保留，关闭标签页后清除。")).Grid_Column(2), "StorageType", BrowserGui.StorageTypes).Grid_Column(1)
+            CmdEditorForm.Combo(this._Row(body, "字段", "AttrNameRow", "AttrNameLabel"), "AttrName", true).Grid_Column(1)
+                .Width("{Binding ActualWidth, ElementName=ActionGroup}").HorizontalAlignment("Left")
+            this._ConstructField(body, "JS 脚本", "JsCode", 78, "JsCodeRow")
+            this._Field(body, "截图路径", "SavePath", false, 26, "SavePathRow")
+            row := this._Row(body, "打开模式", "FullPageRow")
+            row.Add("CheckBox").Name("FullPage").Grid_Column(1).Content(GetLang("全页完整截图")).VerticalAlignment("Center")
+                .Foreground("{DynamicResource TextMain}")
+        }
 
         saveRow := this._Row(body, "结果变量", "SaveVarRow", , GetLang("留空时不保存结果"))
         CmdEditorForm.Combo(saveRow, "SaveVar", true).Grid_Column(1)
             .Width("{Binding ActualWidth, ElementName=ActionGroup}").HorizontalAlignment("Left")
         CommandTimeoutFields.Add(body, false, , , CmdEditorForm.LabelWidth())
+        this._MarkBuilt("CommandTimeoutRow")
         notice := body.Add("StackPanel").Name("CdpNotice").Orientation("Horizontal").HorizontalAlignment("Center").Margin("0,6,0,0").Visibility("Collapsed")
         notice.Add("TextBlock").Text(GetLang("该指令需要 ")).Foreground("#D32F2F").VerticalAlignment("Center")
         link := notice.Add("Button").Name("BtnCdpHelp").Padding(0).MinWidth(0).MinHeight(0)
@@ -320,7 +445,7 @@ class BrowserGui {
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", height)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="' CmdEditorForm.Width '" SizeToContent="Height"')
+        CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd)
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 
@@ -328,30 +453,57 @@ class BrowserGui {
         this.ui.OnEvent("Window", "LoadedHwnd", XamlWin.BindCurrent(this, "OnWindowLoad"))
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCancelClick"))
         this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "OnClickSureBtn"))
-        this.ui.OnEvent("BtnEditJsCode", "Click", ObjBindMethod(this, "_QueueTextEditor", "JsCode"))
-        this.ui.OnEvent("ToolBehavior", "SelectionChanged", XamlWin.BindCurrent(this, "OnFieldsChanged"))
-        this.ui.OnEvent("BtnEditUrl", "Click", ObjBindMethod(this, "_QueueTextEditor", "Url"))
-        this.ui.OnEvent("BtnEditElementWriteText", "Click", ObjBindMethod(this, "_QueueTextEditor", "ElementWriteText"))
-        this.ui.OnEvent("ElementWriteKind", "SelectionChanged", XamlWin.BindCurrent(this, "OnFieldsChanged"))
-        this.ui.OnEvent("WaitType", "SelectionChanged", XamlWin.BindCurrent(this, "OnFieldsChanged"))
-        this.ui.OnEvent("BtnAddWaitCondition", "Click", XamlWin.BindCurrent(this, "OnAddWaitCondition"))
         this.ui.OnEvent("ActionGroup", "SelectionChanged", XamlWin.BindCurrent(this, "OnActionGroupChanged"))
         this.ui.OnEvent("ActionType", "SelectionChanged", XamlWin.BindCurrent(this, "OnActionTypeChanged"))
-        for name in ["BrowserType", "PageSource", "PageIdVar", "PageStateVar", "CurrentTabAction", "TabMatchMode", "TabCloseMode", "ClickType", "SelectorType", "Selector", "PointMode", "EndSelectorType", "EndSelector"]
-            this.ui.OnEvent(name, "SelectionChanged", XamlWin.BindCurrent(this, "OnFieldsChanged"))
-        for name in ["PageIdVar", "PageStateVar", "Selector", "EndSelector"]
-            this.ui.OnEvent(name, "TextChanged", XamlWin.BindCurrent(this, "OnFieldsChanged"))
         this.ui.OnEvent("BtnCdpHelp", "Click", XamlWin.BindCurrent(this, "ShowCDPHelp"))
-        this.ui.OnEvent("BtnPickEndSelector", "Click", XamlWin.BindCurrent(this, "OnPickEndSelector"))
-        this.ui.OnEvent("BtnPickSelector", "Click", XamlWin.BindCurrent(this, "OnPickSelector"))
-        this.ui.OnEvent("BtnSelectorDetails", "Click", XamlWin.BindCurrent(this, "OnSelectorDetails"))
         this.ui.OnEvent("BtnCmdF1", "Click", XamlWin.BindCurrent(this, "OnPickF1"))
         this.ui.Update("BtnCmdF1", "ToolTip", GetLang("F1：拾取网页元素"))
-        this.ui.OnEvent("BtnPickKey", "Click", (*) => SetTimer(this._OpenKeyPicker.Bind(this), -1))
-
-        this.ui.BrowserPreviewRead := this.ReadDragPreview.Bind(this)
-        this.ui.BrowserPreviewWrite := this.WriteDragPreview.Bind(this)
-        this.ui.OnEvent("BtnCmdPreview", "Click", XamlWin.BindCurrent(this, "OnDragPreview"))
+        if (this._HasFeature("open") || this._HasFeature("page"))
+            this.ui.OnEvent("BtnEditUrl", "Click", ObjBindMethod(this, "_QueueTextEditor", "Url"))
+        if (this._HasFeature("open"))
+            this.ui.OnEvent("BrowserType", "SelectionChanged", XamlWin.BindCurrent(this, "OnFieldsChanged"))
+        if (this._HasFeature("page")) {
+            this.ui.OnEvent("PageSource", "SelectionChanged", XamlWin.BindCurrent(this, "OnFieldsChanged"))
+            for name in ["PageIdVar", "PageStateVar"] {
+                this.ui.OnEvent(name, "SelectionChanged", XamlWin.BindCurrent(this, "OnFieldsChanged"))
+                this.ui.OnEvent(name, "TextChanged", XamlWin.BindCurrent(this, "OnFieldsChanged"))
+            }
+        }
+        if (this._HasFeature("tab")) {
+            for name in ["CurrentTabAction", "TabMatchMode", "TabCloseMode"]
+                this.ui.OnEvent(name, "SelectionChanged", XamlWin.BindCurrent(this, "OnFieldsChanged"))
+        }
+        if (this._HasFeature("selector")) {
+            this.ui.OnEvent("SelectorType", "SelectionChanged", XamlWin.BindCurrent(this, "OnFieldsChanged"))
+            this.ui.OnEvent("Selector", "SelectionChanged", XamlWin.BindCurrent(this, "OnFieldsChanged"))
+            this.ui.OnEvent("Selector", "TextChanged", XamlWin.BindCurrent(this, "OnFieldsChanged"))
+            this.ui.OnEvent("BtnPickSelector", "Click", XamlWin.BindCurrent(this, "OnPickSelector"))
+            this.ui.OnEvent("BtnSelectorDetails", "Click", XamlWin.BindCurrent(this, "OnSelectorDetails"))
+        }
+        if (this._HasFeature("elementClick"))
+            this.ui.OnEvent("ClickType", "SelectionChanged", XamlWin.BindCurrent(this, "OnFieldsChanged"))
+        if (this._HasFeature("elementWrite")) {
+            this.ui.OnEvent("BtnEditElementWriteText", "Click", ObjBindMethod(this, "_QueueTextEditor", "ElementWriteText"))
+            this.ui.OnEvent("ElementWriteKind", "SelectionChanged", XamlWin.BindCurrent(this, "OnFieldsChanged"))
+        }
+        if (this._HasFeature("wait")) {
+            this.ui.OnEvent("WaitType", "SelectionChanged", XamlWin.BindCurrent(this, "OnFieldsChanged"))
+            this.ui.OnEvent("BtnAddWaitCondition", "Click", XamlWin.BindCurrent(this, "OnAddWaitCondition"))
+        }
+        if (this._HasFeature("input")) {
+            for name in ["PointMode", "EndSelectorType", "EndSelector"]
+                this.ui.OnEvent(name, "SelectionChanged", XamlWin.BindCurrent(this, "OnFieldsChanged"))
+            this.ui.OnEvent("EndSelector", "TextChanged", XamlWin.BindCurrent(this, "OnFieldsChanged"))
+            this.ui.OnEvent("BtnPickEndSelector", "Click", XamlWin.BindCurrent(this, "OnPickEndSelector"))
+            this.ui.OnEvent("BtnPickKey", "Click", (*) => SetTimer(this._OpenKeyPicker.Bind(this), -1))
+            this.ui.BrowserPreviewRead := this.ReadDragPreview.Bind(this)
+            this.ui.BrowserPreviewWrite := this.WriteDragPreview.Bind(this)
+            this.ui.OnEvent("BtnCmdPreview", "Click", XamlWin.BindCurrent(this, "OnDragPreview"))
+        }
+        if (this._HasFeature("tool")) {
+            this.ui.OnEvent("BtnEditJsCode", "Click", ObjBindMethod(this, "_QueueTextEditor", "JsCode"))
+            this.ui.OnEvent("ToolBehavior", "SelectionChanged", XamlWin.BindCurrent(this, "OnFieldsChanged"))
+        }
         BindCmdEditorChrome(this.ui, "#指令手册/浏览器", XamlWin.BindCurrent(this, "TriggerMacro"), "!l", XamlWin.BindCurrent(this, "OnPickWheelPoint"))
     }
 
@@ -623,11 +775,26 @@ class BrowserGui {
         combo.SetProp("ItemContainerStyle", "{DynamicResource BrowserTabActionItem}")
     }
 
+    _MarkBuilt(name) {
+        if (name != "" && this._builtRows is Map)
+            this._builtRows[name] := 1
+    }
+
+    _SetRowVis(name, visible) {
+        if (this._builtRows is Map && this._builtRows.Has(name))
+            this._ComboPush(name, "Visibility", visible ? "Visible" : "Collapsed")
+    }
+
     _Row(body, label, rowName := "", labelName := "", labelTip := "", labelAlignment := "Center") {
         row := body.Add("Grid").Margin("0,4").Cols(CmdEditorForm.LabelWidth(), "*")
-        if (rowName != "")
+        if (rowName != "") {
             row.Name(rowName)
-        caption := CmdEditorForm.Label(row, label).Margin("0").VerticalAlignment(labelAlignment)
+            this._MarkBuilt(rowName)
+        }
+        ; 浏览器一次铺开约 50 行：RmtFormLabel 每行嵌 Viewbox+Path，XAML 体积和解析拖垮首开。
+        ; 这里用纯 TextBlock，图标交给其它指令窗；文案/ToolTip/Name 协议不变。
+        caption := row.Add("TextBlock").Text(RTrim(GetLang(RTrim(label, " ：:")), " ：:"))
+            .Margin("0").VerticalAlignment(labelAlignment).Foreground("{DynamicResource TextMain}")
         if (labelName != "")
             caption.Name(labelName)
         if (labelTip != "")
@@ -688,7 +855,7 @@ class BrowserGui {
     }
 
     OnActionGroupChanged(*) {
-        if (this._batching || this._updatingActions)
+        if (this._batching || this._updatingActions || this._remounting)
             return
         index := this.ui.Query("ActionGroup>SelectedIndex")
         if (!IsInteger(index) || index < 0 || index >= BrowserActions.Groups.Length)
@@ -698,6 +865,12 @@ class BrowserGui {
             return
         this._activeActionGroup := index
         this._activeActions := actions
+        if (!this._CoversAction(actions[1])) {
+            if (IsObject(this.Data))
+                this.Data.ActionType := actions[1]
+            this._RemountForAction(actions[1])
+            return
+        }
         batch := [{ControlName: "ActionType", PropertyName: "ClearItems", Value: ""}]
         for action in actions
             batch.Push({ControlName: "ActionType", PropertyName: "AddItem", Value: this._ActionLabel(action)})
@@ -709,7 +882,7 @@ class BrowserGui {
     }
 
     OnActionTypeChanged(*) {
-        if (!this._updatingActions)
+        if (!this._updatingActions && !this._remounting)
             this.OnFieldsChanged()
     }
 
@@ -757,17 +930,24 @@ class BrowserGui {
         : GetLang(action == "元素信息" ? "基础信息" : action == "元素位置/宽高" ? "位置/宽高" : action)
 
     OnFieldsChanged(*) {
-        if (this._batching || this._updatingFields || this._updatingActions
+        if (this._batching || this._updatingFields || this._updatingActions || this._remounting
             || (this.HasOwnProp("_updatingMatchModes") && this._updatingMatchModes))
             return
+        action := this._Action(this.ui)
+        if (!this._CoversAction(action)) {
+            if (IsObject(this.Data))
+                this.Data.ActionType := action
+            this._RemountForAction(action)
+            return
+        }
         this._updatingFields := true
         try {
             MouseMovePreview.Clear(this.ui)
             this._dragPreviewContext := ""
-            action := this._Action(this.ui)
-            browser := BrowserActions._Choice(this.ui.Query("BrowserType"), this._browserNames)
-            ; 匹配选项先提交，后续布局读取新选项；其余控件合并为一次更新。
+            browser := this._HasFeature("open")
+                ? BrowserActions._Choice(this.ui.Query("BrowserType"), this._browserNames) : "默认浏览器"
             if ((BrowserActions.MatchesTab(action) && action != "鼠标拖拽")
+                && this._HasFeature("tab")
                 && (!this.HasOwnProp("_tabMatchAction") || this._tabMatchAction != action))
                 this._FillTabMatchModes(action)
             this._batching := true
@@ -802,7 +982,7 @@ class BrowserGui {
             this._keyWindowCoords := true
         this._keyCoordinateAction := isKey
         isMatching := BrowserActions.MatchesTab(action) && action != "鼠标拖拽"
-        if (isMatching && (!this.HasOwnProp("_tabMatchAction") || this._tabMatchAction != action))
+        if (isMatching && this._HasFeature("tab") && (!this.HasOwnProp("_tabMatchAction") || this._tabMatchAction != action))
             this._FillTabMatchModes(action)
         ; Init 的更新尚在批次中；首次布局读取配置，不能查询尚未回填的控件。
         matchMode := isMatching ? BrowserActions._Choice(IsObject(initialData) ? initialData.TabMatchMode
@@ -864,11 +1044,13 @@ class BrowserGui {
         selector := IsObject(initialData) ? initialData.Selector : hasSelector && (writing || elementMatch || this._elementProfile is Map) ? this.ui.Query("Selector") : ""
         selectorType := IsObject(initialData) ? initialData.SelectorType : hasSelector && (writing || elementMatch || this._elementProfile is Map) ? BrowserActions._Choice(this.ui.Query("SelectorType"), BrowserGui.SelectorTypes) : "CSS"
         referenceType := elementMatch ? BrowserElementInfo.ReferenceType(selector) : ""
-        if (referenceType != "") {
-            selectorType := referenceType
-            this._ComboPush("SelectorType", "SelectedIndex", BrowserActions.ChoiceIndex(selectorType, BrowserGui.SelectorTypes))
+        if (hasSelector && this._HasFeature("selector")) {
+            if (referenceType != "") {
+                selectorType := referenceType
+                this._ComboPush("SelectorType", "SelectedIndex", BrowserActions.ChoiceIndex(selectorType, BrowserGui.SelectorTypes))
+            }
+            this._ComboPush("SelectorType", "IsEnabled", referenceType == "" ? "True" : "False")
         }
-        this._ComboPush("SelectorType", "IsEnabled", referenceType == "" ? "True" : "False")
         profile := this._MatchedElementProfile(selector, selectorType)
         if (writing && IsObject(profile) && profile.Get("kind", "") != "") {
             kind := profile["kind"]
@@ -906,7 +1088,7 @@ class BrowserGui {
         for field, name in BrowserPageInfo.Outputs
             rows[name "Row"] := isInfo
         for name, visible in rows
-            this._ComboPush(name, "Visibility", visible ? "Visible" : "Collapsed")
+            this._SetRowVis(name, visible)
         keyPoint := isKey && matchMode != "元素匹配"
         this._ComboPush("BtnCmdF1", "Visibility", hasSelector || keyPoint ? "Visible" : "Collapsed")
         this._ComboPush("BtnCmdF1Glyph", "Text", Chr(keyPoint ? 0xECAF : 0xE707))
@@ -926,37 +1108,42 @@ class BrowserGui {
         closeMode := action == "关闭标签页" ? BrowserActions._Choice(IsObject(initialData) ? initialData.TabCloseMode
             : this.ui.Query("TabCloseMode"), BrowserActions.TabCloseModes) : "匹配标签页"
         this._ComboPush("CdpNotice", "Visibility", BrowserActions.RequiresCDP(action, field, isInfo ? source : matchMode, closeMode) ? "Visible" : "Collapsed")
-        this._ComboPush("UrlLabel", "Text", GetLang(isInfo && BrowserPageInfo.MatchesTitle(source) ? "标题" : "网址"))
-        if (attrLabels.Has(action))
-            this._ComboPush("AttrNameLabel", "Text", attrLabels[action])
-        this._ComboPush("JsCodeLabel", "Text", action == "执行JS" ? GetLang("JS 脚本") : GetLang("值"))
-        this._ComboPush("JsCodeLabel", "ToolTip", behavior == "setAll" ? GetLang(action == "Cookie操作" ? "填写Cookie的JSON数组，可直接使用读取所有的结果；批量写入，不删除其他Cookie。" : "填写键值JSON对象，值为文本；可直接使用读取所有的结果，未提供的键保留。") : "")
-        if (textLabels.Has(action))
-            this._ComboPush("TextLabel", "Text", textLabels[action])
-        this._ComboPush("TextLabel", "ToolTip", action == "Cookie操作" ? GetLang("支持 get、set、clear。")
-            : action == "Storage操作" ? GetLang("支持 get、set。") : "")
-        this._ComboPush("BtnPickKey", "Visibility", action == "按键输入" || BrowserActions.IsKey(action) ? "Visible" : "Collapsed")
-        this._ComboPush("KeyInputRow", "Grid.ColumnSpan", BrowserActions.IsKey(action) || action == "按键输入" ? 1 : 3)
-        this._ComboPush("SelectorLabel", "Text", GetLang(action == "鼠标拖拽" ? "起点元素" : "网页元素"))
-        this._ComboPush("PointModeLabel", "Text", GetLang(action == "鼠标拖拽" ? "终点方式" : "目标点"))
-        endLabel := pointMode == "相对移动" ? "偏移值" : pointMode == "绝对移动-屏幕" ? "屏幕坐标" : pointMode == "绝对移动-窗口" ? "窗口坐标" : "终点坐标"
-        this._ComboPush("EndCoordLabel", "Text", GetLang(endLabel "X"))
-        this._ComboPush("EndCoordYLabel", "Text", GetLang(endLabel "Y"))
-        this._ComboPush("EndSelectorLabel", "Text", GetLang(action == "鼠标拖拽" ? "终点元素" : "目标元素"))
-        if (hasPoint && pointMode == "元素匹配") {
-            endSelector := IsObject(initialData) ? initialData.EndSelector : this.ui.Query("EndSelector")
-            endType := BrowserElementInfo.ReferenceType(endSelector)
-            if (endType != "")
-                this._ComboPush("EndSelectorType", "SelectedIndex", BrowserActions.ChoiceIndex(endType, BrowserGui.SelectorTypes))
-            this._ComboPush("EndSelectorType", "IsEnabled", endType == "" ? "True" : "False")
+        if (this._HasFeature("open") || this._HasFeature("page"))
+            this._ComboPush("UrlLabel", "Text", GetLang(isInfo && BrowserPageInfo.MatchesTitle(source) ? "标题" : "网址"))
+        if (this._HasFeature("tool")) {
+            if (attrLabels.Has(action))
+                this._ComboPush("AttrNameLabel", "Text", attrLabels[action])
+            this._ComboPush("JsCodeLabel", "Text", action == "执行JS" ? GetLang("JS 脚本") : GetLang("值"))
+            this._ComboPush("JsCodeLabel", "ToolTip", behavior == "setAll" ? GetLang(action == "Cookie操作" ? "填写Cookie的JSON数组，可直接使用读取所有的结果；批量写入，不删除其他Cookie。" : "填写键值JSON对象，值为文本；可直接使用读取所有的结果，未提供的键保留。") : "")
         }
-        if (isMouseCoord) {
-            coordLabel := action == "鼠标拖拽" ? "起点坐标" : keyPoint && this._keyWindowCoords ? "窗口坐标" : "坐标"
-            this._ComboPush("CoordLabel", "Text", GetLang(coordLabel "X"))
-            this._ComboPush("CoordYLabel", "Text", GetLang(coordLabel "Y"))
-            this._ComboPush("CoordLabel", "ToolTip", GetLang(keyPoint && this._keyWindowCoords ? "以浏览器客户区左上角为原点，单位为物理像素。" : "从左到右填写网页视口坐标 X、Y。"))
-            this._ComboPush("CoordYLabel", "ToolTip", GetLang(keyPoint && this._keyWindowCoords ? "以浏览器客户区左上角为原点，单位为物理像素。" : "从左到右填写网页视口坐标 X、Y。"))
+        if (this._HasFeature("input")) {
+            if (textLabels.Has(action))
+                this._ComboPush("TextLabel", "Text", textLabels[action])
+            this._ComboPush("TextLabel", "ToolTip", "")
+            this._ComboPush("BtnPickKey", "Visibility", action == "按键输入" || BrowserActions.IsKey(action) ? "Visible" : "Collapsed")
+            this._ComboPush("KeyInputRow", "Grid.ColumnSpan", BrowserActions.IsKey(action) || action == "按键输入" ? 1 : 3)
+            this._ComboPush("PointModeLabel", "Text", GetLang(action == "鼠标拖拽" ? "终点方式" : "目标点"))
+            endLabel := pointMode == "相对移动" ? "偏移值" : pointMode == "绝对移动-屏幕" ? "屏幕坐标" : pointMode == "绝对移动-窗口" ? "窗口坐标" : "终点坐标"
+            this._ComboPush("EndCoordLabel", "Text", GetLang(endLabel "X"))
+            this._ComboPush("EndCoordYLabel", "Text", GetLang(endLabel "Y"))
+            this._ComboPush("EndSelectorLabel", "Text", GetLang(action == "鼠标拖拽" ? "终点元素" : "目标元素"))
+            if (hasPoint && pointMode == "元素匹配") {
+                endSelector := IsObject(initialData) ? initialData.EndSelector : this.ui.Query("EndSelector")
+                endType := BrowserElementInfo.ReferenceType(endSelector)
+                if (endType != "")
+                    this._ComboPush("EndSelectorType", "SelectedIndex", BrowserActions.ChoiceIndex(endType, BrowserGui.SelectorTypes))
+                this._ComboPush("EndSelectorType", "IsEnabled", endType == "" ? "True" : "False")
+            }
+            if (isMouseCoord) {
+                coordLabel := action == "鼠标拖拽" ? "起点坐标" : keyPoint && this._keyWindowCoords ? "窗口坐标" : "坐标"
+                this._ComboPush("CoordLabel", "Text", GetLang(coordLabel "X"))
+                this._ComboPush("CoordYLabel", "Text", GetLang(coordLabel "Y"))
+                this._ComboPush("CoordLabel", "ToolTip", GetLang(keyPoint && this._keyWindowCoords ? "以浏览器客户区左上角为原点，单位为物理像素。" : "从左到右填写网页视口坐标 X、Y。"))
+                this._ComboPush("CoordYLabel", "ToolTip", GetLang(keyPoint && this._keyWindowCoords ? "以浏览器客户区左上角为原点，单位为物理像素。" : "从左到右填写网页视口坐标 X、Y。"))
+            }
         }
+        if (this._HasFeature("selector"))
+            this._ComboPush("SelectorLabel", "Text", GetLang(action == "鼠标拖拽" ? "起点元素" : "网页元素"))
     }
 
     _WaitField(name, index) => index == 1 ? name : name "_" index
@@ -1135,6 +1322,8 @@ class BrowserGui {
     }
 
     _RefreshBrowserWait(action, initialData, profile) {
+        if (!this._HasFeature("wait"))
+            return
         waitType := IsObject(initialData) ? initialData.WaitType : GetLangKey(this.ui.Query("WaitType"))
         visible := action == "等待条件" && (waitType == "值满足条件" || waitType == "值不满足条件")
         this._ComboPush("WaitLogicRow", "Visibility", visible ? "Visible" : "Collapsed")
@@ -1439,14 +1628,17 @@ class BrowserGui {
         this.Data := GetMacroCMDData(this.SerialStr).Clone()
         this._ComboPush("Remark", "Text", parts.Length >= 2 ? parts[2] : "")
 
-        this._ComboPush("WaitType", "SelectedIndex", BrowserActions.ChoiceIndex(this.Data.WaitType, BrowserGui.WaitTypes))
-        this._ComboPush("WaitLogic", "SelectedIndex", this.Data.WaitLogic == "或" ? 1 : 0)
-        this._RebuildWaitConditions(this.Data.WaitConditions, this.Data.WaitValueKind, true)
+        if (this._HasFeature("wait")) {
+            this._ComboPush("WaitType", "SelectedIndex", BrowserActions.ChoiceIndex(this.Data.WaitType, BrowserGui.WaitTypes))
+            this._ComboPush("WaitLogic", "SelectedIndex", this.Data.WaitLogic == "或" ? 1 : 0)
+            this._RebuildWaitConditions(this.Data.WaitConditions, this.Data.WaitValueKind, true)
+        }
         this._elementProfile := ""
         if (this.Data.ElementProfile != "")
             try this._elementProfile := JSON.parse(this.Data.ElementProfile)
         actionType := BrowserActions.Action(this.Data.ActionType)
-        this._ComboPush("KeyHoldMs", "Text", String(this.Data.KeyHoldMs))
+        if (this._HasFeature("input"))
+            this._ComboPush("KeyHoldMs", "Text", String(this.Data.KeyHoldMs))
         if (actionType == "按键输入")
             this.Data.ActionType := actionType := "按键点击"
         if (actionType == "鼠标点击") {
@@ -1465,21 +1657,23 @@ class BrowserGui {
         this._pointModes := BrowserActions.PointModes.Clone()
         if (this.Data.PointMode == "绝对移动")
             this._pointModes.Push("绝对移动")
-        this._ComboPush("PointMode", "ClearItems", "")
-        for pointMode in this._pointModes
-            this._ComboPush("PointMode", "AddItem", GetLang(pointMode))
-        this._ComboPush("PointMode", "SelectedIndex", BrowserActions.ChoiceIndex(this.Data.PointMode, this._pointModes))
-        this._ComboPush("EndSelectorType", "SelectedIndex", BrowserActions.ChoiceIndex(this.Data.EndSelectorType, BrowserGui.SelectorTypes))
-        for reference in GetGuiVarReferences("number") {
-            this._ComboPush("EndX", "AddItem", reference)
-            this._ComboPush("EndY", "AddItem", reference)
-            for name in ["WheelPosX", "WheelPosY", "WheelX", "WheelY"]
-                this._ComboPush(name, "AddItem", reference)
+        if (this._HasFeature("input")) {
+            this._ComboPush("PointMode", "ClearItems", "")
+            for pointMode in this._pointModes
+                this._ComboPush("PointMode", "AddItem", GetLang(pointMode))
+            this._ComboPush("PointMode", "SelectedIndex", BrowserActions.ChoiceIndex(this.Data.PointMode, this._pointModes))
+            this._ComboPush("EndSelectorType", "SelectedIndex", BrowserActions.ChoiceIndex(this.Data.EndSelectorType, BrowserGui.SelectorTypes))
+            for reference in GetGuiVarReferences("number") {
+                this._ComboPush("EndX", "AddItem", reference)
+                this._ComboPush("EndY", "AddItem", reference)
+                for name in ["WheelPosX", "WheelPosY", "WheelX", "WheelY"]
+                    this._ComboPush(name, "AddItem", reference)
+            }
+            this._ComboPush("WheelPosX", "Text", String(this.Data.CoordX))
+            this._ComboPush("WheelPosY", "Text", String(this.Data.CoordY))
+            for name in ["EndX", "EndY", "EndSelector", "WheelX", "WheelY"]
+                this._ComboPush(name, "Text", String(this.Data.%name%))
         }
-        this._ComboPush("WheelPosX", "Text", String(this.Data.CoordX))
-        this._ComboPush("WheelPosY", "Text", String(this.Data.CoordY))
-        for name in ["EndX", "EndY", "EndSelector", "WheelX", "WheelY"]
-            this._ComboPush(name, "Text", String(this.Data.%name%))
         if (BrowserActions.IsElementClick(actionType) || actionType == "悬停" || actionType == "滚动至元素") {
             this.Data.ClickType := actionType == "悬停" ? "悬停" : actionType == "滚动至元素" ? "滚动到目标" : BrowserActions.ClickType(this.Data)
             this.Data.ActionType := actionType := "点击"
@@ -1490,62 +1684,107 @@ class BrowserGui {
             this.Data.LegacyWriteAction := actionType == "选择下拉" ? "选择下拉" : actionType == "输入" && !this.Data.ClearBefore ? "追加文本" : ""
             this.Data.ActionType := actionType := "修改元素值"
         }
-        this._ComboPush("ElementWriteKind", "SelectedIndex", this.Data.WriteKind == "state" ? 1 : this.Data.WriteKind == "value" ? 2 : 0)
-        this._ComboPush("ElementWriteText", "Text", String(this.Data.Text))
-        this._ComboPush("ElementWriteValue", "Text", String(this.Data.Text))
-        this._ComboPush("ClickType", "SelectedIndex", BrowserActions.ChoiceIndex(this.Data.ClickType, WindowControl.InteractionTypes))
-        this._ComboPush("ClickHoldMs", "Text", String(this.Data.ClickHoldMs))
+        if (this._HasFeature("elementWrite")) {
+            this._ComboPush("ElementWriteKind", "SelectedIndex", this.Data.WriteKind == "state" ? 1 : this.Data.WriteKind == "value" ? 2 : 0)
+            this._ComboPush("ElementWriteText", "Text", String(this.Data.Text))
+            this._ComboPush("ElementWriteValue", "Text", String(this.Data.Text))
+        }
+        if (this._HasFeature("elementClick")) {
+            this._ComboPush("ClickType", "SelectedIndex", BrowserActions.ChoiceIndex(this.Data.ClickType, WindowControl.InteractionTypes))
+            this._ComboPush("ClickHoldMs", "Text", String(this.Data.ClickHoldMs))
+        }
         this._browserNames := BrowserActions.BrowserTypes.Clone()
         this._browserNames.Pop() ; 自定义路径保留在列表末尾。
         seen := Map()
         for name in this._browserNames
             seen[name] := true
-        for browser in BrowserUtil.GetInstalledBrowsers() {
-            if (!seen.Has(browser.name))
-                this._browserNames.Push(browser.name)
-            seen[browser.name] := true
+        if (this._HasFeature("open")) {
+            for browser in BrowserUtil.GetInstalledBrowsers() {
+                if (!seen.Has(browser.name))
+                    this._browserNames.Push(browser.name)
+                seen[browser.name] := true
+            }
         }
         browserType := BrowserActions.BrowserType(this.Data.BrowserType)
         if (parts.Length && browserType != "" && browserType != "自定义路径" && !seen.Has(browserType))
             this._browserNames.Push(browserType)
         this._browserNames.Push("自定义路径")
-        for name in this._browserNames
-            this._ComboPush("BrowserType", "AddItem", GetLang(name))
+        if (this._HasFeature("open")) {
+            for name in this._browserNames
+                this._ComboPush("BrowserType", "AddItem", GetLang(name))
+        }
 
         for varName in GetGuiVarArr() {
             if (varName != "") {
                 this._ComboPush("SaveVar", "AddItem", varName)
-                for field, name in BrowserPageInfo.Outputs
-                    this._ComboPush(name, "AddItem", varName)
-                this._ComboPush("TargetRef", "AddItem", "{" varName "}")
-                this._ComboPush("AttrName", "AddItem", "{" varName "}")
-                this._ComboPush("TabMatchValue", "AddItem", "{" varName "}")
-                this._ComboPush("Url", "AddItem", "{" varName "}")
-                this._ComboPush("Selector", "AddItem", "{" varName "}")
-                this._ComboPush("EndSelector", "AddItem", "{" varName "}")
+                if (this._HasFeature("page")) {
+                    for field, name in BrowserPageInfo.Outputs
+                        this._ComboPush(name, "AddItem", varName)
+                }
+                if (this._HasFeature("tab")) {
+                    this._ComboPush("TargetRef", "AddItem", "{" varName "}")
+                    this._ComboPush("TabMatchValue", "AddItem", "{" varName "}")
+                }
+                if (this._HasFeature("tool"))
+                    this._ComboPush("AttrName", "AddItem", "{" varName "}")
+                if (this._HasFeature("open") || this._HasFeature("page"))
+                    this._ComboPush("Url", "AddItem", "{" varName "}")
+                if (this._HasFeature("selector"))
+                    this._ComboPush("Selector", "AddItem", "{" varName "}")
+                if (this._HasFeature("input"))
+                    this._ComboPush("EndSelector", "AddItem", "{" varName "}")
             }
         }
-        for name in ["Url", "TargetRef", "Selector", "JsCode", "AttrName", "BrowserPath", "CoordX", "CoordY"]
-            this._ComboPush(name, "Text", String(this.Data.%name%))
+        if (this._HasFeature("open") || this._HasFeature("page"))
+            this._ComboPush("Url", "Text", String(this.Data.Url))
+        if (this._HasFeature("tab"))
+            this._ComboPush("TargetRef", "Text", String(this.Data.TargetRef))
+        if (this._HasFeature("selector"))
+            this._ComboPush("Selector", "Text", String(this.Data.Selector))
+        if (this._HasFeature("tool")) {
+            this._ComboPush("JsCode", "Text", String(this.Data.JsCode))
+            this._ComboPush("AttrName", "Text", String(this.Data.AttrName))
+        }
+        if (this._HasFeature("open"))
+            this._ComboPush("BrowserPath", "Text", String(this.Data.BrowserPath))
+        if (this._HasFeature("input")) {
+            this._ComboPush("CoordX", "Text", String(this.Data.CoordX))
+            this._ComboPush("CoordY", "Text", String(this.Data.CoordY))
+        }
         this._ComboPush("SaveVar", "Text", GetLang(this.Data.SaveVar))
-        this._ComboPush("TabMatchValue", "Text", this.Data.TargetRef)
+        if (this._HasFeature("tab"))
+            this._ComboPush("TabMatchValue", "Text", this.Data.TargetRef)
         if (BrowserActions.IsPageTool(actionType) && !this.Data.PageToolMatch && Trim(this.Data.TargetRef) == "")
             this.Data.TabMatchMode := "当前标签页"
-        this._FillTabMatchModes(actionType, this.Data.TabMatchMode)
-        this._ComboPush("TabCloseMode", "SelectedIndex", BrowserActions.ChoiceIndex(BrowserActions.TabCloseMode(this.Data.TabCloseMode), BrowserActions.TabCloseModes))
-        this._ComboPush("CurrentTabAction", "SelectedIndex", BrowserActions.ChoiceIndex(this.Data.CurrentTabAction, BrowserActions.CurrentTabActions))
-        for field, name in BrowserPageInfo.Outputs
-            this._ComboPush(name, "Text", this.Data.%name%)
-        for action in ["元素信息", "元素位置/宽高"]
-            for label, name in BrowserElementInfo.Outputs(action)
+        if (this._HasFeature("tab")) {
+            this._FillTabMatchModes(actionType, this.Data.TabMatchMode)
+            this._ComboPush("TabCloseMode", "SelectedIndex", BrowserActions.ChoiceIndex(BrowserActions.TabCloseMode(this.Data.TabCloseMode), BrowserActions.TabCloseModes))
+            this._ComboPush("CurrentTabAction", "SelectedIndex", BrowserActions.ChoiceIndex(this.Data.CurrentTabAction, BrowserActions.CurrentTabActions))
+        }
+        if (this._HasFeature("page")) {
+            for field, name in BrowserPageInfo.Outputs
                 this._ComboPush(name, "Text", this.Data.%name%)
-        this._ComboPush(actionType == "网页截图" ? "SavePath" : "Text", "Text", BrowserActions.IsKey(actionType) ? BrowserInput.DisplayKeys(this.Data.Text) : String(this.Data.Text))
-        this._ComboPush("ClearBefore", "IsChecked", this.Data.ClearBefore ? "True" : "False")
-        this._ComboPush("Checked", "IsChecked", this.Data.Checked ? "True" : "False")
-        this._ComboPush("UseCDP", "IsChecked", this.Data.UseCDP ? "True" : "False")
-        this._ComboPush("OpenMode", "SelectedIndex", BrowserActions.ChoiceIndex(this.Data.OpenMode, BrowserActions.OpenModes))
-        this._ComboPush("PageSource", "SelectedIndex", BrowserActions.ChoiceIndex(this.Data.PageSource, BrowserPageInfo.Sources))
-        this._ComboPush("FullPage", "IsChecked", this.Data.FullPage ? "True" : "False")
+            this._ComboPush("PageSource", "SelectedIndex", BrowserActions.ChoiceIndex(this.Data.PageSource, BrowserPageInfo.Sources))
+        }
+        if (this._HasFeature("elementRead")) {
+            for action in ["元素信息", "元素位置/宽高"]
+                for label, name in BrowserElementInfo.Outputs(action)
+                    this._ComboPush(name, "Text", this.Data.%name%)
+        }
+        if (this._HasFeature("tool") && actionType == "网页截图")
+            this._ComboPush("SavePath", "Text", String(this.Data.Text))
+        else if (this._HasFeature("input"))
+            this._ComboPush("Text", "Text", BrowserActions.IsKey(actionType) ? BrowserInput.DisplayKeys(this.Data.Text) : String(this.Data.Text))
+        if (this._HasFeature("elementWrite")) {
+            this._ComboPush("ClearBefore", "IsChecked", this.Data.ClearBefore ? "True" : "False")
+            this._ComboPush("Checked", "IsChecked", this.Data.Checked ? "True" : "False")
+        }
+        if (this._HasFeature("open")) {
+            this._ComboPush("UseCDP", "IsChecked", this.Data.UseCDP ? "True" : "False")
+            this._ComboPush("OpenMode", "SelectedIndex", BrowserActions.ChoiceIndex(this.Data.OpenMode, BrowserActions.OpenModes))
+        }
+        if (this._HasFeature("tool"))
+            this._ComboPush("FullPage", "IsChecked", this.Data.FullPage ? "True" : "False")
 
         actionFound := false
         for groupIndex, group in BrowserActions.Groups {
@@ -1579,43 +1818,100 @@ class BrowserGui {
         }
         if (!actionFound)
             throw ValueError(GetLang("不支持的浏览器操作：") actionType)
-        for name, values in Map("SelectorType", BrowserGui.SelectorTypes, "Condition", BrowserGui.Conditions,
-            "LoadState", BrowserGui.LoadStates, "BrowserType", this._browserNames, "MouseBtn", BrowserGui.MouseButtons, "StorageType", BrowserGui.StorageTypes)
-            this._ComboPush(name, "SelectedIndex", BrowserActions.ChoiceIndex((name == "BrowserType" ? browserType : this.Data.%name%), values))
+        if (this._HasFeature("selector"))
+            this._ComboPush("SelectorType", "SelectedIndex", BrowserActions.ChoiceIndex(this.Data.SelectorType, BrowserGui.SelectorTypes))
+        if (this._HasFeature("wait")) {
+            this._ComboPush("Condition", "SelectedIndex", BrowserActions.ChoiceIndex(this.Data.Condition, BrowserGui.Conditions))
+            this._ComboPush("LoadState", "SelectedIndex", BrowserActions.ChoiceIndex(this.Data.LoadState, BrowserGui.LoadStates))
+        }
+        if (this._HasFeature("open"))
+            this._ComboPush("BrowserType", "SelectedIndex", BrowserActions.ChoiceIndex(browserType, this._browserNames))
+        if (this._HasFeature("input"))
+            this._ComboPush("MouseBtn", "SelectedIndex", BrowserActions.ChoiceIndex(this.Data.MouseBtn, BrowserGui.MouseButtons))
+        if (this._HasFeature("tool"))
+            this._ComboPush("StorageType", "SelectedIndex", BrowserActions.ChoiceIndex(this.Data.StorageType, BrowserGui.StorageTypes))
         CommandTimeoutFields.Init(this.ui, this.Data.TimeoutMs, this.Data.TimeoutAction, this.Data.TimeoutStatusVar)
         this._UpdateFieldVisibilities(actionType, browserType, this.Data.PageSource,
             this.Data.PageIdVar != "" || this.Data.PageStateVar != "" ? "标签页ID" : "", this.Data)
     }
 
     _ReadData() {
+        ; 按需建面板后缺控件；以已存 Data 为底，只覆盖当前 feature 对应字段。
         data := this.Data.Clone()
-        state := this.ui.Query("BrowserType", "BrowserPath", "TargetRef", "Url",
-            "SelectorType", "Selector", "Condition", "LoadState", "Text", "SavePath", "ClearBefore",
-            "Checked", "FullPage", "OpenMode", "JsCode", "AttrName", "SaveVar",
-            "CoordX", "CoordY", "MouseBtn", "StorageType", "PageSource", "UseCDP", "PageIdVar", "PageUrlVar", "PageTitleVar", "PageStateVar",
-            "TabMatchMode", "TabMatchValue", "CurrentTabAction", "TabCloseMode")
         data.ActionType := this._Action(this.ui)
-        data.WaitType := BrowserActions._Choice(this.ui.Query("WaitType"), BrowserGui.WaitTypes)
-        data.WaitLogic := GetLangKey(this.ui.Query("WaitLogic"))
-        data.WaitValueKind := this._conditionKind
-        data.WaitConditions := this._ReadWaitConditions()
-        data.ClickType := BrowserActions._Choice(this.ui.Query("ClickType"), WindowControl.InteractionTypes)
-        data.ClickHoldMs := Trim(this.ui.Query("ClickHoldMs"))
-        for action in ["元素信息", "元素位置/宽高"]
-            for label, name in BrowserElementInfo.Outputs(action)
-                data.%name% := data.ActionType == action ? GetVarName(Trim(this.ui.Query(name))) : ""
-        data.CurrentTabAction := BrowserActions._Choice(state["CurrentTabAction"], BrowserActions.CurrentTabActions)
-        data.TabMatchMode := BrowserActions.MatchesTab(data.ActionType)
-            ? BrowserActions._Choice(state["TabMatchMode"], BrowserActions.MatchModes(data.ActionType)) : BrowserActions.TabMatchModes[1]
-        data.TabCloseMode := BrowserActions._Choice(state["TabCloseMode"], BrowserActions.TabCloseModes)
-        data.OpenMode := BrowserActions._Choice(state["OpenMode"], BrowserActions.OpenModes)
-        data.UseCDP := state["UseCDP"] == "True"
-        data.PageSource := BrowserActions._Choice(state["PageSource"], BrowserPageInfo.Sources)
-        for field, name in BrowserPageInfo.Outputs
-            data.%name% := data.ActionType == "标签页信息" ? GetVarName(Trim(state[name])) : ""
-        for name, values in Map("SelectorType", BrowserGui.SelectorTypes, "Condition", BrowserGui.Conditions,
-            "LoadState", BrowserGui.LoadStates, "BrowserType", this._browserNames, "MouseBtn", BrowserGui.MouseButtons, "StorageType", BrowserGui.StorageTypes)
-            data.%name% := BrowserActions._Choice(state[name], values)
+        names := ["SaveVar"]
+        if (this._HasFeature("open"))
+            names.Push("BrowserType", "BrowserPath", "OpenMode", "UseCDP")
+        if (this._HasFeature("open") || this._HasFeature("page"))
+            names.Push("Url")
+        if (this._HasFeature("page"))
+            names.Push("PageSource", "PageIdVar", "PageUrlVar", "PageTitleVar", "PageStateVar")
+        if (this._HasFeature("tab"))
+            names.Push("TargetRef", "TabMatchMode", "TabMatchValue", "CurrentTabAction", "TabCloseMode")
+        if (this._HasFeature("selector"))
+            names.Push("SelectorType", "Selector")
+        if (this._HasFeature("wait"))
+            names.Push("Condition", "LoadState", "WaitType", "WaitLogic")
+        if (this._HasFeature("elementClick"))
+            names.Push("ClickType", "ClickHoldMs")
+        if (this._HasFeature("elementWrite"))
+            names.Push("ClearBefore", "Checked", "ElementWriteText", "ElementWriteValue", "ElementWriteKind")
+        if (this._HasFeature("input"))
+            names.Push("Text", "CoordX", "CoordY", "MouseBtn", "PointMode", "EndX", "EndY", "EndSelector", "EndSelectorType", "WheelPosX", "WheelPosY", "WheelX", "WheelY", "KeyHoldMs")
+        if (this._HasFeature("tool"))
+            names.Push("JsCode", "AttrName", "SavePath", "FullPage", "StorageType", "ToolBehavior", "Text")
+        state := this.ui.Query(names*)
+        if (this._HasFeature("wait")) {
+            data.WaitType := BrowserActions._Choice(state["WaitType"], BrowserGui.WaitTypes)
+            data.WaitLogic := GetLangKey(state["WaitLogic"])
+            data.WaitValueKind := this._conditionKind
+            data.WaitConditions := this._ReadWaitConditions()
+            data.Condition := BrowserActions._Choice(state["Condition"], BrowserGui.Conditions)
+            data.LoadState := BrowserActions._Choice(state["LoadState"], BrowserGui.LoadStates)
+        }
+        if (this._HasFeature("elementClick")) {
+            data.ClickType := BrowserActions._Choice(state["ClickType"], WindowControl.InteractionTypes)
+            data.ClickHoldMs := Trim(state["ClickHoldMs"])
+        }
+        if (this._HasFeature("elementRead")) {
+            for action in ["元素信息", "元素位置/宽高"]
+                for label, name in BrowserElementInfo.Outputs(action)
+                    data.%name% := data.ActionType == action ? GetVarName(Trim(this.ui.Query(name))) : ""
+        } else if (!BrowserElementInfo.IsRead(data.ActionType)) {
+            for action in ["元素信息", "元素位置/宽高"]
+                for label, name in BrowserElementInfo.Outputs(action)
+                    data.%name% := ""
+        }
+        if (this._HasFeature("tab")) {
+            data.CurrentTabAction := BrowserActions._Choice(state["CurrentTabAction"], BrowserActions.CurrentTabActions)
+            data.TabMatchMode := BrowserActions.MatchesTab(data.ActionType)
+                ? BrowserActions._Choice(state["TabMatchMode"], BrowserActions.MatchModes(data.ActionType)) : BrowserActions.TabMatchModes[1]
+            data.TabCloseMode := BrowserActions._Choice(state["TabCloseMode"], BrowserActions.TabCloseModes)
+            data.TargetRef := state["TargetRef"]
+            if (BrowserActions.MatchesTab(data.ActionType))
+                data.TargetRef := Trim(state["TabMatchValue"])
+        } else if (!BrowserActions.MatchesTab(data.ActionType))
+            data.TabMatchMode := BrowserActions.TabMatchModes[1]
+        if (this._HasFeature("open")) {
+            data.OpenMode := BrowserActions._Choice(state["OpenMode"], BrowserActions.OpenModes)
+            data.UseCDP := state["UseCDP"] == "True"
+            data.BrowserType := BrowserActions._Choice(state["BrowserType"], this._browserNames)
+            data.BrowserPath := state["BrowserPath"]
+        }
+        if (this._HasFeature("page")) {
+            data.PageSource := BrowserActions._Choice(state["PageSource"], BrowserPageInfo.Sources)
+            for field, name in BrowserPageInfo.Outputs
+                data.%name% := data.ActionType == "标签页信息" ? GetVarName(Trim(state[name])) : ""
+        } else if (data.ActionType != "标签页信息") {
+            for field, name in BrowserPageInfo.Outputs
+                data.%name% := ""
+        }
+        if (this._HasFeature("open") || this._HasFeature("page"))
+            data.Url := state["Url"]
+        if (this._HasFeature("selector")) {
+            data.SelectorType := BrowserActions._Choice(state["SelectorType"], BrowserGui.SelectorTypes)
+            data.Selector := state["Selector"]
+        }
         isTab := BrowserActions.IsTabAction(data.ActionType)
         if (isTab || !BrowserActions.UsesTimeout(data.ActionType)) {
             ; 不读取隐藏的超时参数，避免切换操作后沿用变量超时或重试设置。
@@ -1624,47 +1920,55 @@ class BrowserGui {
             data.TimeoutStatusVar := ""
         } else if (BrowserActions.UsesTimeout(data.ActionType))
             CommandTimeoutFields.Read(this.ui, data)
-        for name in ["Url", "TargetRef", "Selector", "JsCode", "AttrName", "BrowserPath", "CoordX", "CoordY"]
-            data.%name% := state[name]
-        if (BrowserActions.MatchesTab(data.ActionType))
-            data.TargetRef := Trim(state["TabMatchValue"])
         if (BrowserElementInfo.IsRead(data.ActionType) || BrowserActions.IsElementClick(data.ActionType) || data.ActionType == "修改元素值" || data.ActionType == "等待条件")
             data.TargetRef := ""
         profile := this._MatchedElementProfile(data.Selector, data.SelectorType)
         data.ElementProfile := IsObject(profile) ? JSON.stringify(profile, 0) : ""
-        data.Text := state[data.ActionType == "网页截图" ? "SavePath" : "Text"]
-        if (data.ActionType == "Cookie操作" || data.ActionType == "Storage操作")
-            data.Text := this._ReadToolBehavior(data.ActionType)
+        if (this._HasFeature("tool")) {
+            data.JsCode := state["JsCode"]
+            data.AttrName := state["AttrName"]
+            data.StorageType := BrowserActions._Choice(state["StorageType"], BrowserGui.StorageTypes)
+            data.FullPage := state["FullPage"] == "True"
+            data.Text := state[data.ActionType == "网页截图" ? "SavePath" : "Text"]
+            if (data.ActionType == "Cookie操作" || data.ActionType == "Storage操作")
+                data.Text := this._ReadToolBehavior(data.ActionType)
+        }
         data.PageToolMatch := BrowserActions.IsPageTool(data.ActionType)
-        if (BrowserActions.IsKey(data.ActionType))
-            data.Text := BrowserInput.DisplayKeys(data.Text)
-        data.KeyHoldMs := data.ActionType == "按键点击" ? Trim(this.ui.Query("KeyHoldMs")) : 100
+        if (this._HasFeature("input")) {
+            data.Text := state["Text"]
+            if (BrowserActions.IsKey(data.ActionType))
+                data.Text := BrowserInput.DisplayKeys(data.Text)
+            data.KeyHoldMs := data.ActionType == "按键点击" ? Trim(state["KeyHoldMs"]) : 100
+            data.CoordX := state["CoordX"]
+            data.CoordY := state["CoordY"]
+            data.MouseBtn := BrowserActions._Choice(state["MouseBtn"], BrowserGui.MouseButtons)
+            data.PointMode := BrowserActions.PointMode(state["PointMode"])
+            data.EndSelectorType := BrowserActions._Choice(state["EndSelectorType"], BrowserGui.SelectorTypes)
+            for name in ["EndX", "EndY", "EndSelector", "WheelX", "WheelY"]
+                data.%name% := state[name]
+            if (data.ActionType == "鼠标滚轮") {
+                data.CoordX := state["WheelPosX"]
+                data.CoordY := state["WheelPosY"]
+            }
+        } else
+            data.KeyHoldMs := 100
         data.KeyWindowCoords := BrowserActions.IsKey(data.ActionType) && this._keyWindowCoords && data.TabMatchMode != "元素匹配"
-        if (data.ActionType == "修改元素值") {
+        if (this._HasFeature("elementWrite") && data.ActionType == "修改元素值") {
             data.WriteKind := this._WriteKind()
-            data.Text := this.ui.Query(data.WriteKind == "text" ? "ElementWriteText" : "ElementWriteValue")
+            data.Text := state[data.WriteKind == "text" ? "ElementWriteText" : "ElementWriteValue"]
             if (data.WriteKind != this.Data.WriteKind || !(data.Text == this.Data.Text))
                 data.LegacyWriteAction := ""
+            data.ClearBefore := state["ClearBefore"] == "True"
+            data.Checked := state["Checked"] == "True"
         }
         data.WheelWindowCoords := data.ActionType == "鼠标滚轮" && data.TabMatchMode != "元素匹配"
-        if (data.ActionType == "鼠标滚轮") {
-            data.CoordX := this.ui.Query("WheelPosX")
-            data.CoordY := this.ui.Query("WheelPosY")
-        }
         data.ElementScreenCoords := data.ActionType == "元素位置/宽高"
         data.InputMatch := BrowserActions.IsInput(data.ActionType)
         data.DragElementStart := data.ActionType == "鼠标拖拽"
         if (data.DragElementStart)
             data.TabMatchMode := "元素匹配"
-        data.PointMode := BrowserActions.PointMode(this.ui.Query("PointMode"))
-        data.EndSelectorType := BrowserActions._Choice(this.ui.Query("EndSelectorType"), BrowserGui.SelectorTypes)
-        for name in ["EndX", "EndY", "EndSelector", "WheelX", "WheelY"]
-            data.%name% := this.ui.Query(name)
         if ((data.InputMatch || data.PageToolMatch) && (data.TabMatchMode == "当前标签页" || data.TabMatchMode == "元素匹配"))
             data.TargetRef := ""
-        data.ClearBefore := state["ClearBefore"] == "True"
-        data.Checked := state["Checked"] == "True"
-        data.FullPage := state["FullPage"] == "True"
         data.SaveVar := isTab || BrowserElementInfo.IsRead(data.ActionType) || BrowserActions.IsElementClick(data.ActionType) || data.ActionType == "修改元素值" || BrowserActions.IsInput(data.ActionType) ? "" : GetVarName(Trim(state["SaveVar"]))
         if (!BrowserActions.SavesResult(data.ActionType, data.Text))
             data.SaveVar := ""

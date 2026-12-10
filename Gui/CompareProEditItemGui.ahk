@@ -76,10 +76,7 @@ class CompareProEditItemGui {
         }
         this.Init(EditType, DataArr, logicStr, macro, controlType)
         this.OnRefresh()
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
-            this._CloseWindow()
-            return
-        }
+        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
     }
 
     _BuildAndShow() {
@@ -140,6 +137,7 @@ class CompareProEditItemGui {
         ; 行3：分支指令内容（多行）
         body.Add("TextBox").Name("MacroCon").Grid_Row(3).AcceptsReturn("True").TextWrapping("Wrap").FontSize(CmdEditorForm.FontSize())
             .VerticalContentAlignment("Top").Padding("4,2").Margin("0,2,0,0")
+            .Style("{StaticResource RmtMultiLineTextBox}")
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
 
@@ -151,9 +149,9 @@ class CompareProEditItemGui {
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
         this.ui._batchEditorRefresh := true
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="608" Height="' this._FitHeight() '"')
+        CmdEditorForm.ApplyWindowSize(this.ui, title, 608, this.OwnerHwnd, Map("Height", this._FitHeight()))
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
-        this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', this._CondiScrollStyles())
+        this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', this._CondiScrollStyles() XamlFluentButtonStyle(true, "RmtFluentButton"))
 
         ; === 事件 ===
         this.ui.OnEvent("Window", "Closing", XamlWin.BindCurrent(this, "OnWindowClosing"))
@@ -241,7 +239,8 @@ class CompareProEditItemGui {
             . '<Button Grid.Column="5" Name="DelCondi_' i '" Width="24" Height="24" MinHeight="24" Padding="0" Cursor="Hand"'
             . ' FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Content="&#xE74D;" ToolTip="' tip '"'
             . ' Foreground="{DynamicResource ErrorColor}" Background="{DynamicResource ControlBg}"'
-            . ' BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1" HorizontalAlignment="Center" VerticalAlignment="Center"/>'
+            . ' BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1" HorizontalAlignment="Center" VerticalAlignment="Center">'
+            . XamlFluentButtonStyleElement() '</Button>'
             . '</Grid>'
     }
 

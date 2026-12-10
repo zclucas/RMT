@@ -42,8 +42,7 @@ class BrowserKeyPickerGui {
         }
         try {
             this.Init(initialKeys)
-            if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))
-                this._CloseWindow()
+            CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
         } catch as e {
             try RMTLogUi("浏览器按键", "打开窗口失败: " e.Message, RMT_LV_WARN)
             this._CloseWindow()
@@ -85,7 +84,7 @@ class BrowserKeyPickerGui {
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="1130" Height="310"')
+        CmdEditorForm.ApplyWindowSize(this.ui, title, 1130, this.OwnerHwnd, Map("Height", 310))
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 

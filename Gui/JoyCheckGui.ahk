@@ -34,10 +34,10 @@ class JoyCheckGui extends JoyGui {
 
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(CmdEditorForm.FontSize())
         main.Rows(titleHeight, "*")
-        XAMLHost.AddCmdTitleBar(main, title, titleHeight)
+        chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight)
 
-        body := main.Add("Grid").Grid_Row(1).Margin("14")
-        body.Rows("Auto", "*", "Auto", "48")
+        body := chrome.Body.Add("Grid").Margin("14")
+        body.Rows("Auto", "Auto", "Auto", "48")
 
         if (!this.HasProp("SelectionData")) {
             remarkRow := body.Add("Grid").Name("RemarkRow").Grid_Row(0)
@@ -83,12 +83,14 @@ class JoyCheckGui extends JoyGui {
         analogRow.Add("TextBlock").Name("AxisTip1").Text("LX").VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize()).Width("28")
         analogRow.Add("Slider").Name("AxisSlider1").Width("180").Height("26").Minimum("-100").Maximum("100").Value("100").IsMoveToPointEnabled("True").VerticalAlignment("Center")
         analogRow.Add("TextBox").Name("AxisVal1").Width("48").Height(26).MinHeight(26).Margin("6,0,16,0")
+            .Style("{StaticResource RmtSingleLineTextBox}")
             .VerticalContentAlignment("Center").TextAlignment("Center").FontSize(CmdEditorForm.FontSize()).Padding("2,0")
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
         analogRow.Add("TextBlock").Name("AxisTip2").Text("LY").VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize()).Width("28")
         analogRow.Add("Slider").Name("AxisSlider2").Width("180").Height("26").Minimum("-100").Maximum("100").Value("0").IsMoveToPointEnabled("True").VerticalAlignment("Center")
         analogRow.Add("TextBox").Name("AxisVal2").Width("48").Height(26).MinHeight(26).Margin("6,0,0,0")
+            .Style("{StaticResource RmtSingleLineTextBox}")
             .VerticalContentAlignment("Center").TextAlignment("Center").FontSize(CmdEditorForm.FontSize()).Padding("2,0")
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
@@ -98,13 +100,13 @@ class JoyCheckGui extends JoyGui {
             .Background("{DynamicResource ActionBg}").Foreground("{DynamicResource ActionText}")
             .BorderBrush("{DynamicResource ActionStroke}").BorderThickness("1").FontSize(CmdEditorForm.FontSize()).FontWeight("Bold")
             .Margin("0,0,250,0")
-        clearBtn.InjectResources(FrontInfoGui._OkBtnHoverStyle())
+        clearBtn.InjectResources(XamlFluentPrimaryButtonStyle())
         AddCmdOkBtn(btnRow, "BtnOk")
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
         editorHeight := 590 + (this.HasProp("SelectionData") ? 0 : Max(26, 1.4 * XAMLHost.ScaleFontSize(XAMLHost.FontSize())) + 8)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="768" Height="' editorHeight '"')
+        CmdEditorForm.ApplyWindowSize(this.ui, title, 768, this.OwnerHwnd, Map("Height", editorHeight))
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 

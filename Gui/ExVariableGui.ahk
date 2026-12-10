@@ -44,10 +44,7 @@ class ExVariableGui {
         finally {
             this._flushBatch()
         }
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
-            this._CloseWindow()
-            return
-        }
+        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
         this.ToggleFunc(true)
         this.OnTypeChange()
     }
@@ -64,7 +61,7 @@ class ExVariableGui {
     }
 
     _StyleBox(el, width := "") {
-        el.Height(26).MinHeight(26).MaxHeight(26).VerticalAlignment("Center")
+        el.Style("{StaticResource RmtSingleLineTextBox}").Height(26).MinHeight(26).MaxHeight(26).VerticalAlignment("Center")
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Padding("4,0")
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
@@ -116,18 +113,19 @@ class ExVariableGui {
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(CmdEditorForm.FontSize())
         main.Rows(titleHeight, "*")
 
-        ; === 标题栏 ===
-        chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight)
+        ; === 标题栏：结果区用 * 铺满；外层 BodyScroll 拉高只会留白 ===
+        chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight, , , , , , false)
 
         ; === 内容 ===
         body := main.Add("Grid").Grid_Row(1).Margin("14,8,14,10")
-        body.Rows("Auto", "Auto", "48")
+        body.Rows("Auto", "*", "48")
 
         paramCard := body.Add("Border").Grid_Row(0).CornerRadius("8").Padding("12,10,12,8").Margin("0,0,0,8")
             .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
         param := paramCard.Add("Grid")
         labelWidth := CmdEditorForm.LabelWidth()
-        param.Rows("36", "36", "36", "36", "36", "36", "12")
+        ; 目标窗口 / OCR 行可折叠：Grid 行 Auto，行内 Height=36 与上下同间隔
+        param.Rows("36", "Auto", "36", "36", "36", "Auto", "12")
         param.Cols(labelWidth, "*", "12", labelWidth, "*", "12", labelWidth, "*")
 
         this._AddLabel(param, GetLang("提取来源")).Grid_Row(0).Grid_Column(0)
@@ -139,7 +137,7 @@ class ExVariableGui {
         this._AddLabel(param, GetLang("备注")).Grid_Row(0).Grid_Column(3)
         this._StyleBox(param.Add("TextBox").Name("RemarkCon").Grid_Row(0).Grid_Column(4).Grid_ColumnSpan(4))
 
-        winRow := param.Add("Grid").Name("WinInfoRow").Grid_Row(1).Grid_ColumnSpan(8).Visibility("Hidden")
+        winRow := param.Add("Grid").Name("WinInfoRow").Grid_Row(1).Grid_ColumnSpan(8).Height(36).MinHeight(36).Visibility("Collapsed")
         winRow.Cols(labelWidth, "*", "8", "28")
         this._AddLabel(winRow, GetLang("目标窗口")).Grid_Column(0)
         this._StyleCombo(CmdEditorForm.WindowBindingCombo(winRow, "WinInfoCon").Grid_Column(1))
@@ -175,18 +173,18 @@ class ExVariableGui {
             this._StyleCombo(area.Add("ComboBox").Name(name).Grid_Row((i - 1) // 2)
                 .Grid_Column(Mod(i - 1, 2) ? 4 : 2).IsEditable("True").SetProp("Panel.ZIndex", "2"))
         }
-        ocrRow := param.Add("Grid").Name("OcrEngineRow").Grid_Row(5).Grid_ColumnSpan(8)
+        ocrRow := param.Add("Grid").Name("OcrEngineRow").Grid_Row(5).Grid_ColumnSpan(8).Height(36).MinHeight(36)
         ocrRow.Cols(labelWidth, "*")
         this._AddLabel(ocrRow, GetLang("OCR模型"))
         this._StyleCombo(CmdEditorForm.OcrCombo(ocrRow, "OcrEngineCon").Grid_Column(1))
 
-        resCard := body.Add("Border").Grid_Row(1).Name("ResultGroup").CornerRadius("8").Padding("12,6,12,18")
+        resCard := body.Add("Border").Grid_Row(1).Name("ResultGroup").CornerRadius("8").Padding("12,6,12,18").MinHeight(120)
             .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
         res := resCard.Add("Grid")
-        res.Rows("26", "Auto")
+        res.Rows("26", "*")
         res.Add("CheckBox").Grid_Row(0).Name("IsIgnoreExist").Content(GetLang("如果变量存在则不改变数值"))
             .HorizontalAlignment("Center").VerticalAlignment("Center").Margin("10,0,0,0").Foreground("{DynamicResource TextMain}")
-        varGrid := res.Add("Grid").Grid_Row(1)
+        varGrid := res.Add("Grid").Grid_Row(1).VerticalAlignment("Center")
         varGrid.Cols("*", "10", "*", "10", "*")
         varGrid.Rows("36", "36")
         this._AddVarSlot(varGrid, 1, 0, 0)
@@ -202,7 +200,7 @@ class ExVariableGui {
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="752" SizeToContent="Height"')
+        CmdEditorForm.ApplyWindowSize(this.ui, title, 752, this.OwnerHwnd)
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 
@@ -349,10 +347,10 @@ class ExVariableGui {
             items := isWin ? GetGuiVarArr() : GetGuiVarArr(StrLower(SubStr(name, -1)))
             this._SetCombo(name, items, this.ui.Query(name))
         }
-        this.ui.Update("WinInfoRow", "Visibility", isWin ? "Visible" : "Hidden")
+        this.ui.Update("WinInfoRow", "Visibility", isWin ? "Visible" : "Collapsed")
         hasArea := type != "剪切板"
         this.ui.Update("AreaRow", "IsEnabled", hasArea ? "True" : "False")
-        this.ui.Update("OcrEngineRow", "Visibility", hasArea ? "Visible" : "Hidden")
+        this.ui.Update("OcrEngineRow", "Visibility", hasArea ? "Visible" : "Collapsed")
         this.ui.BatchUpdate(CmdEditorF1Updates(hasArea ? "area" : ""))
         if (hasArea && this.Hwnd() && !this._f1Hotkeys.Length)
             this._f1Hotkeys := WinHotkey.Register(["F1"], this.OnF1.Bind(this), this.Hwnd())

@@ -46,10 +46,7 @@ class MMProGui {
             this._flushBatch()
         
         }
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
-            this._CloseWindow()
-            return
-        }
+        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
         ShowMousePreviewButton(this.ui)
         this.ToggleFunc(true)
         
@@ -91,9 +88,9 @@ class MMProGui {
         chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight)
 
         ; === 内容 ===
-        body := main.Add("Grid").Grid_Row(1).Margin("10,8,10,18")
+        body := chrome.Body.Add("Grid").Margin("10,8,10,18")
         ; 可选坐标与次数行按内容收缩，窗口高度随操作变化。
-        body.Rows("32", "36", "36", "36", "Auto", "Auto", "Auto", "Auto", "24", "*")
+        body.Rows("32", "36", "36", "36", "Auto", "Auto", "Auto", "Auto", "24", "Auto")
         body.Cols(CmdEditorForm.LabelWidth(), "*", CmdEditorForm.LabelWidth() + 20, "*")
 
         ; 行0：当前鼠标位置 + 备注
@@ -103,7 +100,8 @@ class MMProGui {
         CmdEditorForm.Label(body, "备注").Grid_Row(0).Grid_Column(2).VerticalAlignment("Center").Margin("20,0,0,0")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         body.Add("TextBox").Grid_Row(0).Grid_Column(3).Name("RemarkCon").Height(26).MinHeight(26)
-            .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Padding("4,0")
+            .Style("{StaticResource RmtSingleLineTextBox}")
+            .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize())
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
 
@@ -203,7 +201,7 @@ class MMProGui {
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="' CmdEditorForm.Width '" SizeToContent="Height"')
+        CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd)
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 

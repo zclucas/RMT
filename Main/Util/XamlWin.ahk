@@ -643,6 +643,8 @@ class XamlWin {
 
 ; 子窗普通按钮：与主界面一致的悬停/按下（MainButton* + Accent 描边）。
 ; keyed=true 时带 x:Key，便于注入资源字典；false 时作 TargetType 默认样式。
+; AddXamlItem 片段经 XamlReader 独立解析，看不到 Window.Resources，
+; 动态按钮请用 XamlFluentButtonStyleElement() 嵌进 Button 本体，勿写 StaticResource。
 XamlFluentButtonStyle(keyed := false, key := "RmtFluentButton", cornerRadius := "4") {
     styleKey := keyed ? (' x:Key="' key '"') : ""
     return '<Style' styleKey ' TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="' cornerRadius '" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers>'
@@ -650,6 +652,11 @@ XamlFluentButtonStyle(keyed := false, key := "RmtFluentButton", cornerRadius := 
         . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonPressBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>'
         . '<Trigger Property="IsEnabled" Value="False"><Setter TargetName="Bd" Property="Opacity" Value="0.45"/></Trigger>'
         . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
+}
+
+; 供 AddXamlItem 动态按钮内联：片段解析时查不到 Window 资源字典。
+XamlFluentButtonStyleElement(cornerRadius := "4") {
+    return '<Button.Style>' XamlFluentButtonStyle(false, "RmtFluentButton", cornerRadius) '</Button.Style>'
 }
 
 ; 子窗主操作按钮：Action 底 + MainAction* 悬停/按下。

@@ -47,10 +47,7 @@ class ProcessManageGui {
         finally {
             this._flushBatch()
         }
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
-            this._CloseWindow()
-            return
-        }
+        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
     }
 
     OnCancelClick(state, ctrl, event) {
@@ -89,47 +86,56 @@ class ProcessManageGui {
         title := this.ParentTile GetLang(ProcessManageGui.CmdKey)
         height := XAMLHost.CmdTitleBarHeight()
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(CmdEditorForm.FontSize())
-        main.Rows(height, "Auto")
-        chrome := XAMLHost.AddCmdTitleBar(main, title, height)
+        ; *：内容区随窗高铺满；SizeToContent=Height 时弹性行量成 0，切换操作仍收/长高
+        main.Rows(height, "*")
+        chrome := XAMLHost.AddCmdTitleBar(main, title, height, , , , , , false)
         chrome.F1.ToolTip(StrReplace(GetLang("F1:确定信息"), "F1:", "F1："))
-        body := main.Add("StackPanel").Grid_Row(1).Margin("16,8,16,12")
-        row := this._Pair(body)
+
+        body := main.Add("Grid").Grid_Row(1).Margin("16,10,16,12").ClipToBounds("False")
+        body.Rows("Auto", "*", "44")
+
+        form := body.Add("StackPanel").Grid_Row(0)
+        row := this._Pair(form)
         this._Choice(row, "操作", "Action", ProcessManage.Actions)
         this._TextField(row, "备注", "Remark", true)
 
-        row := this._Pair(body)
+        row := this._Pair(form)
         this._Choice(row, "匹配方式", "MatchBy", ProcessManage.MatchModes)
         this._TargetField(row)
 
         tip := GetLang("成功：1、失败：0")
-        row := this._Pair(body).Name("ProcessResultVariableRow")
+        row := this._Pair(form).Name("ProcessResultVariableRow")
         this._Output(row, "ResultVar", "结果变量", false, tip)
         this._ShowFor(row, [0])
 
-        row := this._Pair(body)
+        row := this._Pair(form)
         pick := this._Choice(row, "选取模式", "PickMatch", ProcessManage.MatchPicks)
         pick.Name("ProcessPickRow")
         this._Output(row, "ExistVar", "是否存在", true, GetLang("存在：1，不存在：0。"))
         this._ShowFor(row, [CurrentCommandChoiceIndex("进程信息", ProcessManage.Actions)])
-        row := this._Pair(body)
+        row := this._Pair(form)
         this._Output(row, "PidVar", "PID")
         this._Output(row, "PathVar", "程序路径", true)
         this._ShowFor(row, [CurrentCommandChoiceIndex("进程信息", ProcessManage.Actions)])
         for fields in ProcessManageGui.MetricRows {
-            row := this._Pair(body)
+            row := this._Pair(form)
             for i, field in fields
                 this._Output(row, field[1], field[2], i == 2, GetLang(field[3]))
             this._ShowFor(row, [CurrentCommandChoiceIndex("进程信息", ProcessManage.Actions)])
         }
-        row := this._Pair(body)
+        row := this._Pair(form)
         this._Output(row, "ResultArray", "结果数组", false, GetLang("所有匹配的PID"))
         this._ShowFor(row, [CurrentCommandChoiceIndex("列出进程", ProcessManage.Actions)])
-        CmdEditorForm.Footer(body)
+
+        ; 行1=* 弹性区；确定贴底（最大化/拖高时余量不拉开行距）
+        btnRow := body.Add("StackPanel").Grid_Row(2).Orientation("Horizontal")
+            .HorizontalAlignment("Center").VerticalAlignment("Bottom").Margin("0,0,0,4")
+        AddCmdOkBtn(btnRow)
 
         template := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", height)
         this.ui := XAMLHost(StrReplace(template, "%app%", main.ToString()), "", this.OwnerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"',
-            'Title="' this._EscapeXml(title) '" Width="' CmdEditorForm.Width '" SizeToContent="Height"')
+        CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd,
+            Map("SizeToContent", "Height", "MinHeight", height + 140))
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"',
             'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, "%resources%", "")
@@ -144,12 +150,12 @@ class ProcessManageGui {
         BindCmdEditorChrome(this.ui, "#指令手册/进程", XamlWin.BindCurrent(this, "Preview"))
     }
 
-    _Pair(body) => body.Add("Grid").Cols("*", "16", "*")
+    _Pair(body) => body.Add("Grid").MinHeight(36).Cols("*", "16", "*")
 
     _FieldRow(body, label, right, tip := "") {
         labelWidth := CmdEditorForm.LabelWidth()
-        row := body.Add("Grid").Grid_Column(right ? 2 : 0).Margin("0,4").Cols(labelWidth, "*")
-        caption := CmdEditorForm.Label(row, label).Margin("0").TextTrimming("CharacterEllipsis")
+        row := body.Add("Grid").Grid_Column(right ? 2 : 0).VerticalAlignment("Center").Cols(labelWidth, "*")
+        caption := CmdEditorForm.Label(row, label).Margin("0").VerticalAlignment("Center").TextTrimming("CharacterEllipsis")
         if (tip != "")
             caption.ToolTip(tip)
         return row
@@ -157,9 +163,7 @@ class ProcessManageGui {
 
     _TextField(body, label, name, right := false, tip := "") {
         row := this._FieldRow(body, label, right, tip)
-        row.Add("TextBox").Name(name).Grid_Column(1).Height(26).MinHeight(26)
-            .Style("{StaticResource RmtSingleLineTextBox}")
-            .Background("{DynamicResource InputBg}")
+        CmdEditorForm.TextBox(row, name, 26).Grid_Column(1)
         return row
     }
 
@@ -246,7 +250,8 @@ class ProcessManageGui {
         this._ComboPush("Action", "SelectedIndex", CurrentCommandChoiceIndex(action, ProcessManage.Actions))
         this._ComboPush("MatchBy", "SelectedIndex", CurrentCommandChoiceIndex(this._matchMode, ProcessManage.MatchModes))
         this._ComboPush("PickMatch", "SelectedIndex", action == "进程信息" ? CurrentCommandChoiceIndex(this.Data.PickMatch, ProcessManage.MatchPicks) : 0)
-        this._FillTargets()
+        ; 先不开枚举：全进程 Find+Path 很慢，等窗口 Loaded 再填目标下拉
+        this._FillTargets(false)
         this._ComboPush("Remark", "Text", parts.Length >= 2 ? parts[2] : "")
         vars := GetGuiVarArr()
         arrays := GetArrayVariableNames()
@@ -260,7 +265,8 @@ class ProcessManageGui {
         }
     }
 
-    _FillTargets() {
+    ; loadProcesses=false：只摆显隐/变量项/当前文本，避开开窗前全量枚举
+    _FillTargets(loadProcesses := true) {
         isBinding := this._matchMode == "窗口绑定"
         this._ComboPush("ProcessTargetRow", "Visibility", isBinding ? "Collapsed" : "Visible")
         this._ComboPush("ProcessWindowRow", "Visibility", isBinding ? "Visible" : "Collapsed")
@@ -271,7 +277,7 @@ class ProcessManageGui {
         }
         this._ComboPush("Target", "ClearItems", "")
         this._targetIconPaths := []
-        if (this._matchMode == "进程名" || this._matchMode == "PID")
+        if (loadProcesses && (this._matchMode == "进程名" || this._matchMode == "PID"))
             this._AddProcessTargets(this._matchMode == "PID")
         for reference in GetGuiVarReferences()
             this._ComboPush("Target", "AddItem", reference)
@@ -288,22 +294,13 @@ class ProcessManageGui {
             value := byPid ? String(process.Pid) : process.Name
             if (value == "")
                 continue
-            if (!groups.Has(value))
-                groups[value] := {Name: process.Name, Pid: process.Pid, Count: 0, Paths: []}
-            group := groups[value]
-            group.Count += 1
-            path := ProcessManage.Path(process.Pid)
-            if (path != "") {
-                found := false
-                for existing in group.Paths {
-                    if (existing = path) {
-                        found := true
-                        break
-                    }
-                }
-                if (!found)
-                    group.Paths.Push(path)
+            if (!groups.Has(value)) {
+                ; 路径只在新建分组时取一次：同名多实例不再重复 ProcessGetPath
+                path := ProcessManage.Path(process.Pid)
+                groups[value] := {Name: process.Name, Pid: process.Pid, Count: 1, Paths: path != "" ? [path] : []}
+                continue
             }
+            groups[value].Count += 1
         }
         values := ""
         for value in groups
@@ -359,9 +356,19 @@ class ProcessManageGui {
     OnWindowLoad(state, ctrl, event) {
         XamlWin.OnLoadTheme(this.ui)
         this._playHotkeys := WinHotkey.Register(["!l"], XamlWin.BindCurrent(this, "Preview"), this.Hwnd())
-        if (this._matchMode == "进程名" || this._matchMode == "PID")
+        ; 开窗后再枚举进程/提图标，避免 ShowGui 卡住
+        if (this._matchMode == "进程名" || this._matchMode == "PID") {
+            this._batching := true
+            try this._FillTargets(true)
+            finally this._flushBatch()
             this._SetTargetIcons()
+        }
         this._RefreshWindowPick()
+    }
+
+    _FitToContent() {
+        if (IsObject(this.ui))
+            try this.ui.Update("Window", "SizeToContent", "Height")
     }
 
     _OnActionChanged(*) {
@@ -373,6 +380,8 @@ class ProcessManageGui {
             this.ui.Update("MatchBy", "SelectedIndex", CurrentCommandChoiceIndex("进程名", ProcessManage.MatchModes))
             this._OnMatchByChanged()
         }
+        ; 显隐结果行后按内容定高
+        this._FitToContent()
     }
 
     _OnMatchByChanged(*) {
@@ -393,6 +402,7 @@ class ProcessManageGui {
         if (mode == "进程名" || mode == "PID")
             this._SetTargetIcons()
         this._RefreshWindowPick()
+        this._FitToContent()
     }
 
     _EditWindowBinding(*) {

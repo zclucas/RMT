@@ -49,10 +49,7 @@ class OperationSubGui {
             try SafeGuiFromHwnd(this.OwnerHwnd).Opt("+Disabled")
         }
         this.Init(Index, ExpressStr)
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
-            this._CloseWindow()
-            return
-        }
+        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
     }
 
     ; 兼容接口：原生 AddGui() 创建并显示窗口（MacroGraphFormal.ahk:577 直接调用）。
@@ -61,8 +58,7 @@ class OperationSubGui {
         if (IsObject(this.ui) && !this._closed)
             return
         this._BuildAndShow()
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))
-            this._CloseWindow()
+        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
     }
 
     _BuildAndShow() {
@@ -155,7 +151,7 @@ class OperationSubGui {
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
         this.Gui := this.ui   ; 兼容访问器：外部仅做空判断（MacroGraphFormal.ahk:576）
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="448" Height="300"')
+        CmdEditorForm.ApplyWindowSize(this.ui, title, 448, this.OwnerHwnd)
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 

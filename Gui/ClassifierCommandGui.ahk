@@ -47,8 +47,7 @@ class ClassifierCommandGui {
         finally {
             this._flushBatch()
         }
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))
-            this._closed := true
+        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
     }
 
     OnCancelClick(state, ctrl, event) {
@@ -78,19 +77,27 @@ class ClassifierCommandGui {
         title := this.ParentTile GetLang(this.CmdKey)
         height := XAMLHost.CmdTitleBarHeight()
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(CmdEditorForm.FontSize())
-        main.Rows(height, "Auto")
-        XAMLHost.AddCmdTitleBar(main, title, height, , , , , this.F1Glyph)
-        body := main.Add("StackPanel").Grid_Row(1).Margin("16,8,16,12").Grid_IsSharedSizeScope("True")
+        ; *：内容区随窗高铺满；SizeToContent=Height 时弹性行量成 0，切换操作仍收/长高
+        main.Rows(height, "*")
+        chrome := XAMLHost.AddCmdTitleBar(main, title, height, , , , , this.F1Glyph, false)
+
+        shell := main.Add("Grid").Grid_Row(1).Margin("16,10,16,12").ClipToBounds("False")
+        shell.Rows("Auto", "*", "44")
+        body := shell.Add("StackPanel").Grid_Row(0).Grid_IsSharedSizeScope("True")
         this._BuildHeaderFields(body)
         this._BuildFields(body)
         this._BuildResultFields(body)
-        CmdEditorForm.Footer(body)
+
+        ; 行1=* 弹性区；确定贴底（最大化/拖高时余量不拉开行距）
+        btnRow := shell.Add("StackPanel").Grid_Row(2).Orientation("Horizontal")
+            .HorizontalAlignment("Center").VerticalAlignment("Bottom").Margin("0,0,0,4")
+        AddCmdOkBtn(btnRow)
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", height)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
         FeedbackDiagnostics.BindEditor(this.ui, this, this._feedbackFields)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"',
-            'Title="' this._EscapeXml(title) '" Width="' CmdEditorForm.Width '" SizeToContent="Height"')
+        CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd,
+            Map("SizeToContent", "Height", "MinHeight", height + 140))
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, "%resources%", "")
         this.ui.OnEvent("Window", "Closing", XamlWin.BindCurrent(this, "OnWindowClosing"))
@@ -100,6 +107,11 @@ class ClassifierCommandGui {
         this.ui.OnEvent(this.ChoiceField, "SelectionChanged", XamlWin.BindCurrent(this, "OnChoiceChanged"))
         this._BindFields()
         BindCmdEditorChrome(this.ui, "#指令手册/" (this.HelpTopic == "" ? this.CmdKey : this.HelpTopic), this._PlayAction())
+    }
+
+    _FitToContent() {
+        if (IsObject(this.ui) && this.Hwnd())
+            try this.ui.Update("Window", "SizeToContent", "Height")
     }
 
     _PlayAction() => ""
@@ -180,6 +192,7 @@ class ClassifierCommandGui {
 
     OnChoiceChanged(*) {
         this._UpdateChoice(this._ChoiceValue(this.ui.Query(this.ChoiceField)))
+        this._FitToContent()
     }
 
     _ReadData() {
@@ -386,12 +399,11 @@ class WindowControlGui extends ClassifierCommandGui {
         style.Add("Setter").Property("Visibility").Value("Collapsed")
         style.Add("Style.Triggers").Add("DataTrigger").Binding("{Binding Text, ElementName=TargetSummary}").Value("")
             .Add("Setter").Property("Visibility").Value("Visible")
+        ; IconButton 已注入 Fluent 隐式 Style；勿再 Inject 同 TargetType，否则 ResourceDictionary 键冲突。
         CmdEditorForm.IconButton(target, "BtnPick", 0xE707, "拾取窗口控件").Grid_Column(2)
             .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness(1)
-            .InjectResources(FrontInfoGui._ToolBtnHoverStyle())
         CmdEditorForm.IconButton(target, "BtnSelectorDetails", 0xE946, "选择器详情").Grid_Column(4)
             .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness(1)
-            .InjectResources(FrontInfoGui._ToolBtnHoverStyle())
         body.Add("TextBox").Name("Selector").Style("{StaticResource RmtMultiLineTextBox}").Visibility("Collapsed")
         this._BuildArgumentField(body)
     }
@@ -567,10 +579,7 @@ class ControlInfoGui extends WindowControlGui {
         finally {
             this._flushBatch()
         }
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
-            this._CloseWindow()
-            return
-        }
+        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
     }
 
     CmdKey := "控件信息"
@@ -784,10 +793,7 @@ class ControlOperationGui extends WindowControlGui {
         finally {
             this._flushBatch()
         }
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
-            this._CloseWindow()
-            return
-        }
+        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
     }
 
     CmdKey := "控件操作"
@@ -1002,6 +1008,8 @@ class ControlOperationGui extends WindowControlGui {
             kind := this._SelectedOperationValue("ClickType", WindowControl.InteractionTypes, "左键单击")
         }
         this._ComboPush("ClickHoldMsRow", "Visibility", action == "点击控件" && InStr(kind, "长按") ? "Visible" : "Collapsed")
+        if (!this._batching)
+            this._FitToContent()
     }
 
     _WaitField(name, index) => index == 1 ? name : name "_" index
@@ -1063,6 +1071,7 @@ class ControlOperationGui extends WindowControlGui {
         conditions.Push(["等于", "", "{运行时控件值}"])
         this._RebuildWaitConditions(conditions, this._conditionKind, this._conditionAllowsHalf)
         this.ui.Update("WaitConditionScroll", "ScrollToEnd", "")
+        this._FitToContent()
     }
 
     OnDeleteWaitCondition(index, *) {
@@ -1071,6 +1080,7 @@ class ControlOperationGui extends WindowControlGui {
         conditions := this._ReadWaitConditions()
         conditions.RemoveAt(index)
         this._RebuildWaitConditions(conditions, this._conditionKind, this._conditionAllowsHalf)
+        this._FitToContent()
     }
 
     _WaitLeftValue(index) {
@@ -1109,7 +1119,7 @@ class ControlOperationGui extends WindowControlGui {
         if (this._batching)
             this._ApplyConditionFields()
         else
-            this.ui.RunEditorRefresh(this._ApplyConditionFields.Bind(this))
+            this.ui.RunEditorRefresh(() => (this._ApplyConditionFields(), this._FitToContent()))
     }
 
     _ApplyConditionFields() {
@@ -1253,6 +1263,8 @@ class ControlOperationGui extends WindowControlGui {
         this._ComboPush("ArgumentLabel", "ToolTip", hint)
         if (text && this.ui.Query("ArgumentText") != this.ui.Query("Argument"))
             this._ComboPush("ArgumentText", "Text", this.ui.Query("Argument"))
+        if (!this._batching)
+            this._FitToContent()
     }
 
     OnArgumentTextChanged(*) {
@@ -1539,10 +1551,7 @@ class AiDecisionGui extends ClassifierCommandGui {
         finally {
             this._flushBatch()
         }
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
-            this._CloseWindow()
-            return
-        }
+        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
     }
 
     _PlayAction() => XamlWin.BindCurrent(this, "TriggerMacro")
@@ -1612,6 +1621,7 @@ class AiDecisionGui extends ClassifierCommandGui {
             .Width(28).Height(26).MinHeight(26).Padding("0").Cursor("Hand")
             .HorizontalAlignment("Center").Margin("0,2")
             .HorizontalContentAlignment("Center").VerticalContentAlignment("Center")
+        add.InjectResources(XamlFluentButtonStyle())
         add.Add("Path").Data("M 0,5 H 10 M 5,0 V 10").Width(12).Height(12).Stretch("Uniform")
             .Stroke("{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}").StrokeThickness(1.2)
     }

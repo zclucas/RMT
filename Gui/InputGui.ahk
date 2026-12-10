@@ -34,10 +34,7 @@ class InputGui {
             this._flushBatch()
         }
         this.RefreshConVisable()
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
-            this._CloseWindow()
-            return
-        }
+        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
     }
 
     Hwnd() {
@@ -73,15 +70,13 @@ class InputGui {
 
         chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight)
 
-        body := main.Add("Grid").Grid_Row(1).Margin("16,10,16,12")
-        body.Rows("36", "36", "36", "36", "36", "36", "56")
+        body := chrome.Body.Add("Grid").Margin("16,10,16,12")
+        ; 选项/默认值行：Grid 行 Auto（Collapsed 收成 0），行内 Height=36 与上下固定行同间隔。
+        body.Rows("36", "36", "36", "Auto", "Auto", "36", "56")
         body.Cols(CmdEditorForm.PairColumns()*)
 
         CmdEditorForm.Label(body, "备注").Grid_Row(0).Grid_Column(0).VerticalAlignment("Center")
-        body.Add("TextBox").Grid_Row(0).Grid_Column(1).Name("RemarkCon").Height(26).MinHeight(26).MaxHeight(26).VerticalAlignment("Center")
-            .VerticalContentAlignment("Center").Padding("2,0")
-            .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
-            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
+        CmdEditorForm.TextBox(body, "RemarkCon", 26).Grid_Row(0).Grid_Column(1).VerticalAlignment("Center")
         cancelRow := body.Add("Grid").Grid_Row(0).Grid_Column(3).Grid_ColumnSpan(2).Name("CancelRow").Visibility("Collapsed")
         cancelRow.Cols(CmdEditorForm.LabelWidth(), "*")
         CmdEditorForm.Label(cancelRow, "取消时").Grid_Column(0).VerticalAlignment("Center")
@@ -99,30 +94,21 @@ class InputGui {
             pt.Add("ComboBoxItem").Content(t)
 
         CmdEditorForm.Label(body, "提示").Grid_Row(2).Grid_Column(0).VerticalAlignment("Center")
-        body.Add("TextBox").Grid_Row(2).Grid_Column(1).Grid_ColumnSpan(4).Name("PromptCon").Height(26).MinHeight(26).MaxHeight(26).VerticalAlignment("Center")
-            .VerticalContentAlignment("Center").Padding("2,0")
-            .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
-            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
+        CmdEditorForm.TextBox(body, "PromptCon", 26).Grid_Row(2).Grid_Column(1).Grid_ColumnSpan(4).VerticalAlignment("Center")
 
-        optRow := body.Add("Grid").Grid_Row(3).Grid_ColumnSpan(5).Name("OptionsRow")
+        optRow := body.Add("Grid").Grid_Row(3).Grid_ColumnSpan(5).Name("OptionsRow").Height(36).MinHeight(36)
         optRow.Cols(CmdEditorForm.LabelWidth(), "*")
         CmdEditorForm.Label(optRow, "选项").Grid_Column(0).ToolTip(GetLang("逗号分隔选项")).VerticalAlignment("Center")
-        optRow.Add("TextBox").Grid_Column(1).Name("OptionsCon").Height(26).MinHeight(26).MaxHeight(26).VerticalAlignment("Center")
-            .VerticalContentAlignment("Center").Padding("2,0")
-            .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
-            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
+        CmdEditorForm.TextBox(optRow, "OptionsCon", 26).Grid_Column(1).VerticalAlignment("Center")
 
-        defRow := body.Add("Grid").Grid_Row(4).Grid_ColumnSpan(5).Name("DefaultRow")
+        defRow := body.Add("Grid").Grid_Row(4).Grid_ColumnSpan(5).Name("DefaultRow").Height(36).MinHeight(36)
         defRow.Cols(CmdEditorForm.PairColumns()*)
         resultRow := defRow.Add("Grid").Grid_Column(0).Grid_ColumnSpan(2).Name("ResultRow")
         resultRow.Cols(CmdEditorForm.LabelWidth(), "*")
         CmdEditorForm.Label(resultRow, "结果变量").Grid_Column(0).VerticalAlignment("Center")
         resultRow.Add("ComboBox").Grid_Column(1).Name("SaveNameCombo").Height(26).MinHeight(26).IsEditable("True").VerticalAlignment("Center")
         CmdEditorForm.Label(defRow, "默认值").Grid_Column(3).Name("DefaultLabel").VerticalAlignment("Center")
-        defRow.Add("TextBox").Grid_Column(4).Name("DefaultCon").Height(26).MinHeight(26).MaxHeight(26).VerticalAlignment("Center")
-            .VerticalContentAlignment("Center").Padding("2,0")
-            .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
-            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
+        CmdEditorForm.TextBox(defRow, "DefaultCon", 26).Grid_Column(4).VerticalAlignment("Center")
 
         CmdEditorForm.Label(body, "超时(ms)").Grid_Row(5).Grid_Column(0).ToolTip(GetLang("本次操作最多等待的毫秒数。")).VerticalAlignment("Center")
         timeoutCombo := body.Add("ComboBox").Grid_Row(5).Grid_Column(1).Name("TimeoutCon").Height(26).MinHeight(26).VerticalAlignment("Center")
@@ -141,7 +127,7 @@ class InputGui {
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="' CmdEditorForm.Width '" Height="348"')
+        CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd)
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 

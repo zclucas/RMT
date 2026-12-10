@@ -1,4 +1,4 @@
-﻿#Requires AutoHotkey v2.0
+#Requires AutoHotkey v2.0
 
 ; =====================================================================
 ; 间隔编辑器 —— XAML 迁移版（独立实现）
@@ -30,10 +30,7 @@ class IntervalGui {
         finally {
             this._flushBatch()
         }
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
-            this._CloseWindow()
-            return
-        }
+        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
     }
 
     Hwnd() {
@@ -66,48 +63,62 @@ class IntervalGui {
         titleHeight := XAMLHost.CmdTitleBarHeight()
 
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(CmdEditorForm.FontSize())
-        main.Rows(titleHeight, "*")
+        ; Auto：切换固定/随机显隐时间B时，SizeToContent=Height 跟着收高/长高
+        main.Rows(titleHeight, "Auto")
 
-        chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight)
+        ; 不要 BodyScroll，否则高度被滚动区锁死；无 Body 时内容挂 main 第 1 行
+        chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight, , , , , , false)
 
-        body := main.Add("Grid").Grid_Row(1).Margin("16,12,16,16")
-        body.Rows("Auto", "Auto", "Auto")
+        body := main.Add("Grid").Grid_Row(1).Margin("16,10,16,12").ClipToBounds("False")
+        ; 时间B：Grid 行 Auto（Collapsed 收成 0），行内 Height=36 与上下固定行同间隔
+        body.Rows("36", "36", "36", "Auto", "28", "44")
+        body.Cols(CmdEditorForm.LabelWidth(), "*")
 
-        form := body.Add("Grid").Grid_Row(0)
-        form.Rows("34", "34", "34", "Auto")
-        form.Cols(CmdEditorForm.LabelWidth(), "*")
-
-        CmdEditorForm.Label(form, "备注").Grid_Row(0).Grid_Column(0).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        form.Add("TextBox").Grid_Row(0).Grid_Column(1).Name("RemarkCon").Height(26).MinHeight(26)
-            .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Padding("2,0")
+        CmdEditorForm.Label(body, "备注").Grid_Row(0).Grid_Column(0).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+        body.Add("TextBox").Grid_Row(0).Grid_Column(1).Name("RemarkCon").Height(26).MinHeight(26)
+            .VerticalAlignment("Center").Style("{StaticResource RmtSingleLineTextBox}")
+            .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize())
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
 
-        CmdEditorForm.Label(form, "间隔模式").Grid_Row(1).Grid_Column(0).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        combo := form.Add("ComboBox").Grid_Row(1).Grid_Column(1).Name("TypeCombo").Height(26).MinHeight(26).SelectedIndex("0")
-            .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
+        CmdEditorForm.Label(body, "间隔模式").Grid_Row(1).Grid_Column(0).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+        combo := body.Add("ComboBox").Grid_Row(1).Grid_Column(1).Name("TypeCombo").Height(26).MinHeight(26).SelectedIndex("0")
+            .VerticalAlignment("Center").VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize())
+            .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
+            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
         combo.Add("ComboBoxItem").Content(GetLang("固定")).Tag("1")
         combo.Add("ComboBoxItem").Content(GetLang("随机")).Tag("2")
 
-        CmdEditorForm.Label(form, "时间A").Grid_Row(2).Grid_Column(0).Name("TimeTip1").ToolTip(GetLang("等待的毫秒数；随机模式下为最短时长。")).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        form.Add("ComboBox").Grid_Row(2).Grid_Column(1).Name("TimeVarCon1").Height(26).MinHeight(26).IsEditable("True")
-            .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
+        CmdEditorForm.Label(body, "时间A").Grid_Row(2).Grid_Column(0).Name("TimeTip1")
+            .ToolTip(GetLang("等待的毫秒数；随机模式下为最短时长。")).VerticalAlignment("Center")
+            .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+        body.Add("ComboBox").Grid_Row(2).Grid_Column(1).Name("TimeVarCon1").Height(26).MinHeight(26).IsEditable("True")
+            .VerticalAlignment("Center").VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize())
+            .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
+            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
 
-        timeRow2 := form.Add("Grid").Name("TimeRow2").Grid_Row(3).Grid_ColumnSpan(2).Height(34).Visibility("Collapsed")
+        timeRow2 := body.Add("Grid").Name("TimeRow2").Grid_Row(3).Grid_ColumnSpan(2)
+            .Height(36).MinHeight(36).Visibility("Collapsed")
         timeRow2.Cols(CmdEditorForm.LabelWidth(), "*")
-        CmdEditorForm.Label(timeRow2, "时间B").Grid_Column(0).ToolTip(GetLang("随机等待的最长毫秒数。")).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+        CmdEditorForm.Label(timeRow2, "时间B").Grid_Column(0).ToolTip(GetLang("随机等待的最长毫秒数。"))
+            .VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         timeRow2.Add("ComboBox").Grid_Column(1).Name("TimeVarCon2").Height(26).MinHeight(26).IsEditable("True")
-            .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
+            .VerticalAlignment("Center").VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize())
+            .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
+            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
 
-        body.Add("TextBlock").Grid_Row(1).Margin("2,6,2,0").Text(GetLang("单位：毫秒"))
-            .Foreground("{DynamicResource TextSub}").FontSize(CmdEditorForm.FontSize())
+        body.Add("TextBlock").Grid_Row(4).Grid_ColumnSpan(2).Text(GetLang("单位：毫秒"))
+            .VerticalAlignment("Center").Foreground("{DynamicResource TextSub}").FontSize(CmdEditorForm.FontSize())
 
-        btnRow := body.Add("StackPanel").Grid_Row(2).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Top").Margin("0,4,0,8")
+        btnRow := body.Add("StackPanel").Grid_Row(5).Grid_ColumnSpan(2).Orientation("Horizontal")
+            .HorizontalAlignment("Center").VerticalAlignment("Bottom").Margin("0,0,0,4")
         AddCmdOkBtn(btnRow)
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="393" SizeToContent="Height"')
+        ; 默认 MinContentHeight=280 会把矮布局撑出底空白；固定/随机切换靠 SizeToContent
+        CmdEditorForm.ApplyWindowSize(this.ui, title, 393, this.OwnerHwnd,
+            Map("SizeToContent", "Height", "MinHeight", titleHeight + 140))
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 
@@ -215,9 +226,12 @@ class IntervalGui {
     }
 
     OnTypeChange(state := "", ctrl := "", event := "") {
+        if (!IsObject(this.ui))
+            return
         showTime2 := this._TypeValue() == "随机"
-        if (IsObject(this.ui))
-            this.ui.Update("TimeRow2", "Visibility", showTime2 ? "Visible" : "Collapsed")
+        this.ui.Update("TimeRow2", "Visibility", showTime2 ? "Visible" : "Collapsed")
+        ; 显隐时间B后按内容定高（最大化/拖边后若已 Manual，写回才会跟着变）
+        try this.ui.Update("Window", "SizeToContent", "Height")
     }
 
     OnClickSureBtn(state, ctrl, event) {

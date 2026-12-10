@@ -48,7 +48,7 @@ class PromptGui {
             try SafeGuiFromHwnd(this.disabledOwner).Opt("+Disabled")
         }
         try {
-            if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))
+            if (!CmdEditorForm.Open(this.ui, XamlWin.Owner(this)))
                 this.Close()
         } catch as e {
             try RMTLogUi("提示窗", "打开失败: " e.Message, RMT_LV_WARN)
@@ -72,8 +72,7 @@ class PromptGui {
             . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="surface" Property="Background" Value="{DynamicResource EditHoverBg}"/></Trigger>'
             . '<Trigger Property="Tag" Value="1"><Setter TargetName="surface" Property="Background" Value="{DynamicResource BtnPressBg}"/></Trigger>'
             . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
-        body := main.Add("ScrollViewer").Grid_Row(1).MaxHeight(400).VerticalScrollBarVisibility("Auto")
-            .Add("StackPanel").Margin(PromptGui.BodyInset ",14," PromptGui.BodyInset ",0")
+        body := chrome.Body.Add("StackPanel").Margin(PromptGui.BodyInset ",14," PromptGui.BodyInset ",0")
         this.AddPair(body, &left, &right)
         this.AddField(left, "Type", "提示类型", PromptTypes())
         this.AddField(right, "Remark", "备注")
@@ -133,15 +132,14 @@ class PromptGui {
             if (name != "")
                 names.Add("ComboBoxItem").Content(name)
         }
-        vars.Add("Button").Grid_Column(2).Name("AddName").MinWidth(70).Margin("8,0,0,0").Content(GetLang("追加名"))
-        vars.Add("Button").Grid_Column(3).Name("AddValue").MinWidth(70).Margin("8,0,0,0").Content(GetLang("追加值"))
+        CmdEditorForm.TextButton(vars, "AddName", "追加名").Grid_Column(2).MinWidth(70).Margin("8,0,0,0")
+        CmdEditorForm.TextButton(vars, "AddValue", "追加值").Grid_Column(3).MinWidth(70).Margin("8,0,0,0")
 
         buttons := main.Add("StackPanel").Grid_Row(2).VerticalAlignment("Center").HorizontalAlignment("Center")
         AddCmdOkBtn(buttons)
         template := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(template, "%app%", main.ToString()), "", this.OwnerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"',
-            'Title="' EscapeXamlXml(title) '" Width="' this.LayoutWidth() '" SizeToContent="Height"')
+        CmdEditorForm.ApplyWindowSize(this.ui, title, this.LayoutWidth(), this.OwnerHwnd)
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
         this.ui.OnEvent("Window", "LoadedHwnd", this.OnLoaded.Bind(this, this.ui))
@@ -200,10 +198,10 @@ class PromptGui {
     PairedInputWidth() => (this.LayoutWidth() - 2 * PromptGui.BodyInset - PromptGui.PairGap) / 2 - this.LabelColumnWidth()
 
     AddRegionFields(body) {
-        area := body.Add("Grid").Name("RegionFields").Margin("0,0,0,8")
+        area := body.Add("Grid").Name("RegionFields").Margin("0")
             .HorizontalAlignment("Left").Visibility(this.PickMode(this.data) == "area" ? "Visible" : "Collapsed")
         inputWidth := this.PairedInputWidth()
-        area.Rows("32", "32").Cols("Auto", 6, inputWidth, PromptGui.PairGap, inputWidth)
+        area.Rows("36", "36").Cols("Auto", 6, inputWidth, PromptGui.PairGap, inputWidth)
         button := area.Add("Button").Name("BtnPreviewArea").Grid_RowSpan(2).Tag("0")
             .Focusable("False").Cursor("Hand").ToolTip(GetLang("框选范围预览"))
             .HorizontalContentAlignment("Stretch").VerticalContentAlignment("Stretch")
@@ -217,6 +215,7 @@ class PromptGui {
         for field in [["RegionStartX", 0, 2, "起始X"], ["RegionStartY", 0, 4, "起始Y"]
             , ["RegionEndX", 1, 2, "终止X"], ["RegionEndY", 1, 4, "终止Y"]] {
             area.Add("TextBox").Name(field[1]).Grid_Row(field[2]).Grid_Column(field[3])
+                .Style("{StaticResource RmtSingleLineTextBox}")
                 .Margin("0,2").Padding("1.5,2")
                 .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
                 .BorderBrush("{DynamicResource InputStroke}")
@@ -227,16 +226,18 @@ class PromptGui {
 
     AddField(body, name, label, options := [], kind := "", labelTip := "") {
         this.fields[name] := {label: label, options: options, kind: kind}
-        row := body.Add("Grid").Name("Row" name).Margin("0,0,0,8")
+        ; 单行字段 Height=36，与输入/输出动态行同间隔；Collapsed 时整行收掉。
+        row := body.Add("Grid").Name("Row" name)
         row.Visibility(this.FieldVisible(name, this.data) ? "Visible" : "Collapsed")
         caption := CmdEditorForm.Label(row, this.FieldCaption(name, this.data)).Name("Label" name)
         if (labelTip != "")
             caption.ToolTip(labelTip)
         if (kind == "multiline") {
-            row.Rows("Auto", "Auto")
+            row.Margin("0,0,0,8").Rows("Auto", "Auto")
             caption.Margin("0,0,0,4")
             target := row.Add("Grid").Grid_Row(1)
         } else {
+            row.Height(36).MinHeight(36).Margin("0")
             row.Cols(this.LabelColumnWidth(), "*")
             caption.TextWrapping("NoWrap").VerticalAlignment("Center").Margin("0")
             target := row.Add("Grid").Grid_Column(1)
@@ -260,14 +261,15 @@ class PromptGui {
         }
         if (kind == "file") {
             target.Cols("*", 80)
-            target.Add("Button").Grid_Column(1).Name("Browse" name).Margin("6,0,0,0").Content(GetLang("浏览"))
+            CmdEditorForm.TextButton(target, "Browse" name, "浏览").Grid_Column(1).Margin("6,0,0,0")
         }
         ; The TextBox template applies padding twice, so 1.5 aligns the text with the ComboBox content.
         box := target.Add("TextBox").Name(name).MinHeight(28).Padding("1.5,2").VerticalContentAlignment("Center")
+            .Style("{StaticResource RmtSingleLineTextBox}")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}")
         if (kind == "multiline")
-            box.Height(112).Padding("1.5,1,1.5,4").VerticalContentAlignment("Top").AcceptsReturn("True").TextWrapping("Wrap").ScrollViewer_VerticalScrollBarVisibility("Auto")
+            box.Style("{StaticResource RmtMultiLineTextBox}").Height(112).Padding("1.5,1,1.5,4").VerticalContentAlignment("Top").AcceptsReturn("True").TextWrapping("Wrap").ScrollViewer_VerticalScrollBarVisibility("Auto")
         if (name == "Duration" || name == "FlashDuration") {
             unitPadding := Ceil(XAMLHost.GetThemeFontSize()) + 3
             target.Width(this.PairedInputWidth()).HorizontalAlignment("Left")

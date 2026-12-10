@@ -48,10 +48,7 @@ class KeyGui {
         }
         this.Init(cmd)
         this.Refresh()
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
-            this._CloseWindow()
-            return
-        }
+        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
         this.ToggleFunc(true)
     }
 
@@ -69,8 +66,7 @@ class KeyGui {
         chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight)
 
         ; === 内容 ===
-        bodyScroll := main.Add("ScrollViewer").Name("KeyBodyScroll").Grid_Row(1).VerticalScrollBarVisibility("Auto").HorizontalScrollBarVisibility("Disabled")
-        body := bodyScroll.Add("Grid").Margin("20,2,20,10")
+        body := chrome.Body.Add("Grid").Margin("20,2,20,10")
         body.Rows("Auto", "Auto", "Auto", "Auto", "56")
         body.Cols("Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "*")
 
@@ -115,6 +111,7 @@ class KeyGui {
             .Foreground("{DynamicResource InputText}")
             .Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
+            .Style("{StaticResource RmtSingleLineTextBox}")
             .Tag("NumOnly|NoIME|MaxLen:5")
         CmdEditorForm.Label(bottom, "点击次数").Name("KeyCountTipCon").VerticalAlignment("Center").Margin("28,0,0,0").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         bottom.Add("TextBox").Name("KeyCountCon").Width(60).Height(26).MinHeight(26)
@@ -123,6 +120,7 @@ class KeyGui {
             .Foreground("{DynamicResource InputText}")
             .Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
+            .Style("{StaticResource RmtSingleLineTextBox}")
             .Tag("NumOnly|NoIME|MaxLen:5")
         CmdEditorForm.Label(bottom, "每次间隔").Name("PerIntervalTipCon").ToolTip(GetLang("两次操作之间等待的毫秒数。")).VerticalAlignment("Center").Margin("28,0,0,0").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         bottom.Add("TextBox").Name("PerIntervalCon").Width(60).Height(26).MinHeight(26)
@@ -131,6 +129,7 @@ class KeyGui {
             .Foreground("{DynamicResource InputText}")
             .Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
+            .Style("{StaticResource RmtSingleLineTextBox}")
             .Tag("NumOnly|NoIME|MaxLen:5")
 
         ; 行4：底部按钮行
@@ -139,7 +138,7 @@ class KeyGui {
             .Background("{DynamicResource ActionBg}").Foreground("{DynamicResource ActionText}")
             .BorderBrush("{DynamicResource ActionStroke}").BorderThickness("1").FontSize(CmdEditorForm.FontSize()).FontWeight("Bold")
             .Margin("0,0,300,0")
-        clearBtn.InjectResources(FrontInfoGui._OkBtnHoverStyle())
+        clearBtn.InjectResources(XamlFluentPrimaryButtonStyle())
         AddCmdOkBtn(btnRow, "BtnOk")
 
         ; === 生成按键网格（加入 body，随后 main.ToString() 生效）===
@@ -148,7 +147,7 @@ class KeyGui {
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="' (this._keyboardWidth + 48) '" Height="680"')
+        CmdEditorForm.ApplyWindowSize(this.ui, title, this._keyboardWidth + 48, this.OwnerHwnd, Map("Height", 680))
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 

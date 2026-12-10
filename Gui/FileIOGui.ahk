@@ -53,10 +53,7 @@ class FileIOGui {
         } finally {
             this._flushBatch()
         }
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
-            this._CloseWindow()
-            return
-        }
+        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
     }
 
     Hwnd() {
@@ -90,19 +87,20 @@ class FileIOGui {
         titleHeight := XAMLHost.CmdTitleBarHeight()
 
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(CmdEditorForm.FontSize())
-        main.Rows(titleHeight, "Auto")
+        ; *：内容区随窗高铺满；SizeToContent=Height 时弹性行量成 0，切换读写模式仍收/长高
+        main.Rows(titleHeight, "*")
 
-        ; === 标题栏 ===
-        chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight)
+        ; === 标题栏：不要 BodyScroll，否则高度被滚动区锁死；无 Body 时内容挂 main 第 1 行 ===
+        chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight, , , , , , false)
 
-        ; === 内容 ===
-        body := main.Add("Grid").Grid_Row(1).Margin("16,8,16,33")
-        body.Rows("36", "36", "36", "36", "Auto", "Auto", "Auto", "Auto", "48")
+        ; === 内容：Excel/区域/写入行 Auto（Collapsed 收 0）；* 吸余高，确定贴底 ===
+        body := main.Add("Grid").Grid_Row(1).Margin("16,10,16,12").ClipToBounds("False")
+        body.Rows("36", "36", "36", "36", "Auto", "Auto", "Auto", "Auto", "*", "44")
         body.Cols(CmdEditorForm.PairColumns()*)
 
         ; 行0：备注（白底，内边距与下拉框一致）
         CmdEditorForm.Label(body, "备注").Grid_Row(0).Grid_Column(0).VerticalAlignment("Center")
-        body.Add("TextBox").Grid_Row(0).Grid_Column(1).Grid_ColumnSpan(4).Name("RemarkCon").Height(26).MinHeight(26).MaxHeight(26).VerticalAlignment("Center")
+        body.Add("TextBox").Grid_Row(0).Grid_Column(1).Grid_ColumnSpan(4).Name("RemarkCon").Style("{StaticResource RmtSingleLineTextBox}").Height(26).MinHeight(26).MaxHeight(26).VerticalAlignment("Center")
             .VerticalContentAlignment("Center").Padding("2,0")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
@@ -120,7 +118,7 @@ class FileIOGui {
         ; 行2：文件路径 + 选择文件
         CmdEditorForm.Label(body, "文件路径").Grid_Row(2).Grid_Column(0).VerticalAlignment("Center")
         body.Add("ComboBox").Grid_Row(2).Grid_Column(1).Grid_ColumnSpan(3).Name("FilePathCombo").Height(26).MinHeight(26).IsEditable("True").VerticalAlignment("Center")
-        body.Add("Button").Grid_Row(2).Grid_Column(4).Name("BtnSelectFile").Content(GetLang("选择文件")).Height(26).MinHeight(26).VerticalAlignment("Center").HorizontalAlignment("Left").Margin("8,0,0,0")
+        CmdEditorForm.TextButton(body, "BtnSelectFile", "选择文件").Grid_Row(2).Grid_Column(4).VerticalAlignment("Center").HorizontalAlignment("Left").Margin("8,0,0,0")
 
         ; 行3：操作模式 + 行号
         CmdEditorForm.Label(body, "读写模式").Grid_Row(3).Grid_Column(0).VerticalAlignment("Center")
@@ -132,18 +130,19 @@ class FileIOGui {
 
         ; 行4：表名或序号 / 表格行号 / 表格列号（两行，避免裁切）
         excelRow := body.Add("Grid").Name("ExcelRow").Grid_Row(4).Grid_ColumnSpan(5)
+            .Height(72).MinHeight(72).Visibility("Collapsed")
         excelRow.Rows("36", "36")
         excelRow.Cols(CmdEditorForm.PairColumns()*)
         CmdEditorForm.Label(excelRow, "表名或序号").Grid_Row(0).Grid_Column(0).ToolTip(GetLang("填工作表名称，或从 1 开始的工作表序号。")).VerticalAlignment("Center")
-        excelRow.Add("TextBox").Grid_Row(0).Grid_Column(1).Name("NameOrSerialCon").Height(26).MinHeight(26).VerticalAlignment("Center")
+        excelRow.Add("TextBox").Grid_Row(0).Grid_Column(1).Name("NameOrSerialCon").Style("{StaticResource RmtSingleLineTextBox}").Height(26).MinHeight(26).VerticalAlignment("Center")
         CmdEditorForm.Label(excelRow, "表格行号").Grid_Row(0).Grid_Column(3).VerticalAlignment("Center")
         excelRow.Add("ComboBox").Grid_Row(0).Grid_Column(4).Name("RowCombo").Height(26).MinHeight(26).IsEditable("True").VerticalAlignment("Center")
         CmdEditorForm.Label(excelRow, "表格列号").Grid_Row(1).Grid_Column(0).VerticalAlignment("Center")
         excelRow.Add("ComboBox").Grid_Row(1).Grid_Column(1).Name("ColCombo").Height(26).MinHeight(26).IsEditable("True").VerticalAlignment("Center")
 
         ; 行5：终止行号 + 终止列号
-        regionRow := body.Add("Grid").Name("RegionRow").Grid_Row(5).Grid_ColumnSpan(5).Visibility("Collapsed")
-        regionRow.Rows("36")
+        regionRow := body.Add("Grid").Name("RegionRow").Grid_Row(5).Grid_ColumnSpan(5)
+            .Height(36).MinHeight(36).Visibility("Collapsed")
         regionRow.Cols(CmdEditorForm.PairColumns()*)
         CmdEditorForm.Label(regionRow, "终止行号").Grid_Column(0).VerticalAlignment("Center")
         regionRow.Add("ComboBox").Grid_Column(1).Name("RowEndCombo").Height(26).MinHeight(26).IsEditable("True").VerticalAlignment("Center")
@@ -152,7 +151,7 @@ class FileIOGui {
 
         ; 行6：结果（去掉结果保存标题和边框）
         resultRow := body.Add("Grid").Name("ResultRow").Grid_Row(6).Grid_ColumnSpan(5)
-        resultRow.Rows("36")
+            .Height(36).MinHeight(36).Visibility("Collapsed")
         resultRow.Cols(CmdEditorForm.LabelWidth(), 80, 16, "*", 0)
         CmdEditorForm.Label(resultRow, "结果").Grid_Column(0).VerticalAlignment("Center")
         st := resultRow.Add("ComboBox").Grid_Column(1).Name("SaveTypeCombo").Height(26).MinHeight(26).VerticalAlignment("Center")
@@ -161,34 +160,37 @@ class FileIOGui {
         resultRow.Add("ComboBox").Grid_Column(3).Name("SaveNameCombo").Height(26).MinHeight(26).IsEditable("True").VerticalAlignment("Center")
 
         ; 行7：写入内容（白底框 + 右上角悬浮编辑，打开文本构造）/ 写入数组
-        writeRow := body.Add("Grid").Name("WriteContentRow").Grid_Row(7).Grid_ColumnSpan(5).Visibility("Collapsed")
-        writeRow.Rows("64")
-        writeRow.Add("TextBox").Name("ContentCon").AcceptsReturn("True").TextWrapping("Wrap")
+        writeRow := body.Add("Grid").Name("WriteContentRow").Grid_Row(7).Grid_ColumnSpan(5)
+            .Height(64).MinHeight(64).Visibility("Collapsed")
+        writeRow.Add("TextBox").Name("ContentCon").Style("{StaticResource RmtMultiLineTextBox}").AcceptsReturn("True").TextWrapping("Wrap")
             .HorizontalAlignment("Stretch").VerticalAlignment("Stretch").MinHeight("64")
             .VerticalContentAlignment("Top").Padding("4,3,26,3").FontSize(CmdEditorForm.FontSize())
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
             .ScrollViewer_VerticalScrollBarVisibility("Auto")
-        writeRow.Add("Button").Name("BtnContentEdit").Width("22").Height("22").MinHeight("22").Padding("0")
+        contentEditBtn := writeRow.Add("Button").Name("BtnContentEdit").Width("22").Height("22").MinHeight("22").Padding("0")
             .HorizontalAlignment("Right").VerticalAlignment("Top").Margin("0,4,4,0").Cursor("Hand")
             .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize("12").Content(Chr(0xE70F))
             .ToolTip(GetLang("编辑")).Foreground("{DynamicResource TextMain}")
             .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
+        contentEditBtn.InjectResources(XamlFluentButtonStyle())
 
-        writeArrRow := body.Add("Grid").Name("WriteArrRow").Grid_Row(7).Grid_ColumnSpan(5).Visibility("Collapsed")
-        writeArrRow.Rows("36")
+        writeArrRow := body.Add("Grid").Name("WriteArrRow").Grid_Row(7).Grid_ColumnSpan(5)
+            .Height(36).MinHeight(36).Visibility("Collapsed")
         writeArrRow.Cols(CmdEditorForm.PairColumns()*)
         CmdEditorForm.Label(writeArrRow, "写入数组").Grid_Column(0).VerticalAlignment("Center")
         writeArrRow.Add("ComboBox").Grid_Column(1).Name("WriteArrCombo").Height(26).MinHeight(26).IsEditable("True").VerticalAlignment("Center")
 
-        ; 行8：确定
-        btnRow := body.Add("StackPanel").Grid_Row(8).Grid_ColumnSpan(5).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center")
+        ; 行8=* 弹性区；行9确定贴底（最大化/拖高时余量不拉开行距）
+        btnRow := body.Add("StackPanel").Grid_Row(9).Grid_ColumnSpan(5).Orientation("Horizontal")
+            .HorizontalAlignment("Center").VerticalAlignment("Bottom").Margin("0,0,0,4")
         AddCmdOkBtn(btnRow)
 
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="' CmdEditorForm.Width '" SizeToContent="Height"')
+        CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd,
+            Map("SizeToContent", "Height", "MinHeight", titleHeight + 140))
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 
@@ -394,6 +396,13 @@ class FileIOGui {
         ResArr := IsResOnlyVar ? GetGuiVarArr() : this.DLArrayArr
         curSave := (this._syncing && IsObject(this.Data)) ? this.Data.SaveName : this.ui.Query("SaveNameCombo")
         this._SetCombo("SaveNameCombo", ResArr, curSave)
+        if (!this._syncing)
+            this._FitToContent()
+    }
+
+    _FitToContent() {
+        if (IsObject(this.ui) && this.Hwnd())
+            try this.ui.Update("Window", "SizeToContent", "Height")
     }
 
     OnSelectPathBtnClick(state := "", ctrl := "", event := "") {
@@ -438,7 +447,7 @@ class FileIOGui {
         body := main.Add("Grid").Grid_Row(1).Margin("10,8").ClipToBounds("False")
         body.Rows("Auto", "6", "32", "48")
 
-        body.Add("TextBox").Grid_Row(0).Name("ContentEditCon").AcceptsReturn("True").TextWrapping("Wrap")
+        body.Add("TextBox").Grid_Row(0).Name("ContentEditCon").Style("{StaticResource RmtMultiLineTextBox}").AcceptsReturn("True").TextWrapping("Wrap")
             .VerticalContentAlignment("Top").Padding("2,3").FontSize(CmdEditorForm.FontSize())
             .Height("95").MinHeight("95")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
@@ -453,8 +462,8 @@ class FileIOGui {
         vt.Add("ComboBoxItem").Content(GetLang("变量"))
         vt.Add("ComboBoxItem").Content(GetLang("数组"))
         row1.Add("ComboBox").Grid_Column(3).Name("ContentEditVariCombo").Width("200").Height(26).MinHeight(26).VerticalAlignment("Center").HorizontalAlignment("Left").IsEditable("True")
-        row1.Add("Button").Grid_Column(5).Name("BtnContentAddName").Content(GetLang("追加名")).Height(26).MinHeight(26).VerticalAlignment("Center")
-        row1.Add("Button").Grid_Column(7).Name("BtnContentAddValue").Content(GetLang("追加值")).Height(26).MinHeight(26).VerticalAlignment("Center")
+        CmdEditorForm.TextButton(row1, "BtnContentAddName", "追加名").Grid_Column(5).VerticalAlignment("Center")
+        CmdEditorForm.TextButton(row1, "BtnContentAddValue", "追加值").Grid_Column(7).VerticalAlignment("Center")
 
         btnRow := body.Add("StackPanel").Grid_Row(3).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center")
         AddCmdOkBtn(btnRow, "BtnContentOk")
@@ -463,7 +472,7 @@ class FileIOGui {
         owner := (this.Hwnd() ? this.Hwnd() : this.OwnerHwnd)
         this.ContentEditGui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", owner)
         this.ContentEditGui._batchEditorRefresh := true
-        this.ContentEditGui.xaml := StrReplace(this.ContentEditGui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="628" SizeToContent="Height"')
+        CmdEditorForm.ApplyWindowSize(this.ContentEditGui, title, 628, owner)
         this.ContentEditGui.xaml := StrReplace(this.ContentEditGui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ContentEditGui.xaml := StrReplace(this.ContentEditGui.xaml, '%resources%', '')
 

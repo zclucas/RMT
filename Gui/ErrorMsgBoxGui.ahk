@@ -20,15 +20,22 @@ class ErrorMsgBoxGui {
     ShowGui(Desc, commandContext := "") {
         this._diagnostics := FeedbackDiagnostics.Capture(this.Hwnd(), commandContext)
         ; 每条错误保存自己的上下文，合并展示时不会把上一条指令归给下一条错误。
-        this.ErrorList.Push(Desc)
+        text := Trim(String(Desc))
+        if (text == "")
+            text := GetLang("发生未知错误（无详细信息）。")
+        this.ErrorList.Push(text)
         this.ContextList.Push(this._diagnostics)
         if (IsObject(this.ui) && !this._closed)
             this._TearDownWindow()
         this._BuildAndShow()
+        full := this.GetErrorText()
         if (IsObject(this.ui))
-            this.ui.Update("TextCon", "Text", this.GetErrorText())
+            this.ui.Update("TextCon", "Text", full)
         if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))
             this._closed := true
+        ; Open 后再写一次：建窗前 Update 偶发未刷上，避免用户看到空白报错框。
+        if (IsObject(this.ui) && !this._closed)
+            try this.ui.Update("TextCon", "Text", full)
     }
 
     GetErrorText(includeContext := true) {

@@ -37,10 +37,7 @@ class BGMouseGui {
             this._flushBatch()
         }
         this.OnRefresh()
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
-            this._CloseWindow()
-            return
-        }
+        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
         this.ToggleFunc(true)
     }
 
@@ -81,8 +78,8 @@ class BGMouseGui {
 
         ; === 内容 ===
         ; 列：左标签90 / 左输入120 / 右标签110 / 右输入120；右列 label 再右移 15
-        body := main.Add("Grid").Grid_Row(1).Margin("16,8,16,18")
-        body.Rows("30", "34", "34", "34", "36", "*")
+        body := chrome.Body.Add("Grid").Margin("16,8,16,18")
+        body.Rows("30", "34", "34", "34", "36", "Auto")
         body.Cols(CmdEditorForm.LabelWidth(), "*", CmdEditorForm.LabelWidth() + 16, "*")
         rightLabelMargin := "16,0,0,0"
 
@@ -94,7 +91,7 @@ class BGMouseGui {
         remarkHost.Cols(CmdEditorForm.LabelWidth() + 16, "*")
         CmdEditorForm.Label(remarkHost, "备注").Grid_Column(0).VerticalAlignment("Center")
             .Margin(rightLabelMargin).Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        remarkHost.Add("TextBox").Grid_Column(1).Name("RemarkCon").Height(26).MinHeight(26).Margin("0")
+        remarkHost.Add("TextBox").Grid_Column(1).Name("RemarkCon").Style("{StaticResource RmtSingleLineTextBox}").Height(26).MinHeight(26).Margin("0")
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Padding("4,0")
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
@@ -103,8 +100,8 @@ class BGMouseGui {
         CmdEditorForm.Label(body, "目标窗口").Grid_Row(1).Grid_Column(0).VerticalAlignment("Center")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize()).ToolTip(this._BGHelpText())
         CmdEditorForm.WindowBindingCombo(body, "TargetTitleCon").Grid_Row(1).Grid_Column(1).Grid_ColumnSpan(2).FontSize(CmdEditorForm.FontSize())
-        body.Add("Button").Grid_Row(1).Grid_Column(3).Name("BtnEdit").Content(GetLang("编辑")).Height(26).MinHeight(26)
-            .HorizontalAlignment("Left").Margin("6,0,0,0").Cursor("Hand")
+        CmdEditorForm.TextButton(body, "BtnEdit", "编辑").Grid_Row(1).Grid_Column(3)
+            .HorizontalAlignment("Left").Margin("6,0,0,0")
 
         ; 行2：鼠标按键 + 操作类型
         CmdEditorForm.Label(body, "鼠标按键").Grid_Row(2).Grid_Column(0).VerticalAlignment("Center")
@@ -143,7 +140,7 @@ class BGMouseGui {
         clickRow.Cols(CmdEditorForm.LabelWidth(), "*", CmdEditorForm.LabelWidth() + 16, "*")
         CmdEditorForm.Label(clickRow, "点击时间").Grid_Column(0).ToolTip(GetLang("从按下到松开的毫秒数。")).VerticalAlignment("Center")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        clickRow.Add("TextBox").Grid_Column(1).Name("ClickTimeCon").Height(26).MinHeight(26)
+        clickRow.Add("TextBox").Grid_Column(1).Name("ClickTimeCon").Style("{StaticResource RmtSingleLineTextBox}").Height(26).MinHeight(26)
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Padding("4,0")
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
@@ -152,13 +149,13 @@ class BGMouseGui {
         scrollRow.Cols(CmdEditorForm.LabelWidth(), "*", CmdEditorForm.LabelWidth() + 16, "*")
         CmdEditorForm.Label(scrollRow, "垂直滚动").Grid_Column(0).VerticalAlignment("Center")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        scrollRow.Add("TextBox").Grid_Column(1).Name("ScrollV").Height(26).MinHeight(26)
+        scrollRow.Add("TextBox").Grid_Column(1).Name("ScrollV").Style("{StaticResource RmtSingleLineTextBox}").Height(26).MinHeight(26)
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Padding("4,0")
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
         CmdEditorForm.Label(scrollRow, "水平滚动").Grid_Column(2).VerticalAlignment("Center")
             .HorizontalAlignment("Left").Margin(rightLabelMargin).Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        scrollRow.Add("TextBox").Grid_Column(3).Name("ScrollH").Height(26).MinHeight(26)
+        scrollRow.Add("TextBox").Grid_Column(3).Name("ScrollH").Style("{StaticResource RmtSingleLineTextBox}").Height(26).MinHeight(26)
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Padding("4,0")
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
@@ -171,7 +168,7 @@ class BGMouseGui {
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="' CmdEditorForm.Width '" SizeToContent="Height"')
+        CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd)
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 

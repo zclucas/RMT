@@ -42,10 +42,7 @@ class ScreenShotGui {
         finally {
             this._flushBatch()
         }
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
-            this._CloseWindow()
-            return
-        }
+        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
         this.ToggleFunc(true)
     }
 
@@ -80,14 +77,15 @@ class ScreenShotGui {
         titleHeight := XAMLHost.CmdTitleBarHeight()
 
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(CmdEditorForm.FontSize())
-        main.Rows(titleHeight, "Auto")
+        ; *：内容区随窗高铺满；SizeToContent=Height 时弹性行量成 0，切换抓图类型仍收/长高
+        main.Rows(titleHeight, "*")
 
-        ; === 标题栏 ===
-        chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight)
+        ; === 标题栏：不要 BodyScroll，否则高度被滚动区锁死；无 Body 时内容挂 main 第 1 行 ===
+        chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight, , , , , , false)
 
-        ; === 内容 ===
-        body := main.Add("Grid").Grid_Row(1).Margin("16,0,16,16")
-        body.Rows("36", "36", "36", "Auto", "0", "36", "48")
+        ; === 内容：窗口/范围行 Auto（Collapsed 收 0）；* 吸余高，确定贴底 ===
+        body := main.Add("Grid").Grid_Row(1).Margin("16,10,16,12").ClipToBounds("False")
+        body.Rows("36", "36", "Auto", "Auto", "36", "*", "44")
         body.Cols(CmdEditorForm.PairColumns()*)
 
         ; 行0：坐标信息 | 备注。
@@ -115,12 +113,13 @@ class ScreenShotGui {
         body.Add("CheckBox").Grid_Row(1).Grid_Column(3).Grid_ColumnSpan(2).Name("ToClipboardCon")
             .Content(GetLang("截图保存到剪切板")).VerticalAlignment("Center")
 
-        ; 行2：窗口信息（屏幕抓图时 Hidden 占位，避免下面行上移）
-        winRow := body.Add("Grid").Name("WinInfoRow").Grid_Row(2).Grid_ColumnSpan(5).Visibility("Hidden")
+        ; 行2：窗口信息（非窗口抓图 Collapsed，高度跟着收）
+        winRow := body.Add("Grid").Name("WinInfoRow").Grid_Row(2).Grid_ColumnSpan(5)
+            .Height(36).MinHeight(36).Visibility("Collapsed")
         winRow.Cols(CmdEditorForm.LabelWidth(), "*", 8, 70)
         CmdEditorForm.Label(winRow, "目标窗口").Grid_Column(0).ToolTip(GetLang("指定这条指令要操作的窗口。")).VerticalAlignment("Center")
         CmdEditorForm.WindowBindingCombo(winRow, "WinInfoCon").Grid_Column(1).MaxHeight(26)
-        winRow.Add("Button").Grid_Column(3).Name("BtnWinEdit").Content(GetLang("编辑")).Height(26).MinHeight(26).VerticalAlignment("Center")
+        CmdEditorForm.TextButton(winRow, "BtnWinEdit", "编辑").Grid_Column(3)
 
         ; 与搜索 Pro 一样：起始/终止各一行，同行填写 X、Y，标签可切换范围预览。
         area := body.Add("Grid").Name("ShotAreaRow").Grid_Row(3).Grid_ColumnSpan(5)
@@ -141,22 +140,24 @@ class ScreenShotGui {
                 .IsEditable("True").VerticalAlignment("Center").VerticalContentAlignment("Center")
 
         ; 命名方式与结果变量。
-        CmdEditorForm.Label(body, "命名方式").Grid_Row(5).Grid_Column(0).VerticalAlignment("Center")
-        naming := body.Add("ComboBox").Grid_Row(5).Grid_Column(1).Name("NameTypeCombo").Height(26).MinHeight(26).VerticalAlignment("Center")
+        CmdEditorForm.Label(body, "命名方式").Grid_Row(4).Grid_Column(0).VerticalAlignment("Center")
+        naming := body.Add("ComboBox").Grid_Row(4).Grid_Column(1).Name("NameTypeCombo").Height(26).MinHeight(26).VerticalAlignment("Center")
         for name in ["固定", "序号自增"]
             naming.Add("ComboBoxItem").Content(GetLang(name))
-        CmdEditorForm.Label(body, "结果变量").Grid_Row(5).Grid_Column(3).Name("ResultLabel")
+        CmdEditorForm.Label(body, "结果变量").Grid_Row(4).Grid_Column(3).Name("ResultLabel")
             .ToolTip(GetLang("截图保存路径，留空时只保存截图，不写入变量。")).VerticalAlignment("Center")
-        body.Add("ComboBox").Grid_Row(5).Grid_Column(4).Name("ResultSaveNameCombo").Height(26).MinHeight(26).IsEditable("True").VerticalAlignment("Center")
+        body.Add("ComboBox").Grid_Row(4).Grid_Column(4).Name("ResultSaveNameCombo").Height(26).MinHeight(26).IsEditable("True").VerticalAlignment("Center")
 
-        ; 行6：确定
-        btnRow := body.Add("StackPanel").Grid_Row(6).Grid_ColumnSpan(5).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center")
+        ; 行5=* 弹性区；行6确定贴底（最大化/拖高时余量不拉开行距）
+        btnRow := body.Add("StackPanel").Grid_Row(6).Grid_ColumnSpan(5).Orientation("Horizontal")
+            .HorizontalAlignment("Center").VerticalAlignment("Bottom").Margin("0,0,0,4")
         AddCmdOkBtn(btnRow)
 
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="' CmdEditorForm.Width '" SizeToContent="Height"')
+        CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd,
+            Map("SizeToContent", "Height", "MinHeight", titleHeight + 140))
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 
@@ -322,7 +323,7 @@ class ScreenShotGui {
             value := this._syncing ? TranslateBuiltinVarReferences(this.Data.%name%, true) : this.ui.Query(name)
             this._SetCombo(name, items, value)
         }
-        this._ComboPush("WinInfoRow", "Visibility", isWin ? "Visible" : "Hidden")
+        this._ComboPush("WinInfoRow", "Visibility", isWin ? "Visible" : "Collapsed")
         this._ComboPush("ScreenPosGroup", "Visibility", isWin ? "Collapsed" : "Visible")
         this._ComboPush("WinPosGroup", "Visibility", isWin ? "Visible" : "Collapsed")
         if (isCustom) {
@@ -330,6 +331,13 @@ class ScreenShotGui {
             this.AreaPreview.Hide()
             this._ComboPush("BtnPreviewArea", "Tag", "0")
         }
+        if (!this._syncing)
+            this._FitToContent()
+    }
+
+    _FitToContent() {
+        if (IsObject(this.ui) && this.Hwnd())
+            try this.ui.Update("Window", "SizeToContent", "Height")
     }
 
     TriggerMacro(state := "", ctrl := "", event := "") {
