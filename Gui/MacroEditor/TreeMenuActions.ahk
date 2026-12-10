@@ -296,7 +296,9 @@
     }
 
     PackSelectedToBlockComment() {
-        selected := this._CollectSelectedItems()
+        selected := this.GetMultiSelectedItems()
+        if (selected.Length == 0 && this.CurItemID)
+            selected := [this.CurItemID]
         if (selected.Length == 0)
             return
         ; 仅打包同级指令，避免跨层级破坏树结构
@@ -321,27 +323,25 @@
         data.BodyMacro := GetLangMacro(bodyStr, 2)
         SaveMacroCMDData(data)
 
-        this.SaveUndoSnapshot()
+        this._PushUndo()
         this.MacroTreeViewCon.Opt("-Redraw")
         newCmd := serial "_" data.Title
         firstID := selected[1]
         prevID := this.MacroTreeViewCon.GetPrev(firstID)
         insertOpt := prevID != 0 ? prevID : "First"
-        newID := this.MacroTreeViewCon.Add(newCmd, firstParent, this.GetCmdIconStr(newCmd), insertOpt)
+        newID := this.MacroTreeViewCon.Add(newCmd, firstParent, this.GetCmdIconStr(newCmd) " " insertOpt)
         for itemID in selected {
             this.MacroTreeViewCon.Delete(itemID)
         }
         this.TreeAddBranch(newID, newCmd)
         this.MacroTreeViewCon.Modify(newID, "Expand Select")
         this.MacroTreeViewCon.Opt("+Redraw")
-        if (firstParent != 0)
-            this.SaveParentBranchData(firstParent)
-        this.SyncCurrentMacroStr()
+        this._NotifyMacroChanged()
     }
 
     UnpackBlockComment() {
-        itemID := this.MacroTreeViewCon.GetSelection()
-        if (itemID == 0)
+        itemID := this.CurItemID
+        if (!itemID)
             return
         cmdText := this.MacroTreeViewCon.GetText(itemID)
         serial := GetCmdStr(StrSplit(CmdStripDebug(cmdText), "_", , 2)[1])
@@ -353,18 +353,16 @@
         prevID := this.MacroTreeViewCon.GetPrev(itemID)
         insertAfter := prevID != 0 ? prevID : "First"
 
-        this.SaveUndoSnapshot()
+        this._PushUndo()
         this.MacroTreeViewCon.Opt("-Redraw")
         if (bodyMacro != "") {
             for childCmd in SplitMacro(bodyMacro) {
-                childID := this.MacroTreeViewCon.Add(childCmd, parentID, this.GetCmdIconStr(childCmd), insertAfter)
+                childID := this.MacroTreeViewCon.Add(childCmd, parentID, this.GetCmdIconStr(childCmd) " " insertAfter)
                 this.TreeAddBranch(childID, childCmd)
                 insertAfter := childID
             }
         }
         this.MacroTreeViewCon.Delete(itemID)
         this.MacroTreeViewCon.Opt("+Redraw")
-        if (parentID != 0)
-            this.SaveParentBranchData(parentID)
-        this.SyncCurrentMacroStr()
+        this._NotifyMacroChanged()
     }
