@@ -1,4 +1,4 @@
-
+﻿
     _BuildItemCardOpen(ns := "", t := 0, i := 0, forbid := false, rowSel := false, colorHex := "Transparent") {
         nsAttr := ns != "" ? " " ns : ""
         nameAttr := t > 0 ? ' Name="ItemCard_' t '_' i '"' : ""
@@ -8,17 +8,17 @@
         statusAttrs := t == 0 ? ' Background="{Binding ColorHex}"' : ' Name="Color_' t '_' i '" Background="' colorHex '"'
         ; 宏行最小高度 30；内容随主题字号加高，外层必须同步扩展以免裁掉控件底边。
         ; 左右边框延续模块卡轮廓，描边改用较软的 InputStroke；行间靠底部分隔，选中用淡底。
-        return '<Border' nsAttr nameAttr ' BorderBrush="{DynamicResource InputStroke}" ClipToBounds="False"' this._BorderSnap() '>'
+        return '<Border' nsAttr nameAttr ' BorderBrush="{DynamicResource ControlBorder}" ClipToBounds="False"' this._BorderSnap() '>'
             . '<Border.Style><Style TargetType="Border">'
             . '<Setter Property="CornerRadius" Value="0"/>'
             . '<Setter Property="BorderThickness" Value="1,0,1,0"/>'
-            . '<Setter Property="BorderBrush" Value="{DynamicResource OutlineStroke}"/>'
-            . '<Setter Property="Margin" Value="3,0,6,0"/>'
-            . '<Setter Property="Padding" Value="4,3,6,3"/>'
+            . '<Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>'
+            . '<Setter Property="Margin" Value="8,0,8,0"/>'
+            . '<Setter Property="Padding" Value="4,4,4,4"/>'
             . '<Setter Property="Background" Value="' defBg '"/>'
             . '<Setter Property="MinHeight" Value="' (this._CtrlH() + 8) '"/>'
             . '<Style.Triggers>'
-            . '<DataTrigger Binding="{Binding IsLastInFold}" Value="True"><Setter Property="BorderThickness" Value="1,0,1,1"/><Setter Property="CornerRadius" Value="0,0,6,6"/></DataTrigger>'
+            . '<DataTrigger Binding="{Binding IsLastInFold}" Value="True"><Setter Property="BorderThickness" Value="1,0,1,1"/><Setter Property="CornerRadius" Value="0,0,8,8"/></DataTrigger>'
             . '<DataTrigger Binding="{Binding Forbid}" Value="True"><Setter Property="Background" Value="{DynamicResource ListRowForbidBg}"/></DataTrigger>'
             . '<DataTrigger Binding="{Binding FoldForbid}" Value="True"><Setter Property="Background" Value="{DynamicResource ListRowForbidBg}"/></DataTrigger>'
             . '<DataTrigger Binding="{Binding RowSel}" Value="True"><Setter Property="Background" Value="{DynamicResource TabSelBg}"/></DataTrigger>'
@@ -94,16 +94,16 @@
     ; 模块 = 一张卡片：头行是卡片上半部（圆角在上），条目行补左右边线，
     ; 最后一行收底边与下圆角。折叠或无条目时，模块头自己就是整张卡片。
     _BuildFoldCardBorderOpen() {
-        return '<Border BorderBrush="{DynamicResource InputStroke}" ClipToBounds="False"' this._BorderSnap() '>'
+        return '<Border BorderBrush="{DynamicResource ControlBorder}" ClipToBounds="False"' this._BorderSnap() '>'
             . '<Border.Style><Style TargetType="Border">'
             . '<Setter Property="Background" Value="{DynamicResource FoldHeaderBg}"/>'
-            . '<Setter Property="CornerRadius" Value="6,6,0,0"/>'
+            . '<Setter Property="CornerRadius" Value="8,8,0,0"/>'
             . '<Setter Property="BorderThickness" Value="1"/>'
-            . '<Setter Property="Margin" Value="3,4,6,0"/>'
+            . '<Setter Property="Margin" Value="8,4,8,0"/>'
             . '<Setter Property="Padding" Value="0"/>'
             . '<Style.Triggers>'
-            . '<DataTrigger Binding="{Binding IsFirstFold}" Value="True"><Setter Property="Margin" Value="3,0,6,0"/></DataTrigger>'
-            . '<DataTrigger Binding="{Binding IsLastInFold}" Value="True"><Setter Property="CornerRadius" Value="6,6,6,6"/></DataTrigger>'
+            . '<DataTrigger Binding="{Binding IsFirstFold}" Value="True"><Setter Property="Margin" Value="8,6,8,0"/></DataTrigger>'
+            . '<DataTrigger Binding="{Binding IsLastInFold}" Value="True"><Setter Property="CornerRadius" Value="8,8,8,8"/></DataTrigger>'
             . '<DataTrigger Binding="{Binding FoldForbid}" Value="True"><Setter Property="Background" Value="{DynamicResource ListRowForbidBg}"/></DataTrigger>'
             . '</Style.Triggers></Style></Border.Style>'
     }

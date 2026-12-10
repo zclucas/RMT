@@ -1,4 +1,4 @@
-
+﻿
     ; 设置项问号的悬停提示：标题 + 可换行正文，限宽避免长说明铺成一条。
     ; 用 ToolTip 元素而非纯字符串，才能塞多行 TextBlock（参考 ThanksPage 的同一写法）。
     ; 标题与正文都用主题主文字色：Accent 在暗色主题下偏暗（蓝 #0A84FF 压在近黑底上），
@@ -211,15 +211,16 @@
         ; 左侧 8 页导航 + 右侧卡片页，全部设置内联；控件沿用既有 Name 与 MainSoftData 字段；
         ; 落盘仍由主界面「应用并保存」统一处理（OnSaveSetting 的 CheckAndAddDirty 已覆盖这些键）。
         iconFont := 'Segoe Fluent Icons, Segoe MDL2 Assets'
+        ; 导航项：透明底 + 选中 Accent 条；项间不再用 OutlineStroke 硬分割线。
         navStyle := '<Style x:Key="SetNavItem" TargetType="RadioButton">'
-            . '<Setter Property="Height" Value="36"/><Setter Property="Margin" Value="0"/><Setter Property="Padding" Value="0"/><Setter Property="BorderThickness" Value="0"/><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="{DynamicResource TextMain}"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>'
+            . '<Setter Property="Height" Value="36"/><Setter Property="Margin" Value="4,0,4,0"/><Setter Property="Padding" Value="0"/><Setter Property="BorderThickness" Value="0"/><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="{DynamicResource TextMain}"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">'
-            . '<Border x:Name="Bd" Background="Transparent" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="0,0,0,1" SnapsToDevicePixels="True"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="3"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
-            . '<Rectangle x:Name="Bar" Grid.Column="0" Width="3" RadiusX="1.5" RadiusY="1.5" Fill="{DynamicResource TextMain}" Visibility="Collapsed" Margin="0,5,0,5"/>'
-            . '<ContentPresenter Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center"/></Grid></Border>'
+            . '<Border x:Name="Bd" Background="Transparent" BorderBrush="Transparent" BorderThickness="0" CornerRadius="{DynamicResource ControlRadius}" SnapsToDevicePixels="True"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="3"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
+            . '<Rectangle x:Name="Bar" Grid.Column="0" Width="3" RadiusX="1.5" RadiusY="1.5" Fill="{DynamicResource Accent}" Visibility="Collapsed" Margin="0,6,0,6"/>'
+            . '<ContentPresenter Grid.Column="1" Margin="8,0,8,0" VerticalAlignment="Center"/></Grid></Border>'
             . '<ControlTemplate.Triggers>'
             . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/></Trigger>'
-            . '<Trigger Property="IsChecked" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource EditHoverBg}"/><Setter TargetName="Bar" Property="Visibility" Value="Visible"/><Setter Property="FontWeight" Value="Bold"/></Trigger>'
+            . '<Trigger Property="IsChecked" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource TabSelBg}"/><Setter TargetName="Bar" Property="Visibility" Value="Visible"/><Setter Property="FontWeight" Value="SemiBold"/></Trigger>'
             . '<MultiTrigger><MultiTrigger.Conditions><Condition Property="IsMouseOver" Value="True"/><Condition Property="IsChecked" Value="True"/></MultiTrigger.Conditions><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainNavSelectedHoverBg}"/></MultiTrigger>'
             . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonPressBg}"/></Trigger>'
             . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
@@ -259,7 +260,19 @@
             . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
         switchStyle := '<Style x:Key="SetSwitch" TargetType="CheckBox"><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="50"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Border x:Name="Track" Width="42" Height="24" CornerRadius="{DynamicResource PillRadius}" Background="{DynamicResource ControlBorder}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="1"><Grid><TextBlock x:Name="OffGlyph" Text="×" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextSub}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,7,1"/><Ellipse x:Name="Thumb" Width="18" Height="18" Fill="{DynamicResource ControlBg}" HorizontalAlignment="Left" Margin="2"/></Grid></Border><ContentPresenter Grid.Column="1" VerticalAlignment="Center"/></Grid><ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="Track" Property="Background" Value="{DynamicResource ActionBg}"/><Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/><Setter TargetName="OffGlyph" Property="Visibility" Value="Collapsed"/></Trigger><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Track" Property="Background" Value="{DynamicResource MainSwitchHoverBg}"/><Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger><MultiTrigger><MultiTrigger.Conditions><Condition Property="IsChecked" Value="True"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions><Setter TargetName="Track" Property="Background" Value="{DynamicResource MainActionHoverBg}"/></MultiTrigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="Track" Property="Background" Value="{DynamicResource MainSwitchPressBg}"/><Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger><MultiTrigger><MultiTrigger.Conditions><Condition Property="IsChecked" Value="True"/><Condition Property="IsPressed" Value="True"/></MultiTrigger.Conditions><Setter TargetName="Track" Property="Background" Value="{DynamicResource MainActionPressBg}"/></MultiTrigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
 
-        fieldStyles := '<Style TargetType="TextBox"><Setter Property="Height" Value="32"/><Setter Property="MinHeight" Value="32"/><Setter Property="Padding" Value="10,0"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Foreground" Value="{DynamicResource InputText}"/><Setter Property="Background" Value="{DynamicResource InputBg}"/><Setter Property="BorderBrush" Value="{DynamicResource InputStroke}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox"><Border CornerRadius="{DynamicResource ControlRadius}" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"><ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"/></Border></ControlTemplate></Setter.Value></Setter></Style>'
+        ; 卡片头重置等图标按钮：透明底 + 悬停抬起，键盘焦点用主色描边。
+        iconBtnStyle := '<Style x:Key="SetIconBtn" TargetType="Button">'
+            . '<Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/>'
+            . '<Setter Property="Foreground" Value="{DynamicResource TextSub}"/><Setter Property="Cursor" Value="Hand"/>'
+            . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
+            . '<Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="Transparent" BorderThickness="1" CornerRadius="{DynamicResource ControlRadius}">'
+            . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>'
+            . '<ControlTemplate.Triggers>'
+            . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/><Setter Property="Foreground" Value="{DynamicResource TextMain}"/></Trigger>'
+            . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonPressBg}"/></Trigger>'
+            . '<Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>'
+            . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
+        fieldStyles := '<Style TargetType="TextBox"><Setter Property="Height" Value="32"/><Setter Property="MinHeight" Value="32"/><Setter Property="Padding" Value="10,0"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Foreground" Value="{DynamicResource InputText}"/><Setter Property="Background" Value="{DynamicResource InputBg}"/><Setter Property="BorderBrush" Value="{DynamicResource InputStroke}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox"><Border x:Name="Bd" CornerRadius="{DynamicResource ControlRadius}" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"><ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"/></Border><ControlTemplate.Triggers><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/><Setter TargetName="Bd" Property="BorderThickness" Value="1.5"/></Trigger><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
             . '<Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="MinHeight" Value="32"/></Style>'
             . XamlTabOptionStyle()
 
@@ -275,6 +288,8 @@
         wideControl := Max(optionWidth + 96, 400)
         colMinW := rowLabelWidth + 26 + wideControl + helpReserve + cardChrome
         this._adaptiveSeq := 0
+        this._setSwitchGridSeq := 0
+        this._setHotkeyGridSeq := 0
         this._setHelpSeq := 0
         helpFnByLabel := Map()
         helpFnByLabel[GetLang("多线程数")] := OnClickMutiThreadHelpBtn
@@ -444,22 +459,20 @@
                 . '<TextBox Grid.Column="2" Name="' valName '" Text="' val '" Width="80" Style="{StaticResource RmtSingleLineTextBox}" TextAlignment="Center"/></Grid>', tip)
         }
         card(title, glyph, body, margin := "0", headerRight := "", modId := "") {
-            ; 同一模块的开关按原顺序置顶：每行两个，奇数项留在最后一行左侧。
-            switchCells := "", switchTracks := "", switchCount := 0
+            ; 同一模块的开关按原顺序置顶；列数交给 AdaptiveUniform，宽屏两列、窄屏一列。
+            switchCells := "", switchCount := 0
             while (RegExMatch(body, "@@SET_SWITCH_(\d+)@@", &switchMatch)) {
                 switchRow := this._setSwitchRows[Integer(switchMatch[1])]
                 body := StrReplace(body, switchMatch[0], "")
-                if (Mod(switchCount, 2) == 0) {
-                    switchTracks .= '<RowDefinition Height="Auto"/>'
-                    ; 后续开关行顶部跨三列绘制细线，覆盖中间列间距。
-                    if (switchCount > 0)
-                        switchCells .= '<Border Grid.Row="' (switchCount // 2) '" Grid.ColumnSpan="3" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="0,0.5,0,0" IsHitTestVisible="False"/>'
-                }
-                switchCells .= '<Border Grid.Row="' (switchCount // 2) '" Grid.Column="' (Mod(switchCount, 2) * 2) '">' switchRow '</Border>'
+                ; 底部分割线保留行感；最后一项的线会在下方统一清掉。
+                switchCells .= '<Border BorderBrush="{DynamicResource ControlBorder}" BorderThickness="0,0,0,0.5">' switchRow '</Border>'
                 switchCount += 1
             }
-            if (switchCount)
-                body := '<Border BorderBrush="{DynamicResource ControlBorder}" BorderThickness="' (body == "" ? '0' : '0,0,0,0.5') '"><Grid Tag="SetSwitchGroup"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Grid.RowDefinitions>' switchTracks '</Grid.RowDefinitions>' switchCells '</Grid></Border>' body
+            if (switchCount) {
+                this._setSwitchGridSeq += 1
+                switchGridName := "SetSwitchGrid_" this._setSwitchGridSeq
+                body := '<Border BorderBrush="{DynamicResource ControlBorder}" BorderThickness="' (body == "" ? '0' : '0,0,0,0.5') '"><UniformGrid Name="' switchGridName '" Tag="SetSwitchGroup" Columns="2">' switchCells '</UniformGrid></Border>' body
+            }
             this._setCardSeq += 1
             cardId := "SetCard_" this._setCardSeq
             ; 登记卡片与模块的对应关系，「还原本页」按页反查模块时要用。
@@ -474,30 +487,30 @@
             ; 每张卡的最后一行不画下分隔线；前面的行保留，用于所有类别的统一布局。
             if (!InStr(body, 'Tag="SetHotkeyGroup"'))
                 body := RegExReplace(body, 's)(.*)<Border([^>]*?)BorderThickness="0,0,0,0\.5"', '$1<Border$2BorderThickness="0"')
-            g := glyph == "" ? "" : '<TextBlock Text="' glyph '" FontFamily="' iconFont '" Foreground="{DynamicResource TitleBarForeground}" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Center"/>'
+            ; 卡片头用内容面弱底 + 主文字，不用 L1 标题栏色（见 Gui/UI_LAYERS.md）。
+            g := glyph == "" ? "" : '<TextBlock Text="' glyph '" FontFamily="' iconFont '" Foreground="{DynamicResource TextLink}" FontSize="13" Margin="0,0,8,0" VerticalAlignment="Center"/>'
             if (glyph == "VariableMonitor" || glyph == "MacroMonitor")
-                g := '<Grid Margin="0,0,6,0">' RmtMonitorIcons.Xaml(glyph == "VariableMonitor" ? "variable" : "macro", "{Binding (TextElement.FontSize), RelativeSource={RelativeSource AncestorType=Grid}}", "{DynamicResource TitleBarForeground}") '</Grid>'
+                g := '<Grid Margin="0,0,8,0">' RmtMonitorIcons.Xaml(glyph == "VariableMonitor" ? "variable" : "macro", "{Binding (TextElement.FontSize), RelativeSource={RelativeSource AncestorType=Grid}}", "{DynamicResource TextLink}") '</Grid>'
             if (modId != "")
-                headerRight := '<Button Name="BtnSetReset_' modId '" Content="&#xE72C;" FontFamily="' iconFont '" FontSize="12" Width="22" Height="22" MinHeight="22" Padding="0" Margin="0,0,2,0" VerticalAlignment="Center" Cursor="Hand" ToolTip="' this._XmlEsc(GetLang("重置")) '" Visibility="Visible" Background="Transparent" BorderThickness="1" Foreground="{DynamicResource TextSub}"/>' headerRight
-            ; 卡片间距统一由布局控制：外边距只保留左右，上下恒为 0，底边固定 10。
-            ; 之前把调用方传的「上边距」原样带上（有些卡传了 0,10,0,0），
-            ; 导致同一列里有的卡上方多 10、有的没有，看起来像卡片顶部没对齐。
+                headerRight := '<Button Name="BtnSetReset_' modId '" Style="{StaticResource SetIconBtn}" Content="&#xE72C;" FontFamily="' iconFont '" FontSize="12" Width="24" Height="24" MinHeight="24" Padding="0" Margin="0,0,2,0" VerticalAlignment="Center" ToolTip="' this._XmlEsc(GetLang("重置")) '" Visibility="Visible"/>' headerRight
+            ; 卡片间距：左右保留调用方值，上下恒 0，底边统一 12（4 的倍数密度阶梯）。
             parts := StrSplit(margin == "" ? "0" : margin, ",")
             mLeft := parts.Length >= 1 ? Trim(parts[1]) : "0"
             mRight := parts.Length >= 3 ? Trim(parts[3]) : "0"
-            cardGap := mLeft ",0," mRight ",10"
-            return '<Border Name="' cardId '" Margin="' cardGap '" Background="{DynamicResource ControlBg}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="1" CornerRadius="{DynamicResource CardRadius}" Padding="0">'
-                . '<Grid><Grid.RowDefinitions><RowDefinition Height="30"/><RowDefinition Height="*"/></Grid.RowDefinitions>'
-                . '<Border Background="{DynamicResource TitleBarColor}" CornerRadius="{DynamicResource CardHeaderRadius}" Padding="10,0"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel Orientation="Horizontal" VerticalAlignment="Center">' g '<TextBlock Text="' this._XmlEsc(title) '" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource TitleBarForeground}" VerticalAlignment="Center"/></StackPanel><StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">' headerRight '</StackPanel></Grid></Border>'
-                . '<StackPanel Grid.Row="1" Margin="15,6,15,3">' body '</StackPanel></Grid></Border>'
+            cardGap := mLeft ",0," mRight ",12"
+            return '<Border Name="' cardId '" Margin="' cardGap '" Background="{DynamicResource ControlBg}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1" CornerRadius="{DynamicResource CardRadius}" Padding="0">'
+                . '<Grid><Grid.RowDefinitions><RowDefinition Height="36"/><RowDefinition Height="*"/></Grid.RowDefinitions>'
+                . '<Border Background="{DynamicResource FoldHeaderBg}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="0,0,0,1" CornerRadius="{DynamicResource CardHeaderRadius}" Padding="12,0"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel Orientation="Horizontal" VerticalAlignment="Center">' g '<TextBlock Text="' this._XmlEsc(title) '" FontWeight="SemiBold" FontSize="13" Foreground="{DynamicResource TextMain}" VerticalAlignment="Center"/></StackPanel><StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">' headerRight '</StackPanel></Grid></Border>'
+                . '<StackPanel Grid.Row="1" Margin="12,8,12,8">' body '</StackPanel></Grid></Border>'
         }
         twoCol(l, r := "") {
             ; AHK 只把卡片按原顺序拼进去，不做任何布局计算。
             ; 分几列、每张卡进哪列，全部由引擎按实际渲染高度决定
             ; （见引擎的 AdaptiveColumns）。这样避免在 AHK 里切字符串、算高度。
             ; 只传一组时也走同一个容器：单张卡不会再被写死占左半列。
-            return '<Grid Name="SetAdaptive_' (this._adaptiveSeq += 1) '" VerticalAlignment="Top" HorizontalAlignment="Stretch"'
-                . ' MinWidth="' colMinW '">'
+            ; 不要再写 MinWidth=colMinW：可视区比它窄时，横向滚动又是 Disabled，
+            ; 整卡右侧会被裁掉；单列时开关组尤其明显。列宽下限只传给 AdaptiveColumns。
+            return '<Grid Name="SetAdaptive_' (this._adaptiveSeq += 1) '" VerticalAlignment="Top" HorizontalAlignment="Stretch">'
                 . '<Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
                 . l . r '</Grid>'
         }
@@ -510,8 +523,9 @@
             return '<Expander Header="' GetLang("待确认的原有功能") '" IsExpanded="False" Margin="0,20,0,0" Foreground="{DynamicResource TextSub}"><StackPanel Margin="12">' body '</StackPanel></Expander>'
         }
         page(id, body, visible := false) {
+            ; 页边距走 4 的倍数：左右 12、上下 8/12，与卡片底距 12 对齐。
             return '<StackPanel Name="SetPage_' id '"' (visible ? '' : ' Visibility="Collapsed"') '>'
-                . '<StackPanel Margin="14,6,14,14">' body '</StackPanel></StackPanel>'
+                . '<StackPanel Margin="12,8,12,12">' body '</StackPanel></StackPanel>'
         }
 
         ; ---------- 公共片段 ----------
@@ -562,10 +576,8 @@
                 , ["默认灰度匹配，支持颜色匹配和缩放自适应。", "使用 AHK 内置的图片搜索。"], 132)
             . cmb(GetLang("OCR类别"), "CmbOCRType", ["RapidOCR", "Tesseract OCR", "Windows OCR"], MainSoftData.OCRTypeValue, false, GetLang("Tesseract OCR 可以在插件处下载。")
                 , ["支持多档统一多语言模型。", "使用已下载的 Tesseract 语言包识别。", "使用 Windows 内置 OCR，需安装系统识别语言。"], 132, false, ocrLanguageSuffix), "0,10,0,0", "", "searchModules")
-        systemLayout := '<Grid Name="SetSystemLayout" VerticalAlignment="Top"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
-            . '<StackPanel Grid.Column="0" VerticalAlignment="Top">' systemSoftware systemGeneral '</StackPanel>'
-            . '<StackPanel Grid.Column="2" VerticalAlignment="Top">' systemTabs systemSearch systemJoy '</StackPanel></Grid>'
-        behaviorPage := page("behavior", systemLayout, true)
+        ; 系统页卡片也走 AdaptiveColumns：宽屏瀑布流分栏，窄屏自动单列。
+        behaviorPage := page("behavior", twoCol(systemSoftware . systemGeneral . systemTabs . systemSearch . systemJoy), true)
 
         ; ---------- 页：宏 ----------
         this._setSearchPage := "macro"
@@ -618,11 +630,8 @@
                 . num(GetLang("手柄间隔(ms)"), "JoyIntervalCon", MainSoftData.RecordJoyInterval)
                 . row(GetLang("目标窗口"), '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="' optionWidth '"/><ColumnDefinition Width="40"/></Grid.ColumnDefinitions><TextBox Name="BackgroundWinCon" IsReadOnly="True"' selfTip pathBoxAttr ' Text="' (SubStr(this._XmlEsc(String(MainSoftData.RecordBackgroundWin)), 1, 1) == "{" ? "{}" : "") this._XmlEsc(String(MainSoftData.RecordBackgroundWin)) '"/><Button Grid.Column="1" Name="BtnBgWinEdit" Content="&#xE70F;" FontFamily="' iconFont '" FontSize="14" Width="32" Height="32" MinWidth="32" MinHeight="32" Margin="8,0,0,0" Padding="0" ToolTip="' GetLang("编辑目标窗口") '" AutomationProperties.Name="' GetLang("编辑目标窗口") '"/></Grid>'), "0", "", "recOptions")
 
-        ; 固定左右位置，避免自适应分栏按卡片高度重新排列。
-        recordLayout := '<Grid Name="SetRecordLayout" VerticalAlignment="Top"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
-            . '<StackPanel Grid.Column="0" VerticalAlignment="Top">' recordCommon '</StackPanel>'
-            . '<StackPanel Grid.Column="2" VerticalAlignment="Top">' recordOptions '</StackPanel></Grid>'
-        recordPage := page("record", recordLayout)
+        ; 录制页同样交给 AdaptiveColumns，不再写死左右列。
+        recordPage := page("record", twoCol(recordCommon, recordOptions))
 
         ; ---------- 页：快捷键 ----------
         hotkeyGroups := [
@@ -649,30 +658,21 @@
         hotkeyCards := []
         hotkeyWidth := 160
         for hi, hg in hotkeyGroups {
-            hb := "", hotkeyTracks := "", hotkeyLines := ""
+            hb := ""
             for hdi, hd in hg.defs {
-                if (Mod(hdi, 2))
-                    hotkeyTracks .= '<RowDefinition Height="Auto"/>'
-
                 hv := MainSoftData.HasProp(hd.f) ? String(MainSoftData.%hd.f%) : ""
                 hdisp := hv == "" ? GetLang("无") : FormatHotkeyDisplay(hv)
                 hotkeyRow := row(GetLang(hd.l), '<Grid HorizontalAlignment="Left"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBox Name="Val_' hd.f '" Text="' this._XmlEsc(hdisp) '" Width="' hotkeyWidth '" Style="{StaticResource RmtSingleLineTextBox}" IsReadOnly="True" Background="{DynamicResource InputBg}" Foreground="{DynamicResource InputText}" BorderBrush="{DynamicResource InputStroke}"/><Button Grid.Column="1" Name="BtnEdit_' hd.f '" Content="&#xE70F;" FontFamily="' iconFont '" ToolTip="' GetLang("录入快捷键") '" Width="32" MinWidth="32" Height="32" MinHeight="32" Margin="2,0,0,0" Padding="0"/></Grid>', , , , , , false, true)
-                hb .= '<Border Grid.Row="' ((hdi - 1) // 2) '" Grid.Column="' (Mod(hdi - 1, 2) * 2) '">' hotkeyRow '</Border>'
-                if (Mod(hdi, 2) == 0 && hdi < hg.defs.Length) {
-                    ; 分割线跨过中间留白；搜索隐藏整行时同步隐藏分割线。
-                    hotkeyLines .= '<Border Grid.Row="' ((hdi - 1) // 2) '" Grid.ColumnSpan="3" VerticalAlignment="Bottom" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="0,0,0,0.5" IsHitTestVisible="False"><Border.Style><Style TargetType="Border"><Style.Triggers><MultiDataTrigger><MultiDataTrigger.Conditions>'
-                        . '<Condition Binding="{Binding Visibility, ElementName=SetRow_Val_' hg.defs[hdi - 1].f '}" Value="Collapsed"/>'
-                        . '<Condition Binding="{Binding Visibility, ElementName=SetRow_Val_' hd.f '}" Value="Collapsed"/>'
-                        . '</MultiDataTrigger.Conditions><Setter Property="Visibility" Value="Collapsed"/></MultiDataTrigger></Style.Triggers></Style></Border.Style></Border>'
-                }
+                ; 行底分割线；搜索折叠该行时整格一起隐藏，避免留空线。
+                hb .= '<Border BorderBrush="{DynamicResource ControlBorder}" BorderThickness="0,0,0,0.5"><Border.Style><Style TargetType="Border"><Style.Triggers><DataTrigger Binding="{Binding Visibility, ElementName=SetRow_Val_' hd.f '}" Value="Collapsed"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></Border.Style>' hotkeyRow '</Border>'
             }
-            ; 模块内两项一行，固定 30 DIP 列间距；保留原有控件名与搜索索引。
-            hb := '<Grid Tag="SetHotkeyGroup"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="30"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Grid.RowDefinitions>' hotkeyTracks '</Grid.RowDefinitions>' hb hotkeyLines '</Grid>'
-            ; 全局和调试放左列，完整工具列表放右列。
+            ; 宽屏两项一行，窄屏由 AdaptiveUniform 改单列；保留控件名与搜索索引。
+            this._setHotkeyGridSeq += 1
+            hb := '<UniformGrid Name="SetHotkeyGrid_' this._setHotkeyGridSeq '" Tag="SetHotkeyGroup" Columns="2">' hb '</UniformGrid>'
             mg := (hi == 3) ? "0,10,0,0" : "0"
             hotkeyCards.Push(card(GetLang(hg.title), hg.glyph, hb, mg, "", "hk" hi))
         }
-        hotkeyPage := page("hotkey", twoCol(hotkeyCards[1] . hotkeyCards[3], hotkeyCards[2]))
+        hotkeyPage := page("hotkey", twoCol(hotkeyCards[1] . hotkeyCards[2] . hotkeyCards[3]))
 
         ; ---------- 页：日志 ----------
         ; 通道只有两类；其余事件按级别并入「软件」。
@@ -863,26 +863,28 @@
         pagesAll := behaviorPage . macroPage . recordPage . triggerPage . hotkeyPage . themePage . extensionPage . logPage
         ; 左侧导航底部「还原本页」：把当前设置页的字段恢复默认值。
         ; 搜索时隐藏（那时所有页混在一起，没有「当前页」的概念）。
-        resetNavBtn := '<Button Name="BtnSetPageReset" Content="' this._XmlEsc(GetLang("还原本页")) '" Margin="10,10,10,12" Height="32" MinHeight="32" HorizontalAlignment="Stretch" Cursor="Hand" Visibility="Visible" Background="{DynamicResource ControlBg}" Foreground="{DynamicResource TextMain}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="1">'
-            . '<Button.ToolTip><ToolTip Placement="Mouse" HorizontalOffset="12" VerticalOffset="-8" Padding="11,9" Background="{DynamicResource DropdownBg}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="1">'
+        resetNavBtn := '<Button Name="BtnSetPageReset" Content="' this._XmlEsc(GetLang("还原本页")) '" Margin="8,8,8,8" Height="32" MinHeight="32" HorizontalAlignment="Stretch" Cursor="Hand" Visibility="Visible" Background="Transparent" Foreground="{DynamicResource TextMain}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1">'
+            . '<Button.Template><ControlTemplate TargetType="Button"><Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{DynamicResource ControlRadius}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonPressBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Button.Template>'
+            . '<Button.ToolTip><ToolTip Placement="Mouse" HorizontalOffset="12" VerticalOffset="-8" Padding="11,9" Background="{DynamicResource DropdownBg}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1">'
             . '<TextBlock MaxWidth="320" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextMain}" Text="' this._XmlEsc(GetLang("把当前设置页的所有项恢复为默认值，不影响其它页。")) '"/>'
             . '</ToolTip></Button.ToolTip></Button>'
-        Add('<Grid ' ns '><Grid.Resources>' navStyle . switchStyle . segStyle . radioStyle . fieldStyles '</Grid.Resources>'
+        Add('<Grid ' ns '><Grid.Resources>' navStyle . switchStyle . segStyle . radioStyle . iconBtnStyle . fieldStyles '</Grid.Resources>'
             ; 导航列宽改为 Auto + 下限：写死 153 时其它语言的长文案只能靠 Viewbox 缩字号，
             ; 缩到小得看不清。Auto 让列按最长项撑开，MinWidth 保证短语言时不塌陷。
             . '<Grid.ColumnDefinitions><ColumnDefinition Width="Auto" MinWidth="120" MaxWidth="220"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
-            . '<Border Background="{DynamicResource SidebarColor}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="0,0,1,0" SnapsToDevicePixels="True"><Grid><Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>'
+            ; 左侧导航做成 L2 内嵌卡片，与右栏内容同底，不再整列刷 SidebarColor。
+            . '<Border Margin="8,6,4,10" Padding="0,4,0,0" Background="{DynamicResource ControlBg}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1" CornerRadius="{DynamicResource CardRadius}" SnapsToDevicePixels="True"><Grid><Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>'
             . '<ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>' navAll . '</StackPanel></ScrollViewer>'
             . '<StackPanel Grid.Row="1">' resetNavBtn '</StackPanel></Grid></Border>'
             . '<Grid Grid.Column="1"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>'
-            ; 搜索框与内容区左右对齐：内容区左缘 = ScrollViewer 的 5 + page() 的 14 = 19。
+            ; 搜索框与内容区左右对齐：内容区左缘 = ScrollViewer 的 5 + page() 的 12 = 17。
             ; 右侧要让出滚动条的宽度（约 17），否则搜索框会比内容区右缘多出一截。
             ; 占位提示的左边距按 RmtSingleLineTextBox 的内边距（1.5）对齐，避免压住输入文字。
             ; 与其它输入框一致，显式绑定主题色：RmtSingleLineTextBox 只定义内边距，
             ; 不改色，不写这些属性就会用引擎内置的默认配色，不跟随主题。
-            . '<Grid Margin="19,8,31,4"><TextBox Name="SetSearch" Style="{StaticResource RmtSingleLineTextBox}" VerticalContentAlignment="Center" FontSize="12" Height="32" MinHeight="32" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>'
+            . '<Grid Margin="17,8,29,4"><TextBox Name="SetSearch" Style="{StaticResource RmtSingleLineTextBox}" VerticalContentAlignment="Center" FontSize="12" Height="32" MinHeight="32" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>'
             . '<TextBlock Name="SetSearchHint" Text="' this._XmlEsc(GetLang("搜索设置")) '" IsHitTestVisible="False" Margin="6,0,8,0" VerticalAlignment="Center" Foreground="{DynamicResource TextSub}"/></Grid>'
-            . '<TextBlock Grid.Row="1" Name="SetSearchEmpty" Visibility="Collapsed" Text="' this._XmlEsc(GetLang("没有匹配的设置")) '" Margin="23,4,31,0" Foreground="{DynamicResource TextSub}"/>'
+            . '<TextBlock Grid.Row="1" Name="SetSearchEmpty" Visibility="Collapsed" Text="' this._XmlEsc(GetLang("没有匹配的设置")) '" Margin="21,4,29,0" Foreground="{DynamicResource TextSub}"/>'
             . '<ScrollViewer Grid.Row="2" Margin="5,0,0,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>' pagesAll . '</StackPanel></ScrollViewer>'
             . '</Grid></Grid>')
 
@@ -898,6 +900,15 @@
         ; 组数由 ColorDefs 的 Group 决定，这里按 paletteIdx 逐个启用。
         loop paletteIdx
             this.ui.Update("SetPaletteGrid_" A_Index, "AdaptiveUniform", "340|3")
+        ; 卡片内开关组：CellMin 作下限，引擎还会按子项实测宽度取更大值再决定列数。
+        ; 这样外层只剩一列、卡片被拉宽时，也不会在格子不够宽时硬排两列裁掉右侧。
+        switchCellMin := rowLabelWidth + 26 + 80 + helpReserve + 24
+        loop this._setSwitchGridSeq
+            this.ui.Update("SetSwitchGrid_" A_Index, "AdaptiveUniform", switchCellMin "|2")
+        ; 快捷键组同样按宽度在 1～2 列间切换。
+        hotkeyCellMin := rowLabelWidth + 26 + hotkeyWidth + 40 + helpReserve + 24
+        loop this._setHotkeyGridSeq
+            this.ui.Update("SetHotkeyGrid_" A_Index, "AdaptiveUniform", hotkeyCellMin "|2")
 
         ; ---- 事件 ----
         this._Bind("BtnSetPageReset", "Click", ObjBindMethod(this, "OnSettingPageReset"))

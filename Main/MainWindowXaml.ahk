@@ -1,4 +1,4 @@
-#Requires AutoHotkey v2.0
+﻿#Requires AutoHotkey v2.0
 #Include MainWindow\ControlAdapters.ahk
 
 ; ============================================================================
@@ -276,73 +276,82 @@ class MainWin {
 
         this._BuildStatusBar(main)
 
-        ; ---- 左操作栏（L3 侧栏面，与工作区拉开一档）----
+        ; ---- 左操作栏：一整块 L2 卡片包裹搜索/配置/全局操作/底栏。----
         leftChrome := main.Add("Border").Grid_Row(1).Grid_Column(0)
-            .Background("{DynamicResource SidebarColor}")
-            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("0,0,1,0")
-        left := leftChrome.Add("Grid").Margin("6,6,4,6")
+            .Background("{DynamicResource BgColor}")
+        leftShell := leftChrome.Add("Border").Margin("8,8,4,8").Padding("8")
+            .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}")
+            .BorderThickness("1").CornerRadius("{DynamicResource CardRadius}")
+        left := leftShell.Add("Grid")
         left.Rows("*", "Auto")
         leftTop := left.Add("StackPanel").Grid_Row(0)
         ; 全局搜索在配置名上方：输入即列出位置，点一下跳过去。
         this._BuildGlobalSearch(leftTop, main, titleHeight)
-        ; 当前配置名称：单行居中、非粗体；字号=主题字号；放不下时省略，悬停看全称。
-        leftTop.Add("TextBlock").Name("TxtCurSetting").Margin("0,3,0,2").Text(MySoftData.CurSettingName)
+        leftTop.Add("TextBlock").Name("TxtCurSetting").Margin("0,0,0,8").Text(MySoftData.CurSettingName)
+            .FontSize(12).FontWeight("SemiBold").Foreground("{DynamicResource TextMain}")
             .TextAlignment("Center").HorizontalAlignment("Stretch").VerticalAlignment("Center")
             .TextWrapping("NoWrap").TextTrimming("CharacterEllipsis")
-        sidebarButton := leftTop.Add("Button").Name("BtnConfig").Height(32).MinHeight(32).Margin("0,3,0,2").Style("{StaticResource RmtSidebarBtn}").ToolTip(GetLang("配置管理"))
+        sidebarButton := leftTop.Add("Button").Name("BtnConfig").Height(32).MinHeight(32).Margin("0,0,0,8").Style("{StaticResource RmtSidebarBtn}").ToolTip(GetLang("配置管理"))
         this._AddSidebarButtonContent(sidebarButton, GetLang("配置管理"), 0xE8B7)
-        leftTop.Add("Rectangle").Height(1).Margin("2,6,2,6").Fill("{DynamicResource ControlBorder}").Stretch("Fill")
-        ; 全局操作标题 + 右侧展开按钮（控制休眠/暂停/终止所有宏的快捷键提示显隐，默认显示）
-        globalOps := leftTop.Add("Grid").Margin("4,0,0,4")
-        globalOps.Cols("*", "26")
-        globalOps.Add("TextBlock").Text(GetLang("全局操作")).FontWeight("Bold").FontSize(11).Opacity("0.7")
+
+        ; 全局操作分区头（控制快捷键提示显隐）。
+        opsHead := leftTop.Add("Border").Background("{DynamicResource FoldHeaderBg}")
+            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("0,0,0,1")
+            .CornerRadius("{DynamicResource ControlRadius}").Padding("8,0").Height(32).Margin("0,0,0,8")
+        globalOps := opsHead.Add("Grid")
+        globalOps.Cols("*", "28")
+        globalOps.Add("TextBlock").Text(GetLang("全局操作")).FontWeight("SemiBold").FontSize(12)
+            .Foreground("{DynamicResource TextMain}")
             .VerticalAlignment("Center").HorizontalAlignment("Stretch")
             .TextWrapping("NoWrap").TextTrimming("CharacterEllipsis").ToolTip(GetLang("全局操作"))
-        globalOps.Add("Button").Grid_Column(1).Name("BtnToggleHotkeyHint").Content(Chr(0xE70D)).Width(28).Height(28).MinHeight(28).Margin("0,0,2,0").HorizontalAlignment("Right").VerticalAlignment("Center").FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(10).Style("{StaticResource RmtIconBtn}").ToolTip(GetLang("显示或隐藏快捷键提示")).SetProp("AutomationProperties.Name", GetLang("显示或隐藏快捷键提示"))
+        globalOps.Add("Button").Grid_Column(1).Name("BtnToggleHotkeyHint").Content(Chr(0xE70D)).Width(28).Height(28).MinHeight(28).HorizontalAlignment("Right").VerticalAlignment("Center").FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(10).Style("{StaticResource RmtIconBtn}").ToolTip(GetLang("显示或隐藏快捷键提示")).SetProp("AutomationProperties.Name", GetLang("显示或隐藏快捷键提示"))
         ; 唤醒以亮黄色实底呼应太阳图标。
-        suspendGrid := leftTop.Add("Grid").Height(32).Margin("2,0,0,0")
+        suspendGrid := leftTop.Add("Grid").Height(32)
         sidebarButton := suspendGrid.Add("Button").Name("BtnSuspend").Height(32).MinHeight(32).Style("{StaticResource RmtSidebarBtn}").ToolTip(GetLang("休眠：终止运行中的宏并停止触发"))
         this._AddSidebarButtonContent(sidebarButton, GetLang("休眠"), 0xE708)
         susGridAct := suspendGrid.Add("Grid").Name("SuspendActiveGrid").Visibility("Collapsed")
         sidebarButton := susGridAct.Add("Button").Name("BtnSuspendActive").Height(32).MinHeight(32).Style("{StaticResource WakeBtnActive}").ToolTip(GetLang("唤醒软件，恢复宏触发"))
         this._AddSidebarButtonContent(sidebarButton, GetLang("唤醒"), 0xE706)
         susGridAct.Add("Ellipse").Name("SuspendDot").Width(8).Height(8).Fill("{DynamicResource WarnColor}").HorizontalAlignment("Right").VerticalAlignment("Top").Margin("0,4,4,0").IsHitTestVisible("False")
-        leftTop.Add("TextBlock").Name("TxtSuspendKey").Text(FormatHotkeyDisplay(MainSoftData.SuspendHotkey)).Opacity("0.6").FontSize(11).Margin("0,0,6,0").HorizontalAlignment("Right").TextAlignment("Right")
-        ; 暂停后显示亮绿色实底的继续入口。
-        pauseGrid := leftTop.Add("Grid").Height(32).Margin("2,8,0,0")
+        leftTop.Add("TextBlock").Name("TxtSuspendKey").Text(FormatHotkeyDisplay(MainSoftData.SuspendHotkey))
+            .FontSize(11).Foreground("{DynamicResource TextSub}").HorizontalAlignment("Right").TextAlignment("Right")
+        ; 暂停后显示亮绿色实底的继续入口；上边距保证快捷键提示收起时按钮间距仍在。
+        pauseGrid := leftTop.Add("Grid").Height(32).Margin("0,4,0,0")
         sidebarButton := pauseGrid.Add("Button").Name("BtnPause").Height(32).MinHeight(32).Style("{StaticResource RmtSidebarBtn}").ToolTip(GetLang("暂停所有宏"))
         this._AddSidebarButtonContent(sidebarButton, GetLang("暂停"), 0xE769)
         pauGridAct := pauseGrid.Add("Grid").Name("PauseActiveGrid").Visibility("Collapsed")
         sidebarButton := pauGridAct.Add("Button").Name("BtnPauseActive").Height(32).MinHeight(32).Style("{StaticResource StateBtnActive}").ToolTip(GetLang("继续运行所有已暂停的宏"))
         this._AddSidebarButtonContent(sidebarButton, GetLang("继续"), 0xE768)
         pauGridAct.Add("Ellipse").Name("PauseDot").Width(8).Height(8).Fill("{DynamicResource SuccessColor}").HorizontalAlignment("Right").VerticalAlignment("Top").Margin("0,4,4,0").IsHitTestVisible("False")
-        leftTop.Add("TextBlock").Name("TxtPauseKey").Text(FormatHotkeyDisplay(MainSoftData.PauseHotkey)).Opacity("0.6").FontSize(11).Margin("0,0,6,0").HorizontalAlignment("Right").TextAlignment("Right")
-        sidebarButton := leftTop.Add("Button").Name("BtnKill").Height(32).MinHeight(32).Margin("0,8,0,0").Style("{StaticResource RmtDangerBtn}").ToolTip(GetLang("只终止正在运行的宏，触发保持有效"))
+        leftTop.Add("TextBlock").Name("TxtPauseKey").Text(FormatHotkeyDisplay(MainSoftData.PauseHotkey))
+            .FontSize(11).Foreground("{DynamicResource TextSub}").HorizontalAlignment("Right").TextAlignment("Right")
+        sidebarButton := leftTop.Add("Button").Name("BtnKill").Height(32).MinHeight(32).Margin("0,4,0,0").Style("{StaticResource RmtDangerBtn}").ToolTip(GetLang("只终止正在运行的宏，触发保持有效"))
         this._AddSidebarButtonContent(sidebarButton, GetLang("终止"), 0xE71A)
-        leftTop.Add("TextBlock").Name("TxtKillKey").Text(FormatHotkeyDisplay(MainSoftData.KillMacroHotkey)).Opacity("0.6").FontSize(11).Margin("0,0,6,0").HorizontalAlignment("Right").TextAlignment("Right").Foreground("{DynamicResource TextMain}")
+        leftTop.Add("TextBlock").Name("TxtKillKey").Text(FormatHotkeyDisplay(MainSoftData.KillMacroHotkey))
+            .FontSize(11).Foreground("{DynamicResource TextSub}").HorizontalAlignment("Right").TextAlignment("Right")
 
-        ; 重启、开发入口和文档属于低频操作，统一下沉到底部，避免与运行控制混在一起。
+        ; 重启、文档与保存：低频入口沉底，保存用主操作描边。
         leftBottom := left.Add("StackPanel").Grid_Row(1).VerticalAlignment("Bottom")
-        leftBottom.Add("Rectangle").Height(1).Margin("2,4,2,6").Fill("{DynamicResource ControlBorder}").Stretch("Fill")
+        leftBottom.Add("Rectangle").Height(1).Margin("0,8,0,8").Fill("{DynamicResource ControlBorder}").Stretch("Fill")
         ; 需重启提示：用主题警告色，随主题变化。
         leftBottom.Add("TextBlock").Name("TxtRestartState").Text("").Visibility("Collapsed")
-            .FontSize(10).FontWeight("SemiBold").Foreground("{DynamicResource WarnColor}").Margin("2,0,2,3")
+            .FontSize(10).FontWeight("SemiBold").Foreground("{DynamicResource WarnColor}").Margin("0,0,0,4")
             .HorizontalAlignment("Center").TextAlignment("Center")
-        restartGrid := leftBottom.Add("Grid").Height(32).Margin("0,0,0,2")
+        restartGrid := leftBottom.Add("Grid").Height(32).Margin("0,0,0,4")
         sidebarButton := restartGrid.Add("Button").Name("BtnReload").Height(32).MinHeight(32).Style("{StaticResource RmtSidebarBtn}").ToolTip(GetLang("重启"))
         this._AddSidebarButtonContent(sidebarButton, GetLang("重启"), 0xE777)
         restartReadyGrid := restartGrid.Add("Grid").Name("RestartReadyGrid").Visibility("Collapsed")
         sidebarButton := restartReadyGrid.Add("Button").Name("BtnReloadReady").Height(32).MinHeight(32).Style("{StaticResource RmtRestartReadyBtn}").ToolTip(GetLang("重启"))
         this._AddSidebarButtonContent(sidebarButton, GetLang("重启"), 0xE777)
-        ; 开发入口、文档和应用按钮同样在底部。
-        sidebarButton := leftBottom.Add("Button").Name("BtnHelp").Height(32).MinHeight(32).Margin("0,0,0,4").Style("{StaticResource RmtSidebarBtn}").ToolTip(GetLang("打开 RMT 使用文档"))
+        sidebarButton := leftBottom.Add("Button").Name("BtnHelp").Height(32).MinHeight(32).Margin("0,0,0,8").Style("{StaticResource RmtSidebarBtn}").ToolTip(GetLang("打开 RMT 使用文档"))
         this._AddSidebarButtonContent(sidebarButton, GetLang("文档"), 0xE8A5)
-        ; 待应用提示：用主题主文字色。Accent 在暗色主题下压深底发暗，读不清。
+        ; 待应用提示：用主题次级文字色，避免暗色主题下 Accent 压底发暗。
         leftBottom.Add("TextBlock").Name("TxtSaveState").Text("").Visibility("Collapsed")
-            .FontSize(10).Foreground("{DynamicResource TextMain}").Opacity("0.75").Margin("2,0,2,3")
+            .FontSize(10).Foreground("{DynamicResource TextSub}").Margin("0,0,0,4")
             .HorizontalAlignment("Center").TextAlignment("Center")
         saveGrid := leftBottom.Add("Grid").Height(36)
-        sidebarButton := saveGrid.Add("Button").Name("BtnSave").Height(36).MinHeight(36).Margin("0").FontWeight("Bold").ToolTip(GetLang("所有修改应用并保存后才生效"))
+        sidebarButton := saveGrid.Add("Button").Name("BtnSave").Height(36).MinHeight(36).Margin("0")
+            .FontWeight("SemiBold").Style("{StaticResource RmtPrimaryActionBtn}").ToolTip(GetLang("所有修改应用并保存后才生效"))
         this._AddSidebarButtonContent(sidebarButton, GetLang("应用并保存"), 0xE74E)
         saveGrid.Add("Ellipse").Name("SaveDirtyDot").Width(8).Height(8).Fill("{DynamicResource Accent}")
             .HorizontalAlignment("Right").VerticalAlignment("Top").Margin("0,4,4,0")
@@ -388,8 +397,10 @@ class MainWin {
                 tabItem.Tag("first")
             else if (pos == this._tabOrder.Length)
                 tabItem.Tag("last")
-            ; 页签内容区统一外层边框；与页签条之间留 5 DIP 间隔，两条线不再叠在一起
-            bd := tabItem.Add("Border").BorderThickness("1.5").BorderBrush("{DynamicResource OutlineStroke}").CornerRadius("4").Margin("4,5,2,2").Padding("2,2,0,2")
+            ; 页签内容壳：轻描边圆角；内边距交给各页自己控，避免工具页等再叠一层变宽。
+            bd := tabItem.Add("Border").BorderThickness("1").BorderBrush("{DynamicResource ControlBorder}")
+                .CornerRadius("{DynamicResource CardRadius}").Margin("4,4,4,4").Padding("0")
+                .Background("{DynamicResource BgColor}")
             bd.Apply({SnapsToDevicePixels: "True", UseLayoutRounding: "True", ClipToBounds: "False"})
             if (this._useVirtual.Has(idx)) {
                 ; 宏/模块显示区：自适应剩余空间
@@ -415,8 +426,11 @@ class MainWin {
                     .Margin("0").UseLayoutRounding("False").SnapsToDevicePixels("True").Panel_ZIndex(1)
                     .VirtualizingPanel_IsVirtualizing("True").VirtualizingPanel_VirtualizationMode("Standard")
                     .VirtualizingPanel_CacheLength("2,2").VirtualizingPanel_CacheLengthUnit("Page")
-                ; 吸顶折叠头 overlay（sticky header）：滚动时当前模块头钉在列表顶部
-                vg.Add("ContentControl").Name("VLSticky_" idx).Grid_Column(0).VerticalAlignment("Top").HorizontalAlignment("Stretch").Visibility("Collapsed").Margin("0").UseLayoutRounding("False").SnapsToDevicePixels("True").Panel_ZIndex(1)
+                ; 吸顶折叠头 overlay（sticky header）：滚动时当前模块头钉在列表顶部。
+                ; Stretch 与 ListBoxItem 一致；右侧 Margin 由 VirtualList 按滚动条可见性同步（避免比视口宽一截导致整行右偏）。
+                vg.Add("ContentControl").Name("VLSticky_" idx).Grid_Column(0).VerticalAlignment("Top").HorizontalAlignment("Stretch")
+                    .HorizontalContentAlignment("Stretch").VerticalContentAlignment("Stretch")
+                    .Visibility("Collapsed").Margin("0").UseLayoutRounding("False").SnapsToDevicePixels("True").Panel_ZIndex(1)
                 ; AI 侧栏只在当前页签建：8 个宏页签各带一份是本窗口 XAML 的主要体积，
                 ; 而同一时刻只显示一份。其余页签先不建，首次切过去再注入（见 _EnsureAiPanel）。
                 if (idx == MainSoftData.TableIndex) {
@@ -449,6 +463,7 @@ class MainWin {
                     bd.Padding("0,0,0,0")
                     sv.Add("Grid").Name("Panel_" idx).Margin("0,0,4,0")
                 } else
+                    ; 工具/帮助/支持我们/特别感谢共用这一套内容边距。
                     sv.Add("StackPanel").Name("Panel_" idx).Margin("8,6,8,10")
             }
         }
@@ -463,7 +478,7 @@ class MainWin {
             . '<Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>'
             ; 页签条整条声明为「可命中」，不当作窗口标题栏拖动区。
             ; 外层 Grid 是给引擎的行横线留位置：换行后每行补一条通栏线。
-            . '<Border Grid.Row="0" Margin="4,0,2,0" CornerRadius="{DynamicResource ControlRadius}" BorderThickness="1.5" BorderBrush="{DynamicResource OutlineStroke}" Padding="0" SnapsToDevicePixels="True" WindowChrome.IsHitTestVisibleInChrome="True">'
+            . '<Border Grid.Row="0" Margin="4,0,2,0" CornerRadius="{DynamicResource ControlRadius}" BorderThickness="1" BorderBrush="{DynamicResource ControlBorder}" Padding="0" SnapsToDevicePixels="True" WindowChrome.IsHitTestVisibleInChrome="True">'
             . '<Grid><WrapPanel Orientation="Horizontal" IsItemsHost="True"/></Grid></Border>'
             . '<Border Grid.Row="1" Background="Transparent"><ContentPresenter ContentSource="SelectedContent"/></Border>'
             . '</Grid></ControlTemplate></Setter.Value></Setter></Style>'
@@ -472,7 +487,7 @@ class MainWin {
             . '<Setter Property="Foreground" Value="{DynamicResource SuccessColor}"/>'
             . '<Setter Property="Background" Value="{DynamicResource SuccessBadgeBg}"/>'
             . '<Setter Property="BorderBrush" Value="{DynamicResource SuccessColor}"/>'
-            . '<Setter Property="BorderThickness" Value="1.5"/>'
+            . '<Setter Property="BorderThickness" Value="1"/>'
             . '<Setter Property="Padding" Value="10,0"/>'
             . '<Setter Property="HorizontalContentAlignment" Value="Center"/>'
             . '<Setter Property="VerticalContentAlignment" Value="Center"/>'
@@ -497,8 +512,8 @@ class MainWin {
         defaultBtnStyle := '<Style TargetType="Button">'
             . '<Setter Property="Foreground" Value="{DynamicResource TextMain}"/>'
             . '<Setter Property="Background" Value="{DynamicResource ControlBg}"/>'
-            . '<Setter Property="BorderBrush" Value="{DynamicResource OutlineStroke}"/>'
-            . '<Setter Property="BorderThickness" Value="1.5"/>'
+            . '<Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>'
+            . '<Setter Property="BorderThickness" Value="1"/>'
             . '<Setter Property="Padding" Value="10,0"/>'
             . '<Setter Property="HorizontalContentAlignment" Value="Center"/>'
             . '<Setter Property="VerticalContentAlignment" Value="Center"/>'
@@ -513,13 +528,30 @@ class MainWin {
         primaryActionBtnStyle := StrReplace(defaultBtnStyle, '<Style TargetType="Button">', '<Style x:Key="RmtPrimaryActionBtn" TargetType="Button">')
         primaryActionBtnStyle := StrReplace(primaryActionBtnStyle, "MainButtonHoverBg", "MainActionHoverBg")
         primaryActionBtnStyle := StrReplace(primaryActionBtnStyle, "MainButtonPressBg", "MainActionPressBg")
-        ; 侧栏按钮别名（与默认按钮交互一致，便于显式引用）
-        sidebarBtnStyle := '<Style x:Key="RmtSidebarBtn" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"/>'
+        ; 静态主操作描边：静止态也用 Accent，和侧栏普通按钮区分。
+        primaryActionBtnStyle := StrReplace(primaryActionBtnStyle, 'BorderBrush" Value="{DynamicResource ControlBorder}"', 'BorderBrush" Value="{DynamicResource Accent}"')
+        ; 侧栏操作按钮：叠在卡片上时透明底/描边，悬停再抬起 + Accent 描边。
+        sidebarBtnStyle := '<Style x:Key="RmtSidebarBtn" TargetType="Button">'
+            . '<Setter Property="Foreground" Value="{DynamicResource TextMain}"/>'
+            . '<Setter Property="Background" Value="Transparent"/>'
+            . '<Setter Property="BorderBrush" Value="Transparent"/>'
+            . '<Setter Property="BorderThickness" Value="1"/>'
+            . '<Setter Property="Padding" Value="8,0"/>'
+            . '<Setter Property="HorizontalContentAlignment" Value="Center"/>'
+            . '<Setter Property="VerticalContentAlignment" Value="Center"/>'
+            . '<Setter Property="Cursor" Value="Hand"/>'
+            . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
+            . '<Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{DynamicResource ControlRadius}" Padding="{TemplateBinding Padding}"' this._BorderSnap() '>'
+            . '<ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" Margin="0"/>'
+            . '</Border>'
+            . '<ControlTemplate.Triggers>' this._RmtBtnInteractionTriggers("Bd") '</ControlTemplate.Triggers>'
+            . '</ControlTemplate></Setter.Value></Setter>'
+            . '</Style>'
         ; 终止按钮使用与删除按钮相同的淡红背景，文字沿用普通颜色。
         ; 悬停/按下由主题错误色与窗口底色混合，保持明显反馈。
         dangerBtnStyle := '<Style x:Key="RmtDangerBtn" TargetType="Button">'
             . '<Setter Property="Foreground" Value="{DynamicResource TextMain}"/><Setter Property="Background" Value="{DynamicResource MainDeleteButtonBg}"/>'
-            . '<Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="BorderThickness" Value="1.5"/>'
+            . '<Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="BorderThickness" Value="1"/>'
             . '<Setter Property="Padding" Value="10,0"/><Setter Property="HorizontalContentAlignment" Value="Center"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Cursor" Value="Hand"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{DynamicResource ControlRadius}" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/></Border><ControlTemplate.Triggers>'
             . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainDangerHoverBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ErrorColor}"/></Trigger>'
@@ -528,7 +560,7 @@ class MainWin {
         ; 已应用但仍需重启：用警告色描边强调重启入口，不使用危险操作的错误色语义。
         restartReadyBtnStyle := '<Style x:Key="RmtRestartReadyBtn" TargetType="Button">'
             . '<Setter Property="Foreground" Value="{DynamicResource WarnBadgeText}"/><Setter Property="Background" Value="#18000000"/>'
-            . '<Setter Property="BorderBrush" Value="{DynamicResource WarnColor}"/><Setter Property="BorderThickness" Value="1.5"/>'
+            . '<Setter Property="BorderBrush" Value="{DynamicResource WarnColor}"/><Setter Property="BorderThickness" Value="1"/>'
             . '<Setter Property="Padding" Value="10,0"/><Setter Property="HorizontalContentAlignment" Value="Center"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Cursor" Value="Hand"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{DynamicResource ControlRadius}" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/></Border><ControlTemplate.Triggers>'
             . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainWarnHoverBg}"/></Trigger>'
@@ -575,7 +607,7 @@ class MainWin {
             . '<Ellipse x:Name="SelDot" Width="6" Height="6" Fill="{DynamicResource Accent}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-3,-1,-3" Visibility="Collapsed" IsHitTestVisible="False"/>'
             . '</Grid>'
             . '</Border>'
-            . '<Rectangle x:Name="Divider" Width="2" Fill="{DynamicResource ControlBorder}" HorizontalAlignment="Right" VerticalAlignment="Stretch" Margin="0,3,0,3" IsHitTestVisible="False" SnapsToDevicePixels="True" RenderOptions.EdgeMode="Aliased"/>'
+            . '<Rectangle x:Name="Divider" Width="1" Fill="{DynamicResource ControlBorder}" HorizontalAlignment="Right" VerticalAlignment="Stretch" Margin="0,4,0,4" IsHitTestVisible="False" SnapsToDevicePixels="True" RenderOptions.EdgeMode="Aliased"/>'
             . '</Grid>'
             . '<ControlTemplate.Triggers>'
             . '<MultiTrigger><MultiTrigger.Conditions>'
@@ -1172,7 +1204,7 @@ class MainWin {
         row := button.Add("DockPanel").LastChildFill("True")
         row.Add("TextBlock").DockPanel_Dock("Left").Text(Chr(glyph))
             .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets")
-            .FontSize(14).Margin("0,0,7,0").VerticalAlignment("Center")
+            .FontSize(14).Margin("0,0,8,0").VerticalAlignment("Center")
         row.Add("TextBlock").Text(label).VerticalAlignment("Center")
             .TextWrapping("NoWrap").TextTrimming("CharacterEllipsis")
     }

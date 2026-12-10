@@ -328,6 +328,7 @@ public partial class AhkWpfEngine
         public double CellMin = 200;
         public int MaxCols = 3;
         public int Cols = -1;
+        public double LastNeed = 200; // 上次用于算列数的单格需求宽度（含内容实测）
         public bool Pending;
     }
 
@@ -362,6 +363,22 @@ public partial class AhkWpfEngine
             ScheduleUniform(grid, st);
     }
 
+    // 单格真实需求：AHK 传入的 CellMin 与子项无约束测量宽度取较大值。
+    // 只靠 CellMin 时，外层一列把卡片拉宽后仍可能排两列，格子比内容窄就把右侧裁掉。
+    private static double MeasureUniformCellNeed(UniformGrid grid, double cellMin)
+    {
+        double need = cellMin;
+        foreach (UIElement child in grid.Children)
+        {
+            if (child == null || child.Visibility == Visibility.Collapsed) continue;
+            child.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            double w = child.DesiredSize.Width;
+            if (!double.IsNaN(w) && !double.IsInfinity(w) && w > need)
+                need = w;
+        }
+        return need;
+    }
+
     private static void ScheduleUniform(UniformGrid grid, UniformState st)
     {
         if (st.Pending) return;
@@ -372,11 +389,15 @@ public partial class AhkWpfEngine
             double avail = grid.ActualWidth;
             if (double.IsNaN(avail) || avail <= 0) return;
 
-            int cols = (int)Math.Floor(avail / st.CellMin);
+            double need = MeasureUniformCellNeed(grid, st.CellMin);
+            st.LastNeed = need;
+
+            int cols = (int)Math.Floor(avail / need);
             if (cols < 1) cols = 1;
             if (cols > st.MaxCols) cols = st.MaxCols;
-            // 迟滞：减少列数时多让 30 像素
-            if (cols < st.Cols && avail >= st.Cols * st.CellMin - 30) cols = st.Cols;
+            // 迟滞只在「仍能完整放下当前列数」时保留，避免差几像素就闪列，
+            // 也避免旧逻辑减 30 后继续两列、格子比内容窄把右侧裁掉。
+            if (cols < st.Cols && avail + 0.5 >= st.Cols * need) cols = st.Cols;
             if (cols == st.Cols && grid.Columns == cols) return;
 
             st.Cols = cols;

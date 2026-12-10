@@ -1,4 +1,4 @@
-
+﻿
     ; ============ 工具页 ============
     BuildToolTab() {
         ; §23 Panel_ 编号 = TableInfo 位置：表集合新增「网络宏」后 Tool 起顺延 +1，改按 Symbol 动态取位
@@ -8,7 +8,7 @@
         ns := 'xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"'
         iconFont := 'Segoe Fluent Icons, Segoe MDL2 Assets'
         field(label, name, value) {
-            return '<Grid Margin="0,0,32,10"><Grid.ColumnDefinitions><ColumnDefinition Width="' CmdEditorForm.LabelWidth() '"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
+            return '<Grid Margin="0,0,8,8" HorizontalAlignment="Stretch"><Grid.ColumnDefinitions><ColumnDefinition Width="' CmdEditorForm.LabelWidth() '"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
                 . CmdEditorForm.LabelXaml(label)
                 . '<TextBox Grid.Column="1" Name="' name '" Text="' this._XmlEsc(value) '" Style="{StaticResource RmtSingleLineTextBox}" Height="26" MinHeight="26" VerticalContentAlignment="Center" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/></Grid>'
         }
@@ -16,73 +16,100 @@
             return field(RTrim(label, " ：:"), "TxtTool" key, MouseProcessMonitor.Text(key))
         }
         card(title, glyph, body, margin := "0", headerRight := "") {
-            glyphXaml := glyph == "" ? "" : '<TextBlock Text="' glyph '" FontFamily="' iconFont '" Foreground="{DynamicResource TitleBarForeground}" FontSize="13" Margin="0,0,7,0" VerticalAlignment="Center"/>'
-            ; 与设置页卡片一致：外边距只保留左右，上下恒为 0、底边固定 10，
-            ; 这样同一列里的卡片上下之间总有 10 的间隔。
+            ; 与设置页同一套卡片层次：L2 面 + 轻描边 + 弱标题条，不用 L1 铬色。
+            glyphXaml := glyph == "" ? "" : '<TextBlock Text="' glyph '" FontFamily="' iconFont '" Foreground="{DynamicResource TextLink}" FontSize="13" Margin="0,0,8,0" VerticalAlignment="Center"/>'
             parts := StrSplit(margin == "" ? "0" : margin, ",")
             mLeft := parts.Length >= 1 ? Trim(parts[1]) : "0"
             mRight := parts.Length >= 3 ? Trim(parts[3]) : "0"
-            cardGap := mLeft ",0," mRight ",10"
-            return '<Border Margin="' cardGap '" Background="{DynamicResource ControlBg}" BorderBrush="{DynamicResource OutlineStroke}" TextElement.Foreground="{DynamicResource TextMain}" BorderThickness="1" CornerRadius="{DynamicResource CardRadius}" Padding="0">'
-                . '<Grid><Grid.RowDefinitions><RowDefinition Height="30"/><RowDefinition Height="*"/></Grid.RowDefinitions>'
-                . '<Border Background="{DynamicResource TitleBarColor}" CornerRadius="{DynamicResource CardHeaderRadius}" Padding="12,0"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel Orientation="Horizontal" VerticalAlignment="Center">' glyphXaml '<TextBlock Text="' this._XmlEsc(title) '" FontWeight="Bold" Foreground="{DynamicResource TitleBarForeground}" VerticalAlignment="Center"/></StackPanel><StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">' headerRight '</StackPanel></Grid></Border>'
-                . '<Grid Grid.Row="1" Margin="14,12,14,4">' body '</Grid></Grid></Border>'
+            cardGap := mLeft ",0," mRight ",12"
+            return '<Border Margin="' cardGap '" Background="{DynamicResource ControlBg}" BorderBrush="{DynamicResource ControlBorder}" TextElement.Foreground="{DynamicResource TextMain}" BorderThickness="1" CornerRadius="{DynamicResource CardRadius}" Padding="0">'
+                . '<Grid><Grid.RowDefinitions><RowDefinition Height="36"/><RowDefinition Height="*"/></Grid.RowDefinitions>'
+                . '<Border Background="{DynamicResource FoldHeaderBg}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="0,0,0,1" CornerRadius="{DynamicResource CardHeaderRadius}" Padding="12,0"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel Orientation="Horizontal" VerticalAlignment="Center">' glyphXaml '<TextBlock Text="' this._XmlEsc(title) '" FontWeight="SemiBold" FontSize="13" Foreground="{DynamicResource TextMain}" VerticalAlignment="Center"/></StackPanel><StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">' headerRight '</StackPanel></Grid></Border>'
+                . '<Grid Grid.Row="1" Margin="12,8,12,8">' body '</Grid></Grid></Border>'
+        }
+        ; 卡片内容网格：按钮与监视字段各用一份 UniformGrid，列数交给引擎 AdaptiveUniform。
+        this._toolUniformSeq := 0
+        this._toolUniformSpecs := []
+        uniformBody(cells, cellMin, maxCols) {
+            this._toolUniformSeq += 1
+            this._toolUniformSpecs.Push(cellMin "|" maxCols)
+            return '<UniformGrid Name="ToolUniform_' this._toolUniformSeq '" Columns="' maxCols '">' cells '</UniformGrid>'
         }
         toolBtn(name, glyph, text, tip := "") {
             tipXaml := tip == "" ? "" : ' ToolTip="' this._XmlEsc(tip) '"'
-            return '<Button Name="' name '"' tipXaml ' Width="140" Height="80" MinHeight="80" Padding="10,6" Margin="0,0,12,8" Background="{DynamicResource ControlBg}" Foreground="{DynamicResource TextMain}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1" Cursor="Hand">'
+            ; 固定宽度改为最小宽度：格子变宽时按钮跟着铺满，窄屏由 AdaptiveUniform 减列。
+            return '<Button Name="' name '" Style="{StaticResource ToolTileBtn}"' tipXaml ' MinWidth="120" Height="80" MinHeight="80" Padding="10,8" Margin="4" HorizontalAlignment="Stretch" Cursor="Hand">'
                 . '<StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"><TextBlock Text="' glyph '" FontFamily="' iconFont '" FontSize="32" HorizontalAlignment="Center" Margin="0,0,0,6"/><TextBlock Text="' this._XmlEsc(text) '" TextWrapping="Wrap" TextAlignment="Center"/></StackPanel></Button>'
         }
 
         monitorBody := '<Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>'
             . '<StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,12" VerticalAlignment="Center"><TextBlock Text="&#xE962;" FontFamily="' iconFont '" Foreground="{DynamicResource TextLink}" Margin="0,0,7,0" VerticalAlignment="Center"/><TextBlock Text="' GetLang("鼠标信息：") '" FontWeight="Bold" VerticalAlignment="Center"/><TextBlock Name="TxtToolCheckKey" Text="' FormatHotkeyDisplay(MainSoftData.ToolCheckHotkey) '" Opacity="0.65" Margin="9,0,8,0" VerticalAlignment="Center"/><CheckBox Name="ChkToolCheck" Style="{StaticResource ToolSwitch}"/> </StackPanel>'
-            . '<UniformGrid Grid.Row="1" Columns="4">'
-            . field("屏幕坐标", "TxtMousePos", MainSoftData.PosStr)
-            . field("客户区坐标", "TxtWinPos", MainSoftData.WinPosStr)
-            . field("窗口位置", "TxtWinOrigin", MainSoftData.WinOriginStr)
-            . field("窗口宽高", "TxtWinSize", MainSoftData.WinSizeStr)
-            . field("窗口标题", "TxtProcessTile", MainSoftData.ProcessTile)
-            . field("进程名", "TxtProcessName", MainSoftData.ProcessName)
-            . field("窗口类", "TxtProcessClass", MainSoftData.ProcessClass)
-            . field("进程 PID", "TxtProcessPid", MainSoftData.ProcessPid)
-            . field("句柄 Id", "TxtProcessId", MainSoftData.ProcessId)
-            . field("位置颜色", "TxtColor", MainSoftData.Color)
-            . processField("StartTimeVar", "启动时间：")
-            . processField("UptimeVar", "运行时长：")
-            . processField("CpuVar", "CPU 占用：")
-            . processField("GpuVar", "GPU 占用：") '</UniformGrid></Grid>'
+            . '<Grid Grid.Row="1">' uniformBody(
+                field("屏幕坐标", "TxtMousePos", MainSoftData.PosStr)
+                . field("客户区坐标", "TxtWinPos", MainSoftData.WinPosStr)
+                . field("窗口位置", "TxtWinOrigin", MainSoftData.WinOriginStr)
+                . field("窗口宽高", "TxtWinSize", MainSoftData.WinSizeStr)
+                . field("窗口标题", "TxtProcessTile", MainSoftData.ProcessTile)
+                . field("进程名", "TxtProcessName", MainSoftData.ProcessName)
+                . field("窗口类", "TxtProcessClass", MainSoftData.ProcessClass)
+                . field("进程 PID", "TxtProcessPid", MainSoftData.ProcessPid)
+                . field("句柄 Id", "TxtProcessId", MainSoftData.ProcessId)
+                . field("位置颜色", "TxtColor", MainSoftData.Color)
+                . processField("StartTimeVar", "启动时间：")
+                . processField("UptimeVar", "运行时长：")
+                . processField("CpuVar", "CPU 占用：")
+                . processField("GpuVar", "GPU 占用："), 280, 4) '</Grid></Grid>'
 
-        softwareBody := '<WrapPanel>' toolBtn("BtnFileCheck", "&#xE8B7;", GetLang("文件校验"), OnClickFileCheckHelpBtn())
+        softwareBody := uniformBody(toolBtn("BtnFileCheck", "&#xE8B7;", GetLang("文件校验"), OnClickFileCheckHelpBtn())
             . toolBtn("BtnToolShareRepo", "&#xE753;", GetLang("共享仓库"), GetLang("浏览和下载社区分享的宏配置。"))
             . toolBtn("BtnToolUpdate", "&#xE895;", GetLang("检查更新"), GetLang("检查新版本并按提示下载更新。"))
             . toolBtn("BtnToolBugFeedback", "&#xE7BA;", GetLang("Bug 反馈"), GetLang("提交软件问题，支持附带截图和日志。"))
-            . toolBtn("BtnToolFeatureRequest", "&#xE8F2;", GetLang("需求建议"), GetLang("提交功能需求和改进建议。"))
-            . '</WrapPanel>'
-        textBody := '<WrapPanel>' toolBtn("BtnStt", "&#xE720;", GetLang("语音输入"))
+            . toolBtn("BtnToolFeatureRequest", "&#xE8F2;", GetLang("需求建议"), GetLang("提交功能需求和改进建议。")), 140, 6)
+        textBody := uniformBody(toolBtn("BtnStt", "&#xE720;", GetLang("语音输入"))
             . toolBtn("BtnTextShot", "&#xE7A8;", GetLang("截图取字"))
             . toolBtn("BtnTextImage", "&#xE8B9;", GetLang("图片取字"))
             . toolBtn("BtnTranslateShot", "&#xF2B7;", GetLang("截图翻译"))
             . toolBtn("BtnTranslateImage", "&#xF2B7;", GetLang("图片翻译"))
             . toolBtn("BtnTextTranslate", "&#xF2B7;", GetLang("文本翻译"))
-            . toolBtn("BtnTextDiff", "&#xE8F1;", GetLang("文本对比")) '</WrapPanel>'
-        imageBody := '<WrapPanel>' toolBtn("BtnToolScreenshot", "&#xE722;", GetLang("截图"))
+            . toolBtn("BtnTextDiff", "&#xE8F1;", GetLang("文本对比")), 140, 6)
+        imageBody := uniformBody(toolBtn("BtnToolScreenshot", "&#xE722;", GetLang("截图"))
             . toolBtn("BtnImageCompress", "&#xE8B3;", GetLang("压缩"))
-            . toolBtn("BtnImageEditor", "&#xE790;", GetLang("图片编辑")) '</WrapPanel>'
-        generalBody := '<WrapPanel>' toolBtn("BtnToolFreePaste", "&#xE70B;", GetLang("自由贴"))
+            . toolBtn("BtnImageEditor", "&#xE790;", GetLang("图片编辑")), 140, 6)
+        generalBody := uniformBody(toolBtn("BtnToolFreePaste", "&#xE70B;", GetLang("自由贴"))
             . toolBtn("BtnFileManage", "&#xE8B7;", GetLang("文件管理"))
             . toolBtn("BtnDiskClean", "&#xE7F1;", GetLang("磁盘清理"))
             . toolBtn("BtnQrDecode", "&#xED14;", GetLang("二维码识别"))
-            . toolBtn("BtnQrGenerate", "&#xED14;", GetLang("二维码生成")) '</WrapPanel>'
+            . toolBtn("BtnQrGenerate", "&#xED14;", GetLang("二维码生成")), 140, 6)
 
-        toolXaml := '<StackPanel ' ns ' Margin="2,2,3,10" TextElement.Foreground="{DynamicResource TextMain}"><StackPanel.Resources>'
-            . '<Style x:Key="ToolSwitch" TargetType="CheckBox"><Setter Property="Margin" Value="0"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox"><StackPanel Orientation="Horizontal"><Border x:Name="Track" Width="34" Height="18" CornerRadius="9" Background="{DynamicResource ControlBorder}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="1"><Ellipse x:Name="Thumb" Width="12" Height="12" Fill="{DynamicResource ControlBg}" HorizontalAlignment="Left" Margin="2"/></Border><ContentPresenter Margin="7,0,0,0" VerticalAlignment="Center"/></StackPanel><ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="Track" Property="Background" Value="{DynamicResource ActionBg}"/><Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/></Trigger><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Track" Property="Background" Value="{DynamicResource MainSwitchHoverBg}"/><Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger><MultiTrigger><MultiTrigger.Conditions><Condition Property="IsChecked" Value="True"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions><Setter TargetName="Track" Property="Background" Value="{DynamicResource MainActionHoverBg}"/></MultiTrigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="Track" Property="Background" Value="{DynamicResource MainSwitchPressBg}"/><Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger><MultiTrigger><MultiTrigger.Conditions><Condition Property="IsChecked" Value="True"/><Condition Property="IsPressed" Value="True"/></MultiTrigger.Conditions><Setter TargetName="Track" Property="Background" Value="{DynamicResource MainActionPressBg}"/></MultiTrigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
-            . '</StackPanel.Resources>'
-            . card(GetLang("监视"), "&#xE7B3;", monitorBody)
+        ; 卡片本身也走引擎 AdaptiveColumns：宽屏多列瀑布流，窄屏自动单列。
+        toolCards := card(GetLang("监视"), "&#xE7B3;", monitorBody)
             . card(GetLang("软件"), "&#xE8A5;", softwareBody)
             . card(GetLang("文本"), "&#xEF60;", textBody)
             . card(GetLang("图片"), "&#xE8B9;", imageBody)
-            . card(GetLang("通用"), "&#xE713;", generalBody) '</StackPanel>'
+            . card(GetLang("通用"), "&#xE713;", generalBody)
+        ; 与外框贴齐：不再额外垫边；卡片间距仍由 cardGap 负责。
+        toolXaml := '<StackPanel ' ns ' Margin="0" TextElement.Foreground="{DynamicResource TextMain}"><StackPanel.Resources>'
+            . '<Style x:Key="ToolTileBtn" TargetType="Button">'
+            . '<Setter Property="Background" Value="{DynamicResource InputBg}"/>'
+            . '<Setter Property="Foreground" Value="{DynamicResource TextMain}"/>'
+            . '<Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>'
+            . '<Setter Property="BorderThickness" Value="1"/>'
+            . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
+            . '<Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{DynamicResource ControlRadius}" Padding="{TemplateBinding Padding}">'
+            . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>'
+            . '<ControlTemplate.Triggers>'
+            . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>'
+            . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonPressBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>'
+            . '<Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/><Setter TargetName="Bd" Property="BorderThickness" Value="2"/></Trigger>'
+            . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
+            . '<Style x:Key="ToolSwitch" TargetType="CheckBox"><Setter Property="Margin" Value="0"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox"><StackPanel Orientation="Horizontal"><Border x:Name="Track" Width="34" Height="18" CornerRadius="9" Background="{DynamicResource ControlBorder}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="1"><Ellipse x:Name="Thumb" Width="12" Height="12" Fill="{DynamicResource ControlBg}" HorizontalAlignment="Left" Margin="2"/></Border><ContentPresenter Margin="7,0,0,0" VerticalAlignment="Center"/></StackPanel><ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="Track" Property="Background" Value="{DynamicResource ActionBg}"/><Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/></Trigger><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Track" Property="Background" Value="{DynamicResource MainSwitchHoverBg}"/><Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger><MultiTrigger><MultiTrigger.Conditions><Condition Property="IsChecked" Value="True"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions><Setter TargetName="Track" Property="Background" Value="{DynamicResource MainActionHoverBg}"/></MultiTrigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="Track" Property="Background" Value="{DynamicResource MainSwitchPressBg}"/><Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger><MultiTrigger><MultiTrigger.Conditions><Condition Property="IsChecked" Value="True"/><Condition Property="IsPressed" Value="True"/></MultiTrigger.Conditions><Setter TargetName="Track" Property="Background" Value="{DynamicResource MainActionPressBg}"/></MultiTrigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
+            . '</StackPanel.Resources>'
+            . '<Grid Name="ToolAdaptive_1" VerticalAlignment="Top" HorizontalAlignment="Stretch" Margin="0">' toolCards '</Grid></StackPanel>'
         Add(toolXaml)
+        ; 卡片分栏：最小列宽 360，间距 18，最多 3 列。
+        this.ui.Update("ToolAdaptive_1", "AdaptiveColumns", "360|18|3|0")
+        for ui, spec in this._toolUniformSpecs
+            this.ui.Update("ToolUniform_" ui, "AdaptiveUniform", spec)
         if (!A_IsCompiled) {
             Add(this._FluentPickerXaml())
             this._InitFluentPicker()

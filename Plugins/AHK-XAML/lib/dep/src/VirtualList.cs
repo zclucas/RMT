@@ -276,11 +276,15 @@ public class VirtualListHost
         }
         if (_sticky != null)
         {
+            // 与 ListBoxItem 一致：内容拉满；右侧边距在 UpdateSticky 里按滚动条同步。
+            _sticky.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+            _sticky.VerticalContentAlignment = VerticalAlignment.Stretch;
             _sticky.ContentTemplate = FoldHeaderTemplate();
             _sticky.AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler(OnClick));
             _sticky.AddHandler(System.Windows.UIElement.LostKeyboardFocusEvent, new System.Windows.Input.KeyboardFocusChangedEventHandler(OnLostFocus));
             _sticky.AddHandler(System.Windows.UIElement.MouseRightButtonUpEvent, new System.Windows.Input.MouseButtonEventHandler(OnRightUp), true);
             _sticky.AddHandler(Selector.SelectionChangedEvent, new SelectionChangedEventHandler(OnSelectionChanged));
+            SyncStickyMargin();
         }
     }
 
@@ -982,6 +986,7 @@ public class VirtualListHost
 
     // ---- 吸顶折叠头（sticky fold header） ----
     // 模块头随滚动滑出视口时，overlay 把它钉在列表顶部；模块头仍完整可见时取消钉。
+    // overlay 叠在 ListBox 外，宽度含滚动条列；右侧让出 ScrollBarWidth，左右才与行对齐。
     private void UpdateSticky()
     {
         if (_lb == null) return;
@@ -995,9 +1000,10 @@ public class VirtualListHost
                 if (_sv != null)
                     _sv.ScrollChanged += (s, e) => UpdateSticky();
             }
+            SyncStickyMargin();
             // 判定统一用逻辑单位：CanContentScroll=True 时 VerticalOffset 是项索引（非像素），
             // 而 fold 在 _items 的下标同为项单位，两者可比。头已滚过视口顶（off>idx）→ 钉住该头。
-            double off = _sv.VerticalOffset;
+            double off = _sv != null ? _sv.VerticalOffset : 0;
             VListFold pin = null;
             for (int i = 0; i < _items.Count; i++)
             {
@@ -1011,6 +1017,23 @@ public class VirtualListHost
         catch { }
     }
 
+    private void SyncStickyMargin()
+    {
+        if (_sticky == null) return;
+        double sb = 0;
+        if (_sv != null && _sv.ComputedVerticalScrollBarVisibility == System.Windows.Visibility.Visible)
+        {
+            object w = _win != null ? _win.TryFindResource("ScrollBarWidth") : null;
+            if (w is double)
+                sb = (double)w;
+            else
+                sb = 8;
+        }
+        Thickness m = _sticky.Margin;
+        if (m.Left != 0 || m.Top != 0 || m.Right != sb || m.Bottom != 0)
+            _sticky.Margin = new Thickness(0, 0, sb, 0);
+    }
+
     private void SetStickyFold(VListFold fo)
     {
         if (ReferenceEquals(fo, _stickyFold)) return;
@@ -1022,6 +1045,7 @@ public class VirtualListHost
         }
         else
         {
+            SyncStickyMargin();
             _sticky.Content = fo;
             _sticky.Visibility = System.Windows.Visibility.Visible;
         }

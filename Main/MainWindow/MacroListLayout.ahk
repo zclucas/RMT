@@ -1,4 +1,4 @@
-
+﻿
     ; ============ 宏列表渲染 ============
     ReadTabValues(tableItem) {
         t := tableItem.Index
@@ -126,9 +126,11 @@
         ns := 'xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"'
         foldBg := fold.ForbidState ? "{DynamicResource ListRowForbidBg}" : "{DynamicResource FoldHeaderBg}"
         ; 模块头是卡片的头：圆角在上，跟下面的条目行共用左右边线
-        margin := isFirst ? "3,0,6,0" : "3,4,6,0"
-        radius := fold.FoldState ? "6,6,6,6" : "6,6,0,0"
-        xaml := '<Border ' ns ' Name="FoldCard_' t '_' f '" CornerRadius="' radius '" BorderThickness="1" BorderBrush="{DynamicResource InputStroke}" Background="' foldBg '" Margin="' margin '" Padding="0" SnapsToDevicePixels="True" UseLayoutRounding="False">'
+        ; 圆角与设置/工具卡片一致：展开时仅上头圆，收合时整卡圆。
+        ; 与支持我们/特别感谢的 Panel_ 边距 8,6,8,10 对齐。
+        margin := isFirst ? "8,6,8,0" : "8,4,8,0"
+        radius := fold.FoldState ? "8,8,8,8" : "8,8,0,0"
+        xaml := '<Border ' ns ' Name="FoldCard_' t '_' f '" CornerRadius="' radius '" BorderThickness="1" BorderBrush="{DynamicResource ControlBorder}" Background="' foldBg '" Margin="' margin '" Padding="0" SnapsToDevicePixels="True" UseLayoutRounding="False">'
             . '<StackPanel Name="FoldCardInner_' t '_' f '" Margin="8,6,8,6" Opacity="' (fold.ForbidState ? this._ForbidContentOpacity() : "1") '" VerticalAlignment="Center" TextElement.FontSize="' this._ListFs() '">'
             . this._BuildFoldHeaderRowXaml(t, f, fold, false)
         if (usesModuleKey) {
@@ -412,33 +414,39 @@
             . '<ControlTemplate.Triggers>'
             . '<Trigger Property="IsEditable" Value="True"><Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible"/><Setter TargetName="ContentSite" Property="Visibility" Value="Hidden"/></Trigger>'
             . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
+        ; 右缘弹出拉手：圆角卡片舌片（贴窗边一侧直角），轻 ControlBorder；不用粗 OutlineStroke 梯形。
         railHoverW := this._AiRailHoverW()
+        railH := 120
         tabW := this._AiTabW()
-        aiRail := '<Style x:Key="RmtAiRailBtn" TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>'
+        aiRail := '<Style x:Key="RmtAiRailBtn" TargetType="Button">'
+            . '<Setter Property="BorderThickness" Value="1"/>'
+            . '<Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>'
+            . '<Setter Property="Background" Value="{DynamicResource ControlBg}"/>'
             . '<Setter Property="Width" Value="' railHoverW '"/><Setter Property="MinWidth" Value="' railHoverW '"/>'
             . '<Setter Property="MaxWidth" Value="' railHoverW '"/>'
-            . '<Setter Property="Height" Value="200"/>'
-            . '<Setter Property="MinHeight" Value="200"/><Setter Property="MaxHeight" Value="200"/>'
+            . '<Setter Property="Height" Value="' railH '"/>'
+            . '<Setter Property="MinHeight" Value="' railH '"/><Setter Property="MaxHeight" Value="' railH '"/>'
             . '<Setter Property="Padding" Value="0"/><Setter Property="Margin" Value="0"/>'
             . '<Setter Property="Cursor" Value="Hand"/>'
             . '<Setter Property="Foreground" Value="{DynamicResource TextMain}"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
-            . '<Grid>'
-            . '<Path x:Name="Bd" Data="M 18,0 L 18,200 L 0,176 L 0,24 Z" Stretch="Fill"'
-            . ' Fill="{DynamicResource ControlBg}" Stroke="{DynamicResource OutlineStroke}" StrokeThickness="1.5"'
-            . ' StrokeLineJoin="Round" SnapsToDevicePixels="True"/>'
-            . '<ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center"/>'
-            . '</Grid>'
+            . '<Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"'
+            . ' BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8,0,0,8"' this._BorderSnap() '>'
+            . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>'
+            . '</Border>'
             . '<ControlTemplate.Triggers>'
             . '<Trigger Property="IsMouseOver" Value="True">'
-            . '<Setter TargetName="Bd" Property="Fill" Value="{DynamicResource MainButtonHoverBg}"/>'
-            . '<Setter TargetName="Bd" Property="Stroke" Value="{DynamicResource Accent}"/>'
+            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/>'
+            . '<Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/>'
             . '</Trigger>'
-            . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Fill" Value="{DynamicResource MainButtonPressBg}"/><Setter TargetName="Bd" Property="Stroke" Value="{DynamicResource Accent}"/></Trigger>'
+            . '<Trigger Property="IsPressed" Value="True">'
+            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonPressBg}"/>'
+            . '<Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/>'
+            . '</Trigger>'
             . '</ControlTemplate.Triggers>'
             . '</ControlTemplate></Setter.Value></Setter></Style>'
         groupRail := StrReplace(aiRail, "RmtAiRailBtn", "RmtGroupRailBtn")
-        groupRail := StrReplace(groupRail, "M 18,0 L 18,200 L 0,176 L 0,24 Z", "M 0,0 L 0,200 L 18,176 L 18,24 Z")
+        groupRail := StrReplace(groupRail, 'CornerRadius="8,0,0,8"', 'CornerRadius="0,8,8,0"')
         sideModeTab := '<Style x:Key="RmtSideModeTab" TargetType="Button"><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>'
             . '<Setter Property="Foreground" Value="{DynamicResource TextMain}"/>'
             . '<Setter Property="Background" Value="Transparent"/>'

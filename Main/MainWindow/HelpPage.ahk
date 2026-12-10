@@ -1,4 +1,4 @@
-
+﻿
     ; ============ 帮助页 ============
     BuildHelpTab() {
         ; §23 Panel_ 编号 = TableInfo 位置：表集合新增「网络宏」后 Help 起顺延 +1，改按 Symbol 动态取位
@@ -59,16 +59,19 @@
         this._FlushLinks()
     }
 
-    _HelpCard(title, glyph, body, hint := "", margin := "0", warning := false, headH := 30) {
+    _HelpCard(title, glyph, body, hint := "", margin := "0", warning := false, headH := 36) {
+        ; 与设置/工具页同一套卡片层次：L2 面 + FoldHeaderBg 弱标题条 + CardRadius。
         ns := 'xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"'
-        accent := warning ? '{DynamicResource Accent}' : '{DynamicResource OutlineStroke}'
-        titleSize := headH <= 30 ? "12" : "13"
-        glyphSize := headH <= 30 ? "13" : "14"
+        accent := warning ? '{DynamicResource Accent}' : '{DynamicResource ControlBorder}'
         hintXaml := hint == "" ? "" : '<TextBlock Grid.Column="1" Text="' this._XmlEsc(hint) '" Foreground="{DynamicResource TextSub}" FontSize="11" FontWeight="Normal" VerticalAlignment="Center" HorizontalAlignment="Right"/>'
-        return '<Border ' ns ' Margin="' margin '" Background="{DynamicResource ControlBg}" BorderBrush="' accent '" BorderThickness="1.25" CornerRadius="8" Padding="0">'
+        parts := StrSplit(margin == "" ? "0" : margin, ",")
+        mLeft := parts.Length >= 1 ? Trim(parts[1]) : "0"
+        mRight := parts.Length >= 3 ? Trim(parts[3]) : "0"
+        cardGap := mLeft ",0," mRight ",12"
+        return '<Border ' ns ' Margin="' cardGap '" Background="{DynamicResource ControlBg}" BorderBrush="' accent '" BorderThickness="1" CornerRadius="{DynamicResource CardRadius}" Padding="0">'
             . '<Grid><Grid.RowDefinitions><RowDefinition Height="' headH '"/><RowDefinition Height="*"/></Grid.RowDefinitions>'
-            . '<Border Grid.Row="0" Background="{DynamicResource EditHoverBg}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="0,0,0,1" CornerRadius="7,7,0,0" Padding="13,0"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><TextBlock Text="' glyph '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="' glyphSize '" Foreground="{DynamicResource TextLink}" Margin="0,0,8,0" VerticalAlignment="Center"/><TextBlock Text="' this._XmlEsc(title) '" FontWeight="Bold" FontSize="' titleSize '" VerticalAlignment="Center" Foreground="{DynamicResource TextMain}"/></StackPanel>' hintXaml '</Grid></Border>'
-            . '<Border Grid.Row="1" Padding="13,11">' body '</Border></Grid></Border>'
+            . '<Border Grid.Row="0" Background="{DynamicResource FoldHeaderBg}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="0,0,0,1" CornerRadius="{DynamicResource CardHeaderRadius}" Padding="12,0"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><TextBlock Text="' glyph '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" Foreground="{DynamicResource TextLink}" Margin="0,0,8,0" VerticalAlignment="Center"/><TextBlock Text="' this._XmlEsc(title) '" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center" Foreground="{DynamicResource TextMain}"/></StackPanel>' hintXaml '</Grid></Border>'
+            . '<Border Grid.Row="1" Padding="12,8">' body '</Border></Grid></Border>'
     }
 
     _HelpDisclaimerItem(number, text) {
