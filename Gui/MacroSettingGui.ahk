@@ -82,7 +82,7 @@ class MacroSettingGui {
             option := combo.Add("ComboBoxItem").Content(text)
             ; 暂时隐藏 keybd_event，保留索引及旧配置，后续可恢复。
             if (MacroSettingGui.KeyModeOptions[index] == "keybd_event")
-                option.Visibility("Collapsed").IsEnabled(false)
+                option.Visibility("Collapsed").IsEnabled("False")
         }
         FrontInfoGui._AddSquareHelpBtn(base, "BtnHelp", MacroSettingGui.KeyModeHelpTip()).Grid_Column(2)
         CmdEditorForm.Label(base, "目标窗口").Grid_Column(4).VerticalAlignment("Center")

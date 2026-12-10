@@ -30,10 +30,7 @@ class ViiperInput {
             rc := DllCall("Ws2_32\connect", "Ptr", s, "Ptr", addr, "Int", 16, "Int")
             if (rc && DllCall("Ws2_32\WSAGetLastError") != 10035)
                 throw Error("VIIPER: 连接失败")
-            fd := Buffer(A_PtrSize * 2, 0), tv := Buffer(8, 0)
-            NumPut("UInt", 1, fd), NumPut("Ptr", s, fd, A_PtrSize)
-            NumPut("Int", 1, tv)
-            if (DllCall("Ws2_32\select", "Int", 0, "Ptr", 0, "Ptr", fd, "Ptr", 0, "Ptr", tv, "Int") != 1)
+            if (!this.WaitSocket(s, true, A_TickCount + 1000))
                 throw Error("VIIPER: 本机服务未启动（127.0.0.1:3242）")
             opt := Buffer(4, 0), len := Buffer(4, 0), NumPut("Int", 4, len)
             if DllCall("Ws2_32\getsockopt", "Ptr", s, "Int", 0xFFFF, "Int", 0x1007, "Ptr", opt, "Ptr", len)
@@ -54,6 +51,26 @@ class ViiperInput {
             if (requestDownload)
                 try RmtRequestInternalDownload("viiper")
             throw Error(err.Message "`n请安装 usbip-win2，并运行 viiper server；参见 Plugins\VIIPER\README.md。")
+        }
+    }
+
+    ; 驱动挂载可能等待数秒；短轮询期间处理 AHK 消息，避免丢失界面引擎的就绪通知。
+    static WaitSocket(s, writable, deadline) {
+        fd := Buffer(A_PtrSize * 2, 0), tv := Buffer(8, 0)
+        loop {
+            remaining := deadline - A_TickCount
+            if (remaining <= 0)
+                return false
+            NumPut("UInt", 1, fd), NumPut("Ptr", s, fd, A_PtrSize)
+            NumPut("Int", 0, tv), NumPut("Int", Min(20, remaining) * 1000, tv, 4)
+            ready := DllCall("Ws2_32\select", "Int", 0, "Ptr", writable ? 0 : fd,
+                "Ptr", writable ? fd : 0, "Ptr", 0, "Ptr", tv, "Int")
+            ; 即使套接字持续就绪，也要放行排队的窗口通知和定时器。
+            Sleep(-1)
+            if (ready == -1)
+                return false
+            if (ready == 1)
+                return true
         }
     }
 
@@ -82,8 +99,11 @@ class ViiperInput {
             DllCall("Ws2_32\setsockopt", "Ptr", s, "Int", 0xFFFF, "Int", 0x1006, "Ptr", timeout, "Int", 4)
             this.Text(s, command)
             data := Buffer(65536, 0), pos := 0
+            deadline := A_TickCount + NumGet(timeout, 0, "UInt")
             ; 按字节收取管理应答，避免吞掉分隔符之后的数据。
             loop 65535 {
+                if (!this.WaitSocket(s, false, deadline))
+                    throw Error("VIIPER: 服务未返回有效应答")
                 n := DllCall("Ws2_32\recv", "Ptr", s, "Ptr", data.Ptr + pos, "Int", 1, "Int", 0, "Int")
                 if (n < 0 || (n == 0 && pos == 0))
                     throw Error("VIIPER: 服务未返回有效应答")

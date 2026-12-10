@@ -81,40 +81,44 @@ EnsureSingleInstance() {
     if (RmtCmdIsVersion(A_Args))
         RmtCmdEmit(RmtCmdVersionText(), 0)
 
-    mutex := RmtCreateMutex(&mutexError)
-    if (mutex) {
-        if (RmtCmdHasAction(A_Args)) {
-            ; 这次启动只做客户端：放开互斥，拉起常驻实例，转发指令后退出
-            RmtReleaseMutex(mutex)
-            if (!RmtCmdSpawnServer(A_Args) || !RmtCmdWaitReady(120000)) {
-                RmtCmdEmit("若梦兔启动失败或超时", 2)
+    loop {
+        mutex := RmtCreateMutex(&mutexError)
+        if (mutex) {
+            if (RmtCmdHasAction(A_Args)) {
+                ; 这次启动只做客户端：放开互斥，拉起常驻实例，转发指令后退出
+                RmtReleaseMutex(mutex)
+                if (!RmtCmdSpawnServer(A_Args) || !RmtCmdWaitReady(120000)) {
+                    RmtCmdEmit("若梦兔启动失败或超时", 2)
+                    return false
+                }
+                RmtCmdClientFinish(RmtCmdClientArgs(A_Args))
                 return false
             }
-            RmtCmdClientFinish(RmtCmdClientArgs(A_Args))
-            return false
-        }
-        RMT_CmdMutex := mutex
-        RmtWritePid()
-        return true
-    }
-
-    ; 已有实例：普通再次启动只唤出窗口；仅明确的提权切换才接管。
-    if (RmtCmdIsTakeover(A_Args)) {
-        ; 普通权限进程不能读取或结束管理员实例；先提权，再校验旧进程并接管。
-        ; ERROR_ACCESS_DENIED 也可能来自管理员实例创建的互斥对象。
-        if (!IsProcessElevated() && (mutexError == 5 || RmtCmdProcessIsElevated(RmtReadPid()))) {
-            ElevateToAdmin()
-            return false
-        }
-        h := RmtCmdTakeover()
-        if (h) {
-            RMT_CmdMutex := h
+            RMT_CmdMutex := mutex
             RmtWritePid()
             return true
         }
-        return false
+
+        ; 已有实例：普通再次启动只唤出窗口；仅明确的提权切换才接管。
+        if (RmtCmdIsTakeover(A_Args)) {
+            ; 普通权限进程不能读取或结束管理员实例；先提权，再校验旧进程并接管。
+            ; ERROR_ACCESS_DENIED 也可能来自管理员实例创建的互斥对象。
+            if (!IsProcessElevated() && (mutexError == 5 || RmtCmdProcessIsElevated(RmtReadPid()))) {
+                ElevateToAdmin()
+                return false
+            }
+            h := RmtCmdTakeover()
+            if (h) {
+                RMT_CmdMutex := h
+                RmtWritePid()
+                return true
+            }
+            return false
+        }
+        ; 普通启动等待显示窗口时，原实例可能正在退出；退出后重新竞争互斥，不重放业务指令。
+        RmtCmdClientFinish(RmtCmdClientArgs(A_Args), !RmtCmdHasAction(A_Args))
+        Sleep(50)
     }
-    RmtCmdClientFinish(RmtCmdClientArgs(A_Args))
 }
 
 RmtWritePid() {
@@ -344,11 +348,19 @@ RmtCmdWaitReady(timeoutMs) {
     return false
 }
 
-RmtCmdClientFinish(args) {
+RmtCmdClientFinish(args, recoverLaunch := false) {
     if !(args is Array) || args.Length = 0
         RmtCmdEmit("", 0)
+    serverPid := recoverLaunch ? RmtReadPid() : 0
     reqId := RmtCmdForward(args)
-    packed := RmtCmdWaitResult(reqId, 15000)
+    packed := RmtCmdWaitResult(reqId, recoverLaunch ? 120000 : 15000, serverPid, recoverLaunch)
+    if (packed == "" && recoverLaunch && RmtCmdLaunchTargetExited(serverPid)) {
+        ; 显示/后台启动请求可安全重试；取消旧请求，避免下次启动再执行过期请求。
+        global RMT_CmdQueueDir
+        try FileDelete(RMT_CmdQueueDir "\req_" reqId ".cmd")
+        try FileDelete(RMT_CmdQueueDir "\res_" reqId ".txt")
+        return false
+    }
     if (packed == "")
         RmtCmdEmit("指令执行超时", 2)
     code := 0
@@ -376,7 +388,18 @@ RmtCmdForward(args) {
     return reqId
 }
 
-RmtCmdWaitResult(reqId, timeoutMs) {
+; 退出回调可能先删除 PID 文件、稍后才释放互斥；无 PID 时以互斥是否已释放为准。
+RmtCmdLaunchTargetExited(serverPid) {
+    if (serverPid)
+        return !ProcessExist(serverPid)
+    mutex := RmtCreateMutex()
+    if (!mutex)
+        return false
+    RmtReleaseMutex(mutex)
+    return true
+}
+
+RmtCmdWaitResult(reqId, timeoutMs, serverPid := 0, recoverLaunch := false) {
     global RMT_CmdQueueDir
     resFile := RMT_CmdQueueDir "\res_" reqId ".txt"
     end := A_TickCount + timeoutMs
@@ -388,6 +411,8 @@ RmtCmdWaitResult(reqId, timeoutMs) {
                 return res
             }
         }
+        if (recoverLaunch && RmtCmdLaunchTargetExited(serverPid))
+            return ""
         Sleep(50)
     }
     return ""
