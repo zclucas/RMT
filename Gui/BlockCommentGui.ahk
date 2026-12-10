@@ -91,7 +91,7 @@ class BlockCommentGui {
 
         ; 第 2 行：区块说明
         descGrid := CmdEditorForm.Row(body, "").Grid_Row(2).Margin("0,0,0,8")
-        CmdEditorForm.Label(descGrid, "区块说明").Grid_Column(0).VerticalAlignment("Top").Margin("0,4,2,0")
+        CmdEditorForm.Label(descGrid, "区块说明").Grid_Column(0)
         descGrid.Add("TextBox").Grid_Column(1).Name("DescCon").Style("{StaticResource RmtMultiLineTextBox}")
             .AcceptsReturn("True").TextWrapping("Wrap").ScrollViewer_VerticalScrollBarVisibility("Auto")
 
