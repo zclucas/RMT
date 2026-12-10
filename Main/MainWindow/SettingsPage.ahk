@@ -722,6 +722,7 @@
                 . sld(GetLang("窗口高度"), "VarMonitorHeightCon", "VarMonitorHeightVal", MainSoftData.VarListenHeight, 320, 1200, 10)
                 . sld(GetLang("背景透明度"), "VarMonitorAlphaCon", "VarMonitorAlphaVal", MainSoftData.VarListenTransparency, 0, 100, 1), "0", "", "varMonitor")
         macroMonitorCard := card(GetLang("宏监视器"), "MacroMonitor", tog(GetLang("显示按键"), "CmdTipShowKeysCon", MainSoftData.CMDShowKeys)
+                . tog(GetLang("远程隐藏"), "MonitorHideRemoteCon", MainSoftData.MonitorHideFromRemote, GetLang("开启后宏监视器和状态球不会出现在远程桌面、录屏中，搜图也不会截到它们。关闭时远程可见，但搜图可能被监视器遮挡。"))
                 . num(GetLang("显示位置 X"), "CmdTipPosXCon", MainSoftData.CMDPosX)
                 . num(GetLang("显示位置 Y"), "CmdTipPosYCon", MainSoftData.CMDPosY)
                 . sld(GetLang("显示宽度"), "CmdTipWidthCon", "CmdTipWidthVal", MainSoftData.CMDWidth, 320, 800, 5)
@@ -996,6 +997,7 @@
         this._Bind("CmdTipHeightCon", "ValueChanged", ObjBindMethod(this, "OnSettingSlider", "CMDHeight", "CmdTipHeightVal", 320, 600))
         this._Bind("CmdTipHeightVal", "LostFocus", ObjBindMethod(this, "OnSettingNumText", "CMDHeight", "CmdTipHeightCon", 320, 600))
         this._Bind("CmdTipShowKeysCon", "Click", ObjBindMethod(this, "OnCheckEdit", "CMDShowKeys"))
+        this._Bind("MonitorHideRemoteCon", "Click", ObjBindMethod(this, "OnCheckEdit", "MonitorHideFromRemote"))
         this._Bind("CmdTipAlphaCon", "ValueChanged", ObjBindMethod(this, "OnSettingSlider", "CMDTransparency", "CmdTipAlphaVal", 0, 100))
         this._Bind("CmdTipAlphaVal", "LostFocus", ObjBindMethod(this, "OnSettingNumText", "CMDTransparency", "CmdTipAlphaCon", 0, 100))
 
