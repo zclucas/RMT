@@ -979,8 +979,8 @@ class MacroGraphFormalHandlersMixin {
             return
         if (!IsObject(state))
             state := Map()
-        opTypes := GetLangArr(["点击", "双击", "按下", "松开"])
-        mouseTypes := GetLangArr(["左键", "中键", "右键", "滚轮"])
+        opTypes := GetLangArr(CmdEnumBgOperNames())
+        mouseTypes := GetLangArr(CmdEnumBGMouseNames())
         this._EnsureComboInState(state, "BgmOpCmb_" id, opTypes)
         this._EnsureComboInState(state, "BgmMouseCmb_" id, mouseTypes)
         if (state.Has("BgmTitle_" id))
@@ -1000,6 +1000,16 @@ class MacroGraphFormalHandlersMixin {
             data.ScrollV := state["BgmSV_" id]
         if (state.Has("BgmSH_" id))
             data.ScrollH := state["BgmSH_" id]
+        this._EnsureComboInState(state, "BgmMode_" id, GetLangArr(["绝对移动", "相对移动"]))
+        if (state.Has("BgmMode_" id) && state["BgmMode_" id] != "")
+            data.MouseMoveMode := GetLangKey(state["BgmMode_" id])
+        for prefix, field in Map("BgmSpeed_", "Speed", "BgmEndX_", "EndPosVarX", "BgmEndY_", "EndPosVarY") {
+            this._PullEditTextIntoState(state, prefix id)
+            if (state.Has(prefix id) && state[prefix id] != "")
+                data.%field% := GetLangKey(state[prefix id])
+        }
+        if (data.MouseType == "光标")
+            data.OperateType := "移动"
         SaveMacroCMDData(data)
         this._RefreshFormalBGMouseVisibility(id)
         this._SaveGraphAndNotifyParent()
@@ -1822,23 +1832,32 @@ class MacroGraphFormalHandlersMixin {
         if (this.ui == "")
             return
         d := this._FormalDFromId(id)
-        mt := CmdEnumZh(d.HasOwnProp("bgMouseType") ? d.bgMouseType : "左键", CmdEnumMouseBtnNames())
+        mt := CmdEnumZh(d.HasOwnProp("bgMouseType") ? d.bgMouseType : "左键", CmdEnumBGMouseNames())
         ot := CmdEnumZh(d.HasOwnProp("bgOperateType") ? d.bgOperateType : "点击", CmdEnumBgOperNames())
+        this.ui.Update("BgmOpCmb_" id, "IsEnabled", mt == "光标" ? "False" : "True")
+        if (mt == "光标" && this.ui.Query("BgmOpCmb_" id ">SelectedIndex") != CmdEnumIndex("移动", CmdEnumBgOperNames()))
+            this.ui.Update("BgmOpCmb_" id, "SelectedIndex", CmdEnumIndex("移动", CmdEnumBgOperNames()))
         isScroll := mt == "滚轮"
-        showClickTime := !isScroll && (ot == "点击" || ot == "双击")
+        isDrag := !isScroll && mt != "光标" && ot == "A到B拖拽"
+        showSpeed := !isScroll && (mt == "光标" || ot == "移动" || ot == "拖拽" || isDrag)
+        showClickTime := !isScroll && mt != "光标" && (ot == "点击" || ot == "双击")
         this._FormalSetVis(id, "BgmOpRow_" id, !isScroll)
         this._FormalSetVis(id, "BgmTimeRow_" id, showClickTime)
         this._FormalSetVis(id, "BgmSVRow_" id, isScroll)
         this._FormalSetVis(id, "BgmSHRow_" id, isScroll)
+        this._FormalSetVis(id, "BgmModeRow_" id, !isDrag)
+        this._FormalSetVis(id, "BgmSpeedRow_" id, showSpeed)
+        this._FormalSetVis(id, "BgmEndXRow_" id, isDrag)
+        this._FormalSetVis(id, "BgmEndYRow_" id, isDrag)
     }
 
     ; 后台鼠标节点：编辑器确定后就地刷新内联控件值（避免整窗 _Render 闪烁）。
     _RefreshBGMouseInline(id, d) {
-        opTypes := GetLangArr(["点击", "双击", "按下", "松开"])
-        mouseTypes := GetLangArr(["左键", "中键", "右键", "滚轮"])
+        opTypes := GetLangArr(CmdEnumBgOperNames())
+        mouseTypes := GetLangArr(CmdEnumBGMouseNames())
         tt := d.HasOwnProp("targetTitle") ? d.targetTitle : ""
         ot := CmdEnumZh(d.HasOwnProp("bgOperateType") ? d.bgOperateType : "点击", CmdEnumBgOperNames())
-        mt := CmdEnumZh(d.HasOwnProp("bgMouseType") ? d.bgMouseType : "左键", CmdEnumMouseBtnNames())
+        mt := CmdEnumZh(d.HasOwnProp("bgMouseType") ? d.bgMouseType : "左键", CmdEnumBGMouseNames())
         px := d.HasOwnProp("bgPosVarX") ? d.bgPosVarX : 100
         py := d.HasOwnProp("bgPosVarY") ? d.bgPosVarY : 100
         ctm := d.HasOwnProp("clickTime") ? d.clickTime : 50
@@ -1847,7 +1866,7 @@ class MacroGraphFormalHandlersMixin {
         varList := GetGuiVarArr()
 
         this.ui.Update("BgmTitle_" id, "Text", tt)
-        this.ui.Update("BgmMouseCmb_" id, "SelectedIndex", CmdEnumIndex(mt, CmdEnumMouseBtnNames()))
+        this.ui.Update("BgmMouseCmb_" id, "SelectedIndex", CmdEnumIndex(mt, CmdEnumBGMouseNames()))
         this.ui.Update("BgmOpCmb_" id, "SelectedIndex", CmdEnumIndex(ot, CmdEnumBgOperNames()))
         this.ui.Update("BgmTime_" id, "Text", ctm)
         this.ui.Update("BgmX_" id, "ClearItems", "")
@@ -1860,6 +1879,9 @@ class MacroGraphFormalHandlersMixin {
         this.ui.Update("BgmY_" id, "Text", GetLang(py))
         this.ui.Update("BgmSV_" id, "Text", sv)
         this.ui.Update("BgmSH_" id, "Text", sh)
+        this.ui.Update("BgmMode_" id, "SelectedIndex", CmdEnumIndex(d.bgMoveMode, ["绝对移动", "相对移动"]))
+        for prefix, field in Map("BgmSpeed_", "bgSpeed", "BgmEndX_", "bgEndPosVarX", "BgmEndY_", "bgEndPosVarY")
+            this.ui.Update(prefix id, "Text", GetLang(d.%field%))
         this._RefreshFormalBGMouseVisibility(id)
     }
 
@@ -2695,7 +2717,7 @@ class MacroGraphFormalHandlersMixin {
         if (d.type == GetLang("RMT指令"))
             return GetLang(d.HasOwnProp("rmtOp") ? RmtCommandActionKey(d.rmtOp) : "截图")
         if (d.type == GetLang("后台鼠标")) {
-            mt := CmdEnumZh(d.HasOwnProp("bgMouseType") ? d.bgMouseType : "左键", CmdEnumMouseBtnNames())
+            mt := CmdEnumZh(d.HasOwnProp("bgMouseType") ? d.bgMouseType : "左键", CmdEnumBGMouseNames())
             if (mt == "滚轮")
                 return GetLang("滚轮")
             return GetLang(CmdEnumZh(d.HasOwnProp("bgOperateType") ? d.bgOperateType : "点击", CmdEnumBgOperNames()))

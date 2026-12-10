@@ -125,6 +125,8 @@ class AiInstructionBuilder {
         switch name {
             case "鼠标":
                 help["coordinates"] := "绝对移动+屏幕基准：屏幕像素。窗口基准：相对窗口外框左上角（包含标题栏，不是客户区）。A到B拖拽用PosVarX/Y为起点、EndPosVarX/Y为终点；移动后单击会完成点击。"
+            case "后台鼠标":
+                help["coordinates"] := "客户区坐标。MouseMoveMode=绝对移动/相对移动；相对移动和普通拖拽从该宏上次后台位置开始，首次从系统光标映射的客户区位置开始。A到B拖拽用PosVarX/Y为起点、EndPosVarX/Y为终点，忽略相对模式；Speed为0~100，100瞬移。MouseType=光标只移动；滚轮用ScrollV/ScrollH。"
             case "Excel","文件读写":
                 help["excel"] := "OperType=写入Excel/读取Excel；单元格模式用FilePath、NameOrSerial（工作表名或1起序号）、RowVar、ColVar，写入Content，读取SaveName。指定区域用RowEndVar/ColEndVar、ArrName或SaveName，数组模式读回数组。"
             case "抓图":
@@ -175,6 +177,11 @@ class AiInstructionBuilder {
 
     static Choices(name) {
         choices := AiDirectNative.Choices(name)
+        if (name == "后台鼠标") {
+            choices["MouseType"] := CmdEnumBGMouseNames()
+            choices["OperateType"] := CmdEnumBgOperNames()
+            choices["MouseMoveMode"] := ["绝对移动", "相对移动"]
+        }
         if (name == "鼠标") {
             choices["ActionType"] := ["移动","移动后单击","移动后双击","A到B拖拽","拖拽"]
             choices["MouseMoveMode"] := ["绝对移动","相对移动"]

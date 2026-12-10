@@ -69,9 +69,8 @@ class KeyGui {
         chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight)
 
         ; === 内容 ===
-        bodyScroll := main.Add("ScrollViewer").Name("KeyBodyScroll").Grid_Row(1).VerticalScrollBarVisibility("Auto").HorizontalScrollBarVisibility("Disabled")
-        body := bodyScroll.Add("Grid").Margin("20,2,20,10")
-        body.Rows("Auto", "Auto", "Auto", "Auto", "56")
+        body := main.Add("Grid").Grid_Row(1).Margin("20,2,20,20")
+        body.Rows("Auto", "Auto", "Auto", "Auto", "Auto")
         body.Cols("Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "*")
 
         ; 行1：键盘，与上方功能键保持独立间距
@@ -101,40 +100,43 @@ class KeyGui {
         this._BuildFunctionKeys(functionKeys)
 
         ; 行3：类型/时长/次数/间隔
-        bottom := body.Add("StackPanel").Grid_Row(3).Grid_ColumnSpan(11).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center").Margin("10,18,10,8")
+        bottom := body.Add("StackPanel").Name("KeyParameterRow").Grid_Row(3).Grid_ColumnSpan(11).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center").Margin("10,18,10,8")
         typeBox := bottom.Add("StackPanel").Name("TypeBox").Orientation("Horizontal").VerticalAlignment("Center")
-        CmdEditorForm.Label(typeBox, "按键操作").Name("KeyTypeLabel").ToolTip(this._TypeHelpText()).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        kt := typeBox.Add("ComboBox").Name("KeyTypeCon").Width(80).Height(26).MinHeight(26).Margin("4,0,0,0")
+        CmdEditorForm.Label(typeBox, "按键操作").Width(CmdEditorForm.LabelWidth()).Name("KeyTypeLabel").ToolTip(this._TypeHelpText()).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+        kt := typeBox.Add("ComboBox").Name("KeyTypeCon").Width(120).Height(26).MinHeight(26).Margin("0")
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
         for t in GetLangArr(["按下", "松开", "点击"])
             kt.Add("ComboBoxItem").Content(t)
-        CmdEditorForm.Label(bottom, "点击时长").Name("HoldTimeTipCon").ToolTip(GetLang("从按下到松开的毫秒数。")).VerticalAlignment("Center").Margin("28,0,0,0").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        bottom.Add("TextBox").Name("HoldTimeCon").Width(60).Height(26).MinHeight(26)
+        HoldTimeBox := bottom.Add("StackPanel").Name("HoldTimeBox").Orientation("Horizontal").VerticalAlignment("Center").Margin("40,0,0,0")
+        CmdEditorForm.Label(HoldTimeBox, "点击时长").Width(CmdEditorForm.LabelWidth()).Name("HoldTimeTipCon").ToolTip(GetLang("从按下到松开的毫秒数。")).VerticalAlignment("Center").Margin("0").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+        HoldTimeBox.Add("TextBox").Name("HoldTimeCon").Width(120).Height(26).MinHeight(26)
             .VerticalContentAlignment("Center").Padding("4,0")
-            .TextAlignment("Center").FontSize(CmdEditorForm.FontSize()).Margin("6,0,0,0")
+            .TextAlignment("Center").FontSize(CmdEditorForm.FontSize()).Margin("0")
             .Foreground("{DynamicResource InputText}")
             .Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
             .Tag("NumOnly|NoIME|MaxLen:5")
-        CmdEditorForm.Label(bottom, "点击次数").Name("KeyCountTipCon").VerticalAlignment("Center").Margin("28,0,0,0").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        bottom.Add("TextBox").Name("KeyCountCon").Width(60).Height(26).MinHeight(26)
+        KeyCountBox := bottom.Add("StackPanel").Name("KeyCountBox").Orientation("Horizontal").VerticalAlignment("Center").Margin("40,0,0,0")
+        CmdEditorForm.Label(KeyCountBox, "点击次数").Width(CmdEditorForm.LabelWidth()).Name("KeyCountTipCon").VerticalAlignment("Center").Margin("0").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+        KeyCountBox.Add("TextBox").Name("KeyCountCon").Width(120).Height(26).MinHeight(26)
             .VerticalContentAlignment("Center").Padding("4,0")
-            .TextAlignment("Center").FontSize(CmdEditorForm.FontSize()).Margin("6,0,0,0")
+            .TextAlignment("Center").FontSize(CmdEditorForm.FontSize()).Margin("0")
             .Foreground("{DynamicResource InputText}")
             .Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
             .Tag("NumOnly|NoIME|MaxLen:5")
-        CmdEditorForm.Label(bottom, "每次间隔").Name("PerIntervalTipCon").ToolTip(GetLang("两次操作之间等待的毫秒数。")).VerticalAlignment("Center").Margin("28,0,0,0").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        bottom.Add("TextBox").Name("PerIntervalCon").Width(60).Height(26).MinHeight(26)
+        PerIntervalBox := bottom.Add("StackPanel").Name("PerIntervalBox").Orientation("Horizontal").VerticalAlignment("Center").Margin("40,0,0,0")
+        CmdEditorForm.Label(PerIntervalBox, "每次间隔").Width(CmdEditorForm.LabelWidth()).Name("PerIntervalTipCon").ToolTip(GetLang("两次操作之间等待的毫秒数。")).VerticalAlignment("Center").Margin("0").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+        PerIntervalBox.Add("TextBox").Name("PerIntervalCon").Width(120).Height(26).MinHeight(26)
             .VerticalContentAlignment("Center").Padding("4,0")
-            .TextAlignment("Center").FontSize(CmdEditorForm.FontSize()).Margin("6,0,0,0")
+            .TextAlignment("Center").FontSize(CmdEditorForm.FontSize()).Margin("0")
             .Foreground("{DynamicResource InputText}")
             .Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
             .Tag("NumOnly|NoIME|MaxLen:5")
 
         ; 行4：底部按钮行
-        btnRow := body.Add("StackPanel").Grid_Row(4).Grid_ColumnSpan(11).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center")
+        btnRow := body.Add("StackPanel").Grid_Row(4).Grid_ColumnSpan(11).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Top").Margin("0,12,0,0")
         clearBtn := btnRow.Add("Button").Name("BtnClear").Content(GetLang("清空")).Width(88).Height(32).MinHeight(32).Cursor("Hand")
             .Background("{DynamicResource ActionBg}").Foreground("{DynamicResource ActionText}")
             .BorderBrush("{DynamicResource ActionStroke}").BorderThickness("1").FontSize(CmdEditorForm.FontSize()).FontWeight("Bold")
@@ -148,7 +150,7 @@ class KeyGui {
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="' (this._keyboardWidth + 48) '" Height="680"')
+        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="' (this._keyboardWidth + 48) '" SizeToContent="Height"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 
@@ -502,12 +504,9 @@ class KeyGui {
         isShowClickParams := this._KeyTypeIndex() == "点击"
         isShowInterval := isShowClickParams && this.ui.Query("KeyCountCon") != 1
 
-        this.ui.Update("HoldTimeTipCon", "Visibility", isShowClickParams ? "Visible" : "Hidden")
-        this.ui.Update("HoldTimeCon", "Visibility", isShowClickParams ? "Visible" : "Hidden")
-        this.ui.Update("KeyCountTipCon", "Visibility", isShowClickParams ? "Visible" : "Hidden")
-        this.ui.Update("KeyCountCon", "Visibility", isShowClickParams ? "Visible" : "Hidden")
-        this.ui.Update("PerIntervalTipCon", "Visibility", isShowInterval ? "Visible" : "Hidden")
-        this.ui.Update("PerIntervalCon", "Visibility", isShowInterval ? "Visible" : "Hidden")
+        this.ui.Update("HoldTimeBox", "Visibility", isShowClickParams ? "Visible" : "Collapsed")
+        this.ui.Update("KeyCountBox", "Visibility", isShowClickParams ? "Visible" : "Collapsed")
+        this.ui.Update("PerIntervalBox", "Visibility", isShowInterval ? "Visible" : "Collapsed")
     }
 
     UpdateCommandStr() {

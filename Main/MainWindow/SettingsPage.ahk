@@ -542,6 +542,7 @@
             . cmb(GetLang("宏手柄类型"), "CmbJoyType", RmtJoyOutputOptions(), RmtJoyOutputLabel(MainSoftData.JoyType), false, RmtJoyDriverHelp())
             . row(this._JoyLtRtAsButtonLabel(), ltRtSwitch, this._JoyLtRtAsButtonDesc(), "LblJoyLtRtAsButton", "", "", "BtnSetHelp_JoyLtRt", true), "0,10,0,0", "", "joy")
         systemGeneral := card(GetLang("通用"), "&#xE713;", tog(GetLang("桌宠"), "ChkL2dMascot", MainSoftData.ShowL2dMascot, GetLang("独立窗口显示若梦兔，不影响宏运行"))
+            . tog(GetLang("共享复制"), "ChkSharedCopy", MainSoftData.SharedCopy, GetLang("共享复制会原样复制指令文本（不重新分配内部序列号）"))
             . tog(GetLang("后台鼠标光标"), "ChkBGMouseCursor", MainSoftData.BGMouseCursor, GetLang("后台鼠标操作时在目标位置显示虚拟光标"))
             . tog(GetLang("分组管理"), "ChkMacroGroups", MainSoftData.ShowMacroGroups, GetLang("在宏页左侧显示扩展按钮；各分组配置同时生效"))
             . cmb(GetLang("截图工具"), "CmbScreenShot", GetLangArr(["微软截图", "RMT截图", "SC截图"]), MainSoftData.ScreenShotType, false, ""
@@ -1022,6 +1023,7 @@
         this._Bind("CountDownStyleCon", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "CountDownStyle"))
         this._Bind("CountDownPadCon", "Click", ObjBindMethod(this, "OnCheckEdit", "CountDownPadZero"))
         this._Bind("ChkL2dMascot", "Click", ObjBindMethod(this, "OnCheckEdit", "ShowL2dMascot"))
+        this._Bind("ChkSharedCopy", "Click", ObjBindMethod(this, "OnCheckEdit", "SharedCopy"))
 
         for spec in [["MenuWheelScale", "WheelScaleCon", "WheelScaleVal", 50, 200],
             ["UIPanelBtnWidth", "UIPanelBtnWidthCon", "UIPanelBtnWidthVal", 40, 250],

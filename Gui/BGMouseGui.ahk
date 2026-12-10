@@ -79,93 +79,61 @@ class BGMouseGui {
         ; === 标题栏（F1 定位钮与移动指令同款）===
         chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight)
 
-        ; === 内容 ===
-        ; 列：左标签90 / 左输入120 / 右标签110 / 右输入120；右列 label 再右移 15
-        body := main.Add("Grid").Grid_Row(1).Margin("16,8,16,18")
-        body.Rows("30", "34", "34", "34", "36", "*")
-        body.Cols(CmdEditorForm.LabelWidth(), "*", CmdEditorForm.LabelWidth() + 16, "*")
-        rightLabelMargin := "16,0,0,0"
+        ; 与鼠标编辑器保持相同的选择链、双列坐标和可选参数布局。
+        body := main.Add("Grid").Grid_Row(1).Margin("10,8,10,18")
+        body.Rows("32", "36", "36", "36", "36", "Auto", "Auto", "Auto", "24", "*")
+        body.Cols(CmdEditorForm.LabelWidth(), "*", CmdEditorForm.LabelWidth() + 20, "*")
+        body.Add("TextBlock").Grid_Row(0).Grid_ColumnSpan(2).Name("CurPosCon")
+            .Text(GetLang("当前窗口坐标:0,0")).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}")
+        CmdEditorForm.Label(body, "备注").Grid_Row(0).Grid_Column(2).Margin("20,0,0,0").VerticalAlignment("Center")
+        body.Add("TextBox").Grid_Row(0).Grid_Column(3).Name("RemarkCon").Style("{StaticResource RmtSingleLineTextBox}").Height(26)
 
-        ; 行0：当前窗口坐标 + 备注（备注 label 与操作类型左对齐；输入框右缘与操作类型下拉对齐）
-        body.Add("TextBlock").Grid_Row(0).Grid_Column(0).Grid_ColumnSpan(2).Name("CurPosCon")
-            .Text(GetLang("当前窗口坐标:0,0")).VerticalAlignment("Center")
-            .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        remarkHost := body.Add("Grid").Grid_Row(0).Grid_Column(2).Grid_ColumnSpan(2)
-        remarkHost.Cols(CmdEditorForm.LabelWidth() + 16, "*")
-        CmdEditorForm.Label(remarkHost, "备注").Grid_Column(0).VerticalAlignment("Center")
-            .Margin(rightLabelMargin).Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        remarkHost.Add("TextBox").Grid_Column(1).Name("RemarkCon").Height(26).MinHeight(26).Margin("0")
-            .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Padding("4,0")
-            .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
-            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
-
-        ; 行1：窗口信息
-        CmdEditorForm.Label(body, "目标窗口").Grid_Row(1).Grid_Column(0).VerticalAlignment("Center")
-            .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize()).ToolTip(this._BGHelpText())
-        CmdEditorForm.WindowBindingCombo(body, "TargetTitleCon").Grid_Row(1).Grid_Column(1).Grid_ColumnSpan(2).FontSize(CmdEditorForm.FontSize())
-        body.Add("Button").Grid_Row(1).Grid_Column(3).Name("BtnEdit").Content(GetLang("编辑")).Height(26).MinHeight(26)
-            .HorizontalAlignment("Left").Margin("6,0,0,0").Cursor("Hand")
-
-        ; 行2：鼠标按键 + 操作类型
-        CmdEditorForm.Label(body, "鼠标按键").Grid_Row(2).Grid_Column(0).VerticalAlignment("Center")
-            .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        mt := body.Add("ComboBox").Grid_Row(2).Grid_Column(1).Name("MouseTypeCombo").Height(26).MinHeight(26)
-            .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize())
-            .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
-            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
-        for m in GetLangArr(["左键", "中键", "右键", "滚轮"])
+        CmdEditorForm.Label(body, "鼠标对象").Grid_Row(1).Grid_Column(0).VerticalAlignment("Center")
+        mt := body.Add("ComboBox").Grid_Row(1).Grid_Column(1).Name("MouseTypeCombo").Height(26).MinHeight(26)
+        for m in GetLangArr(CmdEnumBGMouseNames())
             mt.Add("ComboBoxItem").Content(m)
-        CmdEditorForm.Label(body, "按键操作").Grid_Row(2).Grid_Column(2).Name("OperateTipCon").VerticalAlignment("Center")
-            .HorizontalAlignment("Left").Margin(rightLabelMargin).Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        ot := body.Add("ComboBox").Grid_Row(2).Grid_Column(3).Name("OperateTypeCombo").Height(26).MinHeight(26)
-            .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize())
-            .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
-            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
-        for o in GetLangArr(["点击", "双击", "按下", "松开"])
+        CmdEditorForm.Label(body, "执行操作").Grid_Row(1).Grid_Column(2).Name("OperateTipCon").Margin("20,0,0,0").VerticalAlignment("Center")
+        ot := body.Add("ComboBox").Grid_Row(1).Grid_Column(3).Name("OperateTypeCombo").Height(26).MinHeight(26)
+        for o in GetLangArr(CmdEnumBgOperNames())
             ot.Add("ComboBoxItem").Content(o)
 
-        ; 行3：窗口坐标 X/Y
-        CmdEditorForm.Label(body, "窗口坐标X").Grid_Row(3).Grid_Column(0).VerticalAlignment("Center")
-            .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        body.Add("ComboBox").Grid_Row(3).Grid_Column(1).Name("PosVarX").Height(26).MinHeight(26).IsEditable("True")
-            .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize())
-            .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
-            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
-        CmdEditorForm.Label(body, "窗口坐标Y").Grid_Row(3).Grid_Column(2).VerticalAlignment("Center")
-            .HorizontalAlignment("Left").Margin(rightLabelMargin).Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        body.Add("ComboBox").Grid_Row(3).Grid_Column(3).Name("PosVarY").Height(26).MinHeight(26).IsEditable("True")
-            .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize())
-            .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
-            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
+        CmdEditorForm.Label(body, "目标窗口").Grid_Row(2).Grid_Column(0).VerticalAlignment("Center").ToolTip(this._BGHelpText())
+        winInput := body.Add("Grid").Grid_Row(2).Grid_Column(1).Grid_ColumnSpan(3)
+        winInput.Cols("*", "Auto")
+        CmdEditorForm.WindowBindingCombo(winInput, "TargetTitleCon").Grid_Column(0)
+        CmdEditorForm.IconButton(winInput, "BtnEdit", 0xE70F, "编辑").Grid_Column(1).Margin("8,0,0,0").VerticalAlignment("Center")
 
-        ; 行4：点击时间 / 垂直+水平滚动
-        clickRow := body.Add("Grid").Grid_Row(4).Grid_ColumnSpan(4).Name("ClickTimeRow")
-        clickRow.Cols(CmdEditorForm.LabelWidth(), "*", CmdEditorForm.LabelWidth() + 16, "*")
-        CmdEditorForm.Label(clickRow, "点击时间").Grid_Column(0).ToolTip(GetLang("从按下到松开的毫秒数。")).VerticalAlignment("Center")
-            .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        clickRow.Add("TextBox").Grid_Column(1).Name("ClickTimeCon").Height(26).MinHeight(26)
-            .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Padding("4,0")
-            .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
-            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
+        CmdEditorForm.Label(body, "移动方式").Grid_Row(3).Grid_Column(0).VerticalAlignment("Center")
+        mode := body.Add("ComboBox").Grid_Row(3).Grid_Column(1).Name("MouseMoveModeCombo").Height(26).MinHeight(26)
+        for m in GetLangArr(["绝对移动", "相对移动"])
+            mode.Add("ComboBoxItem").Content(m)
+        CmdEditorForm.Label(body, "移动速度").Grid_Row(3).Grid_Column(2).Name("SpeedLabel").Margin("20,0,0,0").VerticalAlignment("Center")
+            .ToolTip(GetLang("移动速度0~100，100为瞬移"))
+        body.Add("ComboBox").Grid_Row(3).Grid_Column(3).Name("SpeedCon").Height(26).MinHeight(26).IsEditable("True")
 
-        scrollRow := body.Add("Grid").Grid_Row(4).Grid_ColumnSpan(4).Name("ScrollRow").Visibility("Collapsed")
-        scrollRow.Cols(CmdEditorForm.LabelWidth(), "*", CmdEditorForm.LabelWidth() + 16, "*")
+        ; 坐标成对排列；拖拽在第二行填写终止点。
+        for spec in [["PosRow", "目标点", "PosVar", 4], ["EndPosRow", "终止点", "EndPosVar", 5]] {
+            row := body.Add("Grid").Grid_Row(spec[4]).Grid_ColumnSpan(4).Name(spec[1]).Height(36)
+            row.Cols(CmdEditorForm.LabelWidth(), "*", CmdEditorForm.LabelWidth() + 20, "*")
+            label := CmdEditorForm.Label(row, spec[2]).Grid_Column(0).VerticalAlignment("Center")
+            if (spec[1] == "PosRow")
+                label.Name("PosXLabel")
+            row.Add("ComboBox").Grid_Column(1).Name(spec[3] "X").Height(26).MinHeight(26).IsEditable("True").ToolTip(GetLang("坐标X"))
+            row.Add("ComboBox").Grid_Column(2).Grid_ColumnSpan(2).Margin("20,0,0,0").Name(spec[3] "Y").Height(26).MinHeight(26).IsEditable("True").ToolTip(GetLang("坐标Y"))
+        }
+        clickRow := body.Add("Grid").Grid_Row(6).Grid_ColumnSpan(4).Name("ClickTimeRow").Height(36)
+        clickRow.Cols(CmdEditorForm.LabelWidth(), "*", CmdEditorForm.LabelWidth() + 20, "*")
+        CmdEditorForm.Label(clickRow, "点击时间").Grid_Column(0).VerticalAlignment("Center").ToolTip(GetLang("从按下到松开的毫秒数。"))
+        clickRow.Add("TextBox").Grid_Column(1).Name("ClickTimeCon").Style("{StaticResource RmtSingleLineTextBox}").Height(26)
+        scrollRow := body.Add("Grid").Grid_Row(7).Grid_ColumnSpan(4).Name("ScrollRow").Height(36)
+        scrollRow.Cols(CmdEditorForm.LabelWidth(), "*", CmdEditorForm.LabelWidth() + 20, "*")
         CmdEditorForm.Label(scrollRow, "垂直滚动").Grid_Column(0).VerticalAlignment("Center")
-            .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        scrollRow.Add("TextBox").Grid_Column(1).Name("ScrollV").Height(26).MinHeight(26)
-            .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Padding("4,0")
-            .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
-            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
-        CmdEditorForm.Label(scrollRow, "水平滚动").Grid_Column(2).VerticalAlignment("Center")
-            .HorizontalAlignment("Left").Margin(rightLabelMargin).Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        scrollRow.Add("TextBox").Grid_Column(3).Name("ScrollH").Height(26).MinHeight(26)
-            .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Padding("4,0")
-            .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
-            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
-
-        ; 行5：确定（下移 5px；底部留白使整体高度 +8）
-        btnRow := body.Add("StackPanel").Grid_Row(5).Grid_ColumnSpan(4).Orientation("Horizontal")
-            .HorizontalAlignment("Center").VerticalAlignment("Top").Margin("0,5,0,0")
+        scrollRow.Add("TextBox").Grid_Column(1).Name("ScrollV").Style("{StaticResource RmtSingleLineTextBox}").Height(26)
+        CmdEditorForm.Label(scrollRow, "水平滚动").Grid_Column(2).Margin("20,0,0,0").VerticalAlignment("Center")
+        scrollRow.Add("TextBox").Grid_Column(3).Name("ScrollH").Style("{StaticResource RmtSingleLineTextBox}").Height(26)
+        body.Add("TextBlock").Grid_Row(8).Grid_ColumnSpan(4).Text(GetLang("后台坐标按目标窗口客户区计算。"))
+            .VerticalAlignment("Center").Foreground("{DynamicResource TextSub}")
+        btnRow := body.Add("StackPanel").Grid_Row(9).Grid_ColumnSpan(4).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center")
         AddCmdOkBtn(btnRow)
 
         ; === 创建 XAMLHost ===
@@ -184,6 +152,11 @@ class BGMouseGui {
         try this.ui.Update("BtnCmdF2", "ToolTip", GetLang("F2：选取窗口"))
         this.ui.OnEvent("MouseTypeCombo", "SelectionChanged", ObjBindMethod(this, "OnRefresh"))
         this.ui.OnEvent("OperateTypeCombo", "SelectionChanged", ObjBindMethod(this, "OnRefresh"))
+        this.ui.OnEvent("MouseMoveModeCombo", "SelectionChanged", ObjBindMethod(this, "OnRefresh"))
+        for field in ["PosVarX", "PosVarY"]
+            this.ui.OnEvent(field, "GotKeyboardFocus", (*) => this._posTarget := "PosVar")
+        for field in ["EndPosVarX", "EndPosVarY"]
+            this.ui.OnEvent(field, "GotKeyboardFocus", (*) => this._posTarget := "EndPosVar")
         this.ui.OnEvent("BtnEdit", "Click", ObjBindMethod(this, "OnClickEditBtn"))
         this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "OnClickSureBtn"))
     }
@@ -234,7 +207,7 @@ class BGMouseGui {
 
     _MouseValue() {
         v := IsObject(this.ui) ? this.ui.Query("MouseTypeCombo>SelectedIndex") : ""
-        return CmdEnumFromIndex(v, CmdEnumMouseBtnNames())
+        return CmdEnumFromIndex(v, CmdEnumBGMouseNames())
     }
     _OperValue() {
         v := IsObject(this.ui) ? this.ui.Query("OperateTypeCombo>SelectedIndex") : ""
@@ -245,15 +218,20 @@ class BGMouseGui {
         cmdArr := cmd != "" ? StrSplit(cmd, "_") : []
         this.SerialStr := cmdArr.Length >= 1 ? cmdArr[1] : AllocateCommandSerial("后台鼠标")
         this.ui.Update("RemarkCon", "Text", cmdArr.Length >= 2 ? cmdArr[2] : "")
+        this._posTarget := "PosVar"
         this.Data := GetMacroCMDData(this.SerialStr)
         this._autoRemark := ReadCommandAutoRemark(this.Data, GenerateCommandAutoRemark)
 
         this.ui.Update("TargetTitleCon", "Text", this.Data.TargetTitle != "" ? this.Data.TargetTitle : "")
         this.ui.Update("OperateTypeCombo", "SelectedIndex", String(CmdEnumIndex(this.Data.OperateType, CmdEnumBgOperNames())))
-        this.ui.Update("MouseTypeCombo", "SelectedIndex", String(CmdEnumIndex(this.Data.MouseType, CmdEnumMouseBtnNames())))
+        this.ui.Update("MouseTypeCombo", "SelectedIndex", String(CmdEnumIndex(this.Data.MouseType, CmdEnumBGMouseNames())))
         this.ui.Update("ClickTimeCon", "Text", this.Data.ClickTime)
         this._SetCombo("PosVarX", GetGuiVarArr(), GetLang(this.Data.PosVarX))
         this._SetCombo("PosVarY", GetGuiVarArr(), GetLang(this.Data.PosVarY))
+        this._SetCombo("EndPosVarX", GetGuiVarArr(), GetLang(this.Data.EndPosVarX))
+        this._SetCombo("EndPosVarY", GetGuiVarArr(), GetLang(this.Data.EndPosVarY))
+        this._SetCombo("SpeedCon", GetGuiVarArr(), this.Data.Speed)
+        this.ui.Update("MouseMoveModeCombo", "SelectedIndex", CmdEnumIndex(this.Data.MouseMoveMode, ["绝对移动", "相对移动"]))
         this.ui.Update("ScrollV", "Text", this.Data.ScrollV)
         this.ui.Update("ScrollH", "Text", this.Data.ScrollH)
     }
@@ -262,10 +240,26 @@ class BGMouseGui {
         if (!IsObject(this.ui))
             return
         isScroll := this._MouseValue() == "滚轮"
+        isCursor := this._MouseValue() == "光标"
+        if (isCursor && this._OperValue() != "移动")
+            this.ui.Update("OperateTypeCombo", "SelectedIndex", CmdEnumIndex("移动", CmdEnumBgOperNames()))
+        this.ui.Update("OperateTypeCombo", "IsEnabled", isCursor ? "False" : "True")
+        action := isCursor ? "移动" : this._OperValue()
+        isAB := !isScroll && action == "A到B拖拽" && !isCursor
+        if (isAB)
+            this.ui.Update("MouseMoveModeCombo", "SelectedIndex", 0)
+        this.ui.Update("MouseMoveModeCombo", "IsEnabled", isAB ? "False" : "True")
+        isRel := !isAB && this.ui.Query("MouseMoveModeCombo>SelectedIndex") == "1"
+        this.ui.Update("PosXLabel", "Text", GetLang(isRel ? "偏移值" : (isAB ? "起始点" : "目标点")))
+        this._Vis("EndPosRow", isAB)
+        if (!isAB)
+            this._posTarget := "PosVar"
+        this._Vis("SpeedLabel", !isScroll && (action == "移动" || action == "拖拽" || isAB))
+        this._Vis("SpeedCon", !isScroll && (action == "移动" || action == "拖拽" || isAB))
         this._Vis("OperateTipCon", !isScroll)
         this._Vis("OperateTypeCombo", !isScroll)
         this._Vis("ScrollRow", isScroll)
-        isClickOrDClick := this._OperValue() == "点击" || this._OperValue() == "双击"
+        isClickOrDClick := action == "点击" || action == "双击"
         showClickTime := !isScroll && isClickOrDClick
         this._Vis("ClickTimeRow", showClickTime)
     }
@@ -296,12 +290,13 @@ class BGMouseGui {
         if (!IsObject(this.ui) || this._picking)
             return
         this._picking := true
+        this._pickStart := ""
         try {
             SetSystemCursor("CROSS")
             Hotkey("*LButton", ObjBindMethod(this, "_OnPickClick"), "On")
             Hotkey("*RButton", ObjBindMethod(this, "_EndPick"), "On")
             Hotkey("Escape", ObjBindMethod(this, "_EndPick"), "On")
-            ToolTip(GetLang("请点击选取坐标，右键或 Esc 取消"), , , 20)
+            ToolTip(GetLang(this.ui.Query("MouseMoveModeCombo>SelectedIndex") == "1" ? "相对移动时依次选取起点和终点。" : "请点击选取坐标，右键或 Esc 取消"), , , 20)
         } catch as e {
             try RMTLogDiag("后台鼠标", "注册取点热键失败: " e.Message)
             this._EndPick()
@@ -323,6 +318,11 @@ class BGMouseGui {
                 return
             }
         }
+        isRel := this.ui.Query("MouseMoveModeCombo>SelectedIndex") == "1"
+        if (isRel && !IsObject(this._pickStart)) {
+            this._pickStart := [x, y]
+            return
+        }
         this._EndPick()
         if (!IsObject(this.ui))
             return
@@ -342,10 +342,10 @@ class BGMouseGui {
             }
         }
         ; 換算頂層窗口客戶區座標
-        PosArr := ScreenPointToWindowClient(x, y, winId)
+        PosArr := isRel ? [x - this._pickStart[1], y - this._pickStart[2]] : ScreenPointToWindowClient(x, y, winId)
         this.ui.BatchUpdate([
-            {ControlName: "PosVarX", PropertyName: "Text", Value: String(PosArr[1])},
-            {ControlName: "PosVarY", PropertyName: "Text", Value: String(PosArr[2])}
+            {ControlName: this._posTarget "X", PropertyName: "Text", Value: String(PosArr[1])},
+            {ControlName: this._posTarget "Y", PropertyName: "Text", Value: String(PosArr[2])}
         ])
     }
 
@@ -417,11 +417,24 @@ class BGMouseGui {
             RmtDialog.Info(GetLang("目标窗口不能为空"))
             return false
         }
+        speed := this.ui.Query("SpeedCon")
+        if (this._MouseValue() != "滚轮" && (this._MouseValue() == "光标" || this._OperValue() == "移动" || this._OperValue() == "拖拽" || this._OperValue() == "A到B拖拽")
+            && IsNumber(speed) && (speed < 0 || speed > 100)) {
+            RmtDialog.Info(GetLang("移动速度请输入0~100的数字"))
+            return false
+        }
         return true
     }
 
     TriggerMacro(state := "", ctrl := "", event := "") {
         if (!IsNumber(this.ui.Query("PosVarX")) || !IsNumber(this.ui.Query("PosVarY"))) {
+            RmtDialog.Info(GetLang("坐标中存在变量，无法在编辑器模式下执行指令"))
+            return
+        }
+        if (!this.CheckIfValid())
+            return
+        if (this._OperValue() == "A到B拖拽" && this._MouseValue() != "滚轮"
+            && (!IsNumber(this.ui.Query("EndPosVarX")) || !IsNumber(this.ui.Query("EndPosVarY")))) {
             RmtDialog.Info(GetLang("坐标中存在变量，无法在编辑器模式下执行指令"))
             return
         }
@@ -439,6 +452,10 @@ class BGMouseGui {
         this.Data.MouseType := this._MouseValue()
         this.Data.PosVarX := GetLangKey(this.ui.Query("PosVarX"))
         this.Data.PosVarY := GetLangKey(this.ui.Query("PosVarY"))
+        this.Data.EndPosVarX := GetLangKey(this.ui.Query("EndPosVarX"))
+        this.Data.EndPosVarY := GetLangKey(this.ui.Query("EndPosVarY"))
+        this.Data.MouseMoveMode := CmdEnumFromIndex(this.ui.Query("MouseMoveModeCombo>SelectedIndex"), ["绝对移动", "相对移动"])
+        this.Data.Speed := GetLangKey(this.ui.Query("SpeedCon"))
         this.Data.ClickTime := this.ui.Query("ClickTimeCon")
         this.Data.ScrollV := this.ui.Query("ScrollV")
         this.Data.ScrollH := this.ui.Query("ScrollH")

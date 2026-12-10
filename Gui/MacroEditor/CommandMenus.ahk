@@ -33,6 +33,7 @@
         this._BindTreeUiEvent(this.menuDebugName, "Click", (*) => this.ContentMenuHandler("Debug"))
         this._BindTreeUiEvent(this.menuBpName, "Click", (*) => this.ContentMenuHandler("Bp"))
         this._BindTreeUiEvent(this.menuCopyName, "Click", (*) => this.ContentMenuHandler(GetLang("复制")))
+        this._BindTreeUiEvent(this.menuSharedCopyName, "Click", (*) => this.ContentMenuHandler("SharedCopy"))
         this._BindTreeUiEvent(this.menuPasteName, "Click", (*) => this.ContentMenuHandler(GetLang("粘贴")))
         this._BindTreeUiEvent(this.menuDeleteName, "Click", (*) => this.ContentMenuHandler(GetLang("删除")))
         this._BindTreeUiEvent(this.menuBranchDeleteName, "Click", (*) => this.ContentMenuHandler(GetLang("删除")))

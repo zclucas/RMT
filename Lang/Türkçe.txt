@@ -4030,3 +4030,5 @@ VIIPER 与 USBIP 已卸载，部分清理将在重启电脑后完成。=VIIPER v
 VIIPER、USBIP 及相关注册表、配置和缓存已清理。=VIIPER, USBIP ve ilgili kayıt defteri girdileri, ayarlar ve önbellek temizlendi.
 VIIPER 安装或卸载可能卡顿约 1 分钟，请耐心等待，勿重复操作。=VIIPER kurulumu veya kaldırılması yaklaşık 1 dakikalık duraklamaya neden olabilir. Lütfen bekleyin ve işlemi tekrarlamayın.
 在线功能未开启，是否开启在线功能并下载？=Çevrimiçi özellikler kapalı. Etkinleştirip indirilsin mi?
+后台坐标按目标窗口客户区计算。=Arka plan koordinatları hedef pencerenin istemci alanına göredir.
+相对移动时依次选取起点和终点。=Göreli hareket için önce başlangıç noktasını, ardından bitiş noktasını seçin.

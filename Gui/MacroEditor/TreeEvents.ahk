@@ -648,8 +648,10 @@
     _OpenCtxMenu(menuName) {
         if (!IsObject(this.ui) || menuName == "")
             return
-        if (menuName == this.ctxMenuName)
+        if (menuName == this.ctxMenuName) {
+            this.ui.Update(this.menuSharedCopyName, "Visibility", MainSoftData.SharedCopy ? "Visible" : "Collapsed")
             this._RefreshFavInsertMenu()
+        }
         this._SyncCtxMenuFont(menuName)
         try this.ui.Update(menuName, "IsOpen", "True")
     }

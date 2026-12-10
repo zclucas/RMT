@@ -369,6 +369,8 @@ class XAMLElement {
 
     ; Generate XAML string recursively
     ToString(indent := "") {
+        if (this.HasOwnProp("_BeforeSerialize"))
+            this._BeforeSerialize.Call(this)
         parts := []
         this._CollectXaml(parts, indent)
         out := ""

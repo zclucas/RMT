@@ -222,12 +222,14 @@
                     Toast.Show(GetLang("已粘贴"))
             }
             case "SharedCopy":
-                FeedbackDiagnostics.Edit("共享复制指令")
             {
-                ; 共享复制：原样复制指令文本，不重新分配内部序列号，方便分享到其他宏/其他设备
+                if (!MainSoftData.SharedCopy)
+                    return
+                FeedbackDiagnostics.Edit("共享复制指令")
+                ; 保留原指令及内部序列号，粘贴后仍引用同一份指令配置。
                 selectedItems := this.GetMultiSelectedItems()
                 if (selectedItems.Length <= 1) {
-                    SetClipboard(cleanItemText)
+                    SetClipboard(CmdStripDebug(cleanItemText))
                     Toast.Show(GetLang("已复制"))
                     return
                 }

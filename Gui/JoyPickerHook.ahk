@@ -70,13 +70,9 @@ class JoyPickerHook {
     static _IsReady(host) {
         if (!IsObject(host) || !IsObject(host.ui) || (host.HasProp("_closed") && host._closed))
             return false
-        if (host.HasProp("_stickDrag") && host._stickDrag != "") {
-            if (!GetKeyState("LButton", "P")) {
-                try host.OnPadMouseUp()
-            }
-            if (host.HasProp("_stickDrag") && host._stickDrag != "")
-                return false
-        }
+        ; 采样路径不触碰界面；松手与结束拖动由窗口自己的拖动定时器处理。
+        if (host.HasProp("_stickDrag") && host._stickDrag != "")
+            return false
         return true
     }
 
@@ -91,6 +87,14 @@ class JoyPickerHook {
     }
 
     static _Tick(host, epoch, *) {
+        if (JoyPickerHook._busy)
+            return
+        JoyPickerHook._busy := true
+        try JoyPickerHook._Sample(host, epoch)
+        finally JoyPickerHook._busy := false
+    }
+
+    static _Sample(host, epoch) {
         ; 只采样，不改界面。ui.Update 放 _Flush，避免轮询线程里 IPC 套叠闪退
         if (!IsObject(host) || !host.HasProp("_joyEpoch") || Integer(host._joyEpoch) != Integer(epoch))
             return
@@ -104,7 +108,7 @@ class JoyPickerHook {
             JoyPickerLog("Tick Snapshot EXCEPTION " e.Message " @ " e.What " L" e.Line)
             return
         }
-        if (!IsObject(snap))
+        if (!IsObject(snap) || !JoyPickerHook._IsReady(host) || Integer(host._joyEpoch) != Integer(epoch))
             return
         prev := host._joyListenPrev
         if (!IsObject(prev))
@@ -180,6 +184,18 @@ class JoyPickerHook {
     }
 
     static _Flush(host, epoch, *) {
+        wasCritical := A_IsCritical
+        Critical("On")
+        try {
+            if (!IsObject(host) || !host.HasProp("_joyEpoch") || Integer(host._joyEpoch) != Integer(epoch)
+                || !JoyPickerHook._IsReady(host) || (host.HasProp("_loading") && host._loading))
+                return
+            ; 与鼠标/输入框回调采用相同的不可重入区间，并将整轮刷新合并投递。
+            return host.ui.RunEditorRefresh(ObjBindMethod(JoyPickerHook, "_FlushPending", host, epoch))
+        } finally Critical(wasCritical)
+    }
+
+    static _FlushPending(host, epoch) {
         if (!IsObject(host) || !host.HasProp("_joyEpoch") || Integer(host._joyEpoch) != Integer(epoch))
             return
         if (!JoyPickerHook._IsReady(host))

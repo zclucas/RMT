@@ -1266,10 +1266,14 @@ class BGMouseData {
     __New() {
         this.SerialStr := ""
         this.TargetTitle := "{宏设置窗口绑定}"
-        this.OperateType := "点击" ;点击 双击 按下 松开
-        this.MouseType := "左键" ;左键 中键 右键 滚轮
+        this.OperateType := "点击" ;点击 双击 按下 松开 移动 拖拽 A到B拖拽
+        this.MouseType := "左键" ;左键 中键 右键 滚轮 光标
         this.PosVarX := 100
         this.PosVarY := 100
+        this.EndPosVarX := 200
+        this.EndPosVarY := 200
+        this.MouseMoveMode := "绝对移动"
+        this.Speed := 90
         this.ScrollV := 1 ;水平滚动
         this.ScrollH := 0 ; 垂直滚动
         this.ClickTime := 50 ;点击时间跨度

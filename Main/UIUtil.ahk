@@ -892,6 +892,62 @@ class CmdEditorForm {
         return btn
     }
 
+    ; 指令编辑器只共用页脚布局，不接管任何窗口生命周期或业务事件。
+    ; 在序列化前执行，兼容建表后继续设置 Grid.Row、Margin 的编辑器。
+    static LayoutCommandFooter(root) {
+        footer := root._CommandFooter
+        if (footer._Parent == root && footer._Props.Get("Tag", "") == "RmtCommandFooter")
+            return
+        owner := footer._Parent
+        footerRow := Integer(footer._Props.Get("Grid.Row", 0))
+        for index, child in owner._Children {
+            if (child == footer) {
+                owner._Children.RemoveAt(index)
+                break
+            }
+        }
+        ; 移出后清除原来的按钮占位行，内容区不保留空白固定高度。
+        if (owner._Tag == "Grid" && owner != root) {
+            rowIsEmpty := true
+            for child in owner._Children {
+                if (!InStr(child._Tag, ".") && Integer(child._Props.Get("Grid.Row", 0)) == footerRow)
+                    rowIsEmpty := false
+            }
+            if (rowIsEmpty) {
+                for child in owner._Children {
+                    if (child._Tag == "Grid.RowDefinitions" && child._Children.Length > footerRow)
+                        child._Children[footerRow + 1].Height(0).MinHeight(0)
+                }
+            }
+        }
+        rows := ""
+        for child in root._Children {
+            if (child._Tag == "Grid.RowDefinitions") {
+                rows := child
+                break
+            }
+        }
+        if (!IsObject(rows))
+            return
+        if (owner != root) {
+            footerRow := rows._Children.Length
+            rows.Add("RowDefinition").Height("Auto")
+        } else {
+            rows._Children[footerRow + 1].Height("Auto")
+        }
+        ; 固定高度窗口由内容行吸收余量；自动高度窗口仍按内容测量。
+        if (footerRow > 1)
+            rows._Children[footerRow].Height("*")
+        for key in ["Grid.Column", "Grid.ColumnSpan"] {
+            if (footer._Props.Has(key))
+                footer._Props.Delete(key)
+        }
+        footer.Grid_Row(footerRow).Tag("RmtCommandFooter").Margin("16,12,16,20")
+            .HorizontalAlignment("Center").VerticalAlignment("Bottom")
+        footer._Parent := root
+        root._Children.Push(footer)
+    }
+
     static Footer(parent) {
         buttons := parent.Add("StackPanel").Orientation("Horizontal").HorizontalAlignment("Center").Margin("0,8,0,0")
         AddCmdOkBtn(buttons)
@@ -900,6 +956,13 @@ class CmdEditorForm {
 }
 
 AddCmdOkBtn(parent, name := "BtnOk", extraMargin := "", content := "") {
+    root := parent
+    while (IsObject(root._Parent))
+        root := root._Parent
+    if (root.HasOwnProp("_IsCommandEditor") && root._IsCommandEditor) {
+        root._CommandFooter := parent
+        root._BeforeSerialize := ObjBindMethod(CmdEditorForm, "LayoutCommandFooter")
+    }
     btn := parent.Add("Button").Name(name).Content(content != "" ? content : GetLang("确定")).Width(88).Height(32).MinHeight(32).Cursor("Hand")
         .Background("{DynamicResource ActionBg}").Foreground("{DynamicResource ActionText}")
         .BorderBrush("{DynamicResource ActionStroke}").BorderThickness("1").FontSize(13).FontWeight("Bold")

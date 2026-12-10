@@ -4030,3 +4030,5 @@ VIIPER 与 USBIP 已卸载，部分清理将在重启电脑后完成。=VIIPER y
 VIIPER、USBIP 及相关注册表、配置和缓存已清理。=Se han eliminado VIIPER, USBIP y sus entradas de registro, configuración y caché.
 VIIPER 安装或卸载可能卡顿约 1 分钟，请耐心等待，勿重复操作。=La instalación o desinstalación de VIIPER puede causar una pausa de aproximadamente 1 minuto. Espere y no repita la operación.
 在线功能未开启，是否开启在线功能并下载？=Las funciones en línea están desactivadas. ¿Activarlas y descargar?
+后台坐标按目标窗口客户区计算。=Las coordenadas en segundo plano son relativas al área cliente de la ventana de destino.
+相对移动时依次选取起点和终点。=Para el movimiento relativo, selecciona primero el punto inicial y luego el final.

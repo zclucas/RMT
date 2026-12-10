@@ -648,6 +648,10 @@
         </Setter>
     </Style>
 
+    <!-- 标题交互色后备；所有窗口应用主题后按标题底色覆盖。 -->
+    <SolidColorBrush x:Key="MainChromeHoverBg" Color="#30FFFFFF"/>
+    <SolidColorBrush x:Key="MainChromePressBg" Color="#50FFFFFF"/>
+
     <!-- 标题栏中间铬钮（最小/最大）：hover 直角。关闭钮才用右上圆角。 -->
     <Style x:Key="TitleBarChromeButton" TargetType="Button"><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>
         <Setter Property="Width" Value="46"/>
@@ -671,10 +675,10 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="border" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/>
+                            <Setter TargetName="border" Property="Background" Value="{DynamicResource MainChromeHoverBg}"/>
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="border" Property="Background" Value="{DynamicResource BtnPressBg}"/>
+                            <Setter TargetName="border" Property="Background" Value="{DynamicResource MainChromePressBg}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -692,10 +696,10 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="border" Property="Background" Value="{DynamicResource EditHoverBg}"/>
+                            <Setter TargetName="border" Property="Background" Value="{DynamicResource MainChromeHoverBg}"/>
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="border" Property="Background" Value="{DynamicResource BtnPressBg}"/>
+                            <Setter TargetName="border" Property="Background" Value="{DynamicResource MainChromePressBg}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

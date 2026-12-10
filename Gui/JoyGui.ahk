@@ -42,7 +42,8 @@ class JoyGui {
         this._dragOffY := 0
         this._dragStartX := 0
         this._dragStartY := 0
-        this._stickTick := ObjBindMethod(this, "_RunStickDragTick")
+        this._stickTick := ""
+        this._clickResetTimer := ""
         this._joyListenPrev := Map()
         this._joyUserOff := Map()
         this._joyStickOff := Map()
@@ -78,8 +79,15 @@ class JoyGui {
         } finally Critical(wasCritical)
     }
 
-    _RunStickDragTick(*) {
-        this._RunInput(this.ui, "OnStickDragTick", ObjBindMethod(this, "OnStickDragTick"))
+    _DeferClickReset(delay) {
+        if (IsObject(this._clickResetTimer))
+            SetTimer(this._clickResetTimer, 0)
+        this._clickResetTimer := this._BindInput("_ResetIgnoreClick")
+        SetTimer(this._clickResetTimer, -delay)
+    }
+
+    _ResetIgnoreClick(*) {
+        this._ignoreClick := false
     }
 
     _EscapeXml(s) => EscapeXamlXml(s)
@@ -93,17 +101,22 @@ class JoyGui {
         this._joySession += 1
         this._joyClickSeq := 0
         this._JoyLog("open begin ahk=" A_AhkVersion " ptrSize=" A_PtrSize)
-        this._BuildAndShow()
-        if (this.OwnerHwnd != "" && MainSoftData.IsModalSubGui) {
-            try SafeGuiFromHwnd(this.OwnerHwnd).Opt("+Disabled")
-        }
-        this.Init(cmd)
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
+        try {
+            this._BuildAndShow()
+            if (this.OwnerHwnd != "" && MainSoftData.IsModalSubGui) {
+                try SafeGuiFromHwnd(this.OwnerHwnd).Opt("+Disabled")
+            }
+            this.Init(cmd)
+            if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
+                this._CloseWindow()
+                return
+            }
+            this.ToggleFunc(true)
+            this._JoyLog("open done hwnd=" this.Hwnd())
+        } catch {
             this._CloseWindow()
-            return
+            throw
         }
-        this.ToggleFunc(true)
-        this._JoyLog("open done hwnd=" this.Hwnd())
     }
 
     _BuildAndShow() {
@@ -128,47 +141,61 @@ class JoyGui {
         XAMLHost.AddCmdTitleBar(main, title, titleHeight)
 
         body := main.Add("Grid").Grid_Row(1).Margin("14")
-        body.Rows("*", "Auto", "48")
+        body.Rows("Auto", "Auto", "48")
 
         padCard := body.Add("Border").Grid_Row(0).CornerRadius("10").Padding("12")
             .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
-        vb := padCard.Add("Viewbox").Stretch("Uniform").Margin("0,-20,0,20")
-        padHost := vb.Add("Grid").Width("640").Height("340")
-        this._pad := padHost.Add("Canvas").Name("JoyPadCanvas").Width("640").Height("340").Background("Transparent")
+        vb := padCard.Add("Viewbox").Name("JoyPadViewbox").Stretch("Uniform").Height(330)
+        ; 裁掉画布两侧空区，保留原坐标系与按钮、摇杆的命中坐标。
+        padHost := vb.Add("Grid").Width(480).Height(380).ClipToBounds("True")
+        this._pad := padHost.Add("Canvas").Name("JoyPadCanvas").Width(640).Height(380).HorizontalAlignment("Left").Background("Transparent")
+        this._pad.Add("Canvas.RenderTransform").Add("TranslateTransform").X(-80)
         this._BuildPad()
 
         paramCard := body.Add("Border").Grid_Row(1).CornerRadius("8").Padding("12").Margin("0,14,0,0")
             .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
         param := paramCard.Add("StackPanel")
 
-        digitalRow := param.Add("StackPanel").Name("DigitalRow").Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center").MinHeight("26")
-        typeBox := digitalRow.Add("StackPanel").Name("TypeBox").Orientation("Horizontal").VerticalAlignment("Center")
-        CmdEditorForm.Label(typeBox, "按键操作").ToolTip(this._TypeHelpText()).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        kt := typeBox.Add("ComboBox").Name("KeyTypeCon").Width(80).Height(26).MinHeight(26).Margin("4,0,0,0")
+        digitalRow := param.Add("Grid").Name("DigitalRow").Grid_IsSharedSizeScope("True").HorizontalAlignment("Center").VerticalAlignment("Center").MinHeight("26")
+        digitalRow.Rows("Auto", "Auto", "Auto")
+        digitalCols := digitalRow.Add("Grid.ColumnDefinitions")
+        digitalCols.Add("ColumnDefinition").Width("Auto").SharedSizeGroup("JoyParamLeft")
+        digitalCols.Add("ColumnDefinition").Width("Auto").SharedSizeGroup("JoyParamRight")
+        typeBox := digitalRow.Add("StackPanel").Name("TypeBox").Grid_Row(0).Grid_Column(0).Orientation("Horizontal").VerticalAlignment("Center")
+        CmdEditorForm.Label(typeBox, "按键操作").Name("KeyTypeLabel").Width(CmdEditorForm.LabelWidth()).ToolTip(this._TypeHelpText()).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+        kt := typeBox.Add("ComboBox").Name("KeyTypeCon").Width(120).Height(26).MinHeight(26).Margin("0")
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
         for t in GetLangArr(["按下", "松开", "点击"])
             kt.Add("ComboBoxItem").Content(t)
-        CmdEditorForm.Label(digitalRow, "点击时长").Name("HoldTimeTipCon").ToolTip(GetLang("从按下到松开的毫秒数。")).VerticalAlignment("Center").Margin("20,0,0,0").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        this._AddNumBox(digitalRow, "HoldTimeCon", "60", "100")
-        CmdEditorForm.Label(digitalRow, "点击次数").Name("KeyCountTipCon").VerticalAlignment("Center").Margin("20,0,0,0").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        this._AddNumBox(digitalRow, "KeyCountCon", "60", "1")
-        CmdEditorForm.Label(digitalRow, "每次间隔").Name("PerIntervalTipCon").ToolTip(GetLang("两次操作之间等待的毫秒数。")).VerticalAlignment("Center").Margin("14,0,0,0").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize()).Visibility("Collapsed")
-        this._AddNumBox(digitalRow, "PerIntervalCon", "60", "200", "Collapsed")
+        HoldTimeBox := digitalRow.Add("StackPanel").Name("HoldTimeBox").Grid_Row(0).Grid_Column(1).Orientation("Horizontal").VerticalAlignment("Center").Margin("40,0,0,0")
+        CmdEditorForm.Label(HoldTimeBox, "点击时长").Width(CmdEditorForm.LabelWidth()).Name("HoldTimeTipCon").ToolTip(GetLang("从按下到松开的毫秒数。")).VerticalAlignment("Center").Margin("0").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+        this._AddNumBox(HoldTimeBox, "HoldTimeCon", "120", "100")
+        KeyCountBox := digitalRow.Add("StackPanel").Name("KeyCountBox").Grid_Row(1).Grid_Column(0).Orientation("Horizontal").VerticalAlignment("Center").Margin("0,12,0,0")
+        CmdEditorForm.Label(KeyCountBox, "点击次数").Width(CmdEditorForm.LabelWidth()).Name("KeyCountTipCon").VerticalAlignment("Center").Margin("0").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+        this._AddNumBox(KeyCountBox, "KeyCountCon", "120", "1")
+        PerIntervalBox := digitalRow.Add("StackPanel").Name("PerIntervalBox").Grid_Row(1).Grid_Column(1).Orientation("Horizontal").VerticalAlignment("Center").Margin("40,12,0,0").Visibility("Collapsed")
+        CmdEditorForm.Label(PerIntervalBox, "每次间隔").Width(CmdEditorForm.LabelWidth()).Name("PerIntervalTipCon").ToolTip(GetLang("两次操作之间等待的毫秒数。")).VerticalAlignment("Center").Margin("0").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+        this._AddNumBox(PerIntervalBox, "PerIntervalCon", "120", "200")
 
-        analogRow := param.Add("StackPanel").Name("AnalogRow").Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center").Margin("0,8,0,0").MinHeight("26").Height("26").Visibility("Hidden")
-        analogRow.Add("TextBlock").Name("AxisTip1").Text("LX").VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize()).Width("28")
-        analogRow.Add("Slider").Name("AxisSlider1").Width("180").Height("26").Minimum("-100").Maximum("100").Value("100").IsMoveToPointEnabled("True").VerticalAlignment("Center")
-        analogRow.Add("TextBox").Name("AxisVal1").Width("48").Height(26).MinHeight(26).Margin("6,0,16,0")
-            .VerticalContentAlignment("Center").TextAlignment("Center").FontSize(CmdEditorForm.FontSize()).Padding("2,0")
-            .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
-            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
-        analogRow.Add("TextBlock").Name("AxisTip2").Text("LY").VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize()).Width("28")
-        analogRow.Add("Slider").Name("AxisSlider2").Width("180").Height("26").Minimum("-100").Maximum("100").Value("0").IsMoveToPointEnabled("True").VerticalAlignment("Center")
-        analogRow.Add("TextBox").Name("AxisVal2").Width("48").Height(26).MinHeight(26).Margin("6,0,0,0")
-            .VerticalContentAlignment("Center").TextAlignment("Center").FontSize(CmdEditorForm.FontSize()).Padding("2,0")
-            .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
-            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
+        ; 模拟轴共用数字参数的两列边界，滑条弹性填充，数值框右沿对齐。
+        analogRow := digitalRow.Add("Grid").Name("AnalogRow").Grid_Row(2).Grid_ColumnSpan(2)
+            .HorizontalAlignment("Stretch").VerticalAlignment("Center").Margin("0,12,0,0").MinHeight(26).Visibility("Hidden")
+        analogCols := analogRow.Add("Grid.ColumnDefinitions")
+        analogCols.Add("ColumnDefinition").Width("Auto").SharedSizeGroup("JoyParamLeft")
+        analogCols.Add("ColumnDefinition").Width("Auto").SharedSizeGroup("JoyParamRight")
+        for which in [1, 2] {
+            axisCell := analogRow.Add("Grid").Name("AxisCell" which).Grid_Column(which == 1 ? 0 : 1).Margin(which == 1 ? "0" : "40,0,0,0")
+            axisCell.Cols(CmdEditorForm.IconWidth(), 28, "*", 6, 48)
+            axisCell.Add("TextBlock").Name("AxisTip" which).Text(which == 1 ? "LX" : "LY").Grid_Column(1)
+                .VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+            axisCell.Add("Slider").Name("AxisSlider" which).Grid_Column(2).MinWidth(60).Height(26)
+                .Minimum(-100).Maximum(100).Value(which == 1 ? 100 : 0).IsMoveToPointEnabled("True").VerticalAlignment("Center")
+            axisCell.Add("TextBox").Name("AxisVal" which).Grid_Column(4).Style("{StaticResource RmtSingleLineTextBox}")
+                .Height(26).MinHeight(26).VerticalContentAlignment("Center").TextAlignment("Center").FontSize(CmdEditorForm.FontSize())
+                .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
+                .BorderBrush("{DynamicResource InputStroke}").BorderThickness(1)
+        }
 
         param.Add("StackPanel").Name("CommandStrCon").Orientation("Horizontal").HorizontalAlignment("Center").Margin("0,8,0,0")
             .VerticalAlignment("Center").MinHeight("22").Height("22")
@@ -183,10 +210,12 @@ class JoyGui {
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="768" Height="590"')
+        ; 参数每行两项，窗口宽度按手柄与参数区的实际内容收紧。
+        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="640" MinWidth="640" Height="660" SizeToContent="WidthAndHeight"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 
+        this._stickTick := this._BindInput("OnStickDragTick")
         this._RegisterPadEvents()
         this.ui.OnEvent("Window", "Closing", XamlWin.BindCurrent(this, "OnWindowClosing"))
         this.ui.OnEvent("Window", "LoadedHwnd", XamlWin.BindCurrent(this, "OnWindowLoad"))
@@ -210,7 +239,7 @@ class JoyGui {
     }
 
     _AddNumBox(parent, name, width, text := "", vis := "") {
-        tb := parent.Add("TextBox").Name(name).Width(width).Height(26).MinHeight(26).Margin("6,0,0,0")
+        tb := parent.Add("TextBox").Name(name).Style("{StaticResource RmtSingleLineTextBox}").Width(width).Height(26).MinHeight(26).Margin("0")
             .VerticalContentAlignment("Center").TextAlignment("Center").FontSize(CmdEditorForm.FontSize()).Padding("4,0")
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1").Tag("NumOnly|NoIME|MaxLen:5")
@@ -296,57 +325,32 @@ class JoyGui {
         this._padBtnLayout[id] := { x: x, y: y, w: size, h: size }
     }
 
-    _PlacePs5Triangle(x, y, size, bg, fg, bd) {
-        name := "Pad_Y"
-        btn := this._pad.Add("Button").Name(name).Width(String(size)).Height(String(size))
-            .SetProp("Canvas.Left", String(x)).SetProp("Canvas.Top", String(y))
-            .SetProp("Panel.ZIndex", "10")
-            .Cursor("Hand").Padding("0")
-            .Background(bg).Foreground(fg).BorderBrush(bd).BorderThickness("1.5")
-            .SetProp("SnapsToDevicePixels", "True").SetProp("UseLayoutRounding", "False")
-        side := 14
-        h := 12
-        btn.Add("Path").Name("Pad_YGlyph").Data("M " (side / 2) ",0.6 L " (side - 0.5) "," (h - 0.4) " L 0.5," (h - 0.4) " Z")
-            .Fill("#00FFFFFF").Stroke(fg).StrokeThickness("1").SetProp("StrokeLineJoin", "Miter")
-            .Stretch("Uniform").Width(String(side)).Height(String(h))
-            .HorizontalAlignment("Center").VerticalAlignment("Center")
-            .Margin("0,-1,0,1").IsHitTestVisible("False")
-            .SetProp("SnapsToDevicePixels", "True")
-        btn.InjectResources(this._PadBtnStyle(size / 2))
-        this._btnKeyMap.Set(name, "Y")
-        this._btnDefBg.Set(name, bg)
-        this._btnDefBd.Set(name, bd)
-        this._padBtnLayout["Y"] := { x: x, y: y, w: size, h: size }
-    }
-
-    _PlacePs5Cross(x, y, size, bg, fg, bd) {
-        name := "Pad_A"
-        btn := this._pad.Add("Button").Name(name).Width(String(size)).Height(String(size))
-            .SetProp("Canvas.Left", String(x)).SetProp("Canvas.Top", String(y))
-            .SetProp("Panel.ZIndex", "10")
-            .Cursor("Hand").Padding("0")
-            .Background(bg).Foreground(fg).BorderBrush(bd).BorderThickness("1.5")
-            .SetProp("SnapsToDevicePixels", "True").SetProp("UseLayoutRounding", "False")
-        g := 10
-        host := btn.Add("Grid").HorizontalAlignment("Stretch").VerticalAlignment("Stretch")
-            .IsHitTestVisible("False")
-        host.Add("Path").Name("Pad_AGlyph").Data("M 1,1 L " (g - 1) "," (g - 1))
-            .Fill("#00FFFFFF").Stroke(fg).StrokeThickness("1.2")
-            .SetProp("StrokeStartLineCap", "Round").SetProp("StrokeEndLineCap", "Round")
-            .Stretch("Fill").Width(String(g)).Height(String(g))
-            .HorizontalAlignment("Center").VerticalAlignment("Center")
-            .SetProp("SnapsToDevicePixels", "True")
-        host.Add("Path").Name("Pad_AGlyph2").Data("M " (g - 1) ",1 L 1," (g - 1))
-            .Fill("#00FFFFFF").Stroke(fg).StrokeThickness("1.2")
-            .SetProp("StrokeStartLineCap", "Round").SetProp("StrokeEndLineCap", "Round")
-            .Stretch("Fill").Width(String(g)).Height(String(g))
-            .HorizontalAlignment("Center").VerticalAlignment("Center")
-            .SetProp("SnapsToDevicePixels", "True")
-        btn.InjectResources(this._PadBtnStyle(size / 2))
-        this._btnKeyMap.Set(name, "A")
-        this._btnDefBg.Set(name, bg)
-        this._btnDefBd.Set(name, bd)
-        this._padBtnLayout["A"] := { x: x, y: y, w: size, h: size }
+    ; PS5 符号共用 14×14 矢量画布，不依赖字体轮廓与字形基线。
+    _PlacePs5SymbolBtn(id, data, x, y, w, h, bg, fg, bd, round := true, tip := "") {
+        name := "Pad_" id
+        btn := this._pad.Add("Button").Name(name)
+            .SetMarkup("Width", "{DynamicResource Ps5ButtonWidth}").SetMarkup("Height", "{DynamicResource Ps5ButtonHeight}")
+            .SetProp("Canvas.Left", String(x)).SetProp("Canvas.Top", String(y)).SetProp("Panel.ZIndex", 10)
+            .Cursor("Hand").Padding(0).Background(bg).Foreground(fg).BorderBrush(bd).BorderThickness(1.5)
+            .ToolTip(tip != "" ? tip : MySoftData.GetJoyDisplayName("Joy" id)).SetProp("UseLayoutRounding", "False")
+        ; 固定坐标画布只由外层 Viewbox 缩放，避免控件被独立放大后相互挤压。
+        btn.InjectResources('<Double xmlns="clr-namespace:System;assembly=mscorlib" x:Key="Ps5ButtonWidth">' w '</Double>'
+            . '<Double xmlns="clr-namespace:System;assembly=mscorlib" x:Key="Ps5ButtonHeight">' h '</Double>'
+            . '<Double xmlns="clr-namespace:System;assembly=mscorlib" x:Key="Ps5SymbolSize">14</Double>')
+        if (data != "") {
+            glyph := btn.Add("Canvas").Name(name "Symbol")
+                .SetMarkup("Width", "{DynamicResource Ps5SymbolSize}").SetMarkup("Height", "{DynamicResource Ps5SymbolSize}")
+                .HorizontalAlignment("Center").VerticalAlignment("Center").IsHitTestVisible("False")
+            glyph.Add("Path").Name(name "Glyph").Data(data).Fill("Transparent").StrokeThickness(1.3)
+                .SetMarkup("Stroke", "{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}")
+                .SetProp("StrokeLineJoin", "Round").SetProp("StrokeStartLineCap", "Round").SetProp("StrokeEndLineCap", "Round")
+                .SetProp("SnapsToDevicePixels", "False").SetProp("UseLayoutRounding", "False")
+        }
+        btn.InjectResources(round ? this._IconBtnStyle() : this._PadBtnStyle(6))
+        this._btnKeyMap[name] := id
+        this._btnDefBg[name] := bg
+        this._btnDefBd[name] := bd
+        this._padBtnLayout[id] := {x:x, y:y, w:w, h:h}
     }
 
     _PlaceRectIconBtn(id, glyph, tip, x, y, w := 38, h := 22, fontSize := 12, fontFamily := "") {
@@ -375,7 +379,8 @@ class JoyGui {
             .HorizontalAlignment("Center").VerticalAlignment("Center")
             .SetProp("SnapsToDevicePixels", "True")
         knobBox := host.Add("Grid").Name("Pad_" id "Knob").Width(String(knob)).Height(String(knob))
-            .HorizontalAlignment("Left").VerticalAlignment("Top").Margin((pad + wellR) "," (pad + wellR) ",0,0")
+            .HorizontalAlignment("Center").VerticalAlignment("Center").Margin("0")
+        knobBox.Add("Grid.RenderTransform").Add("TranslateTransform").SetProp("x:Name", "Pad_" id "KnobOffset").X(0).Y(0)
         knobBox.Add("Ellipse").Name("Pad_" id "KnobFill").Width(String(knob)).Height(String(knob))
             .Fill("{DynamicResource ControlBg}").Stroke("{DynamicResource ControlBorder}").StrokeThickness("1.5")
             .SetProp("SnapsToDevicePixels", "True")
@@ -421,13 +426,13 @@ class JoyGui {
         bd := "{DynamicResource ControlBorder}"
         isPs5 := (IsSet(MainSoftData) && MainSoftData.TriggerJoyType == "PS5")
         if (isPs5) {
-            btn := 24, d := 23
+            btn := 26, d := 25
             half := btn / 2
-            this._PlacePadBtn("DpadUp", Chr(0xE70E), cx - half, cy - d - half, btn, btn, bg, fg, 6, bd, 11, ff, GetLang("上"))
-            this._PlacePadBtn("DpadDown", Chr(0xE70D), cx - half, cy + d - half, btn, btn, bg, fg, 6, bd, 11, ff, GetLang("下"))
-            this._PlacePadBtn("DpadLeft", Chr(0xE76B), cx - d - half, cy - half, btn, btn, bg, fg, 6, bd, 11, ff, GetLang("左"))
-            this._PlacePadBtn("DpadRight", Chr(0xE76C), cx + d - half, cy - half, btn, btn, bg, fg, 6, bd, 11, ff, GetLang("右"))
-            this._PlacePadBtn("DpadNone", "", cx - 8, cy - 8, 16, 16, "{DynamicResource ControlBg}", fg, 8, bd, 10, "", GetLang("无方向"))
+            this._PlacePs5SymbolBtn("DpadUp", "M3,9 L7,5 L11,9", cx - half, cy - d - half, btn, btn, bg, fg, bd, false, GetLang("上"))
+            this._PlacePs5SymbolBtn("DpadDown", "M3,5 L7,9 L11,5", cx - half, cy + d - half, btn, btn, bg, fg, bd, false, GetLang("下"))
+            this._PlacePs5SymbolBtn("DpadLeft", "M9,3 L5,7 L9,11", cx - d - half, cy - half, btn, btn, bg, fg, bd, false, GetLang("左"))
+            this._PlacePs5SymbolBtn("DpadRight", "M5,3 L9,7 L5,11", cx + d - half, cy - half, btn, btn, bg, fg, bd, false, GetLang("右"))
+            this._PlacePs5SymbolBtn("DpadNone", "", cx - 6, cy - 6, 12, 12, "{DynamicResource ControlBg}", fg, bd, true, GetLang("无方向"))
         } else {
             size := 68, th := 24, well := 82
             this._pad.Add("Ellipse").Width(String(well)).Height(String(well))
@@ -468,11 +473,11 @@ class JoyGui {
                 .IsHitTestVisible("False")
         }
         if (isPs5) {
-            ff := this._FluentFont()
-            this._PlacePs5Triangle(cx - half, cy - d - half, btn, wellC, fg, bd)
-            this._PlacePadBtn("X", Chr(0xE739), cx - d - half, cy - half, btn, btn, wellC, fg, half, bd, 14, ff)
-            this._PlacePadBtn("B", Chr(0xECCA), cx + d - half, cy - half, btn, btn, wellC, fg, half, bd, 14, ff, "", "0,1,0,0")
-            this._PlacePs5Cross(cx - half, cy + d - half, btn, wellC, fg, bd)
+            btn := 30, half := btn / 2
+            this._PlacePs5SymbolBtn("Y", "M7,1 L13,12 H1 Z", cx - half, cy - d - half, btn, btn, wellC, fg, bd)
+            this._PlacePs5SymbolBtn("X", "M1,1 H13 V13 H1 Z", cx - d - half, cy - half, btn, btn, wellC, fg, bd)
+            this._PlacePs5SymbolBtn("B", "M7,1 A6,6 0 1 1 7,13 A6,6 0 1 1 7,1 Z", cx + d - half, cy - half, btn, btn, wellC, fg, bd)
+            this._PlacePs5SymbolBtn("A", "M2,2 L12,12 M12,2 L2,12", cx - half, cy + d - half, btn, btn, wellC, fg, bd)
         } else {
             this._PlacePadBtn("Y", MySoftData.GetJoyDisplayName("JoyY"), cx - half, cy - d - half, btn, btn, wellC, fg, half, bd, 12)
             this._PlacePadBtn("X", MySoftData.GetJoyDisplayName("JoyX"), cx - d - half, cy - half, btn, btn, wellC, fg, half, bd, 12)
@@ -552,9 +557,9 @@ class JoyGui {
         this._PlaceDpad(198, topY)
         this._PlaceAbxy(442, topY)
         ; DualSense 中央布局：顶部大触控板、两侧 Create/Options 竖条、扬声器孔、PS Home 圆键、静音指示
-        this._PlaceRectIconBtn("Pad", Chr(0xE74A), MySoftData.GetJoyDisplayName("JoyPad"), 244, 78, 152, 82, 12)
-        this._PlaceRectIconBtn("Back", Chr(0x2B8C), MySoftData.GetJoyDisplayName("JoyBack"), 218, 92, 14, 22, 7, "Segoe UI Symbol, Segoe UI")
-        this._PlaceRectIconBtn("Start", Chr(0xE700), MySoftData.GetJoyDisplayName("JoyStart"), 408, 92, 14, 22, 7)
+        this._PlacePs5SymbolBtn("Pad", "", 244, 78, 152, 82, well, fg, bd, false)
+        this._PlacePs5SymbolBtn("Back", "M3,5 L1,3 M7,3 V0.5 M11,5 L13,3 M4,9 H10", 216, 94, 20, 28, well, fg, bd, false)
+        this._PlacePs5SymbolBtn("Start", "M3,3 H11 M3,7 H11 M3,11 H11", 404, 94, 20, 28, well, fg, bd, false)
         Loop 6 {
             dx := 305 + (A_Index - 1) * 6
             this._pad.Add("Ellipse").Width("2.4").Height("2.4").Fill(bd)
@@ -674,7 +679,7 @@ class JoyGui {
             this._ignoreClick := false
             this.OnPadClick(this._LayoutClickId(padId))
             this._ignoreClick := true
-            SetTimer(() => this._ignoreClick := false, -180)
+            this._DeferClickReset(180)
             return
         }
         this._pendingPadClick := ""
@@ -745,7 +750,7 @@ class JoyGui {
             return
         }
         this._ignoreClick := true
-        SetTimer(() => this._ignoreClick := false, -80)
+        this._DeferClickReset(80)
         this._RefreshPadHighlight()
         this.Refresh()
     }
@@ -797,11 +802,12 @@ class JoyGui {
             return
         layout := this._stickLayout[id]
         maxR := layout.HasProp("maxR") ? layout.maxR : ((layout.size - layout.knob) / 2)
-        pad := layout.HasProp("pad") ? layout.pad : 0
-        wellR := layout.HasProp("wellR") ? layout.wellR : Integer((layout.size - layout.knob) / 2)
-        kx := pad + wellR + nx * maxR
-        ky := pad + wellR + ny * maxR
-        this.ui.Update("Pad_" id "Knob", "Margin", Round(kx) "," Round(ky) ",0,0")
+        ; 中心由 Grid 对齐负责，偏转只叠加位移，避免缩放尺寸与固定 Margin 不一致。
+        factor := XAMLHost.GetUiScale()
+        this.ui.BatchUpdate([
+            {ControlName: "Pad_" id "KnobOffset", PropertyName: "X", Value: String(nx * maxR * factor)},
+            {ControlName: "Pad_" id "KnobOffset", PropertyName: "Y", Value: String(ny * maxR * factor)}
+        ])
     }
 
     _UpdateAnalogVisuals() {
@@ -911,7 +917,7 @@ class JoyGui {
             return
         if (!(this.HasProp("_joyLiveClick") && this._joyLiveClick)) {
             this._ignoreClick := true
-            SetTimer(() => this._ignoreClick := false, -200)
+            this._DeferClickReset(200)
         }
         if (this._IsAnalogId(id)) {
             if (this._AnalogSelected(id)) {
@@ -1020,12 +1026,7 @@ class JoyGui {
                     this.ui.Update(name, "Foreground", on ? "{DynamicResource ActionText}" : "{DynamicResource TextMain}")
                     this.ui.Update(name, "BorderBrush", on ? this._selBorder : defBd)
                     this.ui.Update(name, "BorderThickness", "1.5")
-                    if (id == "Y")
-                        this.ui.Update("Pad_YGlyph", "Stroke", on ? "{DynamicResource ActionText}" : "{DynamicResource TextMain}")
-                    if (id == "A") {
-                        this.ui.Update("Pad_AGlyph", "Stroke", on ? "{DynamicResource ActionText}" : "{DynamicResource TextMain}")
-                        this.ui.Update("Pad_AGlyph2", "Stroke", on ? "{DynamicResource ActionText}" : "{DynamicResource TextMain}")
-                    }
+
                 }
                 this._JoyLog("highlight end name=" name, RMT_LV_DEBUG)
             } catch as e {
@@ -1039,32 +1040,34 @@ class JoyGui {
         if (!this._UiAlive() || this.AxisMap.Count == 0 || this._axisGroup == "")
             return
         this._JoyLog("_SyncAxisControls " this._axisGroup)
+        wasSyncing := this._syncing
         this._syncing := true
-        if (this._axisGroup == "AxisLS" || this._axisGroup == "AxisRS") {
-            a1 := (this._axisGroup == "AxisLS") ? "LX" : "RX"
-            a2 := (this._axisGroup == "AxisLS") ? "LY" : "RY"
-            this.ui.Update("AxisTip1", "Text", a1)
-            this.ui.Update("AxisTip2", "Text", a2)
-            this.ui.Update("AxisSlider1", "Minimum", "-100")
-            this.ui.Update("AxisSlider1", "Maximum", "100")
-            this.ui.Update("AxisSlider2", "Minimum", "-100")
-            this.ui.Update("AxisSlider2", "Maximum", "100")
-            v1 := this.AxisMap.Get(a1, 100)
-            v2 := this.AxisMap.Get(a2, 0)
-            this.ui.Update("AxisSlider1", "Value", String(v1))
-            this.ui.Update("AxisSlider2", "Value", String(v2))
-            this.ui.Update("AxisVal1", "Text", String(v1))
-            this.ui.Update("AxisVal2", "Text", String(v2))
-        } else {
-            a1 := (this._axisGroup == "AxisLT") ? "LT" : "RT"
-            this.ui.Update("AxisTip1", "Text", a1)
-            this.ui.Update("AxisSlider1", "Minimum", "0")
-            this.ui.Update("AxisSlider1", "Maximum", "100")
-            v1 := this.AxisMap.Get(a1, 100)
-            this.ui.Update("AxisSlider1", "Value", String(v1))
-            this.ui.Update("AxisVal1", "Text", String(v1))
-        }
-        this._syncing := false
+        try {
+            if (this._axisGroup == "AxisLS" || this._axisGroup == "AxisRS") {
+                a1 := (this._axisGroup == "AxisLS") ? "LX" : "RX"
+                a2 := (this._axisGroup == "AxisLS") ? "LY" : "RY"
+                this.ui.Update("AxisTip1", "Text", a1)
+                this.ui.Update("AxisTip2", "Text", a2)
+                this.ui.Update("AxisSlider1", "Minimum", "-100")
+                this.ui.Update("AxisSlider1", "Maximum", "100")
+                this.ui.Update("AxisSlider2", "Minimum", "-100")
+                this.ui.Update("AxisSlider2", "Maximum", "100")
+                v1 := this.AxisMap.Get(a1, 100)
+                v2 := this.AxisMap.Get(a2, 0)
+                this.ui.Update("AxisSlider1", "Value", String(v1))
+                this.ui.Update("AxisSlider2", "Value", String(v2))
+                this.ui.Update("AxisVal1", "Text", String(v1))
+                this.ui.Update("AxisVal2", "Text", String(v2))
+            } else {
+                a1 := (this._axisGroup == "AxisLT") ? "LT" : "RT"
+                this.ui.Update("AxisTip1", "Text", a1)
+                this.ui.Update("AxisSlider1", "Minimum", "0")
+                this.ui.Update("AxisSlider1", "Maximum", "100")
+                v1 := this.AxisMap.Get(a1, 100)
+                this.ui.Update("AxisSlider1", "Value", String(v1))
+                this.ui.Update("AxisVal1", "Text", String(v1))
+            }
+        } finally this._syncing := wasSyncing
         this._UpdateAnalogVisuals()
         this._JoyLog("_SyncAxisControls done")
     }
@@ -1185,7 +1188,7 @@ class JoyGui {
         this._ApplyAxisInput(which, raw)
     }
 
-    ClearAll() {
+    ClearAll(*) {
         this.Mode := "digital"
         this.CheckedArr := []
         this.AxisMap := Map()
@@ -1360,12 +1363,9 @@ class JoyGui {
         isCount := isClick
         isInter := isCount && this.ui.Query("KeyCountCon") != 1
 
-        this.ui.Update("HoldTimeTipCon", "Visibility", isClick ? "Visible" : "Collapsed")
-        this.ui.Update("HoldTimeCon", "Visibility", isClick ? "Visible" : "Collapsed")
-        this.ui.Update("KeyCountTipCon", "Visibility", isCount ? "Visible" : "Collapsed")
-        this.ui.Update("KeyCountCon", "Visibility", isCount ? "Visible" : "Collapsed")
-        this.ui.Update("PerIntervalTipCon", "Visibility", isInter ? "Visible" : "Collapsed")
-        this.ui.Update("PerIntervalCon", "Visibility", isInter ? "Visible" : "Collapsed")
+        this.ui.Update("HoldTimeBox", "Visibility", isClick ? "Visible" : "Collapsed")
+        this.ui.Update("KeyCountBox", "Visibility", isCount ? "Visible" : "Collapsed")
+        this.ui.Update("PerIntervalBox", "Visibility", isInter ? "Visible" : "Collapsed")
         this._JoyLog("Refresh vis+cmd")
         this._SyncAnalogRowVis()
         this._ShowCommandStr()
@@ -1609,6 +1609,9 @@ class JoyGui {
         try JoyPickerHook.Detach(this)
         this._stickDrag := ""
         try SetTimer(this._stickTick, 0)
+        try SetTimer(this._clickResetTimer, 0)
+        this._trigClick := ""
+        this._ignoreClick := false
         try this.ToggleFunc(false)
     }
 
@@ -1695,7 +1698,7 @@ JoyLegacyKeyToJoyCmd(cmd) {
         if (IsObject(Data) && Data.IsAxis && InStr(Data.KeyName, "JoyAxis")) {
             axisCmd := JoyInternalToShort(Data.KeyName) ":" (Data.HasOwnProp("AxisValue") ? Data.AxisValue : 0)
         } else {
-            ktype := GetLangArr(["按下", "松开", "点击"])[Data.KeyType]
+            ktype := GetLang(CmdEnumKeyAct(Data.KeyType))
             hold := Data.HoldTime
             count := Data.Count
             interval := Data.IntervalTime

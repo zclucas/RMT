@@ -544,6 +544,10 @@ class MacroGraphDataMixin {
             d.bgMouseType := data.MouseType
             d.bgPosVarX := data.PosVarX
             d.bgPosVarY := data.PosVarY
+            d.bgEndPosVarX := data.EndPosVarX
+            d.bgEndPosVarY := data.EndPosVarY
+            d.bgMoveMode := data.MouseMoveMode
+            d.bgSpeed := data.Speed
             d.scrollV := data.ScrollV
             d.scrollH := data.ScrollH
             d.clickTime := data.ClickTime

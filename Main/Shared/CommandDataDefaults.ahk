@@ -191,8 +191,13 @@ CommandDefaultRules(cmd, data, defaults) {
             use("FixedName ResultToggle SavePath", false)
             use("ResultSaveName", true)
         case "后台鼠标":
-            use("ScrollV ScrollH", value("MouseType") == "滚轮")
-            use("ClickTime", value("OperateType") == "点击" || value("OperateType") == "双击")
+            scroll := value("MouseType") == "滚轮"
+            action := value("MouseType") == "光标" ? "移动" : value("OperateType")
+            use("ScrollV ScrollH", scroll)
+            use("ClickTime", !scroll && (action == "点击" || action == "双击"))
+            use("EndPosVarX EndPosVarY", !scroll && action == "A到B拖拽")
+            use("Speed", !scroll && (action == "移动" || action == "拖拽" || action == "A到B拖拽"))
+            use("MouseMoveMode", action != "A到B拖拽")
         case "后台按键":
             use("ClickTime ClickCount ClickInterval", value("Type") == "点击")
         case "输入":

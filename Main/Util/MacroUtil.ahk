@@ -1088,7 +1088,7 @@ OnMMProOnce(tableItem, index, Data) {
     }
 }
 
-; §20 增量移动指令（原移动Pro-游戏视角拆出）：X/Y 相对位移，固定走 mouse_event，与按键类型无关
+; 隐藏指令兼容：X/Y 乘以次数后，按当前宏输入后端执行一次相对移动。
 OnDeltaMove(tableItem, cmd, index) {
     paramArr := StrSplit(cmd, "_")
     SplitSerialTextAndNumbers(paramArr[1], &textOnly, &numbersOnly)
@@ -1099,12 +1099,10 @@ OnDeltaMove(tableItem, cmd, index) {
         deltaX := Data.DeltaX
         deltaY := Data.DeltaY
         count := ObjHasOwnProp(Data, "Count") ? Data.Count : 1
-        interval := ObjHasOwnProp(Data, "Interval") ? Data.Interval : 0
     } else {
         deltaX := paramArr.Length >= 2 ? paramArr[2] : 0
         deltaY := paramArr.Length >= 3 ? paramArr[3] : 0
         count := paramArr.Length >= 4 ? paramArr[4] : 1
-        interval := paramArr.Length >= 5 ? paramArr[5] : 0
     }
 
     hasCount := TryGetTabVarValue(&cnt, tableItem, index, count)
@@ -1115,28 +1113,20 @@ OnDeltaMove(tableItem, cmd, index) {
     else
         cnt := Integer(cnt)
 
-    loop cnt {
-        WaitIfPaused(tableItem, index)
-        item := tableItem.Items[index]
-        if (item && item.Killed)
-            return
+    WaitIfPaused(tableItem, index)
+    item := tableItem.Items[index]
+    if (item && item.Killed)
+        return
 
-        hasX := TryGetTabVarValue(&dX, tableItem, index, deltaX)
-        hasY := TryGetTabVarValue(&dY, tableItem, index, deltaY)
-        if (!hasX || !hasY)
-            return
-        dX := RandomizeValueByOffset(dX, MainSoftData.CoordXFloat)
-        dY := RandomizeValueByOffset(dY, MainSoftData.CoordYFloat)
-        ; DeltaX/DeltaY 是本次总偏移，分步取整后仍需保留总量。
-        MoveMouseGameView(DeltaMoveStep(dX, cnt, A_Index), DeltaMoveStep(dY, cnt, A_Index))
-
-        if (A_Index != cnt) {
-            hasInterval := TryGetTabVarValue(&iv, tableItem, index, interval)
-            if (!hasInterval)
-                return
-            InterruptibleSleep(tableItem, index, RandomizeDurationByPercent(iv, MainSoftData.PreIntervalFloat), false)
-        }
-    }
+    hasX := TryGetTabVarValue(&dX, tableItem, index, deltaX)
+    hasY := TryGetTabVarValue(&dY, tableItem, index, deltaY)
+    if (!hasX || !hasY)
+        return
+    ; 兼容规则：合并多次偏移，不再保留旧指令的分步间隔。
+    dX := RandomizeValueByOffset(Integer(dX) * cnt, MainSoftData.CoordXFloat)
+    dY := RandomizeValueByOffset(Integer(dY) * cnt, MainSoftData.CoordYFloat)
+    keyMode := GetMacroInputBackend(tableItem, index)
+    MouseMoveByStrategy(keyMode, "相对移动", dX, dY, 90, 0, false, item)
 }
 
 OnOutput(tableItem, cmd, index) {
@@ -1557,56 +1547,134 @@ OnOperation(tableItem, cmd, index) {
 }
 
 OnBGMouse(tableItem, cmd, index) {
-    paramArr := StrSplit(cmd, "_")
-    Data := GetMacroCMDData(paramArr[1])
-
-    hasPosVarX := TryGetTabVarValue(&PosX, tableItem, index, Data.PosVarX)
-    hasPosVarY := TryGetTabVarValue(&PosY, tableItem, index, Data.PosVarY)
-    if (!hasPosVarX || !hasPosVarY) {
+    Data := GetMacroCMDData(StrSplit(cmd, "_")[1])
+    mouseBtn := CmdEnumZh(Data.MouseType, CmdEnumBGMouseNames())
+    oper := mouseBtn == "光标" ? "移动" : CmdEnumZh(Data.OperateType, CmdEnumBgOperNames())
+    isDrag := mouseBtn != "滚轮" && (oper == "拖拽" || oper == "A到B拖拽")
+    isAB := isDrag && oper == "A到B拖拽"
+    if (!TryGetTabVarValue(&PosX, tableItem, index, Data.PosVarX)
+        || !TryGetTabVarValue(&PosY, tableItem, index, Data.PosVarY))
         return
+    if (!IsNumber(PosX) || !IsNumber(PosY))
+        return
+    if (isAB && (!TryGetTabVarValue(&EndX, tableItem, index, Data.EndPosVarX)
+        || !TryGetTabVarValue(&EndY, tableItem, index, Data.EndPosVarY)))
+        return
+    if (isAB && (!IsNumber(EndX) || !IsNumber(EndY)))
+        return
+    speed := 100
+    if (mouseBtn != "滚轮" && (oper == "移动" || isDrag)) {
+        if (!TryGetTabVarValue(&speed, tableItem, index, Data.Speed) || !IsNumber(speed) || speed < 0 || speed > 100)
+            return
     }
-    PosX := RandomizeValueByOffset(PosX, MainSoftData.CoordXFloat)
-    PosY := RandomizeValueByOffset(PosY, MainSoftData.CoordYFloat)
-    hwndList := GetHwndList(ResolveBindWindow(tableItem, index, Data.TargetTitle))   ; §22 绑定窗口替换
+    PosX := Round(RandomizeValueByOffset(PosX, MainSoftData.CoordXFloat))
+    PosY := Round(RandomizeValueByOffset(PosY, MainSoftData.CoordYFloat))
+    if (isAB) {
+        EndX := Round(RandomizeValueByOffset(EndX, MainSoftData.CoordXFloat))
+        EndY := Round(RandomizeValueByOffset(EndY, MainSoftData.CoordYFloat))
+    }
+    hwndList := GetHwndList(ResolveBindWindow(tableItem, index, Data.TargetTitle))
     item := GetItemByIndex(tableItem, index)
-    loop hwndList.Length {
+    for hwnd in hwndList {
         if (item && item.Killed)
             return
-        hwnd := hwndList[A_Index]
-        if (MainSoftData.BGMouseCursor)
-            ShowBGMouseCursor(hwnd, PosX, PosY)
-        ; 点击位置（窗口客户区坐标）
-        lParam := (PosY << 16) | (PosX & 0xFFFF)
-
-        mouseBtn := CmdEnumZh(Data.MouseType, CmdEnumMouseBtnNames())
+        start := BGMouseCurrentPoint(hwnd, item)
+        x := PosX, y := PosY
+        if (!isAB && CmdEnumZh(Data.MouseMoveMode, ["绝对移动", "相对移动"]) == "相对移动")
+            x += start[1], y += start[2]
+        point := ((y & 0xFFFF) << 16) | (x & 0xFFFF)
         if (mouseBtn == "滚轮") {
-            scroll := Data.ScrollV != 0 ? Data.ScrollV : Data.ScrollH
-            if (scroll == 0)
-                continue
+            BGMouseMoveTo(hwnd, start[1], start[2], x, y, 100, tableItem, index)
             WinGetClientPos(&clientX, &clientY, , , "ahk_id " hwnd)
-            wheelPoint := ((clientY + PosY) << 16) | ((clientX + PosX) & 0xFFFF)
-            PostMessage(Data.ScrollV != 0 ? 0x020A : 0x020E, (120 * scroll) << 16, wheelPoint, , "ahk_id " hwnd)
+            wheelPoint := (((clientY + y) & 0xFFFF) << 16) | ((clientX + x) & 0xFFFF)
+            if (Data.ScrollV != 0)
+                PostMessage(0x020A, (120 * Data.ScrollV) << 16, wheelPoint, , "ahk_id " hwnd)
+            if (Data.ScrollH != 0)
+                PostMessage(0x020E, (120 * Data.ScrollH) << 16, wheelPoint, , "ahk_id " hwnd)
             continue
         }
-
         btnIdx := Map("左键", 1, "中键", 2, "右键", 3).Get(mouseBtn, 1)
-        oper := CmdEnumZh(Data.OperateType, CmdEnumBgOperNames())
+        if (isDrag) {
+            ; 普通拖拽从上次后台位置开始，A 到 B 拖拽先定位指定起点。
+            if (isAB) {
+                if (!BGMouseMoveTo(hwnd, start[1], start[2], x, y, 100, tableItem, index))
+                    return
+                start := [x, y], x := EndX, y := EndY
+            }
+            releasePoint := ((start[2] & 0xFFFF) << 16) | (start[1] & 0xFFFF)
+            try {
+                SendBGMouseButton(hwnd, btnIdx, true, releasePoint, tableItem, index)
+                if (!BGMouseMoveTo(hwnd, start[1], start[2], x, y, speed, tableItem, index))
+                    return
+            } finally {
+                last := BGMouseCurrentPoint(hwnd, item)
+                releasePoint := ((last[2] & 0xFFFF) << 16) | (last[1] & 0xFFFF)
+                SendBGMouseButton(hwnd, btnIdx, false, releasePoint, tableItem, index)
+            }
+            continue
+        }
+        if (!BGMouseMoveTo(hwnd, start[1], start[2], x, y, oper == "移动" ? speed : 100, tableItem, index))
+            return
         if (oper == "点击" || oper == "双击") {
             loop (oper == "双击" ? 2 : 1) {
-                SendBGMouseButton(hwnd, btnIdx, true, lParam, tableItem, index, A_Index == 2)
-                InterruptibleSleep(tableItem, index, Data.ClickTime, false)
+                try {
+                    SendBGMouseButton(hwnd, btnIdx, true, point, tableItem, index, A_Index == 2)
+                    InterruptibleSleep(tableItem, index, Data.ClickTime, false)
+                } finally {
+                    SendBGMouseButton(hwnd, btnIdx, false, point, tableItem, index)
+                }
                 if (item && item.Killed)
                     return
-                SendBGMouseButton(hwnd, btnIdx, false, lParam, tableItem, index)
+            }
+        } else if (oper == "按下")
+            SendBGMouseButton(hwnd, btnIdx, true, point, tableItem, index)
+        else if (oper == "松开")
+            SendBGMouseButton(hwnd, btnIdx, false, point, tableItem, index)
+    }
+}
+
+; 每个宏实例分别记住目标窗口的后台位置，不移动系统光标。
+; 首次操作使用系统光标映射到该窗口客户区的位置。
+BGMouseCurrentPoint(hwnd, item) {
+    if (item && item.HasOwnProp("BGMousePoints") && item.BGMousePoints.Has(hwnd))
+        return item.BGMousePoints[hwnd]
+    pt := Buffer(8, 0)
+    DllCall("GetCursorPos", "ptr", pt)
+    DllCall("ScreenToClient", "ptr", hwnd, "ptr", pt)
+    return [NumGet(pt, 0, "int"), NumGet(pt, 4, "int")]
+}
+
+BGMouseMoveTo(hwnd, fromX, fromY, toX, toY, speed, tableItem, index) {
+    item := GetItemByIndex(tableItem, index)
+    bucket := GetHoldBucket(tableItem, index)
+    steps := Max(1, Ceil((100 - speed) / 2))
+    loop steps {
+        if (item && item.Killed)
+            return false
+        x := Round(fromX + (toX - fromX) * A_Index / steps)
+        y := Round(fromY + (toY - fromY) * A_Index / steps)
+        point := ((y & 0xFFFF) << 16) | (x & 0xFFFF)
+        flags := 0
+        for button, flag in [0x01, 0x10, 0x02] {
+            key := "BGMouse:" hwnd ":" button
+            if (bucket.Has(key)) {
+                flags |= flag
+                ; 取消宏或强杀 Worker 时，清理器在最后位置松开。
+                TrackDown(bucket, key, "BGMouse:" point, tableItem, index)
             }
         }
-        else if (oper == "按下") {
-            SendBGMouseButton(hwnd, btnIdx, true, lParam, tableItem, index)
+        PostMessage(0x0200, flags, point, , "ahk_id " hwnd)
+        if (item) {
+            if (!item.HasOwnProp("BGMousePoints"))
+                item.BGMousePoints := Map()
+            item.BGMousePoints[hwnd] := [x, y]
         }
-        else if (oper == "松开") {
-            SendBGMouseButton(hwnd, btnIdx, false, lParam, tableItem, index)
-        }
+        if (MainSoftData.BGMouseCursor)
+            ShowBGMouseCursor(hwnd, x, y)
+        if (speed < 100)
+            InterruptibleSleep(tableItem, index, 10, false)
     }
+    return !(item && item.Killed)
 }
 
 SendBGMouseButton(hwnd, button, down, point, tableItem, index, doubleClick := false) {
