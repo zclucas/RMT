@@ -524,6 +524,7 @@
         else if (GetKeyState("Ctrl", "P"))
             this.ToggleMultiSelection(itemID)
         else
+            if (!this.MultiSelectItems.Has(itemID))
             this.SetSingleMultiSelection(itemID)
         this.CurItemID := itemID
         this.MacroTreeViewCon.Modify(itemID, "Select")
@@ -623,7 +624,8 @@
             this._OpenCtxMenu(this.blankCtxMenuName)
             return
         }
-        this.SetSingleMultiSelection(itemID)
+        if (!this.MultiSelectItems.Has(itemID))
+            this.SetSingleMultiSelection(itemID)
         this.CurItemID := itemID
         this.MacroTreeViewCon.Modify(itemID, "Select")
         try this.MacroTreeViewCon.Focus()
