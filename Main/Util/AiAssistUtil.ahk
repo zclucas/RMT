@@ -316,10 +316,8 @@ class AiAssist {
             return
         }
         ai := GetRmtAi()
-        ; COM 不识别 C# 重载：新 DLL 固定 5 参；旧 DLL 只有 4 参时回退
-        try ai.BeginChatCompletion(baseUrl, apiKey, model, messagesJson, toolsJson)
-        catch
-            ai.BeginChatCompletion(baseUrl, apiKey, model, messagesJson)
+        ; 工具是指令与 MCP 适配的必要部分；失败交给调用方报告，不能静默降级为纯聊天。
+        ai.BeginChatCompletion(baseUrl, apiKey, model, messagesJson, toolsJson)
     }
 
     static _BeginPreparedLocal() {
@@ -628,7 +626,7 @@ class AiAssist {
             try RMTLogDiag("AI助手", "解析工具参数定义失败: " e.Message)
         }
         req := (required != "") ? ',"required":[' required ']' : ""
-        return '{"type":"function","function":{"name":"' name '","description":"' AiAssist._JsonEsc(desc) '","parameters":{"type":"object","properties":{' props '}' req '}}}'
+        return '{"type":"function","function":{"strict":false,"name":"' name '","description":"' AiAssist._JsonEsc(desc) '","parameters":{"type":"object","properties":{' props '}' req '}}}'
     }
 
     static ReasoningOf(payload) {
