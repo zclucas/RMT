@@ -106,8 +106,12 @@
             this._BuildSideTreeContextMenus(head)
         }
 
-        aiSv := body.Add("ScrollViewer").Name("SideAiPane_" idx).Visibility(aiVis)
-            .Background("{DynamicResource ControlBg}")
+        ; 滚动模板不绘制 Background，由外层 Border 承载聊天底色并跟随页签显隐。
+        aiSurface := body.Add("Border").Name("SideAiSurface_" idx)
+            .Background("{DynamicResource BgColor}")
+            .SetProp("Visibility", "{Binding Visibility, ElementName=SideAiPane_" idx "}")
+        aiSv := aiSurface.Add("ScrollViewer").Name("SideAiPane_" idx).Visibility(aiVis)
+            .Background("{DynamicResource BgColor}")
             .VerticalScrollBarVisibility("Auto").HorizontalScrollBarVisibility("Disabled")
         msgs := aiSv.Add("StackPanel").Name("SideAiMsgs_" idx).Margin("12,12,12,8")
         lineH := this._AiInputLineH()

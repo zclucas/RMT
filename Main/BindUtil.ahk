@@ -152,7 +152,7 @@ AuditTriggerKeyMap() {
         for i, item in tableItem.Items {
             if (GetMacroTriggerSymbol(tableItem, item) != "Normal")
                 continue
-            if (item.TK == "" || item.Forbid)
+            if (item.TK == "" || item.Forbid || item.Macro == "")
                 continue
             if (GetItemFoldForbidState(tableItem, i))
                 continue
@@ -1186,8 +1186,10 @@ InitTriggerKeyMap() {
         }
     }
     MySoftData.TriggerKeyMap := Map()
-    tableItem := GetTableBySymbol("Normal")
-    if (tableItem) {
+    ; 条目触发来源可跨宏表切换，与 BindTabHotKey 使用相同的遍历范围。
+    for tableItem in MySoftData.TableInfo {
+        if (IsStaticTable(tableItem))
+            continue
         for index, item in tableItem.Items {
             if (GetMacroTriggerSymbol(tableItem, item) != "Normal")
                 continue

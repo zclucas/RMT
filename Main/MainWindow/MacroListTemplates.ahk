@@ -8,7 +8,7 @@
             . this._BuildSeqNoXaml(true)
             . this._BuildItemRemarkFieldXaml(0, 0, "", true)
             . '<DockPanel Grid.Column="4" LastChildFill="True" HorizontalAlignment="Left">'
-            . this._BuildTriggerSourceCombo(true)
+            . '<Grid DockPanel.Dock="Left" Width="134">' this._BuildTriggerSourceCombo(true) '</Grid>'
             . '<ContentControl Visibility="{Binding ConfigEditorVis}">'
             . this._TriggerEntries('<Button Tag="TKBtn" IsEnabled="{Binding TKBtnEnabled}" Style="{StaticResource RmtItemFieldBtn}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Width="124" MinWidth="124" Margin="0,0,4,0" ToolTip="' GetLang("编辑") '">' this._BuildVirtualItemConfigBtnInnerXaml() '</Button>', true, "TKBtn")
             . '</ContentControl>'
