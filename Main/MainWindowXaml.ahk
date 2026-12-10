@@ -530,11 +530,11 @@ class MainWin {
         primaryActionBtnStyle := StrReplace(primaryActionBtnStyle, "MainButtonPressBg", "MainActionPressBg")
         ; 静态主操作描边：静止态也用 Accent，和侧栏普通按钮区分。
         primaryActionBtnStyle := StrReplace(primaryActionBtnStyle, 'BorderBrush" Value="{DynamicResource ControlBorder}"', 'BorderBrush" Value="{DynamicResource Accent}"')
-        ; 侧栏操作按钮：叠在卡片上时透明底/描边，悬停再抬起 + Accent 描边。
+        ; 侧栏操作按钮：透明底 + ControlBorder 描边成按钮框，悬停抬起并改 Accent 描边。
         sidebarBtnStyle := '<Style x:Key="RmtSidebarBtn" TargetType="Button">'
             . '<Setter Property="Foreground" Value="{DynamicResource TextMain}"/>'
             . '<Setter Property="Background" Value="Transparent"/>'
-            . '<Setter Property="BorderBrush" Value="Transparent"/>'
+            . '<Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>'
             . '<Setter Property="BorderThickness" Value="1"/>'
             . '<Setter Property="Padding" Value="8,0"/>'
             . '<Setter Property="HorizontalContentAlignment" Value="Center"/>'
