@@ -72,7 +72,7 @@ class MacroStatusGui {
             . 'xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="RMT Status" '
             . 'Width="' extent '" Height="' extent '" WindowStyle="None" ResizeMode="NoResize" '
             . 'AllowsTransparency="True" Background="Transparent" ShowInTaskbar="False" '
-            . 'Topmost="True" ShowActivated="False" Focusable="False" Tag="BallNoActivate RmtExcludeFromCapture" UseLayoutRounding="True" SnapsToDevicePixels="True" '
+            . 'Topmost="True" ShowActivated="False" Focusable="False" Tag="BallNoActivate' (MainSoftData.MonitorHideFromRemote ? " RmtExcludeFromCapture" : "") '" UseLayoutRounding="True" SnapsToDevicePixels="True" '
             . 'WindowStartupLocation="Manual" Left="' pos.x / dpi '" Top="' pos.y / dpi '">'
             . '<Grid Background="Transparent"><Border Name="StatusBall" Margin="8" '
             . 'CornerRadius="' size / 2 '" Background="' EscapeXamlXml(bg) '" '
@@ -161,6 +161,21 @@ class MacroStatusGui {
             this.ui.Update("Window", "Close", "")
         this.ui := ""
         this.lastState := ""
+    }
+}
+
+; 开启「远程隐藏」时用系统级截屏排除；关闭时窗口对远程可见，但会被搜图截到。
+MonitorCaptureTag() {
+    return MainSoftData.MonitorHideFromRemote ? 'Tag="RmtExcludeFromCapture" ' : ""
+}
+
+; 设置切换后立即作用于已打开的监视器与状态球。
+ApplyMonitorCaptureMode() {
+    hide := !!MainSoftData.MonitorHideFromRemote
+    for ui in [(IsSet(MyCMDTipGui) && IsObject(MyCMDTipGui)) ? MyCMDTipGui.ui : "", MacroStatusGui.ui] {
+        if (!IsObject(ui) || !ui.HasProp("wpfHwnd") || !ui.wpfHwnd)
+            continue
+        try ui.Update("Window", "ExcludeFromCapture", hide ? "True" : "False")
     }
 }
 

@@ -150,6 +150,7 @@ OnSaveSetting(*) {
     CheckAndAddDirty("CMDBGColor", MainSoftData.CMDBGColor)
     CheckAndAddDirty("CMDRunBGColor", MainSoftData.CMDRunBGColor)
     CheckAndAddDirty("CMDShowKeys", MainSoftData.CMDShowKeys)
+    CheckAndAddDirty("MonitorHideFromRemote", MainSoftData.MonitorHideFromRemote)
     CheckAndAddDirty("CMDTransparency", MainSoftData.CMDTransparency)
     CheckAndAddDirty("CMDFontColor", MainSoftData.CMDFontColor)
     CheckAndAddDirty("CMDFontSize", MainSoftData.CMDFontSize)

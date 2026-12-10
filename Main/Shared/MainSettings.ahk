@@ -250,6 +250,7 @@ LoadMainSetting() {
     MainSoftData.CMDPosX := CfgRead(SettingFile, SettingSection, "CMDPosX", GetDefaultCMDTipX(MainSoftData.CMDWidth))
     MainSoftData.CMDPosY := CfgRead(SettingFile, SettingSection, "CMDPosY", GetDefaultCMDTipY())
     MainSoftData.CMDShowKeys := !!CfgRead(SettingFile, SettingSection, "CMDShowKeys", true)
+    MainSoftData.MonitorHideFromRemote := !!CfgRead(SettingFile, SettingSection, "MonitorHideFromRemote", false)
     MainSoftData.CMDTransparency := CfgRead(SettingFile, SettingSection, "CMDTransparency", 50)
     MainSoftData.CMDFontSize := CfgRead(SettingFile, SettingSection, "CMDFontSize", 12)
     ; 日志目录：旧配置键 CMDLogFilePath 直接沿用，避免升级后丢设置。

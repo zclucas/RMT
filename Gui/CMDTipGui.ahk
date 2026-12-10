@@ -473,7 +473,7 @@ class CMDTipGui {
         this.ui.xaml := StrReplace(this.ui.xaml, "</Window.Resources>", '<sys:Boolean x:Key="RmtPreserveWindowSize">True</sys:Boolean></Window.Resources>')
         this.ui.skipQueueFlush := true
         this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"',
-            Format('Tag="RmtExcludeFromCapture" Title="' GetLang("宏监视器") '" ShowInTaskbar="False" Topmost="True" ShowActivated="False" MinWidth="' PhysToDip(320) '" MinHeight="' PhysToDip(320) '" Left="{}" Top="{}" Width="{}" Height="{}"',
+            Format(MonitorCaptureTag() 'Title="' GetLang("宏监视器") '" ShowInTaskbar="False" Topmost="True" ShowActivated="False" MinWidth="' PhysToDip(320) '" MinHeight="' PhysToDip(320) '" Left="{}" Top="{}" Width="{}" Height="{}"',
                 dipX, dipY, dipW, dipH))
         this.ui.xaml := StrReplace(this.ui.xaml, 'ResizeMode="%ResizeMode%"', 'ResizeMode="CanResize"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'WindowStartupLocation="CenterScreen"', 'WindowStartupLocation="Manual"')
