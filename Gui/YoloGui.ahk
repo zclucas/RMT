@@ -58,9 +58,6 @@ class YoloGui {
         ; 行显隐必须在窗口真正建好之后推：改 ui.xaml 字符串只对下一次构造有效，
         ; 而 _BuildAndShow 时还读不到任务类型。放在这里既有时机也有任务信息。
         this._HideUnusedRows()
-        ; 插件补齐对话框必须在编辑器 Open/激活完成后再弹；若在 _BuildAndShow 里
-        ; 提前 SetTimer，WaitHwnd 一慢就会抢跑，对话框被随后激活的编辑器压住。
-        SetTimer(ObjBindMethod(this, "_EnsurePluginFiles"), -1)
     }
 
     Hwnd() {
@@ -134,46 +131,6 @@ class YoloGui {
         BindCmdEditorChrome(this.ui, "#指令手册/" this.CmdKey)
     }
 
-    ; 只更新核心文件、手删过插件目录，都会落到这里：打开编辑器就查缺，
-    ; 缺了直接给下载，而不是等执行时报「插件文件缺失」。
-    _EnsurePluginFiles() {
-        missing := Yolo.MissingFiles()
-        if (!missing.Length)
-            return
-        list := ""
-        for path in missing
-            list .= "`n  · " path
-        prompt := Format(GetLang("YOLO 插件缺少 {} 个文件：{}`n`n是否立即下载补齐？"), missing.Length, list)
-        ; 以编辑器自身为 owner 再弹：owner 传空时 RmtDialog 只能猜最上层窗口，
-        ; 猜错就会落到别的窗口后面去。
-        owner := IsObject(this.ui) && this.ui.HasProp("wpfHwnd") ? this.ui.wpfHwnd : this.Hwnd()
-        if (owner)
-            try WinActivate("ahk_id " owner)
-        url := RmtDownloadSource.Choose(prompt, GetLang(this.CmdKey), RmtAssetsBaseUrl(RmtAssetsReleaseTag()) "Yolo.zip", owner)
-        if (url == "")
-            return
-
-        entries := []
-        for path in missing {
-            SplitPath(path, &name)
-            entries.Push({fullPath: path, entry: name})
-        }
-        progress := RmtProgress(GetLang("下载 YOLO 插件"), GetLang("准备下载"),
-            XamlWin.ActiveOwner(), GetLang("取消下载"))
-        progress.Show()
-        result := ""
-        try {
-            progress.Report("Yolo.zip")
-            result := DownloadRmtAssetBundle(url, entries, progress)
-        } finally progress.Close()
-
-        if (result == "ok") {
-            Yolo.ResetDll()
-        } else if (result != "cancel") {
-            Toast.Error(GetLang("YOLO 插件下载失败，请稍后重试"))
-        }
-    }
-
     _Row(body, label, name, labelAlignment := "Center", labelGroup := "CommandLabel", labelTip := "") {
         return CmdEditorForm.Row(body, label, name "Row", labelGroup, labelAlignment, name "Label", labelTip)
     }
@@ -209,8 +166,9 @@ class YoloGui {
 
     _BuildFields(body) {
         model := this._Row(body, "模型", "ModelName", , ,
-            GetLang("从全局模型库选择；点右侧按钮可挑选新的 ONNX 文件并登记")).Add("Grid").Grid_Column(1)
-        model.Cols("*", 6, "Auto")
+            GetLang("从全局模型库选择；点右侧按钮可挑选新的 ONNX 文件并登记"))
+        model := CmdEditorForm.StretchRow(model).Add("Grid").Grid_Column(1)
+        model.Cols(CmdEditorForm.FieldWidth, 6, "Auto")
         CmdEditorForm.Combo(model, "ModelName", true)
         CmdEditorForm.IconButton(model, "BtnBrowse", 0xE8E5, "选择 ONNX 模型文件").Grid_Column(2)
 

@@ -414,13 +414,12 @@ OnTrayEndRecord(*) {
     OnForceEndRecord()
 }
 
-; 源码使用 Docs\Web\index.html；发行版使用根目录，开发编译版可回退到 Docs\Web。
-; 相对路径也供文件校验使用，确保下载位置与文档入口一致。
+; 源码使用 Docs\Web，发行版使用 Docs；路径同时供文件校验使用。
 GetHelpDocRelativePath() {
     if (!A_IsCompiled)
         return "Docs\Web\index.html"
-    if (FileExist(A_ScriptDir "\index.html") || !FileExist(A_ScriptDir "\Docs\Web\index.html"))
-        return "index.html"
+    if (FileExist(A_ScriptDir "\Docs\index.html") || !FileExist(A_ScriptDir "\Docs\Web\index.html"))
+        return "Docs\index.html"
     return "Docs\Web\index.html"
 }
 
@@ -594,14 +593,31 @@ CmdEditorTitleIcon(title) {
 ; 指令编辑器确定按钮：与间隔编辑器同款
 class CmdEditorForm {
     ; 常规指令表单以控件信息编辑器为基准；专用布局不引用此宽度。
-    static Width := 642
+    static FieldWidth := 200
+    static ColumnGap := 16
+    static Width {
+        get => 32 + this.ColumnGap + 2 * (this.LabelWidth() + this.FieldWidth)
+    }
     static MinContentHeight := 280
     static FontSize() => XAMLHost.FontSize()
     static IconGap := 2
     static InputGap := 2
-    static IconWidth() => XAMLHost.ScaleFontSize(this.FontSize()) + 3 + this.IconGap
-    static LabelWidth() => this.IconWidth() + 5 * XAMLHost.ScaleFontSize(this.FontSize()) + this.InputGap
-    static PairColumns() => [this.LabelWidth(), "*", 16, this.LabelWidth(), "*"]
+    static LabelTextWidth(fontSize := "") => 5 * XAMLHost.ScaleFontSizeRelative(fontSize == "" ? this.FontSize() : fontSize)
+    static IconWidth(fontSize := "") => XAMLHost.ScaleFontSizeRelative(fontSize == "" ? this.FontSize() : fontSize) + 3 + this.IconGap
+    static LabelWidth(fontSize := "") => this.IconWidth(fontSize) + this.LabelTextWidth(fontSize) + this.InputGap
+    static SingleColumns() => [this.LabelWidth(), this.FieldWidth]
+    static PairColumns() => [this.LabelWidth(), this.FieldWidth, this.ColumnGap, this.LabelWidth(), this.FieldWidth]
+
+    ; 正文、路径和复合输入由调用处明确使用可伸展的内容列。
+    static StretchRow(row) {
+        for child in row._Children {
+            if (child._Tag == "Grid.ColumnDefinitions" && child._Children.Length >= 2) {
+                child._Children[2].Width("*")
+                break
+            }
+        }
+        return row
+    }
 
     ; options：Map/对象，可选 Height、SizeToContent、MinWidth、MaxWidth、MinHeight、MaxHeight。
     ; 默认 SizeToContent=Height，并按编辑器显示器工作区补 Min/Max 高宽。
@@ -633,7 +649,7 @@ class CmdEditorForm {
         else
             maxWidth := Max(width, Integer(maxWidth))
         if (minWidth == "")
-            minWidth := Min(width, Max(320, Floor(width * 0.85)))
+            minWidth := width == this.Width ? width : Min(width, Max(320, Floor(width * 0.85)))
         else
             minWidth := Min(Integer(minWidth), width)
         if (height != "") {
@@ -690,7 +706,7 @@ class CmdEditorForm {
         column := columns.Add("ColumnDefinition").Width(fixedLabel ? this.LabelWidth() : "Auto")
         if (!fixedLabel)
             column.SharedSizeGroup(group)
-        columns.Add("ColumnDefinition").Width("*")
+        columns.Add("ColumnDefinition").Width(this.FieldWidth)
         caption := this.Label(row, label).VerticalAlignment(alignment)
         if (fixedLabel)
             caption.Margin("0")
@@ -705,7 +721,7 @@ class CmdEditorForm {
         ; 保留 TextBlock 的名字和 Text 更新协议，图标由独立列显示。
         caption := parent.Add("TextBlock")
         ObjSetBase(caption, RmtFormLabel.Prototype)
-        return caption.Text(RTrim(GetLang(RTrim(text, " ：:")), " ：:")).Margin("0")
+        return caption.Text(RTrim(GetLang(RTrim(text, " ：:")), " ：:")).Width(this.LabelWidth()).FontSize(this.FontSize()).Margin("0")
             .VerticalAlignment("Center").Foreground("{DynamicResource TextMain}")
     }
 
@@ -1046,16 +1062,20 @@ AddCmdOkBtn(parent, name := "BtnOk", extraMargin := "", content := "") {
 }
 
 class ScreenAreaPreview {
-    ; 搜索 Pro 标签列为 78，配合左移 7 的边框补偿，预览框实际宽度统一为 85 DIP。
-    static ButtonWidth := 85
+    ; 两侧各 7 DIP 抵消边框和内边距，按钮内的标签与普通标签对齐。
+    static ButtonWidth {
+        get => CmdEditorForm.LabelWidth() + 14
+    }
 
-    static ButtonStyle() {
+    static ButtonStyle(crispBorder := false) {
         ; 左移的距离抵消边框与内边距，让内容与同列普通标签对齐。
-        return '<Style TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="Width" Value="' this.ButtonWidth '"/><Setter Property="HorizontalAlignment" Value="Left"/><Setter Property="Margin" Value="-7,0,0,0"/><Setter Property="Padding" Value="6,0"/>'
+        return '<Style TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="Width" Value="' this.ButtonWidth '"/><Setter Property="HorizontalAlignment" Value="Left"/><Setter Property="Margin" Value="-7,0,-7,0"/><Setter Property="Padding" Value="6,0"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
-            . '<Border x:Name="surface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3" SnapsToDevicePixels="True">'
-            . '<Grid><Border x:Name="hoverTint" Background="{DynamicResource Accent}" Opacity="0.16" CornerRadius="2" Visibility="Collapsed" IsHitTestVisible="False"/>'
-            . '<ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/></Grid></Border>'
+            . '<Grid><Border x:Name="surface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3"'
+            . (crispBorder ? ' SnapsToDevicePixels="True" UseLayoutRounding="True" RenderOptions.EdgeMode="Aliased"' : ' SnapsToDevicePixels="True" UseLayoutRounding="True"') '/>'
+            . '<Grid Margin="1"><Border x:Name="hoverTint" Background="{DynamicResource Accent}" Opacity="0.16" CornerRadius="2" Visibility="Collapsed" IsHitTestVisible="False"/>'
+            . '<ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/></Grid>'
+            . '</Grid>'
             . '<ControlTemplate.Triggers>'
             . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="surface" Property="Background" Value="{DynamicResource EditHoverBg}"/></Trigger>'
             . '<Trigger Property="Tag" Value="1"><Setter TargetName="surface" Property="Background" Value="{DynamicResource EditHoverBg}"/><Setter TargetName="surface" Property="BorderBrush" Value="{DynamicResource EditHoverStroke}"/></Trigger>'
@@ -1287,7 +1307,7 @@ AddHotkeyBadge(parent, hotkey, tip := "") {
 OnOpenRmtDoc(pageHash := "") {
     p := GetHelpDocPath()
     if (!FileExist(p)) {
-        RmtDialog.Info(GetLang("未找到帮助文档，请检查程序目录下的 index.html 是否完整。"), GetLang("提示"))
+        RmtDialog.Info(GetLang("未找到帮助文档，请通过文件校验补齐。"), GetLang("提示"))
         return
     }
     hash := Trim(pageHash)
@@ -1326,7 +1346,7 @@ OnOpenRmtDoc(pageHash := "") {
 OnOpenHelpDoc(pageHash := "") {
     p := GetHelpDocPath()
     if (!FileExist(p)) {
-        RmtDialog.Info(GetLang("未找到帮助文档，请检查程序目录下的 index.html 是否完整。"), GetLang("提示"))
+        RmtDialog.Info(GetLang("未找到帮助文档，请通过文件校验补齐。"), GetLang("提示"))
         return
     }
     if (HasWebView2Runtime() && HelpDocWin.Open(pageHash))
@@ -1604,7 +1624,10 @@ class RmtFormLabel extends XAMLElement {
         }
         text.Grid_Column(1).VerticalAlignment("Center").Margin("0,0," CmdEditorForm.InputGap ",0")
         fontSize := this._Props.Get("FontSize", CmdEditorForm.FontSize())
-        iconSize := Max(IsNumber(fontSize) ? fontSize : 0, CmdEditorForm.FontSize()) + 3
+        iconSize := XAMLHost.ScaleFontSizeRelative(fontSize) + 3
+        ; 常规和专用表单均固定五字文字区；调用处的旧 Width 不改变标签规范。
+        shell.Width(CmdEditorForm.LabelWidth(fontSize))
+        text.Width(CmdEditorForm.LabelTextWidth(fontSize)).HorizontalAlignment("Left")
         icon := shell.Add("Grid").Width(iconSize).Height(iconSize)
             .Margin("0,0," CmdEditorForm.IconGap ",0").VerticalAlignment("Center")
             .HorizontalAlignment("Left").IsHitTestVisible("False")
@@ -1683,7 +1706,12 @@ class RmtFormLabel extends XAMLElement {
         ; 原始 SVG 使用填充轮廓；其余图标保留 2 DIP 圆头线条。
         ; OCR：Microsoft Fluent UI System Icons / Scan Text / 24 Regular（MIT）。
         ; https://github.com/microsoft/fluentui-system-icons/blob/main/assets/Scan%20Text/SVG/ic_fluent_scan_text_24_regular.svg
+        ; Microsoft Fluent UI System Icons / Text T / 24 Regular（MIT）。
+        ; https://github.com/microsoft/fluentui-system-icons/blob/main/assets/Text%20T/SVG/ic_fluent_text_t_24_regular.svg
+        ; RepeatAll 使用固定轮廓，避免字体行高与光学校正放大后裁切箭头。
         static paths := Map(
+            0xE8EE, "F1M20.819,6.79C20.941,6.79 21.043,6.815 21.125,6.865 21.208,6.915 21.288,6.983 21.367,7.069 21.632,7.377 21.867,7.732 22.071,8.133 22.275,8.534 22.445,8.955 22.581,9.395 22.717,9.835 22.821,10.279 22.893,10.727 22.964,11.175 23,11.599 23,12 23,12.759 22.902,13.488 22.705,14.186 22.508,14.884 22.23,15.54 21.872,16.152 21.514,16.764 21.084,17.321 20.583,17.822 20.082,18.324 19.527,18.755 18.918,19.117 18.309,19.478 17.652,19.758 16.947,19.955 16.241,20.152 15.509,20.25 14.75,20.25L7.478,20.25 9.046,21.829C9.182,21.965 9.25,22.126 9.25,22.312 9.25,22.499 9.182,22.66 9.046,22.796 8.91,22.932 8.749,23 8.562,23 8.376,23 8.215,22.932 8.079,22.796L5.329,20.046C5.193,19.91 5.125,19.749 5.125,19.562 5.125,19.376 5.193,19.215 5.329,19.079L8.079,16.329C8.215,16.193 8.376,16.125 8.562,16.125 8.749,16.125 8.91,16.193 9.046,16.329 9.182,16.465 9.25,16.626 9.25,16.812 9.25,16.999 9.182,17.16 9.046,17.296L7.478,18.875 14.75,18.875C15.702,18.875 16.596,18.696 17.43,18.338 18.264,17.98 18.993,17.489 19.616,16.866 20.239,16.243 20.73,15.514 21.088,14.68 21.446,13.846 21.625,12.952 21.625,12 21.625,11.592 21.596,11.212 21.539,10.861 21.482,10.51 21.396,10.17 21.281,9.841 21.167,9.511 21.025,9.189 20.857,8.874 20.689,8.559 20.493,8.233 20.271,7.896 20.221,7.818 20.186,7.753 20.164,7.703 20.143,7.653 20.132,7.581 20.132,7.488 20.132,7.302 20.198,7.139 20.331,7 20.463,6.86 20.626,6.79 20.819,6.79z M15.438,1C15.624,1,15.785,1.068,15.921,1.204L18.671,3.954C18.807,4.09 18.875,4.251 18.875,4.438 18.875,4.624 18.807,4.785 18.671,4.921L15.921,7.671C15.785,7.807 15.624,7.875 15.438,7.875 15.251,7.875 15.09,7.807 14.954,7.671 14.818,7.535 14.75,7.374 14.75,7.188 14.75,7.001 14.818,6.84 14.954,6.704L16.533,5.125 9.25,5.125C8.298,5.125 7.404,5.304 6.57,5.662 5.736,6.02 5.007,6.511 4.384,7.134 3.761,7.757 3.27,8.486 2.912,9.32 2.554,10.154 2.375,11.048 2.375,12 2.375,12.58 2.45,13.162 2.601,13.746 2.751,14.329 2.973,14.875 3.267,15.384 3.31,15.463 3.365,15.549 3.433,15.642 3.501,15.735 3.567,15.831 3.632,15.932 3.696,16.032 3.752,16.132 3.798,16.232 3.845,16.333 3.868,16.426 3.868,16.512 3.868,16.698 3.8,16.859 3.664,16.995 3.528,17.131 3.367,17.199 3.181,17.199 3.059,17.199 2.957,17.174 2.875,17.124 2.792,17.074 2.712,17.006 2.633,16.92 2.368,16.612 2.133,16.257 1.929,15.856 1.725,15.455 1.555,15.036 1.419,14.6 1.283,14.163 1.179,13.721 1.107,13.273 1.036,12.825 1,12.401 1,12 1,11.248 1.098,10.521 1.295,9.819 1.492,9.118 1.77,8.46 2.128,7.848 2.486,7.236 2.916,6.679 3.417,6.178 3.918,5.676 4.473,5.245 5.082,4.883 5.691,4.522 6.348,4.242 7.053,4.045 7.759,3.848 8.491,3.75 9.25,3.75L16.533,3.75 14.954,2.171C14.818,2.035 14.75,1.874 14.75,1.688 14.75,1.501 14.818,1.34 14.954,1.204 15.09,1.068 15.251,1 15.438,1z",
+            0xE00C, "F1 M5 4.75C5 4.33579 5.33579 4 5.75 4H18.25C18.6642 4 19 4.33579 19 4.75V6.75C19 7.16421 18.6642 7.5 18.25 7.5C17.8358 7.5 17.5 7.16421 17.5 6.75V5.5H12.75L12.75 18.5H14.25C14.6642 18.5 15 18.8358 15 19.25C15 19.6642 14.6642 20 14.25 20H9.75C9.33579 20 9 19.6642 9 19.25C9 18.8358 9.33579 18.5 9.75 18.5H11.25L11.25 5.5H6.5V6.75C6.5 7.16421 6.16421 7.5 5.75 7.5C5.33579 7.5 5 7.16421 5 6.75V4.75Z",
             0xE00B, "F1 M5.25 3.5C4.2835 3.5 3.5 4.2835 3.5 5.25V8.25C3.5 8.66421 3.16421 9 2.75 9C2.33579 9 2 8.66421 2 8.25V5.25C2 3.45507 3.45507 2 5.25 2H8.25C8.66421 2 9 2.33579 9 2.75C9 3.16421 8.66421 3.5 8.25 3.5H5.25ZM5.25 20.5C4.2835 20.5 3.5 19.7165 3.5 18.75V15.75C3.5 15.3358 3.16421 15 2.75 15C2.33579 15 2 15.3358 2 15.75V18.75C2 20.5449 3.45507 22 5.25 22H8.25C8.66421 22 9 21.6642 9 21.25C9 20.8358 8.66421 20.5 8.25 20.5H5.25ZM20.5 5.25C20.5 4.2835 19.7165 3.5 18.75 3.5H15.75C15.3358 3.5 15 3.16421 15 2.75C15 2.33579 15.3358 2 15.75 2H18.75C20.5449 2 22 3.45507 22 5.25V8.25C22 8.66421 21.6642 9 21.25 9C20.8358 9 20.5 8.66421 20.5 8.25V5.25ZM18.75 20.5C19.7165 20.5 20.5 19.7165 20.5 18.75V15.75C20.5 15.3358 20.8358 15 21.25 15C21.6642 15 22 15.3358 22 15.75V18.75C22 20.5449 20.5449 22 18.75 22H15.75C15.3358 22 15 21.6642 15 21.25C15 20.8358 15.3358 20.5 15.75 20.5H18.75ZM7.75 7C7.33579 7 7 7.33579 7 7.75C7 8.16421 7.33579 8.5 7.75 8.5H16.25C16.6642 8.5 17 8.16421 17 7.75C17 7.33579 16.6642 7 16.25 7H7.75ZM7 11.75C7 11.3358 7.33579 11 7.75 11H16.25C16.6642 11 17 11.3358 17 11.75C17 12.1642 16.6642 12.5 16.25 12.5H7.75C7.33579 12.5 7 12.1642 7 11.75ZM7.75 15C7.33579 15 7 15.3358 7 15.75C7 16.1642 7.33579 16.5 7.75 16.5H12.25C12.6642 16.5 13 16.1642 13 15.75C13 15.3358 12.6642 15 12.25 15H7.75Z",
             0xE001, "M5,3 H19 L23,9 H1 Z M3,13 H21 M3,17 H21 M3,21 H21",
             0xE002, "M8,8 L12,2 L16,8 Z M2,16 A4,4 0 1 0 10,16 A4,4 0 1 0 2,16 M16,12 H22 V20 H16 Z",
@@ -1696,7 +1724,7 @@ class RmtFormLabel extends XAMLElement {
             0xE00A, "F1 M6.04873 7.98306C6.19566 7.59578 6.62872 7.40094 7.016 7.54788L12 9.43876L16.9839 7.54788C17.3712 7.40094 17.8043 7.59578 17.9512 7.98306C18.0981 8.37034 17.9033 8.8034 17.516 8.95033L12.75 10.7585V16.2491C12.75 16.6634 12.4142 16.9991 12 16.9991C11.5858 16.9991 11.25 16.6634 11.25 16.2491V10.7586L6.48392 8.95033C6.09664 8.8034 5.9018 8.37034 6.04873 7.98306ZM10.5911 2.51106C11.4947 2.14475 12.5053 2.14475 13.4089 2.51106L20.9075 5.55102C21.5679 5.81876 22 6.4602 22 7.17282V16.8255C22 17.5381 21.5679 18.1796 20.9075 18.4473L13.4089 21.4873C12.5053 21.8536 11.4947 21.8536 10.5911 21.4873L3.09252 18.4473C2.43211 18.1796 2 17.5381 2 16.8255V7.17282C2 6.4602 2.43211 5.81876 3.09252 5.55102L10.5911 2.51106ZM12.8453 3.90116C12.3032 3.68138 11.6968 3.68138 11.1547 3.90116L3.65607 6.94113C3.56173 6.97938 3.5 7.07102 3.5 7.17282V16.8255C3.5 16.9273 3.56173 17.019 3.65607 17.0572L11.1547 20.0972C11.6968 20.317 12.3032 20.317 12.8453 20.0972L20.3439 17.0572C20.4383 17.019 20.5 16.9273 20.5 16.8255V7.17282C20.5 7.07102 20.4383 6.97938 20.3439 6.94113L12.8453 3.90116Z",
             0xE009, "F1 M6.25 3C4.45507 3 3 4.45507 3 6.25V17.75C3 19.5449 4.45507 21 6.25 21H17.75C19.5449 21 21 19.5449 21 17.75V6.25C21 4.45507 19.5449 3 17.75 3H6.25ZM19.5 7H4.5V6.25C4.5 5.2835 5.2835 4.5 6.25 4.5H17.75C18.7165 4.5 19.5 5.2835 19.5 6.25V7ZM4.5 8.5H19.5V17.75C19.5 18.7165 18.7165 19.5 17.75 19.5H6.25C5.2835 19.5 4.5 18.7165 4.5 17.75V8.5Z",
             0xE008, "F1 M19.7498 2C20.9925 2 21.9998 3.00736 21.9998 4.25V9.71196C21.9998 10.5738 21.6575 11.4003 21.0482 12.0098L12.5472 20.5129C11.2777 21.7798 9.22195 21.7807 7.95079 20.5143L3.48909 16.0592C2.21862 14.7913 2.21699 12.7334 3.48531 11.4632L11.985 2.95334C12.5946 2.34297 13.4218 2 14.2845 2H19.7498ZM19.7498 3.5H14.2845C13.82 3.5 13.3745 3.68467 13.0463 4.01333L4.53412 12.5358C3.86389 13.2207 3.86898 14.3191 4.54884 14.9977L9.01006 19.4522C9.69493 20.1345 10.8033 20.134 11.487 19.4518L19.9874 10.9492C20.3155 10.6211 20.4998 10.176 20.4998 9.71196V4.25C20.4998 3.83579 20.164 3.5 19.7498 3.5ZM16.9998 5.50218C17.8282 5.50218 18.4998 6.17374 18.4998 7.00216C18.4998 7.83057 17.8282 8.50213 16.9998 8.50213C16.1714 8.50213 15.4998 7.83057 15.4998 7.00216C15.4998 6.17374 16.1714 5.50218 16.9998 5.50218Z")
-        return {data: paths.Get(glyph, ""), filled: glyph == 0xE00B || glyph == 0xE005 || glyph == 0xE008 || glyph == 0xE009 || glyph == 0xE00A || glyph == 0xE81D}
+        return {data: paths.Get(glyph, ""), filled: glyph == 0xE8EE || glyph == 0xE00C || glyph == 0xE00B || glyph == 0xE005 || glyph == 0xE008 || glyph == 0xE009 || glyph == 0xE00A || glyph == 0xE81D}
     }
 
     ; 开发选择器的覆盖只保留在内存中；正式图标映射不变。
@@ -1809,13 +1837,14 @@ class RmtFormLabel extends XAMLElement {
             [0xE8CB, "检测顺序|搜索顺序"], ; Sort
             [0xEF90, "条件关系设置"], ; Flow
             [0xE9E9, "参数值|属性|字段|数据|初始数据|值|数值|写入值|选项值|初始值|默认值|匹配值"], ; Equalizer
-            [0xE75F, "最大目标|Top-K|满足个数|每行个数"], ; Dialpad：数量上限与计数
+            [0xE75F, "最大目标|Top-K|满足个数|每行个数|搜索数量"], ; Dialpad：数量上限与计数
+            [0xE73E, "搜索结果"], ; CheckMark：搜索成功或失败的结果
             [0xE943, "变量|结果|输出|存入|存至|变量名|存在变量|检测结果|返回值"], ; Code
             [0xEA37, "候选选项|数组|列表|数组名|写入数组|结果数组|变量数组|句柄数组|句柄数组变量|Header|请求头|源文本列表"], ; List
             [0xE8EC, "句柄|句柄 Id|进程 PID|窗口类|进程ID|PID|标签页ID|类名|屏幕编号|状态码|句柄ID"], ; Tag
             [0xE81D, "位置|坐标位置|偏移值|坐标X|坐标Y|坐标值|坐标数据|坐标位置X|坐标位置Y|坐标偏移X|坐标偏移Y|屏幕 X|屏幕 Y|中心 X|中心 Y|屏幕坐标|客户区坐标|窗口位置|屏幕坐标X|屏幕坐标Y|窗口坐标|窗口坐标X|窗口坐标Y|滚轮偏移X|滚轮偏移Y|目标坐标|目标点|起始点|终止点|目标点X|目标点Y|终点坐标X|终点坐标Y|终止坐标|起始坐标|显示位置|显示位置X|显示位置Y|偏移值X|偏移值Y|位置偏移X|位置偏移Y|点击偏移|点击锚点|采样点|展开位置|出现位置|锚点"], ; Location
             [0xE81D, "基准点"], ; Location：图像特征的基准采样位置
-            [0xE9E9, "容差|密集度"], ; Filter：匹配色差与选点密度
+            [0xE9E9, "容差|密集度|相似度|相似度(%)"], ; Filter：匹配色差与选点密度
             [0xE70F, "点位修改"], ; Edit：编辑图像特征点
             [0xE00A, "坐标基准"], ; Fluent Cube
             [0xE7A8, "检测区域|搜索区域|区域|范围"], ; Crop
@@ -1827,28 +1856,29 @@ class RmtFormLabel extends XAMLElement {
             [0xE8EE, "次数|循环次数|搜索次数|点击次数|滚动次数|调用次数|闪光次数|偏移次数|提取次数"], ; RepeatAll
             [0xEA37, "起始序号|序号位数|序号|索引|子索引|宏序号|轮盘序号|选项序号|列号|行号|终止列|终止行|终止列号|终止行号|表格列号|表格行号|表名或序号|1.|2.|3.|4.|5.|6."], ; List
             [0xED5E, "分割长度|文本长度|长度"], ; Ruler
-            [0xE94C, "透明度|不透明度|相似度|相似度(%)|写入比例|比例|置信度|IoU|掩膜下限|关键点阈值|覆盖率下限"], ; CalculatorPercentage
+            [0xE94C, "透明度|不透明度|写入比例|比例|置信度|IoU|掩膜下限|关键点阈值|覆盖率下限"], ; CalculatorPercentage
             [0xEC4A, "速度|移动速度|轨迹速度|速度(0~100)"], ; SpeedHigh
             [0xE9D5, "状态|是否存在|存在|激活|最小化|最大化|置顶|元素状态|写入状态|加载状态|勾选状态|展开状态|开关状态|控件状态|等待状态|选中状态|超时状态|检测状态"], ; CheckList
             [0xEF90, "条件|逻辑关系|条件关系|判断条件|判断依据"], ; Flow
             [0xE765, "按键|热键|键盘|快捷键|组合快捷键|按键检测"], ; KeyboardClassic
-            [0xE962, "鼠标|鼠标按键|鼠标对象|鼠标穿透|水平滚动|垂直滚动|鼠标信息"], ; Mouse
+            [0xE962, "鼠标|鼠标动作|鼠标按键|鼠标对象|鼠标穿透|水平滚动|垂直滚动|鼠标信息"], ; Mouse
             [0xE009, "目标窗口|窗口绑定|绑定窗口|绑定来源|窗口来源"], ; Fluent Window
             [0xECAA, "控件|目标|目标控件|目标元素|网页元素|模块"], ; AppIconDefault
             [0xE923, "窗口|当前窗口|目标标签页|页签"], ; ChromeRestore
             [0xE774, "URL|网址|API URL|浏览器|调试连接|网络地址"], ; Globe
-            [0xE8E5, "路径|选中路径|文件路径|程序路径|图片路径|音频路径|浏览器路径|截图路径|保存路径|图标文件|文件|本地文件"], ; OpenFile
+            [0xE8E5, "路径|选中路径|文件路径|程序路径|音频路径|浏览器路径|截图路径|保存路径|图标文件|文件|本地文件"], ; OpenFile
             [0xE8B7, "配置|目录|加载路径|当前配置|配置选项|文件夹|本地配置"], ; Folder
             [0xE8A5, "导出格式"], ; Page：导出的图片文件格式
-            [0xE8B9, "图片|图像|图标|原图|预览"], ; Picture
+            [0xE8B9, "图片路径|图片|图像|图标|原图|预览"], ; Picture
             [0xE722, "截图|抓图|屏幕截图"], ; Camera
+            [0xE00C, "搜索文本"], ; Fluent Text T：待检索的文字
             [0xEF60, "判断问题|文本|原文|译文|原始文本|修改文本|内容|Body|正文内容|提示内容|语音文本|写入内容|写入文本|分割文本|拼接内容|文本行|替换文本|输入内容|输出内容|输入|输出文本|识别结果|源文本内容|提取文本|提取内容1|提取内容2|提取内容3|提取内容4|提取内容5|提取内容6|文本提取"], ; TextEdit
             [0xE943, "JS 脚本|JS|脚本|正则表达式|表达式"], ; Code
             [0xF2B7, "编码|文件编码|输入编码|输出编码|目标语言|自定义语言|识别语言|语言|错误编码"], ; LocaleLanguage
             [0xE8AC, "名称|标题|窗口标题|新标题|表名|保存名|配置名称|文本名称"], ; Rename
             [0xE767, "提示音|音量|声音|音频"], ; Volume
             [0xE768, "播放|宏|指令|循环体|分支指令|开始|结束|运行|播放/继续"], ; Play
-            [0xE721, "关键词|后缀筛选|查找范围|文件筛选|文件名查找|匹配文字|查找文本|搜索文本|查找|搜索|目标选择"], ; Search
+            [0xE721, "关键词|后缀筛选|查找范围|文件筛选|文件名查找|匹配文字|查找文本|查找|搜索|搜索目标|目标选择"], ; Search
             [0xE7F4, "显示屏|设备"], ; TVMonitor
             [0xE9D9, "CPU 占用|GPU 占用"], ; Diagnostic
             [0xE8D7, "API Key|写入权限|访问权限"], ; Permissions
@@ -1893,8 +1923,87 @@ class RmtFormLabel extends XAMLElement {
     }
 
     _IconVariants(name) {
+        ; 搜索结果在匹配一个/全部之间切换时同步显示结果或数量图标。
+        if (name == "ResultSaveLabel")
+            return ["搜索结果", "搜索数量"]
         ; 曾为切换文案预嵌多种矢量 Path + DataTrigger，浏览器/窗口信息等指令窗
         ; XAML 膨胀严重、开窗变慢。文案仍可 Update；图标固定为首帧语义。
         return []
+    }
+}
+
+; 新增指令前只检查依赖，不启动服务、不下载资源；窗口生命周期仍由各编辑器管理。
+class RmtCommandPrerequisites {
+    static Notify(command, owner := 0) {
+        command := GetLangKey(command)
+        message := this.Message(command)
+        if (message != "")
+            RmtDialog.Info(message, GetLang(command), owner)
+    }
+
+    static AiReady() {
+        if (!AiAssist.IsConfigured())
+            return false
+        if (MainSoftData.AiProvider != "local")
+            return true
+        return A_PtrSize == 8 && AiLocalModels.ModelComplete(MainSoftData.AiModel) && AiLocalModels.RuntimeReady()
+    }
+
+    static TranslateReady() {
+        if (this.AiReady())
+            return true
+        if (A_PtrSize == 4 || TranslateGui.MissingRuntimeFiles().Length)
+            return false
+        for _, model in TranslateCommand.EngineModels
+            if (TranslateEngine.HasModel(model))
+                return true
+        return false
+    }
+
+    static YoloReady() {
+        if (Yolo.MissingFiles().Length)
+            return false
+        for name in YoloModelStore.List() {
+            path := YoloModelStore.ResolvePath(name)
+            if (path != "" && !RmtAssetMissing(path))
+                return true
+        }
+        return false
+    }
+
+    static Message(command) {
+        switch command {
+            case "翻译":
+                if (!this.TranslateReady())
+                    return GetLang("使用翻译指令前，请在「扩展与下载」下载翻译模型并备齐组件，或在「设置-AI」配置本地模型或在线 AI。满足任一项即可。")
+            case "AI判断":
+                if (!this.AiReady())
+                    return GetLang("使用 AI 判断前，请在「设置-AI」配置可用的本地模型或在线 AI；本地模型可在「扩展与下载」中下载。")
+            case "YOLO检测":
+                if (!this.YoloReady())
+                    return GetLang("使用 YOLO 指令前，请先在「扩展与下载」中下载「YOLO」，其中已包含模型和组件。模型也可自行导入 ONNX 文件。")
+            case "抓图":
+                for name in ["RMT_OpenCV.dll", "opencv_world481.dll"]
+                    if (RmtAssetMissing(OpenCvDllDir() "\" name))
+                        return GetLang("抓图组件缺失，请先在「文件校验」中修复图像识别与抓图组件。")
+            case "Excel":
+                for name in ["RMT.dll", "RMT.ExcelHelper.exe"]
+                    if (RmtAssetMissing(AppRootDir "\Plugins\RMT\" name))
+                        return GetLang("Excel 组件缺失，请先在「文件校验」中修复。")
+                if (RuntimeChoice.Key("ExcelBackend", MainSoftData.ExcelBackend) == "AHK（兼容）") {
+                    try {
+                        if (RegRead("HKCR\Excel.Application\CLSID") != "")
+                            return ""
+                    }
+                    return GetLang("Excel 的 AHK 兼容方式需要安装 Microsoft Excel；也可在设置中改用 DLL 方式。")
+                }
+            case "浏览器":
+                if (!BrowserUtil.InitDll())
+                    return GetLang("浏览器自动化组件不可用，请先在「文件校验」中修复。")
+                if (!BrowserUtil.GetInstalledBrowsers().Length)
+                    return GetLang("未检测到 Chromium 浏览器，请先安装 Chrome、Edge 等浏览器，或在指令中指定自定义浏览器路径。")
+        }
+        ; 文件读写与网络请求使用系统能力，无需额外下载或账号配置。
+        return ""
     }
 }

@@ -76,7 +76,7 @@ SetGlobalData(macroStr, visitMap) {
                 SetArrayDataNewArr(Data)
                 SetArrayDataNewVar(Data)
             case "输入":
-                if (Data.Type == "弹窗" || Data.Type == "状态" || Data.Type == "选择" || Data.Type == "多选")
+                if (InputHasResult(Data.Type))
                     VariableMap[Data.SaveName] := true
             case "控件信息", "控件操作", "AI判断":
                 RegisterCommandResultVars(Data)
@@ -131,7 +131,7 @@ SetGlobalData(macroStr, visitMap) {
                 }
                 SetGlobalData(Data.DefaultMacro, visitMap)
             case "搜索", "搜索Pro", "搜索All", "搜索Combo":
-                if (baseCmd == "搜索All")
+                if (SearchModeValue(Data) != 0 && Data.AllSaveName != "")
                     MySoftData.GlobalArrMap[Data.AllSaveName] := true
                 if (Data.ResultToggle)
                     VariableMap[Data.ResultSaveName] := true
@@ -294,6 +294,8 @@ RegisterVariableIconTypes(cmd, data) {
     number := Chr(0xE8EF), text := Chr(0xE8D2), coord := Chr(0xE962), clock := Chr(0xE823)
     switch cmd {
         case "搜索", "搜索Pro", "搜索All", "搜索Combo":
+            if (SearchModeValue(data) != 0 && data.AllSaveName != "")
+                MySoftData.GlobalArrMap[data.AllSaveName] := true
             if (data.ResultToggle) {
                 yes := VariableValueIcon(data.TrueValue), no := VariableValueIcon(data.FalseValue)
                 VariableIconOutput(outputs, data.ResultSaveName, yes == no ? yes : "")

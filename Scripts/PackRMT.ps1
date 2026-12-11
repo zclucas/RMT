@@ -719,12 +719,33 @@ function New-Release {
 function Copy-HelpDocs {
     param([string]$ReleaseDir)
 
-    # 源码帮助页位于 Docs\Web\index.html；发行包复制到程序根目录，兼容更新与资源下载。
+    # 源码帮助页与知识库在 Docs\Web；每次打包同步到发行版 Docs。
     $indexSrc = Join-Path $ProjectRoot "Docs\Web\index.html"
-    $indexDst = Join-Path $ReleaseDir "index.html"
+    $indexDst = Join-Path $ReleaseDir "Docs\index.html"
+    $docsDir = Join-Path $ReleaseDir "Docs"
+    New-Item -ItemType Directory -Path $docsDir -Force | Out-Null
+    # 清理上次同步的知识库，防止已删除的文档残留在新包。
+    $knowledgeDst = Join-Path $docsDir "Knowledge"
+    if (Test-Path -LiteralPath $knowledgeDst) {
+        Remove-Item -LiteralPath $knowledgeDst -Recurse -Force
+    }
+    Copy-Item -LiteralPath (Join-Path $ProjectRoot "Docs\Web\Knowledge") -Destination $knowledgeDst -Recurse -Force
+    $manualDst = Join-Path $knowledgeDst "Manual"
+    New-Item -ItemType Directory -Path $manualDst -Force | Out-Null
+    Get-ChildItem -LiteralPath (Join-Path $ProjectRoot "Docs\Web") -Filter '*.md' -File |
+        Where-Object { $_.Name -ne '图片资源.md' } |
+        Copy-Item -Destination $manualDst -Force
+    Copy-Item -LiteralPath (Join-Path $ProjectRoot "README.md") -Destination $manualDst -Force
+    $knowledgeRoot = [IO.Path]::GetFullPath($knowledgeDst)
+    $knowledgeFiles = @(Get-ChildItem -LiteralPath $knowledgeDst -Recurse -Filter '*.md' -File |
+        ForEach-Object { $_.FullName.Substring($knowledgeRoot.Length + 1).Replace('\', '/') } | Sort-Object)
+    [IO.File]::WriteAllLines((Join-Path $knowledgeDst 'files.txt'), $knowledgeFiles, [Text.UTF8Encoding]::new($false))
+    # 删除旧布局的生成文件；发行版只保留 Docs 下的帮助入口。
+    $legacyIndex = Join-Path $ReleaseDir "index.html"
+    if (Test-Path -LiteralPath $legacyIndex) { Remove-Item -LiteralPath $legacyIndex -Force }
     if (Test-Path -LiteralPath $indexSrc) {
         Copy-IntoRelease -Source $indexSrc -Destination $indexDst
-        Write-Log "  已复制: index.html" "Gray"
+        Write-Log "  已复制: Docs\index.html 和 Docs\Knowledge" "Gray"
     } else {
         Write-Log "  [WARN] 未找到帮助文档: index.html（先确认 Docs\Web\JS\SingleHtml.js 已生成）" "Yellow"
     }
@@ -1298,6 +1319,12 @@ function Compress-ReleaseZip {
             [IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
                 $archive, $file.FullName, $relative, [IO.Compression.CompressionLevel]::Optimal
             ) | Out-Null
+            # F4 及更早更新器不接收 Docs；经其支持的 Thread 路径携带，F5 启动后归位。
+            if ($relative.StartsWith('Docs/', [StringComparison]::OrdinalIgnoreCase)) {
+                [IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+                    $archive, $file.FullName, ('Thread/UpgradeDocs/' + $relative.Substring(5)), [IO.Compression.CompressionLevel]::Optimal
+                ) | Out-Null
+            }
         }
     } finally {
         $archive.Dispose()
@@ -1359,7 +1386,11 @@ function New-RMTAssets {
             @{ Dest = "Work.exe"; Src = "Release$Arch\Thread\Work.exe" },
             # 使用整包中的成品，确保文件校验下载到的更新程序与发行版一致。
             @{ Dest = "Update.exe"; Src = (Join-Path $PackageDir "Thread\Update.exe") },
-            @{ Dest = "index.html"; Src = "Docs\Web\index.html" }
+            @{ Dest = "Docs/index.html"; Src = (Join-Path $PackageDir "Docs\index.html") }
+            @(Get-ChildItem -LiteralPath (Join-Path $PackageDir "Docs\Knowledge") -Recurse -File | ForEach-Object {
+                $relative = $_.FullName.Substring(([IO.Path]::GetFullPath($PackageDir).TrimEnd('\')).Length + 1).Replace('\', '/')
+                @{ Dest = $relative; Src = $_.FullName }
+            })
         )
         "Audio.zip" = @(
             @{ Dest = "Start.wav"; Src = "Audio\Start.wav" },
@@ -1438,16 +1469,13 @@ function New-RMTAssets {
         @{ Dest = $_; Src = "Images\Soft\$_" }
     })
 
-    # YOLO 检测内核：RMT_YOLO.dll 用 load-dynamic 找 onnxruntime.dll，三个文件必须成套。
-    # 内核未构建的架构跳过该包，避免一条 CreateEntryFromFile 抛异常中断整轮打包
-    # （与 Copy-YoloKernel 的 WARN 行为一致）。
-    $yoloDir = "Plugins\YOLO\$Arch"
+    # YOLO 单包包含当前架构推理组件、默认检测模型及许可证。
+    $yoloDir = Join-Path $ProjectRoot "Plugins\YOLO\$Arch"
     $yoloFiles = @("RMT_YOLO.dll", "onnxruntime.dll", "onnxruntime_providers_shared.dll")
-    $yoloMissing = @($yoloFiles | Where-Object { -not (Test-Path -LiteralPath (Join-Path $ProjectRoot "$yoloDir\$_")) })
+    $yoloMissing = @($yoloFiles | Where-Object { -not (Test-Path -LiteralPath (Join-Path $yoloDir $_)) })
     if ($yoloMissing.Count -eq 0) {
-        $bundles["Yolo.zip"] = @($yoloFiles | ForEach-Object {
-            @{ Dest = $_; Src = "$yoloDir\$_" }
-        })
+        & python (Join-Path $PSScriptRoot 'PrepareYoloResources.py') --arch $Arch --components $yoloDir --output (Join-Path $assetsDir 'Yolo.zip')
+        if ($LASTEXITCODE -ne 0) { throw "YOLO 模型与组件合包失败：$Arch" }
     } else {
         Write-Log "  [WARN] 跳过 Yolo.zip：$yoloDir 缺少 $($yoloMissing -join ', ')" "Yellow"
     }

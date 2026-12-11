@@ -300,7 +300,8 @@ class MacroGraphHandlersMixin {
     }
 
     _IsSearchFamilyName(name) {
-        return this._IsSearchAllName(name) || this._IsSearchName(name) || this._IsSearchProName(name) || this._IsSearchComboName(name)
+        key := GetCommandKey(RegExReplace(name, "\d+$"))
+        return key == "搜索" || key == "搜索Pro" || key == "搜索All" || key == "搜索Combo"
     }
 
     ; 如果Pro序列码判定（如 "如果Pro1"）
@@ -623,7 +624,7 @@ class MacroGraphHandlersMixin {
             return false
         arr := SplitCommand(this.cmdNodes[id].CurCMD)
         serial := arr.Length >= 1 ? arr[1] : this.cmdNodes[id].CurCMD
-        return this._IsSearchProName(serial)
+        return this._IsSearchFamilyName(serial) && SearchModeValue(GetMacroCMDData(serial)) == 0
     }
 
     ; 搜索类型分类（同时适配 搜索 1-3 与 搜索Pro 1-6）

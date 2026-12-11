@@ -48,8 +48,6 @@ class TranslateGui {
         CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
         if (!this._closed)
             this.ToggleFunc(true)
-        ; 延迟查缺组件与模型：建窗消息里不能弹对话框，SetTimer(-50) 等窗口稳了再问
-        SetTimer(ObjBindMethod(this, "_EnsureReady"), -50)
     }
 
     Hwnd() {
@@ -125,7 +123,8 @@ class TranslateGui {
     _Row(body, label, name := "", tip := "", alignment := "Center") {
         rowName := name != "" ? name "Row" : ""
         labelName := name != "" ? name "Label" : ""
-        return CmdEditorForm.Row(body, label, rowName, "CommandLabel", alignment, labelName, tip)
+        row := CmdEditorForm.Row(body, label, rowName, "CommandLabel", alignment, labelName, tip)
+        return name == "Text" ? CmdEditorForm.StretchRow(row) : row
     }
 
     _TextBox(parent, name, height := 28) {
@@ -496,69 +495,6 @@ class TranslateGui {
         SetTimer((*) => TranslateGui._PromptModelDownload(modelName), -10)
     }
 
-    static _DownloadRuntimeFiles(sourceUrl := "") {
-        missing := TranslateGui.MissingRuntimeFiles()
-        if (!missing.Length)
-            return
-        target := RmtCacheDir() "\Downloads\" RmtAssetsReleaseTag() "\Translate.zip"
-        url := sourceUrl != "" ? sourceUrl : RmtDownloadSource.Choose(GetLang("请选择翻译组件的下载源。"), GetLang("翻译"),
-            RmtAssetsBaseUrl(RmtAssetsReleaseTag()) "Translate.zip")
-        if (url == "")
-            return
-        try {
-            RmtDownloadManager.Enqueue(GetLang("翻译组件"), [url], target, 10 * 1024 * 1024, 120,
-                (job) => TranslateGui._OnRuntimeDownloadComplete(job, missing))
-        } catch as error {
-            RMTErrorShow("翻译组件下载任务创建失败：" error.Message, RMT_LV_ERROR, "TranslateGui")
-            Toast.Error(GetLang("翻译组件下载失败，请在下载管理中重试。"))
-        }
-    }
-
-    static _OnRuntimeDownloadComplete(job, files) {
-        if (job.status != "completed") {
-            if (job.status == "failed")
-                Toast.Error(GetLang("翻译组件下载失败，请在下载管理中重试。"))
-            return
-        }
-        SetTimer((*) => TranslateGui._ExtractRuntimeBundle(job.targetPath, files), -10)
-    }
-
-    static _ExtractRuntimeBundle(zipPath, files) {
-        progress := RmtProgress(GetLang("安装翻译组件"), GetLang("正在解压"),
-            XamlWin.ActiveOwner())
-        result := ""
-        try {
-            progress.Show()
-            result := RmtExtractAssetBundle(zipPath, files, progress)
-        } finally progress.Close()
-        if (result != "ok")
-            Toast.Error(GetLang("翻译组件下载完成，但解压失败。"))
-    }
-
-    _EnsureReady() {
-        if (this._closed || !IsObject(this.ui))
-            return
-        ; 组件查缺优先：模型下载依赖 DLL 就位，别让两件事一起弹
-        missing := TranslateGui.MissingRuntimeFiles()
-        if (missing.Length) {
-            list := ""
-            for file in missing
-                list .= "`n  · " file.entry
-            prompt := Format(GetLang("翻译组件缺少 {} 个文件：{}`n`n是否立即下载补齐？"), missing.Length, list)
-            url := RmtDownloadSource.Choose(prompt, GetLang("翻译"), RmtAssetsBaseUrl(RmtAssetsReleaseTag()) "Translate.zip", this.Hwnd())
-            if (url != "")
-                TranslateGui._DownloadRuntimeFiles(url)
-            return
-        }
-        engine := TranslateCommand.Settings().Engine
-        if (!TranslateCommand.IsLocal(engine))
-            return
-        modelName := TranslateCommand.EngineModels[engine]
-        if (TranslateEngine.HasModel(modelName))
-            return
-        TranslateGui._PromptModelDownload(modelName)
-    }
-
     _UpdateEngineFields(isLocal) {
         this._ComboPush("CommandTimeoutRow", "Visibility", isLocal ? "Collapsed" : "Visible")
     }
@@ -649,8 +585,7 @@ class TranslateGlossaryGui extends TranslateGui {
             style.Add("Style.Triggers").Add("DataTrigger").Binding("{Binding Text, ElementName=" field "}").Value("")
                 .Add("Setter").Property("Visibility").Value("Visible")
         }
-        addBtn := CmdEditorForm.IconButton(add, "BtnGlossAdd", 0xE710, "添加术语对照").Grid_Column(4)
-        addBtn.InjectResources(XamlFluentButtonStyle())
+        CmdEditorForm.IconButton(add, "BtnGlossAdd", 0xE710, "添加术语对照").Grid_Column(4)
         textPanel := editor.Add("StackPanel").Name("GlossaryTextPanel").Visibility("Hidden")
         textPanel.Add("TextBlock").Text(GetLang("每行一条 key=value；支持复制、粘贴和批量修改。"))
             .TextWrapping("Wrap").Foreground("{DynamicResource TextSub}").Margin("0,0,0,6")
@@ -660,7 +595,7 @@ class TranslateGlossaryGui extends TranslateGui {
             .ScrollViewer_HorizontalScrollBarVisibility("Auto")
             .ToolTip(GetLang("字段中的等号写成\=，换行写成\n，反斜杠写成\\。译文可直接包含等号。"))
         glossFoot := body.Add("StackPanel").Orientation("Horizontal").HorizontalAlignment("Center").Margin("0,8,0,0")
-        AddCmdOkBtn(glossFoot).InjectResources(XamlFluentPrimaryButtonStyle())
+        AddCmdOkBtn(glossFoot)
         xaml := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", height)
         this.ui := XAMLHost(StrReplace(xaml, "%app%", main.ToString()), "", this.OwnerHwnd)
         CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd)

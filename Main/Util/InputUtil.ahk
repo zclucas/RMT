@@ -13,7 +13,9 @@ InputRequest(opcode, args*) {
 }
 
 RequestMacroInput(Data, tableItem, index, opcode, args*) {
-    args.Push(InputTimeoutArg(Data))
+    timeout := InputTimeoutArg(Data)
+    if (timeout != "")
+        args.Push(timeout)
     return DispatchInputRequest(opcode, GetItemByIndex(tableItem, index), args*)
 }
 
@@ -93,21 +95,22 @@ EnsureInputData(Data) {
         Data.Options := "选项一，选项二，选项三"
     if (!ObjHasOwnProp(Data, "DefaultValue"))
         Data.DefaultValue := ""
-    if (!ObjHasOwnProp(Data, "TimeoutMs"))
-        Data.TimeoutMs := 0
-    if (!ObjHasOwnProp(Data, "TimeoutAction"))
-        Data.TimeoutAction := "无"
+    ; 旧输入指令的超时配置已取消，不再执行或保存。
+    for prop in ["TimeoutMs", "TimeoutAction"] {
+        if (ObjHasOwnProp(Data, prop))
+            Data.DeleteProp(prop)
+    }
 }
 
 InputTypeKeys(current := "") {
-    keys := ["弹窗", "状态", "选择", "选择文件", "多选"]
+    keys := ["弹窗", "状态", "选择", "选择文件", "选择目录", "多选"]
     if (current == "继续" || current == "继续&取消")
         keys.Push(current)
     return keys
 }
 
 InputHasResult(type) {
-    return type == "弹窗" || type == "状态" || type == "选择" || type == "选择文件" || type == "多选"
+    return type == "弹窗" || type == "状态" || type == "选择" || type == "选择文件" || type == "选择目录" || type == "多选"
 }
 
 InputField(Data, prop, def := "") {
@@ -201,30 +204,22 @@ InputPopUp(Data, tableItem, index) {
     if (IsObject(result) && result.Length >= 2 && result[1] == "1") {
         MySetGlobalVariable([Data.SaveName], [result[2]], false)
     }
-    else if (InputBtnResult(result) == "timeout") {
-        if (HandleInputTimeout(Data, tableItem, index, Data.DefaultValue)) {
-            InputEndPause(Data)
-            return
-        }
-    }
 
     InputEndPause(Data)
 }
 
-InputPickFile(Data, tableItem, index) {
+InputPickFile(Data, tableItem, index, folder := false) {
     EnsureInputData(Data)
     InputBeginPause(Data)
     try {
         title := InputResolveText(tableItem, index, Data.Prompt)
         if (title == "" || title == "提示文本" || title == InputDefaultPrompt())
-            title := GetLang("选择文件")
-        result := RequestMacroInput(Data, tableItem, index, "IF", "title=" title)
+            title := GetLang(folder ? "选择目录" : "选择文件")
+        result := RequestMacroInput(Data, tableItem, index, "IF", "title=" title, folder ? "folder=1" : "folder=0")
         switch InputBtnResult(result) {
             case "1":
                 if (result.Length >= 2 && result[2] != "")
                     MySetGlobalVariable([Data.SaveName], [result[2]], false)
-            case "timeout":
-                HandleInputTimeout(Data, tableItem, index, Data.DefaultValue)
         }
     } finally InputEndPause(Data)
 }
@@ -240,13 +235,6 @@ InputStateValue(Data, tableItem, index) {
         MySetGlobalVariable([Data.SaveName], [1], false)
     else if (btn == "false")
         MySetGlobalVariable([Data.SaveName], [0], false)
-    else if (btn == "timeout") {
-        def := InputResolveText(tableItem, index, Data.DefaultValue)
-        if (HandleInputTimeout(Data, tableItem, index, def != "" ? def : "0")) {
-            InputEndPause(Data)
-            return
-        }
-    }
 
     InputEndPause(Data)
 }
@@ -262,38 +250,11 @@ InputChoice(Data, tableItem, index, multi := false) {
     def := InputResolveText(tableItem, index, Data.DefaultValue)
     result := RequestMacroInput(Data, tableItem, index, "IB", multi ? "6" : "5", prompt, options, def)
     btn := InputBtnResult(result)
-    if (btn == "timeout") {
-        if (HandleInputTimeout(Data, tableItem, index, def)) {
-            InputEndPause(Data)
-            return
-        }
-    }
-    else if (SubStr(btn, 1, 4) == "sel:") {
+    if (SubStr(btn, 1, 4) == "sel:") {
         MySetGlobalVariable([Data.SaveName], [InputSelValue(result)], false)
     }
 
     InputEndPause(Data)
-}
-
-HandleInputTimeout(Data, tableItem, index, fallback := "") {
-    action := GetLangKey(InputField(Data, "TimeoutAction", "无"))
-    switch action {
-        case "用默认值":
-            val := InputResolveText(tableItem, index, fallback)
-            if (val == "")
-                val := InputResolveText(tableItem, index, Data.DefaultValue)
-            MySetGlobalVariable([Data.SaveName], [val], false)
-            return false
-        case "保持原值":
-            return false
-        case "终止当前宏":
-            InputApplyStop(tableItem, index, "终止当前宏")
-            return true
-        case "终止所有宏":
-            InputApplyStop(tableItem, index, "终止所有宏")
-            return true
-    }
-    return false
 }
 
 InputContinue(Data, tableItem, index) {

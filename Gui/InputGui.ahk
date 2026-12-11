@@ -2,7 +2,7 @@
 
 ; =====================================================================
 ; 输入编辑器 —— XAML 迁移版（独立实现）
-; 类型：弹窗 / 状态 / 选择 / 选择文件 / 多选（旧 继续 / 继续&取消 仍可打开已存指令）
+; 类型：弹窗 / 状态 / 选择 / 选择文件 / 选择目录 / 多选（旧 继续 / 继续&取消 仍可打开已存指令）
 ; =====================================================================
 
 class InputGui {
@@ -72,13 +72,13 @@ class InputGui {
 
         body := chrome.Body.Add("Grid").Margin("16,10,16,12")
         ; 选项/默认值行：Grid 行 Auto（Collapsed 收成 0），行内 Height=36 与上下固定行同间隔。
-        body.Rows("36", "36", "36", "Auto", "Auto", "36", "56")
+        body.Rows("36", "36", "36", "Auto", "Auto", "56")
         body.Cols(CmdEditorForm.PairColumns()*)
 
         CmdEditorForm.Label(body, "备注").Grid_Row(0).Grid_Column(0).VerticalAlignment("Center")
         CmdEditorForm.TextBox(body, "RemarkCon", 26).Grid_Row(0).Grid_Column(1).VerticalAlignment("Center")
         cancelRow := body.Add("Grid").Grid_Row(0).Grid_Column(3).Grid_ColumnSpan(2).Name("CancelRow").Visibility("Collapsed")
-        cancelRow.Cols(CmdEditorForm.LabelWidth(), "*")
+        cancelRow.Cols(CmdEditorForm.SingleColumns()*)
         CmdEditorForm.Label(cancelRow, "取消时").Grid_Column(0).VerticalAlignment("Center")
         ct := cancelRow.Add("ComboBox").Grid_Column(1).Name("CancelTypeCombo").Height(26).MinHeight(26).VerticalAlignment("Center")
         for t in GetLangArr(["终止当前宏", "终止所有宏"])
@@ -94,35 +94,23 @@ class InputGui {
             pt.Add("ComboBoxItem").Content(t)
 
         CmdEditorForm.Label(body, "提示").Grid_Row(2).Grid_Column(0).VerticalAlignment("Center")
-        CmdEditorForm.TextBox(body, "PromptCon", 26).Grid_Row(2).Grid_Column(1).Grid_ColumnSpan(4).VerticalAlignment("Center")
+        CmdEditorForm.TextBox(body, "PromptCon", 26).Grid_Row(2).Grid_Column(1).VerticalAlignment("Center")
 
-        optRow := body.Add("Grid").Grid_Row(3).Grid_ColumnSpan(5).Name("OptionsRow").Height(36).MinHeight(36)
-        optRow.Cols(CmdEditorForm.LabelWidth(), "*")
+        optRow := body.Add("Grid").Grid_Row(3).Grid_ColumnSpan(2).Name("OptionsRow").Height(36).MinHeight(36)
+        optRow.Cols(CmdEditorForm.SingleColumns()*)
         CmdEditorForm.Label(optRow, "选项").Grid_Column(0).ToolTip(GetLang("逗号分隔选项")).VerticalAlignment("Center")
         CmdEditorForm.TextBox(optRow, "OptionsCon", 26).Grid_Column(1).VerticalAlignment("Center")
 
         defRow := body.Add("Grid").Grid_Row(4).Grid_ColumnSpan(5).Name("DefaultRow").Height(36).MinHeight(36)
         defRow.Cols(CmdEditorForm.PairColumns()*)
         resultRow := defRow.Add("Grid").Grid_Column(0).Grid_ColumnSpan(2).Name("ResultRow")
-        resultRow.Cols(CmdEditorForm.LabelWidth(), "*")
+        resultRow.Cols(CmdEditorForm.SingleColumns()*)
         CmdEditorForm.Label(resultRow, "结果变量").Grid_Column(0).VerticalAlignment("Center")
-        resultRow.Add("ComboBox").Grid_Column(1).Name("SaveNameCombo").Height(26).MinHeight(26).IsEditable("True").VerticalAlignment("Center")
+        resultRow.Add("ComboBox").Grid_Column(1).Name("SaveNameCombo").Width(CmdEditorForm.FieldWidth).HorizontalAlignment("Left").Height(26).MinHeight(26).IsEditable("True").VerticalAlignment("Center")
         CmdEditorForm.Label(defRow, "默认值").Grid_Column(3).Name("DefaultLabel").VerticalAlignment("Center")
-        CmdEditorForm.TextBox(defRow, "DefaultCon", 26).Grid_Column(4).VerticalAlignment("Center")
+        CmdEditorForm.TextBox(defRow, "DefaultCon", 26).Width(CmdEditorForm.FieldWidth).HorizontalAlignment("Left").Grid_Column(4).VerticalAlignment("Center")
 
-        CmdEditorForm.Label(body, "超时(ms)").Grid_Row(5).Grid_Column(0).ToolTip(GetLang("本次操作最多等待的毫秒数。")).VerticalAlignment("Center")
-        timeoutCombo := body.Add("ComboBox").Grid_Row(5).Grid_Column(1).Name("TimeoutCon").Height(26).MinHeight(26).VerticalAlignment("Center")
-            .IsEditable("True").IsTextSearchEnabled("False").Tag("AllowPassive")
-        timeoutCombo.Add("ComboBoxItem").Content(GetLang("不限时"))
-        timeoutCombo.Add("ComboBoxItem").Content("10000")
-        timeoutActionRow := body.Add("Grid").Grid_Row(5).Grid_Column(3).Grid_ColumnSpan(2).Name("TimeoutActionRow").Visibility("Collapsed")
-        timeoutActionRow.Cols(CmdEditorForm.LabelWidth(), "*")
-        CmdEditorForm.Label(timeoutActionRow, "超时后").Grid_Column(0).VerticalAlignment("Center")
-        ta := timeoutActionRow.Add("ComboBox").Grid_Column(1).Name("TimeoutActionCombo").Height(26).MinHeight(26).VerticalAlignment("Center")
-        for t in GetLangArr(["无", "用默认值", "保持原值", "终止当前宏", "终止所有宏"])
-            ta.Add("ComboBoxItem").Content(t)
-
-        btnRow := body.Add("StackPanel").Grid_Row(6).Grid_ColumnSpan(5).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Bottom").Margin("0,0,0,4")
+        btnRow := body.Add("StackPanel").Grid_Row(5).Grid_ColumnSpan(5).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Bottom").Margin("0,0,0,4")
         AddCmdOkBtn(btnRow)
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
@@ -136,8 +124,6 @@ class InputGui {
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCancelClick"))
         BindCmdEditorChrome(this.ui, "#指令手册/输入", ObjBindMethod(this, "TriggerMacro"))
         this.ui.OnEvent("TypeCombo", "SelectionChanged", ObjBindMethod(this, "OnRefreshType"))
-        this.ui.Track("TimeoutCon")
-        this.ui.OnEvent("TimeoutCon", "TextChanged", ObjBindMethod(this, "OnRefreshTimeout"))
         this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "OnClickSureBtn"))
     }
 
@@ -216,7 +202,6 @@ class InputGui {
         this._SetDDL("TypeCombo", GetLangArr(InputTypeKeys(this.Data.Type)), GetLang(this.Data.Type))
         this._SetDDL("PauseTypeCombo", GetLangArr(["暂停当前宏", "暂停所有宏"]), GetLang(this.Data.PauseType))
         this._SetDDL("CancelTypeCombo", GetLangArr(["终止当前宏", "终止所有宏"]), GetLang(this.Data.CancelType))
-        this._SetDDL("TimeoutActionCombo", GetLangArr(["无", "用默认值", "保持原值", "终止当前宏", "终止所有宏"]), GetLang(this.Data.TimeoutAction))
         this._SetCombo("SaveNameCombo", GetGuiVarArr(), this.Data.SaveName)
         prompt := this.Data.Prompt
         if (prompt == "")
@@ -227,27 +212,6 @@ class InputGui {
         this._ComboPush("PromptCon", "Text", prompt)
         this._ComboPush("OptionsCon", "Text", opts)
         this._ComboPush("DefaultCon", "Text", this.Data.DefaultValue)
-        timeout := this.Data.TimeoutMs > 0 ? String(this.Data.TimeoutMs) : GetLang("不限时")
-        this._ComboPush("TimeoutCon", "Text", timeout)
-        this._RefreshTimeoutAction(timeout)
-    }
-
-    OnRefreshTimeout(state, ctrl, event) {
-        if (IsObject(this.ui) && IsObject(state) && state.Has("TimeoutCon"))
-            this._RefreshTimeoutAction(state["TimeoutCon"])
-    }
-
-    _RefreshTimeoutAction(timeout) {
-        this._ComboPush("TimeoutActionRow", "Visibility", this._ParseTimeoutMs(timeout) > 0 ? "Visible" : "Collapsed")
-    }
-
-    _ParseTimeoutMs(text) {
-        text := Trim(text)
-        if (text == "" || text = GetLang("不限时"))
-            return 0
-        if (!RegExMatch(text, "^[0-9]{1,10}\z") || Integer(text) > 4294967295)
-            return -1
-        return Integer(text)
     }
 
     OnRefreshType(state := "", ctrl := "", event := "") {
@@ -265,7 +229,7 @@ class InputGui {
 
         HasOptions := IsChoice || IsMulti
         HasRes := InputHasResult(GetLangKey(typeText))
-        HasDefault := HasRes
+        HasDefault := IsChoice || IsMulti || typeText == GetLang("弹窗")
         if (this.ui.Query("PromptCon") == "")
             this.ui.Update("PromptCon", "Text", InputDefaultPrompt())
         if (HasOptions && this.ui.Query("OptionsCon") == "")
@@ -295,19 +259,10 @@ class InputGui {
             if (!CheckVarNameIfValid(this.ui.Query("SaveNameCombo")))
                 return false
         }
-        return this._CheckTimeout()
-    }
-
-    _CheckTimeout() {
-        if (this._ParseTimeoutMs(this.ui.Query("TimeoutCon")) >= 0)
-            return true
-        RmtDialog.Info(GetLang("超时请输入 0 到 4294967295 的整数（毫秒）"))
-        return false
+        return true
     }
 
     TriggerMacro(state := "", ctrl := "", event := "") {
-        if (!this._CheckTimeout())
-            return
         CommandStr := this.SaveData()
         RunEditorMacroPreview(CommandStr)
 
@@ -344,8 +299,6 @@ class InputGui {
         this.Data.DefaultValue := this.ui.Query("DefaultCon")
         if (this.Data.Type == "状态" && this.Data.DefaultValue == "")
             this.Data.DefaultValue := "1"
-        this.Data.TimeoutMs := this._ParseTimeoutMs(this.ui.Query("TimeoutCon"))
-        this.Data.TimeoutAction := GetLangKey(this.ui.Query("TimeoutActionCombo"))
 
         if (this.ui.Query("ResultRow>Visibility") != "Collapsed") {
             MySoftData.GlobalVariMap[this.Data.SaveName] := true

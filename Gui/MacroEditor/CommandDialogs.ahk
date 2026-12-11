@@ -50,6 +50,19 @@
     }
 
     OnOpenSubGui(subGui, modeType := 1) {
+        ; 统一处理双击、右键与快捷键编辑，按旧数据的实际模式分流。
+        if (modeType == 2 && (subGui is SearchProGui || subGui is SearchComboGui)) {
+            itemText := CmdStripDebug(CmdStripCurPos(this.MacroTreeViewCon.GetText(this.CurItemID)))
+            subGui := this._SearchNeedsMultiEditor(GetCmdStr(itemText)) ? this.SearchComboGui : this.SearchGui
+        }
+        if (modeType != 2) {
+            for config in this.SubGuiConfig {
+                if (this.SubGuiMap[GetLang(config.name)] == subGui) {
+                    RmtCommandPrerequisites.Notify(config.name, this.Hwnd())
+                    break
+                }
+            }
+        }
         this.CmdEditType := modeType
         editType := modeType
         itemId := this.CurItemID

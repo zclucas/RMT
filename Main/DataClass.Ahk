@@ -948,6 +948,9 @@ SearchImageDefaultType() {
 class SearchData {
     __New() {
         this.SerialStr := ""
+        this.SearchMode := 0
+        this.AllSaveName := "Coords"
+        this.AllSort := "上下左右"
         this.ConfigName := Format("{}*{}_{}", A_ScreenWidth, A_ScreenHeight, GetLang("全屏"))
         this.SearchType := "屏幕图片"        ;屏幕图片 屏幕颜色 屏幕文本 窗口图片 窗口颜色 窗口文本
         this.WinInfo := "{宏设置窗口绑定}"          ;窗口信息
@@ -996,6 +999,7 @@ class SearchData {
 class SearchComboData extends SearchData {
     __New() {
         super.__New()
+        this.SearchMode := 2
         target := {}
         for name, value in SearchData().OwnProps()
             target.%name% := value
@@ -1006,6 +1010,7 @@ class SearchComboData extends SearchData {
 class SearchAllData extends SearchData {
     __New() {
         super.__New()
+        this.SearchMode := 1
         this.AllSaveName := "Coords"
         this.AllSort := "上下左右"
         this.MouseActionType := "无动作"
@@ -1653,15 +1658,13 @@ class SerialData {
 class InputData {
     __New() {
         this.SerialStr := ""
-        this.Type := "弹窗"                 ;弹窗 状态 选择 选择文件 多选（旧：继续 继续&取消 仍可执行）
+        this.Type := "弹窗"                 ;弹窗 状态 选择 选择文件 选择目录 多选（旧：继续 继续&取消 仍可执行）
         this.PauseType := "暂停当前宏"      ;交互时：暂停当前宏  暂停所有宏
         this.CancelType := "终止当前宏"     ;取消时  终止当前宏  终止所有宏（旧 继续&取消）
         this.SaveName := "Data"             ;保存的变量名
         this.Prompt := "提示文本"
         this.Options := "选项一，选项二，选项三"   ;选择/多选：中英文逗号或换行分隔
-        this.DefaultValue := ""             ;选择文件时用于超时动作；状态默认 1
-        this.TimeoutMs := 0                 ;0=不超时
-        this.TimeoutAction := "无"          ;无 用默认值 保持原值 终止当前宏 终止所有宏
+        this.DefaultValue := ""             ;弹窗/选择/多选的初始值
     }
 }
 

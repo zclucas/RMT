@@ -1,11 +1,11 @@
 
     InitCommandConfigs() {
         ; 增量移动暂时隐藏新增入口，保留旧指令编辑器和图标。
-        this.CMDStrArr := GetLangArr(["间隔", "按键", "手柄", "搜索", "搜索Pro", "搜索All", "搜索Combo", "移动", "鼠标", "输入", "输出", "提示", "循环", "宏操作", "变量", "变量提取",
+        this.CMDStrArr := GetLangArr(["间隔", "按键", "手柄", "搜索", "搜索Combo", "移动", "鼠标", "输入", "输出", "提示", "循环", "宏操作", "变量", "变量提取",
             "如果", "如果Pro", "运算", "运行", "文件读写", "Excel", "网络请求", "浏览器", "文本处理", "数组", "RMT指令", "后台按键", "窗口信息", "窗口操作", "按键检测", "手柄检测", "等待", "注释", "区块注释", "抓图", "控件信息", "控件操作", "AI判断", "YOLO检测", "翻译", "进程管理"])
 
         this.CMDIconFileArr := ["Images\Soft\Time.png", "Images\Soft\Key.png", "Images\Soft\Joy.png",
-            "Images\Soft\Search.png", "Images\Soft\SearchPro.png", "Images\Soft\SearchAll.png", "Images\Soft\SearchCombo.png",
+            "Images\Soft\Search.png", "Images\Soft\SearchCombo.png",
             "Images\Soft\Move.png", "Images\Soft\MouseCommandBright32.png",
             "Images\Soft\Input.png", "Images\Soft\Output.png", "Images\Soft\Prompt.png",
             "Images\Soft\Loop.png", "Images\Soft\MacroAction.png",
@@ -14,7 +14,7 @@
             "Images\Soft\Operation.png", "Images\Soft\Run.png",
             "Images\Soft\FileIO.png", "Images\Soft\Excel.png", "Images\Soft\HttpRequest.png", "Images\Soft\Browser.png", "Images\Soft\TextOps.png",
             "Images\Soft\Arr.png", "Images\Soft\RmtCommand.png",
-            "Images\Soft\Mouse.png", "Images\Soft\BGKey.png",
+            "Images\Soft\BGKey.png",
             "Images\Soft\WindowManage.png", "Images\Soft\WindowAdjustGear32.png", "Images\Soft\KeyListen.png", "Images\Soft\JoyListen.png",
             "Images\Soft\Wait.png",
             "Images\Soft\Comment.png", "Images\Soft\Comment.png", "Images\Soft\ScreenShot.png", "Images\Soft\ControlInfo.png", "Images\Soft\ControlOperation.png", "Images\Soft\AiDecision.png", "Images\Soft\Yolo.png", "Images\Soft\TextOps.png", "Images\Soft\ProcessManage.png"]
@@ -72,9 +72,7 @@
             {class: KeyGui, name: "按键", icon: "Images\Soft\Key.png", propName: "KeyGui"},
             {class: JoyGui, name: "手柄", icon: "Images\Soft\Joy.png", propName: "JoyGui"},
             {class: SearchProGui, name: "搜索", icon: "Images\Soft\Search.png", propName: "SearchGui"},
-            {class: SearchProGui, name: "搜索Pro", icon: "Images\Soft\SearchPro.png", propName: "SearchProGui"},
-            {class: SearchProGui, name: "搜索All", icon: "Images\Soft\SearchAll.png", propName: "SearchAllGui"},
-            {class: SearchProGui, name: "搜索Combo", icon: "Images\Soft\SearchCombo.png", propName: "SearchComboGui"},
+            {class: SearchComboGui, name: "搜索Combo", icon: "Images\Soft\SearchCombo.png", propName: "SearchComboGui"},
             {class: MouseMoveGui, name: "移动", icon: "Images\Soft\Move.png", propName: "MouseMoveGui"},
             {class: MMProGui, name: "鼠标", icon: "Images\Soft\MouseCommandBright32.png", propName: "MMProGui"},
             {class: DeltaMoveGui, name: "增量移动", icon: "Images\Soft\DeltaMove.png", propName: "DeltaMoveGui"},
@@ -133,5 +131,10 @@
             }
             this.%config.propName% := guiInstance
         }
+        ; 旧单目标名称继续使用搜索编辑器。
+        for name in ["搜索Pro", "搜索All"]
+            this.SubGuiMap[GetLang(name)] := this.SearchGui
+        this.SearchProGui := this.SearchGui
+        this.SearchAllGui := this.SearchGui
         this.SubGuiMap[GetLang("等待确定")] := this.WaitGui
     }

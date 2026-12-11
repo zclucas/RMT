@@ -105,11 +105,11 @@ class RMTCMDGui {
         }
     }
 
-    ; 五个中文字加全角冒号；按主题实际字号计算，所有参数共用同一起点。
+    ; 图标、五字标签区及 200 DIP 选项，所有参数共用同一起点。
     _AddChoiceRow(parent, label, rowName, controlName, visible := true) {
         row := parent.Add("Grid").Name(rowName).MinHeight(36).VerticalAlignment("Center")
         row.Visibility(visible ? "Visible" : "Collapsed")
-        row.Cols(String(CmdEditorForm.LabelWidth()), "*")
+        row.Cols(CmdEditorForm.SingleColumns()*)
         CmdEditorForm.Label(row, label).Name(rowName "Label").Grid_Column(0).Margin("0").VerticalAlignment("Center")
         return CmdEditorForm.Combo(row, controlName).Grid_Column(1)
             .Height(26).MinHeight(26).VerticalAlignment("Center").HorizontalAlignment("Stretch")

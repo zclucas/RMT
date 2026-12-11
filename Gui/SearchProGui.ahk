@@ -3,20 +3,16 @@
 #Include ImageToolsGui.ahk
 
 ; =====================================================================
-; 搜索Pro编辑器 —— 1.2.2 单目标界面的 XAML 版
+; 单目标搜索编辑器：匹配一个或匹配全部，兼容旧单目标序列
 ; 去掉窗口/屏幕规格；公开接口：ShowGui(cmd) / SureBtnAction / OwnerHwnd / ParentTile
 ; =====================================================================
 
 class SearchProGui {
     CommandName => "搜索"
     IsAll => this._isAll
-    IsCombo => this._isCombo
     SortOrders => ["上下左右", "上下右左", "下上左右", "下上右左"]
     __new() {
         this._isAll := false
-        this._isCombo := false
-        this.TargetList := []
-        this.CurTarget := 1
         this.ParentTile := ""
         this.Gui := ""
         this.ui := ""
@@ -53,8 +49,7 @@ class SearchProGui {
         this.CountTogArr := ["SearchIntervalHost"]
         this.MouseSpeedArr := ["SpeedTipCon", "SpeedCon"]
         this.MouseClickArr := ["ClickCountCon"]
-        this.WinInfoArr := ["WinInfoTipCon", "WinInfoCon", "BtnWinEdit"]
-        this.ImageVariArr := ["ImagePanel"]
+        this.ImageVariArr := ["ImagePanel", "ImagePathRow"]
         this.ColorArr := ["ColorPanel"]
         this.TextArr := ["TextPanel"]
         this.SimilarArr := ["SimilarTipCon", "SimilarCon"]
@@ -71,8 +66,8 @@ class SearchProGui {
         global MySoftData
         if (IsObject(this.ui) && !this._closed)
             this._CloseWindow()
-        this._isAll := InStr(cmd, GetLang("搜索All")) == 1 || InStr(cmd, "搜索All") == 1
-        this._isCombo := InStr(cmd, GetLang("搜索Combo")) == 1 || InStr(cmd, "搜索Combo") == 1
+        mode := cmd != "" ? SearchModeValue(GetMacroCMDData(StrSplit(cmd, "_")[1])) : 0
+        this._isAll := mode == 1
         this._BuildAndShow()
         if (this.OwnerHwnd != "" && MainSoftData.IsModalSubGui) {
             try SafeGuiFromHwnd(this.OwnerHwnd).Opt("+Disabled")
@@ -95,7 +90,9 @@ class SearchProGui {
         main.Rows(titleHeight, "*")
 
         chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight)
-        if (!this.IsAll && !this.IsCombo) {
+        ; 按窗口可用宽度测量表单，避免横向滚动让星号列按无限宽度展开。
+        chrome.BodyScroll.HorizontalScrollBarVisibility("Disabled")
+        {
             chrome.Title.Parent().Add("TextBlock").Margin("18,0,0,0").VerticalAlignment("Center")
                 .Foreground("{DynamicResource TitleBarForeground}")
                 .Add("Run").Name("ImageSearchTime").FontWeight("Normal")
@@ -103,32 +100,14 @@ class SearchProGui {
         }
 
         shell := chrome.Body.Add("Grid").Margin("16,8,16,10").ClipToBounds("False")
-        shell.Cols("Auto", "*")
-        ; 左侧随「添加目标」按钮与列表文案撑开（Auto），不写死宽度；MaxWidth 防止挤掉右侧表单。
-        leftPanel := shell.Add("Border").Grid_Column(0).Name("TargetListPanel").Margin("0,0,12,0")
-            .MinWidth(CmdEditorForm.LabelWidth() + 48).MaxWidth(280)
-            .Visibility(this.IsCombo ? "Visible" : "Collapsed")
-            .Background("{DynamicResource CardBg}")
-            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").CornerRadius("6").Padding("6")
-            .HorizontalAlignment("Left")
-        leftGrid := leftPanel.Add("Grid")
-        ; 行高要含按钮底边距，否则 Margin 会被裁掉一截。
-        leftGrid.Rows("Auto", "*")
-        leftGrid.Add("Button").Grid_Row(0).Name("BtnAddTarget").Content(GetLang("+ 添加目标")).Height(28).MinHeight(28).Margin("0,0,0,4")
-            .HorizontalAlignment("Stretch")
-            .Background("{DynamicResource ControlBg}").Foreground("{DynamicResource TextMain}")
-            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").Cursor("Hand")
-            .InjectResources(XamlFluentButtonStyle())
-        leftGrid.Add("ListBox").Grid_Row(1).Name("TargetList").Background("Transparent").BorderThickness("0")
-            .HorizontalContentAlignment("Stretch")
-            .SetProp("ScrollViewer.HorizontalScrollBarVisibility", "Disabled")
-        body := shell.Add("Grid").Grid_Column(1).ClipToBounds("False")
-        body.Rows("28", "32", "Auto", "Auto", "Auto", "40")
-        body.Cols("*", "12", "*")
+        shell.Cols("*")
+        body := shell.Add("Grid").ClipToBounds("False")
+        body.Rows("28", "32", "32", "Auto", "Auto", "Auto", "40")
+        body.Cols("*", CmdEditorForm.ColumnGap, "*")
 
         ; 行0：屏幕或窗口坐标（按类型切换） | 鼠标颜色
         posLeft := body.Add("Grid").Grid_Row(0).Grid_Column(0)
-        posLeft.Cols(CmdEditorForm.LabelWidth(), "8", "*")
+        posLeft.Cols(CmdEditorForm.LabelWidth(), 0, "*")
         CmdEditorForm.Label(posLeft, "屏幕坐标").Grid_Column(0).Name("PosLabelCon").VerticalAlignment("Center").HorizontalAlignment("Left")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         posLeft.Add("TextBlock").Grid_Column(2).Name("MousePosCon").Text("0,0").VerticalAlignment("Center").HorizontalAlignment("Left")
@@ -144,7 +123,7 @@ class SearchProGui {
 
         ; 行1：搜索类型 | 备注
         typeLeft := body.Add("Grid").Grid_Row(1).Grid_Column(0)
-        typeLeft.Cols(CmdEditorForm.LabelWidth(), "8", "*", "8", "*")
+        typeLeft.Cols(CmdEditorForm.LabelWidth(), 0, "*", "8", "*")
         CmdEditorForm.Label(typeLeft, "搜索类型").Grid_Column(0).VerticalAlignment("Center").HorizontalAlignment("Left")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         stc := typeLeft.Add("ComboBox").Grid_Column(2).Name("SearchTypeCon").Height(28).MinHeight(28)
@@ -157,11 +136,11 @@ class SearchProGui {
             .HorizontalAlignment("Stretch").VerticalAlignment("Center").VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize())
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
-            .ToolTip(GetLang("切换搜索模式：单目标匹配一个、单目标匹配全部（原搜索All）或多目标匹配（原搜索Combo）"))
-        for m in GetLangArr(["单目标匹配一个", "单目标匹配全部", "多目标匹配"])
+            .ToolTip(GetLang("匹配一个") " / " GetLang("匹配全部"))
+        for m in GetLangArr(["匹配一个", "匹配全部"])
             smc.Add("ComboBoxItem").Content(m)
         remarkRight := body.Add("Grid").Grid_Row(1).Grid_Column(2)
-        remarkRight.Cols("Auto", "8", "*")
+        remarkRight.Cols(CmdEditorForm.LabelWidth(), 0, "*")
         CmdEditorForm.Label(remarkRight, "备注").Grid_Column(0).VerticalAlignment("Center").HorizontalAlignment("Left")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         remarkRight.Add("TextBox").Grid_Column(2).Name("RemarkCon").Height(28).MinHeight(28)
@@ -170,32 +149,61 @@ class SearchProGui {
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
 
-        ; 行2：坐标/次数/动作 | 图片/颜色/文本/窗口
-        midWrap := body.Add("StackPanel").Grid_Row(2).Grid_ColumnSpan(3).Orientation("Vertical")
+        ; 行2：搜索次数 | 目标窗口（仅窗口搜索显示）
+        countRow := body.Add("Grid").Grid_Row(2).Grid_Column(0)
+        countRow.Cols(CmdEditorForm.LabelWidth(), 0, "*", "8", "*")
+        CmdEditorForm.Label(countRow, "搜索次数").Grid_Row(0).Grid_Column(0).ToolTip(GetLang("左侧设置尝试次数，右侧设置重试前等待的毫秒数。")).VerticalAlignment("Center").HorizontalAlignment("Left")
+            .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+        this._AddEditCombo(countRow, "SearchCountCon", 0, 2)
+        intervalHost := countRow.Add("Grid").Grid_Row(0).Grid_Column(4).Name("SearchIntervalHost").ToolTip(GetLang("每次间隔：两次搜索之间等待的毫秒数，仅在继续搜索时生效。"))
+        intervalHost.Add("TextBox").Name("SearchIntervalCon").Height(28).MinHeight(28)
+            .ToolTip(GetLang("每次间隔：两次搜索之间等待的毫秒数，仅在继续搜索时生效。"))
+            .Style("{StaticResource RmtSingleLineTextBox}")
+            .HorizontalAlignment("Stretch").VerticalAlignment("Center").VerticalContentAlignment("Center")
+            .Padding("2,0,18,0").TextAlignment("Center").FontSize(CmdEditorForm.FontSize())
+            .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
+            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").Tag("NumOnly|NoIME|MaxLen:6")
+        intervalHost.Add("TextBlock").Text("ms").FontSize("8").IsHitTestVisible("False")
+            .HorizontalAlignment("Right").VerticalAlignment("Top").Margin("0,1,4,0")
+            .Foreground("{DynamicResource TextSub}")
+        winPanel := body.Add("Grid").Grid_Row(2).Grid_Column(2).Name("WinInfoPanel").Height(32).MinHeight(32).Margin("0,0,0,0")
+        winPanel.Cols(CmdEditorForm.LabelWidth(), 0, "*", "8", "28")
+        CmdEditorForm.Label(winPanel, "目标窗口").Grid_Column(0).Name("WinInfoTipCon").VerticalAlignment("Center").HorizontalAlignment("Left")
+            .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+        CmdEditorForm.WindowBindingCombo(winPanel, "WinInfoCon").Grid_Column(2).Height(28).MinHeight(28).FontSize(CmdEditorForm.FontSize())
+        CmdEditorForm.IconButton(winPanel, "BtnWinEdit", 0xE70F, "编辑目标窗口").Grid_Column(4).Width(28).Height(28).MinHeight(28).Padding("0").Background("{DynamicResource BgColor}")
+            .FontSize(CmdEditorForm.FontSize())
+
+        ; 行3：坐标 | 图片/颜色/文本
+        midWrap := body.Add("StackPanel").Grid_Row(3).Grid_ColumnSpan(3).Orientation("Vertical")
         targetHeader := midWrap.Add("StackPanel").Name("TargetSectionHeader").Orientation("Vertical").Margin("0,4,0,4")
             .Visibility("Visible")
         targetHeader.Add("Border").Height("1").Background("{DynamicResource ControlBorder}").Margin("0,0,0,4")
         targetHeader.Add("TextBlock").Text(GetLang("目标条件")).FontWeight("SemiBold").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         mid := midWrap.Add("Grid")
-        mid.Cols("*", "12", "*")
+        mid.Rows("Auto", "Auto")
+        mid.Cols("*", CmdEditorForm.ColumnGap, "*")
         coord := mid.Add("Grid").Grid_Column(0).VerticalAlignment("Top")
         coord.Rows("Auto")
-        coord.Cols(CmdEditorForm.LabelWidth(), "8", "*", "8", "*")
+        coord.Cols(CmdEditorForm.LabelWidth(), 0, "*", "8", "*")
 
         areaWrap := coord.Add("Grid").Grid_Row(0).Grid_ColumnSpan(5).Margin("0,0,0,2")
         areaWrap.Rows("32", "32")
-        areaWrap.Cols(CmdEditorForm.LabelWidth(), "8", "*", "8", "*")
+        areaWrap.Cols(CmdEditorForm.LabelWidth(), 0, "*", "8", "*")
         areaBtn := areaWrap.Add("Button").Name("BtnPreviewArea").Grid_Row(0).Grid_RowSpan(2).Grid_Column(0)
             .HorizontalAlignment("Stretch").VerticalAlignment("Stretch").Cursor("Hand").Focusable("False")
             .Tag("0").ToolTip(GetLang("搜索范围"))
             .HorizontalContentAlignment("Left").VerticalContentAlignment("Stretch")
             .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
-        areaBtn.InjectResources(ScreenAreaPreview.ButtonStyle())
+        areaBtn.InjectResources(ScreenAreaPreview.ButtonStyle(true))
+        ; 按列宽拉伸，避免运行时缩放固定宽度后超出单元格而裁掉右边框。
+        areaBtn.Width("Auto").Margin("-7,0,4,0").BorderThickness("1")
+            .SnapsToDevicePixels("True").UseLayoutRounding("True")
         areaLabels := areaBtn.Add("Grid").HorizontalAlignment("Stretch").VerticalAlignment("Stretch")
         areaLabels.Rows("*", "*")
-        CmdEditorForm.Label(areaLabels, "起始坐标").Grid_Row(0).VerticalAlignment("Center").HorizontalAlignment("Left")
+        CmdEditorForm.Label(areaLabels, "起始坐标").Name("SearchStartLabel").Grid_Row(0).VerticalAlignment("Center").HorizontalAlignment("Left")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize()).IsHitTestVisible("False")
-        CmdEditorForm.Label(areaLabels, "终止坐标").Grid_Row(1).VerticalAlignment("Center").HorizontalAlignment("Left")
+        CmdEditorForm.Label(areaLabels, "终止坐标").Name("SearchEndLabel").Grid_Row(1).VerticalAlignment("Center").HorizontalAlignment("Left")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize()).IsHitTestVisible("False")
         this._AddEditCombo(areaWrap, "StartPosXCon", 0, 2)
         this._AddEditCombo(areaWrap, "StartPosYCon", 0, 4)
@@ -204,50 +212,46 @@ class SearchProGui {
 
         extra := mid.Add("StackPanel").Grid_Column(2).Orientation("Vertical").VerticalAlignment("Top")
 
-        winPanel := extra.Add("Grid").Name("WinInfoPanel").Height(32).MinHeight(32).Margin("0,0,0,0")
-        winPanel.Cols(CmdEditorForm.LabelWidth(), "8", "*", "8", "50")
-        CmdEditorForm.Label(winPanel, "目标窗口").Grid_Column(0).Name("WinInfoTipCon").VerticalAlignment("Center").HorizontalAlignment("Left")
+        typeHost := extra.Add("Grid").Name("SearchTypeHost")
+        imgPanel := typeHost.Add("Grid").Name("ImagePanel").VerticalAlignment("Top")
+        imgPanel.Rows("32", "32")
+        imgPanel.Cols(CmdEditorForm.LabelWidth(), 0, "*", "8", "80")
+        CmdEditorForm.Label(imgPanel, "相似度(%)").Grid_Row(0).Grid_Column(0).Name("SimilarTipCon").ToolTip(GetLang("百分比越高，匹配要求越严格。")).VerticalAlignment("Center")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        CmdEditorForm.WindowBindingCombo(winPanel, "WinInfoCon").Grid_Column(2).Height(28).MinHeight(28).FontSize(CmdEditorForm.FontSize())
-        CmdEditorForm.TextButton(winPanel, "BtnWinEdit", "编辑").Grid_Column(4).Width(50).Height(28).MinHeight(28).Padding("0")
-            .FontSize(CmdEditorForm.FontSize())
-
-        typeHost := extra.Add("Grid").Name("SearchTypeHost").Height(168).MinHeight(168).MaxHeight(168).ClipToBounds("True")
-        imgPanel := typeHost.Add("Grid").Name("ImagePanel").Height(168).VerticalAlignment("Top")
-        imgPanel.Rows("32", "32", "104")
-        imgRow0 := imgPanel.Add("Grid").Grid_Row(0)
-        imgRow0.Cols("Auto", "6", "56", "10", "Auto", "*")
-        CmdEditorForm.Label(imgRow0, "相似度(%)").Grid_Column(0).Name("SimilarTipCon").ToolTip(GetLang("百分比越高，匹配要求越严格。")).VerticalAlignment("Center")
-            .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        imgRow0.Add("TextBox").Grid_Column(2).Name("SimilarCon").Height(28).MinHeight(28)
+        imgPanel.Add("TextBox").Grid_Row(0).Grid_Column(2).Name("SimilarCon").Width(90).Height(28).MinHeight(28)
             .Style("{StaticResource RmtSingleLineTextBox}")
-            .HorizontalAlignment("Stretch").VerticalAlignment("Center").VerticalContentAlignment("Center").TextAlignment("Center").FontSize(CmdEditorForm.FontSize())
+            .HorizontalAlignment("Left").VerticalAlignment("Center").VerticalContentAlignment("Center").TextAlignment("Center").FontSize(CmdEditorForm.FontSize())
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").Tag("NumOnly|NoIME|MaxLen:3")
-        imgRow1 := imgPanel.Add("Grid").Grid_Row(1)
-        colorMatch := imgRow0.Add("StackPanel").Grid_Column(4).Name("ColorMatchHost").Orientation("Horizontal").VerticalAlignment("Center")
+        colorMatch := imgPanel.Add("Grid").Grid_Row(1).Grid_ColumnSpan(3).Name("ColorMatchHost").VerticalAlignment("Center")
+        colorMatch.Cols(CmdEditorForm.LabelWidth(), 0, "*")
         colorMatch.InjectResources('<Style x:Key="ColorMatchSwitch" TargetType="CheckBox"><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="50"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Border x:Name="Track" Width="42" Height="24" CornerRadius="12" Background="{DynamicResource ControlBorder}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="1"><Grid><TextBlock x:Name="OffGlyph" Text="×" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextSub}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,7,1"/><Ellipse x:Name="Thumb" Width="18" Height="18" Fill="{DynamicResource ControlBg}" HorizontalAlignment="Left" Margin="2"/></Grid></Border><ContentPresenter Grid.Column="1" VerticalAlignment="Center"/></Grid><ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="Track" Property="Background" Value="{DynamicResource ActionBg}"/><Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/><Setter TargetName="OffGlyph" Property="Visibility" Value="Collapsed"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
-        CmdEditorForm.Label(colorMatch, "颜色匹配").Margin("0,0,6,0")
-            .VerticalAlignment("Center").Foreground("{DynamicResource TextMain}")
-        colorMatch.Add("CheckBox").Name("ColorMatchCon").Style("{StaticResource ColorMatchSwitch}")
+        CmdEditorForm.Label(colorMatch, "颜色匹配").Grid_Column(0).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}")
+        colorMatch.Add("CheckBox").Grid_Column(2).Name("ColorMatchCon").Style("{StaticResource ColorMatchSwitch}")
             .VerticalAlignment("Center").IsChecked("False")
-        imgRow1.Cols("*", "8", "28", "8", "28", "8", "28")
-        imgRow1.Add("ComboBox").Grid_Column(0).Name("ImagePathCon").Height(28).MinHeight(28)
+        ; 28 DIP 锚点与终止坐标控件同高，方形预览向上伸出，不撑高坐标行。
+        previewAnchor := imgPanel.Add("Grid").Grid_Row(1).Grid_Column(4).Height(28).MinHeight(28).VerticalAlignment("Center")
+        previewCanvas := previewAnchor.Add("Canvas").ClipToBounds("False")
+        preview := previewCanvas.Add("Grid").Name("ImagePreviewHost").Width(80).Height(80)
+            .SetProp("Canvas.Right", 0).SetProp("Canvas.Bottom", 0)
+        imgPrev := preview.Add("Border").Background("{DynamicResource BgColor}")
+            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
+        imgPrev.Add("Image").Name("ImageCon").Stretch("Uniform")
+            .HorizontalAlignment("Stretch").VerticalAlignment("Stretch")
+        CmdEditorForm.IconButton(preview, "ImageProcessBtn", 0xE70F, "图片编辑").Background("{DynamicResource BgColor}")
+            .Width(24).Height(24).MinHeight(24).HorizontalAlignment("Right").VerticalAlignment("Top")
+            .Margin("2").Tag("0")
+
+        pathRow := mid.Add("Grid").Grid_Row(1).Grid_ColumnSpan(3).Name("ImagePathRow").Margin("0,4,0,0")
+        pathRow.Cols(CmdEditorForm.LabelWidth(), 0, "*", "8", "28", "8", "28", "8", "28")
+        CmdEditorForm.Label(pathRow, "图片路径").Grid_Column(0).VerticalAlignment("Center")
+        pathRow.Add("ComboBox").Grid_Column(2).Name("ImagePathCon").Height(28).MinHeight(28)
             .HorizontalAlignment("Stretch").VerticalAlignment("Center").IsEditable("True").FontSize(CmdEditorForm.FontSize())
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
-        CmdEditorForm.IconButton(imgRow1, "ImageShotBtn", 0xE7A8, "截图").Grid_Column(2).Width(28).Height(28).MinHeight(28).FontSize(13)
-        CmdEditorForm.IconButton(imgRow1, "ImageSelectBtn", 0xE8E5, "选择图片").Grid_Column(4).Width(28).Height(28).MinHeight(28).FontSize(13)
-        CmdEditorForm.DangerIconButton(imgRow1, "ImageClearBtn", 0xE74D, "清除").Grid_Column(6).Width(28).Height(28).MinHeight(28).FontSize(13)
-        imgPrev := imgPanel.Add("Border").Grid_Row(2).Name("ImagePreviewHost")
-            .Width(96).Height(80).MinWidth(96).MinHeight(80).MaxWidth(96).MaxHeight(80)
-            .HorizontalAlignment("Left").VerticalAlignment("Top").Margin("0,4,0,0").ClipToBounds("True")
-            .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
-        imgPrev.Add("Image").Name("ImageCon").Stretch("Uniform")
-            .HorizontalAlignment("Stretch").VerticalAlignment("Stretch")
-        CmdEditorForm.IconButton(imgPanel, "ImageProcessBtn", 0xE70F, "图片编辑").Grid_Row(2)
-            .Width(28).Height(28).MinHeight(28).HorizontalAlignment("Left").VerticalAlignment("Top")
-            .Margin("104,4,0,0").Tag("0")
+        CmdEditorForm.IconButton(pathRow, "ImageShotBtn", 0xE7A8, "截图").Grid_Column(4).Width(28).Height(28).MinHeight(28).FontSize(13).Background("{DynamicResource BgColor}")
+        CmdEditorForm.IconButton(pathRow, "ImageSelectBtn", 0xE8E5, "选择图片").Grid_Column(6).Width(28).Height(28).MinHeight(28).FontSize(13).Background("{DynamicResource BgColor}")
+        CmdEditorForm.DangerIconButton(pathRow, "ImageClearBtn", 0xE74D, "清除").Grid_Column(8).Width(28).Height(28).MinHeight(28).FontSize(13).Background("{DynamicResource BgColor}")
         clrPanel := typeHost.Add("Grid").Name("ColorPanel").VerticalAlignment("Top").Visibility("Collapsed")
         clrPanel.Rows("32", "32")
         clrPanel.Cols("Auto", "8", "90", "8", "20")
@@ -268,60 +272,36 @@ class SearchProGui {
             .BorderBrush("#FF4B5563").BorderThickness("1").VerticalAlignment("Center")
 
         txtPanel := typeHost.Add("Grid").Name("TextPanel").VerticalAlignment("Top").Visibility("Collapsed")
-        txtPanel.Rows("22", "32")
+        txtPanel.Rows("32", "32")
         txtPanel.Cols("*", 8, 28)
-        CmdEditorForm.Label(txtPanel, "搜索文本").Grid_Row(0).Grid_ColumnSpan(3).VerticalAlignment("Center").HorizontalAlignment("Left")
+        CmdEditorForm.Label(txtPanel, "搜索文本").Name("SearchTextLabel").Grid_Row(0).Grid_ColumnSpan(3).VerticalAlignment("Center").HorizontalAlignment("Left")
             .Foreground("{DynamicResource TextSub}").FontSize(CmdEditorForm.FontSize())
         txtPanel.Add("ComboBox").Grid_Row(1).Grid_Column(0).Name("TextCon").Height(28).MinHeight(28).IsEditable("True")
             .HorizontalAlignment("Stretch").VerticalAlignment("Center").VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize())
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
-        CmdEditorForm.IconButton(txtPanel, "BtnEditSearchText", 0xE70F, "文本构造编辑").Grid_Row(1).Grid_Column(2)
+        CmdEditorForm.IconButton(txtPanel, "BtnEditSearchText", 0xE70F, "文本构造编辑").Grid_Row(1).Grid_Column(2).Background("{DynamicResource BgColor}")
             .Width(28).Height(28).MinHeight(28)
 
-        ; 行3：找到 / 未找到
-        macroWrap := body.Add("StackPanel").Grid_Row(3).Grid_ColumnSpan(3).Orientation("Vertical").Margin("0,4,0,0")
+        ; 行4：找到 / 未找到
+        macroWrap := body.Add("StackPanel").Grid_Row(4).Grid_ColumnSpan(3).Orientation("Vertical").Margin("0,4,0,0")
         globalHeader := macroWrap.Add("StackPanel").Name("GlobalSectionHeader").Orientation("Vertical").Margin("0,4,0,4")
             .Visibility("Visible")
         globalHeader.Add("Border").Height("1").Background("{DynamicResource ControlBorder}").Margin("0,0,0,4")
         globalHeader.Add("TextBlock").Text(GetLang("执行与结果")).FontWeight("SemiBold").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         globalOpts := macroWrap.Add("Grid").Margin("0,0,0,6")
-        globalOpts.Cols("*", "12", "*")
+        globalOpts.Cols("*", CmdEditorForm.ColumnGap, "*")
         globalLeft := globalOpts.Add("Grid").Grid_Column(0)
-        globalLeft.Rows("32", "32", this.IsAll ? "0" : "32")
-        globalLeft.Cols(CmdEditorForm.LabelWidth(), "8", "*", "8", "*")
-        CmdEditorForm.Label(globalLeft, "搜索次数").Grid_Row(0).Grid_Column(0).ToolTip(GetLang("左侧设置尝试次数，右侧设置重试前等待的毫秒数。")).VerticalAlignment("Center").HorizontalAlignment("Left")
-            .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        this._AddEditCombo(globalLeft, "SearchCountCon", 0, 2)
-        intervalHost := globalLeft.Add("Grid").Grid_Row(0).Grid_Column(4).Name("SearchIntervalHost")
-        intervalHost.Add("TextBox").Name("SearchIntervalCon").Height(28).MinHeight(28)
-            .Style("{StaticResource RmtSingleLineTextBox}")
-            .HorizontalAlignment("Stretch").VerticalAlignment("Center").VerticalContentAlignment("Center")
-            .Padding("2,0,18,0").TextAlignment("Center").FontSize(CmdEditorForm.FontSize())
-            .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
-            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").Tag("NumOnly|NoIME|MaxLen:6")
-        intervalHost.Add("TextBlock").Text("ms").FontSize("8").IsHitTestVisible("False")
-            .HorizontalAlignment("Right").VerticalAlignment("Top").Margin("0,1,4,0")
-            .Foreground("{DynamicResource TextSub}")
-        satisfyHost := globalLeft.Add("Grid").Grid_Row(2).Grid_ColumnSpan(5).Name("SatisfyCountHost")
-            .Visibility(this.IsCombo ? "Visible" : "Collapsed")
-        satisfyHost.Cols(CmdEditorForm.LabelWidth(), "8", "*", "8", "*")
-        CmdEditorForm.Label(satisfyHost, "至少个数").Grid_Column(0).ToolTip(GetLang("多目标组合时，至少命中几个目标才算成功。")).VerticalAlignment("Center").HorizontalAlignment("Left")
-            .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        satisfyHost.Add("TextBox").Grid_Column(2).Name("SatisfyCountCon").Height(28).MinHeight(28)
-            .Style("{StaticResource RmtSingleLineTextBox}")
-            .HorizontalAlignment("Stretch").VerticalAlignment("Center").VerticalContentAlignment("Center").TextAlignment("Center").FontSize(CmdEditorForm.FontSize())
-            .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
-            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").Tag("NumOnly|NoIME|MaxLen:4")
-
-        allSortHost := globalLeft.Add("Grid").Grid_Row(1).Grid_ColumnSpan(5).Name("AllSortHost")
+        globalLeft.Rows("Auto", "Auto", "Auto", "Auto", "Auto")
+        globalLeft.Cols(CmdEditorForm.LabelWidth(), 0, "*", "8", "*")
+        allSortHost := globalLeft.Add("Grid").Grid_Row(3).Grid_ColumnSpan(5).Name("AllSortHost")
             .Visibility(this.IsAll ? "Visible" : "Collapsed")
-        allSortHost.Cols(CmdEditorForm.LabelWidth(), "8", "*", "8", "*")
+        allSortHost.Cols(CmdEditorForm.LabelWidth(), 0, "*", "8", "*")
         this.BuildAllSortField(allSortHost)
 
         mouseActHost := globalLeft.Add("Grid").Grid_Row(1).Grid_ColumnSpan(5).Name("MouseActHost")
             .Visibility(this.IsAll ? "Collapsed" : "Visible")
-        mouseActHost.Cols(CmdEditorForm.LabelWidth(), "8", "*", "8", "*")
+        mouseActHost.Cols(CmdEditorForm.LabelWidth(), 0, "*", "8", "*")
         CmdEditorForm.Label(mouseActHost, "鼠标动作").Grid_Row(0).Grid_Column(0).VerticalAlignment("Center").HorizontalAlignment("Left")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         mac := mouseActHost.Add("ComboBox").Grid_Row(0).Grid_Column(2).Grid_ColumnSpan(3).Name("MouseActionTypeCon").Height(28).MinHeight(28)
@@ -331,15 +311,17 @@ class SearchProGui {
         CmdEditorForm.SearchMouseActionItemStyle(mac, true)
         for t in GetLangArr(CmdEnumSearchMouseActItems(true))
             mac.Add("ComboBoxItem").Content(t)
-        if (!this.IsAll || true) {
-            CmdEditorForm.Label(globalLeft, "移动速度").Grid_Row(2).Grid_Column(0).Name("SpeedTipCon").ToolTip(GetLang("左侧填写移动速度，右侧填写点击次数。")).VerticalAlignment("Center").HorizontalAlignment("Left")
+        {
+            speedHost := globalOpts.Add("Grid").Grid_Column(2).VerticalAlignment("Top")
+            speedHost.Cols(CmdEditorForm.LabelWidth(), 0, "*", "8", "*")
+            CmdEditorForm.Label(speedHost, "移动速度").Grid_Row(0).Grid_Column(0).Name("SpeedTipCon").ToolTip(GetLang("左侧填写移动速度，右侧填写点击次数。")).VerticalAlignment("Center").HorizontalAlignment("Left")
                 .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-            globalLeft.Add("TextBox").Grid_Row(2).Grid_Column(2).Name("SpeedCon").Height(28).MinHeight(28)
+            speedHost.Add("TextBox").Grid_Row(0).Grid_Column(2).Name("SpeedCon").Height(28).MinHeight(28)
                 .Style("{StaticResource RmtSingleLineTextBox}")
                 .HorizontalAlignment("Stretch").VerticalAlignment("Center").VerticalContentAlignment("Center").TextAlignment("Center").FontSize(CmdEditorForm.FontSize())
                 .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
                 .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").Tag("NumOnly|NoIME|MaxLen:3")
-            globalLeft.Add("TextBox").Grid_Row(2).Grid_Column(4).Name("ClickCountCon").ToolTip(GetLang("这是鼠标点击次数。")).Height(28).MinHeight(28)
+            speedHost.Add("TextBox").Grid_Row(0).Grid_Column(4).Name("ClickCountCon").ToolTip(GetLang("鼠标点击次数")).Height(28).MinHeight(28)
                 .Style("{StaticResource RmtSingleLineTextBox}")
                 .HorizontalAlignment("Stretch").VerticalAlignment("Center").VerticalContentAlignment("Center")
                 .TextAlignment("Center").FontSize(CmdEditorForm.FontSize())
@@ -347,7 +329,7 @@ class SearchProGui {
                 .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").Tag("NumOnly|NoIME|MaxLen:4")
         }
         macroRow := macroWrap.Add("Grid")
-        macroRow.Cols("*", "12", "*")
+        macroRow.Cols("*", CmdEditorForm.ColumnGap, "*")
         foundCol := macroRow.Add("Grid").Grid_Column(0)
         foundCol.Rows("22", "66")
         foundCol.Add("TextBlock").Grid_Row(0).Text(GetLang("找到后执行（可选）")).VerticalAlignment("Center")
@@ -388,18 +370,18 @@ class SearchProGui {
             .InjectResources(XamlFluentButtonStyle())
 
         ; 行4：结果保存 | 目标点保存
-        saveRow := body.Add("Grid").Grid_Row(4).Grid_ColumnSpan(3).Margin("0,6,0,0")
-        saveRow.Cols("*", "12", "*")
+        saveRow := body.Add("Grid").Grid_Row(5).Grid_ColumnSpan(3).Margin("0,6,0,0")
+        saveRow.Cols("*", CmdEditorForm.ColumnGap, "*")
         labelWidth := CmdEditorForm.LabelWidth()
-        resCol := saveRow.Add("Grid").VerticalAlignment("Center").Cols(labelWidth, "*")
-        CmdEditorForm.Label(resCol, "搜索数量").Name("ResultSaveLabel")
+        resCol := saveRow.Add("Grid").VerticalAlignment("Center").Cols(labelWidth, CmdEditorForm.FieldWidth)
+        CmdEditorForm.Label(resCol, this.IsAll ? "搜索数量" : "搜索结果").Name("ResultSaveLabel")
             .ToolTip(GetLang("找到时保存 1，未找到时保存 0；留空则不保存。"))
             .VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         resCol.Add("ComboBox").Grid_Column(1).Name("ResultSaveNameCon").Height(28).MinHeight(28)
             .IsEditable("True").VerticalAlignment("Center").VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize())
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
-            .Width(this.IsAll ? "{Binding ActualWidth, ElementName=SearchCountCon}" : "{Binding ActualWidth, ElementName=SpeedCon}").HorizontalAlignment("Left")
+            .Width(CmdEditorForm.FieldWidth).HorizontalAlignment("Left")
         CmdEditorForm.OutputVariablePlaceholder(resCol, "ResultSaveNameCon", "Res", 1)
         allSaveHost := saveRow.Add("Grid").Grid_Column(2).Name("AllSaveHost")
             .Visibility(this.IsAll ? "Visible" : "Collapsed")
@@ -423,12 +405,12 @@ class SearchProGui {
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
         CmdEditorForm.OutputVariablePlaceholder(coordCol, "CoordXNameCon", "Resx", 1)
         CmdEditorForm.OutputVariablePlaceholder(coordCol, "CoordYNameCon", "ResY", 3)
-        btnRow := body.Add("StackPanel").Grid_Row(5).Grid_ColumnSpan(3).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center")
+        btnRow := body.Add("StackPanel").Grid_Row(6).Grid_ColumnSpan(3).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center")
         AddCmdOkBtn(btnRow, "BtnSure", "4,0")
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        CmdEditorForm.ApplyWindowSize(this.ui, title, this.IsCombo ? 1200 : 768, this.OwnerHwnd)
+        CmdEditorForm.ApplyWindowSize(this.ui, title, this._WindowWidth(), this.OwnerHwnd, Map("MinWidth", 640))
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 
@@ -436,7 +418,7 @@ class SearchProGui {
         this.ui.OnEvent("Window", "LoadedHwnd", XamlWin.BindCurrent(this, "OnWindowLoad"))
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCancelClick"))
         BindCmdEditorChrome(this.ui
-            , this.IsAll ? "#指令手册/搜索All" : "#指令手册/搜索Pro"
+            , "#指令手册/搜索"
             , (*) => this.TriggerMacro(!this.IsAll), "!l"
             , (*) => this.OnClickTargeterBtn(), (*) => this.OnF1()
             , (*) => this.OnImageShotBtnClick(), (*) => this.SureColor())
@@ -445,14 +427,11 @@ class SearchProGui {
         this.ui.OnEvent("BtnEditSearchText", "Click", XamlWin.BindCurrent(this, "OnEditSearchText"))
         this.ui.OnEvent("SearchTypeCon", "SelectionChanged", ObjBindMethod(this, "OnChangeType"))
         this.ui.OnEvent("SearchModeCon", "SelectionChanged", ObjBindMethod(this, "OnSearchModeChanged"))
-        this.ui.OnEvent("BtnAddTarget", "Click", ObjBindMethod(this, "OnAddTarget"))
-        this.ui.OnEvent("TargetList", "SelectionChanged", ObjBindMethod(this, "OnTargetSelected"))
         this.ui.OnEvent("BtnPreviewArea", "Click", ObjBindMethod(this, "OnClickPreviewArea"))
         this.ui.OnEvent("SearchCountCon", "LostFocus", ObjBindMethod(this, "OnChangeType"))
         this.ui.OnEvent("SearchCountCon", "TextChanged", ObjBindMethod(this, "OnChangeType"))
         this.ui.OnEvent("SearchCountCon", "SelectionChanged", ObjBindMethod(this, "OnChangeType"))
-        if (!this.IsAll)
-            this.ui.OnEvent("MouseActionTypeCon", "SelectionChanged", ObjBindMethod(this, "OnChangeType"))
+        this.ui.OnEvent("MouseActionTypeCon", "SelectionChanged", ObjBindMethod(this, "OnChangeType"))
         this.ui.OnEvent("HexColorCon", "TextChanged", ObjBindMethod(this, "OnHexColorChange"))
         this.ui.OnEvent("ImageShotBtn", "Click", ObjBindMethod(this, "OnImageShotBtnClick"))
         this.ui.OnEvent("ImageSelectBtn", "Click", ObjBindMethod(this, "OnClickSetPicBtn"))
@@ -661,202 +640,95 @@ class SearchProGui {
         if (this._comboGuard > 0)
             return
         idx := this.ui.Query("SearchModeCon>SelectedIndex")
-        if (!IsNumber(idx))
-            return
-        mode := Integer(idx)
-        this._isAll := (mode == 1)
-        this._isCombo := (mode == 2)
-        useArray := this.IsAll || this.IsCombo
-        this.ui.Update("Window", "Width", this.IsCombo ? "1200" : "768")
-        this.ui.Update("TargetListPanel", "Visibility", this.IsCombo ? "Visible" : "Collapsed")
-        this.ui.Update("SatisfyCountHost", "Visibility", this.IsCombo ? "Visible" : "Collapsed")
-        this.ui.Update("AllSortHost", "Visibility", useArray ? "Visible" : "Collapsed")
-        this.ui.Update("MouseActHost", "Visibility", useArray ? "Collapsed" : "Visible")
-        this.ui.Update("AllSaveHost", "Visibility", useArray ? "Visible" : "Collapsed")
-        this.ui.Update("CoordSaveHost", "Visibility", useArray ? "Collapsed" : "Visible")
-        speedVis := useArray ? "Collapsed" : "Visible"
-        this.ui.Update("SpeedTipCon", "Visibility", speedVis)
-        this.ui.Update("SpeedCon", "Visibility", speedVis)
-        this.ui.Update("ClickCountCon", "Visibility", speedVis)
-        if (this.IsCombo) {
-            if (!IsObject(this.TargetList) || this.TargetList.Length == 0)
-                this.TargetList := [this._CreateDefaultTarget()]
-            this.CurTarget := 1
-            this._RebuildTargetList()
-        }
-    }
-
-    _CreateDefaultTarget() {
-        return {
-            SearchType: "屏幕图片",
-            SearchImagePath: "",
-            SearchColor: "",
-            SearchText: "",
-            Similar: "0.8",
-            StartPosX: "0",
-            StartPosY: "0",
-            EndPosX: String(A_ScreenWidth),
-            EndPosY: String(A_ScreenHeight),
-            WinInfo: ""
-        }
-    }
-
-    _RebuildTargetList() {
-        if (!IsObject(this.ui))
-            return
-        this.ui.Update("TargetList", "ClearItems", "")
-        for idx, t in this.TargetList {
-            label := GetLang("目标") " " idx " (" (ObjHasOwnProp(t, "SearchType") ? t.SearchType : "") ")"
-            this.ui.Update("TargetList", "AddItem", label)
-        }
-        this._comboGuard++
-        this.ui.Update("TargetList", "SelectedIndex", String(this.CurTarget - 1))
-        this._comboGuard--
-    }
-
-    _SaveTargetFromUI(t) {
-        if (!IsObject(t) || !IsObject(this.ui))
-            return
-        t.SearchImagePath := this.ui.Query("ImagePathCon")
-        t.SearchColor := this.ui.Query("HexColorCon")
-        t.SearchText := this.ui.Query("TextCon")
-        t.Similar := this.ui.Query("SimilarCon")
-        t.StartPosX := this.ui.Query("StartPosXCon")
-        t.StartPosY := this.ui.Query("StartPosYCon")
-        t.EndPosX := this.ui.Query("EndPosXCon")
-        t.EndPosY := this.ui.Query("EndPosYCon")
-        t.WinInfo := this.ui.Query("WinInfoCon")
-    }
-
-    _LoadTargetToUI(t) {
-        if (!IsObject(t) || !IsObject(this.ui))
+        if (!IsNumber(idx) || idx < 0 || idx > 1)
             return
         this._comboGuard++
-        if (ObjHasOwnProp(t, "SearchType"))
-            this.ui.Update("SearchTypeCon", "SelectedIndex", String(CmdEnumIndex(t.SearchType, CmdEnumSearchNames())))
-        this.ui.Update("ImagePathCon", "Text", ObjHasOwnProp(t, "SearchImagePath") ? t.SearchImagePath : "")
-        this.ui.Update("HexColorCon", "Text", ObjHasOwnProp(t, "SearchColor") ? t.SearchColor : "")
-        this.ui.Update("TextCon", "Text", ObjHasOwnProp(t, "SearchText") ? t.SearchText : "")
-        this.ui.Update("SimilarCon", "Text", ObjHasOwnProp(t, "Similar") ? t.Similar : "0.8")
-        this.ui.Update("StartPosXCon", "Text", ObjHasOwnProp(t, "StartPosX") ? t.StartPosX : "0")
-        this.ui.Update("StartPosYCon", "Text", ObjHasOwnProp(t, "StartPosY") ? t.StartPosY : "0")
-        this.ui.Update("EndPosXCon", "Text", ObjHasOwnProp(t, "EndPosX") ? t.EndPosX : String(A_ScreenWidth))
-        this.ui.Update("EndPosYCon", "Text", ObjHasOwnProp(t, "EndPosY") ? t.EndPosY : String(A_ScreenHeight))
-        this.ui.Update("WinInfoCon", "Text", ObjHasOwnProp(t, "WinInfo") ? t.WinInfo : "")
-        this._comboGuard--
-        this._ImagePathLast := ""
-        this._SetImage(ObjHasOwnProp(t, "SearchImagePath") ? t.SearchImagePath : "")
+        try {
+            this._isAll := Integer(idx) == 1
+            this._ApplySearchModeLayout()
+            this.OnChangeType()
+        } finally this._comboGuard--
     }
 
-    OnAddTarget(*) {
-        if (!IsObject(this.TargetList))
-            this.TargetList := []
-        if (this.CurTarget >= 1 && this.CurTarget <= this.TargetList.Length)
-            this._SaveTargetFromUI(this.TargetList[this.CurTarget])
-        this.TargetList.Push(this._CreateDefaultTarget())
-        this.CurTarget := this.TargetList.Length
-        this._RebuildTargetList()
-        this._LoadTargetToUI(this.TargetList[this.CurTarget])
-    }
+    _WindowWidth() => 768
 
-    OnTargetSelected(*) {
-        if (this._comboGuard > 0)
-            return
-        idx := this.ui.Query("TargetList>SelectedIndex")
-        if (!IsNumber(idx))
-            return
-        n := Integer(idx) + 1
-        if (n >= 1 && n <= this.TargetList.Length && n != this.CurTarget) {
-            if (this.CurTarget >= 1 && this.CurTarget <= this.TargetList.Length)
-                this._SaveTargetFromUI(this.TargetList[this.CurTarget])
-            this.CurTarget := n
-            this._LoadTargetToUI(this.TargetList[this.CurTarget])
-        }
+    _ApplySearchModeLayout() {
+        this.ui.Update("ResultSaveLabel", "Text", GetLang(this.IsAll ? "搜索数量" : "搜索结果"))
+        for entry in [["AllSortHost", this.IsAll], ["MouseActHost", !this.IsAll], ["AllSaveHost", this.IsAll], ["CoordSaveHost", !this.IsAll]]
+            this.ui.Update(entry[1], "Visibility", entry[2] ? "Visible" : "Collapsed")
     }
 
     Init(cmd) {
-        this._currentCmd := cmd
-        cmdArr := cmd != "" ? StrSplit(cmd, "_") : []
-        this.SerialStr := cmdArr.Length >= 1 ? cmdArr[1] : AllocateCommandSerial(this.CommandName)
-        this.ui.Update("RemarkCon", "Text", cmdArr.Length >= 2 ? cmdArr[2] : "")
-        this.Data := GetMacroCMDData(this.SerialStr)
-        this.DLVariableArr := GetGuiVarArr()
-        this._coordinateIsWin := -1
-        this._SyncFromFirstTarget()
-        if (!this.CheckIfDataValid())
-            return
-
-        if (ObjHasOwnProp(this.Data, "SearchMode")) {
-            this._isAll := (this.Data.SearchMode == 1)
-            this._isCombo := (this.Data.SearchMode == 2)
-        }
         this._comboGuard++
-        this.ui.Update("SearchModeCon", "SelectedIndex", this.IsCombo ? "2" : (this.IsAll ? "1" : "0"))
-        this._comboGuard--
-        this.ui.Update("SearchTypeCon", "SelectedIndex", String(CmdEnumIndex(this.Data.SearchType, CmdEnumSearchNames())))
-        this.ui.Update("SimilarCon", "Text", this.Data.Similar)
-        this.ui.Update("ColorMatchCon", "IsChecked", SearchColorMatchOn(this.Data) ? "True" : "False")
-        this.ui.Update("ColorSimilarCon", "Text", this.Data.Similar)
-        this.ui.Update("WinInfoCon", "Text", this.Data.WinInfo)
-        this.MultiPointData := ObjHasOwnProp(this.Data, "MultiPointData") && IsObject(this.Data.MultiPointData)
-            ? this.Data.MultiPointData.Clone() : []
-        this.MultiPointSeedData := ObjHasOwnProp(this.Data, "MultiPointSeedData") && IsObject(this.Data.MultiPointSeedData)
-            ? this.Data.MultiPointSeedData.Clone() : []
-        this.SuperMultiPointSeedData := SearchSuperMultiPointSeedData(this.Data).Clone()
-        this.SuperMultiPointIgnoreData := SearchSuperMultiPointIgnoreData(this.Data)
-        this.MultiPointTolerance := ObjHasOwnProp(this.Data, "MultiPointTolerance") ? this.Data.MultiPointTolerance : 8
-        this.SuperMultiPointTolerance := ObjHasOwnProp(this.Data, "SuperMultiPointTolerance")
-            ? this.Data.SuperMultiPointTolerance : 8
-        this.MultiPointMode := SearchMatchMode(this.Data)
-        this._SyncImageProcessBtn()
-        this._SetCombo("ImagePathCon", this.DLVariableArr, this.Data.SearchImagePath)
-        this._SetImage(this.Data.SearchImagePath)
-        this._SetCombo("HexColorCon", GetGuiVarArr("color"), GetBuiltinVarName(this.Data.SearchColor, true))
-        this._SetCombo("TextCon", GetGuiVarArr("text"), GetBuiltinVarName(this.Data.SearchText, true))
-        this.ui.Update("StartPosXCon", "Text", GetLang(this.Data.StartPosX))
-        this.ui.Update("StartPosYCon", "Text", GetLang(this.Data.StartPosY))
-        this.ui.Update("EndPosXCon", "Text", GetLang(this.Data.EndPosX))
-        this.ui.Update("EndPosYCon", "Text", GetLang(this.Data.EndPosY))
-        this._SetCombo("SearchCountCon", [GetLang("无限")], this.Data.SearchCount == -1 ? GetLang("无限") : this.Data.SearchCount)
-        this.ui.Update("SearchIntervalCon", "Text", this.Data.SearchInterval)
-        if (!this.IsAll && !this.IsCombo) {
-            this.ui.Update("SpeedCon", "Text", this.Data.Speed)
-            this.ui.Update("ClickCountCon", "Text", CmdEnumMouseAct(this.Data.MouseActionType) == "移动至目标点击2次" || GetLangKey(String(this.Data.MouseActionType)) == "后台鼠标至目标双击" ? 2 : this.Data.ClickCount)
-        }
-        this.ui.Update("TrueMacroCon", "Text", GetLangMacro(this.Data.TrueMacro, 1))
-        this.ui.Update("FalseMacroCon", "Text", GetLangMacro(this.Data.FalseMacro, 1))
-        this._SetCombo("ResultSaveNameCon", this.DLVariableArr, cmd != "" && this.Data.ResultToggle ? this.Data.ResultSaveName : "")
-        if (!this.IsAll && !this.IsCombo) {
-            this._SetCombo("CoordXNameCon", this.DLVariableArr, cmd != "" && this.Data.CoordToogle ? this.Data.CoordXName : "")
-            this._SetCombo("CoordYNameCon", this.DLVariableArr, cmd != "" && this.Data.CoordToogle ? this.Data.CoordYName : "")
+        try {
+            this._currentCmd := cmd
+            cmdArr := cmd != "" ? StrSplit(cmd, "_") : []
+            this.SerialStr := cmdArr.Length >= 1 ? cmdArr[1] : AllocateCommandSerial(this.CommandName)
+            this.ui.Update("RemarkCon", "Text", cmdArr.Length >= 2 ? cmdArr[2] : "")
+            this.Data := GetMacroCMDData(this.SerialStr)
+            mode := SearchModeValue(this.Data)
+            this._isAll := mode == 1
+            this.DLVariableArr := GetGuiVarArr()
+            this._coordinateIsWin := -1
+            if (!this.CheckIfDataValid())
+                return
 
-            ; 建窗之前 Query 取不到 SearchTypeCon 的值，搜索模式按数据里的类型判断，
-            ; 否则窗口类搜索会被当成屏幕模式，随后模式切换事件再把已保存的鼠标动作清成无动作。
-            isWin := this._IsWinType(CmdEnumSearch(this.Data.SearchType))
-            this.LastIsWin := isWin
-            this._ApplyMouseActionItems(isWin, this.Data.MouseActionType)
-        }
-        this.PreviewShowing := false
-        this._ApplyAreaPreviewChrome()
-        this.OnChangeType()
-    }
+            if (ObjHasOwnProp(this.Data, "SearchMode")) {
+                this._isAll := (this.Data.SearchMode == 1)
+            }
+            this._comboGuard++
+            this.ui.Update("SearchModeCon", "SelectedIndex", this.IsAll ? "1" : "0")
+            this._comboGuard--
+            this.ui.Update("SearchTypeCon", "SelectedIndex", String(CmdEnumIndex(this.Data.SearchType, CmdEnumSearchNames())))
+            this.ui.Update("SimilarCon", "Text", this.Data.Similar)
+            this.ui.Update("ColorMatchCon", "IsChecked", SearchColorMatchOn(this.Data) ? "True" : "False")
+            this.ui.Update("ColorSimilarCon", "Text", this.Data.Similar)
+            this.ui.Update("WinInfoCon", "Text", this.Data.WinInfo)
+            this.MultiPointData := ObjHasOwnProp(this.Data, "MultiPointData") && IsObject(this.Data.MultiPointData)
+                ? this.Data.MultiPointData.Clone() : []
+            this.MultiPointSeedData := ObjHasOwnProp(this.Data, "MultiPointSeedData") && IsObject(this.Data.MultiPointSeedData)
+                ? this.Data.MultiPointSeedData.Clone() : []
+            this.SuperMultiPointSeedData := SearchSuperMultiPointSeedData(this.Data).Clone()
+            this.SuperMultiPointIgnoreData := SearchSuperMultiPointIgnoreData(this.Data)
+            this.MultiPointTolerance := ObjHasOwnProp(this.Data, "MultiPointTolerance") ? this.Data.MultiPointTolerance : 8
+            this.SuperMultiPointTolerance := ObjHasOwnProp(this.Data, "SuperMultiPointTolerance")
+                ? this.Data.SuperMultiPointTolerance : 8
+            this.MultiPointMode := SearchMatchMode(this.Data)
+            this._SyncImageProcessBtn()
+            this._SetCombo("ImagePathCon", this.DLVariableArr, this.Data.SearchImagePath)
+            this._SetImage(this.Data.SearchImagePath)
+            this._SetCombo("HexColorCon", GetGuiVarArr("color"), GetBuiltinVarName(this.Data.SearchColor, true))
+            this._SetCombo("TextCon", GetGuiVarArr("text"), GetBuiltinVarName(this.Data.SearchText, true))
+            this.ui.Update("StartPosXCon", "Text", GetLang(this.Data.StartPosX))
+            this.ui.Update("StartPosYCon", "Text", GetLang(this.Data.StartPosY))
+            this.ui.Update("EndPosXCon", "Text", GetLang(this.Data.EndPosX))
+            this.ui.Update("EndPosYCon", "Text", GetLang(this.Data.EndPosY))
+            this._SetCombo("SearchCountCon", [GetLang("无限")], this.Data.SearchCount == -1 ? GetLang("无限") : this.Data.SearchCount)
+            this.ui.Update("SearchIntervalCon", "Text", this.Data.SearchInterval)
+            this._SetCombo("AllSaveNameCon", this.DLVariableArr, this.Data.AllSaveName)
+            this.ui.Update("AllSortCon", "SelectedIndex", String(CmdEnumIndex(this.Data.AllSort, this.SortOrders)))
+            {
+                this.ui.Update("SpeedCon", "Text", this.Data.Speed)
+                this.ui.Update("ClickCountCon", "Text", CmdEnumMouseAct(this.Data.MouseActionType) == "移动至目标点击2次" || GetLangKey(String(this.Data.MouseActionType)) == "后台鼠标至目标双击" ? 2 : this.Data.ClickCount)
+            }
+            this.ui.Update("TrueMacroCon", "Text", GetLangMacro(this.Data.TrueMacro, 1))
+            this.ui.Update("FalseMacroCon", "Text", GetLangMacro(this.Data.FalseMacro, 1))
+            this._SetCombo("ResultSaveNameCon", this.DLVariableArr, cmd != "" && this.Data.ResultToggle ? this.Data.ResultSaveName : "")
+            {
+                this._SetCombo("CoordXNameCon", this.DLVariableArr, cmd != "" && this.Data.CoordToogle ? this.Data.CoordXName : "")
+                this._SetCombo("CoordYNameCon", this.DLVariableArr, cmd != "" && this.Data.CoordToogle ? this.Data.CoordYName : "")
 
-    _SyncFromFirstTarget() {
-        data := this.Data
-        data.SearchMode := this.IsCombo ? 2 : (this.IsAll ? 1 : 0)
-        if (!ObjHasOwnProp(data, "SearchTargetArr") || !IsObject(data.SearchTargetArr) || data.SearchTargetArr.Length < 1)
-            return
-        t := data.SearchTargetArr[1]
-        for key in ["SearchType", "WinInfo", "SearchColor", "SearchText", "SearchImagePath", "Similar", "ColorMatch", "OCRType", "OcrEngine", "SearchImageType", "Adaptive", "StartPosX", "StartPosY", "EndPosX", "EndPosY"] {
-            if (ObjHasOwnProp(t, key))
-                data.%key% := t.%key%
-        }
-        data.OcrEngine := OcrEngineValue(t)
-        for key in ["MultiPointData", "MultiPointSeedData", "SuperMultiPointSeedData"
-            , "SuperMultiPointIgnoreData", "MultiPointTolerance", "SuperMultiPointTolerance", "MultiPointMode"] {
-            if (ObjHasOwnProp(t, key))
-                data.%key% := t.%key%
-        }
+                ; 建窗之前 Query 取不到 SearchTypeCon 的值，搜索模式按数据里的类型判断，
+                ; 否则窗口类搜索会被当成屏幕模式，随后模式切换事件再把已保存的鼠标动作清成无动作。
+                isWin := this._IsWinType(CmdEnumSearch(this.Data.SearchType))
+                this.LastIsWin := isWin
+                this._ApplyMouseActionItems(isWin, this.Data.MouseActionType)
+            }
+            this._ApplySearchModeLayout()
+            this.PreviewShowing := false
+            this._ApplyAreaPreviewChrome()
+            this.OnChangeType()
+        } finally this._comboGuard--
     }
 
     _ApplyMouseActionItems(isWin, sel) {
@@ -885,6 +757,15 @@ class SearchProGui {
     }
 
     CheckIfValid() {
+        if (this.IsAll) {
+            arrayName := Trim(this.ui.Query("AllSaveNameCon"))
+            if (this.IsAll && arrayName == "") {
+                RmtDialog.Info(GetLang("数组名不能为空"))
+                return false
+            }
+            if (arrayName != "" && !CheckVarNameIfValid(arrayName))
+                return false
+        }
         sx := this.ui.Query("StartPosXCon")
         sy := this.ui.Query("StartPosYCon")
         ex := this.ui.Query("EndPosXCon")
@@ -932,7 +813,7 @@ class SearchProGui {
         if ((Trim(this.ui.Query("ResultSaveNameCon")) != "") && !CheckVarNameIfValid(this.ui.Query("ResultSaveNameCon")))
             return false
 
-        if (!this.IsAll && !this.IsCombo) {
+        if (!this.IsAll) {
             for field in ["CoordXNameCon", "CoordYNameCon"] {
                 if (Trim(this.ui.Query(field)) != "" && !CheckVarNameIfValid(this.ui.Query(field)))
                     return false
@@ -957,58 +838,68 @@ class SearchProGui {
     }
 
     SaveSearchData() {
-        data := this.Data
-        data.SearchMode := this.IsCombo ? 2 : (this.IsAll ? 1 : 0)
-        data.SearchImagePath := this.ui.Query("ImagePathCon")
-        data.Similar := (this._TypeIndex() == "屏幕颜色" || this._TypeIndex() == "窗口颜色") ? this.ui.Query("ColorSimilarCon") : this.ui.Query("SimilarCon")
-        data.OCRType := 1
-        data.OcrEngine := ""
-        data.SearchImageType := SearchImageDefaultType()
-        data.ColorMatch := this._IsChecked("ColorMatchCon") ? 1 : 0
-        data.MultiPointData := this.MultiPointData
-        data.MultiPointSeedData := this.MultiPointSeedData
-        data.SuperMultiPointSeedData := this.SuperMultiPointSeedData
-        data.SuperMultiPointIgnoreData := this.SuperMultiPointIgnoreData
-        data.MultiPointTolerance := this.MultiPointTolerance
-        data.SuperMultiPointTolerance := this.SuperMultiPointTolerance
-        data.MultiPointMode := this.MultiPointMode
-        data.SearchType := this._TypeIndex()
-        data.WinInfo := this.ui.Query("WinInfoCon")
-        data.SearchColor := GetBuiltinVarName(this.ui.Query("HexColorCon"))
-        data.SearchText := GetBuiltinVarName(this.ui.Query("TextCon"))
-        data.StartPosX := GetBuiltinVarName(this.ui.Query("StartPosXCon"))
-        data.StartPosY := GetBuiltinVarName(this.ui.Query("StartPosYCon"))
-        data.EndPosX := GetBuiltinVarName(this.ui.Query("EndPosXCon"))
-        data.EndPosY := GetBuiltinVarName(this.ui.Query("EndPosYCon"))
-        data.SearchCount := this.ui.Query("SearchCountCon") == GetLang("无限") ? -1 : this.ui.Query("SearchCountCon")
-        data.SearchInterval := this.ui.Query("SearchIntervalCon")
-        if (!this.IsAll && !this.IsCombo) {
-            ; 窗口模式的下拉项是「后台点击/后台双击」，存值与屏幕模式不同，按模式取表
-            isWin := this._IsWinType(this._TypeIndex())
-            mIdx := this.ui.Query("MouseActionTypeCon>SelectedIndex")
-            data.MouseActionType := CmdEnumFromIndex(mIdx, this._MouseActNames(isWin))
-            data.ClickCount := this.ui.Query("ClickCountCon")
-            data.Speed := this.ui.Query("SpeedCon")
-        }
-        data.TrueMacro := GetLangMacro(this.ui.Query("TrueMacroCon"), 2)
-        data.FalseMacro := GetLangMacro(this.ui.Query("FalseMacroCon"), 2)
-        data.ResultToggle := (Trim(this.ui.Query("ResultSaveNameCon")) != "") ? 1 : 0
-        data.ResultSaveName := GetVarName(this.ui.Query("ResultSaveNameCon"))
-        data.TrueValue := 1
-        data.FalseValue := 0
-        if (!this.IsAll && !this.IsCombo) {
-            data.CoordToogle := Trim(this.ui.Query("CoordXNameCon")) != "" && Trim(this.ui.Query("CoordYNameCon")) != "" ? 1 : 0
-            data.CoordXName := GetVarName(this.ui.Query("CoordXNameCon"))
-            data.CoordYName := GetVarName(this.ui.Query("CoordYNameCon"))
-        }
-        data.SearchTargetArr := []
-        if (data.ResultToggle)
-            MySoftData.GlobalVariMap[data.ResultSaveName] := true
-        if (data.CoordToogle) {
-            MySoftData.GlobalVariMap[data.CoordXName] := true
-            MySoftData.GlobalVariMap[data.CoordYName] := true
-        }
-        SaveMacroCMDData(data)
+        this._comboGuard++
+        try {
+            data := this.Data
+            data.SearchMode := this.IsAll ? 1 : 0
+            data.SearchImagePath := this.ui.Query("ImagePathCon")
+            data.Similar := (this._TypeIndex() == "屏幕颜色" || this._TypeIndex() == "窗口颜色") ? this.ui.Query("ColorSimilarCon") : this.ui.Query("SimilarCon")
+            data.OCRType := data.HasOwnProp("OCRType") ? data.OCRType : 1
+            data.OcrEngine := OcrEngineValue(data)
+            data.SearchImageType := SearchImageDefaultType()
+            data.ColorMatch := this._IsChecked("ColorMatchCon") ? 1 : 0
+            data.MultiPointData := this.MultiPointData
+            data.MultiPointSeedData := this.MultiPointSeedData
+            data.SuperMultiPointSeedData := this.SuperMultiPointSeedData
+            data.SuperMultiPointIgnoreData := this.SuperMultiPointIgnoreData
+            data.MultiPointTolerance := this.MultiPointTolerance
+            data.SuperMultiPointTolerance := this.SuperMultiPointTolerance
+            data.MultiPointMode := this.MultiPointMode
+            data.SearchType := this._TypeIndex()
+            data.WinInfo := this.ui.Query("WinInfoCon")
+            data.SearchColor := GetBuiltinVarName(this.ui.Query("HexColorCon"))
+            data.SearchText := GetBuiltinVarName(this.ui.Query("TextCon"))
+            data.StartPosX := GetBuiltinVarName(this.ui.Query("StartPosXCon"))
+            data.StartPosY := GetBuiltinVarName(this.ui.Query("StartPosYCon"))
+            data.EndPosX := GetBuiltinVarName(this.ui.Query("EndPosXCon"))
+            data.EndPosY := GetBuiltinVarName(this.ui.Query("EndPosYCon"))
+            data.SearchCount := this.ui.Query("SearchCountCon") == GetLang("无限") ? -1 : this.ui.Query("SearchCountCon")
+            data.SearchInterval := this.ui.Query("SearchIntervalCon")
+            if (!this.IsAll) {
+                ; 窗口模式的下拉项是「后台点击/后台双击」，存值与屏幕模式不同，按模式取表
+                isWin := this._IsWinType(this._TypeIndex())
+                mIdx := this.ui.Query("MouseActionTypeCon>SelectedIndex")
+                data.MouseActionType := CmdEnumFromIndex(mIdx, this._MouseActNames(isWin))
+                data.ClickCount := this.ui.Query("ClickCountCon")
+                data.Speed := this.ui.Query("SpeedCon")
+            }
+            data.TrueMacro := GetLangMacro(this.ui.Query("TrueMacroCon"), 2)
+            data.FalseMacro := GetLangMacro(this.ui.Query("FalseMacroCon"), 2)
+            data.ResultToggle := (Trim(this.ui.Query("ResultSaveNameCon")) != "") ? 1 : 0
+            data.ResultSaveName := GetVarName(this.ui.Query("ResultSaveNameCon"))
+            data.TrueValue := 1
+            data.FalseValue := 0
+            if (!this.IsAll) {
+                data.CoordToogle := Trim(this.ui.Query("CoordXNameCon")) != "" && Trim(this.ui.Query("CoordYNameCon")) != "" ? 1 : 0
+                data.CoordXName := GetVarName(this.ui.Query("CoordXNameCon"))
+                data.CoordYName := GetVarName(this.ui.Query("CoordYNameCon"))
+            }
+            data.AllSaveName := GetVarName(this.ui.Query("AllSaveNameCon"))
+            data.AllSort := CmdEnumFromIndex(this.ui.Query("AllSortCon>SelectedIndex"), this.SortOrders)
+            if (this.IsAll)
+                data.MouseActionType := "无动作"
+            if (this.IsAll)
+                data.CoordToogle := 0
+            if ((this.IsAll) && data.AllSaveName != "")
+                MySoftData.GlobalArrMap[data.AllSaveName] := true
+            if (data.ResultToggle)
+                MySoftData.GlobalVariMap[data.ResultSaveName] := true
+            if (data.CoordToogle) {
+                MySoftData.GlobalVariMap[data.CoordXName] := true
+                MySoftData.GlobalVariMap[data.CoordYName] := true
+            }
+            SaveMacroCMDData(data)
+        } finally this._comboGuard--
     }
 
     ToggleFunc(state) {
@@ -1068,9 +959,6 @@ class SearchProGui {
         }
         isInfinite := this.ui.Query("SearchCountCon") == GetLang("无限")
         this.SetConArrState(this.ImageVariArr, false, isImage)
-        this.ui.Update("SearchTypeHost", "Height", isImage ? "168" : "64")
-        this.ui.Update("SearchTypeHost", "MinHeight", isImage ? "168" : "64")
-        this.ui.Update("SearchTypeHost", "MaxHeight", isImage ? "168" : "64")
         this.ui.Update("ColorMatchHost", "Visibility", isImage && (this.IsAll || SearchImageDefaultType() == 1) ? "Visible" : "Collapsed")
         this.SetConArrState(this.ColorArr, false, isColor)
         this.SetConArrState(this.TextArr, false, isText)
@@ -1096,11 +984,15 @@ class SearchProGui {
         countText := this.ui.Query("SearchCountCon")
         countValue := countText == GetLang("无限") ? -1 : countText
         this.SetConArrState(this.CountTogArr, false, IsNumber(countValue) && (countValue == -1 || countValue > 1))
-        if (!this.IsAll && !this.IsCombo) {
+        if (!this.IsAll) {
             mIdx := this.ui.Query("MouseActionTypeCon>SelectedIndex")
             ma := CmdEnumFromIndex(mIdx, this._MouseActNames(isWin))
             this.SetConArrState(this.MouseSpeedArr, false, ma != "无动作" && !isWin)
             this.SetConArrState(this.MouseClickArr, false, (ma == "移动并左击" || ma == "移动至目标右键点击1次"))
+        }
+        if (this.IsAll) {
+            this.SetConArrState(this.MouseSpeedArr, false, false)
+            this.SetConArrState(this.MouseClickArr, false, false)
         }
         if (this.IsAll)
             this.ui.Update("AllSaveLabel", "ToolTip", GetLang(isWin
@@ -1448,9 +1340,7 @@ class SearchProGui {
     }
 
     _SetWinInfoVisible(isWin) {
-        val := isWin ? "Visible" : "Hidden"
-        for name in this.WinInfoArr
-            this.ui.Update(name, "Visibility", val)
+        this.ui.Update("WinInfoPanel", "Visibility", isWin ? "Visible" : "Collapsed")
     }
 
     _ApplyAreaPreviewChrome() {

@@ -195,7 +195,7 @@ class PromptGui {
         return Max(PromptGui.WindowWidth, 2 * PromptGui.BodyInset + this.LabelColumnWidth() + timeWidth + 16)
     }
 
-    PairedInputWidth() => (this.LayoutWidth() - 2 * PromptGui.BodyInset - PromptGui.PairGap) / 2 - this.LabelColumnWidth()
+    PairedInputWidth() => CmdEditorForm.FieldWidth
 
     AddRegionFields(body) {
         area := body.Add("Grid").Name("RegionFields").Margin("0")
@@ -238,7 +238,7 @@ class PromptGui {
             target := row.Add("Grid").Grid_Row(1)
         } else {
             row.Height(36).MinHeight(36).Margin("0")
-            row.Cols(this.LabelColumnWidth(), "*")
+            row.Cols(this.LabelColumnWidth(), kind == "file" || kind == "tools" ? "*" : CmdEditorForm.FieldWidth)
             caption.TextWrapping("NoWrap").VerticalAlignment("Center").Margin("0")
             target := row.Add("Grid").Grid_Column(1)
         }

@@ -18,7 +18,7 @@ class TimeGui {
         this.ModeKeys := ["等待", "区间判断"]
         this._syncing := false
         this._labW := CmdEditorForm.LabelWidth()
-        this._fldW := 152  ; 与「时+：+分」同宽，右缘对齐分下拉
+        this._fldW := CmdEditorForm.FieldWidth
     }
 
     ShowGui(cmd) {
@@ -96,7 +96,7 @@ class TimeGui {
 
     _PairCols(g) {
         ; 与备注、目标时间共用标签宽度，避免剩余空间将类型行居中。
-        g.HorizontalAlignment("Left").Cols(String(this._labW), String(this._fldW), this._labW, String(this._fldW))
+        g.HorizontalAlignment("Left").Cols(String(this._labW), String(this._fldW), this._labW + CmdEditorForm.ColumnGap, String(this._fldW))
         return g
     }
 
@@ -119,14 +119,14 @@ class TimeGui {
 
         r0 := body.Add("StackPanel").Grid_Row(0).Orientation("Horizontal").VerticalAlignment("Center").Margin("0,0,0,8")
         this._Lab(r0, "备注")
-        this._Edit(r0, "RemarkCon").Width(420).TextAlignment("Left")
+        this._Edit(r0, "RemarkCon").Width(CmdEditorForm.FieldWidth).TextAlignment("Left")
 
         r1 := this._PairCols(body.Add("Grid").Grid_Row(1).VerticalAlignment("Center").Margin("0,0,0,4"))
         this._Lab(r1, "时间操作").Grid_Column(0)
         tm := this._Combo(r1, "TimeModeCon", false, this._fldW).Grid_Column(1)
         for t in GetLangArr(this.ModeKeys)
             tm.Add("ComboBoxItem").Content(t)
-        this._Lab(r1, "计时模式").Grid_Column(2)
+        this._Lab(r1, "计时模式").Grid_Column(2).Margin(CmdEditorForm.ColumnGap ",0,0,0")
         wunit := this._Combo(r1, "WaitUnitCon", false, this._fldW).Grid_Column(3)
         for u in GetLangArr(TimeGui.WaitUnitKeys)
             wunit.Add("ComboBoxItem").Content(u)

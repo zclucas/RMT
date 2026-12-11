@@ -207,6 +207,30 @@ class AiMcp {
         return RemapCommandSerials(macro,replacements)
     }
 
+    ; 内置助手与MCP共享本机文件，已落盘的生成结果无需再把整个文件送给模型。
+    ; 显式export_rmt_file仍保留base64；文件不存在时保留原始交付结果供排查。
+    static HostFileResult(result) {
+        for block in result.Get("content", []) {
+            if (!(block is Map) || block.Get("type", "") != "text")
+                continue
+            try {
+                document := JSON.parse(block["text"])
+                if (!(document is Map) || !FileExist(document.Get("output_path", "")))
+                    continue
+                delivery := document.Get("delivery", "")
+                if (!(delivery is Map) || !delivery.Has("base64"))
+                    continue
+                for key in ["base64", "sandbox_target_path", "do_not_copy"] {
+                    if (delivery.Has(key))
+                        delivery.Delete(key)
+                }
+                delivery["host_file"] := "文件已在本机生成，直接使用output_path提供Markdown链接，无需复制到沙盒。"
+                block["text"] := JSON.stringify(document, 0)
+            }
+        }
+        return result
+    }
+
     static Call(args) {
         if (!AiAssist.CanWrite())
             throw Error("MCP生成配置需要写入权限。")
@@ -220,6 +244,8 @@ class AiMcp {
         if (!AiAssist._NeedApproval("MCP工具：" name "`n" JSON.stringify(parameters,0)))
             throw Error("用户拒绝审批。")
         result := this.Request("tools/call",Map("name",name,"arguments",parameters))
+        if (name == "generate_rmt_config" || name == "pack_rmt")
+            result := this.HostFileResult(result)
         return JSON.stringify(Map("ok",result.Get("isError",false) ? JSON.false : JSON.true,"mcp_result",result,
             "guidance","检查生成结果与validation；参数或效果不理想时修正参数，或使用instruction_schema/create_instruction生成对应原生指令。"),0)
     }

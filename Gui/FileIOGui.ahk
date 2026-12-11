@@ -100,7 +100,7 @@ class FileIOGui {
 
         ; 行0：备注（白底，内边距与下拉框一致）
         CmdEditorForm.Label(body, "备注").Grid_Row(0).Grid_Column(0).VerticalAlignment("Center")
-        body.Add("TextBox").Grid_Row(0).Grid_Column(1).Grid_ColumnSpan(4).Name("RemarkCon").Style("{StaticResource RmtSingleLineTextBox}").Height(26).MinHeight(26).MaxHeight(26).VerticalAlignment("Center")
+        body.Add("TextBox").Grid_Row(0).Grid_Column(1).Name("RemarkCon").Style("{StaticResource RmtSingleLineTextBox}").Height(26).MinHeight(26).MaxHeight(26).VerticalAlignment("Center")
             .VerticalContentAlignment("Center").Padding("2,0")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
@@ -152,7 +152,7 @@ class FileIOGui {
         ; 行6：结果（去掉结果保存标题和边框）
         resultRow := body.Add("Grid").Name("ResultRow").Grid_Row(6).Grid_ColumnSpan(5)
             .Height(36).MinHeight(36).Visibility("Collapsed")
-        resultRow.Cols(CmdEditorForm.LabelWidth(), 80, 16, "*", 0)
+        resultRow.Cols(CmdEditorForm.LabelWidth(), CmdEditorForm.FieldWidth, CmdEditorForm.ColumnGap, CmdEditorForm.FieldWidth, 0)
         CmdEditorForm.Label(resultRow, "结果").Grid_Column(0).VerticalAlignment("Center")
         st := resultRow.Add("ComboBox").Grid_Column(1).Name("SaveTypeCombo").Height(26).MinHeight(26).VerticalAlignment("Center")
         st.Add("ComboBoxItem").Content(GetLang("变量"))

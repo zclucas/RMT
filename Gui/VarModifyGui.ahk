@@ -52,12 +52,12 @@ class VarModifyGui {
 
         body := main.Add("StackPanel").Grid_Row(1).Margin("20, 12, 20, 8")
         nameRow := body.Add("StackPanel").Orientation("Horizontal").Margin("0,0,0,12")
-        CmdEditorForm.Label(nameRow, "变量名").Foreground("{DynamicResource TextMain}").FontSize(13).VerticalAlignment("Center")
+        CmdEditorForm.Label(nameRow, "变量名").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize()).VerticalAlignment("Center")
         nameRow.Add("TextBlock").Name("NameCon").Text("")
             .Foreground("{DynamicResource TextMain}").FontSize(13).FontWeight("SemiBold")
             .TextWrapping("Wrap").VerticalAlignment("Center")
 
-        CmdEditorForm.Label(body, "值").Foreground("{DynamicResource TextMain}").FontSize(13).Margin("0,0,0,4")
+        CmdEditorForm.Label(body, "值").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize()).Margin("0,0,0,4")
         body.Add("TextBox").Name("ValueCon")
             .Text("")
             .AcceptsReturn("True")

@@ -232,7 +232,12 @@
             if (idx > 0 && tableItem.Items[idx] == this._aiRequestMacro)
                 selectedIndex := idx
         }
-        msgs.Push(Map("role", "system", "content", AiAssist.BuildSystemPrompt(t, selectedIndex)))
+        systemPrompt := AiAssist.BuildSystemPrompt(t, selectedIndex, this.HasOwnProp("_aiTaskProfile") ? this._aiTaskProfile : "")
+        if (this.HasOwnProp("_aiRequestText"))
+            systemPrompt .= AiAssist.RequestContext(this._aiRequestText)
+        if (this.HasOwnProp("_aiKnowledgeContext"))
+            systemPrompt .= this._aiKnowledgeContext
+        msgs.Push(Map("role", "system", "content", systemPrompt))
         if (IsObject(this._aiHist) && this._aiHist.Has(t)) {
             arr := this._aiHist[t]
             start := 1
@@ -246,6 +251,11 @@
                 if (Type(first) = "Map" && first.Has("role") && first["role"] = "user")
                     break
                 start--
+            }
+            ; 独立的浏览器或文件打开任务只携带当前任务，避免旧工具循环。
+            if (this.HasOwnProp("_aiTaskProfile") && (this._aiTaskProfile == "browser" || this._aiTaskProfile == "file_open" || AiRequestPolicy.DirectCommand(this._aiTaskProfile) != "")) {
+                if (this.HasOwnProp("_aiTaskHistoryStart"))
+                    start := this._aiTaskHistoryStart
             }
             i := start
             while (i <= arr.Length) {
@@ -283,6 +293,13 @@
             return text
         display := Trim(RegExReplace(text, "\[([^\]]+)\]\(rmtfile:[^)]+\)", "$1"))
         extra := ""
+        if (this.HasOwnProp("_aiTaskProfile") && this._aiTaskProfile == "file_open") {
+            for path in paths {
+                SplitPath(path, &name)
+                extra .= "`n[附件路径] " name "：" path
+            }
+            return display extra
+        }
         for path in paths {
             extra .= this._AiReadAttachBody(path)
         }

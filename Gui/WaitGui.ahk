@@ -139,14 +139,14 @@ class WaitGui {
         CmdEditorForm.Combo(pp, "ProcPidCon", true).Grid_Column(2).Visibility("Collapsed")
 
         ; 窗口面板
-        wp := CmdEditorForm.Row(pStack, "目标窗口", "WinPanel").Visibility("Collapsed")
+        wp := CmdEditorForm.StretchRow(CmdEditorForm.Row(pStack, "目标窗口", "WinPanel")).Visibility("Collapsed")
         winInput := wp.Add("Grid").Grid_Column(1)
         winInput.Cols("*", 6, "Auto")
         CmdEditorForm.WindowBindingCombo(winInput, "WinInfoCon")
         CmdEditorForm.TextButton(winInput, "BtnWinEdit", "编辑").Grid_Column(2)
 
         ; 文件面板
-        fp := CmdEditorForm.Row(pStack, "文件路径", "FilePanel").Visibility("Collapsed")
+        fp := CmdEditorForm.StretchRow(CmdEditorForm.Row(pStack, "文件路径", "FilePanel")).Visibility("Collapsed")
         fileInput := fp.Add("Grid").Grid_Column(1)
         fileInput.Cols("*", 6, "Auto")
         fileField := fileInput.Add("Grid")

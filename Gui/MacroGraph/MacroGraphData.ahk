@@ -44,14 +44,13 @@ class MacroGraphDataMixin {
     _CloneSearch(srcCmd) {
         srcArr := SplitCommand(srcCmd)
         srcSerial := srcArr.Length >= 1 ? srcArr[1] : srcCmd
-        isCombo := this._IsSearchComboName(srcSerial)
-        isPro := this._IsSearchProName(srcSerial)
-        newSerial := this._IsSearchAllName(srcSerial) ? AllocateCommandSerial("搜索All") : AllocateCommandSerial(isCombo ? "搜索Combo" : (isPro ? "搜索Pro" : "搜索"))
-        newData := this._IsSearchAllName(srcSerial) ? SearchAllData() : isCombo ? SearchComboData() : SearchData()
+        newSerial := AllocateCommandSerial("搜索")
+        newData := SearchData()
         newData.SerialStr := newSerial
         try {
             src := GetMacroCMDData(srcSerial)
             if (IsObject(src)) {
+                newData.SearchMode := SearchModeValue(src)
                 ; 逐属性复制（SerialStr 保持新序列码）
                 for prop in src.OwnProps() {
                     if (prop == "SerialStr")
@@ -959,7 +958,7 @@ class MacroGraphDataMixin {
     ; 间隔/按键/移动/变量/RMT指令：旧纯文本格式只显示类型名（`_` 后段是参数）；
     ;   配置化格式（间隔123_500）显示备注
     _NodeTitleText(d) {
-        type := d.type
+        type := this._IsSearchFamilyName(d.type) ? GetLang(d.HasOwnProp("searchMode") && d.searchMode == 2 ? "搜索Combo" : "搜索") : d.type
         raw := d.HasOwnProp("raw") ? d.raw : ""
         if (raw == "")
             return type
@@ -1088,6 +1087,10 @@ class MacroGraphDataMixin {
             try {
                 data := GetMacroCMDData(name)
                 if (IsObject(data)) {
+                    d.searchMode := SearchModeValue(data)
+                    ; 旧序列按实际模式分流到单目标或多目标编辑器。
+                    d.type := GetLang(d.searchMode == 1 ? "搜索All" : d.searchMode == 2 ? "搜索Combo" : "搜索Pro")
+                    d.satisfyCount := data.SatisfyCount
                     d.searchType := data.SearchType
                     d.searchColor := data.SearchColor
                     d.searchText := data.SearchText

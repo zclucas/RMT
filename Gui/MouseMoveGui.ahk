@@ -52,7 +52,7 @@ class MouseMoveGui {
         ; === 内容 ===
         body := chrome.Body.Add("Grid").Margin("16,8,16,13")
         body.Rows("26", "36", "Auto", "34", "Auto")
-        body.Cols(CmdEditorForm.LabelWidth(), "*", CmdEditorForm.LabelWidth() + 16, "*")
+        body.Cols(CmdEditorForm.LabelWidth(), CmdEditorForm.FieldWidth, CmdEditorForm.LabelWidth() + CmdEditorForm.ColumnGap, CmdEditorForm.FieldWidth)
         speedTip := GetLang("移动速度0~100，100为瞬移")
 
         ; 行0：鼠标位置

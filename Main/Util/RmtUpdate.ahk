@@ -214,6 +214,23 @@ class RmtUpdate {
         return true
     }
 
+    ; 旧更新器只允许既有资源目录，整包通过 Thread 暂存新版 Docs。
+    ; 首次启动复制成功后再清理暂存；失败保留源文件，下次可重试。
+    static RestoreBundledDocs(root) {
+        root := ResolvePathNoDotDot(root)
+        source := root "\Thread\UpgradeDocs"
+        if (!DirExist(source))
+            return false
+        try {
+            DirCopy(source, root "\Docs", 1)
+            DirDelete(source, true)
+            return true
+        } catch as err {
+            RMTLogSys(RMT_LV_WARN, "Update", "升级文档归位失败: " err.Message)
+            return false
+        }
+    }
+
     static BackupCurrentConfig(report) {
         global Cfg_Dirty
         ; 延迟写入失败会留在脏表中，不能把旧磁盘内容误报为已备份。

@@ -3,7 +3,8 @@
 ; 一次性文件选择进程与主进程之间的共享区。只在本次请求中保存标题和结果路径。
 class InputFilePickerIpc {
     static TextCapacity := 32768
-    static Size := 4 + 32768 * 2
+    static ModeOffset := 4 + 32768 * 2
+    static Size := 4 + 32768 * 2 + 4
     static CancelRequested := -1
     static Cancelled := 1
     static Selected := 2
@@ -15,6 +16,7 @@ RunInputFilePicker(parent, mappingHandle, parentHandle) {
     if NumGet(memory.ptr, "Int") = InputFilePickerIpc.CancelRequested
         return
     title := StrGet(memory.ptr + 4, InputFilePickerIpc.TextCapacity, "UTF-16")
+    folder := NumGet(memory.ptr, InputFilePickerIpc.ModeOffset, "Int") == 1
     SetWorkingDir(A_ScriptDir "\..")
     if (parent && !DllCall("IsWindow", "Ptr", parent, "Int"))
         parent := 0
@@ -24,7 +26,7 @@ RunInputFilePicker(parent, mappingHandle, parentHandle) {
     monitor := CheckPicker.Bind()
     SetTimer(monitor, 30)
     try {
-        path := FileSelect(3, , title)
+        path := FileSelect(folder ? "D" : 3, , title)
         if (path != "" && StrLen(path) < InputFilePickerIpc.TextCapacity) {
             StrPut(path, memory.ptr + 4, InputFilePickerIpc.TextCapacity, "UTF-16")
             NumPut("Int", InputFilePickerIpc.Selected, memory.ptr)
@@ -32,7 +34,7 @@ RunInputFilePicker(parent, mappingHandle, parentHandle) {
             NumPut("Int", InputFilePickerIpc.Cancelled, memory.ptr)
         }
     } catch as e {
-        try RMTLogSys(RMT_LV_WARN, "文件选择", "选择文件失败: " e.Message)
+        try RMTLogSys(RMT_LV_WARN, "文件选择", (folder ? "选择目录失败: " : "选择文件失败: ") e.Message)
         NumPut("Int", InputFilePickerIpc.Failed, memory.ptr)
     } finally {
         SetTimer(monitor, 0)

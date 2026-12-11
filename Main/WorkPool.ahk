@@ -1428,7 +1428,8 @@ class WorkPool {
             if (opcode == "IF") {
                 req.nativeFile := true
                 this._nativeFileQueue.Push({req: req, timeoutMs: pack.timeoutMs,
-                    title: real.Length ? SubStr(real[1], 7) : GetLang("选择文件")})
+                    title: real.Length ? SubStr(real[1], 7) : GetLang("选择文件"),
+                    folder: real.Length >= 2 && real[2] == "folder=1"})
                 this._ScheduleNativeFile()
                 return
             }
@@ -1496,7 +1497,7 @@ class WorkPool {
                     SetTimer(timeoutCheck, -request.timeoutMs)
                 if (req.local && IsObject(req.item))
                     SetTimer(cancelCheck, 100)
-                path := dialog.Show(request.title)
+                path := dialog.Show(request.title, request.folder)
                 if (req.HasOwnProp("fileTimedOut"))
                     this._SendInputResult(req, "IR", "timeout")
                 else

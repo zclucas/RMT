@@ -78,10 +78,12 @@ class RmtExtensionCleanup {
         }
         if (entry.kind == "asset" || entry.kind == "yolo") {
             for arch in ["x64", "x86"] {
-                for prefix in (entry.kind == "yolo" ? ["Yolo_"] : ["TesseractOcr_20261203_", "TesseractOcr_"])
+                for prefix in (entry.kind == "yolo" ? ["Yolo_", "Yolo_20261211_"] : ["TesseractOcr_20261203_", "TesseractOcr_"])
                     plan.names[StrLower(prefix arch ".zip")] := true
             }
         }
+        if (entry.kind == "yolo")
+            plan.names["yolomodel_yolo26n_ultralytics.zip"] := true
         if (entry.kind == "stt") {
             for spec in SttGui.ModelSpecs(entry.language) {
                 name := spec.Has("pkg") ? spec["pkg"] : "stt-" SttEngine.ModelLanguage(entry.language)

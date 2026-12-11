@@ -95,7 +95,7 @@ class AiMacroEdit {
         prefix := ""
         if (AiMacroEdit.IsSearch(kind)) {
             targets := data.Get("SearchTargetArr", [])
-            if (kind != "搜索All" && Type(targets) == "Array" && targets.Length) {
+            if (SearchModeValue(data, kind) == 2 && Type(targets) == "Array" && targets.Length) {
                 targetIndex := Integer(args.Get("target_index", targets.Length = 1 ? 1 : 0))
                 if (targetIndex > 0 && targetIndex <= targets.Length) {
                     target := targets[targetIndex]

@@ -147,7 +147,7 @@ class AiMacroValidation {
             }
             if (AiMacroEdit.IsSearch(info.kind)) {
                 targets := data.Get("SearchTargetArr", [])
-                if (info.kind == "搜索All" || Type(targets) != "Array" || !targets.Length)
+                if (SearchModeValue(data, info.kind) != 2 || Type(targets) != "Array" || !targets.Length)
                     targets := [data]
                 for i, target in targets {
                     AiMacroEdit.CheckRange(target)

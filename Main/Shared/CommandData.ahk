@@ -179,6 +179,7 @@ NormalizeCommandData(cmd, Data) {
     if (cmd == "浏览器")
         Data.ActionType := BrowserActions.Action(Data.ActionType)
     switch cmd {
+        case "输入": EnsureInputData(Data)
         case "AI判断": Data.Source := AiDecision.SourceName(Data.Source)
         case "YOLO检测":
             Data.Device := CurrentCommandChoice(Data.Device, Yolo.Devices)

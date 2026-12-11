@@ -300,8 +300,10 @@ class BrowserKeyPickerGui {
     }
 
     _StopPhysicalKeys() {
-        WinHotkey.UnregisterAll(this._physicalKeys)
+        ; 注销会让出消息处理；先摘下旧列表，避免 Closing 重入时再次注销同一批键。
+        keys := this._physicalKeys
         this._physicalKeys := []
         this._physicalDown := Map()
+        WinHotkey.UnregisterAll(keys)
     }
 }

@@ -6,7 +6,7 @@ class AiDirectNative {
         static names := Map(
             "变量", "赋值、删除变量；数组长度必须一致。",
             "手柄", "复用按键指令发送虚拟手柄按钮点击或轴值；KeyName必须以Joy开头。点击后松开，轴操作结束回中；依赖设置中选定的 ViGEm 或 VIIPER 驱动，不自动安装。",
-            "运行", "仅直接打开已有exe程序；Target为完整exe路径，Mode必须不等待。不接受命令行或脚本。",
+            "运行", "打开已有文件、目录或exe程序；Target为完整路径，Mode必须不等待。普通文件交给系统默认应用打开，不读取正文；不接受命令行或脚本。",
             "提示", "复用软件弹窗、临时提示、区域高亮等辅助反馈，最多30秒；音频及倒计时不阻塞等待。",
             "运算", "使用现有表达式计算器，不是脚本执行器。",
             "文本处理", "Type=文本分割/文本提取/文本替换/时间戳处理/去除空格/大小写转换/文本统计/文本拼接。",
@@ -195,8 +195,9 @@ class AiDirectNative {
         }
         if (name == "运行") {
             target := AiAssist._ResolveUserPath(data.Target, true)
-            if (!RegExMatch(target, "i)\.exe$") || !FileExist(target) || data.Mode != "不等待")
-                throw Error("运行只接受已有exe完整路径，Mode必须为不等待；禁止脚本或命令行代替操作。")
+            if (!FileExist(target) || data.Mode != "不等待"
+                || (!DirExist(target) && RegExMatch(target, "i)\.(com|bat|cmd|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|msi|scr|lnk|url|ahk|hta|reg)$")))
+                throw Error("运行只接受已有文件、目录或exe完整路径，Mode必须为不等待；禁止脚本或命令行代替操作。")
             data.Target := '"' target '"'
         }
         if (name == "提示") {
@@ -227,7 +228,14 @@ class AiDirectNative {
         if (name == "文件读写") {
             if (InStr(data.OperType, "Excel"))
                 throw Error("Excel请使用Excel读取或Excel写入。")
-            data.FilePath := AiAssist._ResolveUserPath(GetReplaceVarText(table, 1, data.FilePath), true)
+            filePath := GetReplaceVarText(table, 1, data.FilePath)
+            data.FilePath := FileIOIsReadType(FileIONormType(data.OperType))
+                ? AiAssist._ResolveUserPath(filePath, true) : AiAssist._ResolveOutputPath(filePath, true)
+            if (FileIOIsReadType(FileIONormType(data.OperType)) && !FileExist(data.FilePath)) {
+                generated := AiAssist._ResolveOutputPath(filePath, true)
+                if (FileExist(generated))
+                    data.FilePath := generated
+            }
             if (FileIOIsReadType(FileIONormType(data.OperType)) && !FileExist(data.FilePath))
                 throw Error("读取文件不存在：" data.FilePath)
         }

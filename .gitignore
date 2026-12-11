@@ -2,8 +2,6 @@ Log/
 /Test/
 /RMT.exe
 /Thread/Update.exe
-/ReleaseX64/
-/ReleaseX86/
 Setting/
 OldSetting/
 settings.ini
@@ -54,3 +52,6 @@ Plugins/YOLO/models/*
 
 # 按需下载的 RapidOCR small、medium 模型保留在本地。
 /Plugins/RapidOcr/models/
+
+# AI-generated files and scripts.
+/AIWorkSpace/

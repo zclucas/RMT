@@ -344,7 +344,6 @@ CmdEnumNorm(cmd, Data) {
             CmdEnumSetKey(Data, "Type", types)
             CmdEnumSetKey(Data, "PauseType", ["暂停当前宏", "暂停所有宏"])
             CmdEnumSetKey(Data, "CancelType", ["终止当前宏", "终止所有宏"])
-            CmdEnumSetKey(Data, "TimeoutAction", ["无", "用默认值", "保持原值", "终止当前宏", "终止所有宏"])
         case "等待确定":
             CmdEnumSetKey(Data, "Type", ["继续", "继续&终止&暂停"])
             CmdEnumSetKey(Data, "PauseType", ["暂停当前宏", "暂停所有宏"])

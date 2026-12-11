@@ -85,7 +85,7 @@ class CompareProGui {
         inner.Rows("Auto", "*")
 
         meta := inner.Add("Grid").Grid_Row(0).Margin("0,0,0,8")
-        meta.Cols(CmdEditorForm.LabelWidth(), "*")
+        meta.Cols(CmdEditorForm.SingleColumns()*)
         CmdEditorForm.Label(meta, "备注").Grid_Column(0).VerticalAlignment("Center")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         CmdEditorForm.TextBox(meta, "RemarkCon").Grid_Column(1).VerticalAlignment("Center")

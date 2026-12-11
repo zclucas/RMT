@@ -39,9 +39,9 @@ SearchAllOnce(tableItem, Data, index) {
         || !TryGetTabVarValue(&y1, tableItem, index, Data.StartPosY)
         || !TryGetTabVarValue(&x2, tableItem, index, Data.EndPosX)
         || !TryGetTabVarValue(&y2, tableItem, index, Data.EndPosY))
-        throw Error("搜索All：无法解析搜索范围")
+        throw Error("搜索：无法解析搜索范围")
     if (x2 <= x1 || y2 <= y1)
-        throw Error("搜索All：搜索范围必须大于零")
+        throw Error("搜索：搜索范围必须大于零")
     kind := CmdEnumSearch(Data.SearchType)
     isWin := InStr(kind, "窗口") == 1
     hwnds := isWin ? GetHwndList(ResolveBindWindow(tableItem, index, Data.WinInfo)) : [0]
@@ -62,21 +62,21 @@ SearchAllInRegion(tableItem, Data, index, x1, y1, x2, y2, kind, hwnd) {
         text := Data.SearchText
         TryGetTabVarValue(&text, tableItem, index, Data.SearchText, false)
         if (text == "")
-            throw Error("搜索All：搜索文本不能为空")
+            throw Error("搜索：搜索文本不能为空")
         result := hwnd ? GetWinTextObjArr(hwnd, x1, y1, x2, y2, Data.OCRType, OcrEngineValue(Data)) : GetScreenTextObjArr(x1, y1, x2, y2, Data.OCRType, OcrEngineValue(Data))
         points := SearchAllTextPoints(result, text, x1, y1)
     } else if (kind == "屏幕图片" || kind == "屏幕颜色" || kind == "窗口图片" || kind == "窗口颜色") {
         if (OpenCvEnsure() != "")
-            throw Error("搜索All：OpenCV 插件不可用")
+            throw Error("搜索：OpenCV 插件不可用")
         if (DllCall("RMT_OpenCV.dll\GetApiVersion", "Cdecl Int") < 13)
-            throw Error("搜索All：请更新 OpenCV 插件并重启软件")
+            throw Error("搜索：请更新 OpenCV 插件并重启软件")
         isColor := InStr(kind, "颜色") != 0
         path := !isColor ? ResolveSearchImagePath(tableItem, index, Data.SearchImagePath) : ""
         color := 0
         if (isColor) {
             value := ResolveSearchColorHex(Data.SearchColor, tableItem, index)
             if (!RegExMatch(value, "i)^[0-9a-f]{6}$"))
-                throw Error("搜索All：颜色应为六位十六进制值")
+                throw Error("搜索：颜色应为六位十六进制值")
             color := Integer("0x" value)
         }
         handle := DllCall("RMT_OpenCV.dll\SearchAllCapture", "Str", path, "Int", x1, "Int", y1,
@@ -84,7 +84,7 @@ SearchAllInRegion(tableItem, Data, index, x1, y1, x2, y2, kind, hwnd) {
             "Int", SearchColorMatchOn(Data), "Int", SearchAdaptiveOn(Data),
             "Int", isColor, "UInt", color, "Int", hwnd, "Cdecl Ptr")
         if (!handle)
-            throw Error("搜索All：截图或图片匹配失败，请检查图片及搜索范围")
+            throw Error("搜索：截图或图片匹配失败，请检查图片及搜索范围")
         points := []
         try {
             count := DllCall("RMT_OpenCV.dll\SearchAllCount", "Ptr", handle, "Cdecl Int")
@@ -99,7 +99,7 @@ SearchAllInRegion(tableItem, Data, index, x1, y1, x2, y2, kind, hwnd) {
             }
         } finally DllCall("RMT_OpenCV.dll\SearchAllRelease", "Ptr", handle, "Cdecl")
     } else
-        throw Error("搜索All：不支持的搜索类型")
+        throw Error("搜索：不支持的搜索类型")
     return points
 }
 

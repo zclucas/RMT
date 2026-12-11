@@ -261,6 +261,12 @@
         len := StrLen(s)
         tick := Chr(96)
         while (i <= len) {
+            if (RegExMatch(SubStr(s, i), 'i)^https?://[^\s<>"\[\]]+', &url)) {
+                target := RTrim(url[0], "。，、；;！？!）),.")
+                out .= this._AiFileLinkXaml(target, target)
+                i += StrLen(target)
+                continue
+            }
             ch := SubStr(s, i, 1)
             two := SubStr(s, i, 2)
             if (two == "**") {
@@ -318,7 +324,7 @@
                     else if (IsObject(nav))
                         out .= this._AiNavLinkXaml(ml[1], nav.tab, nav.idx)
                     else
-                        out .= this._AiMdRun(ml[1], ' TextDecorations="Underline" Foreground="{DynamicResource TextLink}"')
+                        out .= RegExMatch(ml[2], "i)^https?://") ? this._AiFileLinkXaml(ml[1], ml[2]) : this._AiMdRun(ml[1], ' Foreground="' fg '"')
                     i += StrLen(ml[0])
                     continue
                 }
@@ -327,7 +333,7 @@
             while (j <= len) {
                 c := SubStr(s, j, 1)
                 t2 := SubStr(s, j, 2)
-                if (t2 == "**" || t2 == "~~" || c == tick || c == "*" || c == "_" || c == "[" || SubStr(s, j, 2) == "![")
+                if (RegExMatch(SubStr(s, j, 8), "i)^https?://") || t2 == "**" || t2 == "~~" || c == tick || c == "*" || c == "_" || c == "[" || SubStr(s, j, 2) == "![")
                     break
                 j++
             }
@@ -445,15 +451,16 @@
 
     _AiFileLinkXaml(label, path) {
         id := this._AiNextLinkId()
+        web := RegExMatch(path, "i)^https?://")
         SplitPath(path, &fileName, , &ext)
         if (!this.HasProp("_aiPendingFileActs") || Type(this._aiPendingFileActs) != "Array")
             this._aiPendingFileActs := []
-        if (RegExMatch(ext, "i)^(mp3|wav|ogg|flac|m4a|aac|wma|opus)$"))
+        if (!web && RegExMatch(ext, "i)^(mp3|wav|ogg|flac|m4a|aac|wma|opus)$"))
             return this._AiAudioCardXaml(label != "" ? label : fileName, path, id)
         btn := "AiFile_" id
         mOpen := "AiFileOpen_" id
         mDir := "AiFileDir_" id
-        mAll := "AiFileAll_" id
+        mCopy := "AiFileCopy_" id
         allPaths := (this.HasProp("_aiMsgFilePaths") && Type(this._aiMsgFilePaths) = "Array")
             ? this._aiMsgFilePaths.Clone() : [path]
         if (!allPaths.Length)
@@ -461,8 +468,8 @@
         this._aiPendingFileActs.Push({name: btn, act: "open", path: path, paths: allPaths})
         this._aiPendingFileActs.Push({name: mOpen, act: "open", path: path, paths: allPaths})
         this._aiPendingFileActs.Push({name: mDir, act: "folder", path: path, paths: allPaths})
-        this._aiPendingFileActs.Push({name: mAll, act: "folders", path: path, paths: allPaths})
-        image := RegExMatch(ext, "i)^(png|jpe?g|gif|bmp|tiff?|ico)$") && FileExist(path)
+        this._aiPendingFileActs.Push({name: mCopy, act: "copy", path: path, paths: allPaths})
+        image := !web && RegExMatch(ext, "i)^(png|jpe?g|gif|bmp|tiff?|ico)$") && FileExist(path)
         if (label == "")
             label := fileName
         caption := label
@@ -470,18 +477,19 @@
         if (image)
             inner .= '<Image Tag="' this._AiXamlLiteral("RmtChatImage|" path) '" Width="280" Height="180" MaxWidth="280" Stretch="Uniform" HorizontalAlignment="Left" Margin="0,0,0,4"/>'
         inner .= '<TextBlock Text="' this._AiXamlLiteral(caption) '" TextWrapping="Wrap"'
-            . ' Foreground="{DynamicResource TextLink}" FontSize="' this._AiChatBodyFontSize() '"/></StackPanel>'
+            . ' Foreground="#1677D2" TextDecorations="Underline" FontSize="' this._AiChatBodyFontSize() '"/></StackPanel>'
         lineBreak := image ? '<LineBreak/>' : ""
         return lineBreak '<InlineUIContainer BaselineAlignment="Center">'
-            . '<Button Name="' btn '" Cursor="Hand" Background="Transparent" BorderThickness="1"'
+            . '<Button Name="' btn '" Cursor="Hand" Background="Transparent" BorderThickness="0"'
             . ' Padding="0" Margin="0,0,2,0" VerticalAlignment="Center"'
             . ' ToolTip="' this._AiXamlLiteral(path) '">'
+            . '<Button.Template><ControlTemplate TargetType="Button"><ContentPresenter/></ControlTemplate></Button.Template>'
             . '<Button.ContextMenu><ContextMenu MinWidth="160" Placement="MousePoint"'
             . ' Background="{DynamicResource DropdownBg}" BorderBrush="{DynamicResource InputStroke}"'
             . ' BorderThickness="1" Foreground="{DynamicResource TextMain}">'
             . '<MenuItem Name="' mOpen '" Header="' this._XmlEsc(GetLang("打开")) '"/>'
-            . '<MenuItem Name="' mDir '" Header="' this._XmlEsc(GetLang("打开所在文件夹")) '"/>'
-            . '<MenuItem Name="' mAll '" Header="' this._XmlEsc(GetLang("打开所有文件夹")) '"/>'
+            . '<MenuItem Name="' mCopy '" Header="' this._XmlEsc(GetLang("复制")) '"/>'
+            . '<MenuItem Name="' mDir '" Header="' this._XmlEsc(GetLang("打开所在目录")) '" IsEnabled="' (web ? "False" : "True") '"/>'
             . '</ContextMenu></Button.ContextMenu>'
             . inner
             . '</Button></InlineUIContainer>' lineBreak
@@ -512,6 +520,15 @@
     OnAiFileMenu(act, *) {
         if (!IsObject(act) || !act.HasProp("act") || !act.HasProp("path"))
             return
+        if (act.act = "copy") {
+            A_Clipboard := act.path
+            return
+        }
+        if (RegExMatch(act.path, "i)^https?://")) {
+            if (act.act = "open")
+                try Run(act.path)
+            return
+        }
         if (act.act = "open") {
             if (act.path == "" || !FileExist(act.path)) {
                 Toast.Warning(GetLang("文件不存在"))

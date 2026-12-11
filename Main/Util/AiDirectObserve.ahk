@@ -7,8 +7,10 @@ class AiDirectObserve {
         try command := JSON.parse(argsJson).Get("command", "")
         message := error.Message
         code := "execution_failed", next := ["截图", "控件列表"]
-        if (InStr(message, "完全访问"))
+        if (!AiAssist.CanRun())
             code := "permission_denied", next := []
+        else if (AiAssist.IsSystemPermissionError(error))
+            return AiAssist.SystemPermissionResult(error)
         else if (InStr(message, "取消"))
             code := "cancelled", next := []
         else if (InStr(message, "不支持的指令选项") || InStr(message, "表达式需要") || InStr(message, "取值无效") || InStr(message, "缺少Param")
@@ -30,6 +32,8 @@ class AiDirectObserve {
             code := "file_failed", next := ["变量监视", "list_instructions"]
         else if (InStr(message, "必须") || InStr(message, "缺少参数") || InStr(message, "未知参数"))
             code := "invalid_arguments", next := ["list_instructions"]
+        if (code == "permission_denied")
+            return AiAssist.PermissionResult("完全访问")
         return JSON.stringify(Map("ok", JSON.false, "command", command, "error", message, "error_code", code, "error_location", error.What, "error_trace", SubStr(error.Stack, 1, 4000),
             "suggested_commands", next, "guidance", "先核对参数和实际状态，同一路径最多重试2次；无效时改用建议方式。插件缺失先诊断，补齐后重试加载；不要下载来源不明的DLL。已发生的操作不会自动撤销。"), 0)
     }

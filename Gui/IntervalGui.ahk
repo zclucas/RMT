@@ -72,7 +72,7 @@ class IntervalGui {
         body := main.Add("Grid").Grid_Row(1).Margin("16,10,16,12").ClipToBounds("False")
         ; 时间B：Grid 行 Auto（Collapsed 收成 0），行内 Height=36 与上下固定行同间隔
         body.Rows("36", "36", "36", "Auto", "28", "44")
-        body.Cols(CmdEditorForm.LabelWidth(), "*")
+        body.Cols(CmdEditorForm.SingleColumns()*)
 
         CmdEditorForm.Label(body, "备注").Grid_Row(0).Grid_Column(0).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         body.Add("TextBox").Grid_Row(0).Grid_Column(1).Name("RemarkCon").Height(26).MinHeight(26)
@@ -99,7 +99,7 @@ class IntervalGui {
 
         timeRow2 := body.Add("Grid").Name("TimeRow2").Grid_Row(3).Grid_ColumnSpan(2)
             .Height(36).MinHeight(36).Visibility("Collapsed")
-        timeRow2.Cols(CmdEditorForm.LabelWidth(), "*")
+        timeRow2.Cols(CmdEditorForm.SingleColumns()*)
         CmdEditorForm.Label(timeRow2, "时间B").Grid_Column(0).ToolTip(GetLang("随机等待的最长毫秒数。"))
             .VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         timeRow2.Add("ComboBox").Grid_Column(1).Name("TimeVarCon2").Height(26).MinHeight(26).IsEditable("True")

@@ -88,11 +88,11 @@ class DeltaMoveGui {
         ; 备注独占一行；坐标偏移X/Y 同行；偏移次数/每次间隔 同行
         body := chrome.Body.Add("Grid").Margin("16,14,16,14")
         body.Rows("36", "36", "36", "28", "40")
-        body.Cols(CmdEditorForm.LabelWidth(), "*", CmdEditorForm.LabelWidth() + 16, "*")
+        body.Cols(CmdEditorForm.LabelWidth(), CmdEditorForm.FieldWidth, CmdEditorForm.LabelWidth() + CmdEditorForm.ColumnGap, CmdEditorForm.FieldWidth)
 
         ; 行0：备注
         CmdEditorForm.Label(body, "备注").Grid_Row(0).Grid_Column(0).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        body.Add("TextBox").Grid_Row(0).Grid_Column(1).Grid_ColumnSpan(3).Name("RemarkCon").Style("{StaticResource RmtSingleLineTextBox}").Height(26).MinHeight(26).HorizontalAlignment("Stretch")
+        body.Add("TextBox").Grid_Row(0).Grid_Column(1).Name("RemarkCon").Style("{StaticResource RmtSingleLineTextBox}").Height(26).MinHeight(26).HorizontalAlignment("Stretch")
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Padding("4,0")
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")

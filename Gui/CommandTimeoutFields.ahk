@@ -56,8 +56,8 @@ class CommandTimeoutFields {
 
     static _Row(parent, label, group, labelName, tip, labelWidth) {
         if (!labelWidth)
-            return CmdEditorForm.Row(parent, label, , group, , labelName, tip, false)
-        row := parent.Add("Grid").Margin("0,4").Cols(labelWidth, "*")
+            return CmdEditorForm.Row(parent, label, , group, , labelName, tip)
+        row := parent.Add("Grid").Margin("0,4").Cols(labelWidth, CmdEditorForm.FieldWidth)
         caption := CmdEditorForm.Label(row, label).Margin("0")
         if (labelName != "")
             caption.Name(labelName)
