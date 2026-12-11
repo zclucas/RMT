@@ -2224,7 +2224,7 @@ n：固定线程为指定n（推荐3~5）=n: Plage fixe spécifiée n (recommand
 需要安装 .NET Framework 4 才能使用共享功能=Nécessite l'installation de. NET Framework 4 pour utiliser des fonctions partagées
 无法创建 RMT.Discourse，请重新编译 Plugins\RMT\RMT.dll=Impossible de créer RMT. Discourse, s'il vous plaît recompiler Plugins\RMT\RMT.dll
 请框选搜索范围=Veuillez vérifier la plage de recherche
-未找到帮助文档，请检查程序目录下的 index.html 是否完整。=Aucun document d'aide trouvé, vérifiez si l'index.html est complet dans le répertoire du programme.
+未找到帮助文档，请通过文件校验补齐。=La documentation d’aide est introuvable. Restaurez-la avec la vérification des fichiers.
 RMT 警告=Avertissement RMT
 复制链接=Copier le lien
 拖拽调整宽度=Faites glisser pour régler la largeur
@@ -4028,3 +4028,4 @@ Excel 的 AHK 兼容方式需要安装 Microsoft Excel；也可在设置中改�
 请调整若小兔的访问权限后继续。=Modifiez les autorisations d’accès de Bunny avant de continuer.
 系统拒绝访问，请检查目标的系统权限或管理员权限。=Le système a refusé l’accès. Vérifiez les autorisations système de la cible ou les droits d’administrateur.
 本地模型默认离线，本轮任务未启用联网工具。=Les modèles locaux fonctionnent hors ligne par défaut. Les outils web ne sont pas activés pour cette tâche.
+搜索目标=Cible de recherche

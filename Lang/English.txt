@@ -1927,7 +1927,7 @@ RMT 警告=RMT Warning
 显示高度=Display Height
 更新视频合集=Release Videos
 有效的 Bug 反馈与需求建议、社区答疑和配置分享，都是 RMT 的共创力量。参与的伙伴会收录在若梦星河。=Bug reports, feature requests, community help, and shared configurations all help improve RMT. Contributors are listed in RMT Community Credits.
-未找到帮助文档，请检查程序目录下的 index.html 是否完整。=Help documentation was not found. Check that index.html in the application folder is intact.
+未找到帮助文档，请通过文件校验补齐。=Help documentation was not found. Restore it using File Check.
 权限=Permissions
 查看仓库=View Repository
 查看发行版与软件最新版本=Browse releases and find the latest version
@@ -4028,3 +4028,4 @@ Excel 的 AHK 兼容方式需要安装 Microsoft Excel；也可在设置中改�
 请调整若小兔的访问权限后继续。=Adjust Bunny’s access permissions before continuing.
 系统拒绝访问，请检查目标的系统权限或管理员权限。=The system denied access. Check the target’s system permissions or administrator privileges.
 本地模型默认离线，本轮任务未启用联网工具。=Local models work offline by default. Web tools are not enabled for this task.
+搜索目标=Search target

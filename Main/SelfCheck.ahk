@@ -1196,7 +1196,7 @@ RmtResourceFileGroups() {
         {path: "Plugins\RapidOcr\ch_models\ppocrv6_tiny_dict.txt", entry: "ppocrv6_tiny_dict.txt", bundle: "RapidOcr.zip"},
 
         {path: "Thread\Work.exe", entry: "Work.exe", bundle: "RMT.zip"},
-        {path: GetHelpDocRelativePath(), entry: "index.html", bundle: "RMT.zip"},
+        {path: GetHelpDocRelativePath(), entry: "Docs/index.html", bundle: "RMT.zip"},
     ]
     for name, language in OfficialLanguages() {
         if (language.HasOwnProp("entry"))
@@ -1217,6 +1217,18 @@ RmtResourceFileGroups() {
         ; 发行包会带上；旧包用文件校验从 RMT.zip 补齐后重启即可恢复。
         {path: "Plugins\ShmVar\ShmVar.dll", entry: "ShmVar.dll", bundle: "RMT.zip"},
     ]
+    ; 文档清单随打包生成，新增、删除知识库文件不需要硬编码文件名。
+    manifest := A_IsCompiled ? "Docs\Knowledge\files.txt" : ""
+    if (manifest != "") {
+        optionalFiles.Push({path: manifest, entry: "Docs/Knowledge/files.txt", bundle: "RMT.zip"})
+        if (FileExist(A_ScriptDir "\" manifest)) {
+            loop parse FileRead(A_ScriptDir "\" manifest, "UTF-8"), "`n", "`r" {
+                name := A_LoopField
+                if (name != "" && !InStr(name, "..") && RegExMatch(name, "i)^[^:\\]+(?:/[^:\\]+)*\.md$"))
+                    optionalFiles.Push({path: "Docs\Knowledge\" StrReplace(name, "/", "\"), entry: "Docs/Knowledge/" name, bundle: "RMT.zip"})
+            }
+        }
+    }
     ; Tesseract 按需安装，缺失时仅列为可选文件。
     for file in RmtTesseractResourceFiles()
         optionalFiles.Push(file)

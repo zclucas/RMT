@@ -1927,7 +1927,7 @@ RMT 警告=RMT Uyarısı
 显示高度=Görüntü Yüksekliği
 更新视频合集=Sürüm Videoları
 有效的 Bug 反馈与需求建议、社区答疑和配置分享，都是 RMT 的共创力量。参与的伙伴会收录在若梦星河。=Hata bildirimleri, özellik önerileri, topluluk yardımı ve paylaşılan yapılandırmalar RMT'yi geliştirir. Katkıda bulunanlar RMT Topluluk Katkıları'nda yer alır.
-未找到帮助文档，请检查程序目录下的 index.html 是否完整。=Yardım belgeleri bulunamadı. Uygulama klasöründeki index.html dosyasının eksiksiz olduğunu kontrol edin.
+未找到帮助文档，请通过文件校验补齐。=Yardım belgeleri bulunamadı. Dosya denetimi ile geri yükleyin.
 权限=İzinler
 查看仓库=Depoyu Görüntüle
 查看发行版与软件最新版本=Sürümlere göz atın ve en son sürümü bulun
@@ -4028,3 +4028,4 @@ Excel 的 AHK 兼容方式需要安装 Microsoft Excel；也可在设置中改�
 请调整若小兔的访问权限后继续。=Devam etmeden önce Bunny’nin erişim izinlerini değiştirin.
 系统拒绝访问，请检查目标的系统权限或管理员权限。=Sistem erişimi reddetti. Hedefin sistem izinlerini veya yönetici ayrıcalıklarını kontrol edin.
 本地模型默认离线，本轮任务未启用联网工具。=Yerel modeller varsayılan olarak çevrimdışı çalışır. Bu görev için web araçları etkin değil.
+搜索目标=Arama hedefi

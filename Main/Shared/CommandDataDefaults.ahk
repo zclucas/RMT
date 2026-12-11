@@ -304,9 +304,21 @@ CommandDefaultValues(cmd, data) {
     return defaults
 }
 
-; 仅读取上述可省略字段的默认值，不补齐版本标记等具有兼容语义的字段。
+; 先还原旧配置语义，再补齐上述可省略字段；不补齐迁移版本标记。
 RestoreCommandDefaults(cmd, data) {
-    if (!IsObject(data) || !IsSet(MySoftData) || !MySoftData.HasProp("DataClassMap") || !MySoftData.DataClassMap.Has(cmd))
+    if (!IsObject(data))
+        return data
+    ; 先确定旧配置的语义，再补新版字段；迁移和资源扫描也会经过这里。
+    if (cmd == "搜索" || cmd == "搜索Pro" || cmd == "搜索All" || cmd == "搜索Combo") {
+        data.SearchMode := SearchModeValue(data, cmd)
+        ; 旧多目标搜索不输出数组，不能因新增默认值覆盖用户的 Coords。
+        if (data.SearchMode == 2 && !data.HasOwnProp("AllSaveName"))
+            data.AllSaveName := ""
+    }
+    ; 新建鼠标对象自带动作；旧资源省略动作时继续沿用原来的移动默认值。
+    if ((cmd == "鼠标" || cmd == "移动Pro" || cmd == "鼠标移动Pro") && !data.HasOwnProp("ActionType"))
+        data.ActionType := "移动"
+    if (!IsSet(MySoftData) || !MySoftData.HasProp("DataClassMap") || !MySoftData.DataClassMap.Has(cmd))
         return data
     defaults := CommandDefaultValues(cmd, data)
     for field, active in CommandDefaultRules(cmd, data, defaults) {

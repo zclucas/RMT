@@ -35,6 +35,7 @@
             this._aiToolRound := Map()
         this._aiToolRound[t] := 0
         this._aiRequestText := text
+        this._aiKnowledgeContext := ""
         this._aiAllowWeb := AiRequestPolicy.WantsWeb(text)
         this._aiTaskProfile := AiRequestPolicy.RequestProfile(text, this._AiAttachList(t).Length > 0)
         this._aiToolGuard := AiToolLoopGuard()
@@ -72,6 +73,7 @@
                 this._AiFinishChat(t, AiAssist.PermissionText("完全访问"), "")
                 return
             }
+            this._aiKnowledgeContext := AiKnowledge.Context(this._aiRequestText, this._aiHist[t], this._aiTaskProfile)
             msgs := this._AiBuildApiMessages(t)
             this._AiBeginRequest(t, msgs)
             SetTimer(this.aiChatTick, 80)

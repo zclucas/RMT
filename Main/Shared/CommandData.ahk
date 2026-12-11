@@ -174,12 +174,6 @@ ReadCommandConfig(path, serial, cmd) {
 }
 
 NormalizeCommandData(cmd, Data) {
-    if (cmd == "搜索" || cmd == "搜索Pro" || cmd == "搜索All" || cmd == "搜索Combo") {
-        Data.SearchMode := SearchModeValue(Data)
-        ; 旧多目标搜索没有数组输出时，不新增对默认 Coords 数组的覆盖。
-        if (Data.SearchMode == 2 && !Data.HasOwnProp("AllSaveName"))
-            Data.AllSaveName := ""
-    }
     RestoreCommandDefaults(cmd, Data)
     CmdEnumNorm(cmd, Data)
     if (cmd == "浏览器")

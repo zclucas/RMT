@@ -5,7 +5,7 @@
 ; =====================================================================
 ; 搜索Combo编辑器 —— XAML 迁移版（原搜索Pro多目标）
 ; 公开接口保持：ShowGui(cmd) / SureBtnAction / OwnerHwnd / ParentTile
-; §15.1 多目标重构：右侧目标列表（ListBox + AddXamlItem 动态注入目标卡片，单选高亮），
+; §15.1 多目标重构：右侧目标列表（ListBox + AddXamlItem 动态注入目标卡片，不显示选中高亮），
 ;   所有目标共用搜索类型与窗口，各自配置类型/坐标/图片/颜色/文本/相似度；
 ;   左侧整体设置（搜索次数/间隔/满足个数/鼠标动作/结果保存/目标点保存/找到/未找到指令）。
 ; §19 合并决策：移除「屏幕规格」行（ConfigDLCon/ConfigArr 不再在 GUI 管理，单目标分辨率配置不用于组合搜索）。
@@ -114,7 +114,7 @@ class SearchComboGui {
 
         ; ---- 右列：目标列表（ListBox + 动态注入目标卡片） ----
         targetHost := body.Add("Grid").Grid_Column(1).Margin("8,0,0,0")
-        lbStyle := '<Style TargetType="ListBoxItem"><Setter Property="Padding" Value="0"/><Setter Property="Margin" Value="0"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Background" Value="Transparent"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><Border x:Name="Bd" Background="Transparent" BorderBrush="Transparent" BorderThickness="0" SnapsToDevicePixels="True"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlBg}"/></Trigger><Trigger Property="IsSelected" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource EditHoverBg}"/></Trigger><MultiTrigger><MultiTrigger.Conditions><Condition Property="IsSelected" Value="True"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions><Setter TargetName="Bd" Property="Background" Value="{DynamicResource EditHoverBg}"/></MultiTrigger><Trigger Property="Tag" Value="add"><Setter TargetName="Bd" Property="Background" Value="Transparent"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
+        lbStyle := '<Style TargetType="ListBoxItem"><Setter Property="Padding" Value="0"/><Setter Property="Margin" Value="0"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Background" Value="Transparent"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><Border Background="Transparent" BorderThickness="0" SnapsToDevicePixels="True"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/></Border></ControlTemplate></Setter.Value></Setter></Style>'
         targetHost.Add("ListBox").Name("TargetList")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
@@ -149,7 +149,7 @@ class SearchComboGui {
         CmdEditorForm.Label(scRow, "满足个数").ToolTip(GetLang("找到至少这么多个目标，就算搜索成功。")).VerticalAlignment("Center")
         scRow.Add("ComboBox").Name("SatisfyCountCon").Grid_Column(1).Height(28).MinHeight(28).IsEditable("True")
 
-        ; 搜索次数 + 每次间隔（间隔叠 ms，与搜索Pro 相同）
+        ; 搜索次数 + 每次间隔（单位由悬停提示说明）
         sr := settingsPanel.Add("Grid").Margin("0,8,0,0")
         sr.Cols(labelWidth, "*", 8, "*")
         CmdEditorForm.Label(sr, "搜索次数").Grid_Column(0).ToolTip(GetLang("左侧设置尝试次数，右侧设置重试前等待的毫秒数。")).VerticalAlignment("Center")
@@ -165,9 +165,6 @@ class SearchComboGui {
             .Padding("2,0").TextAlignment("Center").FontSize(CmdEditorForm.FontSize())
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
-        intervalHost.Add("TextBlock").Text("ms").FontSize("7").IsHitTestVisible("False")
-            .HorizontalAlignment("Right").VerticalAlignment("Top").Margin("0,1,3,0")
-            .Foreground("{DynamicResource TextSub}")
 
         ; 鼠标动作
         ma := settingsPanel.Add("Grid").Margin("0,8,0,0")
@@ -411,14 +408,15 @@ class SearchComboGui {
             . '</Grid.ColumnDefinitions>'
             . '<Grid Grid.Row="0" Grid.ColumnSpan="5" Margin="0,0,78,0">'
             . '<TextBlock Text="' n '." FontWeight="SemiBold" VerticalAlignment="Center" HorizontalAlignment="Left" Foreground="{DynamicResource TextMain}" FontSize="' fs '"/>'
-            . '<StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">'
-            . CmdEditorForm.LabelXaml("备注", {FontSize: fs})
-            . '<TextBox Name="' this._TN(n, "Remark") '" Style="{StaticResource RmtSingleLineTextBox}" Width="200" Height="28" MinHeight="28" Margin="4,0,0,0" VerticalAlignment="Center" VerticalContentAlignment="Center" Padding="4,0" FontSize="' fs '"'
-            . ' Background="{DynamicResource InputBg}" Foreground="{DynamicResource InputText}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>'
-            . '</StackPanel>'
             . '</Grid>'
-            . CmdEditorForm.LabelXaml("搜索类型", {Grid_Row: 1, Grid_Column: 0, FontSize: fs})
-            . '<ComboBox Name="' this._TN(n, "Type") '" Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="3" Width="200" Height="28" MinHeight="28" HorizontalAlignment="Left" VerticalAlignment="Center" VerticalContentAlignment="Center" FontSize="' fs '">' typeItems '</ComboBox>'
+            . CmdEditorForm.LabelXaml("搜索目标", {Grid_Row: 1, Grid_Column: 0, FontSize: fs})
+            . '<Grid Grid.Row="1" Grid.Column="2" HorizontalAlignment="Stretch">'
+            . '<Grid.ColumnDefinitions><ColumnDefinition Width="140"/><ColumnDefinition Width="8"/><ColumnDefinition Width="' CmdEditorForm.LabelWidth() '"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
+            . '<ComboBox Name="' this._TN(n, "Type") '" Grid.Column="0" Height="28" MinHeight="28" HorizontalAlignment="Stretch" VerticalAlignment="Center" VerticalContentAlignment="Center" FontSize="' fs '">' typeItems '</ComboBox>'
+            . CmdEditorForm.LabelXaml("备注", {Grid_Column: 2, FontSize: fs})
+            . '<TextBox Name="' this._TN(n, "Remark") '" Grid.Column="3" Style="{StaticResource RmtSingleLineTextBox}" Height="28" MinHeight="28" VerticalAlignment="Center" FontSize="' fs '"'
+            . ' Background="{DynamicResource InputBg}" Foreground="{DynamicResource InputText}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>'
+            . '</Grid>'
             . '<Button Name="' this._TN(n, "PreviewBtn") '" Grid.Row="2" Grid.Column="0"'
             . ' Width="Auto" Margin="-7,0,4,0" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Cursor="Hand" Focusable="False"'
             . ' Tag="0" ToolTip="' GetLang("搜索范围") '"'
@@ -888,10 +886,7 @@ class SearchComboGui {
         if (!IsObject(this.ui))
             return
         ; 满足个数下拉：程序化 _SetCombo 也会触发 TextChanged，用值守卫
-        ; 搜索次数无限时隐藏「未找到后的指令」
-        isInfinite := this.ui.Query("SearchCountCon") == GetLang("无限")
-        this.SetConArrState(this.FalseConArr2(), false, !isInfinite)
-
+        ; 找到与未找到的后续指令始终可编辑。
         CountValue := this.ui.Query("SearchCountCon") == GetLang("无限") ? -1 : this.ui.Query("SearchCountCon")
         isCount := IsNumber(CountValue) && (CountValue == -1 || CountValue > 1)
         this.SetConArrState(this.CountTogArr, false, isCount)
@@ -901,13 +896,6 @@ class SearchComboGui {
         this.SetConArrState(this.MouseSpeedArr, false, isMouseSpeed)
         isMouseClick := mouseAction == "移动并左击" || mouseAction == "移动至目标右键点击1次"
         this.SetConArrState(this.MouseClickArr, false, isMouseClick)
-    }
-
-    FalseConArr2() {
-        if (!ObjHasOwnProp(this, "_FalseConArr")) {
-            this._FalseConArr := ["FalseMacroTipCon", "FalseMacroHost"]
-        }
-        return this._FalseConArr
     }
 
     ; ---------------- 数据 ----------------

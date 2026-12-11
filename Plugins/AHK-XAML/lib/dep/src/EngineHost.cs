@@ -2046,6 +2046,54 @@ public partial class AhkWpfEngine
         }
     }
 
+    // 初始化数据和界面缩放落定后、首帧揭盖前补足表单宽度。
+    // 只处理指令窗口；不接管后续拖边、缩放或内容区自身的横向滚动。
+    private void FitCommandEditorWidth()
+    {
+        if (win.FindName("CmdEditorTitle") == null) return;
+        var root = win.Content as FrameworkElement;
+        if (root == null) return;
+        var bodyScroll = win.FindName("CmdEditorBodyScroll") as ScrollViewer;
+        for (int pass = 0; pass < 3; pass++)
+        {
+            win.UpdateLayout();
+            double overflow = 0;
+            if (bodyScroll != null && bodyScroll.IsVisible)
+                overflow = Math.Max(0, bodyScroll.ExtentWidth - bodyScroll.ViewportWidth);
+            Action<DependencyObject> inspect = node =>
+            {
+                var grid = node as Grid;
+                if (grid == null || !grid.IsVisible || grid.ActualWidth <= 0) return;
+                // 内层滚动区/键盘 Viewbox 有自己的适配逻辑，不按其内容撑大窗口。
+                for (DependencyObject parent = LogicalTreeHelper.GetParent(grid);
+                    parent != null && parent != win; parent = LogicalTreeHelper.GetParent(parent))
+                    if (parent is ScrollViewer || parent is Viewbox) return;
+                // 无正文 ScrollViewer 的专用布局也要容纳缩放后的固定列。
+                // 读取排版后的列宽，沿用引擎对固定列、Auto 与 * 列的实际缩放规则。
+                double columns = 0;
+                foreach (var column in grid.ColumnDefinitions) columns += column.ActualWidth;
+                // Grid 可按固定列排得比父级分配的槽位更宽，不能只看 ActualWidth。
+                Rect slot = System.Windows.Controls.Primitives.LayoutInformation.GetLayoutSlot(grid);
+                double available = Math.Min(grid.ActualWidth,
+                    Math.Max(0, slot.Width - grid.Margin.Left - grid.Margin.Right));
+                overflow = Math.Max(overflow, columns - available);
+            };
+            inspect(root);
+            WalkLogicalTree(root, inspect);
+            if (overflow <= 0.1) break;
+            // 向上取整并留 1 DIP 余量，避免不同 DPI 的像素取整重新触发滚动条。
+            double next = Math.Min(win.MaxWidth, Math.Ceiling(win.ActualWidth + overflow) + 1);
+            if (next <= win.ActualWidth + 0.1) break;
+            // Height 自动适高时，WPF 会在尺寸通知中回写旧宽度；暂切 Manual 再恢复。
+            SizeToContent sizing = win.SizeToContent;
+            win.SizeToContent = SizeToContent.Manual;
+            win.Width = next;
+            win.UpdateLayout();
+            win.SizeToContent = sizing;
+        }
+        win.UpdateLayout();
+    }
+
     private void CenterEditor(IntPtr monitor)
     {
         if (win.WindowState != WindowState.Normal
@@ -2064,8 +2112,13 @@ public partial class AhkWpfEngine
         win.MinHeight = Math.Min(win.MinHeight, height);
         win.MaxWidth = Math.Min(win.MaxWidth, width);
         win.MaxHeight = Math.Min(win.MaxHeight, height);
+        FitCommandEditorWidth();
+        // HWND 的 ActualWidth 可能仍是上一轮尺寸，不能把刚补足的 Width 写回旧值。
+        double openingWidth = Math.Min(
+            win.SizeToContent == SizeToContent.Manual || win.SizeToContent == SizeToContent.Height
+                ? win.Width : win.ActualWidth, width);
         // 先写位置再改尺寸：Left/Top 仍是 NaN 时先改宽高会落到 (0,0)。
-        double left = info.rcWork.left / dpi.M11 + Math.Max(0, (width - Math.Min(win.ActualWidth, width)) / 2);
+        double left = info.rcWork.left / dpi.M11 + Math.Max(0, (width - openingWidth) / 2);
         double top = info.rcWork.top / dpi.M22 + Math.Max(0, (height - Math.Min(win.ActualHeight, height)) / 2);
         win.Left = left;
         win.Top = top;
@@ -2073,7 +2126,7 @@ public partial class AhkWpfEngine
         // Browser actions show different rows. Preserve SizeToContent so switching actions
         // can still change the height after the initial placement has completed.
         if (win.SizeToContent == SizeToContent.Manual || win.SizeToContent == SizeToContent.Height)
-            win.Width = Math.Min(win.ActualWidth, width);
+            win.Width = openingWidth;
         if (win.SizeToContent == SizeToContent.Manual || win.SizeToContent == SizeToContent.Width)
             win.Height = Math.Min(win.ActualHeight, height);
     }

@@ -235,6 +235,8 @@
         systemPrompt := AiAssist.BuildSystemPrompt(t, selectedIndex, this.HasOwnProp("_aiTaskProfile") ? this._aiTaskProfile : "")
         if (this.HasOwnProp("_aiRequestText"))
             systemPrompt .= AiAssist.RequestContext(this._aiRequestText)
+        if (this.HasOwnProp("_aiKnowledgeContext"))
+            systemPrompt .= this._aiKnowledgeContext
         msgs.Push(Map("role", "system", "content", systemPrompt))
         if (IsObject(this._aiHist) && this._aiHist.Has(t)) {
             arr := this._aiHist[t]
@@ -251,7 +253,7 @@
                 start--
             }
             ; 独立的浏览器或文件打开任务只携带当前任务，避免旧工具循环。
-            if (this.HasOwnProp("_aiTaskProfile") && (this._aiTaskProfile == "browser" || this._aiTaskProfile == "file_open")) {
+            if (this.HasOwnProp("_aiTaskProfile") && (this._aiTaskProfile == "browser" || this._aiTaskProfile == "file_open" || AiRequestPolicy.DirectCommand(this._aiTaskProfile) != "")) {
                 if (this.HasOwnProp("_aiTaskHistoryStart"))
                     start := this._aiTaskHistoryStart
             }

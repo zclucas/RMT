@@ -47,9 +47,44 @@ class AiRequestPolicy {
         return hasAttachments && RegExMatch(target, 'i)^(?:文件\s*)?[^\\/<>:"|?*\r\n]+\.[a-z0-9]{1,12}$') > 0
     }
 
+    ; 独立软件问答只检索文档；分析当前配置或附件保留完整工具。
+    static IsKnowledgeQuestion(text) {
+        if (!RegExMatch(text, "i)(RMT|若梦兔|若小兔|Bunny|宏|触发|指令|配置|设置|驱动|VIIPER|热键|按键|录制|数组|变量|插件|模型|API|知识库|手册|软件|macro|trigger|config|driver|hotkey|plugin|model)"))
+            return false
+        if (RegExMatch(text, "i)(当前|这[个条份步]|选中|我的|第\s*\d+|附件|分析|排查|诊断|检查|修改|新增|生成|创建|删除|保存|运行|执行|打开|启动|安装|卸载|导入|导出|下载|上传|点击|按下|输入|截图|发送|current|selected|my\b|attached|analy[sz]e|diagnos|inspect|edit|create|delete|save|execute|run\b|open\b|launch\b|install|click\b|type\b|send\b)"))
+            return false
+        return RegExMatch(text, "i)([？?]|怎么|如何|为什么|能否|是否|什么|哪些|哪里|多少|说明|介绍|解释|^(?:why|how|what|where|can|could|does|is)\b)") > 0
+    }
+
+    static DirectCommand(profile) {
+        switch profile {
+            case "direct_wait": return "等待"
+            case "direct_type": return "输入文本"
+            case "direct_key": return "按键"
+        }
+        return ""
+    }
+
     static RequestProfile(text, hasAttachments := false) {
         if (this.IsFileOpenRequest(text, hasAttachments) && !this.WantsWeb(text))
             return "file_open"
+        if (!hasAttachments && !this.WantsWeb(text)) {
+            if (this.IsKnowledgeQuestion(text))
+                return "knowledge"
+            ; 完整匹配单个明确动作，复合任务仍走通用流程。
+            request := Trim(text)
+            if (RegExMatch(request, "^(?:请)?等待\s*\d+(?:\.\d+)?\s*(?:毫秒|秒)[。！!]*$"))
+                return "direct_wait"
+            if (RegExMatch(request, "^(?:请|请帮我|帮我)?(?:在当前窗口)?输入(?:文本|文字)[：:][\s\S]+$")
+                && !RegExMatch(request, "然后|之后|并且|同时|再(?:点击|按下|打开|运行|执行)"))
+                return "direct_type"
+            if (RegExMatch(request, "i)^(?:请)?按下\s*(?:[A-Za-z0-9]+\+)*[A-Za-z0-9]+\s*(?:组合键|键)?[。！!]*$"))
+                return "direct_key"
+            task := RegExReplace(request, "不要运行|不运行|不执行|不导入(?:当前配置)?", "")
+            if (RegExMatch(request, "生成|新建|新增|创建|修改|编辑") && RegExMatch(request, "宏|RMT配置|可复用配置|独立配置")
+                && !RegExMatch(task, "[？?]|怎么|如何|能否|是否|为什么|什么|哪些|哪里|吗[。！!]*$|打开|点击|按下|输入文本|截图|拖拽|激活|立即|运行|执行"))
+                return "macro"
+        }
         profile := hasAttachments ? "" : this.TaskProfile(text)
         ; 浏览器搜索仍直接操作浏览器；时效性问答和其他任务可使用检索工具。
         if (this.WantsWeb(text) && (profile != "browser" || this.ExplicitWebRequest(text)))
@@ -67,7 +102,11 @@ class AiRequestPolicy {
     }
 
     static AllowsTool(profile, name) {
-        if (profile == "browser" || profile == "file_open")
+        if (profile == "knowledge")
+            return name == "search_knowledge"
+        if (profile == "macro")
+            return InStr("|search_knowledge|list_macros|read_macro|read_macro_step|validate_macro|mcp_tools|mcp_call|mcp_build_macro|instruction_schema|create_instruction|add_macro|update_macro|set_macro_step_enabled|preview_macro_step_edit|apply_macro_step_edit|undo_macro_step_edit|read_file|list_dir|write_file|", "|" name "|") > 0
+        if (profile == "browser" || profile == "file_open" || this.DirectCommand(profile) != "")
             return name == "list_instructions" || name == "execute_instruction"
         return profile != "action" || (name != "web_search" && name != "web_fetch")
     }
@@ -75,6 +114,8 @@ class AiRequestPolicy {
     static AllowsCall(profile, name, args) {
         if (!this.AllowsTool(profile, name))
             return false
+        if (this.DirectCommand(profile) != "")
+            return InStr("|" this.DirectCommand(profile) "|窗口列表|控件列表|", "|" args.Get("command", "") "|") > 0
         if (profile == "file_open")
             return InStr("|运行|窗口列表|控件列表|", "|" args.Get("command", "") "|") > 0
         if (profile != "browser")

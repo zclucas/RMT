@@ -262,8 +262,15 @@ jobs:
           foreach ($arch in 'x64', 'x86') {
             Assert-ZipEntry (Join-Path $outDir "RMTv$($env:RMT_TAG_VERSION)_$arch.zip") 'Thread/Update.exe'
             Assert-ZipEntry (Join-Path $outDir "RMTAssets_$arch/RMT.zip") 'Update.exe'
-            Assert-ZipEntry (Join-Path $outDir "RMTv$($env:RMT_TAG_VERSION)_$arch.zip") 'index.html'
-            Assert-ZipEntry (Join-Path $outDir "RMTAssets_$arch/RMT.zip") 'index.html'
+            Assert-ZipEntry (Join-Path $outDir "RMTv$($env:RMT_TAG_VERSION)_$arch.zip") 'Docs/index.html'
+            Assert-ZipEntry (Join-Path $outDir "RMTAssets_$arch/RMT.zip") 'Docs/index.html'
+            foreach ($knowledge in Get-ChildItem -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'Docs/Web/Knowledge') -Recurse -Filter '*.md' -File) {
+              $relative = [IO.Path]::GetRelativePath((Join-Path $env:GITHUB_WORKSPACE 'Docs/Web/Knowledge'), $knowledge.FullName).Replace('\', '/')
+              Assert-ZipEntry (Join-Path $outDir "RMTv$($env:RMT_TAG_VERSION)_$arch.zip") "Docs/Knowledge/$relative"
+              Assert-ZipEntry (Join-Path $outDir "RMTAssets_$arch/RMT.zip") "Docs/Knowledge/$relative"
+            }
+            Assert-ZipEntry (Join-Path $outDir "RMTv$($env:RMT_TAG_VERSION)_$arch.zip") 'Docs/Knowledge/Manual/指令手册.md'
+            Assert-ZipEntry (Join-Path $outDir "RMTAssets_$arch/RMT.zip") 'Docs/Knowledge/Manual/指令手册.md'
           }
 
       - name: 写入 release-info.json

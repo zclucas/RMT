@@ -585,8 +585,7 @@ class TranslateGlossaryGui extends TranslateGui {
             style.Add("Style.Triggers").Add("DataTrigger").Binding("{Binding Text, ElementName=" field "}").Value("")
                 .Add("Setter").Property("Visibility").Value("Visible")
         }
-        addBtn := CmdEditorForm.IconButton(add, "BtnGlossAdd", 0xE710, "添加术语对照").Grid_Column(4)
-        addBtn.InjectResources(XamlFluentButtonStyle())
+        CmdEditorForm.IconButton(add, "BtnGlossAdd", 0xE710, "添加术语对照").Grid_Column(4)
         textPanel := editor.Add("StackPanel").Name("GlossaryTextPanel").Visibility("Hidden")
         textPanel.Add("TextBlock").Text(GetLang("每行一条 key=value；支持复制、粘贴和批量修改。"))
             .TextWrapping("Wrap").Foreground("{DynamicResource TextSub}").Margin("0,0,0,6")
@@ -596,7 +595,7 @@ class TranslateGlossaryGui extends TranslateGui {
             .ScrollViewer_HorizontalScrollBarVisibility("Auto")
             .ToolTip(GetLang("字段中的等号写成\=，换行写成\n，反斜杠写成\\。译文可直接包含等号。"))
         glossFoot := body.Add("StackPanel").Orientation("Horizontal").HorizontalAlignment("Center").Margin("0,8,0,0")
-        AddCmdOkBtn(glossFoot).InjectResources(XamlFluentPrimaryButtonStyle())
+        AddCmdOkBtn(glossFoot)
         xaml := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", height)
         this.ui := XAMLHost(StrReplace(xaml, "%app%", main.ToString()), "", this.OwnerHwnd)
         CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd)

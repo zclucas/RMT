@@ -86,7 +86,7 @@ function Expand-RmtPackage([string]$Zip, [string]$Destination, [string]$Arch, [s
             if ($relative -ieq $legacyExe) {
                 $relative = 'RMT.exe'
             } elseif ($relative -inotin @('RMT.exe', 'index.html', 'LICENSE', 'DISCLAIMER.md', 'README.md', 'README.en.md') -and
-                    $relative -notmatch '^(Audio|Images|Joy|Lang|MinTool|Plugins|Thread)\\') {
+                    $relative -notmatch '^(Audio|Docs|Images|Joy|Lang|MinTool|Plugins|Thread)\\') {
                 continue
             }
             if ($relative -match '^Images\\(?:ScreenShot|FreePaste)(?:\\|$)') { continue }

@@ -52,7 +52,9 @@ class InputBtnXamlGui {
             case 1:
                 return "Width=`"365`" Height=`"200`""
             case 4:
-                return "Width=`"370`" Height=`"170`""
+                ; 三个 88 DIP 按钮、两个 50 DIP 间隔及正文左右留白。
+                width := Max(370, Ceil(3 * 88 * XAMLHost.GetUiScale() + 100 + 24) + 2)
+                return 'Width="' width '" Height="170"'
             case 5:
                 return "Width=`"365`" Height=`"220`""
             case 6:
