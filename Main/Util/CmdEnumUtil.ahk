@@ -143,7 +143,11 @@ CmdEnumMoveModeNames() => ["绝对移动", "相对移动", "游戏视角", "不�
 CmdEnumRefNames() => ["屏幕", "窗口"]
 CmdEnumCondiNames() => ["无", "继续条件", "退出条件"]
 CmdEnumIntervalNames() => ["固定", "随机"]
+; 旧配置数字固定为 1=按下、2=松开、3=点击，不能随界面顺序调整。
 CmdEnumKeyActNames() => ["按下", "松开", "点击"]
+CmdEnumKeyActDisplayNames() => ["点击", "按下", "松开"]
+; 先解析旧数字或各语言动作名，再按显示顺序求索引。
+CmdEnumKeyActDisplayIndex(value) => CmdEnumIndex(CmdEnumKeyAct(value), CmdEnumKeyActDisplayNames())
 CmdEnumBgOperNames() => ["点击", "双击", "按下", "松开", "移动", "拖拽", "A到B拖拽"]
 CmdEnumBGMouseNames() => ["左键", "中键", "右键", "滚轮", "光标"]
 CmdEnumMouseBtnNames() => ["左键", "中键", "右键", "滚轮"]
@@ -640,7 +644,7 @@ MouseFromLegacyBG(data) {
 
 MouseToBackgroundData(data) {
     result := BGMouseData()
-    for field in ["SerialStr", "PosVarX", "PosVarY", "EndPosVarX", "EndPosVarY", "MouseMoveMode", "Speed", "ClickTime"] {
+    for field in ["SerialStr", "PosVarX", "PosVarY", "EndPosVarX", "EndPosVarY", "MouseMoveMode", "Speed", "ClickTime", "ClickInterval"] {
         if (data.HasOwnProp(field))
             result.%field% := data.%field%
     }
@@ -657,6 +661,7 @@ MouseToBackgroundData(data) {
         result.ScrollV := 0, result.ScrollH := 0
         result.ScrollAction := result.OperateType
         result.ScrollCount := data.ScrollCount
+        result.ScrollInterval := data.HasOwnProp("ScrollInterval") ? data.ScrollInterval : 0
     }
     return result
 }

@@ -124,7 +124,10 @@ CommandDefaultRules(cmd, data, defaults) {
             use("EndPosVarX EndPosVarY", absolute && value("ActionType") == "A到B拖拽")
             use("RefMode", absolute)
             use("WinInfo", MouseOperationType(data) != "屏幕")
-            use("ClickTime", MouseOperationType(data) == "后台窗口" && MMProExecuteAction(data) == "点击")
+            click := MMProMouseObject(data) != "滚轮" && MMProExecuteAction(data) == "点击"
+            use("ClickTime", click)
+            use("ClickInterval", click && MMProClickCount(data) != 1)
+            use("ScrollInterval", MMProMouseObject(data) == "滚轮" && !value("LegacyWheelAxes") && value("ScrollCount") != 1)
             use("ScrollV ScrollH", value("LegacyWheelAxes"))
         case "按键":
             axis := value("IsAxis") && InStr(value("KeyName"), "JoyAxis")
@@ -199,6 +202,7 @@ CommandDefaultRules(cmd, data, defaults) {
             action := value("MouseType") == "光标" ? "移动" : value("OperateType")
             use("ScrollV ScrollH", scroll)
             use("ClickTime", !scroll && (action == "点击" || action == "双击"))
+            use("ClickInterval", !scroll && action == "双击")
             use("EndPosVarX EndPosVarY", !scroll && action == "A到B拖拽")
             use("Speed", !scroll && (action == "移动" || action == "拖拽" || action == "A到B拖拽"))
             use("MouseMoveMode", action != "A到B拖拽")

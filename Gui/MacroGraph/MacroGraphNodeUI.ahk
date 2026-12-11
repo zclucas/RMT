@@ -67,7 +67,7 @@ class MacroGraphNodeUIMixin {
 
             ; 按键类型下拉 —— 标签与下拉同行
             this._AddComboRow(body, "TypeRow_" id, GetLang("按键操作"), "TypeCmb_" id
-                , [GetLang("按下"), GetLang("松开"), GetLang("点击")], this._KeyActionIndex(d.ktype), true)
+                , GetLangArr(this._KeyActionNames()), this._KeyActionIndex(d.ktype), true)
 
             isClick := d.ktype == GetLang("点击")
             showInter := isClick && IsNumber(d.count) && (d.count + 0) > 1
@@ -80,7 +80,7 @@ class MacroGraphNodeUIMixin {
             isAnalog := InStr(d.key, ":") || InStr(d.HasOwnProp("raw") ? d.raw : "", ":")
             body.Add("TextBlock").Name("JoySum_" id).Text(this._JoyCmdSummary(d)).Foreground("{DynamicResource EditText}").FontWeight("Bold").FontSize(this._MGFontSize(13)).TextWrapping("Wrap")
             this._AddComboRow(body, "TypeRow_" id, GetLang("按键操作"), "TypeCmb_" id
-                , [GetLang("按下"), GetLang("松开"), GetLang("点击")], this._KeyActionIndex(d.ktype), !isAnalog)
+                , GetLangArr(this._KeyActionNames()), this._KeyActionIndex(d.ktype), !isAnalog)
             isClick := d.ktype == GetLang("点击")
             showInter := isClick && IsNumber(d.count) && (d.count + 0) > 1
             this._AddFieldRow(body, "HoldRow_" id, GetLang("点击时长"), "Hold_" id, d.hold, !isAnalog && isClick, true, id, "hold", , , , , GetLang("从按下到松开的毫秒数。"))

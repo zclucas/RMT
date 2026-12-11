@@ -1119,7 +1119,7 @@ class MacroGraphFormalMixin {
 
     _FillBGKeyBody(id, d, body) {
         lw := this._FormalLW(), cw := this._FormalCW()
-        typeNames := GetLangArr(["按下", "松开", "点击"])
+        typeNames := GetLangArr(this._KeyActionNames())
         tt := CmdEnumKeyAct(d.HasOwnProp("bgKeyType") ? d.bgKeyType : "按下")
         fs := d.HasOwnProp("frontStr") ? d.frontStr : ""
         keyStr := d.HasOwnProp("bgKeyStr") ? d.bgKeyStr : ""
@@ -1131,7 +1131,7 @@ class MacroGraphFormalMixin {
         frontRow := body.Add("StackPanel").Name("BgkFrontRow_" id).Orientation("Horizontal").Margin("0,5,0,0")
         this._MakeWindowBindingCombo(frontRow, "BgkFront_" id, fs, "130")
         frontRow.Add("Button").Name("BgkFrontEdit_" id).Content(GetLang("编辑")).FontSize(this._MGFontSize(11)).Height("20").Margin("4,0,0,0").Padding("8,0").Cursor("Hand")
-        this._AddComboRow(body, "BgkTypeRow_" id, GetLang("按键操作"), "BgkTypeCmb_" id, typeNames, CmdEnumIndex(tt, CmdEnumKeyActNames()), true, true, lw, cw)
+        this._AddComboRow(body, "BgkTypeRow_" id, GetLang("按键操作"), "BgkTypeCmb_" id, typeNames, this._KeyActionIndex(tt), true, true, lw, cw)
         this._AddFieldRow(body, "BgkTimeRow_" id, GetLang("点击时长"), "BgkTime_" id, ctm, isClick, true, "", "", "", lw, cw, , GetLang("从按下到松开的毫秒数。"))
         this._AddFieldRow(body, "BgkCountRow_" id, GetLang("点击次数"), "BgkCount_" id, cc, isClick, true, "", "", "", lw, cw)
         this._AddFieldRow(body, "BgkInterRow_" id, GetLang("每次间隔"), "BgkInter_" id, ci, isClick, true, "", "", "", lw, cw, , GetLang("两次操作之间等待的毫秒数。"))

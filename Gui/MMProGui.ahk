@@ -134,7 +134,7 @@ class MMProGui {
         winInput := body.Add("Grid").Name("WinInfoRow").Grid_Row(1).Grid_Column(3).Visibility("Hidden")
         winInput.Cols("*", "Auto")
         CmdEditorForm.WindowBindingCombo(winInput, "WinInfoCon").Grid_Column(0).FontSize(CmdEditorForm.FontSize())
-        CmdEditorForm.IconButton(winInput, "BtnWinInfoEdit", 0xE70F, "编辑").Grid_Column(1)
+        CmdEditorForm.IconButton(winInput, "BtnWinInfoEdit", 0xE70F, "编辑").Background("Transparent").Grid_Column(1)
             .Margin("8,0,0,0").HorizontalAlignment("Left").VerticalAlignment("Center")
 
         ; 行3：移动方式 + 移动速度
@@ -180,17 +180,35 @@ class MMProGui {
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize())
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
 
-        ; 滚动次数紧接移动方式；点击次数位于目标点下方。
-        for spec in [["ScrollCountRow", "滚动次数", "ScrollCountCon", 4], ["ClickCountRow", "点击次数", "ClickCountCon", 7]] {
+        ; 滚动次数与点击次数按操作互斥显示，均位于目标点下方。
+        for spec in [["ScrollCountRow", "滚动次数", "ScrollCountCon", 7], ["ClickCountRow", "点击次数", "ClickCountCon", 7]] {
             countRow := body.Add("Grid").Name(spec[1]).Grid_Row(spec[4]).Grid_ColumnSpan(4).Height(36).Visibility("Collapsed")
             countRow.Cols(CmdEditorForm.LabelWidth(), "*", CmdEditorForm.LabelWidth() + 20, "*")
             CmdEditorForm.Label(countRow, spec[2]).Grid_Column(0).VerticalAlignment("Center")
             countRow.Add("ComboBox").Grid_Column(1).Name(spec[3]).Height(26).MinHeight(26).IsEditable("True")
+            if (spec[1] == "ClickCountRow")
+                clickCountRow := countRow
+            else
+                scrollCountRow := countRow
         }
-        clickRow := body.Add("Grid").Name("BGClickTimeRow").Grid_Row(8).Grid_ColumnSpan(4).Height(36).Visibility("Collapsed")
-        clickRow.Cols(CmdEditorForm.LabelWidth(), "*", CmdEditorForm.LabelWidth() + 20, "*")
-        CmdEditorForm.Label(clickRow, "点击时间").Grid_Column(0).VerticalAlignment("Center").ToolTip(GetLang("从按下到松开的毫秒数。"))
-        clickRow.Add("TextBox").Name("BGClickTimeCon").Grid_Column(1).Height(26).Style("{StaticResource RmtSingleLineTextBox}")
+        CmdEditorForm.Label(scrollCountRow, "滚动间隔").Name("ScrollIntervalLabel").Grid_Column(2).Margin("20,0,0,0").VerticalAlignment("Center")
+            .ToolTip(GetLang("两次操作之间等待的毫秒数。"))
+        scrollCountRow.Add("ComboBox").Name("ScrollIntervalCon").Grid_Column(3).Height(26).MinHeight(26).IsEditable("True")
+            .VerticalContentAlignment("Center").Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
+            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
+        ; 点击时间紧接点击次数，在同一行的右列选择数值或变量。
+        CmdEditorForm.Label(clickCountRow, "点击时间").Grid_Column(2).Margin("20,0,0,0").VerticalAlignment("Center")
+            .ToolTip(GetLang("从按下到松开的毫秒数。"))
+        clickCountRow.Add("ComboBox").Name("ClickTimeCon").Grid_Column(3).Height(26).MinHeight(26).IsEditable("True")
+            .VerticalContentAlignment("Center").Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
+            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
+        intervalRow := body.Add("Grid").Name("ClickIntervalRow").Grid_Row(8).Grid_ColumnSpan(4).Height(36).Visibility("Collapsed")
+        intervalRow.Cols(CmdEditorForm.LabelWidth(), "*", CmdEditorForm.LabelWidth() + 20, "*")
+        CmdEditorForm.Label(intervalRow, "点击间隔").Name("ClickIntervalLabel").Grid_Column(0).VerticalAlignment("Center")
+            .ToolTip(GetLang("两次操作之间等待的毫秒数。"))
+        intervalRow.Add("ComboBox").Name("ClickIntervalCon").Grid_Column(1).Height(26).MinHeight(26).IsEditable("True")
+            .VerticalContentAlignment("Center").Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
+            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
         ; 旧指令可同时滚动两轴，保留原值和编辑入口。
         wheelRow := body.Add("Grid").Name("LegacyWheelRow").Grid_Row(9).Grid_ColumnSpan(4).Height(36).Visibility("Collapsed")
         wheelRow.Cols(CmdEditorForm.LabelWidth(), "*", CmdEditorForm.LabelWidth() + 20, "*")
@@ -223,6 +241,9 @@ class MMProGui {
         this.ui.OnEvent("MouseMoveModeCombo", "SelectionChanged", ObjBindMethod(this, "OnTypeChange"))
         this.ui.OnEvent("ActionTypeCombo", "SelectionChanged", ObjBindMethod(this, "OnTypeChange"))
         this.ui.OnEvent("MouseObjectCombo", "SelectionChanged", ObjBindMethod(this, "OnObjectChange"))
+        for eventName in ["TextChanged", "SelectionChanged", "DropDownClosed"]
+            for control in ["ClickCountCon", "ScrollCountCon"]
+                this.ui.OnEvent(control, eventName, ObjBindMethod(this, "OnTypeChange"))
         for field in ["PosVarX", "PosVarY"]
             this.ui.OnEvent(field, "GotKeyboardFocus", (*) => this._posTarget := "PosVar")
         for field in ["EndPosVarX", "EndPosVarY"]
@@ -363,7 +384,9 @@ class MMProGui {
 
         this._SetCombo("ClickCountCon", GetGuiVarArr(), GetLang(MMProClickCount(this.Data)))
         this._SetCombo("ScrollCountCon", GetGuiVarArr(), GetLang(this.Data.HasOwnProp("ScrollCount") ? this.Data.ScrollCount : 1))
-        this.ui.Update("BGClickTimeCon", "Text", this.Data.HasOwnProp("ClickTime") ? this.Data.ClickTime : 50)
+        this._SetCombo("ScrollIntervalCon", GetGuiVarArr(), GetLang(this.Data.HasOwnProp("ScrollInterval") ? this.Data.ScrollInterval : 0))
+        this._SetCombo("ClickTimeCon", GetGuiVarArr(), GetLang(this.Data.HasOwnProp("ClickTime") ? this.Data.ClickTime : 50))
+        this._SetCombo("ClickIntervalCon", GetGuiVarArr(), GetLang(this.Data.HasOwnProp("ClickInterval") ? this.Data.ClickInterval : 0))
         this.ui.Update("LegacyScrollV", "Text", this.Data.HasOwnProp("ScrollV") ? this.Data.ScrollV : 1)
         this.ui.Update("LegacyScrollH", "Text", this.Data.HasOwnProp("ScrollH") ? this.Data.ScrollH : 0)
         this.OnTypeChange()
@@ -431,6 +454,26 @@ class MMProGui {
             RmtDialog.Info(GetLang("移动速度请输入0~100的数字"))
             return false
         }
+        if (this._TypeValue() == "点击") {
+            count := this.ui.Query("ClickCountCon")
+            for control in ["ClickTimeCon", "ClickIntervalCon"] {
+                if (control == "ClickIntervalCon" && IsNumber(count) && count <= 1)
+                    continue
+                value := this.ui.Query(control)
+                if (IsNumber(value) && value < 0) {
+                    RmtDialog.Info(GetLang("点击时间和点击间隔必须为非负数。"))
+                    return false
+                }
+            }
+        }
+        if (this._ObjectValue() == "滚轮") {
+            count := this.ui.Query("ScrollCountCon")
+            interval := this.ui.Query("ScrollIntervalCon")
+            if ((!IsNumber(count) || count > 1) && IsNumber(interval) && interval < 0) {
+                RmtDialog.Info(GetLang("每次间隔不能为负数"))
+                return false
+            }
+        }
         return true
     }
 
@@ -470,9 +513,11 @@ class MMProGui {
             return
         action := this._TypeValue()
         isCursor := this._ObjectValue() == "光标"
-        this.ui.Update("NoMoveModeItem", "IsEnabled", isCursor ? "False" : "True")
-        if (isCursor && this._MoveMode() == "不移动")
+        isDrag := action == "拖拽" || action == "A到B拖拽"
+        if ((isCursor || isDrag) && this._MoveMode() == "不移动")
             this.ui.Update("MouseMoveModeCombo", "SelectedIndex", "0")
+        this.ui.Update("NoMoveModeItem", "IsEnabled", isCursor || isDrag ? "False" : "True")
+        this.ui.Update("NoMoveModeItem", "Visibility", isCursor || isDrag ? "Collapsed" : "Visible")
         ; A 到 B 拖拽需要两个绝对坐标；普通拖拽需要位移。
         if (action == "A到B拖拽" && this._MoveMode() != "绝对移动")
             this.ui.Update("MouseMoveModeCombo", "SelectedIndex", "0")
@@ -487,9 +532,16 @@ class MMProGui {
             this.ui.Update(name, "Visibility", noMove ? "Collapsed" : "Visible")
         legacyWheel := this._OperationType() == "后台窗口" && this._ObjectValue() == "滚轮" && this.Data.HasOwnProp("LegacyWheelAxes") && this.Data.LegacyWheelAxes
         this.ui.Update("ScrollCountRow", "Visibility", this._ObjectValue() == "滚轮" && !legacyWheel ? "Visible" : "Collapsed")
+        scrollCount := this.ui.Query("ScrollCountCon")
+        showScrollInterval := this._ObjectValue() == "滚轮" && !legacyWheel && (!IsNumber(scrollCount) || scrollCount > 1)
+        for control in ["ScrollIntervalLabel", "ScrollIntervalCon"]
+            this.ui.Update(control, "Visibility", showScrollInterval ? "Visible" : "Collapsed")
         this.ui.Update("LegacyWheelRow", "Visibility", legacyWheel ? "Visible" : "Collapsed")
         this.ui.Update("ActionTypeCombo", "IsEnabled", legacyWheel ? "False" : "True")
-        this.ui.Update("BGClickTimeRow", "Visibility", this._OperationType() == "后台窗口" && action == "点击" ? "Visible" : "Collapsed")
+        count := this.ui.Query("ClickCountCon")
+        showInterval := action == "点击" && (!IsNumber(count) || count > 1)
+        for control in ["ClickIntervalRow", "ClickIntervalLabel", "ClickIntervalCon"]
+            this.ui.Update(control, "Visibility", showInterval ? "Visible" : "Collapsed")
         this.ui.Update("ClickCountRow", "Visibility", action == "点击" ? "Visible" : "Collapsed")
         if (!isABDrag)
             this._posTarget := "PosVar"
@@ -624,12 +676,14 @@ class MMProGui {
         this.Data.MouseObject := this._ObjectValue()
         this.Data.ClickCount := GetLangKey(this.ui.Query("ClickCountCon"))
         this.Data.ScrollCount := GetLangKey(this.ui.Query("ScrollCountCon"))
+        this.Data.ScrollInterval := GetLangKey(this.ui.Query("ScrollIntervalCon"))
         this.Data.ActionType := this._TypeValue()
         this.Data.MouseMoveMode := this._MoveMode()
         ; §20 坐标基准 + 窗口信息
         this.Data.OperationType := this._OperationType()
         this.Data.RefMode := this._RefMode()
-        this.Data.ClickTime := this.ui.Query("BGClickTimeCon")
+        this.Data.ClickTime := GetLangKey(this.ui.Query("ClickTimeCon"))
+        this.Data.ClickInterval := GetLangKey(this.ui.Query("ClickIntervalCon"))
         this.Data.ScrollV := this.ui.Query("LegacyScrollV")
         this.Data.ScrollH := this.ui.Query("LegacyScrollH")
         this.Data.WinInfo := GetLangKey(this.ui.Query("WinInfoCon"))

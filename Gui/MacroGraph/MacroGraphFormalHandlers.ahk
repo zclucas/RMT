@@ -978,7 +978,7 @@ class MacroGraphFormalHandlersMixin {
             return
         if (!IsObject(state))
             state := Map()
-        types := GetLangArr(["按下", "松开", "点击"])
+        types := GetLangArr(this._KeyActionNames())
         this._EnsureComboInState(state, "BgkTypeCmb_" id, types)
         if (state.Has("BgkTypeCmb_" id) && state["BgkTypeCmb_" id] != "")
             data.Type := GetLangKey(state["BgkTypeCmb_" id])
@@ -1838,7 +1838,7 @@ class MacroGraphFormalHandlersMixin {
 
     ; 后台按键节点：编辑器确定后就地刷新内联控件值（避免整窗 _Render 闪烁）。
     _RefreshBGKeyInline(id, d) {
-        typeNames := GetLangArr(["按下", "松开", "点击"])
+        typeNames := GetLangArr(this._KeyActionNames())
         tt := CmdEnumKeyAct(d.HasOwnProp("bgKeyType") ? d.bgKeyType : "按下")
         fs := d.HasOwnProp("frontStr") ? d.frontStr : ""
         keyStr := d.HasOwnProp("bgKeyStr") ? d.bgKeyStr : ""
@@ -1847,7 +1847,7 @@ class MacroGraphFormalHandlersMixin {
         ci := d.HasOwnProp("clickInterval") ? d.clickInterval : 100
         this.ui.Update("BgkKeys_" id, "Text", keyStr)
         this.ui.Update("BgkFront_" id, "Text", fs)
-        this.ui.Update("BgkTypeCmb_" id, "SelectedIndex", CmdEnumIndex(tt, CmdEnumKeyActNames()))
+        this.ui.Update("BgkTypeCmb_" id, "SelectedIndex", this._KeyActionIndex(tt))
         this.ui.Update("BgkTime_" id, "Text", ctm)
         this.ui.Update("BgkCount_" id, "Text", cc)
         this.ui.Update("BgkInter_" id, "Text", ci)

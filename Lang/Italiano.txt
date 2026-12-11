@@ -4015,3 +4015,6 @@ VIIPER 安装或卸载可能卡顿约 1 分钟，请耐心等待，勿重复操�
 向右滚动=Scorri a destra
 前台窗口坐标按客户区计算。=Le coordinate in primo piano sono relative all’area client della finestra.
 前台窗口坐标沿用旧窗口外框。=Le coordinate mantengono l’origine precedente sul bordo esterno della finestra.
+点击间隔=Intervallo tra clic
+点击时间和点击间隔必须为非负数。=La durata e l’intervallo dei clic non possono essere negativi.
+滚动间隔=Intervallo di scorrimento

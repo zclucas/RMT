@@ -4015,3 +4015,6 @@ VIIPER 安装或卸载可能卡顿约 1 分钟，请耐心等待，勿重复操�
 向右滚动=Sağa kaydır
 前台窗口坐标按客户区计算。=Ön plan pencere koordinatları istemci alanına göredir.
 前台窗口坐标沿用旧窗口外框。=Ön plan koordinatları eski dış pencere çerçevesi başlangıcını korur.
+点击间隔=Tıklama aralığı
+点击时间和点击间隔必须为非负数。=Tıklama süresi ve aralığı negatif olamaz.
+滚动间隔=Kaydırma aralığı

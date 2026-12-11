@@ -105,7 +105,7 @@ class KeyGui {
         CmdEditorForm.Label(typeBox, "按键操作").Width(CmdEditorForm.LabelWidth()).Name("KeyTypeLabel").ToolTip(this._TypeHelpText()).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         kt := typeBox.Add("ComboBox").Name("KeyTypeCon").Width(120).Height(26).MinHeight(26).Margin("0")
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
-        for t in GetLangArr(["按下", "松开", "点击"])
+        for t in GetLangArr(this._KeyTypeNames())
             kt.Add("ComboBoxItem").Content(t)
         HoldTimeBox := bottom.Add("StackPanel").Name("HoldTimeBox").Orientation("Horizontal").VerticalAlignment("Center").Margin("40,0,0,0")
         CmdEditorForm.Label(HoldTimeBox, "点击时长").Width(CmdEditorForm.LabelWidth()).Name("HoldTimeTipCon").ToolTip(GetLang("从按下到松开的毫秒数。")).VerticalAlignment("Center").Margin("0").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
@@ -170,7 +170,7 @@ class KeyGui {
         this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "OnSureBtnClick"))
 
         ; 类型初始值
-        this.ui.Update("KeyTypeCon", "SelectedIndex", "2")   ; 默认 点击
+        this.ui.Update("KeyTypeCon", "SelectedIndex", "0")   ; 默认 点击
 
     }
 
@@ -411,9 +411,11 @@ class KeyGui {
         return triggerKey
     }
 
+    _KeyTypeNames() => CmdEnumKeyActDisplayNames()
+
     _KeyTypeIndex() {
         v := IsObject(this.ui) ? this.ui.Query("KeyTypeCon>SelectedIndex") : ""
-        return CmdEnumFromIndex(v, CmdEnumKeyActNames(), "点击")
+        return CmdEnumFromIndex(v, this._KeyTypeNames(), "点击")
     }
 
     _KeyTypeText() {
@@ -422,8 +424,8 @@ class KeyGui {
     }
 
     _SetKeyType(text) {
-        items := GetLangArr(["按下", "松开", "点击"])
-        idx := 3
+        items := GetLangArr(this._KeyTypeNames())
+        idx := 1
         for i, it in items
             if (it == text)
                 idx := i
@@ -490,7 +492,7 @@ class KeyGui {
         str3 := GetLang("按下后建议搭配一个松开，如果不松开再次按下，后续按下指令可能无效（卡键）")
         str4 := GetLang("点击时间小于200表现为点击， 大于250表现为长按")
         str5 := GetLang("点击消耗的时间：（点击时间+每次间隔）*点击次数 - 每次间隔")
-        return Format("{}`n{}`n{}`n{}`n{}", str1, str2, str3, str4, str5)
+        return Format("{}`n{}`n{}`n{}`n{}", str4, str5, str1, str2, str3)
     }
 
     OnChangeEditValue(state, ctrl, event) {

@@ -4015,3 +4015,6 @@ VIIPER 安装或卸载可能卡顿约 1 分钟，请耐心等待，勿重复操�
 向右滚动=Scroll Right
 前台窗口坐标按客户区计算。=Foreground window coordinates are relative to its client area.
 前台窗口坐标沿用旧窗口外框。=Foreground window coordinates retain the legacy outer-frame origin.
+点击间隔=Click Interval
+点击时间和点击间隔必须为非负数。=Click duration and interval must be nonnegative.
+滚动间隔=Scroll Interval

@@ -1084,12 +1084,31 @@ OnMMProOnce(tableItem, index, Data) {
     }
     if (mouseObject == "滚轮")
         button := Map("向上滚动", "WheelUp", "向下滚动", "WheelDown", "向左滚动", "WheelLeft", "向右滚动", "WheelRight").Get(action, "WheelUp")
+    if (mouseObject == "滚轮" && !ResolveMouseScrollInterval(Data, tableItem, index, count, &scrollInterval))
+        return
+    click := action == "点击" && mouseObject != "滚轮"
+    if (click && !ResolveMouseClickTiming(Data, tableItem, index, count, &clickTime, &clickInterval))
+        return
     sendAction := KeyboardSender(RuntimeChoice.Key("KeyMode", keyMode))
     loop count {
         WaitIfPaused(tableItem, index)
         if (item && item.Killed)
             return
-        SendKeyWrapper(button, 0, tableItem, index, action == "按下" || action == "松开" ? action : "点击", sendAction)
+        if (click) {
+            hold := RandomizeDurationByPercent(clickTime, MainSoftData.HoldFloat)
+            try {
+                SendKeyWrapper(button, 0, tableItem, index, "按下", sendAction)
+                InterruptibleSleep(tableItem, index, hold, false)
+            } finally {
+                SendKeyWrapper(button, 0, tableItem, index, "松开", sendAction)
+            }
+            if (A_Index < count && (!item || !item.Killed))
+                InterruptibleSleep(tableItem, index, RandomizeDurationByPercent(clickInterval, MainSoftData.PreIntervalFloat))
+        } else {
+            SendKeyWrapper(button, 0, tableItem, index, action == "按下" || action == "松开" ? action : "点击", sendAction)
+            if (mouseObject == "滚轮" && A_Index < count && (!item || !item.Killed))
+                InterruptibleSleep(tableItem, index, RandomizeDurationByPercent(scrollInterval, MainSoftData.PreIntervalFloat))
+        }
     }
 }
 
@@ -1609,8 +1628,22 @@ RunBGMouseData(tableItem, index, Data) {
                 if (!TryGetTabVarValue(&scrollCount, tableItem, index, Data.ScrollCount) || !IsNumber(scrollCount) || scrollCount < 1)
                     return
                 scrollCount := Integer(scrollCount)
-                scrollV := Data.ScrollAction == "向上滚动" ? scrollCount : Data.ScrollAction == "向下滚动" ? -scrollCount : 0
-                scrollH := Data.ScrollAction == "向右滚动" ? scrollCount : Data.ScrollAction == "向左滚动" ? -scrollCount : 0
+                if (!ResolveMouseScrollInterval(Data, tableItem, index, scrollCount, &scrollInterval))
+                    return
+                scrollV := Data.ScrollAction == "向上滚动" ? 1 : Data.ScrollAction == "向下滚动" ? -1 : 0
+                scrollH := Data.ScrollAction == "向右滚动" ? 1 : Data.ScrollAction == "向左滚动" ? -1 : 0
+                loop scrollCount {
+                    WaitIfPaused(tableItem, index)
+                    if (item && item.Killed)
+                        return
+                    if (scrollV != 0)
+                        PostMessage(0x020A, (120 * scrollV) << 16, wheelPoint, , "ahk_id " hwnd)
+                    if (scrollH != 0)
+                        PostMessage(0x020E, (120 * scrollH) << 16, wheelPoint, , "ahk_id " hwnd)
+                    if (A_Index < scrollCount && (!item || !item.Killed))
+                        InterruptibleSleep(tableItem, index, RandomizeDurationByPercent(scrollInterval, MainSoftData.PreIntervalFloat))
+                }
+                continue
             }
             if (scrollV != 0)
                 PostMessage(0x020A, (120 * scrollV) << 16, wheelPoint, , "ahk_id " hwnd)
@@ -1645,15 +1678,22 @@ RunBGMouseData(tableItem, index, Data) {
             if (Data.HasOwnProp("ClickCount") && (!TryGetTabVarValue(&clickCount, tableItem, index, Data.ClickCount) || !IsNumber(clickCount) || clickCount < 1))
                 return
             clickCount := Integer(clickCount)
+            if (!ResolveMouseClickTiming(Data, tableItem, index, clickCount, &clickTime, &clickInterval))
+                return
             loop clickCount {
+                WaitIfPaused(tableItem, index)
+                if (item && item.Killed)
+                    return
                 try {
                     SendBGMouseButton(hwnd, btnIdx, true, point, tableItem, index, clickCount == 2 && A_Index == 2)
-                    InterruptibleSleep(tableItem, index, Data.ClickTime, false)
+                    InterruptibleSleep(tableItem, index, RandomizeDurationByPercent(clickTime, MainSoftData.HoldFloat), false)
                 } finally {
                     SendBGMouseButton(hwnd, btnIdx, false, point, tableItem, index)
                 }
                 if (item && item.Killed)
                     return
+                if (A_Index < clickCount)
+                    InterruptibleSleep(tableItem, index, RandomizeDurationByPercent(clickInterval, MainSoftData.PreIntervalFloat))
             }
         } else if (oper == "按下")
             SendBGMouseButton(hwnd, btnIdx, true, point, tableItem, index)
@@ -2927,4 +2967,22 @@ OnScreenShot(tableItem, cmd, index) {
     if (Data.ResultSaveName != "") {
         MySetGlobalVariable([Data.ResultSaveName], [filePath], false)
     }
+}
+
+; 前后台鼠标共用数值/变量解析，持续时间与每次间隔分别应用对应的浮动设置。
+ResolveMouseClickTiming(data, tableItem, index, count, &clickTime, &clickInterval) {
+    clickInterval := 0
+    if (!TryGetTabVarValue(&clickTime, tableItem, index, data.HasOwnProp("ClickTime") ? data.ClickTime : 50)
+        || !IsNumber(clickTime) || clickTime < 0)
+        return false
+    if (count > 1 && (!TryGetTabVarValue(&clickInterval, tableItem, index, data.HasOwnProp("ClickInterval") ? data.ClickInterval : 0)
+        || !IsNumber(clickInterval) || clickInterval < 0))
+        return false
+    return true
+}
+
+ResolveMouseScrollInterval(data, tableItem, index, count, &interval) {
+    interval := 0
+    return count <= 1 || (TryGetTabVarValue(&interval, tableItem, index, data.HasOwnProp("ScrollInterval") ? data.ScrollInterval : 0)
+        && IsNumber(interval) && interval >= 0)
 }

@@ -34,98 +34,72 @@ class JoyCheckGui extends JoyGui {
 
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(CmdEditorForm.FontSize())
         main.Rows(titleHeight, "*")
-        chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight)
+        XAMLHost.AddCmdTitleBar(main, title, titleHeight, , , , , , false)
 
-        body := chrome.Body.Add("Grid").Margin("14")
+        body := main.Add("Grid").Grid_Row(1).Margin("14")
         body.Rows("Auto", "Auto", "Auto", "48")
 
         if (!this.HasProp("SelectionData")) {
-            remarkRow := body.Add("Grid").Name("RemarkRow").Grid_Row(0)
-                .Width(CmdEditorForm.LabelWidth() + 300).HorizontalAlignment("Center").Margin("0,0,0,8")
-            remarkRow.Cols(CmdEditorForm.LabelWidth(), 300)
-            CmdEditorForm.Label(remarkRow, "备注").Margin("0")
-            CmdEditorForm.TextBox(remarkRow, "RemarkCon").Style("{StaticResource RmtSingleLineTextBox}").Grid_Column(1).Width(300)
+            remarkRow := body.Add("StackPanel").Name("RemarkRow").Grid_Row(0)
+                .Orientation("Horizontal").HorizontalAlignment("Center").Margin("0,0,0,8")
+            CmdEditorForm.Label(remarkRow, "备注").Width(CmdEditorForm.LabelWidth()).Margin("0")
+            CmdEditorForm.TextBox(remarkRow, "RemarkCon").Width(200)
         }
 
         padCard := body.Add("Border").Grid_Row(1).CornerRadius("10").Padding("12")
             .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
-        vb := padCard.Add("Viewbox").Stretch("Uniform").Margin("0,0,0,16")
-        padHost := vb.Add("Grid").Width("640").Height("340")
-        this._pad := padHost.Add("Canvas").Name("JoyPadCanvas").Width("640").Height("340").Background("Transparent")
-        this._BuildPad()
+        this._AddPadView(padCard)
 
         paramCard := body.Add("Border").Grid_Row(2).CornerRadius("8").Padding("12").Margin("0,14,0,0")
             .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
         param := paramCard.Add("StackPanel")
 
-        check := param.Add("StackPanel").Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center").MinHeight("26")
+        check := param.Add("Grid").Name("CheckParameterGrid").Grid_IsSharedSizeScope("True")
+            .HorizontalAlignment("Center").VerticalAlignment("Center")
+        check.Rows("Auto", "Auto", "Auto")
+        cols := check.Add("Grid.ColumnDefinitions")
+        cols.Add("ColumnDefinition").Width("Auto").SharedSizeGroup("JoyParamLeft")
+        cols.Add("ColumnDefinition").Width("Auto").SharedSizeGroup("JoyParamRight")
         if (!this.HasProp("SelectionData")) {
-            CmdEditorForm.Label(check, "检测方式").VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-            cc := check.Add("ComboBox").Name("CheckTypeCon").Width(140).Height(26).MinHeight(26).Margin("4,0,0,0")
-                .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
-                .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
+            checkBox := check.Add("StackPanel").Grid_Row(0).Grid_Column(0).Orientation("Horizontal").VerticalAlignment("Center")
+            CmdEditorForm.Label(checkBox, "检测方式").Width(CmdEditorForm.LabelWidth())
+            cc := CmdEditorForm.Combo(checkBox, "CheckTypeCon").Width(120).Margin("0")
             for t in GetLangArr(["同时按下", "有一个按下"])
                 cc.Add("ComboBoxItem").Content(t)
-            CmdEditorForm.Label(check, "状态模式").ToolTip(GetLang("物理状态看实际按键，逻辑状态看系统收到的输入。")).VerticalAlignment("Center").Margin("14,0,0,0").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-            st := check.Add("ComboBox").Name("StateTypeCon").Width(120).Height(26).MinHeight(26).Margin("4,0,0,0")
-                .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
-                .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
+            stateBox := check.Add("StackPanel").Grid_Row(0).Grid_Column(1).Orientation("Horizontal").VerticalAlignment("Center").Margin("40,0,0,0")
+            CmdEditorForm.Label(stateBox, "状态模式").Width(CmdEditorForm.LabelWidth())
+                .ToolTip(GetLang("物理状态看实际按键，逻辑状态看系统收到的输入。"))
+            st := CmdEditorForm.Combo(stateBox, "StateTypeCon").Width(120).Margin("0")
             for t in GetLangArr(["物理状态", "逻辑状态"])
                 st.Add("ComboBoxItem").Content(t)
-            CmdEditorForm.Label(check, "结果变量").VerticalAlignment("Center").Margin("14,0,0,0").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-            check.Add("ComboBox").Name("VarNameCon").Width(130).Height(26).MinHeight(26).Margin("4,0,0,0").IsEditable("True")
-                .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
-                .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
+            variableBox := check.Add("StackPanel").Grid_Row(1).Grid_Column(0).Orientation("Horizontal").VerticalAlignment("Center").Margin("0,12,0,0")
+            CmdEditorForm.Label(variableBox, "结果变量").Width(CmdEditorForm.LabelWidth())
+            CmdEditorForm.Combo(variableBox, "VarNameCon", true).Width(120).Margin("0")
         }
+        this._AddAxisControls(check, 2)
 
-
-        analogRow := param.Add("StackPanel").Name("AnalogRow").Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center").Margin("0,8,0,0").MinHeight("26").Height("26").Visibility("Hidden")
-        analogRow.Add("TextBlock").Name("AxisTip1").Text("LX").VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize()).Width("28")
-        analogRow.Add("Slider").Name("AxisSlider1").Width("180").Height("26").Minimum("-100").Maximum("100").Value("100").IsMoveToPointEnabled("True").VerticalAlignment("Center")
-        analogRow.Add("TextBox").Name("AxisVal1").Width("48").Height(26).MinHeight(26).Margin("6,0,16,0")
-            .Style("{StaticResource RmtSingleLineTextBox}")
-            .VerticalContentAlignment("Center").TextAlignment("Center").FontSize(CmdEditorForm.FontSize()).Padding("2,0")
-            .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
-            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
-        analogRow.Add("TextBlock").Name("AxisTip2").Text("LY").VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize()).Width("28")
-        analogRow.Add("Slider").Name("AxisSlider2").Width("180").Height("26").Minimum("-100").Maximum("100").Value("0").IsMoveToPointEnabled("True").VerticalAlignment("Center")
-        analogRow.Add("TextBox").Name("AxisVal2").Width("48").Height(26).MinHeight(26).Margin("6,0,0,0")
-            .Style("{StaticResource RmtSingleLineTextBox}")
-            .VerticalContentAlignment("Center").TextAlignment("Center").FontSize(CmdEditorForm.FontSize()).Padding("2,0")
-            .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
-            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
 
         btnRow := body.Add("StackPanel").Grid_Row(3).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center")
         clearBtn := btnRow.Add("Button").Name("BtnClear").Content(GetLang("清空")).Width(88).Height(32).MinHeight(32).Cursor("Hand")
             .Background("{DynamicResource ActionBg}").Foreground("{DynamicResource ActionText}")
             .BorderBrush("{DynamicResource ActionStroke}").BorderThickness("1").FontSize(CmdEditorForm.FontSize()).FontWeight("Bold")
-            .Margin("0,0,250,0")
+            .Margin("0,0,150,0")
         clearBtn.InjectResources(XamlFluentPrimaryButtonStyle())
         AddCmdOkBtn(btnRow, "BtnOk")
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        editorHeight := 590 + (this.HasProp("SelectionData") ? 0 : Max(26, 1.4 * XAMLHost.ScaleFontSize(XAMLHost.FontSize())) + 8)
-        CmdEditorForm.ApplyWindowSize(this.ui, title, 768, this.OwnerHwnd, Map("Height", editorHeight))
+        ; 与手柄指令保持相同的内容自适应尺寸，参数每行最多两项。
+        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="640" MinWidth="640" Height="660" SizeToContent="WidthAndHeight"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 
-        this._stickTick := this._BindInput("OnStickDragTick")
-        this._RegisterPadEvents()
+        this._BindPadInputEvents()
         this.ui.OnEvent("Window", "Closing", XamlWin.BindCurrent(this, "OnWindowClosing"))
         this.ui.OnEvent("Window", "LoadedHwnd", XamlWin.BindCurrent(this, "OnWindowLoad"))
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCancelClick"))
         BindCmdEditorChrome(this.ui, "#指令手册/手柄检测")
-        this.ui.OnEvent("JoyPadCanvas", "PreviewMouseLeftButtonDown", ObjBindMethod(this, "OnPadMouseDown"))
-        this.ui.OnEvent("JoyPadCanvas", "PreviewMouseMove", ObjBindMethod(this, "OnPadMouseMove"))
-        this.ui.OnEvent("JoyPadCanvas", "PreviewMouseLeftButtonUp", ObjBindMethod(this, "OnPadMouseUp"))
-        this.ui.OnEvent("AxisSlider1", "ValueChanged", ObjBindMethod(this, "OnAxisSlider", 1))
-        this.ui.OnEvent("AxisSlider2", "ValueChanged", ObjBindMethod(this, "OnAxisSlider", 2))
-        this.ui.OnEvent("AxisVal1", "TextChanged", ObjBindMethod(this, "OnAxisText", 1))
-        this.ui.OnEvent("AxisVal2", "TextChanged", ObjBindMethod(this, "OnAxisText", 2))
-        this.ui.OnEvent("AxisVal1", "LostFocus", ObjBindMethod(this, "OnAxisTextCommit", 1))
-        this.ui.OnEvent("AxisVal2", "LostFocus", ObjBindMethod(this, "OnAxisTextCommit", 2))
-        this.ui.OnEvent("BtnClear", "Click", (*) => this.ClearAll())
+        this.ui.OnEvent("BtnClear", "Click", this._BindInput("ClearAll"))
         this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "OnSureBtnClick"))
     }
 
@@ -224,6 +198,9 @@ class JoyCheckGui extends JoyGui {
     }
 
     OnPadClick(id, *) {
+        ; 与共用点击逻辑采用同样的过滤条件，避免被忽略的连击提前清空检测选项。
+        if (!this._UiAlive() || (this._ignoreClick && !(this.HasProp("_joyLiveClick") && this._joyLiveClick)))
+            return
         if (this._IsAnalogId(id)) {
             this.CheckedArr := []
         } else if (this.AxisMap.Count > 0 && !this._AnalogSelected(id)) {

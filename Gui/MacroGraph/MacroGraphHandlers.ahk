@@ -117,13 +117,9 @@ class MacroGraphHandlersMixin {
             this._PullEditTextIntoState(state, p "_" id)
     }
 
-    ; 按键类型下拉项：0=按下 1=松开 2=点击（与 _KeyActionIndex / 节点构建顺序一致）
+    ; 按键操作下拉项与节点构建、回填共用同一顺序。
     _KeyTypeFromIndex(idx) {
-        if (idx == 0)
-            return GetLang("按下")
-        if (idx == 1)
-            return GetLang("松开")
-        return GetLang("点击")
+        return GetLang(CmdEnumFromIndex(idx, this._KeyActionNames(), "点击"))
     }
 
     ; 从引擎当前选中项解析按键类型：SelectedIndex 优先（state 文本在多节点下可能为空）

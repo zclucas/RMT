@@ -145,12 +145,7 @@ class JoyGui {
 
         padCard := body.Add("Border").Grid_Row(0).CornerRadius("10").Padding("12")
             .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
-        vb := padCard.Add("Viewbox").Name("JoyPadViewbox").Stretch("Uniform").Height(330)
-        ; 裁掉画布两侧空区，保留原坐标系与按钮、摇杆的命中坐标。
-        padHost := vb.Add("Grid").Width(480).Height(380).ClipToBounds("True")
-        this._pad := padHost.Add("Canvas").Name("JoyPadCanvas").Width(640).Height(380).HorizontalAlignment("Left").Background("Transparent")
-        this._pad.Add("Canvas.RenderTransform").Add("TranslateTransform").X(-80)
-        this._BuildPad()
+        this._AddPadView(padCard)
 
         paramCard := body.Add("Border").Grid_Row(1).CornerRadius("8").Padding("12").Margin("0,14,0,0")
             .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
@@ -166,7 +161,7 @@ class JoyGui {
         kt := typeBox.Add("ComboBox").Name("KeyTypeCon").Width(120).Height(26).MinHeight(26).Margin("0")
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
-        for t in GetLangArr(["按下", "松开", "点击"])
+        for t in GetLangArr(this._KeyTypeNames())
             kt.Add("ComboBoxItem").Content(t)
         HoldTimeBox := digitalRow.Add("StackPanel").Name("HoldTimeBox").Grid_Row(0).Grid_Column(1).Orientation("Horizontal").VerticalAlignment("Center").Margin("40,0,0,0")
         CmdEditorForm.Label(HoldTimeBox, "点击时长").Width(CmdEditorForm.LabelWidth()).Name("HoldTimeTipCon").ToolTip(GetLang("从按下到松开的毫秒数。")).VerticalAlignment("Center").Margin("0").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
@@ -179,23 +174,7 @@ class JoyGui {
         this._AddNumBox(PerIntervalBox, "PerIntervalCon", "120", "200")
 
         ; 模拟轴共用数字参数的两列边界，滑条弹性填充，数值框右沿对齐。
-        analogRow := digitalRow.Add("Grid").Name("AnalogRow").Grid_Row(2).Grid_ColumnSpan(2)
-            .HorizontalAlignment("Stretch").VerticalAlignment("Center").Margin("0,12,0,0").MinHeight(26).Visibility("Hidden")
-        analogCols := analogRow.Add("Grid.ColumnDefinitions")
-        analogCols.Add("ColumnDefinition").Width("Auto").SharedSizeGroup("JoyParamLeft")
-        analogCols.Add("ColumnDefinition").Width("Auto").SharedSizeGroup("JoyParamRight")
-        for which in [1, 2] {
-            axisCell := analogRow.Add("Grid").Name("AxisCell" which).Grid_Column(which == 1 ? 0 : 1).Margin(which == 1 ? "0" : "40,0,0,0")
-            axisCell.Cols(CmdEditorForm.IconWidth(), 28, "*", 6, 48)
-            axisCell.Add("TextBlock").Name("AxisTip" which).Text(which == 1 ? "LX" : "LY").Grid_Column(1)
-                .VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-            axisCell.Add("Slider").Name("AxisSlider" which).Grid_Column(2).MinWidth(60).Height(26)
-                .Minimum(-100).Maximum(100).Value(which == 1 ? 100 : 0).IsMoveToPointEnabled("True").VerticalAlignment("Center")
-            axisCell.Add("TextBox").Name("AxisVal" which).Grid_Column(4).Style("{StaticResource RmtSingleLineTextBox}")
-                .Height(26).MinHeight(26).VerticalContentAlignment("Center").TextAlignment("Center").FontSize(CmdEditorForm.FontSize())
-                .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
-                .BorderBrush("{DynamicResource InputStroke}").BorderThickness(1)
-        }
+        this._AddAxisControls(digitalRow, 2)
 
         param.Add("StackPanel").Name("CommandStrCon").Orientation("Horizontal").HorizontalAlignment("Center").Margin("0,8,0,0")
             .VerticalAlignment("Center").MinHeight("22").Height("22")
@@ -215,27 +194,61 @@ class JoyGui {
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 
-        this._stickTick := this._BindInput("OnStickDragTick")
-        this._RegisterPadEvents()
+        this._BindPadInputEvents()
         this.ui.OnEvent("Window", "Closing", XamlWin.BindCurrent(this, "OnWindowClosing"))
         this.ui.OnEvent("Window", "LoadedHwnd", XamlWin.BindCurrent(this, "OnWindowLoad"))
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCancelClick"))
         BindCmdEditorChrome(this.ui, "#指令手册/手柄", ObjBindMethod(this, "TriggerMacro"), "!l")
-        this.ui.OnEvent("JoyPadCanvas", "PreviewMouseLeftButtonDown", this._BindInput("OnPadMouseDown"))
-        this.ui.OnEvent("JoyPadCanvas", "PreviewMouseMove", this._BindInput("OnPadMouseMove"))
-        this.ui.OnEvent("JoyPadCanvas", "PreviewMouseLeftButtonUp", this._BindInput("OnPadMouseUp"))
         this.ui.OnEvent("KeyTypeCon", "SelectionChanged", this._BindInput("OnChangeEditValue"))
         this.ui.OnEvent("HoldTimeCon", "TextChanged", this._BindInput("OnChangeEditValue"))
         this.ui.OnEvent("KeyCountCon", "TextChanged", this._BindInput("OnChangeEditValue"))
         this.ui.OnEvent("PerIntervalCon", "TextChanged", this._BindInput("OnChangeEditValue"))
+        this.ui.OnEvent("BtnClear", "Click", this._BindInput("ClearAll"))
+        this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "OnSureBtnClick"))
+    }
+
+    ; 指令和检测共用手柄视图与输入，业务选择和保存由各自逻辑处理。
+    _AddPadView(parent) {
+        vb := parent.Add("Viewbox").Name("JoyPadViewbox").Stretch("Uniform").Height(330)
+        ; 裁掉画布两侧空区，保留原坐标系与按钮、摇杆的命中坐标。
+        padHost := vb.Add("Grid").Width(480).Height(380).ClipToBounds("True")
+        this._pad := padHost.Add("Canvas").Name("JoyPadCanvas").Width(640).Height(380).HorizontalAlignment("Left").Background("Transparent")
+        this._pad.Add("Canvas.RenderTransform").Add("TranslateTransform").X(-80)
+        this._BuildPad()
+    }
+
+    _AddAxisControls(parent, row) {
+        analogRow := parent.Add("Grid").Name("AnalogRow").Grid_Row(row).Grid_ColumnSpan(2)
+            .HorizontalAlignment("Stretch").VerticalAlignment("Center").Margin("0,12,0,0").MinHeight(26).Visibility("Hidden")
+        analogCols := analogRow.Add("Grid.ColumnDefinitions")
+        analogCols.Add("ColumnDefinition").Width("Auto").SharedSizeGroup("JoyParamLeft")
+        analogCols.Add("ColumnDefinition").Width("Auto").SharedSizeGroup("JoyParamRight")
+        for which in [1, 2] {
+            axisCell := analogRow.Add("Grid").Name("AxisCell" which).Grid_Column(which == 1 ? 0 : 1).Margin(which == 1 ? "0" : "40,0,0,0")
+            axisCell.Cols(CmdEditorForm.IconWidth(), 28, "*", 6, 48)
+            axisCell.Add("TextBlock").Name("AxisTip" which).Text(which == 1 ? "LX" : "LY").Grid_Column(1)
+                .VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+            axisCell.Add("Slider").Name("AxisSlider" which).Grid_Column(2).MinWidth(60).Height(26)
+                .Minimum(-100).Maximum(100).Value(which == 1 ? 100 : 0).IsMoveToPointEnabled("True").VerticalAlignment("Center")
+            axisCell.Add("TextBox").Name("AxisVal" which).Grid_Column(4).Style("{StaticResource RmtSingleLineTextBox}")
+                .Height(26).MinHeight(26).VerticalContentAlignment("Center").TextAlignment("Center").FontSize(CmdEditorForm.FontSize())
+                .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
+                .BorderBrush("{DynamicResource InputStroke}").BorderThickness(1)
+        }
+    }
+
+    _BindPadInputEvents() {
+        this._stickTick := this._BindInput("OnStickDragTick")
+        this._RegisterPadEvents()
+        this.ui.OnEvent("JoyPadCanvas", "PreviewMouseLeftButtonDown", this._BindInput("OnPadMouseDown"))
+        this.ui.OnEvent("JoyPadCanvas", "PreviewMouseMove", this._BindInput("OnPadMouseMove"))
+        this.ui.OnEvent("JoyPadCanvas", "PreviewMouseLeftButtonUp", this._BindInput("OnPadMouseUp"))
         this.ui.OnEvent("AxisSlider1", "ValueChanged", this._BindInput("OnAxisSlider", 1))
         this.ui.OnEvent("AxisSlider2", "ValueChanged", this._BindInput("OnAxisSlider", 2))
         this.ui.OnEvent("AxisVal1", "TextChanged", this._BindInput("OnAxisText", 1))
         this.ui.OnEvent("AxisVal2", "TextChanged", this._BindInput("OnAxisText", 2))
         this.ui.OnEvent("AxisVal1", "LostFocus", this._BindInput("OnAxisTextCommit", 1))
         this.ui.OnEvent("AxisVal2", "LostFocus", this._BindInput("OnAxisTextCommit", 2))
-        this.ui.OnEvent("BtnClear", "Click", this._BindInput("ClearAll"))
-        this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "OnSureBtnClick"))
     }
 
     _AddNumBox(parent, name, width, text := "", vis := "") {
@@ -1297,9 +1310,11 @@ class JoyGui {
             this._axisGroup := "AxisRT"
     }
 
+    _KeyTypeNames() => CmdEnumKeyActDisplayNames()
+
     _KeyTypeIndex() {
         v := IsObject(this.ui) ? this.ui.Query("KeyTypeCon>SelectedIndex") : ""
-        return CmdEnumFromIndex(v, CmdEnumKeyActNames(), "点击")
+        return CmdEnumFromIndex(v, this._KeyTypeNames(), "点击")
     }
 
     _KeyTypeText() {
@@ -1307,8 +1322,8 @@ class JoyGui {
     }
 
     _SetKeyType(text) {
-        items := GetLangArr(["按下", "松开", "点击"])
-        idx := 3
+        items := GetLangArr(this._KeyTypeNames())
+        idx := 1
         for i, it in items
             if (it == text)
                 idx := i
@@ -1319,7 +1334,7 @@ class JoyGui {
         str1 := GetLang("按下，松开是不消耗时间的，可以理解为瞬发")
         str2 := GetLang("按下后建议搭配一个松开，如果不松开再次按下，后续按下指令可能无效（卡键）")
         str3 := GetLang("点击时间小于200表现为点击， 大于250表现为长按")
-        return Format("{}`n{}`n{}", str1, str2, str3)
+        return Format("{}`n{}`n{}", str3, str1, str2)
     }
 
     OnChangeEditValue(*) {

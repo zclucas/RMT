@@ -83,16 +83,16 @@ class BGKeyGui {
 
         ; 行0：窗口信息与备注两列，输入起点由标签组件统一对齐
         top := body.Add("Grid").Name("BGKeyTopRow").Grid_Row(0).HorizontalAlignment("Center").Margin("0,2,0,4")
-        top.Cols("Auto", "28", "Auto")
+        top.Cols("Auto", "100", "Auto")
 
-        front := top.Add("DockPanel").Grid_Column(0).VerticalAlignment("Center")
-        CmdEditorForm.Label(front, "目标窗口").DockPanel_Dock("Left").VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+        front := top.Add("DockPanel").Name("BGKeyWindowSection").Grid_Column(0).VerticalAlignment("Center")
+        CmdEditorForm.Label(front, "目标窗口").Name("BGKeyWindowLabel").Width(CmdEditorForm.LabelWidth()).DockPanel_Dock("Left").VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
             .ToolTip(this._BGHelpText())
-        CmdEditorForm.IconButton(front, "BtnEdit", 0xE70F, "编辑").DockPanel_Dock("Right").Margin("6,0,0,0")
+        CmdEditorForm.IconButton(front, "BtnEdit", 0xE70F, "编辑").Background("Transparent").DockPanel_Dock("Right").Margin("6,0,0,0")
         CmdEditorForm.WindowBindingCombo(front, "FrontCon").Width(200)
 
-        remark := top.Add("DockPanel").Grid_Column(2).VerticalAlignment("Center")
-        CmdEditorForm.Label(remark, "备注").DockPanel_Dock("Left").VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+        remark := top.Add("DockPanel").Name("BGKeyRemarkSection").Grid_Column(2).VerticalAlignment("Center")
+        CmdEditorForm.Label(remark, "备注").Name("BGKeyRemarkLabel").Width(CmdEditorForm.LabelWidth()).DockPanel_Dock("Left").VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         remark.Add("TextBox").Name("RemarkCon").Style("{StaticResource RmtSingleLineTextBox}").Width(200).Height(26).MinHeight(26)
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
@@ -110,7 +110,7 @@ class BGKeyGui {
         CmdEditorForm.Label(typeBox, "按键操作").Width(CmdEditorForm.LabelWidth()).Name("KeyTypeLabel").VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         kt := typeBox.Add("ComboBox").Name("KeyTypeCon").Width(120).Height(26).MinHeight(26).Margin("0")
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
-        for t in GetLangArr(["按下", "松开", "点击"])
+        for t in GetLangArr(this._KeyTypeNames())
             kt.Add("ComboBoxItem").Content(t)
         HoldTimeBox := bottom.Add("StackPanel").Name("HoldTimeBox").Orientation("Horizontal").VerticalAlignment("Center").Margin("40,0,0,0")
         CmdEditorForm.Label(HoldTimeBox, "点击时长").Width(CmdEditorForm.LabelWidth()).Name("HoldTimeTipCon").ToolTip(GetLang("从按下到松开的毫秒数。")).VerticalAlignment("Center").Margin("0").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
@@ -176,7 +176,7 @@ class BGKeyGui {
         this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "OnSureBtnClick"))
 
         ; 类型默认「点击」
-        this.ui.Update("KeyTypeCon", "SelectedIndex", "2")
+        this.ui.Update("KeyTypeCon", "SelectedIndex", "0")
     }
 
     ; ---------------- 按键网格（独立布局，仅保留可向目标窗口发送的键盘键位）----------------
@@ -353,7 +353,7 @@ class BGKeyGui {
         this.ui.Update("RemarkCon", "Text", cmdArr.Length >= 2 ? cmdArr[2] : "")
         this.ui.Update("FrontCon", "Text", this.Data.FrontStr)
         this.CheckedArr := this.Data.KeyArr
-        this.ui.Update("KeyTypeCon", "SelectedIndex", String(CmdEnumIndex(this.Data.Type, CmdEnumKeyActNames())))
+        this.ui.Update("KeyTypeCon", "SelectedIndex", String(CmdEnumKeyActDisplayIndex(this.Data.Type)))
         this.ui.Update("HoldTimeCon", "Text", this.Data.ClickTime)
         this.ui.Update("KeyCountCon", "Text", this.Data.ClickCount)
         this.ui.Update("PerIntervalCon", "Text", this.Data.ClickInterval)
@@ -362,9 +362,11 @@ class BGKeyGui {
         this.Refresh()
     }
 
+    _KeyTypeNames() => CmdEnumKeyActDisplayNames()
+
     _KeyTypeIndex() {
         v := IsObject(this.ui) ? this.ui.Query("KeyTypeCon>SelectedIndex") : ""
-        return CmdEnumFromIndex(v, CmdEnumKeyActNames(), "点击")
+        return CmdEnumFromIndex(v, this._KeyTypeNames(), "点击")
     }
 
     Refresh() {

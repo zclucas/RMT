@@ -1218,14 +1218,8 @@ class MacroGraphDataMixin {
                     if (IsObject(data)) {
                         if (d.type == GetLang("按键")) {
                             data.KeyName := d.key
-                            ktIdx := 1
-                            for ktI, ktV in GetLangArr(["按下", "松开", "点击"]) {
-                                if (ktV == d.ktype) {
-                                    ktIdx := ktI
-                                    break
-                                }
-                            }
-                            data.KeyType := ktIdx
+                            ; 保存规范动作名，旧数字编号仍由兼容层解析。
+                            data.KeyType := CmdEnumKeyAct(d.ktype)
                             data.HoldTime := d.hold
                             data.Count := d.count
                             data.IntervalTime := d.inter

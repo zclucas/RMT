@@ -934,12 +934,10 @@ class MacroGraphGui {
 
     ; ----------------------------------------------------------------- 辅助
 
+    _KeyActionNames() => CmdEnumKeyActDisplayNames()
+
     _KeyActionIndex(ktype) {
-        if (ktype == GetLang("按下"))
-            return 0
-        if (ktype == GetLang("松开"))
-            return 1
-        return 2   ; 点击
+        return CmdEnumKeyActDisplayIndex(ktype)
     }
 
     _NewId() {
