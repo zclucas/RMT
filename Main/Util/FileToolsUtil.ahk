@@ -51,27 +51,6 @@ class RmtFileTools {
         return result
     }
 
-    static Walk(dir, recursive := false) {
-        if (this.Attr(dir) == 0xFFFFFFFF || !(this.Attr(dir) & 16) || (this.Attr(dir) & 0x400))
-            throw Error(GetLang("目录不可访问或为链接目录"))
-        items := [], pending := [dir]
-        while pending.Length {
-            current := pending.Pop()
-            if (this.Attr(current) & 0x400)
-                throw Error(GetLang("目录不可访问或为链接目录"))
-            for item in this.Entries(current) {
-                if (item.attr & 0x400)
-                    continue
-                if (item.attr & 16) {
-                    if (recursive)
-                        pending.Push(item.path)
-                } else
-                    items.Push(item)
-            }
-        }
-        return items
-    }
-
     static Remove(path, askClose := 0) {
         this.Guard(path)
         attr := this.Attr(path)
@@ -166,14 +145,22 @@ class RmtFileTools {
             throw Error(Format(GetLang("无效文件名：{}"), name))
     }
 
-    static Plan(dir, recursive, filter, mode, find, replacement, start, digits) {
-        items := this.Walk(dir, recursive), sources := Map(), targets := Map(), plan := []
+    static ValidateFile(path, stamp, size) {
+        data := Buffer(36)
+        if (!DllCall("GetFileAttributesExW", "Str", path, "Int", 0, "Ptr", data)
+            || (NumGet(data, 0, "UInt") & (16 | 0x400))
+            || NumGet(data, 20, "Int64") != stamp
+            || ((NumGet(data, 28, "UInt") << 32) | NumGet(data, 32, "UInt")) != size)
+            throw Error(GetLang("文件已变化，请重新搜索"))
+    }
+
+    static Plan(items, mode, find, replacement, start, digits, ignoreCase := false) {
+        sources := Map(), targets := Map(), plan := []
         sources.CaseSense := "Off", targets.CaseSense := "Off"
         ; 按完整路径排序，编号结果可重复预览。
         paths := "", byPath := Map()
         for item in items {
-            if (filter != "" && !RegExMatch(item.name, filter))
-                continue
+            this.ValidateFile(item.path, item.stamp, item.size)
             paths .= item.path "`n", byPath[item.path] := item
         }
         index := start
@@ -187,7 +174,7 @@ class RmtFileTools {
             } else {
                 if (find == "")
                     throw Error(GetLang("查找内容不能为空"))
-                name := mode == 1 ? RegExReplace(stem, find, replacement) : StrReplace(stem, find, replacement, true)
+                name := mode == 1 ? RegExReplace(stem, find, replacement) : StrReplace(stem, find, replacement, !ignoreCase)
             }
             name .= ext == "" ? "" : "." ext
             this.ValidName(name)
@@ -215,11 +202,7 @@ class RmtFileTools {
         ; 分两阶段移动，支持交换文件名，绝不覆盖已有目标；异常时尽量回滚。
         try {
             for item in plan {
-                data := Buffer(36)
-                if (!DllCall("GetFileAttributesExW", "Str", item.source, "Int", 0, "Ptr", data)
-                    || NumGet(data, 20, "Int64") != item.stamp
-                    || ((NumGet(data, 28, "UInt") << 32) | NumGet(data, 32, "UInt")) != item.size)
-                    throw Error(GetLang("文件已变化，请重新预览"))
+                this.ValidateFile(item.source, item.stamp, item.size)
                 SplitPath item.source, , &parent
                 loop {
                     item.temp := parent "\.rmt-rename-" DllCall("GetCurrentProcessId") "-" A_TickCount "-" Random(1, 0x7FFFFFFF)
@@ -230,7 +213,7 @@ class RmtFileTools {
             }
             for item in plan
                 this.Move(item.temp, item.target), item.stage := 2
-        } catch as error {
+        } catch as err {
             failures := ""
             for item in plan {
                 if (item.stage == 2) {
@@ -246,7 +229,7 @@ class RmtFileTools {
                         failures .= "`n" rollbackError.Message
                 }
             }
-            throw Error(error.Message (failures == "" ? "" : "`n" GetLang("部分文件无法还原，请核对以下路径") failures))
+            throw Error(err.Message (failures == "" ? "" : "`n" GetLang("部分文件无法还原，请核对以下路径") failures))
         }
     }
 }
