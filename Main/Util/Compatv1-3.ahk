@@ -54,6 +54,11 @@ Compat13_ApplyEnums(data, key) {
         prefix := RegExReplace(String(data.SerialStr), "\d+$", "")
     command := CanonicalMoveCommandName(prefix)
     CmdEnumNorm(command, data)
+    if (command == "后台鼠标" && !(data.HasOwnProp("UnifiedMouse") && data.UnifiedMouse)) {
+        converted := MouseFromLegacyBG(data)
+        for field, value in converted.OwnProps()
+            data.%field% := value
+    }
     if (command == "鼠标") {
         data.MouseObject := MMProMouseObject(data)
         data.ClickCount := MMProClickCount(data)
@@ -84,6 +89,12 @@ Compat13_Normalize(data, stem) {
     ; 旧鼠标缺失动作时原默认是移动，不沿用新版的左键点击默认值。
     if (stem == "MMProFile" && !data.HasOwnProp("ActionType"))
         data.ActionType := "移动"
+    if (stem == "MMProFile") {
+        if (!data.HasOwnProp("OperationType"))
+            data.OperationType := MouseOperationType(data)
+        if (!data.HasOwnProp("WindowOrigin"))
+            data.WindowOrigin := "外框"
+    }
     defaults := schemas[stem]()
     ; 旧条件必须完成裸名称到引用的转换后才能标记新版语义。
     if ((stem == "CompareFile" || stem == "CompareProFile" || stem == "LoopFile") && defaults.HasOwnProp("ConditionOperandsVersion"))

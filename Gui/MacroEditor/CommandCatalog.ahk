@@ -2,7 +2,7 @@
     InitCommandConfigs() {
         ; 增量移动暂时隐藏新增入口，保留旧指令编辑器和图标。
         this.CMDStrArr := GetLangArr(["间隔", "按键", "手柄", "搜索", "搜索Pro", "搜索All", "搜索Combo", "移动", "鼠标", "输入", "输出", "提示", "循环", "宏操作", "变量", "变量提取",
-            "如果", "如果Pro", "运算", "运行", "文件读写", "Excel", "网络请求", "浏览器", "文本处理", "数组", "RMT指令", "后台鼠标", "后台按键", "窗口信息", "窗口操作", "按键检测", "手柄检测", "等待", "注释", "区块注释", "抓图", "控件信息", "控件操作", "AI判断", "YOLO检测", "翻译", "进程管理"])
+            "如果", "如果Pro", "运算", "运行", "文件读写", "Excel", "网络请求", "浏览器", "文本处理", "数组", "RMT指令", "后台按键", "窗口信息", "窗口操作", "按键检测", "手柄检测", "等待", "注释", "区块注释", "抓图", "控件信息", "控件操作", "AI判断", "YOLO检测", "翻译", "进程管理"])
 
         this.CMDIconFileArr := ["Images\Soft\Time.png", "Images\Soft\Key.png", "Images\Soft\Joy.png",
             "Images\Soft\Search.png", "Images\Soft\SearchPro.png", "Images\Soft\SearchAll.png", "Images\Soft\SearchCombo.png",
@@ -96,7 +96,7 @@
             {class: TextOpsGui, name: "文本处理", icon: "Images\Soft\TextOps.png", propName: "TextOpsGui"},
             {class: ArrayGui, name: "数组", icon: "Images\Soft\Arr.png", propName: "ArrayGui"},
             {class: RMTCMDGui, name: "RMT指令", icon: "Images\Soft\RmtCommand.png", propName: "RMTCMDGui"},
-            {class: BGMouseGui, name: "后台鼠标", icon: "Images\Soft\Mouse.png", propName: "BGMouseGui"},
+            {class: MMProGui, name: "后台鼠标", icon: "Images\Soft\Mouse.png", propName: "BGMouseGui"},
             {class: BGKeyGui, name: "后台按键", icon: "Images\Soft\BGKey.png", propName: "BGKeyGui"},
             {class: WindowManageGui, name: "窗口信息", icon: "Images\Soft\WindowManage.png", propName: "WindowInfoGui"},
             {class: WindowManageGui, name: "窗口操作", icon: "Images\Soft\WindowAdjustGear32.png", propName: "WindowAdjustGui"},

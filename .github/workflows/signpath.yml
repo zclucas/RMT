@@ -1,7 +1,16 @@
 name: SignPath签名
+run-name: SignPath · ${{ inputs.signing_policy || 'test-signing' }} · ${{ github.ref_name }}
 
 on:
   workflow_dispatch:
+    inputs:
+      signing_policy:
+        description: 签名策略（正式签名需有效证书，并在 SignPath 人工审批）
+        type: choice
+        default: test-signing
+        options:
+          - test-signing
+          - release-signing
 
 permissions:
   contents: read
@@ -9,7 +18,7 @@ permissions:
 
 concurrency:
   # 所有分支共用服务器配置，串行执行同步与签名，避免相互覆盖。
-  group: signpath-test-RMT
+  group: rmt-resource-publication
   cancel-in-progress: false
 
 env:
@@ -26,6 +35,18 @@ jobs:
         uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - name: 检查签名策略与分支
+        shell: pwsh
+        env:
+          SIGNING_POLICY: ${{ inputs.signing_policy || 'test-signing' }}
+          BUILD_REF: ${{ github.ref }}
+        run: |
+          if ($env:SIGNING_POLICY -notin @('test-signing', 'release-signing')) {
+            throw 'Unsupported signing policy.'
+          }
+          if ($env:SIGNING_POLICY -eq 'release-signing' -and $env:BUILD_REF -ne 'refs/heads/master') {
+            throw 'Release signing is restricted to the master branch by the SignPath origin policy.'
+          }
       - name: 检查清单及源文件
         shell: pwsh
         run: ./.github/scripts/signpath-artifacts.ps1 -Mode Check
@@ -145,22 +166,24 @@ jobs:
             -ProjectSlug $env:SIGNPATH_PROJECT_SLUG `
             -ArtifactConfigurationSlug $env:SIGNPATH_ARTIFACT_CONFIGURATION_SLUG
 
-      - name: 提交 SignPath 测试签名
+      - name: 提交 SignPath 签名请求
         id: signing
         uses: signpath/github-action-submit-signing-request@v3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ env.SIGNPATH_ORGANIZATION_ID }}
           project-slug: ${{ env.SIGNPATH_PROJECT_SLUG }}
-          signing-policy-slug: test-signing
+          signing-policy-slug: ${{ inputs.signing_policy || 'test-signing' }}
           # 显式使用刚刚完成同步和回读核对的配置。
           artifact-configuration-slug: ${{ steps.configuration.outputs.artifact-configuration-slug }}
           github-artifact-id: ${{ needs.bundle.outputs.artifact-id }}
-          wait-for-completion: true
+          # 正式签名异步提交，人工审批期间不占用 runner。
+          wait-for-completion: ${{ inputs.signing_policy != 'release-signing' }}
           wait-for-completion-timeout-in-seconds: 1200
-          output-artifact-directory: Test/output/signpath/signed
+          output-artifact-directory: ${{ inputs.signing_policy != 'release-signing' && 'Test/output/signpath/signed' || '' }}
 
       - name: 保存待校验签名文件
+        if: inputs.signing_policy != 'release-signing'
         id: signed
         uses: actions/upload-artifact@v7
         with:
@@ -173,11 +196,21 @@ jobs:
         if: always() && steps.signing.outputs.signing-request-web-url != ''
         env:
           SIGNING_REQUEST_URL: ${{ steps.signing.outputs.signing-request-web-url }}
+          SIGNING_REQUEST_ID: ${{ steps.signing.outputs.signing-request-id }}
+          SIGNING_POLICY: ${{ inputs.signing_policy || 'test-signing' }}
         run: |
           "SignPath request: $env:SIGNING_REQUEST_URL" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
-          'Policy: test-signing. This is a test certificate, not a production release.' | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+          "Policy: $env:SIGNING_POLICY" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+          "Request ID: $env:SIGNING_REQUEST_ID" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+          if ($env:SIGNING_POLICY -eq 'release-signing') {
+            'Release request submitted only; signing is not yet verified. Open the request link, review the source commit and approve as Chao Zhang. Download the signed artifact from SignPath after completion.' | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+            'Extract the ZIP to Test/output/signpath/signed, then run: pwsh -File .github/scripts/signpath-artifacts.ps1 -Mode Verify -SigningPolicy release-signing' | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+          } else {
+            'This is a test certificate, not a production release.' | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+          }
 
   verify:
+    if: inputs.signing_policy != 'release-signing'
     name: RMT · 核验 x64/x86 EXE、DLL 签名
     needs: sign
     runs-on: windows-latest

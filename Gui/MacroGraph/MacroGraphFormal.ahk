@@ -1079,6 +1079,10 @@ class MacroGraphFormalMixin {
     }
 
     _FillBGMouseBody(id, d, body) {
+        if (d.HasOwnProp("unifiedMouse") && d.unifiedMouse) {
+            body.Add("TextBlock").Text(d.mouseSummary).TextWrapping("Wrap").Foreground("{DynamicResource TextMain}")
+            return
+        }
         lw := this._FormalLW(), cw := this._FormalCW()
         varList := GetGuiVarArr()
         opTypes := GetLangArr(CmdEnumBgOperNames())
@@ -1731,6 +1735,8 @@ class MacroGraphFormalMixin {
             this._FormalTrackCombo(id, "RmtOpCmb", hOp, runtime)
             this._FormalTrackCombo(id, "RmtMenuCmb", hField, runtime)
         } else if (t == GetLang("后台鼠标")) {
+            if (d.HasOwnProp("unifiedMouse") && d.unifiedMouse)
+                return
             h := this._OnFormalBGMouse.Bind(this, id)
             this._FormalTrackEditCombo(id, "BgmTitle", h, runtime)
             this._BindCtrl("BgmTitleEdit_" id, "Click", this._OnFormalBGMouseTitleEdit.Bind(this, id), runtime)

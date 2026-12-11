@@ -1,9 +1,12 @@
 param(
-    [ValidateSet('Check', 'CheckFiles', 'Prepare', 'Verify', 'Export')][string]$Mode = 'Prepare',
+    [ValidateSet('Check', 'CheckFiles', 'Prepare', 'Verify', 'Export', 'StageRelease', 'ApplyRelease')][string]$Mode = 'Prepare',
     [string]$Directory = '',
     [string]$Manifest = '',
     [ValidateSet('all','x64','x86')][string]$Architecture = 'all',
-    [string]$ExportDirectory = ''
+    [string]$ExportDirectory = '',
+    [ValidateSet('test-signing', 'release-signing')][string]$SigningPolicy = 'test-signing',
+    [string]$ReleaseDirectory = '',
+    [string]$ReleaseVersion = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -17,7 +20,7 @@ if ($Mode -eq 'Export') {
     if (Test-Path -LiteralPath $ExportDirectory) { throw "Export directory already exists: $ExportDirectory" }
     if (!$Directory) { $Directory = Join-Path $project "Test/output/signpath/$exportName" }
 }
-if (!$Directory) { $Directory = Join-Path $project ('Test/output/signpath/' + $(if ($Mode -eq 'Prepare') { 'unsigned' } else { 'signed' })) }
+if (!$Directory) { $Directory = Join-Path $project ('Test/output/signpath/' + $(if ($Mode -in 'Prepare', 'StageRelease') { 'unsigned' } else { 'signed' })) }
 $Directory = [IO.Path]::GetFullPath($Directory)
 if ($Mode -eq 'Export') {
     $stagePrefix = $Directory.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
@@ -102,14 +105,114 @@ if ($Mode -eq 'CheckFiles') {
     exit 0
 }
 
+# 标签发布使用已构建 ZIP 中的同一批二进制，避免签名后重新编译。
+if ($Mode -in 'StageRelease', 'ApplyRelease') {
+    if (!$ReleaseDirectory -or $ReleaseVersion -notmatch '^\d+\.\d+(?:\.\d+)*(?:F\d+)?$') {
+        throw 'ReleaseDirectory and a valid ReleaseVersion are required.'
+    }
+    Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+    if ($Mode -eq 'StageRelease') {
+        if ((Test-Path -LiteralPath $Directory) -and @(Get-ChildItem -LiteralPath $Directory -Force).Count) {
+            throw 'Signing staging directory must be empty.'
+        }
+        foreach ($arch in 'x64', 'x86') {
+            $zip = [IO.Compression.ZipFile]::OpenRead((Join-Path $ReleaseDirectory "RMTv${ReleaseVersion}_$arch.zip"))
+            try {
+                foreach ($relative in $paths | Where-Object { $_.StartsWith("RMT/$arch/") }) {
+                    $entryPath = ($relative -split '/', 3)[2]
+                    $entries = @($zip.Entries | Where-Object { $_.FullName.Replace('\', '/') -ceq $entryPath })
+                    if ($entries.Count -ne 1 -or !$entries[0].Length) { throw "Missing or duplicate release entry: $relative" }
+                    $target = Join-Path $Directory $relative
+                    $null = New-Item -ItemType Directory -Force -Path (Split-Path $target -Parent)
+                    [IO.Compression.ZipFileExtensions]::ExtractToFile($entries[0], $target)
+                    if ((Get-AuthenticodeSignature -LiteralPath $target).SignerCertificate) {
+                        throw "Already signed upstream file must not be re-signed: $relative"
+                    }
+                }
+            } finally { $zip.Dispose() }
+        }
+        Assert-FileSet
+        Write-Host "Staged $($paths.Count) release binaries for signing."
+        exit 0
+    }
+    # 调用 Verify 必须在写回之前成功；此处再次核对文件集合。
+    Assert-FileSet
+    $unsignedDirectory = Join-Path (Split-Path $Directory -Parent) 'unsigned'
+    $replacements = @{ x64 = @{}; x86 = @{} }
+    foreach ($relative in $paths) {
+        $original = Join-Path $unsignedDirectory $relative
+        $signed = Join-Path $Directory $relative
+        $hash = (Get-FileHash -LiteralPath $original -Algorithm SHA256).Hash
+        $arch = ($relative -split '/', 3)[1]
+        $signature = Get-AuthenticodeSignature -LiteralPath $signed
+        $allowedStatuses = if ($SigningPolicy -eq 'release-signing') { @('Valid') } else { @('Valid', 'NotTrusted', 'UnknownError') }
+        if (!$signature.SignerCertificate -or $signature.Status -notin $allowedStatuses) {
+            throw "Refusing to apply an invalid signature: $relative"
+        }
+        $replacements[$arch][$hash] = $signed
+    }
+    # 资源 ZIP 可能使用扁平名或重命名，通过原文件摘要替换，保持资源与整包一致。
+    foreach ($file in Get-ChildItem -LiteralPath $ReleaseDirectory -Filter '*.zip' -Recurse -File) {
+        $arch = if ($file.Name -match "^RMTv$([regex]::Escape($ReleaseVersion))_(x64|x86)\.zip$") {
+            $Matches[1]
+        } elseif ($file.Directory.Name -match '^RMTAssets_(x64|x86)$') {
+            $Matches[1]
+        } else { continue }
+        $fullPackage = $file.Name -ceq "RMTv${ReleaseVersion}_$arch.zip"
+        $zip = [IO.Compression.ZipFile]::Open($file.FullName, [IO.Compression.ZipArchiveMode]::Update)
+        try {
+            foreach ($entry in @($zip.Entries)) {
+                if (!$entry.Length -or [IO.Path]::GetExtension($entry.FullName) -notin '.exe', '.dll') { continue }
+                $stream = $entry.Open()
+                $sha = [Security.Cryptography.SHA256]::Create()
+                try { $hash = [Convert]::ToHexString($sha.ComputeHash($stream)) }
+                finally { $sha.Dispose(); $stream.Dispose() }
+                $replacement = $null
+                if ($fullPackage) {
+                    $relative = "RMT/$arch/" + $entry.FullName.Replace('\', '/')
+                    if ($paths.Contains($relative)) { $replacement = Join-Path $Directory $relative }
+                } elseif ($replacements[$arch].ContainsKey($hash)) {
+                    $replacement = $replacements[$arch][$hash]
+                }
+                if ($replacement) {
+                    $name = $entry.FullName
+                    $entry.Delete()
+                    $null = [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $replacement, $name)
+                }
+            }
+        } finally { $zip.Dispose() }
+    }
+    # 每个清单文件必须已经进入两架构整包，不能只签独立附件。
+    foreach ($arch in 'x64', 'x86') {
+        $zip = [IO.Compression.ZipFile]::OpenRead((Join-Path $ReleaseDirectory "RMTv${ReleaseVersion}_$arch.zip"))
+        try {
+            foreach ($relative in $paths | Where-Object { $_.StartsWith("RMT/$arch/") }) {
+                $entryPath = ($relative -split '/', 3)[2]
+                $entries = @($zip.Entries | Where-Object { $_.FullName.Replace('\', '/') -ceq $entryPath })
+                if ($entries.Count -ne 1) { throw "Signed package entry missing or duplicated: $relative" }
+                $stream = $entries[0].Open()
+                $sha = [Security.Cryptography.SHA256]::Create()
+                try { $actual = [Convert]::ToHexString($sha.ComputeHash($stream)) }
+                finally { $sha.Dispose(); $stream.Dispose() }
+                if ($actual -cne (Get-FileHash -LiteralPath (Join-Path $Directory $relative) -Algorithm SHA256).Hash) {
+                    throw "Signed file was not applied to release ZIP: $relative"
+                }
+            }
+        } finally { $zip.Dispose() }
+    }
+    Write-Host 'Applied signed binaries to release and resource ZIP files.'
+    exit 0
+}
+
 if ($Mode -eq 'Verify') {
     Assert-FileSet
     $records = foreach ($relative in $paths) {
         $file = Join-Path $Directory $relative
         $signature = Get-AuthenticodeSignature -LiteralPath $file
-        # Self-signed test roots may be untrusted. Missing signatures and hash mismatches fail.
+        # 正式签名必须通过系统信任校验；测试证书仍允许自签名根。
+        $allowedStatuses = if ($SigningPolicy -eq 'release-signing') { @('Valid') } else { @('Valid', 'NotTrusted', 'UnknownError') }
         if ($null -eq $signature.SignerCertificate -or
-            $signature.Status -notin @('Valid', 'NotTrusted', 'UnknownError')) {
+            $signature.Status -notin $allowedStatuses) {
             throw "Signature verification failed: $relative - $($signature.Status): $($signature.StatusMessage)"
         }
         [pscustomobject]@{

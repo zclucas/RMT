@@ -539,6 +539,9 @@ class MacroGraphDataMixin {
             d.saveType := data.SaveType
             d.saveName := data.SaveName
         } else if (cmdKey == "后台鼠标") {
+            d.unifiedMouse := data.HasOwnProp("UnifiedMouse") && data.UnifiedMouse
+            if (d.unifiedMouse)
+                d.mouseSummary := GenerateCommandAutoRemark(data)
             d.targetTitle := data.TargetTitle
             d.bgOperateType := data.OperateType
             d.bgMouseType := data.MouseType
@@ -1058,6 +1061,7 @@ class MacroGraphDataMixin {
                     d.isHuman := ObjHasOwnProp(data, "IsHumanMouse") ? data.IsHumanMouse : 0
                     d.count := ObjHasOwnProp(data, "Count") ? data.Count : 1
                     d.interval := ObjHasOwnProp(data, "Interval") ? data.Interval : 1000
+                    d.operationType := MouseOperationType(data)
                     d.refMode := ObjHasOwnProp(data, "RefMode") ? data.RefMode : 0
                     d.winInfo := ObjHasOwnProp(data, "WinInfo") ? data.WinInfo : ""
                 }

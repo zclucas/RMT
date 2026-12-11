@@ -49,14 +49,19 @@ ReadMousePreview(ui, kind, cx, cy, notify := false) {
             action := CmdEnumZh(state.Get("ActionTypeCombo", "移动"), CmdEnumMMActionNames())
             if (action == "A到B拖拽" && mode == "绝对移动")
                 endX := state.Get("EndPosVarX", ""), endY := state.Get("EndPosVarY", "")
-            if (mode == "绝对移动" && CmdEnumRef(state.Get("RefCombo", "屏幕")) == "窗口") {
+            if (mode == "绝对移动" && MouseOperationType({OperationType: GetLangKey(state.Get("RefCombo", "屏幕"))}) != "屏幕") {
                 hwnds := MousePreviewWindowHandles(ui, state.Get("WinInfoCon", ""))
                 if (!IsObject(hwnds) || hwnds.Length == 0) {
                     if (notify)
                         RmtDialog.Info(GetLang("预览未找到目标窗口。"))
                     return ""
                 }
-                try WinGetPos(&wx, &wy, , , "ahk_id " hwnds[1])
+                try {
+                    if (MousePreviewUsesClient(ui, state))
+                        WinGetClientPos(&wx, &wy, , , "ahk_id " hwnds[1])
+                    else
+                        WinGetPos(&wx, &wy, , , "ahk_id " hwnds[1])
+                }
                 catch {
                     if (notify)
                         RmtDialog.Info(GetLang("预览未找到目标窗口。"))
@@ -300,12 +305,15 @@ class MouseMovePreview {
                 updates.Push({ControlName: "PosVarX", PropertyName: "Text", Value: String(Round(p2.x - p1.x))}, {ControlName: "PosVarY", PropertyName: "Text", Value: String(Round(p2.y - p1.y))})
             } else {
                 ox := 0, oy := 0
-                if (CmdEnumRef(state.Get("RefCombo", "屏幕")) == "窗口") {
+                if (MouseOperationType({OperationType: GetLangKey(state.Get("RefCombo", "屏幕"))}) != "屏幕") {
                     try {
                         hwnds := MousePreviewWindowHandles(editor, state.Get("WinInfoCon", ""))
                         if (!IsObject(hwnds) || !hwnds.Length)
                             return
-                        WinGetPos(&ox, &oy, , , "ahk_id " hwnds[1])
+                        if (MousePreviewUsesClient(editor, state))
+                            WinGetClientPos(&ox, &oy, , , "ahk_id " hwnds[1])
+                        else
+                            WinGetPos(&ox, &oy, , , "ahk_id " hwnds[1])
                     } catch as e {
                         try RMTLogDiag("移动预览", "读取目标窗口位置失败: " e.Message)
                         return
@@ -512,4 +520,9 @@ MousePreviewCurve(p) {
     distance := Sqrt((p.X2-p.X1)**2 + (p.Y2-p.Y1)**2)
     generator.AutoCalculateParams(distance)
     return generator.GeneratePath(p.X1, p.Y1, p.X2, p.Y2)
+}
+
+MousePreviewUsesClient(ui, state) {
+    mode := GetLangKey(state.Get("RefCombo", "屏幕"))
+    return mode == "后台窗口" || (ui.HasOwnProp("MouseWindowOrigin") && ui.MouseWindowOrigin == "客户区")
 }

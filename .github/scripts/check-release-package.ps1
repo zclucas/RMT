@@ -19,8 +19,11 @@ $channel = if ($info.version -cmatch 'F\d+$') { 'test' } else { 'stable' }
 if ($info.channel -cne $channel -or $info.asset_tag -cne $info.version) {
     throw 'Release channel or resource tag does not match the version.'
 }
-if ($info.signing -cne 'unsigned') {
-    throw 'Production signing is not enabled. Test-signed artifacts must not enter the release pipeline.'
+if ($info.signing -cnotin @('unsigned', 'test-signing', 'release-signing')) {
+    throw 'Unknown release signing policy.'
+}
+if ($env:GITHUB_EVENT_NAME -eq 'push' -and $info.signing -ceq 'unsigned') {
+    throw 'Tag releases require successful SignPath signing.'
 }
 $expectedNames = @('x64','x86' | ForEach-Object { "RMTv$($info.version)_$_.zip" })
 $packages = @($info.packages)

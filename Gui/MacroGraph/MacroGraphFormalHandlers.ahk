@@ -909,7 +909,7 @@ class MacroGraphFormalHandlersMixin {
 
     _OnFormalBGMouse(id, state, ctrl, event) {
         data := this._FormalIniData(id)
-        if (data == "")
+        if (data == "" || (data.HasOwnProp("UnifiedMouse") && data.UnifiedMouse))
             return
         if (!IsObject(state))
             state := Map()
@@ -1766,6 +1766,8 @@ class MacroGraphFormalHandlersMixin {
         if (this.ui == "")
             return
         d := this._FormalDFromId(id)
+        if (d.HasOwnProp("unifiedMouse") && d.unifiedMouse)
+            return
         mt := CmdEnumZh(d.HasOwnProp("bgMouseType") ? d.bgMouseType : "左键", CmdEnumBGMouseNames())
         ot := CmdEnumZh(d.HasOwnProp("bgOperateType") ? d.bgOperateType : "点击", CmdEnumBgOperNames())
         this.ui.Update("BgmOpCmb_" id, "IsEnabled", mt == "光标" ? "False" : "True")
@@ -1787,6 +1789,10 @@ class MacroGraphFormalHandlersMixin {
 
     ; 后台鼠标节点：编辑器确定后就地刷新内联控件值（避免整窗 _Render 闪烁）。
     _RefreshBGMouseInline(id, d) {
+        if (d.HasOwnProp("unifiedMouse") && d.unifiedMouse) {
+            this._Render()
+            return
+        }
         opTypes := GetLangArr(CmdEnumBgOperNames())
         mouseTypes := GetLangArr(CmdEnumBGMouseNames())
         tt := d.HasOwnProp("targetTitle") ? d.targetTitle : ""

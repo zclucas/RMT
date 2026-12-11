@@ -1094,7 +1094,13 @@ class MMProData {
         this.ScrollCount := 1
         this.ActionType := "点击"          ;移动 点击 按下 松开 向上滚动 向下滚动 A到B拖拽 拖拽
         this.MouseMoveMode := "绝对移动"      ;绝对移动 相对移动（旧值 游戏视角 已拆为「增量移动」指令，仅旧配置兼容执行）
-        this.RefMode := "屏幕"            ;屏幕 窗口（选窗口时配合 WinInfo）
+        this.OperationType := "屏幕"     ;屏幕 前台窗口 后台窗口
+        this.WindowOrigin := "客户区"    ;旧窗口坐标继续按外框计算
+        this.ClickTime := 50            ;后台点击按住时长
+        this.LegacyWheelAxes := false   ;旧后台滚轮保留双轴值
+        this.ScrollV := 1
+        this.ScrollH := 0
+        this.RefMode := "屏幕"            ;兼容旧坐标基准
         this.WinInfo := "{宏设置窗口绑定}"           ;§20 窗口信息（基准=窗口时的标题/类名等）
         this.Speed := 90           ;移动速度
     }

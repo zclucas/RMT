@@ -1,6 +1,8 @@
 ; 只省略当前类型不使用、且仍等于默认值的字段。
 ; 编辑和执行使用完整对象，落盘使用副本，切换类型时已填写的值不会丢失。
 CommandDefaultRules(cmd, data, defaults) {
+    if (cmd == "后台鼠标" && data.HasOwnProp("UnifiedMouse") && data.UnifiedMouse)
+        cmd := "鼠标"
     rules := Map()
     value(field) => data.HasOwnProp(field) ? data.%field% : defaults.%field%
     use(fields, active) {
@@ -121,7 +123,9 @@ CommandDefaultRules(cmd, data, defaults) {
             use("Speed ActionType", value("MouseMoveMode") != "游戏视角")
             use("EndPosVarX EndPosVarY", absolute && value("ActionType") == "A到B拖拽")
             use("RefMode", absolute)
-            use("WinInfo", absolute && value("RefMode") == "窗口")
+            use("WinInfo", MouseOperationType(data) != "屏幕")
+            use("ClickTime", MouseOperationType(data) == "后台窗口" && MMProExecuteAction(data) == "点击")
+            use("ScrollV ScrollH", value("LegacyWheelAxes"))
         case "按键":
             axis := value("IsAxis") && InStr(value("KeyName"), "JoyAxis")
             click := !axis && value("KeyType") == "点击"
@@ -279,7 +283,7 @@ CommandHasAnalogKeys(data) {
 }
 
 CommandDefaultValues(cmd, data) {
-    dataClass := MySoftData.DataClassMap[cmd]
+    dataClass := cmd == "后台鼠标" && data.HasOwnProp("UnifiedMouse") && data.UnifiedMouse ? MMProData : MySoftData.DataClassMap[cmd]
     defaults := dataClass()
     if (cmd == "变量" && data.HasOwnProp("OperaTypeArr") && data.OperaTypeArr is Array) {
         for field in ["CopyVariableArr", "MinVariableArr", "MaxVariableArr"] {

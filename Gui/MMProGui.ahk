@@ -90,7 +90,7 @@ class MMProGui {
         ; === 内容 ===
         body := chrome.Body.Add("Grid").Margin("10,8,10,18")
         ; 可选坐标与次数行按内容收缩，窗口高度随操作变化。
-        body.Rows("32", "36", "36", "36", "Auto", "Auto", "Auto", "Auto", "24", "Auto")
+        body.Rows("32", "36", "36", "36", "Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "24", "Auto")
         body.Cols(CmdEditorForm.LabelWidth(), "*", CmdEditorForm.LabelWidth() + 20, "*")
 
         ; 行0：当前鼠标位置 + 备注
@@ -106,35 +106,32 @@ class MMProGui {
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
 
         ; 行1：鼠标对象 + 执行操作。
-        CmdEditorForm.Label(body, "鼠标对象").Grid_Row(1).Grid_Column(0).VerticalAlignment("Center")
-        obj := body.Add("ComboBox").Grid_Row(1).Grid_Column(1).Name("MouseObjectCombo").Height(26).MinHeight(26)
+        CmdEditorForm.Label(body, "鼠标对象").Grid_Row(2).Grid_Column(0).VerticalAlignment("Center")
+        obj := body.Add("ComboBox").Grid_Row(2).Grid_Column(1).Name("MouseObjectCombo").Height(26).MinHeight(26)
         for name in GetLangArr(["左键", "右键", "中键", "滚轮", "光标"])
             obj.Add("ComboBoxItem").Content(name)
         cursorPath := "M4 2L4 20L8.5 15.5L12 23L15.5 21.3L12 14L19 14Z"
         this._OptionIcons(obj, "MouseObject", [["左键", 0xE962, "L"], ["右键", 0xE962, "R"], ["中键", 0xE962, "M"], ["滚轮", 0xE962, ""], ["光标", cursorPath, ""]])
-        CmdEditorForm.Label(body, "执行操作").Grid_Row(1).Grid_Column(2).Margin("20,0,0,0").VerticalAlignment("Center")
-        act := body.Add("ComboBox").Grid_Row(1).Grid_Column(3).Name("ActionTypeCombo").Height(26).MinHeight(26)
+        CmdEditorForm.Label(body, "执行操作").Grid_Row(2).Grid_Column(2).Margin("20,0,0,0").VerticalAlignment("Center")
+        act := body.Add("ComboBox").Grid_Row(2).Grid_Column(3).Name("ActionTypeCombo").Height(26).MinHeight(26)
         for a in GetLangArr(["点击", "按下", "松开", "拖拽", "A到B拖拽"])
             act.Add("ComboBoxItem").Content(a)
         ; Fluent UI System Icons / Arrow Routing / 24 Regular（MIT）。
         ; https://github.com/microsoft/fluentui-system-icons/blob/main/assets/Arrow%20Routing/SVG/ic_fluent_arrow_routing_24_regular.svg
         dragPath := "M17.5303 3.21967C17.2374 2.92678 16.7626 2.92678 16.4697 3.21967C16.1768 3.51256 16.1768 3.98744 16.4697 4.28033L19.4393 7.25H14.5C12.7051 7.25 11.25 8.70507 11.25 10.5V13.5C11.25 14.3218 10.6836 15.0113 9.91985 15.1993C9.54896 13.3739 7.93492 12 6 12C3.79086 12 2 13.7909 2 16C2 18.2091 3.79086 20 6 20C7.96294 20 9.59563 18.5861 9.93517 16.7211C11.5243 16.5085 12.75 15.1474 12.75 13.5V10.5C12.75 9.5335 13.5335 8.75 14.5 8.75H19.4393L16.4697 11.7197C16.1768 12.0126 16.1768 12.4874 16.4697 12.7803C16.7626 13.0732 17.2374 13.0732 17.5303 12.7803L21.7803 8.53033C22.0732 8.23744 22.0732 7.76256 21.7803 7.46967L17.5303 3.21967ZM3.5 16C3.5 14.6193 4.61929 13.5 6 13.5C7.38071 13.5 8.5 14.6193 8.5 16C8.5 17.3807 7.38071 18.5 6 18.5C4.61929 18.5 3.5 17.3807 3.5 16Z"
-        this._OptionIcons(act, "MouseAction", [["移动", cursorPath, ""], ["点击", 0xE962, ""], ["按下", 0xE96E, ""], ["松开", 0xE96D, ""], ["向上滚动", 0xE74A, ""], ["向下滚动", 0xE74B, ""], ["拖拽", dragPath, ""], ["A到B拖拽", dragPath, ""]])
-        CmdEditorForm.Label(body, "坐标基准").Grid_Row(2).Grid_Column(0).ToolTip(GetLang("坐标基准=窗口时，坐标按所选窗口左上角偏移计算（绝对移动）。")).VerticalAlignment("Center")
+        this._OptionIcons(act, "MouseAction", [["移动", cursorPath, ""], ["点击", 0xE962, ""], ["按下", 0xE96E, ""], ["松开", 0xE96D, ""], ["向上滚动", 0xE74A, ""], ["向下滚动", 0xE74B, ""], ["向左滚动", 0xE962, "←"], ["向右滚动", 0xE962, "→"], ["拖拽", dragPath, ""], ["A到B拖拽", dragPath, ""]])
+        CmdEditorForm.Label(body, "操作类型").Grid_Row(1).Grid_Column(0).VerticalAlignment("Center")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        ref := body.Add("ComboBox").Grid_Row(2).Grid_Column(1).Name("RefCombo").Height(26).MinHeight(26)
+        ref := body.Add("ComboBox").Grid_Row(1).Grid_Column(1).Name("RefCombo").Height(26).MinHeight(26)
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize())
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
-        for r in GetLangArr(["屏幕", "窗口"])
+        for r in GetLangArr(["屏幕", "前台窗口", "后台窗口"])
             ref.Add("ComboBoxItem").Content(r)
-        this._OptionIcons(ref, "MouseReference", [["屏幕", 0xE7F4, ""], ["窗口", 0xE737, ""]])
+        this._OptionIcons(ref, "MouseReference", [["屏幕", 0xE7F4, ""], ["前台窗口", 0xE737, ""], ["后台窗口", 0xE737, ""]])
 
-        ; 行2：窗口信息（坐标基准=窗口时显示）
-        winRow := body.Add("Grid").Name("WinInfoRow").Grid_Row(2).Grid_Column(2).Grid_ColumnSpan(2).Margin("20,0,0,0").Visibility("Hidden")
-        winRow.Cols(CmdEditorForm.LabelWidth(), "*")
-        CmdEditorForm.Label(winRow, "目标窗口").Grid_Column(0).VerticalAlignment("Center")
-            .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        winInput := winRow.Add("Grid").Grid_Column(1)
+        ; 行1右侧：目标窗口与下面的执行操作输入起点对齐。
+        CmdEditorForm.Label(body, "目标窗口").Name("WinInfoLabel").Grid_Row(1).Grid_Column(2).Margin("20,0,0,0").VerticalAlignment("Center").Visibility("Hidden")
+        winInput := body.Add("Grid").Name("WinInfoRow").Grid_Row(1).Grid_Column(3).Visibility("Hidden")
         winInput.Cols("*", "Auto")
         CmdEditorForm.WindowBindingCombo(winInput, "WinInfoCon").Grid_Column(0).FontSize(CmdEditorForm.FontSize())
         CmdEditorForm.IconButton(winInput, "BtnWinInfoEdit", 0xE70F, "编辑").Grid_Column(1)
@@ -190,12 +187,23 @@ class MMProGui {
             CmdEditorForm.Label(countRow, spec[2]).Grid_Column(0).VerticalAlignment("Center")
             countRow.Add("ComboBox").Grid_Column(1).Name(spec[3]).Height(26).MinHeight(26).IsEditable("True")
         }
+        clickRow := body.Add("Grid").Name("BGClickTimeRow").Grid_Row(8).Grid_ColumnSpan(4).Height(36).Visibility("Collapsed")
+        clickRow.Cols(CmdEditorForm.LabelWidth(), "*", CmdEditorForm.LabelWidth() + 20, "*")
+        CmdEditorForm.Label(clickRow, "点击时间").Grid_Column(0).VerticalAlignment("Center").ToolTip(GetLang("从按下到松开的毫秒数。"))
+        clickRow.Add("TextBox").Name("BGClickTimeCon").Grid_Column(1).Height(26).Style("{StaticResource RmtSingleLineTextBox}")
+        ; 旧指令可同时滚动两轴，保留原值和编辑入口。
+        wheelRow := body.Add("Grid").Name("LegacyWheelRow").Grid_Row(9).Grid_ColumnSpan(4).Height(36).Visibility("Collapsed")
+        wheelRow.Cols(CmdEditorForm.LabelWidth(), "*", CmdEditorForm.LabelWidth() + 20, "*")
+        CmdEditorForm.Label(wheelRow, "垂直滚动").Grid_Column(0).VerticalAlignment("Center")
+        wheelRow.Add("TextBox").Name("LegacyScrollV").Grid_Column(1).Height(26).Style("{StaticResource RmtSingleLineTextBox}")
+        CmdEditorForm.Label(wheelRow, "水平滚动").Grid_Column(2).Margin("20,0,0,0").VerticalAlignment("Center")
+        wheelRow.Add("TextBox").Name("LegacyScrollH").Grid_Column(3).Height(26).Style("{StaticResource RmtSingleLineTextBox}")
         ; 行8：提示
-        body.Add("TextBlock").Grid_Row(8).Grid_ColumnSpan(4).Text(GetLang("坐标基准=窗口时，坐标按所选窗口左上角偏移计算（绝对移动）。")).VerticalAlignment("Center")
+        body.Add("TextBlock").Name("CoordinateHelp").Grid_Row(10).Grid_ColumnSpan(4).Text("").VerticalAlignment("Center")
             .Foreground("{DynamicResource TextSub}").FontSize(CmdEditorForm.FontSize())
 
         ; 行9：确定（水平居中）
-        btnRow := body.Add("StackPanel").Grid_Row(9).Grid_ColumnSpan(4).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center")
+        btnRow := body.Add("StackPanel").Grid_Row(11).Grid_ColumnSpan(4).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center")
         AddCmdOkBtn(btnRow)
 
         ; === 创建 XAMLHost ===
@@ -310,12 +318,13 @@ class MMProGui {
     _ObjectValue() => CmdEnumFromIndex(this._SelIndex("MouseObjectCombo"), ["左键", "右键", "中键", "滚轮", "光标"], "光标")
     _ActionItems() {
         obj := this._ObjectValue()
-        return obj == "光标" ? ["移动"] : obj == "滚轮" ? ["向上滚动", "向下滚动"]
+        return obj == "光标" ? ["移动"] : obj == "滚轮" ? ["向上滚动", "向下滚动", "向左滚动", "向右滚动"]
             : ["点击", "按下", "松开", "拖拽", "A到B拖拽"]
     }
     _TypeValue() => CmdEnumFromIndex(this._SelIndex("ActionTypeCombo"), this._ActionItems())
     _MoveMode() => CmdEnumFromIndex(this._SelIndex("MouseMoveModeCombo"), ["绝对移动", "相对移动", "不移动"], "绝对移动")
-    _RefMode() => CmdEnumFromIndex(this._SelIndex("RefCombo"), CmdEnumRefNames(), "屏幕")
+    _OperationType() => CmdEnumFromIndex(this._SelIndex("RefCombo"), MouseOperationTypes(), "屏幕")
+    _RefMode() => this._OperationType() == "屏幕" ? "屏幕" : "窗口"
 
     Init(cmd) {
         this._actionMode := -1
@@ -328,6 +337,14 @@ class MMProGui {
         this.ui.Update("RemarkCon", "Text", cmdArr.Length >= 2 ? cmdArr[2] : "")
         
         this.Data := GetMacroCMDData(this.SerialStr)
+        this._legacyBG := GetCommandKey(RegExReplace(this.SerialStr, "\d+$", "")) == "后台鼠标"
+        if (this._legacyBG)
+            this.Data := MouseFromLegacyBG(this.Data)
+        if (!this.Data.HasOwnProp("OperationType"))
+            this.Data.OperationType := MouseOperationType(this.Data)
+        if (!this.Data.HasOwnProp("WindowOrigin"))
+            this.Data.WindowOrigin := "外框"
+        this.ui.MouseWindowOrigin := this.Data.WindowOrigin
 
         
         MoveMode := ObjHasOwnProp(this.Data, "MouseMoveMode") ? CmdEnumMoveMode(this.Data.MouseMoveMode) : "绝对移动"
@@ -337,8 +354,7 @@ class MMProGui {
         this.ui.Update("MouseObjectCombo", "SelectedIndex", String(CmdEnumIndex(MMProMouseObject(this.Data), ["左键", "右键", "中键", "滚轮", "光标"])))
         this._RefreshActionItems(MMProExecuteAction(this.Data))
 
-        RefMode := ObjHasOwnProp(this.Data, "RefMode") ? this.Data.RefMode : "屏幕"
-        this.ui.Update("RefCombo", "SelectedIndex", String(CmdEnumIndex(RefMode, CmdEnumRefNames(), 0)))
+        this.ui.Update("RefCombo", "SelectedIndex", String(CmdEnumIndex(MouseOperationType(this.Data), MouseOperationTypes())))
         this.ui.Update("WinInfoCon", "Text", ObjHasOwnProp(this.Data, "WinInfo") ? this.Data.WinInfo : "")
         this._RefreshCoordinateItems(true)
         this.OnRefChange()
@@ -347,6 +363,9 @@ class MMProGui {
 
         this._SetCombo("ClickCountCon", GetGuiVarArr(), GetLang(MMProClickCount(this.Data)))
         this._SetCombo("ScrollCountCon", GetGuiVarArr(), GetLang(this.Data.HasOwnProp("ScrollCount") ? this.Data.ScrollCount : 1))
+        this.ui.Update("BGClickTimeCon", "Text", this.Data.HasOwnProp("ClickTime") ? this.Data.ClickTime : 50)
+        this.ui.Update("LegacyScrollV", "Text", this.Data.HasOwnProp("ScrollV") ? this.Data.ScrollV : 1)
+        this.ui.Update("LegacyScrollH", "Text", this.Data.HasOwnProp("ScrollH") ? this.Data.ScrollH : 0)
         this.OnTypeChange()
     }
 
@@ -385,6 +404,12 @@ class MMProGui {
         isWin := this._RefMode() == "窗口"
         this._RefreshCoordinateItems()
         this.ui.Update("WinInfoRow", "Visibility", isWin ? "Visible" : "Hidden")
+        this.ui.Update("WinInfoLabel", "Visibility", isWin ? "Visible" : "Hidden")
+        tip := this._OperationType() == "后台窗口" ? GetLang("后台坐标按目标窗口客户区计算。")
+            : isWin ? GetLang(MouseUsesClient(this.Data) ? "前台窗口坐标按客户区计算。" : "前台窗口坐标沿用旧窗口外框。") : ""
+        this.ui.Update("CoordinateHelp", "Text", tip)
+        this.OnTypeChange()
+        MouseMovePreview.Clear(this.ui)
     }
 
     ; §20 窗口信息编辑：复用 FrontInfoGui 选窗（标题/类名）
@@ -397,6 +422,15 @@ class MMProGui {
     }
 
     CheckIfValid() {
+        if (this._OperationType() != "屏幕" && this.ui.Query("WinInfoCon") == "") {
+            RmtDialog.Info(GetLang("目标窗口不能为空"))
+            return false
+        }
+        speed := this.ui.Query("SpeedCon")
+        if (this._MoveMode() != "不移动" && IsNumber(speed) && (speed < 0 || speed > 100)) {
+            RmtDialog.Info(GetLang("移动速度请输入0~100的数字"))
+            return false
+        }
         return true
     }
 
@@ -451,7 +485,11 @@ class MMProGui {
         this.ui.Update("EndPosRow", "Visibility", isABDrag ? "Visible" : "Collapsed")
         for name in ["SpeedLabelHost", "SpeedCon", "PosRow"]
             this.ui.Update(name, "Visibility", noMove ? "Collapsed" : "Visible")
-        this.ui.Update("ScrollCountRow", "Visibility", this._ObjectValue() == "滚轮" ? "Visible" : "Collapsed")
+        legacyWheel := this._OperationType() == "后台窗口" && this._ObjectValue() == "滚轮" && this.Data.HasOwnProp("LegacyWheelAxes") && this.Data.LegacyWheelAxes
+        this.ui.Update("ScrollCountRow", "Visibility", this._ObjectValue() == "滚轮" && !legacyWheel ? "Visible" : "Collapsed")
+        this.ui.Update("LegacyWheelRow", "Visibility", legacyWheel ? "Visible" : "Collapsed")
+        this.ui.Update("ActionTypeCombo", "IsEnabled", legacyWheel ? "False" : "True")
+        this.ui.Update("BGClickTimeRow", "Visibility", this._OperationType() == "后台窗口" && action == "点击" ? "Visible" : "Collapsed")
         this.ui.Update("ClickCountRow", "Visibility", action == "点击" ? "Visible" : "Collapsed")
         if (!isABDrag)
             this._posTarget := "PosVar"
@@ -511,7 +549,7 @@ class MMProGui {
         }
     }
 
-    ; 窗口基准与执行器一致，使用窗口左上角而非客户区原点。
+    ; 新窗口模式按客户区取点；旧指令保留外框原点。
     _ToCommandPoint(&x, &y) {
         if (!IsObject(this.ui))
             return false
@@ -521,7 +559,10 @@ class MMProGui {
         try {
             if (!hwnds.Length)
                 throw Error("Window not found")
-            WinGetPos(&wx, &wy, , , "ahk_id " hwnds[1])
+            if (this._OperationType() == "后台窗口" || MouseUsesClient(this.Data))
+                WinGetClientPos(&wx, &wy, , , "ahk_id " hwnds[1])
+            else
+                WinGetPos(&wx, &wy, , , "ahk_id " hwnds[1])
         } catch as e {
             try RMTLogDiag("鼠标", "取目标窗口位置失败: " e.Message)
             RmtDialog.Info(GetLang("预览未找到目标窗口。"))
@@ -586,7 +627,11 @@ class MMProGui {
         this.Data.ActionType := this._TypeValue()
         this.Data.MouseMoveMode := this._MoveMode()
         ; §20 坐标基准 + 窗口信息
+        this.Data.OperationType := this._OperationType()
         this.Data.RefMode := this._RefMode()
+        this.Data.ClickTime := this.ui.Query("BGClickTimeCon")
+        this.Data.ScrollV := this.ui.Query("LegacyScrollV")
+        this.Data.ScrollH := this.ui.Query("LegacyScrollH")
         this.Data.WinInfo := GetLangKey(this.ui.Query("WinInfoCon"))
         this.Data.Speed := GetLangKey(this.ui.Query("SpeedCon"))
         SaveMacroCMDData(this.Data)

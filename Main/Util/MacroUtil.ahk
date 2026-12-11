@@ -1003,6 +1003,8 @@ OnMMPro(tableItem, cmd, index) {
 }
 
 OnMMProOnce(tableItem, index, Data) {
+    if (MouseOperationType(Data) == "后台窗口")
+        return RunBGMouseData(tableItem, index, MouseToBackgroundData(Data))
     ; Speed 为界面速度 0~100（越大越快），由 MouseMoveUtil 按按键类型换算
     MoveMode := CmdEnumMoveMode(ObjHasOwnProp(Data, "MouseMoveMode") ? Data.MouseMoveMode : "绝对移动")
     keyMode := GetMacroInputBackend(tableItem, index)
@@ -1042,12 +1044,15 @@ OnMMProOnce(tableItem, index, Data) {
 
     ; 坐标基准为窗口且绝对移动时，坐标按窗口左上角偏移（窗口信息支持 {绑定窗口}）
     RefMode := CmdEnumRef(ObjHasOwnProp(Data, "RefMode") ? Data.RefMode : "屏幕")
-    if (RefMode == "窗口" && MoveMode == "绝对移动") {
+    if (MouseOperationType(Data) == "前台窗口" && MoveMode == "绝对移动") {
         WinInfo := ObjHasOwnProp(Data, "WinInfo") ? Data.WinInfo : ""
         hwndList := GetHwndList(ResolveBindWindow(tableItem, index, WinInfo))
         if (!IsObject(hwndList) || hwndList.Length == 0)
             return
-        WinGetPos(&winX, &winY, , , "ahk_id " hwndList[1])
+        if (MouseUsesClient(Data))
+            WinGetClientPos(&winX, &winY, , , "ahk_id " hwndList[1])
+        else
+            WinGetPos(&winX, &winY, , , "ahk_id " hwndList[1])
         PosX := winX + PosX
         PosY := winY + PosY
         if (isDrag) {
@@ -1078,7 +1083,7 @@ OnMMProOnce(tableItem, index, Data) {
         count := Integer(count)
     }
     if (mouseObject == "滚轮")
-        button := action == "向下滚动" ? "WheelDown" : "WheelUp"
+        button := Map("向上滚动", "WheelUp", "向下滚动", "WheelDown", "向左滚动", "WheelLeft", "向右滚动", "WheelRight").Get(action, "WheelUp")
     sendAction := KeyboardSender(RuntimeChoice.Key("KeyMode", keyMode))
     loop count {
         WaitIfPaused(tableItem, index)
@@ -1548,13 +1553,22 @@ OnOperation(tableItem, cmd, index) {
 
 OnBGMouse(tableItem, cmd, index) {
     Data := GetMacroCMDData(StrSplit(cmd, "_")[1])
+    if (Data.HasOwnProp("UnifiedMouse") && Data.UnifiedMouse)
+        return OnMMProOnce(tableItem, index, Data)
+    return RunBGMouseData(tableItem, index, Data)
+}
+
+RunBGMouseData(tableItem, index, Data) {
+    noMove := Data.HasOwnProp("NoMove") && Data.NoMove
     mouseBtn := CmdEnumZh(Data.MouseType, CmdEnumBGMouseNames())
     oper := mouseBtn == "光标" ? "移动" : CmdEnumZh(Data.OperateType, CmdEnumBgOperNames())
     isDrag := mouseBtn != "滚轮" && (oper == "拖拽" || oper == "A到B拖拽")
     isAB := isDrag && oper == "A到B拖拽"
-    if (!TryGetTabVarValue(&PosX, tableItem, index, Data.PosVarX)
-        || !TryGetTabVarValue(&PosY, tableItem, index, Data.PosVarY))
+    if (!noMove && (!TryGetTabVarValue(&PosX, tableItem, index, Data.PosVarX)
+        || !TryGetTabVarValue(&PosY, tableItem, index, Data.PosVarY)))
         return
+    if (noMove)
+        PosX := 0, PosY := 0
     if (!IsNumber(PosX) || !IsNumber(PosY))
         return
     if (isAB && (!TryGetTabVarValue(&EndX, tableItem, index, Data.EndPosVarX)
@@ -1563,7 +1577,7 @@ OnBGMouse(tableItem, cmd, index) {
     if (isAB && (!IsNumber(EndX) || !IsNumber(EndY)))
         return
     speed := 100
-    if (mouseBtn != "滚轮" && (oper == "移动" || isDrag)) {
+    if (!noMove && ((Data.HasOwnProp("UseMouseSpeed") && Data.UseMouseSpeed) || mouseBtn != "滚轮" && (oper == "移动" || isDrag))) {
         if (!TryGetTabVarValue(&speed, tableItem, index, Data.Speed) || !IsNumber(speed) || speed < 0 || speed > 100)
             return
     }
@@ -1582,15 +1596,26 @@ OnBGMouse(tableItem, cmd, index) {
         x := PosX, y := PosY
         if (!isAB && CmdEnumZh(Data.MouseMoveMode, ["绝对移动", "相对移动"]) == "相对移动")
             x += start[1], y += start[2]
+        if (noMove)
+            x := start[1], y := start[2]
         point := ((y & 0xFFFF) << 16) | (x & 0xFFFF)
         if (mouseBtn == "滚轮") {
-            BGMouseMoveTo(hwnd, start[1], start[2], x, y, 100, tableItem, index)
+            if (!noMove && !BGMouseMoveTo(hwnd, start[1], start[2], x, y, speed, tableItem, index))
+                return
             WinGetClientPos(&clientX, &clientY, , , "ahk_id " hwnd)
             wheelPoint := (((clientY + y) & 0xFFFF) << 16) | ((clientX + x) & 0xFFFF)
-            if (Data.ScrollV != 0)
-                PostMessage(0x020A, (120 * Data.ScrollV) << 16, wheelPoint, , "ahk_id " hwnd)
-            if (Data.ScrollH != 0)
-                PostMessage(0x020E, (120 * Data.ScrollH) << 16, wheelPoint, , "ahk_id " hwnd)
+            scrollV := Data.ScrollV, scrollH := Data.ScrollH
+            if (Data.HasOwnProp("ScrollAction")) {
+                if (!TryGetTabVarValue(&scrollCount, tableItem, index, Data.ScrollCount) || !IsNumber(scrollCount) || scrollCount < 1)
+                    return
+                scrollCount := Integer(scrollCount)
+                scrollV := Data.ScrollAction == "向上滚动" ? scrollCount : Data.ScrollAction == "向下滚动" ? -scrollCount : 0
+                scrollH := Data.ScrollAction == "向右滚动" ? scrollCount : Data.ScrollAction == "向左滚动" ? -scrollCount : 0
+            }
+            if (scrollV != 0)
+                PostMessage(0x020A, (120 * scrollV) << 16, wheelPoint, , "ahk_id " hwnd)
+            if (scrollH != 0)
+                PostMessage(0x020E, (120 * scrollH) << 16, wheelPoint, , "ahk_id " hwnd)
             continue
         }
         btnIdx := Map("左键", 1, "中键", 2, "右键", 3).Get(mouseBtn, 1)
@@ -1613,12 +1638,16 @@ OnBGMouse(tableItem, cmd, index) {
             }
             continue
         }
-        if (!BGMouseMoveTo(hwnd, start[1], start[2], x, y, oper == "移动" ? speed : 100, tableItem, index))
+        if (!noMove && !BGMouseMoveTo(hwnd, start[1], start[2], x, y, speed, tableItem, index))
             return
         if (oper == "点击" || oper == "双击") {
-            loop (oper == "双击" ? 2 : 1) {
+            clickCount := oper == "双击" ? 2 : 1
+            if (Data.HasOwnProp("ClickCount") && (!TryGetTabVarValue(&clickCount, tableItem, index, Data.ClickCount) || !IsNumber(clickCount) || clickCount < 1))
+                return
+            clickCount := Integer(clickCount)
+            loop clickCount {
                 try {
-                    SendBGMouseButton(hwnd, btnIdx, true, point, tableItem, index, A_Index == 2)
+                    SendBGMouseButton(hwnd, btnIdx, true, point, tableItem, index, clickCount == 2 && A_Index == 2)
                     InterruptibleSleep(tableItem, index, Data.ClickTime, false)
                 } finally {
                     SendBGMouseButton(hwnd, btnIdx, false, point, tableItem, index)

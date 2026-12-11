@@ -2347,14 +2347,19 @@ GenerateCommandAutoRemark(data) {
                 remark .= "：" CommandRemarkPreview(source)
             result := value("SaveName")
         case "后台鼠标":
-            bgMouse := CmdEnumZh(value("MouseType"), CmdEnumBGMouseNames())
-            bgAction := bgMouse == "光标" ? "移动" : CmdEnumZh(value("OperateType"), CmdEnumBgOperNames())
-            remark := GetLang(bgAction) " " GetLang(bgMouse)
-            remark .= "（" value("PosVarX") ", " value("PosVarY") "）"
-            if (bgMouse != "滚轮" && bgAction == "A到B拖拽")
-                remark .= " →（" value("EndPosVarX") ", " value("EndPosVarY") "）"
-            if (value("TargetTitle") != "")
-                remark .= " " CommandRemarkPreview(value("TargetTitle"))
+            if (data.HasOwnProp("UnifiedMouse") && data.UnifiedMouse) {
+                remark := GetLang(MouseOperationType(data)) "·" GetLang(MMProMouseObject(data)) "·" GetLang(MMProExecuteAction(data))
+                remark .= "（" value("PosVarX") ", " value("PosVarY") "）"
+            } else {
+                bgMouse := CmdEnumZh(value("MouseType"), CmdEnumBGMouseNames())
+                bgAction := bgMouse == "光标" ? "移动" : CmdEnumZh(value("OperateType"), CmdEnumBgOperNames())
+                remark := GetLang(bgAction) " " GetLang(bgMouse)
+                remark .= "（" value("PosVarX") ", " value("PosVarY") "）"
+                if (bgMouse != "滚轮" && bgAction == "A到B拖拽")
+                    remark .= " →（" value("EndPosVarX") ", " value("EndPosVarY") "）"
+                if (value("TargetTitle") != "")
+                    remark .= " " CommandRemarkPreview(value("TargetTitle"))
+            }
         case "后台按键":
             remark := GetLang(CmdEnumKeyAct(value("Type"))) " " CommandRemarkKeys(value("KeyArr", []))
             if (value("FrontStr") != "")

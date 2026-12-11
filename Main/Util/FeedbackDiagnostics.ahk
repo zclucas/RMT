@@ -77,7 +77,7 @@ class FeedbackDiagnostics {
         "MainWin", "主", "MacroEditGui", "宏指令编辑", "MacroGraphGui", "宏流程图",
         "SettingMgrGui", "配置管理", "MacroSettingGui", "宏设置", "TriggerKeyGui", "触发按键",
         "TriggerStrGui", "触发字串", "TimingGui", "定时设置", "GestureGui", "手势设置",
-        "KeyGui", "按键编辑", "BGKeyGui", "后台按键", "BGMouseGui", "后台鼠标",
+        "KeyGui", "按键编辑", "BGKeyGui", "后台按键",
         "MouseMoveGui", "鼠标移动", "MMProGui", "鼠标", "DeltaMoveGui", "相对移动",
         "CompareGui", "如果编辑", "CompareProGui", "如果Pro", "CompareProEditItemGui", "条件编辑",
         "LoopGui", "循环编辑", "WaitGui", "等待编辑", "IntervalGui", "间隔编辑",

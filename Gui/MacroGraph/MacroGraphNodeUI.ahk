@@ -110,6 +110,7 @@ class MacroGraphNodeUIMixin {
             ; 新版鼠标配置使用完整编辑器，避免旧内联控件覆盖对象、动作和次数。
             body.Add("TextBlock").Text(GetLang("鼠标对象") "  " GetLang(d.mouseObject)).Foreground("{DynamicResource TextMain}")
             body.Add("TextBlock").Text(GetLang("执行操作") "  " GetLang(d.actionType)).Foreground("{DynamicResource TextMain}")
+            body.Add("TextBlock").Text(GetLang("操作类型") "  " GetLang(d.operationType)).Foreground("{DynamicResource TextMain}")
             body.Add("TextBlock").Text(GetLang("移动方式") "  " GetLang(d.mmmode)).Foreground("{DynamicResource TextMain}")
             if (d.actionType == "点击")
                 body.Add("TextBlock").Text(GetLang("点击次数") "  " d.clickCount).Foreground("{DynamicResource TextMain}")

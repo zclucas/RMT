@@ -138,7 +138,7 @@ CmdEnumSearchMouseActIndex(value, variableCount := false) {
         act := "移动并左击"
     return CmdEnumIndex(act, CmdEnumSearchMouseActValues(variableCount))
 }
-CmdEnumMMActionNames() => ["移动", "移动后单击", "移动后双击", "A到B拖拽", "拖拽", "点击", "按下", "松开", "向上滚动", "向下滚动"]
+CmdEnumMMActionNames() => ["移动", "移动后单击", "移动后双击", "A到B拖拽", "拖拽", "点击", "按下", "松开", "向上滚动", "向下滚动", "向左滚动", "向右滚动"]
 CmdEnumMoveModeNames() => ["绝对移动", "相对移动", "游戏视角", "不移动"]
 CmdEnumRefNames() => ["屏幕", "窗口"]
 CmdEnumCondiNames() => ["无", "继续条件", "退出条件"]
@@ -323,6 +323,10 @@ CmdEnumNorm(cmd, Data) {
         case "变量提取":
             CmdEnumSet(Data, "ExtractType", CmdEnumExtractNames())
         case "后台鼠标":
+            if (Data.HasOwnProp("UnifiedMouse") && Data.UnifiedMouse) {
+                CmdEnumNorm("鼠标", Data)
+                return
+            }
             CmdEnumSet(Data, "OperateType", CmdEnumBgOperNames())
             CmdEnumSet(Data, "MouseType", CmdEnumBGMouseNames())
             CmdEnumSet(Data, "MouseMoveMode", ["绝对移动", "相对移动"])
@@ -602,4 +606,57 @@ MMProClickCount(data) {
     if (data.HasOwnProp("ClickCount") && data.ClickCount != "")
         return data.ClickCount
     return CmdEnumMMAction(data.ActionType) == "移动后双击" ? 2 : 1
+}
+
+; 新操作类型独立于旧 RefMode；旧配置缺字段时保留原窗口外框语义。
+MouseOperationTypes() => ["屏幕", "前台窗口", "后台窗口"]
+MouseOperationType(data) {
+    if (data.HasOwnProp("OperationType") && data.OperationType != "")
+        return CmdEnumZh(data.OperationType, MouseOperationTypes())
+    return CmdEnumRef(data.HasOwnProp("RefMode") ? data.RefMode : "屏幕") == "窗口" ? "前台窗口" : "屏幕"
+}
+MouseUsesClient(data) => data.HasOwnProp("WindowOrigin") && data.WindowOrigin == "客户区"
+
+; 仅在打开旧后台编辑器或升级时转换，序列号与原配置路径保持不变。
+MouseFromLegacyBG(data) {
+    if (data.HasOwnProp("UnifiedMouse") && data.UnifiedMouse)
+        return data
+    result := MMProData()
+    for field, value in data.OwnProps()
+        result.%field% := value
+    result.UnifiedMouse := true
+    result.LegacyBGInstant := true
+    result.OperationType := "后台窗口"
+    result.WindowOrigin := "客户区"
+    result.WinInfo := data.TargetTitle
+    obj := CmdEnumZh(data.MouseType, CmdEnumBGMouseNames())
+    action := CmdEnumZh(data.OperateType, CmdEnumBgOperNames())
+    result.MouseObject := obj == "光标" || (obj != "滚轮" && action == "移动") ? "光标" : obj
+    result.ActionType := obj == "滚轮" ? (data.ScrollV < 0 ? "向下滚动" : "向上滚动") : action == "双击" ? "点击" : action
+    result.ClickCount := action == "双击" ? 2 : 1
+    result.LegacyWheelAxes := obj == "滚轮"
+    return result
+}
+
+MouseToBackgroundData(data) {
+    result := BGMouseData()
+    for field in ["SerialStr", "PosVarX", "PosVarY", "EndPosVarX", "EndPosVarY", "MouseMoveMode", "Speed", "ClickTime"] {
+        if (data.HasOwnProp(field))
+            result.%field% := data.%field%
+    }
+    result.TargetTitle := data.WinInfo
+    result.MouseType := MMProMouseObject(data)
+    result.OperateType := MMProExecuteAction(data)
+    result.ClickCount := MMProClickCount(data)
+    result.UseMouseSpeed := !(data.HasOwnProp("LegacyBGInstant") && data.LegacyBGInstant)
+    result.NoMove := CmdEnumMoveMode(data.MouseMoveMode) == "不移动"
+    if (data.HasOwnProp("LegacyWheelAxes") && data.LegacyWheelAxes) {
+        result.ScrollV := data.ScrollV
+        result.ScrollH := data.ScrollH
+    } else {
+        result.ScrollV := 0, result.ScrollH := 0
+        result.ScrollAction := result.OperateType
+        result.ScrollCount := data.ScrollCount
+    }
+    return result
 }

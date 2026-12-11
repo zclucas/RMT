@@ -4,6 +4,7 @@ run-name: ${{ github.event_name == 'workflow_dispatch' && format('资源管理 /
 # 由 tag 触发，tag 决定版本性质：
 #   v1.3    （无 F 后缀）= 正式版，PackRMT -Release both，本仓库 Release 为 latest
 #   v1.3F2  （带 F 后缀）= 测试版，同样双架构打包，本仓库 Release 标记 pre-release
+# 签名策略按标签提交是否属于 master 历史选择，与版本号 F 后缀无关。
 # GitHub Release、资源附件及标签由本工作流管理；GitCode 写操作只调用同步工作流。
 
 on:
@@ -69,8 +70,9 @@ jobs:
       x86-id: ${{ steps.package_x86.outputs.artifact-id }}
       metadata-id: ${{ steps.metadata.outputs.artifact-id }}
       release-tag: ${{ steps.tag.outputs.release-tag }}
+      signing-policy: ${{ steps.policy.outputs.signing-policy }}
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 300
     defaults:
       run:
         shell: powershell
@@ -78,6 +80,9 @@ jobs:
     steps:
       - name: 检出代码
         uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
 
       - name: 准备 Node（打包帮助文档 Docs/Web/JS/SingleHtml.js 需要）
         uses: actions/setup-node@v6
@@ -114,6 +119,12 @@ jobs:
           Add-Content -Path $env:GITHUB_ENV -Value "RMT_TAG_CHANNEL=$channel"
           Add-Content -Path $env:GITHUB_ENV -Value "RMT_TAG_ASSET=$version"
           Write-Host "version=$version channel=$channel asset_tag=$version"
+
+      - name: 按标签提交所属分支选择签名策略
+        if: github.event_name == 'push'
+        id: policy
+        shell: pwsh
+        run: ./.github/scripts/select-signing-policy.ps1
 
       - name: 提取当前版本更新日志
         shell: pwsh
@@ -157,6 +168,79 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           exit 0
 
+      - name: 从发行整包提取双架构待签名文件
+        if: github.event_name == 'push'
+        shell: pwsh
+        run: |
+          & .github/scripts/signpath-artifacts.ps1 -Mode StageRelease -ReleaseDirectory (Join-Path $env:RUNNER_TEMP 'RMTRelease') -ReleaseVersion $env:RMT_TAG_VERSION
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: 保存可信构建待签名产物
+        if: github.event_name == 'push'
+        id: unsigned
+        uses: actions/upload-artifact@v7
+        with:
+          name: RMT-release-unsigned
+          path: Test/output/signpath/unsigned/
+          archive: true
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: 同步并回读核对 SignPath 签名清单
+        if: github.event_name == 'push'
+        id: configuration
+        shell: pwsh
+        env:
+          SIGNPATH_CONFIGURATION_API_TOKEN: ${{ secrets.SIGNPATH_CONFIGURATION_API_TOKEN || secrets.SIGNPATH_API_TOKEN }}
+          SIGNPATH_ARTIFACT_CONFIGURATION_SLUG: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+        run: |
+          & .github/scripts/sync-signpath-configuration.ps1 -OrganizationId 'ef274ca8-0e9b-4594-abdd-7f51300e0206' -ProjectSlug RMT -ArtifactConfigurationSlug $env:SIGNPATH_ARTIFACT_CONFIGURATION_SLUG
+
+      - name: 提交标签发布签名请求
+        if: github.event_name == 'push'
+        id: signing
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ef274ca8-0e9b-4594-abdd-7f51300e0206
+          project-slug: RMT
+          signing-policy-slug: ${{ steps.policy.outputs.signing-policy }}
+          artifact-configuration-slug: ${{ steps.configuration.outputs.artifact-configuration-slug }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: false
+
+      - name: 记录审批链接与签名策略
+        if: always() && steps.signing.outputs.signing-request-web-url != ''
+        shell: pwsh
+        env:
+          REQUEST_URL: ${{ steps.signing.outputs.signing-request-web-url }}
+        run: |
+          "Signing policy: $env:RMT_SIGNING_POLICY" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+          "SignPath request (approve release signing here): $env:REQUEST_URL" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+
+      - name: 等待签名完成并下载结果
+        if: github.event_name == 'push'
+        shell: pwsh
+        env:
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          SIGNING_REQUEST_ID: ${{ steps.signing.outputs.signing-request-id }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Install-Module -Name SignPath -Repository PSGallery -Scope CurrentUser -Force
+          Import-Module SignPath
+          $signedZip = Join-Path $env:GITHUB_WORKSPACE 'Test/output/signpath/signed.zip'
+          Get-SignedArtifact -OrganizationId 'ef274ca8-0e9b-4594-abdd-7f51300e0206' -ApiToken $env:SIGNPATH_API_TOKEN -SigningRequestId $env:SIGNING_REQUEST_ID -OutputArtifactPath $signedZip -WaitForCompletionTimeoutInSeconds 14400
+          Expand-Archive -LiteralPath $signedZip -DestinationPath 'Test/output/signpath/signed'
+
+      - name: 校验签名并回填整包和资源 ZIP
+        if: github.event_name == 'push'
+        shell: pwsh
+        run: |
+          & .github/scripts/signpath-artifacts.ps1 -Mode Verify -SigningPolicy $env:RMT_SIGNING_POLICY
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .github/scripts/signpath-artifacts.ps1 -Mode ApplyRelease -SigningPolicy $env:RMT_SIGNING_POLICY -ReleaseDirectory (Join-Path $env:RUNNER_TEMP 'RMTRelease') -ReleaseVersion $env:RMT_TAG_VERSION
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: 校验两个架构的更新程序与帮助文档已打包
         run: |
           $ErrorActionPreference = 'Stop'
@@ -192,7 +276,7 @@ jobs:
             asset_tag = $env:RMT_TAG_ASSET
             tag       = $env:RMT_RELEASE_TAG
             sha       = $env:GITHUB_SHA
-            signing   = 'unsigned'
+            signing   = $(if ($env:GITHUB_EVENT_NAME -eq 'push') { $env:RMT_SIGNING_POLICY } else { 'unsigned' })
             packages  = @(Get-ChildItem -LiteralPath $outDir -Filter 'RMTv*.zip' -File | ForEach-Object {
               [ordered]@{ name = $_.Name; bytes = $_.Length; sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() }
             })

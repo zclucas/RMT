@@ -101,7 +101,7 @@ class AiInstructionBuilder {
         if (name == "") {
             names := []
             for kind in MySoftData.DataClassMap {
-                if (kind != "图形节点" && kind != "图形开始节点")
+                if (kind != "图形节点" && kind != "图形开始节点" && kind != "后台鼠标")
                     names.Push(kind)
             }
             return JSON.stringify(Map("ok",JSON.true,"config_name",MySoftData.CurSettingName,"kinds",names,
@@ -124,7 +124,7 @@ class AiInstructionBuilder {
         help["window_binding"] := "WinInfo或SearchValue窗口绑定：已知HWND用十进制字符串；按标题/类名/进程匹配用 标题⎖类名⎖进程名（三段，未知段留空）。不要把普通标题或ahk_id字符串当绑定。"
         switch name {
             case "鼠标":
-                help["coordinates"] := "绝对移动+屏幕基准：屏幕像素。窗口基准：相对窗口外框左上角（包含标题栏，不是客户区）。A到B拖拽用PosVarX/Y为起点、EndPosVarX/Y为终点；移动后单击会完成点击。"
+                help["coordinates"] := "OperationType=屏幕/前台窗口/后台窗口。新窗口坐标按客户区，WindowOrigin=外框保留旧坐标。后台不移动系统光标；WinInfo填目标窗口绑定。A到B拖拽用PosVarX/Y为起点、EndPosVarX/Y为终点；移动后单击会完成点击。"
             case "后台鼠标":
                 help["coordinates"] := "客户区坐标。MouseMoveMode=绝对移动/相对移动；相对移动和普通拖拽从该宏上次后台位置开始，首次从系统光标映射的客户区位置开始。A到B拖拽用PosVarX/Y为起点、EndPosVarX/Y为终点，忽略相对模式；Speed为0~100，100瞬移。MouseType=光标只移动；滚轮用ScrollV/ScrollH。"
             case "Excel","文件读写":
@@ -183,9 +183,10 @@ class AiInstructionBuilder {
             choices["MouseMoveMode"] := ["绝对移动", "相对移动"]
         }
         if (name == "鼠标") {
-            choices["ActionType"] := ["移动","移动后单击","移动后双击","A到B拖拽","拖拽"]
-            choices["MouseMoveMode"] := ["绝对移动","相对移动"]
-            choices["RefMode"] := ["屏幕","窗口"]
+            choices["ActionType"] := CmdEnumMMActionNames()
+            choices["MouseObject"] := ["左键","右键","中键","滚轮","光标"]
+            choices["MouseMoveMode"] := ["绝对移动","相对移动","不移动"]
+            choices["OperationType"] := MouseOperationTypes()
         }
         if (name == "窗口操作" || name == "窗口信息") {
             choices["ActionType"] := []
