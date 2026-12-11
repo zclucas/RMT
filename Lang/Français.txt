@@ -1194,7 +1194,6 @@ yyyy-MM-dd HH:mm:ss=AAAA-MM-jj HH:mm:ss
 软件字体=Police de l’application
 撤销= Annuler
 重做=Refaire
-撤销一步= Annuler
 调试运行=Exécuter le déboguement
 单步运行= Étape Exécuter
 运行到下一断点=Courir jusqu'au point d'arrêt suivant

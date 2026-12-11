@@ -1181,7 +1181,6 @@ yyyy-MM-dd HH:mm:ss=yyyy-MM-dd HH:mm:ss
 软件字体=Uygulama Yazı Tipi
 撤销=Geri Al
 重做=Yinele
-撤销一步=Bir Adım Geri Al
 调试运行=Hata Ayıklayarak Çalıştır
 单步运行=Tek Adım Çalıştır
 运行到下一断点=Sonraki Kesme Noktasına Kadar Çalıştır

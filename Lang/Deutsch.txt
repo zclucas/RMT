@@ -1194,7 +1194,6 @@ yyyy-MM-dd HH:mm:ss=JJJJ-MM-TT HH:mm:ss
 软件字体=App-Schrift
 撤销=Undo
 重做=Redo
-撤销一步=Undo
 调试运行=Debug Run
 单步运行=Step Run
 运行到下一断点=Laufen Sie zum nächsten Breakpoint

@@ -1194,7 +1194,6 @@ yyyy-MM-dd HH:mm:ss=Yyyy-MM-dd HH:mm:ss
 软件字体=App Font
 撤销=Undo
 重做=Redo
-撤销一步=Undo
 调试运行=Debug Run
 单步运行=Corrección
 运行到下一断点=Corre al siguiente punto de ruptura
