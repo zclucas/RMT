@@ -690,12 +690,16 @@
             try this.ui.Update(this.menuInsertFavPrefix index, "Visibility", vis)
             if (hasBlankFav)
                 try this.ui.Update(this.menuBlankInsertFavPrefix index, "Visibility", vis)
+            if (!this._sideMode)
+                try this.ui.Update("MenuBranchInsertFav_" index, "Visibility", vis)
         }
         emptyVis := hasAny ? "Collapsed" : "Visible"
         if (this.HasProp("menuInsertFavEmptyName"))
             try this.ui.Update(this.menuInsertFavEmptyName, "Visibility", emptyVis)
         if (this.HasProp("menuBlankInsertFavEmptyName") && this.menuBlankInsertFavEmptyName != "")
             try this.ui.Update(this.menuBlankInsertFavEmptyName, "Visibility", emptyVis)
+        if (!this._sideMode)
+            try this.ui.Update("MenuBranchInsertFavEmpty", "Visibility", emptyVis)
     }
 
     OnDoubleClick(ctrl, item) {

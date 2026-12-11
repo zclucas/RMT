@@ -38,9 +38,6 @@
         this._BindTreeUiEvent(this.menuDeleteName, "Click", (*) => this.ContentMenuHandler(GetLang("删除")))
         this._BindTreeUiEvent(this.menuBranchDeleteName, "Click", (*) => this.ContentMenuHandler(GetLang("删除")))
         this._BindTreeUiEvent(this.menuBlankPasteName, "Click", (*) => this.ContentMenuHandler(GetLang("粘贴")))
-        if (!this._sideMode) {
-            this._BindTreeUiEvent("MenuBranchUndoCmd", "Click", (*) => this.Undo())
-        }
         for index, value in this.CMDStrArr {
             this._BindTreeUiEvent(this.menuInsertNextPrefix index, "Click", this.ContentMenuHandler.Bind(this, "Next_" value))
             this._BindTreeUiEvent(this.menuInsertFavPrefix index, "Click", this.ContentMenuHandler.Bind(this, "Next_" value))
@@ -48,6 +45,8 @@
             if (this.HasProp("menuBlankInsertFavPrefix") && this.menuBlankInsertFavPrefix != "")
                 this._BindTreeUiEvent(this.menuBlankInsertFavPrefix index, "Click", this.ContentMenuHandler.Bind(this, "Root_" value))
             this._BindTreeUiEvent(this.menuBranchAddPrefix index, "Click", this.ContentMenuHandler.Bind(this, "Add_" value))
+            if (!this._sideMode)
+                this._BindTreeUiEvent("MenuBranchInsertFav_" index, "Click", this.ContentMenuHandler.Bind(this, "Add_" value))
         }
     }
 
