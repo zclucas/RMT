@@ -88,16 +88,16 @@ class MMProGui {
         chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight)
 
         ; === 内容 ===
-        body := chrome.Body.Add("Grid").Margin("10,8,10,18")
+        body := chrome.Body.Add("Grid").Margin("16,8,16,18")
         ; 可选坐标与次数行按内容收缩，窗口高度随操作变化。
         body.Rows("32", "36", "36", "36", "Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "24", "Auto")
-        body.Cols(CmdEditorForm.LabelWidth(), "*", CmdEditorForm.LabelWidth() + 20, "*")
+        body.Cols(CmdEditorForm.LabelWidth(), CmdEditorForm.FieldWidth, CmdEditorForm.LabelWidth() + CmdEditorForm.ColumnGap, CmdEditorForm.FieldWidth)
 
         ; 行0：当前鼠标位置 + 备注
         body.Add("TextBlock").Grid_Row(0).Grid_Column(0).Grid_ColumnSpan(2).Name("MousePosCon")
             .Text(GetLang("当前鼠标位置:0,0")).VerticalAlignment("Center")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        CmdEditorForm.Label(body, "备注").Grid_Row(0).Grid_Column(2).VerticalAlignment("Center").Margin("20,0,0,0")
+        CmdEditorForm.Label(body, "备注").Grid_Row(0).Grid_Column(2).VerticalAlignment("Center").Margin("16,0,0,0")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         body.Add("TextBox").Grid_Row(0).Grid_Column(3).Name("RemarkCon").Height(26).MinHeight(26)
             .Style("{StaticResource RmtSingleLineTextBox}")
@@ -112,7 +112,7 @@ class MMProGui {
             obj.Add("ComboBoxItem").Content(name)
         cursorPath := "M4 2L4 20L8.5 15.5L12 23L15.5 21.3L12 14L19 14Z"
         this._OptionIcons(obj, "MouseObject", [["左键", 0xE962, "L"], ["右键", 0xE962, "R"], ["中键", 0xE962, "M"], ["滚轮", 0xE962, ""], ["光标", cursorPath, ""]])
-        CmdEditorForm.Label(body, "执行操作").Grid_Row(2).Grid_Column(2).Margin("20,0,0,0").VerticalAlignment("Center")
+        CmdEditorForm.Label(body, "执行操作").Grid_Row(2).Grid_Column(2).Margin("16,0,0,0").VerticalAlignment("Center")
         act := body.Add("ComboBox").Grid_Row(2).Grid_Column(3).Name("ActionTypeCombo").Height(26).MinHeight(26)
         for a in GetLangArr(["点击", "按下", "松开", "拖拽", "A到B拖拽"])
             act.Add("ComboBoxItem").Content(a)
@@ -130,7 +130,7 @@ class MMProGui {
         this._OptionIcons(ref, "MouseReference", [["屏幕", 0xE7F4, ""], ["前台窗口", 0xE737, ""], ["后台窗口", 0xE737, ""]])
 
         ; 行1右侧：目标窗口与下面的执行操作输入起点对齐。
-        CmdEditorForm.Label(body, "目标窗口").Name("WinInfoLabel").Grid_Row(1).Grid_Column(2).Margin("20,0,0,0").VerticalAlignment("Center").Visibility("Hidden")
+        CmdEditorForm.Label(body, "目标窗口").Name("WinInfoLabel").Grid_Row(1).Grid_Column(2).Margin("16,0,0,0").VerticalAlignment("Center").Visibility("Hidden")
         winInput := body.Add("Grid").Name("WinInfoRow").Grid_Row(1).Grid_Column(3).Visibility("Hidden")
         winInput.Cols("*", "Auto")
         CmdEditorForm.WindowBindingCombo(winInput, "WinInfoCon").Grid_Column(0).FontSize(CmdEditorForm.FontSize())
@@ -147,7 +147,7 @@ class MMProGui {
             mm.Add("ComboBoxItem").Content(m)
         mm.Add("ComboBoxItem").Name("NoMoveModeItem").Content(GetLang("不移动"))
         this._OptionIcons(mm, "MouseMoveMode", [["绝对移动", "M11 2H13V5H19V11H22V13H19V19H13V22H11V19H5V13H2V11H5V5H11Z M7 7V17H17V7Z M10 10H14V14H10Z", ""], ["相对移动", 0xE8AB, ""], ["不移动", "M5 5H19V19H5Z", ""]])
-        spdHost := body.Add("Border").Name("SpeedLabelHost").Grid_Row(3).Grid_Column(2).Margin("20,0,0,0").Background("Transparent").VerticalAlignment("Center")
+        spdHost := body.Add("Border").Name("SpeedLabelHost").Grid_Row(3).Grid_Column(2).Margin("16,0,0,0").Background("Transparent").VerticalAlignment("Center")
             .ToolTip(GetLang("移动速度0~100，100为瞬移"))
         CmdEditorForm.Label(spdHost, "移动速度").VerticalAlignment("Center")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
@@ -158,32 +158,32 @@ class MMProGui {
 
         ; 行5：目标点坐标；相对移动显示偏移值，A 到 B 拖拽显示起始点。
         posRow := body.Add("Grid").Grid_Row(5).Grid_ColumnSpan(4).Name("PosRow").Height(36)
-        posRow.Cols(CmdEditorForm.LabelWidth(), "*", CmdEditorForm.LabelWidth() + 20, "*")
+        posRow.Cols(CmdEditorForm.LabelWidth(), CmdEditorForm.FieldWidth, CmdEditorForm.LabelWidth() + CmdEditorForm.ColumnGap, CmdEditorForm.FieldWidth)
         CmdEditorForm.Label(posRow, "目标点").Grid_Column(0).Name("PosXLabel").VerticalAlignment("Center")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         posRow.Add("ComboBox").Grid_Column(1).Name("PosVarX").Height(26).MinHeight(26).IsEditable("True")
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize())
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
-        posRow.Add("ComboBox").Grid_Column(2).Grid_ColumnSpan(2).Margin("20,0,0,0").Name("PosVarY").Height(26).MinHeight(26).IsEditable("True")
+        posRow.Add("ComboBox").Grid_Column(3).Name("PosVarY").Height(26).MinHeight(26).IsEditable("True")
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize())
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
 
         ; 绝对拖拽终止坐标；其他动作折叠此行。
         endRow := body.Add("Grid").Grid_Row(6).Grid_ColumnSpan(4).Name("EndPosRow").Visibility("Collapsed").Height(36)
-        endRow.Cols(CmdEditorForm.LabelWidth(), "*", CmdEditorForm.LabelWidth() + 20, "*")
+        endRow.Cols(CmdEditorForm.LabelWidth(), CmdEditorForm.FieldWidth, CmdEditorForm.LabelWidth() + CmdEditorForm.ColumnGap, CmdEditorForm.FieldWidth)
         CmdEditorForm.Label(endRow, "终止点").Grid_Column(0).VerticalAlignment("Center")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         endRow.Add("ComboBox").Grid_Column(1).Name("EndPosVarX").Height(26).MinHeight(26).IsEditable("True")
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize())
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
-        endRow.Add("ComboBox").Grid_Column(2).Grid_ColumnSpan(2).Margin("20,0,0,0").Name("EndPosVarY").Height(26).MinHeight(26).IsEditable("True")
+        endRow.Add("ComboBox").Grid_Column(3).Name("EndPosVarY").Height(26).MinHeight(26).IsEditable("True")
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize())
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
 
         ; 滚动次数与点击次数按操作互斥显示，均位于目标点下方。
         for spec in [["ScrollCountRow", "滚动次数", "ScrollCountCon", 7], ["ClickCountRow", "点击次数", "ClickCountCon", 7]] {
             countRow := body.Add("Grid").Name(spec[1]).Grid_Row(spec[4]).Grid_ColumnSpan(4).Height(36).Visibility("Collapsed")
-            countRow.Cols(CmdEditorForm.LabelWidth(), "*", CmdEditorForm.LabelWidth() + 20, "*")
+            countRow.Cols(CmdEditorForm.LabelWidth(), CmdEditorForm.FieldWidth, CmdEditorForm.LabelWidth() + CmdEditorForm.ColumnGap, CmdEditorForm.FieldWidth)
             CmdEditorForm.Label(countRow, spec[2]).Grid_Column(0).VerticalAlignment("Center")
             countRow.Add("ComboBox").Grid_Column(1).Name(spec[3]).Height(26).MinHeight(26).IsEditable("True")
             if (spec[1] == "ClickCountRow")
@@ -191,19 +191,19 @@ class MMProGui {
             else
                 scrollCountRow := countRow
         }
-        CmdEditorForm.Label(scrollCountRow, "滚动间隔").Name("ScrollIntervalLabel").Grid_Column(2).Margin("20,0,0,0").VerticalAlignment("Center")
+        CmdEditorForm.Label(scrollCountRow, "滚动间隔").Name("ScrollIntervalLabel").Grid_Column(2).Margin("16,0,0,0").VerticalAlignment("Center")
             .ToolTip(GetLang("两次操作之间等待的毫秒数。"))
         scrollCountRow.Add("ComboBox").Name("ScrollIntervalCon").Grid_Column(3).Height(26).MinHeight(26).IsEditable("True")
             .VerticalContentAlignment("Center").Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
         ; 点击时间紧接点击次数，在同一行的右列选择数值或变量。
-        CmdEditorForm.Label(clickCountRow, "点击时间").Grid_Column(2).Margin("20,0,0,0").VerticalAlignment("Center")
+        CmdEditorForm.Label(clickCountRow, "点击时间").Grid_Column(2).Margin("16,0,0,0").VerticalAlignment("Center")
             .ToolTip(GetLang("从按下到松开的毫秒数。"))
         clickCountRow.Add("ComboBox").Name("ClickTimeCon").Grid_Column(3).Height(26).MinHeight(26).IsEditable("True")
             .VerticalContentAlignment("Center").Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
         intervalRow := body.Add("Grid").Name("ClickIntervalRow").Grid_Row(8).Grid_ColumnSpan(4).Height(36).Visibility("Collapsed")
-        intervalRow.Cols(CmdEditorForm.LabelWidth(), "*", CmdEditorForm.LabelWidth() + 20, "*")
+        intervalRow.Cols(CmdEditorForm.LabelWidth(), CmdEditorForm.FieldWidth, CmdEditorForm.LabelWidth() + CmdEditorForm.ColumnGap, CmdEditorForm.FieldWidth)
         CmdEditorForm.Label(intervalRow, "点击间隔").Name("ClickIntervalLabel").Grid_Column(0).VerticalAlignment("Center")
             .ToolTip(GetLang("两次操作之间等待的毫秒数。"))
         intervalRow.Add("ComboBox").Name("ClickIntervalCon").Grid_Column(1).Height(26).MinHeight(26).IsEditable("True")
@@ -211,10 +211,10 @@ class MMProGui {
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
         ; 旧指令可同时滚动两轴，保留原值和编辑入口。
         wheelRow := body.Add("Grid").Name("LegacyWheelRow").Grid_Row(9).Grid_ColumnSpan(4).Height(36).Visibility("Collapsed")
-        wheelRow.Cols(CmdEditorForm.LabelWidth(), "*", CmdEditorForm.LabelWidth() + 20, "*")
+        wheelRow.Cols(CmdEditorForm.LabelWidth(), CmdEditorForm.FieldWidth, CmdEditorForm.LabelWidth() + CmdEditorForm.ColumnGap, CmdEditorForm.FieldWidth)
         CmdEditorForm.Label(wheelRow, "垂直滚动").Grid_Column(0).VerticalAlignment("Center")
         wheelRow.Add("TextBox").Name("LegacyScrollV").Grid_Column(1).Height(26).Style("{StaticResource RmtSingleLineTextBox}")
-        CmdEditorForm.Label(wheelRow, "水平滚动").Grid_Column(2).Margin("20,0,0,0").VerticalAlignment("Center")
+        CmdEditorForm.Label(wheelRow, "水平滚动").Grid_Column(2).Margin("16,0,0,0").VerticalAlignment("Center")
         wheelRow.Add("TextBox").Name("LegacyScrollH").Grid_Column(3).Height(26).Style("{StaticResource RmtSingleLineTextBox}")
         ; 行8：提示
         body.Add("TextBlock").Name("CoordinateHelp").Grid_Row(10).Grid_ColumnSpan(4).Text("").VerticalAlignment("Center")

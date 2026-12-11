@@ -99,8 +99,8 @@ class OperationSubGui {
 
         ; 变量：下拉框 + 添加（紧挨表达式下方）
         varRow := body.Add("StackPanel").Orientation("Horizontal").Margin("0,8,0,0")
-        CmdEditorForm.Label(varRow, "变量").VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize("12")
-        varRow.Add("ComboBox").Name("OperaVariableCon").Width(150).Height(26).MinHeight(26).Margin("8,0,0,0")
+        CmdEditorForm.Label(varRow, "变量").VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+        varRow.Add("ComboBox").Name("OperaVariableCon").Width(CmdEditorForm.FieldWidth).Height(26).MinHeight(26).Margin("8,0,0,0")
             .VerticalContentAlignment("Center").FontSize("11")
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")

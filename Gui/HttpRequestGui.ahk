@@ -104,17 +104,8 @@ class HttpRequestGui {
         chrome := XAMLHost.AddCmdTitleBar(main, title, height)
         body := chrome.Body.Add("StackPanel").Margin("16,10").Grid_IsSharedSizeScope("True")
         request := body.Add("Grid").Cols("*", 16, "*")
-        method := this._Row(request, "请求操作").Add("Grid").Grid_Column(1).Cols("*", "Auto")
-        this._Choice(method, "Method", HttpRequestGui.Methods)
-        methodHelp := method.Add("Border").Grid_Column(1).Name("BtnMethodHelp")
-            .Width(28).Height(28).MinHeight(28).Margin("6,0,0,0").Padding("0").Cursor("Help").Focusable("False")
-            .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
-            .ToolTip(HttpRequestGui.MethodHelpTip())
-            .SetProp("ToolTipService.InitialShowDelay", "0")
-            .SetProp("ToolTipService.ShowDuration", "600000")
-        methodHelp.Add("TextBlock").Text("?").FontSize(11).FontWeight("Bold")
-            .HorizontalAlignment("Center").VerticalAlignment("Center")
-            .Foreground("{DynamicResource TextSub}").IsHitTestVisible("False")
+        method := this._Row(request, "请求操作")
+        this._Choice(method, "Method", HttpRequestGui.Methods).Grid_Column(1).ToolTip(HttpRequestGui.MethodHelpTip())
         remark := this._Row(request, "备注").Grid_Column(2)
         this._TextBox(remark, "Remark").Grid_Column(1)
         this._Field(body, "URL", "Url", false)
@@ -155,7 +146,7 @@ class HttpRequestGui {
     }
 
     _Field(body, label, name, multiline, height := 28) {
-        row := this._Row(body, label)
+        row := CmdEditorForm.StretchRow(this._Row(body, label))
         if (!multiline) {
             this._TextBox(row, name, height).Grid_Column(1)
             return

@@ -14,7 +14,7 @@ class MacroGraphNodeUIMixin {
         return String(base + 1)
     }
 
-    _MGLabelWidth(width) => Max(width + CmdEditorForm.IconWidth(), 5 * this._MGFontSize(12) + CmdEditorForm.IconWidth()) + CmdEditorForm.InputGap
+    _MGLabelWidth(width) => CmdEditorForm.LabelWidth(this._MGFontSize(12))
 
     _CommandNodeWidth(type) {
         if (this._IsFormalNodeType(type))
@@ -45,6 +45,8 @@ class MacroGraphNodeUIMixin {
 
     ; 填充节点 body（内联编辑控件）。静态构建与运行时注入复用同一套生成逻辑。
     _FillNodeBody(id, d, body) {
+        if (d.HasOwnProp("searchMode"))
+            body.Add("TextBlock").Text(GetLang(SearchModeNames()[d.searchMode + 1])).Foreground("{DynamicResource TextSub}").FontSize(this._MGFontSize(11))
         if (d.HasOwnProp("promptType")) {
             body.Add("TextBlock").Name("PromptKind_" id).Text(GetLang(d.promptType)).Foreground("{DynamicResource TextMain}").TextWrapping("Wrap")
             body.Add("TextBlock").Text(GetLang("双击编辑提示")).Foreground("{DynamicResource TextSub}").TextWrapping("Wrap")

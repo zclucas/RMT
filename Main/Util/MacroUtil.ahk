@@ -2361,6 +2361,8 @@ OnInput(tableItem, cmd, index) {
             InputChoice(Data, tableItem, index, false)
         case "选择文件":
             InputPickFile(Data, tableItem, index)
+        case "选择目录":
+            InputPickFile(Data, tableItem, index, true)
         case "多选":
             InputChoice(Data, tableItem, index, true)
         case "继续":

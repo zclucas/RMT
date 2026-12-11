@@ -46,11 +46,17 @@ def onnx_characters(data):
     raise ValueError('Recognition model has no character dictionary')
 
 
-def prepare(directory):
+def prepare(directory, package_names=None):
     manifest = json.loads((ROOT / 'Scripts/OptionalModelResources.json').read_text(encoding='utf-8'))
     directory.mkdir(parents=True, exist_ok=True)
     downloads = {}
+    if package_names:
+        unknown = set(package_names) - {p['name'] for p in manifest['packages']}
+        if unknown:
+            raise ValueError('Unknown model packages: ' + ', '.join(sorted(unknown)))
     for package in manifest['packages']:
+        if package_names and package['name'] not in package_names:
+            continue
         output = directory / package['name']
         with zipfile.ZipFile(output, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
             for item in package['files']:
@@ -91,4 +97,6 @@ def prepare(directory):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, default=ROOT / 'Test/output/optional-models')
-    prepare(parser.parse_args().output.resolve())
+    parser.add_argument('--package', action='append', help='Build only the named package; repeatable')
+    args = parser.parse_args()
+    prepare(args.output.resolve(), args.package)

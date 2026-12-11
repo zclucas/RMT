@@ -12,7 +12,11 @@ CommandDefaultRules(cmd, data, defaults) {
     switch cmd {
         case "搜索", "搜索Pro", "搜索All", "搜索Combo":
             kind := value("SearchType")
-            single := cmd != "搜索Combo"
+            mode := SearchModeValue(data)
+            single := mode != 2
+            use("SearchMode", true)
+            use("AllSaveName AllSort", mode != 0)
+            use("SearchTargetArr SatisfyCount", mode == 2)
             image := single && InStr(kind, "图片") != 0
             color := single && InStr(kind, "颜色") != 0
             text := single && InStr(kind, "文本") != 0

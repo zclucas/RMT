@@ -133,7 +133,10 @@ class ClassifierCommandGui {
     }
 
     _Field(body, label, name, height := 26) {
-        return this._TextBox(this._Row(body, label, name), name, height).Grid_Column(1)
+        row := this._Row(body, label, name)
+        if (height > 28)
+            CmdEditorForm.StretchRow(row)
+        return this._TextBox(row, name, height).Grid_Column(1)
     }
 
     _TextBox(parent, name, height := 26) => CmdEditorForm.TextBox(parent, name, height)
@@ -343,11 +346,7 @@ class WindowControlGui extends ClassifierCommandGui {
     }
 
     _Row(body, label, name, labelAlignment := "Center", labelGroup := "CommandLabel", labelTip := "") {
-        labelWidth := CmdEditorForm.LabelWidth()
-        row := body.Add("Grid").Name(name "Row").Margin("0,4").Cols(labelWidth, "*")
-        caption := CmdEditorForm.Label(row, label).Name(name "Label").Margin("0").VerticalAlignment(labelAlignment)
-        if (labelTip != "")
-            caption.ToolTip(labelTip)
+        row := CmdEditorForm.Row(body, label, name "Row", labelGroup, labelAlignment, name "Label", labelTip)
         return row
     }
 
@@ -389,7 +388,7 @@ class WindowControlGui extends ClassifierCommandGui {
     }
 
     _BuildFields(body) {
-        target := this._Row(body, "目标控件", "TargetControl").Add("Grid").Grid_Column(1)
+        target := CmdEditorForm.StretchRow(this._Row(body, "目标控件", "TargetControl")).Add("Grid").Grid_Column(1)
         target.Cols("*", 6, "Auto", 6, "Auto")
         CmdEditorForm.Combo(target, "TargetSummary", true).ToolTipService_IsEnabled("False")
         hint := target.Add("TextBlock").Name("TargetHint").Text(GetLang("请拾取控件或选择控件变量"))
@@ -898,9 +897,9 @@ class ControlOperationGui extends WindowControlGui {
     _BuildArgumentField(body) {
         this._argumentChoicesKind := ""
         this._conditionKind := "text", this._conditionOperatorsKind := ""
-        this._Row(body, "控件说明", "WaitValueHint", "Top").Add("TextBlock").Name("WaitValueHint").Grid_Column(1)
+        CmdEditorForm.StretchRow(this._Row(body, "控件说明", "WaitValueHint", "Top")).Add("TextBlock").Name("WaitValueHint").Grid_Column(1)
             .TextWrapping("Wrap").Foreground("{DynamicResource TextSub}")
-        this._Row(body, "控件说明", "WriteHint", "Top").Add("TextBlock").Name("WriteHint").Grid_Column(1)
+        CmdEditorForm.StretchRow(this._Row(body, "控件说明", "WriteHint", "Top")).Add("TextBlock").Name("WriteHint").Grid_Column(1)
             .TextWrapping("Wrap").Foreground("{DynamicResource TextSub}")
         clicks := body.Add("Grid").Cols("*", 16, "*")
         this._OperationCombo(clicks, "操作方式", "ClickType", WindowControl.InteractionTypes)
@@ -936,7 +935,7 @@ class ControlOperationGui extends WindowControlGui {
 
     _BuildFields(body) {
         super._BuildFields(body)
-        textRow := this._Row(body, "写入文本", "ArgumentText", "Top")
+        textRow := CmdEditorForm.StretchRow(this._Row(body, "写入文本", "ArgumentText", "Top"))
         host := textRow.Add("Border").Grid_Column(1)
             .Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness(1).CornerRadius(3)
             .Add("Grid")
@@ -1538,8 +1537,6 @@ class AiDecisionGui extends ClassifierCommandGui {
     }
 
     ShowGui(cmd) {
-        if (A_IsCompiled && !AiAssist.IsConfigured())
-            RmtDialog.Info(GetLang("请先在设置-AI中填写 API Key、API URL 与模型"), GetLang(this.CmdKey), this.OwnerHwnd)
         if (IsObject(this.ui) && !this._closed)
             this._CloseWindow()
         this._BuildAndShow()
@@ -1589,18 +1586,18 @@ class AiDecisionGui extends ClassifierCommandGui {
     }
 
     _BuildFields(body) {
-        question := this._Row(body, "判断问题", "Question").Add("Grid").Grid_Column(1)
+        question := CmdEditorForm.StretchRow(this._Row(body, "判断问题", "Question")).Add("Grid").Grid_Column(1)
         this._TextBox(question, "Question", 64)
         this._Placeholder(question, "Question", GetLang("今天星期几？"), true)
 
-        binding := this._Row(body, "目标窗口", "WinInfo").Visibility("Collapsed").Add("Grid").Grid_Column(1)
+        binding := CmdEditorForm.StretchRow(this._Row(body, "目标窗口", "WinInfo")).Visibility("Collapsed").Add("Grid").Grid_Column(1)
         binding.Cols("*", 6, "Auto")
         CmdEditorForm.WindowBindingCombo(binding, "WinInfo")
         CmdEditorForm.TextButton(binding, "BtnWinEdit", "编辑").Grid_Column(2)
         this._BuildRange(body, "Region")
         this._BuildRange(body, "WindowRegion")
 
-        choices := this._Row(body, "候选选项", "Options", "Top").Add("StackPanel").Grid_Column(1)
+        choices := CmdEditorForm.StretchRow(this._Row(body, "候选选项", "Options", "Top")).Add("StackPanel").Grid_Column(1)
         border := choices.Add("Border").BorderBrush("{DynamicResource ControlBorder}").BorderThickness(1).CornerRadius(4)
         scroll := border.Add("ScrollViewer").Name("ChoicesScroll").Height(4 * 30)
             .VerticalScrollBarVisibility("Auto").HorizontalScrollBarVisibility("Disabled")

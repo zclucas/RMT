@@ -34,11 +34,19 @@
         if (!IsObject(this._aiToolRound))
             this._aiToolRound := Map()
         this._aiToolRound[t] := 0
+        this._aiRequestText := text
+        this._aiAllowWeb := AiRequestPolicy.WantsWeb(text)
+        this._aiTaskProfile := AiRequestPolicy.RequestProfile(text, this._AiAttachList(t).Length > 0)
+        this._aiToolGuard := AiToolLoopGuard()
+        this._aiNeedsExecute := AiRequestPolicy.RequiresExecution(text)
+        this._aiTaskStarted := A_TickCount
         this._AiClearToolNotes(t)
         this._AiSetSendMode(t, true)
         this._AiShowThinking(t, false, GetLang("正在分析你的问题"))
         try this.ui.Update("AiInput_" t, "Text", "")
         try {
+            if (AiAssist.CanWriteFile())
+                DirCreate(AiAssist.AiWorkspaceRoot())
             attTxt := this._AiConsumeAttachText(t)
             if (attTxt != "")
                 text := Trim(text attTxt)
@@ -47,6 +55,7 @@
             catch
                 this._AiAppendMsg(t, true, this._AiPlainAttachLabel(text))
             try this._AiHistPush(t, "user", text)
+            this._aiTaskHistoryStart := this._aiHist[t].Length
         } catch as e {
             this._AiFinishChat(t, "", this._AiErrText(e))
             return
@@ -59,6 +68,10 @@
         if (t < 1 || !this._AiIsBusy(t) || this._AiCancelRequested(t))
             return
         try {
+            if (this.HasOwnProp("_aiNeedsExecute") && this._aiNeedsExecute && !AiAssist.CanRun()) {
+                this._AiFinishChat(t, AiAssist.PermissionText("完全访问"), "")
+                return
+            }
             msgs := this._AiBuildApiMessages(t)
             this._AiBeginRequest(t, msgs)
             SetTimer(this.aiChatTick, 80)
@@ -77,7 +90,8 @@
             this._aiRequestStarted := Map()
         this._aiRequestStarted[t] := A_TickCount
         this._aiThinkNextPulse := 0
-        AiAssist.BeginChat(messages)
+        profile := this.HasOwnProp("_aiTaskProfile") ? this._aiTaskProfile : ""
+        AiAssist.BeginChat(messages, , , , profile, this.HasOwnProp("_aiAllowWeb") && this._aiAllowWeb)
     }
 
     _AiErrText(e) {
@@ -140,6 +154,7 @@
         SetTimer(this.aiChatTick, 0)
         reply := ""
         errMsg := ""
+        try RMTLogDiag("AI耗时", "模型请求完成 round=" this._aiToolRound.Get(t, 0) " elapsed_ms=" elapsed, RMT_LV_INFO)
         try reply := AiAssist.TakeChat()
         catch as e
             errMsg := this._AiErrText(e)
@@ -198,6 +213,8 @@
             }
         }
         this._aiToolRound[t] := rnd + 1
+        if (!this.HasOwnProp("_aiToolGuard"))
+            this._aiToolGuard := AiToolLoopGuard()
         this._AiShowThinking(t, true, GetLang("正在调用工具"))
         content := payload.Has("content") ? String(payload["content"]) : ""
         if (Trim(content) != "")
@@ -221,12 +238,28 @@
         if (reason != "")
             asst["reasoning_content"] := reason
         this._AiHistPushMap(t, asst)
-        for call in calls {
+        for callIndex, call in calls {
             if (Type(call) != "Map")
                 continue
             cid := call.Has("id") ? String(call["id"]) : ("call_" A_Index)
             name := call.Has("name") ? String(call["name"]) : ""
             args := call.Has("arguments") ? String(call["arguments"]) : "{}"
+            parsedArgs := Map()
+            try parsedArgs := JSON.parse(args)
+            if (!(parsedArgs is Map))
+                parsedArgs := Map()
+            profile := this.HasOwnProp("_aiTaskProfile") ? this._aiTaskProfile : ""
+            check := this._aiToolGuard.Check(name, parsedArgs, AiRequestPolicy.AllowsCall(profile, name, parsedArgs))
+            required := AiAssist.ToolRequiredPermission(name, parsedArgs)
+            if (required != "")
+                check := {execute: false, stop: false, result: AiAssist.PermissionResult(required)}
+            if (check.stop) {
+                this._AiClosePendingTools(t, calls, callIndex, check.result)
+                try RMTLogDiag("AI工具", "重复调用已停止 tool=" name " round=" (rnd + 1), RMT_LV_WARN)
+                this._AiFinishChat(t, GetLang("模型反复调用相同工具且未取得进展，任务已停止。请检查结果后重试。"), "")
+                return true
+            }
+            toolStarted := A_TickCount
             this._AiShowThinking(t, true, this._AiToolDoingText(name, args))
             if (this._AiCancelRequested(t))
                 result := "Cancelled by user"
@@ -234,10 +267,30 @@
                 result := '{"ok":false,"error":"当前配置已切换，请在目标配置中重新发送消息"}'
             else if ((key := this._AiWriteCallKey(name,args)) != "" && this._aiWriteRepeats[t].Get(key,0) > 2)
                 result := '{"ok":false,"error":"相同修改已提交两次，禁止重复写入。请read_macro核对；缺少步骤时调整commands，优先使用MCP，不要再次提交相同参数。"}'
+            else if (!check.execute)
+                result := check.result
             else
-                result := AiAssist.ExecTool(name, args)
+                result := AiAssist.ExecTool(name, args, this.HasOwnProp("_aiAllowWeb") && this._aiAllowWeb)
+            if (check.execute)
+                this._aiToolGuard.Record(name, parsedArgs, result)
+            try RMTLogDiag("AI耗时", "工具完成 tool=" name " round=" (rnd + 1) " elapsed_ms=" (A_TickCount - toolStarted) " executed=" check.execute, RMT_LV_INFO)
             this._AiNoteToolResult(t, name, args, result)
             this._AiHistPushMap(t, Map("role", "tool", "content", result, "tool_call_id", cid))
+            denied := ""
+            try {
+                outcome := JSON.parse(result)
+                if (outcome is Map) {
+                    if (outcome.Get("error_code", "") == "permission_denied")
+                        denied := AiAssist.PermissionText(outcome["required_permission"])
+                    else if (outcome.Get("error_code", "") == "system_permission_denied" || outcome.Get("error_code", "") == "network_not_requested")
+                        denied := outcome["error"]
+                }
+            }
+            if (denied != "") {
+                this._AiClosePendingTools(t, calls, callIndex + 1, result)
+                this._AiFinishChat(t, denied, "")
+                return true
+            }
         }
         if (this._AiCancelRequested(t))
             return false
@@ -253,7 +306,18 @@
         }
     }
 
+    _AiClosePendingTools(t, calls, start, result) {
+        loop Max(0, calls.Length - start + 1) {
+            pendingCall := calls[start + A_Index - 1]
+            if (pendingCall is Map)
+                this._AiHistPushMap(t, Map("role", "tool", "content", result,
+                    "tool_call_id", pendingCall.Get("id", "call_" (start + A_Index - 1))))
+        }
+    }
+
     _AiFinishChat(t, reply, errMsg, cancelled := false) {
+        if (this.HasOwnProp("_aiTaskStarted"))
+            try RMTLogDiag("AI耗时", "任务结束 rounds=" this._aiToolRound.Get(t, 0) " elapsed_ms=" (A_TickCount - this._aiTaskStarted) " cancelled=" cancelled, RMT_LV_INFO)
         SetTimer(this.aiChatTick, 0)
         if (!IsObject(this._aiBusy))
             this._aiBusy := Map()
@@ -496,7 +560,7 @@
             this._aiToolNotes[t] := []
         ok := true
         err := ""
-        summary := ""
+        summary := "", required := ""
         try {
             obj := JSON.parse(result)
             if (Type(obj) = "Map") {
@@ -504,6 +568,7 @@
                     ok := false
                 if (obj.Has("error"))
                     err := String(obj["error"])
+                required := obj.Get("required_permission", "")
                 if (ok && name = "validate_macro")
                     summary := AiMacroValidation.FormatReport(obj)
                 else if (ok && name = "execute_instruction") {
@@ -528,7 +593,7 @@
             try RMTLogDiag("AI助手", "解析工具参数路径失败: " e.Message)
         }
         path := this._AiToolArgPath(argsJson)
-        this._aiToolNotes[t].Push(Map("name", name, "ok", ok, "error", err, "path", path, "summary", summary))
+        this._aiToolNotes[t].Push(Map("name", name, "ok", ok, "error", err, "path", path, "summary", summary, "required_permission", required))
         if (!ok && err != "")
             this._AiShowThinking(t, true, GetLang("工具失败") "：" this._AiShortErr(err))
     }
@@ -546,8 +611,7 @@
         for n in this._aiToolNotes[t] {
             if (Type(n) != "Map" || !n.Has("error"))
                 continue
-            e := String(n["error"])
-            if (InStr(e, "工作区") || InStr(e, "写入权限") || InStr(e, "完全访问") || InStr(e, "permission"))
+            if (n.Get("required_permission", "") != "")
                 return true
         }
         return false
@@ -599,8 +663,14 @@
         if (!this._AiHasPermissionFail(t))
             return ""
         lines := []
-        lines.Push(GetLang("写入失败：当前写入权限为「工作区」，不能写到桌面等软件目录以外的位置。"))
-        lines.Push(GetLang("请到「AI 设置 → 写入权限」改为「完全访问」后再试。"))
+        required := AiAssist.CanWrite() ? "完全访问" : "工作区"
+        for note in this._aiToolNotes[t] {
+            if (note is Map && note.Get("required_permission", "") != "") {
+                required := note["required_permission"]
+                break
+            }
+        }
+        lines.Push(AiAssist.PermissionText(required))
         seen := Map()
         for n in this._aiToolNotes[t] {
             if (Type(n) != "Map" || (n.Has("ok") && n["ok"]))

@@ -8,7 +8,7 @@ class InputFileDialog {
         this.helperExe := helperExe
     }
 
-    Show(title) {
+    Show(title, folder := false) {
         if (this.closing)
             return ""
         parent := XamlWin.ActiveOwner()
@@ -19,6 +19,7 @@ class InputFileDialog {
         try {
             StrPut(SubStr(title, 1, InputFilePickerIpc.TextCapacity - 1), memory.ptr + 4,
                 InputFilePickerIpc.TextCapacity, "UTF-16")
+            NumPut("Int", folder ? 1 : 0, memory.ptr, InputFilePickerIpc.ModeOffset)
             helper := LaunchWorkerProcess(this.helperExe, "--input-file " parent, memory.hMap)
             child := helper.handle
             ; 等待时保持主进程的输入与 Worker 消息处理。

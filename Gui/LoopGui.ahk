@@ -66,7 +66,7 @@ class LoopGui {
 
         ; === 循环次数 / 条件类型 左对齐；备注 / 逻辑关系 右列对齐 ===
         head := shell.Add("Grid").Grid_Row(0).Margin("16,8,16,6").ClipToBounds("False")
-        head.Cols("Auto", "8", "150", "16", "Auto", "8", "*")
+        head.Cols(CmdEditorForm.LabelWidth(), 0, CmdEditorForm.FieldWidth, CmdEditorForm.ColumnGap, CmdEditorForm.LabelWidth(), 0, CmdEditorForm.FieldWidth)
         head.Rows("36", "36")
 
         CmdEditorForm.Label(head, "循环次数").Grid_Row(0).Grid_Column(0).VerticalAlignment("Center").HorizontalAlignment("Left").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
@@ -74,7 +74,7 @@ class LoopGui {
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource InputText}")
             .Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
             .SnapsToDevicePixels("True").ClipToBounds("False")
-        CmdEditorForm.Label(head, "备注").Grid_Row(0).Grid_Column(4).VerticalAlignment("Center").HorizontalAlignment("Right").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+        CmdEditorForm.Label(head, "备注").Grid_Row(0).Grid_Column(4).VerticalAlignment("Center").HorizontalAlignment("Left").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         head.Add("TextBox").Grid_Row(0).Grid_Column(6).Name("RemarkCon").Height(28).MinHeight(28).VerticalAlignment("Center")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").VerticalContentAlignment("Center").Padding("6,0")
@@ -88,8 +88,8 @@ class LoopGui {
             .SnapsToDevicePixels("True").ClipToBounds("False")
         for t in GetLangArr(["无", "继续条件", "退出条件"])
             condiCon.Add("ComboBoxItem").Content(t)
-        CmdEditorForm.Label(head, "逻辑关系").Grid_Row(1).Grid_Column(4).ToolTip(GetLang("选择全部条件成立，或任一条件成立。")).VerticalAlignment("Center").HorizontalAlignment("Right").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        logicCon := head.Add("ComboBox").Grid_Row(1).Grid_Column(6).Name("LogicCon").Width(70).Height(28).MinHeight(28)
+        CmdEditorForm.Label(head, "逻辑关系").Grid_Row(1).Grid_Column(4).ToolTip(GetLang("选择全部条件成立，或任一条件成立。")).VerticalAlignment("Center").HorizontalAlignment("Left").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+        logicCon := head.Add("ComboBox").Grid_Row(1).Grid_Column(6).Name("LogicCon").Width(CmdEditorForm.FieldWidth).Height(28).MinHeight(28)
             .HorizontalAlignment("Left").VerticalAlignment("Center")
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource InputText}")
             .Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")

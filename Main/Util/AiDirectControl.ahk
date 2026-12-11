@@ -42,6 +42,7 @@ class AiDirectControl {
             if (!catalog.Has(name))
                 throw Error("不支持的直接指令：" name)
             schema := catalog[name]
+            schema.parameter_policy := "defaults仅说明软件缺省行为，不代表用户指定值。只提交实现用户原始动作、对象和条件所必需的覆盖字段；不自行改变动作或复制整份默认配置。"
             if (AiDirectNative.Names().Has(name))
                 schema.defaults := AiDirectNative.Defaults(name)
             if (AiDirectNative.Names().Has(name))
@@ -61,6 +62,14 @@ class AiDirectControl {
             scope.cancelItem.Killed := true
     }
 
+    static NormalizeParameters(spec, parameters) {
+        if (spec.fields != "data" && parameters.Count == 1 && parameters.Has("data") && parameters["data"] is Map)
+            return parameters["data"]
+        if (spec.fields == "data" && !parameters.Has("data"))
+            return Map("data", parameters)
+        return parameters
+    }
+
     static Execute(args) {
         if (!AiAssist.CanRun())
             throw Error("直接操作电脑需要「AI 设置 → 写入权限 → 完全访问」。")
@@ -74,6 +83,7 @@ class AiDirectControl {
         if (Type(p) != "Map")
             throw Error("parameters 必须是 JSON 对象。")
         spec := catalog[name]
+        p := this.NormalizeParameters(spec, p)
         for key, value in p {
             if (!InStr("," spec.fields ",", "," key ","))
                 throw Error("未知参数：" key "；「" name "」的parameters字段为 " spec.fields "，请list_instructions(command=" name ")查询，不要混用配置字段。")
@@ -278,8 +288,8 @@ class AiDirectControl {
                         throw Error("截图判断超时。")
                     return Map("value", value, "source", source)
                 }
-                output := p.Has("path") ? p["path"] : RmtCacheDir() "\AI\screen-" A_Now "-" this.sequence ".png"
-                path := AiAssist._ResolveUserPath(output, true)
+                output := p.Has("path") ? p["path"] : AiAssist.AiWorkspaceRoot() "\Screenshots\screen-" A_Now "-" this.sequence ".png"
+                path := AiAssist._ResolveOutputPath(output, true)
                 if (StrLower(SubStr(path, -4)) != ".png")
                     throw Error("截图输出必须为 .png。")
                 SplitPath(path, , &dir)

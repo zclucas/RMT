@@ -1438,16 +1438,13 @@ function New-RMTAssets {
         @{ Dest = $_; Src = "Images\Soft\$_" }
     })
 
-    # YOLO 检测内核：RMT_YOLO.dll 用 load-dynamic 找 onnxruntime.dll，三个文件必须成套。
-    # 内核未构建的架构跳过该包，避免一条 CreateEntryFromFile 抛异常中断整轮打包
-    # （与 Copy-YoloKernel 的 WARN 行为一致）。
-    $yoloDir = "Plugins\YOLO\$Arch"
+    # YOLO 单包包含当前架构推理组件、默认检测模型及许可证。
+    $yoloDir = Join-Path $ProjectRoot "Plugins\YOLO\$Arch"
     $yoloFiles = @("RMT_YOLO.dll", "onnxruntime.dll", "onnxruntime_providers_shared.dll")
-    $yoloMissing = @($yoloFiles | Where-Object { -not (Test-Path -LiteralPath (Join-Path $ProjectRoot "$yoloDir\$_")) })
+    $yoloMissing = @($yoloFiles | Where-Object { -not (Test-Path -LiteralPath (Join-Path $yoloDir $_)) })
     if ($yoloMissing.Count -eq 0) {
-        $bundles["Yolo.zip"] = @($yoloFiles | ForEach-Object {
-            @{ Dest = $_; Src = "$yoloDir\$_" }
-        })
+        & python (Join-Path $PSScriptRoot 'PrepareYoloResources.py') --arch $Arch --components $yoloDir --output (Join-Path $assetsDir 'Yolo.zip')
+        if ($LASTEXITCODE -ne 0) { throw "YOLO 模型与组件合包失败：$Arch" }
     } else {
         Write-Log "  [WARN] 跳过 Yolo.zip：$yoloDir 缺少 $($yoloMissing -join ', ')" "Yellow"
     }

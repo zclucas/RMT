@@ -42,19 +42,22 @@ class RmtExtensionCatalog {
         entry.bytes := A_PtrSize == 8 ? 6855232 : 6259054
         this.AddAiModels()
         this.AddOcrModels()
-        this.AddYoloModels()
         entry := this.NewEntry("yolo", "YOLO", "yolo")
         entry.icon := 0xE714
-        entry.description := "YOLO 推理组件，需另下载模型"
-        entry.dir := Yolo.Dir()
+        entry.description := "YOLO 模型与推理组件，一次下载即可使用"
+        entry.dir := ProjectRootDir "\Plugins\YOLO"
         entry.url := RmtAssetsBaseUrl("Common") "Yolo_" (A_PtrSize == 8 ? "x64" : "x86") ".zip"
         entry.urls := [entry.url]
         if ((alternative := RmtDownloadDirectUrl(entry.url)) != "")
             entry.urls.Push(alternative)
         for name in Yolo.Files
-            entry.files.Push({fullPath: entry.dir "\" name, entry: name})
-        ; 2026-12-09 已用范围 GET 核实 GitCode/GitHub 的双架构组件。
-        entry.bytes := A_PtrSize == 8 ? 7845099 : 6667515
+            entry.files.Push({fullPath: Yolo.Dir() "\" name, entry: name})
+        entry.modelName := "YOLO26n", entry.modelFile := "yolo26n.onnx", entry.task := "detect"
+        entry.modelDir := entry.dir "\models"
+        for name in [entry.modelFile, "yolo26n-LICENSE.txt"]
+            entry.files.Push({fullPath: entry.modelDir "\" name, entry: name})
+        ; 模型与当前架构组件合包，缓存名与旧版纯组件包区分。
+        entry.bytes := A_PtrSize == 8 ? 16917679 : 15640468
         ; 其他随软件发行的运行库不重复列出；缺失修复仍由文件校验负责。
         if (A_PtrSize == 8) {
             for label, model in TranslateCommand.EngineModels {
@@ -138,13 +141,6 @@ class RmtExtensionCatalog {
                 "Tesseract 识别语言包")
             entry.module := "ocr-tesseract"
         }
-    }
-
-    static AddYoloModels() {
-        entry := this.Bundle("yolo-model:detect", "YOLO26n", "vision", "YoloModel_yolo26n_ultralytics.zip", 8848446,
-            A_WorkingDir "\Plugins\YOLO\models", ["yolo26n.onnx", "yolo26n-LICENSE.txt"],
-            "通用目标检测，支持80类物体")
-        entry.modelName := "YOLO26n", entry.modelFile := "yolo26n.onnx", entry.task := "detect"
     }
 
     static NewEntry(id, name, kind) {
@@ -264,7 +260,7 @@ class RmtExtensionCatalog {
             urls := [urls[backup && urls.Length > 1 ? 2 : 1]]
             if (entry.kind == "asset" || entry.kind == "yolo" || entry.kind == "bundle") {
                 ; Tesseract 保留完整组件缓存名，避免复用此前缺许可证的旧 ZIP。
-                archive := entry.kind == "bundle" ? entry.archive : (entry.kind == "yolo" ? "Yolo_" : "TesseractOcr_20261203_") (A_PtrSize == 8 ? "x64" : "x86") ".zip"
+                archive := entry.kind == "bundle" ? entry.archive : (entry.kind == "yolo" ? "Yolo_20261211_" : "TesseractOcr_20261203_") (A_PtrSize == 8 ? "x64" : "x86") ".zip"
                 target := RmtCacheDir() "\Downloads\Common\" archive
                 RmtDownloadManager.Enqueue(entry.name, urls, target, 1024, 120,
                     ObjBindMethod(this, "InstallAsset", entry), "Common")
@@ -298,10 +294,11 @@ class RmtExtensionCatalog {
                     Yolo.ResetDll()
                 if (entry.HasOwnProp("modelFile")) {
                     ; 不覆盖用户已登记的同名模型。
+                    modelDir := entry.HasOwnProp("modelDir") ? entry.modelDir : entry.dir
                     name := entry.modelName
-                    if (YoloModelStore.Get(name) != "" && YoloModelStore.ResolvePath(name) != entry.dir "\" entry.modelFile)
+                    if (YoloModelStore.Get(name) != "" && YoloModelStore.ResolvePath(name) != modelDir "\" entry.modelFile)
                         name .= " (RMT)"
-                    if (YoloModelStore.Get(name) == "" || YoloModelStore.ResolvePath(name) == entry.dir "\" entry.modelFile) {
+                    if (YoloModelStore.Get(name) == "" || YoloModelStore.ResolvePath(name) == modelDir "\" entry.modelFile) {
                         YoloModelStore.Set(name, "Plugins\YOLO\models\" entry.modelFile)
                         YoloModelStore.SetTask(name, entry.task)
                     }

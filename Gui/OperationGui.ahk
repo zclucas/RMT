@@ -115,7 +115,7 @@ class OperationGui {
         remarkRow := body.Add("StackPanel").Grid_Row(0).Orientation("Horizontal").VerticalAlignment("Center")
         CmdEditorForm.Label(remarkRow, "备注").VerticalAlignment("Center")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        CmdEditorForm.TextBox(remarkRow, "RemarkCon", 26).Width(180).Margin("4,0,0,0")
+        CmdEditorForm.TextBox(remarkRow, "RemarkCon", 26).Width(CmdEditorForm.FieldWidth).Margin("0")
             .FontSize(CmdEditorForm.FontSize())
 
         ; 行1：边框包裹运算列表；滚动区随窗口伸缩，行多时框内滚动

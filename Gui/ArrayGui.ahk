@@ -159,7 +159,7 @@ class ArrayGui {
         ; 行4：数据（类型占左栏，名称跨右标签+右栏）
         argsDataRow := body.Add("Grid").Name("ArgsDataRow").Grid_Row(4).Grid_ColumnSpan(5)
             .Height(36).MinHeight(36).Visibility("Collapsed")
-        argsDataRow.Cols(CmdEditorForm.PairColumns()*)
+        argsDataRow.Cols(CmdEditorForm.LabelWidth(), CmdEditorForm.FieldWidth, CmdEditorForm.ColumnGap, CmdEditorForm.FieldWidth, 0)
         CmdEditorForm.Label(argsDataRow, "数据").Grid_Column(0).VerticalAlignment("Center").HorizontalAlignment("Left")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         at := argsDataRow.Add("ComboBox").Grid_Column(1).Name("ArgsTypeCon").Height(26).MinHeight(26)
@@ -178,7 +178,7 @@ class ArrayGui {
         ; 行5：结果
         resRow := body.Add("Grid").Name("ResultRow").Grid_Row(5).Grid_ColumnSpan(5)
             .Height(36).MinHeight(36).Visibility("Collapsed")
-        resRow.Cols(CmdEditorForm.PairColumns()*)
+        resRow.Cols(CmdEditorForm.LabelWidth(), CmdEditorForm.FieldWidth, CmdEditorForm.ColumnGap, CmdEditorForm.FieldWidth, 0)
         CmdEditorForm.Label(resRow, "结果").Grid_Column(0).VerticalAlignment("Center").HorizontalAlignment("Left")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         st := resRow.Add("ComboBox").Grid_Column(1).Name("SaveTypeCon").Height(26).MinHeight(26)

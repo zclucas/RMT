@@ -101,7 +101,7 @@ class AiInstructionBuilder {
         if (name == "") {
             names := []
             for kind in MySoftData.DataClassMap {
-                if (kind != "图形节点" && kind != "图形开始节点" && kind != "后台鼠标")
+                if (kind != "图形节点" && kind != "图形开始节点" && kind != "后台鼠标" && kind != "搜索Pro" && kind != "搜索All")
                     names.Push(kind)
             }
             return JSON.stringify(Map("ok",JSON.true,"config_name",MySoftData.CurSettingName,"kinds",names,
@@ -137,7 +137,7 @@ class AiInstructionBuilder {
                 help["query"] := "ActionType按choices。SearchValue是window_binding格式。操作可先激活/移动窗口；信息字段按WindowInfoFields顺序写ResultVar1..。移动窗口用PosX/PosY。"
             case "搜索","搜索Pro","搜索All","搜索Combo":
                 help["search"] := "屏幕坐标使用StartPosX/Y、EndPosX/Y；窗口搜索按客户区坐标并提供WinInfo。SearchCount限次数，SearchInterval为毫秒。ResultToggle=1把TrueValue/FalseValue写ResultSaveName；CoordToogle=1输出CoordXName/CoordYName。默认不点击。"
-                help["targets"] := "SearchTargetArr为空时使用顶层搜索字段；多目标时为每个目标填写相同单目标字段。找图使用SearchImagePath，找文字使用SearchText（正则）。未命中应调整范围/Similar/次数/间隔，或切换SearchType/OcrEngine后再运行。"
+                help["targets"] := "搜索使用SearchMode=0单目标匹配一个、1单目标匹配全部；搜索Combo固定SearchMode=2多目标匹配。模式0/1使用顶层字段；模式2用SearchTargetArr和SatisfyCount（-1全部）。AllSaveName保存坐标数组，AllSort控制排序。找图使用SearchImagePath，找文字使用SearchText（正则）。未命中应调整范围/Similar/次数/间隔，或切换SearchType/OcrEngine后再运行。"
         }
         return help
     }
@@ -204,6 +204,8 @@ class AiInstructionBuilder {
             choices["OperMode"] := ["读取全部内容","逐行读取","指定行","覆盖写入","追加写入","追加写入-行","行号自增","单元格","指定列","列号自增","指定区域-行","指定区域-列"]
         }
         if (AiMacroEdit.IsSearch(name)) {
+            choices["SearchMode"] := name == "搜索Combo" ? [2] : [0,1]
+            choices["AllSort"] := ["上下左右","上下右左","下上左右","下上右左"]
             choices["SearchType"] := ["屏幕图片","屏幕颜色","屏幕文本","窗口图片","窗口颜色","窗口文本"]
             choices["OcrEngine"] := ["","RapidOCR","Tesseract OCR","Windows OCR"]
             choices["ColorMatch"] := [0,1]
@@ -240,6 +242,8 @@ class AiInstructionBuilder {
         name := this.Kind(args["kind"])
         data := MySoftData.DataClassMap[name]()
         this.Patch(data,args["data"])
+        if (AiMacroEdit.IsSearch(name) && name != "搜索All" && !args["data"].Has("SearchMode") && args["data"].Has("SearchTargetArr") && data.SearchTargetArr.Length)
+            data.SearchMode := 2
         AiDirectNative.ContextDefaults(name,data,args["data"])
         ; 把参数数组内的 JSON 对象还原为原生指令对象。
         data := JSON.parse(JSON.stringify(data,0), ,false)

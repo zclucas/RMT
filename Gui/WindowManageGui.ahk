@@ -111,8 +111,8 @@ class WindowManageGui {
         ; 模式/参数行 Auto（Collapsed 收 0）；* 吸余高，确定贴底
         body.Rows("36", "36", compactLayout ? "Auto" : "36", "Auto", "*", "44")
         labelWidth := CmdEditorForm.LabelWidth()
-        fieldCols := [labelWidth, "*", "16", labelWidth, "*"]
-        pairCols := [labelWidth, "*", 8, "*"]
+        fieldCols := CmdEditorForm.PairColumns()
+        pairCols := [labelWidth, CmdEditorForm.FieldWidth, 8, CmdEditorForm.FieldWidth]
         body.Cols(fieldCols*)
 
         CmdEditorForm.Label(body, compactLayout ? "类型" : "操作类别").Grid_Row(compactLayout ? 0 : 2).Grid_Column(0).VerticalAlignment("Center")
@@ -122,7 +122,7 @@ class WindowManageGui {
 
         CmdEditorForm.Label(body, "备注").Grid_Row(0).Grid_Column(compactLayout ? 3 : 0).VerticalAlignment("Center")
         CmdEditorForm.TextBox(body, "RemarkCon", 26).Grid_Row(0).Grid_Column(compactLayout ? 4 : 1)
-            .Grid_ColumnSpan(compactLayout ? 1 : 4).MaxHeight(26).VerticalAlignment("Center")
+            .MaxHeight(26).VerticalAlignment("Center")
 
         CmdEditorForm.Label(body, "目标窗口").Grid_Row(1).Grid_Column(0).ToolTip(GetLang("指定这条指令要操作的窗口。")).VerticalAlignment("Center")
         wiRow := body.Add("Grid").Grid_Row(1).Grid_Column(1).Grid_ColumnSpan(compactLayout ? 1 : 4)
@@ -136,7 +136,7 @@ class WindowManageGui {
         }
 
         modeRow := body.Add("Grid").Grid_Row(2).Grid_Column(isAdjust ? 0 : 3).Grid_ColumnSpan(2).Name("WindowModeRow").Height(36).Visibility("Collapsed")
-        modeRow.Cols(labelWidth, "*")
+        modeRow.Cols(labelWidth, CmdEditorForm.FieldWidth)
         CmdEditorForm.Label(modeRow, "模式").Grid_Column(0).VerticalAlignment("Center")
         modeRow.Add("ComboBox").Grid_Column(1).Name("WindowModeCon").Height(26).MinHeight(26).VerticalAlignment("Center")
 
@@ -174,13 +174,13 @@ class WindowManageGui {
         titleRow.Rows("36")
         titleRow.Cols(fieldCols*)
         CmdEditorForm.Label(titleRow, "新标题").Grid_Column(0).VerticalAlignment("Center")
-        titleRow.Add("ComboBox").Grid_Column(1).Grid_ColumnSpan(4).Name("NewTitleCon").Height(26).MinHeight(26).IsEditable("True").VerticalAlignment("Center")
+        titleRow.Add("ComboBox").Grid_Column(1).Name("NewTitleCon").Height(26).MinHeight(26).IsEditable("True").VerticalAlignment("Center")
 
         results := extra.Add("Grid").Name("InfoResultsGrid").Visibility("Collapsed")
         results.Rows("Auto", "Auto", "Auto", "Auto").Cols("*", "16", "*")
         Loop 7 {
             row := results.Add("Grid").Name("InfoResultRow" A_Index).Grid_Row((A_Index - 1) // 2).Grid_Column(Mod(A_Index - 1, 2) * 2).Visibility("Collapsed")
-            row.Rows("36").Cols(labelWidth, "*")
+            row.Rows("36").Cols(labelWidth, CmdEditorForm.FieldWidth)
             CmdEditorForm.Label(row, "结果变量").Name("InfoResultLabel" A_Index).Grid_Column(0).VerticalAlignment("Center")
             row.Add("ComboBox").Name("InfoResultCon" A_Index).Grid_Column(1).Height(26).MinHeight(26).MaxDropDownHeight(220).IsEditable("True").IsTextSearchEnabled("False").VerticalAlignment("Center")
         }

@@ -63,18 +63,18 @@ class JoyCheckGui extends JoyGui {
         if (!this.HasProp("SelectionData")) {
             checkBox := check.Add("StackPanel").Grid_Row(0).Grid_Column(0).Orientation("Horizontal").VerticalAlignment("Center")
             CmdEditorForm.Label(checkBox, "检测方式").Width(CmdEditorForm.LabelWidth())
-            cc := CmdEditorForm.Combo(checkBox, "CheckTypeCon").Width(120).Margin("0")
+            cc := CmdEditorForm.Combo(checkBox, "CheckTypeCon").Width(CmdEditorForm.FieldWidth).Margin("0")
             for t in GetLangArr(["同时按下", "有一个按下"])
                 cc.Add("ComboBoxItem").Content(t)
             stateBox := check.Add("StackPanel").Grid_Row(0).Grid_Column(1).Orientation("Horizontal").VerticalAlignment("Center").Margin("40,0,0,0")
             CmdEditorForm.Label(stateBox, "状态模式").Width(CmdEditorForm.LabelWidth())
                 .ToolTip(GetLang("物理状态看实际按键，逻辑状态看系统收到的输入。"))
-            st := CmdEditorForm.Combo(stateBox, "StateTypeCon").Width(120).Margin("0")
+            st := CmdEditorForm.Combo(stateBox, "StateTypeCon").Width(CmdEditorForm.FieldWidth).Margin("0")
             for t in GetLangArr(["物理状态", "逻辑状态"])
                 st.Add("ComboBoxItem").Content(t)
             variableBox := check.Add("StackPanel").Grid_Row(1).Grid_Column(0).Orientation("Horizontal").VerticalAlignment("Center").Margin("0,12,0,0")
             CmdEditorForm.Label(variableBox, "结果变量").Width(CmdEditorForm.LabelWidth())
-            CmdEditorForm.Combo(variableBox, "VarNameCon", true).Width(120).Margin("0")
+            CmdEditorForm.Combo(variableBox, "VarNameCon", true).Width(CmdEditorForm.FieldWidth).Margin("0")
         }
         this._AddAxisControls(check, 2)
 

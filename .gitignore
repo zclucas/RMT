@@ -54,3 +54,6 @@ Plugins/YOLO/models/*
 
 # 按需下载的 RapidOCR small、medium 模型保留在本地。
 /Plugins/RapidOcr/models/
+
+# AI-generated files and scripts.
+/AIWorkSpace/

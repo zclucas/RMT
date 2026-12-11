@@ -130,7 +130,7 @@ class TextOpsGui {
         top.Cols(CmdEditorForm.PairColumns()*)
 
         this._AddLabel(top, GetLang("备注")).Grid_Row(0).Grid_Column(0)
-        this._StyleBox(top.Add("TextBox").Name("RemarkCon").Grid_Row(0).Grid_Column(1).Grid_ColumnSpan(4))
+        this._StyleBox(top.Add("TextBox").Name("RemarkCon").Grid_Row(0).Grid_Column(1))
 
         this._AddLabel(top, GetLang("文本操作")).Grid_Row(1).Grid_Column(0)
         tc := this._StyleCombo(top.Add("ComboBox").Name("TypeCombo").Grid_Row(1).Grid_Column(1))
@@ -169,7 +169,7 @@ class TextOpsGui {
         for label in TextOpsTimestampComponentLabels()
             componentCombo.Add("ComboBoxItem").Content(label)
         componentCombo.SelectedIndex(0)
-        this._AddLabel(argsGrid, "").Name("TimestampPresetHint").Grid_Column(3).Grid_ColumnSpan(2).Visibility("Collapsed")
+        argsGrid.Add("TextBlock").FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource TextSub}").VerticalAlignment("Center").Name("TimestampPresetHint").Grid_Column(3).Grid_ColumnSpan(2).Visibility("Collapsed")
 
         formatRow := param.Add("StackPanel").Name("TimestampFormatRow").Grid_Row(1).Grid_ColumnSpan(5)
             .Orientation("Horizontal").HorizontalAlignment("Center").Background("Transparent")
@@ -206,13 +206,13 @@ class TextOpsGui {
         this._StyleCombo(concatArrayRow.Add("ComboBox").Name("ConcatSeparator").Grid_Column(4).IsEditable("True"))
 
         res := body.Add("Grid").Grid_Row(2).Margin("13,0,13,0")
-        res.Cols(CmdEditorForm.LabelWidth(), 96, 16, "*")
+        res.Cols(CmdEditorForm.LabelWidth(), CmdEditorForm.FieldWidth, 16, CmdEditorForm.FieldWidth)
         res.Rows("36")
         this._AddLabel(res, GetLang("结果")).Grid_Column(0)
         st := this._StyleCombo(res.Add("ComboBox").Name("SaveTypeCombo").Grid_Column(1).IsEnabled("False"))
         st.Add("ComboBoxItem").Content(GetLang("变量"))
         st.Add("ComboBoxItem").Content(GetLang("数组"))
-        this._StyleCombo(res.Add("ComboBox").Name("SaveNameCon").Grid_Column(3).IsEditable("True"))
+        this._StyleCombo(res.Add("ComboBox").Name("SaveNameCon").Grid_Column(3).IsEditable("True"), CmdEditorForm.FieldWidth)
             .HorizontalAlignment("Left")
 
         btnRow := body.Add("StackPanel").Grid_Row(3).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center")

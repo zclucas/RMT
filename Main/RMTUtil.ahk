@@ -571,7 +571,7 @@ PollRMTServerStatus(*) {
 GetRmtAi() {
     global RMT_Ai, RMT_ASM, RMT_HasDotNet
     if (IsObject(RMT_Ai)) {
-        RMT_Ai.SetArtifactDirectory(AppRootDir "\Setting\AiArtifacts")
+        RMT_Ai.SetArtifactDirectory(AiAssist.AiWorkspaceRoot() "\Artifacts")
         return RMT_Ai
     }
     if (!HasDotNetFramework())
@@ -582,7 +582,7 @@ GetRmtAi() {
     RMT_Ai := RMT_ASM.CreateInstance("RMT.AiAssist")
     if (!IsObject(RMT_Ai))
         throw Error(GetLang("无法创建 RMT.AiAssist，请重新编译 Plugins\RMT\RMT.dll"))
-    RMT_Ai.SetArtifactDirectory(AppRootDir "\Setting\AiArtifacts")
+    RMT_Ai.SetArtifactDirectory(AiAssist.AiWorkspaceRoot() "\Artifacts")
     RMT_HasDotNet := true
     return RMT_Ai
 }

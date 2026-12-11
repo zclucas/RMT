@@ -234,7 +234,7 @@ class BrowserGui {
                 .Foreground("{DynamicResource TextMain}")
         }
         if (this._HasFeature("open") || this._HasFeature("page")) {
-            urlRow := this._Row(body, "网址", "UrlRow", "UrlLabel")
+            urlRow := CmdEditorForm.StretchRow(this._Row(body, "网址", "UrlRow", "UrlLabel"))
             urlInput := urlRow.Add("Grid").Grid_Column(1).Cols("*", 6, "Auto")
             CmdEditorForm.Combo(urlInput, "Url", true)
             CmdEditorForm.IconButton(urlInput, "BtnEditUrl", 0xE70F, "文本构造").Grid_Column(2)
@@ -277,15 +277,15 @@ class BrowserGui {
         }
 
         if (this._HasFeature("selector")) {
-            selector := this._Row(body, "网页元素", "SelectorRow", "SelectorLabel",
-                GetLang("左侧选择CSS或XPath，右侧填写选择器。元素匹配查找当前CDP连接中包含该元素的标签页。")).Add("Grid").Grid_Column(1)
+            selector := CmdEditorForm.StretchRow(this._Row(body, "网页元素", "SelectorRow", "SelectorLabel",
+                GetLang("左侧选择CSS或XPath，右侧填写选择器。元素匹配查找当前CDP连接中包含该元素的标签页。"))).Add("Grid").Grid_Column(1)
             selector.Cols("Auto", 6, "*", 6, "Auto", 6, "Auto")
             this._Choice(selector, "SelectorType", BrowserGui.SelectorTypes).Grid_Column(0).Width(77)
             CmdEditorForm.Combo(selector, "Selector", true).Grid_Column(2)
             CmdEditorForm.IconButton(selector, "BtnPickSelector", 0xE707, "F1：拾取网页元素").Grid_Column(4)
             CmdEditorForm.IconButton(selector, "BtnSelectorDetails", 0xE946, "选择器详情").Grid_Column(6)
                 .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness(1)
-            this._Row(body, "元素说明", "ElementDescriptionRow", , , "Top").Add("TextBlock")
+            CmdEditorForm.StretchRow(this._Row(body, "元素说明", "ElementDescriptionRow", , , "Top")).Add("TextBlock")
                 .Name("ElementDescription").Grid_Column(1).TextWrapping("Wrap").Foreground("{DynamicResource TextSub}")
         }
 
@@ -340,7 +340,7 @@ class BrowserGui {
         if (this._HasFeature("elementWrite")) {
             this._Choice(this._Row(body, "写入对象", "ElementWriteKindRow"), "ElementWriteKind", ["文本", "状态", "值"]).Grid_Column(1)
                 .Width("{Binding ActualWidth, ElementName=ActionGroup}").HorizontalAlignment("Left")
-            writeText := this._Row(body, "写入文本", "ElementWriteTextRow", "ElementWriteTextLabel", , "Top").Add("Border").Grid_Column(1)
+            writeText := CmdEditorForm.StretchRow(this._Row(body, "写入文本", "ElementWriteTextRow", "ElementWriteTextLabel", , "Top")).Add("Border").Grid_Column(1)
                 .Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness(1).CornerRadius(3)
                 .Add("Grid").Cols("*", "Auto")
             writeText.Add("TextBox").Name("ElementWriteText").Style("{StaticResource RmtMultiLineTextBox}")
@@ -379,8 +379,7 @@ class BrowserGui {
                 .Grid_Column(1).Margin("6,0,0,0")
             keyHold := this._Row(textRow, "点击时长", "KeyHoldMsRow", , GetLang("毫秒，必须为大于0的数值。")).Grid_Column(2)
             holdInput := keyHold.Add("StackPanel").Grid_Column(1).Orientation("Horizontal")
-            CmdEditorForm.Combo(holdInput, "KeyHoldMs", true).Width(90)
-            holdInput.Add("TextBlock").Text("ms").VerticalAlignment("Center").Margin("6,0,0,0").Foreground("{DynamicResource TextSub}")
+            CmdEditorForm.Combo(holdInput, "KeyHoldMs", true).Width(CmdEditorForm.FieldWidth)
             coordRow := body.Add("Grid").Name("CoordRow").Cols("*", 16, "*")
             this._MarkBuilt("CoordRow")
             this._TextBox(this._Row(coordRow, "坐标X", , "CoordLabel"), "CoordX").Grid_Column(1)
@@ -786,24 +785,16 @@ class BrowserGui {
     }
 
     _Row(body, label, rowName := "", labelName := "", labelTip := "", labelAlignment := "Center") {
-        row := body.Add("Grid").Margin("0,4").Cols(CmdEditorForm.LabelWidth(), "*")
-        if (rowName != "") {
-            row.Name(rowName)
+        row := CmdEditorForm.Row(body, label, rowName, "CommandLabel", labelAlignment, labelName, labelTip)
+        if (rowName != "")
             this._MarkBuilt(rowName)
-        }
-        ; 浏览器一次铺开约 50 行：RmtFormLabel 每行嵌 Viewbox+Path，XAML 体积和解析拖垮首开。
-        ; 这里用纯 TextBlock，图标交给其它指令窗；文案/ToolTip/Name 协议不变。
-        caption := row.Add("TextBlock").Text(RTrim(GetLang(RTrim(label, " ：:")), " ：:"))
-            .Margin("0").VerticalAlignment(labelAlignment).Foreground("{DynamicResource TextMain}")
-        if (labelName != "")
-            caption.Name(labelName)
-        if (labelTip != "")
-            caption.ToolTip(labelTip)
         return row
     }
 
     _Field(body, label, name, multiline, height := 26, rowName := "") {
         row := this._Row(body, label, rowName, name "Label")
+        if (multiline || name == "BrowserPath")
+            CmdEditorForm.StretchRow(row)
         if (!multiline) {
             this._TextBox(row, name, height).Grid_Column(1)
             return
@@ -817,7 +808,7 @@ class BrowserGui {
     _TextBox(parent, name, height := 26) => CmdEditorForm.TextBox(parent, name, height)
 
     _ConstructField(body, label, name, height, rowName) {
-        host := this._Row(body, label, rowName, name "Label", , height > 26 ? "Top" : "Center")
+        host := CmdEditorForm.StretchRow(this._Row(body, label, rowName, name "Label", , height > 26 ? "Top" : "Center"))
             .Add("Border").Grid_Column(1).Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness(1).CornerRadius(3).Add("Grid")
         box := host.Add("TextBox").Name(name).Height(height)

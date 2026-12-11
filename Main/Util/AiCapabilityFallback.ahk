@@ -52,12 +52,12 @@ class AiCapabilityFallback {
         }
         paths := []
         for path in outputs
-            paths.Push(AiAssist._ResolveUserPath(String(path), true))
+            paths.Push(AiAssist._ResolveOutputPath(String(path), true))
         if (!AiAssist._NeedApproval(GetLang("补充实现") "：" capability "`n" GetLang("缺少能力") "：" reason "`n" GetLang("文件路径") "：" JSON.stringify(paths,0) "`n" GetLang("脚本正文") "：`n" content))
             throw Error("用户拒绝审批。")
         if (!AiAssist.CanRun() || this.cancelled)
             throw Error("补充实现已取消或执行权限已撤销。")
-        dir := RmtCacheDir() "\AI\Scripts"
+        dir := AiAssist.AiWorkspaceRoot() "\Scripts"
         DirCreate(dir)
         path := dir "\" FormatTime(A_Now, "yyyyMMddHHmmss") "_" Random(100000, 999999) "." ext
         if (lang == "powershell")
@@ -71,7 +71,7 @@ class AiCapabilityFallback {
         try {
             if (this.cancelled)
                 throw Error("补充实现已取消。")
-            this.runner.BeginWithOutputs(executable, arguments, AiAssist._WorkspaceRoot(), timeout, JSON.stringify(paths,0))
+            this.runner.BeginWithOutputs(executable, arguments, AiAssist.AiWorkspaceRoot(), timeout, JSON.stringify(paths,0))
             while (this.runner.State == 1) {
                 if (!AiAssist.CanRun() || this.cancelled)
                     this.runner.Cancel()

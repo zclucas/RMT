@@ -40,13 +40,37 @@ TryGetUserDefinedVarValue(&Value, tableItem, index, varName) {
     return false
 }
 
+; 新搜索显式保存模式；旧指令按原名称及多目标数据推断，切换后不再受旧名称限制。
+SearchModeValue(data, legacyKind := "") {
+    has(field) => data is Map ? data.Has(field) : data.HasOwnProp(field)
+    value(field) => data is Map ? data[field] : data.%field%
+    if (has("SearchMode") && IsNumber(value("SearchMode")) && value("SearchMode") == Integer(value("SearchMode")) && value("SearchMode") >= 0 && value("SearchMode") <= 2)
+        return Integer(value("SearchMode"))
+    key := has("SerialStr") ? GetCommandKey(RegExReplace(value("SerialStr"), "\d+$")) : legacyKind
+    if (key == "")
+        key := legacyKind
+    if (key == "搜索All" || Type(data) == "SearchAllData")
+        return 1
+    if (key == "搜索Combo" || Type(data) == "SearchComboData"
+        || (has("SearchTargetArr") && value("SearchTargetArr") is Array && value("SearchTargetArr").Length > 0))
+        return 2
+    return 0
+}
+
+SearchModeNames() => ["单目标匹配一个", "单目标匹配全部", "多目标匹配"]
+
 ; 组合搜索用目标数组，单目标搜索使用指令自身的目标字段。
 GetSearchTargetArr(Data) {
-    if (Type(Data) == "SearchComboData" || GetCommandKey(RegExReplace(Data.SerialStr, "\d+$")) == "搜索Combo") {
+    if (SearchModeValue(Data) == 2) {
         if (!(Data.SearchTargetArr is Array) || !Data.SearchTargetArr.Length)
             throw ValueError(GetLang("组合搜索目标不能为空"))
         return Data.SearchTargetArr
     }
+    return [SearchTargetCopy(Data)]
+}
+
+; 目标只复制目标条件，避免把指令类或嵌套目标数组写进目标。
+SearchTargetCopy(Data) {
     t := {
         SearchType:   ObjHasOwnProp(Data, "SearchType") ? CmdEnumSearch(Data.SearchType) : "屏幕图片",
         WinInfo:      ObjHasOwnProp(Data, "WinInfo") ? Data.WinInfo : "",
@@ -71,7 +95,7 @@ GetSearchTargetArr(Data) {
         EndPosX:      ObjHasOwnProp(Data, "EndPosX") ? Data.EndPosX : A_ScreenWidth,
         EndPosY:      ObjHasOwnProp(Data, "EndPosY") ? Data.EndPosY : A_ScreenHeight
     }
-    return [t]
+    return t
 }
 
 ; 满足个数归一：-1/非法 → 所有目标
@@ -83,8 +107,10 @@ GetSatisfyCount(Data, targets) {
 }
 
 SearchExecute(tableItem, Data, index) {
-    if (Type(Data) == "SearchAllData" || GetLangKey(RegExReplace(Data.SerialStr, "\d+$", "")) == "搜索All")
+    if (SearchModeValue(Data) == 1)
         return SearchAllExecute(tableItem, Data, index)
+    if (SearchModeValue(Data) == 2 && Data.HasOwnProp("AllSaveName") && Data.AllSaveName != "")
+        MySetGlobalArray(Data.AllSaveName, [])
     targets := GetSearchTargetArr(Data)
     satisfyCount := GetSatisfyCount(Data, targets)
 
@@ -174,6 +200,12 @@ SearchRoundOnce(tableItem, Data, index, targets, satisfyCount) {
     }
 
     SearchDebugLog(Format("搜索轮次满足 found={} need={} positions={}", foundCount, satisfyCount, allResX.Length))
+    if (SearchModeValue(Data) == 2 && Data.HasOwnProp("AllSaveName") && Data.AllSaveName != "") {
+        points := []
+        for i, x in allResX
+            points.Push([x, allResY[i]])
+        MySetGlobalArray(Data.AllSaveName, SearchAllSort(points, Data.AllSort))
+    }
     ApplySearchActions(tableItem, Data, index, allResX, allResY, allResHwnd, allImagePath, allIsWin)
     return true
 }

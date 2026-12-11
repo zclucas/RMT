@@ -97,22 +97,22 @@ class RunGui {
 
         ; === 内容：统一列；动态行 Auto（Collapsed 收 0）；* 吸余高，确定贴底 ===
         body := main.Add("Grid").Grid_Row(1).Margin("16,10,16,12").ClipToBounds("False")
-        body.Rows("36", "Auto", "36", "Auto", "Auto", "Auto", "*", "44")
-        body.Cols(CmdEditorForm.LabelWidth(), "*", "16", CmdEditorForm.LabelWidth(), "*", "12", "80", "*")
+        body.Rows("36", "Auto", "36", "Auto", "Auto", "Auto", "Auto", "Auto", "*", "44")
+        body.Cols(CmdEditorForm.PairColumns()*)
 
         ; 行0：备注 + 进阶开关
         CmdEditorForm.Label(body, "备注").Grid_Row(0).Grid_Column(0).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        body.Add("TextBox").Grid_Row(0).Grid_Column(1).Grid_ColumnSpan(5).Name("RemarkCon").Height(26).MinHeight(26).VerticalAlignment("Center")
+        body.Add("TextBox").Grid_Row(0).Grid_Column(1).Name("RemarkCon").Height(26).MinHeight(26).VerticalAlignment("Center")
             .Style("{StaticResource RmtSingleLineTextBox}")
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize())
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
-        body.Add("CheckBox").Grid_Row(0).Grid_Column(7).Name("AdvToggle").Content(GetLang("进阶")).VerticalAlignment("Center").HorizontalAlignment("Right")
+        body.Add("CheckBox").Grid_Row(0).Grid_Column(4).Name("AdvToggle").Content(GetLang("进阶")).VerticalAlignment("Center").HorizontalAlignment("Right")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize()).Cursor("Hand")
 
         ; 行1：运行方式 + 窗口模式（进阶；Auto+行内 36，Collapsed 不占位）
-        modeRow := body.Add("Grid").Name("ModeRow").Height(36).MinHeight(36).Grid_Row(1).Grid_ColumnSpan(8)
-        modeRow.Cols(CmdEditorForm.LabelWidth(), "*", "16", CmdEditorForm.LabelWidth(), "*", "12", "80", "*")
+        modeRow := body.Add("Grid").Name("ModeRow").Height(36).MinHeight(36).Grid_Row(1).Grid_ColumnSpan(5)
+        modeRow.Cols(CmdEditorForm.PairColumns()*)
         CmdEditorForm.Label(modeRow, "运行方式").Grid_Column(0).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         rm := modeRow.Add("ComboBox").Grid_Column(1).Name("RunModeCombo").Height(26).MinHeight(26).VerticalAlignment("Center")
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
@@ -126,7 +126,7 @@ class RunGui {
 
         ; 行2：目标
         CmdEditorForm.Label(body, "目标").Grid_Row(2).Grid_Column(0).Name("TargetLabel").ToolTip(GetLang("支持启动程序（如.exe、.bat）、打开文件（如.txt、.mp4）或网址等等") "`n" GetLang("倒计时结束时会强制关闭应用")).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        targetHost := body.Add("Grid").Grid_Row(2).Grid_Column(1).Grid_ColumnSpan(6).Name("RunTargetHost").Margin("0,0,8,0")
+        targetHost := body.Add("Grid").Grid_Row(2).Grid_Column(1).Grid_ColumnSpan(3).Name("RunTargetHost").Margin("0,0,8,0")
         RunGui.AddTargetCombo(targetHost)
         targetHost.Add("Button").Name("BtnTargetEdit").Width("22").Height("22").MinHeight("22").Padding("0")
             .HorizontalAlignment("Right").VerticalAlignment("Center").Margin("0,0,2,0").Cursor("Hand")
@@ -134,44 +134,44 @@ class RunGui {
             .ToolTip(GetLang("文本构造")).Foreground("{DynamicResource TextMain}")
             .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").Visibility("Collapsed")
             .InjectResources(XamlFluentButtonStyle())
-        CmdEditorForm.TextButton(body, "BtnSelectFileMain", "选择文件").Grid_Row(2).Grid_Column(7).HorizontalAlignment("Stretch")
+        CmdEditorForm.TextButton(body, "BtnSelectFileMain", "选择文件").Grid_Row(2).Grid_Column(4).HorizontalAlignment("Left")
 
-        ; 行3：返回值 / 输出 / 错误
+        ; 行3–4：返回值、输出与错误，按双列排列。
         sn1 := body.Add("Grid").Name("SaveName1Row").Height(36).MinHeight(36).Grid_Row(3).Grid_Column(0).Grid_ColumnSpan(2)
-        sn1.Cols(CmdEditorForm.LabelWidth(), "*")
+        sn1.Cols(CmdEditorForm.SingleColumns()*)
         CmdEditorForm.Label(sn1, "返回值").Name("SaveNameTip1").Grid_Column(0).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         sn1.Add("ComboBox").Name("SaveName1").Grid_Column(1).Height(26).MinHeight(26).VerticalAlignment("Center").IsEditable("True")
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
         sn2 := body.Add("Grid").Name("SaveName2Row").Height(36).MinHeight(36).Grid_Row(3).Grid_Column(3).Grid_ColumnSpan(2)
-        sn2.Cols(CmdEditorForm.LabelWidth(), "*")
+        sn2.Cols(CmdEditorForm.SingleColumns()*)
         CmdEditorForm.Label(sn2, "输出").Name("SaveNameTip2").Grid_Column(0).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         sn2.Add("ComboBox").Name("SaveName2").Grid_Column(1).Height(26).MinHeight(26).VerticalAlignment("Center").IsEditable("True")
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
-        sn3 := body.Add("Grid").Name("SaveName3Row").Height(36).MinHeight(36).Grid_Row(3).Grid_Column(6).Grid_ColumnSpan(2)
-        sn3.Cols(CmdEditorForm.LabelWidth(), "*")
+        sn3 := body.Add("Grid").Name("SaveName3Row").Height(36).MinHeight(36).Grid_Row(4).Grid_Column(0).Grid_ColumnSpan(2)
+        sn3.Cols(CmdEditorForm.SingleColumns()*)
         CmdEditorForm.Label(sn3, "错误").Name("SaveNameTip3").Grid_Column(0).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         sn3.Add("ComboBox").Name("SaveName3").Grid_Column(1).Height(26).MinHeight(26).VerticalAlignment("Center").IsEditable("True")
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
 
-        ; 行4：输入编码 / 输出编码 / 错误编码
-        ei := body.Add("Grid").Name("EncInRow").Height(36).MinHeight(36).Grid_Row(4).Grid_Column(0).Grid_ColumnSpan(2)
-        ei.Cols(CmdEditorForm.LabelWidth(), "*")
+        ; 行5–6：输入、输出与错误编码，按双列排列。
+        ei := body.Add("Grid").Name("EncInRow").Height(36).MinHeight(36).Grid_Row(5).Grid_Column(0).Grid_ColumnSpan(2)
+        ei.Cols(CmdEditorForm.SingleColumns()*)
         CmdEditorForm.Label(ei, "输入编码").Name("EncInTip").Grid_Column(0).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         ei.Add("ComboBox").Name("EncIn").Grid_Column(1).Height(26).MinHeight(26).VerticalAlignment("Center").IsEditable("True")
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
-        eo := body.Add("Grid").Name("EncOutRow").Height(36).MinHeight(36).Grid_Row(4).Grid_Column(3).Grid_ColumnSpan(2)
-        eo.Cols(CmdEditorForm.LabelWidth(), "*")
+        eo := body.Add("Grid").Name("EncOutRow").Height(36).MinHeight(36).Grid_Row(5).Grid_Column(3).Grid_ColumnSpan(2)
+        eo.Cols(CmdEditorForm.SingleColumns()*)
         CmdEditorForm.Label(eo, "输出编码").Name("EncOutTip").Grid_Column(0).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         eo.Add("ComboBox").Name("EncOut").Grid_Column(1).Height(26).MinHeight(26).VerticalAlignment("Center").IsEditable("True")
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
-        ee := body.Add("Grid").Name("EncErrRow").Height(36).MinHeight(36).Grid_Row(4).Grid_Column(6).Grid_ColumnSpan(2)
-        ee.Cols(CmdEditorForm.LabelWidth(), "*")
+        ee := body.Add("Grid").Name("EncErrRow").Height(36).MinHeight(36).Grid_Row(6).Grid_Column(0).Grid_ColumnSpan(2)
+        ee.Cols(CmdEditorForm.SingleColumns()*)
         CmdEditorForm.Label(ee, "错误编码").Name("EncErrTip").Grid_Column(0).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         ee.Add("ComboBox").Name("EncErr").Grid_Column(1).Height(26).MinHeight(26).VerticalAlignment("Center").IsEditable("True")
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
 
-        ; 行5：输入（白底框 + 右上角悬浮编辑，打开文本构造）
-        stdRow := body.Add("Grid").Name("StdInRow").Height("52").Grid_Row(5).Grid_ColumnSpan(8)
+        ; 行7：输入（白底框 + 右上角悬浮编辑，打开文本构造）
+        stdRow := body.Add("Grid").Name("StdInRow").Height("52").Grid_Row(7).Grid_ColumnSpan(5)
         stdRow.Cols(CmdEditorForm.LabelWidth(), "*")
         CmdEditorForm.Label(stdRow, "输入").Grid_Column(0).VerticalAlignment("Top").Margin("0,6,0,0").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         stdHost := stdRow.Add("Grid").Grid_Column(1)
@@ -189,15 +189,15 @@ class RunGui {
             .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
             .InjectResources(XamlFluentButtonStyle())
 
-        ; 行6=* 弹性区；行7确定贴底（最大化/拖高时余量不拉开行距）
-        btnRow := body.Add("StackPanel").Grid_Row(7).Grid_ColumnSpan(8).Orientation("Horizontal")
+        ; 行8 吸收余高，行9为确定按钮。
+        btnRow := body.Add("StackPanel").Grid_Row(9).Grid_ColumnSpan(5).Orientation("Horizontal")
             .HorizontalAlignment("Center").VerticalAlignment("Bottom").Margin("0,0,0,4")
         AddCmdOkBtn(btnRow)
 
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        CmdEditorForm.ApplyWindowSize(this.ui, title, 728, this.OwnerHwnd,
+        CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd,
             Map("SizeToContent", "Height", "MinHeight", titleHeight + 140))
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')

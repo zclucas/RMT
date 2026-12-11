@@ -669,6 +669,8 @@
                 if (name == "鼠标移动" || name == "鼠标移动Pro")
                     name := StrReplace(name, "鼠标", "")
                 name := GetCommandKey(name)
+                if (name == "搜索Pro" || name == "搜索All")
+                    name := "搜索"
                 if (name != "")
                     favSet[name] := true
             }
@@ -781,7 +783,7 @@
         this.OnOpenSubGui(subGui, 2)
     }
 
-    ; 旧多目标「搜索Pro」打开搜索Combo，避免单目标编辑器丢掉其余目标
+    ; 按显式模式及旧数据推断多目标，保留旧序列与全部目标。
     _SearchNeedsMultiEditor(cmdStr) {
         paramArr := StrSplit(GetCmdStr(cmdStr), "_")
         if (paramArr.Length < 1)
@@ -789,9 +791,7 @@
         try data := GetMacroCMDData(paramArr[1])
         catch
             return false
-        if (!IsObject(data) || !ObjHasOwnProp(data, "SearchTargetArr") || !IsObject(data.SearchTargetArr))
-            return false
-        return data.SearchTargetArr.Length > 1
+        return IsObject(data) && SearchModeValue(data) == 2
     }
 
     ; 旧「运行」若带 Pro 字段（模式/窗口/管道），编辑时打开运行Pro，避免保存时丢掉参数
