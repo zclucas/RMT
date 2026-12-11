@@ -40,7 +40,7 @@
     _SaveCatState() {
         pairs := []
         for idx, cat in this.CmdCategory
-            pairs.Push(cat.name "=" (this._catExpand.Get(cat.name, true) ? "1" : "0"))
+            pairs.Push(cat.name "=" (this._catExpand.Get(cat.name, false) ? "1" : "0"))
         s := ""
         for i, p in pairs
             s .= (i > 1 ? "," : "") p
@@ -160,7 +160,7 @@
             .Visibility((this._favOpen && favCnt == 0) ? "Visible" : "Collapsed")
 
         for idx, cat in this.CmdCategory {
-            expanded := this._catExpand.Get(cat.name, true)
+            expanded := this._catExpand.Get(cat.name, false)
             this._AddCmdSectionHead(panel, "CatToggle_" idx, "CatArrow_" idx, "CatCount_" idx, cat.icon, GetLang(cat.name), expanded, cat.cmds.Length, "0,1,0,1")
                 .Background("{DynamicResource Accent}")
             catPanel := panel.Add("StackPanel").Name("CatPanel_" idx).Visibility(expanded ? "Visible" : "Collapsed")
@@ -207,7 +207,7 @@
         if (!IsObject(this.ui) || idx < 1 || idx > this.CmdCategory.Length)
             return
         cat := this.CmdCategory[idx]
-        expanded := !this._catExpand.Get(cat.name, true)
+        expanded := !this._catExpand.Get(cat.name, false)
         this._catExpand[cat.name] := expanded
         try this.ui.Update("CatPanel_" idx, "Visibility", expanded ? "Visible" : "Collapsed")
         try this.ui.Update("CatArrow_" idx, "Text", expanded ? Chr(0xE70D) : Chr(0xE76C))
@@ -271,7 +271,7 @@
                     cnt++
             }
             showCat := cnt > 0
-            expanded := this._catExpand.Get(cat.name, true)
+            expanded := this._catExpand.Get(cat.name, false)
             try this.ui.Update("CatToggle_" idx, "Visibility", showCat ? "Visible" : "Collapsed")
             try this.ui.Update("CatPanel_" idx, "Visibility", (showCat && expanded) ? "Visible" : "Collapsed")
             try this.ui.Update("CatCount_" idx, "Text", String(cnt))

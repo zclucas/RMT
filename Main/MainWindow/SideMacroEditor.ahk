@@ -155,7 +155,6 @@
         this._BindLive("SideToolCollapse_" t, "Click", ObjBindMethod(this, "OnSideToolExpand", t, false))
         this._BindLive("SideToolUndo_" t, "Click", ObjBindMethod(this, "OnSideToolUndo", t))
         this._BindLive("SideToolRedo_" t, "Click", ObjBindMethod(this, "OnSideToolRedo", t))
-        this._BindLive("SideToolBack_" t, "Click", ObjBindMethod(this, "OnSideToolBack", t))
         this._BindLive("SideToolClear_" t, "Click", ObjBindMethod(this, "OnSideToolClear", t))
         this._BindLive("SideToolRecord_" t, "Click", ObjBindMethod(this, "OnSideToolRecord", t))
         this._sideDebugTools[t] := MacroDebugToolbar(this.ui, "SideToolDebug_" t, "SideToolDebugDot_" t
@@ -251,15 +250,6 @@
             return
         this._sideTree.Activate(t)
         ed.ClearStr()
-    }
-
-    OnSideToolBack(t, *) {
-        ed := IsObject(this._sideTree) ? this._sideTree.Ensure(t) : ""
-        if (!IsObject(ed))
-            return
-        this._sideTree.Activate(t)
-        ed.Backspace()
-        ed._NotifyMacroChanged()
     }
 
     OnSideToolRecord(t, *) {
