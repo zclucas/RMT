@@ -19,9 +19,7 @@ Compat_ReadVersion(dir) {
         version := CfgRead(path, "RMT", "ConfigVersion", "")
         if (version != "")
             return version
-        version := CfgRead(path, "RMT", "AppVersion", "")
-        if (version != "")
-            return version
+        ; AppVersion 是软件构建号，仅由启动检查比较，不作为配置格式号。
     }
     ; 1.2.2 没有版本清单，使用 INI。无版本 TOML 不进入旧版语义转换。
     return FileExist(dir "\MacroFile.ini") || FileExist(dir "\MainSettings.ini") ? "1.2.2" : ""

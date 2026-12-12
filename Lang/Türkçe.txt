@@ -4046,7 +4046,7 @@ Excel 的 AHK 兼容方式需要安装 Microsoft Excel；也可在设置中改�
 已提交文本输入。=Metin girişi gönderildi.
 已提交按键操作。=Tuş işlemi gönderildi.
 当前可见窗口 {} 个={} görünür pencere
-拖动框选区域，拖动边框调整大小，拖动内部移动。=Bir alan seçmek için sürükleyin; boyutunu değiştirmek için kenarını, taşımak için içini sürükleyin.
+框选要保留的区域；拖动边框调整大小，拖动框内移动选区。=Korunacak alanı seçin; boyutunu değiştirmek için kenarını, seçimi taşımak için içini sürükleyin.
 涂抹背景后点击应用或确定，生成透明图片。=Arka planı boyayın, ardından saydam bir görüntü oluşturmak için Uygula veya Tamam’a tıklayın.
 滚轮缩放，按住空格并拖动可移动画布。=Yakınlaştırmak için tekerleği kullanın; tuvali kaydırmak için Boşluk tuşunu basılı tutup sürükleyin.
 新版目录已存在，请先移动或重命名该目录。=Yeni sürümün klasörü zaten var. Önce klasörü taşıyın veya yeniden adlandırın.

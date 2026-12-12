@@ -165,7 +165,7 @@ class ToolImageGui {
     SearchFuture := []
     mode := "crop"
     _ownerDisabled := false
-    ParameterHeight := 224
+    ParameterHeight := 48
     selection := ""
     strokes := []
     canvasPoints := []
@@ -249,7 +249,7 @@ class ToolImageGui {
     static WindowSize(display) {
         maxWidth := Max(1, Floor(display.WorkWidth - 16))
         maxHeight := Max(1, Floor(display.WorkHeight - 16))
-        return {Width:Min(960, maxWidth), Height:Min(760, maxHeight)
+        return {Width:Min(960, maxWidth), Height:Min(800, maxHeight)
             , MaxWidth:maxWidth, MaxHeight:maxHeight}
     }
 
@@ -257,7 +257,7 @@ class ToolImageGui {
         this.closed := false
         refHwnd := this.OwnerHwnd ? this.OwnerHwnd : DllCall("GetForegroundWindow", "Ptr")
         size := ToolImageGui.WindowSize(XAMLHost.EditorDisplay(refHwnd))
-        this.ParameterHeight := 64
+        this.ParameterHeight := 48
         this.ui := XamlWin.Create(this.title, this.BuildContent(), size.Width, size.Height)
         ; 使用现有显示器/DPI回退路径，Win7 不依赖新版 DPI API。
         limits := ' MaxWidth="' size.MaxWidth '" MaxHeight="' size.MaxHeight
@@ -301,7 +301,7 @@ class ToolImageGui {
             . '<DrawingBrush x:Key="ImageTransparencyGrid" TileMode="Tile" Viewport="0,0,16,16" ViewportUnits="Absolute" Viewbox="0,0,16,16" ViewboxUnits="Absolute" Stretch="None">'
             . '<DrawingBrush.Drawing><DrawingGroup><GeometryDrawing Brush="#353535" Geometry="M0,0 H16 V16 H0 Z" />'
             . '<GeometryDrawing Brush="#505050" Geometry="M0,0 H8 V8 H0 Z M8,8 H16 V16 H8 Z" /></DrawingGroup></DrawingBrush.Drawing></DrawingBrush>')
-        header := body.Add("Grid").Name("ImageHeader").Grid_Row(0).Rows("Auto", "Auto").Cols("Auto", "Auto", "*", "Auto").Margin("0,0,0,8")
+        header := body.Add("Grid").Name("ImageHeader").Grid_Row(0).Rows("Auto", "Auto").Cols("Auto", "Auto", "*", "Auto").Margin("0,0,0,4")
         if (this.IsEditor()) {
             operation := CmdEditorForm.Row(header, "编辑方式").Margin("0")
             choice := operation.Add("ComboBox").Grid_Column(1).Name("ImageOperation").SelectedIndex(0).MinHeight(28)
@@ -333,13 +333,13 @@ class ToolImageGui {
                 panel := fields.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center").Name("ImagePanel_" mode).Visibility(mode == "crop" ? "Visible" : "Collapsed")
                 switch mode {
                     case "multi":
-                        this.Input(CmdEditorForm.Row(panel, "容差"), "ImageTolerance", "8").ToolTip("0–255")
+                        this.Input(CmdEditorForm.Row(panel, "容差").Margin("0"), "ImageTolerance", "8").ToolTip("0–255")
                         panel.ToolTip(GetLang("选择目标上颜色稳定的特征点，按颜色及相对位置找图；避开动画和变化背景。")
                             . "`n" GetLang("容差控制色差，相似度控制命中点比例；改变图片后需重新选点。"))
                     case "crop":
-                        panel.Add("TextBlock").Text(GetLang("拖动框选区域，拖动边框调整大小，拖动内部移动。")).Foreground("{DynamicResource TextSub}").VerticalAlignment("Center").Margin("0,4")
+                        panel.ToolTip(GetLang("框选要保留的区域；拖动边框调整大小，拖动框内移动选区。"))
                     case "cutout":
-                        this.Input(CmdEditorForm.Row(panel, "笔刷大小"), "ImageBrushSize", "16").ToolTip("1–500 px")
+                        this.Input(CmdEditorForm.Row(panel, "笔刷大小").Margin("0"), "ImageBrushSize", "16").ToolTip("1–500 px")
                         panel.ToolTip(GetLang("涂抹背景后点击应用或确定，生成透明图片。"))
                     case "resize":
                         this.Input(CmdEditorForm.Row(panel, "宽度").Margin("0,0,12,0"), "ImageWidth", "")
@@ -349,10 +349,10 @@ class ToolImageGui {
                     case "flip": this.AddChoice(panel, "翻转", "ImageFlip", ["水平翻转", "垂直翻转"])
                     case "replace":
                         this.Input(CmdEditorForm.Row(panel, "原色").Margin("0,0,12,0"), "ImageFromColor", "FFFFFF").ToolTip("RGB / #RRGGBB")
-                        this.Input(CmdEditorForm.Row(panel, "新颜色"), "ImageToColor", "FF0000").ToolTip("RGB / #RRGGBB")
+                        this.Input(CmdEditorForm.Row(panel, "新颜色").Margin("0"), "ImageToColor", "FF0000").ToolTip("RGB / #RRGGBB")
                         panel.ToolTip(GetLang("按精确 RGB 匹配替换颜色，保留透明度。"))
                     case "background":
-                        this.Input(CmdEditorForm.Row(panel, "背景色"), "ImageBackground", "FFFFFF").ToolTip("RGB / #RRGGBB")
+                        this.Input(CmdEditorForm.Row(panel, "背景色").Margin("0"), "ImageBackground", "FFFFFF").ToolTip("RGB / #RRGGBB")
                         panel.ToolTip(GetLang("先涂抹抠图，再替换透明区域的背景。"))
 
                     case "watermark":
@@ -363,7 +363,7 @@ class ToolImageGui {
             }
         }
         ; 画布填满剩余宽高，图片仍按原始比例居中；鼠标直接使用视口 DIP。
-        frame := body.Add("Border").Grid_Row(2).Name("ImageCanvasFrame").Margin("0,8,0,12")
+        frame := body.Add("Border").Grid_Row(2).Name("ImageCanvasFrame").Margin("0,4,0,6")
             .Background("{StaticResource ImageTransparencyGrid}").BorderBrush("{DynamicResource InputStroke}").BorderThickness(1)
         viewport := frame.Add("ScrollViewer").Name("ImageViewport").HorizontalScrollBarVisibility("Auto").VerticalScrollBarVisibility("Auto")
             .HorizontalContentAlignment("Center").VerticalContentAlignment("Center").CanContentScroll("False").Focusable("True").Background("Transparent")
@@ -376,8 +376,11 @@ class ToolImageGui {
         work.Add("Image").Name("ImageResult").Stretch("Fill").IsHitTestVisible("False")
         work.Add("Canvas").Name("ImageEditOverlay").IsHitTestVisible("False")
         footer := body.Add("Grid").Grid_Row(3).Rows("Auto", "Auto")
-        footer.Add("TextBlock").Name("ImageStatus").Height(24).VerticalAlignment("Center").TextWrapping("NoWrap").TextTrimming("CharacterEllipsis")
-            .Margin("0,0,0,6").Foreground("{DynamicResource TextSub}")
+        info := footer.Add("Grid").Height(24).Cols("*", "Auto").Margin("0,0,0,6")
+        info.Add("TextBlock").Name("ImageHelp").Text(this.OperationHelp()).ToolTip(this.OperationHelp())
+            .VerticalAlignment("Center").TextTrimming("CharacterEllipsis").Margin("0,0,8,0").Foreground("{DynamicResource TextSub}")
+        info.Add("TextBlock").Grid_Column(1).Name("ImageStatus").MaxWidth(190).FontSize(12).VerticalAlignment("Center")
+            .TextTrimming("CharacterEllipsis").Foreground("{DynamicResource TextSub}")
         buttons := footer.Add("Grid").Grid_Row(1).Cols("*", "Auto", "*").Margin("0,0,0,20")
         this.IconButton(buttons, "BtnImageSave", 0, "确定", "确定", true)
             .Grid_Column(1).HorizontalAlignment("Center").IsEnabled("False")
@@ -405,7 +408,7 @@ class ToolImageGui {
     }
 
     AddChoice(parent, label, name, values) {
-        choice := CmdEditorForm.Row(parent, label).Add("ComboBox").Grid_Column(1).Name(name).SelectedIndex(0).MinHeight(28)
+        choice := CmdEditorForm.Row(parent, label).Margin("0").Add("ComboBox").Grid_Column(1).Name(name).SelectedIndex(0).MinHeight(28)
             .Width("{DynamicResource ImageToolFieldWidth}").HorizontalAlignment("Left").Margin("0")
         for value in values
             choice.Add("ComboBoxItem").Content(GetLang(value))
@@ -424,12 +427,30 @@ class ToolImageGui {
         if (index < 1 || index > modes.Length)
             return
         this.mode := modes[index]
+        this.RefreshOperationHelp()
         this.appliedSignature := ""
         for mode in modes
             this.ui.Update("ImagePanel_" mode, "Visibility", this.mode == mode ? "Visible" : "Collapsed")
         this.ClearCanvasEdits()
         this.UpdateSizeFields()
         this.RenderCanvasEdits()
+    }
+
+    OperationHelp() {
+        if (this.source == "")
+            return GetLang("请先选择图片")
+        hints := Map("crop", "框选要保留的区域；拖动边框调整大小，拖动框内移动选区。"
+            , "cutout", "涂抹背景后点击应用或确定，生成透明图片。"
+            , "multi", "选择目标上颜色稳定的特征点，按颜色及相对位置找图；避开动画和变化背景。"
+            , "replace", "按精确 RGB 匹配替换颜色，保留透明度。"
+            , "background", "先涂抹抠图，再替换透明区域的背景。")
+        return GetLang(hints.Get(this.mode, "滚轮缩放，按住空格并拖动可移动画布。"))
+    }
+
+    RefreshOperationHelp() {
+        help := this.OperationHelp()
+        this.ui.Update("ImageHelp", "Text", help)
+        this.ui.Update("ImageHelp", "ToolTip", help)
     }
 
     Current() => this.history.Length ? this.history[-1] : this.source
@@ -444,6 +465,7 @@ class ToolImageGui {
 
     LoadSource(path) {
         this.source := path, this.result := "", this.history := [path]
+        this.RefreshOperationHelp()
         this.appliedSignature := ""
         this.future := [], this.SearchFuture := []
         if (this.kind == "search") {

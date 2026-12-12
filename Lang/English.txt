@@ -4046,7 +4046,7 @@ Excel 的 AHK 兼容方式需要安装 Microsoft Excel；也可在设置中改�
 已提交文本输入。=Text input submitted.
 已提交按键操作。=Keystroke submitted.
 当前可见窗口 {} 个={} visible windows
-拖动框选区域，拖动边框调整大小，拖动内部移动。=Drag to select a region; drag its border to resize, or drag inside to move it.
+框选要保留的区域；拖动边框调整大小，拖动框内移动选区。=Select the area to keep; drag its border to resize it, or drag inside to move the selection.
 涂抹背景后点击应用或确定，生成透明图片。=Paint over the background, then click Apply or OK to create a transparent image.
 滚轮缩放，按住空格并拖动可移动画布。=Use the wheel to zoom; hold Space and drag to pan the canvas.
 新版目录已存在，请先移动或重命名该目录。=The new version's directory already exists. Move or rename it first.

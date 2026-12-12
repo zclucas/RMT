@@ -4046,7 +4046,7 @@ Excel 的 AHK 兼容方式需要安装 Microsoft Excel；也可在设置中改�
 已提交文本输入。=Saisie de texte envoyée.
 已提交按键操作。=Action de touche envoyée.
 当前可见窗口 {} 个={} fenêtres visibles
-拖动框选区域，拖动边框调整大小，拖动内部移动。=Tracez une zone, puis faites glisser son bord pour la redimensionner ou son intérieur pour la déplacer.
+框选要保留的区域；拖动边框调整大小，拖动框内移动选区。=Sélectionnez la zone à conserver ; faites glisser son bord pour la redimensionner ou son intérieur pour déplacer la sélection.
 涂抹背景后点击应用或确定，生成透明图片。=Peignez le fond, puis cliquez sur Appliquer ou OK pour créer une image transparente.
 滚轮缩放，按住空格并拖动可移动画布。=Utilisez la molette pour zoomer ; maintenez Espace et faites glisser pour déplacer la vue.
 新版目录已存在，请先移动或重命名该目录。=Le dossier de la nouvelle version existe déjà. Déplacez-le ou renommez-le d’abord.
