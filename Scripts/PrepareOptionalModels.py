@@ -58,6 +58,28 @@ def prepare(directory, package_names=None):
         if package_names and package['name'] not in package_names:
             continue
         output = directory / package['name']
+        # Reuse an already pinned source archive verbatim. Recompressing identical
+        # files can change ZIP bytes across Python/zlib versions on build runners.
+        canonical = next((item for item in package['files']
+                          if item.get('archiveSha256') == package['sha256']), None)
+        if canonical:
+            with urlopen(Request(canonical['url'], headers={'User-Agent': 'RMT-model-packager'}), timeout=120) as response:
+                data = response.read()
+            if len(data) != package['bytes'] or hashlib.sha256(data).hexdigest() != package['sha256']:
+                raise ValueError('Model source archive differs from manifest: ' + package['name'])
+            with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                expected = [item['entry'] for item in package['files']]
+                if sorted(archive.namelist()) != sorted(expected) or archive.testzip() is not None:
+                    raise ValueError('Model source archive entries differ from manifest: ' + package['name'])
+                for item in package['files']:
+                    content = archive.read(item['entry'])
+                    if len(content) != item['bytes'] or hashlib.sha256(content).hexdigest() != item['sha256']:
+                        raise ValueError('Model source differs from manifest: ' + item['entry'])
+            if len(data) > 200_000_000:
+                raise ValueError('Files above 200 MB must use upstream download URLs: ' + output.name)
+            output.write_bytes(data)
+            print(output.name, package['bytes'], package['sha256'])
+            continue
         with zipfile.ZipFile(output, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
             for item in package['files']:
                 if 'source' in item:

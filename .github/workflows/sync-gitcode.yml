@@ -73,7 +73,8 @@ jobs:
   mirror_assets:
     name: RMT · 同步 Release
     needs: mirror
-    if: inputs.operation == 'mirror-all' || github.event_name == 'workflow_dispatch' || github.event_name == 'release' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/'))
+    # 标签事件仅同步代码引用；附件由发布成功后的同步阶段处理，避免提前镜像阻塞发布队列。
+    if: inputs.operation == 'mirror-all' || github.event_name == 'workflow_dispatch' || github.event_name == 'release'
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
