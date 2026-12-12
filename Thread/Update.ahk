@@ -59,7 +59,7 @@ try {
     }
     if (job.mode == "replace" || (job.HasProp("portable") && job.portable)) {
         parent := DllCall("OpenProcess", "UInt", 0x100000, "Int", false, "UInt", job.parent, "Ptr")
-        if (!parent && job.mode == "replace")
+        if (!parent && (job.mode == "replace" || ProcessExist(job.parent)))
             throw OSError()
         if (job.engine)
             engine := DllCall("OpenProcess", "UInt", 0x100000, "Int", false, "UInt", job.engine, "Ptr")
