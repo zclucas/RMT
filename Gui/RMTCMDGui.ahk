@@ -35,7 +35,7 @@ class RMTCMDGui {
             },
             {
                 name: "宏控制",
-                cmds: ["显示轮盘", "关闭轮盘", "打开界面窗口", "关闭界面窗口", "禁用模块", "取消禁用模块", "暂停其他宏", "恢复所有宏", "终止所有宏"]
+                cmds: ["显示轮盘", "关闭轮盘", "打开界面窗口", "关闭界面窗口", "禁用模块", "启用模块", "暂停其他宏", "恢复所有宏", "终止所有宏"]
             },
             {
                 name: "调试",
@@ -123,7 +123,6 @@ class RMTCMDGui {
             this._DecorateChoice(category.Add("ComboBoxItem").Tag("{}" label).Content(label), label)
         this._AddChoiceRow(form, "指令", "CommandRow", "CmdTypeCombo").MaxDropDownHeight(360)
         this._AddChoiceRow(form, "轮盘序号", "MenuRow", "MenuDLCombo", false)
-        this._AddChoiceRow(form, "页签", "TabRow", "TabCombo", false)
         this._AddChoiceRow(form, "模块", "FoldRow", "FoldCombo", false)
 
         btnRow := parent.Add("StackPanel").Grid_Row(2).Orientation("Horizontal")
@@ -164,7 +163,6 @@ class RMTCMDGui {
         BindCmdEditorChrome(this.ui, "#指令手册/RMT指令", ObjBindMethod(this, "TriggerMacro"), "!l")
         this.ui.OnEvent("CategoryCombo", "SelectionChanged", ObjBindMethod(this, "OnCategoryChange"))
         this.ui.OnEvent("CmdTypeCombo", "SelectionChanged", ObjBindMethod(this, "OnCmdChange"))
-        this.ui.OnEvent("TabCombo", "SelectionChanged", ObjBindMethod(this, "OnTabComboChange"))
         this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "OnSureBtnClick"))
     }
 
@@ -234,7 +232,7 @@ class RMTCMDGui {
             "启用鼠标加速", 0xE945, "禁用鼠标加速", 0xE945,
             "显示轮盘", 0xE700, "关闭轮盘", 0xE700,
             "打开界面窗口", 0xE737, "关闭界面窗口", 0xE737,
-            "禁用模块", 0xE8A9, "取消禁用模块", 0xE8A9,
+            "禁用模块", 0xE8A9, "启用模块", 0xE8A9,
             "暂停所有宏", 0xE769, "暂停其他宏", 0xE769, "恢复所有宏", 0xE768, "终止所有宏", 0xE71A,
             "开启变量监视", 0xE890, "关闭变量监视", 0xE890,
             "开启指令显示", 0xE756, "关闭指令显示", 0xE756,
@@ -349,27 +347,12 @@ class RMTCMDGui {
             this._ComboPush("MenuDLCombo", "AddItem", it)
         this._ComboPush("MenuDLCombo", "SelectedIndex", String(menuDLIndex - 1))
 
-        ; 禁用模块/取消禁用模块：页签+模块 回显
+        ; 禁用模块/启用模块：页签固定为宏表，直接回显模块列表
         this._tabIDs := this._FoldTabIDs()
-        tabItems := []
-        targetID := this.Data.HasOwnProp("TableSymbol") ? this.Data.TableSymbol : ""
-        targetTable := GetTableByID(targetID)
-        if (!targetTable)
-            targetTable := GetTableBySymbol(targetID)
-        selectedIndex := 0
-        for i, tableID in this._tabIDs {
-            t := GetTableByID(tableID)
-            tabItems.Push(GetLang(t.Name))
-            if (targetTable && targetTable.ID == tableID)
-                selectedIndex := i
-        }
-        if (!selectedIndex && this._tabIDs.Length)
-            selectedIndex := 1
-        this._foldTab := selectedIndex ? this._tabIDs[selectedIndex] : ""
-        selTable := GetTableByID(this._foldTab)
-        ; 选项和选中项使用同一批更新，避免默认项覆盖原先页签。
-        this._SetDDL("TabCombo", tabItems, "")
-        this._ComboPush("TabCombo", "SelectedIndex", String(selectedIndex - 1))
+        selTable := GetTableBySymbol("Normal")
+        if (!selTable && this._tabIDs.Length)
+            selTable := GetTableByID(this._tabIDs[1])
+        this._foldTab := selTable ? selTable.ID : ""
         foldItems := []
         if (selTable) {
             for f, fold in selTable.Folds
@@ -403,33 +386,13 @@ class RMTCMDGui {
         IsShowMenuDL := (CmdStr == "显示轮盘" || CmdStr == GetLang("显示轮盘"))
         this.ui.Update("MenuRow", "Visibility", IsShowMenuDL ? "Visible" : "Collapsed")
 
-        ; 禁用模块/取消禁用模块：显示目标页签+模块参数行
-        IsShowFoldParam := (CmdStr == "禁用模块" || CmdStr == GetLang("禁用模块") || CmdStr == "取消禁用模块" || CmdStr == GetLang("取消禁用模块"))
+        ; 禁用模块/启用模块：显示目标模块参数行（页签固定为宏表）
+        IsShowFoldParam := (CmdStr == "禁用模块" || CmdStr == GetLang("禁用模块")
+            || CmdStr == "启用模块" || CmdStr == GetLang("启用模块")
+            || CmdStr == "取消禁用模块")
         vis := IsShowFoldParam ? "Visible" : "Collapsed"
-        this.ui.Update("TabRow", "Visibility", vis)
         this.ui.Update("FoldRow", "Visibility", vis)
         this._FitToContent()
-    }
-
-    ; 页签下拉切换：刷新模块下拉为该页签下的模块列表
-    OnTabComboChange(state := "", ctrl := "", event := "") {
-        if (!IsObject(this.ui) || this._batching || !IsObject(this._tabIDs))
-            return
-        tabIdx := Integer(this.ui.Query("TabCombo>SelectedIndex")) + 1
-        if (tabIdx < 1 || tabIdx > this._tabIDs.Length)
-            return
-        tableID := this._tabIDs[tabIdx]
-        if (tableID == this._foldTab)
-            return
-        this._foldTab := tableID
-        tableItem := GetTableByID(tableID)
-        items := []
-        if (tableItem) {
-            for f, fold in tableItem.Folds {
-                items.Push(f ". " fold.Remark)
-            }
-        }
-        this._SetDDL("FoldCombo", items, items.Length >= 1 ? items[1] : "")
     }
 
     ; 列出可选「禁用模块」的页签（宏相关表，排除非配置表）
@@ -475,15 +438,15 @@ class RMTCMDGui {
         this.Data.CmdStr := this._cmdType
         this.Data.MenuIndex := (this._cmdType == "显示轮盘" || this._cmdType == GetLang("显示轮盘"))
             ? (Integer(this.ui.Query("MenuDLCombo>SelectedIndex")) + 1) : 1
-        ; 禁用模块/取消禁用模块：保存目标页签符号 + 模块路径身份
+        ; 禁用模块/启用模块：保存目标页签符号 + 模块路径身份
         if (this._cmdType == "禁用模块" || this._cmdType == GetLang("禁用模块")
-            || this._cmdType == "取消禁用模块" || this._cmdType == GetLang("取消禁用模块")) {
-            tabIdx := Integer(this.ui.Query("TabCombo>SelectedIndex")) + 1
+            || this._cmdType == "启用模块" || this._cmdType == GetLang("启用模块")
+            || this._cmdType == "取消禁用模块") {
             foldIdx := Integer(this.ui.Query("FoldCombo>SelectedIndex")) + 1
-            if (IsObject(this._tabIDs) && tabIdx >= 1 && tabIdx <= this._tabIDs.Length) {
-                selTable := GetTableByID(this._tabIDs[tabIdx])
-                this.Data.TableSymbol := this._tabIDs[tabIdx]
-                this.Data.FoldID := (selTable && foldIdx >= 1 && foldIdx <= selTable.Folds.Length) ? selTable.Folds[foldIdx].ID : ""
+            selTable := GetTableByID(this._foldTab)
+            if (selTable) {
+                this.Data.TableSymbol := selTable.ID
+                this.Data.FoldID := (foldIdx >= 1 && foldIdx <= selTable.Folds.Length) ? selTable.Folds[foldIdx].ID : ""
             }
         }
 
