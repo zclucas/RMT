@@ -1092,7 +1092,7 @@ BindTabHotKey() {
             if (symbol == "Replace" && ReplaceKeysUseJoy(item.Macro)) {
                 MySoftData.HasJoyMacro := true
                 wantJoyType := RmtJoyOutputLabel(MainSoftData.JoyType)
-                if (!IsSet(ViGJoy) || !IsSet(CurViGJoyType) || CurViGJoyType != wantJoyType)
+                if (!IsSet(ViGJoy) || !IsObject(ViGJoy) || CurViGJoyType != wantJoyType)
                     InitViGEmPlugin()
             }
 

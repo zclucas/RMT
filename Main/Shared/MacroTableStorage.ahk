@@ -1053,9 +1053,10 @@ IsDeltaMoveCmd(t) => GetCommandKey(t) == "增量移动"
 CreateTableItemArr(legacyOrder := false) {
     global MySoftData
     Arr := []
-    defs := CreateDefaultTableDefs()
+    ; 无页签清单的旧三级配置仍需逐类读入，再统一合并。
+    defs := CreateDefaultTableDefs(legacyOrder)
     for def in defs {
-        if (legacyOrder && def[1] == "Gesture")
+        if (legacyOrder && def[1] == "Gesture" && !HasThreeLevelData("Gesture"))
             continue
         t := TableItem()
         t.ID := def[1]      ; 表身份固定 = 表类型 Symbol（Normal/String/...），不用动态 t_xxx → 重启不漂移，段名固定

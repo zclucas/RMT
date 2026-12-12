@@ -60,7 +60,7 @@ function Get-RmtInstallPath([string]$Root, [string]$Relative) {
     return $target
 }
 
-function Expand-RmtPackage([string]$Zip, [string]$Destination, [string]$Arch, [string]$PackageName) {
+function Expand-RmtPackage([string]$Zip, [string]$Destination, [string]$Arch, [string]$PackageName, [switch]$FullPackage) {
     Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
     if ($PackageName -notmatch '^RMTv([0-9.]+(?:F\d+)?)_(x64|x86|x32)\.zip$') { throw 'Invalid package name.' }
     $legacyExe = 'RMTv' + $Matches[1] + '.exe'
@@ -85,11 +85,12 @@ function Expand-RmtPackage([string]$Zip, [string]$Destination, [string]$Arch, [s
             Assert-RmtRelativePath $relative
             if ($relative -ieq $legacyExe) {
                 $relative = 'RMT.exe'
-            } elseif ($relative -inotin @('RMT.exe', 'index.html', 'LICENSE', 'DISCLAIMER.md', 'README.md', 'README.en.md') -and
-                    $relative -notmatch '^(Audio|Docs|Images|Joy|Lang|MinTool|Plugins|Thread)\\') {
+            } elseif (!$FullPackage -and $relative -inotin @('RMT.exe', 'index.html', 'LICENSE', 'DISCLAIMER.md', 'README.md', 'README.en.md') -and
+                    $relative -notmatch '^(Audio|Docs|Images|Joy|Lang|MinTool|Plugins|Thread)\\' -and
+                    $relative -notmatch '^Themes\\builtin\\') {
                 continue
             }
-            if ($relative -match '^Images\\(?:ScreenShot|FreePaste)(?:\\|$)') { continue }
+            if (!$FullPackage -and $relative -match '^Images\\(?:ScreenShot|FreePaste)(?:\\|$)') { continue }
             $file = Join-Path $Destination $relative
             if ($files.ContainsKey($relative)) { throw "Duplicate ZIP entry: $relative" }
             [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($file))
@@ -242,6 +243,41 @@ function Save-RmtPackage([string]$Zip, [string]$Path, [bool]$Overwrite) {
     }
 }
 
+
+# 下载整包：先在独立目录完成解压和配置复制，最后原子改名为并列的版本目录。
+function Install-RmtPortablePackage($Job, [string]$Zip) {
+    if ($Job.name -notmatch '^RMTv([0-9.]+(?:F\d+)?)_(x64|x86|x32)\.zip$') { throw 'Invalid package name.' }
+    $version = $Matches[1]
+    $root = [IO.Path]::GetFullPath($Job.root).TrimEnd('\')
+    $parent = [IO.Path]::GetDirectoryName($root)
+    $destination = Get-RmtInstallPath $parent ('RMTv' + $version)
+    if (Test-Path -LiteralPath $destination) { throw "Version directory already exists: $destination" }
+    $stage = Get-RmtInstallPath $parent ('.rmt-download-' + [Guid]::NewGuid().ToString('N'))
+    [void][IO.Directory]::CreateDirectory($stage)
+    try {
+        $null = Expand-RmtPackage $Zip $stage $Job.arch $Job.name -FullPackage
+        Write-RmtUpdateProgress '正在复制配置文件' 90
+        $source = Join-Path $PSScriptRoot 'Setting'
+        if ([IO.Path]::GetFullPath($Job.settings) -ine $source) { throw 'Invalid configuration snapshot.' }
+        if (Test-Path -LiteralPath $source) {
+            # 禁止配置中的目录联接/符号链接，避免复制到快照外。
+            foreach ($item in @(Get-Item -LiteralPath $source -Force) + @(Get-ChildItem -LiteralPath $source -Recurse -Force)) {
+                if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Configuration contains a link.' }
+            }
+            $settings = Join-Path $stage 'Setting'
+            # 新目录独占本次解压结果；删除包内默认设置，再复制完整用户快照。
+            if (Test-Path -LiteralPath $settings) { [IO.Directory]::Delete($settings, $true) }
+            Copy-Item -LiteralPath $source -Destination $settings -Recurse
+        }
+        [IO.Directory]::Move($stage, $destination)
+        [IO.File]::WriteAllText((Join-Path $PSScriptRoot 'installed-path.txt'), $destination, [Text.Encoding]::UTF8)
+        return $destination
+    } finally {
+        # stage 来自固定父目录下本次生成的 GUID，且没有用户已有文件。
+        if ([IO.Directory]::Exists($stage)) { [IO.Directory]::Delete($stage, $true) }
+    }
+}
+
 if ($MyInvocation.InvocationName -ne '.') {
     $stageDir = Get-Item -LiteralPath $PSScriptRoot -Force
     if ($CleanupPid -gt 0) {
@@ -265,6 +301,7 @@ if ($MyInvocation.InvocationName -ne '.') {
         exit
     }
     $guard = $null
+    $ownsGuard = $false
     try {
         if ($Recover) {
             $guard = [Threading.Mutex]::OpenExisting('Local\RMT_AppUpdate', [Security.AccessControl.MutexRights]::Synchronize)
@@ -278,7 +315,18 @@ if ($MyInvocation.InvocationName -ne '.') {
                 # 即使进度窗口进程意外退出，实际替换进程仍持有启动保护。
                 $guard = [Threading.Mutex]::OpenExisting('Local\RMT_AppUpdate', [Security.AccessControl.MutexRights]::Synchronize)
             }
+            if ($job.mode -eq 'download' -and $job.portable) {
+                $guard = [Threading.Mutex]::new($false, 'Local\RMT_PortableDownloads')
+                try { $ownsGuard = $guard.WaitOne(0) } catch [Threading.AbandonedMutexException] { $ownsGuard = $true }
+                if (!$ownsGuard) { throw 'Another full-package download is already running.' }
+            }
             $zip = Join-Path $PSScriptRoot 'download.zip'
+            if ($job.mode -eq 'download' -and $job.portable) {
+                $downloadRoot = Join-Path ([IO.Path]::GetFullPath($job.root)) 'Cache\Downloads'
+                $zip = Get-RmtInstallPath $downloadRoot $job.name
+                if ([IO.Path]::GetFullPath($job.path) -ine $zip) { throw 'Invalid download path.' }
+                [void][IO.Directory]::CreateDirectory($downloadRoot)
+            }
             Receive-RmtPackage $job $zip
             Write-RmtUpdateProgress '正在验证更新包…' 65
             if ($job.digest -and (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ine $job.digest) {
@@ -286,6 +334,8 @@ if ($MyInvocation.InvocationName -ne '.') {
             }
             if ($job.mode -eq 'replace') {
                 Install-RmtPackage $job $zip (Join-Path $PSScriptRoot 'Update.exe')
+            } elseif ($job.portable) {
+                $null = Install-RmtPortablePackage $job $zip
             } else {
                 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
                 $archive = [IO.Compression.ZipFile]::OpenRead($zip)
@@ -300,6 +350,9 @@ if ($MyInvocation.InvocationName -ne '.') {
         [IO.File]::WriteAllText((Join-Path $PSScriptRoot 'error.txt'), $_.Exception.Message, [Text.Encoding]::UTF8)
         exit 1
     } finally {
-        if ($guard) { $guard.Dispose() }
+        if ($guard) {
+            if ($ownsGuard) { $guard.ReleaseMutex() }
+            $guard.Dispose()
+        }
     }
 }

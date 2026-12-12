@@ -104,13 +104,39 @@ class ViGEmTarget {
         ; 创建失败必须终止构造，不能让派生类继续向空实例发送报告。
         if (!IsObject(instance))
             throw Error(GetLang("ViGEm创建实例失败,手柄功能无法生效"))
-        if (instance.OkCheck() != "OK")
-            throw Error(GetLang("ViGEm创建实例失败,手柄功能无法生效"))
         this.Instance := instance
+        try {
+            ; 随包 wrapper 未公开释放接口，从其实际 controller 取得生命周期接口。
+            ; 必须持有真实设备，不能靠 XInput 槽位号释放其他手柄。
+            this.Controller := instance.GetType().InvokeMember_3("_controller", 0x424, ComValue(13, 0), instance, ComObjArray(0xC, 0))
+            if (instance.OkCheck() != "OK")
+                throw Error(GetLang("ViGEm创建实例失败,手柄功能无法生效"))
+        } catch {
+            this.Close()
+            throw
+        }
     }
 
     SendReport() {
         this.Instance.SendReport()
+    }
+
+    Close() {
+        if (this.HasOwnProp("Controller")) {
+            ; Disconnect 先从总线移除，Dispose 再释放原生 target。
+            ; 失败时保留引用，让下一次切换或退出可以继续清理。
+            if (IsObject(this.Controller)) {
+                this.Controller.Disconnect()
+                this.Controller.Dispose()
+            }
+            this.DeleteProp("Controller")
+        }
+        this.Instance := 0
+        this.XInputSlot := -1
+        ; helper 持有 parent，显式打断循环引用。
+        this.Buttons.Clear()
+        this.Axes.Clear()
+        this.Dpad := 0
     }
 }
 
@@ -244,27 +270,32 @@ class ViGEmXb360 extends ViGEmTarget {
         this.Dpad := ViGEmXb360._DpadHelper(this)
 
         super.__New()
-        ; Connect 返回时 XInput 端尚可能在枚举。先发中性报告，等接收端可读，
-        ; 避免第一条短按在设备真正就绪前已经松开。
-        this.SendReport()
-        deadline := A_TickCount + 3000
-        ready := false
-        while (!ready && A_TickCount < deadline) {
-            loop 4 {
-                slot := A_Index - 1
-                if (!occupied.Has(slot) && IsObject(XInput_GetState(slot))) {
-                    this.XInputSlot := slot
-                    ready := true
-                    break
+        try {
+            ; Connect 返回时 XInput 端尚可能在枚举。先发中性报告，等接收端可读，
+            ; 避免第一条短按在设备真正就绪前已经松开。
+            this.SendReport()
+            deadline := A_TickCount + 3000
+            ready := false
+            while (!ready && A_TickCount < deadline) {
+                loop 4 {
+                    slot := A_Index - 1
+                    if (!occupied.Has(slot) && IsObject(XInput_GetState(slot))) {
+                        this.XInputSlot := slot
+                        ready := true
+                        break
+                    }
                 }
+                if (!ready)
+                    Sleep(20)
             }
             if (!ready)
-                Sleep(20)
+                throw Error("虚拟 Xbox 手柄接收端未就绪，请检查 XInput 插槽和 ViGEm 驱动。")
+            this.SendReport()
+            Sleep(100)
+        } catch {
+            this.Close()
+            throw
         }
-        if (!ready)
-            throw Error("虚拟 Xbox 手柄接收端未就绪，请检查 XInput 插槽和 ViGEm 驱动。")
-        this.SendReport()
-        Sleep(100)
     }
 
     class _ButtonHelper {

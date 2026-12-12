@@ -206,28 +206,8 @@ LoadMainSetting() {
     MainSoftData.AgreeAgreement := CfgRead(SettingFile, SettingSection, "AgreeAgreement", false)
     MySoftData.WinPosX := CfgRead(SettingFile, SettingSection, "WinPosX", 0)
     MySoftData.WinPosY := CfgRead(SettingFile, SettingSection, "WinPosY", 0)
-    ; 宏相关页签可见性（隐藏不影响触发）；静态页签恒显示
-    MainSoftData.TabVisibleMap := Map()
-    rawTabVis := CfgRead(SettingFile, SettingSection, "TabVisible", "")
-    for def in MacroCategoryDefs()
-        MainSoftData.TabVisibleMap[def[1]] := true
-    if (rawTabVis != "") {
-        for seg in StrSplit(rawTabVis, "π") {
-            p := StrSplit(seg, "=")
-            if (p.Length == 2 && MainSoftData.TabVisibleMap.Has(p[1]))
-                MainSoftData.TabVisibleMap[p[1]] := (p[2] == "1")
-        }
-    }
-    ; 旧分类页签合并后，只要原来有一个触发页可见，统一入口就保持可见。
-    if (InStr(rawTabVis, "String=") || InStr(rawTabVis, "Timing=")) {
-        visible := false
-        for seg in StrSplit(rawTabVis, "π") {
-            pair := StrSplit(seg, "=")
-            if (pair.Length == 2 && IsLegacyTriggerSymbol(pair[1]) && pair[2] == "1")
-                visible := true
-        }
-        MainSoftData.TabVisibleMap["Normal"] := visible
-    }
+    ; 全部宏已合并为唯一入口，旧版隐藏页签设置不再应用。
+    MainSoftData.TabVisibleMap := Map("Normal", true)
     MainSoftData.Lang := CfgRead(SettingFile, SettingSection, "Lang", "简中")
     MainSoftData.FontType := CfgRead(SettingFile, SettingSection, "FontType", "微软雅黑")
     MainSoftData.JoyType := RmtJoyOutputLabel(CfgRead(SettingFile, SettingSection, "JoyType", ""))

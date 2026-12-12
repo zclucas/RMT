@@ -106,6 +106,111 @@ Compat_UpgradeDir(dir, installed := false) {
     return changed
 }
 
+; 启动前只读检查：软件版本与配置格式分别判断，F4/F5 即使格式号相同也能识别。
+Compat_StartupNeedsUpgrade(root) {
+    setting := root "\Setting"
+    if (!DirExist(setting))
+        return false
+    dirs := [setting]
+    loop files, setting "\*", "D"
+        dirs.Push(A_LoopFileFullPath)
+    current := RmtRelease.Version(RMT_VERSION)
+    for dir in dirs {
+        app := RmtRelease.Version(CfgRead(Compat_VersionFile(dir), "RMT", "AppVersion", ""))
+        if (IsObject(app) && RmtRelease.Compare(app, current) < 0)
+            return true
+        version := Compat_ReadVersion(dir)
+        if (version != "" && version != Compat_CurrentVersion())
+            return true
+        path := dir "\MacroFile.toml"
+        if (!FileExist(path))
+            continue
+        t := TomlUtil_Read(path)
+        tables := TomlUtil_Tables(t, "table")
+        for table in tables {
+            if (IsItemSymbol(TomlUtil_Str(table, "symbol")) && TomlUtil_Str(table, "symbol") != "Normal")
+                return true
+        }
+        ; 合并后仍保留旧路径身份；有清单时以清单为准，不能误判这些路径。
+        if (tables.Length)
+            continue
+        ; 无版本或无 table 清单的旧宏文件也必须在写入前确认。
+        for section in CfgSections(path) {
+            if (section == "UserSettings")
+                return true
+            for symbol in ConsolidatedTableSymbols() {
+                if (section == symbol || InStr(section, symbol ".") == 1)
+                    return true
+            }
+        }
+    }
+    return false
+}
+
+; 在独立副本升级全部方案；失败时当前 Setting 原样保留。
+Compat_UpgradeInstalledSettings(root) {
+    global MacroFile, TimingFile
+    current := root "\Setting"
+    Compat_RejectReparseAncestors(current)
+    Compat_CheckPlainTree(current)
+    paths := Compat_StagePaths(root "\SettingOld", "Upgrade-")
+    oldMacro := IsSet(MacroFile) ? MacroFile : ""
+    oldTiming := IsSet(TimingFile) ? TimingFile : ""
+    profiles := []
+    try {
+        DirCopy(current, paths.Stage)
+        Compat_UpgradeDir(paths.Stage, true)
+        loop files, paths.Stage "\*", "D" {
+            dir := A_LoopFileFullPath
+            if (!FileExist(dir "\MacroFile.ini") && !FileExist(dir "\MacroFile.toml") && !FileExist(Compat_VersionFile(dir)))
+                continue
+            profiles.Push(A_LoopFileName)
+            Compat_UpgradeDir(dir, true)
+            MacroFile := dir "\MacroFile.toml"
+            TimingFile := dir "\TimingFile.toml"
+            if (FileExist(MacroFile))
+                LoadCurMacroSetting()
+            Compat_FlushProfile(dir)
+            CfgWrite(RMT_VERSION, Compat_VersionFile(dir), "RMT", "AppVersion")
+            CfgFlushDir(dir)
+        }
+        Compat_WriteVersion(paths.Stage, Compat_CurrentVersion())
+        CfgWrite(RMT_VERSION, Compat_VersionFile(paths.Stage), "RMT", "AppVersion")
+        CfgFlushDir(paths.Stage)
+        Compat_InstallStagedTree(paths.Stage, current, paths.Backup,
+            Compat_RepairInstalledSettings.Bind(current, profiles))
+        return paths.Backup
+    } finally {
+        MacroFile := oldMacro
+        TimingFile := oldTiming
+        if (DirExist(paths.Stage))
+            try DirDelete(paths.Stage, true)
+    }
+}
+
+Compat_ConfirmStartupUpgrade(root) {
+    if (!Compat_StartupNeedsUpgrade(root))
+        return
+    ; 此时 XAML 与主窗尚未加载，用原生窗口，语言从旧配置只读取得。
+    main := root "\Setting\MainSettings.toml"
+    MainSoftData.Lang := CfgRead(main, "UserSettings", "Lang", "简中")
+    if (!FileExist(main) && FileExist(root "\Setting\MainSettings.ini"))
+        MainSoftData.Lang := IniRead(root "\Setting\MainSettings.ini", "UserSettings", "Lang", "简中")
+    LangInitSetting()
+    LangKeysInit()
+    message := GetLang("发现旧版配置，是否升级？升级前将自动备份，完成后重启软件。选择否将退出，不修改配置。")
+    if (MsgBox(message, GetLang("配置升级"), "YesNo Icon? Default2") != "Yes")
+        ExitApp()
+    try {
+        Compat_UpgradeInstalledSettings(root)
+        Run(RmtCmdHostCommand("/restart"), root)
+    } catch as err {
+        try RMTLogConfig("配置升级", err.Message, RMT_LV_ERROR)
+        MsgBox(GetLang("配置升级失败，原配置已保留，请检查后重试。") "`n" err.Message, GetLang("配置升级"), "Iconx")
+    }
+    ExitApp()
+}
+
 CompatPath(FilePath, Data) {
     if (!IsObject(Data))
         return false

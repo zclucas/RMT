@@ -417,7 +417,7 @@ class JoyMacro {
         global ViGJoy
         ; 跳过 RMT 亲自枚举得到的虚拟 Xbox 槽位，避免输出反复触发宏。
         if (ViiperGamepad.XInputSlot == UserIndex
-            || (IsSet(ViGJoy) && ViGJoy.HasOwnProp("XInputSlot") && ViGJoy.XInputSlot == UserIndex))
+            || (IsSet(ViGJoy) && IsObject(ViGJoy) && ViGJoy.HasOwnProp("XInputSlot") && ViGJoy.XInputSlot == UserIndex))
             return 0
         ; Xbox 手柄以系统 XInput DLL 为首选来源。GameInput 在部分驱动上
         ; 不产生 reading，不能让它的空结果阻断 XInput 0~3 槽位读取。

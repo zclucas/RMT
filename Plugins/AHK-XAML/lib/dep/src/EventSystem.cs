@@ -51,6 +51,7 @@ public partial class AhkWpfEngine
     {
         // Engine notification after the positioned first frame is revealed.
         if (ctrlName == "Window" && eventName == "PanelPositionReady") return;
+        if (eventName == "ImageViewChanged") return;
         string eventKey = ctrlName + ":" + eventName;
         object ctrl = ctrlName == "Window" ? (object)win : FindControlByPath(ctrlName);
         if (ctrl == null)
@@ -798,7 +799,10 @@ public partial class AhkWpfEngine
             if (ctrl != null)
             {
                 var pos = me.GetPosition(ctrl);
-                string coords = ((int)pos.X) + "," + ((int)pos.Y);
+                bool imagePixels = imageViewport != null && object.ReferenceEquals(ctrl, imageViewport.Content);
+                string coords = imagePixels
+                    ? pos.X.ToString("R", System.Globalization.CultureInfo.InvariantCulture) + "," + pos.Y.ToString("R", System.Globalization.CultureInfo.InvariantCulture)
+                    : ((int)pos.X) + "," + ((int)pos.Y);
                 var dragPos = me.GetPosition(win);
                 string dragCoords = ((int)dragPos.X) + "," + ((int)dragPos.Y);
                 var sb = new StringBuilder("EVENT|" + winId + "|" + cName + "|" + eName + "|" + BridgeUtil.LengthPrefix(coords) + "\n");

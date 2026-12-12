@@ -57,9 +57,9 @@ try {
         if (!mutex)
             throw Error("Another update is already running.")
     }
-    if (job.mode == "replace") {
+    if (job.mode == "replace" || (job.HasProp("portable") && job.portable)) {
         parent := DllCall("OpenProcess", "UInt", 0x100000, "Int", false, "UInt", job.parent, "Ptr")
-        if (!parent)
+        if (!parent && job.mode == "replace")
             throw OSError()
         if (job.engine)
             engine := DllCall("OpenProcess", "UInt", 0x100000, "Int", false, "UInt", job.engine, "Ptr")
@@ -73,7 +73,7 @@ try {
             throw Error("Update canceled.")
         FileAppend("", stage "\ready")
     }
-    if (parent) {
+    if (parent && job.mode == "replace") {
         UpdateWait(parent, stage)
         closedParent := true
         if (engine)
@@ -106,6 +106,13 @@ try {
         try Run('"' launcher '"', job.root)
         catch as err
             MsgBox(UpdateText(job, "更新已完成，无法自动启动 RMT。") "`n" err.Message, title, 48)
+    } else if (job.HasProp("portable") && job.portable) {
+        installed := FileRead(stage "\installed-path.txt", "UTF-8")
+        if (MsgBox(UpdateText(job, "下载完成，是否启动新版本？选择是将关闭当前软件并打开新版本。") "`n" installed, title, "YesNo Icon? Default1") == "Yes") {
+            try UpdateLaunchPortable(stage, installed, parent, engine)
+            catch as err
+                MsgBox(UpdateText(job, "更新已完成，无法自动启动 RMT。") "`n" err.Message, title, 48)
+        }
     } else
         MsgBox(UpdateText(job, "更新包已保存。") "`n" job.path, title, 64)
 } catch as err {
@@ -126,6 +133,18 @@ try {
         try Run(command " -CleanupPid " ProcessExist(), stage, "Hide")
 }
 ExitApp()
+
+; 只有完成弹窗选择“是”才调用；等待结束后启动，避免与旧实例争抢单实例锁。
+UpdateLaunchPortable(stage, installed, parent, engine) {
+    if (!FileExist(installed "\RMT.exe"))
+        throw Error("The new RMT executable is missing.")
+    FileAppend("", stage "\launch-request")
+    if (parent)
+        UpdateWait(parent, stage)
+    if (engine)
+        UpdateWait(engine, stage)
+    Run('"' installed '\RMT.exe"', installed)
+}
 
 UpdateText(job, phrase) {
     if (IsObject(job) && job.HasProp("texts") && job.texts.HasProp(phrase))

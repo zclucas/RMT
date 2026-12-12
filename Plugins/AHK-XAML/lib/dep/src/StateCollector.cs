@@ -505,6 +505,15 @@ public partial class AhkWpfEngine
                         }
                     }
                     break;
+                case "ViewportWidth":
+                case "ViewportHeight":
+                    if (c is ScrollViewer)
+                    {
+                        var viewport = (ScrollViewer)c;
+                        val = (suffix == "ViewportWidth" ? viewport.ViewportWidth : viewport.ViewportHeight)
+                            .ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    }
+                    break;
                 case "ActualWidth":
                     if (c is FrameworkElement)
                     {

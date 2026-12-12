@@ -919,4 +919,216 @@ public partial class AhkWpfEngine
         }
     }
 
+    // 图片编辑使用原图像素作为内容坐标；LayoutTransform 与 ScrollViewer 共同处理缩放、滚动。
+    // 只在显式启用的图片视口上绑定，不改变节点画布或普通滚动区的行为。
+    private ImageViewportController imageViewport;
+
+    private void EnableImageViewport(ScrollViewer viewport, string names)
+    {
+        if (imageViewport != null && imageViewport.Viewport == viewport) return;
+        if (imageViewport != null) imageViewport.Dispose();
+        var parts = (names ?? "").Split(',');
+        if (parts.Length != 3) return;
+        var content = FindControlByPath(parts[0]) as FrameworkElement;
+        var image = FindControlByPath(parts[1]) as System.Windows.Controls.Image;
+        var scale = FindControlByPath(parts[2]) as ScaleTransform;
+        if (content != null && image != null && scale != null)
+            imageViewport = new ImageViewportController(this, viewport, content, image, scale);
+    }
+
+    private sealed class ImageViewportController : IDisposable
+    {
+        private readonly AhkWpfEngine engine;
+        internal readonly ScrollViewer Viewport;
+        private readonly FrameworkElement content;
+        internal FrameworkElement Content { get { return content; } }
+        private readonly System.Windows.Controls.Image image;
+        private readonly ScaleTransform scale;
+        private readonly System.ComponentModel.DependencyPropertyDescriptor sourceDescriptor;
+        private bool disposed, queued, fit = true, panning, spaceCursor;
+        private int imageWidth, imageHeight;
+        private Point panStart;
+        private double panX, panY;
+        private System.Windows.Input.Cursor originalCursor;
+
+        internal ImageViewportController(AhkWpfEngine owner, ScrollViewer viewport, FrameworkElement surface,
+            System.Windows.Controls.Image picture, ScaleTransform transform)
+        {
+            engine = owner; Viewport = viewport; content = surface; image = picture; scale = transform;
+            sourceDescriptor = System.ComponentModel.DependencyPropertyDescriptor.FromProperty(System.Windows.Controls.Image.SourceProperty, typeof(System.Windows.Controls.Image));
+            sourceDescriptor.AddValueChanged(image, OnSourceChanged);
+            viewport.Loaded += OnLoaded;
+            viewport.SizeChanged += OnSizeChanged;
+            viewport.ScrollChanged += OnScrollChanged;
+            viewport.AddHandler(System.Windows.Input.Mouse.PreviewMouseWheelEvent, new System.Windows.Input.MouseWheelEventHandler(OnWheel), true);
+            viewport.AddHandler(UIElement.PreviewMouseLeftButtonDownEvent, new System.Windows.Input.MouseButtonEventHandler(OnPanDown), true);
+            viewport.AddHandler(System.Windows.Input.Mouse.PreviewMouseMoveEvent, new System.Windows.Input.MouseEventHandler(OnPanMove), true);
+            viewport.AddHandler(UIElement.PreviewMouseLeftButtonUpEvent, new System.Windows.Input.MouseButtonEventHandler(OnPanUp), true);
+            viewport.LostMouseCapture += OnLostCapture;
+            content.PreviewMouseLeftButtonDown += OnEditDown;
+            content.PreviewMouseLeftButtonUp += OnEditUp;
+            owner.win.PreviewKeyDown += OnKeyDown;
+            owner.win.PreviewKeyUp += OnKeyUp;
+            owner.win.Deactivated += OnDeactivated;
+            owner.win.Closed += OnClosed;
+            QueueRefresh();
+        }
+
+        internal void FitImage() { fit = true; QueueRefresh(); }
+
+        private void QueueRefresh()
+        {
+            if (disposed || queued) return;
+            queued = true;
+            Viewport.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.DataBind, new Action(() => {
+                queued = false;
+                if (disposed) return;
+                var bitmap = image.Source as System.Windows.Media.Imaging.BitmapSource;
+                if (bitmap == null) { imageWidth = imageHeight = 0; fit = true; return; }
+                if (imageWidth != bitmap.PixelWidth || imageHeight != bitmap.PixelHeight) fit = true;
+                imageWidth = bitmap.PixelWidth; imageHeight = bitmap.PixelHeight;
+                if (fit) ApplyFit();
+                else Notify();
+            }));
+        }
+
+        private void ApplyFit()
+        {
+            if (imageWidth <= 0 || imageHeight <= 0) return;
+            double w = Viewport.ViewportWidth, h = Viewport.ViewportHeight;
+            if (w <= 2 || h <= 2) return;
+            double zoom = Math.Min(32, Math.Min((w - 2) / imageWidth, (h - 2) / imageHeight));
+            scale.ScaleX = scale.ScaleY = Math.Max(0.005, zoom);
+            Viewport.ScrollToHorizontalOffset(0); Viewport.ScrollToVerticalOffset(0);
+            Notify();
+        }
+
+        // 锚点在视口 DIP 中；变换前后按同一原图像素回算偏移，滚轮下的像素保持不动。
+        internal void ZoomAt(double factor, Point anchor)
+        {
+            if (disposed || imageWidth <= 0 || imageHeight <= 0 || factor <= 0) return;
+            Viewport.UpdateLayout();
+            Point pixel;
+            try { pixel = Viewport.TranslatePoint(anchor, content); } catch { return; }
+            double zoom = Math.Max(0.005, Math.Min(32, scale.ScaleX * factor));
+            if (Math.Abs(zoom - scale.ScaleX) < 0.000001) return;
+            fit = false;
+            scale.ScaleX = scale.ScaleY = zoom;
+            Viewport.UpdateLayout();
+            Point projected = content.TranslatePoint(pixel, Viewport);
+            Viewport.ScrollToHorizontalOffset(Viewport.HorizontalOffset + projected.X - anchor.X);
+            Viewport.ScrollToVerticalOffset(Viewport.VerticalOffset + projected.Y - anchor.Y);
+            Viewport.UpdateLayout();
+            Notify();
+        }
+
+        private void Notify()
+        {
+            if (disposed) return;
+            string value = scale.ScaleX.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+            engine.SendToAhkAsync("EVENT|" + engine.winId + "|" + Viewport.Name + "|ImageViewChanged|" + BridgeUtil.LengthPrefix(value) + "\n");
+        }
+
+        private void OnWheel(object sender, System.Windows.Input.MouseWheelEventArgs e)
+        {
+            if (imageWidth <= 0) return;
+            e.Handled = true;
+            ZoomAt(Math.Pow(1.2, e.Delta / 120.0), e.GetPosition(Viewport));
+        }
+
+        internal void BeginPan(Point point)
+        {
+            panning = true; panStart = point;
+            panX = Viewport.HorizontalOffset; panY = Viewport.VerticalOffset;
+            Viewport.Focus(); Viewport.CaptureMouse();
+            Viewport.Cursor = System.Windows.Input.Cursors.ScrollAll;
+        }
+
+        internal void PanTo(Point point)
+        {
+            if (!panning) return;
+            Viewport.ScrollToHorizontalOffset(panX + panStart.X - point.X);
+            Viewport.ScrollToVerticalOffset(panY + panStart.Y - point.Y);
+        }
+
+        internal void EndPan()
+        {
+            panning = false;
+            if (Viewport.IsMouseCaptured) Viewport.ReleaseMouseCapture();
+            Viewport.ClearValue(FrameworkElement.CursorProperty);
+        }
+
+        private void OnPanDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            if (imageWidth <= 0 || !System.Windows.Input.Keyboard.IsKeyDown(System.Windows.Input.Key.Space)) return;
+            e.Handled = true;
+            BeginPan(e.GetPosition(Viewport));
+        }
+        private void OnPanMove(object sender, System.Windows.Input.MouseEventArgs e)
+        {
+            if (panning) { e.Handled = true; PanTo(e.GetPosition(Viewport)); }
+        }
+        private void OnPanUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            if (panning) { e.Handled = true; EndPan(); }
+        }
+        private void OnLostCapture(object sender, System.Windows.Input.MouseEventArgs e) { if (panning) EndPan(); }
+        private void OnEditDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            if (!e.Handled) { content.Focus(); content.CaptureMouse(); }
+        }
+        private void OnEditUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            if (content.IsMouseCaptured) content.ReleaseMouseCapture();
+        }
+        private bool CanUseSpace()
+        {
+            return Viewport.IsMouseOver && !(System.Windows.Input.Keyboard.FocusedElement is TextBoxBase)
+                && !(System.Windows.Input.Keyboard.FocusedElement is PasswordBox);
+        }
+        private void OnKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+        {
+            if (e.Key != System.Windows.Input.Key.Space || !CanUseSpace()) return;
+            e.Handled = true;
+            if (!spaceCursor) { originalCursor = content.Cursor; spaceCursor = true; }
+            content.Cursor = System.Windows.Input.Cursors.Hand;
+        }
+        private void OnKeyUp(object sender, System.Windows.Input.KeyEventArgs e)
+        {
+            if (e.Key != System.Windows.Input.Key.Space || (!spaceCursor && !panning)) return;
+            e.Handled = true;
+            RestoreCursor();
+        }
+        private void RestoreCursor()
+        {
+            if (spaceCursor) { content.Cursor = originalCursor; spaceCursor = false; originalCursor = null; }
+        }
+        private void OnSourceChanged(object sender, EventArgs e) { QueueRefresh(); }
+        private void OnLoaded(object sender, RoutedEventArgs e) { QueueRefresh(); }
+        private void OnSizeChanged(object sender, SizeChangedEventArgs e) { if (fit) QueueRefresh(); }
+        private void OnScrollChanged(object sender, ScrollChangedEventArgs e)
+        {
+            if (fit && (e.ViewportWidthChange != 0 || e.ViewportHeightChange != 0)) QueueRefresh();
+        }
+        private void OnDeactivated(object sender, EventArgs e) { EndPan(); if (content.IsMouseCaptured) content.ReleaseMouseCapture(); RestoreCursor(); }
+        private void OnClosed(object sender, EventArgs e) { Dispose(); }
+
+        public void Dispose()
+        {
+            if (disposed) return;
+            disposed = true; EndPan(); RestoreCursor();
+            if (content.IsMouseCaptured) content.ReleaseMouseCapture();
+            sourceDescriptor.RemoveValueChanged(image, OnSourceChanged);
+            Viewport.Loaded -= OnLoaded; Viewport.SizeChanged -= OnSizeChanged;
+            Viewport.ScrollChanged -= OnScrollChanged;
+            Viewport.RemoveHandler(System.Windows.Input.Mouse.PreviewMouseWheelEvent, new System.Windows.Input.MouseWheelEventHandler(OnWheel));
+            Viewport.RemoveHandler(UIElement.PreviewMouseLeftButtonDownEvent, new System.Windows.Input.MouseButtonEventHandler(OnPanDown));
+            Viewport.RemoveHandler(System.Windows.Input.Mouse.PreviewMouseMoveEvent, new System.Windows.Input.MouseEventHandler(OnPanMove));
+            Viewport.RemoveHandler(UIElement.PreviewMouseLeftButtonUpEvent, new System.Windows.Input.MouseButtonEventHandler(OnPanUp));
+            Viewport.LostMouseCapture -= OnLostCapture;
+            content.PreviewMouseLeftButtonDown -= OnEditDown; content.PreviewMouseLeftButtonUp -= OnEditUp;
+            engine.win.PreviewKeyDown -= OnKeyDown; engine.win.PreviewKeyUp -= OnKeyUp;
+            engine.win.Deactivated -= OnDeactivated; engine.win.Closed -= OnClosed;
+        }
+    }
 }

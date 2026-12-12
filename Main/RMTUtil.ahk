@@ -423,7 +423,18 @@ RunBranchDispatch(tableItem, index, branches, fromStart) {
     }
 }
 
-; 切换驱动或类型时先松开旧设备，避免旧后端留下按住的按钮或偏转轴。
+; 只关闭本进程持有的实际设备，不按 XInput 编号移除手柄。
+RmtJoyOutputClose(*) {
+    global ViGJoy, CurViGJoyType, RmtJoyDpadDirection
+    ViiperGamepad.Close()
+    if (IsSet(ViGJoy) && IsObject(ViGJoy))
+        ViGJoy.Close()
+    ViGJoy := 0
+    CurViGJoyType := ""
+    RmtJoyDpadDirection := "None"
+}
+
+; 切换驱动或类型时先松开并断开旧设备，避免残留设备占用 XInput 槽位。
 RmtJoyOutputPrepare() {
     global ViGJoy, RmtJoyDpadDirection
     static active := ""
@@ -439,50 +450,72 @@ RmtJoyOutputPrepare() {
             try axis.SetState(name == "LT" || name == "RT" ? 0 : 50)
         try ViGJoy.Dpad.SetState("None")
     }
+    RmtJoyOutputClose()
     active := selected
 }
 
 InitViGEmPlugin(force := false) {
-    JoyDebugLog(Format("PluginInit HasJoyMacro={} MutiThreadNum={} WorkPoolEnabled={} IsAdmin={} Script={}"
-        , MySoftData.HasJoyMacro, MainSoftData.MutiThreadNum, WorkPoolEnabled(), A_IsAdmin, A_ScriptFullPath), "init")
-    if (!force && !MySoftData.HasJoyMacro) {
-        JoyDebugLog("PluginInit skip ViGEm (HasJoyMacro=false); will lazy-create on first Joy send", "init")
-        return
-    }
-
-    ; 启动预热也遵守宏/模块禁用状态；实际运行仍允许按需创建设备。
-    if (!force && InStr(RmtJoyOutputLabel(MainSoftData.JoyType), "VIIPER-") == 1
-        && !RmtViiperSetup.NeedsService(true))
-        return
-
     global ViGJoy, CurViGJoyType
-    RmtJoyOutputPrepare()
-    if (!RmtJoyOutputReady())
+    static initializing := false, exitBound := false
+    ; Connect 等待枚举时会 Sleep；阻止定时器/热键重入后再创建一台设备。
+    if (initializing)
         return false
-    isDS4 := RmtJoyOutputIsPS()
+    initializing := true
     try {
-        if (InStr(MainSoftData.JoyType, "VIIPER-") == 1) {
-            ViiperGamepad.Ensure(MainSoftData.JoyType)
-            CurViGJoyType := MainSoftData.JoyType
-            return true
+        if (!exitBound) {
+            OnExit(RmtJoyOutputClose)
+            exitBound := true
         }
-        ViiperGamepad.Close()
-        target := isDS4 ? ViGEmDS4() : ViGEmXb360()
-    } catch as error {
-        JoyDebugLog("PluginInit 虚拟手柄初始化失败: " error.Message, "init")
-        if (IsObject(DirectCommandScope()))
-            throw error
-        RmtDialog.Info(error.Message)
-        return false
+        return InitTarget()
+    } finally initializing := false
+
+    InitTarget() {
+        JoyDebugLog(Format("PluginInit HasJoyMacro={} MutiThreadNum={} WorkPoolEnabled={} IsAdmin={} Script={}"
+            , MySoftData.HasJoyMacro, MainSoftData.MutiThreadNum, WorkPoolEnabled(), A_IsAdmin, A_ScriptFullPath), "init")
+        if (!force && !MySoftData.HasJoyMacro) {
+            JoyDebugLog("PluginInit skip ViGEm (HasJoyMacro=false); will lazy-create on first Joy send", "init")
+            return
+        }
+
+        ; 启动预热也遵守宏/模块禁用状态；实际运行仍允许按需创建设备。
+        if (!force && InStr(RmtJoyOutputLabel(MainSoftData.JoyType), "VIIPER-") == 1
+            && !RmtViiperSetup.NeedsService(true))
+            return
+
+        global ViGJoy, CurViGJoyType
+        RmtJoyOutputPrepare()
+        selected := RmtJoyOutputLabel(MainSoftData.JoyType)
+        if (IsSet(ViGJoy) && IsObject(ViGJoy) && CurViGJoyType == selected)
+            return true
+        if (!RmtJoyOutputReady())
+            return false
+        isDS4 := RmtJoyOutputIsPS()
+        try {
+            if (InStr(MainSoftData.JoyType, "VIIPER-") == 1) {
+                ViiperGamepad.Ensure(MainSoftData.JoyType)
+                CurViGJoyType := MainSoftData.JoyType
+                return true
+            }
+            ViiperGamepad.Close()
+            target := isDS4 ? ViGEmDS4() : ViGEmXb360()
+        } catch as error {
+            JoyDebugLog("PluginInit 虚拟手柄初始化失败: " error.Message, "init")
+            if (IsObject(DirectCommandScope()))
+                throw error
+            RmtDialog.Info(error.Message)
+            return false
+        }
+        ; 仅在设备完整初始化后发布，失败时保留未初始化状态，安装驱动后可重试。
+        ViGJoy := target
+        CurViGJoyType := RmtJoyOutputLabel(MainSoftData.JoyType)
+        JoyDebugLog(Format("PluginInit {} created InstanceOK=true DllPath={}"
+            , isDS4 ? "ViGEmDS4" : "ViGEmXb360"
+            , IsSet(ViGEmDllPath) ? ViGEmDllPath : "(unset)"), "init")
+        if (target.HasOwnProp("XInputSlot"))
+            JoyDebugLog("PluginInit Xbox XInputSlot=" target.XInputSlot, "init")
+        ; 反回环无需在此武装：已在读取源头 GI_CollectStates 过滤 PID=0x028E(ViGEm) 处理。
+        return true
     }
-    ; 仅在设备完整初始化后发布，失败时保留未初始化状态，安装驱动后可重试。
-    ViGJoy := target
-    CurViGJoyType := RmtJoyOutputLabel(MainSoftData.JoyType)
-    JoyDebugLog(Format("PluginInit {} created InstanceOK=true DllPath={}"
-        , isDS4 ? "ViGEmDS4" : "ViGEmXb360"
-        , IsSet(ViGEmDllPath) ? ViGEmDllPath : "(unset)"), "init")
-    ; 反回环无需在此武装：已在读取源头 GI_CollectStates 过滤 PID=0x028E(ViGEm) 处理。
-    return true
 }
 
 InitNativePlugins() {
@@ -1305,7 +1338,7 @@ ApplyJoyOutput(kind, key, value) {
         if (isViiper)
             ViiperGamepad.SetState(kind, key, value)
         else {
-            if (!IsSet(ViGJoy) || !IsSet(CurViGJoyType) || CurViGJoyType != selected)
+            if (!IsSet(ViGJoy) || !IsObject(ViGJoy) || CurViGJoyType != selected)
                 if (!InitViGEmPlugin(true))
                     return false
             switch kind {

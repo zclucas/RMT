@@ -171,12 +171,16 @@ global MySoftData := SoftData()
 global MainSoftData := MainConfig()
 global SettingFile := A_WorkingDir "\Setting\MainSettings.toml"
 global LangDir := A_WorkingDir "\Lang"
+; 必须在任何旧配置写入、迁移或默认值补齐之前确认。
+Compat_ConfirmStartupUpgrade(A_WorkingDir)
 ; 已安装的全局设置在首次读取前升级。
 if (FileExist(SettingFile) || FileExist(A_WorkingDir "\Setting\MainSettings.ini")) {
     Compat_UpgradeDir(A_WorkingDir "\Setting", true)
 }
 ; 首次安装补齐默认主题文件：写盘动作只放主进程。Worker 无界面、不读主题文件，
 ; 也不该在这里落下任何文件。
+if (A_IsCompiled)
+    RmtUpdate.RestoreBundledDocs(A_ScriptDir) ; 必须先归位，再读取内置主题。
 EnsureXAMLThemesToml()
 try AppThemeUtil.EnsureThemesLoaded()  ; 装载 Themes\builtin 与 Themes\user；失败回退默认
 catch as e {
@@ -185,6 +189,8 @@ catch as e {
 LoadMainSetting()               ;加载通用设置（纯读，Worker 共用同一份）
 AiAssist.LoadFromToml()          ;AI 助手仅供主进程使用，Worker 不加载此类
 EnsureMainSettingPersisted()    ;主进程：把校正结果与兜底默认值写回设置文件
+CfgWrite(RMT_VERSION, Compat_VersionFile(A_WorkingDir "\Setting"), "RMT", "AppVersion")
+CfgFlushDir(A_WorkingDir "\Setting")
 SyncBootStartRegistry()         ;主进程：开机自启选项与注册表对账（Worker 勿调用）
 
 global MyJoyMacro := JoyMacro()

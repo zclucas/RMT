@@ -4041,9 +4041,16 @@ Excel 的 AHK 兼容方式需要安装 Microsoft Excel；也可在设置中改�
 模型未返回所需工具调用，任务尚未完成，请重试。=Das Modell hat den erforderlichen Werkzeugaufruf nicht zurückgegeben. Die Aufgabe ist nicht abgeschlossen. Bitte erneut versuchen.
 编辑方式=Bearbeitungsmethode
 笔刷大小=Pinselgröße
-涂抹背景后点击确定，生成透明图片。=Den Hintergrund übermalen und auf OK klicken, um ein transparentes Bild zu erstellen.
 联网查询失败，未取得可核实的网络资料。=Die Online-Abfrage ist fehlgeschlagen. Es wurden keine überprüfbaren Online-Informationen abgerufen.
 等待完成，实际耗时 {} 毫秒。=Warten nach {} ms abgeschlossen.
 已提交文本输入。=Texteingabe übermittelt.
 已提交按键操作。=Tastenaktion übermittelt.
 当前可见窗口 {} 个={} sichtbare Fenster
+拖动框选区域，拖动边框调整大小，拖动内部移动。=Bereich aufziehen; den Rand zum Skalieren und das Innere zum Verschieben ziehen.
+涂抹背景后点击应用或确定，生成透明图片。=Den Hintergrund übermalen und auf Anwenden oder OK klicken, um ein transparentes Bild zu erstellen.
+滚轮缩放，按住空格并拖动可移动画布。=Mit dem Mausrad zoomen; Leertaste gedrückt halten und ziehen, um die Ansicht zu verschieben.
+新版目录已存在，请先移动或重命名该目录。=Der Ordner der neuen Version ist bereits vorhanden. Verschieben Sie ihn oder benennen Sie ihn zuerst um.
+下载完成，是否启动新版本？选择是将关闭当前软件并打开新版本。=Download abgeschlossen. Die neue Version starten? Bei Ja wird die aktuelle Anwendung geschlossen und die neue Version geöffnet.
+发现旧版配置，是否升级？升级前将自动备份，完成后重启软件。选择否将退出，不修改配置。=Ältere Einstellungen gefunden. Jetzt aktualisieren? Zuerst wird eine Sicherung erstellt, danach startet die Anwendung neu. Wählen Sie Nein, um ohne Änderungen zu beenden.
+配置升级=Einstellungen aktualisieren
+配置升级失败，原配置已保留，请检查后重试。=Die Aktualisierung der Einstellungen ist fehlgeschlagen. Die ursprünglichen Einstellungen wurden beibehalten. Prüfen Sie das Problem und versuchen Sie es erneut.

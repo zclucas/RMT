@@ -182,18 +182,16 @@ class RmtUpdate {
         if (result == replaceText && canReplace)
             this.Start(helper, asset, "", true)
         else if (result == downloadText) {
-            path := FileSelect("S", A_MyDocuments "\" asset.name, GetLang("下载整包"), "ZIP (*.zip)")
-            if (path != "") {
-                if (!RegExMatch(path, "i)\.zip$"))
-                    path .= ".zip"
-                overwrite := !!FileExist(path)
-                if (overwrite && !RmtDialog.Confirm(GetLang("文件已存在，是否覆盖？"), GetLang("下载整包"), owner))
-                    return
-                if (FileExist(helper))
-                    this.Start(helper, asset, path, false, overwrite)
-                else
-                    this.DownloadInApp(asset, path, owner, overwrite)
+            if (!FileExist(helper))
+                throw Error(GetLang("无法启动更新程序。"))
+            SplitPath(A_ScriptDir, , &parent)
+            destination := parent "\RMTv" asset.version.label
+            if (FileExist(destination)) {
+                RmtDialog.Info(GetLang("新版目录已存在，请先移动或重命名该目录。") "`n" destination, GetLang("下载整包"), owner)
+                return
             }
+            path := A_ScriptDir "\Cache\Downloads\" asset.name
+            this.Start(helper, asset, path, false, true)
         }
     }
 
@@ -214,21 +212,25 @@ class RmtUpdate {
         return true
     }
 
-    ; 旧更新器只允许既有资源目录，整包通过 Thread 暂存新版 Docs。
+    ; 旧更新器只允许既有资源目录，整包通过 Thread 暂存文档与内置主题。
     ; 首次启动复制成功后再清理暂存；失败保留源文件，下次可重试。
     static RestoreBundledDocs(root) {
         root := ResolvePathNoDotDot(root)
-        source := root "\Thread\UpgradeDocs"
-        if (!DirExist(source))
-            return false
-        try {
-            DirCopy(source, root "\Docs", 1)
-            DirDelete(source, true)
-            return true
-        } catch as err {
-            RMTLogSys(RMT_LV_WARN, "Update", "升级文档归位失败: " err.Message)
-            return false
+        restored := false
+        ; 只归位内置主题，用户主题与 Setting 中的主题偏好保持原样。
+        for paths in [["Thread\UpgradeDocs", "Docs"], ["Thread\UpgradeThemes", "Themes\builtin"]] {
+            source := root "\" paths[1]
+            if (!DirExist(source))
+                continue
+            try {
+                DirCopy(source, root "\" paths[2], 1)
+                DirDelete(source, true)
+                restored := true
+            } catch as err {
+                RMTLogSys(RMT_LV_WARN, "Update", "升级资源归位失败: " paths[1] " " err.Message)
+            }
         }
+        return restored
     }
 
     static BackupCurrentConfig(report) {
@@ -248,18 +250,15 @@ class RmtUpdate {
         return backup
     }
 
-    static DownloadInApp(asset, path, owner, overwrite) {
-        temp := path ".rmt-part-" ProcessExist() "-" A_TickCount
-        try {
-            result := RmtProgress.Run(GetLang("下载整包"), GetLang("正在下载更新包…"),
-                (pg) => DownloadResourceWithRetry(asset.url, temp, 1800, pg), owner)
-            if (result != "ok" || (asset.bytes && FileGetSize(temp) != asset.bytes))
-                throw Error(GetLang("下载失败"))
-            FileMove(temp, path, overwrite)
-            RmtDialog.Info(GetLang("更新包已保存。") "`n" path, GetLang("下载整包"), owner)
-        } finally {
-            if (FileExist(temp))
-                try FileDelete(temp)
+    ; 更新器确认启动后通知主进程自行退出，正常执行宏停止、配置落盘和组件清理。
+    static WatchPortableLaunch(watcher) {
+        if (!ProcessExist(watcher.Pid)) {
+            SetTimer(watcher.Timer, 0)
+            return
+        }
+        if (FileExist(watcher.Stage "\launch-request")) {
+            SetTimer(watcher.Timer, 0)
+            ExitApp()
         }
     }
 
@@ -272,13 +271,33 @@ class RmtUpdate {
                 "正在验证更新包…", GetLang("正在验证更新包…"),
                 "正在解压更新包…", GetLang("正在解压更新包…"), "正在替换程序文件…", GetLang("正在替换程序文件…"),
                 "正在备份配置…", GetLang("正在备份配置…"), "正在恢复原程序…", GetLang("正在恢复原程序…"), "更新失败。", GetLang("更新失败。"),
+                "正在复制配置文件", GetLang("正在复制配置文件"),
+                "下载完成，是否启动新版本？选择是将关闭当前软件并打开新版本。", GetLang("下载完成，是否启动新版本？选择是将关闭当前软件并打开新版本。"),
                 "更新包已保存。", GetLang("更新包已保存。"), "更新已完成，无法自动启动 RMT。", GetLang("更新已完成，无法自动启动 RMT。"))
             enginePid := 0
-            if (replace && XAMLHost.daemonHwnd)
+            if (XAMLHost.daemonHwnd)
                 try enginePid := WinGetPID("ahk_id " XAMLHost.daemonHwnd)
             job := {parent: ProcessExist(), engine: enginePid, root: A_ScriptDir, original: A_ScriptFullPath,
                 mode: replace ? "replace" : "download", path: path, overwrite: overwrite, name: asset.name, url: asset.url,
                 digest: asset.digest, bytes: asset.bytes, arch: asset.arch, texts: texts}
+            if (!replace) {
+                ; 下载前冻结已保存的配置，后台复制期间不会读到半次修改。
+                global Cfg_Dirty
+                loop files, A_ScriptDir "\Setting\*", "D"
+                    Compat_FlushProfile(A_LoopFileFullPath)
+                CfgFlushAll()
+                if (Cfg_Dirty.Count)
+                    throw Error(GetLang("配置尚未保存，请稍后重试。"))
+                source := A_ScriptDir "\Setting"
+                if (DirExist(source)) {
+                    Compat_CheckPlainTree(source)
+                    DirCopy(source, stage "\Setting")
+                    CfgWrite(RMT_VERSION, Compat_VersionFile(stage "\Setting"), "RMT", "AppVersion")
+                    CfgFlushDir(stage "\Setting")
+                }
+                job.portable := true
+                job.settings := stage "\Setting"
+            }
             FileAppend(JSON.stringify(job, 0), stage "\job.json", "UTF-8")
             runner := stage "\Update.exe"
             FileCopy(helper, runner)
@@ -291,6 +310,11 @@ class RmtUpdate {
             }
             if (replace)
                 ExitApp()
+            else {
+                watcher := {Stage: stage, Pid: pid}
+                watcher.Timer := this.WatchPortableLaunch.Bind(this, watcher)
+                SetTimer(watcher.Timer, 100)
+            }
         } catch as e {
             try RMTLogUi("更新", "启动更新失败: " e.Message, RMT_LV_WARN)
             if (pid && ProcessExist(pid)) {

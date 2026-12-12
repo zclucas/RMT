@@ -1319,10 +1319,15 @@ function Compress-ReleaseZip {
             [IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
                 $archive, $file.FullName, $relative, [IO.Compression.CompressionLevel]::Optimal
             ) | Out-Null
-            # F4 及更早更新器不接收 Docs；经其支持的 Thread 路径携带，F5 启动后归位。
-            if ($relative.StartsWith('Docs/', [StringComparison]::OrdinalIgnoreCase)) {
+            # F4 更新器不接收 Docs / Themes；经其支持的 Thread 路径携带，F5 首启归位。
+            $transport = if ($relative.StartsWith('Docs/', [StringComparison]::OrdinalIgnoreCase)) {
+                'Thread/UpgradeDocs/' + $relative.Substring(5)
+            } elseif ($relative.StartsWith('Themes/builtin/', [StringComparison]::OrdinalIgnoreCase)) {
+                'Thread/UpgradeThemes/' + $relative.Substring(15)
+            } else { $null }
+            if ($transport) {
                 [IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
-                    $archive, $file.FullName, ('Thread/UpgradeDocs/' + $relative.Substring(5)), [IO.Compression.CompressionLevel]::Optimal
+                    $archive, $file.FullName, $transport, [IO.Compression.CompressionLevel]::Optimal
                 ) | Out-Null
             }
         }

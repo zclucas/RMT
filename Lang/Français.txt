@@ -4041,9 +4041,16 @@ Excel 的 AHK 兼容方式需要安装 Microsoft Excel；也可在设置中改�
 模型未返回所需工具调用，任务尚未完成，请重试。=Le modèle n’a pas renvoyé l’appel d’outil requis. La tâche n’est pas terminée ; réessayez.
 编辑方式=Mode de retouche
 笔刷大小=Taille du pinceau
-涂抹背景后点击确定，生成透明图片。=Peignez le fond, puis cliquez sur OK pour créer une image transparente.
 联网查询失败，未取得可核实的网络资料。=La recherche en ligne a échoué. Aucune information en ligne vérifiable n’a été obtenue.
 等待完成，实际耗时 {} 毫秒。=Attente terminée en {} ms.
 已提交文本输入。=Saisie de texte envoyée.
 已提交按键操作。=Action de touche envoyée.
 当前可见窗口 {} 个={} fenêtres visibles
+拖动框选区域，拖动边框调整大小，拖动内部移动。=Tracez une zone, puis faites glisser son bord pour la redimensionner ou son intérieur pour la déplacer.
+涂抹背景后点击应用或确定，生成透明图片。=Peignez le fond, puis cliquez sur Appliquer ou OK pour créer une image transparente.
+滚轮缩放，按住空格并拖动可移动画布。=Utilisez la molette pour zoomer ; maintenez Espace et faites glisser pour déplacer la vue.
+新版目录已存在，请先移动或重命名该目录。=Le dossier de la nouvelle version existe déjà. Déplacez-le ou renommez-le d’abord.
+下载完成，是否启动新版本？选择是将关闭当前软件并打开新版本。=Téléchargement terminé. Démarrer la nouvelle version ? Si vous choisissez Oui, l’application actuelle sera fermée et la nouvelle version sera ouverte.
+发现旧版配置，是否升级？升级前将自动备份，完成后重启软件。选择否将退出，不修改配置。=Des paramètres d’une ancienne version ont été trouvés. Les mettre à niveau ? Une sauvegarde sera créée, puis l’application redémarrera. Choisissez Non pour quitter sans modifier les paramètres.
+配置升级=Mettre à niveau les paramètres
+配置升级失败，原配置已保留，请检查后重试。=La mise à niveau des paramètres a échoué. Les paramètres d’origine ont été conservés. Vérifiez le problème et réessayez.

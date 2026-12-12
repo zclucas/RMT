@@ -4071,6 +4071,21 @@ public partial class AhkWpfEngine
                 {
                     canvasModes[parts[0]] = parts[2];
                 }
+                else if ((parts[1] == "Grid.Row" || parts[1] == "Grid.Column" || parts[1] == "Grid.ColumnSpan") && ctrl is UIElement)
+                {
+                    int value = int.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture);
+                    if (parts[1] == "Grid.Row") Grid.SetRow((UIElement)ctrl, value);
+                    else if (parts[1] == "Grid.Column") Grid.SetColumn((UIElement)ctrl, value);
+                    else Grid.SetColumnSpan((UIElement)ctrl, value);
+                }
+                else if (parts[1] == "EnableImageViewport" && ctrl is ScrollViewer)
+                {
+                    EnableImageViewport((ScrollViewer)ctrl, parts.Length > 2 ? parts[2] : "");
+                }
+                else if (parts[1] == "FitImage" && ctrl is ScrollViewer)
+                {
+                    if (imageViewport != null && imageViewport.Viewport == ctrl) imageViewport.FitImage();
+                }
                 else if (parts[1] == "EnableZoomPan" && ctrl is Canvas)
                 {
                     EnableCanvasZoomPan((Canvas)ctrl);
