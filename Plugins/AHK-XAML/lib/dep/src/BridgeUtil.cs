@@ -8,6 +8,15 @@ using System.Windows.Media;
 
 internal static class BridgeUtil
 {
+    // 鼠标 OriginalSource 可能是 Run/Paragraph 等 ContentElement：VisualTreeHelper.GetParent 会抛 InvalidOperationException。
+    internal static DependencyObject SafeGetParent(DependencyObject d)
+    {
+        if (d == null) return null;
+        if (d is Visual || d is System.Windows.Media.Media3D.Visual3D)
+            return VisualTreeHelper.GetParent(d);
+        return LogicalTreeHelper.GetParent(d);
+    }
+
     internal static T FindVisualChild<T>(DependencyObject obj) where T : DependencyObject
     {
         if (obj != null)

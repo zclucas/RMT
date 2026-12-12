@@ -744,8 +744,7 @@ public class VirtualListHost
         {
             if (ReferenceEquals(d, row))
                 return true;
-            try { d = System.Windows.Media.VisualTreeHelper.GetParent(d); }
-            catch { return false; }
+            d = BridgeUtil.SafeGetParent(d);
         }
         return false;
     }
@@ -783,7 +782,7 @@ public class VirtualListHost
                 interactive = true;
                 break;
             }
-            d = System.Windows.Media.VisualTreeHelper.GetParent(d);
+            d = BridgeUtil.SafeGetParent(d);
         }
 
         if (vi is VListRow)
@@ -865,7 +864,7 @@ public class VirtualListHost
         SendChange(item.Id, tag, tb != null ? tb.Text : cb.Text);
     }
 
-    // e.OriginalSource 可能是控件内部元素（TextBlock/ContentPresenter），向上找最近带 Tag 的祖先
+    // e.OriginalSource 可能是控件内部元素（TextBlock/Run/ContentPresenter），向上找最近带 Tag 的祖先
     private static FrameworkElement FindTagged(FrameworkElement fe)
     {
         DependencyObject d = fe;
@@ -874,7 +873,7 @@ public class VirtualListHost
             FrameworkElement el = d as FrameworkElement;
             if (el != null && el.Tag is string && ((string)el.Tag).Length > 0)
                 return el;
-            d = System.Windows.Media.VisualTreeHelper.GetParent(d);
+            d = BridgeUtil.SafeGetParent(d);
         }
         return null;
     }

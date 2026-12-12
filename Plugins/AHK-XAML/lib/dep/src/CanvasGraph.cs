@@ -186,7 +186,7 @@ public partial class AhkWpfEngine
             var fe = src as FrameworkElement;
             if (fe != null && fe.Name != null && fe.Name.StartsWith("Port_"))
                 return fe;
-            src = System.Windows.Media.VisualTreeHelper.GetParent(src);
+            src = BridgeUtil.SafeGetParent(src);
         }
         return null;
     }

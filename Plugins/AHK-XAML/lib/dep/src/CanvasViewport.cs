@@ -387,7 +387,7 @@ public partial class AhkWpfEngine
             {
                 var tb = d as System.Windows.Controls.TextBlock;
                 if (tb != null) return tb;
-                d = System.Windows.Media.VisualTreeHelper.GetParent(d);
+                d = BridgeUtil.SafeGetParent(d);
             }
             return null;
         };

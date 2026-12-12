@@ -1,4 +1,4 @@
-﻿// =============================================================================
+// =============================================================================
 // Event system: binding, throttling, AHK event reporting
 // =============================================================================
 using System;
@@ -279,13 +279,14 @@ public partial class AhkWpfEngine
                         }
                         if (e.ClickCount >= 2)
                         {
+                            // OriginalSource 可能是 Run/Paragraph 等 ContentElement，必须 SafeGetParent。
                             DependencyObject orig = e.OriginalSource as DependencyObject;
                             bool onExpander = false;
                             while (orig != null && !(orig is System.Windows.Controls.TreeViewItem) && !(orig is System.Windows.Controls.TreeView))
                             {
                                 if (orig is System.Windows.Controls.Primitives.ToggleButton)
                                     onExpander = true;   // 点在展开箭头上
-                                orig = System.Windows.Media.VisualTreeHelper.GetParent(orig);
+                                orig = BridgeUtil.SafeGetParent(orig);
                             }
                             // 双击条目内容才阻止展开切换；双击箭头让它正常每次切换
                             if (orig is System.Windows.Controls.TreeViewItem && !onExpander)
@@ -1067,7 +1068,7 @@ public partial class AhkWpfEngine
                         return fe.Tag.ToString();
                     return "";
                 }
-                d = System.Windows.Media.VisualTreeHelper.GetParent(d);
+                d = BridgeUtil.SafeGetParent(d);
             }
         }
         catch { }

@@ -314,6 +314,28 @@ public partial class AhkWpfEngine
 
                     Application app = new Application();
                     app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                    // 诊断：记下未处理异常栈，便于定位「双击对话 RTB 主窗消失」根因。
+                    app.DispatcherUnhandledException += (s, e) =>
+                    {
+                        try
+                        {
+                            string path = System.IO.Path.Combine(GetBuildDir(), "dispatcher_unhandled.log");
+                            System.IO.File.AppendAllText(path,
+                                DateTime.Now.ToString("s") + "\r\n" + e.Exception + "\r\n\r\n");
+                            LogLine("error", "Engine:Host", "DispatcherUnhandled: " + e.Exception.GetType().FullName + ": " + e.Exception.Message);
+                        }
+                        catch { }
+                    };
+                    AppDomain.CurrentDomain.UnhandledException += (s, e) =>
+                    {
+                        try
+                        {
+                            string path = System.IO.Path.Combine(GetBuildDir(), "domain_unhandled.log");
+                            System.IO.File.AppendAllText(path,
+                                DateTime.Now.ToString("s") + "\r\n" + e.ExceptionObject + "\r\n\r\n");
+                        }
+                        catch { }
+                    };
 
                     try
                     {
