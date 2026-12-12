@@ -1,10 +1,12 @@
 """Keep one complete preview family after publication, preserving stable releases."""
 import argparse
 import json
+from http.client import RemoteDisconnected
 import os
 from pathlib import Path
 import re
-from urllib.error import HTTPError
+import time
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from uuid import uuid4
 
@@ -20,6 +22,28 @@ def version(tag):
     return numbers + (0,) * max(0, 4 - len(numbers)) + (int(match[2]),)
 
 
+def read_with_retry(request, limit=None):
+    # GET and release-ID DELETE are idempotent. A lost DELETE response can mean
+    # the deletion completed; only a retry's 404 is accepted as that outcome.
+    for attempt in range(5):
+        try:
+            with urlopen(request, timeout=60) as response:
+                return response.read() if limit is None else response.read(limit)
+        except HTTPError as exc:
+            if request.get_method() == 'DELETE' and attempt > 0 and exc.code == 404:
+                exc.close()
+                return b''
+            if exc.code not in (429, 500, 502, 503, 504) or attempt == 4:
+                raise
+            exc.close()
+        except (URLError, RemoteDisconnected, TimeoutError, ConnectionError):
+            if attempt == 4:
+                raise
+        print('Retrying GitHub cleanup request after transient failure '
+              + str(attempt + 1) + '/4', flush=True)
+        time.sleep(2 ** (attempt + 1))
+
+
 class GitHub:
     def __init__(self, repo, token):
         self.base = 'https://api.github.com/repos/zclucas/' + repo
@@ -29,8 +53,7 @@ class GitHub:
         headers = {'Authorization': 'Bearer ' + self.token,
                    'User-Agent': 'RMT-prerelease-cleanup',
                    'X-GitHub-Api-Version': '2022-11-28'}
-        with urlopen(Request(self.base + path, headers=headers, method=method), timeout=60) as response:
-            raw = response.read()
+        raw = read_with_retry(Request(self.base + path, headers=headers, method=method))
         return json.loads(raw) if raw else None
 
     def releases(self):
@@ -48,8 +71,8 @@ class GitHub:
             raise ValueError('Expected one catalog: ' + release['tag_name'])
         # Catalogs are public, small metadata files; never send a token to redirects.
         url = assets[0]['browser_download_url'] + '?cleanup=' + uuid4().hex
-        with urlopen(Request(url, headers={'User-Agent': 'RMT-prerelease-cleanup'}), timeout=60) as response:
-            raw = response.read(8 * 1024 * 1024 + 1)
+        raw = read_with_retry(Request(url, headers={'User-Agent': 'RMT-prerelease-cleanup'}),
+                              8 * 1024 * 1024 + 1)
         if len(raw) > 8 * 1024 * 1024:
             raise ValueError('Resource catalog is too large')
         catalog = json.loads(raw)
