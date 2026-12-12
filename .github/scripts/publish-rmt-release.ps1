@@ -21,8 +21,15 @@ function Get-Release([switch]$AllowMissing) {
     $code = $LASTEXITCODE
     $result = ($raw -join "`n") | ConvertFrom-Json
     if ($code -ne 0) {
-        if ($AllowMissing -and $result.status -eq '404') { return $null }
-        throw 'Cannot inspect the target GitHub Release.'
+        if ($result.status -ne '404') { throw 'Cannot inspect the target GitHub Release.' }
+        # GitHub's tag endpoint can return 404 for a draft. The authenticated list includes drafts.
+        $pages = & gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" --paginate --slurp
+        if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect draft GitHub Releases.' }
+        $matches = @((($pages -join "`n") | ConvertFrom-Json) | ForEach-Object { $_ } | Where-Object tag_name -CEQ $info.tag)
+        if ($matches.Count -gt 1) { throw 'Multiple Releases use the target tag.' }
+        if ($matches.Count -eq 1) { return $matches[0] }
+        if ($AllowMissing) { return $null }
+        throw 'The target GitHub Release does not exist.'
     }
     return $result
 }
@@ -45,17 +52,28 @@ if ($Phase -eq 'Upload') {
     & (Join-Path $PSScriptRoot 'check-release-package.ps1') -Directory $Directory -Architecture $Architecture
     $package = @($info.packages | Where-Object name -CEQ "RMTv$($info.version)_$Architecture.zip")[0]
     $existing = @($release.assets | Where-Object name -CEQ $package.name)
-    if ($info.channel -eq 'stable' -and $existing.Count) {
-        if ($existing.Count -ne 1 -or $existing[0].size -ne $package.bytes -or $existing[0].digest -cne ('sha256:' + $package.sha256)) {
-            throw "Stable release is append-only; cannot replace $($package.name)."
-        }
-        Write-Host "Verified existing stable attachment: $($package.name)"
+    if ($existing.Count -eq 1 -and $existing[0].size -eq $package.bytes -and $existing[0].digest -ceq ('sha256:' + $package.sha256)) {
+        Write-Host "Verified existing attachment: $($package.name)"
         exit 0
     }
-    $flags = if ($info.channel -eq 'test') { @('--clobber') } else { @() }
+    if ($info.channel -eq 'stable' -and $existing.Count) {
+        throw "Stable release is append-only; cannot replace $($package.name)."
+    }
     Assert-ReleaseTag
-    & gh release upload $info.tag (Join-Path $Directory $package.name) --repo $env:GITHUB_REPOSITORY @flags
-    if ($LASTEXITCODE -ne 0) { throw "Failed to upload $($package.name)." }
+    foreach ($asset in $existing) {
+        & gh api "repos/$env:GITHUB_REPOSITORY/releases/assets/$($asset.id)" --method DELETE
+        if ($LASTEXITCODE -ne 0) { throw "Cannot replace $($package.name)." }
+    }
+    $uploadBase = ([string]$release.upload_url).Split('{')[0]
+    if ($uploadBase -cne "https://uploads.github.com/repos/$env:GITHUB_REPOSITORY/releases/$($release.id)/assets") {
+        throw 'Unexpected GitHub asset upload URL.'
+    }
+    $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json' }
+    $uploaded = Invoke-RestMethod -Method Post -Uri ($uploadBase + '?name=' + [Uri]::EscapeDataString($package.name)) `
+        -Headers $headers -ContentType 'application/zip' -InFile (Join-Path $Directory $package.name) -TimeoutSec 900
+    if ($uploaded.name -cne $package.name -or $uploaded.size -ne $package.bytes -or $uploaded.digest -cne ('sha256:' + $package.sha256)) {
+        throw "Uploaded attachment verification failed: $($package.name)."
+    }
     exit 0
 }
 foreach ($package in $info.packages) {
@@ -65,8 +83,16 @@ foreach ($package in $info.packages) {
     }
 }
 Assert-ReleaseTag
-$flags = @('--draft=false', ('--prerelease=' + $(if ($info.channel -eq 'test') { 'true' } else { 'false' })))
-if ($release.draft -and $info.channel -eq 'stable') { $flags += '--latest' }
-& gh release edit $info.tag --repo $env:GITHUB_REPOSITORY --title "RMT$($info.tag)" `
-    --notes-file (Join-Path $Directory 'release-notes.md') @flags
-if ($LASTEXITCODE -ne 0) { throw 'Failed to publish the complete Release.' }
+$payload = @{
+    draft = $false
+    prerelease = ($info.channel -eq 'test')
+    name = "RMT$($info.tag)"
+    body = Get-Content -LiteralPath (Join-Path $Directory 'release-notes.md') -Raw -Encoding UTF8
+    target_commitish = $info.sha
+}
+if ($release.draft -and $info.channel -eq 'stable') { $payload.make_latest = 'true' }
+if ($info.channel -eq 'test') { $payload.make_latest = 'false' }
+$headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json' }
+$published = Invoke-RestMethod -Method Patch -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/$($release.id)" `
+    -Headers $headers -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes(($payload | ConvertTo-Json)))
+if ($published.draft -or $published.tag_name -cne $info.tag) { throw 'Failed to publish the complete Release.' }
