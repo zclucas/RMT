@@ -3946,6 +3946,7 @@ Tesseract 识别语言包=Pacchetto lingua di riconoscimento Tesseract
 当前模型=Modello attuale
 使用模型=Usa modello
 支持多档统一多语言模型。=Supporta modelli multilingue unificati di diverse dimensioni.
+轻量级纯 C ABI 推理，无需额外运行库。=Inferenza leggera con ABI C pura, nessun runtime aggiuntivo richiesto.
 模型：{}=Modello: {}
 组件：{}=Componente: {}
 空模块可切换类型，已有配置后锁定=I moduli vuoti possono cambiare tipo; quelli configurati sono bloccati

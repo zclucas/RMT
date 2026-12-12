@@ -562,11 +562,12 @@
         ocrLanguageSuffix := '<Grid Margin="12,0,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>'
             . CmdEditorForm.LabelXaml(GetLang("识别语言"), Map("FontSize", 13, "MinWidth", Round(Float(XAMLHost.ScaleFontSize(13)) * 5) + Max(13, CmdEditorForm.FontSize()) + 19, "Margin", "0,0,8,0", "VerticalAlignment", "Center"))
             . '<ComboBox Grid.Column="1" Name="CmbOCRLanguage" Width="170" Height="32" MinHeight="32" Padding="10,0" VerticalContentAlignment="Center" FontSize="12" SelectedIndex="' ocrSelected '" ToolTip="' this._XmlEsc(GetLang("语言列表随引擎切换；新增语言包后重新打开设置。")) '">' ocrLanguageItems '</ComboBox></Grid>'
+        ocrChoices := ["RapidOCR", "RapidOCRLite", "Tesseract OCR", "Windows OCR"]
         systemSearch := card(GetLang("搜索模块"), "&#xE721;", tog(GetLang("图片搜索自适应"), "ChkSearchImageAdaptive", MainSoftData.SearchImageAdaptive, GetLang("仅 OpenCV 生效，匹配分辨率或 DPI 缩放变化后的图片"))
             . cmb(GetLang("图片搜索模块"), "CmbSearchImage", GetLangArr(["OpenCV", "RMT搜图"]), MainSoftData.SearchImageType, false, ""
                 , ["默认灰度匹配，支持颜色匹配和缩放自适应。", "使用 AHK 内置的图片搜索。"], 132)
-            . cmb(GetLang("OCR类别"), "CmbOCRType", ["RapidOCR", "Tesseract OCR", "Windows OCR"], MainSoftData.OCRTypeValue, false, GetLang("Tesseract OCR 可以在插件处下载。")
-                , ["支持多档统一多语言模型。", "使用已下载的 Tesseract 语言包识别。", "使用 Windows 内置 OCR，需安装系统识别语言。"], 132, false, ocrLanguageSuffix), "0,10,0,0", "", "searchModules")
+            . cmb(GetLang("OCR类别"), "CmbOCRType", ocrChoices, MainSoftData.OCRTypeValue, false, GetLang("Tesseract OCR 可以在插件处下载。")
+                , ["支持多档统一多语言模型。", "轻量级纯 C ABI 推理，无需额外运行库。", "使用已下载的 Tesseract 语言包识别。", "使用 Windows 内置 OCR，需安装系统识别语言。"], 132, false, ocrLanguageSuffix), "0,10,0,0", "", "searchModules")
         ; 系统页卡片也走 AdaptiveColumns：宽屏瀑布流分栏，窄屏自动单列。
         behaviorPage := page("behavior", twoCol(systemSoftware . systemGeneral . systemSearch . systemJoy), true)
 

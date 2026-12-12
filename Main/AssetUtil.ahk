@@ -52,6 +52,7 @@ RmtAssetsBaseUrl(tag) {
 
 #Include ..\Plugins\CLR\CLR.ahk
 #Include "..\Plugins\RapidOcr\RapidOcr.ahk"
+#Include "..\Plugins\RapidOcrLite\RapidOcrLite.ahk"
 #Include "..\Plugins\TesseractOcr\TesseractOcr.ahk"
 #Include "..\Plugins\WindowsOcr\WindowsOcr.ahk"
 #Include "Shared\OcrLanguages.ahk"

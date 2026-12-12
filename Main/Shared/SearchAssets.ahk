@@ -114,14 +114,15 @@ OcrEngineIndex(engine) {
         case "RapidOCR": return 1
         case "Tesseract OCR": return 2
         case "Windows OCR": return 3
+        case "RapidOCRLite": return 4
         default: throw Error("不支持的 OCR 引擎：" engine)
     }
 }
 
 OcrEngineFromIndex(index) {
-    if (!IsInteger(index) || index < 0 || index > 3)
+    if (!IsInteger(index) || index < 0 || index > 4)
         throw Error("无效的 OCR 引擎选项：" index)
-    return ["", "RapidOCR", "Tesseract OCR", "Windows OCR"][Integer(index) + 1]
+    return ["", "RapidOCR", "Tesseract OCR", "Windows OCR", "RapidOCRLite"][Integer(index) + 1]
 }
 
 GetChineseOcr(engine := "") {
@@ -130,12 +131,13 @@ GetChineseOcr(engine := "") {
         engine := RuntimeChoice.Key("OCRTypeValue", MainSoftData.OCRTypeValue)
     if (engine == "Windows OCR")
         return WindowsOcr(GetProjectRoot())
-    if (engine == "RapidOCR") {
+    if (engine == "RapidOCR" || engine == "RapidOCRLite") {
         model := MainSoftData.RapidOcrModel
-        if (MyChineseOcr && MyChineseOcr.model != model)
+        wantClass := engine == "RapidOCRLite" ? "RapidOcrLite" : "RapidOcr"
+        if (MyChineseOcr && (Type(MyChineseOcr) != wantClass || MyChineseOcr.model != model))
             UnloadChineseOcr()
         if (!MyChineseOcr)
-            MyChineseOcr := RapidOcr(GetProjectRoot(), 1, model)
+            MyChineseOcr := engine == "RapidOCRLite" ? RapidOcrLite(GetProjectRoot(), 1, model) : RapidOcr(GetProjectRoot(), 1, model)
         LastChineseOcrUseTime := A_TickCount
         return MyChineseOcr
     }

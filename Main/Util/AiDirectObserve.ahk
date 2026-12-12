@@ -63,8 +63,8 @@ class AiDirectObserve {
         } else if (Type(p["text"]) != "String" || Trim(p["text"]) == "")
             throw Error("text 必须为非空字符串。")
         engine := StrLower(p.Get("ocr_engine", "auto"))
-        if (engine != "auto" && engine != "rapidocr" && engine != "tesseract" && engine != "windows")
-            throw Error("ocr_engine 必须为 auto/rapidocr/tesseract/windows。")
+        if (engine != "auto" && engine != "rapidocr" && engine != "rapidocrlite" && engine != "tesseract" && engine != "windows")
+            throw Error("ocr_engine 必须为 auto/rapidocr/rapidocrlite/tesseract/windows。")
         deadline := A_TickCount + timeout
         textFallback := false, lastError := ""
         loop {
@@ -115,9 +115,9 @@ class AiDirectObserve {
                 text := image ? String(p["fallback_text"]) : p["text"]
                 pattern := !image && p.Get("regex", false) ? text : "\Q" StrReplace(text, "\E", "\E\\E\Q") "\E"
                 ; 与已有屏幕文字搜索共用截图、OCR与匹配定位。
-                engines := engine == "auto" ? ["RapidOCR","Tesseract OCR","Windows OCR"] : [engine == "rapidocr" ? "RapidOCR" : engine == "windows" ? "Windows OCR" : "Tesseract OCR"]
+                engines := engine == "auto" ? ["RapidOCR","RapidOCRLite","Tesseract OCR","Windows OCR"] : [engine == "rapidocr" ? "RapidOCR" : engine == "rapidocrlite" ? "RapidOCRLite" : engine == "windows" ? "Windows OCR" : "Tesseract OCR"]
                 for ocr in engines {
-                    method := ocr == "RapidOCR" ? "rapidocr_text" : ocr == "Windows OCR" ? "windows_text" : "tesseract_text"
+                    method := ocr == "RapidOCR" ? "rapidocr_text" : ocr == "RapidOCRLite" ? "rapidocrlite_text" : ocr == "Windows OCR" ? "windows_text" : "tesseract_text"
                     try {
                         found := FindScreenText(&x,&y,region[1],region[2],region[3],region[4],pattern,"屏幕",ocr)
                         if (found)

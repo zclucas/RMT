@@ -3946,6 +3946,7 @@ Tesseract 识别语言包=Tesseract tanıma dili paketi
 当前模型=Geçerli model
 使用模型=Modeli kullan
 支持多档统一多语言模型。=Farklı boyutlarda birleşik çok dilli modelleri destekler.
+轻量级纯 C ABI 推理，无需额外运行库。=Hafif saf C ABI çıkarımı, ek çalışma zamanı gerekmez.
 模型：{}=Model: {}
 组件：{}=Bileşen: {}
 空模块可切换类型，已有配置后锁定=Boş modüllerin türü değiştirilebilir; yapılandırılmış modüller kilitlidir

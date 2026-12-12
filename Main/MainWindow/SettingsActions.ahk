@@ -1535,12 +1535,12 @@
             MainSoftData.AiAccessMode := mode
             this._AiRefreshAccess()
         } else if (fieldName == "OCRTypeValue") {
-            ; 选项 Tag 保存说明文字，必须按选中索引读取实际 OCR 引擎。
+            ; 选项 Tag 保存说明文字，且显示顺序与 RuntimeChoice 历史编号不同，需按索引映射后再转回配置编号。
             index := this.ui.Query(ctrl ">SelectedIndex")
-            definition := RuntimeChoice.Definitions[fieldName]
-            if (!IsInteger(index) || index < 0 || index >= definition.names.Length)
+            ocrChoices := ["RapidOCR", "RapidOCRLite", "Tesseract OCR", "Windows OCR"]
+            if (!IsInteger(index) || index < 0 || index >= ocrChoices.Length)
                 return
-            MainSoftData.%fieldName% := Integer(index) + definition.legacyBase
+            MainSoftData.%fieldName% := RuntimeChoice.Code(fieldName, ocrChoices[Integer(index) + 1])
         } else
             MainSoftData.%fieldName% := RuntimeChoice.Definitions.Has(fieldName)
                 ? RuntimeChoice.Code(fieldName, this.ui.Query(ctrl)) : Integer(this.ui.Query(ctrl ">SelectedIndex")) + 1
