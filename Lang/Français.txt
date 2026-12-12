@@ -3747,9 +3747,6 @@ Space：按住输入=Space : Maintenir pour dicter
 应用=Appliquer
 请先选择图片=Sélectionnez d’abord une image
 原图 {} KB，结果 {} KB=Original : {} Ko, résultat : {} Ko
-顺时针90°=90° horaire
-旋转180°=Rotation de 180°
-逆时针90°=90° antihoraire
 水平翻转=Retourner horizontalement
 垂直翻转=Retourner verticalement
 右下角=En bas à droite
@@ -4054,3 +4051,7 @@ Excel 的 AHK 兼容方式需要安装 Microsoft Excel；也可在设置中改�
 发现旧版配置，是否升级？升级前将自动备份，完成后重启软件。选择否将退出，不修改配置。=Des paramètres d’une ancienne version ont été trouvés. Les mettre à niveau ? Une sauvegarde sera créée, puis l’application redémarrera. Choisissez Non pour quitter sans modifier les paramètres.
 配置升级=Mettre à niveau les paramètres
 配置升级失败，原配置已保留，请检查后重试。=La mise à niveau des paramètres a échoué. Les paramètres d’origine ont été conservés. Vérifiez le problème et réessayez.
+角度=Angle
+缩放值=Facteur d’échelle
+不翻转=Aucun retournement
+取色=Prélever une couleur

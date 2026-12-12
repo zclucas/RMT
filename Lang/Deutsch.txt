@@ -3747,9 +3747,6 @@ Space：按住输入=Space: Zum Diktieren gedrückt halten
 应用=Anwenden
 请先选择图片=Zuerst ein Bild auswählen
 原图 {} KB，结果 {} KB=Original: {} KB, Ergebnis: {} KB
-顺时针90°=90° im Uhrzeigersinn
-旋转180°=180° drehen
-逆时针90°=90° gegen den Uhrzeigersinn
 水平翻转=Horizontal spiegeln
 垂直翻转=Vertikal spiegeln
 右下角=Unten rechts
@@ -4054,3 +4051,7 @@ Excel 的 AHK 兼容方式需要安装 Microsoft Excel；也可在设置中改�
 发现旧版配置，是否升级？升级前将自动备份，完成后重启软件。选择否将退出，不修改配置。=Ältere Einstellungen gefunden. Jetzt aktualisieren? Zuerst wird eine Sicherung erstellt, danach startet die Anwendung neu. Wählen Sie Nein, um ohne Änderungen zu beenden.
 配置升级=Einstellungen aktualisieren
 配置升级失败，原配置已保留，请检查后重试。=Die Aktualisierung der Einstellungen ist fehlgeschlagen. Die ursprünglichen Einstellungen wurden beibehalten. Prüfen Sie das Problem und versuchen Sie es erneut.
+角度=Winkel
+缩放值=Skalierungsfaktor
+不翻转=Nicht spiegeln
+取色=Farbe aufnehmen

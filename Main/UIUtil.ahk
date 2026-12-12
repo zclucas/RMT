@@ -1853,7 +1853,11 @@ class RmtFormLabel extends XAMLElement {
             [0xE00A, "坐标基准"], ; Fluent Cube
             [0xE7A8, "检测区域|搜索区域|区域|范围"], ; Crop
             [0xE7F1, "存储区域|磁盘"], ; HardDrive：网页存储位置
-            [0xE799, "宽度|高度|宽高|窗口宽高|轮盘大小|按钮宽度|按钮高度|屏幕宽度|屏幕高度|大小"], ; AspectRatio
+            [0xE7EA, "宽度"], ; ResizeTouchNarrower
+            [0xE7EB, "高度"], ; ResizeTouchShorter
+            [0xE7AD, "角度|旋转"], ; Rotate
+            [0xE71E, "缩放值"], ; Zoom
+            [0xE799, "宽高|窗口宽高|轮盘大小|按钮宽度|按钮高度|屏幕宽度|屏幕高度|大小"], ; AspectRatio
             [0xE916, "时长|任务时长|运行时长|显示时长|每次间隔|点击间隔|滚动间隔|点击时长|长按时间|触发时间|时间量|间隔|超时|超时(ms)|采样间隔(ms)|采样间隔|检测间隔(ms)|延时|持续时间|单次闪光|触发时长"], ; Stopwatch
             [0xE917, "时间|时间戳|开始时间|启动时间|结束时间|目标时间|时间A|时间B|点击时间"], ; Clock
             [0xE787, "日期|周期"], ; Calendar

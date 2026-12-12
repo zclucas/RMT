@@ -3747,9 +3747,6 @@ Space：按住输入=Space: Hold to dictate
 应用=Apply
 请先选择图片=Select an image first
 原图 {} KB，结果 {} KB=Original: {} KB, result: {} KB
-顺时针90°=90° Clockwise
-旋转180°=180° Rotation
-逆时针90°=90° Counterclockwise
 水平翻转=Flip Horizontally
 垂直翻转=Flip Vertically
 右下角=Bottom Right
@@ -4054,3 +4051,7 @@ Excel 的 AHK 兼容方式需要安装 Microsoft Excel；也可在设置中改�
 发现旧版配置，是否升级？升级前将自动备份，完成后重启软件。选择否将退出，不修改配置。=Older settings were found. Upgrade them? A backup will be created first, and the app will restart afterward. Choose No to exit without changing the settings.
 配置升级=Upgrade settings
 配置升级失败，原配置已保留，请检查后重试。=Settings upgrade failed. The original settings have been preserved. Check the problem and try again.
+角度=Angle
+缩放值=Scale factor
+不翻转=No flip
+取色=Pick color

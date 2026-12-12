@@ -3747,9 +3747,6 @@ Space：按住输入=Space: Dikte etmek için basılı tutun
 应用=Uygula
 请先选择图片=Önce bir resim seçin
 原图 {} KB，结果 {} KB=Orijinal: {} KB, sonuç: {} KB
-顺时针90°=Saat yönünde 90°
-旋转180°=180° döndür
-逆时针90°=Saat yönünün tersine 90°
 水平翻转=Yatay çevir
 垂直翻转=Dikey çevir
 右下角=Sağ alt
@@ -4054,3 +4051,7 @@ Excel 的 AHK 兼容方式需要安装 Microsoft Excel；也可在设置中改�
 发现旧版配置，是否升级？升级前将自动备份，完成后重启软件。选择否将退出，不修改配置。=Eski sürüme ait ayarlar bulundu. Yükseltilsin mi? Önce bir yedek oluşturulacak, ardından uygulama yeniden başlatılacak. Ayarları değiştirmeden çıkmak için Hayır'ı seçin.
 配置升级=Ayarları yükselt
 配置升级失败，原配置已保留，请检查后重试。=Ayarlar yükseltilemedi. Özgün ayarlar korundu. Sorunu kontrol edip yeniden deneyin.
+角度=Açı
+缩放值=Ölçek çarpanı
+不翻转=Çevirme yok
+取色=Renk seç
