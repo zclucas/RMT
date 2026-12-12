@@ -213,6 +213,8 @@ class ToolImageGui {
     source := ""
     result := ""
     history := []
+    ViewHistory := [{x:0,y:0}]
+    ViewFuture := []
     future := []
     SearchFuture := []
     mode := "crop"
@@ -223,7 +225,7 @@ class ToolImageGui {
     colorPickers := Map()
     multiDrag := 0
     pickerDrag := ""
-    ParameterHeight := 76
+    ParameterHeight := 64
     selection := ""
     strokes := []
     canvasPoints := []
@@ -315,7 +317,7 @@ class ToolImageGui {
         this.closed := false
         refHwnd := this.OwnerHwnd ? this.OwnerHwnd : DllCall("GetForegroundWindow", "Ptr")
         size := ToolImageGui.WindowSize(XAMLHost.EditorDisplay(refHwnd))
-        this.ParameterHeight := 76
+        this.ParameterHeight := this.kind == "editor" ? 76 : 64
         this.ui := XamlWin.Create(this.title, this.BuildContent(), size.Width, size.Height)
         ; 使用现有显示器/DPI回退路径，Win7 不依赖新版 DPI API。
         limits := ' MaxWidth="' size.MaxWidth '" MaxHeight="' size.MaxHeight
@@ -371,6 +373,7 @@ class ToolImageGui {
         header := body.Add("Grid").Name("ImageHeader").Grid_Row(0).Rows("Auto", "Auto").Cols("Auto", "Auto", "*", "Auto").Margin("0,0,0,4")
         if (this.IsEditor()) {
             operation := CmdEditorForm.Row(header, "编辑方式").Margin("0")
+            operation._Children[2].Name("ImageOperationLabel")
             choice := operation.Add("ComboBox").Grid_Column(1).Name("ImageOperation").SelectedIndex(0).MinHeight(28)
                 .Width("{DynamicResource ImageToolFieldWidth}").HorizontalAlignment("Left").Margin("0")
             for mode in this.OperationOrder()
@@ -453,7 +456,7 @@ class ToolImageGui {
         info := footer.Add("Grid").Height(24).Cols("*", "Auto").Margin("0,0,0,6")
         info.Add("TextBlock").Name("ImageHelp").Text(this.OperationHelp())
             .VerticalAlignment("Center").TextTrimming("CharacterEllipsis").Margin("0,0,8,0").Foreground("{DynamicResource TextSub}")
-        info.Add("TextBlock").Grid_Column(1).Name("ImageStatus").MaxWidth(190).FontSize(12).VerticalAlignment("Center")
+        info.Add("TextBlock").Grid_Column(1).Name("ImageStatus").MaxWidth(360).FontSize(12).VerticalAlignment("Center")
             .TextTrimming("CharacterEllipsis").Foreground("{DynamicResource TextSub}")
         buttons := footer.Add("Grid").Grid_Row(1).Cols("*", "Auto", "*").Margin("0,0,0,20")
         this.IconButton(buttons, "BtnImageSave", 0, "确定", "确定", true)
@@ -733,6 +736,7 @@ class ToolImageGui {
         this.StopLivePreview()
         this.colorPickers := Map(), this.pickerDrag := ""
         this.source := path, this.result := "", this.history := [path]
+        this.ViewHistory := [{x:0,y:0}], this.ViewFuture := []
         this.RefreshOperationHelp()
         this.appliedSignature := ""
         this.future := [], this.SearchFuture := []
@@ -841,11 +845,14 @@ class ToolImageGui {
         } finally this.busy := false
     }
 
-    ShowResult(path, addHistory := true) {
+    ShowResult(path, addHistory := true, viewOrigin := "") {
         this.StopLivePreview()
         this.colorPickers := Map(), this.pickerDrag := ""
         this.result := path
         if (addHistory) {
+            base := this.ViewHistory[-1]
+            this.ViewHistory.Push({x:base.x + (IsObject(viewOrigin) ? viewOrigin.x : 0), y:base.y + (IsObject(viewOrigin) ? viewOrigin.y : 0)})
+            this.ViewFuture := []
             this.future := [], this.SearchFuture := []
             this.history.Push(path)
             if (this.kind == "search") {
@@ -854,7 +861,7 @@ class ToolImageGui {
             }
         }
         this.ClearCanvasEdits()
-        this.ui.Update("ImageViewport", "PreserveImageView", "")
+        this.ui.Update("ImageViewport", "PreserveImageView", IsObject(viewOrigin) ? viewOrigin.x "," viewOrigin.y : "")
         this.ui.Update("ImageResult", "Source", path)
         this.ui.Update("BtnImageSave", "IsEnabled", "True")
         this.ui.Update("ImageStatus", "Text", Format(GetLang("原图 {} KB，结果 {} KB"), Round(FileGetSize(this.source) / 1024, 1), Round(FileGetSize(path) / 1024, 1)))
@@ -878,11 +885,13 @@ class ToolImageGui {
         if (this.history.Length <= 1)
             return
         this.future.Push(this.history.Pop())
+        previous := this.ViewHistory.Pop(), target := this.ViewHistory[-1]
+        this.ViewFuture.Push(previous)
         if (this.kind == "search") {
             this.SearchFuture.Push(this.SearchHistory.Pop())
             this.RestorePointState()
         }
-        this.ShowResult(this.Current(), false)
+        this.ShowResult(this.Current(), false, {x:target.x-previous.x,y:target.y-previous.y})
     }
 
     Redo(*) {
@@ -896,11 +905,13 @@ class ToolImageGui {
         if (!this.future.Length)
             return
         this.history.Push(this.future.Pop())
+        previous := this.ViewHistory[-1], target := this.ViewFuture.Pop()
+        this.ViewHistory.Push(target)
         if (this.kind == "search") {
             this.SearchHistory.Push(this.SearchFuture.Pop())
             this.RestorePointState()
         }
-        this.ShowResult(this.Current(), false)
+        this.ShowResult(this.Current(), false, {x:target.x-previous.x,y:target.y-previous.y})
     }
 
     Reset(*) {
@@ -964,12 +975,22 @@ class ToolImageGui {
             }
             return
         }
-        size := this.ui.Query("ImageViewport>ViewportWidth", "ImageViewport>ViewportHeight", "Window>ActualHeight", "Window>ActualWidth")
+        size := this.ui.Query("ImageViewport>ViewportWidth", "ImageViewport>ViewportHeight", "Window>ActualHeight", "Window>ActualWidth", "ImageOperationLabel>ActualWidth")
         w := size.Get("ImageViewport>ViewportWidth", 0), h := size.Get("ImageViewport>ViewportHeight", 0)
         if (!IsNumber(w) || !IsNumber(h) || w <= 0 || h <= 0)
             return
         windowWidth := size.Get("Window>ActualWidth", 0)
         if (this.IsEditor() && IsNumber(windowWidth) && windowWidth > 0) {
+            labelWidth := size.Get("ImageOperationLabel>ActualWidth", 0)
+            if (IsNumber(labelWidth) && labelWidth > 0) {
+                ; 按最宽的缩放参数行预留空间；只随窗口宽度变化，切换方式不挤动画布。
+                required := 28 + (Number(labelWidth) + 140 + 12) * (this.kind == "search" ? 3 : 4)
+                height := Number(windowWidth) >= required ? 64 : 76
+                if (height != this.ParameterHeight) {
+                    this.ParameterHeight := height
+                    this.ui.Update("ImageFieldsScroll", "Height", height)
+                }
+            }
             wrapped := Number(windowWidth) < 48 + 200 + 100 + 316 + CmdEditorForm.LabelWidth() * XAMLHost.GetUiScale()
             this.ui.BatchUpdate([
                 {ControlName:"ImageToolbar", PropertyName:"Grid.Row", Value:wrapped ? "1" : "0"},
@@ -1297,7 +1318,7 @@ class ToolImageGui {
                 if (!ImageProcessGui.EraseToPng(this.Current(), output, this.strokes))
                     throw Error(GetLang("背景擦除失败"))
             }
-            this.ShowResult(output)
+            this.ShowResult(output, true, this.mode == "crop" ? {x:rect.x,y:rect.y} : "")
         } catch as error {
             if (!this.closed)
                 RmtDialog.Info(error.Message, this.title, this.ui.wpfHwnd)
@@ -1307,8 +1328,10 @@ class ToolImageGui {
         if (this.closed)
             return
         ; 点位修改也进入撤销历史，与对应的图片快照绑定。
-        this.future := [], this.SearchFuture := []
+        this.future := [], this.SearchFuture := [], this.ViewFuture := []
         this.history.Push(this.Current())
+        base := this.ViewHistory[-1]
+        this.ViewHistory.Push({x:base.x,y:base.y})
         this.SearchPoints := points.Clone(), this.SearchSeeds := seeds.Clone()
         this.SearchTolerance := tolerance
         this.SearchMode := points.Length ? "multi" : ""

@@ -4084,7 +4084,17 @@ public partial class AhkWpfEngine
                 }
                 else if (parts[1] == "PreserveImageView" && ctrl is ScrollViewer)
                 {
-                    if (imageViewport != null && imageViewport.Viewport == ctrl) imageViewport.PreserveImageView();
+                    if (imageViewport != null && imageViewport.Viewport == ctrl)
+                    {
+                        double x = 0, y = 0;
+                        var origin = parts.Length > 2 ? parts[2].Split(',') : new string[0];
+                        if (origin.Length == 2)
+                        {
+                            double.TryParse(origin[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out x);
+                            double.TryParse(origin[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out y);
+                        }
+                        imageViewport.PreserveImageView(new Point(x, y));
+                    }
                 }
                 else if (parts[1] == "FitImage" && ctrl is ScrollViewer)
                 {

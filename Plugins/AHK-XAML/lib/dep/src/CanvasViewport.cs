@@ -978,10 +978,11 @@ public partial class AhkWpfEngine
         }
 
         internal void FitImage() { preserveSource = false; fit = true; QueueRefresh(); }
-        internal void PreserveImageView()
+        internal void PreserveImageView() { PreserveImageView(new Point(0, 0)); }
+        internal void PreserveImageView(Point pixel)
         {
             Viewport.UpdateLayout();
-            preservedOrigin = content.TranslatePoint(new Point(0, 0), Viewport);
+            preservedOrigin = content.TranslatePoint(pixel, Viewport);
             preserveSource = true; fit = false;
         }
 
