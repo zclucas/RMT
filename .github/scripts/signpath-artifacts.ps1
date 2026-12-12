@@ -144,6 +144,7 @@ if ($Mode -in 'StageRelease', 'ApplyRelease') {
     Assert-FileSet
     $unsignedDirectory = Join-Path (Split-Path $Directory -Parent) 'unsigned'
     $replacements = @{ x64 = @{}; x86 = @{} }
+    $signedByOriginalHash = @{}
     foreach ($relative in $paths) {
         $original = Join-Path $unsignedDirectory $relative
         $signed = Join-Path $Directory $relative
@@ -154,7 +155,10 @@ if ($Mode -in 'StageRelease', 'ApplyRelease') {
         if (!$signature.SignerCertificate -or $signature.Status -notin $allowedStatuses) {
             throw "Refusing to apply an invalid signature: $relative"
         }
-        $replacements[$arch][$hash] = $signed
+        # 同一份原始二进制可被 SignPath 生成不同的时间戳签名；跨架构复用已验证的首份签名。
+        # 仅按完整原文件 SHA256 合并，架构不同或内容不同的文件仍使用各自签名。
+        if (!$signedByOriginalHash.ContainsKey($hash)) { $signedByOriginalHash[$hash] = $signed }
+        $replacements[$arch][$hash] = $signedByOriginalHash[$hash]
     }
     # 资源 ZIP 可能使用扁平名或重命名，通过原文件摘要替换，保持资源与整包一致。
     foreach ($file in Get-ChildItem -LiteralPath $ReleaseDirectory -Filter '*.zip' -Recurse -File) {
@@ -175,7 +179,7 @@ if ($Mode -in 'StageRelease', 'ApplyRelease') {
                 $replacement = $null
                 if ($fullPackage) {
                     $relative = "RMT/$arch/" + $entry.FullName.Replace('\', '/')
-                    if ($paths.Contains($relative)) { $replacement = Join-Path $Directory $relative }
+                    if ($paths.Contains($relative)) { $replacement = $replacements[$arch][$hash] }
                 } elseif ($replacements[$arch].ContainsKey($hash)) {
                     $replacement = $replacements[$arch][$hash]
                 }
@@ -199,7 +203,9 @@ if ($Mode -in 'StageRelease', 'ApplyRelease') {
                 $sha = [Security.Cryptography.SHA256]::Create()
                 try { $actual = [Convert]::ToHexString($sha.ComputeHash($stream)) }
                 finally { $sha.Dispose(); $stream.Dispose() }
-                if ($actual -cne (Get-FileHash -LiteralPath (Join-Path $Directory $relative) -Algorithm SHA256).Hash) {
+                $originalHash = (Get-FileHash -LiteralPath (Join-Path $unsignedDirectory $relative) -Algorithm SHA256).Hash
+                $expected = $signedByOriginalHash[$originalHash]
+                if ($actual -cne (Get-FileHash -LiteralPath $expected -Algorithm SHA256).Hash) {
                     throw "Signed file was not applied to release ZIP: $relative"
                 }
             }
