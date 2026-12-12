@@ -36,8 +36,10 @@
         this._aiToolRound[t] := 0
         this._aiRequestText := text
         this._aiKnowledgeContext := ""
+        this._aiMcpContext := ""
+        this._aiDirectStarted := false
         this._aiAllowWeb := AiRequestPolicy.WantsWeb(text)
-        this._aiTaskProfile := AiRequestPolicy.RequestProfile(text, this._AiAttachList(t).Length > 0)
+        this._aiTaskProfile := AiRequestPolicy.RequestProfile(text, this._AiAttachList(t).Length > 0, AiLocalModels.IsEndpoint(MainSoftData.AiApiBaseUrl))
         this._aiToolGuard := AiToolLoopGuard()
         this._aiNeedsExecute := AiRequestPolicy.RequiresExecution(text)
         this._aiTaskStarted := A_TickCount
@@ -74,12 +76,69 @@
                 return
             }
             this._aiKnowledgeContext := AiKnowledge.Context(this._aiRequestText, this._aiHist[t], this._aiTaskProfile)
+            if (AiLocalModels.IsEndpoint(MainSoftData.AiApiBaseUrl))
+                this._aiMcpContext := AiMcp.Prepare(this._aiTaskProfile)
+            if (this._AiExecuteKnownRequest(t))
+                return
+            if (this._AiCancelRequested(t))
+                return
             msgs := this._AiBuildApiMessages(t)
             this._AiBeginRequest(t, msgs)
             SetTimer(this.aiChatTick, 80)
         } catch as e {
             this._AiFinishChat(t, "", this._AiErrText(e))
         }
+    }
+
+    _AiExecuteKnownRequest(t) {
+        if (!AiLocalModels.IsEndpoint(MainSoftData.AiApiBaseUrl)
+            || this.HasOwnProp("_aiDirectStarted") && this._aiDirectStarted)
+            return
+        known := AiAssist.KnownToolRequest(this._aiRequestText, this._aiTaskProfile, this.HasOwnProp("_aiAllowWeb") && this._aiAllowWeb, t)
+        if (!(known is Map) || AiAssist.ToolRequiredPermission(known["name"], known["args"]) != "")
+            return
+        this._aiDirectStarted := true
+        if (known["name"] == "web_search" || known["name"] == "web_fetch")
+            GetRmtAi().PrepareToolRequest()
+        result := this._AiRecordKnownTool(t, known["name"], known["args"])
+        if (known["name"] == "web_search" || known["name"] == "web_fetch") {
+            packet := JSON.parse(result)
+            if (!packet.Get("ok", false)) {
+                this._AiFinishChat(t, "", GetLang("联网查询失败，未取得可核实的网络资料。") "`n" packet.Get("error", ""))
+                return true
+            }
+        }
+        if (known["name"] == "mcp_parse_rmt" && !this._AiCancelRequested(t)) {
+            try {
+                packet := JSON.parse(result)
+                if (!packet.Get("ok", false))
+                    return
+                for block in packet["mcp_result"].Get("content", []) {
+                    if (block.Get("type", "") != "text")
+                        continue
+                    parsed := JSON.parse(block["text"])
+                    if (parsed.Has("workspace_id")) {
+                        this._AiRecordKnownTool(t, "mcp_explain_rmt", Map("workspace_id", parsed["workspace_id"]))
+                        break
+                    }
+                }
+            }
+        }
+    }
+
+    _AiRecordKnownTool(t, name, args) {
+        id := "rmt_direct_" A_TickCount "_" this._aiHist[t].Length
+        argsJson := JSON.stringify(args, 0)
+        call := Map("id", id, "type", "function", "function", Map("name", name, "arguments", argsJson))
+        this._AiHistPushMap(t, Map("role", "assistant", "content", "", "tool_calls", JSON.stringify([call], 0)))
+        this._AiShowThinking(t, true, this._AiToolDoingText(name, argsJson))
+        check := this._aiToolGuard.Check(name, args, AiRequestPolicy.AllowsCall(this._aiTaskProfile, name, args))
+        result := check.execute ? AiAssist.ExecTool(name, argsJson, this.HasOwnProp("_aiAllowWeb") && this._aiAllowWeb) : check.result
+        if (check.execute)
+            this._aiToolGuard.Record(name, args, result)
+        this._AiNoteToolResult(t, name, argsJson, result)
+        this._AiHistPushMap(t, Map("role", "tool", "tool_call_id", id, "content", result))
+        return result
     }
 
     _AiPlainAttachLabel(text) {
@@ -184,11 +243,15 @@
     ; 返回 true 表示已接管本轮，调用者应等待下一轮或由这里结束对话。
     _AiRunToolsAndResumeChat(t, reply) {
         payload := AiAssist.ParseToolPayload(reply)
-        if (!IsObject(payload))
+        calls := (IsObject(payload) && payload.Has("calls") && Type(payload["calls"]) = "Array") ? payload["calls"] : []
+        if (calls.Length < 1) {
+            profile := this.HasOwnProp("_aiTaskProfile") ? this._aiTaskProfile : ""
+            if (AiAssist.localRequest && AiAssist.LocalToolChoice(profile, this._AiBuildApiMessages(t), this.HasOwnProp("_aiAllowWeb") && this._aiAllowWeb) != "auto") {
+                this._AiFinishChat(t, GetLang("模型未返回所需工具调用，任务尚未完成，请重试。"), "")
+                return true
+            }
             return false
-        calls := (payload.Has("calls") && Type(payload["calls"]) = "Array") ? payload["calls"] : []
-        if (calls.Length < 1)
-            return false
+        }
         if (!IsObject(this._aiToolRound))
             this._aiToolRound := Map()
         rnd := this._aiToolRound.Has(t) ? Integer(this._aiToolRound[t]) : 0
@@ -521,6 +584,8 @@
     }
 
     _AiToolDoingText(name, argsJson) {
+        if (AiMcp.FastName(name) != "")
+            return GetLang("正在调用") " MCP"
         path := this._AiToolArgPath(argsJson)
         SplitPath(path, &fn)
         switch name {

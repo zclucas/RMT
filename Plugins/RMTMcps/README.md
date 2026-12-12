@@ -15,7 +15,7 @@ RMT 本地使用 `RMTMcps.Core.dll`，与 `Newtonsoft.Json.dll`、`Tomlyn.dll` �
 <!-- RMT_AI_PROMPT_BEGIN -->
 ## 内置 AI 能力参考（RMTMcps）
 
-通过 RMT 的 `mcp_tools` 发现工具，再用 `mcp_call` 调用 DLL 提供的工具。执行仍受 RMT 的权限和审批约束。工具名称和参数以运行时返回的 schema 为准。
+内置本地助手会优先预备本轮所需的真实工具参数；已直接提供 `mcp_generate_rmt_config`、`mcp_parse_rmt` 等工具时直接调用，不重复发现。这些是内置助手对同一个 MCP 工具的直连入口，外部 MCP 服务仍使用原工具名。未预备时，通过 RMT 的 `mcp_tools` 发现工具，再用 `mcp_call` 调用 DLL 提供的工具。执行仍受 RMT 的权限和审批约束。工具名称和参数以运行时返回的 schema 为准。
 
 生成单条指令先调用 `rmt_instruction_schema(kind)`，读取 `example`、`field_help`、默认字段和选项，再调用 `generate_rmt_instruction(kind, config, options)`。example.config 放 config，其余顶层结构化字段放 options；不要猜字段、序列码或界面序号。完整配置仍用 `generate_rmt_config(spec)`；旧 spec_json 字符串仅作兼容。指令生成只保存配置，不执行浏览器、进程、AI 或模型操作。
 

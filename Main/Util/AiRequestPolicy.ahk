@@ -31,7 +31,13 @@ class AiRequestPolicy {
         return allowed
     }
 
-    static WantsWeb(text) => this.ExplicitWebRequest(text, true)
+    static WantsWeb(text) {
+        if (this.ExplicitWebRequest(text, true))
+            return true
+        ; 用户原话明确提供网络配置并要求读取，本身就是对该来源的联网授权。
+        return RegExMatch(text, "i)(解析|分析|解读|读取|parse|explain|read).*https?://[^\s]+\.rmt(?:[?\s，。；,;]|$)")
+            && !RegExMatch(text, "i)(不(?:要|用|许)?|别|无需|禁止|do not|don't|without)\s*(联网|上网|在线|网络|internet|online|web)")
+    }
 
     ; 仅为本条用户原话中独立的打开文件命令精简上下文；复合任务仍走通用流程。
     static IsFileOpenRequest(text, hasAttachments := false) {
@@ -61,11 +67,32 @@ class AiRequestPolicy {
             case "direct_wait": return "等待"
             case "direct_type": return "输入文本"
             case "direct_key": return "按键"
+            case "direct_windows": return "窗口列表"
         }
         return ""
     }
 
-    static RequestProfile(text, hasAttachments := false) {
+    static LocalProfile(text, hasAttachments := false) {
+        task := this.TaskProfile(text)
+        analysis := RegExReplace(text, "不要运行|不运行|不执行|只读", "")
+        if (RegExMatch(text, "i)(解析|解读|分析|检查|校验|explain|analy[sz]e|inspect|validate)")
+            && (hasAttachments || RegExMatch(text, "i)(宏|配置|\.rmt\b|macro|config)"))
+            && !RegExMatch(analysis, "修改|生成|创建|删除|修复|运行|执行|打开|点击"))
+            return "inspect"
+        if (this.WantsWeb(text))
+            return !hasAttachments && task == "" && !RegExMatch(analysis, "修改|生成|创建|删除|修复|运行|执行|点击") ? "web" : ""
+        if (hasAttachments)
+            return ""
+        if (task == "action" && !RegExMatch(text, "i)(宏|配置|macro|config|生成|创建|修改|保存|删除)"))
+            return "local_action"
+        ; 仅明确的普通问答走纯聊天；省略主题的追问、附件和本机上下文保留通用能力。
+        if (task == "" && !RegExMatch(text, "i)(RMT|若小兔|软件|宏|指令|配置|驱动|模型|API|知识库|手册|当前|选中|附件|文件|脚本|代码|变量|窗口|电脑|鼠标|键盘|浏览器|网页|路径|截图|打开|运行|执行|操作|联网|网上|网络|macro|config|file|script|window|computer|browser|^\s*(?:那|这个|它|继续|那么|还有|具体|how about|what about))")
+            && RegExMatch(text, "i)([？?]|为什么|为何|怎么|如何|什么|哪些|多少|解释|说明|介绍|^(?:你好|您好|谢谢|早上好|晚上好|hello\b|hi\b|thanks\b|why\b|how\b|what\b|can\b|could\b))"))
+            return "chat"
+        return ""
+    }
+
+    static RequestProfile(text, hasAttachments := false, localRequest := false) {
         if (this.IsFileOpenRequest(text, hasAttachments) && !this.WantsWeb(text))
             return "file_open"
         if (!hasAttachments && !this.WantsWeb(text)) {
@@ -73,6 +100,8 @@ class AiRequestPolicy {
                 return "knowledge"
             ; 完整匹配单个明确动作，复合任务仍走通用流程。
             request := Trim(text)
+            if (localRequest && RegExMatch(request, "^(?:请)?(?:列出|查看|枚举)(?:当前)?(?:所有)?(?:可见)?窗口(?:[，,]不切换窗口[，,]不点击[，,]不输入)?[。！!]*$"))
+                return "direct_windows"
             if (RegExMatch(request, "^(?:请)?等待\s*\d+(?:\.\d+)?\s*(?:毫秒|秒)[。！!]*$"))
                 return "direct_wait"
             if (RegExMatch(request, "^(?:请|请帮我|帮我)?(?:在当前窗口)?输入(?:文本|文字)[：:][\s\S]+$")
@@ -81,6 +110,9 @@ class AiRequestPolicy {
             if (RegExMatch(request, "i)^(?:请)?按下\s*(?:[A-Za-z0-9]+\+)*[A-Za-z0-9]+\s*(?:组合键|键)?[。！!]*$"))
                 return "direct_key"
             task := RegExReplace(request, "不要运行|不运行|不执行|不导入(?:当前配置)?", "")
+            if (RegExMatch(request, "^(?:请帮我|帮我|请)?(?:生成|新建|新增|创建|修改|编辑|编写).*(?:宏|RMT配置|可复用配置|独立配置)")
+                && !RegExMatch(task, "[？?]|怎么|如何|能否|是否|为什么|什么|哪些|哪里|吗[。！!]*$|运行|执行|导入|(?:并|然后|再|接着)(?:打开|点击|按下|输入|截图|拖拽|激活)"))
+                return "macro"
             if (RegExMatch(request, "生成|新建|新增|创建|修改|编辑") && RegExMatch(request, "宏|RMT配置|可复用配置|独立配置")
                 && !RegExMatch(task, "[？?]|怎么|如何|能否|是否|为什么|什么|哪些|哪里|吗[。！!]*$|打开|点击|按下|输入文本|截图|拖拽|激活|立即|运行|执行"))
                 return "macro"
@@ -88,7 +120,12 @@ class AiRequestPolicy {
         profile := hasAttachments ? "" : this.TaskProfile(text)
         ; 浏览器搜索仍直接操作浏览器；时效性问答和其他任务可使用检索工具。
         if (this.WantsWeb(text) && (profile != "browser" || this.ExplicitWebRequest(text)))
-            return ""
+            profile := ""
+        if (localRequest && profile != "browser") {
+            localProfile := this.LocalProfile(text, hasAttachments)
+            if (localProfile != "")
+                return localProfile
+        }
         return profile
     }
 
@@ -102,10 +139,18 @@ class AiRequestPolicy {
     }
 
     static AllowsTool(profile, name) {
+        if (profile == "chat")
+            return false
+        if (profile == "web")
+            return InStr("|web_search|web_fetch|", "|" name "|") > 0
+        if (profile == "inspect")
+            return InStr("|search_knowledge|list_macros|read_macro|read_macro_step|validate_macro|instruction_schema|read_file|list_dir|mcp_tools|mcp_call|mcp_parse_rmt|mcp_explain_rmt|mcp_validate_rmt|mcp_read_rmt_file|mcp_list_rmt_files|mcp_rmt_instruction_schema|", "|" name "|") > 0
+        if (profile == "local_action")
+            return InStr("|list_instructions|execute_instruction|implement_missing_capability|search_knowledge|read_file|list_dir|", "|" name "|") > 0
         if (profile == "knowledge")
             return name == "search_knowledge"
         if (profile == "macro")
-            return InStr("|search_knowledge|list_macros|read_macro|read_macro_step|validate_macro|mcp_tools|mcp_call|mcp_build_macro|instruction_schema|create_instruction|add_macro|update_macro|set_macro_step_enabled|preview_macro_step_edit|apply_macro_step_edit|undo_macro_step_edit|read_file|list_dir|write_file|", "|" name "|") > 0
+            return InStr("|search_knowledge|list_macros|read_macro|read_macro_step|validate_macro|mcp_tools|mcp_call|mcp_build_macro|mcp_generate_rmt_config|mcp_generate_rmt_instruction|mcp_rmt_instruction_schema|instruction_schema|create_instruction|add_macro|update_macro|set_macro_step_enabled|preview_macro_step_edit|apply_macro_step_edit|undo_macro_step_edit|read_file|list_dir|write_file|", "|" name "|") > 0
         if (profile == "browser" || profile == "file_open" || this.DirectCommand(profile) != "")
             return name == "list_instructions" || name == "execute_instruction"
         return profile != "action" || (name != "web_search" && name != "web_fetch")
@@ -114,6 +159,8 @@ class AiRequestPolicy {
     static AllowsCall(profile, name, args) {
         if (!this.AllowsTool(profile, name))
             return false
+        if (profile == "inspect" && name == "mcp_call")
+            return AiMcp.IsReadTool(args.Get("name", ""))
         if (this.DirectCommand(profile) != "")
             return InStr("|" this.DirectCommand(profile) "|窗口列表|控件列表|", "|" args.Get("command", "") "|") > 0
         if (profile == "file_open")
@@ -164,6 +211,11 @@ class AiToolLoopGuard {
     }
 
     static Signature(name, args) {
+        fastName := AiMcp.FastName(name)
+        if (fastName != "")
+            return "mcp_call|" fastName
+        if (name == "mcp_call")
+            return name "|" args.Get("name", "")
         if (name == "execute_instruction" || name == "list_instructions") {
             command := args.Get("command", "")
             parameters := args.Get("parameters", Map())
@@ -195,6 +247,11 @@ class AiToolLoopGuard {
     }
 
     static WriteKey(name, args) {
+        fastName := AiMcp.FastName(name)
+        if (fastName != "")
+            name := "mcp_call", args := Map("name", fastName, "arguments", args)
+        if (name == "mcp_call" && !AiMcp.IsReadTool(args.Get("name", "")))
+            return name "|" JSON.stringify(AiToolLoopGuard.Canonical(args), 0)
         if (name == "execute_instruction" && args.Get("command", "") == "浏览器") {
             parameters := args.Get("parameters", Map())
             data := parameters is Map ? parameters.Get("data", Map()) : Map()

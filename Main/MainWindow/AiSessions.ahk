@@ -237,6 +237,8 @@
             systemPrompt .= AiAssist.RequestContext(this._aiRequestText)
         if (this.HasOwnProp("_aiKnowledgeContext"))
             systemPrompt .= this._aiKnowledgeContext
+        if (this.HasOwnProp("_aiMcpContext"))
+            systemPrompt .= this._aiMcpContext
         msgs.Push(Map("role", "system", "content", systemPrompt))
         if (IsObject(this._aiHist) && this._aiHist.Has(t)) {
             arr := this._aiHist[t]

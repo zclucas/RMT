@@ -3734,7 +3734,6 @@ Space：按住输入=Space: Hold to dictate
 水印内容不能为空=Watermark text cannot be empty
 导出格式=Export Format
 质量=Quality
-在工作副本上编辑，应用后返回另存。=Edit the working copy, apply changes, then return to save a copy.
 保持比例=Keep Aspect Ratio
 原色=Source Color
 新颜色=New Color
@@ -4040,3 +4039,8 @@ Excel 的 AHK 兼容方式需要安装 Microsoft Excel；也可在设置中改�
 系统拒绝访问，请检查目标的系统权限或管理员权限。=The system denied access. Check the target’s system permissions or administrator privileges.
 本地模型默认离线，本轮任务未启用联网工具。=Local models work offline by default. Web tools are not enabled for this task.
 搜索目标=Search target
+模型未返回所需工具调用，任务尚未完成，请重试。=The model did not return the required tool call. The task is incomplete; please retry.
+编辑方式=Edit method
+笔刷大小=Brush size
+涂抹背景后点击应用，生成透明图片。=Paint over the background, then click Apply to create a transparent image.
+联网查询失败，未取得可核实的网络资料。=The online query failed. No verifiable online information was obtained.

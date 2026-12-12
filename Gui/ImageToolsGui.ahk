@@ -161,10 +161,18 @@ class ToolImageGui {
     source := ""
     result := ""
     history := []
-    editor := ""
+    future := []
+    SearchFuture := []
     mode := "crop"
     _ownerDisabled := false
     ParameterHeight := 224
+    selection := ""
+    strokes := []
+    canvasPoints := []
+    canvasSeeds := []
+    dragging := false
+    dragStart := ""
+    canvasTimer := ""
     OwnerHwnd := 0
     SearchAction := ""
     SearchPoints := []
@@ -187,6 +195,8 @@ class ToolImageGui {
         inst.SearchTolerance := tolerance
         inst.SearchMode := matchMode == "multi" && allowMultiPoint && points.Length ? "multi" : ""
         inst.SavePointState()
+        inst.ClearCanvasEdits()
+        inst.RenderCanvasEdits()
         return inst
     }
 
@@ -249,14 +259,15 @@ class ToolImageGui {
                 , 'WindowStartupLocation="Manual"' position)
         }
         this.ui.OnEvent("Window", "Closing", ObjBindMethod(this, "OnWindowClosing"))
+        this.ui.OnEvent("Window", "Deactivated", (*) => this.dragging := false)
         for spec in [["BtnImageOpen", "SelectImage"], ["BtnImageApply", "Apply"], ["BtnImageSave", "Save"], ["ImageFormat", "OnFormatChanged"]]
             this.ui.OnEvent(spec[1], spec[1] == "ImageFormat" ? "SelectionChanged" : "Click", ObjBindMethod(this, spec[2]))
         if (this.IsEditor()) {
             this.ui.OnEvent("ImageOperation", "SelectionChanged", ObjBindMethod(this, "OnOperationChanged"))
             this.ui.OnEvent("BtnImageUndo", "Click", ObjBindMethod(this, "Undo"))
-            this.ui.OnEvent("BtnImageReset", "Click", ObjBindMethod(this, "Reset"))
-            if (this.kind != "search")
-                this.ui.OnEvent("BtnImageCutout", "Click", (*) => this.EditSelection("cutout"))
+            this.ui.OnEvent("BtnImageRedo", "Click", ObjBindMethod(this, "Redo"))
+            for spec in [["PreviewMouseLeftButtonDown", "OnCanvasDown"], ["PreviewMouseMove", "OnCanvasMove"], ["PreviewMouseLeftButtonUp", "OnCanvasUp"]]
+                this.ui.OnEvent("ImageWorkCanvas", spec[1], ObjBindMethod(this, spec[2]))
             this.ui.OnEvent("ImageWidth", "LostFocus", ObjBindMethod(this, "OnResizeWidth"))
             this.ui.OnEvent("ImageHeight", "LostFocus", ObjBindMethod(this, "OnResizeHeight"))
         }
@@ -272,15 +283,18 @@ class ToolImageGui {
 
     BuildContent() {
         body := XAML_Generator("Grid").Margin("14,10,14,14").Rows("Auto", "Auto", "*", "Auto")
-        open := body.Add("Grid").Grid_Row(0).Cols("Auto", "*").Margin("0,0,0,8")
-        open.Add("Button").Name("BtnImageOpen").Content(GetLang("选择图片")).MinWidth(100).Height(32)
-        open.Add("TextBlock").Grid_Column(1).Name("ImagePath").Margin("12,0,0,0").VerticalAlignment("Center")
-            .Foreground("{DynamicResource TextSub}").TextTrimming("CharacterEllipsis")
+        body.InjectResources('<sys:Double x:Key="ImageToolButtonWidth">100</sys:Double>')
+        toolbar := body.Add("WrapPanel").Grid_Row(0).Orientation("Horizontal").Margin("0,0,0,8")
+        this.IconButton(toolbar, "BtnImageOpen", 0xE8B9, "选择图片").Margin("0,0,8,0")
+        if (this.IsEditor()) {
+            this.IconButton(toolbar, "BtnImageRedo", 0xE7A6, "前进", "重做").Margin("0,0,8,0").IsEnabled("False")
+            this.IconButton(toolbar, "BtnImageUndo", 0xE7A7, "后退", "撤销").IsEnabled("False")
+        }
         fieldsScroll := body.Add("ScrollViewer").Grid_Row(1).Name("ImageFieldsScroll")
             .MaxHeight(this.ParameterHeight).VerticalScrollBarVisibility("Auto").HorizontalScrollBarVisibility("Disabled")
         fields := fieldsScroll.Add("StackPanel")
         if (this.IsEditor()) {
-            choice := CmdEditorForm.Row(fields, "操作").Add("ComboBox").Grid_Column(1).Name("ImageOperation").SelectedIndex(0).MinHeight(28)
+            choice := CmdEditorForm.Row(fields, "编辑方式").Add("ComboBox").Grid_Column(1).Name("ImageOperation").SelectedIndex(0).MinHeight(28)
             for mode in this.OperationOrder()
                 choice.Add("ComboBoxItem").Content(GetLang(ToolImageGui.Operations[mode]))
         }
@@ -296,13 +310,16 @@ class ToolImageGui {
                 panel := fields.Add("StackPanel").Name("ImagePanel_" mode).Visibility(mode == "crop" ? "Visible" : "Collapsed")
                 switch mode {
                     case "multi":
+                        this.Input(CmdEditorForm.Row(panel, "容差"), "ImageTolerance", "8").ToolTip("0–255")
                         panel.Add("TextBlock").Text(GetLang("选择目标上颜色稳定的特征点，按颜色及相对位置找图；避开动画和变化背景。"))
                             .Foreground("{DynamicResource TextSub}").TextWrapping("Wrap").Margin("0,4")
                         panel.Add("TextBlock").Text(GetLang("容差控制色差，相似度控制命中点比例；改变图片后需重新选点。"))
                             .Foreground("{DynamicResource TextSub}").TextWrapping("Wrap").Margin("0,4")
-                    case "crop", "cutout":
-                        panel.Add("TextBlock").Text(GetLang("在工作副本上编辑，应用后返回另存。"))
-                            .Foreground("{DynamicResource TextSub}").TextWrapping("Wrap").Margin("0,4")
+                    case "crop":
+                        panel.Add("TextBlock").Text(GetLang("拖动框选要保留的区域")).Foreground("{DynamicResource TextSub}").TextWrapping("Wrap").Margin("0,4")
+                    case "cutout":
+                        this.Input(CmdEditorForm.Row(panel, "笔刷大小"), "ImageBrushSize", "16").ToolTip("1–500 px")
+                        panel.Add("TextBlock").Text(GetLang("涂抹背景后点击应用，生成透明图片。")).Foreground("{DynamicResource TextSub}").TextWrapping("Wrap").Margin("0,4")
                     case "resize":
                         this.Input(CmdEditorForm.Row(panel, "宽度"), "ImageWidth", "")
                         this.Input(CmdEditorForm.Row(panel, "高度"), "ImageHeight", "")
@@ -318,7 +335,7 @@ class ToolImageGui {
                         this.Input(CmdEditorForm.Row(panel, "背景色"), "ImageBackground", "FFFFFF").ToolTip("RGB / #RRGGBB")
                         panel.Add("TextBlock").Text(GetLang("先涂抹抠图，再替换透明区域的背景。"))
                             .Foreground("{DynamicResource TextSub}").TextWrapping("Wrap").Margin("0,4")
-                        panel.Add("Button").Name("BtnImageCutout").Content(GetLang("涂抹抠图")).HorizontalAlignment("Left").MinWidth(100).Height(30).Margin("0,2,0,6")
+
                     case "watermark":
                         for spec in [["内容", "ImageWatermark", ""], ["字体大小", "ImageFontSize", "24"], ["不透明度", "ImageOpacity", "65"], ["颜色", "ImageWatermarkColor", "FFFFFF"]]
                             this.Input(CmdEditorForm.Row(panel, spec[1]), spec[2], spec[3])
@@ -326,26 +343,36 @@ class ToolImageGui {
                 }
             }
         }
-        previews := body.Add("Grid").Grid_Row(2).Cols("*", 14, "*").Margin("0,8,0,10")
-        for index, spec in [["原图", "ImageOriginal"], ["预览", "ImageResult"]] {
-            pane := previews.Add("Grid").Grid_Column((index - 1) * 2).Rows("Auto", "*")
-            CmdEditorForm.Label(pane, spec[1]).Margin("0,0,0,6")
-            pane.Add("Border").Grid_Row(1).Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness(1)
-                .Add("Image").Name(spec[2]).Stretch("Uniform").Margin(8)
-        }
-        footer := body.Add("Grid").Grid_Row(3).Rows("Auto", "Auto")
+        ; Viewbox 同时约束宽高；画布始终为正方形，图片按原始比例居中。
+        square := body.Add("Viewbox").Grid_Row(2).Name("ImageCanvasView").Stretch("Uniform").Margin("0,8,0,10")
+        canvas := square.Add("Grid").Width(480).Height(480).Background("{DynamicResource BgColor}")
+        canvas.Add("Border").BorderBrush("{DynamicResource InputStroke}").BorderThickness(1)
+        work := canvas.Add("Canvas").Name("ImageWorkCanvas").Width(480).Height(480).Background("Transparent").ClipToBounds("True")
+        work.Add("Image").Name("ImageResult").Width(480).Height(480).Stretch("Uniform").IsHitTestVisible("False")
+        work.Add("Canvas").Name("ImageEditOverlay").Width(480).Height(480).IsHitTestVisible("False")
+        footer := body.Add("Grid").Grid_Row(3).Rows("Auto", "Auto", "Auto")
         footer.Add("TextBlock").Name("ImageStatus").VerticalAlignment("Center").TextWrapping("Wrap")
             .Margin("0,0,0,6").Foreground("{DynamicResource TextSub}")
-        buttons := footer.Add("WrapPanel").Grid_Row(1).HorizontalAlignment("Right").Orientation("Horizontal")
-        if (this.IsEditor()) {
-            buttons.Add("Button").Name("BtnImageUndo").Content(GetLang("撤销")).MinWidth(70).Height(32).Margin("0,0,8,0").IsEnabled("False")
-            buttons.Add("Button").Name("BtnImageReset").Content(GetLang("重置")).MinWidth(70).Height(32).Margin("0,0,8,0")
-        }
-        buttons.Add("Button").Name("BtnImageApply").Content(GetLang(this.kind == "compress" ? "预览" : "应用"))
-            .MinWidth(90).Height(32).Margin("0,0,8,0")
-        buttons.Add("Button").Name("BtnImageSave").Content(GetLang(this.kind == "search" ? "应用到搜索" : "另存为")).MinWidth(100).Height(32).IsEnabled("False")
-        body.InjectResources(XamlFluentButtonStyle())
+        buttons := footer.Add("Grid").Grid_Row(1)
+        this.IconButton(buttons, "BtnImageApply", 0xE73E, this.kind == "compress" ? "预览" : "应用")
+            .HorizontalAlignment("Left").IsEnabled("False")
+        this.IconButton(buttons, "BtnImageSave", 0xE73E, "确定", this.kind == "search" ? "应用到搜索" : "另存为", true)
+            .HorizontalAlignment("Center").IsEnabled("False")
+        footer.Add("TextBlock").Grid_Row(2).Name("ImagePath").Margin("0,8,0,0").FontSize(12)
+            .Foreground("#808080").TextTrimming("CharacterEllipsis")
         return body
+    }
+
+    IconButton(parent, name, glyph, label, tip := "", primary := false) {
+        button := parent.Add("Button").Name(name).Width("{DynamicResource ImageToolButtonWidth}").MinWidth("{DynamicResource ImageToolButtonWidth}").MaxWidth("{DynamicResource ImageToolButtonWidth}").Height(32).MinHeight(32)
+            .Padding("4,0").Cursor("Hand").ToolTip(GetLang(tip == "" ? label : tip))
+            .Background(primary ? "{DynamicResource ActionBg}" : "{DynamicResource BgColor}")
+            .Foreground(primary ? "{DynamicResource ActionText}" : "{DynamicResource TextMain}")
+        button.InjectResources(primary ? FrontInfoGui._OkBtnHoverStyle() : XamlFluentButtonStyle())
+        content := button.Add("Viewbox").Stretch("Uniform").StretchDirection("DownOnly").Add("StackPanel").Orientation("Horizontal")
+        content.Add("TextBlock").Text(Chr(glyph)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(18).VerticalAlignment("Center").Margin("0,0,4,0")
+        content.Add("TextBlock").Text(GetLang(label)).FontFamily(MainSoftData.FontType).FontSize(13).VerticalAlignment("Center")
+        return button
     }
 
     Input(row, name, value) {
@@ -366,21 +393,22 @@ class ToolImageGui {
     OnOperationChanged(*) {
         if (this.closed || !IsObject(this.ui))
             return
-        selected := this.ui.Query("ImageOperation")
-        for mode in this.OperationOrder() {
-            active := selected == GetLang(ToolImageGui.Operations[mode])
-            this.ui.Update("ImagePanel_" mode, "Visibility", active ? "Visible" : "Collapsed")
-            if (active)
-                this.mode := mode
-        }
+        index := Integer(this.ui.Query("ImageOperation>SelectedIndex")) + 1
+        modes := this.OperationOrder()
+        if (index < 1 || index > modes.Length)
+            return
+        this.mode := modes[index]
+        for mode in modes
+            this.ui.Update("ImagePanel_" mode, "Visibility", this.mode == mode ? "Visible" : "Collapsed")
+        this.ClearCanvasEdits()
         this.UpdateSizeFields()
+        this.RenderCanvasEdits()
     }
 
     Current() => this.history.Length ? this.history[-1] : this.source
-    EditorOpen() => IsObject(this.editor) && IsObject(this.editor.ui)
 
     SelectImage(*) {
-        if (this.closed || this.busy || this.EditorOpen())
+        if (this.closed || this.busy)
             return
         path := FileSelect(1, , GetLang("选择图片"), "Images (*.png; *.jpg; *.jpeg; *.bmp; *.tif; *.tiff)")
         if (path != "")
@@ -389,20 +417,23 @@ class ToolImageGui {
 
     LoadSource(path) {
         this.source := path, this.result := "", this.history := [path]
+        this.future := [], this.SearchFuture := []
         if (this.kind == "search") {
             this.ClearPointState()
             this.SearchHistory := []
             this.SavePointState()
         }
-        this.ui.Update("ImageOriginal", "Source", path)
+        this.ClearCanvasEdits()
         this.ui.Update("ImageResult", "Source", path)
         this.ui.Update("ImagePath", "Text", path)
         this.ui.Update("ImagePath", "ToolTip", path)
         this.ui.Update("ImageStatus", "Text", "")
         this.ui.Update("BtnImageSave", "IsEnabled", "True")
+        this.ui.Update("BtnImageApply", "IsEnabled", "True")
         if (this.IsEditor())
             this.ui.Update("BtnImageUndo", "IsEnabled", "False")
         this.UpdateSizeFields()
+        this.RenderCanvasEdits()
     }
 
     UpdateSizeFields() {
@@ -453,14 +484,14 @@ class ToolImageGui {
     }
 
     Apply(*) {
-        if (this.closed || this.busy || this.EditorOpen())
+        if (this.closed || this.busy)
             return
         if (this.source == "") {
             RmtDialog.Info(GetLang("请先选择图片"), this.title, this.ui.wpfHwnd)
             return
         }
         if (this.mode == "crop" || this.mode == "cutout" || this.mode == "multi") {
-            this.EditSelection(this.mode)
+            this.ApplyCanvasEdits()
             return
         }
         this.busy := true
@@ -480,12 +511,14 @@ class ToolImageGui {
     ShowResult(path, addHistory := true) {
         this.result := path
         if (addHistory) {
+            this.future := [], this.SearchFuture := []
             this.history.Push(path)
             if (this.kind == "search") {
                 this.ClearPointState()
                 this.SavePointState()
             }
         }
+        this.ClearCanvasEdits()
         this.ui.Update("ImageResult", "Source", path)
         this.ui.Update("BtnImageSave", "IsEnabled", "True")
         this.ui.Update("ImageStatus", "Text", Format(GetLang("原图 {} KB，结果 {} KB"), Round(FileGetSize(this.source) / 1024, 1), Round(FileGetSize(path) / 1024, 1)))
@@ -495,18 +528,37 @@ class ToolImageGui {
     }
 
     Undo(*) {
-        if (this.closed || this.busy || this.EditorOpen() || this.history.Length <= 1)
+        if (this.closed || this.busy)
             return
-        this.history.Pop()
+        if (this.strokes.Length) {
+            this.strokes.Pop()
+            this.RenderCanvasEdits()
+            this.ui.Update("BtnImageUndo", "IsEnabled", this.strokes.Length || this.history.Length > 1 ? "True" : "False")
+            return
+        }
+        if (this.history.Length <= 1)
+            return
+        this.future.Push(this.history.Pop())
         if (this.kind == "search") {
-            this.SearchHistory.Pop()
+            this.SearchFuture.Push(this.SearchHistory.Pop())
+            this.RestorePointState()
+        }
+        this.ShowResult(this.Current(), false)
+    }
+
+    Redo(*) {
+        if (this.closed || this.busy || !this.future.Length)
+            return
+        this.history.Push(this.future.Pop())
+        if (this.kind == "search") {
+            this.SearchHistory.Push(this.SearchFuture.Pop())
             this.RestorePointState()
         }
         this.ShowResult(this.Current(), false)
     }
 
     Reset(*) {
-        if (this.closed || this.busy || this.EditorOpen() || this.source == "")
+        if (this.closed || this.busy || this.source == "")
             return
         initial := this.kind == "search" ? this.SearchHistory[1] : ""
         this.LoadSource(this.source)
@@ -514,72 +566,241 @@ class ToolImageGui {
             this.SearchHistory[1] := initial
             this.RestorePointState()
         }
+        this.ClearCanvasEdits()
+        this.RenderCanvasEdits()
     }
 
-    EditSelection(mode) {
-        if (this.closed || this.busy || this.EditorOpen())
+    ClearCanvasEdits() {
+        if (this.canvasTimer != "")
+            SetTimer(this.canvasTimer, 0)
+        this.selection := "", this.strokes := [], this.dragging := false
+        this.canvasPoints := this.SearchPoints.Clone()
+        this.canvasSeeds := this.SearchSeeds.Clone()
+        if (IsObject(this.ui) && this.kind == "search" && this.AllowMultiPoint)
+            this.ui.Update("ImageTolerance", "Text", this.SearchTolerance)
+        if (IsObject(this.ui) && this.IsEditor()) {
+            this.ui.Update("BtnImageUndo", "IsEnabled", this.history.Length > 1 ? "True" : "False")
+            this.ui.Update("BtnImageRedo", "IsEnabled", this.future.Length ? "True" : "False")
+        }
+        if (IsObject(this.ui))
+            this.ui.Update("ImageEditOverlay", "ClearItems", "")
+    }
+
+    CanvasLayout() {
+        zoom := Min(480 / this.width, 480 / this.height)
+        return {zoom:zoom, x:(480 - this.width * zoom) / 2, y:(480 - this.height * zoom) / 2}
+    }
+
+    CanvasPoint(state, clamp := false) {
+        if (!this.HasProp("width") || !IsObject(state) || !state.Has("ImageWorkCanvas"))
+            return ""
+        coords := StrSplit(state["ImageWorkCanvas"], ",")
+        if (coords.Length != 2 || !IsNumber(coords[1]) || !IsNumber(coords[2]))
+            return ""
+        layout := this.CanvasLayout()
+        x := Floor((Number(coords[1]) - layout.x) / layout.zoom)
+        y := Floor((Number(coords[2]) - layout.y) / layout.zoom)
+        if (!clamp && (x < 0 || y < 0 || x >= this.width || y >= this.height))
+            return ""
+        return {x:Max(0, Min(this.width - 1, x)), y:Max(0, Min(this.height - 1, y))}
+    }
+
+    OnCanvasDown(state, *) {
+        if (this.closed || this.busy || !this.IsEditor() || this.source == "")
             return
-        if (this.source == "") {
-            RmtDialog.Info(GetLang("请先选择图片"), this.title, this.ui.wpfHwnd)
+        point := this.CanvasPoint(state)
+        if (!IsObject(point))
+            return
+        if (this.mode == "multi") {
+            layout := this.CanvasLayout(), hit := 0
+            for index, seed in this.canvasPoints
+                if (Abs(seed.X - point.x) * layout.zoom <= 7 && Abs(seed.Y - point.y) * layout.zoom <= 7) {
+                    hit := index
+                    break
+                }
+            if (hit) {
+                removed := this.canvasPoints.RemoveAt(hit)
+                for index, seed in this.canvasSeeds
+                    if (seed.X == removed.X && seed.Y == removed.Y) {
+                        this.canvasSeeds.RemoveAt(index)
+                        break
+                    }
+            } else {
+                bitmap := Gdip_CreateBitmapFromFile(this.Current())
+                if (!bitmap)
+                    return
+                try color := Format("{:06X}", Gdip_GetPixel(bitmap, point.x, point.y) & 0xFFFFFF)
+                finally Gdip_DisposeImage(bitmap)
+                picked := {X:point.x, Y:point.y, Color:color}
+                this.canvasPoints.Push(picked)
+                this.canvasSeeds.Push(picked)
+            }
+        } else if (this.mode == "crop") {
+            this.dragStart := point, this.dragging := true
+            this.selection := {x:point.x, y:point.y, w:1, h:1}
+        } else if (this.mode == "cutout") {
+            try size := RmtImageTools.Number(this.ui.Query("ImageBrushSize"), 1, 500)
+            catch as error {
+                RmtDialog.Info(error.Message, this.title, this.ui.wpfHwnd)
+                return
+            }
+            this.strokes.Push({size:size, erase:false, points:[point]})
+            this.dragging := true
+            this.ui.Update("BtnImageUndo", "IsEnabled", "True")
+        }
+        if (this.dragging) {
+            if (this.canvasTimer == "")
+                this.canvasTimer := ObjBindMethod(this, "PollCanvasDrag")
+            SetTimer(this.canvasTimer, 33)
+        }
+        this.RenderCanvasEdits()
+    }
+
+    ; 鼠标移出画布或窗口后仍能结束拖动，不留下粘住的选区/笔迹。
+    PollCanvasDrag(*) {
+        if (this.closed || !this.dragging || !IsObject(this.ui)) {
+            if (this.canvasTimer != "")
+                SetTimer(this.canvasTimer, 0)
             return
         }
+        raw := this.ui.Query("ImageWorkCanvas>MouseLocal")
+        state := Map("ImageWorkCanvas", StrReplace(raw, ";", ","))
+        if (GetKeyState("LButton", "P"))
+            this.OnCanvasMove(state)
+        else
+            this.OnCanvasUp(state)
+    }
+
+    OnCanvasMove(state, *) {
+        if (!this.dragging || this.closed || this.busy)
+            return
+        point := this.CanvasPoint(state, true)
+        if (!IsObject(point))
+            return
+        if (this.mode == "crop") {
+            start := this.dragStart
+            this.selection := {x:Min(start.x, point.x), y:Min(start.y, point.y)
+                , w:Abs(start.x - point.x) + 1, h:Abs(start.y - point.y) + 1}
+        } else if (this.mode == "cutout") {
+            stroke := this.strokes[-1], last := stroke.points[-1]
+            ; 补齐事件采样之间的像素，快速拖动也不会留断开的背景。
+            steps := Ceil(Max(Abs(point.x - last.x), Abs(point.y - last.y)) / Max(1, stroke.size / 3))
+            loop steps
+                stroke.points.Push({x:Round(last.x + (point.x - last.x) * A_Index / steps)
+                    , y:Round(last.y + (point.y - last.y) * A_Index / steps)})
+        }
+        this.RenderCanvasEdits()
+    }
+
+    OnCanvasUp(state, *) {
+        this.OnCanvasMove(state)
+        this.dragging := false
+        if (this.canvasTimer != "")
+            SetTimer(this.canvasTimer, 0)
+    }
+
+    RenderCanvasEdits() {
+        if (!IsObject(this.ui) || !this.HasProp("width"))
+            return
+        layout := this.CanvasLayout(), overlay := ""
+        if (this.mode == "crop" && IsObject(this.selection)) {
+            rect := this.selection
+            overlay := '<Rectangle Canvas.Left="' (layout.x + rect.x * layout.zoom) '" Canvas.Top="' (layout.y + rect.y * layout.zoom)
+                . '" Width="' rect.w * layout.zoom '" Height="' rect.h * layout.zoom
+                . '" Fill="#224080FF" Stroke="{DynamicResource Accent}" StrokeThickness="2"/>'
+        }
+        if (this.mode == "cutout") {
+            for stroke in this.strokes {
+                points := ""
+                for point in stroke.points
+                    points .= (layout.x + point.x * layout.zoom) ',' (layout.y + point.y * layout.zoom) ' '
+                if (stroke.points.Length == 1) {
+                    point := stroke.points[1], diameter := Max(1, stroke.size * layout.zoom)
+                    overlay .= '<Ellipse Canvas.Left="' (layout.x + point.x * layout.zoom - diameter / 2) '" Canvas.Top="' (layout.y + point.y * layout.zoom - diameter / 2)
+                        . '" Width="' diameter '" Height="' diameter '" Fill="#99FF5050"/>'
+                    continue
+                }
+                overlay .= '<Polyline Points="' points '" Stroke="#99FF5050" StrokeThickness="' Max(1, stroke.size * layout.zoom)
+                    . '" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>'
+            }
+        }
+        if (this.mode == "multi") {
+            for point in this.canvasPoints
+                overlay .= '<Ellipse Canvas.Left="' (layout.x + point.X * layout.zoom - 4) '" Canvas.Top="' (layout.y + point.Y * layout.zoom - 4)
+                    . '" Width="8" Height="8" Fill="#FFFF5050" Stroke="White" StrokeThickness="1"/>'
+        }
+        this.ui.Update("ImageWorkCanvas", "Cursor", this.mode == "crop" || this.mode == "cutout" || this.mode == "multi" ? "Cross" : "Arrow")
+        this.ui.Update("ImageEditOverlay", "ClearItems", "")
+        if (overlay != "")
+            this.ui.Update("ImageEditOverlay", "AddXamlItem", '<Canvas xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Width="480" Height="480" IsHitTestVisible="False">' overlay '</Canvas>')
+    }
+
+    ApplyCanvasEdits() {
+        this.busy := true, this.dragging := false
         try {
-            path := RmtImageTools.WorkDir() "\selection.png"
-            RmtImageTools.Apply(this.Current(), "convert", {format:"png", quality:80}, path)
-            this.editor := ImageProcessGui(mode == "multi")
-            this.editor.ToolOnly := mode
-            this.editor.ImageSelectAction := ""
-            this.editor.OwnerHwnd := this.ui.wpfHwnd
-            this.editor.CropAction := ObjBindMethod(this, "OnSelectionApplied")
-            if (mode == "multi") {
-                this.editor.SureAction := ObjBindMethod(this, "OnPointsApplied")
-                this.editor.ShowGui(path, this.SearchPoints, this.SearchSeeds, this.SearchTolerance, this.SearchMode)
-                if (this.editor.EditorMode != "multi")
-                    this.editor.OnMatchMode("multi")
-                this.editor.OnPointTool("seed")
-            } else
-                this.editor.ShowGui(path)
-            if (mode == "crop")
-                this.editor.OnCropSectionClick()
-            else if (mode == "cutout")
-                this.editor.OnEraseSectionClick()
+            if (this.mode == "multi") {
+                tolerance := RmtImageTools.Number(this.ui.Query("ImageTolerance"), 0, 255)
+                this.OnPointsApplied(this.canvasPoints, this.canvasSeeds, tolerance, "multi")
+                return
+            }
+            output := RmtImageTools.WorkDir() "\result.png"
+            if (this.mode == "crop") {
+                if (!IsObject(this.selection) || this.selection.w < 2 || this.selection.h < 2)
+                    throw ValueError(GetLang("拖动框选要保留的区域"))
+                rect := this.selection
+                bitmap := Gdip_CreateBitmapFromFile(this.Current()), result := 0
+                try {
+                    if (bitmap)
+                        result := Gdip_CloneBitmapArea(bitmap, rect.x, rect.y, rect.w, rect.h)
+                    if (!result || Gdip_SaveBitmapToFile(result, output) != 0)
+                        throw Error(GetLang("裁剪失败"))
+                } finally {
+                    if (result)
+                        Gdip_DisposeImage(result)
+                    if (bitmap)
+                        Gdip_DisposeImage(bitmap)
+                }
+            } else {
+                if (!this.strokes.Length)
+                    throw ValueError(GetLang("请先涂抹或选取背景色"))
+                if (!ImageProcessGui.EraseToPng(this.Current(), output, this.strokes))
+                    throw Error(GetLang("背景擦除失败"))
+            }
+            this.ShowResult(output)
         } catch as error {
             if (!this.closed)
                 RmtDialog.Info(error.Message, this.title, this.ui.wpfHwnd)
-        }
+        } finally this.busy := false
     }
-
     OnPointsApplied(points, seeds, tolerance, mode, *) {
         if (this.closed)
             return
         ; 点位修改也进入撤销历史，与对应的图片快照绑定。
+        this.future := [], this.SearchFuture := []
         this.history.Push(this.Current())
         this.SearchPoints := points.Clone(), this.SearchSeeds := seeds.Clone()
         this.SearchTolerance := tolerance
         this.SearchMode := points.Length ? "multi" : ""
         this.SavePointState()
+        this.ClearCanvasEdits()
+        this.RenderCanvasEdits()
         this.ui.Update("ImageStatus", "Text", Format(GetLang("多点找图：{} 个点，容差 {}"), points.Length, tolerance))
         this.ui.Update("BtnImageUndo", "IsEnabled", "True")
     }
 
-    OnSelectionApplied(path, *) {
-        if (this.closed)
-            return false
-        try {
-            snapshot := RmtImageTools.WorkDir() "\result.png"
-            RmtImageTools.Apply(path, "convert", {format:"png", quality:80}, snapshot)
-            this.ShowResult(snapshot)
-            return true
-        } catch as error {
-            RmtDialog.Info(error.Message, this.title, this.ui.wpfHwnd)
-            return false
-        }
-    }
-
     Save(*) {
-        if (this.closed || this.busy || this.EditorOpen() || this.source == "")
+        if (this.closed || this.busy || this.source == "")
             return
         try {
+            ; 确定时先提交画布上尚未应用的选区/笔迹，避免带回旧图。
+            if ((this.mode == "crop" && IsObject(this.selection)) || (this.mode == "cutout" && this.strokes.Length)
+                || (this.mode == "multi" && (JSON.stringify(this.canvasPoints) != JSON.stringify(this.SearchPoints)
+                    || JSON.stringify(this.canvasSeeds) != JSON.stringify(this.SearchSeeds) || this.ui.Query("ImageTolerance") != this.SearchTolerance))) {
+                count := this.history.Length
+                this.ApplyCanvasEdits()
+                if (this.history.Length == count)
+                    return
+            }
             if (this.kind == "search") {
                 path := StoreSearchImage(this.Current())
                 action := this.SearchAction
@@ -611,12 +832,14 @@ class ToolImageGui {
 
     OnWindowClosing(*) {
         this.closed := true
+        this.dragging := false
+        if (this.canvasTimer != "")
+            SetTimer(this.canvasTimer, 0)
+        this.canvasTimer := ""
         if (this._ownerDisabled) {
             try SafeGuiFromHwnd(this.OwnerHwnd).Opt("-Disabled")
             this._ownerDisabled := false
         }
-        if (this.EditorOpen())
-            try this.editor._Close()
         this.ui := ""
     }
 }

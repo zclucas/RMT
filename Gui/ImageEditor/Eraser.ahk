@@ -344,7 +344,10 @@
     }
 
     ; 按笔迹生成 32 位 ARGB PNG（alpha=0 即透明）
-    _EraseToPng(src, dst) {
+    _EraseToPng(src, dst) => ImageProcessGui.EraseToPng(src, dst, this.EraseOps)
+
+    ; 单画布工具直接复用像素处理，不创建含事件和定时器的窗口实例。
+    static EraseToPng(src, dst, operations) {
         pSrc := Gdip_CreateBitmapFromFile(src)
         if (!pSrc)
             return false
@@ -395,7 +398,7 @@
             lockedMask := true
 
             ; 盖章：按顺序写掩膜（画笔=255，笔擦=0）
-            for operation in this.EraseOps {
+            for operation in operations {
                 radius := Max(1, Integer(operation.size) // 2)
                 r2 := radius * radius
                 isErase := (operation.HasOwnProp("erase") && operation.erase)

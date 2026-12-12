@@ -38,7 +38,9 @@ class AiKnowledge {
     }
 
     static Context(text, history, profile := "") {
-        if (profile == "browser" || profile == "file_open" || profile == "macro" || AiRequestPolicy.DirectCommand(profile) != "")
+        if (profile == "browser" || profile == "file_open" || profile == "macro" || profile == "inspect" || profile == "chat" || AiRequestPolicy.DirectCommand(profile) != "")
+            return ""
+        if (profile == "web" && !RegExMatch(text, "i)(RMT|若梦兔|若小兔|Bunny)"))
             return ""
         query := this.Query(text, history)
         if (query == "")

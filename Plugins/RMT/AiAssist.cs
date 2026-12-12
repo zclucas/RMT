@@ -53,8 +53,23 @@ namespace RMT
             LocalClient.Timeout = TimeSpan.FromMinutes(10);
         }
 
+        public void PrepareToolRequest()
+        {
+            lock (_chatLock) {
+                if (_chatCts == null || _chatCts.IsCancellationRequested)
+                    _chatCts = new CancellationTokenSource();
+            }
+        }
+
         // 网页工具使用独立请求，不携带模型 API Key。限制超时和响应大小。
         private string ReadWebResponse(string url, bool search, out string source)
+        {
+            try { return ReadWebResponseCore(url, search, out source); }
+            catch (OperationCanceledException error) { throw new Exception("联网读取超时或已取消，未取得有效网络资料。", error); }
+            catch (Exception error) { throw RequestFailure(error); }
+        }
+
+        private string ReadWebResponseCore(string url, bool search, out string source)
         {
             Uri uri;
             if (!Uri.TryCreate(url, UriKind.Absolute, out uri)
@@ -65,9 +80,9 @@ namespace RMT
             using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(token))
             using (var request = new HttpRequestMessage(HttpMethod.Get, uri))
             {
-                timeout.CancelAfter(TimeSpan.FromSeconds(20));
+                timeout.CancelAfter(TimeSpan.FromSeconds(search ? 12 : 15));
                 request.Headers.UserAgent.ParseAdd("RMT-Bunny/1.0");
-                using (var response = Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).GetAwaiter().GetResult())
+                using (var response = (uri.IsLoopback ? LocalClient : Client).SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).GetAwaiter().GetResult())
                 {
                     response.EnsureSuccessStatusCode();
                     source = response.RequestMessage.RequestUri.AbsoluteUri;
@@ -900,7 +915,9 @@ namespace RMT
             string options = reasoning ? "" : ",\"temperature\":" + temperature.ToString(System.Globalization.CultureInfo.InvariantCulture);
             if (local) {
                 int budget = model == "Qwen3.5-4B" ? 3072 : 4096;
-                bool useThinking = !String.IsNullOrEmpty(toolsJson) && model != "Qwen3.5-4B";
+                // Chat and tool calls respond immediately; macro judgments keep their
+                // separate reasoning policy. Real tool schemas and verification remain mandatory.
+                bool useThinking = false;
                 options += ",\"max_tokens\":" + budget + ",\"top_p\":0.9,\"top_k\":20,\"min_p\":0,\"chat_template_kwargs\":{\"enable_thinking\":" + (useThinking ? "true" : "false") + "}";
                 if (!String.IsNullOrEmpty(toolsJson)) options += ",\"parallel_tool_calls\":false";
             }

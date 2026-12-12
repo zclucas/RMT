@@ -8,19 +8,54 @@ class AiMcp {
     static cancelled := false
     static exitBound := false
     static root := ""
+    static preparedProfile := ""
+    static preparedTools := []
+
+    static IsReadTool(name) => InStr("|parse_rmt|explain_rmt|validate_rmt|read_rmt_file|list_rmt_files|list_rmt_outputs|rmt_instruction_schema|", "|" name "|") > 0
+
+    static FastName(name) {
+        if (SubStr(name, 1, 4) != "mcp_")
+            return ""
+        candidate := SubStr(name, 5)
+        return InStr("|generate_rmt_config|generate_rmt_instruction|rmt_instruction_schema|parse_rmt|explain_rmt|validate_rmt|read_rmt_file|list_rmt_files|", "|" candidate "|") ? candidate : ""
+    }
+
+    ; 每轮只预备一次真实MCP schema，直接暴露给模型，省去发现工具的模型往返。
+    static Prepare(profile) {
+        this.preparedProfile := profile, this.preparedTools := []
+        if (profile != "macro" && profile != "inspect")
+            return ""
+        try {
+            this.Ensure(2000)
+            this.preparedProfile := profile
+            names := profile == "macro" ? ["generate_rmt_config", "generate_rmt_instruction", "rmt_instruction_schema"]
+                : ["parse_rmt", "explain_rmt", "validate_rmt", "read_rmt_file", "list_rmt_files", "rmt_instruction_schema"]
+            for name in names {
+                if (!this.schemas.Has(name) || (!this.IsReadTool(name) && !AiAssist.CanWrite()))
+                    continue
+                schema := this.schemas[name]
+                this.preparedTools.Push(JSON.stringify(Map("type", "function", "function", Map("name", "mcp_" name,
+                    "description", schema.Get("description", ""), "parameters", schema["inputSchema"])), 0))
+            }
+            return "`n本轮内置MCP已就绪，真实schema已通过mcp_*工具直接提供，第一优先使用，无需重复mcp_tools或再次查同一schema。mcp_*直接传该工具参数，不包name/arguments。修改当前宏仍用mcp_build_macro写回并核对；读取当前宏用read_macro，不猜ID。"
+        } catch as err {
+            return "`n本轮MCP预备未成功：" err.Message "。可使用已有原生工具完成支持的任务；不要重复等待或声称已调用MCP。"
+        }
+    }
 
     static Stop(*) {
         this.cancelled := true
         if (IsObject(this.client))
             try this.client.Stop()
         this.client := "", this.path := "", this.schemas := Map()
+        this.preparedProfile := "", this.preparedTools := []
     }
 
     static BundledPath() => A_WorkingDir "\Plugins\RMTMcps\RMTMcps.Core.dll"
 
-    static Ensure() {
-        if (!AiAssist.CanWrite())
-            throw Error("MCP生成配置需要写入权限。")
+    static Ensure(timeout := 10000) {
+        if (!AiAssist.CanReadFile())
+            throw Error("MCP需要读取权限。")
         path := this.BundledPath()
         path := AiAssist._ResolveUserPath(path, true)
         if (!FileExist(path) || !RegExMatch(path,"i)\.dll$"))
@@ -36,14 +71,14 @@ class AiMcp {
         DirCreate(root "\workspaces"), DirCreate(root "\output")
         this.client.Start(path,"",directory,root "\workspaces",root "\output")
         try {
-            result := this.Request("initialize",Map("protocolVersion","2024-11-05","capabilities",Map(),"clientInfo",Map("name","RMT-AI","version",RMT_VERSION)),10000)
+            result := this.Request("initialize",Map("protocolVersion","2024-11-05","capabilities",Map(),"clientInfo",Map("name","RMT-AI","version",RMT_VERSION)),timeout,false)
             if (!result.Has("capabilities") || !result["capabilities"].Has("tools"))
                 throw Error("MCP服务未提供指令生成工具。")
             this.client.Send(JSON.stringify(Map("jsonrpc","2.0","method","notifications/initialized"),0))
             this.schemas := Map()
             cursor := ""
             loop 10 {
-                page := this.Request("tools/list",cursor == "" ? Map() : Map("cursor",cursor),10000)
+                page := this.Request("tools/list",cursor == "" ? Map() : Map("cursor",cursor),timeout,false)
                 for tool in page.Get("tools",[])
                     this.schemas[tool["name"]] := tool
                 cursor := page.Get("nextCursor","")
@@ -62,13 +97,13 @@ class AiMcp {
         }
     }
 
-    static Request(method, parameters, timeout := 30000) {
+    static Request(method, parameters, timeout := 30000, writeRequired := true) {
         this.seq += 1
         id := this.seq
         this.client.Send(JSON.stringify(Map("jsonrpc","2.0","id",id,"method",method,"params",parameters),0))
         deadline := A_TickCount + timeout
         loop {
-            if (this.cancelled || !AiAssist.CanWrite())
+            if (this.cancelled || !AiAssist.CanReadFile() || (writeRequired && !AiAssist.CanWrite()))
                 throw Error("MCP请求已取消或权限已撤销。")
             line := String(this.client.TakeLine())
             if (line != "") {
@@ -220,7 +255,7 @@ class AiMcp {
                 delivery := document.Get("delivery", "")
                 if (!(delivery is Map) || !delivery.Has("base64"))
                     continue
-                for key in ["base64", "sandbox_target_path", "do_not_copy"] {
+                for key in ["base64", "sandbox_target_path", "do_not_copy", "send_workflow"] {
                     if (delivery.Has(key))
                         delivery.Delete(key)
                 }
@@ -231,19 +266,22 @@ class AiMcp {
         return result
     }
 
-    static Call(args) {
-        if (!AiAssist.CanWrite())
+    static Call(args, allowWeb := false) {
+        name := args["name"]
+        if (!this.IsReadTool(name) && !AiAssist.CanWrite())
             throw Error("MCP生成配置需要写入权限。")
         this.Ensure()
-        name := args["name"]
         if (!this.schemas.Has(name))
             throw Error("MCP工具不存在，请先mcp_tools查询实际schema。")
         parameters := args.Get("arguments",Map())
         if (Type(parameters) != "Map")
             throw Error("arguments必须是JSON对象。")
-        if (!AiAssist._NeedApproval("MCP工具：" name "`n" JSON.stringify(parameters,0)))
+        if (name == "parse_rmt" && RegExMatch(parameters.Get("source", ""), "i)^https?://")
+            && (!MainSoftData.IsDataReport || !allowWeb))
+            throw Error("读取网络配置需要开启在线功能，并在本条请求中明确要求联网。可直接解析本地.rmt文件。")
+        if (!this.IsReadTool(name) && !AiAssist._NeedApproval("MCP工具：" name "`n" JSON.stringify(parameters,0)))
             throw Error("用户拒绝审批。")
-        result := this.Request("tools/call",Map("name",name,"arguments",parameters))
+        result := this.Request("tools/call",Map("name",name,"arguments",parameters),30000,!this.IsReadTool(name))
         if (name == "generate_rmt_config" || name == "pack_rmt")
             result := this.HostFileResult(result)
         return JSON.stringify(Map("ok",result.Get("isError",false) ? JSON.false : JSON.true,"mcp_result",result,
