@@ -389,7 +389,7 @@ class RMTCMDGui {
         ; 禁用模块/启用模块：显示目标模块参数行（页签固定为宏表）
         IsShowFoldParam := (CmdStr == "禁用模块" || CmdStr == GetLang("禁用模块")
             || CmdStr == "启用模块" || CmdStr == GetLang("启用模块")
-            || CmdStr == "取消禁用模块" || CmdStr == GetLang("取消禁用模块"))
+            || CmdStr == "取消禁用模块")
         vis := IsShowFoldParam ? "Visible" : "Collapsed"
         this.ui.Update("FoldRow", "Visibility", vis)
         this._FitToContent()
@@ -441,7 +441,7 @@ class RMTCMDGui {
         ; 禁用模块/启用模块：保存目标页签符号 + 模块路径身份
         if (this._cmdType == "禁用模块" || this._cmdType == GetLang("禁用模块")
             || this._cmdType == "启用模块" || this._cmdType == GetLang("启用模块")
-            || this._cmdType == "取消禁用模块" || this._cmdType == GetLang("取消禁用模块")) {
+            || this._cmdType == "取消禁用模块") {
             foldIdx := Integer(this.ui.Query("FoldCombo>SelectedIndex")) + 1
             selTable := GetTableByID(this._foldTab)
             if (selTable) {
