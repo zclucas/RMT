@@ -137,8 +137,12 @@
         try this.ui.Update("GlobalSearch", "SelectionLength", "100000")
     }
 
-    ; 点击外框留白时，也把焦点交给搜索框。
+    ; 点击外框留白时，也把焦点交给搜索框；点在清空按钮上时不抢焦点。
     OnGlobalSearchBarDown(*) {
+        overClear := ""
+        try overClear := this.ui.Query("GlobalSearchClear>IsMouseOver")
+        if (overClear == "True")
+            return
         this._globalSearchLive := true
         this._FocusGlobalSearchBox()
     }
@@ -239,7 +243,8 @@
 
     OnGlobalSearchClear(*) {
         try this.ui.Update("GlobalSearch", "Text", "")
-        try this.ui.Update("GlobalSearch", "Focus", "True")
+        this._ApplyGlobalSearch("")
+        this._FocusGlobalSearchBox()
     }
 
     OnGlobalSearchKey(key, *) {

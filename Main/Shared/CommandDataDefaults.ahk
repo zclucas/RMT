@@ -265,7 +265,7 @@ CommandDefaultRules(cmd, data, defaults) {
             }
         case "RMT指令":
             use("MenuIndex", value("CmdStr") == "显示轮盘")
-            use("TableSymbol FoldID", value("CmdStr") == "禁用模块" || value("CmdStr") == "取消禁用模块")
+            use("TableSymbol FoldID", value("CmdStr") == "禁用模块" || value("CmdStr") == "启用模块" || value("CmdStr") == "取消禁用模块")
     }
     if (defaults.HasOwnProp("ErrMode"))
         use("ErrRetryCount ErrRetryInterval", value("ErrMode") == "retry")

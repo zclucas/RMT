@@ -1430,7 +1430,7 @@ ExcuteRMTCMDAction(Cmd, sourceTableID := "", sourceItemID := "") {
         case "禁用模块":
             ; §2：禁用指定页签下的模块（paramArr[4]=表 ID, paramArr[5]=模块路径身份 FoldID）
             RmtCmdSetFoldForbidState(paramArr, true)
-        case "取消禁用模块":
+        case "取消禁用模块", "启用模块":
             RmtCmdSetFoldForbidState(paramArr, false)
         case "休眠":
             OnSuspendHotkey()

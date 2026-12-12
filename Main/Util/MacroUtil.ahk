@@ -1965,7 +1965,7 @@ OnRMTCMD(tableItem, cmd, index) {
         if (cmdStr == "显示轮盘")
             cmdStr .= "⫶" (Data.HasOwnProp("MenuIndex") ? Data.MenuIndex : 1)
         ; §2 禁用模块/取消禁用模块：附加目标表 ID + 模块路径身份（⫶ 分隔，执行端按段取参）
-        if ((cmdStr == "禁用模块" || cmdStr == "取消禁用模块")
+        if ((cmdStr == "禁用模块" || cmdStr == "启用模块" || cmdStr == "取消禁用模块")
             && Data.HasOwnProp("TableSymbol") && Data.TableSymbol != "")
             cmdStr .= "⫶" Data.TableSymbol "⫶" Data.FoldID
         cmd := "RMT指令⫶" category "⫶" cmdStr
