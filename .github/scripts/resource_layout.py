@@ -1,7 +1,7 @@
 """Publish version catalogs and preserve shared dependencies before replacement.
 
 All writers run under the rmt-resource-publication Actions concurrency group.
-Catalogs are immutable; an archived logical filename overrides its shared copy.
+Stable catalogs are immutable; preview rebuilds use version-local overrides.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -303,25 +303,27 @@ class Store:
         if self.asset(tag, name) or (not self.github_only and any(a['name'] == name for a in mirror.attachments(mirror.release(tag)))):
             raise ValueError('Asset remains after removal: ' + tag + '/' + name)
 
-    def put_catalog(self, catalog, append_missing=False):
+    def put_catalog(self, catalog, append_missing=False, replace_preview=False):
         tag = catalog['tag']
+        if replace_preview and not mutable_tag(tag):
+            raise ValueError('Only preview catalogs can be replaced: ' + tag)
         previous = self.catalog(tag)
         if previous is not None and previous != catalog:
             additions = set(catalog['assets']) - set(previous['assets'])
             unchanged = ({k: v for k, v in previous.items() if k != 'assets'} ==
                          {k: v for k, v in catalog.items() if k != 'assets'} and
                          all(catalog['assets'].get(k) == v for k, v in previous['assets'].items()))
-            if not (append_missing and unchanged and additions and
+            if not (replace_preview or (append_missing and unchanged and additions and
                     additions <= {'Runtime_x64.zip', 'Runtime_x86.zip'} and
                     all(catalog['assets'][k]['scope'] == 'Patch' and catalog['assets'][k]['name'] == k
-                        for k in additions)):
+                        for k in additions))):
                 raise ValueError('Refusing to rewrite version catalog: ' + tag)
         path = self.directory / (tag + '-resources.json')
         if previous == catalog:
             path = self.download(tag, self.catalog_asset(tag))
         else:
             path.write_text(json.dumps(catalog, ensure_ascii=True, indent=2) + '\n', encoding='utf-8')
-        self.put(tag, CATALOG, path, replace=append_missing)
+        self.put(tag, CATALOG, path, replace=append_missing or replace_preview)
 
     def shared_indexes(self, scopes=('Common', 'Patch')):
         for scope in scopes:
@@ -544,7 +546,7 @@ def migrate(store):
                             build_assets=sorted(a['name'] for a in originals[tag] if a['name'] not in METADATA_FILES))
     # Commit catalogs only after every destination has been verified.
     for catalog in pending.values():
-        store.put_catalog(catalog)
+        store.put_catalog(catalog, replace_preview=mutable_tag(catalog['tag']))
     for source_tag, name, destination, renamed in plan:
         expected = store.asset(source_tag, name)
         if not expected:
@@ -663,9 +665,15 @@ def publish(store, directory, phase='all'):
                     raise ValueError('Pinned resource is absent')
                 stored_tag = tag if store.asset(tag, name) else pinned['scope']
                 if fingerprint(store.download(stored_tag, stored)) != fingerprint(path):
-                    raise ValueError('Published resource cannot be changed: ' + tag + '/' + name)
-                store.verify(stored_tag, stored['name'], pinned)
-                entries[name] = pinned
+                    if not mutable_tag(tag):
+                        raise ValueError('Published resource cannot be changed: ' + tag + '/' + name)
+                    # Rebuild previews in their own version scope. Never replace
+                    # Common/Patch files pinned by another published release.
+                    entry = store.put(tag, name, path, replace=True)
+                    entries[name] = dict(scope=tag, name=name, **entry)
+                else:
+                    store.verify(stored_tag, stored['name'], pinned)
+                    entries[name] = pinned
             elif name not in POLICY['versioned']:
                 scope = 'Patch' if name in POLICY['patch'] else 'Common'
                 alias = shared_name(name, arch)
@@ -694,8 +702,11 @@ def publish(store, directory, phase='all'):
                 entry = store.put(tag, name, path)
                 entries[name] = dict(scope=tag, name=name, **entry)
         if tag in known:
-            # Never refresh a historical catalog's Common/Patch dependencies on replay.
-            catalog = known[tag]
+            # Retain every unchanged dependency pin on replay.
+            catalog = dict(known[tag])
+            catalog['assets'] = dict(known[tag]['assets'])
+            if mutable_tag(tag):
+                catalog['assets'].update({path.name: entries[path.name] for path in paths})
             if {path.name for path in paths} != set(catalog['build_assets']):
                 raise ValueError('Published build asset set changed')
         else:
@@ -703,7 +714,7 @@ def publish(store, directory, phase='all'):
         pending[tag] = catalog
         result.append(tag)
     for catalog in pending.values():
-        store.put_catalog(catalog)
+        store.put_catalog(catalog, replace_preview=mutable_tag(catalog['tag']))
     finish_retirements(store, retirements)
     if phase == 'all':
         store.shared_indexes()
