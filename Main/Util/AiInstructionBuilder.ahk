@@ -207,7 +207,7 @@ class AiInstructionBuilder {
             choices["SearchMode"] := name == "搜索Combo" ? [2] : [0,1]
             choices["AllSort"] := ["上下左右","上下右左","下上左右","下上右左"]
             choices["SearchType"] := ["屏幕图片","屏幕颜色","屏幕文本","窗口图片","窗口颜色","窗口文本"]
-            choices["OcrEngine"] := ["","RapidOCR","Tesseract OCR","Windows OCR"]
+            choices["OcrEngine"] := ["","RapidOCR","RapidOCRLite","Tesseract OCR","Windows OCR"]
             choices["ColorMatch"] := [0,1]
         }
         return choices

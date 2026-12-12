@@ -20,7 +20,7 @@ class OcrLanguages {
             engine := RuntimeChoice.Key("OCRTypeValue", MainSoftData.OCRTypeValue)
         choices := [{key: "", label: GetLang("自动")}]
         switch engine {
-            case "RapidOCR": choices[1].label := GetLang(MainSoftData.RapidOcrModel == "tiny" ? "自动（49种语言）" : "自动（50种语言）")
+            case "RapidOCR", "RapidOCRLite": choices[1].label := GetLang(MainSoftData.RapidOcrModel == "tiny" ? "自动（49种语言）" : "自动（50种语言）")
             case "Tesseract OCR":
                 for code in this.InstalledTesseract()
                     choices.Push({key: code, label: GetLang(this.Tesseract.Get(code, code))})

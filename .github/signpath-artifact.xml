@@ -47,6 +47,9 @@
           <pe-file path="RapidOcr/64bit/RapidOcrOnnx.dll">
             <authenticode-sign />
           </pe-file>
+          <pe-file path="RapidOcrLite/64bit/rapidocrlite.dll">
+            <authenticode-sign />
+          </pe-file>
           <directory path="RMT">
             <pe-file-set>
               <include path="RMT.dll" />
@@ -171,6 +174,9 @@
             </pe-file-set>
           </directory>
           <pe-file path="RapidOcr/32bit/RapidOcrOnnx.dll">
+            <authenticode-sign />
+          </pe-file>
+          <pe-file path="RapidOcrLite/32bit/rapidocrlite.dll">
             <authenticode-sign />
           </pe-file>
           <directory path="RMT">

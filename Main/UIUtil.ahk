@@ -904,7 +904,7 @@ class CmdEditorForm {
 
     static OcrCombo(parent, name) {
         combo := this.Combo(parent, name)
-        for label in [GetLang("跟随全局"), "RapidOCR", "Tesseract OCR", "Windows OCR"]
+        for label in [GetLang("跟随全局"), "RapidOCR", "RapidOCRLite", "Tesseract OCR", "Windows OCR"]
             combo.Add("ComboBoxItem").Content(label)
         return combo
     }
