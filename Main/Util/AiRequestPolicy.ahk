@@ -116,10 +116,10 @@ class AiRequestPolicy {
             task := RegExReplace(request, "不要运行|不运行|不执行|不导入(?:当前配置)?", "")
             if (RegExMatch(request, "^(?:请帮我|帮我|请)?(?:生成|新建|新增|创建|修改|编辑|编写).*(?:宏|RMT配置|可复用配置|独立配置)")
                 && !RegExMatch(task, "[？?]|怎么|如何|能否|是否|为什么|什么|哪些|哪里|吗[。！!]*$|运行|执行|导入|(?:并|然后|再|接着)(?:打开|点击|按下|输入|截图|拖拽|激活)"))
-                return "macro"
+                return localRequest && this.IsStandaloneConfig(request) ? "config" : "macro"
             if (RegExMatch(request, "生成|新建|新增|创建|修改|编辑") && RegExMatch(request, "宏|RMT配置|可复用配置|独立配置")
                 && !RegExMatch(task, "[？?]|怎么|如何|能否|是否|为什么|什么|哪些|哪里|吗[。！!]*$|打开|点击|按下|输入文本|截图|拖拽|激活|立即|运行|执行"))
-                return "macro"
+                return localRequest && this.IsStandaloneConfig(request) ? "config" : "macro"
         }
         profile := hasAttachments ? "" : this.TaskProfile(text)
         ; 浏览器搜索仍直接操作浏览器；时效性问答和其他任务可使用检索工具。
@@ -131,6 +131,13 @@ class AiRequestPolicy {
                 return localProfile
         }
         return profile
+    }
+
+    ; 仅收紧明确的独立配置生成；修改当前宏、复合操作保留完整工具范围。
+    static IsStandaloneConfig(text) {
+        text := RegExReplace(text, "不导入(?:当前配置)?|不要运行|不运行|不执行", "")
+        return RegExMatch(text, "(?:生成|新建|创建).*(?:独立.*(?:RMT)?配置|(?:RMT)?配置文件)")
+            && !RegExMatch(text, "修改|编辑|删除|当前|选中|已有|附件|然后|接着|并且|覆盖|替换|读取|参考|根据|导入|保存到|另存|输出到|放到|存到|桌面|文件夹|工作区|路径|目录|[\\/]")
     }
 
     static RequiresExecution(text) {
@@ -147,6 +154,8 @@ class AiRequestPolicy {
             return false
         if (profile == "web")
             return InStr("|web_search|web_fetch|", "|" name "|") > 0
+        if (profile == "config")
+            return InStr("|mcp_generate_rmt_config|mcp_generate_rmt_instruction|mcp_rmt_instruction_schema|mcp_tools|mcp_call|", "|" name "|") > 0
         if (profile == "inspect")
             return InStr("|search_knowledge|list_macros|read_macro|read_macro_step|validate_macro|instruction_schema|read_file|list_dir|mcp_tools|mcp_call|mcp_parse_rmt|mcp_explain_rmt|mcp_validate_rmt|mcp_read_rmt_file|mcp_list_rmt_files|mcp_rmt_instruction_schema|", "|" name "|") > 0
         if (profile == "local_action")
@@ -163,6 +172,8 @@ class AiRequestPolicy {
     static AllowsCall(profile, name, args) {
         if (!this.AllowsTool(profile, name))
             return false
+        if (profile == "config" && name == "mcp_call")
+            return InStr("|generate_rmt_config|generate_rmt_instruction|rmt_instruction_schema|", "|" args.Get("name", "") "|") > 0
         if (profile == "inspect" && name == "mcp_call")
             return this.McpReadTool(args.Get("name", ""))
         if (this.DirectCommand(profile) != "")
