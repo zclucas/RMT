@@ -384,10 +384,10 @@ class ToolImageGui {
             this.IconButton(toolbar, "BtnImageUndo", 0xE7A7, "后退", "撤销").Margin("0,0,8,0").IsEnabled("False")
         }
         this.IconButton(toolbar, "BtnImageOpen", 0xE8B9, "选择图片")
-        fieldsScroll := body.Add("ScrollViewer").Grid_Row(1).Name("ImageFieldsScroll").Padding("0")
+        fieldsScroll := body.Add("ScrollViewer").Grid_Row(1).Name("ImageFieldsScroll").Padding("0").VerticalContentAlignment("Top").HorizontalContentAlignment("Left")
             .Height(this.ParameterHeight).VerticalScrollBarVisibility("Disabled").HorizontalScrollBarVisibility("Auto")
-        fields := fieldsScroll.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center")
-        exportFields := fields.Add("StackPanel").Orientation("Horizontal").Visibility(this.kind == "search" ? "Collapsed" : "Visible")
+        fields := fieldsScroll.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Top").HorizontalAlignment("Left")
+        exportFields := fields.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Top").Visibility(this.kind == "search" ? "Collapsed" : "Visible")
         format := this.ParameterRow(exportFields, "导出格式").Margin("0,0,12,0").Add("ComboBox").Grid_Column(1).Name("ImageFormat").MinHeight(28)
             .Width("{DynamicResource ImageToolParameterWidth}").HorizontalAlignment("Left").Margin("0")
         for name in ["PNG", "JPEG", "BMP", "TIFF"]
@@ -397,7 +397,7 @@ class ToolImageGui {
         this.Input(quality, "ImageQuality", "80").ToolTip("1–100")
         if (this.IsEditor()) {
             for mode in this.OperationOrder() {
-                panel := fields.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center").Name("ImagePanel_" mode).Visibility(mode == "crop" ? "Visible" : "Collapsed")
+                panel := fields.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Top").Name("ImagePanel_" mode).Visibility(mode == "crop" ? "Visible" : "Collapsed")
                 switch mode {
                     case "multi":
                         this.AddLiveSlider(panel, "匹配数量", "ImageMatchCount", 1, 8, 3, 1)
@@ -411,11 +411,11 @@ class ToolImageGui {
                     case "resize":
                         scaleGroup := panel.Add("StackPanel").VerticalAlignment("Top")
                         this.AddLiveSlider(scaleGroup, "缩放值", "ImageScale", 0.1, 4, 1, 0.01)
-                        scaleGroup.Add("CheckBox").Name("ImageKeepRatio").Content(GetLang("保持比例")).IsChecked("True").Margin(CmdEditorForm.LabelWidth() ",0,12,0")
+                        scaleGroup.Add("CheckBox").Name("ImageKeepRatio").Content(GetLang("保持比例")).IsChecked("True").Margin("0,0,12,0").HorizontalAlignment("Left")
                         this.Input(this.ParameterRow(panel, "宽度").Margin("0,0,12,0"), "ImageWidth", "")
                         this.Input(this.ParameterRow(panel, "高度").Margin("0,0,12,0"), "ImageHeight", "")
                     case "rotate": this.AddLiveSlider(panel, "角度", "ImageAngle", 0, 360, 0, 1)
-                    case "flip": this.AddChoice(panel, "翻转", "ImageFlip", ["不翻转", "水平翻转", "垂直翻转"])
+                    case "flip": this.AddChoice(panel, "翻转方向", "ImageFlip", ["不翻转", "水平翻转", "垂直翻转"])
                     case "replace":
                         this.Input(this.ParameterRow(panel, "色差").Margin("0,0,12,0"), "ImageColorTolerance", "0").ToolTip("0–255")
                         for spec in [["原色", "ImageFromColor", "FFFFFF"], ["新颜色", "ImageToColor", "FF0000"]] {
@@ -451,14 +451,14 @@ class ToolImageGui {
         work.Add("Canvas").Name("ImageEditOverlay").IsHitTestVisible("False")
         footer := body.Add("Grid").Grid_Row(3).Rows("Auto", "Auto")
         info := footer.Add("Grid").Height(24).Cols("*", "Auto").Margin("0,0,0,6")
-        info.Add("TextBlock").Name("ImageHelp").Text(this.OperationHelp()).ToolTip(this.OperationHelp())
+        info.Add("TextBlock").Name("ImageHelp").Text(this.OperationHelp())
             .VerticalAlignment("Center").TextTrimming("CharacterEllipsis").Margin("0,0,8,0").Foreground("{DynamicResource TextSub}")
         info.Add("TextBlock").Grid_Column(1).Name("ImageStatus").MaxWidth(190).FontSize(12).VerticalAlignment("Center")
             .TextTrimming("CharacterEllipsis").Foreground("{DynamicResource TextSub}")
         buttons := footer.Add("Grid").Grid_Row(1).Cols("*", "Auto", "*").Margin("0,0,0,20")
         this.IconButton(buttons, "BtnImageSave", 0, "确定", "确定", true)
             .Grid_Column(1).HorizontalAlignment("Center").IsEnabled("False")
-        buttons.Add("TextBlock").Grid_Column(0).Name("ImagePath").Margin("0,0,12,0").FontSize(12).VerticalAlignment("Bottom")
+        body.Add("TextBlock").Grid_Row(3).Name("ImagePath").Margin("-14,0,-14,0").FontSize("{Binding Source=" (10 * XAMLHost.GetUiScale()) "}").VerticalAlignment("Bottom")
             .Foreground("#808080").TextTrimming("CharacterEllipsis")
         return body
     }
@@ -498,12 +498,12 @@ class ToolImageGui {
         row := this.ParameterRow(parent, label).Margin("0,0,12,0").MinHeight(28)
         field := row.Add("Grid").Grid_Column(1).MinHeight(28).Cols("*", name == "ImageAngle" ? 72 : 52).Width(name == "ImageAngle" ? 200 : "{DynamicResource ImageToolParameterWidth}")
         field.Add("Slider").Name(name).Minimum(minimum).Maximum(maximum).Value(value)
-            .TickFrequency(step).IsSnapToTickEnabled("True").IsMoveToPointEnabled("True").VerticalAlignment("Center").Margin("0,0,6,0")
+            .TickFrequency(step).IsSnapToTickEnabled("True").IsMoveToPointEnabled("True").VerticalAlignment("Center").Margin("0")
         if (name == "ImageAngle")
             field.Add("TextBox").Grid_Column(1).Name(name "Value").Text(value).VerticalAlignment("Center")
                 .Style("{StaticResource RmtSingleLineTextBox}").ToolTip(GetLang("角度"))
         else
-            field.Add("TextBlock").Grid_Column(1).Name(name "Value").Text(value).VerticalAlignment("Center").TextAlignment("Right")
+            field.Add("TextBlock").Grid_Column(1).Name(name "Value").Text(value).VerticalAlignment("Center").TextAlignment("Left").HorizontalAlignment("Left").Margin("2,0,0,0")
     }
 
     ResetLiveParameters() {
@@ -717,7 +717,6 @@ class ToolImageGui {
     RefreshOperationHelp() {
         help := this.OperationHelp()
         this.ui.Update("ImageHelp", "Text", help)
-        this.ui.Update("ImageHelp", "ToolTip", help)
     }
 
     Current() => this.history.Length ? this.history[-1] : this.source

@@ -4058,3 +4058,4 @@ Excel 的 AHK 兼容方式需要安装 Microsoft Excel；也可在设置中改�
 拖动点位选择颜色与相对位置；相似度沿用搜索指令。=Arrastra los puntos para elegir colores y posiciones relativas; se usa la similitud de la búsqueda.
 所有点位共同匹配，改变图片后需重新选点。=Todos los puntos deben coincidir; vuelve a seleccionarlos tras cambiar la imagen.
 多点找色：{} 个点=Búsqueda de color multipunto: {} puntos
+翻转方向=Dirección de volteo
