@@ -60,7 +60,7 @@
     _FluentTilesXaml() {
         tiles := ""
         for i, icon in this._fluentCandidates {
-            tiles .= '<Button Name="FluentTile_' i '" Margin="3" Padding="5,8" MinHeight="120" Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextMain}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1" HorizontalContentAlignment="Stretch" Cursor="Hand" ToolTip="' EscapeXamlXml(icon["symbol"] "`n" icon["meaning"]) '">'
+            tiles .= '<Button Name="FluentTile_' i '" Margin="3" Padding="5,8" MinHeight="120" Background="{DynamicResource BgColor}" Foreground="{DynamicResource TextMain}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1" HorizontalContentAlignment="Stretch" Cursor="Hand" ToolTip="' EscapeXamlXml(icon["symbol"] "`n" icon["meaning"]) '">'
                 . '<StackPanel><Viewbox Width="32" Height="32" Margin="0,0,0,8"><Canvas Width="24" Height="24"><Path Data="' EscapeXamlXml(icon["data"]) '" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/></Canvas></Viewbox>'
                 . '<TextBlock Text="' EscapeXamlXml(icon["name"]) '" TextAlignment="Center" TextWrapping="Wrap" FontSize="10" Height="40"/>'
                 . '<TextBlock Text="' EscapeXamlXml(this._FluentMeaning(icon)) '" TextAlignment="Center" Foreground="{DynamicResource TextSub}" FontSize="10"/></StackPanel></Button>'
@@ -255,7 +255,7 @@
                 view.Add("Canvas").Width(24).Height(24).Add("Path").Name("FluentChainPath_" i).Data(data)
                     .SetMarkup("Fill", "{DynamicResource TextMain}")
             }
-            tiles .= '<Button xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Name="FluentGroup_' i '" Width="116" Margin="0,0,6,6" Padding="8" Foreground="{DynamicResource TextMain}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1" Cursor="Hand"><StackPanel>' preview.ToString()
+            tiles .= '<Button xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Name="FluentGroup_' i '" Width="116" Margin="0,0,6,6" Padding="8" Foreground="{DynamicResource TextMain}" Background="{DynamicResource BgColor}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1" Cursor="Hand"><StackPanel>' preview.ToString()
                 . '<TextBlock Text="' EscapeXamlXml(GetLang(label)) '" FontSize="16" TextAlignment="Center" Margin="0,5,0,3"/><TextBlock Name="FluentStatus_' i '" Text="' GetLang("未选择") '" FontSize="11" TextAlignment="Center" Foreground="{DynamicResource TextSub}"/></StackPanel></Button>'
         }
         return tiles

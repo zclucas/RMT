@@ -2,7 +2,7 @@
 
 ; =====================================================================
 ; 输入编辑器 —— XAML 迁移版（独立实现）
-; 类型：弹窗 / 状态 / 选择 / 选择文件 / 选择目录 / 多选（旧 继续 / 继续&取消 仍可打开已存指令）
+; 类型：弹窗 / 状态 / 单选 / 多选 / 选择文件 / 选择目录（旧 继续 / 继续&取消 仍可打开已存指令）
 ; =====================================================================
 
 class InputGui {
@@ -71,7 +71,7 @@ class InputGui {
         chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight)
 
         body := chrome.Body.Add("Grid").Margin("16,10,16,12")
-        ; 选项/默认值行：Grid 行 Auto（Collapsed 收成 0），行内 Height=36 与上下固定行同间隔。
+        ; 选项区按行编辑；切换为其他类型时整行折叠。
         body.Rows("36", "36", "36", "Auto", "Auto", "56")
         body.Cols(CmdEditorForm.PairColumns()*)
 
@@ -96,10 +96,20 @@ class InputGui {
         CmdEditorForm.Label(body, "提示").Grid_Row(2).Grid_Column(0).VerticalAlignment("Center")
         CmdEditorForm.TextBox(body, "PromptCon", 26).Grid_Row(2).Grid_Column(1).VerticalAlignment("Center")
 
-        optRow := body.Add("Grid").Grid_Row(3).Grid_ColumnSpan(2).Name("OptionsRow").Height(36).MinHeight(36)
-        optRow.Cols(CmdEditorForm.SingleColumns()*)
-        CmdEditorForm.Label(optRow, "选项").Grid_Column(0).ToolTip(GetLang("逗号分隔选项")).VerticalAlignment("Center")
-        CmdEditorForm.TextBox(optRow, "OptionsCon", 26).Grid_Column(1).VerticalAlignment("Center")
+        optRow := body.Add("Grid").Grid_Row(3).Grid_ColumnSpan(5).Name("OptionsRow").Margin("0,4")
+        optRow.Cols(CmdEditorForm.LabelWidth(), "*")
+        CmdEditorForm.Label(optRow, "选项").Grid_Column(0).VerticalAlignment("Top").Margin("0,5,0,0")
+        border := optRow.Add("Border").Grid_Column(1).BorderBrush("{DynamicResource ControlBorder}").BorderThickness(1).CornerRadius(4)
+        scroll := border.Add("ScrollViewer").Name("ChoicesScroll").Height(120)
+            .VerticalScrollBarVisibility("Auto").HorizontalScrollBarVisibility("Disabled")
+        list := scroll.Add("StackPanel").Margin("6,0")
+        list.Add("StackPanel").Name("ChoiceRows")
+        add := list.Add("Button").Name("AddChoice").ToolTip(GetLang("添加选项"))
+            .Width(28).Height(26).MinHeight(26).Padding("0").Cursor("Hand")
+            .HorizontalAlignment("Center").Margin("0,2")
+        add.InjectResources(XamlFluentButtonStyle())
+        add.Add("Path").Data("M 0,5 H 10 M 5,0 V 10").Width(12).Height(12).Stretch("Uniform")
+            .Stroke("{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}").StrokeThickness(1.2)
 
         defRow := body.Add("Grid").Grid_Row(4).Grid_ColumnSpan(5).Name("DefaultRow").Height(36).MinHeight(36)
         defRow.Cols(CmdEditorForm.PairColumns()*)
@@ -124,6 +134,7 @@ class InputGui {
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCancelClick"))
         BindCmdEditorChrome(this.ui, "#指令手册/输入", ObjBindMethod(this, "TriggerMacro"))
         this.ui.OnEvent("TypeCombo", "SelectionChanged", ObjBindMethod(this, "OnRefreshType"))
+        this.ui.OnEvent("AddChoice", "Click", XamlWin.BindCurrent(this, "OnAddChoice"))
         this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "OnClickSureBtn"))
     }
 
@@ -204,17 +215,20 @@ class InputGui {
         this._SetDDL("CancelTypeCombo", GetLangArr(["终止当前宏", "终止所有宏"]), GetLang(this.Data.CancelType))
         this._SetCombo("SaveNameCombo", GetGuiVarArr(), this.Data.SaveName)
         prompt := this.Data.Prompt
-        if (prompt == "")
-            prompt := InputDefaultPrompt()
+        if (prompt == "" || prompt == "提示文本" || prompt == InputDefaultPrompt())
+            prompt := InputDefaultPrompt(this.Data.Type)
+        this._promptType := this.Data.Type
         opts := this.Data.Options
         if (opts == "")
             opts := InputDefaultOptions()
         this._ComboPush("PromptCon", "Text", prompt)
-        this._ComboPush("OptionsCon", "Text", opts)
+        this._RenderOptions(InputOptionArr(opts))
         this._ComboPush("DefaultCon", "Text", this.Data.DefaultValue)
     }
 
     OnRefreshType(state := "", ctrl := "", event := "") {
+        if (this._batching)
+            return
         this.RefreshConVisable()
     }
 
@@ -223,17 +237,18 @@ class InputGui {
             return
         typeText := this.ui.Query("TypeCombo")
         IsState := typeText == GetLang("状态")
-        IsChoice := typeText == GetLang("选择")
+        IsChoice := typeText == GetLang("单选")
         IsMulti := typeText == GetLang("多选")
         IsGoOnAndCancel := typeText == GetLang("继续&取消")
 
         HasOptions := IsChoice || IsMulti
         HasRes := InputHasResult(GetLangKey(typeText))
         HasDefault := IsChoice || IsMulti || typeText == GetLang("弹窗")
-        if (this.ui.Query("PromptCon") == "")
-            this.ui.Update("PromptCon", "Text", InputDefaultPrompt())
-        if (HasOptions && this.ui.Query("OptionsCon") == "")
-            this.ui.Update("OptionsCon", "Text", InputDefaultOptions())
+        type := GetLangKey(typeText)
+        prompt := this.ui.Query("PromptCon")
+        if (prompt == "" || prompt == InputDefaultPrompt(this._promptType))
+            this.ui.Update("PromptCon", "Text", InputDefaultPrompt(type))
+        this._promptType := type
         if (IsState && this.ui.Query("DefaultCon") == "")
             this.ui.Update("DefaultCon", "Text", "1")
 
@@ -243,6 +258,57 @@ class InputGui {
         this.ui.Update("DefaultCon", "Visibility", HasDefault ? "Visible" : "Collapsed")
         this.ui.Update("ResultRow", "Visibility", HasRes ? "Visible" : "Collapsed")
         this.ui.Update("CancelRow", "Visibility", IsGoOnAndCancel ? "Visible" : "Collapsed")
+    }
+
+    _ReadOptions() {
+        if (this._options.Length == 0)
+            return []
+        if (this._options.Length == 1)
+            return [this.ui.Query("OptionLabel_1")]
+        fields := []
+        loop this._options.Length
+            fields.Push("OptionLabel_" A_Index)
+        state := this.ui.Query(fields*)
+        options := []
+        loop this._options.Length
+            options.Push(state.Get("OptionLabel_" A_Index, ""))
+        return options
+    }
+
+    _RenderOptions(options) {
+        this._options := options
+        this._ComboPush("ChoiceRows", "ClearItems", "")
+        for i, option in options {
+            name := "DeleteChoice_" i
+            row := XAML_Generator("Grid").Margin("0,2")
+            row.SetProp("xmlns", "http://schemas.microsoft.com/winfx/2006/xaml/presentation")
+            row.SetProp("xmlns:x", "http://schemas.microsoft.com/winfx/2006/xaml")
+            row.Cols("*", 8, 28)
+            CmdEditorForm.TextBox(row, "OptionLabel_" i, 26).VerticalAlignment("Center")
+            CmdEditorForm.DangerIconButton(row, name, 0xE74D, "删除").Grid_Column(2)
+                .IsEnabled(options.Length > 1 ? "True" : "False")
+            this._ComboPush("ChoiceRows", "AddXamlItem", row.ToString())
+            this._ComboPush("OptionLabel_" i, "Text", option)
+            if (this.ui.events.Has(name) && this.ui.events[name].Has("Click"))
+                this.ui.events[name]["Click"] := []
+            this.ui.OnEvent(name, "Click", this.OnDeleteChoice.Bind(this, i))
+        }
+    }
+
+    OnAddChoice(*) {
+        options := this._ReadOptions()
+        options.Push("")
+        this._RenderOptions(options)
+        this.ui.Update("ChoicesScroll", "ScrollToEnd", "")
+        this.ui.Update("OptionLabel_" options.Length, "Focus", "")
+    }
+
+    OnDeleteChoice(index, *) {
+        options := this._ReadOptions()
+        if (options.Length <= 1 || !options.Has(index))
+            return
+        options.RemoveAt(index)
+        this._RenderOptions(options)
     }
 
     OnClickSureBtn(state, ctrl, event) {
@@ -292,10 +358,15 @@ class InputGui {
         this.Data.SaveName := GetVarName(this.ui.Query("SaveNameCombo"))
         this.Data.Prompt := this.ui.Query("PromptCon")
         if (this.Data.Prompt == "")
-            this.Data.Prompt := "提示文本"
-        this.Data.Options := this.ui.Query("OptionsCon")
+            this.Data.Prompt := InputDefaultPrompt(this.Data.Type)
+        this.Data.Options := ""
+        for option in this._ReadOptions() {
+            option := Trim(option)
+            if (option != "")
+                this.Data.Options .= (this.Data.Options == "" ? "" : "`n") option
+        }
         if (this.Data.Options == "")
-            this.Data.Options := "选项一，选项二，选项三"
+            this.Data.Options := InputDefaultOptions()
         this.Data.DefaultValue := this.ui.Query("DefaultCon")
         if (this.Data.Type == "状态" && this.Data.DefaultValue == "")
             this.Data.DefaultValue := "1"

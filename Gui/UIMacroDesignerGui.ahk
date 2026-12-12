@@ -346,7 +346,7 @@ class UIMacroDesignerGui {
             .FontSize("11").VerticalAlignment("Center").Foreground("{DynamicResource TextSub}")
         colorPick := colorRow.Add("Button").Name("BtnTextColorPick").Grid_Column(1)
             .Width(32).Height(26).MinHeight(26).Padding("0").Cursor("Hand")
-            .Background("{DynamicResource InputBg}")
+            .Background("{DynamicResource BgColor}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
             .ToolTip(GetLang("选择文字颜色"))
         colorPick.Add("Border").Name("TextColorSwatch").Width(20).Height(14)

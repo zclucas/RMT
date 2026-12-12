@@ -120,7 +120,7 @@ class MacroGraphConnectionsMixin {
         }
         if (d.type == GetLang("输入")) {
             typeStr := d.HasOwnProp("inputType") ? GetLang(d.inputType) : GetLang("弹窗")
-            if (d.HasOwnProp("saveName") && d.saveName != "" && (d.inputType == "弹窗" || d.inputType == "状态" || d.inputType == "选择" || d.inputType == "多选"))
+            if (d.HasOwnProp("saveName") && d.saveName != "" && (d.inputType == "弹窗" || d.inputType == "状态" || d.inputType == "单选" || d.inputType == "选择" || d.inputType == "多选"))
                 return typeStr "  → " GetLang(d.saveName)
             return typeStr
         }

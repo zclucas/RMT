@@ -807,7 +807,7 @@ class CmdEditorForm {
         return item
     }
 
-    static DecorateComboItem(item) {
+    static DecorateComboItem(item, iconBefore := false) {
         if (!item._Props.Has("Content") || item._Props.Has("Tag") || item._Children.Length)
             return
         label := item._Props["Content"]
@@ -833,7 +833,7 @@ class CmdEditorForm {
         item._Props.Delete("Content")
         item.HorizontalContentAlignment("Stretch")
         content := item.Add("DockPanel").LastChildFill("True")
-        icon := content.Add("Grid").DockPanel_Dock("Right").Margin("12,0,0,0").VerticalAlignment("Center").Opacity("0.65")
+        icon := content.Add("Grid").DockPanel_Dock(iconBefore ? "Left" : "Right").Margin(iconBefore ? "0,0,6,0" : "12,0,0,0").VerticalAlignment("Center").Opacity("0.65")
         icon.Add("TextBlock").Text(glyph).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets")
             .Foreground("{DynamicResource TextSub}")
         content.Add("TextBlock").Text(label).VerticalAlignment("Center")
@@ -873,9 +873,9 @@ class CmdEditorForm {
         value := this.ComboItemXml(value)
     }
 
-    static ComboItemXml(value) {
+    static ComboItemXml(value, iconBefore := false) {
         item := XAML_Generator("ComboBoxItem").SetProp("xmlns", "http://schemas.microsoft.com/winfx/2006/xaml/presentation").Content(value)
-        this.DecorateComboItem(item)
+        this.DecorateComboItem(item, iconBefore)
         return item.ToString()
     }
 
@@ -977,7 +977,7 @@ class CmdEditorForm {
             .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(12)
             .Width(28).Height(26).MinHeight(26).Padding("0").Cursor("Hand").VerticalAlignment("Center")
             .Foreground("{DynamicResource ErrorColor}")
-        btn.InjectResources('<Style TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource DangerHoverBg}"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource DangerPressBg}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
+        btn.InjectResources('<Style TargetType="Button"><Setter Property="Background" Value="{DynamicResource BgColor}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource DangerHoverBg}"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource DangerPressBg}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
         return btn
     }
 
@@ -1069,7 +1069,7 @@ class ScreenAreaPreview {
 
     static ButtonStyle(crispBorder := false) {
         ; 左移的距离抵消边框与内边距，让内容与同列普通标签对齐。
-        return '<Style TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="Width" Value="' this.ButtonWidth '"/><Setter Property="HorizontalAlignment" Value="Left"/><Setter Property="Margin" Value="-7,0,-7,0"/><Setter Property="Padding" Value="6,0"/>'
+        return '<Style TargetType="Button"><Setter Property="Background" Value="{DynamicResource BgColor}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="Width" Value="' this.ButtonWidth '"/><Setter Property="HorizontalAlignment" Value="Left"/><Setter Property="Margin" Value="-7,0,-7,0"/><Setter Property="Padding" Value="6,0"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
             . '<Grid><Border x:Name="surface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3"'
             . (crispBorder ? ' SnapsToDevicePixels="True" UseLayoutRounding="True" RenderOptions.EdgeMode="Aliased"' : ' SnapsToDevicePixels="True" UseLayoutRounding="True"') '/>'

@@ -111,7 +111,7 @@ class LogCenterGui {
         fluentBtn := XamlFluentButtonStyle()
         for spec in [["BtnOpenDir", "打开目录", "0,0,8,0"], ["BtnClear", "清空", "0,0,8,0"], ["BtnExport", "导出", ""]] {
             b := btnRow.Add("Button").Name(spec[1]).Content(GetLang(spec[2])).Height(28).MinHeight(28).Padding("14,0")
-                .Background("{DynamicResource EditBg}").Foreground("{DynamicResource EditText}")
+                .Background("{DynamicResource BgColor}").Foreground("{DynamicResource TextMain}")
                 .BorderBrush("{DynamicResource EditStroke}").BorderThickness("1").Cursor("Hand")
             if (spec[3] != "")
                 b.Margin(spec[3])

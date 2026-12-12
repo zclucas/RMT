@@ -361,7 +361,7 @@
             .VerticalAlignment("Bottom")
         cancelBtn := sideBtns.Add("Button").Name("BtnCancel").Content(GetLang("取消")).Width(96).Height(32).MinHeight(32)
             .Cursor("Hand").ToolTip(GetLang("关闭并放弃本次点位修改"))
-            .Background("{DynamicResource EditBg}").Foreground("{DynamicResource EditText}")
+            .Background("{DynamicResource BgColor}").Foreground("{DynamicResource TextMain}")
             .BorderBrush("{DynamicResource EditStroke}").BorderThickness("1")
         cancelBtn.InjectResources(XamlFluentButtonStyle())
         sureBtn := sideBtns.Add("Button").Name("BtnSure").Content(GetLang("保存")).Width(96).Height(32).MinHeight(32)

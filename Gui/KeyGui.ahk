@@ -29,7 +29,7 @@ class KeyGui {
         this.TriggerAction := (*) => this.TriggerMacro()
 
         this.SelectColor := "{DynamicResource ActionBg}"
-        this.UnSelectColor := "{DynamicResource InputBg}"
+        this.UnSelectColor := "{DynamicResource BgColor}"
     }
 
     Hwnd() {
@@ -192,7 +192,7 @@ class KeyGui {
         btn := this._keyGrid.Add("Button").Name(name).Width(width).Height(KeyGui.KeyHeight)
             .SetProp("Canvas.Left", String(x - 20)).SetProp("Canvas.Top", String(y))
             .Content(display).FontSize(CmdEditorForm.FontSize()).Cursor("Hand").Padding("2,0").Tag("0")
-            .Background("{DynamicResource InputBg}").Foreground("{DynamicResource TextMain}")
+            .Background("{DynamicResource BgColor}").Foreground("{DynamicResource TextMain}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
         btn.InjectResources(FrontInfoGui._KeyPickBtnStyle())
         this.ConMap.Set(value, name)
@@ -235,7 +235,7 @@ class KeyGui {
         this._keySeq += 1
         name := "KeyBtn_" this._keySeq
         btn := parent.Add("Button").Name(name).Height(32).Margin("4").Padding("8,0").Cursor("Hand").Tag("0")
-            .Background("{DynamicResource InputBg}").Foreground("{DynamicResource TextMain}")
+            .Background("{DynamicResource BgColor}").Foreground("{DynamicResource TextMain}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness(1)
         btn.InjectResources(FrontInfoGui._KeyPickBtnStyle())
         this._AddIconKeyContent(btn, display, glyphs, badge)
@@ -353,7 +353,7 @@ class KeyGui {
             this._keySeq += 1
             name := "KeyBtn_" this._keySeq
             btn := parent.Add("Button").Name(name).Height(32).Margin("4").Padding("8,0").Tag("0").Cursor("Hand")
-                .Background("{DynamicResource InputBg}").Foreground("{DynamicResource TextMain}")
+                .Background("{DynamicResource BgColor}").Foreground("{DynamicResource TextMain}")
                 .BorderBrush("{DynamicResource InputStroke}").BorderThickness(1).ToolTip(GetLang(def[2]))
             btn.InjectResources(FrontInfoGui._KeyPickBtnStyle())
             this._AddIconKeyContent(btn, GetLang(def[2]), def[3], "", def[1] == "Media_Play_Pause" ? KeyGui._PlayPauseIconData() : "")

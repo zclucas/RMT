@@ -2357,7 +2357,7 @@ OnInput(tableItem, cmd, index) {
             InputPopUp(Data, tableItem, index)
         case "状态":
             InputStateValue(Data, tableItem, index)
-        case "选择":
+        case "单选", "选择":
             InputChoice(Data, tableItem, index, false)
         case "选择文件":
             InputPickFile(Data, tableItem, index)

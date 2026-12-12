@@ -164,7 +164,7 @@ class ShareCenterGui {
 
     _AddBtn(parent, name, content, width) {
         btn := parent.Add("Button").Name(name).Content(content)
-            .Background("{DynamicResource EditBg}").Foreground("{DynamicResource EditText}")
+            .Background("{DynamicResource BgColor}").Foreground("{DynamicResource TextMain}")
             .BorderBrush("{DynamicResource EditStroke}").BorderThickness("1")
             .FontSize(12).Cursor("Hand").Width(width).Height(28)
         btn.InjectResources(this._btnStyle)
@@ -685,12 +685,12 @@ class ShareCenterGui {
             . '<StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">'
             . '<Button Name="' infoName '" Content="' GetLang("详情") '"'
             . ' Width="52" Height="24" Cursor="Hand" FontSize="12"'
-            . ' Background="{DynamicResource EditBg}" Foreground="{DynamicResource EditText}"'
+            . ' Background="{DynamicResource BgColor}" Foreground="{DynamicResource TextMain}"'
             . ' BorderBrush="{DynamicResource EditStroke}" BorderThickness="1">'
             . XamlFluentButtonStyleElement() '</Button>'
             . '<Button Name="' btnName '" Content="' GetLang("下载") '"'
             . ' Width="52" Height="24" Margin="8,0,0,0" Cursor="Hand" FontSize="12"'
-            . ' Background="{DynamicResource EditBg}" Foreground="{DynamicResource EditText}"'
+            . ' Background="{DynamicResource BgColor}" Foreground="{DynamicResource TextMain}"'
             . ' BorderBrush="{DynamicResource EditStroke}" BorderThickness="1">'
             . XamlFluentButtonStyleElement() '</Button>'
             . '</StackPanel>'

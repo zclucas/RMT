@@ -330,7 +330,7 @@ class SearchComboGui {
     }
 
     _ThemeHoverBtnStyle() {
-        return '<Button.Style><Style TargetType="Button"><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
+        return '<Button.Style><Style TargetType="Button"><Setter Property="Background" Value="{DynamicResource BgColor}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
             . '<Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3">'
             . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>'
             . '<ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True">'
@@ -507,7 +507,7 @@ class SearchComboGui {
             . ' FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="' XAMLHost.FontSize() '" Content="' icon '"'
             . ' ToolTip="' tip '" Foreground="{DynamicResource TextMain}" UseLayoutRounding="True" SnapsToDevicePixels="True"'
             . ' Background="{DynamicResource BgColor}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1">'
-            . '<Button.Style><Style TargetType="Button"><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
+            . '<Button.Style><Style TargetType="Button"><Setter Property="Background" Value="{DynamicResource BgColor}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
             . '<Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"'
             . ' BorderThickness="1" CornerRadius="3" SnapsToDevicePixels="True" UseLayoutRounding="True">'
             . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>'

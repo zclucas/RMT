@@ -22,7 +22,7 @@ class BrowserKeyPickerGui {
         this._keySeq := 0
 
         this.SelectColor := "{DynamicResource ActionBg}"
-        this.UnSelectColor := "{DynamicResource InputBg}"
+        this.UnSelectColor := "{DynamicResource BgColor}"
     }
 
     Hwnd() {
@@ -104,7 +104,7 @@ class BrowserKeyPickerGui {
         btn := this._keyGrid.Add("Button").Name(name).Width(width).Height(25)
             .SetProp("Canvas.Left", String(x)).SetProp("Canvas.Top", String(y))
             .Content(display).FontSize(11).Cursor("Hand").Padding("2,0").Tag("0")
-            .Background("{DynamicResource InputBg}").Foreground("{DynamicResource TextMain}")
+            .Background("{DynamicResource BgColor}").Foreground("{DynamicResource TextMain}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
         btn.InjectResources(FrontInfoGui._KeyPickBtnStyle())
         this.ConMap.Set(value, name)

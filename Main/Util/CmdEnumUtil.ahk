@@ -339,6 +339,8 @@ CmdEnumNorm(cmd, Data) {
         case "按键":
             CmdEnumSet(Data, "KeyType", CmdEnumKeyActNames())
         case "输入":
+            if (Data.HasOwnProp("Type") && GetLangKey(Data.Type) == "选择")
+                Data.Type := "单选"
             types := InputTypeKeys("继续")
             types.Push("继续&取消")
             CmdEnumSetKey(Data, "Type", types)

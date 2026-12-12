@@ -710,7 +710,7 @@
     <Style TargetType="Button">
         <Setter Property="Foreground" Value="{DynamicResource TextMain}"/>
         <Setter Property="FocusVisualStyle" Value="{DynamicResource GlobalFocusVisual}"/>
-        <Setter Property="Background" Value="#10FFFFFF"/>
+        <Setter Property="Background" Value="{DynamicResource BgColor}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="Padding" Value="10,0"/>
@@ -767,7 +767,7 @@
     <!-- Icon Button -->
     <Style x:Key="IconButton" TargetType="Button">
         <Setter Property="Foreground" Value="{DynamicResource TextMain}"/>
-        <Setter Property="Background" Value="#10FFFFFF"/>
+        <Setter Property="Background" Value="{DynamicResource BgColor}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="Width" Value="36"/>
@@ -796,7 +796,7 @@
     <!-- Split Button -->
     <Style x:Key="SplitButton" TargetType="ToggleButton">
         <Setter Property="Foreground" Value="{DynamicResource TextMain}"/>
-        <Setter Property="Background" Value="#10FFFFFF"/>
+        <Setter Property="Background" Value="{DynamicResource BgColor}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="Padding" Value="10,0"/>

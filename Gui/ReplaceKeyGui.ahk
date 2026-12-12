@@ -20,7 +20,7 @@ class ReplaceKeyGui {
         this._keySeq := 0
 
         this.SelectColor := "#19C930"
-        this.UnSelectColor := "{DynamicResource InputBg}"
+        this.UnSelectColor := "{DynamicResource BgColor}"
     }
 
     Hwnd() {
@@ -213,7 +213,7 @@ class ReplaceKeyGui {
         btn := this._keyGrid.Add("Button").Name(name).Width(width).Height(24)
             .SetProp("Canvas.Left", String(x)).SetProp("Canvas.Top", String(y))
             .Content(display).FontSize(11).Cursor("Hand").Padding("2,0")
-            .Background("{DynamicResource InputBg}").Foreground("{DynamicResource TextMain}")
+            .Background("{DynamicResource BgColor}").Foreground("{DynamicResource TextMain}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
         btn.InjectResources(XamlFluentButtonStyle())
         ff := MySoftData.GetJoyBtnFontFamily(value)

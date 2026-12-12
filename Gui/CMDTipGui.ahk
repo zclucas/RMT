@@ -443,7 +443,7 @@ class CMDTipGui {
             .HorizontalAlignment("Left").VerticalAlignment("Center").Padding("3,1")
             .BorderThickness(0).CornerRadius(4)
             .Visibility("Collapsed").IsHitTestVisible("False")
-        keyFrame.InjectResources('<Style x:Key="RmtMonitorKey" TargetType="Button"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>'
+        keyFrame.InjectResources('<Style x:Key="RmtMonitorKey" TargetType="Button"><Setter Property="Background" Value="{DynamicResource BgColor}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
             . '<Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3" Padding="{TemplateBinding Padding}">'
             . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>'

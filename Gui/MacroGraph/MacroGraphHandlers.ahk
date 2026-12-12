@@ -1253,6 +1253,8 @@ class MacroGraphHandlersMixin {
     }
 
     _InputTypeIndex(typeKey) {
+        if (typeKey == "选择")
+            typeKey := "单选"
         typeNames := GetLangArr(InputTypeKeys(typeKey))
         target := GetLang(typeKey)
         Loop typeNames.Length {

@@ -89,8 +89,10 @@ SplitInputReqArgs(args) {
 EnsureInputData(Data) {
     if (!IsObject(Data))
         return
+    if (ObjHasOwnProp(Data, "Type") && Data.Type == "选择")
+        Data.Type := "单选"
     if (!ObjHasOwnProp(Data, "Prompt"))
-        Data.Prompt := "提示文本"
+        Data.Prompt := InputDefaultPrompt(InputField(Data, "Type", "弹窗"))
     if (!ObjHasOwnProp(Data, "Options"))
         Data.Options := "选项一，选项二，选项三"
     if (!ObjHasOwnProp(Data, "DefaultValue"))
@@ -103,14 +105,14 @@ EnsureInputData(Data) {
 }
 
 InputTypeKeys(current := "") {
-    keys := ["弹窗", "状态", "选择", "选择文件", "选择目录", "多选"]
+    keys := ["弹窗", "状态", "单选", "多选", "选择文件", "选择目录"]
     if (current == "继续" || current == "继续&取消")
         keys.Push(current)
     return keys
 }
 
 InputHasResult(type) {
-    return type == "弹窗" || type == "状态" || type == "选择" || type == "选择文件" || type == "选择目录" || type == "多选"
+    return type == "弹窗" || type == "状态" || (type == "单选" || type == "选择") || type == "选择文件" || type == "选择目录" || type == "多选"
 }
 
 InputField(Data, prop, def := "") {
@@ -122,7 +124,16 @@ InputTimeoutArg(Data) {
     return ms > 0 ? "to=" ms : ""
 }
 
-InputDefaultPrompt() {
+InputDefaultPrompt(type := "") {
+    switch type {
+        case "弹窗": return GetLang("请输入内容")
+        case "状态": return GetLang("请选择状态")
+        case "单选", "选择": return GetLang("请选择一个选项")
+        case "多选": return GetLang("请选择一个或多个选项")
+        case "选择文件": return GetLang("请选择文件")
+        case "选择目录": return GetLang("请选择目录")
+        case "继续", "继续&取消": return GetLang("请确认后继续")
+    }
     return GetLang("提示文本")
 }
 

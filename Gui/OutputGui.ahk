@@ -84,9 +84,7 @@ class OutputGui {
         ; 行0：输出类型 + 备注（白底，内边距与下拉框一致）
         CmdEditorForm.Label(body, "输出方式").Grid_Row(0).Grid_Column(0).VerticalAlignment("Center").Margin("0")
         ot := body.Add("ComboBox").Grid_Row(0).Grid_Column(1).Name("OutputTypeCombo").Height(26).MinHeight(26).VerticalAlignment("Center")
-        ; §21.4：字符变量类型已移除（改由 变量指令-字符 的「编辑」按钮构建）
-        for t in GetLangArr(["发送内容", "粘贴内容", "悬浮显示", "宏监视器", "复制到剪切板"])
-            ot.Add("ComboBoxItem").Content(t)
+        ; 输出方式选项由 Init 统一填充，保留原始字符串供回读与保存。
         CmdEditorForm.Label(body, "备注").Grid_Row(0).Grid_Column(3).VerticalAlignment("Center")
         CmdEditorForm.TextBox(body, "RemarkCon", 26).Grid_Row(0).Grid_Column(4).VerticalAlignment("Center")
 
@@ -186,7 +184,12 @@ class OutputGui {
         for it in items {
             if (it == "")
                 continue
-            this._ComboPush(comboName, "AddItem", it)
+            if (comboName == "OutputTypeCombo")
+                this._ComboPush(comboName, "AddXamlItem", this._OutputTypeItemXml(it))
+            else if (comboName == "VariCombo")
+                this._ComboPush(comboName, "AddXamlItem", CmdEditorForm.ComboItemXml(it, true))
+            else
+                this._ComboPush(comboName, "AddItem", it)
         }
         for i, it in items {
             if (it == text) {
@@ -195,6 +198,18 @@ class OutputGui {
             }
         }
         this._ComboPush(comboName, "SelectedIndex", "0")
+    }
+
+    ; Content 保留原始文字，图标仅用于显示，不进入输出方式的保存值。
+    _OutputTypeItemXml(label) {
+        static glyphs := Map("发送内容", 0xE724, "粘贴内容", 0xE77F, "悬浮显示", 0xE8A7, "宏监视器", 0xE9D9, "复制到剪切板", 0xE8C8)
+        item := XAML_Generator("ComboBoxItem").SetProp("xmlns", "http://schemas.microsoft.com/winfx/2006/xaml/presentation")
+            .Content(label).TextSearch_Text(label)
+        panel := item.Add("ComboBoxItem.ContentTemplate").Add("DataTemplate").Add("StackPanel").Orientation("Horizontal")
+        panel.Add("TextBlock").Text(Chr(glyphs[GetLangKey(label)])).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets")
+            .FontSize(16).Margin("0,0,6,0").VerticalAlignment("Center").Foreground("{DynamicResource TextSub}")
+        panel.Add("TextBlock").Text(label).VerticalAlignment("Center")
+        return item.ToString()
     }
 
     ; 可编辑 ComboBox：候选项 + 当前文本

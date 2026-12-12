@@ -306,7 +306,7 @@ class TimingGui {
         btn := parent.Add("Button").Name(name)
             .Width(28).Height(26).MinHeight(26).Margin("6,0,0,0").Cursor("Hand")
             .VerticalAlignment("Center")
-            .Background("{DynamicResource EditBg}").Foreground("{DynamicResource EditText}")
+            .Background("{DynamicResource BgColor}").Foreground("{DynamicResource TextMain}")
             .BorderBrush("{DynamicResource EditStroke}").BorderThickness("1")
         btn.InjectResources(this._editBtnStyle)
         icon := btn.Add("TextBlock").Text(Chr(0xE787)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets")
@@ -635,7 +635,7 @@ class TimingGui {
         okBtn.InjectResources(this._btnStyle)
 
         cancelBtn := btnRow.Add("Button").Name("BtnPickerCancel").Content(GetLang("取消"))
-            .Background("{DynamicResource EditBg}").Foreground("{DynamicResource EditText}")
+            .Background("{DynamicResource BgColor}").Foreground("{DynamicResource TextMain}")
             .BorderBrush("{DynamicResource EditStroke}").BorderThickness("1")
             .FontSize(12).Cursor("Hand").Width(80).Height(28)
         cancelBtn.InjectResources(this._editBtnStyle)

@@ -164,7 +164,7 @@ class ConfigMergeGui {
 
     _AddBtn(parent, name, content, width) {
         btn := parent.Add("Button").Name(name).Content(content)
-            .Background("{DynamicResource EditBg}").Foreground("{DynamicResource EditText}")
+            .Background("{DynamicResource BgColor}").Foreground("{DynamicResource TextMain}")
             .BorderBrush("{DynamicResource EditStroke}").BorderThickness("1")
             .FontSize(12).Cursor("Hand").Width(width).Height(28)
         btn.InjectResources(this._btnStyle)

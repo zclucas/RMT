@@ -109,7 +109,7 @@ class ToolRecordSettingGui {
         CmdEditorForm.WindowBindingCombo(rowBg2, "BackgroundWinCon").Grid_Column(1).Height(26).MinHeight(26).Margin("4,0,0,0").FontSize(11)
         editBgBtn := rowBg2.Add("Button").Grid_Column(2).Name("BtnEditBgWin").Content(GetLang("编辑")).Height(26).MinHeight(26)
             .HorizontalAlignment("Left").Margin("6,0,0,0").Cursor("Hand")
-            .Background("{DynamicResource EditBg}").Foreground("{DynamicResource EditText}")
+            .Background("{DynamicResource BgColor}").Foreground("{DynamicResource TextMain}")
             .BorderBrush("{DynamicResource EditStroke}").BorderThickness("1")
         editBgBtn.InjectResources(XamlFluentButtonStyle())
 

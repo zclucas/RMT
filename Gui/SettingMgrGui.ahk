@@ -170,7 +170,7 @@ class SettingMgrGui {
             "BtnLoad", 0xE8E5, "BtnPack", 0xE8B6,
             "BtnCourse", 0xE8A5, "BtnDel", 0xE74D)
         btn := parent.Add("Button").Name(name)
-            .Background("{DynamicResource EditBg}").Foreground("{DynamicResource EditText}")
+            .Background("{DynamicResource BgColor}").Foreground("{DynamicResource TextMain}")
             .BorderBrush("{DynamicResource EditStroke}").BorderThickness("1")
             .FontSize(12).Cursor("Hand").Width(width).Height(28)
         btnStyle := this._btnStyle

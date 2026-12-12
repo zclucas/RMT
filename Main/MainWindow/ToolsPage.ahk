@@ -90,7 +90,7 @@
         ; 与外框贴齐：不再额外垫边；卡片间距仍由 cardGap 负责。
         toolXaml := '<StackPanel ' ns ' Margin="0" TextElement.Foreground="{DynamicResource TextMain}"><StackPanel.Resources>'
             . '<Style x:Key="ToolTileBtn" TargetType="Button">'
-            . '<Setter Property="Background" Value="{DynamicResource InputBg}"/>'
+            . '<Setter Property="Background" Value="{DynamicResource BgColor}"/>'
             . '<Setter Property="Foreground" Value="{DynamicResource TextMain}"/>'
             . '<Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>'
             . '<Setter Property="BorderThickness" Value="1"/>'

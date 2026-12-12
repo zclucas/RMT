@@ -160,7 +160,7 @@ class TriggerStrGui {
         btn := this._charGrid.Add("Button").Name(name).Width(44).Height(28)
             .SetProp("Canvas.Left", String(x)).SetProp("Canvas.Top", String(y))
             .Content(ch).FontSize(12).Cursor("Hand").Padding("0")
-            .Background("{DynamicResource InputBg}").Foreground("{DynamicResource TextMain}")
+            .Background("{DynamicResource BgColor}").Foreground("{DynamicResource TextMain}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
         btn.InjectResources(XamlFluentButtonStyle())
         this.ConMap.Set(ch, name)

@@ -262,7 +262,7 @@ class VoiceGui {
             . '</Border>'
             . '<Button Name="' del '" Width="16" Height="16" Padding="0"'
             . ' HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-4,-8,0" Panel.ZIndex="1"'
-            . ' Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1" Cursor="Hand" Focusable="False"'
+            . ' Background="{DynamicResource BgColor}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1" Cursor="Hand" Focusable="False"'
             . ' ToolTip="' this._XmlEsc(GetLang("删除")) '">'
             . '<Button.Template><ControlTemplate TargetType="Button">'
             . '<Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Width="16" Height="16">'

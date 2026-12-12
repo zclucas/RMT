@@ -31,7 +31,7 @@ class KeyCheckGui {
         this._keySeq := 0
 
         this.SelectColor := "{DynamicResource ActionBg}"
-        this.UnSelectColor := "{DynamicResource InputBg}"
+        this.UnSelectColor := "{DynamicResource BgColor}"
     }
 
     Hwnd() {
@@ -176,7 +176,7 @@ class KeyCheckGui {
         btn := this._keyGrid.Add("Button").Name(name).Width(width).Height(KeyCheckGui.KeyHeight)
             .SetProp("Canvas.Left", String(x - 20)).SetProp("Canvas.Top", String(y))
             .Content(display).FontSize(CmdEditorForm.FontSize()).Cursor("Hand").Padding("2,0").Tag("0")
-            .Background("{DynamicResource InputBg}").Foreground("{DynamicResource TextMain}")
+            .Background("{DynamicResource BgColor}").Foreground("{DynamicResource TextMain}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
         btn.InjectResources(FrontInfoGui._KeyPickBtnStyle())
         this.ConMap.Set(value, name)
@@ -219,7 +219,7 @@ class KeyCheckGui {
         this._keySeq += 1
         name := "KeyBtn_" this._keySeq
         btn := parent.Add("Button").Name(name).Height(32).Margin("4").Padding("8,0").Cursor("Hand").Tag("0")
-            .Background("{DynamicResource InputBg}").Foreground("{DynamicResource TextMain}")
+            .Background("{DynamicResource BgColor}").Foreground("{DynamicResource TextMain}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness(1)
         btn.InjectResources(FrontInfoGui._KeyPickBtnStyle())
         this._AddIconKeyContent(btn, display, glyphs, badge)
