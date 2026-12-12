@@ -14,6 +14,7 @@ class RapidOcrLite {
     static _bgra2rgbPtr := 0
 
     __New(path, mode := 1, model := "tiny") {
+        this.root := path
         this.model := model
         if (model != "tiny" && model != "small" && model != "medium")
             throw ValueError("Invalid RapidOCR model: " model)
@@ -151,9 +152,54 @@ class RapidOcrLite {
         return this._RecognizeImage(this._imgBuf, allresult)
     }
 
-    ; Accepts a pointer/Buffer to `rpocr_image { int width; int height; const uint8_t* rgb; }`
+    ocr_from_file(path, param := 0, allresult := false) {
+        bitmap := Gdip_CreateBitmapFromFile(path)
+        if (!bitmap)
+            throw Error("RapidOCRLite 无法读取截图文件。")
+        locked := false
+        try {
+            width := Gdip_GetImageWidth(bitmap), height := Gdip_GetImageHeight(bitmap)
+            if (Gdip_LockBits(bitmap, 0, 0, width, height, &stride, &bits, &bitmapData))
+                throw Error("RapidOCRLite 无法锁定截图位图。")
+            locked := true
+            data := Buffer(A_PtrSize + 16, 0)
+            NumPut('ptr', bits, data, 0)
+            NumPut('uint', stride, 'int', width, 'int', height, 'int', 4, data, A_PtrSize)
+            return this.ocr_from_bitmapdata(data, param, allresult)
+        } finally {
+            if (locked)
+                Gdip_UnlockBits(bitmap, &bitmapData)
+            Gdip_DisposeImage(bitmap)
+        }
+    }
+
     ocr_from_mat(mat, param := 0, allresult := false) {
-        return this._RecognizeImage(mat, allresult)
+        if (!mat)
+            throw ValueError("RapidOCRLite 窗口截图为空。")
+        ; OpenCV 返回 cv::Mat，不能直接传给布局不同的 rpocr_image。
+        ; 通过现有导出转换，避免依赖原生 Mat 的内部结构和指针宽度。
+        cacheDir := this.root "\Cache\RapidOcrLite"
+        DirCreate(cacheDir)
+        name := Buffer(32768 * 2, 0)
+        if (!DllCall("GetTempFileNameW", "str", cacheDir, "str", "rmt", "uint", 0, "ptr", name))
+            throw OSError()
+        temp := StrGet(name), path := temp ".bmp"
+        try {
+            shortDir := Buffer(32768 * 2, 0)
+            nativeDir := DllCall("GetShortPathNameW", "str", cacheDir, "ptr", shortDir, "uint", 32768) ? StrGet(shortDir) : cacheDir
+            encoded := Buffer(StrPut(nativeDir, "CP0"))
+            StrPut(nativeDir, encoded, "CP0")
+            if (StrGet(encoded, "CP0") != nativeDir)
+                throw Error("RapidOCRLite 无法访问截图缓存路径。")
+            SplitPath(path, &fileName)
+            path := nativeDir "\" fileName
+            if (!DllCall("RMT_OpenCV.dll\SaveMatToFile", "ptr", mat, "astr", path, "cdecl int"))
+                throw Error("RapidOCRLite 无法转换窗口截图。")
+            return this.ocr_from_file(path, param, allresult)
+        } finally {
+            try FileDelete(path)
+            try FileDelete(temp)
+        }
     }
 
     _RecognizeImage(img, allresult := false) {

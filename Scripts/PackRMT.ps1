@@ -1,4 +1,4 @@
-# RMT 自动打包脚本
+﻿# RMT 自动打包脚本
 # 使用 Ahk2Exe.exe 编译主程序、Worker 和更新程序
 # 此脚本需要编码格式为UTF-8 BOM 或者 UTF-16才能正常运行
 # 若运行直接闪退，请在powershell执行：Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
@@ -311,7 +311,7 @@ function Compile {
 
     # /silent：禁用所有消息框（编译失败不再弹窗），错误写入 stderr、成功信息写入 stdout。
     # 日志重定向到文件后统一打印/清理。详见官方文档 Scripts.htm#ahk2exe。
-    $logDir = Join-Path $ProjectRoot "Log"
+    $logDir = Join-Path $ProjectRoot "Cache\Build"
     if (-not (Test-Path $logDir)) {
         New-Item -ItemType Directory -Path $logDir -Force | Out-Null
     }
@@ -1120,6 +1120,31 @@ function Copy-RuntimePlugins {
     $browserDll = if ($Arch -eq "x86") { "Plugins\Browser\x86\RMT_Browser.dll" } else { "Plugins\Browser\RMT_Browser.dll" }
     $bundles = @(
         @{
+            Name = "Audio/Start.wav"
+            Src  = "Audio\Start.wav"
+            Dst  = "Audio\Start.wav"
+        },
+        @{
+            Name = "Audio/End.wav"
+            Src  = "Audio\End.wav"
+            Dst  = "Audio\End.wav"
+        },
+        @{
+            Name = "Audio/Stop.wav"
+            Src  = "Audio\Stop.wav"
+            Dst  = "Audio\Stop.wav"
+        },
+        @{
+            Name = "ScreenCapture/ScreenCapture.exe"
+            Src  = "Plugins\ScreenCapture\ScreenCapture.exe"
+            Dst  = "Plugins\ScreenCapture\ScreenCapture.exe"
+        },
+        @{
+            Name = "ViGEm/ViGEmWrapper.dll"
+            Src  = "Plugins\ViGEm\ViGEmWrapper.dll"
+            Dst  = "Plugins\ViGEm\ViGEmWrapper.dll"
+        },
+        @{
             Name = "ViGEm/installer/ViGEmBus.exe"
             Src  = "Plugins\ViGEm\installer\ViGEmBus.exe"
             Dst  = "Plugins\ViGEm\installer\ViGEmBus.exe"
@@ -1210,6 +1235,8 @@ function Copy-RuntimePlugins {
             }
             Copy-IntoRelease -Source $src -Destination $dst
             Write-Log "  已复制: $($item.Name)" "Gray"
+        } elseif ($Strict) {
+            throw "发行组件缺失: $($item.Name)"
         } else {
             Write-Log "  [WARN] 未找到: $($item.Name)" "Yellow"
         }
@@ -1262,6 +1289,12 @@ function Copy-RapidOcr {
     param([string]$ReleaseDir, [string]$Arch) # Arch: "x64" / "x86"
 
     $bitArch = if ($Arch -eq "x64") { "64bit" } else { "32bit" }
+    # 两个引擎共享 PP-OCRv6 模型；Lite 内核必须与主内核一并交付和补全。
+    $liteSrc = Join-Path $ProjectRoot "Plugins\RapidOcrLite\$bitArch\rapidocrlite.dll"
+    if (!(Test-Path -LiteralPath $liteSrc -PathType Leaf)) { throw "RapidOCRLite 文件缺失: $liteSrc" }
+    $liteDst = Join-Path $ReleaseDir "Plugins\RapidOcrLite\$bitArch\rapidocrlite.dll"
+    New-Item -ItemType Directory -Force -Path (Split-Path $liteDst -Parent) | Out-Null
+    Copy-Item -LiteralPath $liteSrc -Destination $liteDst -Force
     $srcDll = Join-Path $ProjectRoot "Plugins\RapidOcr\$bitArch\RapidOcrOnnx.dll"
     $dstDll = Join-Path $ReleaseDir "Plugins\RapidOcr\$bitArch\RapidOcrOnnx.dll"
 
@@ -1429,6 +1462,7 @@ function New-RMTAssets {
             @{ Dest = "tokens.txt"; Src = "$kwsDir\tokens.txt" }
         )
         "RapidOcr.zip" = @(
+            @{ Dest = "rapidocrlite.dll"; Src = "Plugins\RapidOcrLite\$bitArch\rapidocrlite.dll" },
             @{ Dest = "RapidOcrOnnx.dll"; Src = "Plugins\RapidOcr\$bitArch\RapidOcrOnnx.dll" },
             @{ Dest = "ch_PP-OCRv6_det.onnx"; Src = "Plugins\RapidOcr\ch_models\ch_PP-OCRv6_det.onnx" },
             @{ Dest = "ch_PP-OCRv6_rec.onnx"; Src = "Plugins\RapidOcr\ch_models\ch_PP-OCRv6_rec.onnx" },
@@ -1453,22 +1487,14 @@ function New-RMTAssets {
         )
     }
 
-    # 生成 ico.zip（Images\Soft 下 SelfCheck.ahk 的 icoFileList）
-    $icoList = @(
-        "Wait.png",
-        "BGKey.png",
-        "rabitRunning.ico", "Joy.png", "DeltaMove.png",
-        "KeyListen.png", "JoyListen.png", "SearchCombo.png", "Excel.png",
-        "Time.png", "WaitConfirm.png", "RunPro.png",
-        "Arr.png", "Condition.png", "Control.png", "FlowJump.png", "Extract.png", "False.png",
-        "HttpRequest.png", "Browser.png", "AiDecision.png", "FileIO.png", "rabitSleep.ico", "rabitPause.ico", "If.png", "IfPro.png",
-        "Input.png", "Key.png", "Loop.png", "rabitVariable.ico", "rabitMacro.ico",
-        "LoopBody.png", "LoopCount.png", "Mouse.png", "Move.png", "MovePro.png",
-        "Operation.png", "Output.png", "Prompt.png", "Run.png", "Search.png",
-        "SearchPro.png", "SearchAll.png", "MacroAction.png", "TextOps.png", "True.png",
-        "Var.png", "WeiXin.png", "WindowManage.png", "WindowAdjustGear32.png", "ControlInfo.png", "ControlOperation.png", "ProcessManage.png",
-        "ZhiFuBao.png", "AiFaDian.png", "Stripe2.png", "Stripe5.png", "rabit.ico", "RmtCommand.png", "Comment.png", "ScreenShot.png"
-    )
+    # 图标文件名以文件校验清单为唯一来源，避免新版图标漏进修复资源包。
+    $selfCheck = [IO.File]::ReadAllText((Join-Path $ProjectRoot 'Main\SelfCheck.ahk'), [Text.Encoding]::UTF8)
+    $iconBlock = [regex]::Match($selfCheck, '(?s)icoFileList\s*:=\s*\[(?<items>.*?)\]')
+    if (!$iconBlock.Success) { throw '无法读取文件校验图标清单。' }
+    $icoList = @([regex]::Matches($iconBlock.Groups['items'].Value, '"([^"\r\n]+)"') | ForEach-Object { $_.Groups[1].Value })
+    if (!$icoList.Count -or @($icoList | Select-Object -Unique).Count -ne $icoList.Count) {
+        throw '文件校验图标清单为空或含重复项。'
+    }
 
     $bundles["ico.zip"] = @($icoList | ForEach-Object {
         @{ Dest = $_; Src = "Images\Soft\$_" }
@@ -1505,6 +1531,14 @@ function New-RMTAssets {
 
     foreach ($bundle in $bundles.GetEnumerator()) {
         New-RMTAssetZip -ZipPath (Join-Path $assetsDir $bundle.Key) -Files $bundle.Value
+    }
+    if ($Strict) {
+        $layout = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'ResourceLayout.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+        $expected = @($layout.required_by_arch.$Arch)
+        $actual = @(Get-ChildItem -LiteralPath $assetsDir -Filter '*.zip' -File | Select-Object -ExpandProperty Name)
+        if (!$expected.Count -or @(Compare-Object $expected $actual).Count) {
+            throw "发行资源不完整或含过时包（$Arch），请核对 ResourceLayout.json 与 $assetsDir"
+        }
     }
     Write-Log "  [OK] RMTAssets_$Arch 生成完成" "Green"
 }

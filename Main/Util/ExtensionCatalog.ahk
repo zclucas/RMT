@@ -172,8 +172,10 @@ class RmtExtensionCatalog {
                 entry.installed := AiLocalModels.ModelComplete(entry.name)
                 entry.selected := MainSoftData.AiProvider == "local" && MainSoftData.AiModel == entry.name
             }
-            if entry.HasOwnProp("rapidModel")
-                entry.selected := entry.installed && MainSoftData.OCRTypeValue == 1 && MainSoftData.RapidOcrModel == entry.rapidModel
+            if entry.HasOwnProp("rapidModel") {
+                engine := RuntimeChoice.Key("OCRTypeValue", MainSoftData.OCRTypeValue)
+                entry.selected := entry.installed && (engine == "RapidOCR" || engine == "RapidOCRLite") && MainSoftData.RapidOcrModel == entry.rapidModel
+            }
             if (entry.kind == "viiper")
                 entry.installed := RmtViiperSetup.HasInstaller()
             entry.busy := entry.installing || (entry.HasOwnProp("driver") && RmtDriverCatalog.running.Has(entry.driver))
@@ -238,14 +240,15 @@ class RmtExtensionCatalog {
             if (entry.installed) {
                 if entry.HasOwnProp("rapidModel") {
                     MainSoftData.RapidOcrModel := entry.rapidModel
-                    MainSoftData.OCRTypeValue := 1
-                    CfgWrite(1, SettingFile, SettingSection, "OCRType")
+                    if (RuntimeChoice.Key("OCRTypeValue", MainSoftData.OCRTypeValue) != "RapidOCRLite")
+                        MainSoftData.OCRTypeValue := 1
+                    CfgWrite(MainSoftData.OCRTypeValue, SettingFile, SettingSection, "OCRType")
                     CfgWrite(entry.rapidModel, SettingFile, SettingSection, "RapidOcrModel")
                     Cfg_FlushFile(SettingFile)
                     HotReloadPublish(0, 0)
                     if (IsSet(MyMainWin) && IsObject(MyMainWin) && MyMainWin.HasOwnProp("_builtTabs")
                         && MyMainWin._builtTabs.Has(GetTableIndexByID("Setting"))) {
-                        try MyMainWin.ui.Update("CmbOCRType", "SelectedIndex", "0")
+                        try MyMainWin.ui.Update("CmbOCRType", "SelectedIndex", MainSoftData.OCRTypeValue == 4 ? "1" : "0")
                         try MyMainWin._RefreshOcrLanguage()
                     }
                     return

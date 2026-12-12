@@ -112,9 +112,9 @@ OcrEngineIndex(engine) {
     switch engine {
         case "": return 0
         case "RapidOCR": return 1
-        case "Tesseract OCR": return 2
-        case "Windows OCR": return 3
-        case "RapidOCRLite": return 4
+        case "RapidOCRLite": return 2
+        case "Tesseract OCR": return 3
+        case "Windows OCR": return 4
         default: throw Error("不支持的 OCR 引擎：" engine)
     }
 }
@@ -122,7 +122,7 @@ OcrEngineIndex(engine) {
 OcrEngineFromIndex(index) {
     if (!IsInteger(index) || index < 0 || index > 4)
         throw Error("无效的 OCR 引擎选项：" index)
-    return ["", "RapidOCR", "Tesseract OCR", "Windows OCR", "RapidOCRLite"][Integer(index) + 1]
+    return ["", "RapidOCR", "RapidOCRLite", "Tesseract OCR", "Windows OCR"][Integer(index) + 1]
 }
 
 GetChineseOcr(engine := "") {

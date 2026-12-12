@@ -117,6 +117,16 @@
               </for-each>
             </pe-file-set>
           </directory>
+          <directory path="YOLO/x64">
+            <pe-file-set>
+              <include path="onnxruntime.dll" />
+              <include path="onnxruntime_providers_shared.dll" />
+              <include path="RMT_YOLO.dll" />
+              <for-each>
+                <authenticode-sign />
+              </for-each>
+            </pe-file-set>
+          </directory>
         </directory>
         <directory path="Thread">
           <pe-file-set>

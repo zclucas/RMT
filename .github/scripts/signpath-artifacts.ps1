@@ -74,6 +74,11 @@ function Get-ArtifactSource([string]$Arch, [string]$PackagePath) {
         return 'Plugins/Browser/x86/RMT_Browser.dll'
     }
     if ($PackagePath -eq 'Plugins/ShmVar/ShmVar.dll') { return "Plugins/ShmVar/bin/$Arch/ShmVar.dll" }
+    # YOLO 两架构组件均来自各自运行目录，不允许清单跨架构混用。
+    if ($PackagePath -match '^Plugins/YOLO/(x64|x86)/([^/]+\.dll)$') {
+        if ($Matches[1] -cne $Arch) { throw "YOLO source architecture mismatch: $PackagePath ($Arch)" }
+        return "Plugins/YOLO/$Arch/" + $Matches[2]
+    }
     return $PackagePath
 }
 
