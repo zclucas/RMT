@@ -3,6 +3,14 @@
 ; Task parameters shared by macro instructions and assistant tools. Vendor-only
 ; fields are restricted to RMT's owned server; compatible cloud APIs stay generic.
 class AiRequestPolicy {
+    static McpReadTool(name) => InStr("|parse_rmt|explain_rmt|validate_rmt|read_rmt_file|list_rmt_files|list_rmt_outputs|rmt_instruction_schema|", "|" name "|") > 0
+
+    static McpFastName(name) {
+        if (SubStr(name, 1, 4) != "mcp_")
+            return ""
+        candidate := SubStr(name, 5)
+        return InStr("|generate_rmt_config|generate_rmt_instruction|rmt_instruction_schema|parse_rmt|explain_rmt|validate_rmt|read_rmt_file|list_rmt_files|", "|" candidate "|") ? candidate : ""
+    }
     ; 只识别明确的命令句，问答仍保留检索能力；混合/复杂任务保留完整本机工具。
     static TaskProfile(text) {
         text := Trim(text)
@@ -23,21 +31,17 @@ class AiRequestPolicy {
         for clause in StrSplit(RegExReplace(text, "[。；;！!\r\n]", "`n"), "`n") {
             if (RegExMatch(clause, "i)(?:不(?:要|用|必|需|许|允许|能)?|无需|禁止|别|do not|don't|without|no)\s*(?:再|先|自动|使用|进行|联网工具|(?:search|browse|access|use)\s+(?:the\s+)?|web\s+)?\s*(?:联网|上网|在线|网上|网络|web|internet|online)"))
                 allowed := false, declined := true
-            else if (RegExMatch(clause, "i)(?:(?:联网|上网|网上|在线|网络)(?:帮我|来|去|进行|再|重新|一下|搜索|查询|查|检索|核实|核对|验证|查找|处理|解决|修复)|(?:请|帮我|允许|要求|启用|开启)\s*(?:联网|上网)|(?:联网|上网)\s*$|search\s+(?:the\s+)?(?:web|internet|online)|(?:browse|look\s+up|check|use|go)\s+(?:the\s+)?(?:web|internet|online))"))
+            else if (RegExMatch(clause, "i)(?:(?:联网|上网|网上|在线|网络)(?:帮我|来|去|进行|再|重新|一下|读取|阅读|访问|搜索|查询|查|检索|核实|核对|验证|查找|处理|解决|修复)|(?:请|帮我|允许|要求|启用|开启)\s*(?:联网|上网)|(?:联网|上网)\s*$|search\s+(?:the\s+)?(?:web|internet|online)|(?:browse|look\s+up|check|use|go)\s+(?:the\s+)?(?:web|internet|online))"))
                 allowed := true, declined := false
+            else if (!declined && RegExMatch(clause, "i)(解析|分析|解读|读取|阅读|访问|parse|explain|read|fetch).*https?://[^\s]+"))
+                allowed := true
             else if (includeFreshness && !declined && RegExMatch(clause, "i)(今日|今天|最新|实时|本周|本月|今年|当前(?:价格|行情|新闻|政策|版本)|现行(?:政策|法规|法律)|现价|today|latest|up[- ]to[- ]date|real[- ]time|current\s+(?:price|news|version|policy))"))
                 allowed := true
         }
         return allowed
     }
 
-    static WantsWeb(text) {
-        if (this.ExplicitWebRequest(text, true))
-            return true
-        ; 用户原话明确提供网络配置并要求读取，本身就是对该来源的联网授权。
-        return RegExMatch(text, "i)(解析|分析|解读|读取|parse|explain|read).*https?://[^\s]+\.rmt(?:[?\s，。；,;]|$)")
-            && !RegExMatch(text, "i)(不(?:要|用|许)?|别|无需|禁止|do not|don't|without)\s*(联网|上网|在线|网络|internet|online|web)")
-    }
+    static WantsWeb(text) => this.ExplicitWebRequest(text, true)
 
     ; 仅为本条用户原话中独立的打开文件命令精简上下文；复合任务仍走通用流程。
     static IsFileOpenRequest(text, hasAttachments := false) {
@@ -160,7 +164,7 @@ class AiRequestPolicy {
         if (!this.AllowsTool(profile, name))
             return false
         if (profile == "inspect" && name == "mcp_call")
-            return AiMcp.IsReadTool(args.Get("name", ""))
+            return this.McpReadTool(args.Get("name", ""))
         if (this.DirectCommand(profile) != "")
             return InStr("|" this.DirectCommand(profile) "|窗口列表|控件列表|", "|" args.Get("command", "") "|") > 0
         if (profile == "file_open")
@@ -211,7 +215,7 @@ class AiToolLoopGuard {
     }
 
     static Signature(name, args) {
-        fastName := AiMcp.FastName(name)
+        fastName := AiRequestPolicy.McpFastName(name)
         if (fastName != "")
             return "mcp_call|" fastName
         if (name == "mcp_call")
@@ -247,10 +251,10 @@ class AiToolLoopGuard {
     }
 
     static WriteKey(name, args) {
-        fastName := AiMcp.FastName(name)
+        fastName := AiRequestPolicy.McpFastName(name)
         if (fastName != "")
             name := "mcp_call", args := Map("name", fastName, "arguments", args)
-        if (name == "mcp_call" && !AiMcp.IsReadTool(args.Get("name", "")))
+        if (name == "mcp_call" && !AiRequestPolicy.McpReadTool(args.Get("name", "")))
             return name "|" JSON.stringify(AiToolLoopGuard.Canonical(args), 0)
         if (name == "execute_instruction" && args.Get("command", "") == "浏览器") {
             parameters := args.Get("parameters", Map())

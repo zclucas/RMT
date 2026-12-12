@@ -101,6 +101,31 @@
         if (known["name"] == "web_search" || known["name"] == "web_fetch")
             GetRmtAi().PrepareToolRequest()
         result := this._AiRecordKnownTool(t, known["name"], known["args"])
+        if (known["name"] == "execute_instruction") {
+            packet := JSON.parse(result)
+            if (packet.Get("ok", false)) {
+                command := known["args"]["command"]
+                if (command == "等待" && packet.Get("matched", false))
+                    reply := Format(GetLang("等待完成，实际耗时 {} 毫秒。"), packet.Get("elapsed_ms", 0))
+                else if (command == "输入文本")
+                    reply := GetLang("已提交文本输入。")
+                else if (command == "按键")
+                    reply := GetLang("已提交按键操作。")
+                else if (command == "窗口列表") {
+                    windows := packet.Get("windows", [])
+                    reply := Format(GetLang("当前可见窗口 {} 个"), windows.Length)
+                    quote := Chr(96)
+                    for window in windows {
+                        title := StrReplace(RegExReplace(window.Get("title", ""), "[\r\n]", " "), quote, "'")
+                        process := StrReplace(window.Get("process", ""), quote, "'")
+                        reply .= "`n- " quote title quote " (" quote process quote ")"
+                    }
+                } else
+                    return
+                this._AiFinishChat(t, reply, "")
+                return true
+            }
+        }
         if (known["name"] == "web_search" || known["name"] == "web_fetch") {
             packet := JSON.parse(result)
             if (!packet.Get("ok", false)) {
@@ -133,7 +158,10 @@
         this._AiHistPushMap(t, Map("role", "assistant", "content", "", "tool_calls", JSON.stringify([call], 0)))
         this._AiShowThinking(t, true, this._AiToolDoingText(name, argsJson))
         check := this._aiToolGuard.Check(name, args, AiRequestPolicy.AllowsCall(this._aiTaskProfile, name, args))
-        result := check.execute ? AiAssist.ExecTool(name, argsJson, this.HasOwnProp("_aiAllowWeb") && this._aiAllowWeb) : check.result
+        if (InStr(name, "_macro") && this.HasOwnProp("_aiRequestConfig") && this._aiRequestConfig != MySoftData.CurSettingName)
+            result := '{"ok":false,"error":"当前配置已切换，请在目标配置中重新发送消息"}'
+        else
+            result := check.execute ? AiAssist.ExecTool(name, argsJson, this.HasOwnProp("_aiAllowWeb") && this._aiAllowWeb) : check.result
         if (check.execute)
             this._aiToolGuard.Record(name, args, result)
         this._AiNoteToolResult(t, name, argsJson, result)

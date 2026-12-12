@@ -9,7 +9,7 @@ RmtWindowTitleIcon(title) {
         ["宏高级设置", "fluent:flash-settings"],
         ["目标窗口", "Images\Soft\WindowManage.png"],
         ["图片处理", Chr(0xE70F)],
-        ["图片编辑", Chr(0xE70F)],
+        ["图片编辑", Chr(0xE8B9)],
         ["文本构造", "Images\Soft\TextOps.png"],
         ["表达式", "Images\Soft\Operation.png"],
         ["分支", "Images\Soft\IfPro.png"],

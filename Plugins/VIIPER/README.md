@@ -9,7 +9,7 @@
 3. 确认 VIIPER 服务运行，本机 API 使用 `127.0.0.1:3242`。手动启动可运行 `viiper server --api.addr 127.0.0.1:3242 --usb.addr 127.0.0.1:3241`。保留本机自动挂载和本机免认证设置。
 4. 在 RMT 的宏配置中选择 VIIPER。首次发送时会创建虚拟设备，预留一秒枚举时间；之后复用连接。
 
-RMT 提供 GitCode 镜像与 GitHub 官方下载入口，下载 v0.9.0 独立服务端并校验 SHA-256，只有确认后才启动官方安装器，不自动修改服务认证配置。下载安装完成且 USBIP 已生效、服务已启动后，才可使用 VIIPER 输入。32 位 Windows 无官方服务端发行文件，不提供此入口。
+RMT 提供 GitCode 镜像与 GitHub 官方下载入口，下载 v0.9.0 独立服务端并校验 SHA-256，只有确认后才启动官方安装器，不自动修改服务认证配置。通过 RMT 安装或修复完成后，仅关闭官方安装器默认开启的 Windows 登录自启动；日常启动、运行和退出不修改此选项。下载安装完成且 USBIP 已生效、服务已启动后，才可使用 VIIPER 输入。32 位 Windows 无官方服务端发行文件，不提供此入口。
 
 “驱动”页的卸载按钮会完整移除 VIIPER 与 USBIP：停止后台进程，移除虚拟控制器及驱动包，并清理安装登记、自启动、快捷方式、配置和 RMT 下载缓存。此操作需要管理员权限，也会移除其他软件共用的 USBIP。锁定文件或驱动需重启时明确提示，失败或残留不会显示清理成功。手动部署请参考 [官方安装说明](https://alia5.github.io/VIIPER/stable/getting-started/installation/)、[VIIPER 发行页](https://github.com/Alia5/VIIPER/releases)及 [usbip-win2 发行页](https://github.com/vadimgrn/usbip-win2/releases)。
 

@@ -1200,11 +1200,11 @@ body{font-family:"Microsoft YaHei","PingFang SC",Arial,sans-serif;background:#f5
 </tbody></table>
 <h3>⚙️ 配置参数</h3>
 <ol>
-<li><strong>坐标基准</strong>：屏幕或窗口。窗口基准需要填写窗口信息，可通过编辑按钮选择目标窗口。</li>
+<li><strong>操作类型</strong>：屏幕、前台窗口或后台窗口。窗口操作需要填写目标窗口；新版默认按客户区取点，旧窗口基准保留外框原点。</li>
 <li><strong>坐标 X / Y</strong>：可填数值或变量；含义由坐标基准、移动方式和鼠标动作决定。绝对拖拽时显示为「起始点」。</li>
 <li><strong>终止点</strong>：仅在绝对移动的「A到B拖拽」中显示，支持数值和变量。普通「拖拽」只需填写目标点或偏移量。</li>
 <li><strong>移动方式</strong>：绝对移动或相对移动；窗口基准下固定使用绝对移动。</li>
-<li><strong>鼠标动作</strong>：移动、移动后单击、移动后双击、拖拽，绝对移动时还可选 A到B拖拽。<ul>
+<li><strong>鼠标对象与动作</strong>：先选左键、右键、中键、滚轮或光标，再选点击、按下、松开、滚动、移动或拖拽等动作；点击可设置次数、时间和间隔。<ul>
 <li><strong>拖拽</strong>：从当前指针位置按住左键，拖到目标点或按 X / Y 偏移拖动，再松开。</li>
 <li><strong>A到B拖拽</strong>：先移到起始点，再按住左键拖到终止点。</li>
 </ul>
@@ -1215,13 +1215,13 @@ body{font-family:"Microsoft YaHei","PingFang SC",Arial,sans-serif;background:#f5
 </ol>
 <h3>💡 特别说明</h3>
 <ul>
-<li>本指令移动真实鼠标指针。窗口基准用于定位，后台点击请使用「后台鼠标」。</li>
+<li>屏幕和前台窗口操作移动真实指针；后台操作在统一鼠标编辑器中选择「后台窗口」，通过窗口消息执行，不移动真实指针。</li>
 <li>移动、点击以及拖拽的按下与松开，都跟随宏设置中的按键类型，支持普通、AHI 或 VIIPER 等发送方式。</li>
 <li>拟真轨迹启用后鼠标动作锁定为「移动」，且「移动方式」「鼠标动作」不可再调整；取消勾选后恢复可选。AHI 按键类型下按普通轨迹移动，不使用拟真轨迹。</li>
 <li>坐标受设置中的坐标浮动影响；窗口基准下找不到目标窗口、或坐标为尚未取到值的变量时，本条指令不执行。</li>
 <li>拖拽结束后会自动松开左键；中途报错或中断时同样会松开，避免左键保持按下。</li>
 <li>AHI、VIIPER 模式下，相对移动完成后会短暂延时再点击。</li>
-<li>旧版「移动Pro」的游戏视角功能已单独放入「增量移动」，当前界面不再通过屏幕规格配置多套坐标；旧配置仍按原来的相对位移方式兼容执行。</li>
+<li>旧版移动Pro与增量移动配置继续兼容，增量移动入口已隐藏，编辑后按相对移动及次数合并；当前界面不再按屏幕规格配置多套坐标。</li>
 </ul>
 <h3>⌨️ 快捷键</h3>
 <ul>
@@ -1247,7 +1247,7 @@ body{font-family:"Microsoft YaHei","PingFang SC",Arial,sans-serif;background:#f5
   }
 }
 </code></pre>
-<p>ActionType是鼠标子动作，type始终为鼠标；窗口基准相对外框。</p>
+<p>ActionType 是鼠标子动作，kind 为鼠标；OperationType 选择屏幕、前台窗口或后台窗口，WindowOrigin 决定窗口坐标原点，旧配置保留外框语义。</p>
 <hr>
 </div></div>
     <div class="page hidden" id="page13" data-route="指令手册/5-后台按键" data-group="指令手册"><div class="content"><h1>5 后台按键</h1>
@@ -1506,7 +1506,7 @@ body{font-family:"Microsoft YaHei","PingFang SC",Arial,sans-serif;background:#f5
 </tbody></table>
 <h3>⚙️ 配置参数</h3>
 <ol>
-<li><strong>搜索范围</strong>：在编辑器中填写四个整数屏幕坐标。起始点需在终止点左上方或与其重合。找图时范围至少要容纳素材，OCR 则需要有宽和高的区域。需要变量坐标时，使用「搜索Pro」。</li>
+<li><strong>搜索范围</strong>：在编辑器中填写四个整数屏幕坐标。起始点需在终止点左上方或与其重合。找图时范围至少要容纳素材，OCR 则需要有宽和高的区域。范围支持变量坐标，具体以当前编辑器校验为准。</li>
 <li><strong>搜索目标</strong>：图片选本地文件或截图；颜色填 HEX 或用 F3 取色；文本直接输入（支持正则，也可引用变量）。文本搜索可选择 OCR 模型，默认跟随全局设置。</li>
 <li><strong>鼠标动作</strong>：找到后要对鼠标做什么：无动作 / 移动到目标 / 移动到目标并点击 1 次 / 移动到目标并点击 2 次。</li>
 <li><strong>分支指令</strong>：「找到后」和「未找到后」两段指令都可以留空。留空表示搜完就继续后面的主流程。</li>
@@ -1522,7 +1522,7 @@ body{font-family:"Microsoft YaHei","PingFang SC",Arial,sans-serif;background:#f5
 <li><strong>范围与素材</strong>：范围越小、图片越小，速度越快。截图只截特征部分，不要带会变化的背景（推荐 32×32 或 48×48）。</li>
 <li><strong>dll 加载失败</strong>：图片或文本搜索提示 dll 失败时，请看「问题及应对措施」，或到工具页做文件校验补齐插件。</li>
 <li><strong>图片丢失</strong>：提示图片不存在时，若软件目录变过，到配置管理做「配置校准」。</li>
-<li><strong>和搜索Pro</strong>：两者用同一套执行引擎。本指令默认搜 1 次、相似度约 90，不能做窗口搜索、不能无限重试、不能把成败或坐标写入变量；需要这些时用搜索Pro。</li>
+<li><strong>统一搜索能力</strong>：当前搜索支持屏幕或窗口、搜索次数与间隔、成败和坐标保存；匹配全部用坐标数组接收结果。搜索Pro、搜索All 为旧配置兼容名称，新增时使用搜索或搜索Combo。</li>
 </ol>
 <h3>⌨️ 快捷键</h3>
 <ol>
@@ -1606,7 +1606,7 @@ body{font-family:"Microsoft YaHei","PingFang SC",Arial,sans-serif;background:#f5
 <li>整体条件满足后，「找到后」分支只执行一次；有多个位置时，同一组坐标变量会依次写入，最终保留最后写入的位置。</li>
 <li>框选范围、截图和取色作用于当前选中的目标。切换目标后检查对应参数，避免把某个目标的范围填到另一个目标上。</li>
 <li>例如目标 A 未找到、目标 B 已找到，满足个数为 <code>1</code> 时整轮成功，设为「所有」时整轮失败。</li>
-<li>只查一个目标时优先使用「搜索」或「搜索Pro」。旧版多目标搜索Pro可在本编辑器中继续编辑。</li>
+<li>只查一个目标时使用「搜索」。旧版多目标搜索Pro可在本编辑器中继续编辑。</li>
 </ul>
 <h3>⌨️ 快捷键</h3>
 <ul>
@@ -5165,6 +5165,14 @@ node Docs/Web/JS/SingleHtml.js
 </div></div>
     <div class="page hidden" id="page85" data-route="更新日志/RMTv1.3F5更新内容" data-group="更新日志"><div class="content"><h1>RMTv1.3F5更新内容</h1>
 <ul>
+<li><p><strong>知识库</strong>：同步配置格式、搜索鼠标与工具说明。</p>
+</li>
+<li><p><strong>图片编辑</strong>：铺满画布，确定后应用并回传搜索。</p>
+</li>
+<li><p><strong>窗口缩放</strong>：修复字串触发与运行提示按钮裁切。</p>
+</li>
+<li><p><strong>选键窗口</strong>：修复关闭时热键重复注销报错。</p>
+</li>
 <li><p><strong>界面样式</strong>：修复语音输入与术语表打开报错。</p>
 </li>
 <li><p><strong>指令窗口</strong>：按缩放后表单补足首开宽度。</p>
@@ -5173,7 +5181,13 @@ node Docs/Web/JS/SingleHtml.js
 </li>
 <li><p><strong>知识问答</strong>：软件问题优先自动检索随包手册。</p>
 </li>
-<li><p><strong>AI 响应</strong>：精简问答上下文，减少配置与指令往返。</p>
+<li><p><strong>AI 响应</strong>：默认直接输出，精简各类任务上下文。</p>
+</li>
+<li><p><strong>MCP 优先</strong>：预载配置工具，减少生成与解析往返。</p>
+</li>
+<li><p><strong>指令响应</strong>：明确单步直达执行器，核对实际结果。</p>
+</li>
+<li><p><strong>联网问答</strong>：先检索再回复，失败时不伪称已核实。</p>
 </li>
 <li><p><strong>文件打开</strong>：默认应用打开，精简上下文加快响应。</p>
 </li>
@@ -5211,6 +5225,8 @@ node Docs/Web/JS/SingleHtml.js
 <li><p><strong>输入方式</strong>：隐藏 keybd_event，旧配置改用 AHI。</p>
 </li>
 <li><p><strong>VIIPER 托管</strong>：按启用宏启动，退出时关闭自建服务。</p>
+</li>
+<li><p><strong>VIIPER 安装</strong>：安装后关闭默认开机自启。</p>
 </li>
 <li><p><strong>虚拟手柄</strong>：支持 VIIPER，按已装驱动显示类型。</p>
 </li>
@@ -5305,6 +5321,10 @@ node Docs/Web/JS/SingleHtml.js
 </ul>
 <h3>优化</h3>
 <ul>
+<li><p><strong>文件管理</strong>：搜索栏集成重命名，内容框可伸缩。</p>
+</li>
+<li><p><strong>文件管理</strong>：精简搜索替换，优化独立查找与图标。</p>
+</li>
 <li><p><strong>统一搜索</strong>：合并新增入口，三种模式兼容旧宏。</p>
 </li>
 <li><p><strong>流程图按键</strong>：三类节点按点击、按下、松开排序。</p>
@@ -5718,6 +5738,10 @@ node Docs/Web/JS/SingleHtml.js
 </ul>
 <h3>修复</h3>
 <ul>
+<li><p><strong>文件管理</strong>：优化布局与搜索，改用文件树。</p>
+</li>
+<li><p><strong>语音输入</strong>：修复界面加载时报错。</p>
+</li>
 <li><p><strong>在线升级</strong>：旧更新器升级后补齐帮助文档与知识库。</p>
 </li>
 <li><p><strong>配置兼容</strong>：保留1.2.2及1.3F4搜索、鼠标语义。</p>

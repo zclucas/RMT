@@ -98,8 +98,15 @@ namespace RMT
                     {
                         byte[] buffer = new byte[8192];
                         int count;
-                        while ((count = stream.ReadAsync(buffer, 0, buffer.Length, timeout.Token).GetAwaiter().GetResult()) > 0)
-                        {
+                        while (true) {
+                            var read = stream.ReadAsync(buffer, 0, buffer.Length, timeout.Token);
+                            try { read.Wait(timeout.Token); }
+                            catch (OperationCanceledException) {
+                                read.ContinueWith(task => GC.KeepAlive(task.Exception), TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously);
+                                throw;
+                            }
+                            count = read.GetAwaiter().GetResult();
+                            if (count <= 0) break;
                             if (bytes.Length + count > maxBytes) throw new Exception("网页超过2MB读取上限。");
                             bytes.Write(buffer, 0, count);
                         }
@@ -141,17 +148,29 @@ namespace RMT
                 DtdProcessing = System.Xml.DtdProcessing.Prohibit, XmlResolver = null }))
                 doc.Load(reader);
             var results = new StringBuilder();
+            var terms = new List<string>();
+            const string generic = "|please|search|official|documentation|document|latest|today|current|version|about|with|from|that|this|what|where|when|which|will|have|need|site|address|http|https|www|com|org|find|look|explain|check|news|price|the|and|for|are|was|how|why|who|can|you|our|use|not|";
+            foreach (Match term in Regex.Matches(query, @"[A-Za-z][A-Za-z0-9_.+-]{2,}")) {
+                string value = term.Value.TrimEnd('.').ToLowerInvariant();
+                if (generic.IndexOf("|" + value + "|", StringComparison.Ordinal) < 0)
+                    terms.Add(value);
+            }
             foreach (System.Xml.XmlNode item in doc.SelectNodes("/rss/channel/item"))
             {
-                if (results.Length > 0) results.Append(',');
                 string title = item["title"] == null ? "" : item["title"].InnerText;
                 string link = item["link"] == null ? "" : item["link"].InnerText;
                 string description = item["description"] == null ? "" : WebText(item["description"].InnerText);
+                bool relevant = terms.Count == 0;
+                string candidate = title + " " + link + " " + description;
+                foreach (string term in terms)
+                    if (candidate.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0) { relevant = true; break; }
+                if (!relevant) continue;
+                if (results.Length > 0) results.Append(',');
                 if (description.Length > 1500) description = description.Substring(0, 1500);
                 results.Append("{\"title\":\"").Append(JsonEsc(title)).Append("\",\"url\":\"").Append(JsonEsc(link))
                     .Append("\",\"snippet\":\"").Append(JsonEsc(description)).Append("\"}");
             }
-            if (results.Length == 0) throw new Exception("搜索未返回有效结果，请调整关键词或直接读取来源网页。");
+            if (results.Length == 0) throw new Exception("搜索未返回与关键词相关的有效结果，请调整关键词或直接读取来源网页。");
             return "{\"ok\":true,\"source\":\"" + JsonEsc(source) + "\",\"results\":[" + results + "]}";
         }
 

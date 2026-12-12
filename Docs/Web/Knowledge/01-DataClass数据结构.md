@@ -6,17 +6,18 @@
 
 约定：
 
-- `TableItem` 里多数字段是**按宏条目对齐的数组**，下标从 1 开始，同一下标是同一条宏。
-- 复杂指令不把参数写进宏字符串，只写序列号（如 `搜索3`），完整对象以 JSON 存在对应 `*File.ini`。
+- 当前宏条目以 `TableItem.Items`、模块以 `Folds` 保存，按路径 ID 关联。下文 `*Arr` 是旧配置和兼容访问的对照，不能当作当前 TOML 的落盘键。
+- 当前文件结构先查 `07`；宏段用 `TK` / `Mode` / `Forbid` / `Macro` 等单条字段，模块段用 `FrontInfo` / `ForbidState` / `MacroOrder`。
+- 复杂指令不把参数写进宏字符串，只写序列号（如 `搜索3`），完整对象以 JSON 存在对应 `*File.toml`。
 - `DataClass` 注释若与执行代码不一致，以执行代码为准（文中已按代码校正）。
 
 ---
 
 ## 1. TableItem — 一张页签里的全部宏
 
-对应 `Setting/<配置名>/MacroFile.ini` 中带页签前缀的键（如 `NormalTKArr`）。
+当前对应 `Setting/<配置名>/MacroFile.toml` 的表、模块、宏分段；旧 INI 才使用带页签前缀的键（如 `NormalTKArr`）。
 
-### 1.1 落盘字段（用户配置可见）
+### 1.1 旧数组字段对照（当前宏段使用单条字段）
 
 | 字段 | 含义 | 取值 |
 |------|------|------|
@@ -29,8 +30,8 @@
 | `LoopCountArr` | 循环次数 | `-1` 无限；`1` 一次；`n` 循环 n 次 |
 | `RemarkArr` | 宏名称 / 备注 | 文本 |
 | `TriggerTypeArr` | 触发类型 | `1` 按下 `2` 松开 `3` 松止 `4` 开关 `5` 长按 `6` 双击 |
-| `TimingSerialArr` | 定时配置序列号 | 如 `Timing1`，内容在 `TimingFile.ini` |
-| `ModeArr` | 按键模拟方式 | `1` AHK Send `2` keybd_event `3` 旧值迁移至 AHI `4` AHI |
+| `TimingSerialArr` | 定时配置序列号 | 如 `Timing1`，内容在 `TimingFile.toml` |
+| `ModeArr` | 按键模拟方式 | `1` AHK Send `4` AHI `5` VIIPER；旧 `2` / `3` 迁移至 AHI |
 | `StartTipSoundArr` | 开始提示音 | `1` 无 `2` 触发提示 `3` 循环首次提示 |
 | `EndTipSoundArr` | 结束提示音 | `1` 无 `2` 结束提示 `3` 循环结束提示 |
 | `IcoPathArr` | 菜单宏图标路径 | 菜单/界面按钮用 |
@@ -88,12 +89,12 @@
 
 ## 4. MainConfig（MainSoftData）— 软件全局设置
 
-对应 `Setting/MainSettings.ini` 的 `[UserSettings]`。  
-字段与设置页对照见 `04-软件设置选项.md`。此处列配置键名，方便直接读 ini。
+对应 `Setting/MainSettings.toml` 的 `[UserSettings]`。
+字段与设置页对照见 `04-软件设置选项.md`。此处列配置键名，方便直接读 TOML。
 
 ### 4.1 配置方案
 
-| 字段 | ini 键 | 说明 |
+| 字段 | 配置键 | 说明 |
 |------|--------|------|
 | `CurSettingName` | `CurSettingName` | 当前方案名，默认 `RMT默认配置` |
 | `SettingArrStr` | `SettingArrStr` | 全部方案名，`π` 分隔 |
@@ -117,7 +118,7 @@
 
 `MacroCategoryDefs()` 提供默认宏类别。实际页签顺序保存在 TOML 的 `[[table]]` 中。
 
-| 索引 | 页签名 | 符号（ini 前缀） |
+| 索引 | 页签名 | 符号（旧 INI 前缀） |
 |------|--------|------------------|
 | 1 | 按键宏 | `Normal` |
 | 2 | 字串宏 | `String` |
@@ -144,10 +145,11 @@
 | `KillMacroHotkey` | `!k` | 终止所有宏 |
 | `ToolCheckHotKey` | `!o` | 鼠标信息 |
 | `ToolRecordMacroHotKey` | `!r` | 指令录制 |
-| `ToolTextFilterHotKey` | `!u` | 文本提取 |
-| `ScreenShotHotKey` | `!y` | 截图 |
-| `FreePasteHotKey` | `!t` | 自由贴 |
-| `VoiceInputHotkey` | `LAlt` | 输入弹窗「按住说话」（单键；仅弹窗聚焦时生效，不是全局热键） |
+| `GlobalSearchHotkey` | `^f` | 全局搜索 |
+| `ToolTextFilterHotKey` | 空 | 截图取字 |
+| `ScreenShotHotKey` | 空 | 截图 |
+| `FreePasteHotKey` | 空 | 自由贴 |
+| `VoiceInputHotkey` | 空 | 输入弹窗「按住说话」（单键；仅弹窗聚焦时生效，不是全局热键） |
 
 `!` = Alt，`^` = Ctrl，`+` = Shift，`#` = Win。空字符串表示未绑定。
 
@@ -175,12 +177,12 @@
 | `CheckForeground` | false | 仅前台运行宏（需宏/模块配置了前台） |
 | `FontType` | 微软雅黑 | 界面字体 |
 | `Lang` | 中文 | 语言 |
-| `JoyType` | Xbox | 宏实际输出的虚拟手柄：Xbox / DS4 |
+| `JoyType` | 依当前驱动与配置 | 虚拟输出类型，按已安装的 ViGEm / VIIPER 提供选项 |
 | `TriggerJoyType` | Xbox | 界面显示用手柄映射：Xbox / PS5 |
 | `PreferredMacroEditor` | 1 | `1` 逻辑树 `2` 图形节点 |
 | `SharedCopy` | false | 逻辑树显示「共享复制」 |
 | `RemarkAutoType` | 2 | `1` 不生成 `2` 自动生成 `3` 覆盖生成 |
-| `NoVariableTip` | true（读盘） | 变量不存在是否弹窗。类默认 false，以 ini 为准 |
+| `NoVariableTip` | true（读盘） | 变量不存在是否弹窗。类默认 false，以已保存配置为准 |
 | `FixedMenuWheel` | false | 轮盘固定在屏幕中下方 |
 | `MenuWheelSelectMode` | 2 | `1` 点击 `2` 划线 |
 | `MenuWheelShowTooltip` | false | 显示扇区名 |
@@ -203,7 +205,7 @@
 | 字段 | 含义 |
 |------|------|
 | `TableInfo` | 全部页签的 `TableItem` |
-| `DataFileMap` | 指令类型 → ini 文件路径 |
+| `DataFileMap` | 指令类型 → TOML 文件路径 |
 | `DataClassMap` | 指令类型 → 数据类 |
 | `DataCacheMap` | 已读入的指令对象缓存 |
 | `VariableMap` / `GlobalVariMap` | 全局变量 |
@@ -223,39 +225,48 @@
 ## 6. 指令数据类（JSON 落盘）
 
 宏字符串里复杂指令只写序列号，例如 `搜索3`、`循环1`。  
-完整对象：`Setting/<配置名>/<类型>File.ini` 的 `[UserSettings]`，键=序列号，值=JSON。
+完整对象：`Setting/<配置名>/<类型>File.toml` 的 `[UserSettings]`，键=序列号，值为 TOML 字符串中的 JSON。枚举通常写中文动作名，旧数字由兼容层还原；默认字段可省略，不能仅凭缺键判定配置损坏。
 
 `DataFileMap` / `DataClassMap`：
 
 | 指令名 | 文件 | 类 |
 |--------|------|-----|
-| 搜索 / 搜索Pro | SearchFile.ini / SearchProFile.ini | SearchData |
-| 鼠标 | MMProFile.ini | MMProData |
-| 输出 | OutputFile.ini | OutputData |
-| 运行 / 运行Pro | RunFile.ini | RunData |
-| 循环 | LoopFile.ini | LoopData |
-| 宏操作 | SubMacroFile.ini | SubMacroData |
-| 变量 | VariableFile.ini | VariableData |
-| 变量提取 | ExVariableFile.ini | ExVariableData |
-| 如果 | CompareFile.ini | CompareData |
-| 如果Pro | CompareProFile.ini | CompareProData |
-| 运算 | OperationFile.ini | OperationData |
-| 后台鼠标 | BGMouseFile.ini | BGMouseData |
-| 后台按键 | BGKeyFile.ini | BGKeyData |
-| 文本处理 | TextOpsFile.ini | TextOpsData |
-| Timing | TimingFile.ini | TimingData |
-| 数组 | ArrayFile.ini | ArrayData |
-| 输入 | InputFile.ini | InputData |
-| 文件读写 | FileIOFile.ini | FileIOData |
-| 窗口管理 | WindowManageFile.ini | WindowManageData |
-| 按键检测 | KeyCheckFile.ini | KeyCheckData |
+| 搜索 / 搜索Pro | SearchFile.toml / SearchProFile.toml | SearchData |
+| 搜索All / 搜索Combo | SearchAllFile.toml / SearchComboFile.toml | SearchAllData / SearchComboData |
+| 鼠标 | MMProFile.toml | MMProData |
+| 输出 | OutputFile.toml | OutputData |
+| 运行 / 运行Pro | RunFile.toml | RunData |
+| 循环 | LoopFile.toml | LoopData |
+| 宏操作 | SubMacroFile.toml | SubMacroData |
+| 变量 | VariableFile.toml | VariableData |
+| 变量提取 | ExVariableFile.toml | ExVariableData |
+| 如果 | CompareFile.toml | CompareData |
+| 如果Pro | CompareProFile.toml | CompareProData |
+| 运算 | OperationFile.toml | OperationData |
+| 后台鼠标 | BGMouseFile.toml | BGMouseData |
+| 后台按键 | BGKeyFile.toml | BGKeyData |
+| 文本处理 | TextOpsFile.toml | TextOpsData |
+| Timing | TimingFile.toml | TimingData |
+| 数组 | ArrayFile.toml | ArrayData |
+| 输入 | InputFile.toml | InputData |
+| 文件读写 | FileIOFile.toml | FileIOData |
+| 窗口信息 / 窗口操作（兼容窗口管理） | WindowManageFile.toml | WindowInfoData / WindowManageData |
+| 控件信息 / 控件操作 | WindowControlFile.toml | ControlInfoData / WindowControlData |
+| 浏览器 | BrowserFile.toml | BrowserData |
+| 网络请求 | HttpRequestFile.toml | HttpRequestData |
+| AI判断 / YOLO检测 | AiDecisionFile.toml / YoloFile.toml | AiDecisionData / YoloData |
+| 翻译 / 进程管理 | TranslateFile.toml / ProcessManageFile.toml | TranslateData / ProcessManageData |
+| 等待 / 等待确定 | WaitFile.toml / WaitConfirmFile.toml | WaitData / WaitConfirmData |
+| 时间 / 倒计时 | TimeDataFile.toml / CountDownFile.toml | TimeData / CountDownData |
+| 提示 | PromptFile.toml | PromptData |
+| 按键检测 | KeyCheckFile.toml | KeyCheckData |
 | 手柄检测 | JoyCheckFile.toml | KeyCheckData |
-| 注释 | CommentFile.ini | CommentData |
-| 抓图 | ScreenShotFile.ini | ScreenShotData |
-| 图形节点 | GraphNodeFile.ini | MacroGraphNode |
-| 图形开始节点 | GraphStartNodeFile.ini | MacroGraphStartNode |
+| 注释 | CommentFile.toml | CommentData |
+| 抓图 | ScreenShotFile.toml | ScreenShotData |
+| 图形节点 | GraphNodeFile.toml | MacroGraphNode |
+| 图形开始节点 | GraphStartNodeFile.toml | MacroGraphStartNode |
 
-**间隔、按键、移动、RMT指令** 参数直接写在宏字符串里，没有独立 ini。
+**间隔、按键、移动、RMT指令** 支持行内参数；间隔、按键和 RMT指令也可引用 `IntervalFile.toml`、`KeyDataFile.toml`、`RMTCMDFile.toml` 中的编号配置。`MoveDataFile.toml` 用于兼容旧编号移动。
 
 ### 6.1 SearchData（搜索 / 搜索Pro）
 
@@ -268,13 +279,18 @@
 | `SearchColor` | 颜色 HEX |
 | `SearchText` | 检索文本（支持正则） |
 | `SearchImagePath` | 图片路径 |
-| `Similar` | 相似度 50~100 |
+| `Similar` | 相似度 50~100，与是否匹配颜色独立 |
+| `ColorMatch` | OpenCV 图片颜色匹配，默认关闭；RMT ImageSearch 不使用 |
+| `SearchMode` | `0` 单目标匹配一个、`1` 单目标匹配全部、`2` 多目标匹配 |
+| `AllSaveName` / `AllSort` | 全部匹配结果的坐标数组名与排列顺序 |
+| `SearchTargetArr` / `SatisfyCount` | Combo 目标列表与至少满足个数，`-1` 为所有目标 |
+| `OcrEngine` | 单条搜索的 OCR 引擎选择，空值跟随全局 |
 | `OCRType` | `1` 中文 `2` 英文 |
 | `SearchImageType` | `1` OpenCV `2` RMT ImageSearch |
 | `StartPosX/Y` `EndPosX/Y` | 搜索矩形 |
 | `SearchCount` | 搜索次数；无限时会一直搜到找到为止 |
 | `SearchInterval` | 每次间隔 ms |
-| `MouseActionType` | `1` 无 `2` 移动到目标 `3` 移动并点击 |
+| `MouseActionType` | 无动作、移动至目标、移动至目标点击1次、移动至目标点击2次；需只读搜索时明确选无动作 |
 | `Speed` | 移动速度 |
 | `ClickCount` | 点击次数 |
 | `ConfigArr` | 多分辨率配置 |
@@ -290,15 +306,14 @@
 
 | 字段 | 含义 |
 |------|------|
-| `ScreenShotType` | `1` 屏幕 `2` 窗口 |
-| `WinInfo` | 窗口抓图用 |
-| `StartPosX/Y` `EndPosX/Y` | 区域 |
-| `NameType` | `0` 动态名 `序列号-时间戳.png` `1` 固定名 |
-| `FixedName` | 固定名（执行时补 `.png`） |
-| `SavePath` | 类里有此字段，**执行不读**。实际目录固定为 `Setting/<方案>/Images/TempShot`，没写权限则 `A_Temp\RMT_TempShot\<方案>` |
-| `ResultToggle` / `ResultSaveName` | 把图片完整路径写入变量 |
+| `ScreenShotType` | 屏幕抓图、窗口抓图、自定义截图；自定义截图运行时框选 |
+| `WinInfo` | 窗口抓图目标，默认 `{宏设置窗口绑定}` |
+| `StartPosX/Y` `EndPosX/Y` | 区域，支持变量 |
+| `NameType` | 固定名称为 `Shot加指令序号.png`；默认名称用递增图片序号 |
+| `ToClipboard` | 同时复制到剪贴板 |
+| `ResultSaveName` | 非空时写入图片完整路径，默认 `ImgPath` |
 
-抓图走 OpenCV，与设置 `ScreenShotType`（微软/RMT/SC）无关。
+实际目录为 `Setting/<方案>/Images/TempShot`，目录不可用时回退到 `RmtCacheDir()/RMT_TempShot/<方案>`。旧 `SavePath`、`FixedName`、`ResultToggle` 不能用于推断当前行为。抓图走 OpenCV，与全局截图方式无关。
 
 ### 6.3 CompareData（如果）
 
@@ -333,16 +348,21 @@
 
 | 字段 | 含义 |
 |------|------|
-| `PosVarX` / `PosVarY` | 坐标，可为变量；取不到则不移动。绝对拖拽时为起始点 |
-| `EndPosVarX` / `EndPosVarY` | 绝对拖拽的终止坐标，可为变量；相对拖拽不使用 |
-| `ActionType` | `1` 移动 `2` 移动后单击 `3` 移动后双击 `4` 拖拽 |
-| `MouseMoveMode` | `0` 绝对 `1` 相对；旧值 `2` 游戏视角已拆为「增量移动」，仅旧配置兼容执行 |
-| `RefMode` / `WinInfo` | 坐标基准：`0` 屏幕 `1` 窗口；基准为窗口且绝对移动时，坐标按窗口左上角偏移 |
-| `Speed` | 速度 0~100，100 为瞬移；默认 `90` |
-| `Count` / `Interval` / `ConfigArr` / `IsHumanMouse` | 旧配置遗留字段，新版不再写入；`IsHumanMouse` 为拟真轨迹，缺失按 0 |
+| `OperationType` | 屏幕、前台窗口、后台窗口 |
+| `MouseObject` | 左键、右键、中键、滚轮、光标；旧空值按动作推断 |
+| `ActionType` | 移动、点击、按下、松开、向上滚动、向下滚动、拖拽、A到B拖拽；旧单击/双击动作兼容为点击次数 |
+| `PosVarX/Y` / `EndPosVarX/Y` | 目标点或偏移；A到B拖拽使用起始点和终止点，支持变量 |
+| `MouseMoveMode` | 绝对移动、相对移动；部分操作支持不移动，光标和拖拽不提供该项 |
+| `WinInfo` / `WindowOrigin` | 窗口目标与坐标原点；新版默认客户区，旧窗口基准保留外框语义 |
+| `RefMode` | 旧坐标基准，缺少 `OperationType` 时用于兼容判断 |
+| `Speed` | 移动速度 0~100，100 瞬移，默认 90 |
+| `ClickCount` / `ClickTime` / `ClickInterval` | 点击次数、按住时长、两次点击间隔；次数空时兼容旧单击/双击 |
+| `ScrollCount` / `ScrollInterval` | 滚动次数与每次间隔 |
+| `LegacyWheelAxes` / `ScrollV` / `ScrollH` | 旧后台滚轮双轴兼容数据 |
 
-拖拽（`ActionType=4`）：绝对移动时先到起始点按下左键，再移到终止点松开；相对移动时从当前指针按 `PosVarX/Y` 偏移拖动；异常中断也会松开左键。
-拟真轨迹开启时鼠标动作固定为「移动」，AHI 按键类型下按普通轨迹移动。
+屏幕和前台窗口操作移动真实指针；后台窗口发送消息，不移动真实指针。普通拖拽从当前位置开始，A到B拖拽先到起始点；结束或中断均松开。旧后台鼠标仍可在 `BGMouseFile.toml` 中保存，`UnifiedMouse` 表示已使用统一字段，不能仅凭序列号名称判断数据类。
+
+旧增量移动入口已隐藏，已有配置继续兼容；编辑时按相对位移和次数合并，不建议创建旧指令。旧 `Count` / `Interval` / `ConfigArr` / `IsHumanMouse` 只按兼容规则解释。
 
 ### 6.6 RunData（运行 / 运行Pro）
 
@@ -511,9 +531,9 @@ Excel 未打开时写入会很慢。
 
 回车=真/继续，Esc=假/取消。输入弹窗打开时，Enter 触发键会被暂时禁用。
 
-### 6.20 WindowManageData
+### 6.20 WindowInfoData / WindowManageData
 
-- `窗口信息` 与 `调整窗口` 共用此数据类，兼容旧 `窗口管理` 序列。
+- `窗口信息` 使用 WindowInfoData，`窗口操作` 使用 WindowManageData，兼容旧 `调整窗口` / `窗口管理` 名称。
 - `SearchValue` 按 `标题⎖类名⎖进程名` 匹配，可引用变量。`MatchMode` 指定 `首个`、`最后` 或 `所有`。
 - `ActionType` 指定查询或调整动作。查询结果写入 `ResultVar1` 至 `ResultVar7`，匹配窗口列表将句柄数组写入 `ResultVar1`。
 - 调整时按动作使用 `PosX`、`PosY`、`Width`、`Height`、`NewTitle` 等字段。`CloseProcess` 为真时结束所属进程。
@@ -589,8 +609,8 @@ Excel 未打开时写入会很慢。
 
 ## 9. 读配置时的快速对照
 
-1. 打开 `MacroFile.ini`，按页签前缀找 `TKArr`、`TriggerTypeArr`、`ForbidArr`、`MacroArrN`。
-2. 把 `MacroArr` 按逗号/换行/`⫶` 拆成指令。
-3. `间隔_*` `按键_*` `移动_*` `RMT指令_*` 直接读参数。移动第四段是方式：`0` 绝对 `1` 相对 `2` 游戏视角。
-4. 其它指令第一段是序列号，去对应 `*File.ini` 用序列号取 JSON，再对照本章字段。
-5. 模块前台、模块禁用看 `FoldInfo` JSON。
+1. 当前 `MacroFile.toml` 按 `[[table]]`、`ModuleOrder`、`MacroOrder` 定位宏与模块；旧 INI 才按页签前缀和数组下标找字段。
+2. 把宏的 `Macro`、`PreMacro`、`PostMacro`、`StopMacro` 按指令规则拆开，递归读取分支与宏操作目标。
+3. 行内指令直接读参数；编号指令按 `DataFileMap` 找对应 TOML，先解 TOML 字符串再解 JSON，并补齐默认字段。
+4. 触发看宏的 `TriggerBindings`、`TK`、`TriggerType`；禁用看宏 `Forbid` 与模块 `ForbidState`；窗口限制看模块 `FrontInfo` 与条目窗口绑定。
+5. 完整流程与旧 INI 对照见 `07` 和 `11`，不要将本章旧数组名称写回当前 TOML。

@@ -74,7 +74,7 @@
             . toolBtn("BtnTextDiff", "&#xE8F1;", GetLang("文本对比")), 140, 6)
         imageBody := uniformBody(toolBtn("BtnToolScreenshot", "&#xE722;", GetLang("截图"))
             . toolBtn("BtnImageCompress", "&#xE8B3;", GetLang("压缩"))
-            . toolBtn("BtnImageEditor", "&#xE790;", GetLang("图片编辑")), 140, 6)
+            . toolBtn("BtnImageEditor", "&#xE8B9;", GetLang("图片编辑")), 140, 6)
         generalBody := uniformBody(toolBtn("BtnToolFreePaste", "&#xE70B;", GetLang("自由贴"))
             . toolBtn("BtnFileManage", "&#xE8B7;", GetLang("文件管理"))
             . toolBtn("BtnDiskClean", "&#xE7F1;", GetLang("磁盘清理"))

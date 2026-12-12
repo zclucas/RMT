@@ -452,6 +452,19 @@ class RmtViiperSetup {
             registered: action == "uninstall" && this.RegistryLocation("HKCU", "VIIPER") != ""}
     }
 
+    ; 官方静默安装默认开启自启动；仅在安装/修复完成后关闭，不干预日常设置。
+    static DisableInstalledAutostart() {
+        previous := A_RegView
+        try {
+            for view in (A_Is64bitOS ? [64, 32] : [32]) {
+                SetRegView(view)
+                key := "HKCU\Software\Microsoft\Windows\CurrentVersion\Run"
+                if (RegRead(key, "VIIPER", "") != "")
+                    RegDelete(key, "VIIPER")
+            }
+        } finally SetRegView(previous)
+    }
+
     static AfterOperation(action, code, plan := 0) {
         if (action == "uninstall") {
             if (!IsObject(plan) || !FileExist(plan.resultPath))
@@ -469,6 +482,8 @@ class RmtViiperSetup {
             RmtDialog.Info(message, "VIIPER")
             return true
         }
+        if ((action == "install" || action == "repair") && (code == 0 || code == 3010 || code == 1641))
+            this.DisableInstalledAutostart()
         if (code == 3010 || code == 1641) {
               RmtNotifications.Add(GetLang("驱动已安装，重启电脑后生效"), "success")
             RmtDialog.Info(GetLang("驱动已安装，重启电脑后生效"), "VIIPER")

@@ -11,14 +11,8 @@ class AiMcp {
     static preparedProfile := ""
     static preparedTools := []
 
-    static IsReadTool(name) => InStr("|parse_rmt|explain_rmt|validate_rmt|read_rmt_file|list_rmt_files|list_rmt_outputs|rmt_instruction_schema|", "|" name "|") > 0
-
-    static FastName(name) {
-        if (SubStr(name, 1, 4) != "mcp_")
-            return ""
-        candidate := SubStr(name, 5)
-        return InStr("|generate_rmt_config|generate_rmt_instruction|rmt_instruction_schema|parse_rmt|explain_rmt|validate_rmt|read_rmt_file|list_rmt_files|", "|" candidate "|") ? candidate : ""
-    }
+    static IsReadTool(name) => AiRequestPolicy.McpReadTool(name)
+    static FastName(name) => AiRequestPolicy.McpFastName(name)
 
     ; 每轮只预备一次真实MCP schema，直接暴露给模型，省去发现工具的模型往返。
     static Prepare(profile) {
