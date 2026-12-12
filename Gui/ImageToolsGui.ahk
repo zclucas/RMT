@@ -96,7 +96,7 @@ class RmtImageTools {
                 Gdip_DisposeImage(result), result := canvas
             }
             if (mode == "replace") {
-                canvas := this.ReplaceColor(result, width, height, this.Color(options.from), this.Color(options.color))
+                canvas := this.ReplaceColor(result, width, height, this.Color(options.from), this.Color(options.color), options.HasOwnProp("tolerance") ? this.Number(options.tolerance, 0, 255) : 0)
                 Gdip_DisposeImage(result), result := canvas
             }
             if (mode == "background" || options.format == "jpg") {
@@ -147,7 +147,28 @@ class RmtImageTools {
         }
     }
 
-    static ReplaceColor(bitmap, width, height, from, to) {
+    static ReplaceColor(bitmap, width, height, from, to, tolerance := 0) {
+        if (tolerance > 0) {
+            output := Gdip_CloneBitmapArea(bitmap, 0, 0, width, height)
+            if (!output)
+                throw Error(GetLang("图片处理失败"))
+            if (Gdip_LockBits(output, 0, 0, width, height, &stride, &scan, &bits) != 0) {
+                Gdip_DisposeImage(output)
+                throw Error(GetLang("图片处理失败"))
+            }
+            try {
+                r := (from >> 16) & 255, g := (from >> 8) & 255, b := from & 255
+                loop height {
+                    row := scan + (A_Index - 1) * stride
+                    loop width {
+                        address := row + (A_Index - 1) * 4, pixel := NumGet(address, "UInt")
+                        if (Abs(((pixel >> 16) & 255)-r) <= tolerance && Abs(((pixel >> 8) & 255)-g) <= tolerance && Abs((pixel & 255)-b) <= tolerance)
+                            NumPut("UInt", (pixel & 0xFF000000) | (to & 0xFFFFFF), address)
+                    }
+                }
+            } finally Gdip_UnlockBits(output, &bits)
+            return output
+        }
         attributes := 0, graphics := 0, canvas := 0
         try {
             table := Buffer(256 * 8)
@@ -200,8 +221,9 @@ class ToolImageGui {
     _liveGuard := false
     PreviewPath := ""
     colorPickers := Map()
+    multiDrag := 0
     pickerDrag := ""
-    ParameterHeight := 48
+    ParameterHeight := 76
     selection := ""
     strokes := []
     canvasPoints := []
@@ -293,7 +315,7 @@ class ToolImageGui {
         this.closed := false
         refHwnd := this.OwnerHwnd ? this.OwnerHwnd : DllCall("GetForegroundWindow", "Ptr")
         size := ToolImageGui.WindowSize(XAMLHost.EditorDisplay(refHwnd))
-        this.ParameterHeight := 48
+        this.ParameterHeight := 76
         this.ui := XamlWin.Create(this.title, this.BuildContent(), size.Width, size.Height)
         ; 使用现有显示器/DPI回退路径，Win7 不依赖新版 DPI API。
         limits := ' MaxWidth="' size.MaxWidth '" MaxHeight="' size.MaxHeight
@@ -319,6 +341,8 @@ class ToolImageGui {
             this.ui.OnEvent("ImageWidth", "LostFocus", ObjBindMethod(this, "OnResizeWidth"))
             this.ui.OnEvent("ImageHeight", "LostFocus", ObjBindMethod(this, "OnResizeHeight"))
             this.ui.OnEvent("ImageAngle", "ValueChanged", ObjBindMethod(this, "OnAngleChanged"))
+            this.ui.OnEvent("ImageAngleValue", "TextChanged", ObjBindMethod(this, "OnAngleTextChanged"))
+            this.ui.OnEvent("ImageMatchCount", "ValueChanged", ObjBindMethod(this, "OnMatchCountChanged"))
             this.ui.OnEvent("ImageScale", "ValueChanged", ObjBindMethod(this, "OnScaleChanged"))
             this.ui.OnEvent("ImageFlip", "SelectionChanged", ObjBindMethod(this, "QueueLivePreview"))
             for name in ["ImageWidth", "ImageHeight"]
@@ -340,7 +364,7 @@ class ToolImageGui {
 
     BuildContent() {
         body := XAML_Generator("Grid").Margin("14,10,14,0").Rows("Auto", "Auto", "*", "Auto")
-        body.InjectResources('<sys:Double x:Key="ImageToolButtonWidth">100</sys:Double><sys:Double x:Key="ImageToolFieldWidth">200</sys:Double>'
+        body.InjectResources('<sys:Double x:Key="ImageToolButtonWidth">100</sys:Double><sys:Double x:Key="ImageToolFieldWidth">200</sys:Double><sys:Double x:Key="ImageToolParameterWidth">140</sys:Double><GridLength x:Key="ImageToolParameterColumn">140</GridLength>'
             . '<DrawingBrush x:Key="ImageTransparencyGrid" TileMode="Tile" Viewport="0,0,16,16" ViewportUnits="Absolute" Viewbox="0,0,16,16" ViewboxUnits="Absolute" Stretch="None">'
             . '<DrawingBrush.Drawing><DrawingGroup><GeometryDrawing Brush="#353535" Geometry="M0,0 H16 V16 H0 Z" />'
             . '<GeometryDrawing Brush="#505050" Geometry="M0,0 H8 V8 H0 Z M8,8 H16 V16 H8 Z" /></DrawingGroup></DrawingBrush.Drawing></DrawingBrush>')
@@ -364,49 +388,51 @@ class ToolImageGui {
             .Height(this.ParameterHeight).VerticalScrollBarVisibility("Disabled").HorizontalScrollBarVisibility("Auto")
         fields := fieldsScroll.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center")
         exportFields := fields.Add("StackPanel").Orientation("Horizontal").Visibility(this.kind == "search" ? "Collapsed" : "Visible")
-        format := CmdEditorForm.Row(exportFields, "导出格式").Margin("0,0,12,0").Add("ComboBox").Grid_Column(1).Name("ImageFormat").MinHeight(28)
-            .Width("{DynamicResource ImageToolFieldWidth}").HorizontalAlignment("Left").Margin("0")
+        format := this.ParameterRow(exportFields, "导出格式").Margin("0,0,12,0").Add("ComboBox").Grid_Column(1).Name("ImageFormat").MinHeight(28)
+            .Width("{DynamicResource ImageToolParameterWidth}").HorizontalAlignment("Left").Margin("0")
         for name in ["PNG", "JPEG", "BMP", "TIFF"]
             format.Add("ComboBoxItem").Content(name).IsSelected((this.kind == "compress" ? name == "JPEG" : name == "PNG") ? "True" : "False")
         format.IsEnabled(this.kind == "compress" ? "False" : "True")
-        quality := CmdEditorForm.Row(exportFields, "质量", "ImageQualityRow").Margin("0,0,12,0").Visibility(this.kind == "compress" ? "Visible" : "Collapsed")
+        quality := this.ParameterRow(exportFields, "质量", "ImageQualityRow").Margin("0,0,12,0").Visibility(this.kind == "compress" ? "Visible" : "Collapsed")
         this.Input(quality, "ImageQuality", "80").ToolTip("1–100")
         if (this.IsEditor()) {
             for mode in this.OperationOrder() {
                 panel := fields.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center").Name("ImagePanel_" mode).Visibility(mode == "crop" ? "Visible" : "Collapsed")
                 switch mode {
                     case "multi":
-                        this.Input(CmdEditorForm.Row(panel, "容差").Margin("0"), "ImageTolerance", "8").ToolTip("0–255")
-                        panel.ToolTip(GetLang("选择目标上颜色稳定的特征点，按颜色及相对位置找图；避开动画和变化背景。")
-                            . "`n" GetLang("容差控制色差，相似度控制命中点比例；改变图片后需重新选点。"))
+                        this.AddLiveSlider(panel, "匹配数量", "ImageMatchCount", 1, 8, 3, 1)
+                        panel.ToolTip(GetLang("拖动点位选择颜色与相对位置；相似度沿用搜索指令。")
+                            . "`n" GetLang("所有点位共同匹配，改变图片后需重新选点。"))
                     case "crop":
                         panel.ToolTip(GetLang("框选要保留的区域；拖动边框调整大小，拖动框内移动选区。"))
                     case "cutout":
-                        this.Input(CmdEditorForm.Row(panel, "笔刷大小").Margin("0"), "ImageBrushSize", "16").ToolTip("1–500 px")
+                        this.Input(this.ParameterRow(panel, "笔刷大小").Margin("0"), "ImageBrushSize", "16").ToolTip("1–500 px")
                         panel.ToolTip(GetLang("涂抹背景后点击应用或确定，生成透明图片。"))
                     case "resize":
-                        this.AddLiveSlider(panel, "缩放值", "ImageScale", 0.1, 4, 1, 0.01)
-                        this.Input(CmdEditorForm.Row(panel, "宽度").Margin("0,0,12,0"), "ImageWidth", "")
-                        this.Input(CmdEditorForm.Row(panel, "高度").Margin("0,0,12,0"), "ImageHeight", "")
-                        panel.Add("CheckBox").Name("ImageKeepRatio").Content(GetLang("保持比例")).IsChecked("True").Margin("0,0,12,0").VerticalAlignment("Center")
+                        scaleGroup := panel.Add("StackPanel").VerticalAlignment("Top")
+                        this.AddLiveSlider(scaleGroup, "缩放值", "ImageScale", 0.1, 4, 1, 0.01)
+                        scaleGroup.Add("CheckBox").Name("ImageKeepRatio").Content(GetLang("保持比例")).IsChecked("True").Margin(CmdEditorForm.LabelWidth() ",0,12,0")
+                        this.Input(this.ParameterRow(panel, "宽度").Margin("0,0,12,0"), "ImageWidth", "")
+                        this.Input(this.ParameterRow(panel, "高度").Margin("0,0,12,0"), "ImageHeight", "")
                     case "rotate": this.AddLiveSlider(panel, "角度", "ImageAngle", 0, 360, 0, 1)
                     case "flip": this.AddChoice(panel, "翻转", "ImageFlip", ["不翻转", "水平翻转", "垂直翻转"])
                     case "replace":
+                        this.Input(this.ParameterRow(panel, "色差").Margin("0,0,12,0"), "ImageColorTolerance", "0").ToolTip("0–255")
                         for spec in [["原色", "ImageFromColor", "FFFFFF"], ["新颜色", "ImageToColor", "FF0000"]] {
-                            row := CmdEditorForm.Row(panel, spec[1]).Margin("0,0,12,0")
+                            row := this.ParameterRow(panel, spec[1]).Margin("0,0,12,0")
                             this.Input(row, spec[2], spec[3]).ToolTip("RGB / #RRGGBB")
                             row._Children[1].Add("ColumnDefinition").Width(36)
                             this.IconButton(row, "BtnPick" spec[2], 0xE70F, "").Grid_Column(2)
                                 .Width(28).MinWidth(28).MaxWidth(28).Height(28).Margin("4,0,0,0").ToolTip(GetLang("取色"))
                         }
-                        panel.ToolTip(GetLang("按精确 RGB 匹配替换颜色，保留透明度。"))
+                        panel.ToolTip(GetLang("按色差范围替换颜色，保留透明度。"))
                     case "background":
-                        this.Input(CmdEditorForm.Row(panel, "背景色").Margin("0"), "ImageBackground", "FFFFFF").ToolTip("RGB / #RRGGBB")
+                        this.Input(this.ParameterRow(panel, "背景色").Margin("0"), "ImageBackground", "FFFFFF").ToolTip("RGB / #RRGGBB")
                         panel.ToolTip(GetLang("先涂抹抠图，再替换透明区域的背景。"))
 
                     case "watermark":
                         for spec in [["内容", "ImageWatermark", ""], ["字体大小", "ImageFontSize", "24"], ["不透明度", "ImageOpacity", "65"], ["颜色", "ImageWatermarkColor", "FFFFFF"]]
-                            this.Input(CmdEditorForm.Row(panel, spec[1]).Margin("0,0,12,0"), spec[2], spec[3])
+                            this.Input(this.ParameterRow(panel, spec[1]).Margin("0,0,12,0"), spec[2], spec[3])
                         this.AddChoice(panel, "位置", "ImagePosition", ["右下角", "左上角", "右上角", "左下角", "居中"])
                 }
             }
@@ -450,24 +476,34 @@ class ToolImageGui {
         return button
     }
 
+    ParameterRow(parent, label, name := "") {
+        row := CmdEditorForm.Row(parent, label, name).VerticalAlignment("Top")
+        row._Children[1]._Children[2].Width(label == "角度" ? 200 : "{StaticResource ImageToolParameterColumn}")
+        return row
+    }
+
     Input(row, name, value) {
         return CmdEditorForm.TextBox(row, name).Grid_Column(1).Style("{StaticResource RmtSingleLineTextBox}")
-            .Width("{DynamicResource ImageToolFieldWidth}").HorizontalAlignment("Left").Margin("0").Text(value)
+            .Width("{DynamicResource ImageToolParameterWidth}").HorizontalAlignment("Left").Margin("0").Text(value)
     }
 
     AddChoice(parent, label, name, values) {
-        choice := CmdEditorForm.Row(parent, label).Margin("0").Add("ComboBox").Grid_Column(1).Name(name).SelectedIndex(0).MinHeight(28)
-            .Width("{DynamicResource ImageToolFieldWidth}").HorizontalAlignment("Left").Margin("0")
+        choice := this.ParameterRow(parent, label).Margin("0").Add("ComboBox").Grid_Column(1).Name(name).SelectedIndex(0).MinHeight(28)
+            .Width("{DynamicResource ImageToolParameterWidth}").HorizontalAlignment("Left").Margin("0")
         for value in values
             choice.Add("ComboBoxItem").Content(GetLang(value))
     }
 
     AddLiveSlider(parent, label, name, minimum, maximum, value, step) {
-        row := CmdEditorForm.Row(parent, label).Margin("0,0,12,0")
-        field := row.Add("Grid").Grid_Column(1).Cols("*", 44).Width("{DynamicResource ImageToolFieldWidth}")
+        row := this.ParameterRow(parent, label).Margin("0,0,12,0").MinHeight(28)
+        field := row.Add("Grid").Grid_Column(1).MinHeight(28).Cols("*", name == "ImageAngle" ? 72 : 52).Width(name == "ImageAngle" ? 200 : "{DynamicResource ImageToolParameterWidth}")
         field.Add("Slider").Name(name).Minimum(minimum).Maximum(maximum).Value(value)
-            .TickFrequency(step).IsSnapToTickEnabled("True").IsMoveToPointEnabled("True").VerticalAlignment("Center").Margin("0,0,6,0").Tag("Throttle:60")
-        field.Add("TextBlock").Grid_Column(1).Name(name "Value").Text(value).VerticalAlignment("Center").TextAlignment("Right")
+            .TickFrequency(step).IsSnapToTickEnabled("True").IsMoveToPointEnabled("True").VerticalAlignment("Center").Margin("0,0,6,0")
+        if (name == "ImageAngle")
+            field.Add("TextBox").Grid_Column(1).Name(name "Value").Text(value).VerticalAlignment("Center")
+                .Style("{StaticResource RmtSingleLineTextBox}").ToolTip(GetLang("角度"))
+        else
+            field.Add("TextBlock").Grid_Column(1).Name(name "Value").Text(value).VerticalAlignment("Center").TextAlignment("Right")
     }
 
     ResetLiveParameters() {
@@ -476,7 +512,7 @@ class ToolImageGui {
         this._liveGuard := true
         try {
             this.ui.Update("ImageAngle", "Value", 0)
-            this.ui.Update("ImageAngleValue", "Text", "0°")
+            this.ui.Update("ImageAngleValue", "Text", "0")
             this.ui.Update("ImageScale", "Value", 1)
             this.ui.Update("ImageScaleValue", "Text", "1×")
             this.ui.Update("ImageFlip", "SelectedIndex", 0)
@@ -486,8 +522,65 @@ class ToolImageGui {
     OnAngleChanged(*) {
         if (this.closed || this.mode != "rotate" || this._liveGuard || !IsObject(this.ui))
             return
-        this.ui.Update("ImageAngleValue", "Text", Round(Number(this.ui.Query("ImageAngle>Value"))) "°")
+        angle := Number(this.ui.Query("ImageAngle>Value")), text := this.ui.Query("ImageAngleValue")
+        if (!IsNumber(text) || Mod(Mod(Number(text), 360) + 360, 360) != angle)
+            this.ui.Update("ImageAngleValue", "Text", Round(angle, 2))
         this.QueueLivePreview()
+    }
+
+    OnAngleTextChanged(*) {
+        if (this.closed || this.mode != "rotate" || this._liveGuard || !IsObject(this.ui))
+            return
+        text := this.ui.Query("ImageAngleValue")
+        if (!IsNumber(text))
+            return
+        angle := Mod(Mod(Number(text), 360) + 360, 360)
+        if (Abs(Number(this.ui.Query("ImageAngle>Value")) - angle) > 0.000001) {
+            this._liveGuard := true
+            try this.ui.Update("ImageAngle", "Value", angle)
+            finally this._liveGuard := false
+        }
+        this.QueueLivePreview()
+    }
+
+    OnMatchCountChanged(*) {
+        if (this.closed || this._liveGuard || this.mode != "multi" || !this.HasProp("width"))
+            return
+        count := RmtImageTools.Number(this.ui.Query("ImageMatchCount>Value"), 1, 8)
+        if (count != this.canvasPoints.Length) {
+            this.pendingUndo.Push(this.CanvasEditState()), this.pendingRedo := []
+            this.EnsureMatchPoints(count)
+            this.SyncHistoryButtons()
+        }
+    }
+
+    PointColor(x, y) {
+        bitmap := Gdip_CreateBitmapFromFile(this.Current())
+        if (!bitmap)
+            throw Error(GetLang("无法读取图片"))
+        try return Format("{:06X}", Gdip_GetPixel(bitmap, x, y) & 0xFFFFFF)
+        finally Gdip_DisposeImage(bitmap)
+    }
+
+    EnsureMatchPoints(count := 0) {
+        if (this.source == "" || !this.HasProp("width"))
+            return
+        if (!count)
+            count := this.SearchPoints.Length ? Min(8, this.SearchPoints.Length) : 3
+        while (this.canvasPoints.Length > count)
+            this.canvasPoints.Pop()
+        while (this.canvasPoints.Length < count) {
+            x := Min(this.width-1, Floor(this.width * (this.canvasPoints.Length+1)/(count+1)))
+            y := Min(this.height-1, Floor(this.height/2))
+            this.canvasPoints.Push({X:x,Y:y,Color:this.PointColor(x,y)})
+        }
+        this.canvasSeeds := this.canvasPoints.Clone()
+        this._liveGuard := true
+        try {
+            this.ui.Update("ImageMatchCount", "Value", count)
+            this.ui.Update("ImageMatchCountValue", "Text", count)
+        } finally this._liveGuard := false
+        this.RenderCanvasEdits()
     }
 
     OnScaleChanged(*) {
@@ -526,6 +619,8 @@ class ToolImageGui {
         try {
             options := this.Options()
             if (this.OperationSignature() == this.appliedSignature) {
+                if (this.PreviewPath == "")
+                    return
                 this.PreviewPath := ""
                 this.ui.Update("ImageResult", "Source", this.Current())
             } else {
@@ -601,6 +696,8 @@ class ToolImageGui {
         this.ClearCanvasEdits()
         this.UpdateSizeFields()
         this.ResetLiveParameters()
+        if (this.mode == "multi")
+            this.EnsureMatchPoints()
         if (this.mode == "rotate" || this.mode == "flip" || this.mode == "resize")
             this.appliedSignature := this.OperationSignature()
         this.RenderCanvasEdits()
@@ -611,8 +708,8 @@ class ToolImageGui {
             return GetLang("请先选择图片")
         hints := Map("crop", "框选要保留的区域；拖动边框调整大小，拖动框内移动选区。"
             , "cutout", "涂抹背景后点击应用或确定，生成透明图片。"
-            , "multi", "选择目标上颜色稳定的特征点，按颜色及相对位置找图；避开动画和变化背景。"
-            , "replace", "按精确 RGB 匹配替换颜色，保留透明度。"
+            , "multi", "拖动点位选择颜色与相对位置；相似度沿用搜索指令。"
+            , "replace", "按色差范围替换颜色，保留透明度。"
             , "background", "先涂抹抠图，再替换透明区域的背景。")
         return GetLang(hints.Get(this.mode, "滚轮缩放，按住空格并拖动可移动画布。"))
     }
@@ -661,6 +758,8 @@ class ToolImageGui {
         if (this.IsEditor())
             this.appliedSignature := this.OperationSignature()
         this.UpdateCanvasSize()
+        if (this.mode == "multi")
+            this.EnsureMatchPoints()
         this.RenderCanvasEdits()
     }
 
@@ -699,9 +798,15 @@ class ToolImageGui {
         switch this.mode {
             case "compress": options.quality := this.ui.Query("ImageQuality")
             case "resize": options.width := this.ui.Query("ImageWidth"), options.height := this.ui.Query("ImageHeight")
-            case "rotate": options.angle := RmtImageTools.Number(this.ui.Query("ImageAngle>Value"), 0, 360)
+            case "rotate":
+                angle := this.ui.Query("ImageAngleValue")
+                if (!IsNumber(angle))
+                    throw ValueError(GetLang("角度"))
+                options.angle := Mod(Number(angle), 360)
+                if (options.angle < 0)
+                    options.angle += 360
             case "flip": options.choice := RmtImageTools.Number(this.ui.Query("ImageFlip>SelectedIndex"), 0, 2) + 1
-            case "replace": options.from := this.ui.Query("ImageFromColor"), options.color := this.ui.Query("ImageToColor")
+            case "replace": options.from := this.ui.Query("ImageFromColor"), options.color := this.ui.Query("ImageToColor"), options.tolerance := this.ui.Query("ImageColorTolerance")
             case "background": options.color := this.ui.Query("ImageBackground")
             case "watermark":
                 options.text := this.ui.Query("ImageWatermark"), options.size := this.ui.Query("ImageFontSize")
@@ -750,6 +855,7 @@ class ToolImageGui {
             }
         }
         this.ClearCanvasEdits()
+        this.ui.Update("ImageViewport", "PreserveImageView", "")
         this.ui.Update("ImageResult", "Source", path)
         this.ui.Update("BtnImageSave", "IsEnabled", "True")
         this.ui.Update("ImageStatus", "Text", Format(GetLang("原图 {} KB，结果 {} KB"), Round(FileGetSize(this.source) / 1024, 1), Round(FileGetSize(path) / 1024, 1)))
@@ -758,7 +864,6 @@ class ToolImageGui {
         this.UpdateSizeFields()
         this.ResetLiveParameters()
         this.appliedSignature := this.OperationSignature()
-        this.ui.Update("ImageViewport", "FitImage", "")
     }
 
     OperationSignature() => this.mode "|" JSON.stringify(this.Options())
@@ -816,12 +921,10 @@ class ToolImageGui {
         if (this.canvasTimer != "")
             SetTimer(this.canvasTimer, 0)
         this.selection := "", this.strokes := [], this.dragging := false
-        this.cropDrag := ""
+        this.cropDrag := "", this.multiDrag := 0
         this.pendingUndo := [], this.pendingRedo := []
         this.canvasPoints := this.SearchPoints.Clone()
         this.canvasSeeds := this.SearchSeeds.Clone()
-        if (IsObject(this.ui) && this.kind == "search" && this.AllowMultiPoint)
-            this.ui.Update("ImageTolerance", "Text", this.SearchTolerance)
         this.SyncHistoryButtons()
         if (IsObject(this.ui))
             this.ui.Update("ImageEditOverlay", "ClearItems", "")
@@ -836,6 +939,10 @@ class ToolImageGui {
             SetTimer(this.canvasTimer, 0)
         this.selection := state.selection, this.strokes := state.strokes.Clone()
         this.canvasPoints := state.points.Clone(), this.canvasSeeds := state.seeds.Clone()
+        if (this.mode == "multi" && this.canvasPoints.Length) {
+            this.ui.Update("ImageMatchCount", "Value", this.canvasPoints.Length)
+            this.ui.Update("ImageMatchCountValue", "Text", this.canvasPoints.Length)
+        }
         this.SyncHistoryButtons()
         this.RenderCanvasEdits()
     }
@@ -1001,29 +1108,16 @@ class ToolImageGui {
             return
         before := this.CanvasEditState()
         if (this.mode == "multi") {
-            layout := this.CanvasLayout(), hit := 0
-            for index, seed in this.canvasPoints
-                if (Abs(seed.X - point.x) * this.ViewZoom <= 7 && Abs(seed.Y - point.y) * this.ViewZoom <= 7) {
-                    hit := index
-                    break
+            hit := 0, closest := 145
+            for index, seed in this.canvasPoints {
+                distance := ((seed.X-point.x)**2 + (seed.Y-point.y)**2) * this.ViewZoom**2
+                if (distance < closest) {
+                    hit := index, closest := distance
                 }
-            if (hit) {
-                removed := this.canvasPoints.RemoveAt(hit)
-                for index, seed in this.canvasSeeds
-                    if (seed.X == removed.X && seed.Y == removed.Y) {
-                        this.canvasSeeds.RemoveAt(index)
-                        break
-                    }
-            } else {
-                bitmap := Gdip_CreateBitmapFromFile(this.Current())
-                if (!bitmap)
-                    return
-                try color := Format("{:06X}", Gdip_GetPixel(bitmap, point.x, point.y) & 0xFFFFFF)
-                finally Gdip_DisposeImage(bitmap)
-                picked := {X:point.x, Y:point.y, Color:color}
-                this.canvasPoints.Push(picked)
-                this.canvasSeeds.Push(picked)
             }
+            if (!hit)
+                return
+            this.multiDrag := hit, this.dragging := true
         } else if (this.mode == "crop") {
             hit := this.CropHit(this.CanvasPoint(state, false, cropEdges, true))
             this.dragStart := point, this.dragging := true
@@ -1088,7 +1182,11 @@ class ToolImageGui {
         point := this.CanvasPoint(state, true, edges)
         if (!IsObject(point))
             return
-        if (this.mode == "crop") {
+        if (this.mode == "multi" && this.multiDrag) {
+            picked := {X:point.x,Y:point.y,Color:this.PointColor(point.x,point.y)}
+            this.canvasPoints[this.multiDrag] := picked
+            this.canvasSeeds := this.canvasPoints.Clone()
+        } else if (this.mode == "crop") {
             this.DragCropTo(point)
         } else if (this.mode == "cutout") {
             stroke := this.strokes[-1], last := stroke.points[-1]
@@ -1103,7 +1201,7 @@ class ToolImageGui {
 
     OnCanvasUp(state, *) {
         this.OnCanvasMove(state)
-        this.pickerDrag := ""
+        this.pickerDrag := "", this.multiDrag := 0
         this.dragging := false
         if (this.canvasTimer != "")
             SetTimer(this.canvasTimer, 0)
@@ -1142,11 +1240,13 @@ class ToolImageGui {
             }
         }
         if (this.mode == "multi") {
-            diameter := 8 / Max(0.005, this.ViewZoom)
-            for point in this.canvasPoints
+            diameter := 16 / Max(0.005, this.ViewZoom)
+            for index,point in this.canvasPoints {
                 overlay .= '<Ellipse Canvas.Left="' (point.X - diameter/2) '" Canvas.Top="' (point.Y - diameter/2)
                     . '" Width="{Binding Source=' diameter '}" Height="{Binding Source=' diameter '}" Fill="#FFFF5050"'
                     . ' Stroke="White" StrokeThickness="' (1 / Max(0.005, this.ViewZoom)) '"/>'
+                overlay .= '<TextBlock Canvas.Left="' (point.X+diameter/2) '" Canvas.Top="' point.Y '" Text="' index '" Foreground="White" FontSize="' (12/this.ViewZoom) '"/>'
+            }
         }
         if (this.mode == "replace") {
             diameter := 20 / Max(0.005, this.ViewZoom)
@@ -1172,8 +1272,7 @@ class ToolImageGui {
         this.busy := true, this.dragging := false
         try {
             if (this.mode == "multi") {
-                tolerance := RmtImageTools.Number(this.ui.Query("ImageTolerance"), 0, 255)
-                this.OnPointsApplied(this.canvasPoints, this.canvasSeeds, tolerance, "multi")
+                this.OnPointsApplied(this.canvasPoints, this.canvasSeeds, this.SearchTolerance, "multi")
                 return
             }
             output := RmtImageTools.WorkDir() "\result.png"
@@ -1217,7 +1316,7 @@ class ToolImageGui {
         this.SavePointState()
         this.ClearCanvasEdits()
         this.RenderCanvasEdits()
-        this.ui.Update("ImageStatus", "Text", Format(GetLang("多点找图：{} 个点，容差 {}"), points.Length, tolerance))
+        this.ui.Update("ImageStatus", "Text", Format(GetLang("多点找色：{} 个点"), points.Length))
         this.ui.Update("BtnImageUndo", "IsEnabled", "True")
     }
 
@@ -1229,7 +1328,7 @@ class ToolImageGui {
         pending := (this.mode != "crop" && this.mode != "cutout" && this.mode != "multi" && this.OperationSignature() != this.appliedSignature)
             || (this.mode == "crop" && IsObject(this.selection)) || (this.mode == "cutout" && this.strokes.Length)
             || (this.mode == "multi" && (JSON.stringify(this.canvasPoints) != JSON.stringify(this.SearchPoints)
-                || JSON.stringify(this.canvasSeeds) != JSON.stringify(this.SearchSeeds) || this.ui.Query("ImageTolerance") != this.SearchTolerance))
+                || JSON.stringify(this.canvasSeeds) != JSON.stringify(this.SearchSeeds)))
         if (pending) {
             this.Apply()
             if (this.closed || this.history.Length == count)

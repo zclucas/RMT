@@ -333,6 +333,11 @@ SearchMatchMode(Data) {
     return ""
 }
 
+SearchMultiPointColorTolerance(Data) {
+    similar := IsNumber(Data.Similar) ? Number(Data.Similar) : 90
+    return Max(0, Min(255, Integer(255 * (100 - similar) / 100)))
+}
+
 BuildMultiPointText(points) {
     if (!IsObject(points) || points.Length < 1)
         return ""
@@ -372,7 +377,7 @@ SearchImage(Data, X1, Y1, X2, Y2, ImagePath, &ResX, &ResY) {
         }
         points := BuildMultiPointText(Data.MultiPointData)
         ret := points != "" ? FindScreenImageMultiPoint(&ResX, &ResY, ImagePath, X1, Y1, X2, Y2
-            , Data.Similar, points, Data.MultiPointTolerance) : -4
+            , 100, points, SearchMultiPointColorTolerance(Data)) : -4
         if (ret != 1)
             SearchDebugLog(Format("多点找图未命中 区域=({},{})-({},{}) 点数={} 返回={} 详情={}"
                 , X1, Y1, X2, Y2, Data.MultiPointData.Length, ret, GetImageLastErrorText()))
@@ -430,7 +435,7 @@ SearchWinImage(Data, hwndList, X1, Y1, X2, Y2, ImagePath, &ResXList, &ResYList, 
         ResX := 0, ResY := 0
         if (useMultiPoint)
             isFound := multiPointText != "" ? FindWinImageMultiPoint(&ResX, &ResY, ImagePath, hwnd
-                , X1, Y1, X2, Y2, Data.Similar, multiPointText, Data.MultiPointTolerance) : false
+                , X1, Y1, X2, Y2, 100, multiPointText, SearchMultiPointColorTolerance(Data)) : false
         else
             isFound := FindWinImage(&ResX, &ResY, ImagePath, hwnd, X1, Y1, X2, Y2, Data.Similar, SearchAdaptiveOn(Data), SearchColorMatchOn(Data))
         if (isFound) {

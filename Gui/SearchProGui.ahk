@@ -597,7 +597,7 @@ class SearchProGui {
         try this.ui.Update("ImageProcessBtn", "Content", Chr(0xE70F))
         try this.ui.Update("ImageProcessBtn", "Tag", on ? "1" : "0")
         try this.ui.Update("ImageProcessBtn", "ToolTip", on
-            ? Format(GetLang("多点找图：{} 个点，容差 {}"), this.MultiPointData.Length, this.MultiPointTolerance)
+            ? Format(GetLang("多点找色：{} 个点"), this.MultiPointData.Length)
             : GetLang("图片编辑"))
         if (on) {
             try this.ui.Update("ImageProcessBtn", "Background", "{DynamicResource ActionBg}")

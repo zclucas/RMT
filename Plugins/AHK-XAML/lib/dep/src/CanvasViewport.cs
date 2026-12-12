@@ -947,7 +947,8 @@ public partial class AhkWpfEngine
         private readonly System.ComponentModel.DependencyPropertyDescriptor sourceDescriptor;
         private bool disposed, queued, fit = true, panning, spaceCursor;
         private int imageWidth, imageHeight;
-        private Point panStart;
+        private Point panStart, preservedOrigin;
+        private bool preserveSource;
         private double panX, panY, panTranslateX, panTranslateY;
         private readonly TranslateTransform panTranslation = new TranslateTransform();
         private System.Windows.Input.Cursor originalCursor;
@@ -976,7 +977,13 @@ public partial class AhkWpfEngine
             QueueRefresh();
         }
 
-        internal void FitImage() { fit = true; QueueRefresh(); }
+        internal void FitImage() { preserveSource = false; fit = true; QueueRefresh(); }
+        internal void PreserveImageView()
+        {
+            Viewport.UpdateLayout();
+            preservedOrigin = content.TranslatePoint(new Point(0, 0), Viewport);
+            preserveSource = true; fit = false;
+        }
 
         private void QueueRefresh()
         {
@@ -987,8 +994,15 @@ public partial class AhkWpfEngine
                 if (disposed) return;
                 var bitmap = image.Source as System.Windows.Media.Imaging.BitmapSource;
                 if (bitmap == null) { imageWidth = imageHeight = 0; fit = true; return; }
-                if (imageWidth != bitmap.PixelWidth || imageHeight != bitmap.PixelHeight) fit = true;
                 imageWidth = bitmap.PixelWidth; imageHeight = bitmap.PixelHeight;
+                if (preserveSource)
+                {
+                    Viewport.UpdateLayout();
+                    Point origin = content.TranslatePoint(new Point(0, 0), Viewport);
+                    panTranslation.X += preservedOrigin.X - origin.X;
+                    panTranslation.Y += preservedOrigin.Y - origin.Y;
+                    preserveSource = false;
+                }
                 if (fit) ApplyFit();
                 else Notify();
             }));

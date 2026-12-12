@@ -7,7 +7,7 @@
 ; 公开接口保持：ShowGui(cmd) / SureBtnAction / OwnerHwnd / ParentTile
 ; §15.1 多目标重构：右侧目标列表（ListBox + AddXamlItem 动态注入目标卡片，不显示选中高亮），
 ;   所有目标共用搜索类型与窗口，各自配置类型/坐标/图片/颜色/文本/相似度；
-;   左侧整体设置（搜索次数/间隔/满足个数/鼠标动作/结果保存/目标点保存/找到/未找到指令）。
+;   左侧整体设置（搜索次数/间隔/满足个数/鼠标动作/结果保存/找到/未找到指令）。
 ; §19 合并决策：移除「屏幕规格」行（ConfigDLCon/ConfigArr 不再在 GUI 管理，单目标分辨率配置不用于组合搜索）。
 ; 屏幕级功能（预览框/取色器/截图/鼠标跟踪/F1-F3热键）沿用原生全局函数，作用于当前选中目标。
 ; =====================================================================
@@ -97,6 +97,8 @@ class SearchComboGui {
         remarkGroup.Add("TextBox").Name("RemarkCon").Style("{StaticResource RmtSingleLineTextBox}")
             .Width(CmdEditorForm.FieldWidth).Height(28).MinHeight(28).VerticalAlignment("Center")
             .FontSize(CmdEditorForm.FontSize())
+            .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
+            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
         for item in [["屏幕坐标", "MousePosCon", "0,0"], ["窗口坐标", "MouseWinPosCon", "0,0"], ["鼠标颜色", "MouseColorCon", "FFFFFF"]] {
             group := top.Add("StackPanel").Orientation("Horizontal").Margin("0,0,16,4").VerticalAlignment("Center")
             CmdEditorForm.Label(group, item[1]).VerticalAlignment("Center")
@@ -116,7 +118,7 @@ class SearchComboGui {
         targetHost := body.Add("Grid").Grid_Column(1).Margin("8,0,0,0")
         lbStyle := '<Style TargetType="ListBoxItem"><Setter Property="Padding" Value="0"/><Setter Property="Margin" Value="0"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Background" Value="Transparent"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><Border Background="Transparent" BorderThickness="0" SnapsToDevicePixels="True"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/></Border></ControlTemplate></Setter.Value></Setter></Style>'
         targetHost.Add("ListBox").Name("TargetList")
-            .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
+            .Background("{DynamicResource BgColor}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
             .Padding("0,2,2,2")
             .VirtualizingPanel_IsVirtualizing("False")
@@ -230,13 +232,6 @@ class SearchComboGui {
             .Foreground("{DynamicResource TextMain}")
             .ToolTip(GetLang("找到时保存 1，未找到时保存 0；留空则不保存。"))
         this._AddSaveCombo(resCol, "ResultSaveNameCon", 1)
-        coordCol := settingsPanel.Add("Grid").Margin("0,6,0,0").Cols(labelWidth, "*", 8, "*")
-        CmdEditorForm.Label(coordCol, "目标坐标").VerticalAlignment("Center")
-            .Foreground("{DynamicResource TextMain}")
-            .ToolTip(GetLang("左侧填写 X 坐标变量，右侧填写 Y 坐标变量；留空则不保存。"))
-        this._AddSaveCombo(coordCol, "CoordXNameCon", 1)
-        this._AddSaveCombo(coordCol, "CoordYNameCon", 3)
-
         ; === 底部按钮 ===
         btnRow := main.Add("StackPanel").Grid_Row(3).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center")
         AddCmdOkBtn(btnRow, "BtnSure", "4,0")
@@ -276,7 +271,7 @@ class SearchComboGui {
             .VerticalAlignment("Center").VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).IsEditable("True")
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
-        recommended := name == "ResultSaveNameCon" ? "Res" : name == "CoordXNameCon" ? "Resx" : "ResY"
+        recommended := "Res"
         CmdEditorForm.OutputVariablePlaceholder(parent, name, recommended, column)
         return combo
     }
@@ -595,8 +590,7 @@ class SearchComboGui {
                 ? Format(GetLang("超多点找图：{} 个基准色，容差 {}")
                     , SearchSuperMultiPointSeedData(t).Length
                     , ObjHasOwnProp(t, "SuperMultiPointTolerance") ? t.SuperMultiPointTolerance : 8)
-                : Format(GetLang("多点找图：{} 个点，容差 {}"), points.Length
-                    , ObjHasOwnProp(t, "MultiPointTolerance") ? t.MultiPointTolerance : 8))
+                : Format(GetLang("多点找色：{} 个点"), points.Length))
             : GetLang("图片编辑"))
         if (on) {
             try this.ui.Update(btn, "Background", "{DynamicResource ActionBg}")
@@ -1360,17 +1354,10 @@ class SearchComboGui {
         data.ResultSaveName := GetVarName(this.ui.Query("ResultSaveNameCon"))
         data.TrueValue := 1
         data.FalseValue := 0
-        data.CoordToogle := Trim(this.ui.Query("CoordXNameCon")) != "" && Trim(this.ui.Query("CoordYNameCon")) != "" ? 1 : 0
-        data.CoordXName := GetVarName(this.ui.Query("CoordXNameCon"))
-        data.CoordYName := GetVarName(this.ui.Query("CoordYNameCon"))
+        data.CoordToogle := 0
 
         if (data.ResultToggle)
             MySoftData.GlobalVariMap[data.ResultSaveName] := true
-
-        if (data.CoordToogle) {
-            MySoftData.GlobalVariMap[data.CoordXName] := true
-            MySoftData.GlobalVariMap[data.CoordYName] := true
-        }
 
         SaveMacroCMDData(data)
     }
@@ -1583,8 +1570,6 @@ class SearchComboGui {
         this.ui.Update("TrueMacroCon", "Text", GetLangMacro(this.Data.TrueMacro, 1))
         this.ui.Update("FalseMacroCon", "Text", GetLangMacro(this.Data.FalseMacro, 1))
         this._SetCombo("ResultSaveNameCon", this.DLVariableArr, cmd != "" && this.Data.ResultToggle ? this.Data.ResultSaveName : "")
-        this._SetCombo("CoordXNameCon", this.DLVariableArr, cmd != "" && this.Data.CoordToogle ? this.Data.CoordXName : "")
-        this._SetCombo("CoordYNameCon", this.DLVariableArr, cmd != "" && this.Data.CoordToogle ? this.Data.CoordYName : "")
 
         MouseDLArr := GetLangArr(CmdEnumSearchMouseActItems(true))
         this.ui.Update("MouseActionTypeCon", "ClearItems", "")

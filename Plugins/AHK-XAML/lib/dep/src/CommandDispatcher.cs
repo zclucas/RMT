@@ -4082,6 +4082,10 @@ public partial class AhkWpfEngine
                 {
                     EnableImageViewport((ScrollViewer)ctrl, parts.Length > 2 ? parts[2] : "");
                 }
+                else if (parts[1] == "PreserveImageView" && ctrl is ScrollViewer)
+                {
+                    if (imageViewport != null && imageViewport.Viewport == ctrl) imageViewport.PreserveImageView();
+                }
                 else if (parts[1] == "FitImage" && ctrl is ScrollViewer)
                 {
                     if (imageViewport != null && imageViewport.Viewport == ctrl) imageViewport.FitImage();

@@ -20,7 +20,7 @@
         }
         ; 每次打开从空白开始，撤销上一轮的临时标签预览。
         this._ClearFluentSelection(false)
-        this._fluentMode := this._fluentSets[this._fluentSetIndex].Get("defaultMode", this._fluentSingle.Get("defaultMode", "single"))
+        this._fluentMode := this._fluentSingle.Get("defaultMode", "single")
         this._fluentGroupIndex := this._fluentSets[this._fluentSetIndex].Get("defaultGroup", 1)
         this._fluentCandidates := this._fluentMode == "single" ? this._fluentSingle["icons"] : this._fluentGroups[this._fluentGroupIndex]["icons"]
         this._fluentTarget := this._fluentMode == "single" ? this._fluentSingle["label"] : this._fluentGroups[this._fluentGroupIndex]["label"]
