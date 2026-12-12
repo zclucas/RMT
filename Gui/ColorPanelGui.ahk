@@ -40,19 +40,18 @@ class ColorPanelGui {
         win.FontFamily(MainSoftData.FontType).FontSize(13).Foreground("{DynamicResource TextMain}")
         card := win.Add("Border").Name("DragArea").Background("{DynamicResource BgColor}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness(1).CornerRadius(12).Padding("16,8,16,12")
         body := card.Add("StackPanel")
-        head := body.Add("Grid").Height(28).Margin("0,0,0,8")
-        head.Cols("*", "28")
-        heading := head.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center")
-        heading.Add("TextBlock").Text(Chr(0xE790)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets")
-            .FontSize(16).Margin("0,0,8,0").VerticalAlignment("Center")
-        heading.Add("TextBlock").Text(GetLang("定位取色器")).FontSize(16).FontWeight("SemiBold").VerticalAlignment("Center")
+        head := body.Add("DockPanel").LastChildFill("True").Height(28).Margin("0,0,0,8")
         ; 整块卡片就是 DragArea（窗口无系统标题栏，靠它拖动），引擎的 WM_NCHITTEST 会把落在这块
         ; 区域里的点击判成标题栏，按钮就再也收不到 Click。标上 IsHitTestVisibleInChrome 让引擎
         ; 放行——和标题栏上的最小化/关闭钮同一个约定。
-        closeBtn := head.Add("Button").Name("Cancel").Grid_Column(1).Width(28).Height(28).Cursor("Hand").Background("Transparent").Foreground("{DynamicResource TextMain}").BorderThickness(0).WindowChrome_IsHitTestVisibleInChrome("True").ToolTip("Esc · " GetLang("取消"))
+        closeBtn := head.Add("Button").Name("Cancel").DockPanel_Dock("Right").Width(28).Height(28).Cursor("Hand").Background("Transparent").Foreground("{DynamicResource TextMain}").BorderThickness(0).WindowChrome_IsHitTestVisibleInChrome("True").ToolTip("Esc · " GetLang("取消"))
         closeBtn.Add("Path").Data("M 0,0 L 12,12 M 12,0 L 0,12").Width(12).Height(12)
             .Stroke("{DynamicResource TextMain}").StrokeThickness(1.5).Stretch("Uniform").IsHitTestVisible("False")
         closeBtn.InjectResources(XamlFluentButtonStyle())
+        heading := head.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center").ClipToBounds("True")
+        heading.Add("TextBlock").Text(Chr(0xE790)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets")
+            .FontSize(16).Margin("0,0,8,0").VerticalAlignment("Center")
+        heading.Add("TextBlock").Text(GetLang("定位取色器")).FontSize(16).FontWeight("SemiBold").VerticalAlignment("Center")
         frame := body.Add("Border").BorderBrush("{DynamicResource ControlBorder}").BorderThickness(1).HorizontalAlignment("Center")
         grid := frame.Add("Canvas").Width(240).Height(176).ClipToBounds("True")
         loop 11 {

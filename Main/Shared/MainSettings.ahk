@@ -186,6 +186,7 @@ LoadMainSetting() {
     ; 侧栏布局由主进程与 Worker 共用；AI 助手配置仅在主进程加载。
     rawPanelW := CfgRead(SettingFile, SettingSection, "AiPanelWidth", 500)
     MainSoftData.AiPanelWidth := IsNumber(rawPanelW) ? Integer(rawPanelW) : 500
+    MainSoftData.SidePanelOpen := !!CfgRead(SettingFile, SettingSection, "SidePanelOpen", true)
     rawSideMode := CfgRead(SettingFile, SettingSection, "SidePanelMode", "AI助手")
     MainSoftData.SidePanelMode := rawSideMode == "逻辑树" ? "逻辑树" : "AI助手"
     MainSoftData.LogicTreeBranchSplit := !!CfgRead(SettingFile, SettingSection, "LogicTreeBranchSplit", false)

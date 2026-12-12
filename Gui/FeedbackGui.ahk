@@ -99,11 +99,12 @@ class FeedbackGui {
             .Background("{DynamicResource BgColor}").TextElement_FontSize(XAMLHost.FontSize())
         main.Rows(titleHeight, "*")
         chrome := XAMLHost.AddTitleBar(main, title, titleHeight)
-        chrome.Root._Children.RemoveAt(1)
-        chrome.Root.Cols("Auto", "*", "Auto")
-        chrome.Drag.Grid_ColumnSpan(2)
-        chrome.Btns.Grid_Column(2)
-        chrome.Root.Add("TextBlock").Name("FeedbackEnvironmentTitle").Grid_Column(1).Text(this._EnvPreview())
+        ; 环境信息放入拖动区，保留通用标题栏右侧按钮。
+        titleContent := chrome.Drag._Children.RemoveAt(1)
+        titleRow := chrome.Drag.Add("Grid").Cols("Auto", "*")
+        titleContent._Parent := titleRow
+        titleRow._Children.Push(titleContent)
+        titleRow.Add("TextBlock").Name("FeedbackEnvironmentTitle").Grid_Column(1).Text(this._EnvPreview())
             .HorizontalAlignment("Right").VerticalAlignment("Center").Margin("18,0,10,0")
             .Foreground("{DynamicResource TextSub}").FontSize(11).FontWeight("Normal")
             .TextTrimming("CharacterEllipsis").IsHitTestVisible("False")

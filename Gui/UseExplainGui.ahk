@@ -54,7 +54,7 @@ class UseExplainGui {
         pickBtn.ToolTip(GetLang("选择图片"))
         shotBtn := XAMLHost.AddTitleChromeBtn(chrome.Btns, "BtnScreenShot", titleHeight, Chr(0xE7A8), "Visible", "{StaticResource TitleBarChromeButton}", "42", "14")
         shotBtn.ToolTip(GetLang("截图"))
-        chrome.Close := XAMLHost.AddTitleCloseBtn(chrome.Btns, "BtnClosePanel", titleHeight)
+        chrome.Close := XAMLHost.AddTitleCloseBtn(chrome.CloseHost, "BtnClosePanel", titleHeight)
 
         body := main.Add("Grid").Grid_Row(1).Margin("12,8,12,4")
         body.Cols(CmdEditorForm.LabelWidth(), "*")

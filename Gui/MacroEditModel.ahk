@@ -31,7 +31,8 @@ class MacroEditNode {
 }
 
 class MacroTreeAdapter {
-    __New(ui, treeName) {
+    __New(ui, treeName, splitLevels := 3) {
+        this.splitLevels := splitLevels
         this.ui := ui
         this.treeName := treeName
         this.nodes := Map()        ; id → MacroEditNode
@@ -471,17 +472,25 @@ class MacroTreeAdapter {
         return ""
     }
 
-    _InsertSplitDropCards(branch, node) {
-        ids := []
-        for child in branch.children
-            this._CollectVisibleIds(child, &ids)
-        for idx, id in ids {
-            if (id == node.id) {
-                xml := this._BuildCardInnerXml(node, this._Depth(node) - this._Depth(branch) - 1, 0, true)
-                xml := '<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Tag="' id '">' xml '</Grid>'
-                this.ui.Update("SplitItems_" branch.id, "InsertXamlItem", (idx - 1) "|" xml)
-                return
+    _InsertSplitDropCards(branch, node, includeDescendants := false) {
+        rows := this._BranchColumnRows(branch)
+        for idx, row in rows {
+            if (row != node)
+                continue
+            inserted := [node]
+            if (includeDescendants) {
+                inserted := []
+                this._CollectSplitRows(node, &inserted)
+                inserted.RemoveAt(1)
+                idx += 1
             }
+            for offset, item in inserted {
+                xml := this._BuildSplitRowXml(item, branch)
+                tag := item.HasOwnProp("true") ? item.true.id : item.id
+                xml := '<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Tag="' tag '">' xml '</Grid>'
+                this.ui.Update("SplitItems_" branch.id, "InsertXamlItem", (idx + offset - 2) "|" xml)
+            }
+            return
         }
     }
 
@@ -497,11 +506,7 @@ class MacroTreeAdapter {
             return
         branch := this._SplitBranchForNode(node)
         if (IsObject(branch)) {
-            ids := []
-            for child in node.children
-                this._CollectVisibleIds(child, &ids)
-            for id in ids
-                this._InsertSplitDropCards(branch, this.nodes[id])
+            this._InsertSplitDropCards(branch, node, true)
             return
         }
         cards := []
@@ -570,50 +575,24 @@ class MacroTreeAdapter {
         return ""
     }
 
-    ; 真/假栏内是否还有更深层的搜索/如果（它们自己也带真假对）
-    _SubtreeHasTrueFalsePair(node) {
-        if (!IsObject(node))
-            return false
-        for child in node.children {
-            pair := this._FindTrueFalsePair(child)
-            if (IsObject(pair) && !pair.true.dropTarget && !pair.false.dropTarget)
-                return true
-            if (this._SubtreeHasTrueFalsePair(child))
-                return true
-        }
-        return false
-    }
-
-    ; 仅搜索使用左右分栏；如果指令维持树状显示。
+    ; 按真假分支嵌套层数计数，循环体和注释等容器不额外占一层。
     _ShouldUseSplit(node) {
-        if (!IsObject(node))
-            return false
-        cmdText := StrSplit(node.text, "_")[1]
-        if (GetCommandKey(GetCmdOnlyText(cmdText)) == "如果")
-            return false
         pair := this._FindTrueFalsePair(node)
         if (!IsObject(pair) || pair.true.dropTarget || pair.false.dropTarget)
             return false
-        return !this._SubtreeHasTrueFalsePair(pair.true) && !this._SubtreeHasTrueFalsePair(pair.false)
-    }
-
-    ; ⚠️ 当前无调用方：旧「嵌套分栏左缘拉回一级」策略专用，2026-09-10 弃用后保留以备回退
-    _FirstLevelNode(node) {
-        p := node
-        while (IsObject(p) && IsObject(p.parent))
-            p := p.parent
-        return p
-    }
-
-    ; ⚠️ 当前无调用方（同上）
-    _FindAncestorPairOwner(node) {
-        p := IsObject(node) ? node.parent : ""
-        while (IsObject(p)) {
-            if (IsObject(this._FindTrueFalsePair(p)))
-                return p
-            p := p.parent
+        level := 1
+        branch := node
+        while (IsObject(branch.parent)) {
+            owner := branch.parent
+            enclosing := this._FindTrueFalsePair(owner)
+            if (IsObject(enclosing) && (branch == enclosing.true || branch == enclosing.false)) {
+                level += 1
+                if (level > this.splitLevels)
+                    return false
+            }
+            branch := owner
         }
-        return ""
+        return level <= this.splitLevels
     }
 
     ; 递归收集可见节点卡片（塌陷分支不进入）
@@ -694,7 +673,7 @@ class MacroTreeAdapter {
 
     _SplitColumnXml(branchNode, itemsXml, isTrue, rowH, searchId := "", view := "both") {
         bid := IsObject(branchNode) ? branchNode.id : ""
-        return '<Grid Name="SplitCol_' bid '" Tag="' bid '" MinHeight="' rowH '" HorizontalAlignment="Stretch">'
+        return '<Grid Name="SplitCol_' bid '" Tag="' bid '" MinHeight="' rowH '" HorizontalAlignment="Stretch" Background="Transparent" ClipToBounds="True">'
             . '<ItemsControl Name="SplitItems_' bid '" VerticalAlignment="Top" HorizontalAlignment="Stretch">' itemsXml '</ItemsControl>'
             . this._SplitBranchBadgeXml(branchNode, isTrue, searchId, view)
             . '</Grid>'
@@ -725,25 +704,43 @@ class MacroTreeAdapter {
             . '</ControlTemplate></Button.Template></Button>'
     }
 
-    _BuildBranchColumnItems(branchNode, flatIdx := 0) {
-        xml := ""
-        if (!IsObject(branchNode) || !branchNode.expanded)
-            return this._BuildSplitEmptyXml(IsObject(branchNode) ? branchNode.id : "")
-        for child in branchNode.children
-            xml .= this._AppendSplitChildXml(child, branchNode, flatIdx)
-        return (xml == "") ? this._BuildSplitEmptyXml(branchNode.id) : xml
+    _BranchColumnRows(branch) {
+        rows := []
+        if (IsObject(branch) && branch.expanded)
+            for child in branch.children
+                this._CollectSplitRows(child, &rows)
+        return rows
     }
 
-    _AppendSplitChildXml(node, depthBase, flatIdx := 0) {
-        d := this._Depth(node) - this._Depth(depthBase) - 1
-        if (d < 0)
-            d := 0
-        xml := this._BuildCardInnerXml(node, d, flatIdx, true)
+    _CollectSplitRows(node, &rows) {
+        rows.Push(node)
         if (!node.expanded)
-            return xml
-        for child in node.children
-            xml .= this._AppendSplitChildXml(child, depthBase, flatIdx)
-        return xml
+            return
+        pair := this._ShouldUseSplit(node) ? this._FindTrueFalsePair(node) : ""
+        if (IsObject(pair))
+            rows.Push(pair)
+        for child in node.children {
+            if (!IsObject(pair) || (child != pair.true && child != pair.false))
+                this._CollectSplitRows(child, &rows)
+        }
+    }
+
+    _BuildBranchColumnItems(branch, flatIdx := 0) {
+        xml := ""
+        for row in this._BranchColumnRows(branch)
+            xml .= this._BuildSplitRowXml(row, branch, flatIdx)
+        return xml != "" ? xml : this._BuildSplitEmptyXml(branch.id)
+    }
+
+    _BuildSplitRowXml(row, branch, flatIdx := 0) {
+        if (!row.HasOwnProp("true")) {
+            depth := this._Depth(row) - this._Depth(branch) - 1
+            return this._BuildCardInnerXml(row, depth, flatIdx, true)
+        }
+        ownerDepth := this._Depth(row.true.parent) - this._Depth(branch) - 1
+        inset := this._SlotW() * ownerDepth + this._SlotW()
+        return '<Grid Tag="' row.true.id '" Margin="' inset ',0,0,0">'
+            . this._BuildSplitPairBodyXml(row, this._SplitViewMode(row), flatIdx) '</Grid>'
     }
 
     ; 分栏左缘一律对齐【所属父容器】的图标左边：
@@ -1199,10 +1196,8 @@ class MacroTreeAdapter {
                 return -1
             owner := node.parent
             pair := this._FindTrueFalsePair(owner)
-            if (IsObject(pair) && (node == pair.true || node == pair.false) && this._ShouldUseSplit(owner)) {
+            if (IsObject(pair) && (node == pair.true || node == pair.false) && this._ShouldUseSplit(owner))
                 id := pair.true.id
-                break
-            }
             node := owner
         }
         idx := 0

@@ -454,7 +454,7 @@ class TriggerKeyGui {
         switchTitle := XAMLHost.AddTitleChromeBtn(chrome.Btns, "BtnSwitch", titleHeight,
             Chr(isJoy ? 0xE92E : 0xE7FC), "Visible", "{StaticResource TitleBarChromeButton}", "42", "14")
         switchTitle.ToolTip(GetLang(isJoy ? "切换到按键触发键" : "切换到手柄触发键"))
-        chrome.Close := XAMLHost.AddTitleCloseBtn(chrome.Btns, "BtnClosePanel", titleHeight)
+        chrome.Close := XAMLHost.AddTitleCloseBtn(chrome.CloseHost, "BtnClosePanel", titleHeight)
 
         ; === 按键网格（主界面同款 1.5px Outline 外框；顶部居中：键盘触发键检测）===
         editorBtnStyle := XamlFluentPrimaryButtonStyle()

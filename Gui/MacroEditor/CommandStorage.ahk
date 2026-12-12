@@ -3,9 +3,7 @@
     SaveCommandData(RealCommandStr, macroStr, nodeItemID, preserveBranch := false) {
         paramArr := StrSplit(RealCommandStr, "_")
         cmd := GetCommandKey(GetCmdOnlyText(paramArr[1]))
-        static branchCommands := Map("搜索", true,
-            "抓图", true, "如果", true, "如果Pro", true, "循环", true, "区块注释", true)
-        if (!branchCommands.Has(cmd))
+        if (!this._IsTrueFalseCommand(cmd) && cmd != "如果Pro" && cmd != "循环" && cmd != "区块注释")
             return
 
         ItemNumber := this.GetItemNumber(nodeItemID)
@@ -40,7 +38,7 @@
             }
         }
         else {
-            ; 空真分支可能未显示；按分支名称写回，不能按当前行序号判断。
+            ; 分栏与上下排列共用按分支名称写回的逻辑。
             if (this.MacroTreeViewCon.GetText(nodeItemID) == GetLang("真"))
                 Data.TrueMacro := macroStr
             else

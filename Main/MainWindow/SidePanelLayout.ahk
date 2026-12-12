@@ -116,6 +116,9 @@
     }
 
     _ApplyAiPanelUi() {
+        ; 手动切换、展开逻辑树及分组联动收起共用此入口，统一记住最终状态。
+        MainSoftData.SidePanelOpen := this.aiAssistOpen
+        CfgWrite(this.aiAssistOpen, SettingFile, SettingSection, "SidePanelOpen")
         if (this.aiAssistOpen)
             this._CloseMacroGroupsForRightPanel()
         ; 宏行模板监听窗口状态，切换侧栏时同步居中，无需重建虚拟列表。
@@ -297,7 +300,8 @@
             try this.ui.BatchUpdate(u)
     }
 
-    _RestoreSidePanelMode() {
+    _RestoreSidePanelState() {
+        this.aiAssistOpen := IsSet(MainSoftData) && MainSoftData.HasProp("SidePanelOpen") ? !!MainSoftData.SidePanelOpen : true
         mode := IsSet(MainSoftData) && MainSoftData.HasProp("SidePanelMode") ? MainSoftData.SidePanelMode : "AI助手"
         this.sidePanelMode := mode == "逻辑树" ? "逻辑树" : "AI助手"
     }

@@ -465,7 +465,7 @@ OnKillAllMacro(args*) {
 
     ; 没有宏在跑时点「终止」不该静默：用户会以为按钮坏了。
     if (stoppedItems.Length == 0) {
-        Toast.Info(GetLang("当前没有正在运行的宏。"))
+        Toast.Info(GetLang("当前没有正在运行的宏。"), 0, false)
         return
     }
 

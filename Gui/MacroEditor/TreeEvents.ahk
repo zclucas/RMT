@@ -316,7 +316,7 @@
                 cmdText := StrSplit(cmdStr, "_")[1]
                 if (SubStr(cmdText, 1, 2) != "🚫") {
                     Cmd := GetCommandKey(GetCmdOnlyText(cmdText))
-                    if (Cmd == "循环" || Cmd == "如果" || Cmd == "如果Pro" || Cmd == "搜索" || Cmd == "搜索Pro" || Cmd == "搜索All" || Cmd == "搜索Combo")
+                    if (Cmd == "循环" || Cmd == "如果Pro" || this._IsTrueFalseCommand(Cmd))
                         return cur
                 }
             }
@@ -370,11 +370,12 @@
         if (SubStr(cmdText, 1, 2) == "🚫")
             return
         Cmd := GetCommandKey(GetCmdOnlyText(cmdText))
-        IsSearch := Cmd == "搜索"
-        IsIf := Cmd == "如果"
-        IsIfPro := Cmd == "如果Pro"
-        IsLoop := Cmd == "循环"
-        if (!IsSearch && !IsIf && !IsIfPro && !IsLoop)
+        ; 真/假节点由建树入口成对创建，拖拽只展开现有节点。
+        if (this._IsTrueFalseCommand(Cmd) || Cmd == "循环") {
+            this.MacroTreeViewCon.ExpandDropTarget(condId)
+            return
+        }
+        if (Cmd != "如果Pro")
             return
 
         Data := GetMacroCMDData(GetCmdStr(cmdText))
@@ -388,32 +389,12 @@
             branches[this.MacroTreeViewCon.GetText(child)] := child
             child := this.MacroTreeViewCon.GetNext(child)
         }
-        added := []
-        if (IsIf || IsSearch) {
-            if (Data.TrueMacro == "" && !branches.Has(GetLang("真"))) {
-                TrueRoot := this.MacroTreeViewCon.Add(
-                    GetLang("真"), condId, "First " this.GetCmdIconStr(GetLang("真")), true)
-                if (TrueRoot)
-                    added.Push(TrueRoot)
+        if (Data.DefaultMacro == "" && !branches.Has(GetLang("条件：以上都不是"))) {
+            id := this.MacroTreeViewCon.Add(GetLang("条件：以上都不是"), condId, this.GetCmdIconStr(GetLang("条件")), true)
+            if (id) {
+                this._activeGhostCondId := condId
+                this._ghostBranchIds := [id]
             }
-            if (Data.FalseMacro == "" && !branches.Has(GetLang("假"))) {
-                FalseRoot := this.MacroTreeViewCon.Add(
-                    GetLang("假"), condId, this.GetCmdIconStr(GetLang("假")), true)
-                if (FalseRoot)
-                    added.Push(FalseRoot)
-            }
-        } else if (IsIfPro) {
-            if (Data.DefaultMacro == "" && !branches.Has(GetLang("条件：以上都不是"))) {
-                CondiRoot := this.MacroTreeViewCon.Add(
-                    GetLang("条件：以上都不是"), condId, this.GetCmdIconStr(GetLang("条件")), true)
-                if (CondiRoot)
-                    added.Push(CondiRoot)
-            }
-        }
-
-        if (added.Length > 0) {
-            this._activeGhostCondId := condId
-            this._ghostBranchIds := added
         }
         this.MacroTreeViewCon.ExpandDropTarget(condId)
     }

@@ -119,7 +119,7 @@ class FrontInfoGui {
         pinDot.Add("Ellipse").Width(6).Height(6).Fill("{DynamicResource Accent}")
             .HorizontalAlignment("Right").VerticalAlignment("Top")
             .Margin("0,2,2,0").IsHitTestVisible("False")
-        XAMLHost.AddTitleCloseBtn(BtnGroup, "BtnClosePanel", titleHeight)
+        XAMLHost.AddTitleCloseBtn(chrome.CloseHost, "BtnClosePanel", titleHeight)
 
         ; === 顶部行：F1 键帽 + 确定窗口信息 ===
         top := main.Add("StackPanel").Name("CapturePanel").Grid_Row(1).Orientation("Horizontal").Margin("12,8,12,0").VerticalAlignment("Center")

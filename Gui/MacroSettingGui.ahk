@@ -525,13 +525,12 @@ class MacroSettingGui {
     }
 
     static KeyModeHelpTip() {
-        str1 := GetLang("AHK Send：通用方式，适合办公软件与大多数游戏（管理员权限可以让更多游戏有效）。")
-        str2 := GetLang("keybd_event：调用 Win 系统接口模拟按键，适用比较旧的软件或游戏（需管理员权限）。")
+        str1 := GetLang("AHK：通用方式，适合办公软件与大多数游戏（管理员权限可以让更多游戏有效）。")
         str4 := GetLang("AHI：调用 Interception 驱动模拟按键（需安装 Interception 驱动，安装后需要重启）。")
-        strViiper := GetLang("VIIPER：虚拟 USB 键鼠。先安装 usbip-win2，运行 viiper server（本机默认端口 3242）。详见 Plugins\VIIPER\README.md。")
+        strViiper := GetLang("VIIPER：虚拟 USB 键鼠。在「扩展」页下载，在「驱动」页安装，按提示完成驱动安装与重启。")
         str5 := GetLang("Tip:AHI驱动需要安装Interception驱动并以管理员权限运行")
-        str6 := GetLang("**AHI、VIIPER、keybd_event 的按键可以作为宏的触发按键，切勿自己触发自己导致死循环**")
-        return Format("{}`n`n{}`n`n{}`n`n{}`n`n{}`n`n{}", str1, str4, strViiper, str2, str5, str6)
+        str6 := GetLang("AHI、VIIPER 的按键可以触发宏，请避免宏触发自身造成死循环。")
+        return Format("{}`n`n{}`n`n{}`n`n{}`n`n{}", str1, str4, strViiper, str5, str6)
     }
 
     OnSureBtnClick(state, ctrl, event) {

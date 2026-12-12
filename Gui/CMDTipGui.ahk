@@ -400,7 +400,7 @@ class CMDTipGui {
             .ToolTip(GetLang("收起为状态浮窗"))
         collapseBtn.Add("Ellipse").Width(8).Height(8).Fill("{DynamicResource TitleBarForeground}")
             .HorizontalAlignment("Center").VerticalAlignment("Center")
-        XAMLHost.AddTitleCloseBtn(chrome.Btns, "BtnCloseMonitor", titleHeight)
+        XAMLHost.AddTitleCloseBtn(chrome.CloseHost, "BtnCloseMonitor", titleHeight)
         ; 置顶输出与流水共用内容行，通过 ZIndex 覆盖，不预留独立行。
         pinned := grid.Add("Border").Name("PinnedOutputPanel").Grid_Row(1).Panel_ZIndex(10)
             .VerticalAlignment("Top").Visibility("Collapsed").IsHitTestVisible("False")

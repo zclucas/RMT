@@ -1072,10 +1072,14 @@ class XAMLHost {
             titleIcon := Chr(0xE8A5)
             try titleIcon := RmtWindowTitleIcon(title)
         }
-        tb := main.Add("Grid").Name("TitleBarRoot").Grid_Row(0).Background("{DynamicResource TitleBarColor}")
+        tb := main.Add("DockPanel").Name("TitleBarRoot").Grid_Row(0).Background("{DynamicResource TitleBarColor}")
             .VerticalAlignment("Stretch").HorizontalAlignment("Stretch")
-        tb.Cols("*", "Auto")
-        drag := tb.Add("Border").Grid_Column(0).Background("{DynamicResource TitleBarColor}").Name("DragArea")
+        ; 先分配右侧按钮，再让标题占剩余宽度；首帧改尺寸或切换按钮时始终优先保留按钮区域。
+        tb.LastChildFill("True")
+        ; 关闭钮先从右侧占位，定位、手册等按钮随可用宽度在左侧排布。
+        closeHost := tb.Add("StackPanel").DockPanel_Dock("Right").VerticalAlignment("Stretch")
+        btns := tb.Add("StackPanel").DockPanel_Dock("Right").Orientation("Horizontal").VerticalAlignment("Stretch").ClipToBounds("True")
+        drag := tb.Add("Border").ClipToBounds("True").Background("{DynamicResource TitleBarColor}").Name("DragArea")
         row := drag.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center").Margin("15,0,0,0")
         if (titleIcon != "") {
             isImg := InStr(titleIcon, ".") || InStr(titleIcon, "\") || InStr(titleIcon, "/")
@@ -1107,8 +1111,7 @@ class XAMLHost {
         tbk.Text(title).Foreground("{DynamicResource TitleBarForeground}")
             .FontSize(XAMLHost.TitleFontSize()).FontWeight("Bold").VerticalAlignment("Center")
             .Margin("0").Padding("0")
-        btns := tb.Add("StackPanel").Grid_Column(1).Orientation("Horizontal").VerticalAlignment("Stretch")
-        return { Root: tb, Drag: drag, Title: tbk, Btns: btns }
+        return { Root: tb, Drag: drag, Title: tbk, Btns: btns, CloseHost: closeHost }
     }
 
     ; 标准标题栏 + 关闭钮。返回 { Root, Drag, Btns, Close }
@@ -1117,7 +1120,7 @@ class XAMLHost {
         chrome.Minimize := XAMLHost.AddTitleChromeBtn(chrome.Btns, "BtnMinimize", titleHeight, Chr(0xE921), "Collapsed")
         chrome.Maximize := XAMLHost.AddTitleChromeBtn(chrome.Btns, "BtnMaximize", titleHeight, Chr(0xE922), "Collapsed")
         chrome.Pin := XAMLHost.AddTitleChromeBtn(chrome.Btns, "BtnPin", titleHeight, Chr(0xE840), "Collapsed")
-        chrome.Close := XAMLHost.AddTitleCloseBtn(chrome.Btns, closeName, titleHeight)
+        chrome.Close := XAMLHost.AddTitleCloseBtn(chrome.CloseHost, closeName, titleHeight)
         return chrome
     }
 
@@ -1211,7 +1214,7 @@ class XAMLHost {
         chrome.Minimize := XAMLHost.AddTitleChromeBtn(chrome.Btns, "BtnMinimize", titleHeight, Chr(0xE921), "Collapsed", "{StaticResource TitleBarChromeButton}", "46", glyphSize)
         chrome.Maximize := XAMLHost.AddTitleChromeBtn(chrome.Btns, "BtnMaximize", titleHeight, Chr(0xE922), "Collapsed", "{StaticResource TitleBarChromeButton}", "46", glyphSize)
         chrome.Pin := XAMLHost.AddTitleChromeBtn(chrome.Btns, "BtnPin", titleHeight, Chr(0xE840), "Collapsed", "{StaticResource TitleBarChromeButton}", "46", glyphSize)
-        chrome.Close := XAMLHost.AddTitleCloseBtn(chrome.Btns, closeName, titleHeight, cmdBtnW, glyphSize)
+        chrome.Close := XAMLHost.AddTitleCloseBtn(chrome.CloseHost, closeName, titleHeight, cmdBtnW, glyphSize)
         if (!macroStyle) {
             try chrome.Btns.VerticalAlignment("Stretch")
             btnHeight := Min(cmdBtnW, titleHeight)

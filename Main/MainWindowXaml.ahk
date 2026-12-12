@@ -220,7 +220,7 @@ class MainWin {
     BuildAndShow(windowPos := unset, maximized := false, initialTab := 0, deferOtherTabs := false) {
         this._EnsureRestartBaseline()
         this._InitUseVirtual()
-        this._RestoreSidePanelMode()
+        this._RestoreSidePanelState()
         if (IsSet(MainSoftData) && MainSoftData.HasProp("AiPanelWidth")) {
             savedW := Integer(MainSoftData.AiPanelWidth)
             if (savedW > 0)
@@ -249,16 +249,16 @@ class MainWin {
         }
 
         ; ---- 标题栏（铬钮不放进 DragArea，与 RMT错误 弹窗一致，避免拖动区补丁把图标顶偏）----
-        tb := main.Add("Grid").Grid_Row(0).Grid_ColumnSpan(2).Background("{DynamicResource TitleBarColor}")
-        tb.Cols("*", "Auto")
-        drag := tb.Add("Border").Grid_Column(0).Background("{DynamicResource TitleBarColor}").Name("DragArea")
+        tb := main.Add("DockPanel").LastChildFill("True").Grid_Row(0).Grid_ColumnSpan(2).Background("{DynamicResource TitleBarColor}")
+        closeHost := tb.Add("Border").DockPanel_Dock("Right")
+        btnGroup := tb.Add("StackPanel").DockPanel_Dock("Right").Orientation("Horizontal").VerticalAlignment("Stretch").ClipToBounds("True")
+        drag := tb.Add("Border").ClipToBounds("True").Background("{DynamicResource TitleBarColor}").Name("DragArea")
         dragInner := drag.Add("Grid")
         ; 标题栏直接使用软件默认 rabit.ico；Grid 内需左对齐，否则会居中。
         dragInner.Add("Image").Name("TitleIcon").Width(20).Height(20).Margin("14,0,10,0").HorizontalAlignment("Left").VerticalAlignment("Center").Source(StrReplace(GetMacroUiIconPath(), "\", "/"))
         titleInfo := dragInner.Add("StackPanel").Orientation("Horizontal").HorizontalAlignment("Left").VerticalAlignment("Center").Margin("44,0,0,0")
         titleInfo.Add("TextBlock").Text(title).Foreground("{DynamicResource TitleBarForeground}").FontSize(XAMLHost.TitleFontSize()).FontWeight("Bold").VerticalAlignment("Center").Padding("0")
         this._BuildGlobalStateBadge(titleInfo)
-        btnGroup := tb.Add("StackPanel").Grid_Column(1).Orientation("Horizontal").VerticalAlignment("Stretch")
         chromeFlat := '<Style x:Key="TitleBarChromeButton" TargetType="Button"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="VerticalAlignment" Value="Stretch"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="border" Background="{TemplateBinding Background}" CornerRadius="0" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="border" Property="Background" Value="{DynamicResource MainChromeHoverBg}"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="border" Property="Background" Value="{DynamicResource MainChromePressBg}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
         chromeClose := StrReplace(StrReplace(chromeFlat, "TitleBarChromeButton", "TitleBarCloseButton"), 'CornerRadius="0"', 'CornerRadius="{DynamicResource CloseBtnRadius}"')
         pin := btnGroup.Add("CheckBox").Name("BtnPin").WindowChrome_IsHitTestVisibleInChrome("True")
@@ -271,7 +271,7 @@ class MainWin {
         minBtn.Add("TextBlock").Text(Chr(0xE921)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(XAMLHost.TitleFontSize()).VerticalAlignment("Center").HorizontalAlignment("Center")
         maxBtn := btnGroup.Add("Button").Name("BtnMaximize").Style("{StaticResource TitleBarCloseButton}").WindowChrome_IsHitTestVisibleInChrome("True").Width(46).Height(titleHeight).MinHeight(titleHeight).Padding("0").VerticalAlignment("Stretch").Background("Transparent").Foreground("{DynamicResource TitleBarForeground}").BorderThickness(0)
         maxBtn.Add("TextBlock").Text(Chr(0xE922)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(XAMLHost.TitleFontSize()).VerticalAlignment("Center").HorizontalAlignment("Center")
-        closeBtn := btnGroup.Add("Button").Name("BtnWinClose").Style("{StaticResource TitleBarCloseButton}").WindowChrome_IsHitTestVisibleInChrome("True").Width(46).Height(titleHeight).MinHeight(titleHeight).Padding("0").VerticalAlignment("Stretch").Background("Transparent").Foreground("{DynamicResource TitleBarForeground}").BorderThickness(0)
+        closeBtn := closeHost.Add("Button").Name("BtnWinClose").Style("{StaticResource TitleBarCloseButton}").WindowChrome_IsHitTestVisibleInChrome("True").Width(46).Height(titleHeight).MinHeight(titleHeight).Padding("0").VerticalAlignment("Stretch").Background("Transparent").Foreground("{DynamicResource TitleBarForeground}").BorderThickness(0)
         XAMLHost._AddTitleChromeGlyph(closeBtn, "BtnWinCloseGlyph", Chr(0xE8BB), XAMLHost.TitleFontSize())
 
         this._BuildStatusBar(main)
@@ -663,6 +663,8 @@ class MainWin {
             XamlUiDiag("build macro ctx menus failed: " e.Message " @" e.Line, "MainWin", RMT_LV_ERROR)
         appStr := main.ToString()
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
+        if (!this.aiAssistOpen)
+            tmp := StrReplace(tmp, "<Window ", '<Window Tag="SidePanelClosed" ', , 1)
         tmp := StrReplace(tmp, "%resources%", resStr . RmtTaskbarIdentity.Resources())
         this.ui := XAMLHost(StrReplace(tmp, "%app%", appStr), "", "")
         ; 首次填充含数百条属性，同步提交需等引擎逐条设完（实测 344ms），

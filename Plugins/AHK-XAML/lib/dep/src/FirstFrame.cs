@@ -107,8 +107,16 @@ internal sealed class RmtFirstFrame
     {
         if (finished || queued || !initialized || !rendered || !positionReady) return;
         queued = true;
+        // Place and resize the concealed HWND before waiting for its final render.
+        window.Dispatcher.BeginInvoke(new Action(PrepareReveal), DispatcherPriority.ContextIdle);
+    }
+
+    void PrepareReveal()
+    {
+        if (finished) return;
+        if (beforeReveal != null) beforeReveal();
+        window.UpdateLayout();
         if (opacityFallback) window.Opacity = originalOpacity;
-        // Initialization may invalidate layout after ContentRendered. Wait for that render too.
         CompositionTarget.Rendering += OnRendering;
         window.InvalidateVisual();
     }
@@ -122,7 +130,6 @@ internal sealed class RmtFirstFrame
     void Reveal()
     {
         if (finished) return;
-        if (beforeReveal != null) beforeReveal();
         // For -min, hide the HWND before lifting the cover; WPF Visibility stays Visible.
         if (startHidden) AhkWpfEngine.ShowWindow(hwnd, 0);
         if (cloaked)

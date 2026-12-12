@@ -1228,10 +1228,8 @@ class PanelManager {
         main.Rows(titleHeight, "*")
 
         tb := main.Add("Border").Grid_Row(0).Background("Transparent").Name("DragArea")
-        tbInner := tb.Add("Grid")
-        tbInner.Add("TextBlock").Text(pInfo.Title).Foreground("{DynamicResource TextMain}").FontSize(titleFont).FontWeight("SemiBold").VerticalAlignment("Center").Margin("15,0,0,0")
-
-        BtnGroup := tbInner.Add("StackPanel").Orientation("Horizontal").HorizontalAlignment("Right").VerticalAlignment("Stretch")
+        tbInner := tb.Add("DockPanel").LastChildFill("True")
+        XAMLHost.AddTitleCloseBtn(tbInner, "BtnClose", titleHeight).DockPanel_Dock("Right")
 
         BtnTemplate := '<Style TargetType="Button"><Setter Property="BorderThickness" Value="0"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="border" Background="{TemplateBinding Background}" CornerRadius="{DynamicResource CloseBtnRadius}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="border" Property="Background" Value="{DynamicResource EditHoverBg}"/><Setter Property="Foreground" Value="{DynamicResource TextMain}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
         if (this.FollowMode) {
@@ -1239,12 +1237,12 @@ class PanelManager {
             initialPinColor := pInfo.Pinned ? "#FF00D2FF" : "#E0E0E0"
             initialPinBg := pInfo.Pinned ? "#2200D2FF" : "Transparent"
 
-            pinBtn := BtnGroup.Add("Button").Name("BtnPin").WindowChrome_IsHitTestVisibleInChrome("True").Width(btnWidth).Height(titleHeight).Background(initialPinBg).Foreground("{DynamicResource TextMain}").BorderThickness(0)
+            pinBtn := tbInner.Add("Button").DockPanel_Dock("Right").Name("BtnPin").WindowChrome_IsHitTestVisibleInChrome("True").Width(btnWidth).Height(titleHeight).Background(initialPinBg).Foreground("{DynamicResource TextMain}").BorderThickness(0)
             pinBtn.InjectResources(BtnTemplate)
             pinBtn.Add("TextBlock").Name("TxtPinIcon").Text(initialPinGlyph).Foreground(initialPinColor).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(10).VerticalAlignment("Center").HorizontalAlignment("Center")
         }
 
-        XAMLHost.AddTitleCloseBtn(BtnGroup, "BtnClose", titleHeight)
+        tbInner.Add("TextBlock").Text(pInfo.Title).TextTrimming("CharacterEllipsis").Foreground("{DynamicResource TextMain}").FontSize(titleFont).FontWeight("SemiBold").VerticalAlignment("Center").Margin("15,0,0,0")
 
         body := main.Add("Border").Grid_Row(1).Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("0,1,0,0")
 

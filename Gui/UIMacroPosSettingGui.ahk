@@ -59,7 +59,7 @@ class UIMacroPosSettingGui {
         }
         f1Btn := XAMLHost.AddTitleChromeBtn(chrome.Btns, "BtnCmdF1", titleHeight, Chr(0xECAF), "Visible")
         f1Btn.ToolTip(f1Tip)
-        XAMLHost.AddTitleCloseBtn(chrome.Btns, "BtnClosePanel", titleHeight)
+        XAMLHost.AddTitleCloseBtn(chrome.CloseHost, "BtnClosePanel", titleHeight)
 
         body := main.Add("Grid").Grid_Row(1).Margin("16,12,16,14")
         body.Cols("*", "16", "*").Rows("Auto", "Auto", "Auto")

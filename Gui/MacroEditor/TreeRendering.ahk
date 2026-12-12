@@ -43,6 +43,11 @@
         this.MacroTreeViewCon.Render()
     }
 
+    _IsTrueFalseCommand(cmd) {
+        return cmd == "如果" || cmd == "搜索" || cmd == "搜索Pro" || cmd == "搜索All"
+            || cmd == "搜索Combo"
+    }
+
     TreeAddBranch(root, cmdStr) {
         paramArr := StrSplit(cmdStr, "_")
         cmdText := paramArr[1]
@@ -52,13 +57,13 @@
 
         Cmd := GetCommandKey(GetCmdOnlyText(cmdText))
 
-        IsSearch := Cmd == "搜索"
+        hasTrueFalse := this._IsTrueFalseCommand(Cmd)
         IsIf := Cmd == "如果"
         IsIfPro := Cmd == "如果Pro"
         IsLoop := Cmd == "循环"
         IsBlockComment := Cmd == "区块注释"
 
-        if (!IsSearch && !IsIf && !IsIfPro && !IsLoop && !IsBlockComment)
+        if (!hasTrueFalse && !IsIfPro && !IsLoop && !IsBlockComment)
             return
 
         ; 避免重複建立相同命令的分支
@@ -72,7 +77,7 @@
         Data := GetMacroCMDData(GetCmdStr(cmdText))
 
 
-        if (IsIf || IsSearch) {
+        if (hasTrueFalse) {
             ; 真/假分支始终保留，空分支也可直接作为编辑和拖拽落点。
             TrueRoot := this.MacroTreeViewCon.Add(
                 GetLang("真"), root, this.GetCmdIconStr(GetLang("真")))

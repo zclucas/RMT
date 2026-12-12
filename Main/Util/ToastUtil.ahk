@@ -12,6 +12,7 @@
 ;
 ;   Toast.Success("操作成功")         ; 绿色成功提示
 ;   Toast.Info("提示信息")            ; 蓝色信息提示（默认）
+;   Toast.Info("提示信息", 0, false)  ; 静音信息提示
 ;   Toast.Warning("请注意")           ; 黄色警告提示
 ;   Toast.Error("发生错误")           ; 红色错误提示
 ;
@@ -35,8 +36,8 @@ class Toast {
     static Success(msg, holdMs := 0) {
         Toast._ShowTyped(msg, "success", holdMs)
     }
-    static Info(msg, holdMs := 0) {
-        Toast._ShowTyped(msg, "info", holdMs)
+    static Info(msg, holdMs := 0, playSound := true) {
+        Toast._ShowTyped(msg, "info", holdMs, playSound)
     }
     static Warning(msg, holdMs := 0) {
         Toast._ShowTyped(msg, "warning", holdMs)
@@ -51,7 +52,7 @@ class Toast {
     }
 
     ; ── 内部统一入口 ─────────────────────────────────────────
-    static _ShowTyped(msg, type := "info", holdMs := 0) {
+    static _ShowTyped(msg, type := "info", holdMs := 0, playSound := true) {
         msg := Trim(String(msg))
         if (msg == "")
             return
@@ -59,7 +60,7 @@ class Toast {
             RmtNotifications.Add(msg, type)
         ; 不能在 XAML Click/SendMessage 回调里同步 CREATE_WINDOW：会嵌套死锁，
         ; _SendToEngine 超时后 KillDaemon，表现为点按钮闪退。
-        Toast._pending := { msg: msg, type: type, holdMs: holdMs }
+        Toast._pending := { msg: msg, type: type, holdMs: holdMs, playSound: playSound }
         SetTimer(ObjBindMethod(Toast, "_FlushPending"), -1)
     }
 
@@ -82,7 +83,7 @@ class Toast {
             try Toast._inst.Close()
             Toast._inst := ""
         }
-        inst := Toast.Instance(job.msg, job.type, job.holdMs > 0 ? job.holdMs : Toast.HoldMs)
+        inst := Toast.Instance(job.msg, job.type, job.holdMs > 0 ? job.holdMs : Toast.HoldMs, job.playSound)
         Toast._inst := inst
         inst.Start()
     }
@@ -93,6 +94,7 @@ class Toast {
         msg := ""
         type := "info"       ; success / info / warning / error
         holdMs := 1500
+        playSound := true
         phase := ""          ; fadein / hold / fadeout
         phaseTick := 0
         gen := 0
@@ -109,8 +111,9 @@ class Toast {
         fadeOutMs := 320
         slideDIP := 48       ; 右移距离（逻辑像素）
 
-        __New(msg, type, holdMs) {
+        __New(msg, type, holdMs, playSound := true) {
             this.msg := msg
+            this.playSound := playSound
             this.type := (type == "") ? "info" : type
             this.holdMs := Max(1000, Min(3000, Integer(holdMs)))
         }
@@ -228,7 +231,8 @@ class Toast {
             ; 兜底：若提示窗稍后才异步抢走焦点，再把焦点还给之前的前台窗口（如逻辑树编辑器）
             this._RestoreFocus()
             this._Position()
-            DllCall("user32\MessageBeep", "UInt", 0x40)
+            if (this.playSound)
+                DllCall("user32\MessageBeep", "UInt", 0x40)
             this.phase := "fadein"
             this.phaseTick := A_TickCount
             this._tickFn := ObjBindMethod(this, "_Tick")

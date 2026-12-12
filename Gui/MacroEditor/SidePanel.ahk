@@ -66,7 +66,7 @@
             if (names.HasProp("menuBranchAddPrefix") && names.menuBranchAddPrefix != "")
                 this.menuBranchAddPrefix := names.menuBranchAddPrefix
         }
-        this.MacroTreeViewCon := MacroTreeAdapter(this.ui, this.treeName)
+        this.MacroTreeViewCon := MacroTreeAdapter(this.ui, this.treeName, 1)
         this.MacroTreeViewCon.SetIconMap(this.IconFileByNumber)
         this.MacroTreeViewCon.Visible := true
         this.EditModeCon := SideEditModeCon(1)

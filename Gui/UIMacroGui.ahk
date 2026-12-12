@@ -379,21 +379,13 @@ class UIMacroGui {
         ; 什么都没有，收球、关闭只能靠热键。现在两种面板共用同一套标题栏。
         titleBar := main.Add("Border").Grid_Row(0).Name("TitleBar").Background("{DynamicResource UIPanelTitleBg}")
             .WindowChrome_IsHitTestVisibleInChrome("True")
-        tbGrid := titleBar.Add("Grid").Cols("*", "Auto")
-        tbGrid.Add("TextBlock").Name("TitleText").Text(foldRemark)
-            .Foreground("{DynamicResource UIPanelTitleText}").FontSize(11).FontWeight("SemiBold")
-            .VerticalAlignment("Center").HorizontalAlignment("Stretch").TextAlignment("Left")
-            .TextTrimming("CharacterEllipsis").Margin("6,0,6,0")
-        ; 两个按钮画成「实色圆点 / 字符 ×」，不走 DynamicResource、也不用图标字体：
-        ; 图标字体回退失败时 E8BB 会渲染成空白，DynamicResource 缺定义时解析成空画刷，
-        ; 两种都会让按钮「明明在、却看不见」。颜色直接取面板标题文字色。
-        tbBtns := tbGrid.Add("StackPanel").Grid_Column(1).Orientation("Horizontal")
-            .HorizontalAlignment("Right").VerticalAlignment("Center").Margin("0,0,4,0")
-        for btnName in ["BtnPanelBall", "BtnPanelClose"] {
-            b := tbBtns.Add("Button").Name(btnName)
+        tbGrid := titleBar.Add("DockPanel").LastChildFill("True")
+        ; 先给关闭按钮占位；圆点和 × 直接使用标题文字色。
+        for btnName in ["BtnPanelClose", "BtnPanelBall"] {
+            b := tbGrid.Add("Button").DockPanel_Dock("Right").VerticalAlignment("Center").Name(btnName)
                 ; 标题栏属于 WindowChrome 的 caption 区：不声明可命中就点不动
                 .WindowChrome_IsHitTestVisibleInChrome("True")
-                .Width(22).Height(20).MinHeight(20).Margin("2,0,0,0")
+                .Width(22).Height(20).MinHeight(20).Margin(btnName == "BtnPanelClose" ? "2,0,4,0" : "2,0,0,0")
                 .Padding("0").Cursor("Hand")
                 .Background("Transparent").BorderThickness("0")
             try b.InjectResources(UIMacroRenderer.BtnStyle)
@@ -411,6 +403,11 @@ class UIMacroGui {
                     .Margin("0,0,0,1")
             }
         }
+
+        tbGrid.Add("TextBlock").Name("TitleText").Text(foldRemark)
+            .Foreground("{DynamicResource UIPanelTitleText}").FontSize(11).FontWeight("SemiBold")
+            .VerticalAlignment("Center").HorizontalAlignment("Stretch").TextAlignment("Left")
+            .TextTrimming("CharacterEllipsis").Margin("6,0,6,0")
 
         body := main.Add("Grid").Grid_Row(1).Name("BodyPanel").Margin("2,1,2,2")
         textMaxW := Max(btnItemW - 8, 24)
@@ -2081,43 +2078,13 @@ class UIMacroGui {
         ; 标题栏：标题左对齐，分页和交互按钮分别预留宽度。
         titleBar := main.Add("Border").Grid_Row(0).Name("TitleBar").Background("{DynamicResource UIPanelTitleBg}")
             .WindowChrome_IsHitTestVisibleInChrome("True")
-        tbGrid := titleBar.Add("Grid").Cols("*", "Auto", "Auto")
-        tbGrid.Add("TextBlock").Name("TitleText").Text(foldRemark)
-            .Foreground("{DynamicResource UIPanelTitleText}").FontSize(11).FontWeight("SemiBold")
-            .VerticalAlignment("Center").HorizontalAlignment("Stretch").TextAlignment("Left")
-            .TextTrimming("CharacterEllipsis").Margin("6,0,6,0")
-        ; 右上角：收起成球 / 关闭浮窗。图标字形必须指定图标字体，
-        ; 否则继承了正文字体，Chr(0xE921) 会渲染成空白。
-        ; 分页：页数来自 schema.window.pages；窗口尺寸由 window 统一，各页天然一致。
-        ; 页码直接列成小数字按钮（1 2 3 …），点哪个去哪页，比上一页/下一页直观。
-        pages := (schema.window.HasProp("pages") ? Integer(schema.window.pages) : 1)
-        if (pages > 1) {
-            pgBar := tbGrid.Add("StackPanel").Grid_Column(1).Orientation("Horizontal")
-                .HorizontalAlignment("Left").VerticalAlignment("Center").Margin("4,0,0,0")
-            loop pages {
-                n := A_Index
-                pgBtn := pgBar.Add("Button").Name("BtnPage" n)
-                    .WindowChrome_IsHitTestVisibleInChrome("True")
-                    .Width(16).Height(18).MinHeight(18).Margin("1,0,0,0").Padding("0").Cursor("Hand")
-                    .Background("Transparent").BorderThickness(1)
-                try pgBtn.InjectResources(UIMacroRenderer.BtnStyle)
-                pgBtn.Add("TextBlock").Name("PageNum" n).Text(String(n))
-                    .FontSize("9").Foreground("{DynamicResource UIPanelTitleText}")
-                    .HorizontalAlignment("Center").VerticalAlignment("Center")
-            }
-        }
-
-        tbBtns := tbGrid.Add("StackPanel").Grid_Column(2).Orientation("Horizontal")
-            .HorizontalAlignment("Right").VerticalAlignment("Center").Margin("0,0,4,0")
-        ; 两个按钮画成「实色圆点 / 字符 ×」，不走 DynamicResource、也不用图标字体：
-        ; 图标字体在部分机器上回退失败时 E8BB 会渲染成方框或空白，看起来就是「标题栏
-        ; 上没有圆点和 ×」；DynamicResource 在窗口作用域里缺定义时同样会解析成空画刷。
-        ; 颜色直接取面板标题文字色（和标题同一来源），保证任何主题下都看得见。
-        for name in ["BtnPanelBall", "BtnPanelClose"] {
-            b := tbBtns.Add("Button").Name(name)
+        tbGrid := titleBar.Add("DockPanel").LastChildFill("True")
+        ; 关闭按钮先占右侧位置，收球和页码再依次向左排。
+        for name in ["BtnPanelClose", "BtnPanelBall"] {
+            b := tbGrid.Add("Button").DockPanel_Dock("Right").VerticalAlignment("Center").Name(name)
                 ; 标题栏属于 WindowChrome 的 caption 区：不声明可命中就点不动
                 .WindowChrome_IsHitTestVisibleInChrome("True")
-                .Width(22).Height(20).MinHeight(20).Margin("2,0,0,0")
+                .Width(22).Height(20).MinHeight(20).Margin(name == "BtnPanelClose" ? "2,0,4,0" : "2,0,0,0")
                 .Padding("0").Cursor("Hand")
                 .Background("Transparent").BorderThickness("0")
             try b.InjectResources(UIMacroRenderer.BtnStyle)
@@ -2135,6 +2102,30 @@ class UIMacroGui {
                     .Margin("0,0,0,1")
             }
         }
+
+        ; 分页：页数来自 schema.window.pages；窗口尺寸由 window 统一，各页天然一致。
+        ; 页码直接列成小数字按钮（1 2 3 …），点哪个去哪页，比上一页/下一页直观。
+        pages := (schema.window.HasProp("pages") ? Integer(schema.window.pages) : 1)
+        if (pages > 1) {
+            pgBar := tbGrid.Add("StackPanel").DockPanel_Dock("Right").Orientation("Horizontal").ClipToBounds("True")
+                .HorizontalAlignment("Left").VerticalAlignment("Center").Margin("4,0,0,0")
+            loop pages {
+                n := A_Index
+                pgBtn := pgBar.Add("Button").Name("BtnPage" n)
+                    .WindowChrome_IsHitTestVisibleInChrome("True")
+                    .Width(16).Height(18).MinHeight(18).Margin("1,0,0,0").Padding("0").Cursor("Hand")
+                    .Background("Transparent").BorderThickness(1)
+                try pgBtn.InjectResources(UIMacroRenderer.BtnStyle)
+                pgBtn.Add("TextBlock").Name("PageNum" n).Text(String(n))
+                    .FontSize("9").Foreground("{DynamicResource UIPanelTitleText}")
+                    .HorizontalAlignment("Center").VerticalAlignment("Center")
+            }
+        }
+
+        tbGrid.Add("TextBlock").Name("TitleText").Text(foldRemark)
+            .Foreground("{DynamicResource UIPanelTitleText}").FontSize(11).FontWeight("SemiBold")
+            .VerticalAlignment("Center").HorizontalAlignment("Stretch").TextAlignment("Left")
+            .TextTrimming("CharacterEllipsis").Margin("6,0,6,0")
 
         body := main.Add("Grid").Grid_Row(1).Name("BodyPanel").Margin("4,4,4,4")
         ctrlMap := UIMacroRenderer.Render(body, schema, {

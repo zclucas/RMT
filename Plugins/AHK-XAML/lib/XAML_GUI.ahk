@@ -154,7 +154,12 @@ class XAML_GUI {
             .Opacity("{DynamicResource TitleBarGradientOpacity}")
             .SetProp("Panel.ZIndex", "-1")
 
-        leftSp := grid.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center").Margin("15,0,0,0")
+        titleLayout := grid.Add("DockPanel").LastChildFill("True")
+        closeBtn := XAMLHost.AddTitleCloseBtn(titleLayout, "BtnClose", String(this.titleBarHeight))
+        closeBtn.DockPanel_Dock("Right").Cursor("Hand").ToolTip("Close Application")
+        winBtns := titleLayout.Add("StackPanel").DockPanel_Dock("Right").Orientation("Horizontal").VerticalAlignment("Stretch").ClipToBounds("True")
+        titleClip := titleLayout.Add("Border").ClipToBounds("True")
+        leftSp := titleClip.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center").Margin("15,0,0,0")
 
         if (this.showBurger) {
             burgerSize := Min(40, this.titleBarHeight - 8)
@@ -172,7 +177,6 @@ class XAML_GUI {
 
         titleSp.Add("TextBlock").Name("AppTitle").Text(this.title).Foreground("{DynamicResource TitleBarForeground}").FontSize(XAMLHost.TitleFontSize()).FontWeight("Bold")
 
-        winBtns := grid.Add("StackPanel").Orientation("Horizontal").HorizontalAlignment("Right").VerticalAlignment("Stretch")
 
         ChromeBtnTemplate := '<Style TargetType="Button"><Setter Property="BorderThickness" Value="0"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="border" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="border" Property="Background" Value="{DynamicResource EditHoverBg}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
 
@@ -187,9 +191,6 @@ class XAML_GUI {
                 maxBtn.Add("TextBlock").Name("BtnMaximizeTxt").Text(Chr(0xE922)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(10).VerticalAlignment("Center").HorizontalAlignment("Center")
             }
         }
-
-        closeBtn := XAMLHost.AddTitleCloseBtn(winBtns, "BtnClose", String(this.titleBarHeight))
-        closeBtn.Cursor("Hand").ToolTip("Close Application")
 
     }
 

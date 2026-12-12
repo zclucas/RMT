@@ -95,21 +95,21 @@ class XColorPicker {
         main.Rows("40", "10", "180", "15", "Auto", "15", "Auto", "15", "Auto")
 
         ; Titlebar
-        tb := main.Add("Grid").Grid_Row(0).Background("Transparent").Name("DragArea").Margin("15,10,15,0")
-        tb.Cols("Auto", "*", "Auto")
+        tb := main.Add("DockPanel").LastChildFill("True").Grid_Row(0).Background("Transparent").Name("DragArea").Margin("15,10,15,0")
+        closeBtn := XAMLHost.AddTitleCloseBtn(tb, "BtnClose", "30")
+        closeBtn.DockPanel_Dock("Right")
+        titleRow := tb.Add("DockPanel").LastChildFill("True").ClipToBounds("True")
 
         iconChar := options.HasProp("Icon") ? options.Icon : ""
         iconColor := options.HasProp("IconColor") ? options.IconColor : "{DynamicResource Accent}"
 
         if (iconChar != "") {
-            tb.Add("TextBlock").Text(iconChar).Foreground(iconColor).FontSize(16).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").VerticalAlignment("Center").Margin("0,0,10,0").Grid_Column(0)
-            tb.Add("TextBlock").Text(title).Foreground("{DynamicResource TextMain}").FontSize(14).FontWeight("Bold").VerticalAlignment("Center").Grid_Column(1)
+            titleRow.Add("TextBlock").Text(iconChar).Foreground(iconColor).FontSize(16).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").VerticalAlignment("Center").Margin("0,0,10,0")
+            titleRow.Add("TextBlock").Text(title).Foreground("{DynamicResource TextMain}").FontSize(14).FontWeight("Bold").VerticalAlignment("Center")
         } else {
-            tb.Add("TextBlock").Text(title).Foreground("{DynamicResource TextMain}").FontSize(14).FontWeight("Bold").VerticalAlignment("Center").Grid_Column(0).Grid_ColumnSpan(2)
+            titleRow.Add("TextBlock").Text(title).Foreground("{DynamicResource TextMain}").FontSize(14).FontWeight("Bold").VerticalAlignment("Center")
         }
 
-        closeBtn := XAMLHost.AddTitleCloseBtn(tb, "BtnClose", "30")
-        closeBtn.HorizontalAlignment("Right").Grid_Column(2)
 
         ; 2D Color Canvas
         canvasGrid := main.Add("Grid").Name("CanvasGrid").Grid_Row(2).Margin("15,0,15,0").ClipToBounds("True")

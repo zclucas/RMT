@@ -132,7 +132,7 @@ class VarListenGui {
             .ToolTip(GetLang("收起为状态浮窗"))
         collapse.Add("Ellipse").Width(8).Height(8).Fill("{DynamicResource TitleBarForeground}")
             .HorizontalAlignment("Center").VerticalAlignment("Center")
-        XAMLHost.AddTitleCloseBtn(chrome.Btns, "BtnClosePanel", titleHeight)
+        XAMLHost.AddTitleCloseBtn(chrome.CloseHost, "BtnClosePanel", titleHeight)
 
         ; 列表
         listGrid := main.Add("Grid").Name("VariableMonitorBody").Grid_Row(1).Margin("0,0,0,4")

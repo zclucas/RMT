@@ -74,12 +74,13 @@ class XDialog {
             main.TextElement_FontSize(XAMLHost.FontSize())
 
         ; Titlebar (draggable)
-        tb := main.Add("Grid").Grid_Row(0).Background("Transparent")
+        tb := main.Add("DockPanel").LastChildFill("True").Grid_Row(0).Background("Transparent")
         if (movable) {
             tb.Name("DragArea")
         }
         
-        titleTb := tb.Add("TextBlock").Text(title).FontSize(XDialog.Opt(options, "TitleFontSize", 12)).FontWeight("Bold").VerticalAlignment("Center").Margin("15,0,0,0")
+        closeHost := tb.Add("StackPanel").DockPanel_Dock("Right")
+        titleTb := tb.Add("TextBlock").TextTrimming("CharacterEllipsis").Text(title).FontSize(XDialog.Opt(options, "TitleFontSize", 12)).FontWeight("Bold").VerticalAlignment("Center").Margin("15,0,0,0")
         titleTb.Foreground(XDialog.Opt(options, "TitleForeground", "{DynamicResource TextMain}"))
         if (XDialog.Has(options, "TitleFontFamily")) {
             titleTb.FontFamily(options.TitleFontFamily)
@@ -96,7 +97,7 @@ class XDialog {
 
         if (showCloseBtn) {
             closeBtnName := XDialog.Opt(options, "CloseBtnName", "BtnClose")
-            closeBtn := tb.Add("Button").Name(closeBtnName).WindowChrome_IsHitTestVisibleInChrome("True").HorizontalAlignment("Right").Background("Transparent").BorderThickness(0).Width(46).Height(30).MinHeight(30).Padding("0").Cursor("Hand").Foreground("{DynamicResource TitleBarForeground}")
+            closeBtn := closeHost.Add("Button").Name(closeBtnName).WindowChrome_IsHitTestVisibleInChrome("True").HorizontalAlignment("Right").Background("Transparent").BorderThickness(0).Width(46).Height(30).MinHeight(30).Padding("0").Cursor("Hand").Foreground("{DynamicResource TitleBarForeground}")
             try closeBtn._Props["Width"] := options.CloseBtnWidth
             try closeBtn._Props["Height"] := options.CloseBtnHeight
             try closeBtn._Props["Margin"] := options.CloseBtnMargin
