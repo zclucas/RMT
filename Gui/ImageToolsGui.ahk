@@ -785,7 +785,7 @@ class ToolImageGui {
         y := (Number(coords[2]) - layout.y) / layout.zoom
         if (!fractional)
             x := Floor(x), y := Floor(y)
-        if (!clamp && (x < 0 || y < 0 || x >= this.width || y >= this.height))
+        if (!clamp && (x < 0 || y < 0 || (edges ? x > this.width || y > this.height : x >= this.width || y >= this.height)))
             return ""
         return {x:Max(0, Min(this.width - (edges || fractional ? 0 : 1), x)), y:Max(0, Min(this.height - (edges || fractional ? 0 : 1), y))}
     }
@@ -793,7 +793,9 @@ class ToolImageGui {
     OnCanvasDown(state, *) {
         if (this.closed || this.busy || !this.IsEditor() || this.source == "")
             return
-        point := this.CanvasPoint(state)
+        ; 已有裁剪框允许命中原图最右/最下边界，才能从贴边手柄向内调整。
+        cropEdges := this.mode == "crop" && IsObject(this.selection)
+        point := this.CanvasPoint(state, false, cropEdges)
         if (!IsObject(point) || !(this.mode == "crop" || this.mode == "cutout" || this.mode == "multi"))
             return
         before := this.CanvasEditState()
@@ -822,7 +824,7 @@ class ToolImageGui {
                 this.canvasSeeds.Push(picked)
             }
         } else if (this.mode == "crop") {
-            hit := this.CropHit(this.CanvasPoint(state, false, false, true))
+            hit := this.CropHit(this.CanvasPoint(state, false, cropEdges, true))
             this.dragStart := point, this.dragging := true
             this.cropDrag := {mode:hit, origin:this.selection}
             if (hit == "new")
@@ -868,7 +870,7 @@ class ToolImageGui {
         if (this.closed || this.busy)
             return
         if (!this.dragging) {
-            point := this.CanvasPoint(state, false, false, true)
+            point := this.CanvasPoint(state, false, this.mode == "crop" && IsObject(this.selection), true)
             if (IsObject(point))
                 this.SetCanvasCursor(this.mode == "crop" ? this.CropCursor(this.CropHit(point)) : this.mode == "cutout" || this.mode == "multi" ? "Cross" : "Arrow")
             return
