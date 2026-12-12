@@ -257,7 +257,7 @@ class ToolImageGui {
         this.closed := false
         refHwnd := this.OwnerHwnd ? this.OwnerHwnd : DllCall("GetForegroundWindow", "Ptr")
         size := ToolImageGui.WindowSize(XAMLHost.EditorDisplay(refHwnd))
-        this.ParameterHeight := Max(64, Floor((size.Height - 200) * 0.4))
+        this.ParameterHeight := 64
         this.ui := XamlWin.Create(this.title, this.BuildContent(), size.Width, size.Height)
         ; 使用现有显示器/DPI回退路径，Win7 不依赖新版 DPI API。
         limits := ' MaxWidth="' size.MaxWidth '" MaxHeight="' size.MaxHeight
@@ -297,7 +297,10 @@ class ToolImageGui {
 
     BuildContent() {
         body := XAML_Generator("Grid").Margin("14,10,14,0").Rows("Auto", "Auto", "*", "Auto")
-        body.InjectResources('<sys:Double x:Key="ImageToolButtonWidth">100</sys:Double><sys:Double x:Key="ImageToolFieldWidth">200</sys:Double>')
+        body.InjectResources('<sys:Double x:Key="ImageToolButtonWidth">100</sys:Double><sys:Double x:Key="ImageToolFieldWidth">200</sys:Double>'
+            . '<DrawingBrush x:Key="ImageTransparencyGrid" TileMode="Tile" Viewport="0,0,16,16" ViewportUnits="Absolute" Viewbox="0,0,16,16" ViewboxUnits="Absolute" Stretch="None">'
+            . '<DrawingBrush.Drawing><DrawingGroup><GeometryDrawing Brush="#353535" Geometry="M0,0 H16 V16 H0 Z" />'
+            . '<GeometryDrawing Brush="#505050" Geometry="M0,0 H8 V8 H0 Z M8,8 H16 V16 H8 Z" /></DrawingGroup></DrawingBrush.Drawing></DrawingBrush>')
         header := body.Add("Grid").Name("ImageHeader").Grid_Row(0).Rows("Auto", "Auto").Cols("Auto", "Auto", "*", "Auto").Margin("0,0,0,8")
         if (this.IsEditor()) {
             operation := CmdEditorForm.Row(header, "编辑方式").Margin("0")
@@ -315,57 +318,53 @@ class ToolImageGui {
         }
         this.IconButton(toolbar, "BtnImageOpen", 0xE8B9, "选择图片")
         fieldsScroll := body.Add("ScrollViewer").Grid_Row(1).Name("ImageFieldsScroll").Padding("0")
-            .MaxHeight(this.ParameterHeight).VerticalScrollBarVisibility("Auto").HorizontalScrollBarVisibility("Disabled")
-        fields := fieldsScroll.Add("StackPanel")
-        exportFields := fields.Add("StackPanel").Visibility(this.kind == "search" ? "Collapsed" : "Visible")
-        format := CmdEditorForm.Row(exportFields, "导出格式").Add("ComboBox").Grid_Column(1).Name("ImageFormat").MinHeight(28)
+            .Height(this.ParameterHeight).VerticalScrollBarVisibility("Disabled").HorizontalScrollBarVisibility("Auto")
+        fields := fieldsScroll.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center")
+        exportFields := fields.Add("StackPanel").Orientation("Horizontal").Visibility(this.kind == "search" ? "Collapsed" : "Visible")
+        format := CmdEditorForm.Row(exportFields, "导出格式").Margin("0,0,12,0").Add("ComboBox").Grid_Column(1).Name("ImageFormat").MinHeight(28)
             .Width("{DynamicResource ImageToolFieldWidth}").HorizontalAlignment("Left").Margin("0")
         for name in ["PNG", "JPEG", "BMP", "TIFF"]
             format.Add("ComboBoxItem").Content(name).IsSelected((this.kind == "compress" ? name == "JPEG" : name == "PNG") ? "True" : "False")
         format.IsEnabled(this.kind == "compress" ? "False" : "True")
-        quality := CmdEditorForm.Row(exportFields, "质量", "ImageQualityRow").Visibility(this.kind == "compress" ? "Visible" : "Collapsed")
+        quality := CmdEditorForm.Row(exportFields, "质量", "ImageQualityRow").Margin("0,0,12,0").Visibility(this.kind == "compress" ? "Visible" : "Collapsed")
         this.Input(quality, "ImageQuality", "80").ToolTip("1–100")
         if (this.IsEditor()) {
             for mode in this.OperationOrder() {
-                panel := fields.Add("StackPanel").Name("ImagePanel_" mode).Visibility(mode == "crop" ? "Visible" : "Collapsed")
+                panel := fields.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center").Name("ImagePanel_" mode).Visibility(mode == "crop" ? "Visible" : "Collapsed")
                 switch mode {
                     case "multi":
                         this.Input(CmdEditorForm.Row(panel, "容差"), "ImageTolerance", "8").ToolTip("0–255")
-                        panel.Add("TextBlock").Text(GetLang("选择目标上颜色稳定的特征点，按颜色及相对位置找图；避开动画和变化背景。"))
-                            .Foreground("{DynamicResource TextSub}").TextWrapping("Wrap").Margin("0,4")
-                        panel.Add("TextBlock").Text(GetLang("容差控制色差，相似度控制命中点比例；改变图片后需重新选点。"))
-                            .Foreground("{DynamicResource TextSub}").TextWrapping("Wrap").Margin("0,4")
+                        panel.ToolTip(GetLang("选择目标上颜色稳定的特征点，按颜色及相对位置找图；避开动画和变化背景。")
+                            . "`n" GetLang("容差控制色差，相似度控制命中点比例；改变图片后需重新选点。"))
                     case "crop":
-                        panel.Add("TextBlock").Text(GetLang("拖动框选区域，拖动边框调整大小，拖动内部移动。")).Foreground("{DynamicResource TextSub}").TextWrapping("Wrap").Margin("0,4")
+                        panel.Add("TextBlock").Text(GetLang("拖动框选区域，拖动边框调整大小，拖动内部移动。")).Foreground("{DynamicResource TextSub}").VerticalAlignment("Center").Margin("0,4")
                     case "cutout":
                         this.Input(CmdEditorForm.Row(panel, "笔刷大小"), "ImageBrushSize", "16").ToolTip("1–500 px")
-                        panel.Add("TextBlock").Text(GetLang("涂抹背景后点击应用或确定，生成透明图片。")).Foreground("{DynamicResource TextSub}").TextWrapping("Wrap").Margin("0,4")
+                        panel.ToolTip(GetLang("涂抹背景后点击应用或确定，生成透明图片。"))
                     case "resize":
-                        this.Input(CmdEditorForm.Row(panel, "宽度"), "ImageWidth", "")
-                        this.Input(CmdEditorForm.Row(panel, "高度"), "ImageHeight", "")
-                        panel.Add("CheckBox").Name("ImageKeepRatio").Content(GetLang("保持比例")).IsChecked("True").Margin("0,4")
+                        this.Input(CmdEditorForm.Row(panel, "宽度").Margin("0,0,12,0"), "ImageWidth", "")
+                        this.Input(CmdEditorForm.Row(panel, "高度").Margin("0,0,12,0"), "ImageHeight", "")
+                        panel.Add("CheckBox").Name("ImageKeepRatio").Content(GetLang("保持比例")).IsChecked("True").Margin("0,0,12,0").VerticalAlignment("Center")
                     case "rotate": this.AddChoice(panel, "旋转", "ImageRotate", ["顺时针90°", "旋转180°", "逆时针90°"])
                     case "flip": this.AddChoice(panel, "翻转", "ImageFlip", ["水平翻转", "垂直翻转"])
                     case "replace":
-                        this.Input(CmdEditorForm.Row(panel, "原色"), "ImageFromColor", "FFFFFF").ToolTip("RGB / #RRGGBB")
+                        this.Input(CmdEditorForm.Row(panel, "原色").Margin("0,0,12,0"), "ImageFromColor", "FFFFFF").ToolTip("RGB / #RRGGBB")
                         this.Input(CmdEditorForm.Row(panel, "新颜色"), "ImageToColor", "FF0000").ToolTip("RGB / #RRGGBB")
-                        panel.Add("TextBlock").Text(GetLang("按精确 RGB 匹配替换颜色，保留透明度。"))
-                            .Foreground("{DynamicResource TextSub}").TextWrapping("Wrap").Margin("0,4")
+                        panel.ToolTip(GetLang("按精确 RGB 匹配替换颜色，保留透明度。"))
                     case "background":
                         this.Input(CmdEditorForm.Row(panel, "背景色"), "ImageBackground", "FFFFFF").ToolTip("RGB / #RRGGBB")
-                        panel.Add("TextBlock").Text(GetLang("先涂抹抠图，再替换透明区域的背景。"))
-                            .Foreground("{DynamicResource TextSub}").TextWrapping("Wrap").Margin("0,4")
+                        panel.ToolTip(GetLang("先涂抹抠图，再替换透明区域的背景。"))
 
                     case "watermark":
                         for spec in [["内容", "ImageWatermark", ""], ["字体大小", "ImageFontSize", "24"], ["不透明度", "ImageOpacity", "65"], ["颜色", "ImageWatermarkColor", "FFFFFF"]]
-                            this.Input(CmdEditorForm.Row(panel, spec[1]), spec[2], spec[3])
+                            this.Input(CmdEditorForm.Row(panel, spec[1]).Margin("0,0,12,0"), spec[2], spec[3])
                         this.AddChoice(panel, "位置", "ImagePosition", ["右下角", "左上角", "右上角", "左下角", "居中"])
                 }
             }
         }
         ; 画布填满剩余宽高，图片仍按原始比例居中；鼠标直接使用视口 DIP。
         frame := body.Add("Border").Grid_Row(2).Name("ImageCanvasFrame").Margin("0,8,0,12")
-            .Background("{DynamicResource BgColor}").BorderBrush("{DynamicResource InputStroke}").BorderThickness(1)
+            .Background("{StaticResource ImageTransparencyGrid}").BorderBrush("{DynamicResource InputStroke}").BorderThickness(1)
         viewport := frame.Add("ScrollViewer").Name("ImageViewport").HorizontalScrollBarVisibility("Auto").VerticalScrollBarVisibility("Auto")
             .HorizontalContentAlignment("Center").VerticalContentAlignment("Center").CanContentScroll("False").Focusable("True").Background("Transparent")
             .ToolTip(GetLang("滚轮缩放，按住空格并拖动可移动画布。"))
@@ -377,10 +376,10 @@ class ToolImageGui {
         work.Add("Image").Name("ImageResult").Stretch("Fill").IsHitTestVisible("False")
         work.Add("Canvas").Name("ImageEditOverlay").IsHitTestVisible("False")
         footer := body.Add("Grid").Grid_Row(3).Rows("Auto", "Auto")
-        footer.Add("TextBlock").Name("ImageStatus").VerticalAlignment("Center").TextWrapping("Wrap")
+        footer.Add("TextBlock").Name("ImageStatus").Height(24).VerticalAlignment("Center").TextWrapping("NoWrap").TextTrimming("CharacterEllipsis")
             .Margin("0,0,0,6").Foreground("{DynamicResource TextSub}")
         buttons := footer.Add("Grid").Grid_Row(1).Cols("*", "Auto", "*").Margin("0,0,0,20")
-        this.IconButton(buttons, "BtnImageSave", 0xE73E, "确定", "确定", true)
+        this.IconButton(buttons, "BtnImageSave", 0, "确定", "确定", true)
             .Grid_Column(1).HorizontalAlignment("Center").IsEnabled("False")
         buttons.Add("TextBlock").Grid_Column(0).Name("ImagePath").Margin("0,0,12,0").FontSize(12).VerticalAlignment("Bottom")
             .Foreground("#808080").TextTrimming("CharacterEllipsis")
@@ -394,7 +393,8 @@ class ToolImageGui {
             .Foreground(primary ? "{DynamicResource ActionText}" : "{DynamicResource TextMain}")
         button.InjectResources(primary ? FrontInfoGui._OkBtnHoverStyle() : XamlFluentButtonStyle())
         content := button.Add("Viewbox").Stretch("Uniform").StretchDirection("DownOnly").Add("StackPanel").Orientation("Horizontal")
-        content.Add("TextBlock").Text(Chr(glyph)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(18).VerticalAlignment("Center").Margin("0,0,4,0")
+        if (glyph)
+            content.Add("TextBlock").Text(Chr(glyph)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(18).VerticalAlignment("Center").Margin("0,0,4,0")
         content.Add("TextBlock").Text(GetLang(label)).FontFamily(MainSoftData.FontType).FontSize(13).VerticalAlignment("Center")
         return button
     }
@@ -660,14 +660,6 @@ class ToolImageGui {
         w := size.Get("ImageViewport>ViewportWidth", 0), h := size.Get("ImageViewport>ViewportHeight", 0)
         if (!IsNumber(w) || !IsNumber(h) || w <= 0 || h <= 0)
             return
-        windowHeight := size.Get("Window>ActualHeight", 0)
-        if (IsNumber(windowHeight)) {
-            maximum := Max(64, Floor((Number(windowHeight) - 200) * 0.4))
-            if (maximum != this.ParameterHeight) {
-                this.ParameterHeight := maximum
-                this.ui.Update("ImageFieldsScroll", "MaxHeight", maximum)
-            }
-        }
         windowWidth := size.Get("Window>ActualWidth", 0)
         if (this.IsEditor() && IsNumber(windowWidth) && windowWidth > 0) {
             wrapped := Number(windowWidth) < 48 + 200 + 100 + 316 + CmdEditorForm.LabelWidth() * XAMLHost.GetUiScale()

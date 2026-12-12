@@ -948,13 +948,15 @@ public partial class AhkWpfEngine
         private bool disposed, queued, fit = true, panning, spaceCursor;
         private int imageWidth, imageHeight;
         private Point panStart;
-        private double panX, panY;
+        private double panX, panY, panTranslateX, panTranslateY;
+        private readonly TranslateTransform panTranslation = new TranslateTransform();
         private System.Windows.Input.Cursor originalCursor;
 
         internal ImageViewportController(AhkWpfEngine owner, ScrollViewer viewport, FrameworkElement surface,
             System.Windows.Controls.Image picture, ScaleTransform transform)
         {
             engine = owner; Viewport = viewport; content = surface; image = picture; scale = transform;
+            content.RenderTransform = panTranslation;
             sourceDescriptor = System.ComponentModel.DependencyPropertyDescriptor.FromProperty(System.Windows.Controls.Image.SourceProperty, typeof(System.Windows.Controls.Image));
             sourceDescriptor.AddValueChanged(image, OnSourceChanged);
             viewport.Loaded += OnLoaded;
@@ -999,6 +1001,7 @@ public partial class AhkWpfEngine
             if (w <= 2 || h <= 2) return;
             double zoom = Math.Min(32, Math.Min((w - 2) / imageWidth, (h - 2) / imageHeight));
             scale.ScaleX = scale.ScaleY = Math.Max(0.005, zoom);
+            panTranslation.X = panTranslation.Y = 0;
             Viewport.ScrollToHorizontalOffset(0); Viewport.ScrollToVerticalOffset(0);
             Notify();
         }
@@ -1016,9 +1019,8 @@ public partial class AhkWpfEngine
             scale.ScaleX = scale.ScaleY = zoom;
             Viewport.UpdateLayout();
             Point projected = content.TranslatePoint(pixel, Viewport);
-            Viewport.ScrollToHorizontalOffset(Viewport.HorizontalOffset + projected.X - anchor.X);
-            Viewport.ScrollToVerticalOffset(Viewport.VerticalOffset + projected.Y - anchor.Y);
-            Viewport.UpdateLayout();
+            ScrollAndTranslate(Viewport.HorizontalOffset + projected.X - anchor.X,
+                Viewport.VerticalOffset + projected.Y - anchor.Y);
             Notify();
         }
 
@@ -1040,6 +1042,7 @@ public partial class AhkWpfEngine
         {
             panning = true; panStart = point;
             panX = Viewport.HorizontalOffset; panY = Viewport.VerticalOffset;
+            panTranslateX = panTranslation.X; panTranslateY = panTranslation.Y;
             Viewport.Focus(); Viewport.CaptureMouse();
             Viewport.Cursor = System.Windows.Input.Cursors.ScrollAll;
         }
@@ -1047,8 +1050,17 @@ public partial class AhkWpfEngine
         internal void PanTo(Point point)
         {
             if (!panning) return;
-            Viewport.ScrollToHorizontalOffset(panX + panStart.X - point.X);
-            Viewport.ScrollToVerticalOffset(panY + panStart.Y - point.Y);
+            panTranslation.X = panTranslateX; panTranslation.Y = panTranslateY;
+            ScrollAndTranslate(panX + panStart.X - point.X, panY + panStart.Y - point.Y);
+        }
+
+        // 滚动范围不足的位移交给图片变换，适应窗口或缩小后仍可自由平移。
+        private void ScrollAndTranslate(double x, double y)
+        {
+            Viewport.ScrollToHorizontalOffset(x); Viewport.ScrollToVerticalOffset(y);
+            Viewport.UpdateLayout();
+            panTranslation.X += Viewport.HorizontalOffset - x;
+            panTranslation.Y += Viewport.VerticalOffset - y;
         }
 
         internal void EndPan()
