@@ -4068,7 +4068,6 @@ Excel 的 AHK 兼容方式需要安装 Microsoft Excel；也可在设置中改�
 请确认后继续=Devam etmek için onaylayın
 实时字幕=Canlı Altyazı
 翻译引擎=Çeviri Motoru
-模拟引擎=Sahte Motor
 本地引擎=Yerel Motor
 云端引擎=Bulut Motoru
 接口地址=Uç Nokta

@@ -4068,7 +4068,6 @@ Excel 的 AHK 兼容方式需要安装 Microsoft Excel；也可在设置中改�
 请确认后继续=Conferma per continuare
 实时字幕=Sottotitoli live
 翻译引擎=Motore di traduzione
-模拟引擎=Motore simulato
 本地引擎=Motore locale
 云端引擎=Motore cloud
 接口地址=Endpoint
