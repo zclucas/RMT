@@ -63,7 +63,7 @@ class SttGui {
             return true
         if (sourceUrl == "") {
             spec := SttGui.ModelSpecs(language)[1]
-            sourceUrl := RmtDownloadSource.Choose(GetLang("语音识别模型未就绪，请选择下载源。"), GetLang("下载识别模型"), spec["url"])
+            sourceUrl := RmtDownloadSource.Choose(GetLang("语音识别模型未就绪，请选择下载源。"), GetLang("下载识别模型"), spec["urls"])
             if (sourceUrl == "")
                 return false
         }
@@ -170,6 +170,10 @@ class SttGui {
     static StreamPkg := "sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05"
     ; Banafo Kroko-ASR 社区模型（CC BY-SA），下载包中的 README 保留上游署名与许可链接。
     static KrokoArchiveBytes := Map("es", 124394665, "fr", 57220361, "de", 57565698)
+    static KrokoArchiveHashes := Map(
+        "es", "31b2230a95d23290b308b393da930015a4b2105cb3abb9367aed35f7fcf29cf1",
+        "fr", "e6ffd3dc43725cd6c8137b05c739f15607d0df946b9b90eb141e10059efca024",
+        "de", "9e27b783c20e67b0d0f13a258c1861fce199917c969d9176a438bee38df64962")
     static ItalianModelSource := "https://huggingface.co/Banafo/Kroko-ASR/resolve/d45212aeb212dd66083dd22710c9954f40ff8cc1/Kroko-IT-Community-64-L-Streaming-001.data"
 
     static ShowGui() {
@@ -257,7 +261,7 @@ class SttGui {
         if (language == "zh-en")
             return [Map(
                 "pkg", SttGui.StreamPkg,
-                "url", RmtLargeAssetUrl(SttGui.StreamPkg ".tar.bz2"),
+                "urls", RmtDownloadUrls(RmtLargeAssetUrl(SttGui.StreamPkg ".tar.bz2")),
                 "dir", engine.StreamModelDir,
                 "files", ["encoder.int8.onnx", "decoder.onnx", "joiner.int8.onnx", "tokens.txt", "bpe.model"],
                 "minBytes", 100 * 1024 * 1024,
@@ -265,16 +269,20 @@ class SttGui {
             )]
         if (language == "it")
             return [Map(
-                "url", SttGui.ItalianModelSource,
+                "urls", ["https://modelscope.cn/models/Banafo/Kroko-ASR/resolve/6d52ff17774ece0a765a90ccc5bd9bb5a0336e2b/Kroko-IT-Community-64-L-Streaming-001.data",
+                    SttGui.ItalianModelSource],
                 "dir", engine.StreamDirectory(language),
                 "files", ["encoder.onnx", "decoder.onnx", "joiner.onnx", "tokens.txt", "voice-models-LICENSE.txt"],
+                "sha256", "e74cd91f89970639476353cfb7ba5044da10e36d8fb99c3a7a41c8b7c253726d",
                 "krokoBlocks", [154878660, 617488, 336817, 6107],
                 "exactBytes", 155839229
             )]
         pkg := "sherpa-onnx-streaming-zipformer-" language "-kroko-2025-08-06"
+        url := "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/" pkg ".tar.bz2"
         return [Map(
             "pkg", pkg,
-            "url", "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/" pkg ".tar.bz2",
+            "urls", [url, RmtGitHubAcceleratedUrl(url)],
+            "sha256", SttGui.KrokoArchiveHashes[language],
             "dir", engine.StreamDirectory(language),
             "files", ["encoder.onnx", "decoder.onnx", "joiner.onnx", "README.md", "tokens.txt"],
             "exactBytes", SttGui.KrokoArchiveBytes[language]
@@ -884,7 +892,7 @@ class SttGui {
         this.language := language
         this.dlQueue := this._MissingModels(language)
         if (sourceUrl != "" && this.dlQueue.Length)
-            this.dlQueue[1]["url"] := sourceUrl
+            this.dlQueue[1]["urls"] := [sourceUrl]
         if (!this.dlQueue.Length)
             return
         SttGui.activeDownload := this
@@ -912,13 +920,13 @@ class SttGui {
         try {
             assetName := spec.Has("pkg") ? spec["pkg"] : "stt-" SttEngine.ModelLanguage(this.language)
             this.dlTar := RmtCacheDir() "\Downloads\" RmtAssetsReleaseTag() "\Stt\" assetName ".download"
-            urls := [spec["url"]]
+            urls := [spec["urls"][1]]
             minBytes := spec.Get("exactBytes", spec.Get("minBytes", 0))
             this.downloadState := "wait"
             this.dlJobId := RmtDownloadManager.Enqueue(
                 GetLang("下载识别模型") " - " this.language, urls, this.dlTar, minBytes, 7200,
                 ObjBindMethod(this, "_OnModelArchiveDownloaded"),
-                RmtIsAssetUrl(spec["url"]) ? "Common" : "")
+                RmtIsAssetUrl(urls[1]) ? "Common" : "")
             return true
         } catch as error {
             RMTErrorShow("语音模型下载任务创建失败：" error.Message, RMT_LV_ERROR, "SttGui")
@@ -928,6 +936,14 @@ class SttGui {
     }
 
     _OnModelArchiveDownloaded(job) {
+        if (job.status == "completed" && this.dlSpec.Has("sha256")) {
+            valid := false
+            try valid := GetRmtAi().VerifyLocalRuntimeArchive(job.targetPath, this.dlSpec["sha256"])
+            if (!valid) {
+                job.status := "failed", job.error := GetLang("下载文件无效")
+                try FileDelete(job.targetPath)
+            }
+        }
         if (job.status == "completed") {
             if (IsObject(SttGui.activeDownload) && SttGui.activeDownload != this) {
                 SttGui.pendingArchives.Push({instance: this, job: job})

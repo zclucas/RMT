@@ -1,6 +1,8 @@
 #Requires AutoHotkey v2.0
 
 ; 资源来源由用户选择；GitHub 地址始终指向原文件。
+; 仅用于带固定 SHA-256 校验的公开发行包。
+RmtGitHubAcceleratedUrl(url) => "https://gh-proxy.com/" url
 RmtLargeAssetProxy() => "https://ghfile.geekertao.top/"
 RmtLargeAssetUrl(name) => "https://gitcode.com/ruomengtu/RMTAssets/releases/download/Common/" name
 
