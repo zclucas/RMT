@@ -37,9 +37,9 @@ EnsureTranslationCore() {
     if (IsObject(MyTranslationCore))
         return true
     try {
-        dllPath := A_ScriptDir "\TranslationCore\build\Release\TranslationCore.dll"
+        dllPath := A_ScriptDir "\Plugins\LiveSubtitle\build\Release\TranslationCore.dll"
         if !FileExist(dllPath)
-            dllPath := A_WorkingDir "\TranslationCore\build\Release\TranslationCore.dll"
+            dllPath := A_WorkingDir "\Plugins\LiveSubtitle\build\Release\TranslationCore.dll"
         if !FileExist(dllPath)
             dllPath := ""
         client := TranslationCoreClient(dllPath)
@@ -93,9 +93,9 @@ ToggleSubtitleOverlay(*) {
     }
     LoadLiveSubtitleSettings()
     try {
-        exePath := A_ScriptDir "\TranslationCore\build\Release\LiveSubtitle.exe"
+        exePath := A_ScriptDir "\Plugins\LiveSubtitle\build\Release\LiveSubtitle.exe"
         if !FileExist(exePath)
-            exePath := A_WorkingDir "\TranslationCore\build\Release\LiveSubtitle.exe"
+            exePath := A_WorkingDir "\Plugins\LiveSubtitle\build\Release\LiveSubtitle.exe"
         if !FileExist(exePath) {
             RmtDialog.Info("找不到 LiveSubtitle.exe: " exePath, GetLang("实时字幕"))
             return

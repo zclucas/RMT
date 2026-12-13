@@ -22,7 +22,7 @@ add_library(TranslationCoreInternal OBJECT
     src/notification/Win32Notifier.cpp
 )
 
-set(WHISPER_SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../Test/whisper_src")
+set(WHISPER_SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../Test/whisper_src")
 set(WHISPER_LIB_PATH "${WHISPER_SRC_DIR}/build/src/Release/whisper.lib")
 
 target_include_directories(TranslationCoreInternal

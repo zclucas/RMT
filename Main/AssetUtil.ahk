@@ -55,8 +55,8 @@ RmtAssetsBaseUrl(tag) {
 #Include "..\Plugins\RapidOcrLite\RapidOcrLite.ahk"
 #Include "..\Plugins\TesseractOcr\TesseractOcr.ahk"
 #Include "..\Plugins\WindowsOcr\WindowsOcr.ahk"
-#Include "..\Plugins\TranslationCore\TranslationCore.ahk"
-#Include "..\Plugins\TranslationCore\SubtitleOverlay.ahk"
+#Include "..\Plugins\LiveSubtitle\TranslationCore.ahk"
+#Include "..\Plugins\LiveSubtitle\SubtitleOverlay.ahk"
 #Include Util\TranslationUtil.ahk
 #Include "Shared\OcrLanguages.ahk"
 
