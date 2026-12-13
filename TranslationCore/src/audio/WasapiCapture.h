@@ -1,0 +1,65 @@
+#pragma once
+
+#include <atomic>
+#include <cstdint>
+#include <functional>
+#include <mutex>
+#include <thread>
+#include <vector>
+
+namespace tc {
+
+enum class AudioSource : int32_t {
+    SystemLoopback = 0,
+    Microphone = 1,
+    Both = 2
+};
+
+struct VadConfig {
+    float speech_rms_threshold = 0.002f;
+    uint32_t silence_duration_ms = 400;
+    uint32_t max_segment_ms = 4000;
+    uint32_t min_segment_ms = 250;
+};
+
+class WasapiCapture {
+public:
+    using SegmentCallback = std::function<void(std::vector<float>&& pcm_16khz)>;
+
+    WasapiCapture() = default;
+    ~WasapiCapture();
+
+    WasapiCapture(const WasapiCapture&) = delete;
+    WasapiCapture& operator=(const WasapiCapture&) = delete;
+
+    bool Start(AudioSource source, SegmentCallback callback, VadConfig vad_config = {});
+    void Stop();
+    bool IsRunning() const { return running_.load(std::memory_order_acquire); }
+
+private:
+    void CaptureLoop(bool loopback, int stream_index);
+    void OnPcm16kChunk(const float* samples, size_t count, int stream_index);
+    void ProcessVadFrame(const float* frame_16k, size_t count);
+    void FlushSegment();
+
+    std::atomic<bool> running_{false};
+    AudioSource source_{AudioSource::SystemLoopback};
+    SegmentCallback callback_;
+    VadConfig vad_config_;
+
+    std::jthread loopback_thread_;
+    std::jthread mic_thread_;
+
+    // Mixing buffers when source == Both
+    std::mutex mix_mutex_;
+    std::vector<float> mix_buf_0_;
+    std::vector<float> mix_buf_1_;
+
+    // VAD state (protected by vad_mutex_)
+    std::mutex vad_mutex_;
+    std::vector<float> segment_buffer_;
+    bool in_speech_{false};
+    size_t silence_samples_{0};
+};
+
+} // namespace tc

@@ -4066,3 +4066,16 @@ Excel 的 AHK 兼容方式需要安装 Microsoft Excel；也可在设置中改�
 请选择文件=Bir dosya seçin
 请选择目录=Bir klasör seçin
 请确认后继续=Devam etmek için onaylayın
+实时字幕=Canlı Altyazı
+翻译引擎=Çeviri Motoru
+模拟引擎=Sahte Motor
+本地引擎=Yerel Motor
+云端引擎=Bulut Motoru
+接口地址=Uç Nokta
+模型名称=Model Adı
+字幕字号=Yazı Boyutu
+实时字幕悬浮窗字体大小 (10-36)。=Canlı altyazı katmanı yazı boyutu (10-36).
+声音来源=Ses Kaynağı
+电脑声音=Sistem Sesi
+麦克风=Mikrofon
+全部接收=Her İkisi
