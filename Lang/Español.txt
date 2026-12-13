@@ -4066,3 +4066,15 @@ Excel 的 AHK 兼容方式需要安装 Microsoft Excel；也可在设置中改�
 请选择文件=Selecciona un archivo
 请选择目录=Selecciona una carpeta
 请确认后继续=Confirma para continuar
+实时字幕=Subtítulos en vivo
+翻译引擎=Motor de traducción
+本地引擎=Motor local
+云端引擎=Motor en la nube
+接口地址=Endpoint
+模型名称=Nombre del modelo
+字幕字号=Tamaño de fuente
+实时字幕悬浮窗字体大小 (10-36)。=Tamaño de fuente de subtítulos en vivo (10-36).
+声音来源=Fuente de audio
+电脑声音=Audio del sistema
+麦克风=Micrófono
+全部接收=Ambos
