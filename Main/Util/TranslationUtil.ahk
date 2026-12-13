@@ -8,6 +8,7 @@ global _tcOverlayVisible := false
 global _tcSubtitlePid := 0
 global _tcCurrentEngine := TranslationCoreClient.ENGINE_LOCAL
 global _tcEndpoint := "http://127.0.0.1:8080/v1/chat/completions"
+global _tcApiKey := ""
 global _tcModel := "qwen2.5-0.5b-instruct"
 global _tcFontSize := 16
 global _tcTargetLang := "zh-TW"
@@ -15,13 +16,14 @@ global _tcAudioSource := "system"
 global _tcSettingsLoaded := false
 
 LoadLiveSubtitleSettings() {
-    global _tcCurrentEngine, _tcEndpoint, _tcModel, _tcFontSize, _tcTargetLang, _tcAudioSource, _tcSettingsLoaded
+    global _tcCurrentEngine, _tcEndpoint, _tcApiKey, _tcModel, _tcFontSize, _tcTargetLang, _tcAudioSource, _tcSettingsLoaded
     global SettingFile, SettingSection
     if (_tcSettingsLoaded || !IsSet(SettingFile) || SettingFile = "")
         return
     try {
         _tcCurrentEngine := Integer(CfgRead(SettingFile, SettingSection, "LiveSubtitleEngine", TranslationCoreClient.ENGINE_LOCAL))
         _tcEndpoint := CfgRead(SettingFile, SettingSection, "LiveSubtitleEndpoint", "http://127.0.0.1:8080/v1/chat/completions")
+        _tcApiKey := CfgRead(SettingFile, SettingSection, "LiveSubtitleApiKey", "")
         _tcModel := CfgRead(SettingFile, SettingSection, "LiveSubtitleModel", "qwen2.5-0.5b-instruct")
         _tcFontSize := Integer(CfgRead(SettingFile, SettingSection, "LiveSubtitleFontSize", 16))
         _tcTargetLang := CfgRead(SettingFile, SettingSection, "LiveSubtitleTargetLang", "zh-TW")
@@ -32,7 +34,7 @@ LoadLiveSubtitleSettings() {
 }
 
 EnsureTranslationCore() {
-    global MyTranslationCore, _tcCurrentEngine, _tcEndpoint, _tcModel
+    global MyTranslationCore, _tcCurrentEngine, _tcEndpoint, _tcApiKey, _tcModel
     LoadLiveSubtitleSettings()
     if (IsObject(MyTranslationCore))
         return true
@@ -49,7 +51,7 @@ EnsureTranslationCore() {
             RmtDialog.Info("TranslationCore 初始化失败 (status=" status ")", GetLang("实时字幕"))
             return false
         }
-        client.ConfigureEngine(_tcCurrentEngine, _tcEndpoint, "", _tcModel)
+        client.ConfigureEngine(_tcCurrentEngine, _tcEndpoint, _tcApiKey, _tcModel)
         MyTranslationCore := client
         RMTLogSys(RMT_LV_INFO, "TranslationCore", "引擎已初始化, engine=" _tcCurrentEngine)
         return true
@@ -80,7 +82,7 @@ _OnTranslationResult(result) {
 
 ToggleSubtitleOverlay(*) {
     global _tcOverlayVisible, _tcSubtitlePid
-    global _tcCurrentEngine, _tcEndpoint, _tcModel, _tcFontSize, _tcTargetLang, _tcAudioSource
+    global _tcCurrentEngine, _tcEndpoint, _tcApiKey, _tcModel, _tcFontSize, _tcTargetLang, _tcAudioSource
     if (_tcSubtitlePid && ProcessExist(_tcSubtitlePid)) {
         try WinClose("ahk_pid " _tcSubtitlePid)
         if !ProcessWaitClose(_tcSubtitlePid, 1) {
@@ -110,6 +112,8 @@ ToggleSubtitleOverlay(*) {
             return
         }
         cmd := '"' exePath '" --engine ' _tcCurrentEngine ' --endpoint "' _tcEndpoint '" --model "' _tcModel '" --target "' _tcTargetLang '" --audio ' audioIdx ' --font-size ' _tcFontSize ' --asr-model "' asrModel '"'
+        if (_tcApiKey != "")
+            cmd .= ' --api-key "' _tcApiKey '"'
         pid := 0
         Run(cmd, A_ScriptDir, , &pid)
         _tcSubtitlePid := pid
@@ -124,11 +128,11 @@ ToggleSubtitleOverlay(*) {
 }
 
 SetTranslationEngine(engineType) {
-    global MyTranslationCore, _tcCurrentEngine, _tcEndpoint, _tcModel
+    global MyTranslationCore, _tcCurrentEngine, _tcEndpoint, _tcApiKey, _tcModel
     _tcCurrentEngine := engineType
     if (IsObject(MyTranslationCore)) {
         try {
-            MyTranslationCore.ConfigureEngine(engineType, _tcEndpoint, "", _tcModel)
+            MyTranslationCore.ConfigureEngine(engineType, _tcEndpoint, _tcApiKey, _tcModel)
             RMTLogSys(RMT_LV_INFO, "TranslationCore", "切换翻译引擎: " engineType)
         } catch as e {
             RMTLogSys(RMT_LV_ERROR, "TranslationCore", "切换翻译引擎失败: " e.Message)
@@ -138,12 +142,14 @@ SetTranslationEngine(engineType) {
     }
 }
 
-ApplyLiveSubtitleSettings(engineType := unset, endpoint := unset, model := unset, fontSize := unset, targetLang := unset, audioSource := unset) {
-    global MyTranslationCore, MySubtitleOverlay, _tcCurrentEngine, _tcEndpoint, _tcModel, _tcFontSize, _tcTargetLang, _tcAudioSource
+ApplyLiveSubtitleSettings(engineType := unset, endpoint := unset, model := unset, fontSize := unset, targetLang := unset, audioSource := unset, apiKey := unset) {
+    global MyTranslationCore, MySubtitleOverlay, _tcCurrentEngine, _tcEndpoint, _tcApiKey, _tcModel, _tcFontSize, _tcTargetLang, _tcAudioSource
     if IsSet(engineType)
         _tcCurrentEngine := Integer(engineType)
     if IsSet(endpoint)
         _tcEndpoint := Trim(endpoint)
+    if IsSet(apiKey)
+        _tcApiKey := Trim(apiKey)
     if IsSet(model)
         _tcModel := Trim(model)
     if IsSet(fontSize) && IsNumber(fontSize)
@@ -157,6 +163,7 @@ ApplyLiveSubtitleSettings(engineType := unset, endpoint := unset, model := unset
         try {
             CfgWrite(_tcCurrentEngine, SettingFile, SettingSection, "LiveSubtitleEngine")
             CfgWrite(_tcEndpoint, SettingFile, SettingSection, "LiveSubtitleEndpoint")
+            CfgWrite(_tcApiKey, SettingFile, SettingSection, "LiveSubtitleApiKey")
             CfgWrite(_tcModel, SettingFile, SettingSection, "LiveSubtitleModel")
             CfgWrite(_tcFontSize, SettingFile, SettingSection, "LiveSubtitleFontSize")
             CfgWrite(_tcTargetLang, SettingFile, SettingSection, "LiveSubtitleTargetLang")
@@ -167,7 +174,7 @@ ApplyLiveSubtitleSettings(engineType := unset, endpoint := unset, model := unset
 
     if (IsObject(MyTranslationCore)) {
         try {
-            MyTranslationCore.ConfigureEngine(_tcCurrentEngine, _tcEndpoint, "", _tcModel)
+            MyTranslationCore.ConfigureEngine(_tcCurrentEngine, _tcEndpoint, _tcApiKey, _tcModel)
             RMTLogSys(RMT_LV_INFO, "TranslationCore", "已套用实时字幕设置: engine=" _tcCurrentEngine ", target=" _tcTargetLang ", audio=" _tcAudioSource)
         } catch as e {
             RMTLogSys(RMT_LV_ERROR, "TranslationCore", "套用实时字幕设置失败: " e.Message)

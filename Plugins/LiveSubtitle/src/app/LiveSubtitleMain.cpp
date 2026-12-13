@@ -20,6 +20,7 @@ constexpr size_t MAX_HISTORY_ITEMS = 200;
 struct AppConfig {
     uint32_t engineType = TC_ENGINE_LOCAL;
     std::wstring endpoint = L"http://127.0.0.1:8080/v1/chat/completions";
+    std::wstring apiKey;
     std::wstring model = L"qwen2.5-0.5b-instruct";
     std::wstring targetLang = L"zh-TW";
     int32_t audioSource = 0;
@@ -94,6 +95,8 @@ void ParseCommandLine() {
             else if (val == 0) g_config.engineType = TC_ENGINE_MOCK;
         } else if (arg == L"--endpoint" && hasNext()) {
             g_config.endpoint = argv[++i];
+        } else if (arg == L"--api-key" && hasNext()) {
+            g_config.apiKey = argv[++i];
         } else if (arg == L"--model" && hasNext()) {
             g_config.model = argv[++i];
         } else if (arg == L"--target" && hasNext()) {
@@ -365,7 +368,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
         engCfg.abi_version = TC_ABI_VERSION;
         engCfg.engine_type = g_config.engineType;
         engCfg.endpoint = g_config.endpoint.empty() ? nullptr : g_config.endpoint.c_str();
-        engCfg.api_key = nullptr;
+        engCfg.api_key = g_config.apiKey.empty() ? nullptr : g_config.apiKey.c_str();
         engCfg.model = g_config.model.empty() ? nullptr : g_config.model.c_str();
         engCfg.timeout_ms = 0;
 

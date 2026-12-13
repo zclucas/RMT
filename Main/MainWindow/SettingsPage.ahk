@@ -852,6 +852,7 @@
             . cmb(GetLang("目标语言"), "CmbLiveSubtitleTargetLang", ["繁體中文", "简体中文", "English", "日本語", "한국어"], tcLangIdx)
             . cmb(GetLang("声音来源"), "CmbLiveSubtitleAudioSource", GetLangArr(["电脑声音", "麦克风", "全部接收"]), tcAudioIdx)
             . row(GetLang("接口地址"), '<TextBox Name="EditLiveSubtitleEndpoint" Style="{StaticResource RmtSingleLineTextBox}" Text="' this._XmlEsc(_tcEndpoint) '" Width="240" Height="32" MinHeight="32" VerticalContentAlignment="Center" FontSize="12" Background="{DynamicResource InputBg}" Foreground="{DynamicResource InputText}" CaretBrush="{DynamicResource InputText}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>')
+            . row("API Key", '<TextBox Name="EditLiveSubtitleApiKey" Style="{StaticResource RmtSingleLineTextBox}" Text="' this._XmlEsc(_tcApiKey) '" Width="240" Height="32" MinHeight="32" VerticalContentAlignment="Center" FontSize="12" Background="{DynamicResource InputBg}" Foreground="{DynamicResource InputText}" CaretBrush="{DynamicResource InputText}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>')
             . row(GetLang("模型名称"), '<TextBox Name="EditLiveSubtitleModel" Style="{StaticResource RmtSingleLineTextBox}" Text="' this._XmlEsc(_tcModel) '" Width="240" Height="32" MinHeight="32" VerticalContentAlignment="Center" FontSize="12" Background="{DynamicResource InputBg}" Foreground="{DynamicResource InputText}" CaretBrush="{DynamicResource InputText}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>')
             . num(GetLang("字幕字号"), "EditLiveSubtitleFontSize", _tcFontSize, GetLang("实时字幕悬浮窗字体大小 (10-36)。")), "0,10,0,0", "", "live_subtitle")
         moduleCard := card(GetLang("模块设置"), "&#xEA86;", cmb(GetLang("Excel打开方式"), "CmbExcelBackend", GetLangArr(["C# DLL", "AHK（兼容）"]), MainSoftData.ExcelBackend, false, ""
@@ -925,6 +926,7 @@
         this._Bind("CmbLiveSubtitleTargetLang", "SelectionChanged", (*) => ApplyLiveSubtitleSettings(, , , , ["zh-TW", "zh-CN", "en", "ja", "ko"][Integer(this.ui.Query("CmbLiveSubtitleTargetLang>SelectedIndex")) + 1]))
         this._Bind("CmbLiveSubtitleAudioSource", "SelectionChanged", (*) => ApplyLiveSubtitleSettings(, , , , , ["system", "mic", "both"][Integer(this.ui.Query("CmbLiveSubtitleAudioSource>SelectedIndex")) + 1]))
         this._Bind("EditLiveSubtitleEndpoint", "LostFocus", (*) => ApplyLiveSubtitleSettings(, this.ui.Query("EditLiveSubtitleEndpoint")))
+        this._Bind("EditLiveSubtitleApiKey", "LostFocus", (*) => ApplyLiveSubtitleSettings(, , , , , , this.ui.Query("EditLiveSubtitleApiKey")))
         this._Bind("EditLiveSubtitleModel", "LostFocus", (*) => ApplyLiveSubtitleSettings(, , this.ui.Query("EditLiveSubtitleModel")))
         this._Bind("EditLiveSubtitleFontSize", "LostFocus", (*) => ApplyLiveSubtitleSettings(, , , this.ui.Query("EditLiveSubtitleFontSize")))
         this._Bind("EditHoldFloat", "LostFocus", ObjBindMethod(this, "OnIntEdit", "HoldFloat"))
