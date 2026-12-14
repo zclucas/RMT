@@ -75,7 +75,7 @@
             "CmbSearchImage", "E8B9", "ChkSearchImageAdaptive", "E9A6", "EditMutiThreadNum", "E9F5",
             "EditTranslateTimeout", "E916", "EditNetPort", "E839",
             "CmbRemarkAuto", "E70B", "ChkForeground", "E7F4", "ChkBGMouseCursor", "E962",
-            "ChkContinuous", "E8EE", "CmbMacroStop", "E71A", "CmbKeyDownDown", "E765",
+            "ChkContinuous", "E8EE", "CmbMacroStop", "E71A", "CmbKeyDownDown", "E765", "CmbTimingTimezone", "E916",
             "ChkNoVariable", "E7BA", "EditHoldFloat", "E916", "EditPreIntervalFloat", "E917",
             "EditIntervalFloat", "E917",
             "StartTipAudioCon", "E8D6", "EndTipAudioCon", "E8D6", "StopTipAudioCon", "E8D6",
@@ -601,12 +601,26 @@
         audioRows := row(GetLang("开始音效"), '<Grid HorizontalAlignment="Left"><Grid.ColumnDefinitions><ColumnDefinition Width="350"/><ColumnDefinition Width="40"/></Grid.ColumnDefinitions><TextBox Name="StartTipAudioCon"' selfTip audioPathAttr ' Text="' this._XmlEsc(MainSoftData.StartTipAudio) '"/><Button Grid.Column="1" Name="BtnStartTipBrowse" Content="&#xE70F;" FontFamily="' iconFont '" FontSize="14" Width="32" Height="32" MinWidth="32" MinHeight="32" Margin="8,0,0,0" Padding="0" ToolTip="' GetLang("编辑") '"/></Grid>')
             . row(GetLang("结束音效"), '<Grid HorizontalAlignment="Left"><Grid.ColumnDefinitions><ColumnDefinition Width="350"/><ColumnDefinition Width="40"/></Grid.ColumnDefinitions><TextBox Name="EndTipAudioCon"' selfTip audioPathAttr ' Text="' this._XmlEsc(MainSoftData.EndTipAudio) '"/><Button Grid.Column="1" Name="BtnEndTipBrowse" Content="&#xE70F;" FontFamily="' iconFont '" FontSize="14" Width="32" Height="32" MinWidth="32" MinHeight="32" Margin="8,0,0,0" Padding="0" ToolTip="' GetLang("编辑") '"/></Grid>')
             . row(GetLang("终止音效"), '<Grid HorizontalAlignment="Left"><Grid.ColumnDefinitions><ColumnDefinition Width="350"/><ColumnDefinition Width="40"/></Grid.ColumnDefinitions><TextBox Name="StopTipAudioCon"' selfTip audioPathAttr ' Text="' this._XmlEsc(MainSoftData.StopTipAudio) '"/><Button Grid.Column="1" Name="BtnStopTipBrowse" Content="&#xE70F;" FontFamily="' iconFont '" FontSize="14" Width="32" Height="32" MinWidth="32" MinHeight="32" Margin="8,0,0,0" Padding="0" ToolTip="' GetLang("编辑") '"/></Grid>')
+        tzItems := [GetLang("当前时区")]
+        Loop 15
+            tzItems.Push("UTC+" (A_Index - 1))
+        Loop 12
+            tzItems.Push("UTC-" A_Index)
+        tzIdx := 1
+        if (MainSoftData.TimingTimezone != "local" && IsInteger(MainSoftData.TimingTimezone)) {
+            tzOff := Integer(MainSoftData.TimingTimezone)
+            if (tzOff >= 0 && tzOff <= 14)
+                tzIdx := tzOff + 2
+            else if (tzOff >= -12 && tzOff <= -1)
+                tzIdx := 16 + Abs(tzOff)
+        }
         macroPage := page("macro", twoCol(
                 card(GetLang("通用"), "&#xE8D4;", tog(GetLang("仅前台运行宏"), "ChkForeground", MainSoftData.CheckForeground, GetLang("窗口不匹配则终止运行的宏"))
                     . tog(GetLang("自动松开修饰键"), "ChkAutoLoosen", MainSoftData.AutoLoosenModifier, GetLang("组合键触发前先松开修饰键"))
                     . tog(GetLang("连续触发"), "ChkContinuous", MainSoftData.ContinuousTrigger, GetLang("按住触发键期间允许连续触发"))
                     . cmb(GetLang("宏终止方式"), "CmbMacroStop", GetLangArr(["智能终止", "强制终止"]), MainSoftData.MacroStopType)
                     . cmb(GetLang("重复按下行为"), "CmbKeyDownDown", GetLangArr(["自动松开", "忽略重复按下", "允许重复按下"]), MainSoftData.KeyDownDownType)
+                    . cmb(GetLang("定时时区"), "CmbTimingTimezone", tzItems, tzIdx)
                     . tog(GetLang("无变量提醒"), "ChkNoVariable", MainSoftData.NoVariableTip, GetLang("变量为空时提示")), "0", "", "trig")
                 , card(GetLang("随机浮动"), "&#xE823;", num(GetLang("点击时间(%)"), "EditHoldFloat", MainSoftData.HoldFloat
                         , GetLang("按键指令点击时的按住时长（%）")
@@ -983,6 +997,7 @@
         this._Bind("CmbKeyDownDown", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "KeyDownDownType"))
         this._Bind("CmbRemarkAuto", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "RemarkAutoType"))
         this._Bind("CmbMacroStop", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "MacroStopType"))
+        this._Bind("CmbTimingTimezone", "SelectionChanged", ObjBindMethod(this, "OnTimingTimezoneChanged"))
         this._Bind("BtnStartTipBrowse", "Click", ObjBindMethod(this, "OnSettingAudioBrowse", "StartTipAudio"))
         this._Bind("BtnEndTipBrowse", "Click", ObjBindMethod(this, "OnSettingAudioBrowse", "EndTipAudio"))
         this._Bind("BtnStopTipBrowse", "Click", ObjBindMethod(this, "OnSettingAudioBrowse", "StopTipAudio"))

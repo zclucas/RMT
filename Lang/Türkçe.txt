@@ -1,4 +1,4 @@
-﻿- 以管理员身份运行本软件，否则该指令无效。=- Bu yazılımı yönetici olarak çalıştırın, aksi halde bu komut geçersizdir.
+- 以管理员身份运行本软件，否则该指令无效。=- Bu yazılımı yönetici olarak çalıştırın, aksi halde bu komut geçersizdir.
 - 低版本配置到高版本时，进行兼容适配升级=- Düşük sürüm yapılandırmaları yüksek sürüme aktarılırken uyumluluk güncellemesi yapılır
 - 必须 以管理员身份运行本软件，否则该指令无效。=- Bu yazılımı mutlaka yönetici olarak çalıştırın, aksi halde bu komut geçersizdir.
 - 针对覆盖配置文件后，搜索图片的配置路径矫正=- Yapılandırma dosyası değiştirildikten sonra görsel arama yollarının düzeltilmesi
@@ -4100,3 +4100,6 @@ Excel 的 AHK 兼容方式需要安装 Microsoft Excel；也可在设置中改�
 将删除变量「{1}」=“{1}” değişkeni silinecek.
 无法预览该值=Bu değer önizlenemiyor
 预览时自定义变量按 10 计算。=Önizlemede özel değişkenlerin değeri 10 kabul edilir.
+定时时区=Zaman dilimi
+当前时区=Geçerli saat dilimi
+UTC=UTC

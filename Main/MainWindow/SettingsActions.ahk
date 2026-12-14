@@ -70,7 +70,7 @@
         pageId := ""
         if (RegExMatch(ctrl, "i)^(Translate|BtnTranslate|EditTranslate|CmbExcelBackend)"))
             pageId := "extensions"
-        else if (RegExMatch(ctrl, "i)^(Edit(Hold|PreInterval|Interval|Coord)|CmbKeyDown|CmbMacroStop|ChkNoVariable|ChkForeground|ChkContinuous|ChkAutoLoosen|StartTipAudio|EndTipAudio|StopTipAudio)"))
+        else if (RegExMatch(ctrl, "i)^(Edit(Hold|PreInterval|Interval|Coord)|CmbKeyDown|CmbMacroStop|CmbTimingTimezone|ChkNoVariable|ChkForeground|ChkContinuous|ChkAutoLoosen|StartTipAudio|EndTipAudio|StopTipAudio)"))
             pageId := "macro"
         else if (RegExMatch(ctrl, "i)^(Wheel|UIPanel|CountDown|VarMonitor|CmdTip(Pos|Width|Height|Alpha))") )
             pageId := "trigger"
@@ -237,7 +237,7 @@
             {id: "searchModules", fields: [{key: "SearchImageAdaptive", def: false, ctrl: "ChkSearchImageAdaptive", kind: "chk"}, {key: "SearchImageType", def: 1, ctrl: "CmbSearchImage", kind: "cmb"}, {key: "OCRTypeValue", def: 1, ctrl: "CmbOCRType", kind: "cmb"}, {key: "WindowsOcrLanguage", def: "", ctrl: "CmbOCRLanguage", kind: "ocrLang"}, {key: "TesseractOcrLanguage", def: "", ctrl: "CmbOCRLanguage", kind: "ocrLang"}]},
             {id: "soft", fields: [{key: "IsBootStart", def: false, ctrl: "ChkBootStart", kind: "chk", hook: "boot"}, {key: "IsAdminStart", def: false, ctrl: "ChkAdminStart", kind: "chk", hook: "admin"}, {key: "IsDataReport", def: true, ctrl: "ChkDataReport", kind: "chk"}, {key: "Lang", def: "简中", ctrl: "CmbLang", kind: "cmbText"}, {key: "PreferredMacroEditor", def: 1, ctrl: "CmbPreferredEditor", kind: "cmb"}, {key: "IsModalSubGui", def: true, ctrl: "ChkModalSubGui", kind: "chk"}]},
             {id: "general", fields: [{key: "SharedCopy", def: false, ctrl: "ChkSharedCopy", kind: "chk"}, {key: "ShowL2dMascot", def: false, ctrl: "ChkL2dMascot", kind: "chk", hook: "l2d"}, {key: "BGMouseCursor", def: false, ctrl: "ChkBGMouseCursor", kind: "chk"}, {key: "ShowMacroGroups", def: false, ctrl: "ChkMacroGroups", kind: "chk"}, {key: "ScreenShotType", def: 3, ctrl: "CmbScreenShot", kind: "cmb"}, {key: "MutiThreadNum", def: -1, ctrl: "EditMutiThreadNum", kind: "num"}, {key: "NetworkPort", def: 16888, ctrl: "EditNetPort", kind: "num"}, {key: "RemarkAutoType", def: 2, ctrl: "CmbRemarkAuto", kind: "cmb"}]},
-            {id: "trig", fields: [{key: "CheckForeground", def: false, ctrl: "ChkForeground", kind: "chk"}, {key: "AutoLoosenModifier", def: true, ctrl: "ChkAutoLoosen", kind: "chk"}, {key: "ContinuousTrigger", def: true, ctrl: "ChkContinuous", kind: "chk"}, {key: "MacroStopType", def: 1, ctrl: "CmbMacroStop", kind: "cmb"}, {key: "KeyDownDownType", def: 1, ctrl: "CmbKeyDownDown", kind: "cmb"}, {key: "NoVariableTip", def: false, ctrl: "ChkNoVariable", kind: "chk"}]},
+            {id: "trig", fields: [{key: "CheckForeground", def: false, ctrl: "ChkForeground", kind: "chk"}, {key: "AutoLoosenModifier", def: true, ctrl: "ChkAutoLoosen", kind: "chk"}, {key: "ContinuousTrigger", def: true, ctrl: "ChkContinuous", kind: "chk"}, {key: "MacroStopType", def: 1, ctrl: "CmbMacroStop", kind: "cmb"}, {key: "KeyDownDownType", def: 1, ctrl: "CmbKeyDownDown", kind: "cmb"}, {key: "TimingTimezone", def: "local", ctrl: "CmbTimingTimezone", kind: "timingTz"}, {key: "NoVariableTip", def: false, ctrl: "ChkNoVariable", kind: "chk"}]},
             {id: "audio", fields: [{key: "StartTipAudio", def: A_WorkingDir "\Audio\Start.wav", ctrl: "StartTipAudioCon", kind: "txt"}, {key: "EndTipAudio", def: A_WorkingDir "\Audio\End.wav", ctrl: "EndTipAudioCon", kind: "txt"}, {key: "StopTipAudio", def: A_WorkingDir "\Audio\Stop.wav", ctrl: "StopTipAudioCon", kind: "txt"}]},
             {id: "joy", fields: [{key: "TriggerJoyType", def: "Xbox", ctrl: "CmbTriggerJoyType", kind: "cmbText"}, {key: "JoyType", def: "ViGEm-Xbox", ctrl: "CmbJoyType", kind: "cmbText"}, {key: "JoyLtRtAsButton", def: true, ctrl: "ChkJoyLtRtAsButton", kind: "chk"}]},
             {id: "float", fields: [{key: "HoldFloat", def: 0, ctrl: "EditHoldFloat", kind: "num"}, {key: "PreIntervalFloat", def: 0, ctrl: "EditPreIntervalFloat", kind: "num"}, {key: "IntervalFloat", def: 0, ctrl: "EditIntervalFloat", kind: "num"}, {key: "CoordXFloat", def: 0, ctrl: "EditCoordXFloat", kind: "num"}, {key: "CoordYFloat", def: 0, ctrl: "EditCoordYFloat", kind: "num"}]},
@@ -446,6 +446,10 @@
                         RmtJoyOutputPrepare()
                     try this.ui.Update(f.ctrl, "Text", f.key == "JoyType" ? RmtJoyOutputLabel(def) : String(def))
                 }
+            case "timingTz":
+                MainSoftData.%f.key% := def
+                try this.ui.Update(f.ctrl, "SelectedIndex", 0)
+                try TimingScheduler.Rebuild()
             case "logChannels":
                 RMTLogApplyChannelConfig(def)
                 MainSoftData.%f.key% := RMTLogChannelConfigString()
@@ -541,6 +545,18 @@
         MainSoftData.%fieldName% := RuntimeChoice.Definitions.Has(fieldName)
             ? RuntimeChoice.Code(fieldName, this.ui.Query(ctrl)) : Integer(this.ui.Query(ctrl ">SelectedIndex"))
         this.MarkSettingDirty(ctrl)
+    }
+
+    OnTimingTimezoneChanged(state, ctrl, event) {
+        idx := Integer(this.ui.Query(ctrl ">SelectedIndex"))
+        if (idx >= 1 && idx <= 15)
+            MainSoftData.TimingTimezone := String(idx - 1)
+        else if (idx >= 16 && idx <= 27)
+            MainSoftData.TimingTimezone := String(-(idx - 15))
+        else
+            MainSoftData.TimingTimezone := "local"
+        this.MarkSettingDirty(ctrl)
+        try TimingScheduler.Rebuild()
     }
 
     ; 监视器旧配置保存透明度，设置页显示可见度；两个方向都用相同的换算。

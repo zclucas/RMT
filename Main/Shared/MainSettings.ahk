@@ -155,6 +155,8 @@ LoadMainSetting() {
     ; 统一主题颜色（轮盘/浮窗/指令显示），不兼容旧分散颜色配置
     AppThemeUtil.LoadFromToml()
     MainSoftData.IsModalSubGui := CfgRead(SettingFile, SettingSection, "IsModalSubGui", true)
+    rawTimingTz := Trim(String(CfgRead(SettingFile, SettingSection, "TimingTimezone", "local")))
+    MainSoftData.TimingTimezone := (rawTimingTz != "local" && IsInteger(rawTimingTz) && Integer(rawTimingTz) >= -12 && Integer(rawTimingTz) <= 14) ? String(Integer(rawTimingTz)) : "local"
     MainSoftData.MutiThreadNum := CfgRead(SettingFile, SettingSection, "MutiThreadNum", -1)
     rawTranslateTimeout := CfgRead(SettingFile, SettingSection, "TranslateTimeoutMs", 30000)
     MainSoftData.TranslateEngine := CurrentCommandChoice(CfgRead(SettingFile, SettingSection, "TranslateEngine", "Index-Translate 2B"), TranslateCommand.Engines)

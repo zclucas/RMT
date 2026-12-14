@@ -1,12 +1,13 @@
 #include "timing_scheduler.h"
 
-#include <algorithm>
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
 #include <mutex>
 #include <stop_token>
 #include <thread>
+#include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -14,55 +15,129 @@ namespace {
 struct HeapNode {
     TS_Event event;
     uint64_t seq;
+    uint64_t key;
 };
 
-struct HeapCompare {
-    bool operator()(const HeapNode& a, const HeapNode& b) const noexcept {
-        // std::push_heap / std::pop_heap creates a max-heap by default,
-        // so return true when 'a' has LOWER priority (later time_ms or larger seq).
-        if (a.event.time_ms != b.event.time_ms)
-            return a.event.time_ms > b.event.time_ms;
-        return a.seq > b.seq;
+uint64_t MakeEventKey(int32_t kind, int64_t key_id) noexcept {
+    return (static_cast<uint64_t>(static_cast<uint32_t>(kind)) << 56)
+         | (static_cast<uint64_t>(key_id) & 0x00FFFFFFFFFFFFFFULL);
+}
+
+int64_t ExtractKeyId(const TS_Event& ev) noexcept {
+    switch (ev.kind) {
+        case TS_EVENT_TRIGGER:  return ev.index;
+        case TS_EVENT_DURATION: return ev.item_id;
+        case TS_EVENT_END:      return 0;
+        default:                return ev.index;
     }
-};
+}
 
-class MinHeap {
+class IndexedMinHeap {
 public:
-    void Push(const TS_Event& ev, uint64_t seq) {
-        data_.push_back(HeapNode{ev, seq});
-        std::push_heap(data_.begin(), data_.end(), HeapCompare{});
+    bool empty() const noexcept { return nodes_.empty(); }
+    size_t size() const noexcept { return nodes_.size(); }
+    const HeapNode& top() const noexcept { return nodes_.front(); }
+
+    void clear() noexcept {
+        nodes_.clear();
+        pos_.clear();
     }
 
-    TS_Event Pop() {
-        std::pop_heap(data_.begin(), data_.end(), HeapCompare{});
-        TS_Event top = data_.back().event;
-        data_.pop_back();
-        return top;
+    void Upsert(const TS_Event& ev, uint64_t seq) {
+        const uint64_t key = MakeEventKey(ev.kind, ExtractKeyId(ev));
+        auto it = pos_.find(key);
+        if (it != pos_.end()) {
+            const size_t idx = it->second;
+            nodes_[idx].event = ev;
+            nodes_[idx].seq = seq;
+            SiftUp(idx);
+            SiftDown(idx);
+        } else {
+            const size_t idx = nodes_.size();
+            nodes_.push_back(HeapNode{ev, seq, key});
+            pos_[key] = idx;
+            SiftUp(idx);
+        }
     }
 
-    const TS_Event& Peek() const noexcept {
-        return data_.front().event;
+    int32_t Remove(int32_t kind, int64_t key_id) {
+        const uint64_t key = MakeEventKey(kind, key_id);
+        auto it = pos_.find(key);
+        if (it == pos_.end())
+            return 0;
+        RemoveAt(it->second);
+        return 1;
     }
 
-    bool IsEmpty() const noexcept {
-        return data_.empty();
-    }
-
-    void Clear() noexcept {
-        data_.clear();
-    }
-
-    size_t Size() const noexcept {
-        return data_.size();
+    void pop() {
+        if (!nodes_.empty())
+            RemoveAt(0);
     }
 
 private:
-    std::vector<HeapNode> data_;
+    bool Less(size_t a, size_t b) const noexcept {
+        if (nodes_[a].event.time_sec != nodes_[b].event.time_sec)
+            return nodes_[a].event.time_sec < nodes_[b].event.time_sec;
+        return nodes_[a].seq < nodes_[b].seq;
+    }
+
+    void SwapNodes(size_t a, size_t b) noexcept {
+        std::swap(nodes_[a], nodes_[b]);
+        pos_[nodes_[a].key] = a;
+        pos_[nodes_[b].key] = b;
+    }
+
+    void SiftUp(size_t idx) noexcept {
+        while (idx > 0) {
+            const size_t parent = (idx - 1) / 2;
+            if (!Less(idx, parent))
+                break;
+            SwapNodes(idx, parent);
+            idx = parent;
+        }
+    }
+
+    void SiftDown(size_t idx) noexcept {
+        const size_t n = nodes_.size();
+        while (true) {
+            const size_t left = idx * 2 + 1;
+            if (left >= n)
+                break;
+            size_t smallest = left;
+            const size_t right = left + 1;
+            if (right < n && Less(right, left))
+                smallest = right;
+            if (!Less(smallest, idx))
+                break;
+            SwapNodes(idx, smallest);
+            idx = smallest;
+        }
+    }
+
+    void RemoveAt(size_t idx) {
+        const uint64_t removedKey = nodes_[idx].key;
+        const size_t last = nodes_.size() - 1;
+        if (idx != last) {
+            nodes_[idx] = nodes_[last];
+            pos_[nodes_[idx].key] = idx;
+        }
+        nodes_.pop_back();
+        pos_.erase(removedKey);
+        if (idx < nodes_.size()) {
+            SiftUp(idx);
+            SiftDown(idx);
+        }
+    }
+
+    std::vector<HeapNode> nodes_;
+    std::unordered_map<uint64_t, size_t> pos_;
 };
 
-int64_t NowMs() noexcept {
+using EventQueue = IndexedMinHeap;
+
+int64_t NowSec() noexcept {
     using namespace std::chrono;
-    return duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
+    return duration_cast<seconds>(system_clock::now().time_since_epoch()).count();
 }
 
 class SchedulerImpl {
@@ -109,44 +184,55 @@ public:
         std::lock_guard lock(mtx_);
         running_ = false;
         notified_ = false;
-        heap_.Clear();
+        heap_ = EventQueue{};
         cv_.notify_all();
     }
 
     void Clear() {
         std::lock_guard lock(mtx_);
         notified_ = false;
-        heap_.Clear();
+        heap_ = EventQueue{};
         cv_.notify_all();
     }
 
-    int32_t PushEvent(int64_t time_ms, int32_t kind, int64_t index, int64_t item_id, int64_t generation) {
+    int32_t PushEvent(int64_t time_sec, int32_t kind, int64_t index, int64_t item_id, int64_t generation) {
         std::lock_guard lock(mtx_);
         TS_Event ev{};
-        ev.time_ms = time_ms;
+        ev.time_sec = time_sec;
         ev.index = index;
         ev.item_id = item_id;
         ev.generation = generation;
         ev.kind = kind;
         ev.reserved = 0;
 
-        heap_.Push(ev, ++seq_);
+        heap_.Upsert(ev, ++seq_);
         notified_ = false;
         cv_.notify_all();
         return 1;
     }
 
-    int32_t PollDueEvents(int64_t now_ms, TS_Event* out_events, int32_t max_events) {
+    int32_t RemoveEvent(int32_t kind, int64_t key_id) {
+        std::lock_guard lock(mtx_);
+        const int32_t removed = heap_.Remove(kind, key_id);
+        if (removed) {
+            notified_ = false;
+            cv_.notify_all();
+        }
+        return removed;
+    }
+
+    int32_t PollDueEvents(int64_t now_sec, TS_Event* out_events, int32_t max_events) {
         if (!out_events || max_events <= 0)
             return 0;
 
         std::lock_guard lock(mtx_);
         int32_t count = 0;
-        while (count < max_events && !heap_.IsEmpty()) {
-            const TS_Event& top = heap_.Peek();
-            if (top.time_ms > now_ms)
+        while (count < max_events && !heap_.empty()) {
+            const TS_Event& top = heap_.top().event;
+            if (top.time_sec > now_sec)
                 break;
-            out_events[count++] = heap_.Pop();
+            out_events[count++] = top;
+            heap_.pop();
         }
         notified_ = false;
         cv_.notify_all();
@@ -160,26 +246,26 @@ public:
 
     int32_t Size() const {
         std::lock_guard lock(mtx_);
-        return static_cast<int32_t>(heap_.Size());
+        return static_cast<int32_t>(heap_.size());
     }
 
 private:
     void WorkerLoop(std::stop_token st) {
         std::unique_lock lock(mtx_);
         while (!st.stop_requested()) {
-            if (!running_ || heap_.IsEmpty() || notified_) {
+            if (!running_ || heap_.empty() || notified_) {
                 cv_.wait(lock, st, [this, &st]() {
-                    return st.stop_requested() || (running_ && !heap_.IsEmpty() && !notified_);
+                    return st.stop_requested() || (running_ && !heap_.empty() && !notified_);
                 });
                 if (st.stop_requested())
                     break;
                 continue;
             }
 
-            const int64_t target_ms = heap_.Peek().time_ms;
-            const int64_t now_ms = NowMs();
+            const int64_t target_sec = heap_.top().event.time_sec;
+            const int64_t now_sec = NowSec();
 
-            if (target_ms <= now_ms) {
+            if (target_sec <= now_sec) {
                 if (hwnd_ != nullptr && msg_ != 0) {
                     notified_ = true;
                     void* hwnd = hwnd_;
@@ -194,20 +280,20 @@ private:
             }
 
             using namespace std::chrono;
-            const auto target_tp = system_clock::time_point{milliseconds{target_ms}};
-            cv_.wait_until(lock, st, target_tp, [this, &st, target_ms]() {
+            const auto target_tp = system_clock::time_point{seconds{target_sec}};
+            cv_.wait_until(lock, st, target_tp, [this, &st, target_sec]() {
                 return st.stop_requested()
                     || !running_
-                    || heap_.IsEmpty()
+                    || heap_.empty()
                     || notified_
-                    || heap_.Peek().time_ms < target_ms;
+                    || heap_.top().event.time_sec < target_sec;
             });
         }
     }
 
     mutable std::mutex mtx_;
     std::condition_variable_any cv_;
-    MinHeap heap_;
+    EventQueue heap_;
     uint64_t seq_{0};
     void* hwnd_{nullptr};
     uint32_t msg_{0};
@@ -258,18 +344,23 @@ TS_API void TS_Clear(void* handle) {
     static_cast<SchedulerImpl*>(handle)->Clear();
 }
 
-TS_API int32_t TS_PushEvent(void* handle, int64_t time_ms, int32_t kind, int64_t index, int64_t item_id, int64_t generation) {
+TS_API int32_t TS_PushEvent(void* handle, int64_t time_sec, int32_t kind, int64_t index, int64_t item_id, int64_t generation) {
     if (!handle) return 0;
-    return static_cast<SchedulerImpl*>(handle)->PushEvent(time_ms, kind, index, item_id, generation);
+    return static_cast<SchedulerImpl*>(handle)->PushEvent(time_sec, kind, index, item_id, generation);
 }
 
-TS_API int32_t TS_PollDueEvents(void* handle, int64_t now_ms, TS_Event* out_events, int32_t max_events) {
+TS_API int32_t TS_RemoveEvent(void* handle, int32_t kind, int64_t key_id) {
     if (!handle) return 0;
-    return static_cast<SchedulerImpl*>(handle)->PollDueEvents(now_ms, out_events, max_events);
+    return static_cast<SchedulerImpl*>(handle)->RemoveEvent(kind, key_id);
 }
 
-TS_API int64_t TS_UnixNowMs() {
-    return NowMs();
+TS_API int32_t TS_PollDueEvents(void* handle, int64_t now_sec, TS_Event* out_events, int32_t max_events) {
+    if (!handle) return 0;
+    return static_cast<SchedulerImpl*>(handle)->PollDueEvents(now_sec, out_events, max_events);
+}
+
+TS_API int64_t TS_UnixNowSec() {
+    return NowSec();
 }
 
 TS_API int32_t TS_IsRunning(void* handle) {

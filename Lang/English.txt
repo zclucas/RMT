@@ -1,4 +1,4 @@
-﻿- 以管理员身份运行本软件，否则该指令无效。=- Run as Admin, otherwise invalid.
+- 以管理员身份运行本软件，否则该指令无效。=- Run as Admin, otherwise invalid.
 - 低版本配置到高版本时，进行兼容适配升级=- Compatibility upgrade for versions.
 - 必须 以管理员身份运行本软件，否则该指令无效。=- Must run as Admin.
 - 针对覆盖配置文件后，搜索图片的配置路径矫正=- Correct image-search paths after replacing a configuration file.
@@ -4100,3 +4100,5 @@ Excel 的 AHK 兼容方式需要安装 Microsoft Excel；也可在设置中改�
 将删除变量「{1}」=Variable “{1}” will be deleted.
 无法预览该值=Cannot preview this value
 预览时自定义变量按 10 计算。=Custom variables are set to 10 for this preview.
+定时时区=Schedule timezone
+当前时区=Current timezone
