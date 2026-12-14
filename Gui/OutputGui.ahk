@@ -186,8 +186,6 @@ class OutputGui {
                 continue
             if (comboName == "OutputTypeCombo")
                 this._ComboPush(comboName, "AddXamlItem", this._OutputTypeItemXml(it))
-            else if (comboName == "VariCombo")
-                this._ComboPush(comboName, "AddXamlItem", CmdEditorForm.ComboItemXml(it, true))
             else
                 this._ComboPush(comboName, "AddItem", it)
         }

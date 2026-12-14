@@ -808,7 +808,7 @@ class CmdEditorForm {
         return item
     }
 
-    static DecorateComboItem(item, iconBefore := false) {
+    static DecorateComboItem(item) {
         if (!item._Props.Has("Content") || item._Props.Has("Tag") || item._Children.Length)
             return
         label := item._Props["Content"]
@@ -834,7 +834,7 @@ class CmdEditorForm {
         item._Props.Delete("Content")
         item.HorizontalContentAlignment("Stretch")
         content := item.Add("DockPanel").LastChildFill("True")
-        icon := content.Add("Grid").DockPanel_Dock(iconBefore ? "Left" : "Right").Margin(iconBefore ? "0,0,6,0" : "12,0,0,0").VerticalAlignment("Center").Opacity("0.65")
+        icon := content.Add("Grid").DockPanel_Dock("Left").Margin("0,0,6,0").VerticalAlignment("Center").Opacity("0.65")
         icon.Add("TextBlock").Text(glyph).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets")
             .Foreground("{DynamicResource TextSub}")
         content.Add("TextBlock").Text(label).VerticalAlignment("Center")
@@ -874,9 +874,9 @@ class CmdEditorForm {
         value := this.ComboItemXml(value)
     }
 
-    static ComboItemXml(value, iconBefore := false) {
+    static ComboItemXml(value) {
         item := XAML_Generator("ComboBoxItem").SetProp("xmlns", "http://schemas.microsoft.com/winfx/2006/xaml/presentation").Content(value)
-        this.DecorateComboItem(item, iconBefore)
+        this.DecorateComboItem(item)
         return item.ToString()
     }
 
@@ -1853,8 +1853,8 @@ class RmtFormLabel extends XAMLElement {
             [0xEF90, "条件关系设置"], ; Flow
             [0xE9E9, "参数值|属性|字段|数据|初始数据|值|数值|写入值|选项值|初始值|默认值|匹配值"], ; Equalizer
             [0xE75F, "最大目标|Top-K|匹配数量|满足个数|每行个数"], ; Dialpad：数量上限与计数
-            [0xE00E, "搜索结果|搜索数量|结果|结果变量|结果数组|结果数组变量|检测结果|识别结果|返回值|输出"], ; Fluent Braces Variable：结果及其保存字段
-            [0xE943, "变量|存入|存至|变量名|存在变量"], ; Code
+            [0xE00E, "变量|搜索结果|搜索数量|结果|结果变量|结果数组|结果数组变量|检测结果|识别结果|返回值|输出"], ; Fluent Braces Variable：结果及其保存字段
+            [0xE943, "存入|存至|变量名|存在变量"], ; Code
             [0xEA37, "候选选项|数组|列表|数组名|写入数组|变量数组|句柄数组|句柄数组变量|Header|请求头|源文本列表"], ; List
             [0xE8EC, "句柄|句柄 Id|进程 PID|窗口类|进程ID|PID|标签页ID|类名|状态码|句柄ID"], ; Tag
             [0xE81D, "位置|位置模式|坐标位置|偏移值|坐标X|坐标Y|坐标值|坐标数据|坐标位置X|坐标位置Y|坐标偏移X|坐标偏移Y|屏幕 X|屏幕 Y|中心 X|中心 Y|屏幕坐标|客户区坐标|窗口位置|屏幕坐标X|屏幕坐标Y|窗口坐标|窗口坐标X|窗口坐标Y|滚轮偏移X|滚轮偏移Y|目标坐标|目标点|起始点|终止点|目标点X|目标点Y|终点坐标X|终点坐标Y|终止坐标|起始坐标|显示位置|显示位置X|显示位置Y|偏移值X|偏移值Y|位置偏移X|位置偏移Y|点击偏移|点击锚点|采样点|展开位置|出现位置|锚点"], ; Location

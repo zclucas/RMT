@@ -125,7 +125,7 @@ class OperationGui {
         bdInner := bd.Add("Grid")
         bdInner.Rows("Auto", "*")
         head := bdInner.Add("Grid").Grid_Row(0).Margin("0,0,8,4")
-        head.Cols("*", "55", "8", "120", "28")
+        head.Cols("*", "26", "8", "120", "28")
         head.Add("TextBlock").Grid_Column(0).Text(GetLang("运算表达式")).ToolTip(GetLang("提示：实际运行时会使用真实的变量值")).VerticalAlignment("Center")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         head.Add("TextBlock").Grid_Column(3).Text(GetLang("结果保存变量")).VerticalAlignment("Center")
@@ -181,6 +181,8 @@ class OperationGui {
         iconFont := "Segoe Fluent Icons, Segoe MDL2 Assets"
         n := (IsObject(this.Data) && this.Data.HasProp("ToggleArr")) ? this.Data.ToggleArr.Length : 0
         loop n {
+            try this.ui.Update("EditBtn" A_Index, "FontFamily", iconFont)
+            try this.ui.Update("EditBtn" A_Index, "FontSize", "14")
             try this.ui.Update("DelOpRow" A_Index, "FontFamily", iconFont)
             try this.ui.Update("DelOpRow" A_Index, "FontSize", "14")
         }
@@ -292,13 +294,14 @@ class OperationGui {
         tip := this._EscapeXml(GetLang("删除该运算"))
         return '<Grid ' ns ' Margin="0,2">'
             . '<Grid.ColumnDefinitions>'
-            . '<ColumnDefinition Width="*"/><ColumnDefinition Width="55"/><ColumnDefinition Width="8"/>'
+            . '<ColumnDefinition Width="*"/><ColumnDefinition Width="26"/><ColumnDefinition Width="8"/>'
             . '<ColumnDefinition Width="120"/><ColumnDefinition Width="28"/>'
             . '</Grid.ColumnDefinitions>'
             . '<TextBox Grid.Column="0" Name="Expr' i '" Height="26" MinHeight="26" Margin="0,0,4,0" IsReadOnly="True" VerticalContentAlignment="Center"'
             . ' Style="{StaticResource RmtSingleLineTextBox}"'
             . ' Background="{DynamicResource InputBg}" Foreground="{DynamicResource InputText}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>'
-            . '<Button Grid.Column="1" Name="EditBtn' i '" Content="' GetLang("编辑") '" Height="26" MinHeight="26" Cursor="Hand"'
+            . '<Button Grid.Column="1" Name="EditBtn' i '" ToolTip="' this._EscapeXml(GetLang("编辑")) '" Height="26" MinHeight="26" Padding="0" Cursor="Hand"'
+            . ' FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Content="&#xE70F;"'
             . ' Foreground="{DynamicResource TextMain}" Background="{DynamicResource ControlBg}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1">'
             . XamlFluentButtonStyleElement() '</Button>'
             . '<ComboBox Grid.Column="3" Name="UpdateName' i '" Height="26" MinHeight="26" IsEditable="True" VerticalContentAlignment="Center"'

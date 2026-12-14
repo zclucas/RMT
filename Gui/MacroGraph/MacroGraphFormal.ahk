@@ -695,7 +695,8 @@ class MacroGraphFormalMixin {
         if (!(visible && on))
             exprRow.Visibility("Collapsed")
         exprRow.Add("TextBox").Name(p "Expr_" id).Text(ex).Width("140").Height("20").MinHeight("0").FontSize("11").Padding("4,0").VerticalContentAlignment("Center").TextAlignment("Center").CaretBrush("{DynamicResource InputText}")
-        editBtn := exprRow.Add("Button").Name(p "ExprEdit_" id).Content(GetLang("编辑")).Width("32").Height("20").FontSize(this._MGFontSize(10)).Padding("0").Margin("4,0,0,0").VerticalAlignment("Center").Cursor("Hand").Background("{DynamicResource ActionBg}").Foreground("{DynamicResource ActionText}").BorderThickness("1").BorderBrush("{DynamicResource ActionStroke}")
+        editBtn := exprRow.Add("Button").Name(p "ExprEdit_" id).Content(Chr(0xE70F)).ToolTip(GetLang("编辑"))
+            .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").Width("32").Height("20").FontSize(this._MGFontSize(12)).Padding("0").Margin("4,0,0,0").VerticalAlignment("Center").Cursor("Hand").Background("{DynamicResource ActionBg}").Foreground("{DynamicResource ActionText}").BorderThickness("1").BorderBrush("{DynamicResource ActionStroke}")
         this._ApplyActionBtnStyle(editBtn)
         ; 结果变量下拉
         this._AddEditableComboRow(body, p "TargetRow_" id, GetLang("结果变量"), p "Target_" id, GetGuiVarArr(), un, visible && on, lw, cw)
