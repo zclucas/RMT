@@ -91,7 +91,7 @@ class FolderPackager {
     }
 
     ; 解包二进制文件为文件夹
-    static UnpackFile(packedFile, outputFolder, callback := "") {
+    static UnpackFile(packedFile, outputFolder, callback := "", &unpackedNames := unset) {
         if !FileExist(packedFile)
             throw Error(GetLang("打包文件不存在:") packedFile)
 
@@ -134,10 +134,17 @@ class FolderPackager {
             entry := this._ParseFile(data, pos)
             if !entry
                 throw Error(GetLang("无效的打包文件格式"))
+            originalPath := entry.path
+            ; 旧包仅对截图目录直属、无扩展名的 PNG 补后缀，仍按最终路径查重和校验。
+            if (entry.dir = "Images\ScreenShot" && RegExMatch(entry.name, "^[^.\\]+(?<! )$")
+                && IsScreenshotPng(data.Ptr + entry.offset, entry.size)) {
+                entry.name .= ".png"
+                entry.path .= ".png"
+            }
             this._ValidateEntry(entry.path)
             if fileNames.Has(entry.path)
                 throw Error(GetLang("打包文件包含非法路径，已中止解包:") " " entry.path)
-            fileNames[entry.path] := true
+            fileNames[entry.path] := originalPath
             extractedSize += entry.size
             if (extractedSize > this.MAX_TOTAL_SIZE)
                 throw Error(GetLang("打包文件解压后总大小超过上限，已中止解包"))
@@ -208,6 +215,7 @@ class FolderPackager {
             }
         }
 
+        unpackedNames := fileNames
         return true
     }
 

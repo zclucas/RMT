@@ -1260,10 +1260,10 @@ class MergeUtil {
             throw Error(GetLang("配置导入临时目录已存在，请重试"))
         DirCreate(tempDir)
         try {
-            FolderPackager.UnpackFile(rmtFilePath, tempDir, report)
+            FolderPackager.UnpackFile(rmtFilePath, tempDir, report, &names)
             if (report)
                 report(GetLang("正在检查配置文件"))
-            Compat_UpgradeDir(tempDir)
+            Compat_UpgradeUnpackedProfile(tempDir, names)
         } catch as err {
             this.CleanupTemp(tempDir)
             throw err

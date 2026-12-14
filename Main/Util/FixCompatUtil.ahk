@@ -40,7 +40,7 @@ Compat_FlushProfile(dir) {
     UIMacroPanelStore.FlushDir(dir)
 }
 
-Compat_UpgradeDir(dir, installed := false) {
+Compat_UpgradeDir(dir, installed := false, imagePaths := unset) {
     dir := ResolvePathNoDotDot(dir)
     Compat_FlushProfile(dir)
     version := Compat_ReadVersion(dir)
@@ -88,12 +88,16 @@ Compat_UpgradeDir(dir, installed := false) {
     changed := Compat13_UpgradeVariableAssignments(dir) || changed
     if (version != Compat_CurrentVersion())
         changed := Compat13_UpgradeTargetWindowKeys(dir) || changed
+    if (!IsSet(imagePaths)) {
+        imagePaths := Map()
+        imagePaths.CaseSense := false
+    }
     ; 路径搬迁不是版本升级：同版本包导入也需要定位包内图片。
     loop files, dir "\*.toml" {
         path := A_LoopFileFullPath
         for key, value in CfgSection(path, IniImport_Section()) {
             data := TryParseCommandData(value)
-            if (IsObject(data) && CompatPath(path, data)) {
+            if (IsObject(data) && CompatPath(path, data, imagePaths)) {
                 CfgWrite(JSON.stringify(data, 0), path, IniImport_Section(), key)
                 changed := true
             }
@@ -219,35 +223,47 @@ Compat_ConfirmStartupUpgrade(root) {
     ExitApp()
 }
 
-CompatPath(FilePath, Data) {
+CompatPath(FilePath, Data, imagePaths := unset) {
     if (!IsObject(Data))
         return false
     SplitPath FilePath, , &settingDir
 
-    changed := CompatPathTarget(settingDir, Data)
+    changed := CompatPathTarget(settingDir, Data, imagePaths?)
     if (ObjHasOwnProp(Data, "SearchTargetArr") && IsObject(Data.SearchTargetArr)) {
         for target in Data.SearchTargetArr {
             if (IsObject(target))
-                changed := CompatPathTarget(settingDir, target) || changed
+                changed := CompatPathTarget(settingDir, target, imagePaths?) || changed
         }
     }
     return changed
 }
 
-CompatPathTarget(settingDir, Data) {
+CompatPathTarget(settingDir, Data, imagePaths := unset) {
     if (!IsObject(Data) || !ObjHasOwnProp(Data, "SearchImagePath") || Data.SearchImagePath == "")
         return false
     ; 当前配置内仍有效的图片可以位于任意子目录。
     path := StrReplace(Data.SearchImagePath, "/", "\")
     if (!RegExMatch(path, "i)^(?:[a-z]:\\|\\\\)"))
         path := A_WorkingDir "\" path
-    if (InStr(path, settingDir "\") == 1 && FileExist(path) && !DirExist(path))
+    if (InStr(path, settingDir "\") == 1 && FileExist(path) && !DirExist(path)
+        && !RegExMatch(path, "i)\\Images\\ScreenShot\\[^.\\]+$"))
         return false
     ; 优先识别配置的资源根，避免把同名配置或安装路径中的 Images 当成资源目录。
     ; 包内相对路径和导入临时目录仍可直接按 Images 定位。
     if (RegExMatch(Data.SearchImagePath, "i)(?:^|[\\/])Setting[\\/][^\\/]+[\\/]Images[\\/](.+)$", &m)
         || RegExMatch(Data.SearchImagePath, "i)(?:^|[\\/])Images[\\/](.+)$", &m)) {
         newPath := settingDir "\Images\" StrReplace(m[1], "/", "\")
+        if (RegExMatch(m[1], "i)^ScreenShot[\\/][^.\\/]+$")) {
+            ; 只重绑本次确实补过后缀的图片，避免误用覆盖导入前残留的同名文件。
+            if (IsSet(imagePaths) && imagePaths.Has(newPath))
+                newPath := imagePaths[newPath]
+            else if (FileExist(newPath) && !DirExist(newPath)) {
+                source := newPath
+                newPath := StoreSearchImage(source, settingDir, true)
+                if (IsSet(imagePaths))
+                    imagePaths[source] := newPath
+            }
+        }
         if (FileExist(newPath) && !DirExist(newPath)) {
             if (newPath = Data.SearchImagePath)
                 return false
@@ -259,7 +275,7 @@ CompatPathTarget(settingDir, Data) {
     ; 变量名/表达式不按文件处理，缺失的原图也不伪造替代路径。
     if (RegExMatch(Data.SearchImagePath, "i)^(?:[a-z]:[\\/]|\\\\)")
         && FileExist(Data.SearchImagePath) && !DirExist(Data.SearchImagePath)) {
-        newPath := StoreSearchImage(Data.SearchImagePath, settingDir)
+        newPath := StoreSearchImage(Data.SearchImagePath, settingDir, true)
         if (newPath != Data.SearchImagePath) {
             Data.SearchImagePath := newPath
             return true
@@ -410,6 +426,49 @@ Compat_ImportSettingsTree(source, currentDir, backupRoot, currentName, report :=
     }
 }
 
+; 旧版目录可能混入预览版首次启动生成的默认宏表。只在解包副本中识别，
+; 不修改已安装配置的版本判断，也不将有自定义宏的预览配置当作 INI。
+Compat_UpgradeUnpackedProfile(dir, names) {
+    if (names.Has("MacroFile.ini") && names.Has("MacroFile.toml") && names.Has("RmtVersion.toml")
+        && Compat_ReadVersion(dir) == "1.3.4" && Compat_HasDefaultMacroTable(dir, names))
+        Compat_WriteVersion(dir, "1.2.2")
+    dir := ResolvePathNoDotDot(dir)
+    imagePaths := Map()
+    imagePaths.CaseSense := false
+    for path, original in names {
+        if (path != original)
+            imagePaths[dir "\" original] := dir "\" path
+    }
+    return Compat_UpgradeDir(dir, false, imagePaths)
+}
+
+Compat_HasDefaultMacroTable(dir, names) {
+    ; 只看包内清单，覆盖导入时不能把目标目录残留的文件算作旧包内容。
+    for name in names {
+        if (RegExMatch(name, "i)^[^\\]+\.toml$") && name != "MacroFile.toml" && name != "RmtVersion.toml")
+            return false
+    }
+    root := Cfg_Load(dir "\MacroFile.toml", true)
+    defaultKeys := Map("Normal", "k", "Replace", "k", "String", ":?*:AA")
+    if (!root.Has("Normal.Module1.Macro1") || !root.Has("String.Module1.Macro1")
+        || !root.Has("Replace.Module1.Macro1"))
+        return false
+    for section, fields in root {
+        if (!(fields is Map))
+            continue
+        if (fields.Get("PreMacro", "") != "" || fields.Get("PostMacro", "") != "" || fields.Get("StopMacro", "") != "")
+            return false
+        if (!fields.Has("Macro"))
+            continue
+        symbol := StrSplit(section, ".")[1]
+        first := section == symbol ".Module1.Macro1"
+        key := first ? defaultKeys.Get(symbol, "") : ""
+        if (!(fields.Get("TK", "") == key) || !(fields["Macro"] == (first ? GetDefaultMacroForTable(symbol) : "")))
+            return false
+    }
+    return root["Normal.Module1.Macro1"].Get("Macro", "") == GetDefaultMacroForTable("Normal")
+}
+
 Compat_ImportProfilePackage(file, root, backupRoot, name, commit := unset, report := "") {
     if (!Compat_IsSettingName(name))
         throw Error(GetLang("配置名不符合文件目录命名规则，请修改"))
@@ -424,10 +483,10 @@ Compat_ImportProfilePackage(file, root, backupRoot, name, commit := unset, repor
             Compat_FlushProfile(dest)
             DirCopy(dest, paths.Stage)
         }
-        FolderPackager.UnpackFile(file, paths.Stage, report)
+        FolderPackager.UnpackFile(file, paths.Stage, report, &names)
         if (report)
             report(GetLang("正在应用配置"))
-        Compat_UpgradeDir(paths.Stage)
+        Compat_UpgradeUnpackedProfile(paths.Stage, names)
         verify := IsSet(commit) ? () => (Compat_UpgradeDir(dest), commit.Call()) : Compat_UpgradeDir.Bind(dest)
         Compat_InstallStagedTree(paths.Stage, dest, paths.Backup, verify)
     } finally {
