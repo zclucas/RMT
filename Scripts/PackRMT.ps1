@@ -539,6 +539,10 @@ function New-Release {
         Write-Log "复制 Translate 插件 (x64)..." "Gray"
         Copy-Translate -ReleaseDir $releaseDir
 
+        # 复制实时字幕插件 LiveSubtitle
+        Write-Log "复制 LiveSubtitle 插件..." "Gray"
+        Copy-LiveSubtitle -ReleaseDir $releaseDir
+
         Copy-RuntimePlugins -ReleaseDir $releaseDir -Arch "x64"
 
         Write-Log "复制 L2dHost ..." "Gray"
@@ -625,6 +629,10 @@ function New-Release {
         # 复制语音触发插件 Voice (x86)
         Write-Log "复制 Voice 插件 (x86)..." "Gray"
         Copy-Voice -ReleaseDir $releaseDir -Arch "x86"
+
+        # 复制实时字幕插件 LiveSubtitle
+        Write-Log "复制 LiveSubtitle 插件..." "Gray"
+        Copy-LiveSubtitle -ReleaseDir $releaseDir
 
         Copy-RuntimePlugins -ReleaseDir $releaseDir -Arch "x86"
 
@@ -1079,6 +1087,24 @@ function Copy-Translate {
     }
 }
 
+function Copy-LiveSubtitle {
+    param([string]$ReleaseDir)
+
+    $srcDir = Join-Path $ProjectRoot "Plugins\LiveSubtitle\bin"
+    $dstDir = Join-Path $ReleaseDir "Plugins\LiveSubtitle\bin"
+
+    if (-not (Test-Path $srcDir)) {
+        Write-Log "  [WARN] LiveSubtitle 源目录不存在: $srcDir" "Yellow"
+        return
+    }
+
+    New-Item -ItemType Directory -Path $dstDir -Force | Out-Null
+    Get-ChildItem $srcDir -File | Where-Object { $_.Extension -in @(".dll", ".exe") } | ForEach-Object {
+        Copy-Item $_.FullName -Destination $dstDir -Force
+        Write-Log "  已复制: LiveSubtitle/bin/$($_.Name)" "Gray"
+    }
+}
+
 # 看板娘是可选的独立进程，不进运行时插件清单，也不进资源修复包。
 # 缺文件只警告：主程序启动时会自己关掉看板娘。
 function Copy-L2dHost {
@@ -1119,6 +1145,7 @@ function Copy-RuntimePlugins {
 
     $browserDll = if ($Arch -eq "x86") { "Plugins\Browser\x86\RMT_Browser.dll" } else { "Plugins\Browser\RMT_Browser.dll" }
     $bundles = @(
+        @{ Source = "Plugins\TimingScheduler\$Arch\TimingScheduler.dll"; Dest = "Plugins\TimingScheduler\$Arch\TimingScheduler.dll"; Required = $true },
         @{
             Name = "Audio/Start.wav"
             Src  = "Audio\Start.wav"
