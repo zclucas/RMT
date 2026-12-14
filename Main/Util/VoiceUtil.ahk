@@ -45,7 +45,7 @@ class DisabledVoiceEngine {
     }
     Suspend() {
     }
-    Resume() {
+    Resume(args := "") {
     }
     GetTriggered() {
         return ""
@@ -64,6 +64,9 @@ class SherpaVoiceEngine {
         this.running := false           ; 采集/工作线程是否在跑
         this.suspended := false
         this.keywordList := []
+        this.lastError := ""
+        this.defaultId := ""
+        this.canProbe := false
         this.InitPaths()
         this._TryLoadDll()
     }
@@ -115,7 +118,11 @@ class SherpaVoiceEngine {
         for i, entry in this.keywordList {
             if (i > 1)
                 s .= "|"
-            s .= entry[1]
+            ; 两个默认唤醒词共用“小兔”尾音，轻微补偿短词竞争，保留原命中阈值与回显。
+            if (entry[2] == "L2d" && entry[1] == "若小兔")
+                s .= "r uò x iǎo t ù :1.15 @若小兔"
+            else
+                s .= entry[1]
         }
         return s
     }
@@ -185,14 +192,28 @@ class SherpaVoiceEngine {
         this.suspended := true
     }
 
-    Resume() {
-        if (this.suspended && this.engineLoaded && this.keywordList.Length > 0) {
-            if (!this.running) {
-                this._CallStart()
-                this.running := true
-            }
+    ; 恢复监听。Voice_Stop 会把 DLL 内的 enabled 清零，单押 Voice_Start 会被它自己的
+    ; 前置判断挡回去（采集根本起不来），所以必须先重设关键词把 enabled 拉回来；
+    ; 顺带让工作线程重建流，丢掉暂停期间的旧音频。
+    Resume(keywordList := "") {
+        if (!this.suspended)
+            return true
+        if (!this.engineLoaded || this.keywordList.Length == 0) {
             this.suspended := false
+            return false
         }
+        ; 借麦期间改过关键词的话，重建被跳过了，这里一并补上
+        if (IsSet(keywordList) && keywordList != "" && keywordList.Length)
+            this.keywordList := keywordList
+        if (!this._CallKeywords())
+            return false        ; 保持 suspended，下次还麦时再试
+        if (!this.running) {
+            if (!this._CallStart())
+                return false
+            this.running := true
+        }
+        this.suspended := false
+        return true
     }
 
     GetTriggered() {
@@ -231,7 +252,7 @@ class SherpaVoiceEngine {
     _CallKeywords() {
         if (this.hDll == 0 || !this.engineLoaded)
             return false
-        ; 传纯汉字，DLL 内置 G2P 转拼音音素
+        ; 普通词由 DLL 转音素，带 @ 的词使用显式音素与回显。
         r := DllCall(this.DllPath "\Voice_SetKeywordsZh", "WStr", this._KeywordsToStr(), "CDecl Int")
         if (!r)
             this.lastError := this._GetLastError()
@@ -239,7 +260,21 @@ class SherpaVoiceEngine {
     }
 
     _CallStart() {
-        return DllCall(this.DllPath "\Voice_Start", "CDecl Int") != 0
+        id := PetMicrophones.Current()
+        this.defaultId := id == "" ? PetMicrophones.DefaultId() : ""
+        this.canProbe := !!DllCall("GetProcAddress", "Ptr", this.hDll, "AStr", "Voice_IsListening", "Ptr")
+        ok := id == "" ? DllCall(this.DllPath "\Voice_Start", "CDecl Int")
+            : DllCall(this.DllPath "\Voice_StartDevice", "WStr", id, "CDecl Int")
+        this.lastError := ok ? "" : this._GetLastError()
+        return ok != 0
+    }
+
+    IsListening() {
+        if (!this.running || this.suspended)
+            return false
+        if (this.canProbe && !DllCall(this.DllPath "\Voice_IsListening", "CDecl Int"))
+            return false
+        return PetMicrophones.Current() != "" || this.defaultId = PetMicrophones.DefaultId()
     }
 
     _CallStop() {
@@ -289,6 +324,8 @@ class VoiceEngineMgr {
         this.timerFunc := ObjBindMethod(this, "OnPoll")
         this.running := false      ; 是否开启监听（受启用的关键词数控制）
         this.suspended := false
+        this.retry := false
+        this.nextCheck := 0
         this.keywordMap := Map()   ; keyword -> "tableIndex|itemIndex"
         this.enabledItems := []    ; [ [tableIndex,itemIndex], ... ]
         this._InitEngine()
@@ -354,63 +391,103 @@ class VoiceEngineMgr {
                 }
             }
         }
-        if (this.running) {
-            if (scanList.Length == 0) {
-                this.engine.Stop()
-                this.running := false
-            } else {
-                this.engine.Rebuild(scanList)
+        ; 桌宠唤醒词：不进配置表，跟桌宠开关走；和宏关键词混在同一次 Rebuild 里
+        ; 桌宠没开（或没 include 到）就是空表，KWS 行为与原来完全一致
+        try {
+            for kw in L2dChat.WakeKeywords() {
+                if (kw == "" || this.keywordMap.Has(kw))
+                    continue
+                this.keywordMap[kw] := "L2d|0|Wake"
+                scanList.Push([kw, "L2d", 0])
             }
         }
         return scanList.Length
     }
 
-    ; 启动监听（在 RMT 入口调用一次）
     Start() {
-        if (this.running)
-            return
-        n := this.RebuildKeywords()
-        if (n == 0 || !this.engine.IsReady())
-            return
-        this.engine.Start(this._ScanToEngineList())
-        this.running := true
-        SetTimer(this.timerFunc, 150)   ; 轮询识别结果
+        if (!this.running)
+            this.NotifyConfigChanged(0, 0)
     }
 
-    ; 停止监听（软件退出时）
     Stop() {
         SetTimer(this.timerFunc, 0)
         this.engine.Stop()
         this.running := false
+        this.suspended := false
+        this.retry := false
     }
 
-    ; 与 RMT 休眠联动
+    _Blocked() {
+        global MainSoftData
+        return MainSoftData.IsSuspend || MainSoftData.IsPause || L2dChat.MicHold
+    }
+
     Suspend() {
-        if (!this.running || this.suspended)
+        if (this.suspended)
             return
-        this.engine.Suspend()
+        SetTimer(this.timerFunc, 0)
         this.suspended := true
+        if (this.running)
+            this.engine.Suspend()
     }
 
     Resume() {
-        if (!this.running || !this.suspended)
+        if (!this.suspended || this._Blocked())
             return
-        this.engine.Resume()
         this.suspended := false
+        this._Sync()
     }
 
-    ; 供 VoiceGui 在编辑后调用：立即重建关键词集
     NotifyConfigChanged(tableIndex, itemIndex) {
-        ; 若该宏本次启用了语音，则确保在监听；否则若有变化就重建
-        n := this.RebuildKeywords()
-        if (!this.running) {
-            n := this.keywordMap.Count
-            if (n > 0 && this.engine.IsReady()) {
-                this.engine.Start(this._ScanToEngineList())
-                this.running := true
-                SetTimer(this.timerFunc, 150)
-            }
+        this.RebuildKeywords()
+        this._Sync()
+    }
+
+    ; 启动、借麦归还、更新关键词和断线重试统一按当前配置恢复。
+    _Sync() {
+        if (!this.keywordMap.Count) {
+            this.Stop()
+            return
         }
+        if (this._Blocked()) {
+            this.Suspend()
+            return
+        }
+        if (this.suspended || !this.engine.IsReady())
+            return
+        list := this._ScanToEngineList()
+        ok := false
+        reason := ""
+        try {
+            if (!this.running)
+                ok := this.engine.Start(list)
+            else if (this.engine.suspended)
+                ok := this.engine.Resume(list)
+            else
+                ok := this.engine.Rebuild(list)
+            if (!ok)
+                reason := this.engine.lastError
+        } catch as e {
+            reason := e.Message
+        }
+        if (!ok) {
+            this.engine.Stop()
+            this.running := false
+            if (!this.retry) {
+                try RMTLogDiag("语音触发", "监听失败，稍后重试：" reason, RMT_LV_WARN)
+                if (PetMicrophones.Current() != "")
+                    try Toast.Warning(GetLang("麦克风不可用，请检查权限或设备占用"), 2500)
+            }
+            this.retry := true
+            SetTimer(this.timerFunc, 3000)
+            return
+        }
+        if (this.retry)
+            try RMTLogDiag("语音触发", "关键词监听已恢复")
+        this.retry := false
+        this.running := true
+        this.nextCheck := A_TickCount + 3000
+        SetTimer(this.timerFunc, 150)
     }
 
     _ScanToEngineList() {
@@ -427,8 +504,21 @@ class VoiceEngineMgr {
     ; 定时轮询：取最近命中关键词 → 查找映射 → 触发宏
     OnPoll() {
         global MySoftData
-        if (!this.running || this.suspended)
+        if (this.suspended || this._Blocked())
             return
+        if (this.retry)
+            return this._Sync()
+        if (!this.running)
+            return
+        if (A_TickCount >= this.nextCheck) {
+            this.nextCheck := A_TickCount + 3000
+            if (!this.engine.IsListening()) {
+                try RMTLogDiag("语音触发", "采集已中断或默认输入设备已改变，重新监听")
+                this.engine.Stop()
+                this.running := false
+                return this._Sync()
+            }
+        }
         kw := this.engine.GetTriggered()
         if (kw == "")
             return
@@ -436,6 +526,13 @@ class VoiceEngineMgr {
             return
         loc := this.keywordMap[kw]
         p := StrSplit(loc, "|")
+        ; 唤醒词：开不开麦由桌宠自己判定（在播报、已开麦都会拒），这里不再当宏触发
+        if (p.Length == 3 && p[3] == "Wake") {
+            try L2dChat.Wake()
+            catch as e
+                try RMTLogDiag("桌宠唤醒", "命中后启动对话失败：" e.Message, RMT_LV_WARN)
+            return
+        }
         if (p.Length == 3 && p[3] == "Fold") {
             TriggerFoldPanel(p[1], p[2], "Voice")
             return
@@ -472,4 +569,121 @@ GetItemVoiceKeywords(tableItem, index) {
     if (!item)
         return { Enable: 0, Keywords: "" }
     return { Enable: item.VoiceKeywords == "" ? 0 : 1, Keywords: item.VoiceKeywords }
+}
+
+; 只枚举可用录音端点，不打开采集。端点 ID 跨重启稳定，列表序号和名称可能改变。
+class PetMicrophones {
+    static _Default(en) {
+        selected := 0
+        try {
+            try ComCall(4, en, "Int", 1, "Int", 2, "Ptr*", &selected)
+            catch
+                ComCall(4, en, "Int", 1, "Int", 0, "Ptr*", &selected)
+            return this._Id(selected)
+        } catch {
+            return ""
+        } finally {
+            if (selected)
+                ObjRelease(selected)
+        }
+    }
+
+    static DefaultId() {
+        try return this._Default(ComObject("{BCDE0395-E52F-467C-8E3D-C4579291692E}", "{A95664D2-9614-4F35-A746-DE8DB63617E6}"))
+        return ""
+    }
+
+    static Devices() {
+        devices := []
+        list := 0
+        try {
+            en := ComObject("{BCDE0395-E52F-467C-8E3D-C4579291692E}", "{A95664D2-9614-4F35-A746-DE8DB63617E6}")
+            defaultId := this._Default(en)
+            ComCall(3, en, "Int", 1, "UInt", 1, "Ptr*", &list)
+            ComCall(3, list, "UInt*", &count := 0)
+            loop count {
+                dev := 0
+                try {
+                    ComCall(4, list, "UInt", A_Index - 1, "Ptr*", &dev)
+                    id := this._Id(dev)
+                    devices.Push({id: id, name: this._Name(dev), isDefault: id = defaultId})
+                } catch {
+                    continue
+                } finally {
+                    if (dev)
+                        ObjRelease(dev)
+                }
+            }
+        } catch as e {
+            try RMTLogDiag("桌宠麦克风", e.Message)
+        } finally {
+            if (list)
+                ObjRelease(list)
+        }
+        return devices
+    }
+
+    static _Id(dev) {
+        ComCall(5, dev, "Ptr*", &ptrId := 0)
+        try return StrGet(ptrId, "UTF-16")
+        finally DllCall("ole32\CoTaskMemFree", "Ptr", ptrId)
+    }
+
+    static _Name(dev) {
+        key := Buffer(20, 0), value := Buffer(8 + 2 * A_PtrSize, 0)
+        DllCall("ole32\CLSIDFromString", "WStr", "{a45c254e-df1c-4efd-8020-67d146a850e0}", "Ptr", key, "HRESULT")
+        NumPut("UInt", 14, key, 16)
+        ComCall(4, dev, "UInt", 0, "Ptr*", &props := 0)
+        try {
+            ComCall(5, props, "Ptr", key, "Ptr", value)
+            return NumGet(value, "UShort") == 31 ? StrGet(NumGet(value, 8, "Ptr"), "UTF-16") : ""
+        } finally {
+            DllCall("ole32\PropVariantClear", "Ptr", value)
+            ObjRelease(props)
+        }
+    }
+
+    static Current() {
+        global MainSoftData
+        return MainSoftData.HasProp("L2dMicId") ? MainSoftData.L2dMicId : ""
+    }
+
+    static Choices() {
+        current := this.Current()
+        names := [GetLang("跟随系统")], ids := [""], selected := 1
+        devices := this.Devices()
+        for d in devices {
+            label := d.name != "" ? d.name : d.id
+            for other in devices {
+                if (other.id != d.id && other.name == d.name) {
+                    label .= " (" SubStr(d.id, -7, 6) ")"
+                    break
+                }
+            }
+            if (d.isDefault)
+                names[1] .= " · " label
+            names.Push(label)
+            ids.Push(d.id)
+            if (d.id = current)
+                selected := ids.Length
+        }
+        if (!devices.Length)
+            names[1] .= " · " GetLang("无可用麦克风")
+        if (current != "" && selected == 1) {
+            names.Push(GetLang("麦克风已断开"))
+            ids.Push(current)
+            selected := ids.Length
+        }
+        return {names: names, ids: ids, selected: selected}
+    }
+
+    static Apply(id) {
+        global MainSoftData, MyVoiceEngine
+        MainSoftData.L2dMicId := id
+        ; 当前对话沿用本轮端点，还麦时 Resume 自动使用新选择。
+        if (L2dChat.MicHold || !IsObject(MyVoiceEngine) || MainSoftData.IsSuspend || MyVoiceEngine.suspended)
+            return
+        MyVoiceEngine.Stop()
+        MyVoiceEngine.Start()
+    }
 }

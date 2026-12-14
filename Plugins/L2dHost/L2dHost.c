@@ -10,6 +10,9 @@
 #include <math.h>
 
 #define SCALE 0.38f
+/* 缩放百分比来自命令行（见 parse_scale_pct），40~150 之间钳一次。 */
+#define SCALE_PCT_MIN 40
+#define SCALE_PCT_MAX 150
 #define MAX_CMD 8
 #define CMD_LEN 512
 #define SAY_MAX 8
@@ -76,6 +79,7 @@ static HWND g_hwnd;
 static int g_drag, g_dx, g_dy, g_model_press;
 static int g_mw, g_mh, g_vw, g_vh;
 static int g_dpi = 96, g_pad_top = 56, g_fs_hide;
+static int g_scale_pct = 100;
 static uint8_t *g_rgba;
 static uint8_t *g_bgra;
 static int g_talking, g_need_idle;
@@ -723,6 +727,35 @@ static DWORD parse_parent_pid(const wchar_t *cmd) {
     return 0;
 }
 
+/* 缩放百分比：命令行第二段数字（"<父进程PID> <百分比>"）。缺省 100。 */
+static int parse_scale_pct(const wchar_t *cmd) {
+    int pct = 100, seen = 0;
+    if (!cmd)
+        return pct;
+    while (*cmd) {
+        if (*cmd >= L'0' && *cmd <= L'9') {
+            int v = 0;
+            while (*cmd >= L'0' && *cmd <= L'9') {
+                if (v < 100000)
+                    v = v * 10 + (int)(*cmd - L'0');
+                cmd++;
+            }
+            if (seen) {
+                pct = v;
+                break;
+            }
+            seen = 1;
+        } else {
+            cmd++;
+        }
+    }
+    if (pct < SCALE_PCT_MIN)
+        pct = SCALE_PCT_MIN;
+    if (pct > SCALE_PCT_MAX)
+        pct = SCALE_PCT_MAX;
+    return pct;
+}
+
 static DWORD WINAPI parent_thread(LPVOID unused) {
     HANDLE h = NULL;
     DWORD watched = 0;
@@ -1212,7 +1245,8 @@ static int load_runtime(void) {
     if (ch < 1)
         ch = 1024;
     {
-        float scale = SCALE * (float)g_dpi / 96.f;
+        /* 缩放 = 基准 × 设置百分比 × DPI；气泡区按 DIP 走，不跟着缩小 */
+        float scale = SCALE * (float)g_scale_pct / 100.f * (float)g_dpi / 96.f;
         g_pad_top = dip(56);
         if (g_pad_top < 40)
             g_pad_top = 40;
@@ -1364,6 +1398,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     (void)show;
     enable_dpi();
     g_parent_pid = parse_parent_pid(cmd);
+    g_scale_pct = parse_scale_pct(cmd);
     if (handoff_existing(g_parent_pid))
         return 0;
     InitializeCriticalSection(&g_lock);

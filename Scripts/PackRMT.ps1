@@ -1029,6 +1029,15 @@ function Copy-Voice {
         Write-Log "  已复制: Voice/$Arch/$($_.Name)" "Gray"
     }
 
+    $voiceRoot = Join-Path $ReleaseDir "Plugins\Voice"
+    foreach ($scriptName in 'GetTtsModel.ps1', 'DownloadDependency.ps1') {
+        Copy-Item (Join-Path $ProjectRoot "Plugins\Voice\$scriptName") $voiceRoot -Force -ErrorAction Stop
+    }
+    $vadDir = Join-Path $voiceRoot "models\vad"
+    New-Item -ItemType Directory -Path $vadDir -Force | Out-Null
+    Copy-Item (Join-Path $ProjectRoot "Plugins\Voice\models\vad\silero_vad.onnx") $vadDir -Force -ErrorAction Stop
+    Copy-Item (Join-Path $ProjectRoot "Plugins\Voice\THIRD_PARTY_NOTICES.txt") $voiceRoot -Force -ErrorAction Stop
+
     # 关键词模型。每次覆盖，避免发行目录留着旧模型
     $modelSrc = Join-Path $ProjectRoot "Plugins\Voice\models\kws"
     $modelDst = Join-Path $ReleaseDir "Plugins\Voice\models\kws"
@@ -1452,6 +1461,8 @@ function New-RMTAssets {
         # 只带系统拿不到的私有组件。VC++ 运行库由客户端检测后装进系统，不重复随包，
         # 否则这份清单会引用不存在的源文件，New-RMTAssetZip 会直接抛异常中断打包。
         "Voice.zip" = @(
+            @{ Dest = "silero_vad.onnx"; Src = "Plugins\Voice\models\vad\silero_vad.onnx" },
+            @{ Dest = "THIRD_PARTY_NOTICES.txt"; Src = "Plugins\Voice\THIRD_PARTY_NOTICES.txt" },
             @{ Dest = "VoiceDll.dll"; Src = "Plugins\Voice\$Arch\VoiceDll.dll" },
             @{ Dest = "sherpa-onnx-c-api.dll"; Src = "Plugins\Voice\$Arch\sherpa-onnx-c-api.dll" },
             @{ Dest = "onnxruntime.dll"; Src = "Plugins\Voice\$Arch\onnxruntime.dll" },

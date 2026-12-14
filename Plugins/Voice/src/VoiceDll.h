@@ -25,8 +25,12 @@
 #include <wchar.h>      // wchar_t（C 宿主需要；C++ 内置）
 
 // ABI 版本：宿主可用 Voice_ApiVersion() 校验 DLL 是否与本头文件匹配。
-// 历史：2 = 有 SttStream_InitAsync/InitState 的异步加载版；3 = 明确 cdecl + 收尾自等尾音。
-#define VOICE_API_VERSION 3
+// 历史：2 = 有 SttStream_InitAsync/InitState 的异步加载版；3 = 明确 cdecl + 收尾自等尾音；
+//       4 = 增加 Tts_*（本地合成 + WASAPI 播放 + 口型电平）。
+//       5 = 增加桌宠播报时的回声消除与语音打断。
+//       6 = 可按 Windows 录音端点 ID 选择输入设备，空字符串跟随系统。
+//       7 = Voice_IsListening 返回关键词采集和解码链路状态。
+#define VOICE_API_VERSION 7
 
 #if defined(_WIN32)
 #  if defined(VOICE_BUILD)
@@ -78,7 +82,9 @@ VOICE_API int VOICE_CALL Voice_Init(const wchar_t* encoder, const wchar_t* decod
 VOICE_API int VOICE_CALL Voice_SetKeywords(const wchar_t* keywords);
 VOICE_API int VOICE_CALL Voice_SetKeywordsZh(const wchar_t* keywords);
 
+VOICE_API int VOICE_CALL Voice_StartDevice(const wchar_t* deviceId);
 VOICE_API int VOICE_CALL Voice_Start(void);     // 开始常驻监听
+VOICE_API int VOICE_CALL Voice_IsListening(void);
 VOICE_API int VOICE_CALL Voice_Stop(void);      // 停止常驻监听（不释放模型）
 
 // 取一个命中的关键词（UTF-8）。没有命中返回 0，有则返回 1。
@@ -123,7 +129,12 @@ VOICE_API int VOICE_CALL SttStream_InitAsync(const wchar_t* encoder, const wchar
 VOICE_API int VOICE_CALL SttStream_InitState(void);
 
 // 开一轮：建流 + 起采集。成功返回 1。
+VOICE_API int VOICE_CALL SttStream_BeginDevice(const wchar_t* deviceId, const wchar_t* vadModel);
 VOICE_API int VOICE_CALL SttStream_Begin(void);
+// 只在检测到近端人声后送入识别器，后续沿用 Poll / End / Cancel。
+VOICE_API int VOICE_CALL SttStream_BeginBarge(const wchar_t* vadModel);
+// 0 未开启，1 监听中，2 已打断，-1 检测失败。
+VOICE_API int VOICE_CALL SttStream_BargeState(void);
 
 // 取本轮当前累积文本（整段，不是增量）。解码在 DLL 内部线程完成，本调用只是内存拷贝。
 // 返回 1 表示取到（可能为空串），0 表示当前不在录音中。
@@ -149,6 +160,70 @@ VOICE_API void VOICE_CALL SttStream_Close(void);
 
 // 离线验证：按 100ms 分片喂 wav，模拟实时上屏，最终返回全文。不依赖麦克风。
 VOICE_API int VOICE_CALL SttStream_TestWav(const wchar_t* wavPath, char* out, int outSize);
+
+// ---------------------------------------------------------------------
+// 文本转语音（Tts_*）—— 桌宠说话
+//
+// 链路：Init(模型) → Speak(文本) → 宿主每 40ms 读 GetLevel 驱动口型 → 播完自然回到 IDLE。
+// 合成与播放都在 DLL 内部线程：合成线程生成一段 PCM 就交给播放线程，
+// 播放线程负责重采样到设备速率、写入 WASAPI；宿主不接触音频缓冲。
+//
+// · Init 同步加载（VITS 首次约 1~3 秒），InitAsync 立即返回，进度看 InitState。
+// · Speak 立即返回，文本进入合成队列；连续调用按顺序播，不会互相截断。
+// · Stop 清空队列并静音，已在跑的合成无法中断，其结果会被丢弃。
+// · GetLevel 返回最近一块的播放电平（0~1），静音/未播放时为 0，用于口型开合。
+// ---------------------------------------------------------------------
+// 桌面宠物的说话状态
+typedef enum {
+    TTS_IDLE     = 0,   // 没在合成也没在播
+    TTS_SPEAKING = 1,   // 合成中或播放中
+    TTS_ERROR    = 2    // 出错，错误信息用 Tts_GetLastError 取
+} TtsState;
+
+// 全部路径为 UTF-16，可为空串表示该模型不需要。
+//   model    : model.onnx
+//   tokens   : tokens.txt
+//   lexicon  : lexicon.txt（MeloTTS 中英混合需要）
+//   dataDir  : espeak-ng-data 目录（多语言模型需要）
+//   dictDir  : jieba dict 目录（中文分词，MeloTTS 需要）
+//   ruleFsts : 文本正规化规则，逗号分隔（MeloTTS 的 phone/date/number.fst，
+//              不传的话数字和日期会被逐字念）
+// numThreads <= 0 时按 2 处理。
+VOICE_API int VOICE_CALL Tts_Init(const wchar_t* model, const wchar_t* tokens,
+                                  const wchar_t* lexicon, const wchar_t* dataDir,
+                                  const wchar_t* dictDir, const wchar_t* ruleFsts, int numThreads);
+VOICE_API int VOICE_CALL Tts_InitAsync(const wchar_t* model, const wchar_t* tokens,
+                                       const wchar_t* lexicon, const wchar_t* dataDir,
+                                       const wchar_t* dictDir, const wchar_t* ruleFsts, int numThreads);
+// 0 未开始 / 1 加载中 / 2 成功 / 3 失败（与 SttInitState 同值）
+VOICE_API int VOICE_CALL Tts_InitState(void);
+
+// 合成并排入播放队列。sid 是多说话人模型的说话人序号（0 基），speed 是语速（1.0 原速）。
+// 返回 1 表示已受理，0 表示引擎没就绪或参数非法（err）。
+VOICE_API int VOICE_CALL Tts_Speak(const wchar_t* text, int speakerId, float speed);
+
+// 停止播放并清空队列（含待合成文本）。已在跑的合成跑完即丢。
+VOICE_API void VOICE_CALL Tts_Stop(void);
+
+// 当前状态（TtsState）。合成线程空闲且播放队列空了才回到 IDLE。
+VOICE_API int VOICE_CALL Tts_GetState(void);
+
+// 最近一块的播放电平 0~1（已做短时平滑）。宿主拿来驱动 Live2D 口型。
+VOICE_API float VOICE_CALL Tts_GetLevel(void);
+
+// 合成采样率（Init 成功后有效，供宿主换算时长；播放侧已自动重采样）。
+VOICE_API int VOICE_CALL Tts_GetSampleRate(void);
+// 模型的说话人数量，1 表示单说话人。
+VOICE_API int VOICE_CALL Tts_GetSpeakerCount(void);
+
+VOICE_API int VOICE_CALL Tts_GetLastError(char* buf, int bufSize);
+
+// 离线验证：合成到 wav 文件，不占用扬声器。用于确认模型可用。
+VOICE_API int VOICE_CALL Tts_TestWav(const wchar_t* text, int speakerId, float speed,
+                                     const wchar_t* wavPath);
+
+// 释放模型、播放设备与线程。可重复调用。
+VOICE_API void VOICE_CALL Tts_Close(void);
 
 #ifdef __cplusplus
 }   // extern "C"

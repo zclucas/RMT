@@ -380,7 +380,7 @@
                 this._EnsureTabBuilt(setIdx)
         }
         if (this.HasOwnProp("_setSearchRows") && IsObject(this._setSearchRows)) {
-            pageNames := Map("behavior", "系统", "macro", "宏", "record", "指令录制", "trigger", "界面", "hotkey", "快捷键", "appearance", "主题", "extensions", "扩展", "diagnostic", "日志")
+            pageNames := Map("behavior", "系统", "pet", "桌宠", "macro", "宏", "record", "指令录制", "trigger", "界面", "hotkey", "快捷键", "appearance", "主题", "extensions", "扩展", "diagnostic", "日志")
             for item in this._setSearchRows {
                 label := item.HasProp("label") ? Trim(String(item.label)) : ""
                 if (label == "" || !item.HasProp("row"))

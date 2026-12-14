@@ -94,6 +94,11 @@ OnSaveSetting(*) {
     CheckAndAddDirty("CMDTip", MySoftData.CMDTip)
     CheckAndAddDirty("ShowL2dMascot", MainSoftData.HasProp("ShowL2dMascot") ? MainSoftData.ShowL2dMascot : false)
     CheckAndAddDirty("L2dMascotHotkey", MainSoftData.HasProp("L2dMascotHotkey") ? MainSoftData.L2dMascotHotkey : "")
+    ; 桌宠页：按钮条、宏起止说话、唤醒、断句、语速、大小
+    for _k, _def in Map("L2dShowButtons", true, "L2dSayKind", true, "L2dWake", true
+        , "L2dWakeWords", "小兔小兔,若小兔", "L2dSilentMs", 900, "L2dListenMs", 15000
+        , "L2dMicId", "", "L2dBarge", false, "L2dTtsEnabled", true, "L2dTtsSpeed", 100, "L2dScale", 80)
+        CheckAndAddDirty(_k, MainSoftData.HasProp(_k) ? MainSoftData.%_k% : _def)
     CheckAndAddDirty("ScreenShotType", MainSoftData.ScreenShotType)
     CheckAndAddDirty("SearchImageType", MainSoftData.SearchImageType)
     CheckAndAddDirty("SearchImageAdaptive", MainSoftData.SearchImageAdaptive)

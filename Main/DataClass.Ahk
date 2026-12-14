@@ -339,6 +339,17 @@ class MainConfig {
         this.LogDir := ""               ; 日志目录（空=软件所在目录\Log，相对路径，换文件夹后自动跟着走）
         this.ShowL2dMascot := false     ; 独立进程看板娘（不进 RMT.dll / XAML 守护进程）
         this.L2dMascotHotkey := ""      ; 显示/隐藏看板娘快捷键（空=不绑定）
+        ; ========== 桌宠（设置页「桌宠」） ==========
+        this.L2dShowButtons := true     ; 鼠标靠近时显示控制按钮条
+        this.L2dSayKind := true         ; 宏开始/结束时说一句话
+        this.L2dWake := true            ; 语音唤醒：说出唤醒词即开麦
+        this.L2dWakeWords := "小兔小兔,若小兔"   ; 唤醒词，逗号分隔
+        this.L2dSilentMs := 900         ; 说话停住多久算一句说完（毫秒）
+        this.L2dListenMs := 15000       ; 单句最长采集时长（毫秒）
+        this.L2dMicId := ""             ; 空值跟随 Windows 默认通信输入设备
+        this.L2dBarge := false          ; 播报期间使用麦克风检测打断
+        this.L2dTtsEnabled := true      ; 桌宠出声（关了只出气泡）
+        this.L2dTtsSpeed := 100         ; 语速百分比，100 为原速
         ; ========== 宏提示音文件 ==========
         this.StartTipAudio := ""        ; 开始提示音文件路径（空=内置 Audio\\Start.wav）
         this.EndTipAudio := ""          ; 结束提示音文件路径（空=内置 Audio\\End.wav）

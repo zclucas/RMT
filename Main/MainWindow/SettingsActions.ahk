@@ -6,7 +6,9 @@
         this._settingPageId := pageId
         if (pageId == "behavior")
             this._RefreshJoyOutputOptions()
-        for pid in ["behavior", "macro", "record", "trigger", "hotkey", "appearance", "extensions", "diagnostic"]
+        else if (pageId == "pet")
+            this.RefreshPetMics(false)
+        for pid in this._SettingPageIds()
             try this.ui.Update("SetNav_" pid, "IsChecked", pid == pageId ? "True" : "False")
         try {
             if (Trim(this.ui.Query("SetSearch")) != "")
@@ -21,7 +23,7 @@
         q := ""
         try q := this._SettingSearchNorm(this.ui.Query("SetSearch"))
         current := (this.HasOwnProp("_settingPageId") && this._settingPageId != "") ? this._settingPageId : "behavior"
-        pages := ["behavior", "macro", "record", "trigger", "hotkey", "appearance", "extensions", "diagnostic"]
+        pages := this._SettingPageIds()
         pageHit := Map()
         cardHit := Map()
         cardSeen := Map()
@@ -82,7 +84,9 @@
             pageId := ctrl == "ThemePresetCon" ? "appearance" : "extensions"
         else if (RegExMatch(ctrl, "i)^(CmbFont|ThemeUiScale|Palette|EditBackImage)") )
             pageId := "appearance"
-        else if (RegExMatch(ctrl, "i)^(CmbOCR|CmbScreen|CmbSearchImage|ChkSearchImageAdaptive|ChkMacroGroups|ChkL2d|ChkBGMouseCursor|ChkBoot|ChkAdmin|ChkData|ChkModal|CmbLang|CmbPreferred|CmbRemark|CmbTriggerJoy|CmbJoy|ChkJoy|EditMuti|EditTranslateTimeout)") )
+        else if (RegExMatch(ctrl, "i)^(ChkL2d|EditL2d|CmbL2d)"))
+            pageId := "pet"
+        else if (RegExMatch(ctrl, "i)^(CmbOCR|CmbScreen|CmbSearchImage|ChkSearchImageAdaptive|ChkMacroGroups|ChkBGMouseCursor|ChkBoot|ChkAdmin|ChkData|ChkModal|CmbLang|CmbPreferred|CmbRemark|CmbTriggerJoy|CmbJoy|ChkJoy|EditMuti|EditTranslateTimeout)") )
             pageId := "behavior"
         else if (ctrl == "EditNetPort")
             pageId := "behavior"
@@ -91,7 +95,7 @@
             if (!IsObject(this._settingDirty))
                 this._settingDirty := Map()
             this._settingDirty[ctrl] := pageId
-            labels := Map("behavior", "系统", "macro", "宏", "record", "指令录制", "trigger", "界面", "hotkey", "快捷键", "appearance", "主题", "extensions", "扩展", "diagnostic", "日志")
+            labels := Map("behavior", "系统", "pet", "桌宠", "macro", "宏", "record", "指令录制", "trigger", "界面", "hotkey", "快捷键", "appearance", "主题", "extensions", "扩展", "diagnostic", "日志")
             try this.ui.Update("SetNavText_" pageId, "Text", GetLang(labels[pageId]) " *")
         }
         this._RefreshSettingDirtyState()
@@ -103,7 +107,7 @@
         out := []
         if (!this.HasOwnProp("_settingDirty") || !IsObject(this._settingDirty))
             return out
-        labels := Map("behavior", "系统", "macro", "宏", "record", "指令录制", "trigger", "界面", "hotkey", "快捷键", "appearance", "主题", "extensions", "扩展", "diagnostic", "日志")
+        labels := Map("behavior", "系统", "pet", "桌宠", "macro", "宏", "record", "指令录制", "trigger", "界面", "hotkey", "快捷键", "appearance", "主题", "extensions", "扩展", "diagnostic", "日志")
         for ctrl, pageId in this._settingDirty {
             name := ctrl
             try {
@@ -117,7 +121,7 @@
     }
 
     ClearSettingDirty() {
-        labels := Map("behavior", "系统", "macro", "宏", "record", "指令录制", "trigger", "界面", "hotkey", "快捷键", "appearance", "主题", "extensions", "扩展", "diagnostic", "日志")
+        labels := Map("behavior", "系统", "pet", "桌宠", "macro", "宏", "record", "指令录制", "trigger", "界面", "hotkey", "快捷键", "appearance", "主题", "extensions", "扩展", "diagnostic", "日志")
         this._settingDirty := Map()
         for pageId, label in labels
             try this.ui.Update("SetNavText_" pageId, "Text", GetLang(label))
@@ -236,7 +240,12 @@
             {id: "modules", fields: [{key: "ExcelBackend", def: 1, ctrl: "CmbExcelBackend", kind: "cmb"}]},
             {id: "searchModules", fields: [{key: "SearchImageAdaptive", def: false, ctrl: "ChkSearchImageAdaptive", kind: "chk"}, {key: "SearchImageType", def: 1, ctrl: "CmbSearchImage", kind: "cmb"}, {key: "OCRTypeValue", def: 1, ctrl: "CmbOCRType", kind: "cmb"}, {key: "WindowsOcrLanguage", def: "", ctrl: "CmbOCRLanguage", kind: "ocrLang"}, {key: "TesseractOcrLanguage", def: "", ctrl: "CmbOCRLanguage", kind: "ocrLang"}]},
             {id: "soft", fields: [{key: "IsBootStart", def: false, ctrl: "ChkBootStart", kind: "chk", hook: "boot"}, {key: "IsAdminStart", def: false, ctrl: "ChkAdminStart", kind: "chk", hook: "admin"}, {key: "IsDataReport", def: true, ctrl: "ChkDataReport", kind: "chk"}, {key: "Lang", def: "简中", ctrl: "CmbLang", kind: "cmbText"}, {key: "PreferredMacroEditor", def: 1, ctrl: "CmbPreferredEditor", kind: "cmb"}, {key: "IsModalSubGui", def: true, ctrl: "ChkModalSubGui", kind: "chk"}]},
-            {id: "general", fields: [{key: "SharedCopy", def: false, ctrl: "ChkSharedCopy", kind: "chk"}, {key: "ShowL2dMascot", def: false, ctrl: "ChkL2dMascot", kind: "chk", hook: "l2d"}, {key: "BGMouseCursor", def: false, ctrl: "ChkBGMouseCursor", kind: "chk"}, {key: "ShowMacroGroups", def: false, ctrl: "ChkMacroGroups", kind: "chk"}, {key: "ScreenShotType", def: 3, ctrl: "CmbScreenShot", kind: "cmb"}, {key: "MutiThreadNum", def: -1, ctrl: "EditMutiThreadNum", kind: "num"}, {key: "NetworkPort", def: 16888, ctrl: "EditNetPort", kind: "num"}, {key: "RemarkAutoType", def: 2, ctrl: "CmbRemarkAuto", kind: "cmb"}]},
+            {id: "general", fields: [{key: "SharedCopy", def: false, ctrl: "ChkSharedCopy", kind: "chk"}, {key: "BGMouseCursor", def: false, ctrl: "ChkBGMouseCursor", kind: "chk"}, {key: "ShowMacroGroups", def: false, ctrl: "ChkMacroGroups", kind: "chk"}, {key: "ScreenShotType", def: 3, ctrl: "CmbScreenShot", kind: "cmb"}, {key: "MutiThreadNum", def: -1, ctrl: "EditMutiThreadNum", kind: "num"}, {key: "NetworkPort", def: 16888, ctrl: "EditNetPort", kind: "num"}, {key: "RemarkAutoType", def: 2, ctrl: "CmbRemarkAuto", kind: "cmb"}]},
+            ; 桌宠四张卡：每张卡一个模块 id，重置按钮各管自己那张卡。
+            {id: "pet", fields: [{key: "ShowL2dMascot", def: false, ctrl: "ChkL2dMascot", kind: "chk", hook: "l2d"}, {key: "L2dShowButtons", def: true, ctrl: "ChkL2dButtons", kind: "chk", hook: "l2dBtn"}, {key: "L2dSayKind", def: true, ctrl: "ChkL2dSayKind", kind: "chk"}, {key: "L2dScale", def: 80, ctrl: "EditL2dScale", kind: "num"}]},
+            {id: "petWake", fields: [{key: "L2dWake", def: true, ctrl: "ChkL2dWake", kind: "chk", hook: "l2dWake"}, {key: "L2dWakeWords", def: "小兔小兔,若小兔", ctrl: "EditL2dWakeWords", kind: "txt"}]},
+            {id: "petChat", fields: [{key: "L2dSilentMs", def: 900, ctrl: "EditL2dSilentMs", kind: "num"}, {key: "L2dListenMs", def: 15000, ctrl: "EditL2dListenMs", kind: "num"}]},
+            {id: "petVoice", fields: [{key: "L2dMicId", def: "", ctrl: "CmbL2dMic", kind: "petMic"}, {key: "L2dBarge", def: false, ctrl: "ChkL2dBarge", kind: "chk", hook: "l2dBarge"}, {key: "L2dTtsEnabled", def: true, ctrl: "ChkL2dTts", kind: "chk", hook: "l2dTts"}, {key: "L2dTtsSpeed", def: 100, ctrl: "EditL2dTtsSpeed", kind: "num"}]},
             {id: "trig", fields: [{key: "CheckForeground", def: false, ctrl: "ChkForeground", kind: "chk"}, {key: "AutoLoosenModifier", def: true, ctrl: "ChkAutoLoosen", kind: "chk"}, {key: "ContinuousTrigger", def: true, ctrl: "ChkContinuous", kind: "chk"}, {key: "MacroStopType", def: 1, ctrl: "CmbMacroStop", kind: "cmb"}, {key: "KeyDownDownType", def: 1, ctrl: "CmbKeyDownDown", kind: "cmb"}, {key: "NoVariableTip", def: false, ctrl: "ChkNoVariable", kind: "chk"}]},
             {id: "audio", fields: [{key: "StartTipAudio", def: A_WorkingDir "\Audio\Start.wav", ctrl: "StartTipAudioCon", kind: "txt"}, {key: "EndTipAudio", def: A_WorkingDir "\Audio\End.wav", ctrl: "EndTipAudioCon", kind: "txt"}, {key: "StopTipAudio", def: A_WorkingDir "\Audio\Stop.wav", ctrl: "StopTipAudioCon", kind: "txt"}]},
             {id: "joy", fields: [{key: "TriggerJoyType", def: "Xbox", ctrl: "CmbTriggerJoyType", kind: "cmbText"}, {key: "JoyType", def: "ViGEm-Xbox", ctrl: "CmbJoyType", kind: "cmbText"}, {key: "JoyLtRtAsButton", def: true, ctrl: "ChkJoyLtRtAsButton", kind: "chk"}]},
@@ -402,6 +411,16 @@
                     OnAdminStartChanged("")
                 else if (f.HasOwnProp("hook") && f.hook == "l2d")
                     L2dHost.ApplyEnabled(!!def)
+                else if (f.HasOwnProp("hook") && f.hook == "l2dBtn")
+                    L2dButtons.ApplyShowButtons(!!def)
+                else if (f.HasOwnProp("hook") && f.hook == "l2dWake")
+                    L2dHost._SyncWakeWords()
+                else if (f.HasOwnProp("hook") && f.hook == "l2dBarge" && !def)
+                    L2dChat.StopBarge()
+                else if (f.HasOwnProp("hook") && f.hook == "l2dTts") {
+                    ; try 后面跟 else 会被当成语句块结束，这里必须用花括号
+                    try TtsVoiceShared().SetEnabled(!!def)
+                }
                 else if (f.HasOwnProp("hook") && f.hook == "varMonitor") {
                     if (MainSoftData.IsOpenListenVar)
                         RefreshListenVarGui(true)
@@ -432,6 +451,9 @@
                         try this.ui.Update(prefix (i - 1), "IsChecked", (i - 1) == Integer(def) ? "True" : "False")
                 } else
                     try this.ui.Update(f.ctrl, "SelectedIndex", Integer(def))
+            case "petMic":
+                PetMicrophones.Apply("")
+                this.RefreshPetMics(false)
             case "ocrLang":
                 MainSoftData.%f.key% := def
                 this._RefreshOcrLanguage()
@@ -474,6 +496,8 @@
                 MainSoftData.%f.key% := def
                 shown := (f.key == "LogDir") ? CMDLogPathDisplay(def) : String(def)
                 try this.ui.Update(f.ctrl, "Text", shown)
+                if (f.key == "L2dWakeWords")
+                    L2dHost._SyncWakeWords()
             case "pwd":
                 MainSoftData.%f.key% := def
                 try this.ui.Update(f.ctrl, "Password", String(def))
@@ -1110,12 +1134,61 @@
         }
     }
 
+    ; 桌宠数值项：范围外钳回边界并回写控件，避免「输了没反应」。
+    OnPetIntEdit(fieldName, mn, mx, state, ctrl, event) {
+        v := Trim(this.ui.Query(ctrl))
+        if (!IsInteger(v))
+            return
+        MainSoftData.%fieldName% := Max(mn, Min(mx, Integer(v)))
+        try this.ui.Update(ctrl, "Text", String(MainSoftData.%fieldName%))
+        ; 宿主只在启动时算一次尺寸，大小改了要重开才看得见
+        if (fieldName == "L2dScale")
+            try L2dHost.ApplyScale()
+        this.MarkSettingDirty(ctrl)
+    }
+
     OnVariableMonitorPosition(*) {
         x := Trim(this.ui.Query("VarMonitorXCon")), y := Trim(this.ui.Query("VarMonitorYCon"))
         if (!IsInteger(x) || !IsInteger(y))
             return
         MainSoftData.ListenVarPos := Integer(x) "π" Integer(y)
         this.MarkSettingDirty("VarMonitorXCon")
+    }
+
+    _PetMicItem(label) {
+        text := this._XmlEsc(label)
+        return '<ComboBoxItem xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Content="' text '" ToolTip="' text '"/>'
+    }
+
+    RefreshPetMics(reopen := true, *) {
+        this._petMicUpdating := true
+        try {
+            choices := PetMicrophones.Choices()
+            updates := [{ControlName: "CmbL2dMic", PropertyName: "ClearItems", Value: ""}]
+            for label in choices.names
+                updates.Push({ControlName: "CmbL2dMic", PropertyName: "AddXamlItem", Value: this._PetMicItem(label)})
+            updates.Push({ControlName: "CmbL2dMic", PropertyName: "SelectedIndex", Value: choices.selected - 1})
+            updates.Push({ControlName: "CmbL2dMic", PropertyName: "ToolTip", Value: choices.names[choices.selected]})
+            this._petMics := choices
+            this.ui.BatchUpdate(updates)
+        } finally this._petMicUpdating := false
+        if (reopen)
+            PetMicrophones.Apply(PetMicrophones.Current())
+    }
+
+    OnPetMicSelected(state, ctrl, event) {
+        if (this.HasOwnProp("_petMicUpdating") && this._petMicUpdating)
+            return
+        index := this.ui.Query(ctrl ">SelectedIndex")
+        if (!IsInteger(index) || index < 0 || index >= this._petMics.ids.Length)
+            return
+        n := Integer(index) + 1
+        id := this._petMics.ids[n]
+        if (id = PetMicrophones.Current())
+            return
+        PetMicrophones.Apply(id)
+        this.ui.Update(ctrl, "ToolTip", this._petMics.names[n])
+        this.MarkSettingDirty(ctrl)
     }
 
     _RefreshOcrLanguage() {
@@ -1169,6 +1242,8 @@
             EndTipAudio := MainSoftData.EndTipAudio
         } else if (fieldName == "StopTipAudio")
             StopTipAudio := MainSoftData.StopTipAudio
+        else if (fieldName == "L2dWakeWords")
+            L2dHost._SyncWakeWords()   ; 唤醒词一改就重建 KWS 关键词集
         this.MarkSettingDirty(ctrl)
     }
 
@@ -1345,6 +1420,24 @@
             L2dHost.ApplyEnabled(MainSoftData.ShowL2dMascot)
             CfgWrite(MainSoftData.ShowL2dMascot ? 1 : 0, SettingFile, SettingSection, "ShowL2dMascot")
             this._RefreshAllSettingModules()
+            return
+        }
+        ; 桌宠的三个即时开关：按钮条、唤醒词、出声，改完当场生效，不用重启
+        if (fieldName == "L2dShowButtons") {
+            L2dButtons.ApplyShowButtons(MainSoftData.L2dShowButtons)
+            this.MarkSettingDirty(ctrl)
+            return
+        }
+        if (fieldName == "L2dWake") {
+            L2dHost._SyncWakeWords()
+            this.MarkSettingDirty(ctrl)
+            return
+        }
+        if (fieldName == "L2dBarge" && !MainSoftData.L2dBarge)
+            L2dChat.StopBarge()
+        if (fieldName == "L2dTtsEnabled") {
+            try TtsVoiceShared().SetEnabled(MainSoftData.L2dTtsEnabled)
+            this.MarkSettingDirty(ctrl)
             return
         }
         this.MarkSettingDirty(ctrl)

@@ -6,12 +6,13 @@
       src\           源码（VoiceDll.cpp + g2p_data.hpp）
       x64\           运行时产物（VoiceDll.dll + 依赖 DLL，64 位）
       x86\           运行时产物（VoiceDll.dll + 依赖 DLL，32 位）
+      models\vad\    Silero VAD 人声检测模型（跨架构共享）
       models\kws\    KWS 模型（跨架构共享）
       models\stt_stream\  STT 流式模型（超 GitHub 100MB 单文件限制，git 忽略，按需下载）
       third_party\   依赖下载缓存（git 忽略）
       tools\         测试工具（VoiceTest.exe / zh_4.wav）
     sherpa-onnx 依赖库与 KWS 模型由本脚本自动下载到 third_party\ 下，
-    除 MSVC 构建工具外，不依赖任何外部路径。
+    需要 Git、CMake 3.20+ 和支持 C++20 的 MSVC。首次构建下载固定版本的 AEC3 源码。
     支持 x64 / x86 双架构，按架构部署到 x64\ 或 x86\。
 .EXAMPLE
     .\buildDll.ps1            ; 默认 x64：一键下载依赖 + 编译 + 部署
@@ -199,6 +200,31 @@ if (Test-Path $OutDll) {
     }
 }
 
+# 独立 AEC3 源码固定到已核对的提交。静态链接，沿用 VoiceDll 的签名路径。
+$AecCommit = "4252234fc2101396d30820ada8c9fc28050cc697"
+$AecRoot = Join-Path $DepDir "webrtc-aec3-$AecCommit"
+$AecBuild = Join-Path $BuildDir "aec"
+$AecPlatform = if ($Arch -eq "x86") { "Win32" } else { "x64" }
+if (!(Test-Path "$AecRoot\.git")) {
+    git init -q $AecRoot
+    if ($LASTEXITCODE) { throw "无法初始化 AEC3 源码目录" }
+    git -C $AecRoot fetch --depth 1 https://github.com/Enaium/webrtc-aec3.git $AecCommit
+    if ($LASTEXITCODE) { throw "无法下载 AEC3 源码" }
+    git -C $AecRoot checkout -q --detach $AecCommit
+    if ($LASTEXITCODE) { throw "无法检出 AEC3 源码" }
+}
+if ((git -C $AecRoot rev-parse HEAD) -ne $AecCommit -or (git -C $AecRoot status --porcelain)) {
+    throw "AEC3 源码与固定版本不一致，请检查 $AecRoot"
+}
+$vad = Join-Path $VoiceDir "models\vad\silero_vad.onnx"
+if ((Get-FileHash $vad -Algorithm SHA256).Hash -ne "F6F4407B41E05E277E7F5CFD9B9AE957B1DFE763C6076A934734C0B448E09B31") {
+    throw "Silero VAD 模型校验失败"
+}
+cmake -S "$VoiceDir\src\aec" -B $AecBuild -A $AecPlatform "-DAEC_SOURCE=$($AecRoot.Replace('\','/'))"
+if ($LASTEXITCODE) { throw "AEC3 配置失败" }
+cmake --build $AecBuild --config Release
+if ($LASTEXITCODE) { throw "AEC3 编译失败" }
+
 # ==================== 编译 + 链接 ====================
 $clBat = Join-Path $BuildDir "_build_cl.bat"
 $cl = @"
@@ -207,9 +233,9 @@ call "$VcVarsBat" >nul 2>&1
 if errorlevel 1 exit /b 100
 cl /nologo /O2 /MD /EHsc /W3 /utf-8 /DWIN32_LEAN_AND_MEAN /DNDEBUG /DUNICODE /D_UNICODE ^
    /I"$Inc" ^
-   "$Src" ^
+   /Fo"$BuildDir\VoiceDll.obj" "$Src" ^
    "$CapiLib" ^
-   ole32.lib avrt.lib uuid.lib ^
+   "$AecBuild\Release\RmtAec.lib" ole32.lib avrt.lib uuid.lib winmm.lib ^
    /link /DLL /MACHINE:$($Arch.ToUpper()) /OUT:"$BuildDir\VoiceDll.dll"
 if errorlevel 1 exit /b 101
 exit /b 0

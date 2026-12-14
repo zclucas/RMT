@@ -1910,7 +1910,7 @@ class RmtFormLabel extends XAMLElement {
             [0xE769, "暂停|暂停宏"], ; Pause
             [0xE71A, "终止|终止宏"], ; Stop
             [0xE7C8, "录制|指令录制"], ; Record
-            [0xE720, "语音输入|转录|按住说话"], ; Microphone
+            [0xE720, "麦克风|语音输入|转录|按住说话"], ; Microphone
             [0xE708, "软件休眠|休眠"], ; QuietHours
             [0xE945, "执行时机"], ; LightningBolt
             [0xE9F3, "进程|进程名"], ; Process
