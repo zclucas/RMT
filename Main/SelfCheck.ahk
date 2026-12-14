@@ -494,7 +494,9 @@ class NativeProgress {
 ; RmtAssetsBaseUrl 定义在 AssetUtil.ahk：Worker 进程也 include 它，而 SelfCheck 不在 Worker 链里。
 SelfCheckMissingFiles() {
     ; 运行库是其余插件的底座，先修它。齐全时零界面，不会多弹东西。
-    VcRuntimeEnsureInstalled(true)
+    openCvLoadError := OpenCvEnsureLoadError
+    if (VcRuntimeEnsureInstalled(openCvLoadError) && VcRuntimeCanRepairOpenCv(openCvLoadError))
+        return
     ; 手柄组件只影响 Xbox 手柄的高级按键（扳机/Guide），排在运行库之后
     DirectXEnsureInstalled(true)
 
@@ -749,113 +751,112 @@ RmtExtractAssetBundle(zipPath, files, pg, stage := "") {
 }
 
 ; =============================================================================
-; VC++ 运行库：自动检测 + 自动安装（仅主进程）
-;
-; 严格「先检测，缺了才装」，启动时不提前加载任何 DLL：
-;   1. VcRuntimeIsReady() 只检测能否被系统解析，没有前置副作用
-;   2. 缺了才询问用户，同意后下载官方 vc_redist.{arch}.exe 静默安装
-;   3. 装完重新检测，确认真的可用
-;
-; 不做 app-local 兜底：官方安装包自己知道该装什么，比手工维护 DLL 清单可靠，
-; 也就不存在「清单漏一项、干净机器起不来」的风险。
-; 用户拒绝 UAC 时不做静默提权，直接返回 false，相关功能不可用。
-; Worker 不走这里：它没有界面层，由调用方拿到错误码后自行提示。
+; VC++ 运行库：系统基础检查和 OpenCV 加载失败共用安装流程（仅主进程）
+; 注册表与文件仅用于判断基础安装状态，实际 DLL 加载错误可触发修复。
 ; =============================================================================
 
-; 返回 true 表示运行库已可用。ask=false 时不做任何交互（用于定时/静默场景）。
-VcRuntimeEnsureInstalled(ask := true) {
-    if (VcRuntimeIsReady())
+VcRuntimeEnsureInstalled(openCvLoadError := 0) {
+    static busy := false
+    repairOpenCv := VcRuntimeCanRepairOpenCv(openCvLoadError)
+    if (busy)
+        return false
+    if (!repairOpenCv && VcRuntimeIsReady())
         return true
 
-    if (ask) {
-        msg := "检测到本机未正确安装 Microsoft Visual C++ 2015-2022 运行库（" VcRuntimeArchDir() "）。`n`n"
-        missingText := VcRuntimeMissingText()
-        if (missingText != "")
-            msg .= "缺少文件：" missingText "`n`n"
-        msg .= "抓图、搜图、文字识别等功能将无法使用。`n`n"
-        msg .= "是否自动下载并安装？安装过程需要管理员权限。"
-        if (!RmtDialog.Confirm(msg, "RMT 运行库修复"))
+    busy := true
+    try {
+        title := GetLang("RMT 运行库修复")
+        message := repairOpenCv
+            ? Format(GetLang("OpenCV 加载失败（错误码 {}）。可安装或修复 Microsoft Visual C++ 运行库。"), openCvLoadError)
+            : Format(GetLang("Microsoft Visual C++ 运行库（{}）未安装或文件不全。"), VcRuntimeArchDir())
+        result := VcRuntimeInstallRedist(message, title)
+        if (result == "reboot") {
+            RmtDialog.Info(GetLang("VC++ 运行库安装完成。请先重启 Windows，再打开 RMT。"), title)
             return false
-    }
-
-    ; 下载官方安装包并静默安装（需要管理员授权，用户拒绝会被 catch 掉）
-    if (VcRuntimeInstallRedist()) {
-        if (ask)
-            RmtDialog.Info("VC++ 运行库安装完成，相关功能可直接使用。", "RMT 运行库修复")
-        return true
-    }
-
-    if (ask) {
-        arch := VcRuntimeArchDir()
-        tip := "自动安装未能完成，可能是网络不通或取消了管理员授权。`n`n"
-        tip .= "可手动下载安装：`nhttps://aka.ms/vs/17/release/vc_redist." arch ".exe"
-        RmtDialog.Info(tip, "RMT 运行库修复")
-    }
-    return false
+        }
+        if (result == "ok") {
+            if (repairOpenCv) {
+                RmtDialog.Info(GetLang("VC++ 运行库安装完成，RMT 将重启并重新检查 OpenCV。"), title)
+                SafeReload()
+            } else {
+                RmtDialog.Info(GetLang("VC++ 运行库安装完成。"), title)
+            }
+            return true
+        }
+        if (result == "fail") {
+            url := "https://aka.ms/vs/17/release/vc_redist." VcRuntimeArchDir() ".exe"
+            RmtDialog.Info(GetLang("未能完成 VC++ 运行库安装。可从 Microsoft 手动下载安装或修复。") "`n`n" url, title)
+        }
+        return false
+    } finally busy := false
 }
 
-; 下载官方 vc_redist 并静默安装。需要管理员：用户拒绝 UAC 会被 catch 掉。
-; 由版本清单锁定 Patch 内容，各来源都必须通过同一哈希校验。
+; Patch 的两处托管使用同一版本清单和校验规则。
 VcRuntimeRedistUrls() {
-    arch := VcRuntimeArchDir()
-    return [RmtAssetsBaseUrl("Patch") "VC_redist." arch ".exe"]
+    return RmtDownloadUrls(RmtAssetsBaseUrl("Patch") "VC_redist." VcRuntimeArchDir() ".exe")
 }
 
-VcRuntimeInstallRedist() {
-    arch := VcRuntimeArchDir()
-    stage := A_WorkingDir "\.rmt-vcredist-" DllCall("GetCurrentProcessId") "-" A_TickCount
+VcRuntimeInstallRedist(message, title) {
+    name := "VC_redist." VcRuntimeArchDir() ".exe"
+    stage := RmtCacheDir() "\.rmt-vcredist-" DllCall("GetCurrentProcessId") "-" A_TickCount
     try {
         DirCreate(stage)
-        exePath := stage "\vc_redist." arch ".exe"
-
-        offline := RuntimeOfflineAsset("VC_redist." arch ".exe")
+        exePath := stage "\" name
+        offline := RuntimeOfflineAsset(name)
         if (offline != "") {
             FileCopy(offline, exePath, true)
         } else if (RuntimeIsWin7()) {
-            RuntimeOfflinePrompt("VC_redist." arch ".exe")
-            return false
+            RuntimeOfflinePrompt(name)
+            return "cancel"
         } else {
-            url := RmtDownloadSource.Choose("请选择 VC++ 运行库的下载源。", "RMT 运行库修复", VcRuntimeRedistUrls()[1])
+            url := RmtDownloadSource.Choose(message, title, VcRuntimeRedistUrls())
             if (url == "")
-                return false
-            pg := RmtProgress("RMT 运行库修复", "正在下载官方 VC++ 运行库…", XamlWin.ActiveOwner(), "取消下载")
+                return "cancel"
+            pg := RmtProgress(title, GetLang("正在下载 Microsoft Visual C++ 运行库…"), XamlWin.ActiveOwner(), GetLang("取消下载"))
             pg.Show()
             try {
                 result := DownloadResourceWithRetry(url, exePath, 600, pg)
             } finally pg.Close()
             if (result != "ok")
-                return false
+                return result
         }
 
-        pg := RmtProgress("RMT 运行库修复", "正在安装官方 VC++ 运行库…", XamlWin.ActiveOwner())
+        prompt := GetLang("VC++ 运行库安装包已就绪。是否安装或修复？需要管理员权限。")
+        if (!RmtDialog.Confirm(message "`n`n" prompt, title))
+            return "cancel"
+
+        installedVersion := VcRuntimeInstalledVersion()
+        packageVersion := FileGetVersion(exePath)
+        action := installedVersion != "" && VerCompare(installedVersion, packageVersion) == 0 ? "/repair" : "/install"
+        pg := RmtProgress(title, GetLang("正在安装或修复 Microsoft Visual C++ 运行库…"), XamlWin.ActiveOwner())
         pg.Show()
-        exitCode := -1
         try {
-            ; /quiet 无界面；/norestart 不自动重启。
-            ; 3010 = 装好了但要重启才完全生效，1638 = 已有更新版本，都算成功。
-            exitCode := RunWait('*RunAs "' exePath '" /install /quiet /norestart', , "Hide")
+            exitCode := RunWait('*RunAs "' exePath '" ' action ' /quiet /norestart', , "Hide")
         } finally pg.Close()
 
-        if (exitCode != 0 && exitCode != 3010 && exitCode != 1638)
-            return false
-
+        if (exitCode == 3010 || exitCode == 1641)
+            return "reboot"
+        ; 已有更新版本（1638）时未运行修复，也按安装失败处理。
+        if (exitCode != 0) {
+            try RMTLogDiag("自检", "VC++ 运行库安装器退出码：" exitCode, RMT_LV_ERROR)
+            return "fail"
+        }
+        if (!VcRuntimeIsReady())
+            return "fail"
         OpenCvResetEnsureCache()
-        return VcRuntimeIsReady()
+        return "ok"
     } catch as e {
-        ; 用户在 UAC 上点了「否」，或安装器起不来
-        try RMTLogDiag("自检", "安装 VC 运行库失败: " e.Message)
-        return false
+        if (e is OSError && e.Number == 1223)
+            return "cancel"
+        try RMTLogDiag("自检", "安装 VC++ 运行库失败：" e.Message, RMT_LV_ERROR)
+        return "fail"
     } finally {
         try DirDelete(stage, true)
     }
 }
 
-; 启动后静默检查：齐全就什么都不做；缺了才问一次。
-; 由 RMT.ahk 在界面就绪后延迟调用，避免开机即弹 UAC。
 VcRuntimeStartupCheck() {
-    if (VcRuntimeIsReady())
-        return
-    VcRuntimeEnsureInstalled(true)
+    VcRuntimeEnsureInstalled(OpenCvEnsureLoadError)
 }
 
 ; =============================================================================
@@ -1252,7 +1253,7 @@ RmtResourceFileGroups() {
             optionalFiles.Push({path: "Plugins\Translate\x64\ggml-cpu-" cpuVariant ".dll", entry: "ggml-cpu-" cpuVariant ".dll", bundle: "Translate.zip"})
     }
 
-    icoFileList := ["Wait.png", "BGKey.png", "rabitRunning.ico", "Joy.png", "DeltaMove.png", "KeyListen.png", "JoyListen.png", "SearchCombo.png", "Excel.png", "Time.png", "WaitConfirm.png", "RunPro.png",
+    icoFileList := ["Wait.png", "rabitRunning.ico", "Joy.png", "DeltaMove.png", "KeyListen.png", "JoyListen.png", "SearchCombo.png", "Excel.png", "Time.png", "WaitConfirm.png", "RunPro.png",
         "Arr.png", "Condition.png", "Control.png", "FlowJump.png", "Extract.png", "False.png",
         "HttpRequest.png", "Browser.png", "AiDecision.png", "FileIO.png", "rabitSleep.ico", "rabitPause.ico", "If.png", "IfPro.png",
         "Input.png", "Key.png", "Loop.png", "rabitVariable.ico", "rabitMacro.ico",

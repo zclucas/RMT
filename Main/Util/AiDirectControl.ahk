@@ -9,7 +9,7 @@ class AiDirectControl {
     static active := ""
     static sequence := 0
 
-    static Catalog() {
+    static Catalog(includeLegacy := false) {
         catalog := Map(
             "搜索图片", {source: "搜索", help: "在屏幕范围找图并等待，path 为已有图片绝对路径；similar=0~100默认85；backend=auto/opencv/rmt（native同rmt），auto在OpenCV未命中或不可用时尝试RMT搜图；color_match可开启OpenCV颜色比较；fallback_text 可指定找图失败后改找的文字；timeout_ms=0~30000，interval_ms=100~2000；可传截图矩形。返回 found、匹配中心坐标 x/y、method、attempts；未找到不能据此点击。", fields: "path,similar,backend,color_match,ocr_engine,fallback_text,timeout_ms,interval_ms,x,y,end_x,end_y", required: "path"},
             "搜索文本", {source: "搜索/等待", help: "OCR搜索 text（默认按字面量；regex=true按正则）；ocr_engine=auto/rapidocr/tesseract，auto未命中或报错切换引擎；等待出现后返回屏幕 x,y。timeout_ms=0~30000默认3000，interval_ms=100~2000默认300；可传截图矩形。返回 found，找不到时改用控件或观察，不要猜坐标。", fields: "text,regex,ocr_engine,timeout_ms,interval_ms,x,y,end_x,end_y", required: "text"},
@@ -22,7 +22,7 @@ class AiDirectControl {
             "移动", {source: "移动", help: "移动到屏幕绝对坐标 x,y；speed 1~100，默认90。", fields: "x,y,speed", required: "x,y"},
             "点击", {source: "按键/移动", help: "在屏幕坐标 x,y 点击；button=LButton/RButton/MButton；count=1或2。", fields: "x,y,button,count,speed", required: "x,y"},
             "拖拽", {source: "鼠标", help: "从屏幕 x,y 按住左键拖到 end_x,end_y，结束或失败时松开。", fields: "x,y,end_x,end_y,speed", required: "x,y,end_x,end_y"},
-            "按键", {source: "按键", help: "keys 为 AHK 键名数组，如 [Ctrl,s]，组合按下后逆序松开。hold_ms=1~2000。只接受键名，不接受脚本或 Send 表达式。", fields: "keys,hold_ms", required: "keys"},
+            "按键", {source: "按键", help: "keys 为 AHK 键名数组，如 [Ctrl,s]，组合按下后逆序松开。hold_ms=1~2000。默认屏幕；传入窗口列表中的 hwnd 时向目标窗口发送键盘消息。只接受键名。", fields: "keys,hold_ms,hwnd", required: "keys"},
             "输入文本", {source: "输出", help: "将 text 作为纯文本输入当前焦点，不解释快捷键。", fields: "text", required: "text"},
             "等待", {source: "等待", help: "condition=duration/window_exists/window_closed/file_exists/file_deleted；duration 的 ms=0~30000，其余 target 为窗口 HWND 或文件绝对路径；timeout_ms=1~30000，interval_ms=20~1000。返回 matched/timed_out。", fields: "condition,ms,target,timeout_ms,interval_ms", required: "condition"},
             "Excel读取", {source: "Excel", help: "使用现有 Excel DLL 读取，不生成配置。path 为绝对工作簿路径；sheet 为工作表名或1起序号，默认1；row/column 为1起坐标；end_row/end_column 默认起点，最多400格。返回按行排列的 values。", fields: "path,sheet,row,column,end_row,end_column", required: "path,row,column"},
@@ -30,14 +30,14 @@ class AiDirectControl {
             "截图", {source: "截图/AI判断", help: "截取屏幕矩形 x,y,end_x,end_y（省略时主屏全屏），保存 PNG 并返回 OCR 文字及 ocr_items 屏幕坐标，可用于定位文字后点击。path 可指定输出绝对路径。OCR不是视觉判断，判断图片请调用 AI判断。", fields: "x,y,end_x,end_y,path", required: ""},
             "AI判断", {source: "AI判断", help: "调用当前已配置的模型判断屏幕图像或OCR文字。question 为问题；options 至少两行，每行 标签|返回值；source=image（默认，需要视觉模型）或text（OCR）；屏幕矩形 x,y,end_x,end_y 可省略。返回 value，失败不会假定为否。timeout_ms=1000~60000。", fields: "question,options,source,x,y,end_x,end_y,timeout_ms", required: "question,options"}
         )
-        AiDirectNative.AddCatalog(catalog)
+        AiDirectNative.AddCatalog(catalog, includeLegacy)
         AiDirectDebug.AddCatalog(catalog)
         return catalog
     }
 
     static Describe(args) {
-        catalog := this.Catalog()
         name := args.Get("command", "")
+        catalog := this.Catalog(name == "后台按键")
         if (name != "") {
             if (!catalog.Has(name))
                 throw Error("不支持的直接指令：" name)
@@ -76,7 +76,7 @@ class AiDirectControl {
         if (IsObject(this.active))
             throw Error("上一条直接指令仍在运行。")
         name := args.Get("command", "")
-        catalog := this.Catalog()
+        catalog := this.Catalog(name == "后台按键")
         if (!catalog.Has(name))
             throw Error("不支持的直接指令：" name)
         p := args.Get("parameters", Map())
@@ -236,6 +236,21 @@ class AiDirectControl {
                     seen[StrLower(key)] := true
                 }
                 hold := this.Int(p, "hold_ms", 50, 1, 2000)
+                if (p.Has("hwnd")) {
+                    for key in keys {
+                        if (!KeyCanTargetWindow(key))
+                            throw Error("目标窗口模式不支持此按键：" key)
+                    }
+                    hwnd := this.Int(p, "hwnd", "", 1, 0x7FFFFFFFFFFFFFFF)
+                    if (!DllCall("IsWindow", "Ptr", hwnd))
+                        throw Error("目标窗口已不存在。")
+                    data := BGKeyData()
+                    data.FrontStr := String(hwnd)
+                    data.KeyArr := keys
+                    data.Type := "点击"
+                    SendBGKey(data, table, 1, hold)
+                    return Map("keys", keys, "hwnd", hwnd)
+                }
                 SendKeysDown(keys, table, 1, SendNormalKey)
                 InterruptibleSleep(table, 1, hold, false)
                 SendKeysUp(keys, table, 1, SendNormalKey)

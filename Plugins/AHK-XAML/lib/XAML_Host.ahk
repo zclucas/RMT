@@ -227,14 +227,16 @@ class XAMLHost {
         this._createAtom := 0
         ; 更新是否走异步通道（共享内存 + 序号 + 回执）。开启后 Update / BatchUpdate /
         ; SendRaw 入队即返回，不再等引擎把整批属性执行完；只影响「已经就绪」的窗口。
-        ; 单槽不会丢帧：上一帧收到回执才发下一帧。需引擎支持（AsyncReady|2），
-        ; 旧版引擎握手超时后自动退回同步，不会把新格式写进旧解析器。
+        ; 单槽只有在引擎写入完成序号后才能复用。旧版引擎继续使用同步更新。
         this.asyncUpdate := false
         this._asyncReady := false
         this._asyncLegacy := false
         this._asyncQ := []
         this._asyncSeq := 0
         this._asyncInFlight := 0
+        this._asyncConfirmPtr := 0
+        this._asyncStartedPtr := 0
+        this._asyncSlotGeneration := 0
         XAMLHost.GetAppDir()
         ; 引擎崩溃转储不是日志：放 Cache\Build，与引擎共用 RMT_XAML_BUILD_DIR
         buildDir := A_WorkingDir "\Cache\Build"
@@ -333,7 +335,7 @@ class XAMLHost {
         }
         ; 异步：入队即返回，由 _AsyncPump 按「一帧一帧、收到回执再发」投递。
         ; 引擎忙时不会再把这期间的主线程一起挂住（原来一次 SendMessage 可以等数百毫秒）。
-        if (this.asyncUpdate && this._asyncReady) {
+        if (this.asyncUpdate && this._asyncConfirmPtr) {
             this._AsyncEnqueue(payload)
             return
         }
@@ -412,7 +414,7 @@ class XAMLHost {
                 return
             }
             ; 异步：入队即返回（同 BatchUpdate 的多行格式，引擎一次结算布局）
-            if (this.asyncUpdate && this._asyncReady) {
+            if (this.asyncUpdate && this._asyncConfirmPtr) {
                 this._AsyncEnqueue(RTrim(payload, "`n"))
                 return
             }
@@ -510,7 +512,7 @@ class XAMLHost {
         if (this._closeRequested || !this.wpfHwnd || text == "")
             return false
         ; 异步：整段同样是一帧多行指令，排队投递即可
-        if (this.asyncUpdate && this._asyncReady) {
+        if (this.asyncUpdate && this._asyncConfirmPtr) {
             this._AsyncEnqueue(text)
             return true
         }
@@ -575,7 +577,8 @@ class XAMLHost {
             && this.HasOwnProp("_asyncUpdHwnd") && this._asyncUpdHwnd == this.wpfHwnd)
             return true
         this._ReleaseAsyncUpdSlot()
-        name := "RMT_XAU_" this.id
+        ; 旧引擎仍会识别 V3 前缀；每次挂接用新名称，防止沿用旧槽的握手数据。
+        name := "RMT_XAU_V3_R4_" this.id "_" (++this._asyncSlotGeneration)
         size := XAMLHost._asyncUpdSlotSize
         hMap := DllCall("kernel32\CreateFileMappingW", "Ptr", -1, "Ptr", 0, "UInt", 4
             , "UInt", 0, "UInt", size + 16, "Str", name, "Ptr")
@@ -593,21 +596,34 @@ class XAMLHost {
         this._asyncReady := false
         this._asyncLegacy := false
         try this.Update("Window", "AsyncAttach", name)
-        ; 等引擎握手（新版回 AsyncReady|2）。旧版不回 → 300ms 后放弃：
-        ; 绝不能把新槽格式写进旧解析器（旧版从 +4 开始读，会把序号当正文），
-        ; 于是退回老格式 + 同步发送；槽本身留着，直接用老格式写的那条路径照旧工作。
-        ; Sleep 会走消息泵，握手事件在这期间就能进来。
+        ; 共享槽尾部存协议版本、完成序号；4 版另存开始处理的序号。
+        previousCritical := A_IsCritical
+        Critical("On")
+        try {
+            if (this._asyncUpdPtr != p)
+                return false
+            version := NumGet(p + size + 4, "UInt")
+            if (version == 3 || version == 4) {
+                this._asyncConfirmPtr := p + size + 8
+                this._asyncStartedPtr := version == 4 ? p + size + 12 : 0
+                this._asyncReady := true
+                return true
+            }
+        } finally {
+            Critical(previousCritical)
+        }
+        ; 旧引擎靠握手事件区分原始直写格式。排队更新仍走同步路径。
         deadline := A_TickCount + 300
         while (!this._asyncReady && A_TickCount < deadline)
             Sleep(2)
-        if (!this._asyncReady) {
+        if (!this._asyncReady)
             this._asyncLegacy := true
-            this.asyncUpdate := false
-        }
-        return true
+        return this._asyncUpdPtr == p
     }
 
     _ReleaseAsyncUpdSlot() {
+        this._asyncConfirmPtr := 0
+        this._asyncStartedPtr := 0
         if (this.HasOwnProp("_asyncUpdPtr") && this._asyncUpdPtr) {
             try DllCall("kernel32\UnmapViewOfFile", "Ptr", this._asyncUpdPtr)
             this._asyncUpdPtr := 0
@@ -628,8 +644,13 @@ class XAMLHost {
     UpdateRawAsync(text, seq := 0) {
         if (!this.wpfHwnd || text == "")
             return false
-        if (!this._EnsureAsyncUpdSlot())
+        ; 排队帧已经挂接，发送期间不可重新挂槽并清空队列。
+        if (seq) {
+            if (!this._asyncConfirmPtr || this._asyncUpdHwnd != this.wpfHwnd)
+                return false
+        } else if (this._asyncInFlight || this._asyncQ.Length || !this._EnsureAsyncUpdSlot()) {
             return false
+        }
         n := StrPut(text, "UTF-8") - 1
         p := this._asyncUpdPtr
         if (this._asyncLegacy) {
@@ -645,22 +666,23 @@ class XAMLHost {
             NumPut("UInt", n, p, 0)
             NumPut("UInt", seq, p, 4)
         }
-        sent := 0
-        try sent := DllCall("user32\PostMessageW", "Ptr", this.wpfHwnd
-            , "UInt", XAMLHost.AsyncUpdateMsg(), "Ptr", 0, "Ptr", 0, "Int")
-        return sent != 0
+        wakeSeq := this._asyncStartedPtr ? seq : 0
+        sent := this._PostAsyncWake(wakeSeq)
+        ; 帧已发布到槽内。4 版即使首次投递失败，也由定时器重投同一序号。
+        return sent || wakeSeq != 0
+    }
+
+    _PostAsyncWake(seq) {
+        try return DllCall("user32\PostMessageW", "Ptr", this.wpfHwnd
+            , "UInt", XAMLHost.AsyncUpdateMsg(), "Ptr", seq, "Ptr", 0, "Int") != 0
+        return false
     }
 
     BatchUpdateAsync(updatesArray) {
         payload := this._BuildBatchPayload(updatesArray)
-        if (payload == "")
+        if (payload == "" || !this._EnsureAsyncUpdSlot() || !this._asyncConfirmPtr)
             return false
-        ; 与 Update 共用同一个队列：单槽只有一个写入者，绕过队列就会覆盖在飞的那帧
-        if (this.asyncUpdate && this._asyncReady) {
-            this._AsyncEnqueue(RTrim(payload, "`n"))
-            return true
-        }
-        return this.UpdateRawAsync(RTrim(payload, "`n"))
+        return this._AsyncEnqueue(RTrim(payload, "`n"))
     }
 
     ; ---------------------------------------------------------------
@@ -670,13 +692,13 @@ class XAMLHost {
     ; 所以这里串成「发一帧 → 等引擎回执 → 发下一帧」，期间新到的更新只入队。
     ; 同一轮里连着的多次 Update 会被合并成一帧（一次布局结算），比逐条同步快得多。
     ;
-    ; 回执迟到仅记录诊断；不覆盖尚未确认的共享槽，Query 会有限等待并报告失败。
+    ; 回执只负责唤醒发送方。是否可复用共享槽，以引擎写入的完成序号为准。
     ; ---------------------------------------------------------------
     _AsyncEnqueue(text) {
         if (text == "")
             return true
-        if (!this.HasOwnProp("_asyncQ"))
-            this._asyncQ := []
+        if (this._asyncQ.Length >= 1024)
+            this._AsyncCheckCompletion()
         if (this._asyncQ.Length >= 1024)
             throw Error("界面更新积压，请稍后重试。", "XAMLHost._AsyncEnqueue")
         this._asyncQ.Push(text)
@@ -685,62 +707,101 @@ class XAMLHost {
     }
 
     _AsyncPump() {
-        if (this._asyncInFlight)
-            return
-        if (!this.HasOwnProp("_asyncQ") || !this._asyncQ.Length)
-            return
-        parts := this._asyncQ
-        this._asyncQ := []
-        text := ""
-        for part in parts {
-            if (text != "")
-                text .= "`n"
-            text .= part
-        }
-        if (!this.IsDevToolsWindow())
-            XAMLHost.LogDevTools("OUT", text)
-        seq := this._asyncSeq + 1
-        if (!this.UpdateRawAsync(text, seq)) {
-            ; 通道不可用（句柄没了 / 槽被释放）：退回同步，内容不能丢
+        previousCritical := A_IsCritical
+        Critical("On")
+        try {
+            if (this._asyncInFlight || !this._asyncQ.Length)
+                return
+            parts := this._asyncQ
+            this._asyncQ := []
+            text := ""
+            for part in parts
+                text .= (text == "" ? "" : "`n") part
+            seq := Mod(this._asyncSeq, 0x7FFFFFFF) + 1
+            this._asyncSeq := seq
+            this._asyncInFlight := seq
+            if (!this.IsDevToolsWindow())
+                XAMLHost.LogDevTools("OUT", text)
+            if (this.UpdateRawAsync(text, seq)) {
+                SetTimer(ObjBindMethod(this, "_AsyncTimeout", seq, A_TickCount), this._asyncStartedPtr ? -150 : -800)
+                return
+            }
+            this._asyncInFlight := 0
             this.asyncUpdate := false
-            this._SendPayloadSync(text)
-            return
+        } finally {
+            Critical(previousCritical)
         }
-        this._asyncSeq := seq
-        this._asyncInFlight := seq
-        SetTimer(ObjBindMethod(this, "_AsyncTimeout", seq), -800)
+        ; 投递失败或帧超出共享槽容量，退回同步发送。
+        this._SendPayloadSync(text)
     }
 
-    _AsyncTimeout(seq) {
-        if (!this._asyncInFlight || this._asyncInFlight != seq)
+    _AsyncTimeout(seq, sentAt, reported := false) {
+        if (this._asyncInFlight != seq || this._AsyncCheckCompletion(seq))
             return
-        ; 共享槽仍可能未被读取，不能清除 inFlight 后覆盖它。
-        ; 保留这一帧等待迟到回执；显式查询由 FlushAsync 有限等待并报错。
-        XAMLHost.Diag("async acknowledgement delayed hwnd=" this.wpfHwnd " seq=" seq, "IPC")
+        previousCritical := A_IsCritical
+        Critical("On")
+        try {
+            if (this._asyncInFlight != seq)
+                return
+            if (!DllCall("user32\IsWindow", "Ptr", this.wpfHwnd, "Int")) {
+                this._ReleaseAsyncUpdSlot()
+                return
+            }
+            canRetry := this._asyncStartedPtr != 0
+            started := canRetry && NumGet(this._asyncStartedPtr, "UInt") == seq
+            ; 只补发唤醒，不重写帧；引擎正在处理时仅查询完成序号。
+            if (canRetry && !started)
+                this._PostAsyncWake(seq)
+            elapsed := A_TickCount - sentAt
+            report := !reported && elapsed >= 800
+            nextCheck := canRetry && !started && elapsed >= 800 ? -1000 : -150
+            SetTimer(ObjBindMethod(this, "_AsyncTimeout", seq, sentAt, reported || report), nextCheck)
+        } finally {
+            Critical(previousCritical)
+        }
+        if (report) {
+            phase := !canRetry ? "waiting-completion" : started ? "processing" : "waiting-dispatch"
+            try RMTLogDiag("窗口/IPC", Format("异步更新等待超时 hwnd={} seq={} phase={} queued={} elapsedMs={}"
+                , this.wpfHwnd, seq, phase, this._asyncQ.Length, elapsed), "warn")
+        }
     }
 
-    ; 引擎回执（Window|AsyncAck|<seq>）
-    OnAsyncAck(seq) {
-        if (!this.HasOwnProp("_asyncInFlight") || !this._asyncInFlight)
-            return
-        if (this._asyncInFlight != Integer(seq))
-            return
-        this._asyncInFlight := 0
+    _AsyncCheckCompletion(seq := 0) {
+        previousCritical := A_IsCritical
+        Critical("On")
+        try {
+            inFlight := this._asyncInFlight
+            if (!inFlight || (seq && seq != inFlight) || !this._asyncConfirmPtr
+                || NumGet(this._asyncConfirmPtr, "UInt") != inFlight)
+                return false
+            this._asyncInFlight := 0
+        } finally {
+            Critical(previousCritical)
+        }
         this._AsyncPump()
+        return true
+    }
+
+    ; 引擎发出的唤醒事件允许丢失，超时轮询仍能确认已完成的帧。
+    OnAsyncAck(seq) {
+        this._AsyncCheckCompletion(Integer(seq))
     }
 
     ; 引擎握手（Window|AsyncReady|2）
     OnAsyncReady() {
-        this._asyncReady := true
+        if (this.HasOwnProp("_asyncUpdPtr") && this._asyncUpdPtr) {
+            this._asyncLegacy := false
+            this._asyncReady := true
+        }
     }
 
     ; 把队列里的更新全部发完并等回执落地。Query 前调用以保证「先改后读」的顺序。
     FlushAsync() {
         if (!this.HasOwnProp("_asyncQ"))
             return
-        ; 略大于单帧回执超时（800ms）：保证至少能等到超时兜底把 inFlight 清掉
         deadline := A_TickCount + 900
         while (A_TickCount < deadline) {
+            this._AsyncCheckCompletion()
             if (!this._asyncInFlight && !this._asyncQ.Length)
                 return
             if (!this._asyncInFlight)
@@ -822,6 +883,8 @@ class XAMLHost {
         ; 统一走 SendRaw：开了 asyncUpdate 就排队（与其它帧共用同一个槽，
         ; 不能绕过队列直接写，否则会覆盖正在等回执的那一帧）；否则同步一次。
         try instance.SendRaw(cmds)
+        if (instance.asyncUpdate)
+            instance._EnsureAsyncUpdSlot()
     }
 
 
@@ -3418,6 +3481,7 @@ class XAMLHost {
         }
         if (ctrlName == "Window" && eventName == "Closed") {
             instance.wpfHwnd := 0
+            instance._ReleaseAsyncUpdSlot()
         }
 
         stateMap := Map()

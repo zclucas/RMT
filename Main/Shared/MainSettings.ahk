@@ -143,11 +143,14 @@ LoadMainSetting() {
     MainSoftData.UIPanelBallPos := CfgRead(SettingFile, SettingSection, "UIPanelBallPos", "")
     MainSoftData.UIPanelPos := CfgRead(SettingFile, SettingSection, "UIPanelPos", "")
     MainSoftData.CountDownFontSize := CfgRead(SettingFile, SettingSection, "CountDownFontSize", 15)
-    MainSoftData.CountDownAlpha := CfgRead(SettingFile, SettingSection, "CountDownAlpha", 70)
+    backgroundAlpha := CfgRead(SettingFile, SettingSection, "CountDownBackgroundAlpha", 50)
+    MainSoftData.CountDownBackgroundAlpha := IsNumber(backgroundAlpha) ? Max(0, Min(100, Round(backgroundAlpha))) : 50
     MainSoftData.CountDownStyle := Integer(CfgRead(SettingFile, SettingSection, "CountDownStyle", 2))
     if (MainSoftData.CountDownStyle < 1 || MainSoftData.CountDownStyle > 3)
         MainSoftData.CountDownStyle := 2
     MainSoftData.CountDownPadZero := CfgRead(SettingFile, SettingSection, "CountDownPadZero", true)
+    MainSoftData.CountDownShowName := CfgRead(SettingFile, SettingSection, "CountDownShowName", true)
+    MainSoftData.CountDownShowBackground := CfgRead(SettingFile, SettingSection, "CountDownShowBackground", true)
     ; 主题文件由主进程在 LoadMainSetting 之前补齐（见 GlobalUtil）；这里只读不建。
     ; 统一主题颜色（轮盘/浮窗/指令显示），不兼容旧分散颜色配置
     AppThemeUtil.LoadFromToml()

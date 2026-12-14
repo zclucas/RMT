@@ -37,7 +37,7 @@ global CommandReportHandler := WorkCMDReport
 global MyCMDTipForceAction := WorkCmdTipForceShow
 global MyExcuteRMTCMDAction := WorkExcuteRMTCMDAction
 global MySetItemPauseState := WorkSetItemPauseState
-global MyCountDownStart := (token, total, x, y, detached, name) => MsgSendHandler("CountDown", "start", token, total, x, y, detached, name)
+global MyCountDownStart := (token, total, x, y, detached, name, options) => MsgSendHandler("CountDown", "start", token, total, x, y, detached, name, options)
 global MyCountDownStop := (token) => MsgSendHandler("CountDown", "stop", token)
 global MyCountDownClose := (key, name := "") => MsgSendHandler("CountDown", "closeAt", key, name)
 global MyShowPrompt := (payload) => MsgSendHandler("Prompt", payload)

@@ -1465,6 +1465,8 @@ class MacroGraphNodeUIMixin {
 
     ; 由指令类型名查找对应图标 URI（匹配 CmdList 顺序）；开始节点等无对应项返回空
     _IconForType(typeName) {
+        if (typeName == GetLang("后台按键"))
+            typeName := GetLang("按键")
         for i, n in this.CmdList {
             if (n == typeName)
                 return this._IconUri(i)

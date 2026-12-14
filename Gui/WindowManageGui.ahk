@@ -144,7 +144,7 @@ class WindowManageGui {
         extra := body.Add("StackPanel").Grid_Row(3).Grid_ColumnSpan(5)
         transRow := extra.Add("Grid").Name("TransparencyRelateRow").Height(36).Visibility("Collapsed")
         transRow.Cols(fieldCols*)
-        CmdEditorForm.Label(transRow, "透明度").Grid_Column(0).ToolTip(GetLang("0 为完全透明，100 为完全不透明。")).VerticalAlignment("Center")
+        CmdEditorForm.Label(transRow, "可见度").Grid_Column(0).ToolTip(GetLang("0 为完全透明，100 为完全不透明。")).VerticalAlignment("Center")
         transRow.Add("ComboBox").Grid_Column(1).Name("TransparencyCon").Height(26).MinHeight(26).IsEditable("True").VerticalAlignment("Center")
 
         closeProcess := isAdjust
@@ -181,7 +181,7 @@ class WindowManageGui {
         Loop 7 {
             row := results.Add("Grid").Name("InfoResultRow" A_Index).Grid_Row((A_Index - 1) // 2).Grid_Column(Mod(A_Index - 1, 2) * 2).Visibility("Collapsed")
             row.Rows("36").Cols(labelWidth, CmdEditorForm.FieldWidth)
-            CmdEditorForm.Label(row, "结果变量").Name("InfoResultLabel" A_Index).Grid_Column(0).VerticalAlignment("Center")
+            CmdEditorForm.Label(row, A_Index == 6 ? "可见度" : "结果变量").Name("InfoResultLabel" A_Index).Grid_Column(0).VerticalAlignment("Center")
             row.Add("ComboBox").Name("InfoResultCon" A_Index).Grid_Column(1).Height(26).MinHeight(26).MaxDropDownHeight(220).IsEditable("True").IsTextSearchEnabled("False").VerticalAlignment("Center")
         }
         extra.Add("TextBlock").Name("ActionHint").TextWrapping("Wrap").Margin("0,6,0,8").Opacity(0.75)
@@ -542,7 +542,7 @@ class WindowManageGui {
             numericFields["HeightCon"] := "高度"
         }
         if (actionType == GetLang("修改透明度"))
-            numericFields["TransparencyCon"] := "透明度"
+            numericFields["TransparencyCon"] := "可见度"
         for control, label in numericFields {
             value := Trim(this.ui.Query(control))
             errorText := WindowNumericInputError(label, value)
@@ -700,7 +700,7 @@ class WindowManageGui {
 
 WindowCommandActions(key) {
     info := ["位置与宽高", "标题类名句柄", "进程信息", "窗口状态", "匹配窗口列表"]
-    actions := ["窗口操作", "移动窗口", "调整尺寸", "显示状态", "置顶", "修改标题", "修改透明度", "鼠标穿透"]
+    actions := ["窗口操作", "移动窗口", "调整尺寸", "显示状态", "置顶", "修改标题", "修改可见度", "鼠标穿透"]
     if (key == "窗口信息")
         return GetLangArr(info)
     if (key == "窗口管理") {

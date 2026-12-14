@@ -1788,7 +1788,10 @@ ShowBGMouseCursor(hwnd, posX, posY) {
 
 OnBGKey(tableItem, cmd, index) {
     paramArr := StrSplit(cmd, "_")
-    Data := GetMacroCMDData(paramArr[1])
+    RunTargetWindowKey(GetMacroCMDData(paramArr[1]), tableItem, index)
+}
+
+RunTargetWindowKey(Data, tableItem, index) {
     click := CmdEnumKeyAct(Data.Type) == "点击"
     count := click ? Data.ClickCount : 1
     loop count {
@@ -2050,9 +2053,13 @@ OnPressKey(tableItem, cmd, index) {
     SplitSerialTextAndNumbers(paramArr[1], &textOnly, &numbersOnly)
     direct := DirectCommandScope()
     isConfigCmd := (IsObject(direct) && paramArr[1] == direct.token)
-        || (numbersOnly != "" && MySoftData.DataFileMap.Has(textOnly))
+        || (numbersOnly != "" && MySoftData.DataFileMap.Has(GetCommandKey(textOnly)))
     if (isConfigCmd) {
         Data := GetMacroCMDData(paramArr[1])
+        if (KeyUsesTargetWindow(Data)) {
+            RunTargetWindowKey(Data, tableItem, index)
+            return
+        }
         keyName := Data.KeyName
         axisConfig := Data.HasOwnProp("IsAxis") && Data.IsAxis && InStr(Data.KeyName, "JoyAxis")
         keyTypeVal := axisConfig ? "按下" : CmdEnumKeyAct(Data.KeyType)

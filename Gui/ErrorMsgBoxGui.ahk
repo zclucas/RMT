@@ -25,13 +25,20 @@ class ErrorMsgBoxGui {
             text := GetLang("发生未知错误（无详细信息）。")
         this.ErrorList.Push(text)
         this.ContextList.Push(this._diagnostics)
-        if (IsObject(this.ui) && !this._closed)
+        owner := XamlWin.ActiveOwner()
+        if (IsObject(this.ui) && !this._closed) {
+            if (owner && owner == this.Hwnd())
+                owner := DllCall("user32\GetWindow", "Ptr", owner, "UInt", 4, "Ptr")
             this._TearDownWindow()
-        this._BuildAndShow()
+        }
+        if (owner && (!DllCall("user32\IsWindowVisible", "Ptr", owner, "Int")
+            || DllCall("user32\IsIconic", "Ptr", owner, "Int")))
+            owner := 0
+        this._BuildAndShow(owner)
         full := this.GetErrorText()
         if (IsObject(this.ui))
             this.ui.Update("TextCon", "Text", full)
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))
+        if (!XamlWin.Open(this.ui, "", owner ? owner : ""))
             this._closed := true
         ; Open 后再写一次：建窗前 Update 偶发未刷上，避免用户看到空白报错框。
         if (IsObject(this.ui) && !this._closed)
@@ -59,7 +66,7 @@ class ErrorMsgBoxGui {
 
     _EscapeXml(s) => EscapeXamlXml(s)
 
-    _BuildAndShow() {
+    _BuildAndShow(owner) {
         global MySoftData
         this._closed := false
         title := GetLang("RMT错误")
@@ -112,7 +119,7 @@ class ErrorMsgBoxGui {
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", 0)
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title "  " this._diagnostics.environment) '" Width="720" Height="470" MinWidth="600"')
+        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title "  " this._diagnostics.environment) '"' (owner ? ' ShowInTaskbar="False"' : '') ' Width="720" Height="470" MinWidth="600"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 

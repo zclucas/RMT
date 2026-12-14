@@ -44,6 +44,7 @@ class MacroTreeAdapter {
         this._events := Map()      ; 事件名 → 回调（右键/双击，P5 接线）
         this._suppressRender := false  ; 拖拽期间禁止全量重建
         this._splitRenderPending := false
+        this._rendering := false
         this.rootSlot := 20            ; 根节点与分支箭头统一使用 20 像素方形区域
         this.cardPad := "2,0,6,0"      ; 卡片左右内边距
     }
@@ -418,14 +419,24 @@ class MacroTreeAdapter {
     Render() {
         if (!IsObject(this.ui) || this._redrawSuspended || this._suppressRender)
             return
-        this.ui.Update(this.treeName, "ClearItems", "")
-        ; 展平为可见节点（仅展开分支），深度=缩进
-        cards := []
-        for root in this.roots
-            this._AppendVisibleCards(root, 0, &cards)
-        ; 批量推送卡片：逐条 Update 是 N 次同步 IPC 往返（千条级宏打开/刷新卡顿元凶），
-        ; 合并为少量 BatchUpdate 分块（WM_COPYDATA 单消息体量限制，按字节分块），一次往返处理多条。
-        this._BatchPushCards(cards)
+        if (this._rendering) {
+            this._splitRenderPending := true
+            return
+        }
+        this._rendering := true
+        this._splitRenderPending := false
+        try {
+            ; 清空与后续分块推送之间不能插入另一次重绘，否则两批卡片会叠加。
+            cards := []
+            for root in this.roots
+                this._AppendVisibleCards(root, 0, &cards)
+            this.ui.Update(this.treeName, "ClearItems", "")
+            this._BatchPushCards(cards)
+        } finally {
+            this._rendering := false
+            if (this._splitRenderPending)
+                SetTimer(ObjBindMethod(this, "_FlushSplitRender"), -1)
+        }
     }
 
     ; 分块批量推送 AddXamlItem：单块控制在 ~36KB 以内（含 UTF-8 中文 3 字节/字），
@@ -550,13 +561,15 @@ class MacroTreeAdapter {
         if (this._splitRenderPending)
             return
         this._splitRenderPending := true
-        SetTimer(ObjBindMethod(this, "_FlushSplitRender"), -1)
+        if (!this._rendering)
+            SetTimer(ObjBindMethod(this, "_FlushSplitRender"), -1)
     }
 
     _FlushSplitRender() {
+        if (!this._splitRenderPending || this._rendering)
+            return
         this._splitRenderPending := false
-        if (!this._redrawSuspended && !this._suppressRender)
-            this.Render()
+        this.Render()
     }
 
     _FindTrueFalsePair(node) {

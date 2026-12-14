@@ -3,6 +3,19 @@
 ; 倒计时执行与生命周期代理；XAML 浮层由主进程显示（置顶、无标题、点击穿透）。
 global CountDownAlive := Map()
 
+PromptCountDownModes() => ["数字显示", "饼图显示", "剩余时间条", "关闭", "关闭所有"]
+
+PromptCountDownMode(mode) {
+    mode := CurrentCommandChoice(mode, ["显示", "进度条显示", PromptCountDownModes()*])
+    switch mode {
+        case "显示": return "数字显示"
+        case "进度条显示": return "剩余时间条"
+        default: return mode
+    }
+}
+
+CountDownShows(mode) => mode != "关闭" && mode != "关闭所有"
+
 TimeExecCountDown(tableItem, index, Data) {
     total := CountDownTotal(tableItem, index, Data)
     if (total <= 0)
@@ -14,7 +27,14 @@ TimeExecCountDown(tableItem, index, Data) {
     CountDownReplaceAt(posX, posY)
     ov := CountDownOverlay()
     wait := GetLangKey(Data.WaitEnd) != "不等待"
-    ov.Start(total, posX, posY, !wait, Data.HasProp("CountDownName") ? Data.CountDownName : "")
+    options := {Mode: PromptCountDownMode(Data.CountDownMode), Macro: Data.SubMacro}
+    if (options.Macro != "") {
+        source := tableItem.HasProp("_rmtCommandSource")
+            ? tableItem._rmtCommandSource : {tableID: tableItem.ID, itemID: tableItem.Items[index].ID}
+        options.TableID := source.tableID
+        options.ItemID := source.itemID
+    }
+    ov.Start(total, posX, posY, !wait, Data.CountDownName, JSON.stringify(options, 0))
 
     if (!wait)
         return
@@ -85,27 +105,6 @@ CountDownTotal(tableItem, index, Data) {
     return h * 3600 + m * 60 + s
 }
 
-CountDownWinAlpha(pct) {
-    if (pct > 100)
-        pct := Round(pct * 100 / 255)
-    if (pct < 0)
-        pct := 0
-    if (pct > 100)
-        pct := 100
-    return Round(pct * 255 / 100)
-}
-
-CountDownUiAlpha(raw) {
-    al := IsNumber(raw) ? Integer(raw) : 70
-    if (al > 100)
-        al := Round(al * 100 / 255)
-    if (al < 0)
-        al := 0
-    if (al > 100)
-        al := 100
-    return al
-}
-
 CountDownStyleFontSize() {
     global MainSoftData
     v := 15
@@ -117,16 +116,6 @@ CountDownStyleFontSize() {
         v := 8
     if (v > 72)
         v := 72
-    return v
-}
-
-CountDownStyleAlpha() {
-    global MainSoftData
-    v := 70
-    try {
-        if (IsSet(MainSoftData) && MainSoftData.HasProp("CountDownAlpha"))
-            v := CountDownUiAlpha(MainSoftData.CountDownAlpha)
-    }
     return v
 }
 
@@ -228,19 +217,6 @@ CountDownFormatText(sec, mode := "") {
     return String(sec)
 }
 
-CountDownOverlaySize(mode) {
-    switch mode {
-        case "ddhhmmss":
-            return [260, 50]
-        case "hhmmss":
-            return [200, 50]
-        case "mmss":
-            return [130, 50]
-        default:
-            return [70, 50]
-    }
-}
-
 global CountDownRequests := Map()
 
 ; 执行端只持有生命周期代理，XAML 窗口统一由主进程渲染。
@@ -252,16 +228,16 @@ class CountDownOverlay {
         this.timer := ObjBindMethod(this, "Tick")
     }
 
-    Start(total, posX, posY, detached, name) {
+    Start(total, posX, posY, detached, name, options) {
         global CountDownAlive, CountDownRequests, MyCountDownStart
         this.token := DllCall("GetCurrentProcessId", "uint") ":" A_TickCount ":" Random(100000, 999999)
         this.posKey := CountDownPosKey(posX, posY)
-        this.deadline := A_TickCount + (total + 1) * 1000
+        this.deadline := DllCall("GetTickCount64", "uint64") + (total + 1) * 1000
         this.Running := true
         CountDownAlive[this.posKey] := this
         CountDownRequests[this.token] := this
         try {
-            if (MyCountDownStart.Call(this.token, total, posX, posY, detached, name) == false)
+            if (MyCountDownStart.Call(this.token, total, posX, posY, detached, name, options) == false)
                 throw Error(GetLang("提示请求发送失败"))
         }
         catch {
@@ -272,7 +248,7 @@ class CountDownOverlay {
     }
 
     Tick(*) {
-        if (this.Running && A_TickCount >= this.deadline)
+        if (this.Running && DllCall("GetTickCount64", "uint64") >= this.deadline)
             this.Close()
     }
 

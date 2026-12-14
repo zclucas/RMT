@@ -250,7 +250,9 @@
             ; 日志页只有一张卡：通道级别、提示方式、目录都在这里，「还原本页」一起恢复。
             {id: "logChannels", fields: [{key: "LogChannelLevels", def: "system=warn,error;macro=info,warn,error", ctrl: "LogChannel_system", kind: "logChannels"}, {key: "LogWarnMode", def: 1, ctrl: "LogWarnMode_1", kind: "cmb0"}, {key: "LogErrorMode", def: 2, ctrl: "LogErrorMode_2", kind: "cmb0"}, {key: "LogDir", def: "", ctrl: "LogDirCon", kind: "txt"}]},
             {id: "wheel", fields: [{key: "FixedMenuWheel", def: false, ctrl: "WheelFixedPosCon", kind: "chk"}, {key: "MenuWheelShowTooltip", def: false, ctrl: "WheelShowTooltipCon", kind: "chk"}, {key: "MenuWheelSelectMode", def: 2, ctrl: "WheelSelectModeCon", kind: "cmb"}, {key: "MenuWheelScale", def: 100, ctrl: "WheelScaleCon", kind: "sld", val: "WheelScaleVal"}]},
-            {id: "countdown", fields: [{key: "CountDownStyle", def: 2, ctrl: "CountDownStyleCon", kind: "cmb"}, {key: "CountDownPadZero", def: true, ctrl: "CountDownPadCon", kind: "chk"}, {key: "CountDownAlpha", def: 70, ctrl: "CountDownAlphaCon", kind: "sld", val: "CountDownAlphaVal"}, {key: "CountDownFontSize", def: 15, ctrl: "CountDownFontCon", kind: "sld", val: "CountDownFontVal"}]},
+            {id: "countdown", fields: [{key: "CountDownStyle", def: 2, ctrl: "CountDownStyleCon", kind: "cmb"}
+                , {key: "CountDownShowName", def: true, ctrl: "CountDownShowNameCon", kind: "chk"}
+                , {key: "CountDownShowBackground", def: true, ctrl: "CountDownShowBackgroundCon", kind: "chk"}, {key: "CountDownPadZero", def: true, ctrl: "CountDownPadCon", kind: "chk"}, {key: "CountDownBackgroundAlpha", def: 50, ctrl: "CountDownBackgroundAlphaCon", kind: "sld", val: "CountDownBackgroundAlphaVal"}, {key: "CountDownFontSize", def: 15, ctrl: "CountDownFontCon", kind: "sld", val: "CountDownFontVal"}]},
             {id: "varMonitor", fields: [{key: "VarListenInteractive", def: false, ctrl: "VarMonitorInteractCon", kind: "chk"}, {key: "VarListenWidth", def: 400, ctrl: "VarMonitorWidthCon", kind: "sld", val: "VarMonitorWidthVal"}, {key: "VarListenHeight", def: 420, ctrl: "VarMonitorHeightCon", kind: "sld", val: "VarMonitorHeightVal"}, {key: "VarListenTransparency", def: 50, ctrl: "VarMonitorAlphaCon", kind: "sld", val: "VarMonitorAlphaVal"}, {key: "ListenVarPos", def: "", ctrl: "VarMonitorXCon", kind: "varPos"}]},
             {id: "uipanel", fields: [{key: "UIPanelBtnWidth", def: 80, ctrl: "UIPanelBtnWidthCon", kind: "sld", val: "UIPanelBtnWidthVal"}, {key: "UIPanelBtnHeight", def: 34, ctrl: "UIPanelBtnHeightCon", kind: "sld", val: "UIPanelBtnHeightVal"}, {key: "UIPanelCols", def: 3, ctrl: "UIPanelColsCon", kind: "sld", val: "UIPanelColsVal"}, {key: "UIPanelShowOnActive", def: true, ctrl: "UIPanelShowOnActiveCon", kind: "chk"}]},
             {id: "theme", fields: [{key: "AppTheme", def: "Default", ctrl: "ThemePresetCon", kind: "theme"}]},
@@ -459,9 +461,10 @@
                 this._ApplySettingUiScale(def)
             case "sld":
                 MainSoftData.%f.key% := def
-                try this.ui.Update(f.ctrl, "Value", String(def))
+                shown := this._ConvertSettingSliderValue(f.key, def)
+                try this.ui.Update(f.ctrl, "Value", String(shown))
                 if (f.HasOwnProp("val"))
-                    try this.ui.Update(f.val, "Text", String(def))
+                    try this.ui.Update(f.val, "Text", String(shown))
             case "varPos":
                 MainSoftData.ListenVarPos := def
                 pos := GetVariableMonitorPosition()
@@ -540,13 +543,23 @@
         this.MarkSettingDirty(ctrl)
     }
 
+    ; 监视器旧配置保存透明度，设置页显示可见度；两个方向都用相同的换算。
+    _ConvertSettingSliderValue(fieldName, value) {
+        if (fieldName == "CMDTransparency" || fieldName == "VarListenTransparency")
+            return 100 - Max(0, Min(100, value))
+        return value
+    }
+
     ; 滑块 → 写字段 + 同步数值框
     OnSettingSlider(fieldName, valName, mn, mx, state, ctrl, event) {
-        v := this.ui.Query(ctrl)
+        v := state.Get(ctrl, "")
         if (!IsNumber(v))
             return
         v := Max(mn, Min(mx, Integer(Round(Number(v)))))
-        MainSoftData.%fieldName% := v
+        stored := this._ConvertSettingSliderValue(fieldName, v)
+        if (MainSoftData.%fieldName% == stored)
+            return
+        MainSoftData.%fieldName% := stored
         this.MarkSettingDirty(ctrl)
         try this.ui.Update(valName, "Text", String(v))
     }
@@ -557,9 +570,11 @@
         if (t == "" || !IsNumber(t))
             return
         v := Max(mn, Min(mx, Integer(Round(Number(t)))))
-        MainSoftData.%fieldName% := v
-        this.MarkSettingDirty(ctrl)
-        try this.ui.Update(name, "Value", String(v))
+        MainSoftData.%fieldName% := this._ConvertSettingSliderValue(fieldName, v)
+        this.MarkSettingDirty(name)
+        try this.ui.BatchUpdate([
+            {ControlName: name, PropertyName: "Value", Value: String(v)},
+            {ControlName: ctrl, PropertyName: "Text", Value: String(v)}])
     }
 
     OnSettingBoundedIntText(fieldName, mn, mx, state, ctrl, event) {

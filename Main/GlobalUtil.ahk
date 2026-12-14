@@ -233,7 +233,7 @@ global MyCMDTipForceAction := CmdTipForceShow
 global MyExcuteRMTCMDAction := ExcuteRMTCMDAction
 global MySetTableItemState := SetTableItemState
 global MySetItemPauseState := SetItemPauseState
-global MyCountDownStart := (token, total, x, y, detached, name) => StartXamlCountDown(token, total, x, y, CountDownComplete.Bind(token), 0, name)
+global MyCountDownStart := (token, total, x, y, detached, name, options) => StartXamlCountDown(token, total, x, y, CountDownComplete.Bind(token), 0, name, options)
 global MyCountDownStop := CloseXamlCountDown
 global MyCountDownClose := CloseXamlCountDowns
 global MyShowPrompt := QueuePromptDisplay

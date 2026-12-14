@@ -26,21 +26,24 @@
 
     RefreshTree(itemID) {
         this.ClearMultiSelection()
-        CommandStr := this.MacroTreeViewCon.GetText(itemID)
-        paramsArr := StrSplit(CommandStr, "_")
-
-        subItem := this.MacroTreeViewCon.GetChild(itemID)
-        while (subItem) {
-            this.MacroTreeViewCon.Delete(subItem)
-            subItem := this.MacroTreeViewCon.GetChild(itemID)
+        tree := this.MacroTreeViewCon
+        CommandStr := tree.GetText(itemID)
+        tree.Opt("-Redraw")
+        try {
+            subItem := tree.GetChild(itemID)
+            while (subItem) {
+                tree.Delete(subItem)
+                subItem := tree.GetChild(itemID)
+            }
+            this.TreeAddBranch(itemID, CommandStr)
+            ; 先恢复断点标记，再用更新后的分支生成卡片。
+            this._ApplyBreakpoints(this._bpStr)
+            ; 编辑后展开当前指令及其分支，便于继续编辑。
+            tree.Modify(itemID, "Expand")
+            this.TreeExpandRecursive(itemID)
+        } finally {
+            tree.Opt("+Redraw")
         }
-        this.TreeAddBranch(itemID, CommandStr)
-        ; F5：增量重建子节点后按缓存断点串重放 Brk_ 标记（否则编辑容器后其子节点断点视觉丢失）
-        this._ApplyBreakpoints(this._bpStr)
-        ; 编辑后展开当前指令及其分支，便于继续编辑；不影响其它指令的折叠状态。
-        this.MacroTreeViewCon.Modify(itemID, "Expand")
-        this.TreeExpandRecursive(itemID)
-        this.MacroTreeViewCon.Render()
     }
 
     _IsTrueFalseCommand(cmd) {

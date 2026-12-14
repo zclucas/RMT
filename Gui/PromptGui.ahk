@@ -5,8 +5,6 @@ class PromptGui {
     _playHotkeys := []
     static WindowWidth := CmdEditorForm.Width
     static BodyInset := 16
-    static PairGap := 16
-    static TimePartWidth := 136
     static TimePartGap := 16
 
     __New() {
@@ -72,6 +70,7 @@ class PromptGui {
             . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="surface" Property="Background" Value="{DynamicResource EditHoverBg}"/></Trigger>'
             . '<Trigger Property="Tag" Value="1"><Setter TargetName="surface" Property="Background" Value="{DynamicResource BtnPressBg}"/></Trigger>'
             . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
+        chrome.BodyScroll.HorizontalScrollBarVisibility("Disabled")
         body := chrome.Body.Add("StackPanel").Margin(PromptGui.BodyInset ",14," PromptGui.BodyInset ",0")
         this.AddPair(body, &left, &right)
         this.AddField(left, "Type", "提示类型", PromptTypes())
@@ -81,9 +80,9 @@ class PromptGui {
         this.AddField(left, "AudioMode", "音频类型", ["系统提示音", "系统语音", "自定义音频"])
         this.AddField(left, "TipMode", "内容对象", ["文本", "图片"])
         this.AddField(left, "PasteMode", "操作", ["文本", "图片", "关闭", "关闭所有"])
-        this.AddField(left, "RegionMode", "操作", ["显示", "关闭"])
+        this.AddField(left, "RegionMode", "操作", ["显示", "关闭", "关闭所有"])
         this.AddField(left, "FlashMode", "显示屏", ["主屏", "副屏", "所有屏", "自定义"])
-        this.AddField(left, "CountDownMode", "操作", ["显示", "关闭", "关闭所有"])
+        this.AddField(left, "CountDownMode", "操作", PromptCountDownModes())
         this.AddField(right, "Beep", "提示音", PromptBeepModes())
         this.AddField(right, "AudioPlayback", "播放方式", ["后台播放", "使用播放器"])
         this.AddField(right, "TextSource", "内容来源", ["直接填写", "剪贴板"])
@@ -103,12 +102,12 @@ class PromptGui {
         this.AddField(right, "WaitEnd", "显示后", ["不等待", "等待结束"])
 
         this.AddPair(body, &left, &right)
-        this.AddField(left, "Param1", "时间戳", , "timestamp", GetLang("填写毫秒时间戳或选择时间变量。"))
-        this.AddCountDownTime(body)
-
-        this.AddPair(body, &left, &right)
         this.AddField(left, "PosX", "屏幕 X")
         this.AddField(right, "PosY", "屏幕 Y")
+
+        this.AddPair(body, &left, &right)
+        this.AddField(left, "Param1", "时间戳", , "timestamp", GetLang("填写毫秒时间戳或选择时间变量。"))
+        this.AddCountDownTime(body)
 
         this.AddRegionFields(body)
 
@@ -119,6 +118,7 @@ class PromptGui {
         this.AddField(left, "FlashDuration", "单次闪光", , , GetLang("每次闪光持续的毫秒数。"))
         this.AddField(right, "FlashCount", "闪光次数")
 
+        this.AddField(body, "SubMacro", "结束宏", , "macro")
         this.AddField(body, "ImagePath", "图片路径", , "file")
         this.AddField(body, "AudioPath", "音频路径", , "file")
         this.AddField(body, "Text", "提示内容", , "multiline")
@@ -139,7 +139,7 @@ class PromptGui {
         AddCmdOkBtn(buttons)
         template := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(template, "%app%", main.ToString()), "", this.OwnerHwnd)
-        CmdEditorForm.ApplyWindowSize(this.ui, title, this.LayoutWidth(), this.OwnerHwnd)
+        CmdEditorForm.ApplyWindowSize(this.ui, title, PromptGui.WindowWidth, this.OwnerHwnd)
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
         this.ui.OnEvent("Window", "LoadedHwnd", this.OnLoaded.Bind(this, this.ui))
@@ -161,6 +161,7 @@ class PromptGui {
         this.ui.OnEvent("AddValue", "Click", this.AppendSelection.Bind(this, true))
         this.ui.OnEvent("BrowseImagePath", "Click", this.Browse.Bind(this, "ImagePath", "Images (*.png; *.jpg; *.jpeg; *.bmp; *.gif; *.ico)"))
         this.ui.OnEvent("BrowseAudioPath", "Click", this.Browse.Bind(this, "AudioPath", "Audio (*.wav; *.mp3; *.wma; *.mid; *.midi)"))
+        this.ui.OnEvent("EditSubMacro", "Click", this.EditEndMacro.Bind(this))
         this.ui.OnEvent("CountDownName", "TextChanged", this.Refresh.Bind(this))
         this.ui.OnEvent("CountDownName", "SelectionChanged", this.Refresh.Bind(this))
         for name, field in this.fields {
@@ -173,6 +174,7 @@ class PromptGui {
             } else
                 this.ui.Update(name, "Text", name == "Remark" ? this.remark
                     : name == "Text" ? GetLangStr(this.data.Text, 1)
+                    : field.kind == "macro" ? GetLangMacro(this.data.%name%, 1)
                     : field.kind == "name" ? TranslateBuiltinVarReferences(this.data.%name%, true)
                     : name == "Param1" ? (this.data.Param2 == "时间戳" ? GetVariableComboText(GetGuiVarArr("timeVars", "timestamp"), this.data.Param1) : "")
                     : String(this.data.%name%))
@@ -183,17 +185,12 @@ class PromptGui {
     }
 
     AddPair(body, &left, &right) {
-        row := body.Add("Grid").Cols("*", PromptGui.PairGap, "*")
+        row := body.Add("Grid").Cols("*", CmdEditorForm.ColumnGap, "*")
         left := row.Add("StackPanel")
         right := row.Add("StackPanel").Grid_Column(2)
     }
 
     LabelColumnWidth() => CmdEditorForm.LabelWidth()
-
-    LayoutWidth() {
-        timeWidth := 3 * PromptGui.TimePartWidth + 2 * PromptGui.TimePartGap
-        return Max(PromptGui.WindowWidth, 2 * PromptGui.BodyInset + this.LabelColumnWidth() + timeWidth + 16)
-    }
 
     PairedInputWidth() => CmdEditorForm.FieldWidth
 
@@ -235,7 +232,7 @@ class PromptGui {
             target := row.Add("Grid").Grid_Row(1)
         } else {
             row.Height(32).MinHeight(32)
-            row.Cols(this.LabelColumnWidth(), kind == "file" || kind == "tools" ? "*" : CmdEditorForm.FieldWidth)
+            row.Cols(this.LabelColumnWidth(), "*")
             caption.TextWrapping("NoWrap").VerticalAlignment("Center").Margin("0")
             target := row.Add("Grid").Grid_Column(1)
         }
@@ -243,8 +240,10 @@ class PromptGui {
             return target
         if (kind == "timestamp")
             return this.AddEditableCombo(target, name, GetGuiVarArr("timeVars", "timestamp"))
-        if (kind == "name")
-            return this.AddEditableCombo(target, name, GetGuiVarReferences("text")).IsTextSearchEnabled("False")
+        if (kind == "name") {
+            items := name == "PasteName" ? GetGuiVarReferences() : GetGuiVarReferences("text")
+            return this.AddEditableCombo(target, name, items).IsTextSearchEnabled("False")
+        }
         if (options.Length) {
             index := 0
             for i, value in options {
@@ -252,26 +251,53 @@ class PromptGui {
                     index := i - 1
             }
             combo := CmdEditorForm.Combo(target, name).SelectedIndex(index)
-            for value in options
-                combo.Add("ComboBoxItem").Content(this.OptionCaption(name, value))
+            for value in options {
+                label := this.OptionCaption(name, value)
+                item := combo.Add("ComboBoxItem").Content(label)
+                if (name == "Type")
+                    this.AddTypeIcon(item, value)
+            }
             return combo
+        }
+        if (kind == "macro") {
+            target.Cols("*", 6, 28)
+            CmdEditorForm.IconButton(target, "Edit" name, 0xE70F, "编辑宏").Grid_Column(2).Height(28).MinHeight(28)
+            box := CmdEditorForm.TextBox(target, name).IsReadOnly("True")
+            hint := target.Add("TextBlock").Name(name "Placeholder").Text(GetLang("倒计时自然结束后执行此宏"))
+                .Margin("5,0").VerticalAlignment("Center").TextTrimming("CharacterEllipsis")
+                .Foreground("{DynamicResource TextSub}").Opacity("0.65").IsHitTestVisible("False")
+            style := hint.Add("TextBlock.Style").Add("Style").TargetType("TextBlock")
+            style.Add("Setter").Property("Visibility").Value("Collapsed")
+            style.Add("Style.Triggers").Add("DataTrigger").Binding("{Binding Text, ElementName=" name "}").Value("")
+                .Add("Setter").Property("Visibility").Value("Visible")
+            return box
         }
         if (kind == "file") {
             target.Cols("*", 6, 28)
             tip := name == "ImagePath" ? "选择图片" : "选择文件"
             CmdEditorForm.IconButton(target, "Browse" name, 0xE8E5, tip).Grid_Column(2)
                 .Height(28).MinHeight(28).FontSize(13).SetProp("AutomationProperties.Name", GetLang(tip))
+            if (name == "ImagePath")
+                return this.AddEditableCombo(target, name, GetGuiVarReferences()).IsTextSearchEnabled("False")
         }
         box := CmdEditorForm.TextBox(target, name, kind == "multiline" ? 112 : 28)
         if (name == "Duration" || name == "FlashDuration") {
             unitPadding := Ceil(XAMLHost.GetThemeFontSize()) + 3
-            target.Width(this.PairedInputWidth()).HorizontalAlignment("Left")
             box.Padding("1.5,0," unitPadding ",0")
             target.Add("TextBlock").Name(name "Unit").Text("ms").IsHitTestVisible("False")
                 .HorizontalAlignment("Right").VerticalAlignment("Center").Margin("0,0,6,0")
                 .Foreground("{DynamicResource TextSub}")
         }
         return box
+    }
+
+    AddTypeIcon(item, value) {
+        static glyphs := Map("软件弹窗", 0xE8A7, "音频", 0xE767, "临时提示", 0xE7E7,
+            "自由贴", 0xE70B, "区域高亮", 0xE7A8, "屏幕边缘闪光", 0xE945, "倒计时", 0xE916)
+        panel := item.Add("ComboBoxItem.ContentTemplate").Add("DataTemplate").Add("StackPanel").Orientation("Horizontal")
+        panel.Add("TextBlock").Text(Chr(glyphs[value])).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets")
+            .FontSize(16).Margin("0,0,6,0").VerticalAlignment("Center").Foreground("{DynamicResource TextSub}")
+        panel.Add("TextBlock").SetMarkup("Text", "{Binding}").VerticalAlignment("Center")
     }
 
     AddEditableCombo(parent, name, items) {
@@ -298,9 +324,10 @@ class PromptGui {
     }
 
     AddCountDownParts(body, prefix, label, values, maxHour) {
-        partWidth := PromptGui.TimePartWidth, gap := PromptGui.TimePartGap
+        gap := PromptGui.TimePartGap
         row := this.AddField(body, prefix, label, , "tools", prefix == "CountDownClock"
-            ? GetLang("按时、分、秒填写一天中的时刻。") : GetLang("按时、分、秒填写持续时间。")).Cols(partWidth, gap, partWidth, gap, partWidth)
+            ? GetLang("按时、分、秒填写一天中的时刻。") : GetLang("按时、分、秒填写持续时间。"))
+        row.Cols("*", gap, "*", gap, "*")
         for i, part in ["Hour", "Min", "Sec"] {
             col := (i - 1) * 2
             if (i > 1)
@@ -348,7 +375,7 @@ class PromptGui {
         flash := type == "屏幕边缘闪光"
         audio := type == "音频"
         countdown := type == "倒计时"
-        showTimer := countdown && data.CountDownMode == "显示"
+        showTimer := countdown && CountDownShows(data.CountDownMode)
         tipText := tip && data.TipMode == "文本"
         pasteText := paste && data.PasteMode == "文本"
         pasteShown := paste && (data.PasteMode == "文本" || data.PasteMode == "图片")
@@ -359,7 +386,8 @@ class PromptGui {
             case "AudioMode": return audio
             case "TipMode": return tip
             case "PasteMode": return paste
-            case "RegionMode", "RegionName": return region
+            case "RegionMode": return region
+            case "RegionName": return region && data.RegionMode != "关闭所有"
             case "FlashMode": return flash
             case "CountDownMode": return countdown
             case "CountDownName": return countdown && data.CountDownMode != "关闭所有"
@@ -380,7 +408,7 @@ class PromptGui {
             case "Duration": return tip || showRegion
             case "FlashDuration", "FlashCount": return flash
             case "Monitors": return flash && data.FlashMode == "自定义"
-            case "Param2", "WaitEnd": return showTimer
+            case "Param2", "WaitEnd", "SubMacro": return showTimer
             case "CountDownDuration": return showTimer && data.Param2 == "时长"
             case "CountDownClock": return showTimer && data.Param2 == "时刻"
             case "Param1": return showTimer && data.Param2 == "时间戳"
@@ -605,8 +633,9 @@ class PromptGui {
                 continue
             value := state.Get(name, "")
             data.%name% := name == "Text" ? GetLangStr(value, 2)
+                : field.kind == "macro" ? GetLangMacro(value, 2)
                 : field.kind == "name" ? TranslateBuiltinVarReferences(Trim(value)) : Trim(value)
-            if (name != "Text" && field.kind != "name" && data.%name% == "")
+            if (name != "Text" && field.kind != "name" && field.kind != "macro" && data.%name% == "")
                 throw ValueError(GetLang("提示参数不能为空") ": " GetLang(field.label))
         }
         if (this.FieldVisible("Text", data) && data.Type != "区域高亮" && Trim(data.Text) == "") {
@@ -616,7 +645,7 @@ class PromptGui {
         }
         if (this.PickMode(data) == "area")
             this.ReadRegion(data, state)
-        if (data.Type == "倒计时" && data.CountDownMode == "显示")
+        if (data.Type == "倒计时" && CountDownShows(data.CountDownMode))
             this.ReadCountDownTime(data, state)
         for name, range in Map("PosX", [-32768, 32767], "PosY", [-32768, 32767],
             "Duration", [1, 600000], "FlashDuration", [50, 5000], "FlashCount", [1, 20]) {
@@ -628,6 +657,23 @@ class PromptGui {
         if (this.FieldVisible("Monitors", data) && !InStr(data.Monitors, "{"))
             PromptMonitorNumbers(data.Monitors)
         return data
+    }
+
+    EditEndMacro(*) {
+        ui := this.ui
+        if (!IsObject(ui) || this._closed)
+            return
+        if (!this.HasOwnProp("EndMacroGui"))
+            this.EndMacroGui := MacroEditGui()
+        this.EndMacroGui.OwnerHwnd := MainSoftData.IsModalSubGui ? ui.wpfHwnd : ""
+        this.EndMacroGui.ParentTile := GetLang("倒计时") " · " GetLang("结束宏") " - "
+        this.EndMacroGui.SureBtnAction := (commands) => this.UpdateEndMacro(ui, commands)
+        this.EndMacroGui.ShowGui(ui.Query("SubMacro"), true)
+    }
+
+    UpdateEndMacro(ui, commands) {
+        if (this.ui == ui && !this._closed)
+            ui.Update("SubMacro", "Text", GetLangMacro(commands, 1))
     }
 
     ReadCountDownTime(data, state) {
@@ -717,6 +763,8 @@ class PromptGui {
         }
         this.ui := ""
         this._closed := true
+        if (this.HasOwnProp("EndMacroGui"))
+            try this.EndMacroGui._CloseWindow()
     }
 
     Close(*) {

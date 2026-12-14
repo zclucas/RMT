@@ -18,7 +18,7 @@ NormalizeKeyPickerName(name) {
     return name
 }
 
-; 按键/后台按键/按键检测：窗口打开时按物理键自动勾选对应按钮
+; 按键/按键检测：窗口打开时按物理键自动勾选对应按钮
 class KeyPickerHook {
     static MouseKeys := ["WheelUp", "WheelDown", "WheelLeft", "WheelRight", "XButton1", "XButton2"]
 

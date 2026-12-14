@@ -84,9 +84,16 @@ class PromptRegionDisplay {
         wasCritical := A_IsCritical
         Critical("On")
         try {
-            if (data.HasProp("RegionMode") && data.RegionMode == "关闭") {
-                this.Close(name)
-                return
+            if (data.HasProp("RegionMode")) {
+                switch data.RegionMode {
+                    case "关闭所有":
+                        for entry in this.Active.Clone()
+                            entry.Overlay.Close()
+                        return
+                    case "关闭":
+                        this.Close(name)
+                        return
+                }
             }
             overlay := PromptOutline(data.Color, data.Thickness, this.Forget.Bind(this))
             try {

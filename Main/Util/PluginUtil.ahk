@@ -16,6 +16,7 @@
 ; 所以状态放全局，不能用函数内 static（外部无法清除）。
 global OpenCvEnsureTried := false
 global OpenCvEnsureReason := ""
+global OpenCvEnsureLoadError := 0
 global OpenCvEnsureDiagnostics := ""
 
 OpenCvDllDir() {
@@ -37,15 +38,16 @@ GetMissingVcRuntime() {
 
 ; 运行库补齐后调用，让下一次 OpenCvEnsure() 重新尝试加载
 OpenCvResetEnsureCache() {
-    global OpenCvEnsureTried, OpenCvEnsureReason, OpenCvEnsureDiagnostics
+    global OpenCvEnsureTried, OpenCvEnsureReason, OpenCvEnsureDiagnostics, OpenCvEnsureLoadError
     OpenCvEnsureTried := false
     OpenCvEnsureReason := ""
+    OpenCvEnsureLoadError := 0
     OpenCvEnsureDiagnostics := ""
 }
 
 ; 确保 OpenCV DLL 可用。返回 "" 表示可用；否则返回失败原因（会话内只诊断/加载一次，避免刷日志）。
 OpenCvEnsure() {
-    global OpenCvEnsureTried, OpenCvEnsureReason, OpenCvEnsureDiagnostics
+    global OpenCvEnsureTried, OpenCvEnsureReason, OpenCvEnsureDiagnostics, OpenCvEnsureLoadError
 
     if (IsOpenCvLoaded())
         return ""
@@ -85,6 +87,7 @@ OpenCvEnsure() {
 
     OpenCvEnsureTried := true
     OpenCvEnsureReason := reason
+    OpenCvEnsureLoadError := loadError
     if (reason != "") {
         ; 诊断失败不能影响启动；保留原始加载错误码，不让后续探测覆盖它。
         OpenCvEnsureDiagnostics := Format("阶段={}；Win32Error={} (0x{:X})", loadStage, loadError, loadError)

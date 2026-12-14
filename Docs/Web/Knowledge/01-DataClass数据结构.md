@@ -82,7 +82,6 @@ Wheel 和 Panel 的触发通常在模块上，条目是扇区或按钮；普通�
 | 如果Pro | `CompareProData` | `CompareProFile.toml` |
 | 运算 | `OperationData` | `OperationFile.toml` |
 | 后台鼠标 | `BGMouseData` | `BGMouseFile.toml` |
-| 后台按键 | `BGKeyData` | `BGKeyFile.toml` |
 | 文本处理 | `TextOpsData` | `TextOpsFile.toml` |
 | Timing | `TimingData` | `TimingFile.toml` |
 | 数组 | `ArrayData` | `ArrayFile.toml` |
@@ -105,7 +104,7 @@ Wheel 和 Panel 的触发通常在模块上，条目是扇区或按钮；普通�
 | 图形节点 | `MacroGraphNode` | `GraphNodeFile.toml` |
 | 图形开始节点 | `MacroGraphStartNode` | `GraphStartNodeFile.toml` |
 | 间隔 | `IntervalData` | `IntervalFile.toml` |
-| 按键 | `KeyDataConfig` | `KeyDataFile.toml` |
+| 按键（屏幕 / 目标窗口） | `KeyDataConfig` | `KeyDataFile.toml` |
 | 移动 / 鼠标移动 | `MoveDataConfig` | `MoveDataFile.toml` |
 | RMT指令 | `RMTCMDData` | `RMTCMDFile.toml` |
 | 等待 | `WaitData` | `WaitFile.toml` |

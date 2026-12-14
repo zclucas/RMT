@@ -555,7 +555,7 @@ CmdEditorTitleIcon(title) {
             ["按键检测", "Images\Soft\KeyListen.png"],
             ["手柄检测", "Images\Soft\JoyListen.png"],
             ["后台鼠标", "Images\Soft\Mouse.png"],
-            ["后台按键", "Images\Soft\BGKey.png"],
+            ["后台按键", "Images\Soft\Key.png"],
             ["增量移动", "Images\Soft\DeltaMove.png"],
             ["移动", "Images\Soft\Move.png"],
             ["RMT指令", "Images\Soft\RmtCommand.png"],
@@ -1864,13 +1864,14 @@ class RmtFormLabel extends XAMLElement {
             [0xE7AD, "角度|旋转"], ; Rotate
             [0xE71E, "缩放值"], ; Zoom
             [0xE799, "宽高|窗口宽高|轮盘大小|按钮宽度|按钮高度|屏幕宽度|屏幕高度|大小"], ; AspectRatio
+            [0xE895, "结束宏"], ; Flow：倒计时结束后执行的宏
             [0xE916, "时长|任务时长|运行时长|显示时长|每次间隔|点击间隔|滚动间隔|点击时长|长按时间|触发时间|时间量|间隔|超时|超时(ms)|采样间隔(ms)|采样间隔|检测间隔(ms)|延时|持续时间|单次闪光|触发时长"], ; Stopwatch
             [0xE917, "时间|计时方式|时间戳|开始时间|启动时间|结束时间|目标时间|时间A|时间B|点击时间"], ; Clock
             [0xE787, "日期|周期"], ; Calendar
             [0xE8EE, "次数|循环次数|搜索次数|点击次数|滚动次数|调用次数|闪光次数|偏移次数|提取次数"], ; RepeatAll
             [0xEA37, "起始序号|序号位数|序号|索引|子索引|宏序号|轮盘序号|选项序号|列号|行号|终止列|终止行|终止列号|终止行号|表格列号|表格行号|表名或序号|1.|2.|3.|4.|5.|6."], ; List
             [0xED5E, "分割长度|文本长度|长度"], ; Ruler
-            [0xE94C, "透明度|不透明度|写入比例|比例|置信度|IoU|掩膜下限|关键点阈值|覆盖率下限"], ; CalculatorPercentage
+            [0xE94C, "可见度|写入比例|比例|置信度|IoU|掩膜下限|关键点阈值|覆盖率下限"], ; CalculatorPercentage
             [0xEC4A, "速度|移动速度|轨迹速度|速度(0~100)"], ; SpeedHigh
             [0xE9D5, "状态|是否存在|存在|激活|最小化|最大化|置顶|元素状态|写入状态|加载状态|勾选状态|展开状态|开关状态|控件状态|等待状态|选中状态|超时状态|检测状态"], ; CheckList
             [0xEF90, "条件|逻辑关系|条件关系|判断条件|判断依据"], ; Flow
@@ -1900,7 +1901,7 @@ class RmtFormLabel extends XAMLElement {
             [0xE8B5, "来源|内容来源|文本来源|检测来源|提取来源|数据源"], ; Import
             [0xE8D2, "字体|软件字体|字体大小|文字大小|字号"], ; Font
             [0xEF90, "开始时|结束时|终止时|交互时|播放时|显示后|暂停时|取消时|找到后|超时后|超时处理"], ; Flow
-            [0xE7E7, "提示|提示类型|通知"], ; ActionCenterNotification
+            [0xE7E7, "提示|通知"], ; ActionCenterNotification
             [0xEC34, "时间格式|格式|拼接符号|拼接分隔符"], ; FormatText
             [0xE77B, "作者|桌宠"], ; Contact
             [0xE893, "步进|跳过指令"], ; Next

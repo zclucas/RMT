@@ -30,9 +30,12 @@ class AiDirectNative {
         return names
     }
 
-    static AddCatalog(catalog) {
-        for name, help in this.Names()
+    static AddCatalog(catalog, includeLegacy := false) {
+        for name, help in this.Names() {
+            if (name == "后台按键" && !includeLegacy)
+                continue
             catalog[name] := {source: name, help: help " parameters={data:{字段:值}}，先单独查询本指令取得defaults；只填需要覆盖的字段，字段名及大小写须一致。结果包含输出变量和消息；executed仅表示处理器返回，必须核验实际效果。", fields: "data", required: "data"}
+        }
     }
 
     static Coverage(catalog) {
@@ -41,6 +44,8 @@ class AiDirectNative {
             "Excel", "Excel读取/Excel写入", "控件信息", "控件列表", "抓图", "截图")
         result := Map()
         for name in MacroCommandActions() {
+            if (name == "后台按键")
+                continue
             if (catalog.Has(name))
                 result[name] := Map("status", "direct", "command", name)
             else if (aliases.Has(name))

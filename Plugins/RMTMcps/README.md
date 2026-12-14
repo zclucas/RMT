@@ -15,7 +15,7 @@ RMT 本地使用 `RMTMcps.Core.dll`，与 `Newtonsoft.Json.dll`、`Tomlyn.dll` �
 <!-- RMT_AI_PROMPT_BEGIN -->
 ## 内置 AI 能力参考（RMTMcps）
 
-内置本地助手会优先预备本轮所需的真实工具参数；已直接提供 `mcp_generate_rmt_config`、`mcp_parse_rmt` 等工具时直接调用，不重复发现。这些是内置助手对同一个 MCP 工具的直连入口，外部 MCP 服务仍使用原工具名。未预备时，通过 RMT 的 `mcp_tools` 发现工具，再用 `mcp_call` 调用 DLL 提供的工具。执行仍受 RMT 的权限和审批约束。工具名称和参数以运行时返回的 schema 为准。
+通过 RMT 的 `mcp_tools` 发现工具，再用 `mcp_call` 调用 DLL 提供的工具。执行仍受 RMT 的权限和审批约束。工具名称和参数以运行时返回的 schema 为准。
 
 生成单条指令先调用 `rmt_instruction_schema(kind)`，读取 `example`、`field_help`、默认字段和选项，再调用 `generate_rmt_instruction(kind, config, options)`。example.config 放 config，其余顶层结构化字段放 options；不要猜字段、序列码或界面序号。完整配置仍用 `generate_rmt_config(spec)`；旧 spec_json 字符串仅作兼容。指令生成只保存配置，不执行浏览器、进程、AI 或模型操作。
 
@@ -78,7 +78,7 @@ RMT 本地使用 `RMTMcps.Core.dll`，与 `Newtonsoft.Json.dll`、`Tomlyn.dll` �
   - `variable`/`变量`、`ex_variable`/`变量提取` → VariableFile / ExVariableFile
   - `loop`/`循环`、`compare`/`如果`、`compare_pro`/`如果Pro`
   - `output`/`输出`、`run`/`运行`、`submacro`/`宏操作`、`operation`/`运算`
-  - `mmpro`/`移动Pro`、`bg_mouse`/`后台鼠标`、`bg_key`/`后台按键`
+  - `mmpro`/`移动Pro`、`bg_mouse`/`后台鼠标`
   - `text_ops`/`文本处理`、`array`/`数组`、`input`/`输入`、`file_io`/`文件读写`
   - `window`/`窗口管理`、`key_check`/`按键检测`、`comment`/`注释`、`screenshot`/`抓图`
   - `graph_node`/`图形节点`、`graph_start`/`图形开始节点`
@@ -360,11 +360,11 @@ changes_json={"data_configs": {"变量1": {"CopyVariableArr": ["99", "0", "0", "
 
 参数落在 `DeltaMoveFile.toml`，字段为 `DeltaX`、`DeltaY`、`Count`、`Interval`。旧游戏视角的生成别名仍可用。
 
-#### 后台按键
+#### 按键（目标窗口）
 
-`{"type":"bg_key","window":"记事本⎖Notepad⎖notepad.exe","keys":["LCtrl","a"],"action":"点击","duration":15,"count":2,"interval":40}` 向匹配窗口发送按键消息。组合键按数组顺序按下、逆序松开，目标窗口须支持后台消息。`window` 省略时沿用宏绑定窗口。`duration` 是按下到松开的毫秒数，`interval` 是多次点击间的毫秒数，`count` 是正整数次数。
+`{"type":"key","operation_type":"目标窗口","window":"记事本⎖Notepad⎖notepad.exe","keys":["LCtrl","a"],"action":"点击","duration":15,"count":2,"interval":40}` 向匹配窗口发送按键消息。组合键按数组顺序按下、逆序松开，目标窗口须支持后台消息。`window` 省略时沿用宏绑定窗口。`duration` 是按下到松开的毫秒数，`interval` 是多次点击间的毫秒数，`count` 是正整数次数。
 
-`BGKeyFile.toml` 使用 `FrontStr`、`KeyArr`、`Type`、`ClickTime`、`ClickCount`、`ClickInterval`。使用「松开」时，在同一宏里先向相同目标按下这些键。多个匹配窗口时，建议用精确标题或句柄选择一个目标。
+`KeyDataFile.toml` 以 `按键序号` 保存，`OperationType` 为 `目标窗口`，其余参数包括 `FrontStr`、`KeyArr`、`Type`、`ClickTime`、`ClickCount`、`ClickInterval`。使用「松开」时，在同一宏里先向相同目标按下这些键。多个匹配窗口时，建议用精确标题或句柄选择一个目标。
 
 #### 后台鼠标
 
@@ -529,7 +529,7 @@ AstrBot 等沙盒与宿主机文件系统隔离，**不要**对宿主机 `output
 - `.\build.ps1` 打包时会自动把 `Release.README.md`、`mcp.example.json` 复制进 `Release\`。
 - 重新打包 exe 后：替换本目录 `RMTMcps.exe`，并核对本文（尤其 `RMT_AI_PROMPT` 标记段）是否仍一致。**无需改 AHK。**
 - 内置 AI 只注入标记段；改标记段时注意控制长度（避免撑爆每次对话的 system prompt）。
-- Python 源码可独立维护于其它目录；本目录只放 **exe + 配置示例 + 本文档**。
+- 本目录包含 C# 托管启动 EXE、核心 DLL 及依赖、配置示例和部署说明；编译与测试使用仓库中的 PowerShell 脚本。
 
 
 #### 等待

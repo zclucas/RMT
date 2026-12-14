@@ -49,7 +49,7 @@ class MacroGraphFormalMixin {
             GetLang("数组"), this.ArrayGui,
             GetLang("RMT指令"), this.RMTCMDGui,
             GetLang("后台鼠标"), this.BGMouseGui,
-            GetLang("后台按键"), this.BGKeyGui,
+            GetLang("后台按键"), this.KeyGui,
             GetLang("窗口管理"), this.WindowManageGui,
             GetLang("窗口信息"), this.WindowInfoGui,
             GetLang("窗口操作"), this.WindowAdjustGui,
@@ -1128,9 +1128,11 @@ class MacroGraphFormalMixin {
         ci := d.HasOwnProp("clickInterval") ? d.clickInterval : 100
         isClick := tt == "点击"
         body.Add("TextBlock").Name("BgkKeys_" id).Text(keyStr).Foreground("{DynamicResource EditText}").FontWeight("Bold").FontSize(this._MGFontSize(13)).TextWrapping("Wrap")
-        frontRow := body.Add("StackPanel").Name("BgkFrontRow_" id).Orientation("Horizontal").Margin("0,5,0,0")
-        this._MakeWindowBindingCombo(frontRow, "BgkFront_" id, fs, "130")
-        frontRow.Add("Button").Name("BgkFrontEdit_" id).Content(GetLang("编辑")).FontSize(this._MGFontSize(11)).Height("20").Margin("4,0,0,0").Padding("8,0").Cursor("Hand")
+        frontRow := body.Add("DockPanel").Name("BgkFrontRow_" id).Margin("0,5,0,0")
+        CmdEditorForm.Label(frontRow, "目标窗口").DockPanel_Dock("Left").Width(lw)
+        frontRow.Add("Button").Name("BgkFrontEdit_" id).Content(GetLang("编辑")).DockPanel_Dock("Right")
+            .FontSize(this._MGFontSize(11)).Height("20").Margin("4,0,0,0").Padding("8,0").Cursor("Hand")
+        this._MakeWindowBindingCombo(frontRow, "BgkFront_" id, fs, "Auto")
         this._AddComboRow(body, "BgkTypeRow_" id, GetLang("按键操作"), "BgkTypeCmb_" id, typeNames, this._KeyActionIndex(tt), true, true, lw, cw)
         this._AddFieldRow(body, "BgkTimeRow_" id, GetLang("点击时长"), "BgkTime_" id, ctm, isClick, true, "", "", "", lw, cw, , GetLang("从按下到松开的毫秒数。"))
         this._AddFieldRow(body, "BgkCountRow_" id, GetLang("点击次数"), "BgkCount_" id, cc, isClick, true, "", "", "", lw, cw)
@@ -1168,12 +1170,12 @@ class MacroGraphFormalMixin {
         fields := WindowInfoFields(atKey)
         Loop 7 {
             prop := "wmResultVar" A_Index
-            label := A_Index <= fields.Length ? GetLang(fields[A_Index]) : ""
+            label := A_Index <= fields.Length ? GetLang(fields[A_Index]) : (A_Index == 6 ? GetLang("可见度") : "")
             this._AddEditableComboRow(body, "WmResultRow" A_Index "_" id, label, "WmResult" A_Index "_" id, atKey == "匹配窗口列表" ? GetArrayVariableNames() : varList,
                 d.HasOwnProp(prop) ? d.%prop% : WindowResultDefaultName(d.HasOwnProp("wmActionType") ? d.wmActionType : "激活窗口", A_Index), A_Index <= fields.Length, lw, cw, "WmResultLabel" A_Index "_" id, GetLang(WindowInfoFieldTip(atKey, A_Index)))
         }
         this._AddEditableComboRow(body, "WmTitleRow_" id, GetLang("新标题"), "WmTitle_" id, GetGuiVarReferences("text"), TranslateBuiltinVarReferences(d.HasOwnProp("wmNewTitle") ? d.wmNewTitle : "", true), isTitle, lw, cw)
-        this._AddEditableComboRow(body, "WmTransRow_" id, GetLang("透明度"), "WmTrans_" id, varList, d.HasOwnProp("wmTransparency") ? d.wmTransparency : "80", isTrans, lw, cw)
+        this._AddEditableComboRow(body, "WmTransRow_" id, GetLang("可见度"), "WmTrans_" id, varList, d.HasOwnProp("wmTransparency") ? d.wmTransparency : "80", isTrans, lw, cw)
     }
 
     _FillKeyCheckBody(id, d, body) {

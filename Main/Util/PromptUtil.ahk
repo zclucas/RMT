@@ -12,8 +12,9 @@ class PromptData {
         this.PasteMode := "文本"
         this.PastePosition := "鼠标位置"
         this.FlashMode := "主屏"
-        this.CountDownMode := "显示"
+        this.CountDownMode := "数字显示"
         this.CountDownName := ""
+        this.SubMacro := ""
         this.Text := ""
         this.ImageSource := "文件"
         this.TextSource := "直接填写"
@@ -97,7 +98,7 @@ OnPrompt(tableItem, cmd, index) {
         }
         data.PosX := PromptInt(resolve(data.PosX), -32768, 32767)
         data.PosY := PromptInt(resolve(data.PosY), -32768, 32767)
-        if (data.CountDownMode == "显示") {
+        if (CountDownShows(data.CountDownMode)) {
             if (CountDownKind(data) == "时长") {
                 for name, limit in Map("Hour", 8760, "Min", 525600, "Sec", 31536000) {
                     data.%name% := PromptInt(resolve(data.%name%), 0, limit)
@@ -109,9 +110,12 @@ OnPrompt(tableItem, cmd, index) {
         return
     }
     if (data.Type == "区域高亮") {
-        data.RegionName := Trim(replace(data.RegionName))
-        if (data.RegionMode == "关闭") {
-            request := {Type: data.Type, RegionMode: data.RegionMode, RegionName: data.RegionName}
+        if (data.RegionMode != "关闭所有")
+            data.RegionName := Trim(replace(data.RegionName))
+        if (data.RegionMode == "关闭" || data.RegionMode == "关闭所有") {
+            request := {Type: data.Type, RegionMode: data.RegionMode}
+            if (data.RegionMode == "关闭")
+                request.RegionName := data.RegionName
             if (MyShowPrompt(JSON.stringify(request, 0)) == false)
                 throw Error(GetLang("提示请求发送失败"))
             return

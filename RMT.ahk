@@ -59,7 +59,7 @@ RunStartupCommandsAfterUI() {
     ; 避开开窗/拉起 Worker 的高峰；加载在 DLL 线程里做，主线程不阻塞。
     SetTimer(() => L2dHost.StartIfEnabled(), -1500)
     SetTimer(SttWarmupStreamAsync, -2000)
-    ; VC++ 运行库自检：齐全时静默返回；缺了才问一次，排在开窗高峰之后。
+    ; VC++ 运行库自检：结合 OpenCV 的实际加载结果，排在开窗高峰之后。
     SetTimer(VcRuntimeStartupCheck, -2500)
     ; 手柄组件自检：排在运行库之后，避免两个询问框叠在一起
     SetTimer(DirectXStartupCheck, -6000)

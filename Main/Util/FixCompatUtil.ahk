@@ -6,10 +6,11 @@
 #Include "Compatv1-3-5.ahk"
 #Include "Compatv1-3-10.ahk"
 #Include "Compatv1-3-11.ahk"
+#Include "Compatv1-3-12.ahk"
 #Include "UIMacroSchema.ahk"
 
 ; 配置格式版本独立于 RMPK 容器版本和软件构建版本。
-Compat_CurrentVersion() => "1.3.11"
+Compat_CurrentVersion() => "1.3.12"
 Compat_VersionFile(dir) => dir "\RmtVersion.toml"
 
 Compat_ReadVersion(dir) {
@@ -48,7 +49,8 @@ Compat_UpgradeDir(dir, installed := false) {
     upgradeControls := version == "1.3.8"
     upgradeOperands := version == "1.3.9"
     upgradeAssignments := version == "1.3.10"
-    if (version != "" && version != "1.2.2" && version != Compat_CurrentVersion() && !upgradePreview && !upgradeMove && !upgradeControls && !upgradeOperands && !upgradeAssignments)
+    upgradeKeys := version == "1.3.11" || version == "1.3"
+    if (version != "" && version != "1.2.2" && version != Compat_CurrentVersion() && !upgradePreview && !upgradeMove && !upgradeControls && !upgradeOperands && !upgradeAssignments && !upgradeKeys)
         throw Error("不支持直接升级配置版本 " version "。请选择 RMT 1.2.2 的配置，或使用当前版本导出的配置。")
     loop files, dir "\*.toml" {
         CfgInvalidate(A_LoopFileFullPath)
@@ -84,6 +86,8 @@ Compat_UpgradeDir(dir, installed := false) {
     if (version == "1.2.2" || upgradePreview || upgradeMove || upgradeControls || upgradeOperands)
         changed := Compat13_UpgradeConditionOperands(dir) || changed
     changed := Compat13_UpgradeVariableAssignments(dir) || changed
+    if (version != Compat_CurrentVersion())
+        changed := Compat13_UpgradeTargetWindowKeys(dir) || changed
     ; 路径搬迁不是版本升级：同版本包导入也需要定位包内图片。
     loop files, dir "\*.toml" {
         path := A_LoopFileFullPath
@@ -97,14 +101,14 @@ Compat_UpgradeDir(dir, installed := false) {
     }
     CfgFlushDir(dir)
     ; 转换与写盘完成后才更新版本，失败时可重新执行。
-    if (version == "1.2.2" || upgradePreview || upgradeMove || upgradeControls || upgradeOperands || upgradeAssignments) {
+    if (version == "1.2.2" || upgradePreview || upgradeMove || upgradeControls || upgradeOperands || upgradeAssignments || upgradeKeys) {
         Compat_WriteVersion(dir, Compat_CurrentVersion())
         changed := true
     }
     return changed
 }
 
-; 启动前只读检查：软件版本与配置格式分别判断，F4/F5 即使格式号相同也能识别。
+; 启动前只读检查：优先判断配置格式和宏结构；缺少格式号时才参考软件版本。
 Compat_StartupNeedsUpgrade(root) {
     setting := root "\Setting"
     if (!DirExist(setting))
@@ -114,12 +118,14 @@ Compat_StartupNeedsUpgrade(root) {
         dirs.Push(A_LoopFileFullPath)
     current := RmtRelease.Version(RMT_VERSION)
     for dir in dirs {
-        app := RmtRelease.Version(CfgRead(Compat_VersionFile(dir), "RMT", "AppVersion", ""))
-        if (IsObject(app) && RmtRelease.Compare(app, current) < 0)
-            return true
         version := Compat_ReadVersion(dir)
         if (version != "" && version != Compat_CurrentVersion())
             return true
+        if (version == "") {
+            app := RmtRelease.Version(CfgRead(Compat_VersionFile(dir), "RMT", "AppVersion", ""))
+            if (IsObject(app) && RmtRelease.Compare(app, current) < 0)
+                return true
+        }
         path := dir "\MacroFile.toml"
         if (!FileExist(path))
             continue
@@ -157,24 +163,15 @@ Compat_UpgradeInstalledSettings(root) {
     profiles := []
     try {
         DirCopy(current, paths.Stage)
-        Compat_UpgradeDir(paths.Stage, true)
+        Compat_UpgradeInstalledDir(paths.Stage)
         loop files, paths.Stage "\*", "D" {
             dir := A_LoopFileFullPath
-            if (!FileExist(dir "\MacroFile.ini") && !FileExist(dir "\MacroFile.toml") && !FileExist(Compat_VersionFile(dir)))
+            if (!FileExist(dir "\MacroFile.ini") && !FileExist(dir "\MacroFile.toml")
+                && !FileExist(dir "\MainSettings.ini") && !FileExist(Compat_VersionFile(dir)))
                 continue
             profiles.Push(A_LoopFileName)
-            Compat_UpgradeDir(dir, true)
-            MacroFile := dir "\MacroFile.toml"
-            TimingFile := dir "\TimingFile.toml"
-            if (FileExist(MacroFile))
-                LoadCurMacroSetting()
-            Compat_FlushProfile(dir)
-            CfgWrite(RMT_VERSION, Compat_VersionFile(dir), "RMT", "AppVersion")
-            CfgFlushDir(dir)
+            Compat_UpgradeInstalledDir(dir)
         }
-        Compat_WriteVersion(paths.Stage, Compat_CurrentVersion())
-        CfgWrite(RMT_VERSION, Compat_VersionFile(paths.Stage), "RMT", "AppVersion")
-        CfgFlushDir(paths.Stage)
         Compat_InstallStagedTree(paths.Stage, current, paths.Backup,
             Compat_RepairInstalledSettings.Bind(current, profiles))
         return paths.Backup
@@ -184,6 +181,19 @@ Compat_UpgradeInstalledSettings(root) {
         if (DirExist(paths.Stage))
             try DirDelete(paths.Stage, true)
     }
+}
+
+Compat_UpgradeInstalledDir(dir) {
+    global MacroFile, TimingFile
+    Compat_UpgradeDir(dir, true)
+    MacroFile := dir "\MacroFile.toml"
+    TimingFile := dir "\TimingFile.toml"
+    if (FileExist(MacroFile))
+        LoadCurMacroSetting()
+    Compat_FlushProfile(dir)
+    Compat_WriteVersion(dir, Compat_CurrentVersion())
+    CfgWrite(RMT_VERSION, Compat_VersionFile(dir), "RMT", "AppVersion")
+    CfgFlushDir(dir)
 }
 
 Compat_ConfirmStartupUpgrade(root) {

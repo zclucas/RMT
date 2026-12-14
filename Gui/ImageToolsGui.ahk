@@ -434,7 +434,7 @@ class ToolImageGui {
                         panel.ToolTip(GetLang("先涂抹抠图，再替换透明区域的背景。"))
 
                     case "watermark":
-                        for spec in [["内容", "ImageWatermark", ""], ["字体大小", "ImageFontSize", "24"], ["不透明度", "ImageOpacity", "65"], ["颜色", "ImageWatermarkColor", "FFFFFF"]]
+                        for spec in [["内容", "ImageWatermark", ""], ["字体大小", "ImageFontSize", "24"], ["可见度", "ImageOpacity", "65"], ["颜色", "ImageWatermarkColor", "FFFFFF"]]
                             this.Input(this.ParameterRow(panel, spec[1]).Margin("0,0,12,0"), spec[2], spec[3])
                         this.AddChoice(panel, "位置", "ImagePosition", ["右下角", "左上角", "右上角", "左下角", "居中"])
                 }

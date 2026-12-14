@@ -114,7 +114,7 @@ public partial class AhkWpfEngine
                 if (_hud != null)
                     HudRefreshFromShared();
                 else
-                    XamlAsyncRefresh(hwnd);
+                    XamlAsyncRefresh(hwnd, wParam.ToInt32());
             }
             catch { }
             handled = true;
