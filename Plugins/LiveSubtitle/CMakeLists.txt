@@ -23,7 +23,11 @@ add_library(TranslationCoreInternal OBJECT
 )
 
 set(WHISPER_SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../Test/whisper_src")
-set(WHISPER_LIB_PATH "${WHISPER_SRC_DIR}/build/src/Release/whisper.lib")
+if(CMAKE_SIZEOF_VOID_P EQUAL 4)
+    set(WHISPER_LIB_PATH "${WHISPER_SRC_DIR}/build_x86/src/Release/whisper.lib")
+else()
+    set(WHISPER_LIB_PATH "${WHISPER_SRC_DIR}/build/src/Release/whisper.lib")
+endif()
 
 target_include_directories(TranslationCoreInternal
     PUBLIC

@@ -8,7 +8,8 @@ class TimingScheduler {
     static _EnsureDll() {
         if (TimingScheduler._dllLoaded)
             return
-        dllPath := A_ScriptDir "\Plugins\TimingScheduler\TimingScheduler.dll"
+        arch := (A_PtrSize == 8) ? "x64" : "x86"
+        dllPath := A_ScriptDir "\Plugins\TimingScheduler\" arch "\TimingScheduler.dll"
         if (!DllCall("LoadLibraryW", "Str", dllPath, "Ptr"))
             throw OSError("Failed to load TimingScheduler.dll: " dllPath)
         TimingScheduler._dllLoaded := true
