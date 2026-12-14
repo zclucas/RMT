@@ -113,7 +113,7 @@ class RmtDownloadManager {
         return id
     }
 
-    static Retry(id) {
+    static Retry(id, sourceUrl := "") {
         previousCritical := A_IsCritical
         Critical("On")
         try {
@@ -124,7 +124,7 @@ class RmtDownloadManager {
                 return false
             this.RequireOnline()
             this._DeleteJobFiles(job)
-            this.Enqueue(job.name, job.urls, job.targetPath, job.minBytes, job.timeoutSec, job.onComplete, job.resourceCatalog)
+            this.Enqueue(job.name, sourceUrl == "" ? job.urls : [sourceUrl], job.targetPath, job.minBytes, job.timeoutSec, job.onComplete, job.resourceCatalog)
             return true
         } finally Critical(previousCritical)
     }

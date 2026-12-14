@@ -84,10 +84,8 @@ class RmtExtensionCatalog {
             entry := this.NewEntry("stt:" code, "语音模型 · " SttEngine.LanguageModels[code].label, "stt")
             entry.language := code
             entry.description := Format(GetLang("将语音实时转换为{}"), GetLang(languages.Get(code, info.label)))
-            entry.url := spec["url"]
-            entry.urls := [entry.url]
-            if ((alternative := RmtDownloadDirectUrl(entry.url)) != "")
-                entry.urls.Push(alternative)
+            entry.urls := spec["urls"]
+            entry.url := entry.urls[1]
             entry.icon := 0xE720
             entry.dir := spec["dir"]
             entry.bytes := spec["exactBytes"]
@@ -114,8 +112,9 @@ class RmtExtensionCatalog {
             entry := this.NewEntry("ai:" name, name, "ai")
             entry.description := spec.description
             entry.icon := 0xE99A, entry.dir := AiLocalModels.Dir() "\models"
-            entry.url := AiLocalModels.ModelUrl(name), entry.urls := [entry.url], entry.bytes := spec.bytes
             entry.files := AiLocalModels.ModelFiles(name)
+            entry.urls := entry.files[1].urls
+            entry.url := entry.urls[1], entry.bytes := spec.bytes
         }
     }
 
@@ -204,8 +203,10 @@ class RmtExtensionCatalog {
     static HasUrl(entry, url) {
         if (entry.kind == "ai") {
             for file in entry.files
-                if (file.url == url)
-                    return true
+                for candidate in file.urls
+                    if (candidate == url)
+                        return true
+            return false
         }
         for candidate in entry.urls
             if (candidate == url)
@@ -270,7 +271,7 @@ class RmtExtensionCatalog {
             } else if (entry.kind == "stt")
                 SttGui._BeginModelDownload(entry.language, urls[1])
             else if (entry.kind == "ai")
-                AiLocalModels.DownloadModel(entry.name)
+                AiLocalModels.DownloadModel(entry.name, backup)
             else if (entry.kind == "translate")
                 TranslateGui.BeginModelDownload(entry.model, urls)
             else if (entry.kind == "viiper")

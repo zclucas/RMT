@@ -696,8 +696,17 @@ class DownloadManagerGui {
                         RmtDownloadManager.Cancel(member)
                     else if (action == "Delete")
                         RmtExtensionCleanup.DeleteJob(RmtDownloadManager.jobs[member])
-                    else if (action == "Retry")
-                        RmtDownloadManager.Retry(member)
+                    else if (action == "Retry") {
+                        sources := AiLocalModels.DependencyUrls(RmtDownloadManager.jobs[member])
+                        selected := ""
+                        if (sources.Length) {
+                            selected := RmtDownloadSource.Choose(Format(GetLang("请选择“{}”的下载源。"), job.name),
+                                GetLang("下载"), sources, this.ui.wpfHwnd)
+                            if (selected == "")
+                                return
+                        }
+                        RmtDownloadManager.Retry(member, selected)
+                    }
                 }
             }
         } catch as error {
