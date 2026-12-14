@@ -9,9 +9,9 @@ class RmtReleaseScan {
         req := ComObject("WinHttp.WinHttpRequest.5.1")
         try {
             ; 与扩展目录一致，显式启用 TLS 1.2，并保留系统证书校验。
-            req.Option[9] := 0x800
             req.setTimeouts(4500, 4500, 4500, 6500)
             req.open("GET", url, true)
+            req.Option[9] := 0x800
             req.setRequestHeader("User-Agent", "RMT-Updater")
             req.send()
             ; 等待异步响应并取得连接错误；单读 readyState 会把失败误报为超时。
@@ -30,8 +30,13 @@ class RmtReleaseScan {
             ; AHK 的 COM 异常将 HRESULT 放在消息开头，并不提供 Number 属性。
             if (RegExMatch(detail, "i)^\(0x([0-9a-f]{8})\)", &code)) {
                 number := Integer("0x" code[1])
-                ; 部分进程的系统安全通道初始化失败，交由系统 curl 独立进程请求。
-                ; 只处理通道内部错误，不绕过证书校验，也不更换更新源。
+                ; 旧系统的 WinHTTP 可能拒绝 TLS 1.2 参数，或无法初始化安全通道。
+                if ((number == 0x80070057 || number == 0x80072F7D) && VerCompare(A_OSVersion, "6.2") < 0) {
+                    try return this.RequestLegacy(url, deadline)
+                    catch as legacyErr
+                        throw Error("WinHTTP (" Format("0x{:08X}", number) ") · " legacyErr.Message)
+                }
+                ; 系统安全通道初始化失败时也可交给独立的 curl 进程。
                 if (number == 0x80072F7D && this.CurlPath() != "")
                     return this.RequestCurl(url, deadline)
                 detail := number == 0x80072EE2 ? "请求超时"
@@ -41,6 +46,46 @@ class RmtReleaseScan {
             throw Error(detail " · " url)
         } finally {
             try req.abort()
+        }
+    }
+
+    static RequestLegacy(url, deadline) {
+        if (A_TickCount >= deadline)
+            throw Error("请求超时 · " url)
+        if (!RegExMatch(url, '^https://[^"\r\n]+$') || InStr(url, "'"))
+            throw ValueError("无效的更新地址")
+        powershell := A_WinDir "\System32\WindowsPowerShell\v1.0\powershell.exe"
+        path := A_Temp "\RMT-Release-" ProcessExist() "-" A_TickCount "-" Random(100000, 999999)
+        target := StrReplace(path, "'", "''")
+        ; Win7 自带 PowerShell 2.0；已更新的 .NET 3.5.1 可用 TLS 1.2 编号 3072。
+        script := "$ErrorActionPreference = 'Stop'; "
+            . "[Net.ServicePointManager]::SecurityProtocol = [Enum]::ToObject([Net.SecurityProtocolType], 3072); "
+            . "$request = [Net.HttpWebRequest]::Create('" url "'); "
+            . "$request.UserAgent = 'RMT-Updater'; $request.AllowAutoRedirect = $false; "
+            . "$response = $request.GetResponse(); "
+            . "try { if ([int]$response.StatusCode -ne 200) { exit 1 }; "
+            . "$inputStream = $response.GetResponseStream(); $output = [IO.File]::Create('" target ".part'); "
+            . "try { $buffer = New-Object byte[] 8192; "
+            . "while (($count = $inputStream.Read($buffer, 0, $buffer.Length)) -gt 0) { $output.Write($buffer, 0, $count) } "
+            . "} finally { $output.Dispose() } "
+            . "} finally { $response.Dispose() }; "
+            . "[IO.File]::Move('" target ".part', '" target "')"
+        try {
+            Run('"' powershell '" -NoProfile -NonInteractive -Command "' script '"', , "Hide", &pid)
+            remaining := Max(0, (deadline - A_TickCount) / 1000)
+            if (ProcessWaitClose(pid, remaining)) {
+                try ProcessClose(pid)
+                try ProcessWaitClose(pid, 0.25)
+                throw Error("请求超时 · " url)
+            }
+            if (!FileExist(path))
+                throw Error("TLS 1.2 备用请求失败 · " url)
+            return FileRead(path, "UTF-8")
+        } finally {
+            for file in [path, path ".part"] {
+                if (FileExist(file))
+                    try FileDelete(file)
+            }
         }
     }
 
@@ -103,7 +148,7 @@ class RmtReleaseScan {
     static GitHubHtml(current, deadline) {
         base := "https://github.com"
         repo := "/zclucas/RMT/releases/"
-        html := this.Request(base repo, deadline)
+        html := this.Request(base RTrim(repo, "/"), deadline)
         assets := []
         found := false
         pos := 1

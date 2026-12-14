@@ -379,7 +379,8 @@
                 isSel := IsInteger(sel) ? (k == Integer(sel) + (zero ? 1 : 0)) : (it == sel)
                 if (isSel)
                     selIdx := k - 1
-                descAttr := descriptions.Length ? ' Tag="' this._XmlEsc(GetLang(descriptions[k])) '" ToolTip="' this._XmlEsc(this._SettingRowSummary(name, GetLang(descriptions[k]))) '"' : ""
+                ; 查询选中项会优先取 Tag，说明文字只放在 ToolTip。
+                descAttr := descriptions.Length ? ' ToolTip="' this._XmlEsc(this._SettingRowSummary(name, GetLang(descriptions[k]))) '"' : ""
                 if (name == "CmbLang") {
                     official := OfficialLanguages()
                     itemsXaml .= LanguageOptionXaml(it, it, official.Has(it) ? official[it].flag : "")

@@ -1525,7 +1525,6 @@
         if (fieldName == "AiAccessMode" && this.HasOwnProp("_aiAccessSyncing") && this._aiAccessSyncing)
             return
         if (fieldName == "AiAccessMode") {
-            ; 设置页的选项 Tag 用于显示权限说明，Query(ctrl) 返回的是说明而非权限名。
             index := this.ui.Query(ctrl ">SelectedIndex")
             if (!IsInteger(index) || index < 0 || index >= AiAssist.AccessLabels.Length)
                 return
@@ -1535,7 +1534,7 @@
             MainSoftData.AiAccessMode := mode
             this._AiRefreshAccess()
         } else if (fieldName == "OCRTypeValue") {
-            ; 选项 Tag 保存说明文字，且显示顺序与 RuntimeChoice 历史编号不同，需按索引映射后再转回配置编号。
+            ; 显示顺序与 RuntimeChoice 历史编号不同，按界面选项转换回配置编号。
             index := this.ui.Query(ctrl ">SelectedIndex")
             ocrChoices := ["RapidOCR", "RapidOCRLite", "Tesseract OCR", "Windows OCR"]
             if (!IsInteger(index) || index < 0 || index >= ocrChoices.Length)
