@@ -2,20 +2,50 @@
 
 class TimingScheduler {
 
+    static _dllLoaded := false
+    static _WM_SCHEDULER := 0x8101
+
+    static _EnsureDll() {
+        if (TimingScheduler._dllLoaded)
+            return
+        dllPath := A_ScriptDir "\Plugins\TimingScheduler\TimingScheduler.dll"
+        if (!DllCall("LoadLibraryW", "Str", dllPath, "Ptr"))
+            throw OSError("Failed to load TimingScheduler.dll: " dllPath)
+        TimingScheduler._dllLoaded := true
+    }
+
     __New(tableID) {
+        TimingScheduler._EnsureDll()
         this.tableID := tableID
-        ; MinHeap 不認識事件欄位，由呼叫端提供排序規則。
-        this.heap := MinHeap((a, b) => a.time < b.time)
-        this.timerFunc := ObjBindMethod(this, "OnTimer")
         this._durationDeadlines := Map()
         this._durationGenerations := Map()
         this._endGeneration := 0
         this.running := false
 
+        this._ts := DllCall("TimingScheduler\TS_Create", "Ptr")
+        this._msgHandler := ObjBindMethod(this, "_OnSchedulerMessage")
+        OnMessage(TimingScheduler._WM_SCHEDULER, this._msgHandler)
+        DllCall("TimingScheduler\TS_SetNotifyWindow", "Ptr", this._ts, "Ptr", A_ScriptHwnd, "UInt", TimingScheduler._WM_SCHEDULER)
+
         ; 定時表配置變更 → 重建調度堆
         global MyHotReloadBus
         if (IsSet(MyHotReloadBus) && IsObject(MyHotReloadBus))
             MyHotReloadBus.Subscribe(ObjBindMethod(this, "OnConfigChanged"), (t) => this._IsTimingTable(t))
+    }
+
+    __Delete() {
+        if (this.HasOwnProp("_msgHandler") && this._msgHandler) {
+            OnMessage(TimingScheduler._WM_SCHEDULER, this._msgHandler, 0)
+            this._msgHandler := ""
+        }
+        if (this.HasOwnProp("_ts") && this._ts) {
+            DllCall("TimingScheduler\TS_Destroy", "Ptr", this._ts)
+            this._ts := 0
+        }
+    }
+
+    _OnSchedulerMessage(wParam, lParam, msg, hwnd) {
+        this.OnTimer()
     }
 
     _IsTimingTable(t) {
@@ -53,13 +83,13 @@ class TimingScheduler {
             return
         HandleOnSoftStart(tableItem, this)
         this.running := true
+        DllCall("TimingScheduler\TS_Start", "Ptr", this._ts)
         this.Rebuild()
     }
 
     Stop() {
         this.running := false
-        this.StopTimers()
-        this.heap.Clear()
+        DllCall("TimingScheduler\TS_Stop", "Ptr", this._ts)
         this._durationDeadlines.Clear()
         this._durationGenerations.Clear()
         this._endGeneration++
@@ -69,24 +99,19 @@ class TimingScheduler {
         if (!this.running)
             return
         this.running := false
-        this.StopTimers()
+        DllCall("TimingScheduler\TS_Suspend", "Ptr", this._ts)
     }
 
     Resume() {
         if (this.running)
             return
         this.running := true
-        this.ScheduleNext()
-    }
-
-    ; 整個排程器只管理一個 Windows Timer。
-    StopTimers() {
-        SetTimer(this.timerFunc, 0)
+        DllCall("TimingScheduler\TS_Resume", "Ptr", this._ts)
     }
 
     Rebuild() {
-        this.StopTimers()
-        this.heap.Clear()
+        DllCall("TimingScheduler\TS_Suspend", "Ptr", this._ts)
+        DllCall("TimingScheduler\TS_Clear", "Ptr", this._ts)
         this._endGeneration++
 
         tableItem := this._GetTable()
@@ -94,19 +119,20 @@ class TimingScheduler {
             return
 
         now := UnixNow()
+        nowUtc := DllCall("TimingScheduler\TS_UnixNowMs", "Int64")
         for index, item in tableItem.Items {
             if (!TimingCheckItemIfValid(tableItem, index))
                 continue
             Data := GetMacroCMDData(item.TimingSerial)
             nextTime := CalculateNextStamp(Data, now)
             if (nextTime)
-                this.heap.Push({ time: nextTime, kind: "trigger", index: index })
+                DllCall("TimingScheduler\TS_PushEvent", "Ptr", this._ts, "Int64", nowUtc + (nextTime - now), "Int", 1, "Int64", index, "Int64", 0, "Int64", 0, "Int")
         }
 
         ; Rebuild 不丟失仍有效的固定時長截止時間。
         for id, deadline in this._durationDeadlines {
             generation := this._durationGenerations.Has(id) ? this._durationGenerations[id] : 0
-            this.heap.Push({ time: deadline, kind: "duration", itemID: id, generation: generation })
+            DllCall("TimingScheduler\TS_PushEvent", "Ptr", this._ts, "Int64", deadline, "Int", 2, "Int64", 0, "Int64", Integer(id), "Int64", generation, "Int")
         }
 
         this.ScheduleEndCheck()
@@ -114,12 +140,11 @@ class TimingScheduler {
     }
 
     ScheduleNext() {
-        if (!this.running || this.heap.IsEmpty()) {
-            SetTimer(this.timerFunc, 0)
+        if (!this.running || DllCall("TimingScheduler\TS_Size", "Ptr", this._ts, "Int") == 0) {
+            DllCall("TimingScheduler\TS_Suspend", "Ptr", this._ts)
             return
         }
-        next := this.heap.Peek()
-        this.SetOneShotTimer(this.timerFunc, next.time - UnixNow())
+        DllCall("TimingScheduler\TS_Resume", "Ptr", this._ts)
     }
 
     ; 將下一個 EndStamp 也作為一般事件放入同一個 MinHeap。
@@ -144,37 +169,36 @@ class TimingScheduler {
         }
 
         if (nextEnd) {
-            this.heap.Push({ time: nextEnd, kind: "end", generation: this._endGeneration })
+            nowUtc := DllCall("TimingScheduler\TS_UnixNowMs", "Int64")
+            DllCall("TimingScheduler\TS_PushEvent", "Ptr", this._ts, "Int64", nowUtc + (nextEnd - now), "Int", 3, "Int64", 0, "Int64", 0, "Int64", this._endGeneration, "Int")
         }
-    }
-
-    SetOneShotTimer(timerFunc, delayMs) {
-        if (delayMs < 1)
-            delayMs := 1
-        else if (delayMs > 2147483647)
-            delayMs := 2147483647
-        SetTimer(timerFunc, -delayMs)
     }
 
     OnTimer() {
         if (!this.running)
             return
 
+        nowMs := DllCall("TimingScheduler\TS_UnixNowMs", "Int64")
         now := UnixNow()
-        while (!this.heap.IsEmpty()) {
-            event := this.heap.Peek()
-            if (event.time > now)
-                break
-            event := this.heap.Pop()
+        buf := Buffer(40 * 32, 0)
+        while ((count := DllCall("TimingScheduler\TS_PollDueEvents", "Ptr", this._ts, "Int64", nowMs, "Ptr", buf.Ptr, "Int", 32, "Int")) > 0) {
+            Loop count {
+                off := (A_Index - 1) * 40
+                evTime := NumGet(buf, off, "Int64")
+                evIndex := NumGet(buf, off + 8, "Int64")
+                evItemId := NumGet(buf, off + 16, "Int64")
+                evGen := NumGet(buf, off + 24, "Int64")
+                evKind := NumGet(buf, off + 32, "Int")
 
-            switch event.kind {
-                case "trigger":
-                    this._ProcessTrigger(event, now)
-                case "end":
-                    if (event.generation == this._endGeneration)
-                        this._ProcessEndCheck(now)
-                case "duration":
-                    this._ProcessDuration(event, now)
+                switch evKind {
+                    case 1:
+                        this._ProcessTrigger({ time: evTime, index: evIndex }, now)
+                    case 3:
+                        if (evGen == this._endGeneration)
+                            this._ProcessEndCheck(now)
+                    case 2:
+                        this._ProcessDuration({ time: evTime, itemID: String(evItemId), generation: evGen }, now)
+                }
             }
         }
         this.ScheduleNext()
@@ -205,9 +229,11 @@ class TimingScheduler {
                 this._ArmTaskDuration(tableItem, index, Data)
         }
 
-        nextTime := CalculateNextStamp(Data, event.time)
-        if (nextTime)
-            this.heap.Push({ time: nextTime, kind: "trigger", index: index })
+        nextTime := CalculateNextStamp(Data, now)
+        if (nextTime) {
+            nowUtc := DllCall("TimingScheduler\TS_UnixNowMs", "Int64")
+            DllCall("TimingScheduler\TS_PushEvent", "Ptr", this._ts, "Int64", nowUtc + (nextTime - now), "Int", 1, "Int64", index, "Int64", 0, "Int64", 0, "Int")
+        }
     }
 
     _ProcessEndCheck(now) {
@@ -243,11 +269,11 @@ class TimingScheduler {
         secs := GetTimingDurationSeconds(Data)
         if (secs < 1)
             return
-        deadline := UnixNow() + secs * 1000
+        deadline := DllCall("TimingScheduler\TS_UnixNowMs", "Int64") + secs * 1000
         this._durationDeadlines[id] := deadline
         generation := (this._durationGenerations.Has(id) ? this._durationGenerations[id] : 0) + 1
         this._durationGenerations[id] := generation
-        this.heap.Push({ time: deadline, kind: "duration", itemID: id, generation: generation })
+        DllCall("TimingScheduler\TS_PushEvent", "Ptr", this._ts, "Int64", deadline, "Int", 2, "Int64", 0, "Int64", Integer(id), "Int64", generation, "Int")
     }
 
     _ProcessDuration(event, now) {
@@ -256,7 +282,7 @@ class TimingScheduler {
             return
         if (!this._durationGenerations.Has(id) || this._durationGenerations[id] != event.generation)
             return
-        if (event.time > now)
+        if (event.time > DllCall("TimingScheduler\TS_UnixNowMs", "Int64"))
             return
 
         this._durationDeadlines.Delete(id)
@@ -281,78 +307,6 @@ class TimingScheduler {
 }
 
 ; 通用最小堆：排序完全由外部比較器決定，不綁定任何資料欄位。
-; compare(a, b) 回傳 true，代表 a 的優先級高於 b（應排在 b 前面）。
-class MinHeap {
-
-    __New(compare) {
-        if (!IsObject(compare))
-            throw TypeError("MinHeap requires a comparison function.")
-        this.heap := []
-        this.compare := compare
-    }
-
-    Push(item) {
-        this.heap.Push(item)
-        this._Up(this.heap.Length)
-    }
-
-    Pop() {
-        if (this.heap.Length = 0)
-            return ""
-        if (this.heap.Length = 1)
-            return this.heap.Pop()
-        top := this.heap[1]
-        this.heap[1] := this.heap.Pop()
-        this._Down(1)
-        return top
-    }
-
-    Peek() {
-        return this.heap.Length ? this.heap[1] : ""
-    }
-
-    IsEmpty() {
-        return this.heap.Length = 0
-    }
-
-    Clear() {
-        this.heap := []
-    }
-
-    Size() {
-        return this.heap.Length
-    }
-
-    _Up(i) {
-        while (i > 1) {
-            p := i // 2
-            if (!(this.compare)(this.heap[i], this.heap[p]))
-                break
-            this._Swap(i, p)
-            i := p
-        }
-    }
-
-    _Down(i) {
-        len := this.heap.Length
-        while (i * 2 <= len) {
-            c := i * 2
-            if (c + 1 <= len && (this.compare)(this.heap[c + 1], this.heap[c]))
-                c++
-            if (!(this.compare)(this.heap[c], this.heap[i]))
-                break
-            this._Swap(i, c)
-            i := c
-        }
-    }
-
-    _Swap(a, b) {
-        tmp := this.heap[a]
-        this.heap[a] := this.heap[b]
-        this.heap[b] := tmp
-    }
-}
-
 CalculateNextStamp(Data, baseStamp) {
     if (!Data.HasOwnProp("StartStamp") || !IsNumber(Data.StartStamp))
         return 0
@@ -442,7 +396,6 @@ TimingCheckItemIfValid(tableItem, index) {
         && (item.Macro != "")
         && !item.Forbid
         && !GetItemFoldForbidState(tableItem, index)
-        && HasTimingConfig(item)
 }
 
 HandleOnSoftStart(tableItem, scheduler := "") {
