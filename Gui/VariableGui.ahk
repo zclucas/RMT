@@ -29,7 +29,6 @@ class VariableGui {
             try SafeGuiFromHwnd(this.OwnerHwnd).Opt("+Disabled")
         }
         this.Init(cmd)      ; 在 Show 前设值（wpfHwnd 未建，BatchUpdate 入队，窗口创建时一起应用）
-        this.OnRefresh()
         this._ShowWindow()
     }
 
@@ -142,7 +141,7 @@ class VariableGui {
         this.ui.OnEvent("BtnSystemVarHelp", "Click", XamlWin.BindCurrent(this, "OnSystemVarHelp"))
         BindCmdEditorChrome(this.ui, "#指令手册/变量", XamlWin.BindCurrent(this, "TriggerMacro"), "!l")
         this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "OnClickSureBtn"))
-        this.ui.OnEvent("BtnAddVar", "Click", ObjBindMethod(this, "OnAddVarRow"))
+        this.ui.OnEvent("BtnAddVar", "Click", XamlWin.BindCurrent(this, "OnAddVarRow"))
         ; 行内 OpType/EditChar/DelRow 在 _RebuildRows / 增量追加时绑定
     }
 
@@ -192,11 +191,6 @@ class VariableGui {
             batch.Push(CmdEditorForm.ComboItemUpdate(comboName, it))
         }
         batch.Push({ControlName: comboName, PropertyName: "Text", Value: text})
-    }
-
-    _OpTypeValue(i) {
-        v := IsObject(this.ui) ? this.ui.Query("OpType" i ">SelectedIndex") : ""
-        return CmdEnumFromIndex(v, CmdEnumVariableNames())
     }
 
     _UiOpIndex(i) {
@@ -376,9 +370,9 @@ class VariableGui {
             toIdx := this.Data.ToggleArr.Length
         loop (toIdx - fromIdx + 1) {
             i := fromIdx + A_Index - 1
-            this._Bind("OpType" i, "SelectionChanged", ObjBindMethod(this, "OnRefresh"))
-            this._Bind("EditChar" i, "Click", ObjBindMethod(this, "OnClickEditChar", i))
-            this._Bind("DelRow" i, "Click", ObjBindMethod(this, "OnDelVarRow", i))
+            this._Bind("OpType" i, "SelectionChanged", XamlWin.BindCurrent(this, "OnRefresh", i))
+            this._Bind("EditChar" i, "Click", XamlWin.BindCurrent(this, "OnClickEditChar", i))
+            this._Bind("DelRow" i, "Click", XamlWin.BindCurrent(this, "OnDelVarRow", i))
         }
     }
 
@@ -410,7 +404,8 @@ class VariableGui {
                 RmtDialog.Info(Format(GetLang("最多添加 {1} 个变量"), VariableGui.MaxVarRows))
                 return
             }
-            this._ReadVariableRows()
+            if (!this._ReadVariableRows())
+                return
             n := this.Data.ToggleArr.Length + 1
             this.Data.ToggleArr.Push(1)
             this.Data.OperaTypeArr.Push("赋值")
@@ -421,7 +416,6 @@ class VariableGui {
             this.ui.Update("VarRowsPanel", "AddXamlItem", this._VarRowXml(n))
             this._BindRowEvents(n, n)
             this._FillRows(n, n)
-            ; 新行已是「赋值」且已填值；勿走 OnRefresh 整表重填下拉（行多时会 IPC 超时）。
         } catch as e {
             msg := ""
             try msg := Trim(String(e.Message))
@@ -440,10 +434,10 @@ class VariableGui {
             RmtDialog.Info(GetLang("至少保留一个变量"))
             return
         }
-        this._ReadVariableRows()
+        if (n > this.Data.ToggleArr.Length || !this._ReadVariableRows())
+            return
         this._RemoveVarRow(n)
         this._RebuildRows()
-        this.OnRefresh()
     }
 
     _RemoveVarRow(n) {
@@ -469,27 +463,30 @@ class VariableGui {
         return []
     }
 
-    OnRefresh(state := "", ctrl := "", event := "") {
-        if (!IsObject(this.ui))
+    ; 建行时已经设置各列显隐。切换类型只刷新当前行，保留其它行的输入状态。
+    OnRefresh(i, *) {
+        if (!IsObject(this.ui) || i > this.Data.ToggleArr.Length)
             return
-        firstRandom := this._OpTypeValue(1) == "随机数值"
+        key := "OpType" i ">SelectedIndex"
+        state := this.ui.Query(key, "Copy" i)
+        index := state.Get(key, -1)
+        if (!IsInteger(index) || index < 0 || !state.Has("Copy" i))
+            return
+        type := CmdEnumFromIndex(index, CmdEnumVariableNames())
+        random := type == "随机数值"
+        copyOn := type == "赋值" || type == "系统" || type == "时间"
         batch := []
-        batch.Push({ControlName: "VarHeaderPanel", PropertyName: "ClearItems", Value: ""})
-        batch.Push({ControlName: "VarHeaderPanel", PropertyName: "AddXamlItem", Value: this._VarHeaderXml(firstRandom)})
-        loop this.Data.ToggleArr.Length {
-            i := A_Index
-            type := this._OpTypeValue(i)
-            random := type == "随机数值"
-            copyOn := type == "赋值" || type == "系统" || type == "时间"
-            batch.Push({ControlName: "CopyCell" i, PropertyName: "Visibility", Value: random ? "Collapsed" : "Visible"})
-            for cell in ["MinCell", "MaxCell"]
-                batch.Push({ControlName: cell i, PropertyName: "Visibility", Value: random ? "Visible" : "Collapsed"})
-            batch.Push({ControlName: "Copy" i, PropertyName: "Visibility", Value: copyOn ? "Visible" : "Hidden"})
-            batch.Push({ControlName: "HintCopy" i, PropertyName: "Visibility", Value: copyOn ? "Hidden" : "Visible"})
-            batch.Push({ControlName: "EditChar" i, PropertyName: "Visibility", Value: type == "赋值" ? "Visible" : "Collapsed"})
-            value := this.ui.Query("Copy" i)
-            this._BatchSetCombo(batch, "Copy" i, this.GetGuiVarArrByType(type), value)
+        if (i == 1) {
+            batch.Push({ControlName: "VarHeaderPanel", PropertyName: "ClearItems", Value: ""})
+            batch.Push({ControlName: "VarHeaderPanel", PropertyName: "AddXamlItem", Value: this._VarHeaderXml(random)})
         }
+        batch.Push({ControlName: "CopyCell" i, PropertyName: "Visibility", Value: random ? "Collapsed" : "Visible"})
+        for cell in ["MinCell", "MaxCell"]
+            batch.Push({ControlName: cell i, PropertyName: "Visibility", Value: random ? "Visible" : "Collapsed"})
+        batch.Push({ControlName: "Copy" i, PropertyName: "Visibility", Value: copyOn ? "Visible" : "Hidden"})
+        batch.Push({ControlName: "HintCopy" i, PropertyName: "Visibility", Value: copyOn ? "Hidden" : "Visible"})
+        batch.Push({ControlName: "EditChar" i, PropertyName: "Visibility", Value: type == "赋值" ? "Visible" : "Collapsed"})
+        this._BatchSetCombo(batch, "Copy" i, this.GetGuiVarArrByType(type), state["Copy" i])
         this.ui.BatchUpdate(batch)
     }
 
@@ -620,9 +617,8 @@ class VariableGui {
     }
 
     TriggerMacro(*) {
-        if (!this.CheckIfValid())
+        if (!this._ReadVariableRows(true))
             return
-        this._ReadVariableRows()
         RmtDialog.Info(this._PreviewResult(), GetLang("变量预览"), this.Hwnd())
     }
 
@@ -662,21 +658,13 @@ class VariableGui {
     }
 
     OnClickSureBtn(state, ctrl, event) {
-        if (!this.CheckIfValid())
+        if (!this._ReadVariableRows(true))
             return
         CommandStr := this.SaveVariableData()
         action := this.SureBtnAction
         this._CloseWindow()
         if (action != "")
             action(CommandStr)
-    }
-
-    CheckIfValid() {
-        loop this.Data.ToggleArr.Length {
-            if (!CheckVarNameIfValid(this.ui.Query("Var" A_Index)))
-                return false
-        }
-        return true
     }
 
     _GenerateRemark(data) {
@@ -704,27 +692,61 @@ class VariableGui {
         return RTrim(remark, "&")
     }
 
-    _ReadVariableRows() {
-        this.Data.IsIgnoreExist := this.ui.Query("IsIgnoreExist") == "True" ? 1 : 0
+    _ReadVariableRows(validate := false) {
+        names := ["IsIgnoreExist", "RemarkCon"]
+        loop this.Data.ToggleArr.Length {
+            i := A_Index
+            names.Push("Var" i, "OpType" i ">SelectedIndex", "Copy" i, "Min" i, "Max" i)
+        }
+        ; 在同一份快照上校验并保存，防止取值中途切换行或关闭窗口。
+        ui := this.ui
+        if (!IsObject(ui))
+            return false
+        try state := ui.Query(names*)
+        catch Error as err {
+            if (this.ui == ui) {
+                try RMTLogUi("变量窗口", "读取失败 " err.Message, RMT_LV_WARN)
+                RmtDialog.Info(GetLang("配置尚未保存，请稍后重试。"), "", this.Hwnd())
+            }
+            return false
+        }
+        if (this.ui != ui || names.Length != 2 + 5 * this.Data.ToggleArr.Length)
+            return false
+        for name in names {
+            if (!state.Has(name)) {
+                RmtDialog.Info(GetLang("配置尚未保存，请稍后重试。"), "", this.Hwnd())
+                return false
+            }
+        }
+        types := CmdEnumVariableNames()
+        loop this.Data.ToggleArr.Length {
+            index := state["OpType" A_Index ">SelectedIndex"]
+            if (!IsInteger(index) || index < 0 || index >= types.Length)
+                return false
+            if (validate && !CheckVarNameIfValid(state["Var" A_Index]))
+                return false
+        }
+        this.Data.IsIgnoreExist := state["IsIgnoreExist"] == "True" ? 1 : 0
         loop this.Data.ToggleArr.Length {
             i := A_Index
             this.Data.ToggleArr[i] := 1
-            this.Data.VariableArr[i] := GetVarName(this.ui.Query("Var" i))
-            this.Data.OperaTypeArr[i] := this._OpTypeValue(i)
+            this.Data.VariableArr[i] := GetVarName(state["Var" i])
+            this.Data.OperaTypeArr[i] := CmdEnumFromIndex(state["OpType" i ">SelectedIndex"], types)
             this.Data.CopyVariableArr[i] := this.Data.OperaTypeArr[i] == "赋值"
-                ? TranslateBuiltinVarReferences(this.ui.Query("Copy" i)) : GetLangKey(this.ui.Query("Copy" i))
-            this.Data.MinVariableArr[i] := GetLangKey(this.ui.Query("Min" i))
-            this.Data.MaxVariableArr[i] := GetLangKey(this.ui.Query("Max" i))
+                ? TranslateBuiltinVarReferences(state["Copy" i]) : GetLangKey(state["Copy" i])
+            this.Data.MinVariableArr[i] := GetLangKey(state["Min" i])
+            this.Data.MaxVariableArr[i] := GetLangKey(state["Max" i])
         }
+        this._remarkText := state["RemarkCon"]
+        return true
     }
 
     SaveVariableData() {
-        this._ReadVariableRows()
         loop this.Data.ToggleArr.Length {
             if (this.Data.ToggleArr[A_Index])
                 MySoftData.GlobalVariMap[this.Data.VariableArr[A_Index]] := true
         }
-        CommandStr := FormatCommandAutoRemark(this.Data, this.ui.Query("RemarkCon"), this._autoRemark
+        CommandStr := FormatCommandAutoRemark(this.Data, this._remarkText, this._autoRemark
             , this._GenerateRemark.Bind(this), true)
         SaveMacroCMDData(this.Data)
         return CommandStr

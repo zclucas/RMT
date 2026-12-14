@@ -522,23 +522,25 @@ class ToolImageGui {
         } finally this._liveGuard := false
     }
 
-    OnAngleChanged(*) {
+    OnAngleChanged(state, *) {
         if (this.closed || this.mode != "rotate" || this._liveGuard || !IsObject(this.ui))
             return
-        angle := Number(this.ui.Query("ImageAngle>Value")), text := this.ui.Query("ImageAngleValue")
+        if (!IsNumber(state.Get("ImageAngle", "")))
+            return
+        angle := Number(state["ImageAngle"]), text := state.Get("ImageAngleValue", "")
         if (!IsNumber(text) || Mod(Mod(Number(text), 360) + 360, 360) != angle)
             this.ui.Update("ImageAngleValue", "Text", Round(angle, 2))
         this.QueueLivePreview()
     }
 
-    OnAngleTextChanged(*) {
+    OnAngleTextChanged(state, *) {
         if (this.closed || this.mode != "rotate" || this._liveGuard || !IsObject(this.ui))
             return
-        text := this.ui.Query("ImageAngleValue")
+        text := state.Get("ImageAngleValue", "")
         if (!IsNumber(text))
             return
         angle := Mod(Mod(Number(text), 360) + 360, 360)
-        if (Abs(Number(this.ui.Query("ImageAngle>Value")) - angle) > 0.000001) {
+        if (!IsNumber(state.Get("ImageAngle", "")) || Abs(Number(state["ImageAngle"]) - angle) > 0.000001) {
             this._liveGuard := true
             try this.ui.Update("ImageAngle", "Value", angle)
             finally this._liveGuard := false
@@ -546,10 +548,12 @@ class ToolImageGui {
         this.QueueLivePreview()
     }
 
-    OnMatchCountChanged(*) {
+    OnMatchCountChanged(state, *) {
         if (this.closed || this._liveGuard || this.mode != "multi" || !this.HasProp("width"))
             return
-        count := RmtImageTools.Number(this.ui.Query("ImageMatchCount>Value"), 1, 8)
+        if (!IsNumber(state.Get("ImageMatchCount", "")))
+            return
+        count := RmtImageTools.Number(state["ImageMatchCount"], 1, 8)
         if (count != this.canvasPoints.Length) {
             this.pendingUndo.Push(this.CanvasEditState()), this.pendingRedo := []
             this.EnsureMatchPoints(count)
@@ -586,10 +590,12 @@ class ToolImageGui {
         this.RenderCanvasEdits()
     }
 
-    OnScaleChanged(*) {
+    OnScaleChanged(state, *) {
         if (this.closed || this.mode != "resize" || this._liveGuard || !IsObject(this.ui) || !this.HasProp("width"))
             return
-        value := Number(this.ui.Query("ImageScale>Value"))
+        if (!IsNumber(state.Get("ImageScale", "")))
+            return
+        value := Number(state["ImageScale"])
         this._liveGuard := true
         try {
             this.ui.Update("ImageScaleValue", "Text", Format("{:.2f}×", value))

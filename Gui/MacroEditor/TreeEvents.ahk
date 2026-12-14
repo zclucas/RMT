@@ -263,10 +263,7 @@
         if (!hwnd)
             return
         DllCall("ScreenToClient", "Ptr", hwnd, "Ptr", pt)
-        ; Win7 没有 GetDpiForWindow，回退系统 DPI，保留高缩放下的命中坐标。
-        dpi := 0
-        try dpi := DllCall("user32\GetDpiForWindow", "Ptr", hwnd, "UInt")
-        scale := (dpi > 0 ? dpi : A_ScreenDPI) / 96.0
+        scale := XAMLHost.WindowDpi(hwnd) / 96.0
         winX := NumGet(pt, 0, "Int") / scale
         winY := NumGet(pt, 4, "Int") / scale
         offX := this.HasOwnProp("_treeOffset") ? this._treeOffset.x : 0

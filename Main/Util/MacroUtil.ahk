@@ -212,7 +212,7 @@ RunMacroHook(tableItem, item, phase, force := false) {
         }
 
         GraphPoolLog("钩子结束", Format("执行者={1} tab={2} item={3} phase={4} killed={5}"
-            , who, tableItem.ID, item.ID, phase, item.Killed ? 1 : 0))
+            , who, tableItem.ID, item.ID, phase, hookItem.Killed ? 1 : 0))
     } catch as e {
         ; 钩子异常不能带崩主宏：只记录并上报
         GraphPoolLog("钩子异常", Format("tab={1} item={2} phase={3} err={4} line={5}"

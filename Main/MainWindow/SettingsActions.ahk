@@ -582,7 +582,9 @@
 
     ; 数值框 → 写字段 + 同步滑块
     OnSettingNumText(fieldName, name, mn, mx, state, ctrl, event) {
-        t := Trim(this.ui.Query(ctrl))
+        if (!state.Has(ctrl))
+            return
+        t := Trim(state[ctrl])
         if (t == "" || !IsNumber(t))
             return
         v := Max(mn, Min(mx, Integer(Round(Number(t)))))
@@ -594,7 +596,9 @@
     }
 
     OnSettingBoundedIntText(fieldName, mn, mx, state, ctrl, event) {
-        t := Trim(this.ui.Query(ctrl))
+        if (!state.Has(ctrl))
+            return
+        t := Trim(state[ctrl])
         if (t == "" || !IsInteger(t)) {
             try this.ui.Update(ctrl, "Text", String(MainSoftData.%fieldName%))
             return

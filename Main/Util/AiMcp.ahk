@@ -162,7 +162,7 @@ class AiMcp {
             }
             return JSON.stringify(Map("ok",JSON.true,"available",JSON.true,"tools",tools,
                 "schema_lookup","传name查询指定工具的完整schema；mcp_call前先查询对应工具。",
-                "guidance","编写当前宏优先mcp_build_macro：自动使用本服务生成、校验并写回目标，保持宏ID及顺序。mcp_call操作独立工作区，不会自动更新当前宏。弹窗使用type=output、mode=软件弹窗、text=提示文字。不可用时才使用原生生成。"),0)
+                "guidance","编写当前宏优先mcp_build_macro：自动使用本服务生成、校验并写回目标，保持宏ID及顺序。mcp_call操作独立工作区，不会自动更新当前宏。提示使用type=prompt，config.Type指定软件弹窗、软件气泡、倒计时等，config.Text填写内容。倒计时结束宏用顶层end_commands数组。不可用时才使用原生生成。"),0)
         } catch as e {
             return JSON.stringify(Map("ok",JSON.true,"available",JSON.false,"reason",e.Message,"fallback_tools",["instruction_schema","create_instruction"]),0)
         }

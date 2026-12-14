@@ -505,8 +505,8 @@ CleanupUnusedCmdConfigs(candidates, macroRoot := 0) {
     }
 
     ; 检查流程图节点与嵌套指令容器中的引用
-    global GraphNodeFile, GraphStartNodeFile, LoopFile, CompareFile, CompareProFile, SearchComboFile, OperationFile, SubMacroFile
-    refFiles := [GraphNodeFile, GraphStartNodeFile, LoopFile, CompareFile, CompareProFile, SearchComboFile, OperationFile, SubMacroFile]
+    global GraphNodeFile, GraphStartNodeFile, LoopFile, CompareFile, CompareProFile, SearchComboFile, OperationFile, SubMacroFile, PromptFile
+    refFiles := [GraphNodeFile, GraphStartNodeFile, LoopFile, CompareFile, CompareProFile, SearchComboFile, OperationFile, SubMacroFile, PromptFile]
     for _, f in refFiles {
         if (f == "" || !FileExist(f))
             continue

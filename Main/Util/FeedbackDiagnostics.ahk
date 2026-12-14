@@ -417,17 +417,7 @@ class FeedbackDiagnostics {
                 width := NumGet(info, 12, "Int") - NumGet(info, 4, "Int")
                 height := NumGet(info, 16, "Int") - NumGet(info, 8, "Int")
             }
-            dx := 0, dy := 0
-            try {
-                if (DllCall("shcore\GetDpiForMonitor", "Ptr", monitor, "Int", 0, "UInt*", &dx, "UInt*", &dy, "Int") == 0 && dx)
-                    dpi := dx
-            }
-            ; WPF 窗口按显示器感知 DPI；优先使用窗口的实际缩放。
-            try {
-                windowDpi := DllCall("user32\GetDpiForWindow", "Ptr", hwnd, "UInt")
-                if (windowDpi)
-                    dpi := windowDpi
-            }
+            dpi := XAMLHost.WindowDpi(hwnd, XAMLHost.MonitorDpi(monitor))
         }
         return "RMTv" RMT_VERSION "_" (A_PtrSize = 8 ? "x64" : "x86") " · " system " · " width "*" height " · " Round(dpi * 100 / 96) "%"
     }

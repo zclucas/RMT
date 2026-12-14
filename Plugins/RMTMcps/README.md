@@ -1,6 +1,6 @@
 # RMT MCP（.NET Framework 4.8 DLL / Mono stdio）
 
-MCP 2.1 已按 RMT-Dev **1.3F5** 当前数据类更新，支持44个编辑器指令入口及注册表中的54个名称（包括兼容别名）。新增指令字段、浏览器/控件操作、提示、AI 判断、YOLO、翻译、进程管理、区块注释和新版鼠标均可生成、解读、编辑及重新打包。
+MCP 2.1 已同步 RMT-Dev **1.3F7** 的提示指令，支持44个编辑器指令入口及注册表中的54个名称（包括兼容别名）。新增指令字段、浏览器/控件操作、提示、AI 判断、YOLO、翻译、进程管理、区块注释和新版鼠标均可生成、解读、编辑及重新打包。
 
 RMT 本地使用 `RMTMcps.Core.dll`，与 `Newtonsoft.Json.dll`、`Tomlyn.dll` 一同放入 `Plugins/RMTMcps/`。RMT 的 `RMT.dll` 在后台线程直接加载核心库，不启动外部 MCP EXE，也不需要 Python。
 
@@ -132,6 +132,18 @@ Windows 外部 MCP 宿主可使用 [mcp.example.json](mcp.example.json) 启动�
 - 可选 `kind`：留空列出 54 个注册名称；例如 `browser`、`控件信息`、`mouse`、`AI判断`、`yolo`、`translate`、`process`、`prompt`、`block_comment`。
 - 返回 RMT 版本、指令类型、对应 TOML 文件、原生 `defaults`、`choices` 和 `enums`。有兼容别名，实际类别以 `kind` 返回值为准。
 - 默认画面范围为 1920×1080 的通用快照，实际屏幕或窗口范围请显式填写；YOLO 模型名、翻译引擎、OCR 引擎及浏览器环境由 RMT 全局配置提供。
+
+### RMT 1.3F7 提示指令
+
+使用 `type=prompt`，通过 `kind` 选择软件气泡、软件弹窗、临时提示、自由贴、音频、屏幕边缘闪光、区域高亮或倒计时。显示时长 `duration` 单位为毫秒，倒计时 `seconds` 单位为秒。生成配置时可用 `end_commands` 指定倒计时结束宏。关闭所有倒计时或区域高亮时省略名称。
+
+```json
+[
+  {"type":"prompt","kind":"软件气泡","text":"已启动","screen":"主屏","sound":"静音","duration":2000},
+  {"type":"prompt","kind":"倒计时","mode":"饼图显示","name":"计时1","seconds":30,"end_commands":[{"type":"prompt","kind":"软件气泡","text":"时间到"}]},
+  {"type":"prompt","kind":"区域高亮","mode":"关闭所有"}
+]
+```
 
 ### RMT 1.3F5 新版写法
 

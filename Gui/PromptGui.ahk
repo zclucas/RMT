@@ -154,7 +154,7 @@ class PromptGui {
         this.ui.OnEvent("Window", "LoadedHwnd", this.OnLoaded.Bind(this, this.ui))
         this.ui.OnEvent("Window", "Closing", this.OnClosing.Bind(this, this.ui))
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "Close"))
-        BindCmdEditorChrome(this.ui, "#指令手册/提示", this.Preview.Bind(this), "!l", this.PickFlashColor.Bind(this), this.PickScreen.Bind(this))
+        BindCmdEditorChrome(this.ui, "#指令手册/提示", XamlWin.BindCurrent(this, "Preview"), "!l", XamlWin.BindCurrent(this, "PickFlashColor"), XamlWin.BindCurrent(this, "PickScreen"))
         this.ui.Update("BtnCmdTargeter", "Visibility", this.FieldVisible("Color", this.data) ? "Visible" : "Collapsed")
         this.ui.BatchUpdate(CmdEditorF1Updates(this.PickMode(this.data)))
         this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "Save"))
@@ -163,23 +163,23 @@ class PromptGui {
             , "RegionEndX", this.RegionEnd(this.data, "X", "Width"), "RegionEndY", this.RegionEnd(this.data, "Y", "Height")) {
             this.ui.Track(name)
             this.ui.Update(name, "Text", String(value))
-            this.ui.OnEvent(name, "LostFocus", this.RefreshAreaPreview.Bind(this))
+            this.ui.OnEvent(name, "LostFocus", XamlWin.BindCurrent(this, "RefreshAreaPreview"))
         }
         this.ui.OnEvent("InsertKind", "SelectionChanged", this.RefreshInsertNames.Bind(this))
         this.ui.OnEvent("AddName", "Click", this.AppendSelection.Bind(this, false))
         this.ui.OnEvent("AddValue", "Click", this.AppendSelection.Bind(this, true))
         this.ui.OnEvent("BrowseImagePath", "Click", this.Browse.Bind(this, "ImagePath", "Images (*.png; *.jpg; *.jpeg; *.bmp; *.gif; *.ico)"))
         this.ui.OnEvent("BrowseAudioPath", "Click", this.Browse.Bind(this, "AudioPath", "Audio (*.wav; *.mp3; *.wma; *.mid; *.midi)"))
-        this.ui.OnEvent("EditSubMacro", "Click", this.EditEndMacro.Bind(this))
-        this.ui.OnEvent("CountDownName", "TextChanged", this.Refresh.Bind(this))
-        this.ui.OnEvent("CountDownName", "SelectionChanged", this.Refresh.Bind(this))
+        this.ui.OnEvent("EditSubMacro", "Click", XamlWin.BindCurrent(this, "EditEndMacro"))
+        this.ui.OnEvent("CountDownName", "TextChanged", XamlWin.BindCurrent(this, "Refresh"))
+        this.ui.OnEvent("CountDownName", "SelectionChanged", XamlWin.BindCurrent(this, "Refresh"))
         for name, field in this.fields {
             if (field.kind == "tools")
                 continue
             this.ui.Track(name)
             if (field.isChoice) {
                 if (field.kind != "sound" && name != "WaitEnd" && name != "AudioWait")
-                    this.ui.OnEvent(name, "SelectionChanged", this.Refresh.Bind(this))
+                    this.ui.OnEvent(name, "SelectionChanged", XamlWin.BindCurrent(this, "Refresh"))
             } else
                 this.ui.Update(name, "Text", name == "Remark" ? this.remark
                     : name == "Text" ? GetLangStr(this.data.Text, 1)
@@ -258,8 +258,22 @@ class PromptGui {
             selected := this.data.%name%
             index := 0
             if (kind == "sound") {
-                selected := this.soundAliases.Get(selected, selected)
-                index := name == "Beep" ? -1 : options.Length - 1
+                ; 旧配置的声音事件在本机可能缺失或与其它事件共用文件。
+                ; 保留原事件，避免编辑无关字段时改写提示音。
+                if (selected != "" && selected != "静音") {
+                    alias := this.soundAliases.Get(selected, "")
+                    if (alias == "")
+                        options.Push(selected)
+                    else if (alias != selected) {
+                        for i, eventName in options {
+                            if (eventName == alias) {
+                                options[i] := selected
+                                break
+                            }
+                        }
+                    }
+                }
+                index := -1
             }
             for i, value in options {
                 if (selected == value)
@@ -451,11 +465,14 @@ class PromptGui {
         data.CountDownName := Trim(state.Get("CountDownName", ""))
     }
 
-    Refresh(*) {
+    Refresh(state := "", *) {
         if (!IsObject(this.ui) || !this.ui.wpfHwnd)
             return
         data := this.data.Clone()
-        this.ReadChoices(data, this.ui.Query("*"))
+        ; 事件已携带受跟踪控件的快照，避免每次输入倒计时名称都阻塞查询。
+        if (!IsObject(state) || !state.Has("Type") || !state.Has("CountDownMode"))
+            state := this.ui.Query("*")
+        this.ReadChoices(data, state)
         changes := []
         for name in this.fields
             changes.Push({ControlName: "Row" name, PropertyName: "Visibility", Value: this.FieldVisible(name, data) ? "Visible" : "Collapsed"})
@@ -611,7 +628,7 @@ class PromptGui {
     }
 
     RefreshAreaPreview(*) {
-        if (!this._previewShowing || this._pickAction != "" || this._pickMode != "area") {
+        if (!IsObject(this.ui) || !this._previewShowing || this._pickAction != "" || this._pickMode != "area") {
             this._areaPreview.Hide()
             return
         }
@@ -743,7 +760,8 @@ class PromptGui {
         }
         action := this.SureBtnAction
         this.Close()
-        action(command)
+        if (IsObject(action))
+            action(command)
     }
 
     Preview(*) {

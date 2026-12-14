@@ -2356,8 +2356,7 @@ GenerateCommandAutoRemark(data) {
                         : value("AudioPath") != "" ? value("AudioPath") : value("Beep")
                 case "区域高亮":
                     remark .= "：" GetLang(value("RegionMode"))
-                    if (value("RegionMode") != "关闭所有")
-                        text := value("RegionName")
+                    text := value("RegionMode") == "关闭所有" ? "" : value("RegionName")
                 case "屏幕边缘闪光":
                     text := GetLang(value("FlashMode"))
                 case "自由贴":
@@ -2365,7 +2364,7 @@ GenerateCommandAutoRemark(data) {
                     text := value("PasteName") != "" ? value("PasteName") : value("Text")
                 case "倒计时":
                     remark .= "：" GetLang(PromptCountDownMode(value("CountDownMode")))
-                    text := value("CountDownName")
+                    text := value("CountDownMode") == "关闭所有" ? "" : value("CountDownName")
                     if (CountDownShows(value("CountDownMode"))) {
                         time := value("Param2") == "时长"
                             ? value("Hour", 0) ":" value("Min", 0) ":" value("Sec", 0) : value("Param1")

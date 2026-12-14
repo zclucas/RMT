@@ -1090,6 +1090,8 @@ class XAMLHost {
             specs[Chr(0xEF3C)] := { mode: "fill", data: "M10.2,1.2 L13.6,4.6 L12.2,6 L14.4,8.2 L12.6,10 L10.4,7.8 L6.2,12 L3.2,14.2 L1.8,12.8 L4,9.8 L8.2,5.6 L10.2,3.6 Z" }
             ; Play
             specs[Chr(0xE768)] := { mode: "fill", data: "M5,2.6 L13.4,8 L5,13.4 Z" }
+            ; Info：系统变量说明
+            specs[Chr(0xE946)] := { mode: "stroke", thick: "1.35", data: "M8,1.4 A6.6,6.6 0 1 1 8,14.6 A6.6,6.6 0 1 1 8,1.4 Z M8,4.5 V4.8 M8,7 V11.4" }
             ; Library：手册
             specs[Chr(0xE8F1)] := { mode: "stroke", thick: "1.4", data: "M3.4,2.2 H12.2 V13.8 H3.4 Z M6.2,2.2 V13.8" }
             ; Slideshow：视频
@@ -1379,6 +1381,30 @@ class XAMLHost {
         return RegExMatch(m[2], '\bWidth=')
     }
 
+    ; Win7 只有系统 DPI。先检查可用性，避免拖动、命中测试时反复调用不存在的入口。
+    static WindowDpi(hwnd, fallback := A_ScreenDPI) {
+        static getDpi := DllCall("GetProcAddress", "Ptr", DllCall("GetModuleHandleW", "Str", "user32.dll", "Ptr"),
+            "AStr", "GetDpiForWindow", "Ptr")
+        if (hwnd && getDpi) {
+            dpi := DllCall(getDpi, "Ptr", hwnd, "UInt")
+            if (dpi > 0)
+                return dpi
+        }
+        return fallback
+    }
+
+    static MonitorDpi(monitor) {
+        static supported := VerCompare(A_OSVersion, "6.3") >= 0
+        if (monitor && supported) {
+            dx := 0, dy := 0
+            try {
+                if (DllCall("shcore\GetDpiForMonitor", "Ptr", monitor, "Int", 0, "UInt*", &dx, "UInt*", &dy, "Int") == 0 && dx > 0)
+                    return dx
+            }
+        }
+        return A_ScreenDPI
+    }
+
     ; 子窗口只跟主界面 Viewbox 比例，不因主题字号改变宽高。
     ; 主界面 / 主题选项 / 取色与准星等已自带根尺寸则跳过；图形节点 skipFontScale 跳过。
     ; 透明浮层、自由粘贴不改尺寸，避免坐标/内容被拉伸。
@@ -1395,11 +1421,7 @@ class XAMLHost {
             height := NumGet(info, 16, "Int") - NumGet(info, 8, "Int")
             workWidth := NumGet(info, 28, "Int") - NumGet(info, 20, "Int")
             workHeight := NumGet(info, 32, "Int") - NumGet(info, 24, "Int")
-            try {
-                dx := 0, dy := 0
-                if (DllCall("shcore\GetDpiForMonitor", "Ptr", monitor, "Int", 0, "UInt*", &dx, "UInt*", &dy, "Int") == 0 && dx > 0)
-                    dpi := dx
-            }
+            dpi := XAMLHost.MonitorDpi(monitor)
             ; 主屏沿用主窗口的 AHK 屏幕坐标口径，兼容远程桌面分辨率虚拟化。
             if (NumGet(info, 36, "UInt") & 1) {
                 workWidth *= A_ScreenWidth / width

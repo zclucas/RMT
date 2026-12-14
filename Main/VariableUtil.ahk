@@ -118,6 +118,9 @@ SetGlobalData(macroStr, visitMap) {
                     if (Data.SaveNameArr.Has(A_Index) && Data.SaveNameArr[A_Index] != "")
                         VariableMap[Data.SaveNameArr[A_Index]] := true
                 }
+            case "提示":
+                if (Data.Type == "倒计时" && CountDownShows(Data.CountDownMode) && Data.HasOwnProp("SubMacro"))
+                    SetGlobalData(Data.SubMacro, visitMap)
             case "循环":
                 SetGlobalData(Data.LoopBody, visitMap)
             case "如果":
