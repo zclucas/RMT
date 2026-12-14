@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <condition_variable>
 #include <cstddef>
 #include <cstdint>
@@ -34,7 +35,12 @@ private:
 
     mutable std::mutex mutex_;
     std::condition_variable_any cv_;
-    std::vector<TranslationItem> items_;
+    // FIFO buckets by base priority. InputQueue assigns monotonically increasing
+    // sequence IDs and the single dispatcher enqueues in that same order.
+    // Therefore the oldest item in each bucket is its best aging candidate.
+    std::array<std::vector<TranslationItem>, 4> items_;
+    std::array<size_t, 4> heads_{};
+    size_t item_count_ = 0;
     std::unordered_set<uint64_t> cancelled_ids_;
 };
 

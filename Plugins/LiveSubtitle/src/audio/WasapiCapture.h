@@ -54,6 +54,8 @@ private:
     std::mutex mix_mutex_;
     std::vector<float> mix_buf_0_;
     std::vector<float> mix_buf_1_;
+    size_t mix_head_0_ = 0;
+    size_t mix_head_1_ = 0;
 
     // VAD state (protected by vad_mutex_)
     std::mutex vad_mutex_;

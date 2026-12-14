@@ -4,6 +4,7 @@
 #include <winhttp.h>
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -209,6 +210,70 @@ std::string BuildSystemPrompt(
 
 } // namespace
 
+struct OpenAICompatEngine::Transport {
+    HINTERNET session = nullptr;
+    HINTERNET connect = nullptr;
+    std::wstring host;
+    std::wstring path;
+    INTERNET_PORT port = INTERNET_DEFAULT_HTTP_PORT;
+    DWORD request_flags = 0;
+    bool url_valid = false;
+
+    explicit Transport(const OpenAICompatConfig& config) {
+        URL_COMPONENTS url{};
+        url.dwStructSize = sizeof(url);
+        url.dwSchemeLength = static_cast<DWORD>(-1);
+        url.dwHostNameLength = static_cast<DWORD>(-1);
+        url.dwUrlPathLength = static_cast<DWORD>(-1);
+        url.dwExtraInfoLength = static_cast<DWORD>(-1);
+
+        if (!WinHttpCrackUrl(config.endpoint.c_str(), static_cast<DWORD>(config.endpoint.size()), 0, &url) ||
+            url.dwHostNameLength == 0) {
+            return;
+        }
+
+        url_valid = true;
+        host.assign(url.lpszHostName, url.dwHostNameLength);
+        if (url.dwUrlPathLength > 0) {
+            path.assign(url.lpszUrlPath, url.dwUrlPathLength);
+        } else {
+            path = L"/v1/chat/completions";
+        }
+        if (url.dwExtraInfoLength > 0) {
+            path.append(url.lpszExtraInfo, url.dwExtraInfoLength);
+        }
+        port = url.nPort;
+        request_flags = (url.nScheme == INTERNET_SCHEME_HTTPS) ? WINHTTP_FLAG_SECURE : 0;
+
+        session = WinHttpOpen(
+            L"TranslationCore/1.1",
+            WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+            WINHTTP_NO_PROXY_NAME,
+            WINHTTP_NO_PROXY_BYPASS,
+            0);
+        if (!session) {
+            return;
+        }
+
+        const int timeout = static_cast<int>(config.timeout_ms);
+        WinHttpSetTimeouts(session, timeout, timeout, timeout, timeout);
+        connect = WinHttpConnect(session, host.c_str(), port, 0);
+    }
+
+    ~Transport() {
+        if (connect) {
+            WinHttpCloseHandle(connect);
+        }
+        if (session) {
+            WinHttpCloseHandle(session);
+        }
+    }
+
+    explicit operator bool() const noexcept {
+        return url_valid && session != nullptr && connect != nullptr;
+    }
+};
+
 OpenAICompatEngine::OpenAICompatEngine(OpenAICompatConfig config)
     : config_(std::move(config)) {
     if (config_.timeout_ms == 0) {
@@ -217,7 +282,10 @@ OpenAICompatEngine::OpenAICompatEngine(OpenAICompatConfig config)
     if (config_.model.empty()) {
         config_.model = L"gpt-4o-mini";
     }
+    transport_ = std::make_unique<Transport>(config_);
 }
+
+OpenAICompatEngine::~OpenAICompatEngine() = default;
 
 TC_Status OpenAICompatEngine::Translate(
     const std::wstring& source_text,
@@ -233,64 +301,27 @@ TC_Status OpenAICompatEngine::Translate(
         return TC_STATUS_INVALID_ARG;
     }
 
-    URL_COMPONENTS url_comp{};
-    url_comp.dwStructSize = sizeof(url_comp);
-    url_comp.dwSchemeLength = static_cast<DWORD>(-1);
-    url_comp.dwHostNameLength = static_cast<DWORD>(-1);
-    url_comp.dwUrlPathLength = static_cast<DWORD>(-1);
-    url_comp.dwExtraInfoLength = static_cast<DWORD>(-1);
-
-    if (!WinHttpCrackUrl(config_.endpoint.c_str(), static_cast<DWORD>(config_.endpoint.size()), 0, &url_comp)) {
+    // One session + connection is kept for the lifetime of this engine. WinHTTP
+    // can then reuse keep-alive/TLS connections across subtitle requests.
+    if (!transport_ || !transport_->url_valid) {
         return TC_STATUS_INVALID_ARG;
     }
-    if (url_comp.dwHostNameLength == 0) {
-        return TC_STATUS_INVALID_ARG;
-    }
-
-    std::wstring host(url_comp.lpszHostName, url_comp.dwHostNameLength);
-    std::wstring path;
-    if (url_comp.dwUrlPathLength > 0) {
-        path.assign(url_comp.lpszUrlPath, url_comp.dwUrlPathLength);
-    } else {
-        path = L"/v1/chat/completions";
-    }
-    if (url_comp.dwExtraInfoLength > 0) {
-        path.append(url_comp.lpszExtraInfo, url_comp.dwExtraInfoLength);
-    }
-
-    const bool is_https = (url_comp.nScheme == INTERNET_SCHEME_HTTPS);
-
-    WinHttpHandle session(WinHttpOpen(
-        L"TranslationCore/1.0",
-        WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
-        WINHTTP_NO_PROXY_NAME,
-        WINHTTP_NO_PROXY_BYPASS,
-        0));
-    if (!session) {
+    if (!*transport_) {
         return TC_STATUS_INTERNAL_ERROR;
     }
-
-    const int timeout = static_cast<int>(config_.timeout_ms);
-    WinHttpSetTimeouts(session.handle, timeout, timeout, timeout, timeout);
 
     if (stop_token.stop_requested()) {
         return TC_STATUS_CANCELLED;
     }
 
-    WinHttpHandle connect(WinHttpConnect(session.handle, host.c_str(), url_comp.nPort, 0));
-    if (!connect) {
-        return TC_STATUS_INTERNAL_ERROR;
-    }
-
-    const DWORD flags = is_https ? WINHTTP_FLAG_SECURE : 0;
     WinHttpHandle request(WinHttpOpenRequest(
-        connect.handle,
+        transport_->connect,
         L"POST",
-        path.c_str(),
+        transport_->path.c_str(),
         nullptr,
         WINHTTP_NO_REFERER,
         WINHTTP_DEFAULT_ACCEPT_TYPES,
-        flags));
+        transport_->request_flags));
     if (!request) {
         return TC_STATUS_INTERNAL_ERROR;
     }
@@ -304,7 +335,9 @@ TC_Status OpenAICompatEngine::Translate(
     const std::string user_text = WideToUtf8(source_text);
     const std::string model_utf8 = WideToUtf8(config_.model);
 
-    std::string body = "{";
+    std::string body;
+    body.reserve(system_prompt.size() + user_text.size() + model_utf8.size() + 160);
+    body = "{";
     body += "\"model\":\"" + JsonEscape(model_utf8) + "\",";
     body += "\"temperature\":0.1,";
     body += "\"messages\":[";
@@ -344,6 +377,7 @@ TC_Status OpenAICompatEngine::Translate(
     }
 
     std::string response_body;
+    response_body.reserve(8 * 1024);
     for (;;) {
         if (stop_token.stop_requested()) {
             return TC_STATUS_CANCELLED;
@@ -355,13 +389,15 @@ TC_Status OpenAICompatEngine::Translate(
         if (available == 0) {
             break;
         }
-        std::string chunk(available, '\0');
+        const DWORD read_capacity = std::min<DWORD>(available, 16 * 1024);
+        const size_t old_size = response_body.size();
+        response_body.resize(old_size + read_capacity);
         DWORD read_bytes = 0;
-        if (!WinHttpReadData(request.handle, chunk.data(), available, &read_bytes)) {
+        if (!WinHttpReadData(request.handle, response_body.data() + old_size, read_capacity, &read_bytes)) {
+            response_body.resize(old_size);
             return TC_STATUS_INTERNAL_ERROR;
         }
-        chunk.resize(read_bytes);
-        response_body += chunk;
+        response_body.resize(old_size + read_bytes);
     }
 
     if (status_code < 200 || status_code >= 300) {

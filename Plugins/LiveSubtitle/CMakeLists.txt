@@ -80,3 +80,16 @@ target_compile_features(TestAudioToText PRIVATE cxx_std_23)
 add_executable(LiveSubtitle WIN32 src/app/LiveSubtitleMain.cpp)
 target_link_libraries(LiveSubtitle PRIVATE TranslationCore user32 gdi32)
 target_compile_features(LiveSubtitle PRIVATE cxx_std_23)
+
+# Platform-independent audio DSP tests and a scheduler microbenchmark. These
+# targets can be built separately without the Windows capture/WinHTTP sources.
+add_executable(AudioDspTests tests/AudioDspTests.cpp)
+target_include_directories(AudioDspTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+add_test(NAME AudioDspTests COMMAND AudioDspTests)
+
+add_executable(PerformanceBenchmarks
+    tests/PerformanceBenchmarks.cpp
+    src/pipeline/TranslationQueue.cpp
+)
+target_include_directories(PerformanceBenchmarks PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_compile_features(PerformanceBenchmarks PRIVATE cxx_std_23)

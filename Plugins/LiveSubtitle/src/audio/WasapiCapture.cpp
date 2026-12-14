@@ -1,4 +1,5 @@
 #include "audio/WasapiCapture.h"
+#include "audio/LinearResampler.h"
 
 #include <windows.h>
 #include <mmdeviceapi.h>
@@ -91,30 +92,6 @@ void ConvertToMonoFloat(const BYTE* data, UINT32 num_frames, const WAVEFORMATEX*
     }
 }
 
-void ResampleLinear(const std::vector<float>& in, uint32_t in_rate, std::vector<float>& out, uint32_t out_rate) {
-    out.clear();
-    if (in.empty() || in_rate == 0 || out_rate == 0) {
-        return;
-    }
-    if (in_rate == out_rate) {
-        out = in;
-        return;
-    }
-    const double ratio = static_cast<double>(in_rate) / static_cast<double>(out_rate);
-    const size_t out_count = static_cast<size_t>(static_cast<double>(in.size()) / ratio);
-    if (out_count == 0) {
-        return;
-    }
-    out.resize(out_count);
-    for (size_t i = 0; i < out_count; ++i) {
-        const double src_pos = static_cast<double>(i) * ratio;
-        const size_t idx0 = static_cast<size_t>(src_pos);
-        const size_t idx1 = std::min(idx0 + 1, in.size() - 1);
-        const float frac = static_cast<float>(src_pos - static_cast<double>(idx0));
-        out[i] = in[idx0] * (1.0f - frac) + in[idx1] * frac;
-    }
-}
-
 float ComputeRms(const float* samples, size_t count) {
     if (!samples || count == 0) {
         return 0.0f;
@@ -147,6 +124,8 @@ bool WasapiCapture::Start(AudioSource source, SegmentCallback callback, VadConfi
         std::lock_guard<std::mutex> lock(mix_mutex_);
         mix_buf_0_.clear();
         mix_buf_1_.clear();
+        mix_head_0_ = 0;
+        mix_head_1_ = 0;
     }
     {
         std::lock_guard<std::mutex> lock(vad_mutex_);
@@ -249,6 +228,7 @@ void WasapiCapture::CaptureLoop(bool loopback, int stream_index) {
 
     std::vector<float> mono_buf;
     std::vector<float> resampled_buf;
+    LinearResampler resampler(mix_format->nSamplesPerSec, kTargetSampleRate);
 
     while (running_.load(std::memory_order_acquire)) {
         UINT32 packet_length = 0;
@@ -278,9 +258,13 @@ void WasapiCapture::CaptureLoop(bool loopback, int stream_index) {
                 } else {
                     ConvertToMonoFloat(data, num_frames, mix_format, mono_buf);
                 }
-                ResampleLinear(mono_buf, mix_format->nSamplesPerSec, resampled_buf, kTargetSampleRate);
-                if (!resampled_buf.empty()) {
-                    OnPcm16kChunk(resampled_buf.data(), resampled_buf.size(), stream_index);
+                if (mix_format->nSamplesPerSec == kTargetSampleRate) {
+                    OnPcm16kChunk(mono_buf.data(), mono_buf.size(), stream_index);
+                } else {
+                    resampler.Process(mono_buf.data(), mono_buf.size(), resampled_buf);
+                    if (!resampled_buf.empty()) {
+                        OnPcm16kChunk(resampled_buf.data(), resampled_buf.size(), stream_index);
+                    }
                 }
             }
 
@@ -315,14 +299,35 @@ void WasapiCapture::OnPcm16kChunk(const float* samples, size_t count, int stream
         auto& target = (stream_index == 0) ? mix_buf_0_ : mix_buf_1_;
         target.insert(target.end(), samples, samples + count);
 
-        const size_t ready = std::min(mix_buf_0_.size(), mix_buf_1_.size());
+        const size_t available_0 = mix_buf_0_.size() - mix_head_0_;
+        const size_t available_1 = mix_buf_1_.size() - mix_head_1_;
+        const size_t ready = std::min(available_0, available_1);
         if (ready >= kVadFrameSamples) {
             mixed.resize(ready);
+            const float* stream_0 = mix_buf_0_.data() + mix_head_0_;
+            const float* stream_1 = mix_buf_1_.data() + mix_head_1_;
             for (size_t i = 0; i < ready; ++i) {
-                mixed[i] = std::clamp(mix_buf_0_[i] + mix_buf_1_[i], -1.0f, 1.0f);
+                mixed[i] = std::clamp(stream_0[i] + stream_1[i], -1.0f, 1.0f);
             }
-            mix_buf_0_.erase(mix_buf_0_.begin(), mix_buf_0_.begin() + static_cast<ptrdiff_t>(ready));
-            mix_buf_1_.erase(mix_buf_1_.begin(), mix_buf_1_.begin() + static_cast<ptrdiff_t>(ready));
+            mix_head_0_ += ready;
+            mix_head_1_ += ready;
+
+            // Compact only after a sizeable prefix has been consumed. This
+            // changes the old per-packet O(n) erase into an occasional copy.
+            if (mix_head_0_ == mix_buf_0_.size()) {
+                mix_buf_0_.clear();
+                mix_head_0_ = 0;
+            } else if (mix_head_0_ >= 8192) {
+                mix_buf_0_.erase(mix_buf_0_.begin(), mix_buf_0_.begin() + static_cast<ptrdiff_t>(mix_head_0_));
+                mix_head_0_ = 0;
+            }
+            if (mix_head_1_ == mix_buf_1_.size()) {
+                mix_buf_1_.clear();
+                mix_head_1_ = 0;
+            } else if (mix_head_1_ >= 8192) {
+                mix_buf_1_.erase(mix_buf_1_.begin(), mix_buf_1_.begin() + static_cast<ptrdiff_t>(mix_head_1_));
+                mix_head_1_ = 0;
+            }
         }
     }
 

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <thread>
 
 namespace tc {
 
@@ -59,6 +60,16 @@ std::string WhisperDllAsrEngine::Transcribe(const float* pcm_16khz, size_t sampl
     wparams.print_realtime = false;
     wparams.print_timestamps = false;
     wparams.print_special = false;
+
+    // Whisper's default thread count is conservative on some builds. Use the
+    // available CPU parallelism for real-time ASR, while leaving one logical
+    // processor free and capping at 8 to avoid excessive oversubscription.
+    static const int whisper_threads = [] {
+        const unsigned int detected = std::thread::hardware_concurrency();
+        const unsigned int usable = detected > 1 ? detected - 1 : 1;
+        return static_cast<int>(std::clamp(usable, 1u, 8u));
+    }();
+    wparams.n_threads = whisper_threads;
 
     if (whisper_full(ctx_, wparams, pcm_16khz, static_cast<int>(sample_count)) != 0) {
         return {};
