@@ -77,13 +77,21 @@ class PromptGui {
         this.AddField(right, "Remark", "备注")
 
         this.AddPair(body, &left, &right)
+        sounds := PromptBeepModes(&soundAliases)
+        bubbleSounds := sounds.Clone()
+        bubbleSounds.Push("静音")
+        this.soundAliases := soundAliases
+        if (this.data.SerialStr == "" && !soundAliases.Has(this.data.Beep) && sounds.Length)
+            this.data.Beep := sounds[1]
         this.AddField(left, "AudioMode", "音频类型", ["系统提示音", "系统语音", "自定义音频"])
         this.AddField(left, "TipMode", "内容对象", ["文本", "图片"])
+        this.AddField(left, "BubbleScreen", "显示屏", ["主屏", "副屏", "自定义"])
         this.AddField(left, "PasteMode", "操作", ["文本", "图片", "关闭", "关闭所有"])
         this.AddField(left, "RegionMode", "操作", ["显示", "关闭", "关闭所有"])
         this.AddField(left, "FlashMode", "显示屏", ["主屏", "副屏", "所有屏", "自定义"])
         this.AddField(left, "CountDownMode", "操作", PromptCountDownModes())
-        this.AddField(right, "Beep", "提示音", PromptBeepModes())
+        this.AddField(right, "Beep", "提示音", sounds, "sound")
+        this.AddField(right, "BubbleMonitor", "屏幕编号")
         this.AddField(right, "AudioPlayback", "播放方式", ["后台播放", "使用播放器"])
         this.AddField(right, "TextSource", "内容来源", ["直接填写", "剪贴板"])
         clipboardSource := this.data.PasteTextSource == "剪贴板图文" ? "剪贴板图文" : "剪贴板"
@@ -100,6 +108,7 @@ class PromptGui {
         this.AddField(right, "PastePosition", "位置模式", ["鼠标位置", "固定位置"])
         this.AddField(left, "Duration", "显示时长", , , GetLang("内容在屏幕上停留的毫秒数。"))
         this.AddField(right, "WaitEnd", "显示后", ["不等待", "等待结束"])
+        this.AddField(right, "BubbleBeep", "提示音", bubbleSounds, "sound")
 
         this.AddPair(body, &left, &right)
         this.AddField(left, "PosX", "屏幕 X")
@@ -168,8 +177,8 @@ class PromptGui {
             if (field.kind == "tools")
                 continue
             this.ui.Track(name)
-            if (field.options.Length) {
-                if (name != "Beep" && name != "WaitEnd" && name != "AudioWait")
+            if (field.isChoice) {
+                if (field.kind != "sound" && name != "WaitEnd" && name != "AudioWait")
                     this.ui.OnEvent(name, "SelectionChanged", this.Refresh.Bind(this))
             } else
                 this.ui.Update(name, "Text", name == "Remark" ? this.remark
@@ -219,7 +228,8 @@ class PromptGui {
     RegionEnd(data, axis, size) => data.%"EndPos" axis%
 
     AddField(body, name, label, options := [], kind := "", labelTip := "") {
-        this.fields[name] := {label: label, options: options, kind: kind}
+        isChoice := options.Length || kind == "sound"
+        this.fields[name] := {label: label, options: options, kind: kind, isChoice: isChoice}
         ; 与搜索表单一致，单行控件高 28 DIP，行高 32 DIP。
         row := body.Add("Grid").Name("Row" name)
         row.Visibility(this.FieldVisible(name, this.data) ? "Visible" : "Collapsed")
@@ -244,10 +254,15 @@ class PromptGui {
             items := name == "PasteName" ? GetGuiVarReferences() : GetGuiVarReferences("text")
             return this.AddEditableCombo(target, name, items).IsTextSearchEnabled("False")
         }
-        if (options.Length) {
+        if (isChoice) {
+            selected := this.data.%name%
             index := 0
+            if (kind == "sound") {
+                selected := this.soundAliases.Get(selected, selected)
+                index := name == "Beep" ? -1 : options.Length - 1
+            }
             for i, value in options {
-                if (this.data.%name% == value)
+                if (selected == value)
                     index := i - 1
             }
             combo := CmdEditorForm.Combo(target, name).SelectedIndex(index)
@@ -293,7 +308,7 @@ class PromptGui {
 
     AddTypeIcon(item, value) {
         static glyphs := Map("软件弹窗", 0xE8A7, "音频", 0xE767, "临时提示", 0xE7E7,
-            "自由贴", 0xE70B, "区域高亮", 0xE7A8, "屏幕边缘闪光", 0xE945, "倒计时", 0xE916)
+            "软件气泡", 0xE90A, "自由贴", 0xE70B, "区域高亮", 0xE7A8, "屏幕边缘闪光", 0xE945, "倒计时", 0xE916)
         panel := item.Add("ComboBoxItem.ContentTemplate").Add("DataTemplate").Add("StackPanel").Orientation("Horizontal")
         panel.Add("TextBlock").Text(Chr(glyphs[value])).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets")
             .FontSize(16).Margin("0,0,6,0").VerticalAlignment("Center").Foreground("{DynamicResource TextSub}")
@@ -361,6 +376,8 @@ class PromptGui {
     }
 
     OptionCaption(name, value) {
+        if (name == "Beep" || name == "BubbleBeep")
+            return PromptBeepCaption(value)
         if (name == "PasteTextSource" && value == "剪贴板图文")
             return GetLang("剪贴板")
         return name == "Type" && value == "区域高亮" ? GetLang("框选范围") : GetLang(value)
@@ -369,6 +386,7 @@ class PromptGui {
     FieldVisible(name, data) {
         type := data.Type
         tip := type == "临时提示"
+        bubble := type == "软件气泡"
         paste := type == "自由贴"
         region := type == "区域高亮"
         showRegion := region && data.RegionMode == "显示"
@@ -380,11 +398,13 @@ class PromptGui {
         pasteText := paste && data.PasteMode == "文本"
         pasteShown := paste && (data.PasteMode == "文本" || data.PasteMode == "图片")
         image := tip && data.TipMode == "图片" || paste && data.PasteMode == "图片"
-        text := type == "软件弹窗" || audio && data.AudioMode == "系统语音" || showRegion
+        text := type == "软件弹窗" || bubble || audio && data.AudioMode == "系统语音" || showRegion
             || tipText && data.TextSource == "直接填写" || pasteText && data.PasteTextSource == "直接填写"
         switch name {
             case "AudioMode": return audio
             case "TipMode": return tip
+            case "BubbleScreen", "BubbleBeep": return bubble
+            case "BubbleMonitor": return bubble && data.BubbleScreen == "自定义"
             case "PasteMode": return paste
             case "RegionMode": return region
             case "RegionName": return region && data.RegionMode != "关闭所有"
@@ -405,7 +425,7 @@ class PromptGui {
                 return showTimer || countdown && data.CountDownMode == "关闭" && data.CountDownName == ""
                     || pasteShown && data.PastePosition == "固定位置"
             case "Color": return flash
-            case "Duration": return tip || showRegion
+            case "Duration": return tip || bubble || showRegion
             case "FlashDuration", "FlashCount": return flash
             case "Monitors": return flash && data.FlashMode == "自定义"
             case "Param2", "WaitEnd", "SubMacro": return showTimer
@@ -418,7 +438,7 @@ class PromptGui {
 
     ReadChoices(data, state) {
         for name, field in this.fields {
-            if (field.options.Length) {
+            if (field.isChoice) {
                 value := state.Get(name, "")
                 for option in field.options {
                     if (this.OptionCaption(name, option) == value) {
@@ -629,7 +649,7 @@ class PromptGui {
         state := this.ui.Query("*")
         this.ReadChoices(data, state)
         for name, field in this.fields {
-            if (name == "Remark" || field.options.Length || field.kind == "tools" || !this.FieldVisible(name, data))
+            if (name == "Remark" || field.isChoice || field.kind == "tools" || !this.FieldVisible(name, data))
                 continue
             value := state.Get(name, "")
             data.%name% := name == "Text" ? GetLangStr(value, 2)
@@ -648,7 +668,7 @@ class PromptGui {
         if (data.Type == "倒计时" && CountDownShows(data.CountDownMode))
             this.ReadCountDownTime(data, state)
         for name, range in Map("PosX", [-32768, 32767], "PosY", [-32768, 32767],
-            "Duration", [1, 600000], "FlashDuration", [50, 5000], "FlashCount", [1, 20]) {
+            "Duration", [1, 600000], "BubbleMonitor", [1, MonitorGetCount()], "FlashDuration", [50, 5000], "FlashCount", [1, 20]) {
             if (this.FieldVisible(name, data) && IsNumber(data.%name%))
                 PromptInt(data.%name%, range[1], range[2])
         }

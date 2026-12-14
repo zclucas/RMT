@@ -106,7 +106,7 @@
     }
 
     _SettingRowIcon(name, iconFont, fallback := "", label := "") {
-        if (RegExMatch(name, "^(Val_|Translate|EditTranslate)")) {
+        if (name == "CmbLiveSubtitleAudioSource" || RegExMatch(name, "^(Val_|Translate|EditTranslate)")) {
             parent := XAML_Generator("Grid")
             RmtFormLabel._AddGlyph(parent, RmtFormLabel.GlyphFor(label), 18)
             return parent.ToString()

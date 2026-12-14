@@ -2351,7 +2351,8 @@ GenerateCommandAutoRemark(data) {
             switch type {
                 case "音频":
                     remark .= "：" GetLang(value("AudioMode"))
-                    text := value("AudioPath") != "" ? value("AudioPath") : value("Beep")
+                    text := value("AudioMode") == "系统提示音" ? PromptBeepCaption(value("Beep"))
+                        : value("AudioPath") != "" ? value("AudioPath") : value("Beep")
                 case "区域高亮":
                     remark .= "：" GetLang(value("RegionMode"))
                     if (value("RegionMode") != "关闭所有")

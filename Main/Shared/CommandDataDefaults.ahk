@@ -94,6 +94,8 @@ CommandDefaultRules(cmd, data, defaults) {
             kind := value("Type")
             use("AudioMode AudioPath Beep AudioWait AudioPlayback", kind == "音频")
             use("TipMode TextSource", kind == "临时提示")
+            use("BubbleScreen BubbleBeep", kind == "软件气泡")
+            use("BubbleMonitor", kind == "软件气泡" && value("BubbleScreen") == "自定义")
             use("PasteMode PastePosition PasteTextSource PasteName", kind == "自由贴")
             use("ImageSource ImagePath", kind == "临时提示" || kind == "自由贴")
             use("RegionMode RegionName EndPosX EndPosY", kind == "区域高亮")

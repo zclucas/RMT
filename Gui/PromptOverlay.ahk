@@ -37,6 +37,9 @@ ShowPromptDisplay(data) {
                 CursorOutputTip.Show(data.ImagePath, data.Duration, true, data.TemporaryImage)
             else
                 CursorOutputTip.Show(data.Text, data.Duration)
+        case "软件气泡":
+            monitor := PromptBubbleMonitor(data.BubbleScreen, data.BubbleMonitor)
+            Toast.ShowPrompt(data.Text, data.Duration, monitor, PromptPlaySystemBeep.Bind(data.BubbleBeep))
         case "自由贴":
             center := data.HasProp("PastePosition") && (data.PastePosition == "固定位置" || data.PastePosition == "鼠标位置")
                 && (data.PasteMode == "文本" || data.PasteMode == "图片") ? [data.PosX, data.PosY] : ""

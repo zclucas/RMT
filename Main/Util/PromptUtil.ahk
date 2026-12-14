@@ -22,6 +22,9 @@ class PromptData {
         this.ImagePath := ""
         this.AudioPath := ""
         this.Beep := "默认"
+        this.BubbleBeep := "静音"
+        this.BubbleScreen := "主屏"
+        this.BubbleMonitor := "1"
         this.Duration := 5000
         this.PasteName := ""
         this.RegionMode := "显示"
@@ -49,9 +52,68 @@ class PromptData {
     }
 }
 
-PromptTypes() => ["软件弹窗", "音频", "临时提示", "自由贴", "区域高亮", "屏幕边缘闪光", "倒计时"]
+PromptTypes() => ["软件弹窗", "音频", "临时提示", "软件气泡", "自由贴", "区域高亮", "屏幕边缘闪光", "倒计时"]
 
-PromptBeepModes() => ["默认", "信息", "警告", "错误", "问题"]
+; 下拉显示名与 Windows 声音事件分开，旧宏仍用原键播放。
+PromptBeepCaption(mode) {
+    switch mode {
+        case "错误": return GetLang("警告")
+        case "默认": return GetLang("错误")
+        case "警告": return GetLang("警告提示")
+        default: return GetLang(mode)
+    }
+}
+
+PromptSystemSounds() {
+    static sounds := [["错误", "SystemHand", 0x10], ["默认", ".Default", 0],
+        ["信息", "SystemAsterisk", 0x40], ["警告", "SystemExclamation", 0x30], ["问题", "SystemQuestion", 0x20]]
+    return sounds
+}
+
+PromptBeepModes(&aliases) {
+    aliases := Map()
+    byFile := Map()
+    byFile.CaseSense := "Off"
+    modes := []
+    for sound in PromptSystemSounds() {
+        key := "HKCU\AppEvents\Schemes\Apps\.Default\" sound[2] "\.Current"
+        path := Trim(RegRead(key, "", ""), ' `t"')
+        if (path == "")
+            continue
+        path := _ExpandEnvironmentStrings(path)
+        attributes := FileExist(path)
+        if (!attributes || InStr(attributes, "D"))
+            continue
+        if (!byFile.Has(path)) {
+            modes.Push(sound[1])
+            byFile[path] := sound[1]
+        }
+        aliases[sound[1]] := byFile[path]
+    }
+    return modes
+}
+
+PromptPlaySystemBeep(mode) {
+    for sound in PromptSystemSounds() {
+        if (mode == sound[1]) {
+            DllCall("user32\MessageBeep", "UInt", sound[3])
+            return
+        }
+    }
+}
+
+PromptBubbleMonitor(mode, number) {
+    primary := MonitorGetPrimary()
+    switch mode {
+        case "自定义": return PromptInt(number, 1, MonitorGetCount())
+        case "副屏":
+            loop MonitorGetCount() {
+                if (A_Index != primary)
+                    return A_Index
+            }
+    }
+    return primary
+}
 
 PromptUsesEditor(cmd) {
     return cmd != "" && GetLangKey(GetCmdOnlyText(GetCmdStr(StrSplit(cmd, "_", , 2)[1]))) == "提示"
@@ -125,8 +187,7 @@ OnPrompt(tableItem, cmd, index) {
     if (data.Type == "音频") {
         switch data.AudioMode {
             case "系统提示音":
-                static sounds := Map("默认", 0, "信息", 0x40, "警告", 0x30, "错误", 0x10, "问题", 0x20)
-                DllCall("user32\MessageBeep", "UInt", sounds[data.Beep])
+                PromptPlaySystemBeep(data.Beep)
             case "系统语音":
                 voice := ComObject("SAPI.SpVoice")
                 voice.Speak(data.Text, 16) ; 按纯文本朗读
@@ -165,6 +226,10 @@ OnPrompt(tableItem, cmd, index) {
             }
         case "临时提示":
             data.Duration := PromptInt(resolve(data.Duration), 1, 600000)
+        case "软件气泡":
+            data.Duration := PromptInt(resolve(data.Duration), 1, 600000)
+            if (data.BubbleScreen == "自定义")
+                data.BubbleMonitor := PromptInt(resolve(data.BubbleMonitor), 1, MonitorGetCount())
         case "区域高亮":
             x := PromptRangeAxis(data.PosX, data.EndPosX, resolve)
             y := PromptRangeAxis(data.PosY, data.EndPosY, resolve)

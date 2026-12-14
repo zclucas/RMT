@@ -46,13 +46,17 @@ class Toast {
         Toast._ShowTyped(msg, "error", holdMs)
     }
 
+    static ShowPrompt(msg, holdMs, monitor, onShow) {
+        Toast._ShowTyped(msg, "info", holdMs, onShow, monitor)
+    }
+
     ; Repeated progress updates refresh one toast instead of reopening the window.
     static Progress(msg) {
         Toast._ShowTyped(msg, "progress", 3000)
     }
 
     ; ── 内部统一入口 ─────────────────────────────────────────
-    static _ShowTyped(msg, type := "info", holdMs := 0, playSound := true) {
+    static _ShowTyped(msg, type := "info", holdMs := 0, playSound := true, monitor := 0) {
         msg := Trim(String(msg))
         if (msg == "")
             return
@@ -60,7 +64,7 @@ class Toast {
             RmtNotifications.Add(msg, type)
         ; 不能在 XAML Click/SendMessage 回调里同步 CREATE_WINDOW：会嵌套死锁，
         ; _SendToEngine 超时后 KillDaemon，表现为点按钮闪退。
-        Toast._pending := { msg: msg, type: type, holdMs: holdMs, playSound: playSound }
+        Toast._pending := { msg: msg, type: type, holdMs: holdMs, playSound: playSound, monitor: monitor }
         SetTimer(ObjBindMethod(Toast, "_FlushPending"), -1)
     }
 
@@ -83,7 +87,7 @@ class Toast {
             try Toast._inst.Close()
             Toast._inst := ""
         }
-        inst := Toast.Instance(job.msg, job.type, job.holdMs > 0 ? job.holdMs : Toast.HoldMs, job.playSound)
+        inst := Toast.Instance(job.msg, job.type, job.holdMs > 0 ? job.holdMs : Toast.HoldMs, job.playSound, job.monitor)
         Toast._inst := inst
         inst.Start()
     }
@@ -111,11 +115,12 @@ class Toast {
         fadeOutMs := 320
         slideDIP := 48       ; 右移距离（逻辑像素）
 
-        __New(msg, type, holdMs, playSound := true) {
+        __New(msg, type, holdMs, playSound := true, monitor := 0) {
             this.msg := msg
             this.playSound := playSound
             this.type := (type == "") ? "info" : type
-            this.holdMs := Max(1000, Min(3000, Integer(holdMs)))
+            this.monitor := monitor
+            this.holdMs := monitor ? Max(1, Integer(holdMs)) : Max(1000, Min(3000, Integer(holdMs)))
         }
 
         ; 根据 type 返回 [icon前缀, fill, stroke, text] 四元素；语义色跟主题走。
@@ -186,7 +191,7 @@ class Toast {
                 ; 将提示窗挂到展示前的前台窗口（如逻辑树编辑器）下，作为其 owner。
                 ; 这样 WPF 用 ShowActivated=False 显示时不抢前台，关闭时桥接层也会把焦点还给 owner，
                 ; 彻底避免每次粘贴时主界面短暂盖过编辑器造成闪烁。
-                this.ui := XAMLHost(win.ToString(), "", this.restoreHwnd)
+                this.ui := XAMLHost(win.ToString(), "", this.monitor ? 0 : this.restoreHwnd)
                 this.ui.skipFontScale := true
                 this.ui.Show()
             } catch as e {
@@ -231,7 +236,9 @@ class Toast {
             ; 兜底：若提示窗稍后才异步抢走焦点，再把焦点还给之前的前台窗口（如逻辑树编辑器）
             this._RestoreFocus()
             this._Position()
-            if (this.playSound)
+            if (IsObject(this.playSound))
+                this.playSound.Call()
+            else if (this.playSound)
                 DllCall("user32\MessageBeep", "UInt", 0x40)
             this.phase := "fadein"
             this.phaseTick := A_TickCount
@@ -304,37 +311,13 @@ class Toast {
             ; 防御：this.ui 可能因 Close()/Show() 失败被置为 ""（String），访问 wpfHwnd 会报错
             if (!IsObject(this.ui) || !this.ui.wpfHwnd)
                 return
-            ; 优先用 owner 窗口（逻辑树编辑器）中心点判断所在屏幕；取不到时退回鼠标位置
-            px := 0, py := 0
-            hasRef := false
-            if (this.ownerHwnd) {
-                try {
-                    WinGetPos(&ox, &oy, &ow, &oh, "ahk_id " this.ownerHwnd)
-                    px := ox + ow // 2
-                    py := oy + oh // 2
-                    hasRef := true
-                } catch as e {
-                    try RMTLogDiag("气泡", "读取 owner 窗口位置失败: " e.Message)
-                    hasRef := false
-                }
-            }
-            if (!hasRef)
-                MouseGetPos(&px, &py)
-
-            monCount := MonitorGetCount()
-            targetL := 0, targetT := 0, targetR := 0, targetB := 0
+            monitor := this.monitor
+            if (!monitor)
+                monitor := this._ReferenceMonitor()
             found := false
-            Loop monCount {
-                MonitorGet(A_Index, &mL, &mT, &mR, &mB)
-                if (px >= mL && px < mR && py >= mT && py < mB) {
-                    MonitorGetWorkArea(A_Index, &targetL, &targetT, &targetR, &targetB)
-                    found := true
-                    break
-                }
-            }
-            ; 兜底：未命中任意屏幕（极端情况）时用主屏
+            try found := MonitorGetWorkArea(monitor, &targetL, &targetT, &targetR, &targetB)
             if (!found)
-                MonitorGetWorkArea(1, &targetL, &targetT, &targetR, &targetB)
+                MonitorGetWorkArea(MonitorGetPrimary(), &targetL, &targetT, &targetR, &targetB)
 
             dpi := this._GetDpiScale((targetL + targetR) // 2, (targetT + targetB) // 2)
             try WinGetPos(, , &ww, &wh, "ahk_id " this.ui.wpfHwnd)
@@ -351,6 +334,32 @@ class Toast {
             try this.ui.Update("Window", "Left", String(Round(left, 1)))
             try this.ui.Update("Window", "Top", String(Round(top, 1)))
             this.curLeft := left
+        }
+
+        _ReferenceMonitor() {
+            ; 优先用 owner 窗口中心点判断所在屏幕；取不到时退回鼠标位置。
+            px := 0, py := 0
+            hasRef := false
+            if (this.ownerHwnd) {
+                try {
+                    WinGetPos(&ox, &oy, &ow, &oh, "ahk_id " this.ownerHwnd)
+                    px := ox + ow // 2
+                    py := oy + oh // 2
+                    hasRef := true
+                } catch as e {
+                    try RMTLogDiag("气泡", "读取 owner 窗口位置失败: " e.Message)
+                    hasRef := false
+                }
+            }
+            if (!hasRef)
+                MouseGetPos(&px, &py)
+
+            loop MonitorGetCount() {
+                MonitorGet(A_Index, &mL, &mT, &mR, &mB)
+                if (px >= mL && px < mR && py >= mT && py < mB)
+                    return A_Index
+            }
+            return MonitorGetPrimary()
         }
 
         _GetDpiScale(x, y) {
