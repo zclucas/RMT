@@ -740,6 +740,7 @@ as=Keine
 窗口类=Klasse
 窗口置顶=Immer im Vordergrund
 窗口规格编辑器=Fenstergröße Editor
+第 {} 行表达式计算失败：{}=Der Ausdruck in Zeile {} konnte nicht ausgewertet werden: {}
 第 {} 行表达式语法错误：{}=Syntaxfehler im Ausdruck auf Zeile {} : {}
 等于=Gleichwertig
 不等于=NE

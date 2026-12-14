@@ -740,6 +740,7 @@ as=Ninguno
 窗口类=Clase
 窗口置顶=Siempre visible
 窗口规格编辑器=Window Size Editor
+第 {} 行表达式计算失败：{}=No se pudo evaluar la expresión de la línea {}: {}
 第 {} 行表达式语法错误：{}=Error sintaxis en la expresión {} : {}
 等于=Igualdad
 不等于=NE

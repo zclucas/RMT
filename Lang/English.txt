@@ -711,6 +711,7 @@ as=None
 窗口坐标=Window Pos
 窗口搜索：在符合目标的窗口搜索目标(支持后台，最小化)=Window Search: Search within the matching window (background and minimized windows supported).
 窗口规格编辑器=Window Size Editor
+第 {} 行表达式计算失败：{}=Could not evaluate the expression on line {}: {}
 第 {} 行表达式语法错误：{}=Syntax error in expression on line {}: {}
 等于=Equal
 不等于=NE

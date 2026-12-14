@@ -300,7 +300,8 @@ class MacroGraphFormalHandlersMixin {
             } catch Error as e {
                 if (this.ui != "")
                     this.ui.Update(exprControl, "Text", TranslateOperationExpression(data.ExpressionArr[slot], true))
-                RmtDialog.Info(Format(GetLang("第 {} 行表达式语法错误：{}"), slot, GetLang(e.Message)))
+                message := (e is OperationExpressionSyntaxError) ? "第 {} 行表达式语法错误：{}" : "第 {} 行表达式计算失败：{}"
+                RmtDialog.Info(Format(GetLang(message), slot, GetLang(e.Message)))
             }
         }
         SaveMacroCMDData(data)

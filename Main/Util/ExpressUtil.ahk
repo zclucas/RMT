@@ -68,8 +68,26 @@ EvaluateExpression(expression, resolveValue := "", validateOnly := false, &varia
     return result
 }
 
+NormalizeOperationSymbols(expression) {
+    static symbols := Map("×", "*", "÷", "/", "−", "-")
+    normalized := ""
+    pos := 1
+    while (found := RegExMatch(expression, "\{[^{}]*\}|[０-９＋－＊／％＾（），．×÷−]", &m, pos)) {
+        symbol := m[0]
+        normalized .= SubStr(expression, pos, found - pos)
+        if (SubStr(symbol, 1, 1) == "{")
+            normalized .= symbol
+        else
+            normalized .= symbols.Has(symbol) ? symbols[symbol] : Chr(Ord(symbol) - 0xFEE0)
+        pos := found + m.Len
+    }
+    return normalized SubStr(expression, pos)
+}
+
 Tokenize(expression, resolveValue, validateOnly, &variableCount) {
-    static punctuation := Map("（", "(", "）", ")", "，", ",")
+    ; 仅规范表达式中的符号，变量名中的全角字符、空格和运算符保持原样。
+    if (RegExMatch(expression, "[！-～×÷−]"))
+        expression := NormalizeOperationSymbols(expression)
     tokens := []
     variableCount := 0
     pos := 1
@@ -94,6 +112,10 @@ Tokenize(expression, resolveValue, validateOnly, &variableCount) {
             if (value is Array) {
                 if (value.Length == 0)
                     throw ValueError("表达式需要数值", , ref[1])
+                ; 多元素数组只能作为完整参数展开，不能让前后运算符只作用于首尾元素。
+                if (value.Length > 1 && (!tokens.Length || (tokens[-1] != "(" && tokens[-1] != ",")
+                    || !RegExMatch(expression, "\G[\s　]*[,)]", , pos)))
+                    throw ValueError("表达式需要数值", , ref[1])
                 for index, item in value {
                     if (index > 1)
                         tokens.Push(",")
@@ -116,7 +138,6 @@ Tokenize(expression, resolveValue, validateOnly, &variableCount) {
             continue
         }
 
-        char := punctuation.Get(char, char)
         if (InStr("+-*/%^()⌊⌋,", char)) {
             tokens.Push(char)
             pos++
@@ -162,7 +183,7 @@ ParseAddSub(tokens, &pos) {
         decreases := (op == "+") ? next < 0 : next > 0
         if (result is Integer && next != 0 && (result < value) != decreases)
             result := (op == "+") ? Float(value) + next : Float(value) - next
-        value := CheckOperationNumberRange(result)
+        value := OperationIntegerBoundary(CheckOperationNumberRange(result))
     }
     return value
 }
@@ -186,9 +207,18 @@ ParseMulDiv(tokens, &pos) {
                     result := Float(value) * next
                 value := result
             case "/": value /= next
-            case "%": value := Mod(value, next)
+            case "%":
+                remainder := Mod(value, next)
+                ; 十进制整倍数的浮点余数可能接近除数（例如 0.3 % 0.1）。
+                if (remainder is Float) {
+                    dividend := Abs(Float(value)), divisor := Abs(Float(next))
+                    if (divisor <= dividend && Min(Abs(remainder), divisor - Abs(remainder))
+                        <= Min(dividend * 4.45e-16, divisor * 1e-10))
+                        remainder := 0
+                }
+                value := remainder
         }
-        CheckOperationNumberRange(value)
+        value := OperationIntegerBoundary(CheckOperationNumberRange(value))
     }
     return value
 }
@@ -244,7 +274,7 @@ ParseAtom(tokens, &pos) {
         if (pos > tokens.Length || tokens[pos] != closing)
             throw OperationExpressionSyntaxError("表达式缺少右括号", , closing)
         pos++
-        return (value != "" && token == "⌊") ? Round(value) : value
+        return (value != "" && token == "⌊") ? RoundOperationNumber(value) : value
     }
 
     throw OperationExpressionSyntaxError("表达式包含无效操作数", , token)
@@ -273,13 +303,15 @@ ParseFuncCall(tokens, &pos, name) {
 
     switch name {
         case "abs":
-            return Abs(args[1])
+            return args[1] == -9223372036854775808 ? Abs(Float(args[1])) : Abs(args[1])
         case "round":
             return RoundOperationNumber(args*)
-        case "ceil":
-            return Ceil(args[1])
-        case "floor":
-            return Floor(args[1])
+        case "ceil", "floor":
+            value := args[1]
+            ; 双精度数从 2^52 起已无小数位，强转整数可能溢出。
+            if (value is Integer || Abs(value) >= 4503599627370496)
+                return value
+            return name == "ceil" ? Ceil(value) : Floor(value)
         case "max":
             return Max(args*)
         case "min":
@@ -287,15 +319,50 @@ ParseFuncCall(tokens, &pos, name) {
     }
 }
 
-RoundOperationNumber(value, decimals := 0) {
-    if (decimals != Integer(decimals))
-        throw ValueError("表达式错误：小数位数必须为整数")
-    ; 指定的位数比浮点精度更细时，直接保留原数。
-    if (value == 0 || (decimals > 0 && Log(Abs(value)) + decimals >= 15))
+; 仅对算术结果消除整数边界约两个浮点舍入单位的偏差，保留直接输入的小数。
+OperationIntegerBoundary(value) {
+    if (value is Integer || Abs(value) < 0.5 || Abs(value) >= 4503599627370496)
         return value
-    return ReadOperationNumber(Round(value, decimals))
+    nearest := Round(value)
+    return Abs(value - nearest) <= Min(Abs(value) * 4.45e-16, 1e-9) ? nearest : value
 }
 
+RoundOperationNumber(value, decimals := 0) {
+    if (Abs(Float(decimals)) < 4503599627370496 && decimals != Integer(decimals))
+        throw ValueError("表达式错误：小数位数必须为整数")
+    if (value == 0 || (value is Integer && decimals >= 0))
+        return value
+
+    ; 先还原能回读原值的十进制数字，避免 1.005 * 100 略小于 100.5 或二次舍入。
+    if (value is Integer) {
+        digits := LTrim(String(value), "-")
+        point := StrLen(digits)
+    } else {
+        for places in [14, 15, 16] {
+            decimalText := Format("{:." places "e}", Abs(value))
+            if (Float(decimalText) == Abs(value))
+                break
+        }
+        parts := StrSplit(decimalText, "e")
+        digits := StrReplace(parts[1], ".", "")
+        point := Integer(parts[2]) + 1
+    }
+    if (decimals >= StrLen(digits) - point)
+        return value
+    if (decimals < -point)
+        return 0
+    keep := point + Integer(decimals)
+    rounded := keep ? Integer(SubStr(digits, 1, keep)) : 0
+    if (SubStr(digits, keep + 1, 1) >= 5)
+        rounded++
+    sign := value < 0 ? "-" : ""
+    if (decimals <= 0 && point <= 19) {
+        loop -Integer(decimals)
+            rounded .= "0"
+        return ReadOperationNumber(sign rounded)
+    }
+    return ReadOperationNumber(sign rounded "e" (-Integer(decimals)))
+}
 
 ; 1.0.x 运算规则按操作符顺序计算，字符串拼接也可以出现在任意位置。
 RunLegacyOperation(data, tableItem, index) {

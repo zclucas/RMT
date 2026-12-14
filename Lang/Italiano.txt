@@ -740,6 +740,7 @@ as=Nessuno
 窗口类=Classe
 窗口置顶=Sempre in primo piano
 窗口规格编辑器=Formato della finestra Editor
+第 {} 行表达式计算失败：{}=Impossibile calcolare l’espressione alla riga {}: {}
 第 {} 行表达式语法错误：{}=Errore di sintassi in espressione sulla linea {}: {}
 等于=Parità
 不等于=NE
