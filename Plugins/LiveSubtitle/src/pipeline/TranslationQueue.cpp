@@ -1,23 +1,36 @@
 #include "pipeline/TranslationQueue.h"
 #include <algorithm>
 #include <chrono>
+#include <limits>
 
 namespace tc {
 
 TranslationQueue::TranslationQueue(uint32_t capacity, uint32_t aging_interval_ms, uint32_t aging_boost_step)
     : capacity_(capacity > 0 ? capacity : 1)
     , aging_interval_ms_(aging_interval_ms > 0 ? aging_interval_ms : 1)
-    , aging_boost_step_(aging_boost_step) {}
+    , aging_boost_step_(aging_boost_step) {
+    const size_t initial_bucket_capacity = (static_cast<size_t>(capacity_) + 3) / 4;
+    for (auto& bucket : items_) {
+        bucket.reserve(initial_bucket_capacity);
+    }
+}
 
 TC_Status TranslationQueue::Enqueue(TranslationItem item) {
     std::lock_guard<std::mutex> lock(mutex_);
     if (cancelled_ids_.contains(item.request_id)) {
         return TC_STATUS_CANCELLED;
     }
-    if (items_.size() >= capacity_) {
+    if (item_count_ >= capacity_) {
         return TC_STATUS_QUEUE_FULL;
     }
-    items_.push_back(std::move(item));
+
+    const auto priority = static_cast<size_t>(item.priority);
+    if (priority >= items_.size()) {
+        return TC_STATUS_INVALID_ARG;
+    }
+
+    items_[priority].push_back(std::move(item));
+    ++item_count_;
     cv_.notify_one();
     return TC_STATUS_OK;
 }
@@ -39,34 +52,71 @@ int TranslationQueue::ComputeEffectivePriority(
 
 bool TranslationQueue::PopNext(std::stop_token stop_token, TranslationItem& out_item) {
     std::unique_lock<std::mutex> lock(mutex_);
-    cv_.wait(lock, stop_token, [this]() { return !items_.empty(); });
-    if (items_.empty()) {
+    cv_.wait(lock, stop_token, [this]() { return item_count_ != 0; });
+    if (item_count_ == 0) {
         return false;
     }
 
-    auto now = std::chrono::steady_clock::now();
-    auto best_it = items_.begin();
-    int best_prio = ComputeEffectivePriority(*best_it, now);
+    // Aging is monotonic within a base-priority bucket: earlier items have had
+    // at least as much time to age as later items. Only four bucket heads need
+    // to be compared, rather than scanning the full pending queue.
+    const auto now = std::chrono::steady_clock::now();
+    size_t best_bucket = items_.size();
+    int best_priority = std::numeric_limits<int>::max();
+    uint64_t best_sequence = std::numeric_limits<uint64_t>::max();
 
-    for (auto it = std::next(items_.begin()); it != items_.end(); ++it) {
-        int prio = ComputeEffectivePriority(*it, now);
-        if (prio < best_prio || (prio == best_prio && it->sequence_id < best_it->sequence_id)) {
-            best_it = it;
-            best_prio = prio;
+    for (size_t bucket = 0; bucket < items_.size(); ++bucket) {
+        const auto& queue = items_[bucket];
+        if (queue.empty()) {
+            continue;
+        }
+
+        const auto& candidate = queue[heads_[bucket]];
+        const int effective_priority = ComputeEffectivePriority(candidate, now);
+        if (effective_priority < best_priority ||
+            (effective_priority == best_priority && candidate.sequence_id < best_sequence)) {
+            best_bucket = bucket;
+            best_priority = effective_priority;
+            best_sequence = candidate.sequence_id;
         }
     }
 
-    out_item = std::move(*best_it);
-    items_.erase(best_it);
+    if (best_bucket == items_.size()) {
+        return false;
+    }
+
+    auto& selected = items_[best_bucket];
+    out_item = std::move(selected[heads_[best_bucket]]);
+    ++heads_[best_bucket];
+    --item_count_;
+
+    if (heads_[best_bucket] == selected.size()) {
+        selected.clear();
+        heads_[best_bucket] = 0;
+    } else if (heads_[best_bucket] >= 64 && heads_[best_bucket] * 2 >= selected.size()) {
+        selected.erase(selected.begin(), selected.begin() + static_cast<ptrdiff_t>(heads_[best_bucket]));
+        heads_[best_bucket] = 0;
+    }
     return true;
 }
 
 void TranslationQueue::Cancel(uint64_t request_id) {
     std::lock_guard<std::mutex> lock(mutex_);
     cancelled_ids_.insert(request_id);
-    std::erase_if(items_, [request_id](const TranslationItem& item) {
-        return item.request_id == request_id;
-    });
+    for (size_t bucket = 0; bucket < items_.size(); ++bucket) {
+        auto& queue = items_[bucket];
+        auto first = queue.begin() + static_cast<ptrdiff_t>(heads_[bucket]);
+        const auto old_size = queue.size();
+        const auto new_end = std::remove_if(first, queue.end(), [request_id](const TranslationItem& item) {
+            return item.request_id == request_id;
+        });
+        queue.erase(new_end, queue.end());
+        item_count_ -= old_size - queue.size();
+        if (heads_[bucket] == queue.size()) {
+            queue.clear();
+            heads_[bucket] = 0;
+        }
+    }
 }
 
 bool TranslationQueue::IsCancelled(uint64_t request_id) const {
@@ -103,12 +153,16 @@ void TranslationQueue::NotifyAll() {
 
 size_t TranslationQueue::Size() const {
     std::lock_guard<std::mutex> lock(mutex_);
-    return items_.size();
+    return item_count_;
 }
 
 void TranslationQueue::Clear() {
     std::lock_guard<std::mutex> lock(mutex_);
-    items_.clear();
+    for (size_t bucket = 0; bucket < items_.size(); ++bucket) {
+        items_[bucket].clear();
+        heads_[bucket] = 0;
+    }
+    item_count_ = 0;
     cancelled_ids_.clear();
 }
 

@@ -256,7 +256,9 @@ TC_Status TranslationEngineCore::ConfigureEngine(const TC_EngineConfig* config) 
 std::shared_ptr<ITranslationEngine> TranslationEngineCore::GetEngine() const {
     std::lock_guard<std::mutex> lock(engine_mutex_);
     if (!engine_) {
-        return std::make_shared<MockTranslationEngine>();
+        // Avoid allocating a fresh fallback engine for every work item.
+        static const auto fallback_engine = std::make_shared<MockTranslationEngine>();
+        return fallback_engine;
     }
     return engine_;
 }
