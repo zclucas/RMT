@@ -44,6 +44,20 @@
 //   void  SttStream_Close()
 //   int   SttStream_TestWav(const wchar_t* wavPath, char* out, int outSize)
 //
+// TTS（本地合成，sherpa-onnx OfflineTts + WASAPI 播放）：
+//   int   Tts_Init(const wchar_t* model, const wchar_t* tokens, const wchar_t* lexicon,
+//                  const wchar_t* dataDir, const wchar_t* dictDir, int numThreads)
+//   int   Tts_InitAsync(...)                  ; 后台加载，进度看 Tts_InitState
+//   int   Tts_InitState()                     ; 0未开始 1加载中 2成功 3失败
+//   int   Tts_Speak(const wchar_t* text, int speakerId, float speed) ; 入队即返回
+//   void  Tts_Stop()                          ; 清队列并静音
+//   int   Tts_GetState()                      ; 0空闲 1说话中 2错误
+//   float Tts_GetLevel()                      ; 最近一块的播放电平，驱动口型
+//   int   Tts_GetSampleRate() / Tts_GetSpeakerCount()
+//   int   Tts_GetLastError(char* buf, int bufSize)
+//   int   Tts_TestWav(const wchar_t* text, int speakerId, float speed, const wchar_t* wavPath)
+//   void  Tts_Close()
+//
 // 编译：MSVC x64 + 链接 sherpa-onnx-c-api.lib + WASAPI(winmm/ole32? no)
 //       WASAPI 需要 avrt.lib 用于 MMCSS。COM CoInitializeEx + ole32.
 // 依赖运行时：sherpa-onnx-c-api.dll + onnxruntime.dll 与最新 DLL 同目录。
@@ -76,6 +90,8 @@
 // 对外契约：所有导出的签名以 VoiceDll.h 为准（宿主换语言也只依赖它）
 #define VOICE_BUILD
 #include "VoiceDll.h"
+#include "BargeGate.h"
+static BargeGate g_barge;
 
 // ---- 汉字 -> 带声调拼音音素 内置映射表（生成物，勿手改） ----
 #include "g2p_data.hpp"
@@ -138,8 +154,9 @@ private:
 // WASAPI uses the device mix format; conversion to mono/16 kHz stays in this worker.
 class WasapiCapture {
 public:
-    bool Start(int targetRate);
+    bool Start(int targetRate, const wchar_t* deviceId = nullptr);
     void Stop(int drainMs = 0);
+    bool Running() const { return running_.load(); }
     int PullSamples(std::vector<float>& out);
     std::string LastError() { std::lock_guard<std::mutex> lock(errorMx_); return error_; }
 private:
@@ -152,6 +169,7 @@ private:
     }
     std::atomic<bool> running_{false};
     std::thread thread_;
+    std::wstring deviceId_;
     int sampleRate_ = 16000;
     std::vector<float> pool_;
     std::mutex poolMx_, errorMx_, startupMx_;
@@ -178,8 +196,9 @@ static float CaptureSample(const BYTE* p, WORD bits, bool floatingPoint) {
     int32_t v; memcpy(&v, p, 4); return static_cast<float>(v / 2147483648.0);
 }
 
-bool WasapiCapture::Start(int targetRate) {
+bool WasapiCapture::Start(int targetRate, const wchar_t* deviceId) {
     Stop();
+    deviceId_ = deviceId ? deviceId : L"";
     sampleRate_ = targetRate;
     { std::lock_guard<std::mutex> lock(poolMx_); pool_.clear(); }
     { std::lock_guard<std::mutex> lock(errorMx_); error_.clear(); }
@@ -217,9 +236,21 @@ void WasapiCapture::CaptureLoop() {
         step = "enumerator";
         HRESULT result = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&enumerator));
         if (FAILED(result)) return result;
-        step = "default microphone";
-        result = enumerator->GetDefaultAudioEndpoint(eCapture, eCommunications, &device);
-        if (FAILED(result)) result = enumerator->GetDefaultAudioEndpoint(eCapture, eConsole, &device);
+        if (deviceId_.empty()) {
+            step = "default microphone";
+            result = enumerator->GetDefaultAudioEndpoint(eCapture, eCommunications, &device);
+            if (FAILED(result)) result = enumerator->GetDefaultAudioEndpoint(eCapture, eConsole, &device);
+        } else {
+            // Explicit selection must never silently switch to a different microphone.
+            step = "selected microphone";
+            result = enumerator->GetDevice(deviceId_.c_str(), &device);
+            if (SUCCEEDED(result)) {
+                DWORD state = 0;
+                result = device->GetState(&state);
+                if (SUCCEEDED(result) && !(state & DEVICE_STATE_ACTIVE))
+                    return AUDCLNT_E_DEVICE_INVALIDATED;
+            }
+        }
         if (FAILED(result)) return result;
         step = "activate";
         result = device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(&client));
@@ -476,6 +507,402 @@ static void WorkLoop() {
 }
 
 // ---------------------------------------------------------------------
+// TTS 播放：WASAPI 共享模式渲染
+//
+// 合成线程只产出 float 采样，重采样成设备速率后塞进队列；本类负责把队列
+// 搬进声卡，并在同一线程算播放电平（口型用它开合）。队列里始终是设备速率的
+// 单声道采样，所以 Stop 整段丢弃即可，不会留半截重采样状态。
+// ---------------------------------------------------------------------
+class WasapiRender {
+public:
+    bool Start(int srcRate);
+    void Stop();
+    void Push(const float* samples, int count);
+    void Clear();
+    bool Idle();
+    float Level() const { return level_.load(); }
+    std::string LastError() { std::lock_guard<std::mutex> lk(mx_); return error_; }
+private:
+    void Loop();
+    void Fail(const char* step, HRESULT hr) {
+        char text[160];
+        snprintf(text, sizeof(text), "WASAPI %s (0x%08lX)", step, static_cast<unsigned long>(hr));
+        std::lock_guard<std::mutex> lk(mx_);
+        error_ = text;
+    }
+    std::atomic<bool> running_{false};
+    std::thread thread_;
+    std::mutex mx_;
+    std::deque<float> queue_;
+    const SherpaOnnxLinearResampler* resampler_ = nullptr;
+    int srcRate_ = 22050;
+    int devRate_ = 0;
+    std::atomic<float> level_{0.0f};
+    std::atomic<bool> playing_{false};
+    std::mutex startupMx_;
+    std::condition_variable startupCv_;
+    bool startupReady_ = false, startupOk_ = false;
+    std::string error_;
+};
+
+bool WasapiRender::Start(int srcRate) {
+    Stop();
+    {
+        std::lock_guard<std::mutex> lk(mx_);
+        queue_.clear();
+        error_.clear();
+    }
+    level_ = 0.0f;
+    playing_ = false;
+    srcRate_ = srcRate > 0 ? srcRate : 22050;
+    startupReady_ = startupOk_ = false;
+    running_ = true;
+    try { thread_ = std::thread(&WasapiRender::Loop, this); }
+    catch (...) { running_ = false; Fail("thread", E_OUTOFMEMORY); return false; }
+    std::unique_lock<std::mutex> lk(startupMx_);
+    startupCv_.wait(lk, [this] { return startupReady_; });
+    bool ok = startupOk_;
+    lk.unlock();
+    if (!ok && thread_.joinable()) thread_.join();
+    return ok;
+}
+
+void WasapiRender::Stop() {
+    running_ = false;
+    if (thread_.joinable()) thread_.join();
+    {
+        std::lock_guard<std::mutex> lk(mx_);
+        queue_.clear();
+    }
+    level_ = 0.0f;
+    playing_ = false;
+}
+
+void WasapiRender::Push(const float* samples, int count) {
+    if (!samples || count <= 0) return;
+    std::lock_guard<std::mutex> lk(mx_);
+    if (!running_) return;
+    if (resampler_) {
+        // 流式重采样：每块输出长度不定，直接接队尾，块与块之间不会留缝
+        const auto* out = SherpaOnnxLinearResamplerResample(resampler_, samples, count, 0);
+        if (out) {
+            queue_.insert(queue_.end(), out->samples, out->samples + out->n);
+            SherpaOnnxLinearResamplerResampleFree(out);
+        }
+    } else {
+        queue_.insert(queue_.end(), samples, samples + count);
+    }
+    // 上限 30 秒：异常长的文本也不至于把内存吃光
+    size_t cap = static_cast<size_t>(devRate_ > 0 ? devRate_ : srcRate_) * 30;
+    while (queue_.size() > cap) queue_.pop_front();
+}
+
+void WasapiRender::Clear() {
+    std::lock_guard<std::mutex> lk(mx_);
+    queue_.clear();
+    if (resampler_) {
+        // 冲掉重采样器内部残留，否则下一句开头会带上一句的尾巴
+        const auto* out = SherpaOnnxLinearResamplerResample(resampler_, nullptr, 0, 1);
+        if (out) SherpaOnnxLinearResamplerResampleFree(out);
+    }
+    level_ = 0.0f;
+    playing_ = false;
+}
+
+bool WasapiRender::Idle() {
+    std::lock_guard<std::mutex> lk(mx_);
+    return queue_.empty() && !playing_.load();
+}
+
+void WasapiRender::Loop() {
+    HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    IMMDeviceEnumerator* enumerator = nullptr;
+    IMMDevice* device = nullptr;
+    IAudioClient* client = nullptr;
+    IAudioRenderClient* render = nullptr;
+    WAVEFORMATEX* format = nullptr;
+    UINT32 bufferFrames = 0;
+    bool f32 = false, i16 = false;
+    WORD channels = 1;
+    const char* step = "COM";
+    HRESULT hr = com;
+    auto initialize = [&]() -> HRESULT {
+        if (FAILED(com)) return com;
+        step = "enumerator";
+        HRESULT r = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&enumerator));
+        if (FAILED(r)) return r;
+        step = "default speaker";
+        r = enumerator->GetDefaultAudioEndpoint(eRender, eMultimedia, &device);
+        if (FAILED(r)) return r;
+        step = "activate";
+        r = device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(&client));
+        if (FAILED(r)) return r;
+        step = "mix format";
+        r = client->GetMixFormat(&format);
+        if (FAILED(r)) return r;
+        WORD tag = format->wFormatTag;
+        if (tag == WAVE_FORMAT_EXTENSIBLE && format->cbSize >= 22) {
+            const auto* extended = reinterpret_cast<const WAVEFORMATEXTENSIBLE*>(format);
+            const GUID pcm = {WAVE_FORMAT_PCM, 0, 0x0010, {0x80, 0, 0, 0xaa, 0, 0x38, 0x9b, 0x71}};
+            const GUID ieee = {WAVE_FORMAT_IEEE_FLOAT, 0, 0x0010, {0x80, 0, 0, 0xaa, 0, 0x38, 0x9b, 0x71}};
+            tag = IsEqualGUID(extended->SubFormat, pcm) ? WAVE_FORMAT_PCM
+                : IsEqualGUID(extended->SubFormat, ieee) ? WAVE_FORMAT_IEEE_FLOAT : 0;
+        }
+        f32 = tag == WAVE_FORMAT_IEEE_FLOAT && format->wBitsPerSample == 32;
+        i16 = tag == WAVE_FORMAT_PCM && format->wBitsPerSample == 16;
+        if (!format->nChannels || !format->nSamplesPerSec || (!f32 && !i16))
+            return AUDCLNT_E_UNSUPPORTED_FORMAT;
+        channels = format->nChannels;
+        devRate_ = static_cast<int>(format->nSamplesPerSec);
+        if (devRate_ != srcRate_) {
+            step = "resampler";
+            std::lock_guard<std::mutex> lk(mx_);
+            resampler_ = SherpaOnnxCreateLinearResampler(srcRate_, devRate_, 0, 0);
+            if (!resampler_) return E_FAIL;
+        }
+        step = "initialize";
+        r = client->Initialize(AUDCLNT_SHAREMODE_SHARED, 0, 0, 0, format, nullptr);
+        if (FAILED(r)) return r;
+        step = "buffer";
+        r = client->GetBufferSize(&bufferFrames);
+        if (FAILED(r)) return r;
+        step = "render service";
+        r = client->GetService(IID_PPV_ARGS(&render));
+        if (FAILED(r)) return r;
+        step = "start";
+        return client->Start();
+    };
+    try { hr = initialize(); }
+    catch (...) { hr = E_OUTOFMEMORY; }
+    if (FAILED(hr)) Fail(step, hr);
+    {
+        std::lock_guard<std::mutex> lk(startupMx_);
+        startupOk_ = SUCCEEDED(hr);
+        startupReady_ = true;
+    }
+    startupCv_.notify_one();
+    DWORD taskIndex = 0;
+    HANDLE task = SUCCEEDED(hr) ? AvSetMmThreadCharacteristicsW(L"Audio", &taskIndex) : nullptr;
+
+    std::vector<float> chunk;
+    while (running_ && SUCCEEDED(hr)) {
+        UINT32 padding = 0;
+        if (FAILED(client->GetCurrentPadding(&padding))) break;
+        UINT32 want = bufferFrames - padding;
+        if (!want) { Sleep(6); continue; }
+        BYTE* buf = nullptr;
+        if (FAILED(render->GetBuffer(want, &buf))) { Sleep(6); continue; }
+        // 队列不够就补静音：宁可播一段静音，也别让设备断流产生爆音
+        chunk.assign(want, 0.0f);
+        size_t got = 0;
+        {
+            std::lock_guard<std::mutex> lk(mx_);
+            while (got < want && !queue_.empty()) {
+                chunk[got++] = queue_.front();
+                queue_.pop_front();
+            }
+        }
+        double sum = 0;
+        for (size_t i = 0; i < got; ++i) sum += static_cast<double>(chunk[i]) * chunk[i];
+        float rms = got ? static_cast<float>(std::sqrt(sum / got)) : 0.0f;
+        level_ = rms * 0.6f + level_.load() * 0.4f;   // 轻平滑，避免口型抖
+        playing_ = got > 0;
+
+        if (f32) {
+            float* dst = reinterpret_cast<float*>(buf);
+            for (UINT32 i = 0; i < want; ++i) {
+                float v = chunk[i];
+                for (WORD ch = 0; ch < channels; ++ch) dst[i * channels + ch] = v;
+            }
+        } else {
+            int16_t* dst = reinterpret_cast<int16_t*>(buf);
+            for (UINT32 i = 0; i < want; ++i) {
+                float v = std::max(-1.0f, std::min(1.0f, chunk[i]));
+                int16_t s = static_cast<int16_t>(v * 32767.0f);
+                for (WORD ch = 0; ch < channels; ++ch) dst[i * channels + ch] = s;
+            }
+        }
+        if (SUCCEEDED(render->ReleaseBuffer(want, 0)))
+            g_barge.Render(chunk, devRate_);
+        Sleep(8);
+    }
+    level_ = 0.0f;
+    playing_ = false;
+    if (render) render->Release();
+    if (client) { client->Stop(); client->Release(); }
+    if (device) device->Release();
+    if (enumerator) enumerator->Release();
+    if (format) CoTaskMemFree(format);
+    {
+        std::lock_guard<std::mutex> lk(mx_);
+        if (resampler_) { SherpaOnnxDestroyLinearResampler(resampler_); resampler_ = nullptr; }
+    }
+    if (task) AvRevertMmThreadCharacteristics(task);
+    if (SUCCEEDED(com)) CoUninitialize();
+    running_ = false;
+}
+
+// ---------------------------------------------------------------------
+// TTS 引擎状态：一句话合成一次，按队列顺序播
+// ---------------------------------------------------------------------
+struct TtsTask {
+    std::string text;
+    int sid = 0;
+    float speed = 1.0f;
+};
+
+static const SherpaOnnxOfflineTts* g_tts = nullptr;
+static std::mutex g_ttsMx;
+static std::mutex g_ttsQMx;
+static std::condition_variable g_ttsCv;
+static std::deque<TtsTask> g_ttsTasks;
+static std::thread g_ttsThread;
+static std::atomic<bool> g_ttsRunning{false};
+static std::atomic<int> g_ttsBusy{0};          // 合成线程正在跑一段
+static std::atomic<int> g_ttsInit{0};          // 0 未开始 1 加载中 2 成功 3 失败
+static std::atomic<int> g_ttsRate{0};
+static std::atomic<int> g_ttsSpeakers{1};
+static std::atomic<unsigned> g_ttsGen{0};      // Stop 时自增，用来丢弃过期的合成结果
+static std::string g_ttsError;
+static std::mutex g_ttsErrMx;
+static WasapiRender g_render;
+static std::thread g_ttsInitThread;
+static std::atomic<bool> g_ttsInitRunning{false};
+
+static void TtsSetErr(const std::string& s) {
+    std::lock_guard<std::mutex> lk(g_ttsErrMx);
+    g_ttsError = s;
+}
+
+// 去掉首尾空白：空白文本不该走一遍合成（VITS 会产出 0 长度音频，白占队列）。
+// 必须留在 extern "C" 之外——返回值是 std::string，按 C 链接要报警告 C4190。
+static std::string TrimUtf8(const std::string& s) {
+    size_t begin = 0, end = s.size();
+    auto blank = [](unsigned char ch) { return ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n'; };
+    while (begin < end && blank(static_cast<unsigned char>(s[begin]))) ++begin;
+    while (end > begin && blank(static_cast<unsigned char>(s[end - 1]))) --end;
+    return s.substr(begin, end - begin);
+}
+
+// 增量回调：每合成出一块就塞进播放队列，于是第一块出声不用等整句合成完。
+// gen 是本次合成的凭据：期间被 Stop 过（g_ttsGen 变了）就返回 0 让合成提前收尾，
+// 已排队的块也由 Tts_Stop 清掉了。
+static int32_t TtsProgress(const float* samples, int32_t n, float, void* arg) {
+    unsigned gen = *reinterpret_cast<unsigned*>(arg);
+    if (gen != g_ttsGen.load()) return 0;
+    if (samples && n > 0) g_render.Push(samples, n);
+    return 1;
+}
+
+static void TtsSynthLoop() {
+    while (g_ttsRunning) {
+        TtsTask task;
+        {
+            std::unique_lock<std::mutex> lk(g_ttsQMx);
+            if (g_ttsTasks.empty())
+                g_ttsCv.wait_for(lk, std::chrono::milliseconds(100),
+                                 [] { return !g_ttsTasks.empty() || !g_ttsRunning; });
+            if (!g_ttsRunning) break;
+            if (g_ttsTasks.empty()) continue;
+            task = std::move(g_ttsTasks.front());
+            g_ttsTasks.pop_front();
+        }
+        g_ttsBusy = 1;
+        unsigned gen = g_ttsGen.load();
+        SherpaOnnxGenerationConfig cfg;
+        memset(&cfg, 0, sizeof(cfg));
+        cfg.sid = task.sid;
+        cfg.speed = task.speed;
+        cfg.silence_scale = 0.2f;   // 句间停顿收短，连着说话才像对话
+        const SherpaOnnxGeneratedAudio* audio = nullptr;
+        {
+            std::lock_guard<std::mutex> lk(g_ttsMx);
+            if (g_tts)
+                audio = SherpaOnnxOfflineTtsGenerateWithConfig(g_tts, task.text.c_str(), &cfg,
+                                                               TtsProgress, &gen);
+        }
+        if (audio) SherpaOnnxDestroyOfflineTtsGeneratedAudio(audio);
+        else TtsSetErr("synthesize failed");
+        g_ttsBusy = 0;
+    }
+}
+
+// 停合成线程 + 停播放 + 释放模型。不碰初始化线程（避免自 join）。
+static void TtsShutdown() {
+    ++g_ttsGen;              // 先作废进行中的合成，回调会返回 0 让它提前收尾
+    g_ttsRunning = false;
+    g_ttsCv.notify_all();
+    if (g_ttsThread.joinable()) g_ttsThread.join();
+    {
+        std::lock_guard<std::mutex> lk(g_ttsQMx);
+        g_ttsTasks.clear();
+    }
+    g_ttsBusy = 0;
+    g_render.Stop();
+    {
+        std::lock_guard<std::mutex> lk(g_ttsMx);
+        if (g_tts) { SherpaOnnxDestroyOfflineTts(g_tts); g_tts = nullptr; }
+    }
+    g_ttsRate = 0;
+    g_ttsSpeakers = 1;
+}
+
+// 加载模型并起线程；失败时把 initState 置 3。调用前必须已 TtsShutdown。
+static int TtsStart(const std::string& model, const std::string& tokens, const std::string& lexicon,
+                    const std::string& dataDir, const std::string& dictDir, const std::string& ruleFsts,
+                    int numThreads) {
+    if (model.empty() || tokens.empty()) { g_ttsInit = 3; TtsSetErr("model path empty"); return 0; }
+    SherpaOnnxOfflineTtsConfig cfg;
+    memset(&cfg, 0, sizeof(cfg));
+    cfg.model.vits.model = model.c_str();
+    cfg.model.vits.tokens = tokens.c_str();
+    cfg.model.vits.lexicon = lexicon.empty() ? nullptr : lexicon.c_str();
+    cfg.model.vits.data_dir = dataDir.empty() ? nullptr : dataDir.c_str();
+    cfg.model.vits.dict_dir = dictDir.empty() ? nullptr : dictDir.c_str();
+    cfg.model.num_threads = numThreads > 0 ? numThreads : 2;
+    cfg.model.provider = "cpu";
+    cfg.rule_fsts = ruleFsts.empty() ? nullptr : ruleFsts.c_str();
+    cfg.max_num_sentences = 2;
+    cfg.silence_scale = 0.2f;
+
+    const SherpaOnnxOfflineTts* tts = nullptr;
+    try { tts = SherpaOnnxCreateOfflineTts(&cfg); }
+    catch (...) { tts = nullptr; }
+    if (!tts) { g_ttsInit = 3; TtsSetErr("SherpaOnnxCreateOfflineTts failed"); return 0; }
+
+    int rate = SherpaOnnxOfflineTtsSampleRate(tts);
+    int speakers = SherpaOnnxOfflineTtsNumSpeakers(tts);
+    if (!g_render.Start(rate)) {
+        SherpaOnnxDestroyOfflineTts(tts);
+        g_ttsInit = 3;
+        TtsSetErr("audio device: " + g_render.LastError());
+        return 0;
+    }
+    {
+        std::lock_guard<std::mutex> lk(g_ttsMx);
+        g_tts = tts;
+    }
+    g_ttsRate = rate;
+    g_ttsSpeakers = speakers > 0 ? speakers : 1;
+    ++g_ttsGen;
+    g_ttsRunning = true;
+    try { g_ttsThread = std::thread(TtsSynthLoop); }
+    catch (...) {
+        g_ttsRunning = false;
+        g_render.Stop();
+        std::lock_guard<std::mutex> lk(g_ttsMx);
+        SherpaOnnxDestroyOfflineTts(g_tts);
+        g_tts = nullptr;
+        g_ttsInit = 3;
+        TtsSetErr("synth thread");
+        return 0;
+    }
+    g_ttsInit = 2;
+    TtsSetErr("");
+    return 1;
+}
+
+// ---------------------------------------------------------------------
 // 导出接口
 // ---------------------------------------------------------------------
 extern "C" {
@@ -514,7 +941,8 @@ __declspec(dllexport) int Voice_Init(const wchar_t* encoder, const wchar_t* deco
     c.model_config.provider = "cpu";
     c.model_config.num_threads = 2;
     c.model_config.modeling_unit = "cjkchar";
-    c.max_active_paths = 4;
+    // 短唤醒词首音容易在窄束搜索中被提前淘汰。保留候选，不降低命中阈值。
+    c.max_active_paths = 24;
     c.num_trailing_blanks = 1;
     c.keywords_score = 1.0f;        // 与官方默认一致
     c.keywords_threshold = 0.25f;
@@ -563,10 +991,12 @@ __declspec(dllexport) int Voice_SetKeywordsZh(const wchar_t* keywords) {
     return Voice_SetKeywords(keywords);
 }
 
-__declspec(dllexport) int Voice_Start() {
+__declspec(dllexport) int Voice_Start() { return Voice_StartDevice(nullptr); }
+
+__declspec(dllexport) int Voice_StartDevice(const wchar_t* deviceId) {
     std::lock_guard<std::mutex> lk(g_engineMx);
     if (!g_spotter || !g_enabled) return 0;
-    if (!g_capture.Start(16000)) {
+    if (!g_capture.Start(16000, deviceId)) {
         SetErr(g_capture.LastError());
         return 0;
     }
@@ -575,6 +1005,11 @@ __declspec(dllexport) int Voice_Start() {
         g_workThread = std::thread(WorkLoop);
     }
     return 1;
+}
+
+__declspec(dllexport) int Voice_IsListening() {
+    std::lock_guard<std::mutex> lk(g_engineMx);
+    return g_capture.Running() && g_workRunning && g_enabled && (g_stream || g_needResetStream);
 }
 
 __declspec(dllexport) int Voice_Stop() {
@@ -627,7 +1062,7 @@ __declspec(dllexport) int Voice_TestWav(const wchar_t* wavPath, char* out, int o
     out[0] = '\0';
     std::string wp = WToUtf8(wavPath);
     std::lock_guard<std::mutex> lk(g_engineMx);
-    if (!g_spotter || !g_stream) return 0;
+    if (!g_spotter || g_kwSet.empty()) return 0;
 
     const SherpaOnnxWave* wave = SherpaOnnxReadWave(wp.c_str());
     if (!wave) return 0;
@@ -973,6 +1408,7 @@ static void SsDecodeLoop() {
         if (!g_ssRec || !g_ssStream) continue;
         std::vector<float> chunk;
         g_ssCapture.PullSamples(chunk);
+        g_barge.Filter(chunk);
         if (!chunk.empty()) {
             SherpaOnnxOnlineStreamAcceptWaveform(g_ssStream, 16000, chunk.data(), (int32_t)chunk.size());
             g_ssSamples.insert(g_ssSamples.end(), chunk.begin(), chunk.end());
@@ -1027,6 +1463,7 @@ __declspec(dllexport) int SttStream_Init(const wchar_t* encoder, const wchar_t* 
     bool isTransducer = (!g_ssDec.empty() && !g_ssJoin.empty());
     // 重建识别器/流之前必须停解码线程，否则它会持有即将销毁的指针
     SsStopDecode();
+    g_barge.End();
     if (g_ssThread.joinable()) g_ssThread.join();
     if (g_ssStream) { SherpaOnnxDestroyOnlineStream(g_ssStream); g_ssStream = nullptr; }
     if (g_ssRec)    { SherpaOnnxDestroyOnlineRecognizer(g_ssRec); g_ssRec = nullptr; }
@@ -1114,13 +1551,14 @@ __declspec(dllexport) int SttStream_InitState() {
 }
 
 // 建流 + 起采集；采集就绪后拉起解码线程
-__declspec(dllexport) int SttStream_Begin() {
+static int SsBegin(const wchar_t* vadModel, const wchar_t* deviceId = nullptr) {
     std::lock_guard<std::mutex> lk(g_ssMx);
     if (!g_ssRec) { SsSetErr("流式模型未加载"); return 0; }
-    if (g_ssState == 1) return 1;
+    if (g_ssState == 1) return (vadModel || deviceId) ? 0 : 1;
     if (g_ssState == 2) { SsSetErr("正在精修上一段，请稍候"); return 0; }
     // 先停解码线程：下面要换 g_ssStream，不能让它在旧流上继续喂数据
     SsStopDecode();
+    g_barge.End();
     if (g_ssThread.joinable()) g_ssThread.join();
     {
         std::lock_guard<std::mutex> dk(g_ssDecMx);
@@ -1136,7 +1574,19 @@ __declspec(dllexport) int SttStream_Begin() {
         std::lock_guard<std::mutex> rk(g_ssResMx);
         g_ssResult.clear();
     }
-    if (!g_ssCapture.Start(16000)) {
+    if (vadModel) {
+        bool ok = false;
+        try { ok = g_barge.Begin(WToUtf8(vadModel)); } catch (...) {}
+        if (!ok) {
+            g_barge.End();
+            SherpaOnnxDestroyOnlineStream(g_ssStream);
+            g_ssStream = nullptr;
+            SsSetErr("语音打断模型加载失败");
+            return 0;
+        }
+    }
+    if (!g_ssCapture.Start(16000, deviceId)) {
+        g_barge.End();
         // 起流失败时 client_/dev_ 可能已创建：不 Stop 会一直占着麦克风
         g_ssCapture.Stop();
         std::lock_guard<std::mutex> dk(g_ssDecMx);
@@ -1150,6 +1600,15 @@ __declspec(dllexport) int SttStream_Begin() {
     SsStartDecode();
     return 1;
 }
+
+__declspec(dllexport) int SttStream_BeginDevice(const wchar_t* deviceId, const wchar_t* vadModel) {
+    return SsBegin(vadModel && *vadModel ? vadModel : nullptr, deviceId);
+}
+__declspec(dllexport) int SttStream_Begin() { return SsBegin(nullptr); }
+__declspec(dllexport) int SttStream_BeginBarge(const wchar_t* model) {
+    return model && *model ? SsBegin(model) : 0;
+}
+__declspec(dllexport) int SttStream_BargeState() { return g_barge.State(); }
 
 // 录音中轮询：只回传解码线程已经算好的文本（内存拷贝，微秒级）。
 // 解码本身在 SsDecodeLoop 里做——放到 AHK 主线程上会每 150ms 压 5~15ms。
@@ -1174,6 +1633,8 @@ __declspec(dllexport) int SttStream_End(int refine) {
     std::lock_guard<std::mutex> dk(g_ssDecMx);
     std::vector<float> tail;
     g_ssCapture.PullSamples(tail);
+    g_barge.Filter(tail);
+    g_barge.End();
     if (!tail.empty()) {
         SherpaOnnxOnlineStreamAcceptWaveform(g_ssStream, 16000, tail.data(), (int32_t)tail.size());
         g_ssSamples.insert(g_ssSamples.end(), tail.begin(), tail.end());
@@ -1208,6 +1669,7 @@ __declspec(dllexport) int SttStream_Cancel() {
     std::lock_guard<std::mutex> lk(g_ssMx);
     if (g_ssState != 1) return 0;
     SsStopDecode();
+    g_barge.End();
     g_ssCapture.Stop();
     std::vector<float> discard;
     g_ssCapture.PullSamples(discard);
@@ -1249,6 +1711,7 @@ __declspec(dllexport) void SttStream_Close() {
     g_ssInitState = 0;
     // 解码线程不拿 g_ssMx，可在锁内 join；必须先停，否则会用到已销毁的流
     SsStopDecode();
+    g_barge.End();
     std::lock_guard<std::mutex> lk(g_ssMx);
     if (g_ssState == 1) {
         g_ssCapture.Stop();
@@ -1313,6 +1776,154 @@ __declspec(dllexport) int SttStream_TestWav(const wchar_t* wavPath, char* out, i
     SherpaOnnxDestroyOnlineStream(s);
     SherpaOnnxFreeWave(wave);
     return ok;
+}
+
+// ---------------------------------------------------------------------
+// TTS 导出
+// ---------------------------------------------------------------------
+
+// 去掉首尾空白：空白文本不该走一遍合成（VITS 会产出 0 长度音频，白占队列）
+__declspec(dllexport) int Tts_Init(const wchar_t* model, const wchar_t* tokens, const wchar_t* lexicon,
+                                   const wchar_t* dataDir, const wchar_t* dictDir, const wchar_t* ruleFsts,
+                                   int numThreads) {
+    if (g_ttsInitRunning.exchange(true)) return 0;   // 已有一次初始化在跑
+    if (g_ttsInitThread.joinable()) g_ttsInitThread.join();
+    g_ttsInit = 1;
+    TtsShutdown();
+    int ok = TtsStart(WToUtf8(model), WToUtf8(tokens), WToUtf8(lexicon),
+                      WToUtf8(dataDir), WToUtf8(dictDir), WToUtf8(ruleFsts), numThreads);
+    g_ttsInitRunning = false;
+    return ok;
+}
+
+__declspec(dllexport) int Tts_InitAsync(const wchar_t* model, const wchar_t* tokens, const wchar_t* lexicon,
+                                        const wchar_t* dataDir, const wchar_t* dictDir, const wchar_t* ruleFsts,
+                                        int numThreads) {
+    if (g_ttsInitRunning.exchange(true)) return 0;
+    if (g_ttsInitThread.joinable()) g_ttsInitThread.join();   // 上一轮已跑完，回收句柄
+    std::string m = WToUtf8(model), tk = WToUtf8(tokens), lx = WToUtf8(lexicon);
+    std::string dd = WToUtf8(dataDir), dict = WToUtf8(dictDir), fsts = WToUtf8(ruleFsts);
+    g_ttsInit = 1;
+    try {
+        g_ttsInitThread = std::thread([m, tk, lx, dd, dict, fsts, numThreads] {
+            TtsShutdown();
+            TtsStart(m, tk, lx, dd, dict, fsts, numThreads);
+            g_ttsInitRunning = false;
+        });
+    } catch (...) {
+        g_ttsInitRunning = false;
+        g_ttsInit = 3;
+        TtsSetErr("init thread");
+        return 0;
+    }
+    return 1;
+}
+
+__declspec(dllexport) int Tts_InitState(void) {
+    return g_ttsInit.load();
+}
+
+__declspec(dllexport) int Tts_Speak(const wchar_t* text, int speakerId, float speed) {
+    if (!text) return 0;
+    if (g_ttsInit != 2) return 0;
+    std::string body = TrimUtf8(WToUtf8(text));
+    if (body.empty()) return 0;
+    int sid = speakerId > 0 ? speakerId : 0;
+    int maxSid = g_ttsSpeakers.load() - 1;
+    if (sid > maxSid) sid = maxSid < 0 ? 0 : maxSid;
+    float rate = speed > 0 ? speed : 1.0f;
+    {
+        std::lock_guard<std::mutex> lk(g_ttsQMx);
+        // 上限 32 句：连续 Speak 堆积时丢最旧的，宁可少说一句也不让延迟无限涨
+        while (g_ttsTasks.size() >= 32) g_ttsTasks.pop_front();
+        TtsTask t;
+        t.text = std::move(body);
+        t.sid = sid;
+        t.speed = rate;
+        g_ttsTasks.push_back(std::move(t));
+    }
+    g_ttsCv.notify_all();
+    return 1;
+}
+
+__declspec(dllexport) void Tts_Stop(void) {
+    {
+        std::lock_guard<std::mutex> lk(g_ttsQMx);
+        g_ttsTasks.clear();
+    }
+    ++g_ttsGen;              // 让正在合成的那一段跑完后丢弃结果
+    g_render.Clear();
+    g_ttsCv.notify_all();
+}
+
+__declspec(dllexport) int Tts_GetState(void) {
+    if (g_ttsInit == 3) return TTS_ERROR;
+    if (g_ttsInit != 2) return TTS_IDLE;
+    bool queued;
+    {
+        std::lock_guard<std::mutex> lk(g_ttsQMx);
+        queued = !g_ttsTasks.empty();
+    }
+    if (queued || g_ttsBusy.load() != 0 || !g_render.Idle()) return TTS_SPEAKING;
+    return TTS_IDLE;
+}
+
+__declspec(dllexport) float Tts_GetLevel(void) {
+    return g_render.Level();
+}
+
+__declspec(dllexport) int Tts_GetSampleRate(void) {
+    return g_ttsRate.load();
+}
+
+__declspec(dllexport) int Tts_GetSpeakerCount(void) {
+    return g_ttsSpeakers.load();
+}
+
+__declspec(dllexport) int Tts_GetLastError(char* buf, int bufSize) {
+    if (!buf || bufSize <= 0) return 0;
+    buf[0] = '\0';
+    std::lock_guard<std::mutex> lk(g_ttsErrMx);
+    if (g_ttsError.empty()) return 0;
+    int n = std::min(static_cast<int>(g_ttsError.size()), bufSize - 1);
+    memcpy(buf, g_ttsError.c_str(), n);
+    buf[n] = '\0';
+    return static_cast<int>(g_ttsError.size());
+}
+
+__declspec(dllexport) int Tts_TestWav(const wchar_t* text, int speakerId, float speed,
+                                      const wchar_t* wavPath) {
+    if (!text || !wavPath) return 0;
+    if (g_ttsInit != 2) return 0;
+    std::string body = TrimUtf8(WToUtf8(text));
+    std::string path = WToUtf8(wavPath);
+    if (body.empty() || path.empty()) return 0;
+    int sid = speakerId > 0 ? speakerId : 0;
+    int maxSid = g_ttsSpeakers.load() - 1;
+    if (sid > maxSid) sid = maxSid < 0 ? 0 : maxSid;
+    const SherpaOnnxGeneratedAudio* audio = nullptr;
+    {
+        SherpaOnnxGenerationConfig cfg;
+        memset(&cfg, 0, sizeof(cfg));
+        cfg.sid = sid;
+        cfg.speed = speed > 0 ? speed : 1.0f;
+        cfg.silence_scale = 0.2f;
+        std::lock_guard<std::mutex> lk(g_ttsMx);
+        if (!g_tts) return 0;
+        audio = SherpaOnnxOfflineTtsGenerateWithConfig(g_tts, body.c_str(), &cfg, nullptr, nullptr);
+    }
+    if (!audio) { TtsSetErr("synthesize failed"); return 0; }
+    int ok = SherpaOnnxWriteWave(audio->samples, audio->n, audio->sample_rate, path.c_str()) ? 1 : 0;
+    SherpaOnnxDestroyOfflineTtsGeneratedAudio(audio);
+    return ok;
+}
+
+__declspec(dllexport) void Tts_Close(void) {
+    if (g_ttsInitThread.joinable()) g_ttsInitThread.join();
+    g_ttsInitRunning = false;
+    TtsShutdown();
+    g_ttsInit = 0;
+    TtsSetErr("");
 }
 
 } // extern "C"

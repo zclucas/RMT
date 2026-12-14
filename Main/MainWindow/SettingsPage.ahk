@@ -91,6 +91,10 @@
             "AiModelCon", "E99A", "AiAccessCon", "E8D7",
             "TranslateEngineCon", "E99A", "TranslateGlossarySummary", "E8F1",
             "VarMonitorInteractCon", "E7C9", "ChkL2dMascot", "E77B",
+            "ChkL2dButtons", "E7C9", "ChkL2dSayKind", "E767", "ChkL2dWake", "E720",
+            "EditL2dWakeWords", "E8F2", "EditL2dSilentMs", "E916", "EditL2dListenMs", "E917",
+            "ChkL2dTts", "E767", "ChkL2dBarge", "E720", "EditL2dTtsSpeed", "E916",
+            "EditL2dScale", "E71E",
             "LogChannel_system", "E9D9", "CmbLogWarnMode", "E7BA", "LogDirCon", "E8B7",
             "CmbLogErrorMode", "EA39", "BtnLogCenter", "E8FD")
         if glyphs.Has(name)
@@ -211,6 +215,22 @@
     }
 
     ; ============ 全局页：系统 / 宏 / 界面 / AI 助手 ============
+    ; 设置页的唯一清单：导航按钮、页签切换、搜索过滤、事件绑定都从这里取。
+    ; 各处各写一份，漏一项就是整页空白（桌宠页就这么白过）。
+    _SettingPageDefs() {
+        return [["behavior", "&#xE713;", "系统"], ["pet", "&#xE77B;", "桌宠"]
+            , ["macro", "&#xE768;", "宏"], ["record", "&#xE7C8;", "指令录制"]
+            , ["trigger", "&#xE7F4;", "界面"], ["hotkey", "&#xEDA7;", "快捷键"]
+            , ["appearance", "&#xE790;", "主题"], ["extensions", "&#xEA86;", "扩展"]
+            , ["diagnostic", "&#xE81C;", "日志"]]
+    }
+    _SettingPageIds() {
+        ids := []
+        for def in this._SettingPageDefs()
+            ids.Push(def[1])
+        return ids
+    }
+
     BuildSettingTab() {
         ; §23 Panel_ 编号 = TableInfo 位置：表集合新增「网络宏」后 Setting 起顺延 +1，改按 Symbol 动态取位
         p := "Panel_" GetTableIndexByID("Setting")
@@ -558,8 +578,7 @@
         systemJoy := card(GetLang("手柄"), "&#xE7FC;", cmb(GetLang("手柄映射"), "CmbTriggerJoyType", ["Xbox", "PS5"], MainSoftData.TriggerJoyType)
             . cmb(GetLang("宏手柄类型"), "CmbJoyType", RmtJoyOutputOptions(), RmtJoyOutputLabel(MainSoftData.JoyType), false, RmtJoyDriverHelp())
             . row(this._JoyLtRtAsButtonLabel(), ltRtSwitch, this._JoyLtRtAsButtonDesc(), "LblJoyLtRtAsButton", "", "", "BtnSetHelp_JoyLtRt", true), "0,10,0,0", "", "joy")
-        systemGeneral := card(GetLang("通用"), "&#xE713;", tog(GetLang("桌宠"), "ChkL2dMascot", MainSoftData.ShowL2dMascot, GetLang("独立窗口显示若梦兔，不影响宏运行"))
-            . tog(GetLang("共享复制"), "ChkSharedCopy", MainSoftData.SharedCopy, GetLang("共享复制会原样复制指令文本（不重新分配内部序列号）"))
+        systemGeneral := card(GetLang("通用"), "&#xE713;", tog(GetLang("共享复制"), "ChkSharedCopy", MainSoftData.SharedCopy, GetLang("共享复制会原样复制指令文本（不重新分配内部序列号）"))
             . tog(GetLang("后台鼠标光标"), "ChkBGMouseCursor", MainSoftData.BGMouseCursor, GetLang("后台鼠标操作时在目标位置显示虚拟光标"))
             . tog(GetLang("分组管理"), "ChkMacroGroups", MainSoftData.ShowMacroGroups, GetLang("在宏页左侧显示扩展按钮；各分组配置同时生效"))
             . cmb(GetLang("截图工具"), "CmbScreenShot", GetLangArr(["微软截图", "RMT截图", "SC截图"]), MainSoftData.ScreenShotType, false, ""
@@ -587,6 +606,43 @@
                 , ["支持多档统一多语言模型。", "轻量级纯 C ABI 推理，无需额外运行库。", "使用已下载的 Tesseract 语言包识别。", "使用 Windows 内置 OCR，需安装系统识别语言。"], 132, false, ocrLanguageSuffix), "0,10,0,0", "", "searchModules")
         ; 系统页卡片也走 AdaptiveColumns：宽屏瀑布流分栏，窄屏自动单列。
         behaviorPage := page("behavior", twoCol(systemSoftware . systemGeneral . systemSearch . systemJoy), true)
+
+        ; ---------- 页：桌宠 ----------
+        ; 参数全部落在 MainSoftData，改动即时生效：开关类当场生效，数值类下一次用就生效。
+        this._setSearchPage := "pet"
+        petCore := card(GetLang("桌宠"), "&#xE77B;"
+            , tog(GetLang("显示桌宠"), "ChkL2dMascot", MainSoftData.ShowL2dMascot
+                , GetLang("独立窗口显示若梦兔，不影响宏运行") . "`n`n" . GetLang("关掉后唤醒词与按钮条同时停止。"))
+            . tog(GetLang("显示按钮条"), "ChkL2dButtons", MainSoftData.L2dShowButtons, GetLang("鼠标移到桌宠上时，左上角出现竖排控制按钮"))
+            . tog(GetLang("宏起止说话"), "ChkL2dSayKind", MainSoftData.L2dSayKind, GetLang("宏开始与结束时让她说一句话"))
+            . num(GetLang("桌宠大小"), "EditL2dScale", MainSoftData.L2dScale
+                , GetLang("百分比，40~150；改完立即按新尺寸重开桌宠。"))
+            , "0", "", "pet")
+        petWake := card(GetLang("唤醒"), "&#xE720;"
+            , tog(GetLang("语音唤醒"), "ChkL2dWake", MainSoftData.L2dWake, GetLang("说出唤醒词即开始听你说话；关掉后只能点按钮开麦"))
+            . txtRow(GetLang("唤醒词"), "EditL2dWakeWords", MainSoftData.L2dWakeWords
+                , GetLang("多个唤醒词用逗号分隔，用纯中文，避免生僻字"))
+            , "0,10,0,0", "", "petWake")
+        petChat := card(GetLang("对话"), "&#xE8BD;"
+            , num(GetLang("断句静音"), "EditL2dSilentMs", MainSoftData.L2dSilentMs
+                , GetLang("说话停住这么久就当作一句说完，单位毫秒（300~3000）"))
+            . num(GetLang("最长听音"), "EditL2dListenMs", MainSoftData.L2dListenMs
+                , GetLang("单句话最长采集时长，单位毫秒（3000~60000）"))
+            , "0,10,0,0", "", "petChat")
+        this._petMics := PetMicrophones.Choices()
+        micItems := ""
+        for micName in this._petMics.names
+            micItems .= this._PetMicItem(micName)
+        micControl := '<StackPanel Orientation="Horizontal"><ComboBox Name="CmbL2dMic" Width="350" Height="32" Padding="10,0" VerticalContentAlignment="Center" FontSize="12" SelectedIndex="' (this._petMics.selected - 1) '" ToolTip="' this._XmlEsc(this._petMics.names[this._petMics.selected]) '">' micItems '</ComboBox>'
+            . '<Button Name="BtnL2dMicRefresh" Width="32" Margin="6,0,0,0" ToolTip="' this._XmlEsc(GetLang("刷新")) '"><TextBlock FontFamily="' iconFont '" Text="&#xE72C;" VerticalAlignment="Center"/></Button></StackPanel>'
+        petVoice := card(GetLang("语音"), "&#xE767;"
+            , row(GetLang("麦克风"), micControl, GetLang("用于桌宠唤醒、对话、语音打断和语音宏。跟随系统时优先使用默认通信设备，切换后下次开麦生效。"), , , , , false, true)
+            . tog(GetLang("说话"), "ChkL2dTts", MainSoftData.L2dTtsEnabled, GetLang("用本地语音把回复念出来；关掉只显示气泡"))
+            . tog(GetLang("语音打断"), "ChkL2dBarge", MainSoftData.L2dBarge, GetLang("播报时开启麦克风，直接说话即可打断；周围人声也可能触发"))
+            . num(GetLang("语速"), "EditL2dTtsSpeed", MainSoftData.L2dTtsSpeed
+                , GetLang("百分比，100 为原速（50~200）"))
+            , "0,10,0,0", "", "petVoice")
+        petPage := page("pet", twoCol(petCore . petWake . petChat . petVoice))
 
         ; ---------- 页：宏 ----------
         this._setSearchPage := "macro"
@@ -892,8 +948,10 @@
                         , ["默认方式，优先连接已打开的工作簿。", "使用原有 AHK 读写方式。"], 132), "0,10,0,0", "", "modules")
         extensionPage := page("extensions", twoCol(aiCard, translateCard . liveSubtitleCard . moduleCard))
 
+        ; 设置页的唯一清单见 _SettingPageDefs：导航、页签切换、搜索、绑定都从那里取，
+        ; 各处各写一份，漏一项就是整页空白（桌宠页就这么白过）。
         ; ---------- 组装：左侧导航 + 右侧页面 ----------
-        navDefs := [["behavior", "&#xE713;", "系统"], ["macro", "&#xE768;", "宏"], ["record", "&#xE7C8;", "指令录制"], ["trigger", "&#xE7F4;", "界面"], ["hotkey", "&#xEDA7;", "快捷键"], ["appearance", "&#xE790;", "主题"], ["extensions", "&#xEA86;", "扩展"], ["diagnostic", "&#xE81C;", "日志"]]
+        navDefs := this._SettingPageDefs()
         ; 脏状态现在按「项」记录（控件名 → 页），页签是否带星号需反查该页有没有被改过。
         dirtyPages := Map()
         if (this.HasOwnProp("_settingDirty") && IsObject(this._settingDirty)) {
@@ -903,7 +961,7 @@
         navAll := ""
         for ni, nd in navDefs
             navAll .= navItem(nd[1], nd[2], GetLang(nd[3]) (dirtyPages.Has(nd[1]) ? " *" : ""), ni == 1)
-        pagesAll := behaviorPage . macroPage . recordPage . triggerPage . hotkeyPage . themePage . extensionPage . logPage
+        pagesAll := behaviorPage . petPage . macroPage . recordPage . triggerPage . hotkeyPage . themePage . extensionPage . logPage
         ; 左侧导航底部「还原本页」：把当前设置页的字段恢复默认值。
         ; 搜索时隐藏（那时所有页混在一起，没有「当前页」的概念）。
         resetNavBtn := '<Button Name="BtnSetPageReset" Content="' this._XmlEsc(GetLang("还原本页")) '" Margin="8,8,8,8" Height="32" MinHeight="32" HorizontalAlignment="Stretch" Cursor="Hand" Visibility="Visible" Background="Transparent" Foreground="{DynamicResource TextMain}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1">'
@@ -911,7 +969,7 @@
             . '<Button.ToolTip><ToolTip Placement="Mouse" HorizontalOffset="12" VerticalOffset="-8" Padding="11,9" Background="{DynamicResource DropdownBg}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1">'
             . '<TextBlock MaxWidth="320" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextMain}" Text="' this._XmlEsc(GetLang("把当前设置页的所有项恢复为默认值，不影响其它页。")) '"/>'
             . '</ToolTip></Button.ToolTip></Button>'
-        Add('<Grid ' ns '><Grid.Resources>' navStyle . switchStyle . segStyle . radioStyle . iconBtnStyle . fieldStyles '</Grid.Resources>'
+        settingsXaml := '<Grid ' ns '><Grid.Resources>' navStyle . switchStyle . segStyle . radioStyle . iconBtnStyle . fieldStyles '</Grid.Resources>'
             ; 导航列宽改为 Auto + 下限：写死 153 时其它语言的长文案只能靠 Viewbox 缩字号，
             ; 缩到小得看不清。Auto 让列按最长项撑开，MinWidth 保证短语言时不塌陷。
             . '<Grid.ColumnDefinitions><ColumnDefinition Width="Auto" MinWidth="120" MaxWidth="220"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
@@ -929,7 +987,8 @@
             . '<TextBlock Name="SetSearchHint" Text="' this._XmlEsc(GetLang("搜索设置")) '" IsHitTestVisible="False" Margin="6,0,8,0" VerticalAlignment="Center" Foreground="{DynamicResource TextSub}"/></Grid>'
             . '<TextBlock Grid.Row="1" Name="SetSearchEmpty" Visibility="Collapsed" Text="' this._XmlEsc(GetLang("没有匹配的设置")) '" Margin="21,4,29,0" Foreground="{DynamicResource TextSub}"/>'
             . '<ScrollViewer Grid.Row="2" Margin="5,0,0,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>' pagesAll . '</StackPanel></ScrollViewer>'
-            . '</Grid></Grid>')
+            . '</Grid></Grid>'
+        Add(settingsXaml)
 
         ; 两列布局交给引擎自适应：宽度够就并排，窄了自动改单列。
         ; 上限传 0 表示不限制，内容区横向铺满。
@@ -1005,7 +1064,7 @@
         this._Bind("EndTipAudioCon", "LostFocus", ObjBindMethod(this, "OnTextEdit", "EndTipAudio"))
         this._Bind("StopTipAudioCon", "LostFocus", ObjBindMethod(this, "OnTextEdit", "StopTipAudio"))
         ; ---- 设置中心：左侧导航 ----
-        for pid in ["behavior", "macro", "record", "trigger", "hotkey", "appearance", "extensions", "diagnostic"]
+        for pid in this._SettingPageIds()
             this._Bind("SetNav_" pid, "Click", ObjBindMethod(this, "OnSettingNavClick", pid))
         this._Bind("SetSearch", "TextChanged", ObjBindMethod(this, "OnSettingSearch"))
 
@@ -1068,6 +1127,19 @@
         this._Bind("CountDownShowNameCon", "Click", ObjBindMethod(this, "OnCheckEdit", "CountDownShowName"))
         this._Bind("CountDownShowBackgroundCon", "Click", ObjBindMethod(this, "OnCheckEdit", "CountDownShowBackground"))
         this._Bind("ChkL2dMascot", "Click", ObjBindMethod(this, "OnCheckEdit", "ShowL2dMascot"))
+        ; ---- 设置中心：桌宠 ----
+        this._Bind("ChkL2dButtons", "Click", ObjBindMethod(this, "OnCheckEdit", "L2dShowButtons"))
+        this._Bind("ChkL2dSayKind", "Click", ObjBindMethod(this, "OnCheckEdit", "L2dSayKind"))
+        this._Bind("ChkL2dWake", "Click", ObjBindMethod(this, "OnCheckEdit", "L2dWake"))
+        this._Bind("EditL2dWakeWords", "LostFocus", ObjBindMethod(this, "OnTextEdit", "L2dWakeWords"))
+        this._Bind("EditL2dSilentMs", "LostFocus", ObjBindMethod(this, "OnPetIntEdit", "L2dSilentMs", 300, 3000))
+        this._Bind("EditL2dListenMs", "LostFocus", ObjBindMethod(this, "OnPetIntEdit", "L2dListenMs", 3000, 60000))
+        this._Bind("CmbL2dMic", "SelectionChanged", ObjBindMethod(this, "OnPetMicSelected"))
+        this._Bind("BtnL2dMicRefresh", "Click", ObjBindMethod(this, "RefreshPetMics", true))
+        this._Bind("ChkL2dBarge", "Click", ObjBindMethod(this, "OnCheckEdit", "L2dBarge"))
+        this._Bind("ChkL2dTts", "Click", ObjBindMethod(this, "OnCheckEdit", "L2dTtsEnabled"))
+        this._Bind("EditL2dTtsSpeed", "LostFocus", ObjBindMethod(this, "OnPetIntEdit", "L2dTtsSpeed", 50, 200))
+        this._Bind("EditL2dScale", "LostFocus", ObjBindMethod(this, "OnPetIntEdit", "L2dScale", 40, 150))
         this._Bind("ChkSharedCopy", "Click", ObjBindMethod(this, "OnCheckEdit", "SharedCopy"))
 
         for spec in MainWin.SettingSliders {

@@ -58,6 +58,9 @@ RunStartupCommandsAfterUI() {
     ; 这样输入弹窗「按住 Alt 说话」不必等首次加载。放启动链末尾再延迟 2 秒，
     ; 避开开窗/拉起 Worker 的高峰；加载在 DLL 线程里做，主线程不阻塞。
     SetTimer(() => L2dHost.StartIfEnabled(), -1500)
+    ; 桌宠语音预热：模型在后台线程加载（约 1~3 秒），第一次说话不用等；
+    ; 没装模型时 PetVoiceWarmup 自己跳过，不占启动时间。
+    SetTimer(PetVoiceWarmup, -3500)
     SetTimer(SttWarmupStreamAsync, -2000)
     ; VC++ 运行库自检：结合 OpenCV 的实际加载结果，排在开窗高峰之后。
     SetTimer(VcRuntimeStartupCheck, -2500)

@@ -285,20 +285,32 @@ class SttEngine {
         }
     }
 
+    ; 复用刚完成对话的识别器。旧 DLL 或缺模型时保留手动打断。
+    BeginBarge(deviceId := "") {
+        model := A_WorkingDir "\Plugins\Voice\models\vad\silero_vad.onnx"
+        if (this.ApiVersion() < 5 || !FileExist(model) || this.StreamBusy())
+            return false
+        if (deviceId != "")
+            return this.ApiVersion() >= 6 && DllCall(this.DllPath "\SttStream_BeginDevice", "WStr", deviceId, "WStr", model, "CDecl Int") != 0
+        return DllCall(this.DllPath "\SttStream_BeginBarge", "Str", model, "CDecl Int") != 0
+    }
+
+    BargeState() => DllCall(this.DllPath "\SttStream_BargeState", "CDecl Int")
+
     ; 建流 + 起采集
-    StreamBegin(language := "zh-en") {
+    StreamBegin(language := "zh-en", deviceId := "") {
         wasCritical := A_IsCritical
         Critical("On")
-        try return this._BeginStream(language)
+        try return this._BeginStream(language, deviceId)
         finally Critical(wasCritical)
     }
 
-    _BeginStream(language) {
+    _BeginStream(language, deviceId) {
         if (this.StreamBusy()) {
             this.lastError := GetLang("已有语音录入正在进行")
             return false
         }
-        this.lastError := this.CaptureDeviceError()
+        this.lastError := deviceId == "" ? this.CaptureDeviceError() : ""
         if (this.lastError != "")
             return false
         if (!this.StreamEnsureInit(language)) {
@@ -306,7 +318,10 @@ class SttEngine {
                 this.lastError := GetLang("识别模型未就绪，请先下载模型")
             return false
         }
-        r := DllCall(this.DllPath "\SttStream_Begin", "CDecl Int")
+        if (deviceId != "")
+            r := this.ApiVersion() >= 6 && DllCall(this.DllPath "\SttStream_BeginDevice", "WStr", deviceId, "Ptr", 0, "CDecl Int")
+        else
+            r := DllCall(this.DllPath "\SttStream_Begin", "CDecl Int")
         this.lastError := r ? "" : this.StreamGetLastError()
         return r != 0
     }
@@ -537,6 +552,7 @@ class VoiceInput {
     static Active := ""
 
     __New() {
+        this.deviceId := ""
         this.OnText := ""
         this.OnState := ""
         this.OnNotify := ""
@@ -614,6 +630,23 @@ class VoiceInput {
         return this._Begin()
     }
 
+    ; 播报监听期间不抢其他编辑器的麦克风，命中后直接接续当前流。
+    StartBarge() {
+        if (this.disposed || this.rec || this.waiting || IsObject(VoiceInput.Active))
+            return false
+        engine := this._Engine()
+        if (!IsObject(engine) || !engine.BeginBarge(this.deviceId))
+            return false
+        VoiceInput.Active := this
+        this.live := ""
+        this.byHold := false
+        this.rec := true
+        SetTimer(this.tickTimer, 40)
+        return true
+    }
+
+    BargeState() => this.rec ? this._Engine().BargeState() : 0
+
     ; 说完（松开按键）：直接收尾。尾音（设备缓冲里还没被拉走的最后几十毫秒）
     ; 由 DLL 的 End 自己等干净，这里不掐表。
     ; 但收尾要等尾音 + 解码（合计约 80ms），而松手是在 40ms 轮询里发现的，
@@ -643,6 +676,11 @@ class VoiceInput {
         SetTimer(this.tickTimer, 0)
         engine := this._Engine()
         ; End 返回时本轮文本已落定，取一次即可，不需要再轮询状态
+        if (!collect && IsObject(engine)) {
+            engine.StreamCancel()
+            this._SetState("idle")
+            return
+        }
         if (!IsObject(engine) || !engine.StreamEnd(0)) {
             this._SetState("idle")
             return
@@ -696,7 +734,7 @@ class VoiceInput {
         engine := this._Engine()
         if (!IsObject(engine))
             return false
-        if (!engine.StreamBegin(this.lang)) {
+        if (!engine.StreamBegin(this.lang, this.deviceId)) {
             this._Notify("startFailed", engine.lastError)
             this._Release()
             return false

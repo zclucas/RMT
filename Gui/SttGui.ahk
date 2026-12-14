@@ -115,6 +115,14 @@ class SttGui {
             if (!missingOnly || RmtAssetMissing(runDir "\" file))
                 missing.Push({fullPath: runDir "\" file, entry: file})
 
+        for rel in ["models\vad\silero_vad.onnx", "THIRD_PARTY_NOTICES.txt"] {
+            target := A_WorkingDir "\Plugins\Voice\" rel
+            if (!missingOnly || RmtAssetMissing(target)) {
+                SplitPath(target, &entryName)
+                missing.Push({fullPath: target, entry: entryName})
+            }
+        }
+
         kwsDir := A_WorkingDir "\Plugins\Voice\models\kws\"
         kwsFiles := ["decoder-epoch-13-avg-2-chunk-16-left-64.onnx", "encoder-epoch-13-avg-2-chunk-16-left-64.int8.onnx"
             , "joiner-epoch-13-avg-2-chunk-16-left-64.int8.onnx", "tokens.txt"]

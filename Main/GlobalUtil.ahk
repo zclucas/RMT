@@ -30,6 +30,8 @@
 #Include Util\RmtUpdate.ahk
 #Include RMTUtil.ahk
 #Include L2dHost.ahk
+#Include L2dButtons.ahk
+#Include L2dChat.ahk
 #Include WorkPool.ahk
 #Include ..\Gui\InputFileDialog.ahk
 #Include MainWindowXaml.ahk
@@ -54,6 +56,7 @@
 #Include Util\HotReloadBus.ahk
 #Include Util\VoiceUtil.ahk
 #Include Util\SttUtil.ahk
+#Include Util\TtsUtil.ahk
 #Include Util\AiAssistUtil.ahk
 #Include ..\Plugins\ViGEm\AHK-ViGEm-Bus-v2.ahk
 
