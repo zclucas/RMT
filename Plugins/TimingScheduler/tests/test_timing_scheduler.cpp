@@ -134,12 +134,55 @@ void TestPostMessageWakeup() {
     std::cout << "[PASS] TestPostMessageWakeup\n";
 }
 
+void TestUpsertAndRemoveEvent() {
+    void* ts = TS_Create();
+    assert(ts != nullptr);
+
+    // Insert 3 events: trigger(1)=300, duration(42)=200, end(0)=100
+    TS_PushEvent(ts, 300, TS_EVENT_TRIGGER, 1, 0, 0);
+    TS_PushEvent(ts, 200, TS_EVENT_DURATION, 0, 42, 0);
+    TS_PushEvent(ts, 100, TS_EVENT_END, 0, 0, 0);
+    assert(TS_Size(ts) == 3);
+
+    // Upsert trigger(1) to 50 (SiftUp to top)
+    TS_PushEvent(ts, 50, TS_EVENT_TRIGGER, 1, 0, 0);
+    assert(TS_Size(ts) == 3);
+
+    TS_Event out[4]{};
+    // At 60, only trigger(1) at 50 is due
+    assert(TS_PollDueEvents(ts, 60, out, 4) == 1);
+    assert(out[0].kind == TS_EVENT_TRIGGER);
+    assert(out[0].index == 1);
+    assert(out[0].time_sec == 50);
+    assert(TS_Size(ts) == 2);
+
+    // Upsert end(0) from 100 to 250 (SiftDown below duration(42)=200)
+    TS_PushEvent(ts, 250, TS_EVENT_END, 0, 0, 0);
+    assert(TS_Size(ts) == 2);
+
+    // Remove duration(42)
+    assert(TS_RemoveEvent(ts, TS_EVENT_DURATION, 42) == 1);
+    assert(TS_RemoveEvent(ts, TS_EVENT_DURATION, 42) == 0);
+    assert(TS_Size(ts) == 1);
+
+    // Only end(0) at 250 remains
+    assert(TS_PollDueEvents(ts, 249, out, 4) == 0);
+    assert(TS_PollDueEvents(ts, 250, out, 4) == 1);
+    assert(out[0].kind == TS_EVENT_END);
+    assert(out[0].time_sec == 250);
+    assert(TS_Size(ts) == 0);
+
+    TS_Destroy(ts);
+    std::cout << "[PASS] TestUpsertAndRemoveEvent\n";
+}
+
 } // namespace
 
 int main() {
     TestPost2038AndLongDelay();
     TestSuspendResumeClearStop();
     TestPostMessageWakeup();
+    TestUpsertAndRemoveEvent();
     std::cout << "All TimingScheduler tests passed.\n";
     return 0;
 }

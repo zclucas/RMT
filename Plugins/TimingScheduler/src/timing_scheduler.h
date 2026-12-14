@@ -43,6 +43,7 @@ TS_API void    TS_Resume(void* handle);
 TS_API void    TS_Stop(void* handle);
 TS_API void    TS_Clear(void* handle);
 TS_API int32_t TS_PushEvent(void* handle, int64_t time_sec, int32_t kind, int64_t index, int64_t item_id, int64_t generation);
+TS_API int32_t TS_RemoveEvent(void* handle, int32_t kind, int64_t key_id);
 TS_API int32_t TS_PollDueEvents(void* handle, int64_t now_sec, TS_Event* out_events, int32_t max_events);
 TS_API int64_t TS_UnixNowSec();
 TS_API int32_t TS_IsRunning(void* handle);
