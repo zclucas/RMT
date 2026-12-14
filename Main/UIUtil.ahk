@@ -30,6 +30,7 @@ global RMT_VERSION_DISPLAY := A_IsCompiled
 global RmtTrayReady := false
 global RmtWinReadyCbs := []
 global RmtWinReadyDeadline := 0
+global RmtWinNextLookup := 0
 global RmtWinReadyTimerOn := false
 
 ; 主窗句柄由引擎异步回传（Window.LoadedHwnd），这里用定时器轮询等它，主线程不阻塞。
@@ -45,6 +46,8 @@ WaitMainWinReady(cb, timeoutMs := 30000) {
     if (RmtWinReadyTimerOn)
         return
     RmtWinReadyTimerOn := true
+    global RmtWinNextLookup
+    RmtWinNextLookup := A_TickCount + 3000
     RmtWinReadyDeadline := A_TickCount + timeoutMs
     SetTimer(MainWinReadyTick, 25)
 }
@@ -58,7 +61,13 @@ MainWinHwndReady() {
 
 MainWinReadyTick() {
     global RmtWinReadyCbs, RmtWinReadyDeadline, RmtWinReadyTimerOn, MyMainWin
+    global RmtWinNextLookup
     ready := MainWinHwndReady()
+    if (!ready && A_TickCount >= RmtWinNextLookup) {
+        RmtWinNextLookup := A_TickCount + 500
+        RecoverStartupWindow(MyMainWin.ui)
+        ready := MainWinHwndReady()
+    }
     if (!ready && A_TickCount <= RmtWinReadyDeadline)
         return
     SetTimer(MainWinReadyTick, 0)
@@ -88,12 +97,42 @@ InitUI() {
     ; 建窗走引擎异步通道，Show() 立即返回、这里不再 Sleep 轮询句柄。
     ; 先准备托盘菜单和图标，等主窗 LoadedHwnd 时一起显示；建窗失败则超时恢复托盘入口。
     CustomTrayMenu()
-    SetTimer(RevealStartupTray, -30000)
+    SetTimer(RevealStartupTray, -3000)
     ; 适配器/首屏刷新依赖句柄，交给 WaitMainWinReady 在句柄回传后执行；
     ; 主线程先回落到启动链，把 PluginInit、热键绑定这类不依赖界面的活并进引擎建窗期间。
     ; 首次启动也按需构建设置、帮助和感谢页，工具页仍先建以支持全局快捷键。
     MyMainWin.BuildAndShow(,,, true)
     WaitMainWinReady(InitUIFinishUI)
+}
+
+; 引擎可能已建窗，但启动高峰期间 LoadedHwnd 未送达，窗口会一直被 DWM 遮住。
+RecoverStartupWindow(ui) {
+    if (!IsObject(ui) || MyMainWin.ui != ui || MyMainWin.closed || ui.wpfHwnd)
+        return
+    try {
+        if (XAMLHost.IsDaemonAlive()) {
+            pid := WinGetPID("ahk_id " XAMLHost.daemonHwnd)
+            matches := []
+            for hwnd in WinGetList("ahk_pid " pid) {
+                target := "ahk_id " hwnd
+                if (WinGetTitle(target) != "RMTv" RMT_VERSION || InStr(WinGetClass(target), "HwndWrapper[") != 1
+                    || !DllCall("user32\IsWindowVisible", "Ptr", hwnd, "Int"))
+                    continue
+                ; 只接管本引擎中由应用主动遮住的主窗，不干预虚拟桌面隐藏的窗口。
+                flags := 0
+                if (DllCall("dwmapi\DwmGetWindowAttribute", "Ptr", hwnd, "UInt", 14,
+                    "UInt*", &flags, "UInt", 4, "Int") == 0 && (flags & 1))
+                    matches.Push(hwnd)
+            }
+            if (matches.Length == 1 && MyMainWin.ui == ui && !MyMainWin.closed
+                && ui.RecoverLoadedHwnd(matches[1])) {
+                RMTLogUi("主窗口", "已补发主窗句柄通知 hwnd=" matches[1], RMT_LV_WARN)
+                return
+            }
+        }
+    } catch as e {
+        RMTLogUi("主窗口", "检查启动窗口失败: " e.Message, RMT_LV_WARN)
+    }
 }
 
 ; 主窗句柄就绪后的 UI 收尾。必须跑在句柄回传之后，

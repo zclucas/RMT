@@ -3172,6 +3172,7 @@ class XAMLHost {
 
         if (!this.HasOwnProp("_pendingClose") || !this._pendingClose)
             this._closeRequested := false
+        this._lastLoadedHwnd := 0
         trackedCsv := this._BuildTrackedCsv()
 
         if (assetPath != "") {
@@ -3305,6 +3306,18 @@ class XAMLHost {
         if (!InStr(payload, "EVENT|") && !InStr(payload, "DAEMON|") && !InStr(payload, "MRESPONSE|") && !InStr(payload, "MRESPONSE2|"))
             return 0
 
+        return XAMLHost._DispatchPayload(payload)
+    }
+
+    ; 回传丢失时也走正常分发流程，确保队列、回调和首帧通知顺序一致。
+    RecoverLoadedHwnd(hwnd) {
+        if (this.wpfHwnd || !hwnd || (this.HasOwnProp("_closeRequested") && this._closeRequested)
+            || XAMLHost._instances.Get(this.id, 0) != this)
+            return false
+        return XAMLHost._DispatchPayload("EVENT|" this.id "|Window|LoadedHwnd|" hwnd)
+    }
+
+    static _DispatchPayload(payload) {
         lines := StrSplit(payload, "`n", "`r")
         parts := StrSplit(lines[1], "|", , 5)
 
@@ -3448,7 +3461,12 @@ class XAMLHost {
         }
 
         if (ctrlName == "Window" && eventName == "LoadedHwnd") {
-            instance.wpfHwnd := Integer(parts[5])
+            ; 主窗补发后，迟到的同一条通知不能重复初始化或重置回调计数。
+            loadedHwnd := Integer(parts[5])
+            if (instance.HasOwnProp("_lastLoadedHwnd") && instance._lastLoadedHwnd == loadedHwnd)
+                return 1
+            instance._lastLoadedHwnd := loadedHwnd
+            instance.wpfHwnd := loadedHwnd
             instance._loadedOnce := true
             ; 句柄回来之前就请求过关窗（窗口刚建就被点掉）：这里补发一次
             if (instance.HasOwnProp("_pendingClose") && instance._pendingClose) {
