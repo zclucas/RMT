@@ -1494,7 +1494,7 @@ OnExVariableOnce(tableItem, index, Data) {
              || !TryGetTabVarValue(&X2, tableItem, index, Data.EndPosX)
              || !TryGetTabVarValue(&Y2, tableItem, index, Data.EndPosY))
                 return false
-            TextObjs := GetScreenTextObjArr(X1, Y1, X2, Y2, Data.OCRType, OcrEngineValue(Data))
+            TextObjs := GetScreenTextObjArr(X1, Y1, X2, Y2, 1)
             if (TextObjs == "")
                 TextObjs := []
 
@@ -1511,40 +1511,24 @@ OnExVariableOnce(tableItem, index, Data) {
                 return false
             hwndList := GetHwndList(ResolveBindWindow(tableItem, index, Data.WinInfo))   ; §22 绑定窗口替换
             for hwnd in hwndList {
-                if ((CurWinTextObjs := GetWinTextObjArr(hwnd, X1, Y1, X2, Y2, Data.OCRType, OcrEngineValue(Data))) != "")
+                if ((CurWinTextObjs := GetWinTextObjArr(hwnd, X1, Y1, X2, Y2, 1)) != "")
                     TextObjs.Push(CurWinTextObjs*)
             }
     }
 
-    allText := ""
-    for _, value in TextObjs {
-        allText .= value.Text "`n"
-    }
-    allText := RTrim(allText, "`n")
-
-    ExtractStr := GetReplaceVarText(tableItem, index, Data.ExtractStr)
-    activeLen := GetLastEnabledExtractRow(Data.ToggleArr)
-
-    for _, value in TextObjs {
-        VariableValueArr := ExtractVariable(value.Text, ExtractStr)
-        if (ExtractStr == "" && allText != "")
-            VariableValueArr := [allText]
-        if (VariableValueArr == "" || activeLen > VariableValueArr.Length)
-            continue
-
-        RealNameArr := []
-        RealValueArr := []
-        for i, toggle in Data.ToggleArr {
-            if (toggle) {
-                RealNameArr.Push(Data.VariableArr[i])
-                RealValueArr.Push(VariableValueArr[i])
-            }
+    pattern := GetReplaceVarText(tableItem, index, Data.ExtractStr)
+    values := ExtractTextValues(TextObjs, pattern, Data)
+    if (!IsObject(values))
+        return false
+    names := [], results := []
+    for i, enabled in Data.ToggleArr {
+        if (enabled) {
+            names.Push(Data.VariableArr[i])
+            results.Push(values[i])
         }
-        MySetGlobalVariable(RealNameArr, RealValueArr, Data.IsIgnoreExist)
-        return true
     }
-
-    return false
+    MySetGlobalVariable(names, results, false)
+    return true
 }
 
 OnOperation(tableItem, cmd, index) {

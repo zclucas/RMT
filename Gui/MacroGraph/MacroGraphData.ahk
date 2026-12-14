@@ -425,12 +425,10 @@ class MacroGraphDataMixin {
                 d["maxVar" i] := data.MaxVariableArr[i]
             }
         } else if (cmdKey == "变量提取") {
-            d.isIgnoreExist := data.IsIgnoreExist
             d.extractType := data.ExtractType
             d.extractStr := data.ExtractStr
+            d.allowLineBreaks := data.AllowLineBreaks
             d.winInfo := data.WinInfo
-            d.ocrType := data.OCRType
-            d.ocrEngine := OcrEngineValue(data)
             d.startPosX := data.StartPosX
             d.startPosY := data.StartPosY
             d.endPosX := data.EndPosX

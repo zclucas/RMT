@@ -1260,16 +1260,31 @@ class VariableData {
 }
 
 class ExVariableData {
+    static DefaultName(slot) => "var" slot
+
+    static OutputCount(pattern) {
+        RegExReplace(pattern, "&[xc]", "", &count)
+        return Max(1, count)
+    }
+
+    static Outputs(pattern) {
+        count := this.OutputCount(pattern)
+        flags := []
+        loop 6
+            flags.Push(A_Index <= count ? 1 : 0)
+        return flags
+    }
+
     __New() {
         this.SerialStr := ""
-        this.IsIgnoreExist := 0
         this.ToggleArr := [1, 0, 0, 0, 0, 0]
-        this.VariableArr := ["Text1", "Text2", "Text3", "Text4", "Text5", "Text6"]
+        this.VariableArr := []
+        loop 6
+            this.VariableArr.Push(ExVariableData.DefaultName(A_Index))
         this.ExtractStr := ""
+        this.AllowLineBreaks := 0
         this.ExtractType := "屏幕"
         this.WinInfo := "{宏设置窗口绑定}"
-        this.OCRType := 1
-        this.OcrEngine := ""
         this.StartPosX := 0
         this.StartPosY := 0
         this.EndPosX := A_ScreenWidth

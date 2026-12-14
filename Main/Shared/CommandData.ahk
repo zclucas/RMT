@@ -186,6 +186,14 @@ NormalizeCommandData(cmd, Data) {
         Data.ActionType := BrowserActions.Action(Data.ActionType)
     switch cmd {
         case "输入": EnsureInputData(Data)
+        case "变量提取":
+            if (!Data.HasOwnProp("AllowLineBreaks"))
+                Data.AllowLineBreaks := 0
+            ; 旧指令的局部 OCR 和跳过覆盖设置不再生效。
+            for field in ["OCRType", "OcrEngine", "IsIgnoreExist"] {
+                if (Data.HasOwnProp(field))
+                    Data.DeleteProp(field)
+            }
         case "提示":
             if (Data.Type == "倒计时")
                 Data.CountDownMode := PromptCountDownMode(Data.CountDownMode)

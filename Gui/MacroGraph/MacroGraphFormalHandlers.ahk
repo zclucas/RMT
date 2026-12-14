@@ -161,7 +161,6 @@ class MacroGraphFormalHandlersMixin {
         }
         loop 4 {
             slot := A_Index, p := "VarS" slot
-            data.ToggleArr[slot] := this._FormalReadToggle(state, p "Tog_" id, data.ToggleArr[slot])
             if ((v := this._ComboLangKey(state, p "OpCmb_" id, opTypes)) != "")
                 data.OperaTypeArr[slot] := v
             this._PullEditKeys(state, id, p "Name", p "Copy", p "Min", p "Max")
@@ -194,11 +193,9 @@ class MacroGraphFormalHandlersMixin {
             state := Map()
         extTypes := GetLangArr(["屏幕", "剪切板", "窗口"])
         this._EnsureComboInState(state, "ExTypeCmb_" id, extTypes)
-        data.IsIgnoreExist := this._FormalReadToggle(state, "ExIgn_" id, data.IsIgnoreExist)
         if (state.Has("ExTypeCmb_" id) && state["ExTypeCmb_" id] != "")
             data.ExtractType := GetLangKey(state["ExTypeCmb_" id])
-        if (state.Has("ExStr_" id))
-            data.ExtractStr := state["ExStr_" id]
+        data.AllowLineBreaks := this._FormalReadToggle(state, "ExLines_" id, data.AllowLineBreaks)
         if (state.Has("ExWin_" id))
             data.WinInfo := state["ExWin_" id]
         if (state.Has("ExSX_" id) && state["ExSX_" id] != "")
@@ -232,7 +229,7 @@ class MacroGraphFormalHandlersMixin {
         this._SaveGraphAndNotifyParent()
     }
 
-    ; 变量提取「模板」编辑按钮：复用提取模板编辑器(ExVariableEditGui)，确定后回写模板与变量勾选。
+    ; 变量提取「模板」编辑按钮：复用提取模板编辑器(ExVariableEditGui)，确定后回写模板与输出数量。
     _OnFormalExTemplateEdit(id, *) {
         data := this._FormalIniData(id)
         if (data == "")
@@ -243,20 +240,17 @@ class MacroGraphFormalHandlersMixin {
         editor.ShowGui(data.HasOwnProp("ExtractStr") ? data.ExtractStr : "")
     }
 
-    ; 模板编辑器确定回调：(ExtractStr, VariNum)。回写模板文本、按数量勾选前 VariNum 个变量并就地刷新内联。
+    ; 模板编辑器确定回调：(ExtractStr, VariNum)。回写模板文本、按数量显示输出变量并就地刷新内联。
     _OnFormalExTemplateSure(id, extractStr, variNum, *) {
         data := this._FormalIniData(id)
         if (data == "")
             return
+        if (data.ExtractStr !== extractStr)
+            data.ToggleArr := ExVariableData.Outputs(extractStr)
         data.ExtractStr := extractStr
-        loop 6
-            data.ToggleArr[A_Index] := (A_Index <= variNum) ? 1 : 0
         SaveMacroCMDData(data)
-        if (this.ui != "") {
+        if (this.ui != "")
             this.ui.Update("ExStr_" id, "Text", extractStr)
-            loop 6
-                this.ui.Update("ExV" A_Index "Tog_" id, "IsChecked", (A_Index <= variNum) ? "True" : "False")
-        }
         this._RefreshFormalExVariableVisibility(id)
         this._SaveGraphAndNotifyParent()
     }
@@ -1286,10 +1280,10 @@ class MacroGraphFormalHandlersMixin {
         this._FormalSetVis(id, "ExWinRow_" id, isWin)
         for nm in ["ExSXRow_", "ExSYRow_", "ExEXRow_", "ExEYRow_", "ExCntRow_", "ExIntRow_"]
             this._FormalSetVis(id, nm id, isOcr)
-        ; 提取变量格（复选框+名称）始终可见，启用与否由复选框表达，不再随类型/勾选隐藏名称
         loop 6 {
-            p := "ExV" A_Index
-            this._FormalSetVis(id, p "TogRow_" id, true)
+            slot := A_Index
+            on := d.HasOwnProp("exToggle" slot) ? d["exToggle" slot] : slot == 1
+            this._FormalSetVis(id, "ExV" slot "OutputRow_" id, on)
         }
     }
 

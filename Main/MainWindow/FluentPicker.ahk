@@ -136,6 +136,8 @@
         icon := this._fluentCandidates[index]
         if (this._fluentMode == "single") {
             this._fluentSingleSelected := index
+            if (this._fluentTarget == "结果变量")
+                RmtFormLabel.PreviewGlyph(RmtFormLabel.GlyphFor(this._fluentTarget), icon["data"])
             A_Clipboard := this._fluentTarget " → " icon["symbol"]
         } else {
             if (this._fluentSetIndex == 2) {

@@ -121,9 +121,10 @@ CommandDefaultRules(cmd, data, defaults) {
             use("MinVariableArr MaxVariableArr", random)
             use("CopyVariableArr", copy)
         case "变量提取":
+            use("AllowLineBreaks", true)
             kind := value("ExtractType")
             use("WinInfo", kind == "窗口")
-            use("OCRType OcrEngine StartPosX StartPosY EndPosX EndPosY", kind != "剪切板")
+            use("StartPosX StartPosY EndPosX EndPosY", kind != "剪切板")
         case "鼠标", "移动Pro", "鼠标移动Pro":
             absolute := value("MouseMoveMode") == "绝对移动"
             use("Speed ActionType", value("MouseMoveMode") != "游戏视角")

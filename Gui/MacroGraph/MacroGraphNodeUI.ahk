@@ -383,21 +383,17 @@ class MacroGraphNodeUIMixin {
             chk.IsChecked("True")
     }
 
-    ; 提取变量单元格：复选框「变量N」+ 可编辑下拉。
-    ; 左侧固定 70 宽（与次数/间隔标签列同宽），下拉 96，右格 Margin 14，使 Var1 对齐次数、Var2 对齐间隔。
+    ; 提取项的编号与捕获组保持一致。
     _FillExVarSlotCell(rowSP, id, slot, d, varList, rightCell) {
         LW := "70", CW := "96"
         p := "ExV" slot
         toggled := d.HasOwnProp("exToggle" slot) ? d["exToggle" slot] : (slot == 1 ? 1 : 0)
         on := toggled == 1 || toggled == "1"
-        vn := d.HasOwnProp("exVariable" slot) ? d["exVariable" slot] : "Text" slot
-        cell := rowSP.Add("StackPanel").Name(p "TogRow_" id).Orientation("Horizontal")
+        vn := d.HasOwnProp("exVariable" slot) ? d["exVariable" slot] : ExVariableData.DefaultName(slot)
+        cell := rowSP.Add("StackPanel").Name(p "OutputRow_" id).Orientation("Horizontal").Visibility(on ? "Visible" : "Collapsed")
         if (rightCell)
             cell.Margin("14,0,0,0")
-        left := cell.Add("StackPanel").Orientation("Horizontal").Width(this._MGLabelWidth(LW)).VerticalAlignment("Center")
-        chk := left.Add("CheckBox").Name(p "Tog_" id).Content(GetLang("变量") slot).Foreground("{DynamicResource TextMain}").FontSize(this._MGFontSize(12)).VerticalAlignment("Center")
-        if (on)
-            chk.IsChecked("True")
+        CmdEditorForm.Label(cell, GetLang("变量") slot).Width(this._MGLabelWidth(LW)).FontSize(this._MGFontSize(12))
         cmb := cell.Add("ComboBox").Name(p "Name_" id).Width(CW).Height("22").MinHeight("0").FontSize(this._MGFontSize(12)).Padding(this._MGComboPadding()).MaxDropDownHeight("200").Foreground("{DynamicResource InputText}").IsEditable("True").IsTextSearchEnabled("False")
         for it in varList
             CmdEditorForm.ComboItem(cmb, it)

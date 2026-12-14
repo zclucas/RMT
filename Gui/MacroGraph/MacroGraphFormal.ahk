@@ -636,18 +636,18 @@ class MacroGraphFormalMixin {
         wi := d.HasOwnProp("winInfo") ? d.winInfo : ""
         isOcr := et == "屏幕" || et == "窗口"
         isWin := et == "窗口"
-        ign := d.HasOwnProp("isIgnoreExist") ? d.isIgnoreExist : 0
 
-        ; 提取类型 | 忽略已存在
         r := body.Add("StackPanel").Orientation("Horizontal").Margin("0,5,0,0")
         this._ProCellCombo(r, "ExTypeRow_" id, GetLang("提取类型"), "ExTypeCmb_" id, extTypes, CmdEnumIndex(et, CmdEnumExtractNames()), true, LW, CW, false)
-        this._ProCellCheck(r, "ExIgnRow_" id, "ExIgn_" id, GetLang("忽略已存在"), ign == 1 || ign == "1", true, true)
 
         ; 模板（屏幕/剪切板/窗口 都需要），含「编辑」按钮打开提取模板编辑器
         exStrRow := body.Add("StackPanel").Name("ExStrRow_" id).Orientation("Horizontal").Margin("0,5,0,0")
         CmdEditorForm.Label(exStrRow, "模板").Foreground("{DynamicResource TextMain}").FontSize(this._MGFontSize(12)).Width(this._MGLabelWidth(LW)).VerticalAlignment("Center")
-        this._MakeTextBox(exStrRow, "ExStr_" id, es, "188")
+        this._MakeTextBox(exStrRow, "ExStr_" id, es, "188").IsReadOnly("True")
         exStrRow.Add("Button").Name("ExStrEdit_" id).Content(GetLang("编辑")).FontSize(this._MGFontSize(11)).Height("20").Margin("4,0,0,0").Padding("8,0").Cursor("Hand")
+
+        this._ProCellCheck(body, "ExLinesRow_" id, "ExLines_" id, GetLang("支持换行"),
+            d.HasOwnProp("allowLineBreaks") && d.allowLineBreaks, true, false)
 
         ; 窗口信息（窗口类型才显示）
         winRow := body.Add("StackPanel").Name("ExWinRow_" id).Orientation("Horizontal").Margin("0,5,0,0")
@@ -672,7 +672,7 @@ class MacroGraphFormalMixin {
         this._ProCellEdit(r, "ExCntRow_" id, GetLang("次数"), "ExCnt_" id, [GetLang("无限")], scText, isOcr, LW, CW, false)
         this._ProCellField(r, "ExIntRow_" id, GetLang("间隔"), "ExInt_" id, d.HasOwnProp("searchInterval") ? d.searchInterval : 1000, isOcr, "", LW, CW, true, , GetLang("两次操作之间等待的毫秒数。"))
 
-        ; 提取变量：6 个，复选框+名称为一格，两格一行（左列对齐次数、右列对齐间隔）
+        ; 按模板显示保存变量，每行两项。
         loop 3 {
             r := body.Add("StackPanel").Orientation("Horizontal").Margin("0,5,0,0")
             this._FillExVarSlotCell(r, id, A_Index * 2 - 1, d, varList, false)
@@ -1654,9 +1654,8 @@ class MacroGraphFormalMixin {
             }
         } else if (t == GetLang("变量提取")) {
             h := this._OnFormalExVariable.Bind(this, id)
-            this._FormalTrackCheck(id, "ExIgn", h, runtime)
+            this._FormalTrackCheck(id, "ExLines", h, runtime)
             this._FormalTrackCombo(id, "ExTypeCmb", h, runtime)
-            this._FormalTrackField(id, "ExStr", h, runtime)
             this._BindCtrl("ExStrEdit_" id, "Click", this._OnFormalExTemplateEdit.Bind(this, id), runtime)
             this._FormalTrackEditCombo(id, "ExWin", h, runtime)
             for nm in ["ExSX", "ExSY", "ExEX", "ExEY", "ExCnt"]
@@ -1664,7 +1663,6 @@ class MacroGraphFormalMixin {
             this._FormalTrackField(id, "ExInt", h, runtime)
             loop 6 {
                 p := "ExV" A_Index
-                this._FormalTrackCheck(id, p "Tog", h, runtime)
                 this._FormalTrackEditCombo(id, p "Name", h, runtime)
             }
         } else if (t == GetLang("运算")) {

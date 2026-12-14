@@ -80,11 +80,11 @@ class ExVariableGui {
     }
 
     _AddVarSlot(parent, i, row, col) {
-        g := parent.Add("Grid").Grid_Row(row).Grid_Column(col).Margin("0,4").VerticalAlignment("Center")
-        g.Cols("22", "28", "*")
-        this._AddLabel(g, i ".").Grid_Column(0).HorizontalAlignment("Right")
-        g.Add("CheckBox").Name("Tog" i).Grid_Column(1).HorizontalAlignment("Left").VerticalAlignment("Center").Margin("6,0,0,0")
-        this._StyleCombo(g.Add("ComboBox").Name("Var" i).Grid_Column(2).Margin("4,0,0,0").IsEditable("True"))
+        g := parent.Add("Grid").Name("OutputRow" i).Grid_Row(row).Grid_Column(col).Margin("0,4")
+            .Visibility(i == 1 ? "Visible" : "Collapsed")
+        g.Cols(CmdEditorForm.LabelWidth(), "*")
+        this._AddLabel(g, GetLang("变量") i)
+        this._StyleCombo(g.Add("ComboBox").Name("Var" i).Grid_Column(1).IsEditable("True"))
     }
 
     ; batching 中入队，_flushBatch 一次性 BatchUpdate（合并 Init 的多次 Update 为一次 IPC）
@@ -124,18 +124,18 @@ class ExVariableGui {
             .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
         param := paramCard.Add("Grid")
         labelWidth := CmdEditorForm.LabelWidth()
-        ; 目标窗口 / OCR 行可折叠：Grid 行 Auto，行内 Height=36 与上下同间隔
-        param.Rows("36", "Auto", "36", "36", "36", "Auto", "12")
+        param.Rows("36", "Auto", "Auto", "Auto")
         param.Cols(labelWidth, "*", "12", labelWidth, "*", "12", labelWidth, "*")
 
-        this._AddLabel(param, GetLang("提取来源")).Grid_Row(0).Grid_Column(0)
-        et := this._StyleCombo(param.Add("ComboBox").Name("ExtractTypeCombo").Grid_Row(0).Grid_Column(1), "96")
-        et.HorizontalAlignment("Left")
+        header := param.Add("Grid").Grid_ColumnSpan(8)
+        header.Cols(labelWidth, "*", "16", labelWidth, "*")
+        this._AddLabel(header, GetLang("提取来源"))
+        et := this._StyleCombo(header.Add("ComboBox").Name("ExtractTypeCombo").Grid_Column(1))
         et.Add("ComboBoxItem").Content(GetLang("屏幕")).Tag("1")
         et.Add("ComboBoxItem").Content(GetLang("剪切板")).Tag("2")
         et.Add("ComboBoxItem").Content(GetLang("窗口")).Tag("3")
-        this._AddLabel(param, GetLang("备注")).Grid_Row(0).Grid_Column(3)
-        this._StyleBox(param.Add("TextBox").Name("RemarkCon").Grid_Row(0).Grid_Column(4).Grid_ColumnSpan(4))
+        this._AddLabel(header, GetLang("备注")).Grid_Column(3)
+        this._StyleBox(header.Add("TextBox").Name("RemarkCon").Grid_Column(4))
 
         winRow := param.Add("Grid").Name("WinInfoRow").Grid_Row(1).Grid_ColumnSpan(8).Height(36).MinHeight(36).Visibility("Collapsed")
         winRow.Cols(labelWidth, "*", "8", "28")
@@ -143,29 +143,32 @@ class ExVariableGui {
         this._StyleCombo(CmdEditorForm.WindowBindingCombo(winRow, "WinInfoCon").Grid_Column(1))
         CmdEditorForm.IconButton(winRow, "BtnWinEdit", 0xE70F, "编辑").Grid_Column(3)
 
-        extRow := param.Add("Grid").Grid_Row(2).Grid_ColumnSpan(8)
-        extRow.Cols(labelWidth, "*", "8", "28")
+        ; 与下方坐标区使用相同列宽，编辑按钮贴齐 X 输入框右沿。
+        areaCols := [labelWidth, "0", "*", "8", "*"]
+        extRow := param.Add("Grid").Grid_Row(2).Grid_ColumnSpan(5).MinHeight(36)
+        extRow.Cols(areaCols*)
         this._AddLabel(extRow, GetLang("提取文本")).ToolTip(GetLang("源文本留空则全部写入第一个变量；只需包含要提取的片段即可。")).Grid_Column(0)
-        this._StyleBox(extRow.Add("TextBox").Name("ExtractStrCon").Grid_Column(1))
-        CmdEditorForm.IconButton(extRow, "BtnExtractEdit", 0xE70F, "编辑").Grid_Column(3)
+        extRow.Add("TextBox").Name("ExtractStrCon").IsReadOnly("True").Grid_Column(2).Margin("0,5,36,5")
+            .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
+            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
+            .Style("{StaticResource RmtMultiLineTextBox}").MinHeight(26).MaxHeight(90).Padding("4,1")
+            .VerticalContentAlignment("Center").TextWrapping("Wrap").ScrollViewer_VerticalScrollBarVisibility("Auto")
+        CmdEditorForm.IconButton(extRow, "BtnExtractEdit", 0xE70F, "编辑").Grid_Column(2).HorizontalAlignment("Right")
 
-        this._AddLabel(param, GetLang("提取次数")).Grid_Row(3).Grid_Column(0)
-        this._StyleCombo(param.Add("ComboBox").Name("SearchCountCombo").Grid_Row(3).Grid_Column(1).IsEditable("True"), "80")
-            .HorizontalAlignment("Left")
-        this._AddLabel(param, GetLang("每次间隔")).ToolTip(GetLang("两次操作之间等待的毫秒数。")).Grid_Row(4).Grid_Column(0)
-        this._StyleBox(param.Add("TextBox").Name("SearchIntervalCon").Grid_Row(4).Grid_Column(1), "80")
-            .TextAlignment("Center").HorizontalAlignment("Left")
+        param.Add("CheckBox").Grid_Row(2).Name("AllowLineBreaks").Grid_Column(6).Grid_ColumnSpan(2).HorizontalAlignment("Left")
+            .Content(GetLang("支持换行")).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}")
 
-        area := param.Add("Grid").Name("AreaRow").Grid_Row(3).Grid_RowSpan(2).Grid_Column(3).Grid_ColumnSpan(5)
-        area.Rows("*", "*")
-        area.Cols(labelWidth, "0", "*", "8", "*")
+        area := param.Add("Grid").Name("AreaRow").Grid_Row(3).Grid_ColumnSpan(5)
+        area.Rows("36", "36")
+        area.Cols(areaCols*)
         areaBtn := area.Add("Button").Name("BtnPreviewArea").Grid_RowSpan(2).Cursor("Hand").Focusable("False")
-            .HorizontalAlignment("Left").VerticalAlignment("Stretch")
+            .HorizontalAlignment("Stretch").VerticalAlignment("Stretch")
             .Tag("0").ToolTip(GetLang("搜索范围"))
             .HorizontalContentAlignment("Left").VerticalContentAlignment("Stretch")
             .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
-        areaBtn.InjectResources(ScreenAreaPreview.ButtonStyle())
-        areaLabels := areaBtn.Add("Grid")
+        areaBtn.InjectResources(ScreenAreaPreview.ButtonStyle(true))
+        areaBtn.Width("Auto").Margin("-7,0,4,0").SnapsToDevicePixels("True").UseLayoutRounding("True")
+        areaLabels := areaBtn.Add("Grid").HorizontalAlignment("Stretch").VerticalAlignment("Stretch")
         areaLabels.Rows("*", "*")
         this._AddLabel(areaLabels, GetLang("起始坐标")).Grid_Row(0).IsHitTestVisible("False")
         this._AddLabel(areaLabels, GetLang("终止坐标")).Grid_Row(1).IsHitTestVisible("False")
@@ -173,26 +176,23 @@ class ExVariableGui {
             this._StyleCombo(area.Add("ComboBox").Name(name).Grid_Row((i - 1) // 2)
                 .Grid_Column(Mod(i - 1, 2) ? 4 : 2).IsEditable("True").SetProp("Panel.ZIndex", "2"))
         }
-        ocrRow := param.Add("Grid").Name("OcrEngineRow").Grid_Row(5).Grid_ColumnSpan(8).Height(36).MinHeight(36)
-        ocrRow.Cols(labelWidth, "*")
-        this._AddLabel(ocrRow, GetLang("OCR模型"))
-        this._StyleCombo(CmdEditorForm.OcrCombo(ocrRow, "OcrEngineCon").Grid_Column(1))
 
-        resCard := body.Add("Border").Grid_Row(1).Name("ResultGroup").CornerRadius("8").Padding("12,6,12,18").MinHeight(120)
+        settings := param.Add("Grid").Name("RetryRow").Grid_Row(3).Grid_Column(6).Grid_ColumnSpan(2)
+        settings.Rows("36", "36")
+        settings.Cols(labelWidth, "*")
+        this._AddLabel(settings, GetLang("提取次数")).Grid_Row(0).Grid_Column(0)
+        this._StyleCombo(settings.Add("ComboBox").Name("SearchCountCombo").Grid_Row(0).Grid_Column(1).IsEditable("True"))
+        this._AddLabel(settings, GetLang("每次间隔")).ToolTip(GetLang("两次操作之间等待的毫秒数。")).Grid_Row(1).Grid_Column(0)
+        this._StyleBox(settings.Add("TextBox").Name("SearchIntervalCon").Grid_Row(1).Grid_Column(1))
+            .TextAlignment("Center")
+
+        resCard := body.Add("Border").Grid_Row(1).Name("ResultGroup").CornerRadius("8").Padding("12,8")
             .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
-        res := resCard.Add("Grid")
-        res.Rows("26", "*")
-        res.Add("CheckBox").Grid_Row(0).Name("IsIgnoreExist").Content(GetLang("如果变量存在则不改变数值"))
-            .HorizontalAlignment("Center").VerticalAlignment("Center").Margin("10,0,0,0").Foreground("{DynamicResource TextMain}")
-        varGrid := res.Add("Grid").Grid_Row(1).VerticalAlignment("Center")
-        varGrid.Cols("*", "10", "*", "10", "*")
-        varGrid.Rows("36", "36")
-        this._AddVarSlot(varGrid, 1, 0, 0)
-        this._AddVarSlot(varGrid, 2, 0, 2)
-        this._AddVarSlot(varGrid, 3, 0, 4)
-        this._AddVarSlot(varGrid, 4, 1, 0)
-        this._AddVarSlot(varGrid, 5, 1, 2)
-        this._AddVarSlot(varGrid, 6, 1, 4)
+        varGrid := resCard.Add("Grid").VerticalAlignment("Center")
+        varGrid.Cols("*", "16", "*")
+        varGrid.Rows("Auto", "Auto", "Auto")
+        loop 6
+            this._AddVarSlot(varGrid, A_Index, (A_Index - 1) // 2, Mod(A_Index - 1, 2) * 2)
 
         btnRow := body.Add("StackPanel").Grid_Row(2).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center")
         AddCmdOkBtn(btnRow)
@@ -200,7 +200,7 @@ class ExVariableGui {
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        CmdEditorForm.ApplyWindowSize(this.ui, title, 752, this.OwnerHwnd)
+        CmdEditorForm.ApplyWindowSize(this.ui, title, 680, this.OwnerHwnd)
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 
@@ -277,11 +277,10 @@ class ExVariableGui {
 
         this._EnsureExVarDataLen()
         this._FillExVars()
-        this.ui.Update("IsIgnoreExist", "IsChecked", this.Data.IsIgnoreExist ? "True" : "False")
-        this.ui.Update("ExtractStrCon", "Text", this.Data.ExtractStr)
+        this.ui.Update("AllowLineBreaks", "IsChecked", this.Data.AllowLineBreaks ? "True" : "False")
+        this._SetTemplate(this.Data.ExtractStr)
         this.ui.Update("ExtractTypeCombo", "SelectedIndex", String(CmdEnumIndex(this.Data.ExtractType, CmdEnumExtractNames())))
         this.ui.Update("WinInfoCon", "Text", this.Data.WinInfo)
-        this.ui.Update("OcrEngineCon", "SelectedIndex", String(OcrEngineIndex(OcrEngineValue(this.Data))))
 
         this._ComboPush("StartPosX", "Text", GetLang(this.Data.StartPosX))
         this._ComboPush("StartPosY", "Text", GetLang(this.Data.StartPosY))
@@ -299,12 +298,11 @@ class ExVariableGui {
         }
         if (this.Data.ToggleArr.Length == 0) {
             this.Data.ToggleArr := [1, 0, 0, 0, 0, 0]
-            this.Data.VariableArr := ["Text1", "Text2", "Text3", "Text4", "Text5", "Text6"]
         }
         while (this.Data.ToggleArr.Length < 6)
             this.Data.ToggleArr.Push(false)
         while (this.Data.VariableArr.Length < 6)
-            this.Data.VariableArr.Push("Text" (this.Data.VariableArr.Length + 1))
+            this.Data.VariableArr.Push(ExVariableData.DefaultName(this.Data.VariableArr.Length + 1))
         while (this.Data.ToggleArr.Length > 6)
             this.Data.ToggleArr.RemoveAt(this.Data.ToggleArr.Length)
         while (this.Data.VariableArr.Length > 6)
@@ -318,9 +316,28 @@ class ExVariableGui {
         vars := GetGuiVarArr()
         loop 6 {
             i := A_Index
-            this.ui.Update("Tog" i, "IsChecked", this.Data.ToggleArr[i] ? "True" : "False")
             this._SetCombo("Var" i, vars, this.Data.VariableArr[i])
         }
+    }
+
+    _SetTemplate(pattern) {
+        this._template := pattern
+        this.ui.Update("ExtractStrCon", "Text", pattern)
+        this._ShowOutputs(pattern)
+    }
+
+    _Outputs(pattern) {
+        ; 旧模板可能只保存部分捕获组。未改动模板时保留其原有对应关系。
+        if (pattern == this.Data.ExtractStr && GetLastEnabledExtractRow(this.Data.ToggleArr))
+            return this.Data.ToggleArr.Clone()
+        return ExVariableData.Outputs(pattern)
+    }
+
+    _ShowOutputs(pattern) {
+        batch := []
+        for i, enabled in this._Outputs(pattern)
+            batch.Push({ControlName: "OutputRow" i, PropertyName: "Visibility", Value: enabled ? "Visible" : "Collapsed"})
+        this.ui.BatchUpdate(batch)
     }
 
     ToggleFunc(state) {
@@ -349,8 +366,8 @@ class ExVariableGui {
         }
         this.ui.Update("WinInfoRow", "Visibility", isWin ? "Visible" : "Collapsed")
         hasArea := type != "剪切板"
-        this.ui.Update("AreaRow", "IsEnabled", hasArea ? "True" : "False")
-        this.ui.Update("OcrEngineRow", "Visibility", hasArea ? "Visible" : "Collapsed")
+        for row in ["AreaRow", "RetryRow"]
+            this.ui.Update(row, "Visibility", hasArea ? "Visible" : "Collapsed")
         this.ui.BatchUpdate(CmdEditorF1Updates(hasArea ? "area" : ""))
         if (hasArea && this.Hwnd() && !this._f1Hotkeys.Length)
             this._f1Hotkeys := WinHotkey.Register(["F1"], this.OnF1.Bind(this), this.Hwnd(), true)
@@ -376,31 +393,18 @@ class ExVariableGui {
     }
 
     OnClickExtractBtn(state := "", ctrl := "", event := "") {
-        this.MyEditGui.SureAction := this.OnSureExtractAction.Bind(this)
+        this.MyEditGui.SureAction := XamlWin.BindCurrent(this, "OnSureExtractAction")
         if (MainSoftData.IsModalSubGui && this.ui != "") {
             this.MyEditGui.OwnerHwnd := this.Hwnd()
         }
         else {
             this.MyEditGui.OwnerHwnd := ""
         }
-        this.MyEditGui.ShowGui(this.ui.Query("ExtractStrCon"))
+        this.MyEditGui.ShowGui(this._template)
     }
 
     OnSureExtractAction(ExtractStr, VariNum) {
-        if (IsObject(this.ui))
-            this.ui.Update("ExtractStrCon", "Text", ExtractStr)
-        this.SaveExVariableData()
-        this._EnsureExVarDataLen()
-        if (!IsNumber(VariNum) || Integer(VariNum) < 0)
-            VariNum := 0
-        VariNum := Integer(VariNum)
-        if (VariNum > 6)
-            VariNum := 6
-        loop 6 {
-            isTog := VariNum >= A_Index
-            this.ui.Update("Tog" A_Index, "IsChecked", isTog ? "True" : "False")
-            this.Data.ToggleArr[A_Index] := isTog
-        }
+        this._SetTemplate(ExtractStr)
     }
 
     OnClickSureBtn(state, ctrl, event) {
@@ -556,34 +560,18 @@ class ExVariableGui {
             return false
         }
 
-        if (!InStr(this.ui.Query("ExtractStrCon"), "&x") && !InStr(this.ui.Query("ExtractStrCon"), "&c")) {
-            if (this.ui.Query("ExtractStrCon") != "") {
-                RmtDialog.Info(GetLang("提取文本：不包含&x 或 &c 无法提取内容到变量中"))
-                return false
-            }
+        pattern := this._template
+        if (pattern != "" && !RegExMatch(pattern, "&[xc]")) {
+            RmtDialog.Info(GetLang("提取文本：不包含&x 或 &c 无法提取内容到变量中"))
+            return false
         }
-
-        ToggleArr := []
-        loop this.Data.ToggleArr.Length {
-            isOn := this.ui.Query("Tog" A_Index) == "True"
-            ToggleArr.Push(isOn)
-            if (isOn) {
-                varText := this.ui.Query("Var" A_Index)
-                if (!CheckVarNameIfValid(varText)) {
-                    return false
-                }
-            }
+        if (ExVariableData.OutputCount(pattern) > 6) {
+            RmtDialog.Info(GetLang("最多添加 6 项提取内容"))
+            return false
         }
-
-        ActiveLength := GetLastEnabledExtractRow(ToggleArr)
-        if (ActiveLength > 1) {
-            ExtractStr := this.ui.Query("ExtractStrCon")
-            ExtractStr := StrReplace(ExtractStr, "&x", "", true, &XCount)
-            ExtractStr := StrReplace(ExtractStr, "&c", "", true, &YCount)
-            if (XCount + YCount < ActiveLength) {
-                RmtDialog.Info(Format(GetLang("提取文本中包含的&x和&c个数少于结果保存变量中勾选的个数")))
+        for i, enabled in this._Outputs(pattern) {
+            if (enabled && !CheckVarNameIfValid(this.ui.Query("Var" i)))
                 return false
-            }
         }
         return true
     }
@@ -627,12 +615,12 @@ class ExVariableGui {
             }
             try {
                 if (extractType == "屏幕") {
-                    result := GetScreenTextObjArr(X1, Y1, X2, Y2, Data.OCRType, OcrEngineValue(Data))
+                    result := GetScreenTextObjArr(X1, Y1, X2, Y2, 1)
                     if (IsObject(result))
                         TextObjs := result
                 } else if (extractType == "窗口") {
                     for hwnd in GetHwndList(this._ResolveWindowBinding(Data.WinInfo)) {
-                        result := GetWinTextObjArr(hwnd, X1, Y1, X2, Y2, Data.OCRType, OcrEngineValue(Data))
+                        result := GetWinTextObjArr(hwnd, X1, Y1, X2, Y2, 1)
                         if (IsObject(result))
                             TextObjs.Push(result*)
                     }
@@ -643,30 +631,15 @@ class ExVariableGui {
             }
         }
 
-        allText := ""
-        for _, value in TextObjs {
-            allText .= value.text "`n"
-        }
-        allText := Trim(allText)
-
-        NameArr := []
-        ValueArr := []
-        ExtractStr := this.GetReplaceVarText(Data.ExtractStr)
-        for _, value in TextObjs {
-            VariableValueArr := ExtractVariable(value.Text, ExtractStr)
-            VariableValueArr := ExtractStr == "" && allText != "" ? [allText] : VariableValueArr
-            if (VariableValueArr == "")
-                continue
-            if (GetLastEnabledExtractRow(Data.ToggleArr) > VariableValueArr.Length)
-                continue
-
+        NameArr := [], ValueArr := []
+        values := ExtractTextValues(TextObjs, this.GetReplaceVarText(Data.ExtractStr), Data)
+        if (IsObject(values)) {
             for i, enabled in Data.ToggleArr {
                 if (enabled) {
                     NameArr.Push(Data.VariableArr[i])
-                    ValueArr.Push(VariableValueArr[i])
+                    ValueArr.Push(values[i])
                 }
             }
-            break
         }
 
         if (NameArr.Length == 0) {
@@ -686,21 +659,20 @@ class ExVariableGui {
     }
 
     SaveExVariableData() {
-        this.Data.ExtractStr := this.ui.Query("ExtractStrCon")
+        pattern := this._template
+        this.Data.ToggleArr := this._Outputs(pattern)
+        this.Data.ExtractStr := pattern
+        this.Data.AllowLineBreaks := this.ui.Query("AllowLineBreaks") == "True"
         this.Data.ExtractType := this._TypeValue()
         this.Data.WinInfo := this.ui.Query("WinInfoCon")
-        this.Data.OCRType := 1 ; v6 统一多语言模型，不再区分
-        this.Data.OcrEngine := OcrEngineFromIndex(this.ui.Query("OcrEngineCon>SelectedIndex"))
         this.Data.StartPosX := GetVarName(this.ui.Query("StartPosX"))
         this.Data.StartPosY := GetVarName(this.ui.Query("StartPosY"))
         this.Data.EndPosX := GetVarName(this.ui.Query("EndPosX"))
         this.Data.EndPosY := GetVarName(this.ui.Query("EndPosY"))
         this.Data.SearchCount := this.ui.Query("SearchCountCombo") == GetLang("无限") ? -1 : this.ui.Query("SearchCountCombo")
         this.Data.SearchInterval := this.ui.Query("SearchIntervalCon")
-        this.Data.IsIgnoreExist := this.ui.Query("IsIgnoreExist") == "True"
         loop this.Data.ToggleArr.Length {
             i := A_Index
-            this.Data.ToggleArr[i] := this.ui.Query("Tog" i) == "True"
             this.Data.VariableArr[i] := GetVarName(this.ui.Query("Var" i))
         }
 

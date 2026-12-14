@@ -15,7 +15,28 @@ GetAmpersandSequence(str) {
     return sequence
 }
 
-ExtractVariable(Text, Pattern) {
+; 编辑器试运行与工作线程使用相同的 OCR 行拼接、换行和匹配规则。
+ExtractTextValues(objects, pattern, data) {
+    multiline := data.HasOwnProp("AllowLineBreaks") && data.AllowLineBreaks
+    source := ""
+    for item in objects
+        source .= (A_Index == 1 ? "" : "`n") item.Text
+    source := StrReplace(StrReplace(source, "`r`n", "`n"), "`r", "`n")
+    if (source == "")
+        return ""
+    if (pattern == "")
+        return [multiline ? source : StrReplace(source, "`n", "")]
+    pattern := StrReplace(StrReplace(pattern, "`r`n", "`n"), "`r", "`n")
+    needed := GetLastEnabledExtractRow(data.ToggleArr)
+    for part in (multiline ? [source] : StrSplit(source, "`n")) {
+        values := ExtractVariable(part, pattern, multiline)
+        if (IsObject(values) && values.Length >= needed)
+            return values
+    }
+    return ""
+}
+
+ExtractVariable(Text, Pattern, multiline := false) {
     ; 去除空格
     Text := StrReplace(Text, " ", "")
     Pattern := StrReplace(Pattern, " ", "")
@@ -29,7 +50,7 @@ ExtractVariable(Text, Pattern) {
 
     ; 优化数字匹配模式，区分千分位和普通数字
     Pattern := RegExReplace(Pattern, "&x", BuildNumberPattern())
-    Pattern := RegExReplace(Pattern, "&c", "(.*)")
+    Pattern := RegExReplace(Pattern, "&c", multiline ? "(?s:(.*))" : "(.*)")
 
     if (RegExMatch(Text, Pattern, &Match)) {
         Result := []
