@@ -710,7 +710,7 @@ class SearchComboGui {
         this.ui.Update(this._TN(n, "EndPosY"), "Text", GetLang(t.EndPosY))
         this._SyncProcessBtn(n)
         this._SetImage(n, t.SearchImagePath)
-        this._SetCombo(this._TN(n, "ImagePath"), this.DLVariableArr, t.SearchImagePath)
+        this._SetCombo(this._TN(n, "ImagePath"), GetGuiVarArr("customText"), t.SearchImagePath)
         this._SetCombo(this._TN(n, "Color"), GetGuiVarArr("color"), GetBuiltinVarName(t.SearchColor, true))
         hex := SearchColorHex(t.SearchColor)
         isHex := RegExMatch(hex, "i)^[0-9a-f]{6}$")
@@ -823,7 +823,7 @@ class SearchComboGui {
         isWin := curType == "窗口图片" || curType == "窗口颜色" || curType == "窗口文本"
         tn := this._TN(n, "")
         for field in ["StartPosX", "StartPosY", "EndPosX", "EndPosY"] {
-            items := isWin ? this.DLVariableArr : GetGuiVarArr(StrLower(SubStr(field, -1)))
+            items := GetGuiVarArr(GuiCoordinateCategory(field, !isWin))
             this._SetCombo(tn field, items, ui.Query(tn field))
         }
         ui.Update(tn "ImagePathTip", "Visibility", isImage ? "Visible" : "Hidden")

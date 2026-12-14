@@ -30,9 +30,12 @@ class AiDirectNative {
         return names
     }
 
-    static AddCatalog(catalog) {
-        for name, help in this.Names()
+    static AddCatalog(catalog, includeLegacy := false) {
+        for name, help in this.Names() {
+            if (name == "后台按键" && !includeLegacy)
+                continue
             catalog[name] := {source: name, help: help " parameters={data:{字段:值}}，先单独查询本指令取得defaults；只填需要覆盖的字段，字段名及大小写须一致。结果包含输出变量和消息；executed仅表示处理器返回，必须核验实际效果。", fields: "data", required: "data"}
+        }
     }
 
     static Coverage(catalog) {
@@ -41,6 +44,8 @@ class AiDirectNative {
             "Excel", "Excel读取/Excel写入", "控件信息", "控件列表", "抓图", "截图")
         result := Map()
         for name in MacroCommandActions() {
+            if (name == "后台按键")
+                continue
             if (catalog.Has(name))
                 result[name] := Map("status", "direct", "command", name)
             else if (aliases.Has(name))
@@ -80,13 +85,17 @@ class AiDirectNative {
             case "文件读写": return Map("OperType", ["读取文件", "写入文件"], "OperMode", ["读取全部内容", "逐行读取", "指定行", "覆盖写入", "追加写入", "追加写入-行", "行号自增"])
             case "数组": return Map("Type", ["创建", "克隆", "删除", "包含", "取值", "赋值", "插入", "追加", "移除", "移除最后", "反转", "长度"])
             case "输入": return Map("Type", InputTypeKeys())
-            case "提示": return Map("Type", PromptTypes())
+            case "提示": return Map("Type", PromptTypes(), "CountDownMode", PromptCountDownModes(),
+                "RegionMode", ["显示", "关闭", "关闭所有"], "PasteMode", ["文本", "图片", "关闭", "关闭所有"],
+                "BubbleScreen", ["主屏", "副屏", "自定义"], "BubbleBeep", ["静音", "错误", "默认", "信息", "警告", "问题"],
+                "Param2", ["时长", "时刻", "时间戳"])
         }
         return Map()
     }
 
     static FieldHelp(name) {
         switch name {
+            case "提示": return Map("prompt", "软件气泡使用BubbleScreen、BubbleMonitor、BubbleBeep，Duration单位毫秒。区域高亮用RegionMode和RegionName。倒计时用CountDownMode和CountDownName，时长填Hour/Min/Sec，时刻或时间戳填Param1。结束宏仅在生成配置时用end_commands。")
             case "浏览器": return Map("outputs", "标签页信息使用PageTitleVar/PageUrlVar/PageIdVar等接收标题、网址与ID。只需标题时勿额外要求标签页ID。元素信息使用ElementValueVar接收按类型读取的值：勾选0/1或半选0.5，下拉选项序号（未选0，多选为序号JSON数组），范围比例0～1，展开或选中0/1，其余为文本。其他动作使用SaveVar接收结果，并写SaveVar_Success/_Error。后台打开用Headless=1、独立UserDataDir；点击提交后等待文字/元素，再读取标题和结果。元素信息可能匹配多个标签页，请使用更具体的选择器定位。")
             case "手柄", "按键": return Map("gamepad", "手柄配置复用kind=按键（手柄为别名）。按钮KeyType=点击、KeyName=JoyA/B/X/Y等；轴需IsAxis=1、KeyName=JoyAxisLX/LY/RX/RY/LT/RT、AxisValue。摇杆-100~100，扳机0~100。单次手柄操作以HoldTime毫秒保持后回中，范围1~2000；配置模式的轴持续保持至后续回中或宏结束。普通按键的KeyName使用键鼠键名。")
             case "变量": return Map("assignment", "赋值必须填CopyVariableArr（字符串字面量/数值/变量引用），MinVariableArr和MaxVariableArr只用于随机数值。示例：ToggleArr=[1],OperaTypeArr=[赋值],VariableArr=[Count],CopyVariableArr=[123],MinVariableArr=[0],MaxVariableArr=[10]。ToggleArr=0跳过该行；六个数组长度一致。IsIgnoreExist=0允许覆盖。字面花括号须写/{和/}，例如JSON用/{.../}包住内容；未转义的{名称}按变量引用处理。标量删除用变量，数组删除用数组指令。")
@@ -112,6 +121,12 @@ class AiDirectNative {
     }
 
     static ContextDefaults(name, data, values) {
+        if (name == "提示" && data.Type == "倒计时") {
+            if (data.CountDownMode == "显示" || data.CountDownMode == "进度条显示")
+                data.CountDownMode := PromptCountDownMode(data.CountDownMode)
+            if (!values.Has("Sec") && (values.Has("Hour") || values.Has("Min") || values.Has("Seconds")))
+                data.Sec := values.Has("Hour") || values.Has("Min") ? 0 : data.Seconds
+        }
         ; 数组的数值/变量输入使用裸名；兼容模型常用的单层变量引用写法。
         if (name == "数组" && data.ArgsType == "变量或值" && RegExMatch(String(data.ArgsName), "^\{([^{}]+)\}$", &reference))
             data.ArgsName := reference[1]

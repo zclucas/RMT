@@ -37,6 +37,9 @@ ShowPromptDisplay(data) {
                 CursorOutputTip.Show(data.ImagePath, data.Duration, true, data.TemporaryImage)
             else
                 CursorOutputTip.Show(data.Text, data.Duration)
+        case "软件气泡":
+            monitor := PromptBubbleMonitor(data.BubbleScreen, data.BubbleMonitor)
+            Toast.ShowPrompt(data.Text, data.Duration, monitor, PromptPlaySystemBeep.Bind(data.BubbleBeep))
         case "自由贴":
             center := data.HasProp("PastePosition") && (data.PastePosition == "固定位置" || data.PastePosition == "鼠标位置")
                 && (data.PasteMode == "文本" || data.PasteMode == "图片") ? [data.PosX, data.PosY] : ""
@@ -84,9 +87,16 @@ class PromptRegionDisplay {
         wasCritical := A_IsCritical
         Critical("On")
         try {
-            if (data.HasProp("RegionMode") && data.RegionMode == "关闭") {
-                this.Close(name)
-                return
+            if (data.HasProp("RegionMode")) {
+                switch data.RegionMode {
+                    case "关闭所有":
+                        for entry in this.Active.Clone()
+                            entry.Overlay.Close()
+                        return
+                    case "关闭":
+                        this.Close(name)
+                        return
+                }
             }
             overlay := PromptOutline(data.Color, data.Thickness, this.Forget.Bind(this))
             try {

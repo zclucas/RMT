@@ -258,9 +258,7 @@ class MenuWheelGui {
         NumPut("Int", finalX, ptDpi, 0)
         NumPut("Int", finalY, ptDpi, 4)
         hwndMon := DllCall("user32\MonitorFromPoint", "Int64", NumGet(ptDpi, 0, "Int64"), "UInt", 2, "Ptr")
-        dpiX := 0, dpiY := 0
-        try DllCall("shcore\GetDpiForMonitor", "Ptr", hwndMon, "Int", 0, "UInt*", &dpiX, "UInt*", &dpiY)
-        this.dpiScale := (dpiX > 0) ? (dpiX / 96.0) : (A_ScreenDPI / 96.0)
+        this.dpiScale := XAMLHost.MonitorDpi(hwndMon) / 96.0
 
         itemCount := items.Length
         if (itemCount < 1)

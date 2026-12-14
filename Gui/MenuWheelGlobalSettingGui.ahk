@@ -177,6 +177,8 @@ class MenuWheelGlobalSettingGui {
         if (this._applyingUI)
             return
         valStr := state.Has("WheelScaleCon") ? state["WheelScaleCon"] : ""
+        if (!IsNumber(valStr))
+            return
         this._wheelScale := Integer(valStr)
         this.ui.Update("WheelScaleValText", "Text", this._wheelScale "%")
     }

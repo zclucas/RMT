@@ -2,7 +2,7 @@
     InitCommandConfigs() {
         ; 增量移动暂时隐藏新增入口，保留旧指令编辑器和图标。
         this.CMDStrArr := GetLangArr(["间隔", "按键", "手柄", "搜索", "搜索Combo", "移动", "鼠标", "输入", "输出", "提示", "循环", "宏操作", "变量", "变量提取",
-            "如果", "如果Pro", "运算", "运行", "文件读写", "Excel", "网络请求", "浏览器", "文本处理", "数组", "RMT指令", "后台按键", "窗口信息", "窗口操作", "按键检测", "手柄检测", "等待", "注释", "区块注释", "抓图", "控件信息", "控件操作", "AI判断", "YOLO检测", "翻译", "进程管理"])
+            "如果", "如果Pro", "运算", "运行", "文件读写", "Excel", "网络请求", "浏览器", "文本处理", "数组", "RMT指令", "窗口信息", "窗口操作", "按键检测", "手柄检测", "等待", "注释", "区块注释", "抓图", "控件信息", "控件操作", "AI判断", "YOLO检测", "翻译", "进程管理"])
 
         this.CMDIconFileArr := ["Images\Soft\Time.png", "Images\Soft\Key.png", "Images\Soft\Joy.png",
             "Images\Soft\Search.png", "Images\Soft\SearchCombo.png",
@@ -14,7 +14,6 @@
             "Images\Soft\Operation.png", "Images\Soft\Run.png",
             "Images\Soft\FileIO.png", "Images\Soft\Excel.png", "Images\Soft\HttpRequest.png", "Images\Soft\Browser.png", "Images\Soft\TextOps.png",
             "Images\Soft\Arr.png", "Images\Soft\RmtCommand.png",
-            "Images\Soft\BGKey.png",
             "Images\Soft\WindowManage.png", "Images\Soft\WindowAdjustGear32.png", "Images\Soft\KeyListen.png", "Images\Soft\JoyListen.png",
             "Images\Soft\Wait.png",
             "Images\Soft\Comment.png", "Images\Soft\Comment.png", "Images\Soft\ScreenShot.png", "Images\Soft\ControlInfo.png", "Images\Soft\ControlOperation.png", "Images\Soft\AiDecision.png", "Images\Soft\Yolo.png", "Images\Soft\TextOps.png", "Images\Soft\ProcessManage.png"]
@@ -23,7 +22,7 @@
         GetLang("搜索Pro"), "Icon4", GetLang("搜索All"), "IconSearchAll", GetLang("搜索Combo"), "Icon39", GetLang("移动"), "Icon5", GetLang("鼠标"), "Icon6", GetLang("增量移动"), "Icon34", GetLang("输出"), "Icon7",
         GetLang("运行"), "Icon8", GetLang("循环"), "Icon9", GetLang("宏操作"), "Icon10", GetLang("变量"), "Icon11",
         GetLang("变量提取"), "Icon12", GetLang("如果"), "Icon13", GetLang("如果Pro"), "Icon14", GetLang("运算"), "Icon15",
-        GetLang("RMT指令"), "Icon16", GetLang("后台鼠标"), "Icon17", GetLang("后台按键"), "Icon18", GetLang("真"), "Icon19",
+        GetLang("RMT指令"), "Icon16", GetLang("后台鼠标"), "Icon17", GetLang("后台按键"), "Icon2", GetLang("真"), "Icon19",
         GetLang("假"), "Icon20", GetLang("循环次数"), "Icon21", GetLang("条件"), "Icon22", GetLang("循环体"), "Icon23",
         GetLang("文本处理"), "Icon24", GetLang("数组"), "Icon25", GetLang("输入"), "Icon26", GetLang("文件读写"), "Icon27", GetLang("Excel"), "Icon41", GetLang("网络请求"), "IconHttpRequest", GetLang("浏览器"), "IconBrowser",
         GetLang("流程控制"), "Icon28", GetLang("窗口管理"), "Icon29", GetLang("窗口信息"), "Icon29", GetLang("窗口操作"), "IconWindowAdjust", GetLang("控件信息"), "IconControlInfo", GetLang("控件操作"), "IconControlOperation", GetLang("AI判断"), "IconAiDecision", GetLang("YOLO检测"), "IconYolo", GetLang("进程管理"), "IconProcessManage", GetLang("按键检测"), "Icon30", GetLang("手柄检测"), "Icon42", GetLang("跳转"), "Icon43", GetLang("注释"), "Icon31", GetLang("区块注释"), "Icon31",
@@ -39,7 +38,7 @@
             "Icon11", "Images\Soft\Var.png", "Icon12", "Images\Soft\Extract.png",
             "Icon13", "Images\Soft\If.png", "Icon14", "Images\Soft\IfPro.png",
             "Icon15", "Images\Soft\Operation.png", "Icon16", "Images\Soft\RmtCommand.png",
-            "Icon17", "Images\Soft\Mouse.png", "Icon18", "Images\Soft\BGKey.png",
+            "Icon17", "Images\Soft\Mouse.png",
             "Icon19", "Images\Soft\True.png", "Icon20", "Images\Soft\False.png",
             "Icon21", "Images\Soft\LoopCount.png", "Icon22", "Images\Soft\Condition.png",
             "Icon23", "Images\Soft\LoopBody.png", "Icon24", "Images\Soft\TextOps.png",
@@ -95,7 +94,6 @@
             {class: ArrayGui, name: "数组", icon: "Images\Soft\Arr.png", propName: "ArrayGui"},
             {class: RMTCMDGui, name: "RMT指令", icon: "Images\Soft\RmtCommand.png", propName: "RMTCMDGui"},
             {class: MMProGui, name: "后台鼠标", icon: "Images\Soft\Mouse.png", propName: "BGMouseGui"},
-            {class: BGKeyGui, name: "后台按键", icon: "Images\Soft\BGKey.png", propName: "BGKeyGui"},
             {class: WindowManageGui, name: "窗口信息", icon: "Images\Soft\WindowManage.png", propName: "WindowInfoGui"},
             {class: WindowManageGui, name: "窗口操作", icon: "Images\Soft\WindowAdjustGear32.png", propName: "WindowAdjustGui"},
             {class: ControlInfoGui, name: "控件信息", icon: "Images\Soft\ControlInfo.png", propName: "ControlInfoGui"},
@@ -131,6 +129,7 @@
             }
             this.%config.propName% := guiInstance
         }
+        this.SubGuiMap[GetLang("后台按键")] := this.KeyGui
         ; 旧单目标名称继续使用搜索编辑器。
         for name in ["搜索Pro", "搜索All"]
             this.SubGuiMap[GetLang(name)] := this.SearchGui

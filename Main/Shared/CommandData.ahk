@@ -173,6 +173,12 @@ ReadCommandConfig(path, serial, cmd) {
     return ""
 }
 
+KeyUsesTargetWindow(data) => data.HasOwnProp("OperationType") && data.OperationType == "目标窗口"
+
+KeyCanTargetWindow(key) {
+    return !RegExMatch(key, "i)^(?:[LMRX]Button\d*|Wheel\w*|(?:Browser|Media|Volume|Bright|Launch)_.*|PrintScreen|ScrollLock|NumLock|CapsLock|[LR]?Win|AppsKey)$")
+}
+
 NormalizeCommandData(cmd, Data) {
     RestoreCommandDefaults(cmd, Data)
     CmdEnumNorm(cmd, Data)
@@ -180,6 +186,9 @@ NormalizeCommandData(cmd, Data) {
         Data.ActionType := BrowserActions.Action(Data.ActionType)
     switch cmd {
         case "输入": EnsureInputData(Data)
+        case "提示":
+            if (Data.Type == "倒计时")
+                Data.CountDownMode := PromptCountDownMode(Data.CountDownMode)
         case "AI判断": Data.Source := AiDecision.SourceName(Data.Source)
         case "YOLO检测":
             Data.Device := CurrentCommandChoice(Data.Device, Yolo.Devices)
@@ -496,8 +505,8 @@ CleanupUnusedCmdConfigs(candidates, macroRoot := 0) {
     }
 
     ; 检查流程图节点与嵌套指令容器中的引用
-    global GraphNodeFile, GraphStartNodeFile, LoopFile, CompareFile, CompareProFile, SearchComboFile, OperationFile, SubMacroFile
-    refFiles := [GraphNodeFile, GraphStartNodeFile, LoopFile, CompareFile, CompareProFile, SearchComboFile, OperationFile, SubMacroFile]
+    global GraphNodeFile, GraphStartNodeFile, LoopFile, CompareFile, CompareProFile, SearchComboFile, OperationFile, SubMacroFile, PromptFile
+    refFiles := [GraphNodeFile, GraphStartNodeFile, LoopFile, CompareFile, CompareProFile, SearchComboFile, OperationFile, SubMacroFile, PromptFile]
     for _, f in refFiles {
         if (f == "" || !FileExist(f))
             continue

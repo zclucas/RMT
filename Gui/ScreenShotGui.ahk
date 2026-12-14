@@ -319,7 +319,7 @@ class ScreenShotGui {
         this._ComboPush("ShotTypeLabel", "ToolTip", isCustom ? GetLang("该类型只进入截图状态，需要运行时手动框选范围。") : "")
         this._ComboPush("ShotAreaRow", "Visibility", isCustom ? "Collapsed" : "Visible")
         for name in ["StartPosX", "StartPosY", "EndPosX", "EndPosY"] {
-            items := isWin ? GetGuiVarReferences() : GetGuiVarReferences(StrLower(SubStr(name, -1)))
+            items := GetGuiVarReferences(GuiCoordinateCategory(name, !isWin))
             value := this._syncing ? TranslateBuiltinVarReferences(this.Data.%name%, true) : this.ui.Query(name)
             this._SetCombo(name, items, value)
         }

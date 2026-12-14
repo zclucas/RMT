@@ -1174,26 +1174,27 @@ class JoyGui {
         this.Refresh()
     }
 
-    OnAxisSlider(which, *) {
+    OnAxisSlider(which, state, ctrl, *) {
         if (this._syncing || this._axisGroup == "")
             return
-        raw := this.ui.Query("AxisSlider" which)
-        this._ApplyAxisInput(which, IsNumber(raw) ? Round(Float(raw)) : 0)
+        raw := state.Get(ctrl, "")
+        if (IsNumber(raw))
+            this._ApplyAxisInput(which, Round(Float(raw)))
     }
 
-    OnAxisText(which, *) {
+    OnAxisText(which, state, ctrl, *) {
         if (this._syncing || this._axisGroup == "")
             return
-        raw := this.ui.Query("AxisVal" which)
+        raw := state.Get(ctrl, "")
         if (!IsNumber(raw))
             return
         this._ApplyAxisInput(which, raw)
     }
 
-    OnAxisTextCommit(which, *) {
+    OnAxisTextCommit(which, state, ctrl, *) {
         if (this._syncing || this._axisGroup == "")
             return
-        raw := this.ui.Query("AxisVal" which)
+        raw := state.Get(ctrl, "")
         if (!IsNumber(raw)) {
             this._SyncAxisControls()
             return

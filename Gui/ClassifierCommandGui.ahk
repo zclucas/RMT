@@ -966,7 +966,7 @@ class ControlOperationGui extends WindowControlGui {
         this._ComboPush("WaitType", "SelectedIndex", WindowControl.ChoiceIndex(this.Data.WaitType, WindowControl.WaitTypes))
         this._ComboPush("ClickType", "SelectedIndex", WindowControl.ChoiceIndex(this.Data.ClickType, WindowControl.InteractionTypes))
         this._ComboPush("ClickHoldMs", "ClearItems", "")
-        for reference in GetGuiVarReferences()
+        for reference in GetGuiVarReferences("scalar")
             this._ComboPush("ClickHoldMs", "AddItem", reference)
         this._ComboPush("ClickHoldMs", "Text", String(this.Data.ClickHoldMs))
         this._RefreshClickFields()
@@ -1197,7 +1197,7 @@ class ControlOperationGui extends WindowControlGui {
                 if (allowHalf)
                     this._ComboPush(valueField, "AddItem", "0.5")
             }
-            for reference in GetGuiVarReferences()
+            for reference in (current && kind == "state" ? GetGuiVarReferences("state") : GetGuiVarReferences())
                 this._ComboPush(valueField, "AddItem", reference)
             this._ComboPush(valueField, "IsReadOnly", current && kind == "state" ? "True" : "False")
             this._ComboPush(valueField, "Text", condition[2])
@@ -1248,7 +1248,7 @@ class ControlOperationGui extends WindowControlGui {
                     this._ComboPush("Argument", stateType == "expand" ? "AddXamlItem" : "AddItem",
                         stateType == "expand" ? CmdEditorForm.StateValueItem(state, state ? "展开" : "折叠") : String(state))
             }
-            for reference in GetGuiVarReferences()
+            for reference in GetGuiVarReferences(this._writeKind == "state" ? "state" : "scalar")
                 this._ComboPush("Argument", "AddItem", reference)
             this._ComboPush("Argument", "Text", value)
             this._argumentChoicesKind := choiceKind
@@ -1644,7 +1644,7 @@ class AiDecisionGui extends ClassifierCommandGui {
                 name := field AiDecisionGui.CoordFields[2 * (i - 1) + j]
                 combo := CmdEditorForm.Combo(range, name, true).Grid_Row(i - 1).Grid_Column(2 * j - 1)
                     .Height(28).MinHeight(28)
-                for value in (field == "Region" ? GetGuiVarReferences(StrLower(axis)) : GetGuiVarReferences())
+                for value in GetGuiVarReferences(GuiCoordinateCategory(axis, field == "Region"))
                     CmdEditorForm.ComboItem(combo, value)
             }
         }

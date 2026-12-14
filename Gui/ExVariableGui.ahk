@@ -344,7 +344,7 @@ class ExVariableGui {
         type := this._TypeValue()
         isWin := type == "窗口"
         for name in ExVariableGui.AreaFields {
-            items := isWin ? GetGuiVarArr() : GetGuiVarArr(StrLower(SubStr(name, -1)))
+            items := GetGuiVarArr(GuiCoordinateCategory(name, !isWin))
             this._SetCombo(name, items, this.ui.Query(name))
         }
         this.ui.Update("WinInfoRow", "Visibility", isWin ? "Visible" : "Collapsed")

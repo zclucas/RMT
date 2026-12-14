@@ -51,6 +51,21 @@
             . '</StackPanel>'
     }
 
+    static SettingSliders := [
+        ["CMDWidth", "CmdTipWidthCon", "CmdTipWidthVal", 320, 800],
+        ["CMDHeight", "CmdTipHeightCon", "CmdTipHeightVal", 320, 600],
+        ["CMDTransparency", "CmdTipAlphaCon", "CmdTipAlphaVal", 0, 100],
+        ["VarListenWidth", "VarMonitorWidthCon", "VarMonitorWidthVal", 320, 1200],
+        ["VarListenHeight", "VarMonitorHeightCon", "VarMonitorHeightVal", 320, 1200],
+        ["VarListenTransparency", "VarMonitorAlphaCon", "VarMonitorAlphaVal", 0, 100],
+        ["MenuWheelScale", "WheelScaleCon", "WheelScaleVal", 50, 200],
+        ["UIPanelBtnWidth", "UIPanelBtnWidthCon", "UIPanelBtnWidthVal", 40, 250],
+        ["UIPanelBtnHeight", "UIPanelBtnHeightCon", "UIPanelBtnHeightVal", 20, 60],
+        ["UIPanelCols", "UIPanelColsCon", "UIPanelColsVal", 1, 6],
+        ["CountDownFontSize", "CountDownFontCon", "CountDownFontVal", 8, 72],
+        ["CountDownBackgroundAlpha", "CountDownBackgroundAlphaCon", "CountDownBackgroundAlphaVal", 0, 100]
+    ]
+
     _SettingRowGlyph(name) {
         ; 优先匹配具体功能，避免日志、尺寸等行被同一个分类图标覆盖。
         static glyphs := Map(
@@ -60,7 +75,7 @@
             "CmbSearchImage", "E8B9", "ChkSearchImageAdaptive", "E9A6", "EditMutiThreadNum", "E9F5",
             "EditTranslateTimeout", "E916", "EditNetPort", "E839",
             "CmbRemarkAuto", "E70B", "ChkForeground", "E7F4", "ChkBGMouseCursor", "E962",
-            "ChkContinuous", "E8EE", "CmbMacroStop", "E71A", "CmbKeyDownDown", "E765",
+            "ChkContinuous", "E8EE", "CmbMacroStop", "E71A", "CmbKeyDownDown", "E765", "CmbTimingTimezone", "E916",
             "ChkNoVariable", "E7BA", "EditHoldFloat", "E916", "EditPreIntervalFloat", "E917",
             "EditIntervalFloat", "E917",
             "StartTipAudioCon", "E8D6", "EndTipAudioCon", "E8D6", "StopTipAudioCon", "E8D6",
@@ -69,6 +84,7 @@
             "MouseTogCon", "E962", "MouseTrailModeCon", "E7C9", "MouseTrailSpeedCon", "EC4A",
             "WheelFixedPosCon", "E718", "WheelShowTooltipCon", "E8F2", "WheelSelectModeCon", "E7C9",
             "WheelScaleCon", "E71E", "CountDownStyleCon", "E916",
+            "CountDownShowNameCon", "E8AC", "CountDownShowBackgroundCon", "E790",
             "UIPanelColsCon", "F0E2", "UIPanelShowOnActiveCon", "E890", "UIPanelCustomFoldCon", "E8B7",
             "BtnEditUIPanelCustom", "EF60", "ThemePresetCon", "E790", "ThemeUiScaleCon", "E71E",
             "AiProviderCon", "E753", "AiBaseUrlCon", "E774", "AiApiKeyCon", "E72E",
@@ -94,7 +110,7 @@
     }
 
     _SettingRowIcon(name, iconFont, fallback := "", label := "") {
-        if (RegExMatch(name, "^(Val_|Translate|EditTranslate)")) {
+        if (name == "CmbLiveSubtitleAudioSource" || RegExMatch(name, "^(Val_|Translate|EditTranslate)")) {
             parent := XAML_Generator("Grid")
             RmtFormLabel._AddGlyph(parent, RmtFormLabel.GlyphFor(label), 18)
             return parent.ToString()
@@ -399,7 +415,8 @@
                 isSel := IsInteger(sel) ? (k == Integer(sel) + (zero ? 1 : 0)) : (it == sel)
                 if (isSel)
                     selIdx := k - 1
-                descAttr := descriptions.Length ? ' Tag="' this._XmlEsc(GetLang(descriptions[k])) '" ToolTip="' this._XmlEsc(this._SettingRowSummary(name, GetLang(descriptions[k]))) '"' : ""
+                ; 查询选中项会优先取 Tag，说明文字只放在 ToolTip。
+                descAttr := descriptions.Length ? ' ToolTip="' this._XmlEsc(this._SettingRowSummary(name, GetLang(descriptions[k]))) '"' : ""
                 if (name == "CmbLang") {
                     official := OfficialLanguages()
                     itemsXaml .= LanguageOptionXaml(it, it, official.Has(it) ? official[it].flag : "")
@@ -640,12 +657,26 @@
         audioRows := row(GetLang("开始音效"), '<Grid HorizontalAlignment="Left"><Grid.ColumnDefinitions><ColumnDefinition Width="350"/><ColumnDefinition Width="40"/></Grid.ColumnDefinitions><TextBox Name="StartTipAudioCon"' selfTip audioPathAttr ' Text="' this._XmlEsc(MainSoftData.StartTipAudio) '"/><Button Grid.Column="1" Name="BtnStartTipBrowse" Content="&#xE70F;" FontFamily="' iconFont '" FontSize="14" Width="32" Height="32" MinWidth="32" MinHeight="32" Margin="8,0,0,0" Padding="0" ToolTip="' GetLang("编辑") '"/></Grid>')
             . row(GetLang("结束音效"), '<Grid HorizontalAlignment="Left"><Grid.ColumnDefinitions><ColumnDefinition Width="350"/><ColumnDefinition Width="40"/></Grid.ColumnDefinitions><TextBox Name="EndTipAudioCon"' selfTip audioPathAttr ' Text="' this._XmlEsc(MainSoftData.EndTipAudio) '"/><Button Grid.Column="1" Name="BtnEndTipBrowse" Content="&#xE70F;" FontFamily="' iconFont '" FontSize="14" Width="32" Height="32" MinWidth="32" MinHeight="32" Margin="8,0,0,0" Padding="0" ToolTip="' GetLang("编辑") '"/></Grid>')
             . row(GetLang("终止音效"), '<Grid HorizontalAlignment="Left"><Grid.ColumnDefinitions><ColumnDefinition Width="350"/><ColumnDefinition Width="40"/></Grid.ColumnDefinitions><TextBox Name="StopTipAudioCon"' selfTip audioPathAttr ' Text="' this._XmlEsc(MainSoftData.StopTipAudio) '"/><Button Grid.Column="1" Name="BtnStopTipBrowse" Content="&#xE70F;" FontFamily="' iconFont '" FontSize="14" Width="32" Height="32" MinWidth="32" MinHeight="32" Margin="8,0,0,0" Padding="0" ToolTip="' GetLang("编辑") '"/></Grid>')
+        tzItems := [GetLang("当前时区")]
+        Loop 15
+            tzItems.Push("UTC+" (A_Index - 1))
+        Loop 12
+            tzItems.Push("UTC-" A_Index)
+        tzIdx := 1
+        if (MainSoftData.TimingTimezone != "local" && IsInteger(MainSoftData.TimingTimezone)) {
+            tzOff := Integer(MainSoftData.TimingTimezone)
+            if (tzOff >= 0 && tzOff <= 14)
+                tzIdx := tzOff + 2
+            else if (tzOff >= -12 && tzOff <= -1)
+                tzIdx := 16 + Abs(tzOff)
+        }
         macroPage := page("macro", twoCol(
                 card(GetLang("通用"), "&#xE8D4;", tog(GetLang("仅前台运行宏"), "ChkForeground", MainSoftData.CheckForeground, GetLang("窗口不匹配则终止运行的宏"))
                     . tog(GetLang("自动松开修饰键"), "ChkAutoLoosen", MainSoftData.AutoLoosenModifier, GetLang("组合键触发前先松开修饰键"))
                     . tog(GetLang("连续触发"), "ChkContinuous", MainSoftData.ContinuousTrigger, GetLang("按住触发键期间允许连续触发"))
                     . cmb(GetLang("宏终止方式"), "CmbMacroStop", GetLangArr(["智能终止", "强制终止"]), MainSoftData.MacroStopType)
                     . cmb(GetLang("重复按下行为"), "CmbKeyDownDown", GetLangArr(["自动松开", "忽略重复按下", "允许重复按下"]), MainSoftData.KeyDownDownType)
+                    . cmb(GetLang("定时时区"), "CmbTimingTimezone", tzItems, tzIdx)
                     . tog(GetLang("无变量提醒"), "ChkNoVariable", MainSoftData.NoVariableTip, GetLang("变量为空时提示")), "0", "", "trig")
                 , card(GetLang("随机浮动"), "&#xE823;", num(GetLang("点击时间(%)"), "EditHoldFloat", MainSoftData.HoldFloat
                         , GetLang("按键指令点击时的按住时长（%）")
@@ -777,17 +808,19 @@
                 . num(GetLang("位置 Y"), "VarMonitorYCon", varMonitorPos.y)
                 . sld(GetLang("窗口宽度"), "VarMonitorWidthCon", "VarMonitorWidthVal", MainSoftData.VarListenWidth, 320, 1200, 10)
                 . sld(GetLang("窗口高度"), "VarMonitorHeightCon", "VarMonitorHeightVal", MainSoftData.VarListenHeight, 320, 1200, 10)
-                . sld(GetLang("背景透明度"), "VarMonitorAlphaCon", "VarMonitorAlphaVal", MainSoftData.VarListenTransparency, 0, 100, 1), "0", "", "varMonitor")
+                . sld(GetLang("背景可见度"), "VarMonitorAlphaCon", "VarMonitorAlphaVal", this._ConvertSettingSliderValue("VarListenTransparency", MainSoftData.VarListenTransparency), 0, 100, 1, GetLang("0 为完全透明，100 为完全不透明。")), "0", "", "varMonitor")
         macroMonitorCard := card(GetLang("宏监视器"), "MacroMonitor", tog(GetLang("显示按键"), "CmdTipShowKeysCon", MainSoftData.CMDShowKeys)
                 . tog(GetLang("远程隐藏"), "MonitorHideRemoteCon", MainSoftData.MonitorHideFromRemote, GetLang("开启后宏监视器和状态球不会出现在远程桌面、录屏中，搜图也不会截到它们。关闭时远程可见，但搜图可能被监视器遮挡。"))
                 . num(GetLang("显示位置 X"), "CmdTipPosXCon", MainSoftData.CMDPosX)
                 . num(GetLang("显示位置 Y"), "CmdTipPosYCon", MainSoftData.CMDPosY)
                 . sld(GetLang("显示宽度"), "CmdTipWidthCon", "CmdTipWidthVal", MainSoftData.CMDWidth, 320, 800, 5)
                 . sld(GetLang("显示高度"), "CmdTipHeightCon", "CmdTipHeightVal", MainSoftData.CMDHeight, 320, 600, 5)
-                . sld(GetLang("背景透明度"), "CmdTipAlphaCon", "CmdTipAlphaVal", MainSoftData.CMDTransparency, 0, 100, 1), "0", "", "cmdTip")
+                . sld(GetLang("背景可见度"), "CmdTipAlphaCon", "CmdTipAlphaVal", this._ConvertSettingSliderValue("CMDTransparency", MainSoftData.CMDTransparency), 0, 100, 1, GetLang("0 为完全透明，100 为完全不透明。")), "0", "", "cmdTip")
         countdownCard := card(GetLang("时间-倒计时"), "&#xE916;", cmb(GetLang("样式"), "CountDownStyleCon", GetLangArr(["时分秒", "智能", "秒"]), MainSoftData.CountDownStyle)
+                        . tog(GetLang("显示名称"), "CountDownShowNameCon", MainSoftData.CountDownShowName)
+                        . tog(GetLang("显示背景"), "CountDownShowBackgroundCon", MainSoftData.CountDownShowBackground)
                         . tog(GetLang("补零"), "CountDownPadCon", MainSoftData.CountDownPadZero, GetLang("如 1:30:9 显示为 01:30:09；仅秒不补"))
-                        . sld(GetLang("透明度"), "CountDownAlphaCon", "CountDownAlphaVal", MainSoftData.CountDownAlpha, 0, 100, 1)
+                        . sld(GetLang("背景可见度"), "CountDownBackgroundAlphaCon", "CountDownBackgroundAlphaVal", MainSoftData.CountDownBackgroundAlpha, 0, 100, 1, GetLang("0 为完全透明，100 为完全不透明。"))
                         . sld(GetLang("字体大小"), "CountDownFontCon", "CountDownFontVal", MainSoftData.CountDownFontSize, 8, 72, 1), "0,18,0,0", "", "countdown")
         ; 宏监视器与倒计时作为一组参与分栏，保持同列上下顺序。
         monitorCountdownGroup := '<StackPanel VerticalAlignment="Top">' macroMonitorCard countdownCard '</StackPanel>'
@@ -1023,6 +1056,7 @@
         this._Bind("CmbKeyDownDown", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "KeyDownDownType"))
         this._Bind("CmbRemarkAuto", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "RemarkAutoType"))
         this._Bind("CmbMacroStop", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "MacroStopType"))
+        this._Bind("CmbTimingTimezone", "SelectionChanged", ObjBindMethod(this, "OnTimingTimezoneChanged"))
         this._Bind("BtnStartTipBrowse", "Click", ObjBindMethod(this, "OnSettingAudioBrowse", "StartTipAudio"))
         this._Bind("BtnEndTipBrowse", "Click", ObjBindMethod(this, "OnSettingAudioBrowse", "EndTipAudio"))
         this._Bind("BtnStopTipBrowse", "Click", ObjBindMethod(this, "OnSettingAudioBrowse", "StopTipAudio"))
@@ -1076,38 +1110,22 @@
         ; ---- 设置中心：宏监视器 ----
         this._Bind("CmdTipPosXCon", "LostFocus", ObjBindMethod(this, "OnIntEdit", "CMDPosX"))
         this._Bind("CmdTipPosYCon", "LostFocus", ObjBindMethod(this, "OnIntEdit", "CMDPosY"))
-        this._Bind("CmdTipWidthCon", "ValueChanged", ObjBindMethod(this, "OnSettingSlider", "CMDWidth", "CmdTipWidthVal", 320, 800))
-        this._Bind("CmdTipWidthVal", "LostFocus", ObjBindMethod(this, "OnSettingNumText", "CMDWidth", "CmdTipWidthCon", 320, 800))
-        this._Bind("CmdTipHeightCon", "ValueChanged", ObjBindMethod(this, "OnSettingSlider", "CMDHeight", "CmdTipHeightVal", 320, 600))
-        this._Bind("CmdTipHeightVal", "LostFocus", ObjBindMethod(this, "OnSettingNumText", "CMDHeight", "CmdTipHeightCon", 320, 600))
         this._Bind("CmdTipShowKeysCon", "Click", ObjBindMethod(this, "OnCheckEdit", "CMDShowKeys"))
         this._Bind("MonitorHideRemoteCon", "Click", ObjBindMethod(this, "OnCheckEdit", "MonitorHideFromRemote"))
-        this._Bind("CmdTipAlphaCon", "ValueChanged", ObjBindMethod(this, "OnSettingSlider", "CMDTransparency", "CmdTipAlphaVal", 0, 100))
-        this._Bind("CmdTipAlphaVal", "LostFocus", ObjBindMethod(this, "OnSettingNumText", "CMDTransparency", "CmdTipAlphaCon", 0, 100))
 
         this._Bind("VarMonitorInteractCon", "Click", ObjBindMethod(this, "OnCheckEdit", "VarListenInteractive"))
         for axis in ["X", "Y"]
             this._Bind("VarMonitor" axis "Con", "LostFocus", ObjBindMethod(this, "OnVariableMonitorPosition"))
-        for spec in [["VarListenWidth", "VarMonitorWidthCon", "VarMonitorWidthVal", 320, 1200],
-            ["VarListenHeight", "VarMonitorHeightCon", "VarMonitorHeightVal", 320, 1200],
-            ["VarListenTransparency", "VarMonitorAlphaCon", "VarMonitorAlphaVal", 0, 100]] {
-            this._Bind(spec[2], "ValueChanged", ObjBindMethod(this, "OnSettingSlider", spec[1], spec[3], spec[4], spec[5]))
-            this._Bind(spec[3], "LostFocus", ObjBindMethod(this, "OnSettingNumText", spec[1], spec[2], spec[4], spec[5]))
-        }
 
         ; ---- 设置中心：界面 ----
         this._Bind("WheelFixedPosCon", "Click", ObjBindMethod(this, "OnCheckEdit", "FixedMenuWheel"))
         this._Bind("WheelShowTooltipCon", "Click", ObjBindMethod(this, "OnCheckEdit", "MenuWheelShowTooltip"))
         this._Bind("WheelSelectModeCon", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "MenuWheelSelectMode"))
-        this._Bind("WheelScaleCon", "ValueChanged", ObjBindMethod(this, "OnSettingSlider", "MenuWheelScale", "WheelScaleVal", 50, 200))
-        this._Bind("UIPanelBtnWidthCon", "ValueChanged", ObjBindMethod(this, "OnSettingSlider", "UIPanelBtnWidth", "UIPanelBtnWidthVal", 40, 250))
-        this._Bind("UIPanelBtnHeightCon", "ValueChanged", ObjBindMethod(this, "OnSettingSlider", "UIPanelBtnHeight", "UIPanelBtnHeightVal", 20, 60))
-        this._Bind("UIPanelColsCon", "ValueChanged", ObjBindMethod(this, "OnSettingSlider", "UIPanelCols", "UIPanelColsVal", 1, 6))
         this._Bind("UIPanelShowOnActiveCon", "Click", ObjBindMethod(this, "OnCheckEdit", "UIPanelShowOnActive"))
-        this._Bind("CountDownFontCon", "ValueChanged", ObjBindMethod(this, "OnSettingSlider", "CountDownFontSize", "CountDownFontVal", 8, 72))
-        this._Bind("CountDownAlphaCon", "ValueChanged", ObjBindMethod(this, "OnSettingSlider", "CountDownAlpha", "CountDownAlphaVal", 0, 100))
         this._Bind("CountDownStyleCon", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "CountDownStyle"))
         this._Bind("CountDownPadCon", "Click", ObjBindMethod(this, "OnCheckEdit", "CountDownPadZero"))
+        this._Bind("CountDownShowNameCon", "Click", ObjBindMethod(this, "OnCheckEdit", "CountDownShowName"))
+        this._Bind("CountDownShowBackgroundCon", "Click", ObjBindMethod(this, "OnCheckEdit", "CountDownShowBackground"))
         this._Bind("ChkL2dMascot", "Click", ObjBindMethod(this, "OnCheckEdit", "ShowL2dMascot"))
         ; ---- 设置中心：桌宠 ----
         this._Bind("ChkL2dButtons", "Click", ObjBindMethod(this, "OnCheckEdit", "L2dShowButtons"))
@@ -1124,13 +1142,10 @@
         this._Bind("EditL2dScale", "LostFocus", ObjBindMethod(this, "OnPetIntEdit", "L2dScale", 40, 150))
         this._Bind("ChkSharedCopy", "Click", ObjBindMethod(this, "OnCheckEdit", "SharedCopy"))
 
-        for spec in [["MenuWheelScale", "WheelScaleCon", "WheelScaleVal", 50, 200],
-            ["UIPanelBtnWidth", "UIPanelBtnWidthCon", "UIPanelBtnWidthVal", 40, 250],
-            ["UIPanelBtnHeight", "UIPanelBtnHeightCon", "UIPanelBtnHeightVal", 20, 60],
-            ["UIPanelCols", "UIPanelColsCon", "UIPanelColsVal", 1, 6],
-            ["CountDownFontSize", "CountDownFontCon", "CountDownFontVal", 8, 72],
-            ["CountDownAlpha", "CountDownAlphaCon", "CountDownAlphaVal", 0, 100]]
+        for spec in MainWin.SettingSliders {
+            this._Bind(spec[2], "ValueChanged", ObjBindMethod(this, "OnSettingSlider", spec[1], spec[3], spec[4], spec[5]))
             this._Bind(spec[3], "LostFocus", ObjBindMethod(this, "OnSettingNumText", spec[1], spec[2], spec[4], spec[5]))
+        }
 
         ; ---- 设置中心：界面缩放 / AI 助手 ----
         for percent in RMT_UiScalePresets

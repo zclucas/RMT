@@ -553,7 +553,9 @@ class MacroGraphDataMixin {
             d.scrollV := data.ScrollV
             d.scrollH := data.ScrollH
             d.clickTime := data.ClickTime
-        } else if (cmdKey == "后台按键") {
+        } else if (cmdKey == "后台按键" || (cmdKey == "按键" && KeyUsesTargetWindow(data))) {
+            ; 目标窗口模式继续使用窗口按键的内联控件。
+            d.type := GetLang("后台按键")
             d.bgKeyType := data.Type
             d.frontStr := data.FrontStr
             d.clickTime := data.ClickTime
@@ -959,6 +961,8 @@ class MacroGraphDataMixin {
     ;   配置化格式（间隔123_500）显示备注
     _NodeTitleText(d) {
         type := this._IsSearchFamilyName(d.type) ? GetLang(d.HasOwnProp("searchMode") && d.searchMode == 2 ? "搜索Combo" : "搜索") : d.type
+        if (type == GetLang("后台按键"))
+            type := GetLang("按键")
         raw := d.HasOwnProp("raw") ? d.raw : ""
         if (raw == "")
             return type

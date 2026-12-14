@@ -284,7 +284,7 @@ class CMDTipGui {
         this.Height := Max(320, Integer(MainSoftData.CMDHeight))
         this.BGColor := this._ToRgb6(MainSoftData.CMDBGColor)
         this.RunBGColor := this._ToRgb6(MainSoftData.CMDRunBGColor)
-        ; 配置：「背景透明度」0=不透明，100=完全透明 → 背景 Alpha 0~255
+        ; 旧配置保存背景透明度，0 为不透明，100 为完全透明。
         this.BgAlpha := Round((100 - Max(0, Min(100, MainSoftData.CMDTransparency))) * 255 / 100)
         this.ShowKeys := !!MainSoftData.CMDShowKeys
         this.FontSize := MainSoftData.CMDFontSize

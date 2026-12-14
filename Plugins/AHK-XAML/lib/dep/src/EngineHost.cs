@@ -655,6 +655,7 @@ public partial class AhkWpfEngine
         win.Closed += (s, e) =>
         {
             if (_snapStateTimer != null) { _snapStateTimer.Stop(); _snapStateTimer = null; }
+            XamlDetachAsync();
             ClearLeakedAppImplicitStyles();
             SendToAhkAsync("EVENT|" + winId + "|Window|Closed\n");
             lock (_activeEngines)
@@ -1253,6 +1254,7 @@ public partial class AhkWpfEngine
         win.Closed += (s, e) =>
         {
             if (_snapStateTimer != null) { _snapStateTimer.Stop(); _snapStateTimer = null; }
+            XamlDetachAsync();
             ClearLeakedAppImplicitStyles();
             SendToAhkAsync("EVENT|" + winId + "|Window|Closed\n");
             lock (_activeEngines)

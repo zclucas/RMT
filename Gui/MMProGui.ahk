@@ -380,13 +380,13 @@ class MMProGui {
         this._RefreshCoordinateItems(true)
         this.OnRefChange()
 
-        this._SetCombo("SpeedCon", GetGuiVarArr(), GetLang(this.Data.Speed))
+        this._SetCombo("SpeedCon", GetGuiVarArr("scalar"), GetLang(this.Data.Speed))
 
-        this._SetCombo("ClickCountCon", GetGuiVarArr(), GetLang(MMProClickCount(this.Data)))
-        this._SetCombo("ScrollCountCon", GetGuiVarArr(), GetLang(this.Data.HasOwnProp("ScrollCount") ? this.Data.ScrollCount : 1))
-        this._SetCombo("ScrollIntervalCon", GetGuiVarArr(), GetLang(this.Data.HasOwnProp("ScrollInterval") ? this.Data.ScrollInterval : 0))
-        this._SetCombo("ClickTimeCon", GetGuiVarArr(), GetLang(this.Data.HasOwnProp("ClickTime") ? this.Data.ClickTime : 50))
-        this._SetCombo("ClickIntervalCon", GetGuiVarArr(), GetLang(this.Data.HasOwnProp("ClickInterval") ? this.Data.ClickInterval : 0))
+        this._SetCombo("ClickCountCon", GetGuiVarArr("count"), GetLang(MMProClickCount(this.Data)))
+        this._SetCombo("ScrollCountCon", GetGuiVarArr("count"), GetLang(this.Data.HasOwnProp("ScrollCount") ? this.Data.ScrollCount : 1))
+        this._SetCombo("ScrollIntervalCon", GetGuiVarArr("scalar"), GetLang(this.Data.HasOwnProp("ScrollInterval") ? this.Data.ScrollInterval : 0))
+        this._SetCombo("ClickTimeCon", GetGuiVarArr("scalar"), GetLang(this.Data.HasOwnProp("ClickTime") ? this.Data.ClickTime : 50))
+        this._SetCombo("ClickIntervalCon", GetGuiVarArr("scalar"), GetLang(this.Data.HasOwnProp("ClickInterval") ? this.Data.ClickInterval : 0))
         this.ui.Update("LegacyScrollV", "Text", this.Data.HasOwnProp("ScrollV") ? this.Data.ScrollV : 1)
         this.ui.Update("LegacyScrollH", "Text", this.Data.HasOwnProp("ScrollH") ? this.Data.ScrollH : 0)
         this.OnTypeChange()
@@ -556,7 +556,7 @@ class MMProGui {
             return
         this._screenCoordinateItems := useScreen
         for name in ["PosVarX", "PosVarY", "EndPosVarX", "EndPosVarY"] {
-            items := useScreen ? GetGuiVarArr(StrLower(SubStr(name, -1))) : GetGuiVarArr()
+            items := GetGuiVarArr(GuiCoordinateCategory(name, useScreen))
             value := initial ? GetLang(this.Data.HasOwnProp(name) ? this.Data.%name% : 200) : this.ui.Query(name)
             this._SetCombo(name, items, value)
         }

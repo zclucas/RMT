@@ -110,6 +110,7 @@ OnSaveSetting(*) {
     CheckAndAddDirty("BranchContextMenu",  MainSoftData.HasProp("BranchContextMenu")  ? MainSoftData.BranchContextMenu  : "")
     CheckAndAddDirty("RemarkAutoType", MainSoftData.RemarkAutoType)
     CheckAndAddDirty("MacroStopType", MainSoftData.MacroStopType)
+    CheckAndAddDirty("TimingTimezone", MainSoftData.TimingTimezone)
     CheckAndAddDirty("Theme", MainSoftData.Theme)
     ; §23 网络触发：端口（热生效走总线调和，NetworkServer.OnConfigChanged 自动重绑定）
     CheckAndAddDirty("NetworkPort", MainSoftData.NetworkPort)
@@ -164,7 +165,7 @@ OnSaveSetting(*) {
         "FixedMenuWheel", "MenuWheelShowTooltip", "MenuWheelSelectMode", "MenuWheelScale",
         "UIPanelShowOnActive",
         "UIPanelBtnWidth", "UIPanelBtnHeight", "UIPanelFontSize", "UIPanelCols", "UIPanelBall", "UIPanelBallPos", "UIPanelPos",
-        "CountDownFontSize", "CountDownAlpha", "CountDownStyle", "CountDownPadZero"]
+        "CountDownFontSize", "CountDownBackgroundAlpha", "CountDownStyle", "CountDownPadZero", "CountDownShowName", "CountDownShowBackground"]
         CheckAndAddDirty(key, MainSoftData.%key%)
 
     ; 只写入实际发生变化的配置项（性能提升80%+）
@@ -530,6 +531,7 @@ InitNativePlugins() {
         JoyDebugLog(Format("OpenCV 插件初始化失败：{}", ocvReason), "init")
         ; 错误窗口保留反馈入口和完整诊断；主提示使用多语言资源。
         try MyErrorMsgBoxGui.ShowGui(Format(GetLang("OpenCV 插件不可用，抓图/搜图等功能将无法使用：`n`n{}"), ocvReason)
+            . (VcRuntimeCanRepairOpenCv(OpenCvEnsureLoadError) ? "`n`n" GetLang("可尝试安装或修复 Microsoft Visual C++ 运行库。") : "")
             . "`n`n请点击下方“反馈”，提交此错误及诊断信息，并补充是否首次运行、此前是否正常。"
             . "`n也可通过日志中心提供本次 OpenCV 错误附近的日志。`n`n加载诊断：`n" OpenCvEnsureDiagnostics)
     }
@@ -1193,7 +1195,9 @@ SetTableItemState(tableItem, itemIndex, State) {
 
 RefreshItemColorUI(tableItem, itemIndex) {
     global MyMainWin
-    MyMainWin.UpdateItemColor(tableItem, itemIndex)
+    try MyMainWin.UpdateItemColor(tableItem, itemIndex)
+    catch as e
+        try RMTLogUi("宏列表", "刷新运行状态失败: " e.Message, RMT_LV_WARN)
 }
 
 CancelTableItemStopState(tableItem, itemIndex) {
@@ -1978,12 +1982,17 @@ DiscardRecordTriggerKey(MacroStr, isFront) {
 
 CheckIfDiscardCMD(triggerMap, cmd) {
     paramArr := SplitCommand(cmd)
-    cmdKey := GetCommandKey(GetCmdOnlyText(paramArr[1]))
-    if (cmdKey == "后台按键") {
+    SplitSerialTextAndNumbers(paramArr[1], &name, &number)
+    cmdKey := GetCommandKey(name)
+    if (cmdKey == "后台按键" || (cmdKey == "按键" && number != "")) {
         data := GetMacroCMDData(paramArr[1])
-        if (data.KeyArr.Length != 1)
-            return false
-        key := data.KeyArr[1]
+        if (cmdKey == "后台按键" || KeyUsesTargetWindow(data)) {
+            if (data.KeyArr.Length != 1)
+                return false
+            key := data.KeyArr[1]
+        } else {
+            key := data.KeyName
+        }
     } else {
         if ((cmdKey != "按键" && cmdKey != "手柄") || paramArr.Length < 2)
             return false
@@ -2348,19 +2357,20 @@ GenerateCommandAutoRemark(data) {
             switch type {
                 case "音频":
                     remark .= "：" GetLang(value("AudioMode"))
-                    text := value("AudioPath") != "" ? value("AudioPath") : value("Beep")
+                    text := value("AudioMode") == "系统提示音" ? PromptBeepCaption(value("Beep"))
+                        : value("AudioPath") != "" ? value("AudioPath") : value("Beep")
                 case "区域高亮":
                     remark .= "：" GetLang(value("RegionMode"))
-                    text := value("RegionName")
+                    text := value("RegionMode") == "关闭所有" ? "" : value("RegionName")
                 case "屏幕边缘闪光":
                     text := GetLang(value("FlashMode"))
                 case "自由贴":
                     remark .= "：" GetLang(value("PasteMode"))
                     text := value("PasteName") != "" ? value("PasteName") : value("Text")
                 case "倒计时":
-                    remark .= "：" GetLang(value("CountDownMode"))
-                    text := value("CountDownName")
-                    if (value("CountDownMode") == "显示") {
+                    remark .= "：" GetLang(PromptCountDownMode(value("CountDownMode")))
+                    text := value("CountDownMode") == "关闭所有" ? "" : value("CountDownName")
+                    if (CountDownShows(value("CountDownMode"))) {
                         time := value("Param2") == "时长"
                             ? value("Hour", 0) ":" value("Min", 0) ":" value("Sec", 0) : value("Param1")
                         text .= (text == "" ? "" : " ") time
@@ -2398,15 +2408,18 @@ GenerateCommandAutoRemark(data) {
                 if (value("TargetTitle") != "")
                     remark .= " " CommandRemarkPreview(value("TargetTitle"))
             }
-        case "后台按键":
+        case "按键", "后台按键":
+            if (key == "按键" && !KeyUsesTargetWindow(data))
+                return ""
             remark := GetLang(CmdEnumKeyAct(value("Type"))) " " CommandRemarkKeys(value("KeyArr", []))
             if (value("FrontStr") != "")
                 remark .= "：" CommandRemarkPreview(value("FrontStr"))
         case "窗口信息", "窗口操作", "窗口管理":
-            remark := GetLang(value("ActionType"))
+            action := value("ActionType")
+            remark := GetLang(action == "修改透明度" ? WindowActionGroup(action) : action)
             target := value("SearchValue")
             remark .= "：" (target != "" ? CommandRemarkPreview(target) : GetLang("当前窗口"))
-            switch value("ActionType") {
+            switch action {
                 case "移动窗口", "相对移动": remark .= "（" value("PosX") ", " value("PosY") "）"
                 case "调整宽高": remark .= " " value("Width") " × " value("Height")
                 case "修改标题": remark .= " → " CommandRemarkPreview(value("NewTitle"))

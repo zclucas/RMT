@@ -34,7 +34,7 @@ class BackgroundRecorder {
         mouse := item["type"] == "mouse"
         wheel := mouse && wheels.Has(key)
         if (!this.Active || (mouse ? !MainSoftData.RecordMouse || (!this.MouseTypes.Has(key) && !wheel)
-            : item["type"] != "key" || !MainSoftData.RecordKeyboard))
+            : item["type"] != "key" || !MainSoftData.RecordKeyboard || !KeyCanTargetWindow(key)))
             return
         if (wheel && !isDown)
             return
@@ -91,7 +91,7 @@ class BackgroundRecorder {
     }
 
     static _Append(key, isDown, point, curTime, &macroStr) {
-        serial := AllocateCommandSerial(point.mouse ? "后台鼠标" : "后台按键")
+        serial := AllocateCommandSerial(point.mouse ? "后台鼠标" : "按键")
         data := GetMacroCMDData(serial)
         if (point.mouse) {
             data.TargetTitle := this.TargetWin
@@ -108,6 +108,7 @@ class BackgroundRecorder {
                 data.OperateType := isDown ? "按下" : "松开"
             }
         } else {
+            data.OperationType := "目标窗口"
             data.FrontStr := this.TargetWin
             data.KeyArr := [key == "," ? GetLang("逗号") : key]
             data.Type := isDown ? "按下" : "松开"

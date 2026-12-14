@@ -45,7 +45,9 @@ VcRuntimeSystemDir() {
 
 ; 官方安装器写、卸载器清的标志。这是「系统基础环境装没装」的权威判据。
 ; 64 位系统上 32 位程序写的键在 WOW6432Node；两处都试，任一命中即算已装。
-VcRuntimeIsRegistered() {
+VcRuntimeIsRegistered() => VcRuntimeRegistrationKey() != ""
+
+VcRuntimeRegistrationKey() {
     arch := VcRuntimeArchDir()
     for key in ["HKLM\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\" arch
         , "HKLM\SOFTWARE\WOW6432Node\Microsoft\VisualStudio\14.0\VC\Runtimes\" arch] {
@@ -53,9 +55,22 @@ VcRuntimeIsRegistered() {
         catch
             continue
         if (installed = 1)
-            return true
+            return key
     }
-    return false
+    return ""
+}
+
+VcRuntimeInstalledVersion() {
+    key := VcRuntimeRegistrationKey()
+    if (key != "") {
+        try return LTrim(RegRead(key, "Version"), "vV")
+    }
+    return ""
+}
+
+; 缺模块、缺导出或初始化失败都可能在注册表和 DLL 文件齐全时发生。
+VcRuntimeCanRepairOpenCv(loadError) {
+    return loadError == 126 || loadError == 127 || loadError == 1114
 }
 
 ; 该文件在系统目录里是否就位。就位返回 ""，否则返回文件名本身。
@@ -98,5 +113,6 @@ VcRuntimeStatusText() {
         return "未安装 VC++ 运行库（" arch "）"
     if (missing.Length)
         return Format("VC++ 运行库已注册但文件缺失（{}）：{}", arch, VcRuntimeMissingText())
-    return "VC++ 运行库已安装（" arch "）"
+    version := VcRuntimeInstalledVersion()
+    return "VC++ 运行库已注册且文件齐全（" arch (version != "" ? " · " version : "") "）"
 }

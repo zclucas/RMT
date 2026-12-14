@@ -19,6 +19,7 @@ class KeyGui {
         this.SureBtnAction := ""
         this.SaveBtnAction := ""
         this.OwnerHwnd := ""
+        this.WindowBindingContext := ""
         this._closed := true
 
         this.CheckedArr := []
@@ -58,6 +59,10 @@ class KeyGui {
     _BuildAndShow() {
         global MySoftData
         this._closed := false
+        this._targetWindow := false
+        this.ConMap.Clear()
+        this._btnKeyMap.Clear()
+        this._keySeq := 0
         title := this.ParentTile GetLang("按键编辑器")
         this._title := title
         titleHeight := XAMLHost.CmdTitleBarHeight()
@@ -70,18 +75,38 @@ class KeyGui {
 
         ; === 内容 ===
         body := main.Add("Grid").Grid_Row(1).Margin("20,2,20,20")
-        body.Rows("Auto", "Auto", "Auto", "Auto", "Auto")
+        body.Rows("Auto", "Auto", "Auto", "Auto", "Auto", "Auto")
         body.Cols("Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "*")
 
-        ; 行1：键盘，与上方功能键保持独立间距
-        sv := body.Add("ScrollViewer").Name("KeyboardViewport").Grid_Row(1).Grid_ColumnSpan(11).Margin("0,14,0,0")
+        top := body.Add("Grid").Grid_ColumnSpan(11).HorizontalAlignment("Center").Margin("0,2,0,8")
+        top.Cols("Auto", "Auto", "Auto")
+        operation := top.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center")
+        CmdEditorForm.Label(operation, "操作类型").VerticalAlignment("Center")
+        modes := operation.Add("ComboBox").Name("OperationTypeCon").Width(140).Height(26).SelectedIndex(0)
+        for mode in GetLangArr(["屏幕", "目标窗口"])
+            modes.Add("ComboBoxItem").Content(mode)
+
+        front := top.Add("DockPanel").Name("KeyWindowSection").Grid_Column(1).Margin("24,0,0,0").Visibility("Collapsed")
+        CmdEditorForm.Label(front, "目标窗口").DockPanel_Dock("Left").VerticalAlignment("Center")
+            .ToolTip(GetLang("该指令部分窗口可能无效"))
+        CmdEditorForm.IconButton(front, "BtnEdit", 0xE70F, "编辑").Background("Transparent").DockPanel_Dock("Right").Margin("6,0,0,0")
+        CmdEditorForm.WindowBindingCombo(front, "FrontCon").Width(200)
+
+        remark := top.Add("DockPanel").Name("KeyRemarkSection").Grid_Column(2).Margin("24,0,0,0").Visibility("Collapsed")
+        CmdEditorForm.Label(remark, "备注").DockPanel_Dock("Left").VerticalAlignment("Center")
+        remark.Add("TextBox").Name("RemarkCon").Style("{StaticResource RmtSingleLineTextBox}").Width(200).Height(26).MinHeight(26)
+            .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
+            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
+
+        ; 键盘，与上方功能键保持独立间距
+        sv := body.Add("ScrollViewer").Name("KeyboardViewport").Grid_Row(2).Grid_ColumnSpan(11).Margin("0,14,0,0")
             .VerticalScrollBarVisibility("Disabled").HorizontalScrollBarVisibility("Disabled").ClipToBounds("True")
         kbHost := sv.Add("Viewbox").Name("KeyboardViewbox").Stretch("Uniform").StretchDirection("DownOnly")
             .SetMarkup("Width", "{Binding ViewportWidth, ElementName=KeyboardViewport}")
         this._keyGrid := kbHost.Add("Canvas").Name("KeyboardCanvas").Tag("RmtKeyboardLayout")
 
-        ; 行2：鼠标，图标使用 Fluent Mouse，并补充按键/滚动方向标识。
-        mouseKeys := body.Add("UniformGrid").Name("MouseKeys").Grid_Row(2).Grid_ColumnSpan(11)
+        ; 鼠标，图标使用 Fluent Mouse，并补充按键/滚动方向标识。
+        mouseKeys := body.Add("UniformGrid").Name("MouseKeys").Grid_Row(3).Grid_ColumnSpan(11)
             .SetProp("Rows", 1).Columns(9).Margin("0,16,0,0")
         mouseDefs := [
             ["LButton", "左键", Chr(0xE962), "L"], ["MButton", "中键", Chr(0xE962), "M"],
@@ -94,13 +119,13 @@ class KeyGui {
         for def in mouseDefs
             this._PlaceMouseKey(mouseKeys, def[1], GetLang(def[2]), def[3], def[4])
 
-        ; 行0：功能键位于键盘上方，不显示分区标题。
-        functionKeys := body.Add("UniformGrid").Name("FunctionKeys").Grid_Row(0).Grid_ColumnSpan(11)
+        ; 功能键位于键盘上方，不显示分区标题。
+        functionKeys := body.Add("UniformGrid").Name("FunctionKeys").Grid_Row(1).Grid_ColumnSpan(11)
             .SetProp("Rows", 2).Columns(9).Margin("0,2,0,0")
         this._BuildFunctionKeys(functionKeys)
 
-        ; 行3：类型/时长/次数/间隔
-        bottom := body.Add("StackPanel").Name("KeyParameterRow").Grid_Row(3).Grid_ColumnSpan(11).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center").Margin("10,18,10,8")
+        ; 按键操作与点击参数
+        bottom := body.Add("StackPanel").Name("KeyParameterRow").Grid_Row(4).Grid_ColumnSpan(11).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center").Margin("10,18,10,8")
         typeBox := bottom.Add("StackPanel").Name("TypeBox").Orientation("Horizontal").VerticalAlignment("Center")
         CmdEditorForm.Label(typeBox, "按键操作").Width(CmdEditorForm.LabelWidth()).Name("KeyTypeLabel").ToolTip(this._TypeHelpText()).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         kt := typeBox.Add("ComboBox").Name("KeyTypeCon").Width(120).Height(26).MinHeight(26).Margin("0")
@@ -135,8 +160,8 @@ class KeyGui {
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
             .Tag("NumOnly|NoIME|MaxLen:5")
 
-        ; 行4：底部按钮行
-        btnRow := body.Add("StackPanel").Grid_Row(4).Grid_ColumnSpan(11).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Top").Margin("0,12,0,0")
+        ; 底部按钮行
+        btnRow := body.Add("StackPanel").Grid_Row(5).Grid_ColumnSpan(11).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Top").Margin("0,12,0,0")
         clearBtn := btnRow.Add("Button").Name("BtnClear").Content(GetLang("清空")).Width(88).Height(32).MinHeight(32).Cursor("Hand")
             .Background("{DynamicResource ActionBg}").Foreground("{DynamicResource ActionText}")
             .BorderBrush("{DynamicResource ActionStroke}").BorderThickness("1").FontSize(CmdEditorForm.FontSize()).FontWeight("Bold")
@@ -146,6 +171,7 @@ class KeyGui {
 
         ; === 生成按键网格（加入 body，随后 main.ToString() 生效）===
         this._BuildKeyGrid()
+        this._screenKeyboardKeys := ["PrintScreen", "ScrollLock", "NumLock", "CapsLock", "LWin", "RWin", "AppsKey"]
 
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
@@ -162,6 +188,8 @@ class KeyGui {
         this.ui.OnEvent("Window", "LoadedHwnd", XamlWin.BindCurrent(this, "OnWindowLoad"))
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCancelClick"))
         BindCmdEditorChrome(this.ui, "#指令手册/按键", ObjBindMethod(this, "TriggerMacro"), "!l")
+        this.ui.OnEvent("OperationTypeCon", "SelectionChanged", ObjBindMethod(this, "OnChangeOperationType"))
+        this.ui.OnEvent("BtnEdit", "Click", ObjBindMethod(this, "OnClickWindowEdit"))
         this.ui.OnEvent("KeyTypeCon", "SelectionChanged", ObjBindMethod(this, "OnChangeEditValue"))
         this.ui.OnEvent("HoldTimeCon", "TextChanged", ObjBindMethod(this, "OnChangeEditValue"))
         this.ui.OnEvent("KeyCountCon", "TextChanged", ObjBindMethod(this, "OnChangeEditValue"))
@@ -370,6 +398,8 @@ class KeyGui {
     ; ---------------- 选项相关 ----------------
 
     OnCheckedKey(key, *) {
+        if (this._targetWindow && !KeyCanTargetWindow(key))
+            return
         isSelected := false
         arrayIndex := 0
         con := this.ConMap.Get(key)
@@ -432,14 +462,68 @@ class KeyGui {
         this.ui.Update("KeyTypeCon", "SelectedIndex", String(idx - 1))
     }
 
+    OnClickWindowEdit(*) {
+        MyFrontInfoGui.OwnerHwnd := MainSoftData.IsModalSubGui ? this.Hwnd() : ""
+        MyFrontInfoGui.ShowGui(XamlValueBridge(this.ui, "FrontCon"))
+    }
+
+    OnChangeOperationType(state, ctrl, event) {
+        target := this.ui.Query("OperationTypeCon>SelectedIndex") == "1"
+        if (target == this._targetWindow)
+            return
+        if (target) {
+            keys := []
+            for key in this.CheckedArr {
+                if (KeyCanTargetWindow(key))
+                    keys.Push(key)
+            }
+            this.RefreshCheckedKeys(keys)
+        }
+        this.SetOperationType(target)
+        this.Refresh()
+    }
+
+    SetOperationType(target) {
+        this._targetWindow := target
+        for name in ["KeyWindowSection", "KeyRemarkSection"]
+            this.ui.Update(name, "Visibility", target ? "Visible" : "Collapsed")
+        for name in ["FunctionKeys", "MouseKeys"]
+            this.ui.Update(name, "Visibility", target ? "Collapsed" : "Visible")
+        for key in this._screenKeyboardKeys
+            this.ui.Update(this.ConMap[key], "Visibility", target ? "Collapsed" : "Visible")
+    }
+
     Init(cmd) {
         cmd := RMTParseErrHandle(cmd).cmd
 
         cmdArr := cmd != "" ? SplitCommand(cmd) : []
         SplitSerialTextAndNumbers(cmdArr.Length >= 1 ? cmdArr[1] : "", &textOnly, &numbersOnly)
-        if (numbersOnly != "") {
+        key := GetCommandKey(textOnly)
+        saved := numbersOnly != "" ? GetMacroCMDData(cmdArr[1]) : ""
+        target := IsObject(saved) && (key == "后台按键" || KeyUsesTargetWindow(saved))
+        this.WindowData := target ? saved.Clone() : KeyDataConfig()
+        this.WindowData.OperationType := "目标窗口"
+        if (key == "后台按键")
+            this.WindowData.SerialStr := ""
+        this._autoRemark := target ? ReadCommandAutoRemark(saved, GenerateCommandAutoRemark) : ""
+        this.ui.Update("FrontCon", "Text", this.WindowData.FrontStr)
+        this.ui.Update("RemarkCon", "Text", target ? SubStr(cmd, StrLen(cmdArr[1]) + 2) : "")
+        this.SetOperationType(target)
+        this.ui.Update("OperationTypeCon", "SelectedIndex", target ? "1" : "0")
+
+        if (target) {
+            this._SetKeyType(GetLang(CmdEnumKeyAct(saved.Type)))
+            this.ui.Update("HoldTimeCon", "Text", saved.ClickTime)
+            this.ui.Update("KeyCountCon", "Text", saved.ClickCount)
+            this.ui.Update("PerIntervalCon", "Text", saved.ClickInterval)
+            this.RefreshCheckedKeys(saved.KeyArr.Clone())
+            this.Refresh()
+            return
+        }
+
+        if (IsObject(saved)) {
             ; 旧序列号格式：读配置文件 Data，保存时改写为内联 按键_按键名_...
-            this.Data := GetMacroCMDData(cmdArr[1])
+            this.Data := saved
             this.KeyStr := this.Data.KeyName
             this._SetKeyType(GetLang(CmdEnumKeyAct(this.Data.KeyType)))
             this.ui.Update("HoldTimeCon", "Text", this.Data.HoldTime)
@@ -459,7 +543,11 @@ class KeyGui {
     }
 
     RefreshCheckCon(KeyArrStr) {
-        this.CheckedArr := GetPressKeyArr(KeyArrStr)
+        this.RefreshCheckedKeys(KeyArrStr != "" ? GetPressKeyArr(KeyArrStr) : [])
+    }
+
+    RefreshCheckedKeys(keys) {
+        this.CheckedArr := keys
 
         for key, name in this.ConMap
             this._SetKeyBtnState(name, false)
@@ -476,6 +564,8 @@ class KeyGui {
         if (!valid)
             return
 
+        if (this._targetWindow)
+            this.SaveWindowCommand()
         action := this.SureBtnAction
         action(this.GetCmdStr())
         this.OnGuiClose()
@@ -511,7 +601,28 @@ class KeyGui {
         this.ui.Update("PerIntervalBox", "Visibility", isShowInterval ? "Visible" : "Collapsed")
     }
 
+    ReadWindowData() {
+        data := this.WindowData.Clone()
+        data.FrontStr := this.ui.Query("FrontCon")
+        data.KeyArr := this.CheckedArr.Clone()
+        data.Type := this._KeyTypeIndex()
+        data.ClickTime := this.ui.Query("HoldTimeCon")
+        data.ClickCount := data.Type == "点击" ? this.ui.Query("KeyCountCon") : 1
+        data.ClickInterval := this.ui.Query("PerIntervalCon")
+        return data
+    }
+
+    SaveWindowCommand() {
+        data := this.ReadWindowData()
+        if (data.SerialStr == "")
+            data.SerialStr := AllocateCommandSerial("按键")
+        this.CommandStr := FormatCommandAutoRemark(data, this.ui.Query("RemarkCon"), this._autoRemark, GenerateCommandAutoRemark, true)
+        SaveMacroCMDData(data)
+    }
+
     UpdateCommandStr() {
+        if (this._targetWindow)
+            return
         hasHoldTime := this._KeyTypeIndex() == "点击"
         hasCount := hasHoldTime && this.ui.Query("KeyCountCon") != 1
         hasInterval := hasCount && this.ui.Query("PerIntervalCon") != 0
@@ -533,6 +644,10 @@ class KeyGui {
     }
 
     CheckIfValid() {
+        if (this._targetWindow && (Trim(this.ui.Query("FrontCon")) == "" || this.ui.Query("FrontCon") == "⎖⎖⎖")) {
+            RmtDialog.Info(GetLang("请编辑目标窗口"), , this.Hwnd())
+            return false
+        }
         if (this.KeyStr == "") {
             RmtDialog.Info(GetLang("请选择按键！"), , this.Hwnd())
             return false
@@ -569,7 +684,16 @@ class KeyGui {
             return
 
         this.UpdateCommandStr()
-        RunEditorMacroPreview(this.CommandStr)
+        if (!this._targetWindow) {
+            RunEditorMacroPreview(this.CommandStr)
+            return
+        }
+        if (IsObject(DirectCommandScope()))
+            return
+        token := "按键0"
+        DirectCommandScope({token: token, data: this.ReadWindowData(), messages: []})
+        try RunEditorMacroPreview(token, false, this.WindowBindingContext)
+        finally DirectCommandScope("")
     }
 
     ToggleFunc(state) {

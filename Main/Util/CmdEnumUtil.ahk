@@ -337,6 +337,8 @@ CmdEnumNorm(cmd, Data) {
         case "后台按键":
             CmdEnumSet(Data, "Type", CmdEnumKeyActNames())
         case "按键":
+            if (KeyUsesTargetWindow(data))
+                data.Type := CmdEnumKeyAct(data.Type)
             CmdEnumSet(Data, "KeyType", CmdEnumKeyActNames())
         case "输入":
             if (Data.HasOwnProp("Type") && GetLangKey(Data.Type) == "选择")
@@ -427,7 +429,7 @@ WindowInfoFields(action) {
         case "位置与宽高": return ["坐标X", "坐标Y", "宽度", "高度"]
         case "标题类名句柄": return ["标题", "类名", "句柄"]
         case "进程信息": return ["进程名", "进程ID", "程序路径"]
-        case "窗口状态": return ["存在", "激活", "最小化", "最大化", "置顶", "透明度", "鼠标穿透"]
+        case "窗口状态": return ["存在", "激活", "最小化", "最大化", "置顶", "可见度", "鼠标穿透"]
         case "匹配窗口列表": return ["句柄数组"]
     }
     return []
@@ -473,6 +475,7 @@ WindowActionGroup(action) {
         case "移动窗口", "相对移动", "窗口居中": return "移动窗口"
         case "最大化窗口", "最小化窗口", "还原窗口": return "显示状态"
         case "置顶窗口", "取消置顶", "切换置顶": return "置顶"
+        case "修改透明度": return "修改可见度"
         case "开启鼠标穿透", "关闭鼠标穿透", "切换鼠标穿透": return "鼠标穿透"
     }
     return action
@@ -485,6 +488,7 @@ WindowGroupActions(group) {
         case "移动窗口": return ["移动窗口", "相对移动", "窗口居中"]
         case "显示状态": return ["最大化窗口", "最小化窗口", "还原窗口"]
         case "置顶": return ["置顶窗口", "取消置顶", "切换置顶"]
+        case "修改可见度": return ["修改透明度"]
         case "鼠标穿透": return ["开启鼠标穿透", "关闭鼠标穿透", "切换鼠标穿透"]
     }
     return [group]
@@ -521,7 +525,7 @@ WindowActionFromMode(group, mode) {
 WindowEditorHint(action) {
     switch action {
         case "位置与宽高": return "坐标取窗口左上角，宽高包含标题栏和边框。结果留空则跳过。"
-        case "窗口状态": return "结果保存到变量，留空则跳过。状态为 0/1；透明度为 0–100，100 表示完全不透明。"
+        case "窗口状态": return "结果保存到变量，留空则跳过。状态为 0/1；可见度为 0–100，100 表示完全不透明。"
         case "匹配窗口列表": return "填写数组名，按匹配方式保存窗口句柄；没有匹配时返回空数组。"
         case "标题类名句柄", "进程信息": return "结果保存到变量，留空则跳过。没有匹配时返回空值。"
         case "移动窗口": return "输入屏幕坐标（像素），也可选择变量。"
@@ -540,16 +544,16 @@ WindowNumericInputError(label, value) {
     value := Trim(value)
     if (value == "")
         return label "不能为空，可填写数值或变量"
-    if (label == "透明度")
+    if (label == "可见度")
         value := StrReplace(value, "%")
     if (!IsNumber(value))
         return "" ; 变量在执行时解析，编辑时不要求已有值。
     if (label == "宽度" || label == "高度") {
         if (value <= 0 || value != Integer(value))
             return label "须为大于 0 的整数，或填写变量"
-    } else if (label == "透明度") {
+    } else if (label == "可见度") {
         if (value < 0 || value > 100)
-            return "透明度须在 0–100 之间，或填写变量"
+            return "可见度须在 0–100 之间，或填写变量"
     } else if (value != Integer(value))
         return label "须为整数，或填写变量"
     return ""
@@ -591,7 +595,7 @@ WindowInfoFieldTip(action, index) {
         "1：目标窗口已最小化；0：未最小化或未找到窗口。",
         "1：目标窗口已最大化；0：未最大化或未找到窗口。",
         "1：目标窗口已置顶；0：未置顶或未找到窗口。",
-        "0–100：0 为完全透明，100 为完全不透明。未设置透明度时返回 100；未找到窗口时返回空值。",
+        "0–100：0 为完全透明，100 为完全不透明。未设置可见度时返回 100；未找到窗口时返回空值。",
         "1：已开启鼠标穿透；0：未开启或未找到窗口。开启时点击穿过窗口作用于下方窗口。"
     ]
     return index >= 1 && index <= tips.Length ? tips[index] : ""

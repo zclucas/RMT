@@ -398,12 +398,7 @@ class XColorPicker {
     }
 
     static WindowDpiScale(ui) {
-        dpi := 0
-        if (ui.HasProp("wpfHwnd") && ui.wpfHwnd)
-            try dpi := DllCall("user32\GetDpiForWindow", "Ptr", ui.wpfHwnd, "UInt")
-        if (!dpi)
-            dpi := A_ScreenDPI
-        return dpi / 96.0
+        return XAMLHost.WindowDpi(ui.HasProp("wpfHwnd") ? ui.wpfHwnd : 0) / 96.0
     }
 
     static ProcessCanvasMouse(ui, resultObj, x, y) {

@@ -94,12 +94,14 @@ CommandDefaultRules(cmd, data, defaults) {
             kind := value("Type")
             use("AudioMode AudioPath Beep AudioWait AudioPlayback", kind == "音频")
             use("TipMode TextSource", kind == "临时提示")
+            use("BubbleScreen BubbleBeep", kind == "软件气泡")
+            use("BubbleMonitor", kind == "软件气泡" && value("BubbleScreen") == "自定义")
             use("PasteMode PastePosition PasteTextSource PasteName", kind == "自由贴")
             use("ImageSource ImagePath", kind == "临时提示" || kind == "自由贴")
             use("RegionMode RegionName EndPosX EndPosY", kind == "区域高亮")
             use("Color Thickness", kind == "区域高亮" || kind == "屏幕边缘闪光")
             use("FlashMode FlashDuration FlashCount Monitors", kind == "屏幕边缘闪光")
-            use("CountDownMode CountDownName Seconds Hour Min Sec Param1 Param2 WaitEnd", kind == "倒计时")
+            use("CountDownMode CountDownName Seconds Hour Min Sec Param1 Param2 WaitEnd SubMacro", kind == "倒计时")
             use("Width Height", kind == "临时提示" || kind == "自由贴" || kind == "区域高亮")
             use("PosX PosY", kind == "临时提示" || kind == "自由贴" || kind == "区域高亮" || kind == "倒计时")
         case "输出":
@@ -134,12 +136,20 @@ CommandDefaultRules(cmd, data, defaults) {
             use("ScrollInterval", MMProMouseObject(data) == "滚轮" && !value("LegacyWheelAxes") && value("ScrollCount") != 1)
             use("ScrollV ScrollH", value("LegacyWheelAxes"))
         case "按键":
-            axis := value("IsAxis") && InStr(value("KeyName"), "JoyAxis")
-            click := !axis && value("KeyType") == "点击"
-            use("AxisValue", axis)
-            use("KeyType Count", !axis)
-            use("HoldTime", click)
-            use("IntervalTime", click && value("Count") != 1)
+            target := KeyUsesTargetWindow(data)
+            use("FrontStr KeyArr Type", target)
+            use("ClickTime ClickCount ClickInterval", target && value("Type") == "点击")
+            use("KeyName IsAxis", !target)
+            if (target) {
+                use("KeyType Count HoldTime IntervalTime AxisValue", false)
+            } else {
+                axis := value("IsAxis") && InStr(value("KeyName"), "JoyAxis")
+                click := !axis && value("KeyType") == "点击"
+                use("AxisValue", axis)
+                use("KeyType Count", !axis)
+                use("HoldTime", click)
+                use("IntervalTime", click && value("Count") != 1)
+            }
         case "按键检测", "手柄检测":
             use("StateType", !CommandHasAnalogKeys(data))
         case "间隔":

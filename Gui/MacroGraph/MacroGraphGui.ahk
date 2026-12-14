@@ -48,7 +48,7 @@ class MacroGraphGui {
         ; 增量移动暂时隐藏新增入口，保留旧节点的加载与编辑。
         this.CmdList := GetLangArr(["间隔", "按键", "手柄", "搜索", "搜索Combo", "移动", "鼠标移动", "鼠标", "鼠标移动Pro", "输入", "输出", "提示", "循环", "宏操作",
             "变量", "变量提取", "如果", "如果Pro", "运算", "运行", "文件读写", "Excel", "网络请求", "浏览器", "文本处理", "数组", "RMT指令",
-            "后台按键", "窗口信息", "窗口操作", "按键检测", "手柄检测", "等待", "注释", "抓图", "控件信息", "控件操作", "AI判断", "YOLO检测", "翻译", "进程管理"])
+            "窗口信息", "窗口操作", "按键检测", "手柄检测", "等待", "注释", "抓图", "控件信息", "控件操作", "AI判断", "YOLO检测", "翻译", "进程管理"])
 
         ; 各指令对应图标（顺序与 CmdList 一一对应，复用 MacroEditGui 的图标资源）
         this.CmdIconArr := ["Images\Soft\Time.png", "Images\Soft\Key.png", "Images\Soft\Joy.png",
@@ -61,7 +61,6 @@ class MacroGraphGui {
             "Images\Soft\Operation.png", "Images\Soft\Run.png",
             "Images\Soft\FileIO.png", "Images\Soft\Excel.png", "Images\Soft\HttpRequest.png", "Images\Soft\Browser.png", "Images\Soft\TextOps.png",
             "Images\Soft\Arr.png", "Images\Soft\RmtCommand.png",
-            "Images\Soft\BGKey.png",
             "Images\Soft\WindowManage.png", "Images\Soft\WindowAdjustGear32.png", "Images\Soft\KeyListen.png", "Images\Soft\JoyListen.png",
             "Images\Soft\Wait.png",
             "Images\Soft\Comment.png", "Images\Soft\ScreenShot.png", "Images\Soft\ControlInfo.png", "Images\Soft\ControlOperation.png", "Images\Soft\AiDecision.png", "Images\Soft\Yolo.png", "Images\Soft\TextOps.png", "Images\Soft\ProcessManage.png"]
@@ -98,7 +97,6 @@ class MacroGraphGui {
         this.ArrayGui := ArrayGui()
         this.RMTCMDGui := RMTCMDGui()
         this.BGMouseGui := MMProGui()
-        this.BGKeyGui := BGKeyGui()
         this.WindowManageGui := WindowManageGui()
         this.WindowInfoGui := WindowManageGui()
         this.WindowInfoGui.CmdKey := "窗口信息"

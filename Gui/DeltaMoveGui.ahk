@@ -188,7 +188,7 @@ class DeltaMoveGui {
         cmdArr := cmd != "" ? StrSplit(cmd, "_") : []
         this.Data := DeltaMoveData()
         this.ui.Update("RemarkCon", "Text", cmdArr.Length >= 2 ? cmdArr[2] : "")
-        DLVarArr := GetGuiVarArr()
+        DLVarArr := GetGuiVarArr("scalar")
         SplitSerialTextAndNumbers(cmdArr.Length >= 1 ? cmdArr[1] : "", &textOnly, &numbersOnly)
         if (numbersOnly != "") {
             this.Data := GetMacroCMDData(cmdArr[1])

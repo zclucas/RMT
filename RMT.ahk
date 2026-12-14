@@ -62,7 +62,7 @@ RunStartupCommandsAfterUI() {
     ; 没装模型时 PetVoiceWarmup 自己跳过，不占启动时间。
     SetTimer(PetVoiceWarmup, -3500)
     SetTimer(SttWarmupStreamAsync, -2000)
-    ; VC++ 运行库自检：齐全时静默返回；缺了才问一次，排在开窗高峰之后。
+    ; VC++ 运行库自检：结合 OpenCV 的实际加载结果，排在开窗高峰之后。
     SetTimer(VcRuntimeStartupCheck, -2500)
     ; 手柄组件自检：排在运行库之后，避免两个询问框叠在一起
     SetTimer(DirectXStartupCheck, -6000)

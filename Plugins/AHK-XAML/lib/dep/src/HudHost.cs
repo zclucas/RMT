@@ -324,60 +324,89 @@ public partial class AhkWpfEngine
     // 引擎繁忙时该等待会阻塞调用方主线程，并影响其定时任务（如悬浮窗刷新）。
     // 改为：AHK 写共享内存 → PostMessage 唤醒 → 本进程读取。
     // ---------------------------------------------------------------
+    private const int AsyncSlotSize = 4 * 1024 * 1024;
+    private const uint AsyncMapWrite = 0x0002;
     private IntPtr _asyncShared;
+    private int _asyncSharedVersion;
 
     private void XamlAttachAsync(string name)
     {
-        if (_asyncShared != IntPtr.Zero)
-        {
-            try { UnmapViewOfFile(_asyncShared); } catch { }
-            _asyncShared = IntPtr.Zero;
-        }
+        XamlDetachAsync();
         if (string.IsNullOrEmpty(name))
             return;
         try
         {
-            IntPtr h = OpenFileMappingW(HUD_FILE_MAP_READ, false, name);
+            // 旧宿主的槽仍按只读打开，3 版槽需要写入完成序号。
+            bool sharedCompletion = name.StartsWith("RMT_XAU_V3_", StringComparison.Ordinal);
+            uint access = sharedCompletion ? HUD_FILE_MAP_READ | AsyncMapWrite : HUD_FILE_MAP_READ;
+            IntPtr h = OpenFileMappingW(access, false, name);
             if (h == IntPtr.Zero)
                 return;
-            IntPtr p = MapViewOfFile(h, HUD_FILE_MAP_READ, 0, 0, UIntPtr.Zero);
+            UIntPtr viewSize = sharedCompletion ? new UIntPtr(AsyncSlotSize + 16) : UIntPtr.Zero;
+            IntPtr p = MapViewOfFile(h, access, 0, 0, viewSize);
             CloseHandle(h);
             if (p == IntPtr.Zero)
                 return;
             _asyncShared = p;
-            // 握手：告知 AHK「本版引擎支持带序号与回执的槽格式」。
-            // 旧版引擎不会回这条，AHK 侧据此继续走同步发送 —— 否则新格式写进旧解析器
-            // 会从 +4 开始读，把序号当成正文，收到半截乱码指令。
-            SendToAhkAsync("EVENT|" + winId + "|Window|AsyncReady|2\n");
+            // 仅新宿主协商重投协议；旧宿主继续使用原来的版本标记与消息格式。
+            _asyncSharedVersion = name.StartsWith("RMT_XAU_V3_R4_", StringComparison.Ordinal) ? 4 : sharedCompletion ? 3 : 2;
+            if (sharedCompletion)
+            {
+                Marshal.WriteInt32(p, AsyncSlotSize + 8, 0);
+                if (_asyncSharedVersion == 4)
+                    Marshal.WriteInt32(p, AsyncSlotSize + 12, 0);
+                Marshal.WriteInt32(p, AsyncSlotSize + 4, _asyncSharedVersion);
+            }
+            else
+            {
+                SendToAhkAsync("EVENT|" + winId + "|Window|AsyncReady|2\n");
+            }
         }
         catch { }
     }
 
-    // 异步帧的形态：+0 长度 / +4 序号 / +8 正文。
-    // 序号由 AHK 侧递增，处理完原样回传；AHK 只有收到回执才发下一帧，
-    // 单槽因此不会出现「第二条覆盖第一条、第一条丢失」。
-    private void XamlAsyncRefresh(IntPtr hwnd)
+    // +0 长度 / +4 序号 / +8 正文。槽尾 +4 版本、+8 已完成、+12 已开始（4 版）。
+    private void XamlAsyncRefresh(IntPtr hwnd, int wakeSeq)
     {
-        if (_asyncShared == IntPtr.Zero)
+        IntPtr shared = _asyncShared;
+        if (shared == IntPtr.Zero)
             return;
-        int seq = 0;
+
+        int version = _asyncSharedVersion;
+        int seq = Marshal.ReadInt32(shared, 4);
+        if (version == 4)
+        {
+            // 迟到的唤醒不能读下一帧，重复的唤醒也不能再次执行同一帧。
+            if (wakeSeq != seq || (seq != 0 && Marshal.ReadInt32(shared, AsyncSlotSize + 12) == seq))
+                return;
+            if (seq > 0)
+                Marshal.WriteInt32(shared, AsyncSlotSize + 12, seq);
+        }
+
         try
         {
-            int len = Marshal.ReadInt32(_asyncShared, 0);
-            seq = Marshal.ReadInt32(_asyncShared, 4);
-            // 上限放宽至 4MB：主窗口首次填充会将数百条属性合并为一条（数十至数百 KB），
-            // 65000 的限制会整条丢弃该批次，导致窗口停留在空壳状态。槽实际大小由 AHK 侧决定。
-            if (len > 0 && len <= 4 * 1024 * 1024)
+            int len = Marshal.ReadInt32(shared, 0);
+            if (len > 0 && len <= AsyncSlotSize - 8)
             {
                 byte[] buf = new byte[len];
-                Marshal.Copy(new IntPtr(_asyncShared.ToInt64() + 8), buf, 0, len);
-                string payload = Encoding.UTF8.GetString(buf);
-                if (payload.Length > 0)
-                    ProcessMessage(hwnd, payload);
+                Marshal.Copy(IntPtr.Add(shared, 8), buf, 0, len);
+                ProcessMessage(hwnd, Encoding.UTF8.GetString(buf));
             }
         }
-        catch { }
-        XamlAckAsync(seq);
+        catch (Exception ex)
+        {
+            LogLine("error", "Engine:Command", "Async update failed, seq=" + seq + ": " + ex);
+        }
+        finally
+        {
+            // 完成序号只确认帧已消费（也可能失败）；未知进度的指令不可重放。
+            if (seq > 0 && _asyncShared == shared && _asyncSharedVersion == version)
+            {
+                if (version >= 3 && Marshal.ReadInt32(shared, 4) == seq)
+                    Marshal.WriteInt32(shared, AsyncSlotSize + 8, seq);
+                XamlAckAsync(seq);
+            }
+        }
     }
 
     private void XamlAckAsync(int seq)
@@ -394,6 +423,7 @@ public partial class AhkWpfEngine
             return;
         try { UnmapViewOfFile(_asyncShared); } catch { }
         _asyncShared = IntPtr.Zero;
+        _asyncSharedVersion = 0;
     }
 
     // ---------------------------------------------------------------

@@ -50,7 +50,8 @@ class FeedbackDiagnostics {
         "CmdTipWidthCon", "显示宽度",
         "CmdTipHeightCon", "显示高度",
         "CmdTipFontCon", "字体大小",
-        "CmdTipAlphaCon", "背景透明度",
+        "CmdTipAlphaCon", "背景可见度",
+        "VarMonitorAlphaCon", "背景可见度",
         "CmdTipLogFileCon", "输出到文件",
         "CmbLogWarnMode", "警告提示",
         "CmbLogErrorMode", "错误提示",
@@ -61,7 +62,7 @@ class FeedbackDiagnostics {
         "WheelScaleCon", "轮盘大小",
         "CountDownStyleCon", "样式",
         "CountDownPadCon", "补零",
-        "CountDownAlphaCon", "透明度",
+        "CountDownBackgroundAlphaCon", "背景可见度",
         "CountDownFontCon", "字体大小",
         "UIPanelBtnWidthCon", "按钮宽度",
         "UIPanelBtnHeightCon", "按钮高度",
@@ -77,7 +78,7 @@ class FeedbackDiagnostics {
         "MainWin", "主", "MacroEditGui", "宏指令编辑", "MacroGraphGui", "宏流程图",
         "SettingMgrGui", "配置管理", "MacroSettingGui", "宏设置", "TriggerKeyGui", "触发按键",
         "TriggerStrGui", "触发字串", "TimingGui", "定时设置", "GestureGui", "手势设置",
-        "KeyGui", "按键编辑", "BGKeyGui", "后台按键",
+        "KeyGui", "按键编辑",
         "MouseMoveGui", "鼠标移动", "MMProGui", "鼠标", "DeltaMoveGui", "相对移动",
         "CompareGui", "如果编辑", "CompareProGui", "如果Pro", "CompareProEditItemGui", "条件编辑",
         "LoopGui", "循环编辑", "WaitGui", "等待编辑", "IntervalGui", "间隔编辑",
@@ -416,19 +417,9 @@ class FeedbackDiagnostics {
                 width := NumGet(info, 12, "Int") - NumGet(info, 4, "Int")
                 height := NumGet(info, 16, "Int") - NumGet(info, 8, "Int")
             }
-            dx := 0, dy := 0
-            try {
-                if (DllCall("shcore\GetDpiForMonitor", "Ptr", monitor, "Int", 0, "UInt*", &dx, "UInt*", &dy, "Int") == 0 && dx)
-                    dpi := dx
-            }
-            ; WPF 窗口按显示器感知 DPI；优先使用窗口的实际缩放。
-            try {
-                windowDpi := DllCall("user32\GetDpiForWindow", "Ptr", hwnd, "UInt")
-                if (windowDpi)
-                    dpi := windowDpi
-            }
+            dpi := XAMLHost.WindowDpi(hwnd, XAMLHost.MonitorDpi(monitor))
         }
-        return "RMTv" RMT_VERSION " · " system " · " width "*" height " · " Round(dpi * 100 / 96) "%"
+        return "RMTv" RMT_VERSION "_" (A_PtrSize = 8 ? "x64" : "x86") " · " system " · " width "*" height " · " Round(dpi * 100 / 96) "%"
     }
 
     static TableLabel(table) {

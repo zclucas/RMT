@@ -6,6 +6,9 @@ class UIMacroScreen {
     static _PointBits(x, y) => (Round(x) & 0xFFFFFFFF) | ((Round(y) & 0xFFFFFFFF) << 32)
 
     static _Enter() {
+        static supported := VerCompare(A_OSVersion, "10.0.14393") >= 0
+        if (!supported)
+            return 0
         previous := 0
         try previous := DllCall("user32\SetThreadDpiAwarenessContext", "Ptr", -4, "Ptr")
         if (!previous)
@@ -74,6 +77,8 @@ class UIMacroScreen {
     }
 
     static DpiAt(x, y) {
+        if (VerCompare(A_OSVersion, "6.3") < 0)
+            return A_ScreenDPI
         previous := this._Enter()
         probe := 0
         try {

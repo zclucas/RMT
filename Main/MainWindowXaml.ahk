@@ -667,6 +667,13 @@ class MainWin {
             tmp := StrReplace(tmp, "<Window ", '<Window Tag="SidePanelClosed" ', , , 1)
         tmp := StrReplace(tmp, "%resources%", resStr . RmtTaskbarIdentity.Resources())
         this.ui := XAMLHost(StrReplace(tmp, "%app%", appStr), "", "")
+        ; 设置页稍后注入，建窗时先登记滑块，确保 ValueChanged 已带数值。
+        for spec in MainWin.SettingSliders {
+            this.ui.Track(spec[2])
+            this.ui.Track(spec[3])
+        }
+        for name in ["EditNetPort", "EditTranslateTimeout"]
+            this.ui.Track(name)
         ; 首次填充含数百条属性，同步提交需等引擎逐条设完（实测 344ms），
         ; 期间主线程阻塞、窗口无法绘制。改为批量异步投递，不等回执。
         this.ui.asyncUpdate := true

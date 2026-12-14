@@ -225,7 +225,7 @@ class MacroGraphFormalHandlersMixin {
         if (ctrl == "ExTypeCmb_" id) {
             isScreen := data.ExtractType == "屏幕"
             for name in ["ExSX", "ExSY", "ExEX", "ExEY"] {
-                items := isScreen ? GetGuiVarArr(StrLower(SubStr(name, -1))) : GetGuiVarArr()
+                items := GetGuiVarArr(GuiCoordinateCategory(name, isScreen))
                 this._SetVariableComboItems(name "_" id, items)
             }
         }
@@ -1803,18 +1803,17 @@ class MacroGraphFormalHandlersMixin {
         ctm := d.HasOwnProp("clickTime") ? d.clickTime : 50
         sv := d.HasOwnProp("scrollV") ? d.scrollV : 1
         sh := d.HasOwnProp("scrollH") ? d.scrollH : 0
-        varList := GetGuiVarArr()
 
         this.ui.Update("BgmTitle_" id, "Text", tt)
         this.ui.Update("BgmMouseCmb_" id, "SelectedIndex", CmdEnumIndex(mt, CmdEnumBGMouseNames()))
         this.ui.Update("BgmOpCmb_" id, "SelectedIndex", CmdEnumIndex(ot, CmdEnumBgOperNames()))
         this.ui.Update("BgmTime_" id, "Text", ctm)
         this.ui.Update("BgmX_" id, "ClearItems", "")
-        for item in varList
+        for item in GetGuiVarArr("customX")
             this.ui.Update("BgmX_" id, "AddItem", item)
         this.ui.Update("BgmX_" id, "Text", GetLang(px))
         this.ui.Update("BgmY_" id, "ClearItems", "")
-        for item in varList
+        for item in GetGuiVarArr("customY")
             this.ui.Update("BgmY_" id, "AddItem", item)
         this.ui.Update("BgmY_" id, "Text", GetLang(py))
         this.ui.Update("BgmSV_" id, "Text", sv)
@@ -1865,7 +1864,7 @@ class MacroGraphFormalHandlersMixin {
         this.ui.Update("WmYLabel_" id, "Text", GetLang(at == "相对移动" ? "偏移Y" : "坐标Y"))
         if (at == "移动窗口" || at == "相对移动" || at == "位置和宽高") {
             for axis in ["X", "Y"]
-                this._SetVariableComboItems("Wm" axis "_" id, at == "相对移动" ? GetGuiVarArr() : GetGuiVarArr(StrLower(axis)))
+                this._SetVariableComboItems("Wm" axis "_" id, at == "相对移动" ? GetGuiVarArr("scalar") : GetGuiVarArr(StrLower(axis)))
         }
         this.ui.Update("WmHint_" id, "Text", GetLang(WindowEditorHint(at)))
         if (!this.HasOwnProp("_wmResultArrayMode"))
@@ -1902,7 +1901,7 @@ class MacroGraphFormalHandlersMixin {
         actions := this._FormalWindowManageActions(id)
         at := d.HasOwnProp("wmActionType") ? d.wmActionType : "激活窗口"
         sv := d.HasOwnProp("wmSearchValue") ? d.wmSearchValue : ""
-        varList := GetGuiVarArr()
+        varList := GetGuiVarArr("scalar")
         actIdx := this._IndexInLangArr(actions, GetLang(WindowActionGroup(GetLangKey(at))))
         if (actIdx < 0)
             actIdx := this._IndexInLangArr(actions, WindowActionGroup(GetLangKey(at)))
@@ -1956,7 +1955,7 @@ class MacroGraphFormalHandlersMixin {
         for name in ["SsSXRow", "SsSYRow", "SsEXRow", "SsEYRow"]
             this._FormalSetVis(id, name "_" id, st != "自定义截图")
         for name in ["SsSX", "SsSY", "SsEX", "SsEY"]
-            this._SetVariableComboItems(name "_" id, isWin ? GetGuiVarReferences() : GetGuiVarReferences(StrLower(SubStr(name, -1))))
+            this._SetVariableComboItems(name "_" id, GetGuiVarReferences(GuiCoordinateCategory(name, !isWin)))
         this._FormalSetVis(id, "SsWinRow_" id, isWin)
     }
 

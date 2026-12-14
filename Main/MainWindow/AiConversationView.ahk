@@ -468,10 +468,8 @@
                 this._aiPendingUserCards.Push(card)
             }
         }
-        rtb := '<RichTextBox' rtbName ' IsReadOnly="True" IsDocumentEnabled="True" BorderThickness="0"'
-            . ' Background="Transparent" Padding="0" Margin="0"'
-            . ' VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled"'
-            . ' IsUndoEnabled="False" CaretBrush="Transparent" Cursor="IBeam" Tag="PassScroll"'
+        ; 动态 XAML 在部分 WPF 环境无法解析 RichTextBox 的 IsReadOnly 特性。
+        rtb := '<RichTextBox' rtbName ' Style="{DynamicResource RmtAiMsgBox}"'
             . rtbHit
             . ' FontSize="' fs '" FontFamily="' ff '" Foreground="' fg '">'
             . this._AiMsgContextMenuXaml(isUser, text)

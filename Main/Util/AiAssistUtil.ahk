@@ -929,7 +929,7 @@ class AiAssist {
             "key",{type:"string"},"count",{type:"integer"},"action",{type:"string"},"duration",{type:"integer"},"interval",{type:"integer"},
             "x",{type:"integer"},"y",{type:"integer"},"speed",{type:"integer"},"ms",{type:"integer"},
             "mode",{type:["integer","string"]},"text",{type:"string"},"disabled",{type:"boolean"},"debug",{type:"boolean"})
-        for name in ["body","true_commands","false_commands","loop_commands","body_commands","default_commands"]
+        for name in ["body","true_commands","false_commands","loop_commands","body_commands","end_commands","default_commands"]
             props[name] := {type:"array",items:step}
         for name in ["targets","conditions","branches"]
             props[name] := {type:"array",items:{type:"object",additionalProperties:JSON.true}}

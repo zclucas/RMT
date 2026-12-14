@@ -56,7 +56,7 @@ class TranslationCoreClient {
 
     __New(dllPath := "") {
         if (dllPath = "") {
-            defaultPath := A_LineFile "\..\..\..\TranslationCore\build\Release\TranslationCore.dll"
+            defaultPath := A_LineFile "\..\bin\TranslationCore.dll"
             if FileExist(defaultPath) {
                 dllPath := defaultPath
             } else {

@@ -58,14 +58,6 @@ class TriggerKeyGui {
 
     _EscapeXml(s) => EscapeXamlXml(s)
 
-    OnSureHotkey(state, ctrl, event) {
-        triggerKey := this.ui.Query("HotkeyCon")
-        symbol := this.ui.Query("EnableTriggerKeyCon") == "True" ? "~" : ""
-        triggerKey := symbol triggerKey
-        this.Init(triggerKey)
-        this.Refresh()
-    }
-
     ;选项相关
     OnCheckedKey(key, *) {
         isSelected := false
@@ -456,9 +448,8 @@ class TriggerKeyGui {
         switchTitle.ToolTip(GetLang(isJoy ? "切换到按键触发键" : "切换到手柄触发键"))
         chrome.Close := XAMLHost.AddTitleCloseBtn(chrome.CloseHost, "BtnClosePanel", titleHeight)
 
-        ; === 按键网格（主界面同款 1.5px Outline 外框；顶部居中：键盘触发键检测）===
+        ; === 按键网格 ===
         editorBtnStyle := XamlFluentPrimaryButtonStyle()
-        toolBtnStyle := XamlFluentButtonStyle()
 
         joyGroupBg := isJoy ? "{DynamicResource ControlBg}" : "Transparent"
         joyGroupBorder := isJoy ? "{DynamicResource ControlBorder}" : "{DynamicResource OutlineStroke}"
@@ -468,32 +459,12 @@ class TriggerKeyGui {
             .BorderBrush(joyGroupBorder).BorderThickness("1.5").CornerRadius(joyGroupRadius)
             .Background(joyGroupBg).ClipToBounds("False")
         keyGroup.Apply({SnapsToDevicePixels: "True", UseLayoutRounding: "False"})
-        keyInner := keyGroup.Add("Grid").ClipToBounds("False")
-        ; 键盘模式下检测栏独占一行，窗口高度随按键区内容收紧。
-        if (isJoy)
-            keyInner.Rows("*")
-        else
-            keyInner.Rows("Auto", "Auto")
-
-        detectRow := keyInner.Add("StackPanel").Grid_Row(0).Orientation("Horizontal")
-            .HorizontalAlignment("Center").VerticalAlignment("Top").Margin("-20,2,0,0").Panel_ZIndex(2)
-        detectRow.Visibility(isJoy ? "Collapsed" : "Visible")
-        CmdEditorForm.Label(detectRow, "按键检测").VerticalAlignment("Center")
-        detectRow.Add("TextBox").Name("HotkeyCon").Width(180).Height(28).MinHeight(28).Margin("4,0,0,0")
-            .Style("{StaticResource RmtSingleLineTextBox}")
-            .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
-            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1").VerticalContentAlignment("Center").Padding("4,0")
-        detectBtn := detectRow.Add("Button").Name("BtnDetect").Content(GetLang("确定")).Width(56).Height(28).MinHeight(28).Padding("12,0").Margin("4,0,0,0").Cursor("Hand")
-            .Background("{DynamicResource ControlBg}").Foreground("{DynamicResource TextMain}")
-            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
-        detectBtn.InjectResources(toolBtnStyle)
-
         if (isJoy) {
-            sv := keyInner.Add("ScrollViewer").Grid_Row(0).Panel_ZIndex(1)
+            sv := keyGroup.Add("ScrollViewer")
                 .VerticalScrollBarVisibility("Auto").HorizontalScrollBarVisibility("Disabled").ClipToBounds("False")
             this._keyGrid := sv.Add("Canvas").Name("TriggerPadCanvas").Width(640).Height(390).Margin("-10,0,0,0")
         } else {
-            sv := keyInner.Add("ScrollViewer").Name("TriggerKeyBodyScroll").Grid_Row(1)
+            sv := keyGroup.Add("ScrollViewer").Name("TriggerKeyBodyScroll")
                 .VerticalScrollBarVisibility("Auto").HorizontalScrollBarVisibility("Disabled")
             keyBody := sv.Add("Grid").Margin("16,8,16,12")
             keyBody.Rows("Auto", "Auto")
@@ -588,7 +559,6 @@ class TriggerKeyGui {
         this.ui.OnEvent("Window", "LoadedHwnd", ObjBindMethod(this, "OnWindowLoad", token))
         this.ui.OnEvent("BtnClosePanel", "Click", ObjBindMethod(this, "OnCancelClick"))
         this.ui.OnEvent("BtnSwitch", "Click", ObjBindMethod(this, "_SwitchEditor"))
-        this.ui.OnEvent("BtnDetect", "Click", ObjBindMethod(this, "OnSureHotkey"))
         this.ui.OnEvent("EnableTriggerKeyCon", "Click", ObjBindMethod(this, "OnChangeEnableTriggerKey"))
         this.ui.OnEvent("UnorderedTriggerCon", "Click", ObjBindMethod(this, "OnChangeUnorderedTrigger"))
         this.ui.OnEvent("BtnClear", "Click", (*) => this.ClearCheckedArr())

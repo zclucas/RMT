@@ -1563,7 +1563,8 @@ class WorkPool {
         done := (*) => this._CountDownUiClosed(wd, pid, token)
         ownerPid := args.Length >= 6 && args[6] == "1" ? 0 : pid
         name := args.Length >= 7 ? args[7] : ""
-        try StartXamlCountDown(token, Number(args[3]), Number(args[4]), Number(args[5]), done, ownerPid, name)
+        options := args.Length >= 8 ? args[8] : ""
+        try StartXamlCountDown(token, Number(args[3]), Number(args[4]), Number(args[5]), done, ownerPid, name, options)
         catch as e {
             RMTLogSys(RMT_LV_ERROR, "CountDown", e.Message)
             done.Call()

@@ -78,8 +78,9 @@ class CommandTimeoutFields {
             {ControlName: "TimeoutMs", PropertyName: "AddItem", Value: "5000"}]
         if (allowUnlimited)
             batch.Push({ControlName: "TimeoutMs", PropertyName: "AddItem", Value: GetLang("不限时")})
+        for reference in GetGuiVarReferences("scalar")
+            batch.Push(CmdEditorForm.ComboItemUpdate("TimeoutMs", reference))
         for name in GetGuiVarArr() {
-            batch.Push(CmdEditorForm.ComboItemUpdate("TimeoutMs", "{" name "}"))
             if (name != "" && name != TimeoutPolicy.DefaultStatusVar)
                 batch.Push({ControlName: "TimeoutStatusVar", PropertyName: "AddItem", Value: name})
         }

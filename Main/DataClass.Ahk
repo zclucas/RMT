@@ -319,8 +319,10 @@ class MainConfig {
         this.UIPanelPos := ""                ; 各展开面板的位置（key=x,y;key2=x,y），手动拖过才记
 
         ; ========== 倒计时浮层 ==========
+        this.CountDownShowName := true
+        this.CountDownShowBackground := true
         this.CountDownFontSize := 15        ; 倒计时字体大小
-        this.CountDownAlpha := 70           ; 倒计时透明度 (0=全透明，100=不透明)
+        this.CountDownBackgroundAlpha := 50 ; 倒计时背景可见度 (0=全透明，100=不透明)
         this.CountDownStyle := 2            ; 1时分秒 2智能 3秒
         this.CountDownPadZero := true       ; 补零（仅秒不补）
 
@@ -1451,6 +1453,13 @@ class MoveDataConfig {
 class KeyDataConfig {
     __New() {
         this.SerialStr := ""
+        this.OperationType := "屏幕"
+        this.FrontStr := "{宏设置窗口绑定}"
+        this.KeyArr := []
+        this.Type := "点击"
+        this.ClickTime := 100
+        this.ClickCount := 1
+        this.ClickInterval := 100
         this.KeyName := ""        ; 按键名（含 Joy*/Axis 等）
         this.KeyType := "点击"         ;按下 松开 点击
         this.HoldTime := 100      ; 点击时长(ms)

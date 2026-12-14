@@ -894,12 +894,7 @@ class UIMacroDesignerGui {
     }
 
     _WindowDpiScale() {
-        dpi := 0
-        if (this.ui.HasProp("wpfHwnd") && this.ui.wpfHwnd)
-            try dpi := DllCall("user32\GetDpiForWindow", "Ptr", this.ui.wpfHwnd, "UInt")
-        if (!dpi)
-            dpi := A_ScreenDPI
-        return dpi / 96.0
+        return XAMLHost.WindowDpi(this.ui.HasProp("wpfHwnd") ? this.ui.wpfHwnd : 0) / 96.0
     }
 
     _OnHandleDown(corner, state, ctrl, event) {

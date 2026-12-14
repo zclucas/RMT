@@ -280,7 +280,7 @@ Compat13_ClearRenameJournal(dir, stems) {
 }
 
 ; 只遍历宏表和指令资源里的宏字段，避免改写备注、提示正文和路径。
-Compat_RewriteMacroFiles(dir, rewriteMacro, rewriteBranches, beforeWrite := "", skipFile := "", rewriteBinding := "") {
+Compat_RewriteMacroFiles(dir, rewriteMacro, rewriteBranches, beforeWrite := "", skipFile := "", rewriteBinding := "", rewriteBreakpoints := "") {
     changed := false
     loop files, dir "\*.toml" {
         if (A_LoopFileName == skipFile)
@@ -298,6 +298,13 @@ Compat_RewriteMacroFiles(dir, rewriteMacro, rewriteBranches, beforeWrite := "", 
                     field := TomlUtil_StripKey(key)
                     if (Type(value) == "String" && RegExMatch(field, "^(?:Macro|PreMacro|PostMacro|StopMacro|[A-Za-z]+MacroArr\d+)$")) {
                         next := rewriteMacro.Call(value)
+                        if (next != value) {
+                            fields[key] := next
+                            dirty := true
+                        }
+                    }
+                    if (rewriteBreakpoints != "" && Type(value) == "String" && field == "Breakpoints") {
+                        next := rewriteBreakpoints.Call(value)
                         if (next != value) {
                             fields[key] := next
                             dirty := true

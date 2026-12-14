@@ -72,7 +72,7 @@
         pageId := ""
         if (RegExMatch(ctrl, "i)^(Translate|BtnTranslate|EditTranslate|CmbExcelBackend)"))
             pageId := "extensions"
-        else if (RegExMatch(ctrl, "i)^(Edit(Hold|PreInterval|Interval|Coord)|CmbKeyDown|CmbMacroStop|ChkNoVariable|ChkForeground|ChkContinuous|ChkAutoLoosen|StartTipAudio|EndTipAudio|StopTipAudio)"))
+        else if (RegExMatch(ctrl, "i)^(Edit(Hold|PreInterval|Interval|Coord)|CmbKeyDown|CmbMacroStop|CmbTimingTimezone|ChkNoVariable|ChkForeground|ChkContinuous|ChkAutoLoosen|StartTipAudio|EndTipAudio|StopTipAudio)"))
             pageId := "macro"
         else if (RegExMatch(ctrl, "i)^(Wheel|UIPanel|CountDown|VarMonitor|CmdTip(Pos|Width|Height|Alpha))") )
             pageId := "trigger"
@@ -246,7 +246,7 @@
             {id: "petWake", fields: [{key: "L2dWake", def: true, ctrl: "ChkL2dWake", kind: "chk", hook: "l2dWake"}, {key: "L2dWakeWords", def: "小兔小兔,若小兔", ctrl: "EditL2dWakeWords", kind: "txt"}]},
             {id: "petChat", fields: [{key: "L2dSilentMs", def: 900, ctrl: "EditL2dSilentMs", kind: "num"}, {key: "L2dListenMs", def: 15000, ctrl: "EditL2dListenMs", kind: "num"}]},
             {id: "petVoice", fields: [{key: "L2dMicId", def: "", ctrl: "CmbL2dMic", kind: "petMic"}, {key: "L2dBarge", def: false, ctrl: "ChkL2dBarge", kind: "chk", hook: "l2dBarge"}, {key: "L2dTtsEnabled", def: true, ctrl: "ChkL2dTts", kind: "chk", hook: "l2dTts"}, {key: "L2dTtsSpeed", def: 100, ctrl: "EditL2dTtsSpeed", kind: "num"}]},
-            {id: "trig", fields: [{key: "CheckForeground", def: false, ctrl: "ChkForeground", kind: "chk"}, {key: "AutoLoosenModifier", def: true, ctrl: "ChkAutoLoosen", kind: "chk"}, {key: "ContinuousTrigger", def: true, ctrl: "ChkContinuous", kind: "chk"}, {key: "MacroStopType", def: 1, ctrl: "CmbMacroStop", kind: "cmb"}, {key: "KeyDownDownType", def: 1, ctrl: "CmbKeyDownDown", kind: "cmb"}, {key: "NoVariableTip", def: false, ctrl: "ChkNoVariable", kind: "chk"}]},
+            {id: "trig", fields: [{key: "CheckForeground", def: false, ctrl: "ChkForeground", kind: "chk"}, {key: "AutoLoosenModifier", def: true, ctrl: "ChkAutoLoosen", kind: "chk"}, {key: "ContinuousTrigger", def: true, ctrl: "ChkContinuous", kind: "chk"}, {key: "MacroStopType", def: 1, ctrl: "CmbMacroStop", kind: "cmb"}, {key: "KeyDownDownType", def: 1, ctrl: "CmbKeyDownDown", kind: "cmb"}, {key: "TimingTimezone", def: "local", ctrl: "CmbTimingTimezone", kind: "timingTz"}, {key: "NoVariableTip", def: false, ctrl: "ChkNoVariable", kind: "chk"}]},
             {id: "audio", fields: [{key: "StartTipAudio", def: A_WorkingDir "\Audio\Start.wav", ctrl: "StartTipAudioCon", kind: "txt"}, {key: "EndTipAudio", def: A_WorkingDir "\Audio\End.wav", ctrl: "EndTipAudioCon", kind: "txt"}, {key: "StopTipAudio", def: A_WorkingDir "\Audio\Stop.wav", ctrl: "StopTipAudioCon", kind: "txt"}]},
             {id: "joy", fields: [{key: "TriggerJoyType", def: "Xbox", ctrl: "CmbTriggerJoyType", kind: "cmbText"}, {key: "JoyType", def: "ViGEm-Xbox", ctrl: "CmbJoyType", kind: "cmbText"}, {key: "JoyLtRtAsButton", def: true, ctrl: "ChkJoyLtRtAsButton", kind: "chk"}]},
             {id: "float", fields: [{key: "HoldFloat", def: 0, ctrl: "EditHoldFloat", kind: "num"}, {key: "PreIntervalFloat", def: 0, ctrl: "EditPreIntervalFloat", kind: "num"}, {key: "IntervalFloat", def: 0, ctrl: "EditIntervalFloat", kind: "num"}, {key: "CoordXFloat", def: 0, ctrl: "EditCoordXFloat", kind: "num"}, {key: "CoordYFloat", def: 0, ctrl: "EditCoordYFloat", kind: "num"}]},
@@ -259,7 +259,9 @@
             ; 日志页只有一张卡：通道级别、提示方式、目录都在这里，「还原本页」一起恢复。
             {id: "logChannels", fields: [{key: "LogChannelLevels", def: "system=warn,error;macro=info,warn,error", ctrl: "LogChannel_system", kind: "logChannels"}, {key: "LogWarnMode", def: 1, ctrl: "LogWarnMode_1", kind: "cmb0"}, {key: "LogErrorMode", def: 2, ctrl: "LogErrorMode_2", kind: "cmb0"}, {key: "LogDir", def: "", ctrl: "LogDirCon", kind: "txt"}]},
             {id: "wheel", fields: [{key: "FixedMenuWheel", def: false, ctrl: "WheelFixedPosCon", kind: "chk"}, {key: "MenuWheelShowTooltip", def: false, ctrl: "WheelShowTooltipCon", kind: "chk"}, {key: "MenuWheelSelectMode", def: 2, ctrl: "WheelSelectModeCon", kind: "cmb"}, {key: "MenuWheelScale", def: 100, ctrl: "WheelScaleCon", kind: "sld", val: "WheelScaleVal"}]},
-            {id: "countdown", fields: [{key: "CountDownStyle", def: 2, ctrl: "CountDownStyleCon", kind: "cmb"}, {key: "CountDownPadZero", def: true, ctrl: "CountDownPadCon", kind: "chk"}, {key: "CountDownAlpha", def: 70, ctrl: "CountDownAlphaCon", kind: "sld", val: "CountDownAlphaVal"}, {key: "CountDownFontSize", def: 15, ctrl: "CountDownFontCon", kind: "sld", val: "CountDownFontVal"}]},
+            {id: "countdown", fields: [{key: "CountDownStyle", def: 2, ctrl: "CountDownStyleCon", kind: "cmb"}
+                , {key: "CountDownShowName", def: true, ctrl: "CountDownShowNameCon", kind: "chk"}
+                , {key: "CountDownShowBackground", def: true, ctrl: "CountDownShowBackgroundCon", kind: "chk"}, {key: "CountDownPadZero", def: true, ctrl: "CountDownPadCon", kind: "chk"}, {key: "CountDownBackgroundAlpha", def: 50, ctrl: "CountDownBackgroundAlphaCon", kind: "sld", val: "CountDownBackgroundAlphaVal"}, {key: "CountDownFontSize", def: 15, ctrl: "CountDownFontCon", kind: "sld", val: "CountDownFontVal"}]},
             {id: "varMonitor", fields: [{key: "VarListenInteractive", def: false, ctrl: "VarMonitorInteractCon", kind: "chk"}, {key: "VarListenWidth", def: 400, ctrl: "VarMonitorWidthCon", kind: "sld", val: "VarMonitorWidthVal"}, {key: "VarListenHeight", def: 420, ctrl: "VarMonitorHeightCon", kind: "sld", val: "VarMonitorHeightVal"}, {key: "VarListenTransparency", def: 50, ctrl: "VarMonitorAlphaCon", kind: "sld", val: "VarMonitorAlphaVal"}, {key: "ListenVarPos", def: "", ctrl: "VarMonitorXCon", kind: "varPos"}]},
             {id: "uipanel", fields: [{key: "UIPanelBtnWidth", def: 80, ctrl: "UIPanelBtnWidthCon", kind: "sld", val: "UIPanelBtnWidthVal"}, {key: "UIPanelBtnHeight", def: 34, ctrl: "UIPanelBtnHeightCon", kind: "sld", val: "UIPanelBtnHeightVal"}, {key: "UIPanelCols", def: 3, ctrl: "UIPanelColsCon", kind: "sld", val: "UIPanelColsVal"}, {key: "UIPanelShowOnActive", def: true, ctrl: "UIPanelShowOnActiveCon", kind: "chk"}]},
             {id: "theme", fields: [{key: "AppTheme", def: "Default", ctrl: "ThemePresetCon", kind: "theme"}]},
@@ -466,6 +468,10 @@
                         RmtJoyOutputPrepare()
                     try this.ui.Update(f.ctrl, "Text", f.key == "JoyType" ? RmtJoyOutputLabel(def) : String(def))
                 }
+            case "timingTz":
+                MainSoftData.%f.key% := def
+                try this.ui.Update(f.ctrl, "SelectedIndex", 0)
+                try TimingScheduler.Rebuild()
             case "logChannels":
                 RMTLogApplyChannelConfig(def)
                 MainSoftData.%f.key% := RMTLogChannelConfigString()
@@ -481,9 +487,10 @@
                 this._ApplySettingUiScale(def)
             case "sld":
                 MainSoftData.%f.key% := def
-                try this.ui.Update(f.ctrl, "Value", String(def))
+                shown := this._ConvertSettingSliderValue(f.key, def)
+                try this.ui.Update(f.ctrl, "Value", String(shown))
                 if (f.HasOwnProp("val"))
-                    try this.ui.Update(f.val, "Text", String(def))
+                    try this.ui.Update(f.val, "Text", String(shown))
             case "varPos":
                 MainSoftData.ListenVarPos := def
                 pos := GetVariableMonitorPosition()
@@ -564,30 +571,58 @@
         this.MarkSettingDirty(ctrl)
     }
 
+    OnTimingTimezoneChanged(state, ctrl, event) {
+        idx := Integer(this.ui.Query(ctrl ">SelectedIndex"))
+        if (idx >= 1 && idx <= 15)
+            MainSoftData.TimingTimezone := String(idx - 1)
+        else if (idx >= 16 && idx <= 27)
+            MainSoftData.TimingTimezone := String(-(idx - 15))
+        else
+            MainSoftData.TimingTimezone := "local"
+        this.MarkSettingDirty(ctrl)
+        try TimingScheduler.Rebuild()
+    }
+
+    ; 监视器旧配置保存透明度，设置页显示可见度；两个方向都用相同的换算。
+    _ConvertSettingSliderValue(fieldName, value) {
+        if (fieldName == "CMDTransparency" || fieldName == "VarListenTransparency")
+            return 100 - Max(0, Min(100, value))
+        return value
+    }
+
     ; 滑块 → 写字段 + 同步数值框
     OnSettingSlider(fieldName, valName, mn, mx, state, ctrl, event) {
-        v := this.ui.Query(ctrl)
+        v := state.Get(ctrl, "")
         if (!IsNumber(v))
             return
         v := Max(mn, Min(mx, Integer(Round(Number(v)))))
-        MainSoftData.%fieldName% := v
+        stored := this._ConvertSettingSliderValue(fieldName, v)
+        if (MainSoftData.%fieldName% == stored)
+            return
+        MainSoftData.%fieldName% := stored
         this.MarkSettingDirty(ctrl)
         try this.ui.Update(valName, "Text", String(v))
     }
 
     ; 数值框 → 写字段 + 同步滑块
     OnSettingNumText(fieldName, name, mn, mx, state, ctrl, event) {
-        t := Trim(this.ui.Query(ctrl))
+        if (!state.Has(ctrl))
+            return
+        t := Trim(state[ctrl])
         if (t == "" || !IsNumber(t))
             return
         v := Max(mn, Min(mx, Integer(Round(Number(t)))))
-        MainSoftData.%fieldName% := v
-        this.MarkSettingDirty(ctrl)
-        try this.ui.Update(name, "Value", String(v))
+        MainSoftData.%fieldName% := this._ConvertSettingSliderValue(fieldName, v)
+        this.MarkSettingDirty(name)
+        try this.ui.BatchUpdate([
+            {ControlName: name, PropertyName: "Value", Value: String(v)},
+            {ControlName: ctrl, PropertyName: "Text", Value: String(v)}])
     }
 
     OnSettingBoundedIntText(fieldName, mn, mx, state, ctrl, event) {
-        t := Trim(this.ui.Query(ctrl))
+        if (!state.Has(ctrl))
+            return
+        t := Trim(state[ctrl])
         if (t == "" || !IsInteger(t)) {
             try this.ui.Update(ctrl, "Text", String(MainSoftData.%fieldName%))
             return
@@ -1618,7 +1653,6 @@
         if (fieldName == "AiAccessMode" && this.HasOwnProp("_aiAccessSyncing") && this._aiAccessSyncing)
             return
         if (fieldName == "AiAccessMode") {
-            ; 设置页的选项 Tag 用于显示权限说明，Query(ctrl) 返回的是说明而非权限名。
             index := this.ui.Query(ctrl ">SelectedIndex")
             if (!IsInteger(index) || index < 0 || index >= AiAssist.AccessLabels.Length)
                 return
@@ -1628,7 +1662,7 @@
             MainSoftData.AiAccessMode := mode
             this._AiRefreshAccess()
         } else if (fieldName == "OCRTypeValue") {
-            ; 选项 Tag 保存说明文字，且显示顺序与 RuntimeChoice 历史编号不同，需按索引映射后再转回配置编号。
+            ; 显示顺序与 RuntimeChoice 历史编号不同，按界面选项转换回配置编号。
             index := this.ui.Query(ctrl ">SelectedIndex")
             ocrChoices := ["RapidOCR", "RapidOCRLite", "Tesseract OCR", "Windows OCR"]
             if (!IsInteger(index) || index < 0 || index >= ocrChoices.Length)
