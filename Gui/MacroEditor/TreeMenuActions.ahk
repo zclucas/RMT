@@ -124,8 +124,6 @@
                     this._OpenGraphNodeEditor(GetCmdStr(paramsArr[1]), GetCmdSymbol(paramsArr[1]))
                     return
                 }
-                if (cmd == GetLang("运行") && this._RunNeedsProEditor(GetCmdStr(paramsArr[1])))
-                    cmd := GetLang("运行Pro")
                 if (PromptUsesEditor(GetCmdStr(cleanItemText)))
                     cmd := GetLang("提示")
                 if (!this.SubGuiMap.Has(cmd))

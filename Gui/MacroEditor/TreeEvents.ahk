@@ -754,8 +754,6 @@
         itemCmd := MySoftData.CmdJoyNToJoyFriendly(itemCmd)
         if (cmd == GetLang("按键") && IsJoyLegacyKeyCmd(itemCmd))
             cmd := GetLang("手柄")
-        if (cmd == GetLang("运行") && this._RunNeedsProEditor(GetCmdStr(cleanText)))
-            cmd := GetLang("运行Pro")
         if (PromptUsesEditor(itemCmd))
             cmd := GetLang("提示")
         if (!this.SubGuiMap.Has(cmd))
@@ -773,23 +771,6 @@
         catch
             return false
         return IsObject(data) && SearchModeValue(data) == 2
-    }
-
-    ; 旧「运行」若带 Pro 字段（模式/窗口/管道），编辑时打开运行Pro，避免保存时丢掉参数
-    _RunNeedsProEditor(cmdStr) {
-        paramArr := StrSplit(GetCmdStr(cmdStr), "_")
-        if (paramArr.Length < 1)
-            return false
-        try data := GetMacroCMDData(paramArr[1])
-        catch
-            return false
-        if (!IsObject(data))
-            return false
-        if (ObjHasOwnProp(data, "Mode") && IsNumber(data.Mode) && Integer(data.Mode) > 1)
-            return true
-        if (ObjHasOwnProp(data, "Option") && IsNumber(data.Option) && Integer(data.Option) != 1)
-            return true
-        return ObjHasOwnProp(data, "StdIn") || ObjHasOwnProp(data, "SaveNameArr") || ObjHasOwnProp(data, "Encoding")
     }
 
     ; 是否为「图形开始节点」序列码（逻辑树中的图入口指令）
