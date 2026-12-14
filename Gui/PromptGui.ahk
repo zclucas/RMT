@@ -251,7 +251,7 @@ class PromptGui {
         if (kind == "timestamp")
             return this.AddEditableCombo(target, name, GetGuiVarArr("timeVars", "timestamp"))
         if (kind == "name") {
-            items := name == "PasteName" ? GetGuiVarReferences() : GetGuiVarReferences("text")
+            items := name == "PasteName" ? GetGuiVarReferences("customText") : GetGuiVarReferences("text")
             return this.AddEditableCombo(target, name, items).IsTextSearchEnabled("False")
         }
         if (isChoice) {
@@ -293,7 +293,7 @@ class PromptGui {
             CmdEditorForm.IconButton(target, "Browse" name, 0xE8E5, tip).Grid_Column(2)
                 .Height(28).MinHeight(28).FontSize(13).SetProp("AutomationProperties.Name", GetLang(tip))
             if (name == "ImagePath")
-                return this.AddEditableCombo(target, name, GetGuiVarReferences()).IsTextSearchEnabled("False")
+                return this.AddEditableCombo(target, name, GetGuiVarReferences("customText")).IsTextSearchEnabled("False")
         }
         box := CmdEditorForm.TextBox(target, name, kind == "multiline" ? 112 : 28)
         if (name == "Duration" || name == "FlashDuration") {

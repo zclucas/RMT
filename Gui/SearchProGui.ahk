@@ -695,7 +695,7 @@ class SearchProGui {
                 ? this.Data.SuperMultiPointTolerance : 8
             this.MultiPointMode := SearchMatchMode(this.Data)
             this._SyncImageProcessBtn()
-            this._SetCombo("ImagePathCon", this.DLVariableArr, this.Data.SearchImagePath)
+            this._SetCombo("ImagePathCon", GetGuiVarArr("customText"), this.Data.SearchImagePath)
             this._SetImage(this.Data.SearchImagePath)
             this._SetCombo("HexColorCon", GetGuiVarArr("color"), GetBuiltinVarName(this.Data.SearchColor, true))
             this._SetCombo("TextCon", GetGuiVarArr("text"), GetBuiltinVarName(this.Data.SearchText, true))
@@ -953,7 +953,7 @@ class SearchProGui {
         if (this._coordinateIsWin != isWin) {
             this._coordinateIsWin := isWin
             for field in ["StartPosX", "StartPosY", "EndPosX", "EndPosY"] {
-                items := isWin ? this.DLVariableArr : GetGuiVarArr(StrLower(SubStr(field, -1)))
+                items := GetGuiVarArr(GuiCoordinateCategory(field, !isWin))
                 this._SetCombo(field "Con", items, this.ui.Query(field "Con"))
             }
         }

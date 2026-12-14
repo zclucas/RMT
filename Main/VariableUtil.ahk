@@ -159,6 +159,44 @@ RegisterHandleVariableRows(data) {
     }
 }
 
+GuiCoordinateCategory(field, includeBuiltin) {
+    axis := SubStr(field, -1)
+    return includeBuiltin ? StrLower(axis) : "custom" StrUpper(axis)
+}
+
+; 同名多种来源或用途未知时保留候选。customX/customY 等只提供自定义变量。
+GuiVariableMatches(kind, categories) {
+    if (kind == "")
+        return true
+    for category in categories {
+        if (category == "all" || category == kind)
+            return true
+        switch category {
+            case "customX", "customY", "x", "y":
+                if (kind == "number" || kind == StrLower(SubStr(category, -1)))
+                    return true
+            case "number":
+                switch kind {
+                    case "count", "x", "y", "calendar", "hour", "minute", "second", "timestamp":
+                        return true
+                }
+            case "count", "scalar", "state":
+                if (kind == "number" || kind == "count")
+                    return true
+            case "text":
+                if (kind == "clipboard" || kind == "dateText" || kind == "clockText")
+                    return true
+            case "customText", "clipboard", "clockText", "color":
+                if (kind == "text" || kind == "clipboard")
+                    return true
+            case "handle", "hour", "minute", "second", "timestamp":
+                if (kind == "number")
+                    return true
+        }
+    }
+    return false
+}
+
 ; 无类别时只列自定义变量，供保存结果等字段使用。
 GetGuiVarArr(categories*) {
     reserved := Map()
@@ -187,7 +225,8 @@ GetGuiVarArr(categories*) {
         for name in source {
             if (CustomVariableNameError(name) == "" && !reserved.Has(name) && !seen.Has(name)) {
                 seen[name] := true
-                items.Push(name)
+                if (!categories.Length || GuiVariableMatches(GetCustomVariableKind(name), categories))
+                    items.Push(name)
             }
         }
     }
@@ -197,7 +236,7 @@ GetGuiVarArr(categories*) {
             case "all": names := GetSpecialVarArr()
             case "text": names := GetBuiltinVarNames("clipboard", "dateText", "clockText")
             case "number": names := GetBuiltinVarNames("count", "x", "y", "calendar", "hour", "minute", "second", "timestamp")
-            case "timeVars": continue
+            case "timeVars", "scalar", "state", "customX", "customY", "customText": continue
             default: names := GetBuiltinVarNames(category)
         }
         for name in names {
@@ -249,100 +288,115 @@ GetVarName(Name) {
     return InStr(Name, "❖") ? Name : GetLangKey(Name)
 }
 
-; 下拉图标表示指令能确定的用途，不参与运行时类型判断。
-GetBuiltinVariableIcon(value) {
+; 只根据写入来源推断下拉候选，不限制手动输入或运行时取值。
+GetBuiltinVariableKind(value) {
     name := GetBuiltinVarName(Trim(value, "{}"))
     for category, names in GetBuiltinVarGroups() {
         for key in names {
-            if (key != name)
-                continue
-            switch category {
-                case "count": return Chr(0xE8EE)
-                case "handle": return Chr(0xE737)
-                case "color": return Chr(0xE790)
-                case "x", "y": return Chr(0xE962)
-                case "clipboard": return Chr(0xE77F)
-                case "calendar", "dateText": return Chr(0xE787)
-                default: return Chr(0xE823)
-            }
+            if (key == name)
+                return category
         }
     }
     return ""
 }
 
-VariableValueIcon(value) {
-    if (RegExMatch(value, "^\{([^{}\r\n]+)\}$", &reference))
-        return GetBuiltinVariableIcon(reference[1])
-    if (InStr(value, "{") || InStr(value, "}"))
-        return ""
-    return IsNumber(value) ? Chr(0xE8EF) : Chr(0xE8D2)
+VariableKindIcon(kind) {
+    switch kind {
+        case "count": return Chr(0xE8EE)
+        case "handle": return Chr(0xE737)
+        case "color": return Chr(0xE790)
+        case "x", "y": return Chr(0xE962)
+        case "clipboard": return Chr(0xE77F)
+        case "calendar", "dateText": return Chr(0xE787)
+        case "timestamp", "hour", "minute", "second", "clockText": return Chr(0xE823)
+        case "number": return Chr(0xE8EF)
+        case "text": return Chr(0xE8D2)
+        case "state": return Chr(0xE73E)
+    }
+    return ""
 }
 
-VariableIconOutput(outputs, name, glyph := "") {
+GetBuiltinVariableIcon(value) => VariableKindIcon(GetBuiltinVariableKind(value))
+
+VariableValueKind(value) {
+    if (RegExMatch(value, "^\{([^{}\r\n]+)\}$", &reference))
+        return GetBuiltinVariableKind(reference[1])
+    if (InStr(value, "{") || InStr(value, "}"))
+        return ""
+    return IsNumber(value) ? "number" : "text"
+}
+
+VariableKindOutput(outputs, name, kind := "") {
     name := Trim(String(name))
     if (name != "" && CustomVariableNameError(name) == "")
-        outputs[name] := outputs.Has(name) && outputs[name] != glyph ? "" : glyph
+        outputs[name] := outputs.Has(name) && outputs[name] != kind ? "" : kind
 }
 
 RegisterVariableIconTypes(cmd, data) {
     if (!data.HasOwnProp("SerialStr") || data.SerialStr == "")
         return
     BrowserElementInfo.RegisterReferenceSource(cmd, data)
-    if (!MySoftData.HasOwnProp("VariableIconSources"))
-        MySoftData.VariableIconSources := Map()
+    if (!MySoftData.HasOwnProp("VariableKindSources"))
+        MySoftData.VariableKindSources := Map()
     outputs := Map()
-    number := Chr(0xE8EF), text := Chr(0xE8D2), coord := Chr(0xE962), clock := Chr(0xE823)
     switch cmd {
         case "搜索", "搜索Pro", "搜索All", "搜索Combo":
             if (SearchModeValue(data) != 0 && data.AllSaveName != "")
                 MySoftData.GlobalArrMap[data.AllSaveName] := true
             if (data.ResultToggle) {
-                yes := VariableValueIcon(data.TrueValue), no := VariableValueIcon(data.FalseValue)
-                VariableIconOutput(outputs, data.ResultSaveName, yes == no ? yes : "")
+                yes := VariableValueKind(data.TrueValue), no := VariableValueKind(data.FalseValue)
+                VariableKindOutput(outputs, data.ResultSaveName, yes == no ? yes : "")
             }
             if (data.CoordToogle) {
-                VariableIconOutput(outputs, data.CoordXName, coord)
-                VariableIconOutput(outputs, data.CoordYName, coord)
+                VariableKindOutput(outputs, data.CoordXName, "x")
+                VariableKindOutput(outputs, data.CoordYName, "y")
             }
         case "变量", "变量提取", "运算":
             for i, enabled in data.ToggleArr {
                 if (!enabled)
                     continue
-                glyph := ""
+                kind := ""
                 name := cmd == "运算" ? data.UpdateNameArr[i] : data.VariableArr[i]
                 if (cmd == "运算")
-                    glyph := number
+                    kind := "number"
                 else if (cmd == "变量") {
                     type := CmdEnumOpera(data.OperaTypeArr[i])
                     if (type == "随机数值" || type == "数值")
-                        glyph := number
+                        kind := "number"
                     else if (type == "赋值")
-                        glyph := VariableValueIcon(data.CopyVariableArr[i])
+                        kind := VariableValueKind(data.CopyVariableArr[i])
                     else if (type == "字符")
-                        glyph := text
+                        kind := "text"
                     else if (type == "系统" || type == "时间")
-                        glyph := GetBuiltinVariableIcon(data.CopyVariableArr[i])
+                        kind := GetBuiltinVariableKind(data.CopyVariableArr[i])
                 }
-                VariableIconOutput(outputs, name, glyph)
+                VariableKindOutput(outputs, name, kind)
             }
         case "窗口信息", "窗口操作", "窗口管理":
             for i, label in WindowInfoFields(data.ActionType) {
                 field := "ResultVar" i
                 if (data.HasOwnProp(field) && data.ActionType != "匹配窗口列表") {
-                    glyph := label == "句柄" ? Chr(0xE737) : InStr(label, "坐标") ? coord
-                        : (label == "标题" || label == "类名" || label == "进程名" || label == "程序路径") ? text : number
-                    VariableIconOutput(outputs, data.%field%, glyph)
+                    kind := label == "句柄" ? "handle" : InStr(label, "坐标") ? StrLower(SubStr(label, -1))
+                        : (label == "标题" || label == "类名" || label == "进程名" || label == "程序路径") ? "text" : "number"
+                    VariableKindOutput(outputs, data.%field%, kind)
                 }
             }
         case "浏览器":
             if (BrowserActions.Action(data.ActionType) == "标签页信息") {
                 for field, name in BrowserPageInfo.OutputVariables(data)
-                    VariableIconOutput(outputs, name, text)
+                    VariableKindOutput(outputs, name, "text")
             } else if (BrowserElementInfo.IsRead(BrowserActions.Action(data.ActionType))) {
-                for label, field in BrowserElementInfo.Outputs(BrowserActions.Action(data.ActionType))
-                    VariableIconOutput(outputs, InputField(data, field, ""), field == "ElementStateVar" || field == "ElementRefVar" || field == "ElementTabIdVar" || field == "ElementHtmlVar" ? text : field == "ElementValueVar" ? "" : number)
+                for label, field in BrowserElementInfo.Outputs(BrowserActions.Action(data.ActionType)) {
+                    if (InStr(label, "坐标"))
+                        kind := StrLower(SubStr(label, -1))
+                    else if (field == "ElementStateVar" || field == "ElementRefVar" || field == "ElementTabIdVar" || field == "ElementHtmlVar")
+                        kind := "text"
+                    else
+                        kind := field == "ElementValueVar" ? "" : "number"
+                    VariableKindOutput(outputs, InputField(data, field, ""), kind)
+                }
             } else if (data.HasOwnProp("SaveVar"))
-                VariableIconOutput(outputs, data.SaveVar, "")
+                VariableKindOutput(outputs, data.SaveVar, "")
         default:
             ; 其他写入入口先登记为未知，避免同名变量保留另一条指令的类型。
             rules := MySoftData.HasProp("DataClassMap") && MySoftData.DataClassMap.Has(cmd)
@@ -351,45 +405,48 @@ RegisterVariableIconTypes(cmd, data) {
                 "ClassVar", "HwndVar", "StateVar", "ValueVar", "XVar", "YVar", "WindowXVar", "WindowYVar", "WidthVar", "HeightVar"] {
                 if (!data.HasOwnProp(field) || !rules.Get(field, true))
                     continue
-                glyph := ""
+                kind := ""
                 if (cmd == "控件信息") {
                     if (field == "HwndVar")
-                        glyph := Chr(0xE737)
+                        kind := "handle"
                     else if (field == "XVar" || field == "YVar" || field == "WindowXVar" || field == "WindowYVar")
-                        glyph := coord
+                        kind := StrLower(SubStr(field, -4, 1))
                     else if (field == "WidthVar" || field == "HeightVar")
-                        glyph := number
+                        kind := "number"
                     else if (field == "StateVar")
-                        glyph := text
+                        kind := "text"
                 } else if (cmd == "按键检测" || cmd == "手柄检测")
-                    glyph := Chr(0xE73E)
-                VariableIconOutput(outputs, data.%field%, glyph)
+                    kind := "state"
+                VariableKindOutput(outputs, data.%field%, kind)
             }
     }
-    MySoftData.VariableIconSources[data.SerialStr] := outputs
-    MySoftData.VariableIconsDirty := true
+    MySoftData.VariableKindSources[data.SerialStr] := outputs
+    MySoftData.VariableKindsDirty := true
 }
 
 GetVariableDropdownIcon(value) {
     name := Trim(value, "{}")
-    if ((builtin := GetBuiltinVariableIcon(name)) != "")
-        return builtin
-    if (MySoftData.HasOwnProp("VariableIconSources")) {
-        if (!MySoftData.HasOwnProp("VariableIconsDirty") || MySoftData.VariableIconsDirty) {
-            icons := Map()
-            for _, outputs in MySoftData.VariableIconSources {
-                for key, glyph in outputs
-                    icons[key] := icons.Has(key) && icons[key] != glyph ? "" : glyph
+    kind := GetBuiltinVariableKind(name)
+    return VariableKindIcon(kind != "" ? kind : GetCustomVariableKind(name))
+}
+
+GetCustomVariableKind(name) {
+    if (MySoftData.HasOwnProp("VariableKindSources")) {
+        if (!MySoftData.HasOwnProp("VariableKindsDirty") || MySoftData.VariableKindsDirty) {
+            kinds := Map()
+            for _, outputs in MySoftData.VariableKindSources {
+                for key, kind in outputs
+                    kinds[key] := kinds.Has(key) && kinds[key] != kind ? "" : kind
             }
-            MySoftData.VariableIcons := icons
-            MySoftData.VariableIconsDirty := false
+            MySoftData.VariableKinds := kinds
+            MySoftData.VariableKindsDirty := false
         }
-        if (MySoftData.VariableIcons.Has(name))
-            return MySoftData.VariableIcons[name]
+        if (MySoftData.VariableKinds.Has(name))
+            return MySoftData.VariableKinds[name]
     }
     if (MySoftData.HasOwnProp("HandleVarMap") && MySoftData.HandleVarMap.Has(name))
-        return Chr(0xE737)
+        return "handle"
     if (MySoftData.HasOwnProp("TimeVarMap") && MySoftData.TimeVarMap.Has(name))
-        return Chr(0xE823)
+        return "timestamp"
     return ""
 }

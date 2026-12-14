@@ -557,7 +557,7 @@ class MacroGraphHandlersMixin {
         this.ui.Update("MPPosYRow_" id "Label", "Text", GetLang(isABDrag || isSimpleDrag || modeZh == "相对移动" ? "" : "坐标位置Y"))
         useScreen := modeZh == "绝对移动" && CmdEnumRef(data.HasOwnProp("RefMode") ? data.RefMode : "屏幕") != "窗口"
         for name in ["MPPosX", "MPPosY", "MPEndX", "MPEndY"]
-            this._SetVariableComboItems(name "_" id, useScreen ? GetGuiVarArr(StrLower(SubStr(name, -1))) : GetGuiVarArr())
+            this._SetVariableComboItems(name "_" id, GetGuiVarArr(GuiCoordinateCategory(name, useScreen)))
 
         ; 移动次数 / 每次间隔：仅游戏视角显示；同步控件值
         this.ui.Update("MPCount_" id, "Text", ObjHasOwnProp(data, "Count") ? data.Count : "1")
@@ -679,7 +679,7 @@ class MacroGraphHandlersMixin {
         c := this._SearchTypeClass(st)
         if (this._IsNodePro(id)) {
             for name in ["SStartX", "SStartY", "SEndX", "SEndY"] {
-                items := c.isWin ? GetGuiVarArr() : GetGuiVarArr(StrLower(SubStr(name, -1)))
+                items := GetGuiVarArr(GuiCoordinateCategory(name, !c.isWin))
                 this._SetVariableComboItems(name "_" id, items)
             }
         }

@@ -6,6 +6,8 @@
 ; =====================================================================
 
 class VariableGui {
+    _playHotkeys := []
+
     __new() {
         this.ParentTile := ""
         this.ui := ""
@@ -72,46 +74,45 @@ class VariableGui {
         ; === 标题栏：变量列表自带滚动并用 * 铺满；外层 BodyScroll 会把拉高变成留白 ===
         chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight, , , , , , false)
 
+        ; 沿用公共标题栏的执行、手册顺序，在两者之间插入变量说明。
+        info := XAMLHost.AddTitleChromeBtn(chrome.Btns, "BtnSystemVarHelp", titleHeight, Chr(0xE946),
+            "Visible", "{StaticResource TitleBarChromeButton}", XAMLHost.CmdChromeBtnWidth(), XAMLHost.CmdTitleGlyphSize())
+        info.ToolTip(GetLang("系统变量说明")).SetProp("AutomationProperties.Name", GetLang("系统变量说明"))
+            .VerticalAlignment("Center").Margin("0")
+        buttons := chrome.Btns.Children()
+        for i, button in buttons {
+            if (button == chrome.Help) {
+                buttons.InsertAt(i, buttons.Pop())
+                break
+            }
+        }
+
         ; === 内容 ===
         body := main.Add("Grid").Grid_Row(1).Margin("16,8,16,12")
         body.Rows("36", "22", "*", "40")
 
-        ; 行0：备注 + 存在则不改 + 帮助
-        top := body.Add("Grid").Grid_Row(0)
-        top.Cols("*", "*")
-        remark := top.Add("Grid").Grid_Column(0).Cols(CmdEditorForm.LabelWidth(), "200")
-        CmdEditorForm.Label(remark, "备注").Grid_Column(0).VerticalAlignment("Center")
+        ; 行0：存在则不改 / 备注
+        top := body.Add("Grid").Grid_Row(0).Cols(CmdEditorForm.PairColumns()*)
+        CmdEditorForm.Label(top, "备注").Grid_Column(3).VerticalAlignment("Center")
             .Foreground("{DynamicResource TextMain}").FontWeight("Bold")
-        CmdEditorForm.TextBox(remark, "RemarkCon", 26).Grid_Column(1).Width(200).VerticalAlignment("Center")
-            .HorizontalAlignment("Left")
-        ; 值列起点为内容中线左侧 19，与居中的 602 宽变量行保持一致。
-        options := top.Add("Grid").Grid_Column(1).Margin("-19,0,0,0").HorizontalAlignment("Left").Cols("Auto", "28")
-        ignore := options.Add("CheckBox").Grid_Column(0).Name("IsIgnoreExist").Content(GetLang("如果变量存在则不改变数值"))
+        CmdEditorForm.TextBox(top, "RemarkCon", 26).Grid_Column(4).VerticalAlignment("Center")
+        ignore := top.Add("CheckBox").Grid_Column(0).Grid_ColumnSpan(2).HorizontalAlignment("Left")
+            .Name("IsIgnoreExist").Content(GetLang("如果变量存在则不改变数值"))
             .VerticalAlignment("Center").Margin("0,0,8,0").Padding("0").Foreground("{DynamicResource TextMain}")
         ignore.InjectResources(this._IgnoreExistStyle())
-        help := options.Add("Border").Grid_Column(1).Name("BtnHelp").Width(22).Height(22).MinHeight(22).Padding("0")
-            .VerticalAlignment("Center").Cursor("Help").Focusable("False")
-            .ToolTip(VariableGui.SystemVarHelpTip())
-            .Background("{DynamicResource ControlBg}")
-            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
-            .SetProp("ToolTipService.InitialShowDelay", "0")
-            .SetProp("ToolTipService.ShowDuration", "600000")
-        help.Add("TextBlock").Text(Chr(0xE946)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets")
-            .FontSize(12).HorizontalAlignment("Center").VerticalAlignment("Center")
-            .Foreground("{DynamicResource TextSub}").IsHitTestVisible("False")
 
         ; 列标题放在外框上方，与滚动区预留的滚动条宽度对齐。
-        body.Add("StackPanel").Grid_Row(1).Name("VarHeaderPanel").Margin("1,0,9,0").HorizontalAlignment("Center")
+        body.Add("StackPanel").Grid_Row(1).Name("VarHeaderPanel").Margin("7,0,15,0")
 
         ; 行2：变量框随窗口高度伸缩；行多时在框内滚动
         ; 加号行放在 VarRowsPanel 外，ClearItems 重建行时不会拆掉添加钮（与运算编辑器一致）
-        box := body.Add("Border").Grid_Row(2).MinHeight(168).Padding("0,4")
+        box := body.Add("Border").Grid_Row(2).Padding("0,4")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").CornerRadius("4")
             .Background("{DynamicResource ControlBg}").SnapsToDevicePixels("True")
         sv := box.Add("ScrollViewer").MinHeight("0")
             .VerticalScrollBarVisibility("Auto").HorizontalScrollBarVisibility("Disabled")
             .Style("{StaticResource VarThemedSV}")
-        varHost := sv.Add("StackPanel").HorizontalAlignment("Center")
+        varHost := sv.Add("StackPanel").Margin("6,0")
         varHost.Add("StackPanel").Name("VarRowsPanel")
         plusRow := varHost.Add("StackPanel").Orientation("Horizontal").Height(28).Margin("0,2,0,0")
             .HorizontalAlignment("Center")
@@ -130,7 +131,7 @@ class VariableGui {
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        CmdEditorForm.ApplyWindowSize(this.ui, title, 708, this.OwnerHwnd, Map("Height", 330))
+        CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd, Map("Height", 362))
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', this._VarScrollStyles() . XamlFluentButtonStyle(true))
 
@@ -138,7 +139,8 @@ class VariableGui {
         this.ui.OnEvent("Window", "Closing", XamlWin.BindCurrent(this, "OnWindowClosing"))
         this.ui.OnEvent("Window", "LoadedHwnd", XamlWin.BindCurrent(this, "OnWindowLoad"))
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCancelClick"))
-        BindCmdEditorChrome(this.ui, "#指令手册/变量")
+        this.ui.OnEvent("BtnSystemVarHelp", "Click", XamlWin.BindCurrent(this, "OnSystemVarHelp"))
+        BindCmdEditorChrome(this.ui, "#指令手册/变量", XamlWin.BindCurrent(this, "TriggerMacro"), "!l")
         this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "OnClickSureBtn"))
         this.ui.OnEvent("BtnAddVar", "Click", ObjBindMethod(this, "OnAddVarRow"))
         ; 行内 OpType/EditChar/DelRow 在 _RebuildRows / 增量追加时绑定
@@ -150,9 +152,12 @@ class VariableGui {
 
     OnWindowLoad(state, ctrl, event) {
         XamlWin.OnLoadTheme(this.ui)
+        this._playHotkeys := WinHotkey.Register(["!l"], XamlWin.BindCurrent(this, "TriggerMacro"), this.Hwnd(), true)
     }
 
     OnWindowClosing(state, ctrl, event) {
+        WinHotkey.UnregisterAll(this._playHotkeys)
+        this._playHotkeys := []
         if (this.OwnerHwnd != "" && MainSoftData.IsModalSubGui) {
             try SafeGuiFromHwnd(this.OwnerHwnd).Opt("-Disabled")
         }
@@ -165,6 +170,8 @@ class VariableGui {
     }
 
     _CloseWindow() {
+        WinHotkey.UnregisterAll(this._playHotkeys)
+        this._playHotkeys := []
         if (IsObject(this.ui)) {
             try this.ui.Update("Window", "Close", "")
         }
@@ -284,9 +291,9 @@ class VariableGui {
     }
 
     _VarColumnsXml() {
-        return '<Grid.ColumnDefinitions><ColumnDefinition Width="180"/><ColumnDefinition Width="8"/>'
+        return '<Grid.ColumnDefinitions><ColumnDefinition Width="1.3*"/><ColumnDefinition Width="8"/>'
             . '<ColumnDefinition Width="90"/><ColumnDefinition Width="8"/>'
-            . '<ColumnDefinition Width="139"/><ColumnDefinition Width="8"/><ColumnDefinition Width="139"/>'
+            . '<ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/>'
             . '<ColumnDefinition Width="8"/><ColumnDefinition Width="22"/></Grid.ColumnDefinitions>'
     }
 
@@ -318,7 +325,7 @@ class VariableGui {
         copyOn := type == "赋值" || type == "系统" || type == "时间"
         randomVisibility := random ? "Visible" : "Collapsed"
         ; 跨列值区域随列宽伸展，右侧留出布局取整余量，避免边框裁切。
-        return '<Grid ' ns ' Height="32" HorizontalAlignment="Center">' this._VarColumnsXml()
+        return '<Grid ' ns ' Height="32">' this._VarColumnsXml()
             . '<Grid Grid.Column="0" Name="VarCell' i '">'
             . '<ComboBox Name="Var' i '" IsEditable="True"' combo '/></Grid>'
             . '<ComboBox Grid.Column="2" Name="OpType' i '"' combo '>' opItems '</ComboBox>'
@@ -505,7 +512,12 @@ class VariableGui {
             this._charEditGui.OwnerHwnd := ""
     }
 
-    static SystemVarHelpTip() {
+    OnSystemVarHelp(*) {
+        RmtDialog._Show("", GetLang("系统变量说明"), [GetLang("确定")], Chr(0xE946),
+            "{DynamicResource Accent}", this.Hwnd(), "", ObjBindMethod(this, "_SystemHelpBody"))
+    }
+
+    _SystemHelpBody(panel) {
         entries := [
             "循环次数：如指令上级存在 循环 指令，则该变量为该循环体执行的次数",
             "宏循环次数：配置整体执行的次数",
@@ -529,37 +541,6 @@ class VariableGui {
             "时分文本：当前时分，格式为 HH:mm（如 19:46）",
             "时分秒文本：当前时分秒，格式为 HH:mm:ss（如 19:46:58）"
         ]
-        tip := GetLang("系统变量说明")
-        for line in entries
-            tip .= "`n" GetLang(line)
-        return tip
-    }
-
-    ; 保留旧弹窗体构建入口，避免其它引用断裂（现已改为悬停提示）
-    _SystemHelpBody(panel) {
-        entries := [
-            "循环次数：如指令上级存在 循环 指令，则该变量为该循环体执行的次数",
-            "宏循环次数：配置整体执行的次数",
-            "运行时句柄ID：实时获取当前鼠标窗口句柄ID",
-            "运行时鼠标颜色：实时获取当前鼠标指针下颜色（形如EEFF44）",
-            "运行时坐标X：实时获取当前鼠标X",
-            "运行时坐标Y：实时获取当前鼠标Y",
-            "运行时剪切板：仅剪切板是文本时有效，否则变量值为「空」",
-            "运行时时间戳：当前Unix时间戳（毫秒）",
-            "运行时年：当前年份（形如2026）",
-            "运行时月：当前月份（形如4）",
-            "运行时周：当前是一年中的第几周（形如41）",
-            "运行时星期：形如1-7，1代表周一",
-            "运行时日：当前日（形如12）",
-            "运行时时：当前小时（形如19）",
-            "运行时分：当前分钟（形如46）",
-            "运行时秒：当前秒（形如58）",
-            "运行时窗口坐标X：鼠标相对所在窗口客户区的X坐标",
-            "运行时窗口坐标Y：鼠标相对所在窗口客户区的Y坐标"
-        ]
-        entries.Push("日期文本：当前日期，格式为 yyyy-MM-dd（如 2026-04-12）",
-            "时分文本：当前时分，格式为 HH:mm（如 19:46）",
-            "时分秒文本：当前时分秒，格式为 HH:mm:ss（如 19:46:58）")
         tabs := panel.Add("TabControl").Name("SystemHelpTabs").SelectedIndex(0)
             .Background("{DynamicResource BgColor}").BorderThickness("0")
         tabs.InjectResources(this._SystemHelpTabStyles())
@@ -619,6 +600,65 @@ class VariableGui {
                 .HorizontalAlignment("Left").Margin("0,2,0,0")
             detail.Add("TextBlock").Grid_Column(1).Text(description).TextWrapping("Wrap")
         }
+    }
+
+    ; 复用运行时的赋值与引用解析。内置变量优先解析，其他引用在这里
+    ; 截止，不读取真实的全局变量。编辑器中按第一轮循环预览。
+    class PreviewVariables {
+        usedCustom := false
+        Has(name) => true
+        __Item[name] {
+            get {
+                if (Trim(name) == "")
+                    throw ValueError()
+                if (name == "循环次数" || name == "宏循环次数")
+                    return 1
+                this.usedCustom := true
+                return 10
+            }
+        }
+    }
+
+    TriggerMacro(*) {
+        if (!this.CheckIfValid())
+            return
+        this._ReadVariableRows()
+        RmtDialog.Info(this._PreviewResult(), GetLang("变量预览"), this.Hwnd())
+    }
+
+    _PreviewResult() {
+        vars := VariableGui.PreviewVariables()
+        preview := {Items: [{VariableMap: vars}]}
+        result := ""
+        for i, name in this.Data.VariableArr {
+            if (!this.Data.ToggleArr[i])
+                continue
+            type := this.Data.OperaTypeArr[i]
+            source := this.Data.CopyVariableArr[i]
+            try {
+                switch type {
+                    case "删除":
+                        result .= Format(GetLang("将删除变量「{1}」"), name) "`n"
+                        continue
+                    case "赋值":
+                        TryGetAssignmentValue(&value, preview, 1, source)
+                    case "随机数值":
+                        TryGetVarValue(&low, this.Data.MinVariableArr[i], false, vars)
+                        TryGetVarValue(&high, this.Data.MaxVariableArr[i], false, vars)
+                        value := Random(low, high)
+                    case "系统", "时间":
+                        TryGetVarValue(&value, source, false, vars)
+                    default:
+                        throw ValueError()
+                }
+                result .= name " = " value "`n"
+            } catch {
+                result .= name " — " GetLang("无法预览该值") "`n"
+            }
+        }
+        if (vars.usedCustom)
+            result .= "`n" GetLang("预览时自定义变量按 10 计算。")
+        return RTrim(result, "`n")
     }
 
     OnClickSureBtn(state, ctrl, event) {

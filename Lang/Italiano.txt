@@ -4096,3 +4096,7 @@ Excel 的 AHK 兼容方式需要安装 Microsoft Excel；也可在设置中改�
 电脑声音=Audio di sistema
 麦克风=Microfono
 全部接收=Entrambi
+变量预览=Anteprima delle variabili
+将删除变量「{1}」=La variabile «{1}» verrà eliminata.
+无法预览该值=Impossibile visualizzare questo valore
+预览时自定义变量按 10 计算。=Nell’anteprima le variabili personalizzate valgono 10.

@@ -400,19 +400,19 @@ class WindowManageGui {
             for axis in ["X", "Y"] {
                 field := "Pos" axis
                 name := field "Con"
-                items := actionKey == "相对移动" ? GetGuiVarArr() : GetGuiVarArr(StrLower(axis))
+                items := actionKey == "相对移动" ? GetGuiVarArr("scalar") : GetGuiVarArr(StrLower(axis))
                 this._SetCombo(name, items, this._syncing ? GetLang(this.Data.%field%) : this.ui.Query(name))
             }
         }
         if (isShowSize) {
-            vars := GetGuiVarArr()
+            vars := GetGuiVarArr("scalar")
             this._SetCombo("WidthCon", vars, this._syncing ? this.Data.Width : this.ui.Query("WidthCon"))
             this._SetCombo("HeightCon", vars, this._syncing ? this.Data.Height : this.ui.Query("HeightCon"))
         }
         if (isShowTitle)
             this._SetCombo("NewTitleCon", GetGuiVarReferences("text"), this._syncing ? TranslateBuiltinVarReferences(this.Data.NewTitle, true) : this.ui.Query("NewTitleCon"))
         if (isShowTransparency) {
-            this._SetCombo("TransparencyCon", GetGuiVarArr(), this._syncing ? this.Data.Transparency : this.ui.Query("TransparencyCon"))
+            this._SetCombo("TransparencyCon", GetGuiVarArr("scalar"), this._syncing ? this.Data.Transparency : this.ui.Query("TransparencyCon"))
             for p in ["0%", "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%"]
                 this._ComboPush("TransparencyCon", "AddItem", p)
         }

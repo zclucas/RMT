@@ -180,7 +180,7 @@ class IntervalGui {
         global MySoftData
         cmd := RMTParseErrHandle(cmd).cmd
         cmdArr := cmd != "" ? StrSplit(cmd, "_") : []
-        DLVarArr := GetGuiVarArr("count")
+        DLVarArr := GetGuiVarArr("scalar")
         this.Data := IntervalData()
         SplitSerialTextAndNumbers(cmdArr.Length >= 1 ? cmdArr[1] : "", &textOnly, &numbersOnly)
         if (numbersOnly != "" && MySoftData.DataFileMap.Has(textOnly)) {

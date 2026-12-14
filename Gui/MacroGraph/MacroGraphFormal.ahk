@@ -657,13 +657,13 @@ class MacroGraphFormalMixin {
 
         ; 起始X | 起始Y
         r := body.Add("StackPanel").Orientation("Horizontal").Margin("0,5,0,0")
-        this._ProCellEdit(r, "ExSXRow_" id, GetLang("起始X"), "ExSX_" id, isWin ? varList : GetGuiVarArr("x"), GetLang(d.HasOwnProp("startPosX") ? d.startPosX : 0), isOcr, LW, CW, false)
-        this._ProCellEdit(r, "ExSYRow_" id, GetLang("起始Y"), "ExSY_" id, isWin ? varList : GetGuiVarArr("y"), GetLang(d.HasOwnProp("startPosY") ? d.startPosY : 0), isOcr, LW, CW, true)
+        this._ProCellEdit(r, "ExSXRow_" id, GetLang("起始X"), "ExSX_" id, GetGuiVarArr(isWin ? "customX" : "x"), GetLang(d.HasOwnProp("startPosX") ? d.startPosX : 0), isOcr, LW, CW, false)
+        this._ProCellEdit(r, "ExSYRow_" id, GetLang("起始Y"), "ExSY_" id, GetGuiVarArr(isWin ? "customY" : "y"), GetLang(d.HasOwnProp("startPosY") ? d.startPosY : 0), isOcr, LW, CW, true)
 
         ; 终止X | 终止Y
         r := body.Add("StackPanel").Orientation("Horizontal").Margin("0,5,0,0")
-        this._ProCellEdit(r, "ExEXRow_" id, GetLang("终止X"), "ExEX_" id, isWin ? varList : GetGuiVarArr("x"), GetLang(d.HasOwnProp("endPosX") ? d.endPosX : A_ScreenWidth), isOcr, LW, CW, false)
-        this._ProCellEdit(r, "ExEYRow_" id, GetLang("终止Y"), "ExEY_" id, isWin ? varList : GetGuiVarArr("y"), GetLang(d.HasOwnProp("endPosY") ? d.endPosY : A_ScreenHeight), isOcr, LW, CW, true)
+        this._ProCellEdit(r, "ExEXRow_" id, GetLang("终止X"), "ExEX_" id, GetGuiVarArr(isWin ? "customX" : "x"), GetLang(d.HasOwnProp("endPosX") ? d.endPosX : A_ScreenWidth), isOcr, LW, CW, false)
+        this._ProCellEdit(r, "ExEYRow_" id, GetLang("终止Y"), "ExEY_" id, GetGuiVarArr(isWin ? "customY" : "y"), GetLang(d.HasOwnProp("endPosY") ? d.endPosY : A_ScreenHeight), isOcr, LW, CW, true)
 
         ; 次数 | 间隔（次数在前）
         sc := d.HasOwnProp("searchCount") ? d.searchCount : 1
@@ -1084,7 +1084,6 @@ class MacroGraphFormalMixin {
             return
         }
         lw := this._FormalLW(), cw := this._FormalCW()
-        varList := GetGuiVarArr()
         opTypes := GetLangArr(CmdEnumBgOperNames())
         mouseTypes := GetLangArr(CmdEnumBGMouseNames())
         ot := CmdEnumZh(d.HasOwnProp("bgOperateType") ? d.bgOperateType : "点击", CmdEnumBgOperNames())
@@ -1107,12 +1106,12 @@ class MacroGraphFormalMixin {
         this._AddComboRow(body, "BgmMouseRow_" id, GetLang("鼠标对象"), "BgmMouseCmb_" id, mouseTypes, CmdEnumIndex(mt, CmdEnumBGMouseNames()), true, true, lw, cw)
         this._AddComboRow(body, "BgmOpRow_" id, GetLang("执行操作"), "BgmOpCmb_" id, opTypes, CmdEnumIndex(ot, CmdEnumBgOperNames()), !isScroll, !isScroll && mt != "光标", lw, cw)
         this._AddComboRow(body, "BgmModeRow_" id, GetLang("移动方式"), "BgmMode_" id, GetLangArr(["绝对移动", "相对移动"]), CmdEnumIndex(d.bgMoveMode, ["绝对移动", "相对移动"]), !isDrag, true, lw, cw)
-        this._AddEditableComboRow(body, "BgmSpeedRow_" id, GetLang("移动速度"), "BgmSpeed_" id, varList, d.bgSpeed, showSpeed, lw, cw)
+        this._AddEditableComboRow(body, "BgmSpeedRow_" id, GetLang("移动速度"), "BgmSpeed_" id, GetGuiVarArr("scalar"), d.bgSpeed, showSpeed, lw, cw)
         this._AddFieldRow(body, "BgmTimeRow_" id, GetLang("点击时间"), "BgmTime_" id, ctm, showClickTime, true, "", "", "", lw, cw, , GetLang("从按下到松开的毫秒数。"))
-        this._AddEditableComboRow(body, "BgmXRow_" id, GetLang("坐标X"), "BgmX_" id, varList, px, true, lw, cw)
-        this._AddEditableComboRow(body, "BgmYRow_" id, GetLang("坐标Y"), "BgmY_" id, varList, py, true, lw, cw)
-        this._AddEditableComboRow(body, "BgmEndXRow_" id, GetLang("终点坐标X"), "BgmEndX_" id, varList, d.bgEndPosVarX, isDrag, lw, cw)
-        this._AddEditableComboRow(body, "BgmEndYRow_" id, GetLang("终点坐标Y"), "BgmEndY_" id, varList, d.bgEndPosVarY, isDrag, lw, cw)
+        this._AddEditableComboRow(body, "BgmXRow_" id, GetLang("坐标X"), "BgmX_" id, GetGuiVarArr("customX"), px, true, lw, cw)
+        this._AddEditableComboRow(body, "BgmYRow_" id, GetLang("坐标Y"), "BgmY_" id, GetGuiVarArr("customY"), py, true, lw, cw)
+        this._AddEditableComboRow(body, "BgmEndXRow_" id, GetLang("终点坐标X"), "BgmEndX_" id, GetGuiVarArr("customX"), d.bgEndPosVarX, isDrag, lw, cw)
+        this._AddEditableComboRow(body, "BgmEndYRow_" id, GetLang("终点坐标Y"), "BgmEndY_" id, GetGuiVarArr("customY"), d.bgEndPosVarY, isDrag, lw, cw)
         this._AddFieldRow(body, "BgmSVRow_" id, GetLang("垂直滚动"), "BgmSV_" id, sv, isScroll, true, "", "", "", lw, cw)
         this._AddFieldRow(body, "BgmSHRow_" id, GetLang("水平滚动"), "BgmSH_" id, sh, isScroll, true, "", "", "", lw, cw)
     }
@@ -1162,10 +1161,10 @@ class MacroGraphFormalMixin {
         this._MakeWindowBindingCombo(winRow, "WmWin_" id, sv, "130")
         this._ApplyActionBtnStyle(winRow.Add("Button").Name("WmWinEdit_" id).Content(GetLang("编辑")).Width("40").Height("20").FontSize(this._MGFontSize(11)).Padding("0").Margin("4,0,0,0").VerticalAlignment("Center").Cursor("Hand").Background("{DynamicResource ActionBg}").Foreground("{DynamicResource ActionText}").BorderThickness("1").BorderBrush("{DynamicResource ActionStroke}"))
         this._AddCheckRow(body, "WmCloseProcessRow_" id, "WmCloseProcess_" id, GetLang("关闭进程"), d.HasOwnProp("wmCloseProcess") ? d.wmCloseProcess : 0, atKey == "关闭窗口")
-        this._AddEditableComboRow(body, "WmXRow_" id, GetLang(atKey == "相对移动" ? "偏移X" : "坐标X"), "WmX_" id, atKey == "相对移动" ? varList : GetGuiVarArr("x"), GetLang(d.HasOwnProp("wmPosX") ? d.wmPosX : 0), isMove, lw, cw, "WmXLabel_" id)
-        this._AddEditableComboRow(body, "WmYRow_" id, GetLang(atKey == "相对移动" ? "偏移Y" : "坐标Y"), "WmY_" id, atKey == "相对移动" ? varList : GetGuiVarArr("y"), GetLang(d.HasOwnProp("wmPosY") ? d.wmPosY : 0), isMove, lw, cw, "WmYLabel_" id)
-        this._AddEditableComboRow(body, "WmWRow_" id, GetLang("宽度"), "WmW_" id, varList, d.HasOwnProp("wmWidth") ? d.wmWidth : 0, isSize, lw, cw)
-        this._AddEditableComboRow(body, "WmHRow_" id, GetLang("高度"), "WmH_" id, varList, d.HasOwnProp("wmHeight") ? d.wmHeight : 0, isSize, lw, cw)
+        this._AddEditableComboRow(body, "WmXRow_" id, GetLang(atKey == "相对移动" ? "偏移X" : "坐标X"), "WmX_" id, atKey == "相对移动" ? GetGuiVarArr("scalar") : GetGuiVarArr("x"), GetLang(d.HasOwnProp("wmPosX") ? d.wmPosX : 0), isMove, lw, cw, "WmXLabel_" id)
+        this._AddEditableComboRow(body, "WmYRow_" id, GetLang(atKey == "相对移动" ? "偏移Y" : "坐标Y"), "WmY_" id, atKey == "相对移动" ? GetGuiVarArr("scalar") : GetGuiVarArr("y"), GetLang(d.HasOwnProp("wmPosY") ? d.wmPosY : 0), isMove, lw, cw, "WmYLabel_" id)
+        this._AddEditableComboRow(body, "WmWRow_" id, GetLang("宽度"), "WmW_" id, GetGuiVarArr("scalar"), d.HasOwnProp("wmWidth") ? d.wmWidth : 0, isSize, lw, cw)
+        this._AddEditableComboRow(body, "WmHRow_" id, GetLang("高度"), "WmH_" id, GetGuiVarArr("scalar"), d.HasOwnProp("wmHeight") ? d.wmHeight : 0, isSize, lw, cw)
         body.Add("TextBlock").Name("WmHint_" id).Text(GetLang(WindowEditorHint(atKey))).TextWrapping("Wrap").Margin("0,6,0,4").Opacity(0.75).FontSize(this._MGFontSize(11))
         fields := WindowInfoFields(atKey)
         Loop 7 {
@@ -1175,7 +1174,7 @@ class MacroGraphFormalMixin {
                 d.HasOwnProp(prop) ? d.%prop% : WindowResultDefaultName(d.HasOwnProp("wmActionType") ? d.wmActionType : "激活窗口", A_Index), A_Index <= fields.Length, lw, cw, "WmResultLabel" A_Index "_" id, GetLang(WindowInfoFieldTip(atKey, A_Index)))
         }
         this._AddEditableComboRow(body, "WmTitleRow_" id, GetLang("新标题"), "WmTitle_" id, GetGuiVarReferences("text"), TranslateBuiltinVarReferences(d.HasOwnProp("wmNewTitle") ? d.wmNewTitle : "", true), isTitle, lw, cw)
-        this._AddEditableComboRow(body, "WmTransRow_" id, GetLang("可见度"), "WmTrans_" id, varList, d.HasOwnProp("wmTransparency") ? d.wmTransparency : "80", isTrans, lw, cw)
+        this._AddEditableComboRow(body, "WmTransRow_" id, GetLang("可见度"), "WmTrans_" id, GetGuiVarArr("scalar"), d.HasOwnProp("wmTransparency") ? d.wmTransparency : "80", isTrans, lw, cw)
     }
 
     _FillKeyCheckBody(id, d, body) {
@@ -1220,10 +1219,10 @@ class MacroGraphFormalMixin {
             winRow.Visibility("Collapsed")
         this._MakeWindowBindingCombo(winRow, "SsWin_" id, wi, "130")
         winRow.Add("Button").Name("SsWinEdit_" id).Content(GetLang("编辑")).FontSize(this._MGFontSize(11)).Height("20").Margin("4,0,0,0").Padding("8,0").Cursor("Hand")
-        this._AddEditableComboRow(body, "SsSXRow_" id, GetLang("起始X"), "SsSX_" id, isWin ? GetGuiVarReferences() : GetGuiVarReferences("x"), TranslateBuiltinVarReferences(d.HasOwnProp("ssStartX") ? d.ssStartX : 0, true), st != "自定义截图", lw, cw)
-        this._AddEditableComboRow(body, "SsSYRow_" id, GetLang("起始Y"), "SsSY_" id, isWin ? GetGuiVarReferences() : GetGuiVarReferences("y"), TranslateBuiltinVarReferences(d.HasOwnProp("ssStartY") ? d.ssStartY : 0, true), st != "自定义截图", lw, cw)
-        this._AddEditableComboRow(body, "SsEXRow_" id, GetLang("终止X"), "SsEX_" id, isWin ? GetGuiVarReferences() : GetGuiVarReferences("x"), TranslateBuiltinVarReferences(d.HasOwnProp("ssEndX") ? d.ssEndX : A_ScreenWidth, true), st != "自定义截图", lw, cw)
-        this._AddEditableComboRow(body, "SsEYRow_" id, GetLang("终止Y"), "SsEY_" id, isWin ? GetGuiVarReferences() : GetGuiVarReferences("y"), TranslateBuiltinVarReferences(d.HasOwnProp("ssEndY") ? d.ssEndY : A_ScreenHeight, true), st != "自定义截图", lw, cw)
+        this._AddEditableComboRow(body, "SsSXRow_" id, GetLang("起始X"), "SsSX_" id, GetGuiVarReferences(isWin ? "customX" : "x"), TranslateBuiltinVarReferences(d.HasOwnProp("ssStartX") ? d.ssStartX : 0, true), st != "自定义截图", lw, cw)
+        this._AddEditableComboRow(body, "SsSYRow_" id, GetLang("起始Y"), "SsSY_" id, GetGuiVarReferences(isWin ? "customY" : "y"), TranslateBuiltinVarReferences(d.HasOwnProp("ssStartY") ? d.ssStartY : 0, true), st != "自定义截图", lw, cw)
+        this._AddEditableComboRow(body, "SsEXRow_" id, GetLang("终止X"), "SsEX_" id, GetGuiVarReferences(isWin ? "customX" : "x"), TranslateBuiltinVarReferences(d.HasOwnProp("ssEndX") ? d.ssEndX : A_ScreenWidth, true), st != "自定义截图", lw, cw)
+        this._AddEditableComboRow(body, "SsEYRow_" id, GetLang("终止Y"), "SsEY_" id, GetGuiVarReferences(isWin ? "customY" : "y"), TranslateBuiltinVarReferences(d.HasOwnProp("ssEndY") ? d.ssEndY : A_ScreenHeight, true), st != "自定义截图", lw, cw)
         this._AddComboRow(body, "SsNameRow_" id, GetLang("命名方式"), "SsNameCmb_" id, GetLangArr(["固定", "序号自增"]), nt == "固定名称" ? 0 : 1, true, true, lw, cw)
         this._AddCheckRow(body, "SsClipRow_" id, "SsClipTog_" id, GetLang("截图保存到剪切板"), d.HasOwnProp("ssToClipboard") && d.ssToClipboard, true)
         this._AddEditableComboRow(body, "SsResNameRow_" id, GetLang("结果变量"), "SsResName_" id, varList, rn, true, lw, cw, "SsResultLabel_" id, GetLang("截图保存路径，留空时只保存截图，不写入变量。"))

@@ -277,7 +277,7 @@ class TimeGui {
         modeIdx := TimeNormSubMode(this.Data) == "区间判断" ? 2 : 1
         this.ui.Update("TimeModeCon", "SelectedIndex", modeIdx - 1)
 
-        vars := GetGuiVarArr()
+        vars := GetGuiVarArr("scalar")
         timestampVars := GetGuiVarArr("timeVars", "timestamp")
         param1 := this.Data.Param1
         param2 := this.Data.Param2

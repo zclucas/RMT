@@ -1069,7 +1069,7 @@ class BrowserGui {
                         this._ComboPush("ElementWriteValue", subtype == "expand" ? "AddXamlItem" : "AddItem",
                             subtype == "expand" ? CmdEditorForm.StateValueItem(state, state ? "展开" : "折叠") : String(state))
                 }
-                for reference in GetGuiVarReferences()
+                for reference in GetGuiVarReferences(kind == "state" ? "state" : "scalar")
                     this._ComboPush("ElementWriteValue", "AddItem", reference)
                 this._ComboPush("ElementWriteValue", "Text", value)
                 this._writeChoiceKind := choiceKind
@@ -1304,7 +1304,7 @@ class BrowserGui {
                 if (allowHalf)
                     this._ComboPush(valueField, "AddItem", "0.5")
             }
-            for reference in GetGuiVarReferences()
+            for reference in (current && kind == "state" ? GetGuiVarReferences("state") : GetGuiVarReferences())
                 this._ComboPush(valueField, "AddItem", reference)
             this._ComboPush(valueField, "IsReadOnly", current && kind == "state" ? "True" : "False")
             this._ComboPush(valueField, "Text", condition[2])
@@ -1654,11 +1654,13 @@ class BrowserGui {
                 this._ComboPush("PointMode", "AddItem", GetLang(pointMode))
             this._ComboPush("PointMode", "SelectedIndex", BrowserActions.ChoiceIndex(this.Data.PointMode, this._pointModes))
             this._ComboPush("EndSelectorType", "SelectedIndex", BrowserActions.ChoiceIndex(this.Data.EndSelectorType, BrowserGui.SelectorTypes))
-            for reference in GetGuiVarReferences("number") {
-                this._ComboPush("EndX", "AddItem", reference)
-                this._ComboPush("EndY", "AddItem", reference)
-                for name in ["WheelPosX", "WheelPosY", "WheelX", "WheelY"]
-                    this._ComboPush(name, "AddItem", reference)
+            for axis in ["X", "Y"] {
+                for reference in GetGuiVarReferences(StrLower(axis)) {
+                    this._ComboPush("End" axis, "AddItem", reference)
+                    this._ComboPush("WheelPos" axis, "AddItem", reference)
+                }
+                for reference in GetGuiVarReferences("scalar")
+                    this._ComboPush("Wheel" axis, "AddItem", reference)
             }
             this._ComboPush("WheelPosX", "Text", String(this.Data.CoordX))
             this._ComboPush("WheelPosY", "Text", String(this.Data.CoordY))
@@ -1712,6 +1714,9 @@ class BrowserGui {
                     for field, name in BrowserPageInfo.Outputs
                         this._ComboPush(name, "AddItem", varName)
                 }
+                kind := GetCustomVariableKind(varName)
+                if (kind != "" && kind != "text" && kind != "clipboard" && kind != "number")
+                    continue
                 if (this._HasFeature("tab")) {
                     this._ComboPush("TargetRef", "AddItem", "{" varName "}")
                     this._ComboPush("TabMatchValue", "AddItem", "{" varName "}")

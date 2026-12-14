@@ -388,7 +388,7 @@ class WaitGui {
         name := procWait && processMode == "进程名" && this.Data.Param1 != "" ? this.Data.Param1 : "notepad.exe"
         pid := procWait && processMode == "PID" ? this.Data.Param1 : ""
         this._QueueCombo(batch, "ProcCon", GetGuiVarArr("clipboard"), GetLang(name))
-        this._QueueCombo(batch, "ProcPidCon", GetGuiVarArr(), pid)
+        this._QueueCombo(batch, "ProcPidCon", GetGuiVarArr("scalar"), pid)
         batch.Push({ControlName: "ProcTargetTypeCon", PropertyName: "SelectedIndex",
             Value: CmdEnumIndex(processMode, WaitGui.ProcessTargetTypes)})
         winWait := this._PanelOf(CurrentCommandChoiceWait(this.Data.WaitType)) == "WinPanel"
@@ -944,7 +944,7 @@ class WaitGui {
         switch kind {
             case "时间戳": items := GetGuiVarArr("timeVars", "timestamp")
             case "时刻": items := GetGuiVarArr("clockText")
-            default: items := GetGuiVarArr()
+            default: items := GetGuiVarArr("scalar")
         }
         for i, name in this._timeTargetControls
             this._SetCombo(name, items, GetLang(saved.Has(i) ? saved[i] : this._timeDefaults[i]))

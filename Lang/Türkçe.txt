@@ -4096,3 +4096,7 @@ Excel 的 AHK 兼容方式需要安装 Microsoft Excel；也可在设置中改�
 电脑声音=Sistem Sesi
 麦克风=Mikrofon
 全部接收=Her İkisi
+变量预览=Değişken önizlemesi
+将删除变量「{1}」=“{1}” değişkeni silinecek.
+无法预览该值=Bu değer önizlenemiyor
+预览时自定义变量按 10 计算。=Önizlemede özel değişkenlerin değeri 10 kabul edilir.
