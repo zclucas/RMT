@@ -1,10 +1,10 @@
 #include "timing_scheduler.h"
 
-#include <algorithm>
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
 #include <mutex>
+#include <queue>
 #include <stop_token>
 #include <thread>
 #include <vector>
@@ -18,51 +18,17 @@ struct HeapNode {
 
 struct HeapCompare {
     bool operator()(const HeapNode& a, const HeapNode& b) const noexcept {
-        // std::push_heap / std::pop_heap creates a max-heap by default,
-        // so return true when 'a' has LOWER priority (later time_ms or larger seq).
-        if (a.event.time_ms != b.event.time_ms)
-            return a.event.time_ms > b.event.time_ms;
+        if (a.event.time_sec != b.event.time_sec)
+            return a.event.time_sec > b.event.time_sec;
         return a.seq > b.seq;
     }
 };
 
-class MinHeap {
-public:
-    void Push(const TS_Event& ev, uint64_t seq) {
-        data_.push_back(HeapNode{ev, seq});
-        std::push_heap(data_.begin(), data_.end(), HeapCompare{});
-    }
+using EventQueue = std::priority_queue<HeapNode, std::vector<HeapNode>, HeapCompare>;
 
-    TS_Event Pop() {
-        std::pop_heap(data_.begin(), data_.end(), HeapCompare{});
-        TS_Event top = data_.back().event;
-        data_.pop_back();
-        return top;
-    }
-
-    const TS_Event& Peek() const noexcept {
-        return data_.front().event;
-    }
-
-    bool IsEmpty() const noexcept {
-        return data_.empty();
-    }
-
-    void Clear() noexcept {
-        data_.clear();
-    }
-
-    size_t Size() const noexcept {
-        return data_.size();
-    }
-
-private:
-    std::vector<HeapNode> data_;
-};
-
-int64_t NowMs() noexcept {
+int64_t NowSec() noexcept {
     using namespace std::chrono;
-    return duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
+    return duration_cast<seconds>(system_clock::now().time_since_epoch()).count();
 }
 
 class SchedulerImpl {
@@ -109,44 +75,45 @@ public:
         std::lock_guard lock(mtx_);
         running_ = false;
         notified_ = false;
-        heap_.Clear();
+        heap_ = EventQueue{};
         cv_.notify_all();
     }
 
     void Clear() {
         std::lock_guard lock(mtx_);
         notified_ = false;
-        heap_.Clear();
+        heap_ = EventQueue{};
         cv_.notify_all();
     }
 
-    int32_t PushEvent(int64_t time_ms, int32_t kind, int64_t index, int64_t item_id, int64_t generation) {
+    int32_t PushEvent(int64_t time_sec, int32_t kind, int64_t index, int64_t item_id, int64_t generation) {
         std::lock_guard lock(mtx_);
         TS_Event ev{};
-        ev.time_ms = time_ms;
+        ev.time_sec = time_sec;
         ev.index = index;
         ev.item_id = item_id;
         ev.generation = generation;
         ev.kind = kind;
         ev.reserved = 0;
 
-        heap_.Push(ev, ++seq_);
+        heap_.push(HeapNode{ev, ++seq_});
         notified_ = false;
         cv_.notify_all();
         return 1;
     }
 
-    int32_t PollDueEvents(int64_t now_ms, TS_Event* out_events, int32_t max_events) {
+    int32_t PollDueEvents(int64_t now_sec, TS_Event* out_events, int32_t max_events) {
         if (!out_events || max_events <= 0)
             return 0;
 
         std::lock_guard lock(mtx_);
         int32_t count = 0;
-        while (count < max_events && !heap_.IsEmpty()) {
-            const TS_Event& top = heap_.Peek();
-            if (top.time_ms > now_ms)
+        while (count < max_events && !heap_.empty()) {
+            const TS_Event& top = heap_.top().event;
+            if (top.time_sec > now_sec)
                 break;
-            out_events[count++] = heap_.Pop();
+            out_events[count++] = top;
+            heap_.pop();
         }
         notified_ = false;
         cv_.notify_all();
@@ -160,26 +127,26 @@ public:
 
     int32_t Size() const {
         std::lock_guard lock(mtx_);
-        return static_cast<int32_t>(heap_.Size());
+        return static_cast<int32_t>(heap_.size());
     }
 
 private:
     void WorkerLoop(std::stop_token st) {
         std::unique_lock lock(mtx_);
         while (!st.stop_requested()) {
-            if (!running_ || heap_.IsEmpty() || notified_) {
+            if (!running_ || heap_.empty() || notified_) {
                 cv_.wait(lock, st, [this, &st]() {
-                    return st.stop_requested() || (running_ && !heap_.IsEmpty() && !notified_);
+                    return st.stop_requested() || (running_ && !heap_.empty() && !notified_);
                 });
                 if (st.stop_requested())
                     break;
                 continue;
             }
 
-            const int64_t target_ms = heap_.Peek().time_ms;
-            const int64_t now_ms = NowMs();
+            const int64_t target_sec = heap_.top().event.time_sec;
+            const int64_t now_sec = NowSec();
 
-            if (target_ms <= now_ms) {
+            if (target_sec <= now_sec) {
                 if (hwnd_ != nullptr && msg_ != 0) {
                     notified_ = true;
                     void* hwnd = hwnd_;
@@ -194,20 +161,20 @@ private:
             }
 
             using namespace std::chrono;
-            const auto target_tp = system_clock::time_point{milliseconds{target_ms}};
-            cv_.wait_until(lock, st, target_tp, [this, &st, target_ms]() {
+            const auto target_tp = system_clock::time_point{seconds{target_sec}};
+            cv_.wait_until(lock, st, target_tp, [this, &st, target_sec]() {
                 return st.stop_requested()
                     || !running_
-                    || heap_.IsEmpty()
+                    || heap_.empty()
                     || notified_
-                    || heap_.Peek().time_ms < target_ms;
+                    || heap_.top().event.time_sec < target_sec;
             });
         }
     }
 
     mutable std::mutex mtx_;
     std::condition_variable_any cv_;
-    MinHeap heap_;
+    EventQueue heap_;
     uint64_t seq_{0};
     void* hwnd_{nullptr};
     uint32_t msg_{0};
@@ -258,18 +225,18 @@ TS_API void TS_Clear(void* handle) {
     static_cast<SchedulerImpl*>(handle)->Clear();
 }
 
-TS_API int32_t TS_PushEvent(void* handle, int64_t time_ms, int32_t kind, int64_t index, int64_t item_id, int64_t generation) {
+TS_API int32_t TS_PushEvent(void* handle, int64_t time_sec, int32_t kind, int64_t index, int64_t item_id, int64_t generation) {
     if (!handle) return 0;
-    return static_cast<SchedulerImpl*>(handle)->PushEvent(time_ms, kind, index, item_id, generation);
+    return static_cast<SchedulerImpl*>(handle)->PushEvent(time_sec, kind, index, item_id, generation);
 }
 
-TS_API int32_t TS_PollDueEvents(void* handle, int64_t now_ms, TS_Event* out_events, int32_t max_events) {
+TS_API int32_t TS_PollDueEvents(void* handle, int64_t now_sec, TS_Event* out_events, int32_t max_events) {
     if (!handle) return 0;
-    return static_cast<SchedulerImpl*>(handle)->PollDueEvents(now_ms, out_events, max_events);
+    return static_cast<SchedulerImpl*>(handle)->PollDueEvents(now_sec, out_events, max_events);
 }
 
-TS_API int64_t TS_UnixNowMs() {
-    return NowMs();
+TS_API int64_t TS_UnixNowSec() {
+    return NowSec();
 }
 
 TS_API int32_t TS_IsRunning(void* handle) {

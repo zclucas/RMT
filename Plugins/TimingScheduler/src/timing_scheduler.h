@@ -26,7 +26,7 @@ enum TS_EventKind : int32_t {
 };
 
 struct TS_Event {
-    int64_t time_ms;
+    int64_t time_sec;
     int64_t index;
     int64_t item_id;
     int64_t generation;
@@ -42,9 +42,9 @@ TS_API void    TS_Suspend(void* handle);
 TS_API void    TS_Resume(void* handle);
 TS_API void    TS_Stop(void* handle);
 TS_API void    TS_Clear(void* handle);
-TS_API int32_t TS_PushEvent(void* handle, int64_t time_ms, int32_t kind, int64_t index, int64_t item_id, int64_t generation);
-TS_API int32_t TS_PollDueEvents(void* handle, int64_t now_ms, TS_Event* out_events, int32_t max_events);
-TS_API int64_t TS_UnixNowMs();
+TS_API int32_t TS_PushEvent(void* handle, int64_t time_sec, int32_t kind, int64_t index, int64_t item_id, int64_t generation);
+TS_API int32_t TS_PollDueEvents(void* handle, int64_t now_sec, TS_Event* out_events, int32_t max_events);
+TS_API int64_t TS_UnixNowSec();
 TS_API int32_t TS_IsRunning(void* handle);
 TS_API int32_t TS_Size(void* handle);
 

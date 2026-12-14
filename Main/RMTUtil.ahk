@@ -105,6 +105,7 @@ OnSaveSetting(*) {
     CheckAndAddDirty("BranchContextMenu",  MainSoftData.HasProp("BranchContextMenu")  ? MainSoftData.BranchContextMenu  : "")
     CheckAndAddDirty("RemarkAutoType", MainSoftData.RemarkAutoType)
     CheckAndAddDirty("MacroStopType", MainSoftData.MacroStopType)
+    CheckAndAddDirty("TimingTimezone", MainSoftData.TimingTimezone)
     CheckAndAddDirty("Theme", MainSoftData.Theme)
     ; §23 网络触发：端口（热生效走总线调和，NetworkServer.OnConfigChanged 自动重绑定）
     CheckAndAddDirty("NetworkPort", MainSoftData.NetworkPort)

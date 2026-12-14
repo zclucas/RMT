@@ -1,4 +1,4 @@
-﻿- 以管理员身份运行本软件，否则该指令无效。=- Führen Sie als Admin aus, ansonsten ungültig.
+- 以管理员身份运行本软件，否则该指令无效。=- Führen Sie als Admin aus, ansonsten ungültig.
 - 低版本配置到高版本时，进行兼容适配升级=- Kompatibilitäts-Upgrade für Versionen.
 - 必须 以管理员身份运行本软件，否则该指令无效。=- Muss als Admin laufen.
 - 针对覆盖配置文件后，搜索图片的配置路径矫正=- Pfadkorrektur für Suchbilder.
@@ -4100,3 +4100,5 @@ Excel 的 AHK 兼容方式需要安装 Microsoft Excel；也可在设置中改�
 将删除变量「{1}」=Die Variable „{1}“ wird gelöscht.
 无法预览该值=Vorschau für diesen Wert nicht möglich
 预览时自定义变量按 10 计算。=In der Vorschau haben benutzerdefinierte Variablen den Wert 10.
+定时时区=Zeitplan-Zeitzone
+当前时区=Aktuelle Zeitzone
