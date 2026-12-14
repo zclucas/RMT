@@ -2,7 +2,7 @@
 
 ; Minimal AHK v2 integration demo for TranslationCore.dll
 global WM_TC_RESULT := 0x8000 + 101
-global hDll := DllCall("LoadLibrary", "Str", A_ScriptDir "\..\..\build\Release\TranslationCore.dll", "Ptr")
+global hDll := DllCall("LoadLibrary", "Str", A_ScriptDir "\..\..\bin\TranslationCore.dll", "Ptr")
 if !hDll {
     MsgBox("Failed to load TranslationCore.dll")
     ExitApp()
