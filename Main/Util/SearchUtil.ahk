@@ -33,8 +33,10 @@ TryGetUserDefinedVarValue(&Value, tableItem, index, varName) {
             return true
         }
     }
-    if (MySoftData.VariableMap.Has(varName)) {
-        Value := MySoftData.VariableMap[varName]
+    static missing := {}
+    resolved := MySoftData.VariableMap.Get(varName, missing)
+    if (resolved != missing) {
+        Value := resolved
         return true
     }
     return false

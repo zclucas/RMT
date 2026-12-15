@@ -12,113 +12,135 @@
 namespace shm {
 
 #ifdef _WIN32
-// Cross-process synchronization handles
 struct ShmSyncHandles {
-    HANDLE hWriterMutex = nullptr;  // Named Mutex: serializes writers & blocks new readers
-    HANDLE hNoReadersEvent = nullptr; // Named Manual-Reset Event: signaled when readerCount == 0
-    HANDLE hNotifyEvent = nullptr;   // Named Auto-Reset Event: broadcast value change notifications
+    HANDLE hWriterMutex = nullptr;
+    HANDLE hNotifyEvent = nullptr;
+    ShmHeader::Participant* participant = nullptr;
 };
 
-// RAII Exclusive (Write) Lock across all processes
-class CrossProcessExclusiveLock {
-public:
-    CrossProcessExclusiveLock(ShmHeader* header, const ShmSyncHandles& handles, DWORD timeoutMs = INFINITE)
-        : m_header(header), m_handles(handles), m_acquired(false) {
-        if (!m_header || !m_handles.hWriterMutex || !m_handles.hNoReadersEvent) return;
+inline uint64_t CreationTime(HANDLE process) noexcept {
+    FILETIME start, end, kernel, user;
+    if (!GetProcessTimes(process, &start, &end, &kernel, &user)) return 0;
+    return (uint64_t(start.dwHighDateTime) << 32) | start.dwLowDateTime;
+}
 
-        // 1. Acquire the cross-process writer mutex (only one writer at a time)
-        DWORD res = WaitForSingleObject(m_handles.hWriterMutex, timeoutMs);
-        if (res != WAIT_OBJECT_0 && res != WAIT_ABANDONED) {
+// Called under the writer mutex. Never discard a live process on an access error.
+inline bool HasExited(const ShmHeader::Participant& p) noexcept {
+    HANDLE process = OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, p.pid);
+    if (!process) return GetLastError() == ERROR_INVALID_PARAMETER;
+    const auto start = CreationTime(process);
+    bool gone = WaitForSingleObject(process, 0) == WAIT_OBJECT_0 ||
+                (start && p.created && start != p.created);
+    CloseHandle(process);
+    return gone;
+}
+
+inline ShmHeader::Participant* RegisterProcess(ShmHeader& header) noexcept {
+    for (unsigned i = 0; i < std::size(header.participants); ++i) {
+        auto& p = header.participants[i];
+        if (i < header.used && p.pid && !HasExited(p)) continue;
+        for (auto& count : p.pins) count.store(0);
+        p.created = CreationTime(GetCurrentProcess());
+        p.pid = GetCurrentProcessId();
+        if (i == header.used) ++header.used;
+        return &p;
+    }
+    return nullptr;
+}
+
+// Readers and same-type numeric writers pin just one bucket stripe. They never
+// acquire the allocator mutex on the fast path. No node pointer survives a pin.
+class CrossProcessSharedLock {
+    std::atomic<uint32_t>* pins = nullptr;
+    HANDLE fallback = nullptr;
+public:
+    CrossProcessSharedLock(ShmHeader* header, const ShmSyncHandles& sync, uint32_t hash) {
+        if (!sync.participant) {
+            // More attached processes than fast-path slots. Still coordinate
+            // with structural changes without limiting the worker count.
+            DWORD rc = WaitForSingleObject(sync.hWriterMutex, 5000);
+            if (rc == WAIT_OBJECT_0 || rc == WAIT_ABANDONED) {
+                if (header->closed.load()) ReleaseMutex(sync.hWriterMutex);
+                else fallback = sync.hWriterMutex;
+            }
             return;
         }
-
-        // 2. Announce that a writer is waiting to prevent new readers from entering
-        m_header->writerWaiting.fetch_add(1, std::memory_order_seq_cst);
-
-        // 3. Wait until all active readers finish (readerCount drops to 0)
-        while (m_header->readerCount.load(std::memory_order_seq_cst) > 0) {
-            // Wait on the manual-reset hNoReadersEvent
-            DWORD evtRes = WaitForSingleObject(m_handles.hNoReadersEvent, 50);
-            if (evtRes == WAIT_OBJECT_0) {
-                if (m_header->readerCount.load(std::memory_order_seq_cst) == 0) {
-                    break;
-                }
+        const auto stripe = hash % STRIPES;
+        auto& count = sync.participant->pins[stripe];
+        for (;;) {
+            // Sequential consistency pairs increment/check with close/scan.
+            count.fetch_add(1);
+            if (!(header->closed.load() & (uint64_t(1) << stripe))) {
+                pins = &count;
+                return;
             }
-            std::this_thread::yield();
-        }
-
-        m_acquired = true;
-    }
-
-    ~CrossProcessExclusiveLock() {
-        if (m_acquired) {
-            m_header->writerWaiting.fetch_sub(1, std::memory_order_seq_cst);
-            ReleaseMutex(m_handles.hWriterMutex);
+            count.fetch_sub(1);
+            DWORD rc = WaitForSingleObject(sync.hWriterMutex, 5000);
+            if (rc != WAIT_OBJECT_0 && rc != WAIT_ABANDONED) return;
+            const bool stale = header->closed.load() != 0;
+            ReleaseMutex(sync.hWriterMutex);
+            if (stale) return;
         }
     }
-
-    bool isLocked() const noexcept { return m_acquired; }
-
-private:
-    ShmHeader* m_header;
-    const ShmSyncHandles& m_handles;
-    bool m_acquired;
+    ~CrossProcessSharedLock() {
+        if (fallback) ReleaseMutex(fallback);
+        if (pins) pins->fetch_sub(1, std::memory_order_release);
+    }
+    bool isLocked() const noexcept { return pins || fallback; }
+    CrossProcessSharedLock(const CrossProcessSharedLock&) = delete;
 };
 
-// RAII Shared (Read) Lock across all processes
-class CrossProcessSharedLock {
+// The buddy allocator and list links have a single writer. Only the affected
+// stripe drains, except for a multi-key batch which closes all stripes.
+class CrossProcessExclusiveLock {
+    ShmHeader* header;
+    HANDLE mutex = nullptr;
+    unsigned first, last;
+    bool closed = false;
 public:
-    CrossProcessSharedLock(ShmHeader* header, const ShmSyncHandles& handles)
-        : m_header(header), m_handles(handles), m_acquired(false) {
-        if (!m_header || !m_handles.hWriterMutex || !m_handles.hNoReadersEvent) return;
-
-        while (true) {
-            // If a writer holds the mutex or is waiting, wait briefly on writer mutex
-            if (m_header->writerWaiting.load(std::memory_order_relaxed) > 0) {
-                DWORD res = WaitForSingleObject(m_handles.hWriterMutex, 50);
-                if (res == WAIT_OBJECT_0 || res == WAIT_ABANDONED) {
-                    // Writer done, release mutex immediately for other readers
-                    ReleaseMutex(m_handles.hWriterMutex);
-                }
-            }
-
-            // Tentatively register as an active reader
-            m_header->readerCount.fetch_add(1, std::memory_order_seq_cst);
-
-            // Double check if a writer started waiting right before our increment
-            if (m_header->writerWaiting.load(std::memory_order_seq_cst) > 0) {
-                // Yield to writer: decrement and retry
-                uint32_t prev = m_header->readerCount.fetch_sub(1, std::memory_order_seq_cst);
-                if (prev == 1) {
-                    SetEvent(m_handles.hNoReadersEvent);
-                }
-                std::this_thread::yield();
-                continue;
-            }
-
-            // Successfully joined reader pool, ensure no-readers event is reset
-            ResetEvent(m_handles.hNoReadersEvent);
-            m_acquired = true;
-            break;
+    CrossProcessExclusiveLock(ShmHeader* h, const ShmSyncHandles& sync,
+                              unsigned stripe = STRIPES, bool defer = false)
+        : header(h), first(stripe == STRIPES ? 0 : stripe),
+          last(stripe == STRIPES ? STRIPES : stripe + 1) {
+        DWORD rc = WaitForSingleObject(sync.hWriterMutex, 5000);
+        if (rc != WAIT_OBJECT_0 && rc != WAIT_ABANDONED) return;
+        // An abandoned structural mutation may have left inconsistent links.
+        if (header->closed.load()) {
+            ReleaseMutex(sync.hWriterMutex);
+            return;
         }
+        mutex = sync.hWriterMutex;
+        if (!defer) drain();
     }
-
-    ~CrossProcessSharedLock() {
-        if (m_acquired) {
-            uint32_t prev = m_header->readerCount.fetch_sub(1, std::memory_order_seq_cst);
-            if (prev == 1) {
-                // Last reader leaving signals the waiting writer
-                SetEvent(m_handles.hNoReadersEvent);
+    void drain() {
+        if (closed) return;
+        closed = true;
+        header->closed.store(last - first == STRIPES ? UINT64_MAX : uint64_t(1) << first);
+        for (unsigned n = 0; n < header->used; ++n) {
+            auto& p = header->participants[n];
+            if (!p.pid) continue;
+            for (auto i = first; i < last; ++i) {
+                unsigned spins = 0;
+                while (p.pins[i].load()) {
+                    if (++spins == 256) {
+                        if (HasExited(p)) {
+                            p.pid = 0;
+                            break;
+                        }
+                        spins = 0;
+                    }
+                    std::this_thread::yield();
+                }
+                if (!p.pid) break;
             }
         }
     }
-
-    bool isLocked() const noexcept { return m_acquired; }
-
-private:
-    ShmHeader* m_header;
-    const ShmSyncHandles& m_handles;
-    bool m_acquired;
+    ~CrossProcessExclusiveLock() {
+        if (closed) header->closed.store(0);
+        if (mutex) ReleaseMutex(mutex);
+    }
+    bool isLocked() const noexcept { return mutex != nullptr; }
+    CrossProcessExclusiveLock(const CrossProcessExclusiveLock&) = delete;
 };
 
 #else // POSIX (macOS / Linux)
@@ -129,7 +151,7 @@ struct ShmSyncHandles {
 
 class CrossProcessExclusiveLock {
 public:
-    CrossProcessExclusiveLock(ShmHeader* header, const ShmSyncHandles&, uint32_t = 0xFFFFFFFFu)
+    CrossProcessExclusiveLock(ShmHeader* header, const ShmSyncHandles&, uint32_t = 0xFFFFFFFFu, bool = false)
         : m_header(header), m_acquired(false) {
         if (!m_header) return;
         if (pthread_rwlock_wrlock(&m_header->rwlock) == 0) {
@@ -137,6 +159,7 @@ public:
         }
     }
 
+    void drain() {}
     ~CrossProcessExclusiveLock() {
         if (m_acquired) {
             pthread_rwlock_unlock(&m_header->rwlock);
@@ -152,7 +175,7 @@ private:
 
 class CrossProcessSharedLock {
 public:
-    CrossProcessSharedLock(ShmHeader* header, const ShmSyncHandles&)
+    CrossProcessSharedLock(ShmHeader* header, const ShmSyncHandles&, uint32_t)
         : m_header(header), m_acquired(false) {
         if (!m_header) return;
         if (pthread_rwlock_rdlock(&m_header->rwlock) == 0) {

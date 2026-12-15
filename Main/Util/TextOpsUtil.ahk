@@ -56,7 +56,7 @@ TextOpsReplace(Data, tableItem, index) {
     } else {
         Res := StrReplace(SourceText, SearchText, ReplaceText)
     }
-    MySetGlobalVariable([Data.SaveName], [Res], false)
+    return {names: [Data.SaveName], values: [Res]}
 }
 
 TextOpsEx(Data, tableItem, index) {
@@ -255,7 +255,7 @@ TextOpsTimestamp(data, tableItem, index) {
             preset := TextOpsTimestampPresetFormat(data.ArgsType)
             result := FormatTime(stamp, preset != "" ? preset : TextOpsTimestampPresetFormat("日期时间"))
     }
-    MySetGlobalVariable([data.SaveName], [result], false)
+    return {names: [Data.SaveName], values: [result]}
 }
 
 TextOpsTrimSpace(Data, tableItem, index) {
@@ -273,7 +273,7 @@ TextOpsTrimSpace(Data, tableItem, index) {
     else if (Data.ArgsType == "去除所有空白字符") {
         Res := RegExReplace(SourceText, "\s+", "")
     }
-    MySetGlobalVariable([Data.SaveName], [Res], false)
+    return {names: [Data.SaveName], values: [Res]}
 }
 
 TextOpsUpOrLow(Data, tableItem, index) {
@@ -288,7 +288,7 @@ TextOpsUpOrLow(Data, tableItem, index) {
     else if (Data.ArgsType == "首字母大写") {
         Res := StrTitle(SourceText)
     }
-    MySetGlobalVariable([Data.SaveName], [Res], false)
+    return {names: [Data.SaveName], values: [Res]}
 }
 
 TextOpsStatistics(Data, tableItem, index) {
@@ -307,7 +307,7 @@ TextOpsStatistics(Data, tableItem, index) {
     }
     else
         throw ValueError("文本统计ArgsType必须为字符数、单词数或行数。")
-    MySetGlobalVariable([Data.SaveName], [Res], false)
+    return {names: [Data.SaveName], values: [Res]}
 }
 
 TextOpsConcat(Data, tableItem, index) {
@@ -324,8 +324,7 @@ TextOpsConcat(Data, tableItem, index) {
             value := source.Has(A_Index) ? source[A_Index] : ""
             result .= value is Array ? "[" FormatArrayText(value) "]" : value
         }
-        MySetGlobalVariable([Data.SaveName], [result], false)
-        return
+        return {names: [Data.SaveName], values: [result]}
     }
 
     IsHas := TryGetTabVarValue(&ConcatArgs, tableItem, index, Data.ArgsName, false)
@@ -338,7 +337,7 @@ TextOpsConcat(Data, tableItem, index) {
         SourceText := TextGetSource(Data, tableItem, index)
         ResultStr := SourceText ResultStr
     }
-    MySetGlobalVariable([Data.SaveName], [ResultStr], false)
+    return {names: [Data.SaveName], values: [ResultStr]}
 }
 
 ;辅助函数

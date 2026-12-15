@@ -116,12 +116,8 @@ class LegacyTextProcess {
                 this.SaveSingleResultMacro(Data, tableItem, index, &NameArr, &ValueArr, dateTimeText)
         }
 
-        ; 将结果保存到变量
-        if (NameArr.Length > 0) {
-            loop NameArr.Length {
-                MySetGlobalVariable([NameArr[A_Index]], [ValueArr[A_Index]], false)
-            }
-        }
+        if (NameArr.Length)
+            return {names: NameArr, values: ValueArr}
     }
 
     ; 文本处理辅助函数

@@ -1014,63 +1014,97 @@ HandleWorkerGraphBranches(wd, tableID, itemID, nodeArr) {
     MyWorkPool.Dispatch()
 }
 
-SetGlobalArray(name, value) => CommitGlobalData("SA", [name, value])
+SetGlobalArray(name, value, ignoreExisting := false) => CommitGlobalData("SA", [name, value, ignoreExisting])
 CloneGlobalArray(source, name) => SetGlobalArray(name, CloneNestedArray(IsObject(source) ? source : MySoftData.ArrayMap[source]))
 DeleteGlobalArray(name) => CommitGlobalData("DA", [name])
 ModifyGlobalArray(name, row, index, isArrayValue, value) => CommitGlobalData("MA", [name, row, index, value])
 InsertGlobalArray(name, row, index, isArrayValue, value) => CommitGlobalData("IA", [name, row, index, value])
-RemoveAtGlobalArray(name, row, index) => CommitGlobalData("RA", [name, row, index])
-SetGlobalVariable(names, values, ignoreExist) => CommitGlobalData("SV", [names, values, ignoreExist])
+RemoveAtGlobalArray(name, row, index, saveType, saveName) => CommitGlobalData("RA", [name, row, index, saveType, saveName])
+SetGlobalVariable(names, values, ignoreExist, expected := 0, deletes := 0) {
+    if (!VariableCommit.Apply(names, values, ignoreExist, expected, deletes))
+        return false
+    SetTimer(RefreshGlobalDataView, -1)
+    return true
+}
 DelGlobalVariable(names) => CommitGlobalData("DV", [names])
 
-; 主进程为全局数据排序。提交后的权威值按相同顺序发给所有 Worker。
+; 数组在锁外解析和修改，提交时核对原始 JSON。移除结果与修改后的数组一起写入。
 CommitGlobalData(opcode, args) {
-    previousCritical := A_IsCritical
-    Critical("On")
-    try {
-        variables := MySoftData.VariableMap
-        arrays := MySoftData.ArrayMap
-        commands := []
-        switch opcode {
-            case "SV":
-                names := args[1]
-                values := args[2]
-                ignoreExist := args[3]
-                ; 新命名规则在配置保存和外部写入入口校验，执行时保留旧配置的变量名。
-                for i, name in names {
-                    if (name != "" && (!ignoreExist || !variables.Has(name)))
-                        variables[name] := values[i]
+    switch opcode {
+        case "SV": VariableCommit.Apply(args[1], args[2], args[3])
+        case "DV": VariableCommit.Apply([], [], false, 0, args[1])
+        case "DA", "SA", "MA", "IA", "RA":
+            arrays := MySoftData.ArrayMap
+            if (arrays is ShmArrayMap) {
+                loop {
+                    if (CommitArray(true))
+                        break
+                    if (Mod(A_Index, 8) == 0)
+                        Sleep(1)
                 }
-            case "DV":
-                for name in args[1] {
-                    if (variables.Has(name))
-                        variables.Delete(name)
-                }
-            case "DA":
-                if (arrays.Has(args[1]))
-                    arrays.Delete(args[1])
-            case "SA", "MA", "IA", "RA":
-                name := args[1]
-                if (opcode == "SA") {
-                    root := args[2]
-                } else {
-                    root := CloneNestedArray(arrays[name])
-                    target := args[2] == 0 ? root : root[Integer(args[2])]
-                    index := Integer(args[3])
-                    switch opcode {
-                        case "MA": target[index] := args[4]
-                        case "IA": target.InsertAt(index, args[4])
-                        case "RA": target.RemoveAt(index)
-                    }
-                }
-                arrays[name] := root
-            default:
-                throw Error("Unknown global data operation")
-        }
-        if (commands.Length && WorkPoolEnabled())
-            MyWorkPool.BroadcastPayloadEx(0, EncodeBatch(commands*))
-    } finally Critical(previousCritical)
+            } else {
+                previous := A_IsCritical
+                Critical("On")
+                try CommitArray(false)
+                finally Critical(previous)
+            }
+        default: throw Error("Unknown global data operation")
+    }
     SetTimer(RefreshGlobalDataView, -1)
+
+    CommitArray(shared) {
+        name := args[1]
+        if (shared)
+            key := arrays._Key(name)
+        if (opcode == "DA") {
+            if (shared)
+                return VariableCommit.Apply([], [], false, 0, [key])
+            if (arrays.Has(name))
+                arrays.Delete(name)
+            return true
+        }
+        if (opcode == "SA") {
+            ignore := args.Length >= 3 && args[3]
+            if (shared)
+                return VariableCommit.Apply([key], [JSON.stringify([args[2]])], ignore)
+            if (!ignore || !arrays.Has(name))
+                arrays[name] := args[2]
+            return true
+        }
+        if (shared) {
+            raw := MySoftData.VariableMap[key]
+            root := JSON.parse(raw)[1]
+        } else
+            root := CloneNestedArray(arrays[name])
+        target := args[2] == 0 ? root : root[Integer(args[2])]
+        index := Integer(args[3])
+        switch opcode {
+            case "MA": target[index] := args[4]
+            case "IA": target.InsertAt(index == 0 ? target.Length + 1 : index, args[4])
+            case "RA":
+                if (!ArrayIndexInRange(index, target.Length))
+                    return true
+                removed := target.RemoveAt(index)
+        }
+        save := opcode == "RA" && args.Length >= 5 && args[5] != ""
+        if (shared) {
+            names := [key], values := [JSON.stringify([root])]
+            if (save && args[4] == "变量") {
+                names.Push(args[5])
+                values.Push(removed)
+            } else if (save && args[4] == "数组") {
+                names.Push(arrays._Key(args[5]))
+                values.Push(JSON.stringify([removed]))
+            }
+            return VariableCommit.Apply(names, values, false, Map(key, [raw]))
+        }
+        arrays[name] := root
+        if (save && args[4] == "变量")
+            MySoftData.VariableMap[args[5]] := removed
+        else if (save && args[4] == "数组")
+            arrays[args[5]] := removed
+        return true
+    }
 }
 
 RefreshGlobalDataView() {
