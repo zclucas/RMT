@@ -110,27 +110,6 @@ LoadMainSetting() {
     MainSoftData.MenuWheelScale := CfgRead(SettingFile, SettingSection, "MenuWheelScale", 100)
     MainSoftData.Theme := CfgRead(SettingFile, SettingSection, "Theme", "RMT_Light")
     MainSoftData.TrayTipShown := (CfgRead(SettingFile, SettingSection, "TrayTipShown", "0") == "1")
-    ; 已有缩放/旧版显式字号沿用；没有用户设置时默认 110%。
-    global XAML_FontSizeDelta, XAML_FontSizeBase, XAML_FontSizeDefault, XAML_FontWeight, XAML_TextClarity
-    uiScale := CfgRead(SettingFile, SettingSection, "UiScale", "")
-    if (uiScale == "") {
-        fs := CfgRead(SettingFile, SettingSection, "FontSize", "")
-        if (IsNumber(fs)) {
-            uiScale := UiScaleFromLegacyFontSize(fs)
-        } else {
-            themeFs := CfgRead(GetThemesPath(), MainSoftData.Theme, "FontSize", "")
-            ; 主题的基准字号 15 不视为用户选择的旧缩放。
-            uiScale := IsNumber(themeFs) && Number(themeFs) != 15 ? UiScaleFromLegacyFontSize(themeFs) : 110
-        }
-    }
-    ApplyUserUiScale(uiScale, false)
-    try {
-        themeFile := GetThemesPath()
-        MainSoftData.FontWeight := FontWeightToNum(CfgRead(themeFile, MainSoftData.Theme, "FontWeight", "400"))
-        XAML_FontWeight := MainSoftData.FontWeight
-        MainSoftData.FontClarity := "1"   ; 文字清晰度固定 1（标准平滑）
-        XAML_TextClarity := 1
-    }
     ; 界面浮窗配置（非颜色）
     for key, value in MacroStatusSettings.Defaults()
         MainSoftData.%key% := MacroStatusSettings.Normalize(key, CfgRead(SettingFile, SettingSection, key, value))
@@ -151,9 +130,6 @@ LoadMainSetting() {
     MainSoftData.CountDownPadZero := CfgRead(SettingFile, SettingSection, "CountDownPadZero", true)
     MainSoftData.CountDownShowName := CfgRead(SettingFile, SettingSection, "CountDownShowName", true)
     MainSoftData.CountDownShowBackground := CfgRead(SettingFile, SettingSection, "CountDownShowBackground", true)
-    ; 主题文件由主进程在 LoadMainSetting 之前补齐（见 GlobalUtil）；这里只读不建。
-    ; 统一主题颜色（轮盘/浮窗/指令显示），不兼容旧分散颜色配置
-    AppThemeUtil.LoadFromToml()
     MainSoftData.IsModalSubGui := CfgRead(SettingFile, SettingSection, "IsModalSubGui", true)
     rawTimingTz := Trim(String(CfgRead(SettingFile, SettingSection, "TimingTimezone", "local")))
     MainSoftData.TimingTimezone := (rawTimingTz != "local" && IsInteger(rawTimingTz) && Integer(rawTimingTz) >= -12 && Integer(rawTimingTz) <= 14) ? String(Integer(rawTimingTz)) : "local"
@@ -272,7 +248,6 @@ LoadMainSetting() {
     MySoftData.MacroTotalCount := ReadMacroTotalCount(SettingFile)
 
     MySoftData.TableInfo := CreateTableItemArr()
-    SetFontList()
     LangInitSetting()
     LangKeysInit()
 }

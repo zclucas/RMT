@@ -1,6 +1,33 @@
 ; 百分比档位只改字号和控件尺寸，不改变窗口大小。
 global RMT_UiScalePresets := [80, 90, 100, 110, 120, 130]
 
+LoadMainWindowTheme() {
+    global MainSoftData, SettingFile, SettingSection
+    ; 已有缩放/旧版显式字号沿用；没有用户设置时默认 110%。
+    global XAML_FontSizeDelta, XAML_FontSizeBase, XAML_FontSizeDefault, XAML_FontWeight, XAML_TextClarity
+    uiScale := CfgRead(SettingFile, SettingSection, "UiScale", "")
+    if (uiScale == "") {
+        fs := CfgRead(SettingFile, SettingSection, "FontSize", "")
+        if (IsNumber(fs)) {
+            uiScale := UiScaleFromLegacyFontSize(fs)
+        } else {
+            themeFs := CfgRead(GetThemesPath(), MainSoftData.Theme, "FontSize", "")
+            ; 主题的基准字号 15 不视为用户选择的旧缩放。
+            uiScale := IsNumber(themeFs) && Number(themeFs) != 15 ? UiScaleFromLegacyFontSize(themeFs) : 110
+        }
+    }
+    ApplyUserUiScale(uiScale, false)
+    try {
+        themeFile := GetThemesPath()
+        MainSoftData.FontWeight := FontWeightToNum(CfgRead(themeFile, MainSoftData.Theme, "FontWeight", "400"))
+        XAML_FontWeight := MainSoftData.FontWeight
+        MainSoftData.FontClarity := "1"   ; 文字清晰度固定 1（标准平滑）
+        XAML_TextClarity := 1
+    }
+    AppThemeUtil.LoadFromToml()
+    SetFontList()
+}
+
 NormalizeUiScale(value) {
     if (!IsNumber(value))
         return 110

@@ -404,7 +404,6 @@ PluginInit() {
     InitViGEmPlugin()
     InitNativePlugins()
     InitRMTHttpPlugin()
-    SetTimer(CheckOcrIdle, 60000)   ;60秒后，释放Ocr资源
 }
 
 ; ---------- 图形宏分支调度：主进程版 ----------

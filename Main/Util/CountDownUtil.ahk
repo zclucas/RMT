@@ -2,6 +2,7 @@
 
 ; 倒计时执行与生命周期代理；XAML 浮层由主进程显示（置顶、无标题、点击穿透）。
 global CountDownAlive := Map()
+global CountDownRequests := Map()
 
 PromptCountDownModes() => ["数字显示", "饼图显示", "剩余时间条", "关闭", "关闭所有"]
 
@@ -104,120 +105,6 @@ CountDownTotal(tableItem, index, Data) {
     s := CountDownNum(tableItem, index, Data.Sec, 0)
     return h * 3600 + m * 60 + s
 }
-
-CountDownStyleFontSize() {
-    global MainSoftData
-    v := 15
-    try {
-        if (IsSet(MainSoftData) && MainSoftData.HasProp("CountDownFontSize") && IsNumber(MainSoftData.CountDownFontSize))
-            v := Integer(MainSoftData.CountDownFontSize)
-    }
-    if (v < 8)
-        v := 8
-    if (v > 72)
-        v := 72
-    return v
-}
-
-CountDownEnsureTheme() {
-    static ready := false
-    if (ready)
-        return
-    try {
-        if (IsSet(MainSoftData) && IsObject(MainSoftData.ThemeColors) && MainSoftData.ThemeColors.Count > 0) {
-            AppThemeUtil.ApplyToRuntime(MainSoftData.ThemeColors)
-            ready := true
-            return
-        }
-        AppThemeUtil.LoadFromToml()
-        ready := true
-    }
-}
-
-CountDownThemeRgb(kind) {
-    CountDownEnsureTheme()
-    def := (kind == "text") ? "1A1A1A" : "F0F0F0"
-    try {
-        v := (kind == "text") ? MainSoftData.CMDFontColor : MainSoftData.CMDBGColor
-        v := StrUpper(StrReplace(Trim(String(v)), "#", ""))
-        if (StrLen(v) == 8)
-            v := SubStr(v, 3)
-        if (RegExMatch(v, "^[0-9A-F]{6}$"))
-            return v
-    }
-    return def
-}
-
-CountDownHex(val, def) {
-    s := StrUpper(Trim(String(val)))
-    s := StrReplace(s, "#", "")
-    if (!RegExMatch(s, "^[0-9A-F]{6}$"))
-        return def
-    return s
-}
-
-GetCountdownStyleKey() {
-    value := "智能"
-    try value := MainSoftData.CountDownStyle
-    return RuntimeChoice.Key("CountDownStyle", value)
-}
-
-CountDownPadEnabled() {
-    global MainSoftData
-    try {
-        if (IsSet(MainSoftData) && MainSoftData.HasProp("CountDownPadZero"))
-            return !!MainSoftData.CountDownPadZero
-    }
-    return true
-}
-
-CountDownPart(n, pad) {
-    n := Integer(n)
-    return pad ? Format("{:02}", n) : String(n)
-}
-
-CountDownFormatMode(sec) {
-    sec := Integer(sec)
-    if (sec < 0)
-        sec := 0
-    switch GetCountdownStyleKey() {
-        case "时分秒":
-            return "hhmmss"
-        case "秒":
-            return "ss"
-        default:
-            if (sec >= 3600)
-                return "hhmmss"
-            if (sec >= 60)
-                return "mmss"
-            return "ss"
-    }
-}
-
-CountDownFormatText(sec, mode := "") {
-    sec := Integer(sec)
-    if (sec < 0)
-        sec := 0
-    if (mode == "")
-        mode := CountDownFormatMode(sec)
-    if (mode == "ss")
-        return String(sec)
-    pad := CountDownPadEnabled()
-    if (mode == "ddhhmmss") {
-        d := Floor(sec / 86400)
-        h := Floor(Mod(sec, 86400) / 3600)
-        m := Floor(Mod(sec, 3600) / 60)
-        s := Mod(sec, 60)
-        return CountDownPart(d, pad) ":" CountDownPart(h, pad) ":" CountDownPart(m, pad) ":" CountDownPart(s, pad)
-    }
-    if (mode == "hhmmss")
-        return CountDownPart(Floor(sec / 3600), pad) ":" CountDownPart(Floor(Mod(sec, 3600) / 60), pad) ":" CountDownPart(Mod(sec, 60), pad)
-    if (mode == "mmss")
-        return CountDownPart(Floor(sec / 60), pad) ":" CountDownPart(Mod(sec, 60), pad)
-    return String(sec)
-}
-
-global CountDownRequests := Map()
 
 ; 执行端只持有生命周期代理，XAML 窗口统一由主进程渲染。
 class CountDownOverlay {

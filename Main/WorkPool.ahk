@@ -57,10 +57,32 @@ LaunchWorkerProcess(exe, arguments, handles*) {
 }
 
 class TaskQueue {
-    __New() {
+    __New(dynamic := false) {
+        this.dynamic := dynamic
         this.queue := []
+        this.windowStart := 0
+        this.sources := Map()
+        this.slowUntil := 0
     }
-    Push(task) => this.queue.Push(task)
+    Push(task) {
+        this.queue.Push(task)
+        ; 仅在队列已积压时统计。短宏复用现有进程，不因递归分支的瞬时洪峰大量扩容。
+        if (!this.dynamic || this.queue.Length < 256)
+            return
+        now := DllCall("GetTickCount64", "UInt64")
+        if (now - this.windowStart >= 1000) {
+            this.windowStart := now
+            this.sources.Clear()
+        }
+        source := task.tableID "/" task.itemID
+        count := this.sources.Get(source, 0) + 1
+        this.sources[source] := count
+        if (count == 256) {
+            if (now >= this.slowUntil)
+                try RMTLogSys(RMT_LV_WARN, "工作池", Format("任务持续积压，减缓扩容。来源={1} 排队={2}", source, this.queue.Length))
+            this.slowUntil := now + 2000
+        }
+    }
     Pop() => (this.queue.Length == 0) ? "" : this.queue.RemoveAt(1)
     Size() => this.queue.Length
 }
@@ -137,7 +159,15 @@ class WorkPool {
         this.workerExe := A_ScriptDir "\Thread\Work.exe"
         this.maxSize := MainSoftData.MutiThreadNum
         this.isDynamic := (this.maxSize == -1)
-        this.dynamicMaxLimit := 16
+        this.nextGrowth := 0
+        this.startFailures := 0
+        this.cpuSample := 0
+        this.cpuLoad := 0
+        this.cpuSince := 0
+        this.cpuPaused := false
+        this.growthBlock := ""
+        this.peakWorkers := 0
+        this.nextIdlePoll := 0
         this.corePoolSize := MainSoftData.DynamicCorePoolSize
         this.elasticTimeout := MainSoftData.ElasticTimeout * 1000
         this.stopTimeoutMs := 150      ; 协作终止等待超时(ms)，超时后强杀进程重建
@@ -147,7 +177,7 @@ class WorkPool {
         this.pending := Map()         ; idx -> WorkerData，正在启动尚未就绪的 Worker
         this.workerMap := Map()       ; idx -> WorkerData，所有存活 Worker（用于 rx 读取）
 
-        this.taskQueue := TaskQueue()     ; 等待分发的任务队列，每项 {cmd, tableIndex, itemIndex}
+        this.taskQueue := TaskQueue(this.isDynamic)     ; 等待分发的任务队列，每项 {cmd, tableID, itemID}
         this.idxCounter := 0          ; Worker 索引计数器（递增，用于分配唯一 idx）
         this.stoppedWorkerIndex := 0  ; 全局停止前已分配的编号，旧补建定时器不再使用
         this.taskSequence := 0
@@ -171,13 +201,16 @@ class WorkPool {
 
         if (this.isDynamic) {
             this.shrinkTimerFunc := ObjBindMethod(this, "FreeShrinkCheck")
-            SetTimer(this.shrinkTimerFunc, 10000)
+            SetTimer(this.shrinkTimerFunc, 1000)
         }
 
-        initWorkerNum := this.isDynamic ? this.corePoolSize : this.maxSize
-        loop initWorkerNum
-            this.CreateWorker(A_Index)
-        this.idxCounter := initWorkerNum
+        if (this.isDynamic)
+            this.GrowIfNeeded()
+        else {
+            loop this.maxSize
+                this.CreateWorker(A_Index)
+            this.idxCounter := this.maxSize
+        }
 
         this.rxPollFunc := ObjBindMethod(this, "PollWorkerRx")
         SetTimer(this.rxPollFunc, 50)
@@ -223,7 +256,7 @@ class WorkPool {
         this.pending := Map()
         this.workerMap := Map()
 
-        this.taskQueue := TaskQueue()
+        this.taskQueue := TaskQueue(this.isDynamic)
         this.idxCounter := 0
     }
 
@@ -254,6 +287,7 @@ class WorkPool {
                 , wd.shmTx.hMap, wd.shmRx.hMap, wd.shmHud.hMap, wd.hEvt)
             wd.hProc := child.handle
             wd.pid := child.pid
+            this.peakWorkers := Max(this.peakWorkers, this.workerMap.Count)
         } catch as e {
             try RMTLogSys(RMT_LV_ERROR, "工作池", "启动 Worker 失败: " e.Message)
             this.CleanUpWorker(wd, false, true)
@@ -269,7 +303,7 @@ class WorkPool {
         try {
             this.stoppedWorkerIndex := this.idxCounter
             tasks := this.taskQueue.queue
-            this.taskQueue := TaskQueue()
+            this.taskQueue := TaskQueue(this.isDynamic)
             workers := []
             ; 先发出全部终止请求，再回收通道，避免逐个等待时其它 Worker 继续发送输入。
             for idx, wd in this.workerMap {
@@ -347,9 +381,109 @@ class WorkPool {
         try {
             if (MainSoftData.IsSuspend || this.HasOwnProp("closing"))
                 return
-            target := this.isDynamic ? this.corePoolSize : this.maxSize
+            if (this.isDynamic)
+                return this.GrowIfNeeded()
+            target := this.maxSize
             loop Max(0, target - this.GetActiveWorkerCount())
                 this.CreateWorker()
+        } finally Critical(previousCritical)
+    }
+
+    ; 使用现有 50ms 轮询续建，避免每个入队事件各自注册重试定时器。
+    GrowthDemand() {
+        return Max(0, this.corePoolSize - this.GetActiveWorkerCount()
+            , this.taskQueue.Size() - this.freePool.Count - this.pending.Count)
+    }
+
+    MemorySlots() {
+        info := Buffer(64, 0)
+        NumPut("UInt", info.Size, info)
+        if (!DllCall("GlobalMemoryStatusEx", "Ptr", info))
+            return 0
+        mb := 1048576
+        reserve := Min(4096, Max(1024, NumGet(info, 8, "Int64") / mb / 10))
+        ; 每个冷启动预留 48 MiB，另保留提交余量及主进程映射空间（尤其 x86）。
+        available := Min(NumGet(info, 16, "Int64") / mb - reserve
+            , NumGet(info, 32, "Int64") / mb - 512)
+        return Min(Floor(available / 48) - this.pending.Count
+            , Floor((NumGet(info, 48, "Int64") / mb - 128) / 3))
+    }
+
+    SampleCpu(now) {
+        prev := this.cpuSample
+        if (prev && now - prev.tick < 500)
+            return
+        idle := kernel := user := 0
+        if (!DllCall("GetSystemTimes", "Int64*", &idle, "Int64*", &kernel, "Int64*", &user))
+            return
+        total := kernel + user
+        this.cpuSample := {tick: now, total: total, idle: idle}
+        if (!prev || now - prev.tick > 2500 || total <= prev.total) {
+            this.cpuSince := 0
+            this.cpuLoad := 0
+            this.cpuPaused := false
+            return
+        }
+        this.cpuLoad := 100 * (1 - (idle - prev.idle) / (total - prev.total))
+        if (this.cpuPaused ? this.cpuLoad < 80 : this.cpuLoad >= 95) {
+            if (!this.cpuSince)
+                this.cpuSince := now
+            else if (now - this.cpuSince >= 2000) {
+                this.cpuPaused := !this.cpuPaused
+                this.cpuSince := 0
+            }
+        } else
+            this.cpuSince := 0
+    }
+
+    StartFailed() {
+        this.startFailures := Min(6, this.startFailures + 1)
+        this.nextGrowth := DllCall("GetTickCount64", "UInt64")
+            + [500, 1000, 2000, 5000, 10000, 30000][this.startFailures]
+    }
+
+    GrowIfNeeded() {
+        if (this.HasOwnProp("closing") || MainSoftData.IsSuspend || !this.GrowthDemand())
+            return
+        previousCritical := A_IsCritical
+        Critical("On")
+        try {
+            now := DllCall("GetTickCount64", "UInt64")
+            if (now < this.nextGrowth || this.pending.Count >= 8)
+                return
+            slots := this.MemorySlots()
+            this.SampleCpu(now)
+            reason := slots < 1 ? "内存余量不足" : this.cpuPaused ? "CPU 持续繁忙" : ""
+            if (reason != this.growthBlock) {
+                this.growthBlock := reason
+                try RMTLogSys(RMT_LV_INFO, "工作池", reason ? "暂停扩容：" reason : "恢复扩容")
+            }
+            if (reason) {
+                this.nextGrowth := now + 1000
+                return
+            }
+            count := this.GetActiveWorkerCount()
+            batch := count <= 32 ? 4 : count <= 64 ? 3 : count <= 128 ? 2 : 1
+            delay := count <= 8 ? 50 : count <= 32 ? 100 : count <= 64 ? 150 : count <= 128 ? 200 : 250
+            if (this.cpuLoad >= 70 || slots <= 4)
+                delay *= 2
+            if (slots <= 4 || this.cpuLoad >= 85)
+                batch := 1
+            if (now < this.taskQueue.slowUntil) {
+                batch := 1
+                delay := Max(500, delay)
+            }
+            this.nextGrowth := now + delay
+            loop Min(batch, slots, 8 - this.pending.Count, this.GrowthDemand()) {
+                if (this.HasOwnProp("closing") || MainSoftData.IsSuspend)
+                    break
+                try this.CreateWorker()
+                catch {
+                    ; CreateWorker 已记录错误并释放部分创建的 IPC 对象。
+                    this.StartFailed()
+                    break
+                }
+            }
         } finally Critical(previousCritical)
     }
 
@@ -633,8 +767,8 @@ class WorkPool {
                 if (!this.AssignTask())
                     break
             }
-            if (this.isDynamic && this.taskQueue.Size() > 0 && (this.usePool.Count + this.pending.Count) < this.dynamicMaxLimit)
-                this.CreateWorker()
+            if (this.isDynamic)
+                this.GrowIfNeeded()
         } finally {
             this.isDispatching := false
             if (this.dispatchPending) {
@@ -789,6 +923,7 @@ class WorkPool {
                 this.SendConfigRefresh(wd)
             this.pending.Delete(wd.idx)
             wd.isPending := false
+            this.startFailures := 0
             this.freePool[wd.idx] := wd
         } finally Critical(previousCritical)
         this.Dispatch()
@@ -966,7 +1101,7 @@ class WorkPool {
         try {
             if (this.HasOwnProp("closing") || this.workerMap.Has(index))
                 return
-            if (index <= this.stoppedWorkerIndex)
+            if (this.isDynamic || index <= this.stoppedWorkerIndex)
                 this.RestoreCoreWorkers()
             else
                 this.CreateWorker(index)
@@ -1005,21 +1140,32 @@ class WorkPool {
     }
 
     FreeShrinkCheck() {
-        maxShrink := this.freePool.Count - this.corePoolSize
+        if (this.taskQueue.Size() || this.HasOwnProp("closing"))
+            return
+        maxShrink := Min(4, this.freePool.Count - this.corePoolSize)
         if (maxShrink <= 0)
             return
 
         now := A_TickCount
+        pressure := this.MemorySlots() < 1
+        count := this.GetActiveWorkerCount()
+        timeout := this.elasticTimeout * (count <= 16 ? 1 : count <= 64 ? 2/3 : count <= 128 ? 0.5 : 1/3)
         toShrink := []
         for idx, wd in this.freePool {
-            if (toShrink.Length >= maxShrink)
-                break
-            if (wd.idleTick > 0 && (now - wd.idleTick) >= this.elasticTimeout)
-                toShrink.Push(wd)
+            if (!pressure && (!wd.idleTick || now - wd.idleTick < timeout))
+                continue
+            pos := toShrink.Length + 1
+            while (pos > 1 && toShrink[pos - 1].idleTick > wd.idleTick)
+                pos--
+            toShrink.InsertAt(pos, wd)
+            if (toShrink.Length > maxShrink)
+                toShrink.Pop()
         }
         ; 先收集再清理：CleanUpWorker 会从 freePool 删除元素，直接在遍历中删会跳过/漏项
         for wd in toShrink {
-            if (this.freePool.Has(wd.idx) && this.freePool[wd.idx] == wd)
+            if (this.taskQueue.Size() || this.freePool.Count <= this.corePoolSize)
+                break
+            if (this.freePool.Has(wd.idx) && this.freePool[wd.idx] == wd && wd.idleTick <= now)
                 this.CleanUpWorker(wd)
         }
     }
@@ -1027,20 +1173,38 @@ class WorkPool {
     PollWorkerRx() {
         if (this.HasOwnProp("closing"))
             return
+        ; 就绪和任务仍每 50ms 兜底。闲置进程依靠消息唤醒，每秒补查一次。
+        now := DllCall("GetTickCount64", "UInt64")
+        pollIdle := now >= this.nextIdlePoll
+        if (pollIdle)
+            this.nextIdlePoll := now + 1000
         workers := []
-        for idx, wd in this.workerMap
-            workers.Push(wd)
+        for idx, wd in this.workerMap {
+            if (pollIdle || !this.freePool.Has(idx) || (wd.tx && wd.tx.outbox.Length))
+                workers.Push(wd)
+        }
         for wd in workers {
             if (!this.IsInstanceAlive(wd) || wd.rxBusy)
                 continue
-            if (wd.tx.Flush())
+            if (wd.tx.outbox.Length && wd.tx.Flush())
                 this.WakeWorker(wd)
             if (!wd.rx.IsEmpty())
                 this.ProcessWorkerRx(wd)
             if (!this.IsInstanceAlive(wd))
                 continue
-            if (this.IsProcessDead(wd) || (wd.isPending && A_TickCount - wd.createTick > 30000))
+            if (this.IsProcessDead(wd) || (wd.isPending && A_TickCount - wd.createTick > 30000)) {
+                if (this.isDynamic && wd.isPending) {
+                    this.StartFailed()
+                    try RMTLogSys(RMT_LV_WARN, "工作池", "Worker 启动超时或提前退出 #" wd.idx)
+                }
                 this.AbortDeadWorkerTask(wd)
+            }
+        }
+        if (this.isDynamic && !MainSoftData.IsSuspend && (this.taskQueue.Size() || this.GrowthDemand())) {
+            if (this.taskQueue.Size() && this.freePool.Count)
+                this.Dispatch()
+            else
+                this.GrowIfNeeded()
         }
     }
 

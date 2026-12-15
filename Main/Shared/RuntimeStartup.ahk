@@ -126,6 +126,8 @@ CheckOcrIdle() {
     if (MyEnglishOcr && (currentTime - LastEnglishOcrUseTime > OCR_IDLE_TIMEOUT)) {
         UnloadEnglishOcr()
     }
+    if (!MyChineseOcr && !MyEnglishOcr)
+        SetTimer(CheckOcrIdle, 0)
 }
 
 class RmtDataReportSession {
