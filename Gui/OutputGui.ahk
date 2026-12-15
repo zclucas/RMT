@@ -178,14 +178,15 @@ class OutputGui {
 
     ; 非编辑 ComboBox：设置候选项 + 按文本选中
     _SetDDL(comboName, items, text) {
+        static outputKeys := ["发送内容", "粘贴内容", "悬浮显示", "宏监视器", "复制到剪切板"]
         if (!IsObject(this.ui))
             return
         this._ComboPush(comboName, "ClearItems", "")
-        for it in items {
+        for i, it in items {
             if (it == "")
                 continue
             if (comboName == "OutputTypeCombo")
-                this._ComboPush(comboName, "AddXamlItem", this._OutputTypeItemXml(it))
+                this._ComboPush(comboName, "AddXamlItem", this._OutputTypeItemXml(it, outputKeys[i]))
             else
                 this._ComboPush(comboName, "AddItem", it)
         }
@@ -199,12 +200,12 @@ class OutputGui {
     }
 
     ; Content 保留原始文字，图标仅用于显示，不进入输出方式的保存值。
-    _OutputTypeItemXml(label) {
+    _OutputTypeItemXml(label, key := "") {
         static glyphs := Map("发送内容", 0xE724, "粘贴内容", 0xE77F, "悬浮显示", 0xE8A7, "宏监视器", 0xE9D9, "复制到剪切板", 0xE8C8)
         item := XAML_Generator("ComboBoxItem").SetProp("xmlns", "http://schemas.microsoft.com/winfx/2006/xaml/presentation")
             .Content(label).TextSearch_Text(label)
         panel := item.Add("ComboBoxItem.ContentTemplate").Add("DataTemplate").Add("StackPanel").Orientation("Horizontal")
-        panel.Add("TextBlock").Text(Chr(glyphs[GetLangKey(label)])).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets")
+        panel.Add("TextBlock").Text(Chr(glyphs[key != "" ? key : GetLangKey(label)])).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets")
             .FontSize(16).Margin("0,0,6,0").VerticalAlignment("Center").Foreground("{DynamicResource TextSub}")
         panel.Add("TextBlock").Text(label).VerticalAlignment("Center")
         return item.ToString()
