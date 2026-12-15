@@ -19,7 +19,6 @@ class TextOpsGui {
         this._batching := false
         this.Data := ""
         this.SerialStr := ""
-        this.ArgsNameOptions := []
         this.ConcatEditGui := ""
         this._concatEditClosed := true
         this._timestampDragFrom := 0
@@ -311,7 +310,7 @@ class TextOpsGui {
     _ArgsTypeText() => IsObject(this.ui) ? this.ui.Query("ArgsTypeCombo") : ""
 
     _SetArgsNameCombo(value) {
-        items := this.ArgsNameOptions.Clone()
+        items := GetGuiVarArr(this._activeMode == "定长分割" ? "scalar" : "clipboard")
         if (this._activeType == "文本分割" && this._activeMode == "内容分割") {
             for i, option in TextOpsSeparatorOptions()
                 items.InsertAt(i, GetLang(option[1]))
@@ -332,7 +331,6 @@ class TextOpsGui {
         if (this.Data.Type == "文本替换")
             this.Data.ArgsType := this.Data.MatchType
         this.DLArrayArr := GetArrayVariableNames()
-        this.ArgsNameOptions := GetGuiVarArr("clipboard")
         this._activeType := this.Data.Type
         this._activeMode := this.Data.ArgsType
         isConcat := this._activeType == "文本拼接"
@@ -500,7 +498,7 @@ class TextOpsGui {
     }
 
     _SetTextSource(value) {
-        options := this._activeType == "时间戳处理" ? GetGuiVarArr("timestamp") : GetGuiVarArr("text")
+        options := this._activeType == "时间戳处理" ? GetGuiVarArr("timeVars", "timestamp") : GetGuiVarArr("text")
         this._SetCombo("NameCon", options, GetBuiltinVarName(value, true))
     }
 

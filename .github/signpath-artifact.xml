@@ -68,6 +68,22 @@
               </for-each>
             </pe-file-set>
           </directory>
+          <directory path="LiveSubtitle/bin">
+            <pe-file-set>
+              <include path="LiveSubtitle.exe" />
+              <include path="TranslationCore.dll" />
+              <include path="whisper.dll" />
+              <include path="ggml.dll" />
+              <include path="ggml-base.dll" />
+              <include path="ggml-cpu.dll" />
+              <for-each>
+                <authenticode-sign />
+              </for-each>
+            </pe-file-set>
+          </directory>
+          <pe-file path="TimingScheduler/x64/TimingScheduler.dll">
+            <authenticode-sign />
+          </pe-file>
           <pe-file path="ShmVar/ShmVar.dll">
             <authenticode-sign />
           </pe-file>
@@ -207,6 +223,22 @@
               </for-each>
             </pe-file-set>
           </directory>
+          <directory path="LiveSubtitle/bin">
+            <pe-file-set>
+              <include path="LiveSubtitle.exe" />
+              <include path="TranslationCore.dll" />
+              <include path="whisper.dll" />
+              <include path="ggml.dll" />
+              <include path="ggml-base.dll" />
+              <include path="ggml-cpu.dll" />
+              <for-each>
+                <authenticode-sign />
+              </for-each>
+            </pe-file-set>
+          </directory>
+          <pe-file path="TimingScheduler/x86/TimingScheduler.dll">
+            <authenticode-sign />
+          </pe-file>
           <pe-file path="ShmVar/ShmVar.dll">
             <authenticode-sign />
           </pe-file>

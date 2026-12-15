@@ -388,7 +388,7 @@ class WaitGui {
         name := procWait && processMode == "进程名" && this.Data.Param1 != "" ? this.Data.Param1 : "notepad.exe"
         pid := procWait && processMode == "PID" ? this.Data.Param1 : ""
         this._QueueCombo(batch, "ProcCon", GetGuiVarArr("clipboard"), GetLang(name))
-        this._QueueCombo(batch, "ProcPidCon", GetGuiVarArr("scalar"), pid)
+        this._QueueCombo(batch, "ProcPidCon", GetGuiVarArr("pid"), pid)
         batch.Push({ControlName: "ProcTargetTypeCon", PropertyName: "SelectedIndex",
             Value: CmdEnumIndex(processMode, WaitGui.ProcessTargetTypes)})
         winWait := this._PanelOf(CurrentCommandChoiceWait(this.Data.WaitType)) == "WinPanel"

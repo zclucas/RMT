@@ -202,8 +202,8 @@ class Yolo {
             list := ""
             for path in missing
                 list .= (list == "" ? "" : "、") path
-            this._dllError := Format(GetLang("YOLO 插件文件缺失：{}"), list)
-            return this._dllError
+            ; Worker 会跨下载任务复用，缺文件的结论只对本次检查有效。
+            return Format(GetLang("YOLO 插件文件缺失：{}"), list)
         }
         dir := this.Dir()
         main := dir "\RMT_YOLO.dll"

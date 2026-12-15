@@ -254,7 +254,7 @@ class OperationSubGui {
         this._PointFields(points, "Angle", ["起始点", "顶点", "终止点"])
         input := this._Field(page, "数值", "AngleValueRow", "Collapsed")
         ; 几何标量只列自定义变量。仅实际输入弧度时提供 π 的常用倍数。
-        options := GetGuiVarArr()
+        options := GetGuiVarArr("scalar")
         for i, option in options {
             if (InStr(option, "π"))
                 options[i] := "{" option "}"
@@ -359,7 +359,7 @@ class OperationSubGui {
             CmdEditorForm.TextBox(clock, "ClockPart" i).Grid_Column(i * 2 - 2)
                 .Text("00").MaxLength(2).TextAlignment("Center").ToolTip(GetLang(label))
         }
-        stamps := GetGuiVarArr("timeVars", "timestamp", "custom")
+        stamps := GetGuiVarArr("timeVars", "timestamp")
         first := this._Field(input, "时间戳", "StampRow", "Hidden")
         this._VariableField(first, "StampLeft", stamps).ToolTip(GetLang("填写毫秒时间戳或选择时间变量。"))
         op := CmdEditorForm.Combo(this._Field(page, "运算符"), "TimeOperator").SelectedIndex(0)

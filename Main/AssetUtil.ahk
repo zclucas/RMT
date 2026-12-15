@@ -55,9 +55,6 @@ RmtAssetsBaseUrl(tag) {
 #Include "..\Plugins\RapidOcrLite\RapidOcrLite.ahk"
 #Include "..\Plugins\TesseractOcr\TesseractOcr.ahk"
 #Include "..\Plugins\WindowsOcr\WindowsOcr.ahk"
-#Include "..\Plugins\LiveSubtitle\TranslationCore.ahk"
-#Include "..\Plugins\LiveSubtitle\SubtitleOverlay.ahk"
-#Include Util\TranslationUtil.ahk
 #Include "Shared\OcrLanguages.ahk"
 
 ; 旧配置目录的整目录迁移（Compat_UpgradeDir）不在这里：它只在主进程需要，

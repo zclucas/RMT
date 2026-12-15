@@ -193,6 +193,11 @@ class TranslateCommand {
         global SettingFile, SettingSection
         key := Trim(CfgRead(SettingFile, SettingSection, "AiApiKey", ""))
         baseUrl := RTrim(Trim(CfgRead(SettingFile, SettingSection, "AiApiBaseUrl", "")), "/")
+        provider := CfgRead(SettingFile, SettingSection, "AiProvider", "")
+        if (provider == "ollama") {
+            baseUrl := AiRequestPolicy.OllamaUrl(baseUrl)
+            key := AiRequestPolicy.OllamaKey(key)
+        }
         model := Trim(CfgRead(SettingFile, SettingSection, "AiModel", ""))
         if (baseUrl == "" || model == "")
             throw TranslateCommand.UserError(GetLang("请先在 AI 设置中填写 API URL 与模型"))

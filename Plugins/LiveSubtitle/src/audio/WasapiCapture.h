@@ -3,6 +3,7 @@
 #include <atomic>
 #include <cstdint>
 #include <functional>
+#include <future>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -37,7 +38,7 @@ public:
     bool IsRunning() const { return running_.load(std::memory_order_acquire); }
 
 private:
-    void CaptureLoop(bool loopback, int stream_index);
+    void CaptureLoop(bool loopback, int stream_index, std::promise<bool> ready);
     void OnPcm16kChunk(const float* samples, size_t count, int stream_index);
     void ProcessVadFrame(const float* frame_16k, size_t count);
     void FlushSegment();

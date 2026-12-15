@@ -1382,13 +1382,13 @@ class MacroGraphFormalHandlersMixin {
     _FormalTextOpsSourceOptions(type, mode) {
         if (type == "文本拼接" && mode == "数组")
             return GetArrayVariableNames()
-        return type == "时间戳处理" ? GetGuiVarArr("timestamp") : GetGuiVarArr("text")
+        return type == "时间戳处理" ? GetGuiVarArr("timeVars", "timestamp") : GetGuiVarArr("text")
     }
 
     _FormalTextOpsArgsOptions(type, mode) {
         if (type == "文本拼接" && mode == "数组")
             return TextOpsSeparatorChoices()
-        items := GetGuiVarArr("clipboard")
+        items := GetGuiVarArr(mode == "定长分割" ? "scalar" : "clipboard")
         if (type == "文本分割" && mode == "内容分割") {
             for i, option in TextOpsSeparatorOptions()
                 items.InsertAt(i, GetLang(option[1]))

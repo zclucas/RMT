@@ -207,6 +207,34 @@ class RmtDownloadManager {
         return result
     }
 
+    static FileSha256(path) {
+        provider := 0, hash := 0
+        if (!DllCall("advapi32\CryptAcquireContextW", "Ptr*", &provider, "Ptr", 0, "Ptr", 0, "UInt", 24, "UInt", 0xF0000000))
+            throw OSError()
+        try {
+            if (!DllCall("advapi32\CryptCreateHash", "Ptr", provider, "UInt", 0x800C, "Ptr", 0, "UInt", 0, "Ptr*", &hash))
+                throw OSError()
+            stream := FileOpen(path, "r", "CP0")
+            data := Buffer(1048576)
+            try {
+                while (bytes := stream.RawRead(data))
+                    if !DllCall("advapi32\CryptHashData", "Ptr", hash, "Ptr", data, "UInt", bytes, "UInt", 0)
+                        throw OSError()
+            } finally stream.Close()
+            digest := Buffer(32), size := 32
+            if (!DllCall("advapi32\CryptGetHashParam", "Ptr", hash, "UInt", 2, "Ptr", digest, "UInt*", &size, "UInt", 0))
+                throw OSError()
+            text := ""
+            loop size
+                text .= Format("{:02x}", NumGet(digest, A_Index - 1, "UChar"))
+            return text
+        } finally {
+            if (hash)
+                DllCall("advapi32\CryptDestroyHash", "Ptr", hash)
+            DllCall("advapi32\CryptReleaseContext", "Ptr", provider, "UInt", 0)
+        }
+    }
+
     static _FileReady(path, minBytes) {
         if (RmtAssetMissing(path))
             return false

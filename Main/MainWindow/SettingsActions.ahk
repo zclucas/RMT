@@ -703,11 +703,15 @@
         localModel := MainSoftData.AiProvider == "local"
         this.ui.Update("AiRemoteFields", "IsEnabled", localModel ? "False" : "True")
         this.ui.Update("AiRemoteFields", "Opacity", localModel ? "0.5" : "1")
-        this.ui.Update("AiLocalHint", "Visibility", localModel ? "Visible" : "Collapsed")
+        AiAssist.UpdateProviderHint(this.ui, MainSoftData.AiProvider)
         this.ui.Update("AiModelCon", "IsEditable", localModel ? "False" : "True")
     }
 
-    ; AI：模型商 → 同步固定 URL，仅自定义可编辑
+    _QueueOllamaModels(*) {
+        OllamaModels.Schedule(this, MainSoftData.AiProvider, "AiBaseUrlCon", "AiApiKeyCon")
+    }
+
+    ; AI：同步模型商预设，Ollama 和自定义可编辑。
     OnAiProviderChanged(state, ctrl, event) {
         if (this.HasOwnProp("_aiSettingsApplying") && this._aiSettingsApplying)
             return
@@ -718,13 +722,14 @@
         changed := MainSoftData.AiProvider != prov["id"]
         MainSoftData.AiProvider := prov["id"]
         this._ApplyAiLocalUi()
-        editable := prov["id"] = "custom"
+        editable := AiAssist.UrlEditable(prov["id"])
         try this.ui.Update("AiBaseUrlCon", "IsReadOnly", editable ? "False" : "True")
         try this.ui.Update("AiBaseUrlCon", "IsEnabled", editable ? "True" : "False")
         ; 初始化或重复事件保留凭据，并校正预设 URL。
         if (!changed) {
             AiAssist.EnsureDefaults()
             this.ui.Update("AiBaseUrlCon", "Text", MainSoftData.AiApiBaseUrl)
+            this._QueueOllamaModels()
             return
         }
         AiAssist.StopLocal()
@@ -741,6 +746,7 @@
         for id in ids
             this.ui.Update("AiModelCon", "AddItem", id)
         this.ui.Update("AiModelCon", "Text", MainSoftData.AiModel)
+        this._QueueOllamaModels()
         for name in [ctrl, "AiBaseUrlCon", "AiApiKeyCon", "AiModelCon"]
             this.MarkSettingDirty(name)
     }
@@ -775,7 +781,7 @@
             value := Trim(this.ui.Query(pair[2]))
             if (pair[1] == "AiApiBaseUrl") {
                 AiAssist.EnsureDefaults()
-                value := MainSoftData.AiProvider == "custom" ? AiAssist.NormalizeBaseUrl(value) : MainSoftData.AiApiBaseUrl
+                value := AiAssist.UrlEditable(MainSoftData.AiProvider) ? AiAssist.NormalizeBaseUrl(value, MainSoftData.AiProvider) : MainSoftData.AiApiBaseUrl
                 this.ui.Update(pair[2], "Text", value)
             }
             if (MainSoftData.%pair[1]% == value)
@@ -803,34 +809,39 @@
         MainSoftData.AiModelList := list
     }
 
+    _ApplyAiModels(ids) {
+        selected := Trim(this.ui.Query("AiModelCon"))
+        keep := AiAssist.SelectModel(ids, selected)
+        list := keep
+        for id in ids {
+            if (id != keep)
+                list .= "," id
+        }
+        this.ui.Update("AiModelCon", "ClearItems", "")
+        for id in ids
+            this.ui.Update("AiModelCon", "AddItem", id)
+        this.ui.Update("AiModelCon", "Text", keep)
+        if (MainSoftData.AiProvider == "local" && MainSoftData.AiModel != keep)
+            AiAssist.StopLocal()
+        if (MainSoftData.AiModel != keep || MainSoftData.AiModelList != list) {
+            MainSoftData.AiModel := keep
+            MainSoftData.AiModelList := list
+            this.MarkSettingDirty("AiModelCon")
+        }
+    }
+
     ; AI：拉取模型列表（仅写内存，落盘由「应用并保存」统一处理）
     OnAiRefreshModels(state, ctrl, event) {
-        baseUrl := Trim(this.ui.Query("AiBaseUrlCon"))
-        apiKey := AiAssist.ResolveApiKey(baseUrl, this.ui.Query("AiApiKeyCon"))
+        OllamaModels.Cancel(this)
+        baseUrl := AiAssist.NormalizeBaseUrl(this.ui.Query("AiBaseUrlCon"), MainSoftData.AiProvider)
+        apiKey := AiAssist.ResolveApiKey(baseUrl, this.ui.Query("AiApiKeyCon"), MainSoftData.AiProvider)
         if (apiKey == "" || baseUrl == "") {
             Toast.Warning(GetLang("请先填写 API Key 与 API URL"))
             return
         }
         try this.ui.Update("BtnAiRefreshModels", "IsEnabled", "False")
         try {
-            ids := AiAssist.FetchModels(baseUrl, apiKey)
-            if (ids.Length < 1)
-                throw Error(GetLang("未解析到可用模型，请检查 API URL 是否指向 OpenAI 兼容接口"))
-            MainSoftData.AiModelList := ""
-            for id in ids
-                MainSoftData.AiModelList .= (MainSoftData.AiModelList == "" ? "" : ",") id
-            keep := Trim(this.ui.Query("AiModelCon"))
-            try this.ui.Update("AiModelCon", "ClearItems", "")
-            for id in ids
-                try this.ui.Update("AiModelCon", "AddItem", id)
-            found := false
-            for id in ids
-                if (id == keep)
-                    found := true
-            if (!found)
-                keep := ids[1]
-            this.ui.Update("AiModelCon", "Text", keep)
-            this.OnAiModelChanged("", "AiModelCon", "")
+            this._ApplyAiModels(AiAssist.FetchModels(baseUrl, apiKey))
             Toast.Success(GetLang("已刷新模型列表"))
         } catch as e {
             Toast.Error(e.Message)
@@ -1271,6 +1282,13 @@
             return
         }
         MainSoftData.%fieldName% := this.ui.Query(ctrl)
+        if ((fieldName == "AiApiBaseUrl" || fieldName == "AiApiKey") && MainSoftData.AiProvider == "ollama") {
+            if (fieldName == "AiApiBaseUrl") {
+                MainSoftData.AiApiBaseUrl := AiRequestPolicy.OllamaUrl(MainSoftData.AiApiBaseUrl)
+                this.ui.Update(ctrl, "Text", MainSoftData.AiApiBaseUrl)
+            }
+            this._QueueOllamaModels()
+        }
         if (fieldName == "StartTipAudio")
             StartTipAudio := MainSoftData.StartTipAudio
         else if (fieldName == "EndTipAudio") {

@@ -330,32 +330,8 @@ class RmtViiperSetup {
         }
     }
 
-    static Sha256(path) {
-        provider := 0, hash := 0
-        if (!DllCall("advapi32\CryptAcquireContextW", "Ptr*", &provider, "Ptr", 0, "Ptr", 0, "UInt", 24, "UInt", 0xF0000000))
-            throw OSError()
-        try {
-            if (!DllCall("advapi32\CryptCreateHash", "Ptr", provider, "UInt", 0x800C, "Ptr", 0, "UInt", 0, "Ptr*", &hash))
-                throw OSError()
-            data := FileRead(path, "RAW")
-            if (!DllCall("advapi32\CryptHashData", "Ptr", hash, "Ptr", data, "UInt", data.Size, "UInt", 0))
-                throw OSError()
-            digest := Buffer(32), size := 32
-            if (!DllCall("advapi32\CryptGetHashParam", "Ptr", hash, "UInt", 2, "Ptr", digest, "UInt*", &size, "UInt", 0))
-                throw OSError()
-            text := ""
-            loop size
-                text .= Format("{:02x}", NumGet(digest, A_Index - 1, "UChar"))
-            return text
-        } finally {
-            if (hash)
-                DllCall("advapi32\CryptDestroyHash", "Ptr", hash)
-            DllCall("advapi32\CryptReleaseContext", "Ptr", provider, "UInt", 0)
-        }
-    }
-
     static VerifyInstaller() {
-        if (!this.HasInstaller() || this.Sha256(this.InstallerPath()) != this.Spec().hash) {
+        if (!this.HasInstaller() || RmtDownloadManager.FileSha256(this.InstallerPath()) != this.Spec().hash) {
             try FileDelete(this.InstallerPath())
             throw Error(GetLang("VIIPER 安装包校验失败，请在扩展页重新下载。"))
         }

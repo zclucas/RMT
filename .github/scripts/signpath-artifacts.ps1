@@ -73,6 +73,12 @@ function Get-ArtifactSource([string]$Arch, [string]$PackagePath) {
     if ($PackagePath -eq 'Plugins/Browser/RMT_Browser.dll' -and $Arch -eq 'x86') {
         return 'Plugins/Browser/x86/RMT_Browser.dll'
     }
+    if ($PackagePath -match '^Plugins/LiveSubtitle/bin/([^/]+)$' -and $Arch -eq 'x86') {
+        return "Plugins/LiveSubtitle/bin/x86/" + $Matches[1]
+    }
+    if ($PackagePath -match '^Plugins/TimingScheduler/(x64|x86)/TimingScheduler.dll$' -and $Matches[1] -cne $Arch) {
+        throw "TimingScheduler architecture mismatch: $PackagePath ($Arch)"
+    }
     if ($PackagePath -eq 'Plugins/ShmVar/ShmVar.dll') { return "Plugins/ShmVar/bin/$Arch/ShmVar.dll" }
     # YOLO 两架构组件均来自各自运行目录，不允许清单跨架构混用。
     if ($PackagePath -match '^Plugins/YOLO/(x64|x86)/([^/]+\.dll)$') {
