@@ -102,7 +102,7 @@ InitUI() {
     ; 主线程先回落到启动链，把 PluginInit、热键绑定这类不依赖界面的活并进引擎建窗期间。
     ; 首次启动也按需构建设置、帮助和感谢页，工具页仍先建以支持全局快捷键。
     MyMainWin.BuildAndShow(,,, true)
-    WaitMainWinReady(InitUIFinishUI)
+    WaitMainWinReady(FinishMainWindowInitialization)
 }
 
 ; 引擎可能已建窗，但启动高峰期间 LoadedHwnd 未送达，窗口会一直被 DWM 遮住。
@@ -137,7 +137,7 @@ RecoverStartupWindow(ui) {
 
 ; 主窗句柄就绪后的 UI 收尾。必须跑在句柄回传之后，
 ; 否则适配器按名字取控件会全部落空，随后的保存/切页都会失效。
-InitUIFinishUI(startup := true) {
+FinishMainWindowInitialization(startup := true) {
     MainSoftData.MyGui := GuiAdapter(MyMainWin.ui)
     MainSoftData.MyGui.Title := "RMTv" RMT_VERSION_DISPLAY
     MainSoftData.TabCtrl := TabAdapter(MyMainWin.ui, MyMainWin)
@@ -1984,6 +1984,7 @@ class RmtFormLabel extends XAMLElement {
             [0xE721, "关键词|后缀筛选|查找范围|文件筛选|文件名查找|匹配文字|查找文本|查找|搜索|搜索目标|目标选择"], ; Search
             [0xE7F4, "显示屏|屏幕编号|设备"], ; TVMonitor
             [0xE9D9, "CPU 占用|GPU 占用"], ; Diagnostic
+            [0xE8F1, "自定义知识库"], ; Library
             [0xE8D7, "API Key|写入权限|访问权限"], ; Permissions
             [0xF7DB, "模型|模型商|模型列表|任务|识别库|OCR模型"], ; LearningTools
             [0xE00F, "来源|内容来源|文本来源|检测来源|提取来源|数据源|窗口来源|绑定来源|声音来源"], ; Fluent Text Bullet List Square

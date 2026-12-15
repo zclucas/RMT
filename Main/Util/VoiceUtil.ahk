@@ -331,7 +331,7 @@ class VoiceEngineMgr {
         this._InitEngine()
         ; 注册热重载订阅：任意 item 表行配置变更 → 空闲时重建关键词集
         if (IsSet(MyHotReloadBus) && IsObject(MyHotReloadBus))
-            MyHotReloadBus.Subscribe(ObjBindMethod(this, "NotifyConfigChanged"), (t) => CheckIsItemTable(t))
+            MyHotReloadBus.Subscribe(ObjBindMethod(this, "NotifyConfigChanged"), (t) => IsMacroTable(t))
     }
 
     _InitEngine() {
@@ -354,7 +354,7 @@ class VoiceEngineMgr {
         this.enabledItems := []
         scanList := []
         for t in MySoftData.TableInfo {
-            if (!CheckIsItemTable(GetTableIndexByID(t.ID)))
+            if (!IsMacroTable(GetTableIndexByID(t.ID)))
                 continue
             ; 模块级唤醒词只对轮盘/浮窗模块生效，按模块种类判定
             for fold in t.Folds {

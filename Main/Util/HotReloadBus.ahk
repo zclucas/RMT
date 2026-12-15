@@ -4,7 +4,7 @@
 ; HotReloadBus — 配置热重载变更总线（RMT 主进程专用）
 ;
 ; 解决「编辑器改了配置 → 运行时消费端立即重建」的统一模式：
-;   VoiceGui / UI宏 / 菜单宏 等编辑器在「确定」后只广播
+;   VoiceGui / UI宏 / 轮盘宏 等编辑器在「确定」后只广播
 ;   Publish(tableIndex, itemIndex)，不再直接调用某个消费端
 ;   （避免各写各的 NotifyXXXChanged / RefreshXXX，后续新增同类组件
 ;    只需写一个订阅者接入总线，编辑器侧零改动）。

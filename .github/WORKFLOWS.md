@@ -53,6 +53,8 @@ GitHub 的发行版、资源附件、清单和资源标签均由此入口管理�
 - 收尾：公开完整 RMT Release → 清理旧测试 Release → GitCode同步。
 - 维护节点统一显示「资源管理」；具体操作由手动参数选择，在步骤日志中查看。
 
+版本资源包 `RMTAssets_<架构>/RMT.zip` 供文件校验使用，包含 `Plugins/RMTMcps/` 内置组件、`Docs/index.html`、`Docs/Knowledge/files.txt` 和清单中的 Markdown。完整包和修复包均校验这组文件，禁止携带 `Docs/MyKnowledge/`、对应的旧版中转目录或 `Cache/AI/`。知识库索引脚本由 `FileInstall` 嵌入主程序。签名导出的同名 ZIP 使用独立的签名清单。
+
 x64、x86 共用一个版本 Release，各自上传一个附件；不会为同一版本创建两个重复 Release。新 Release 在两个架构附件、版本资源及共享清单均就绪前保持草稿。构建产物按架构保存，元数据单独保存，发布附件时仅下载对应架构。
 
 打包完成后先保存产物，发布任务只消费本次构建的 artifact ID，并核对提交、标签、双架构包大小与 SHA-256。资源发布也复核同一份构建信息。正式证书尚未启用，发行包标记为 `unsigned`，独立测试签名产物不进入发行链路。

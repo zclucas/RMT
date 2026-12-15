@@ -1,10 +1,12 @@
 # DataClass 数据结构（当前对象与配置对照）
 
-按 RMT_VERSION=1.3F5 当前实现核对（2026-12-12）。当前宏、模块与页签已对象化，复杂指令按自身数据类保存。全量指令字段、构造初值和功能见 `13-指令参数与功能全表.md`；TOML、旧 INI 与迁移入口见 `07-配置文件格式.md`。
+按 RMT_VERSION=1.3F7 当前实现核对（2026-12-15）。当前宏、模块与页签已对象化，复杂指令按自身数据类保存。全量指令字段、构造初值和功能见 `13-指令参数与功能全表.md`；TOML、旧 INI 与迁移入口见 `07-配置文件格式.md`。
 
 源码入口为 `Main/DataClass.Ahk`、`Main/Shared/RuntimeStartup.ahk`、`MacroTableStorage.ahk`、`CommandData.ahk`、`CommandDataDefaults.ahk`；部分指令类位于 `Main/Util/`，不能只扫描 DataClass 一个文件就判定字段不存在。
 
 ## 1. TableItem：页签对象
+
+当前「宏」页签使用 `Normal` 表。模块种类由 `MacroFold.Kind` 决定，触发来源由条目或模块的 `TriggerSource` 决定。旧路径中的 Menu、UI、Timing 等前缀可作为兼容身份保留。解析归属时先找当前模块，再读它的 Kind。
 
 | 字段/关系 | 当前含义 |
 |-----------|----------|
@@ -67,8 +69,8 @@ Wheel 和 Panel 的触发通常在模块上，条目是扇区或按钮；普通�
 
 | 指令入口 | 数据类 | 文件 |
 |----------|--------|------|
-| 搜索 / 搜索Pro | `SearchData` | `SearchFile.toml` / `SearchProFile.toml` |
-| 搜索All | `SearchAllData` | `SearchAllFile.toml` |
+| 搜索 / 旧搜索Pro | `SearchData` | `SearchFile.toml` / `SearchProFile.toml` |
+| 搜索的全部匹配（旧搜索All） | `SearchAllData` | `SearchAllFile.toml` |
 | 搜索Combo | `SearchComboData` | `SearchComboFile.toml` |
 | 鼠标 / 移动Pro / 鼠标移动Pro | `MMProData` | `MMProFile.toml` |
 | 输出 | `OutputData` | `OutputFile.toml` |
@@ -81,9 +83,10 @@ Wheel 和 Panel 的触发通常在模块上，条目是扇区或按钮；普通�
 | 如果 | `CompareData` | `CompareFile.toml` |
 | 如果Pro | `CompareProData` | `CompareProFile.toml` |
 | 运算 | `OperationData` | `OperationFile.toml` |
-| 后台鼠标 | `BGMouseData` | `BGMouseFile.toml` |
+| 旧后台按键（现用按键的目标窗口模式） | `BGKeyData` | `BGKeyFile.toml` |
+| 旧后台鼠标 | `BGMouseData` | `BGMouseFile.toml` |
 | 文本处理 | `TextOpsData` | `TextOpsFile.toml` |
-| Timing | `TimingData` | `TimingFile.toml` |
+| 定时触发配置（Timing） | `TimingData` | `TimingFile.toml` |
 | 数组 | `ArrayData` | `ArrayFile.toml` |
 | 输入 | `InputData` | `InputFile.toml` |
 | 网络请求 | `HttpRequestData` | `HttpRequestFile.toml` |
@@ -108,10 +111,10 @@ Wheel 和 Panel 的触发通常在模块上，条目是扇区或按钮；普通�
 | 移动 / 鼠标移动 | `MoveDataConfig` | `MoveDataFile.toml` |
 | RMT指令 | `RMTCMDData` | `RMTCMDFile.toml` |
 | 等待 | `WaitData` | `WaitFile.toml` |
-| 等待确定 | `WaitConfirmData` | `WaitConfirmFile.toml` |
-| 时间 | `TimeData` | `TimeDataFile.toml` |
-| 倒计时 | `CountDownData` | `CountDownFile.toml` |
-| 增量移动 | `DeltaMoveData` | `DeltaMoveFile.toml` |
+| 旧等待确定（现用等待 → 确定） | `WaitConfirmData` | `WaitConfirmFile.toml` |
+| 旧时间（现用等待 → 时间） | `TimeData` | `TimeDataFile.toml` |
+| 旧倒计时（现用提示） | `CountDownData` | `CountDownFile.toml` |
+| 旧增量移动 | `DeltaMoveData` | `DeltaMoveFile.toml` |
 
 ## 6. JSON、默认值与兼容字段
 

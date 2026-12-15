@@ -75,7 +75,7 @@ class MacroGraphFormalHandlersMixin {
     ; ----------------------------------------------------------------- 内联变更处理
 
     _OnFormalSubMacro(id, field, state, *) {
-        data := this._FormalIniData(id)
+        data := this._FormalCommandData(id)
         if (data == "")
             return
         macroTypes := SubMacroGui.MacroTypes()
@@ -147,7 +147,7 @@ class MacroGraphFormalHandlersMixin {
     }
 
     _OnFormalVariable(id, state, ctrl, event) {
-        data := this._FormalIniData(id)
+        data := this._FormalCommandData(id)
         if (data == "")
             return
         if (!IsObject(state))
@@ -186,7 +186,7 @@ class MacroGraphFormalHandlersMixin {
     }
 
     _OnFormalExVariable(id, state, ctrl, event) {
-        data := this._FormalIniData(id)
+        data := this._FormalCommandData(id)
         if (data == "")
             return
         if (!IsObject(state))
@@ -231,7 +231,7 @@ class MacroGraphFormalHandlersMixin {
 
     ; 变量提取「模板」编辑按钮：复用提取模板编辑器(ExVariableEditGui)，确定后回写模板与输出数量。
     _OnFormalExTemplateEdit(id, *) {
-        data := this._FormalIniData(id)
+        data := this._FormalCommandData(id)
         if (data == "")
             return
         editor := this.ExVariableGui.MyEditGui
@@ -242,7 +242,7 @@ class MacroGraphFormalHandlersMixin {
 
     ; 模板编辑器确定回调：(ExtractStr, VariNum)。回写模板文本、按数量显示输出变量并就地刷新内联。
     _OnFormalExTemplateSure(id, extractStr, variNum, *) {
-        data := this._FormalIniData(id)
+        data := this._FormalCommandData(id)
         if (data == "")
             return
         if (data.ExtractStr !== extractStr)
@@ -256,7 +256,7 @@ class MacroGraphFormalHandlersMixin {
     }
 
     _OnFormalOperation(id, state, ctrl, event) {
-        data := this._FormalIniData(id)
+        data := this._FormalCommandData(id)
         if (data == "")
             return
         if (!IsObject(state))
@@ -313,7 +313,7 @@ class MacroGraphFormalHandlersMixin {
     }
 
     _OnFormalRun(id, state, ctrl, event) {
-        data := this._FormalIniData(id)
+        data := this._FormalCommandData(id)
         if (data == "")
             return
         if (!IsObject(state))
@@ -417,7 +417,7 @@ class MacroGraphFormalHandlersMixin {
         ; 按 (类型, 第一个模式) 实时刷新下方所有选项
         this._RefreshFileIOOptions(id, ot, om, live.sn)
         ; 持久化（仅存储，不参与上面的刷新判断）
-        data := this._FormalIniData(id)
+        data := this._FormalCommandData(id)
         if (data != "") {
             data.OperType := FileIONormType(ot)
             data.OperMode := om
@@ -439,7 +439,7 @@ class MacroGraphFormalHandlersMixin {
         ; 按 (类型, 模式) 实时刷新下方所有选项
         this._RefreshFileIOOptions(id, ot, om, live.sn)
         ; 持久化
-        data := this._FormalIniData(id)
+        data := this._FormalCommandData(id)
         if (data != "") {
             data.OperType := FileIONormType(ot)
             data.OperMode := om
@@ -501,7 +501,7 @@ class MacroGraphFormalHandlersMixin {
         return -1
     }
 
-    ; RMT 指令不走 INI 序列，内联/编辑器变更后须回写 CurCMD，保证节点与编辑器一致。
+    ; RMT 指令编辑后重新序列化 CurCMD，保持节点和编辑器内容一致。
     _RmtSyncCurCMD(id, d) {
         if (!this.cmdNodes.Has(id) || d.type != GetLang("RMT指令"))
             return
@@ -597,7 +597,7 @@ class MacroGraphFormalHandlersMixin {
     ; 文件读写普通字段变更（RMT 菜单序号）
     ; 注：FIO 相关普通字段移到 _OnFIOField 处理
     _OnFIOField(id, state, ctrl, event) {
-        data := this._FormalIniData(id)
+        data := this._FormalCommandData(id)
         if (data == "")
             return
         if (!IsObject(state))
@@ -681,7 +681,7 @@ class MacroGraphFormalHandlersMixin {
     }
 
     _OnFormalTextOps(id, state, ctrl, event) {
-        data := this._FormalIniData(id)
+        data := this._FormalCommandData(id)
         if (data == "")
             return
         if (!IsObject(state))
@@ -741,7 +741,7 @@ class MacroGraphFormalHandlersMixin {
         } else if (state.Has(ctrl)) {
             val := state[ctrl]
             if (ctrl == "TxtName_" id && (val != "" || data.Type == "文本拼接")) {
-                newVal := TextOpsArraySource(data.Type, data.ArgsType) ? Trim(val) : GetBuiltinVarName(Trim(val))
+                newVal := TextOpsUsesArraySource(data.Type, data.ArgsType) ? Trim(val) : GetBuiltinVarName(Trim(val))
                 if (data.Name != newVal)
                     data.Name := newVal, hasChange := true
             } else if (ctrl == "TxtArgsName_" id && (val != "" || data.Type == "文本拼接")) {
@@ -815,7 +815,7 @@ class MacroGraphFormalHandlersMixin {
 
     ; 操作类型/参数类型/保存类型 任一变更：三者都【实时】取自界面控件，按其值一级一级刷新下方内容，不用快照/缓存。
     _OnFormalArray(id, state, ctrl, event) {
-        data := this._FormalIniData(id)
+        data := this._FormalCommandData(id)
         if (data == "")
             return
         live := this._ArrReadLive(id)
@@ -840,7 +840,7 @@ class MacroGraphFormalHandlersMixin {
 
     ; 普通字段变更：只写入对应字段，不触碰类型/派生显隐（这些字段不影响布局）。
     _OnArrField(id, state, ctrl, event) {
-        data := this._FormalIniData(id)
+        data := this._FormalCommandData(id)
         if (data == "")
             return
         if (state.Has("ArrName_" id) && state["ArrName_" id] != "")
@@ -908,7 +908,7 @@ class MacroGraphFormalHandlersMixin {
     }
 
     _OnFormalBGMouse(id, state, ctrl, event) {
-        data := this._FormalIniData(id)
+        data := this._FormalCommandData(id)
         if (data == "" || (data.HasOwnProp("UnifiedMouse") && data.UnifiedMouse))
             return
         if (!IsObject(state))
@@ -951,7 +951,7 @@ class MacroGraphFormalHandlersMixin {
 
     ; 后台鼠标「编辑」按钮：打开窗口信息编辑器，确定后回写目标窗口标题。
     _OnFormalBGMouseTitleEdit(id, *) {
-        data := this._FormalIniData(id)
+        data := this._FormalCommandData(id)
         if (data == "")
             return
         adapter := { Value: data.TargetTitle }
@@ -962,7 +962,7 @@ class MacroGraphFormalHandlersMixin {
     }
 
     _OnFormalBGMouseTitleEditSure(id, adapter, *) {
-        data := this._FormalIniData(id)
+        data := this._FormalCommandData(id)
         if (data == "")
             return
         data.TargetTitle := adapter.Value
@@ -973,7 +973,7 @@ class MacroGraphFormalHandlersMixin {
     }
 
     _OnFormalBGKey(id, state, ctrl, event) {
-        data := this._FormalIniData(id)
+        data := this._FormalCommandData(id)
         if (data == "")
             return
         if (!IsObject(state))
@@ -997,7 +997,7 @@ class MacroGraphFormalHandlersMixin {
 
     ; 后台按键「编辑」按钮：打开窗口信息编辑器，确定后回写前台信息。
     _OnFormalBGKeyFrontEdit(id, *) {
-        data := this._FormalIniData(id)
+        data := this._FormalCommandData(id)
         if (data == "")
             return
         adapter := { Value: data.FrontStr }
@@ -1008,7 +1008,7 @@ class MacroGraphFormalHandlersMixin {
     }
 
     _OnFormalBGKeyFrontEditSure(id, adapter, *) {
-        data := this._FormalIniData(id)
+        data := this._FormalCommandData(id)
         if (data == "")
             return
         data.FrontStr := adapter.Value
@@ -1029,7 +1029,7 @@ class MacroGraphFormalHandlersMixin {
             if (atTxt == "")
                 return
             at := this._FormalLangKeyFromCombo(actions, atTxt)
-            data := this._FormalIniData(id)
+            data := this._FormalCommandData(id)
             if (data == "")
                 return
             if (WindowActionGroup(data.ActionType) != at) {
@@ -1051,7 +1051,7 @@ class MacroGraphFormalHandlersMixin {
             this._SaveGraphAndNotifyParent()
             return
         }
-        data := this._FormalIniData(id)
+        data := this._FormalCommandData(id)
         if (data == "")
             return
         if (ctrl == "WmModeCmb_" id) {
@@ -1093,7 +1093,7 @@ class MacroGraphFormalHandlersMixin {
     }
 
     _OnFormalWmWinEdit(id, *) {
-        data := this._FormalIniData(id)
+        data := this._FormalCommandData(id)
         if (data == "")
             return
         adapter := { Value: data.SearchValue }
@@ -1104,7 +1104,7 @@ class MacroGraphFormalHandlersMixin {
     }
 
     _OnFormalWmWinEditSure(id, adapter, *) {
-        data := this._FormalIniData(id)
+        data := this._FormalCommandData(id)
         if (data == "")
             return
         data.SearchValue := adapter.Value
@@ -1115,7 +1115,7 @@ class MacroGraphFormalHandlersMixin {
     }
 
     _WmReadLiveAction(id) {
-        data := this._FormalIniData(id)
+        data := this._FormalCommandData(id)
         return IsObject(data) ? data.ActionType : "激活窗口"
     }
 
@@ -1134,7 +1134,7 @@ class MacroGraphFormalHandlersMixin {
     }
 
     _OnFormalKeyCheck(id, state, ctrl, event) {
-        data := this._FormalIniData(id)
+        data := this._FormalCommandData(id)
         if (data == "")
             return
         if (!IsObject(state))
@@ -1155,7 +1155,7 @@ class MacroGraphFormalHandlersMixin {
 
     _OnFormalScreenShot(id, state, ctrl, event) {
         if (ctrl == "SsClipTog_" id) {
-            data := this._FormalIniData(id)
+            data := this._FormalCommandData(id)
             if (data == "")
                 return
             data.ToClipboard := this._FormalReadToggle(state, ctrl, data.ToClipboard)
@@ -1170,7 +1170,7 @@ class MacroGraphFormalHandlersMixin {
             ttTxt := this._ComboText(ctrl, state, typeNames)
             if (ttTxt == "")
                 return
-            data := this._FormalIniData(id)
+            data := this._FormalCommandData(id)
             if (data == "")
                 return
             data.ScreenShotType := CmdEnumZh(ttTxt, CmdEnumShotNames())
@@ -1183,7 +1183,7 @@ class MacroGraphFormalHandlersMixin {
             choice := this._ComboText(ctrl, state, GetLangArr(["固定", "序号自增"]))
             if (choice == "")
                 return
-            data := this._FormalIniData(id)
+            data := this._FormalCommandData(id)
             if (data == "")
                 return
             data.NameType := choice == GetLang("固定") ? "固定名称" : "默认"
@@ -1191,7 +1191,7 @@ class MacroGraphFormalHandlersMixin {
             this._SaveGraphAndNotifyParent()
             return
         }
-        data := this._FormalIniData(id)
+        data := this._FormalCommandData(id)
         if (data == "")
             return
         if (state.Has("SsWin_" id))
@@ -1211,7 +1211,7 @@ class MacroGraphFormalHandlersMixin {
     }
 
     _OnFormalSsWinEdit(id, *) {
-        data := this._FormalIniData(id)
+        data := this._FormalCommandData(id)
         if (data == "")
             return
         adapter := { Value: data.WinInfo }
@@ -1222,7 +1222,7 @@ class MacroGraphFormalHandlersMixin {
     }
 
     _OnFormalSsWinEditSure(id, adapter, *) {
-        data := this._FormalIniData(id)
+        data := this._FormalCommandData(id)
         if (data == "")
             return
         data.WinInfo := adapter.Value
@@ -1385,7 +1385,7 @@ class MacroGraphFormalHandlersMixin {
     }
 
     _FormalTextOpsSourceOptions(type, mode) {
-        if (TextOpsArraySource(type, mode))
+        if (TextOpsUsesArraySource(type, mode))
             return GetArrayVariableNames()
         return type == "时间戳处理" ? GetGuiVarArr("timeVars", "timestamp") : GetGuiVarArr("text")
     }
@@ -1416,7 +1416,7 @@ class MacroGraphFormalHandlersMixin {
     }
 
     _RefreshTextOpsFields(id, type, mode, source, args) {
-        isArraySource := TextOpsArraySource(type, mode)
+        isArraySource := TextOpsUsesArraySource(type, mode)
         this.ui.Update("TxtArgsTypeLabel_" id, "Text", GetLang(type == "文本拼接" ? "文本来源" : "处理方式"))
         this.ui.Update("TxtNameLabel_" id, "Text", GetLang(isArraySource ? "数组名" : (type == "JSON" ? "文本来源" : "文本变量")))
         this.ui.Update("TxtArgsNameLabel_" id, "Text", this._FormalTextOpsArgsLabel(type, mode))
@@ -1587,7 +1587,7 @@ class MacroGraphFormalHandlersMixin {
 
     ; 如果节点：逻辑关系/条件行/结果保存 变更
     _OnFormalIf(id, state, ctrl, event) {
-        data := this._FormalIniData(id)
+        data := this._FormalCommandData(id)
         if (data == "")
             return
         if (!IsObject(state))
@@ -1665,7 +1665,7 @@ class MacroGraphFormalHandlersMixin {
 
     ; 循环节点：循环次数/条件类型/逻辑关系/条件行 变更。条件行不重建下拉，标准 mega-handler + reparse 显隐即可。
     _OnFormalLoop(id, state, ctrl, event) {
-        data := this._FormalIniData(id)
+        data := this._FormalCommandData(id)
         if (data == "")
             return
         if (!IsObject(state))
@@ -1873,7 +1873,7 @@ class MacroGraphFormalHandlersMixin {
         if (!this._wmResultArrayMode.Has(id) || this._wmResultArrayMode[id] != isArray) {
             this._wmResultArrayMode[id] := isArray
             name := "WmResult1_" id
-            data := this._FormalIniData(id)
+            data := this._FormalCommandData(id)
             value := IsObject(data) ? data.ResultVar1 : ""
             this.ui.Update(name, "ClearItems", "")
             for item in (isArray ? GetArrayVariableNames() : GetGuiVarArr())
@@ -2023,7 +2023,7 @@ class MacroGraphFormalHandlersMixin {
         else if (d.type == GetLang("注释"))
             this._RefreshCommentInline(id, d)
         else if (d.type == GetLang("等待"))
-            this._RefreshWaitVisibility(id)
+            this._RefreshWaitSummary(id)
         else if (d.type == GetLang("等待确定"))
             this._RefreshWaitConfirmVisibility(id)
         else if (d.type == GetLang("时间") || d.type == GetLang("倒计时"))
@@ -2036,7 +2036,7 @@ class MacroGraphFormalHandlersMixin {
     ; 因此不会触发 NameScope 名称冲突或选中漂移。
     _RefreshFormalInline(id, d) {
         static m := Map(
-            "等待", "_RefreshWaitVisibility", "宏操作", "_RefreshSubMacroInline", "变量", "_RefreshVariableInline",
+            "等待", "_RefreshWaitSummary", "宏操作", "_RefreshSubMacroInline", "变量", "_RefreshVariableInline",
             "数组", "_RefreshArrayInline", "文本处理", "_RefreshTextOpsInline", "循环", "_RefreshLoopInline",
             "如果", "_RefreshIfInline", "如果Pro", "_RefreshIfProInline", "RMT指令", "_RefreshRmtInline",
             "后台鼠标", "_RefreshBGMouseInline", "后台按键", "_RefreshBGKeyInline",
@@ -2058,101 +2058,19 @@ class MacroGraphFormalHandlersMixin {
         return true
     }
 
-    _OnFormalWait(id, state, ctrl, event) {
-        ; 等待条件统一由完整编辑器保存，图形节点不覆写条件数据。
-    }
-
-    _RefreshWaitVisibility(id) {
+    ; 等待节点只显示摘要，条件统一在等待编辑器中保存。
+    _RefreshWaitSummary(id) {
         if (this.ui == "")
             return
         d := this._FormalDFromId(id)
-        type := CmdEnumWait(d.HasOwnProp("waitType") ? d.waitType : "等待变量值")
+        type := CmdEnumWait(InputField(d, "waitType", "等待时间"))
         this.ui.Update("WaitTypeSummary_" id, "Text", GetLang(type))
         this.ui.Update("WaitTimeoutSummary_" id, "Text", this._WaitTimeoutSummary(d))
         this._FormalSetVis(id, "WaitTimeoutSummary_" id, type != "等待时间")
     }
 
-    _OnWaitKeyPick(id, *) {
-        WaitBeginKeyCapture(this._OnWaitKeyPicked.Bind(this, id))
-    }
-
-    _OnWaitKeyPicked(id, key) {
-        data := this._FormalIniData(id)
-        if (data == "")
-            return
-        data.Param1 := key
-        data.Param2 := ""
-        SaveMacroCMDData(data)
-        if (this.ui != "")
-            this.ui.Update("WaitKey_" id, "Text", key)
-        this._SaveGraphAndNotifyParent()
-    }
-
-    _OnWaitArea(id, *) {
-        while (GetKeyState("LButton", "P"))
-            Sleep(15)
-        TogSelectArea(true, this._OnWaitAreaGot.Bind(this, id))
-    }
-
-    _OnWaitAreaGot(id, x1, y1, x2, y2) {
-        if (Abs(x2 - x1) < 4 || Abs(y2 - y1) < 4)
-            return
-        data := this._FormalIniData(id)
-        if (data == "")
-            return
-        data.StartPosX := x1
-        data.StartPosY := y1
-        data.EndPosX := x2
-        data.EndPosY := y2
-        SaveMacroCMDData(data)
-        if (this.ui != "") {
-            this.ui.Update("WaitSX_" id, "Text", x1)
-            this.ui.Update("WaitSY_" id, "Text", y1)
-            this.ui.Update("WaitEX_" id, "Text", x2)
-            this.ui.Update("WaitEY_" id, "Text", y2)
-        }
-        this._SaveGraphAndNotifyParent()
-    }
-
-    _OnWaitWinEdit(id, *) {
-        data := this._FormalIniData(id)
-        if (data == "")
-            return
-        adapter := { Value: data.Param1 }
-        MyFrontInfoGui.OwnerHwnd := ""
-        MyFrontInfoGui.HideAction := ""
-        MyFrontInfoGui.SureAction := this._OnWaitWinEditSure.Bind(this, id, adapter)
-        MyFrontInfoGui.ShowGui(adapter)
-    }
-
-    _OnWaitWinEditSure(id, adapter, *) {
-        data := this._FormalIniData(id)
-        if (data == "")
-            return
-        data.Param1 := adapter.Value
-        SaveMacroCMDData(data)
-        if (this.ui != "")
-            this.ui.Update("WaitWin_" id, "Text", adapter.Value)
-        this._SaveGraphAndNotifyParent()
-    }
-
-    _OnWaitFileBrowse(id, *) {
-        data := this._FormalIniData(id)
-        if (data == "")
-            return
-        start := data.Param1 != "" ? data.Param1 : ""
-        path := FileSelect(1, start, GetLang("选择文件"))
-        if (path == "")
-            return
-        data.Param1 := path
-        SaveMacroCMDData(data)
-        if (this.ui != "")
-            this.ui.Update("WaitFile_" id, "Text", path)
-        this._SaveGraphAndNotifyParent()
-    }
-
     _OnFormalWaitConfirm(id, state, ctrl, event) {
-        data := this._FormalIniData(id)
+        data := this._FormalCommandData(id)
         if (data == "")
             return
         if (!IsObject(state))
@@ -2195,7 +2113,7 @@ class MacroGraphFormalHandlersMixin {
     }
 
     _OnFormalTime(id, state, ctrl, event) {
-        data := this._FormalIniData(id)
+        data := this._FormalCommandData(id)
         if (data == "")
             return
         if (!IsObject(state))
@@ -2301,7 +2219,7 @@ class MacroGraphFormalHandlersMixin {
 
     ; 注释节点：正文写回 Content，并同步 CurCMD 备注后缀（与 CommentGui.GetCommandStr 一致）
     _OnFormalComment(id, state, ctrl, event) {
-        data := this._FormalIniData(id)
+        data := this._FormalCommandData(id)
         if (data == "")
             return
         if (!IsObject(state))
@@ -2614,7 +2532,7 @@ class MacroGraphFormalHandlersMixin {
             case "抓图":
                 return GetLang(CmdEnumZh(this._Prop(d, "ssType", "屏幕抓图"), CmdEnumShotNames()))
             case "等待":
-                return GetLang(SubStr(CmdEnumWait(this._Prop(d, "waitType", "等待变量值")), 3))
+                return GetLang(SubStr(CmdEnumWait(InputField(d, "waitType", "等待时间")), 3))
             case "等待确定":
                 return GetLang(this._Prop(d, "wcType", "继续"))
             case "时间":

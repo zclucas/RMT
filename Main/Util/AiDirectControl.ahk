@@ -100,8 +100,6 @@ class AiDirectControl {
         table := {ID: item.ID, Index: 0, Items: [item], Folds: []}
         this.active := item
         try {
-            if (!AiAssist._NeedApproval("直接执行「" name "」`n" JSON.stringify(p, 0)))
-                throw Error("用户拒绝审批。")
             this.Check(item)
             started := A_TickCount
             result := this.Run(name, p, table, item)

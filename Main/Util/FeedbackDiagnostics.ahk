@@ -72,8 +72,7 @@ class FeedbackDiagnostics {
         "UIPanelCustomFoldCon", "自定义面板",
         "ThemePresetCon", "选择主题",
         "AiProviderCon", "模型商",
-        "AiAccessCon", "写入权限",
-        "AiApprovalCon", "指令审批")
+        "AiAccessCon", "写入权限")
     static WindowNames := Map(
         "MainWin", "主", "MacroEditGui", "宏指令编辑", "MacroGraphGui", "宏流程图",
         "SettingMgrGui", "配置管理", "MacroSettingGui", "宏设置", "TriggerKeyGui", "触发按键",

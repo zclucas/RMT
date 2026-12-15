@@ -226,7 +226,7 @@
         selectedIndex := 0
         if (this.HasOwnProp("_aiRequestMacro") && IsObject(this._aiRequestMacro)
             && this._aiRequestConfig = MySoftData.CurSettingName
-            && t >= 1 && t <= MySoftData.TableInfo.Length && CheckIsMacroTable(t)) {
+            && t >= 1 && t <= MySoftData.TableInfo.Length && IsMacroTable(t)) {
             tableItem := MySoftData.TableInfo[t]
             idx := GetItemIndexInTable(tableItem, this._aiRequestMacro.ID)
             if (idx > 0 && tableItem.Items[idx] == this._aiRequestMacro)

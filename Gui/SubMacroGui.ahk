@@ -180,7 +180,7 @@ class SubMacroGui {
     }
 
     static CanonicalMacroType(macroType) {
-        ; 合并后只剩一张「触发宏」表，同一个名字要按模块种类归一成该种类的标签。
+        ; 合并后所有模块都在「宏」页签，同一个名字要按模块种类归一成该种类的标签。
         ; 「宏」（原子宏表）没有单独类型，已并入触发宏，所以旧的「宏」也归到「触发宏」。
         name := String(macroType)
         kind := ""

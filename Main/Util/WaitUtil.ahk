@@ -3,19 +3,16 @@
 #Include FileStamp.ahk
 
 ; =================================================================
-; §16 等待指令执行端 —— 检测间隔与轮询
+; 等待指令的执行与条件检测
 ;
-; 每种等待 = WaitCheckOnce 的一个分支。变化类在开始时记基准，
+; 时间和人工确认单独处理，变化类条件先记录基准，再轮询。
 ; 基准放 WaitStateMap（表ID|条目ID），不写回共享的 Data。
 ; 中断与其它指令一致：WaitIfPaused / item.Killed / InterruptibleSleep。
 ; =================================================================
 
 global WaitStateMap := Map()
-global WaitKeyCapOn := false
-global WaitKeyCapCB := ""
-global WaitKeyCapIH := ""
 global WaitKeyWatchCount := 0
-global WaitKeyWatchIH := ""
+global WaitKeyInputHook := ""
 global WaitKeyPulses := Map()
 global WaitKeyPulseSeq := 0
 
@@ -27,7 +24,7 @@ OnWait(tableItem, cmd, index) {
     if (!IsObject(Data))
         return
     Data := Data.Clone()
-    t := WaitTypeNum(Data)
+    t := CmdEnumWait(Data.WaitType)
     ; 纯时间等待由目标时间决定，不解析旧超时参数、不重试，也不覆盖上一次超时状态。
     if (t == "等待时间") {
         Data.TimeoutMs := 0
@@ -84,8 +81,8 @@ WaitRunOnce(tableItem, index, Data, t) {
     timedOut := false
     try {
         if (watchKey)
-            WaitInstallKeyWatch()
-        WaitInitBaseline(tableItem, index, Data)
+            StartWaitKeyWatch()
+        InitializeWaitBaseline(tableItem, index, Data)
         Loop {
             WaitIfPaused(tableItem, index)
             item := tableItem.Items[index]
@@ -107,7 +104,7 @@ WaitRunOnce(tableItem, index, Data, t) {
                     if (mismatchAction == "跳过")
                         matched := true
                 default:
-                    matched := WaitCheckOnce(tableItem, index, Data)
+                    matched := WaitConditionMatches(tableItem, index, Data)
             }
             if (matched) {
                 timedOut := deadline && DllCall("GetTickCount64", "UInt64") >= deadline
@@ -129,7 +126,7 @@ WaitRunOnce(tableItem, index, Data, t) {
         }
     } finally {
         if (watchKey)
-            WaitRemoveKeyWatch()
+            StopWaitKeyWatch()
         if (WaitStateMap.Has(key))
             WaitStateMap.Delete(key)
     }
@@ -137,7 +134,7 @@ WaitRunOnce(tableItem, index, Data, t) {
 }
 
 ; 非时间等待可以保留上次时间设置；无效的隐藏值不阻止其他类型开窗。
-WaitTimeEditorState(data) {
+ResolveWaitTimeEditorState(data) {
     current := data.WaitType == "等待时间" || data.WaitType == "等待时间区间"
     cfg := data.TimeConfig
     range := current ? data.WaitType == "等待时间区间" : InputField(cfg, "SubMode", "等待") == "区间判断"
@@ -185,13 +182,11 @@ WaitStateKey(tableItem, index) {
     return tableItem.ID "|" tableItem.Items[index].ID
 }
 
-WaitTypeNum(Data) => CurrentCommandChoice(Data.WaitType, CmdEnumWaitNames())
-
 ; ---------- 一次性基准（变化类） ----------
 
-WaitInitBaseline(tableItem, index, Data) {
+InitializeWaitBaseline(tableItem, index, Data) {
     key := WaitStateKey(tableItem, index)
-    switch WaitTypeNum(Data) {
+    switch CmdEnumWait(Data.WaitType) {
         case "等待屏幕变化":
             WaitStateMap[key] := WaitScreenFingerprint(tableItem, index, Data)
         case "等待鼠标移动":
@@ -210,8 +205,8 @@ WaitInitBaseline(tableItem, index, Data) {
             WaitWindowMoved(key, WaitResolveWindow(tableItem, index, Data.Param1))
         case "等待按键按下", "等待按键松开":
             WaitStateMap[key] := {keyPulseStart: WaitKeyPulseSeq, armedKeys: Map()}
-            if (WaitTypeNum(Data) == "等待按键松开")
-                WaitSelectedKeys(tableItem, index, Data, true)
+            if (CmdEnumWait(Data.WaitType) == "等待按键松开")
+                WaitKeysMatch(tableItem, index, Data, true)
         case "等待文件变化":
             WaitStateMap[key] := WaitFileStamp(WaitResolveText(tableItem, index, Data.Param1))
     }
@@ -219,15 +214,15 @@ WaitInitBaseline(tableItem, index, Data) {
 
 ; ---------- 单次检测 ----------
 
-WaitCheckOnce(tableItem, index, Data) {
+WaitConditionMatches(tableItem, index, Data) {
     key := WaitStateKey(tableItem, index)
-    switch WaitTypeNum(Data) {
+    switch CmdEnumWait(Data.WaitType) {
         case "等待变量值":
-            return WaitVariableConditions(tableItem, index, Data)
+            return WaitVariableConditionsMatch(tableItem, index, Data)
         case "等待按键按下":
-            return WaitSelectedKeys(tableItem, index, Data)
+            return WaitKeysMatch(tableItem, index, Data)
         case "等待按键松开":
-            return WaitSelectedKeys(tableItem, index, Data, true)
+            return WaitKeysMatch(tableItem, index, Data, true)
         case "等待屏幕变化":
             return WaitChanged(key, WaitScreenFingerprint(tableItem, index, Data))
         case "等待鼠标移动":
@@ -237,11 +232,11 @@ WaitCheckOnce(tableItem, index, Data) {
         case "等待剪切板变化":
             return WaitPlainChanged(key, WaitClipboardSeq())
         case "等待进程存在", "等待进程关闭":
-            return WaitProcessMatches(tableItem, index, Data, WaitTypeNum(Data) == "等待进程存在")
+            return WaitProcessMatches(tableItem, index, Data, CmdEnumWait(Data.WaitType) == "等待进程存在")
         case "等待窗口存在":
-            return WaitHwndList(tableItem, index, Data.Param1).Length > 0
+            return ResolveWaitWindowHandles(tableItem, index, Data.Param1).Length > 0
         case "等待窗口激活":
-            hwndList := WaitHwndList(tableItem, index, Data.Param1)
+            hwndList := ResolveWaitWindowHandles(tableItem, index, Data.Param1)
             if (hwndList.Length == 0)
                 return false
             try
@@ -257,9 +252,9 @@ WaitCheckOnce(tableItem, index, Data) {
             spec := WaitResolveWindow(tableItem, index, Data.Param1)
             if (spec == "")
                 return false
-            return WaitLiveWindows(spec).Length == 0
+            return WaitLiveWindowHandles(spec).Length == 0
         case "等待窗口最小化":
-            hwndList := WaitHwndList(tableItem, index, Data.Param1)
+            hwndList := ResolveWaitWindowHandles(tableItem, index, Data.Param1)
             if (hwndList.Length == 0)
                 return false
             try
@@ -325,11 +320,11 @@ WaitResolveWindow(tableItem, index, winInfo) {
     return GetReplaceVarText(tableItem, index, winInfo)
 }
 
-WaitHwndList(tableItem, index, winInfo) {
-    return WaitLiveWindows(WaitResolveWindow(tableItem, index, winInfo))
+ResolveWaitWindowHandles(tableItem, index, winInfo) {
+    return WaitLiveWindowHandles(WaitResolveWindow(tableItem, index, winInfo))
 }
 
-WaitLiveWindows(spec) {
+WaitLiveWindowHandles(spec) {
     ; 句柄变量在窗口关闭后仍可能保存旧值。
     live := []
     for hwnd in GetHwndList(spec)
@@ -340,7 +335,7 @@ WaitLiveWindows(spec) {
 
 ; ---------- 按键 ----------
 
-WaitNormKeyName(key) {
+NormalizeWaitKeyName(key) {
     key := Trim(String(key))
     if (key == "")
         return ""
@@ -362,8 +357,8 @@ WaitNormKeyName(key) {
 }
 
 ; 松开：开始时已按下则等它松开；否则先看到按下，再等到松开
-WaitInstallKeyWatch() {
-    global WaitKeyWatchCount, WaitKeyWatchIH
+StartWaitKeyWatch() {
+    global WaitKeyWatchCount, WaitKeyInputHook
     WaitKeyWatchCount++
     if (WaitKeyWatchCount > 1)
         return
@@ -372,21 +367,21 @@ WaitInstallKeyWatch() {
     ih.KeyOpt("{All}", "N")
     ih.OnKeyDown := WaitKeyWatchDown
     try ih.Start()
-    WaitKeyWatchIH := ih
+    WaitKeyInputHook := ih
     for hk in WaitWheelKeys()
         try Hotkey("~*" hk, WaitKeyWatchWheel, "On")
 }
 
-WaitRemoveKeyWatch() {
-    global WaitKeyWatchCount, WaitKeyWatchIH
+StopWaitKeyWatch() {
+    global WaitKeyWatchCount, WaitKeyInputHook
     if (WaitKeyWatchCount <= 0)
         return
     WaitKeyWatchCount--
     if (WaitKeyWatchCount > 0)
         return
-    if (IsObject(WaitKeyWatchIH)) {
-        try WaitKeyWatchIH.Stop()
-        WaitKeyWatchIH := ""
+    if (IsObject(WaitKeyInputHook)) {
+        try WaitKeyInputHook.Stop()
+        WaitKeyInputHook := ""
     }
     for hk in WaitWheelKeys()
         try Hotkey("~*" hk, WaitKeyWatchWheel, "Off")
@@ -403,7 +398,7 @@ WaitKeyWatchWheel(thisHotkey) {
 
 WaitRecordKeyPulse(name) {
     global WaitKeyPulseSeq
-    key := StrLower(WaitNormKeyName(name))
+    key := StrLower(NormalizeWaitKeyName(name))
     if (key == "")
         return
     WaitKeyPulseSeq++
@@ -414,75 +409,6 @@ WaitRecordKeyPulse(name) {
 
 WaitWheelKeys() {
     return ["WheelUp", "WheelDown", "WheelLeft", "WheelRight"]
-}
-
-; 编辑器录入一颗按键。Esc 或超时取消。
-WaitBeginKeyCapture(callback) {
-    global WaitKeyCapOn, WaitKeyCapCB, WaitKeyCapIH
-    WaitEndKeyCapture()
-    while (GetKeyState("LButton", "P") || GetKeyState("RButton", "P") || GetKeyState("MButton", "P"))
-        Sleep(15)
-    WaitKeyCapCB := callback
-    WaitKeyCapOn := true
-    ih := InputHook("V T15")
-    ih.KeyOpt("{All}", "E")
-    ih.OnEnd := WaitKeyCapOnEnd
-    WaitKeyCapIH := ih
-    try ih.Start()
-    for hk in WaitCaptureMouseKeys()
-        try Hotkey("~*" hk, WaitKeyCapOnMouse, "On")
-    try MyToolTipContent(GetLang("请按下要等待的按键（Esc 取消）"))
-}
-
-WaitKeyCapOnEnd(ih, *) {
-    global WaitKeyCapOn
-    if (!WaitKeyCapOn)
-        return
-    key := ih.EndKey
-    if (key == "" || key == "Escape") {
-        WaitEndKeyCapture()
-        return
-    }
-    WaitFinishKeyCapture(key)
-}
-
-WaitKeyCapOnMouse(thisHotkey) {
-    global WaitKeyCapOn
-    if (!WaitKeyCapOn)
-        return
-    WaitFinishKeyCapture(RegExReplace(thisHotkey, "^[~\*]+"))
-}
-
-WaitFinishKeyCapture(key) {
-    global WaitKeyCapOn, WaitKeyCapCB
-    if (!WaitKeyCapOn)
-        return
-    cb := WaitKeyCapCB
-    WaitEndKeyCapture()
-    key := WaitNormKeyName(key)
-    if (cb != "" && key != "")
-        cb(key)
-}
-
-WaitEndKeyCapture() {
-    global WaitKeyCapOn, WaitKeyCapCB, WaitKeyCapIH
-    WaitKeyCapOn := false
-    WaitKeyCapCB := ""
-    if (IsObject(WaitKeyCapIH)) {
-        try WaitKeyCapIH.Stop()
-        WaitKeyCapIH := ""
-    }
-    for hk in WaitCaptureMouseKeys()
-        try Hotkey("~*" hk, WaitKeyCapOnMouse, "Off")
-    try {
-        MySoftData.ToolTipEndTime := 0
-        ToolTip()
-    }
-}
-
-WaitCaptureMouseKeys() {
-    return ["LButton", "RButton", "MButton", "XButton1", "XButton2"
-        , "WheelUp", "WheelDown", "WheelLeft", "WheelRight"]
 }
 
 ; ---------- 屏幕 / 鼠标 / 剪切板 ----------
@@ -603,7 +529,7 @@ WaitWinSize(winInfo) {
 
 WaitWindowMoved(key, winInfo) {
     base := WaitStateMap.Get(key, "")
-    hwnds := WaitLiveWindows(winInfo)
+    hwnds := WaitLiveWindowHandles(winInfo)
     if (!hwnds.Length) {
         WaitStateMap[key] := ""
         return false
@@ -678,53 +604,7 @@ WaitFileStamp(path) {
     return stamp == "0" ? "" : stamp
 }
 
-; ---------- 日期 ----------
-
-; 解析为 YYYYMMDDHH24MISS。仅时刻（8:00）且已过，则取下一天。
-WaitParseDateTime(s) {
-    s := Trim(s)
-    if (s == "")
-        return ""
-    if (RegExMatch(s, "^(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?$", &tm)) {
-        target := Format("{}{:02}{:02}{:02}", A_YYYY A_MM A_DD, tm[1], tm[2], (tm.Count >= 3 && tm[3] != "") ? tm[3] : 0)
-        if (!WaitValidTimestamp(target))
-            return ""
-        if (target <= A_Now)
-            target := DateAdd(target, 1, "Days")
-        return target
-    }
-    digits := RegExReplace(s, "\D")
-    if (RegExMatch(s, "^\d{14}$"))
-        return WaitValidTimestamp(s) ? s : ""
-    if (RegExMatch(s, "^\d{8}$"))
-        return WaitValidTimestamp(s "000000") ? s "000000" : ""
-    if (RegExMatch(s, "(\d{4})[-/年. ](\d{1,2})[-/月. ](\d{1,2})", &m)) {
-        y := m[1]
-        mo := Format("{:02}", m[2])
-        d := Format("{:02}", m[3])
-        h := "00", mi := "00", se := "00"
-        if (RegExMatch(s, "(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?", &mt)) {
-            h := Format("{:02}", mt[1])
-            mi := Format("{:02}", mt[2])
-            se := (mt.Count >= 3 && mt[3] != "") ? Format("{:02}", mt[3]) : "00"
-        }
-        target := y mo d h mi se
-        return WaitValidTimestamp(target) ? target : ""
-    }
-    return ""
-}
-
-WaitValidTimestamp(value) {
-    try {
-        DateAdd(value, 0, "Seconds")
-        return true
-    } catch as e {
-        try RMTLogDiag("等待", "校验日期参数失败: " e.Message)
-        return false
-    }
-}
-
-WaitHintText(waitType) {
+WaitConditionHint(waitType) {
     switch CmdEnumWait(waitType) {
         case "等待鼠标移动":
             return "鼠标相对开始等待时的位置发生移动后继续"
@@ -739,7 +619,7 @@ WaitHintText(waitType) {
 
 WaitIsVariableReference(text) => RegExMatch(text, "^\{[^{}\r\n]+\}$")
 
-WaitVariableConditions(tableItem, index, Data) {
+WaitVariableConditionsMatch(tableItem, index, Data) {
     if (!Data.Conditions.Length)
         return false
     any := CmdEnumLogic(Data.ConditionLogic) == "或"
@@ -784,7 +664,7 @@ WaitCompareValues(value, expected, operator) {
     return false
 }
 
-WaitJoyKey(key) {
+NormalizeWaitGamepadKey(key) {
     if (RegExMatch(key, "i)^(?:(?:Joy)?Axis)?(L[XY]|R[XY]|LT|RT):(-?[0-9]+)$", &m))
         return "JoyAxis" StrUpper(m[1]) ":" m[2]
     if (RegExMatch(key, "i)^(?:Joy)?Dpad(Up|Down|Left|Right|None)$", &m))
@@ -795,7 +675,7 @@ WaitJoyKey(key) {
     return inn != "" ? inn : key
 }
 
-WaitAxisDefault(keys) {
+DefaultWaitAxisComparison(keys) {
     result := ""
     for key in keys {
         if (!RegExMatch(key, ":(-?[0-9]+)$", &m) || Integer(m[1]) == 0)
@@ -808,14 +688,14 @@ WaitAxisDefault(keys) {
     return result == "" ? "等于设定值" : result
 }
 
-WaitKeysHaveAxis(keys) {
+WaitKeysIncludeAxis(keys) {
     for key in keys
         if (RegExMatch(Trim(key), "i)^(?:(?:Joy)?Axis)?(?:L[XY]|R[XY]|LT|RT):-?[0-9]+$"))
             return true
     return false
 }
 
-WaitSelectedKeys(tableItem, index, Data, released := false) {
+WaitKeysMatch(tableItem, index, Data, released := false) {
     options := Data.HasProp("KeyOptions") ? Data.KeyOptions : {KeyArr: [], CheckType: "", StateType: ""}
     keys := options.KeyArr
     if (!keys.Length)
@@ -823,7 +703,7 @@ WaitSelectedKeys(tableItem, index, Data, released := false) {
     if (!keys.Length)
         return false
     joy := Data.HasProp("KeyDevice") && Data.KeyDevice == "手柄"
-    analog := WaitKeysHaveAxis(keys)
+    analog := WaitKeysIncludeAxis(keys)
     any := !analog && CmdEnumZh(options.CheckType, CmdEnumKeyCheckNames()) == "有一个按下"
     byDirection := analog && options.CheckType == "按方向比较"
     cmp := analog && !byDirection ? CurrentJoyCheck(options.CheckType) : "大于等于"
@@ -835,13 +715,13 @@ WaitSelectedKeys(tableItem, index, Data, released := false) {
     result := !any
     for key in keys {
         if (joy || analog)
-            key := WaitJoyKey(Trim(key))
+            key := NormalizeWaitGamepadKey(Trim(key))
         else {
-            key := WaitNormKeyName(Trim(key))
+            key := NormalizeWaitKeyName(Trim(key))
             if (InStr(key, "{") || (!GetKeyVK(key) && key != "逗号" && InStr(key, "Wheel") != 1))
-                key := WaitNormKeyName(Trim(WaitResolveText(tableItem, index, key)))
+                key := NormalizeWaitKeyName(Trim(WaitResolveText(tableItem, index, key)))
         }
-        compare := byDirection ? WaitAxisDefault([key]) : cmp
+        compare := byDirection ? DefaultWaitAxisComparison([key]) : cmp
         down := IsCheckKeyPressed(key == "逗号" ? "," : key, stateMode, compare, joy)
         if (analog) {
             result := result && down
@@ -872,9 +752,9 @@ WaitSelectedKeys(tableItem, index, Data, released := false) {
     return result
 }
 
-WaitGroupNames() => ["时间", "屏幕变化", "鼠标", "文件", "剪切板", "窗口", "进程", "按键", "变量", "确定"]
-WaitGroupTypes(group) {
-    switch group {
+WaitObjectNames() => ["时间", "屏幕变化", "鼠标", "文件", "剪切板", "窗口", "进程", "按键", "变量", "确定"]
+WaitConditionsForObject(waitObject) {
+    switch waitObject {
         case "窗口":
             return ["等待窗口存在", "等待窗口激活", "等待窗口屏幕变化", "等待窗口大小变化", "等待窗口移动", "等待窗口关闭", "等待窗口最小化"]
         case "屏幕变化":

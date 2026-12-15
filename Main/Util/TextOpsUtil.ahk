@@ -1,14 +1,14 @@
 ﻿#Requires AutoHotkey v2.0
 #Include LegacyTextProcess.ahk
 
-TextGetSource(Data, tableItem, index) {
+TextOpsResolveSource(Data, tableItem, index) {
     IsHas := TryGetTabVarValue(&SourceText, tableItem, index, Data.Name, false)
     SourceText := IsHas ? SourceText : Data.Name
     return SourceText
 }
 
 TextOpsSplit(Data, tableItem, index) {
-    SourceText := TextGetSource(Data, tableItem, index)
+    SourceText := TextOpsResolveSource(Data, tableItem, index)
     IsHas := TryGetTabVarValue(&SplitArgs, tableItem, index, Data.ArgsName, false)
     SplitArgs := IsHas ? SplitArgs : Data.ArgsName
 
@@ -38,7 +38,7 @@ TextOpsSplit(Data, tableItem, index) {
 }
 
 TextOpsReplace(Data, tableItem, index) {
-    SourceText := TextGetSource(Data, tableItem, index)
+    SourceText := TextOpsResolveSource(Data, tableItem, index)
     IsHas := TryGetTabVarValue(&SearchText, tableItem, index, Data.Search, false)
     SearchText := IsHas ? SearchText : Data.Search
     IsHas := TryGetTabVarValue(&ReplaceText, tableItem, index, Data.Replace, false)
@@ -59,8 +59,8 @@ TextOpsReplace(Data, tableItem, index) {
     return {names: [Data.SaveName], values: [Res]}
 }
 
-TextOpsEx(Data, tableItem, index) {
-    SourceText := TextGetSource(Data, tableItem, index)
+TextOpsExtract(Data, tableItem, index) {
+    SourceText := TextOpsResolveSource(Data, tableItem, index)
 
     if (Data.ArgsType == "数字提取") {
         ResArr := TextGetNumbers(SourceText)
@@ -107,7 +107,7 @@ TextOpsModes(type) {
 
 TextOpsDefaultMode(type) => type == "去除空格" ? "去除前后空白字符" : TextOpsModes(type)[1]
 
-TextOpsArraySource(type, mode) => (type == "文本拼接" && mode == "数组") || (type == "JSON" && mode == "数组转JSON")
+TextOpsUsesArraySource(type, mode) => (type == "文本拼接" && mode == "数组") || (type == "JSON" && mode == "数组转JSON")
 
 TextOpsDefaultSource(type, mode := "") {
     switch type {
@@ -233,7 +233,7 @@ TextOpsArrayToJson(data, tableItem, index) {
 }
 
 TextOpsJsonToArray(data, tableItem, index) {
-    source := TextGetSource(data, tableItem, index)
+    source := TextOpsResolveSource(data, tableItem, index)
     try result := TextOpsParseJsonArray(source)
     catch {
         RMTErrorShow(GetLang("请输入有效的 JSON 数组，元素不能是对象。"), RMT_LV_WARN, "宏")
@@ -338,7 +338,7 @@ TextOpsTimestamp(data, tableItem, index) {
 }
 
 TextOpsTrimSpace(Data, tableItem, index) {
-    SourceText := TextGetSource(Data, tableItem, index)
+    SourceText := TextOpsResolveSource(Data, tableItem, index)
 
     if (Data.ArgsType == "去除前空白字符") {
         Res := RegExReplace(SourceText, "^\s+", "")
@@ -355,8 +355,8 @@ TextOpsTrimSpace(Data, tableItem, index) {
     return {names: [Data.SaveName], values: [Res]}
 }
 
-TextOpsUpOrLow(Data, tableItem, index) {
-    SourceText := TextGetSource(Data, tableItem, index)
+TextOpsConvertCase(Data, tableItem, index) {
+    SourceText := TextOpsResolveSource(Data, tableItem, index)
 
     if (Data.ArgsType == "全部大写") {
         Res := StrUpper(SourceText)
@@ -371,7 +371,7 @@ TextOpsUpOrLow(Data, tableItem, index) {
 }
 
 TextOpsStatistics(Data, tableItem, index) {
-    SourceText := TextGetSource(Data, tableItem, index)
+    SourceText := TextOpsResolveSource(Data, tableItem, index)
 
     if (Data.ArgsType == "字符数") {
         Res := StrLen(SourceText)
@@ -413,7 +413,7 @@ TextOpsConcat(Data, tableItem, index) {
     GetSmartReplaceVarText(tableItem, index, &ResultStr)
     
     if (Data.Name != "") {
-        SourceText := TextGetSource(Data, tableItem, index)
+        SourceText := TextOpsResolveSource(Data, tableItem, index)
         ResultStr := SourceText ResultStr
     }
     return {names: [Data.SaveName], values: [ResultStr]}

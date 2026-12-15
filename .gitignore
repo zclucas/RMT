@@ -59,3 +59,7 @@ Plugins/YOLO/models/*
 
 # AI-generated files and scripts.
 /AIWorkSpace/
+
+# 用户自定义知识库与本地索引
+/Docs/MyKnowledge/*
+!/Docs/MyKnowledge/.gitkeep

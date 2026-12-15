@@ -46,7 +46,7 @@ OnSaveSetting(*) {
 
     ; §18 职责分离：宏表数据已在各 live 编辑点即时落盘（HotReloadPublish/SaveTableItemInfo），
     ; 此处不再保存宏表；CommitAll 产生的模型变更经 _ApplyChange 已即时写盘。
-    ; 本函数只处理非热重载数据：全局设置（下方 CheckAndAddDirty Ini 写）+ 表结构批量变更
+    ; 本函数只处理非热重载数据：全局设置（下方 CheckAndAddDirty 写入 TOML）+ 表结构批量变更
     ; （表管理/合并路径在调用方显式 SaveAllTableItemInfo）。
 
     ; 静态变量：保存上次写入的值，用于脏检查
@@ -84,7 +84,6 @@ OnSaveSetting(*) {
     CheckAndAddDirty("SysLogLevels", MainSoftData.SysLogMinLevel)
     CheckAndAddDirty("BusinessLog", MainSoftData.BusinessLog)
     CheckAndAddDirty("LogChannelLevels", RMTLogChannelConfigString())
-    CheckAndAddDirty("AiApprovalMode", 3)
     aiPanelW := (IsSet(MyMainWin) && IsObject(MyMainWin) && MyMainWin.HasProp("aiPanelW")) ? MyMainWin.aiPanelW : (MainSoftData.HasProp("AiPanelWidth") ? MainSoftData.AiPanelWidth : 500)
     CheckAndAddDirty("AiPanelWidth", aiPanelW)
     CheckAndAddDirty("LogicTreeBranchSplit", (MainSoftData.HasProp("LogicTreeBranchSplit") && MainSoftData.LogicTreeBranchSplit) ? 1 : 0)
@@ -234,7 +233,7 @@ CheckAllValueSettingValid(threadCount) {
     }
 
     ; §23 P2-1：端口 1-65535 范围校验（非法值如 99999 会被 htons 截断为 34463，静默监听错端口）。
-    ; 拒绝本次保存并还原为 INI 中上次有效值（INI 读取端仍有钳制兜底），同时回写 UI 输入框。
+    ; 拒绝本次保存并还原为 TOML 中上次有效值（TOML 读取端仍有钳制兜底），同时回写 UI 输入框。
     if (!NetworkIsValidPort(MainSoftData.NetworkPort)) {
         RmtDialog.Info(GetLang("网络触发端口必须是 1-65535 之间的整数，本次保存已取消，端口已还原为上次有效值。"))
         MainSoftData.NetworkPort := NetworkNormalizePort(CfgRead(SettingFile, SettingSection, "NetworkPort", 16888))
@@ -642,7 +641,7 @@ GetDiscourse() {
     return RMT_Discourse
 }
 
-; 共享站点地址：ini 优先（可迁移时只改配置），默认现站点
+; 共享站点地址：TOML 优先（可迁移时只改配置），默认现站点
 GetShareServerUrl() {
     global SettingFile, SettingSection
     url := ""
@@ -652,7 +651,7 @@ GetShareServerUrl() {
     return RTrim(url, "/")
 }
 
-; 反馈分类 id：bug = bug反馈(42)，idea = 功能建议(44)，都可被 ini 覆盖
+; 反馈分类 id：bug = bug反馈(42)，idea = 功能建议(44)，都可被 TOML 覆盖
 GetFeedbackCategoryId(kind := "bug") {
     global SettingFile, SettingSection
     key := (kind = "idea") ? "FeedbackIdeaCategoryId" : "FeedbackBugCategoryId"
@@ -664,7 +663,7 @@ GetFeedbackCategoryId(kind := "bug") {
     return Integer(id)
 }
 
-; 共享分类 id：默认「共享」分类（id 41），可被 ini 覆盖
+; 共享分类 id：默认「共享」分类（id 41），可被 TOML 覆盖
 GetShareCategoryId() {
     global SettingFile, SettingSection
     id := ""
@@ -676,7 +675,7 @@ GetShareCategoryId() {
 
 ; 上传鉴权：apiUser 非空 = Api-Key+Api-Username 模式；空 = User-Api-Key 模式
 ; 正常路径由设置页「登录论坛」授权后自动写入（用户密钥模式，apiUser 留空）。
-; ShareApiUser 仅在需要「管理员 Key 模式」时手工改 ini —— UI 上已不提供该输入框，避免误填导致 403。
+; ShareApiUser 仅在需要「管理员 Key 模式」时手工修改 TOML 配置 —— UI 上已不提供该输入框，避免误填导致 403。
 GetShareApiUser() {
     global SettingFile, SettingSection
     v := ""
@@ -1434,7 +1433,7 @@ ToolTipTimer() {
     }
 }
 
-ExcuteRMTCMDAction(Cmd, sourceTableID := "", sourceItemID := "") {
+ExecuteRmtCommand(Cmd, sourceTableID := "", sourceItemID := "") {
     ; 新格式: RMT指令⫶类别⫶指令 → paramArr[1]=RMT指令, paramArr[2]=类别, paramArr[3]=指令
     paramArr := StrSplit(Cmd, InStr(Cmd, "⫶") ? "⫶" : "_")
     if (paramArr.Length < 3 || ApplyRmtInputControl(paramArr[3]))
@@ -1462,11 +1461,11 @@ ExcuteRMTCMDAction(Cmd, sourceTableID := "", sourceItemID := "") {
         case "关闭轮盘":
             CloseMenuWheel()
         case "打开界面窗口":
-            ; §15.5：打开界面宏的全部面板；没有可用的界面窗口时该指令无效（无操作）
+            ; §15.5：打开浮窗宏的全部面板；没有可用的界面窗口时该指令无效（无操作）
             if (IsSet(MyUIMacroGui) && IsObject(MyUIMacroGui))
                 MyUIMacroGui.ShowAllPanels()
         case "关闭界面窗口":
-            ; §15.5：关闭全部界面宏面板
+            ; §15.5：关闭全部浮窗宏面板
             if (IsSet(MyUIMacroGui) && IsObject(MyUIMacroGui))
                 MyUIMacroGui.HideAllPanels()
         case "禁用模块":
@@ -2635,7 +2634,7 @@ SetEditData() {
             }
             continue
         }
-        isMacro := CheckIsMacroTable(tableIndex)
+        isMacro := IsMacroTable(tableIndex)
         if (!isMacro)
             continue
 

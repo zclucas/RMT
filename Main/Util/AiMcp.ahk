@@ -99,6 +99,9 @@ class AiMcp {
             }
             if (cursor != "")
                 throw Error("MCP工具列表过大，请缩小服务范围。")
+            ; 宿主提供本地检索，MCP 不需要访问用户目录或接收全部原文。
+            this.schemas["search_knowledge"] := Map("name", "search_knowledge", "description", "检索自定义知识库、RMT 知识库和用户手册",
+                "inputSchema", Map("type", "object", "required", ["query"], "properties", Map("query", Map("type", "string"))))
             if (!this.exitBound) {
                 OnExit(ObjBindMethod(this,"Stop"))
                 this.exitBound := true
@@ -288,11 +291,11 @@ class AiMcp {
         parameters := args.Get("arguments",Map())
         if (Type(parameters) != "Map")
             throw Error("arguments必须是JSON对象。")
+        if (name == "search_knowledge")
+            return AiKnowledge.Search(parameters.Get("query", ""))
         if (name == "parse_rmt" && RegExMatch(parameters.Get("source", ""), "i)^https?://")
             && (!MainSoftData.IsDataReport || !allowWeb))
             throw Error("读取网络配置需要开启在线功能，并在本条请求中明确要求联网。可直接解析本地.rmt文件。")
-        if (!this.IsReadTool(name) && !AiAssist._NeedApproval("MCP工具：" name "`n" JSON.stringify(parameters,0)))
-            throw Error("用户拒绝审批。")
         result := this.Request("tools/call",Map("name",name,"arguments",parameters),30000,!this.IsReadTool(name))
         if (name == "generate_rmt_config" || name == "pack_rmt")
             result := this.HostFileResult(result)

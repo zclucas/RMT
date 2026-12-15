@@ -6,6 +6,8 @@
         this._settingPageId := pageId
         if (pageId == "behavior")
             this._RefreshJoyOutputOptions()
+        else if (pageId == "extensions" && MainSoftData.AiProvider == "local")
+            this._RefreshLocalModelList()
         else if (pageId == "pet")
             this.RefreshPetMics(false)
         for pid in this._SettingPageIds()
@@ -707,6 +709,12 @@
         this.ui.Update("AiModelCon", "IsEditable", localModel ? "False" : "True")
     }
 
+    _RefreshLocalModelList() {
+        ids := AiLocalModels.AvailableModels()
+        MainSoftData.AiModel := AiAssist.SelectModel(ids, MainSoftData.AiModel)
+        AiAssist.FillModelList(this.ui, "AiModelCon", ids, MainSoftData.AiModel, true)
+    }
+
     _QueueOllamaModels(*) {
         OllamaModels.Schedule(this, MainSoftData.AiProvider, "AiBaseUrlCon", "AiApiKeyCon")
     }
@@ -728,6 +736,8 @@
         ; 初始化或重复事件保留凭据，并校正预设 URL。
         if (!changed) {
             AiAssist.EnsureDefaults()
+            if (prov["id"] == "local")
+                this._RefreshLocalModelList()
             this.ui.Update("AiBaseUrlCon", "Text", MainSoftData.AiApiBaseUrl)
             this._QueueOllamaModels()
             return
@@ -742,10 +752,7 @@
             MainSoftData.AiModel := ids[1]
         this.ui.Update("AiBaseUrlCon", "Text", MainSoftData.AiApiBaseUrl)
         this.ui.Update("AiApiKeyCon", "Password", "")
-        this.ui.Update("AiModelCon", "ClearItems", "")
-        for id in ids
-            this.ui.Update("AiModelCon", "AddItem", id)
-        this.ui.Update("AiModelCon", "Text", MainSoftData.AiModel)
+        AiAssist.FillModelList(this.ui, "AiModelCon", ids, MainSoftData.AiModel, MainSoftData.AiProvider == "local")
         this._QueueOllamaModels()
         for name in [ctrl, "AiBaseUrlCon", "AiApiKeyCon", "AiModelCon"]
             this.MarkSettingDirty(name)
@@ -761,10 +768,8 @@
             this.ui.Update("AiProviderCon", "SelectedIndex", AiAssist.ProviderIndex() - 1)
             this.ui.Update("AiBaseUrlCon", "Text", MainSoftData.AiApiBaseUrl)
             this.ui.Update("AiApiKeyCon", "Password", MainSoftData.AiApiKey)
-            this.ui.Update("AiModelCon", "ClearItems", "")
-            for id in AiAssist.ModelListArr()
-                this.ui.Update("AiModelCon", "AddItem", id)
-            this.ui.Update("AiModelCon", "Text", MainSoftData.AiModel)
+            if (MainSoftData.AiProvider != "local")
+                AiAssist.FillModelList(this.ui, "AiModelCon", AiAssist.ModelListArr(), MainSoftData.AiModel, false)
             this.ui.Update("AiAccessCon", "SelectedIndex", MainSoftData.AiAccessMode - 1)
         } finally {
             this._aiSettingsApplying := false
@@ -811,16 +816,15 @@
 
     _ApplyAiModels(ids) {
         selected := Trim(this.ui.Query("AiModelCon"))
+        if (selected == "" && MainSoftData.AiProvider == "local")
+            selected := MainSoftData.AiModel
         keep := AiAssist.SelectModel(ids, selected)
         list := keep
         for id in ids {
             if (id != keep)
                 list .= "," id
         }
-        this.ui.Update("AiModelCon", "ClearItems", "")
-        for id in ids
-            this.ui.Update("AiModelCon", "AddItem", id)
-        this.ui.Update("AiModelCon", "Text", keep)
+        AiAssist.FillModelList(this.ui, "AiModelCon", ids, keep, MainSoftData.AiProvider == "local")
         if (MainSoftData.AiProvider == "local" && MainSoftData.AiModel != keep)
             AiAssist.StopLocal()
         if (MainSoftData.AiModel != keep || MainSoftData.AiModelList != list) {
@@ -1348,7 +1352,7 @@
 
     ; ---- 论坛分享：浏览器授权登录（Discourse /user-api-key/new） ----
     ; 点按钮 → C# 起本地固定端口监听 + 打开浏览器授权页 → 轮询 GetAuthState()，
-    ; 2 = 已用 RSA 私钥解出 key → 写 ini → 再用 key 打 /session/current.json 校验并显示用户名。
+    ; 2 = 已用 RSA 私钥解出 key → 写 TOML → 再用 key 打 /session/current.json 校验并显示用户名。
     ; 前置条件：站点后台 allowed_user_api_auth_redirects 必须逐字包含
     ;   http://127.0.0.1:38471/authcb（另 :38472 / :38473 是端口被占时的顺延位），
     ;   该设置不支持通配符，端口必须与 C# 的 AuthCallbackPorts 一致。
@@ -1437,7 +1441,7 @@
             this._SetShareLoginState(GetLang("凭据已保存，但校验未通过（可能已在论坛被撤销）"))
     }
 
-    ; 状态行初始文案：只读 ini，不联网（启动时不发请求；校验只在点「登录论坛」后做）
+    ; 状态行初始文案：只读 TOML，不联网（启动时不发请求；校验只在点「登录论坛」后做）
     _ShareLoginStateText() {
         if (GetShareApiKey() == "")
             return GetLang("未登录")
@@ -1699,7 +1703,7 @@
         tipAttr := tip == "" ? "" : ' ToolTip="' this._XmlEsc(tip) '"'
         return '<StackPanel ' ns ' Orientation="Horizontal" Margin="0,4,16,4"' tipAttr '>'
             . '<TextBlock Text="' this._XmlEsc(label) '" Width="120" VerticalAlignment="Center" Foreground="{DynamicResource TextMain}" FontSize="12"/>'
-            . '<TextBox Name="' name '" Text="' val '" Width="100" MinHeight="24" Padding="4,0" VerticalContentAlignment="Center" TextAlignment="Center" FontSize="11" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>'
+            . '<TextBox Name="' name '" Text="' val '" Width="100" MinHeight="24" Style="{StaticResource RmtSingleLineTextBox}" VerticalContentAlignment="Center" FontSize="11" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>'
             . '</StackPanel>'
     }
 
@@ -1716,7 +1720,7 @@
         selIdx := ""
         itemsXaml := ""
         for k, it in items {
-            ; INI 读出的数值可能是字符串（如 "1"），需按整数匹配
+            ; TOML 读出的数值可能是字符串（如 "1"），需按整数匹配
             isSel := IsInteger(sel) ? (k == Integer(sel)) : (it == sel)
             if (isSel)
                 selIdx := k - 1

@@ -25,9 +25,7 @@ class AiInstructionBuilder {
         validation := JSON.parse(AiMacroValidation.Run(args))
         if (validation["error_count"] || !validation["complete"])
             return JSON.stringify(Map("ok",JSON.false,"error","静态检查未通过，先修复配置。","validation",validation),0)
-        if (!AiAssist._NeedApproval("执行现有宏：" item.Remark "`n" item.Macro))
-            throw Error("用户拒绝审批。")
-        ; 审批窗口可重入，启动前再次核对目标和正文。
+        ; 启动前再次核对目标和正文。
         if (!AiAssist.CanRun() || args["config_name"] != MySoftData.CurSettingName
             || GetItemIndexInTable(table,item.ID) != index || args["expected_macro"] != item.Macro
             || args["expected_pre_macro"] != item.PreMacro || args["expected_post_macro"] != item.PostMacro || args.Get("expected_stop_macro", "") != item.StopMacro
@@ -250,8 +248,6 @@ class AiInstructionBuilder {
         NormalizeCommandData(name,data)
         this.Validate(name,data)
         file := MySoftData.DataFileMap[name]
-        if (!AiAssist._NeedApproval("生成「" name "」指令配置（不执行）`n" JSON.stringify(data,0)))
-            throw Error("用户拒绝审批。")
         if (!AiAssist.CanWrite() || config != MySoftData.CurSettingName || file != MySoftData.DataFileMap[name])
             throw Error("配置已切换，请重新生成。")
         ; 未挂到宏上的记录也应保留，不能只凭内存编号覆盖已有配置。

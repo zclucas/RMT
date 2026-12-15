@@ -1,6 +1,6 @@
 
 ; ===========================================================================
-; 界面宏 · 自定义界面入口（设置中心「界面宏-浮窗」卡片）
+; 浮窗宏 · 自定义界面入口（设置中心「宏浮窗」卡片）
 ; ===========================================================================
 OpenUIPanelCustomDesigner(mainWin) {
     idx := 0
@@ -19,7 +19,7 @@ ResetUIPanelCustomSchema(mainWin) {
         idx := 0
     foldIndex := idx + 1
 
-    ; 存储键 = 折叠框 ID（与设计器/运行时一致）；取不到才退回数组下标
+    ; 存储键 = 模块 ID（与设计器/运行时一致）；取不到才退回数组下标
     fold := ""
     try fold := GetKindFoldAt(UIMacroGui.DefaultTable(), "Panel", foldIndex)
     foldKey := UIMacroSchema.FoldKey(fold)

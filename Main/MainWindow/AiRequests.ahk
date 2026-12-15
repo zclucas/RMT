@@ -238,7 +238,7 @@
             ; 保留短暂状态切换窗口；异常空闲由上方兜底结束，不能永久占用 busy。
             return
         }
-        ; Stop polling while synchronous tools or approval dialogs are running.
+        ; Stop polling while synchronous tools are running.
         ; The next request installs its own poll timer after the tool batch ends.
         SetTimer(this.aiChatTick, 0)
         reply := ""

@@ -15,7 +15,7 @@ RMT 本地使用 `RMTMcps.Core.dll`，与 `Newtonsoft.Json.dll`、`Tomlyn.dll` �
 <!-- RMT_AI_PROMPT_BEGIN -->
 ## 内置 AI 能力参考（RMTMcps）
 
-通过 RMT 的 `mcp_tools` 发现工具，再用 `mcp_call` 调用 DLL 提供的工具。执行仍受 RMT 的权限和审批约束。工具名称和参数以运行时返回的 schema 为准。
+通过 RMT 的 `mcp_tools` 发现工具，再用 `mcp_call` 调用 DLL 提供的工具。执行受若小兔写入权限约束。宿主还提供只读工具 `search_knowledge`，按 `query` 检索 `Docs/Knowledge` 和 `Docs/MyKnowledge`，独立运行 DLL 时不包含该工具。工具名称和参数以运行时返回的 schema 为准。
 
 生成单条指令先调用 `rmt_instruction_schema(kind)`，读取 `example`、`field_help`、默认字段和选项，再调用 `generate_rmt_instruction(kind, config, options)`。example.config 放 config，其余顶层结构化字段放 options；不要猜字段、序列码或界面序号。完整配置仍用 `generate_rmt_config(spec)`；旧 spec_json 字符串仅作兼容。指令生成只保存配置，不执行浏览器、进程、AI 或模型操作。
 
@@ -50,7 +50,7 @@ RMT 本地使用 `RMTMcps.Core.dll`，与 `Newtonsoft.Json.dll`、`Tomlyn.dll` �
 
 工具只在独立工作区生成配置，返回 `command`、`workspace_id`、`output_path`、`validation`，不会执行，也不会修改 RMT 当前宏。需要写回当前宏时，仍用 `mcp_build_macro` 提交完整 commands；单次电脑操作用 `execute_instruction`。失败返回修正提示；不打包、交付未通过校验的结果。结构化字段误放 config 时仅在没有冲突的情况下提升到顶层，冲突则拒绝。
 
-已有指令优先执行并回读结果。`implement_missing_capability` 是 RMT 助手的补充实现工具，不属于外部 MCP 服务：只有查询后确认缺少能力（例如合成音频）才使用；参数错误、目标未找到、依赖未就绪不算能力缺口。它需要完全访问，沿用现有审批，支持超时和取消，核验声明的输出文件后返回结果。 脚本通过环境变量 `RMT_OUTPUT_1`、`RMT_OUTPUT_2` 等读取已校验的输出路径（Python 使用 `os.environ`，PowerShell 使用 `$env:RMT_OUTPUT_1`），避免手写 Windows 路径时出现转义错误；保持用户指定的目录和文件名。
+已有指令优先执行并回读结果。`implement_missing_capability` 是 RMT 助手的补充实现工具，不属于外部 MCP 服务：只有查询后确认缺少能力（例如合成音频）才使用；参数错误、目标未找到、依赖未就绪不算能力缺口。它需要完全访问，支持超时和取消，核验声明的输出文件后返回结果。 脚本通过环境变量 `RMT_OUTPUT_1`、`RMT_OUTPUT_2` 等读取已校验的输出路径（Python 使用 `os.environ`，PowerShell 使用 `$env:RMT_OUTPUT_1`），避免手写 Windows 路径时出现转义错误；保持用户指定的目录和文件名。
 
 ### 推荐流程
 

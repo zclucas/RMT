@@ -372,7 +372,7 @@ ExecuteMacroCmdOnce(tableItem, cmdStr, index, graphNode := "") {
     } finally {
         CommandErrorContext.Frames.Pop()
     }
-    ; 业务日志（C 项阶段3）：每指令执行流水（默认关，设置开启后生效；Worker 执行侧写入）
+    ; 业务日志：每指令执行流水（默认关，设置开启后生效；Worker 执行侧写入）
     ; 执行后记录，成功/失败并入同一条，不额外增加日志条目（复用 cleanCmdStr）
     RMTLogBusiness("宏:(" item.Remark ")", Format("tab{1} item{2} {3}指令: {4}"
         , tableItem.ID, item.ID, ok ? "" : "失败 ", cleanCmdStr))
@@ -1978,12 +1978,12 @@ OnRMTCMD(tableItem, cmd, index) {
         return
     source := tableItem.HasProp("_rmtCommandSource")
         ? tableItem._rmtCommandSource : {tableID: tableItem.ID, itemID: tableItem.Items[index].ID}
-    MyExcuteRMTCMDAction(cmd, source.tableID, source.itemID)
+    MyExecuteRmtCommand(cmd, source.tableID, source.itemID)
 }
 
 OnInterval(tableItem, cmd, index) {
     paramArr := StrSplit(cmd, "_")
-    ; 阶段5：新格式 间隔<serial> 走配置文件；旧格式 间隔_500 兼容解析
+    ; 新格式 间隔<serial> 走配置文件；旧格式 间隔_500 兼容解析
     SplitSerialTextAndNumbers(paramArr[1], &textOnly, &numbersOnly)
     if (numbersOnly != "" && MySoftData.DataFileMap.Has(textOnly)) {
         Data := GetMacroCMDData(paramArr[1])
@@ -2043,7 +2043,7 @@ OnPressJoy(tableItem, cmd, index) {
 OnPressKey(tableItem, cmd, index) {
     global MySoftData
     paramArr := SplitCommand(cmd)
-    ; 阶段5：新格式 按键<serial> 走配置文件；旧格式 按键_a_点击_100 兼容
+    ; 新格式 按键<serial> 走配置文件；旧格式 按键_a_点击_100 兼容
     SplitSerialTextAndNumbers(paramArr[1], &textOnly, &numbersOnly)
     direct := DirectCommandScope()
     isConfigCmd := (IsObject(direct) && paramArr[1] == direct.token)
@@ -2278,7 +2278,7 @@ ApplyBootStartRegistry(enable) {
     return IsBootStart()
 }
 
-; 启动时让注册表与 ini 中的 IsBootStart 对齐（清理取消后仍残留的自启项）
+; 启动时让注册表与 TOML 中的 IsBootStart 对齐（清理取消后仍残留的自启项）
 SyncBootStartRegistry() {
     ApplyBootStartRegistry(!!MainSoftData.IsBootStart)
 }
@@ -2296,7 +2296,7 @@ OnTextOps(tableItem, cmd, index) {
         case "文本分割":
             TextOpsSplit(Data, tableItem, index)
         case "文本提取":
-            TextOpsEx(Data, tableItem, index)
+            TextOpsExtract(Data, tableItem, index)
         case "文本替换":
             VariableCommit.Update(TextOpsReplace, Data, tableItem, index)
         case "JSON":
@@ -2309,7 +2309,7 @@ OnTextOps(tableItem, cmd, index) {
         case "去除空格":
             VariableCommit.Update(TextOpsTrimSpace, Data, tableItem, index)
         case "大小写转换":
-            VariableCommit.Update(TextOpsUpOrLow, Data, tableItem, index)
+            VariableCommit.Update(TextOpsConvertCase, Data, tableItem, index)
         case "文本统计":
             VariableCommit.Update(TextOpsStatistics, Data, tableItem, index)
         case "文本拼接":
@@ -2325,7 +2325,7 @@ OnArray(tableItem, cmd, index) {
         case "创建":
             MySetGlobalArray(Data.Name, CloneNestedArray(Data.InitArr), Data.IsIgnoreExist)
         case "克隆":
-            SourceArr := GetCmdArray(Data, tableItem, index, true)
+            SourceArr := ResolveCommandArray(Data, tableItem, index, true)
             if (SourceArr == "")
                 return
 
@@ -2334,19 +2334,19 @@ OnArray(tableItem, cmd, index) {
             if (MySoftData.ArrayMap.Has(Data.Name))
                 MyDeleteGlobalArray(Data.Name)
         case "包含":
-            VariableCommit.Update(ArrayCheckIfContain, Data, tableItem, index)
+            VariableCommit.Update(ArrayContainsValue, Data, tableItem, index)
         case "取值":
-            VariableCommit.Update(ArrayGetIndexValue, Data, tableItem, index)
+            VariableCommit.Update(ArrayGetElement, Data, tableItem, index)
         case "赋值":
-            ArrayModifyIndexValue(Data, tableItem, index)
+            ArraySetElement(Data, tableItem, index)
         case "插入":
-            ArrayInsertIndexValue(Data, tableItem, index)
+            ArrayInsertElement(Data, tableItem, index)
         case "追加":
-            ArrayPushValue(Data, tableItem, index)
+            ArrayAppendElement(Data, tableItem, index)
         case "移除":
-            ArrayRemoveAtIndex(Data, tableItem, index)
+            ArrayRemoveElement(Data, tableItem, index)
         case "移除最后":
-            ArrayPopValue(Data, tableItem, index)
+            ArrayRemoveLastElement(Data, tableItem, index)
         case "反转":
             ArrayReverse(Data, tableItem, index)
         case "长度":

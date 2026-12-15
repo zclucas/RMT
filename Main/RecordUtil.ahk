@@ -720,7 +720,7 @@ RecordCopyResult(macroStr, owner := 0) {
     macroLineStr := StrReplace(macroStr, ",", "`n")
     UIControls.ToolText.Value := macroLineStr
     SetClipboard(macroLineStr)
-    RmtDialog.Info(GetLang("录制指令已复制到剪切板！`n`n请在【按键宏】页签下粘贴宏，`n配置触发键后，即可通过按键回放指令。"), GetLang("录制完成提示"), owner)
+    RmtDialog.Info(GetLang("录制指令已复制到剪切板。`n`n请在「宏」页签的「触发宏」模块中粘贴宏，设置触发键后即可回放。"), GetLang("录制完成提示"), owner)
 }
 
 FilterMoveCmd(macroStr) {

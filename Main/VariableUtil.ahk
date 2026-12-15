@@ -73,8 +73,8 @@ SetGlobalData(macroStr, visitMap) {
                         VariableMap[Data.UpdateNameArr[A_Index]] := true
                 }
             case "数组":
-                SetArrayDataNewArr(Data)
-                SetArrayDataNewVar(Data)
+                RegisterArrayOutputName(Data)
+                RegisterArrayOutputVariable(Data)
             case "输入":
                 if (InputHasResult(Data.Type))
                     VariableMap[Data.SaveName] := true

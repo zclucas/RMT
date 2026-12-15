@@ -128,7 +128,7 @@ class IntervalGui {
         this.ui.OnEvent("Window", "LoadedHwnd", XamlWin.BindCurrent(this, "OnWindowLoad"))
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCancelClick"))
         BindCmdEditorChrome(this.ui, "#指令手册/间隔")
-        this.ui.OnEvent("TypeCombo", "SelectionChanged", ObjBindMethod(this, "OnTypeChange"))
+        this.ui.OnEvent("TypeCombo", "SelectionChanged", ObjBindMethod(this, "OnIntervalModeChange"))
         this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "OnClickSureBtn"))
     }
 
@@ -173,7 +173,7 @@ class IntervalGui {
         this._ComboPush(comboName, "Text", text)
     }
 
-    _TypeValue() {
+    _SelectedIntervalMode() {
         v := IsObject(this.ui) ? this.ui.Query("TypeCombo>SelectedIndex") : ""
         return CmdEnumFromIndex(v, CmdEnumIntervalNames())
     }
@@ -217,20 +217,20 @@ class IntervalGui {
                 this._SetCombo("TimeVarCon2", DLVarArr, TimeArr[2])
             }
         }
-        this.OnTypeChange()
+        this.OnIntervalModeChange()
     }
 
     ; 间隔_时间A_备注  /  间隔_时间A~时间B_备注
     GetCmdStr() {
         time1 := GetVarName(this.ui.Query("TimeVarCon1"))
-        timePart := this._TypeValue() == "随机" ? time1 "~" GetVarName(this.ui.Query("TimeVarCon2")) : time1
+        timePart := this._SelectedIntervalMode() == "随机" ? time1 "~" GetVarName(this.ui.Query("TimeVarCon2")) : time1
         return CorrectRemark(GetLang("间隔") "_" timePart, Trim(this.ui.Query("RemarkCon")))
     }
 
-    OnTypeChange(state := "", ctrl := "", event := "") {
+    OnIntervalModeChange(state := "", ctrl := "", event := "") {
         if (!IsObject(this.ui))
             return
-        showTime2 := this._TypeValue() == "随机"
+        showTime2 := this._SelectedIntervalMode() == "随机"
         this.ui.Update("TimeRow2", "Visibility", showTime2 ? "Visible" : "Collapsed")
         ; 显隐时间B后按内容定高（最大化/拖边后若已 Manual，写回才会跟着变）
         try this.ui.Update("Window", "SizeToContent", "Height")
@@ -248,7 +248,7 @@ class IntervalGui {
             }
         }
 
-        if (this._TypeValue() == "随机") {
+        if (this._SelectedIntervalMode() == "随机") {
             timeText := this.ui.Query("TimeVarCon2")
             if (IsNumber(timeText)) {
                 if (IsFloat(timeText) || timeText < 0) {

@@ -307,12 +307,12 @@ class TriggerKeyInfo {
         this.targetKind := "条目宏"     ; 条目宏、菜单模块、界面模块分别处理触发目标。
         this.tableID := ""      ;表唯一 ID
         this.itemID := ""       ;条目唯一 ID（targetKind==1）
-        this.foldID := ""       ;折叠框唯一 ID（targetKind==2/3）
+        this.foldID := ""       ;模块唯一 ID（targetKind==2/3）
 
         this.forbidTrigger := false
     }
 
-    ; 菜单宏 / 界面宏均为 Fold 级触发键
+    ; 轮盘宏 / 浮窗宏均为 Fold 级触发键
     IsFoldMacro() {
         return this.targetKind == "菜单模块" || this.targetKind == "界面模块"
     }
@@ -368,7 +368,7 @@ class TriggerKeyInfo {
             fold := this.GetFold()
             return fold ? fold.TKType : 1
         }
-        ; 界面宏固定按「按下」切换面板（与 BindUIPanelHotKey 约定一致）
+        ; 浮窗宏固定按「按下」切换面板（与 BindPanelModuleHotkeys 约定一致）
         if (this.targetKind == "界面模块")
             return 1
         return 1
@@ -399,7 +399,7 @@ class TriggerKeyInfo {
             t := GetTableByID(this.tableID)
             if (t) {
                 ; 与 OpenMenuWheel 一致：比较的是同种类模块序号
-                idx := GetKindFoldIndex(t, this.foldID, "Wheel")
+                idx := GetModuleIndexByKind(t, this.foldID, "Wheel")
                 return idx && MyMenuWheel.TableID == t.ID && MainSoftData.CurMenuWheelIndex == idx
             }
             return false
@@ -451,7 +451,7 @@ class TriggerKeyInfo {
                 this._WarnOnce("menu-table", "菜单宏触发键找不到菜单表: " this.tableID)
                 return
             }
-            ; 轮盘序号基准是同种类模块序号（GetKindFoldIndex），不再是整表 Folds 下标
+            ; 轮盘序号基准是同种类模块序号（GetModuleIndexByKind），不再是整表 Folds 下标
             foldIndex := GetFoldIndexInTable(t, this.foldID)
             ; fold 解析不到时 OpenMenuWheel 会静默返回，留一条一次性告警
             if (!foldIndex) {
@@ -463,11 +463,11 @@ class TriggerKeyInfo {
                 if (press)
                     press.actions[this] := true
             }
-            OpenMenuWheel(GetKindFoldIndex(t, this.foldID, "Wheel"), triggerType == "开关", t.ID)
+            OpenMenuWheel(GetModuleIndexByKind(t, this.foldID, "Wheel"), triggerType == "开关", t.ID)
         }
         else if (this.targetKind == "界面模块") {
-            ; 界面宏：切换悬浮面板，绝不能误开菜单轮盘
-            ; foldID 是折叠框唯一 ID，TogglePanel 要的是表内下标，必须先换算
+            ; 浮窗宏：切换悬浮面板，绝不能误开菜单轮盘
+            ; foldID 是模块唯一 ID，TogglePanel 要的是表内下标，必须先换算
             if (IsSet(MyUIMacroGui) && IsObject(MyUIMacroGui)) {
                 t := this.GetTable()
                 if (t) {

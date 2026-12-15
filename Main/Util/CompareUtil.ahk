@@ -1,6 +1,6 @@
 #Requires AutoHotkey v2.0
 
-GetAmpersandSequence(str) {
+ExtractTemplatePlaceholders(str) {
     sequence := Map()
     counter := 1
     needle := "&[xc]"  ; 正则表达式匹配 &x 或 &c
@@ -46,7 +46,7 @@ ExtractVariable(Text, Pattern, multiline := false) {
     ; 将 pattern 中的中英文冒号统一替换为正则通配 [:：]
     Pattern := RegExReplace(Pattern, "[:：]", "[:：]")
     Pattern := RegExReplace(Pattern, "[,，]", "[,，]")
-    SymbolMap := GetAmpersandSequence(Pattern)
+    SymbolMap := ExtractTemplatePlaceholders(Pattern)
 
     ; 优化数字匹配模式，区分千分位和普通数字
     Pattern := RegExReplace(Pattern, "&x", BuildNumberPattern())

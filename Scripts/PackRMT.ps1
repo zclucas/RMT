@@ -727,7 +727,7 @@ function New-Release {
 function Copy-HelpDocs {
     param([string]$ReleaseDir)
 
-    # 源码帮助页与知识库在 Docs\Web；每次打包同步到发行版 Docs。
+    # 源码帮助页在 Docs\Web，知识库在 Docs\Knowledge；每次打包同步到发行版 Docs。
     $indexSrc = Join-Path $ProjectRoot "Docs\Web\index.html"
     $indexDst = Join-Path $ReleaseDir "Docs\index.html"
     $docsDir = Join-Path $ReleaseDir "Docs"
@@ -737,7 +737,15 @@ function Copy-HelpDocs {
     if (Test-Path -LiteralPath $knowledgeDst) {
         Remove-Item -LiteralPath $knowledgeDst -Recurse -Force
     }
-    Copy-Item -LiteralPath (Join-Path $ProjectRoot "Docs\Web\Knowledge") -Destination $knowledgeDst -Recurse -Force
+    # 内置知识库只发行 Markdown，不复制自定义资料、生成的检索缓存或本机文件。
+    $sourceKnowledge = Join-Path $ProjectRoot 'Docs\Knowledge'
+    $articles = @(Get-ChildItem -LiteralPath $sourceKnowledge -Recurse -Filter '*.md' -File -ErrorAction Stop)
+    if (!$articles.Count) { throw '内置知识库为空' }
+    foreach ($article in $articles) {
+        $dest = Join-Path $knowledgeDst $article.FullName.Substring($sourceKnowledge.Length + 1)
+        [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dest))
+        Copy-Item -LiteralPath $article.FullName -Destination $dest -Force
+    }
     $manualDst = Join-Path $knowledgeDst "Manual"
     New-Item -ItemType Directory -Path $manualDst -Force | Out-Null
     Get-ChildItem -LiteralPath (Join-Path $ProjectRoot "Docs\Web") -Filter '*.md' -File |
@@ -1384,6 +1392,7 @@ function Compress-ReleaseZip {
     try {
         foreach ($file in Get-ChildItem -LiteralPath $SourceDir -Recurse -File) {
             $relative = $file.FullName.Substring($sourceRoot.Length).Replace('\', '/')
+            if ($relative -match '^(Docs|Thread/UpgradeDocs)/MyKnowledge/' -or $relative -match '^Cache/AI/') { continue }
             [IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
                 $archive, $file.FullName, $relative, [IO.Compression.CompressionLevel]::Optimal
             ) | Out-Null
@@ -1425,7 +1434,31 @@ function New-RMTAssetZip {
     Write-Log "  已生成: $(Split-Path $ZipPath -Leaf) ($($Files.Count) 个文件)" "Gray"
 }
 
-# 生成按架构发布的资源，供文件校验和插件按需下载（语音、YOLO 内核等）。
+function Get-RmtDocumentAssets {
+    param([string]$PackageDir)
+
+    # 与完整包使用相同的成品和相对路径。只按发行清单收录内置知识库。
+    $manifest = Join-Path $PackageDir 'Docs\Knowledge\files.txt'
+    $names = @('Docs/index.html', 'Docs/Knowledge/files.txt')
+    foreach ($name in Get-Content -LiteralPath $manifest -Encoding UTF8 -ErrorAction Stop) {
+        if ($name -notmatch '^(?:[^/\\:]+/)*[^/\\:]+\.md$' -or $name -match '(^|/)\.{1,2}/') {
+            throw "知识库清单中的路径无效：$name"
+        }
+        $names += "Docs/Knowledge/$name"
+    }
+    foreach ($name in 'RMTMcps.Core.dll','Newtonsoft.Json.dll','Tomlyn.dll','THIRD-PARTY-NOTICES.txt','README.md','Linux-Mono.md') {
+        $names += "Plugins/RMTMcps/$name"
+    }
+    foreach ($name in $names) {
+        $path = Join-Path $PackageDir $name
+        if (!(Test-Path -LiteralPath $path -PathType Leaf) -or !(Get-Item -LiteralPath $path).Length) {
+            throw "发行资源缺失或为空：$name"
+        }
+        @{ Dest = $name; Src = $path }
+    }
+}
+
+# 生成按架构发布的资源，供文件校验和插件按需下载。
 function New-RMTAssets {
     param([string]$Arch, [string]$ReleaseDir, [string]$PackageDir)
 
@@ -1458,12 +1491,8 @@ function New-RMTAssets {
             @{ Dest = "ShmVar.dll"; Src = "Plugins\ShmVar\bin\$Arch\ShmVar.dll" },
             @{ Dest = "Work.exe"; Src = "Release$Arch\Thread\Work.exe" },
             # 使用整包中的成品，确保文件校验下载到的更新程序与发行版一致。
-            @{ Dest = "Update.exe"; Src = (Join-Path $PackageDir "Thread\Update.exe") },
-            @{ Dest = "Docs/index.html"; Src = (Join-Path $PackageDir "Docs\index.html") }
-            @(Get-ChildItem -LiteralPath (Join-Path $PackageDir "Docs\Knowledge") -Recurse -File | ForEach-Object {
-                $relative = $_.FullName.Substring(([IO.Path]::GetFullPath($PackageDir).TrimEnd('\')).Length + 1).Replace('\', '/')
-                @{ Dest = $relative; Src = $_.FullName }
-            })
+            @{ Dest = "Update.exe"; Src = (Join-Path $PackageDir "Thread\Update.exe") }
+            @(Get-RmtDocumentAssets -PackageDir $PackageDir)
         )
         "Audio.zip" = @(
             @{ Dest = "Start.wav"; Src = "Audio\Start.wav" },

@@ -125,10 +125,10 @@ BindKey() {
     BindShortcut(MainSoftData.ToolRecordMacroHotKey, OnHotToolRecordMacro)
     BindL2dMascotHotkey()
     InitTriggerKeyMap()
-    BindMenuHotKey()
-    BindUIPanelHotKey()
+    BindWheelModuleHotkeys()
+    BindPanelModuleHotkeys()
     BindFoldStringHotkeys()
-    BindTabHotKey()
+    BindMacroItemHotkeys()
     BindFoldSwitchHotkey()
     GestureTriggers.Bind()
     AuditTriggerKeyMap()
@@ -182,10 +182,10 @@ RebindAllTriggerKeys() {
     UnbindAllMacroHotkeys()
     ResetJoyMacroMaps()
     InitTriggerKeyMap()
-    BindMenuHotKey()
-    BindUIPanelHotKey()
+    BindWheelModuleHotkeys()
+    BindPanelModuleHotkeys()
     BindFoldStringHotkeys()
-    BindTabHotKey()
+    BindMacroItemHotkeys()
     BindFoldSwitchHotkey()
     GestureTriggers.Bind()
     AuditTriggerKeyMap()
@@ -207,7 +207,7 @@ RebindAllTriggerKeysDeferred() {
 }
 
 ; ============================================================
-; §2 模块独立快捷键开关：遍历全部表的折叠框，注册「启用/禁用模块」切换热键
+; §2 模块独立快捷键开关：遍历全部表的模块，注册「启用/禁用模块」切换热键
 ; 按下 → OnFoldSwitchHotkey 切换 fold.ForbidState → 重绑触发键 + HotReloadBus 广播
 ; ============================================================
 BindFoldSwitchHotkey() {
@@ -922,7 +922,7 @@ TriggerFoldPanel(tableID, foldID, source, *) {
     index := GetFoldIndexInTable(tableItem, foldID)
     switch GetFoldKind(tableItem.GetFold(foldID), tableItem) {
         case "Wheel":
-            OpenMenuWheel(GetKindFoldIndex(tableItem, foldID, "Wheel"), true, tableItem.ID)
+            OpenMenuWheel(GetModuleIndexByKind(tableItem, foldID, "Wheel"), true, tableItem.ID)
         case "Panel":
             UIMacroGui.ForTable(tableItem, true).TogglePanel(index)
         default:
@@ -969,20 +969,20 @@ BindFoldStringHotkeys() {
     }
 }
 
-BindMenuHotKey() {
-    BindFoldKindHotKey("Wheel")
+BindWheelModuleHotkeys() {
+    BindModuleHotkeysByKind("Wheel")
 }
 
-; 界面宏模块级触发键：走 TriggerKeyMap 统一分发（与菜单宏一致）
-; 不可单独 Hotkey→TogglePanel：与按键宏共用同一键时会被 BindTabHotKey 覆盖，
-; 且旧逻辑在 TriggerKeyInfo 里误把 targetKind=3 当成菜单宏打开轮盘。
-BindUIPanelHotKey() {
-    BindFoldKindHotKey("Panel")
+; 浮窗宏模块级触发键：走 TriggerKeyMap 统一分发（与轮盘宏一致）
+; 不可单独 Hotkey→TogglePanel：与键鼠触发的宏共用同一键时会被 BindMacroItemHotkeys 覆盖，
+; 且旧逻辑在 TriggerKeyInfo 里误把 targetKind=3 当成轮盘宏打开轮盘。
+BindPanelModuleHotkeys() {
+    BindModuleHotkeysByKind("Panel")
 }
 
 ; 按模块种类注册模块级触发键。种类取代原先「按表 Symbol 找表」的入口，
 ; 同一张表里可以同时存在轮盘模块与浮窗模块。
-BindFoldKindHotKey(kind) {
+BindModuleHotkeysByKind(kind) {
     for tableItem in MySoftData.TableInfo {
         if (IsStaticTable(tableItem))
             continue
@@ -1048,7 +1048,7 @@ BindFoldKindHotKey(kind) {
 }
 
 ; 手柄宏映射重置：必须在「所有」Bind* 之前统一清一次。
-; 原先写在 BindTabHotKey 内部，会把 BindMenuHotKey 刚注册的手柄菜单宏一起清掉。
+; 原先写在 BindMacroItemHotkeys 内部，会把 BindWheelModuleHotkeys 刚注册的手柄轮盘宏一起清掉。
 ResetJoyMacroMaps() {
     MyJoyMacro.MacroMap := Map()
     MyJoyMacro.ComboMacroMap := Map()
@@ -1058,7 +1058,7 @@ ResetJoyMacroMaps() {
         MyJoyMacro.diActive := Map()
 }
 
-BindTabHotKey() {
+BindMacroItemHotkeys() {
     global ViGJoy, CurViGJoyType
     tableIndex := 0
     registerMsg := "=== Registered Hotkeys ===`n"
@@ -1188,7 +1188,7 @@ InitTriggerKeyMap() {
         }
     }
     MySoftData.TriggerKeyMap := Map()
-    ; 条目触发来源可跨宏表切换，与 BindTabHotKey 使用相同的遍历范围。
+    ; 条目触发来源可跨宏表切换，与 BindMacroItemHotkeys 使用相同的遍历范围。
     for tableItem in MySoftData.TableInfo {
         if (IsStaticTable(tableItem))
             continue

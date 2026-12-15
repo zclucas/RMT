@@ -268,22 +268,13 @@ class AiSettingGui {
     _FillModelCombo(ids, selected := "") {
         if (!IsObject(this.ui))
             return
-        this.ui.Update("CmbAiModel", "ClearItems", "")
         this._modelIds := ids.Clone()
-        for id in ids {
-            if (Trim(id) == "")
-                continue
-            this.ui.Update("CmbAiModel", "AddItem", id)
-        }
-        if (selected != "")
-            this.ui.Update("CmbAiModel", "Text", selected)
-        else if (ids.Length >= 1)
-            this.ui.Update("CmbAiModel", "SelectedIndex", "0")
-        else
-            this.ui.Update("CmbAiModel", "Text", "")
+        if (selected == "" && ids.Length)
+            selected := ids[1]
+        AiAssist.FillModelList(this.ui, "CmbAiModel", ids, selected, this._selectedProvider == "local")
     }
 
-    _ReadForm(&apiKey, &baseUrl, &model, &accessMode, &approvalMode, &providerId) {
+    _ReadForm(&apiKey, &baseUrl, &model, &accessMode, &providerId) {
         apiKey := Trim(this.ui.Query("TxtAiApiKey"))
         baseUrl := Trim(this.ui.Query("TxtAiBaseUrl"))
         model := Trim(this.ui.Query("CmbAiModel"))
@@ -292,7 +283,6 @@ class AiSettingGui {
         providerId := prov["id"]
         baseUrl := AiAssist.UrlEditable(providerId) ? AiAssist.NormalizeBaseUrl(baseUrl, providerId) : prov["url"]
         accessMode := RuntimeChoice.Code("AiAccessMode", this.ui.Query("CmbAiAccess"))
-        approvalMode := 3
         if (accessMode < 1 || accessMode > 3)
             accessMode := 2
     }
@@ -355,8 +345,8 @@ class AiSettingGui {
     OnRefreshClick(state, ctrl, event) {
         if (this._refreshing || !IsObject(this.ui))
             return
-        apiKey := "", baseUrl := "", model := "", accessMode := 2, approvalMode := 3, providerId := "custom"
-        this._ReadForm(&apiKey, &baseUrl, &model, &accessMode, &approvalMode, &providerId)
+        apiKey := "", baseUrl := "", model := "", accessMode := 2, providerId := "custom"
+        this._ReadForm(&apiKey, &baseUrl, &model, &accessMode, &providerId)
         apiKey := AiAssist.ResolveApiKey(baseUrl, apiKey, providerId)
         if (apiKey == "" || baseUrl == "") {
             Toast.Warning(GetLang("请先填写 API Key 与 API URL"))
@@ -384,8 +374,8 @@ class AiSettingGui {
     }
 
     OnOkClick(state, ctrl, event) {
-        apiKey := "", baseUrl := "", model := "", accessMode := 2, approvalMode := 3, providerId := "custom"
-        this._ReadForm(&apiKey, &baseUrl, &model, &accessMode, &approvalMode, &providerId)
+        apiKey := "", baseUrl := "", model := "", accessMode := 2, providerId := "custom"
+        this._ReadForm(&apiKey, &baseUrl, &model, &accessMode, &providerId)
         if (AiAssist.ResolveApiKey(baseUrl, apiKey, providerId) == "" || baseUrl == "") {
             Toast.Warning(GetLang("请填写 API Key 与 API URL"))
             return
@@ -415,7 +405,6 @@ class AiSettingGui {
         MainSoftData.AiModel := model
         MainSoftData.AiModelList := this._CollectModelListText(model)
         MainSoftData.AiAccessMode := accessMode
-        MainSoftData.AiApprovalMode := approvalMode
         AiAssist.SaveToToml()
         MyMainWin._RefreshAiSettingsUi()
         try MyMainWin._AiRefreshAccess()

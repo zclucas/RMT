@@ -30,7 +30,7 @@ class MacroGraphIfProMixin {
     }
 
     _IfProData(id) {
-        return this._FormalIniData(id)
+        return this._FormalCommandData(id)
     }
 
     _IfProBranchCountFromData(data) {

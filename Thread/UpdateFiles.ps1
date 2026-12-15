@@ -83,6 +83,8 @@ function Expand-RmtPackage([string]$Zip, [string]$Destination, [string]$Arch, [s
                 continue
             }
             Assert-RmtRelativePath $relative
+            # 完整包、增量更新和旧版中转目录都不能替换个人知识库。
+            if ($relative -match '^(Docs|Thread\\UpgradeDocs)\\MyKnowledge(\\|$)') { continue }
             if ($relative -ieq $legacyExe) {
                 $relative = 'RMT.exe'
             } elseif (!$FullPackage -and $relative -inotin @('RMT.exe', 'index.html', 'LICENSE', 'DISCLAIMER.md', 'README.md', 'README.en.md') -and

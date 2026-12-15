@@ -3,7 +3,7 @@
 class MacroGraphFormalMixin {
     _FormalNodeTypes() {
         types := []
-        for key in this._FormalIniCmdKeys()
+        for key in this._FormalCommandKeys()
             types.Push(GetLang(key))
         return types
     }
@@ -16,7 +16,7 @@ class MacroGraphFormalMixin {
         return false
     }
 
-    _FormalIniData(id) {
+    _FormalCommandData(id) {
         if (!this.cmdNodes.Has(id))
             return ""
         arr := SplitCommand(this.cmdNodes[id].CurCMD)
@@ -92,33 +92,6 @@ class MacroGraphFormalMixin {
             || type == GetLang("时间") || type == GetLang("倒计时"))
             return 292
         return 232
-    }
-
-    _WaitTypeKeys() {
-        return CmdEnumWaitEditorNames()
-    }
-
-    _WaitPanelName(waitType) {
-        switch CmdEnumWait(waitType) {
-            case "等待变量值":
-                return "Var"
-            case "等待按键按下", "等待按键松开":
-                return "Key"
-            case "等待屏幕变化":
-                return "Range"
-            case "等待鼠标移动", "等待鼠标停止移动", "等待剪切板变化":
-                return "Hint"
-            case "等待进程存在", "等待进程关闭":
-                return "Proc"
-            case "等待窗口存在", "等待窗口激活", "等待窗口屏幕变化", "等待窗口大小变化", "等待窗口移动", "等待窗口关闭", "等待窗口最小化":
-                return "Win"
-            case "等待文件存在", "等待文件删除", "等待文件变化":
-                return "File"
-            case "等待日期":
-                return "Date"
-            default:
-                return ""
-        }
     }
 
     _FormalLW() {
@@ -378,7 +351,7 @@ class MacroGraphFormalMixin {
     }
 
     _FillWaitBody(id, d, body) {
-        type := d.HasOwnProp("waitType") ? CmdEnumWait(d.waitType) : "等待变量值"
+        type := CmdEnumWait(InputField(d, "waitType", "等待时间"))
         body.Add("TextBlock").Name("WaitTypeSummary_" id).Text(GetLang(type)).TextWrapping("Wrap").Foreground("{DynamicResource TextMain}").FontSize(this._MGFontSize(12))
         body.Add("TextBlock").Name("WaitTimeoutSummary_" id).Text(this._WaitTimeoutSummary(d))
             .Visibility(type == "等待时间" ? "Collapsed" : "Visible")
@@ -387,7 +360,7 @@ class MacroGraphFormalMixin {
     }
 
     _WaitTimeoutSummary(d) {
-        ms := InputField(d, "waitTimeout", 0)
+        ms := InputField(d, "waitTimeout", TimeoutPolicy.DefaultMs)
         return GetLang("超时(ms)") (ms > 0 ? ms : GetLang("不限时"))
     }
 
@@ -710,7 +683,7 @@ class MacroGraphFormalMixin {
         if (this.ui != "") {
             ex := this.ui.Query("OpS" slot "Expr_" id)
         } else {
-            data := this._FormalIniData(id)
+            data := this._FormalCommandData(id)
             if (data != "") {
                 ; 优先从 ExpressionArr 数组获取（Data 类实例）
                 if (data.HasOwnProp("ExpressionArr") && data.ExpressionArr.Length >= slot) {
@@ -743,7 +716,7 @@ class MacroGraphFormalMixin {
             this.ui.Update("OpS" slot "Expr_" id, "Text", expr)
         }
         ; 同时保存数据
-        data := this._FormalIniData(id)
+        data := this._FormalCommandData(id)
         if (data != "") {
             while (data.ToggleArr.Length < slot)
                 data.ToggleArr.Push(0)
@@ -989,7 +962,7 @@ class MacroGraphFormalMixin {
         IsTimestamp := tt == "时间戳处理"
         ShowArgsName := this._FormalTextOpsShowArgsName(tt, at)
         fixedSt := TextOpsResultType(tt, at)
-        isArraySource := TextOpsArraySource(tt, at)
+        isArraySource := TextOpsUsesArraySource(tt, at)
         sourceOptions := this._FormalTextOpsSourceOptions(tt, at)
         argsOptions := this._FormalTextOpsArgsOptions(tt, at)
         saveOptions := fixedSt == "数组" ? GetArrayVariableNames() : GetGuiVarArr()

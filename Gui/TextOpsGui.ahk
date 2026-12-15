@@ -342,8 +342,8 @@ class TextOpsGui {
         this._ComboPush(comboName, "SelectedIndex", "0")
     }
 
-    _TypeText() => IsObject(this.ui) ? this.ui.Query("TypeCombo") : ""
-    _ArgsTypeText() => IsObject(this.ui) ? this.ui.Query("ArgsTypeCombo") : ""
+    _TextActionText() => IsObject(this.ui) ? this.ui.Query("TypeCombo") : ""
+    _ProcessingModeText() => IsObject(this.ui) ? this.ui.Query("ArgsTypeCombo") : ""
 
     _SetArgsNameCombo(value) {
         items := GetGuiVarArr(this._activeMode == "定长分割" ? "scalar" : "clipboard")
@@ -559,7 +559,7 @@ class TextOpsGui {
     OnRefresh(*) {
         if (!IsObject(this.ui))
             return
-        type := GetLangKey(this._TypeText())
+        type := GetLangKey(this._TextActionText())
         if (type == "" || type == this._activeType)
             return
         saveName := this.ui.Query("SaveNameCon")
@@ -613,7 +613,7 @@ class TextOpsGui {
     OnRefreshArgsType(*) {
         if (!IsObject(this.ui) || this._activeType == "文本拼接")
             return
-        mode := GetLangKey(this._ArgsTypeText())
+        mode := GetLangKey(this._ProcessingModeText())
         if (mode == "" || mode == this._activeMode)
             return
         this._activeMode := mode
@@ -787,36 +787,36 @@ class TextOpsGui {
             RmtDialog.Info(GetLang(this._activeMode == "数组转JSON" ? "数组名不能为空" : "请输入有效的 JSON 数组，元素不能是对象。"))
             return false
         }
-        if (this._TypeText() == GetLang("文本拼接") && this.ui.Query("ConcatSource") == GetLang("数组")) {
+        if (this._TextActionText() == GetLang("文本拼接") && this.ui.Query("ConcatSource") == GetLang("数组")) {
             if (Trim(this.ui.Query("ConcatArrayName")) == "") {
                 RmtDialog.Info(GetLang("数组名不能为空"))
                 return false
             }
         }
-        if (this._TypeText() == GetLang("文本替换")) {
+        if (this._TextActionText() == GetLang("文本替换")) {
             if (this.ui.Query("SearchCon") == "") {
                 RmtDialog.Info(GetLang("搜索文本不能为空"))
                 return false
             }
         }
-        if (this._TypeText() == GetLang("文本分割")) {
+        if (this._TextActionText() == GetLang("文本分割")) {
             if (this.ui.Query("ArgsNameCon") == "") {
                 RmtDialog.Info(GetLang("类型参数不能为空"))
                 return false
             }
         }
-        if (this._TypeText() == GetLang("文本提取")) {
-            if (this._ArgsTypeText() == GetLang("正则匹配") && this.ui.Query("ArgsNameCon") == "") {
+        if (this._TextActionText() == GetLang("文本提取")) {
+            if (this._ProcessingModeText() == GetLang("正则匹配") && this.ui.Query("ArgsNameCon") == "") {
                 RmtDialog.Info(GetLang("正则表达式不能为空"))
                 return false
             }
         }
-        if (this._TypeText() == GetLang("时间戳处理")) {
+        if (this._TextActionText() == GetLang("时间戳处理")) {
             if (Trim(this.ui.Query("NameCon")) == "") {
                 RmtDialog.Info(GetLang("时间戳不能为空"))
                 return false
             }
-            if (this._ArgsTypeText() == GetLang("自定义格式")) {
+            if (this._ProcessingModeText() == GetLang("自定义格式")) {
                 this._ReadTimestampParts()
                 enabled := false
                 for part in this._timestampParts
@@ -855,7 +855,7 @@ class TextOpsGui {
     }
 
     SaveTextOpsData() {
-        this.Data.Type := GetLangKey(this._TypeText())
+        this.Data.Type := GetLangKey(this._TextActionText())
         if (this.Data.Type == "文本拼接") {
             if (this.ui.Query("ConcatSource") == GetLang("数组")) {
                 this.Data.ArgsType := "数组"
@@ -867,8 +867,8 @@ class TextOpsGui {
                 ArgsName := this.ui.Query("ConcatCon")
             }
         } else {
-            this.Data.ArgsType := GetLangKey(this._ArgsTypeText())
-            this.Data.Name := TextOpsArraySource(this.Data.Type, this.Data.ArgsType)
+            this.Data.ArgsType := GetLangKey(this._ProcessingModeText())
+            this.Data.Name := TextOpsUsesArraySource(this.Data.Type, this.Data.ArgsType)
                 ? Trim(this.ui.Query("NameCon")) : GetBuiltinVarName(this.ui.Query("NameCon"))
             ArgsName := GetBuiltinVarName(this.ui.Query("ArgsNameCon"))
             if (this.Data.Type == "文本分割" && this.Data.ArgsType == "内容分割")

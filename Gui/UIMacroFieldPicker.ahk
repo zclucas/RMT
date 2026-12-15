@@ -1,7 +1,7 @@
 #Requires AutoHotkey v2.0
 
 ; ===========================================================================
-; 界面宏 · 字段挑选器
+; 浮窗宏 · 字段挑选器
 ;
 ; 设计器点「挑选器」弹出。树形列出「宏 → 步骤 → 可绑字段」，支持嵌套宏
 ; （如果Pro 真假分支 / 循环体）递归展开（深度上限 = UIMacroStepBinding.MaxHops，
@@ -225,7 +225,7 @@ class UIMacroFieldPicker {
             return
         for tableItem in MySoftData.TableInfo {
             tableIndex := GetTableIndexByID(tableItem.ID)
-            if (!tableIndex || !CheckIsMacroTable(tableIndex) || !tableItem.HasProp("Items"))
+            if (!tableIndex || !IsMacroTable(tableIndex) || !tableItem.HasProp("Items"))
                 continue
             this._macroTypeTables.Push(tableItem)
             combo.Add("ComboBoxItem").Content(UIMacroFieldPicker._MacroTypeLabel(tableItem))

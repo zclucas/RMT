@@ -1,6 +1,6 @@
 #Requires AutoHotkey v2.0
 
-; 界面宏图标配置：XAML，颜色跟随通用主题
+; 浮窗宏图标配置：XAML，颜色跟随通用主题
 class UIMacroSettingGui {
     static instances := Map()
     static _opening := false

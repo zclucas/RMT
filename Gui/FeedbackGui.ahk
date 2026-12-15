@@ -1,7 +1,7 @@
 #Requires AutoHotkey v2.0
 
 ; 一键反馈：软件内直接向论坛提交 Bug / 建议（bug反馈 cat 42、功能建议 cat 44）
-; 鉴权复用共享那套：设置页「登录论坛」授权写入 ini 的 ShareApiKey；管理员 Key 模式另走 ShareApiUser
+; 鉴权复用共享那套：设置页「登录论坛」授权写入 TOML 的 ShareApiKey；管理员 Key 模式另走 ShareApiUser
 ; 正文支持 Discourse Markdown。粘贴的图片和拖入的文件都放入附件列表，提交时统一上传。
 class FeedbackGui {
     static instances := Map()

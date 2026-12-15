@@ -1,6 +1,6 @@
 #Requires AutoHotkey v2.0
 
-; 菜单宏扇区图标配置：XAML，颜色跟随通用主题
+; 轮盘宏扇区图标配置：XAML，颜色跟随通用主题
 class MenuMacroSettingGui {
     static instances := Map()
     static _opening := false
@@ -233,7 +233,7 @@ class MenuMacroSettingGui {
         tableItem.Items[idx].IcoPath := finalPath
         this.Close()
         MyMainWin.RefreshItemRow(tableItem.Index, idx)
-        ; §18 菜单宏图标即时持久化 + 广播（菜单渲染订阅者重建）
+        ; §18 轮盘宏图标即时持久化 + 广播（菜单渲染订阅者重建）
         HotReloadPublish(tableItem.Index, idx)
     }
 

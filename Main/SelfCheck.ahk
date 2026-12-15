@@ -684,10 +684,28 @@ DownloadResourceOnce(url, savePath, timeoutSec, pg) {
     }
 }
 
+RmtKnowledgeEntries(manifest) {
+    entries := []
+    try contents := FileRead(manifest, "UTF-8")
+    catch
+        return entries
+    loop parse contents, "`n", "`r" {
+        name := A_LoopField
+        if (name == "")
+            continue
+        if (!RegExMatch(name, 'i)^(?:[^/\\:*?"<>|]+/)*[^/\\:*?"<>|]+\.md$') || RegExMatch(name, "(^|/)\.{1,2}/"))
+            return []
+        entries.Push(name)
+    }
+    return entries
+}
+
 RmtAssetMissing(path) {
     attrs := FileExist(path)
     if (!attrs || InStr(attrs, "D"))
         return true
+    if (RegExMatch(path, "i)[\\/]Docs[\\/]Knowledge[\\/]files\.txt$"))
+        return !RmtKnowledgeEntries(path).Length
     try return FileGetSize(path) == 0
     return true
 }
@@ -717,14 +735,43 @@ RmtExtractAssetBundle(zipPath, files, pg, stage := "") {
         DirCreate(stage)
         SplitPath(zipPath, &archiveName)
         FileAppend(archiveName, stage "\.rmt-archive", "UTF-8")
-        entries := ""
-        for file in files
-            entries .= ' "' file.entry '"'
+        entries := "", manifest := "", extractDocs := false
+        for file in files {
+            ; 按目录提取，避免 tar 在非中文系统上按文件名匹配中文条目失败。
+            if (InStr(file.entry, "Docs/Knowledge/") == 1) {
+                if (!extractDocs)
+                    entries .= ' "Docs/Knowledge/*"'
+                extractDocs := true
+                if (file.entry == "Docs/Knowledge/files.txt")
+                    manifest := file
+            } else
+                entries .= ' "' file.entry '"'
+        }
         pg.Report("正在解压：" SubStr(zipPath, InStr(zipPath, "\", , -1) + 1), pg.percent)
         systemDir := A_PtrSize == 4 && A_Is64bitOS ? "\Sysnative" : "\System32"
         tar := A_WinDir systemDir "\tar.exe"
         if (RunWait('"' tar '" -xf "' zipPath '" -C "' stage '" --' entries, , "Hide") != 0)
             return pg.Cancelled ? "cancel" : "fail"
+
+        ; 清单与正文同时缺失时，从同一个包发现条目，正文全部修复后再写清单。
+        if (IsObject(manifest)) {
+            names := RmtKnowledgeEntries(stage "\" manifest.entry)
+            if (!names.Length)
+                return "fail"
+            SplitPath(manifest.fullPath, , &knowledgeDir)
+            pending := []
+            for file in files {
+                if (file != manifest)
+                    pending.Push(file)
+            }
+            for name in names {
+                path := knowledgeDir "\" StrReplace(name, "/", "\")
+                if (RmtAssetMissing(path))
+                    pending.Push({entry: "Docs/Knowledge/" name, fullPath: path})
+            }
+            pending.Push(manifest)
+            files := pending
+        }
 
         for file in files {
             if (RmtAssetMissing(stage "\" file.entry))
@@ -1219,17 +1266,14 @@ RmtResourceFileGroups() {
         ; 发行包会带上；旧包用文件校验从 RMT.zip 补齐后重启即可恢复。
         {path: "Plugins\ShmVar\ShmVar.dll", entry: "ShmVar.dll", bundle: "RMT.zip"},
     ]
-    ; 文档清单随打包生成，新增、删除知识库文件不需要硬编码文件名。
-    manifest := A_IsCompiled ? "Docs\Knowledge\files.txt" : ""
-    if (manifest != "") {
+    ; MCP 文件与版本资源包保持同名、同路径。用户知识库不参与发行资源校验。
+    for name in ["RMTMcps.Core.dll", "Newtonsoft.Json.dll", "Tomlyn.dll", "THIRD-PARTY-NOTICES.txt", "README.md", "Linux-Mono.md"]
+        optionalFiles.Push({path: "Plugins\RMTMcps\" name, entry: "Plugins/RMTMcps/" name, bundle: "RMT.zip"})
+    if (A_IsCompiled) {
+        manifest := "Docs\Knowledge\files.txt"
         optionalFiles.Push({path: manifest, entry: "Docs/Knowledge/files.txt", bundle: "RMT.zip"})
-        if (FileExist(A_ScriptDir "\" manifest)) {
-            loop parse FileRead(A_ScriptDir "\" manifest, "UTF-8"), "`n", "`r" {
-                name := A_LoopField
-                if (name != "" && !InStr(name, "..") && RegExMatch(name, "i)^[^:\\]+(?:/[^:\\]+)*\.md$"))
-                    optionalFiles.Push({path: "Docs\Knowledge\" StrReplace(name, "/", "\"), entry: "Docs/Knowledge/" name, bundle: "RMT.zip"})
-            }
-        }
+        for name in RmtKnowledgeEntries(A_ScriptDir "\" manifest)
+            optionalFiles.Push({path: "Docs\Knowledge\" StrReplace(name, "/", "\"), entry: "Docs/Knowledge/" name, bundle: "RMT.zip"})
     }
     ; Tesseract 按需安装，缺失时仅列为可选文件。
     for file in RmtTesseractResourceFiles()

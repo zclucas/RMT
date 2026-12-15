@@ -13,7 +13,6 @@ class RuntimeChoice {
         "LegacyBase64Codec", {legacyBase: 1, fallback: "", names: ["Base64编码", "Base64解码"]},
         "LegacyTextStatistics", {legacyBase: 1, fallback: "", names: ["字符数", "单词数", "行数", "中文字符数"]},
         "AiAccessMode", {legacyBase: 1, fallback: "工作区", names: ["只读", "工作区", "完全访问"]},
-        "AiApprovalMode", {legacyBase: 1, fallback: "完全访问", names: ["手动审批", "自动审批", "完全访问"]},
         "ScreenShotType", {legacyBase: 1, fallback: "SC截图", names: ["微软截图", "RMT截图", "SC截图"]},
         "SearchImageType", {legacyBase: 1, fallback: "OpenCV", names: ["OpenCV", "RMT搜图"]},
         "OCRTypeValue", {legacyBase: 1, fallback: "RapidOCR", names: ["RapidOCR", "Tesseract OCR", "Windows OCR", "RapidOCRLite"]},

@@ -574,7 +574,7 @@ WorkDelGlobalVariable(names) => VariableCommit.Apply([], [], false, 0, names)
         MsgSendHandler("CmdTipForce", cmdStr)
     }
 
-    WorkExcuteRMTCMDAction(cmdStr, sourceTableID := "", sourceItemID := "") {
+    WorkExecuteRmtCommand(cmdStr, sourceTableID := "", sourceItemID := "") {
         MsgSendHandler("RMT指令", cmdStr, sourceTableID, sourceItemID)
     }
 

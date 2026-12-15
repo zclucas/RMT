@@ -169,14 +169,14 @@ InputResolveText(tableItem, index, text) {
 
 InputBeginPause(Data) {
     if (InputField(Data, "PauseType", "暂停当前宏") == "暂停所有宏")
-        MyExcuteRMTCMDAction("RMT指令_宏控制_暂停所有宏")
+        MyExecuteRmtCommand("RMT指令_宏控制_暂停所有宏")
 }
 
 InputEndPause(Data, skipResume := false) {
     if (skipResume)
         return
     if (InputField(Data, "PauseType", "暂停当前宏") == "暂停所有宏")
-        MyExcuteRMTCMDAction("RMT指令_宏控制_恢复所有宏")
+        MyExecuteRmtCommand("RMT指令_宏控制_恢复所有宏")
 }
 
 InputBtnResult(result) {
@@ -198,7 +198,7 @@ InputApplyStop(tableItem, index, stopType) {
         return
     }
     if (stopType == "终止所有宏")
-        MyExcuteRMTCMDAction("RMT指令_宏控制_终止所有宏")
+        MyExecuteRmtCommand("RMT指令_宏控制_终止所有宏")
     else
         MyStopMacro(tableItem, index)
 }
@@ -294,7 +294,7 @@ RunWaitConfirmation(tableItem, index, Data, waitData := "") {
     item := GetItemByIndex(tableItem, index)
     pausedAll := GetLangKey(InputField(Data, "PauseType", "暂停当前宏")) == "暂停所有宏"
     if (pausedAll)
-        MyExcuteRMTCMDAction("RMT指令_宏控制_暂停所有宏")
+        MyExecuteRmtCommand("RMT指令_宏控制_暂停所有宏")
 
     prompt := InputResolveText(tableItem, index, InputField(Data, "Prompt", ""))
     switch GetLangKey(InputField(Data, "Type", "继续")) {
@@ -326,24 +326,24 @@ RunWaitConfirmation(tableItem, index, Data, waitData := "") {
         terminateType := InputField(Data, "TerminateType", "终止当前宏")
         InputApplyStop(tableItem, index, terminateType)
         if (terminateType != "终止所有宏" && pausedAll)
-            MyExcuteRMTCMDAction("RMT指令_宏控制_恢复所有宏")
+            MyExecuteRmtCommand("RMT指令_宏控制_恢复所有宏")
         return
     }
     if (action == "pause") {
         if (InputField(Data, "PauseBtnType", "暂停当前宏") == "暂停所有宏") {
             if (!pausedAll)
-                MyExcuteRMTCMDAction("RMT指令_宏控制_暂停所有宏")
+                MyExecuteRmtCommand("RMT指令_宏控制_暂停所有宏")
         }
         else {
             if (pausedAll)
-                MyExcuteRMTCMDAction("RMT指令_宏控制_恢复所有宏")
+                MyExecuteRmtCommand("RMT指令_宏控制_恢复所有宏")
             MySetItemPauseState(tableItem, index, 1)
         }
         return
     }
 
     if (pausedAll)
-        MyExcuteRMTCMDAction("RMT指令_宏控制_恢复所有宏")
+        MyExecuteRmtCommand("RMT指令_宏控制_恢复所有宏")
     if (action == "timeout" && TimeoutPolicy.Stops(timeoutAction))
         throw Error(GetLang("等待超时。"))
 }

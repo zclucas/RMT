@@ -494,7 +494,7 @@ class MacroGraphGui {
             return this._MakeNode(FormatMoveInlineCmd(0, 0, 90, "绝对移动", GetLang("移动")))
         }
         if (IsMoveProCmd(cmdName)) {
-            ; 移动Pro 走 INI 持久化（参数存 MMProFile.toml，CurCMD 仅为序列码引用，与执行引擎一致）
+            ; 移动Pro 走 TOML 持久化（参数存 MMProFile.toml，CurCMD 仅为序列码引用，与执行引擎一致）
             serial := AllocateCommandSerial(GetLangKey(cmdName))
             data := MMProData()
             data.SerialStr := serial
@@ -510,7 +510,7 @@ class MacroGraphGui {
             return this._MakeNode(CorrectRemark(serial, "0 0"))
         }
         if (cmdName == GetLang("搜索All") || cmdName == GetLang("搜索") || cmdName == GetLang("搜索Pro") || cmdName == GetLang("搜索Combo")) {
-            ; 搜索/搜索Pro/搜索Combo 走 INI 持久化（参数存 SearchFile.toml，CurCMD 仅为序列码引用，与执行引擎一致）
+            ; 搜索、搜索Pro 和搜索Combo 的参数保存在对应的 TOML 文件中，CurCMD 只引用序列码。
             serial := cmdName == GetLang("搜索All") ? AllocateCommandSerial("搜索All") : AllocateCommandSerial((cmdName == GetLang("搜索Combo")) ? "搜索Combo" : (cmdName == GetLang("搜索Pro") ? "搜索Pro" : "搜索"))
             data := cmdName == GetLang("搜索All") ? SearchAllData() : cmdName == GetLang("搜索Combo") ? SearchComboData() : SearchData()
             data.SerialStr := serial
@@ -532,17 +532,17 @@ class MacroGraphGui {
             return this._MakeNode(serial)
         }
         if (cmdName == GetLang("RMT指令")) {
-            ; 阶段5：配置化（RMT指令<serial>_截图，参数存 RMTCMDFile.toml）
+            ; 配置化（RMT指令<serial>_截图，参数存 RMTCMDFile.toml）
             serial := AllocateCommandSerial("RMT指令")
             data := RMTCMDData()
             data.SerialStr := serial
             SaveMacroCMDData(data)
             return this._MakeNode(CorrectRemark(serial, data.CmdStr))
         }
-        for key in this._FormalIniCmdKeys() {
+        for key in this._FormalCommandKeys() {
             if (cmdName == GetLang(key)) {
                 serial := AllocateCommandSerial(key)
-                cls := this._FormalIniDataClass(key)
+                cls := this._FormalCommandDataClass(key)
                 if (cls == "")
                     break
                 data := cls()
@@ -774,7 +774,7 @@ class MacroGraphGui {
         }
         if (this._IsFormalNodeType(dEdit.type)) {
             ; 形式化节点：优先就地刷新内联控件值（避免整窗 _Render 闪烁）；
-            ; 未覆盖的类型回退到整体重建（从 INI 读取，保证字段/显隐完全同步）。
+            ; 未覆盖的类型回退到整体重建（从指令配置读取，保证字段/显隐完全同步）。
             if (this._RefreshFormalInline(id, dEdit)) {
                 this._SaveGraphAndNotifyParent()
                 return

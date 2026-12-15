@@ -140,7 +140,7 @@ TryGetArrValue(&ResArr, ArrName, variTip := true) {
     return true
 }
 
-GetCmdArray(Data, tableItem, index, variTip := true) {
+ResolveCommandArray(Data, tableItem, index, variTip := true) {
     ResArr := MySoftData.ArrayMap.Get(Data.Name, "")
     if (ResArr == "") {
         if (variTip && MainSoftData.NoVariableTip)
@@ -180,7 +180,7 @@ ArrayIndexInRange(index, length, allowEnd := false) {
     return IsInteger(index) && index != 0 && index >= -length && index <= length + (allowEnd ? 1 : 0)
 }
 
-SetArrayDataNewArr(Data) {
+RegisterArrayOutputName(Data) {
     NewArrName := ""
     if (Data.Type == "创建")
         NewArrName := Data.Name
@@ -196,7 +196,7 @@ SetArrayDataNewArr(Data) {
         MySoftData.GlobalArrMap[NewArrName] := true
 }
 
-SetArrayDataNewVar(Data) {
+RegisterArrayOutputVariable(Data) {
     NewVarName := ""
     if (Data.Type == "包含" || Data.Type == "长度")
         NewVarName := Data.SaveName
@@ -209,8 +209,8 @@ SetArrayDataNewVar(Data) {
         MySoftData.GlobalVariMap[NewVarName] := true
 }
 
-ArrayCheckIfContain(Data, tableItem, index) {
-    SourceArr := GetCmdArray(Data, tableItem, index, true)
+ArrayContainsValue(Data, tableItem, index) {
+    SourceArr := ResolveCommandArray(Data, tableItem, index, true)
     if (SourceArr == "")
         return
 
@@ -248,12 +248,12 @@ ArrayCheckIfContain(Data, tableItem, index) {
     return {names: [Data.SaveName], values: [Res]}
 }
 
-ArrayGetIndexValue(Data, tableItem, index) {
-    SourceArr := GetCmdArray(Data, tableItem, index, true)
+ArrayGetElement(Data, tableItem, index) {
+    SourceArr := ResolveCommandArray(Data, tableItem, index, true)
     if (SourceArr == "")
         return
 
-    TryGetTabVarValue(&MainIndex, tableItem, index, Data.MainIndex, false)
+    TryGetTabVarValue(&subArrayIndex, tableItem, index, Data.MainIndex, false)
     isHas := TryGetTabVarValue(&GetIndex, tableItem, index, Data.ArgsIndex, true)
     if (!isHas)
         return
@@ -261,8 +261,8 @@ ArrayGetIndexValue(Data, tableItem, index) {
     if (!ArrayIndexInRange(GetIndex, SourceArr.Length)) {
         if (MainSoftData.NoVariableTip) {
             tip1 := Format(GetLang("数组：{} 长度：{}"), Data.Name, SourceArr.Length)
-            tip2 := Format(GetLang("数组：{}  子数组{}  长度：{}"), Data.Name, MainIndex, SourceArr.Length)
-            str1 := MainIndex == 0 ? tip1 : tip2
+            tip2 := Format(GetLang("数组：{}  子数组{}  长度：{}"), Data.Name, subArrayIndex, SourceArr.Length)
+            str1 := subArrayIndex == 0 ? tip1 : tip2
             str2 := Format("无法获取第{}的值", GetIndex)
             RmtDialog.Info(str1 "`n" str2)
         }
@@ -276,12 +276,12 @@ ArrayGetIndexValue(Data, tableItem, index) {
         MySetGlobalArray(Data.SaveName, Value)
 }
 
-ArrayModifyIndexValue(Data, tableItem, index) {
-    SourceArr := GetCmdArray(Data, tableItem, index, true)
+ArraySetElement(Data, tableItem, index) {
+    SourceArr := ResolveCommandArray(Data, tableItem, index, true)
     if (SourceArr == "")
         return
 
-    TryGetTabVarValue(&MainIndex, tableItem, index, Data.MainIndex, false)
+    TryGetTabVarValue(&subArrayIndex, tableItem, index, Data.MainIndex, false)
     isHas := TryGetTabVarValue(&SetIndex, tableItem, index, Data.ArgsIndex, true)
     if (!isHas)
         return
@@ -289,8 +289,8 @@ ArrayModifyIndexValue(Data, tableItem, index) {
     if (!ArrayIndexInRange(SetIndex, SourceArr.Length)) {
         if (MainSoftData.NoVariableTip) {
             tip1 := Format(GetLang("数组：{} 长度：{}"), Data.Name, SourceArr.Length)
-            tip2 := Format(GetLang("数组：{}  子数组{}  长度：{}"), Data.Name, MainIndex, SourceArr.Length)
-            str1 := MainIndex == 0 ? tip1 : tip2
+            tip2 := Format(GetLang("数组：{}  子数组{}  长度：{}"), Data.Name, subArrayIndex, SourceArr.Length)
+            str1 := subArrayIndex == 0 ? tip1 : tip2
             str2 := Format("无法修改第{}的值", SetIndex)
             RmtDialog.Info(str1 "`n" str2)
         }
@@ -301,7 +301,7 @@ ArrayModifyIndexValue(Data, tableItem, index) {
         isHas := TryGetTabVarValue(&Value, tableItem, index, Data.ArgsName, true)
         if (!isHas)
             return
-        MyModifyGlobalArray(Data.Name, MainIndex, SetIndex, 0, Value)
+        MyModifyGlobalArray(Data.Name, subArrayIndex, SetIndex, 0, Value)
     }
     else if (Data.ArgsType == "数组") {
         if (!MySoftData.ArrayMap.Has(Data.ArgsName)) {
@@ -310,26 +310,25 @@ ArrayModifyIndexValue(Data, tableItem, index) {
             return
         }
         Value := MySoftData.ArrayMap[Data.ArgsName]
-        MyModifyGlobalArray(Data.Name, MainIndex, SetIndex, 1, Value)
+        MyModifyGlobalArray(Data.Name, subArrayIndex, SetIndex, 1, Value)
     }
 }
 
-ArrayInsertIndexValue(Data, tableItem, index) {
-    SourceArr := GetCmdArray(Data, tableItem, index, true)
+ArrayInsertElement(Data, tableItem, index) {
+    SourceArr := ResolveCommandArray(Data, tableItem, index, true)
     if (SourceArr == "")
         return
 
-    TryGetTabVarValue(&MainIndex, tableItem, index, Data.MainIndex, false)
+    TryGetTabVarValue(&subArrayIndex, tableItem, index, Data.MainIndex, false)
     isHas := TryGetTabVarValue(&InsertIndex, tableItem, index, Data.ArgsIndex, true)
     if (!isHas)
         return
 
     if (!ArrayIndexInRange(InsertIndex, SourceArr.Length, true)) {
         if (MainSoftData.NoVariableTip) {
-            TryGetTabVarValue(&SubIndex, tableItem, index, Data.MainIndex, false)
             tip1 := Format(GetLang("数组：{} 长度：{}"), Data.Name, SourceArr.Length)
-            tip2 := Format(GetLang("数组：{}  子数组{}  长度：{}"), Data.Name, SubIndex, SourceArr.Length)
-            str1 := SubIndex == 0 ? tip1 : tip2
+            tip2 := Format(GetLang("数组：{}  子数组{}  长度：{}"), Data.Name, subArrayIndex, SourceArr.Length)
+            str1 := subArrayIndex == 0 ? tip1 : tip2
             str2 := Format("无法在第{}位置插入数据", InsertIndex)
             RmtDialog.Info(str1 "`n" str2)
         }
@@ -340,7 +339,7 @@ ArrayInsertIndexValue(Data, tableItem, index) {
         isHas := TryGetTabVarValue(&Value, tableItem, index, Data.ArgsName, true)
         if (!isHas)
             return
-        MyInsertGlobalArray(Data.Name, MainIndex, InsertIndex, 0, Value)
+        MyInsertGlobalArray(Data.Name, subArrayIndex, InsertIndex, 0, Value)
     }
     else if (Data.ArgsType == "数组") {
         if (!MySoftData.ArrayMap.Has(Data.ArgsName)) {
@@ -349,22 +348,22 @@ ArrayInsertIndexValue(Data, tableItem, index) {
             return
         }
         Value := MySoftData.ArrayMap[Data.ArgsName]
-        MyInsertGlobalArray(Data.Name, MainIndex, InsertIndex, 1, Value)
+        MyInsertGlobalArray(Data.Name, subArrayIndex, InsertIndex, 1, Value)
     }
 }
 
-ArrayPushValue(Data, tableItem, index) {
-    SourceArr := GetCmdArray(Data, tableItem, index, true)
+ArrayAppendElement(Data, tableItem, index) {
+    SourceArr := ResolveCommandArray(Data, tableItem, index, true)
     if (SourceArr == "")
         return
 
     PushIndex := 0  ; 由主进程按提交时的长度追加
-    TryGetTabVarValue(&MainIndex, tableItem, index, Data.MainIndex, false)
+    TryGetTabVarValue(&subArrayIndex, tableItem, index, Data.MainIndex, false)
     if (Data.ArgsType == "变量或值") {
         isHas := TryGetTabVarValue(&Value, tableItem, index, Data.ArgsName, true)
         if (!isHas)
             return
-        MyInsertGlobalArray(Data.Name, MainIndex, PushIndex, 0, Value)
+        MyInsertGlobalArray(Data.Name, subArrayIndex, PushIndex, 0, Value)
     }
     else if (Data.ArgsType == "数组") {
         if (!MySoftData.ArrayMap.Has(Data.ArgsName)) {
@@ -373,12 +372,12 @@ ArrayPushValue(Data, tableItem, index) {
             return
         }
         Value := MySoftData.ArrayMap[Data.ArgsName]
-        MyInsertGlobalArray(Data.Name, MainIndex, PushIndex, 1, Value)
+        MyInsertGlobalArray(Data.Name, subArrayIndex, PushIndex, 1, Value)
     }
 }
 
-ArrayRemoveAtIndex(Data, tableItem, index) {
-    SourceArr := GetCmdArray(Data, tableItem, index, true)
+ArrayRemoveElement(Data, tableItem, index) {
+    SourceArr := ResolveCommandArray(Data, tableItem, index, true)
     if (SourceArr == "")
         return
 
@@ -386,41 +385,41 @@ ArrayRemoveAtIndex(Data, tableItem, index) {
     if (!isHas)
         return
 
-    TryGetTabVarValue(&MainIndex, tableItem, index, Data.MainIndex, false)
+    TryGetTabVarValue(&subArrayIndex, tableItem, index, Data.MainIndex, false)
     if (!ArrayIndexInRange(RemoveIndex, SourceArr.Length)) {
         if (MainSoftData.NoVariableTip) {
             tip1 := Format(GetLang("数组：{} 长度：{}"), Data.Name, SourceArr.Length)
-            tip2 := Format(GetLang("数组：{}  子数组{}  长度：{}"), Data.Name, MainIndex, SourceArr.Length)
-            str1 := MainIndex == 0 ? tip1 : tip2
+            tip2 := Format(GetLang("数组：{}  子数组{}  长度：{}"), Data.Name, subArrayIndex, SourceArr.Length)
+            str1 := subArrayIndex == 0 ? tip1 : tip2
             str2 := Format("无法移除第{}位置的数据", RemoveIndex)
             RmtDialog.Info(str1 "`n" str2)
         }
         return
     }
-    MyRemoveAtGlobalArray(Data.Name, MainIndex, RemoveIndex, Data.SaveType, Data.SaveName)
+    MyRemoveAtGlobalArray(Data.Name, subArrayIndex, RemoveIndex, Data.SaveType, Data.SaveName)
 }
 
-ArrayPopValue(Data, tableItem, index) {
-    SourceArr := GetCmdArray(Data, tableItem, index, true)
+ArrayRemoveLastElement(Data, tableItem, index) {
+    SourceArr := ResolveCommandArray(Data, tableItem, index, true)
     if (SourceArr == "")
         return
-    TryGetTabVarValue(&MainIndex, tableItem, index, Data.MainIndex, false)
+    TryGetTabVarValue(&subArrayIndex, tableItem, index, Data.MainIndex, false)
     if (SourceArr.Length == 0) {
         if (MainSoftData.NoVariableTip) {
             tip1 := Format(GetLang("数组：{} 长度：{}"), Data.Name, SourceArr.Length)
-            tip2 := Format(GetLang("数组：{}  子数组{}  长度：{}"), Data.Name, MainIndex, SourceArr.Length)
-            str1 := MainIndex == 0 ? tip1 : tip2
+            tip2 := Format(GetLang("数组：{}  子数组{}  长度：{}"), Data.Name, subArrayIndex, SourceArr.Length)
+            str1 := subArrayIndex == 0 ? tip1 : tip2
             str2 := Format("无法移除末尾的数据")
             RmtDialog.Info(str1 "`n" str2)
         }
         return
     }
 
-    MyRemoveAtGlobalArray(Data.Name, MainIndex, -1, Data.SaveType, Data.SaveName)
+    MyRemoveAtGlobalArray(Data.Name, subArrayIndex, -1, Data.SaveType, Data.SaveName)
 }
 
 ArrayReverse(Data, tableItem, index) {
-    SourceArr := GetCmdArray(Data, tableItem, index, true)
+    SourceArr := ResolveCommandArray(Data, tableItem, index, true)
     if (SourceArr == "")
         return
 
@@ -434,7 +433,7 @@ ArrayReverse(Data, tableItem, index) {
 }
 
 ArrayGetLength(Data, tableItem, index) {
-    SourceArr := GetCmdArray(Data, tableItem, index, true)
+    SourceArr := ResolveCommandArray(Data, tableItem, index, true)
     if (SourceArr == "")
         return
 

@@ -176,7 +176,7 @@ class ShareExportUtil {
         this._ExportAndOpen(arr, defaultName, GetLang("宏"))
     }
 
-    ; 整个模块（折叠框）下的全部宏 → 上传窗口（级别=模块）
+    ; 整个模块（模块）下的全部宏 → 上传窗口（级别=模块）
     static ShareFold(tableItem, f) {
         fold := tableItem.Folds[f]
         if (!IsObject(fold))
