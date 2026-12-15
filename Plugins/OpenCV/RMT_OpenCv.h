@@ -68,7 +68,8 @@ extern "C" IMAGEFINDER_API int __cdecl FindWinImage(                // 窗口图
 
 // ---- 自适应匹配与多点找图 ----
 // GetApiVersion 用于让 AHK 判断 DLL 是否包含相应接口。
-extern "C" IMAGEFINDER_API int __cdecl GetApiVersion();            // 12 = 独立颜色匹配参数
+// 15 = 自动匹配支持精简/均衡/严格档位
+extern "C" IMAGEFINDER_API int __cdecl GetApiVersion();            // 13 = 批量屏幕/窗口搜索；15 见上
 
 extern "C" IMAGEFINDER_API int __cdecl FindScreenImageEx(const char* path,
     int sx, int sy, int sw, int sh, int threshold, int colorMatch, int adaptive, int* x, int* y);
@@ -132,6 +133,16 @@ extern "C" IMAGEFINDER_API int __cdecl AutoSelectImageMultiPoints(
     int density,
     int tolerance,
     const wchar_t* ignoreData,
+    wchar_t* output,
+    int outputCapacity);
+
+// 无需基准点，按局部稳定、颜色稀罕、空间分散自动挑选点位。
+// profile: 0=精简，1=均衡，2=严格；实际数量由算法按颜色信息量决定。
+// points 输出格式："x,y,RRGGBB;x,y,RRGGBB"，坐标相对模板左上角。
+extern "C" IMAGEFINDER_API int __cdecl AutoMatchImageMultiPoints(
+    const wchar_t* targetPath,
+    int profile,
+    int tolerance,
     wchar_t* output,
     int outputCapacity);
 

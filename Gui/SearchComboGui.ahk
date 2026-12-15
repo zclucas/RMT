@@ -1180,15 +1180,16 @@ class SearchComboGui {
             return
         }
         if DllCall("IsClipboardFormatAvailable", "uint", 8) {
+            SetTimer(this.CheckClipboardAction, 0)
             n := this._CurTarget()
             imageSerial := GetNextImageSerial()
             filePath := A_WorkingDir "\Setting\" MySoftData.CurSettingName "\Images\ScreenShot\" imageSerial ".png"
-            SaveClipToBitmap(filePath)
+            if (!SaveClipToBitmap(filePath))
+                return
             this._ResetTargetProcess(n)
             this._SetImage(n, filePath)
             this.TargetList[n].SearchImagePath := filePath
             this.ui.Update(this._TN(n, "ImagePath"), "Text", filePath)
-            SetTimer(this.CheckClipboardAction, 0)
         }
     }
 

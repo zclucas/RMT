@@ -1706,7 +1706,7 @@ static int findImageAdaptiveCore(const cv::Mat& captured, const cv::Mat& tpl, in
 
 extern "C" IMAGEFINDER_API int __cdecl GetApiVersion()
 {
-	return 13;  // 13 = 批量屏幕/窗口搜索，单结果默认先左右后上下
+	return 15;  // 15 = 自动匹配支持精简/均衡/严格档位
 }
 
 // Ex 接口保留旧导出 ABI；颜色模式沿用原彩色模板的相似度算法，
@@ -3678,6 +3678,363 @@ extern "C" IMAGEFINDER_API int __cdecl AutoSelectImageMultiPoints(
 	catch (...)
 	{
 		SetImageError(L"自动选点异常");
+		return -3;
+	}
+}
+
+// 无需基准点，按「局部稳定 + 颜色稀罕 + 空间分散」直接为模板挑选多点找图点位。
+// profile: 0=精简，1=均衡，2=严格；实际数量由颜色命中信息量决定。
+// 输出按评分升序排列，最强的点位于末尾，供搜索算法作锚点。
+extern "C" IMAGEFINDER_API int __cdecl AutoMatchImageMultiPoints(
+	const wchar_t* targetPath, int profile, int tolerance,
+	wchar_t* output, int outputCapacity)
+{
+	ClearImageError();
+	if (targetPath == nullptr || output == nullptr || outputCapacity <= 1)
+	{
+		SetImageError(L"参数非法：模板路径或输出缓冲区无效");
+		return -6;
+	}
+	output[0] = L'\0';
+	profile = std::max(0, std::min(2, profile));
+	const int maxCount = profile == 0 ? 6 : 8;
+	const int minCount = profile == 0 ? 2 : (profile == 1 ? 3 : 4);
+	tolerance = std::max(0, std::min(255, tolerance));
+	// 超出最少数量后，只有带来新颜色分组的候选才会继续加点；门槛由档位决定。
+	const double requiredColorDistance = profile == 0
+		? std::max(24.0, tolerance * 3.0)
+		: (profile == 1 ? std::max(16.0, tolerance * 2.0) : std::max(8.0, tolerance * 1.0));
+
+	try
+	{
+		cv::Mat tpl;
+		bool hasAlpha = false;
+		if (!LoadTemplateBgra(targetPath, tpl, hasAlpha))
+		{
+			SetImageError(L"模板读取失败：%s", targetPath);
+			return -1;
+		}
+		const int width = tpl.cols;
+		const int height = tpl.rows;
+		if (width <= 0 || height <= 0)
+		{
+			SetImageError(L"模板尺寸无效");
+			return -4;
+		}
+
+		constexpr int kBinCount = 64;
+		constexpr int kPrefixSide = kBinCount + 1;
+		std::vector<int> histogram(static_cast<size_t>(kBinCount) * kBinCount * kBinCount, 0);
+		int opaqueTotal = 0;
+		for (int y = 0; y < height; ++y)
+		{
+			const uchar* row = tpl.ptr<uchar>(y);
+			for (int x = 0; x < width; ++x)
+			{
+				const uchar* pixel = row + x * 4;
+				if (hasAlpha && pixel[3] < 128)
+					continue;
+				++opaqueTotal;
+				const int b = pixel[0] / 4, g = pixel[1] / 4, r = pixel[2] / 4;
+				++histogram[(static_cast<size_t>(r) * kBinCount + g) * kBinCount + b];
+			}
+		}
+		if (opaqueTotal <= 0)
+		{
+			SetImageError(L"模板中没有可用的不透明像素");
+			return -4;
+		}
+
+		std::vector<int> prefix(static_cast<size_t>(kPrefixSide) * kPrefixSide * kPrefixSide, 0);
+		auto prefixAt = [&prefix, kPrefixSide](int r, int g, int b) -> int&
+		{
+			return prefix[(static_cast<size_t>(r) * kPrefixSide + g) * kPrefixSide + b];
+		};
+		for (int r = 1; r <= kBinCount; ++r)
+		{
+			for (int g = 1; g <= kBinCount; ++g)
+			{
+				for (int b = 1; b <= kBinCount; ++b)
+				{
+					prefixAt(r, g, b) = histogram[(static_cast<size_t>(r - 1) * kBinCount + (g - 1))
+						* kBinCount + (b - 1)]
+						+ prefixAt(r - 1, g, b) + prefixAt(r, g - 1, b) + prefixAt(r, g, b - 1)
+						- prefixAt(r - 1, g - 1, b) - prefixAt(r - 1, g, b - 1)
+						- prefixAt(r, g - 1, b - 1) + prefixAt(r - 1, g - 1, b - 1);
+				}
+			}
+		}
+
+		struct AutoMatchCandidate
+		{
+			MultiPointSample point;
+			double score = 0.0;
+		};
+		const int rarityTolerance = std::max(4, tolerance);
+		const double stabilityLimit = profile == 2
+			? std::max(4.0, tolerance * 0.5) : std::max(6.0, tolerance * 0.75);
+		const double stabilityScale = profile == 2
+			? std::max(4.0, tolerance * 0.6) : std::max(4.0, tolerance * 0.75);
+		// 抗干扰：5×5 邻域内大多数像素与中心颜色差异不超过扰动容差，±2px 偏移/压缩噪声仍能命中。
+		const int perturbationTolerance = std::max(6, tolerance);
+		const double minStableRatio = profile == 0 ? 0.80 : (profile == 1 ? 0.85 : 0.92);
+		constexpr double kBackgroundShare = 0.4;  // 占模板不透明像素四成以上的颜色按背景处理
+		// 采集模板外圈颜色作为背景色盘：截图类模板四周通常是窗口外的桌面/底色。
+		constexpr int kBorderBins = 32;  // 每通道 /8
+		std::vector<unsigned char> borderBins(static_cast<size_t>(kBorderBins) * kBorderBins * kBorderBins, 0);
+		int borderOpaqueCount = 0;
+		const int borderBand = std::max(2, std::min(5, std::min(width, height) / 20));
+		for (int y = 0; y < height; ++y)
+		{
+			const bool borderRow = (y < borderBand || y >= height - borderBand);
+			const uchar* row = tpl.ptr<uchar>(y);
+			for (int x = 0; x < width; ++x)
+			{
+				if (!borderRow && x >= borderBand && x < width - borderBand)
+					continue;
+				const uchar* pixel = row + x * 4;
+				if (hasAlpha && pixel[3] < 128)
+					continue;
+				++borderOpaqueCount;
+				const int b = pixel[0] / 8, g = pixel[1] / 8, r = pixel[2] / 8;
+				++borderBins[(static_cast<size_t>(r) * kBorderBins + g) * kBorderBins + b];
+			}
+		}
+		const bool hasBorderPalette = borderOpaqueCount >= 16;
+		auto isBorderBackground = [&](const cv::Vec3b& color)
+		{
+			if (!hasBorderPalette)
+				return false;
+			const int b = color[0] / 8, g = color[1] / 8, r = color[2] / 8;
+			for (int dr = -1; dr <= 1; ++dr)
+			{
+				for (int dg = -1; dg <= 1; ++dg)
+				{
+					for (int db = -1; db <= 1; ++db)
+					{
+						const int rr = r + dr, gg = g + dg, bb = b + db;
+						if (rr < 0 || gg < 0 || bb < 0 || rr >= kBorderBins || gg >= kBorderBins || bb >= kBorderBins)
+							continue;
+						if (borderBins[(static_cast<size_t>(rr) * kBorderBins + gg) * kBorderBins + bb] >= 2)
+							return true;
+					}
+				}
+			}
+			return false;
+		};
+		const int step = std::max(1, static_cast<int>(std::ceil(
+			std::sqrt(static_cast<double>(width) * height / 250000.0))));
+		std::vector<AutoMatchCandidate> candidates;
+		std::vector<AutoMatchCandidate> fallback;
+		candidates.reserve(static_cast<size_t>(std::min(60000,
+			static_cast<int>((width + step - 1) / step) * ((height + step - 1) / step))));
+
+		for (int y = 0; y < height; y += step)
+		{
+			const uchar* row = tpl.ptr<uchar>(y);
+			for (int x = 0; x < width; x += step)
+			{
+				const uchar* center = row + x * 4;
+				if (hasAlpha && center[3] < 128)
+					continue;
+				const bool interior = (x >= 3 && y >= 3 && x < width - 3 && y < height - 3);
+				bool neighborsOpaque = true;
+				int diffTotal = 0;
+				int diffSamples = 0;
+				int stableSamples = 0;
+				if (interior)
+				{
+					for (int dy = -2; dy <= 2; ++dy)
+					{
+						for (int dx = -2; dx <= 2; ++dx)
+						{
+							if (dx == 0 && dy == 0)
+								continue;
+							const int nx = x + dx, ny = y + dy;
+							if (hasAlpha && tpl.ptr<uchar>(ny)[nx * 4 + 3] < 128)
+							{
+								// 5×5 内存在透明像素时该候选贴边，直接取消。
+								neighborsOpaque = false;
+								continue;
+							}
+							const uchar* neighbor = tpl.ptr<uchar>(ny) + nx * 4;
+							const int db = std::abs(static_cast<int>(center[0]) - neighbor[0]);
+							const int dg = std::abs(static_cast<int>(center[1]) - neighbor[1]);
+							const int dr = std::abs(static_cast<int>(center[2]) - neighbor[2]);
+							diffTotal += db + dg + dr;
+							++diffSamples;
+							if (std::max(db, std::max(dg, dr)) <= perturbationTolerance)
+								++stableSamples;
+						}
+					}
+				}
+				const cv::Vec3b color(center[0], center[1], center[2]);
+				const double frequency = static_cast<double>(
+					CountColorsWithinTolerance(color, rarityTolerance, prefix, kPrefixSide));
+				const double rarity = std::pow(static_cast<double>(opaqueTotal) / (frequency + 1.0), 0.75);
+				if (!interior || !neighborsOpaque || diffSamples < 8)
+				{
+					// 贴边、贴透明区或极小的模板没有完整 5x5 邻域，降级作为备选。
+					fallback.push_back({ { x, y, color }, rarity * 0.1 });
+					continue;
+				}
+				if (frequency > opaqueTotal * kBackgroundShare || isBorderBackground(color))
+				{
+					// 防背景：接近纯色的背景、大面积底色或模板外圈背景色不参与首选，
+					// 候选不足时再由 fallback 补位。
+					fallback.push_back({ { x, y, color }, rarity * 0.2 });
+					continue;
+				}
+				const double avgDiff = static_cast<double>(diffTotal) / (diffSamples * 3.0);
+				const double stableRatio = static_cast<double>(stableSamples) / diffSamples;
+				const double stability = stableRatio / (1.0 + avgDiff / stabilityScale);
+				AutoMatchCandidate candidate = { { x, y, color }, rarity * stability * stability };
+				if (avgDiff <= stabilityLimit && stableRatio >= minStableRatio)
+					candidates.push_back(candidate);
+				else
+					fallback.push_back(candidate);
+			}
+		}
+		if (candidates.empty())
+			candidates.swap(fallback);
+		if (candidates.empty())
+		{
+			SetImageError(L"模板中没有可用的不透明像素");
+			return -4;
+		}
+
+		std::sort(candidates.begin(), candidates.end(),
+			[](const AutoMatchCandidate& a, const AutoMatchCandidate& b)
+			{
+				if (a.score != b.score)
+					return a.score > b.score;
+				if (a.point.y != b.point.y)
+					return a.point.y < b.point.y;
+				return a.point.x < b.point.x;
+			});
+		if (candidates.size() < static_cast<size_t>(minCount) && !fallback.empty())
+		{
+			std::sort(fallback.begin(), fallback.end(),
+				[](const AutoMatchCandidate& a, const AutoMatchCandidate& b)
+				{
+					if (a.score != b.score)
+						return a.score > b.score;
+					if (a.point.y != b.point.y)
+						return a.point.y < b.point.y;
+					return a.point.x < b.point.x;
+				});
+			for (size_t i = 0; i < fallback.size() && candidates.size() < static_cast<size_t>(minCount); ++i)
+				candidates.push_back(fallback[i]);
+			std::sort(candidates.begin(), candidates.end(),
+				[](const AutoMatchCandidate& a, const AutoMatchCandidate& b)
+				{
+					if (a.score != b.score)
+						return a.score > b.score;
+					if (a.point.y != b.point.y)
+						return a.point.y < b.point.y;
+					return a.point.x < b.point.x;
+				});
+		}
+		if (candidates.size() > 60000)
+			candidates.resize(60000);
+
+		const double diagonal = std::hypot(static_cast<double>(width), static_cast<double>(height));
+		const double spreadRange = std::max(1.0, diagonal * (profile == 2 ? 0.46 : (profile == 0 ? 0.28 : 0.32)));
+		const double baseSpacing = std::max(2.0, std::sqrt(static_cast<double>(width) * height
+			/ std::max(1, maxCount)) * (profile == 2 ? 0.58 : (profile == 1 ? 0.48 : 0.38)));
+		const int effectiveMinCount = std::min(minCount, maxCount);
+		std::vector<MultiPointSample> selected;
+		std::vector<char> used(candidates.size(), 0);
+		for (int slot = 0; slot < maxCount && slot < static_cast<int>(candidates.size()); ++slot)
+		{
+			int best = -1;
+			double spacing = baseSpacing;
+			// 先按最小间距挑选；放不下时逐步放宽，避免点扎堆，同时保证小图也能取够点数。
+			while (best < 0)
+			{
+				double bestScore = -1.0;
+				for (size_t i = 0; i < candidates.size(); ++i)
+				{
+					if (used[i])
+						continue;
+					double minDistance = diagonal;
+					double minColorDistance = 255.0;
+					if (!selected.empty())
+					{
+						minDistance = std::numeric_limits<double>::max();
+						minColorDistance = 255.0;
+						for (const MultiPointSample& chosen : selected)
+						{
+							const double dx = static_cast<double>(candidates[i].point.x) - chosen.x;
+							const double dy = static_cast<double>(candidates[i].point.y) - chosen.y;
+							minDistance = std::min(minDistance, std::sqrt(dx * dx + dy * dy));
+							minColorDistance = std::min(minColorDistance, static_cast<double>(std::max({
+								std::abs(static_cast<int>(candidates[i].point.bgr[0]) - chosen.bgr[0]),
+								std::abs(static_cast<int>(candidates[i].point.bgr[1]) - chosen.bgr[1]),
+								std::abs(static_cast<int>(candidates[i].point.bgr[2]) - chosen.bgr[2]) })));
+						}
+						if (minDistance < spacing)
+							continue;
+					}
+					const double spread = selected.empty() ? 1.0
+						: 0.2 + 0.8 * std::min(1.0, minDistance / spreadRange);
+					const double novelty = selected.empty() ? 1.0
+						: std::min(1.0, minColorDistance / requiredColorDistance);
+					const double score = candidates[i].score * spread * (0.25 + 0.75 * novelty);
+					if (score > bestScore)
+					{
+						bestScore = score;
+						best = static_cast<int>(i);
+					}
+				}
+				if (best >= 0 || selected.empty() || spacing <= 2.0)
+					break;
+				spacing = std::max(2.0, spacing * 0.6);
+			}
+			if (best < 0)
+				break;
+			const AutoMatchCandidate& picked = candidates[static_cast<size_t>(best)];
+			double pickedColorDistance = 255.0;
+			for (const MultiPointSample& chosen : selected)
+			{
+				pickedColorDistance = std::min(pickedColorDistance, static_cast<double>(std::max({
+					std::abs(static_cast<int>(picked.point.bgr[0]) - chosen.bgr[0]),
+					std::abs(static_cast<int>(picked.point.bgr[1]) - chosen.bgr[1]),
+					std::abs(static_cast<int>(picked.point.bgr[2]) - chosen.bgr[2]) })));
+			}
+			// 达到最少数量后，新点必须与已选颜色有足够区分度，纯色/少色模板自动停手。
+			if (static_cast<int>(selected.size()) >= effectiveMinCount
+				&& pickedColorDistance < requiredColorDistance)
+				break;
+			used[static_cast<size_t>(best)] = 1;
+			selected.push_back(picked.point);
+		}
+		if (selected.empty())
+		{
+			SetImageError(L"自动匹配没有得到有效点位");
+			return -4;
+		}
+
+		// 搜索端以末位点作为锚点，最强的点放最后可减少候选位置。
+		std::reverse(selected.begin(), selected.end());
+		const std::wstring serialized = SerializeMultiPoints(selected);
+		if (serialized.size() + 1 > static_cast<size_t>(outputCapacity))
+		{
+			SetImageError(L"输出缓冲区不足");
+			return -6;
+		}
+		wcscpy_s(output, outputCapacity, serialized.c_str());
+		ClearImageError();
+		return static_cast<int>(selected.size());
+	}
+	catch (const cv::Exception& ex)
+	{
+		SetImageError(L"OpenCV 自动匹配异常：%hs", ex.what());
+		return -3;
+	}
+	catch (...)
+	{
+		SetImageError(L"自动匹配异常");
 		return -3;
 	}
 }
