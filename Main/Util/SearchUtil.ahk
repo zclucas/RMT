@@ -311,6 +311,12 @@ SearchMultiPointOn(Data) {
         && Data.MultiPointData.Length >= 1
 }
 
+SearchMultiPointSuperOn(Data) {
+    if (SearchMatchMode(Data) != "super")
+        return false
+    return SearchSuperMultiPointSeedData(Data).Length >= 1
+}
+
 SearchSuperMultiPointSeedData(Data) {
     if (ObjHasOwnProp(Data, "SuperMultiPointSeedData") && IsObject(Data.SuperMultiPointSeedData))
         return Data.SuperMultiPointSeedData
@@ -326,10 +332,10 @@ SearchSuperMultiPointIgnoreData(Data) {
 SearchMatchMode(Data) {
     points := ObjHasOwnProp(Data, "MultiPointData") && IsObject(Data.MultiPointData)
         ? Data.MultiPointData : []
+    seeds := SearchSuperMultiPointSeedData(Data)
     mode := ObjHasOwnProp(Data, "MultiPointMode") ? Data.MultiPointMode : ""
-    ; 超多点已移除，旧配置回退普通图片匹配。
     if (mode == "super")
-        return ""
+        return seeds.Length > 0 ? "super" : ""
     if (mode == "multi")
         return points.Length > 0 ? "multi" : ""
     return ""
@@ -372,6 +378,22 @@ SearchAdaptiveOn(Data) {
 }
 
 SearchImage(Data, X1, Y1, X2, Y2, ImagePath, &ResX, &ResY) {
+    if (SearchMultiPointSuperOn(Data)) {
+        if (!MultiPointSuperApiReady()) {
+            SearchDebugLog("超多点匹配不可用：OpenCV 插件不支持超多点接口")
+            return false
+        }
+        seeds := BuildMultiPointText(SearchSuperMultiPointSeedData(Data))
+        tolerance := ObjHasOwnProp(Data, "SuperMultiPointTolerance")
+            ? Data.SuperMultiPointTolerance : SearchMultiPointColorTolerance(Data)
+        ignoreData := SearchSuperMultiPointIgnoreData(Data)
+        ret := seeds != "" ? FindScreenImageMultiPointSuper(&ResX, &ResY, ImagePath, X1, Y1, X2, Y2
+            , Data.Similar, seeds, tolerance, ignoreData) : -4
+        if (ret != 1)
+            SearchDebugLog(Format("超多点匹配未命中 区域=({},{})-({},{}) 基准点数={} 返回={} 详情={}"
+                , X1, Y1, X2, Y2, SearchSuperMultiPointSeedData(Data).Length, ret, GetImageLastErrorText()))
+        return ret == 1
+    }
     if (SearchMultiPointOn(Data)) {
         if (!MultiPointApiReady()) {
             SearchDebugLog("多点找图不可用：OpenCV 插件不支持多点接口")
@@ -424,20 +446,32 @@ SearchText(Data, X1, Y1, X2, Y2, &ResX, &ResY, Text) {
 }
 
 SearchWinImage(Data, hwndList, X1, Y1, X2, Y2, ImagePath, &ResXList, &ResYList, &ResHwndList) {
-    useMultiPoint := SearchMultiPointOn(Data)
+    useSuperMultiPoint := SearchMultiPointSuperOn(Data)
+    useMultiPoint := !useSuperMultiPoint && SearchMultiPointOn(Data)
+    if (useSuperMultiPoint && !MultiPointSuperApiReady()) {
+        SearchDebugLog("超多点匹配不可用：OpenCV 插件不支持超多点接口")
+        return false
+    }
     if (useMultiPoint && !MultiPointApiReady()) {
         SearchDebugLog("多点找图不可用：OpenCV 插件不支持多点接口")
         return false
     }
+    superSeedText := useSuperMultiPoint ? BuildMultiPointText(SearchSuperMultiPointSeedData(Data)) : ""
+    superTol := ObjHasOwnProp(Data, "SuperMultiPointTolerance")
+        ? Data.SuperMultiPointTolerance : SearchMultiPointColorTolerance(Data)
+    superIgnoreData := useSuperMultiPoint ? SearchSuperMultiPointIgnoreData(Data) : ""
     multiPointText := useMultiPoint ? BuildMultiPointText(Data.MultiPointData) : ""
 
     found := false
     ResXList := [], ResYList := [], ResHwndList := []
     for i, hwnd in hwndList {
         ResX := 0, ResY := 0
-        if (useMultiPoint)
+        if (useSuperMultiPoint)
+            isFound := superSeedText != "" ? FindWinImageMultiPointSuper(&ResX, &ResY, ImagePath, hwnd
+                , X1, Y1, X2, Y2, Data.Similar, superSeedText, superTol, superIgnoreData) == 1 : false
+        else if (useMultiPoint)
             isFound := multiPointText != "" ? FindWinImageMultiPoint(&ResX, &ResY, ImagePath, hwnd
-                , X1, Y1, X2, Y2, 100, multiPointText, SearchMultiPointColorTolerance(Data)) : false
+                , X1, Y1, X2, Y2, 100, multiPointText, SearchMultiPointColorTolerance(Data)) == 1 : false
         else
             isFound := FindWinImage(&ResX, &ResY, ImagePath, hwnd, X1, Y1, X2, Y2, Data.Similar, SearchAdaptiveOn(Data), SearchColorMatchOn(Data))
         if (isFound) {

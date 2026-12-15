@@ -238,7 +238,7 @@ class SearchProGui {
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
         imgPrev.Add("Image").Name("ImageCon").Stretch("Uniform")
             .HorizontalAlignment("Stretch").VerticalAlignment("Stretch")
-        CmdEditorForm.IconButton(preview, "ImageProcessBtn", 0xE70F, "图片编辑").Background("{DynamicResource BgColor}")
+        CmdEditorForm.IconButton(preview, "ImageProcessBtn", 0xE712, "多点").Background("{DynamicResource BgColor}")
             .Width(24).Height(24).MinHeight(24).HorizontalAlignment("Right").VerticalAlignment("Top")
             .Margin("2").Tag("0")
 
@@ -249,7 +249,7 @@ class SearchProGui {
             .HorizontalAlignment("Stretch").VerticalAlignment("Center").IsEditable("True").FontSize(CmdEditorForm.FontSize())
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
-        CmdEditorForm.IconButton(pathRow, "ImageShotBtn", 0xE7A8, "截图").Grid_Column(4).Width(28).Height(28).MinHeight(28).FontSize(13).Background("{DynamicResource BgColor}")
+        CmdEditorForm.IconButton(pathRow, "ImageShotBtn", 0xE8B9, "图片编辑").Grid_Column(4).Width(28).Height(28).MinHeight(28).FontSize(13).Background("{DynamicResource BgColor}")
         CmdEditorForm.IconButton(pathRow, "ImageSelectBtn", 0xE8E5, "选择图片").Grid_Column(6).Width(28).Height(28).MinHeight(28).FontSize(13).Background("{DynamicResource BgColor}")
         CmdEditorForm.DangerIconButton(pathRow, "ImageClearBtn", 0xE74D, "清除").Grid_Column(8).Width(28).Height(28).MinHeight(28).FontSize(13).Background("{DynamicResource BgColor}")
         clrPanel := typeHost.Add("Grid").Name("ColorPanel").VerticalAlignment("Top").Visibility("Collapsed")
@@ -433,7 +433,7 @@ class SearchProGui {
         this.ui.OnEvent("SearchCountCon", "SelectionChanged", ObjBindMethod(this, "OnChangeType"))
         this.ui.OnEvent("MouseActionTypeCon", "SelectionChanged", ObjBindMethod(this, "OnChangeType"))
         this.ui.OnEvent("HexColorCon", "TextChanged", ObjBindMethod(this, "OnHexColorChange"))
-        this.ui.OnEvent("ImageShotBtn", "Click", ObjBindMethod(this, "OnImageShotBtnClick"))
+        this.ui.OnEvent("ImageShotBtn", "Click", ObjBindMethod(this, "OnClickNewImageEditorBtn"))
         this.ui.OnEvent("ImageSelectBtn", "Click", ObjBindMethod(this, "OnClickSetPicBtn"))
         this.ui.OnEvent("ImageClearBtn", "Click", ObjBindMethod(this, "OnClickClearPicBtn"))
         this.ui.OnEvent("ImagePathCon", "TextChanged", ObjBindMethod(this, "OnImagePathChanged"))
@@ -534,15 +534,38 @@ class SearchProGui {
             try WinActivate("ahk_id " this.ImageProcessGui.ui.wpfHwnd)
             return
         }
+        superSeeds := path == "" ? [] : this.SuperMultiPointSeedData
+        superTol := path == "" ? 8 : this.SuperMultiPointTolerance
+        ignoreData := path == "" ? "" : this.SuperMultiPointIgnoreData
+        this.ImageProcessGui := ImageProcessGui()
+        this.ImageProcessGui.OwnerHwnd := this.Hwnd()
+        this.ImageProcessGui.SureAction := ObjBindMethod(this, "OnSearchImageEdited", this._windowToken, this.Data)
+        this.ImageProcessGui.AllowMultiPoint := !this.IsAll
+        this.ImageProcessGui.ShowGui(path, points, seeds, tol, matchMode, superSeeds, superTol, ignoreData)
+    }
+
+    OnClickNewImageEditorBtn(*) {
+        path := ""
+        try path := String(XamlValueBridge(this.ui, "ImagePathCon").Value)
+        if (!FileExist(path))
+            path := ""
+        points := path == "" ? [] : this.MultiPointData
+        seeds := path == "" ? [] : this.MultiPointSeedData
+        matchMode := path == "" ? "" : this.MultiPointMode
+        tol := path == "" ? 8 : this.MultiPointTolerance
+        if (IsObject(this.ImageProcessGui) && IsObject(this.ImageProcessGui.ui)) {
+            try WinActivate("ahk_id " this.ImageProcessGui.ui.wpfHwnd)
+            return
+        }
         this.ImageProcessGui := ToolImageGui.ShowSearch(this.Hwnd(), path, points, seeds, tol, matchMode
             , ObjBindMethod(this, "OnSearchImageEdited", this._windowToken, this.Data), !this.IsAll)
     }
 
-    OnSearchImageEdited(windowToken, data, path, points, seeds, tolerance, mode) {
+    OnSearchImageEdited(windowToken, data, path, points, seeds, tolerance, mode, superSeeds := "", superTol := 8, ignoreData := "") {
         if (this._closed || !IsObject(this.ui) || windowToken != this._windowToken || data != this.Data)
             return
-        this.ApplyCroppedImage(path, points, seeds, [], "")
-        this.ApplyMultiPoint(points, seeds, tolerance, mode, [], 8, "")
+        this.ApplyCroppedImage(path, points, seeds, superSeeds, ignoreData)
+        this.ApplyMultiPoint(points, seeds, tolerance, mode, superSeeds, superTol, ignoreData)
     }
 
     ApplyMultiPoint(points, seeds, tol, matchMode := "", superSeeds := "", superTol := 8, ignoreData := "") {
@@ -594,7 +617,7 @@ class SearchProGui {
         if (!IsObject(this.ui))
             return
         on := this.MultiPointMode == "multi" && this.MultiPointData.Length > 0
-        try this.ui.Update("ImageProcessBtn", "Content", Chr(0xE70F))
+        try this.ui.Update("ImageProcessBtn", "Content", Chr(0xE712))
         try this.ui.Update("ImageProcessBtn", "Tag", on ? "1" : "0")
         try this.ui.Update("ImageProcessBtn", "ToolTip", on
             ? Format(GetLang("多点找色：{} 个点"), this.MultiPointData.Length)
