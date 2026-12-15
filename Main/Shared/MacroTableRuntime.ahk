@@ -102,7 +102,7 @@ KillTableItemMacro(tableItem, index) {
     item.Killed := true
     ReleaseTableItemHoldKeys(tableItem, index)
 
-    ; 如果是开关型按键宏，重置其开关状态
+    ; 如果是开关型键鼠触发的宏，重置其开关状态
     if (RuntimeChoice.Key("TriggerType", item.TriggerType) == "开关") {
         item.ToggleState := false
     }
@@ -152,7 +152,7 @@ GetTableIndex(SymbolOrName) {
     return IsLegacyTriggerSymbol(SymbolOrName) ? GetTableIndexByID("Normal") : 0
 }
 
-; 判断某个 Symbol 是否为参与宏的条目类型（与 CheckIsItemTable(index) 同集合，但直接按 Symbol 判定，
+; 判断某个 Symbol 是否为参与宏的条目类型（与 IsMacroTable(index) 同集合，但直接按 Symbol 判定，
 ; 不依赖 tableItem.Index 走 GetTableIndexByID 的定位，避免在表集合尚未完全构建／表索引错位时误判）。
 ; 已并入触发宏表的旧分类（Menu/UI/SubMacro/Replace 等）也必须算条目类型：
 ; 否则它们会被当成静态表，保存时整表段被清空。
@@ -178,70 +178,8 @@ IsStaticTable(tableItem) {
     return !IsItemSymbol(tableItem.Symbol)
 }
 
-CheckIsNormalTable(index) {
-    symbol := GetTableSymbol(index)
-    if (symbol == "Normal")
-        return true
-    return false
-}
-
-CheckIsItemTable(index) => IsItemSymbol(GetTableSymbol(index))
-
-CheckIsMacroTable(index) {
-    symbol := GetTableSymbol(index)
-    ; 表级判定保留：Replace 不再是独立表，按表判定已无替换表可排除；
-    ; 行级替换判断统一走 GetItemFoldData(...).kind == "Replace"
-    return IsItemSymbol(symbol)
-}
-
-CheckIsStringMacroTable(index) {
-    symbol := GetTableSymbol(index)
-    if (symbol == "String")
-        return true
-    return false
-}
-
-CheckIsTimingMacroTable(index) {
-    symbol := GetTableSymbol(index)
-    if (symbol == "Timing")
-        return true
-    return false
-}
-
-CheckIsMenuMacroTable(index) {
-    symbol := GetTableSymbol(index)
-    if (symbol == "Menu")
-        return true
-    return false
-}
-
-InitArray(tableItem, arrName) {
-    if (!tableItem.HasProp(arrName)) {
-        tableItem.%arrName% := []
-    }
-}
-
-CheckIsNoTriggerKey(index) {
-    symbol := GetTableSymbol(index)
-    if (symbol == "SubMacro")
-        return true
-    if (symbol == "Timing")
-        return true
-    if (symbol == "Menu")
-        return true
-    if (symbol == "UI")
-        return true
-    if (symbol == "Voice")
-        return true
-    return false
-}
-
-CheckIsSubMacroTable(index) {
-    symbol := GetTableSymbol(index)
-    if (symbol == "SubMacro")
-        return true
-    return false
-}
+; 表级只区分宏页与静态页，模块种类由 GetFoldKind 判断。
+IsMacroTable(index) => IsItemSymbol(GetTableSymbol(index))
 
 ; 触发来源用稳定英文值存盘，不随界面语言变化。
 ; SubMacro＝「宏」：不绑定任何触发，只作为可复用宏由「宏操作」调用。
@@ -362,7 +300,7 @@ GetKindFolds(tableItem, kind) {
 }
 
 ; 同种类序列中的下标（1 基；不属于该种类返回 0）
-GetKindFoldIndex(tableItem, foldID, kind) {
+GetModuleIndexByKind(tableItem, foldID, kind) {
     for i, fold in GetKindFolds(tableItem, kind) {
         if (fold.ID == foldID)
             return i

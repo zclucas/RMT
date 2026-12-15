@@ -279,7 +279,7 @@ class ProcessManageGui {
         this._targetIconPaths := []
         if (loadProcesses && (this._matchMode == "进程名" || this._matchMode == "PID"))
             this._AddProcessTargets(this._matchMode == "PID")
-        for reference in GetGuiVarReferences(this._matchMode == "PID" ? "scalar" : "customText")
+        for reference in GetGuiVarReferences(this._matchMode == "PID" ? "pid" : "customText")
             this._ComboPush("Target", "AddItem", reference)
         this._ComboPush("Target", "Text", this._targets.Get(this._matchMode, ""))
     }

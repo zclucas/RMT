@@ -1019,7 +1019,7 @@ class ShareCenterGui {
     ; 下载完成后「并入当前配置」——走与「合并导入」同一条路（MergeUtil）：
     ; 解包到临时目录 → 解析出宏/模块 → 追加进当前配置的页签与模块 → 落盘。
     ; 关键：不改 CurSettingName、不写 IsReload、不 SafeReload ——
-    ; 因为动的只是「当前配置里的表」，落盘后由热重载把 Worker / 触发键 / 定时 / 界面宏一并刷新。
+    ; 因为动的只是「当前配置里的表」，落盘后由热重载把 Worker / 触发键 / 定时 / 浮窗宏一并刷新。
     _ImportDownloaded() {
         savePath := this._downloadPath
         if (!FileExist(savePath)) {

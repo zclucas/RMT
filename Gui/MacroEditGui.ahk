@@ -152,7 +152,7 @@ class MacroEditGui {
         this._undoStack := []
         this._redoStack := []
         this._undoBatch := 0             ; >0 时 _PushUndo 静默（内部批量组合操作只记一次）
-        ; §13 左侧指令面板：按类型分类 + 收藏星标 + 分类展开状态（持久化到 INI）
+        ; §13 左侧指令面板：按类型分类 + 收藏星标 + 分类展开状态（持久化到 TOML）
         this.CmdCategory := [
             {name: "键鼠/手柄", icon: Chr(0xE765), cmds: ["按键", "手柄", "移动", "鼠标", "按键检测", "手柄检测"]},
             {name: "搜索/识图", icon: Chr(0xE721), cmds: ["搜索", "搜索Combo"]},

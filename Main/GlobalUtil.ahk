@@ -2,6 +2,13 @@
 ; §3 命令行：单实例由 EnsureSingleInstance() 自管理（命名互斥+文件命令队列 IPC），
 ; 二次启动携带参数时转发给运行实例执行，不再用 #SingleInstance Force 的替换语义（会终止运行中的宏）
 #SingleInstance Off
+; 主题、编辑器预览及实时字幕只由主进程使用。
+#Include Util\ThemeUtil.ahk
+#Include "..\Plugins\LiveSubtitle\TranslationCore.ahk"
+#Include "..\Plugins\LiveSubtitle\SubtitleOverlay.ahk"
+#Include Util\TranslationUtil.ahk
+#Include Util\MouseMovePreview.ahk
+#Include Shared\ThemeSettings.ahk
 #Include Util\RmtCmdUtil.ahk
 #Include JoyMacro.ahk
 #Include RecordJoyUtil.ahk
@@ -25,6 +32,9 @@
 #Include Util\RmtDownloadManager.ahk
 #Include Util\ViiperSetup.ahk
 #Include Util\ExtensionCatalog.ahk
+#Include "..\Plugins\LiveSubtitle\TranslationCore.ahk"
+#Include "..\Plugins\LiveSubtitle\SubtitleOverlay.ahk"
+#Include Util\TranslationUtil.ahk
 #Include Util\ExtensionCleanup.ahk
 #Include Util\DriverCatalog.ahk
 #Include Util\RmtUpdate.ahk
@@ -190,7 +200,9 @@ catch as e {
     try AppThemeUtil.FallBackToDefault("启动装载主题: " e.Message, false)
 }
 LoadMainSetting()               ;加载通用设置（纯读，Worker 共用同一份）
+LoadMainWindowTheme()
 AiAssist.LoadFromToml()          ;AI 助手仅供主进程使用，Worker 不加载此类
+AiUserKnowledge.Start()
 EnsureMainSettingPersisted()    ;主进程：把校正结果与兜底默认值写回设置文件
 Compat_WriteVersion(A_WorkingDir "\Setting", Compat_CurrentVersion())
 CfgWrite(RMT_VERSION, Compat_VersionFile(A_WorkingDir "\Setting"), "RMT", "AppVersion")
@@ -233,7 +245,7 @@ global MySetGlobalVariable := SetGlobalVariable
 global MyDelGlobalVariable := DelGlobalVariable
 global CommandReportHandler := CMDReport
 global MyCMDTipForceAction := CmdTipForceShow
-global MyExcuteRMTCMDAction := ExcuteRMTCMDAction
+global MyExecuteRmtCommand := ExecuteRmtCommand
 global MySetTableItemState := SetTableItemState
 global MySetItemPauseState := SetItemPauseState
 global MyCountDownStart := (token, total, x, y, detached, name, options) => StartXamlCountDown(token, total, x, y, CountDownComplete.Bind(token), 0, name, options)

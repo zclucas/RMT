@@ -5,6 +5,7 @@
 DetectHiddenWindows true
 Persistent
 
+global WorkerLanguageCache := Map()
 global MySoftData := SoftData()
 global MainSoftData := MainConfig()     ; Worker 也需要实例化（AssetUtil/LangUtil 会引用）
 global MyMouseInfo := MouseWinData()
@@ -35,7 +36,7 @@ global MySetGlobalVariable := WorkSetGlobalVariable
 global MyDelGlobalVariable := WorkDelGlobalVariable
 global CommandReportHandler := WorkCMDReport
 global MyCMDTipForceAction := WorkCmdTipForceShow
-global MyExcuteRMTCMDAction := WorkExcuteRMTCMDAction
+global MyExecuteRmtCommand := WorkExecuteRmtCommand
 global MySetItemPauseState := WorkSetItemPauseState
 global MyCountDownStart := (token, total, x, y, detached, name, options) => MsgSendHandler("CountDown", "start", token, total, x, y, detached, name, options)
 global MyCountDownStop := (token) => MsgSendHandler("CountDown", "stop", token)

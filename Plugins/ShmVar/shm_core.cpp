@@ -71,8 +71,7 @@ ShmNode* GetOrCreateNode(ShmHeader& header, uint8_t* base, std::string_view key,
     node->nextOffset = header.buckets[bucketIdx];
     node->type = SHMVAR_TYPE_NONE;
     node->keyLen = static_cast<uint32_t>(key.size());
-    node->dataLen = 0;
-    node->payload.intVal = 0;
+    node->payload = 0;
     node->keyOffset = keyOff;
     node->reserved = 0;
 
@@ -82,64 +81,40 @@ ShmNode* GetOrCreateNode(ShmHeader& header, uint8_t* base, std::string_view key,
     return node;
 }
 
-// Common blob write logic with in-place overwrite & safe allocate-switch-free order
-int32_t SetBlobValue(ShmHeader& header, uint8_t* base, std::string_view key, uint32_t keyHash, const void* data, size_t size, uint32_t type, bool nullTerminate) noexcept {
-    auto* node = GetOrCreateNode(header, base, key, keyHash);
-    if (!node) return SHMVAR_ERR_NO_MEM;
-
-    size_t reqLen = nullTerminate ? (size + 1) : size;
+// Allocate a private copy before publication. The writer mutex serializes
+// allocations, but readers may still be using the previous immutable buffer.
+int32_t SetBlobValue(CrossProcessExclusiveLock& lock, ShmHeader& header, uint8_t* base,
+                     std::string_view key, uint32_t hash, const void* data, size_t size,
+                     uint32_t type, bool terminate) noexcept {
+    if (size > UINT32_MAX - unsigned(terminate)) return SHMVAR_ERR_NO_MEM;
+    const auto len = static_cast<uint32_t>(size + terminate);
     auto allocator = MakeAllocator(header, base);
-    if (!allocator.IsValid()) return SHMVAR_ERR_SYS_FAIL;
-
-    // Fast path: In-place overwrite if existing buffer is already large enough
-    if ((node->type == SHMVAR_TYPE_STRING || node->type == SHMVAR_TYPE_BYTES) &&
-        node->payload.dataOffset != shm::OFFSET_NIL && allocator.GetAllocSize(node->payload.dataOffset) >= reqLen) {
-        if (data && size > 0) {
-            void* dst = OffsetToPointer(base, node->payload.dataOffset);
-            std::memcpy(dst, data, size);
-        }
-        if (nullTerminate) {
-            char* dstChar = OffsetToPointer<char>(base, node->payload.dataOffset);
-            dstChar[size] = '\0';
+    auto* node = FindNode(base, &header, key, hash, nullptr, nullptr);
+    const bool blob = node && (node->type == SHMVAR_TYPE_STRING || node->type == SHMVAR_TYPE_BYTES);
+    const auto old = blob ? BlobOffset(Payload(node).load()) : OFFSET_NIL;
+    auto off = len ? allocator.Allocate(len) : OFFSET_NIL;
+    if (len && off == OFFSET_NIL) {
+        // Near capacity, reuse only after all previous readers have gone.
+        if (old == OFFSET_NIL || allocator.GetAllocSize(old) < len) return SHMVAR_ERR_NO_MEM;
+        lock.drain();
+        off = old;
+    }
+    if (size) std::memcpy(base + off, data, size);
+    if (terminate) base[off + size] = 0;
+    if (!node || node->type != type) {
+        lock.drain();
+        if (!node) node = GetOrCreateNode(header, base, key, hash);
+        if (!node) {
+            allocator.Free(off);
+            return SHMVAR_ERR_NO_MEM;
         }
         node->type = type;
-        node->dataLen = static_cast<uint32_t>(reqLen);
-        return SHMVAR_OK;
     }
-
-    // Defensive reallocation order:
-    // 1. Allocate new buffer first (if allocation fails, old data remains intact)
-    uint32_t newOffset = shm::OFFSET_NIL;
-    if (reqLen > 0) {
-        newOffset = allocator.Allocate(reqLen);
-        if (newOffset == shm::OFFSET_NIL) return SHMVAR_ERR_NO_MEM;
-
-        // 2. Write new payload into new buffer
-        if (data && size > 0) {
-            void* dst = OffsetToPointer(base, newOffset);
-            std::memcpy(dst, data, size);
-        }
-        if (nullTerminate) {
-            char* dstChar = OffsetToPointer<char>(base, newOffset);
-            dstChar[size] = '\0';
-        }
+    Payload(node).exchange((uint64_t(len) << 32) | off);
+    if (old != OFFSET_NIL && old != off) {
+        lock.drain();
+        allocator.Free(old);
     }
-
-    // 3. Save old offset & switch to new buffer
-    uint32_t oldOffset = shm::OFFSET_NIL;
-    if (node->type == SHMVAR_TYPE_STRING || node->type == SHMVAR_TYPE_BYTES) {
-        oldOffset = node->payload.dataOffset;
-    }
-
-    node->type = type;
-    node->dataLen = static_cast<uint32_t>(reqLen);
-    node->payload.dataOffset = newOffset;
-
-    // 4. Finally free old buffer
-    if (oldOffset != shm::OFFSET_NIL) {
-        allocator.Free(oldOffset);
-    }
-
     return SHMVAR_OK;
 }
 
@@ -147,6 +122,12 @@ int32_t SetBlobValue(ShmHeader& header, uint8_t* base, std::string_view key, uin
 void CloseInternal() noexcept {
 #ifdef _WIN32
     if (g_ctx.baseAddr) {
+        const DWORD rc = WaitForSingleObject(g_ctx.sync.hWriterMutex, 5000);
+        if (rc == WAIT_OBJECT_0 || rc == WAIT_ABANDONED) {
+            if (g_ctx.sync.participant) g_ctx.sync.participant->pid = 0;
+            ReleaseMutex(g_ctx.sync.hWriterMutex);
+        }
+        g_ctx.sync.participant = nullptr;
         UnmapViewOfFile(g_ctx.baseAddr);
         g_ctx.baseAddr = nullptr;
     }
@@ -157,10 +138,6 @@ void CloseInternal() noexcept {
     if (g_ctx.sync.hWriterMutex) {
         CloseHandle(g_ctx.sync.hWriterMutex);
         g_ctx.sync.hWriterMutex = nullptr;
-    }
-    if (g_ctx.sync.hNoReadersEvent) {
-        CloseHandle(g_ctx.sync.hNoReadersEvent);
-        g_ctx.sync.hNoReadersEvent = nullptr;
     }
     if (g_ctx.sync.hNotifyEvent) {
         CloseHandle(g_ctx.sync.hNotifyEvent);

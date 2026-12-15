@@ -46,7 +46,7 @@ class ExVariableGui {
         }
         CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
         this.ToggleFunc(true)
-        this.OnTypeChange()
+        this.OnExtractSourceChange()
     }
 
     Hwnd() {
@@ -79,7 +79,7 @@ class ExVariableGui {
         return el
     }
 
-    _AddVarSlot(parent, i, row, col) {
+    _AddOutputSlot(parent, i, row, col) {
         g := parent.Add("Grid").Name("OutputRow" i).Grid_Row(row).Grid_Column(col).Margin("0,4")
             .Visibility(i == 1 ? "Visible" : "Collapsed")
         g.Cols(CmdEditorForm.LabelWidth(), "*")
@@ -192,7 +192,7 @@ class ExVariableGui {
         varGrid.Cols("*", "16", "*")
         varGrid.Rows("Auto", "Auto", "Auto")
         loop 6
-            this._AddVarSlot(varGrid, A_Index, (A_Index - 1) // 2, Mod(A_Index - 1, 2) * 2)
+            this._AddOutputSlot(varGrid, A_Index, (A_Index - 1) // 2, Mod(A_Index - 1, 2) * 2)
 
         btnRow := body.Add("StackPanel").Grid_Row(2).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center")
         AddCmdOkBtn(btnRow)
@@ -209,7 +209,7 @@ class ExVariableGui {
         this.ui.OnEvent("Window", "LoadedHwnd", XamlWin.BindCurrent(this, "OnWindowLoad"))
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCancelClick"))
         BindCmdEditorChrome(this.ui, "#指令手册/变量提取", XamlWin.BindCurrent(this, "TriggerMacro"), "!l", "", XamlWin.BindCurrent(this, "OnF1"))
-        this.ui.OnEvent("ExtractTypeCombo", "SelectionChanged", XamlWin.BindCurrent(this, "OnTypeChange"))
+        this.ui.OnEvent("ExtractTypeCombo", "SelectionChanged", XamlWin.BindCurrent(this, "OnExtractSourceChange"))
         this.ui.OnEvent("BtnWinEdit", "Click", XamlWin.BindCurrent(this, "OnClickWinEditBtn"))
         this.ui.OnEvent("BtnExtractEdit", "Click", XamlWin.BindCurrent(this, "OnClickExtractBtn"))
         this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "OnClickSureBtn"))
@@ -263,7 +263,7 @@ class ExVariableGui {
         this._ComboPush(comboName, "Text", text)
     }
 
-    _TypeValue() {
+    _SelectedExtractSource() {
         v := IsObject(this.ui) ? this.ui.Query("ExtractTypeCombo>SelectedIndex") : ""
         return CmdEnumFromIndex(v, CmdEnumExtractNames())
     }
@@ -275,8 +275,8 @@ class ExVariableGui {
         this.Data := GetMacroCMDData(this.SerialStr)
         this._autoRemark := ReadCommandAutoRemark(this.Data, GenerateCommandAutoRemark)
 
-        this._EnsureExVarDataLen()
-        this._FillExVars()
+        this._EnsureOutputSlots()
+        this._FillOutputVariables()
         this.ui.Update("AllowLineBreaks", "IsChecked", this.Data.AllowLineBreaks ? "True" : "False")
         this._SetTemplate(this.Data.ExtractStr)
         this.ui.Update("ExtractTypeCombo", "SelectedIndex", String(CmdEnumIndex(this.Data.ExtractType, CmdEnumExtractNames())))
@@ -290,8 +290,8 @@ class ExVariableGui {
         this.ui.Update("SearchIntervalCon", "Text", this.Data.SearchInterval)
     }
 
-    ; 固定 6 路结果变量
-    _EnsureExVarDataLen() {
+    ; 配置保留六个输出位置，界面按模板显示启用项
+    _EnsureOutputSlots() {
         if (!IsObject(this.Data)) {
             this.Data := ExVariableData()
             this.Data.SerialStr := this.SerialStr
@@ -309,10 +309,10 @@ class ExVariableGui {
             this.Data.VariableArr.RemoveAt(this.Data.VariableArr.Length)
     }
 
-    _FillExVars() {
+    _FillOutputVariables() {
         if (!IsObject(this.ui))
             return
-        this._EnsureExVarDataLen()
+        this._EnsureOutputSlots()
         vars := GetGuiVarArr()
         loop 6 {
             i := A_Index
@@ -323,19 +323,19 @@ class ExVariableGui {
     _SetTemplate(pattern) {
         this._template := pattern
         this.ui.Update("ExtractStrCon", "Text", pattern)
-        this._ShowOutputs(pattern)
+        this._RefreshOutputVisibility(pattern)
     }
 
-    _Outputs(pattern) {
+    _OutputFlags(pattern) {
         ; 旧模板可能只保存部分捕获组。未改动模板时保留其原有对应关系。
         if (pattern == this.Data.ExtractStr && GetLastEnabledExtractRow(this.Data.ToggleArr))
             return this.Data.ToggleArr.Clone()
         return ExVariableData.Outputs(pattern)
     }
 
-    _ShowOutputs(pattern) {
+    _RefreshOutputVisibility(pattern) {
         batch := []
-        for i, enabled in this._Outputs(pattern)
+        for i, enabled in this._OutputFlags(pattern)
             batch.Push({ControlName: "OutputRow" i, PropertyName: "Visibility", Value: enabled ? "Visible" : "Collapsed"})
         this.ui.BatchUpdate(batch)
     }
@@ -355,10 +355,10 @@ class ExVariableGui {
         }
     }
 
-    OnTypeChange(state := "", ctrl := "", event := "") {
+    OnExtractSourceChange(state := "", ctrl := "", event := "") {
         if (!IsObject(this.ui))
             return
-        type := this._TypeValue()
+        type := this._SelectedExtractSource()
         isWin := type == "窗口"
         for name in ExVariableGui.AreaFields {
             items := GetGuiVarArr(GuiCoordinateCategory(name, !isWin))
@@ -422,7 +422,7 @@ class ExVariableGui {
         if (!IsObject(this.ui) || this._pickAction != "" || MainSoftData.SelectAreaAction != "" || MainSoftData.GetAreaAction != "")
             return
         ui := this.ui
-        type := this._TypeValue()
+        type := this._SelectedExtractSource()
         if (type == "剪切板")
             return
 
@@ -446,7 +446,7 @@ class ExVariableGui {
         }
         if (this.ui != ui)
             return
-        if (this._TypeValue() != type || !coords.Length || coords[1] == coords[3] || coords[2] == coords[4]) {
+        if (this._SelectedExtractSource() != type || !coords.Length || coords[1] == coords[3] || coords[2] == coords[4]) {
             this.RefreshPreviewArea()
             return
         }
@@ -500,7 +500,7 @@ class ExVariableGui {
     }
 
     OnClickPreviewArea(*) {
-        type := this._TypeValue()
+        type := this._SelectedExtractSource()
         if (type == "剪切板")
             return
         this.PreviewShowing := !this.PreviewShowing
@@ -555,7 +555,7 @@ class ExVariableGui {
     }
 
     CheckIfValid() {
-        if (this._TypeValue() == "窗口" && this.ui.Query("WinInfoCon") == "") {
+        if (this._SelectedExtractSource() == "窗口" && this.ui.Query("WinInfoCon") == "") {
             RmtDialog.Info(GetLang("目标窗口不能为空"))
             return false
         }
@@ -569,7 +569,7 @@ class ExVariableGui {
             RmtDialog.Info(GetLang("最多添加 6 项提取内容"))
             return false
         }
-        for i, enabled in this._Outputs(pattern) {
+        for i, enabled in this._OutputFlags(pattern) {
             if (enabled && !CheckVarNameIfValid(this.ui.Query("Var" i)))
                 return false
         }
@@ -660,10 +660,10 @@ class ExVariableGui {
 
     SaveExVariableData() {
         pattern := this._template
-        this.Data.ToggleArr := this._Outputs(pattern)
+        this.Data.ToggleArr := this._OutputFlags(pattern)
         this.Data.ExtractStr := pattern
         this.Data.AllowLineBreaks := this.ui.Query("AllowLineBreaks") == "True"
-        this.Data.ExtractType := this._TypeValue()
+        this.Data.ExtractType := this._SelectedExtractSource()
         this.Data.WinInfo := this.ui.Query("WinInfoCon")
         this.Data.StartPosX := GetVarName(this.ui.Query("StartPosX"))
         this.Data.StartPosY := GetVarName(this.ui.Query("StartPosY"))

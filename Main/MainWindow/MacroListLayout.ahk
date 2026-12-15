@@ -53,7 +53,7 @@
     RenderTab(tableItem) {
         t := tableItem.Index
         ; 非宏表（Tool/Setting/Help/Reward/Thank）用专用 Panel_ 构建，不走 FoldList 渲染
-        if (!this._useVirtual.Has(t) && !CheckIsItemTable(t))
+        if (!this._useVirtual.Has(t) && !IsMacroTable(t))
             return
         if (this._useVirtual.Has(t)) {
             ; Epic5：1 次 VL_INIT 填充虚拟列表（模型已由 VL_CHANGE 保持，视图全量重建成本 O(1) IPC）
@@ -98,7 +98,7 @@
         this._BindFoldRows(t)
     }
 
-    ; 界面宏触发类型右侧的浮窗位置。虚拟列表里菜单宏触发类型可编辑，用该状态把按钮收起。
+    ; 浮窗宏触发类型右侧的浮窗位置。虚拟列表里轮盘宏触发类型可编辑，用该状态把按钮收起。
     _BuildFoldPosBtnXaml(t, f, vlMode) {
         tip := GetLang("浮窗位置")
         icon := ' FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Margin="4,0,0,0" Content="&#xE713;" ToolTip="' tip '"'

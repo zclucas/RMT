@@ -85,7 +85,7 @@ class MacroGraphDataMixin {
         return GetMacroStrByCmdArr(newArr)
     }
 
-    ; 深拷贝单个指令的 CurCMD（按键等内联指令原样；INI 指令新建独立序列码）
+    ; 深拷贝单个指令的 CurCMD（按键等内联指令原样；带配置的指令新建独立序列码）
     _CloneNodeCurCMD(srcCmd) {
         if (srcCmd == "")
             return ""
@@ -107,9 +107,9 @@ class MacroGraphDataMixin {
             return this._CloneInput(srcCmd)
         if (this._IsOutputName(name))
             return this._CloneOutput(srcCmd)
-        iniKey := this._FormalIniKeyFromName(name)
-        if (iniKey != "")
-            return this._CloneFormalIni(srcCmd, iniKey)
+        commandKey := this._FormalCommandKeyFromName(name)
+        if (commandKey != "")
+            return this._CloneFormalCommand(srcCmd, commandKey)
         return srcCmd
     }
 
@@ -233,26 +233,26 @@ class MacroGraphDataMixin {
         return newSerial
     }
 
-    ; 形式化 INI 指令的 cmdKey 列表。普通移动为内联，不在此列。
-    _FormalIniCmdKeys() {
+    ; 带配置的指令的 cmdKey 列表。普通移动为内联，不在此列。
+    _FormalCommandKeys() {
         return ["宏操作", "变量", "变量提取", "如果", "如果Pro", "运算", "运行", "运行Pro", "文件读写", "Excel", "网络请求", "浏览器", "控件信息", "控件操作", "AI判断", "YOLO检测", "进程管理", "文本处理", "数组",
             "后台鼠标", "后台按键", "窗口管理", "窗口信息", "窗口操作", "按键检测", "手柄检测", "注释", "抓图", "循环",
             "间隔", "按键", "增量移动", "RMT指令", "等待", "等待确定", "倒计时", "时间", "提示"]
     }
 
-    _FormalIniKeyFromName(name) {
+    _FormalCommandKeyFromName(name) {
         if (name == "")
             return ""
         base := RegExReplace(name, "\d+$", "")
         cmdKey := GetCommandKey(base)
-        for key in this._FormalIniCmdKeys() {
+        for key in this._FormalCommandKeys() {
             if (cmdKey == key || base == GetLang(key))
                 return key
         }
         return ""
     }
 
-    _FormalIniDataClass(cmdKey) {
+    _FormalCommandDataClass(cmdKey) {
         static m := ""
         if (m == "") {
             m := Map(
@@ -297,11 +297,11 @@ class MacroGraphDataMixin {
         return m.Has(cmdKey) ? m[cmdKey] : ""
     }
 
-    ; 克隆形式化 INI 指令：新建序列码并复制源 INI 数据
-    _CloneFormalIni(srcCmd, cmdKey) {
+    ; 克隆带配置的指令：新建序列码并复制源指令配置
+    _CloneFormalCommand(srcCmd, cmdKey) {
         srcArr := SplitCommand(srcCmd)
         srcSerial := srcArr.Length >= 1 ? srcArr[1] : srcCmd
-        cls := this._FormalIniDataClass(cmdKey)
+        cls := this._FormalCommandDataClass(cmdKey)
         if (cls == "")
             return srcCmd
         newSerial := AllocateCommandSerial(cmdKey)
@@ -403,7 +403,6 @@ class MacroGraphDataMixin {
         return newSerial
     }
 
-    ; 将 INI 数据对象的属性复制到解析结果 d（camelCase 字段名）
     ; 将持久化指令配置映射为图形节点字段，保留配置对象原有的数据结构。
     _CopyCommandDataToNodeFields(d, data, cmdKey) {
         if (!IsObject(data))
@@ -674,14 +673,8 @@ class MacroGraphDataMixin {
             d.cdPosX := ObjHasOwnProp(data, "PosX") ? data.PosX : 200
             d.cdPosY := ObjHasOwnProp(data, "PosY") ? data.PosY : 200
         } else if (cmdKey == "等待") {
-            d.waitType := ObjHasOwnProp(data, "WaitType") ? data.WaitType : 1
-            d.waitTimeout := InputField(data, "TimeoutMs", 0)
-            d.waitParam1 := ObjHasOwnProp(data, "Param1") ? data.Param1 : ""
-            d.waitParam2 := ObjHasOwnProp(data, "Param2") ? data.Param2 : ""
-            d.waitStartX := ObjHasOwnProp(data, "StartPosX") ? data.StartPosX : 0
-            d.waitStartY := ObjHasOwnProp(data, "StartPosY") ? data.StartPosY : 0
-            d.waitEndX := ObjHasOwnProp(data, "EndPosX") ? data.EndPosX : A_ScreenWidth
-            d.waitEndY := ObjHasOwnProp(data, "EndPosY") ? data.EndPosY : A_ScreenHeight
+            d.waitType := InputField(data, "WaitType", "等待时间")
+            d.waitTimeout := InputField(data, "TimeoutMs", TimeoutPolicy.DefaultMs)
         }
     }
 
@@ -947,7 +940,7 @@ class MacroGraphDataMixin {
     }
 
     ; 节点标题栏是否不显示备注（旧纯文本格式：这些指令的 `_` 后段是参数而非备注）
-    ; 阶段5 配置化后（首段带数字序列码，如 间隔123_500），备注应显示
+    ; 使用编号指令后（首段带数字序列码，如 间隔123_500），备注应显示
     _NodeTitleOmitRemark(type) {
         return type == GetLang("间隔") || type == GetLang("按键") || type == GetLang("手柄") || IsMoveCmd(type)
             || type == GetLang("变量") || type == GetLang("RMT指令") || type == GetLang("注释")
@@ -1179,14 +1172,14 @@ class MacroGraphDataMixin {
             d.rmtCategory := RmtCommandCategoryKey(d.rmtCategory)
             d.rmtOp := RmtCommandActionKey(d.rmtOp)
         }
-        else if (iniKey := this._FormalIniKeyFromName(name)) {
-            d.type := GetLang(iniKey)
+        else if (commandKey := this._FormalCommandKeyFromName(name)) {
+            d.type := GetLang(commandKey)
             d.serialStr := name
             try {
                 data := GetMacroCMDData(name)
-                this._CopyCommandDataToNodeFields(d, data, iniKey)
+                this._CopyCommandDataToNodeFields(d, data, commandKey)
             }
-            if (iniKey == "间隔" && paramArr.Length >= 2)
+            if (commandKey == "间隔" && paramArr.Length >= 2)
                 d.remark := paramArr[2]
         }
         else {
@@ -1215,7 +1208,7 @@ class MacroGraphDataMixin {
             }
             return CorrectRemark(GetLang("间隔") "_" timePart, remark)
         }
-        ; 阶段5：配置化节点（有 serialStr）→ 更新 Data 并保存，返回序列码+备注
+        ; 配置化节点（有 serialStr）→ 更新 Data 并保存，返回序列码+备注
         if (d.HasOwnProp("serialStr") && d.serialStr != "") {
             if (d.type == GetLang("按键") || IsDeltaMoveCmd(d.type) || d.type == GetLang("RMT指令")) {
                 try {

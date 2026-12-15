@@ -1,7 +1,7 @@
 #Requires AutoHotkey v2.0
 
 ; ===========================================================================
-; 界面宏 · 自定义界面设计器（v0.2 · 画布式）
+; 浮窗宏 · 自定义界面设计器（v0.2 · 画布式）
 ;
 ; 布局：左「画布」／右「属性」，画布就是浮窗本体，四角可拖动改尺寸。
 ;
@@ -25,8 +25,8 @@ class UIMacroDesignerGui {
         this.ui := ""
         this.closed := true
         this._instanceKey := ""
-        this._foldIndex := 0        ; 折叠框数组下标（PanelMap / DestroyPanel 仍用它）
-        this._foldKey := ""         ; 存储键（折叠框 ID），落盘/读盘/占用扫描用它
+        this._foldIndex := 0        ; 模块数组下标（PanelMap / DestroyPanel 仍用它）
+        this._foldKey := ""         ; 存储键（模块 ID），落盘/读盘/占用扫描用它
         this._schema := ""
         this._selId := ""
         this._windowSelected := false
@@ -106,7 +106,7 @@ class UIMacroDesignerGui {
 
         this._tableItem := tableItem        ; 绑定候选要遍历宏行，留一份引用
 
-        ; 存储键：优先折叠框 ID（稳定），取不到才退回数组下标
+        ; 存储键：优先模块 ID（稳定），取不到才退回数组下标
         this._foldKey := UIMacroSchema.FoldKey(fold)
         if (this._foldKey == "")
             this._foldKey := String(this._foldIndex)
@@ -2283,7 +2283,7 @@ class UIMacroDesignerGui {
     ; 窗口位置记忆
     ; ------------------------------------------------------------------
     _PosPath() {
-        ; 与面板配置同目录，但不随折叠框 ID 变化而丢失窗口位置
+        ; 与面板配置同目录，但不随模块 ID 变化而丢失窗口位置
         p := UIMacroSchema.StorePathByKey(this._foldKey != "" ? this._foldKey : String(this._foldIndex))
         SplitPath(p, , &dir)
         return dir "\UIMacroDesigner.ini"

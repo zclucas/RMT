@@ -106,16 +106,6 @@ CmdEnumWaitNames() => ["等待变量值", "等待按键按下", "等待按键松
     "等待窗口激活", "等待窗口屏幕变化", "等待窗口大小变化", "等待窗口关闭", "等待窗口最小化",
     "等待文件存在", "等待文件删除", "等待文件变化", "等待时间", "等待时间区间", "等待确定", "等待窗口移动"]
 
-CurrentCommandChoiceWait(value) => CurrentCommandChoice(value, CmdEnumWaitNames())
-
-CmdEnumWaitEditorNames() => CmdEnumWaitNames()
-
-CmdEnumWaitEditorLabels() {
-    labels := []
-    for key in CmdEnumWaitEditorNames()
-        labels.Push(GetLang(SubStr(key, 3)))
-    return labels
-}
 CmdEnumSearchNames() => ["屏幕图片", "屏幕颜色", "屏幕文本", "窗口图片", "窗口颜色", "窗口文本"]
 ; 前四项保留旧序号；新存储值区分旧后台点击与明确的仅移动。
 CmdEnumMouseActNames() => ["无动作", "移动至目标", "移动至目标点击1次", "移动至目标点击2次", "移动至目标右键点击1次", "仅移动", "移动并左击"]
@@ -206,7 +196,7 @@ CmdEnumRef(value) => CmdEnumZh(value, CmdEnumRefNames(), 0)
 CmdEnumKeyAct(value) => CmdEnumZh(value, CmdEnumKeyActNames())
 CmdEnumRunOption(value) => CmdEnumZh(value, CmdEnumRunOptionNames(), 0)
 CmdEnumNameType(value) => CmdEnumZh(value, CmdEnumNameTypeNames(), 0)
-CmdEnumWait(value) => CurrentCommandChoiceWait(value)
+CmdEnumWait(value) => CurrentCommandChoice(value, CmdEnumWaitNames())
 CmdEnumSearch(value) => CmdEnumZh(value, CmdEnumSearchNames())
 CmdEnumMouseAct(value) {
     key := GetLangKey(String(value))
@@ -306,7 +296,7 @@ CmdEnumNorm(cmd, Data) {
             if (Data.HasProp("MoveMode"))
                 Data.MoveMode := CmdEnumMoveMode(Data.MoveMode)
         case "等待":
-            Data.WaitType := CurrentCommandChoiceWait(Data.WaitType)
+            Data.WaitType := CmdEnumWait(Data.WaitType)
         case "如果":
             CmdEnumSet(Data, "LogicalType", CmdEnumLogicNames())
             if (Data.HasProp("CompareTypeArr"))

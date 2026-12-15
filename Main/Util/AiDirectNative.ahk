@@ -9,7 +9,7 @@ class AiDirectNative {
             "运行", "打开已有文件、目录或exe程序；Target为完整路径，Mode必须不等待。普通文件交给系统默认应用打开，不读取正文；不接受命令行或脚本。",
             "提示", "复用软件弹窗、临时提示、区域高亮等辅助反馈，最多30秒；音频及倒计时不阻塞等待。",
             "运算", "使用现有表达式计算器，不是脚本执行器。",
-            "文本处理", "Type=文本分割/文本提取/文本替换/时间戳处理/去除空格/大小写转换/文本统计/文本拼接。",
+            "文本处理", "Type=文本分割/文本提取/文本替换/JSON/时间戳处理/去除空格/大小写转换/文本统计/文本拼接。",
             "数组", "Type=创建/克隆/删除/包含/取值/赋值/插入/追加/移除/移除最后/反转/长度。",
             "变量提取", "从屏幕、窗口或剪切板文字提取变量；SearchCount限1~10。原始文本字符串可改用文本处理的文本提取。",
             "网络请求", "GET/POST/PUT/DELETE；返回状态码、响应和错误。非2xx不是目标成功。",
@@ -81,7 +81,7 @@ class AiDirectNative {
             case "浏览器": return Map("ActionType", BrowserActions.Names, "BrowserType", BrowserActions.BrowserTypes)
             case "进程管理": return Map("Action", ProcessManage.Actions, "MatchBy", ProcessManage.MatchModes)
             case "翻译": return Map("Source", TranslateCommand.Sources, "Engine", TranslateCommand.Engines, "Device", TranslateCommand.Devices)
-            case "文本处理": return Map("Type", ["文本分割", "文本提取", "文本替换", "时间戳处理", "去除空格", "大小写转换", "文本统计", "文本拼接"])
+            case "文本处理": return Map("Type", TextOpsTypeNames())
             case "文件读写": return Map("OperType", ["读取文件", "写入文件"], "OperMode", ["读取全部内容", "逐行读取", "指定行", "覆盖写入", "追加写入", "追加写入-行", "行号自增"])
             case "数组": return Map("Type", ["创建", "克隆", "删除", "包含", "取值", "赋值", "插入", "追加", "移除", "移除最后", "反转", "长度"])
             case "输入": return Map("Type", InputTypeKeys())
@@ -115,7 +115,7 @@ class AiDirectNative {
                 modes := Map()
                 for kind in TextOpsTypeNames()
                     modes[kind] := TextOpsModes(kind)
-                return Map("text", "文本拼接用ArgsName和SaveName；文本替换用Name、Search、Replace、MatchType=普通文本、SaveName。ArgsType按modes_by_type取值；省略时按当前Type选默认子类型。原始字面花括号用/{和/}，变量用{名称}引用。", "modes_by_type", modes)
+                return Map("text", "文本拼接用ArgsName和SaveName；文本替换用Name、Search、Replace、MatchType=普通文本、SaveName。JSON用Name指定数组名或JSON文本来源，数组转JSON写变量，JSON转数组写数组。ArgsType按modes_by_type取值；省略时按当前Type选默认子类型。原始字面花括号用/{和/}，变量用{名称}引用。", "modes_by_type", modes)
         }
         return Map()
     }
@@ -132,6 +132,8 @@ class AiDirectNative {
             data.ArgsName := reference[1]
         if (name == "文本处理" && (!values.Has("ArgsType") || values["ArgsType"] == "") && TextOpsModes(data.Type).Length)
             data.ArgsType := TextOpsDefaultMode(data.Type)
+        if (name == "文本处理" && data.Type == "JSON")
+            data.SaveType := TextOpsResultType(data.Type, data.ArgsType)
     }
 
     static ValidateContext(name, data) {

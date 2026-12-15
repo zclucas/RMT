@@ -40,9 +40,9 @@ InterruptibleSleep(tableItem, index, duration, waitWhilePaused := true) {
 }
 
 ; ============================================================
-; 折叠归属辅助（对象化）：条目通过 item.FoldID 归属折叠框
+; 折叠归属辅助（对象化）：条目通过 item.FoldID 归属模块
 ; ============================================================
-; 条目所属折叠框下标（1 基；无归属或找不到返回 0）
+; 条目所属模块下标（1 基；无归属或找不到返回 0）
 GetItemFoldIndex(tableItem, itemIndex) {
     item := tableItem.Items[itemIndex]
     if (!item || item.FoldID == "")
@@ -50,7 +50,7 @@ GetItemFoldIndex(tableItem, itemIndex) {
     return GetFoldIndexInTable(tableItem, item.FoldID)
 }
 
-; 统一获取某项的所有Fold信息（对象化：条目 FoldID → 折叠框）
+; 统一获取某项的所有Fold信息（对象化：条目 FoldID → 模块）
 GetItemFoldData(tableItem, itemIndex) {
     item := tableItem.Items[itemIndex]
     if (!item || item.FoldID == "")

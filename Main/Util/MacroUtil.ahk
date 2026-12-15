@@ -372,7 +372,7 @@ ExecuteMacroCmdOnce(tableItem, cmdStr, index, graphNode := "") {
     } finally {
         CommandErrorContext.Frames.Pop()
     }
-    ; 业务日志（C 项阶段3）：每指令执行流水（默认关，设置开启后生效；Worker 执行侧写入）
+    ; 业务日志：每指令执行流水（默认关，设置开启后生效；Worker 执行侧写入）
     ; 执行后记录，成功/失败并入同一条，不额外增加日志条目（复用 cleanCmdStr）
     RMTLogBusiness("宏:(" item.Remark ")", Format("tab{1} item{2} {3}指令: {4}"
         , tableItem.ID, item.ID, ok ? "" : "失败 ", cleanCmdStr))
@@ -893,6 +893,19 @@ _ExpandEnvironmentStrings(text) {
 OnCompare(tableItem, cmd, index) {
     paramArr := StrSplit(cmd, "_")
     Data := GetMacroCMDData(paramArr[1])
+    decision := Data.SaveToggle
+        ? VariableCommit.Update(EvaluateComparison, Data, tableItem, index)
+        : EvaluateComparison(Data, tableItem, index)
+    if (!IsObject(decision))
+        return
+    result := decision.result
+    branchField := result ? "TrueMacro" : "FalseMacro"
+    controlField := result ? "TrueControlType" : "FalseControlType"
+    RunCompareBranch(tableItem, index, "If", branchField, Data.%branchField%,
+        Data.HasOwnProp(controlField) ? Data.%controlField% : "无")
+}
+
+EvaluateComparison(Data, tableItem, index) {
     result := CmdEnumLogic(Data.LogicalType) == "且" ? true : false
     loop Data.ToggleArr.Length {
         if (!Data.ToggleArr[A_Index])
@@ -915,15 +928,9 @@ OnCompare(tableItem, cmd, index) {
         }
     }
 
-    if (Data.SaveToggle) {
-        SaveValue := result ? Data.TrueValue : Data.FalseValue
-        MySetGlobalVariable([Data.SaveName], [SaveValue], false)
-    }
-
-    branchField := result ? "TrueMacro" : "FalseMacro"
-    controlField := result ? "TrueControlType" : "FalseControlType"
-    RunCompareBranch(tableItem, index, "If", branchField, Data.%branchField%,
-        Data.HasOwnProp(controlField) ? Data.%controlField% : "无")
+    if (!Data.SaveToggle)
+        return {result: result}
+    return {result: result, names: [Data.SaveName], values: [result ? Data.TrueValue : Data.FalseValue]}
 }
 
 OnComparePro(tableItem, cmd, index) {
@@ -1156,7 +1163,8 @@ OnDeltaMove(tableItem, cmd, index) {
 OnOutput(tableItem, cmd, index) {
     paramArr := StrSplit(cmd, "_")
     Data := GetMacroCMDData(paramArr[1])
-    Content := GetReplaceVarText(tableItem, index, Data.Text)
+    if (Data.OutputType != "字符变量")
+        Content := GetReplaceVarText(tableItem, index, Data.Text)
 
     if (Data.OutputType == "发送内容") {     ;send
         ; SendText(Content)
@@ -1182,11 +1190,13 @@ OnOutput(tableItem, cmd, index) {
         SetClipboard(Content)
     }
     else if (Data.OutputType == "字符变量") {    ;字符变量 - 将内容保存到指定变量
-        VarName := GetReplaceVarText(tableItem, index, Data.VariableName)
-        if (VarName == "")
-            return
-        Content := GetReplaceVarText(tableItem, index, Data.Text)
-        MySetGlobalVariable([VarName], [Content], false)
+        VariableCommit.Update(PrepareOutput, Data, tableItem, index)
+    }
+
+    PrepareOutput(config, context, row) {
+        name := GetReplaceVarText(context, row, config.VariableName)
+        if (name != "")
+            return {names: [name], values: [GetReplaceVarText(context, row, config.Text)]}
     }
 }
 
@@ -1361,13 +1371,20 @@ OnVariable(tableItem, cmd, index) {
         p1 := InStr(cmd, "_")
         p2 := (p1 > 0) ? InStr(cmd, "_", false, p1 + 1) : 0
         src := (p2 > 0) ? SubStr(cmd, p2 + 1) : ""
-        Value := ""
-        if (varName != "" && TryGetTabVarValue(&Value, tableItem, index, src, false))
-            MySetGlobalVariable([varName], [Value], false)
+        if (varName != "")
+            VariableCommit.Update(PrepareCopy, src, tableItem, index)
         return
     }
     Data := GetMacroCMDData(paramArr[1])
-    LocalVariableMap := tableItem.Items[index].VariableMap
+    VariableCommit.Update(PrepareVariableRows, Data, tableItem, index)
+
+    PrepareCopy(source, context, row) {
+        if (TryGetTabVarValue(&value, context, row, source, false))
+            return {names: [varName], values: [value]}
+    }
+}
+
+PrepareVariableRows(Data, tableItem, index) {
     DeleteNameArr := []
     VariableNameArr := []
     ValueArr := []
@@ -1430,11 +1447,7 @@ OnVariable(tableItem, cmd, index) {
         ValueArr.Push(Value)
     }
 
-    if (DeleteNameArr.Length != 0)
-        MyDelGlobalVariable(DeleteNameArr)
-
-    if (VariableNameArr.Length != 0)
-        MySetGlobalVariable(VariableNameArr, ValueArr, Data.IsIgnoreExist)
+    return {names: VariableNameArr, values: ValueArr, ignore: Data.IsIgnoreExist, deletes: DeleteNameArr}
 }
 
 OnExVariable(tableItem, cmd, index) {
@@ -1534,24 +1547,21 @@ OnExVariableOnce(tableItem, index, Data) {
 OnOperation(tableItem, cmd, index) {
     paramArr := StrSplit(cmd, "_")
     Data := GetMacroCMDData(paramArr[1])
-    if (Data.HasOwnProp("LegacyOperation"))
-        return RunLegacyOperation(Data, tableItem, index)
-    NewNameArr := []
-    NewValueArr := []
-    loop Data.ToggleArr.Length {
-        if (!Data.ToggleArr[A_Index] || Data.ExpressionArr[A_Index] == "")
-            continue
-
-        isOk := GetExpressionResult(Data.ExpressionArr[A_Index], tableItem, index, &Res)
-        if (!isOk)
-            continue
-
-        MySoftData.VariableMap[Data.UpdateNameArr[A_Index]] := res
-        NewNameArr.Push(Data.UpdateNameArr[A_Index])
-        NewValueArr.Push(res)
+    if (Data.HasOwnProp("LegacyOperation")) {
+        VariableCommit.Update(RunLegacyOperation, Data, tableItem, index)
+        return
     }
-    if (NewNameArr.Length > 0)
-        MySetGlobalVariable(NewNameArr, NewValueArr, false)
+    ; 每行只提交一次，后续行能读取前一行的最新结果。
+    for row, enabled in Data.ToggleArr {
+        if (!enabled || Data.ExpressionArr[row] == "")
+            continue
+        VariableCommit.Update(EvaluateRow, row, tableItem, index)
+    }
+
+    EvaluateRow(i, context, itemIndex) {
+        if (GetExpressionResult(Data.ExpressionArr[i], context, itemIndex, &result))
+            return {names: [Data.UpdateNameArr[i]], values: [result]}
+    }
 }
 
 OnBGMouse(tableItem, cmd, index) {
@@ -1968,12 +1978,12 @@ OnRMTCMD(tableItem, cmd, index) {
         return
     source := tableItem.HasProp("_rmtCommandSource")
         ? tableItem._rmtCommandSource : {tableID: tableItem.ID, itemID: tableItem.Items[index].ID}
-    MyExcuteRMTCMDAction(cmd, source.tableID, source.itemID)
+    MyExecuteRmtCommand(cmd, source.tableID, source.itemID)
 }
 
 OnInterval(tableItem, cmd, index) {
     paramArr := StrSplit(cmd, "_")
-    ; 阶段5：新格式 间隔<serial> 走配置文件；旧格式 间隔_500 兼容解析
+    ; 新格式 间隔<serial> 走配置文件；旧格式 间隔_500 兼容解析
     SplitSerialTextAndNumbers(paramArr[1], &textOnly, &numbersOnly)
     if (numbersOnly != "" && MySoftData.DataFileMap.Has(textOnly)) {
         Data := GetMacroCMDData(paramArr[1])
@@ -2033,7 +2043,7 @@ OnPressJoy(tableItem, cmd, index) {
 OnPressKey(tableItem, cmd, index) {
     global MySoftData
     paramArr := SplitCommand(cmd)
-    ; 阶段5：新格式 按键<serial> 走配置文件；旧格式 按键_a_点击_100 兼容
+    ; 新格式 按键<serial> 走配置文件；旧格式 按键_a_点击_100 兼容
     SplitSerialTextAndNumbers(paramArr[1], &textOnly, &numbersOnly)
     direct := DirectCommandScope()
     isConfigCmd := (IsObject(direct) && paramArr[1] == direct.token)
@@ -2268,7 +2278,7 @@ ApplyBootStartRegistry(enable) {
     return IsBootStart()
 }
 
-; 启动时让注册表与 ini 中的 IsBootStart 对齐（清理取消后仍残留的自启项）
+; 启动时让注册表与 TOML 中的 IsBootStart 对齐（清理取消后仍残留的自启项）
 SyncBootStartRegistry() {
     ApplyBootStartRegistry(!!MainSoftData.IsBootStart)
 }
@@ -2277,26 +2287,33 @@ OnTextOps(tableItem, cmd, index) {
     paramArr := StrSplit(cmd, "_")
     Data := GetMacroCMDData(paramArr[1])
 
-    if (Data.HasOwnProp("LegacyTextProcess"))
-        return LegacyTextProcess.Run(Data.LegacyTextProcess, tableItem, index)
+    if (Data.HasOwnProp("LegacyTextProcess")) {
+        VariableCommit.Update(ObjBindMethod(LegacyTextProcess, "Run"), Data.LegacyTextProcess, tableItem, index)
+        return
+    }
 
     switch Data.Type {
         case "文本分割":
             TextOpsSplit(Data, tableItem, index)
         case "文本提取":
-            TextOpsEx(Data, tableItem, index)
+            TextOpsExtract(Data, tableItem, index)
         case "文本替换":
-            TextOpsReplace(Data, tableItem, index)
+            VariableCommit.Update(TextOpsReplace, Data, tableItem, index)
+        case "JSON":
+            if (Data.ArgsType == "数组转JSON")
+                VariableCommit.Update(TextOpsArrayToJson, Data, tableItem, index)
+            else if (Data.ArgsType == "JSON转数组")
+                TextOpsJsonToArray(Data, tableItem, index)
         case "时间戳处理":
-            TextOpsTimestamp(Data, tableItem, index)
+            VariableCommit.Update(TextOpsTimestamp, Data, tableItem, index)
         case "去除空格":
-            TextOpsTrimSpace(Data, tableItem, index)
+            VariableCommit.Update(TextOpsTrimSpace, Data, tableItem, index)
         case "大小写转换":
-            TextOpsUpOrLow(Data, tableItem, index)
+            VariableCommit.Update(TextOpsConvertCase, Data, tableItem, index)
         case "文本统计":
-            TextOpsStatistics(Data, tableItem, index)
+            VariableCommit.Update(TextOpsStatistics, Data, tableItem, index)
         case "文本拼接":
-            TextOpsConcat(Data, tableItem, index)
+            VariableCommit.Update(TextOpsConcat, Data, tableItem, index)
     }
 }
 
@@ -2306,11 +2323,9 @@ OnArray(tableItem, cmd, index) {
     ;用中文方便拓展，数值类型不好拓展
     switch Data.Type {
         case "创建":
-            if (Data.IsIgnoreExist && MySoftData.ArrayMap.Has(Data.Name))
-                return
-            MySetGlobalArray(Data.Name, CloneNestedArray(Data.InitArr))
+            MySetGlobalArray(Data.Name, CloneNestedArray(Data.InitArr), Data.IsIgnoreExist)
         case "克隆":
-            SourceArr := GetCmdArray(Data, tableItem, index, true)
+            SourceArr := ResolveCommandArray(Data, tableItem, index, true)
             if (SourceArr == "")
                 return
 
@@ -2319,23 +2334,23 @@ OnArray(tableItem, cmd, index) {
             if (MySoftData.ArrayMap.Has(Data.Name))
                 MyDeleteGlobalArray(Data.Name)
         case "包含":
-            ArrayCheckIfContain(Data, tableItem, index)
+            VariableCommit.Update(ArrayContainsValue, Data, tableItem, index)
         case "取值":
-            ArrayGetIndexValue(Data, tableItem, index)
+            VariableCommit.Update(ArrayGetElement, Data, tableItem, index)
         case "赋值":
-            ArrayModifyIndexValue(Data, tableItem, index)
+            ArraySetElement(Data, tableItem, index)
         case "插入":
-            ArrayInsertIndexValue(Data, tableItem, index)
+            ArrayInsertElement(Data, tableItem, index)
         case "追加":
-            ArrayPushValue(Data, tableItem, index)
+            ArrayAppendElement(Data, tableItem, index)
         case "移除":
-            ArrayRemoveAtIndex(Data, tableItem, index)
+            ArrayRemoveElement(Data, tableItem, index)
         case "移除最后":
-            ArrayPopValue(Data, tableItem, index)
+            ArrayRemoveLastElement(Data, tableItem, index)
         case "反转":
             ArrayReverse(Data, tableItem, index)
         case "长度":
-            ArrayGetLength(Data, tableItem, index)
+            VariableCommit.Update(ArrayGetLength, Data, tableItem, index)
     }
 }
 

@@ -136,17 +136,27 @@ bool WasapiCapture::Start(AudioSource source, SegmentCallback callback, VadConfi
 
     running_.store(true, std::memory_order_release);
 
-    if (source_ == AudioSource::SystemLoopback || source_ == AudioSource::Both) {
-        loopback_thread_ = std::jthread([this](std::stop_token) {
-            CaptureLoop(true, 0);
+    auto launch = [this](std::jthread& thread, bool loopback) {
+        std::promise<bool> ready;
+        auto started = ready.get_future();
+        thread = std::jthread([this, loopback, ready = std::move(ready)]() mutable {
+            try {
+                CaptureLoop(loopback, loopback ? 0 : 1, std::move(ready));
+            } catch (...) {
+                // Destroying the unfulfilled promise signals initialization failure.
+            }
         });
+        try {
+            return started.get();
+        } catch (const std::future_error&) {
+            return false;
+        }
+    };
+    if ((source_ != AudioSource::Microphone && !launch(loopback_thread_, true)) ||
+        (source_ != AudioSource::SystemLoopback && !launch(mic_thread_, false))) {
+        Stop();
+        return false;
     }
-    if (source_ == AudioSource::Microphone || source_ == AudioSource::Both) {
-        mic_thread_ = std::jthread([this](std::stop_token) {
-            CaptureLoop(false, 1);
-        });
-    }
-
     return true;
 }
 
@@ -165,7 +175,7 @@ void WasapiCapture::Stop() {
     FlushSegment();
 }
 
-void WasapiCapture::CaptureLoop(bool loopback, int stream_index) {
+void WasapiCapture::CaptureLoop(bool loopback, int stream_index, std::promise<bool> ready) {
     HRESULT hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     const bool com_init = SUCCEEDED(hr);
 
@@ -226,6 +236,7 @@ void WasapiCapture::CaptureLoop(bool loopback, int stream_index) {
         return;
     }
 
+    ready.set_value(true);
     std::vector<float> mono_buf;
     std::vector<float> resampled_buf;
     LinearResampler resampler(mix_format->nSamplesPerSec, kTargetSampleRate);

@@ -197,7 +197,7 @@ class MacroGraphBranchMixin {
         SaveMacroCMDData(data)
     }
 
-    ; 就地刷新变量节点摘要（收起态显示），从当前 INI/解析数据取值，无需重建
+    ; 就地刷新变量节点摘要（收起态显示），从当前指令配置或解析结果取值，无需重建
     _RefreshVariableSummary(id) {
         if (this.ui == "")
             return

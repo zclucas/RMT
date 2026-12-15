@@ -706,12 +706,12 @@ XamlUiDiagWindow(hwnd, tag := "win", fixIfHidden := false) {
 }
 
 ; useAppWinTheme：是否用 AppTheme「通用窗口」色覆盖 XAML Resource（设置窗默认 true）
-ApplyXamlTheme(ui, themeName, iniPath := "", useAppWinTheme := true) {
-    if (iniPath == "")
-        iniPath := A_WorkingDir "\Setting\themes.toml"
-    if FileExist(iniPath) {
+ApplyXamlTheme(ui, themeName, themeConfigPath := "", useAppWinTheme := true) {
+    if (themeConfigPath == "")
+        themeConfigPath := A_WorkingDir "\Setting\themes.toml"
+    if FileExist(themeConfigPath) {
         themeMap := Map()
-        try themeMap := CfgSection(iniPath, themeName)
+        try themeMap := CfgSection(themeConfigPath, themeName)
         if (themeMap.Count > 0) {
             ; 合并为一次 BatchUpdate：theme 资源 ~30 条，逐条 Update 是 30 次同步 IPC 往返（拖慢开窗）
             batch := []

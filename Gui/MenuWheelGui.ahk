@@ -667,7 +667,7 @@ class MenuWheelGui {
         macroIndex := resolved.Index
         triggerType := item.TriggerType
 
-        ; 开关模式：与按键宏保持一致，统一走 OnToggleTriggerMacro
+        ; 开关模式：与键鼠触发的宏保持一致，统一走 OnToggleTriggerMacro
         if (triggerType == 4) {
             if (item.IsWorkIndex || (WorkPoolEnabled() && MyWorkPool.HasItemWork(tableID, itemID))) {
                 ; Worker 运行中 → 停止

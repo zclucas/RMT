@@ -136,8 +136,10 @@ GetChineseOcr(engine := "") {
         wantClass := engine == "RapidOCRLite" ? "RapidOcrLite" : "RapidOcr"
         if (MyChineseOcr && (Type(MyChineseOcr) != wantClass || MyChineseOcr.model != model))
             UnloadChineseOcr()
-        if (!MyChineseOcr)
+        if (!MyChineseOcr) {
             MyChineseOcr := engine == "RapidOCRLite" ? RapidOcrLite(GetProjectRoot(), 1, model) : RapidOcr(GetProjectRoot(), 1, model)
+            SetTimer(CheckOcrIdle, 60000)
+        }
         LastChineseOcrUseTime := A_TickCount
         return MyChineseOcr
     }
@@ -145,8 +147,10 @@ GetChineseOcr(engine := "") {
         language := OcrLanguages.TesseractSelection()
         if (MyEnglishOcr && MyEnglishOcr.language != language)
             UnloadEnglishOcr()
-        if (!MyEnglishOcr)
+        if (!MyEnglishOcr) {
             MyEnglishOcr := TesseractOcr(GetProjectRoot(), language)
+            SetTimer(CheckOcrIdle, 60000)
+        }
         LastEnglishOcrUseTime := A_TickCount
         return MyEnglishOcr
     }

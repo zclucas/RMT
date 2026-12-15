@@ -236,8 +236,8 @@ class AiDirectObserve {
             controlsError := e.Message
         shmError := ""
         try {
-            if (!ShmVariableMap.H_DLL || !DllCall("GetProcAddress", "Ptr", ShmVariableMap.H_DLL, "AStr", "ShmVar_GetKeys", "Ptr"))
-                shmError := "共享变量插件缺少ShmVar_GetKeys接口，请更新匹配版本并重启RMT。"
+            if (!ShmVariableMap.H_DLL || !DllCall("GetProcAddress", "Ptr", ShmVariableMap.H_DLL, "AStr", "ShmVar_Commit", "Ptr"))
+                shmError := "共享变量插件缺少ShmVar_Commit接口，请更新匹配版本并重启RMT。"
         } catch as e
             shmError := e.Message
         return Map("shared_variables", Map("available", shmError == "" ? JSON.true : JSON.false, "error", shmError),

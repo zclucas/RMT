@@ -728,7 +728,7 @@ class SearchProGui {
             this.ui.Update("EndPosYCon", "Text", GetLang(this.Data.EndPosY))
             this._SetCombo("SearchCountCon", [GetLang("无限")], this.Data.SearchCount == -1 ? GetLang("无限") : this.Data.SearchCount)
             this.ui.Update("SearchIntervalCon", "Text", this.Data.SearchInterval)
-            this._SetCombo("AllSaveNameCon", this.DLVariableArr, this.Data.AllSaveName)
+            this._SetCombo("AllSaveNameCon", GetArrayVariableNames(), this.Data.AllSaveName)
             this.ui.Update("AllSortCon", "SelectedIndex", String(CmdEnumIndex(this.Data.AllSort, this.SortOrders)))
             {
                 this.ui.Update("SpeedCon", "Text", this.Data.Speed)

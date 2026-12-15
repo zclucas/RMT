@@ -10,21 +10,40 @@ class TimingScheduler {
             return
         arch := (A_PtrSize == 8) ? "x64" : "x86"
         dllPath := A_ScriptDir "\Plugins\TimingScheduler\" arch "\TimingScheduler.dll"
-        if (!DllCall("LoadLibraryW", "Str", dllPath, "Ptr"))
+        module := DllCall("LoadLibraryW", "Str", dllPath, "Ptr")
+        if (!module)
             throw OSError("Failed to load TimingScheduler.dll: " dllPath)
+        for name in ["Create", "Destroy", "SetNotifyWindow", "Start", "Stop", "Suspend", "Resume", "Clear",
+            "PushEvent", "RemoveEvent", "PollDueEvents", "UnixNowSec", "Size"] {
+            if !DllCall("GetProcAddress", "Ptr", module, "AStr", "TS_" name, "Ptr") {
+                DllCall("FreeLibrary", "Ptr", module)
+                throw Error(dllPath " TS_" name)
+            }
+        }
         TimingScheduler._dllLoaded := true
     }
 
     __New(tableID) {
-        TimingScheduler._EnsureDll()
         this.tableID := tableID
         this._durationDeadlines := Map()
         this.running := false
 
-        this._ts := DllCall("TimingScheduler\TS_Create", "Ptr")
-        this._msgHandler := ObjBindMethod(this, "_OnSchedulerMessage")
-        OnMessage(TimingScheduler._WM_SCHEDULER, this._msgHandler)
-        DllCall("TimingScheduler\TS_SetNotifyWindow", "Ptr", this._ts, "Ptr", A_ScriptHwnd, "UInt", TimingScheduler._WM_SCHEDULER)
+        this._ts := 0
+        try {
+            TimingScheduler._EnsureDll()
+            this._ts := DllCall("TimingScheduler\TS_Create", "CDecl Ptr")
+            if (!this._ts)
+                throw Error("TS_Create")
+            DllCall("TimingScheduler\TS_SetNotifyWindow", "Ptr", this._ts, "Ptr", A_ScriptHwnd, "UInt", TimingScheduler._WM_SCHEDULER, "CDecl Int")
+            this._msgHandler := ObjBindMethod(this, "_OnSchedulerMessage")
+            OnMessage(TimingScheduler._WM_SCHEDULER, this._msgHandler)
+        } catch as e {
+            if (this._ts)
+                try DllCall("TimingScheduler\TS_Destroy", "Ptr", this._ts, "CDecl Int")
+            this._ts := 0
+            RMTLogPlugin("TimingScheduler", e.Message)
+            return
+        }
 
         ; 定時表配置變更 → 重建調度堆
         global MyHotReloadBus
@@ -38,7 +57,7 @@ class TimingScheduler {
             this._msgHandler := ""
         }
         if (this.HasOwnProp("_ts") && this._ts) {
-            DllCall("TimingScheduler\TS_Destroy", "Ptr", this._ts)
+            DllCall("TimingScheduler\TS_Destroy", "Ptr", this._ts, "CDecl Int")
             this._ts := 0
         }
     }
@@ -86,6 +105,8 @@ class TimingScheduler {
     }
 
     Start() {
+        if (!this._ts)
+            return
         if (this.running)
             return
         tableItem := this._GetTable()
@@ -93,13 +114,15 @@ class TimingScheduler {
             return
         HandleOnSoftStart(tableItem, this)
         this.running := true
-        DllCall("TimingScheduler\TS_Start", "Ptr", this._ts)
+        DllCall("TimingScheduler\TS_Start", "Ptr", this._ts, "CDecl Int")
         this.Rebuild()
     }
 
     Stop() {
+        if (!this._ts)
+            return
         this.running := false
-        DllCall("TimingScheduler\TS_Stop", "Ptr", this._ts)
+        DllCall("TimingScheduler\TS_Stop", "Ptr", this._ts, "CDecl Int")
         this._durationDeadlines.Clear()
     }
 
@@ -107,62 +130,70 @@ class TimingScheduler {
         if (!this.running)
             return
         this.running := false
-        DllCall("TimingScheduler\TS_Suspend", "Ptr", this._ts)
+        DllCall("TimingScheduler\TS_Suspend", "Ptr", this._ts, "CDecl Int")
     }
 
     Resume() {
+        if (!this._ts)
+            return
         if (this.running)
             return
         this.running := true
-        DllCall("TimingScheduler\TS_Resume", "Ptr", this._ts)
+        DllCall("TimingScheduler\TS_Resume", "Ptr", this._ts, "CDecl Int")
     }
 
     _NowMs() {
         if (MainSoftData.TimingTimezone != "local" && IsInteger(MainSoftData.TimingTimezone)) {
             offsetHours := Integer(MainSoftData.TimingTimezone)
             if (offsetHours >= -12 && offsetHours <= 14)
-                return (DllCall("TimingScheduler\TS_UnixNowSec", "Int64") + offsetHours * 3600) * 1000
+                return (DllCall("TimingScheduler\TS_UnixNowSec", "CDecl Int64") + offsetHours * 3600) * 1000
         }
         return UnixNow()
     }
 
     Rebuild() {
-        DllCall("TimingScheduler\TS_Suspend", "Ptr", this._ts)
-        DllCall("TimingScheduler\TS_Clear", "Ptr", this._ts)
+        if (!this._ts)
+            return
+        DllCall("TimingScheduler\TS_Suspend", "Ptr", this._ts, "CDecl Int")
+        DllCall("TimingScheduler\TS_Clear", "Ptr", this._ts, "CDecl Int")
 
         tableItem := this._GetTable()
         if (!tableItem)
             return
 
         now := this._NowMs()
-        nowUtcSec := DllCall("TimingScheduler\TS_UnixNowSec", "Int64")
+        nowUtcSec := DllCall("TimingScheduler\TS_UnixNowSec", "CDecl Int64")
         for index, item in tableItem.Items {
             if (!TimingCheckItemIfValid(tableItem, index))
                 continue
             Data := GetMacroCMDData(item.TimingSerial)
             nextTime := CalculateNextStamp(Data, now)
             if (nextTime)
-                DllCall("TimingScheduler\TS_PushEvent", "Ptr", this._ts, "Int64", nowUtcSec + ((nextTime - now + 999) // 1000), "Int", 1, "Int64", index, "Int64", 0, "Int64", 0, "Int")
+                DllCall("TimingScheduler\TS_PushEvent", "Ptr", this._ts, "Int64", nowUtcSec + ((nextTime - now + 999) // 1000), "Int", 1, "Int64", index, "Int64", 0, "Int64", 0, "CDecl Int")
         }
 
         ; Rebuild 不丟失仍有效的固定時長截止時間。
         for id, deadline in this._durationDeadlines
-            DllCall("TimingScheduler\TS_PushEvent", "Ptr", this._ts, "Int64", deadline, "Int", 2, "Int64", 0, "Int64", this._DurationKey(id), "Int64", 0, "Int")
+            DllCall("TimingScheduler\TS_PushEvent", "Ptr", this._ts, "Int64", deadline, "Int", 2, "Int64", 0, "Int64", this._DurationKey(id), "Int64", 0, "CDecl Int")
 
         this.ScheduleEndCheck()
         this.ScheduleNext()
     }
 
     ScheduleNext() {
-        if (!this.running || DllCall("TimingScheduler\TS_Size", "Ptr", this._ts, "Int") == 0) {
-            DllCall("TimingScheduler\TS_Suspend", "Ptr", this._ts)
+        if (!this._ts)
+            return
+        if (!this.running || DllCall("TimingScheduler\TS_Size", "Ptr", this._ts, "CDecl Int") == 0) {
+            DllCall("TimingScheduler\TS_Suspend", "Ptr", this._ts, "CDecl Int")
             return
         }
-        DllCall("TimingScheduler\TS_Resume", "Ptr", this._ts)
+        DllCall("TimingScheduler\TS_Resume", "Ptr", this._ts, "CDecl Int")
     }
 
     ; 將下一個 EndStamp 也作為一般事件放入同一個 MinHeap。
     ScheduleEndCheck() {
+        if (!this._ts)
+            return
         if (!this.running)
             return
         tableItem := this._GetTable()
@@ -182,10 +213,10 @@ class TimingScheduler {
         }
 
         if (nextEnd) {
-            nowUtcSec := DllCall("TimingScheduler\TS_UnixNowSec", "Int64")
-            DllCall("TimingScheduler\TS_PushEvent", "Ptr", this._ts, "Int64", nowUtcSec + ((nextEnd - now + 999) // 1000), "Int", 3, "Int64", 0, "Int64", 0, "Int64", 0, "Int")
+            nowUtcSec := DllCall("TimingScheduler\TS_UnixNowSec", "CDecl Int64")
+            DllCall("TimingScheduler\TS_PushEvent", "Ptr", this._ts, "Int64", nowUtcSec + ((nextEnd - now + 999) // 1000), "Int", 3, "Int64", 0, "Int64", 0, "Int64", 0, "CDecl Int")
         } else {
-            DllCall("TimingScheduler\TS_RemoveEvent", "Ptr", this._ts, "Int", 3, "Int64", 0, "Int")
+            DllCall("TimingScheduler\TS_RemoveEvent", "Ptr", this._ts, "Int", 3, "Int64", 0, "CDecl Int")
         }
     }
 
@@ -193,10 +224,10 @@ class TimingScheduler {
         if (!this.running)
             return
 
-        nowSec := DllCall("TimingScheduler\TS_UnixNowSec", "Int64")
+        nowSec := DllCall("TimingScheduler\TS_UnixNowSec", "CDecl Int64")
         now := this._NowMs()
         buf := Buffer(40 * 32, 0)
-        while ((count := DllCall("TimingScheduler\TS_PollDueEvents", "Ptr", this._ts, "Int64", nowSec, "Ptr", buf.Ptr, "Int", 32, "Int")) > 0) {
+        while ((count := DllCall("TimingScheduler\TS_PollDueEvents", "Ptr", this._ts, "Int64", nowSec, "Ptr", buf.Ptr, "Int", 32, "CDecl Int")) > 0) {
             Loop count {
                 off := (A_Index - 1) * 40
                 evTime := NumGet(buf, off, "Int64")
@@ -245,8 +276,8 @@ class TimingScheduler {
 
         nextTime := CalculateNextStamp(Data, now)
         if (nextTime) {
-            nowUtcSec := DllCall("TimingScheduler\TS_UnixNowSec", "Int64")
-            DllCall("TimingScheduler\TS_PushEvent", "Ptr", this._ts, "Int64", nowUtcSec + ((nextTime - now + 999) // 1000), "Int", 1, "Int64", index, "Int64", 0, "Int64", 0, "Int")
+            nowUtcSec := DllCall("TimingScheduler\TS_UnixNowSec", "CDecl Int64")
+            DllCall("TimingScheduler\TS_PushEvent", "Ptr", this._ts, "Int64", nowUtcSec + ((nextTime - now + 999) // 1000), "Int", 1, "Int64", index, "Int64", 0, "Int64", 0, "CDecl Int")
         }
     }
 
@@ -268,6 +299,8 @@ class TimingScheduler {
     }
 
     _ArmTaskDuration(tableItem, index, Data) {
+        if (!this._ts)
+            return
         item := tableItem.Items[index]
         if (!item)
             return
@@ -276,23 +309,23 @@ class TimingScheduler {
         if (mode != "固定时长") {
             if (this._durationDeadlines.Has(id))
                 this._durationDeadlines.Delete(id)
-            DllCall("TimingScheduler\TS_RemoveEvent", "Ptr", this._ts, "Int", 2, "Int64", this._DurationKey(id), "Int")
+            DllCall("TimingScheduler\TS_RemoveEvent", "Ptr", this._ts, "Int", 2, "Int64", this._DurationKey(id), "CDecl Int")
             return
         }
 
         secs := GetTimingDurationSeconds(Data)
         if (secs < 1)
             return
-        deadline := DllCall("TimingScheduler\TS_UnixNowSec", "Int64") + secs
+        deadline := DllCall("TimingScheduler\TS_UnixNowSec", "CDecl Int64") + secs
         this._durationDeadlines[id] := deadline
-        DllCall("TimingScheduler\TS_PushEvent", "Ptr", this._ts, "Int64", deadline, "Int", 2, "Int64", 0, "Int64", this._DurationKey(id), "Int64", 0, "Int")
+        DllCall("TimingScheduler\TS_PushEvent", "Ptr", this._ts, "Int64", deadline, "Int", 2, "Int64", 0, "Int64", this._DurationKey(id), "Int64", 0, "CDecl Int")
     }
 
     _ProcessDuration(event, now) {
         id := event.itemID
         if (!this._durationDeadlines.Has(id) || this._durationDeadlines[id] != event.time)
             return
-        if (event.time > DllCall("TimingScheduler\TS_UnixNowSec", "Int64"))
+        if (event.time > DllCall("TimingScheduler\TS_UnixNowSec", "CDecl Int64"))
             return
 
         this._durationDeadlines.Delete(id)

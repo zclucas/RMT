@@ -1,7 +1,7 @@
 #Requires AutoHotkey v2.0
 ; ============================================================
 ; TableLocator — RMT 新定位体系核心（ID 化 + Map 索引）
-; 取代基于数组下标的定位：表/条目/折叠框全部持有稳定唯一 ID，
+; 取代基于数组下标的定位：表/条目/模块全部持有稳定唯一 ID，
 ; 跨表引用一律存 TableID + ItemID 字符串对，增删/移动不破坏引用。
 ; 索引挂载点：MySoftData.TableInfo（顺序数组）+ MySoftData.TableMap（TableID→TableItem）
 ;             + MySoftData.GlobalItemMap（ItemID→{TableID, Item}，全表唯一索引）
@@ -123,7 +123,7 @@ GetMacroTypeTargetTable(macroType, itemID) {
     return GetFoldKind(tableItem.GetFold(item.FoldID), tableItem) == kind ? tableItem : ""
 }
 
-; ===== 折叠框查询 API =====
+; ===== 模块查询 API =====
 ; 按 TableID + FoldID 取折叠框对象（无则 ""）
 GetFoldByID(tableID, foldID) {
     t := GetTableByID(tableID)
@@ -166,7 +166,7 @@ ResolveMacroItem(tableID, itemID) {
     return { Table: tableItem, Index: index, Item: item }
 }
 
-; 折叠框对象 → 在表内顺序下标（1 基；找不到返回 0）
+; 模块对象 → 在表内顺序下标（1 基；找不到返回 0）
 GetFoldIndexInTable(tableItem, foldID) {
     if (!tableItem || foldID == "")
         return 0
@@ -177,7 +177,7 @@ GetFoldIndexInTable(tableItem, foldID) {
     return 0
 }
 
-; 折叠框内所有条目（按表内顺序；返回数组，空则 []）
+; 模块内所有条目（按表内顺序；返回数组，空则 []）
 GetFoldItems(tableItem, fold) {
     result := []
     if (!tableItem || !fold)
@@ -285,8 +285,8 @@ MoveTableItem(tableItem, fromItemID, toItemID := "") {
     return true
 }
 
-; ===== 折叠框操作（表内） =====
-; 表内新增折叠框，返回 MacroFold
+; ===== 模块操作（表内） =====
+; 表内新增模块，返回 MacroFold
 ; 路径身份：fold.ID = tableID.Module{max+1}
 AddTableFold(tableItem, fold := "") {
     if (!fold)
@@ -298,7 +298,7 @@ AddTableFold(tableItem, fold := "") {
     return fold
 }
 
-; 表内按 FoldID 删除折叠框（同时清空归属条目的 FoldID）
+; 表内按 FoldID 删除模块（同时清空归属条目的 FoldID）
 RemoveTableFold(tableItem, foldID) {
     for i, fold in tableItem.Folds {
         if (fold.ID == foldID) {

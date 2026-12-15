@@ -62,7 +62,7 @@ LoadCurMacroSetting(saveChanges := true) {
     ; 原「宏」页签条目：触发来源回到「宏」（合并前按表身份，合并后按路径身份，两处都覆盖）
     if (NormalizeSubMacroItems())
         migrated := true
-    ; 页签名：全部宏并成一页后叫「宏」，旧配置里的「触发宏」一并改掉
+    ; 合并后的页签显示为「宏」，「触发宏」用于模块种类。
     if (NormalizeMacroTableName())
         migrated := true
     ; 表结构调整（多表并成一表）：合并前留一份可回退的快照，第二轮合并也要留
@@ -81,7 +81,7 @@ LoadCurMacroSetting(saveChanges := true) {
     }
 }
 
-; 是否仍有需要并入「触发宏」的旧表（决定要不要在合并前留快照）
+; 是否仍有需要并入宏表的旧表（决定要不要在合并前留快照）
 NeedsTableConsolidation() {
     global MySoftData
     if (!IsObject(MySoftData) || !MySoftData.HasProp("TableInfo"))
@@ -114,7 +114,7 @@ ReadTableItemInfo(tableItem) {
 
     ; ---- 三级段检测：表段有 ModuleOrder 键，或存在 [tableID.*] 三级子段 ----
     if (HasThreeLevelData(tableItem.ID)) {
-        ReadTableItemInfoNew(tableItem, tableItem.ID)
+        ReadMacroTableFromToml(tableItem, tableItem.ID)
         return false
     }
 
@@ -225,8 +225,8 @@ InitTableItemDefault(tableItem) {
     tableItem.RebuildIndex()
 }
 
-; 确保表有 ≥1 个折叠框：缺失时创建默认折叠框并把全部条目归入
-; 非宏/非条目表（Tool/Setting/Help/Reward/Thank 等静态页）不参与折叠渲染，一律不加默认折叠框
+; 确保表有 ≥1 个模块：缺失时创建默认模块并把全部条目归入
+; 非宏/非条目表（Tool/Setting/Help/Reward/Thank 等静态页）不参与折叠渲染，一律不加默认模块
 EnsureTableHasFold(tableItem) {
     if (IsStaticTable(tableItem))
         return
@@ -326,7 +326,7 @@ SegTailNum(seg, prefix) {
 ;   段名序号 = 稳定身份（移动不改 ID），归属和顺序由模块 MacroOrder 控制。
 ;   同模块可用 MacroN 尾节；跨模块存完整 ID，保留子宏及界面绑定引用。
 ; ============================================================
-ReadTableItemInfoNew(tableItem, segID := "") {
+ReadMacroTableFromToml(tableItem, segID := "") {
     tableID := (segID == "") ? tableItem.ID : segID
     tableItem.Items := []
     tableItem.ItemMap := Map()
@@ -993,7 +993,7 @@ SaveTableCollection() {
 }
 
 ; ============================================================
-; 旧格式 π 拼接序列化已废弃（新格式见 SaveTableItemInfo/ReadTableItemInfoNew）
+; 旧格式 π 拼接序列化已废弃（新格式见 SaveTableItemInfo/ReadMacroTableFromToml）
 ; ============================================================
 
 ;Table信息相关
@@ -1017,7 +1017,7 @@ LegacyMacroCategoryDefs() {
 
 MacroCategoryDefs() => [["Normal", "触发宏", 1]]
 
-; 曾经独立成页签、现已并入「触发宏」表的旧分类。
+; 曾经独立成页签、现已并入宏表的旧分类。
 ; 合并后它们只作为表别名存在，用于解析旧配置里的表引用与段名。
 ConsolidatedTableSymbols() => ["String", "Gesture", "Menu", "UI", "Voice", "Timing", "Network", "SubMacro", "Replace"]
 
@@ -1159,7 +1159,7 @@ NormalizeSubMacroItems() {
     return changed
 }
 
-; 合并全部宏分类到单一「触发宏」表；模块与宏的原始路径身份不变，引用通过表别名继续解析。
+; 合并全部宏分类到同一张宏表；模块与宏的原始路径身份不变，引用通过表别名继续解析。
 ; 模块种类（Kind）必须已在 NormalizeFoldKinds 中补好：合并后表 Symbol 统一，就再也推不出种类。
 ConsolidateTriggerTables() {
     global MySoftData

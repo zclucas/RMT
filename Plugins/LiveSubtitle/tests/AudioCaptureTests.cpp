@@ -13,8 +13,9 @@ int main() {
     TC_ASSERT(TC_StartAudioCapture(-1, "") == TC_STATUS_INVALID_ARG);
     TC_ASSERT(TC_StartAudioCapture(3, "") == TC_STATUS_INVALID_ARG);
 
-    // 4. Valid start & stop (loopback without model)
-    TC_ASSERT(TC_StartAudioCapture(0, "") == TC_STATUS_OK);
+    // Missing models must not start a silent capture session.
+    TC_ASSERT(TC_StartAudioCapture(0, "") == TC_STATUS_INVALID_ARG);
+    TC_ASSERT(TC_StartAudioCapture(0, "missing-model.bin") == TC_STATUS_INVALID_ARG);
     TC_ASSERT(TC_StopAudioCapture() == TC_STATUS_OK);
 
     // 5. ASR engine graceful fallback when model/cli missing

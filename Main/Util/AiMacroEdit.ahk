@@ -8,8 +8,8 @@ class AiMacroEdit {
     static Tools() {
         return [
             AiAssist._ToolDef("preview_macro_step_edit", "预览现有指令步骤的参数修改，支持文件、文本、浏览器等原生类型。changes使用read_macro_step里的字段名，只传要改的字段。", '[{"name":"tab","type":"integer","desc":"页签序号","req":true},{"name":"index","type":"integer","desc":"宏序号"},{"name":"item_id","type":"string","desc":"宏 ID","req":true},{"name":"command_index","type":"integer","desc":"步骤序号","req":true},{"name":"phase","type":"string","desc":"body、pre 或 post"},{"name":"expected_command","type":"string","desc":"步骤原文","req":true},{"name":"target_index","type":"integer","desc":"搜索目标序号，多目标时修改目标参数必填"},{"name":"row_index","type":"integer","desc":"变量行或等待条件行，从 1 开始"},{"name":"changes","type":"object","desc":"搜索：Similar、SearchText、SearchColor、SearchImagePath、StartPosX/Y、EndPosX/Y、SearchCount、SearchInterval。变量：VariableArr、CopyVariableArr、MinVariableArr、MaxVariableArr、OperaTypeArr，值写单行标量。等待：TimeoutMs、Interval、TimeoutStatusVar、Param1、Param2、DurationMs、RandomMaxMs、ConditionValue。","req":true}]'),
-            AiAssist._ToolDef("apply_macro_step_edit", "按当前审批设置应用已预览的参数修改，自动审批时直接执行；返回该步骤的新指令引用。", '[{"name":"preview_id","type":"integer","desc":"preview_macro_step_edit 返回的编号","req":true}]'),
-            AiAssist._ToolDef("undo_macro_step_edit", "确认后撤销当前配置中本次启动以来最近一次结构化参数修改。", "[]")
+            AiAssist._ToolDef("apply_macro_step_edit", "按当前写入权限应用已预览的参数修改；返回该步骤的新指令引用。", '[{"name":"preview_id","type":"integer","desc":"preview_macro_step_edit 返回的编号","req":true}]'),
+            AiAssist._ToolDef("undo_macro_step_edit", "按当前写入权限撤销当前配置中本次启动以来最近一次结构化参数修改。", "[]")
         ]
     }
 
@@ -282,7 +282,7 @@ class AiMacroEdit {
     }
 
     static CheckPanelBinding(step, info) {
-        ; 自定义面板也能绑定按键宏、定时宏等其他页签的正文。
+        ; 自定义面板可绑定不同触发来源的宏正文。
         if (step.phase != "body")
             return
         for key in UIMacroStepBinding.OccupiedMap() {
@@ -311,26 +311,12 @@ class AiMacroEdit {
         return idx
     }
 
-    static DiffText(edit, undo := false) {
-        phase := Map("body", "正文", "pre", "前置钩子", "post", "后置钩子")[edit.step.phase]
-        text := Format("第 {1} 页第 {2} 条宏 · {3}第 {4} 步", edit.step.table.Index,
-            GetItemIndexInTable(edit.step.table, edit.step.item.ID), phase, edit.step.number)
-        for change in edit.diff {
-            before := SubStr(JSON.stringify([change[undo ? "after" : "before"]], 0), 2, -1)
-            after := SubStr(JSON.stringify([change[undo ? "before" : "after"]], 0), 2, -1)
-            text .= "`n`n" change["field"] "`n" before " → " after
-        }
-        return text
-    }
-
     static Apply(args) {
         edit := AiMacroEdit.pending
         if (!IsObject(edit) || Integer(args.Get("preview_id", 0)) != edit.id)
             throw Error("预览已失效，请重新预览")
         step := edit.step
         AiMacroEdit.Current(edit, step.command)
-        if (!AiAssist._NeedApproval(AiMacroEdit.DiffText(edit)))
-            throw Error("用户取消参数修改")
         wasCritical := A_IsCritical
         Critical("On")
         try idx := AiMacroEdit.Commit(edit)
@@ -401,8 +387,6 @@ class AiMacroEdit {
         if (!IsObject(edit))
             throw Error("没有可撤销的参数修改")
         AiMacroEdit.Current(edit, edit.newCommand)
-        if (!RmtDialog.Confirm(AiMacroEdit.DiffText(edit, true), "撤销 AI 参数修改"))
-            throw Error("用户取消撤销")
         wasCritical := A_IsCritical
         Critical("On")
         try idx := AiMacroEdit.Restore(edit)

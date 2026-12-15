@@ -1,14 +1,14 @@
 ﻿#Requires AutoHotkey v2.0
 #Include LegacyTextProcess.ahk
 
-TextGetSource(Data, tableItem, index) {
+TextOpsResolveSource(Data, tableItem, index) {
     IsHas := TryGetTabVarValue(&SourceText, tableItem, index, Data.Name, false)
     SourceText := IsHas ? SourceText : Data.Name
     return SourceText
 }
 
 TextOpsSplit(Data, tableItem, index) {
-    SourceText := TextGetSource(Data, tableItem, index)
+    SourceText := TextOpsResolveSource(Data, tableItem, index)
     IsHas := TryGetTabVarValue(&SplitArgs, tableItem, index, Data.ArgsName, false)
     SplitArgs := IsHas ? SplitArgs : Data.ArgsName
 
@@ -38,7 +38,7 @@ TextOpsSplit(Data, tableItem, index) {
 }
 
 TextOpsReplace(Data, tableItem, index) {
-    SourceText := TextGetSource(Data, tableItem, index)
+    SourceText := TextOpsResolveSource(Data, tableItem, index)
     IsHas := TryGetTabVarValue(&SearchText, tableItem, index, Data.Search, false)
     SearchText := IsHas ? SearchText : Data.Search
     IsHas := TryGetTabVarValue(&ReplaceText, tableItem, index, Data.Replace, false)
@@ -56,11 +56,11 @@ TextOpsReplace(Data, tableItem, index) {
     } else {
         Res := StrReplace(SourceText, SearchText, ReplaceText)
     }
-    MySetGlobalVariable([Data.SaveName], [Res], false)
+    return {names: [Data.SaveName], values: [Res]}
 }
 
-TextOpsEx(Data, tableItem, index) {
-    SourceText := TextGetSource(Data, tableItem, index)
+TextOpsExtract(Data, tableItem, index) {
+    SourceText := TextOpsResolveSource(Data, tableItem, index)
 
     if (Data.ArgsType == "数字提取") {
         ResArr := TextGetNumbers(SourceText)
@@ -87,7 +87,7 @@ TextOpsEx(Data, tableItem, index) {
 }
 
 TextOpsTypeNames() {
-    return ["文本拼接", "文本分割", "文本提取", "文本替换", "时间戳处理", "去除空格", "大小写转换", "文本统计"]
+    return ["文本拼接", "文本分割", "文本提取", "文本替换", "JSON", "时间戳处理", "去除空格", "大小写转换", "文本统计"]
 }
 
 TextOpsModes(type) {
@@ -96,6 +96,7 @@ TextOpsModes(type) {
         case "文本分割": return ["内容分割", "定长分割", "正则匹配"]
         case "文本提取": return ["数字提取", "字母提取", "中文提取", "正则匹配"]
         case "文本替换": return ["普通文本", "正则匹配"]
+        case "JSON": return ["数组转JSON", "JSON转数组"]
         case "时间戳处理": return TextOpsTimestampModes()
         case "去除空格": return ["去除前空白字符", "去除后空白字符", "去除前后空白字符", "去除所有空白字符"]
         case "大小写转换": return ["全部大写", "全部小写", "首字母大写"]
@@ -106,9 +107,12 @@ TextOpsModes(type) {
 
 TextOpsDefaultMode(type) => type == "去除空格" ? "去除前后空白字符" : TextOpsModes(type)[1]
 
-TextOpsDefaultSource(type) {
+TextOpsUsesArraySource(type, mode) => (type == "文本拼接" && mode == "数组") || (type == "JSON" && mode == "数组转JSON")
+
+TextOpsDefaultSource(type, mode := "") {
     switch type {
         case "文本拼接": return ""
+        case "JSON": return mode == "JSON转数组" ? "运行时剪切板" : "Arr"
         case "时间戳处理": return "运行时时间戳"
         default: return "运行时剪切板"
     }
@@ -217,8 +221,90 @@ TextOpsTimestampFormatParts(data) {
 }
 
 TextOpsResultType(type, mode) {
-    return (type == "文本分割" || type == "文本提取" || (type == "时间戳处理" && mode == "提取所有时间量"))
+    return (type == "文本分割" || type == "文本提取" || (type == "JSON" && mode == "JSON转数组")
+        || (type == "时间戳处理" && mode == "提取所有时间量"))
         ? "数组" : "变量"
+}
+
+TextOpsArrayToJson(data, tableItem, index) {
+    if (!TryGetArrValue(&source, data.Name))
+        return
+    return {names: [data.SaveName], values: [JSON.stringify(source, 0)]}
+}
+
+TextOpsJsonToArray(data, tableItem, index) {
+    source := TextOpsResolveSource(data, tableItem, index)
+    try result := TextOpsParseJsonArray(source)
+    catch {
+        RMTErrorShow(GetLang("请输入有效的 JSON 数组，元素不能是对象。"), RMT_LV_WARN, "宏")
+        return
+    }
+    MySetGlobalArray(data.SaveName, result)
+}
+
+; RMT 数组只能存放标量和子数组。逐项检查括号、逗号和字面量，避免宽松解析覆盖已有数组。
+TextOpsParseJsonArray(text) {
+    ; 字符串复用 JSON.parse 解码。AHK 文本无法保存内嵌 NUL，拒绝该转义以免截断。
+    static token := '\G[ \t\r\n]*(\[|\]|,|"(?:[^"\\\x00-\x1f]++|\\(?:["\\/bfnrt]|u(?!0000)[0-9a-fA-F]{4}))*+"|true|false|null|-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)'
+    text := Trim(text, " `t`r`n")
+    if (SubStr(text, 1, 1) != "[")
+        throw ValueError()
+    stack := [[]], pos := 2, needValue := true
+    while (RegExMatch(text, token, &match, pos)) {
+        pos += match.Len()
+        item := match[1], current := stack[-1]
+        if (item == "]") {
+            if (needValue && current.Length)
+                throw ValueError()
+            stack.Pop()
+            if (!stack.Length) {
+                if (pos <= StrLen(text))
+                    throw ValueError()
+                return current
+            }
+            needValue := false
+        } else if (!needValue) {
+            if (item != ",")
+                throw ValueError()
+            needValue := true
+        } else if (item == "[") {
+            child := []
+            current.Push(child)
+            stack.Push(child)
+        } else {
+            switch item {
+                case ",": throw ValueError()
+                case "true": value := 1
+                case "false": value := 0
+                case "null": value := ""
+                default:
+                    if (SubStr(item, 1, 1) == '"')
+                        value := InStr(item, "\") ? JSON.parse("[" item "]")[1] : SubStr(item, 2, -1)
+                    else
+                        value := Number(item)
+            }
+            current.Push(value)
+            needValue := false
+        }
+    }
+    throw ValueError()
+}
+
+TextOpsTimestampFields(epochMs, stamp) {
+    components := TextOpsTimestampComponents()
+    fields := []
+    for component in components
+        fields.Push(component[4] ? SubStr(stamp, component[4], component[5]) : Format("{:03}", Mod(epochMs, 1000)))
+    return fields
+}
+
+TextOpsFormatTimestampParts(parts, fields) {
+    result := ""
+    for part in parts {
+        if (part.Enabled)
+            result .= fields[part.Index] part.Suffix
+    }
+    return result
 }
 
 TextOpsTimestamp(data, tableItem, index) {
@@ -231,10 +317,7 @@ TextOpsTimestamp(data, tableItem, index) {
         return
     }
     stamp := StampToTimeStr(epochMs)
-    components := TextOpsTimestampComponents()
-    fields := []
-    for component in components
-        fields.Push(component[4] ? SubStr(stamp, component[4], component[5]) : Format("{:03}", Mod(epochMs, 1000)))
+    fields := TextOpsTimestampFields(epochMs, stamp)
 
     switch data.ArgsType {
         case "提取时间量":
@@ -246,20 +329,16 @@ TextOpsTimestamp(data, tableItem, index) {
             MySetGlobalArray(data.SaveName, values)
             return
         case "自定义格式":
-            result := ""
-            for part in TextOpsTimestampFormatParts(data) {
-                if (part.Enabled)
-                    result .= fields[part.Index] part.Suffix
-            }
+            result := TextOpsFormatTimestampParts(TextOpsTimestampFormatParts(data), fields)
         default:
             preset := TextOpsTimestampPresetFormat(data.ArgsType)
             result := FormatTime(stamp, preset != "" ? preset : TextOpsTimestampPresetFormat("日期时间"))
     }
-    MySetGlobalVariable([data.SaveName], [result], false)
+    return {names: [Data.SaveName], values: [result]}
 }
 
 TextOpsTrimSpace(Data, tableItem, index) {
-    SourceText := TextGetSource(Data, tableItem, index)
+    SourceText := TextOpsResolveSource(Data, tableItem, index)
 
     if (Data.ArgsType == "去除前空白字符") {
         Res := RegExReplace(SourceText, "^\s+", "")
@@ -273,11 +352,11 @@ TextOpsTrimSpace(Data, tableItem, index) {
     else if (Data.ArgsType == "去除所有空白字符") {
         Res := RegExReplace(SourceText, "\s+", "")
     }
-    MySetGlobalVariable([Data.SaveName], [Res], false)
+    return {names: [Data.SaveName], values: [Res]}
 }
 
-TextOpsUpOrLow(Data, tableItem, index) {
-    SourceText := TextGetSource(Data, tableItem, index)
+TextOpsConvertCase(Data, tableItem, index) {
+    SourceText := TextOpsResolveSource(Data, tableItem, index)
 
     if (Data.ArgsType == "全部大写") {
         Res := StrUpper(SourceText)
@@ -288,11 +367,11 @@ TextOpsUpOrLow(Data, tableItem, index) {
     else if (Data.ArgsType == "首字母大写") {
         Res := StrTitle(SourceText)
     }
-    MySetGlobalVariable([Data.SaveName], [Res], false)
+    return {names: [Data.SaveName], values: [Res]}
 }
 
 TextOpsStatistics(Data, tableItem, index) {
-    SourceText := TextGetSource(Data, tableItem, index)
+    SourceText := TextOpsResolveSource(Data, tableItem, index)
 
     if (Data.ArgsType == "字符数") {
         Res := StrLen(SourceText)
@@ -307,7 +386,7 @@ TextOpsStatistics(Data, tableItem, index) {
     }
     else
         throw ValueError("文本统计ArgsType必须为字符数、单词数或行数。")
-    MySetGlobalVariable([Data.SaveName], [Res], false)
+    return {names: [Data.SaveName], values: [Res]}
 }
 
 TextOpsConcat(Data, tableItem, index) {
@@ -324,8 +403,7 @@ TextOpsConcat(Data, tableItem, index) {
             value := source.Has(A_Index) ? source[A_Index] : ""
             result .= value is Array ? "[" FormatArrayText(value) "]" : value
         }
-        MySetGlobalVariable([Data.SaveName], [result], false)
-        return
+        return {names: [Data.SaveName], values: [result]}
     }
 
     IsHas := TryGetTabVarValue(&ConcatArgs, tableItem, index, Data.ArgsName, false)
@@ -335,10 +413,10 @@ TextOpsConcat(Data, tableItem, index) {
     GetSmartReplaceVarText(tableItem, index, &ResultStr)
     
     if (Data.Name != "") {
-        SourceText := TextGetSource(Data, tableItem, index)
+        SourceText := TextOpsResolveSource(Data, tableItem, index)
         ResultStr := SourceText ResultStr
     }
-    MySetGlobalVariable([Data.SaveName], [ResultStr], false)
+    return {names: [Data.SaveName], values: [ResultStr]}
 }
 
 ;辅助函数

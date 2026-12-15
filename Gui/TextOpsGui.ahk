@@ -19,11 +19,11 @@ class TextOpsGui {
         this._batching := false
         this.Data := ""
         this.SerialStr := ""
-        this.ArgsNameOptions := []
         this.ConcatEditGui := ""
         this._concatEditClosed := true
         this._timestampDragFrom := 0
         this._timestampDragLabel := ""
+        this._timestampPreviewTick := ObjBindMethod(this, "_RefreshTimestampPreview")
         this._timestampDragTick := ObjBindMethod(this, "_FollowTimestampDrag")
 
         this.ArgsTipMap := Map(
@@ -101,9 +101,26 @@ class TextOpsGui {
         this._ComboPush(name, "Visibility", vis)
     }
 
-    static TimestampSlotWidth := 70
-    static TimestampButtonWidth := 40
-    static TimestampMillisecondsWidth := 45
+    static TimestampGap := 4
+
+    ; 仅淡化强调色底层，保持时间标记清晰。
+    static _TimestampButtonStyle() {
+        return '<Style x:Key="TimestampButton" TargetType="ToggleButton">'
+            . '<Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="{DynamicResource TextSub}"/>'
+            . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleButton">'
+            . '<Grid Background="Transparent">'
+            . '<Border x:Name="Tint" Background="{DynamicResource Accent}" Opacity="0" CornerRadius="{DynamicResource CardRadius}"/>'
+            . '<Border x:Name="Bd" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1" CornerRadius="{DynamicResource CardRadius}">'
+            . '<Viewbox Margin="3,1" Stretch="Uniform" StretchDirection="DownOnly">'
+            . '<TextBlock Text="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"/>'
+            . '</Viewbox></Border></Grid><ControlTemplate.Triggers>'
+            . '<Trigger Property="IsChecked" Value="True">'
+            . '<Setter TargetName="Tint" Property="Opacity" Value="0.24"/>'
+            . '<Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/>'
+            . '<Setter Property="Foreground" Value="{DynamicResource TextMain}"/></Trigger>'
+            . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>'
+            . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
+    }
 
     _BuildAndShow() {
         global MySoftData
@@ -171,17 +188,25 @@ class TextOpsGui {
         componentCombo.SelectedIndex(0)
         argsGrid.Add("TextBlock").FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource TextSub}").VerticalAlignment("Center").Name("TimestampPresetHint").Grid_Column(3).Grid_ColumnSpan(2).Visibility("Collapsed")
 
-        formatRow := param.Add("StackPanel").Name("TimestampFormatRow").Grid_Row(1).Grid_ColumnSpan(5)
-            .Orientation("Horizontal").HorizontalAlignment("Center").Background("Transparent")
-            .Visibility("Collapsed").InjectResources(XamlTabOptionStyle(false))
+        argsGrid.Add("TextBlock").Name("TimestampPreview").Grid_Column(3).Grid_ColumnSpan(2)
+            .FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource TextMain}").FontWeight("SemiBold")
+            .VerticalAlignment("Center").TextTrimming("CharacterEllipsis").Visibility("Collapsed")
+
+        ; 分隔符按自身宽度占列，其余空间均分给时间标记，毫秒移位时隐藏的列自动收起。
+        formatRow := param.Add("Grid").Name("TimestampFormatRow").Grid_Row(1).Grid_ColumnSpan(5)
+            .Background("Transparent").Visibility("Collapsed").InjectResources(TextOpsGui._TimestampButtonStyle())
+        columns := []
+        gap := TextOpsGui.TimestampGap / 2
         for i, component in TextOpsTimestampComponents() {
-            pair := formatRow.Add("StackPanel").Name("TimestampPair" i).Orientation("Horizontal")
-            pair.Add("ToggleButton").Name("TimestampField" i).Content(component[2]).Width(TextOpsGui.TimestampButtonWidth).MinWidth(TextOpsGui.TimestampButtonWidth).Height("26")
-                .Margin("0,0,2,0").VerticalAlignment("Center").Style("{StaticResource SetTabButton}")
-            this._StyleBox(pair.Add("TextBox").Name("TimestampSuffix" i), "25")
-                .Padding("0").TextAlignment("Center").Visibility("Collapsed")
+            columns.Push("*", "Auto")
+            formatRow.Add("ToggleButton").Name("TimestampField" i).Grid_Column(2 * i - 2)
+                .Content(component[2]).MinWidth(0).Height(26).Margin(gap ",0").VerticalAlignment("Center")
+                .Style("{StaticResource TimestampButton}").FontWeight("SemiBold")
+            this._StyleBox(formatRow.Add("TextBox").Name("TimestampSuffix" i).Grid_Column(2 * i - 1), 28)
+                .Margin(gap ",0").Padding("0").TextAlignment("Center").Visibility("Collapsed")
                 .ToolTip(GetLang("此时间量后的文本"))
         }
+        formatRow.Cols(columns*)
 
         concatRow := param.Add("Grid").Name("ConcatRow").Grid_Row(0).Grid_RowSpan(3).Grid_ColumnSpan(5).Visibility("Collapsed")
         concatRow.Add("TextBox").Name("ConcatCon").AcceptsReturn("True").TextWrapping("Wrap")
@@ -234,6 +259,13 @@ class TextOpsGui {
         this.ui.OnEvent("ArgsTypeCombo", "SelectionChanged", ObjBindMethod(this, "OnRefreshArgsType"))
         this.ui.OnEvent("ConcatSource", "SelectionChanged", ObjBindMethod(this, "OnRefreshConcatSource"))
         this.ui.OnEvent("BtnConcatEdit", "Click", ObjBindMethod(this, "OpenConcatEditor"))
+        preview := ObjBindMethod(this, "_QueueTimestampPreview")
+        this.ui.OnEvent("NameCon", "TextChanged", preview)
+        this.ui.OnEvent("NameCon", "SelectionChanged", preview)
+        loop TextOpsTimestampComponents().Length {
+            this.ui.OnEvent("TimestampField" A_Index, "Click", preview)
+            this.ui.OnEvent("TimestampSuffix" A_Index, "TextChanged", preview)
+        }
         this.ui.OnEvent("TimestampFormatRow", "PreviewMouseLeftButtonDown", ObjBindMethod(this, "_OnTimestampFormatDown"))
         this.ui.OnEvent("TimestampFormatRow", "PreviewMouseLeftButtonUp", ObjBindMethod(this, "_OnTimestampFormatUp"))
         this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "OnClickSureBtn"))
@@ -242,10 +274,12 @@ class TextOpsGui {
 
     OnWindowLoad(state, ctrl, event) {
         XamlWin.OnLoadTheme(this.ui)
+        this._QueueTimestampPreview()
         this._playHotkeys := WinHotkey.Register(["!l"], XamlWin.BindCurrent(this, "TriggerMacro"), this.Hwnd(), true)
     }
 
     OnWindowClosing(state, ctrl, event) {
+        SetTimer(this._timestampPreviewTick, 0)
         WinHotkey.UnregisterAll(this._playHotkeys)
         this._playHotkeys := []
         this._EndTimestampDrag()
@@ -262,6 +296,7 @@ class TextOpsGui {
     }
 
     _CloseWindow() {
+        SetTimer(this._timestampPreviewTick, 0)
         WinHotkey.UnregisterAll(this._playHotkeys)
         this._playHotkeys := []
         this._EndTimestampDrag()
@@ -307,11 +342,11 @@ class TextOpsGui {
         this._ComboPush(comboName, "SelectedIndex", "0")
     }
 
-    _TypeText() => IsObject(this.ui) ? this.ui.Query("TypeCombo") : ""
-    _ArgsTypeText() => IsObject(this.ui) ? this.ui.Query("ArgsTypeCombo") : ""
+    _TextActionText() => IsObject(this.ui) ? this.ui.Query("TypeCombo") : ""
+    _ProcessingModeText() => IsObject(this.ui) ? this.ui.Query("ArgsTypeCombo") : ""
 
     _SetArgsNameCombo(value) {
-        items := this.ArgsNameOptions.Clone()
+        items := GetGuiVarArr(this._activeMode == "定长分割" ? "scalar" : "clipboard")
         if (this._activeType == "文本分割" && this._activeMode == "内容分割") {
             for i, option in TextOpsSeparatorOptions()
                 items.InsertAt(i, GetLang(option[1]))
@@ -332,7 +367,6 @@ class TextOpsGui {
         if (this.Data.Type == "文本替换")
             this.Data.ArgsType := this.Data.MatchType
         this.DLArrayArr := GetArrayVariableNames()
-        this.ArgsNameOptions := GetGuiVarArr("clipboard")
         this._activeType := this.Data.Type
         this._activeMode := this.Data.ArgsType
         isConcat := this._activeType == "文本拼接"
@@ -367,10 +401,8 @@ class TextOpsGui {
             batch.Push({ControlName: field, PropertyName: "ToolTip", Value: labels[part.Index]})
             batch.Push({ControlName: field, PropertyName: "IsChecked", Value: part.Enabled ? "True" : "False"})
             suffix := "TimestampSuffix" i
-            width := this._TimestampPartWidth(part)
-            batch.Push({ControlName: "TimestampPair" i, PropertyName: "Width", Value: width})
             batch.Push({ControlName: suffix, PropertyName: "Text", Value: part.Suffix})
-            batch.Push({ControlName: suffix, PropertyName: "Visibility", Value: width == TextOpsGui.TimestampMillisecondsWidth ? "Collapsed" : "Visible"})
+            batch.Push({ControlName: suffix, PropertyName: "Visibility", Value: part.Index == components.Length ? "Collapsed" : "Visible"})
         }
         if (this._batching) {
             for update in batch
@@ -380,8 +412,38 @@ class TextOpsGui {
         }
     }
 
+    _QueueTimestampPreview(*) {
+        if (!this._closed && !this._batching && this._activeType == "时间戳处理" && this._activeMode == "自定义格式")
+            SetTimer(this._timestampPreviewTick, -50)
+    }
+
+    _RefreshTimestampPreview() {
+        if (this._closed || !IsObject(this.ui) || this._activeType != "时间戳处理" || this._activeMode != "自定义格式")
+            return
+        if (this.ui.HasOwnProp("_queryWaiting") && this.ui._queryWaiting) {
+            this._QueueTimestampPreview()
+            return
+        }
+        source := Trim(this._ReadTimestampParts())
+        epochMs := TimeEpochMilliseconds(source)
+        if (epochMs == "" && source != "" && !IsNumber(source)) {
+            key := GetBuiltinVarName(Trim(source, "{}"))
+            sample := UnixNow()
+            epochMs := key == "运行时时间戳" ? sample : TimeEpochMilliseconds(MySoftData.VariableMap.Get(key, sample))
+        }
+        if (epochMs == "")
+            preview := GetLang("无效的时间戳")
+        else {
+            fields := TextOpsTimestampFields(epochMs, StampToTimeStr(epochMs))
+            result := TextOpsFormatTimestampParts(this._timestampParts, fields)
+            preview := result == "" ? GetLang("请至少选择一个时间量") : GetLang("预览") "  " result
+        }
+        this.ui.Update("TimestampPreview", "Text", preview)
+        this.ui.Update("TimestampPreview", "ToolTip", preview)
+    }
+
     _ReadTimestampParts() {
-        names := []
+        names := ["NameCon"]
         loop this._timestampParts.Length
             names.Push("TimestampField" A_Index, "TimestampSuffix" A_Index)
         state := this.ui.Query(names*)
@@ -389,23 +451,32 @@ class TextOpsGui {
             part.Enabled := state["TimestampField" i] == "True"
             part.Suffix := state["TimestampSuffix" i]
         }
-    }
-
-    _TimestampPartWidth(part) {
-        return part.Index == TextOpsTimestampComponents().Length ? TextOpsGui.TimestampMillisecondsWidth : TextOpsGui.TimestampSlotWidth
+        return state["NameCon"]
     }
 
     _TimestampSlotAt(state, buttonOnly := false) {
         coords := StrSplit(state.Get("TimestampFormatRow", ""), ",")
-        if (coords.Length != 2)
+        if (coords.Length != 2 || !IsObject(this.ui))
             return 0
-        x := Integer(coords[1]), y := Integer(coords[2])
-        if (x < 0 || y < 0 || y >= 36)
-            return 0
+        ; 使用 WPF 实际布局尺寸，避免缩放或拖动毫秒后命中位置偏移。
+        keys := ["TimestampFormatRow>ActualHeight"]
         for i, part in this._timestampParts {
-            width := this._TimestampPartWidth(part)
+            keys.Push("TimestampField" i ">ActualWidth")
+            if (part.Index != this._timestampParts.Length)
+                keys.Push("TimestampSuffix" i ">ActualWidth")
+        }
+        sizes := this.ui.Query(keys*)
+        x := Integer(coords[1]), y := Integer(coords[2])
+        if (x < 0 || y < 0 || y >= sizes.Get(keys[1], 0))
+            return 0
+        gap := TextOpsGui.TimestampGap
+        for i, part in this._timestampParts {
+            buttonWidth := sizes.Get("TimestampField" i ">ActualWidth", 0)
+            width := buttonWidth + gap
+            if (part.Index != this._timestampParts.Length)
+                width += sizes.Get("TimestampSuffix" i ">ActualWidth", 0) + gap
             if (x < width)
-                return !buttonOnly || x < TextOpsGui.TimestampButtonWidth ? i : 0
+                return !buttonOnly || (x >= gap / 2 && x < buttonWidth + gap / 2) ? i : 0
             x -= width
         }
         return 0
@@ -446,7 +517,7 @@ class TextOpsGui {
             label.MarginX := 0
             label.MarginY := 0
             label.SetFont("s10 Bold c" fg, MainSoftData.FontType)
-            label.AddText("w40 h24 Center +0x200", component[2])
+            label.AddText("w56 h24 Center +0x200", component[2])
             this._timestampDragLabel := label
             WinSetTransparent(240, label.Hwnd)
             label.Show("Hide AutoSize")
@@ -482,12 +553,13 @@ class TextOpsGui {
         this._timestampParts[from] := this._timestampParts[target]
         this._timestampParts[target] := part
         this._ShowTimestampParts()
+        this._QueueTimestampPreview()
     }
 
     OnRefresh(*) {
         if (!IsObject(this.ui))
             return
-        type := GetLangKey(this._TypeText())
+        type := GetLangKey(this._TextActionText())
         if (type == "" || type == this._activeType)
             return
         saveName := this.ui.Query("SaveNameCon")
@@ -500,7 +572,14 @@ class TextOpsGui {
     }
 
     _SetTextSource(value) {
-        options := this._activeType == "时间戳处理" ? GetGuiVarArr("timestamp") : GetGuiVarArr("text")
+        isArray := this._activeType == "JSON" && this._activeMode == "数组转JSON"
+        label := isArray ? "数组名" : (this._activeType == "时间戳处理" ? "时间戳" : "文本来源")
+        this._ComboPush("NameTip", "Text", GetLang(label))
+        if (isArray) {
+            this._SetCombo("NameCon", this.DLArrayArr, value)
+            return
+        }
+        options := this._activeType == "时间戳处理" ? GetGuiVarArr("timeVars", "timestamp") : GetGuiVarArr("text")
         this._SetCombo("NameCon", options, GetBuiltinVarName(value, true))
     }
 
@@ -510,7 +589,6 @@ class TextOpsGui {
         isReplace := type == "文本替换"
         if (!isConcat)
             this._SetDDL("ArgsTypeCombo", GetLangArr(TextOpsModes(type)), GetLang(this._activeMode))
-        this._ComboPush("NameTip", "Text", GetLang(type == "时间戳处理" ? "时间戳" : "文本来源"))
         this._Vis("NameCon", !isConcat)
         this._Vis("ConcatSource", isConcat)
         this._Vis("ArgsGrid", !isConcat)
@@ -535,10 +613,12 @@ class TextOpsGui {
     OnRefreshArgsType(*) {
         if (!IsObject(this.ui) || this._activeType == "文本拼接")
             return
-        mode := GetLangKey(this._ArgsTypeText())
+        mode := GetLangKey(this._ProcessingModeText())
         if (mode == "" || mode == this._activeMode)
             return
         this._activeMode := mode
+        if (this._activeType == "JSON")
+            this._SetTextSource(TextOpsDefaultSource("JSON", mode))
         this._SetArgsNameCombo(TextOpsDefaultArgs(this._activeType, mode))
         this._RefreshModeControls(this.ui.Query("SaveNameCon"))
     }
@@ -556,7 +636,10 @@ class TextOpsGui {
         this._Vis("TimestampComponent", showComponent)
         showFormat := isTimestamp && mode == "自定义格式"
         this._Vis("TimestampFormatRow", showFormat)
-        if (!showFormat)
+        this._Vis("TimestampPreview", showFormat)
+        if (showFormat)
+            this._QueueTimestampPreview()
+        else
             this._EndTimestampDrag()
         preset := isTimestamp ? TextOpsTimestampPresetFormat(mode) : ""
         this._ComboPush("TimestampPresetHint", "Text", preset)
@@ -700,36 +783,40 @@ class TextOpsGui {
     }
 
     CheckIfValid() {
-        if (this._TypeText() == GetLang("文本拼接") && this.ui.Query("ConcatSource") == GetLang("数组")) {
+        if (this._activeType == "JSON" && Trim(this.ui.Query("NameCon")) == "") {
+            RmtDialog.Info(GetLang(this._activeMode == "数组转JSON" ? "数组名不能为空" : "请输入有效的 JSON 数组，元素不能是对象。"))
+            return false
+        }
+        if (this._TextActionText() == GetLang("文本拼接") && this.ui.Query("ConcatSource") == GetLang("数组")) {
             if (Trim(this.ui.Query("ConcatArrayName")) == "") {
                 RmtDialog.Info(GetLang("数组名不能为空"))
                 return false
             }
         }
-        if (this._TypeText() == GetLang("文本替换")) {
+        if (this._TextActionText() == GetLang("文本替换")) {
             if (this.ui.Query("SearchCon") == "") {
                 RmtDialog.Info(GetLang("搜索文本不能为空"))
                 return false
             }
         }
-        if (this._TypeText() == GetLang("文本分割")) {
+        if (this._TextActionText() == GetLang("文本分割")) {
             if (this.ui.Query("ArgsNameCon") == "") {
                 RmtDialog.Info(GetLang("类型参数不能为空"))
                 return false
             }
         }
-        if (this._TypeText() == GetLang("文本提取")) {
-            if (this._ArgsTypeText() == GetLang("正则匹配") && this.ui.Query("ArgsNameCon") == "") {
+        if (this._TextActionText() == GetLang("文本提取")) {
+            if (this._ProcessingModeText() == GetLang("正则匹配") && this.ui.Query("ArgsNameCon") == "") {
                 RmtDialog.Info(GetLang("正则表达式不能为空"))
                 return false
             }
         }
-        if (this._TypeText() == GetLang("时间戳处理")) {
+        if (this._TextActionText() == GetLang("时间戳处理")) {
             if (Trim(this.ui.Query("NameCon")) == "") {
                 RmtDialog.Info(GetLang("时间戳不能为空"))
                 return false
             }
-            if (this._ArgsTypeText() == GetLang("自定义格式")) {
+            if (this._ProcessingModeText() == GetLang("自定义格式")) {
                 this._ReadTimestampParts()
                 enabled := false
                 for part in this._timestampParts
@@ -768,7 +855,7 @@ class TextOpsGui {
     }
 
     SaveTextOpsData() {
-        this.Data.Type := GetLangKey(this._TypeText())
+        this.Data.Type := GetLangKey(this._TextActionText())
         if (this.Data.Type == "文本拼接") {
             if (this.ui.Query("ConcatSource") == GetLang("数组")) {
                 this.Data.ArgsType := "数组"
@@ -780,8 +867,9 @@ class TextOpsGui {
                 ArgsName := this.ui.Query("ConcatCon")
             }
         } else {
-            this.Data.ArgsType := GetLangKey(this._ArgsTypeText())
-            this.Data.Name := GetBuiltinVarName(this.ui.Query("NameCon"))
+            this.Data.ArgsType := GetLangKey(this._ProcessingModeText())
+            this.Data.Name := TextOpsUsesArraySource(this.Data.Type, this.Data.ArgsType)
+                ? Trim(this.ui.Query("NameCon")) : GetBuiltinVarName(this.ui.Query("NameCon"))
             ArgsName := GetBuiltinVarName(this.ui.Query("ArgsNameCon"))
             if (this.Data.Type == "文本分割" && this.Data.ArgsType == "内容分割")
                 ArgsName := TextOpsSeparatorText(ArgsName)

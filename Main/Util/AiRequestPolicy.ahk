@@ -3,7 +3,20 @@
 ; Task parameters shared by macro instructions and assistant tools. Vendor-only
 ; fields are restricted to RMT's owned server; compatible cloud APIs stay generic.
 class AiRequestPolicy {
-    static McpReadTool(name) => InStr("|parse_rmt|explain_rmt|validate_rmt|read_rmt_file|list_rmt_files|list_rmt_outputs|rmt_instruction_schema|", "|" name "|") > 0
+    ; 主进程与 Worker 共用。只为明确选择 Ollama 的连接补全兼容接口。
+    static OllamaUrl(url) {
+        url := RTrim(StrReplace(Trim(url), "：", ":"), "/\")
+        if (url == "" || url = "http:" || url = "https:")
+            return ""
+        if (!InStr(url, "://"))
+            url := "http://" url
+        return RegExMatch(url, "i)/v1$") ? url : url "/v1"
+    }
+
+    ; 兼容客户端要求 Key 非空，占位值只用于请求，不写入配置。
+    static OllamaKey(key) => Trim(key) == "" ? "ollama" : Trim(key)
+
+    static McpReadTool(name) => InStr("|search_knowledge|parse_rmt|explain_rmt|validate_rmt|read_rmt_file|list_rmt_files|list_rmt_outputs|rmt_instruction_schema|", "|" name "|") > 0
 
     static McpFastName(name) {
         if (SubStr(name, 1, 4) != "mcp_")

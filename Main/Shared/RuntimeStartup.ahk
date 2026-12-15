@@ -64,7 +64,7 @@ InitData() {
         "注释", CommentFile, "区块注释", CommentFile, "抓图", ScreenShotFile, "图形节点", GraphNodeFile, "图形开始节点", GraphStartNodeFile,
         "间隔", IntervalFile, "按键", KeyDataFile, "移动", MoveDataFile, "RMT指令", RMTCMDFile,
         "等待", WaitFile, "等待确定", WaitConfirmFile, "时间", TimeDataFile, "倒计时", CountDownFile,
-        ; §20 指令改名：新名「鼠标移动/鼠标移动Pro/增量移动」与旧名「移动/移动Pro」双键并存（旧配置序列码与宏内容零迁移兼容）
+        ; 移动与鼠标指令沿用旧序列码别名，增量移动单独保存。
         "鼠标移动", MoveDataFile, "移动Pro", MMProFile, "鼠标移动Pro", MMProFile, "增量移动", DeltaMoveFile)
     MySoftData.DataClassMap := Map("搜索", SearchData, "搜索Pro", SearchData, "搜索All", SearchAllData, "搜索Combo", SearchComboData, "鼠标", MMProData,
         "输出", OutputData, "提示", PromptData, "运行", RunData, "运行Pro", RunData, "循环", LoopData, "宏操作", SubMacroData, "变量", VariableData,
@@ -126,6 +126,8 @@ CheckOcrIdle() {
     if (MyEnglishOcr && (currentTime - LastEnglishOcrUseTime > OCR_IDLE_TIMEOUT)) {
         UnloadEnglishOcr()
     }
+    if (!MyChineseOcr && !MyEnglishOcr)
+        SetTimer(CheckOcrIdle, 0)
 }
 
 class RmtDataReportSession {

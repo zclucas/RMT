@@ -45,9 +45,9 @@
     _TwoColRow(ns, label1, name1, val1, label2, name2, val2) {
         return '<StackPanel ' ns ' Orientation="Horizontal" Margin="0,4,0,4">'
             . '<TextBlock Text="' this._XmlEsc(label1) '" Width="120" VerticalAlignment="Center" Foreground="{DynamicResource TextMain}" FontSize="12"/>'
-            . '<TextBox Name="' name1 '" Text="' this._XmlEsc(val1) '" Width="220" MinHeight="24" Padding="4,0" VerticalContentAlignment="Center" FontSize="11" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>'
+            . '<TextBox Name="' name1 '" Text="' this._XmlEsc(val1) '" Width="220" MinHeight="24" Style="{StaticResource RmtSingleLineTextBox}" VerticalContentAlignment="Center" FontSize="11" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>'
             . '<TextBlock Text="' this._XmlEsc(label2) '" Width="120" Margin="16,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextMain}" FontSize="12"/>'
-            . '<TextBox Name="' name2 '" Text="' this._XmlEsc(val2) '" Width="220" MinHeight="24" Padding="4,0" VerticalContentAlignment="Center" FontSize="11" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>'
+            . '<TextBox Name="' name2 '" Text="' this._XmlEsc(val2) '" Width="220" MinHeight="24" Style="{StaticResource RmtSingleLineTextBox}" VerticalContentAlignment="Center" FontSize="11" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>'
             . '</StackPanel>'
     }
 
@@ -110,7 +110,7 @@
     }
 
     _SettingRowIcon(name, iconFont, fallback := "", label := "") {
-        if (name == "CmbLiveSubtitleAudioSource" || RegExMatch(name, "^(Val_|Translate|EditTranslate)")) {
+        if (name == "AiKnowledgeDate" || name == "CmbLiveSubtitleAudioSource" || RegExMatch(name, "^(Val_|Translate|EditTranslate)")) {
             parent := XAML_Generator("Grid")
             RmtFormLabel._AddGlyph(parent, RmtFormLabel.GlyphFor(label), 18)
             return parent.ToString()
@@ -308,7 +308,11 @@
             . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonPressBg}"/></Trigger>'
             . '<Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>'
             . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
-        fieldStyles := '<Style TargetType="TextBox"><Setter Property="Height" Value="32"/><Setter Property="MinHeight" Value="32"/><Setter Property="Padding" Value="10,0"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Foreground" Value="{DynamicResource InputText}"/><Setter Property="Background" Value="{DynamicResource InputBg}"/><Setter Property="BorderBrush" Value="{DynamicResource InputStroke}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox"><Border x:Name="Bd" CornerRadius="{DynamicResource ControlRadius}" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"><ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"/></Border><ControlTemplate.Triggers><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/><Setter TargetName="Bd" Property="BorderThickness" Value="1.5"/></Trigger><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
+        ; 对齐翻译超时的文字起点（距左框 6 DIP）。边框占 1 DIP，可编辑下拉框的文本宿主另占 2 DIP。
+        fieldStyles := '<Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">'
+            . '<Setter Property="Padding" Value="5,0,18,0"/>'
+            . '<Style.Triggers><Trigger Property="IsEditable" Value="True"><Setter Property="Padding" Value="3,0,18,0"/></Trigger></Style.Triggers></Style>'
+            . '<Style TargetType="PasswordBox" BasedOn="{StaticResource {x:Type PasswordBox}}"><Setter Property="Padding" Value="1.5,0"/></Style>'
             . '<Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="MinHeight" Value="32"/></Style>'
             . XamlTabOptionStyle()
 
@@ -317,6 +321,7 @@
         labelWidth := (MainSoftData.Lang == "简中" || MainSoftData.Lang == "繁體中文") ? 84 : 112
         rowLabelWidth := Round(Float(XAMLHost.ScaleFontSize(13)) * 8) + 8
         optionWidth := 220
+        apiFieldWidth := 350
         ; 一列要容下标签、最宽控件和紧跟其后的问号，再加上卡片左右内边距。
         ; 列宽一小于这个值就减一列。只剩一列时才允许内容被挡住。
         cardChrome := 36
@@ -433,7 +438,7 @@
             if (editable)
                 selAttr := ' IsEditable="True" IsTextSearchEnabled="False" Text="' this._XmlEsc(String(sel)) '"'
             widthAttr := ' Width="' optionWidth '" HorizontalAlignment="Left"'
-            ctrl := '<ComboBox Name="' name '" Height="32" MinHeight="32" Padding="10,0" VerticalContentAlignment="Center" FontSize="12" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"' selAttr widthAttr '>' itemsXaml '</ComboBox>'
+            ctrl := '<ComboBox Name="' name '" Height="32" MinHeight="32" VerticalContentAlignment="Center" FontSize="12" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"' selAttr widthAttr '>' itemsXaml '</ComboBox>'
             if (suffix != "")
                 ctrl := '<StackPanel Orientation="Horizontal">' ctrl suffix '</StackPanel>'
             if (descriptions.Length) {
@@ -481,14 +486,11 @@
             return row(label, '<TextBox Name="' name '" Text="' escaped '" Width="' optionWidth '" HorizontalAlignment="Left" Height="32" MinHeight="32" Style="{StaticResource RmtSingleLineTextBox}" VerticalContentAlignment="Center" FontSize="12" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>', tip)
         }
         num(label, name, val, tip := "", help := "", singleLineStyle := false) {
-            ; 统一走 RmtSingleLineTextBox：它自带与下拉框对齐的内边距。
-            ; 之前 default 分支又写 Padding="10,0"，会和该样式叠加成 20，
-            ; 文字被右推、左侧看着像被挡住。singleLineStyle 参数保留只为兼容旧调用。
             return row(label, '<TextBox Name="' name '" Text="' this._XmlEsc(String(val)) '" Width="' optionWidth '" HorizontalAlignment="Left" Height="32" MinHeight="32" Style="{StaticResource RmtSingleLineTextBox}" VerticalContentAlignment="Center" FontSize="12" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>', tip, , help)
         }
         sld(label, name, valName, val, mn, mx, tk, tip := "") {
             return row(label, '<Grid HorizontalAlignment="Left"><Grid.ColumnDefinitions><ColumnDefinition Width="' optionWidth '"/><ColumnDefinition Width="9"/><ColumnDefinition Width="80"/></Grid.ColumnDefinitions><Slider Name="' name '" Width="' optionWidth '" Height="28" Minimum="' mn '" Maximum="' mx '" Value="' val '" TickFrequency="' tk '" IsSnapToTickEnabled="True" VerticalAlignment="Center" Cursor="Hand"/>'
-                . '<TextBox Grid.Column="2" Name="' valName '" Text="' val '" Width="80" Style="{StaticResource RmtSingleLineTextBox}" TextAlignment="Center"/></Grid>', tip)
+                . '<TextBox Grid.Column="2" Name="' valName '" Text="' val '" Width="80" Style="{StaticResource RmtSingleLineTextBox}"/></Grid>', tip)
         }
         card(title, glyph, body, margin := "0", headerRight := "", modId := "") {
             ; 同一模块的开关按原顺序置顶；列数交给 AdaptiveUniform，宽屏两列、窄屏一列。
@@ -597,7 +599,7 @@
         }
         ocrLanguageSuffix := '<Grid Margin="12,0,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>'
             . CmdEditorForm.LabelXaml(GetLang("识别语言"), Map("FontSize", 13, "MinWidth", Round(Float(XAMLHost.ScaleFontSize(13)) * 5) + Max(13, CmdEditorForm.FontSize()) + 19, "Margin", "0,0,8,0", "VerticalAlignment", "Center"))
-            . '<ComboBox Grid.Column="1" Name="CmbOCRLanguage" Width="170" Height="32" MinHeight="32" Padding="10,0" VerticalContentAlignment="Center" FontSize="12" SelectedIndex="' ocrSelected '" ToolTip="' this._XmlEsc(GetLang("语言列表随引擎切换；新增语言包后重新打开设置。")) '">' ocrLanguageItems '</ComboBox></Grid>'
+            . '<ComboBox Grid.Column="1" Name="CmbOCRLanguage" Width="170" Height="32" MinHeight="32" VerticalContentAlignment="Center" FontSize="12" SelectedIndex="' ocrSelected '" ToolTip="' this._XmlEsc(GetLang("语言列表随引擎切换；新增语言包后重新打开设置。")) '">' ocrLanguageItems '</ComboBox></Grid>'
         ocrChoices := ["RapidOCR", "RapidOCRLite", "Tesseract OCR", "Windows OCR"]
         systemSearch := card(GetLang("搜索模块"), "&#xE721;", tog(GetLang("图片搜索自适应"), "ChkSearchImageAdaptive", MainSoftData.SearchImageAdaptive, GetLang("仅 OpenCV 生效，匹配分辨率或 DPI 缩放变化后的图片"))
             . cmb(GetLang("图片搜索模块"), "CmbSearchImage", GetLangArr(["OpenCV", "RMT搜图"]), MainSoftData.SearchImageType, false, ""
@@ -633,7 +635,7 @@
         micItems := ""
         for micName in this._petMics.names
             micItems .= this._PetMicItem(micName)
-        micControl := '<StackPanel Orientation="Horizontal"><ComboBox Name="CmbL2dMic" Width="350" Height="32" Padding="10,0" VerticalContentAlignment="Center" FontSize="12" SelectedIndex="' (this._petMics.selected - 1) '" ToolTip="' this._XmlEsc(this._petMics.names[this._petMics.selected]) '">' micItems '</ComboBox>'
+        micControl := '<StackPanel Orientation="Horizontal"><ComboBox Name="CmbL2dMic" Width="350" Height="32" VerticalContentAlignment="Center" FontSize="12" SelectedIndex="' (this._petMics.selected - 1) '" ToolTip="' this._XmlEsc(this._petMics.names[this._petMics.selected]) '">' micItems '</ComboBox>'
             . '<Button Name="BtnL2dMicRefresh" Width="32" Margin="6,0,0,0" ToolTip="' this._XmlEsc(GetLang("刷新")) '"><TextBlock FontFamily="' iconFont '" Text="&#xE72C;" VerticalAlignment="Center"/></Button></StackPanel>'
         petVoice := card(GetLang("语音"), "&#xE767;"
             , row(GetLang("麦克风"), micControl, GetLang("用于桌宠唤醒、对话、语音打断和语音宏。跟随系统时优先使用默认通信设备，切换后下次开麦生效。"), , , , , false, true)
@@ -777,7 +779,7 @@
         logPage := page("diagnostic", twoCol(card(GetLang("日志"), "&#xE81C;", logRows, "0", "", "logChannels")))
 
         ; ---------- 页：界面 ----------
-        ; 自定义界面：面板下拉的数据源（界面宏的折叠框）
+        ; 自定义界面：面板下拉的数据源（浮窗宏模块）
         uiFoldNames := []
         try {
             uiTable := UIMacroGui.DefaultTable()
@@ -796,7 +798,7 @@
                     . tog(GetLang("显示扇区名称"), "WheelShowTooltipCon", MainSoftData.MenuWheelShowTooltip, GetLang("悬停显示扇区名称"))
                     . cmb(GetLang("选择模式"), "WheelSelectModeCon", GetLangArr(["点击选择", "划线选择"]), MainSoftData.MenuWheelSelectMode)
                     . sld(GetLang("轮盘大小"), "WheelScaleCon", "WheelScaleVal", MainSoftData.MenuWheelScale, 50, 200, 10), "0", "", "wheel")
-        uiPanelCard := card(GetLang("界面宏-浮窗"), "&#xE737;", tog(GetLang("界面激活时显示"), "UIPanelShowOnActiveCon", MainSoftData.UIPanelShowOnActive)
+        uiPanelCard := card(GetLang("宏浮窗"), "&#xE737;", tog(GetLang("界面激活时显示"), "UIPanelShowOnActiveCon", MainSoftData.UIPanelShowOnActive)
                     . sld(GetLang("按钮宽度"), "UIPanelBtnWidthCon", "UIPanelBtnWidthVal", MainSoftData.UIPanelBtnWidth, 40, 250, 5)
                     . sld(GetLang("按钮高度"), "UIPanelBtnHeightCon", "UIPanelBtnHeightVal", MainSoftData.UIPanelBtnHeight, 20, 60, 2)
                     . sld(GetLang("每行个数"), "UIPanelColsCon", "UIPanelColsVal", MainSoftData.UIPanelCols, 1, 6, 1)
@@ -904,17 +906,31 @@
         for al in AiAssist.AccessLabels
             aiAccessNames.Push(GetLang(al))
         aiModelXaml := ""
-        for mi in AiAssist.ModelListArr()
-            aiModelXaml .= '<ComboBoxItem Content="' this._XmlEsc(String(mi)) '"/>'
+        for mi in AiAssist.ModelListArr() {
+            chosen := MainSoftData.AiProvider == "local" && mi == MainSoftData.AiModel
+            aiModelXaml .= '<ComboBoxItem Content="' this._XmlEsc(String(mi)) '"' (chosen ? ' IsSelected="True"' : '') '/>'
+        }
         this._setSearchPage := "extensions"
+        knowledgeRow := '<StackPanel Orientation="Horizontal"><TextBlock Name="AiKnowledgeDate" Text="' this._XmlEsc(AiUserKnowledge.Status()) '" Width="' optionWidth '" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource TextSub}"/>'
+        for entry in [["Refresh", "E72C", GetLang("刷新")], ["File", "E8A5", GetLang("添加文件")], ["Directory", "E8F4", GetLang("添加目录")],
+            ["Index", "E8FD", GetLang("打开索引清单")], ["Folder", "E8DA", GetLang("打开目录")]] {
+            tip := this._XmlEsc(entry[3])
+            glyph := '<TextBlock Text="&#x' entry[2] ';" HorizontalAlignment="Center" VerticalAlignment="Center"/>'
+            if (entry[1] == "File")
+                glyph := '<Grid Width="20" Height="20">' glyph '<Border Background="{DynamicResource InputBg}" CornerRadius="5" Width="10" Height="10" HorizontalAlignment="Right" VerticalAlignment="Bottom"><TextBlock Text="&#xE710;" FontSize="9" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border></Grid>'
+            gap := entry[1] == "Refresh" ? 8 : 6
+            knowledgeRow .= '<Button Name="BtnKnowledge' entry[1] '" FontFamily="' iconFont '" FontSize="15" Width="32" Height="32" MinWidth="32" MinHeight="32" Padding="0" Margin="' gap ',0,0,0" ToolTip="' tip '" AutomationProperties.Name="' tip '">' glyph '</Button>'
+        }
+        knowledgeRow .= '</StackPanel>'
         aiCard := card(GetLang("若小兔"), "&#xE99A;", cmb(GetLang("模型商"), "AiProviderCon", aiProviderNames, AiAssist.ProviderIndex(MainSoftData.AiProvider) - 1, true)
                     . '<StackPanel Name="AiRemoteFields" IsEnabled="' (MainSoftData.AiProvider == "local" ? "False" : "True") '" Opacity="' (MainSoftData.AiProvider == "local" ? "0.5" : "1") '">'
-                    . row(GetLang("API URL"), '<TextBox Name="AiBaseUrlCon" Width="350" HorizontalAlignment="Left" Text="' this._XmlEsc(MainSoftData.AiApiBaseUrl) '" Height="32" MinHeight="32" Padding="6,0,18,0" VerticalContentAlignment="Center" FontSize="12" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>')
-                    . row(GetLang("API Key"), '<PasswordBox Name="AiApiKeyCon" Width="350" HorizontalAlignment="Left" Password="' this._XmlEsc(MainSoftData.AiApiKey) '" Height="32" MinHeight="32" Padding="6,0,18,0" VerticalContentAlignment="Center" FontSize="12" Background="{DynamicResource InputBg}" Foreground="{DynamicResource InputText}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>')
+                    . row(GetLang("API URL"), '<TextBox Name="AiBaseUrlCon" Width="' apiFieldWidth '" HorizontalAlignment="Left" Text="' this._XmlEsc(MainSoftData.AiApiBaseUrl) '" Height="32" MinHeight="32" Style="{StaticResource RmtSingleLineTextBox}" VerticalContentAlignment="Center" FontSize="12" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>')
+                    . row(GetLang("API Key"), '<PasswordBox Name="AiApiKeyCon" Width="' apiFieldWidth '" HorizontalAlignment="Left" Password="' this._XmlEsc(MainSoftData.AiApiKey) '" Height="32" MinHeight="32" VerticalContentAlignment="Center" FontSize="12" Background="{DynamicResource InputBg}" Foreground="{DynamicResource InputText}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>')
                     . '</StackPanel><TextBlock Name="AiLocalHint" Text="' this._XmlEsc(GetLang("本地模型免 API Key，首次使用自动下载推理组件。")) '" TextWrapping="Wrap" Margin="0,6,0,8" Foreground="{DynamicResource TextSub}" Visibility="' (MainSoftData.AiProvider == "local" ? "Visible" : "Collapsed") '"/>'
                     . row(GetLang("模型列表"), '<Grid HorizontalAlignment="Left"><Grid.ColumnDefinitions><ColumnDefinition Width="' optionWidth '"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><ComboBox Name="AiModelCon" IsEditable="True" Text="' this._XmlEsc(MainSoftData.AiModel) '" Height="32" MinHeight="32" VerticalContentAlignment="Center" FontSize="12" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1">' aiModelXaml '</ComboBox><Button Grid.Column="1" Name="BtnAiRefreshModels" Content="&#xE72C;" FontFamily="' iconFont '" FontSize="14" Width="32" Height="32" MinWidth="32" MinHeight="32" Padding="0" Margin="8,0,0,0" ToolTip="' this._XmlEsc(GetLang("刷新")) '"/></Grid>')
                     . cmb(GetLang("写入权限"), "AiAccessCon", aiAccessNames, MainSoftData.AiAccessMode, false, ""
-                        , ["只能读取文件和配置。", "写入仅限软件目录。", "读写不限路径，可执行命令和脚本。"], 132), "0", "", "aiAssist")
+                        , ["只能读取文件和配置。", "写入仅限软件目录。", "读写不限路径，可执行命令和脚本。"], 132)
+                    . row(GetLang("自定义知识库"), knowledgeRow), "0", "", "aiAssist")
 
         this._setSearchPage := "extensions"
         ; 自定义目标紧跟下拉框；空值占位由 WPF 绑定控制，输入时不修改实际文本。
@@ -940,9 +956,9 @@
             cmb(GetLang("翻译引擎"), "CmbLiveSubtitleEngine", GetLangArr(["本地引擎", "云端引擎"]), (_tcCurrentEngine = TranslationCoreClient.ENGINE_CLOUD ? 2 : 1))
             . cmb(GetLang("目标语言"), "CmbLiveSubtitleTargetLang", ["繁體中文", "简体中文", "English", "日本語", "한국어"], tcLangIdx)
             . cmb(GetLang("声音来源"), "CmbLiveSubtitleAudioSource", GetLangArr(["电脑声音", "麦克风", "全部接收"]), tcAudioIdx)
-            . row(GetLang("接口地址"), '<TextBox Name="EditLiveSubtitleEndpoint" Style="{StaticResource RmtSingleLineTextBox}" Text="' this._XmlEsc(_tcEndpoint) '" Width="240" Height="32" MinHeight="32" VerticalContentAlignment="Center" FontSize="12" Background="{DynamicResource InputBg}" Foreground="{DynamicResource InputText}" CaretBrush="{DynamicResource InputText}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>')
-            . row("API Key", '<TextBox Name="EditLiveSubtitleApiKey" Style="{StaticResource RmtSingleLineTextBox}" Text="' this._XmlEsc(_tcApiKey) '" Width="240" Height="32" MinHeight="32" VerticalContentAlignment="Center" FontSize="12" Background="{DynamicResource InputBg}" Foreground="{DynamicResource InputText}" CaretBrush="{DynamicResource InputText}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>')
-            . row(GetLang("模型名称"), '<TextBox Name="EditLiveSubtitleModel" Style="{StaticResource RmtSingleLineTextBox}" Text="' this._XmlEsc(_tcModel) '" Width="240" Height="32" MinHeight="32" VerticalContentAlignment="Center" FontSize="12" Background="{DynamicResource InputBg}" Foreground="{DynamicResource InputText}" CaretBrush="{DynamicResource InputText}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>')
+            . row(GetLang("接口地址"), '<TextBox Name="EditLiveSubtitleEndpoint" Style="{StaticResource RmtSingleLineTextBox}" Text="' this._XmlEsc(_tcEndpoint) '" Width="' apiFieldWidth '" Height="32" MinHeight="32" VerticalContentAlignment="Center" FontSize="12" Background="{DynamicResource InputBg}" Foreground="{DynamicResource InputText}" CaretBrush="{DynamicResource InputText}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>')
+            . row("API Key", '<TextBox Name="EditLiveSubtitleApiKey" Style="{StaticResource RmtSingleLineTextBox}" Text="' this._XmlEsc(_tcApiKey) '" Width="' apiFieldWidth '" Height="32" MinHeight="32" VerticalContentAlignment="Center" FontSize="12" Background="{DynamicResource InputBg}" Foreground="{DynamicResource InputText}" CaretBrush="{DynamicResource InputText}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>')
+            . row(GetLang("模型名称"), '<TextBox Name="EditLiveSubtitleModel" Style="{StaticResource RmtSingleLineTextBox}" Text="' this._XmlEsc(_tcModel) '" Width="' optionWidth '" Height="32" MinHeight="32" VerticalContentAlignment="Center" FontSize="12" Background="{DynamicResource InputBg}" Foreground="{DynamicResource InputText}" CaretBrush="{DynamicResource InputText}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>')
             . num(GetLang("字幕字号"), "EditLiveSubtitleFontSize", _tcFontSize, GetLang("实时字幕悬浮窗字体大小 (10-36)。")), "0,10,0,0", "", "live_subtitle")
         moduleCard := card(GetLang("模块设置"), "&#xEA86;", cmb(GetLang("Excel打开方式"), "CmbExcelBackend", GetLangArr(["C# DLL", "AHK（兼容）"]), MainSoftData.ExcelBackend, false, ""
                         , ["默认方式，优先连接已打开的工作簿。", "使用原有 AHK 读写方式。"], 132), "0,10,0,0", "", "modules")
@@ -980,7 +996,7 @@
             . '<Grid Grid.Column="1"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>'
             ; 搜索框与内容区左右对齐：内容区左缘 = ScrollViewer 的 5 + page() 的 12 = 17。
             ; 右侧要让出滚动条的宽度（约 17），否则搜索框会比内容区右缘多出一截。
-            ; 占位提示的左边距按 RmtSingleLineTextBox 的内边距（1.5）对齐，避免压住输入文字。
+            ; 占位提示与输入文字起点对齐。
             ; 与其它输入框一致，显式绑定主题色：RmtSingleLineTextBox 只定义内边距，
             ; 不改色，不写这些属性就会用引擎内置的默认配色，不跟随主题。
             . '<Grid Margin="17,8,29,4"><TextBox Name="SetSearch" Style="{StaticResource RmtSingleLineTextBox}" VerticalContentAlignment="Center" FontSize="12" Height="32" MinHeight="32" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>'
@@ -1162,6 +1178,8 @@
         this._Bind("AiApiKeyCon", "LostFocus", ObjBindMethod(this, "OnTextEdit", "AiApiKey"))
         this._Bind("AiModelCon", "LostFocus", ObjBindMethod(this, "OnAiModelChanged"))
         this._Bind("AiAccessCon", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "AiAccessMode"))
+        for action in ["Refresh", "File", "Directory", "Index", "Folder"]
+            this._Bind("BtnKnowledge" action, "Click", ObjBindMethod(AiUserKnowledge, "Action", StrLower(action)))
         this._Bind("BtnAiRefreshModels", "Click", ObjBindMethod(this, "OnAiRefreshModels"))
 
         ; ---- 设置中心：主题（预设 + 颜色 1~14）----

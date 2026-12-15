@@ -1,7 +1,7 @@
 #Requires AutoHotkey v2.0
 
 ; 上传分享（极简版）：入口自带分享包/名称/级别，用户只可改名称+可选说明
-; 论坛 API Key 在主窗口「设置」页配置（ini: ShareApiKey / ShareApiUser），窗口内不再出现授权区
+; 论坛 API Key 在主窗口「设置」页配置（TOML: ShareApiKey / ShareApiUser），窗口内不再出现授权区
 ; 发帖正文首楼嵌 ```json 元数据块（与迁移脚本同格式，level 用中文与标签一致）
 class ShareUploadGui {
     static instances := Map()
@@ -294,7 +294,7 @@ class ShareUploadGui {
         ver := ""
         try ver := Trim(String(this.ui.Query("VerInput>Text")))
 
-        ; 鉴权：凭据来自设置页的「登录论坛」授权（或手动写进 ini 的管理员 Key）
+        ; 鉴权：凭据来自设置页的「登录论坛」授权（或手动写进 TOML 的管理员 Key）
         apiKey := GetShareApiKey()
         if (apiKey == "") {
             this._SetStatus(GetLang("请先在「设置」页点「登录论坛」完成授权"), "err")

@@ -26,10 +26,10 @@ class MacroItem {
         this.StartTipSound := 1 ;开始提示音 1.无   2.触发提示  3.循环首次提示
         this.EndTipSound := 1   ;结束提示音 1.无   2.结束提示  3.循环结束提示
         this.StopTipSound := 1  ;终止提示音 1.无   2.终止提示
-        this.IcoPath := ""      ;菜单宏ICO路径
+        this.IcoPath := ""      ;轮盘宏ICO路径
         this.VoiceKeywords := "" ;语音触发关键词（多个用英文逗号 , 分隔）
         this.BindWindow := "{模块窗口绑定}"   ;新宏默认继承所属模块；运行时解析，父级修改自动生效
-        this.FoldID := ""       ;所属折叠框 ID（FoldInfo 的 ID 引用，替代 IndexSpanArr 范围）
+        this.FoldID := ""       ;所属模块 ID，对应 MacroFold.ID
         this.Breakpoints := ""  ;断点集合：命令签名串，规范化 ",sig1,sig2,"（首尾逗号便于无歧义包含判定）
 
         ; ===== 运行时状态（原平行数组） =====
@@ -49,25 +49,25 @@ class MacroItem {
 }
 
 ; ============================================================
-; 折叠框对象（MacroFold）—— 替代 ItemFoldInfo 平行数组 + IndexSpanArr
-; 每个折叠框一个对象，ID 全局唯一；条目通过 MacroItem.FoldID 归属
+; 模块对象（MacroFold）—— 替代 ItemFoldInfo 平行数组 + IndexSpanArr
+; 每个模块一个对象，ID 全局唯一；条目通过 MacroItem.FoldID 归属
 ; ============================================================
 class MacroFold {
     __New() {
-        this.ID := ""               ;折叠框唯一 ID
+        this.ID := ""               ;模块唯一 ID
         ; 模块种类：Trigger/Wheel/Panel/Replace；空值由所属表推断（旧配置兼容）。
         ; 模块级触发键的含义、条目渲染、浮窗位置是否落盘都以它为准，不再依赖表 Symbol。
         this.Kind := ""
         this.GroupID := "g1"        ;管理分组；仅影响列表筛选，不参与触发与启用判断
-        this.Remark := ""           ;折叠框备注
-        this.FrontInfo := ""        ;折叠框前台信息
+        this.Remark := ""           ;模块备注
+        this.FrontInfo := ""        ;模块前台信息
         this.ForbidState := false   ;禁用状态
         this.FoldState := false     ;折叠状态
         ;§2 模块独立开关：按下该快捷键切换本模块启用/禁用（实时经热键重绑 + HotReloadBus 生效）
         this.ForbidHotkey := ""     ;模块启用/禁用开关快捷键（自定义，空=不启用）
-        ;菜单栏功能
+        ;轮盘宏和浮窗宏模块触发设置
         this.TKType := 4            ;触发类型
-        this.TK := ""               ;触发按键，菜单栏功能
+        this.TK := ""               ;模块触发键
         this.GestureTK := ""        ;打开菜单轮盘或界面浮窗的手势
         this.TriggerSource := ""    ;空值兼容旧版同时配置按键与手势
         this.TriggerBindings := Map()
@@ -75,7 +75,7 @@ class MacroFold {
         this.VoiceKeywords := ""
         this.HoldTime := 500        ;时间参数（长按=长按时间，双击=双击间隔）
         this.UnorderedTrigger := false  ;顺序触发
-        ; 界面宏浮窗位置（仅 UI 表使用并落盘）
+        ; 浮窗位置，仅浮窗宏模块保存
         this.PosMode := 0           ; 0 相对坐标  1 绝对坐标（屏幕坐标）
         this.Anchor := 6            ; 0左上 1左中 2左下 3中上 4中心 5中下 6右上 7右中 8右下
         this.OffsetX := -50         ; 相对坐标偏移 X
@@ -111,7 +111,7 @@ class TableItem {
         this.OffSetPosY := 0        ;   偏移值
         this.AllConArr := []        ;   table中所有的con
         this.AllGroup := []         ; table中所有的group
-        this.FoldBtnArr := []       ;折叠筐按钮
+        this.FoldBtnArr := []       ;模块按钮
         this.ConIndexMap := Map()
     }
 
@@ -266,7 +266,7 @@ class MainConfig {
         this.NoVariableTip := false     ; 未找到变量时是否弹窗提醒
         this.BusinessLog := true        ; 宏执行通道开关（Log\Macro：宏运行流水）
 
-        ; ========== 日志与错误（C 项阶段5）==========
+        ; ========== 日志与错误==========
         this.SysLogMinLevel := "warn,error" ; 系统日志写入级别（软件通道），逗号分隔
         this.LogChannelLevels := ""     ; 各日志通道级别（channel=levels;…，空=用默认）
         this.LogWarnMode := 1           ; 警告提示方式 0=不提示 1=气泡 2=弹窗
@@ -284,7 +284,6 @@ class MainConfig {
         this.AiAccessMode := 2          ; 1=只读 2=工作区 3=完全访问
         this.AiMcpEnabled := false      ; 旧MCP暂停期间默认停用，修复后可启用
         this.AiMcpServerPath := ""      ; 空=软件自带RMTMcps.exe
-        this.AiApprovalMode := 3        ; 指令审批固定为完全访问。
         this.AiPanelWidth := 380        ; 扩展面板宽度（应用保存后记住）
         this.LogicTreeBranchSplit := false  ; 逻辑树真假分支左右分栏
 
@@ -456,7 +455,7 @@ class SoftData {
         this.SpecialTableItem := TableItem()    ;特别的TableItem，用于编辑器模式测试指令
 
         ; ========== 连续触发按键 ==========
-        ;这些按键不会重复触发按下的按键宏，特别标记特殊处理
+        ;这些按键不会连续触发「按下」，需单独处理。
         this.ContinueKeyMap := Map("LButton", "LButton", "~LButton", "LButton", "RButton", "RButton", "~RButton",
             "RButton", "MButton", "MButton", "~MButton", "MButton", "XButton1", "XButton1", "~XButton1", "XButton1",
             "XButton2", "XButton2", "~XButton2", "XButton2")
@@ -493,7 +492,7 @@ class SoftData {
         this.CurSettingName := ""       ;当前配置名称
 
         ; ========== 热键绑定 ==========
-        this.TriggerKeyMap := Map()     ;所有的按键宏，包括软件自身的快捷键
+        this.TriggerKeyMap := Map()     ;所有的键鼠触发的宏，包括软件自身的快捷键
 
         ; ========== 手柄宏 ==========
         this.HasJoyMacro := false       ;含有手柄宏，手柄宏启动时需要初始化手柄（操作系统会提示，有点嘈）
@@ -1134,7 +1133,7 @@ class DeltaMoveData {
         this.DeltaY := 0            ;Y 相对位移（支持 {变量}）
         this.Count := 1             ;偏移次数（支持 {变量}）
         this.Interval := 0          ;每次间隔 ms（支持 {变量}）
-        ; 错误处理（影刀模式，阶段5）
+        ; 指令出错时的处理方式与重试参数
         this.ErrMode := "stop"
         this.ErrRetryCount := 3
         this.ErrRetryInterval := 500
@@ -1378,9 +1377,7 @@ class WaitData {
     __New() {
         this.ConditionOperandsVersion := 1
         this.SerialStr := ""
-        ; 等待变量值 等待按键按下 等待按键松开 等待屏幕变化 等待鼠标移动 等待鼠标停止移动 等待剪切板变化
-        ; 等待进程存在 等待进程关闭 等待窗口存在 等待窗口激活 等待窗口屏幕变化 等待窗口大小变化
-        ; 等待窗口关闭 等待窗口最小化 等待文件存在 等待文件删除 等待文件变化 等待时间 等待时间区间
+        ; WaitType 保存完整条件键。界面的等待对象由条件反查。
         this.WaitType := "等待时间"
         this.Conditions := []       ; {Variable, Operator, Value}
         this.ConditionLogic := "且"
@@ -1393,10 +1390,10 @@ class WaitData {
         this.TimeoutAction := TimeoutPolicy.DefaultAction
         this.TimeoutStatusVar := TimeoutPolicy.DefaultStatusVar
         this.ProcessTargetType := "进程名"
-        this.Param1 := ""           ; 主参数：变量名/按键名/进程名/窗口信息/文件路径/日期值
-        this.Param2 := ""           ; 次参数：期望值 / 日期单位（分钟|小时|天|具体时间|时间变量）
+        this.Param1 := ""           ; 按键文本、进程名或 PID、窗口信息、文件路径，或首条变量条件的左值
+        this.Param2 := ""           ; 首条变量条件的右值，完整条件保存在 Conditions
         this.Param3 := ""
-        this.StartPosX := 0         ; 范围（屏幕/窗口变化类）
+        this.StartPosX := 0         ; 屏幕变化区域，窗口画面变化直接使用客户区
         this.StartPosY := 0
         this.EndPosX := A_ScreenWidth
         this.EndPosY := A_ScreenHeight
@@ -1410,8 +1407,8 @@ class ArrayData {
         this.Type := "创建"
         this.Name := "Arr"
         this.InitArr := [1, 2, 3, 4, 5, 6, 7, 8, 9]
-        this.MainIndex := 0
-        this.ArgsIndex := 1
+        this.MainIndex := 0     ; 子数组，0 表示未勾选，勾选后默认选第 1 个
+        this.ArgsIndex := 1     ; 索引，指向所选数组中的元素
         this.ArgsType := "变量或值"
         this.ArgsName := "Item"
         this.SaveType := "变量"
@@ -1428,21 +1425,21 @@ class RMTCMDData {
         ; §2 禁用模块/取消禁用模块 参数：目标表符号 + 目标模块路径身份（FoldID，如 Normal.Module1）
         this.TableSymbol := ""    ; 目标表符号（Normal/String/Menu/UI/Voice/Timing/SubMacro/Replace）
         this.FoldID := ""         ; 目标模块路径身份
-        ; 错误处理（影刀模式，阶段5）
+        ; 指令出错时的处理方式与重试参数
         this.ErrMode := "stop"
         this.ErrRetryCount := 3
         this.ErrRetryInterval := 500
     }
 }
 
-; 间隔指令配置（阶段5：纯文本指令迁移到配置文件模式）
+; 编号间隔的配置，行内间隔直接解析时间参数
 class IntervalData {
     __New() {
         this.SerialStr := ""
         this.Type := "固定"            ;固定 随机
-        this.Time1 := "500"       ; 时间1（固定时为唯一时间）
-        this.Time2 := "1000"      ; 时间2（随机范围上界）
-        ; 错误处理（影刀模式，阶段5）
+        this.Time1 := "500"       ; 时间A，固定时长或随机下限（毫秒）
+        this.Time2 := "1000"      ; 时间B，随机上限（毫秒）
+        ; 指令出错时的处理方式与重试参数
         this.ErrMode := "stop"    ; stop/ignore/retry
         this.ErrRetryCount := 3
         this.ErrRetryInterval := 500
@@ -1457,14 +1454,14 @@ class MoveDataConfig {
         this.PosY := 0
         this.Speed := 90          ; 界面速度 0~100
         this.MoveMode := "绝对移动"
-        ; 错误处理（影刀模式，阶段5）
+        ; 指令出错时的处理方式与重试参数
         this.ErrMode := "stop"
         this.ErrRetryCount := 3
         this.ErrRetryInterval := 500
     }
 }
 
-; 按键指令配置（阶段5：纯文本指令迁移到配置文件模式）
+; 编号按键的配置，包含屏幕和目标窗口两种操作方式
 class KeyDataConfig {
     __New() {
         this.SerialStr := ""
@@ -1485,7 +1482,7 @@ class KeyDataConfig {
         ;   摇杆 LX/LY/RX/RY 取 -100..100（0=中心）；扳机 LT/RT 取 0..100
         this.IsAxis := 0          ; 0普通按键 1轴模拟量指令
         this.AxisValue := 0       ; 轴目标值（指令层 ±100 / 0..100）
-        ; 错误处理（影刀模式，阶段5）
+        ; 指令出错时的处理方式与重试参数
         this.ErrMode := "stop"
         this.ErrRetryCount := 3
         this.ErrRetryInterval := 500

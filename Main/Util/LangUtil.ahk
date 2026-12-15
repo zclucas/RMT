@@ -19,7 +19,7 @@ LangCmdKeyArr := [
     "输出", "提示", "运行", "运行Pro", "循环", "宏操作", "变量", "变量提取", "如果", "如果Pro", "运算", "RMT指令", "后台鼠标", "后台按键",
     "等待", "等待确定", "时间", "倒计时", "按键检测", "窗口管理", "窗口信息", "调整窗口", "窗口操作", "进程管理", "注释", "区块注释", "抓图",
     "循环次数", "宏循环次数", "运行时坐标X", "运行时坐标Y", "运行时窗口坐标X", "运行时窗口坐标Y", "按下", "松开", "点击", "创建", "克隆", "删除", "包含",
-    "取值", "赋值", "插入", "追加", "移除", "移除最后", "长度", "变量或值", "数组", "文本分割", "文本提取", "文本替换", "去除空格",
+    "取值", "赋值", "插入", "追加", "移除", "移除最后", "长度", "变量或值", "数组", "文本分割", "文本提取", "文本替换", "数组转JSON", "JSON转数组", "去除空格",
     "时间戳处理", "自定义格式", "提取时间量", "提取所有时间量", "日期时间", "日期", "时刻",
     "大小写转换", "文本统计", "去除前空白字符", "去除后空白字符", "去除前后空白字符", "去除所有空白字符", "全部大写", "全部小写",
     "首字母大写", "字符数", "单词数", "行数", "数字提取", "字母提取", "中文提取", "内容分割", "定长分割", "当前宏",
@@ -169,7 +169,7 @@ LangKeysInit() {
     }
 }
 
-ReadLanguageFile(path) {
+ReadLanguageFile(path, wanted := 0) {
     translations := Map()
     file := FileOpen(path, "r", "UTF-8")
     try {
@@ -179,11 +179,15 @@ ReadLanguageFile(path) {
             if (eqPos <= 1)
                 continue
             rawKey := StrReplace(SubStr(line, 1, eqPos - 1), "\=", "=")
+            if (wanted && !wanted.Has(rawKey) && !wanted.Has(Trim(rawKey)) && !InStr(rawKey, "``n", true))
+                continue
             val := SubStr(line, eqPos + 1)
             if (InStr(rawKey, "``n", true)) {
                 rawKey := StrReplace(rawKey, "``n", "`n", true)
                 val := StrReplace(val, "``n", "`n", true)
             }
+            if (wanted && !wanted.Has(rawKey) && !wanted.Has(Trim(rawKey)))
+                continue
             translations[rawKey] := val
             trimmedKey := Trim(rawKey)
             if (trimmedKey != rawKey && !translations.Has(trimmedKey))
@@ -195,10 +199,40 @@ ReadLanguageFile(path) {
     return translations
 }
 
-InstalledLanguageMaps() {
+; Worker 只保留已查询的指令和选项。按文件保留顺序，避免不同语言同名时改变匹配优先级。
+InstalledLanguageMaps(keys) {
     static cache := Map()
     if (!IsSet(LangDir) || LangDir == "")
         return []
+    global WorkerLanguageCache
+    if (IsSet(WorkerLanguageCache)) {
+        if (!WorkerLanguageCache.Has(LangDir))
+            WorkerLanguageCache[LangDir] := {seen: Map(), files: Map(), ordered: []}
+        entry := WorkerLanguageCache[LangDir]
+        missing := Map()
+        for key in keys {
+            if (!entry.seen.Has(key))
+                missing[key] := true
+        }
+        if (missing.Count) {
+            loop files, LangDir "\*.txt" {
+                if (A_LoopFileName == "简中.txt" || A_LoopFileName == "中文.txt")
+                    continue
+                path := A_LoopFileFullPath
+                if (!entry.files.Has(path)) {
+                    entry.files[path] := Map()
+                    entry.ordered.Push(entry.files[path])
+                }
+                try {
+                    for key, val in ReadLanguageFile(path, missing)
+                        entry.files[path][key] := val
+                }
+            }
+            for key in missing
+                entry.seen[key] := true
+        }
+        return entry.ordered
+    }
     if (!cache.Has(LangDir)) {
         maps := []
         loop files, LangDir "\*.txt" {
@@ -224,7 +258,7 @@ GetConfigKey(value, keys) {
         if (label == Trim(GetLang(key)))
             return key
     }
-    for translations in InstalledLanguageMaps() {
+    for translations in InstalledLanguageMaps(keys) {
         for key in keys {
             if (label == Trim(translations.Get(key, "")))
                 return key
@@ -355,7 +389,7 @@ CommandLanguageIndex(reset := false) {
             aliases[key][label] := true
     }
     maps := [LangKeyMap]
-    maps.Push(InstalledLanguageMaps()*)
+    maps.Push(InstalledLanguageMaps(CommandNames())*)
     for translations in maps {
         for name in CommandNames() {
             label := Trim(translations.Get(name, ""))

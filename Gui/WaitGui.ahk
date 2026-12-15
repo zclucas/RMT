@@ -1,7 +1,7 @@
 #Requires AutoHotkey v2.0
 
 ; =====================================================================
-; 等待编辑器（§16）—— XAML 迁移版（独立实现）
+; 等待指令编辑器。先选等待对象，再选该对象的条件。
 ; 公开接口保持：ShowGui(cmd) / SureBtnAction / OwnerHwnd / ParentTile
 ; 各类等待共用条件编辑入口，时间等待与区间判断复用时间执行逻辑。
 ; =====================================================================
@@ -25,8 +25,8 @@ class WaitGui {
         this._closed := true
         this.Data := ""
         this.SerialStr := ""
-        this.WaitTypeKeys := []
-        this._currentGroup := ""
+        this._conditionKeys := []
+        this._waitObject := ""
         this._loading := false
         this._areaPreview := ScreenAreaPreview(WaitGui.MinScreenAreaSize)
         this._previewShowing := false
@@ -46,7 +46,7 @@ class WaitGui {
         this._loading := true
         try this.Init(cmd)
         finally this._loading := false
-        this.OnTypeChange()
+        this.OnWaitConditionChange()
         this._ShowWindow()
     }
 
@@ -80,7 +80,7 @@ class WaitGui {
         types := body.Add("Grid")
         types.Cols("*", 16, "*")
         typeRow := CmdEditorForm.Row(types, "等待对象")
-        this._Choice(typeRow, "WaitTypeCon", WaitGroupNames()).Grid_Column(1)
+        this._Choice(typeRow, "WaitTypeCon", WaitObjectNames()).Grid_Column(1)
         conditionRow := CmdEditorForm.Row(types, "条件", "WaitConditionRow", "CommandRightLabel", "Center", "WaitConditionLabel").Grid_Column(2)
         CmdEditorForm.Combo(conditionRow, "WaitConditionCon").Grid_Column(1)
         logicRow := CmdEditorForm.Row(types, "条件关系", "VarLogicRow", "CommandRightLabel", , , GetLang("选择全部条件成立，或任一条件成立。"))
@@ -90,11 +90,12 @@ class WaitGui {
         pStack := body.Add("Grid")
 
         CmdEditorForm.ConditionPanel(pStack, "VarPanel", "VarScroll", "VarRows", "BtnAddVar")
+            .Find("VarScroll").Height(5 * (Ceil(28 * XAMLHost.GetUiScale()) + 4))
 
         ; 按键面板
         kp := pStack.Add("StackPanel").Name("KeyPanel").Visibility("Collapsed")
-        keyRow := CmdEditorForm.Row(kp, "按键").Add("Grid").Grid_Column(1)
-        keyRow.Cols("*", 6, "Auto", 6, "Auto")
+        keyRow := CmdEditorForm.StretchRow(CmdEditorForm.Row(kp, "按键")).Add("Grid").Grid_Column(1)
+        keyRow.Cols(CmdEditorForm.FieldWidth, 6, "Auto", 6, "Auto")
         CmdEditorForm.TextBox(keyRow, "KeyCon")
         CmdEditorForm.IconButton(keyRow, "BtnPickKey", 0xE92E, "键盘按键选择").Grid_Column(2).FontSize(18)
         CmdEditorForm.IconButton(keyRow, "BtnPickJoy", 0xE7FC, "手柄按键选择").Grid_Column(4).FontSize(18)
@@ -102,23 +103,21 @@ class WaitGui {
         keyOptions.Cols("*", 16, "*")
         mode := CmdEditorForm.Row(keyOptions, "检测方式")
         this._Choice(mode, "KeyCheckTypeCon", []).Grid_Column(1)
-        state := CmdEditorForm.Row(keyOptions, "状态模式", "", "CommandRightLabel", , , GetLang("物理状态看实际按键，逻辑状态看系统收到的输入。")).Grid_Column(2)
+        state := CmdEditorForm.Row(keyOptions, "状态模式", "KeyStateRow", "CommandRightLabel", , , GetLang("物理状态看实际按键，逻辑状态看系统收到的输入。")).Grid_Column(2)
         this._Choice(state, "KeyStateTypeCon", CmdEnumStateNames()).Grid_Column(1)
 
         ; 范围面板：起始X/Y、终止X/Y
         rp := pStack.Add("Grid").Name("RangePanel").Margin("0,4").Visibility("Collapsed")
-        rp.Rows("30", "30")
-        columns := rp.Add("Grid.ColumnDefinitions")
-        columns.Add("ColumnDefinition").Width("Auto").SharedSizeGroup("CommandLabel")
-        columns.Add("ColumnDefinition").Width("Auto")
-        columns.Add("ColumnDefinition").Width(8)
-        columns.Add("ColumnDefinition").Width("Auto")
-        preview := rp.Add("Button").Name("BtnPreviewArea").Grid_RowSpan(2).Cursor("Hand")
-            .ToolTip(GetLang("框选范围预览")).Margin("-7,0,8,0")
+        rp.Rows("32", "32")
+        rp.Cols(CmdEditorForm.LabelWidth(), CmdEditorForm.FieldWidth, 8, CmdEditorForm.FieldWidth)
+        preview := rp.Add("Button").Name("BtnPreviewArea").Grid_RowSpan(2)
+            .HorizontalAlignment("Stretch").VerticalAlignment("Stretch").Cursor("Hand").Focusable("False")
+            .ToolTip(GetLang("框选范围预览")).Tag("0")
             .HorizontalContentAlignment("Left").VerticalContentAlignment("Stretch")
-            .Tag("0").Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
-        preview.InjectResources(ScreenAreaPreview.ButtonStyle())
-        labels := preview.Add("Grid").IsHitTestVisible("False")
+            .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
+        preview.InjectResources(ScreenAreaPreview.ButtonStyle(true))
+        preview.Width("Auto").Margin("-7,0,4,0").SnapsToDevicePixels("True").UseLayoutRounding("True")
+        labels := preview.Add("Grid").HorizontalAlignment("Stretch").VerticalAlignment("Stretch").IsHitTestVisible("False")
         labels.Rows("*", "*")
         CmdEditorForm.Label(labels, "起始坐标").VerticalAlignment("Center").Foreground("{DynamicResource TextMain}")
         CmdEditorForm.Label(labels, "终止坐标").Grid_Row(1).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}")
@@ -126,14 +125,14 @@ class WaitGui {
             for j, axis in ["X", "Y"] {
                 rp.Add("ComboBox").Grid_Row(i - 1).Grid_Column(2 * j - 1).Name(endpoint "Pos" axis)
                     .Height(28).MinHeight(28).VerticalAlignment("Center")
-                    .Width("{Binding ActualWidth, ElementName=WaitTypeCon}").HorizontalAlignment("Left").Margin("-2,0,2,0").IsEditable("True")
+                    .HorizontalAlignment("Stretch").IsEditable("True")
             }
         }
 
         ; 进程面板
         proc := pStack.Add("StackPanel").Name("ProcPanel").Visibility("Collapsed")
-        pp := CmdEditorForm.Row(proc, "匹配方式").Add("Grid").Grid_Column(1)
-        pp.Cols("*", 16, "1.6*")
+        pp := CmdEditorForm.StretchRow(CmdEditorForm.Row(proc, "匹配方式")).Add("Grid").Grid_Column(1)
+        pp.Cols(CmdEditorForm.FieldWidth, 16, CmdEditorForm.FieldWidth)
         this._Choice(pp, "ProcTargetTypeCon", WaitGui.ProcessTargetTypes)
         CmdEditorForm.Combo(pp, "ProcCon", true).Grid_Column(2)
         CmdEditorForm.Combo(pp, "ProcPidCon", true).Grid_Column(2).Visibility("Collapsed")
@@ -210,8 +209,8 @@ class WaitGui {
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCancelClick"))
         BindCmdEditorChrome(this.ui, "#指令手册/等待", this.TriggerConfirmation.Bind(this), "!l", "", this.OnClickPickArea.Bind(this))
         this.ui.BatchUpdate(CmdEditorF1Updates("area"))
-        this.ui.OnEvent("WaitTypeCon", "SelectionChanged", ObjBindMethod(this, "OnGroupChange"))
-        this.ui.OnEvent("WaitConditionCon", "SelectionChanged", ObjBindMethod(this, "OnTypeChange"))
+        this.ui.OnEvent("WaitTypeCon", "SelectionChanged", ObjBindMethod(this, "OnWaitObjectChange"))
+        this.ui.OnEvent("WaitConditionCon", "SelectionChanged", ObjBindMethod(this, "OnWaitConditionChange"))
         this.ui.OnEvent("ProcTargetTypeCon", "SelectionChanged", this.OnProcessTargetChange.Bind(this))
         this.ui.OnEvent("TimeKindCon", "SelectionChanged", ObjBindMethod(this, "OnTimeKindChange"))
         this.ui.OnEvent("BtnAddVar", "Click", ObjBindMethod(this, "OnAddCondition"))
@@ -235,7 +234,7 @@ class WaitGui {
         if (!IsObject(this.ui) || this.ui.id != id)
             return
         XamlWin.OnLoadTheme(this.ui)
-        this.OnTypeChange()
+        this.OnWaitConditionChange()
         this._RebuildConditions(this._initialConditions)
     }
 
@@ -297,16 +296,16 @@ class WaitGui {
         batch.Push({ControlName: comboName, PropertyName: "Text", Value: text})
     }
 
-    _TypeValue() {
+    _SelectedWaitType() {
         v := IsObject(this.ui) ? this.ui.Query("WaitConditionCon>SelectedIndex") : ""
-        if (!IsNumber(v) || Integer(v) < 0 || Integer(v) >= this.WaitTypeKeys.Length)
+        if (!IsNumber(v) || Integer(v) < 0 || Integer(v) >= this._conditionKeys.Length)
             return ""
-        if (this._currentGroup == "确定")
+        if (this._waitObject == "确定")
             return "等待确定"
-        return CmdEnumFromIndex(v, this.WaitTypeKeys)
+        return CmdEnumFromIndex(v, this._conditionKeys)
     }
 
-    _PanelOf(t) {
+    _PanelForWaitType(t) {
         switch t {
             case "等待变量值":
                 return "VarPanel"
@@ -341,8 +340,8 @@ class WaitGui {
             this.Data.WaitType := TimeNormSubMode(old) == "区间判断" ? "等待时间区间" : "等待时间"
             this.Data.TimeConfig := JSON.parse(JSON.stringify(old), , false)
             this.Data.Interval := old.CheckInterval
-            if (this.Data.WaitType == "等待时间")
-                this.Data.TimeoutMs := old.Timeout
+            ; 旧区间判断没有超时上限，保留原有的不匹配处理。
+            this.Data.TimeoutMs := this.Data.WaitType == "等待时间区间" ? 0 : old.Timeout
             if (this.Data.WaitType == "等待时间区间")
                 this.Data.TimeConfig.Param4 := TimeNormMismatch(old.Param4)
             this.SerialStr := AllocateCommandSerial("等待")
@@ -351,6 +350,7 @@ class WaitGui {
             old := this.Data
             this.Data := WaitData()
             this.Data.WaitType := "等待确定"
+            this.Data.TimeoutAction := ""
             this.Data.TimeoutMs := InputField(old, "TimeoutMs", 0)
             this.Data.ConfirmConfig.Type := InputField(old, "Type", "继续")
             this.Data.ConfirmConfig.Prompt := InputField(old, "Prompt", "")
@@ -367,44 +367,47 @@ class WaitGui {
         batch.Push({ControlName: "RemarkCon", PropertyName: "Text", Value: cmdArr.Length >= 2 ? cmdArr[2] : ""})
         confirm := this.Data.ConfirmConfig
         this._confirmMode := InputField(confirm, "Type", "继续")
-        this._SelectType(CurrentCommandChoiceWait(this.Data.WaitType))
+        this._SelectWaitType(CmdEnumWait(this.Data.WaitType))
         batch.Push({ControlName: "ConfirmPrompt", PropertyName: "Text", Value: InputField(confirm, "Prompt", "")})
         for option in WaitGui.ConfirmOptions {
             selected := InputField(confirm, option[1], option[3][1])
             batch.Push({ControlName: "Confirm" option[1], PropertyName: "SelectedIndex", Value: CmdEnumIndex(selected, option[3])})
         }
         action := TimeoutPolicy.Get(this.Data)
-        confirmTimeoutAction := InputField(confirm, "TimeoutAction")
         CommandTimeoutFields.Init(this.ui, this.Data.TimeoutMs, action, this.Data.TimeoutStatusVar, true)
-        keyWait := this._PanelOf(CurrentCommandChoiceWait(this.Data.WaitType)) == "KeyPanel"
+        panel := this._PanelForWaitType(CmdEnumWait(this.Data.WaitType))
+        keyWait := panel == "KeyPanel"
         this._pickedKeyText := keyWait ? this.Data.Param1 : ""
         this._pickedKeys := keyWait ? this.Data.KeyOptions.KeyArr : []
         this._keyDevice := keyWait ? this.Data.KeyDevice : "键盘"
+        if (this._keyDevice == "手柄" && this._pickedKeys.Length)
+            this._pickedKeyText := this._FormatKeyText(this._pickedKeys, true)
         this._keyModes := []
         this._keyModeLabels := []
         batch.Push({ControlName: "KeyCon", PropertyName: "Text", Value: this._pickedKeyText})
-        procWait := this._PanelOf(CurrentCommandChoiceWait(this.Data.WaitType)) == "ProcPanel"
+        procWait := panel == "ProcPanel"
         processMode := procWait ? this.Data.ProcessTargetType : "进程名"
         name := procWait && processMode == "进程名" && this.Data.Param1 != "" ? this.Data.Param1 : "notepad.exe"
         pid := procWait && processMode == "PID" ? this.Data.Param1 : ""
         this._QueueCombo(batch, "ProcCon", GetGuiVarArr("clipboard"), GetLang(name))
-        this._QueueCombo(batch, "ProcPidCon", GetGuiVarArr("scalar"), pid)
+        this._QueueCombo(batch, "ProcPidCon", GetGuiVarArr("pid"), pid)
         batch.Push({ControlName: "ProcTargetTypeCon", PropertyName: "SelectedIndex",
             Value: CmdEnumIndex(processMode, WaitGui.ProcessTargetTypes)})
-        winWait := this._PanelOf(CurrentCommandChoiceWait(this.Data.WaitType)) == "WinPanel"
-        batch.Push({ControlName: "WinInfoCon", PropertyName: "Text", Value: this.Data.Param1 == "" && !winWait ? "{宏设置窗口绑定}" : this.Data.Param1})
-        batch.Push({ControlName: "FilePathCon", PropertyName: "Text", Value: this.Data.Param1})
+        winWait := panel == "WinPanel"
+        batch.Push({ControlName: "WinInfoCon", PropertyName: "Text", Value: winWait ? this.Data.Param1 : "{宏设置窗口绑定}"})
+        fileWait := panel == "FilePanel"
+        batch.Push({ControlName: "FilePathCon", PropertyName: "Text", Value: fileWait ? this.Data.Param1 : ""})
         this.ui.BatchUpdate(batch)
         ; 坐标与下拉数据
         this._SetCombo("StartPosX", GetGuiVarArr("x"), GetLang(this.Data.StartPosX))
         this._SetCombo("StartPosY", GetGuiVarArr("y"), GetLang(this.Data.StartPosY))
         this._SetCombo("EndPosX", GetGuiVarArr("x"), GetLang(this.Data.EndPosX))
         this._SetCombo("EndPosY", GetGuiVarArr("y"), GetLang(this.Data.EndPosY))
-        this._initialConditions := cmd == "" ? [{Variable: "10", Operator: "等于", Value: "5"}] : this.Data.Conditions
+        this._initialConditions := this.Data.Conditions
         if (!this._initialConditions.Length)
             this._initialConditions := [{Variable: "", Operator: "等于", Value: ""}]
         this._Choose("VarLogicCon", this.Data.ConditionLogic, CmdEnumLogicNames())
-        timeState := WaitTimeEditorState(this.Data)
+        timeState := ResolveWaitTimeEditorState(this.Data)
         cfg := timeState.config, range := timeState.range, kind := timeState.kind
         this._FillTimeKinds(range, kind)
         this._timeValues := Map()
@@ -421,20 +424,24 @@ class WaitGui {
             this._timeValues[(range ? "区间" : "等待") kind] := saved
         this.ui.Update("TimeWaitOutsideCon", "IsChecked", InputField(cfg, "WaitOutside", false) ? "True" : "False")
         this._RefreshTimeTarget(range, kind)
-        this._FillKeyModes(this._pickedKeyText, keyWait ? this.Data.KeyOptions.CheckType : "")
+        this._RefreshKeyCheckModes(this._pickedKeyText, keyWait ? this.Data.KeyOptions.CheckType : "")
         this._Choose("KeyStateTypeCon", keyWait ? this.Data.KeyOptions.StateType : "物理状态", CmdEnumStateNames())
     }
 
     ; 按类型显隐参数面板
-    OnTypeChange(state := "", ctrl := "", event := "") {
+    OnWaitConditionChange(state := "", ctrl := "", event := "") {
         if (!IsObject(this.ui) || this._loading)
             return
-        t := this._TypeValue()
-        show := this._PanelOf(t)
+        t := this._SelectedWaitType()
+        ; 重填下拉列表时会短暂取消选中，等有效选项就绪后再刷新面板和快捷键。
+        if (t == "")
+            return
+        show := this._PanelForWaitType(t)
         batch := []
         for name in ["VarPanel", "KeyPanel", "RangePanel", "ProcPanel", "WinPanel", "FilePanel", "HintPanel", "TimePanel", "ConfirmPanel"]
             batch.Push({ControlName: name, PropertyName: "Visibility", Value: name == show ? "Visible" : "Collapsed"})
         batch.Push({ControlName: "VarLogicRow", PropertyName: "Visibility", Value: show == "VarPanel" ? "Visible" : "Collapsed"})
+        batch.Push({ControlName: "CommandTimeoutRow", PropertyName: "Visibility", Value: t == "等待时间" ? "Collapsed" : "Visible"})
         confirmation := t == "等待确定"
         if (confirmation)
             this._confirmMode := GetLangKey(this.ui.Query("WaitConditionCon"))
@@ -442,7 +449,7 @@ class WaitGui {
         batch.Push({ControlName: "ConfirmPauseBtnRow", PropertyName: "Visibility", Value: this._confirmMode == "继续&终止&暂停" ? "Visible" : "Collapsed"})
         batch.Push({ControlName: "BtnCmdPlay", PropertyName: "Visibility", Value: confirmation ? "Visible" : "Collapsed"})
         batch.Push({ControlName: "BtnCmdF1", PropertyName: "Visibility", Value: show == "RangePanel" ? "Visible" : "Collapsed"})
-        hint := WaitHintText(t)
+        hint := WaitConditionHint(t)
         if (hint != "")
             batch.Push({ControlName: "HintPanel", PropertyName: "Text", Value: GetLang(hint)})
         this.ui.BatchUpdate(batch)
@@ -454,7 +461,7 @@ class WaitGui {
             this._ClearAreaInteraction()
         }
         if (show == "KeyPanel")
-            this._FillKeyModes(this.ui.Query("KeyCon"))
+            this._RefreshKeyCheckModes(this.ui.Query("KeyCon"))
         if (show == "ProcPanel")
             this.OnProcessTargetChange()
         if (show == "TimePanel") {
@@ -504,56 +511,112 @@ class WaitGui {
             return
         picker := joy ? JoyCheckGui() : KeyCheckGui()
         text := this.ui.Query("KeyCon")
-        sameDevice := this._KeyDeviceFor(text) == (joy ? "手柄" : "键盘")
-        picker.SelectionData := {KeyArr: sameDevice ? this._KeysFor(text) : []}
+        sameDevice := this._ResolveKeyDevice(text) == (joy ? "手柄" : "键盘")
+        picker.SelectionData := {KeyArr: sameDevice ? this._ParseKeyText(text) : []}
         picker.OwnerHwnd := this.Hwnd()
         id := this.ui.id
         picker.SureBtnAction := (*) => IsObject(this.ui) && this.ui.id == id && this._AcceptKeys(picker, joy)
         this._keyPicker := picker
         picker.ShowGui("")
+        if (joy)
+            this._ShowJoyPickerInFront(picker)
+    }
+
+    _ShowJoyPickerInFront(picker, retries := 10) {
+        ; 跨进程窗口拿到句柄时可能还没显示，此时请求激活会被系统忽略。
+        hwnd := picker.Hwnd()
+        if (!hwnd || this._keyPicker != picker || !picker.OwnerHwnd || picker.OwnerHwnd != this.Hwnd())
+            return
+        if (!DllCall("user32\IsWindowVisible", "Ptr", hwnd)) {
+            if (retries > 0)
+                SetTimer(this._ShowJoyPickerInFront.Bind(this, picker, retries - 1), -30)
+            return
+        }
+        if (DllCall("user32\GetWindow", "Ptr", hwnd, "UInt", 4, "Ptr") != picker.OwnerHwnd)
+            picker.ui.Update("Window", "NativeOwner", String(picker.OwnerHwnd))
+        DllCall("user32\SetWindowPos", "Ptr", hwnd, "Ptr", 0,
+            "Int", 0, "Int", 0, "Int", 0, "Int", 0, "UInt", 0x03)
+        DllCall("user32\SetForegroundWindow", "Ptr", hwnd)
     }
 
     _AcceptKeys(picker, joy) {
         if (!IsObject(this.ui))
             return
-        keys := ""
-        for key in picker.Data.KeyArr
-            keys .= (keys == "" ? "" : "⎖") key
+        picked := picker.Data.KeyArr.Clone()
+        ; 手柄编辑器总是补齐摇杆的两个分量，单方向等待无需限制另一轴。
+        if (joy && picked.Length == 2 && WaitKeysIncludeAxis(picked)) {
+            if (RegExMatch(picked[1], ":0$") && !RegExMatch(picked[2], ":0$"))
+                picked.RemoveAt(1)
+            else if (RegExMatch(picked[2], ":0$") && !RegExMatch(picked[1], ":0$"))
+                picked.RemoveAt(2)
+        }
+        keys := this._FormatKeyText(picked, joy)
         this._keyDevice := joy ? "手柄" : "键盘"
         this._pickedKeyText := keys
-        this._pickedKeys := picker.Data.KeyArr
+        this._pickedKeys := picked
         this.ui.Update("KeyCon", "Text", keys)
-        this._FillKeyModes(keys)
+        this._RefreshKeyCheckModes(keys)
     }
 
-    _KeyDeviceFor(text) {
+    _FormatKeyText(keys, joy) {
+        text := ""
+        for key in keys {
+            ; 保留 JoyA、JoyHome 等设备前缀，手动删减组合键时仍可辨认手柄。
+            short := joy && RegExMatch(key, "^Joy(?:Dpad|Axis.+:)") ? JoyInternalToShort(key) : ""
+            text .= (text == "" ? "" : "⎖") (short != "" ? short : key)
+        }
+        return text
+    }
+
+    _ResolveKeyDevice(text) {
         if (text == this._pickedKeyText)
             return this._keyDevice
-        return RegExMatch(text, "i)(?:^|⎖)[1-4]?Joy") || WaitKeysHaveAxis(GetPressKeyArr(text)) ? "手柄" : "键盘"
+        keys := GetPressKeyArr(text)
+        for key in keys {
+            if (RegExMatch(Trim(key), "i)^[1-4]?Joy|^(?:Dpad(?:Up|Down|Left|Right|None)|上|下|左|右|无方向|AxisLT|AxisRT|Axis[LR][XY](?:Min|Max))$"))
+                return "手柄"
+        }
+        return WaitKeysIncludeAxis(keys) ? "手柄" : "键盘"
     }
 
-    _KeysFor(text) {
+    _ParseKeyText(text) {
         if (text == this._pickedKeyText && this._pickedKeys.Length)
             return this._pickedKeys.Clone()
         keys := []
+        joy := this._ResolveKeyDevice(text) == "手柄"
         for key in GetPressKeyArr(text)
             if (Trim(key) != "")
-                keys.Push(Trim(key))
+                keys.Push(joy ? NormalizeWaitGamepadKey(Trim(key)) : Trim(key))
         return keys
     }
 
     OnKeyTextChange(state, *) {
         if (IsObject(this.ui) && !this._loading && IsObject(state) && state.Has("KeyCon"))
-            this._FillKeyModes(state["KeyCon"])
+            this._RefreshKeyCheckModes(state["KeyCon"])
     }
 
-    _FillKeyModes(text, selected := "") {
-        analog := this._KeyDeviceFor(text) == "手柄" && WaitKeysHaveAxis(this._KeysFor(text))
+    _RefreshKeyCheckModes(text, selected := "") {
+        keys := this._ParseKeyText(text)
+        analog := WaitKeysIncludeAxis(keys)
         modes := analog ? CmdEnumJoyAnalogNames() : CmdEnumKeyCheckNames()
-        release := !analog && this._TypeValue() == "等待按键松开"
+        if (analog)
+            modes.Push("按方向比较")
+        axisDefault := analog ? DefaultWaitAxisComparison(keys) : ""
+        release := !analog && this._SelectedWaitType() == "等待按键松开"
         labels := release ? ["全部松开", "有一个松开"] : modes
-        if (this._keyModeLabels.Length && this._keyModeLabels[1] == labels[1])
+        if (this._keyModeLabels.Length && this._keyModeLabels[1] == labels[1]) {
+            if (analog && axisDefault != this._axisDefault) {
+                current := CmdEnumFromIndex(this.ui.Query("KeyCheckTypeCon>SelectedIndex"), modes)
+                if (current == this._axisDefault)
+                    this._Choose("KeyCheckTypeCon", axisDefault, modes)
+                this._axisDefault := axisDefault
+            }
             return
+        }
+        this._axisDefault := axisDefault
+        this.ui.Update("KeyStateRow", "Visibility", analog ? "Collapsed" : "Visible")
+        if (analog && selected == "")
+            selected := axisDefault
         if (selected == "" && this._keyModes.Length)
             selected := CmdEnumFromIndex(this.ui.Query("KeyCheckTypeCon>SelectedIndex"), this._keyModes)
         this._keyModes := modes
@@ -565,12 +628,12 @@ class WaitGui {
     }
 
     OnClickPickArea(state := "", ctrl := "", event := "") {
-        if (!IsObject(this.ui) || this._TypeValue() != "等待屏幕变化" || IsObject(this._areaAction))
+        if (!IsObject(this.ui) || this._SelectedWaitType() != "等待屏幕变化" || IsObject(this._areaAction))
             return
         id := this.ui.id
         while (GetKeyState("LButton", "P"))
             Sleep(15)
-        if (!IsObject(this.ui) || this.ui.id != id || this._TypeValue() != "等待屏幕变化"
+        if (!IsObject(this.ui) || this.ui.id != id || this._SelectedWaitType() != "等待屏幕变化"
             || IsObject(this._areaAction) || MainSoftData.SelectAreaAction != "" || MainSoftData.GetAreaAction != "")
             return
         action := this.OnAreaPicked.Bind(this, id)
@@ -583,7 +646,7 @@ class WaitGui {
     }
 
     OnAreaPicked(id, x1, y1, x2, y2) {
-        if (!IsObject(this.ui) || this.ui.id != id || this._TypeValue() != "等待屏幕变化")
+        if (!IsObject(this.ui) || this.ui.id != id || this._SelectedWaitType() != "等待屏幕变化")
             return
         if (Abs(x2 - x1) < WaitGui.MinScreenAreaSize || Abs(y2 - y1) < WaitGui.MinScreenAreaSize)
             return
@@ -599,7 +662,7 @@ class WaitGui {
     }
 
     OnPreviewArea(*) {
-        if (this._TypeValue() != "等待屏幕变化")
+        if (this._SelectedWaitType() != "等待屏幕变化")
             return
         this._previewShowing := !this._previewShowing
         this.ui.Update("BtnPreviewArea", "Tag", this._previewShowing ? "1" : "0")
@@ -640,7 +703,7 @@ class WaitGui {
     }
 
     TriggerConfirmation(*) {
-        if (this._TypeValue() == "等待确定" && this.CheckIfValid()) {
+        if (this._SelectedWaitType() == "等待确定" && this.CheckIfValid()) {
             RunEditorMacroPreview(this.SaveWaitData())
         }
     }
@@ -660,7 +723,7 @@ class WaitGui {
     }
 
     CheckIfValid() {
-        t := this._TypeValue()
+        t := this._SelectedWaitType()
         if (t == "") {
             RmtDialog.Info(GetLang("请选择等待条件"))
             return false
@@ -668,13 +731,18 @@ class WaitGui {
         switch t {
             case "等待变量值":
                 for condition in this._ReadConditions() {
+                    if ((condition.Operator == "变量存在" || condition.Operator == "变量不存在")
+                        && !WaitIsVariableReference(condition.Variable)) {
+                        RmtDialog.Info(GetLang("检查变量是否存在时，请输入 {变量名}"))
+                        return false
+                    }
                     if (Trim(condition.Variable) == "") {
                         RmtDialog.Info(GetLang("请输入变量名或数值"))
                         return false
                     }
                 }
             case "等待按键按下", "等待按键松开":
-                if (!this._KeysFor(Trim(this.ui.Query("KeyCon"))).Length) {
+                if (!this._ParseKeyText(Trim(this.ui.Query("KeyCon"))).Length) {
                     RmtDialog.Info(GetLang("请输入等待的按键"))
                     return false
                 }
@@ -690,19 +758,21 @@ class WaitGui {
                     return false
                 }
             case "等待窗口存在", "等待窗口激活", "等待窗口屏幕变化", "等待窗口大小变化", "等待窗口移动", "等待窗口关闭", "等待窗口最小化":
-                if (this.ui.Query("WinInfoCon") == "") {
+                if (Trim(this.ui.Query("WinInfoCon")) == "") {
                     RmtDialog.Info(GetLang("目标窗口不能为空"))
                     return false
                 }
             case "等待文件存在", "等待文件删除", "等待文件变化":
-                if (this.ui.Query("FilePathCon") == "") {
+                if (Trim(this.ui.Query("FilePathCon")) == "") {
                     RmtDialog.Info(GetLang("请输入文件路径"))
                     return false
                 }
             case "等待屏幕变化":
-                if (!this._AreaOk())
+                if (!this._ValidateScreenArea())
                     return false
-            case "等待时间", "等待时间区间":
+            case "等待时间":
+                return this._ValidateTime()
+            case "等待时间区间":
                 if (!this._ValidateTime())
                     return false
 
@@ -717,9 +787,11 @@ class WaitGui {
     }
 
     SaveWaitData(commitRemark := false) {
-        this.Data.WaitType := this._TypeValue()
-        CommandTimeoutFields.Read(this.ui, this.Data, true)
+        previousType := this.Data.WaitType
+        this.Data.WaitType := this._SelectedWaitType()
         t := this.Data.WaitType
+        if (t != "等待时间")
+            CommandTimeoutFields.Read(this.ui, this.Data, true)
         switch t {
             case "等待确定":
                 cfg := this.Data.ConfirmConfig
@@ -736,9 +808,12 @@ class WaitGui {
                 this.Data.ConditionLogic := CmdEnumLogic(this.ui.Query("VarLogicCon"))
             case "等待按键按下", "等待按键松开":
                 this.Data.Param1 := Trim(this.ui.Query("KeyCon"))
-                this.Data.KeyDevice := this._KeyDeviceFor(this.Data.Param1)
+                this.Data.KeyDevice := this._ResolveKeyDevice(this.Data.Param1)
+                keys := this._ParseKeyText(this.Data.Param1)
+                if (this.Data.KeyDevice == "手柄")
+                    this.Data.Param1 := this._FormatKeyText(keys, false)
                 this.Data.KeyOptions := {
-                    KeyArr: this._KeysFor(this.Data.Param1),
+                    KeyArr: keys,
                     CheckType: CmdEnumFromIndex(this.ui.Query("KeyCheckTypeCon>SelectedIndex"), this._keyModes),
                     StateType: CmdEnumFromIndex(this.ui.Query("KeyStateTypeCon>SelectedIndex"), CmdEnumStateNames())
                 }
@@ -776,7 +851,8 @@ class WaitGui {
                     }
                     cfg.Param5 := kind
                     cfg.WaitOutside := this.ui.Query("TimeWaitOutsideCon") == "True" ? 1 : 0
-                    cfg.Param4 := "等待"
+                    if (previousType != "等待时间区间" || cfg.WaitOutside)
+                        cfg.Param4 := "等待"
                 } else {
                     cfg.Param1 := GetVarName(this.ui.Query(kind == "毫秒-随机" ? "TimeStartCon" : "TimeValueCon"))
                     if (kind == "时间戳")
@@ -790,11 +866,12 @@ class WaitGui {
         CommandStr := FormatCommandAutoRemark(this.Data, this.ui.Query("RemarkCon"), this._autoRemark
             , this._GenerateRemark.Bind(this), commitRemark)
         SaveMacroCMDData(this.Data)
-        TimeoutPolicy.RegisterStatus(this.Data)
+        if (t != "等待时间")
+            TimeoutPolicy.RegisterStatus(this.Data)
         return CommandStr
     }
 
-    _AreaOk() {
+    _ValidateScreenArea() {
         vals := []
         for n in ["StartPosX", "StartPosY", "EndPosX", "EndPosY"] {
             v := Trim(this.ui.Query(n))
@@ -802,13 +879,14 @@ class WaitGui {
                 RmtDialog.Info(GetLang("屏幕范围过小"))
                 return false
             }
-            if (!IsNumber(v))
-                return true
-            vals.Push(Integer(v))
+            vals.Push(v)
         }
-        if (Abs(vals[3] - vals[1]) < WaitGui.MinScreenAreaSize || Abs(vals[4] - vals[2]) < WaitGui.MinScreenAreaSize) {
-            RmtDialog.Info(GetLang("屏幕范围过小"))
-            return false
+        loop 2 {
+            start := vals[A_Index], finish := vals[A_Index + 2]
+            if (IsNumber(start) && IsNumber(finish) && Abs(Integer(finish) - Integer(start)) < WaitGui.MinScreenAreaSize) {
+                RmtDialog.Info(GetLang("屏幕范围过小"))
+                return false
+            }
         }
         return true
     }
@@ -826,46 +904,49 @@ class WaitGui {
         this.ui.Update(name, "SelectedIndex", String(CmdEnumIndex(value, keys)))
     }
 
-    _SelectType(type) {
-        for index, group in WaitGroupNames() {
-            for key in WaitGroupTypes(group) {
+    _SelectWaitType(type) {
+        for index, waitObject in WaitObjectNames() {
+            for key in WaitConditionsForObject(waitObject) {
                 if (key == type) {
                     this.ui.Update("WaitTypeCon", "SelectedIndex", index - 1)
-                    this._FillTypes(group, type)
+                    this._FillWaitConditions(waitObject, type)
                     return
                 }
             }
         }
-        this.ui.Update("WaitTypeCon", "SelectedIndex", CmdEnumIndex("时间", WaitGroupNames()))
-        this._FillTypes("时间", "等待时间")
+        this.ui.Update("WaitTypeCon", "SelectedIndex", CmdEnumIndex("时间", WaitObjectNames()))
+        this._FillWaitConditions("时间", "等待时间")
     }
 
-    _FillTypes(group, selected := "") {
-        this._currentGroup := group
-        this.WaitTypeKeys := group == "确定" ? WaitGui.ConfirmModes.Clone() : WaitGroupTypes(group)
-        if (group == "确定" && this.Data.ConfirmConfig.Type == "继续&取消")
-            this.WaitTypeKeys.Push("继续&取消")
-        this.ui.Update("WaitConditionRow", "Visibility", this.WaitTypeKeys.Length > 1 ? "Visible" : "Collapsed")
-        this.ui.Update("WaitConditionCon", "ClearItems", "")
-        for key in this.WaitTypeKeys {
-            label := group == "确定" ? key : (key == "等待时间" ? "等待" : (key == "等待时间区间" ? "区间判断" : SubStr(key, 3)))
-            this.ui.Update("WaitConditionCon", "AddItem", GetLang(label))
+    _FillWaitConditions(waitObject, selected := "") {
+        this._waitObject := waitObject
+        this._conditionKeys := waitObject == "确定" ? WaitGui.ConfirmModes.Clone() : WaitConditionsForObject(waitObject)
+        if (waitObject == "确定" && this.Data.ConfirmConfig.Type == "继续&取消")
+            this._conditionKeys.Push("继续&取消")
+        batch := [
+            {ControlName: "WaitConditionRow", PropertyName: "Visibility", Value: this._conditionKeys.Length > 1 ? "Visible" : "Collapsed"},
+            {ControlName: "WaitConditionCon", PropertyName: "ClearItems", Value: ""}
+        ]
+        for key in this._conditionKeys {
+            label := waitObject == "确定" ? key : (key == "等待时间" ? "等待" : (key == "等待时间区间" ? "区间判断" : SubStr(key, 3)))
+            batch.Push({ControlName: "WaitConditionCon", PropertyName: "AddItem", Value: GetLang(label)})
         }
-        index := CmdEnumIndex(group == "确定" ? this._confirmMode : selected, this.WaitTypeKeys)
-        this.ui.Update("WaitConditionCon", "SelectedIndex", index)
+        index := CmdEnumIndex(waitObject == "确定" ? this._confirmMode : selected, this._conditionKeys)
+        batch.Push({ControlName: "WaitConditionCon", PropertyName: "SelectedIndex", Value: index})
+        this.ui.BatchUpdate(batch)
     }
 
-    OnGroupChange(*) {
+    OnWaitObjectChange(*) {
         if (this._loading || !IsObject(this.ui))
             return
         index := this.ui.Query("WaitTypeCon>SelectedIndex")
-        groups := WaitGroupNames()
-        if (!IsNumber(index) || index < 0 || index >= groups.Length)
+        waitObjects := WaitObjectNames()
+        if (!IsNumber(index) || index < 0 || index >= waitObjects.Length)
             return
-        group := groups[index + 1]
-        if (this._currentGroup != group)
-            this._FillTypes(group)
-        this.OnTypeChange()
+        waitObject := waitObjects[index + 1]
+        if (this._waitObject != waitObject)
+            this._FillWaitConditions(waitObject)
+        this.OnWaitConditionChange()
     }
 
     _FillTimeKinds(range, selected) {
@@ -1035,7 +1116,7 @@ class WaitGui {
     }
 
     _ValidateTime() {
-        range := this._TypeValue() == "等待时间区间"
+        range := this._SelectedWaitType() == "等待时间区间"
         kind := GetLangKey(this.ui.Query("TimeKindCon"))
         random := kind == "毫秒-随机"
         value := Trim(this.ui.Query(range || random ? "TimeStartCon" : "TimeValueCon"))
@@ -1052,6 +1133,15 @@ class WaitGui {
         if ((kind == "毫秒" || random) && IsNumber(value) && WaitParseMilliseconds(value) < 0) {
             RmtDialog.Info(GetLang("请输入有效的毫秒整数或变量名"))
             return false
+        }
+        if (kind == "时刻") {
+            for clock in [value, end] {
+                if (RegExMatch(clock, "^[0-9: ]+$") && InStr(clock, ":") && StrSplit(clock, ":").Length < 6
+                    && !RegExMatch(clock, "^(?:[01]?[0-9]|2[0-3]):[0-5]?[0-9](?::[0-5]?[0-9])?$")) {
+                    RmtDialog.Info(GetLang("时刻格式应为 00:00:00 至 23:59:59"))
+                    return false
+                }
+            }
         }
         if (kind == "时长" && RegExMatch(value, "^[0-9:. ]+$") && TimeParseDurationSecs(value, "时长") <= 0) {
             RmtDialog.Info(GetLang("时长必须大于0"))

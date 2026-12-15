@@ -1,3 +1,56 @@
+; 主进程和 Worker 共用提交路径。共享内存的比较与写入由 DLL 在同一次调用内完成。
+class VariableCommit {
+    static Apply(names, values, ignoreExisting, expected := 0, deletes := 0) {
+        variables := MySoftData.VariableMap
+        if (variables is ShmVariableMap)
+            return variables.Commit(names, values, ignoreExisting, expected, deletes)
+
+        ; 插件不可用时只剩进程内 Map，防止脚本线程在检查与写入之间切换。
+        previous := A_IsCritical
+        Critical("On")
+        try {
+            if (expected) {
+                for key, before in expected {
+                    if (variables.Has(key) != before.Length)
+                        return false
+                    if (before.Length && (Type(variables[key]) != Type(before[1]) || !(variables[key] == before[1])))
+                        return false
+                }
+            }
+            if (deletes) {
+                for key in deletes
+                    if (variables.Has(key))
+                        variables.Delete(key)
+            }
+            for i, key in names {
+                if (key != "" && (!ignoreExisting || !variables.Has(key)))
+                    variables[key] := values[i]
+            }
+            return true
+        } finally Critical(previous)
+    }
+
+    ; 仅重算无外部副作用的变量变换。分支、文件、网络、输入等动作不在重试范围内。
+    static Update(calculate, data, tableItem, index) {
+        context := {Items: tableItem.Items}
+        loop {
+            context.VariableReads := Map()
+            changes := calculate(data, context, index)
+            if (!IsObject(changes))
+                return
+            if (MySetGlobalVariable(changes.names, changes.values, changes.HasOwnProp("ignore") && changes.ignore,
+                context.VariableReads, changes.HasOwnProp("deletes") ? changes.deletes : 0))
+                return changes
+            if (Mod(A_Index, 8) == 0) {
+                Sleep(1)
+                item := context.Items[index]
+                if (item.HasOwnProp("Killed") && item.Killed)
+                    return
+            }
+        }
+    }
+}
+
 ; 新赋值：裸内容按原值保存，完整引用保留变量值类型，混合文本执行变量替换。
 TryGetAssignmentValue(&value, tableItem, index, source) {
     if (RegExMatch(source, "^\{([^{}\r\n]+)\}$", &reference))

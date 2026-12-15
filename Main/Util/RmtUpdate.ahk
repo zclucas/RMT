@@ -217,14 +217,27 @@ class RmtUpdate {
     static RestoreBundledDocs(root) {
         root := ResolvePathNoDotDot(root)
         restored := false
-        ; 只归位内置主题，用户主题与 Setting 中的主题偏好保持原样。
+        ; 只归位随包文档和内置主题，不合并用户知识库。
         for paths in [["Thread\UpgradeDocs", "Docs"], ["Thread\UpgradeThemes", "Themes\builtin"]] {
             source := root "\" paths[1]
             if (!DirExist(source))
                 continue
             try {
-                DirCopy(source, root "\" paths[2], 1)
-                DirDelete(source, true)
+                target := root "\" paths[2]
+                if (paths[2] == "Docs") {
+                    DirCreate(target)
+                    if (FileExist(source "\index.html"))
+                        FileMove(source "\index.html", target "\index.html", true)
+                    if (DirExist(source "\Knowledge")) {
+                        DirCopy(source "\Knowledge", target "\Knowledge", 1)
+                        DirDelete(source "\Knowledge", true)
+                    }
+                    ; 非空时保留其余文件，不递归清空整个中转目录。
+                    try DirDelete(source)
+                } else {
+                    DirCopy(source, target, 1)
+                    DirDelete(source, true)
+                }
                 restored := true
             } catch as err {
                 RMTLogSys(RMT_LV_WARN, "Update", "升级资源归位失败: " paths[1] " " err.Message)

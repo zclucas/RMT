@@ -29,6 +29,9 @@ extern "C" {
 #define SHMVAR_ERR_TYPE_MISMATCH -7
 #define SHMVAR_TIMEOUT        -8
 
+// Conditional update returned without changing the value.
+#define SHMVAR_CONFLICT        1
+
 // Value types
 typedef enum {
     SHMVAR_TYPE_NONE = 0,
@@ -51,6 +54,30 @@ SHMVAR_API int32_t ShmVar_Init(const char* mapName, size_t initialSize);
  * @return SHMVAR_OK (0) on success.
  */
 SHMVAR_API int32_t ShmVar_Close(void);
+
+// Returns a positive ShmVarType or a negative error. Size includes a string's NUL.
+// If the buffer is too small, retry the entire snapshot using the returned size.
+SHMVAR_API int32_t ShmVar_Read(const char* key, void* buf, size_t capacity, size_t* size);
+// Both numeric arguments are raw 64-bit representations of the specified type.
+SHMVAR_API int32_t ShmVar_CompareExchange(const char* key, uint32_t type, uint64_t expected, uint64_t desired);
+// Check string content under the allocator mutex before publishing a new blob.
+SHMVAR_API int32_t ShmVar_CompareExchangeStr(const char* key, const char* expected, const char* desired);
+// Borrowed descriptors valid until ShmVar_Commit returns. NONE checks for
+// absence in the read set and deletes in the write set. String size includes NUL.
+typedef struct {
+    uint32_t type;
+    uint32_t size;
+    union {
+        uint64_t bits;
+        const void* data;
+    } value;
+    const char* key;
+} ShmVarEntry;
+
+// Checks precede writes in the same array. A conflict makes no changes.
+// Writes run in order. ignoreExisting applies to assignments, never deletions.
+SHMVAR_API int32_t ShmVar_Commit(const ShmVarEntry* entries, uint32_t checks,
+                                 uint32_t writes, int32_t ignoreExisting);
 
 /**
  * Set a 64-bit signed integer.

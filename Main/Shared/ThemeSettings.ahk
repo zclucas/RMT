@@ -1,6 +1,33 @@
 ; 百分比档位只改字号和控件尺寸，不改变窗口大小。
 global RMT_UiScalePresets := [80, 90, 100, 110, 120, 130]
 
+LoadMainWindowTheme() {
+    global MainSoftData, SettingFile, SettingSection
+    ; 已有缩放/旧版显式字号沿用；没有用户设置时默认 110%。
+    global XAML_FontSizeDelta, XAML_FontSizeBase, XAML_FontSizeDefault, XAML_FontWeight, XAML_TextClarity
+    uiScale := CfgRead(SettingFile, SettingSection, "UiScale", "")
+    if (uiScale == "") {
+        fs := CfgRead(SettingFile, SettingSection, "FontSize", "")
+        if (IsNumber(fs)) {
+            uiScale := UiScaleFromLegacyFontSize(fs)
+        } else {
+            themeFs := CfgRead(GetThemesPath(), MainSoftData.Theme, "FontSize", "")
+            ; 主题的基准字号 15 不视为用户选择的旧缩放。
+            uiScale := IsNumber(themeFs) && Number(themeFs) != 15 ? UiScaleFromLegacyFontSize(themeFs) : 110
+        }
+    }
+    ApplyUserUiScale(uiScale, false)
+    try {
+        themeFile := GetThemesPath()
+        MainSoftData.FontWeight := FontWeightToNum(CfgRead(themeFile, MainSoftData.Theme, "FontWeight", "400"))
+        XAML_FontWeight := MainSoftData.FontWeight
+        MainSoftData.FontClarity := "1"   ; 文字清晰度固定 1（标准平滑）
+        XAML_TextClarity := 1
+    }
+    AppThemeUtil.LoadFromToml()
+    SetFontList()
+}
+
 NormalizeUiScale(value) {
     if (!IsNumber(value))
         return 110
@@ -108,81 +135,81 @@ EnsureXAMLThemesToml() {
     static done := false
     if (done)
         return
-    iniPath := GetThemesPath()
-    if (FileExist(iniPath)) {
+    themeConfigPath := GetThemesPath()
+    if (FileExist(themeConfigPath)) {
         done := true
         return
     }
-    ; 目录取 iniPath 自身所在目录：编译版 Worker 里 A_ScriptDir 是 Thread\，
+    ; 目录取 themeConfigPath 自身所在目录：编译版 Worker 里 A_ScriptDir 是 Thread\，
     ; 用 A_ScriptDir "\Setting" 会在 Thread\ 下造出一个无用的 Setting 空目录
-    SplitPath iniPath, , &themeDir
+    SplitPath themeConfigPath, , &themeDir
     if (themeDir != "" && !DirExist(themeDir))
         DirCreate(themeDir)
-    CfgWrite("2,0", iniPath, "RMT_Light", "Window_DWM")
-    CfgWrite("15", iniPath, "RMT_Light", "FontSize")   ; 主题字体大小（软件默认 15）
-    CfgWrite("400", iniPath, "RMT_Light", "FontWeight")
-    CfgWrite("1", iniPath, "RMT_Light", "FontClarity")
-    CfgWrite("CornerRadius:8", iniPath, "RMT_Light", "Resource_WindowRadius")
-    CfgWrite("#FFEBEBEB", iniPath, "RMT_Light", "Resource_BgColor")
-    CfgWrite("#FFF7F7F7", iniPath, "RMT_Light", "Resource_TitleBarColor")
-    CfgWrite("#FF242424", iniPath, "RMT_Light", "Resource_TitleBarForeground")
-    CfgWrite("#FFE5E5E5", iniPath, "RMT_Light", "Resource_SidebarColor")
-    CfgWrite("#FF242424", iniPath, "RMT_Light", "Resource_TextMain")
-    CfgWrite("#FF616161", iniPath, "RMT_Light", "Resource_TextSub")
-    CfgWrite("#FFFFFFFF", iniPath, "RMT_Light", "Resource_ControlBg")
-    CfgWrite("#FFC7C7C7", iniPath, "RMT_Light", "Resource_ControlBorder")
-    CfgWrite("#FFFFFFFF", iniPath, "RMT_Light", "Resource_InputBg")
-    CfgWrite("#FFE0E0E0", iniPath, "RMT_Light", "Resource_InputStroke")
-    CfgWrite("#FF242424", iniPath, "RMT_Light", "Resource_InputText")
-    CfgWrite("#FFFFFFFF", iniPath, "RMT_Light", "Resource_EditBg")
-    CfgWrite("#FFE0E0E0", iniPath, "RMT_Light", "Resource_EditStroke")
-    CfgWrite("#FF242424", iniPath, "RMT_Light", "Resource_EditText")
-    CfgWrite("#FFEFF6FC", iniPath, "RMT_Light", "Resource_EditHoverBg")
-    CfgWrite("#FF0078D4", iniPath, "RMT_Light", "Resource_EditHoverStroke")
-    CfgWrite("#FF0078D4", iniPath, "RMT_Light", "Resource_ActionBg")
-    CfgWrite("#FF0078D4", iniPath, "RMT_Light", "Resource_ActionStroke")
-    CfgWrite("#FFFFFFFF", iniPath, "RMT_Light", "Resource_ActionText")
-    CfgWrite("#FF106EBE", iniPath, "RMT_Light", "Resource_ActionHoverBg")
-    CfgWrite("#FF106EBE", iniPath, "RMT_Light", "Resource_ActionHoverStroke")
-    CfgWrite("#FF0078D4", iniPath, "RMT_Light", "Resource_ProgressBar")
-    CfgWrite("#FFFFFFFF", iniPath, "RMT_Light", "Resource_DropdownBg")
-    CfgWrite("#FF0078D4", iniPath, "RMT_Light", "Resource_Accent")
-    CfgWrite("Double:8", iniPath, "RMT_Light", "Resource_ScrollBarWidth")
-    CfgWrite("CornerRadius:3", iniPath, "RMT_Light", "Resource_ScrollBarRadius")
-    CfgWrite("#FF0078D7", iniPath, "RMT_Light", "Resource_ScrollBarHover")
+    CfgWrite("2,0", themeConfigPath, "RMT_Light", "Window_DWM")
+    CfgWrite("15", themeConfigPath, "RMT_Light", "FontSize")   ; 主题字体大小（软件默认 15）
+    CfgWrite("400", themeConfigPath, "RMT_Light", "FontWeight")
+    CfgWrite("1", themeConfigPath, "RMT_Light", "FontClarity")
+    CfgWrite("CornerRadius:8", themeConfigPath, "RMT_Light", "Resource_WindowRadius")
+    CfgWrite("#FFEBEBEB", themeConfigPath, "RMT_Light", "Resource_BgColor")
+    CfgWrite("#FFF7F7F7", themeConfigPath, "RMT_Light", "Resource_TitleBarColor")
+    CfgWrite("#FF242424", themeConfigPath, "RMT_Light", "Resource_TitleBarForeground")
+    CfgWrite("#FFE5E5E5", themeConfigPath, "RMT_Light", "Resource_SidebarColor")
+    CfgWrite("#FF242424", themeConfigPath, "RMT_Light", "Resource_TextMain")
+    CfgWrite("#FF616161", themeConfigPath, "RMT_Light", "Resource_TextSub")
+    CfgWrite("#FFFFFFFF", themeConfigPath, "RMT_Light", "Resource_ControlBg")
+    CfgWrite("#FFC7C7C7", themeConfigPath, "RMT_Light", "Resource_ControlBorder")
+    CfgWrite("#FFFFFFFF", themeConfigPath, "RMT_Light", "Resource_InputBg")
+    CfgWrite("#FFE0E0E0", themeConfigPath, "RMT_Light", "Resource_InputStroke")
+    CfgWrite("#FF242424", themeConfigPath, "RMT_Light", "Resource_InputText")
+    CfgWrite("#FFFFFFFF", themeConfigPath, "RMT_Light", "Resource_EditBg")
+    CfgWrite("#FFE0E0E0", themeConfigPath, "RMT_Light", "Resource_EditStroke")
+    CfgWrite("#FF242424", themeConfigPath, "RMT_Light", "Resource_EditText")
+    CfgWrite("#FFEFF6FC", themeConfigPath, "RMT_Light", "Resource_EditHoverBg")
+    CfgWrite("#FF0078D4", themeConfigPath, "RMT_Light", "Resource_EditHoverStroke")
+    CfgWrite("#FF0078D4", themeConfigPath, "RMT_Light", "Resource_ActionBg")
+    CfgWrite("#FF0078D4", themeConfigPath, "RMT_Light", "Resource_ActionStroke")
+    CfgWrite("#FFFFFFFF", themeConfigPath, "RMT_Light", "Resource_ActionText")
+    CfgWrite("#FF106EBE", themeConfigPath, "RMT_Light", "Resource_ActionHoverBg")
+    CfgWrite("#FF106EBE", themeConfigPath, "RMT_Light", "Resource_ActionHoverStroke")
+    CfgWrite("#FF0078D4", themeConfigPath, "RMT_Light", "Resource_ProgressBar")
+    CfgWrite("#FFFFFFFF", themeConfigPath, "RMT_Light", "Resource_DropdownBg")
+    CfgWrite("#FF0078D4", themeConfigPath, "RMT_Light", "Resource_Accent")
+    CfgWrite("Double:8", themeConfigPath, "RMT_Light", "Resource_ScrollBarWidth")
+    CfgWrite("CornerRadius:3", themeConfigPath, "RMT_Light", "Resource_ScrollBarRadius")
+    CfgWrite("#FF0078D7", themeConfigPath, "RMT_Light", "Resource_ScrollBarHover")
 
-    CfgWrite("2,1", iniPath, "RMT_Dark", "Window_DWM")
-    CfgWrite("15", iniPath, "RMT_Dark", "FontSize")   ; 主题字体大小（软件默认 15）
-    CfgWrite("400", iniPath, "RMT_Dark", "FontWeight")
-    CfgWrite("1", iniPath, "RMT_Dark", "FontClarity")
-    CfgWrite("CornerRadius:8", iniPath, "RMT_Dark", "Resource_WindowRadius")
-    CfgWrite("#FF141414", iniPath, "RMT_Dark", "Resource_BgColor")
-    CfgWrite("#FF1F1F1F", iniPath, "RMT_Dark", "Resource_TitleBarColor")
-    CfgWrite("#FFF3F4F6", iniPath, "RMT_Dark", "Resource_TitleBarForeground")
-    CfgWrite("#FF1A1A1A", iniPath, "RMT_Dark", "Resource_SidebarColor")
-    CfgWrite("#FFE5E7EB", iniPath, "RMT_Dark", "Resource_TextMain")
-    CfgWrite("#FF9CA3AF", iniPath, "RMT_Dark", "Resource_TextSub")
-    CfgWrite("#FF2A2A2A", iniPath, "RMT_Dark", "Resource_ControlBg")
-    CfgWrite("#FF3F3F46", iniPath, "RMT_Dark", "Resource_ControlBorder")
-    CfgWrite("#FF2A2A2A", iniPath, "RMT_Dark", "Resource_InputBg")
-    CfgWrite("#FF3F3F46", iniPath, "RMT_Dark", "Resource_InputStroke")
-    CfgWrite("#FFF3F4F6", iniPath, "RMT_Dark", "Resource_InputText")
-    CfgWrite("#FF2A2A2A", iniPath, "RMT_Dark", "Resource_EditBg")
-    CfgWrite("#FF3F3F46", iniPath, "RMT_Dark", "Resource_EditStroke")
-    CfgWrite("#FFF3F4F6", iniPath, "RMT_Dark", "Resource_EditText")
-    CfgWrite("#FF374151", iniPath, "RMT_Dark", "Resource_EditHoverBg")
-    CfgWrite("#FF9CA3AF", iniPath, "RMT_Dark", "Resource_EditHoverStroke")
-    CfgWrite("#FF6B7280", iniPath, "RMT_Dark", "Resource_ActionBg")
-    CfgWrite("#FF6B7280", iniPath, "RMT_Dark", "Resource_ActionStroke")
-    CfgWrite("#FFFFFFFF", iniPath, "RMT_Dark", "Resource_ActionText")
-    CfgWrite("#FF9CA3AF", iniPath, "RMT_Dark", "Resource_ActionHoverBg")
-    CfgWrite("#FF9CA3AF", iniPath, "RMT_Dark", "Resource_ActionHoverStroke")
-    CfgWrite("#FF6B7280", iniPath, "RMT_Dark", "Resource_ProgressBar")
-    CfgWrite("#FF323232", iniPath, "RMT_Dark", "Resource_DropdownBg")
-    CfgWrite("#FF6B7280", iniPath, "RMT_Dark", "Resource_Accent")
-    CfgWrite("Double:8", iniPath, "RMT_Dark", "Resource_ScrollBarWidth")
-    CfgWrite("CornerRadius:3", iniPath, "RMT_Dark", "Resource_ScrollBarRadius")
-    CfgWrite("#FF9CA3AF", iniPath, "RMT_Dark", "Resource_ScrollBarHover")
+    CfgWrite("2,1", themeConfigPath, "RMT_Dark", "Window_DWM")
+    CfgWrite("15", themeConfigPath, "RMT_Dark", "FontSize")   ; 主题字体大小（软件默认 15）
+    CfgWrite("400", themeConfigPath, "RMT_Dark", "FontWeight")
+    CfgWrite("1", themeConfigPath, "RMT_Dark", "FontClarity")
+    CfgWrite("CornerRadius:8", themeConfigPath, "RMT_Dark", "Resource_WindowRadius")
+    CfgWrite("#FF141414", themeConfigPath, "RMT_Dark", "Resource_BgColor")
+    CfgWrite("#FF1F1F1F", themeConfigPath, "RMT_Dark", "Resource_TitleBarColor")
+    CfgWrite("#FFF3F4F6", themeConfigPath, "RMT_Dark", "Resource_TitleBarForeground")
+    CfgWrite("#FF1A1A1A", themeConfigPath, "RMT_Dark", "Resource_SidebarColor")
+    CfgWrite("#FFE5E7EB", themeConfigPath, "RMT_Dark", "Resource_TextMain")
+    CfgWrite("#FF9CA3AF", themeConfigPath, "RMT_Dark", "Resource_TextSub")
+    CfgWrite("#FF2A2A2A", themeConfigPath, "RMT_Dark", "Resource_ControlBg")
+    CfgWrite("#FF3F3F46", themeConfigPath, "RMT_Dark", "Resource_ControlBorder")
+    CfgWrite("#FF2A2A2A", themeConfigPath, "RMT_Dark", "Resource_InputBg")
+    CfgWrite("#FF3F3F46", themeConfigPath, "RMT_Dark", "Resource_InputStroke")
+    CfgWrite("#FFF3F4F6", themeConfigPath, "RMT_Dark", "Resource_InputText")
+    CfgWrite("#FF2A2A2A", themeConfigPath, "RMT_Dark", "Resource_EditBg")
+    CfgWrite("#FF3F3F46", themeConfigPath, "RMT_Dark", "Resource_EditStroke")
+    CfgWrite("#FFF3F4F6", themeConfigPath, "RMT_Dark", "Resource_EditText")
+    CfgWrite("#FF374151", themeConfigPath, "RMT_Dark", "Resource_EditHoverBg")
+    CfgWrite("#FF9CA3AF", themeConfigPath, "RMT_Dark", "Resource_EditHoverStroke")
+    CfgWrite("#FF6B7280", themeConfigPath, "RMT_Dark", "Resource_ActionBg")
+    CfgWrite("#FF6B7280", themeConfigPath, "RMT_Dark", "Resource_ActionStroke")
+    CfgWrite("#FFFFFFFF", themeConfigPath, "RMT_Dark", "Resource_ActionText")
+    CfgWrite("#FF9CA3AF", themeConfigPath, "RMT_Dark", "Resource_ActionHoverBg")
+    CfgWrite("#FF9CA3AF", themeConfigPath, "RMT_Dark", "Resource_ActionHoverStroke")
+    CfgWrite("#FF6B7280", themeConfigPath, "RMT_Dark", "Resource_ProgressBar")
+    CfgWrite("#FF323232", themeConfigPath, "RMT_Dark", "Resource_DropdownBg")
+    CfgWrite("#FF6B7280", themeConfigPath, "RMT_Dark", "Resource_Accent")
+    CfgWrite("Double:8", themeConfigPath, "RMT_Dark", "Resource_ScrollBarWidth")
+    CfgWrite("CornerRadius:3", themeConfigPath, "RMT_Dark", "Resource_ScrollBarRadius")
+    CfgWrite("#FF9CA3AF", themeConfigPath, "RMT_Dark", "Resource_ScrollBarHover")
     done := true
 }
 

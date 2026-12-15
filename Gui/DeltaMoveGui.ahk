@@ -255,7 +255,7 @@ class DeltaMoveGui {
             action(CommandStr)
     }
 
-    ; 阶段5：指令配置化——组装 Data 保存到配置文件，返回 增量移动<serial>_备注
+    ; 指令配置化——组装 Data 保存到配置文件，返回 增量移动<serial>_备注
     GetCmdStr() {
         this.Data.DeltaX := this.ui.Query("DeltaXCon")
         this.Data.DeltaY := this.ui.Query("DeltaYCon")

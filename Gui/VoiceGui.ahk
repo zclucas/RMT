@@ -27,7 +27,7 @@ class VoiceGui {
 
     ; ShowGui(tableItem, index)
     ShowGui(tableItem, index, isUpdate := false, isFold := false) {
-        if (!CheckIsItemTable(GetTableIndexByID(tableItem.ID)))
+        if (!IsMacroTable(GetTableIndexByID(tableItem.ID)))
             return
         this.tableItem := tableItem
         this.index := index

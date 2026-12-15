@@ -98,7 +98,7 @@ class ArrayGui {
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").SnapsToDevicePixels("True")
             .Style("{StaticResource RmtSingleLineTextBox}")
 
-        ; 行1：数组名 + 子索引 / 创建勾选
+        ; 行1：数组名 + 子数组 / 创建勾选
         CmdEditorForm.Label(body, "数组名").Grid_Row(1).Grid_Column(0).VerticalAlignment("Center").HorizontalAlignment("Left")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         body.Add("ComboBox").Grid_Row(1).Grid_Column(1).Name("NameCon").Height(26).MinHeight(26)
@@ -106,15 +106,11 @@ class ArrayGui {
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource InputText}")
             .Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
             .SnapsToDevicePixels("True")
-        mainIndexRow := body.Add("Grid").Name("MainIndexRow").Grid_Row(1).Grid_Column(3).Grid_ColumnSpan(2)
+        subArrayRow := body.Add("Grid").Name("MainIndexRow").Grid_Row(1).Grid_Column(3).Grid_ColumnSpan(2)
             .VerticalAlignment("Center").Visibility("Collapsed")
-        mainIndexRow.Cols(CmdEditorForm.LabelWidth(), "*")
-        CmdEditorForm.Label(mainIndexRow, "子索引").Grid_Column(0).VerticalAlignment("Center").HorizontalAlignment("Left")
-            .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-            .ToolTip(GetLang("0 表示整个数组；N 表示第 N 项子数组"))
-        mainIndexRow.Add("ComboBox").Grid_Column(1).Name("MainIndexCon").Height(26).MinHeight(26)
-            .HorizontalAlignment("Stretch").VerticalAlignment("Center").IsEditable("True")
-            .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize())
+        CmdEditorForm.SubArrayField(subArrayRow, "UseSubArray", "MainIndexCon", CmdEditorForm.FontSize())
+            .Height(26).MinHeight(26).HorizontalAlignment("Stretch").VerticalAlignment("Center")
+            .VerticalContentAlignment("Center")
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").SnapsToDevicePixels("True")
         body.Add("CheckBox").Grid_Row(1).Grid_Column(3).Grid_ColumnSpan(2).Name("IsIgnoreExist")
@@ -145,12 +141,12 @@ class ArrayGui {
         initEditBtn.InjectResources(XamlFluentButtonStyle())
 
         ; 行3：索引（Auto + 行高 36，Collapsed 不占位）
-        argsIndexRow := body.Add("Grid").Name("ArgsIndexRow").Grid_Row(3).Grid_ColumnSpan(5)
+        elementIndexRow := body.Add("Grid").Name("ArgsIndexRow").Grid_Row(3).Grid_ColumnSpan(5)
             .Height(36).MinHeight(36).Visibility("Collapsed")
-        argsIndexRow.Cols(CmdEditorForm.PairColumns()*)
-        CmdEditorForm.Label(argsIndexRow, "索引").Grid_Column(0).VerticalAlignment("Center").HorizontalAlignment("Left")
+        elementIndexRow.Cols(CmdEditorForm.PairColumns()*)
+        CmdEditorForm.Label(elementIndexRow, "索引").Grid_Column(0).VerticalAlignment("Center").HorizontalAlignment("Left")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        argsIndexRow.Add("ComboBox").Grid_Column(1).Name("ArgsIndexCon").Height(26).MinHeight(26)
+        elementIndexRow.Add("ComboBox").Grid_Column(1).Name("ArgsIndexCon").Height(26).MinHeight(26)
             .HorizontalAlignment("Stretch").VerticalAlignment("Center").IsEditable("True")
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize())
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
@@ -286,7 +282,7 @@ class ArrayGui {
             this.ui.Update(name, "Visibility", show ? "Visible" : "Collapsed")
     }
 
-    _TypeText() => IsObject(this.ui) ? this.ui.Query("TypeCombo") : ""
+    _ArrayActionText() => IsObject(this.ui) ? this.ui.Query("TypeCombo") : ""
 
     Init(cmd) {
         cmdArr := cmd != "" ? StrSplit(cmd, "_") : []
@@ -300,7 +296,9 @@ class ArrayGui {
         this._SetDDL("TypeCombo", GetLangArr(["创建", "克隆", "删除", "包含", "取值", "赋值", "插入", "追加", "移除", "移除最后", "反转", "长度"]), GetLang(this.Data.Type))
         this.ui.Update("IsIgnoreExist", "IsChecked", this.Data.IsIgnoreExist ? "True" : "False")
         this._SetCombo("NameCon", this.DLArrayArr, this.Data.Name)
-        this._SetCombo("MainIndexCon", GetGuiVarArr("count"), GetLang(this.Data.MainIndex))
+        useSubArray := this.Data.MainIndex != 0 && this.Data.MainIndex != ""
+        this.ui.Update("UseSubArray", "IsChecked", useSubArray ? "True" : "False")
+        this._SetCombo("MainIndexCon", GetGuiVarArr("count"), useSubArray ? GetLang(this.Data.MainIndex) : "1")
         this.ui.Update("InitArrCon", "Text", FormatArrayText(this.Data.InitArr))
         this._SetCombo("ArgsIndexCon", GetGuiVarArr("count"), GetLang(this.Data.ArgsIndex))
         this._SetDDL("ArgsTypeCon", GetLangArr(["变量或值", "数组"]), GetLang(this.Data.ArgsType))
@@ -312,7 +310,7 @@ class ArrayGui {
     OnRefresh(state := "", ctrl := "", event := "") {
         if (!IsObject(this.ui))
             return
-        t := this._TypeText()
+        t := this._ArrayActionText()
         IsCreate := t == GetLang("创建")
         IsClone := t == GetLang("克隆")
         IsDelete := t == GetLang("删除")
@@ -327,17 +325,17 @@ class ArrayGui {
         IsLength := t == GetLang("长度")
         OnlyResVar := IsLength || IsContain
         OnlyResArr := IsClone || IsReverse
-        OnlyArgsIndex := IsGet || IsRemove
+        indexOnly := IsGet || IsRemove
         OnlyArgsData := IsAdd || IsContain
         IsShowRusult := IsGet || IsLength || IsClone || IsRemove || IsRemoveLast || IsContain || IsReverse
-        IsShowMainIndex := !IsCreate && !IsDelete
+        showSubArray := !IsCreate && !IsDelete
         IsShowArgs := IsGet || IsSetValue || IsInsert || IsAdd || IsRemove || IsContain
 
-        this._Vis("MainIndexRow", IsShowMainIndex)
+        this._Vis("MainIndexRow", showSubArray)
         this._Vis("IsIgnoreExist", IsCreate)
         this._Vis("InitArrRow", IsCreate)
         this._Vis("ArgsIndexRow", IsShowArgs && !OnlyArgsData)
-        this._Vis("ArgsDataRow", IsShowArgs && !OnlyArgsIndex)
+        this._Vis("ArgsDataRow", IsShowArgs && !indexOnly)
         this._Vis("ResultRow", IsShowRusult)
         ; 显隐行后重新按内容定高（最大化/拖边后若已 Manual，写回 Height 才会跟着变）
         try this.ui.Update("Window", "SizeToContent", "Height")
@@ -456,7 +454,7 @@ class ArrayGui {
     }
 
     CheckIfValid() {
-        t := this._TypeText()
+        t := this._ArrayActionText()
         showResult := t == GetLang("取值") || t == GetLang("长度") || t == GetLang("克隆")
             || t == GetLang("移除") || t == GetLang("移除最后") || t == GetLang("包含") || t == GetLang("反转")
         if (showResult && !CheckVarNameIfValid(this.ui.Query("SaveNameCon")))
@@ -515,19 +513,20 @@ class ArrayGui {
     }
 
     SaveSubMacroData() {
-        isCreate := this._TypeText() == GetLang("创建")
+        isCreate := this._ArrayActionText() == GetLang("创建")
         this.Data.IsIgnoreExist := isCreate ? (this.ui.Query("IsIgnoreExist") == "True") : 0
-        this.Data.Type := GetLangKey(this._TypeText())
+        this.Data.Type := GetLangKey(this._ArrayActionText())
         this.Data.Name := this.ui.Query("NameCon")
         this.Data.InitArr := ParseArrayText(this.ui.Query("InitArrCon"))
-        this.Data.MainIndex := GetLangKey(this.ui.Query("MainIndexCon"))
+        subArrayIndex := this.ui.Query("UseSubArray") == "True" ? GetLangKey(this.ui.Query("MainIndexCon")) : 0
+        this.Data.MainIndex := subArrayIndex == "" ? 1 : subArrayIndex
         this.Data.ArgsIndex := GetLangKey(this.ui.Query("ArgsIndexCon"))
         this.Data.ArgsType := GetLangKey(this.ui.Query("ArgsTypeCon"))
         this.Data.ArgsName := GetLangKey(this.ui.Query("ArgsNameCon"))
         this.Data.SaveType := GetLangKey(this.ui.Query("SaveTypeCon"))
         this.Data.SaveName := GetVarName(this.ui.Query("SaveNameCon"))
-        SetArrayDataNewArr(this.Data)
-        SetArrayDataNewVar(this.Data)
+        RegisterArrayOutputName(this.Data)
+        RegisterArrayOutputVariable(this.Data)
         CommandStr := FormatCommandAutoRemark(this.Data, this.ui.Query("RemarkCon"), this._autoRemark
             , this._GenerateRemark.Bind(this), true)
         SaveMacroCMDData(this.Data)

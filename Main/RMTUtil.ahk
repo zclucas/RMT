@@ -46,7 +46,7 @@ OnSaveSetting(*) {
 
     ; §18 职责分离：宏表数据已在各 live 编辑点即时落盘（HotReloadPublish/SaveTableItemInfo），
     ; 此处不再保存宏表；CommitAll 产生的模型变更经 _ApplyChange 已即时写盘。
-    ; 本函数只处理非热重载数据：全局设置（下方 CheckAndAddDirty Ini 写）+ 表结构批量变更
+    ; 本函数只处理非热重载数据：全局设置（下方 CheckAndAddDirty 写入 TOML）+ 表结构批量变更
     ; （表管理/合并路径在调用方显式 SaveAllTableItemInfo）。
 
     ; 静态变量：保存上次写入的值，用于脏检查
@@ -84,7 +84,6 @@ OnSaveSetting(*) {
     CheckAndAddDirty("SysLogLevels", MainSoftData.SysLogMinLevel)
     CheckAndAddDirty("BusinessLog", MainSoftData.BusinessLog)
     CheckAndAddDirty("LogChannelLevels", RMTLogChannelConfigString())
-    CheckAndAddDirty("AiApprovalMode", 3)
     aiPanelW := (IsSet(MyMainWin) && IsObject(MyMainWin) && MyMainWin.HasProp("aiPanelW")) ? MyMainWin.aiPanelW : (MainSoftData.HasProp("AiPanelWidth") ? MainSoftData.AiPanelWidth : 500)
     CheckAndAddDirty("AiPanelWidth", aiPanelW)
     CheckAndAddDirty("LogicTreeBranchSplit", (MainSoftData.HasProp("LogicTreeBranchSplit") && MainSoftData.LogicTreeBranchSplit) ? 1 : 0)
@@ -234,7 +233,7 @@ CheckAllValueSettingValid(threadCount) {
     }
 
     ; §23 P2-1：端口 1-65535 范围校验（非法值如 99999 会被 htons 截断为 34463，静默监听错端口）。
-    ; 拒绝本次保存并还原为 INI 中上次有效值（INI 读取端仍有钳制兜底），同时回写 UI 输入框。
+    ; 拒绝本次保存并还原为 TOML 中上次有效值（TOML 读取端仍有钳制兜底），同时回写 UI 输入框。
     if (!NetworkIsValidPort(MainSoftData.NetworkPort)) {
         RmtDialog.Info(GetLang("网络触发端口必须是 1-65535 之间的整数，本次保存已取消，端口已还原为上次有效值。"))
         MainSoftData.NetworkPort := NetworkNormalizePort(CfgRead(SettingFile, SettingSection, "NetworkPort", 16888))
@@ -404,7 +403,6 @@ PluginInit() {
     InitViGEmPlugin()
     InitNativePlugins()
     InitRMTHttpPlugin()
-    SetTimer(CheckOcrIdle, 60000)   ;60秒后，释放Ocr资源
 }
 
 ; ---------- 图形宏分支调度：主进程版 ----------
@@ -643,7 +641,7 @@ GetDiscourse() {
     return RMT_Discourse
 }
 
-; 共享站点地址：ini 优先（可迁移时只改配置），默认现站点
+; 共享站点地址：TOML 优先（可迁移时只改配置），默认现站点
 GetShareServerUrl() {
     global SettingFile, SettingSection
     url := ""
@@ -653,7 +651,7 @@ GetShareServerUrl() {
     return RTrim(url, "/")
 }
 
-; 反馈分类 id：bug = bug反馈(42)，idea = 功能建议(44)，都可被 ini 覆盖
+; 反馈分类 id：bug = bug反馈(42)，idea = 功能建议(44)，都可被 TOML 覆盖
 GetFeedbackCategoryId(kind := "bug") {
     global SettingFile, SettingSection
     key := (kind = "idea") ? "FeedbackIdeaCategoryId" : "FeedbackBugCategoryId"
@@ -665,7 +663,7 @@ GetFeedbackCategoryId(kind := "bug") {
     return Integer(id)
 }
 
-; 共享分类 id：默认「共享」分类（id 41），可被 ini 覆盖
+; 共享分类 id：默认「共享」分类（id 41），可被 TOML 覆盖
 GetShareCategoryId() {
     global SettingFile, SettingSection
     id := ""
@@ -677,7 +675,7 @@ GetShareCategoryId() {
 
 ; 上传鉴权：apiUser 非空 = Api-Key+Api-Username 模式；空 = User-Api-Key 模式
 ; 正常路径由设置页「登录论坛」授权后自动写入（用户密钥模式，apiUser 留空）。
-; ShareApiUser 仅在需要「管理员 Key 模式」时手工改 ini —— UI 上已不提供该输入框，避免误填导致 403。
+; ShareApiUser 仅在需要「管理员 Key 模式」时手工修改 TOML 配置 —— UI 上已不提供该输入框，避免误填导致 403。
 GetShareApiUser() {
     global SettingFile, SettingSection
     v := ""
@@ -1014,63 +1012,97 @@ HandleWorkerGraphBranches(wd, tableID, itemID, nodeArr) {
     MyWorkPool.Dispatch()
 }
 
-SetGlobalArray(name, value) => CommitGlobalData("SA", [name, value])
+SetGlobalArray(name, value, ignoreExisting := false) => CommitGlobalData("SA", [name, value, ignoreExisting])
 CloneGlobalArray(source, name) => SetGlobalArray(name, CloneNestedArray(IsObject(source) ? source : MySoftData.ArrayMap[source]))
 DeleteGlobalArray(name) => CommitGlobalData("DA", [name])
 ModifyGlobalArray(name, row, index, isArrayValue, value) => CommitGlobalData("MA", [name, row, index, value])
 InsertGlobalArray(name, row, index, isArrayValue, value) => CommitGlobalData("IA", [name, row, index, value])
-RemoveAtGlobalArray(name, row, index) => CommitGlobalData("RA", [name, row, index])
-SetGlobalVariable(names, values, ignoreExist) => CommitGlobalData("SV", [names, values, ignoreExist])
+RemoveAtGlobalArray(name, row, index, saveType, saveName) => CommitGlobalData("RA", [name, row, index, saveType, saveName])
+SetGlobalVariable(names, values, ignoreExist, expected := 0, deletes := 0) {
+    if (!VariableCommit.Apply(names, values, ignoreExist, expected, deletes))
+        return false
+    SetTimer(RefreshGlobalDataView, -1)
+    return true
+}
 DelGlobalVariable(names) => CommitGlobalData("DV", [names])
 
-; 主进程为全局数据排序。提交后的权威值按相同顺序发给所有 Worker。
+; 数组在锁外解析和修改，提交时核对原始 JSON。移除结果与修改后的数组一起写入。
 CommitGlobalData(opcode, args) {
-    previousCritical := A_IsCritical
-    Critical("On")
-    try {
-        variables := MySoftData.VariableMap
-        arrays := MySoftData.ArrayMap
-        commands := []
-        switch opcode {
-            case "SV":
-                names := args[1]
-                values := args[2]
-                ignoreExist := args[3]
-                ; 新命名规则在配置保存和外部写入入口校验，执行时保留旧配置的变量名。
-                for i, name in names {
-                    if (name != "" && (!ignoreExist || !variables.Has(name)))
-                        variables[name] := values[i]
+    switch opcode {
+        case "SV": VariableCommit.Apply(args[1], args[2], args[3])
+        case "DV": VariableCommit.Apply([], [], false, 0, args[1])
+        case "DA", "SA", "MA", "IA", "RA":
+            arrays := MySoftData.ArrayMap
+            if (arrays is ShmArrayMap) {
+                loop {
+                    if (CommitArray(true))
+                        break
+                    if (Mod(A_Index, 8) == 0)
+                        Sleep(1)
                 }
-            case "DV":
-                for name in args[1] {
-                    if (variables.Has(name))
-                        variables.Delete(name)
-                }
-            case "DA":
-                if (arrays.Has(args[1]))
-                    arrays.Delete(args[1])
-            case "SA", "MA", "IA", "RA":
-                name := args[1]
-                if (opcode == "SA") {
-                    root := args[2]
-                } else {
-                    root := CloneNestedArray(arrays[name])
-                    target := args[2] == 0 ? root : root[Integer(args[2])]
-                    index := Integer(args[3])
-                    switch opcode {
-                        case "MA": target[index] := args[4]
-                        case "IA": target.InsertAt(index, args[4])
-                        case "RA": target.RemoveAt(index)
-                    }
-                }
-                arrays[name] := root
-            default:
-                throw Error("Unknown global data operation")
-        }
-        if (commands.Length && WorkPoolEnabled())
-            MyWorkPool.BroadcastPayloadEx(0, EncodeBatch(commands*))
-    } finally Critical(previousCritical)
+            } else {
+                previous := A_IsCritical
+                Critical("On")
+                try CommitArray(false)
+                finally Critical(previous)
+            }
+        default: throw Error("Unknown global data operation")
+    }
     SetTimer(RefreshGlobalDataView, -1)
+
+    CommitArray(shared) {
+        name := args[1]
+        if (shared)
+            key := arrays._Key(name)
+        if (opcode == "DA") {
+            if (shared)
+                return VariableCommit.Apply([], [], false, 0, [key])
+            if (arrays.Has(name))
+                arrays.Delete(name)
+            return true
+        }
+        if (opcode == "SA") {
+            ignore := args.Length >= 3 && args[3]
+            if (shared)
+                return VariableCommit.Apply([key], [JSON.stringify([args[2]])], ignore)
+            if (!ignore || !arrays.Has(name))
+                arrays[name] := args[2]
+            return true
+        }
+        if (shared) {
+            raw := MySoftData.VariableMap[key]
+            root := JSON.parse(raw)[1]
+        } else
+            root := CloneNestedArray(arrays[name])
+        target := args[2] == 0 ? root : root[Integer(args[2])]
+        index := Integer(args[3])
+        switch opcode {
+            case "MA": target[index] := args[4]
+            case "IA": target.InsertAt(index == 0 ? target.Length + 1 : index, args[4])
+            case "RA":
+                if (!ArrayIndexInRange(index, target.Length))
+                    return true
+                removed := target.RemoveAt(index)
+        }
+        save := opcode == "RA" && args.Length >= 5 && args[5] != ""
+        if (shared) {
+            names := [key], values := [JSON.stringify([root])]
+            if (save && args[4] == "变量") {
+                names.Push(args[5])
+                values.Push(removed)
+            } else if (save && args[4] == "数组") {
+                names.Push(arrays._Key(args[5]))
+                values.Push(JSON.stringify([removed]))
+            }
+            return VariableCommit.Apply(names, values, false, Map(key, [raw]))
+        }
+        arrays[name] := root
+        if (save && args[4] == "变量")
+            MySoftData.VariableMap[args[5]] := removed
+        else if (save && args[4] == "数组")
+            arrays[args[5]] := removed
+        return true
+    }
 }
 
 RefreshGlobalDataView() {
@@ -1401,7 +1433,7 @@ ToolTipTimer() {
     }
 }
 
-ExcuteRMTCMDAction(Cmd, sourceTableID := "", sourceItemID := "") {
+ExecuteRmtCommand(Cmd, sourceTableID := "", sourceItemID := "") {
     ; 新格式: RMT指令⫶类别⫶指令 → paramArr[1]=RMT指令, paramArr[2]=类别, paramArr[3]=指令
     paramArr := StrSplit(Cmd, InStr(Cmd, "⫶") ? "⫶" : "_")
     if (paramArr.Length < 3 || ApplyRmtInputControl(paramArr[3]))
@@ -1429,11 +1461,11 @@ ExcuteRMTCMDAction(Cmd, sourceTableID := "", sourceItemID := "") {
         case "关闭轮盘":
             CloseMenuWheel()
         case "打开界面窗口":
-            ; §15.5：打开界面宏的全部面板；没有可用的界面窗口时该指令无效（无操作）
+            ; §15.5：打开浮窗宏的全部面板；没有可用的界面窗口时该指令无效（无操作）
             if (IsSet(MyUIMacroGui) && IsObject(MyUIMacroGui))
                 MyUIMacroGui.ShowAllPanels()
         case "关闭界面窗口":
-            ; §15.5：关闭全部界面宏面板
+            ; §15.5：关闭全部浮窗宏面板
             if (IsSet(MyUIMacroGui) && IsObject(MyUIMacroGui))
                 MyUIMacroGui.HideAllPanels()
         case "禁用模块":
@@ -2602,7 +2634,7 @@ SetEditData() {
             }
             continue
         }
-        isMacro := CheckIsMacroTable(tableIndex)
+        isMacro := IsMacroTable(tableIndex)
         if (!isMacro)
             continue
 

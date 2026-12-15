@@ -5,7 +5,8 @@
 - **純 RAM 存儲**：採用 Win32 `CreateFileMappingA(INVALID_HANDLE_VALUE, ...)` 與 `MapViewOfFile`，無磁盤 I/O 負擔。
 - **相對偏移尋址**：指針完全採用相對於共享內存基地址的 `uint32_t offset`，完美兼容多進程中 `MapViewOfFile` 映射基地址不一致的問題。
 - **可回收 Buddy Allocator**：整合嵌入式 `buddy_alloc`，支援 Key、Node 與 Blob 的動態回收與合併，覆寫與刪除零記憶體洩漏。
-- **真正跨進程讀寫鎖 (RWLock)**：採用共享內存原子計數器 (`readerCount`, `writerWaiting`) 搭配 Win32 具名 Mutex 與 Manual-Reset Event，實現**多行程並發無鎖讀取**與**排他獨佔寫入**（具抗寫入飢餓機制）。
+- **Windows 數值快路徑**：對已存在且類型不變的整數與浮點數執行 64 位原子讀寫和 CAS。讀者以進程為單位登記使用中的雜湊分區，離開後不保留節點指標。
+- **結構與回收**：建立、刪除、變更類型時只排空相關分區。字串和陣列由分配器互斥量保護寫入，原子發佈長度與偏移，舊讀者離開才回收。批次提交會暫停所有分區的讀寫，因此整個容器不提供無鎖進度保證。
 - **零 IPC 傳輸**：單一副本多進程共享，支持動態 Key-Value 存儲（支持 `int64`、`double`、`string`、任意二進制 `bytes`）。
 - **事件廣播感知**：具名 Event 實現毫秒級變更即時感知 (`ShmVar_WaitForChange`)。
 - **原生 C-Style 導出 API**：提供極簡的 C-Style 導出接口，便於 C++、C#、Python、AutoHotkey 等多種進程無縫調用。
@@ -23,6 +24,15 @@
 - `test_shm.cpp`: 單元測試、記憶體循環重用測試與多進程並發讀寫驗證程式
 - `ShmVar.dll`: 原生動態鏈接庫
 - `test_shm.exe`: 測試驗證執行檔
+
+## 並行接口與版本
+
+Windows 的共享記憶體佈局改為 SHM2，使用獨立的具名物件。升級時主程式、Worker 和 DLL 必須一起更新並重啟。舊進程與新進程不共用變數。x86 與 x64 使用相同的欄位佈局。
+
+- `ShmVar_Read` 一次複製類型和值，成功時返回正的類型編號。緩衝區過小時依回傳長度重讀。
+- `ShmVar_CompareExchange` 比較數值的原始位元。`ShmVar_CompareExchangeStr` 比較 UTF-8 字串。成功返回 0，衝突返回 1，錯誤返回負值。
+- `ShmVar_Commit` 一次接收讀取快照與有序寫入清單。比較失敗返回 1 且不寫入；單鍵同類型更新直接走 CAS，其餘由 DLL 保護提交。上層在鎖外重新計算。批次提供互斥，不提供配置記憶體失敗時的回滾。
+- 最多 256 個進程使用快速登記槽，額外進程透過結構鎖存取。若讀者中途退出，寫入者可核對進程 ID 與建立時間後清除殘留登記。所有呼叫結束後才可關閉映射。
 
 ## 編譯方式
 

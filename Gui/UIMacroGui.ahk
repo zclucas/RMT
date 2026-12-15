@@ -76,7 +76,7 @@ class UIMacroGui {
             return false
         if (t < 1 || t > MySoftData.TableInfo.Length)
             return false
-        return CheckIsMacroTable(t)
+        return IsMacroTable(t)
     }
 
     ; §17 热重载回调：清空面板缓存，下次触发（热键/RMT指令/激活跟随）按新配置重建
@@ -136,7 +136,7 @@ class UIMacroGui {
 
     ; ========== 面板管理（严格对齐 floating_panel.ahk） ==========
 
-    ; 获取界面宏表 + 折叠框 + 折叠框内条目（统一入口，避免各处重复 TableInfo[4]/IndexSpan）
+    ; 获取宏表、浮窗宏模块及其条目
     _GetFoldContext(foldIndex) {
         tableItem := this.GetTable()
         if (!tableItem)
@@ -149,7 +149,7 @@ class UIMacroGui {
         return { tableItem: tableItem, fold: fold, items: GetFoldItems(tableItem, fold) }
     }
 
-    ; 折叠框 → 面板按钮列表（手动面板、自动面板、球展开回面板三处共用同一份构造）。
+    ; 模块 → 面板按钮列表（手动面板、自动面板、球展开回面板三处共用同一份构造）。
     ; 以前这段在 CreatePanel / CreateAutoPanel 里各写一遍，球展开时拿不到列表，
     ; 按钮面板收成球之后就展不回来（只会建出一块空面板）。
     _CollectBtnItems(foldIndex) {
@@ -1406,7 +1406,7 @@ class UIMacroGui {
     }
 
     ; ================= 位置记忆（面板 / 悬浮球 两套独立） =================
-    ; 新记录按折叠框 ID 存储；窗口实例可额外按 hwnd 独立保存。
+    ; 新记录按模块 ID 存储；窗口实例可额外按 hwnd 独立保存。
     _PositionKey(foldIndex, targetHwnd := 0) {
         ctx := this._GetFoldContext(foldIndex)
         foldKey := IsObject(ctx) ? UIMacroSchema.FoldKey(ctx.fold) : ""
@@ -2664,7 +2664,7 @@ class UIMacroGui {
         panelKey := foldIndex
 
         ; ====== 前置守卫：有前台信息时，以鼠标所在窗口为准（不用焦点窗口） ======
-        ; 与按键宏 TriggerKeyData / TimingScheduler 一致，走 MyMouseInfo.CheckIfMatch
+        ; 与键鼠触发的宏 TriggerKeyData / TimingScheduler 一致，走 MyMouseInfo.CheckIfMatch
         if (frontInfo != "") {
             if (MyMouseInfo.CheckIfMatch(frontInfo, true)) {
                 ; 鼠标在对应前台窗口上 → 允许开关该实例
@@ -3099,7 +3099,7 @@ class UIMacroGui {
         this.PanelMap.Clear()
     }
 
-    ; §15.5 RMT指令「打开界面窗口」：为界面宏表全部可用折叠框创建并显示面板；
+    ; §15.5 RMT指令「打开界面窗口」：为全部可用的浮窗宏模块创建并显示面板；
     ; 没有可用的界面窗口时无操作（调用方据此判断「指令无效」）
     ShowAllPanels() {
         tableItem := this.GetTable()

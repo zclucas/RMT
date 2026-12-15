@@ -149,7 +149,7 @@ class ExVariableEditGui {
     }
 
     Init(ExtractStr) {
-        symbols := GetAmpersandSequence(ExtractStr)
+        symbols := ExtractTemplatePlaceholders(ExtractStr)
         this._count := Min(6, Max(1, symbols.Count))
         src := StrReplace(StrReplace(ExtractStr, "&c", GetLang("<内容>")), "&x", GetLang("<数字>"))
         this._generatedCount := symbols.Count

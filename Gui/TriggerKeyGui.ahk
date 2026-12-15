@@ -296,7 +296,7 @@ class TriggerKeyGui {
 
         ; 手柄编辑模式下，兜底把短名 A/B/... 规范化为 JoyA/JoyB/...。
         ; 即使旧窗口事件把按钮暂时写进普通按键数组，最终保存值也不会
-        ; 被 BindTabHotKey 当成键盘热键。
+        ; 被 BindMacroItemHotkeys 当成键盘热键。
         if (this.EditorMode == "joy" && !hasJoy) {
             normalizedJoy := []
             for index, value in allNormalKeys {

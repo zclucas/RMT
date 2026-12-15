@@ -72,8 +72,7 @@ class FeedbackDiagnostics {
         "UIPanelCustomFoldCon", "自定义面板",
         "ThemePresetCon", "选择主题",
         "AiProviderCon", "模型商",
-        "AiAccessCon", "写入权限",
-        "AiApprovalCon", "指令审批")
+        "AiAccessCon", "写入权限")
     static WindowNames := Map(
         "MainWin", "主", "MacroEditGui", "宏指令编辑", "MacroGraphGui", "宏流程图",
         "SettingMgrGui", "配置管理", "MacroSettingGui", "宏设置", "TriggerKeyGui", "触发按键",
@@ -419,7 +418,17 @@ class FeedbackDiagnostics {
             }
             dpi := XAMLHost.WindowDpi(hwnd, XAMLHost.MonitorDpi(monitor))
         }
-        return "RMTv" RMT_VERSION "_" (A_PtrSize = 8 ? "x64" : "x86") " · " system " · " width "*" height " · " Round(dpi * 100 / 96) "%"
+        global MyWorkPool
+        poolInfo := ""
+        if (IsSet(MyWorkPool) && IsObject(MyWorkPool)) {
+            pool := MyWorkPool
+            poolInfo := Format(" · Worker {1}（忙 {2}，闲 {3}，启动 {4}，排队 {5}，峰值 {6}）"
+                , pool.workerMap.Count, pool.usePool.Count, pool.freePool.Count, pool.pending.Count
+                , pool.taskQueue.Size(), pool.peakWorkers)
+            if (pool.growthBlock != "" && pool.GrowthDemand())
+                poolInfo .= " " pool.growthBlock
+        }
+        return "RMTv" RMT_VERSION "_" (A_PtrSize = 8 ? "x64" : "x86") " · " system " · " width "*" height " · " Round(dpi * 100 / 96) "%" poolInfo
     }
 
     static TableLabel(table) {

@@ -73,7 +73,6 @@ class MacroGraphHandlersMixin {
             "抓图", ["SsSX", "SsSY", "SsEX", "SsEY", "SsResName"],
             "注释", ["CommentText"],
             "等待确定", ["WcPrompt", "WcTimeout"],
-            "等待", ["WaitInterval", "WaitVarName", "WaitVarVal", "WaitKey", "WaitSX", "WaitSY", "WaitEX", "WaitEY", "WaitProc", "WaitWin", "WaitFile", "WaitDateVal"],
             "时间", ["TimeTarget", "TimeStart", "TimeEnd", "TimeTimeout", "TimeInterval", "CdHour", "CdMin", "CdSec", "CdVar", "CdPosX", "CdPosY"],
             "倒计时", ["TimeTarget", "TimeStart", "TimeEnd", "TimeTimeout", "TimeInterval", "CdHour", "CdMin", "CdSec", "CdVar", "CdPosX", "CdPosY"]
         )
@@ -591,9 +590,9 @@ class MacroGraphHandlersMixin {
         if (this._IsSearchNodeId(parentId))
             return this._SearchData(parentId)
         if (this._IsIfNodeId(parentId))
-            return this._FormalIniData(parentId)
+            return this._FormalCommandData(parentId)
         if (this._IsIfProNodeId(parentId))
-            return this._FormalIniData(parentId)
+            return this._FormalCommandData(parentId)
         return ""
     }
 
@@ -1625,7 +1624,7 @@ class MacroGraphHandlersMixin {
             "窗口管理", "_OnFormalWindowManage", "窗口信息", "_OnFormalWindowManage", "窗口操作", "_OnFormalWindowManage",
             "按键检测", "_OnFormalKeyCheck", "手柄检测", "_OnFormalKeyCheck", "抓图", "_OnFormalScreenShot",
             "注释", "_OnFormalComment", "循环", "_OnFormalLoop", "如果", "_OnFormalIf",
-            "如果Pro", "_OnFormalIfPro", "等待", "_OnFormalWait", "等待确定", "_OnFormalWaitConfirm",
+            "如果Pro", "_OnFormalIfPro", "等待确定", "_OnFormalWaitConfirm",
             "时间", "_OnFormalTime", "倒计时", "_OnFormalTime"
         )
         prev := this.HasOwnProp("_flushSilent") ? this._flushSilent : false

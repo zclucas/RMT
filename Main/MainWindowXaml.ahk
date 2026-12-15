@@ -116,7 +116,7 @@ class MainWin {
             return
         this._useVirtual := Map()
         for t in MySoftData.TableInfo {
-            if (CheckIsItemTable(t.Index))
+            if (IsMacroTable(t.Index))
                 this._useVirtual[t.Index] := true
         }
         this._useVirtualBuilt := true
@@ -209,7 +209,7 @@ class MainWin {
             XamlUiDiag("main recovery timed out", "MainWin")
             return
         }
-        InitUIFinishUI(false)
+        FinishMainWindowInitialization(false)
         this._windowRecoveryFailed := false
         this._RefreshSettingDirtyState()
         if (this._settingDirty.Count)
@@ -362,7 +362,7 @@ class MainWin {
         ; §10 显示页签：先按可见性过滤生成 _tabOrder（TableInfo 下标数组），页签位置 ↔ 表下标经 TabAdapter/OnTabChanged 映射
         this._tabOrder := []
         this._aiPanels := Map()    ; 已建出 AI 侧栏的页签（其余按需构建）
-        ; 启动时选中可见的按键宏页签，缺失或隐藏时选中首个可见页签。
+        ; 启动时选中可见的「宏」页签，缺失或隐藏时选中首个可见页签。
         initSel := 0
         for i, tableItem in MySoftData.TableInfo {
             if (IsTabVisible(tableItem))

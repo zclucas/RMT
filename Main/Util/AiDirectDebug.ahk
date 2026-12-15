@@ -98,7 +98,7 @@ class AiDirectDebug {
                 }
                 if (!valid)
                     throw Error("action 必须为list_instructions列出的软件辅助操作。")
-                MyExcuteRMTCMDAction("RMT指令⫶调试⫶" action)
+                MyExecuteRmtCommand("RMT指令⫶调试⫶" action)
                 return Map("executed",JSON.true,"verified",JSON.false,"action",action,"guidance","请检查辅助窗口的实际状态。")
             case "变量监视":
                 if (p.Has("names")) {

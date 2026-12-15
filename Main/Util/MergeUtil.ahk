@@ -249,7 +249,7 @@ class MergeUtil {
                 continue
 
             ; 间隔指令：间隔_3000 的纯数字是内联毫秒参数（RecordUtil 录制格式），不是序列号；
-            ; 序列化间隔（图形节点阶段5）格式为 间隔间隔1_备注，由后缀 CJK+数字正则路径提取
+            ; 序列化间隔（图形节点）格式为 间隔1_备注，由后缀 CJK+数字正则路径提取
             isInterval := (cmdType == "间隔")
 
             afterType := SubStr(cmdStr, StrLen(cmdType) + 1)

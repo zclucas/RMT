@@ -528,7 +528,7 @@ class RightClickMenuSettingGui {
         }
         MainSoftData.SharedCopy := hasSharedCopy
 
-        ; 直接写入 ini，不需要等待全局保存
+        ; 直接写入 TOML，不需要等待全局保存
         try {
             CfgWrite(genStr,           SettingFile, SettingSection, "GeneralContextMenu")
             CfgWrite(branchStr,        SettingFile, SettingSection, "BranchContextMenu")

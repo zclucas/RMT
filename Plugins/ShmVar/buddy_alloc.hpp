@@ -69,7 +69,9 @@ struct block_info {
  */
 class allocator final {
 public:
-    using size_type = std::size_t;
+    // Shared metadata and the embedded size table must have identical widths
+    // in 32- and 64-bit workers. ShmVar uses 32-bit arena offsets.
+    using size_type = std::uint32_t;
     using block_type = std::span<std::byte>;
 
     static constexpr size_type default_minimum_block_size = 64;
@@ -1703,7 +1705,7 @@ private:
         const size_type depth = header_->order -
             static_cast<size_type>(std::countr_zero(block_units));
         const node_position position{
-            row_start({root_index, depth}) + offset / block.size(), depth
+            row_start({root_index, depth}) + offset / static_cast<size_type>(block.size()), depth
         };
         const size_type width = local_width(position);
         if (read_status(position) != width) {
@@ -1714,7 +1716,7 @@ private:
              compare_status(child_internal(position, true), 1))) {
             return std::unexpected(error::invalid_block);
         }
-        return block_location{position, offset, block.size()};
+        return block_location{position, offset, static_cast<size_type>(block.size())};
     }
 
     void shrink_in_place(node_position position, size_type current_size,

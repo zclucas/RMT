@@ -323,7 +323,7 @@
         seen := Map()
         if (this.HasOwnProp("_tabOrder") && IsObject(this._tabOrder)) {
             for _, t in this._tabOrder {
-                if (CheckIsItemTable(t) && !seen.Has(t)) {
+                if (IsMacroTable(t) && !seen.Has(t)) {
                     order.Push(t)
                     seen[t] := true
                 }
@@ -331,7 +331,7 @@
         }
         for tableItem in MySoftData.TableInfo {
             t := tableItem.Index
-            if (CheckIsItemTable(t) && !seen.Has(t)) {
+            if (IsMacroTable(t) && !seen.Has(t)) {
                 order.Push(t)
                 seen[t] := true
             }

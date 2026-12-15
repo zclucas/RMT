@@ -48,7 +48,7 @@
   "purposes": {
     "Lang.zip": "语言包与国旗",
     "ico.zip": "界面图标",
-    "RMT.zip": "主程序配套组件、Worker 与帮助文档",
+    "RMT.zip": "主程序配套组件、Worker、内置 MCP、帮助文档与内置知识库",
     "Xaml.zip": "界面引擎与动图支持",
     "Audio.zip": "提示音",
     "ViGEm.zip": "虚拟 Xbox 手柄",

@@ -234,7 +234,7 @@ OnItemVoiceTriggerSetting(tableItem, index, *) {
     }
 }
 
-;编辑按键宏触发键
+;编辑宏条目的触发键
 OnItemEditTriggerKey(tableItem, index, mode := "", *) {
     mode := mode == "joy" || mode == "keyboard" ? mode : ""
     MyMainWin.ReadTabValues(tableItem)
@@ -246,7 +246,7 @@ OnItemEditTriggerKey(tableItem, index, mode := "", *) {
         item.HoldTime := timeValue
         item.UnorderedTrigger := unorderedTrigger
         MyMainWin.RenderTab(tableItem)
-        ; §17 热重载：按键宏触发键 live 广播 → 立即重绑热键（含顺序/反向组合键）
+        ; §17 热重载：广播条目触发键变更 → 立即重绑热键（含顺序/反向组合键）
         HotReloadPublish(tableItem.Index, index)
     }
 
@@ -413,7 +413,7 @@ FoldFrontHelpTip() {
     str1 := GetLang("目标窗口用于指定本模块操作的窗口。")
     str2 := GetLang("选择「所有窗口」时不限制窗口；选择「句柄」或「窗口信息」时，模块触发键只在匹配窗口处于前台时生效。")
     str3 := GetLang("勾选「设置 - 仅前台运行宏」后，前台窗口不匹配则终止正在运行的宏。")
-    str4 := GetLang("界面宏的面板会附着到匹配的窗口。宏设置和宏指令可以引用父级目标窗口，修改父级后自动跟随。")
+    str4 := GetLang("浮窗宏的面板会附着到匹配的窗口。宏设置和宏指令可以引用父级目标窗口，修改父级后自动跟随。")
     return Format("{}`n{}`n{}`n{}", str1, str2, str3, str4)
 }
 
@@ -568,7 +568,7 @@ OnFoldForbidHKEditClick(tableItem, foldIndex, *) {
     MyTriggerKeyGui.ShowGui(fold.ForbidHotkey, 500, false)
 }
 
-; 折叠框内条目数（用于菜单宏 8 上限校验）
+; 模块内条目数（用于轮盘宏 8 上限校验）
 GetFoldItemCount(tableItem, fold) {
     count := 0
     for item in tableItem.Items {
@@ -578,8 +578,8 @@ GetFoldItemCount(tableItem, fold) {
     return count
 }
 
-; 在折叠框内新增条目的插入下标（表内顺序）：
-; 归属该折叠框的条目之后；无归属条目时取该折叠框之前的最后条目之后（保持折叠框区块顺序）
+; 在模块内新增条目的插入下标（表内顺序）：
+; 归属该模块的条目之后；无归属条目时取该模块之前的最后条目之后（保持模块区块顺序）
 GetFoldAddItemIndex(tableItem, FoldIndex) {
     ; AHK v2：Folds[越界] 抛 Invalid index，不能再靠空值回落
     if (!tableItem.Folds.Has(FoldIndex))
@@ -598,7 +598,7 @@ GetFoldAddItemIndex(tableItem, FoldIndex) {
     if (lastIdx != 0)
         return lastIdx + 1
 
-    ; 折叠框无条目：插到前一个「有条目」折叠框区块的末尾（保持模块条目连续）。
+    ; 模块无条目：插到前一个「有条目」模块区块的末尾（保持模块条目连续）。
     ; 注意必须找 prevFold 的【最后】一个条目；取第一个会把新模块条目插进上一模块中间，
     ; Items 数组顺序与模块顺序错开，行号就乱了。
     loop FoldIndex - 1 {

@@ -42,6 +42,8 @@ RmtViiperSetup.StartForSession()
 PluginInit()
 ReportRMTStatus()           ;启动或首次开启在线功能上报，应用内重启与保存不重复
 MyTimingScheduler.Start()
+if (!MyTimingScheduler._ts)
+    Toast.Warning(GetLang("定时组件不可用，定时任务已停用。请重新解压发行包后重启。"))
 MyNetworkServer.Start()     ;§23 网络触发：启动 HTTP 监听（默认 127.0.0.1:16888，bind 失败仅告警不阻塞）
 InitVoiceEngine().Start()    ;启动语音触发监听（引擎 DLL 缺失时安全降级，不影响其余功能）
 BindKey()           ;绑定快捷键
