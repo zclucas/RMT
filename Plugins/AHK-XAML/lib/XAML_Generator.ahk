@@ -367,6 +367,14 @@ class XAMLElement {
         return this
     }
 
+    ; 仅用于序列化后即丢弃的树。AHK 引用计数无法自行回收父子双向引用。
+    ReleaseTree() {
+        this._Parent := ""
+        for child in this._Children
+            child.ReleaseTree()
+        this._Children.Length := 0
+    }
+
     ; Generate XAML string recursively
     ToString(indent := "") {
         if (this.HasOwnProp("_BeforeSerialize"))

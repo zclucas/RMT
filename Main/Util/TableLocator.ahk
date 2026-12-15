@@ -315,6 +315,9 @@ RemoveTableFold(tableItem, foldID) {
 }
 
 MacroTypeSymbol(macroType) {
+    ; 1.2.2 的原始表名用于导入时按旧序列号定位目标。
+    if (macroType == "界面宏")
+        return "UI"
     if (macroType == "菜单宏")
         return "Menu"
     for def in MacroCategoryDefs() {

@@ -78,33 +78,41 @@ class MacroGraphFormalHandlersMixin {
         data := this._FormalCommandData(id)
         if (data == "")
             return
-        macroTypes := SubMacroGui.MacroTypes()
-        typeIndex := this._ComboSelectedIndex("SubTypeCmb_" id) + 1
-        if (!macroTypes.Has(typeIndex))
-            return
-        macroType := macroTypes[typeIndex]
-        callKeys := SubMacroGui.CallKeys(macroType == "当前宏")
+        originalType := SubMacroGui.CanonicalMacroType(data.MacroType)
+        macroType := originalType
+        targets := this._subMacroTargets.Get(id, "")
         switch field {
-            case "Type":
-                if (macroType == data.MacroType)
+            case "Group":
+                idx := this._ComboSelectedIndex("SubGroupCmb_" id) + 1
+                if (!targets || macroType == "当前宏" || !targets.Groups.Has(idx) || targets.Groups[idx] == targets.GroupID)
                     return
-                data.MacroType := macroType
+                targets.GroupID := targets.Groups[idx]
+                if (targets.GroupID == "*" || data.MacroSerial == "" || SubMacroGui.TargetGroup(macroType, data.MacroSerial) == targets.GroupID) {
+                    this._RefreshSubMacroInline(id, this._FormalDFromId(id), targets.GroupID)
+                    return
+                }
                 data.MacroSerial := ""
                 data.Index := 0
-                if (SubMacroGui.CallIndex(macroType, data.CallType) < 0)
-                    data.CallType := callKeys[1]
             case "Call":
-                idx := this._ComboSelectedIndex("SubCallCmb_" id) + 1
-                if (macroType != data.MacroType || !callKeys.Has(idx) || data.CallType == callKeys[idx])
+                callKey := SubMacroGui.CallKey(this._ComboSelectedIndex("SubCallCmb_" id))
+                if (callKey == "" || data.CallType == callKey)
                     return
-                data.CallType := callKeys[idx]
+                macroType := SubMacroGui.PreferredType(callKey, data.CallType, macroType, targets ? targets.ExternalType : "触发宏")
+                data.CallType := callKey
+            case "Type":
+                types := SubMacroGui.MacroTypes(data.CallType, originalType)
+                idx := this._ComboSelectedIndex("SubTypeCmb_" id) + 1
+                if (!types.Has(idx) || types[idx] == macroType)
+                    return
+                macroType := types[idx]
             case "Target":
-                targets := this._subMacroTargets.Get(id, "")
                 idx := this._ComboSelectedIndex("SubIdxCmb_" id) + 1
-                if (!targets || macroType != data.MacroType || targets.Type != macroType || !targets.IDs.Has(idx))
+                if (!targets || targets.Type != macroType || !targets.IDs.Has(idx))
                     return
                 targetID := targets.IDs[idx]
                 tableItem := GetMacroTypeTargetTable(macroType, targetID)
+                if (!tableItem || (targets.GroupID != "*" && SubMacroGui.TargetGroup(macroType, targetID) != targets.GroupID))
+                    return
                 actualIndex := GetItemIndexInTable(tableItem, targetID)
                 if (!actualIndex || (data.MacroSerial == targetID && data.Index == actualIndex))
                     return
@@ -113,14 +121,25 @@ class MacroGraphFormalHandlersMixin {
             case "Count":
                 if (data.CallType != "插入到当前宏")
                     return
-                count := GetLangKey(this._ComboText("SubIns_" id, state))
-                if (count == "" || count == data.InsertCount)
+                count := SubMacroGui.CountValue(this._ComboText("SubIns_" id, state))
+                if (!SubMacroData.ValidCount(count, true)) {
+                    this.ui.Update("SubIns_" id, "Text", data.InsertCount)
+                    if (!this.HasProp("_flushSilent") || !this._flushSilent)
+                        RmtDialog.Info(GetLang("调用次数应为非负整数或变量"))
                     return
-                data.InsertCount := GetVarName(count)
-            }
+                }
+                if (count == data.InsertCount)
+                    return
+                data.InsertCount := count
+        }
+        data.MacroType := macroType
+        if (macroType != originalType) {
+            data.MacroSerial := ""
+            data.Index := 0
+        }
         SaveMacroCMDData(data)
-        if (field == "Type")
-            this._RefreshSubMacroInline(id, this._FormalDFromId(id))
+        if (field == "Type" || field == "Call" || field == "Group")
+            this._RefreshSubMacroInline(id, this._FormalDFromId(id), targets ? targets.GroupID : "")
         else
             this._RefreshFormalSubMacroVisibility(id)
         this._SaveGraphAndNotifyParent()
@@ -462,33 +481,21 @@ class MacroGraphFormalHandlersMixin {
     }
 
     ; RMT 指令类别
-    _RmtCategories() {
-        return GetLangArr(["全部", "图文", "输入控制", "宏控制", "调试", "软件自身"])
-    }
+    _RmtCategories() => this.RMTCMDGui.CategoriesArr
 
-    ; RMT 类别对应的指令列表（与 RMTCMDGui.CategoriesMap 保持一致）
     _RmtCategoryOps(category, currentOp := "") {
+        lists := this.RMTCMDGui.CategoriesMap
         category := GetLang(RmtCommandCategoryKey(category))
-        allOps := GetLangArr(["截图", "截图提取文本", "启用鼠标", "启用键盘", "启用键鼠",
-            "禁用鼠标", "禁用键盘", "禁用键鼠", "启用鼠标加速", "禁用鼠标加速", "显示菜单", "关闭菜单",
-            "暂停其他宏", "恢复所有宏", "终止所有宏", "开启变量监视", "关闭变量监视", "开启指令显示",
-            "关闭指令显示", "关闭软件", "休眠", "重载"])
-        ; 旧节点保留原指令，新增节点不再提供“暂停所有宏”。
-        legacyPause := RmtCommandActionKey(currentOp) == "暂停所有宏"
-        if (legacyPause)
-            allOps.Push(GetLang("暂停所有宏"))
-        if (category == GetLang("全部") || category == "")
-            return allOps
-        categoryOps := Map(
-            GetLang("图文"), GetLangArr(["截图", "截图提取文本"]),
-            GetLang("输入控制"), GetLangArr(["启用鼠标", "启用键盘", "启用键鼠", "禁用鼠标", "禁用键盘", "禁用键鼠", "启用鼠标加速", "禁用鼠标加速"]),
-            GetLang("宏控制"), GetLangArr(["显示菜单", "关闭菜单", "暂停其他宏", "恢复所有宏", "终止所有宏"]),
-            GetLang("调试"), GetLangArr(["开启变量监视", "关闭变量监视", "开启指令显示", "关闭指令显示"]),
-            GetLang("软件自身"), GetLangArr(["关闭软件", "休眠", "重载"])
-        )
-        if (legacyPause && category == GetLang("宏控制"))
-            categoryOps[category].Push(GetLang("暂停所有宏"))
-        return categoryOps.Has(category) ? categoryOps[category] : allOps
+        ops := []
+        ; 内联编辑没有模块选择器，只回显已经指定目标的模块操作。
+        current := RmtCommandActionKey(currentOp)
+        for label in lists.Get(category, lists[GetLang("全部")]) {
+            if (label == GetLang(current) || (label != GetLang("禁用模块") && label != GetLang("启用模块")))
+                ops.Push(label)
+        }
+        if ((category == GetLang("全部") || category == GetLang("宏控制")) && current == "暂停所有宏")
+            ops.Push(GetLang("暂停所有宏"))
+        return ops
     }
 
     ; 在指令列表中查找某指令键的索引（0 基），未找到返回 -1。
@@ -512,21 +519,21 @@ class MacroGraphFormalHandlersMixin {
     _OnRmtCategory(id, state, ctrl, event) {
         live := this._RmtReadLive(id)
         cat := live.cat
-        if (cat == "")
+        d := this._FormalDFromId(id)
+        if (cat == "" || (d.HasOwnProp("rmtCategory") && RmtCommandCategoryKey(d.rmtCategory) == cat))
             return
         ops := this._RmtCategoryOps(cat)
         op := ops.Length > 0 ? RmtCommandActionKey(ops[1]) : "截图"
         if (this.ui != "" && HasMethod(this.ui, "Update")) {
             this.ui.Update("RmtOpCmb_" id, "ClearItems", "")
             for it in ops
-                this.ui.Update("RmtOpCmb_" id, "AddItem", it)
+                this.ui.Update("RmtOpCmb_" id, "AddXamlItem", this.RMTCMDGui._ChoiceItemXml(it))
             this.ui.Update("RmtOpCmb_" id, "SelectedIndex", 0)
         }
         this._RefreshRmtOptions(id, cat, op)
-        d := this._FormalDFromId(id)
         d.rmtCategory := cat
         d.rmtOp := op
-        if (op != "显示菜单")
+        if (op != "显示轮盘")
             d.rmtMenuIdx := "1"
         this._RmtSyncCurCMD(id, d)
         this._SaveGraphAndNotifyParent()
@@ -545,7 +552,7 @@ class MacroGraphFormalHandlersMixin {
         d := this._FormalDFromId(id)
         d.rmtCategory := cat
         d.rmtOp := op
-        if (op != "显示菜单")
+        if (op != "显示轮盘")
             d.rmtMenuIdx := "1"
         this._RmtSyncCurCMD(id, d)
         this._SaveGraphAndNotifyParent()
@@ -553,7 +560,7 @@ class MacroGraphFormalHandlersMixin {
 
     ; 刷新 RMT 指令节点下方选项（菜单序号的显示/隐藏）
     _RefreshRmtOptions(id, cat, op) {
-        showMenu := op == "显示菜单"
+        showMenu := op == "显示轮盘"
         if (this.ui == "")
             return
         ; 设置行可见性
@@ -1239,8 +1246,14 @@ class MacroGraphFormalHandlersMixin {
             return
         d := this._FormalDFromId(id)
         mt := SubMacroGui.CanonicalMacroType(d.HasOwnProp("macroType") ? d.macroType : "触发宏")
-        ct := d.HasOwnProp("callType") ? d.callType : "触发"
-        this._FormalSetVis(id, "SubIdxRow_" id, mt != "当前宏")
+        ct := d.HasOwnProp("callType") ? d.callType : SubMacroData.DefaultCallType
+        showTarget := !SubMacroGui.IsJump(ct)
+        this._FormalSetVis(id, "SubTypeRow_" id, showTarget)
+        for row in ["SubGroupRow_", "SubIdxRow_"] {
+            this._FormalSetVis(id, row id, showTarget)
+            this.ui.Update(row id, "IsEnabled", mt == "当前宏" ? "False" : "True")
+            this.ui.Update(row id, "Opacity", mt == "当前宏" ? "0.5" : "1")
+        }
         this._FormalSetVis(id, "SubInsRow_" id, ct == "插入到当前宏")
     }
 
@@ -1758,7 +1771,7 @@ class MacroGraphFormalHandlersMixin {
         d := this._FormalDFromId(id)
         op := d.HasOwnProp("rmtOp") ? d.rmtOp : GetLang("截图")
         menuItems := this._FormalMenuIndexItems()
-        showMenu := RmtCommandActionKey(op) == "显示菜单" && menuItems.Length > 0
+        showMenu := RmtCommandActionKey(op) == "显示轮盘" && menuItems.Length > 0
         this._FormalSetVis(id, "RmtMenuRow_" id, showMenu)
     }
 
@@ -2280,12 +2293,12 @@ class MacroGraphFormalHandlersMixin {
         this.ui.Update("RmtCatCmb_" id, "SelectedIndex", Max(0, catIdx))
         this.ui.Update("RmtOpCmb_" id, "ClearItems", "")
         for op in ops
-            this.ui.Update("RmtOpCmb_" id, "AddItem", op)
+            this.ui.Update("RmtOpCmb_" id, "AddXamlItem", this.RMTCMDGui._ChoiceItemXml(op))
         opIdx := this._RmtOpIdx(ops, currentOp)
         if (opIdx < 0)
             opIdx := this._RmtOpIdx(ops, GetLang(currentOp))
         this.ui.Update("RmtOpCmb_" id, "SelectedIndex", Max(0, opIdx))
-        showMenu := (currentOp == GetLang("显示菜单") || GetLang(currentOp) == GetLang("显示菜单"))
+        showMenu := (currentOp == GetLang("显示轮盘") || GetLang(currentOp) == GetLang("显示轮盘"))
         this._FormalSetVis(id, "RmtMenuRow_" id, showMenu)
         if (showMenu) {
             this.ui.Update("RmtMenuCmb_" id, "IsEnabled", "True")
@@ -2423,20 +2436,26 @@ class MacroGraphFormalHandlersMixin {
         this._RefreshFormalFileIOVisibility(id)
     }
 
-    _RefreshSubMacroInline(id, d) {
-        macroTypes := GetLangArr(SubMacroGui.MacroTypes())
+    _RefreshSubMacroInline(id, d, groupID := "") {
+        this.ui.RunEditorRefresh(this._UpdateSubMacroFields.Bind(this), id, d, groupID)
+    }
+
+    _UpdateSubMacroFields(id, d, groupID) {
         mt := SubMacroGui.CanonicalMacroType(d.HasOwnProp("macroType") ? d.macroType : "触发宏")
-        ct := d.HasOwnProp("callType") ? d.callType : "触发"
+        ct := d.HasOwnProp("callType") ? d.callType : SubMacroData.DefaultCallType
         ins := d.HasOwnProp("insertCount") ? d.insertCount : "1"
-        callTypes := this._FormalSubMacroCallLabels(mt)
-        this.ui.Update("SubTypeCmb_" id, "SelectedIndex", this._IndexInLangArr(macroTypes, GetLang(mt)))
-        this.ui.Update("SubCallCmb_" id, "ClearItems", "")
-        for label in callTypes
-            this.ui.Update("SubCallCmb_" id, "AddItem", label)
-        this.ui.Update("SubCallCmb_" id, "SelectedIndex", SubMacroGui.CallIndex(mt, ct))
-        this.ui.Update("SubIns_" id, "Text", GetLang(ins))
-        ; 宏序号下拉项随宏类型变化：在同一控件上清空重填（无新命名元素，安全）
-        target := this._FormalSubMacroTargets(id, mt, d.HasOwnProp("macroSerial") ? d.macroSerial : "")
+        macroTypes := SubMacroGui.MacroTypes(ct, mt)
+        this.ui.Update("SubCallCmb_" id, "SelectedIndex", SubMacroGui.CallIndex(ct))
+        this.ui.Update("SubTypeCmb_" id, "ClearItems", "")
+        for macroType in macroTypes
+            this.ui.Update("SubTypeCmb_" id, "AddXamlItem", SubMacroGui.ChoiceItem(macroType).ToString())
+        this.ui.Update("SubTypeCmb_" id, "SelectedIndex", SubMacroGui.OptionIndex(macroTypes, mt))
+        this.ui.Update("SubIns_" id, "Text", GetVariableComboText(GetGuiVarArr("count"), ins))
+        target := this._FormalSubMacroTargets(id, mt, d.HasOwnProp("macroSerial") ? d.macroSerial : "", groupID)
+        this.ui.Update("SubGroupCmb_" id, "ClearItems", "")
+        for gid in target.Groups
+            this.ui.Update("SubGroupCmb_" id, "AddXamlItem", SubMacroGui.ChoiceItem(gid, "", true).ToString())
+        this.ui.Update("SubGroupCmb_" id, "SelectedIndex", SubMacroGui.OptionIndex(target.Groups, target.GroupID))
         this.ui.Update("SubIdxCmb_" id, "ClearItems", "")
         for it in target.Items
             this.ui.Update("SubIdxCmb_" id, "AddItem", it)
@@ -2484,7 +2503,7 @@ class MacroGraphFormalHandlersMixin {
         switch t {
             case "宏操作":
                 mt := this._Prop(d, "macroType", "按键宏")
-                s := GetLang(mt) " / " GetLang(this._Prop(d, "callType", "触发"))
+                s := GetLang(mt) " / " SubMacroGui.CallLabel(this._Prop(d, "callType", SubMacroData.DefaultCallType))
                 return (d.HasOwnProp("index") && GetLangKey(mt) != "当前宏") ? s " #" d.index : s
             case "变量":
                 parts := []

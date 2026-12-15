@@ -340,6 +340,18 @@ RestoreCommandDefaults(cmd, data) {
         if (!data.HasOwnProp(field) && defaults.HasOwnProp(field))
             data.%field% := defaults.%field%
     }
+    ; F6 会逐字段省略未启用的循环条件。用保留下来的行数恢复旧默认值，避免第二行丢失。
+    if (cmd == "循环") {
+        n := Max(data.ToggleArr.Length, data.NameArr.Length, data.CompareTypeArr.Length, data.VariableArr.Length)
+        while (data.ToggleArr.Length < n)
+            data.ToggleArr.Push(0)
+        while (data.NameArr.Length < n)
+            data.NameArr.Push("{Value" (data.NameArr.Length + 1) "}")
+        while (data.CompareTypeArr.Length < n)
+            data.CompareTypeArr.Push("大于")
+        while (data.VariableArr.Length < n)
+            data.VariableArr.Push("{Target" (data.VariableArr.Length + 1) "}")
+    }
     if (CommandHasSearchTargets(cmd, data)) {
         for target in data.SearchTargetArr {
             if (IsObject(target) && target.HasOwnProp("SearchType"))

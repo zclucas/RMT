@@ -73,8 +73,8 @@ class SearchProGui {
             try SafeGuiFromHwnd(this.OwnerHwnd).Opt("+Disabled")
         }
         this.Init(cmd)
-        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
-        this.ToggleFunc(true)
+        ; 主题和初值仍在首帧前提交，建窗期间让主界面继续处理输入。
+        XamlWin.OpenNoWait(this.ui, "", XamlWin.Owner(this))
     }
 
     _BuildAndShow() {
@@ -409,7 +409,10 @@ class SearchProGui {
         AddCmdOkBtn(btnRow, "BtnSure", "4,0")
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
-        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
+        try xaml := main.ToString()
+        finally main.ReleaseTree()
+        this.ui := XAMLHost(StrReplace(tmp, "%app%", xaml), "", this.OwnerHwnd)
+        this.ui.disposeOnClose := true
         CmdEditorForm.ApplyWindowSize(this.ui, title, this._WindowWidth(), this.OwnerHwnd, Map("MinWidth", 640))
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
@@ -425,18 +428,14 @@ class SearchProGui {
         this.ui.BatchUpdate(CmdEditorF1Updates("area"))
         try this.ui.Update("BtnCmdTargeter", "ToolTip", GetLang("定位取色器"))
         this.ui.OnEvent("BtnEditSearchText", "Click", XamlWin.BindCurrent(this, "OnEditSearchText"))
-        this.ui.OnEvent("SearchTypeCon", "SelectionChanged", ObjBindMethod(this, "OnChangeType"))
-        this.ui.OnEvent("SearchModeCon", "SelectionChanged", ObjBindMethod(this, "OnSearchModeChanged"))
+        ; 可编辑下拉框需要在 Loaded 时挂接内部文本框，必须随建窗注册。
+        this.ui.OnEvent("SearchCountCon", "TextChanged", XamlWin.BindCurrent(this, "OnChangeType"))
+        this.ui.OnEvent("HexColorCon", "TextChanged", XamlWin.BindCurrent(this, "OnHexColorChange"))
+        this.ui.OnEvent("ImagePathCon", "TextChanged", XamlWin.BindCurrent(this, "OnImagePathChanged"))
         this.ui.OnEvent("BtnPreviewArea", "Click", ObjBindMethod(this, "OnClickPreviewArea"))
-        this.ui.OnEvent("SearchCountCon", "LostFocus", ObjBindMethod(this, "OnChangeType"))
-        this.ui.OnEvent("SearchCountCon", "TextChanged", ObjBindMethod(this, "OnChangeType"))
-        this.ui.OnEvent("SearchCountCon", "SelectionChanged", ObjBindMethod(this, "OnChangeType"))
-        this.ui.OnEvent("MouseActionTypeCon", "SelectionChanged", ObjBindMethod(this, "OnChangeType"))
-        this.ui.OnEvent("HexColorCon", "TextChanged", ObjBindMethod(this, "OnHexColorChange"))
         this.ui.OnEvent("ImageShotBtn", "Click", ObjBindMethod(this, "OnClickNewImageEditorBtn"))
         this.ui.OnEvent("ImageSelectBtn", "Click", ObjBindMethod(this, "OnClickSetPicBtn"))
         this.ui.OnEvent("ImageClearBtn", "Click", ObjBindMethod(this, "OnClickClearPicBtn"))
-        this.ui.OnEvent("ImagePathCon", "TextChanged", ObjBindMethod(this, "OnImagePathChanged"))
         this.ui.OnEvent("ImageProcessBtn", "Click", ObjBindMethod(this, "OnClickImageProcessBtn"))
         this.ui.OnEvent("BtnWinEdit", "Click", ObjBindMethod(this, "OnClickWinEditBtn"))
         this.ui.OnEvent("BtnEditFoundMacro", "Click", ObjBindMethod(this, "OnEditFoundMacroBtnClick"))
@@ -446,8 +445,6 @@ class SearchProGui {
         this.ui.OnEvent("StartPosYCon", "LostFocus", ObjBindMethod(this, "RefreshPreviewArea"))
         this.ui.OnEvent("EndPosXCon", "LostFocus", ObjBindMethod(this, "RefreshPreviewArea"))
         this.ui.OnEvent("EndPosYCon", "LostFocus", ObjBindMethod(this, "RefreshPreviewArea"))
-        if (!this.IsAll)
-            this.ui.Update("MouseActionTypeCon", "SelectedIndex", "1")
     }
 
     _AddEditCombo(parent, name, row, col, width := "") {
@@ -486,8 +483,7 @@ class SearchProGui {
 
     _TypeIndex() {
         v := IsObject(this.ui) ? this.ui.Query("SearchTypeCon>SelectedIndex") : ""
-        ; 建窗之前 Query 一律拿空串（XAMLHost 还没有句柄），此时按数据里的搜索类型兜底，
-        ; 否则所有「窗口xxx」都会被误判成屏幕模式。
+        ; 建窗前优先读取已入队的选择项，尚未入队时按保存的类型兜底。
         if (v == "" || !IsNumber(v))
             return (IsObject(this.Data) && ObjHasOwnProp(this.Data, "SearchType"))
                 ? CmdEnumSearch(this.Data.SearchType) : CmdEnumSearchNames()[1]
@@ -719,6 +715,7 @@ class SearchProGui {
             this.MultiPointMode := SearchMatchMode(this.Data)
             this._SyncImageProcessBtn()
             this._SetCombo("ImagePathCon", GetGuiVarArr("customText"), this.Data.SearchImagePath)
+            this._ImagePathLast := this.Data.SearchImagePath
             this._SetImage(this.Data.SearchImagePath)
             this._SetCombo("HexColorCon", GetGuiVarArr("color"), GetBuiltinVarName(this.Data.SearchColor, true))
             this._SetCombo("TextCon", GetGuiVarArr("text"), GetBuiltinVarName(this.Data.SearchText, true))
@@ -741,8 +738,7 @@ class SearchProGui {
                 this._SetCombo("CoordXNameCon", this.DLVariableArr, cmd != "" && this.Data.CoordToogle ? this.Data.CoordXName : "")
                 this._SetCombo("CoordYNameCon", this.DLVariableArr, cmd != "" && this.Data.CoordToogle ? this.Data.CoordYName : "")
 
-                ; 建窗之前 Query 取不到 SearchTypeCon 的值，搜索模式按数据里的类型判断，
-                ; 否则窗口类搜索会被当成屏幕模式，随后模式切换事件再把已保存的鼠标动作清成无动作。
+                ; 按保存的搜索类型初始化鼠标动作列表。
                 isWin := this._IsWinType(CmdEnumSearch(this.Data.SearchType))
                 this.LastIsWin := isWin
                 this._ApplyMouseActionItems(isWin, this.Data.MouseActionType)
@@ -928,6 +924,8 @@ class SearchProGui {
     ToggleFunc(state) {
         MacroAction := (*) => this.TriggerMacro(!this.IsAll)
         if (state) {
+            this._lastMousePos := ""
+            this._lastMouseColor := ""
             SetTimer this.PosAction, 100
             Hotkey("!l", MacroAction, "On")
             Hotkey("F1", (*) => this.OnF1(), "On")
@@ -948,19 +946,26 @@ class SearchProGui {
         try {
             CoordMode("Mouse", "Screen")
             MouseGetPos &mouseX, &mouseY
-            if (this._TypeIndex() == "窗口图片" || this._TypeIndex() == "窗口颜色" || this._TypeIndex() == "窗口文本") {
-                PosArr := GetMouseWindowClientPosition()
-                this.ui.Update("MousePosCon", "Text", Format("{},{}", PosArr[1], PosArr[2]))
+            ; OnChangeType 已同步坐标模式。鼠标静止时仍要取色，画面可能发生变化。
+            if (this._coordinateIsWin) {
+                posArr := GetMouseWindowClientPosition()
+                pos := Format("{},{}", posArr[1], posArr[2])
+            } else
+                pos := Format("{},{}", mouseX, mouseY)
+            if (pos != this._lastMousePos) {
+                this.ui.Update("MousePosCon", "Text", pos)
+                this._lastMousePos := pos
             }
-            else
-                this.ui.Update("MousePosCon", "Text", Format("{},{}", mouseX, mouseY))
             CoordMode("Pixel", "Screen")
-            Color := PixelGetColor(mouseX, mouseY, "Slow")
-            ColorText := StrReplace(Color, "0x", "")
-            this.ui.Update("MouseColorCon", "Text", ColorText)
-            this.ui.Update("MouseColorTipCon", "Background", "#" ColorText)
-            this.ui.Update("MouseColorTipCon", "BorderBrush", this._SwatchContrastStroke(ColorText))
-            this.ui.Update("MouseColorTipCon", "BorderThickness", "1")
+            colorText := StrReplace(PixelGetColor(mouseX, mouseY, "Slow"), "0x", "")
+            if (colorText != this._lastMouseColor) {
+                this.ui.BatchUpdate([
+                    {ControlName: "MouseColorCon", PropertyName: "Text", Value: colorText},
+                    {ControlName: "MouseColorTipCon", PropertyName: "Background", Value: "#" colorText},
+                    {ControlName: "MouseColorTipCon", PropertyName: "BorderBrush", Value: this._SwatchContrastStroke(colorText)}
+                ])
+                this._lastMouseColor := colorText
+            }
         }
         catch {
             ; 鼠标越界 / 窗口已关 / 取色失败都属正常情况，定时刷新不该抛错刷日志
@@ -980,7 +985,8 @@ class SearchProGui {
                 this._SetCombo(field "Con", items, this.ui.Query(field "Con"))
             }
         }
-        isInfinite := this.ui.Query("SearchCountCon") == GetLang("无限")
+        countText := this.ui.Query("SearchCountCon")
+        isInfinite := countText == GetLang("无限")
         this.SetConArrState(this.ImageVariArr, false, isImage)
         this.ui.Update("ColorMatchHost", "Visibility", isImage && (this.IsAll || SearchImageDefaultType() == 1) ? "Visible" : "Collapsed")
         this.SetConArrState(this.ColorArr, false, isColor)
@@ -1004,8 +1010,7 @@ class SearchProGui {
             if (IsNumber(prevIdx))
                 this._ApplyMouseActionItems(isWin, CmdEnumFromIndex(prevIdx, this._MouseActNames(this.LastIsWin)))
         }
-        countText := this.ui.Query("SearchCountCon")
-        countValue := countText == GetLang("无限") ? -1 : countText
+        countValue := isInfinite ? -1 : countText
         this.SetConArrState(this.CountTogArr, false, IsNumber(countValue) && (countValue == -1 || countValue > 1))
         if (!this.IsAll) {
             mIdx := this.ui.Query("MouseActionTypeCon>SelectedIndex")
@@ -1461,6 +1466,14 @@ class SearchProGui {
 
     OnWindowLoad(state, ctrl, event) {
         XamlWin.OnLoadTheme(this.ui)
+        ; Init 已根据排队的值完成布局。初值写入后再绑定选择事件，避免回填触发多轮跨进程查询。
+        this.ui.OnEvent("SearchTypeCon", "SelectionChanged", XamlWin.BindCurrent(this, "OnChangeType"))
+        this.ui.OnEvent("SearchModeCon", "SelectionChanged", XamlWin.BindCurrent(this, "OnSearchModeChanged"))
+        this.ui.OnEvent("SearchCountCon", "LostFocus", XamlWin.BindCurrent(this, "OnChangeType"))
+        this.ui.OnEvent("SearchCountCon", "SelectionChanged", XamlWin.BindCurrent(this, "OnChangeType"))
+        this.ui.OnEvent("MouseActionTypeCon", "SelectionChanged", XamlWin.BindCurrent(this, "OnChangeType"))
+        this.ui._FlushBindBatch()
+        this.ToggleFunc(true)
     }
 
     OnWindowClosing(windowToken, state, ctrl, event) {

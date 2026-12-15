@@ -1,7 +1,7 @@
 #Requires AutoHotkey v2.0
 
 ; =====================================================================
-; RMT指令编辑器 —— 类别、指令与按需参数的紧凑表单
+; RMT指令编辑器 —— 指令类别、操作方式与按需参数的紧凑表单
 ; 公开接口保持：ShowGui(cmd) / SureBtnAction / OwnerHwnd / ParentTile
 ; =====================================================================
 
@@ -35,7 +35,7 @@ class RMTCMDGui {
             },
             {
                 name: "宏控制",
-                cmds: ["显示轮盘", "关闭轮盘", "打开界面窗口", "关闭界面窗口", "禁用模块", "启用模块", "暂停其他宏", "恢复所有宏", "终止所有宏"]
+                cmds: ["显示轮盘", "关闭轮盘", "打开浮窗界面", "关闭界面窗口", "禁用模块", "启用模块", "暂停其他宏", "恢复所有宏", "终止所有宏"]
             },
             {
                 name: "调试",
@@ -51,13 +51,18 @@ class RMTCMDGui {
         this.CategoriesArr := [GetLang("全部")]
         allCommands := []
         this.CategoriesMap := Map()
+        this._choiceKeys := Map(GetLang("全部"), "全部", GetLang("暂停所有宏"), "暂停所有宏")
         for cat in this.CategoryDefs {
             catLang := GetLang(cat.name)
+            this._choiceKeys[catLang] := cat.name
             this.CategoriesArr.Push(catLang)
             this._categoryKeys.Push(cat.name)
             cmdList := []
-            for cmd in cat.cmds
-                cmdList.Push(GetLang(cmd))
+            for cmd in cat.cmds {
+                label := GetLang(cmd)
+                this._choiceKeys[label] := cmd
+                cmdList.Push(label)
+            }
             this.CategoriesMap[catLang] := cmdList
             allCommands.Push(cmdList*)
         }
@@ -118,10 +123,10 @@ class RMTCMDGui {
     _BuildForm(parent) {
         ; parent 为 shell：Auto 表单 + * 弹性 + 确定贴底
         form := parent.Add("StackPanel").Grid_Row(0)
-        category := this._AddChoiceRow(form, "类别", "CategoryRow", "CategoryCombo")
+        category := this._AddChoiceRow(form, "指令类别", "CategoryRow", "CategoryCombo")
         for label in this.CategoriesArr
             this._DecorateChoice(category.Add("ComboBoxItem").Tag("{}" label).Content(label), label)
-        this._AddChoiceRow(form, "指令", "CommandRow", "CmdTypeCombo").MaxDropDownHeight(360)
+        this._AddChoiceRow(form, "操作方式", "CommandRow", "CmdTypeCombo").MaxDropDownHeight(360)
         this._AddChoiceRow(form, "轮盘序号", "MenuRow", "MenuDLCombo", false)
         this._AddChoiceRow(form, "模块", "FoldRow", "FoldCombo", false)
 
@@ -221,7 +226,7 @@ class RMTCMDGui {
     }
 
     _DecorateChoice(item, label) {
-        key := GetLangKey(label)
+        key := this._choiceKeys.Get(label, label)
         static glyphs := Map(
             "全部", 0xE71D, "图文", 0xE91B, "输入控制", 0xE765,
             "宏控制", 0xE768, "调试", 0xE890, "软件自身", 0xE713,
@@ -231,7 +236,7 @@ class RMTCMDGui {
             "启用键鼠", 0xE961, "禁用键鼠", 0xE961,
             "启用鼠标加速", 0xE945, "禁用鼠标加速", 0xE945,
             "显示轮盘", 0xE700, "关闭轮盘", 0xE700,
-            "打开界面窗口", 0xE737, "关闭界面窗口", 0xE737,
+            "打开浮窗界面", 0xE737, "关闭界面窗口", 0xE737,
             "禁用模块", 0xE8A9, "启用模块", 0xE8A9,
             "暂停所有宏", 0xE769, "暂停其他宏", 0xE769, "恢复所有宏", 0xE768, "终止所有宏", 0xE71A,
             "开启变量监视", 0xE890, "关闭变量监视", 0xE890,
@@ -241,8 +246,14 @@ class RMTCMDGui {
             return item
         negated := InStr(key, "禁用") == 1 || (InStr(key, "关闭") == 1 && key != "关闭软件")
         item.Tag("{}" label).TextSearch_Text("{}" label)
-        ; 复用下拉项专用模板：右侧灰色图标，收起后仍只显示文字。
-        CmdEditorForm.DecorateCompareItem(item, label, label, Chr(glyphs[key]), negated)
+        ; 下拉项和收起后的选中项共用内容模板，保留纯文本用于检索。
+        row := item.Add("ComboBoxItem.ContentTemplate").Add("DataTemplate").Add("DockPanel")
+        icon := row.Add("Grid").DockPanel_Dock("Left").VerticalAlignment("Center").Margin("0,0,6,0").Width(14).Height(14)
+        RmtFormLabel._AddGlyph(icon, glyphs[key], 14)
+        if (negated)
+            icon.Add("Line").X1(0).Y1(14).X2(14).Y2(0).StrokeThickness(1.25)
+                .SetMarkup("Stroke", "{Binding (TextElement.Foreground), RelativeSource={RelativeSource Self}}")
+        row.Add("TextBlock").SetMarkup("Text", "{Binding}").VerticalAlignment("Center").TextTrimming("CharacterEllipsis")
         return item
     }
 

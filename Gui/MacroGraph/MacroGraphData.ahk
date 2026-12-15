@@ -1281,7 +1281,7 @@ class MacroGraphDataMixin {
             category := d.HasOwnProp("rmtCategory") ? RmtCommandCategoryKey(d.rmtCategory) : "全部"
             op := d.HasOwnProp("rmtOp") ? RmtCommandActionKey(d.rmtOp) : "截图"
             cmd := "RMT指令_" category "_" op
-            if (op == "显示菜单" && d.HasOwnProp("rmtMenuIdx") && d.rmtMenuIdx != "")
+            if (op == "显示轮盘" && d.HasOwnProp("rmtMenuIdx") && d.rmtMenuIdx != "")
                 cmd .= "_" d.rmtMenuIdx
             return cmd
         }

@@ -575,15 +575,8 @@ class XamlWin {
             hw := ui.wpfHwnd
             if (DllCall("user32\GetForegroundWindow", "Ptr") == hw)
                 return
-            ; 不用 WinActivate：它内部「等窗口真的变前台」的循环粒度很粗，实测恒定 125ms。
-            ; 自己每 5ms 探一次，拿到前台立刻返回（实测 16ms）。
-            t := A_TickCount
+            ; 前台切换可异步完成，也可能被系统拒绝。只请求一次，避免轮询阻塞调用方。
             DllCall("user32\SetForegroundWindow", "Ptr", hw)
-            while (A_TickCount - t < 400) {
-                if (DllCall("user32\GetForegroundWindow", "Ptr") == hw)
-                    break
-                Sleep(5)
-            }
         }
     }
 }

@@ -19,7 +19,7 @@ class SubMacroGui {
         this.Data := ""
         this.SerialStr := ""
         this._syncing := false
-        this._callKeys := []
+        this._macroTypes := []
         this._targetIDs := []
         this._targetType := ""
     }
@@ -34,11 +34,13 @@ class SubMacroGui {
         }
         this._syncing := true
         this._batching := true
-        this._callKeys := []
+        this._macroTypes := []
+        this._groupID := ""
+        this._activeCall := ""
+        this._externalType := "触发宏"
         this._targetType := ""
         try {
             this.Init(cmd)
-            this.OnRefresh()
         } finally {
             this._flushBatch()
         }
@@ -86,33 +88,39 @@ class SubMacroGui {
 
         ; === 内容 ===
         body := chrome.Body.Add("Grid").Margin("16,8,16,8")
-        body.Rows("36", "36", "36", "24", "24", "56")
+        body.Rows("36", "36", "Auto", "Auto", "Auto", "56")
         body.Cols(CmdEditorForm.PairColumns()*)
 
-        ; 行0：备注（宽度与宏类型下拉一致）
+        ; 行0：备注
         CmdEditorForm.Label(body, "备注").Grid_Row(0).Grid_Column(0).VerticalAlignment("Center")
         CmdEditorForm.TextBox(body, "RemarkCon", 26).Grid_Row(0).Grid_Column(1)
             .MaxHeight(26).VerticalAlignment("Center")
 
-        ; 行1：宏类型 + 宏序号（序号整体左移 20px，下拉加宽 50px）
-        CmdEditorForm.Label(body, "宏类型").Grid_Row(1).Grid_Column(0).VerticalAlignment("Center")
-        tc := body.Add("ComboBox").Grid_Row(1).Grid_Column(1).Name("TypeCombo").Height(26).MinHeight(26).VerticalAlignment("Center")
-        for t in GetLangArr(SubMacroGui.MacroTypes())
-            tc.Add("ComboBoxItem").Content(t)
-        CmdEditorForm.Label(body, "宏序号").Grid_Row(1).Grid_Column(3).VerticalAlignment("Center")
-        body.Add("ComboBox").Grid_Row(1).Grid_Column(4).Name("DropDownIndexCombo").Height(26).MinHeight(26).VerticalAlignment("Center")
+        ; 操作方式和组别决定可选范围，模块类型与宏序号定位目标。
+        CmdEditorForm.Label(body, "操作方式").Grid_Row(1).Grid_Column(0).VerticalAlignment("Center")
+        body.Add("ComboBox").Grid_Row(1).Grid_Column(1).Name("CallTypeCombo").Height(26).MinHeight(26).VerticalAlignment("Center")
+        groupRow := body.Add("Grid").Name("MacroGroupRow").Grid_Row(1).Grid_Column(3).Grid_ColumnSpan(2)
+        groupRow.Cols(CmdEditorForm.LabelWidth(), "*")
+        CmdEditorForm.Label(groupRow, "组别").VerticalAlignment("Center")
+        groupRow.Add("ComboBox").Grid_Column(1).Name("GroupCombo").Height(26).MinHeight(26).VerticalAlignment("Center")
 
-        ; 行2：操作方式 + 调用次数（仅调用时显示在操作方式后）
-        CmdEditorForm.Label(body, "操作方式").Grid_Row(2).Grid_Column(0).ToolTip(GetLang("调用会等待目标宏结束，触发会让两个宏同时运行。")).VerticalAlignment("Center")
-        body.Add("ComboBox").Grid_Row(2).Grid_Column(1).Name("CallTypeCombo").Height(26).MinHeight(26).VerticalAlignment("Center")
-        insertRow := body.Add("Grid").Name("InsertRow").Grid_Row(2).Grid_Column(3).Grid_ColumnSpan(2).Visibility("Collapsed")
+        typeRow := body.Add("Grid").Name("ModuleTypeRow").Grid_Row(2).Grid_Column(0).Grid_ColumnSpan(2).Height(36)
+        typeRow.Cols(CmdEditorForm.LabelWidth(), "*")
+        CmdEditorForm.Label(typeRow, "模块类型").VerticalAlignment("Center")
+        typeRow.Add("ComboBox").Grid_Column(1).Name("TypeCombo").Height(26).MinHeight(26).VerticalAlignment("Center")
+        indexRow := body.Add("Grid").Name("MacroIndexRow").Grid_Row(2).Grid_Column(3).Grid_ColumnSpan(2)
+        indexRow.Cols(CmdEditorForm.LabelWidth(), "*")
+        CmdEditorForm.Label(indexRow, "宏序号").VerticalAlignment("Center")
+        indexRow.Add("ComboBox").Grid_Column(1).Name("DropDownIndexCombo").Height(26).MinHeight(26).VerticalAlignment("Center")
+
+        insertRow := body.Add("Grid").Name("InsertRow").Grid_Row(3).Grid_Column(0).Grid_ColumnSpan(2).Height(36).Visibility("Collapsed")
         insertRow.Cols(CmdEditorForm.LabelWidth(), "*")
         CmdEditorForm.Label(insertRow, "调用次数").Grid_Column(0).VerticalAlignment("Center")
         insertRow.Add("ComboBox").Grid_Column(1).Name("InsertCountCombo").Height(26).MinHeight(26).IsEditable("True").VerticalAlignment("Center")
 
-        ; 行3-4：提示
-        body.Add("TextBlock").Grid_Row(3).Grid_ColumnSpan(5).Text(GetLang("调用：运行指定宏后，再执行后续指令")).VerticalAlignment("Center")
-        body.Add("TextBlock").Grid_Row(4).Grid_ColumnSpan(5).Text(GetLang("触发: 运行指定宏，指定宏和当前宏同时执行")).VerticalAlignment("Center")
+        ; 只有调用和触发显示说明，其他操作不占用提示行。
+        body.Add("TextBlock").Name("CallHint").Grid_Row(4).Grid_ColumnSpan(5).Visibility("Collapsed")
+            .TextWrapping("Wrap").Margin("0,4,0,0").Foreground("{DynamicResource TextMain}")
 
         ; 行5：确定
         btnRow := body.Add("StackPanel").Grid_Row(5).Grid_ColumnSpan(5).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center")
@@ -121,7 +129,7 @@ class SubMacroGui {
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd)
+        CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd, Map("MinHeight", 1))
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 
@@ -130,8 +138,10 @@ class SubMacroGui {
         this.ui.OnEvent("Window", "LoadedHwnd", XamlWin.BindCurrent(this, "OnWindowLoad"))
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCancelClick"))
         BindCmdEditorChrome(this.ui, "#指令手册/宏操作", XamlWin.BindCurrent(this, "TriggerMacro"))
-        this.ui.OnEvent("TypeCombo", "SelectionChanged", XamlWin.BindCurrent(this, "OnRefresh"))
-        this.ui.OnEvent("CallTypeCombo", "SelectionChanged", XamlWin.BindCurrent(this, "RefreshCallCount"))
+        for name in ["CallTypeCombo", "GroupCombo", "TypeCombo"] {
+            this.ui.OnEvent(name, "SelectionChanged", XamlWin.BindCurrent(this, "RefreshSelection"))
+            this.ui.OnEvent(name, "DropDownClosed", XamlWin.BindCurrent(this, "RefreshSelection"))
+        }
         this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "OnClickSureBtn"))
 
     }
@@ -174,9 +184,10 @@ class SubMacroGui {
         this._ComboPush(comboName, "Text", text)
     }
 
-    _CallKey(selectedIndex) {
-        index := Integer(selectedIndex) + 1
-        return this._callKeys.Has(index) ? this._callKeys[index] : ""
+    static CallKey(selectedIndex) {
+        keys := this.CallKeys()
+        index := IsInteger(selectedIndex) ? Integer(selectedIndex) + 1 : 0
+        return keys.Has(index) ? keys[index] : ""
     }
 
     static CanonicalMacroType(macroType) {
@@ -199,26 +210,56 @@ class SubMacroGui {
         return name
     }
 
-    static MacroTypes() {
-        types := ["当前宏"]
-        for def in MacroCategoryDefs()
-            types.Push(def[2])
-        for def in MacroKindCategoryDefs() {
-            if (def[2] == "按键替换")
-                continue   ; 替换不是指令流，不能作为宏操作目标
-            types.Push(def[2])
+    ; 操作方式固定，模块类型按操作筛选。流程跳转只作用于当前宏，当前宏不能触发或取消暂停自身。
+    static IsJump(callKey) {
+        return callKey == "循环-跳过本轮" || callKey == "循环-跳出" || callKey == "分支-跳出"
+    }
+
+    static MacroTypes(callKey, savedType := "") {
+        if (this.IsJump(callKey))
+            return ["当前宏"]
+        switch callKey {
+            ; 1.2.2 已保存的组合允许原样回显，新增操作仍然排除当前宏。
+            case "触发", "取消暂停": types := savedType == "当前宏" ? ["当前宏"] : []
+            default: types := ["当前宏"]
+        }
+        ; 与主界面的模块类型保持同一顺序，按键替换没有可操作的指令流。
+        for kind in FoldKinds() {
+            if (kind != "Replace")
+                types.Push(FoldKindLabel(kind))
         }
         return types
     }
 
-    static Targets(macroType) {
+    ; 组别仅用于筛选。重开指令时从目标 ID 反查分组，模块换组后仍能找到原宏。
+    static GroupIDs() {
+        ids := ["*"]
+        ids.Push(MySoftData.MacroGroupOrder*)
+        return ids
+    }
+
+    static TargetGroup(macroType, targetID) {
+        if (macroType == "当前宏" || targetID == "" || targetID == "-1")
+            return "*"
+        table := GetMacroTypeTargetTable(macroType, targetID)
+        if (!table)
+            return "*"
+        fold := table.GetFold(table.GetItem(targetID).FoldID)
+        return IsObject(fold) && MySoftData.MacroGroups.Has(fold.GroupID) ? fold.GroupID : "*"
+    }
+
+    static Targets(macroType, groupID) {
         targets := []
+        if (macroType == "当前宏")
+            return targets
         kind := MacroKindOfName(macroType)
         for tableItem in MySoftData.TableInfo {
             if (IsStaticTable(tableItem))
                 continue
             folds := kind == "" ? [] : GetKindFolds(tableItem, kind)
             for fold in folds {
+                if (groupID != "*" && fold.GroupID != groupID)
+                    continue
                 ; 模块名参与标签：合并成一张表后靠模块区分来源
                 for i, item in GetFoldItems(tableItem, fold) {
                     label := (fold.Remark != "" ? fold.Remark " · " : "") item.Remark
@@ -231,10 +272,8 @@ class SubMacroGui {
         return targets
     }
 
-    static CallKeys(currentMacro) {
-        return currentMacro
-            ? ["循环-跳过本轮", "循环-跳出", "分支-跳出", "插入到当前宏", "暂停", "终止"]
-            : ["插入到当前宏", "触发", "暂停", "取消暂停", "终止"]
+    static CallKeys() {
+        return ["插入到当前宏", "触发", "暂停", "取消暂停", "终止", "循环-跳过本轮", "循环-跳出", "分支-跳出"]
     }
 
     static CallLabel(key) {
@@ -246,9 +285,49 @@ class SubMacroGui {
         }
     }
 
-    static CallIndex(macroType, callKey) {
-        for i, key in this.CallKeys(macroType == "当前宏") {
-            if (key == callKey)
+    ; 图标仅用于显示，选项内容和键盘检索使用译文，Tag 保存规范键。
+    static ChoiceItem(key, combo := "", group := false) {
+        static icons := Map(
+            "插入到当前宏", 0xE751, "触发", 0xE724, "暂停", 0xE769, "取消暂停", 0xE768, "终止", 0xE71A,
+            "循环-跳过本轮", 0xE893, "循环-跳出", 0xE8A7, "分支-跳出", 0xE011,
+            "当前宏", 0xE81D)
+        if (!group && !icons.Has(key)) {
+            for kind in FoldKinds()
+                icons[FoldKindLabel(kind)] := Ord(FoldKindGlyph(kind))
+        }
+        label := group ? (key == "*" ? GetLang("全部") : MySoftData.MacroGroups[key]) : this.CallLabel(key)
+        item := IsObject(combo) ? combo.Add("ComboBoxItem")
+            : XAML_Generator("ComboBoxItem").SetProp("xmlns", "http://schemas.microsoft.com/winfx/2006/xaml/presentation")
+        item.Content(label).TextSearch_Text(label).Tag(key)
+        row := item.Add("ComboBoxItem.ContentTemplate").Add("DataTemplate").Add("DockPanel")
+        icon := row.Add("Grid").DockPanel_Dock("Left").VerticalAlignment("Center").Margin("0,0,6,0")
+        RmtFormLabel._AddGlyph(icon, group ? 0xE8B7 : icons.Get(key, 0xE003), 14)
+        row.Add("TextBlock").SetMarkup("Text", "{Binding}").VerticalAlignment("Center").TextTrimming("CharacterEllipsis")
+        return item
+    }
+
+    ; 跳转强制选中当前宏。离开跳转时恢复可选的外部类型，避免把终止等操作默认指向自身。
+    static PreferredType(callKey, previousCall, selectedType, externalType := "触发宏") {
+        types := this.MacroTypes(callKey)
+        if (types.Length == 1)
+            return types[1]
+        if (selectedType == "当前宏" && this.IsJump(previousCall))
+            selectedType := externalType
+        return this.OptionIndex(types, selectedType) >= 0 ? selectedType : "触发宏"
+    }
+
+    static CountValue(text) {
+        text := Trim(text)
+        return IsNumber(text) ? text : GetBuiltinVarName(text)
+    }
+
+    static CallIndex(callKey) {
+        return this.OptionIndex(this.CallKeys(), callKey == "调用" ? "插入到当前宏" : callKey)
+    }
+
+    static OptionIndex(options, value) {
+        for i, key in options {
+            if (key == value)
                 return i - 1
         }
         return -1
@@ -258,13 +337,21 @@ class SubMacroGui {
         cmdArr := cmd != "" ? SplitCommand(cmd) : []
         this.SerialStr := cmdArr.Length >= 1 ? cmdArr[1] : AllocateCommandSerial("宏操作")
         this._ComboPush("RemarkCon", "Text", cmdArr.Length >= 2 ? cmdArr[2] : "")
-        this.Data := GetMacroCMDData(this.SerialStr)
+        this.Data := GetMacroCMDData(this.SerialStr).Clone()
         this.Data.MacroType := SubMacroGui.CanonicalMacroType(this.Data.MacroType)
         this._autoRemark := ReadCommandAutoRemark(this.Data, this._GenerateRemark.Bind(this))
         this.DLVariableArr := GetGuiVarArr("count")
 
-        macroTypes := GetLangArr(SubMacroGui.MacroTypes())
-        this._ComboPush("TypeCombo", "SelectedIndex", String(this._LangArrIndex(macroTypes, this.Data.MacroType) - 1))
+        this._groupIDs := SubMacroGui.GroupIDs()
+        this._groupID := SubMacroGui.TargetGroup(this.Data.MacroType, this.Data.HasOwnProp("MacroSerial") ? this.Data.MacroSerial : "")
+        for id in this._groupIDs
+            this._ComboPush("GroupCombo", "AddXamlItem", SubMacroGui.ChoiceItem(id, "", true).ToString())
+        this._ComboPush("GroupCombo", "SelectedIndex", String(SubMacroGui.OptionIndex(this._groupIDs, this._groupID)))
+        for key in SubMacroGui.CallKeys()
+            this._ComboPush("CallTypeCombo", "AddXamlItem", SubMacroGui.ChoiceItem(key).ToString())
+        callIndex := SubMacroGui.CallIndex(GetLangKey(this.Data.CallType))
+        this._ComboPush("CallTypeCombo", "SelectedIndex", String(callIndex))
+        this._ApplyCallOptions(SubMacroGui.CallKey(callIndex), this.Data.MacroType, true)
         this._SetCombo("InsertCountCombo", this.DLVariableArr, GetLang(this.Data.InsertCount))
     }
 
@@ -276,66 +363,91 @@ class SubMacroGui {
         }
     }
 
-    OnRefresh(state := "", ctrl := "", event := "") {
-        ui := this.ui
-        if (!IsObject(ui) || (this._syncing && state != ""))
-            return
-        macroTypes := SubMacroGui.MacroTypes()
-        if (this._syncing && IsObject(this.Data)) {
-            typeValue := this._LangArrIndex(GetLangArr(macroTypes), this.Data.MacroType)
-            callKey := GetLangKey(this.Data.CallType)
-            if (callKey == "调用")
-                callKey := "插入到当前宏"
-        } else {
-            values := ui.Query("TypeCombo>SelectedIndex", "CallTypeCombo>SelectedIndex")
-            if (this.ui != ui || values.Count != 2)
-                return
-            typeValue := Max(1, Integer(values["TypeCombo>SelectedIndex"]) + 1)
-            callKey := this._CallKey(values["CallTypeCombo>SelectedIndex"])
-        }
-        currentMacro := typeValue == 1
-        if (!this._callKeys.Length || currentMacro != this._currentMacro) {
-            this._currentMacro := currentMacro
-            this._callKeys := SubMacroGui.CallKeys(currentMacro)
-            selectedIndex := this._syncing ? -1 : 0
-            this._ComboPush("CallTypeCombo", "ClearItems", "")
-            for i, key in this._callKeys {
-                this._ComboPush("CallTypeCombo", "AddItem", SubMacroGui.CallLabel(key))
-                if (key == callKey)
-                    selectedIndex := i - 1
-            }
-            this._ComboPush("CallTypeCombo", "SelectedIndex", String(selectedIndex))
-        }
-        macroType := macroTypes[typeValue]
-        if (this._targetType != macroType) {
-            this._targetType := macroType
-            this._targetIDs := []
-            this._ComboPush("DropDownIndexCombo", "IsEnabled", currentMacro ? "False" : "True")
-            this._ComboPush("DropDownIndexCombo", "ClearItems", "")
-            selectedIndex := -1
-            targetID := this._syncing && this.Data.HasOwnProp("MacroSerial") ? this.Data.MacroSerial : ""
-            for i, item in SubMacroGui.Targets(macroType) {
-                this._targetIDs.Push(item.ID)
-                this._ComboPush("DropDownIndexCombo", "AddItem", item.Label)
-                if (item.ID == targetID)
-                    selectedIndex := i - 1
-            }
-            this._ComboPush("DropDownIndexCombo", "SelectedIndex", String(selectedIndex))
-        }
-
-        if (this._syncing)
-            this._ComboPush("InsertRow", "Visibility", (callKey == "插入到当前宏") ? "Visible" : "Collapsed")
-        else
-            this.RefreshCallCount()
-    }
-
-    RefreshCallCount(*) {
+    ; 事件会排队，始终以同一份实时快照更新三级选项，不按旧列表下标解释新选择。
+    RefreshSelection(*) {
         ui := this.ui
         if (!IsObject(ui) || this._syncing)
             return
-        index := ui.Query("CallTypeCombo>SelectedIndex")
-        if (this.ui == ui && IsInteger(index))
-            this._ComboPush("InsertRow", "Visibility", (this._CallKey(index) == "插入到当前宏") ? "Visible" : "Collapsed")
+        values := ui.Query("CallTypeCombo", "GroupCombo", "TypeCombo", "DropDownIndexCombo>SelectedIndex")
+        if (this.ui == ui && values.Count == 4)
+            this._SyncSelection(values)
+    }
+
+    _SyncSelection(values) {
+        callKey := values["CallTypeCombo"]
+        macroType := values["TypeCombo"]
+        groupID := values["GroupCombo"]
+        if (SubMacroGui.CallIndex(callKey) < 0 || !this._groupIDs.Length || SubMacroGui.OptionIndex(this._groupIDs, groupID) < 0)
+            return false
+        changedGroup := this._groupID != groupID
+        this._groupID := groupID
+        oldType := this._targetType
+        if (this._activeCall != callKey)
+            this._ApplyCallOptions(callKey, macroType)
+        else if (macroType != oldType && SubMacroGui.OptionIndex(this._macroTypes, macroType) >= 0)
+            this._SetModuleType(macroType)
+        if (changedGroup && oldType == this._targetType) {
+            oldIndex := values["DropDownIndexCombo>SelectedIndex"]
+            oldID := IsInteger(oldIndex) && this._targetIDs.Has(oldIndex + 1) ? this._targetIDs[oldIndex + 1] : ""
+            this._FillTargets(oldID)
+        }
+        return !changedGroup && oldType == this._targetType && macroType == this._targetType
+    }
+
+    _SetModuleType(macroType) {
+        if (this._targetType == macroType)
+            return
+        this._targetType := macroType
+        currentMacro := macroType == "当前宏"
+        if (!currentMacro)
+            this._externalType := macroType
+        for row in ["MacroGroupRow", "MacroIndexRow"] {
+            this._ComboPush(row, "IsEnabled", currentMacro ? "False" : "True")
+            this._ComboPush(row, "Opacity", currentMacro ? "0.5" : "1")
+        }
+        targetID := this._syncing && this.Data.MacroType == macroType && this.Data.HasOwnProp("MacroSerial") ? this.Data.MacroSerial : ""
+        this._FillTargets(targetID)
+    }
+
+    _FillTargets(targetID) {
+        this._targetIDs := []
+        this._ComboPush("DropDownIndexCombo", "ClearItems", "")
+        selectedIndex := -1
+        for i, item in SubMacroGui.Targets(this._targetType, this._groupID) {
+            this._targetIDs.Push(item.ID)
+            this._ComboPush("DropDownIndexCombo", "AddItem", item.Label)
+            if (item.ID == targetID)
+                selectedIndex := i - 1
+        }
+        this._ComboPush("DropDownIndexCombo", "SelectedIndex", String(selectedIndex))
+    }
+
+    _ApplyCallOptions(callKey, preferredType, loading := false) {
+        types := SubMacroGui.MacroTypes(callKey, loading ? preferredType : "")
+        selectedType := loading && SubMacroGui.OptionIndex(types, preferredType) >= 0
+            ? preferredType : SubMacroGui.PreferredType(callKey, this._activeCall, preferredType, this._externalType)
+        this._activeCall := callKey
+        ; 同一组可选类型间切换（如暂停 → 终止）无需清空并重建下拉框。
+        if (types.Length != this._macroTypes.Length || this._macroTypes[1] != types[1]) {
+            this._macroTypes := types
+            this._ComboPush("TypeCombo", "ClearItems", "")
+            for macroType in types
+                this._ComboPush("TypeCombo", "AddXamlItem", SubMacroGui.ChoiceItem(macroType).ToString())
+            this._ComboPush("TypeCombo", "SelectedIndex", String(SubMacroGui.OptionIndex(types, selectedType)))
+        }
+        this._SetModuleType(selectedType)
+        showTarget := !SubMacroGui.IsJump(callKey)
+        for row in ["MacroGroupRow", "ModuleTypeRow", "MacroIndexRow"]
+            this._ComboPush(row, "Visibility", showTarget ? "Visible" : "Collapsed")
+
+        hint := ""
+        switch callKey {
+            case "插入到当前宏": hint := GetLang("调用：运行指定宏后，再执行后续指令")
+            case "触发": hint := GetLang("触发：运行指定宏，指定宏和当前宏同时执行")
+        }
+        this._ComboPush("InsertRow", "Visibility", callKey == "插入到当前宏" ? "Visible" : "Collapsed")
+        this._ComboPush("CallHint", "Text", hint)
+        this._ComboPush("CallHint", "Visibility", hint == "" ? "Collapsed" : "Visible")
     }
 
     OnClickSureBtn(state, ctrl, event) {
@@ -353,7 +465,7 @@ class SubMacroGui {
 
     CheckIfValid(macroType, callKey, targetIndex, &target) {
         target := ""
-        if (this._targetType != macroType || SubMacroGui.CallIndex(macroType, callKey) < 0) {
+        if (callKey == "" || this._targetType != macroType || SubMacroGui.OptionIndex(this._macroTypes, macroType) < 0) {
             RmtDialog.Info(GetLang("请选择操作方式"))
             return false
         }
@@ -361,7 +473,7 @@ class SubMacroGui {
             if (this._targetIDs.Has(targetIndex)) {
                 targetID := this._targetIDs[targetIndex]
                 tableItem := GetMacroTypeTargetTable(macroType, targetID)
-                if (tableItem)
+                if (tableItem && (this._groupID == "*" || SubMacroGui.TargetGroup(macroType, targetID) == this._groupID))
                     target := ResolveMacroItem(tableItem.ID, targetID)
             }
             if (!target) {
@@ -392,18 +504,36 @@ class SubMacroGui {
         if (!IsObject(ui))
             return ""
         hwnd := ui.wpfHwnd
-        values := ui.Query("TypeCombo>SelectedIndex", "CallTypeCombo>SelectedIndex", "DropDownIndexCombo>SelectedIndex", "InsertCountCombo", "RemarkCon")
-        if (this.ui != ui || ui.wpfHwnd != hwnd || values.Count != 5)
+        values := ui.Query("CallTypeCombo", "GroupCombo", "TypeCombo", "DropDownIndexCombo>SelectedIndex", "InsertCountCombo", "RemarkCon")
+        if (this.ui != ui || ui.wpfHwnd != hwnd || values.Count != 6)
             return ""
-        macroType := SubMacroGui.MacroTypes()[Max(1, Integer(values["TypeCombo>SelectedIndex"]) + 1)]
-        callKey := this._CallKey(values["CallTypeCombo>SelectedIndex"])
-        targetIndex := Integer(values["DropDownIndexCombo>SelectedIndex"]) + 1
+        callKey := values["CallTypeCombo"]
+        if (SubMacroGui.IsJump(callKey)) {
+            ; 跳转没有可编辑目标，快速确认时也不读取旧的模块或宏序号。
+            macroType := "当前宏"
+            targetIndex := 0
+            this._SetModuleType(macroType)
+        } else {
+            if (!this._SyncSelection(values) || !IsInteger(values["DropDownIndexCombo>SelectedIndex"])) {
+                RmtDialog.Info(GetLang("请重新选择宏操作的目标宏"))
+                return ""
+            }
+            macroType := values["TypeCombo"]
+            targetIndex := Integer(values["DropDownIndexCombo>SelectedIndex"]) + 1
+        }
         if (!this.CheckIfValid(macroType, callKey, targetIndex, &target))
             return ""
+        if (callKey == "插入到当前宏") {
+            count := SubMacroGui.CountValue(values["InsertCountCombo"])
+            if (!SubMacroData.ValidCount(count, true)) {
+                RmtDialog.Info(GetLang("调用次数应为非负整数或变量"))
+                return ""
+            }
+            this.Data.InsertCount := count
+        }
         this.Data.MacroType := macroType
         this.Data.Index := target ? target.Index : 0
         this.Data.CallType := callKey
-        this.Data.InsertCount := GetLangKey(values["InsertCountCombo"])
 
         this.Data.MacroSerial := target ? target.Item.ID : ""
         CommandStr := FormatCommandAutoRemark(this.Data, values["RemarkCon"], this._autoRemark
@@ -411,14 +541,4 @@ class SubMacroGui {
         SaveMacroCMDData(this.Data)
         return CommandStr
     }
-
-    _LangArrIndex(arr, langKey) {
-        target := GetLang(langKey)
-        loop arr.Length {
-            if (arr[A_Index] == target)
-                return A_Index
-        }
-        return 1
-    }
-
 }

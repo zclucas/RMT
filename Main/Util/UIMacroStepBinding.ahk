@@ -441,7 +441,7 @@ class UIMacroStepBinding {
         keys := ["截图", "截图提取文本", "自由贴",
             "启用鼠标", "启用键盘", "启用键鼠", "禁用鼠标", "禁用键盘", "禁用键鼠",
             "启用鼠标加速", "禁用鼠标加速",
-            "显示轮盘", "关闭轮盘", "打开界面窗口", "关闭界面窗口",
+            "显示轮盘", "关闭轮盘", "打开浮窗界面", "关闭界面窗口",
             "禁用模块", "启用模块", "暂停其他宏", "恢复所有宏", "终止所有宏",
             "开启变量监视", "关闭变量监视", "开启指令显示", "关闭指令显示",
             "关闭软件", "休眠", "重载"]
@@ -797,8 +797,8 @@ class UIMacroStepBinding {
                     return { label: "秒数", type: "int", min: 1, max: 86400, store: "int" }
             case "RMT指令":
                 switch String(field) {
-                    case "CmdStr":    return { label: "指令", type: "enum", store: "str", options: UIMacroStepBinding._RmtCmdOptions() }
-                    case "MenuIndex": return { label: "菜单序号", type: "int", min: 1, max: 99, store: "int" }
+                    case "CmdStr":    return { label: "操作方式", type: "enum", store: "str", options: UIMacroStepBinding._RmtCmdOptions() }
+                    case "MenuIndex": return { label: "轮盘序号", type: "int", min: 1, max: 99, store: "int" }
                 }
             case "搜索", "搜索Pro", "搜索All", "搜索Combo":
                 switch String(field) {

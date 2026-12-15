@@ -62,7 +62,7 @@ class LoopGui {
         ; === 标题栏（BodyScroll 承接拉矮后的裁切；底部确定钮固定在主布局）===
         chrome := XAMLHost.AddCmdTitleBar(main, title, titleHeight)
         shell := chrome.Body.Add("Grid")
-        shell.Rows("86", this._CondiBoxRowH(), "Auto")
+        shell.Rows("Auto", "Auto", "Auto")
 
         ; === 循环次数 / 条件类型 左对齐；备注 / 逻辑关系 右列对齐 ===
         head := shell.Add("Grid").Grid_Row(0).Margin("16,8,16,6").ClipToBounds("False")
@@ -97,33 +97,17 @@ class LoopGui {
         for t in GetLangArr(["且", "或"])
             logicCon.Add("ComboBoxItem").Content(t)
 
-        ; === 条件边框（与「如果」一致：默认 2 条、可无限增加、4 行高度）===
-        bd := shell.Add("Border").Name("CondiBox").Grid_Row(1)
-            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").CornerRadius("4")
-            .Padding("8,6,0,6").Margin("16,2,16,4").ClipToBounds("True")
-        sv := bd.Add("ScrollViewer").Name("CondiScroll").Height(this._CondiViewH())
-            .VerticalScrollBarVisibility("Auto").HorizontalScrollBarVisibility("Disabled")
-            .Padding("0").Margin("0").FocusVisualStyle("{x:Null}").Style("{StaticResource IfThemedSV}")
-        condiHost := sv.Add("StackPanel")
-        condiHost.Add("StackPanel").Name("CondiRowsPanel")
-        plusRow := condiHost.Add("Grid").Name("BtnAddCondiRow").Margin("0,2,0,0")
-        plusRow.Cols("28", "*", "8", "90", "8", "*", "28")
-        addCondiBtn := plusRow.Add("Button").Name("BtnAddCondi").Grid_Column(3).Width(24).Height(24).MinHeight(24)
-            .HorizontalAlignment("Center").VerticalAlignment("Center").Cursor("Hand").ToolTip(GetLang("添加"))
-            .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize("12").Content(Chr(0xE710))
-            .Foreground("{DynamicResource TextMain}").Background("{DynamicResource ControlBg}")
-            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").Padding("0")
-            .FocusVisualStyle("{DynamicResource GlobalFocusVisual}").IsHitTestVisible("True")
-        addCondiBtn.InjectResources(XamlFluentButtonStyle())
+        ; 四行条件和添加按钮均可见，更多条件只在框内滚动。
+        scale := XAMLHost.GetUiScale()
+        panel := CmdEditorForm.ConditionPanel(shell, "CondiBox", "CondiScroll", "CondiRowsPanel", "BtnAddCondi")
+        panel.Grid_Row(1).Visibility("Visible").Margin("16,2,16,4").Padding("0,4")
+        panel.Find("CondiScroll").Height(4 * (Ceil(28 * scale) + 4) + Ceil(26 * scale) + 4)
 
         ; === 循环体 ===
         body := shell.Add("StackPanel").Grid_Row(2).Orientation("Vertical").Margin("16,4,16,0")
         lbRow := body.Add("StackPanel").Orientation("Horizontal")
         CmdEditorForm.Label(lbRow, "循环体").VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        editMacroBtn := lbRow.Add("Button").Name("BtnEditMacro").Content(GetLang("编辑")).Height(26).MinHeight(26).Margin("10,0,0,0").Padding("12,0").Cursor("Hand")
-            .Foreground("{DynamicResource TextMain}").Background("{DynamicResource ControlBg}")
-            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
-        editMacroBtn.InjectResources(XamlFluentButtonStyle())
+        CmdEditorForm.IconButton(lbRow, "BtnEditMacro", 0xE70F, "编辑").Margin("10,0,0,0")
         body.Add("TextBox").Name("LoopBodyCon").Height(80).Margin("0,4,0,0").AcceptsReturn("True").TextWrapping("Wrap")
             .VerticalContentAlignment("Top").Padding("4,2").FontSize(CmdEditorForm.FontSize())
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
@@ -137,9 +121,9 @@ class LoopGui {
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd, Map("Height", this._FitHeight()))
+        CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd)
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
-        this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', this._CondiScrollStyles())
+        this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', "")
 
         ; === 事件 ===
         this.ui.OnEvent("Window", "Closing", XamlWin.BindCurrent(this, "OnWindowClosing"))
@@ -152,54 +136,19 @@ class LoopGui {
         this.ui.OnEvent("BtnAddCondi", "Click", ObjBindMethod(this, "OnAddCondi"))
     }
 
-    _CondiScrollStyles() {
-        return '<ControlTemplate x:Key="IfSbThumb" TargetType="Thumb">'
-            . '<Border x:Name="bd" Background="{DynamicResource ControlBorder}" CornerRadius="3" Opacity="0.7" Margin="1"/>'
-            . '<ControlTemplate.Triggers>'
-            . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource Accent}"/><Setter TargetName="bd" Property="Opacity" Value="1"/></Trigger>'
-            . '</ControlTemplate.Triggers></ControlTemplate>'
-            . '<Style x:Key="IfSbVertical" TargetType="ScrollBar">'
-            . '<Setter Property="OverridesDefaultStyle" Value="True"/>'
-            . '<Setter Property="Background" Value="Transparent"/>'
-            . '<Setter Property="Width" Value="8"/><Setter Property="MinWidth" Value="8"/>'
-            . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">'
-            . '<Grid Background="Transparent"><Track x:Name="PART_Track" IsDirectionReversed="true">'
-            . '<Track.Thumb><Thumb Template="{StaticResource IfSbThumb}"/></Track.Thumb>'
-            . '</Track></Grid></ControlTemplate></Setter.Value></Setter></Style>'
-            . '<Style x:Key="IfThemedSV" TargetType="ScrollViewer">'
-            . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollViewer"><Grid>'
-            . '<Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="8"/></Grid.ColumnDefinitions>'
-            . '<ScrollContentPresenter x:Name="PART_ScrollContentPresenter" Grid.Column="0" Margin="{TemplateBinding Padding}" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" CanContentScroll="{TemplateBinding CanContentScroll}"/>'
-            . '<ScrollBar x:Name="PART_VerticalScrollBar" Width="8" MinWidth="8" Grid.Column="1" Value="{TemplateBinding VerticalOffset}" Maximum="{TemplateBinding ScrollableHeight}" ViewportSize="{TemplateBinding ViewportHeight}" Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}" Style="{StaticResource IfSbVertical}"/>'
-            . '</Grid></ControlTemplate></Setter.Value></Setter></Style>'
-    }
-
-    _CondiViewH() {
-        return 30 * 4
-    }
-
-    _CondiBoxRowH() {
-        return 8 + 2 + 12 + this._CondiViewH()
-    }
-
-    _FitHeight() {
-        return Integer(XAMLHost.CmdTitleBarHeight()) + 86 + this._CondiBoxRowH() + 28 + 80 + 8 + 48 + 24
-    }
-
     _EnsureCondiDataLen() {
         if (!IsObject(this.Data))
             this.Data := LoopData()
         if (this.Data.ToggleArr.Length == 0) {
-            this.Data.ToggleArr := [1, 0]
-            this.Data.NameArr := ["{Value1}", "{Value2}"]
-            this.Data.CompareTypeArr := [1, 1]
-            this.Data.VariableArr := ["{Target1}", "{Target2}"]
+            defaults := LoopData()
+            for field in ["ToggleArr", "NameArr", "CompareTypeArr", "VariableArr"]
+                this.Data.%field% := defaults.%field%
         }
         n := this.Data.ToggleArr.Length
         while (this.Data.NameArr.Length < n)
             this.Data.NameArr.Push("{Value" (this.Data.NameArr.Length + 1) "}")
         while (this.Data.CompareTypeArr.Length < n)
-            this.Data.CompareTypeArr.Push(1)
+            this.Data.CompareTypeArr.Push("大于")
         while (this.Data.VariableArr.Length < n)
             this.Data.VariableArr.Push("{Target" (this.Data.VariableArr.Length + 1) "}")
         while (this.Data.NameArr.Length > n)
@@ -218,17 +167,16 @@ class LoopGui {
         tip := this._EscapeXml(GetLang("删除"))
         return '<Grid ' ns ' Margin="0,2">'
             . '<Grid.ColumnDefinitions>'
-            . '<ColumnDefinition Width="28"/><ColumnDefinition Width="*"/><ColumnDefinition Width="8"/>'
+            . '<ColumnDefinition Width="*"/><ColumnDefinition Width="8"/>'
             . '<ColumnDefinition Width="110"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/><ColumnDefinition Width="28"/>'
             . '</Grid.ColumnDefinitions>'
-            . '<CheckBox Grid.Column="0" Name="ToggleCon_' i '" VerticalAlignment="Center" HorizontalAlignment="Center"/>'
-            . '<ComboBox Grid.Column="1" Name="NameCon_' i '" Height="26" MinHeight="26" IsEditable="True" VerticalContentAlignment="Center" SnapsToDevicePixels="True"'
+            . '<ComboBox Grid.Column="0" Name="NameCon_' i '" Height="28" MinHeight="28" IsEditable="True" VerticalContentAlignment="Center" SnapsToDevicePixels="True"'
             . ' Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1"/>'
-            . '<ComboBox Grid.Column="3" Name="CompareTypeCon_' i '" Height="26" MinHeight="26" VerticalContentAlignment="Center" SnapsToDevicePixels="True"'
+            . '<ComboBox Grid.Column="2" Name="CompareTypeCon_' i '" Height="28" MinHeight="28" VerticalContentAlignment="Center" SnapsToDevicePixels="True"'
             . ' Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1">' cmpItems '</ComboBox>'
-            . '<ComboBox Grid.Column="5" Name="VariableCon_' i '" Height="26" MinHeight="26" IsEditable="True" VerticalContentAlignment="Center" SnapsToDevicePixels="True"'
+            . '<ComboBox Grid.Column="4" Name="VariableCon_' i '" Height="28" MinHeight="28" IsEditable="True" VerticalContentAlignment="Center" SnapsToDevicePixels="True"'
             . ' Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1"/>'
-            . '<Button Grid.Column="6" Name="DelCondi_' i '" Width="24" Height="24" MinHeight="24" Padding="0" Cursor="Hand" FocusVisualStyle="{DynamicResource GlobalFocusVisual}" IsHitTestVisible="True"'
+            . '<Button Grid.Column="5" Name="DelCondi_' i '" Width="24" Height="24" MinHeight="24" Padding="0" Cursor="Hand" FocusVisualStyle="{DynamicResource GlobalFocusVisual}" IsHitTestVisible="True"'
             . ' FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Content="&#xE74D;" ToolTip="' tip '"'
             . ' Foreground="{DynamicResource ErrorColor}" Background="{DynamicResource ControlBg}"'
             . ' BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1" HorizontalAlignment="Center" VerticalAlignment="Center"/>'
@@ -243,9 +191,7 @@ class LoopGui {
     }
 
     _BindRowEvents() {
-        loop this.Data.ToggleArr.Length {
-            i := A_Index
-            this._Bind("ToggleCon_" i, "Click", ObjBindMethod(this, "OnRefresh"))
+        for i in this._activeRows {
             this._Bind("CompareTypeCon_" i, "SelectionChanged", this._OnCompareTypeChange.Bind(this, i))
             this._Bind("DelCondi_" i, "Click", ObjBindMethod(this, "OnDelCondi", i))
         }
@@ -268,8 +214,14 @@ class LoopGui {
         this._EnsureCondiDataLen()
         batch := []
         batch.Push({ControlName: "CondiRowsPanel", PropertyName: "ClearItems", Value: ""})
-        loop this.Data.ToggleArr.Length
-            batch.Push({ControlName: "CondiRowsPanel", PropertyName: "AddXamlItem", Value: this._CondiRowXml(A_Index)})
+        ; 旧宏可能含停用行。保留原数组下标和内容，只编辑启用行。
+        this._activeRows := []
+        for i, enabled in this.Data.ToggleArr {
+            if (!enabled)
+                continue
+            this._activeRows.Push(i)
+            batch.Push({ControlName: "CondiRowsPanel", PropertyName: "AddXamlItem", Value: this._CondiRowXml(i)})
+        }
         this.ui.BatchUpdate(batch)
         this._BindRowEvents()
         this._FillRows()
@@ -279,16 +231,13 @@ class LoopGui {
         if (!IsObject(this.ui))
             return
         batch := []
-        loop this.Data.ToggleArr.Length {
-            i := A_Index
-            tog := this.Data.ToggleArr[i] ? "True" : "False"
-            batch.Push({ControlName: "ToggleCon_" i, PropertyName: "IsChecked", Value: tog})
+        for i in this._activeRows {
             ct := this.Data.CompareTypeArr[i]
             items := GetCompareGuiVarArr(ct)
             this._BatchSetCombo(batch, "NameCon_" i, items, TranslateBuiltinVarReferences(this.Data.NameArr[i], true))
             batch.Push({ControlName: "CompareTypeCon_" i, PropertyName: "SelectedIndex", Value: String(CompareTypeToComboIndex(ct))})
             this._BatchSetCombo(batch, "VariableCon_" i, items, TranslateBuiltinVarReferences(this.Data.VariableArr[i], true))
-            onlyOne := this.Data.ToggleArr.Length <= 1
+            onlyOne := this._activeRows.Length <= 1
             batch.Push({ControlName: "DelCondi_" i, PropertyName: "IsEnabled", Value: onlyOne ? "False" : "True"})
         }
         this.ui.BatchUpdate(batch)
@@ -297,11 +246,11 @@ class LoopGui {
     OnAddCondi(*) {
         if (!IsObject(this.ui))
             return
-        this.SaveLoopData()
+        this._ReadLoopData()
         n := this.Data.ToggleArr.Length + 1
         this.Data.ToggleArr.Push(1)
         this.Data.NameArr.Push("{Value" n "}")
-        this.Data.CompareTypeArr.Push(1)
+        this.Data.CompareTypeArr.Push("大于")
         this.Data.VariableArr.Push("{Target" n "}")
         this._RebuildRows()
         try this.ui.Update("CondiScroll", "ScrollToEnd", "")
@@ -311,11 +260,11 @@ class LoopGui {
     OnDelCondi(n, *) {
         if (!IsObject(this.ui))
             return
-        if (this.Data.ToggleArr.Length <= 1) {
+        if (this._activeRows.Length <= 1) {
             RmtDialog.Info(GetLang("至少保留一个条件"), , "Owner" this.Hwnd())
             return
         }
-        this.SaveLoopData()
+        this._ReadLoopData()
         this.Data.ToggleArr.RemoveAt(n)
         this.Data.NameArr.RemoveAt(n)
         this.Data.CompareTypeArr.RemoveAt(n)
@@ -365,10 +314,13 @@ class LoopGui {
         cmdArr := cmd != "" ? StrSplit(cmd, "_") : []
         this.SerialStr := cmdArr.Length >= 1 ? cmdArr[1] : AllocateCommandSerial("循环")
         this.ui.Update("RemarkCon", "Text", cmdArr.Length >= 2 ? cmdArr[2] : "")
-        this.Data := GetMacroCMDData(this.SerialStr)
+        ; 增删条件仅修改编辑副本，取消时不影响已缓存的指令。
+        this.Data := GetMacroCMDData(this.SerialStr).Clone()
+        for field in ["ToggleArr", "NameArr", "CompareTypeArr", "VariableArr"]
+            this.Data.%field% := this.Data.%field%.Clone()
 
         CountVariableArr := GetGuiVarArr("count")
-        CountVariableArr.Push(GetLang("无限"))
+        CountVariableArr.InsertAt(CountVariableArr.Length - GetBuiltinVarNames("count").Length + 1, GetLang("无限"))
         this._SetCombo("CountCon", CountVariableArr, this.Data.LoopCount == -1 ? GetLang("无限") : GetLang(this.Data.LoopCount))
 
         ; 原生 DropDownList.Value 为 1-based，XAML SelectedIndex 为 0-based
@@ -400,17 +352,9 @@ class LoopGui {
     OnRefresh(*) {
         if (!IsObject(this.ui))
             return
-        loop this.Data.ToggleArr.Length {
-            i := A_Index
-            isEnable := this.ui.Query("ToggleCon_" i) == "True"
-            this.ui.Update("NameCon_" i, "IsEnabled", isEnable ? "True" : "False")
-            this.ui.Update("CompareTypeCon_" i, "IsEnabled", isEnable ? "True" : "False")
+        for i in this._activeRows {
             existsTest := IsCompareExistVar(ComboIndexToCompareType(this._CompareIndex(i)))
-            enableVari := !existsTest && isEnable
-            this.ui.Update("VariableCon_" i, "IsEnabled", enableVari ? "True" : "False")
             this.ui.Update("VariableCon_" i, "Visibility", existsTest ? "Collapsed" : "Visible")
-            onlyOne := this.Data.ToggleArr.Length <= 1
-            this.ui.Update("DelCondi_" i, "IsEnabled", onlyOne ? "False" : "True")
         }
     }
 
@@ -472,23 +416,20 @@ class LoopGui {
     }
 
     SaveLoopData() {
+        this._ReadLoopData()
+        SaveMacroCMDData(this.Data)
+    }
+
+    _ReadLoopData() {
         this.Data.LoopCount := this.ui.Query("CountCon") == GetLang("无限") ? -1 : GetBuiltinVarName(this.ui.Query("CountCon"))
         this.Data.CondiType := CmdEnumFromIndex(this._CondiIndex(), CmdEnumCondiNames())
         this.Data.LogicType := CmdEnumFromIndex(this._LogicIndex(), CmdEnumLogicNames())
         this.Data.LoopBody := GetLangMacro(this.ui.Query("LoopBodyCon"), 2)
-        n := this.Data.ToggleArr.Length
-        this.Data.ToggleArr := []
-        this.Data.NameArr := []
-        this.Data.CompareTypeArr := []
-        this.Data.VariableArr := []
-        loop n {
-            i := A_Index
-            this.Data.ToggleArr.Push(this.ui.Query("ToggleCon_" i) == "True" ? 1 : 0)
-            this.Data.NameArr.Push(TranslateBuiltinVarReferences(this.ui.Query("NameCon_" i)))
-            this.Data.CompareTypeArr.Push(ComboIndexToCompareType(this._CompareIndex(i)))
-            this.Data.VariableArr.Push(TranslateBuiltinVarReferences(this.ui.Query("VariableCon_" i)))
+        for i in this._activeRows {
+            this.Data.NameArr[i] := TranslateBuiltinVarReferences(this.ui.Query("NameCon_" i))
+            this.Data.CompareTypeArr[i] := ComboIndexToCompareType(this._CompareIndex(i))
+            this.Data.VariableArr[i] := TranslateBuiltinVarReferences(this.ui.Query("VariableCon_" i))
         }
-        SaveMacroCMDData(this.Data)
     }
 
     ; ---------------- 生命周期 ----------------

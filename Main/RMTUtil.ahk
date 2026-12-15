@@ -1460,7 +1460,7 @@ ExecuteRmtCommand(Cmd, sourceTableID := "", sourceItemID := "") {
             OpenMenuWheel(paramArr.Length >= 4 ? paramArr[4] : 1, false)
         case "关闭轮盘":
             CloseMenuWheel()
-        case "打开界面窗口":
+        case "打开浮窗界面":
             ; §15.5：打开浮窗宏的全部面板；没有可用的界面窗口时该指令无效（无操作）
             if (IsSet(MyUIMacroGui) && IsObject(MyUIMacroGui))
                 MyUIMacroGui.ShowAllPanels()

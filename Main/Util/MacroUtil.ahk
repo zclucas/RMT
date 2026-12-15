@@ -1307,8 +1307,7 @@ OnSubMacro(tableItem, cmd, index) {
     paramArr := StrSplit(cmd, "_")
     Data := GetMacroCMDData(paramArr[1])
     if (Data.MacroType == "当前宏") {
-        if (Data.CallType == "触发" || Data.CallType == "取消暂停")
-            return
+        ; 1.2.2 允许当前宏触发及取消暂停，仍走原有的宏调度入口。
         for action in ["循环-跳过本轮", "循环-跳出", "分支-跳出"] {
             if (Data.CallType == action) {
                 HandleControlType(tableItem, index, action)
@@ -1337,17 +1336,28 @@ OnSubMacro(tableItem, cmd, index) {
     targetItem := macroItem.Items[macroIndex]
     targetItemID := targetItem.ID
 
-    if (isCall) {   ;插入
-        macro := targetItem.Macro
-        resultMacro := ""
-        isHas := TryGetTabVarValue(&Count, tableItem, index, Data.InsertCount, true)
-        if (isHas) {
-            loop Count {
-                resultMacro .= macro ","
-            }
+    if (isCall) {
+        if (!TryGetTabVarValue(&count, tableItem, index, Data.InsertCount, true))
+            return
+        if (!SubMacroData.ValidCount(count))
+            throw ValueError(GetLang("调用次数应为非负整数或变量"))
+        if (count == 0)
+            return
+        commands := SplitMacro(targetItem.Macro)
+        ; 目标正文直接包含正在展开的调用指令时，会将自身不断插回执行队列。
+        for command in commands {
+            if (InStr(command, "🚫") == 1)
+                continue
+            cleanCommand := RMTParseErrHandle(command).cmd
+            if (StrSplit(GetLangCmd(GetCmdStr(cleanCommand), 2), "_", , 2)[1] == paramArr[1])
+                throw ValueError(GetLang("目标宏包含当前调用指令，无法重复展开"))
         }
-        resultMacro := Trim(resultMacro, ",")
-        return SplitMacro(resultMacro)
+        if (commands.Length == 0 || count == 1)
+            return commands
+        result := []
+        loop Integer(count)
+            result.Push(commands*)
+        return result
     }
     else if (Data.CallType == "触发") {  ;触发
         MyTriggerSubMacro(macroTableID, targetItemID)

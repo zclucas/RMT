@@ -67,20 +67,13 @@ class MacroGraphFormalMixin {
         )
     }
 
-    _RmtOpList() {
-        return GetLangArr(["截图", "截图提取文本", "启用鼠标", "启用键盘", "启用键鼠",
-            "禁用鼠标", "禁用键盘", "禁用键鼠", "显示菜单", "关闭菜单",
-            "暂停其他宏", "恢复所有宏", "终止所有宏", "开启变量监视", "关闭变量监视", "开启指令显示",
-            "关闭指令显示", "关闭软件", "休眠", "重载"])
-    }
-
-    _RmtOpIndex(opText) {
-        ops := this._RmtOpList()
-        loop ops.Length {
-            if (ops[A_Index] == opText)
-                return A_Index - 1
-        }
-        return 0
+    _AddRmtChoice(body, rowName, label, name, items, selected, lw, cw) {
+        row := this._AddComboRow(body, rowName, label, name, [], -1, true, true, lw, cw)
+        combo := row.Find(name)
+        for text in items
+            this.RMTCMDGui._DecorateChoice(combo.Add("ComboBoxItem").Content(text), text)
+        combo.SelectedIndex(selected)
+        return row
     }
 
     _FormalNodeWidth(type) {
@@ -123,23 +116,31 @@ class MacroGraphFormalMixin {
         return GetLangArr(CmdEnumVariableNames())
     }
 
-    _FormalSubMacroTargets(id, macroType, targetID) {
+    _FormalSubMacroTargets(id, macroType, targetID, groupID := "") {
+        groups := SubMacroGui.GroupIDs()
+        if (groupID == "" || SubMacroGui.OptionIndex(groups, groupID) < 0)
+            groupID := SubMacroGui.TargetGroup(macroType, targetID)
         items := [], ids := [], selected := -1
-        for i, item in SubMacroGui.Targets(macroType) {
+        for i, item in SubMacroGui.Targets(macroType, groupID) {
             items.Push(item.Label)
             ids.Push(item.ID)
             if (item.ID == targetID)
                 selected := i - 1
         }
-        this._subMacroTargets[id] := {Type: macroType, IDs: ids}
-        return {Items: items, Selected: selected}
+        previous := this._subMacroTargets.Get(id, "")
+        externalType := macroType != "当前宏" ? macroType : (previous ? previous.ExternalType : "触发宏")
+        target := {Type: macroType, IDs: ids, Items: items, Selected: selected, Groups: groups, GroupID: groupID, ExternalType: externalType}
+        this._subMacroTargets[id] := target
+        return target
     }
 
-    _FormalSubMacroCallLabels(macroType) {
-        labels := []
-        for key in SubMacroGui.CallKeys(macroType == "当前宏")
-            labels.Push(SubMacroGui.CallLabel(key))
-        return labels
+    _AddSubMacroChoice(body, rowName, label, name, keys, selected, lw, cw, group := false) {
+        row := this._AddComboRow(body, rowName, label, name, [], -1, true, true, lw, cw)
+        combo := row.Find(name)
+        for key in keys
+            SubMacroGui.ChoiceItem(key, combo, group)
+        combo.SelectedIndex(selected)
+        return row
     }
 
     _FormalMenuIndexItems() {
@@ -471,18 +472,23 @@ class MacroGraphFormalMixin {
 
     _FillSubMacroBody(id, d, body) {
         lw := this._FormalLW(), cw := this._FormalCW()
-        macroTypes := GetLangArr(SubMacroGui.MacroTypes())
         mt := SubMacroGui.CanonicalMacroType(d.HasOwnProp("macroType") ? d.macroType : "触发宏")
-        ct := d.HasOwnProp("callType") ? d.callType : "触发"
+        ct := d.HasOwnProp("callType") ? d.callType : SubMacroData.DefaultCallType
         ins := d.HasOwnProp("insertCount") ? d.insertCount : "1"
         target := this._FormalSubMacroTargets(id, mt, d.HasOwnProp("macroSerial") ? d.macroSerial : "")
-        callTypes := this._FormalSubMacroCallLabels(mt)
-        showIdx := mt != "当前宏"
+        macroTypes := SubMacroGui.MacroTypes(ct, mt)
+        currentMacro := mt == "当前宏"
+        showTarget := !SubMacroGui.IsJump(ct)
         showIns := ct == "插入到当前宏"
-        this._AddComboRow(body, "SubTypeRow_" id, GetLang("宏类型"), "SubTypeCmb_" id, macroTypes, this._IndexInLangArr(macroTypes, GetLang(mt)), true, true, lw, cw)
-        this._AddComboRow(body, "SubCallRow_" id, GetLang("操作方式"), "SubCallCmb_" id, callTypes, SubMacroGui.CallIndex(mt, ct), true, true, lw, cw)
-        this._AddEditableComboRow(body, "SubInsRow_" id, GetLang("调用次数"), "SubIns_" id, GetGuiVarArr("count"), GetLang(ins), showIns, lw, cw)
-        this._AddComboRow(body, "SubIdxRow_" id, GetLang("宏序号"), "SubIdxCmb_" id, target.Items, target.Selected, showIdx, true, lw, cw)
+        this._AddSubMacroChoice(body, "SubCallRow_" id, "操作方式", "SubCallCmb_" id, SubMacroGui.CallKeys(), SubMacroGui.CallIndex(ct), lw, cw)
+        this._AddSubMacroChoice(body, "SubGroupRow_" id, "组别", "SubGroupCmb_" id, target.Groups, SubMacroGui.OptionIndex(target.Groups, target.GroupID), lw, cw, true)
+            .Visibility(showTarget ? "Visible" : "Collapsed").IsEnabled(currentMacro ? "False" : "True").Opacity(currentMacro ? "0.5" : "1")
+        this._AddSubMacroChoice(body, "SubTypeRow_" id, "模块类型", "SubTypeCmb_" id, macroTypes, SubMacroGui.OptionIndex(macroTypes, mt), lw, cw)
+            .Visibility(showTarget ? "Visible" : "Collapsed")
+        this._AddComboRow(body, "SubIdxRow_" id, "宏序号", "SubIdxCmb_" id, target.Items, target.Selected, true, true, lw, cw)
+            .Visibility(showTarget ? "Visible" : "Collapsed").IsEnabled(currentMacro ? "False" : "True").Opacity(currentMacro ? "0.5" : "1")
+        counts := GetGuiVarArr("count")
+        this._AddEditableComboRow(body, "SubInsRow_" id, GetLang("调用次数"), "SubIns_" id, counts, GetVariableComboText(counts, ins), showIns, lw, cw)
     }
 
     ; 变量槽（对齐「变量编辑器」：开关 + 变量名 + 变量类型 + 选择/输入 / 最小 / 最大）。
@@ -1038,7 +1044,7 @@ class MacroGraphFormalMixin {
         ; 根据类别获取指令列表，如果当前指令不在列表中则使用全部
         ops := this._RmtCategoryOps(currentCategory, currentOp)
         if (!this._ArrayContains(ops, currentOp)) {
-            ops := this._RmtCategoryOps(GetLang("全部"))
+            ops := this._RmtCategoryOps(GetLang("全部"), currentOp)
             currentCategory := GetLang("全部")
         }
         ; 安全获取菜单索引（确保是有效数字）
@@ -1049,13 +1055,13 @@ class MacroGraphFormalMixin {
                 menuIdx := parsed
         }
         menuItems := this._FormalMenuIndexItems()
-        showMenu := currentOp == GetLang("显示菜单")
+        showMenu := currentOp == GetLang("显示轮盘")
         ; 类别下拉框
-        this._AddComboRow(body, "RmtCatRow_" id, GetLang("类别"), "RmtCatCmb_" id, categories, this._IndexInLangArr(categories, currentCategory), true, true, lw, cw)
+        this._AddRmtChoice(body, "RmtCatRow_" id, "指令类别", "RmtCatCmb_" id, categories, this._IndexInLangArr(categories, currentCategory), lw, cw)
         ; 指令下拉框
-        this._AddComboRow(body, "RmtOpRow_" id, GetLang("指令"), "RmtOpCmb_" id, ops, this._IndexInLangArr(ops, currentOp), true, true, lw, cw)
-        ; 菜单序号（仅显示菜单时显示）
-        this._AddComboRow(body, "RmtMenuRow_" id, GetLang("菜单序号"), "RmtMenuCmb_" id, menuItems, Max(0, menuIdx - 1), showMenu && menuItems.Length > 0, showMenu, lw, cw)
+        this._AddRmtChoice(body, "RmtOpRow_" id, "操作方式", "RmtOpCmb_" id, ops, this._IndexInLangArr(ops, currentOp), lw, cw)
+        ; 轮盘序号（仅显示轮盘时显示）
+        this._AddComboRow(body, "RmtMenuRow_" id, "轮盘序号", "RmtMenuCmb_" id, menuItems, Max(0, menuIdx - 1), showMenu && menuItems.Length > 0, showMenu, lw, cw)
     }
 
     _FillBGMouseBody(id, d, body) {
@@ -1614,6 +1620,7 @@ class MacroGraphFormalMixin {
     _RegisterFormalNodeEvents(id, d, runtime := false) {
         t := d.type
         if (t == GetLang("宏操作")) {
+            this._FormalTrackCombo(id, "SubGroupCmb", this._OnFormalSubMacro.Bind(this, id, "Group"), runtime)
             this._FormalTrackCombo(id, "SubTypeCmb", this._OnFormalSubMacro.Bind(this, id, "Type"), runtime)
             this._FormalTrackCombo(id, "SubCallCmb", this._OnFormalSubMacro.Bind(this, id, "Call"), runtime)
             this._FormalTrackCombo(id, "SubIdxCmb", this._OnFormalSubMacro.Bind(this, id, "Target"), runtime)

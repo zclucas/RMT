@@ -1912,10 +1912,10 @@ class RmtFormLabel extends XAMLElement {
         static groups := [
             [0xE010, "数组名|数组"], ; Fluent Text Bullet List Ltr
             [0xE011, "子数组"], ; Fluent Branch Fork
-            [0xE012, "索引"], ; Fluent Number Symbol
+            [0xE012, "索引|宏序号"], ; Fluent Number Symbol
             [0xE013, "初始数据"], ; Fluent Document Bullet List
             [0xE014, "数据"], ; Fluent Database
-            [0xE015, "数组操作"], ; Fluent Flash
+            [0xE015, "数组操作|操作类型"], ; Fluent Flash
             [0xE016, "保存名"], ; Fluent Save
             [0xE017, "参数值"], ; Fluent Options
             [0xE00B, "OCR类别"], ; Fluent Scan Text：文字识别引擎
@@ -1957,7 +1957,7 @@ class RmtFormLabel extends XAMLElement {
             [0xE917, "时刻|时间|计时方式|时间戳|开始时间|启动时间|结束时间|目标时间|时间A|时间B|点击时间"], ; Clock
             [0xE787, "日期|周期"], ; Calendar
             [0xE8EE, "次数|循环次数|搜索次数|点击次数|滚动次数|调用次数|闪光次数|偏移次数|提取次数"], ; RepeatAll
-            [0xEA37, "起始序号|序号位数|序号|宏序号|轮盘序号|选项序号|列号|行号|终止列|终止行|终止列号|终止行号|表格列号|表格行号|表名或序号|1.|2.|3.|4.|5.|6."], ; List
+            [0xEA37, "起始序号|序号位数|序号|轮盘序号|选项序号|列号|行号|终止列|终止行|终止列号|终止行号|表格列号|表格行号|表名或序号|1.|2.|3.|4.|5.|6."], ; List
             [0xED5E, "半径|分割长度|文本长度|长度"], ; Ruler
             [0xE94C, "可见度|写入比例|比例|置信度|IoU|掩膜下限|关键点阈值|覆盖率下限"], ; CalculatorPercentage
             [0xEC4A, "速度|移动速度|轨迹速度|速度(0~100)"], ; SpeedHigh
@@ -1970,7 +1970,7 @@ class RmtFormLabel extends XAMLElement {
             [0xE923, "窗口|当前窗口|目标标签页|页签"], ; ChromeRestore
             [0xE774, "URL|网址|API URL|浏览器|调试连接|网络地址"], ; Globe
             [0xE8E5, "路径|选中路径|文件路径|程序路径|音频路径|浏览器路径|截图路径|保存路径|图标文件|文件|本地文件"], ; OpenFile
-            [0xE8B7, "配置|目录|加载路径|当前配置|配置选项|文件夹|本地配置"], ; Folder
+            [0xE8B7, "组别|配置|目录|加载路径|当前配置|配置选项|文件夹|本地配置"], ; Folder
             [0xE8A5, "导出格式"], ; Page：导出的图片文件格式
             [0xE8B9, "图片路径|图片|图像|图标|原图|预览|图片编辑"], ; Picture
             [0xE712, "多点|多点找图|超多点|多点找色"], ; More (dots)

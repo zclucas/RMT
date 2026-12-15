@@ -308,8 +308,7 @@ class XAMLHost {
         ; 关窗请求会被塞进 _updateQueue 等一个永远不会再来的 flush，窗口就关不掉了。
         if (controlName = "Window" && (propertyName = "Close" || propertyName = "close")) {
             this._closeRequested := true
-            ; 建窗用的映射到这里可以释放了：要么引擎早读完了，要么这个窗口不要了
-            try this._ReleaseCreateMap()
+            ; 异步创建可能还在消息队列中，保留映射到 LoadedHwnd，以便收到句柄后补发关闭。
             try this._ReleaseAsyncUpdSlot()
             if this.wpfHwnd
                 DllCall("user32\PostMessageW", "Ptr", this.wpfHwnd, "UInt", 0x0010, "Ptr", 0, "Ptr", 0) ; WM_CLOSE
@@ -1746,6 +1745,12 @@ class XAMLHost {
     static SyncCmdEditorTitleFont(host) {
         if (!IsObject(host) || !host.HasProp("xaml"))
             return
+        ; 标题、字形与按钮尺寸一次投递，沿用外层已有的收集区间。
+        if (!InStr(host.xaml, 'Name="CmdEditorTitle"') && !InStr(host.xaml, 'Name="MacroEditorTitle"'))
+            return
+        collect := host.wpfHwnd && !host.Collecting()
+        if (collect)
+            host.BeginCollect()
         oldSkip := host.HasProp("skipFontScale") ? host.skipFontScale : false
         host.skipFontScale := true
         try {
@@ -1763,6 +1768,8 @@ class XAMLHost {
             }
         } finally {
             host.skipFontScale := oldSkip
+            if (collect)
+                host.SendRaw(host.EndCollect())
         }
     }
 
@@ -2107,9 +2114,17 @@ class XAMLHost {
         return exitCode
     }
 
+    ; SetTimer 按回调对象识别定时器，重新绑定同一方法无法取消原定时器。
+    _StopCrashCheck() {
+        if (this.HasOwnProp("_crashCheck") && IsObject(this._crashCheck)) {
+            SetTimer(this._crashCheck, 0)
+            this._crashCheck := ""
+        }
+    }
+
     CheckForCrashes() {
         if (this.wpfHwnd != 0) {
-            SetTimer(ObjBindMethod(this, "CheckForCrashes"), 0)
+            this._StopCrashCheck()
             return
         }
         if FileExist(this.errLog) {
@@ -2119,7 +2134,7 @@ class XAMLHost {
             } catch {
                 return
             }
-            SetTimer(ObjBindMethod(this, "CheckForCrashes"), 0)
+            this._StopCrashCheck()
 
             ; CompileEngine 将编译器输出写入同一文件（AhkWpfError.log）。
             ; 启动时若正在重编译，本定时器可能先读到编译告警并将其误判为引擎崩溃
@@ -3247,7 +3262,11 @@ class XAMLHost {
                 this._SendToEngine(payload)
         }
 
-        SetTimer(ObjBindMethod(this, "CheckForCrashes"), 50)
+        this._StopCrashCheck()
+        if (!this.wpfHwnd && !this._closeRequested) {
+            this._crashCheck := ObjBindMethod(this, "CheckForCrashes")
+            SetTimer(this._crashCheck, 50)
+        }
     }
 
     static LogDevTools(dir, payload) {
@@ -3376,6 +3395,8 @@ class XAMLHost {
         instance := XAMLHost._instances[winId]
 
         if (ctrlName == "Engine" && eventName == "Error") {
+            instance._ReleaseCreateMap()
+            instance._StopCrashCheck()
             ; The payload contains newlines which were truncated by StrSplit(lines[1])
             ; Re-extract from the original message to get the full exception!
             pos := InStr(payload, "|Engine|Error|")
@@ -3465,6 +3486,8 @@ class XAMLHost {
             loadedHwnd := Integer(parts[5])
             if (instance.HasOwnProp("_lastLoadedHwnd") && instance._lastLoadedHwnd == loadedHwnd)
                 return 1
+            instance._ReleaseCreateMap()
+            instance._StopCrashCheck()
             instance._lastLoadedHwnd := loadedHwnd
             instance.wpfHwnd := loadedHwnd
             instance._loadedOnce := true
@@ -3502,24 +3525,34 @@ class XAMLHost {
                     try SetTimer(ObjBindMethod(XAMLHost, "_FlushQueueAsync", instance, batch), -1)
                 }
                 else {
-                    if (batch.Length)
-                        try instance.BatchUpdate(batch)
-                    ; 控件样式（xaml.components）中固定写入的 FontSize 不参与 XAML 字符串替换；
-                    ; 与主题滑条行为一致：开窗后按主题下限再夹取一次，重启后生效。
-                    if (!instance.IsFontScaleSkipped()) {
-                        try {
-                            themeFs := XAMLHost.GetThemeFontSize()
-                            instance.Update("Window", "ApplyFonts", XAMLHost.BuildApplyFontsPayload(0, themeFs))
-                            ; AiChatFontSize 仅用于 AI 聊天界面；不含该资源的窗口每次开窗会多出两次无效同步 IPC
-                            if (InStr(instance.xaml, "AiChatFontSize"))
-                                XAMLHost.SyncChatFontResources(instance)
-                            XAMLHost.SyncCmdEditorTitleFont(instance)
+                    ; 指令编辑器的初值、字体和标题栏按原顺序合并，避免逐次触发布局。
+                    collect := instance.HasOwnProp("_batchEditorRefresh") && instance._batchEditorRefresh && !instance.Collecting()
+                    if (collect)
+                        instance.BeginCollect()
+                    try {
+                        if (batch.Length)
+                            try instance.BatchUpdate(batch)
+                        ; 控件样式（xaml.components）中固定写入的 FontSize 不参与 XAML 字符串替换；
+                        ; 与主题滑条行为一致：开窗后按主题下限再夹取一次，重启后生效。
+                        if (!instance.IsFontScaleSkipped()) {
+                            try {
+                                themeFs := XAMLHost.GetThemeFontSize()
+                                instance.Update("Window", "ApplyFonts", XAMLHost.BuildApplyFontsPayload(0, themeFs))
+                                ; AiChatFontSize 仅用于 AI 聊天界面；不含该资源的窗口每次开窗会多出两次无效同步 IPC
+                                if (InStr(instance.xaml, "AiChatFontSize"))
+                                    XAMLHost.SyncChatFontResources(instance)
+                                XAMLHost.SyncCmdEditorTitleFont(instance)
+                            }
                         }
+                    } finally {
+                        if (collect)
+                            instance.SendRaw(instance.EndCollect())
                     }
                 }
             }
         }
         if (ctrlName == "Window" && eventName == "Closed") {
+            instance._StopCrashCheck()
             instance.wpfHwnd := 0
             instance._ReleaseAsyncUpdSlot()
         }
@@ -3614,6 +3647,15 @@ class XAMLHost {
                         SetTimer(cb.Bind(stateMap, ctrlName, baseEventName), -1, evtObj.Priority)
                 }
             }
+        }
+        ; 一次性窗口在 Closed 回调全部入队后解除注册，并断开回调对宿主的反向引用。
+        if (ctrlName == "Window" && eventName == "Closed" && instance.HasOwnProp("disposeOnClose") && instance.disposeOnClose) {
+            if (instance.HasOwnProp("_bindBatchTick")) {
+                SetTimer(instance._bindBatchTick, 0)
+                instance.DeleteProp("_bindBatchTick")
+            }
+            instance.events.Clear()
+            XAMLHost._instances.Delete(winId)
         }
         return 1
     }

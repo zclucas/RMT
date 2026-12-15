@@ -1196,13 +1196,22 @@ class FileIOData {
 }
 
 class SubMacroData {
+    static DefaultCallType := "插入到当前宏"  ; 界面显示为「调用」
+
     __New() {
         this.SerialStr := ""
         this.MacroType := "触发宏"
-        this.CallType := "触发"
+        this.CallType := SubMacroData.DefaultCallType
         this.InsertCount := 1
         this.Index := 1
         this.MacroSerial := "-1"
+    }
+
+    ; 编辑时允许变量名，运行时只接受已解析的非负整数。零次跳过调用。
+    static ValidCount(value, allowVariable := false) {
+        if (IsObject(value) || Trim(value) == "")
+            return false
+        return IsNumber(value) ? value >= 0 && Floor(value) == value : allowVariable
     }
 }
 
@@ -1213,10 +1222,10 @@ class LoopData {
         this.LoopCount := 10    ;循环次数
         this.CondiType := "无"     ;无 继续条件 退出条件
         this.LogicType := "且"     ;且 或
-        this.ToggleArr := [1, 0]
-        this.NameArr := ["{Value1}", "{Value2}"]
-        this.CompareTypeArr := ["大于", "大于"]  ;大于 大于等于 等于 小于等于 小于 字符包含 变量存在 正则匹配 不等于
-        this.VariableArr := ["{Target1}", "{Target2}"]
+        this.ToggleArr := [1]
+        this.NameArr := ["{Value1}"]
+        this.CompareTypeArr := ["大于"]  ;大于 大于等于 等于 小于等于 小于 字符包含 变量存在 正则匹配 不等于
+        this.VariableArr := ["{Target1}"]
         this.LoopBody := ""     ;循环体
     }
 

@@ -376,6 +376,8 @@ CmdEnumNorm(cmd, Data) {
             CmdEnumSetNum(Data, "MacroType", ["当前宏", "按键宏", "字串宏", "轮盘宏", "定时宏", "宏", "触发宏", "手势宏", "语音宏", "网络宏", "浮窗宏"])
             if (Data.HasProp("MacroType") && Data.MacroType == "菜单宏")
                 Data.MacroType := "轮盘宏"
+            if (Data.HasProp("MacroType") && Data.MacroType == "界面宏")
+                Data.MacroType := "浮窗宏"
             callTypes := ["插入到当前宏", "触发", "暂停", "取消暂停", "终止"]
             if (Data.HasProp("CallType") && !IsNumber(Data.CallType))
                 callTypes.Push("循环-跳过本轮", "循环-跳出", "分支-跳出")
