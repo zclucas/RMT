@@ -15,7 +15,73 @@
 
 using namespace shm;
 
+#ifdef _WIN32
+static_assert(sizeof(ShmVarEntry) == 24 && offsetof(ShmVarEntry, value) == 8 &&
+              offsetof(ShmVarEntry, key) == 16);
+#endif
+
+template<class T>
+static int32_t StoreNumber(const char* key, T value) {
+    if (!key) return SHMVAR_ERR_INVALID_ARG;
+    if (!g_ctx.baseAddr) return SHMVAR_ERR_NOT_INIT;
+    const std::string_view view(key);
+    const auto hash = HashKey(view);
+    auto* header = reinterpret_cast<ShmHeader*>(g_ctx.baseAddr);
+    constexpr auto type = std::is_same_v<T, int64_t> ? SHMVAR_TYPE_INT : SHMVAR_TYPE_DOUBLE;
+    {
+        CrossProcessSharedLock pin(header, g_ctx.sync, hash);
+        if (!pin.isLocked()) return SHMVAR_ERR_SYS_FAIL;
+        auto* node = FindNode(g_ctx.baseAddr, header, view, hash, nullptr, nullptr);
+        if (node && node->type == type) {
+            Payload(node).store(std::bit_cast<uint64_t>(value), std::memory_order_release);
+            NotifyChange(header, g_ctx.sync);
+            return SHMVAR_OK;
+        }
+    }
+    // Re-resolve the node after dropping the pin. It may have been deleted.
+    CrossProcessExclusiveLock lock(header, g_ctx.sync, hash % STRIPES);
+    if (!lock.isLocked()) return SHMVAR_ERR_SYS_FAIL;
+    auto rc = SetScalarValue(*header, g_ctx.baseAddr, view, hash, value);
+    if (rc == SHMVAR_OK) NotifyChange(header, g_ctx.sync);
+    return rc;
+}
+
 extern "C" {
+SHMVAR_API int32_t ShmVar_CompareExchange(const char* key, uint32_t type, uint64_t expected, uint64_t desired) {
+    if (!key || (type != SHMVAR_TYPE_INT && type != SHMVAR_TYPE_DOUBLE)) return SHMVAR_ERR_INVALID_ARG;
+    if (!g_ctx.baseAddr) return SHMVAR_ERR_NOT_INIT;
+    const std::string_view view(key);
+    const auto hash = HashKey(view);
+    auto* header = reinterpret_cast<ShmHeader*>(g_ctx.baseAddr);
+    CrossProcessSharedLock pin(header, g_ctx.sync, hash);
+    if (!pin.isLocked()) return SHMVAR_ERR_SYS_FAIL;
+    auto* node = FindNode(g_ctx.baseAddr, header, view, hash, nullptr, nullptr);
+    if (!node || node->type != type || !Payload(node).compare_exchange_strong(expected, desired))
+        return SHMVAR_CONFLICT;
+    NotifyChange(header, g_ctx.sync);
+    return SHMVAR_OK;
+}
+
+SHMVAR_API int32_t ShmVar_Read(const char* key, void* buf, size_t capacity, size_t* size) {
+    if (!key || !size) return SHMVAR_ERR_INVALID_ARG;
+    if (!g_ctx.baseAddr) return SHMVAR_ERR_NOT_INIT;
+    const std::string_view view(key);
+    const auto hash = HashKey(view);
+    auto* header = reinterpret_cast<ShmHeader*>(g_ctx.baseAddr);
+    CrossProcessSharedLock pin(header, g_ctx.sync, hash);
+    if (!pin.isLocked()) return SHMVAR_ERR_SYS_FAIL;
+    auto* node = FindNode(g_ctx.baseAddr, header, view, hash, nullptr, nullptr);
+    if (!node) return SHMVAR_ERR_NOT_FOUND;
+    const auto bits = Payload(node).load(std::memory_order_acquire);
+    *size = ValueSize(node->type, bits);
+    if (!buf || capacity < *size) return SHMVAR_ERR_BUF_TOO_SMALL;
+    if (node->type == SHMVAR_TYPE_INT || node->type == SHMVAR_TYPE_DOUBLE)
+        std::memcpy(buf, &bits, sizeof(bits));
+    else if (*size)
+        std::memcpy(buf, g_ctx.baseAddr + BlobOffset(bits), *size);
+    return node->type;
+}
+
 
 SHMVAR_API int32_t ShmVar_Init(const char* mapName, size_t initialSize) {
     if (!mapName || *mapName == '\0') {
@@ -34,16 +100,16 @@ SHMVAR_API int32_t ShmVar_Init(const char* mapName, size_t initialSize) {
         CloseInternal();
     }
 
+    if (initialSize > UINT32_MAX) return SHMVAR_ERR_INVALID_ARG;
     // Default 16MB if 0 or too small
     if (initialSize < 1024 * 1024) {
         initialSize = 16 * 1024 * 1024;
     }
 
 #ifdef _WIN32
-    std::string shmName = std::string("Local\\ShmVar_Map_") + mapName;
-    std::string mtxName = std::string("Local\\ShmVar_Mtx_") + mapName;
-    std::string nrEvtName = std::string("Local\\ShmVar_NREvt_") + mapName;
-    std::string ntfEvtName = std::string("Local\\ShmVar_Evt_") + mapName;
+    std::string shmName = std::string("Local\\ShmVar2_Map_") + mapName;
+    std::string mtxName = std::string("Local\\ShmVar2_Mtx_") + mapName;
+    std::string ntfEvtName = std::string("Local\\ShmVar2_Evt_") + mapName;
 
     // Create / Open Writer Mutex
     HANDLE hWriterMutex = CreateMutexA(NULL, FALSE, mtxName.c_str());
@@ -51,21 +117,20 @@ SHMVAR_API int32_t ShmVar_Init(const char* mapName, size_t initialSize) {
         return SHMVAR_ERR_SYS_FAIL;
     }
 
-    // Create / Open NoReaders Event (Manual-reset, initially signaled when created)
-    HANDLE hNoReadersEvent = CreateEventA(NULL, TRUE, TRUE, nrEvtName.c_str());
-    if (!hNoReadersEvent) {
-        CloseHandle(hWriterMutex);
-        return SHMVAR_ERR_SYS_FAIL;
-    }
-
     // Create / Open Notify Event (Auto-reset event for change broadcast)
     HANDLE hNotifyEvent = CreateEventA(NULL, FALSE, FALSE, ntfEvtName.c_str());
     if (!hNotifyEvent) {
-        CloseHandle(hNoReadersEvent);
         CloseHandle(hWriterMutex);
         return SHMVAR_ERR_SYS_FAIL;
     }
 
+    // Serialize initialization before another process can inspect the header.
+    const DWORD init = WaitForSingleObject(hWriterMutex, 5000);
+    if (init != WAIT_OBJECT_0 && init != WAIT_ABANDONED) {
+        CloseHandle(hNotifyEvent);
+        CloseHandle(hWriterMutex);
+        return SHMVAR_ERR_SYS_FAIL;
+    }
     // Create File Mapping using INVALID_HANDLE_VALUE (pure RAM)
     DWORD sizeHigh = static_cast<DWORD>((static_cast<uint64_t>(initialSize) >> 32) & 0xFFFFFFFF);
     DWORD sizeLow = static_cast<DWORD>(initialSize & 0xFFFFFFFF);
@@ -81,7 +146,7 @@ SHMVAR_API int32_t ShmVar_Init(const char* mapName, size_t initialSize) {
 
     if (hMap == NULL) {
         CloseHandle(hNotifyEvent);
-        CloseHandle(hNoReadersEvent);
+        ReleaseMutex(hWriterMutex);
         CloseHandle(hWriterMutex);
         return SHMVAR_ERR_SYS_FAIL;
     }
@@ -93,7 +158,7 @@ SHMVAR_API int32_t ShmVar_Init(const char* mapName, size_t initialSize) {
     if (!pBase) {
         CloseHandle(hMap);
         CloseHandle(hNotifyEvent);
-        CloseHandle(hNoReadersEvent);
+        ReleaseMutex(hWriterMutex);
         CloseHandle(hWriterMutex);
         return SHMVAR_ERR_SYS_FAIL;
     }
@@ -110,7 +175,7 @@ SHMVAR_API int32_t ShmVar_Init(const char* mapName, size_t initialSize) {
             UnmapViewOfFile(pBase);
             CloseHandle(hMap);
             CloseHandle(hNotifyEvent);
-            CloseHandle(hNoReadersEvent);
+            ReleaseMutex(hWriterMutex);
             CloseHandle(hWriterMutex);
             return SHMVAR_ERR_SYS_FAIL;
         }
@@ -119,33 +184,32 @@ SHMVAR_API int32_t ShmVar_Init(const char* mapName, size_t initialSize) {
         header->totalSize = initialSize;
         header->arenaOffset = arenaOff;
         header->arenaSize = arenaSz;
-        header->changeCount = 0;
         header->entryCount = 0;
-        header->readerCount.store(0, std::memory_order_relaxed);
-        header->writerWaiting.store(0, std::memory_order_relaxed);
-        header->reserved = 0;
+        header->used = 0;
+        header->closed.store(0);
         for (size_t i = 0; i < shm::HASH_BUCKET_COUNT; ++i) {
             header->buckets[i] = shm::OFFSET_NIL;
         }
-        SetEvent(hNoReadersEvent); // Initially no readers
     } else {
         // Validate existing shared memory layout
         if (header->magic != shm::SHM_MAGIC) {
             UnmapViewOfFile(pBase);
             CloseHandle(hMap);
             CloseHandle(hNotifyEvent);
-            CloseHandle(hNoReadersEvent);
+            ReleaseMutex(hWriterMutex);
             CloseHandle(hWriterMutex);
             return SHMVAR_ERR_SYS_FAIL;
         }
     }
 
+    auto* participant = RegisterProcess(*header);
+    ReleaseMutex(hWriterMutex);
+    g_ctx.sync.participant = participant;
     // Save to g_ctx
     g_ctx.hMapFile = hMap;
     g_ctx.baseAddr = pBase;
     g_ctx.mappedSize = initialSize;
     g_ctx.sync.hWriterMutex = hWriterMutex;
-    g_ctx.sync.hNoReadersEvent = hNoReadersEvent;
     g_ctx.sync.hNotifyEvent = hNotifyEvent;
     g_ctx.mapName = mapName;
     g_ctx.isCreator = isCreator;
@@ -205,11 +269,7 @@ SHMVAR_API int32_t ShmVar_Init(const char* mapName, size_t initialSize) {
         header->totalSize = initialSize;
         header->arenaOffset = arenaOff;
         header->arenaSize = arenaSz;
-        header->changeCount = 0;
         header->entryCount = 0;
-        header->readerCount.store(0, std::memory_order_relaxed);
-        header->writerWaiting.store(0, std::memory_order_relaxed);
-        header->reserved = 0;
         header->notifySeq.store(0, std::memory_order_relaxed);
 
         pthread_rwlockattr_t rwAttr;
@@ -258,21 +318,7 @@ SHMVAR_API int32_t ShmVar_Close(void) {
 }
 
 SHMVAR_API int32_t ShmVar_SetInt(const char* key, int64_t val) {
-    if (!key) return SHMVAR_ERR_INVALID_ARG;
-    if (!g_ctx.baseAddr) return SHMVAR_ERR_NOT_INIT;
-
-    std::string_view keyView(key);
-    uint32_t keyHash = shm::HashKey(keyView);
-
-    auto* header = reinterpret_cast<shm::ShmHeader*>(g_ctx.baseAddr);
-    CrossProcessExclusiveLock lock(header, g_ctx.sync);
-    if (!lock.isLocked()) return SHMVAR_ERR_SYS_FAIL;
-
-    int32_t rc = SetScalarValue(*header, g_ctx.baseAddr, keyView, keyHash, val);
-    if (rc != SHMVAR_OK) return rc;
-
-    NotifyChange(header, g_ctx.sync);
-    return SHMVAR_OK;
+    return StoreNumber(key, val);
 }
 
 SHMVAR_API int32_t ShmVar_GetInt(const char* key, int64_t* outVal) {
@@ -283,7 +329,7 @@ SHMVAR_API int32_t ShmVar_GetInt(const char* key, int64_t* outVal) {
     uint32_t keyHash = shm::HashKey(keyView);
 
     auto* header = reinterpret_cast<shm::ShmHeader*>(g_ctx.baseAddr);
-    CrossProcessSharedLock lock(header, g_ctx.sync);
+    CrossProcessSharedLock lock(header, g_ctx.sync, keyHash);
     if (!lock.isLocked()) return SHMVAR_ERR_SYS_FAIL;
 
     auto* node = FindNode(g_ctx.baseAddr, header, keyView, keyHash, nullptr, nullptr);
@@ -291,26 +337,12 @@ SHMVAR_API int32_t ShmVar_GetInt(const char* key, int64_t* outVal) {
     if (!node) return SHMVAR_ERR_NOT_FOUND;
     if (node->type != SHMVAR_TYPE_INT) return SHMVAR_ERR_TYPE_MISMATCH;
 
-    *outVal = node->payload.intVal;
+    *outVal = std::bit_cast<int64_t>(Payload(node).load(std::memory_order_acquire));
     return SHMVAR_OK;
 }
 
 SHMVAR_API int32_t ShmVar_SetDouble(const char* key, double val) {
-    if (!key) return SHMVAR_ERR_INVALID_ARG;
-    if (!g_ctx.baseAddr) return SHMVAR_ERR_NOT_INIT;
-
-    std::string_view keyView(key);
-    uint32_t keyHash = shm::HashKey(keyView);
-
-    auto* header = reinterpret_cast<shm::ShmHeader*>(g_ctx.baseAddr);
-    CrossProcessExclusiveLock lock(header, g_ctx.sync);
-    if (!lock.isLocked()) return SHMVAR_ERR_SYS_FAIL;
-
-    int32_t rc = SetScalarValue(*header, g_ctx.baseAddr, keyView, keyHash, val);
-    if (rc != SHMVAR_OK) return rc;
-
-    NotifyChange(header, g_ctx.sync);
-    return SHMVAR_OK;
+    return StoreNumber(key, val);
 }
 
 SHMVAR_API int32_t ShmVar_GetDouble(const char* key, double* outVal) {
@@ -321,7 +353,7 @@ SHMVAR_API int32_t ShmVar_GetDouble(const char* key, double* outVal) {
     uint32_t keyHash = shm::HashKey(keyView);
 
     auto* header = reinterpret_cast<shm::ShmHeader*>(g_ctx.baseAddr);
-    CrossProcessSharedLock lock(header, g_ctx.sync);
+    CrossProcessSharedLock lock(header, g_ctx.sync, keyHash);
     if (!lock.isLocked()) return SHMVAR_ERR_SYS_FAIL;
 
     auto* node = FindNode(g_ctx.baseAddr, header, keyView, keyHash, nullptr, nullptr);
@@ -329,11 +361,11 @@ SHMVAR_API int32_t ShmVar_GetDouble(const char* key, double* outVal) {
     if (!node) return SHMVAR_ERR_NOT_FOUND;
     if (node->type != SHMVAR_TYPE_DOUBLE) return SHMVAR_ERR_TYPE_MISMATCH;
 
-    *outVal = node->payload.doubleVal;
+    *outVal = std::bit_cast<double>(Payload(node).load(std::memory_order_acquire));
     return SHMVAR_OK;
 }
 
-SHMVAR_API int32_t ShmVar_SetStr(const char* key, const char* str) {
+static int32_t WriteString(const char* key, const char* str, const char* expected) {
     if (!key || !str) return SHMVAR_ERR_INVALID_ARG;
     if (!g_ctx.baseAddr) return SHMVAR_ERR_NOT_INIT;
 
@@ -342,14 +374,30 @@ SHMVAR_API int32_t ShmVar_SetStr(const char* key, const char* str) {
     uint32_t keyHash = shm::HashKey(keyView);
 
     auto* header = reinterpret_cast<shm::ShmHeader*>(g_ctx.baseAddr);
-    CrossProcessExclusiveLock lock(header, g_ctx.sync);
+    CrossProcessExclusiveLock lock(header, g_ctx.sync, keyHash % STRIPES, true);
     if (!lock.isLocked()) return SHMVAR_ERR_SYS_FAIL;
 
-    int32_t rc = SetBlobValue(*header, g_ctx.baseAddr, keyView, keyHash, valView.data(), valView.size(), SHMVAR_TYPE_STRING, true);
+    if (expected) {
+        auto* node = FindNode(g_ctx.baseAddr, header, keyView, keyHash, nullptr, nullptr);
+        if (!node || node->type != SHMVAR_TYPE_STRING) return SHMVAR_CONFLICT;
+        const auto bits = Payload(node).load();
+        auto* current = OffsetToPointer<const char>(g_ctx.baseAddr, BlobOffset(bits));
+        if (!current || std::strcmp(current, expected) != 0) return SHMVAR_CONFLICT;
+    }
+    int32_t rc = SetBlobValue(lock, *header, g_ctx.baseAddr, keyView, keyHash, valView.data(), valView.size(), SHMVAR_TYPE_STRING, true);
     if (rc != SHMVAR_OK) return rc;
 
     NotifyChange(header, g_ctx.sync);
     return SHMVAR_OK;
+}
+
+SHMVAR_API int32_t ShmVar_SetStr(const char* key, const char* str) {
+    return WriteString(key, str, nullptr);
+}
+
+SHMVAR_API int32_t ShmVar_CompareExchangeStr(const char* key, const char* expected, const char* desired) {
+    if (!expected) return SHMVAR_ERR_INVALID_ARG;
+    return WriteString(key, desired, expected);
 }
 
 SHMVAR_API int32_t ShmVar_GetStr(const char* key, char* buf, size_t bufSize, size_t* outLen) {
@@ -360,7 +408,7 @@ SHMVAR_API int32_t ShmVar_GetStr(const char* key, char* buf, size_t bufSize, siz
     uint32_t keyHash = shm::HashKey(keyView);
 
     auto* header = reinterpret_cast<shm::ShmHeader*>(g_ctx.baseAddr);
-    CrossProcessSharedLock lock(header, g_ctx.sync);
+    CrossProcessSharedLock lock(header, g_ctx.sync, keyHash);
     if (!lock.isLocked()) return SHMVAR_ERR_SYS_FAIL;
 
     auto* node = FindNode(g_ctx.baseAddr, header, keyView, keyHash, nullptr, nullptr);
@@ -368,7 +416,8 @@ SHMVAR_API int32_t ShmVar_GetStr(const char* key, char* buf, size_t bufSize, siz
     if (!node) return SHMVAR_ERR_NOT_FOUND;
     if (node->type != SHMVAR_TYPE_STRING) return SHMVAR_ERR_TYPE_MISMATCH;
 
-    const uint32_t dataLen = node->dataLen; // includes null terminator
+    const auto bits = Payload(node).load();
+    const uint32_t dataLen = ValueSize(node->type, bits); // includes null terminator
     if (outLen) {
         *outLen = dataLen;
     }
@@ -377,8 +426,8 @@ SHMVAR_API int32_t ShmVar_GetStr(const char* key, char* buf, size_t bufSize, siz
         return SHMVAR_ERR_BUF_TOO_SMALL;
     }
 
-    if (dataLen > 0 && node->payload.dataOffset != shm::OFFSET_NIL) {
-        const char* src = OffsetToPointer<const char>(g_ctx.baseAddr, node->payload.dataOffset);
+    if (dataLen > 0) {
+        const char* src = OffsetToPointer<const char>(g_ctx.baseAddr, BlobOffset(bits));
         if (src) {
             std::memcpy(buf, src, dataLen);
         }
@@ -394,10 +443,10 @@ SHMVAR_API int32_t ShmVar_SetBytes(const char* key, const void* data, size_t siz
     uint32_t keyHash = shm::HashKey(keyView);
 
     auto* header = reinterpret_cast<shm::ShmHeader*>(g_ctx.baseAddr);
-    CrossProcessExclusiveLock lock(header, g_ctx.sync);
+    CrossProcessExclusiveLock lock(header, g_ctx.sync, keyHash % STRIPES, true);
     if (!lock.isLocked()) return SHMVAR_ERR_SYS_FAIL;
 
-    int32_t rc = SetBlobValue(*header, g_ctx.baseAddr, keyView, keyHash, data, size, SHMVAR_TYPE_BYTES, false);
+    int32_t rc = SetBlobValue(lock, *header, g_ctx.baseAddr, keyView, keyHash, data, size, SHMVAR_TYPE_BYTES, false);
     if (rc != SHMVAR_OK) return rc;
 
     NotifyChange(header, g_ctx.sync);
@@ -412,7 +461,7 @@ SHMVAR_API int32_t ShmVar_GetBytes(const char* key, void* buf, size_t bufSize, s
     uint32_t keyHash = shm::HashKey(keyView);
 
     auto* header = reinterpret_cast<shm::ShmHeader*>(g_ctx.baseAddr);
-    CrossProcessSharedLock lock(header, g_ctx.sync);
+    CrossProcessSharedLock lock(header, g_ctx.sync, keyHash);
     if (!lock.isLocked()) return SHMVAR_ERR_SYS_FAIL;
 
     auto* node = FindNode(g_ctx.baseAddr, header, keyView, keyHash, nullptr, nullptr);
@@ -420,7 +469,8 @@ SHMVAR_API int32_t ShmVar_GetBytes(const char* key, void* buf, size_t bufSize, s
     if (!node) return SHMVAR_ERR_NOT_FOUND;
     if (node->type != SHMVAR_TYPE_BYTES) return SHMVAR_ERR_TYPE_MISMATCH;
 
-    const uint32_t dataLen = node->dataLen;
+    const auto bits = Payload(node).load();
+    const uint32_t dataLen = ValueSize(node->type, bits);
     if (outLen) {
         *outLen = dataLen;
     }
@@ -429,8 +479,8 @@ SHMVAR_API int32_t ShmVar_GetBytes(const char* key, void* buf, size_t bufSize, s
         return SHMVAR_ERR_BUF_TOO_SMALL;
     }
 
-    if (dataLen > 0 && node->payload.dataOffset != shm::OFFSET_NIL) {
-        const void* src = OffsetToPointer(g_ctx.baseAddr, node->payload.dataOffset);
+    if (dataLen > 0) {
+        const void* src = OffsetToPointer(g_ctx.baseAddr, BlobOffset(bits));
         if (src) {
             std::memcpy(buf, src, dataLen);
         }
@@ -438,17 +488,7 @@ SHMVAR_API int32_t ShmVar_GetBytes(const char* key, void* buf, size_t bufSize, s
     return SHMVAR_OK;
 }
 
-SHMVAR_API int32_t ShmVar_Delete(const char* key) {
-    if (!key) return SHMVAR_ERR_INVALID_ARG;
-    if (!g_ctx.baseAddr) return SHMVAR_ERR_NOT_INIT;
-
-    std::string_view keyView(key);
-    uint32_t keyHash = shm::HashKey(keyView);
-
-    auto* header = reinterpret_cast<shm::ShmHeader*>(g_ctx.baseAddr);
-    CrossProcessExclusiveLock lock(header, g_ctx.sync);
-    if (!lock.isLocked()) return SHMVAR_ERR_SYS_FAIL;
-
+static int32_t DeleteLocked(ShmHeader* header, std::string_view keyView, uint32_t keyHash) {
     uint32_t prevOffset = shm::OFFSET_NIL;
     uint32_t bucketIdx = 0;
     uint32_t nodeOffset = shm::OFFSET_NIL;
@@ -475,8 +515,8 @@ SHMVAR_API int32_t ShmVar_Delete(const char* key) {
     if (allocator.IsValid()) {
         // 1. Free blob data payload if string or bytes
         if ((node->type == SHMVAR_TYPE_STRING || node->type == SHMVAR_TYPE_BYTES) &&
-            node->payload.dataOffset != shm::OFFSET_NIL) {
-            allocator.Free(node->payload.dataOffset);
+            BlobOffset(Payload(node).load()) != shm::OFFSET_NIL) {
+            allocator.Free(BlobOffset(Payload(node).load()));
         }
 
         // 2. Free key buffer
@@ -490,8 +530,92 @@ SHMVAR_API int32_t ShmVar_Delete(const char* key) {
         }
     }
 
-    NotifyChange(header, g_ctx.sync);
     return SHMVAR_OK;
+}
+
+SHMVAR_API int32_t ShmVar_Delete(const char* key) {
+    if (!key) return SHMVAR_ERR_INVALID_ARG;
+    if (!g_ctx.baseAddr) return SHMVAR_ERR_NOT_INIT;
+    const auto hash = HashKey(key);
+    auto* header = reinterpret_cast<ShmHeader*>(g_ctx.baseAddr);
+    CrossProcessExclusiveLock lock(header, g_ctx.sync, hash % STRIPES);
+    if (!lock.isLocked()) return SHMVAR_ERR_SYS_FAIL;
+    auto rc = DeleteLocked(header, key, hash);
+    if (rc == SHMVAR_OK) NotifyChange(header, g_ctx.sync);
+    return rc;
+}
+
+static bool MatchesEntry(ShmHeader* header, const ShmVarEntry& entry) {
+    auto* node = FindNode(g_ctx.baseAddr, header, entry.key, HashKey(entry.key), nullptr, nullptr);
+    if (!node) return entry.type == SHMVAR_TYPE_NONE;
+    if (entry.type != node->type) return false;
+    const auto bits = Payload(node).load();
+    if (entry.type == SHMVAR_TYPE_INT || entry.type == SHMVAR_TYPE_DOUBLE)
+        return bits == entry.value.bits;
+    return ValueSize(node->type, bits) == entry.size &&
+           (!entry.size || std::memcmp(g_ctx.baseAddr + BlobOffset(bits), entry.value.data, entry.size) == 0);
+}
+
+SHMVAR_API int32_t ShmVar_Commit(const ShmVarEntry* entries, uint32_t checks,
+                                 uint32_t writes, int32_t ignoreExisting) {
+    if (!g_ctx.baseAddr) return SHMVAR_ERR_NOT_INIT;
+    if (!entries || checks > UINT32_MAX - writes) return SHMVAR_ERR_INVALID_ARG;
+    const auto count = checks + writes;
+    for (uint32_t i = 0; i < count; ++i) {
+        const auto& e = entries[i];
+        if (!e.key || e.type > SHMVAR_TYPE_BYTES) return SHMVAR_ERR_INVALID_ARG;
+        if (e.type == SHMVAR_TYPE_STRING && (!e.value.data || !e.size ||
+            static_cast<const char*>(e.value.data)[e.size - 1] != '\0')) return SHMVAR_ERR_INVALID_ARG;
+        if (e.type == SHMVAR_TYPE_BYTES && e.size && !e.value.data) return SHMVAR_ERR_INVALID_ARG;
+    }
+
+    // A single read-modify-write needs neither a global barrier nor a second lookup.
+    if (!ignoreExisting && checks == 1 && writes == 1) {
+        const auto& from = entries[0];
+        const auto& to = entries[1];
+        if (from.type == to.type && !std::strcmp(from.key, to.key)) {
+            if (to.type == SHMVAR_TYPE_INT || to.type == SHMVAR_TYPE_DOUBLE)
+                return ShmVar_CompareExchange(to.key, to.type, from.value.bits, to.value.bits);
+            if (to.type == SHMVAR_TYPE_STRING)
+                return ShmVar_CompareExchangeStr(to.key, static_cast<const char*>(from.value.data),
+                                                static_cast<const char*>(to.value.data));
+        }
+    }
+
+    auto* header = reinterpret_cast<ShmHeader*>(g_ctx.baseAddr);
+    const auto stripe = count == 1 ? HashKey(entries->key) % STRIPES : STRIPES;
+    CrossProcessExclusiveLock lock(header, g_ctx.sync, stripe);
+    if (!lock.isLocked()) return SHMVAR_ERR_SYS_FAIL;
+    for (uint32_t i = 0; i < checks; ++i)
+        if (!MatchesEntry(header, entries[i])) return SHMVAR_CONFLICT;
+
+    bool changed = false;
+    int32_t rc = SHMVAR_OK;
+    for (uint32_t i = checks; i < count; ++i) {
+        const auto& e = entries[i];
+        const auto hash = HashKey(e.key);
+        if (e.type == SHMVAR_TYPE_NONE) {
+            rc = DeleteLocked(header, e.key, hash);
+            if (rc == SHMVAR_ERR_NOT_FOUND) {
+                rc = SHMVAR_OK;
+                continue;
+            }
+        } else if (ignoreExisting && FindNode(g_ctx.baseAddr, header, e.key, hash, nullptr, nullptr)) {
+            continue;
+        } else if (e.type == SHMVAR_TYPE_INT) {
+            rc = SetScalarValue(*header, g_ctx.baseAddr, e.key, hash, std::bit_cast<int64_t>(e.value.bits));
+        } else if (e.type == SHMVAR_TYPE_DOUBLE) {
+            rc = SetScalarValue(*header, g_ctx.baseAddr, e.key, hash, std::bit_cast<double>(e.value.bits));
+        } else {
+            const bool text = e.type == SHMVAR_TYPE_STRING;
+            rc = SetBlobValue(lock, *header, g_ctx.baseAddr, e.key, hash, e.value.data,
+                              e.size - unsigned(text), e.type, text);
+        }
+        if (rc != SHMVAR_OK) break;
+        changed = true;
+    }
+    if (changed) NotifyChange(header, g_ctx.sync);
+    return rc;
 }
 
 SHMVAR_API int32_t ShmVar_WaitForChange(uint32_t timeoutMs) {
@@ -554,7 +678,7 @@ SHMVAR_API int32_t ShmVar_GetType(const char* key, int32_t* outType, size_t* out
     uint32_t keyHash = shm::HashKey(keyView);
 
     auto* header = reinterpret_cast<shm::ShmHeader*>(g_ctx.baseAddr);
-    CrossProcessSharedLock lock(header, g_ctx.sync);
+    CrossProcessSharedLock lock(header, g_ctx.sync, keyHash);
     if (!lock.isLocked()) return SHMVAR_ERR_SYS_FAIL;
 
     auto* node = FindNode(g_ctx.baseAddr, header, keyView, keyHash, nullptr, nullptr);
@@ -562,7 +686,7 @@ SHMVAR_API int32_t ShmVar_GetType(const char* key, int32_t* outType, size_t* out
     if (!node) return SHMVAR_ERR_NOT_FOUND;
 
     if (outType) *outType = node->type;
-    if (outSize) *outSize = node->dataLen;
+    if (outSize) *outSize = ValueSize(node->type, Payload(node).load());
 
     return SHMVAR_OK;
 }
@@ -573,12 +697,12 @@ SHMVAR_API int32_t ShmVar_GetKeysPtr(const char** outPtr, size_t* outLen) {
     *outLen = 0;
     if (!g_ctx.baseAddr) return SHMVAR_ERR_NOT_INIT;
 
-    // Static per-process buffer; sized and filled under the same shared lock,
+    // Per-thread buffer; sized and filled under the structural mutex,
     // guaranteeing an atomic snapshot with no TOCTOU window.
-    static std::string s_keysBuf;
+    static thread_local std::string s_keysBuf;
 
     auto* header = reinterpret_cast<ShmHeader*>(g_ctx.baseAddr);
-    CrossProcessSharedLock lock(header, g_ctx.sync);
+    CrossProcessExclusiveLock lock(header, g_ctx.sync, STRIPES, true);
     if (!lock.isLocked()) return SHMVAR_ERR_SYS_FAIL;
 
     // First pass: measure required bytes under the lock.

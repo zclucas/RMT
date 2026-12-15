@@ -94,7 +94,7 @@ GetSmartReplaceVarText(tableItem, index, &text) {
     text := result
 }
 
-TryGetVarValue(&Value, varName, variTip := true, tableVarMap := Map(), allowLiteral := true) {
+TryGetVarValue(&Value, varName, variTip := true, tableVarMap := Map(), allowLiteral := true, reads := 0) {
     if (SubStr(varName, 1, 1) == "❖")
         varName := GetBuiltinVarName(varName)
     varName := LegacyRuntimeVarNames().Get(varName, varName)
@@ -188,9 +188,17 @@ TryGetVarValue(&Value, varName, variTip := true, tableVarMap := Map(), allowLite
         return true
     }
 
-    GlobalVariableMap := MySoftData.VariableMap
-    if (GlobalVariableMap.Has(varName)) {
-        Value := GlobalVariableMap[varName]
+    static missing := {}
+    if (reads && reads.Has(varName)) {
+        entry := reads[varName]
+        resolved := entry.Length ? entry[1] : missing
+    } else {
+        resolved := MySoftData.VariableMap.Get(varName, missing)
+        if (reads)
+            reads[varName] := resolved == missing ? [] : [resolved]
+    }
+    if (resolved != missing) {
+        Value := resolved
         return true
     }
 
@@ -203,7 +211,8 @@ TryGetTabVarValue(&Value, tableItem, index, varName, variTip := true, allowLiter
     item := tableItem.Items[index]
     if (!item)
         return false
-    return TryGetVarValue(&Value, varName, variTip, item.VariableMap, allowLiteral)
+    reads := tableItem.HasOwnProp("VariableReads") ? tableItem.VariableReads : 0
+    return TryGetVarValue(&Value, varName, variTip, item.VariableMap, allowLiteral, reads)
 }
 
 ShowNoVariableTip(VarName) {

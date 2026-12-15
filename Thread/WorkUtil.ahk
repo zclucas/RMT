@@ -449,26 +449,16 @@ WorkerDataReply(id, result) {
         workerDataRequest.result := result
 }
 
-WorkSetGlobalArray(name, value) => WorkCommitGlobalData("SA", name, value)
+WorkSetGlobalArray(name, value, ignoreExisting := false) => WorkCommitGlobalData("SA", name, value, ignoreExisting)
 WorkCloneGlobalArray(source, name) => WorkSetGlobalArray(name, source)
 WorkDeleteGlobalArray(name) => WorkCommitGlobalData("DA", name)
 WorkModifyGlobalArray(name, row, index, isArrayValue, value) => WorkCommitGlobalData("MA", name, row, index, value)
 WorkInsertGlobalArray(name, row, index, isArrayValue, value) => WorkCommitGlobalData("IA", name, row, index, value)
-WorkRemoveAtGlobalArray(name, row, index) => WorkCommitGlobalData("RA", name, row, index)
-WorkSetGlobalVariable(names, values, ignoreExist) {
-    ; 已保存的旧配置仍可执行；新名称由编辑器和外部写入入口校验。
-    for i, name in names {
-        if (name != "" && (!ignoreExist || !MySoftData.VariableMap.Has(name)))
-            MySoftData.VariableMap[name] := values[i]
-    }
-}
+WorkRemoveAtGlobalArray(name, row, index, saveType, saveName) => WorkCommitGlobalData("RA", name, row, index, saveType, saveName)
+WorkSetGlobalVariable(names, values, ignoreExist, expected := 0, deletes := 0) =>
+    VariableCommit.Apply(names, values, ignoreExist, expected, deletes)
 
-WorkDelGlobalVariable(names) {
-    for name in names {
-        if (MySoftData.VariableMap.Has(name))
-            MySoftData.VariableMap.Delete(name)
-    }
-}
+WorkDelGlobalVariable(names) => VariableCommit.Apply([], [], false, 0, names)
 
 ; 宏指令相关函数
 {

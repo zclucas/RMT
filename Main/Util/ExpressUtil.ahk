@@ -450,5 +450,5 @@ RunLegacyOperation(data, tableItem, index) {
         }
     }
     if (names.Length)
-        MySetGlobalVariable(names, values, legacy.IgnoreExisting)
+        return {names: names, values: values, ignore: legacy.IgnoreExisting}
 }

@@ -8,6 +8,7 @@
 #include <string_view>
 #include <concepts>
 #include <atomic>
+#include <bit>
 #ifndef _WIN32
 #include <pthread.h>
 #endif
@@ -15,9 +16,15 @@
 
 namespace shm {
 
-constexpr uint32_t SHM_MAGIC = 0x564D4853; // 'SHMV' in little endian
+constexpr uint32_t SHM_MAGIC = 0x324D4853; // 'SHM2' in little endian
 constexpr uint32_t HASH_BUCKET_COUNT = 4096; // 4096 hash buckets
 constexpr uint32_t OFFSET_NIL = 0xFFFFFFFF;
+
+constexpr uint32_t STRIPES = 64;
+static_assert(HASH_BUCKET_COUNT % STRIPES == 0);
+static_assert(std::atomic_ref<uint64_t>::is_always_lock_free);
+static_assert(std::atomic<uint32_t>::is_always_lock_free);
+static_assert(std::atomic<uint64_t>::is_always_lock_free);
 
 #pragma pack(push, 8)
 
@@ -27,15 +34,19 @@ struct ShmHeader {
     uint64_t totalSize;       // Total size of mapping in bytes
     uint32_t arenaOffset;     // Relative offset where Buddy Allocator arena begins
     uint32_t arenaSize;       // Size in bytes of Buddy Allocator arena
-    uint64_t changeCount;     // Monotonic counter for change notifications
-    uint32_t entryCount;      // Total live entries
+    uint32_t entryCount;
 
-    // Cross-process RWLock synchronization fields
-    std::atomic<uint32_t> readerCount; // Active concurrent readers in all processes
-    std::atomic<uint32_t> writerWaiting; // Flag/count indicating writer waiting (prevents reader starvation)
-    uint32_t reserved;
-
-#ifndef _WIN32
+#ifdef _WIN32
+    // One row per attached process so a terminated Worker cannot leak a pin.
+    struct Participant {
+        uint32_t pid;
+        uint64_t created;
+        std::atomic<uint32_t> pins[STRIPES];
+    };
+    uint32_t used;
+    std::atomic<uint64_t> closed;
+    Participant participants[256];
+#else
     pthread_rwlock_t rwlock;
     pthread_mutex_t notifyMutex;
     pthread_cond_t notifyCond;
@@ -45,25 +56,31 @@ struct ShmHeader {
     uint32_t buckets[HASH_BUCKET_COUNT]; // Offset to head of linked list in each bucket
 };
 
-// POD union covering payload stored in shared memory
-union ShmPayload {
-    int64_t  intVal;          // SHMVAR_TYPE_INT
-    double   doubleVal;       // SHMVAR_TYPE_DOUBLE
-    uint32_t dataOffset;      // SHMVAR_TYPE_STRING or SHMVAR_TYPE_BYTES
-};
-
 // Node in hash map linked list
 struct ShmNode {
     uint32_t nextOffset;      // OFFSET_NIL if end of bucket list
     uint32_t type;            // ShmVarType
     uint32_t keyLen;          // Length of key string (not including '\0')
-    uint32_t dataLen;         // Length of payload in bytes
-    ShmPayload payload;       // 8-byte union covering intVal, doubleVal, dataOffset
+    uint32_t padding;
+    alignas(8) uint64_t payload; // numeric bits or (blob length << 32) | arena offset
     uint32_t keyOffset;       // Offset to key string buffer
     uint32_t reserved;        // 8-byte alignment padding
 };
 
 #pragma pack(pop)
+#ifdef _WIN32
+static_assert(offsetof(ShmHeader, participants) == 40 && sizeof(ShmHeader::Participant) == 272);
+static_assert(sizeof(ShmNode) == 32);
+#endif
+static_assert(offsetof(ShmNode, payload) % std::atomic_ref<uint64_t>::required_alignment == 0);
+
+inline auto Payload(ShmNode* node) noexcept {
+    return std::atomic_ref<uint64_t>(node->payload);
+}
+inline uint32_t BlobOffset(uint64_t bits) noexcept { return static_cast<uint32_t>(bits); }
+inline uint32_t ValueSize(uint32_t type, uint64_t bits) noexcept {
+    return type == SHMVAR_TYPE_INT || type == SHMVAR_TYPE_DOUBLE ? 8u : static_cast<uint32_t>(bits >> 32);
+}
 
 // Hash function: FNV-1a 32-bit (constexpr supported in C++23)
 constexpr uint32_t HashKey(std::string_view key) noexcept {

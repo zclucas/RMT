@@ -141,13 +141,13 @@ TryGetArrValue(&ResArr, ArrName, variTip := true) {
 }
 
 GetCmdArray(Data, tableItem, index, variTip := true) {
-    if (!MySoftData.ArrayMap.Has(Data.Name)) {
+    ResArr := MySoftData.ArrayMap.Get(Data.Name, "")
+    if (ResArr == "") {
         if (variTip && MainSoftData.NoVariableTip)
             RMTErrorShow(GetLang("当前环境不存在数组") Data.Name, RMT_LV_WARN, "宏")
         return ""
     }
 
-    ResArr := MySoftData.ArrayMap[Data.Name]
     if (Data.MainIndex != 0) {
         isHas := TryGetTabVarValue(&Value, tableItem, index, Data.MainIndex, variTip)
         if (!isHas)
@@ -245,7 +245,7 @@ ArrayCheckIfContain(Data, tableItem, index) {
             }
         }
     }
-    MySetGlobalVariable([Data.SaveName], [Res], false)
+    return {names: [Data.SaveName], values: [Res]}
 }
 
 ArrayGetIndexValue(Data, tableItem, index) {
@@ -271,7 +271,7 @@ ArrayGetIndexValue(Data, tableItem, index) {
     Value := SourceArr[GetIndex]
 
     if (Data.SaveType == "变量")
-        MySetGlobalVariable([Data.SaveName], [Value], false)
+        return {names: [Data.SaveName], values: [Value]}
     else if (Data.SaveType == "数组")
         MySetGlobalArray(Data.SaveName, Value)
 }
@@ -358,7 +358,7 @@ ArrayPushValue(Data, tableItem, index) {
     if (SourceArr == "")
         return
 
-    PushIndex := SourceArr.Length + 1
+    PushIndex := 0  ; 由主进程按提交时的长度追加
     TryGetTabVarValue(&MainIndex, tableItem, index, Data.MainIndex, false)
     if (Data.ArgsType == "变量或值") {
         isHas := TryGetTabVarValue(&Value, tableItem, index, Data.ArgsName, true)
@@ -397,19 +397,14 @@ ArrayRemoveAtIndex(Data, tableItem, index) {
         }
         return
     }
-    Value := SourceArr[RemoveIndex]
-    MyRemoveAtGlobalArray(Data.Name, MainIndex, RemoveIndex)
-
-    if (Data.SaveType == "变量")
-        MySetGlobalVariable([Data.SaveName], [Value], false)
-    else if (Data.SaveType == "数组")
-        MySetGlobalArray(Data.SaveName, Value)
+    MyRemoveAtGlobalArray(Data.Name, MainIndex, RemoveIndex, Data.SaveType, Data.SaveName)
 }
 
 ArrayPopValue(Data, tableItem, index) {
     SourceArr := GetCmdArray(Data, tableItem, index, true)
     if (SourceArr == "")
         return
+    TryGetTabVarValue(&MainIndex, tableItem, index, Data.MainIndex, false)
     if (SourceArr.Length == 0) {
         if (MainSoftData.NoVariableTip) {
             tip1 := Format(GetLang("数组：{} 长度：{}"), Data.Name, SourceArr.Length)
@@ -421,14 +416,7 @@ ArrayPopValue(Data, tableItem, index) {
         return
     }
 
-    TryGetTabVarValue(&MainIndex, tableItem, index, Data.MainIndex, false)
-    Value := SourceArr[SourceArr.Length]
-    MyRemoveAtGlobalArray(Data.Name, MainIndex, SourceArr.Length)
-
-    if (Data.SaveType == "变量")
-        MySetGlobalVariable([Data.SaveName], [Value], false)
-    else if (Data.SaveType == "数组")
-        MySetGlobalArray(Data.SaveName, Value)
+    MyRemoveAtGlobalArray(Data.Name, MainIndex, -1, Data.SaveType, Data.SaveName)
 }
 
 ArrayReverse(Data, tableItem, index) {
@@ -450,8 +438,7 @@ ArrayGetLength(Data, tableItem, index) {
     if (SourceArr == "")
         return
 
-    Value := SourceArr.Length
-    MySetGlobalVariable([Data.SaveName], [Value], false)
+    return {names: [Data.SaveName], values: [SourceArr.Length]}
 }
 
 ArrayTrimRightNull(Arr) {

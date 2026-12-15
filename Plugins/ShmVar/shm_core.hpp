@@ -61,34 +61,19 @@ int32_t SetScalarValue(ShmHeader& header, uint8_t* base, std::string_view key, u
     auto* node = GetOrCreateNode(header, base, key, keyHash);
     if (!node) return SHMVAR_ERR_NO_MEM;
 
-    // If node was previously holding an allocated blob, free it
-    if ((node->type == SHMVAR_TYPE_STRING || node->type == SHMVAR_TYPE_BYTES) &&
-        node->payload.dataOffset != shm::OFFSET_NIL) {
-        auto allocator = MakeAllocator(header, base);
-        allocator.Free(node->payload.dataOffset);
-        node->payload.dataOffset = shm::OFFSET_NIL;
-    }
-
-    if constexpr (std::is_same_v<T, int64_t>) {
-        node->type = SHMVAR_TYPE_INT;
-        node->dataLen = sizeof(int64_t);
-        node->payload.intVal = val;
-    } else {
-        node->type = SHMVAR_TYPE_DOUBLE;
-        node->dataLen = sizeof(double);
-        node->payload.doubleVal = val;
-    }
+    if (node->type == SHMVAR_TYPE_STRING || node->type == SHMVAR_TYPE_BYTES)
+        MakeAllocator(header, base).Free(BlobOffset(Payload(node).load()));
+    node->type = std::is_same_v<T, int64_t> ? SHMVAR_TYPE_INT : SHMVAR_TYPE_DOUBLE;
+    Payload(node).store(std::bit_cast<uint64_t>(val));
     return SHMVAR_OK;
 }
 
-// Common blob write logic with in-place overwrite & safe allocate-switch-free order
-int32_t SetBlobValue(ShmHeader& header, uint8_t* base, std::string_view key, uint32_t keyHash, const void* data, size_t size, uint32_t type, bool nullTerminate) noexcept;
+// Publish immutable blob descriptors; retire old storage after readers drain.
+int32_t SetBlobValue(CrossProcessExclusiveLock& lock, ShmHeader& header, uint8_t* base, std::string_view key, uint32_t keyHash, const void* data, size_t size, uint32_t type, bool nullTerminate) noexcept;
 
 // Reliable notification via event signaling
 inline void NotifyChange(ShmHeader* header, const ShmSyncHandles& sync) noexcept {
-    if (header) {
-        header->changeCount++;
-    }
+
 #ifdef _WIN32
     if (sync.hNotifyEvent) {
         SetEvent(sync.hNotifyEvent);
