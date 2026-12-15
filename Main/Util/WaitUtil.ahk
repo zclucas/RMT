@@ -1,5 +1,6 @@
 #Requires AutoHotkey v2.0
 #Include TimeoutPolicy.ahk
+#Include FileStamp.ahk
 
 ; =================================================================
 ; §16 等待指令执行端 —— 检测间隔与轮询
@@ -26,8 +27,14 @@ OnWait(tableItem, cmd, index) {
     if (!IsObject(Data))
         return
     Data := Data.Clone()
-    Data.TimeoutMs := TimeoutPolicy.ResolveMs(Data.TimeoutMs, (text) => GetReplaceVarText(tableItem, index, text), 4294967295, 0)
     t := WaitTypeNum(Data)
+    ; 纯时间等待由目标时间决定，不解析旧超时参数、不重试，也不覆盖上一次超时状态。
+    if (t == "等待时间") {
+        Data.TimeoutMs := 0
+        WaitRunOnce(tableItem, index, Data, t)
+        return
+    }
+    Data.TimeoutMs := TimeoutPolicy.ResolveMs(Data.TimeoutMs, (text) => GetReplaceVarText(tableItem, index, text), 4294967295, 0)
     if (t == "等待确定")
         return RunWaitConfirmation(tableItem, index, Data.ConfirmConfig, Data)
     item := GetItemByIndex(tableItem, index)
@@ -56,8 +63,8 @@ WaitRunOnce(tableItem, index, Data, t) {
         kind := TimeNormWaitType(cfg.Param2)
         if (kind == "毫秒" || kind == "毫秒-随机")
             return WaitMilliseconds(tableItem, index, Data, kind == "毫秒-随机")
-        if (kind == "时间戳")
-            targetMs := TimeEpochMilliseconds(TimeResolveValue(tableItem, index, cfg.Param1))
+        ; 相对时长保留开始时的毫秒部分，避免跨整秒时提前结束。
+        targetMs := TimeWaitTargetMilliseconds(tableItem, index, cfg)
         if (targetMs == "") {
             targetTime := TimeCalcTargetDateTime(tableItem, index, cfg)
             if (targetTime == "")
@@ -72,7 +79,8 @@ WaitRunOnce(tableItem, index, Data, t) {
     if (!IsNumber(iv) || Number(iv) <= 0)
         iv := 500
     key := WaitStateKey(tableItem, index)
-    watchKey := (t == "等待按键按下" || t == "等待按键松开")
+    keyWait := (t == "等待按键按下" || t == "等待按键松开")
+    watchKey := keyWait && !(Data.HasProp("KeyDevice") && Data.KeyDevice == "手柄")
     timedOut := false
     try {
         if (watchKey)
@@ -109,11 +117,15 @@ WaitRunOnce(tableItem, index, Data, t) {
             try FloatInterval := RandomizeDurationByPercent(iv, MainSoftData.PreIntervalFloat)
             if (!IsNumber(FloatInterval) || FloatInterval < 15)
                 FloatInterval := 15
+            ; 短按与组合键需要及时复查，避免较短超时内只检测初始状态。
+            if (keyWait)
+                FloatInterval := Min(FloatInterval, 16)
             if (targetMs != "")
                 FloatInterval := Min(FloatInterval, targetMs - UnixNow())
             if (deadline)
                 FloatInterval := Min(FloatInterval, deadline - DllCall("GetTickCount64", "UInt64"))
-            InterruptibleSleep(tableItem, index, FloatInterval)
+            if (FloatInterval > 0)
+                InterruptibleSleep(tableItem, index, FloatInterval)
         }
     } finally {
         if (watchKey)
@@ -156,9 +168,8 @@ WaitMilliseconds(tableItem, index, Data, useRandom := false) {
     WaitIfPaused(tableItem, index)
     if (item.Killed)
         return
-    timedOut := Data.TimeoutMs > 0 && duration > Data.TimeoutMs
-    InterruptibleSleep(tableItem, index, timedOut ? Data.TimeoutMs : duration)
-    return timedOut
+    InterruptibleSleep(tableItem, index, duration)
+    return false
 }
 
 WaitParseMilliseconds(value) {
@@ -246,7 +257,7 @@ WaitCheckOnce(tableItem, index, Data) {
             spec := WaitResolveWindow(tableItem, index, Data.Param1)
             if (spec == "")
                 return false
-            return GetHwndList(spec).Length == 0
+            return WaitLiveWindows(spec).Length == 0
         case "等待窗口最小化":
             hwndList := WaitHwndList(tableItem, index, Data.Param1)
             if (hwndList.Length == 0)
@@ -269,8 +280,8 @@ WaitCheckOnce(tableItem, index, Data) {
 WaitChanged(key, cur) {
     base := WaitStateMap.Has(key) ? WaitStateMap[key] : ""
     if (cur == "" || base == "") {
-        if (cur != "")
-            WaitStateMap[key] := cur
+        ; 目标消失后清掉旧基准，重现时只建立新基准。
+        WaitStateMap[key] := cur
         return false
     }
     return cur != base
@@ -315,7 +326,16 @@ WaitResolveWindow(tableItem, index, winInfo) {
 }
 
 WaitHwndList(tableItem, index, winInfo) {
-    return GetHwndList(WaitResolveWindow(tableItem, index, winInfo))
+    return WaitLiveWindows(WaitResolveWindow(tableItem, index, winInfo))
+}
+
+WaitLiveWindows(spec) {
+    ; 句柄变量在窗口关闭后仍可能保存旧值。
+    live := []
+    for hwnd in GetHwndList(spec)
+        if (hwnd && DllCall("user32\IsWindow", "Ptr", hwnd))
+            live.Push(hwnd)
+    return live
 }
 
 ; ---------- 按键 ----------
@@ -583,7 +603,7 @@ WaitWinSize(winInfo) {
 
 WaitWindowMoved(key, winInfo) {
     base := WaitStateMap.Get(key, "")
-    hwnds := GetHwndList(winInfo)
+    hwnds := WaitLiveWindows(winInfo)
     if (!hwnds.Length) {
         WaitStateMap[key] := ""
         return false
@@ -654,11 +674,8 @@ WaitFileExists(path) {
 
 WaitFileStamp(path) {
     path := Trim(path, " `t`"")
-    if (path == "" || !WaitFileExists(path))
-        return ""
-    try
-        return FileGetTime(path, "M") "|" FileGetSize(path)
-    return ""
+    stamp := FileStamp(path)
+    return stamp == "0" ? "" : stamp
 }
 
 ; ---------- 日期 ----------
@@ -720,18 +737,18 @@ WaitHintText(waitType) {
 }
 
 
+WaitIsVariableReference(text) => RegExMatch(text, "^\{[^{}\r\n]+\}$")
+
 WaitVariableConditions(tableItem, index, Data) {
+    if (!Data.Conditions.Length)
+        return false
     any := CmdEnumLogic(Data.ConditionLogic) == "或"
     for condition in Data.Conditions {
         found := TryGetCompareOperand(&value, tableItem, index, condition.Variable, false)
         operator := GetLangKey(condition.Operator)
-        if (operator == "变量存在" || operator == "变量不存在")
-            found := RegExMatch(condition.Variable, "^\{[^{}\r\n]+\}$") && found
         switch operator {
-            case "变量存在":
-                matched := found
-            case "变量不存在":
-                matched := !found
+            case "变量存在", "变量不存在":
+                matched := WaitIsVariableReference(condition.Variable) && (operator == "变量存在" ? found : !found)
             default:
                 matched := found && TryGetCompareOperand(&expected, tableItem, index, condition.Value, false) && WaitCompareValues(value, expected, operator)
         }
@@ -747,7 +764,7 @@ WaitCompareValues(value, expected, operator) {
         case "等于":
             return value == expected
         case "不等于":
-            return value != expected
+            return !(value == expected)
         case "包含":
             return InStr(value, expected) > 0
     }
@@ -767,9 +784,33 @@ WaitCompareValues(value, expected, operator) {
     return false
 }
 
+WaitJoyKey(key) {
+    if (RegExMatch(key, "i)^(?:(?:Joy)?Axis)?(L[XY]|R[XY]|LT|RT):(-?[0-9]+)$", &m))
+        return "JoyAxis" StrUpper(m[1]) ":" m[2]
+    if (RegExMatch(key, "i)^(?:Joy)?Dpad(Up|Down|Left|Right|None)$", &m))
+        return "JoyDpad" StrTitle(m[1])
+    if (RegExMatch(key, "i)^(?:Joy)?Axis([LR][XY])(Min|Max)$", &m))
+        return "JoyAxis" StrUpper(m[1]) StrTitle(m[2])
+    inn := JoyShortToInternal(key)
+    return inn != "" ? inn : key
+}
+
+WaitAxisDefault(keys) {
+    result := ""
+    for key in keys {
+        if (!RegExMatch(key, ":(-?[0-9]+)$", &m) || Integer(m[1]) == 0)
+            continue
+        direction := Integer(m[1]) < 0 ? "小于等于" : "大于等于"
+        if (result != "" && result != direction)
+            return "按方向比较"
+        result := direction
+    }
+    return result == "" ? "等于设定值" : result
+}
+
 WaitKeysHaveAxis(keys) {
     for key in keys
-        if (RegExMatch(key, "i)^(?:JoyAxis)?(?:L[XY]|R[XY]|LT|RT):-?[0-9]+$"))
+        if (RegExMatch(Trim(key), "i)^(?:(?:Joy)?Axis)?(?:L[XY]|R[XY]|LT|RT):-?[0-9]+$"))
             return true
     return false
 }
@@ -784,7 +825,8 @@ WaitSelectedKeys(tableItem, index, Data, released := false) {
     joy := Data.HasProp("KeyDevice") && Data.KeyDevice == "手柄"
     analog := WaitKeysHaveAxis(keys)
     any := !analog && CmdEnumZh(options.CheckType, CmdEnumKeyCheckNames()) == "有一个按下"
-    cmp := analog ? CurrentJoyCheck(options.CheckType) : "大于等于"
+    byDirection := analog && options.CheckType == "按方向比较"
+    cmp := analog && !byDirection ? CurrentJoyCheck(options.CheckType) : "大于等于"
     stateMode := CmdEnumZh(options.StateType, CmdEnumStateNames()) == "物理状态" ? "P" : ""
     stateKey := WaitStateKey(tableItem, index)
     if (!WaitStateMap.Has(stateKey))
@@ -792,12 +834,19 @@ WaitSelectedKeys(tableItem, index, Data, released := false) {
     state := WaitStateMap[stateKey]
     result := !any
     for key in keys {
-        if (!joy) {
+        if (joy || analog)
+            key := WaitJoyKey(Trim(key))
+        else {
             key := WaitNormKeyName(Trim(key))
             if (InStr(key, "{") || (!GetKeyVK(key) && key != "逗号" && InStr(key, "Wheel") != 1))
                 key := WaitNormKeyName(Trim(WaitResolveText(tableItem, index, key)))
         }
-        down := IsCheckKeyPressed(key == "逗号" ? "," : key, stateMode, cmp, joy)
+        compare := byDirection ? WaitAxisDefault([key]) : cmp
+        down := IsCheckKeyPressed(key == "逗号" ? "," : key, stateMode, compare, joy)
+        if (analog) {
+            result := result && down
+            continue
+        }
         ; 滚轮没有持续按下状态。多键同时按下仍要求普通键处于按下状态。
         wheel := !joy && InStr(key, "Wheel") == 1
         usePulse := !joy && (wheel || (stateMode == "P" && (released || any || keys.Length == 1)))
@@ -814,10 +863,16 @@ WaitSelectedKeys(tableItem, index, Data, released := false) {
         else if (!any && !matched)
             result := false
     }
+    ; 摇杆的两个分量共同定义一个区域，进入后离开即为松开。
+    if (analog && released) {
+        if (result)
+            state.axisArmed := true
+        return state.HasProp("axisArmed") && !result
+    }
     return result
 }
 
-WaitGroupNames() => ["时间", "屏幕变化", "鼠标", "文件", "剪切板", "窗口", "按键", "变量", "确定", "进程"]
+WaitGroupNames() => ["时间", "屏幕变化", "鼠标", "文件", "剪切板", "窗口", "进程", "按键", "变量", "确定"]
 WaitGroupTypes(group) {
     switch group {
         case "窗口":

@@ -509,6 +509,13 @@ class BrowserGui {
     OnWindowLoad(state, ctrl, event) {
         XamlWin.OnLoadTheme(this.ui)
         SetTimer(this._UpdateDragPreviewButton.Bind(this), -1)
+        ; 初始条件行由批量更新动态插入，控件就绪后补挂选择事件。
+        loop (this._HasFeature("wait") ? this._waitConditionCount : 0) {
+            this.ui.BindEventBatched(this._WaitField("WaitLeft", A_Index), "SelectionChanged")
+            this.ui.BindEventBatched(this._WaitField("WaitLeft", A_Index), "LostKeyboardFocus")
+            this.ui.BindEventBatched(this._WaitField("WaitOperator", A_Index), "SelectionChanged")
+            this.ui.BindEventBatched("BtnDeleteWaitCondition_" A_Index, "Click")
+        }
         if (!this._playHotkeys.Length)
             this._playHotkeys := WinHotkey.Register(["!l"], XamlWin.BindCurrent(this, "TriggerMacro"), this.Hwnd(), true)
         if (!this._pickHotkeys.Length)
@@ -978,6 +985,14 @@ class BrowserGui {
         ; Init 的更新尚在批次中；首次布局读取配置，不能查询尚未回填的控件。
         matchMode := isMatching ? BrowserActions._Choice(IsObject(initialData) ? initialData.TabMatchMode
             : this.ui.Query("TabMatchMode"), BrowserActions.MatchModes(action)) : ""
+        if (isMatching && this._HasFeature("tab") && (IsObject(initialData) || !this.HasOwnProp("_tabValueMode") || this._tabValueMode != matchMode)) {
+            value := IsObject(initialData) ? initialData.TargetRef : this.ui.Query("TabMatchValue")
+            this._tabValueMode := matchMode
+            this._ComboPush("TabMatchValue", "ClearItems", "")
+            for reference in GetGuiVarReferences(matchMode == "标签页ID" ? "tabId" : "customText")
+                this._ComboPush("TabMatchValue", "AddItem", reference)
+            this._ComboPush("TabMatchValue", "Text", value)
+        }
         source := isInfo ? (pageSource != "" ? pageSource : BrowserActions._Choice(this.ui.Query("PageSource"), BrowserPageInfo.Sources)) : ""
         isMouseCoord := action == "鼠标移动" || action == "鼠标点击" || action == "鼠标滚轮" || isInput
         elementMatch := action == "等待条件" || action == "鼠标拖拽" || (isInfo && source == "元素匹配") || (isMatching && matchMode == "元素匹配")
@@ -1262,6 +1277,15 @@ class BrowserGui {
     _RefreshWaitConditionValue(index) {
         operator := GetLangKey(this.ui.Query(this._WaitField("WaitOperator", index)))
         this._SetWaitConditionValueVisibility(index, operator)
+        if (index <= this._waitLeftKinds.Length && this._waitLeftKinds[index] == "variable") {
+            field := this._WaitField("WaitValue", index)
+            value := this.ui.Query(field)
+            updates := [{ControlName: field, PropertyName: "ClearItems", Value: ""}]
+            for reference in GuiWaitValueReferences(false, "", operator)
+                updates.Push(CmdEditorForm.ComboItemUpdate(field, reference))
+            updates.Push({ControlName: field, PropertyName: "Text", Value: value})
+            this.ui.BatchUpdate(updates)
+        }
     }
 
     _SetWaitConditionValueVisibility(index, operator) {
@@ -1304,7 +1328,7 @@ class BrowserGui {
                 if (allowHalf)
                     this._ComboPush(valueField, "AddItem", "0.5")
             }
-            for reference in (current && kind == "state" ? GetGuiVarReferences("state") : GetGuiVarReferences())
+            for reference in GuiWaitValueReferences(current, kind, operators[operatorIndex + 1])
                 this._ComboPush(valueField, "AddItem", reference)
             this._ComboPush(valueField, "IsReadOnly", current && kind == "state" ? "True" : "False")
             this._ComboPush(valueField, "Text", condition[2])
@@ -1715,20 +1739,19 @@ class BrowserGui {
                         this._ComboPush(name, "AddItem", varName)
                 }
                 kind := GetCustomVariableKind(varName)
-                if (kind != "" && kind != "text" && kind != "clipboard" && kind != "number")
-                    continue
-                if (this._HasFeature("tab")) {
+                isText := GuiVariableMatches(kind, ["customText"])
+                if (this._HasFeature("tab") && (isText || kind == "tabId" || kind == "number"))
                     this._ComboPush("TargetRef", "AddItem", "{" varName "}")
-                    this._ComboPush("TabMatchValue", "AddItem", "{" varName "}")
-                }
-                if (this._HasFeature("tool"))
+                if (isText && this._HasFeature("tool"))
                     this._ComboPush("AttrName", "AddItem", "{" varName "}")
-                if (this._HasFeature("open") || this._HasFeature("page"))
+                if (isText && (this._HasFeature("open") || this._HasFeature("page")))
                     this._ComboPush("Url", "AddItem", "{" varName "}")
-                if (this._HasFeature("selector"))
-                    this._ComboPush("Selector", "AddItem", "{" varName "}")
-                if (this._HasFeature("input"))
-                    this._ComboPush("EndSelector", "AddItem", "{" varName "}")
+                if (isText || kind == "element") {
+                    if (this._HasFeature("selector"))
+                        this._ComboPush("Selector", "AddItem", "{" varName "}")
+                    if (this._HasFeature("input"))
+                        this._ComboPush("EndSelector", "AddItem", "{" varName "}")
+                }
             }
         }
         if (this._HasFeature("open") || this._HasFeature("page"))
@@ -1748,8 +1771,6 @@ class BrowserGui {
             this._ComboPush("CoordY", "Text", String(this.Data.CoordY))
         }
         this._ComboPush("SaveVar", "Text", GetLang(this.Data.SaveVar))
-        if (this._HasFeature("tab"))
-            this._ComboPush("TabMatchValue", "Text", this.Data.TargetRef)
         if (BrowserActions.IsPageTool(actionType) && !this.Data.PageToolMatch && Trim(this.Data.TargetRef) == "")
             this.Data.TabMatchMode := "当前标签页"
         if (this._HasFeature("tab")) {

@@ -117,8 +117,10 @@ class IntervalGui {
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
         ; 默认 MinContentHeight=280 会把矮布局撑出底空白；固定/随机切换靠 SizeToContent
-        CmdEditorForm.ApplyWindowSize(this.ui, title, 393, this.OwnerHwnd,
-            Map("SizeToContent", "Height", "MinHeight", titleHeight + 140))
+        ; 单列表单两侧各留 16 DIP。宿主缩放标签列，200 DIP 输入列保持原宽。
+        width := 32 + Ceil(CmdEditorForm.LabelWidth() * XAMLHost.GetUiScale()) + CmdEditorForm.FieldWidth
+        CmdEditorForm.ApplyWindowSize(this.ui, title, width, this.OwnerHwnd,
+            Map("SizeToContent", "Height", "MinWidth", width, "MinHeight", titleHeight + 140))
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 

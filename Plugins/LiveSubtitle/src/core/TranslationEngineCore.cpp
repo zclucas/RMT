@@ -275,8 +275,8 @@ TC_Status TranslationEngineCore::StartAudioCapture(int32_t audio_source, const c
 
     std::lock_guard<std::mutex> lock(audio_mutex_);
     auto engine = std::make_unique<WhisperDllAsrEngine>();
-    if (asr_model_path != nullptr && asr_model_path[0] != '\0') {
-        engine->Initialize(asr_model_path);
+    if (!asr_model_path || !*asr_model_path || !engine->Initialize(asr_model_path)) {
+        return TC_STATUS_INVALID_ARG;
     }
     asr_engine_ = std::move(engine);
 

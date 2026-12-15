@@ -111,6 +111,11 @@ class AiDecision {
         source := this.SourceName(data.Source)
         key := Trim(IsSet(settings) ? settings.AiApiKey : CfgRead(SettingFile, SettingSection, "AiApiKey", ""))
         baseUrl := RTrim(Trim(IsSet(settings) ? settings.AiApiBaseUrl : CfgRead(SettingFile, SettingSection, "AiApiBaseUrl", "")), "/")
+        provider := IsSet(settings) ? settings.AiProvider : CfgRead(SettingFile, SettingSection, "AiProvider", "")
+        if (provider == "ollama") {
+            baseUrl := AiRequestPolicy.OllamaUrl(baseUrl)
+            key := AiRequestPolicy.OllamaKey(key)
+        }
         model := Trim(IsSet(settings) ? settings.AiModel : CfgRead(SettingFile, SettingSection, "AiModel", ""))
         if ((!AiLocalModels.IsEndpoint(baseUrl) && key == "") || baseUrl == "" || model == "")
             throw Error(GetLang("请先在设置-AI中填写 API Key、API URL 与模型"))

@@ -65,6 +65,14 @@ class RmtExtensionCleanup {
         plan := {files:Map(), directories:[], names:Map(), entry:entry}
         for file in entry.files
             this.Add(plan, file.fullPath)
+        ; 独立语言包包含自己的许可证，卸载引擎时保留这份语言数据。
+        if (entry.HasOwnProp("defaults")) {
+            for file in entry.defaults {
+                license := StrReplace(file.fullPath, ".traineddata", "-LICENSE.txt")
+                if (!FileExist(license))
+                    this.Add(plan, file.fullPath)
+            }
+        }
         for url in entry.urls {
             parts := StrSplit(RegExReplace(url, "[?#].*$"), "/")
             plan.names[StrLower(parts[-1])] := true
@@ -212,7 +220,7 @@ class RmtExtensionCleanup {
                 FileDelete(path)
         }
         if (plan.entry.HasOwnProp("modelFile")) {
-            target := this.Full(plan.entry.dir "\" plan.entry.modelFile)
+            target := this.Full(plan.entry.modelDir "\" plan.entry.modelFile)
             for name in YoloModelStore.List()
                 if (StrLower(this.Full(YoloModelStore.ResolvePath(name))) == StrLower(target)) {
                     YoloModelStore.Delete(name)

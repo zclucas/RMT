@@ -14,36 +14,23 @@ class CommandTimeoutFields {
             times.Push("不限时")
         this.Combo(time, "TimeoutMs", times, true)
         this.Combo(action, "TimeoutAction", TimeoutPolicy.Actions)
-        ; 下拉显示「超时状态（OverState）」而不是裸的 OverState：内部标识符和同屏中文并列，
-        ; 会被当成要填的值。变量名留在括号里，宏里引用时照抄即可。
-        ; 这一项已是本地化后的显示名，不能再交给 Combo 走一次 GetLang。
-        this.Combo(status, "TimeoutStatusVar", [this._StatusLabel(TimeoutPolicy.DefaultStatusVar)], true, true)
+        if (allowUnlimited) {
+            ; 绑定可编辑下拉框的文本，选择预设、手动输入及回填配置时都能同步折叠。
+            triggers := action.Add("Grid.Style").Add("Style").TargetType("Grid").Add("Style.Triggers")
+            for value in [GetLang("不限时"), "0", ""] {
+                trigger := triggers.Add("DataTrigger").SetMarkup("Binding", "{Binding Text, ElementName=TimeoutMs}").Value(value)
+                trigger.Add("Setter").Property("Visibility").Value("Collapsed")
+            }
+        }
+        this.Combo(status, "TimeoutStatusVar", [TimeoutPolicy.DefaultStatusVar], true, true)
         this._StatusTip(status.Find("TimeoutStatusLabel"))
         return panel
     }
 
-    ; 超时状态变量的界面显示名：默认变量换成中文名，用户自建变量原样显示。
-    static _StatusLabel(varName) {
-        if (varName == TimeoutPolicy.DefaultStatusVar)
-            return GetLang("超时状态") "（" varName "）"
-        return varName
-    }
-
-    ; 把界面显示名还原成变量名，供 Read 落盘（宏里仍按 OverState 存取）。
-    ; 语言切换后下拉里可能还留着旧语种的显示名，所以括号里的变量名优先。
+    ; 兼容旧界面各语言的「超时状态（OverState）」显示名，保留自定义变量名。
     static _StatusVarFromLabel(label) {
         label := Trim(String(label))
-        if (label == "")
-            return TimeoutPolicy.DefaultStatusVar
-        if (label == this._StatusLabel(TimeoutPolicy.DefaultStatusVar))
-            return TimeoutPolicy.DefaultStatusVar
-        ; 「任意文字（OverState）」一律还原成括号里的变量名：
-        ; 换语言后前缀会变，不能只认当前语种的那一种写法。
-        if (RegExMatch(label, "（" TimeoutPolicy.DefaultStatusVar "）$"))
-            return TimeoutPolicy.DefaultStatusVar
-        if (RegExMatch(label, "（([^{}（）]+)）$", &m) && m[1] != "")
-            return m[1]
-        return label
+        return label == "" || RegExMatch(label, "（" TimeoutPolicy.DefaultStatusVar "）$") ? TimeoutPolicy.DefaultStatusVar : label
     }
 
     static _StatusTip(control) {
@@ -88,7 +75,7 @@ class CommandTimeoutFields {
             {ControlName: "TimeoutMs", PropertyName: "Text", Value: ms == 0 ? GetLang("不限时") : String(ms)},
             {ControlName: "TimeoutAction", PropertyName: "SelectedIndex",
                 Value: action == "" ? -1 : CmdEnumIndex(action, TimeoutPolicy.Actions)},
-            {ControlName: "TimeoutStatusVar", PropertyName: "Text", Value: this._StatusLabel(GetVarName(statusVar))})
+            {ControlName: "TimeoutStatusVar", PropertyName: "Text", Value: this._StatusVarFromLabel(GetVarName(statusVar))})
         if (action == "")
             batch.Push({ControlName: "TimeoutActionLabel", PropertyName: "ToolTip", Value: GetLang("留空时沿用旧版超时处理。")})
         ui.BatchUpdate(batch)

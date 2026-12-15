@@ -85,11 +85,13 @@ class AiAssist {
             if (!available)
                 MainSoftData.AiModel := ids.Length ? ids[1] : ""
         }
-        ; 预设模型商始终使用其固定地址；资源专属地址（如 Azure）用自定义。
+        ; 自定义和 Ollama 保留用户地址，其他预设使用固定地址。
         for p in AiAssist.Providers {
             if (p["id"] != MainSoftData.AiProvider)
                 continue
-            if (p["id"] != "custom")
+            if (p["id"] == "ollama")
+                MainSoftData.AiApiBaseUrl := AiRequestPolicy.OllamaUrl(MainSoftData.AiApiBaseUrl)
+            else if (p["id"] != "custom")
                 MainSoftData.AiApiBaseUrl := p["url"]
             return
         }
@@ -171,10 +173,14 @@ class AiAssist {
         AiAssist.EnsureDefaults()
         if (MainSoftData.AiProvider == "local")
             return AiLocalModels.IsModel(MainSoftData.AiModel)
-        return AiAssist.ResolveApiKey(MainSoftData.AiApiBaseUrl, MainSoftData.AiApiKey) != "" && Trim(MainSoftData.AiApiBaseUrl) != "" && Trim(MainSoftData.AiModel) != ""
+        return AiAssist.ResolveApiKey(MainSoftData.AiApiBaseUrl, MainSoftData.AiApiKey, MainSoftData.AiProvider) != "" && Trim(MainSoftData.AiApiBaseUrl) != "" && Trim(MainSoftData.AiModel) != ""
     }
 
-    static ResolveApiKey(baseUrl, apiKey) {
+    static UrlEditable(provider) => provider == "custom" || provider == "ollama"
+
+    static ResolveApiKey(baseUrl, apiKey, provider := "") {
+        if (provider == "ollama")
+            return AiRequestPolicy.OllamaKey(apiKey)
         if (AiLocalModels.IsEndpoint(baseUrl))
             return "local"
         apiKey := Trim(apiKey)
@@ -191,10 +197,28 @@ class AiAssist {
             throw Error(GetLang("腾讯混元旧平台已下线，请重新选择腾讯云 TokenHub，并填写新平台的 API Key。"))
     }
 
-    static NormalizeBaseUrl(url) {
+    static NormalizeBaseUrl(url, provider := "") {
+        if (provider == "ollama")
+            return AiRequestPolicy.OllamaUrl(url)
         url := Trim(url)
         url := RTrim(url, "/\")
         return url
+    }
+
+    static UpdateProviderHint(ui, provider) {
+        if (provider == "ollama")
+            ui.Update("AiLocalHint", "Text", GetLang("Ollama 支持局域网地址，API Key 可留空，自动补全 /v1 并获取模型。"))
+        else if (provider == "local")
+            ui.Update("AiLocalHint", "Text", GetLang("本地模型免 API Key，首次使用自动下载推理组件。"))
+        ui.Update("AiLocalHint", "Visibility", (provider == "local" || provider == "ollama") ? "Visible" : "Collapsed")
+    }
+
+    static SelectModel(ids, selected) {
+        for id in ids {
+            if (id == selected)
+                return id
+        }
+        return ids.Length ? ids[1] : ""
     }
 
     static ModelListArr() {
@@ -231,18 +255,20 @@ class AiAssist {
     }
 
     ; GET {base}/models → 模型 id 数组（C# RMT.AiAssist）
-    static FetchModels(baseUrl := "", apiKey := unset) {
+    static FetchModels(baseUrl := "", apiKey := unset, provider := "") {
         global MainSoftData
         AiAssist.EnsureDefaults()
+        if (provider == "")
+            provider := MainSoftData.AiProvider
         if (baseUrl == "")
             baseUrl := MainSoftData.AiApiBaseUrl
         if (!IsSet(apiKey))
             apiKey := MainSoftData.AiApiKey
-        baseUrl := AiAssist.NormalizeBaseUrl(baseUrl)
+        baseUrl := AiAssist.NormalizeBaseUrl(baseUrl, provider)
         if (AiLocalModels.IsEndpoint(baseUrl))
             return AiLocalModels.AvailableModels(true)
         AiAssist.ValidateEndpoint(baseUrl)
-        apiKey := AiAssist.ResolveApiKey(baseUrl, apiKey)
+        apiKey := AiAssist.ResolveApiKey(baseUrl, apiKey, provider)
         if (baseUrl == "" || Trim(apiKey) == "")
             throw Error(GetLang("请先填写 API Key 与 API URL"))
         ai := GetRmtAi()
@@ -271,9 +297,9 @@ class AiAssist {
             apiKey := MainSoftData.AiApiKey
         if (model == "")
             model := MainSoftData.AiModel
-        baseUrl := AiAssist.NormalizeBaseUrl(baseUrl)
+        baseUrl := AiAssist.NormalizeBaseUrl(baseUrl, MainSoftData.AiProvider)
         AiAssist.ValidateEndpoint(baseUrl)
-        apiKey := AiAssist.ResolveApiKey(baseUrl, apiKey)
+        apiKey := AiAssist.ResolveApiKey(baseUrl, apiKey, MainSoftData.AiProvider)
         if (baseUrl == "" || Trim(apiKey) == "" || Trim(model) == "")
             throw Error(GetLang("请先在设置-AI中填写 API Key、API URL 与模型"))
         messagesJson := AiAssist._BuildMessagesJson(messages)
@@ -297,9 +323,9 @@ class AiAssist {
             apiKey := MainSoftData.AiApiKey
         if (model == "")
             model := MainSoftData.AiModel
-        baseUrl := AiAssist.NormalizeBaseUrl(baseUrl)
+        baseUrl := AiAssist.NormalizeBaseUrl(baseUrl, MainSoftData.AiProvider)
         AiAssist.ValidateEndpoint(baseUrl)
-        apiKey := AiAssist.ResolveApiKey(baseUrl, apiKey)
+        apiKey := AiAssist.ResolveApiKey(baseUrl, apiKey, MainSoftData.AiProvider)
         if (baseUrl == "" || Trim(apiKey) == "" || Trim(model) == "")
             throw Error(GetLang("请先在设置-AI中填写 API Key、API URL 与模型"))
         messagesJson := AiAssist._BuildMessagesJson(messages)
@@ -2062,5 +2088,85 @@ class AiChatStore {
         if (Type(s) != "Map" || !s.Has("updated"))
             return ""
         return String(s["updated"])
+    }
+}
+
+; 设置页自动探测使用异步请求，避免未启动的服务阻塞界面。手动刷新仍显示完整错误。
+class OllamaModels {
+    static Schedule(owner, provider, urlCtrl, keyCtrl) {
+        this.Cancel(owner)
+        if (provider != "ollama" || !IsObject(owner.ui))
+            return
+        ; 只探测已经提交的地址，避免延迟期间把凭据发往正在输入的地址。
+        url := AiRequestPolicy.OllamaUrl(owner.ui.Query(urlCtrl))
+        if (!RegExMatch(url, "i)^https?://[^/?#@\s]+(?:/[^?#\s]*)?/v1$"))
+            return
+        job := {ui: owner.ui, urlCtrl: urlCtrl, keyCtrl: keyCtrl, url: url,
+            key: AiRequestPolicy.OllamaKey(owner.ui.Query(keyCtrl))}
+        owner._ollamaJob := job
+        SetTimer(ObjBindMethod(this, "_Start", owner, job), -600)
+    }
+
+    static Cancel(owner) {
+        if (owner.HasOwnProp("_ollamaJob")) {
+            try owner._ollamaJob.request.Abort()
+            owner.DeleteProp("_ollamaJob")
+        }
+    }
+
+    static _Current(owner, job) => owner.HasOwnProp("_ollamaJob") && owner._ollamaJob == job && owner.ui == job.ui
+
+    static _Unchanged(job) {
+        return job.url == AiRequestPolicy.OllamaUrl(job.ui.Query(job.urlCtrl))
+            && job.key == AiRequestPolicy.OllamaKey(job.ui.Query(job.keyCtrl))
+    }
+
+    static _Start(owner, job) {
+        if (!this._Current(owner, job))
+            return
+        try {
+            if (!this._Unchanged(job))
+                return this.Cancel(owner)
+            AiAssist.ValidateEndpoint(job.url)
+            req := job.request := ComObject("WinHttp.WinHttpRequest.5.1")
+            req.SetTimeouts(2000, 2500, 3000, 5000)
+            req.Open("GET", job.url "/models", true)
+            req.Option[6] := false ; 不向重定向目标转发凭据
+            req.SetRequestHeader("Authorization", "Bearer " job.key)
+            req.Send()
+            job.started := A_TickCount
+            SetTimer(ObjBindMethod(this, "_Poll", owner, job), -80)
+        } catch {
+            if (this._Current(owner, job))
+                this.Cancel(owner)
+        }
+    }
+
+    static _Poll(owner, job) {
+        if (!this._Current(owner, job))
+            return
+        try {
+            req := job.request
+            if (A_TickCount - job.started >= 10000)
+                return this.Cancel(owner)
+            if (!req.WaitForResponse(0)) {
+                SetTimer(ObjBindMethod(this, "_Poll", owner, job), -80)
+                return
+            }
+            if (req.Status == 200 && this._Unchanged(job)) {
+                ids := [], seen := Map()
+                for item in JSON.parse(HttpRequestResponseText(req))["data"] {
+                    id := Trim(item["id"])
+                    if (id != "" && !seen.Has(id))
+                        ids.Push(id), seen[id] := true
+                }
+                if (ids.Length && this._Current(owner, job))
+                    owner._ApplyAiModels(ids)
+            }
+        } catch {
+            ; 服务不可用时保留已有模型，允许手动输入或刷新。
+        }
+        if (this._Current(owner, job))
+            this.Cancel(owner)
     }
 }

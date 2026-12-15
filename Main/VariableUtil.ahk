@@ -178,22 +178,19 @@ GuiVariableMatches(kind, categories) {
             case "customX", "customY", "x", "y":
                 if (kind == "number" || kind == StrLower(SubStr(category, -1)))
                     return true
-            case "number":
+            case "number", "customNumber":
                 switch kind {
-                    case "count", "x", "y", "calendar", "hour", "minute", "second", "timestamp":
+                    case "number", "count", "x", "y", "calendar", "hour", "minute", "second", "timestamp":
                         return true
                 }
-            case "count", "scalar", "state":
-                if (kind == "number" || kind == "count")
+            case "count", "scalar", "state", "pid", "hour", "minute", "second", "timestamp":
+                if (kind == "number")
                     return true
             case "text":
                 if (kind == "clipboard" || kind == "dateText" || kind == "clockText")
                     return true
-            case "customText", "clipboard", "clockText", "color":
+            case "customText", "clipboard":
                 if (kind == "text" || kind == "clipboard")
-                    return true
-            case "handle", "hour", "minute", "second", "timestamp":
-                if (kind == "number")
                     return true
         }
     }
@@ -239,7 +236,7 @@ GetGuiVarArr(categories*) {
             case "all": names := GetSpecialVarArr()
             case "text": names := GetBuiltinVarNames("clipboard", "dateText", "clockText")
             case "number": names := GetBuiltinVarNames("count", "x", "y", "calendar", "hour", "minute", "second", "timestamp")
-            case "timeVars", "custom", "scalar", "state", "customX", "customY", "customText": continue
+            case "timeVars", "custom", "customNumber", "scalar", "state", "pid", "tabId", "customX", "customY", "customText": continue
             default: names := GetBuiltinVarNames(category)
         }
         for name in names {
@@ -259,13 +256,28 @@ GetGuiVarReferences(categories*) {
     return items
 }
 
+; 控件和网页元素按当前值类型筛选，普通变量间按比较符筛选。
+GuiWaitValueReferences(current, kind, operator := "") {
+    if (!current) {
+        if (operator == "" || operator == "等于" || operator == "不等于")
+            return GetGuiVarReferences()
+        return GetGuiVarReferences(WindowControl.WaitOperandKind(operator, "", "") == "number" ? "customNumber" : "customText")
+    }
+    switch kind {
+        case "state": return GetGuiVarReferences("state")
+        case "ratio", "index", "number": return GetGuiVarReferences("scalar")
+        case "text": return GetGuiVarReferences("customText")
+        default: return GetGuiVarReferences()
+    }
+}
+
 GetCompareGuiVarArr(operator) {
     if (IsNumber(operator))
         operator := CmdEnumCompare(operator)
     switch GetLangKey(operator) {
         case "大于", "大于等于", "小于", "小于等于":
             return GetGuiVarReferences("number")
-        case "字符包含", "包含", "正则匹配":
+        case "字符包含", "包含", "不包含", "开头是", "结尾是", "正则匹配":
             return GetGuiVarReferences("text")
         default:
             return GetGuiVarReferences("all")
@@ -312,8 +324,8 @@ VariableKindIcon(kind) {
         case "clipboard": return Chr(0xE77F)
         case "calendar", "dateText": return Chr(0xE787)
         case "timestamp", "hour", "minute", "second", "clockText": return Chr(0xE823)
-        case "number": return Chr(0xE8EF)
-        case "text": return Chr(0xE8D2)
+        case "number", "pid": return Chr(0xE8EF)
+        case "text", "element", "tabId": return Chr(0xE8D2)
         case "state": return Chr(0xE73E)
     }
     return ""
@@ -326,6 +338,10 @@ VariableValueKind(value) {
         return GetBuiltinVariableKind(reference[1])
     if (InStr(value, "{") || InStr(value, "}"))
         return ""
+    if (RegExMatch(value, "i)^(?:#|0x)?[0-9a-f]{6}$") && !RegExMatch(value, "^[0-9]+$"))
+        return "color"
+    if (RegExMatch(value, "^(?:[01]?[0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?$"))
+        return "clockText"
     return IsNumber(value) ? "number" : "text"
 }
 
@@ -375,11 +391,58 @@ RegisterVariableIconTypes(cmd, data) {
                 }
                 VariableKindOutput(outputs, name, kind)
             }
+        case "文本处理":
+            if (data.HasOwnProp("LegacyTextProcess")) {
+                legacy := data.LegacyTextProcess
+                for row, enabled in legacy.ToggleArr {
+                    if (enabled && legacy.VariableArr.Has(row))
+                        VariableKindOutput(outputs, legacy.VariableArr[row])
+                }
+            } else if (TextOpsResultType(data.Type, data.ArgsType) == "变量") {
+                kind := data.Type == "文本统计" ? "number" : "text"
+                if (data.Type == "时间戳处理") {
+                    switch data.ArgsType {
+                        case "提取时间量": kind := "number"
+                        case "时刻": kind := "clockText"
+                        case "日期": kind := "dateText"
+                    }
+                }
+                VariableKindOutput(outputs, data.SaveName, kind)
+            }
+        case "运行", "运行Pro":
+            mode := CmdEnumZh(data.Mode, CmdEnumRunModeNames())
+            count := mode == "等待+输入输出" ? 3 : mode == "等待+返回值" ? 1 : 0
+            loop count {
+                if (data.SaveNameArr.Has(A_Index))
+                    VariableKindOutput(outputs, data.SaveNameArr[A_Index], A_Index == 1 ? "number" : "text")
+            }
+        case "YOLO检测":
+            for field in Yolo.OutputFields(CommandYoloTask(data)) {
+                switch field {
+                    case "CountVar": kind := "count"
+                    case "ClassVar", "ErrorVar", "ResultVar": kind := "text"
+                    default: kind := "number"
+                }
+                VariableKindOutput(outputs, data.%field%, kind)
+            }
+        case "进程管理":
+            for field in ProcessManage.OutputFields(data.Action) {
+                switch field {
+                    case "NameVar", "PathVar", "StatusVar", "StartTimeVar": kind := "text"
+                    case "ExistVar", "ResultVar": kind := "state"
+                    case "PidVar": kind := "pid"
+                    case "CountVar": kind := "count"
+                    default: kind := "number"
+                }
+                if (data.HasOwnProp(field))
+                    VariableKindOutput(outputs, data.%field%, kind)
+            }
         case "窗口信息", "窗口操作", "窗口管理":
             for i, label in WindowInfoFields(data.ActionType) {
                 field := "ResultVar" i
                 if (data.HasOwnProp(field) && data.ActionType != "匹配窗口列表") {
-                    kind := label == "句柄" ? "handle" : InStr(label, "坐标") ? StrLower(SubStr(label, -1))
+                    kind := label == "句柄" ? "handle" : label == "进程ID" ? "pid" : InStr(label, "坐标") ? StrLower(SubStr(label, -1))
+                        : data.ActionType == "窗口状态" && label != "可见度" ? "state"
                         : (label == "标题" || label == "类名" || label == "进程名" || label == "程序路径") ? "text" : "number"
                     VariableKindOutput(outputs, data.%field%, kind)
                 }
@@ -387,24 +450,34 @@ RegisterVariableIconTypes(cmd, data) {
         case "浏览器":
             if (BrowserActions.Action(data.ActionType) == "标签页信息") {
                 for field, name in BrowserPageInfo.OutputVariables(data)
-                    VariableKindOutput(outputs, name, "text")
+                    VariableKindOutput(outputs, name, field == "标签页ID" ? "tabId" : "text")
             } else if (BrowserElementInfo.IsRead(BrowserActions.Action(data.ActionType))) {
                 for label, field in BrowserElementInfo.Outputs(BrowserActions.Action(data.ActionType)) {
                     if (InStr(label, "坐标"))
                         kind := StrLower(SubStr(label, -1))
-                    else if (field == "ElementStateVar" || field == "ElementRefVar" || field == "ElementTabIdVar" || field == "ElementHtmlVar")
+                    else if (field == "ElementRefVar")
+                        kind := "element"
+                    else if (field == "ElementTabIdVar")
+                        kind := "tabId"
+                    else if (field == "ElementExistsVar")
+                        kind := "state"
+                    else if (field == "ElementStateVar" || field == "ElementHtmlVar")
                         kind := "text"
                     else
                         kind := field == "ElementValueVar" ? "" : "number"
                     VariableKindOutput(outputs, InputField(data, field, ""), kind)
                 }
-            } else if (data.HasOwnProp("SaveVar"))
-                VariableKindOutput(outputs, data.SaveVar, "")
+            } else if (data.HasOwnProp("SaveVar") && data.SaveVar != "") {
+                VariableKindOutput(outputs, data.SaveVar)
+                VariableKindOutput(outputs, data.SaveVar "_Success", "state")
+                VariableKindOutput(outputs, data.SaveVar "_Error", "text")
+                VariableKindOutput(outputs, data.SaveVar "_ElapsedMs", "number")
+            }
         default:
             ; 其他写入入口先登记为未知，避免同名变量保留另一条指令的类型。
             rules := MySoftData.HasProp("DataClassMap") && MySoftData.DataClassMap.Has(cmd)
                 ? CommandDefaultRules(cmd, data, CommandDefaultValues(cmd, data)) : Map()
-            for field in ["SaveName", "SaveVar", "VarName", "ResultSaveName", "ResultVar", "ErrorVar", "ControlVar",
+            for field in ["SaveName", "SaveVar", "VarName", "ResultSaveName", "ResultVar", "ErrorVar", "ControlVar", "StatusVar", "ResponseVar",
                 "ClassVar", "HwndVar", "StateVar", "ValueVar", "XVar", "YVar", "WindowXVar", "WindowYVar", "WidthVar", "HeightVar"] {
                 if (!data.HasOwnProp(field) || !rules.Get(field, true))
                     continue
@@ -416,13 +489,24 @@ RegisterVariableIconTypes(cmd, data) {
                         kind := StrLower(SubStr(field, -4, 1))
                     else if (field == "WidthVar" || field == "HeightVar")
                         kind := "number"
-                    else if (field == "StateVar")
+                    else if (field == "StateVar" || field == "ClassVar" || field == "ErrorVar")
                         kind := "text"
-                } else if (cmd == "按键检测" || cmd == "手柄检测")
+                } else if (cmd == "网络请求")
+                    kind := field == "StatusVar" ? "number" : "text"
+                else if (cmd == "输入") {
+                    if (data.Type == "状态")
+                        kind := "state"
+                    else if (data.Type == "选择文件" || data.Type == "选择目录")
+                        kind := "text"
+                } else if (cmd == "翻译" || cmd == "抓图" || field == "ErrorVar")
+                    kind := "text"
+                else if (cmd == "按键检测" || cmd == "手柄检测")
                     kind := "state"
                 VariableKindOutput(outputs, data.%field%, kind)
             }
     }
+    if (data.HasOwnProp("TimeoutStatusVar") && !(cmd == "等待" && data.WaitType == "等待时间"))
+        VariableKindOutput(outputs, data.TimeoutStatusVar, "state")
     MySoftData.VariableKindSources[data.SerialStr] := outputs
     MySoftData.VariableKindsDirty := true
 }

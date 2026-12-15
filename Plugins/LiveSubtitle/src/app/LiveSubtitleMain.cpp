@@ -25,7 +25,7 @@ struct AppConfig {
     std::wstring targetLang = L"zh-TW";
     int32_t audioSource = 0;
     int fontSize = 16;
-    std::string asrModelPath = "Test\\models\\ggml-base.bin";
+    std::string asrModelPath = "Plugins\\LiveSubtitle\\models\\ggml-base.bin";
 };
 
 struct SubtitleEntry {
@@ -345,8 +345,6 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
     }
 
     SetLayeredWindowAttributes(hwnd, 0, 230, LWA_ALPHA);
-    ShowWindow(hwnd, nCmdShow);
-    UpdateWindow(hwnd);
 
     TC_Config tcCfg{};
     tcCfg.struct_size = sizeof(TC_Config);
@@ -377,8 +375,17 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
             TC_SetTargetLanguage(g_config.targetLang.c_str());
         }
         TC_RegisterNotifier(hwnd, WM_TC_NOTIFY);
-        TC_StartAudioCapture(g_config.audioSource, g_config.asrModelPath.c_str());
+        const auto rc = TC_StartAudioCapture(g_config.audioSource, g_config.asrModelPath.c_str());
+        if (rc != TC_STATUS_OK) {
+            DestroyWindow(hwnd);
+            return rc == TC_STATUS_INVALID_ARG ? 2 : 3;
+        }
+    } else {
+        DestroyWindow(hwnd);
+        return 1;
     }
+    ShowWindow(hwnd, nCmdShow);
+    UpdateWindow(hwnd);
 
     MSG msg{};
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) {

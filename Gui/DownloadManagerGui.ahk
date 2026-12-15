@@ -340,7 +340,7 @@ class DownloadManagerGui {
     _StatusEntryDescription(entry) {
         if (this._statusDownloadTab != "extensions")
             return GetLang(entry.description)
-        model := entry.HasOwnProp("kind") && (entry.kind == "ai" || entry.kind == "bundle" || entry.kind == "stt" || entry.kind == "translate")
+        model := entry.HasOwnProp("kind") && (entry.kind == "ai" || entry.kind == "bundle" || entry.kind == "subtitle" || entry.kind == "stt" || entry.kind == "translate")
         return Format(GetLang(model ? "模型：{}" : "组件：{}"), GetLang(entry.description))
     }
 

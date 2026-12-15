@@ -37,9 +37,22 @@ class RmtExtensionCatalog {
         entry.urls := [entry.url]
         if ((alternative := RmtDownloadDirectUrl(entry.url)) != "")
             entry.urls.Push(alternative)
-        for file in RmtTesseractResourceFiles()
-            entry.files.Push({fullPath: A_WorkingDir "\" file.path, entry: file.entry})
+        ; 引擎包附带默认语言，独立卸载语言不改变引擎的安装状态。
+        entry.defaults := []
+        for file in RmtTesseractResourceFiles() {
+            files := InStr(file.entry, ".traineddata") ? entry.defaults : entry.files
+            files.Push({fullPath: A_WorkingDir "\" file.path, entry: file.entry})
+        }
         entry.bytes := A_PtrSize == 8 ? 6855232 : 6259054
+        entry := this.NewEntry("subtitle", "Whisper Base", "subtitle")
+        entry.category := "stt", entry.icon := 0xE720
+        entry.description := GetLang("实时字幕")
+        entry.dir := A_ScriptDir "\Plugins\LiveSubtitle\models"
+        entry.files.Push({fullPath: this.SubtitlePath(), entry: "ggml-base.bin"})
+        entry.bytes := this.SubtitleBytes
+        suffix := "/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base.bin"
+        entry.url := "https://huggingface.co" suffix
+        entry.urls := [entry.url, "https://hf-mirror.com" suffix]
         this.AddAiModels()
         this.AddOcrModels()
         entry := this.NewEntry("yolo", "YOLO", "yolo")
@@ -155,6 +168,34 @@ class RmtExtensionCatalog {
         return Format("{:.1f} MB", bytes / 1048576)
     }
 
+    static SubtitleBytes := 147951465
+    static SubtitlePath() => A_ScriptDir "\Plugins\LiveSubtitle\models\ggml-base.bin"
+
+    static SubtitleReady(refresh := false) {
+        static stamp := "", valid := false
+        path := this.SubtitlePath()
+        try {
+            if (FileGetSize(path) != this.SubtitleBytes)
+                return false
+            current := FileGetTime(path, "M") FileGetTime(path, "C")
+            if (refresh || stamp != current) {
+                valid := RmtDownloadManager.FileSha256(path) == "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe"
+                stamp := current
+            }
+            return valid
+        }
+        return false
+    }
+
+    static CheckSubtitle(job) {
+        if (job.status == "completed" && !this.SubtitleReady(true)) {
+            job.status := "failed"
+            job.error := GetLang("下载文件无效")
+            try FileDelete(job.targetPath)
+            Toast.Error(job.error)
+        }
+    }
+
     static Snapshot() {
         this.Init()
         jobs := RmtDownloadManager.Snapshot()
@@ -167,6 +208,8 @@ class RmtExtensionCatalog {
                     try localBytes += FileGetSize(file.fullPath)
             }
             entry.installed := installed && entry.files.Length > 0
+            if (entry.kind == "subtitle")
+                entry.installed := this.SubtitleReady()
             if (entry.kind == "ai") {
                 entry.installed := AiLocalModels.ModelComplete(entry.name)
                 entry.selected := MainSoftData.AiProvider == "local" && MainSoftData.AiModel == entry.name
@@ -262,7 +305,12 @@ class RmtExtensionCatalog {
                 return
             urls := entry.urls.Clone()
             urls := [urls[backup && urls.Length > 1 ? 2 : 1]]
-            if (entry.kind == "asset" || entry.kind == "yolo" || entry.kind == "bundle") {
+            if (entry.kind == "subtitle") {
+                target := this.SubtitlePath()
+                if (FileExist(target) && !this.SubtitleReady(true))
+                    FileDelete(target)
+                RmtDownloadManager.Enqueue(entry.name, urls, target, entry.bytes, 1800, ObjBindMethod(this, "CheckSubtitle"))
+            } else if (entry.kind == "asset" || entry.kind == "yolo" || entry.kind == "bundle") {
                 ; Tesseract 保留完整组件缓存名，避免复用此前缺许可证的旧 ZIP。
                 archive := entry.kind == "bundle" ? entry.archive : (entry.kind == "yolo" ? "Yolo_20261211_" : "TesseractOcr_20261203_") (A_PtrSize == 8 ? "x64" : "x86") ".zip"
                 target := RmtCacheDir() "\Downloads\Common\" archive
@@ -285,9 +333,14 @@ class RmtExtensionCatalog {
             return
         entry.installing := true
         try {
-            if (RmtExtractAssetBundle(job.targetPath, entry.files, RmtSilentDownloadProgress()) != "ok") {
+            files := entry.files.Clone()
+            if (entry.HasOwnProp("defaults"))
+                files.Push(entry.defaults*)
+            if (RmtExtractAssetBundle(job.targetPath, files, RmtSilentDownloadProgress()) != "ok") {
                 job.status := "failed"
                 job.error := GetLang("扩展解压失败，请重试")
+                ; 下次点击下载或切换来源时不能再次命中同一份损坏的 ZIP。
+                try FileDelete(job.targetPath)
                 Toast.Error(job.error)
             } else {
                 if (entry.HasOwnProp("module") && (entry.module == "ocr-rapid" || entry.module == "ocr-tesseract")) {

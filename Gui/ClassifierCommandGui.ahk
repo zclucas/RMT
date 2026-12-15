@@ -828,6 +828,13 @@ class ControlOperationGui extends WindowControlGui {
     OnWindowLoad(state, ctrl, event) {
         super.OnWindowLoad(state, ctrl, event)
         this._RefreshConditionFields()
+        ; 初始条件行由批量更新动态插入，控件就绪后补挂选择事件。
+        loop this._waitConditionCount {
+            this.ui.BindEventBatched(this._WaitField("WaitLeft", A_Index), "SelectionChanged")
+            this.ui.BindEventBatched(this._WaitField("WaitLeft", A_Index), "LostKeyboardFocus")
+            this.ui.BindEventBatched(this._WaitField("WaitOperator", A_Index), "SelectionChanged")
+            this.ui.BindEventBatched("BtnDeleteWaitCondition_" A_Index, "Click")
+        }
         if (!this._playHotkeys.Length && this.Hwnd())
             this._playHotkeys := WinHotkey.Register(["!l"], this._PlayAction(), this.Hwnd(), true)
         if (!this._targetRefreshTimer) {
@@ -1104,9 +1111,18 @@ class ControlOperationGui extends WindowControlGui {
             this._RefreshWaitConditionValue(index)
     }
 
-    _RefreshWaitConditionValue(index) {
+    _RefreshWaitConditionValue(index, refreshItems := true) {
         operator := GetLangKey(this.ui.Query(this._WaitField("WaitOperator", index)))
         this._SetWaitConditionValueVisibility(index, operator)
+        if (refreshItems && index <= this._waitLeftKinds.Length && this._waitLeftKinds[index] == "variable") {
+            field := this._WaitField("WaitValue", index)
+            value := this.ui.Query(field)
+            updates := [{ControlName: field, PropertyName: "ClearItems", Value: ""}]
+            for reference in GuiWaitValueReferences(false, "", operator)
+                updates.Push(CmdEditorForm.ComboItemUpdate(field, reference))
+            updates.Push({ControlName: field, PropertyName: "Text", Value: value})
+            this.ui.BatchUpdate(updates)
+        }
     }
 
     _SetWaitConditionValueVisibility(index, operator) {
@@ -1156,7 +1172,7 @@ class ControlOperationGui extends WindowControlGui {
             this._FillConditionOptions(kind, allowHalf, this._ReadWaitConditions())
         else {
             loop this._waitConditionCount
-                this._RefreshWaitConditionValue(A_Index)
+                this._RefreshWaitConditionValue(A_Index, false)
         }
         this._ComboPush("WaitValueHintRow", "Visibility", hint == "" ? "Collapsed" : "Visible")
         this._ComboPush("WaitValueHint", "Text", hint)
@@ -1197,7 +1213,7 @@ class ControlOperationGui extends WindowControlGui {
                 if (allowHalf)
                     this._ComboPush(valueField, "AddItem", "0.5")
             }
-            for reference in (current && kind == "state" ? GetGuiVarReferences("state") : GetGuiVarReferences())
+            for reference in GuiWaitValueReferences(current, kind, operators[operatorIndex + 1])
                 this._ComboPush(valueField, "AddItem", reference)
             this._ComboPush(valueField, "IsReadOnly", current && kind == "state" ? "True" : "False")
             this._ComboPush(valueField, "Text", condition[2])

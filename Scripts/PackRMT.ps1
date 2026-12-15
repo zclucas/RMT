@@ -541,7 +541,7 @@ function New-Release {
 
         # 复制实时字幕插件 LiveSubtitle
         Write-Log "复制 LiveSubtitle 插件..." "Gray"
-        Copy-LiveSubtitle -ReleaseDir $releaseDir
+        Copy-LiveSubtitle -ReleaseDir $releaseDir -Arch x64
 
         Copy-RuntimePlugins -ReleaseDir $releaseDir -Arch "x64"
 
@@ -632,7 +632,7 @@ function New-Release {
 
         # 复制实时字幕插件 LiveSubtitle
         Write-Log "复制 LiveSubtitle 插件..." "Gray"
-        Copy-LiveSubtitle -ReleaseDir $releaseDir
+        Copy-LiveSubtitle -ReleaseDir $releaseDir -Arch x86
 
         Copy-RuntimePlugins -ReleaseDir $releaseDir -Arch "x86"
 
@@ -1097,20 +1097,19 @@ function Copy-Translate {
 }
 
 function Copy-LiveSubtitle {
-    param([string]$ReleaseDir)
-
+    param([string]$ReleaseDir, [ValidateSet("x64","x86")][string]$Arch)
     $srcDir = Join-Path $ProjectRoot "Plugins\LiveSubtitle\bin"
+    if ($Arch -eq "x86") { $srcDir = Join-Path $srcDir "x86" }
     $dstDir = Join-Path $ReleaseDir "Plugins\LiveSubtitle\bin"
-
-    if (-not (Test-Path $srcDir)) {
-        Write-Log "  [WARN] LiveSubtitle 源目录不存在: $srcDir" "Yellow"
-        return
-    }
-
-    New-Item -ItemType Directory -Path $dstDir -Force | Out-Null
-    Get-ChildItem $srcDir -File | Where-Object { $_.Extension -in @(".dll", ".exe") } | ForEach-Object {
-        Copy-Item $_.FullName -Destination $dstDir -Force
-        Write-Log "  已复制: LiveSubtitle/bin/$($_.Name)" "Gray"
+    $machine = if ($Arch -eq "x86") { 0x14c } else { 0x8664 }
+    foreach ($name in "LiveSubtitle.exe","TranslationCore.dll","whisper.dll","ggml.dll","ggml-base.dll","ggml-cpu.dll") {
+        $src = Join-Path $srcDir $name
+        $bytes = [IO.File]::ReadAllBytes($src)
+        $offset = [BitConverter]::ToInt32($bytes, 60)
+        if ([BitConverter]::ToUInt32($bytes, $offset) -ne 0x4550 -or [BitConverter]::ToUInt16($bytes, $offset + 4) -ne $machine) {
+            throw "LiveSubtitle 架构错误 ($Arch): $src"
+        }
+        Copy-IntoRelease -Source $src -Destination (Join-Path $dstDir $name)
     }
 }
 
@@ -1154,7 +1153,7 @@ function Copy-RuntimePlugins {
 
     $browserDll = if ($Arch -eq "x86") { "Plugins\Browser\x86\RMT_Browser.dll" } else { "Plugins\Browser\RMT_Browser.dll" }
     $bundles = @(
-        @{ Source = "Plugins\TimingScheduler\$Arch\TimingScheduler.dll"; Dest = "Plugins\TimingScheduler\$Arch\TimingScheduler.dll"; Required = $true },
+        @{ Name = "TimingScheduler"; Src = "Plugins\TimingScheduler\$Arch\TimingScheduler.dll"; Dst = "Plugins\TimingScheduler\$Arch\TimingScheduler.dll" },
         @{
             Name = "Audio/Start.wav"
             Src  = "Audio\Start.wav"

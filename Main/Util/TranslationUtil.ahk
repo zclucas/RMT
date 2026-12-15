@@ -39,11 +39,9 @@ EnsureTranslationCore() {
     if (IsObject(MyTranslationCore))
         return true
     try {
-        dllPath := A_ScriptDir "\Plugins\LiveSubtitle\bin\TranslationCore.dll"
+        dllPath := SubtitleBinDir() "\TranslationCore.dll"
         if !FileExist(dllPath)
-            dllPath := A_WorkingDir "\Plugins\LiveSubtitle\bin\TranslationCore.dll"
-        if !FileExist(dllPath)
-            dllPath := ""
+            return false
         client := TranslationCoreClient(dllPath)
         status := client.Initialize()
         if (status != TranslationCoreClient.STATUS_OK && status != TranslationCoreClient.STATUS_ALREADY_INITIALIZED) {
@@ -80,10 +78,36 @@ _OnTranslationResult(result) {
     }
 }
 
+SubtitleBinDir() {
+    dir := A_ScriptDir "\Plugins\LiveSubtitle\bin"
+    return !A_IsCompiled && A_PtrSize == 4 ? dir "\x86" : dir
+}
+
+; 只在子进程完成模型加载和音频初始化并显示窗口后标记成功。
+CheckSubtitleProcess() {
+    global _tcSubtitlePid, _tcOverlayVisible
+    if (!_tcSubtitlePid) {
+        SetTimer(CheckSubtitleProcess, 0)
+        return
+    }
+    if (!ProcessExist(_tcSubtitlePid)) {
+        SetTimer(CheckSubtitleProcess, 0)
+        _tcSubtitlePid := 0
+        _tcOverlayVisible := false
+        RmtDialog.Info(GetLang("字幕启动失败，请检查模型、组件和音频设备。"), GetLang("实时字幕"))
+    } else if ((hwnd := WinExist("ahk_class RMTLiveSubtitleWindow ahk_pid " _tcSubtitlePid))
+        && DllCall("User32\IsWindowVisible", "Ptr", hwnd, "Int")) {
+        SetTimer(CheckSubtitleProcess, 0)
+        _tcOverlayVisible := true
+        RMTLogPlugin("LiveSubtitle", "实时字幕悬浮窗已显示 (PID=" _tcSubtitlePid ")", RMT_LV_INFO)
+    }
+}
+
 ToggleSubtitleOverlay(*) {
     global _tcOverlayVisible, _tcSubtitlePid
     global _tcCurrentEngine, _tcEndpoint, _tcApiKey, _tcModel, _tcFontSize, _tcTargetLang, _tcAudioSource
     if (_tcSubtitlePid && ProcessExist(_tcSubtitlePid)) {
+        SetTimer(CheckSubtitleProcess, 0)
         try WinClose("ahk_pid " _tcSubtitlePid)
         if !ProcessWaitClose(_tcSubtitlePid, 1) {
             try ProcessClose(_tcSubtitlePid)
@@ -95,30 +119,28 @@ ToggleSubtitleOverlay(*) {
     }
     LoadLiveSubtitleSettings()
     try {
-        exePath := A_ScriptDir "\Plugins\LiveSubtitle\bin\LiveSubtitle.exe"
-        if !FileExist(exePath)
-            exePath := A_WorkingDir "\Plugins\LiveSubtitle\bin\LiveSubtitle.exe"
-        if !FileExist(exePath) {
-            RmtDialog.Info("找不到 LiveSubtitle.exe: " exePath, GetLang("实时字幕"))
+        dir := SubtitleBinDir()
+        for name in ["LiveSubtitle.exe", "TranslationCore.dll", "whisper.dll", "ggml.dll", "ggml-base.dll", "ggml-cpu.dll"] {
+            if (!FileExist(dir "\" name) || !FileGetSize(dir "\" name)) {
+                RmtDialog.Info(Format(GetLang("字幕组件缺失或损坏，请重新解压发行包。{}"), name), GetLang("实时字幕"))
+                return
+            }
+        }
+        exePath := dir "\LiveSubtitle.exe"
+        if (!RmtExtensionCatalog.SubtitleReady(true)) {
+            if RmtDialog.Confirm(GetLang("字幕模型缺失或损坏，是否下载 Whisper Base（约 141 MB）？"), GetLang("实时字幕"))
+                RmtExtensionCatalog.Activate("subtitle")
             return
         }
+        asrModel := RmtExtensionCatalog.SubtitlePath()
         audioIdx := (_tcAudioSource = "mic") ? 1 : (_tcAudioSource = "both") ? 2 : 0
-        asrModel := A_ScriptDir "\Test\models\ggml-base.bin"
-        if (!FileExist(asrModel)) {
-            asrModel := A_ScriptDir "\Test\models\ggml-tiny.bin"
-        }
-        if (!FileExist(asrModel)) {
-            RmtDialog.Info("找不到 ASR 模型: " asrModel, GetLang("实时字幕"))
-            return
-        }
         cmd := '"' exePath '" --engine ' _tcCurrentEngine ' --endpoint "' _tcEndpoint '" --model "' _tcModel '" --target "' _tcTargetLang '" --audio ' audioIdx ' --font-size ' _tcFontSize ' --asr-model "' asrModel '"'
         if (_tcApiKey != "")
             cmd .= ' --api-key "' _tcApiKey '"'
         pid := 0
         Run(cmd, A_ScriptDir, , &pid)
         _tcSubtitlePid := pid
-        _tcOverlayVisible := true
-        RMTLogSys(RMT_LV_INFO, "TranslationCore", "实时字幕悬浮窗已显示 (PID=" pid ")")
+        SetTimer(CheckSubtitleProcess, 200)
     } catch as e {
         _tcSubtitlePid := 0
         _tcOverlayVisible := false
@@ -189,6 +211,7 @@ ShutdownTranslationCore(*) {
     global MyTranslationCore, MySubtitleOverlay, _tcOverlayVisible, _tcSubtitlePid
     _tcOverlayVisible := false
     if (_tcSubtitlePid && ProcessExist(_tcSubtitlePid)) {
+        SetTimer(CheckSubtitleProcess, 0)
         try WinClose("ahk_pid " _tcSubtitlePid)
         if !ProcessWaitClose(_tcSubtitlePid, 1) {
             try ProcessClose(_tcSubtitlePid)

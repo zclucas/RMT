@@ -182,6 +182,8 @@ class AiSettingGui {
         this.ui.OnEvent("Window", "LoadedHwnd", ObjBindMethod(this, "OnWindowLoad"))
         this.ui.OnEvent("BtnClosePanel", "Click", ObjBindMethod(this, "OnCloseClick"))
         this.ui.OnEvent("CmbAiProvider", "SelectionChanged", ObjBindMethod(this, "OnProviderChanged"))
+        for name in ["TxtAiBaseUrl", "TxtAiApiKey"]
+            this.ui.OnEvent(name, "LostFocus", ObjBindMethod(this, "_OnAiEndpointEdited"))
         this.ui.OnEvent("BtnRefreshModels", "Click", ObjBindMethod(this, "OnRefreshClick"))
         this.ui.OnEvent("BtnOk", "Click", ObjBindMethod(this, "OnOkClick"))
 
@@ -208,6 +210,7 @@ class AiSettingGui {
     _ReleaseApplyingGuard(*) {
         this._applying := false
         this._providerGuard := false
+        this._QueueOllamaModels()
     }
 
     _ApplyCurrent() {
@@ -218,7 +221,7 @@ class AiSettingGui {
             this._selectedProvider := MainSoftData.AiProvider
             this.ui.Update("CmbAiProvider", "SelectedIndex", String(pIdx))
             this.ui.Update("TxtAiBaseUrl", "Text", MainSoftData.AiApiBaseUrl)
-            this._ApplyUrlEditable(this._IsUrlEditable(MainSoftData.AiProvider))
+            this._ApplyUrlEditable(AiAssist.UrlEditable(MainSoftData.AiProvider))
             this.ui.Update("TxtAiApiKey", "Password", MainSoftData.AiApiKey)
             this._ApplyLocalUi(MainSoftData.AiProvider)
             this._FillModelCombo(AiAssist.ModelListArr(), MainSoftData.AiModel)
@@ -227,8 +230,10 @@ class AiSettingGui {
             try RMTLogDiag("AI设置", "回填模型下拉失败: " e.Message)
         }
         ; 打开流程：守卫延后到 _ReleaseApplyingGuard，避免 LoadedHwnd 刷入时 SelectionChanged 误改 URL
-        if (!this._applying)
+        if (!this._applying) {
             this._providerGuard := false
+            this._QueueOllamaModels()
+        }
     }
 
     _ApplyUrlEditable(editable) {
@@ -244,16 +249,20 @@ class AiSettingGui {
         this.ui.Update("AiRemoteUrlRow", "Opacity", localModel ? "0.5" : "1")
         this.ui.Update("AiRemoteKeyRow", "IsEnabled", localModel ? "False" : "True")
         this.ui.Update("AiRemoteKeyRow", "Opacity", localModel ? "0.5" : "1")
-        this.ui.Update("AiLocalHint", "Visibility", localModel ? "Visible" : "Collapsed")
+        AiAssist.UpdateProviderHint(this.ui, providerId)
         this.ui.Update("CmbAiModel", "IsEditable", localModel ? "False" : "True")
     }
 
-    _IsUrlEditable(providerId) {
-        for p in AiAssist.Providers {
-            if (p["id"] = providerId)
-                return p["id"] = "custom"
-        }
-        return false
+    _QueueOllamaModels(*) {
+        OllamaModels.Schedule(this, this._selectedProvider, "TxtAiBaseUrl", "TxtAiApiKey")
+    }
+
+    _OnAiEndpointEdited(*) {
+        if (this._selectedProvider != "ollama" || !IsObject(this.ui) || this._providerGuard)
+            return
+        url := AiRequestPolicy.OllamaUrl(this.ui.Query("TxtAiBaseUrl"))
+        this.ui.Update("TxtAiBaseUrl", "Text", url)
+        this._QueueOllamaModels()
     }
 
     _FillModelCombo(ids, selected := "") {
@@ -281,8 +290,7 @@ class AiSettingGui {
         pIdx := this.ui.Query("CmbAiProvider>SelectedIndex")
         prov := AiAssist.ProviderByIndex(IsNumber(pIdx) ? Integer(pIdx) + 1 : AiAssist.Providers.Length)
         providerId := prov["id"]
-        if (providerId != "custom")
-            baseUrl := prov["url"]
+        baseUrl := AiAssist.UrlEditable(providerId) ? AiAssist.NormalizeBaseUrl(baseUrl, providerId) : prov["url"]
         accessMode := RuntimeChoice.Code("AiAccessMode", this.ui.Query("CmbAiAccess"))
         approvalMode := 3
         if (accessMode < 1 || accessMode > 3)
@@ -322,11 +330,9 @@ class AiSettingGui {
         this.ui.Update("TxtAiApiKey", "Password", "")
         this._ApplyLocalUi(prov["id"])
         this._FillModelCombo(prov["id"] == "local" ? AiLocalModels.AvailableModels() : [])
-        this._ApplyUrlEditable(this._IsUrlEditable(prov["id"]))
-        if (prov["id"] = "custom")
-            this.ui.Update("TxtAiBaseUrl", "Text", Trim(prov["url"]))
-        else
-            this.ui.Update("TxtAiBaseUrl", "Text", prov["url"])
+        this._ApplyUrlEditable(AiAssist.UrlEditable(prov["id"]))
+        this.ui.Update("TxtAiBaseUrl", "Text", prov["url"])
+        this._QueueOllamaModels()
     }
 
     OnWindowLoad(state, ctrl, event) {
@@ -334,6 +340,7 @@ class AiSettingGui {
     }
 
     OnWindowClosing(state, ctrl, event) {
+        OllamaModels.Cancel(this)
         this._revealed := true
         this.ui := ""
         this.closed := true
@@ -350,24 +357,17 @@ class AiSettingGui {
             return
         apiKey := "", baseUrl := "", model := "", accessMode := 2, approvalMode := 3, providerId := "custom"
         this._ReadForm(&apiKey, &baseUrl, &model, &accessMode, &approvalMode, &providerId)
-        apiKey := AiAssist.ResolveApiKey(baseUrl, apiKey)
+        apiKey := AiAssist.ResolveApiKey(baseUrl, apiKey, providerId)
         if (apiKey == "" || baseUrl == "") {
             Toast.Warning(GetLang("请先填写 API Key 与 API URL"))
             return
         }
+        OllamaModels.Cancel(this)
         this._refreshing := true
         try this.ui.Update("BtnRefreshModels", "IsEnabled", "False")
         try this.ui.Update("BtnRefreshModels", "Content", GetLang("刷新中…"))
         try {
-            ids := AiAssist.FetchModels(baseUrl, apiKey)
-            keep := ""
-            for id in ids {
-                if (id == model)
-                    keep := model
-            }
-            if (keep == "" && ids.Length >= 1)
-                keep := ids[1]
-            this._FillModelCombo(ids, keep)
+            this._ApplyAiModels(AiAssist.FetchModels(baseUrl, apiKey, providerId))
             Toast.Success(GetLang("已刷新模型列表"))
         } catch as e {
             Toast.Error(e.Message)
@@ -378,10 +378,15 @@ class AiSettingGui {
         }
     }
 
+    _ApplyAiModels(ids) {
+        selected := Trim(this.ui.Query("CmbAiModel"))
+        this._FillModelCombo(ids, AiAssist.SelectModel(ids, selected))
+    }
+
     OnOkClick(state, ctrl, event) {
         apiKey := "", baseUrl := "", model := "", accessMode := 2, approvalMode := 3, providerId := "custom"
         this._ReadForm(&apiKey, &baseUrl, &model, &accessMode, &approvalMode, &providerId)
-        if (AiAssist.ResolveApiKey(baseUrl, apiKey) == "" || baseUrl == "") {
+        if (AiAssist.ResolveApiKey(baseUrl, apiKey, providerId) == "" || baseUrl == "") {
             Toast.Warning(GetLang("请填写 API Key 与 API URL"))
             return
         }
