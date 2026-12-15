@@ -449,7 +449,7 @@ class SearchComboGui {
             . '<Image Name="' this._TN(n, "Image") '" Stretch="Uniform" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/></Border>'
             . '<Button Name="' this._TN(n, "ProcessBtn") '" Width="24" Height="24" MinHeight="24" Padding="0" Margin="2"'
             . ' VerticalAlignment="Top" HorizontalAlignment="Right" Cursor="Hand" FontSize="15"'
-            . ' FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Content="' Chr(0xE70F) '" ToolTip="' GetLang("图片编辑") '"'
+            . ' FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Content="' Chr(0xE712) '" ToolTip="' GetLang("多点") '"'
             . ' Foreground="{DynamicResource TextMain}" Background="{DynamicResource BgColor}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1">'
             . this._ThemeHoverBtnStyle()
             . '</Button></Grid></Canvas></Grid></Grid>'
@@ -461,8 +461,8 @@ class SearchComboGui {
             . '<ComboBox Name="' this._TN(n, "ImagePath") '" Grid.Column="0" Height="28" MinHeight="28" VerticalAlignment="Center" HorizontalAlignment="Stretch" IsEditable="True" FontSize="' fs '"'
             . ' Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1"/>'
             . '<Button Name="' this._TN(n, "ScreenshotBtn") '" Grid.Column="2" Width="28" Height="28" MinHeight="28" Padding="0" Cursor="Hand"'
-            . ' FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="' fs '" Content="' Chr(0xE7A8) '"'
-            . ' ToolTip="' GetLang("截图") '" Foreground="{DynamicResource TextMain}"'
+            . ' FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="' fs '" Content="' Chr(0xE8B9) '"'
+            . ' ToolTip="' GetLang("图片编辑") '" Foreground="{DynamicResource TextMain}"'
             . ' Background="{DynamicResource BgColor}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1"/>'
             . '<Button Name="' this._TN(n, "ImageSelectBtn") '" Grid.Column="4" Width="28" Height="28" MinHeight="28" Padding="0" Cursor="Hand"'
             . ' FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="' fs '" Content="' Chr(0xE8E5) '"'
@@ -567,7 +567,7 @@ class SearchComboGui {
         this._Bind(this._TN(n, "StartPosY"), "LostFocus", ObjBindMethod(this, "RefreshPreviewArea"))
         this._Bind(this._TN(n, "EndPosX"), "LostFocus", ObjBindMethod(this, "RefreshPreviewArea"))
         this._Bind(this._TN(n, "EndPosY"), "LostFocus", ObjBindMethod(this, "RefreshPreviewArea"))
-        this._Bind(this._TN(n, "ScreenshotBtn"), "Click", ObjBindMethod(this, "OnScreenShotBtnClick", n))
+        this._Bind(this._TN(n, "ScreenshotBtn"), "Click", ObjBindMethod(this, "OnClickNewImageEditorBtn", n))
         this._Bind(this._TN(n, "ImageSelectBtn"), "Click", ObjBindMethod(this, "OnClickSetPicBtn", n))
         this._Bind(this._TN(n, "ImageClearBtn"), "Click", ObjBindMethod(this, "OnClickClearPicBtn", n))
         this._Bind(this._TN(n, "ImagePath"), "TextChanged", ObjBindMethod(this, "OnImagePathChanged", n))
@@ -583,7 +583,7 @@ class SearchComboGui {
         on := matchMode == "super"
             || (matchMode == "multi" && points.Length >= 1)
         btn := this._TN(n, "ProcessBtn")
-        try this.ui.Update(btn, "Content", Chr(0xE70F))
+        try this.ui.Update(btn, "Content", Chr(0xE712))
         try this.ui.Update(btn, "Tag", on ? "1" : "0")
         try this.ui.Update(btn, "ToolTip", on
             ? (matchMode == "super"
@@ -646,11 +646,36 @@ class SearchComboGui {
         seeds := path != "" && t.HasOwnProp("MultiPointSeedData") ? t.MultiPointSeedData : []
         tol := path != "" && t.HasOwnProp("MultiPointTolerance") ? t.MultiPointTolerance : 8
         mode := path != "" ? SearchMatchMode(t) : ""
+        superSeeds := path != "" ? SearchSuperMultiPointSeedData(t) : []
+        superTol := path != "" && t.HasOwnProp("SuperMultiPointTolerance") ? t.SuperMultiPointTolerance : 8
+        ignoreData := path != "" ? SearchSuperMultiPointIgnoreData(t) : ""
+        this.ImageProcessGui := ImageProcessGui()
+        this.ImageProcessGui.OwnerHwnd := this.Hwnd()
+        this.ImageProcessGui.SureAction := ObjBindMethod(this, "OnSearchImageEdited", this._windowToken, t, n)
+        this.ImageProcessGui.AllowMultiPoint := !t.IsAll
+        this.ImageProcessGui.ShowGui(path, points, seeds, tol, mode, superSeeds, superTol, ignoreData)
+    }
+
+    OnClickNewImageEditorBtn(n, *) {
+        if (!IsObject(this.ui) || n < 1 || n > this.TargetList.Length)
+            return
+        if (IsObject(this.ImageProcessGui) && IsObject(this.ImageProcessGui.ui)) {
+            try WinActivate("ahk_id " this.ImageProcessGui.ui.wpfHwnd)
+            return
+        }
+        path := String(this.ui.Query(this._TN(n, "ImagePath")))
+        if (!FileExist(path))
+            path := ""
+        t := this.TargetList[n]
+        points := path != "" && t.HasOwnProp("MultiPointData") ? t.MultiPointData : []
+        seeds := path != "" && t.HasOwnProp("MultiPointSeedData") ? t.MultiPointSeedData : []
+        tol := path != "" && t.HasOwnProp("MultiPointTolerance") ? t.MultiPointTolerance : 8
+        mode := path != "" ? SearchMatchMode(t) : ""
         this.ImageProcessGui := ToolImageGui.ShowSearch(this.Hwnd(), path, points, seeds, tol, mode
             , ObjBindMethod(this, "OnSearchImageEdited", this._windowToken, t, n))
     }
 
-    OnSearchImageEdited(windowToken, target, n, path, points, seeds, tolerance, mode) {
+    OnSearchImageEdited(windowToken, target, n, path, points, seeds, tolerance, mode, superSeeds := "", superTol := 8, ignoreData := "") {
         if (this._closed || !IsObject(this.ui) || windowToken != this._windowToken
             || n > this.TargetList.Length || this.TargetList[n] != target)
             return

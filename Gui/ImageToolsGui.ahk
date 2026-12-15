@@ -204,7 +204,7 @@ class RmtImageTools {
 
 class ToolImageGui {
     static instances := Map()
-    static Operations := Map("crop", "裁剪", "cutout", "抠图", "resize", "缩放", "rotate", "旋转", "flip", "翻转", "replace", "颜色替换", "background", "背景替换", "watermark", "水印", "multi", "多点找图")
+    static Operations := Map("crop", "裁剪", "cutout", "抠图", "resize", "缩放", "rotate", "旋转", "flip", "翻转", "replace", "颜色替换", "background", "背景替换", "watermark", "水印", "multi", "多点找图", "super", "超多点")
     static Order := ["crop", "cutout", "resize", "rotate", "flip", "replace", "background", "watermark"]
     static Formats := Map("PNG", "png", "JPEG", "jpg", "BMP", "bmp", "TIFF", "tif")
     ui := ""
@@ -262,7 +262,8 @@ class ToolImageGui {
             inst.LoadSource(path)
         inst.SearchPoints := points.Clone(), inst.SearchSeeds := seeds.Clone()
         inst.SearchTolerance := tolerance
-        inst.SearchMode := matchMode == "multi" && allowMultiPoint && points.Length ? "multi" : ""
+        inst.SearchMode := (matchMode == "multi" && allowMultiPoint && points.Length) ? "multi"
+            : (matchMode == "super" && allowMultiPoint && seeds.Length) ? "super" : ""
         inst.SavePointState()
         inst.ClearCanvasEdits()
         inst.RenderCanvasEdits()
@@ -271,7 +272,7 @@ class ToolImageGui {
 
     IsEditor() => this.kind != "compress"
     OperationOrder() => this.kind == "search"
-        ? (this.AllowMultiPoint ? ["crop", "cutout", "resize", "rotate", "flip", "replace", "multi"]
+        ? (this.AllowMultiPoint ? ["crop", "cutout", "resize", "rotate", "flip", "replace", "multi", "super"]
             : ["crop", "cutout", "resize", "rotate", "flip", "replace"])
         : ToolImageGui.Order
 
@@ -404,6 +405,10 @@ class ToolImageGui {
                 switch mode {
                     case "multi":
                         this.AddLiveSlider(panel, "匹配数量", "ImageMatchCount", 1, 8, 3, 1)
+                        panel.ToolTip(GetLang("拖动点位选择颜色与相对位置；相似度沿用搜索指令。")
+                            . "`n" GetLang("所有点位共同匹配，改变图片后需重新选点。"))
+                    case "super":
+                        this.AddLiveSlider(panel, "匹配数量", "ImageSuperMatchCount", 1, 8, 3, 1)
                         panel.ToolTip(GetLang("拖动点位选择颜色与相对位置；相似度沿用搜索指令。")
                             . "`n" GetLang("所有点位共同匹配，改变图片后需重新选点。"))
                     case "crop":
@@ -1297,8 +1302,8 @@ class ToolImageGui {
     ApplyCanvasEdits() {
         this.busy := true, this.dragging := false
         try {
-            if (this.mode == "multi") {
-                this.OnPointsApplied(this.canvasPoints, this.canvasSeeds, this.SearchTolerance, "multi")
+            if (this.mode == "multi" || this.mode == "super") {
+                this.OnPointsApplied(this.canvasPoints, this.canvasSeeds, this.SearchTolerance, this.mode)
                 return
             }
             output := RmtImageTools.WorkDir() "\result.png"
