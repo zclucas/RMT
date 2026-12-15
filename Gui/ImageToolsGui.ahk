@@ -346,6 +346,9 @@ class ToolImageGui {
             this.ui.OnEvent("ImageAngle", "ValueChanged", ObjBindMethod(this, "OnAngleChanged"))
             this.ui.OnEvent("ImageAngleValue", "TextChanged", ObjBindMethod(this, "OnAngleTextChanged"))
             this.ui.OnEvent("ImageMatchCount", "ValueChanged", ObjBindMethod(this, "OnMatchCountChanged"))
+            this.ui.OnEvent("BtnAutoMatchLean", "Click", ObjBindMethod(this, "OnAutoMatchPoints", 0))
+            this.ui.OnEvent("BtnAutoMatchBalanced", "Click", ObjBindMethod(this, "OnAutoMatchPoints", 1))
+            this.ui.OnEvent("BtnAutoMatchStrict", "Click", ObjBindMethod(this, "OnAutoMatchPoints", 2))
             this.ui.OnEvent("ImageScale", "ValueChanged", ObjBindMethod(this, "OnScaleChanged"))
             this.ui.OnEvent("ImageFlip", "SelectionChanged", ObjBindMethod(this, "QueueLivePreview"))
             for name in ["ImageWidth", "ImageHeight"]
@@ -405,6 +408,9 @@ class ToolImageGui {
                 switch mode {
                     case "multi":
                         this.AddLiveSlider(panel, "匹配数量", "ImageMatchCount", 1, 8, 3, 1)
+                        this.IconButton(panel, "BtnAutoMatchLean", 0xE721, "精简匹配").Margin("0,2,4,0")
+                        this.IconButton(panel, "BtnAutoMatchBalanced", 0xE721, "均衡匹配").Margin("0,2,4,0")
+                        this.IconButton(panel, "BtnAutoMatchStrict", 0xE721, "严格匹配").Margin("0,2,0,0")
                         panel.ToolTip(GetLang("拖动点位选择颜色与相对位置；相似度沿用搜索指令。")
                             . "`n" GetLang("所有点位共同匹配，改变图片后需重新选点。"))
                     case "super":
@@ -564,6 +570,52 @@ class ToolImageGui {
             this.EnsureMatchPoints(count)
             this.SyncHistoryButtons()
         }
+    }
+
+    OnAutoMatchPoints(profile, *) {
+        if (this.closed || this.busy || this.mode != "multi" || this.source == "" || !this.HasProp("width"))
+            return
+        if (!AutoMatchPointsApiReady()) {
+            RmtDialog.Info(GetLang("当前 OpenCV 插件不支持自动选点"), this.title, this.ui.wpfHwnd)
+            return
+        }
+        tolerance := IsNumber(this.SearchTolerance) ? Min(255, Max(0, Integer(this.SearchTolerance))) : 8
+        output := Buffer(16384, 0)
+        ret := 0
+        try ret := DllCall("RMT_OpenCV.dll\AutoMatchImageMultiPoints", "Str", this.Current()
+            , "Int", profile, "Int", tolerance, "Ptr", output.Ptr, "Int", output.Size // 2, "CDecl Int")
+        catch {
+            RmtDialog.Info(GetLang("自动选点失败"), this.title, this.ui.wpfHwnd)
+            return
+        }
+        if (ret <= 0) {
+            err := GetImageLastErrorText()
+            RmtDialog.Info(err != "" ? err : GetLang("自动选点失败"), this.title, this.ui.wpfHwnd)
+            return
+        }
+        points := []
+        for token in StrSplit(StrGet(output, "UTF-16"), ";") {
+            parts := StrSplit(token, ",")
+            if (parts.Length == 3 && RegExMatch(parts[1], "^\d+$") && RegExMatch(parts[2], "^\d+$")
+                && RegExMatch(parts[3], "i)^[0-9A-F]{6}$"))
+                points.Push({X:Integer(parts[1]), Y:Integer(parts[2]), Color:StrUpper(parts[3])})
+        }
+        if (!points.Length) {
+            RmtDialog.Info(GetLang("自动选点失败"), this.title, this.ui.wpfHwnd)
+            return
+        }
+        this.pendingUndo.Push(this.CanvasEditState()), this.pendingRedo := []
+        this.canvasPoints := points
+        this.canvasSeeds := this.canvasPoints.Clone()
+        shown := Min(8, Max(1, points.Length))
+        this._liveGuard := true
+        try {
+            this.ui.Update("ImageMatchCount", "Value", shown)
+            this.ui.Update("ImageMatchCountValue", "Text", shown)
+        } finally this._liveGuard := false
+        this.SyncHistoryButtons()
+        this.RenderCanvasEdits()
+        this.ui.Update("ImageStatus", "Text", Format(GetLang("多点找色：{} 个点"), points.Length))
     }
 
     PointColor(x, y) {

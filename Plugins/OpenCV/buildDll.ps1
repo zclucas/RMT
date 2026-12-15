@@ -47,21 +47,32 @@ if (Test-Path $localLib) {
 } else {
     $opencvLib = Join-Path "C:\opencv\build\$Arch\vc16\lib" "opencv_world481.lib"
 }
-# include 路径（本地优先，其次环境变量，最后默认）
-$includeDir = $null
-$candidateIncludes = @(
-    Join-Path $PSScriptRoot "..\..\opencv\build\include"
-)
-if ($env:OPENCV_INCLUDE) { $candidateIncludes += $env:OPENCV_INCLUDE }
-if ($env:OPENCV_DIR) { $candidateIncludes += (Join-Path $env:OPENCV_DIR "include") }
-$candidateIncludes += "C:\opencv\build\include"
-foreach ($dir in $candidateIncludes) {
-    if ($dir -and (Test-Path $dir)) {
-        $includeDir = $dir
-        break
+# include 路径（本地源码/安装目录优先，其次环境变量，最后默认）
+$includeDirs = @()
+$worldDir = Join-Path $PSScriptRoot "world"
+$distInclude = Join-Path $worldDir "dist_$Arch\include"
+$srcInclude = Join-Path $worldDir "src\opencv\include"
+if (Test-Path $distInclude) {
+    $includeDirs += $distInclude
+} elseif (Test-Path $srcInclude) {
+    # 未安装时直接引用源码树的头文件与构建目录生成的配置头
+    $includeDirs += $srcInclude
+    $buildInc = Join-Path $worldDir "build_$Arch"
+    if (Test-Path $buildInc) { $includeDirs += $buildInc }
+    foreach ($mod in @("core", "imgproc", "imgcodecs", "highgui", "dnn")) {
+        $modInc = Join-Path $worldDir "src\opencv\modules\$mod\include"
+        if (Test-Path $modInc) { $includeDirs += $modInc }
     }
+} elseif ($env:OPENCV_INCLUDE) {
+    $includeDirs += $env:OPENCV_INCLUDE
+} elseif ($env:OPENCV_DIR) {
+    $includeDirs += (Join-Path $env:OPENCV_DIR "include")
+} elseif (Test-Path "C:\opencv\build\include") {
+    $includeDirs += "C:\opencv\build\include"
+} else {
+    $includeDirs += "C:\opencv\build\include"
 }
-if (-not $includeDir) { $includeDir = "C:\opencv\build\include" }
+$includeDir = $includeDirs[0]
 
 # 源文件和构建目录
 $SrcFile = Join-Path $PSScriptRoot "RMT_OpenCv.cpp"
@@ -107,7 +118,7 @@ if (-not (Test-Path $opencvLib)) {
     Read-Host "按回车退出"; Pop-Location; exit 1
 }
 Write-Host "[OK] OpenCV lib: $opencvLib" -ForegroundColor Green
-Write-Host "[OK] Include:   $includeDir" -ForegroundColor Green
+Write-Host "[OK] Include:   $($includeDirs -join '; ')" -ForegroundColor Green
 
 # ==================== 创建目录 ====================
 New-Item -ItemType Directory -Path $BuildDir -Force | Out-Null
@@ -120,8 +131,9 @@ $objFile = Join-Path $BuildDir "RMT_OpenCv.obj"
 Write-Host ""
 Write-Host "[1/3] 正在编译 RMT_OpenCv.cpp ($Arch) ..." -ForegroundColor Green
 
+$includeArgs = ($includeDirs | ForEach-Object { "/I `"$_`"" }) -join " "
 $compileCmd = @"
-chcp 65001 >nul && call "$VcVarsBat" >nul 2>&1 && cl /c /EHsc /std:c++17 /O2 /MD /utf-8 /D "WIN32" /D "_WINDOWS" /D "NDEBUG" /D "IMAGEFINDER_EXPORTS" /I "$includeDir" /Fo"$objFile" "$SrcFile"
+chcp 65001 >nul && call "$VcVarsBat" >nul 2>&1 && cl /c /EHsc /std:c++17 /O2 /MD /utf-8 /D "WIN32" /D "_WINDOWS" /D "NDEBUG" /D "IMAGEFINDER_EXPORTS" $includeArgs /Fo"$objFile" "$SrcFile"
 "@
 
 cmd /c $compileCmd

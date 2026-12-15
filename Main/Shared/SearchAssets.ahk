@@ -1,10 +1,34 @@
 SaveClipToBitmap(filePath) {
     ; 保存位图到文件; 检查剪切板中是否有位图
-    if !DllCall("IsClipboardFormatAvailable", "uint", 2)  ; 2 是 CF_BITMAP
+    if (!DllCall("IsClipboardFormatAvailable", "uint", 2)  ; 2 是 CF_BITMAP
+        && !DllCall("IsClipboardFormatAvailable", "uint", 8))  ; 8 是 CF_DIB
     {
         RMTErrorShow(GetLang("剪切板中没有位图"), RMT_LV_WARN, "宏")
+        return false
     }
 
+    ; 截图工具刚写入剪贴板时数据可能尚未就绪，转换失败时短暂重试。
+    pBitmap := 0
+    reason := ""
+    loop 5 {
+        pBitmap := ClipboardToGdipBitmap(&reason)
+        if (pBitmap)
+            break
+        if (A_Index < 5)
+            Sleep(40)
+    }
+    if (!pBitmap) {
+        RMTErrorShow(GetLang(reason), RMT_LV_WARN, "宏")
+        return false
+    }
+
+    status := Gdip_SaveBitmapToFile(pBitmap, filePath)
+    Gdip_DisposeImage(pBitmap)
+    return (status = 0 && FileExist(filePath)) ? true : false
+}
+
+ClipboardToGdipBitmap(&reason) {
+    reason := ""
     ; 剪贴板可能正被复制来源或其他应用短暂占用。
     opened := false
     loop 6 {
@@ -15,30 +39,87 @@ SaveClipToBitmap(filePath) {
             Sleep(20)
     }
     if !opened {
-        RMTErrorShow(GetLang("无法打开剪切板"), RMT_LV_WARN, "宏")
-        return
+        reason := "无法打开剪切板"
+        return 0
     }
 
     ; 在剪贴板仍打开时复制位图，防止来源变更导致句柄失效。
+    hBitmap := 0
+    pBitmap := 0
     try {
         hBitmap := DllCall("GetClipboardData", "uint", 2, "ptr")  ; 2 是 CF_BITMAP
-        pBitmap := hBitmap ? Gdip_CreateBitmapFromHBITMAP(hBitmap) : 0
+        if hBitmap
+            pBitmap := Gdip_CreateBitmapFromHBITMAP(hBitmap)
     } finally DllCall("CloseClipboard")
-    if !hBitmap {
-        RMTErrorShow(GetLang("无法获取位图句柄"), RMT_LV_WARN, "宏")
-        return
+
+    ; 剪贴板合成的 CF_BITMAP 偶尔无法被 GDI+ 转换，改用 CF_DIB 像素直接构造。
+    if (!pBitmap)
+        pBitmap := ClipboardDibToGdip()
+    if (!pBitmap)
+        reason := hBitmap ? "无法创建 GDI+ 位图对象" : "无法获取位图句柄"
+    return pBitmap
+}
+
+ClipboardDibToGdip() {
+    if !DllCall("IsClipboardFormatAvailable", "uint", 8)  ; 8 是 CF_DIB
+        return 0
+    opened := false
+    loop 6 {
+        opened := DllCall("OpenClipboard", "ptr", 0)
+        if opened
+            break
+        if (A_Index < 6)
+            Sleep(20)
     }
+    if !opened
+        return 0
 
-    if !pBitmap {
-        RMTErrorShow(GetLang("无法创建 GDI+ 位图对象"), RMT_LV_WARN, "宏")
-        return
+    pBitmap := 0
+    hMem := 0
+    pData := 0
+    try {
+        hMem := DllCall("GetClipboardData", "uint", 8, "ptr")
+        pData := hMem ? DllCall("GlobalLock", "ptr", hMem, "ptr") : 0
+        if (!pData)
+            return 0
+        biSize := NumGet(pData, 0, "uint")
+        width := NumGet(pData, 4, "int")
+        height := NumGet(pData, 8, "int")
+        planes := NumGet(pData, 12, "ushort")
+        bpp := NumGet(pData, 14, "ushort")
+        compression := NumGet(pData, 16, "uint")
+        if (biSize < 40 || width <= 0 || height == 0 || planes != 1
+            || compression != 0 || (bpp != 24 && bpp != 32))
+            return 0
+        topDown := height < 0
+        height := Abs(height)
+        stride := ((width * bpp + 31) // 32) * 4
+        src := pData + biSize
+        fmt := bpp == 32 ? 0x22009 : 0x21808  ; Format32bppRGB / Format24bppRGB
+        pBitmap := Gdip_CreateBitmap(width, height, fmt)
+        if (!pBitmap)
+            return 0
+        lockStride := 0, scan0 := 0, bitmapData := ""
+        lockErr := Gdip_LockBits(pBitmap, 0, 0, width, height, &lockStride, &scan0, &bitmapData, 3, fmt)
+        if (lockErr || !scan0) {
+            Gdip_DisposeImage(pBitmap)
+            return 0
+        }
+        try {
+            copyBytes := Min(stride, Abs(lockStride))
+            loop height {
+                row := A_Index - 1
+                srcRow := topDown ? row : height - 1 - row
+                DllCall("RtlMoveMemory", "ptr", scan0 + row * Abs(lockStride)
+                    , "ptr", src + srcRow * stride, "uptr", copyBytes)
+            }
+        } finally Gdip_UnlockBits(pBitmap, &bitmapData)
+    } finally {
+        if (pData)
+            DllCall("GlobalUnlock", "ptr", hMem)
+        DllCall("CloseClipboard")
     }
-
-    ; 保存位图到文件
-    Gdip_SaveBitmapToFile(pBitmap, filePath)
-
-    ; 释放 GDI+ 位图对象
-    Gdip_DisposeImage(pBitmap)
+    return pBitmap
 }
 
 GetImageSize(imageFile) {

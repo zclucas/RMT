@@ -1191,14 +1191,15 @@ class SearchProGui {
             return
         }
         if DllCall("IsClipboardFormatAvailable", "uint", 8) {
+            SetTimer(this.CheckClipboardAction, 0)
             imageSerial := GetNextImageSerial()
             filePath := A_WorkingDir "\Setting\" MySoftData.CurSettingName "\Images\ScreenShot\" imageSerial ".png"
-            SaveClipToBitmap(filePath)
+            if (!SaveClipToBitmap(filePath))
+                return
             this._ResetImageProcessForNewImage()
             this._SetImage(filePath)
             this.Data.SearchImagePath := filePath
             this.ui.Update("ImagePathCon", "Text", filePath)
-            SetTimer(this.CheckClipboardAction, 0)
         }
     }
 
