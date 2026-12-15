@@ -2077,7 +2077,7 @@ body{font-family:"Microsoft YaHei","PingFang SC",Arial,sans-serif;background:#f5
 <h3>📌 功能</h3>
 <ol>
 <li><strong>列表数据</strong>：创建、改写或查询一组按顺序排列的值。</li>
-<li><strong>嵌套数组</strong>：子索引选择要操作的内层数组。选中内层数组后，再用「索引」指定其中的元素。</li>
+<li><strong>嵌套数组</strong>：勾选「子数组」并填写它在原数组中的序号，再用「索引」指定其中的元素。</li>
 </ol>
 <h3>🧩 类型说明</h3>
 <table>
@@ -2127,7 +2127,7 @@ body{font-family:"Microsoft YaHei","PingFang SC",Arial,sans-serif;background:#f5
 <h3>⚙️ 配置参数</h3>
 <ol>
 <li><strong>数组名</strong>：要操作的数组。</li>
-<li><strong>子索引</strong>：<code>0</code> 表示操作整个数组（一维数组时保持 0）；填 <code>N</code> 表示操作第 N 项。数组元素的下标从 <strong>1</strong> 开始，和子索引的 <code>0</code> 不是同一套含义。</li>
+<li><strong>子数组</strong>：默认不勾选，直接操作原数组。勾选后可填写序号（默认 1）或选择变量。</li>
 <li><strong>参数</strong>：随类型变化，可能是要写入的值、要查找的值，或下标。</li>
 <li><strong>保存类型 / 名称</strong>：「包含」「长度」写入变量。取出普通值时选「变量」，取出内层数组时选「数组」。</li>
 <li><strong>忽略已存在</strong>：创建时如果这个数组名已经有了，可以跳过，避免把旧数组清掉。</li>
@@ -2138,7 +2138,7 @@ body{font-family:"Microsoft YaHei","PingFang SC",Arial,sans-serif;background:#f5
 <p>💡 <strong>插入位置</strong><br>例如数组已有 3 项，索引 <code>1</code> 在开头插入，索引 <code>4</code> 在末尾插入。元素索引 <code>0</code> 或越界时跳过操作。</p>
 </blockquote>
 <ol>
-<li><strong>下标从 1</strong>：第 1 个元素的下标是 1，不是 0。子索引填 <code>0</code> 表示「整个数组」，不是「第 0 个元素」。</li>
+<li><strong>下标从 1</strong>：第 1 个元素的下标是 1，不是 0。例如勾选「子数组」并填 2，「索引」填 1，就会访问原数组第 2 项中的第 1 个元素。</li>
 <li><strong>输出展开</strong>：输出指令里用 <code>{ε数组名}</code> 可以把数组内容展开成文本。</li>
 <li><strong>全局</strong>：数组和变量一样是全局的，所有宏共用同一个名字。</li>
 </ol>
@@ -2194,6 +2194,10 @@ body{font-family:"Microsoft YaHei","PingFang SC",Arial,sans-serif;background:#f5
 <td>查找并替换。可以按普通文本匹配，也可以按正则匹配。</td>
 </tr>
 <tr>
+<td><strong>JSON</strong></td>
+<td>「数组转JSON」将指定数组转成 JSON 文本并写入变量。「JSON转数组」读取文本或变量中的 JSON 数组，写入目标数组。</td>
+</tr>
+<tr>
 <td><strong>去除空格</strong></td>
 <td>去掉前面、后面、前后两侧，或去掉全部空白字符。</td>
 </tr>
@@ -2218,18 +2222,22 @@ body{font-family:"Microsoft YaHei","PingFang SC",Arial,sans-serif;background:#f5
 <ol>
 <li><strong>文本来源</strong>：可填写文本或选择变量。填写值恰好是存在的变量名时，优先使用变量当前值。文本拼接默认使用「自定义」，选择「数组」后可指定数组名和拼接符号。</li>
 <li><strong>类型选项 / 类型参数</strong>：随上面的处理类型变化，例如分隔符、每段长度、查找文本、替换文本、正则。</li>
-<li><strong>保存名称</strong>：「文本分割」「文本提取」及「提取所有时间量」写入数组，其余类型写入变量。</li>
+<li><strong>保存名称</strong>：「文本分割」「文本提取」「JSON转数组」及「提取所有时间量」写入数组，其余类型写入变量。</li>
 <li><strong>备注</strong>：写在指令串序列号后面，只用于辨认。</li>
 <li><strong>拼接符号</strong>：默认为 <code>-</code>，可输入其他符号，也可选择制表符、回车、换行、回车换行或当前剪切板。选择剪切板时，执行指令时读取剪切板文本。</li>
 </ol>
 <h3>💡 特别说明</h3>
+<blockquote>
+<p>💡 <strong>JSON 转换</strong><br>
+支持嵌套数组，例如 ["A",[1,2]]。导入时 true、false、null 分别转为 1、0、空字符串。输入格式错误或包含对象时，保留原结果。</p>
+</blockquote>
 <blockquote>
 <p>💡 <strong>替换与提取</strong><br>正则替换可在替换文本中用 <code>$1</code> 引用捕获组。正则提取收集完整匹配，找不到时写入空数组。</p>
 </blockquote>
 <ol>
 <li><strong>分割结果</strong>：切开后一般是多段，通常保存到数组，再用「数组」指令按位置取值。</li>
 <li><strong>时间戳</strong>：可使用「当前时间戳」、时间戳数值或变量。「提取时间量」返回选定部分的整数。「提取所有时间量」按年、月、日、时、分、秒、毫秒的顺序写入数组。</li>
-<li><strong>自定义格式</strong>：勾选所需时间量，可拖动重新排序，并填写各项后面的文字或分隔符。</li>
+<li><strong>自定义格式</strong>：浅色底纹表示时间量已启用。勾选、拖动排序或修改分隔符时，「处理方式」右侧会预览结果。运行时时间戳或尚未赋值的变量使用当前时间预览。</li>
 </ol>
 <h3>🧾 指令格式</h3>
 <ul>
@@ -5110,11 +5118,15 @@ node Docs/Web/JS/SingleHtml.js
     <div class="page hidden" id="page84" data-route="更新日志/RMTv1.3F7更新内容" data-group="更新日志"><div class="content"><h1>RMTv1.3F7更新内容</h1>
 <h3>新增</h3>
 <ul>
+<li><strong>文本处理</strong>：支持数组与 JSON 文本双向转换。</li>
 <li><strong>实时字幕</strong>：基于 MSVC C++23 核心与 Whisper，支持系统/麦克风双语实时翻译。</li>
 </ul>
 <h3>优化</h3>
 <ul>
 <li><strong>按键</strong>：合并后台按键，支持屏幕和目标窗口。</li>
+<li><strong>文本处理</strong>：自定义时间格式突出勾选状态，支持实时预览和拖动排序。</li>
+<li><strong>指令图标</strong>：统一变量图标，区分数组各字段。</li>
+<li><strong>数组指令</strong>：勾选后可指定子数组，悬停查看用法。</li>
 <li><strong>实时字幕</strong>：优化 WinHTTP 连接复用、分桶队列调度与音频重采样。</li>
 </ul>
 <h3>修复</h3>

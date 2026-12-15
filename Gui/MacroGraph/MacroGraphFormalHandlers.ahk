@@ -712,8 +712,8 @@ class MacroGraphFormalHandlersMixin {
                 if (data.ArgsType == newMode)
                     return
                 data.ArgsType := newMode, data.ArgsName := TextOpsDefaultArgs(tt, newMode)
-                if (tt == "文本拼接")
-                    data.Name := ""
+                if (tt == "文本拼接" || tt == "JSON")
+                    data.Name := TextOpsDefaultSource(tt, newMode)
                 if (tt == "文本替换")
                     data.MatchType := newMode
                 if (tt == "时间戳处理" && newMode == "提取时间量")
@@ -741,7 +741,7 @@ class MacroGraphFormalHandlersMixin {
         } else if (state.Has(ctrl)) {
             val := state[ctrl]
             if (ctrl == "TxtName_" id && (val != "" || data.Type == "文本拼接")) {
-                newVal := (data.Type == "文本拼接" && data.ArgsType == "数组") ? Trim(val) : GetBuiltinVarName(Trim(val))
+                newVal := TextOpsArraySource(data.Type, data.ArgsType) ? Trim(val) : GetBuiltinVarName(Trim(val))
                 if (data.Name != newVal)
                     data.Name := newVal, hasChange := true
             } else if (ctrl == "TxtArgsName_" id && (val != "" || data.Type == "文本拼接")) {
@@ -847,8 +847,13 @@ class MacroGraphFormalHandlersMixin {
             data.Name := GetVarName(state["ArrName_" id])
         if (state.Has("ArrInit_" id))
             data.InitArr := this._FormalParseInitArr(state["ArrInit_" id])
-        if (state.Has("ArrMain_" id) && state["ArrMain_" id] != "")
-            data.MainIndex := GetVarName(state["ArrMain_" id])
+        if (!this._FormalReadToggle(state, "ArrUseSub_" id, data.MainIndex != 0))
+            data.MainIndex := 0
+        else if (state.Has("ArrMain_" id) || ctrl == "ArrUseSub_" id) {
+            ; 点击勾选框时事件可能只携带勾选状态。
+            mi := state.Has("ArrMain_" id) ? state["ArrMain_" id] : this.ui.Query("ArrMain_" id)
+            data.MainIndex := mi == "" ? 1 : GetVarName(mi)
+        }
         if (state.Has("ArrArgsIdx_" id) && state["ArrArgsIdx_" id] != "")
             data.ArgsIndex := GetVarName(state["ArrArgsIdx_" id])
         if (state.Has("ArrArgsName_" id) && state["ArrArgsName_" id] != "")
@@ -1380,7 +1385,7 @@ class MacroGraphFormalHandlersMixin {
     }
 
     _FormalTextOpsSourceOptions(type, mode) {
-        if (type == "文本拼接" && mode == "数组")
+        if (TextOpsArraySource(type, mode))
             return GetArrayVariableNames()
         return type == "时间戳处理" ? GetGuiVarArr("timeVars", "timestamp") : GetGuiVarArr("text")
     }
@@ -1411,9 +1416,9 @@ class MacroGraphFormalHandlersMixin {
     }
 
     _RefreshTextOpsFields(id, type, mode, source, args) {
-        isArraySource := type == "文本拼接" && mode == "数组"
+        isArraySource := TextOpsArraySource(type, mode)
         this.ui.Update("TxtArgsTypeLabel_" id, "Text", GetLang(type == "文本拼接" ? "文本来源" : "处理方式"))
-        this.ui.Update("TxtNameLabel_" id, "Text", GetLang(isArraySource ? "数组名" : "文本变量"))
+        this.ui.Update("TxtNameLabel_" id, "Text", GetLang(isArraySource ? "数组名" : (type == "JSON" ? "文本来源" : "文本变量")))
         this.ui.Update("TxtArgsNameLabel_" id, "Text", this._FormalTextOpsArgsLabel(type, mode))
         nameControl := "TxtName_" id
         argsControl := "TxtArgsName_" id
@@ -2460,7 +2465,9 @@ class MacroGraphFormalHandlersMixin {
         this.ui.Update("ArrName_" id, "Text", an)
         this.ui.Update("ArrIgn_" id, "IsChecked", ((ign == 1 || ign == "1") && f.ShowIgn) ? "True" : "False")
         this.ui.Update("ArrInit_" id, "Text", initTxt)
-        this.ui.Update("ArrMain_" id, "Text", GetLang(mi))
+        useSubArray := mi != 0 && mi != ""
+        this.ui.Update("ArrUseSub_" id, "IsChecked", useSubArray ? "True" : "False")
+        this.ui.Update("ArrMain_" id, "Text", useSubArray ? GetLang(mi) : "1")
         this.ui.Update("ArrArgsIdx_" id, "Text", GetLang(ai))
         this.ui.Update("ArrArgsTypeCmb_" id, "SelectedIndex", this._IndexInLangArr(argsTypes, GetLang(agt)))
         ; 余下（保存类型固定/释放、参数值/保存名列表回填、各行显隐）统一交给 options 刷新

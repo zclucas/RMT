@@ -170,7 +170,9 @@ class JSON {
 					S := StrReplace(S, "`n", "\n")
 					S := StrReplace(S, "`b", "\b")
 					S := StrReplace(S, "`f", "\f")
-					S := StrReplace(S, "`v", "\v")
+					; JSON 不允许 \v 或裸控制字符，其余控制字符统一写为 Unicode 转义。
+					while RegExMatch(S, "[\x01-\x1F]", &ctrl)
+						S := StrReplace(S, ctrl[0], Format("\u{:04X}", Ord(ctrl[0])))
 					S := StrReplace(S, '"', '\"')
 					return '"' S '"'
 				default:

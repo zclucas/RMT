@@ -98,7 +98,7 @@ class ArrayGui {
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").SnapsToDevicePixels("True")
             .Style("{StaticResource RmtSingleLineTextBox}")
 
-        ; 行1：数组名 + 子索引 / 创建勾选
+        ; 行1：数组名 + 子数组 / 创建勾选
         CmdEditorForm.Label(body, "数组名").Grid_Row(1).Grid_Column(0).VerticalAlignment("Center").HorizontalAlignment("Left")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         body.Add("ComboBox").Grid_Row(1).Grid_Column(1).Name("NameCon").Height(26).MinHeight(26)
@@ -108,13 +108,9 @@ class ArrayGui {
             .SnapsToDevicePixels("True")
         mainIndexRow := body.Add("Grid").Name("MainIndexRow").Grid_Row(1).Grid_Column(3).Grid_ColumnSpan(2)
             .VerticalAlignment("Center").Visibility("Collapsed")
-        mainIndexRow.Cols(CmdEditorForm.LabelWidth(), "*")
-        CmdEditorForm.Label(mainIndexRow, "子索引").Grid_Column(0).VerticalAlignment("Center").HorizontalAlignment("Left")
-            .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-            .ToolTip(GetLang("0 表示整个数组；N 表示第 N 项子数组"))
-        mainIndexRow.Add("ComboBox").Grid_Column(1).Name("MainIndexCon").Height(26).MinHeight(26)
-            .HorizontalAlignment("Stretch").VerticalAlignment("Center").IsEditable("True")
-            .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize())
+        CmdEditorForm.SubArrayField(mainIndexRow, "UseSubArray", "MainIndexCon", CmdEditorForm.FontSize())
+            .Height(26).MinHeight(26).HorizontalAlignment("Stretch").VerticalAlignment("Center")
+            .VerticalContentAlignment("Center")
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").SnapsToDevicePixels("True")
         body.Add("CheckBox").Grid_Row(1).Grid_Column(3).Grid_ColumnSpan(2).Name("IsIgnoreExist")
@@ -300,7 +296,9 @@ class ArrayGui {
         this._SetDDL("TypeCombo", GetLangArr(["创建", "克隆", "删除", "包含", "取值", "赋值", "插入", "追加", "移除", "移除最后", "反转", "长度"]), GetLang(this.Data.Type))
         this.ui.Update("IsIgnoreExist", "IsChecked", this.Data.IsIgnoreExist ? "True" : "False")
         this._SetCombo("NameCon", this.DLArrayArr, this.Data.Name)
-        this._SetCombo("MainIndexCon", GetGuiVarArr("count"), GetLang(this.Data.MainIndex))
+        useSubArray := this.Data.MainIndex != 0 && this.Data.MainIndex != ""
+        this.ui.Update("UseSubArray", "IsChecked", useSubArray ? "True" : "False")
+        this._SetCombo("MainIndexCon", GetGuiVarArr("count"), useSubArray ? GetLang(this.Data.MainIndex) : "1")
         this.ui.Update("InitArrCon", "Text", FormatArrayText(this.Data.InitArr))
         this._SetCombo("ArgsIndexCon", GetGuiVarArr("count"), GetLang(this.Data.ArgsIndex))
         this._SetDDL("ArgsTypeCon", GetLangArr(["变量或值", "数组"]), GetLang(this.Data.ArgsType))
@@ -520,7 +518,8 @@ class ArrayGui {
         this.Data.Type := GetLangKey(this._TypeText())
         this.Data.Name := this.ui.Query("NameCon")
         this.Data.InitArr := ParseArrayText(this.ui.Query("InitArrCon"))
-        this.Data.MainIndex := GetLangKey(this.ui.Query("MainIndexCon"))
+        mi := this.ui.Query("UseSubArray") == "True" ? GetLangKey(this.ui.Query("MainIndexCon")) : 0
+        this.Data.MainIndex := mi == "" ? 1 : mi
         this.Data.ArgsIndex := GetLangKey(this.ui.Query("ArgsIndexCon"))
         this.Data.ArgsType := GetLangKey(this.ui.Query("ArgsTypeCon"))
         this.Data.ArgsName := GetLangKey(this.ui.Query("ArgsNameCon"))

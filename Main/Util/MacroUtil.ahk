@@ -2299,6 +2299,11 @@ OnTextOps(tableItem, cmd, index) {
             TextOpsEx(Data, tableItem, index)
         case "文本替换":
             VariableCommit.Update(TextOpsReplace, Data, tableItem, index)
+        case "JSON":
+            if (Data.ArgsType == "数组转JSON")
+                VariableCommit.Update(TextOpsArrayToJson, Data, tableItem, index)
+            else if (Data.ArgsType == "JSON转数组")
+                TextOpsJsonToArray(Data, tableItem, index)
         case "时间戳处理":
             VariableCommit.Update(TextOpsTimestamp, Data, tableItem, index)
         case "去除空格":
