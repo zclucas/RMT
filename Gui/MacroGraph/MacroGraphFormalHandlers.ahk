@@ -2069,6 +2069,7 @@ class MacroGraphFormalHandlersMixin {
         type := CmdEnumWait(d.HasOwnProp("waitType") ? d.waitType : "等待变量值")
         this.ui.Update("WaitTypeSummary_" id, "Text", GetLang(type))
         this.ui.Update("WaitTimeoutSummary_" id, "Text", this._WaitTimeoutSummary(d))
+        this._FormalSetVis(id, "WaitTimeoutSummary_" id, type != "等待时间")
     }
 
     _OnWaitKeyPick(id, *) {

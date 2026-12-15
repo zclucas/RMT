@@ -84,6 +84,7 @@ CommandDefaultRules(cmd, data, defaults) {
             use("TimeoutMs TimeoutAction TimeoutStatusVar", BrowserActions.UsesTimeout(action))
         case "等待":
             kind := value("WaitType")
+            use("TimeoutMs TimeoutAction TimeoutStatusVar", kind != "等待时间")
             use("Conditions ConditionLogic", kind == "等待变量值")
             use("KeyDevice KeyOptions", kind == "等待按键按下" || kind == "等待按键松开")
             use("TimeConfig", kind == "等待时间" || kind == "等待时间区间")

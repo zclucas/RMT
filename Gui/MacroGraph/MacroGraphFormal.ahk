@@ -381,6 +381,7 @@ class MacroGraphFormalMixin {
         type := d.HasOwnProp("waitType") ? CmdEnumWait(d.waitType) : "等待变量值"
         body.Add("TextBlock").Name("WaitTypeSummary_" id).Text(GetLang(type)).TextWrapping("Wrap").Foreground("{DynamicResource TextMain}").FontSize(this._MGFontSize(12))
         body.Add("TextBlock").Name("WaitTimeoutSummary_" id).Text(this._WaitTimeoutSummary(d))
+            .Visibility(type == "等待时间" ? "Collapsed" : "Visible")
             .Margin("0,5,0,0").Foreground("{DynamicResource TextMain}").FontSize(this._MGFontSize(12))
         body.Add("Button").Name("WaitEdit_" id).Content(GetLang("编辑等待条件")).Height(26).Margin("0,8,0,0")
     }

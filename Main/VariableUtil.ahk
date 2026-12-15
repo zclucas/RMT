@@ -505,7 +505,7 @@ RegisterVariableIconTypes(cmd, data) {
                 VariableKindOutput(outputs, data.%field%, kind)
             }
     }
-    if (data.HasOwnProp("TimeoutStatusVar"))
+    if (data.HasOwnProp("TimeoutStatusVar") && !(cmd == "等待" && data.WaitType == "等待时间"))
         VariableKindOutput(outputs, data.TimeoutStatusVar, "state")
     MySoftData.VariableKindSources[data.SerialStr] := outputs
     MySoftData.VariableKindsDirty := true
