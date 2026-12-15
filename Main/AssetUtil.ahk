@@ -48,7 +48,6 @@ RmtAssetsBaseUrl(tag) {
 #Include Util\VcRuntimeUtil.ahk
 #Include Util\DirectXUtil.ahk
 #Include Util\PluginUtil.ahk
-#Include Util\ThemeUtil.ahk
 
 #Include ..\Plugins\CLR\CLR.ahk
 #Include "..\Plugins\RapidOcr\RapidOcr.ahk"
@@ -62,7 +61,6 @@ RmtAssetsBaseUrl(tag) {
 #Include "..\Plugins\AhiDriver\AhiDriver.ahk"
 #Include "..\Plugins\VIIPER\VIIPER.ahk"
 #Include Util\MouseMoveUtil.ahk
-#Include Util\MouseMovePreview.ahk
 #Include Util\TomlUtil.ahk
 #Include Util\ConfigUtil.ahk
 
@@ -83,7 +81,6 @@ global WM_WORKER_TO_MASTER := 0x50A  ; Worker→主进程：任务完成/事件�
 #Include Shared\Hotkeys.ahk
 #Include Shared\RuntimeStartup.ahk
 #Include Shared\MainSettings.ahk
-#Include Shared\ThemeSettings.ahk
 #Include Shared\Diagnostics.ahk
 #Include Shared\MacroTableStorage.ahk
 #Include Shared\MacroTableRuntime.ahk

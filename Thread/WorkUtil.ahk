@@ -134,15 +134,6 @@
         }
     }
 
-    WorkPluginInit() {
-        ; 根据进程位数自动选择 x86 或 x64，失败时诊断具体原因（如缺少 VC++ 运行库）
-        ocvReason := OpenCvEnsure()
-        if (ocvReason != "")
-            GraphPoolLog("Work插件初始化", Format("OpenCV 插件初始化失败：{}", ocvReason))
-
-
-        SetTimer(CheckOcrIdle, 60000)
-    }
 }
 
 ;通信辅助函数

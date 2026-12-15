@@ -419,7 +419,17 @@ class FeedbackDiagnostics {
             }
             dpi := XAMLHost.WindowDpi(hwnd, XAMLHost.MonitorDpi(monitor))
         }
-        return "RMTv" RMT_VERSION "_" (A_PtrSize = 8 ? "x64" : "x86") " · " system " · " width "*" height " · " Round(dpi * 100 / 96) "%"
+        global MyWorkPool
+        poolInfo := ""
+        if (IsSet(MyWorkPool) && IsObject(MyWorkPool)) {
+            pool := MyWorkPool
+            poolInfo := Format(" · Worker {1}（忙 {2}，闲 {3}，启动 {4}，排队 {5}，峰值 {6}）"
+                , pool.workerMap.Count, pool.usePool.Count, pool.freePool.Count, pool.pending.Count
+                , pool.taskQueue.Size(), pool.peakWorkers)
+            if (pool.growthBlock != "" && pool.GrowthDemand())
+                poolInfo .= " " pool.growthBlock
+        }
+        return "RMTv" RMT_VERSION "_" (A_PtrSize = 8 ? "x64" : "x86") " · " system " · " width "*" height " · " Round(dpi * 100 / 96) "%" poolInfo
     }
 
     static TableLabel(table) {

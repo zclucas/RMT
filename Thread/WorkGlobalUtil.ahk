@@ -5,6 +5,7 @@
 DetectHiddenWindows true
 Persistent
 
+global WorkerLanguageCache := Map()
 global MySoftData := SoftData()
 global MainSoftData := MainConfig()     ; Worker 也需要实例化（AssetUtil/LangUtil 会引用）
 global MyMouseInfo := MouseWinData()

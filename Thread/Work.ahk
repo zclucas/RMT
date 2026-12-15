@@ -64,7 +64,20 @@ class RmtDialog {
 }
 
 #Include "..\Main\Util\Gdip_All.ahk"
-#Include "..\Gui\ImageProcessGui.ahk"
+; 采样进程只需匹配算法，不加载编辑器窗口、画布和工具。
+class SampleAlignmentWorker {
+    SampleMode := true
+    _sampleSession := 0
+    _samplePairCache := Map()
+    _sampleEdgeCache := Map()
+    _sampleEdgeCacheBytes := 0
+    _sampleEdgeCacheTick := 0
+    _sampleEdgeCacheHits := 0
+    _sampleEdgeCacheBuilds := 0
+    _sampleNativeAlignmentModules := Map()
+    #Include "..\Gui\ImageEditor\SampleAlignmentMatching.ahk"
+    #Include "..\Gui\ImageEditor\SampleAlignmentEdges.ahk"
+}
 
 if (A_Args.Length >= 3 && A_Args[1] == "--sample-align-worker") {
     prefix := A_Args[2]
@@ -78,8 +91,7 @@ if (A_Args.Length >= 3 && A_Args[1] == "--sample-align-worker") {
         token := Gdip_Startup()
         if (!token)
             throw Error("GDI+ startup failed")
-        editor := ImageProcessGui()
-        editor.SampleMode := true
+        editor := SampleAlignmentWorker()
         editor._sampleWorkerRoot := A_ScriptDir "\.."
         editor._sampleEdgeCacheLimit := Max(0, Integer(A_Args[3]))
         FileAppend("ready", readyPath, "UTF-8")
@@ -145,7 +157,6 @@ if (A_Args.Length == 4 && A_Args[1] == "--input-file") {
 
 BootWorkerConfig()          ;读配置 + 建路径 + 解析命令行（唯一序列，见 WorkUtil）
 InitWork()                  ;工作器特别初始化
-WorkPluginInit()            ;插件初始化
 
 ; 注册消息
 OnMessage(WM_MASTER_TO_WORKER, OnMasterToWorker)        ;主进程分发任务/广播通知
