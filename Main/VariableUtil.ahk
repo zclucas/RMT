@@ -172,7 +172,7 @@ GuiVariableMatches(kind, categories) {
     if (kind == "")
         return true
     for category in categories {
-        if (category == "all" || category == kind)
+        if (category == "all" || category == "custom" || category == kind)
             return true
         switch category {
             case "customX", "customY", "x", "y":
@@ -239,7 +239,7 @@ GetGuiVarArr(categories*) {
             case "all": names := GetSpecialVarArr()
             case "text": names := GetBuiltinVarNames("clipboard", "dateText", "clockText")
             case "number": names := GetBuiltinVarNames("count", "x", "y", "calendar", "hour", "minute", "second", "timestamp")
-            case "timeVars", "scalar", "state", "customX", "customY", "customText": continue
+            case "timeVars", "custom", "scalar", "state", "customX", "customY", "customText": continue
             default: names := GetBuiltinVarNames(category)
         }
         for name in names {

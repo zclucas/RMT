@@ -929,6 +929,15 @@ Interception 安装失败，可手动运行 Plugins/AhiDriver/installer/安装�
 ^（乘方）=^ (Power)
 (（左括号）=(Più tardi)
 )（右括号）=) (Right parentesi)
+常用=Generale
+坐标=Coordinate
+来源类型=Origine
+加=Somma
+减=Sottrai
+计算两点直线距离，结果保留两位小数。=Distanza in linea retta tra i due punti, arrotondata a due decimali.
+按宏运行当天的时刻转换为毫秒时间戳。=Converte l’ora del giorno di esecuzione della macro in un timestamp in millisecondi.
+时刻格式应为 00:00:00 至 23:59:59=Inserisci un orario tra 00:00:00 e 23:59:59.
+运行时计算=Calcolo durante l’esecuzione
 运算符=Operatori
 数值处理=Processo di numero
 四舍五入=Tondo

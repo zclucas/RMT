@@ -62,6 +62,9 @@ EvaluateExpression(expression, resolveValue := "", validateOnly := false, &varia
     result := ParseAddSub(tokens, &pos)
     if (pos <= tokens.Length)
         throw OperationExpressionSyntaxError("表达式包含多余内容")
+    ; 坐标页的独立结果固定显示两位，复合表达式继续按数值计算。
+    if (result != "" && tokens[1] == "distance" && RegExMatch(expression, "^distance\((?:[^(){}]|\{[^{}]+\})*\)$"))
+        return Format("{:.2f}", result)
     ; 计算过程中保留浮点精度，输出时去除浮点表示的尾差。
     if (result is Float)
         return (Abs(result) > 1.79769313486231e308) ? Format("{:.17g}", result) : Format("{:.15g}", result)
@@ -183,7 +186,7 @@ ParseAddSub(tokens, &pos) {
         decreases := (op == "+") ? next < 0 : next > 0
         if (result is Integer && next != 0 && (result < value) != decreases)
             result := (op == "+") ? Float(value) + next : Float(value) - next
-        value := OperationIntegerBoundary(CheckOperationNumberRange(result))
+        value := CheckOperationNumberRange(result)
     }
     return value
 }
@@ -205,20 +208,24 @@ ParseMulDiv(tokens, &pos) {
                 ; 整数乘积溢出时用浮点计算，避免回绕成无关数值。
                 if (result is Integer && next != 0 && (next == -1 ? value != 0 && result == value : result // next != value))
                     result := Float(value) * next
+                if (result is Float && TryOperationDecimalProduct(value, next, &product))
+                    result := product
                 value := result
-            case "/": value /= next
-            case "%":
-                remainder := Mod(value, next)
-                ; 十进制整倍数的浮点余数可能接近除数（例如 0.3 % 0.1）。
-                if (remainder is Float) {
-                    dividend := Abs(Float(value)), divisor := Abs(Float(next))
-                    if (divisor <= dividend && Min(Abs(remainder), divisor - Abs(remainder))
-                        <= Min(dividend * 4.45e-16, divisor * 1e-10))
-                        remainder := 0
+            case "/", "%":
+                if (op == "%" && value is Integer && next is Integer) {
+                    value := Mod(value, next)
+                    continue
                 }
-                value := remainder
+                quotient := value / next
+                ; 浮点商接近整数时，用十进制乘积反验，避免把真实的小数差抹掉。
+                if (Abs(quotient) >= 0.5 && Abs(quotient) < 1e15
+                    && Abs(quotient - (nearest := Round(quotient))) <= Abs(quotient) * 4.45e-16
+                    && TryOperationDecimalProduct(nearest, next, &product) && product == value)
+                    value := op == "/" ? nearest : 0
+                else
+                    value := op == "/" ? quotient : Mod(value, next)
         }
-        value := OperationIntegerBoundary(CheckOperationNumberRange(value))
+        CheckOperationNumberRange(value)
     }
     return value
 }
@@ -265,7 +272,7 @@ ParseAtom(tokens, &pos) {
     if (token == "{}")
         return ""
 
-    if (token == "abs" || token == "max" || token == "min" || token == "round" || token == "ceil" || token == "floor")
+    if (OperationFunctionArity().Has(token))
         return ParseFuncCall(tokens, &pos, token)
 
     if (token == "(" || token == "⌊") {
@@ -278,6 +285,14 @@ ParseAtom(tokens, &pos) {
     }
 
     throw OperationExpressionSyntaxError("表达式包含无效操作数", , token)
+}
+
+; 最少、最多参数个数，最大值为 0 表示不限。
+OperationFunctionArity() {
+    static arity := Map("abs", [1, 1], "max", [1, 0], "min", [1, 0], "round", [1, 2],
+        "ceil", [1, 1], "floor", [1, 1], "distance", [4, 4],
+        "clock", [3, 3], "timestamp", [1, 1])
+    return arity
 }
 
 ParseFuncCall(tokens, &pos, name) {
@@ -294,14 +309,32 @@ ParseFuncCall(tokens, &pos, name) {
         throw OperationExpressionSyntaxError("函数缺少右括号", , name)
     pos++
 
-    if (args.Length > 1 && name != "max" && name != "min" && !(name == "round" && args.Length == 2))
+    limits := OperationFunctionArity()[name]
+    if (args.Length < limits[1] || (limits[2] && args.Length > limits[2]))
         throw OperationExpressionSyntaxError("表达式错误：函数参数数量不正确", , name)
+    if (name == "clock") {
+        for i, part in args {
+            if (part == "")
+                continue
+            if (part < 0 || part > (i == 1 ? 23 : 59) || part != Integer(part))
+                throw ValueError("时刻格式应为 00:00:00 至 23:59:59")
+            args[i] := Integer(part)
+        }
+    }
     for value in args {
         if (value == "")
             return ""
     }
 
     switch name {
+        case "distance":
+            dx := OperationCoordinateDelta(args[1], args[3]), dy := OperationCoordinateDelta(args[2], args[4])
+            distance := DllCall("msvcrt\_hypot", "Double", dx, "Double", dy, "Cdecl Double")
+            return RoundOperationNumber(CheckOperationNumberRange(distance), 2)
+        case "clock":
+            return TimeStrToStamp(SubStr(A_Now, 1, 8) Format("{:02}{:02}{:02}", args*))
+        case "timestamp":
+            return args[1]
         case "abs":
             return args[1] == -9223372036854775808 ? Abs(Float(args[1])) : Abs(args[1])
         case "round":
@@ -319,12 +352,32 @@ ParseFuncCall(tokens, &pos, name) {
     }
 }
 
-; 仅对算术结果消除整数边界约两个浮点舍入单位的偏差，保留直接输入的小数。
-OperationIntegerBoundary(value) {
-    if (value is Integer || Abs(value) < 0.5 || Abs(value) >= 4503599627370496)
-        return value
-    nearest := Round(value)
-    return Abs(value - nearest) <= Min(Abs(value) * 4.45e-16, 1e-9) ? nearest : value
+; 仅在两个操作数都能无损回读、有效数字乘积不超过 15 位时用十进制乘法。
+; 例如 0.1 * 3 得到 0.3，但高精度输入乘 1 必须保持原值。
+TryOperationDecimalProduct(a, b, &product) {
+    digits := 1, exponent := 0
+    for number in [a, b] {
+        if (number == 0 || (number is Integer && Abs(Float(number)) >= 1e15))
+            return false
+        text := Format("{:.14e}", Abs(number))
+        if (Float(text) != Abs(number))
+            return false
+        parts := StrSplit(text, "e")
+        factor := RTrim(StrReplace(parts[1], ".", ""), "0")
+        if (StrLen(factor) + StrLen(digits) > 16)
+            return false
+        digits *= Integer(factor)
+        if (digits >= 1e15)
+            return false
+        exponent += Integer(parts[2]) - StrLen(factor) + 1
+    }
+    product := Float(((a < 0) != (b < 0) ? "-" : "") digits "e" exponent)
+    return true
+}
+
+; 同号整数先求差，保留大坐标之间的小间距；异号时避免整数减法溢出。
+OperationCoordinateDelta(start, finish) {
+    return (start < 0) == (finish < 0) ? finish - start : Float(finish) - start
 }
 
 RoundOperationNumber(value, decimals := 0) {

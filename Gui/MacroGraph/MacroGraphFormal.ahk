@@ -729,10 +729,6 @@ class MacroGraphFormalMixin {
         exGui := opGui.OperationSubGui
         exGui.ParentTile := ""
         exGui.OwnerHwnd := ""
-        ; 确保 GUI 已创建
-        if (exGui.Gui == "") {
-            exGui.AddGui()
-        }
         ; OperationSubGui.OnClickSureBtn 调用 action(this.Index, expression)
         exGui.SureBtnAction := (idx, expr) => this._OnOperationExprEditSure(id, slot, idx, expr)
         ; 显示编辑器

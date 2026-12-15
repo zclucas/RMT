@@ -2,7 +2,7 @@
 
 ; =====================================================================
 ; 运算子编辑器 —— XAML 迁移版（嵌套编辑器）
-; 公开接口保持：ShowGui(Index, ExpressStr) / AddGui() / Gui / SureBtnAction
+; 公开接口保持：ShowGui(Index, ExpressStr) / Gui / SureBtnAction
 ;   / OwnerHwnd / ParentTile / Index
 ; 调用方：Gui/OperationGui.ahk:229-245、Gui/MacroGraph/MacroGraphFormal.ahk:569-582
 ; =====================================================================
@@ -52,18 +52,11 @@ class OperationSubGui {
         CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
     }
 
-    ; 兼容接口：原生 AddGui() 创建并显示窗口（MacroGraphFormal.ahk:577 直接调用）。
-    ; XAML 版只负责建窗（数据为空），随后 ShowGui 关旧重建并填充数据。
-    AddGui() {
-        if (IsObject(this.ui) && !this._closed)
-            return
-        this._BuildAndShow()
-        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
-    }
-
     _BuildAndShow() {
         global MySoftData
         this._closed := false
+        this._tab := 1
+        this._numericNames := Map()
         title := this.ParentTile GetLang("表达式")
         this._title := title
         titleHeight := "30"
@@ -78,7 +71,18 @@ class OperationSubGui {
         chrome := XAMLHost.AddTitleBar(main, title, titleHeight)
 
         ; === 内容 ===
-        body := main.Add("StackPanel").Grid_Row(1).Margin("12,8,12,10")
+        root := main.Add("StackPanel").Grid_Row(1).Margin("12,8,12,10")
+        tabs := root.Add("Grid").Cols("*", "6", "*", "6", "*").Margin("0,0,0,8")
+            .InjectResources(StrReplace(XamlTabOptionStyle(false), "ToggleButton", "RadioButton"))
+        for i, label in ["常用", "坐标", "时间"]
+            tabs.Add("RadioButton").Name("ExprTab" i).GroupName("ExprTabs").Grid_Column(2 * i - 2)
+                .Style("{StaticResource SetTabButton}").Margin("0").Content(GetLang(label))
+                .IsChecked(i == 1 ? "True" : "False")
+        ; 隐藏页保留测量高度，切换时不移动底部按钮，也不清空草稿。
+        pages := root.Add("Grid")
+        body := pages.Add("StackPanel").Name("ExprPage1")
+        this._BuildCoordinates(pages.Add("StackPanel").Name("ExprPage2").Visibility("Hidden"))
+        this._BuildTime(pages.Add("StackPanel").Name("ExprPage3").Visibility("Hidden"))
 
         ; 当前运算表达式（可编辑）+ 右侧清空
         body.Add("TextBlock").Text(GetLang("当前运算表达式（可编辑）")).Foreground("{DynamicResource TextMain}").FontSize("12")
@@ -140,7 +144,7 @@ class OperationSubGui {
         }
 
         ; 底部：计算结果（与确定同款）+ 确定，间距 50px
-        btnRow := body.Add("StackPanel").Orientation("Horizontal").HorizontalAlignment("Center").Margin("0,12,0,0")
+        btnRow := root.Add("StackPanel").Orientation("Horizontal").HorizontalAlignment("Center").Margin("0,12,0,0")
         calcBtn := btnRow.Add("Button").Name("BtnCalcResult").Content(GetLang("计算结果"))
             .Width(100).Height(32).MinHeight(32).Margin("0,0,50,0").Cursor("Hand")
             .Background("{DynamicResource ActionBg}").Foreground("{DynamicResource ActionText}")
@@ -164,10 +168,197 @@ class OperationSubGui {
             this.ui.OnEvent(pair[2], "Click", this.OnClickOperatorBtn.Bind(this, pair[1]))
         for pair in this._NumProcPairs
             this.ui.OnEvent(pair[2], "Click", this.OnClickNumProcBtn.Bind(this, pair[3], pair[5]))
+        for i in [1, 2, 3]
+            this.ui.OnEvent("ExprTab" i, "Click", this._SelectTab.Bind(this, i))
+        this.ui.OnEvent("TimeSource", "SelectionChanged", XamlWin.BindCurrent(this, "_SyncTimeSource"))
+        refresh := XamlWin.BindCurrent(this, "_RefreshPreview")
+        for field in ["Point1X", "Point1Y", "Point2X", "Point2Y", "StampLeft", "StampRight"] {
+            this.ui.OnEvent(field, "TextChanged", refresh)
+            this.ui.OnEvent(field, "SelectionChanged", refresh)
+        }
+        loop 3
+            this.ui.OnEvent("ClockPart" A_Index, "TextChanged", refresh)
+        this.ui.OnEvent("TimeOperator", "SelectionChanged", refresh)
         this.ui.OnEvent("BtnClearExpr", "Click", ObjBindMethod(this, "OnClearExprClick"))
         this.ui.OnEvent("BtnAddVariable", "Click", ObjBindMethod(this, "OnVariableChanged"))
         this.ui.OnEvent("BtnCalcResult", "Click", ObjBindMethod(this, "OnCalculateResultBtnClick"))
         this.ui.OnEvent("BtnSure", "Click", ObjBindMethod(this, "OnClickSureBtn"))
+    }
+
+    _Field(page, label, rowName := "", hidden := false) {
+        row := page.Add("Grid").Cols(CmdEditorForm.LabelWidth(), "*").Margin("0,4")
+        if (rowName != "")
+            row.Name(rowName)
+        if (hidden)
+            row.Visibility("Hidden")
+        CmdEditorForm.Label(row, label)
+        return row.Add("Grid").Grid_Column(1)
+    }
+
+    _VariableField(parent, name, options) {
+        combo := CmdEditorForm.Combo(parent, name, true)
+        for value in options {
+            ; 全角数字也可能是合法变量名，选择后优先保留引用。
+            if (this._IsNumericName(value))
+                this._numericNames[value] := true
+            CmdEditorForm.ComboItem(combo, value)
+        }
+        return combo
+    }
+
+    _BuildCoordinates(page) {
+        options := Map("X", GetGuiVarArr("x"), "Y", GetGuiVarArr("y"))
+        for i, label in ["起始坐标", "终止坐标"] {
+            row := this._Field(page, label).Cols("Auto", "*", "Auto", "*")
+            for j, axis in ["X", "Y"] {
+                row.Add("TextBlock").Text(axis).Grid_Column(2 * j - 2).VerticalAlignment("Center")
+                    .Margin(j == 1 ? "0,0,6,0" : "12,0,6,0").Foreground("{DynamicResource TextSub}")
+                this._VariableField(row, "Point" i axis, options[axis]).Grid_Column(2 * j - 1)
+            }
+        }
+        this._PreviewRow(page, "DistancePreview")
+        page.Add("TextBlock").Text(GetLang("计算两点直线距离，结果保留两位小数。"))
+            .TextWrapping("Wrap").Margin("0,8,0,0").Foreground("{DynamicResource TextSub}")
+    }
+
+    _BuildTime(page) {
+        source := CmdEditorForm.Combo(this._Field(page, "来源类型"), "TimeSource").SelectedIndex(0)
+        for label in ["时刻", "时间戳"]
+            source.Add("ComboBoxItem").Content(GetLang(label))
+        input := page.Add("Grid")
+        clock := this._Field(input, "时刻", "ClockRow").Cols("*", "Auto", "*", "Auto", "*")
+            .ToolTip(GetLang("按宏运行当天的时刻转换为毫秒时间戳。"))
+        for i, label in ["时", "分", "秒"] {
+            if (i > 1)
+                clock.Add("TextBlock").Text(":").Grid_Column(i * 2 - 3).Margin("6,0").VerticalAlignment("Center")
+                    .Foreground("{DynamicResource TextMain}")
+            CmdEditorForm.TextBox(clock, "ClockPart" i).Grid_Column(i * 2 - 2)
+                .Text("00").MaxLength(2).TextAlignment("Center").ToolTip(GetLang(label))
+        }
+        stamps := GetGuiVarArr("timeVars", "timestamp", "custom")
+        first := this._Field(input, "时间戳", "StampRow", true)
+        this._VariableField(first, "StampLeft", stamps).ToolTip(GetLang("填写毫秒时间戳或选择时间变量。"))
+        op := CmdEditorForm.Combo(this._Field(page, "运算符"), "TimeOperator").SelectedIndex(0)
+        op.Add("ComboBoxItem").Content("+  " GetLang("加"))
+        op.Add("ComboBoxItem").Content("−  " GetLang("减"))
+        last := this._Field(page, "时间戳")
+        this._VariableField(last, "StampRight", stamps).ToolTip(GetLang("填写毫秒时间戳或选择时间变量。"))
+        CmdEditorForm.OutputVariablePlaceholder(last, "StampRight", "60000", 0)
+        this._PreviewRow(page, "TimePreview")
+    }
+
+    _PreviewRow(page, name) {
+        this._Field(page, "结果").Add("Border").CornerRadius(4).Background("{DynamicResource EditHoverBg}")
+            .Padding("8,5").Add("TextBlock").Name(name).Text("—").FontWeight("SemiBold")
+            .Foreground("{DynamicResource TextMain}").TextTrimming("CharacterEllipsis")
+    }
+
+    _RefreshPreview(*) {
+        if (this._tab == 1 || !IsObject(this.ui) || !this.ui.wpfHwnd)
+            return
+        text := "—"
+        try {
+            expr := this._Expression()
+            value := EvaluateExpression(expr, , true, &count)
+            text := count ? GetLang("运行时计算") : value
+        }
+        this.ui.Update(this._tab == 2 ? "DistancePreview" : "TimePreview", "Text", text)
+    }
+
+    _SelectTab(index, *) {
+        this._tab := index
+        updates := []
+        loop 3
+            updates.Push({ControlName: "ExprPage" A_Index, PropertyName: "Visibility", Value: A_Index == index ? "Visible" : "Hidden"})
+        updates.Push({ControlName: "ExprTab" index, PropertyName: "IsChecked", Value: "True"})
+        this.ui.BatchUpdate(updates)
+        this._RefreshPreview()
+    }
+
+    _SyncTimeSource(*) {
+        if (!IsObject(this.ui))
+            return
+        stamp := this.ui.Query("TimeSource>SelectedIndex") == 1
+        this.ui.Update("ClockRow", "Visibility", stamp ? "Hidden" : "Visible")
+        this.ui.Update("StampRow", "Visibility", stamp ? "Visible" : "Hidden")
+        this._RefreshPreview()
+    }
+
+    _Operand(input) {
+        value := Trim(input)
+        if (value == "")
+            throw ValueError("请输入变量名或数值")
+        if (RegExMatch(value, "^\{[^{}]+\}$"))
+            return value
+        if (this._numericNames.Has(value))
+            return "{" value "}"
+        number := NormalizeOperationSymbols(value)
+        if (RegExMatch(number, "^" this._NumberPattern "$"))
+            return number
+        if (RegExMatch(value, "[{}\r\n]"))
+            throw ValueError("表达式错误：变量引用格式不正确")
+        return "{" value "}"
+    }
+
+    _NumberPattern := "[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?"
+
+    _IsNumericName(value) {
+        return RegExMatch(value, "[０-９＋－．−]") && RegExMatch(NormalizeOperationSymbols(value), "^" this._NumberPattern "$")
+    }
+
+    _RestoreOperand(value) {
+        name := Trim(value, "{}")
+        ; 没有出现在当前候选列表的变量也必须能原样保存。
+        return this._IsNumericName(name) ? value : name
+    }
+
+    _Expression() {
+        if (this._tab == 1)
+            return this.ui.Query("ExpressionCon")
+        if (this._tab == 2) {
+            values := this.ui.Query("Point1X", "Point1Y", "Point2X", "Point2Y")
+            return "distance(" this._Operand(values["Point1X"]) "," this._Operand(values["Point1Y"]) ","
+                . this._Operand(values["Point2X"]) "," this._Operand(values["Point2Y"]) ")"
+        }
+        values := this.ui.Query("TimeSource>SelectedIndex", "TimeOperator>SelectedIndex",
+            "ClockPart1", "ClockPart2", "ClockPart3", "StampLeft", "StampRight")
+        if (values["TimeSource>SelectedIndex"] == 1)
+            left := "timestamp(" this._Operand(values["StampLeft"]) ")"
+        else {
+            parts := []
+            loop 3 {
+                part := NormalizeOperationSymbols(Trim(values["ClockPart" A_Index]))
+                if (!RegExMatch(part, "^\d{1,2}$"))
+                    throw ValueError("时刻格式应为 00:00:00 至 23:59:59")
+                parts.Push(Integer(part))
+            }
+            left := Format("clock({},{},{})", parts*)
+        }
+        op := values["TimeOperator>SelectedIndex"] == 1 ? "-" : "+"
+        return left op this._Operand(values["StampRight"])
+    }
+
+    ; 仅识别表单生成的完整表达式，自由组合或嵌套函数仍由常用页编辑。
+    _RestorePage(expr) {
+        operand := "(\{[^{}]+\}|" this._NumberPattern ")"
+        if (RegExMatch(expr, "^distance\(" operand "," operand "," operand "," operand "\)$", &m)) {
+            for i, field in ["Point1X", "Point1Y", "Point2X", "Point2Y"]
+                this.ui.Update(field, "Text", this._RestoreOperand(m[i]))
+            return 2
+        }
+        if (RegExMatch(expr, "^clock\((\d{1,2}),(\d{1,2}),(\d{1,2})\)([+-])" operand "$", &m)) {
+            loop 3
+                this.ui.Update("ClockPart" A_Index, "Text", Format("{:02}", Integer(m[A_Index])))
+            op := m[4], right := m[5]
+        } else if (RegExMatch(expr, "^timestamp\(" operand "\)([+-])" operand "$", &m)) {
+            this.ui.Update("TimeSource", "SelectedIndex", "1")
+            this.ui.Update("StampLeft", "Text", this._RestoreOperand(m[1]))
+            op := m[2], right := m[3]
+        } else
+            return 1
+        this.ui.Update("TimeOperator", "SelectedIndex", op == "-" ? "1" : "0")
+        this.ui.Update("StampRight", "Text", this._RestoreOperand(right))
+        return 3
     }
 
     Init(Index, ExpressStr) {
@@ -185,12 +376,16 @@ class OperationSubGui {
             this.ui.Update("OperaVariableCon", "Text", this.DLVariableArr[1])
         ; 设置表达式（每次打开都要设置）
         this.ui.Update("ExpressionCon", "Text", ExpressStr)
-        ; 聚焦表达式输入框（原生聚焦“当前运算表达式”标签，等价迁移为聚焦可编辑框）
-        try this.ui.Update("ExpressionCon", "Focus", "True")
+        this._tab := this._RestorePage(ExpressStr)
+        if (this._tab != 1)
+            this._SelectTab(this._tab)
+        if (this._tab == 1)
+            try this.ui.Update("ExpressionCon", "Focus", "True")
     }
 
     OnWindowLoad(state, ctrl, event) {
         XamlWin.OnLoadTheme(this.ui)
+        this._SyncTimeSource()
     }
 
     OnWindowClosing(state, ctrl, event) {
@@ -259,7 +454,11 @@ class OperationSubGui {
     OnCalculateResultBtnClick(state := "", ctrl := "", event := "") {
         if (!IsObject(this.ui))
             return
-        expression := this.ui.Query("ExpressionCon")
+        try expression := this._Expression()
+        catch Error as e {
+            RmtDialog.Info(GetLang(e.Message))
+            return
+        }
         if (IsOperationExpressionBlank(expression)) {
             RmtDialog.Info(GetLang("表达式不能为空"))
             return
@@ -290,8 +489,8 @@ class OperationSubGui {
         if (this.SureBtnAction == "")
             return
 
-        expression := IsObject(this.ui) ? this.ui.Query("ExpressionCon") : ""
         try {
+            expression := this._Expression()
             EvaluateExpression(expression, , true)
         } catch Error as e {
             message := (e is OperationExpressionSyntaxError) ? "表达式语法错误：{}" : "表达式计算失败：{}"
