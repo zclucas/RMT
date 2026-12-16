@@ -10,19 +10,26 @@ class ExcelWorkbookLock {
         if (!handle)
             throw OSError()
         this.previousCritical := A_IsCritical
-        deadline := A_TickCount + 20000
+        deadline := DllCall("GetTickCount64", "UInt64") + 20000
         try {
             while (!item || !item.Killed) {
                 Critical("On")
-                wait := DllCall("Kernel32\WaitForSingleObject", "Ptr", handle, "UInt", 0, "UInt")
+                ; 与 C# Worker 一样排队等待。零超时轮询会被连续读写的线程反复抢先。
+                wait := DllCall("Kernel32\WaitForSingleObject", "Ptr", handle, "UInt", 100, "UInt")
                 if (wait == 0 || wait == 0x80) { ; WAIT_OBJECT_0 / WAIT_ABANDONED
+                    if (item && item.Killed) {
+                        DllCall("Kernel32\ReleaseMutex", "Ptr", handle)
+                        return
+                    }
                     this.handle := handle
                     return
                 }
-                if (wait != 0x102 || A_TickCount >= deadline) ; WAIT_TIMEOUT
+                if (wait != 0x102)
+                    throw OSError()
+                if (DllCall("GetTickCount64", "UInt64") >= deadline)
                     throw Error(GetLang("无法锁定工作簿"))
                 Critical(this.previousCritical)
-                Sleep(25)
+                Sleep(-1) ; 处理停止消息后立即继续等待
             }
         } finally {
             if (!this.handle) {
@@ -184,6 +191,7 @@ class ExcelElevationRequired extends Error {
 ; 优先复用已打开的工作簿。后台实例只操作目标文件，避免文件绑定反复等待 Excel 注册。
 ExcelOpenWorkbook(path, writable, &app, &closeBackground, &workbook) {
     workbook := ""
+    closeBackground := false
     try {
         editor := GetRmtExcelEditor()
         workbook := editor.FindOpenWorkbook(path)
@@ -219,8 +227,10 @@ ExcelOpenWorkbook(path, writable, &app, &closeBackground, &workbook) {
             throw e
         }
     }
-    app := workbook.Application
-    closeBackground := !attached && !app.Visible
+    if (!closeBackground) {
+        app := workbook.Application
+        closeBackground := !attached && !app.Visible
+    }
     if (writable && workbook.ReadOnly) {
         needsElevation := false
         if (IsSet(editor))
@@ -238,12 +248,13 @@ ExcelOpenWorkbook(path, writable, &app, &closeBackground, &workbook) {
 }
 
 ExcelCloseBackgroundWorkbook(workbook, app) {
+    ; Close 抛错时工作簿也可能已关闭，独立检查空的后台实例。
     try {
-        if (app.Visible)
-            return
-        if (IsObject(workbook))
+        if (!app.Visible && IsObject(workbook))
             workbook.Close(false)
-        if (app.Workbooks.Count == 0 && app.ProtectedViewWindows.Count == 0)
+    }
+    try {
+        if (!app.Visible && app.Workbooks.Count == 0 && app.ProtectedViewWindows.Count == 0)
             app.Quit()
     }
 }

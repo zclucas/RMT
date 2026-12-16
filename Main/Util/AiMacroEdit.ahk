@@ -228,7 +228,30 @@ class AiMacroEdit {
         return AiMacroEdit.VarName(value, field)
     }
 
+    static CheckFileParams(name, values) {
+        data := JSON.parse(JSON.stringify(values, 0), , false)
+        NormalizeCommandData(name, data)
+        kind := data.OperType, mode := data.OperMode
+        if (Trim(data.FilePath) == "")
+            throw ValueError(GetLang("路径不能为空"))
+        if (FileManagerCommand.Actions.Has(kind)) {
+            CurrentCommandChoice(mode, FileManagerCommand.Actions[kind])
+            if (FileManagerCommand.HasTarget(kind, mode) && Trim(data.TargetPath) == "")
+                throw ValueError(GetLang("目标不能为空！"))
+            if (FileManagerCommand.HasConflict(kind, mode))
+                CurrentCommandChoice(data.ConflictMode, FileManagerCommand.ConflictModes)
+            if (FileManagerCommand.IsFileCreate(kind, mode) && data.FileExtension != "")
+                CurrentCommandChoice(data.FileExtension, FileManagerCommand.CreateExtensions)
+        } else if (kind == "目标标记") {
+            if (err := ExcelMark.RuleError(data))
+                throw ValueError(GetLang(err))
+        } else if (FileManagerCommand.ReadWriteModes.Has(kind))
+            CurrentCommandChoice(mode, FileManagerCommand.ReadWriteModes[kind])
+    }
+
     static CheckParams(kind, data, target := "", row := 0) {
+        if (kind == "文件读写" || kind == "Excel")
+            AiMacroEdit.CheckFileParams(kind, data)
         if (AiMacroEdit.IsSearch(kind)) {
             if (data.Has("SearchCount") && IsNumber(data["SearchCount"]) && data["SearchCount"] <= 0 && data["SearchCount"] != -1)
                 throw Error("搜索次数必须大于零或为无限")

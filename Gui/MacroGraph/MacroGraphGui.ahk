@@ -562,10 +562,8 @@ class MacroGraphGui {
                     data.MacroSerial := targets.Length ? targets[1].ID : ""
                     data.Index := targets.Length ? targets[1].Number : 0
                 }
-                if (key == "Excel") {
-                    data.OperType := "读取Excel"
-                    data.OperMode := "单元格"
-                }
+                if (key == "Excel" || key == "文件读写")
+                    data.InitRead(key == "Excel")
                 SaveMacroCMDData(data)
                 cmd := (key == "注释") ? this._CommentCmdFromData(data) : serial
                 return this._MakeNode(cmd)

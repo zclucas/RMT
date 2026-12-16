@@ -1,7 +1,7 @@
 #Requires AutoHotkey v2.0
 
 ; =====================================================================
-; 文件读写编辑器 —— XAML 迁移版（独立实现）
+; 文件管理与 Excel 编辑器 —— XAML 迁移版（独立实现）
 ; 公开接口保持：ShowGui(cmd) / SureBtnAction / OwnerHwnd / ParentTile
 ; =====================================================================
 
@@ -22,19 +22,12 @@ class FileIOGui {
         this.ContentEditGui := ""
         this._contentEditClosed := true
         this.CmdKey := "文件读写"
-        textModes := GetLangArr(["读取全部内容", "逐行读取", "指定行"])
-        writeModes := GetLangArr(["覆盖写入", "追加写入", "追加写入-行", "指定行", "行号自增"])
-        this.OperModeMap := Map(
-            GetLang("读取Excel"),
-            GetLangArr(["单元格", "指定行", "指定列", "指定区域-行", "指定区域-列"]),
-            GetLang("写入Excel"),
-            GetLangArr(["单元格", "行号自增", "列号自增", "指定区域-行", "指定区域-列"]),
-            GetLang("目标标记"), GetLangArr(ExcelMark.Ranges),
-            GetLang("读取文件"), textModes,
-            GetLang("写入文件"), writeModes,
-            GetLang("读取文本文件"), textModes,
-            GetLang("写入文本文件"), writeModes
-        )
+        this.categories := ["文本读写", FileManagerCommand.Categories*]
+        this.OperModeMap := Map(GetLang("目标标记"), GetLangArr(ExcelMark.Ranges))
+        for operation, modes in FileManagerCommand.ReadWriteModes
+            this.OperModeMap[GetLang(operation)] := GetLangArr(modes)
+        this.OperModeMap[GetLang("读取文本文件")] := this.OperModeMap[GetLang("读取文件")]
+        this.OperModeMap[GetLang("写入文本文件")] := this.OperModeMap[GetLang("写入文件")]
     }
 
     ShowGui(cmd) {
@@ -97,19 +90,42 @@ class FileIOGui {
         ; === 内容：Excel/区域/写入行 Auto（Collapsed 收 0）；* 吸余高，确定贴底 ===
         body := main.Add("Grid").Grid_Row(1).Margin("16,10,16,12").ClipToBounds("False")
         excel := this.CmdKey == "Excel"
-        body.Rows("36", excel ? "Auto" : "36", "36", "36", "Auto", "Auto", "Auto", "Auto", "*", "44")
+        body.Rows("36", excel ? "Auto" : "36", "36", "Auto", "Auto", "Auto", "Auto", "Auto", "*", "44")
         body.Cols(CmdEditorForm.PairColumns()*)
 
-        ; Excel 首行并排放操作类型和备注。普通文件保留原来的编码栏。
-        remarkCol := excel ? 3 : 0
-        CmdEditorForm.Label(body, "备注").Grid_Row(0).Grid_Column(remarkCol).VerticalAlignment("Center")
-        body.Add("TextBox").Grid_Row(0).Grid_Column(remarkCol + 1).Name("RemarkCon").Style("{StaticResource RmtSingleLineTextBox}").Height(26).MinHeight(26).MaxHeight(26).VerticalAlignment("Center")
+        if (!excel) {
+            CmdEditorForm.Label(body, "类别").Grid_Row(0).Grid_Column(0)
+            body.Add("ComboBox").Name("CategoryCombo").Grid_Row(0).Grid_Column(1).Height(26).VerticalAlignment("Center")
+            body.Add("ComboBox").Name("ActionCombo").Grid_Row(1).Grid_Column(1).Height(26).VerticalAlignment("Center").Visibility("Collapsed")
+            extRow := body.Add("Grid").Name("ExtensionRow").Grid_Row(1).Grid_Column(3).Grid_ColumnSpan(2).Visibility("Collapsed")
+            extRow.Cols(CmdEditorForm.LabelWidth(), "*")
+            CmdEditorForm.Label(extRow, "文件后缀").Grid_Column(0)
+            extRow.Add("ComboBox").Name("ExtensionCombo").Grid_Column(1).Height(26).VerticalAlignment("Center")
+                .ToolTip(GetLang("选择后缀会补全或替换原后缀。创建 Office 文件需安装对应应用。"))
+            scope := body.Add("Grid").Name("ScopeRow").Grid_Row(1).Grid_Column(3).Grid_ColumnSpan(2).Visibility("Collapsed")
+            scope.Cols(CmdEditorForm.LabelWidth(), "*")
+            CmdEditorForm.Label(scope, "查找范围").Grid_Column(0)
+            scope.Add("ComboBox").Name("ScopeCombo").Grid_Column(1).Height(26).VerticalAlignment("Center")
+            conflict := body.Add("Grid").Name("ConflictRow").Grid_Row(4).Grid_ColumnSpan(2).Height(36).Visibility("Collapsed")
+            conflict.Cols(CmdEditorForm.LabelWidth(), "*")
+            CmdEditorForm.Label(conflict, "重名处理").Grid_Column(0)
+            conflict.Add("ComboBox").Name("ConflictCombo").Grid_Column(1).Height(26).VerticalAlignment("Center")
+                .ToolTip(GetLang("默认由 Windows 询问。弹窗使用 RMT，可选择覆盖、跳过或自动重命名。"))
+            dest := body.Add("Grid").Name("TargetRow").Grid_Row(3).Grid_ColumnSpan(5).Height(36).Visibility("Collapsed")
+            dest.Cols(CmdEditorForm.LabelWidth(), "*", "Auto")
+            CmdEditorForm.Label(dest, "目标路径").Name("FileTargetLabel").Grid_Column(0)
+            dest.Add("ComboBox").Name("TargetCombo").Grid_Column(1).IsEditable("True").Height(26).VerticalAlignment("Center")
+            this._PathButton(dest, 2, "BtnSaveTarget", 0xE74E, "保存文件")
+            this._PathButton(dest, 2, "BtnTargetFolder", 0xE8B7, "选择上级目录")
+        }
+        CmdEditorForm.Label(body, "备注").Grid_Row(0).Grid_Column(3).VerticalAlignment("Center")
+        body.Add("TextBox").Grid_Row(0).Grid_Column(4).Name("RemarkCon").Style("{StaticResource RmtSingleLineTextBox}").Height(26).MinHeight(26).MaxHeight(26).VerticalAlignment("Center")
             .VerticalContentAlignment("Center").Padding("2,0")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
 
         typeRow := excel ? 0 : 1
-        CmdEditorForm.Label(body, excel ? "操作类型" : "文件操作").Grid_Row(typeRow).Grid_Column(0).VerticalAlignment("Center")
+        CmdEditorForm.Label(body, excel ? "操作类型" : "操作").Grid_Row(typeRow).Grid_Column(0).VerticalAlignment("Center")
         ot := body.Add("ComboBox").Grid_Row(typeRow).Grid_Column(1).Name("OperTypeCombo").Height(26).MinHeight(26).VerticalAlignment("Center")
         for t in this._OperTypes()
             ot.Add("ComboBoxItem").Content(t)
@@ -118,37 +134,40 @@ class FileIOGui {
         CmdEditorForm.Label(encRow, "文件编码").Grid_Column(0).VerticalAlignment("Center")
         encRow.Add("ComboBox").Grid_Column(1).Name("EncodingCombo").Height(26).MinHeight(26).VerticalAlignment("Center")
 
-        ; 行2：文件路径 + 选择文件
-        CmdEditorForm.Label(body, "文件路径").Grid_Row(2).Grid_Column(0).VerticalAlignment("Center")
+        sourceLabel := CmdEditorForm.Label(body, "文件路径").Grid_Row(2).Grid_Column(0)
         pathRow := body.Add("Grid").Grid_Row(2).Grid_Column(1).Grid_ColumnSpan(4)
-        pathRow.Cols("*", excel ? "Auto" : CmdEditorForm.FieldWidth)
+        pathRow.Cols("*", "Auto", "Auto")
         pathRow.Add("ComboBox").Grid_Column(0).Name("FilePathCombo").Height(26).MinHeight(26).IsEditable("True").VerticalAlignment("Center")
-        if (excel)
-            CmdEditorForm.IconButton(pathRow, "BtnSelectFile", 0xE8E5, "选择文件").Grid_Column(1).Margin("8,0,0,0")
-                .SetProp("AutomationProperties.Name", GetLang("选择文件"))
-        else
-            CmdEditorForm.TextButton(pathRow, "BtnSelectFile", "选择文件").Grid_Column(1).VerticalAlignment("Center").HorizontalAlignment("Left").Margin("8,0,0,0")
+        this._PathButton(pathRow, 1, "BtnSelectFile", 0xE8E5, "选择文件")
+        if (!excel) {
+            sourceLabel.Name("FileSourceLabel")
+            this._PathButton(pathRow, 2, "BtnSelectFolder", 0xE8B7, "选择目录")
+            this._PathButton(pathRow, 1, "BtnNewFolder", 0xE8F4, "选择上级目录")
+            this._PathButton(pathRow, 1, "BtnSaveFile", 0xE74E, "保存文件")
+        }
 
         ; 行3：操作模式 + 行号
-        CmdEditorForm.Label(body, excel ? "目标范围" : "读写模式").Grid_Row(3).Grid_Column(0).VerticalAlignment("Center")
-        body.Add("ComboBox").Grid_Row(3).Grid_Column(1).Name("OperModeCombo").Height(26).MinHeight(26).VerticalAlignment("Center")
-        textRow := body.Add("Grid").Name("TextRowRow").Grid_Row(3).Grid_Column(3).Grid_ColumnSpan(2).Visibility("Collapsed")
+        modeRow := body.Add("Grid").Name("ModeRow").Grid_Row(3).Grid_ColumnSpan(5).Height(36)
+        modeRow.Cols(CmdEditorForm.PairColumns()*)
+        CmdEditorForm.Label(modeRow, excel ? "目标范围" : "读写模式").Grid_Column(0).VerticalAlignment("Center")
+        modeRow.Add("ComboBox").Grid_Column(1).Name("OperModeCombo").Height(26).MinHeight(26).VerticalAlignment("Center")
+        textRow := modeRow.Add("Grid").Name("TextRowRow").Grid_Column(3).Grid_ColumnSpan(2).Visibility("Collapsed")
         textRow.Cols(CmdEditorForm.LabelWidth(), "*")
-        CmdEditorForm.Label(textRow, "行号").Grid_Column(0).VerticalAlignment("Center")
+        CmdEditorForm.Label(textRow, "起始行号").Name("TextRowLabel").Grid_Column(0).VerticalAlignment("Center")
         textRow.Add("ComboBox").Grid_Column(1).Name("TextRowCombo").Height(26).MinHeight(26).IsEditable("True").VerticalAlignment("Center")
 
         ; 工作表与文本行号按操作类型互斥，共用读写模式右侧的位置。
-        CmdEditorForm.Label(body, "表名或序号").Name("SheetLabel").Grid_Row(3).Grid_Column(3)
+        CmdEditorForm.Label(modeRow, "表名或序号").Name("SheetLabel").Grid_Column(3)
             .ToolTip(GetLang("填工作表名称，或从 1 开始的工作表序号。")).VerticalAlignment("Center").Visibility("Collapsed")
-        body.Add("ComboBox").Grid_Row(3).Grid_Column(4).Name("NameOrSerialCon").Height(26).MinHeight(26)
+        modeRow.Add("ComboBox").Grid_Column(4).Name("NameOrSerialCon").Height(26).MinHeight(26)
             .IsEditable("True").VerticalAlignment("Center").Visibility("Collapsed")
 
         excelRow := body.Add("Grid").Name("ExcelRow").Grid_Row(4).Grid_ColumnSpan(5)
             .Height(36).MinHeight(36).Visibility("Collapsed")
         excelRow.Cols(CmdEditorForm.PairColumns()*)
-        CmdEditorForm.Label(excelRow, "表格行号").Grid_Column(0).VerticalAlignment("Center")
+        CmdEditorForm.Label(excelRow, "表格行号").Name("ExcelRowLabel").Grid_Column(0).VerticalAlignment("Center")
         excelRow.Add("ComboBox").Grid_Column(1).Name("RowCombo").Height(26).MinHeight(26).IsEditable("True").VerticalAlignment("Center")
-        CmdEditorForm.Label(excelRow, "表格列号").Grid_Column(3).VerticalAlignment("Center")
+        CmdEditorForm.Label(excelRow, "表格列号").Name("ExcelColLabel").Grid_Column(3).VerticalAlignment("Center")
         excelRow.Add("ComboBox").Grid_Column(4).Name("ColCombo").Height(26).MinHeight(26).IsEditable("True").VerticalAlignment("Center")
 
         ; 行5：终止行号 + 终止列号
@@ -188,17 +207,21 @@ class FileIOGui {
         ; 行6：结果（去掉结果保存标题和边框）
         resultRow := body.Add("Grid").Name("ResultRow").Grid_Row(6).Grid_ColumnSpan(5)
             .Height(36).MinHeight(36).Visibility("Collapsed")
-        resultRow.Cols(CmdEditorForm.LabelWidth(), CmdEditorForm.FieldWidth, CmdEditorForm.ColumnGap, CmdEditorForm.FieldWidth, 0)
-        CmdEditorForm.Label(resultRow, "结果").Grid_Column(0).VerticalAlignment("Center")
-        st := resultRow.Add("ComboBox").Grid_Column(1).Name("SaveTypeCombo").Height(26).MinHeight(26).VerticalAlignment("Center")
-        st.Add("ComboBoxItem").Content(GetLang("变量"))
-        st.Add("ComboBoxItem").Content(GetLang("数组"))
-        resultRow.Add("ComboBox").Grid_Column(3).Name("SaveNameCombo").Height(26).MinHeight(26).IsEditable("True").VerticalAlignment("Center")
+        resultRow.Cols(CmdEditorForm.PairColumns()*)
+        CmdEditorForm.Label(resultRow, "结果变量").Name("FileResultLabel").Grid_Column(0)
+        resultRow.Add("ComboBox").Grid_Column(1).Name("SaveNameCombo").Height(26).MinHeight(26)
+            .IsEditable("True").IsTextSearchEnabled("False").VerticalAlignment("Center")
+            .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
 
         ; 行7：写入内容（白底框 + 右上角悬浮编辑，打开文本构造）/ 写入数组
         writeRow := body.Add("Grid").Name("WriteContentRow").Grid_Row(7).Grid_ColumnSpan(5)
             .Height(64).MinHeight(64).Visibility("Collapsed")
-        writeRow.Add("TextBox").Name("ContentCon").Style("{StaticResource RmtMultiLineTextBox}").AcceptsReturn("True").TextWrapping("Wrap")
+        if (!excel) {
+            writeRow.Cols(CmdEditorForm.LabelWidth(), "*")
+            CmdEditorForm.Label(writeRow, "写入内容").Grid_Column(0)
+        }
+        contentCol := excel ? 0 : 1
+        writeRow.Add("TextBox").Grid_Column(contentCol).Name("ContentCon").Style("{StaticResource RmtMultiLineTextBox}").AcceptsReturn("True").TextWrapping("Wrap")
             .HorizontalAlignment("Stretch").VerticalAlignment("Stretch").MinHeight("64")
             .VerticalContentAlignment("Top").Padding("4,3,26,3").FontSize(CmdEditorForm.FontSize())
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
@@ -207,7 +230,7 @@ class FileIOGui {
         if (excel)
             CmdEditorForm.OutputVariablePlaceholder(writeRow, "ContentCon", GetLang("写入的内容"), 0)
                 .VerticalAlignment("Top").Margin("7,5,30,0").FontSize(CmdEditorForm.FontSize())
-        contentEditBtn := writeRow.Add("Button").Name("BtnContentEdit").Width("22").Height("22").MinHeight("22").Padding("0")
+        contentEditBtn := writeRow.Add("Button").Grid_Column(contentCol).Name("BtnContentEdit").Width("22").Height("22").MinHeight("22").Padding("0")
             .HorizontalAlignment("Right").VerticalAlignment("Top").Margin("0,4,4,0").Cursor("Hand")
             .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize("12").Content(Chr(0xE70F))
             .ToolTip(GetLang("编辑")).Foreground("{DynamicResource TextMain}")
@@ -237,15 +260,18 @@ class FileIOGui {
         this.ui.OnEvent("Window", "Closing", XamlWin.BindCurrent(this, "OnWindowClosing"))
         this.ui.OnEvent("Window", "LoadedHwnd", XamlWin.BindCurrent(this, "OnWindowLoad"))
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCancelClick"))
-        BindCmdEditorChrome(this.ui, this.CmdKey == "Excel" ? "#指令手册/Excel" : "#指令手册/文件读写", ObjBindMethod(this, "TriggerMacro"))
-        this.ui.OnEvent("OperTypeCombo", "SelectionChanged", ObjBindMethod(this, "OnRefreshType"))
-        this.ui.OnEvent("OperModeCombo", "SelectionChanged", ObjBindMethod(this, "OnRefreshOperMode"))
-        this.ui.OnEvent("AddMarkCondition", "Click", ObjBindMethod(this, "AddMarkCondition"))
-        this.ui.OnEvent("MarkMode", "SelectionChanged", ObjBindMethod(this, "OnMarkMode"))
-        this.ui.OnEvent("MarkColor", "TextChanged", ObjBindMethod(this, "PreviewMarkColor"))
-        this.ui.OnEvent("PickMarkColor", "Click", ObjBindMethod(this, "PickMarkColor"))
-        this.ui.OnEvent("BtnSelectFile", "Click", ObjBindMethod(this, "OnSelectPathBtnClick"))
-        this.ui.OnEvent("BtnContentEdit", "Click", ObjBindMethod(this, "OpenContentEditor"))
+        BindCmdEditorChrome(this.ui, this.CmdKey == "Excel" ? "#指令手册/Excel" : "#指令手册/文件管理", ObjBindMethod(this, "TriggerMacro"))
+        if (!excel) {
+            for button in ["BtnSelectFolder", "BtnNewFolder", "BtnSaveFile"]
+                this.ui.OnEvent(button, "Click", XamlWin.BindCurrent(this, "OnSelectPathBtnClick"))
+            for button in ["BtnSaveTarget", "BtnTargetFolder"]
+                this.ui.OnEvent(button, "Click", XamlWin.BindCurrent(this, "OnSelectTarget"))
+        } else {
+            this.ui.OnEvent("AddMarkCondition", "Click", XamlWin.BindCurrent(this, "AddMarkCondition"))
+            this.ui.OnEvent("PickMarkColor", "Click", XamlWin.BindCurrent(this, "PickMarkColor"))
+        }
+        this.ui.OnEvent("BtnSelectFile", "Click", XamlWin.BindCurrent(this, "OnSelectPathBtnClick"))
+        this.ui.OnEvent("BtnContentEdit", "Click", XamlWin.BindCurrent(this, "OpenContentEditor"))
         this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "OnClickSureBtn"))
 
     }
@@ -253,6 +279,16 @@ class FileIOGui {
     OnWindowLoad(state, ctrl, event) {
         XamlWin.OnLoadTheme(this.ui)
         this._playHotkeys := WinHotkey.Register(["!l"], XamlWin.BindCurrent(this, "TriggerMacro"), this.Hwnd(), true)
+        ; 初始值已由 Init 批量写入。此时再绑定联动事件，避免回填触发重复查询和模式重置。
+        this.ui.OnEvent("OperTypeCombo", "SelectionChanged", XamlWin.BindCurrent(this, "OnRefreshType"))
+        this.ui.OnEvent("OperModeCombo", "SelectionChanged", XamlWin.BindCurrent(this, "OnRefreshOperMode"))
+        if (this.CmdKey == "Excel") {
+            this.ui.OnEvent("MarkMode", "SelectionChanged", XamlWin.BindCurrent(this, "OnMarkMode"))
+            this.ui.OnEvent("MarkColor", "TextChanged", XamlWin.BindCurrent(this, "PreviewMarkColor"))
+        } else {
+            this.ui.OnEvent("CategoryCombo", "SelectionChanged", XamlWin.BindCurrent(this, "OnCategory"))
+            this.ui.OnEvent("ActionCombo", "SelectionChanged", XamlWin.BindCurrent(this, "OnRefreshOperMode"))
+        }
         this._syncing := false
         if (this.Data.OperType == "目标标记")
             this.OnMarkMode()
@@ -330,7 +366,7 @@ class FileIOGui {
             return
         param := StrSplit(cmd, "_")[1]
         SplitSerialTextAndNumbers(param, &textOnly, &dummy)
-        key := GetLangKey(textOnly)
+        key := GetCommandKey(textOnly)
         if (key == "Excel")
             this.CmdKey := "Excel"
         else if (key == "文件读写")
@@ -338,20 +374,25 @@ class FileIOGui {
     }
 
     _OperTypes() {
-        extra := IsObject(this.Data) ? this.Data.OperType : ""
-        return FileIOOperTypes(this.CmdKey == "Excel" ? "excel" : "file", extra)
+        return this.CmdKey == "Excel" ? FileIOOperTypes("excel") : GetLangArr(["读取文件", "写入文件"])
     }
 
-    _EnsureDefaultOper() {
-        if (this.CmdKey == "Excel") {
-            if (!FileIOIsExcelType(this.Data.OperType)) {
-                this.Data.OperType := "读取Excel"
-                this.Data.OperMode := "单元格"
-            }
-        } else if (!FileIOIsTextType(this.Data.OperType)) {
-            this.Data.OperType := "读取文件"
-            this.Data.OperMode := "读取全部内容"
+    _Category() {
+        return this.CmdKey == "Excel" ? "" : GetConfigKey(this.ui.Query("CategoryCombo"), this.categories)
+    }
+
+    OnCategory(state, ctrl, event) {
+        if (this._syncing || !IsObject(this.ui))
+            return
+        kind := this._Category()
+        if (kind == "" || kind == this._activeCategory)
+            return
+        this._activeCategory := kind
+        if (FileManagerCommand.Actions.Has(kind)) {
+            actions := FileManagerCommand.Actions[kind]
+            this._SetDDL("ActionCombo", GetLangArr(actions), GetLang(actions[1]))
         }
+        this.RefreshConVisable()
     }
 
     Init(cmd) {
@@ -361,23 +402,34 @@ class FileIOGui {
         this._ComboPush("RemarkCon", "Text", cmdArr.Length >= 2 ? cmdArr[2] : "")
         this.Data := GetMacroCMDData(this.SerialStr)
         if (cmd == "") {
-            this._EnsureDefaultOper()
+            this.Data.InitRead(this.CmdKey == "Excel")
             if (this.CmdKey == "Excel")
                 this.Data.Content := ""
         }
+        this._lastResultType := this.Data.SaveType
         this._autoRemark := ReadCommandAutoRemark(this.Data, this._GenerateRemark.Bind(this))
         this.DLVarArr := GetGuiVarArr("count")
         this.DLArrayArr := GetArrayVariableNames()
 
-        this._SetDDL("OperTypeCombo", this._OperTypes(), GetLang(this.Data.OperType))
+        kind := this.Data.OperType
+        managed := FileManagerCommand.Actions.Has(kind)
+        if (this.CmdKey != "Excel") {
+            this._activeCategory := managed ? kind : "文本读写"
+            this._SetDDL("CategoryCombo", GetLangArr(this.categories), GetLang(this._activeCategory))
+            if (managed)
+                this._SetDDL("ActionCombo", GetLangArr(FileManagerCommand.Actions[kind]), GetLang(this.Data.OperMode))
+            this._SetDDL("ConflictCombo", GetLangArr(FileManagerCommand.ConflictModes), GetLang(this.Data.ConflictMode))
+            this._SetDDL("ExtensionCombo", [GetLang("跟随路径"), FileManagerCommand.CreateExtensions*], StrLower(this.Data.FileExtension))
+            this._SetCombo("TargetCombo", GetGuiVarReferences("clipboard"), TranslateBuiltinVarReferences(this.Data.TargetPath, true))
+            this._SetDDL("ScopeCombo", GetLangArr(["当前目录", "当前目录及子目录"]), GetLang(this.Data.IncludeSubdirs ? "当前目录及子目录" : "当前目录"))
+        }
+        this._SetDDL("OperTypeCombo", this._OperTypes(), GetLang(managed ? "读取文件" : kind))
         this._SetDDL("EncodingCombo", GetLangArr(MySoftData.FileEncodingArr), GetEncodingDisplayName(this.Data.Encoding))
         ; 路径下拉给的是 {变量} 形式：选中即得到可被 GetReplaceVarText 解析的完整占位符
         this._SetCombo("FilePathCombo", GetGuiVarReferences("clipboard"), TranslateBuiltinVarReferences(this.Data.FilePath, true))
         this._ComboPush("ContentCon", "Text", GetLangStr(this.Data.Content, 1))
-        this._SetDDL("SaveTypeCombo", GetLangArr(["变量", "数组"]), GetLang(this.Data.SaveType))
-        this._SetCombo("SaveNameCombo", GetGuiVarArr(), this.Data.SaveName)
 
-        ModeArr := this.OperModeMap[GetLang(this.Data.OperType)]
+        ModeArr := this.OperModeMap[GetLang(managed ? "读取文件" : kind)]
         target := this.Data.OperType == "目标标记" ? this.Data.MarkRange : this.Data.OperMode
         this._SetDDL("OperModeCombo", ModeArr, GetLang(target))
         this._SetDDL("MarkMode", GetLangArr(ExcelMark.Modes), GetLang(this.Data.OperMode))
@@ -425,20 +477,34 @@ class FileIOGui {
             CurType := this._TypeText()
             CurMode := this._ModeText()
         }
-        IsRead := FileIOIsReadType(CurType)
+        kind := this._syncing ? this.Data.OperType : this._Category()
+        managed := FileManagerCommand.Actions.Has(kind)
+        if (this.CmdKey != "Excel") {
+            this._Vis("ActionCombo", managed)
+            this._Vis("OperTypeCombo", !managed)
+            this._Vis("ModeRow", !managed)
+            if (managed) {
+                action := this._syncing ? this.Data.OperMode : GetConfigKey(this.ui.Query("ActionCombo"), FileManagerCommand.Actions[kind])
+                CurType := GetLang(kind), CurMode := GetLang(action)
+            } else
+                action := ""
+            this._Vis("ConflictRow", FileManagerCommand.HasConflict(kind, action))
+            this._Vis("ExtensionRow", FileManagerCommand.IsFileCreate(kind, action))
+            this._Vis("ScopeRow", FileManagerCommand.IsList(kind, action))
+            this._RefreshPaths(kind, action, CurType)
+        }
+        modeKey := managed ? action : GetLangKey(CurMode)
+        resultType := FileIOResultType(managed ? kind : FileIONormType(CurType), modeKey)
+        IsRead := resultType != ""
         IsMark := CurType == GetLang("目标标记")
         this._Vis("MarkRow", IsMark)
         if (IsMark)
             this.RefreshMark(this._syncing ? GetLang(this.Data.OperMode) : this.ui.Query("MarkMode"))
-        IsWrite := !IsRead && !IsMark
+        IsWrite := !managed && !IsRead && !IsMark
         IsExcel := FileIOIsExcelType(CurType)
         IsText := FileIOIsTextType(CurType)
 
         IsExcelRange := IsExcel && (CurMode == GetLang("指定行") || CurMode == GetLang("指定列") || CurMode == GetLang("指定区域-行") || CurMode == GetLang("指定区域-列"))
-        IsTextRange := IsText && CurMode == GetLang("逐行读取")
-        IsExcelResOnlyVar := IsRead && IsExcel && CurMode == GetLang("单元格")
-        IsTextResOnlyVar := IsRead && IsText && (CurMode == GetLang("读取全部内容") || CurMode == GetLang("指定行"))
-        IsResOnlyVar := IsExcelResOnlyVar || IsTextResOnlyVar
 
         HasEncoding := IsText
         HasTextRow := IsText && (CurMode == GetLang("指定行") || CurMode == GetLang("逐行读取") || CurMode == GetLang("行号自增"))
@@ -454,6 +520,15 @@ class FileIOGui {
         this._Vis("NameOrSerialCon", HasExcel)
         this._Vis("ExcelRow", HasExcel)
         target := IsMark ? GetConfigKey(CurMode, ExcelMark.Ranges) : ""
+        if (HasTextRow || HasExcel) {
+            position := FileIOPositionLabels(IsMark ? target : modeKey)
+            if (HasTextRow)
+                this._ComboPush("TextRowLabel", "Text", GetLang(position.row))
+            if (HasExcel) {
+                this._ComboPush("ExcelRowLabel", "Text", GetLang(position.row))
+                this._ComboPush("ExcelColLabel", "Text", GetLang(position.col))
+            }
+        }
         endRow := HasExcelRegion || ExcelMark.HasEndRow(target)
         endCol := HasExcelRegion || ExcelMark.HasEndCol(target)
         this._Vis("RegionRow", endRow || endCol)
@@ -465,10 +540,18 @@ class FileIOGui {
         this._Vis("WriteContentRow", HasWriteContent)
         this._Vis("WriteArrRow", HasWriteArr)
 
-        this._SetDDL("SaveTypeCombo", GetLangArr(["变量", "数组"]), IsResOnlyVar ? GetLang("变量") : GetLang("数组"))
-        ResArr := IsResOnlyVar ? GetGuiVarArr() : this.DLArrayArr
-        curSave := (this._syncing && IsObject(this.Data)) ? this.Data.SaveName : this.ui.Query("SaveNameCombo")
-        this._SetCombo("SaveNameCombo", ResArr, curSave)
+        if (HasRes)
+            this._ComboPush("FileResultLabel", "Text", GetLang(resultType == "数组" ? "结果数组" : "结果变量"))
+        if (HasRes || this._syncing) {
+            names := resultType == "数组" ? this.DLArrayArr : GetGuiVarArr()
+            curSave := this._syncing ? this.Data.SaveName : this.ui.Query("SaveNameCombo")
+            if (HasRes) {
+                if (!this._syncing)
+                    curSave := FileIOSwitchResultName(curSave, this._lastResultType, resultType)
+                this._lastResultType := resultType
+            }
+            this._SetCombo("SaveNameCombo", names, curSave)
+        }
         if (!this._syncing)
             this._FitToContent()
     }
@@ -598,13 +681,98 @@ class FileIOGui {
             try this.ui.Update("Window", "SizeToContent", "Height")
     }
 
-    OnSelectPathBtnClick(state := "", ctrl := "", event := "") {
-        CurType := this._TypeText()
-        IsExcel := FileIOIsExcelType(CurType)
-        SymbolStr := IsExcel ? "Excel Files(*.xlsx; *.xls)" : ""
-        path := FileSelect(1, , GetLang("选择输入的源文件"), SymbolStr)
+    _PathButton(row, col, name, glyph, tip) {
+        CmdEditorForm.IconButton(row, name, glyph, tip).Grid_Column(col).Margin("8,0,0,0")
+            .SetProp("AutomationProperties.Name", GetLang(tip))
+    }
+
+    _RefreshPaths(kind, action, curType) {
+        folder := FileManagerCommand.IsFolder(kind, action)
+        saving := !folder && (action == "创建" || curType == GetLang("写入文件"))
+        source := folder ? "目录" : action == "解压文件" ? "压缩包" : kind == "文件信息" && action == "是否存在" ? "路径" : "文件路径"
+        this._ComboPush("FileSourceLabel", "Text", GetLang(source))
+        this._Vis("BtnSelectFile", !saving && !folder)
+        this._Vis("BtnSelectFolder", (folder && action != "创建") || action == "是否存在")
+        this._Vis("BtnNewFolder", folder && action == "创建")
+        this._Vis("BtnSaveFile", saving)
+        target := FileManagerCommand.HasTarget(kind, action)
+        this._Vis("TargetRow", target)
+        if (!target)
+            return
+        rename := action == "重命名"
+        dirTarget := kind == "文件夹操作" || action == "解压文件"
+        label := rename ? "新名称" : dirTarget ? "目标目录" : kind == "文件压缩" ? "压缩包" : "目标路径"
+        this._ComboPush("FileTargetLabel", "Text", GetLang(label))
+        this._ComboPush("TargetCombo", "ToolTip", GetLang(rename ? "仅填写新名称，不含路径。" : "填写完整目标路径，遇到重名时按所选方式处理。"))
+        this._Vis("BtnSaveTarget", !rename && !dirTarget)
+        this._Vis("BtnTargetFolder", !rename && dirTarget)
+    }
+
+    _NameError(name) {
+        try RmtFileTools.ValidName(name)
+        catch as err
+            return err.Message
+        return ""
+    }
+
+    ; 选择上级目录，再拼出尚不存在的目标。选择器本身不创建宏要操作的目录。
+    _NewFolderPath(suggested := "") {
+        parent := DirSelect(, 1, GetLang("选择上级目录"))
+        if (parent == "")
+            return ""
+        if (suggested == "" || InStr(suggested, "{")) {
+            input := RmtDialog.Input(GetLang("新名称"), GetLang("目标目录"), "", this.Hwnd(), ObjBindMethod(this, "_NameError"))
+            if (input.Result == "Cancel" || input.Value == "")
+                return ""
+            suggested := input.Value
+        }
+        return RTrim(parent, "\") "\" suggested
+    }
+
+    _SelectedExtension() {
+        ext := this.ui.Query("ExtensionCombo")
+        return ext == GetLang("跟随路径") ? "" : ext
+    }
+
+    OnSelectPathBtnClick(state, ctrl, event) {
+        if (ctrl == "BtnNewFolder")
+            path := this._NewFolderPath()
+        else if (ctrl == "BtnSelectFolder")
+            path := DirSelect(, 1, GetLang("选择目录"))
+        else if (ctrl == "BtnSaveFile") {
+            ext := this._Category() == "文件操作" ? this._SelectedExtension() : ""
+            path := FileSelect("S", , GetLang("保存文件"), ext == "" ? "" : StrUpper(ext) " (*." ext ")")
+            if (path != "" && ext != "")
+                path := FileManagerCommand.CreatePath(path, ext)
+        } else {
+            filter := this.CmdKey == "Excel" ? "Excel Files (*.xlsx; *.xls)" : ""
+            if (this._Category() == "文件压缩")
+                filter := "ZIP (*.zip)"
+            path := FileSelect(1, , GetLang("选择文件"), filter)
+        }
         if (path != "")
             this.ui.Update("FilePathCombo", "Text", path)
+    }
+
+    OnSelectTarget(state, ctrl, event) {
+        source := RTrim(this.ui.Query("FilePathCombo"), "\/")
+        SplitPath(source, &name, , , &stem)
+        archive := this._Category() == "文件压缩"
+        if (ctrl == "BtnTargetFolder") {
+            path := this._NewFolderPath(archive ? stem : name)
+            if (path == "")
+                return
+        } else {
+            if (InStr(name, "{"))
+                name := ""
+            suggested := archive && name != "" ? name ".zip" : name
+            path := FileSelect("S", suggested, GetLang("保存文件"), archive ? "ZIP (*.zip)" : "")
+            if (path == "")
+                return
+            if (archive && !RegExMatch(path, "i)\.zip$"))
+                path .= ".zip"
+        }
+        this.ui.Update("TargetCombo", "Text", path)
     }
 
     _CloseContentEditor() {
@@ -738,8 +906,22 @@ class FileIOGui {
     }
 
     CheckIfValid() {
-        if (this.ui.Query("FilePathCombo") == "") {
-            RmtDialog.Info("文件路径不能为空")
+        kind := this._Category()
+        if (FileManagerCommand.Actions.Has(kind)) {
+            action := GetConfigKey(this.ui.Query("ActionCombo"), FileManagerCommand.Actions[kind])
+            if (FileManagerCommand.HasTarget(kind, action)) {
+                target := this.ui.Query("TargetCombo")
+                err := Trim(target) == "" ? GetLang("目标不能为空！") : ""
+                if (err == "" && action == "重命名" && !InStr(target, "{"))
+                    err := this._NameError(target)
+                if (err != "") {
+                    RmtDialog.Info(err)
+                    return false
+                }
+            }
+        }
+        if (Trim(this.ui.Query("FilePathCombo")) == "") {
+            RmtDialog.Info(GetLang("路径不能为空"))
             return false
         }
         if (this.ui.Query("ResultRow>Visibility") != "Collapsed") {
@@ -773,21 +955,19 @@ class FileIOGui {
     }
 
     TriggerMacro(state := "", ctrl := "", event := "") {
-        if (this._TypeText() == GetLang("目标标记") && !this.CheckIfValid())
+        if (!this.CheckIfValid())
             return
         CommandStr := this.SaveData()
         RunEditorMacroPreview(CommandStr)
 
-        CurType := this._TypeText()
-        IsRead := FileIOIsReadType(CurType)
-        if (IsRead) {
+        if (this.ui.Query("ResultRow>Visibility") != "Collapsed") {
             Res := ""
             if (this.Data.SaveType == "变量" && MySoftData.VariableMap.Has(this.Data.SaveName))
                 Res := MySoftData.VariableMap[this.Data.SaveName]
             if (this.Data.SaveType == "数组" && MySoftData.ArrayMap.Has(this.Data.SaveName))
                 Res := FormatArrayText(MySoftData.ArrayMap[this.Data.SaveName])
             if (Res != "") {
-                tip1 := Format(GetLang("变量：{}"), this.Data.SaveName)
+                tip1 := GetLang(this.Data.SaveType == "数组" ? "结果数组" : "结果变量") " " this.Data.SaveName
                 tip2 := Format(GetLang("值：{}"), Res)
                 RmtDialog.Info(tip1 "`n" tip2)
             }
@@ -795,6 +975,8 @@ class FileIOGui {
     }
 
     _GenerateRemark(data) {
+        if (FileManagerCommand.Actions.Has(data.OperType))
+            return GetLang(data.OperType) " · " GetLang(data.OperMode)
         return GetLang(data.OperType)
     }
 
@@ -803,6 +985,15 @@ class FileIOGui {
         this.Data.Encoding := GetAhkEncodingName(this.ui.Query("EncodingCombo"))
         this.Data.FilePath := TranslateBuiltinVarReferences(this.ui.Query("FilePathCombo"))
         this.Data.OperMode := GetLangKey(this._ModeText())
+        kind := this._Category()
+        if (FileManagerCommand.Actions.Has(kind)) {
+            this.Data.OperType := kind
+            this.Data.OperMode := CurrentCommandChoice(this.ui.Query("ActionCombo"), FileManagerCommand.Actions[kind])
+            this.Data.ConflictMode := CurrentCommandChoice(this.ui.Query("ConflictCombo"), FileManagerCommand.ConflictModes)
+            this.Data.FileExtension := FileManagerCommand.IsFileCreate(kind, this.Data.OperMode) ? this._SelectedExtension() : ""
+            this.Data.TargetPath := TranslateBuiltinVarReferences(this.ui.Query("TargetCombo"))
+            this.Data.IncludeSubdirs := this.ui.Query("ScopeCombo") == GetLang("当前目录及子目录")
+        }
         if (this.Data.OperType == "目标标记") {
             for key, value in this.ReadMarkRule().OwnProps()
                 this.Data.%key% := value
@@ -817,7 +1008,8 @@ class FileIOGui {
         this.Data.Content := GetLangStr(this.ui.Query("ContentCon"), 2)
         this.Data.ArrName := this.ui.Query("WriteArrCombo")
 
-        this.Data.SaveType := GetLangKey(this.ui.Query("SaveTypeCombo"))
+        if (resultType := FileIOResultType(this.Data.OperType, this.Data.OperMode))
+            this.Data.SaveType := resultType
         this.Data.SaveName := GetVarName(this.ui.Query("SaveNameCombo"))
 
         if (this.ui.Query("ResultRow>Visibility") != "Collapsed") {

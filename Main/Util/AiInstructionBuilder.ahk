@@ -107,6 +107,8 @@ class AiInstructionBuilder {
         }
         name := this.Kind(name)
         data := MySoftData.DataClassMap[name]()
+        if (name == "文件读写" || name == "Excel")
+            data.InitRead(name == "Excel")
         defaults := Map()
         for field,value in data.OwnProps() {
             if (field != "SerialStr")
@@ -125,7 +127,17 @@ class AiInstructionBuilder {
                 help["coordinates"] := "OperationType=屏幕/前台窗口/后台窗口。新窗口坐标按客户区，WindowOrigin=外框保留旧坐标。后台不移动系统光标；WinInfo填目标窗口绑定。A到B拖拽用PosVarX/Y为起点、EndPosVarX/Y为终点；移动后单击会完成点击。"
             case "后台鼠标":
                 help["coordinates"] := "客户区坐标。MouseMoveMode=绝对移动/相对移动；相对移动和普通拖拽从该宏上次后台位置开始，首次从系统光标映射的客户区位置开始。A到B拖拽用PosVarX/Y为起点、EndPosVarX/Y为终点，忽略相对模式；Speed为0~100，100瞬移。MouseType=光标只移动；滚轮用ScrollV/ScrollH。"
-            case "Excel","文件读写":
+            case "区块注释":
+                help["block"] := "区块会执行 BodyMacro 引用的指令，普通注释只显示说明。"
+            case "文件读写":
+                help["file"] := "文本用读取文件或写入文件。其余 OperType 为文件操作、文件夹操作、文件信息或文件压缩，OperMode 按 actions 选择。FilePath 和 TargetPath 使用完整路径，重命名时 TargetPath 只填新名称。创建文件时 FileExtension 可选 createExtensions 中的后缀，留空跟随路径。创建、复制、移动、重命名及压缩解压可设置 ConflictMode，默认系统询问，弹窗为 RMT 三选一。列表用 IncludeSubdirs 指定是否递归，SaveName 保存路径数组，获取所有文件列表包含文件和文件夹。文件信息返回变量。"
+                help["results"] := "读取全部内容、指定行和文件信息默认 Content，逐行读取和目录列表默认 ResArr。IncludeSubdirs 为 1 时递归子目录。"
+                help["actions"] := FileManagerCommand.Actions
+                help["conflictModes"] := FileManagerCommand.ConflictModes
+                help["createExtensions"] := FileManagerCommand.CreateExtensions
+            case "Excel":
+                help["results"] := "单元格默认 Content，行、列、区域默认 ResArr。"
+                help["operators"] := ExcelMark.Operators
                 help["excel"] := "OperType=写入Excel/读取Excel/目标标记；单元格模式用FilePath、NameOrSerial（工作表名或1起序号）、RowVar、ColVar，写入Content，读取SaveName。指定区域用RowEndVar/ColEndVar、ArrName或SaveName，数组模式读回数组。目标标记用MarkRange=单元格/指定行/指定列/指定区域，行填终止列，列填终止行，区域填两者，OperMode=数值条件/正则匹配，数值条件用MarkLogic=且/或及MarkConditions数组，每项Op为比较符，Value为数字或{变量}，正则用MarkValue，MarkWhen=符合条件/不符合条件，MarkScope=单元格/整行，MarkColor=#RRGGBB。"
             case "抓图":
                 help["output"] := "抓图指令自动保存到当前配置Images目录；ResultSaveName是输出文件路径变量，并非自定义文件名。读取该变量验证真实文件，勿猜路径。窗口抓图需WinInfo，坐标按客户区；屏幕抓图为屏幕像素。"
@@ -135,6 +147,7 @@ class AiInstructionBuilder {
                 help["query"] := "ActionType按choices。SearchValue是window_binding格式。操作可先激活/移动窗口；信息字段按WindowInfoFields顺序写ResultVar1..。移动窗口用PosX/PosY。"
             case "搜索","搜索Pro","搜索All","搜索Combo":
                 help["search"] := "屏幕坐标使用StartPosX/Y、EndPosX/Y；窗口搜索按客户区坐标并提供WinInfo。SearchCount限次数，SearchInterval为毫秒。ResultToggle=1把TrueValue/FalseValue写ResultSaveName；CoordToogle=1输出CoordXName/CoordYName。默认不点击。"
+                help["points"] := "MultiPointMode=multi 使用 MultiPointData，super 使用 SuperMultiPointSeedData。搜索Combo 每个目标分别保留取样点、容差与 SuperMultiPointIgnoreData。"
                 help["targets"] := "搜索使用SearchMode=0单目标匹配一个、1单目标匹配全部；搜索Combo固定SearchMode=2多目标匹配。模式0/1使用顶层字段；模式2用SearchTargetArr和SatisfyCount（-1全部）。AllSaveName保存坐标数组，AllSort控制排序。找图使用SearchImagePath，找文字使用SearchText（正则）。未命中应调整范围/Similar/次数/间隔，或切换SearchType/OcrEngine后再运行。"
         }
         return help
@@ -197,9 +210,32 @@ class AiInstructionBuilder {
             choices["Source"] := AiDecision.Sources
         if (name == "抓图")
             choices["ScreenShotType"] := ["屏幕抓图","窗口抓图"]
-        if (name == "文件读写" || name == "Excel") {
-            choices["OperType"] := ["读取文件","写入文件","读取Excel","写入Excel","目标标记"]
-            choices["OperMode"] := ["读取全部内容","逐行读取","指定行","覆盖写入","追加写入","追加写入-行","行号自增","单元格","指定列","列号自增","指定区域-行","指定区域-列",ExcelMark.Modes*]
+        if (name == "文件读写") {
+            choices["ConflictMode"] := FileManagerCommand.ConflictModes
+            choices["FileExtension"] := ["", FileManagerCommand.CreateExtensions*]
+            choices["IncludeSubdirs"] := [0, 1]
+            seen := Map()
+            for kind, actions in FileManagerCommand.Actions {
+                choices["OperType"].Push(kind)
+                for action in actions {
+                    if (!seen.Has(action))
+                        choices["OperMode"].Push(action)
+                    seen[action] := true
+                }
+            }
+        }
+        if (name == "Excel") {
+            choices["OperType"] := ["读取Excel","写入Excel","目标标记"]
+            choices["OperMode"] := []
+            seen := Map()
+            for kind in choices["OperType"] {
+                modes := kind == "目标标记" ? ExcelMark.Modes : FileManagerCommand.ReadWriteModes[kind]
+                for mode in modes {
+                    if (!seen.Has(mode))
+                        choices["OperMode"].Push(mode)
+                    seen[mode] := true
+                }
+            }
             choices["MarkRange"] := ExcelMark.Ranges
             choices["MarkLogic"] := CmdEnumLogicNames()
             choices["MarkWhen"] := ExcelMark.Categories
@@ -211,6 +247,7 @@ class AiInstructionBuilder {
             choices["SearchType"] := ["屏幕图片","屏幕颜色","屏幕文本","窗口图片","窗口颜色","窗口文本"]
             choices["OcrEngine"] := ["","RapidOCR","RapidOCRLite","Tesseract OCR","Windows OCR"]
             choices["ColorMatch"] := [0,1]
+            choices["MultiPointMode"] := ["", "multi", "super"]
         }
         return choices
     }

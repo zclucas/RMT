@@ -400,13 +400,27 @@ CmdEnumNorm(cmd, Data) {
                 "匹配窗口列表", "相对移动", "窗口居中", "位置和宽高", "切换置顶", "切换鼠标穿透"]
             Data.ActionType := GetConfigKey(windowActions.Get(Data.ActionType, Data.ActionType), actions)
         case "文件读写", "Excel":
-            if (Data.HasProp("OperType")) {
-                types := Map("1", "读取Excel", "2", "写入Excel", "3", "读取文件", "4", "写入文件")
-                key := String(Data.OperType)
-                Data.OperType := types.Has(key) ? types[key] : FileIONormType(Data.OperType)
+            ; 1.2.2 的原始资源先按旧版语义分流。精简 TOML 在确定入口后再补类型和模式。
+            if (!Data.HasOwnProp("OperType") || Data.OperType == "")
+                Data.OperType := cmd == "Excel" ? "读取Excel" : "读取文件"
+            Data.OperType := FileIONormType(Data.OperType)
+            if (!Data.HasOwnProp("OperMode") || Data.OperMode == "")
+                Data.OperMode := FileIODefaultMode(Data.OperType)
+            if (FileManagerCommand.Actions.Has(Data.OperType)) {
+                CmdEnumSetKey(Data, "OperMode", FileManagerCommand.Actions[Data.OperType])
+                CmdEnumSetKey(Data, "ConflictMode", FileManagerCommand.ConflictModes)
+                Data.SaveType := FileManagerCommand.IsList(Data.OperType, Data.OperMode) ? "数组" : "变量"
+                return
             }
             CmdEnumSetKey(Data, "OperMode", ["读取全部内容", "逐行读取", "指定行", "覆盖写入", "追加写入", "追加写入-行", "行号自增",
                 "单元格", "指定列", "指定区域-行", "指定区域-列", "列号自增", "数值", "数值条件", "文本", "正则匹配"])
+            if (FileIOIsTextType(Data.OperType)) {
+                ; 兼容早期文件节点误用 Excel 的默认范围。
+                if (Data.OperMode == "单元格" || Data.OperMode == "")
+                    Data.OperMode := FileIODefaultMode(Data.OperType)
+            }
+            if (FileIOIsReadType(Data.OperType))
+                Data.SaveType := FileIOResultType(Data.OperType, Data.OperMode)
             CmdEnumSetKey(Data, "MarkRange", ExcelMark.Ranges)
             CmdEnumSetKey(Data, "MarkScope", ["单元格", "整行"])
             CmdEnumSetKey(Data, "MarkWhen", ["符合条件", "不符合条件"])

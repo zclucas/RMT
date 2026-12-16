@@ -1,7 +1,394 @@
 ﻿#Requires AutoHotkey v2.0
 
+; 文本读写保留原来的 OperType。其余类别以 OperType 存类别、OperMode 存操作。
+class FileManagerCommand {
+    static ReadWriteModes := Map(
+        "读取文件", ["读取全部内容", "逐行读取", "指定行"],
+        "写入文件", ["覆盖写入", "追加写入", "追加写入-行", "指定行", "行号自增"],
+        "读取Excel", ["单元格", "指定行", "指定列", "指定区域-行", "指定区域-列"],
+        "写入Excel", ["单元格", "行号自增", "列号自增", "指定区域-行", "指定区域-列"])
+    static Categories := ["文件操作", "文件夹操作", "文件信息", "文件压缩"]
+    static Actions := Map(
+        "文件操作", ["创建", "复制", "移动", "重命名", "移至回收站"],
+        "文件夹操作", ["创建", "复制", "移动", "重命名", "移至回收站", "获取文件列表", "获取文件夹列表", "获取所有文件列表"],
+        "文件信息", ["是否存在", "文件名", "文件主名", "扩展名", "所在目录", "文件大小", "创建时间", "修改时间", "访问时间"],
+        "文件压缩", ["压缩文件", "压缩文件夹", "解压文件"])
+
+    static ConflictModes := ["默认", "弹窗", "覆盖", "跳过", "自动重命名"]
+    static HasConflict(kind, action) => this.HasTarget(kind, action) || action == "创建"
+    static CreateExtensions := ["txt", "csv", "md", "log", "ini", "json", "xml", "html", "xlsx", "xls", "docx", "doc", "pptx", "ppt"]
+    static IsFileCreate(kind, action) => kind == "文件操作" && action == "创建"
+
+    static IsList(kind, action) => kind == "文件夹操作" && (action == "获取文件列表" || action == "获取文件夹列表" || action == "获取所有文件列表")
+    static HasTarget(kind, action) => kind == "文件压缩" || action == "复制" || action == "移动" || action == "重命名"
+    static IsFolder(kind, action) => kind == "文件夹操作" || action == "压缩文件夹"
+
+    static Run(d, tableItem, index) {
+        source := GetReplaceVarText(tableItem, index, d.FilePath)
+        target := this.HasTarget(d.OperType, d.OperMode) ? GetReplaceVarText(tableItem, index, d.TargetPath) : ""
+        result := this.Execute(d.OperType, d.OperMode, source, target, d.IncludeSubdirs,
+            d.HasOwnProp("FileExtension") ? d.FileExtension : "", d.HasOwnProp("ConflictMode") ? d.ConflictMode : "默认",
+            GetItemByIndex(tableItem, index))
+        if (this.IsList(d.OperType, d.OperMode))
+            MySetGlobalArray(d.SaveName, result)
+        else if (d.OperType == "文件信息")
+            MySetGlobalVariable([d.SaveName], [result], false)
+    }
+
+    static Path(value) {
+        if (Trim(value) == "" || RegExMatch(value, "\{[^{}]*\}"))
+            throw ValueError(GetLang("请输入完整的文件或目录路径"))
+        return RmtFileTools.Display(RmtFileTools.Path(value))
+    }
+
+    static Execute(kind, action, source, target := "", recursive := false, extension := "", conflict := "默认", item := "") {
+        action := CurrentCommandChoice(action, this.Actions[kind])
+        if (this.IsFileCreate(kind, action) && RegExMatch(source, '[\\/]"?$'))
+            throw ValueError(GetLang("请输入完整的文件或目录路径"))
+        source := this.Path(source)
+        if (this.IsFileCreate(kind, action))
+            source := this.CreatePath(source, extension)
+        attr := FileExist(source)
+        if (kind == "文件信息" && action == "是否存在")
+            return attr != ""
+        folder := this.IsFolder(kind, action)
+        if (action == "创建") {
+            target := source
+            source := ""
+        } else {
+            if (attr == "")
+                throw OSError(2, , source)
+            if (kind == "文件信息")
+                return this.Info(source, action)
+            if (!!InStr(attr, "D") != folder)
+                throw OSError(267, , source)
+            if (this.IsList(kind, action))
+                return this.List(source, action, recursive)
+            RmtFileTools.Guard(RmtFileTools.Path(source))
+            if (action == "移至回收站") {
+                FileRecycle(source)
+                return ""
+            }
+            if (action == "重命名") {
+                RmtFileTools.ValidName(target)
+                SplitPath(source, , &parent)
+                target := RTrim(parent, "\") "\" target
+            }
+            target := this.Path(target)
+        }
+        RmtFileTools.Guard(RmtFileTools.Path(target))
+        SplitPath(target, &name)
+        RmtFileTools.ValidName(name)
+        destFolder := kind == "文件夹操作" || action == "解压文件"
+        overwrite := false
+        if (existing := FileExist(target)) {
+            if (conflict == "默认" || conflict == "弹窗" || conflict == "")
+                conflict := this.AskConflict(kind, action, source, target, conflict == "弹窗", item)
+            if (IsObject(item) && item.Killed)
+                return ""
+            switch conflict {
+                case "自动重命名":
+                    target := this.AvailablePath(target, destFolder)
+                case "覆盖":
+                    if (source = target)
+                        return ""
+                    if (!!InStr(existing, "D") != destFolder || (RmtFileTools.Attr(target) & 0x400))
+                        throw OSError(183, , target)
+                    overwrite := true
+                default:
+                    return ""
+            }
+        }
+        if (source != "" && ((folder && InStr(target, source "\") == 1)
+            || (destFolder && InStr(source, target "\") == 1)))
+            throw OSError(87, , target)
+        if (action == "创建" && folder) {
+            if (!overwrite)
+                DirCreate(target)
+        } else if (action == "创建" || kind == "文件压缩") {
+            if (overwrite)
+                this.ReplaceGenerated(source, target, action)
+            else if (action == "创建")
+                this.CreateFile(target)
+            else
+                this.Archive(source, target, action)
+        } else if (folder) {
+            if (overwrite)
+                this.MergeFolder(source, target, action != "复制")
+            else if (action == "复制")
+                DirCopy(source, target)
+            else
+                DirMove(source, target)
+        } else
+            this.TransferFile(source, target, action != "复制", overwrite)
+        return ""
+    }
+
+    static AvailablePath(target, folder) {
+        SplitPath(target, &name, &parent, &ext, &stem)
+        suffix := !folder && ext != "" && stem != "" ? "." ext : ""
+        prefix := RTrim(parent, "\") "\" (suffix == "" ? name : stem)
+        loop {
+            path := prefix " (" A_Index ")" suffix
+            if (!FileExist(path))
+                return path
+        }
+    }
+
+    static TransferFile(source, target, move, overwrite) {
+        if (move) {
+            ; MOVEFILE_COPY_ALLOWED 跨卷移动，只有明确覆盖时允许替换。
+            if (!DllCall("MoveFileExW", "Str", source, "Str", target, "UInt", 2 | overwrite))
+                throw OSError(, , target)
+        } else
+            FileCopy(source, target, overwrite)
+    }
+
+    ; 目录覆盖只替换冲突项，保留其余文件，不跟随目录链接。
+    static MergeFolder(source, target, move) {
+        if ((RmtFileTools.Attr(source) | RmtFileTools.Attr(target)) & 0x400)
+            throw OSError(5, , target)
+        for item in RmtFileTools.Entries(source) {
+            dest := target "\" item.name
+            dir := !!(item.attr & 16)
+            prior := FileExist(dest)
+            if ((item.attr & 0x400) || (prior && ((RmtFileTools.Attr(dest) & 0x400) || !!InStr(prior, "D") != dir)))
+                throw OSError(183, , dest)
+            if (dir) {
+                if (!prior)
+                    DirCreate(dest)
+                this.MergeFolder(item.path, dest, move)
+            } else
+                this.TransferFile(item.path, dest, move, prior != "")
+        }
+        if (move)
+            DirDelete(source)
+    }
+
+    ; 先完成生成或解压，再替换已有目标。失败时不提前清空原文件。
+    static ReplaceGenerated(source, target, action) {
+        SplitPath(target, , &parent, &ext)
+        staging := this.StageDirectory(parent)
+        temp := staging "\output" (ext == "" ? "" : "." ext)
+        try {
+            if (action == "创建")
+                this.CreateFile(temp)
+            else
+                this.Archive(source, temp, action)
+            if (action == "解压文件")
+                this.MergeFolder(temp, target, true)
+            else
+                this.TransferFile(temp, target, true, true)
+        } finally {
+            try DirDelete(staging, true)
+        }
+    }
+
+    static StageDirectory(parent) {
+        staging := RTrim(parent, "\") "\RMT-" A_TickCount "-" Random(100000, 999999)
+        if (!DllCall("CreateDirectoryW", "Str", staging, "Ptr", 0))
+            throw OSError()
+        return staging
+    }
+
+    static DisplaySize(bytes) {
+        if (bytes < 1024)
+            return bytes " B"
+        units := ["KB", "MB", "GB"]
+        for i, unit in units {
+            bytes /= 1024
+            if (Round(bytes, 2) < 1024 || i == units.Length)
+                return RTrim(RTrim(Format("{:.2f}", bytes), "0"), ".") " " unit
+        }
+    }
+
+    static ConflictDetails(path) {
+        info := {path: path, folder: !!DirExist(path), size: "", modified: ""}
+        if (!info.folder)
+            try info.size := this.DisplaySize(FileGetSize(path))
+        try info.modified := FormatTime(FileGetTime(path), "yyyy-MM-dd HH:mm:ss")
+        return info
+    }
+
+    static AskConflict(kind, action, source, target, custom, item) {
+        details := {operation: GetLang(kind) " · " GetLang(action), entries: [], note: ""}
+        if (source != "")
+            details.entries.Push(this.ConflictDetails(source))
+        details.entries.Push(this.ConflictDetails(target))
+        if (details.entries[-1].folder)
+            details.note := GetLang("覆盖会保留目录内其他文件，只替换同名文件。")
+        if (!custom) {
+            msg := details.operation
+            for i, info in details.entries {
+                msg .= "`n`n" GetLang(i == details.entries.Length ? "目标路径" : "来源路径") "  " info.path
+                if (info.size != "")
+                    msg .= "`n" GetLang("文件大小") "  " info.size
+                if (info.modified != "")
+                    msg .= "`n" GetLang("修改时间") "  " info.modified
+            }
+            return this.SystemConflict(msg (details.note == "" ? "" : "`n`n" details.note))
+        }
+        answer := DispatchInputRequest("IB", item, "7", JSON.stringify(details, 0), "", "")
+        if (!IsObject(answer) || !answer.Length)
+            return "跳过"
+        return answer[1] == "sel:1" ? "覆盖" : answer[1] == "sel:3" ? "自动重命名" : "跳过"
+    }
+
+    ; Windows 原生任务对话框。TASKDIALOGCONFIG 和 TASKDIALOG_BUTTON 按 1 字节对齐。
+    static SystemConflict(msg) {
+        title := GetLang("重名处理"), heading := GetLang("目标已存在")
+        replace := GetLang("覆盖"), skip := GetLang("跳过")
+        p := A_PtrSize, cfg := Buffer(32 + 16*p, 0), buttons := Buffer(2*(4+p), 0)
+        NumPut("Int", 101, "Ptr", StrPtr(replace), "Int", 102, "Ptr", StrPtr(skip), buttons)
+        NumPut("UInt", cfg.Size, cfg)
+        NumPut("UInt", 8, "UInt", 0, "Ptr", StrPtr(title), "Ptr", 0xFFFF, "Ptr", StrPtr(heading),
+            "Ptr", StrPtr(msg), "UInt", 2, "Ptr", buttons.Ptr, "Int", 102, cfg, 4 + 2*p)
+        try {
+            if (!DllCall("Comctl32\TaskDialogIndirect", "Ptr", cfg, "Int*", &button := 0, "Ptr", 0, "Ptr", 0, "Int"))
+                return button == 101 ? "覆盖" : "跳过"
+        }
+        return MsgBox(msg "`n`n" GetLang("文件已存在，是否覆盖？"), title, "YesNo Icon! Default2") == "Yes" ? "覆盖" : "跳过"
+    }
+
+    ; 变量展开后只处理文件名，不修改父目录。空选项保留完整路径。
+    static CreatePath(path, extension) {
+        SplitPath(path, &name, &parent, &ext, &stem)
+        RmtFileTools.ValidName(name)
+        if (extension == "")
+            return path
+        valid := false
+        for supported in this.CreateExtensions {
+            if (supported = extension) {
+                valid := true
+                break
+            }
+        }
+        if (!valid)
+            throw ValueError(GetLang("文件后缀"), , extension)
+        if (ext = extension)
+            return path
+        name := (ext == "" || stem == "" ? name : stem) "." extension
+        RmtFileTools.ValidName(name)
+        return RTrim(parent, "\") "\" name
+    }
+
+    static CreateFile(path) {
+        SplitPath(path, , &parent, &ext)
+        ext := StrLower(ext)
+        static office := Map("xlsx", ["Excel", 51], "xls", ["Excel", 56],
+            "docx", ["Word", 12], "doc", ["Word", 0], "pptx", ["PowerPoint", 24], "ppt", ["PowerPoint", 1])
+        if (office.Has(ext)) {
+            ; 先在同卷独立目录保存，再以禁止覆盖的方式移到目标，避免 Office 覆盖已有文件。
+            staging := this.StageDirectory(parent)
+            temp := staging "\blank." ext
+            try {
+                this.SaveOfficeFile(temp, office[ext]*)
+                FileMove(temp, path, 0)
+            } finally {
+                try FileDelete(temp)
+                try DirDelete(staging)
+            }
+            return
+        }
+        static templates := Map("json", "{}", "xml", '<?xml version="1.0" encoding="UTF-8"?><root/>',
+            "html", '<!doctype html><html><head><meta charset="utf-8"><title></title></head><body></body></html>')
+        h := DllCall("CreateFileW", "Str", path, "UInt", 0x40000000, "UInt", 0, "Ptr", 0, "UInt", 1, "UInt", 0, "Ptr", 0, "Ptr")
+        if (h == -1)
+            throw OSError()
+        try {
+            if (templates.Has(ext)) {
+                content := templates[ext]
+                if (!DllCall("WriteFile", "Ptr", h, "AStr", content, "UInt", StrLen(content), "UInt*", &written := 0, "Ptr", 0) || written != StrLen(content))
+                    throw OSError()
+            }
+        } finally
+            DllCall("CloseHandle", "Ptr", h)
+    }
+
+    static SaveOfficeFile(path, program, formatId) {
+        try app := ComObject(program ".Application")
+        catch as err
+            throw Error(Format(GetLang("无法启动 {}，请确认已安装。"), program), , err.Message)
+        try {
+            switch program {
+                case "Excel":
+                    book := app.Workbooks.Add(-4167) ; xlWBATWorksheet
+                    try book.SaveAs(path, formatId)
+                    finally book.Close(false)
+                case "Word":
+                    doc := app.Documents.Add()
+                    try doc.SaveAs(path, formatId)
+                    finally doc.Close(0)
+                case "PowerPoint":
+                    deck := app.Presentations.Add(0)
+                    try {
+                        deck.Slides.Add(1, 12) ; ppLayoutBlank
+                        deck.SaveAs(path, formatId)
+                    } finally
+                        deck.Close()
+            }
+        } finally {
+            ; PowerPoint 可能复用用户窗口，只关闭本次创建的演示文稿。
+            if (program != "PowerPoint")
+                try app.Quit()
+        }
+    }
+
+    static List(source, action, recursive) {
+        result := [], pending := [RTrim(RmtFileTools.Path(source), "\")]
+        while (pending.Length) {
+            for entry in RmtFileTools.Entries(pending.Pop()) {
+                folder := entry.attr & 16
+                if (folder && recursive && !(entry.attr & 0x400))
+                    pending.Push(entry.path)
+                if (folder ? action != "获取文件列表" : action != "获取文件夹列表")
+                    result.Push(RmtFileTools.Display(entry.path))
+            }
+        }
+        return result
+    }
+
+    static Info(source, action) {
+        SplitPath(source, &name, &parent, &ext, &stem)
+        switch action {
+            case "文件名": return name
+            case "文件主名": return stem
+            case "扩展名": return ext
+            case "所在目录": return parent
+            case "文件大小": return FileGetSize(source)
+            case "创建时间": return FileGetTime(source, "C")
+            case "修改时间": return FileGetTime(source, "M")
+            case "访问时间": return FileGetTime(source, "A")
+        }
+    }
+
+    ; 以 UTF-16 十六进制传递路径，避免 PowerShell 解释引号、变量和通配符。
+    static Archive(source, target, action) {
+        encode(s) {
+            hex := ""
+            loop StrLen(s)
+                hex .= Format("{:04X}", NumGet(StrPtr(s), 2 * (A_Index - 1), "UShort"))
+            return hex
+        }
+        script := "$ErrorActionPreference='Stop'; Add-Type -AssemblyName System.IO.Compression.FileSystem; "
+            . "function Decode($v){-join ($v -split '(.{4})' | Where-Object {$_} | ForEach-Object {[char][Convert]::ToInt32($_,16)})}; "
+            . "$s=Decode '" encode(source) "'; $t=Decode '" encode(target) "'; "
+        switch action {
+            case "压缩文件夹": script .= "[IO.Compression.ZipFile]::CreateFromDirectory($s,$t)"
+            case "解压文件": script .= "[IO.Compression.ZipFile]::ExtractToDirectory($s,$t)"
+            case "压缩文件":
+                script .= "$z=[IO.Compression.ZipFile]::Open($t,'Create'); try { [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($z,$s,[IO.Path]::GetFileName($s)) } finally { $z.Dispose() }"
+        }
+        if (RunWait('"' A_WinDir '\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command "' script '"', , "Hide"))
+            throw Error(GetLang("ZIP 操作失败"), , target)
+    }
+}
+
 FileIONormType(t) {
-    t := GetConfigKey(t, ["读取Excel", "写入Excel", "目标标记", "读取文件", "写入文件", "读取文本文件", "写入文本文件"])
+    static legacy := Map("1", "读取Excel", "2", "写入Excel", "3", "读取文件", "4", "写入文件")
+    if (legacy.Has(String(t)))
+        return legacy[String(t)]
+    t := GetConfigKey(t, ["读取Excel", "写入Excel", "目标标记", "读取文件", "写入文件", "读取文本文件", "写入文本文件", FileManagerCommand.Categories*])
     if (t == "读取文本文件")
         return "读取文件"
     if (t == "写入文本文件")
@@ -35,6 +422,8 @@ FileIOTypeInList(t, arr) {
 
 FileIOOperTypes(kind, extraType := "") {
     types := kind == "excel" ? ["读取Excel", "写入Excel", "目标标记"] : ["读取文件", "写入文件"]
+    if (kind == "file")
+        types.Push(FileManagerCommand.Categories*)
     extra := FileIONormType(extraType)
     if (extra != "" && !FileIOTypeInList(extra, types))
         types := ["读取Excel", "写入Excel", "目标标记", "读取文件", "写入文件"]
@@ -42,6 +431,8 @@ FileIOOperTypes(kind, extraType := "") {
 }
 
 FileIODefaultMode(operType) {
+    if (FileManagerCommand.Actions.Has(operType))
+        return FileManagerCommand.Actions[operType][1]
     switch FileIONormType(operType) {
         case "目标标记":
             return "数值条件"
@@ -56,18 +447,45 @@ FileIODefaultMode(operType) {
     }
 }
 
+FileIODefaultResultName(resultType) => resultType == "数组" ? "ResArr" : "Content"
+
+; 仅当结果类型发生变化，且仍使用原类型的默认名称时联动。
+FileIOSwitchResultName(name, previous, current) {
+    if (current != "" && previous != "" && previous != current && name == FileIODefaultResultName(previous))
+        return FileIODefaultResultName(current)
+    return name
+}
+
+FileIOPositionLabels(mode) {
+    switch mode {
+        case "指定行", "列号自增":
+            return {row: "指定行号", col: "起始列号"}
+        case "逐行读取", "行号自增", "指定列":
+            return {row: "起始行号", col: "指定列号"}
+        case "指定区域", "指定区域-行", "指定区域-列":
+            return {row: "起始行号", col: "起始列号"}
+        default:
+            return {row: "表格行号", col: "表格列号"}
+    }
+}
+
+FileIOResultType(kind, mode) {
+    if (kind == "读取文件")
+        return mode == "逐行读取" ? "数组" : "变量"
+    if (kind == "读取Excel")
+        return mode == "单元格" ? "变量" : "数组"
+    if (kind == "文件信息")
+        return "变量"
+    return FileManagerCommand.IsList(kind, mode) ? "数组" : ""
+}
+
 SetFileIOGlobalData(Data) {
-    CurType := FileIONormType(Data.OperType)
-    CurMode := Data.OperMode
-    IsRead := FileIOIsReadType(CurType)
-    IsExcelRange := CurMode == "指定区域-行" || CurMode == "指定区域-列"
-    IsVar := IsRead && !IsExcelRange
-    IsArr := IsRead && IsExcelRange
-
-    if (IsVar && Data.SaveName != "")
+    if (Data.SaveName == "")
+        return
+    result := FileIOResultType(FileIONormType(Data.OperType), Data.OperMode)
+    if (result == "变量")
         MySoftData.GlobalVariMap[Data.SaveName] := true
-
-    if (IsArr && Data.SaveName != "")
+    else if (result == "数组")
         MySoftData.GlobalArrMap[Data.SaveName] := true
 }
 
@@ -395,31 +813,29 @@ ReadTextFile(Data, tableItem, index) {
         case "读取全部内容":
             Content := FileRead(FilePath, Data.Encoding)
             MySetGlobalVariable([Data.SaveName], [Content], false)
-        case "逐行读取":
-            ResArr := []
-            hasRowValue := TryGetTabVarValue(&RowValue, tableItem, index, Data.TextRowVar)
-            if (hasRowValue) {
+        case "逐行读取", "指定行":
+            if (!TryGetTabVarValue(&row, tableItem, index, Data.TextRowVar) || !IsInteger(row) || row < 1)
+                return
+            multiple := Data.OperMode == "逐行读取"
+            result := multiple ? [] : ""
+            ; Loop Read 使用线程编码。退出时还原，避免影响同一宏后续指令。
+            previous := A_FileEncoding
+            try {
                 FileEncoding(Data.Encoding)
                 loop read, FilePath {
-                    if (A_Index < RowValue)
+                    if (A_Index < row)
                         continue
-                    ResArr.Push(A_LoopReadLine)
-                }
-                MySetGlobalArray(Data.SaveName, ResArr)
-            }
-        case "指定行":
-            Content := ""
-            hasRowValue := TryGetTabVarValue(&RowValue, tableItem, index, Data.TextRowVar)
-            if (hasRowValue) {
-                FileEncoding(Data.Encoding)
-                loop read, FilePath {
-                    if (A_Index = RowValue) {
-                        Content := A_LoopReadLine
+                    if (!multiple) {
+                        result := A_LoopReadLine
                         break
                     }
+                    result.Push(A_LoopReadLine)
                 }
-                MySetGlobalVariable([Data.SaveName], [Content], false)
-            }
+            } finally FileEncoding(previous)
+            if (multiple)
+                MySetGlobalArray(Data.SaveName, result)
+            else
+                MySetGlobalVariable([Data.SaveName], [result], false)
     }
 }
 

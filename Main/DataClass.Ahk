@@ -1168,11 +1168,22 @@ class OutputData {
 }
 
 class FileIOData {
+    ; 仅新建指令使用，已保存的名称（包括旧版 Data）原样回填。
+    InitRead(excel) {
+        this.OperType := excel ? "读取Excel" : "读取文件"
+        this.OperMode := FileIODefaultMode(this.OperType)
+        this.SaveName := FileIODefaultResultName("变量")
+    }
+
     __New() {
         this.SerialStr := ""
-        this.OperType := "读取文件"     ;读取Excel 写入Excel 目标标记 读取文件 写入文件（旧值：读取文本文件/写入文本文件）
+        this.OperType := "读取文件"     ;文本与 Excel 存操作，其余文件管理功能存类别
         this.Encoding := "UTF-8"        ;文本文件编码格式
         this.FilePath := ""
+        this.TargetPath := ""
+        this.ConflictMode := "默认"
+        this.FileExtension := "" ; 空值跟随路径，兼容旧指令
+        this.IncludeSubdirs := false
 
         ;读取Excel      "单元格", "指定行", "指定列", "指定区域-行", "指定区域-列"
         ;写入Excel      单元格    行号自增  列号自增  指定区域-行    指定区域-列

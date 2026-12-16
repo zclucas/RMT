@@ -2425,6 +2425,9 @@ OnFileIO(tableItem, cmd, index) {
     Data := GetMacroCMDData(paramArr[1])
     OperType := FileIONormType(Data.OperType)
 
+    if (FileManagerCommand.Actions.Has(OperType))
+        return FileManagerCommand.Run(Data, tableItem, index)
+
     ; 文件路径支持 {变量}：解析放在执行层（ReadExcel/WriteExcel/ReadTextFile/WriteTextFile 内 GetReplaceVarText）。
     ; 读取与标记都要求已有文件，缺失时提示重新选择。
     ; 写入类不校验存在性——目标文件（如带日期的新文件名）可能尚未创建。

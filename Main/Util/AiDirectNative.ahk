@@ -62,7 +62,7 @@ class AiDirectNative {
             throw Error("指令类型尚未初始化：" name)
         data := MySoftData.DataClassMap[source]()
         if (name == "文件读写")
-            data.OperMode := "读取全部内容"
+            data.InitRead(false)
         if (name == "后台按键")
             data.Type := "点击"
         result := Map()
@@ -121,6 +121,15 @@ class AiDirectNative {
     }
 
     static ContextDefaults(name, data, values) {
+        if (name == "文件读写" || name == "Excel") {
+            if (!values.Has("OperType"))
+                data.OperType := name == "Excel" ? "读取Excel" : "读取文件"
+            if (!values.Has("OperMode"))
+                data.OperMode := FileIODefaultMode(data.OperType)
+            resultType := FileIOResultType(data.OperType, data.OperMode)
+            if (resultType != "" && !values.Has("SaveName"))
+                data.SaveName := FileIODefaultResultName(resultType)
+        }
         if (name == "提示" && data.Type == "倒计时") {
             if (data.CountDownMode == "显示" || data.CountDownMode == "进度条显示")
                 data.CountDownMode := PromptCountDownMode(data.CountDownMode)
@@ -172,8 +181,6 @@ class AiDirectNative {
 
     static Execute(name, p, table, item) {
         data := MySoftData.DataClassMap[name == "手柄" ? "按键" : name]()
-        if (name == "文件读写")
-            data.OperMode := p["data"].Get("OperType", "读取文件") == "写入文件" ? "覆盖写入" : "读取全部内容"
         if (name == "后台按键")
             data.Type := "点击"
         this.Apply(data, p["data"])

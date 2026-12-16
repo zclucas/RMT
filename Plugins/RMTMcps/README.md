@@ -1,6 +1,6 @@
 # RMT MCP（.NET Framework 4.8 DLL / Mono stdio）
 
-MCP 2.1 已同步 RMT-Dev **1.3F7** 的提示指令，支持44个编辑器指令入口及注册表中的54个名称（包括兼容别名）。新增指令字段、浏览器/控件操作、提示、AI 判断、YOLO、翻译、进程管理、区块注释和新版鼠标均可生成、解读、编辑及重新打包。
+MCP 2.1 已同步 RMT-Dev **1.3F7** 的文件管理、Excel 目标标记、区块和搜索指令，支持44个编辑器指令入口及注册表中的54个名称（包括兼容别名）。新增指令字段、浏览器/控件操作、提示、AI 判断、YOLO、翻译、进程管理、区块注释和新版鼠标均可生成、解读、编辑及重新打包。
 
 RMT 本地使用 `RMTMcps.Core.dll`，与 `Newtonsoft.Json.dll`、`Tomlyn.dll` 一同放入 `Plugins/RMTMcps/`。RMT 的 `RMT.dll` 在后台线程直接加载核心库，不启动外部 MCP EXE，也不需要 Python。
 
@@ -16,6 +16,8 @@ RMT 本地使用 `RMTMcps.Core.dll`，与 `Newtonsoft.Json.dll`、`Tomlyn.dll` �
 ## 内置 AI 能力参考（RMTMcps）
 
 通过 RMT 的 `mcp_tools` 发现工具，再用 `mcp_call` 调用 DLL 提供的工具。执行受若小兔写入权限约束。宿主还提供只读工具 `search_knowledge`，按 `query` 检索 `Docs/Knowledge` 和 `Docs/MyKnowledge`，独立运行 DLL 时不包含该工具。工具名称和参数以运行时返回的 schema 为准。
+
+文件管理和区块分别沿用文件读写、区块注释资源键。区块的 body_commands 会执行。搜索和搜索Combo 各目标的 multi、super 取样字段应原样保留。
 
 生成单条指令先调用 `rmt_instruction_schema(kind)`，读取 `example`、`field_help`、默认字段和选项，再调用 `generate_rmt_instruction(kind, config, options)`。example.config 放 config，其余顶层结构化字段放 options；不要猜字段、序列码或界面序号。完整配置仍用 `generate_rmt_config(spec)`；旧 spec_json 字符串仅作兼容。指令生成只保存配置，不执行浏览器、进程、AI 或模型操作。
 
@@ -466,7 +468,13 @@ changes_json={"data_configs": {"变量1": {"CopyVariableArr": ["99", "0", "0", "
 - 去除空格默认清理前后，可通过 `args_type` 选前、后或所有空白。大小写转换可选全部大写、全部小写、首字母大写。文本统计可选字符数、单词数、行数。
 - 文本拼接把 `args` 接到 `source` 后面，拼接内容支持 `{变量名}`。省略来源时只输出拼接内容。
 
-#### 文件读写
+#### 文件管理（文件读写）
+
+`文件管理`、`文件读写`、`file_manager`、`file_io` 指向同一指令。生成后仍使用文件读写序列号。查询 `rmt_instruction_schema`，从 `choices.OperMode[OperType]` 选择具体操作。新指令默认结果变量 Content、结果数组 ResArr，指定 SaveName 可以改名。
+
+`{"type":"文件管理","config":{"OperType":"文件夹操作","OperMode":"获取所有文件列表","FilePath":"{目录}","IncludeSubdirs":1}}` 递归返回文件和文件夹完整路径。只要其中一种时选「获取文件列表」或「获取文件夹列表」。文件信息返回变量。
+
+`{"type":"文件管理","config":{"OperType":"文件操作","OperMode":"创建","FilePath":"{目录}\\报告","FileExtension":"xlsx","ConflictMode":"自动重命名"}}` 创建空白工作簿，需安装 Excel。FileExtension 留空跟随路径。复制、移动、压缩和解压用 TargetPath 指定完整目标路径，重命名仅填新名称。ConflictMode 可选默认（Windows 询问）、弹窗（RMT 三选一）、覆盖、跳过、自动重命名。
 
 `{"type":"file_io","oper":"读取文件","path":"{Directory}/sample.txt","oper_mode":"逐行读取","row":2,"save":"Lines"}` 从第 2 行起保存为数组。读取全部内容和指定行写入变量。行号从 1 开始，可引用变量。
 
@@ -476,7 +484,9 @@ changes_json={"data_configs": {"变量1": {"CopyVariableArr": ["99", "0", "0", "
 
 `{"type":"excel","oper":"read","path":"{Directory}/orders.xlsx","sheet":"订单","row":2,"col":1,"save":"Cell"}` 读取单元格显示文本。`sheet` 可用工作表名称或从 1 开始的序号。行列从 1 开始，可引用变量。指定行、列和区域的读取结果是数组。区域用 `row_end`、`col_end` 指定结束行列，并用「指定区域-行」或「指定区域-列」确定结果方向。
 
-写入用 `oper:"write"`。单元格、行号自增、列号自增写 `content`，区域写入用 `array` 指向现有数组。执行需要本机 Excel 自动化环境和已有工作簿。
+写入用 `oper:"write"`。单元格、行号自增、列号自增写 `content`，区域写入用 `array` 指向现有数组。执行使用 RMT 选择的 Excel 后端。读取与标记要求工作簿已存在。读取单元格默认输出 Content，读取行、列或区域默认输出 ResArr。
+
+`{"type":"Excel","config":{"OperType":"目标标记","FilePath":"{工作簿}","OperMode":"数值条件","MarkRange":"指定区域","RowVar":2,"ColVar":1,"RowEndVar":10,"ColEndVar":3,"MarkLogic":"且","MarkConditions":[{"Op":"大于等于","Value":60},{"Op":"小于","Value":90}],"MarkScope":"整行","MarkColor":"#FFE699"}}` 按区域中的数值标记整行。正则匹配改用 MarkValue，MarkWhen 可选符合条件或不符合条件。
 
 #### 网络请求
 

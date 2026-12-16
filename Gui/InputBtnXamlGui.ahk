@@ -2,7 +2,7 @@
 
 ; =====================================================================
 ; 输入按钮条 —— XAML 迁移版（复用主进程共享 daemon，与 CustomInputGui 同构）
-; Type: 1 真/假  2 继续  3 继续&取消  4 继续/终止/暂停  5 选择  6 多选
+; Type: 1 真/假  2 继续  3 继续&取消  4 继续/终止/暂停  5 选择  6 多选  7 文件重名处理
 ; =====================================================================
 
 class InputBtnXamlGui {
@@ -32,7 +32,7 @@ class InputBtnXamlGui {
         this.Options := options
         this.DefaultValue := defaultValue
         this.OptionArr := InputOptionArr(options)
-        if (this.Type >= 5 && this.OptionArr.Length == 0)
+        if ((this.Type == 5 || this.Type == 6) && this.OptionArr.Length == 0)
             this.OptionArr := InputOptionArr(InputDefaultOptions())
         if (IsObject(this.ui) && !this._closed)
             this._CloseWindow()
@@ -49,6 +49,8 @@ class InputBtnXamlGui {
 
     _WinSize() {
         switch this.Type {
+            case 7:
+                return 'Width="' Max(540, Ceil(480 * XAMLHost.GetUiScale())) '" SizeToContent="Height"'
             case 1:
                 return "Width=`"365`" Height=`"200`""
             case 4:
@@ -66,6 +68,8 @@ class InputBtnXamlGui {
 
     _DialogTitle() {
         switch this.Type {
+            case 7:
+                return GetLang("重名处理")
             case 1:
                 return GetLang("输入-状态")
             case 5:
@@ -79,6 +83,43 @@ class InputBtnXamlGui {
         }
     }
 
+    _BuildConflict(body) {
+        details := JSON.parse(this.Prompt, false, false)
+        body.Margin("18,12,18,16")
+        panel := body.Add("ScrollViewer").Grid_Row(0).MaxHeight(360).VerticalScrollBarVisibility("Auto")
+            .Add("StackPanel")
+        header := panel.Add("Grid")
+        header.Cols("Auto", "*")
+        CmdEditorForm.Label(header, "目标已存在").Width("Auto").FontWeight("Bold").FontSize(XAMLHost.FontSize() + 1)
+        header.Add("TextBlock").Grid_Column(1).Text(details.operation).HorizontalAlignment("Right")
+            .VerticalAlignment("Center").Foreground("{DynamicResource TextSub}").TextWrapping("Wrap")
+        for i, info in details.entries {
+            target := i == details.entries.Length
+            card := panel.Add("Border").Margin("0,9,0,0").CornerRadius(6).Padding("12,9")
+                .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness(1)
+                .Add("StackPanel")
+            row := card.Add("Grid")
+            row.Cols(CmdEditorForm.LabelWidth(), "*")
+            label := info.folder ? (target ? "目标目录" : "来源目录") : (target ? "目标路径" : "来源路径")
+            CmdEditorForm.Label(row, label).Grid_Column(0)
+            SplitPath(info.path, &name)
+            row.Add("TextBlock").Grid_Column(1).Text(name).FontWeight("Bold").TextWrapping("Wrap")
+                .Foreground("{DynamicResource TextMain}").ToolTip(info.path)
+            card.Add("TextBlock").Text(info.path).TextWrapping("Wrap").Margin("0,4,0,6")
+                .Foreground("{DynamicResource TextSub}")
+            meta := card.Add("WrapPanel").Orientation("Horizontal")
+            for key, value in Map("文件大小", info.size, "修改时间", info.modified) {
+                if (value == "")
+                    continue
+                pair := meta.Add("StackPanel").Orientation("Horizontal").Margin("0,0,18,0")
+                CmdEditorForm.Label(pair, key).Width("Auto").Foreground("{DynamicResource TextSub}")
+                pair.Add("TextBlock").Text(value).Margin("4,0,0,0").VerticalAlignment("Center").Foreground("{DynamicResource TextMain}")
+            }
+        }
+        if (details.note != "")
+            panel.Add("TextBlock").Text(details.note).TextWrapping("Wrap").Margin("0,8,0,0").Foreground("{DynamicResource TextSub}")
+    }
+
     _BuildAndShow() {
         global MySoftData
         this._closed := false
@@ -89,12 +130,15 @@ class InputBtnXamlGui {
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(XAMLHost.FontSize())
         main.Rows(titleHeight, "*")
 
-        chrome := XAMLHost.AddTitleBar(main, title, titleHeight)
+        chrome := XAMLHost.AddTitleBar(main, title, titleHeight, , , this.Type == 7 ? Chr(RmtFormLabel.GlyphFor("重名处理")) : "")
 
         body := main.Add("Grid").Grid_Row(1).Margin("12,8,12,12")
-        body.Rows("Auto", "*")
-        body.Add("TextBlock").Grid_Row(0).Name("PromptCon").Text(this.Prompt).TextWrapping("Wrap").Margin("0,0,0,8")
-            .Visibility(this.Prompt != "" ? "Visible" : "Collapsed")
+        body.Rows("Auto", this.Type == 7 ? "Auto" : "*")
+        if (this.Type == 7)
+            this._BuildConflict(body)
+        else
+            body.Add("TextBlock").Grid_Row(0).Name("PromptCon").Text(this.Prompt).TextWrapping("Wrap").Margin("0,0,0,8")
+                .Visibility(this.Prompt != "" ? "Visible" : "Collapsed")
 
         content := body.Add("Grid").Grid_Row(1)
         switch this.Type {
@@ -114,6 +158,10 @@ class InputBtnXamlGui {
                 AddCmdOkBtn(btnRow, "BtnContinue", "0,0,50,0", GetLang("继续"))
                 AddCmdOkBtn(btnRow, "BtnTerminate", "0,0,50,0", GetLang("终止"))
                 AddCmdOkBtn(btnRow, "BtnPause", "", GetLang("暂停"))
+            case 7:
+                btnRow := content.Add("StackPanel").Orientation("Horizontal").HorizontalAlignment("Center").Margin("0,12,0,0")
+                for i, label in ["覆盖", "跳过", "自动重命名"]
+                    AddCmdOkBtn(btnRow, "BtnConflict" i, i == 3 ? "" : "0,0,14,0", GetLang(label)).Width("Auto").MinWidth(98).Padding("12,0")
             case 5:
                 col := content.Add("StackPanel").VerticalAlignment("Center").HorizontalAlignment("Center")
                 col.Add("ComboBox").Name("ChoiceCombo").Width(180).Height(26).MinHeight(26).Margin("0,0,0,12").HorizontalAlignment("Center")
@@ -153,6 +201,9 @@ class InputBtnXamlGui {
                 this.ui.OnEvent("BtnContinue", "Click", ObjBindMethod(this, "OnContinueBtnClick"))
                 this.ui.OnEvent("BtnTerminate", "Click", ObjBindMethod(this, "OnTerminateBtnClick"))
                 this.ui.OnEvent("BtnPause", "Click", ObjBindMethod(this, "OnPauseBtnClick"))
+            case 7:
+                loop 3
+                    this.ui.OnEvent("BtnConflict" A_Index, "Click", ObjBindMethod(this, "OnSelectBtnClick", A_Index))
             case 5, 6:
                 this.ui.OnEvent("BtnSelect", "Click", ObjBindMethod(this, "OnSelectBtnClick"))
         }
@@ -257,9 +308,11 @@ class InputBtnXamlGui {
         this._CloseWindow()
     }
 
-    OnSelectBtnClick(*) {
+    OnSelectBtnClick(choice := "", *) {
         val := ""
-        if (this.Type == 5) {
+        if (this.Type == 7)
+            val := choice
+        else if (this.Type == 5) {
             val := IsObject(this.ui) ? this.ui.Query("ChoiceCombo") : ""
         }
         else if (this.Type == 6) {

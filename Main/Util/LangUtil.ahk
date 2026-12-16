@@ -302,8 +302,9 @@ GetLang(Key) {
             case "区块注释": return "区块"
             case "区块注释编辑器": return "区块编辑器"
             case "进程管理": return "进程"
-            case "文件读写": return "文件"
-            case "文件读写编辑器": return "文件编辑器"
+            case "文件读写": return "文件管理"
+            case "文本读写": return "文件读写"
+            case "文件读写编辑器": return "文件管理编辑器"
             case "抓图": return "截图"
             case "抓图编辑器": return "截图编辑器"
             case "抓图类型": return "截图类型"
@@ -375,7 +376,9 @@ CommandLanguageIndex(reset := false) {
     }
     if (IsObject(index))
         return index
-    keys := Map("进程", "进程管理", "截图", "抓图", "文件", "文件读写",
+    keys := Map("进程", "进程管理", "截图", "抓图", "文件", "文件读写", "文件管理", "文件读写",
+        "File I/O", "文件读写", "Datei I/O", "文件读写", "Archivo I/O", "文件读写", "Dossier I/O", "文件读写",
+        "Dosya okuma/yazma", "文件读写", "檔案讀寫", "文件读写",
         "Window Management", "窗口管理", "Window", "窗口管理", "視窗管理", "窗口管理")
     ; 保持已保存的序列键及旧版翻译可读。
     for label in ["区块", "Block Comment", "Blockkommentar", "Commentaire de bloc", "Commento di blocco", "Comentario de bloque", "Blok Açıklama", "區塊註釋"]

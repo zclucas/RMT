@@ -117,11 +117,12 @@ Compat13_Normalize(data, stem) {
     }
     if (defaults.HasOwnProp("ConditionOperandsVersion"))
         defaults.DeleteProp("ConditionOperandsVersion")
+    ; 1.2.2 的文件读写默认读取 Excel，不能用新版文本读取默认值判断序列号。
+    if (stem == "FileIOFile")
+        defaults.OperType := "读取Excel"
     Compat13_FillDefaults(data, defaults)
-    if (stem == "FileIOFile") {
-        types := Map("1", "读取Excel", "2", "写入Excel", "3", "读取文件", "4", "写入文件")
-        data.OperType := types.Has(String(data.OperType)) ? types[String(data.OperType)] : FileIONormType(data.OperType)
-    }
+    if (stem == "FileIOFile")
+        data.OperType := FileIONormType(data.OperType)
     if (stem == "SearchFile" || stem == "SearchProFile") {
         ; 废弃的窗口规则不自动挑选，不用其它分辨率条目覆盖当前选定参数。
         Compat13_Drop(data, ["ConfigName", "ConfigArr"])

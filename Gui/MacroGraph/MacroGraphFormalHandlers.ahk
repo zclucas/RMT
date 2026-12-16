@@ -385,9 +385,7 @@ class MacroGraphFormalHandlersMixin {
 
     ; 文件读写：结果是否仅能为「变量」（其余皆为「数组」），与编辑器 RefreshConVisable 一致。
     _FIOResOnlyVar(operType, operMode) {
-        operType := FileIONormType(operType)
-        return (operType == "读取Excel" && operMode == "单元格")
-            || (operType == "读取文件" && (operMode == "读取全部内容" || operMode == "指定行"))
+        return FileIOResultType(FileIONormType(operType), operMode) == "变量"
     }
 
     ; 在模式列表中查找某模式键的索引（0 基），未找到返回 -1。
@@ -408,7 +406,10 @@ class MacroGraphFormalHandlersMixin {
         ot := otTxt != "" ? FileIONormType(otTxt) : ""
         modeItems := ot != "" ? this._FormalFileIOOperModes(ot) : []
         omTxt := this._ComboText("FIOModeCmb_" id, unset, modeItems)
-        om := ot == "目标标记" ? GetConfigKey(omTxt, ExcelMark.Ranges) : GetLangKey(omTxt)
+        if (FileManagerCommand.Actions.Has(ot))
+            om := GetConfigKey(omTxt, FileManagerCommand.Actions[ot])
+        else
+            om := ot == "目标标记" ? GetConfigKey(omTxt, ExcelMark.Ranges) : GetLangKey(omTxt)
         sn := ""
         if (this.ui != "") {
             sn := this.ui.Query("FIOSave_" id ">Text")
@@ -418,7 +419,7 @@ class MacroGraphFormalHandlersMixin {
         return { ot: ot, om: om, sn: sn }
     }
 
-    _SaveFIOTarget(id, ot, om) {
+    _SaveFIOTarget(id, ot, om, saveName) {
         data := this._FormalCommandData(id)
         if (data != "") {
             if (ot == "目标标记") {
@@ -428,9 +429,15 @@ class MacroGraphFormalHandlersMixin {
             } else
                 data.OperMode := om
             data.OperType := ot
-            data.SaveType := this._FIOResOnlyVar(ot, om) ? "变量" : "数组"
+            if (resultType := FileIOResultType(ot, om)) {
+                saveName := FileIOSwitchResultName(saveName, data.SaveType, resultType)
+                if (saveName != "")
+                    data.SaveName := GetVarName(saveName)
+                data.SaveType := resultType
+            }
             SaveMacroCMDData(data)
         }
+        this._RefreshFileIOOptions(id, ot, om, saveName)
         this._SaveGraphAndNotifyParent()
     }
 
@@ -441,6 +448,12 @@ class MacroGraphFormalHandlersMixin {
         ot := live.ot
         if (ot == "")
             return
+        ; 完整编辑器回填类别也会触发 SelectionChanged，保留已保存的操作。
+        if (FileManagerCommand.Actions.Has(ot)) {
+            saved := this._FormalCommandData(id)
+            if (IsObject(saved) && saved.OperType == ot)
+                return
+        }
         modeItems := this._FormalFileIOOperModes(ot)
         om := ot == "目标标记" ? ExcelMark.Ranges[1] : FileIODefaultMode(ot)   ; 切类型 → 模式回到第一个
         if (this.ui != "") {
@@ -450,9 +463,7 @@ class MacroGraphFormalHandlersMixin {
             this.ui.Update("FIOModeCmb_" id, "SelectedIndex", 0)
         }
         ; 按 (类型, 第一个模式) 实时刷新下方所有选项
-        this._RefreshFileIOOptions(id, ot, om, live.sn)
-        ; 持久化（仅存储，不参与上面的刷新判断）
-        this._SaveFIOTarget(id, ot, om)
+        this._SaveFIOTarget(id, ot, om, live.sn)
     }
 
     ; 模式切换：类型与模式都【实时】取自界面控件，按 (类型, 模式) 一级一级刷新下方内容，不用快照、不读缓存。
@@ -465,9 +476,7 @@ class MacroGraphFormalHandlersMixin {
         if (this._FIOModeIdx(this._FormalFileIOOperModes(ot), om) < 0)
             return
         ; 按 (类型, 模式) 实时刷新下方所有选项
-        this._RefreshFileIOOptions(id, ot, om, live.sn)
-        ; 持久化
-        this._SaveFIOTarget(id, ot, om)
+        this._SaveFIOTarget(id, ot, om, live.sn)
     }
 
     ; 实时读取 RMT 指令节点当前界面上「类别/指令」的真实值（直接向 WPF 进程查询，不用事件快照、不读数据缓存）。
@@ -645,7 +654,6 @@ class MacroGraphFormalHandlersMixin {
         if (this.ui == "")
             return
         isResOnlyVar := this._FIOResOnlyVar(ot, om)
-        this.ui.Update("FIOSaveType_" id, "Text", GetLang(isResOnlyVar ? "变量" : "数组"))
         saveNameList := isResOnlyVar ? GetGuiVarArr() : GetArrayVariableNames()
         this.ui.Update("FIOSave_" id, "ClearItems", "")
         for name in saveNameList
@@ -1357,9 +1365,10 @@ class MacroGraphFormalHandlersMixin {
             om := this._FIOTarget(d, ot)
         }
         ot := FileIONormType(ot)
-        IsRead := FileIOIsReadType(ot)
+        managed := FileManagerCommand.Actions.Has(ot)
+        IsRead := FileIOIsReadType(ot) || ot == "文件信息" || FileManagerCommand.IsList(ot, om)
         isMark := ot == "目标标记"
-        IsWrite := !IsRead && !isMark
+        IsWrite := !managed && !IsRead && !isMark
         IsExcel := FileIOIsExcelType(ot)
         IsText := FileIOIsTextType(ot)
         IsExcelRange := IsExcel && (om == "指定行" || om == "指定列" || om == "指定区域-行" || om == "指定区域-列")
@@ -1367,6 +1376,7 @@ class MacroGraphFormalHandlersMixin {
         HasRegion := IsRead && (om == "指定区域-行" || om == "指定区域-列")
         HasWriteContent := IsWrite && !IsExcelRange
         HasWriteArr := IsWrite && IsExcelRange
+        this._FormalSetVis(id, "FIOManageEdit_" id, managed)
         this._FormalSetVis(id, "FIOMarkEdit_" id, isMark)
         this._FormalSetVis(id, "FIOSheetRow_" id, IsExcel)
         this._FormalSetVis(id, "FIOEncRow_" id, IsText)
@@ -1375,11 +1385,17 @@ class MacroGraphFormalHandlersMixin {
         this._FormalSetVis(id, "FIORowEndRow_" id, isMark ? ExcelMark.HasEndRow(om) : HasRegion)
         this._FormalSetVis(id, "FIOColEndRow_" id, isMark ? ExcelMark.HasEndCol(om) : HasRegion)
         this._FormalSetVis(id, "FIOTxtRowRow_" id, HasTextRow)
+        position := FileIOPositionLabels(om)
+        if (HasTextRow)
+            this.ui.Update("FIOTxtRowLabel_" id, "Text", GetLang(position.row))
+        if (IsExcel) {
+            this.ui.Update("FIORowLabel_" id, "Text", GetLang(position.row))
+            this.ui.Update("FIOColLabel_" id, "Text", GetLang(position.col))
+        }
         this._FormalSetVis(id, "FIOContentBlock_" id, HasWriteContent)
         this._FormalSetVis(id, "FIOArrRow_" id, HasWriteArr)
-        ; 结果保存（保存类型+保存名）仅读取时出现，与文件读写编辑器一致；
-        ; 写入Excel-指定区域只需「数组名」作为写入源，不需要保存字段。
-        this._FormalSetVis(id, "FIOSaveTypeRow_" id, IsRead)
+        if (IsRead)
+            this.ui.Update("FIOSaveLabel_" id, "Text", GetLang(this._FIOResOnlyVar(ot, om) ? "结果变量" : "结果数组"))
         this._FormalSetVis(id, "FIOSaveRow_" id, IsRead)
     }
 
@@ -2428,8 +2444,6 @@ class MacroGraphFormalHandlersMixin {
         this.ui.Update("FIOEncCmb_" id, "SelectedIndex", this._IndexInLangArr(encodings, GetLang(enc)))
         ; 保存类型自动固定：读取Excel+单元格/读取文本+全部/指定行 → 变量；其他 → 数组
         IsResOnlyVar := this._FIOResOnlyVar(ot, om)
-        autoSaveType := IsResOnlyVar ? GetLang("变量") : GetLang("数组")
-        this.ui.Update("FIOSaveType_" id, "Text", autoSaveType)
         ; 更新保存名选项列表
         saveNameList := IsResOnlyVar ? GetGuiVarArr() : GetArrayVariableNames()
         this.ui.Update("FIOSave_" id, "ClearItems", "")

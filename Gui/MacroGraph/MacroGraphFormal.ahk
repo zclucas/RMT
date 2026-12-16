@@ -173,6 +173,8 @@ class MacroGraphFormalMixin {
     }
 
     _FormalFileIOOperModes(operType) {
+        if (FileManagerCommand.Actions.Has(operType))
+            return GetLangArr(FileManagerCommand.Actions[operType])
         textModes := GetLangArr(["读取全部内容", "逐行读取", "指定行"])
         writeModes := GetLangArr(["覆盖写入", "追加写入", "追加写入-行", "指定行", "行号自增"])
         m := Map(
@@ -903,8 +905,11 @@ class MacroGraphFormalMixin {
                     curPath := this.ui.Get("FIOPath_" id, "Text")
                 }
             }
-            ; 根据文件类型显示不同的文件选择对话框
-            selectedPath := FileSelect(1, curPath, GetLang("选择文件"), "All files (*.*)")
+            live := this._FIOReadLive(id)
+            if (FileManagerCommand.IsFolder(live.ot, live.om))
+                selectedPath := DirSelect(, 1, GetLang("选择目录"))
+            else
+                selectedPath := FileSelect(live.om == "创建" ? "S" : 1, curPath, GetLang("选择文件"), "All files (*.*)")
             if (selectedPath != "") {
                 if (this.ui != "") {
                     this.ui.Update("FIOPath_" id, "Text", selectedPath)
@@ -925,9 +930,10 @@ class MacroGraphFormalMixin {
         enc := d.HasOwnProp("encoding") ? d.encoding : "UTF-8"
         st := d.HasOwnProp("saveType") ? d.saveType : "变量"
         sn := d.HasOwnProp("saveName") ? d.saveName : "Data"
-        IsRead := FileIOIsReadType(ot)
+        managed := FileManagerCommand.Actions.Has(ot)
+        IsRead := FileIOIsReadType(ot) || ot == "文件信息" || FileManagerCommand.IsList(ot, om)
         isMark := ot == "目标标记"
-        IsWrite := !IsRead && !isMark
+        IsWrite := !managed && !IsRead && !isMark
         IsExcel := FileIOIsExcelType(ot)
         IsText := FileIOIsTextType(ot)
         IsExcelRange := IsExcel && (om == "指定行" || om == "指定列" || om == "指定区域-行" || om == "指定区域-列")
@@ -935,35 +941,34 @@ class MacroGraphFormalMixin {
         HasRegion := IsRead && (om == "指定区域-行" || om == "指定区域-列")
         HasWriteContent := IsWrite && !IsExcelRange
         HasWriteArr := IsWrite && IsExcelRange
-        this._AddComboRow(body, "FIOTypeRow_" id, GetLang(IsExcel ? "操作类型" : "文件操作"), "FIOTypeCmb_" id, operTypes, this._IndexInLangArr(operTypes, GetLang(ot)), true, true, lw, cw)
-        this._AddComboRow(body, "FIOModeRow_" id, GetLang(IsExcel ? "目标范围" : "读写模式"), "FIOModeCmb_" id, modeItems, this._IndexInLangArr(modeItems, GetLang(om)), true, true, lw, cw)
+        this._AddComboRow(body, "FIOTypeRow_" id, GetLang(IsExcel ? "操作类型" : "类别"), "FIOTypeCmb_" id, operTypes, this._IndexInLangArr(operTypes, GetLang(ot)), true, true, lw, cw)
+        this._AddComboRow(body, "FIOModeRow_" id, GetLang(IsExcel ? "目标范围" : "操作"), "FIOModeCmb_" id, modeItems, this._IndexInLangArr(modeItems, GetLang(om)), true, true, lw, cw)
+        ; 文件目标路径、名称和递归范围通过完整编辑器设置。
+        this._ApplyActionBtnStyle(body.Add("Button").Name("FIOManageEdit_" id).Content(GetLang("编辑") " · " GetLang("文件读写"))
+            .Height(24).Margin("0,5,0,0").Visibility(managed ? "Visible" : "Collapsed"))
         ; 条件与颜色通过完整编辑器一起校验，避免切换模式后保留无效的运算符。
         this._ApplyActionBtnStyle(body.Add("Button").Name("FIOMarkEdit_" id).Content(GetLang("编辑") " · " GetLang("目标标记"))
             .Height(24).Margin("0,5,0,0").Visibility(isMark ? "Visible" : "Collapsed"))
         ; 路径行：输入框 + 文件按钮（无标签，与运行节点一致）
         fioPathRow := body.Add("StackPanel").Name("FIOPathRow_" id).Orientation("Horizontal").Margin("0,5,0,0")
         fioPathRow.Add("TextBox").Name("FIOPath_" id).Text(fp).Width(cw + 25).Height("22").MinHeight("0").FontSize("12").Padding("4,0").VerticalContentAlignment("Center")
-        this._ApplyActionBtnStyle(fioPathRow.Add("Button").Name("FIOPathBrowse_" id).Content(GetLang("文件")).Width("50").Height("22").FontSize(this._MGFontSize(10)).Padding("0").Margin("4,0,0,0").VerticalAlignment("Center").Cursor("Hand").Background("{DynamicResource ActionBg}").Foreground("{DynamicResource ActionText}").BorderThickness("1").BorderBrush("{DynamicResource ActionStroke}"))
+        this._ApplyActionBtnStyle(fioPathRow.Add("Button").Name("FIOPathBrowse_" id).Content(GetLang("路径")).Width("50").Height("22").FontSize(this._MGFontSize(10)).Padding("0").Margin("4,0,0,0").VerticalAlignment("Center").Cursor("Hand").Background("{DynamicResource ActionBg}").Foreground("{DynamicResource ActionText}").BorderThickness("1").BorderBrush("{DynamicResource ActionStroke}"))
         ; 表名/序号（仅Excel时显示，默认值1）
         nameOrSerial := d.HasOwnProp("NameOrSerial") ? d.NameOrSerial : 1
         this._AddFieldRow(body, "FIOSheetRow_" id, GetLang("表名"), "FIOSheet_" id, nameOrSerial, IsExcel, true, "", "", "", lw, cw)
         this._AddComboRow(body, "FIOEncRow_" id, GetLang("编码"), "FIOEncCmb_" id, encodings, this._IndexInLangArr(encodings, GetLang(enc)), IsText, true, lw, cw)
-        this._AddEditableComboRow(body, "FIORowRow_" id, GetLang("行号"), "FIORow_" id, GetGuiVarArr("count"), GetLang(d.HasOwnProp("rowVar") ? d.rowVar : 1), IsExcel, lw, cw)
-        this._AddEditableComboRow(body, "FIOColRow_" id, GetLang("列号"), "FIOCol_" id, GetGuiVarArr("count"), GetLang(d.HasOwnProp("colVar") ? d.colVar : 1), IsExcel, lw, cw)
+        position := FileIOPositionLabels(om)
+        this._AddEditableComboRow(body, "FIORowRow_" id, position.row, "FIORow_" id, GetGuiVarArr("count"), GetLang(d.HasOwnProp("rowVar") ? d.rowVar : 1), IsExcel, lw, cw, "FIORowLabel_" id)
+        this._AddEditableComboRow(body, "FIOColRow_" id, position.col, "FIOCol_" id, GetGuiVarArr("count"), GetLang(d.HasOwnProp("colVar") ? d.colVar : 1), IsExcel, lw, cw, "FIOColLabel_" id)
         this._AddEditableComboRow(body, "FIORowEndRow_" id, GetLang("终止行"), "FIORowEnd_" id, GetGuiVarArr("count"), GetLang(d.HasOwnProp("rowEndVar") ? d.rowEndVar : 1), isMark ? ExcelMark.HasEndRow(om) : HasRegion, lw, cw)
         this._AddEditableComboRow(body, "FIOColEndRow_" id, GetLang("终止列"), "FIOColEnd_" id, GetGuiVarArr("count"), GetLang(d.HasOwnProp("colEndVar") ? d.colEndVar : 1), isMark ? ExcelMark.HasEndCol(om) : HasRegion, lw, cw)
-        this._AddEditableComboRow(body, "FIOTxtRowRow_" id, GetLang("文本行"), "FIOTxtRow_" id, GetGuiVarArr("count"), GetLang(d.HasOwnProp("textRowVar") ? d.textRowVar : 1), HasTextRow, lw, cw)
+        this._AddEditableComboRow(body, "FIOTxtRowRow_" id, position.row, "FIOTxtRow_" id, GetGuiVarArr("count"), GetLang(d.HasOwnProp("textRowVar") ? d.textRowVar : 1), HasTextRow, lw, cw, "FIOTxtRowLabel_" id)
         this._AddMultilineFieldBlock(body, "FIOContentBlock_" id, GetLang("写入内容"), "FIOContent_" id, d.HasOwnProp("content") ? d.content : GetLang("写入的内容"), HasWriteContent, this._FormalContentW())
         this._AddEditableComboRow(body, "FIOArrRow_" id, GetLang("数组名"), "FIOArr_" id, GetArrayVariableNames(), d.HasOwnProp("arrName") ? d.arrName : "Arr", HasWriteArr, lw, cw)
-        ; 保存类型：根据模式和操作类型自动固定（结果保存仅读取时出现，与编辑器一致）
-        ; 读取Excel+单元格 → 变量；读取Excel+其他模式 → 数组；读取文本+全部/指定行 → 变量；其他 → 数组
-        showSave := IsRead
         IsResOnlyVar := this._FIOResOnlyVar(ot, om)
-        autoSaveType := IsResOnlyVar ? GetLang("变量") : GetLang("数组")
-        this._AddFieldRow(body, "FIOSaveTypeRow_" id, GetLang("结果"), "FIOSaveType_" id, autoSaveType, showSave, false)
-        ; 保存类型是变量时用变量列表，是数组时用数组列表
         saveNameList := IsResOnlyVar ? GetGuiVarArr() : GetArrayVariableNames()
-        this._AddEditableComboRow(body, "FIOSaveRow_" id, GetLang("保存名"), "FIOSave_" id, saveNameList, sn, showSave, lw, cw)
+        label := IsResOnlyVar ? "结果变量" : "结果数组"
+        this._AddEditableComboRow(body, "FIOSaveRow_" id, label, "FIOSave_" id, saveNameList, sn, IsRead, lw, cw, "FIOSaveLabel_" id)
     }
 
     _FillTextOpsBody(id, d, body) {
@@ -1692,6 +1697,7 @@ class MacroGraphFormalMixin {
             hField := this._OnFIOField.Bind(this, id)
             this._FormalTrackCombo(id, "FIOTypeCmb", hType, runtime)
             this._FormalTrackCombo(id, "FIOModeCmb", hMode, runtime)
+            this._BindCtrl("FIOManageEdit_" id, "Click", (*) => this.OpenNodeEditor(id), runtime)
             this._BindCtrl("FIOMarkEdit_" id, "Click", (*) => this.OpenNodeEditor(id), runtime)
             this._BindCtrl("FIOPathBrowse_" id, "Click", this._OnFIOPathBrowse.Bind(this, id), runtime)
             this._FormalTrackField(id, "FIOPath", hField, runtime)

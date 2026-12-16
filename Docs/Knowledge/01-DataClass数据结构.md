@@ -1,6 +1,6 @@
 # DataClass 数据结构（当前对象与配置对照）
 
-按 RMT_VERSION=1.3F7 当前实现核对（2026-12-15）。当前宏、模块与页签已对象化，复杂指令按自身数据类保存。全量指令字段、构造初值和功能见 `13-指令参数与功能全表.md`；TOML、旧 INI 与迁移入口见 `07-配置文件格式.md`。
+按 RMT_VERSION=1.3F7 当前实现核对（2026-12-16）。当前宏、模块与页签已对象化，复杂指令按自身数据类保存。全量指令字段、构造初值和功能见 `13-指令参数与功能全表.md`；TOML、旧 INI 与迁移入口见 `07-配置文件格式.md`。
 
 源码入口为 `Main/DataClass.Ahk`、`Main/Shared/RuntimeStartup.ahk`、`MacroTableStorage.ahk`、`CommandData.ahk`、`CommandDataDefaults.ahk`；部分指令类位于 `Main/Util/`，不能只扫描 DataClass 一个文件就判定字段不存在。
 
@@ -65,7 +65,7 @@ Wheel 和 Panel 的触发通常在模块上，条目是扇区或按钮；普通�
 
 ## 5. 指令文件与数据类完整映射
 
-以下按当前 RuntimeStartup 的映射分组列出，包含旧名兼容入口；在映射中存在不代表新增菜单仍展示该旧名。手柄是按键的业务入口，Excel与文件读写共用数据类。
+以下按当前 RuntimeStartup 的映射分组列出，包含旧名兼容入口；在映射中存在不代表新增菜单仍展示该旧名。手柄是按键的业务入口，文件管理和 Excel 共用数据类。文件管理的内部指令名仍为文件读写。
 
 | 指令入口 | 数据类 | 文件 |
 |----------|--------|------|
@@ -97,7 +97,7 @@ Wheel 和 Panel 的触发通常在模块上，条目是扇区或按钮；普通�
 | YOLO检测 | `YoloData` | `YoloFile.toml` |
 | 翻译 | `TranslateData` | `TranslateFile.toml` |
 | 进程管理 | `ProcessManageData` | `ProcessManageFile.toml` |
-| 文件读写 / Excel | `FileIOData` | `FileIOFile.toml` |
+| 文件管理（文件读写） / Excel | `FileIOData` | `FileIOFile.toml` |
 | 窗口信息 | `WindowInfoData` | `WindowManageFile.toml` |
 | 窗口操作 / 窗口管理 | `WindowManageData` | `WindowManageFile.toml` |
 | 按键检测 / 手柄检测 | `KeyCheckData` | `KeyCheckFile.toml` / `JoyCheckFile.toml` |

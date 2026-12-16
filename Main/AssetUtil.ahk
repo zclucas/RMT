@@ -29,6 +29,7 @@ RmtAssetsBaseUrl(tag) {
 #Include Util\InputUtil.ahk
 #Include Util\SearchUtil.ahk
 #Include Util\SearchImageAssetUtil.ahk
+#Include Util\FileToolsUtil.ahk
 #Include Util\FileIOUtil.ahk
 #Include Util\HttpRequestUtil.ahk
 #Include Util\AiLocalModels.ahk

@@ -237,14 +237,19 @@ CommandDefaultRules(cmd, data, defaults) {
             read := InStr(kind, "读取") != 0
             mode := value("OperMode")
             range := mode == "指定区域-行" || mode == "指定区域-列"
-            use("Encoding", !excel)
+            managed := FileManagerCommand.Actions.Has(kind)
+            use("TargetPath", FileManagerCommand.HasTarget(kind, mode))
+            use("ConflictMode", FileManagerCommand.HasConflict(kind, mode))
+            use("FileExtension", FileManagerCommand.IsFileCreate(kind, mode))
+            use("IncludeSubdirs", FileManagerCommand.IsList(kind, mode))
+            use("Encoding", !excel && !managed)
             use("TextRowVar", !excel && (mode == "指定行" || mode == "逐行读取" || mode == "行号自增"))
             use("NameOrSerial RowVar ColVar", excel)
             use("RowEndVar", mark ? ExcelMark.HasEndRow(value("MarkRange")) : excel && read && range)
             use("ColEndVar", mark ? ExcelMark.HasEndCol(value("MarkRange")) : excel && read && range)
-            use("Content", !mark && !read && (!excel || !range))
+            use("Content", !managed && !mark && !read && (!excel || !range))
             use("ArrName", !read && excel && range)
-            use("SaveName", read)
+            use("SaveName", read || kind == "文件信息" || FileManagerCommand.IsList(kind, mode))
             use("SaveType", false)
         case "窗口操作", "窗口管理", "窗口信息":
             action := value("ActionType")
