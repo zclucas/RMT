@@ -102,7 +102,7 @@ Wheel 和 Panel 的触发通常在模块上，条目是扇区或按钮；普通�
 | 窗口操作 / 窗口管理 | `WindowManageData` | `WindowManageFile.toml` |
 | 按键检测 / 手柄检测 | `KeyCheckData` | `KeyCheckFile.toml` / `JoyCheckFile.toml` |
 | 注释 | `CommentData` | `CommentFile.toml` |
-| 区块注释 | `BlockCommentData` | `CommentFile.toml` |
+| 区块 | `BlockCommentData` | `CommentFile.toml` |
 | 抓图 | `ScreenShotData` | `ScreenShotFile.toml` |
 | 图形节点 | `MacroGraphNode` | `GraphNodeFile.toml` |
 | 图形开始节点 | `MacroGraphStartNode` | `GraphStartNodeFile.toml` |

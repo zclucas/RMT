@@ -112,6 +112,7 @@ const COMMAND_ICON_FILES = {
   "按键检测": "Images/Soft/KeyListen.png",
   "手柄检测": "Images/Soft/JoyListen.png",
   "注释": "Images/Soft/Comment.png",
+  "区块": "Images/Soft/Block.png",
   "抓图": "Images/Soft/ScreenShot.png",
   "等待": "Images/Soft/Wait.png",
   "等待确定": "Images/Soft/WaitConfirm.png",
@@ -189,7 +190,8 @@ function validateCommandHandbook(parts) {
   const categories = /\{name: "([^"]+)", icon: [^\r\n]+?, cmds: \[([^\]]+)\]\}/g;
   for (const category of source.matchAll(categories)) {
     for (const name of category[2].matchAll(/"([^"]+)"/g)) {
-      expected.push({ name: name[1], category: category[1] });
+      const title = name[1] === '区块注释' ? '区块' : name[1];
+      expected.push({ name: title, category: category[1] });
     }
   }
   if (!expected.length || parts.length !== expected.length) {
@@ -484,7 +486,7 @@ function findPageIndexByRoute(route){
   // 指令重排后，编辑器及旧书签里的编号可能过期，优先按完整指令名定位。
   if(group === '指令手册'){
     // 别名统一为「旧名 -> 现名」：新名直接与页面标题相等，旧名经别名映射后命中，保证新编辑器与历史书签都能跳转
-    const aliases = {'搜索Pro': '搜索', '搜索All': '搜索', '后台鼠标': '鼠标', '后台按键': '按键', '增量移动': '鼠标', '鼠标移动': '移动', '移动Pro': '鼠标', '鼠标移动Pro': '鼠标', '组合搜索': '搜索Combo', '搜索Multi': '搜索Combo', '时间': '提示', '倒计时': '提示', '自由贴': '提示', '等待确定': '等待', '窗口管理': '窗口信息', '窗口控件': '控件信息', '控件': '控件信息', '控件信息与操作': '控件信息', '进程': '进程管理', '流程跳转': '宏操作', '跳转': '宏操作'};
+    const aliases = {'区块注释': '区块', '搜索Pro': '搜索', '搜索All': '搜索', '后台鼠标': '鼠标', '后台按键': '按键', '增量移动': '鼠标', '鼠标移动': '移动', '移动Pro': '鼠标', '鼠标移动Pro': '鼠标', '组合搜索': '搜索Combo', '搜索Multi': '搜索Combo', '时间': '提示', '倒计时': '提示', '自由贴': '提示', '等待确定': '等待', '窗口管理': '窗口信息', '窗口控件': '控件信息', '控件': '控件信息', '控件信息与操作': '控件信息', '进程': '进程管理', '流程跳转': '宏操作', '跳转': '宏操作'};
     const name = key.replace(/^\\d+(?:\\.\\d+)?[-\\s]+/, '');
     const command = aliases[name] || name;
     idx = PAGE_META.findIndex(p => p.group === group && p.title.replace(/^\\d+(?:\\.\\d+)?\\s+/, '') === command);
