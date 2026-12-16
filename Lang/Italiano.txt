@@ -1714,6 +1714,7 @@ Excel 操作超时。若已开始写入，请检查工作簿。=Operazione Excel
 只能读取文件和配置。=Leggere solo i file e la configurazione.
 写入仅限软件目录。=Gli scritti sono limitati alla cartella dell'applicazione.
 读写不限路径，可执行命令和脚本。=Leggere e scrivere qualsiasi percorso, ed eseguire comandi e script.
+宏任务队列已满，无法提交新任务。=La coda delle macro è piena. Impossibile aggiungere nuove attività.
 多线程数请输入 -1、0 或正整数。=Immettere -1, 0, o un intero positivo per il conteggio del thread.
 运行前校验=Controllare prima di eseguire
 请先选择要校验的宏=Selezionare una macro per controllare prima

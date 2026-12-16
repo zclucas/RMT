@@ -1745,6 +1745,7 @@ Excel 操作超时。若已开始写入，请检查工作簿。=Excel operation 
 只能读取文件和配置。=Read files and configuration only.
 写入仅限软件目录。=Writes are limited to the application folder.
 读写不限路径，可执行命令和脚本。=Read and write any path, and run commands and scripts.
+宏任务队列已满，无法提交新任务。=The macro queue is full. New tasks cannot be queued.
 多线程数请输入 -1、0 或正整数。=Enter -1, 0, or a positive integer for the thread count.
 运行前校验=Check before running
 请先选择要校验的宏=Select a macro to check first

@@ -418,13 +418,14 @@ RunBranchDispatch(tableItem, index, branches, fromStart) {
     global MyWorkPool
     tableID := tableItem.ID
     itemID := tableItem.Items[index].ID
-    loop branches.Length - 1 {
-        cmd := EncodeBatch(EncodeCommand("TR", tableID, itemID, branches[A_Index + 1]))
-        tableItem.Items[index].GraphBranchCount++
-        GraphPoolLog("分支分配", Format("tab={1} item={2} node={3} 来源=Master/RunGraphSuccessors", tableID, itemID, branches[A_Index + 1]))
-        MyWorkPool.taskQueue.Push({ cmd: cmd, tableID: tableID, itemID: itemID, isGraphBranch: true })
-        MyWorkPool.Dispatch()
-    }
+    previousCritical := A_IsCritical
+    Critical("On")
+    try {
+        if (!MyWorkPool.taskQueue.TryBranches(tableID, itemID, branches, 2))
+            return "serial"
+        tableItem.Items[index].GraphBranchCount += branches.Length - 1
+    } finally Critical(previousCritical)
+    MyWorkPool.Dispatch()
 }
 
 ; 只关闭本进程持有的实际设备，不按 XInput 编号移除手柄。
@@ -1001,11 +1002,12 @@ HandleWorkerGraphBranches(wd, tableID, itemID, nodeArr) {
         item := GetItemByIndex(tableItem, GetItemIndexInTable(tableItem, itemID))
         if (!item || item.Killed || item.HasOwnProp("Stopping"))
             return
+        if (!MyWorkPool.taskQueue.TryBranches(tableID, itemID, nodeArr)) {
+            SetTimer(ObjBindMethod(MyWorkPool, "StopRejectedBranches", wd, wd.taskID), -1)
+            return
+        }
         wd.isGraphBranch := true
         item.GraphBranchCount := Max(1, item.GraphBranchCount) + nodeArr.Length
-        for nodeSerial in nodeArr
-            MyWorkPool.taskQueue.Push({cmd: EncodeBatch(EncodeCommand("TR", tableID, itemID, nodeSerial))
-                , tableID: tableID, itemID: itemID, isGraphBranch: true})
         ; 确认已入队即可，后续分支可在源 Worker 完成后复用该槽位。
         MyWorkPool.PushTask(wd, MsgType.EVENT, 0, EncodeBatch(EncodeCommand("GA", tableID, itemID)))
     } finally Critical(previousCritical)

@@ -37,13 +37,12 @@ RunGraphSuccessors(tableItem, index, serialArr, fromStart := false) {
         RunGraphNodeChain(tableItem, branches[1], index)
         return
     }
-    if (!ShouldUseGraphWorkers()) {
+    ; 主进程无法整批入队时，沿用单线程的顺序执行路径。
+    if (!ShouldUseGraphWorkers() || RunBranchDispatch(tableItem, index, branches, fromStart) == "serial") {
         for b in branches
             RunGraphNodeChain(tableItem, b, index)
         return
     }
-    ; 余下分支怎么派：主进程丢线程池、Worker 上报 Master，两份实现见 RunBranchDispatch
-    RunBranchDispatch(tableItem, index, branches, fromStart)
     RunGraphNodeChain(tableItem, branches[1], index)
 }
 
@@ -67,19 +66,10 @@ RunGraphNodeChain(tableItem, nodeSerial, index) {
 
     curCmd := nodeData.HasOwnProp("CurCMD") ? nodeData.CurCMD : ""
     if (curCmd != "") {
-        ; 使用本地队列处理命令返回的子命令，避免递归栈溢出
-        queue := [curCmd]
-        while (queue.Length > 0) {
-            cmd := queue.RemoveAt(1)
+        stream := MacroCommandStream([curCmd])
+        while (stream.Next(&cmd)) {
             GraphPoolLog("节点指令", Format("执行者={1} tab={2} item={3} node={4} cmd={5}", who, tableItem.ID, index, nodeSerial, GetCmdStr(cmd)))
-            result := ExecuteMacroCmdOnce(tableItem, cmd, index, nodeSerial)
-            if (result != "") {
-                pos := 1
-                for r in result {
-                    queue.InsertAt(pos, r)
-                    pos++
-                }
-            }
+            stream.Push(ExecuteMacroCmdOnce(tableItem, cmd, index, nodeSerial))
             if (item && item.Killed)
                 return
             if (item.VariableMap["分支-跳出"]) {
