@@ -4200,3 +4200,24 @@ UTC=UTC
 
 没有匹配项=Eşleşme yok
 搜索序号、宏名称或模块=Numara, makro adı veya modül ara
+涂抹忽略区域=Yoksayma Alanını Boya
+擦除忽略蒙版=Yoksayma Maskesini Sil
+撤回上一次忽略涂抹=Son Yoksayma Fırçasını Geri Al
+生成透明底 PNG，存为新文件（分辨率 = 第 1 张样本）=Yeni dosya olarak şeffaf PNG oluştur (çözünürlük = 1. örnek)
+缩放设置=Ölçek Ayarları
+目标宽度=Hedef Genişlik
+目标高度=Hedef Yükseklik
+应用缩放=Ölçeği Uygula
+旋转设置=Döndürme Ayarları
+逆时针旋转 90°=Saat Yönünün Tersine 90°
+顺时针旋转 90°=Saat Yönünde 90°
+旋转 180°=180° Döndür
+翻转设置=Çevirme Ayarları
+水平=Yatay
+垂直=Dikey
+换色=Renk Değiştir
+颜色替换设置=Renk Değiştirme Ayarları
+原色 HEX（如 FFFFFF）=Kaynak HEX (ör. FFFFFF)
+目标色 HEX，留空为透明=Hedef HEX (şeffaf için boş)
+颜色容差 0~255=Renk Toleransı 0~255
+应用颜色替换=Renk Değiştirmeyi Uygula

@@ -16,7 +16,7 @@
                 || !this._IsIgnoreInteger(fields[2]) || fields[3] == "")
                 return ""
             size := Integer(fields[2])
-            if (size < 1 || size > 3)
+            if (size < 1 || size > 8)
                 return ""
             points := []
             for pointText in StrSplit(fields[3], "|") {
