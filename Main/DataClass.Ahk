@@ -1180,7 +1180,10 @@ class FileIOData {
         ;写入文件       "覆盖写入", "追加写入", "追加写入-行", "指定行", "行号自增"
         this.OperMode := "单元格"
         this.NameOrSerial := 1
+        this.MarkRange := "指定区域"
         this.MarkOperator := "等于"
+        this.MarkLogic := "且"
+        this.MarkConditions := []
         this.MarkValue := ""
         this.MarkScope := "单元格"
         this.MarkWhen := "符合条件"

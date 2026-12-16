@@ -181,7 +181,7 @@ ExcelDllRun(path, sheet, mode, write, row, col, endRow, endCol, values, &result,
 class ExcelElevationRequired extends Error {
 }
 
-; 优先从现有窗口获取工作簿，找不到时走原有 COM 文件绑定。
+; 优先复用已打开的工作簿。后台实例只操作目标文件，避免文件绑定反复等待 Excel 注册。
 ExcelOpenWorkbook(path, writable, &app, &closeBackground, &workbook) {
     workbook := ""
     try {
@@ -195,8 +195,22 @@ ExcelOpenWorkbook(path, writable, &app, &closeBackground, &workbook) {
             try needsElevation := editor.NeedsElevationForLockedWorkbook(path)
         if (needsElevation)
             throw ExcelElevationRequired()
-        try workbook := ComObjGet(path)
-        catch as e {
+        try {
+            try app := ComObject("Excel.Application")
+            catch {
+                ; 仅注册文件绑定的兼容软件仍可沿用旧方式。
+                workbook := ComObjGet(path)
+            }
+            if (!IsObject(workbook)) {
+                if (app.Visible || app.UserControl || app.Workbooks.Count)
+                    throw Error(GetLang("无法启动独立的 Excel 实例"))
+                closeBackground := true
+                app.DisplayAlerts := false
+                app.EnableEvents := false
+                app.AutomationSecurity := 3
+                workbook := app.Workbooks.Open(path, 0, !writable, , "", "", true, , , true, false, , false)
+            }
+        } catch as e {
             accessError := ""
             if (writable && IsSet(editor))
                 try accessError := editor.GetOpenWorkbookError()
@@ -219,10 +233,7 @@ ExcelOpenWorkbook(path, writable, &app, &closeBackground, &workbook) {
             if (accessError != "")
                 throw Error(GetLang(accessError))
         }
-        if (closeBackground)
-            workbook.ChangeFileAccess(2, , false) ; xlReadWrite
-        if (workbook.ReadOnly)
-            throw Error(GetLang("工作簿为只读"))
+        throw Error(GetLang("工作簿为只读"))
     }
 }
 

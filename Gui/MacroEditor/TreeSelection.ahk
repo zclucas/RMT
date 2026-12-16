@@ -258,6 +258,9 @@
         paramArr[1] := GetCmdStr(paramArr[1])
 
         textOnly := RegExReplace(paramArr[1], "\d+")
+        ; 主窗口预览直接接收存档指令名，树节点通常已转换为本地显示名。
+        if (!this.CmdIconFileMap.Has(textOnly))
+            textOnly := GetLang(GetCommandKey(textOnly))
         if (this.CmdIconFileMap.Has(textOnly)) {
             rel := this.CmdIconFileMap[textOnly]
             full := A_WorkingDir "\" rel

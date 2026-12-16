@@ -44,7 +44,7 @@ FileIOOperTypes(kind, extraType := "") {
 FileIODefaultMode(operType) {
     switch FileIONormType(operType) {
         case "目标标记":
-            return "数值"
+            return "数值条件"
         case "读取Excel", "写入Excel":
             return "单元格"
         case "读取文件":
@@ -72,11 +72,31 @@ SetFileIOGlobalData(Data) {
 }
 
 class ExcelMark {
-    static Modes := ["数值", "文本", "正则匹配"]
+    static Modes := ["数值条件", "正则匹配"]
+    static Ranges := ["单元格", "指定行", "指定列", "指定区域"]
+    static HasEndRow(range) => range == "指定列" || range == "指定区域"
+    static HasEndCol(range) => range == "指定行" || range == "指定区域"
     static Categories := ["符合条件", "不符合条件"]
     static Scopes := ["单元格", "整行"]
-    static Operators(mode) => WindowControl.ConditionOperators(mode == "文本" ? "text" : "number")
-    static NeedsValue(mode, op) => mode != "文本" || (op != "为空" && op != "不为空")
+    static Operators := WindowControl.ConditionOperators("number")
+
+    ; 旧文本规则转换为区分大小写的字面量正则，保留原标记方向。
+    static UpgradeTextRule(d) {
+        literal := "\Q" StrReplace(d.MarkValue, "\E", "\E\\E\Q") "\E"
+        switch d.MarkOperator {
+            case "等于", "不等于": pattern := "\A" literal "\z"
+            case "包含", "不包含": pattern := literal
+            case "开头是": pattern := "\A" literal
+            case "结尾是": pattern := literal "\z"
+            case "为空", "不为空": pattern := "\A\z"
+            default: return
+        }
+        if (d.MarkOperator == "不等于" || d.MarkOperator == "不包含" || d.MarkOperator == "不为空")
+            d.MarkWhen := d.MarkWhen == "符合条件" ? "不符合条件" : "符合条件"
+        d.MarkValue := pattern
+        d.MarkOperator := "等于"
+        d.OperMode := "正则匹配"
+    }
 
     static BoundsError(r, c, lastR, lastC, runtime := false) {
         for i, v in [r, c, lastR, lastC] {
@@ -93,6 +113,8 @@ class ExcelMark {
     }
 
     static RuleError(d) {
+        if (d.MarkRange != "单元格" && !this.HasEndRow(d.MarkRange) && !this.HasEndCol(d.MarkRange))
+            return "Excel 标记区域无效。"
         if (!RegExMatch(d.MarkColor, "^#[a-fA-F0-9]{6}$"))
             return "背景色应为 #RRGGBB。"
         if ((d.MarkScope != "单元格" && d.MarkScope != "整行")
@@ -106,26 +128,40 @@ class ExcelMark {
                 return "正则表达式无效。"
             return ""
         }
-        if (d.OperMode != "文本" && d.OperMode != "数值")
+        if (d.OperMode != "数值条件" || (d.MarkLogic != "且" && d.MarkLogic != "或"))
             return "条件运算符无效。"
-        for op in this.Operators(d.OperMode) {
-            if (op != d.MarkOperator)
-                continue
-            if (d.OperMode == "数值" && !IsNumber(d.MarkValue))
-                return "条件值必须为数字。"
-            return this.NeedsValue(d.OperMode, op) && d.MarkValue == "" ? "搜索文本不能为空" : ""
+        if (!(d.MarkConditions is Array) || !d.MarkConditions.Length)
+            return "至少保留一个条件"
+        for entry in d.MarkConditions {
+            if (!IsObject(entry) || !entry.HasOwnProp("Op") || !entry.HasOwnProp("Value"))
+                return "条件运算符无效。"
+            valid := false
+            for op in this.Operators {
+                if (op == entry.Op) {
+                    valid := true
+                    break
+                }
+            }
+            if (!valid)
+                return "条件运算符无效。"
+            if (!IsNumber(entry.Value) && !RegExMatch(entry.Value, "^\{[^{}]+\}$"))
+                return "值应为数值或 {变量}。"
         }
-        return "条件运算符无效。"
+        return ""
     }
 
     static Matches(cell, d) {
-        if (d.OperMode == "数值") {
-            value := cell.Value2
-            return IsNumber(value) && WindowControl.CompareValue(value, d.MarkValue, d.MarkOperator, "number")
-        }
         if (d.OperMode == "正则匹配")
             return RegExMatch(cell.Text, d.MarkValue) != 0
-        return WindowControl.CompareValue(cell.Text, d.MarkValue, d.MarkOperator, "text")
+        value := cell.Value2
+        if (!IsNumber(value))
+            return false
+        all := d.MarkLogic == "且"
+        for entry in d.MarkConditions {
+            if (WindowControl.CompareValue(value, entry.Value, entry.Op, "number") != all)
+                return !all
+        }
+        return all
     }
 
     ; 先完成判断，防止后面的公式或显示文本受到本次着色影响。
@@ -171,6 +207,11 @@ class ExcelMark {
         item := tableItem.Items[index]
         coords := []
         for field in ["RowVar", "ColVar", "RowEndVar", "ColEndVar"] {
+            if ((field == "RowEndVar" && !this.HasEndRow(d.MarkRange))
+                || (field == "ColEndVar" && !this.HasEndCol(d.MarkRange))) {
+                coords.Push(coords[A_Index - 2])
+                continue
+            }
             if (!TryGetTabVarValue(&v, tableItem, index, d.%field%, true))
                 return false
             coords.Push(v)
@@ -179,6 +220,18 @@ class ExcelMark {
             err := this.BoundsError(coords[1], coords[2], coords[3], coords[4], true)
             if (err == "")
                 err := this.RuleError(d)
+            if (err == "" && d.OperMode == "数值条件") {
+                ; 每次执行只解析一次阈值，不改写宏中保存的变量引用。
+                resolved := []
+                for entry in d.MarkConditions {
+                    threshold := GetReplaceVarText(tableItem, index, entry.Value)
+                    if (!IsNumber(threshold))
+                        throw Error(GetLang("条件值必须为数字。"))
+                    resolved.Push({Op: entry.Op, Value: Number(threshold)})
+                }
+                d := d.Clone()
+                d.MarkConditions := resolved
+            }
             if (err != "")
                 throw Error(GetLang(err))
             path := GetReplaceVarText(tableItem, index, d.FilePath)
@@ -186,7 +239,12 @@ class ExcelMark {
             lock := ExcelWorkbookLock(path, item)
             if (!lock.handle)
                 return false
-            ExcelOpenWorkbook(lock.path, true, &app, &closeBackground, &book)
+            if (RuntimeChoice.Key("ExcelBackend", MainSoftData.ExcelBackend) == "AHK（兼容）")
+                ExcelOpenWorkbook(lock.path, true, &app, &closeBackground, &book)
+            else {
+                editor := GetRmtExcelEditor()
+                book := editor.OpenMarkWorkbook(lock.path)
+            }
             sheet := book.Sheets(IsInteger(sheetId) ? Integer(sheetId) : sheetId)
             sheet.Calculate()
             targets := this.Targets(sheet, d, item, coords*)
@@ -206,10 +264,15 @@ class ExcelMark {
             failure := e is ExcelElevationRequired
                 ? GetLang("若目标工作簿在管理员权限的 Excel 中打开，请以管理员身份运行 RMT 后重试。") : e.Message
         } finally {
-            if (IsSet(closeBackground) && closeBackground)
-                ExcelCloseBackgroundWorkbook(book ?? "", app)
-            if (IsSet(lock))
-                lock.Close()
+            try {
+                if (IsSet(editor))
+                    editor.CloseMarkWorkbook()
+                else if (IsSet(closeBackground) && closeBackground)
+                    ExcelCloseBackgroundWorkbook(book ?? "", app)
+            } finally {
+                if (IsSet(lock))
+                    lock.Close()
+            }
         }
         RmtDialog.Info(GetLang("写入失败：") failure)
         return false

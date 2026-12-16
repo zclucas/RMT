@@ -166,13 +166,19 @@ class MacroGraphFormalMixin {
         return FileIOOperTypes(kind, extra)
     }
 
+    _FIOTarget(d, ot) {
+        if (ot == "目标标记")
+            return this._Prop(d, "markRange", "指定区域")
+        return this._Prop(d, "operMode", FileIODefaultMode(ot))
+    }
+
     _FormalFileIOOperModes(operType) {
         textModes := GetLangArr(["读取全部内容", "逐行读取", "指定行"])
         writeModes := GetLangArr(["覆盖写入", "追加写入", "追加写入-行", "指定行", "行号自增"])
         m := Map(
             GetLang("读取Excel"), GetLangArr(["单元格", "指定行", "指定列", "指定区域-行", "指定区域-列"]),
             GetLang("写入Excel"), GetLangArr(["单元格", "行号自增", "列号自增", "指定区域-行", "指定区域-列"]),
-            GetLang("目标标记"), GetLangArr(ExcelMark.Modes),
+            GetLang("目标标记"), GetLangArr(ExcelMark.Ranges),
             GetLang("读取文件"), textModes,
             GetLang("写入文件"), writeModes,
             GetLang("读取文本文件"), textModes,
@@ -913,7 +919,7 @@ class MacroGraphFormalMixin {
         encodings := GetLangArr(["UTF-8", "UTF-16", "GBK", "ANSI"])
         saveTypes := GetLangArr(["变量", "数组"])
         ot := FileIONormType(d.HasOwnProp("operType") ? d.operType : ((d.HasOwnProp("type") && d.type == GetLang("Excel")) ? "读取Excel" : "读取文件"))
-        om := d.HasOwnProp("operMode") ? d.operMode : FileIODefaultMode(ot)
+        om := this._FIOTarget(d, ot)
         modeItems := this._FormalFileIOOperModes(ot)
         fp := d.HasOwnProp("filePath") ? d.filePath : ""
         enc := d.HasOwnProp("encoding") ? d.encoding : "UTF-8"
@@ -926,11 +932,11 @@ class MacroGraphFormalMixin {
         IsText := FileIOIsTextType(ot)
         IsExcelRange := IsExcel && (om == "指定行" || om == "指定列" || om == "指定区域-行" || om == "指定区域-列")
         HasTextRow := IsText && (om == "指定行" || om == "逐行读取" || om == "行号自增")
-        HasRegion := isMark || IsRead && (om == "指定区域-行" || om == "指定区域-列")
+        HasRegion := IsRead && (om == "指定区域-行" || om == "指定区域-列")
         HasWriteContent := IsWrite && !IsExcelRange
         HasWriteArr := IsWrite && IsExcelRange
         this._AddComboRow(body, "FIOTypeRow_" id, GetLang(IsExcel ? "操作类型" : "文件操作"), "FIOTypeCmb_" id, operTypes, this._IndexInLangArr(operTypes, GetLang(ot)), true, true, lw, cw)
-        this._AddComboRow(body, "FIOModeRow_" id, GetLang("读写模式"), "FIOModeCmb_" id, modeItems, this._IndexInLangArr(modeItems, GetLang(om)), !isMark, true, lw, cw)
+        this._AddComboRow(body, "FIOModeRow_" id, GetLang(IsExcel ? "目标范围" : "读写模式"), "FIOModeCmb_" id, modeItems, this._IndexInLangArr(modeItems, GetLang(om)), true, true, lw, cw)
         ; 条件与颜色通过完整编辑器一起校验，避免切换模式后保留无效的运算符。
         this._ApplyActionBtnStyle(body.Add("Button").Name("FIOMarkEdit_" id).Content(GetLang("编辑") " · " GetLang("目标标记"))
             .Height(24).Margin("0,5,0,0").Visibility(isMark ? "Visible" : "Collapsed"))
@@ -944,8 +950,8 @@ class MacroGraphFormalMixin {
         this._AddComboRow(body, "FIOEncRow_" id, GetLang("编码"), "FIOEncCmb_" id, encodings, this._IndexInLangArr(encodings, GetLang(enc)), IsText, true, lw, cw)
         this._AddEditableComboRow(body, "FIORowRow_" id, GetLang("行号"), "FIORow_" id, GetGuiVarArr("count"), GetLang(d.HasOwnProp("rowVar") ? d.rowVar : 1), IsExcel, lw, cw)
         this._AddEditableComboRow(body, "FIOColRow_" id, GetLang("列号"), "FIOCol_" id, GetGuiVarArr("count"), GetLang(d.HasOwnProp("colVar") ? d.colVar : 1), IsExcel, lw, cw)
-        this._AddEditableComboRow(body, "FIORowEndRow_" id, GetLang("终止行"), "FIORowEnd_" id, GetGuiVarArr("count"), GetLang(d.HasOwnProp("rowEndVar") ? d.rowEndVar : 1), HasRegion, lw, cw)
-        this._AddEditableComboRow(body, "FIOColEndRow_" id, GetLang("终止列"), "FIOColEnd_" id, GetGuiVarArr("count"), GetLang(d.HasOwnProp("colEndVar") ? d.colEndVar : 1), HasRegion, lw, cw)
+        this._AddEditableComboRow(body, "FIORowEndRow_" id, GetLang("终止行"), "FIORowEnd_" id, GetGuiVarArr("count"), GetLang(d.HasOwnProp("rowEndVar") ? d.rowEndVar : 1), isMark ? ExcelMark.HasEndRow(om) : HasRegion, lw, cw)
+        this._AddEditableComboRow(body, "FIOColEndRow_" id, GetLang("终止列"), "FIOColEnd_" id, GetGuiVarArr("count"), GetLang(d.HasOwnProp("colEndVar") ? d.colEndVar : 1), isMark ? ExcelMark.HasEndCol(om) : HasRegion, lw, cw)
         this._AddEditableComboRow(body, "FIOTxtRowRow_" id, GetLang("文本行"), "FIOTxtRow_" id, GetGuiVarArr("count"), GetLang(d.HasOwnProp("textRowVar") ? d.textRowVar : 1), HasTextRow, lw, cw)
         this._AddMultilineFieldBlock(body, "FIOContentBlock_" id, GetLang("写入内容"), "FIOContent_" id, d.HasOwnProp("content") ? d.content : GetLang("写入的内容"), HasWriteContent, this._FormalContentW())
         this._AddEditableComboRow(body, "FIOArrRow_" id, GetLang("数组名"), "FIOArr_" id, GetArrayVariableNames(), d.HasOwnProp("arrName") ? d.arrName : "Arr", HasWriteArr, lw, cw)

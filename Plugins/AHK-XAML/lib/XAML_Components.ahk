@@ -92,24 +92,11 @@ class XColorPicker {
         }
 
         main := XAML_Generator("Grid").Background("{DynamicResource " bgRes "}")
-        main.Rows("40", "10", "180", "15", "Auto", "15", "Auto", "15", "Auto")
-
-        ; Titlebar
-        tb := main.Add("DockPanel").LastChildFill("True").Grid_Row(0).Background("Transparent").Name("DragArea").Margin("15,10,15,0")
-        closeBtn := XAMLHost.AddTitleCloseBtn(tb, "BtnClose", "30")
-        closeBtn.DockPanel_Dock("Right")
-        titleRow := tb.Add("DockPanel").LastChildFill("True").ClipToBounds("True")
-
-        iconChar := options.HasProp("Icon") ? options.Icon : ""
-        iconColor := options.HasProp("IconColor") ? options.IconColor : "{DynamicResource Accent}"
-
-        if (iconChar != "") {
-            titleRow.Add("TextBlock").Text(iconChar).Foreground(iconColor).FontSize(16).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").VerticalAlignment("Center").Margin("0,0,10,0")
-            titleRow.Add("TextBlock").Text(title).Foreground("{DynamicResource TextMain}").FontSize(14).FontWeight("Bold").VerticalAlignment("Center")
-        } else {
-            titleRow.Add("TextBlock").Text(title).Foreground("{DynamicResource TextMain}").FontSize(14).FontWeight("Bold").VerticalAlignment("Center")
-        }
-
+        titleHeight := XAMLHost.GetTitleBarHeight()
+        main.Rows(titleHeight, "10", "180", "15", "Auto", "15", "Auto", "15", "Auto")
+        iconChar := options.HasProp("Icon") ? options.Icon : Chr(0xE790)
+        iconColor := options.HasProp("IconColor") ? options.IconColor : ""
+        XAMLHost.AddTitleBar(main, title, titleHeight, "BtnClose", , iconChar, iconColor)
 
         ; 2D Color Canvas
         canvasGrid := main.Add("Grid").Name("CanvasGrid").Grid_Row(2).Margin("15,0,15,0").ClipToBounds("True")
@@ -173,31 +160,21 @@ class XColorPicker {
             locInfo := GetLang("当前颜色信息")
         }
 
-        ; Inputs Row
-        inGrid := main.Add("Grid").Grid_Row(6).Margin("15,0,15,0")
-        inGrid.Cols("Auto", "15", "Auto")
-        inGrid.Rows("Auto", "5", "Auto", "5", "Auto")
-
-        inGrid.Add("TextBlock").Text("HEX").Foreground("{DynamicResource TextSub}").FontSize("10").Grid_Row(0).Grid_Column(0)
-
-        spLbl := inGrid.Add("StackPanel").Grid_Row(0).Grid_Column(2).Orientation("Horizontal")
-        spLbl.Add("TextBlock").Text("RGB").Foreground("{DynamicResource TextSub}").FontSize("10").Margin("0,0,4,0")
-        spLbl.Add("TextBlock").Text(Chr(0xE70D)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").Foreground("{DynamicResource TextSub}").FontSize("8").VerticalAlignment("Center")
-
-        inGrid.Add("TextBox").Name("HexInput").Text(defaultColor).Width("85").Height("28").Padding("0")
-            .HorizontalContentAlignment("Center").TextAlignment("Center").Grid_Row(2).Grid_Column(0)
-
-        rgbSp := inGrid.Add("StackPanel").Grid_Row(2).Grid_Column(2).Orientation("Horizontal")
-        rgbSp.Add("TextBlock").Text("R:").Foreground("{DynamicResource TextSub}").FontSize("11").VerticalAlignment("Center").Margin("0,0,4,0")
-        rgbSp.Add("TextBox").Name("RInput").Text("255").Width("35").Height("28").Padding("2,4").Margin("0,0,8,0").HorizontalContentAlignment("Center")
-        rgbSp.Add("TextBlock").Text("G:").Foreground("{DynamicResource TextSub}").FontSize("11").VerticalAlignment("Center").Margin("0,0,4,0")
-        rgbSp.Add("TextBox").Name("GInput").Text("0").Width("35").Height("28").Padding("2,4").Margin("0,0,8,0").HorizontalContentAlignment("Center")
-        rgbSp.Add("TextBlock").Text("B:").Foreground("{DynamicResource TextSub}").FontSize("11").VerticalAlignment("Center").Margin("0,0,4,0")
-        rgbSp.Add("TextBox").Name("BInput").Text("0").Width("35").Height("28").Padding("2,4").Margin("0,0,8,0").HorizontalContentAlignment("Center")
-        rgbSp.Add("TextBlock").Text("A:").Foreground("{DynamicResource TextSub}").FontSize("11").VerticalAlignment("Center").Margin("0,0,4,0")
-        rgbSp.Add("TextBox").Name("AInput").Text("255").Width("35").Height("28").Padding("2,4").HorizontalContentAlignment("Center")
-
-        inGrid.Add("TextBlock").Text(locInfo).Foreground("{DynamicResource TextSub}").FontSize("11").Grid_Row(4).Grid_ColumnSpan(3).Margin("0,10,0,0")
+        ; 每个通道的标题放在输入框上方，避免标签和三位数字争用宽度。
+        inGrid := main.Add("Grid").Grid_Row(6).Margin("15,0")
+            .SetProp("AutomationProperties.Name", locInfo)
+        inGrid.Cols("2.4*", 6, "*", 6, "*", 6, "*", 6, "*")
+        inGrid.Rows("Auto", 4, "Auto")
+        for channel in ["Hex", "R", "G", "B", "A"] {
+            col := (A_Index - 1) * 2
+            label := StrUpper(channel)
+            inGrid.Add("TextBlock").Text(label).Grid_Column(col).Foreground("{DynamicResource TextSub}").HorizontalAlignment("Center")
+            inGrid.Add("TextBox").Name(channel "Input").Grid_Column(col).Grid_Row(2)
+                .Style("{StaticResource RmtSingleLineTextBox}").Height(28).MinWidth(0).Padding("0")
+                .VerticalContentAlignment("Center").HorizontalContentAlignment("Center").TextAlignment("Center")
+                .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
+                .BorderBrush("{DynamicResource InputStroke}").SetProp("AutomationProperties.Name", label)
+        }
 
         btnSp := main.Add("StackPanel").Orientation("Horizontal").HorizontalAlignment("Center").Grid_Row(8).Margin("0,0,0,15")
         main.InjectResources('<Style x:Key="DialogBtn" TargetType="Button"><Setter Property="Background" Value="{DynamicResource EditBg}"/><Setter Property="Foreground" Value="{DynamicResource EditText}"/><Setter Property="BorderBrush" Value="{DynamicResource EditStroke}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="5"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="15,6"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Opacity" Value="0.85"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
@@ -205,7 +182,7 @@ class XColorPicker {
         btnSp.Add("Button").Name("BtnConfirm").Content(locConfirm).Style("{StaticResource DialogBtn}").Width("100").Height("32").Cursor("Hand").Margin("0,0,12,0")
         btnSp.Add("Button").Name("BtnCancel").Content(locCancel).Style("{StaticResource DialogBtn}").Width("100").Height("32").Cursor("Hand")
 
-        tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", "30")
+        tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", owner)
         ui.xaml := StrReplace(ui.xaml, 'Width="940" Height="700"', 'Width="360" SizeToContent="Height" Topmost="True"')
         ui.xaml := StrReplace(ui.xaml, 'ResizeMode="CanResize"', 'ResizeMode="NoResize"')
@@ -213,6 +190,7 @@ class XColorPicker {
         resultObj := {
             Color: "",
             Status: "Cancel",
+            Closed: false,
             Instance: ui,
             IsDragging: false,
             Hue: 0.0,
@@ -268,7 +246,7 @@ class XColorPicker {
         else
             ui.Show()
 
-        while (resultObj.Status == "Cancel" && (ui.wpfHwnd == 0 || WinExist("ahk_id " ui.wpfHwnd))) {
+        while (!resultObj.Closed && resultObj.Status == "Cancel" && (ui.wpfHwnd == 0 || WinExist("ahk_id " ui.wpfHwnd))) {
             Sleep(50)
         }
 
@@ -314,14 +292,19 @@ class XColorPicker {
     }
 
     static OnClose(resultObj, owner, modal, state := "", ctrl := "", event := "") {
+        resultObj.Closed := true
         XColorPicker.StopCanvasDrag(resultObj)
         if owner && modal
             WinSetEnabled(1, "ahk_id " owner)
     }
 
     static ConfirmSelection(ui, resultObj, state) {
-        if state.Has("HexInput")
-            resultObj.Color := state["HexInput"]
+        hex := Trim(ui.Query("HexInput"))
+        if (!RegExMatch(hex, "^#?([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")) {
+            ui.Update("HexInput", "Focus", "True")
+            return
+        }
+        resultObj.Color := "#" StrUpper(LTrim(hex, "#"))
         resultObj.Status := "OK"
         ui.Update("Window", "Close", "")
     }
@@ -435,7 +418,7 @@ class XColorPicker {
                 return
             resultObj.Alpha := a
             ui.Update("AInput", "Text", String(a))
-            XColorPicker.UpdateFromHSV(ui, resultObj)
+            XColorPicker.UpdatePreview(ui, resultObj)
         }
     }
 
@@ -459,7 +442,7 @@ class XColorPicker {
             b := Min(Max(b, 0), 255)
             a := Min(Max(a, 0), 255)
 
-            if (r == resultObj.R && g == resultObj.G && b == resultObj.B && a == resultObj.Alpha)
+            if (resultObj.Color != "" && r == resultObj.R && g == resultObj.G && b == resultObj.B && a == resultObj.Alpha)
                 return
 
             resultObj.R := r
@@ -483,18 +466,15 @@ class XColorPicker {
             ; 同步透明度色带当前色（打开时走此路径，原先只在 UpdateFromHSV 更新导致一直发白）
             ui.Update("AlphaFillRect", "Fill", Format("#FF{:02X}{:02X}{:02X}", r, g, b))
 
-            hex := Format("#{:02X}{:02X}{:02X}{:02X}", a, r, g, b)
-            ui.Update("HexInput", "Text", hex)
-            ui.Update("ColorPreview", "Background", hex)
-            resultObj.Color := hex
+            XColorPicker.UpdatePreview(ui, resultObj)
         }
     }
 
     static ParseHex(hex, ui, resultObj) {
         if RegExMatch(hex, "^#?([A-Fa-f0-9]{2})([A-Fa-f0-9]{2})([A-Fa-f0-9]{2})([A-Fa-f0-9]{2})$", &m) {
-            resultObj.Alpha := Integer("0x" m[1]), r := Integer("0x" m[2]), g := Integer("0x" m[3]), b := Integer("0x" m[4])
+            a := Integer("0x" m[1]), r := Integer("0x" m[2]), g := Integer("0x" m[3]), b := Integer("0x" m[4])
         } else if RegExMatch(hex, "^#?([A-Fa-f0-9]{2})([A-Fa-f0-9]{2})([A-Fa-f0-9]{2})$", &m) {
-            resultObj.Alpha := 255, r := Integer("0x" m[1]), g := Integer("0x" m[2]), b := Integer("0x" m[3])
+            a := 255, r := Integer("0x" m[1]), g := Integer("0x" m[2]), b := Integer("0x" m[3])
         } else {
             return
         }
@@ -502,9 +482,8 @@ class XColorPicker {
         ui.Update("RInput", "Text", String(r))
         ui.Update("GInput", "Text", String(g))
         ui.Update("BInput", "Text", String(b))
-        ui.Update("AInput", "Text", String(resultObj.Alpha))
-        ; The UpdateFromRGB hook will naturally fire, but we'll force it here to be safe
-        XColorPicker.UpdateFromRGB(ui, resultObj, Map("RInput", String(r), "GInput", String(g), "BInput", String(b), "AInput", String(resultObj.Alpha)), "", "")
+        ui.Update("AInput", "Text", String(a))
+        XColorPicker.UpdateFromRGB(ui, resultObj, Map("RInput", String(r), "GInput", String(g), "BInput", String(b), "AInput", String(a)), "", "")
     }
 
     static UpdateFromHSV(ui, resultObj) {
@@ -535,8 +514,6 @@ class XColorPicker {
         gInt := Round((g + m) * 255)
         bInt := Round((b + m) * 255)
 
-        alpha := resultObj.Alpha
-
         if (rInt == resultObj.R && gInt == resultObj.G && bInt == resultObj.B)
             return
 
@@ -552,7 +529,12 @@ class XColorPicker {
         baseHex := Format("#FF{:02X}{:02X}{:02X}", rInt, gInt, bInt)
         ui.Update("AlphaFillRect", "Fill", baseHex)
 
-        hex := Format("#{:02X}{:02X}{:02X}{:02X}", alpha, rInt, gInt, bInt)
+        XColorPicker.UpdatePreview(ui, resultObj)
+    }
+
+    static UpdatePreview(ui, resultObj) {
+        hex := Format("#{:02X}{:02X}{:02X}{:02X}", resultObj.Alpha, resultObj.R, resultObj.G, resultObj.B)
+        resultObj.Color := hex
         ui.Update("ColorPreview", "Background", hex)
         ui.Update("HexInput", "Text", hex)
     }

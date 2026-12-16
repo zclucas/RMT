@@ -871,6 +871,10 @@ Interception 安装失败，可手动运行 Plugins/AhiDriver/installer/安装�
 请选择 .rmt 文件！=Wählen Sie .rmt file!
 请选择按键！=Wählen Sie einen Schlüssel!
 请选择若梦兔软件下Setting配置文件。=Wählen Sie RMT Setting File.
+目标范围=Zielbereich
+指定区域=Zellbereich
+数值条件=Zahlenbedingungen
+单元格值=Zellwert
 目标标记=Zellen markieren
 标记类别=Markieren bei
 符合条件=Treffer

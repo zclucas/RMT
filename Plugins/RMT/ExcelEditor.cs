@@ -182,20 +182,23 @@ namespace RMT
             }
         }
 
-        private void EditWorkbook(string path, object sheetIdentifier, bool write, bool elevatedOnly, Action<object> edit)
+        // Read, write and conditional formatting use the same attachment and
+        // ownership rules. Only close an Excel instance created for this request.
+        private sealed class WorkbookSession : IDisposable
         {
-            dynamic app = null, books = null, book = null, sheets = null, sheet = null;
-            bool ownsApp = false;
-            try
+            internal dynamic app, books, book;
+            internal bool ownsApp;
+
+            internal void Open(ExcelEditor editor, string path, bool write, bool elevatedOnly)
             {
-                book = ExcelWorkbookLookup.Find(path, CheckCancelled, out lookupDenied, elevatedOnly);
+                book = ExcelWorkbookLookup.Find(path, editor.CheckCancelled, out editor.lookupDenied, elevatedOnly);
                 if ((object)book == null)
                 {
                     if (elevatedOnly)
                         throw new IOException("目标工作簿未在管理员权限的 Excel 中打开");
                     if (!File.Exists(path))
                         throw new FileNotFoundException("找不到工作簿");
-                    if (NeedsElevationForLockedWorkbook(path))
+                    if (editor.NeedsElevationForLockedWorkbook(path))
                         throw new ElevationRequired();
                     var excelType = Type.GetTypeFromProgID("Excel.Application");
                     if (excelType == null)
@@ -209,7 +212,7 @@ namespace RMT
                     app.DisplayAlerts = false;
                     app.EnableEvents = false;
                     app.AutomationSecurity = 3; // msoAutomationSecurityForceDisable
-                    CheckCancelled();
+                    editor.CheckCancelled();
                     try
                     {
                         book = books.Open(path, 0, !write, Type.Missing, "", "", true,
@@ -217,50 +220,27 @@ namespace RMT
                     }
                     catch (COMException ex)
                     {
-                        if (NeedsElevationForLockedWorkbook(path))
+                        if (editor.NeedsElevationForLockedWorkbook(path))
                             throw new ElevationRequired();
-                        string accessError = write ? GetOpenWorkbookError() : "";
+                        string accessError = write ? editor.GetOpenWorkbookError() : "";
                         if (accessError.Length != 0)
                             throw new IOException(ex.Message + Environment.NewLine + accessError, ex);
                         throw;
                     }
                 }
-                CheckCancelled();
+                editor.CheckCancelled();
                 if (write && book.ReadOnly)
                 {
-                    if (NeedsElevationForLockedWorkbook(path))
+                    if (editor.NeedsElevationForLockedWorkbook(path))
                         throw new ElevationRequired();
-                    string accessError = ownsApp ? GetOpenWorkbookError() : "";
+                    string accessError = ownsApp ? editor.GetOpenWorkbookError() : "";
                     throw new IOException(accessError.Length != 0
                         ? "工作簿为只读" + Environment.NewLine + accessError : "工作簿为只读");
                 }
-
-                sheets = book.Sheets;
-                sheet = sheets[sheetIdentifier];
-                if (!write)
-                {
-                    if (ownsApp)
-                        app.Calculate();
-                    else
-                        sheet.Calculate();
-                }
-
-                // Live changes become visible immediately. Let the operation
-                // finish after it starts editing cells.
-                if (write && !ownsApp)
-                    StartWrite();
-                edit((object)sheet);
-                if (write)
-                {
-                    if (ownsApp)
-                        StartWrite();
-                    book.Save();
-                }
             }
-            finally
+
+            public void Dispose()
             {
-                Release((object)sheet);
-                Release((object)sheets);
                 try { if (ownsApp && (object)book != null) book.Close(false); }
                 catch (COMException) { }
                 finally
@@ -270,6 +250,79 @@ namespace RMT
                     try { if (ownsApp) app.Quit(); }
                     catch (COMException) { }
                     finally { Release((object)app); }
+                }
+            }
+        }
+
+        // The macro owns the workbook mutex and evaluates its PCRE rules in AHK.
+        private WorkbookSession markSession;
+
+        [return: MarshalAs(UnmanagedType.IDispatch)]
+        public object OpenMarkWorkbook(string path)
+        {
+            if (markSession != null)
+                throw new InvalidOperationException("当前进程已有 Excel 操作在运行");
+            markSession = new WorkbookSession();
+            try
+            {
+                markSession.Open(this, path, true, false);
+                return markSession.book;
+            }
+            catch (ElevationRequired)
+            {
+                CloseMarkWorkbook();
+                throw new IOException(ExcelWorkbookLookup.AccessDenied);
+            }
+            catch
+            {
+                CloseMarkWorkbook();
+                throw;
+            }
+        }
+
+        public void CloseMarkWorkbook()
+        {
+            var session = markSession;
+            markSession = null;
+            if (session != null)
+                session.Dispose();
+        }
+
+        private void EditWorkbook(string path, object sheetIdentifier, bool write, bool elevatedOnly, Action<object> edit)
+        {
+            using (var session = new WorkbookSession())
+            {
+                session.Open(this, path, write, elevatedOnly);
+                dynamic app = session.app, book = session.book, sheets = null, sheet = null;
+                bool ownsApp = session.ownsApp;
+                try
+                {
+                    sheets = book.Sheets;
+                    sheet = sheets[sheetIdentifier];
+                    if (!write)
+                    {
+                        if (ownsApp)
+                            app.Calculate();
+                        else
+                            sheet.Calculate();
+                    }
+
+                    // Live changes become visible immediately. Let the operation
+                    // finish after it starts editing cells.
+                    if (write && !ownsApp)
+                        StartWrite();
+                    edit((object)sheet);
+                    if (write)
+                    {
+                        if (ownsApp)
+                            StartWrite();
+                        book.Save();
+                    }
+                }
+                finally
+                {
+                    Release((object)sheet);
+                    Release((object)sheets);
                 }
             }
         }

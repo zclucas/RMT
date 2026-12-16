@@ -230,14 +230,18 @@ CommandDefaultRules(cmd, data, defaults) {
             kind := value("OperType")
             mark := kind == "目标标记"
             excel := mark || InStr(kind, "Excel") != 0
-            use("MarkOperator MarkValue MarkWhen MarkScope MarkColor", mark)
+            use("MarkRange MarkWhen MarkScope MarkColor", mark)
+            use("MarkLogic MarkConditions", mark && value("OperMode") != "正则匹配")
+            use("MarkOperator", false)
+            use("MarkValue", mark && value("OperMode") == "正则匹配")
             read := InStr(kind, "读取") != 0
             mode := value("OperMode")
             range := mode == "指定区域-行" || mode == "指定区域-列"
             use("Encoding", !excel)
             use("TextRowVar", !excel && (mode == "指定行" || mode == "逐行读取" || mode == "行号自增"))
             use("NameOrSerial RowVar ColVar", excel)
-            use("RowEndVar ColEndVar", mark || (excel && read && range))
+            use("RowEndVar", mark ? ExcelMark.HasEndRow(value("MarkRange")) : excel && read && range)
+            use("ColEndVar", mark ? ExcelMark.HasEndCol(value("MarkRange")) : excel && read && range)
             use("Content", !mark && !read && (!excel || !range))
             use("ArrName", !read && excel && range)
             use("SaveName", read)

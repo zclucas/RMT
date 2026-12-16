@@ -406,10 +406,28 @@ CmdEnumNorm(cmd, Data) {
                 Data.OperType := types.Has(key) ? types[key] : FileIONormType(Data.OperType)
             }
             CmdEnumSetKey(Data, "OperMode", ["读取全部内容", "逐行读取", "指定行", "覆盖写入", "追加写入", "追加写入-行", "行号自增",
-                "单元格", "指定列", "指定区域-行", "指定区域-列", "列号自增", "数值", "文本", "正则匹配"])
+                "单元格", "指定列", "指定区域-行", "指定区域-列", "列号自增", "数值", "数值条件", "文本", "正则匹配"])
+            CmdEnumSetKey(Data, "MarkRange", ExcelMark.Ranges)
             CmdEnumSetKey(Data, "MarkScope", ["单元格", "整行"])
             CmdEnumSetKey(Data, "MarkWhen", ["符合条件", "不符合条件"])
             CmdEnumSetKey(Data, "MarkOperator", ["等于", "不等于", "大于", "大于等于", "小于", "小于等于", "包含", "不包含", "开头是", "结尾是", "为空", "不为空"])
+            if (Data.OperType == "目标标记") {
+                if (Data.OperMode == "文本")
+                    ExcelMark.UpgradeTextRule(Data)
+                if (Data.OperMode == "数值")
+                    Data.OperMode := "数值条件"
+                CmdEnumSetKey(Data, "MarkLogic", CmdEnumLogicNames())
+                if (Data.OperMode == "数值条件" && Data.MarkConditions is Array) {
+                    if (!Data.MarkConditions.Length) {
+                        Data.MarkConditions := [{Op: Data.MarkOperator, Value: Data.MarkValue}]
+                        Data.MarkOperator := "等于"
+                        Data.MarkValue := ""
+                    }
+                    for entry in Data.MarkConditions
+                        if (IsObject(entry))
+                            CmdEnumSetKey(entry, "Op", ExcelMark.Operators)
+                }
+            }
         case "文本处理":
             textTypes := TextOpsTypeNames()
             CmdEnumSetKey(Data, "Type", textTypes)

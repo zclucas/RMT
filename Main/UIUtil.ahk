@@ -1951,7 +1951,7 @@ class RmtFormLabel extends XAMLElement {
             [0xE71E, "界面缩放"], ; Zoom
             [0xE8CB, "检测顺序|搜索顺序"], ; Sort
             [0xEF90, "条件关系设置"], ; Flow
-            [0xE9E9, "结果处理|属性|字段|值|数值|写入值|选项值|初始值|默认值|匹配值"], ; Equalizer
+            [0xE9E9, "结果处理|属性|字段|值|数值|单元格值|写入值|选项值|初始值|默认值|匹配值"], ; Equalizer
             [0xE75F, "最大目标|Top-K|匹配数量|满足个数|每行个数"], ; Dialpad：数量上限与计数
             [0xE00E, "变量|搜索结果|搜索数量|结果|结果变量|结果数组|结果数组变量|检测结果|识别结果|返回值|输出"], ; Fluent Braces Variable：结果及其保存字段
             [0xE943, "存入|存至|变量名|存在变量"], ; Code
@@ -1964,7 +1964,7 @@ class RmtFormLabel extends XAMLElement {
             [0xE00D, "笔刷大小"], ; Fluent Ink Stroke：涂抹笔刷
             [0xE70F, "点位修改"], ; Edit：编辑图像特征点
             [0xE00A, "坐标基准"], ; Fluent Cube
-            [0xE7A8, "检测区域|搜索区域|区域|范围|换色范围"], ; Crop
+            [0xE7A8, "检测区域|搜索区域|区域|范围|目标范围|换色范围"], ; Crop
             [0xE7F1, "存储区域|磁盘"], ; HardDrive：网页存储位置
             [0xE021, "宽度"], ; 水平尺寸
             [0xE022, "高度"], ; 垂直尺寸

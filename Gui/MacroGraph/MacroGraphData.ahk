@@ -504,6 +504,7 @@ class MacroGraphDataMixin {
             d.encoding := data.Encoding
             d.filePath := data.FilePath
             d.nameOrSerial := data.NameOrSerial
+            d.markRange := data.MarkRange
             d.rowVar := data.RowVar
             d.colVar := data.ColVar
             d.rowEndVar := data.RowEndVar

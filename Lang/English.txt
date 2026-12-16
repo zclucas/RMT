@@ -841,6 +841,10 @@ Interception 安装失败，可手动运行 Plugins/AhiDriver/installer/安装�
 请选择 .rmt 文件！=Select .rmt file!
 请选择按键！=Select a Key!
 请选择若梦兔软件下Setting配置文件。=Select RMT Setting file.
+目标范围=Target range
+指定区域=Cell range
+数值条件=Numeric conditions
+单元格值=Cell value
 目标标记=Highlight cells
 标记类别=Mark when
 符合条件=Matches

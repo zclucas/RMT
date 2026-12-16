@@ -871,6 +871,10 @@ Interception 安装失败，可手动运行 Plugins/AhiDriver/installer/安装�
 请选择 .rmt 文件！= Sélectionnez le fichier .rmt !
 请选择按键！= Sélectionnez une clé !
 请选择若梦兔软件下Setting配置文件。= Sélectionnez le fichier de réglage RMT.
+目标范围=Plage cible
+指定区域=Plage de cellules
+数值条件=Conditions numériques
+单元格值=Valeur de cellule
 目标标记=Surligner les cellules
 标记类别=Surligner si
 符合条件=Correspondance
