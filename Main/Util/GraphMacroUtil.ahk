@@ -297,7 +297,7 @@ ExpandNestedGraphStartsInCmd(cmdStr, visited) {
         return
 
     cmdKey := GetCommandKey(GetCmdOnlyText(serial))
-    static branchCmdMap := Map("循环", true, "搜索", true, "搜索Pro", true, "搜索All", true, "搜索Combo", true, "如果", true, "如果Pro", true)
+    static branchCmdMap := Map("区块注释", true, "循环", true, "搜索", true, "搜索Pro", true, "搜索All", true, "搜索Combo", true, "如果", true, "如果Pro", true)
     if (!branchCmdMap.Has(cmdKey))
         return
 
@@ -307,7 +307,7 @@ ExpandNestedGraphStartsInCmd(cmdStr, visited) {
         return
 
     changed := false
-    for f in ["LoopBody", "TrueMacro", "FalseMacro", "DefaultMacro", "SubMacro"] {
+    for f in ["LoopBody", "BodyMacro", "TrueMacro", "FalseMacro", "DefaultMacro", "SubMacro"] {
         if (!ObjHasOwnProp(Data, f) || Data.%f% == "")
             continue
         oldVal := Data.%f%

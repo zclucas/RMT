@@ -1305,7 +1305,7 @@ RmtResourceFileGroups() {
         "Operation.png", "Output.png", "Prompt.png", "Run.png", "Search.png",
         "SearchPro.png", "SearchAll.png", "MacroAction.png", "TextOps.png", "True.png",
         "Var.png", "WeiXin.png", "WindowManage.png", "WindowAdjustGear32.png", "ControlInfo.png", "ControlOperation.png", "ProcessManage.png",
-        "ZhiFuBao.png", "AiFaDian.png", "Stripe2.png", "Stripe5.png", "rabit.ico", "RmtCommand.png", "Comment.png", "ScreenShot.png"]
+        "ZhiFuBao.png", "AiFaDian.png", "Stripe2.png", "Stripe5.png", "rabit.ico", "RmtCommand.png", "Comment.png", "Block.png", "ScreenShot.png"]
 
     for name in icoFileList
         criticalFiles.Push({path: "Images\Soft\" name, entry: name, bundle: "ico.zip"})

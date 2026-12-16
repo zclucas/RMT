@@ -343,7 +343,7 @@
         treeCtx := treeCtxHost.Add("Border.ContextMenu").Add("ContextMenu").Name("TreeCtxMenu").MinWidth("180").Placement("MousePoint")
             .InjectResources(this._ContextMenuScrollStyle()).InjectResources(this._MenuItemSubmenuStyle(false, true))
         this._ApplyCtxMenuTheme(treeCtx)
-        ; 插入收藏指令、插入指令 | 编辑、复制、粘贴、删除 | 跳过、调试起点、断点 | 打包/拆包区块注释
+        ; 插入收藏指令、插入指令 | 编辑、复制、粘贴、删除 | 跳过、调试起点、断点 | 打包为区块、移除区块
         miInsertFav := treeCtx.Add("MenuItem").Name("MenuInsertFavCmd").Header(GetLang("插入收藏指令"))
         miInsertFav.Add("MenuItem").Name("MenuInsertFavEmpty").Header(GetLang("暂无收藏指令")).IsEnabled("False").Visibility("Collapsed")
         this._AddCmdMenuItems(miInsertFav, "MenuInsertFav_")
@@ -360,9 +360,9 @@
         treeCtx.Add("MenuItem").Name("MenuDebugCmd").Header(GetLang("调试起点"))
         ; F3：仅在宿主已接线断点持久化时才显示（子集子编辑器默认隐藏，避免误设后静默丢失）
         treeCtx.Add("MenuItem").Name("MenuBpCmd").Header(GetLang("断点")).Visibility(this._bpAllowed ? "Visible" : "Collapsed")
-        treeCtx.Add("Separator")
-        treeCtx.Add("MenuItem").Name("MenuPackBlockCommentCmd").Header(GetLang("打包为区块注释"))
-        treeCtx.Add("MenuItem").Name("MenuUnpackBlockCommentCmd").Header(GetLang("拆包区块注释"))
+        treeCtx.Add("Separator").Name("MenuBlockSeparator")
+        treeCtx.Add("MenuItem").Name("MenuPackBlockCommentCmd").Header(GetLang("打包为区块"))
+        treeCtx.Add("MenuItem").Name("MenuUnpackBlockCommentCmd").Header(GetLang("移除区块"))
 
         branchCtxHost := menuHost.Add("Border").Name("BranchCtxHost")
         branchCtx := branchCtxHost.Add("Border.ContextMenu").Add("ContextMenu").Name("BranchCtxMenu").MinWidth("180").Placement("MousePoint")

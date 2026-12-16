@@ -2,10 +2,13 @@
     ; ==================== §1 撤销/重做 ====================
 
     ; 保存根宏串。会改动指令参数的操作同时保存 Data，以便还原分支内容。
-    _CaptureUndoSnapshot(captureData := true) {
+    _CaptureUndoSnapshot(captureData := true, captureBp := false) {
         snap := {root: "", data: Map(), captureData: captureData}
         if (this.EditModeCon.Value == 1) {
             snap.root := this.GetTreeMacroStr(0)
+            snap.view := this._CaptureTreeView()
+            if (captureBp && this._bpAllowed)
+                snap.bp := this.GetTreeBreakpoints()
         }
         else {
             snap.root := this.MacroEditTextCon.Value
@@ -36,11 +39,11 @@
     }
 
     ; 入栈前状态快照（上限 100 条，超出丢最旧）；批量组合操作期间静默
-    _PushUndo(captureData := true) {
+    _PushUndo(captureData := true, captureBp := false) {
         if (this._undoBatch > 0)
             return
         FeedbackDiagnostics.RecordTreeEdit(Error().Stack)
-        snap := this._CaptureUndoSnapshot(captureData)
+        snap := this._CaptureUndoSnapshot(captureData, captureBp)
         this._undoStack.Push(snap)
         if (this._undoStack.Length > 100)
             this._undoStack.RemoveAt(1)
@@ -55,7 +58,7 @@
             return
         FeedbackDiagnostics.Edit("撤销指令编辑")
         snap := this._undoStack[this._undoStack.Length]
-        this._redoStack.Push(this._CaptureUndoSnapshot(snap.captureData))
+        this._redoStack.Push(this._CaptureUndoSnapshot(snap.captureData, snap.HasOwnProp("bp")))
         this._undoStack.Pop()
         this._RestoreSnapshot(snap)
         this._SyncUndoBtns()
@@ -66,7 +69,7 @@
             return
         FeedbackDiagnostics.Edit("重做指令编辑")
         snap := this._redoStack[this._redoStack.Length]
-        this._undoStack.Push(this._CaptureUndoSnapshot(snap.captureData))
+        this._undoStack.Push(this._CaptureUndoSnapshot(snap.captureData, snap.HasOwnProp("bp")))
         this._redoStack.Pop()
         this._RestoreSnapshot(snap)
         this._SyncUndoBtns()
@@ -86,7 +89,11 @@
             try this._RestoreCmdData(serial, json)
         }
         if (this.EditModeCon.Value == 1) {
-            this.InitTreeView(snap.root)
+            if (snap.HasOwnProp("bp"))
+                this._bpStr := snap.bp
+            this.InitTreeView(snap.root, false, snap.HasOwnProp("view") ? snap.view : "")
+            if (snap.HasOwnProp("bp"))
+                this._NotifyBpChanged()
             this.ClearMultiSelection()
             this.CurItemID := 0
             if (IsObject(this.MacroTreeViewCon) && this.MacroTreeViewCon.HasMethod("Unselect"))

@@ -817,6 +817,9 @@ public partial class AhkWpfEngine
                     if (eName == "PreviewMouseLeftButtonDown" || eName == "MouseLeftButtonDown"
                         || eName == "PreviewMouseRightButtonDown" || eName == "MouseRightButtonDown")
                     {
+                        // 与命中位置一起记录修饰键，避免异步处理时用户已松开。
+                        if (ctrl is System.Windows.Controls.ListBox && eName == "PreviewMouseLeftButtonDown")
+                            sb.Append("MouseModifiers=" + BridgeUtil.LengthPrefix(System.Windows.Input.Keyboard.Modifiers.ToString()) + "\n");
                         string hitTag = HitItemTagAt(ctrl, pos);
                         if (hitTag != "")
                             sb.Append("HitTag=" + BridgeUtil.LengthPrefix(hitTag) + "\n");

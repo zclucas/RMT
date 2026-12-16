@@ -178,6 +178,10 @@ class MainWin {
             ; 保留宏数据、设置标记及 AI 会话；只清除依赖旧视觉树的缓存。
             this._sideTreeBound := Map()
             this._sideCtxBuilt := false
+            if (IsObject(this._sideTree)) {
+                for tab, ed in this._sideTree.editors
+                    MacroDebugHotkeys.Detach(ed)
+            }
             this._sideTree := ""
             this._aiSeededTabs := Map()
             this._aiPendingCaret := Map()

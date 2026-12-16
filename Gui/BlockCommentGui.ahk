@@ -6,6 +6,11 @@
 ; =====================================================================
 
 class BlockCommentGui {
+    static Palette := [
+        "#388BFA", "#16B3E5", "#12BAAE", "#26BB78", "#8BC63E", "#EDB526",
+        "#FF8A34", "#F45A61", "#F05497", "#C55BE8", "#9266F2", "#606FF5"
+    ]
+
     __new() {
         this.ParentTile := ""
         this.ui := ""
@@ -17,8 +22,9 @@ class BlockCommentGui {
         this._batching := false
         this.SerialStr := ""
         this.Data := ""
-        this._colors := ["#3B82F6", "#10B981", "#F59E0B", "#EF4444", "#8B5CF6", "#06B6D4", "#6B7280"]
-        this._selectedColor := "#3B82F6"
+        this._colors := BlockCommentGui.Palette
+        this.SuggestedColor := this._colors[1]
+        this._selectedColor := this.SuggestedColor
     }
 
     ShowGui(cmd) {
@@ -74,31 +80,27 @@ class BlockCommentGui {
         body := main.Add("Grid").Grid_Row(1).Margin("16,10,16,12").ClipToBounds("False")
         ; 标题/颜色固定；说明 * 铺满；确定贴底
         body.Rows("36", "36", "*", "44")
+        body.Cols(CmdEditorForm.LabelWidth(), "*")
+        CmdEditorForm.Label(body, "备注").Grid_Row(0)
+        CmdEditorForm.TextBox(body, "TitleCon").Grid_Row(0).Grid_Column(1).VerticalAlignment("Center")
 
-        ; 第 0 行：区块标题
-        row0 := CmdEditorForm.Row(body, "").Grid_Row(0).VerticalAlignment("Center")
-        CmdEditorForm.Label(row0, "区块标题").Grid_Column(0).VerticalAlignment("Center")
-        row0.Add("TextBox").Grid_Column(1).Name("TitleCon").Height(26).MinHeight(26).VerticalAlignment("Center")
-            .Style("{StaticResource RmtSingleLineTextBox}")
-
-        ; 第 1 行：区块颜色（可点击色块）
-        row1 := CmdEditorForm.Row(body, "").Grid_Row(1).VerticalAlignment("Center")
-        CmdEditorForm.Label(row1, "区块颜色").Grid_Column(0).VerticalAlignment("Center")
-        swatchPanel := row1.Add("StackPanel").Grid_Column(1).Orientation("Horizontal").VerticalAlignment("Center")
+        CmdEditorForm.Label(body, "区块颜色").Grid_Row(1)
+        swatchPanel := body.Add("UniformGrid").Grid_Row(1).Grid_Column(1).SetProp("Rows", 1)
+            .Columns(this._colors.Length).Margin("-1,0,-1,0").VerticalAlignment("Center")
         for idx, hex in this._colors {
-            swatchPanel.Add("Button").Name("ColorBtn_" idx).Width("24").Height("24").Margin("0,0,6,0")
-                .Background(hex).BorderBrush("Transparent").BorderThickness("2").Content("")
+            frame := swatchPanel.Add("Border").Name("ColorFrame_" idx).Margin("1,0").Padding("2")
+                .CornerRadius("5").BorderThickness("2").BorderBrush("Transparent")
+            frame.Add("Button").Name("ColorBtn_" idx).Height(21).MinWidth(0).Padding("0").ToolTip(hex)
+                .Background(hex).Foreground("White").BorderThickness("0").Content("")
         }
 
-        ; 第 2 行：区块说明（* 随窗伸缩）
-        descGrid := CmdEditorForm.Row(body, "").Grid_Row(2).Margin("0,4,0,4")
-        CmdEditorForm.Label(descGrid, "区块说明").Grid_Column(0).VerticalAlignment("Top").Margin("0,4,2,0")
-        descGrid.Add("TextBox").Grid_Column(1).Name("DescCon").Style("{StaticResource RmtMultiLineTextBox}")
-            .AcceptsReturn("True").TextWrapping("Wrap").MinHeight(100)
-            .ScrollViewer_VerticalScrollBarVisibility("Auto")
+        CmdEditorForm.Label(body, "区块说明").Grid_Row(2).VerticalAlignment("Top").Margin("0,4,0,0")
+        body.Add("TextBox").Grid_Row(2).Grid_Column(1).Name("DescCon").Style("{StaticResource RmtMultiLineTextBox}")
+            .Margin("0,4,0,4").Padding("1.5,0,1.5,3").MinHeight(100)
+            .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
+            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
 
-        ; 第 3 行：确定贴底
-        btnRow := body.Add("StackPanel").Grid_Row(3).Orientation("Horizontal")
+        btnRow := body.Add("StackPanel").Grid_Row(3).Grid_ColumnSpan(2).Orientation("Horizontal")
             .HorizontalAlignment("Center").VerticalAlignment("Bottom").Margin("0,0,0,4")
         AddCmdOkBtn(btnRow)
 
@@ -112,7 +114,7 @@ class BlockCommentGui {
         this.ui.OnEvent("Window", "Closing", XamlWin.BindCurrent(this, "OnWindowClosing"))
         this.ui.OnEvent("Window", "LoadedHwnd", XamlWin.BindCurrent(this, "OnWindowLoad"))
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCancelClick"))
-        BindCmdEditorChrome(this.ui, "#指令手册/区块注释")
+        BindCmdEditorChrome(this.ui, "#指令手册/区块")
         this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "OnClickSureBtn"))
         for idx, hex in this._colors {
             this.ui.OnEvent("ColorBtn_" idx, "Click", XamlWin.BindCurrent(this, "OnColorClick", hex))
@@ -121,15 +123,18 @@ class BlockCommentGui {
 
     OnColorClick(hex, state, ctrl, event) {
         this._selectedColor := hex
-        this._UpdateColorSwatches()
+        this._batching := true
+        try this._UpdateColorSwatches()
+        finally this._flushBatch()
     }
 
     _UpdateColorSwatches() {
         if (!IsObject(this.ui))
             return
         for idx, hex in this._colors {
-            isSel := (hex == this._selectedColor)
-            this.ui.Update("ColorBtn_" idx, "BorderBrush", isSel ? "{DynamicResource TextMain}" : "Transparent")
+            isSel := (hex = this._selectedColor)
+            this._ComboPush("ColorFrame_" idx, "BorderBrush", isSel ? "{DynamicResource Accent}" : "Transparent")
+            this._ComboPush("ColorBtn_" idx, "Content", isSel ? "✓" : "")
         }
     }
 
@@ -166,9 +171,10 @@ class BlockCommentGui {
         this.Data := GetMacroCMDData(this.SerialStr)
 
         if (IsObject(this.ui)) {
-            this._selectedColor := (this.Data.Color != "" && RegExMatch(this.Data.Color, "^#[0-9A-Fa-f]{6}$")) ? this.Data.Color : "#3B82F6"
+            this._selectedColor := cmd == "" ? this.SuggestedColor
+                : RegExMatch(this.Data.Color, "^#[0-9A-Fa-f]{6}$") ? this.Data.Color : this._colors[1]
             this._UpdateColorSwatches()
-            this.ui.Update("TitleCon", "Text", this.Data.Title)
+            this.ui.Update("TitleCon", "Text", BlockCommentData.DisplayTitle(this.Data))
             this.ui.Update("DescCon", "Text", this.Data.Description)
         }
     }
@@ -176,10 +182,15 @@ class BlockCommentGui {
     OnClickSureBtn(state, ctrl, event) {
         if (!this.CheckIfValid())
             return
-        this.SaveData()
-        CommandStr := this.GetCommandStr()
+        this._ReadForm()
         action := this.SureBtnAction
-        action(CommandStr)
+        ; 修改已有区块时由树编辑器先记录撤销快照，再写入配置。
+        if (this.HasOwnProp("_OpenEditType") && this._OpenEditType == 2)
+            action(this.GetCommandStr(), this.Data)
+        else {
+            SaveMacroCMDData(this.Data)
+            action(this.GetCommandStr())
+        }
         this._CloseWindow()
     }
 
@@ -189,17 +200,18 @@ class BlockCommentGui {
         return true
     }
 
-    SaveData() {
+    _ReadForm() {
+        ; 取最新区块体的副本，避免提前改写缓存或覆盖开窗后的拖拽结果。
+        this.Data := GetMacroCMDData(this.SerialStr).Clone()
         this.Data.SerialStr := this.SerialStr
         titleVal := Trim(this.ui.Query("TitleCon"))
         this.Data.Title := titleVal != "" ? titleVal : GetLang("区块注释")
         this.Data.Description := this.ui.Query("DescCon")
-        this.Data.Color := this._selectedColor != "" ? this._selectedColor : "#3B82F6"
-        SaveMacroCMDData(this.Data)
+        this.Data.Color := this._selectedColor != "" ? this._selectedColor : this._colors[1]
     }
 
     GetCommandStr() {
-        titleVal := StrReplace(StrReplace(this.Data.Title, "_", " "), "`n", " ")
-        return this.SerialStr "_" titleVal
+        ; 配置保留原标题，宏串的备注不能包含指令分隔符。
+        return GetLangCmd(this.Data.SerialStr, 1) "_" RegExReplace(this.Data.Title, "[_,，⫶\r\n]", " ")
     }
 }

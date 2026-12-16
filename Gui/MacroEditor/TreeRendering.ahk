@@ -1,5 +1,29 @@
 
-    InitTreeView(MacroStr, collapseBranches := false) {
+    ; 节点 ID 在重建时变化，用层级位置和指令文本匹配原分支。
+    _CaptureTreeView() {
+        view := Map()
+        this._SyncBranchView(this.MacroTreeViewCon.roots, view, false)
+        return view
+    }
+
+    _SyncBranchView(nodes, view, restore, path := "") {
+        for index, node in nodes {
+            if (!node.children.Length)
+                continue
+            key := path "/" index
+            if (restore) {
+                if (!view.Has(key) || view[key].text != node.text)
+                    continue
+                node.expanded := view[key].expanded
+                node.splitView := view[key].splitView
+            } else {
+                view[key] := {text: node.text, expanded: node.expanded, splitView: node.splitView}
+            }
+            this._SyncBranchView(node.children, view, restore, key)
+        }
+    }
+
+    InitTreeView(MacroStr, collapseBranches := false, view := "") {
         this.ResetDebugState()
         this.ClearMultiSelection()
         this.MacroTreeViewCon.Visible := this.EditModeCon.Value == 1
@@ -10,6 +34,8 @@
         for cmdStr in cmdArr {
             ; 幂等迁移：历史版本曾把当前位置标记 → 写进宏串，这里统一清除让老配置自愈
             cmdStr := CmdStripCurPos(cmdStr)
+            if (GetCommandKey(GetCmdOnlyText(StrSplit(cmdStr, "_", , 2)[1])) == "区块注释")
+                cmdStr := GetLangCmd(cmdStr, 1)
             iconStr := this.GetCmdIconStr(cmdStr)
             displayStr := MySoftData.FormatCmdJoyDisplay(cmdStr)
             root := this.MacroTreeViewCon.Add(displayStr, 0, iconStr)
@@ -18,6 +44,8 @@
             if (collapseBranches)
                 this.TreeCollapse(root)
         }
+        if (IsObject(view))
+            this._SyncBranchView(this.MacroTreeViewCon.roots, view, true)
         ; 树重建后按缓存断点串重放标记（Render 前设字段，Render 读字段渲染 Brk_）
         this._ApplyBreakpoints(this._bpStr)
         this.MacroTreeViewCon.Opt("+Redraw")
@@ -55,10 +83,9 @@
         paramArr := StrSplit(cmdStr, "_")
         cmdText := paramArr[1]
 
-        if (SubStr(cmdText, 1, 2) == "🚫")
-            return
-
         Cmd := GetCommandKey(GetCmdOnlyText(cmdText))
+        if (SubStr(cmdText, 1, 2) == "🚫" && Cmd != "区块注释")
+            return
 
         hasTrueFalse := this._IsTrueFalseCommand(Cmd)
         IsIf := Cmd == "如果"
@@ -114,9 +141,7 @@
             this.TreeAddSubTree(BodyRoot, GetLangMacro(Data.LoopBody, 1))
         }
         else if (IsBlockComment) {
-            BodyRoot := this.MacroTreeViewCon.Add(
-                GetLang("区块体"), root, this.GetCmdIconStr(GetLang("注释")))
-            this.TreeAddSubTree(BodyRoot, GetLangMacro(Data.BodyMacro, 1))
+            this.TreeAddSubTree(root, GetLangMacro(Data.BodyMacro, 1))
         }
         else if (IsIfPro) {
             iconStr := this.GetCmdIconStr(GetLang("条件"))

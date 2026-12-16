@@ -450,7 +450,7 @@ class MergeUtil {
 
         fieldsToCheck := ["MacroArr", "TrueMacroArr", "FalseMacroArr",
                            "StartMacroArr", "EndMacroArr",
-                           "DefaultMacro", "SubMacro", "LoopBody",
+                           "DefaultMacro", "SubMacro", "LoopBody", "BodyMacro",
                            "TrueMacro", "FalseMacro",
                            "NodeArr", "EmptyNode", "NextNodeArr", "CurCMD"]
 
@@ -828,7 +828,7 @@ class MergeUtil {
                 MergeUtil.CollectBraceVars(expr, varMap)
         }
 
-        for f in ["LoopBody", "TrueMacro", "FalseMacro", "DefaultMacro", "SubMacro"] {
+        for f in ["LoopBody", "BodyMacro", "TrueMacro", "FalseMacro", "DefaultMacro", "SubMacro"] {
             if (ObjHasOwnProp(Data, f) && Data.%f% != "")
                 MergeUtil.CollectIntervalVarsInMacroStr(Data.%f%, varMap)
         }
@@ -875,7 +875,7 @@ class MergeUtil {
             if (!IsObject(Data))
                 continue
             MergeUtil.CollectVarsFromDataObj(Data, varMap)
-            for f in ["LoopBody", "TrueMacro", "FalseMacro", "DefaultMacro", "SubMacro"] {
+            for f in ["LoopBody", "BodyMacro", "TrueMacro", "FalseMacro", "DefaultMacro", "SubMacro"] {
                 if (ObjHasOwnProp(Data, f) && Data.%f% != "")
                     MergeUtil.CollectVarsWalkingMacro(Data.%f%, sourceSettingDir, sourceDataFileMap, visitSerials, varMap)
             }
@@ -1052,7 +1052,7 @@ class MergeUtil {
                 Data.ExpressionArr[i] := MergeUtil.ReplaceVarInText(expr, varReplaceMap)
         }
 
-        for f in ["LoopBody", "TrueMacro", "FalseMacro", "DefaultMacro", "SubMacro"] {
+        for f in ["LoopBody", "BodyMacro", "TrueMacro", "FalseMacro", "DefaultMacro", "SubMacro"] {
             if (ObjHasOwnProp(Data, f) && Data.%f% != "")
                 Data.%f% := MergeUtil.ApplyVarRenameToMacroStr(Data.%f%, varReplaceMap)
         }

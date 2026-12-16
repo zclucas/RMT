@@ -34,6 +34,9 @@
         treeCtx.Add("MenuItem").Name("SideMenuBpCmd").Header(GetLang("断点"))
         treeCtx.Add("Separator")
         treeCtx.Add("MenuItem").Name("SideMenuDeleteCmd").Header(GetLang("删除"))
+        treeCtx.Add("Separator").Name("SideMenuBlockSeparator")
+        treeCtx.Add("MenuItem").Name("SideMenuPackBlockCommentCmd").Header(GetLang("打包为区块"))
+        treeCtx.Add("MenuItem").Name("SideMenuUnpackBlockCommentCmd").Header(GetLang("移除区块"))
 
         branchCtxHost := host.Add("Border").Name("SideBranchCtxHost").Width("0").Height("0").Visibility("Collapsed")
         branchCtx := branchCtxHost.Add("Border.ContextMenu").Add("ContextMenu").Name("SideBranchCtxMenu")

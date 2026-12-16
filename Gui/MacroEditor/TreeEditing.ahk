@@ -57,7 +57,7 @@
             }
             ; V5：分支容器节点（真/假/循环体/条件：…）不是指令，加 🚫 只会污染显示
             ; （数据侧有 SaveCommandData 的 fileMap 守卫兜底不落盘，但 UI 混乱且该次编辑静默丢失）
-            if (clean == GetLang("真") || clean == GetLang("假") || clean == GetLang("循环体") || clean == GetLang("区块体")
+            if (clean == GetLang("真") || clean == GetLang("假") || clean == GetLang("循环体")
                 || (condPrefix != "" && SubStr(clean, 1, condPrefixLen) == condPrefix)) {
                 skipBranch += 1
                 continue
@@ -92,7 +92,7 @@
             this.MacroTreeViewCon.Modify(t.id, , MySoftData.FormatCmdJoyDisplay(newText))   ; 就地改文本，id 不变
         }
         this._EndUndoBatch()
-        this._CommitSkipEdits(targets)
+        this._CommitNodeEdits(targets)
         this._NotifyMacroChanged()
         if (skipDebug > 0) {
             if (single)
@@ -106,9 +106,9 @@
             Toast.Show(GetLang("配置文件行已跳过"))
     }
 
-    ; 批量跳过后的分支回写：把每个「被改节点的分支父」的新宏串写回其真实命令（镜像 OnModifyCmd 末尾）。
+    ; 就地修改节点后的分支回写：把每个「被改节点的分支父」的新宏串写回其真实命令（镜像 OnModifyCmd 末尾）。
     ; 根级被改节点由 _NotifyMacroChanged 的 GetMacroStr 覆盖，此处跳过。
-    _CommitSkipEdits(nodes) {
+    _CommitNodeEdits(nodes) {
         parents := Map()
         for n in nodes {
             p := this.MacroTreeViewCon.GetParent(n.id)
@@ -117,7 +117,7 @@
             parents[p] := true                         ; 分支父（真/假/循环体/条件）
         }
         for p in parents {
-            grand := this.MacroTreeViewCon.GetParent(p)
+            grand := this._BodyOwner(p)
             if (grand == 0)
                 continue                               ; 防御
             realCmd := this.MacroTreeViewCon.GetText(grand)
@@ -126,26 +126,24 @@
     }
 
     ;修改指令
-    OnModifyCmd(CommandStr) {
+    OnModifyCmd(CommandStr, blockData := "") {
         this._PushUndo()
+        if (IsObject(blockData)) {
+            CommandStr := GetCmdSymbol(StrSplit(this.MacroTreeViewCon.GetText(this.CurItemID), "_", , 2)[1]) CommandStr
+            SaveMacroCMDData(blockData)
+        }
         this.ResetDebugState()
         this.MacroTreeViewCon.Modify(this.CurItemID, , MySoftData.FormatCmdJoyDisplay(CommandStr))
         ParentID := this.MacroTreeViewCon.GetParent(this.CurItemID)
-        if (ParentID == 0) {
-            ; 仅分支指令（有子节点）修改结构时重建；叶子修改无需
-            if (this.MacroTreeViewCon.GetChild(this.CurItemID) != 0)
-                this.RefreshTree(this.CurItemID)
-            this._NotifyMacroChanged()
-            return
+        if (ParentID) {
+            owner := this._BodyOwner(ParentID)
+            this.SaveCommandData(this.MacroTreeViewCon.GetText(owner), this.GetTreeMacroStr(ParentID), ParentID)
         }
-
-        macroStr := this.GetTreeMacroStr(ParentID)
-        RealItemID := this.MacroTreeViewCon.GetParent(ParentID)
-        RealCommandStr := this.MacroTreeViewCon.GetText(RealItemID)
-
-        this.SaveCommandData(RealCommandStr, macroStr, ParentID)
-        if (this.MacroTreeViewCon.GetChild(this.CurItemID) != 0)
-            this.RefreshTree(RealItemID)
+        ; 区块只改标题、说明和颜色，保留整棵子树的折叠状态。
+        if (this._IsBlockItem(this.CurItemID))
+            this.MacroTreeViewCon.Render()
+        else if (this.MacroTreeViewCon.GetChild(this.CurItemID))
+            this.RefreshTree(ParentID && owner != ParentID ? owner : this.CurItemID)
         this._NotifyMacroChanged()
     }
 
@@ -212,7 +210,7 @@
         }
 
         macroStr := this.GetTreeMacroStr(ParentID)
-        RealItemID := this.MacroTreeViewCon.GetParent(ParentID)
+        RealItemID := this._BodyOwner(ParentID)
         RealCommandStr := this.MacroTreeViewCon.GetText(RealItemID)
 
         this.SaveCommandData(RealCommandStr, macroStr, ParentID)
@@ -223,21 +221,18 @@
     ; 真／假／循環體／條件可以參與多選；刪除時不能直接刪掉容器，
     ; 而是依照單選的語義清空對應分支資料，再統一 RefreshTree。
     OnDeleteCmd() {
-        this._PushUndo()
-        this.ResetDebugState()
-
         selectedItems := this.GetMultiSelectedItems()
-        if (selectedItems.Length == 0 && this.CurItemID)
+        if (selectedItems.Length == 0 && this.MacroTreeViewCon.nodes.Has(this.CurItemID))
             selectedItems.Push(this.CurItemID)
         if (selectedItems.Length == 0)
             return
 
+        this._PushUndo(true, true)
+        this.ResetDebugState()
         ; 單選：使用完整的分支刪除邏輯。
         if (selectedItems.Length == 1) {
             this.CurItemID := selectedItems[1]
             this._DeleteSingleCmd(this.CurItemID)
-            this.ClearMultiSelection()
-            this._NotifyMacroChanged()
             return
         }
 
@@ -249,7 +244,6 @@
                 this.SetSingleMultiSelection(this.CurItemID ? this.CurItemID : selectedItems[1])
                 this.CurItemID := this.CurItemID ? this.CurItemID : selectedItems[1]
                 this._DeleteSingleCmd(this.CurItemID)
-                this.ClearMultiSelection()
                 return
             }
         }
@@ -261,6 +255,7 @@
                 try this.MacroTreeViewCon.Delete(itemID)
             }
             this.CurItemID := 0
+            this.LastItemID := this._LastRootItem()
             this.ClearMultiSelection()
             this._NotifyMacroChanged()
             ; T4：多选删除后剪掉被删命令的幽灵断点签名
@@ -273,10 +268,10 @@
         ; 1. parentID 是「真／假／循環體／條件」容器：selectedItems 是其中的普通指令。
         ; 2. parentID 是根層的分支命令：selectedItems 是「真／假／循環體／條件」容器本身。
         parentText := this.MacroTreeViewCon.GetText(parentID)
-        parentIsContainer := this.IsContainerNode(parentText)
+        parentIsContainer := this.IsContainerNode(parentText) || this._IsBlockItem(parentID)
 
         if (parentIsContainer) {
-            realItemID := this.MacroTreeViewCon.GetParent(parentID)
+            realItemID := this._BodyOwner(parentID)
             if (!realItemID) {
                 this.CurItemID := 0
                 this.ClearMultiSelection()
@@ -348,9 +343,10 @@
 
     ; 單一指令的刪除邏輯。容器節點不能直接 Delete，只能清空它所代表的分支。
     _DeleteSingleCmd(itemID) {
-        if (!itemID)
+        if (!this.MacroTreeViewCon.nodes.Has(itemID))
             return
-
+        this.ClearMultiSelection()
+        this.CurItemID := 0
         itemText := this.MacroTreeViewCon.GetText(itemID)
         isContainer := this.IsContainerNode(itemText)
         ParentID := this.MacroTreeViewCon.GetParent(itemID)
@@ -359,6 +355,8 @@
         if (ParentID == 0) {
             if (!isContainer)
                 this.MacroTreeViewCon.Delete(itemID)
+            this.LastItemID := this._LastRootItem()
+            this._NotifyMacroChanged()
             ; T4：根层早退分支同样剪枝，避免根层被删命令残留幽灵断点签名
             if (this._bpAllowed)
                 this._NotifyBpChanged()
@@ -373,7 +371,7 @@
         if (!isContainer) {
             this.MacroTreeViewCon.Delete(itemID)
             NodeItemID := ParentID
-            RealItemID := this.MacroTreeViewCon.GetParent(NodeItemID)
+            RealItemID := this._BodyOwner(NodeItemID)
             macroStr := this.GetTreeMacroStr(NodeItemID)
 
             NodeItemText := this.MacroTreeViewCon.GetText(NodeItemID)
@@ -393,7 +391,7 @@
     }
 
     ; 插入一條指令；返回刷新後可繼續作為插入錨點的 TreeView ItemID。
-    OnNextInsertCmd(CommandStr) {
+    OnNextInsertCmd(CommandStr, before := false) {
         ; 防止多條指令誤傳進來，避免把「运行,输出,如果」當成一個 command key。
         cmds := SplitMacro(CommandStr)
         if (cmds.Length > 1) {
@@ -413,8 +411,9 @@
 
         displayStr := MySoftData.FormatCmdJoyDisplay(CommandStr)
         iconStr := this.GetCmdIconStr(CommandStr)
-        newItemID := this.MacroTreeViewCon.Add(displayStr, ParentID, anchorItemID " " iconStr)
-        if (anchorItemID == this.LastItemID)
+        after := before ? this.MacroTreeViewCon.GetPrev(anchorItemID) : anchorItemID
+        newItemID := this.MacroTreeViewCon.Add(displayStr, ParentID, (after ? after : "First") " " iconStr)
+        if (!before && anchorItemID == this.LastItemID)
             this.LastItemID := newItemID
         this.TreeAddBranch(newItemID, CommandStr)
         this._ScheduleMinimapRefresh()
@@ -428,7 +427,7 @@
         }
 
         macroStr := this.GetTreeMacroStr(ParentID)
-        RealItemID := this.MacroTreeViewCon.GetParent(ParentID)
+        RealItemID := this._BodyOwner(ParentID)
         RealCommandStr := this.MacroTreeViewCon.GetText(RealItemID)
         this.SaveCommandData(RealCommandStr, macroStr, ParentID)
 
@@ -443,7 +442,7 @@
     ; 粘貼到真/假/循環體/條件容器節點內部：把指令追加到該分支末尾並回寫。
     ; 容器節點不能像普通指令一樣在同層級插入，否則 GetParent 取到根後 GetText(0) 報錯。
     PasteIntoContainer(containerID, cmds) {
-        realItemID := this.MacroTreeViewCon.GetParent(containerID)
+        realItemID := this._BodyOwner(containerID)
         if (!realItemID)
             return
 
@@ -462,10 +461,50 @@
         this.CurItemID := 0
     }
 
+    ; 共享复制可能让不同节点指向同一个区块，不能只比较节点 ID。
+    _WouldNestBlock(parent, commands) {
+        ancestors := Map()
+        tree := this.MacroTreeViewCon
+        while (parent) {
+            if (this._IsBlockItem(parent))
+                ancestors[GetLangCmd(GetCmdStr(CmdStripCurPos(StrSplit(tree.GetText(parent), "_", , 2)[1])), 2)] := true
+            parent := tree.GetParent(parent)
+        }
+        if (!ancestors.Count)
+            return false
+        pending := commands.Clone(), seen := Map()
+        while (pending.Length) {
+            head := StrSplit(pending.Pop(), "_", , 2)[1]
+            serial := GetLangCmd(GetCmdStr(CmdStripCurPos(head)), 2)
+            if (ancestors.Has(serial))
+                return true
+            if (seen.Has(serial) || !RegExMatch(serial, "\d+$"))
+                continue
+            seen[serial] := true
+            key := GetCmdOnlyText(serial)
+            if (key != "区块注释" && key != "循环" && key != "如果Pro" && !this._IsTrueFalseCommand(key))
+                continue
+            data := GetMacroCMDData(serial)
+            for field in ["BodyMacro", "LoopBody", "TrueMacro", "FalseMacro", "DefaultMacro"] {
+                if (data.HasOwnProp(field) && data.%field% != "")
+                    pending.Push(SplitMacro(data.%field%)*)
+            }
+            if (data.HasOwnProp("MacroArr"))
+                for macro in data.MacroArr
+                    pending.Push(SplitMacro(macro)*)
+        }
+        return false
+    }
+
     ; 整段粘贴记一次撤销。根层批量插入只修改宏串，分支还需要回写参数。
     ; 返回 {ok, count, reason}：调用方据此给出真实反馈，不再「剪贴板非空就报已粘贴」。
     PasteClipboardCommands(clipboardStr) {
         cmds := SplitMacro(clipboardStr)
+        ; 旧版或其他语言复制来的区块需要使用本地名称匹配图标和编辑器。
+        for i, cmd in cmds {
+            if (GetCommandKey(GetCmdOnlyText(StrSplit(cmd, "_", , 2)[1])) == "区块注释")
+                cmds[i] := GetLangCmd(cmd, 1)
+        }
         if (!cmds.Length)
             return { ok: false, count: 0, reason: GetLang("剪贴板里没有可粘贴的指令") }
 
@@ -478,8 +517,10 @@
         if (anchorText == "")
             anchorID := 0
 
-        isContainer := this.IsContainerNode(anchorText)
+        isContainer := this.IsContainerNode(anchorText) || this._IsBlockItem(anchorID)
         parentID := tree.GetParent(anchorID)
+        if (this._WouldNestBlock(isContainer ? anchorID : parentID, cmds))
+            return {ok: false, count: 0, reason: GetLang("区块不能包含自身")}
         isRoot := !isContainer && parentID == 0
         this._PushUndo(!isRoot)
         this._BeginUndoBatch()
@@ -545,7 +586,7 @@
         for _, cmdStr in mergedCmds
             newMacroStr .= (newMacroStr == "" ? "" : ",") cmdStr
 
-        realItemID := this.MacroTreeViewCon.GetParent(parentID)
+        realItemID := this._BodyOwner(parentID)
         if (!realItemID)
             return
         realCommandStr := this.MacroTreeViewCon.GetText(realItemID)
@@ -553,7 +594,7 @@
         this.RefreshTree(realItemID)
 
         ; RefreshTree 後重新找回原本的分支節點。
-        newParentID := this.GetNthChildItem(realItemID, branchIndex)
+        newParentID := realItemID == parentID ? parentID : this.GetNthChildItem(realItemID, branchIndex)
         if (!newParentID)
             return
 

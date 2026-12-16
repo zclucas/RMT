@@ -73,7 +73,7 @@ class RmtViiperSetup {
                 && kind != "搜索" && kind != "搜索Pro" && kind != "搜索All" && kind != "搜索Combo")
                 continue
             data := GetMacroCMDData(name)
-            for field in ["LoopBody", "TrueMacro", "FalseMacro", "DefaultMacro"]
+            for field in ["LoopBody", "BodyMacro", "TrueMacro", "FalseMacro", "DefaultMacro"]
                 if (data.HasOwnProp(field) && this.MacroUsesGamepad(data.%field%, visited))
                     return true
             if (data.HasOwnProp("MacroArr"))

@@ -163,7 +163,7 @@ class AiMacroValidation {
         try {
             if (info.kind == "宏操作")
                 this.CallMacro(table, idx, data, location, depth)
-            for field in ["TrueMacro", "FalseMacro", "LoopBody", "DefaultMacro", "SubMacro", "CurCMD",
+            for field in ["TrueMacro", "FalseMacro", "LoopBody", "BodyMacro", "DefaultMacro", "SubMacro", "CurCMD",
                 "MacroArr", "TrueMacroArr", "FalseMacroArr", "StartMacroArr", "EndMacroArr"] {
                 value := data.Get(field, "")
                 if (Type(value) == "String" && value != "")

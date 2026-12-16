@@ -1,13 +1,22 @@
 
+    ; 区块同时是指令和内容容器，其他分支的配置属于上一级指令。
+    _IsBlockItem(id) {
+        tree := this.MacroTreeViewCon
+        return id && tree.nodes.Has(id) && tree._IsBlockCommentNode(tree.nodes[id])
+    }
+
+    _BodyOwner(id) {
+        return this._IsBlockItem(id) ? id : this.MacroTreeViewCon.GetParent(id)
+    }
+
     ; 拖动只清空分支内容；显式删除容器时才删除如果Pro的条件。
     SaveCommandData(RealCommandStr, macroStr, nodeItemID, preserveBranch := false) {
-        paramArr := StrSplit(RealCommandStr, "_")
-        cmd := GetCommandKey(GetCmdOnlyText(paramArr[1]))
+        serial := GetCmdStr(CmdStripCurPos(StrSplit(RealCommandStr, "_", , 2)[1]))
+        cmd := GetCommandKey(GetCmdOnlyText(serial))
         if (!this._IsTrueFalseCommand(cmd) && cmd != "如果Pro" && cmd != "循环" && cmd != "区块注释")
             return
 
-        ItemNumber := this.GetItemNumber(nodeItemID)
-        Data := GetMacroCMDData(paramArr[1])
+        Data := GetMacroCMDData(serial)
         macroStr := GetLangMacro(macroStr, 2)
         if (cmd == "循环") {
             Data.LoopBody := macroStr
@@ -16,6 +25,7 @@
             Data.BodyMacro := macroStr
         }
         else if (cmd == "如果Pro") {
+            ItemNumber := this.GetItemNumber(nodeItemID)
             if (ItemNumber > Data.VariNameArr.Length) {
                 if (macroStr == "" && !preserveBranch)
                     RmtDialog.Info("最后的分支不能删除，已清空分支指令")

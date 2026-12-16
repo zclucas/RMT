@@ -129,62 +129,17 @@
         return this.ui.Query(ctrlName ">HitTest:" coord)
     }
 
-    _ApplyTreeDoubleClick() {
-        state := this._dblState
-        this._dblState := ""
-        if (!IsObject(state))
-            return
-        this._OnTreeDoubleClick(state, "", "")
-    }
-
-    ; WPF 树双击：命中测试定位节点打开编辑器；WPF 默认双击展开/折叠，定向还原到双击前状态（不整树重渲染）
-    _OnTreeDoubleClick(state, ctrl, event) {
-        if (this.EditModeCon.Value != 1 || !IsObject(this.ui))
-            return
-        coord := this._EventCoord(state, this.treeName)
-        if (coord == "")
-            return
-        ; 只有完整命中结果才能区分箭头、普通行与分栏内节点。
-        tagSlot := (IsObject(state) && state.Has("HitInfo")) ? String(state["HitInfo"])
-            : (IsObject(state) && state.Has("HitTag")) ? String(state["HitTag"]) : ""
-        ; 优先使用按下时的完整快照；兼容旧引擎只回传裸 Tag 的情况。
-        if (!InStr(tagSlot, "|"))
-            tagSlot := this._HitTest(this.treeName, coord)
-        if (tagSlot == "")
-            return
-        hit := this._ResolveHit(tagSlot, coord)
-        itemID := hit.id
-        if (itemID == "")
-            return
-        ; 点在展开箭头上：只折叠，不打开编辑器；叶子无子节点则正常打开编辑器
-        if (hit.expander && this.MacroTreeViewCon.GetChild(itemID) != 0)
-            return
-        this.OnDoubleClick(this.MacroTreeViewCon, itemID)
-    }
-
-    ; WPF 树左键按下：只负责双击与点选，拖拽已交给引擎（见 _BindTreeInteractionEvents 的 TreeDrag）
+    ; 每次按下分别保存命中快照，延迟处理时不能复用下一次点击的坐标。
     _OnTreePreviewLeftDown(state, ctrl, event) {
         if (this.EditModeCon.Value != 1 || !IsObject(this.ui))
             return
-        ; 双击：打开编辑器（C# 已对树条目双击置 Handled，阻止展开/折叠切换）
-        clickCount := 1
-        if (IsObject(state) && state.Has("ClickCount")) {
-            cc := state["ClickCount"]
-            if (IsNumber(cc))
-                clickCount := Integer(cc)
-        }
-        if (clickCount >= 2) {
-            ; 命中测试要查引擎，不能在事件回调里同步做，转伪线程
-            this._dblState := state
-            SetTimer(this._dblTick, -1)
-            return
-        }
-        ; 点选：延后一拍，等 ListBox 完成原生选中后再做多选/分栏按钮处理
-        this._treeClickCoord := this._EventCoord(state, this.treeName)
-        ; 保存按下时的完整命中快照，延迟处理不再依赖重排后的鼠标位置。
-        this._treeDownHit := (IsObject(state) && state.Has("HitInfo")) ? String(state["HitInfo"])
-            : (IsObject(state) && state.Has("HitTag")) ? String(state["HitTag"]) : ""
-        SetTimer(ObjBindMethod(this, "_ProcessTreeLeftClick"), -20)
+        coord := this._EventCoord(state, this.treeName)
+        tagSlot := state.Get("HitInfo", state.Get("HitTag", ""))
+        count := state.Get("ClickCount", 1)
+        mods := state.Get("MouseModifiers", "")
+        shift := mods != "" ? InStr(mods, "Shift") : GetKeyState("Shift")
+        ctrlDown := mods != "" ? InStr(mods, "Control") : GetKeyState("Ctrl")
+        SetTimer(ObjBindMethod(this, "_ProcessTreeLeftClick", coord, tagSlot, count, shift, ctrlDown), -1)
     }
 
     ; 左面板按钮按下：把"拖的是哪条指令"交给引擎，由引擎在窗口内跟手并在松手时回报落点
@@ -223,6 +178,8 @@
         this._isDragging := false
         this._StopDragHoverTimer()
         this._ClearGhostBranches()
+        if (IsObject(this.MacroTreeViewCon))
+            this.MacroTreeViewCon._suppressRender := false
         if (IsObject(this.ui)) {
             try this.ui.Update(this.insertLineName, "Visibility", "Collapsed")
             try this.ui.Update(this.dragGhostName, "IsOpen", "False")
@@ -424,7 +381,7 @@
         text := this.MacroTreeViewCon.GetText(target)
         if (SubStr(CmdStripCurPos(text), 1, 1) == "⎖")
             return
-        if (this.IsContainerNode(text)) {
+        if (this.IsContainerNode(text) || (slot != "top" && this._IsBlockItem(target))) {
             this.OnOpenSubGui(gui, 5)
         } else {
             this.OnOpenSubGui(gui, slot == "top" ? 3 : 4)
@@ -453,7 +410,7 @@
             return
         }
         text := this.MacroTreeViewCon.GetText(target)
-        if (this.IsContainerNode(text)) {
+        if (this.IsContainerNode(text) || (slot != "top" && this._IsBlockItem(target))) {
             this.MoveTreeViewItem(source, target, target, 5)
         } else {
             destParent := this.MacroTreeViewCon.GetParent(target)
@@ -461,14 +418,9 @@
         }
     }
 
-    _ProcessTreeLeftClick() {
-        if (!IsObject(this.ui))
+    _ProcessTreeLeftClick(coord, tagSlot, count, shift, ctrlDown) {
+        if (!IsObject(this.ui) || this.EditModeCon.Value != 1 || coord == "")
             return
-        coord := this._treeClickCoord
-        if (coord == "")
-            return
-        tagSlot := this._treeDownHit
-        this._treeDownHit := ""
         ; 优先使用按下时的完整快照；兼容旧引擎只回传裸 Tag 的情况。
         if (!InStr(tagSlot, "|"))
             tagSlot := this._HitTest(this.treeName, coord)
@@ -477,26 +429,37 @@
             return
         }
         hit := this._ResolveHit(tagSlot, coord)
+        if (hit.splitBtn != "") {
+            this._OnSplitViewClick(hit.splitBtn)
+            return
+        }
         itemID := hit.id
         if (itemID == "") {
             this._ClearTreeSelection()
             return
         }
-        ; 点在展开箭头上：切换展开/折叠（扁平列表无 WPF 原生箭头）；叶子无子节点则落到下方正常选择
-        if (hit.expander) {
-            if (this.MacroTreeViewCon.GetChild(itemID) != 0) {
-                this.MacroTreeViewCon.Modify(itemID, this.MacroTreeViewCon.IsExpanded(itemID) ? "Collapse" : "Expand")
-                return
-            }
+        tree := this.MacroTreeViewCon
+        if (!tree.nodes.Has(itemID))
+            return
+        ; 连续按箭头时 WPF 的 ClickCount 也会递增，逐次切换，不进入双击编辑。
+        if (hit.expander && tree.GetChild(itemID)) {
+            if (tree._suppressRender)
+                this._DragEndReset()
+            tree.Modify(itemID, tree.IsExpanded(itemID) ? "Collapse" : "Expand")
+            return
         }
-        if (GetKeyState("Shift", "P"))
+        if (count >= 2 && !shift && !ctrlDown) {
+            if (count == 2)
+                this.OnDoubleClick(this.MacroTreeViewCon, itemID)
+            return
+        }
+        if (shift)
             this.SelectMultiRange(this.MultiSelectAnchor, itemID)
-        else if (GetKeyState("Ctrl", "P"))
+        else if (ctrlDown)
             this.ToggleMultiSelection(itemID)
-        else
-            if (!this.MultiSelectItems.Has(itemID))
+        else if (!this.MultiSelectItems.Has(itemID) || this.MultiSelectItems.Count > 1)
             this.SetSingleMultiSelection(itemID)
-        this.CurItemID := itemID
+        this.CurItemID := this.MultiSelectItems.Has(itemID) ? itemID : 0
         this.MacroTreeViewCon.Modify(itemID, "Select")
         try this.MacroTreeViewCon.Focus()
     }
@@ -610,10 +573,6 @@
             this._OpenCtxMenu(this.branchCtxMenuName)
             return
         }
-        SkipMenuText := SubStr(cleanItemText, 1, 2) == "🚫" ? GetLang("取消跳过") : GetLang("跳过指令")
-        DebugMenuText := CmdIsDebug(cleanItemText) ? GetLang("取消调试起点") : GetLang("调试起点")
-        this.ui.Update(this.menuSkipName, "Header", SkipMenuText)
-        this.ui.Update(this.menuDebugName, "Header", DebugMenuText)
         this._OpenCtxMenu(this.ctxMenuName)
     }
 
@@ -621,7 +580,23 @@
         if (!IsObject(this.ui) || menuName == "")
             return
         if (menuName == this.ctxMenuName) {
-            this.ui.Update(this.menuSharedCopyName, "Visibility", MainSoftData.SharedCopy ? "Visible" : "Collapsed")
+            ids := this._BlockSelection()
+            prefix := this._sideMode ? "SideMenu" : "Menu"
+            tree := this.MacroTreeViewCon
+            cmd := CmdStripCurPos(tree.GetText(this.CurItemID))
+            blockVis := ids.Length ? "Visible" : "Collapsed"
+            updates := [
+                {ControlName: this.menuSkipName, PropertyName: "Header", Value: GetLang(SubStr(cmd, 1, 2) == "🚫" ? "取消跳过" : "跳过指令")},
+                {ControlName: this.menuDebugName, PropertyName: "Header", Value: GetLang(CmdIsDebug(cmd) ? "删除调试起点" : "调试起点")},
+                {ControlName: prefix "InsertNextCmd", PropertyName: "Header", Value: GetLang(this._IsBlockItem(this.CurItemID) ? "添加指令" : "插入指令")},
+                {ControlName: prefix "BlockSeparator", PropertyName: "Visibility", Value: blockVis},
+                {ControlName: prefix "PackBlockCommentCmd", PropertyName: "Visibility", Value: blockVis},
+                {ControlName: prefix "UnpackBlockCommentCmd", PropertyName: "Visibility", Value: this._CanUnpackBlock(ids) ? "Visible" : "Collapsed"},
+                {ControlName: this.menuSharedCopyName, PropertyName: "Visibility", Value: MainSoftData.SharedCopy ? "Visible" : "Collapsed"}
+            ]
+            if (this._bpAllowed)
+                updates.Push({ControlName: this.menuBpName, PropertyName: "Header", Value: GetLang(tree.IsBreakPoint(this.CurItemID) ? "删除断点" : "断点")})
+            this.ui.BatchUpdate(updates)
             this._RefreshFavInsertMenu()
         }
         this._SyncCtxMenuFont(menuName)
@@ -651,6 +626,7 @@
     _RefreshFavInsertMenu() {
         if (!IsObject(this.ui) || !this.HasProp("menuInsertFavPrefix"))
             return
+        updates := []
         favSet := this._GetFavCmdSet()
         hasAny := false
         hasBlankFav := this.HasProp("menuBlankInsertFavPrefix") && this.menuBlankInsertFavPrefix != ""
@@ -659,19 +635,20 @@
             if (isFav)
                 hasAny := true
             vis := isFav ? "Visible" : "Collapsed"
-            try this.ui.Update(this.menuInsertFavPrefix index, "Visibility", vis)
+            updates.Push({ControlName: this.menuInsertFavPrefix index, PropertyName: "Visibility", Value: vis})
             if (hasBlankFav)
-                try this.ui.Update(this.menuBlankInsertFavPrefix index, "Visibility", vis)
+                updates.Push({ControlName: this.menuBlankInsertFavPrefix index, PropertyName: "Visibility", Value: vis})
             if (!this._sideMode)
-                try this.ui.Update("MenuBranchInsertFav_" index, "Visibility", vis)
+                updates.Push({ControlName: "MenuBranchInsertFav_" index, PropertyName: "Visibility", Value: vis})
         }
         emptyVis := hasAny ? "Collapsed" : "Visible"
         if (this.HasProp("menuInsertFavEmptyName"))
-            try this.ui.Update(this.menuInsertFavEmptyName, "Visibility", emptyVis)
+            updates.Push({ControlName: this.menuInsertFavEmptyName, PropertyName: "Visibility", Value: emptyVis})
         if (this.HasProp("menuBlankInsertFavEmptyName") && this.menuBlankInsertFavEmptyName != "")
-            try this.ui.Update(this.menuBlankInsertFavEmptyName, "Visibility", emptyVis)
+            updates.Push({ControlName: this.menuBlankInsertFavEmptyName, PropertyName: "Visibility", Value: emptyVis})
         if (!this._sideMode)
-            try this.ui.Update("MenuBranchInsertFavEmpty", "Visibility", emptyVis)
+            updates.Push({ControlName: "MenuBranchInsertFavEmpty", PropertyName: "Visibility", Value: emptyVis})
+        this.ui.BatchUpdate(updates)
     }
 
     OnDoubleClick(ctrl, item) {
@@ -684,7 +661,7 @@
             return
 
         this.CurItemID := item
-        if (itemText == GetLang("真") || itemText == GetLang("假") || itemText == GetLang("循环体") || itemText == GetLang("区块体")) {
+        if (itemText == GetLang("真") || itemText == GetLang("假") || itemText == GetLang("循环体")) {
             if (this.SubMacroEditGui == "")
                 this.SubMacroEditGui := MacroEditGui()
 
@@ -842,7 +819,7 @@
         ; 位于真/假/循环体/条件下：改子节点后按分支宏整体回写
         this.MacroTreeViewCon.Modify(itemId, , displayStr)
         macroStr := this.GetTreeMacroStr(ParentID)
-        RealItemID := this.MacroTreeViewCon.GetParent(ParentID)
+        RealItemID := this._BodyOwner(ParentID)
         if (RealItemID == 0)
             return
         try this.MacroTreeViewCon.GetText(RealItemID)

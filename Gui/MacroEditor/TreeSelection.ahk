@@ -42,27 +42,30 @@
         this.TreeAddBranch(newItemID, CommandStr)
         macroStr := this.GetTreeMacroStr(this.CurItemID)
 
-        RealItemID := this.MacroTreeViewCon.GetParent(this.CurItemID)
+        RealItemID := this._BodyOwner(this.CurItemID)
+        this.MacroTreeViewCon.Modify(this.CurItemID, "Expand")
         RealCommandStr := this.MacroTreeViewCon.GetText(RealItemID)
         this.SaveCommandData(RealCommandStr, macroStr, this.CurItemID)
         this._NotifyMacroChanged()
     }
 
     OnSubNodeEdit(nodeItemID, macroStr) {
+        if (!this.MacroTreeViewCon.nodes.Has(nodeItemID))
+            return false
         this._PushUndo()
-        RealItemID := this.MacroTreeViewCon.GetParent(nodeItemID)
+        RealItemID := this._BodyOwner(nodeItemID)
         RealCommandStr := this.MacroTreeViewCon.GetText(RealItemID)
         macroStr := macroStr == "" ? " " : macroStr
         this.SaveCommandData(RealCommandStr, macroStr, nodeItemID)
         this.RefreshTree(RealItemID)
         this._NotifyMacroChanged()
+        return true
     }
 
     ; F3：分支体子编辑器「确定」入口 —— 先回写分支体宏文本（同 OnSubNodeEdit），
     ; 再把该子编辑器本次新增的断点并入父树（父树已 RefreshTree，新节点就位，标记可命中）。
     _OnSubEditorSure(nodeItemID, macroStr, srcEd) {
-        this.OnSubNodeEdit(nodeItemID, macroStr)
-        if (IsObject(srcEd))
+        if (this.OnSubNodeEdit(nodeItemID, macroStr) && IsObject(srcEd))
             this._IngestChildBreakpoints(srcEd.GetTreeBreakpoints())
     }
 
@@ -113,8 +116,11 @@
             this.TreeCollapse(childID)
             childID := this.MacroTreeViewCon.GetNext(childID)
         }
-        if (this.MacroTreeViewCon.GetChild(ItemID))
-            this.MacroTreeViewCon.Modify(ItemID, "Collapse")
+        ; 分栏没有独立的真/假展开箭头，只折叠它们的父指令。
+        tree := this.MacroTreeViewCon
+        node := tree.nodes[ItemID]
+        if (tree.GetChild(ItemID) && tree._SplitBranchForNode(node) != node)
+            tree.Modify(ItemID, "Collapse")
     }
 
     GetTreeMacroStr(ItemID) {

@@ -1049,6 +1049,8 @@ class UIMacroStepBinding {
                 if (IsObject(obj) && obj.HasProp("DefaultMacro"))
                     out.Push({ field: "DefaultMacro", index: 0, label: "默认分支" })
                 return out
+            case "区块注释":
+                return [{ field: "BodyMacro", index: 0, label: "区块" }]
             case "循环":
                 return [{ field: "LoopBody", index: 0, label: "循环体" }]
             ; 搜索家族自带真假分支宏，SearchUtil:125 经 RunMacroBodyOnce 执行

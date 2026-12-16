@@ -219,7 +219,7 @@ NormalizeCommandData(cmd, Data) {
     }
     if (cmd == "变量")
         NormalizeVariableAssignmentRows(Data)
-    for field in ["CurCMD", "LoopBody", "TrueMacro", "FalseMacro", "DefaultMacro", "SubMacro"] {
+    for field in ["CurCMD", "LoopBody", "BodyMacro", "TrueMacro", "FalseMacro", "DefaultMacro", "SubMacro"] {
         if (Data.HasOwnProp(field) && Type(Data.%field%) == "String")
             Data.%field% := GetLangMacro(Data.%field%, 2)
     }

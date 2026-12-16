@@ -840,33 +840,25 @@
         return 0
     }
 
-    ; 解 G10：清除整树中除 keepItemID 外的所有调试起点标记（▶/⭐），保证起点全局唯一
-    ClearOtherDebugStarts(keepItemID) {
-        ; 守卫：keepItemID 为空/0 时不清（避免「清空全部 ▶ 且不回设」的边界）
-        if (!keepItemID)
+    ; 新旧起点一起撤销、写回各自的分支，保留节点 ID 和折叠状态。
+    _ToggleDebugStart(cmd) {
+        id := this.CurItemID
+        tree := this.MacroTreeViewCon
+        if (!tree.nodes.Has(id))
             return
-        this._ClearDebugStartsInChildren(0, keepItemID)
-    }
-
-    ; 递归清除 parentID 子树内所有节点的调试起点标记（保留 keepItemID 自身）
-    _ClearDebugStartsInChildren(parentID, keepItemID) {
-        try
-            childID := this.MacroTreeViewCon.GetChild(parentID)
-        catch
-            return
-        while (childID) {
-            try {
-                text := this.MacroTreeViewCon.GetText(childID)
-                if (childID != keepItemID && text != "" && CmdIsDebug(text))
-                    this.MacroTreeViewCon.Modify(childID, , CmdStripDebug(text))
-            } catch as e {
-                ; 单节点异常不阻断整树遍历
-                try RMTLogDiag("调试", "清除子节点调试标记失败: " e.Message)
+        this._PushUndo()
+        this.ResetDebugState()
+        changed := [tree.nodes[id]]
+        removing := CmdIsDebug(cmd)
+        if (!removing) {
+            for otherID, node in tree.nodes {
+                if (otherID != id && CmdIsDebug(node.text)) {
+                    tree.Modify(otherID, , CmdStripDebug(node.text))
+                    changed.Push(node)
+                }
             }
-            this._ClearDebugStartsInChildren(childID, keepItemID)
-            try
-                childID := this.MacroTreeViewCon.GetNext(childID)
-            catch
-                break
         }
+        tree.Modify(id, , removing ? CmdStripDebug(cmd) : CmdDebugMark() cmd)
+        this._CommitNodeEdits(changed)
+        this._NotifyMacroChanged()
     }

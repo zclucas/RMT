@@ -145,7 +145,7 @@
                     if (IsObject(data)) {
                         if (data.HasOwnProp("Color") && RegExMatch(data.Color, "^#[0-9A-Fa-f]{6}$"))
                             curHex := data.Color
-                        t := data.HasOwnProp("Title") && data.Title != "" ? data.Title : GetLang("区块注释")
+                        t := BlockCommentData.DisplayTitle(data)
                         d := data.HasOwnProp("Description") ? Trim(data.Description) : ""
                         blkTip := d != "" ? (t "`n" d) : t
                     }

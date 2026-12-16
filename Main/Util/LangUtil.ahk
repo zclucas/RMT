@@ -299,6 +299,8 @@ GetLang(Key) {
     ; 简中指令显示短名称，配置继续使用原指令键。
     if (MainSoftData.Lang == "简中") {
         switch Key {
+            case "区块注释": return "区块"
+            case "区块注释编辑器": return "区块编辑器"
             case "进程管理": return "进程"
             case "文件读写": return "文件"
             case "文件读写编辑器": return "文件编辑器"
@@ -375,6 +377,9 @@ CommandLanguageIndex(reset := false) {
         return index
     keys := Map("进程", "进程管理", "截图", "抓图", "文件", "文件读写",
         "Window Management", "窗口管理", "Window", "窗口管理", "視窗管理", "窗口管理")
+    ; 保持已保存的序列键及旧版翻译可读。
+    for label in ["区块", "Block Comment", "Blockkommentar", "Commentaire de bloc", "Commento di blocco", "Comentario de bloque", "Blok Açıklama", "區塊註釋"]
+        keys[label] := "区块注释"
     aliases := Map()
     for name in CommandNames() {
         key := CanonicalMoveCommandName(name)

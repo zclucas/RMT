@@ -617,7 +617,7 @@ CmdEditorTitleIcon(title) {
             ["时间", "Images\Soft\Time.png"],
             ["倒计时", "Images\Soft\Time.png"],
             ["提示", "Images\Soft\Prompt.png"],
-            ["区块注释", "Images\Soft\Comment.png"],
+            ["区块", "Images\Soft\Block.png"],
             ["注释", "Images\Soft\Comment.png"],
             ["抓图", "Images\Soft\ScreenShot.png"]
         ]
@@ -1996,7 +1996,7 @@ class RmtFormLabel extends XAMLElement {
             [0xE712, "多点|多点找图|超多点|多点找色"], ; More (dots)
             [0xE722, "截图|抓图|屏幕截图"], ; Camera
             [0xE00C, "搜索文本|提示内容"], ; Fluent Text T：待检索的文字
-            [0xEF60, "判断问题|文本|原文|译文|原始文本|修改文本|内容|Body|正文内容|写入内容|写入文本|分割文本|拼接内容|文本行|替换文本|输入内容|输出内容|输入|输出文本|源文本内容|提取文本|提取内容1|提取内容2|提取内容3|提取内容4|提取内容5|提取内容6|文本提取"], ; TextEdit
+            [0xEF60, "区块说明|判断问题|文本|原文|译文|原始文本|修改文本|内容|Body|正文内容|写入内容|写入文本|分割文本|拼接内容|文本行|替换文本|输入内容|输出内容|输入|输出文本|源文本内容|提取文本|提取内容1|提取内容2|提取内容3|提取内容4|提取内容5|提取内容6|文本提取"], ; TextEdit
             [0xE943, "JS 脚本|JS|脚本|正则表达式|表达式|运算表达式"], ; Code
             [0xF2B7, "编码|文件编码|输入编码|输出编码|目标语言|自定义语言|识别语言|语言|错误编码"], ; LocaleLanguage
             [0xE8AC, "名称|图片名|标题|窗口标题|新标题|表名|配置名称|文本名称"], ; Rename
@@ -2026,7 +2026,7 @@ class RmtFormLabel extends XAMLElement {
             [0xE945, "执行时机"], ; LightningBolt
             [0xE9F3, "进程|进程名"], ; Process
             [0xE7C2, "移动|鼠标轨迹"], ; Move
-            [0xE790, "颜色|原色|新颜色|背景色|位置颜色|搜索颜色|颜色匹配|鼠标颜色|选择主题"], ; Color
+            [0xE790, "颜色|原色|区块颜色|新颜色|背景色|位置颜色|搜索颜色|颜色匹配|鼠标颜色|选择主题"], ; Color
             [0xE7A8, "截图取字"],
             [0xE8B9, "图片取字"],
             [0xF2B7, "截图翻译|图片翻译|文本翻译"],

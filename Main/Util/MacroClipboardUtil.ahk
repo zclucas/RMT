@@ -297,7 +297,7 @@ FindDependentSerials(dataObj) {
 
     fieldsToCheck := ["MacroArr", "TrueMacroArr", "FalseMacroArr",
                        "StartMacroArr", "EndMacroArr",
-                       "DefaultMacro", "SubMacro", "LoopBody",
+                       "DefaultMacro", "SubMacro", "LoopBody", "BodyMacro",
                        "TrueMacro", "FalseMacro",
                        "NodeArr", "EmptyNode", "NextNodeArr", "CurCMD"]
 
@@ -427,7 +427,7 @@ UpdateConfigInternalRefs(dataObj, replaceMap) {
 
     fieldsToUpdate := ["MacroArr", "TrueMacroArr", "FalseMacroArr",
                        "StartMacroArr", "EndMacroArr",
-                       "DefaultMacro", "SubMacro", "LoopBody",
+                       "DefaultMacro", "SubMacro", "LoopBody", "BodyMacro",
                        "TrueMacro", "FalseMacro",
                        "NodeArr", "EmptyNode", "NextNodeArr", "CurCMD"]
 

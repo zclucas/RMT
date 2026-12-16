@@ -52,10 +52,6 @@ class MacroEditGui {
         this._dragEnabled := false        ; 原生 OnMessage 拖拽保持禁用（拖拽由引擎内实现）
         ; 命中测试/坐标换算都要查引擎，而鼠标事件回调本身运行在「引擎发给 AHK 的 send 消息」里，
         ; 在里面同步发 MQUERY 拿不到应答。所以凡是需要查引擎的动作都转伪线程（-1 / -20）。
-        this._dblState := ""              ; 双击落下的 state
-        this._dblTick := ObjBindMethod(this, "_ApplyTreeDoubleClick")
-        this._treeClickCoord := ""
-        this._treeDownHit := ""           ; 按下时引擎随事件带回的命中行 Tag
         this._extDragGui := ""            ; 左侧指令拖进树：被拖的 gui 实例
         this._rightClickCoord := ""
         this._rightDownHit := ""          ; 右键按下时引擎带回的命中行 Tag
@@ -449,13 +445,9 @@ class MacroEditGui {
             last := this._LastRootItem()
             if (!last)
                 return
-            this._PushUndo()
+            this._PushUndo(true, true)
             this.ResetDebugState()
-            this.CurItemID := last
             this._DeleteSingleCmd(last)
-            this.LastItemID := this._LastRootItem()
-            this.ClearMultiSelection()
-            this._NotifyMacroChanged()
             return
         }
         this._PushUndo()
@@ -497,9 +489,15 @@ class MacroEditGui {
             if (!RmtDialog.Confirm(GetLang("确定清空整条宏吗？清空后可用 Ctrl+Z 撤销。"), GetLang("清空指令")))
                 return
         }
-        this._PushUndo()
+        if (!hasContent)
+            return
+        this._PushUndo(true, true)
+        this.ResetDebugState()
+        this.ClearMultiSelection()
+        this.CurItemID := this.LastItemID := 0
         this.MacroTreeViewCon.Delete()
-        this.MacroEditTextCon.Value := ""
+        if (IsObject(this.MacroEditTextCon))
+            this.MacroEditTextCon.Value := ""
         this._NotifyMacroChanged()
         ; T4：清空全部命令后树上已无任何标记 → 重采集(得 "") 剪掉所有残留断点签名
         if (this._bpAllowed)

@@ -3,9 +3,6 @@
 ; 主窗口侧栏「逻辑树」宿主：每页签一个 MacroEditGui(reuseShared) 实例
 ; 依赖：由 GlobalUtil 在 MacroEditGui 之后 Include 本文件
 class SideLogicTree {
-    static CtxMenuBound := false
-    static HotkeyBound := false
-
     __New(mainWin) {
         this.mainWin := mainWin
         this.editors := Map()
@@ -48,15 +45,11 @@ class SideLogicTree {
             menuBlankInsertFavPrefix: "SideMenuBlankInsertFav_",
             menuBranchAddPrefix: "SideMenuBranchAdd_"
         }
-        bindCtx := !SideLogicTree.CtxMenuBound
-        bindHk := !SideLogicTree.HotkeyBound
+        ; 每个主窗口共用一份菜单和热键。窗口重建后必须重新绑定。
+        first := this.editors.Count == 0
         onChanged := ObjBindMethod(this, "_OnMacroChanged", t)
         onBpChanged := ObjBindMethod(this, "_OnBpChanged", t)
-        ed.AttachSidePanel(this.mainWin.ui, names, onChanged, bindCtx, bindHk, onBpChanged)
-        if (bindCtx)
-            SideLogicTree.CtxMenuBound := true
-        if (bindHk)
-            SideLogicTree.HotkeyBound := true
+        ed.AttachSidePanel(this.mainWin.ui, names, onChanged, first, first, onBpChanged)
         this.editors[t] := ed
         return ed
     }
@@ -73,9 +66,12 @@ class SideLogicTree {
         ed := this.Ensure(t)
         if (!IsObject(ed))
             return
-        this.Activate(t)
-        ed.WindowBindingContext := windowBindingContext
-        ed.LoadSideMacro(macroStr, bpStr)
+        ; 后台页签刷新不能接管共享菜单和快捷键。
+        if (t == MainSoftData.TableIndex)
+            this.Activate(t)
+        else
+            ed.SetSideActive(false)
+        ed.LoadSideMacro(macroStr, bpStr, windowBindingContext)
     }
 
     Get(t) {
@@ -87,14 +83,21 @@ class SideLogicTree {
         return this.Get(t)
     }
 
+    ; 列表选中项先变化、逻辑树延迟加载时，旧事件不能写入新选中项。
+    _MatchesSelection(t) {
+        if (!IsObject(this.mainWin) || !this.editors.Has(t) || t > MySoftData.TableInfo.Length)
+            return false
+        return this.editors[t]._SameSideMacro({TableID: MySoftData.TableInfo[t].ID, ItemID: this.mainWin._sideTreeSel.Get(t, "")})
+    }
+
     _OnMacroChanged(t, macroStr) {
-        if (!IsObject(this.mainWin))
+        if (!this._MatchesSelection(t))
             return
         this.mainWin._WriteSideTreeMacroStr(t, macroStr)
     }
 
     _OnBpChanged(t, bpStr) {
-        if (!IsObject(this.mainWin))
+        if (!this._MatchesSelection(t))
             return
         this.mainWin._WriteSideTreeBreakpoints(t, bpStr)
     }

@@ -121,6 +121,8 @@ SetGlobalData(macroStr, visitMap) {
             case "提示":
                 if (Data.Type == "倒计时" && CountDownShows(Data.CountDownMode) && Data.HasOwnProp("SubMacro"))
                     SetGlobalData(Data.SubMacro, visitMap)
+            case "区块注释":
+                SetGlobalData(Data.BodyMacro, visitMap)
             case "循环":
                 SetGlobalData(Data.LoopBody, visitMap)
             case "如果":

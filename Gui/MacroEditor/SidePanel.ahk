@@ -91,11 +91,30 @@
             this._DragEndReset()
     }
 
-    LoadSideMacro(MacroStr, bpStr := "") {
+    _SameSideMacro(context) {
+        old := this.WindowBindingContext
+        return IsObject(old) && IsObject(context) && old.TableID == context.TableID && old.ItemID == context.ItemID
+    }
+
+    LoadSideMacro(MacroStr, bpStr, context) {
         if (!IsObject(this.MacroTreeViewCon))
             return
-        this._bpStr := bpStr ? bpStr : ""
-        this.InitTreeView(MacroStr, true)
+        same := this._SameSideMacro(context)
+        view := same ? this._CaptureTreeView() : ""
+        if (!same || GetLangMacro(this.GetTreeMacroStr(0), 2) != GetLangMacro(MacroStr, 2)) {
+            this._undoStack := []
+            this._redoStack := []
+            this._undoBatch := 0
+            this._pendingSideNotify := false
+            this._SetDirty(false)
+        }
+        this._pendingClear := false
+        this._rightClickCoord := ""
+        this._rightDownHit := ""
+        this._DragEndReset()
+        this.WindowBindingContext := context
+        this._bpStr := bpStr
+        this.InitTreeView(MacroStr, true, view)
         this._SyncUndoBtns()
         this.ClearMultiSelection()
         this.CurItemID := 0

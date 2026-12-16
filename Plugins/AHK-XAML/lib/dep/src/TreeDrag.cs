@@ -144,6 +144,18 @@ public partial class AhkWpfEngine
             _tdArmed = false;
             return;
         }
+        // 展开箭头按下后会立即重建卡片，不能再把旧卡片作为拖拽源。
+        var source = e.OriginalSource as Visual;
+        while (source != null && source != _tdLb)
+        {
+            var element = source as FrameworkElement;
+            if (element != null && element.Name.StartsWith("Arrow_", StringComparison.Ordinal))
+            {
+                _tdArmed = false;
+                return;
+            }
+            source = VisualTreeHelper.GetParent(source) as Visual;
+        }
         _tdSource = sourceTag;
         _tdSrcItem = sourceItem;
         // 不设 Handled：ListBoxItem 的选中照常由 WPF 处理
@@ -155,8 +167,13 @@ public partial class AhkWpfEngine
             return;
         // 捕获期间若左键已经松开（松开发生在窗口外、Up 没派发过来），立刻收尾并释放捕获。
         // 捕获是 UI 线程级的：一旦泄漏，同一引擎里所有窗口都点不动。
-        if (_tdActive && System.Windows.Input.Mouse.LeftButton != System.Windows.Input.MouseButtonState.Pressed)
+        if (System.Windows.Input.Mouse.LeftButton != System.Windows.Input.MouseButtonState.Pressed)
         {
+            if (!_tdActive)
+            {
+                _tdArmed = false;
+                return;
+            }
             string treeName = TdName();
             ResetTreeDrag();
             SendToAhkAsync("EVENT|" + winId + "|" + treeName + "|TreeDragCancel|\n");

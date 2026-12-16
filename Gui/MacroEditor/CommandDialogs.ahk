@@ -69,6 +69,10 @@
 
         ; 同节点再开：复用并覆盖前置；不同节点：多开新实例
         subGui := this.ResolveSubGuiInstance(sharedGui := subGui, modeType, itemId)
+        if (subGui is BlockCommentGui && modeType != 2) {
+            parent := modeType == 5 ? itemId : modeType == 1 ? 0 : this.MacroTreeViewCon.GetParent(itemId)
+            subGui.SuggestedColor := this._SuggestBlockColor(parent, modeType == 1 || modeType == 5 ? 0 : itemId)
+        }
         subGui._OpenEditType := modeType
         subGui._OpenItemId := itemId
         subGui.feedbackOrigin := this.WindowBindingContext
@@ -88,7 +92,8 @@
             subGui.OwnerHwnd := ""
 
         ; 绑定打开时的编辑上下文，多开时互不干扰
-        subGui.SureBtnAction := (CommandStr) => this.OnSubGuiSureBtnClick(CommandStr, editType, itemId)
+        context := this.WindowBindingContext
+        subGui.SureBtnAction := (CommandStr, blockData := "") => this.OnSubGuiSureBtnClick(CommandStr, editType, itemId, context, blockData)
         if (subGui.HasOwnProp("WindowBindingContext"))
             subGui.WindowBindingContext := this.WindowBindingContext
 
@@ -114,7 +119,10 @@
     }
 
     ;确定子指令编辑器（editType/itemId 为打开时捕获的上下文，多开时互不干扰）
-    OnSubGuiSureBtnClick(CommandStr, editType := 1, itemId := 0) {
+    OnSubGuiSureBtnClick(CommandStr, editType := 1, itemId := 0, context := unset, blockData := "") {
+        ; 根级新增没有节点 ID，切换宏后也不能写到新宏。
+        if (this._sideMode && IsSet(context) && !this._SameSideMacro(context))
+            return
         if (!this._sideMode) {
             style := WinGetStyle(this.Gui.Hwnd)
             isVisible := (style & 0x10000000)  ; 0x10000000 = WS_VISIBLE
@@ -122,6 +130,9 @@
                 return
         }
 
+        ; 子窗口打开期间，原来的区块可能已被删除、拆包或撤销。
+        if (editType != 1 && itemId && !this.MacroTreeViewCon.nodes.Has(itemId))
+            return
         savedType := this.CmdEditType
         savedItem := this.CurItemID
         this.CmdEditType := editType
@@ -132,10 +143,10 @@
             this.OnAddCmd(CommandStr)
         }
         else if (editType == 2) {
-            this.OnModifyCmd(CommandStr)
+            this.OnModifyCmd(CommandStr, blockData)
         }
-        else if (editType == 4) {
-            this.OnNextInsertCmd(CommandStr)
+        else if (editType == 3 || editType == 4) {
+            this.OnNextInsertCmd(CommandStr, editType == 3)
         }
         else if (editType == 5) {
             this.OnSubNodeAddCmd(CommandStr)

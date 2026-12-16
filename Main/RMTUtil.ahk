@@ -2096,7 +2096,9 @@ FullCopyCmd(cmdStr, CopyedMap := Map()) {
         Data.FalseMacro := FullCopyMacro(Data.FalseMacro, CopyedMap)
     }
 
-    ;循环
+    ; 区块和循环的内部指令也要分配独立序列号。
+    if (ObjHasOwnProp(Data, "BodyMacro"))
+        Data.BodyMacro := FullCopyMacro(Data.BodyMacro, CopyedMap)
     if (ObjHasOwnProp(Data, "LoopBody")) {
         Data.LoopBody := FullCopyMacro(Data.LoopBody, CopyedMap)
     }

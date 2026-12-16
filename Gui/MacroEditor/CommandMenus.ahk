@@ -28,8 +28,8 @@
             return
         this._BindTreeUiEvent(this.menuEditName, "Click", (*) => this.ContentMenuHandler(GetLang("编辑")))
         this._BindTreeUiEvent(this.menuSkipName, "Click", (*) => this.ContentMenuHandler("Skip"))
-        this._BindTreeUiEvent("MenuPackBlockCommentCmd", "Click", (*) => this.ContentMenuHandler("PackBlockComment"))
-        this._BindTreeUiEvent("MenuUnpackBlockCommentCmd", "Click", (*) => this.ContentMenuHandler("UnpackBlockComment"))
+        this._BindTreeUiEvent(this._sideMode ? "SideMenuPackBlockCommentCmd" : "MenuPackBlockCommentCmd", "Click", (*) => this.ContentMenuHandler("PackBlockComment"))
+        this._BindTreeUiEvent(this._sideMode ? "SideMenuUnpackBlockCommentCmd" : "MenuUnpackBlockCommentCmd", "Click", (*) => this.ContentMenuHandler("UnpackBlockComment"))
         this._BindTreeUiEvent(this.menuDebugName, "Click", (*) => this.ContentMenuHandler("Debug"))
         this._BindTreeUiEvent(this.menuBpName, "Click", (*) => this.ContentMenuHandler("Bp"))
         this._BindTreeUiEvent(this.menuCopyName, "Click", (*) => this.ContentMenuHandler(GetLang("复制")))
@@ -100,6 +100,16 @@
     ; 支持滚轮滑动的 ContextMenu 模板
     _ContextMenuScrollStyle(padding := "4") {
         return ''
+            . '<Style x:Key="{x:Static MenuItem.SeparatorStyleKey}" TargetType="Separator">'
+            .   '<Setter Property="Margin" Value="6,0"/>'
+            .   '<Setter Property="Height" Value="9"/>'
+            .   '<Setter Property="HorizontalAlignment" Value="Stretch"/>'
+            .   '<Setter Property="Template"><Setter.Value>'
+            .     '<ControlTemplate TargetType="Separator">'
+            .       '<Border Height="1" VerticalAlignment="Center" Background="{DynamicResource ControlBorder}" SnapsToDevicePixels="True"/>'
+            .     '</ControlTemplate>'
+            .   '</Setter.Value></Setter>'
+            . '</Style>'
             . '<Style TargetType="ContextMenu">'
             .   '<Setter Property="Template"><Setter.Value>'
             .     '<ControlTemplate TargetType="ContextMenu">'

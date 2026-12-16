@@ -299,7 +299,6 @@
             cleanItemText == GetLang("真")
             || cleanItemText == GetLang("假")
             || cleanItemText == GetLang("循环体")
-            || cleanItemText == GetLang("区块体")
             || isCondi
         )
     }
@@ -423,63 +422,29 @@
     }
 
     MoveTreeViewItem(sourceItem, destParent, relativeToItem, mode) {
-        sourceText := this.MacroTreeViewCon.GetText(sourceItem)
-        if (this._IsImmovableNode(sourceText))
+        tree := this.MacroTreeViewCon
+        if (this._IsImmovableNode(tree.GetText(sourceItem)) || this.IsDescendantOrSelf(tree, sourceItem, destParent)
+            || sourceItem == relativeToItem)
             return ""
+        sourceParent := tree.GetParent(sourceItem)
+        if (destParent != sourceParent && this._WouldNestBlock(destParent, [tree.GetText(sourceItem)])) {
+            Toast.Warning(GetLang("区块不能包含自身"))
+            return ""
+        }
         this._PushUndo()
         this.ResetDebugState()
         this.ClearMultiSelection()
-
-        sourceIcon := this.GetCmdIconStr(sourceText)
-        sourceParent := this.MacroTreeViewCon.GetParent(sourceItem)
-
-        if (mode == 3) {
-            prev := this.MacroTreeViewCon.GetPrev(relativeToItem)
-            seq := prev == 0 ? "First" : prev
-        } else if (mode == 4) {
-            seq := relativeToItem
-        } else if (mode == 5) {
-            seq := "First"
-        } else {
-            seq := ""
-        }
-
-        newItem := this.MacroTreeViewCon.Add(sourceText, destParent, seq " " sourceIcon)
-        this.TreeAddBranch(newItem, sourceText)
-
-        this.MacroTreeViewCon.Delete(sourceItem)
-        this._ScheduleMinimapRefresh()
-
-        if (sourceParent != 0) {
-            macroStrSource := this.GetTreeMacroStr(sourceParent)
-            RealSourceItemID := this.MacroTreeViewCon.GetParent(sourceParent)
-            RealSourceCommandStr := this.MacroTreeViewCon.GetText(RealSourceItemID)
-            this.SaveCommandData(RealSourceCommandStr, macroStrSource, sourceParent, true)
-        }
-
-        if (destParent != 0) {
-            macroStrDest := this.GetTreeMacroStr(destParent)
-            RealDestItemID := this.MacroTreeViewCon.GetParent(destParent)
-            RealDestCommandStr := this.MacroTreeViewCon.GetText(RealDestItemID)
-            this.SaveCommandData(RealDestCommandStr, macroStrDest, destParent)
-        }
-
-        ; 移动已由 Add + TreeAddBranch + Delete 增量完成，不再 RefreshTree
-        if (destParent != 0) {
-            child := this.MacroTreeViewCon.GetChild(destParent)
-            while (child) {
-                if (this.MacroTreeViewCon.GetText(child) == sourceText) {
-                    this.MacroTreeViewCon.Modify(child, "Select")
-                    break
-                }
-                child := this.MacroTreeViewCon.GetNext(child)
-            }
-        } else {
-            this.MacroTreeViewCon.Modify(newItem, "Select")
-        }
-
+        tree.MoveNode(sourceItem, destParent, relativeToItem, mode)
+        if (sourceParent && sourceParent != destParent)
+            this.SaveCommandData(tree.GetText(this._BodyOwner(sourceParent)), this.GetTreeMacroStr(sourceParent), sourceParent, true)
+        if (destParent)
+            this.SaveCommandData(tree.GetText(this._BodyOwner(destParent)), this.GetTreeMacroStr(destParent), destParent)
+        this.LastItemID := tree.roots[-1].id
+        this.CurItemID := sourceItem
+        this.SetSingleMultiSelection(sourceItem)
+        tree.Modify(sourceItem, "Select")
         this._NotifyMacroChanged()
-        return newItem
+        return sourceItem
     }
 
     IsDescendantOrSelf(TVCon, item, potentialParent) {

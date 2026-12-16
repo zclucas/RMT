@@ -102,7 +102,7 @@
         if (paramsArr.Length == 2) {
             modeType := 5
             if (paramsArr[1] == "Next")
-                modeType := 4
+                modeType := this._IsBlockItem(this.CurItemID) ? 5 : 4
             else if (paramsArr[1] == "Root")
                 modeType := 1
             else if (paramsArr[1] == "Add")
@@ -149,20 +149,17 @@
                     RmtDialog.Info(GetLang("跳过指令不可设置为调试起点"), "", "Owner" this.Gui.Hwnd)
                     return
                 }
-                IsToDebug := !CmdIsDebug(cleanItemText)
-                ; 解 G10：调试起点全局互斥——设新起点前先清除其它节点的 ▶/⭐，避免多起点并存
-                if (IsToDebug)
-                    this.ClearOtherDebugStarts(this.CurItemID)
-                CommandStr := IsToDebug ? CmdDebugMark() cleanItemText : CmdStripDebug(cleanItemText)
-                ; 调试标记是持久标记，由F6单步时FindDebugStartItem查找，不直接设DebugItemID
-                this.OnModifyCmd(CommandStr)
+                this._ToggleDebugStart(cleanItemText)
             case "Bp":
             {
                 ; F3：未接线持久化的实例不响应（与菜单隐藏双保险，杜绝误设静默丢失）
                 if (!this._bpAllowed)
                     return
-                ; 断点开关：🚫 禁用项 / ⎖ 配置行不可设断点（弹提示，不生效）
-                if (SubStr(cleanItemText, 1, 2) == "🚫") {
+                if (!this.CurItemID)
+                    return
+                curOn := this.MacroTreeViewCon.IsBreakPoint(this.CurItemID)
+                ; 跳过的指令不能新增断点，但仍可删除已有断点。
+                if (!curOn && SubStr(cleanItemText, 1, 2) == "🚫") {
                     RmtDialog.Info(GetLang("跳过指令不可设置断点"), "", "Owner" this.Gui.Hwnd)
                     return
                 }
@@ -170,10 +167,6 @@
                     RmtDialog.Info(GetLang("该行不可设置断点"), "", "Owner" this.Gui.Hwnd)
                     return
                 }
-                if (!this.CurItemID)
-                    return
-                ; 纯字段切换（独立 Brk_ 图标通道），绝不写 node.text
-                curOn := this.MacroTreeViewCon.IsBreakPoint(this.CurItemID)
                 this.MacroTreeViewCon.SetBreakPoint(this.CurItemID, !curOn)
                 this._NotifyBpChanged()
             }
@@ -295,74 +288,123 @@
         }
     }
 
-    PackSelectedToBlockComment() {
-        selected := this.GetMultiSelectedItems()
-        if (selected.Length == 0 && this.CurItemID)
-            selected := [this.CurItemID]
-        if (selected.Length == 0)
-            return
-        ; 仅打包同级指令，避免跨层级破坏树结构
-        firstParent := this.MacroTreeViewCon.GetParent(selected[1])
-        cmdList := []
-        for itemID in selected {
-            if (this.MacroTreeViewCon.GetParent(itemID) != firstParent) {
-                RmtDialog.Info(GetLang("请选择同级指令进行打包"))
-                return
-            }
-            cmdList.Push(this.MacroTreeViewCon.GetText(itemID))
+    _BlockSelection() {
+        tree := this.MacroTreeViewCon
+        ids := this.MultiSelectItems.Count == 1 && this.MultiSelectItems.Has(this.CurItemID)
+            ? [this.CurItemID] : this.GetMultiSelectedItems()
+        if (!ids.Length && this.CurItemID)
+            ids.Push(this.CurItemID)
+        for i, id in ids {
+            if (this._IsImmovableNode(tree.GetText(id)))
+                return []
+            ; 仅允许连续同级指令，打包不改变执行顺序。
+            if (i > 1 && tree.GetNext(ids[i - 1]) != id)
+                return []
         }
-        serial := AllocateCommandSerial("区块注释")
-        data := BlockCommentData()
-        data.SerialStr := serial
-        data.Title := GetLang("区块注释")
-        data.Color := "#3B82F6"
-        bodyStr := ""
-        for idx, c in cmdList {
-            bodyStr .= (idx > 1 ? "," : "") c
-        }
-        data.BodyMacro := GetLangMacro(bodyStr, 2)
-        SaveMacroCMDData(data)
+        return ids
+    }
 
-        this._PushUndo()
-        this.MacroTreeViewCon.Opt("-Redraw")
-        newCmd := serial "_" data.Title
-        firstID := selected[1]
-        prevID := this.MacroTreeViewCon.GetPrev(firstID)
-        insertOpt := prevID != 0 ? prevID : "First"
-        newID := this.MacroTreeViewCon.Add(newCmd, firstParent, this.GetCmdIconStr(newCmd) " " insertOpt)
-        for itemID in selected {
-            this.MacroTreeViewCon.Delete(itemID)
+    _CanUnpackBlock(ids) {
+        if (ids.Length != 1)
+            return false
+        tree := this.MacroTreeViewCon
+        ; 拆掉已跳过的外层会意外启用内部指令。
+        head := StrSplit(tree.GetText(ids[1]), "_", , 2)[1]
+        return this._IsBlockItem(ids[1]) && tree.GetChild(ids[1]) && !InStr(head, "🚫")
+    }
+
+    ; 同级优先轮换，邻近区块和外层区块按颜色距离避让。
+    _SuggestBlockColor(parent, anchor := 0) {
+        tree := this.MacroTreeViewCon
+        siblings := parent ? tree.nodes[parent].children : tree.roots
+        pos := anchor ? tree.nodes[anchor].siblingIndex : siblings.Length + 1
+        usage := Map(), nearby := []
+        for i, node in siblings {
+            if (!tree._IsBlockCommentNode(node))
+                continue
+            hex := StrUpper(tree._BlockCommentColor(node))
+            usage[hex] := usage.Get(hex, 0) + 1
+            if (Abs(i - pos) <= 2)
+                nearby.Push(hex)
         }
-        this.TreeAddBranch(newID, newCmd)
-        this.MacroTreeViewCon.Modify(newID, "Expand Select")
-        this.MacroTreeViewCon.Opt("+Redraw")
-        this._NotifyMacroChanged()
+        while (parent) {
+            if (this._IsBlockItem(parent))
+                nearby.Push(tree._BlockCommentColor(tree.nodes[parent]))
+            parent := tree.GetParent(parent)
+        }
+        best := "", bestScore := -1
+        for hex in BlockCommentGui.Palette {
+            distance := 65536
+            for other in nearby {
+                sum := 0
+                for start in [2, 4, 6] {
+                    delta := Integer("0x" SubStr(hex, start, 2)) - Integer("0x" SubStr(other, start, 2))
+                    sum += delta * delta
+                }
+                distance := Min(distance, sum)
+            }
+            score := distance / (1 + usage.Get(hex, 0)) ** 2
+            if (score > bestScore)
+                best := hex, bestScore := score
+        }
+        return best
+    }
+
+    PackSelectedToBlockComment() {
+        ids := this._BlockSelection()
+        if (!ids.Length)
+            return
+        data := BlockCommentData()
+        data.Color := this._SuggestBlockColor(this.MacroTreeViewCon.GetParent(ids[1]), ids[1])
+        data.SerialStr := AllocateCommandSerial("区块注释")
+        for i, id in ids {
+            cmd := CmdStripCurPos(this.MacroTreeViewCon.GetText(id))
+            data.BodyMacro .= (i == 1 ? "" : ",") MySoftData.ParseCmdJoyDisplay(cmd)
+        }
+        data.BodyMacro := GetLangMacro(data.BodyMacro, 2)
+        SaveMacroCMDData(data)
+        this._ReplaceBlockSelection(ids, [GetLangCmd(data.SerialStr, 1) "_" data.Title])
     }
 
     UnpackBlockComment() {
-        itemID := this.CurItemID
-        if (!itemID)
+        ids := this._BlockSelection()
+        if (!this._CanUnpackBlock(ids))
             return
-        cmdText := this.MacroTreeViewCon.GetText(itemID)
-        serial := GetCmdStr(StrSplit(CmdStripDebug(cmdText), "_", , 2)[1])
-        if (GetCmdOnlyText(serial) != GetLang("区块注释"))
-            return
-        data := GetMacroCMDData(serial)
-        bodyMacro := IsObject(data) && data.HasOwnProp("BodyMacro") ? GetLangMacro(data.BodyMacro, 1) : ""
-        parentID := this.MacroTreeViewCon.GetParent(itemID)
-        prevID := this.MacroTreeViewCon.GetPrev(itemID)
-        insertAfter := prevID != 0 ? prevID : "First"
+        cmds := SplitMacro(this.GetTreeMacroStr(ids[1]))
+        if (cmds.Length)
+            this._ReplaceBlockSelection(ids, cmds)
+    }
 
+    _ReplaceBlockSelection(ids, commands) {
+        tree := this.MacroTreeViewCon
+        parent := tree.GetParent(ids[1])
+        anchor := tree.GetPrev(ids[1])
+        if (!anchor)
+            anchor := "First"
         this._PushUndo()
-        this.MacroTreeViewCon.Opt("-Redraw")
-        if (bodyMacro != "") {
-            for childCmd in SplitMacro(bodyMacro) {
-                childID := this.MacroTreeViewCon.Add(childCmd, parentID, this.GetCmdIconStr(childCmd) " " insertAfter)
-                this.TreeAddBranch(childID, childCmd)
-                insertAfter := childID
+        this.ResetDebugState()
+        this.ClearMultiSelection()
+        tree.Opt("-Redraw")
+        try {
+            for i, cmd in commands {
+                anchor := tree.Add(MySoftData.FormatCmdJoyDisplay(cmd), parent, anchor " " this.GetCmdIconStr(cmd))
+                if (i == 1)
+                    first := anchor
+                this.TreeAddBranch(anchor, cmd)
             }
+            for id in ids
+                tree.Delete(id)
+            if (parent) {
+                owner := this._BodyOwner(parent)
+                this.SaveCommandData(tree.GetText(owner), this.GetTreeMacroStr(parent), parent)
+            } else
+                this.LastItemID := tree.roots[-1].id
+            this._ApplyBreakpoints(this._bpStr)
+        } finally {
+            tree.Opt("+Redraw")
         }
-        this.MacroTreeViewCon.Delete(itemID)
-        this.MacroTreeViewCon.Opt("+Redraw")
+        this.CurItemID := first
+        this.SetSingleMultiSelection(first)
+        tree.Modify(first, "Select")
         this._NotifyMacroChanged()
     }

@@ -1751,11 +1751,16 @@ class KeyCheckData {
 class CommentData {
     __New() {
         this.SerialStr := ""
-        this.Content := GetLang("请输入注释内容")
+        this.Content := ""
     }
 }
 
 class BlockCommentData {
+    static DisplayTitle(data) {
+        title := data.HasOwnProp("Title") ? data.Title : ""
+        return title == "" || title == "区块注释" ? GetLang("区块注释") : title
+    }
+
     __New() {
         this.SerialStr := ""
         this.Title := GetLang("区块注释")
