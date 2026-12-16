@@ -1791,9 +1791,52 @@ public partial class AhkWpfEngine
         // per-instance Loaded flags. Only disconnected surfaces need compensation:
         // Popup/ComboBox already inherit the font and control sizes of their owner window.
         EventManager.RegisterClassHandler(typeof(ToolTip), ToolTip.OpenedEvent,
-            new RoutedEventHandler((sender, args) => ScaleUiPopup((ToolTip)sender)), true);
+            new RoutedEventHandler((sender, args) =>
+            {
+                var tip = (ToolTip)sender;
+                ScaleUiPopup(tip);
+                // 等 WPF 完成缩放和弹出定位，再按实际窗口边界避开阴影。
+                tip.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Render,
+                    new Action(() => FitToolTipToWindow(tip)));
+            }), true);
         EventManager.RegisterClassHandler(typeof(ContextMenu), ContextMenu.OpenedEvent,
             new RoutedEventHandler((sender, args) => ScaleUiPopup((ContextMenu)sender)), true);
+    }
+
+    // ToolTip 是独立 HWND。只移动越界的提示，不修改控件的 Placement 或下次打开的偏移。
+    private static void FitToolTipToWindow(ToolTip tip)
+    {
+        if (!tip.IsOpen || tip.PlacementTarget == null) return;
+        var owner = Window.GetWindow(tip.PlacementTarget);
+        var popup = PresentationSource.FromVisual(tip) as HwndSource;
+        if (owner == null || !owner.IsVisible || popup == null || popup.IsDisposed) return;
+        RECT bounds, box;
+        if (!GetWindowRect(new WindowInteropHelper(owner).Handle, out bounds)
+            || !GetWindowRect(popup.Handle, out box)) return;
+        // 窗口可能跨屏或部分移出桌面，保留 WPF 选择的显示器。
+        var info = new MONITORINFO { cbSize = Marshal.SizeOf(typeof(MONITORINFO)) };
+        if (!GetMonitorInfo(MonitorFromWindow(popup.Handle, 2), ref info)) return;
+        int left = Math.Max(bounds.left, info.rcWork.left), right = Math.Min(bounds.right, info.rcWork.right);
+        int top = Math.Max(bounds.top, info.rcWork.top), bottom = Math.Min(bounds.bottom, info.rcWork.bottom);
+        int width = box.right - box.left, height = box.bottom - box.top;
+        if (width <= 0 || height <= 0 || (box.left >= left && box.right <= right
+            && box.top >= top && box.bottom <= bottom)) return;
+        POINT cursor;
+        if (!GetCursorPos(out cursor)) return;
+        int gap = (int)Math.Ceiling(6 * popup.CompositionTarget.TransformToDevice.M11);
+        int x = FitToolTipAxis(box.left, width, left, right, cursor.x, gap);
+        int y = FitToolTipAxis(box.top, height, top, bottom, cursor.y, gap);
+        if (x != box.left || y != box.top)
+            SetWindowPos(popup.Handle, IntPtr.Zero, x, y, 0, 0, 0x0015); // 保留尺寸、层级和焦点
+    }
+
+    private static int FitToolTipAxis(int start, int size, int min, int max, int cursor, int gap)
+    {
+        // 长提示放不下时保留系统定位，不裁剪内容。
+        if (size > max - min || (start >= min && start + size <= max)) return start;
+        int inset = Math.Min(gap, (max - min - size) / 2);
+        int preferred = start < min ? cursor + gap : cursor - gap - size;
+        return Math.Max(min + inset, Math.Min(max - inset - size, preferred));
     }
 
     private static void ScaleUiPopup(FrameworkElement surface)

@@ -47,24 +47,6 @@ class RunGui {
 
     _EscapeXml(s) => EscapeXamlXml(s)
 
-    static AddTargetCombo(parent) {
-        return parent.Add("TextBox").Name("PathTextCon").Style("{StaticResource RmtSingleLineTextBox}").Height(26).MinHeight(26).VerticalAlignment("Center")
-            .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Padding("4,0,26,0")
-            .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
-            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
-    }
-
-    static ResetTargetSelection(ui, *) {
-        if (ui.Query("PathTextCon>SelectedIndex") == -1)
-            return
-        target := ui.Query("PathTextCon")
-        ; 手动编辑后清掉旧选中项，展开时可以重新选回同一个预设。
-        ui.BatchUpdate([
-            {ControlName: "PathTextCon", PropertyName: "SelectedIndex", Value: "-1"},
-            {ControlName: "PathTextCon", PropertyName: "Text", Value: target}
-        ])
-    }
-
     ; batching 中入队，_flushBatch 一次性 BatchUpdate（合并 Init 的多次 Update 为一次 IPC）
     _ComboPush(comboName, propertyName, value) {
         if (this._batching)
@@ -107,8 +89,14 @@ class RunGui {
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize())
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
-        body.Add("CheckBox").Grid_Row(0).Grid_Column(4).Name("AdvToggle").Content(GetLang("进阶")).VerticalAlignment("Center").HorizontalAlignment("Right")
-            .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize()).Cursor("Hand")
+        advanced := body.Add("ToggleButton").Grid_Row(0).Grid_Column(4).Name("AdvToggle").IsChecked("False")
+            .Width(28).Height(26).MinHeight(26).Padding("0").VerticalAlignment("Center").HorizontalAlignment("Right")
+            .ToolTip(GetLang("进阶")).SetProp("AutomationProperties.Name", GetLang("进阶"))
+        RmtFormLabel._AddGlyph(advanced, 0xE017, 18) ; Fluent Options
+        toggleStyle := StrReplace(XamlFluentButtonStyle(), 'TargetType="Button"', 'TargetType="ToggleButton"')
+        advanced.InjectResources(StrReplace(toggleStyle, '</ControlTemplate.Triggers>', '<Trigger Property="IsChecked" Value="True">'
+            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonPressBg}"/>'
+            . '</Trigger></ControlTemplate.Triggers>'))
 
         ; 行1：运行方式 + 窗口模式（进阶；Auto+行内 36，Collapsed 不占位）
         modeRow := body.Add("Grid").Name("ModeRow").Height(36).MinHeight(36).Grid_Row(1).Grid_ColumnSpan(5)
@@ -126,15 +114,16 @@ class RunGui {
 
         ; 行2：目标
         CmdEditorForm.Label(body, "目标").Grid_Row(2).Grid_Column(0).Name("TargetLabel").ToolTip(GetLang("支持启动程序（如.exe、.bat）、打开文件（如.txt、.mp4）或网址等等") "`n" GetLang("倒计时结束时会强制关闭应用")).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        targetHost := body.Add("Grid").Grid_Row(2).Grid_Column(1).Grid_ColumnSpan(3).Name("RunTargetHost").Margin("0,0,8,0")
-        RunGui.AddTargetCombo(targetHost)
-        targetHost.Add("Button").Name("BtnTargetEdit").Width("22").Height("22").MinHeight("22").Padding("0")
-            .HorizontalAlignment("Right").VerticalAlignment("Center").Margin("0,0,2,0").Cursor("Hand")
-            .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize("12").Content(Chr(0xE70F))
-            .ToolTip(GetLang("文本构造")).Foreground("{DynamicResource TextMain}")
-            .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1").Visibility("Collapsed")
-            .InjectResources(XamlFluentButtonStyle())
-        CmdEditorForm.TextButton(body, "BtnSelectFileMain", "选择文件").Grid_Row(2).Grid_Column(4).HorizontalAlignment("Left")
+        targetHost := body.Add("Grid").Grid_Row(2).Grid_Column(1).Grid_ColumnSpan(4).Name("RunTargetHost")
+        targetHost.Cols("*", "Auto", "Auto")
+        targetHost.Add("TextBox").Grid_Column(0).Name("PathTextCon").Style("{StaticResource RmtSingleLineTextBox}").Height(26).MinHeight(26).VerticalAlignment("Center")
+            .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize())
+            .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
+            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
+        CmdEditorForm.IconButton(targetHost, "BtnTargetEdit", 0xE70F, "文本构造").Grid_Column(1).Margin("8,0,0,0")
+            .SetProp("AutomationProperties.Name", GetLang("文本构造")).Visibility("Collapsed")
+        CmdEditorForm.IconButton(targetHost, "BtnSelectFileMain", 0xE8E5, "选择文件").Grid_Column(2).Margin("8,0,0,0")
+            .SetProp("AutomationProperties.Name", GetLang("选择文件"))
 
         ; 行3–4：返回值、输出与错误，按双列排列。
         sn1 := body.Add("Grid").Name("SaveName1Row").Height(36).MinHeight(36).Grid_Row(3).Grid_Column(0).Grid_ColumnSpan(2)
@@ -619,10 +608,7 @@ class RunGui {
             }
             return
         }
-        if (IsObject(this.ui)) {
-            ; 可编辑下拉框的光标位于模板内的文本框。
-            edit := target == "PathTextCon" ? "RunTargetHost>PART_EditableTextBox" : target
-            this.ui.Update(edit, "InsertText", text)
-        }
+        if (IsObject(this.ui))
+            this.ui.Update(target, "InsertText", text)
     }
 }
