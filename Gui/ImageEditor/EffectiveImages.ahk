@@ -1,4 +1,4 @@
-﻿
+
     ; 有效图：只保留真正参与匹配的采样点，其余一律不显示
     ;   多点   → this.Points（基准点与自动补点都在里面）
     ;   超多点 → this.SuperSeedPoints
