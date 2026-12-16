@@ -248,10 +248,13 @@ class ToolImageGui {
     SearchSeeds := []
     SearchTolerance := 8
     SearchMode := ""
+    SearchSuperSeeds := []
+    SearchSuperTolerance := 8
+    SearchIgnoreData := ""
     SearchHistory := []
     AllowMultiPoint := true
 
-    static ShowSearch(owner, path, points, seeds, tolerance, matchMode, action, allowMultiPoint := true) {
+    static ShowSearch(owner, path, points, seeds, tolerance, matchMode, action, allowMultiPoint := true, target := "") {
         inst := ToolImageGui()
         inst.kind := "search", inst.title := GetLang("图片编辑")
         inst.OwnerHwnd := owner, inst.SearchAction := action, inst.AllowMultiPoint := allowMultiPoint
@@ -262,8 +265,13 @@ class ToolImageGui {
             inst.LoadSource(path)
         inst.SearchPoints := points.Clone(), inst.SearchSeeds := seeds.Clone()
         inst.SearchTolerance := tolerance
+        if (IsObject(target)) {
+            inst.SearchSuperSeeds := SearchSuperMultiPointSeedData(target).Clone()
+            inst.SearchSuperTolerance := target.HasOwnProp("SuperMultiPointTolerance") ? target.SuperMultiPointTolerance : 8
+            inst.SearchIgnoreData := SearchSuperMultiPointIgnoreData(target)
+        }
         inst.SearchMode := (matchMode == "multi" && allowMultiPoint && points.Length) ? "multi"
-            : (matchMode == "super" && allowMultiPoint && seeds.Length) ? "super" : ""
+            : (matchMode == "super" && allowMultiPoint && inst.SearchSuperSeeds.Length) ? "super" : ""
         inst.SavePointState()
         inst.ClearCanvasEdits()
         inst.RenderCanvasEdits()
@@ -281,17 +289,21 @@ class ToolImageGui {
             return
         this.SearchHistory.Length := this.history.Length
         this.SearchHistory[this.history.Length] := {points:this.SearchPoints.Clone(), seeds:this.SearchSeeds.Clone()
-                , tolerance:this.SearchTolerance, mode:this.SearchMode}
+                , tolerance:this.SearchTolerance, mode:this.SearchMode, superSeeds:this.SearchSuperSeeds.Clone()
+                , superTolerance:this.SearchSuperTolerance, ignoreData:this.SearchIgnoreData}
     }
 
     RestorePointState() {
         state := this.SearchHistory[this.history.Length]
         this.SearchPoints := state.points.Clone(), this.SearchSeeds := state.seeds.Clone()
         this.SearchTolerance := state.tolerance, this.SearchMode := state.mode
+        this.SearchSuperSeeds := state.superSeeds.Clone(), this.SearchSuperTolerance := state.superTolerance
+        this.SearchIgnoreData := state.ignoreData
     }
 
     ClearPointState() {
         this.SearchPoints := [], this.SearchSeeds := [], this.SearchMode := ""
+        this.SearchSuperSeeds := [], this.SearchSuperTolerance := 8, this.SearchIgnoreData := ""
     }
 
     static ShowGui(kind := "editor") {
@@ -345,7 +357,10 @@ class ToolImageGui {
             this.ui.OnEvent("ImageHeight", "LostFocus", ObjBindMethod(this, "OnResizeHeight"))
             this.ui.OnEvent("ImageAngle", "ValueChanged", ObjBindMethod(this, "OnAngleChanged"))
             this.ui.OnEvent("ImageAngleValue", "TextChanged", ObjBindMethod(this, "OnAngleTextChanged"))
-            this.ui.OnEvent("ImageMatchCount", "ValueChanged", ObjBindMethod(this, "OnMatchCountChanged"))
+            if (this.kind == "search" && this.AllowMultiPoint) {
+                for name in ["ImageMatchCount", "ImageSuperMatchCount"]
+                    this.ui.OnEvent(name, "ValueChanged", ObjBindMethod(this, "OnMatchCountChanged", name))
+            }
             this.ui.OnEvent("BtnAutoMatchLean", "Click", ObjBindMethod(this, "OnAutoMatchPoints", 0))
             this.ui.OnEvent("BtnAutoMatchBalanced", "Click", ObjBindMethod(this, "OnAutoMatchPoints", 1))
             this.ui.OnEvent("BtnAutoMatchStrict", "Click", ObjBindMethod(this, "OnAutoMatchPoints", 2))
@@ -559,12 +574,16 @@ class ToolImageGui {
         this.QueueLivePreview()
     }
 
-    OnMatchCountChanged(state, *) {
-        if (this.closed || this._liveGuard || this.mode != "multi" || !this.HasProp("width"))
+    IsPointMode() => this.mode == "multi" || this.mode == "super"
+    PointCountControl() => this.mode == "super" ? "ImageSuperMatchCount" : "ImageMatchCount"
+    ActivePoints() => this.mode == "super" ? this.SearchSuperSeeds : this.SearchPoints
+
+    OnMatchCountChanged(name, state, *) {
+        if (this.closed || this._liveGuard || !this.IsPointMode() || name != this.PointCountControl() || !this.HasProp("width"))
             return
-        if (!IsNumber(state.Get("ImageMatchCount", "")))
+        if (!IsNumber(state.Get(name, "")))
             return
-        count := RmtImageTools.Number(state["ImageMatchCount"], 1, 8)
+        count := RmtImageTools.Number(state[name], 1, 8)
         if (count != this.canvasPoints.Length) {
             this.pendingUndo.Push(this.CanvasEditState()), this.pendingRedo := []
             this.EnsureMatchPoints(count)
@@ -630,7 +649,7 @@ class ToolImageGui {
         if (this.source == "" || !this.HasProp("width"))
             return
         if (!count)
-            count := this.SearchPoints.Length ? Min(8, this.SearchPoints.Length) : 3
+            count := this.ActivePoints().Length ? this.ActivePoints().Length : 3
         while (this.canvasPoints.Length > count)
             this.canvasPoints.Pop()
         while (this.canvasPoints.Length < count) {
@@ -641,8 +660,8 @@ class ToolImageGui {
         this.canvasSeeds := this.canvasPoints.Clone()
         this._liveGuard := true
         try {
-            this.ui.Update("ImageMatchCount", "Value", count)
-            this.ui.Update("ImageMatchCountValue", "Text", count)
+            this.ui.Update(this.PointCountControl(), "Value", count)
+            this.ui.Update(this.PointCountControl() "Value", "Text", count)
         } finally this._liveGuard := false
         this.RenderCanvasEdits()
     }
@@ -762,7 +781,7 @@ class ToolImageGui {
         this.ClearCanvasEdits()
         this.UpdateSizeFields()
         this.ResetLiveParameters()
-        if (this.mode == "multi")
+        if (this.IsPointMode())
             this.EnsureMatchPoints()
         if (this.mode == "rotate" || this.mode == "flip" || this.mode == "resize")
             this.appliedSignature := this.OperationSignature()
@@ -777,7 +796,7 @@ class ToolImageGui {
             , "multi", "拖动点位选择颜色与相对位置；相似度沿用搜索指令。"
             , "replace", "按色差范围替换颜色，保留透明度。"
             , "background", "先涂抹抠图，再替换透明区域的背景。")
-        return GetLang(hints.Get(this.mode, "滚轮缩放，按住空格并拖动可移动画布。"))
+        return GetLang(hints.Get(this.IsPointMode() ? "multi" : this.mode, "滚轮缩放，按住空格并拖动可移动画布。"))
     }
 
     RefreshOperationHelp() {
@@ -824,7 +843,7 @@ class ToolImageGui {
         if (this.IsEditor())
             this.appliedSignature := this.OperationSignature()
         this.UpdateCanvasSize()
-        if (this.mode == "multi")
+        if (this.IsPointMode())
             this.EnsureMatchPoints()
         this.RenderCanvasEdits()
     }
@@ -889,7 +908,7 @@ class ToolImageGui {
             RmtDialog.Info(GetLang("请先选择图片"), this.title, this.ui.wpfHwnd)
             return
         }
-        if (this.mode == "crop" || this.mode == "cutout" || this.mode == "multi") {
+        if (this.mode == "crop" || this.mode == "cutout" || this.IsPointMode()) {
             this.ApplyCanvasEdits()
             return
         }
@@ -996,8 +1015,8 @@ class ToolImageGui {
         this.selection := "", this.strokes := [], this.dragging := false
         this.cropDrag := "", this.multiDrag := 0
         this.pendingUndo := [], this.pendingRedo := []
-        this.canvasPoints := this.SearchPoints.Clone()
-        this.canvasSeeds := this.SearchSeeds.Clone()
+        this.canvasPoints := this.ActivePoints().Clone()
+        this.canvasSeeds := this.mode == "super" ? this.canvasPoints.Clone() : this.SearchSeeds.Clone()
         this.SyncHistoryButtons()
         if (IsObject(this.ui))
             this.ui.Update("ImageEditOverlay", "ClearItems", "")
@@ -1012,9 +1031,9 @@ class ToolImageGui {
             SetTimer(this.canvasTimer, 0)
         this.selection := state.selection, this.strokes := state.strokes.Clone()
         this.canvasPoints := state.points.Clone(), this.canvasSeeds := state.seeds.Clone()
-        if (this.mode == "multi" && this.canvasPoints.Length) {
-            this.ui.Update("ImageMatchCount", "Value", this.canvasPoints.Length)
-            this.ui.Update("ImageMatchCountValue", "Text", this.canvasPoints.Length)
+        if (this.IsPointMode() && this.canvasPoints.Length) {
+            this.ui.Update(this.PointCountControl(), "Value", this.canvasPoints.Length)
+            this.ui.Update(this.PointCountControl() "Value", "Text", this.canvasPoints.Length)
         }
         this.SyncHistoryButtons()
         this.RenderCanvasEdits()
@@ -1076,7 +1095,7 @@ class ToolImageGui {
         zoom := state.Get("ImageViewChanged", "")
         if (IsNumber(zoom) && Number(zoom) > 0)
             this.ViewZoom := Number(zoom)
-        if (this.mode == "crop" || this.mode == "cutout" || this.mode == "multi" || this.mode == "replace")
+        if (this.mode == "crop" || this.mode == "cutout" || this.IsPointMode() || this.mode == "replace")
             this.RenderCanvasEdits()
     }
 
@@ -1187,10 +1206,10 @@ class ToolImageGui {
             return
         }
         point := this.CanvasPoint(state, false, cropEdges)
-        if (!IsObject(point) || !(this.mode == "crop" || this.mode == "cutout" || this.mode == "multi"))
+        if (!IsObject(point) || !(this.mode == "crop" || this.mode == "cutout" || this.IsPointMode()))
             return
         before := this.CanvasEditState()
-        if (this.mode == "multi") {
+        if (this.IsPointMode()) {
             hit := 0, closest := 145
             for index, seed in this.canvasPoints {
                 distance := ((seed.X-point.x)**2 + (seed.Y-point.y)**2) * this.ViewZoom**2
@@ -1258,14 +1277,14 @@ class ToolImageGui {
         if (!this.dragging) {
             point := this.CanvasPoint(state, false, this.mode == "crop" && IsObject(this.selection), true)
             if (IsObject(point))
-                this.SetCanvasCursor(this.mode == "crop" ? this.CropCursor(this.CropHit(point)) : this.mode == "cutout" || this.mode == "multi" ? "Cross" : "Arrow")
+                this.SetCanvasCursor(this.mode == "crop" ? this.CropCursor(this.CropHit(point)) : this.mode == "cutout" || this.IsPointMode() ? "Cross" : "Arrow")
             return
         }
         edges := this.mode == "crop" && IsObject(this.cropDrag) && this.cropDrag.mode != "new"
         point := this.CanvasPoint(state, true, edges)
         if (!IsObject(point))
             return
-        if (this.mode == "multi" && this.multiDrag) {
+        if (this.IsPointMode() && this.multiDrag) {
             picked := {X:point.x,Y:point.y,Color:this.PointColor(point.x,point.y)}
             this.canvasPoints[this.multiDrag] := picked
             this.canvasSeeds := this.canvasPoints.Clone()
@@ -1322,7 +1341,7 @@ class ToolImageGui {
                     . '" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>'
             }
         }
-        if (this.mode == "multi") {
+        if (this.IsPointMode()) {
             diameter := 16 / Max(0.005, this.ViewZoom)
             for index,point in this.canvasPoints {
                 overlay .= '<Ellipse Canvas.Left="' (point.X - diameter/2) '" Canvas.Top="' (point.Y - diameter/2)
@@ -1345,7 +1364,7 @@ class ToolImageGui {
                 overlay .= '<TextBlock Canvas.Left="' (picker.x+diameter/2) '" Canvas.Top="' picker.y '" Text="' EscapeXamlXml(label) '" Foreground="' color '" FontSize="' (12 / this.ViewZoom) '"/>'
             }
         }
-        this.SetCanvasCursor(this.mode == "crop" || this.mode == "cutout" || this.mode == "multi" ? "Cross" : "Arrow")
+        this.SetCanvasCursor(this.mode == "crop" || this.mode == "cutout" || this.IsPointMode() ? "Cross" : "Arrow")
         this.ui.Update("ImageEditOverlay", "ClearItems", "")
         if (overlay != "")
             this.ui.Update("ImageEditOverlay", "AddXamlItem", '<Canvas xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" IsHitTestVisible="False">' overlay '</Canvas>')
@@ -1354,7 +1373,7 @@ class ToolImageGui {
     ApplyCanvasEdits() {
         this.busy := true, this.dragging := false
         try {
-            if (this.mode == "multi" || this.mode == "super") {
+            if (this.IsPointMode()) {
                 this.OnPointsApplied(this.canvasPoints, this.canvasSeeds, this.SearchTolerance, this.mode)
                 return
             }
@@ -1395,13 +1414,19 @@ class ToolImageGui {
         this.history.Push(this.Current())
         base := this.ViewHistory[-1]
         this.ViewHistory.Push({x:base.x,y:base.y})
-        this.SearchPoints := points.Clone(), this.SearchSeeds := seeds.Clone()
-        this.SearchTolerance := tolerance
-        this.SearchMode := points.Length ? "multi" : ""
+        if (mode == "super") {
+            this.SearchSuperSeeds := points.Clone()
+        } else {
+            this.SearchPoints := points.Clone(), this.SearchSeeds := seeds.Clone()
+            this.SearchTolerance := tolerance
+        }
+        this.SearchMode := points.Length ? mode : ""
         this.SavePointState()
         this.ClearCanvasEdits()
         this.RenderCanvasEdits()
-        this.ui.Update("ImageStatus", "Text", Format(GetLang("多点找色：{} 个点"), points.Length))
+        this.ui.Update("ImageStatus", "Text", mode == "super"
+            ? Format(GetLang("超多点找图：{} 个基准色，容差 {}"), points.Length, this.SearchSuperTolerance)
+            : Format(GetLang("多点找色：{} 个点"), points.Length))
         this.ui.Update("BtnImageUndo", "IsEnabled", "True")
     }
 
@@ -1410,10 +1435,10 @@ class ToolImageGui {
             return
         count := this.history.Length
         ; 裁剪、抠图尚无选区/笔迹时保留已有结果；其余方式应用当前参数。
-        pending := (this.mode != "crop" && this.mode != "cutout" && this.mode != "multi" && this.OperationSignature() != this.appliedSignature)
+        pending := (this.mode != "crop" && this.mode != "cutout" && !this.IsPointMode() && this.OperationSignature() != this.appliedSignature)
             || (this.mode == "crop" && IsObject(this.selection)) || (this.mode == "cutout" && this.strokes.Length)
-            || (this.mode == "multi" && (JSON.stringify(this.canvasPoints) != JSON.stringify(this.SearchPoints)
-                || JSON.stringify(this.canvasSeeds) != JSON.stringify(this.SearchSeeds)))
+            || (this.IsPointMode() && (this.mode != this.SearchMode || JSON.stringify(this.canvasPoints) != JSON.stringify(this.ActivePoints())
+                || (this.mode == "multi" && JSON.stringify(this.canvasSeeds) != JSON.stringify(this.SearchSeeds))))
         if (pending) {
             this.Apply()
             if (this.closed || this.history.Length == count)
@@ -1429,7 +1454,8 @@ class ToolImageGui {
             if (this.kind == "search") {
                 path := StoreSearchImage(this.Current())
                 action := this.SearchAction
-                action(path, this.SearchPoints, this.SearchSeeds, this.SearchTolerance, this.SearchMode)
+                action(path, this.SearchPoints, this.SearchSeeds, this.SearchTolerance, this.SearchMode
+                    , this.SearchSuperSeeds, this.SearchSuperTolerance, this.SearchIgnoreData)
                 ui := this.ui
                 this.OnWindowClosing()
                 ui.Update("Window", "Close", "")

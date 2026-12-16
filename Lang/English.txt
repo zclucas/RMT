@@ -1489,7 +1489,6 @@ Unix时间戳=Unix Timestamp
 忽略蒙版数据无效=Ignore mask data is invalid
 预览生成失败=Failed to render preview
 裁剪失败=Crop failed
-覆盖原图失败：文件可能被占用=Could not replace the template; the file may be in use
 同名文件已存在=A file with that name already exists
 重命名失败：文件可能被占用=Rename failed; the file may be in use
 添加或移除匹配点=Add or remove match points

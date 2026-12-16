@@ -5,23 +5,15 @@
         if (this.SelW < 2 || this.SelH < 2)
             return
         src := this.TemplatePath
-        tmp := RmtCacheDir() "\RMT_crop_tmp.png"
-        try FileDelete(tmp)
+        target := this._NewPngPath()
         ret := DllCall("RMT_OpenCV.dll\CropImageFile", "Str", src
             , "Int", this.SelX, "Int", this.SelY, "Int", this.SelW, "Int", this.SelH
-            , "Str", tmp, "CDecl Int")
+            , "Str", target, "CDecl Int")
         if (ret != 1) {
             RmtDialog.Info(GetLang("裁剪失败"), GetLang("图片处理"))
             return
         }
 
-        target := src
-        ext := this._Ext(src)
-        if (StrLower(ext) != ".png") {
-            SplitPath(src, , &dir, , &nameNoExt)
-            target := dir "\" nameNoExt ".png"
-        }
-        ; 先让预览和父窗口释放源文件，再删除/覆盖文件，避免 WPF 句柄导致裁剪失败。
         keptPoints := []
         keptSeeds := []
         keptSuperSeeds := []
@@ -42,13 +34,7 @@
         }
         shiftedIgnoreOps := this._OffsetIgnoreOps(this.SelX, this.SelY)
         this._ReleaseFile()
-        if (!this._MoveWithRetry(tmp, target)) {
-            RmtDialog.Info(GetLang("覆盖原图失败：文件可能被占用"), GetLang("图片处理"))
-            return
-        }
-        if (target != src)
-            try FileDelete(src)
-
+        this._editedPath := target
         this.TemplatePath := target
         this.Points := keptPoints
         this.SeedPoints := keptSeeds
@@ -123,10 +109,13 @@
             return
         }
         this._ReleaseFile()
-        if (!this._MoveWithRetry(this.TemplatePath, newPath)) {
+        newPath := RmtImageTools.WorkDir() "\" name ext
+        try FileCopy(this.TemplatePath, newPath)
+        catch {
             RmtDialog.Info(GetLang("重命名失败：文件可能被占用"), GetLang("图片处理"))
             return
         }
+        this._editedPath := newPath
         this.TemplatePath := newPath
         this._SyncControls()
         this._Render()

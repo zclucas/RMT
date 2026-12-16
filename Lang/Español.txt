@@ -1478,7 +1478,6 @@ Unix时间戳=Unix Timestamp
 忽略蒙版数据无效=Los datos de la máscara de ignorancia son inválidos
 预览生成失败=Failed to render vista previa
 裁剪失败=Crop falló
-覆盖原图失败：文件可能被占用=No puede reemplazar la plantilla; el archivo puede estar en uso
 同名文件已存在=Un archivo con ese nombre ya existe
 重命名失败：文件可能被占用=Renombre fallado; el archivo puede estar en uso
 添加或移除匹配点=Agregar o eliminar puntos de partido

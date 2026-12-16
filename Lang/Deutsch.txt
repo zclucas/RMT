@@ -1478,7 +1478,6 @@ Unix时间戳=Unix Timestamp
 忽略蒙版数据无效=Maskendaten ignorieren ist ungültig
 预览生成失败=Fehler beim Rendern von Preview
 裁剪失败=Ernteausfälle
-覆盖原图失败：文件可能被占用=Konnte die Vorlage nicht ersetzen; die Datei kann verwendet werden
 同名文件已存在=Eine Datei mit diesem Namen existiert bereits
 重命名失败：文件可能被占用=Umbenennen fehlgeschlagen; die Datei kann verwendet werden
 添加或移除匹配点=Hinzufügen oder Entfernen von Match Points

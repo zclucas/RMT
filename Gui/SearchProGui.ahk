@@ -554,69 +554,45 @@ class SearchProGui {
             return
         }
         this.ImageProcessGui := ToolImageGui.ShowSearch(this.Hwnd(), path, points, seeds, tol, matchMode
-            , ObjBindMethod(this, "OnSearchImageEdited", this._windowToken, this.Data), !this.IsAll)
+            , ObjBindMethod(this, "OnSearchImageEdited", this._windowToken, this.Data), !this.IsAll
+            , path != "" ? this.Data : "")
     }
 
     OnSearchImageEdited(windowToken, data, path, points, seeds, tolerance, mode, superSeeds := "", superTol := 8, ignoreData := "") {
         if (this._closed || !IsObject(this.ui) || windowToken != this._windowToken || data != this.Data)
             return
-        this.ApplyCroppedImage(path, points, seeds, superSeeds, ignoreData)
-        this.ApplyMultiPoint(points, seeds, tolerance, mode, superSeeds, superTol, ignoreData)
-    }
-
-    ApplyMultiPoint(points, seeds, tol, matchMode := "", superSeeds := "", superTol := 8, ignoreData := "") {
+        this.Data.SearchImagePath := path
         this.MultiPointData := IsObject(points) ? points.Clone() : []
         this.MultiPointSeedData := IsObject(seeds) ? seeds.Clone() : []
         this.SuperMultiPointSeedData := IsObject(superSeeds) ? superSeeds.Clone() : []
         this.SuperMultiPointIgnoreData := String(ignoreData)
-        this.MultiPointTolerance := tol
+        this.MultiPointTolerance := tolerance
         this.SuperMultiPointTolerance := superTol
-        this.MultiPointMode := matchMode
+        this.MultiPointMode := mode
         this.Data.MultiPointData := this.MultiPointData
         this.Data.MultiPointSeedData := this.MultiPointSeedData
         this.Data.SuperMultiPointSeedData := this.SuperMultiPointSeedData
         this.Data.SuperMultiPointIgnoreData := this.SuperMultiPointIgnoreData
         this.Data.MultiPointTolerance := this.MultiPointTolerance
         this.Data.SuperMultiPointTolerance := this.SuperMultiPointTolerance
-        this.Data.MultiPointMode := matchMode
+        this.Data.MultiPointMode := mode
+        this._ImagePathLast := path
+        this.ui.Update("ImagePathCon", "Text", path)
+        this._SetImage(path)
         this._SyncImageProcessBtn()
-        this._SetImage(String(XamlValueBridge(this.ui, "ImagePathCon").Value))
-    }
-
-    ApplyCroppedImage(newPath, points := "", seeds := "", superSeeds := "", ignoreData := "") {
-        this.Data.SearchImagePath := newPath
-        if (IsObject(points))
-            this.MultiPointData := points.Clone()
-        if (IsObject(seeds))
-            this.MultiPointSeedData := seeds.Clone()
-        if (IsObject(superSeeds))
-            this.SuperMultiPointSeedData := superSeeds.Clone()
-        this.SuperMultiPointIgnoreData := String(ignoreData)
-        if ((this.MultiPointMode == "multi" && this.MultiPointData.Length < 1)
-            || (this.MultiPointMode == "super" && this.SuperMultiPointSeedData.Length < 1))
-            this.MultiPointMode := ""
-        if (this.Data) {
-            this.Data.MultiPointData := this.MultiPointData
-            this.Data.MultiPointSeedData := this.MultiPointSeedData
-            this.Data.SuperMultiPointSeedData := this.SuperMultiPointSeedData
-            this.Data.SuperMultiPointIgnoreData := this.SuperMultiPointIgnoreData
-            this.Data.MultiPointTolerance := this.MultiPointTolerance
-            this.Data.SuperMultiPointTolerance := this.SuperMultiPointTolerance
-            this.Data.MultiPointMode := this.MultiPointMode
-        }
-        this._SyncImageProcessBtn()
-        try this.ui.Update("ImagePathCon", "Text", newPath)
-        this._SetImage(newPath)
     }
 
     _SyncImageProcessBtn() {
         if (!IsObject(this.ui))
             return
-        on := this.MultiPointMode == "multi" && this.MultiPointData.Length > 0
+        isSuper := this.MultiPointMode == "super" && this.SuperMultiPointSeedData.Length > 0
+        on := isSuper || (this.MultiPointMode == "multi" && this.MultiPointData.Length > 0)
         try this.ui.Update("ImageProcessBtn", "Content", Chr(0xE712))
         try this.ui.Update("ImageProcessBtn", "Tag", on ? "1" : "0")
         try this.ui.Update("ImageProcessBtn", "ToolTip", on
-            ? Format(GetLang("多点找色：{} 个点"), this.MultiPointData.Length)
+            ? (isSuper
+                ? Format(GetLang("超多点找图：{} 个基准色，容差 {}"), this.SuperMultiPointSeedData.Length, this.SuperMultiPointTolerance)
+                : Format(GetLang("多点找色：{} 个点"), this.MultiPointData.Length))
             : GetLang("图片编辑"))
         if (on) {
             try this.ui.Update("ImageProcessBtn", "Background", "{DynamicResource ActionBg}")
@@ -1037,6 +1013,11 @@ class SearchProGui {
     _CloseImageEditor() {
         if (IsObject(this.ImageProcessGui) && IsObject(this.ImageProcessGui.ui)) {
             ui := this.ImageProcessGui.ui
+            if (this.ImageProcessGui is ImageProcessGui) {
+                this.ImageProcessGui.OnCancel()
+                this.ImageProcessGui := ""
+                return
+            }
             this.ImageProcessGui.OnWindowClosing()
             try ui.Update("Window", "Close", "")
         }
@@ -1118,6 +1099,16 @@ class SearchProGui {
     }
 
     OnClickSureBtn(state, ctrl, event) {
+        ; 非模态时先接收子窗的最终路径和点位，子窗校验失败则保留两个窗口。
+        editor := this.ImageProcessGui
+        if (IsObject(editor) && IsObject(editor.ui)) {
+            if (editor is ImageProcessGui)
+                editor.OnSure()
+            else
+                editor.Confirm()
+            if (IsObject(editor.ui))
+                return
+        }
         if (!this.CheckIfValid())
             return
         this.SaveSearchData()

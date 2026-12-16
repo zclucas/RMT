@@ -1478,7 +1478,6 @@ Unix时间戳=Timbre Unix
 忽略蒙版数据无效=Ignorer les données du masque est invalide
 预览生成失败= Impossible de rendre l'aperçu
 裁剪失败=La culture a échoué
-覆盖原图失败：文件可能被占用= Impossible de remplacer le modèle; le fichier peut être utilisé
 同名文件已存在=Un fichier avec ce nom existe déjà
 重命名失败：文件可能被占用=Renommer a échoué; le fichier peut être utilisé
 添加或移除匹配点= Ajouter ou supprimer des points de correspondance
