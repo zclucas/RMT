@@ -986,7 +986,6 @@ Excel 标记区域无效。=Vurgulanacak Excel aralığı geçersiz.
 选择文件=Dosya Seç
 选择要导入的 RMT 文件=İçe aktarılacak RMT dosyasını seçin
 选择要运行的文件=Çalıştırılacak dosyayı seçin
-选择输入的源文件=Girdi Kaynak Dosyasını Seç
 可见度=Görünürlük
 修改可见度=Görünürlüğü değiştir
 可见度须在 0–100 之间，或填写变量=0 ile 100 arasında bir görünürlük değeri girin veya bir değişken kullanın.

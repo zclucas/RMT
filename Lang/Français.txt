@@ -1018,7 +1018,6 @@ Excel 标记区域无效。=Plage Excel à surligner non valide.
 选择文件= Choisir un fichier
 选择要导入的 RMT 文件= Sélectionnez RMT à importer
 选择要运行的文件= Choisissez un fichier à exécuter
-选择输入的源文件= Sélectionner le fichier source
 可见度=Visibilité
 修改可见度=Modifier la visibilité
 可见度须在 0–100 之间，或填写变量=Saisissez une valeur de visibilité entre 0 et 100 ou utilisez une variable.

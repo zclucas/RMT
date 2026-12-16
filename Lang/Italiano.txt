@@ -1018,7 +1018,6 @@ Excel 标记区域无效。=Intervallo Excel da evidenziare non valido.
 选择文件=Scegli il file
 选择要导入的 RMT 文件=Selezionare RMT per importare
 选择要运行的文件=Scegliere il file da eseguire
-选择输入的源文件=Selezionare il file sorgente
 可见度=Visibilità
 修改可见度=Modifica visibilità
 可见度须在 0–100 之间，或填写变量=Inserisci un valore di visibilità tra 0 e 100 o usa una variabile.

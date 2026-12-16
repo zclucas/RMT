@@ -1018,7 +1018,6 @@ Excel 标记区域无效。=Ungültiger Excel-Bereich für die Markierung.
 选择文件=Wählen Sie Datei
 选择要导入的 RMT 文件=Wählen Sie RMT zum Importieren
 选择要运行的文件=Wählen Sie Datei zum Ausführen
-选择输入的源文件=Quelldatei auswählen
 可见度=Sichtbarkeit
 修改可见度=Sichtbarkeit ändern
 可见度须在 0–100 之间，或填写变量=Geben Sie einen Sichtbarkeitswert von 0 bis 100 oder eine Variable ein.

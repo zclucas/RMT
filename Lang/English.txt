@@ -986,7 +986,6 @@ Excel 标记区域无效。=Invalid Excel range for highlighting.
 选择文件=Choose File
 选择要导入的 RMT 文件=Select RMT to import
 选择要运行的文件=Choose file to run
-选择输入的源文件=Select Source File
 可见度=Visibility
 修改可见度=Set visibility
 可见度须在 0–100 之间，或填写变量=Enter a visibility from 0 to 100 or use a variable.
