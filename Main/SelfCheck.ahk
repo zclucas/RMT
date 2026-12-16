@@ -1244,7 +1244,6 @@ RmtResourceFileGroups() {
         {path: "Plugins\RapidOcr\ch_models\ch_PP-OCRv6_rec.onnx", entry: "ch_PP-OCRv6_rec.onnx", bundle: "RapidOcr.zip"},
         {path: "Plugins\RapidOcr\ch_models\ppocrv6_tiny_dict.txt", entry: "ppocrv6_tiny_dict.txt", bundle: "RapidOcr.zip"},
 
-        {path: "Thread\Work.exe", entry: "Work.exe", bundle: "RMT.zip"},
         {path: GetHelpDocRelativePath(), entry: "Docs/index.html", bundle: "RMT.zip"},
     ]
     for name, language in OfficialLanguages() {
@@ -1270,6 +1269,7 @@ RmtResourceFileGroups() {
     for name in ["RMTMcps.Core.dll", "Newtonsoft.Json.dll", "Tomlyn.dll", "THIRD-PARTY-NOTICES.txt", "README.md", "Linux-Mono.md"]
         optionalFiles.Push({path: "Plugins\RMTMcps\" name, entry: "Plugins/RMTMcps/" name, bundle: "RMT.zip"})
     if (A_IsCompiled) {
+        criticalFiles.Push({path: "Thread\Work.exe", entry: "Work.exe", bundle: "RMT.zip"})
         manifest := "Docs\Knowledge\files.txt"
         optionalFiles.Push({path: manifest, entry: "Docs/Knowledge/files.txt", bundle: "RMT.zip"})
         for name in RmtKnowledgeEntries(A_ScriptDir "\" manifest)
