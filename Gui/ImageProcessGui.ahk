@@ -45,6 +45,7 @@ class ImageProcessGui {
         this.SuperEntryChecked := false  ; 勾选框【超多点】的状态（进多点页时沿用）
         this._renderBusy := false        ; 渲染重入保护
         this._renderAgain := false       ; 渲染期间又有请求 → 结束后补渲
+        this._thumbBusy := false         ; 缩略图渲染中（临时改 CanvasSide）
         this._selApplyShown := false     ; 裁剪 ✓ 当前是否已显示
         this._modeInfoText := ""         ; 右栏匹配方式提示（避免重复 Update）
         this.SampleMode := false
@@ -103,6 +104,7 @@ class ImageProcessGui {
         this._selOverlaySeq := 0
         this._lastSelOverlay := ""
         this._ptsSeq := 0
+        this._thumbTimer := ObjBindMethod(this, "_FlushThumb")
         this._eraseStrokeTimer := ObjBindMethod(this, "_PollEraseStroke")
         this._eraseOverlayTimer := ObjBindMethod(this, "_FlushEraseOverlay")
         this.MatchMode := ""
@@ -110,7 +112,7 @@ class ImageProcessGui {
         this.PointTool := ""
         this.ViewMode := "edit"         ; edit / effective
 
-        this.CanvasSide := 420          ; 画布边长（物理像素）
+        this.CanvasSide := 620          ; 画布边长（物理像素）
         this.Zoom := 0                  ; 0 = 待适应
         this.ViewW := 0
         this.ViewH := 0
@@ -185,7 +187,8 @@ class ImageProcessGui {
         this.IgnoreCurrentOp := ""
         this.MatchMode := ""
         if (this.AllowMultiPoint)
-            this.MatchMode := matchMode == "multi" && this.Points.Length > 0 ? "multi" : ""
+            this.MatchMode := matchMode == "super" && this.SuperSeedPoints.Length > 0
+                ? "super" : (matchMode == "multi" && this.Points.Length > 0 ? "multi" : "")
         this.EditorMode := this.MatchMode == "" ? "original" : this.MatchMode
         this.PointTool := ""
         this.OriginalTool := ""
@@ -253,6 +256,8 @@ class ImageProcessGui {
 #Include ImageEditor\SampleAlignmentEdges.ahk
 #Include ImageEditor\SampleTempFiles.ahk
 #Include ImageEditor\Eraser.ahk
+#Include ImageEditor\OriginalTransforms.ahk
+#Include ImageEditor\EffectiveImages.ahk
 #Include ImageEditor\ImageFileActions.ahk
 
     ; 让父窗口的缩略图先松开文件（WPF 的 Image.Source 会占用句柄）
