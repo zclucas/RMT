@@ -2978,7 +2978,7 @@ body{font-family:"Microsoft YaHei","PingFang SC",Arial,sans-serif;background:#f5
 <li><strong>操作方式</strong>：新建时默认选择「调用」，调用次数为 1。模块类型只列出该操作支持的目标。选择「调用」或「触发」时显示对应提示。</li>
 <li><strong>组别</strong>：默认「全部」。选择分组后，宏序号只列出该组中符合模块类型的宏。再次编辑时按目标宏所在分组回填。</li>
 <li><strong>模块类型</strong>：调用、暂停和终止支持当前宏、触发宏、轮盘宏和浮窗宏。新建触发和取消暂停操作时不能选当前宏，1.2.2 已保存的组合仍可使用。按键替换不能作为目标。</li>
-<li><strong>宏序号</strong>：用于选择该类型中的目标宏。保存后按条目 ID 定位，目标换位置仍可找到，删除目标后不会误操作同一序号上的其他宏。</li>
+<li><strong>宏序号</strong>：新建时默认选中第一条可用宏，编辑时保留原目标。展开后可按序号、宏名称、模块或触发键搜索，多个关键词用空格分隔。点击模块标题可折叠或展开。用 ↑ ↓ 选择，Enter 确认，Esc 取消。保存后按条目 ID 定位，目标换位置仍可找到。</li>
 <li><strong>调用次数</strong>：仅「调用」时显示。填写非负整数或变量，0 表示跳过。避免在目标正文中直接调用自身。</li>
 <li><strong>备注</strong>：写在指令串序列号后面，只用于辨认。</li>
 </ol>
@@ -5095,12 +5095,14 @@ node Docs/Web/JS/SingleHtml.js
 <li><strong>多点找图</strong>：恢复多点与超多点编辑入口，改用点点图标。</li>
 <li><strong>图片编辑</strong>：移至截图与图片路径后方，更新截图按钮图标。</li>
 <li><strong>子窗口</strong>：合并标题栏刷新，搜索编辑器异步打开。</li>
+<li><strong>触发键</strong>：加快按键触发键窗口打开速度。</li>
+<li><strong>宏编辑器</strong>：同一宏 1 秒内只打开一次。</li>
 <li><strong>按键</strong>：合并后台按键，支持屏幕和目标窗口。</li>
 <li><strong>若小兔</strong>：统一按写入权限控制操作。</li>
 <li><strong>设置</strong>：统一输入框和下拉框文字左间距，调整实时字幕字段宽度。</li>
 <li><strong>循环</strong>：默认一条条件，可同时显示四行，优化窗口布局。</li>
 <li><strong>如果</strong>：真、假分支的编辑按钮改用铅笔图标。</li>
-<li><strong>宏操作</strong>：默认调用，支持分组筛选，统一模块和操作选项图标。</li>
+<li><strong>宏操作</strong>：默认调用首个候选宏，宏序号支持分组搜索。</li>
 <li><strong>RMT指令</strong>：选项图标移至文字前，选中后保留图标。</li>
 <li><strong>本地模型</strong>：未选择时默认选中首个已下载模型。</li>
 <li><strong>文件校验</strong>：支持一次补齐内置知识库和 MCP 组件。</li>
@@ -5116,6 +5118,7 @@ node Docs/Web/JS/SingleHtml.js
 <h3>修复</h3>
 <ul>
 <li><strong>宏操作</strong>：修复跳转后目标刷新和跨组误选，兼容旧版目标。</li>
+<li><strong>宏操作</strong>：修复旧目标误绑定及图形宏递归调用。</li>
 <li><strong>AI 助手</strong>：按模块检查轮盘宏八个扇区的上限。</li>
 <li><strong>等待指令</strong>：修复切换等待对象时偶发的选项错误。</li>
 <li><strong>等待指令</strong>：修复手柄选择窗口被遮挡及方向键、轴检测问题。</li>

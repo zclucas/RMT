@@ -21,6 +21,7 @@ class SubMacroGui {
         this._syncing := false
         this._macroTypes := []
         this._targetIDs := []
+        this._newCommand := false
         this._targetType := ""
     }
 
@@ -256,18 +257,39 @@ class SubMacroGui {
         for tableItem in MySoftData.TableInfo {
             if (IsStaticTable(tableItem))
                 continue
-            folds := kind == "" ? [] : GetKindFolds(tableItem, kind)
-            for fold in folds {
+            if (kind == "")
+                continue
+            ; 一次遍历保留表内真实序号，避免每个模块重新扫描整张表。
+            groups := Map(), ordered := []
+            for fold in GetKindFolds(tableItem, kind) {
                 if (groupID != "*" && fold.GroupID != groupID)
                     continue
-                ; 模块名参与标签：合并成一张表后靠模块区分来源
-                for i, item in GetFoldItems(tableItem, fold) {
-                    label := (fold.Remark != "" ? fold.Remark " · " : "") item.Remark
-                    if (label == "" || label == " · ")
-                        label := item.ID
-                    targets.Push({ID: item.ID, Label: label})
-                }
+                group := MySoftData.MacroGroups.Get(fold.GroupID, "")
+                title := Trim(fold.Remark) != "" ? fold.Remark : fold.ID
+                groups[fold.ID] := {Title: (group != "" ? group " · " : "") title, Items: [],
+                    Key: FoldKindUsesModuleKey(kind) ? FoldTriggerDisplay(fold) : ""}
+                ordered.Push(groups[fold.ID])
             }
+            for number, item in tableItem.Items {
+                if (!groups.Has(item.FoldID))
+                    continue
+                name := Trim(item.Remark) != "" ? item.Remark : item.ID
+                bucket := groups[item.FoldID]
+                detail := bucket.Key
+                if (kind == "Trigger") {
+                    switch GetMacroTriggerSymbol(tableItem, item) {
+                        case "Voice": detail := item.VoiceKeywords
+                        case "Gesture": detail := GestureDisplay(item.TK)
+                        case "String": detail := item.TK
+                        case "Normal": detail := FormatHotkeyDisplay(MySoftData.FormatJoyTriggerKey(item.TK))
+                    }
+                }
+                bucket.Items.Push({ID: item.ID, Number: number, Label: name, GroupID: item.FoldID,
+                    Group: bucket.Title, Detail: detail})
+            }
+            for bucket in ordered
+                for entry in bucket.Items
+                    targets.Push(entry)
         }
         return targets
     }
@@ -338,6 +360,7 @@ class SubMacroGui {
         this.SerialStr := cmdArr.Length >= 1 ? cmdArr[1] : AllocateCommandSerial("宏操作")
         this._ComboPush("RemarkCon", "Text", cmdArr.Length >= 2 ? cmdArr[2] : "")
         this.Data := GetMacroCMDData(this.SerialStr).Clone()
+        this._newCommand := cmdArr.Length == 0
         this.Data.MacroType := SubMacroGui.CanonicalMacroType(this.Data.MacroType)
         this._autoRemark := ReadCommandAutoRemark(this.Data, this._GenerateRemark.Bind(this))
         this.DLVariableArr := GetGuiVarArr("count")
@@ -406,20 +429,24 @@ class SubMacroGui {
             this._ComboPush(row, "Opacity", currentMacro ? "0.5" : "1")
         }
         targetID := this._syncing && this.Data.MacroType == macroType && this.Data.HasOwnProp("MacroSerial") ? this.Data.MacroSerial : ""
-        this._FillTargets(targetID)
+        this._FillTargets(targetID, this._syncing && this._newCommand)
     }
 
-    _FillTargets(targetID) {
+    _FillTargets(targetID, selectFirst := false) {
         this._targetIDs := []
-        this._ComboPush("DropDownIndexCombo", "ClearItems", "")
-        selectedIndex := -1
-        for i, item in SubMacroGui.Targets(this._targetType, this._groupID) {
+        items := SubMacroGui.Targets(this._targetType, this._groupID)
+        ; 仅新建时预选。已有目标失效或筛选后被排除时，保持空选。
+        selectedIndex := selectFirst && items.Length ? 0 : -1
+        for i, item in items {
             this._targetIDs.Push(item.ID)
-            this._ComboPush("DropDownIndexCombo", "AddItem", item.Label)
             if (item.ID == targetID)
                 selectedIndex := i - 1
         }
-        this._ComboPush("DropDownIndexCombo", "SelectedIndex", String(selectedIndex))
+        this._ComboPush("DropDownIndexCombo", "SearchItems", SubMacroGui.TargetPayload(items, selectedIndex))
+    }
+
+    static TargetPayload(items, selected) {
+        return RmtSearchCombo.Payload(items, selected, GetLang("搜索序号、宏名称或模块"))
     }
 
     _ApplyCallOptions(callKey, preferredType, loading := false) {

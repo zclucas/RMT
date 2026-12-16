@@ -1349,8 +1349,19 @@ OnSubMacro(tableItem, cmd, index) {
             if (InStr(command, "🚫") == 1)
                 continue
             cleanCommand := RMTParseErrHandle(command).cmd
-            if (StrSplit(GetLangCmd(GetCmdStr(cleanCommand), 2), "_", , 2)[1] == paramArr[1])
+            serial := StrSplit(GetLangCmd(GetCmdStr(cleanCommand), 2), "_", , 2)[1]
+            if (serial == paramArr[1])
                 throw ValueError(GetLang("目标宏包含当前调用指令，无法重复展开"))
+            ; 图形正文只保存入口。分支线程可能没有入口帧，先按条目 ID 拦截直接自调用。
+            if (IsGraphStartSerial(serial)) {
+                if (macroTableID == tableItem.ID && targetItemID == tableItem.Items[index].ID)
+                    throw ValueError(GetLang("目标宏包含当前调用指令，无法重复展开"))
+                ; A 调用 B 后，B 仍在 A 的执行上下文运行，按入口阻止嵌套回调。
+                for frame in CommandErrorContext.Frames {
+                    if (frame.table == tableItem && frame.index == index && StrSplit(frame.cmd, "_", , 2)[1] == serial)
+                        throw ValueError(GetLang("目标宏包含当前调用指令，无法重复展开"))
+                }
+            }
         }
         if (commands.Length == 0 || count == 1)
             return commands

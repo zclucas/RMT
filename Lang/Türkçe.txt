@@ -4198,3 +4198,6 @@ UTC=UTC
 更新日期=Güncelleme
 请选择知识库以外的目录=Bilgi tabanının dışında bir klasör seçin.
 没有可导入的知识库文件=İçe aktarılabilecek desteklenen dosya yok.
+
+没有匹配项=Eşleşme yok
+搜索序号、宏名称或模块=Numara, makro adı veya modül ara

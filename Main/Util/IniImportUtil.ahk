@@ -628,18 +628,20 @@ IniImport_MigrateMacroRefs(settingDir, tables, legacyKv) {
         symbol := MacroTypeSymbol(data.MacroType)
         idx := 0
         tb := bySymbol.Get(symbol, "")
-        if (tb) {
+        ; 1.2.2 的未选目标仍可能携带默认 Index=1，不允许按位置绑定第一条宏。
+        oldSerial := data.HasOwnProp("MacroSerial") ? String(data.MacroSerial) : ""
+        unselected := data.HasOwnProp("MacroSerial") && (oldSerial == "" || oldSerial == "-1")
+        if (tb && !unselected) {
             indices := serialIndices[symbol]
-            oldSerial := data.HasOwnProp("MacroSerial") ? String(data.MacroSerial) : ""
             oldIndex := data.HasOwnProp("Index") && IsInteger(data.Index) ? Integer(data.Index) : 0
             serials := serialLists[symbol]
             if (fullLists[symbol] && oldSerial != "" && oldIndex > 0 && serials.Has(oldIndex) && serials[oldIndex] == oldSerial)
                 idx := oldIndex
             else if (oldSerial != "")
                 idx := indices.Get(oldSerial, 0)
-            ; 重复时间戳必须由匹配的旧索引消歧，不能退回任意同号宏或冲突位置。
-            ambiguous := oldSerial != "" && indices.Has(oldSerial) && indices[oldSerial] == 0
-            if (!idx && !ambiguous && (fullLists[symbol] || (!data.HasOwnProp("MacroSerial") && indices.Count == 0)))
+            ; 双方都有序列号时，以身份为准。已删除或无法消歧的目标不能按原位置重绑。
+            if (!idx && (oldSerial == "" || indices.Count == 0)
+                && (fullLists[symbol] || (!data.HasOwnProp("MacroSerial") && indices.Count == 0)))
                 idx := oldIndex
         }
         if (!tb || idx < 1 || idx > tb.Items.Length) {

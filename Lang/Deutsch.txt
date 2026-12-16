@@ -4197,3 +4197,6 @@ Excel 的 AHK 兼容方式需要安装 Microsoft Excel；也可在设置中改�
 更新日期=Aktualisiert am
 请选择知识库以外的目录=Wählen Sie einen Ordner außerhalb der Wissensdatenbank.
 没有可导入的知识库文件=Keine unterstützten Dateien zum Importieren.
+
+没有匹配项=Keine Treffer
+搜索序号、宏名称或模块=Nummer, Makroname oder Modul suchen

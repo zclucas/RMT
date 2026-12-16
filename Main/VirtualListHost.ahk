@@ -50,6 +50,10 @@ class VirtualListHost {
         tag := this._dlgTag
         this._dlgFn := ""
         this._dlgTag := ""
+        this._RunDialog(tag, fn)
+    }
+
+    _RunDialog(tag, fn) {
         if (!IsObject(fn) || !HasMethod(fn, "Call"))
             return
         try {
@@ -377,7 +381,13 @@ class VirtualListHost {
                     this._DeferDialog("NetHelp", OnItemNetworkHelp.Bind(tableItem, idx))
                 ; 宏设置 / 编辑都会弹 XAML 窗；须离开 VL_CLICK 后再开，否则宿主会直接退出。
                 case "Setting": this._DeferDialog("Setting", this._OpenItemSetting.Bind(this, tableItem, t, idx))
-                case "Edit": this._DeferDialog("Edit", this._OpenItemEdit.Bind(this, tableItem, t, idx))
+                case "Edit":
+                    ; 不同宏的编辑请求各自保留，不能由后一次点击覆盖前一次。
+                    item := GetItemByIndex(tableItem, idx)
+                    if (!item)
+                        return
+                    edit := this._OpenItemEdit.Bind(this, tableItem, item.ID)
+                    SetTimer(ObjBindMethod(this, "_RunDialog", "Edit", edit), -1)
                 case "Forbid": OnItemForbidToggle(tableItem, idx, event)
                 ; 复制/删除会弹 XAML 窗；必须离开 VL_CLICK/WM_COPYDATA 后再弹。
                 ; BoundFunc 挂在 this 上，避免匿名闭包被回收导致定时器不触发（点了没反应、也没日志）。
@@ -413,7 +423,10 @@ class VirtualListHost {
         OnItemEditMacroSetting(tableItem, idx)
     }
 
-    _OpenItemEdit(tableItem, t, idx) {
+    _OpenItemEdit(tableItem, itemID) {
+        idx := GetItemIndexInTable(tableItem, itemID)
+        if (!idx)
+            return
         (GetItemFoldData(tableItem, idx).kind == "Replace" ? OnItemEditReplaceKey : OnItemEditMacro)(tableItem, idx)
     }
 
