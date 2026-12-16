@@ -4199,3 +4199,24 @@ Excel 的 AHK 兼容方式需要安装 Microsoft Excel；也可在设置中改�
 
 没有匹配项=No matches
 搜索序号、宏名称或模块=Search by number, macro name or module
+涂抹忽略区域=Paint Ignore Area
+擦除忽略蒙版=Erase Ignore Mask
+撤回上一次忽略涂抹=Undo Last Ignore Stroke
+生成透明底 PNG，存为新文件（分辨率 = 第 1 张样本）=Generate transparent PNG as new file (resolution = 1st sample)
+缩放设置=Scale Settings
+目标宽度=Target Width
+目标高度=Target Height
+应用缩放=Apply Scale
+旋转设置=Rotate Settings
+逆时针旋转 90°=Rotate 90° CCW
+顺时针旋转 90°=Rotate 90° CW
+旋转 180°=Rotate 180°
+翻转设置=Flip Settings
+水平=Horizontal
+垂直=Vertical
+换色=Color Replace
+颜色替换设置=Color Replace Settings
+原色 HEX（如 FFFFFF）=Source HEX (e.g. FFFFFF)
+目标色 HEX，留空为透明=Target HEX (blank for transparent)
+颜色容差 0~255=Color Tolerance 0~255
+应用颜色替换=Apply Color Replace
