@@ -381,6 +381,8 @@
         } finally {
             this._setModLock := false
         }
+        if (modId == "hk3")
+            MacroDebugHotkeys.Refresh()
         if (modId == "aiAssist")
             MainSoftData.AiModelList := ""
         if (modId == "translate")
@@ -686,6 +688,8 @@
         AfterSure(*) {
             newVal := keyCon.Value
             MainSoftData.%fieldName% := newVal
+            if (InStr(fieldName, "Debug") == 1)
+                MacroDebugHotkeys.Refresh()
             try this.ui.Update("Val_" fieldName, "Text", (newVal == "" ? GetLang("无") : FormatHotkeyDisplay(newVal)))
             if (fieldName == "L2dMascotHotkey") {
                 BindL2dMascotHotkey()

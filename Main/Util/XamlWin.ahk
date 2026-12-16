@@ -430,7 +430,7 @@ class XamlWin {
     }
 
     ; fill：Show 前入队内容的回调（Func / BoundFunc / 有 Call 的对象）
-    static Open(ui, fill := "", ownerHwnd := "", activate := true, waitMs := 0) {
+    static Open(ui, fill := "", ownerHwnd := "", waitMs := 0) {
         if (!IsObject(ui))
             return false
         RmtTaskbarIdentity.Prepare(ui)
@@ -456,15 +456,15 @@ class XamlWin {
         if (ownerHwnd != "")
             ui.ownerHwnd := ownerHwnd
         ui.Show()
-        ok := XamlWin.WaitHwnd(ui, ownerHwnd, activate, waitMs)
+        ok := XamlWin.WaitHwnd(ui, ownerHwnd, waitMs)
         if (ok && ui.HasProp("_modalStack"))
             XamlWin._ArmModalGuard(ui)
         return ok
     }
 
-    ; 句柄就绪后的窗口修饰：属主、任务栏位置、激活、独立性兜底。
+    ; 句柄就绪后校正属主和任务栏样式。
     ; 返回 false 表示句柄尚未就绪。Open/WaitHwnd 与 OpenNoWait 共用此实现。
-    static _ApplyChrome(ui, ownerHwnd := "", activate := true) {
+    static _ApplyChrome(ui, ownerHwnd := "") {
         if (!IsObject(ui) || !ui.HasProp("wpfHwnd") || !ui.wpfHwnd)
             return false
         ; 保留实际属主，供关闭与激活逻辑使用。
@@ -493,11 +493,7 @@ class XamlWin {
                     , "Int", 0, "Int", 0, "Int", 0, "Int", 0, "UInt", 0x37)
             }
         }
-        if (activate) {
-            ; daemon 的 Show 已完成窗口激活，此时窗口已显示；AHK 再同步调用
-            ; SetForegroundWindow / WinActivate 属重复操作，且跨进程调用耗时约 125ms。
-            XamlWin._DeferActivate(ui)
-        }
+        ; 同步和异步开窗统一由 RmtFirstFrame 揭盖时前置，旧窗口不能再用定时器抢回焦点。
         return true
     }
 
@@ -537,14 +533,14 @@ class XamlWin {
     }
 
     static _OnLoadedNoWait(ui, ownerHwnd, state, ctrlName, eventName) {
-        try XamlWin._ApplyChrome(ui, ownerHwnd, false)
+        try XamlWin._ApplyChrome(ui, ownerHwnd)
         if (IsObject(ui) && ui.HasProp("_modalStack") && ui._modalStack)
             try XamlWin._ArmModalGuard(ui)
     }
 
     ; timeoutMs 只在「首次建窗」这类需要等引擎冷启动的场合显式给：默认 2 秒是按热引擎
     ; （daemon 已就绪、WPF 已初始化）算的，新机器上第一扇窗要等 WPF 首次初始化，2 秒不够。
-    static WaitHwnd(ui, ownerHwnd := "", activate := true, timeoutMs := 0) {
+    static WaitHwnd(ui, ownerHwnd := "", timeoutMs := 0) {
         if (!IsObject(ui))
             return false
         ui._modalOwner := ownerHwnd
@@ -553,30 +549,13 @@ class XamlWin {
             timeoutMs := 2000
         deadline := A_TickCount + timeoutMs
         loop {
-            if (XamlWin._ApplyChrome(ui, ownerHwnd, activate))
+            if (XamlWin._ApplyChrome(ui, ownerHwnd))
                 return true
             if (A_TickCount >= deadline)
                 return false
             ; 前 40 轮 5ms、之后 20ms：Sleep 的实际粒度常被系统 timer 分辨率拉到 15ms 以上，
             ; 而窗口句柄通常在 200~700ms 才由 daemon 回传，密集探测能省掉「多睡一轮」的延迟
             Sleep(A_Index <= 40 ? 5 : 20)
-        }
-    }
-
-    ; 开窗不在这里同步激活，交给消息循环下一轮再看（见 WaitHwnd 里的说明）。
-    static _DeferActivate(ui) {
-        SetTimer(ObjBindMethod(XamlWin, "_DoDeferActivate", ui), -1)
-    }
-
-    static _DoDeferActivate(ui) {
-        try {
-            if (!IsObject(ui) || !ui.HasProp("wpfHwnd") || !ui.wpfHwnd)
-                return
-            hw := ui.wpfHwnd
-            if (DllCall("user32\GetForegroundWindow", "Ptr") == hw)
-                return
-            ; 前台切换可异步完成，也可能被系统拒绝。只请求一次，避免轮询阻塞调用方。
-            DllCall("user32\SetForegroundWindow", "Ptr", hw)
         }
     }
 }

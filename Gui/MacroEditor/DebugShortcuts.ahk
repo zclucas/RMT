@@ -65,3 +65,49 @@
     _DebugRunLabel() {
         return GetLang("运行") " (" FormatHotkeyDisplay(this._GetRunAllHotkey()) ")"
     }
+
+    ; 调试浮窗只接管调试命令，编辑、剪贴板和关闭快捷键仍由前台窗口处理。
+    _DebugBindings() {
+        bindings := Map(), seen := Map()
+        ; 同一按键延续原菜单顺序，前缀和大小写不改变优先级。
+        Add(key, method) {
+            id := StrLower(LTrim(key, "$~"))
+            if (id == "" || seen.Has(id))
+                return
+            seen[id] := true
+            bindings[key] := method
+        }
+        Add(this._GetContinueHotkey(), "_ContinueLabel")
+        Add(this._GetStepOverHotkey(), "_StepOverLabel")
+        Add(this._GetStepIntoHotkey(), "_StepIntoLabel")
+        Add(this._GetStepOutHotkey(), "_StepOutLabel")
+        Add(this._GetRunToCursorHotkey(), "_RunToCursorLabel")
+        Add("$" LTrim(this._GetToggleSkipHotkey(), "$"), "_ToggleSkipLabel")
+        Add(this._GetRunAllHotkey(), "_DebugRunLabel")
+        return bindings
+    }
+
+    _BindDebugHotkeys(refresh := false) {
+        hwnd := this.Hwnd()
+        if (!hwnd)
+            return
+        this._hkIds := WinHotkey.Register(this._EditorHotkeys(!this._sideMode), ObjBindMethod(this, "_OnHotkey"), hwnd)
+        if (refresh && !this._sideMode) {
+            for action in MacroDebugToolbar.Actions {
+                if (action.label != "")
+                    try this.ui.Update("Menu" action.name, "Header", MacroDebugToolbar.Label(this, action.label))
+            }
+            try this.ui.Update("MenuToggleSkip", "Header", this._ToggleSkipLabel())
+            try this.ui.Update("MenuDebugRun", "Header", this._DebugRunLabel())
+        }
+    }
+
+    _EditorHotkeys(standalone := false) {
+        keys := []
+        for key in this._DebugBindings()
+            keys.Push(key)
+        keys.Push("$Delete", "$^c", "$^v", "$^z", "$^y")
+        if (standalone)
+            keys.Push("$!F4")
+        return keys
+    }

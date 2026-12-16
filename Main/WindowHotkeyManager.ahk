@@ -73,6 +73,9 @@ class WinHotkey {
         selected := ""
         latestOrder := 0
         for candidate, entry in WinHotkey._ahkHkEntries {
+            ; 后打开的编辑器也应优先处理自己的前台快捷键。
+            if (!IsObject(entry.condition) && LTrim(entry.key, "$~") = LTrim(key, "$~") && WinActive(entry.winTitle))
+                return false
             if (entry.key != key || !IsObject(entry.condition) || !WinExist(entry.winTitle))
                 continue
             if (WinActive(entry.winTitle))
@@ -85,6 +88,10 @@ class WinHotkey {
         return selected == token
     }
 
+    ; 单独 Off 仍会长期持有绑定的浮窗和编辑器。停用时一并替换回调。
+    static _Inactive(*) {
+    }
+
     ; 注销指定 ID/Token 的键盘热键
     static UnregisterId(id) {
         if (Type(id) == "String" && SubStr(id, 1, 4) == "ahk:") {
@@ -95,7 +102,7 @@ class WinHotkey {
                     HotIf(entry.condition)
                 else
                     HotIfWinActive(entry.winTitle)
-                try Hotkey(entry.key, "Off")
+                try Hotkey(entry.key, WinHotkey._Inactive, "Off")
                 HotIf()  ; 复位上下文
                 WinHotkey._ahkHkEntries.Delete(id)
             }
