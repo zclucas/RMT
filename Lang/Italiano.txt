@@ -871,6 +871,14 @@ Interception 安装失败，可手动运行 Plugins/AhiDriver/installer/安装�
 请选择 .rmt 文件！=Selezionare il file .rmt!
 请选择按键！=Seleziona una chiave!
 请选择若梦兔软件下Setting配置文件。=Selezionare il file di impostazione RMT.
+目标标记=Evidenzia celle
+标记类别=Evidenzia se
+符合条件=Corrisponde
+不符合条件=Non corrisponde
+换色范围=Applica a
+整行=Intera riga
+背景色应为 #RRGGBB。=Il colore di sfondo deve essere nel formato #RRGGBB.
+Excel 标记区域无效。=Intervallo Excel da evidenziare non valido.
 读取Excel=Leggi Excel
 读取全部内容=Leggi tutto
 读取失败：=Leggere il fallimento:

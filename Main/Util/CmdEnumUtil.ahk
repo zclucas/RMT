@@ -406,7 +406,10 @@ CmdEnumNorm(cmd, Data) {
                 Data.OperType := types.Has(key) ? types[key] : FileIONormType(Data.OperType)
             }
             CmdEnumSetKey(Data, "OperMode", ["读取全部内容", "逐行读取", "指定行", "覆盖写入", "追加写入", "追加写入-行", "行号自增",
-                "单元格", "指定列", "指定区域-行", "指定区域-列", "列号自增"])
+                "单元格", "指定列", "指定区域-行", "指定区域-列", "列号自增", "数值", "文本", "正则匹配"])
+            CmdEnumSetKey(Data, "MarkScope", ["单元格", "整行"])
+            CmdEnumSetKey(Data, "MarkWhen", ["符合条件", "不符合条件"])
+            CmdEnumSetKey(Data, "MarkOperator", ["等于", "不等于", "大于", "大于等于", "小于", "小于等于", "包含", "不包含", "开头是", "结尾是", "为空", "不为空"])
         case "文本处理":
             textTypes := TextOpsTypeNames()
             CmdEnumSetKey(Data, "Type", textTypes)

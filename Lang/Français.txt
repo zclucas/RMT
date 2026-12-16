@@ -871,6 +871,14 @@ Interception 安装失败，可手动运行 Plugins/AhiDriver/installer/安装�
 请选择 .rmt 文件！= Sélectionnez le fichier .rmt !
 请选择按键！= Sélectionnez une clé !
 请选择若梦兔软件下Setting配置文件。= Sélectionnez le fichier de réglage RMT.
+目标标记=Surligner les cellules
+标记类别=Surligner si
+符合条件=Correspondance
+不符合条件=Aucune correspondance
+换色范围=Appliquer à
+整行=Ligne entière
+背景色应为 #RRGGBB。=La couleur de fond doit être au format #RRGGBB.
+Excel 标记区域无效。=Plage Excel à surligner non valide.
 读取Excel= Lire Excel
 读取全部内容= Lire tout
 读取失败：=La lecture a échoué :

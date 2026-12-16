@@ -126,7 +126,7 @@ class AiInstructionBuilder {
             case "后台鼠标":
                 help["coordinates"] := "客户区坐标。MouseMoveMode=绝对移动/相对移动；相对移动和普通拖拽从该宏上次后台位置开始，首次从系统光标映射的客户区位置开始。A到B拖拽用PosVarX/Y为起点、EndPosVarX/Y为终点，忽略相对模式；Speed为0~100，100瞬移。MouseType=光标只移动；滚轮用ScrollV/ScrollH。"
             case "Excel","文件读写":
-                help["excel"] := "OperType=写入Excel/读取Excel；单元格模式用FilePath、NameOrSerial（工作表名或1起序号）、RowVar、ColVar，写入Content，读取SaveName。指定区域用RowEndVar/ColEndVar、ArrName或SaveName，数组模式读回数组。"
+                help["excel"] := "OperType=写入Excel/读取Excel/目标标记；单元格模式用FilePath、NameOrSerial（工作表名或1起序号）、RowVar、ColVar，写入Content，读取SaveName。指定区域用RowEndVar/ColEndVar、ArrName或SaveName，数组模式读回数组。目标标记用起止行列，OperMode=数值/文本/正则匹配，MarkOperator为比较条件，MarkValue为匹配值或正则，MarkWhen=符合条件/不符合条件，MarkScope=单元格/整行，MarkColor=#RRGGBB。"
             case "抓图":
                 help["output"] := "抓图指令自动保存到当前配置Images目录；ResultSaveName是输出文件路径变量，并非自定义文件名。读取该变量验证真实文件，勿猜路径。窗口抓图需WinInfo，坐标按客户区；屏幕抓图为屏幕像素。"
             case "AI判断":
@@ -198,8 +198,10 @@ class AiInstructionBuilder {
         if (name == "抓图")
             choices["ScreenShotType"] := ["屏幕抓图","窗口抓图"]
         if (name == "文件读写" || name == "Excel") {
-            choices["OperType"] := ["读取文件","写入文件","读取Excel","写入Excel"]
-            choices["OperMode"] := ["读取全部内容","逐行读取","指定行","覆盖写入","追加写入","追加写入-行","行号自增","单元格","指定列","列号自增","指定区域-行","指定区域-列"]
+            choices["OperType"] := ["读取文件","写入文件","读取Excel","写入Excel","目标标记"]
+            choices["OperMode"] := ["读取全部内容","逐行读取","指定行","覆盖写入","追加写入","追加写入-行","行号自增","单元格","指定列","列号自增","指定区域-行","指定区域-列",ExcelMark.Modes*]
+            choices["MarkWhen"] := ExcelMark.Categories
+            choices["MarkScope"] := ExcelMark.Scopes
         }
         if (AiMacroEdit.IsSearch(name)) {
             choices["SearchMode"] := name == "搜索Combo" ? [2] : [0,1]

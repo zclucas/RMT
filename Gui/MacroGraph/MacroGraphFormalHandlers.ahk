@@ -408,7 +408,7 @@ class MacroGraphFormalHandlersMixin {
         ot := otTxt != "" ? FileIONormType(otTxt) : ""
         modeItems := ot != "" ? this._FormalFileIOOperModes(ot) : []
         omTxt := this._ComboText("FIOModeCmb_" id, unset, modeItems)
-        om := omTxt != "" ? GetLangKey(omTxt) : ""
+        om := ot == "目标标记" ? GetConfigKey(omTxt, ExcelMark.Modes) : GetLangKey(omTxt)
         sn := ""
         if (this.ui != "") {
             sn := this.ui.Query("FIOSave_" id ">Text")
@@ -426,7 +426,7 @@ class MacroGraphFormalHandlersMixin {
         if (ot == "")
             return
         modeItems := this._FormalFileIOOperModes(ot)
-        om := modeItems.Length > 0 ? GetLangKey(modeItems[1]) : "单元格"   ; 切类型 → 模式回到第一个
+        om := FileIODefaultMode(ot)   ; 切类型 → 模式回到第一个
         if (this.ui != "") {
             this.ui.Update("FIOModeCmb_" id, "ClearItems", "")
             for it in modeItems
@@ -1356,14 +1356,17 @@ class MacroGraphFormalHandlersMixin {
         }
         ot := FileIONormType(ot)
         IsRead := FileIOIsReadType(ot)
-        IsWrite := !IsRead
+        isMark := ot == "目标标记"
+        IsWrite := !IsRead && !isMark
         IsExcel := FileIOIsExcelType(ot)
         IsText := FileIOIsTextType(ot)
         IsExcelRange := IsExcel && (om == "指定行" || om == "指定列" || om == "指定区域-行" || om == "指定区域-列")
         HasTextRow := IsText && (om == "指定行" || om == "逐行读取" || om == "行号自增")
-        HasRegion := IsRead && (om == "指定区域-行" || om == "指定区域-列")
+        HasRegion := isMark || IsRead && (om == "指定区域-行" || om == "指定区域-列")
         HasWriteContent := IsWrite && !IsExcelRange
         HasWriteArr := IsWrite && IsExcelRange
+        this._FormalSetVis(id, "FIOModeRow_" id, !isMark)
+        this._FormalSetVis(id, "FIOMarkEdit_" id, isMark)
         this._FormalSetVis(id, "FIOSheetRow_" id, IsExcel)
         this._FormalSetVis(id, "FIOEncRow_" id, IsText)
         this._FormalSetVis(id, "FIORowRow_" id, IsExcel)

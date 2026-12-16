@@ -228,15 +228,17 @@ CommandDefaultRules(cmd, data, defaults) {
             use("Options", value("Type") == "选择" || value("Type") == "多选")
         case "文件读写", "Excel":
             kind := value("OperType")
-            excel := InStr(kind, "Excel") != 0
+            mark := kind == "目标标记"
+            excel := mark || InStr(kind, "Excel") != 0
+            use("MarkOperator MarkValue MarkWhen MarkScope MarkColor", mark)
             read := InStr(kind, "读取") != 0
             mode := value("OperMode")
             range := mode == "指定区域-行" || mode == "指定区域-列"
             use("Encoding", !excel)
             use("TextRowVar", !excel && (mode == "指定行" || mode == "逐行读取" || mode == "行号自增"))
             use("NameOrSerial RowVar ColVar", excel)
-            use("RowEndVar ColEndVar", excel && read && range)
-            use("Content", !read && (!excel || !range))
+            use("RowEndVar ColEndVar", mark || (excel && read && range))
+            use("Content", !mark && !read && (!excel || !range))
             use("ArrName", !read && excel && range)
             use("SaveName", read)
             use("SaveType", false)

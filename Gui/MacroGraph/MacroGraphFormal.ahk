@@ -172,6 +172,7 @@ class MacroGraphFormalMixin {
         m := Map(
             GetLang("读取Excel"), GetLangArr(["单元格", "指定行", "指定列", "指定区域-行", "指定区域-列"]),
             GetLang("写入Excel"), GetLangArr(["单元格", "行号自增", "列号自增", "指定区域-行", "指定区域-列"]),
+            GetLang("目标标记"), GetLangArr(ExcelMark.Modes),
             GetLang("读取文件"), textModes,
             GetLang("写入文件"), writeModes,
             GetLang("读取文本文件"), textModes,
@@ -919,16 +920,20 @@ class MacroGraphFormalMixin {
         st := d.HasOwnProp("saveType") ? d.saveType : "变量"
         sn := d.HasOwnProp("saveName") ? d.saveName : "Data"
         IsRead := FileIOIsReadType(ot)
-        IsWrite := !IsRead
+        isMark := ot == "目标标记"
+        IsWrite := !IsRead && !isMark
         IsExcel := FileIOIsExcelType(ot)
         IsText := FileIOIsTextType(ot)
         IsExcelRange := IsExcel && (om == "指定行" || om == "指定列" || om == "指定区域-行" || om == "指定区域-列")
         HasTextRow := IsText && (om == "指定行" || om == "逐行读取" || om == "行号自增")
-        HasRegion := IsRead && (om == "指定区域-行" || om == "指定区域-列")
+        HasRegion := isMark || IsRead && (om == "指定区域-行" || om == "指定区域-列")
         HasWriteContent := IsWrite && !IsExcelRange
         HasWriteArr := IsWrite && IsExcelRange
-        this._AddComboRow(body, "FIOTypeRow_" id, GetLang("文件操作"), "FIOTypeCmb_" id, operTypes, this._IndexInLangArr(operTypes, GetLang(ot)), true, true, lw, cw)
-        this._AddComboRow(body, "FIOModeRow_" id, GetLang("读写模式"), "FIOModeCmb_" id, modeItems, this._IndexInLangArr(modeItems, GetLang(om)), true, true, lw, cw)
+        this._AddComboRow(body, "FIOTypeRow_" id, GetLang(IsExcel ? "操作类型" : "文件操作"), "FIOTypeCmb_" id, operTypes, this._IndexInLangArr(operTypes, GetLang(ot)), true, true, lw, cw)
+        this._AddComboRow(body, "FIOModeRow_" id, GetLang("读写模式"), "FIOModeCmb_" id, modeItems, this._IndexInLangArr(modeItems, GetLang(om)), !isMark, true, lw, cw)
+        ; 条件与颜色通过完整编辑器一起校验，避免切换模式后保留无效的运算符。
+        this._ApplyActionBtnStyle(body.Add("Button").Name("FIOMarkEdit_" id).Content(GetLang("编辑") " · " GetLang("目标标记"))
+            .Height(24).Margin("0,5,0,0").Visibility(isMark ? "Visible" : "Collapsed"))
         ; 路径行：输入框 + 文件按钮（无标签，与运行节点一致）
         fioPathRow := body.Add("StackPanel").Name("FIOPathRow_" id).Orientation("Horizontal").Margin("0,5,0,0")
         fioPathRow.Add("TextBox").Name("FIOPath_" id).Text(fp).Width(cw + 25).Height("22").MinHeight("0").FontSize("12").Padding("4,0").VerticalContentAlignment("Center")
@@ -1681,6 +1686,7 @@ class MacroGraphFormalMixin {
             hField := this._OnFIOField.Bind(this, id)
             this._FormalTrackCombo(id, "FIOTypeCmb", hType, runtime)
             this._FormalTrackCombo(id, "FIOModeCmb", hMode, runtime)
+            this._BindCtrl("FIOMarkEdit_" id, "Click", (*) => this.OpenNodeEditor(id), runtime)
             this._BindCtrl("FIOPathBrowse_" id, "Click", this._OnFIOPathBrowse.Bind(this, id), runtime)
             this._FormalTrackField(id, "FIOPath", hField, runtime)
             this._FormalTrackField(id, "FIOSheet", hField, runtime)

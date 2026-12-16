@@ -29,6 +29,7 @@ class FileIOGui {
             GetLangArr(["单元格", "指定行", "指定列", "指定区域-行", "指定区域-列"]),
             GetLang("写入Excel"),
             GetLangArr(["单元格", "行号自增", "列号自增", "指定区域-行", "指定区域-列"]),
+            GetLang("目标标记"), GetLangArr(ExcelMark.Modes),
             GetLang("读取文件"), textModes,
             GetLang("写入文件"), writeModes,
             GetLang("读取文本文件"), textModes,
@@ -95,50 +96,61 @@ class FileIOGui {
 
         ; === 内容：Excel/区域/写入行 Auto（Collapsed 收 0）；* 吸余高，确定贴底 ===
         body := main.Add("Grid").Grid_Row(1).Margin("16,10,16,12").ClipToBounds("False")
-        body.Rows("36", "36", "36", "36", "Auto", "Auto", "Auto", "Auto", "*", "44")
+        excel := this.CmdKey == "Excel"
+        body.Rows("36", excel ? "Auto" : "36", "36", "36", "Auto", "Auto", "Auto", "Auto", "*", "44")
         body.Cols(CmdEditorForm.PairColumns()*)
 
-        ; 行0：备注（白底，内边距与下拉框一致）
-        CmdEditorForm.Label(body, "备注").Grid_Row(0).Grid_Column(0).VerticalAlignment("Center")
-        body.Add("TextBox").Grid_Row(0).Grid_Column(1).Name("RemarkCon").Style("{StaticResource RmtSingleLineTextBox}").Height(26).MinHeight(26).MaxHeight(26).VerticalAlignment("Center")
+        ; Excel 首行并排放操作类型和备注。普通文件保留原来的编码栏。
+        remarkCol := excel ? 3 : 0
+        CmdEditorForm.Label(body, "备注").Grid_Row(0).Grid_Column(remarkCol).VerticalAlignment("Center")
+        body.Add("TextBox").Grid_Row(0).Grid_Column(remarkCol + 1).Name("RemarkCon").Style("{StaticResource RmtSingleLineTextBox}").Height(26).MinHeight(26).MaxHeight(26).VerticalAlignment("Center")
             .VerticalContentAlignment("Center").Padding("2,0")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
 
-        ; 行1：文件操作 + 文件编码
-        CmdEditorForm.Label(body, "文件操作").Grid_Row(1).Grid_Column(0).VerticalAlignment("Center")
-        ot := body.Add("ComboBox").Grid_Row(1).Grid_Column(1).Name("OperTypeCombo").Height(26).MinHeight(26).VerticalAlignment("Center")
+        typeRow := excel ? 0 : 1
+        CmdEditorForm.Label(body, excel ? "操作类型" : "文件操作").Grid_Row(typeRow).Grid_Column(0).VerticalAlignment("Center")
+        ot := body.Add("ComboBox").Grid_Row(typeRow).Grid_Column(1).Name("OperTypeCombo").Height(26).MinHeight(26).VerticalAlignment("Center")
         for t in this._OperTypes()
             ot.Add("ComboBoxItem").Content(t)
-        encRow := body.Add("Grid").Name("EncodingRow").Grid_Row(1).Grid_Column(3).Grid_ColumnSpan(2).Visibility("Collapsed")
+        encRow := body.Add("Grid").Name("EncodingRow").Height(36).Grid_Row(1).Grid_Column(3).Grid_ColumnSpan(2).Visibility("Collapsed")
         encRow.Cols(CmdEditorForm.LabelWidth(), "*")
         CmdEditorForm.Label(encRow, "文件编码").Grid_Column(0).VerticalAlignment("Center")
         encRow.Add("ComboBox").Grid_Column(1).Name("EncodingCombo").Height(26).MinHeight(26).VerticalAlignment("Center")
 
         ; 行2：文件路径 + 选择文件
         CmdEditorForm.Label(body, "文件路径").Grid_Row(2).Grid_Column(0).VerticalAlignment("Center")
-        body.Add("ComboBox").Grid_Row(2).Grid_Column(1).Grid_ColumnSpan(3).Name("FilePathCombo").Height(26).MinHeight(26).IsEditable("True").VerticalAlignment("Center")
-        CmdEditorForm.TextButton(body, "BtnSelectFile", "选择文件").Grid_Row(2).Grid_Column(4).VerticalAlignment("Center").HorizontalAlignment("Left").Margin("8,0,0,0")
+        pathRow := body.Add("Grid").Grid_Row(2).Grid_Column(1).Grid_ColumnSpan(4)
+        pathRow.Cols("*", excel ? "Auto" : CmdEditorForm.FieldWidth)
+        pathRow.Add("ComboBox").Grid_Column(0).Name("FilePathCombo").Height(26).MinHeight(26).IsEditable("True").VerticalAlignment("Center")
+        if (excel)
+            CmdEditorForm.IconButton(pathRow, "BtnSelectFile", 0xE8E5, "选择文件").Grid_Column(1).Margin("8,0,0,0")
+                .SetProp("AutomationProperties.Name", GetLang("选择文件"))
+        else
+            CmdEditorForm.TextButton(pathRow, "BtnSelectFile", "选择文件").Grid_Column(1).VerticalAlignment("Center").HorizontalAlignment("Left").Margin("8,0,0,0")
 
         ; 行3：操作模式 + 行号
-        CmdEditorForm.Label(body, "读写模式").Grid_Row(3).Grid_Column(0).VerticalAlignment("Center")
+        CmdEditorForm.Label(body, "匹配方式").Name("MatchLabel").Grid_Row(3).Grid_Column(0).VerticalAlignment("Center")
+        CmdEditorForm.Label(body, "读写模式").Name("ModeLabel").Grid_Row(3).Grid_Column(0).VerticalAlignment("Center")
         body.Add("ComboBox").Grid_Row(3).Grid_Column(1).Name("OperModeCombo").Height(26).MinHeight(26).VerticalAlignment("Center")
         textRow := body.Add("Grid").Name("TextRowRow").Grid_Row(3).Grid_Column(3).Grid_ColumnSpan(2).Visibility("Collapsed")
         textRow.Cols(CmdEditorForm.LabelWidth(), "*")
         CmdEditorForm.Label(textRow, "行号").Grid_Column(0).VerticalAlignment("Center")
         textRow.Add("ComboBox").Grid_Column(1).Name("TextRowCombo").Height(26).MinHeight(26).IsEditable("True").VerticalAlignment("Center")
 
-        ; 行4：表名或序号 / 表格行号 / 表格列号（两行，避免裁切）
+        ; 工作表与文本行号按操作类型互斥，共用读写模式右侧的位置。
+        CmdEditorForm.Label(body, "表名或序号").Name("SheetLabel").Grid_Row(3).Grid_Column(3)
+            .ToolTip(GetLang("填工作表名称，或从 1 开始的工作表序号。")).VerticalAlignment("Center").Visibility("Collapsed")
+        body.Add("ComboBox").Grid_Row(3).Grid_Column(4).Name("NameOrSerialCon").Height(26).MinHeight(26)
+            .IsEditable("True").VerticalAlignment("Center").Visibility("Collapsed")
+
         excelRow := body.Add("Grid").Name("ExcelRow").Grid_Row(4).Grid_ColumnSpan(5)
-            .Height(72).MinHeight(72).Visibility("Collapsed")
-        excelRow.Rows("36", "36")
+            .Height(36).MinHeight(36).Visibility("Collapsed")
         excelRow.Cols(CmdEditorForm.PairColumns()*)
-        CmdEditorForm.Label(excelRow, "表名或序号").Grid_Row(0).Grid_Column(0).ToolTip(GetLang("填工作表名称，或从 1 开始的工作表序号。")).VerticalAlignment("Center")
-        excelRow.Add("TextBox").Grid_Row(0).Grid_Column(1).Name("NameOrSerialCon").Style("{StaticResource RmtSingleLineTextBox}").Height(26).MinHeight(26).VerticalAlignment("Center")
-        CmdEditorForm.Label(excelRow, "表格行号").Grid_Row(0).Grid_Column(3).VerticalAlignment("Center")
-        excelRow.Add("ComboBox").Grid_Row(0).Grid_Column(4).Name("RowCombo").Height(26).MinHeight(26).IsEditable("True").VerticalAlignment("Center")
-        CmdEditorForm.Label(excelRow, "表格列号").Grid_Row(1).Grid_Column(0).VerticalAlignment("Center")
-        excelRow.Add("ComboBox").Grid_Row(1).Grid_Column(1).Name("ColCombo").Height(26).MinHeight(26).IsEditable("True").VerticalAlignment("Center")
+        CmdEditorForm.Label(excelRow, "表格行号").Grid_Column(0).VerticalAlignment("Center")
+        excelRow.Add("ComboBox").Grid_Column(1).Name("RowCombo").Height(26).MinHeight(26).IsEditable("True").VerticalAlignment("Center")
+        CmdEditorForm.Label(excelRow, "表格列号").Grid_Column(3).VerticalAlignment("Center")
+        excelRow.Add("ComboBox").Grid_Column(4).Name("ColCombo").Height(26).MinHeight(26).IsEditable("True").VerticalAlignment("Center")
 
         ; 行5：终止行号 + 终止列号
         regionRow := body.Add("Grid").Name("RegionRow").Grid_Row(5).Grid_ColumnSpan(5)
@@ -148,6 +160,24 @@ class FileIOGui {
         regionRow.Add("ComboBox").Grid_Column(1).Name("RowEndCombo").Height(26).MinHeight(26).IsEditable("True").VerticalAlignment("Center")
         CmdEditorForm.Label(regionRow, "终止列号").Grid_Column(3).VerticalAlignment("Center")
         regionRow.Add("ComboBox").Grid_Column(4).Name("ColEndCombo").Height(26).MinHeight(26).IsEditable("True").VerticalAlignment("Center")
+
+        mark := body.Add("Grid").Name("MarkRow").Grid_Row(6).Grid_ColumnSpan(5).Visibility("Collapsed")
+        mark.Rows("36", "36", "36")
+        mark.Cols(CmdEditorForm.PairColumns()*)
+        for field in [["条件", "MarkOperator", 0, 0], ["标记类别", "MarkWhen", 1, 0], ["换色范围", "MarkScope", 1, 3]] {
+            CmdEditorForm.Label(mark, field[1]).Name(field[2] "Label").Grid_Row(field[3]).Grid_Column(field[4]).VerticalAlignment("Center")
+            mark.Add("ComboBox").Name(field[2]).Grid_Row(field[3]).Grid_Column(field[4] + 1).Height(26).VerticalAlignment("Center")
+        }
+        CmdEditorForm.Label(mark, "匹配值").Name("MarkValueLabel").Grid_Column(3).VerticalAlignment("Center")
+        mark.Add("TextBox").Name("MarkValue").Grid_Column(4).Style("{StaticResource RmtSingleLineTextBox}").Height(26).VerticalAlignment("Center")
+        CmdEditorForm.Label(mark, "正则表达式").Name("MarkRegexLabel").Grid_Column(0).VerticalAlignment("Center")
+        mark.Add("TextBox").Name("MarkRegex").Grid_Column(1).Grid_ColumnSpan(4).Style("{StaticResource RmtSingleLineTextBox}").Height(26).VerticalAlignment("Center")
+        CmdEditorForm.Label(mark, "背景色").Grid_Row(2).Grid_Column(0).VerticalAlignment("Center")
+        colors := mark.Add("Grid").Grid_Row(2).Grid_Column(1)
+        colors.Cols("*", "Auto")
+        colors.Add("TextBox").Name("MarkColor").Style("{StaticResource RmtSingleLineTextBox}").Height(26).VerticalAlignment("Center")
+        colors.Add("Button").Grid_Column(1).Name("PickMarkColor").Width(36).Height(26).Margin("6,0,0,0").Padding("0").ToolTip(GetLang("背景色"))
+            .Add("Border").Name("MarkSwatch").Width(24).Height(16).CornerRadius(2)
 
         ; 行6：结果（去掉结果保存标题和边框）
         resultRow := body.Add("Grid").Name("ResultRow").Grid_Row(6).Grid_ColumnSpan(5)
@@ -168,6 +198,9 @@ class FileIOGui {
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
             .ScrollViewer_VerticalScrollBarVisibility("Auto")
+        if (excel)
+            CmdEditorForm.OutputVariablePlaceholder(writeRow, "ContentCon", GetLang("写入的内容"), 0)
+                .VerticalAlignment("Top").Margin("7,5,30,0").FontSize(CmdEditorForm.FontSize())
         contentEditBtn := writeRow.Add("Button").Name("BtnContentEdit").Width("22").Height("22").MinHeight("22").Padding("0")
             .HorizontalAlignment("Right").VerticalAlignment("Top").Margin("0,4,4,0").Cursor("Hand")
             .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize("12").Content(Chr(0xE70F))
@@ -201,6 +234,9 @@ class FileIOGui {
         BindCmdEditorChrome(this.ui, this.CmdKey == "Excel" ? "#指令手册/Excel" : "#指令手册/文件读写", ObjBindMethod(this, "TriggerMacro"))
         this.ui.OnEvent("OperTypeCombo", "SelectionChanged", ObjBindMethod(this, "OnRefreshType"))
         this.ui.OnEvent("OperModeCombo", "SelectionChanged", ObjBindMethod(this, "OnRefreshOperMode"))
+        this.ui.OnEvent("MarkOperator", "SelectionChanged", ObjBindMethod(this, "OnMarkOperator"))
+        this.ui.OnEvent("MarkColor", "TextChanged", ObjBindMethod(this, "PreviewMarkColor"))
+        this.ui.OnEvent("PickMarkColor", "Click", ObjBindMethod(this, "PickMarkColor"))
         this.ui.OnEvent("BtnSelectFile", "Click", ObjBindMethod(this, "OnSelectPathBtnClick"))
         this.ui.OnEvent("BtnContentEdit", "Click", ObjBindMethod(this, "OpenContentEditor"))
         this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "OnClickSureBtn"))
@@ -315,8 +351,11 @@ class FileIOGui {
         this.SerialStr := cmdArr.Length >= 1 ? cmdArr[1] : AllocateCommandSerial(this.CmdKey)
         this._ComboPush("RemarkCon", "Text", cmdArr.Length >= 2 ? cmdArr[2] : "")
         this.Data := GetMacroCMDData(this.SerialStr)
-        if (cmd == "")
+        if (cmd == "") {
             this._EnsureDefaultOper()
+            if (this.CmdKey == "Excel")
+                this.Data.Content := ""
+        }
         this._autoRemark := ReadCommandAutoRemark(this.Data, this._GenerateRemark.Bind(this))
         this.DLVarArr := GetGuiVarArr("count")
         this.DLArrayArr := GetArrayVariableNames()
@@ -331,8 +370,15 @@ class FileIOGui {
 
         ModeArr := this.OperModeMap[GetLang(this.Data.OperType)]
         this._SetDDL("OperModeCombo", ModeArr, GetLang(this.Data.OperMode))
+        this._markMode := ""
+        this._SetDDL("MarkWhen", GetLangArr(ExcelMark.Categories), GetLang(this.Data.MarkWhen))
+        this._SetDDL("MarkScope", GetLangArr(ExcelMark.Scopes), GetLang(this.Data.MarkScope))
+        this._ComboPush(this.Data.OperMode == "正则匹配" ? "MarkRegex" : "MarkValue", "Text", this.Data.MarkValue)
+        this._ComboPush("MarkColor", "Text", this.Data.MarkColor)
+        this._ComboPush("MarkSwatch", "Background", this._ColorPreview(this.Data.MarkColor))
         this._SetCombo("TextRowCombo", this.DLVarArr, GetLang(this.Data.TextRowVar))
-        this._ComboPush("NameOrSerialCon", "Text", this.Data.NameOrSerial)
+        sheetOptions := ["1", GetGuiVarReferences("count", "clipboard")*]
+        this._SetCombo("NameOrSerialCon", sheetOptions, TranslateBuiltinVarReferences(this.Data.NameOrSerial, true))
         this._SetCombo("RowCombo", this.DLVarArr, GetLang(this.Data.RowVar))
         this._SetCombo("ColCombo", this.DLVarArr, GetLang(this.Data.ColVar))
         this._SetCombo("RowEndCombo", this.DLVarArr, GetLang(this.Data.RowEndVar))
@@ -342,6 +388,8 @@ class FileIOGui {
 
     OnRefreshType(state := "", ctrl := "", event := "") {
         if (this._syncing || !IsObject(this.ui))
+            return
+        if (!this.OperModeMap.Has(this._TypeText()))
             return
         ModeArr := this.OperModeMap[this._TypeText()]
         this._SetDDL("OperModeCombo", ModeArr, this._ModeText())
@@ -366,7 +414,13 @@ class FileIOGui {
             CurMode := this._ModeText()
         }
         IsRead := FileIOIsReadType(CurType)
-        IsWrite := !IsRead
+        IsMark := CurType == GetLang("目标标记")
+        this._Vis("ModeLabel", !IsMark)
+        this._Vis("MatchLabel", IsMark)
+        this._Vis("MarkRow", IsMark)
+        if (IsMark)
+            this.RefreshMark(GetConfigKey(CurMode, ExcelMark.Modes))
+        IsWrite := !IsRead && !IsMark
         IsExcel := FileIOIsExcelType(CurType)
         IsText := FileIOIsTextType(CurType)
 
@@ -386,8 +440,10 @@ class FileIOGui {
 
         this._Vis("EncodingRow", HasEncoding)
         this._Vis("TextRowRow", HasTextRow)
+        this._Vis("SheetLabel", HasExcel)
+        this._Vis("NameOrSerialCon", HasExcel)
         this._Vis("ExcelRow", HasExcel)
-        this._Vis("RegionRow", HasExcelRegion)
+        this._Vis("RegionRow", IsMark || HasExcelRegion)
         this._Vis("ResultRow", HasRes)
         this._Vis("WriteContentRow", HasWriteContent)
         this._Vis("WriteArrRow", HasWriteArr)
@@ -398,6 +454,51 @@ class FileIOGui {
         this._SetCombo("SaveNameCombo", ResArr, curSave)
         if (!this._syncing)
             this._FitToContent()
+    }
+
+    OnMarkOperator(*) {
+        if (!this._syncing && IsObject(this.ui) && this._TypeText() == GetLang("目标标记"))
+            this.RefreshMark(GetConfigKey(this._ModeText(), ExcelMark.Modes))
+    }
+
+    RefreshMark(mode) {
+        regex := mode == "正则匹配"
+        op := this._syncing ? GetLang(this.Data.MarkOperator) : this.ui.Query("MarkOperator")
+        if (!regex && this._markMode != mode) {
+            this._markMode := mode
+            items := GetLangArr(ExcelMark.Operators(mode))
+            this._SetDDL("MarkOperator", items, op == "" ? GetLang("等于") : op)
+        }
+        value := !regex && ExcelMark.NeedsValue(mode, GetConfigKey(op, ExcelMark.Operators(mode)))
+        this._Vis("MarkOperator", !regex)
+        this._Vis("MarkOperatorLabel", !regex)
+        this._Vis("MarkValue", value)
+        this._Vis("MarkValueLabel", value)
+        this._Vis("MarkRegex", regex)
+        this._Vis("MarkRegexLabel", regex)
+    }
+
+    _ColorPreview(color) => RegExMatch(color, "^#[0-9a-fA-F]{6}$") ? color : "Transparent"
+
+    PreviewMarkColor(*) {
+        if (!this._syncing && IsObject(this.ui))
+            this.ui.Update("MarkSwatch", "Background", this._ColorPreview(Trim(this.ui.Query("MarkColor"))))
+    }
+
+    PickMarkColor(*) {
+        color := this._ColorPreview(Trim(this.ui.Query("MarkColor")))
+        result := XColorPicker.Show({Title: GetLang("背景色"), DefaultColor: color == "Transparent" ? "#FFE699" : color,
+            Owner: this.ui.wpfHwnd, Modal: true})
+        if (result.Status == "OK" && IsObject(this.ui))
+            this.ui.Update("MarkColor", "Text", "#" SubStr(result.Color, -6))
+    }
+
+    ReadMarkRule() {
+        mode := GetConfigKey(this._ModeText(), ExcelMark.Modes)
+        op := mode == "正则匹配" ? "等于" : GetConfigKey(this.ui.Query("MarkOperator"), ExcelMark.Operators(mode))
+        return {OperMode: mode, MarkOperator: op, MarkWhen: GetConfigKey(this.ui.Query("MarkWhen"), ExcelMark.Categories),
+            MarkScope: GetConfigKey(this.ui.Query("MarkScope"), ExcelMark.Scopes), MarkColor: Trim(this.ui.Query("MarkColor")),
+            MarkValue: ExcelMark.NeedsValue(mode, op) ? this.ui.Query(mode == "正则匹配" ? "MarkRegex" : "MarkValue") : ""}
     }
 
     _FitToContent() {
@@ -558,7 +659,15 @@ class FileIOGui {
         CurMode := this._ModeText()
         IsRead := FileIOIsReadType(CurType)
         HasExcelRegion := IsRead && (CurMode == GetLang("指定区域-行") || CurMode == GetLang("指定区域-列"))
-        if (HasExcelRegion) {
+        if (CurType == GetLang("目标标记")) {
+            err := ExcelMark.BoundsError(this.ui.Query("RowCombo"), this.ui.Query("ColCombo"), this.ui.Query("RowEndCombo"), this.ui.Query("ColEndCombo"))
+            if (err == "")
+                err := ExcelMark.RuleError(this.ReadMarkRule())
+            if (err != "") {
+                RmtDialog.Info(GetLang(err))
+                return false
+            }
+        } else if (HasExcelRegion) {
             err := CheckExcelRegionBounds(this.ui.Query("RowCombo"), this.ui.Query("ColCombo"), this.ui.Query("RowEndCombo"), this.ui.Query("ColEndCombo"))
             if (err != "") {
                 RmtDialog.Info(err)
@@ -569,6 +678,8 @@ class FileIOGui {
     }
 
     TriggerMacro(state := "", ctrl := "", event := "") {
+        if (this._TypeText() == GetLang("目标标记") && !this.CheckIfValid())
+            return
         CommandStr := this.SaveData()
         RunEditorMacroPreview(CommandStr)
 
@@ -597,8 +708,12 @@ class FileIOGui {
         this.Data.Encoding := GetAhkEncodingName(this.ui.Query("EncodingCombo"))
         this.Data.FilePath := TranslateBuiltinVarReferences(this.ui.Query("FilePathCombo"))
         this.Data.OperMode := GetLangKey(this._ModeText())
+        if (this.Data.OperType == "目标标记") {
+            for key, value in this.ReadMarkRule().OwnProps()
+                this.Data.%key% := value
+        }
         this.Data.TextRowVar := GetLangKey(this.ui.Query("TextRowCombo"))
-        this.Data.NameOrSerial := this.ui.Query("NameOrSerialCon")
+        this.Data.NameOrSerial := TranslateBuiltinVarReferences(this.ui.Query("NameOrSerialCon"))
         this.Data.RowVar := GetLangKey(this.ui.Query("RowCombo"))
         this.Data.ColVar := GetLangKey(this.ui.Query("ColCombo"))
         this.Data.RowEndVar := GetLangKey(this.ui.Query("RowEndCombo"))

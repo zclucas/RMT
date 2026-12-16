@@ -1964,7 +1964,7 @@ class RmtFormLabel extends XAMLElement {
             [0xE00D, "笔刷大小"], ; Fluent Ink Stroke：涂抹笔刷
             [0xE70F, "点位修改"], ; Edit：编辑图像特征点
             [0xE00A, "坐标基准"], ; Fluent Cube
-            [0xE7A8, "检测区域|搜索区域|区域|范围"], ; Crop
+            [0xE7A8, "检测区域|搜索区域|区域|范围|换色范围"], ; Crop
             [0xE7F1, "存储区域|磁盘"], ; HardDrive：网页存储位置
             [0xE021, "宽度"], ; 水平尺寸
             [0xE022, "高度"], ; 垂直尺寸

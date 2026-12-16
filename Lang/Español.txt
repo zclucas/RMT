@@ -871,6 +871,14 @@ Interception 安装失败，可手动运行 Plugins/AhiDriver/installer/安装�
 请选择 .rmt 文件！=Seleccione el archivo .rmt!
 请选择按键！=¡Seleccione una llave!
 请选择若梦兔软件下Setting配置文件。=Seleccione el archivo RMT Setting.
+目标标记=Resaltar celdas
+标记类别=Resaltar si
+符合条件=Coincide
+不符合条件=No coincide
+换色范围=Aplicar a
+整行=Fila completa
+背景色应为 #RRGGBB。=El color de fondo debe tener el formato #RRGGBB.
+Excel 标记区域无效。=El rango de Excel para resaltar no es válido.
 读取Excel=Leer Excel
 读取全部内容=Leer todos
 读取失败：=Leído fallado:

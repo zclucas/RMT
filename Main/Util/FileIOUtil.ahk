@@ -1,7 +1,7 @@
 ﻿#Requires AutoHotkey v2.0
 
 FileIONormType(t) {
-    t := GetConfigKey(t, ["读取Excel", "写入Excel", "读取文件", "写入文件", "读取文本文件", "写入文本文件"])
+    t := GetConfigKey(t, ["读取Excel", "写入Excel", "目标标记", "读取文件", "写入文件", "读取文本文件", "写入文本文件"])
     if (t == "读取文本文件")
         return "读取文件"
     if (t == "写入文本文件")
@@ -11,7 +11,7 @@ FileIONormType(t) {
 
 FileIOIsExcelType(t) {
     t := FileIONormType(t)
-    return t == "读取Excel" || t == "写入Excel"
+    return t == "读取Excel" || t == "写入Excel" || t == "目标标记"
 }
 
 FileIOIsTextType(t) {
@@ -34,15 +34,17 @@ FileIOTypeInList(t, arr) {
 }
 
 FileIOOperTypes(kind, extraType := "") {
-    types := kind == "excel" ? ["读取Excel", "写入Excel"] : ["读取文件", "写入文件"]
+    types := kind == "excel" ? ["读取Excel", "写入Excel", "目标标记"] : ["读取文件", "写入文件"]
     extra := FileIONormType(extraType)
     if (extra != "" && !FileIOTypeInList(extra, types))
-        types := ["读取Excel", "写入Excel", "读取文件", "写入文件"]
+        types := ["读取Excel", "写入Excel", "目标标记", "读取文件", "写入文件"]
     return GetLangArr(types)
 }
 
 FileIODefaultMode(operType) {
     switch FileIONormType(operType) {
+        case "目标标记":
+            return "数值"
         case "读取Excel", "写入Excel":
             return "单元格"
         case "读取文件":
@@ -69,8 +71,154 @@ SetFileIOGlobalData(Data) {
         MySoftData.GlobalArrMap[Data.SaveName] := true
 }
 
+class ExcelMark {
+    static Modes := ["数值", "文本", "正则匹配"]
+    static Categories := ["符合条件", "不符合条件"]
+    static Scopes := ["单元格", "整行"]
+    static Operators(mode) => WindowControl.ConditionOperators(mode == "文本" ? "text" : "number")
+    static NeedsValue(mode, op) => mode != "文本" || (op != "为空" && op != "不为空")
+
+    static BoundsError(r, c, lastR, lastC, runtime := false) {
+        for i, v in [r, c, lastR, lastC] {
+            if (!runtime && Trim(v) != "" && !IsNumber(v))
+                continue
+            if (!IsInteger(v) || v < 1 || v > (Mod(i, 2) ? 1048576 : 16384))
+                return "Excel 标记区域无效。"
+        }
+        if (IsInteger(r) && IsInteger(lastR) && Integer(lastR) < Integer(r))
+            return "终止行号必须大于或等于起始行号"
+        if (IsInteger(c) && IsInteger(lastC) && Integer(lastC) < Integer(c))
+            return "终止列号必须大于或等于起始列号"
+        return ""
+    }
+
+    static RuleError(d) {
+        if (!RegExMatch(d.MarkColor, "^#[a-fA-F0-9]{6}$"))
+            return "背景色应为 #RRGGBB。"
+        if ((d.MarkScope != "单元格" && d.MarkScope != "整行")
+            || (d.MarkWhen != "符合条件" && d.MarkWhen != "不符合条件"))
+            return "条件运算符无效。"
+        if (d.OperMode == "正则匹配") {
+            if (d.MarkValue == "")
+                return "正则表达式不能为空"
+            try RegExMatch("", d.MarkValue)
+            catch
+                return "正则表达式无效。"
+            return ""
+        }
+        if (d.OperMode != "文本" && d.OperMode != "数值")
+            return "条件运算符无效。"
+        for op in this.Operators(d.OperMode) {
+            if (op != d.MarkOperator)
+                continue
+            if (d.OperMode == "数值" && !IsNumber(d.MarkValue))
+                return "条件值必须为数字。"
+            return this.NeedsValue(d.OperMode, op) && d.MarkValue == "" ? "搜索文本不能为空" : ""
+        }
+        return "条件运算符无效。"
+    }
+
+    static Matches(cell, d) {
+        if (d.OperMode == "数值") {
+            value := cell.Value2
+            return IsNumber(value) && WindowControl.CompareValue(value, d.MarkValue, d.MarkOperator, "number")
+        }
+        if (d.OperMode == "正则匹配")
+            return RegExMatch(cell.Text, d.MarkValue) != 0
+        return WindowControl.CompareValue(cell.Text, d.MarkValue, d.MarkOperator, "text")
+    }
+
+    ; 先完成判断，防止后面的公式或显示文本受到本次着色影响。
+    static Targets(sheet, d, item, r, c, lastR, lastC) {
+        rows := d.MarkScope == "整行", wanted := d.MarkWhen == "符合条件"
+        targets := []
+        loop lastR - r + 1 {
+            row := r + A_Index - 1
+            loop lastC - c + 1 {
+                if (item.Killed)
+                    return []
+                col := c + A_Index - 1
+                cell := sheet.Cells(row, col)
+                endRow := row, endCol := col
+                ; 合并区域只判断一次。部分落在范围外的合并区域不参与标记。
+                if (cell.MergeCells) {
+                    area := cell.MergeArea
+                    if (area.Row != row || area.Column != col)
+                        continue
+                    endRow += area.Rows.Count - 1
+                    endCol += area.Columns.Count - 1
+                    if (endRow > lastR || endCol > lastC)
+                        continue
+                }
+                if (this.Matches(cell, d) != wanted)
+                    continue
+                if (rows) {
+                    targets.Push(row)
+                    break
+                }
+                ; 同一行连续命中的单元格合并写入，减少 Excel 调用。
+                if (targets.Length && targets[-1].row == row && targets[-1].endRow == endRow
+                    && targets[-1].endCol == col - 1)
+                    targets[-1].endCol := endCol
+                else
+                    targets.Push({row: row, col: col, endRow: endRow, endCol: endCol})
+            }
+        }
+        return targets
+    }
+
+    static Run(d, tableItem, index) {
+        item := tableItem.Items[index]
+        coords := []
+        for field in ["RowVar", "ColVar", "RowEndVar", "ColEndVar"] {
+            if (!TryGetTabVarValue(&v, tableItem, index, d.%field%, true))
+                return false
+            coords.Push(v)
+        }
+        try {
+            err := this.BoundsError(coords[1], coords[2], coords[3], coords[4], true)
+            if (err == "")
+                err := this.RuleError(d)
+            if (err != "")
+                throw Error(GetLang(err))
+            path := GetReplaceVarText(tableItem, index, d.FilePath)
+            sheetId := GetReplaceVarText(tableItem, index, d.NameOrSerial, false)
+            lock := ExcelWorkbookLock(path, item)
+            if (!lock.handle)
+                return false
+            ExcelOpenWorkbook(lock.path, true, &app, &closeBackground, &book)
+            sheet := book.Sheets(IsInteger(sheetId) ? Integer(sheetId) : sheetId)
+            sheet.Calculate()
+            targets := this.Targets(sheet, d, item, coords*)
+            if (item.Killed)
+                return false
+            rgb := d.MarkColor
+            color := Integer("0x" SubStr(rgb, 6, 2) SubStr(rgb, 4, 2) SubStr(rgb, 2, 2))
+            for t in targets {
+                target := d.MarkScope == "整行" ? sheet.Rows(t)
+                    : sheet.Range(sheet.Cells(t.row, t.col), sheet.Cells(t.endRow, t.endCol))
+                target.Interior.Color := color
+            }
+            if (targets.Length)
+                book.Save()
+            return true
+        } catch as e {
+            failure := e is ExcelElevationRequired
+                ? GetLang("若目标工作簿在管理员权限的 Excel 中打开，请以管理员身份运行 RMT 后重试。") : e.Message
+        } finally {
+            if (IsSet(closeBackground) && closeBackground)
+                ExcelCloseBackgroundWorkbook(book ?? "", app)
+            if (IsSet(lock))
+                lock.Close()
+        }
+        RmtDialog.Info(GetLang("写入失败：") failure)
+        return false
+    }
+}
+
 ReadExcel(Data, tableItem, index) {
     FilePath := GetReplaceVarText(tableItem, index, Data.FilePath)
+    sheet := GetReplaceVarText(tableItem, index, Data.NameOrSerial, false)
     item := IsObject(tableItem) ? tableItem.Items[index] : ""
     HasRow := TryGetTabVarValue(&Row, tableItem, index, Data.RowVar, true)
     HasCol := TryGetTabVarValue(&Col, tableItem, index, Data.ColVar, true)
@@ -80,15 +228,15 @@ ReadExcel(Data, tableItem, index) {
 
     switch Data.OperMode {
         case "单元格":
-            IsOk := ExcelCellToRead(FilePath, Data.NameOrSerial, Row, Col, &ResArr, item)
+            IsOk := ExcelCellToRead(FilePath, sheet, Row, Col, &ResArr, item)
             if (IsOk)
                 MySetGlobalVariable([Data.SaveName], [ResArr], false)
         case "指定行":
-            IsOk := ExcelRowToRead(FilePath, Data.NameOrSerial, Row, Col, &ResArr, item)
+            IsOk := ExcelRowToRead(FilePath, sheet, Row, Col, &ResArr, item)
             if (IsOk)
                 MySetGlobalArray(Data.SaveName, ResArr)
         case "指定列":
-            IsOk := ExcelColToRead(FilePath, Data.NameOrSerial, Row, Col, &ResArr, item)
+            IsOk := ExcelColToRead(FilePath, sheet, Row, Col, &ResArr, item)
             if (IsOk)
                 MySetGlobalArray(Data.SaveName, ResArr)
         case "指定区域-行":
@@ -102,7 +250,7 @@ ReadExcel(Data, tableItem, index) {
                 RMTErrorShow(err, RMT_LV_WARN, "宏")
                 return
             }
-            IsOk := ExcelRangeRowToRead(FilePath, Data.NameOrSerial, Row, Col, RowEnd, ColEnd, &ResArr, item)
+            IsOk := ExcelRangeRowToRead(FilePath, sheet, Row, Col, RowEnd, ColEnd, &ResArr, item)
             if (IsOk)
                 MySetGlobalArray(Data.SaveName, ResArr)
         case "指定区域-列":
@@ -116,7 +264,7 @@ ReadExcel(Data, tableItem, index) {
                 RMTErrorShow(err, RMT_LV_WARN, "宏")
                 return
             }
-            IsOk := ExcelRangeColToRead(FilePath, Data.NameOrSerial, Row, Col, RowEnd, ColEnd, &ResArr, item)
+            IsOk := ExcelRangeColToRead(FilePath, sheet, Row, Col, RowEnd, ColEnd, &ResArr, item)
             if (IsOk)
                 MySetGlobalArray(Data.SaveName, ResArr)
     }
@@ -148,6 +296,7 @@ CheckExcelRegionBounds(rowStart, colStart, rowEnd, colEnd) {
 
 WriteExcel(Data, tableItem, index) {
     FilePath := GetReplaceVarText(tableItem, index, Data.FilePath)
+    sheet := GetReplaceVarText(tableItem, index, Data.NameOrSerial, false)
     item := IsObject(tableItem) ? tableItem.Items[index] : ""
     range := Data.OperMode == "指定区域-行" || Data.OperMode == "指定区域-列"
     Content := range ? "" : GetReplaceVarText(tableItem, index, Data.Content)
@@ -159,20 +308,20 @@ WriteExcel(Data, tableItem, index) {
 
     switch Data.OperMode {
         case "单元格":
-            ExcelCellToWrite(FilePath, Data.NameOrSerial, RowValue, ColValue, Content, item)
+            ExcelCellToWrite(FilePath, sheet, RowValue, ColValue, Content, item)
         case "行号自增":
-            ExcelRowToWrite(FilePath, Data.NameOrSerial, RowValue, ColValue, Content, item)
+            ExcelRowToWrite(FilePath, sheet, RowValue, ColValue, Content, item)
         case "列号自增":
-            ExcelColToWrite(FilePath, Data.NameOrSerial, RowValue, ColValue, Content, item)
+            ExcelColToWrite(FilePath, sheet, RowValue, ColValue, Content, item)
         case "指定区域-行":
             hasArray := TryGetArrValue(&Arr, Data.ArrName)
             if (hasArray) {
-                ExcelRangeRowToWrite(FilePath, Data.NameOrSerial, RowValue, ColValue, Arr, item)
+                ExcelRangeRowToWrite(FilePath, sheet, RowValue, ColValue, Arr, item)
             }
         case "指定区域-列":
             hasArray := TryGetArrValue(&Arr, Data.ArrName)
             if (hasArray) {
-                ExcelRangeColToWrite(FilePath, Data.NameOrSerial, RowValue, ColValue, Arr, item)
+                ExcelRangeColToWrite(FilePath, sheet, RowValue, ColValue, Arr, item)
             }
     }
 }

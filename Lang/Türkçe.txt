@@ -841,6 +841,14 @@ Interception 安装失败，可手动运行 Plugins/AhiDriver/installer/安装�
 请选择 .rmt 文件！=Lütfen .rmt dosyasını seçin!
 请选择按键！=Lütfen bir tuş seçin!
 请选择若梦兔软件下Setting配置文件。=Lütfen RMT yazılımının Setting yapılandırma dosyasını seçin.
+目标标记=Hücreleri vurgula
+标记类别=Vurgulama koşulu
+符合条件=Eşleşiyor
+不符合条件=Eşleşmiyor
+换色范围=Uygulama alanı
+整行=Tüm satır
+背景色应为 #RRGGBB。=Arka plan rengi #RRGGBB biçiminde olmalıdır.
+Excel 标记区域无效。=Vurgulanacak Excel aralığı geçersiz.
 读取Excel=Excel'i oku
 读取全部内容=Tümünü oku
 读取失败：=Okuma başarısız:

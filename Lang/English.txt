@@ -841,6 +841,14 @@ Interception 安装失败，可手动运行 Plugins/AhiDriver/installer/安装�
 请选择 .rmt 文件！=Select .rmt file!
 请选择按键！=Select a Key!
 请选择若梦兔软件下Setting配置文件。=Select RMT Setting file.
+目标标记=Highlight cells
+标记类别=Mark when
+符合条件=Matches
+不符合条件=Does not match
+换色范围=Apply to
+整行=Entire row
+背景色应为 #RRGGBB。=Use #RRGGBB for the background color.
+Excel 标记区域无效。=Invalid Excel range for highlighting.
 读取Excel=Read Excel
 读取全部内容=Read All
 读取失败：=Read failed:

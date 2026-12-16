@@ -1170,7 +1170,7 @@ class OutputData {
 class FileIOData {
     __New() {
         this.SerialStr := ""
-        this.OperType := "读取文件"     ;读取Excel 写入Excel 读取文件 写入文件（旧值：读取文本文件/写入文本文件）
+        this.OperType := "读取文件"     ;读取Excel 写入Excel 目标标记 读取文件 写入文件（旧值：读取文本文件/写入文本文件）
         this.Encoding := "UTF-8"        ;文本文件编码格式
         this.FilePath := ""
 
@@ -1180,6 +1180,11 @@ class FileIOData {
         ;写入文件       "覆盖写入", "追加写入", "追加写入-行", "指定行", "行号自增"
         this.OperMode := "单元格"
         this.NameOrSerial := 1
+        this.MarkOperator := "等于"
+        this.MarkValue := ""
+        this.MarkScope := "单元格"
+        this.MarkWhen := "符合条件"
+        this.MarkColor := "#FFE699"
         this.RowVar := 1
         this.ColVar := 1
         this.RowEndVar := 1

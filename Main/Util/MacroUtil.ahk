@@ -2426,9 +2426,9 @@ OnFileIO(tableItem, cmd, index) {
     OperType := FileIONormType(Data.OperType)
 
     ; 文件路径支持 {变量}：解析放在执行层（ReadExcel/WriteExcel/ReadTextFile/WriteTextFile 内 GetReplaceVarText）。
-    ; 只有读取类才校验“解析后文件是否存在”，缺失时提示重新选择；
+    ; 读取与标记都要求已有文件，缺失时提示重新选择。
     ; 写入类不校验存在性——目标文件（如带日期的新文件名）可能尚未创建。
-    if (FileIOIsReadType(OperType)) {
+    if (FileIOIsReadType(OperType) || OperType == "目标标记") {
         isExcel := FileIOIsExcelType(OperType)
         filter := isExcel ? "Excel Files (*.xlsx; *.xls)" : ""
         if (!ValidateCmdPath(&Data, "FilePath", GetLang("选择文件"), filter, tableItem, index))
@@ -2440,6 +2440,8 @@ OnFileIO(tableItem, cmd, index) {
             ReadExcel(Data, tableItem, index)
         case "写入Excel":
             WriteExcel(Data, tableItem, index)
+        case "目标标记":
+            ExcelMark.Run(Data, tableItem, index)
         case "读取文件":
             ReadTextFile(Data, tableItem, index)
         case "写入文件":

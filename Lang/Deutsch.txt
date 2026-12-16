@@ -871,6 +871,14 @@ Interception 安装失败，可手动运行 Plugins/AhiDriver/installer/安装�
 请选择 .rmt 文件！=Wählen Sie .rmt file!
 请选择按键！=Wählen Sie einen Schlüssel!
 请选择若梦兔软件下Setting配置文件。=Wählen Sie RMT Setting File.
+目标标记=Zellen markieren
+标记类别=Markieren bei
+符合条件=Treffer
+不符合条件=Kein Treffer
+换色范围=Anwenden auf
+整行=Ganze Zeile
+背景色应为 #RRGGBB。=Die Hintergrundfarbe muss im Format #RRGGBB vorliegen.
+Excel 标记区域无效。=Ungültiger Excel-Bereich für die Markierung.
 读取Excel=Lesen Sie Excel
 读取全部内容=Lesen Sie alles
 读取失败：=Lesen Sie fehlgeschlagen:

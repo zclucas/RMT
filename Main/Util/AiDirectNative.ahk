@@ -243,7 +243,7 @@ class AiDirectNative {
         if (name == "浏览器" && (data.JsCode != "" || data.ActionType == "执行JS" || InStr(data.ActionType, "脚本") || InStr(data.ActionType, "JavaScript")))
             throw Error("直接操作禁止生成或执行脚本；请使用浏览器元素、控件或键鼠指令。")
         if (name == "文件读写") {
-            if (InStr(data.OperType, "Excel"))
+            if (FileIOIsExcelType(data.OperType))
                 throw Error("Excel请使用Excel读取或Excel写入。")
             filePath := GetReplaceVarText(table, 1, data.FilePath)
             data.FilePath := FileIOIsReadType(FileIONormType(data.OperType))
