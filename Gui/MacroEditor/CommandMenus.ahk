@@ -54,7 +54,7 @@
 
     ; 支持子菜单的 MenuItem 模板（全局主题模板缺子菜单支持，与 MacroGraph 共用方案）
     ; 不写死 FontSize：继承 ContextMenu；打开前 _SyncCtxMenuFont 写入 PopupFontSize（主题×Viewbox）
-    _MenuItemSubmenuStyle(compact := false) {
+    _MenuItemSubmenuStyle(compact := false, commandIcons := false) {
         ff := (MainSoftData.HasProp("FontType") && MainSoftData.FontType != "") ? this._EscapeXml(MainSoftData.FontType) : "微软雅黑"
         return ''
             . '<Style TargetType="MenuItem">'
@@ -69,7 +69,9 @@
             .           '<Grid.ColumnDefinitions>'
             .             '<ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>'
             .           '</Grid.ColumnDefinitions>'
-            .           '<ContentPresenter ContentSource="Icon" Margin="0,0,8,0" VerticalAlignment="Center"/>'
+            .           (commandIcons
+                ? '<Image Source="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" MaxWidth="16" MaxHeight="16" Margin="0,0,8,0" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" SnapsToDevicePixels="True"/>'
+                : '<ContentPresenter ContentSource="Icon" Margin="0,0,8,0" VerticalAlignment="Center"/>')
             .           '<ContentPresenter Grid.Column="1" ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center"'
             .             ' TextElement.FontSize="{TemplateBinding FontSize}"'
             .             ' TextElement.FontFamily="{TemplateBinding FontFamily}"/>'
@@ -202,7 +204,6 @@
         if (iconRel != "") {
             full := StrReplace(A_WorkingDir "\" iconRel, "\", "/")
             if (FileExist(StrReplace(full, "/", "\")))
-                mi.Add("MenuItem.Icon").Add("Image").SetProp("Source", full).Width("16").Height("16")
-                    .SetProp("RenderOptions.BitmapScalingMode", "HighQuality").SnapsToDevicePixels("True")
+                mi.Tag(full)
         }
     }
