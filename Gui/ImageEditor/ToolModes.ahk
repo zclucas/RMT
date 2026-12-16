@@ -419,36 +419,33 @@
         try this.ui.Update("TolCon", "Text", String(tolerance))
         try this.ui.Update("TolSlider", "Value", tolerance)
 
-        if (!AutoSelectPointsApiReady()) {
-            RmtDialog.Info(GetLang("当前 OpenCV 插件不支持自动选点"), GetLang("多点找图"))
-            return
-        }
-        existing := this._MultiPointText(this.SeedPoints)
-        output := Buffer(16384, 0)
-        ret := 0
-        try ret := DllCall("RMT_OpenCV.dll\AutoSelectImageMultiPoints", "Str", this.TemplatePath
-            , "Str", existing, "Int", density, "Int", tolerance
-            , "Str", ""
-            , "Ptr", output.Ptr, "Int", output.Size // 2, "CDecl Int")
-        catch {
-            RmtDialog.Info(GetLang("自动选点失败"), GetLang("多点找图"))
-            return
-        }
-        if (ret < 0) {
-            err := GetImageLastErrorText()
-            RmtDialog.Info(err != "" ? err : GetLang("自动选点失败"), GetLang("多点找图"))
-            return
-        }
-
-        selectedText := StrGet(output, "UTF-16")
-        selected := this._ParseMultiPointText(selectedText)
-        if (selected.Length < 1) {
-            RmtDialog.Info(GetLang("自动选点没有得到有效点位"), GetLang("多点找图"))
+        try selected := ImageProcessGui.AutoFillPoints(this.TemplatePath, this.SeedPoints, density, tolerance)
+        catch as err {
+            RmtDialog.Info(err.Message, GetLang("多点找图"))
             return
         }
         this._PushPointUndo()
         this.Points := selected
         this._Render()
+    }
+
+    static AutoFillPoints(path, seeds, density, tolerance, ignoreData := "") {
+        if (!AutoSelectPointsApiReady())
+            throw Error(GetLang("当前 OpenCV 插件不支持自动选点"))
+        output := Buffer(16384, 0)
+        try ret := DllCall("RMT_OpenCV.dll\AutoSelectImageMultiPoints", "Str", path
+            , "Str", BuildMultiPointText(seeds), "Int", density, "Int", tolerance, "Str", ignoreData
+            , "Ptr", output.Ptr, "Int", output.Size // 2, "CDecl Int")
+        catch
+            throw Error(GetLang("自动选点失败"))
+        if (ret < 0) {
+            err := GetImageLastErrorText()
+            throw Error(err != "" ? err : GetLang("自动选点失败"))
+        }
+        selected := ImageProcessGui._ParseMultiPointText(StrGet(output, "UTF-16"))
+        if (!selected.Length)
+            throw Error(GetLang("自动选点没有得到有效点位"))
+        return selected
     }
 
     _MultiPointText(points := "") {
@@ -460,7 +457,7 @@
         return text
     }
 
-    _ParseMultiPointText(text) {
+    static _ParseMultiPointText(text) {
         points := []
         for token in StrSplit(text, ";") {
             parts := StrSplit(token, ",")
@@ -562,7 +559,17 @@
 
         this._ReleaseFile()
         this._ExitOriginalTool()
+        this._ReplaceTemplate(path)
+        action := this.ImageSelectAction
+        if (action != "")
+            action(path)
+    }
+
+    ; 新图可能已经裁去透明边缘，不能继续套用旧图的坐标、选区或蒙版。
+    _ReplaceTemplate(path, extracted := false) {
         this.TemplatePath := path
+        this._sourcePath := path
+        this._editedPath := extracted ? path : ""
         this.Points := []
         this.SeedPoints := []
         this.SuperSeedPoints := []
@@ -590,11 +597,10 @@
         this._infoSig := ""
         this._modeInfoText := ""
         this._SyncControls()
-        this._ApplyModeStyle()
-        this._SyncMatchModeUi()
-        this._Render()
-
-        action := this.ImageSelectAction
-        if (action != "")
-            action(path)
+        ; 采样期间保留样本列表和阈值，退出时由 _SetSampleMode 渲染最新结果。
+        if (!this.SampleMode) {
+            this._ApplyModeStyle()
+            this._SyncMatchModeUi()
+            this._Render()
+        }
     }

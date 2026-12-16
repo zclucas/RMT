@@ -11,6 +11,7 @@
 ; ===========================================================================
 class ImageProcessGui {
     ; 界面和 Worker 样本对齐共用这个入口，按职责引入 ImageEditor 下的方法。
+    static MaxBrushSize := 100
     ToolOnly := ""
 
     __new(allowMultiPoint := true) {
@@ -24,6 +25,7 @@ class ImageProcessGui {
         this.ImageSelectAction := ""
 
         this.TemplatePath := ""
+        this._sourcePath := ""
         this._editedPath := ""
         this.Tol := 8
         this.NormalTolerance := 8
@@ -170,6 +172,7 @@ class ImageProcessGui {
         , superSeedPoints := "", superTol := 8, superIgnoreData := "") {
         this._SampleCleanupTemp()
         this.TemplatePath := path
+        this._sourcePath := path
         this._editedPath := ""
         this.NormalTolerance := (IsNumber(tol) && tol != "") ? Integer(tol) : 8
         this.SuperTolerance := (IsNumber(superTol) && superTol != "") ? Integer(superTol) : 8

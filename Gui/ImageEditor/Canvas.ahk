@@ -320,6 +320,11 @@
         sourceUpdates := []
         for update in this._PreviewTransformUpdates()
             sourceUpdates.Push(update)
+        ; 原生预览在图片外填充不透明深色，仅显示实际图像区域，底层棋盘格保持固定。
+        x := layout.offsetX, y := layout.offsetY
+        right := x + layout.imageWidth, bottom := y + layout.imageHeight
+        sourceUpdates.Push({ ControlName: "RightImg", PropertyName: "Clip"
+            , Value: "M" x "," y " H" right " V" bottom " H" x " Z" })
         sourceUpdates.Push({ ControlName: "RightImg", PropertyName: "Source", Value: StrReplace(basePath, "\", "/") })
         sourceUpdates.Push({ ControlName: "RightPointOverlayImg", PropertyName: "Source"
             , Value: pointOverlayPath == "" ? "" : StrReplace(pointOverlayPath, "\", "/") })
@@ -397,7 +402,7 @@
         bh := Max(1, Round(vh * zs))
         offsetX := Integer((this.CanvasSide - bw) / 2)
         offsetY := Integer((this.CanvasSide - bh) / 2)
-        return { viewW: vw, viewH: vh, zoom: zs, offsetX: offsetX, offsetY: offsetY }
+        return { viewW: vw, viewH: vh, zoom: zs, offsetX: offsetX, offsetY: offsetY, imageWidth: bw, imageHeight: bh }
     }
 
     _Call(vx, vy, vw, vh, zoomPercent, outOrig, outEff, showGrid := 0, seedPoints := "", tolerance := 0) {

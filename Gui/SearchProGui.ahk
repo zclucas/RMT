@@ -238,20 +238,21 @@ class SearchProGui {
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
         imgPrev.Add("Image").Name("ImageCon").Stretch("Uniform")
             .HorizontalAlignment("Stretch").VerticalAlignment("Stretch")
-        CmdEditorForm.IconButton(preview, "ImageProcessBtn", 0xE712, "多点").Background("{DynamicResource BgColor}")
+        preview.Add("TextBlock").Name("MatchBadge").VerticalAlignment("Bottom").HorizontalAlignment("Left")
+            .Background("#CC171B22").Foreground("White").Padding("3,1").FontSize(10).Margin("2").Visibility("Collapsed").IsHitTestVisible("False")
+        CmdEditorForm.IconButton(preview, "ImageProcessBtn", 0xE70F, "图片编辑").Background("{DynamicResource BgColor}")
             .Width(24).Height(24).MinHeight(24).HorizontalAlignment("Right").VerticalAlignment("Top")
             .Margin("2").Tag("0")
 
         pathRow := mid.Add("Grid").Grid_Row(1).Grid_ColumnSpan(3).Name("ImagePathRow").Margin("0,4,0,0")
-        pathRow.Cols(CmdEditorForm.LabelWidth(), 0, "*", "8", "28", "8", "28", "8", "28")
+        pathRow.Cols(CmdEditorForm.LabelWidth(), 0, "*", "8", "28", "8", "28")
         CmdEditorForm.Label(pathRow, "图片路径").Grid_Column(0).VerticalAlignment("Center")
         pathRow.Add("ComboBox").Grid_Column(2).Name("ImagePathCon").Height(28).MinHeight(28)
             .HorizontalAlignment("Stretch").VerticalAlignment("Center").IsEditable("True").FontSize(CmdEditorForm.FontSize())
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
-        CmdEditorForm.IconButton(pathRow, "ImageShotBtn", 0xE8B9, "图片编辑").Grid_Column(4).Width(28).Height(28).MinHeight(28).FontSize(13).Background("{DynamicResource BgColor}")
-        CmdEditorForm.IconButton(pathRow, "ImageSelectBtn", 0xE8E5, "选择图片").Grid_Column(6).Width(28).Height(28).MinHeight(28).FontSize(13).Background("{DynamicResource BgColor}")
-        CmdEditorForm.DangerIconButton(pathRow, "ImageClearBtn", 0xE74D, "清除").Grid_Column(8).Width(28).Height(28).MinHeight(28).FontSize(13).Background("{DynamicResource BgColor}")
+        CmdEditorForm.IconButton(pathRow, "ImageSelectBtn", 0xE8E5, "选择图片").Grid_Column(4).Width(28).Height(28).MinHeight(28).FontSize(13).Background("{DynamicResource BgColor}")
+        CmdEditorForm.DangerIconButton(pathRow, "ImageClearBtn", 0xE74D, "清除").Grid_Column(6).Width(28).Height(28).MinHeight(28).FontSize(13).Background("{DynamicResource BgColor}")
         clrPanel := typeHost.Add("Grid").Name("ColorPanel").VerticalAlignment("Top").Visibility("Collapsed")
         clrPanel.Rows("32", "32")
         clrPanel.Cols("Auto", "8", "90", "8", "20")
@@ -433,10 +434,9 @@ class SearchProGui {
         this.ui.OnEvent("HexColorCon", "TextChanged", XamlWin.BindCurrent(this, "OnHexColorChange"))
         this.ui.OnEvent("ImagePathCon", "TextChanged", XamlWin.BindCurrent(this, "OnImagePathChanged"))
         this.ui.OnEvent("BtnPreviewArea", "Click", ObjBindMethod(this, "OnClickPreviewArea"))
-        this.ui.OnEvent("ImageShotBtn", "Click", ObjBindMethod(this, "OnClickNewImageEditorBtn"))
         this.ui.OnEvent("ImageSelectBtn", "Click", ObjBindMethod(this, "OnClickSetPicBtn"))
         this.ui.OnEvent("ImageClearBtn", "Click", ObjBindMethod(this, "OnClickClearPicBtn"))
-        this.ui.OnEvent("ImageProcessBtn", "Click", ObjBindMethod(this, "OnClickImageProcessBtn"))
+        this.ui.OnEvent("ImageProcessBtn", "Click", ObjBindMethod(this, "OnClickImageEditorBtn"))
         this.ui.OnEvent("BtnWinEdit", "Click", ObjBindMethod(this, "OnClickWinEditBtn"))
         this.ui.OnEvent("BtnEditFoundMacro", "Click", ObjBindMethod(this, "OnEditFoundMacroBtnClick"))
         this.ui.OnEvent("BtnEditUnFoundMacro", "Click", ObjBindMethod(this, "OnEditUnFoundMacroBtnClick"))
@@ -517,30 +517,7 @@ class SearchProGui {
     }
 
     ; ---- 多点找图 / 图片处理 ----
-    OnClickImageProcessBtn(*) {
-        path := ""
-        try path := String(XamlValueBridge(this.ui, "ImagePathCon").Value)
-        if (!FileExist(path))
-            path := ""
-        points := path == "" ? [] : this.MultiPointData
-        seeds := path == "" ? [] : this.MultiPointSeedData
-        matchMode := path == "" ? "" : this.MultiPointMode
-        tol := path == "" ? 8 : this.MultiPointTolerance
-        if (IsObject(this.ImageProcessGui) && IsObject(this.ImageProcessGui.ui)) {
-            try WinActivate("ahk_id " this.ImageProcessGui.ui.wpfHwnd)
-            return
-        }
-        superSeeds := path == "" ? [] : this.SuperMultiPointSeedData
-        superTol := path == "" ? 8 : this.SuperMultiPointTolerance
-        ignoreData := path == "" ? "" : this.SuperMultiPointIgnoreData
-        this.ImageProcessGui := ImageProcessGui()
-        this.ImageProcessGui.OwnerHwnd := this.Hwnd()
-        this.ImageProcessGui.SureAction := ObjBindMethod(this, "OnSearchImageEdited", this._windowToken, this.Data)
-        this.ImageProcessGui.AllowMultiPoint := !this.IsAll
-        this.ImageProcessGui.ShowGui(path, points, seeds, tol, matchMode, superSeeds, superTol, ignoreData)
-    }
-
-    OnClickNewImageEditorBtn(*) {
+    OnClickImageEditorBtn(*) {
         path := ""
         try path := String(XamlValueBridge(this.ui, "ImagePathCon").Value)
         if (!FileExist(path))
@@ -587,10 +564,12 @@ class SearchProGui {
             return
         isSuper := this.MultiPointMode == "super" && this.SuperMultiPointSeedData.Length > 0
         on := isSuper || (this.MultiPointMode == "multi" && this.MultiPointData.Length > 0)
-        try this.ui.Update("ImageProcessBtn", "Content", Chr(0xE712))
+        badge := ToolImageGui.MatchBadge(this.MultiPointData.Length, this.SuperMultiPointSeedData.Length, this.MultiPointMode)
+        try this.ui.Update("MatchBadge", "Text", badge)
+        try this.ui.Update("MatchBadge", "Visibility", badge != "" && !this.IsAll ? "Visible" : "Collapsed")
         try this.ui.Update("ImageProcessBtn", "Tag", on ? "1" : "0")
         try this.ui.Update("ImageProcessBtn", "ToolTip", on
-            ? (isSuper
+            ? GetLang("图片编辑") "`n" (isSuper
                 ? Format(GetLang("超多点找图：{} 个基准色，容差 {}"), this.SuperMultiPointSeedData.Length, this.SuperMultiPointTolerance)
                 : Format(GetLang("多点找色：{} 个点"), this.MultiPointData.Length))
             : GetLang("图片编辑"))
@@ -1013,11 +992,6 @@ class SearchProGui {
     _CloseImageEditor() {
         if (IsObject(this.ImageProcessGui) && IsObject(this.ImageProcessGui.ui)) {
             ui := this.ImageProcessGui.ui
-            if (this.ImageProcessGui is ImageProcessGui) {
-                this.ImageProcessGui.OnCancel()
-                this.ImageProcessGui := ""
-                return
-            }
             this.ImageProcessGui.OnWindowClosing()
             try ui.Update("Window", "Close", "")
         }
@@ -1102,10 +1076,7 @@ class SearchProGui {
         ; 非模态时先接收子窗的最终路径和点位，子窗校验失败则保留两个窗口。
         editor := this.ImageProcessGui
         if (IsObject(editor) && IsObject(editor.ui)) {
-            if (editor is ImageProcessGui)
-                editor.OnSure()
-            else
-                editor.Confirm()
+            editor.Confirm()
             if (IsObject(editor.ui))
                 return
         }

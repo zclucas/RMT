@@ -12,6 +12,7 @@
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}")
             .TextElement_FontSize(XAMLHost.FontSize())
         main.Rows(titleHeight, "44", "*")
+        main.InjectResources(RmtImageTools.TransparencyGrid())
 
         XAMLHost.AddTitleBar(main, title, titleHeight)
 
@@ -36,7 +37,7 @@
             .HorizontalAlignment("Center").VerticalAlignment("Center")
             .Foreground("{DynamicResource TextSub}").IsHitTestVisible("False")
 
-        ; ---- 三栏骨架：每栏一张圆角卡片，靠左排；原图页收起左栏内容后右侧留白（按草图）----
+        ; 三栏按实际内容测量，给边框和高 DPI 下的像素取整留出空间。
         ; 小窗口滚动操作区，标题栏不跟着缩。画布仍用局部坐标。
         previewFit := main.Add("ScrollViewer").Name("PreviewFitScroll").Grid_Row(2)
             .HorizontalScrollBarVisibility("Auto").VerticalScrollBarVisibility("Auto")
@@ -48,7 +49,7 @@
         prev.Cols("Auto", "*", "12", "Auto")
 
         ; ---- 左栏卡片：区块标题 + 控件；匹配页=选点参数，原图页=文件与图片编辑 ----
-        leftCard := prev.Add("Border").Grid_Column(0).Name("LeftPanelCon").Width(224)
+        leftCard := prev.Add("Border").Grid_Column(0).Name("LeftPanelCon").Width(244)
             .Margin("0,0,12,0").VerticalAlignment("Stretch")
             .CornerRadius("10").Background("{DynamicResource ControlBg}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
@@ -97,7 +98,7 @@
             .VerticalAlignment("Center").Foreground("{DynamicResource TextMain}")
         autoBtnHost := autoHost.Add("Grid").Height(30).Margin("0,0,0,2")
         this._AddBtn(autoBtnHost, "BtnAutoPoints", GetLang("自动补点"), 96
-            , GetLang("按基准点和容差自动补点")).HorizontalAlignment("Right").Margin("0")
+            , GetLang("自动补点")).HorizontalAlignment("Right").Margin("0")
 
         this._AddSection(matchPanel, GetLang("工具栏"))
         toolRowL := matchPanel.Add("Grid").Name("MatchToolRowCon").Height(30).Margin("0,0,0,2")
@@ -215,10 +216,10 @@
             , GetLang("按涂抹区域生成透明底 PNG 并替换模板图片"))
             .Margin("0").Visibility("Collapsed")
 
-        ; ---- 自动抠图区块：开始/退出 按钮（文案随模式切换）----
+        ; ---- 对比抠图区块：开始/退出 按钮（文案随模式切换）----
         ; 注意：必须放在 ImageEditControlsCon 之外——样本模式下该容器整体禁用，子控件无法覆盖
         samplePanel := origPanel.Add("StackPanel").Visibility(this.ToolOnly == "crop" || this.ToolOnly == "multi" ? "Collapsed" : "Visible")
-        this._AddSection(samplePanel, GetLang("自动抠图"))
+        this._AddSection(samplePanel, GetLang("对比抠图"))
         autoRow := samplePanel.Add("Grid").Name("AutoMaskRowCon").Height(30).Margin("0,0,0,2")
         autoRow.Cols("Auto", "*")
         this._AddBtn(autoRow, "BtnSampleTool", GetLang("开始"), 72)
@@ -245,7 +246,7 @@
 
         ctl2 := origPanel.Add("Grid").Name("SampleCtl2Con").Height(30).Margin("0,0,0,2").Visibility("Collapsed")
         ctl2.Cols("64", "*", "32")
-        ctl2.Add("TextBlock").Grid_Column(0).Text(GetLang("稳定阈值")).FontSize("12")
+        ctl2.Add("TextBlock").Grid_Column(0).Text(GetLang("色差")).FontSize("12")
             .VerticalAlignment("Center").Foreground("{DynamicResource TextMain}")
         ctl2.Add("Slider").Grid_Column(1).Name("SampleThresholdSlider")
             .VerticalAlignment("Center").Margin("0,0,6,0").Minimum(0).Maximum(64).Value(this.SampleThreshold)
@@ -265,17 +266,18 @@
         ctl3.InjectResources(XamlFluentButtonStyle())
 
         ; 画笔大小浮窗：点画笔 / 笔擦后在下方出现
-        brushPop := editPanel.Add("Border").Name("BrushPopCon").Margin("56,6,0,0")
+        brushPop := editPanel.Add("Border").Name("BrushPopCon").Margin("0,6,0,0")
             .Padding("8,6").CornerRadius("6").HorizontalAlignment("Stretch")
             .Background("{DynamicResource BgColor}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
             .Visibility("Collapsed")
         popGrid := brushPop.Add("Grid")
-        popGrid.Cols("40", "*", "26")
+        popGrid.Cols("Auto", "*", "32")
         popGrid.Add("TextBlock").Grid_Column(0).Text(GetLang("大小")).FontSize("12")
             .VerticalAlignment("Center").Foreground("{DynamicResource TextMain}")
         popGrid.Add("Slider").Grid_Column(1).Name("EraseBrushSlider")
-            .VerticalAlignment("Center").Margin("0,0,6,0").Minimum(1).Maximum(8).Value(this.EraseBrushSize)
+            .VerticalAlignment("Center").Margin("8,0,6,0").Minimum(1).Maximum(ImageProcessGui.MaxBrushSize).Value(this.EraseBrushSize)
+            .SetProp("TickFrequency", "1").SetProp("IsSnapToTickEnabled", "True")
         popGrid.Add("TextBlock").Grid_Column(2).Name("EraseBrushVal")
             .Text(String(this.EraseBrushSize)).FontSize("11").TextAlignment("Center")
             .VerticalAlignment("Center").Foreground("{DynamicResource TextMain}")
@@ -388,11 +390,12 @@
         midBox := mid.Add("Viewbox").Stretch("Uniform")
             .HorizontalAlignment("Stretch").VerticalAlignment("Stretch")
         right := midBox.Add("Border").Name("RightPane")
-            .Width(this.CanvasSide).Height(this.CanvasSide)
-            .HorizontalAlignment("Center").ClipToBounds("True")
-            .Background("#FF1E1E1E")
+            .HorizontalAlignment("Center")
+            .Background("{StaticResource ImageTransparencyGrid}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
-        rightCanvas := right.Add("Canvas").Name("RightCanvas").Width(this.CanvasSide).Height(this.CanvasSide).Background("Transparent")
+        ; 仅裁切缩放和平移的内容，外框不参与变换。
+        viewport := right.Add("Grid").Width(this.CanvasSide).Height(this.CanvasSide).ClipToBounds("True")
+        rightCanvas := viewport.Add("Canvas").Name("RightCanvas").Width(this.CanvasSide).Height(this.CanvasSide).Background("Transparent")
         rightTransform := rightCanvas.Add("Canvas.RenderTransform").Add("TransformGroup")
         rightTransform.Add("ScaleTransform").SetProp("x:Name", "RightPreviewScale")
         rightTransform.Add("TranslateTransform").SetProp("x:Name", "RightPreviewTranslate")
@@ -407,32 +410,14 @@
             .Stretch("Fill").IsHitTestVisible("False").SetProp("Panel.ZIndex", "4")
 
         ; 样本抠图模式：可滚动的样本缩略图列表（3 列×20 行 = 60 张上限）
-        samplePane := mid.Add("Border").Grid_Row(0).Name("SampleGridPane").Visibility("Collapsed")
-            .Background("#FF1E1E1E")
+        samplePane := mid.Add("Border").Grid_Row(0).Name("SampleGridPane").Width(this.CanvasSide + 2).Height(this.CanvasSide + 2).Visibility("Collapsed")
+            .Background("{StaticResource ImageTransparencyGrid}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
             .CornerRadius("4").ClipToBounds("True")
-        sampleScroll := samplePane.Add("ScrollViewer").Name("SampleScroll")
-        tilesWrap := sampleScroll.Add("WrapPanel").Margin("4")
-        Loop 60 {
-            i := A_Index
-            tile := tilesWrap.Add("Grid").Name("SampleTile" i)
-                .Width(120).Height(120).Margin("4").Visibility("Collapsed")
-            tile.Add("Border").Name("SampleTileBorder" i).Background("#FF1E1E1E")
-                .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
-                .CornerRadius("4").ClipToBounds("True")
-            tile.Add("Image").Name("SampleThumbImg" i).Stretch("Uniform").Margin("4")
-            ; 悬停命中层：提示只挂这一层；不需要提示时整层 Collapsed（折叠元素不触发提示，避免空提示框）
-            tile.Add("Border").Name("SampleHitbox" i).Background("Transparent")
-                .IsHitTestVisible("True")
-            tile.Add("Button").Name("BtnSampleDel" i).Content("✕").Width(18).Height(18)
-                .HorizontalAlignment("Right").VerticalAlignment("Top").Margin("0,2,2,0")
-                .FontSize("10").Padding("0").Cursor("Hand").FontWeight("Bold")
-                .Foreground("#FFFFFFFF").Background("#99000000").BorderThickness(1)
-                .ToolTip(GetLang("删除该样本"))
-        }
+        this.BuildSampleTiles(samplePane)
         ; 点击右栏预览 → 中栏放大显示提取结果
-        enlarge := mid.Add("Border").Grid_Row(0).Name("SampleEnlargePane").Visibility("Collapsed")
-            .Background("#FF1E1E1E")
+        enlarge := mid.Add("Border").Grid_Row(0).Name("SampleEnlargePane").Width(this.CanvasSide + 2).Height(this.CanvasSide + 2).Visibility("Collapsed")
+            .Background("{StaticResource ImageTransparencyGrid}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
             .CornerRadius("4").ClipToBounds("True")
         enlarge.Add("Image").Name("SampleEnlargeImg").Stretch("Uniform")
@@ -458,7 +443,7 @@
             .HorizontalAlignment("Center")
         thumb := effPanel.Add("Border").Name("EffectiveThumbPane").Width(236).Height(236)
             .HorizontalAlignment("Center")
-            .Background("#FF1E1E1E")
+            .Background("{StaticResource ImageTransparencyGrid}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
             .CornerRadius("4").ClipToBounds("True").Cursor("Hand")
             .ToolTip(GetLang("样本抠图"))
@@ -611,4 +596,26 @@
         raw := ""
         try raw := this.ui.Query("PreviewFitScroll>" prop)
         return IsNumber(raw) ? Float(raw) : 0
+    }
+
+    BuildSampleTiles(samplePane) {
+        sampleScroll := samplePane.Add("ScrollViewer").Name("SampleScroll")
+        tilesWrap := sampleScroll.Add("WrapPanel").Margin("4")
+        Loop 60 {
+            i := A_Index
+            tile := tilesWrap.Add("Grid").Name("SampleTile" i)
+                .Width(120).Height(120).Margin("4").Visibility("Collapsed")
+            tile.Add("Border").Name("SampleTileBorder" i).Background("{StaticResource ImageTransparencyGrid}")
+                .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
+                .CornerRadius("4").ClipToBounds("True")
+            tile.Add("Image").Name("SampleThumbImg" i).Stretch("Uniform").Margin("4")
+            ; 悬停命中层：提示只挂这一层；不需要提示时整层 Collapsed（折叠元素不触发提示，避免空提示框）
+            tile.Add("Border").Name("SampleHitbox" i).Background("Transparent")
+                .IsHitTestVisible("True")
+            tile.Add("Button").Name("BtnSampleDel" i).Content("✕").Width(18).Height(18)
+                .HorizontalAlignment("Right").VerticalAlignment("Top").Margin("0,2,2,0")
+                .FontSize("10").Padding("0").Cursor("Hand").FontWeight("Bold")
+                .Foreground("#FFFFFFFF").Background("#99000000").BorderThickness(1)
+                .ToolTip(GetLang("删除该样本"))
+        }
     }

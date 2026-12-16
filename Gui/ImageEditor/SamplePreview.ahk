@@ -178,8 +178,10 @@
             return
         }
         dir := A_Desktop
-        if (this.TemplatePath != "" && FileExist(this.TemplatePath)) {
-            SplitPath(this.TemplatePath, , &dir0)
+        ; 裁剪、改名后的工作副本位于缓存，显式导出仍使用原模板所在目录。
+        source := this._sourcePath != "" ? this._sourcePath : this.TemplatePath
+        if (source != "" && FileExist(source)) {
+            SplitPath(source, , &dir0)
             if (DirExist(dir0))
                 dir := dir0
         }
@@ -229,8 +231,10 @@
                 action := this.CropAction
                 ; 只有父窗保存独立快照成功，才结束取样。
                 closeAfterExport := action(savePath)
-            } else
+            } else {
+                this._ReplaceTemplate(savePath, true)
                 RmtDialog.Info(GetLang("提取完成：") " " savePath, GetLang("样本抠图"))
+            }
         } finally {
             if (rawBmp)
                 Gdip_DisposeImage(rawBmp)

@@ -1387,7 +1387,7 @@ body{font-family:"Microsoft YaHei","PingFang SC",Arial,sans-serif;background:#f5
 <li><strong>匹配一个</strong>：匹配一个目标位置，可执行鼠标动作并保存 X、Y 坐标。</li>
 <li><strong>匹配全部</strong>：返回同一目标的全部匹配坐标，按搜索顺序写入坐标数组；未找到时清空数组。</li>
 </ul>
-<p>图片搜索时，方形预览与终止坐标输入框底部对齐，图片编辑按钮悬浮在预览内；图片路径与截图、选择图片、清除按钮独占下一行。<br>多目标条件请使用独立的「搜索Combo」指令，在目标列表中分别配置条件，并设置至少命中个数。</p>
+<p>图片搜索时，从预览右上角的铅笔打开图片编辑器。左侧选择工具，顶部调整参数。裁剪时可用画布右上角的勾号应用选区，切换工具前可选择应用或放弃未完成的裁剪。左侧多点和超多点工具可分别选点。原图以蓝色圆点和紫色方块显示两组点位。清空正在使用的点位组即可恢复原图匹配。点击确定回写当前目标。<br>多目标条件请使用独立的「搜索Combo」指令，在目标列表中分别配置条件，并设置至少命中个数。</p>
 <p>新单目标指令使用 <code>搜索序号</code>，新多目标指令使用 <code>搜索Combo序号</code>。旧搜索Pro、搜索All以及曾保存在「搜索」中的多目标数据均可继续编辑和执行，打开时按实际模式选择对应编辑器。</p>
 <h3>🧩 类型说明</h3>
 <table>
@@ -4884,7 +4884,7 @@ ExecuteMacroCmdOnce → MacroCommandActions → 各指令处理函数
 <li><code>Gui/MacroEditGui.ahk</code>：线性宏编辑器入口。</li>
 <li><code>Gui/MacroEditor/</code>：指令目录、树交互、编辑、撤销与调试方法。</li>
 <li><code>Gui/MacroEditModel.ahk</code>：宏编辑器树模型。</li>
-<li><code>Gui/ImageProcessGui.ahk</code>：图片编辑器与样本对齐入口。</li>
+<li><code>Gui/ImageProcessGui.ahk</code>：样本对齐和抠图处理。</li>
 <li><code>Gui/ImageEditor/</code>：画布、选点、遮罩、擦除及样本对齐方法。</li>
 <li><code>Gui/MacroGraph/</code>：流程图编辑器的数据、节点、连线、事件、布局与编辑功能。</li>
 </ul>
@@ -5095,7 +5095,10 @@ node Docs/Web/JS/SingleHtml.js
 <li><strong>多点找图</strong>：恢复多点与超多点编辑入口，改用点点图标。</li>
 <li><strong>多点找图</strong>：修复图像处理确认报错和超多点数据丢失。</li>
 <li><strong>图像处理</strong>：裁剪、擦除和改名使用副本，取消保留原图。</li>
-<li><strong>图片编辑</strong>：移至截图与图片路径后方，更新截图按钮图标。</li>
+<li><strong>图像处理</strong>：擦除和还原松手生效，切换工具时确认裁剪。修复拖动点位越界。</li>
+<li><strong>对比抠图</strong>：提取成功后返回画布继续编辑。</li>
+<li><strong>搜索图片</strong>：预览铅笔统一编辑入口，原图可查看两组点位。</li>
+<li><strong>图片工具</strong>：支持彩色绘制和多格式导出。</li>
 <li><strong>子窗口</strong>：合并标题栏刷新，搜索编辑器异步打开。</li>
 <li><strong>触发键</strong>：加快按键触发键窗口打开速度。</li>
 <li><strong>窗口</strong>：输入弹窗置顶，修复新窗口被遮挡的问题。</li>

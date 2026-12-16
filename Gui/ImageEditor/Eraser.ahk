@@ -41,7 +41,7 @@
         v := (IsObject(state) && state.Has("EraseBrushSlider")) ? state["EraseBrushSlider"] : ""
         if (!IsNumber(v))
             return
-        this.EraseBrushSize := Max(1, Min(8, Integer(v)))
+        this.EraseBrushSize := Max(1, Min(ImageProcessGui.MaxBrushSize, Round(v)))
         try this.ui.Update("EraseBrushVal", "Text", String(this.EraseBrushSize))
     }
 
@@ -288,10 +288,18 @@
             bottom := Round(layout.offsetY + (y1 + size - viewY) * layout.zoom)
             if (right <= 0 || bottom <= 0 || left >= this.CanvasSide || top >= this.CanvasSide)
                 continue
-            Gdip_FillRectangle(graphics, brush, left, top
+            ImageProcessGui._StampBrush(graphics, brush, left, top
                 , Max(1, right - left), Max(1, bottom - top))
         }
         Gdip_SetCompositingMode(graphics, 0)
+    }
+
+    ; 预览与导出共用直径和形状，单像素笔触不受椭圆栅格化影响。
+    static _StampBrush(graphics, brush, x, y, w, h) {
+        if (w <= 1 || h <= 1)
+            return Gdip_FillRectangle(graphics, brush, x, y, w, h)
+        ; GDI+ 默认按整数坐标采样，向左上偏半像素对齐像素中心。
+        return Gdip_FillEllipse(graphics, brush, x - 0.5, y - 0.5, w, h)
     }
 
     OnApplyErase(*) {
@@ -333,90 +341,78 @@
     _EraseToPng(src, dst) => ImageProcessGui.EraseToPng(src, dst, this.EraseOps)
 
     ; 单画布工具直接复用像素处理，不创建含事件和定时器的窗口实例。
+    static CreateCutoutMask(w, h, operations) {
+        bitmap := Gdip_CreateBitmap(w, h, 0x26200A)
+        if (!bitmap)
+            return 0
+        g := 0, clear := 0, restore := 0, ok := false
+        try {
+            g := Gdip_GraphicsFromImage(bitmap)
+            clear := Gdip_BrushCreateSolid(0x00000000)
+            restore := Gdip_BrushCreateSolid(0xFFFFFFFF)
+            if (!g || !clear || !restore)
+                return 0
+            Gdip_GraphicsClear(g, 0xFFFFFFFF)
+            Gdip_SetSmoothingMode(g, 0)
+            Gdip_SetCompositingMode(g, 1)
+            for op in operations {
+                size := Max(1, Integer(op.size)), half := Floor((size - 1) / 2)
+                brush := op.HasOwnProp("erase") && op.erase ? restore : clear
+                for pt in op.points {
+                    if (ImageProcessGui._StampBrush(g, brush, pt.x - half, pt.y - half, size, size) != 0)
+                        return 0
+                }
+            }
+            ok := true
+            return bitmap
+        } finally {
+            if (g)
+                Gdip_DeleteGraphics(g)
+            if (clear)
+                Gdip_DeleteBrush(clear)
+            if (restore)
+                Gdip_DeleteBrush(restore)
+            if (!ok)
+                Gdip_DisposeImage(bitmap)
+        }
+    }
+
     static EraseToPng(src, dst, operations) {
         pSrc := Gdip_CreateBitmapFromFile(src)
         if (!pSrc)
             return false
-        p32 := 0, graphics := 0, locked := false
+        p32 := 0, locked := false
         pMask := 0, mBd := 0, lockedMask := false
         try {
             w := 0, h := 0
             Gdip_GetImageDimensions(pSrc, &w, &h)
             if (w < 1 || h < 1)
                 return false
-            p32 := Gdip_CreateBitmap(w, h, 0x26200A)
+            ; 直接复制像素，避免半透明颜色经合成后产生舍入误差。
+            p32 := Gdip_CloneBitmapArea(pSrc, 0, 0, w, h)
             if (!p32)
                 return false
-            graphics := Gdip_GraphicsFromImage(p32)
-            if (!graphics)
-                return false
-            Gdip_GraphicsClear(graphics, 0x00000000)
-            Gdip_DrawImage(graphics, pSrc, 0, 0, w, h)
-            Gdip_DeleteGraphics(graphics)
-            graphics := 0
-
-            ; 覆盖掩膜：按顺序盖章，笔擦把之前涂的覆盖清掉（与忽略蒙版同一套语义）
-            pMask := Gdip_CreateBitmap(w, h, 0x26200A)
+            pMask := ImageProcessGui.CreateCutoutMask(w, h, operations)
             if (!pMask)
                 return false
-            gMask := Gdip_GraphicsFromImage(pMask)
-            if (!gMask) {
-                Gdip_DisposeImage(pMask)
-                return false
-            }
-            Gdip_GraphicsClear(gMask, 0x00000000)
-            Gdip_DeleteGraphics(gMask)
-            gMask := 0
 
             stride := 0, scan0 := 0, bd := 0
-            if (Gdip_LockBits(p32, 0, 0, w, h, &stride, &scan0, &bd) != 0) {
-                Gdip_DisposeImage(pMask)
+            if (Gdip_LockBits(p32, 0, 0, w, h, &stride, &scan0, &bd) != 0)
                 return false
-            }
             locked := true
             mStride := 0, mScan0 := 0, mBd := 0
-            if (Gdip_LockBits(pMask, 0, 0, w, h, &mStride, &mScan0, &mBd) != 0) {
-                Gdip_UnlockBits(p32, &bd)
-                locked := false
-                Gdip_DisposeImage(pMask)
+            if (Gdip_LockBits(pMask, 0, 0, w, h, &mStride, &mScan0, &mBd) != 0)
                 return false
-            }
             lockedMask := true
 
-            ; 盖章：按顺序写掩膜（画笔=255，笔擦=0）
-            for operation in operations {
-                radius := Max(1, Integer(operation.size) // 2)
-                r2 := radius * radius
-                isErase := (operation.HasOwnProp("erase") && operation.erase)
-                for point in operation.points {
-                    y0 := Max(0, point.y - radius), y1 := Min(h - 1, point.y + radius)
-                    x0 := Max(0, point.x - radius), x1 := Min(w - 1, point.x + radius)
-                    yy := y0
-                    while (yy <= y1) {
-                        dy := yy - point.y
-                        maskRow := mScan0 + yy * mStride
-                        xx := x0
-                        while (xx <= x1) {
-                            dx := xx - point.x
-                            if (dx * dx + dy * dy <= r2)
-                                NumPut("UChar", isErase ? 0 : 255, maskRow + xx * 4 + 3)
-                            xx += 1
-                        }
-                        yy += 1
-                    }
-                }
-            }
-            Gdip_UnlockBits(pMask, &mBd)
-            lockedMask := false
-
-            ; 应用掩膜：覆盖到的地方把 alpha 清零
+            ; 仅清除蒙版透明处，其余像素保留原始颜色和 alpha。
             yy := 0
             while (yy < h) {
                 rowPtr := scan0 + yy * stride
                 maskRow := mScan0 + yy * mStride
                 xx := 0
                 while (xx < w) {
-                    if (NumGet(maskRow + xx * 4 + 3, "UChar") > 0) {
+                    if (NumGet(maskRow + xx * 4 + 3, "UChar") == 0) {
                         addr := rowPtr + xx * 4
                         NumPut("UInt", NumGet(addr, "UInt") & 0x00FFFFFF, addr)
                     }
@@ -438,8 +434,6 @@
                 try Gdip_UnlockBits(p32, &bd)
             if (pMask)
                 try Gdip_DisposeImage(pMask)
-            if (graphics)
-                try Gdip_DeleteGraphics(graphics)
             if (p32)
                 try Gdip_DisposeImage(p32)
             try Gdip_DisposeImage(pSrc)

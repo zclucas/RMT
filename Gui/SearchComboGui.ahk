@@ -447,28 +447,25 @@ class SearchComboGui {
             . '<Grid Name="' this._TN(n, "ImagePreviewHost") '" Width="80" Height="80" Canvas.Right="0" Canvas.Bottom="0">'
             . '<Border Background="{DynamicResource BgColor}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1">'
             . '<Image Name="' this._TN(n, "Image") '" Stretch="Uniform" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/></Border>'
+            . '<TextBlock Name="' this._TN(n, "MatchBadge") '" VerticalAlignment="Bottom" HorizontalAlignment="Left" Background="#CC171B22" Foreground="White" Padding="3,1" FontSize="10" Margin="2" Visibility="Collapsed" IsHitTestVisible="False"/>'
             . '<Button Name="' this._TN(n, "ProcessBtn") '" Width="24" Height="24" MinHeight="24" Padding="0" Margin="2"'
             . ' VerticalAlignment="Top" HorizontalAlignment="Right" Cursor="Hand" FontSize="15"'
-            . ' FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Content="' Chr(0xE712) '" ToolTip="' GetLang("多点") '"'
+            . ' FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Content="' Chr(0xE70F) '" ToolTip="' GetLang("图片编辑") '"'
             . ' Foreground="{DynamicResource TextMain}" Background="{DynamicResource BgColor}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1">'
             . this._ThemeHoverBtnStyle()
             . '</Button></Grid></Canvas></Grid></Grid>'
             . CmdEditorForm.LabelXaml("图片路径", {Name: this._TN(n, "ImagePathTip"), Grid_Row: 3, Grid_Column: 0, FontSize: fs})
             . '<Grid Name="' this._TN(n, "ImagePathRow") '" Grid.Row="3" Grid.Column="2" Grid.ColumnSpan="3" HorizontalAlignment="Stretch">'
             . '<Grid.ColumnDefinitions>'
-            . '<ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="28"/><ColumnDefinition Width="8"/><ColumnDefinition Width="28"/><ColumnDefinition Width="8"/><ColumnDefinition Width="28"/>'
+            . '<ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="28"/><ColumnDefinition Width="8"/><ColumnDefinition Width="28"/>'
             . '</Grid.ColumnDefinitions>'
             . '<ComboBox Name="' this._TN(n, "ImagePath") '" Grid.Column="0" Height="28" MinHeight="28" VerticalAlignment="Center" HorizontalAlignment="Stretch" IsEditable="True" FontSize="' fs '"'
             . ' Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1"/>'
-            . '<Button Name="' this._TN(n, "ScreenshotBtn") '" Grid.Column="2" Width="28" Height="28" MinHeight="28" Padding="0" Cursor="Hand"'
-            . ' FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="' fs '" Content="' Chr(0xE8B9) '"'
-            . ' ToolTip="' GetLang("图片编辑") '" Foreground="{DynamicResource TextMain}"'
-            . ' Background="{DynamicResource BgColor}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1"/>'
-            . '<Button Name="' this._TN(n, "ImageSelectBtn") '" Grid.Column="4" Width="28" Height="28" MinHeight="28" Padding="0" Cursor="Hand"'
+            . '<Button Name="' this._TN(n, "ImageSelectBtn") '" Grid.Column="2" Width="28" Height="28" MinHeight="28" Padding="0" Cursor="Hand"'
             . ' FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="' fs '" Content="' Chr(0xE8E5) '"'
             . ' ToolTip="' GetLang("选择图片") '" Foreground="{DynamicResource TextMain}"'
             . ' Background="{DynamicResource BgColor}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1"/>'
-            . '<Button Name="' this._TN(n, "ImageClearBtn") '" Grid.Column="6" Width="28" Height="28" MinHeight="28" Padding="0" Cursor="Hand"'
+            . '<Button Name="' this._TN(n, "ImageClearBtn") '" Grid.Column="4" Width="28" Height="28" MinHeight="28" Padding="0" Cursor="Hand"'
             . ' FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="' fs '" Content="' Chr(0xE74D) '"'
             . ' ToolTip="' GetLang("清除") '" Foreground="{DynamicResource ErrorColor}"'
             . ' Background="{DynamicResource BgColor}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1"/>'
@@ -567,11 +564,10 @@ class SearchComboGui {
         this._Bind(this._TN(n, "StartPosY"), "LostFocus", ObjBindMethod(this, "RefreshPreviewArea"))
         this._Bind(this._TN(n, "EndPosX"), "LostFocus", ObjBindMethod(this, "RefreshPreviewArea"))
         this._Bind(this._TN(n, "EndPosY"), "LostFocus", ObjBindMethod(this, "RefreshPreviewArea"))
-        this._Bind(this._TN(n, "ScreenshotBtn"), "Click", ObjBindMethod(this, "OnClickNewImageEditorBtn", n))
         this._Bind(this._TN(n, "ImageSelectBtn"), "Click", ObjBindMethod(this, "OnClickSetPicBtn", n))
         this._Bind(this._TN(n, "ImageClearBtn"), "Click", ObjBindMethod(this, "OnClickClearPicBtn", n))
         this._Bind(this._TN(n, "ImagePath"), "TextChanged", ObjBindMethod(this, "OnImagePathChanged", n))
-        this._Bind(this._TN(n, "ProcessBtn"), "Click", ObjBindMethod(this, "OnClickProcessBtn", n))
+        this._Bind(this._TN(n, "ProcessBtn"), "Click", ObjBindMethod(this, "OnClickImageEditorBtn", n))
     }
 
     _SyncProcessBtn(n) {
@@ -583,10 +579,12 @@ class SearchComboGui {
         on := matchMode == "super"
             || (matchMode == "multi" && points.Length >= 1)
         btn := this._TN(n, "ProcessBtn")
-        try this.ui.Update(btn, "Content", Chr(0xE712))
+        badge := ToolImageGui.MatchBadge(points.Length, SearchSuperMultiPointSeedData(t).Length, matchMode)
+        try this.ui.Update(this._TN(n, "MatchBadge"), "Text", badge)
+        try this.ui.Update(this._TN(n, "MatchBadge"), "Visibility", badge != "" && !this.IsAll ? "Visible" : "Collapsed")
         try this.ui.Update(btn, "Tag", on ? "1" : "0")
         try this.ui.Update(btn, "ToolTip", on
-            ? (matchMode == "super"
+            ? GetLang("图片编辑") "`n" (matchMode == "super"
                 ? Format(GetLang("超多点找图：{} 个基准色，容差 {}")
                     , SearchSuperMultiPointSeedData(t).Length
                     , ObjHasOwnProp(t, "SuperMultiPointTolerance") ? t.SuperMultiPointTolerance : 8)
@@ -624,44 +622,13 @@ class SearchComboGui {
     _CloseImageEditor() {
         if (IsObject(this.ImageProcessGui) && IsObject(this.ImageProcessGui.ui)) {
             ui := this.ImageProcessGui.ui
-            if (this.ImageProcessGui is ImageProcessGui) {
-                this.ImageProcessGui.OnCancel()
-                this.ImageProcessGui := ""
-                return
-            }
             this.ImageProcessGui.OnWindowClosing()
             try ui.Update("Window", "Close", "")
         }
         this.ImageProcessGui := ""
     }
 
-    OnClickProcessBtn(n, *) {
-        if (!IsObject(this.ui) || n < 1 || n > this.TargetList.Length)
-            return
-        if (IsObject(this.ImageProcessGui) && IsObject(this.ImageProcessGui.ui)) {
-            try WinActivate("ahk_id " this.ImageProcessGui.ui.wpfHwnd)
-            return
-        }
-        path := String(this.ui.Query(this._TN(n, "ImagePath")))
-        if (!FileExist(path))
-            path := ""
-        this.CurTarget := n
-        t := this.TargetList[n]
-        points := path != "" && t.HasOwnProp("MultiPointData") ? t.MultiPointData : []
-        seeds := path != "" && t.HasOwnProp("MultiPointSeedData") ? t.MultiPointSeedData : []
-        tol := path != "" && t.HasOwnProp("MultiPointTolerance") ? t.MultiPointTolerance : 8
-        mode := path != "" ? SearchMatchMode(t) : ""
-        superSeeds := path != "" ? SearchSuperMultiPointSeedData(t) : []
-        superTol := path != "" && t.HasOwnProp("SuperMultiPointTolerance") ? t.SuperMultiPointTolerance : 8
-        ignoreData := path != "" ? SearchSuperMultiPointIgnoreData(t) : ""
-        this.ImageProcessGui := ImageProcessGui()
-        this.ImageProcessGui.OwnerHwnd := this.Hwnd()
-        this.ImageProcessGui.SureAction := ObjBindMethod(this, "OnSearchImageEdited", this._windowToken, t, n)
-        this.ImageProcessGui.AllowMultiPoint := !this.IsAll
-        this.ImageProcessGui.ShowGui(path, points, seeds, tol, mode, superSeeds, superTol, ignoreData)
-    }
-
-    OnClickNewImageEditorBtn(n, *) {
+    OnClickImageEditorBtn(n, *) {
         if (!IsObject(this.ui) || n < 1 || n > this.TargetList.Length)
             return
         if (IsObject(this.ImageProcessGui) && IsObject(this.ImageProcessGui.ui)) {
@@ -1093,10 +1060,7 @@ class SearchComboGui {
         ; 非模态时先接收子窗的最终路径和点位，子窗校验失败则保留两个窗口。
         editor := this.ImageProcessGui
         if (IsObject(editor) && IsObject(editor.ui)) {
-            if (editor is ImageProcessGui)
-                editor.OnSure()
-            else
-                editor.Confirm()
+            editor.Confirm()
             return !IsObject(editor.ui)
         }
         return true

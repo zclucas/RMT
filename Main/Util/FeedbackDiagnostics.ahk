@@ -125,7 +125,7 @@ class FeedbackDiagnostics {
         "BtnCmdF2", "F2快捷操作", "BtnCmdF3", "F3快捷操作",
         "BtnTrueEdit", "真分支编辑", "BtnFalseEdit", "假分支编辑", "BtnAddCondi", "添加条件",
         "BtnEditMacro", "编辑宏", "BtnWinEdit", "窗口编辑", "BtnPreviewArea", "区域预览",
-        "ImageShotBtn", "截图", "ImageSelectBtn", "选择图片", "BtnEditFoundMacro", "找到分支编辑",
+        "ImageProcessBtn", "图片编辑", "ImageSelectBtn", "选择图片", "BtnEditFoundMacro", "找到分支编辑",
         "BtnEditUnFoundMacro", "未找到分支编辑", "BtnSelectFile", "选择文件", "BtnContentEdit", "内容编辑",
         "BtnInitEdit", "初始值编辑", "BtnInitOk", "确定", "BtnPick", "拾取", "BtnPickSelector", "拾取选择器",
         "BtnPickKey", "拾取按键", "BtnArgumentBuilder", "文本构造", "BtnSelectorDetails", "选择器详情",
