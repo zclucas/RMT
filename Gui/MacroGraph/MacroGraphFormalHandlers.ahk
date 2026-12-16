@@ -2456,10 +2456,7 @@ class MacroGraphFormalHandlersMixin {
         for gid in target.Groups
             this.ui.Update("SubGroupCmb_" id, "AddXamlItem", SubMacroGui.ChoiceItem(gid, "", true).ToString())
         this.ui.Update("SubGroupCmb_" id, "SelectedIndex", SubMacroGui.OptionIndex(target.Groups, target.GroupID))
-        this.ui.Update("SubIdxCmb_" id, "ClearItems", "")
-        for it in target.Items
-            this.ui.Update("SubIdxCmb_" id, "AddItem", it)
-        this.ui.Update("SubIdxCmb_" id, "SelectedIndex", target.Selected)
+        this.ui.Update("SubIdxCmb_" id, "SearchItems", SubMacroGui.TargetPayload(target.Items, target.Selected))
         this._RefreshFormalSubMacroVisibility(id)
     }
 

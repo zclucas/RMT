@@ -227,17 +227,19 @@ class TriggerKeyGui {
                     }
                 }
             }
-            for key, name in this.ConMap
-                this._SetKeyBtnState(name, key, false)
         }
         else {
             for key, name in this.ConMap {
                 if (StrCompare(key, Trim(triggerKey), false) == 0)
                     this.CheckedArr.Push(key)
-                this._SetKeyBtnState(name, key, false)
             }
         }
 
+        ; 键盘和鼠标按钮建窗时已是未选状态，手柄保留各自的底色和边框。
+        if (this.EditorMode == "joy") {
+            for key, name in this.ConMap
+                this._SetKeyBtnState(name, key, false)
+        }
         for index, value in this.CheckedArr {
             if (this.ConMap.Has(value))
                 this._SetKeyBtnState(this.ConMap[value], value, true)
@@ -416,7 +418,7 @@ class TriggerKeyGui {
         this.IsToolEdit := IsToolEdit
         this.Init(triggerKey)
         this.Refresh()
-        opened := XamlWin.Open(this.ui, "", XamlWin.Owner(this))
+        opened := XamlWin.OpenNoWait(this.ui, "", XamlWin.Owner(this))
         if (!opened)
             this._CloseWindow()
     }
@@ -468,6 +470,7 @@ class TriggerKeyGui {
                 .VerticalScrollBarVisibility("Auto").HorizontalScrollBarVisibility("Disabled")
             keyBody := sv.Add("Grid").Margin("16,8,16,12")
             keyBody.Rows("Auto", "Auto")
+            keyBody.InjectResources(FrontInfoGui._KeyPickBtnStyle())
             ; 行0：键盘，保留 F1～F24 与完整主键区
             sv := keyBody.Add("ScrollViewer").Name("KeyboardViewport").Grid_Row(0)
                 .VerticalScrollBarVisibility("Disabled").HorizontalScrollBarVisibility("Disabled").ClipToBounds("True")
@@ -612,7 +615,6 @@ class TriggerKeyGui {
             .Content(display).FontSize(CmdEditorForm.FontSize()).Cursor("Hand").Padding("2,0").Tag("0")
             .Background("{DynamicResource BgColor}").Foreground("{DynamicResource TextMain}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
-        btn.InjectResources(FrontInfoGui._KeyPickBtnStyle())
         this.ConMap.Set(value, name)
         this._btnKeyMap.Set(name, value)
     }
@@ -655,7 +657,6 @@ class TriggerKeyGui {
         btn := parent.Add("Button").Name(name).Height(32).Margin("4").Padding("8,0").Cursor("Hand").Tag("0")
             .Background("{DynamicResource BgColor}").Foreground("{DynamicResource TextMain}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness(1)
-        btn.InjectResources(FrontInfoGui._KeyPickBtnStyle())
         this._AddIconKeyContent(btn, display, glyphs, badge)
         this.ConMap.Set(value, name)
         this._btnKeyMap.Set(name, value)
@@ -1035,8 +1036,10 @@ class TriggerKeyGui {
         isValid := this.CheckConfigValid()
         this.ui.Update("CheckedInvalidTipCon", "Visibility", isValid ? "Collapsed" : "Visible")
         this.ui.Update("CheckedInfoCon", "Text", lable infoStr)
-        this.UpdateJoyBtnDisplay()
-        this._RefreshJoyStickHighlight()
+        if (this.EditorMode == "joy") {
+            this.UpdateJoyBtnDisplay()
+            this._RefreshJoyStickHighlight()
+        }
 
         ; 顺序触发：仅当非特殊按键多选时可用，否则禁用并灰显
         nonSpecialKeyNum := this.CountNonSpecialKeys()
@@ -1144,11 +1147,14 @@ class TriggerKeyGui {
         helpFs := XAMLHost.FormatFontSize(XAMLHost.ScaleFontSizeRelative(XAMLHost.GetDesignFontSize() - 2))
         prevSkip := ui.HasProp("skipFontScale") ? ui.skipFontScale : false
         ui.skipFontScale := true
-        loop 4 {
-            try ui.Update("HelpTip" A_Index, "FontSize", String(helpFs))
+        try {
+            updates := []
+            loop 4
+                updates.Push({ControlName: "HelpTip" A_Index, PropertyName: "FontSize", Value: String(helpFs)})
+            ui.BatchUpdate(updates)
+        } finally {
+            ui.skipFontScale := prevSkip
         }
-        if (IsObject(this.ui) && this.ui == ui)
-            this.ui.skipFontScale := prevSkip
     }
 
     OnWindowClosing(token, state, ctrl, event) {

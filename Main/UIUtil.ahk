@@ -1663,6 +1663,22 @@ OnAdminStartChanged(ctrl, *) {
     try MyMainWin._RefreshAllSettingModules()
 }
 
+; 下拉数据整批送到 WPF，检索、分组与折叠不改变 ComboBox 的原始索引。
+class RmtSearchCombo {
+    static Field(value) => RegExReplace(String(value), "[`r`n`t]+", " ")
+
+    ; 选项提供 Label，可选 Number、GroupID、Group、Detail。相邻同组项共享标题。
+    static Payload(items, selected := -1, hint := "") {
+        text := selected "`t" this.Field(hint != "" ? hint : GetLang("搜索")) "`t" GetLang("清空") "`t" GetLang("没有匹配项")
+        for item in items {
+            text .= "`n" this.Field(item.Label)
+            for field in ["Number", "GroupID", "Group", "Detail"]
+                text .= "`t" (item.HasOwnProp(field) ? this.Field(item.%field%) : "")
+        }
+        return XAMLHost.Base64Encode(text)
+    }
+}
+
 ; 表单显示原语；不承接任何编辑器生命周期或业务字段。
 class RmtFormLabel extends XAMLElement {
     static _PreviewIcons := Map()

@@ -1478,7 +1478,6 @@ Unix时间戳=Timbre Unix
 忽略蒙版数据无效=Ignorer les données du masque est invalide
 预览生成失败= Impossible de rendre l'aperçu
 裁剪失败=La culture a échoué
-覆盖原图失败：文件可能被占用= Impossible de remplacer le modèle; le fichier peut être utilisé
 同名文件已存在=Un fichier avec ce nom existe déjà
 重命名失败：文件可能被占用=Renommer a échoué; le fichier peut être utilisé
 添加或移除匹配点= Ajouter ou supprimer des points de correspondance
@@ -4197,3 +4196,6 @@ Excel 的 AHK 兼容方式需要安装 Microsoft Excel；也可在设置中改�
 更新日期=Mis à jour le
 请选择知识库以外的目录=Choisissez un dossier en dehors de la base de connaissances.
 没有可导入的知识库文件=Aucun fichier compatible à importer.
+
+没有匹配项=Aucun résultat
+搜索序号、宏名称或模块=Rechercher un numéro, une macro ou un module

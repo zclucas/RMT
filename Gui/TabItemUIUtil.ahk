@@ -237,11 +237,11 @@ OnItemVoiceTriggerSetting(tableItem, index, *) {
 ;编辑宏条目的触发键
 OnItemEditTriggerKey(tableItem, index, mode := "", *) {
     mode := mode == "joy" || mode == "keyboard" ? mode : ""
-    MyMainWin.ReadTabValues(tableItem)
     item := tableItem.Items[index]
     triggerKey := item.TK
 
     SureAction(sureTriggerKey, timeValue, unorderedTrigger) {
+        MyMainWin.ReadTabValues(tableItem)
         item.TK := sureTriggerKey
         item.HoldTime := timeValue
         item.UnorderedTrigger := unorderedTrigger
@@ -323,9 +323,29 @@ OpenItemMacroGraphEditor(tableItem, item, macro, SureAction) {
     MyMacroGraphGui.ShowGui(macro, {TableID: tableItem.ID, ItemID: item.ID})
 }
 
+; 以稳定条目身份计时，排序后仍指向同一条宏。被拦截的点击不延长冷却时间。
+TryBeginMacroEditorOpen(tableID, itemID, now := unset) {
+    static opened := Map()
+    if (!IsSet(now))
+        now := DllCall("kernel32\GetTickCount64", "UInt64")
+    key := tableID "|" itemID
+    if (opened.Has(key) && now - opened[key] < 1000)
+        return false
+    opened[key] := now
+    expired := []
+    for id, tick in opened
+        if (now - tick >= 1000)
+            expired.Push(id)
+    for id in expired
+        opened.Delete(id)
+    return true
+}
+
 ; 编辑按钮：空宏按「首选编辑器」；已有配置则看首条是否图形开始节点
 OnItemEditMacro(tableItem, index, *) {
     item := tableItem.Items[index]
+    if (!TryBeginMacroEditorOpen(tableItem.ID, item.ID))
+        return
     macro := item.Macro
 
     SureAction(sureMacro) {
@@ -529,8 +549,8 @@ OnFoldTriggerEdit(tableItem, foldIndex, *) {
 OnFlodTKEditClick(tableItem, foldIndex, mode := "", *) {
     mode := mode == "joy" || mode == "keyboard" ? mode : ""
     fold := tableItem.Folds[foldIndex]
-    MyMainWin.ReadTabValues(tableItem)
     SureAction(sureTriggerKey, timeValue, unorderedTrigger) {
+        MyMainWin.ReadTabValues(tableItem)
         fold.TK := sureTriggerKey
         fold.HoldTime := timeValue
         fold.UnorderedTrigger := unorderedTrigger

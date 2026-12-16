@@ -1495,6 +1495,10 @@ public partial class AhkWpfEngine
                             System.Globalization.CultureInfo.InvariantCulture, out slot);
                     ApplyFlowLayout(ctrl as Panel, slot);
                 }
+                else if (parts[1] == "SearchItems" && ctrl is ComboBox && parts.Length > 2)
+                {
+                    SearchCombo.SetItems((ComboBox)ctrl, parts[2]);
+                }
                 else if (parts[1] == "AddXamlItem")
                 {
                     _controlCache.Clear();

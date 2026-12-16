@@ -90,6 +90,7 @@ class CustomInputGui {
         mic.InjectResources(this._MicButtonStyle())
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
+        tmp := StrReplace(tmp, 'WindowStartupLocation="CenterScreen"', 'WindowStartupLocation="CenterScreen" Topmost="True"')
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", 0)
         this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="365" Height="252"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')

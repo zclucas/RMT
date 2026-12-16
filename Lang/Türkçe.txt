@@ -1489,7 +1489,6 @@ Unix时间戳=Unix Zaman Damgası
 忽略蒙版数据无效=Yoksayma maskesi verisi geçersiz
 预览生成失败=Önizleme oluşturulamadı
 裁剪失败=Kırpma başarısız
-覆盖原图失败：文件可能被占用=Orijinal görüntünün üzerine yazma başarısız: dosya kullanımda olabilir
 同名文件已存在=Bu ada sahip bir dosya zaten var.
 重命名失败：文件可能被占用=Yeniden adlandırma başarısız: dosya kullanımda olabilir.
 添加或移除匹配点=Eşleşme noktalarını ekle veya kaldır
@@ -4198,3 +4197,6 @@ UTC=UTC
 更新日期=Güncelleme
 请选择知识库以外的目录=Bilgi tabanının dışında bir klasör seçin.
 没有可导入的知识库文件=İçe aktarılabilecek desteklenen dosya yok.
+
+没有匹配项=Eşleşme yok
+搜索序号、宏名称或模块=Numara, makro adı veya modül ara

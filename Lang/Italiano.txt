@@ -1478,7 +1478,6 @@ Unix时间戳=Unix Timestamp
 忽略蒙版数据无效=Ignora i dati della maschera è invalido
 预览生成失败=Non è riuscito a visualizzare l'anteprima
 裁剪失败=Il raccolto non è riuscito
-覆盖原图失败：文件可能被占用=Non potrebbe sostituire il modello; il file può essere in uso
 同名文件已存在=Un file con quel nome esiste già
 重命名失败：文件可能被占用=Rinominare il mancato; il file può essere in uso
 添加或移除匹配点=Aggiungere o rimuovere i punti di corrispondenza
@@ -4197,3 +4196,6 @@ Excel 的 AHK 兼容方式需要安装 Microsoft Excel；也可在设置中改�
 更新日期=Aggiornato il
 请选择知识库以外的目录=Scegli una cartella esterna alla base di conoscenza.
 没有可导入的知识库文件=Nessun file compatibile da importare.
+
+没有匹配项=Nessun risultato
+搜索序号、宏名称或模块=Cerca numero, nome macro o modulo

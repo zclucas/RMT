@@ -24,6 +24,7 @@ class ImageProcessGui {
         this.ImageSelectAction := ""
 
         this.TemplatePath := ""
+        this._editedPath := ""
         this.Tol := 8
         this.NormalTolerance := 8
         this.SuperTolerance := 8
@@ -169,6 +170,7 @@ class ImageProcessGui {
         , superSeedPoints := "", superTol := 8, superIgnoreData := "") {
         this._SampleCleanupTemp()
         this.TemplatePath := path
+        this._editedPath := ""
         this.NormalTolerance := (IsNumber(tol) && tol != "") ? Integer(tol) : 8
         this.SuperTolerance := (IsNumber(superTol) && superTol != "") ? Integer(superTol) : 8
         this.Points := IsObject(points) ? points.Clone() : []
@@ -292,18 +294,10 @@ class ImageProcessGui {
         try FileDelete(oldIgnoreOverlay)
     }
 
-    ; 移动/覆盖：失败重试几次（句柄释放有延迟）
-    _MoveWithRetry(src, dst, tries := 5) {
-        loop tries {
-            try {
-                FileMove(src, dst, true)
-                return true
-            } catch as e {
-                try RMTLogDiag("图像处理", "移动文件失败，稍后重试: " e.Message)
-                Sleep 120
-            }
-        }
-        return false
+    ; 图像处理只编辑工作副本，取消或其他宏共用模板时不改动原文件。
+    _NewPngPath() {
+        SplitPath(this.TemplatePath, , , , &stem)
+        return RmtImageTools.WorkDir() "\" stem ".png"
     }
 
     _StripExt(name) {
@@ -324,6 +318,9 @@ class ImageProcessGui {
     _Commit() {
         if (!IsObject(this.ui) || this._committed)
             return
+        ; 未选取任何模板时保留父窗口中的变量或暂不可访问的路径。
+        if (this.TemplatePath == "")
+            return
         v := String(this.ui.Query("TolCon>Text"))
         if (IsNumber(v))
             this.Tol := Min(255, Max(0, Integer(v)))
@@ -331,14 +328,16 @@ class ImageProcessGui {
             this.SuperTolerance := this.Tol
         else if (this.EditorMode == "multi")
             this.NormalTolerance := this.Tol
+        if (this._editedPath != "" && this.TemplatePath == this._editedPath)
+            this.TemplatePath := StoreSearchImage(this.TemplatePath)
         this._committed := true
         if ((this.MatchMode == "multi" && this.Points.Length < 1)
             || (this.MatchMode == "super" && this.SuperSeedPoints.Length < 1))
             this.MatchMode := ""
-        actionTol := this.NormalTolerance
+        ; 与 ToolImageGui 的搜索回调一致，首项始终是编辑后的模板路径。
         action := this.SureAction
         if (action != "")
-            action(this.Points, this.SeedPoints, actionTol, this.MatchMode
+            action(this.TemplatePath, this.Points, this.SeedPoints, this.NormalTolerance, this.MatchMode
                 , this.SuperSeedPoints, this.SuperTolerance, this.SuperIgnoreData)
     }
 
@@ -353,8 +352,9 @@ class ImageProcessGui {
         this._Close()
     }
 
-    OnWindowClosing(windowToken, state, ctrl, event) {
-        if (windowToken != this._windowToken)
+    ; 主动关闭后到达的异步 Closing 事件不能再次提交。
+    OnWindowClosing(windowToken := unset, *) {
+        if (!IsObject(this.ui) || (IsSet(windowToken) && windowToken != this._windowToken))
             return
         ; 用 X 关窗口也算确认，别把选好的颜色丢掉
         try this._Commit()

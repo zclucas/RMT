@@ -303,28 +303,14 @@
         if (src == "" || !FileExist(src))
             return
 
-        tmp := RmtCacheDir() "\RMT_erase_tmp.png"
-        try FileDelete(tmp)
-        if (!this._EraseToPng(src, tmp)) {
+        target := this._NewPngPath()
+        if (!this._EraseToPng(src, target)) {
             RmtDialog.Info(GetLang("背景擦除失败"), GetLang("背景擦除"))
             return
         }
 
-        target := src
-        ext := this._Ext(src)
-        if (StrLower(ext) != ".png") {
-            SplitPath(src, , &dir, , &nameNoExt)
-            target := dir "\" nameNoExt ".png"
-        }
-
         this._ReleaseFile()
-        if (!this._MoveWithRetry(tmp, target)) {
-            RmtDialog.Info(GetLang("覆盖原图失败：文件可能被占用"), GetLang("背景擦除"))
-            return
-        }
-        if (target != src)
-            try FileDelete(src)
-
+        this._editedPath := target
         this.TemplatePath := target
         this.EraseOps := []
         this.EraseCurrentOp := ""

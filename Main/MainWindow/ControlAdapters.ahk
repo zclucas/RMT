@@ -156,8 +156,7 @@ class GuiAdapter {
         return true
     }
     Hide() {
-        if (IsSet(MyMainWin) && IsObject(MyMainWin) && MyMainWin.ui == this.ui)
-            MyMainWin.HideSideDebugTools()
+        ; 隐藏主窗口时保留独立调试浮窗，方便在目标应用上测试。
         WinHide(this.ui.wpfHwnd)
     }
     Opt(opt) {

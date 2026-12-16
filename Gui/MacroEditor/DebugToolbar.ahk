@@ -23,7 +23,7 @@ class MacroDebugToolbar {
             .SetProp("xmlns", "http://schemas.microsoft.com/winfx/2006/xaml/presentation")
             .SetProp("xmlns:x", "http://schemas.microsoft.com/winfx/2006/xaml")
             .Title(GetLang("调试")).WindowStyle("None").ResizeMode("NoResize").SizeToContent("WidthAndHeight")
-            .ShowInTaskbar("False").ShowActivated("False").AllowsTransparency("True")
+            .ShowInTaskbar("False").ShowActivated("False").Topmost("True").AllowsTransparency("True")
             .WindowStartupLocation("Manual").Background("Transparent").Opacity(0)
         frame := win.Add("Border").CornerRadius(8).Padding("6,4")
             .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource OutlineStroke}").BorderThickness(1)
@@ -71,6 +71,7 @@ class MacroDebugToolbar {
         this.dispatch := dispatch
         this.popup := ""
         this.position := ""
+        this._hkIds := []
         this.open := false
         this.state := ""
         ui.OnEvent(launcher, "Click", ObjBindMethod(this, "Toggle"))
@@ -134,7 +135,8 @@ class MacroDebugToolbar {
         if (!this.open || IsObject(this.popup))
             return
         try {
-            popup := XAMLHost(MacroDebugToolbar.Build(this.editor), "", owner)
+            ; 原生属主最小化时会隐藏附属窗口。浮窗由编辑器关闭流程显式回收。
+            popup := XAMLHost(MacroDebugToolbar.Build(this.editor), "", 0)
             this.popup := popup
             popup.skipFontScale := true
             popup.OnEvent("Window", "LoadedHwnd", ObjBindMethod(this, "_OnLoaded", popup, anchor))
@@ -172,7 +174,25 @@ class MacroDebugToolbar {
             }
             WinMove(x, y,,, hwnd)
         }
+        if (!this.open || this.popup != popup || !hwnd)
+            return
         popup.Update("Window", "Opacity", "1")
+        if (this.open && this.popup == popup && !this._hkIds.Length)
+            MacroDebugHotkeys.Attach(this)
+    }
+
+    _BindDebugHotkeys(refresh := false) {
+        popup := this.popup
+        if (!this.open || !IsObject(popup) || !popup.wpfHwnd)
+            return
+        for key, method in this.editor._DebugBindings() {
+            ids := WinHotkey.Register([key], ObjBindMethod(this, "_OnAction", popup, method), popup.wpfHwnd, true)
+            this._hkIds.Push(ids*)
+        }
+        if (refresh) {
+            for action in MacroDebugToolbar.Actions
+                try popup.Update("MacroDebug" action.name, "ToolTip", MacroDebugToolbar.Label(this.editor, action.label))
+        }
     }
 
     _OnAction(popup, method, *) {
@@ -204,6 +224,8 @@ class MacroDebugToolbar {
 
     _SetOpen(open) {
         this.open := open
+        if (!open)
+            MacroDebugHotkeys.Detach(this)
         vis := open ? "Visible" : "Collapsed"
         ; 调试进行中圆点要常亮，不能被浮窗开合状态盖掉。
         if (!open && this.state != "")
@@ -213,5 +235,40 @@ class MacroDebugToolbar {
             {ControlName: this.launcher, PropertyName: "Foreground", Value: open ? "{DynamicResource ActionText}" : "{DynamicResource TextMain}"},
             {ControlName: this.dot, PropertyName: "Visibility", Value: vis}
         ])
+    }
+}
+
+; 按首次注册顺序重新绑定，设置更改后仍由最近打开的浮窗接收后台按键。
+class MacroDebugHotkeys {
+    static clients := []
+
+    static Attach(client) {
+        this.Detach(client)
+        client._BindDebugHotkeys()
+        if (client._hkIds.Length)
+            this.clients.Push(client)
+    }
+
+    static Detach(client) {
+        for index, current in this.clients {
+            if (current == client) {
+                this.clients.RemoveAt(index)
+                break
+            }
+        }
+        WinHotkey.UnregisterAll(client._hkIds)
+        client._hkIds := []
+    }
+
+    static Refresh() {
+        for client in this.clients.Clone() {
+            if (!client._hkIds.Length)
+                continue
+            WinHotkey.UnregisterAll(client._hkIds)
+            client._hkIds := []
+            client._BindDebugHotkeys(true)
+            if (!client._hkIds.Length)
+                this.Detach(client)
+        }
     }
 }

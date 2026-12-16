@@ -214,6 +214,8 @@ class HotkeySettingGui {
             newVal := keyCon.Value
             this._values[fieldName] := newVal
             MainSoftData.%fieldName% := newVal
+            if (InStr(fieldName, "Debug") == 1)
+                MacroDebugHotkeys.Refresh()
             try this.ui.Update("Val_" fieldName, "Text", this._DisplayVal(newVal))
             if (fieldName == "GlobalSearchHotkey" && IsSet(MyMainWin) && IsObject(MyMainWin))
                 MyMainWin._ApplyGlobalSearchHotkey()
@@ -233,6 +235,7 @@ class HotkeySettingGui {
             this._values[def.Field] := def.Default
             MainSoftData.%def.Field% := def.Default
         }
+        MacroDebugHotkeys.Refresh()
         this.ApplyValuesToUI()
         if (IsSet(MyMainWin) && IsObject(MyMainWin))
             MyMainWin._ApplyGlobalSearchHotkey()
@@ -245,6 +248,7 @@ class HotkeySettingGui {
             if (this._values.Has(def.Field))
                 MainSoftData.%def.Field% := this._values[def.Field]
         }
+        MacroDebugHotkeys.Refresh()
         this.ui.Update("Window", "Close", "")
     }
 

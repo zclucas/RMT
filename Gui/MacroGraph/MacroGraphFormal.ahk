@@ -120,18 +120,18 @@ class MacroGraphFormalMixin {
         groups := SubMacroGui.GroupIDs()
         if (groupID == "" || SubMacroGui.OptionIndex(groups, groupID) < 0)
             groupID := SubMacroGui.TargetGroup(macroType, targetID)
-        items := [], ids := [], selected := -1
-        for i, item in SubMacroGui.Targets(macroType, groupID) {
-            items.Push(item.Label)
+        items := SubMacroGui.Targets(macroType, groupID)
+        ids := [], selected := -1
+        for i, item in items {
             ids.Push(item.ID)
             if (item.ID == targetID)
                 selected := i - 1
         }
         previous := this._subMacroTargets.Get(id, "")
         externalType := macroType != "当前宏" ? macroType : (previous ? previous.ExternalType : "触发宏")
-        target := {Type: macroType, IDs: ids, Items: items, Selected: selected, Groups: groups, GroupID: groupID, ExternalType: externalType}
-        this._subMacroTargets[id] := target
-        return target
+        ; 节点只缓存回查所需的 ID，候选项详情在构建下拉框后释放。
+        this._subMacroTargets[id] := {Type: macroType, IDs: ids, Groups: groups, GroupID: groupID, ExternalType: externalType}
+        return {Items: items, Selected: selected, Groups: groups, GroupID: groupID}
     }
 
     _AddSubMacroChoice(body, rowName, label, name, keys, selected, lw, cw, group := false) {
@@ -485,8 +485,9 @@ class MacroGraphFormalMixin {
             .Visibility(showTarget ? "Visible" : "Collapsed").IsEnabled(currentMacro ? "False" : "True").Opacity(currentMacro ? "0.5" : "1")
         this._AddSubMacroChoice(body, "SubTypeRow_" id, "模块类型", "SubTypeCmb_" id, macroTypes, SubMacroGui.OptionIndex(macroTypes, mt), lw, cw)
             .Visibility(showTarget ? "Visible" : "Collapsed")
-        this._AddComboRow(body, "SubIdxRow_" id, "宏序号", "SubIdxCmb_" id, target.Items, target.Selected, true, true, lw, cw)
+        targetRow := this._AddComboRow(body, "SubIdxRow_" id, "宏序号", "SubIdxCmb_" id, [], -1, true, true, lw, cw)
             .Visibility(showTarget ? "Visible" : "Collapsed").IsEnabled(currentMacro ? "False" : "True").Opacity(currentMacro ? "0.5" : "1")
+        targetRow.Find("SubIdxCmb_" id).Tag("SearchCombo:" SubMacroGui.TargetPayload(target.Items, target.Selected))
         counts := GetGuiVarArr("count")
         this._AddEditableComboRow(body, "SubInsRow_" id, GetLang("调用次数"), "SubIns_" id, counts, GetVariableComboText(counts, ins), showIns, lw, cw)
     }

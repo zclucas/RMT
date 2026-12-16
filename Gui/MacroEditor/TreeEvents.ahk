@@ -39,21 +39,13 @@
         }
         if (this._sideMode && IsSet(MyMainWin) && IsObject(MyMainWin) && (!MyMainWin.aiAssistOpen || MyMainWin.sidePanelMode != "逻辑树"))
             return
-        if (StrLower(key) == StrLower(this._GetContinueHotkey()))
-            this.MenuHandler(this._ContinueLabel())
-        else if (StrLower(key) == StrLower(this._GetStepOverHotkey()))
-            this.MenuHandler(this._StepOverLabel())
-        else if (StrLower(key) == StrLower(this._GetStepIntoHotkey()))
-            this.MenuHandler(this._StepIntoLabel())
-        else if (StrLower(key) == StrLower(this._GetStepOutHotkey()))
-            this.MenuHandler(this._StepOutLabel())
-        else if (StrLower(key) == StrLower(this._GetRunToCursorHotkey()))
-            this.MenuHandler(this._RunToCursorLabel())
-        else if (StrLower(key) == StrLower(this._GetToggleSkipHotkey()))
-            this.MenuHandler(this._ToggleSkipLabel())
-        else if (StrLower(key) == StrLower(this._GetRunAllHotkey()))
-            this.MenuHandler(this._DebugRunLabel())
-        else if (key == "Delete") {
+        for binding, method in this._DebugBindings() {
+            if (key = LTrim(binding, "~$")) {
+                this.MenuHandler(this.%method%())
+                return
+            }
+        }
+        if (key == "Delete") {
             this.OnDeleteCmd()
         }
         else if (key == "^c") {

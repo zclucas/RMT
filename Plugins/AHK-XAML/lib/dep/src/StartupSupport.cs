@@ -27,6 +27,7 @@ public partial class AhkWpfEngine
         _highlightBrush.Freeze();
         _activeMatchBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(255, 165, 0));
         _activeMatchBrush.Freeze();
+        EventManager.RegisterClassHandler(typeof(ComboBox), FrameworkElement.SizeChangedEvent, new SizeChangedEventHandler(SearchCombo.OnSizeChanged));
         EventManager.RegisterClassHandler(typeof(ScrollViewer), FrameworkElement.LoadedEvent, new RoutedEventHandler(OnScrollViewerLoaded), false);
         EventManager.RegisterClassHandler(typeof(ScrollViewer), UIElement.PreviewMouseWheelEvent, new System.Windows.Input.MouseWheelEventHandler(OnPreviewMouseWheel), false);
         // 菜单/子菜单里的 ScrollViewer 收不到滚轮是 WPF 已知问题（只能拖滚动条）。

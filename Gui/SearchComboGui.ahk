@@ -624,6 +624,11 @@ class SearchComboGui {
     _CloseImageEditor() {
         if (IsObject(this.ImageProcessGui) && IsObject(this.ImageProcessGui.ui)) {
             ui := this.ImageProcessGui.ui
+            if (this.ImageProcessGui is ImageProcessGui) {
+                this.ImageProcessGui.OnCancel()
+                this.ImageProcessGui := ""
+                return
+            }
             this.ImageProcessGui.OnWindowClosing()
             try ui.Update("Window", "Close", "")
         }
@@ -652,7 +657,7 @@ class SearchComboGui {
         this.ImageProcessGui := ImageProcessGui()
         this.ImageProcessGui.OwnerHwnd := this.Hwnd()
         this.ImageProcessGui.SureAction := ObjBindMethod(this, "OnSearchImageEdited", this._windowToken, t, n)
-        this.ImageProcessGui.AllowMultiPoint := !t.IsAll
+        this.ImageProcessGui.AllowMultiPoint := !this.IsAll
         this.ImageProcessGui.ShowGui(path, points, seeds, tol, mode, superSeeds, superTol, ignoreData)
     }
 
@@ -672,47 +677,23 @@ class SearchComboGui {
         tol := path != "" && t.HasOwnProp("MultiPointTolerance") ? t.MultiPointTolerance : 8
         mode := path != "" ? SearchMatchMode(t) : ""
         this.ImageProcessGui := ToolImageGui.ShowSearch(this.Hwnd(), path, points, seeds, tol, mode
-            , ObjBindMethod(this, "OnSearchImageEdited", this._windowToken, t, n))
+            , ObjBindMethod(this, "OnSearchImageEdited", this._windowToken, t, n), !this.IsAll, path != "" ? t : "")
     }
 
     OnSearchImageEdited(windowToken, target, n, path, points, seeds, tolerance, mode, superSeeds := "", superTol := 8, ignoreData := "") {
         if (this._closed || !IsObject(this.ui) || windowToken != this._windowToken
             || n > this.TargetList.Length || this.TargetList[n] != target)
             return
-        this.ApplyProcessPath(n, path, points, seeds, [], "")
-        this.ApplyProcess(n, points, seeds, tolerance, mode, [], 8, "")
-    }
-
-    ApplyProcess(n, points, seeds, tol, matchMode := "", superSeeds := "", superTol := 8, ignoreData := "") {
-        if (n < 1 || n > this.TargetList.Length)
-            return
-        t := this.TargetList[n]
-        t.MultiPointData := IsObject(points) ? points.Clone() : []
-        t.MultiPointSeedData := IsObject(seeds) ? seeds.Clone() : []
-        t.SuperMultiPointSeedData := IsObject(superSeeds) ? superSeeds.Clone() : []
-        t.SuperMultiPointIgnoreData := String(ignoreData)
-        t.MultiPointTolerance := tol
-        t.SuperMultiPointTolerance := superTol
-        t.MultiPointMode := matchMode
-        this._SyncProcessBtn(n)
-        this._SetImage(n, String(this.ui.Query(this._TN(n, "ImagePath"))))
-    }
-
-    ApplyProcessPath(n, newPath, points := "", seeds := "", superSeeds := "", ignoreData := "") {
-        if (n < 1 || n > this.TargetList.Length)
-            return
-        this.TargetList[n].SearchImagePath := newPath
-        if (IsObject(points))
-            this.TargetList[n].MultiPointData := points.Clone()
-        if (IsObject(seeds))
-            this.TargetList[n].MultiPointSeedData := seeds.Clone()
-        if (IsObject(superSeeds))
-            this.TargetList[n].SuperMultiPointSeedData := superSeeds.Clone()
-        this.TargetList[n].SuperMultiPointIgnoreData := String(ignoreData)
-        mode := SearchMatchMode(this.TargetList[n])
-        this.TargetList[n].MultiPointMode := mode
-        this.ui.Update(this._TN(n, "ImagePath"), "Text", newPath)
-        this._SetImage(n, newPath)
+        target.SearchImagePath := path
+        target.MultiPointData := IsObject(points) ? points.Clone() : []
+        target.MultiPointSeedData := IsObject(seeds) ? seeds.Clone() : []
+        target.SuperMultiPointSeedData := IsObject(superSeeds) ? superSeeds.Clone() : []
+        target.SuperMultiPointIgnoreData := String(ignoreData)
+        target.MultiPointTolerance := tolerance
+        target.SuperMultiPointTolerance := superTol
+        target.MultiPointMode := mode
+        this.ui.Update(this._TN(n, "ImagePath"), "Text", path)
+        this._SetImage(n, path)
         this._SyncProcessBtn(n)
     }
 
@@ -774,6 +755,8 @@ class SearchComboGui {
     OnAddTarget(state := "", ctrl := "", event := "") {
         if (!IsObject(this.ui))
             return
+        if (!this._ConfirmImageEditor())
+            return
         this.SaveSearchData()
         ; SaveSearchData 重建了 Data.SearchTargetArr，重绑 TargetList 到新数组（元素值来自 UI 最新输入）
         this.TargetList := this.Data.SearchTargetArr
@@ -813,6 +796,8 @@ class SearchComboGui {
             RmtDialog.Info(GetLang("至少保留一个搜索目标"))
             return
         }
+        if (!this._ConfirmImageEditor())
+            return
         this.SaveSearchData()
         this.TargetList := this.Data.SearchTargetArr
         this.TargetList.RemoveAt(n)
@@ -826,6 +811,8 @@ class SearchComboGui {
             return
         newIdx := n + dir
         if (newIdx < 1 || newIdx > this.TargetList.Length)
+            return
+        if (!this._ConfirmImageEditor())
             return
         this.SaveSearchData()
         this.TargetList := this.Data.SearchTargetArr
@@ -1102,7 +1089,22 @@ class SearchComboGui {
         RmtDialog.Info(str, GetLang("定位取色器操作说明"))
     }
 
+    _ConfirmImageEditor() {
+        ; 非模态时先接收子窗的最终路径和点位，子窗校验失败则保留两个窗口。
+        editor := this.ImageProcessGui
+        if (IsObject(editor) && IsObject(editor.ui)) {
+            if (editor is ImageProcessGui)
+                editor.OnSure()
+            else
+                editor.Confirm()
+            return !IsObject(editor.ui)
+        }
+        return true
+    }
+
     OnClickSureBtn(state, ctrl, event) {
+        if (!this._ConfirmImageEditor())
+            return
         valid := this.CheckIfValid()
         if (!valid)
             return

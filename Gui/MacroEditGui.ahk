@@ -202,7 +202,7 @@ class MacroEditGui {
         this._BuildAndShow(CommandStr, ShowSaveBtn)
 
         ; 注册快捷键热键（仅编辑器前台时拦截，失焦时按键透传给其他程序；关闭时注销）
-        this._hkIds := WinHotkey.Register([this._GetContinueHotkey(), this._GetStepOverHotkey(), this._GetStepIntoHotkey(), this._GetStepOutHotkey(), this._GetRunToCursorHotkey(), "$" this._GetToggleSkipHotkey(), this._GetRunAllHotkey(), "$Delete", "$^c", "$^v", "$^z", "$^y", "$!F4"], ObjBindMethod(this, "_OnHotkey"), this.Hwnd())
+        MacroDebugHotkeys.Attach(this)
 
         ; 注册拖拽消息监听（先注销再注册，避免重复打开时叠多个处理器）
         OnMessage(0x0201, this._lbtnHandler, 0)
@@ -268,10 +268,7 @@ class MacroEditGui {
 
     OnWindowClosing(state, ctrl, event) {
         this._revealed := true   ; 关闭中不再 fallback reveal
-        if (this._hkIds.Length > 0) {
-            WinHotkey.UnregisterAll(this._hkIds)
-            this._hkIds := []
-        }
+        MacroDebugHotkeys.Detach(this)
         OnMessage(0x0201, this._lbtnHandler, 0)
         OnMessage(0x004E, this._notifyHandler, 0)
         if (this.OwnerHwnd != "" && MainSoftData.IsModalSubGui) {
@@ -362,10 +359,7 @@ class MacroEditGui {
             this._debugToolbar.Hide()
         this._debugToolbar := ""
         this._DragEndReset()
-        if (this._hkIds.Length > 0) {
-            WinHotkey.UnregisterAll(this._hkIds)
-            this._hkIds := []
-        }
+        MacroDebugHotkeys.Detach(this)
         OnMessage(0x0201, this._lbtnHandler, 0)
         OnMessage(0x004E, this._notifyHandler, 0)
         if (this.OwnerHwnd != "" && MainSoftData.IsModalSubGui) {

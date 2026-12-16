@@ -1005,7 +1005,7 @@ class MainWin {
         try WinHide(this.ui.wpfHwnd)
         this._AiVoiceStop()
         this._AiPersistAllTabs()
-        this.HideSideDebugTools()
+        ; 收到托盘仍可用浮窗调试，真正销毁窗口时由 OnWindowClosing 清理。
         OnGuiClose()
     }
 

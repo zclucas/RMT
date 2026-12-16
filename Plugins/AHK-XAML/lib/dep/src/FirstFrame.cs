@@ -10,6 +10,8 @@ using System.Windows.Threading;
 internal sealed class RmtFirstFrame
 {
     static readonly HashSet<Window> Pending = new HashSet<Window>();
+    // 同一 UI 线程连续建窗时，慢一帧的旧窗口不能盖住后打开的对话框。
+    [ThreadStatic] static IntPtr latestInteractive;
     readonly Window window;
     readonly IntPtr hwnd;
     readonly bool startHidden;
@@ -33,6 +35,8 @@ internal sealed class RmtFirstFrame
         initialized = !waitForInitialization;
         // EnsureHandle creates HWND without showing it. Taskbar styles must also be set now.
         hwnd = new WindowInteropHelper(window).EnsureHandle();
+        if (!startHidden && window.ShowActivated)
+            latestInteractive = hwnd;
         RmtCaptureExclusion.Apply(window, hwnd);
         Pending.Add(window);
         window.ContentRendered += OnContentRendered;
@@ -148,6 +152,16 @@ internal sealed class RmtFirstFrame
             }
         }
         Finish();
+        // Show 时窗口仍被 DWM 隐藏。首帧真正可见后再请求一次前置，不修改普通窗口的置顶属性。
+        if (!startHidden && latestInteractive == hwnd && window.ShowActivated && window.IsVisible
+            && window.IsEnabled && window.WindowState != WindowState.Minimized
+            && AhkWpfEngine.IsWindowVisible(hwnd) && (AhkWpfEngine.GetWindowLong(hwnd, -20) & 0x08000000) == 0
+            && AhkWpfEngine.GetForegroundWindow() != hwnd)
+        {
+            // HWND_TOP / SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_NOOWNERZORDER
+            AhkWpfEngine.SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, 0x213);
+            AhkWpfEngine.SetForegroundWindow(hwnd);
+        }
         RmtWindowFrame.Sync(window);
         if (afterReveal != null) afterReveal();
     }
