@@ -1,5 +1,5 @@
 ﻿# RMT 编译脚本（开发用，只编译，不打包）
-# 编译主程序 RMT.exe、Thread\Work.exe 和更新程序 Update.exe。
+# 编译主程序 RMT.exe 时同时生成本地 XAML 引擎，支持单独编译 Worker 和更新程序。
 # 完整的发行包打包见 PackRMT.ps1。
 #
 # 没有位置参数时：x64，编译主程序 + Worker，不清理。
@@ -282,7 +282,7 @@ if ($hasClean) {
             }
             Write-Ok "已删除 $file"
         }
-        Write-Host "  提示：下次以开发模式运行 RMT.ahk 会自动重编引擎；打包前需重编一次（PackRMT 取 lib\dep 下的 dll）" -ForegroundColor DarkGray
+        Write-Host "  提示：运行 RMT.ahk 或构建主程序会重编本地引擎，发行打包单独编译。" -ForegroundColor DarkGray
     }
 
     if ($CleanSetting) {
@@ -364,6 +364,15 @@ if ($WantUpdate) {
 }
 
 if ($WantRmt) {
+    . (Join-Path $PSScriptRoot "XamlEngine.ps1")
+    Write-Step "编译本地 XAML 引擎"
+    $depDir = Join-Path $Root "Plugins\AHK-XAML\lib\dep"
+    $engine = Join-Path $depDir "ahk-xaml-wv2.dll"
+    # 与源码启动时的 AnyCPU 引擎共用同一文件，发行包按目标架构单独构建。
+    Stop-OwnerIfLocked $engine
+    Build-XamlEngine -SourceDir $depDir -Destination $engine -Arch anycpu
+    Write-Ok "XAML -> $engine"
+
     Write-Step "编译主程序 RMT.exe (v$Version, $Arch)"
     if (-not (Compile -AhkFile $rmtAhk -OutputExe (Join-Path $OutDir "RMT.exe") -Name "主程序")) {
         $failed = $true

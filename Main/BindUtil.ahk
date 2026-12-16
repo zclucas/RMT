@@ -1392,7 +1392,11 @@ OnToggleTriggerMacro(tableItem, itemIndex, source := "") {
         GraphPoolLog("宏触发", Format("tab={1} item={2} 来源=开关", tableID, itemID))
         cmd := EncodeBatch(EncodeCommand("TR", tableID, itemID))
         item.IsWorkIndex := true
-        MyWorkPool.Submit(cmd, tableID, itemID)
+        if (!MyWorkPool.Submit(cmd, tableID, itemID)) {
+            item.IsWorkIndex := 0
+            item.ToggleState := false
+            SetTableItemState(tableItem, itemIndex, 3)
+        }
         return
     }
 
@@ -1470,7 +1474,14 @@ StartTriggeredMacro(tableItem, itemIndex, press := 0, trigger := 0, source := ""
                 ? EncodeCommand("TR", tableID, itemID, "", macro)
                 : EncodeCommand("TR", tableID, itemID))
             item.IsWorkIndex := true
-            MyWorkPool.Submit(cmd, tableID, itemID)
+            if (!MyWorkPool.Submit(cmd, tableID, itemID)) {
+                item.IsWorkIndex := 0
+                item.LoosenStopRun := 0
+                if (press && press.actions.Has(trigger))
+                    press.actions.Delete(trigger)
+                SetTableItemState(tableItem, itemIndex, 3)
+                return false
+            }
             return true
         }
         MySoftData.MacroTotalCount += 1

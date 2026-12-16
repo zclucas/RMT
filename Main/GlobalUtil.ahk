@@ -32,9 +32,6 @@
 #Include Util\RmtDownloadManager.ahk
 #Include Util\ViiperSetup.ahk
 #Include Util\ExtensionCatalog.ahk
-#Include "..\Plugins\LiveSubtitle\TranslationCore.ahk"
-#Include "..\Plugins\LiveSubtitle\SubtitleOverlay.ahk"
-#Include Util\TranslationUtil.ahk
 #Include Util\ExtensionCleanup.ahk
 #Include Util\DriverCatalog.ahk
 #Include Util\RmtUpdate.ahk

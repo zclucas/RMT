@@ -1714,6 +1714,7 @@ Excel 操作超时。若已开始写入，请检查工作簿。=Excel opération
 只能读取文件和配置。= Lire les fichiers et la configuration seulement.
 写入仅限软件目录。=Les écrits sont limités au dossier d'application.
 读写不限路径，可执行命令和脚本。= Lisez et écrivez n'importe quel chemin, et exécutez des commandes et des scripts.
+宏任务队列已满，无法提交新任务。=La file des macros est pleine. Impossible d’ajouter de nouvelles tâches.
 多线程数请输入 -1、0 或正整数。= Entrez -1, 0, ou un entier positif pour le nombre de fils.
 运行前校验= Vérifier avant de courir
 请先选择要校验的宏= Sélectionnez une macro pour la première fois

@@ -108,20 +108,48 @@ FinalizeMacroRun(tableItem, macro, index) {
         MySetTableItemState(tableItem, index, itemState)
 }
 
+; 每层只保留一份指令和剩余轮数。子段执行完后回到调用点的下一条指令。
+class MacroCommandStream {
+    __New(commands) {
+        this.frames := []
+        this.Push(commands)
+    }
+
+    Push(result) {
+        if (result == "")
+            return
+        if (result is Array)
+            result := {commands: result, remaining: 1}
+        if (result.commands.Length && result.remaining > 0) {
+            result.pos := 1
+            this.frames.Push(result)
+        }
+    }
+
+    Next(&cmd) {
+        if (!this.frames.Length)
+            return false
+        frame := this.frames[-1]
+        cmd := frame.commands[frame.pos++]
+        ; 先释放已取完的层。持续查找等指令会返回自身重试，不能每次都保留上一层。
+        if (frame.pos > frame.commands.Length) {
+            if (--frame.remaining == 0)
+                this.frames.Pop()
+            else
+                frame.pos := 1
+        }
+        return true
+    }
+}
+
 ; 执行当前条目上的一段宏。分支和循环体共享条目状态，不重新初始化触发状态或钩子。
 ; 调试子段可保留「分支-跳出」，交给外层调试器消费。
 RunMacroBodyOnce(tableItem, macro, index, preserveBranchExit := false) {
-    cmdArr := SplitMacro(macro)
+    stream := MacroCommandStream(SplitMacro(macro))
     item := tableItem.Items[index]
 
-    for value in cmdArr {
-        if (item.Killed)
-            break
-        result := ExecuteMacroCmdOnce(tableItem, cmdArr[A_Index], index)
-        if (result != "") {
-            ; 处理器返回的子指令紧接当前指令执行，再继续原序列。
-            cmdArr.InsertAt(A_Index + 1, result*)
-        }
+    while (!item.Killed && stream.Next(&cmd)) {
+        stream.Push(ExecuteMacroCmdOnce(tableItem, cmd, index))
         if (item.VariableMap["分支-跳出"]) {
             if (!preserveBranchExit)
                 item.VariableMap["分支-跳出"] := false
@@ -197,16 +225,14 @@ RunMacroHook(tableItem, item, phase, force := false) {
         GraphPoolLog("钩子开始", Format("执行者={1} tab={2} item={3} phase={4}"
             , who, tableItem.ID, item.ID, phase))
 
-        cmdArr := SplitMacro(macroStr)
-        for value in cmdArr {
+        stream := MacroCommandStream(SplitMacro(macroStr))
+        while (stream.Next(&cmd)) {
             ; 钩子没有独立停止信号，跟随主条目：主条目被终止时立刻收手
             if (!force && item.Killed) {
                 hookItem.Killed := true
                 break
             }
-            result := ExecuteMacroCmdOnce(hookTable, cmdArr[A_Index], 1)
-            if (result != "")
-                cmdArr.InsertAt(A_Index + 1, result*)
+            stream.Push(ExecuteMacroCmdOnce(hookTable, cmd, 1))
             if (hookItem.VariableMap["分支-跳出"] || hookItem.VariableMap["循环-跳出"])
                 break
         }
@@ -1363,12 +1389,7 @@ OnSubMacro(tableItem, cmd, index) {
                 }
             }
         }
-        if (commands.Length == 0 || count == 1)
-            return commands
-        result := []
-        loop Integer(count)
-            result.Push(commands*)
-        return result
+        return {commands: commands, remaining: Integer(count)}
     }
     else if (Data.CallType == "触发") {  ;触发
         MyTriggerSubMacro(macroTableID, targetItemID)

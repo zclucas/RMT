@@ -1745,6 +1745,7 @@ Excel 操作超时。若已开始写入，请检查工作簿。=Excel işlemi za
 只能读取文件和配置。=Yalnızca dosyaları ve yapılandırmayı okuyabilir.
 写入仅限软件目录。=Yazma işlemleri yalnızca uygulama diziniyle sınırlıdır.
 读写不限路径，可执行命令和脚本。=Herhangi bir yolda okuma/yazma yapabilir, komut ve betik çalıştırabilir.
+宏任务队列已满，无法提交新任务。=Makro kuyruğu dolu. Yeni görevler eklenemiyor.
 多线程数请输入 -1、0 或正整数。=İş parçacığı sayısı için -1, 0 veya pozitif bir tam sayı girin.
 运行前校验=Çalıştırmadan önce denetle
 请先选择要校验的宏=Lütfen önce denetlenecek makroyu seçin

@@ -57,6 +57,12 @@ LaunchWorkerProcess(exe, arguments, handles*) {
 }
 
 class TaskQueue {
+    ; 仅限制待分派任务。UTF-16 正文预算 16 MiB，收尾钩子另留 64 项和 256 KiB。
+    static MaxTasks := 4096
+    static MaxChars := 8 * 1024 * 1024
+    queuedChars := 0
+    nextWarning := 0
+
     __New(dynamic := false) {
         this.dynamic := dynamic
         this.queue := []
@@ -64,8 +70,54 @@ class TaskQueue {
         this.sources := Map()
         this.slowUntil := 0
     }
-    Push(task) {
+    CanFit(count, chars, hook := false) {
+        return this.queue.Length + count <= TaskQueue.MaxTasks + (hook ? 64 : 0)
+            && this.queuedChars + chars <= TaskQueue.MaxChars + (hook ? 131072 : 0)
+    }
+
+    Reject(tableID, itemID) {
+        now := DllCall("GetTickCount64", "UInt64")
+        if (now >= this.nextWarning) {
+            this.nextWarning := now + 5000
+            try RMTLogSys(RMT_LV_WARN, "工作池", GetLang("宏任务队列已满，无法提交新任务。")
+                " [" tableID "/" itemID "]")
+        }
+        return false
+    }
+
+    TryPush(task) {
+        previousCritical := A_IsCritical
+        Critical("On")
+        try {
+            if (!this.CanFit(1, StrLen(task.cmd), task.isHook))
+                return this.Reject(task.tableID, task.itemID)
+            this.Append(task)
+            return true
+        } finally Critical(previousCritical)
+    }
+
+    ; 调用方在同一临界区更新分支计数。整批编码通过后才入队，避免部分分派。
+    TryBranches(tableID, itemID, nodes, first := 1) {
+        count := nodes.Length - first + 1
+        if (!this.CanFit(count, 0))
+            return this.Reject(tableID, itemID)
+        tasks := []
+        chars := 0
+        loop count {
+            cmd := EncodeBatch(EncodeCommand("TR", tableID, itemID, nodes[first + A_Index - 1]))
+            chars += StrLen(cmd)
+            if (!this.CanFit(count, chars))
+                return this.Reject(tableID, itemID)
+            tasks.Push({cmd: cmd, tableID: tableID, itemID: itemID, isGraphBranch: true, isHook: false})
+        }
+        for task in tasks
+            this.Append(task)
+        return true
+    }
+
+    Append(task) {
         this.queue.Push(task)
+        this.queuedChars += StrLen(task.cmd)
         ; 仅在队列已积压时统计。短宏复用现有进程，不因递归分支的瞬时洪峰大量扩容。
         if (!this.dynamic || this.queue.Length < 256)
             return
@@ -83,7 +135,33 @@ class TaskQueue {
             this.slowUntil := now + 2000
         }
     }
-    Pop() => (this.queue.Length == 0) ? "" : this.queue.RemoveAt(1)
+    Pop() {
+        if (!this.queue.Length)
+            return ""
+        task := this.queue.RemoveAt(1)
+        this.queuedChars -= StrLen(task.cmd)
+        return task
+    }
+
+    RestoreFront(task) {
+        ; 分派失败仍在同一临界区，原任务退回队首，不重复占用预算。
+        this.queue.InsertAt(1, task)
+        this.queuedChars += StrLen(task.cmd)
+    }
+
+    Drain(tableID, itemID) {
+        kept := []
+        for task in this.queue {
+            if (task.tableID == tableID && task.itemID == itemID)
+                this.queuedChars -= StrLen(task.cmd)
+            else
+                kept.Push(task)
+        }
+        drained := this.queue.Length - kept.Length
+        this.queue := kept
+        return drained
+    }
+
     Size() => this.queue.Length
 }
 
@@ -511,9 +589,10 @@ class WorkPool {
     }
 
     Submit(cmd, tableID := "", itemID := "") {
-        this.taskQueue.Push({ cmd: cmd, tableID: tableID, itemID: itemID, isGraphBranch: false, isHook: false })
+        if (!this.taskQueue.TryPush({cmd: cmd, tableID: tableID, itemID: itemID, isGraphBranch: false, isHook: false}))
+            return false
         this.Dispatch()
-        return 0
+        return true
     }
 
     ; 向所有 Worker 广播事件（master 本地发起，无需排除）
@@ -574,13 +653,7 @@ class WorkPool {
         previousCritical := A_IsCritical
         Critical("On")
         try {
-            kept := []
-            for task in this.taskQueue.queue {
-                if (task.tableID != tableID || task.itemID != itemID)
-                    kept.Push(task)
-            }
-            drained := this.taskQueue.Size() - kept.Length
-            this.taskQueue.queue := kept
+            drained := this.taskQueue.Drain(tableID, itemID)
         } finally Critical(previousCritical)
         if (drained > 0)
             GraphPoolLog("清空任务队列", Format("tab={1} item={2} 丢弃={3}", tableID, itemID, drained))
@@ -611,6 +684,12 @@ class WorkPool {
             }
         }
         return killed
+    }
+
+    ; 分支申请来自接收回调。退出回调后再停，确保能接收停止回执，且不误停下一次运行。
+    StopRejectedBranches(wd, taskID) {
+        if (this.IsInstanceAlive(wd) && wd.taskID == taskID && !wd.stopRequested)
+            this.ForceStopItem(wd.tableID, wd.itemID)
     }
 
     ; 用户停止宏：按 MainSoftData.MacroStopType 选择终止策略。
@@ -688,13 +767,16 @@ class WorkPool {
             return false
         if (Trim(item.%field%) == "")
             return false
-        if (item.%fired%)
-            return false
         if (!WorkPoolEnabled())
             return false
-        item.%fired% := true
         cmd := EncodeBatch(EncodeCommand("HM", tableItem.ID, item.ID, phase, "1"))
-        this.taskQueue.Push({ cmd: cmd, tableID: tableItem.ID, itemID: item.ID "_hook", isGraphBranch: false, isHook: true })
+        previousCritical := A_IsCritical
+        Critical("On")
+        try {
+            if (item.%fired% || !this.taskQueue.TryPush({cmd: cmd, tableID: tableItem.ID, itemID: item.ID "_hook", isGraphBranch: false, isHook: true}))
+                return false
+            item.%fired% := true
+        } finally Critical(previousCritical)
         GraphPoolLog("后置钩子派发", Format("tab={1} item={2} 队列={3}"
             , tableItem.ID, item.ID, this.taskQueue.Size()))
         this.Dispatch()
@@ -838,7 +920,7 @@ class WorkPool {
         item := GetItemByIndex(tableItem, GetItemIndexInTable(tableItem, task.itemID))
         paused := item && item.Pause ? 1 : 0
         if (!this.PushTask(wd, MsgType.TASK, wd.taskID, task.cmd, paused)) {
-            this.taskQueue.queue.InsertAt(1, task)
+            this.taskQueue.RestoreFront(task)
             if (this.CleanUpWorker(wd, false, true))
                 this.ScheduleRecreateWorker(wd.idx)
             return false
