@@ -124,12 +124,19 @@
             . '<ScrollBar x:Name="PART_HorizontalScrollBar" Height="6" MinHeight="0" Orientation="Horizontal" Grid.Column="0" Grid.Row="1" Value="{TemplateBinding HorizontalOffset}" Maximum="{TemplateBinding ScrollableWidth}" ViewportSize="{TemplateBinding ViewportWidth}" Visibility="{TemplateBinding ComputedHorizontalScrollBarVisibility}" Style="{StaticResource RmtSbHorizontal}"/>'
             . '</Grid></ControlTemplate></Setter.Value></Setter></Style>'
         svImplicit := StrReplace(svStyle, 'x:Key="RmtThemedScrollViewer" ', '')
+        col := this._CmdListCol()
         cmdRow := '<Style x:Key="RmtCmdRowBtn" TargetType="Button"><Setter Property="BorderBrush" Value="Transparent"/>'
             . '<Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="1"/>'
+            . '<Setter Property="Height" Value="28"/><Setter Property="MinHeight" Value="28"/><Setter Property="Margin" Value="0,1"/>'
+            . '<Setter Property="Cursor" Value="Hand"/><Setter Property="Padding" Value="' this._CmdRowPadLeft() ',0,6,0"/>'
+            . '<Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="VerticalContentAlignment" Value="Center"/>'
             . '<Setter Property="HorizontalContentAlignment" Value="Left"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
             . '<Border x:Name="Bd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="4" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">'
-            . '<ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center"/>'
+            . '<StackPanel Orientation="Horizontal" VerticalAlignment="Center">'
+            . '<Image Source="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Width="' col.rowIcon '" Height="' col.rowIcon '" Margin="0,0,' col.gap ',0" RenderOptions.BitmapScalingMode="HighQuality" SnapsToDevicePixels="True"/>'
+            . '<TextBlock Text="{TemplateBinding Content}" FontSize="' XAMLHost.MacroBodyFontSize() '" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextMain}"/>'
+            . '</StackPanel>'
             . '</Border><ControlTemplate.Triggers>'
             . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>'
             . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonPressBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>'
@@ -334,7 +341,7 @@
         ; 树右键菜单（普通指令 / 分支容器 / 空白区），挂在 0 尺寸隐藏 Border 上，Placement=MousePoint
         treeCtxHost := menuHost.Add("Border").Name("TreeCtxHost")
         treeCtx := treeCtxHost.Add("Border.ContextMenu").Add("ContextMenu").Name("TreeCtxMenu").MinWidth("180").Placement("MousePoint")
-            .InjectResources(this._ContextMenuScrollStyle()).InjectResources(this._MenuItemSubmenuStyle())
+            .InjectResources(this._ContextMenuScrollStyle()).InjectResources(this._MenuItemSubmenuStyle(false, true))
         this._ApplyCtxMenuTheme(treeCtx)
         ; 插入收藏指令、插入指令 | 编辑、复制、粘贴、删除 | 跳过、调试起点、断点 | 打包/拆包区块注释
         miInsertFav := treeCtx.Add("MenuItem").Name("MenuInsertFavCmd").Header(GetLang("插入收藏指令"))
@@ -359,7 +366,7 @@
 
         branchCtxHost := menuHost.Add("Border").Name("BranchCtxHost")
         branchCtx := branchCtxHost.Add("Border.ContextMenu").Add("ContextMenu").Name("BranchCtxMenu").MinWidth("180").Placement("MousePoint")
-            .InjectResources(this._ContextMenuScrollStyle()).InjectResources(this._MenuItemSubmenuStyle())
+            .InjectResources(this._ContextMenuScrollStyle()).InjectResources(this._MenuItemSubmenuStyle(false, true))
         this._ApplyCtxMenuTheme(branchCtx)
         miBranchFav := branchCtx.Add("MenuItem").Name("MenuBranchInsertFavCmd").Header(GetLang("插入收藏指令"))
         miBranchFav.Add("MenuItem").Name("MenuBranchInsertFavEmpty").Header(GetLang("暂无收藏指令")).IsEnabled("False").Visibility("Collapsed")
@@ -371,7 +378,7 @@
 
         blankCtxHost := menuHost.Add("Border").Name("TreeBlankCtxHost")
         blankCtx := blankCtxHost.Add("Border.ContextMenu").Add("ContextMenu").Name("TreeBlankCtxMenu").MinWidth("180").Placement("MousePoint")
-            .InjectResources(this._ContextMenuScrollStyle()).InjectResources(this._MenuItemSubmenuStyle())
+            .InjectResources(this._ContextMenuScrollStyle()).InjectResources(this._MenuItemSubmenuStyle(false, true))
         this._ApplyCtxMenuTheme(blankCtx)
         miBlankIns := blankCtx.Add("MenuItem").Name("MenuBlankInsertCmd").Header(GetLang("插入指令"))
         this._AddCmdMenuItems(miBlankIns, "MenuBlankInsert_", true)
@@ -515,19 +522,14 @@
         this._BindTreeInteractionEvents()
         this._BindTreeContextMenuEvents()
 
-        for config in this.SubGuiConfig {
+        ; 只绑定实际生成的分类和收藏按钮，避免引擎为缺失的控件遍历整棵树。
+        for btnName, config in this._cmdButtons {
             guiInstance := this.%config.propName%
-            btnName := "CmdBtn_" config.propName
             target := FeedbackDiagnostics.WindowNames.Get(Type(guiInstance), "")
             FeedbackDiagnostics.NameControl(this.ui, btnName, config.name, target)
-            FeedbackDiagnostics.NameControl(this.ui, "CmdBtnFav_" config.propName, config.name, target)
             this.ui.OnEvent(btnName, "Click", CreateSubGuiClickHandler(this, guiInstance))
             this.ui.OnEvent(btnName, "PreviewMouseLeftButtonDown", this._OnPanelDragStart.Bind(this, guiInstance, GetLang(config.name), StrReplace(A_WorkingDir "\" config.icon, "\", "/")))
-            ; §13 收藏区行（同名指令按钮，点击/拖拽同分类区）
-            this.ui.OnEvent("CmdBtnFav_" config.propName, "Click", CreateSubGuiClickHandler(this, guiInstance))
-            this.ui.OnEvent("CmdBtnFav_" config.propName, "PreviewMouseLeftButtonDown", this._OnPanelDragStart.Bind(this, guiInstance, GetLang(config.name), StrReplace(A_WorkingDir "\" config.icon, "\", "/")))
             this.ui.OnEvent(btnName, "PreviewMouseRightButtonDown", this._OnCmdRowRightClick.Bind(this, config.propName))
-            this.ui.OnEvent("CmdBtnFav_" config.propName, "PreviewMouseRightButtonDown", this._OnCmdRowRightClick.Bind(this, config.propName))
         }
         for idx, cat in this.CmdCategory {
             this.ui.OnEvent("CatToggle_" idx, "Click", this._OnToggleCat.Bind(this, idx))

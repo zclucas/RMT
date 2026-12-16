@@ -43,7 +43,7 @@ class MacroGraphGui {
         this._oldUi := ""             ; 双缓冲：重建时暂存旧窗口，待新窗口就绪后再关闭
         this.injected := Map()        ; 运行时注入(简要)的节点 id；这类节点编辑后需重建为完整内联节点
         this.startSerial := ""        ; 本图开始节点(MacroGraphStartNode)的 SerialStr；保存后回写 MacroArr 即此值
-        this._sessionId := 0          ; 每次打开自增；用于忽略旧窗口迟到的异步关闭事件，避免覆盖写空
+        this._sessionId := 0          ; 所有图形窗口共用递增序号，忽略旧会话迟到的关闭事件
 
         ; 增量移动暂时隐藏新增入口，保留旧节点的加载与编辑。
         this.CmdList := GetLangArr(["间隔", "按键", "手柄", "搜索", "搜索Combo", "移动", "鼠标移动", "鼠标", "鼠标移动Pro", "输入", "输出", "提示", "循环", "宏操作",
@@ -150,9 +150,10 @@ class MacroGraphGui {
 
     ShowGui(macroStr, windowBindingContext := "") {
         FeedbackDiagnostics.Edit("切换流程图模式")
-        this._sessionId += 1
-        this._closeHandled := false
+        static nextSession := 0
         this._CloseUI()
+        this._sessionId := ++nextSession
+        this._closeHandled := false
         this.WindowBindingContext := windowBindingContext
         this.startSerial := ""
         this.cmdNodes := Map()
@@ -395,6 +396,7 @@ class MacroGraphGui {
 
         linear := ConvertGraphToLinearMacroInPlace(this.startSerial)
         ; 关闭时跳过 _SaveGraphAndNotifyParent，避免把已写回的线性宏再次覆盖成图形开始节点
+        isItem := this.HasOwnProp("_itemKey")
         this._suppressCloseApply := true
         treeAction := this.OnSwitchToTreeAction
         this.OnSwitchToTreeAction := ""
@@ -410,9 +412,11 @@ class MacroGraphGui {
 
         if (sureAction != "")
             sureAction(linear)
+        if (isItem)
+            return ItemMacroEditors.Open(this.WindowBindingContext, linear, sureAction, false)
         ; F3：图示切回逻辑树时清空可能「过期」的断点落盘接线（此处无 item 上下文，
         ; 若继续沿用 MyMacroGui 上一次的 OnBpChanged 会把断点误写到别的条目）。
-        ; 置为 fail-safe：隐藏断点菜单、清空断点串与回调，直至经 OpenItemMacroTreeEditor 重新正确接线。
+        ; 置为 fail-safe：隐藏断点菜单、清空断点串与回调，直至经 ItemMacroEditors 重新正确接线。
         MyMacroGui._bpAllowed := false
         MyMacroGui._bpStr := ""
         MyMacroGui.OnBpChanged := ""
@@ -431,6 +435,7 @@ class MacroGraphGui {
         ; WPF Closed 可能连发：二次进入会让 OnClosedAction 再刷一次分支芯片，列表叠成双份
         if (this._closeHandled)
             return
+        ItemMacroEditors.Release(this)
         this._closeHandled := true
         SetTimer(this._readyTimer, 0)
         skipApply := this._suppressCloseApply
@@ -463,6 +468,10 @@ class MacroGraphGui {
     }
 
     _CloseUI() {
+        if (MacroGraphGui.openInstances.Has(this._sessionId))
+            MacroGraphGui.openInstances.Delete(this._sessionId)
+        if (this.ui != "")
+            ItemMacroEditors.Release(this)
         SetTimer(this._readyTimer, 0)
         if (this._oldUi != "") {
             try this._oldUi.Dispose()

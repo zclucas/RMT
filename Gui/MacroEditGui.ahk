@@ -63,7 +63,6 @@ class MacroEditGui {
         this._topOn := false
         this._title := ""
         this._suppressModeChange := false      ; 构建/初始化时忽略编辑模式 SelectionChanged，避免空树先刷再重载闪烁
-        this._revealed := false                ; 已 Opacity=1，防重复 reveal
         this.Gui := ""                         ; 打开时置为 facade（兼容外部 .Gui.Hwnd / .Title / .Hide），关闭时复位为空
         this.GuiMenu := ""
         this.DebugItemID := 0
@@ -72,7 +71,7 @@ class MacroEditGui {
         this._bpStr := ""                      ; 当前断点串缓存（InitTreeView 重建后按此重放标记）
         this.OnBpChanged := ""                 ; 断点写回回调（宿主设置；无持久化宿主时为空）
         ; F3：断点菜单门控。默认 false = 隐藏「断点」右键项（fail-safe，宁可无入口也不要静默丢失）。
-        ; 仅当宿主已接线持久化落盘时才置 true：主编辑器（OpenItemMacroTreeEditor）设置；
+        ; 仅当宿主已接线持久化落盘时才置 true：主编辑器（ItemMacroEditors）设置；
         ; 侧栏逻辑树的断点菜单独立建在 MainWindowXaml，不受此开关影响。
         this._bpAllowed := false
         this.ShowSaveBtn := false
@@ -193,13 +192,15 @@ class MacroEditGui {
 
     ShowGui(CommandStr, ShowSaveBtn, windowBindingContext := "") {
         global MySoftData
-        this._revealed := false
         ; XAML 窗口不支持隐藏复用：已打开的实例先关掉再重建
         if (IsObject(this.ui) && !this._closed)
             this._CloseWindow()
         this.WindowBindingContext := windowBindingContext
         ; 主题/快捷键同款：内容在 _BuildAndShow 里 Show 前填充（入队），LoadedHwnd 时一次刷入
+        this._topOn := false
         this._BuildAndShow(CommandStr, ShowSaveBtn)
+        if (this._closed || !IsObject(this.ui))
+            return
 
         ; 注册快捷键热键（仅编辑器前台时拦截，失焦时按键透传给其他程序；关闭时注销）
         MacroDebugHotkeys.Attach(this)
@@ -217,7 +218,7 @@ class MacroEditGui {
 
         UIControls.RecordToggle := this.RecordMacroCon
         MainSoftData.MacroEditGui := this
-        this.InitGuiMenu()
+        this.ui.RunEditorRefresh(ObjBindMethod(this, "InitGuiMenu"))
     }
 
     Hwnd() {
@@ -234,12 +235,9 @@ class MacroEditGui {
                 this.ui.Update("Window", "Icon", A_WorkingDir "\Images\Soft\rabit.ico")
             }
             XamlWin.OnLoadTheme(this.ui)
-            this._SyncModeSeg(IsObject(this.EditModeCon) ? this.EditModeCon.Value : 1)
-            this._SyncToolToggleDots()
         } catch as e {
             try RMTLogDiag("宏编辑器", "窗口加载后同步状态失败: " e.Message)
         }
-        this._TryReveal("theme")
     }
 
     ; §8 帮助按钮：打开指令手册（后续可精确跳转到对应指令章节）
@@ -252,22 +250,8 @@ class MacroEditGui {
         ShowCmdVideoNotice(this.ui)
     }
 
-    ; 拿一次焦点（防重复）：窗口创建时就是最终样子，这里只负责切到前台
-    _TryReveal(from := "") {
-        if (this._revealed || this._closed)
-            return
-        if (!IsObject(this.ui) || !this.ui.HasProp("wpfHwnd") || !this.ui.wpfHwnd)
-            return
-        this._revealed := true
-        try WinActivate("ahk_id " this.ui.wpfHwnd)
-    }
-
-    _FadeIn() {
-        this._TryReveal("fadeIn")
-    }
-
     OnWindowClosing(state, ctrl, event) {
-        this._revealed := true   ; 关闭中不再 fallback reveal
+        ItemMacroEditors.Release(this)
         MacroDebugHotkeys.Detach(this)
         OnMessage(0x0201, this._lbtnHandler, 0)
         OnMessage(0x004E, this._notifyHandler, 0)
@@ -353,7 +337,7 @@ class MacroEditGui {
     }
 
     _CloseWindow() {
-        this._revealed := true
+        ItemMacroEditors.Release(this)
         this._closed := true
         if (IsObject(this._debugToolbar))
             this._debugToolbar.Hide()
@@ -423,7 +407,9 @@ class MacroEditGui {
                 }
             }
         }
-        this._SyncToolToggleDots()
+        ; RecordTog 新建时默认未选中，无需跨进程查询。
+        this._SyncFoldToggle("BtnRecord", false)
+        this._SyncFoldToggle("BtnTopMost", this._topOn)
     }
 
     Init(MacroStr, ShowSaveBtn) {
@@ -570,8 +556,11 @@ class MacroEditGui {
         if (sureAction != "")
             sureAction(macroStr)
         this.SureBtnAction := ""
+        isItem := this.HasOwnProp("_itemKey")
         this.OnGuiClose()
 
+        if (isItem)
+            return ItemMacroEditors.Open(this.WindowBindingContext, macroStr, sureAction, true)
         MyMacroGraphGui.OwnerHwnd := ""
         MyMacroGraphGui.SureBtnAction := sureAction
         MyMacroGraphGui.ShowGui(macroStr, this.WindowBindingContext)

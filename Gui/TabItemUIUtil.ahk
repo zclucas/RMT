@@ -284,67 +284,76 @@ PersistItemBreakpoints(item, tableItem, bpStr) {
     HotReloadPublish(tableItem.Index, 0)
 }
 
-; 打开逻辑树（宏指令）编辑器
-OpenItemMacroTreeEditor(tableItem, index, macro, SureAction) {
-    item := tableItem.Items[index]
-    context := {TableID: tableItem.ID, ItemID: item.ID}
-    bpStr := item.HasProp("Breakpoints") ? item.Breakpoints : ""
-    MySoftData.SpecialTableItem.Items[1].Mode := item.Mode
-    if (MyMacroGui.Gui != "") {
-        style := WinGetStyle(MyMacroGui.Gui.Hwnd)
-        isVisible := (style & 0x10000000)
-        if (isVisible) {
-            MacroGui := MacroEditGui()
-            ; F3：接线断点持久化（显示「断点」菜单 + 载入既有断点 + 变更即落盘）
-            MacroGui._bpAllowed := true
-            MacroGui._bpStr := bpStr
-            MacroGui.OnBpChanged := (b) => PersistItemBreakpoints(item, tableItem, b)
-            MacroGui.SureFocusCon := MainSoftData.BtnSave
-            MacroGui.SureBtnAction := SureAction
-            MacroGui.SaveBtnAction := OnSaveSetting
-            MacroGui.ShowGui(macro, true, context)
+; 仅登记从宏列表打开的顶层编辑器，嵌套分支可以独立打开。
+class ItemMacroEditors {
+    static windows := Map()
+
+    static Activate(key) {
+        if (!this.windows.Has(key))
+            return false
+        editor := this.windows[key]
+        ; Show 内部会让出消息循环，句柄就绪前也要拦住重入。
+        if (editor._itemOpening)
+            return true
+        hwnd := IsObject(editor.ui) ? editor.ui.wpfHwnd : 0
+        if (!hwnd || !DllCall("IsWindow", "Ptr", hwnd)) {
+            this.Release(editor)
+            return false
+        }
+        target := "ahk_id " hwnd
+        try {
+            if (WinGetMinMax(target) == -1)
+                WinRestore(target)
+            if (!WinActive(target) && !DllCall("user32\SetForegroundWindow", "Ptr", hwnd))
+                WinActivate(target)
+        }
+        return true
+    }
+
+    static Release(editor) {
+        if (!editor.HasOwnProp("_itemKey"))
             return
+        key := editor._itemKey
+        if (this.windows.Get(key, "") == editor)
+            this.windows.Delete(key)
+        editor.DeleteProp("_itemKey")
+    }
+
+    static Open(context, macro, sureAction, useGraph, tableItem := "", item := "") {
+        key := context.TableID "|" context.ItemID
+        if (this.Activate(key))
+            return
+        if (useGraph)
+            editor := MacroGraphGui()
+        else {
+            editor := MyMacroGui._closed && !MyMacroGui.HasOwnProp("_itemKey") ? MyMacroGui : MacroEditGui()
+            editor._bpAllowed := IsObject(item)
+            editor._bpStr := IsObject(item) && item.HasProp("Breakpoints") ? item.Breakpoints : ""
+            editor.OnBpChanged := IsObject(item) ? PersistItemBreakpoints.Bind(item, tableItem) : ""
+            editor.SureFocusCon := MainSoftData.BtnSave
+            editor.SaveBtnAction := OnSaveSetting
+        }
+        editor.SureBtnAction := sureAction
+        editor._itemKey := key
+        editor._itemOpening := true
+        this.windows[key] := editor
+        try {
+            if (useGraph)
+                editor.ShowGui(macro, context)
+            else
+                editor.ShowGui(macro, true, context)
+        } finally {
+            editor._itemOpening := false
+            if (!IsObject(editor.ui) || !editor.ui.wpfHwnd || (!useGraph && editor._closed))
+                this.Release(editor)
         }
     }
-    ; F3：接线断点持久化（同上）
-    MyMacroGui._bpAllowed := true
-    MyMacroGui._bpStr := bpStr
-    MyMacroGui.OnBpChanged := (b) => PersistItemBreakpoints(item, tableItem, b)
-    MyMacroGui.SureFocusCon := MainSoftData.BtnSave
-    MyMacroGui.SureBtnAction := SureAction
-    MyMacroGui.SaveBtnAction := OnSaveSetting
-    MyMacroGui.ShowGui(macro, true, context)
-}
-
-; 打开图形节点编辑器
-OpenItemMacroGraphEditor(tableItem, item, macro, SureAction) {
-    MyMacroGraphGui.OwnerHwnd := ""
-    MyMacroGraphGui.SureBtnAction := SureAction
-    MyMacroGraphGui.ShowGui(macro, {TableID: tableItem.ID, ItemID: item.ID})
-}
-
-; 以稳定条目身份计时，排序后仍指向同一条宏。被拦截的点击不延长冷却时间。
-TryBeginMacroEditorOpen(tableID, itemID, now := unset) {
-    static opened := Map()
-    if (!IsSet(now))
-        now := DllCall("kernel32\GetTickCount64", "UInt64")
-    key := tableID "|" itemID
-    if (opened.Has(key) && now - opened[key] < 1000)
-        return false
-    opened[key] := now
-    expired := []
-    for id, tick in opened
-        if (now - tick >= 1000)
-            expired.Push(id)
-    for id in expired
-        opened.Delete(id)
-    return true
 }
 
 ; 编辑按钮：空宏按「首选编辑器」；已有配置则看首条是否图形开始节点
 OnItemEditMacro(tableItem, index, *) {
     item := tableItem.Items[index]
-    if (!TryBeginMacroEditorOpen(tableItem.ID, item.ID))
+    if (ItemMacroEditors.Activate(tableItem.ID "|" item.ID))
         return
     macro := item.Macro
 
@@ -361,10 +370,9 @@ OnItemEditMacro(tableItem, index, *) {
     else
         useGraph := IsMacroFirstCmdGraphStart(macro)
 
-    if (useGraph)
-        OpenItemMacroGraphEditor(tableItem, item, macro, SureAction)
-    else
-        OpenItemMacroTreeEditor(tableItem, index, macro, SureAction)
+    if (!useGraph)
+        MySoftData.SpecialTableItem.Items[1].Mode := item.Mode
+    ItemMacroEditors.Open({TableID: tableItem.ID, ItemID: item.ID}, macro, SureAction, useGraph, tableItem, item)
 }
 
 OnItemEditReplaceKey(tableItem, index, *) {

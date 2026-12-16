@@ -69,20 +69,11 @@
     }
 
     ; 构建一行指令：图标 + 名称（收藏改右键，无星标）
-    _AddCmdRowBtn(row, config, cmdBtnName, padLeft := "") {
-        if (padLeft == "")
-            padLeft := this._CmdRowPadLeft()
-        c := this._CmdListCol()
-        b := row.Add("Button").Name(cmdBtnName).Height(28).MinHeight(28).Margin("0,1")
-            .HorizontalAlignment("Stretch").Cursor("Hand")
-            .Style("{StaticResource RmtCmdRowBtn}")
-            .Padding(padLeft ",0,6,0")
-            .HorizontalContentAlignment("Left").VerticalContentAlignment("Center")
-        sp := b.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center")
-        sp.Add("Image").Source(StrReplace(A_WorkingDir "\" config.icon, "\", "/")).Width(c.rowIcon).Height(c.rowIcon).Margin("0,0," c.gap ",0")
-            .SetProp("RenderOptions.BitmapScalingMode", "HighQuality").SnapsToDevicePixels("True")
-        sp.Add("TextBlock").Text(GetLang(config.name)).FontSize(XAMLHost.MacroBodyFontSize()).VerticalAlignment("Center")
-            .TextTrimming("CharacterEllipsis").Foreground("{DynamicResource TextMain}")
+    _AddCmdRowBtn(panel, config, cmdBtnName) {
+        ; 图标和文字由模板按可见性创建，折叠分类和未收藏项无需预建子树。
+        this._cmdButtons[cmdBtnName] := config
+        return panel.Add("Button").Name(cmdBtnName).Style("{StaticResource RmtCmdRowBtn}")
+            .Content(GetLang(config.name)).Tag(StrReplace(A_WorkingDir "\" config.icon, "\", "/"))
     }
 
     _AddCmdSectionHead(parent, btnName, arrowName, countName, iconGlyph, title, expanded, count, extraMargin := "0") {
@@ -115,6 +106,7 @@
 
     ; 构建左侧面板：筛选 + 收藏框 + 分类（可折叠，状态记忆）
     _BuildCmdPanel(left) {
+        this._cmdButtons := Map()
         this._LoadCmdPanelState()
         box := left.Add("Grid")
         box.Rows("Auto", "*")
@@ -152,9 +144,8 @@
         favPanel := favInner.Add("StackPanel").Name("CmdFavPanel").Visibility(this._favOpen ? "Visible" : "Collapsed")
         for config in this.SubGuiConfig {
             isFav := !IsDeltaMoveCmd(config.name) && config.name != "后台鼠标" && this._favSet.Has(config.name)
-            row := favPanel.Add("Grid").Name("FavRow_" config.propName).HorizontalAlignment("Stretch")
+            this._AddCmdRowBtn(favPanel, config, "CmdBtnFav_" config.propName)
                 .Visibility(isFav ? "Visible" : "Collapsed")
-            this._AddCmdRowBtn(row, config, "CmdBtnFav_" config.propName)
         }
         favInner.Add("TextBlock").Name("FavEmptyHint").FontSize(XAMLHost.MacroBodyFontSize()).Margin("6,4,4,2")
             .Foreground("{DynamicResource TextSub}")
@@ -170,8 +161,7 @@
                 config := this._CmdConfigOf(cmdName)
                 if (config == "")
                     continue
-                row := catPanel.Add("Grid").Name("CmdRowCat_" config.propName).HorizontalAlignment("Stretch")
-                this._AddCmdRowBtn(row, config, "CmdBtn_" config.propName)
+                this._AddCmdRowBtn(catPanel, config, "CmdBtn_" config.propName)
             }
         }
     }
@@ -247,7 +237,10 @@
             return
         if (!IsSet(q))
             q := this.ui.Query("CmdFilter")
-        q := Trim(String(q))
+        this.ui.RunEditorRefresh(ObjBindMethod(this, "_UpdateCmdRows"), Trim(String(q)))
+    }
+
+    _UpdateCmdRows(q) {
         try this.ui.Update("CmdFilterHint", "Visibility", q == "" ? "Visible" : "Collapsed")
 
         favVisible := 0
@@ -255,10 +248,11 @@
             match := this._CmdFilterMatch(config.name, q)
             isFav := !IsDeltaMoveCmd(config.name) && config.name != "后台鼠标" && this._favSet.Has(config.name)
             showFav := isFav && match
-            try this.ui.Update("FavRow_" config.propName, "Visibility", showFav ? "Visible" : "Collapsed")
+            try this.ui.Update("CmdBtnFav_" config.propName, "Visibility", showFav ? "Visible" : "Collapsed")
             if (showFav)
                 favVisible++
-            try this.ui.Update("CmdRowCat_" config.propName, "Visibility", match ? "Visible" : "Collapsed")
+            if (this._cmdButtons.Has("CmdBtn_" config.propName))
+                try this.ui.Update("CmdBtn_" config.propName, "Visibility", match ? "Visible" : "Collapsed")
         }
         try this.ui.Update("FavCount", "Text", String(favVisible))
         emptyTxt := q != "" ? GetLang("无匹配收藏") : GetLang("右键指令即可加入收藏")
