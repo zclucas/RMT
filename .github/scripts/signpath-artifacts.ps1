@@ -261,14 +261,8 @@ foreach ($tool in @($compiler, $bases.x64, $bases.x86)) {
     if (!(Test-Path -LiteralPath $tool -PathType Leaf)) { throw "Missing compiler: $tool" }
 }
 
-# Use the same engine compiler as release packaging, without executing PackRMT's entry point.
-$parseErrors = $null
-$parseTokens = $null
-$ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $project 'Scripts/PackRMT.ps1'), [ref]$parseTokens, [ref]$parseErrors)
-if ($parseErrors.Count) { throw 'Cannot parse release packaging script.' }
-$builder = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Build-XamlReleaseEngine' }, $false)
-if (!$builder) { throw 'Release packaging engine compiler not found.' }
-Invoke-Expression $builder.Extent.Text
+# Build the same engine as release packaging without running the packaging entry point.
+. (Join-Path $project 'Scripts/XamlEngine.ps1')
 
 foreach ($relative in $paths) {
     $parts = $relative -split '/', 3
@@ -293,7 +287,7 @@ foreach ($relative in $paths) {
             throw "Compilation failed: $relative (exit $code). See $log"
         }
     } elseif ($packagePath -eq 'Plugins/AHK-XAML/lib/dep/ahk-xaml.dll') {
-        Build-XamlReleaseEngine -SourceDir (Join-Path $project 'Plugins/AHK-XAML/lib/dep') -Destination $target -Arch $arch
+        Build-XamlEngine -SourceDir (Join-Path $project 'Plugins/AHK-XAML/lib/dep') -Destination $target -Arch $arch
     } else {
         $sourcePath = Get-ArtifactSource $arch $packagePath
         $source = Join-Path $project $sourcePath
