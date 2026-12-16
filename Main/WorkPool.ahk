@@ -3,8 +3,20 @@
 #Include Util\RingBuffer.ahk
 #Include Util\JsonUtil.ahk
 
+WorkerEntry(root := A_ScriptDir) {
+    return root "\Thread\Work." (A_IsCompiled ? "exe" : "ahk")
+}
+
+WorkerCommand(root := A_ScriptDir) {
+    entry := WorkerEntry(root)
+    if (!FileExist(entry))
+        throw Error("找不到 Worker 文件 " entry)
+    return A_IsCompiled ? '"' entry '"' : '"' A_AhkPath '" /ErrorStdOut=UTF-8 "' entry '"'
+}
+
 ; 匿名共享对象仅通过显式句柄清单交给本次创建的 Worker。
-LaunchWorkerProcess(exe, arguments, handles*) {
+LaunchWorkerProcess(arguments, handles*) {
+    exe := A_IsCompiled ? WorkerEntry() : A_AhkPath
     process := DllCall("GetCurrentProcess", "ptr")
     inherited := []
     listReady := false
@@ -37,12 +49,12 @@ LaunchWorkerProcess(exe, arguments, handles*) {
         NumPut("uint", startup.Size, startup)
         NumPut("ptr", attrs.Ptr, startup, startupSize)
         info := Buffer(A_PtrSize * 2 + 8, 0)
-        cmd := '"' exe '" ' arguments
+        cmd := WorkerCommand() " " arguments
         for handle in inherited
             cmd .= " " handle
         cmdBuffer := Buffer((StrLen(cmd) + 1) * 2)
         StrPut(cmd, cmdBuffer, "UTF-16")
-        SplitPath(exe, , &workerDir)
+        SplitPath(WorkerEntry(), , &workerDir)
         if (!DllCall("CreateProcessW", "str", exe, "ptr", cmdBuffer, "ptr", 0, "ptr", 0
             , "int", true, "uint", 0x80000, "ptr", 0, "str", workerDir, "ptr", startup, "ptr", info))
             throw OSError()
@@ -234,7 +246,6 @@ class WorkerData {
 
 class WorkPool {
     __New() {
-        this.workerExe := A_ScriptDir "\Thread\Work.exe"
         this.maxSize := MainSoftData.MutiThreadNum
         this.isDynamic := (this.maxSize == -1)
         this.nextGrowth := 0
@@ -361,7 +372,7 @@ class WorkPool {
             if (!wd.hEvt)
                 throw OSError()
             wd.createTick := A_TickCount
-            child := LaunchWorkerProcess(this.workerExe, "--macro-worker " idx " " A_ScriptHwnd
+            child := LaunchWorkerProcess("--macro-worker " idx " " A_ScriptHwnd
                 , wd.shmTx.hMap, wd.shmRx.hMap, wd.shmHud.hMap, wd.hEvt)
             wd.hProc := child.handle
             wd.pid := child.pid
@@ -419,7 +430,26 @@ class WorkPool {
         }
     }
 
+    LogWorkerSourceError() {
+        static checked := false
+        if (checked || A_IsCompiled)
+            return
+        checked := true
+        ; 仅在启动失败时复查一次，正常启动不额外加载脚本。
+        try {
+            check := ComObject("WScript.Shell").Exec('"' A_AhkPath '" /ErrorStdOut /Validate "' WorkerEntry() '"')
+            detail := Trim(check.StdOut.ReadAll())
+            if (detail != "")
+                RMTLogSys(RMT_LV_ERROR, "工作池", detail)
+        } catch as e {
+            try RMTLogSys(RMT_LV_WARN, "工作池", "Worker 源码校验失败 " e.Message)
+        }
+    }
+
     TerminateResidualWorkers() {
+        ; 源码模式只按池中持有的进程句柄停止，解释器路径无法区分其他脚本。
+        if (!A_IsCompiled)
+            return
         ; 进程可能已脱离池登记。按完整路径核对，覆盖本目录的所有 Work.exe。
         entry := Buffer(A_PtrSize == 8 ? 568 : 556, 0) ; PROCESSENTRY32W
         nameOffset := A_PtrSize == 8 ? 44 : 36
@@ -438,7 +468,7 @@ class WorkPool {
                         try {
                             length := path.Size // 2
                             if (DllCall("QueryFullProcessImageNameW", "ptr", process, "uint", 0
-                                , "ptr", path, "uint*", &length) && StrGet(path, length, "UTF-16") = this.workerExe)
+                                , "ptr", path, "uint*", &length) && StrGet(path, length, "UTF-16") = WorkerEntry())
                                 DllCall("TerminateProcess", "ptr", process, "uint", 1)
                         } finally CloseHandle(process)
                     }
@@ -1275,6 +1305,8 @@ class WorkPool {
             if (!this.IsInstanceAlive(wd))
                 continue
             if (this.IsProcessDead(wd) || (wd.isPending && A_TickCount - wd.createTick > 30000)) {
+                if (wd.isPending && !A_IsCompiled)
+                    this.LogWorkerSourceError()
                 if (this.isDynamic && wd.isPending) {
                     this.StartFailed()
                     try RMTLogSys(RMT_LV_WARN, "工作池", "Worker 启动超时或提前退出 #" wd.idx)
@@ -1736,7 +1768,7 @@ class WorkPool {
             timeoutCheck := (*) => this._TimeoutInputDialog(req, "IF")
             cancelCheck := () => req.item.Killed && this._CancelInput(req)
             try {
-                dialog := InputFileDialog(this.workerExe)
+                dialog := InputFileDialog()
                 this._nativeFileCurrent := dialog
                 req.gui := dialog
                 if (request.timeoutMs > 0)

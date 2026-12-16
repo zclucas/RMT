@@ -46,9 +46,7 @@
                 ordered.Push(results[taskIndex])
             return ordered
         }
-        if (!A_IsCompiled && !FileExist(this._sampleWorkerRoot "\Thread\Work.ahk"))
-            return 0
-        if (A_IsCompiled && !FileExist(this._sampleWorkerRoot "\Thread\Work.exe"))
+        if (!FileExist(WorkerEntry(this._sampleWorkerRoot)))
             return 0
 
         waveResults := this._SampleRunPairWorkerBatch(pending, session, parallelLimit)
@@ -185,12 +183,8 @@
                 , requestPath: prefix ".request.json", resultPath: prefix ".result.json"
                 , readyPath: prefix ".ready", stopPath: prefix ".stop"
                 , busy: false, task: 0}
-            if (A_IsCompiled)
-                command := '"' this._sampleWorkerRoot '\Thread\Work.exe"'
-                    . ' --sample-align-worker "' prefix '" "4194304"'
-            else
-                command := '"' A_AhkPath '" "' this._sampleWorkerRoot '\Thread\Work.ahk"'
-                    . ' --sample-align-worker "' prefix '" "4194304"'
+            command := WorkerCommand(this._sampleWorkerRoot)
+                . ' --sample-align-worker "' prefix '" "4194304"'
             pid := 0, wasCritical := A_IsCritical
             Critical "On"
             try {

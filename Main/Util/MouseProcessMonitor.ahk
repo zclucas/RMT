@@ -124,10 +124,8 @@ class MouseProcessMonitor {
                 this._exitRegistered := true
             }
             memory := SharedMemory(ProcessInfo.MouseSampleSize)
-            exe := A_IsCompiled ? A_ScriptDir "\Thread\Work.exe" : A_AhkPath
-            args := A_IsCompiled ? "" : '/ErrorStdOut=UTF-8 "' A_ScriptDir '\Thread\Work.ahk" '
             NumPut("UInt", this._pid, memory.ptr, memory.size - 8)
-            child := LaunchWorkerProcess(exe, args "--mouse-gpu-info", memory.hMap)
+            child := LaunchWorkerProcess("--mouse-gpu-info", memory.hMap)
             this._job := {Handle: child.handle, Memory: memory, Started: A_TickCount, LastData: A_TickCount}
         } catch as e {
             try RMTLogDiag("鼠标监视", "启动 GPU 信息进程失败: " e.Message)
