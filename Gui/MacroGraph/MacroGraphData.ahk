@@ -1012,7 +1012,7 @@ class MacroGraphDataMixin {
             d.ktype := paramArr.Length >= 3 ? paramArr[3] : GetLang("点击")
             d.hold := paramArr.Length >= 4 ? paramArr[4] : "100"
             d.count := paramArr.Length >= 5 ? paramArr[5] : "1"
-            d.inter := paramArr.Length >= 6 ? paramArr[6] : "200"
+            d.inter := paramArr.Length >= 6 ? paramArr[6] : (d.count != 1 ? "0" : "200")
         }
         else if (IsMoveCmd(name)) {
             d.type := GetLang("移动")

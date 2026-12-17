@@ -36,7 +36,7 @@ class YoloData {
 
     ; --- detect / segment / pose / obb
     Iou := Yolo.DefaultIou
-    ConfLevel := String(Yolo.DefaultConf)    ; 置信度阈值 0~1
+    ConfLevel := Format("{:.15g}", Yolo.DefaultConf)    ; 置信度阈值 0~1
     Classes := ""          ; 类别过滤：名称或序号，逗号分隔，空=全部
     TargetMode := "最高置信度"
     ActionType := "无动作"

@@ -1245,6 +1245,8 @@ class JoyGui {
                     this.ui.Update("KeyCountCon", "Text", paramArr[i + 2])
                 if (i + 3 <= paramArr.Length)
                     this.ui.Update("PerIntervalCon", "Text", paramArr[i + 3])
+                else if (i + 2 <= paramArr.Length && paramArr[i + 2] != 1)
+                    this.ui.Update("PerIntervalCon", "Text", "0")
                 break
             } else {
                 for short in StrSplit(StrReplace(p, "+", "⎖"), "⎖") {

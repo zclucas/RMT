@@ -134,7 +134,7 @@ class AiInstructionBuilder {
             case "YOLO":
                 help["branches"] := "TrueMacro 命中执行，FalseMacro 有限次数耗尽后执行。SearchCount=-1 无限重试。"
             case "抓图":
-                help["output"] := "抓图指令自动保存到当前配置Images目录；ResultSaveName是输出文件路径变量，并非自定义文件名。读取该变量验证真实文件，勿猜路径。窗口抓图需WinInfo，坐标按客户区；屏幕抓图为屏幕像素。"
+                help["output"] := "抓图保存到当前配置Images/TempShot目录。NameType=固定名称时生成Shot加指令序号.png，默认按序号自增。ToClipboard=1同时复制图片；ResultSaveName是输出文件路径变量，并非自定义文件名。读取该变量验证真实文件，勿猜路径。窗口抓图需WinInfo，坐标按客户区；屏幕抓图为屏幕像素。自定义截图执行时手动框选，不使用预设坐标。"
             case "AI判断":
                 help["judgment"] := "Options每行标签|返回值，至少两行；ResultVar接收结果。Source=屏幕内容是图像判断，屏幕文字是OCR文本判断；Region为x1,y1,x2,y2。模型不支持图像时改文字来源并注明依据。失败不会默认为否。"
             case "窗口操作","窗口信息":
@@ -202,12 +202,14 @@ class AiInstructionBuilder {
         }
         if (name == "AI判断")
             choices["Source"] := AiDecision.Sources
-        if (name == "抓图")
-            choices["ScreenShotType"] := ["屏幕抓图","窗口抓图"]
+        if (name == "抓图") {
+            choices["ScreenShotType"] := CmdEnumShotNames()
+            choices["NameType"] := CmdEnumNameTypeNames()
+        }
         if (AiMacroEdit.IsSearch(name)) {
             choices["SearchMode"] := name == "搜索Combo" ? [2] : [0,1]
             choices["AllSort"] := ["上下左右","上下右左","下上左右","下上右左"]
-            choices["SearchType"] := ["屏幕图片","屏幕颜色","屏幕文本","窗口图片","窗口颜色","窗口文本"]
+            choices["SearchType"] := CmdEnumSearchNames()
             choices["OcrEngine"] := ["","RapidOCR","RapidOCRLite","Tesseract OCR","Windows OCR"]
             choices["ColorMatch"] := [0,1]
             choices["MultiPointMode"] := ["", "multi", "super"]
@@ -217,6 +219,13 @@ class AiInstructionBuilder {
 
     static Validate(name,data) {
         AiDirectNative.ValidateContext(name,data)
+        if (name == "抓图" && data.ScreenShotType != "自定义截图") {
+            if (data.ScreenShotType == "窗口抓图" && Trim(data.WinInfo) == "")
+                throw Error("窗口抓图需要 WinInfo。")
+            if ((IsInteger(data.StartPosX) && IsInteger(data.EndPosX) && Integer(data.EndPosX) <= Integer(data.StartPosX))
+                || (IsInteger(data.StartPosY) && IsInteger(data.EndPosY) && Integer(data.EndPosY) <= Integer(data.StartPosY)))
+                throw Error("抓图范围必须有正宽高。")
+        }
         values := JSON.parse(JSON.stringify(data,0))
         for field,choices in this.Choices(name) {
             if (!values.Has(field))

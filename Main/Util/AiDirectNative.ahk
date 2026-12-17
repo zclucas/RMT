@@ -151,9 +151,9 @@ class AiDirectNative {
             case "Excel":
                 help["results"] := "单元格默认 Content，行、列、区域默认 ResArr。"
                 help["operators"] := ExcelMark.Operators
-                help["excel"] := "OperType=写入Excel/读取Excel/目标标记；单元格模式用FilePath、NameOrSerial（工作表名或1起序号）、RowVar、ColVar，写入Content，读取SaveName。指定区域用RowEndVar/ColEndVar、ArrName或SaveName，数组模式读回数组。目标标记用MarkRange=单元格/指定行/指定列/指定区域，行填终止列，列填终止行，区域填两者，OperMode=数值条件/正则匹配，数值条件用MarkLogic=且/或及MarkConditions数组，每项Op为比较符，Value为数字或{变量}，正则用MarkValue，MarkWhen=符合条件/不符合条件，MarkScope=单元格/整行，MarkColor=#RRGGBB。"
+                help["excel"] := "OperType=写入Excel/读取Excel/目标标记；单元格模式用FilePath、NameOrSerial（工作表名或1起序号）、RowVar、ColVar，写入Content，读取SaveName。行号1~1048576，列号1~16384。读取区域至少跨两格，用RowEndVar、ColEndVar指定终点，SaveName保存数组。写入区域用ArrName，大小由数组决定。目标标记用MarkRange=单元格/指定行/指定列/指定区域，行填终止列，列填终止行，区域填两者，OperMode=数值条件/正则匹配，数值条件用MarkLogic=且/或及MarkConditions数组，每项Op为比较符，Value为数字或{变量}，正则用MarkValue，MarkWhen=符合条件/不符合条件，MarkScope=单元格/整行，MarkColor=#RRGGBB。"
             case "YOLO":
-                return Map("models", YoloModelStore.List(), "matching", "Classes 用模型原始类别名逗号分隔，空为全部。ConfLevel 默认0.4，Iou 默认0.8。窗口用WinInfo和客户区Region。匹配一个用CoordXName、CoordYName和MouseActionType，匹配所有用AllSaveName、AllSort。SearchInterval单位毫秒。训练图片用YOLO训练。", "model", YoloModelStore.EffectiveName(), "image", "ModelName 选择已登记的模型，设备沿用 YOLO 设置。后台检测可用Source=图片文件、ImagePath=已有图片绝对路径、ActionType=无动作。结果coordinateSpace=image，检测框为图片像素坐标，不能当屏幕坐标点击。屏幕模式仍用Region。核验CountVar和ResultVar中的类别、置信度、框及ErrorVar，不能只看executed。")
+                return Map("models", YoloModelStore.List(), "matching", "Classes 用模型原始类别名逗号分隔，空为全部。ConfLevel 用大于0且不超过1的比例，默认0.4；Iou 为0~1，默认0.8。窗口用WinInfo和客户区Region。屏幕或窗口匹配一个时CoordXName、CoordYName成对填写，可设MouseActionType；匹配所有用AllSaveName、AllSort。SearchCount为正整数或-1，SearchInterval为0~999999毫秒。训练图片用YOLO训练。", "model", YoloModelStore.EffectiveName(), "image", "ModelName 选择已登记的模型，设备沿用 YOLO 设置。后台检测可用Source=图片文件、ImagePath=已有图片绝对路径、ActionType=无动作。结果coordinateSpace=image，检测框为图片像素坐标，不能当屏幕坐标点击。屏幕模式仍用Region。核验CountVar和ResultVar中的类别、置信度、框及ErrorVar，不能只看executed。")
             case "文本处理":
                 modes := Map()
                 for kind in TextOpsTypeNames()
@@ -164,13 +164,23 @@ class AiDirectNative {
     }
 
     static ContextDefaults(name, data, values) {
-        if (name == "YOLO" && !values.Has("MatchMode"))
-            data.MatchMode := "匹配一个"
+        if (name == "YOLO") {
+            if (Trim(data.MatchMode) == "")
+                data.MatchMode := "匹配一个"
+            ; 指令界面输入百分数，配置保存比例。保留运行时可解析的变量引用。
+            if (!RegExMatch(data.ConfLevel, "^\{[^{}\r\n]+\}$"))
+                data.ConfLevel := Format("{:.15g}", Yolo.ParseConf(data.ConfLevel))
+        }
         if (name == "文件读写" || name == "Excel") {
             if (!values.Has("OperType"))
                 data.OperType := name == "Excel" ? "读取Excel" : "读取文件"
             if (!values.Has("OperMode"))
                 data.OperMode := FileIODefaultMode(data.OperType)
+            ; 先核对原始组合，避免旧配置迁移把错误的新指令改成另一种操作。
+            CurrentCommandChoice(data.OperType, this.Choices(name)["OperType"])
+            CurrentCommandChoice(data.OperMode, this.FileModes(data.OperType))
+            if (data.OperMode == "重命名" && !InStr(data.TargetPath, "{"))
+                RmtFileTools.ValidName(data.TargetPath)
             resultType := FileIOResultType(data.OperType, data.OperMode)
             if (resultType != "" && !values.Has("SaveName"))
                 data.SaveName := FileIODefaultResultName(resultType)
@@ -198,8 +208,27 @@ class AiDirectNative {
                 throw Error("MouseActionType 仅用于匹配一个，不能同时指定旧版点击动作。")
             if (data.Source == "窗口" && Trim(data.WinInfo) == "")
                 throw Error("窗口需要 WinInfo。")
-            if (!IsInteger(data.SearchCount) || (data.SearchCount < 1 && data.SearchCount != -1) || !IsInteger(data.SearchInterval) || data.SearchInterval < 0)
-                throw Error("请检查搜索次数和重试间隔。")
+            if (!IsInteger(data.SearchCount) || (data.SearchCount < 1 && data.SearchCount != -1) || !IsInteger(data.SearchInterval) || data.SearchInterval < 0 || data.SearchInterval > 999999)
+                throw Error("SearchCount 须为正整数或 -1，SearchInterval 须为 0~999999 毫秒的整数。")
+            if (!IsNumber(data.Iou) || data.Iou < 0 || data.Iou > 1)
+                throw Error("Iou 须为 0~1 的比例，例如 80% 写成 0.8。")
+            if (data.Source != "图片文件") {
+                if (data.Source == "窗口")
+                    Yolo.ParseRegion(data.Region, 0x7fffffff, 0x7fffffff, true)
+                else
+                    Yolo.ParseRegion(data.Region, , , true)
+            }
+            hasX := Trim(data.CoordXName) != "", hasY := Trim(data.CoordYName) != ""
+            if (hasX != hasY || (hasX && (data.Source == "图片文件" || data.MatchMode != "匹配一个")))
+                throw Error("CoordXName、CoordYName 仅用于屏幕或窗口匹配一个，须同时填写或同时留空。")
+            if (Trim(data.AllSaveName) != "" && (data.Source == "图片文件" || data.MatchMode != "匹配所有"))
+                throw Error("AllSaveName 仅用于屏幕或窗口匹配所有。")
+            if (data.MouseActionType != "无动作") {
+                if (data.Source == "屏幕")
+                    data.Speed := Yolo.ParseInt(data.Speed, 90, 0, 100, GetLang("移动速度请输入0~100的数字"))
+                if (data.MouseActionType != "仅移动")
+                    data.ClickCount := Yolo.ParseInt(data.ClickCount, 1, 1, 9999, GetLang("点击次数须为正整数。"))
+            }
         }
         if (name != "文本处理" || data.HasOwnProp("LegacyTextProcess"))
             return

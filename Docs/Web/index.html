@@ -1072,7 +1072,7 @@ body{font-family:"Microsoft YaHei","PingFang SC",Arial,sans-serif;background:#f5
 </ol>
 <h3>🧾 指令格式</h3>
 <ul>
-<li>按钮：<code>手柄_A_点击_点击时间_点击次数_每次间隔</code></li>
+<li>按钮：<code>手柄_A_点击_点击时间_点击次数_每次间隔</code>。时间和间隔以毫秒计，多次点击省略末段表示间隔为 0。</li>
 <li>组合：<code>手柄_A+B_按下</code></li>
 <li>方向：<code>手柄_上_按下</code></li>
 <li>摇杆：<code>手柄_LX:80</code>、<code>手柄_LX:80_LY:20</code></li>
@@ -1579,8 +1579,8 @@ body{font-family:"Microsoft YaHei","PingFang SC",Arial,sans-serif;background:#f5
 <td>弹出真 / 假两个按钮。选真写入 <code>1</code>，选假写入 <code>0</code>。适合让人做一次是否判断。</td>
 </tr>
 <tr>
-<td><strong>选择</strong></td>
-<td>从选项列表选一项，保存所选文本。</td>
+<td><strong>单选</strong></td>
+<td>从选项列表选一项，保存所选文本。兼容旧配置的“选择”。</td>
 </tr>
 <tr>
 <td><strong>选择文件</strong></td>
@@ -1600,7 +1600,7 @@ body{font-family:"Microsoft YaHei","PingFang SC",Arial,sans-serif;background:#f5
 <li><strong>提示</strong>：显示给用户的文字。「选择文件」「选择目录」将它用作窗口标题。</li>
 <li><strong>交互时</strong>：选择「暂停所有宏」时，关闭窗口后恢复其它宏。</li>
 <li><strong>保存变量</strong>：接收用户输入的文本、路径或状态值。</li>
-<li><strong>默认值</strong>：弹窗、选择和多选的初始内容。</li>
+<li><strong>默认值</strong>：弹窗、单选和多选的初始内容。</li>
 <li><strong>备注</strong>：写在指令序列号后，便于辨认。</li>
 <li><strong>选项</strong>：单选和多选可用换行、中文逗号或英文逗号分隔。结果保存选项文字。</li>
 </ol>
@@ -2758,7 +2758,7 @@ body{font-family:"Microsoft YaHei","PingFang SC",Arial,sans-serif;background:#f5
   }
 }
 </code></pre>
-<p>标题类名句柄按ResultVar1/2/3输出。SearchValue不能直接写普通标题。</p>
+<p>标题、类名、句柄依次写入 <code>ResultVar1</code>、<code>ResultVar2</code>、<code>ResultVar3</code>。窗口信息和窗口操作都用 <code>SearchValue</code> 绑定窗口。已知句柄时填十进制字符串，例如 <code>&quot;123&quot;</code>，多个句柄用 <code>|</code> 分隔。按标题匹配用 <code>标题⎖类名⎖进程名</code>，空段保留。例如标题为 123 的窗口写 <code>&quot;123⎖⎖&quot;</code>。</p>
 <hr>
 </div></div>
     <div class="page hidden" id="page32" data-route="指令手册/24-窗口操作" data-group="指令手册"><div class="content"><h1>24 窗口操作</h1>
@@ -3151,23 +3151,28 @@ body{font-family:"Microsoft YaHei","PingFang SC",Arial,sans-serif;background:#f5
 <td><strong>窗口抓图</strong></td>
 <td>按窗口客户区坐标截取。窗口可以在后台。</td>
 </tr>
+<tr>
+<td><strong>自定义截图</strong></td>
+<td>执行时手动框选区域，取消框选则跳过本次截图。</td>
+</tr>
 </tbody></table>
 <h3>⚙️ 配置参数</h3>
 <ol>
-<li><strong>抓图类型</strong>：屏幕抓图 / 窗口抓图。</li>
+<li><strong>抓图类型</strong>可选屏幕抓图、窗口抓图或自定义截图。自定义截图忽略预设坐标。</li>
 <li><strong>窗口信息</strong>：仅窗口抓图时使用，不能为空。可点「编辑」用鼠标选取。</li>
 <li><strong>起始 / 终止坐标</strong>：可填变量。横向和纵向的终止坐标都要大于起始坐标，差值就是图片的宽和高。屏幕抓图用屏幕坐标，窗口抓图用客户区坐标。</li>
-<li><strong>固定名称</strong>：勾选后保存为 <code>名称.png</code>（名称不能为空）。取消勾选后，软件用序列号、时间和唯一后缀为每次抓图生成名称。</li>
-<li><strong>结果保存</strong>：勾选后，把这次保存的图片完整路径写入变量。</li>
-<li><strong>备注</strong>：写在指令串序列号后面，只用于辨认。</li>
+<li><strong>命名方式</strong>选择“固定”时，<code>NameType</code> 为 <code>固定名称</code>，例如抓图 3 保存为 <code>Shot3.png</code>。选择“序号自增”时，<code>NameType</code> 为 <code>默认</code>，按下一个可用序号命名。</li>
+<li><strong>结果变量</strong>用 <code>ResultSaveName</code> 保存图片完整路径，默认 <code>ImgPath</code>，留空则只保存图片。</li>
+<li><strong>复制到剪贴板</strong>对应 <code>ToClipboard=1</code>，保存文件的同时复制图片。</li>
+<li><strong>备注</strong>写在序列号后面，只用于辨认。</li>
 </ol>
 <h3>💡 特别说明</h3>
 <blockquote>
-<p>💡 <strong>保存位置</strong><br>固定写到当前方案的 <code>Setting\&lt;方案&gt;\Images\TempShot</code>。安装目录没有写权限时，会改存到用户临时目录 <code>RMT_TempShot</code>。界面上不能自己指定保存路径。</p>
+<p>💡 <strong>保存位置</strong><br>固定写到当前方案的 <code>Setting\&lt;方案&gt;\Images\TempShot</code>。安装目录没有写权限时，会改存到缓存目录 <code>Cache/RMT_TempShot/&lt;方案&gt;</code>。界面上不能自己指定保存路径。</p>
 </blockquote>
 <ol>
 <li><strong>搜索引用</strong>：搜索指令的图片路径填同一个变量名，就可以用刚抓下来的图去搜。</li>
-<li><strong>覆盖</strong>：勾选了固定名称时，重复抓图会覆盖同名文件。</li>
+<li><strong>覆盖</strong>：命名方式选“固定”时，重复抓图会覆盖同名文件。</li>
 <li><strong>依赖 OpenCV</strong>：本指令用 OpenCV 截图，插件不可用时会失败并提示。它和设置里的「截图方式」（微软 / RMT / SC）无关，那一项只给「RMT指令 · 截图」用。</li>
 <li><strong>窗口抓图</strong>：只截匹配到的第一个窗口，不会对多个窗口各截一张。</li>
 </ol>
@@ -3244,7 +3249,7 @@ body{font-family:"Microsoft YaHei","PingFang SC",Arial,sans-serif;background:#f5
 <ol>
 <li><strong>文件路径</strong>：已有的 <code>.xlsx</code> 或 <code>.xls</code> 工作簿，支持用 <code>{变量名}</code> 拼出路径。</li>
 <li><strong>表名或序号</strong>：输入工作表名称或从 1 开始的序号，也可从下拉框选择变量。</li>
-<li><strong>行列号</strong>　指定行时从起始列号开始，指定列时从起始行号开始。读取区域时填写起始和终止行列号。行列号可使用变量。</li>
+<li><strong>行列号</strong>　指定行时从起始列号开始，指定列时从起始行号开始。行号为 1～1048576，列号为 1～16384，可使用变量。读取区域时填写起始和终止行列号，终点不得早于起点。写入区域时按 <code>ArrName</code> 指定的数组大小展开。</li>
 <li><strong>内容 / 数组</strong>：单格写入使用内容，行列或区域写入使用数组。</li>
 <li><strong>结果变量 / 结果数组</strong> 单元格读取默认保存到变量 <code>Content</code>，行、列和区域读取默认保存到数组 <code>ResArr</code>。</li>
 <li><strong>备注</strong>：便于辨认指令。</li>
@@ -3677,6 +3682,9 @@ body{font-family:"Microsoft YaHei","PingFang SC",Arial,sans-serif;background:#f5
 </ol>
 <h3>🧾 指令格式</h3>
 <ul>
+<li><code>ConfLevel</code> 与 <code>Iou</code> 使用比例，界面 40% 与 80% 分别写为 <code>&quot;0.4&quot;</code> 与 <code>0.8</code>。相似度必须大于 0，目标重叠可为 0。兼容旧相似度百分数，目标重叠不接受 80 这样的百分数。</li>
+<li><code>SearchCount</code> 为正整数或 <code>-1</code>（无限），<code>SearchInterval</code> 为 0～999999 毫秒，默认 1000。区域 <code>Region</code> 按 <code>x1,y1,x2,y2</code> 用英文逗号分隔，支持 <code>{变量}</code>。</li>
+<li>屏幕或窗口匹配一个时，<code>CoordXName</code>、<code>CoordYName</code> 成对填写或一起留空。屏幕移动速度 <code>Speed</code> 为 0～100，点击次数 <code>ClickCount</code> 为 1～9999。匹配所有用 <code>AllSaveName</code> 保存坐标数组。图片文件不填上述坐标输出和鼠标动作。</li>
 <li>本指令参数保存在配置里，宏中只写序列号。</li>
 <li>格式：<code>YOLO序号</code>，带备注时为 <code>YOLO序号_备注</code></li>
 <li>示例：<code>YOLO1</code>、<code>YOLO1_找敌人</code></li>
@@ -5377,6 +5385,14 @@ node Docs/Web/JS/SingleHtml.js
 </ul>
 <h3>修复</h3>
 <ul>
+<li><p><strong>MCP</strong>：修正数字句柄识别和配置文件名回读。</p>
+</li>
+<li><p><strong>按键与手柄</strong>：重新编辑多次点击时保留零间隔。</p>
+</li>
+<li><p><strong>指令参数</strong>：统一若小兔和 MCP 的选项、范围及格式校验。</p>
+</li>
+<li><p><strong>指令手册</strong>：补全自定义截图、命名方式和结果变量说明。</p>
+</li>
 <li><p><strong>发行包</strong>：排除本地截图和自由贴图片。</p>
 </li>
 <li><p><strong>兼容性</strong>：修复 x86 版启动句柄和浏览器检测问题。</p>

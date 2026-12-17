@@ -234,6 +234,20 @@ class AiMacroEdit {
         kind := data.OperType, mode := data.OperMode
         if (Trim(data.FilePath) == "")
             throw ValueError(GetLang("路径不能为空"))
+        if (name == "Excel") {
+            if (Trim(data.NameOrSerial) == "" || (IsInteger(data.NameOrSerial) && data.NameOrSerial < 1))
+                throw ValueError("NameOrSerial 须为工作表名或从 1 开始的序号。")
+            region := kind == "读取Excel" && (mode == "指定区域-行" || mode == "指定区域-列")
+            mark := kind == "目标标记"
+            lastRow := region || (mark && ExcelMark.HasEndRow(data.MarkRange)) ? data.RowEndVar : data.RowVar
+            lastCol := region || (mark && ExcelMark.HasEndCol(data.MarkRange)) ? data.ColEndVar : data.ColVar
+            if (err := ExcelMark.BoundsError(data.RowVar, data.ColVar, lastRow, lastCol))
+                throw ValueError(GetLang(err))
+            if (region && (err := CheckExcelRegionBounds(data.RowVar, data.ColVar, lastRow, lastCol)))
+                throw ValueError(err)
+        } else if ((mode == "指定行" || mode == "逐行读取" || mode == "行号自增")
+            && (Trim(data.TextRowVar) == "" || (IsNumber(data.TextRowVar) && (!IsInteger(data.TextRowVar) || data.TextRowVar < 1))))
+            throw ValueError("TextRowVar 须为从 1 开始的行号或变量名。")
         if (FileManagerCommand.Actions.Has(kind)) {
             CurrentCommandChoice(mode, FileManagerCommand.Actions[kind])
             if (FileManagerCommand.HasTarget(kind, mode) && Trim(data.TargetPath) == "")

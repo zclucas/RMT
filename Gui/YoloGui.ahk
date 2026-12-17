@@ -1053,10 +1053,10 @@ class YoloGui {
         if (data.ConfLevel != "") {
             if (!IsNumber(data.ConfLevel) || data.ConfLevel <= 0 || data.ConfLevel > 100)
                 throw Error(GetLang("相似度须大于 0 且不超过 100。"))
-            data.ConfLevel := String(data.ConfLevel / 100)
+            data.ConfLevel := Format("{:.15g}", data.ConfLevel / 100)
         }
         if (this.Live && data.ConfLevel == "")
-            data.ConfLevel := String(Yolo.DefaultConf)
+            data.ConfLevel := Format("{:.15g}", Yolo.DefaultConf)
         for field in ["MinMaskRatio", "KeypointConf", "AnchorKpt", "TopK", "MinRatio", "SampleX", "SampleY"]
             data.%field% := Trim(state[field])
         if (!this.Live) {

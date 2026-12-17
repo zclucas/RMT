@@ -535,7 +535,9 @@ class KeyGui {
             this._SetKeyType(cmdArr.Length >= 3 ? cmdArr[3] : GetLang("点击"))
             this.ui.Update("HoldTimeCon", "Text", cmdArr.Length >= 4 ? cmdArr[4] : 100)
             this.ui.Update("KeyCountCon", "Text", cmdArr.Length >= 5 ? cmdArr[5] : 1)
-            this.ui.Update("PerIntervalCon", "Text", cmdArr.Length >= 6 ? cmdArr[6] : 200)
+            ; 多次点击省略末段表示零间隔，重新编辑不能改回新建时预填的 200 毫秒。
+            interval := cmdArr.Length >= 6 ? cmdArr[6] : (cmdArr.Length >= 5 && cmdArr[5] != 1 ? 0 : 200)
+            this.ui.Update("PerIntervalCon", "Text", interval)
         }
 
         this.RefreshCheckCon(this.KeyStr)
