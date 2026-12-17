@@ -23,7 +23,7 @@
             .Background("Transparent").Foreground("{DynamicResource TextMain}")
             .FontSize(miniFs)
             .BorderThickness("0").Padding("2,4")
-            .VirtualizingPanel_IsVirtualizing("False")
+            .VirtualizingPanel_IsVirtualizing("True").ScrollViewer_CanContentScroll("True")
             .ScrollViewer_HorizontalScrollBarVisibility("Disabled")
             .ScrollViewer_VerticalScrollBarVisibility("Hidden")
             .InjectResources(lbStyle)
@@ -58,66 +58,31 @@
         this._minimapIds := []
         this._CollectMinimapItems(0, 0, items)
 
-        try this.ui.Update("MinimapList", "ClearItems", "")
+        rows := ""
         maxItems := 400
         count := Min(items.Length, maxItems)
         selId := 0
         try selId := this.MacroTreeViewCon.GetSelection()
         selIdx := -1
 
-        miniFs := Round(XAMLHost.MacroBodyFontSize() / 4, 1)
-        miniIcon := Max(6, Round(XAMLHost.MacroBodyFontSize() * 0.45))
+        bodyFs := XAMLHost.MacroBodyFontSize()
+        miniIcon := Max(6, Round(bodyFs * 0.45))
         Loop count {
             it := items[A_Index]
             this._minimapIds.Push(it.id)
             if (it.id == selId)
                 selIdx := A_Index - 1
-            indent := it.depth * 6
             color := it.isBlockHeader ? it.blockHex : this._MinimapColorForCmd(it.text)
-            shortTxt := this._EscapeXmlAttr(it.text)
-            iconXml := ""
-            if (it.icon != "") {
-                iconSrc := StrReplace(it.icon, "\", "/")
-                if (!InStr(iconSrc, ":"))
-                    iconSrc := StrReplace(A_WorkingDir "\" it.icon, "\", "/")
-                iconXml := '<Image Grid.Column="1" Source="' this._EscapeXmlAttr(iconSrc) '" Width="' miniIcon '" Height="' miniIcon '" VerticalAlignment="Center" Margin="0,0,2,0"/>'
-            }
-            wrapOpen := ""
-            wrapClose := ""
-            outerBars := ""
-            if (it.blockStack.Length > 0) {
-                topBlk := it.blockStack[it.blockStack.Length]
-                bgHex := "#1A" SubStr(topBlk.hex, 2)
-                blkIndent := topBlk.depth * 6
-                indent := Max(0, indent - blkIndent)
-                wrapOpen := '<Border Margin="' blkIndent ',0,0,0" Background="' bgHex '" BorderBrush="' topBlk.hex '" BorderThickness="2,0,0,0" Padding="1,0,0,0">'
-                wrapClose := '</Border>'
-                Loop it.blockStack.Length - 1 {
-                    ob := it.blockStack[A_Index]
-                    obIndent := ob.depth * 6
-                    outerBars .= '<Border Width="2" HorizontalAlignment="Left" VerticalAlignment="Stretch" Background="' ob.hex '" Margin="' obIndent ',0,0,0" IsHitTestVisible="False"/>'
-                }
-            }
-            innerGrid := '<Grid Margin="' indent ',0,0,0">'
-                . '<Grid.ColumnDefinitions><ColumnDefinition Width="2"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
-                . '<Border Grid.Column="0" Height="' miniIcon '" CornerRadius="1" Background="' color '" VerticalAlignment="Center" Margin="0,0,2,0"/>'
-                . iconXml
-                . '<TextBlock Grid.Column="2" Text="' shortTxt '" FontSize="' XAMLHost.MacroBodyFontSize() '" FontFamily="Consolas, Microsoft YaHei" Foreground="' color '" Opacity="0.9" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">'
-                . '<TextBlock.LayoutTransform><ScaleTransform ScaleX="0.25" ScaleY="0.25"/></TextBlock.LayoutTransform>'
-                . '</TextBlock>'
-                . '</Grid>'
-            bodyXml := wrapOpen . innerGrid . wrapClose
-            if (outerBars != "")
-                bodyXml := '<Grid HorizontalAlignment="Stretch">' outerBars bodyXml '</Grid>'
-            tipTxt := it.HasProp("tipText") && it.tipText != "" ? this._EscapeXmlAttr(it.tipText) : shortTxt
-            tipTxt := StrReplace(StrReplace(tipTxt, "`r", "&#13;"), "`n", "&#10;")
-            xaml := '<ListBoxItem xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Tag="' it.id '" ToolTip="' tipTxt '">'
-                . bodyXml
-                . '</ListBoxItem>'
-            try this.ui.Update("MinimapList", "AddXamlItem", xaml)
+            bands := ""
+            for block in it.blockStack
+                bands .= (bands == "" ? "" : ",") block.depth block.hex
+            ; 名称与提示可含竖线、换行和实体，先转义再按字段发送。
+            label := StrReplace(EscapeXamlXml(it.text), "|", "&#124;")
+            tip := it.tipText != it.text ? EscapeXamlXml(it.tipText) : ""
+            rows .= "`n" it.id "|" it.depth "|" miniIcon "|" bodyFs "|" color "|" it.icon "|" bands "|"
+                . StrReplace(label, "`n", "&#10;") "|" StrReplace(tip, "`n", "&#10;")
         }
-        if (selIdx >= 0)
-            try this.ui.Update("MinimapList", "SelectedIndex", String(selIdx))
+        try this.ui.Update("MinimapList", "MacroPreview", selIdx rows)
     }
 
     _CollectMinimapItems(parentId, depth, outArr, blockStack := "") {
@@ -130,7 +95,7 @@
             txt := ""
             icon := ""
             try txt := this.MacroTreeViewCon.GetText(child)
-            try icon := this.GetCmdIconStr(txt)
+            try icon := this.MacroTreeViewCon.nodes[child].icon
             curStack := blockStack.Clone()
             curHex := curStack.Length > 0 ? curStack[curStack.Length].hex : ""
             isHeader := false
@@ -183,14 +148,6 @@
         if (InStr(text, "按键") || InStr(text, "鼠标") || InStr(text, "移动") || InStr(text, "后台"))
             return "#CE9178"
         return "{DynamicResource TextSub}"
-    }
-
-    _EscapeXmlAttr(str) {
-        str := StrReplace(str, "&", "&amp;")
-        str := StrReplace(str, '"', "&quot;")
-        str := StrReplace(str, "<", "&lt;")
-        str := StrReplace(str, ">", "&gt;")
-        return str
     }
 
     _OnMinimapSelectionChanged(ctrlName, value, *) {

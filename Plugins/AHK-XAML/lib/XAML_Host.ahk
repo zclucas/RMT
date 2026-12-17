@@ -3171,6 +3171,20 @@ class XAMLHost {
         return colors
     }
 
+    ; 让引擎解析窗口的同时在 AHK 准备初值。LoadedHwnd 可能在 Show 内重入，
+    ; 填充结束前不公布句柄，所有 Update 仍走同一份首帧队列。
+    ShowWithFill(fill) {
+        this._deferredLoad := ""
+        try {
+            this.Show()
+            fill.Call()
+        } finally {
+            payload := this.DeleteProp("_deferredLoad")
+            if (payload != "")
+                XAMLHost._DispatchPayload(payload)
+        }
+    }
+
     Show(assetPath := "") {
         targetExe := this._EnsureDaemon()
         if (targetExe == "")
@@ -3473,6 +3487,10 @@ class XAMLHost {
         }
 
         if (ctrlName == "Window" && eventName == "LoadedHwnd") {
+            if (instance.HasOwnProp("_deferredLoad")) {
+                instance._deferredLoad := payload
+                return 1
+            }
             ; 主窗补发后，迟到的同一条通知不能重复初始化或重置回调计数。
             loadedHwnd := Integer(parts[5])
             if (instance.HasOwnProp("_lastLoadedHwnd") && instance._lastLoadedHwnd == loadedHwnd)

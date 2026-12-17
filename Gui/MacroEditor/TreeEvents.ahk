@@ -597,8 +597,11 @@
             if (this._bpAllowed)
                 updates.Push({ControlName: this.menuBpName, PropertyName: "Header", Value: GetLang(tree.IsBreakPoint(this.CurItemID) ? "删除断点" : "断点")})
             this.ui.BatchUpdate(updates)
-            this._RefreshFavInsertMenu()
+            if (this._sideMode)
+                this._RefreshFavInsertMenu()
         }
+        if (!this._sideMode)
+            this._PrepareCmdMenu(menuName)
         this._SyncCtxMenuFont(menuName)
         try this.ui.Update(menuName, "IsOpen", "True")
     }
@@ -638,16 +641,12 @@
             updates.Push({ControlName: this.menuInsertFavPrefix index, PropertyName: "Visibility", Value: vis})
             if (hasBlankFav)
                 updates.Push({ControlName: this.menuBlankInsertFavPrefix index, PropertyName: "Visibility", Value: vis})
-            if (!this._sideMode)
-                updates.Push({ControlName: "MenuBranchInsertFav_" index, PropertyName: "Visibility", Value: vis})
         }
         emptyVis := hasAny ? "Collapsed" : "Visible"
         if (this.HasProp("menuInsertFavEmptyName"))
             updates.Push({ControlName: this.menuInsertFavEmptyName, PropertyName: "Visibility", Value: emptyVis})
         if (this.HasProp("menuBlankInsertFavEmptyName") && this.menuBlankInsertFavEmptyName != "")
             updates.Push({ControlName: this.menuBlankInsertFavEmptyName, PropertyName: "Visibility", Value: emptyVis})
-        if (!this._sideMode)
-            updates.Push({ControlName: "MenuBranchInsertFavEmpty", PropertyName: "Visibility", Value: emptyVis})
         this.ui.BatchUpdate(updates)
     }
 

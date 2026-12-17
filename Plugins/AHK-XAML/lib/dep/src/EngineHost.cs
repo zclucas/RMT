@@ -63,6 +63,27 @@ public partial class AhkWpfEngine
     string _loadedDictionaryPath = null;
     static void InitHighlightBrushes() { } // Brushes initialized in static field initializers
 
+    [DllImport("kernel32.dll")]
+    private static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
+
+    private static void WaitForAhkHost(int pid)
+    {
+        try
+        {
+            using (var host = System.Diagnostics.Process.GetProcessById(pid))
+                host.WaitForExit();
+        }
+        catch (ArgumentException)
+        {
+            // 部分环境中进程枚举漏掉仍在运行的 AHK，直接请求同步句柄确认其生命周期。
+            const uint synchronize = 0x00100000;
+            IntPtr handle = OpenProcess(synchronize, false, pid);
+            if (handle == IntPtr.Zero) return;
+            try { WaitForSingleObject(handle, uint.MaxValue); }
+            finally { CloseHandle(handle); }
+        }
+    }
+
     // ---- 异步建窗通道 ----
     // 建窗 XAML 常达数十 KB，只能通过 WM_COPYDATA 传输，而该消息仅支持 SendMessage：
     // AHK 须等待 daemon 从队列取出后才返回。daemon 为单线程，渲染其他窗口时该等待
@@ -304,8 +325,7 @@ public partial class AhkWpfEngine
                     {
                         try
                         {
-                            var p = System.Diagnostics.Process.GetProcessById(ahkPid);
-                            p.WaitForExit();
+                            WaitForAhkHost(ahkPid);
                             Environment.Exit(0);
                         }
                         catch { Environment.Exit(0); }
@@ -2109,6 +2129,8 @@ public partial class AhkWpfEngine
         Action placeEditor = () => { CenterEditor(openingMonitor); SealWindowPosition(); };
         Action panelRevealed = () =>
         {
+            if (true.Equals(win.Resources["RmtMacroEditor"]))
+                SendToAhkAsync("EVENT|" + winId + "|Window|MacroEditorReady|\n");
             if (win.Resources["RmtPanelPositionPending"] is bool && (bool)win.Resources["RmtPanelPositionPending"])
                 SendToAhkAsync("EVENT|" + winId + "|Window|PanelPositionReady|"
                     + BridgeUtil.LengthPrefix(new WindowInteropHelper(win).Handle.ToInt64().ToString()) + "\n");

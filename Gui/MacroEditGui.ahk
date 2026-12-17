@@ -227,9 +227,6 @@ class MacroEditGui {
 
     OnWindowLoad(state, ctrl, event) {
         try {
-            try {
-                this.ui.Update("Window", "Icon", A_WorkingDir "\Images\Soft\rabit.ico")
-            }
             XamlWin.OnLoadTheme(this.ui)
         } catch as e {
             try RMTLogDiag("宏编辑器", "窗口加载后同步状态失败: " e.Message)
@@ -417,7 +414,9 @@ class MacroEditGui {
         this._redoStack := []
         this._undoBatch := 0
         this.SaveBtnCtrl.Visible := false
-        this.InitTreeView(MacroStr, true)
+        ; 新节点默认展开，首帧直接渲染最终状态，避免先折叠再重建整棵树。
+        this._allExpanded := true
+        this.InitTreeView(MacroStr)
         this.InitMacroText(MacroStr)
 
         this.ClearMultiSelection()
