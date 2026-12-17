@@ -139,9 +139,18 @@ public partial class AhkWpfEngine
         }
     }
 
+    // 仅在初次绑定事件时复用逻辑树索引，动态增删控件后仍按原路径查找。
+    private System.Collections.Generic.Dictionary<string, DependencyObject> _bindingNames;
+
     private DependencyObject FindLogicalNodeDeep(DependencyObject parent, string name)
     {
         var visited = new System.Collections.Generic.HashSet<object>();
+        if (_bindingNames != null && parent == win) {
+            if (_bindingNames.Count == 0)
+                FindControlDeepInternal(parent, null, visited);
+            DependencyObject match;
+            return _bindingNames.TryGetValue(name, out match) ? match : null;
+        }
         return FindControlDeepInternal(parent, name, visited);
     }
 
@@ -150,10 +159,11 @@ public partial class AhkWpfEngine
         if (d == null || !visited.Add(d)) return null;
 
         var fe = d as FrameworkElement;
-        if (fe != null && fe.Name == name) return d;
-
         var fce = d as FrameworkContentElement;
-        if (fce != null && fce.Name == name) return d;
+        string key = fe != null ? fe.Name : fce != null ? fce.Name : null;
+        if (name != null && key == name) return d;
+        if (name == null && !string.IsNullOrEmpty(key) && !_bindingNames.ContainsKey(key))
+            _bindingNames.Add(key, d);
 
         if (fe != null && fe.ContextMenu != null)
         {

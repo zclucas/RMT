@@ -15,6 +15,7 @@ internal sealed class RmtFirstFrame
     readonly Window window;
     readonly IntPtr hwnd;
     readonly bool startHidden;
+    readonly DispatcherPriority revealPriority;
     readonly Action beforeReveal;
     readonly Action afterReveal;
     bool positionReady;
@@ -28,6 +29,9 @@ internal sealed class RmtFirstFrame
     {
         this.window = window;
         this.startHidden = startHidden;
+        // 主窗完成初始化和渲染后，先于后台列表重排显示。弹窗仍等待定位等后台任务。
+        revealPriority = true.Equals(window.Resources["RmtMainFirstFrame"])
+            ? DispatcherPriority.Loaded : DispatcherPriority.ContextIdle;
         this.beforeReveal = beforeReveal;
         this.afterReveal = afterReveal;
         positionReady = !(window.Resources["RmtPanelPositionPending"] is bool
@@ -112,7 +116,7 @@ internal sealed class RmtFirstFrame
         if (finished || queued || !initialized || !rendered || !positionReady) return;
         queued = true;
         // Place and resize the concealed HWND before waiting for its final render.
-        window.Dispatcher.BeginInvoke(new Action(PrepareReveal), DispatcherPriority.ContextIdle);
+        window.Dispatcher.BeginInvoke(new Action(PrepareReveal), revealPriority);
     }
 
     void PrepareReveal()
@@ -128,7 +132,7 @@ internal sealed class RmtFirstFrame
     void OnRendering(object sender, EventArgs args)
     {
         CompositionTarget.Rendering -= OnRendering;
-        window.Dispatcher.BeginInvoke(new Action(Reveal), DispatcherPriority.ContextIdle);
+        window.Dispatcher.BeginInvoke(new Action(Reveal), revealPriority);
     }
 
     void Reveal()

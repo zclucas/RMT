@@ -79,7 +79,9 @@ class VirtualListHost {
         if (doFonts) {
             this._vlFonts[0] := true
             this._vlFonts[t] := true
-            try MyMainWin.RefreshWindowFonts()
+            ; 首帧的 LoadedHwnd 已统一应用字号。展开侧栏时仍要计算输入框高度。
+            if (this._ui.wpfHwnd || MyMainWin.aiAssistOpen)
+                try MyMainWin.RefreshWindowFonts()
         }
         try MyMainWin.RefreshSideTree(t)
     }

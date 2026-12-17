@@ -503,6 +503,7 @@ ClearGlobalPauseAfterStop() {
 
 OnToolCheckHotkey(*) {
     global MainSoftData
+    MyMainWin._EnsureTabBuilt(GetTableIndexByID("Tool"))
     MainSoftData.IsToolCheck := !MainSoftData.IsToolCheck
     UIControls.ToolCheck.Value := MainSoftData.IsToolCheck
 

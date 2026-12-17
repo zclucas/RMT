@@ -648,6 +648,22 @@ public partial class AhkWpfEngine
     private void ProcessMessage(IntPtr hwnd, string text)
     {
         string[] lines = text.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries);
+        // 首帧已使用最终色。跳过被窗口主题覆盖的基础色，避免整棵树反复更新动态资源。
+        if (lines.Length > 0 && lines[0] == "Window|InitialBatch")
+        {
+            var seen = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
+            for (int i = lines.Length - 1; i > 0; --i)
+            {
+                if (!lines[i].StartsWith("Resource|", StringComparison.Ordinal)) continue;
+                string[] fields = lines[i].Split(new[] { '|' }, 3);
+                if (fields.Length != 3) continue;
+                if (!System.Text.RegularExpressions.Regex.IsMatch(fields[2], @"\A#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?\z"))
+                    seen.Remove(fields[1]);
+                else if (!seen.Add(fields[1]))
+                    lines[i] = null;
+            }
+            lines[0] = null;
+        }
         // 批量消息（AHK 侧的 BatchUpdate，典型是主题的 ~30 条 Resource）走一次布局合并：
         // 每条 win.Resources[key] = value 都会让整棵树重新求值，30 条串着跑就是几百毫秒。
         // DisableProcessing 让这些失效只结算一次，语义不变。
@@ -662,6 +678,7 @@ public partial class AhkWpfEngine
         {
             foreach (string line in lines)
             {
+                if (line == null) continue;
                 try
                 {
                     ProcessSingleMessage(hwnd, line);

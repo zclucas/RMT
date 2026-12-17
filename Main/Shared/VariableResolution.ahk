@@ -291,24 +291,38 @@ GetSpecialVarArr() {
 
 ; 在可同时输入字面值和变量名的字段里，只转换内置变量名。
 GetBuiltinVarName(value, toDisplay := false) {
-    static names := []
-    if (names.Length == 0) {
-        for _, keys in GetBuiltinVarGroups()
-            names.Push(keys*)
+    ; 保留 GetConfigKey 的优先级：原名、当前语言、其他已安装语言。切换语言后重建。
+    static language := "", names := Map(), labels := Map()
+    if (language != LangKeyMap) {
+        names := Map()
+        labels := Map()
+        keys := []
+        for _, group in GetBuiltinVarGroups() {
+            for name in group {
+                names[name] := name
+                keys.Push(name)
+            }
+        }
+        for old, current in LegacyRuntimeVarNames() {
+            names[old] := current
+            keys.Push(old)
+        }
+        for translations in [0, InstalledLanguageMaps(keys)*] {
+            for name in keys {
+                label := Trim(translations ? translations.Get(name, "") : GetLang(name))
+                if (label != "" && !labels.Has(label))
+                    labels[label] := names[name]
+            }
+        }
+        language := LangKeyMap
     }
-    keys := names.Clone()
-    for old in LegacyRuntimeVarNames()
-        keys.Push(old)
     original := value
     marked := SubStr(value, 1, 1) == "❖"
     if (marked)
         value := SubStr(value, 2)
-    key := GetConfigKey(value, keys)
-    key := LegacyRuntimeVarNames().Get(key, key)
-    for name in names {
-        if (name == key)
-            return toDisplay ? "❖" GetLang(key) : key
-    }
+    key := names.Get(value, labels.Get(Trim(value), value))
+    if (names.Has(key))
+        return toDisplay ? "❖" GetLang(key) : key
     return marked ? original : key
 }
 

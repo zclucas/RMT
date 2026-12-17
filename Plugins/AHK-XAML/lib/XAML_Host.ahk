@@ -881,7 +881,7 @@ class XAMLHost {
             return
         ; 统一走 SendRaw：开了 asyncUpdate 就排队（与其它帧共用同一个槽，
         ; 不能绕过队列直接写，否则会覆盖正在等回执的那一帧）；否则同步一次。
-        try instance.SendRaw(cmds)
+        try instance.SendRaw("Window|InitialBatch`n" cmds)
         if (instance.asyncUpdate)
             instance._EnsureAsyncUpdSlot()
     }
@@ -3156,28 +3156,19 @@ class XAMLHost {
     }
 
     ; 首帧就使用已排队的颜色；保留队列，Loaded 时仍同步引擎/应用级资源。
-    BakeQueuedColorResources() {
-        if (!this.HasOwnProp("_updateQueue"))
-            return
-        colors := Map()
+    ; 只传主题色，避免每个颜色都在 AHK 中扫描、复制整份 XAML。
+    _InitialBrushes() {
+        colors := ""
         for item in this._updateQueue {
-            entries := item.type == "batch" ? item.arr : [{ControlName: item.ctrl, PropertyName: item.prop, Value: item.val}]
-            for entry in entries {
-                if (entry.ControlName == "Resource" && RegExMatch(String(entry.Value), "^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$"))
-                    colors[entry.PropertyName] := entry.Value
-            }
+            if (item.type == "batch") {
+                for entry in item.arr {
+                    if (entry.ControlName == "Resource" && SubStr(entry.Value, 1, 1) == "#")
+                        colors .= entry.PropertyName "=" entry.Value ";"
+                }
+            } else if (item.ctrl == "Resource" && SubStr(item.val, 1, 1) == "#")
+                colors .= item.prop "=" item.val ";"
         }
-        for key, color in colors {
-            ; 资源名仅接受标识符，避免将任意更新内容解释为正则或 XAML。
-            if (!RegExMatch(key, "^\w+$"))
-                continue
-            pattern := '<SolidColorBrush\b[^>]*\bx:Key="' key '"[^>]*/>'
-            brush := '<SolidColorBrush x:Key="' key '" Color="' color '" />'
-            if (RegExMatch(this.xaml, pattern))
-                this.xaml := RegExReplace(this.xaml, pattern, brush)
-            else if (!InStr(this.xaml, 'x:Key="' key '"'))
-                this.xaml := StrReplace(this.xaml, "</Window.Resources>", brush "</Window.Resources>")
-        }
+        return colors
     }
 
     Show(assetPath := "") {
@@ -3203,7 +3194,7 @@ class XAMLHost {
             ; This eliminates the Engine|Ready -> XAML_PAYLOAD round-trip entirely
             eventBindings := this._BuildEventBindings()
             ; 所有窗口都在创建前写入最终主题色，不能等异步 LoadedHwnd 再刷默认配色。
-            this.BakeQueuedColorResources()
+            brushes := this.HasOwnProp("_updateQueue") ? this._InitialBrushes() : ""
             cleanXaml := StrReplace(this.xaml, "%resources%", "")
             ; 只改窗口本身的 Transparent，避免把标题栏关闭/最小化钮也刷成 BgColor（和标题栏色不一致）
             winEnd := InStr(cleanXaml, ">")
@@ -3245,7 +3236,7 @@ class XAMLHost {
             }
             XAMLHost.ApplyDialogVisualScale(&cleanXaml, this.IsFontScaleSkipped(), this.ownerHwnd)
             XAMLHost.ApplyUiScaleResources(&cleanXaml, this.IsFontScaleSkipped())
-            inlinePayload := "#INIT#" cleanXaml "`n---AHK-XAML-EVENTS---`n" eventBindings
+            inlinePayload := "#INIT#" (brushes == "" ? "" : "#BRUSH#" StrLen(brushes) ":" brushes) cleanXaml "`n---AHK-XAML-EVENTS---`n" eventBindings
             ; 后台启动（rmt -min）：让引擎建完窗立刻收起，避免「先显示再被隐藏」的那一下
             if (this.HasOwnProp("_startHidden") && this._startHidden)
                 inlinePayload := "#HIDDEN#" inlinePayload
@@ -3525,8 +3516,8 @@ class XAMLHost {
                     try SetTimer(ObjBindMethod(XAMLHost, "_FlushQueueAsync", instance, batch), -1)
                 }
                 else {
-                    ; 指令编辑器的初值、字体和标题栏按原顺序合并，避免逐次触发布局。
-                    collect := instance.HasOwnProp("_batchEditorRefresh") && instance._batchEditorRefresh && !instance.Collecting()
+                    ; 同步窗口的初值、字体和标题栏按原顺序合并，避免逐次触发布局。
+                    collect := !instance.Collecting()
                     if (collect)
                         instance.BeginCollect()
                     try {
@@ -3546,7 +3537,7 @@ class XAMLHost {
                         }
                     } finally {
                         if (collect)
-                            instance.SendRaw(instance.EndCollect())
+                            instance.SendRaw("Window|InitialBatch`n" instance.EndCollect())
                     }
                 }
             }

@@ -435,9 +435,8 @@ class MainWin {
                 vg.Add("ContentControl").Name("VLSticky_" idx).Grid_Column(0).VerticalAlignment("Top").HorizontalAlignment("Stretch")
                     .HorizontalContentAlignment("Stretch").VerticalContentAlignment("Stretch")
                     .Visibility("Collapsed").Margin("0").UseLayoutRounding("False").SnapsToDevicePixels("True").Panel_ZIndex(1)
-                ; AI 侧栏只在当前页签建：8 个宏页签各带一份是本窗口 XAML 的主要体积，
-                ; 而同一时刻只显示一份。其余页签先不建，首次切过去再注入（见 _EnsureAiPanel）。
-                if (idx == MainSoftData.TableIndex) {
+                ; 收起时只保留展开按钮，首次展开按当前模式创建侧栏。
+                if (this.aiAssistOpen && idx == MainSoftData.TableIndex) {
                     this._BuildAiAssistPanel(vg, idx)
                     this._aiPanels[idx] := true
                 }
@@ -669,7 +668,8 @@ class MainWin {
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         if (!this.aiAssistOpen)
             tmp := StrReplace(tmp, "<Window ", '<Window Tag="SidePanelClosed" ', , , 1)
-        tmp := StrReplace(tmp, "%resources%", resStr . RmtTaskbarIdentity.Resources())
+        tmp := StrReplace(tmp, "%resources%", resStr . RmtTaskbarIdentity.Resources()
+            . '<sys:Boolean x:Key="RmtMainFirstFrame">True</sys:Boolean>')
         this.ui := XAMLHost(StrReplace(tmp, "%app%", appStr), "", "")
         ; 设置页稍后注入，建窗时先登记滑块，确保 ValueChanged 已带数值。
         for spec in MainWin.SettingSliders {
@@ -837,7 +837,7 @@ class MainWin {
         ; 每次 EnableDropTarget 都要在引擎侧建立 OLE 拖放目标，多个页签累计 350ms。
         ; 合并为一批异步投递，主线程不再等待；拖放目标延迟数十毫秒生效，无感知。
         batch := []
-        for t in this._useVirtual {
+        for t in this._aiPanels {
             batch.Push({ ControlName: "AiInput_" t, PropertyName: "EnableDropTarget", Value: "RmtAiFile" })
             batch.Push({ ControlName: "AiInputHost_" t, PropertyName: "EnableDropTarget", Value: "RmtAiFile" })
         }
@@ -857,11 +857,11 @@ class MainWin {
             GetTableIndexByID("Reward"), "BuildRewardTab",
             GetTableIndexByID("Thank"), "BuildThankTab")
         this._builtTabs := Map()
-        ; 工具页的控件供全局快捷键使用，新增配置重载时其余非当前页可按需构建。
+        ; 鼠标信息采集开启时，计时器需要工具页控件。其他情况首次切页或按快捷键时再建。
         toolTab := GetTableIndexByID("Tool")
         rewardTab := GetTableIndexByID("Reward")
         for idx in this._tabBuilders {
-            if (idx != rewardTab && (!deferOtherTabs || idx == toolTab))
+            if (idx != rewardTab && (!deferOtherTabs || (idx == toolTab && MainSoftData.IsToolCheck)))
                 this._EnsureTabBuilt(idx)
         }
         ; 惰性渲染：只渲染当前 tab（旧路径全量渲染 7 tab 是启动 1.3s 的主因），切 tab 时由 OnTabChanged 补渲染
@@ -1045,7 +1045,8 @@ class MainWin {
         MainSoftData.TableIndex := idx
         ; 惰性构建：首次切到某个页签才生成它的内容（启动时只建当前页签）
         this._EnsureTabBuilt(idx)
-        this._EnsureAiPanel(idx)
+        if (this.aiAssistOpen && this._useVirtual.Has(idx))
+            this._EnsureAiPanel(idx)
         try MainSoftData.TabCtrl._value := idx
         OnTabValueChanged()
         ; 惰性渲染：该 tab 尚未构建过则首次切换时渲染（启动只渲染当前 tab）
