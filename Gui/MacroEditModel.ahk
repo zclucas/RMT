@@ -33,6 +33,9 @@ class MacroEditNode {
 class MacroTreeAdapter {
     __New(ui, treeName, splitLevels := 3) {
         this.splitLevels := splitLevels
+        this.compactRows := false
+        this._renderPairs := ""
+        this._renderBlocks := ""
         this.ui := ui
         this.treeName := treeName
         this.nodes := Map()        ; id → MacroEditNode
@@ -68,6 +71,19 @@ class MacroTreeAdapter {
 
     SetIconMap(iconMap) {
         this._iconMap := iconMap
+        if (!this.compactRows)
+            return
+        ; 每个窗口只发送一次字体和图标表。路径中允许空格，Windows 文件名不含竖线。
+        this._rowIcons := Map()
+        assets := this._JoyListFont(false)
+        for key, rel in iconMap {
+            path := RmtPaths.AppImage(rel)
+            if (this._rowIcons.Has(path))
+                continue
+            this._rowIcons[path] := key
+            assets .= "|" key "|" path
+        }
+        this.ui.Update(this.treeName, "MacroRowAssets", StrReplace(assets, "&", "&amp;"))
     }
 
     Opt(options) {
@@ -315,7 +331,8 @@ class MacroTreeAdapter {
     ; ---------------- 添加 ----------------
 
     Add(text, parentID := 0, options := "", dropTarget := false) {
-        opts := StrSplit(Trim(options), A_Space)
+        ; 插入位置是可选首项，剩下的图标绝对路径可能含空格。
+        opts := RegExMatch(options, "^(First|n\d+) ") ? StrSplit(options, A_Space, , 2) : [Trim(options)]
         insertBefore := false
         insertAfterId := ""
         icon := ""
@@ -501,8 +518,16 @@ class MacroTreeAdapter {
         try {
             ; 清空与后续分块推送之间不能插入另一次重绘，否则两批卡片会叠加。
             cards := []
-            for root in this.roots
-                this._AppendVisibleCards(root, 0, &cards)
+            ; 祖先的真假分支和区块归属只在本次遍历中复用，增删、移动后重新计算。
+            this._renderPairs := Map()
+            this._renderBlocks := Map()
+            try {
+                for root in this.roots
+                    this._AppendVisibleCards(root, 0, &cards)
+            } finally {
+                this._renderPairs := ""
+                this._renderBlocks := ""
+            }
             this.ui.Update(this.treeName, "ClearItems", "")
             this._BatchPushCards(cards)
         } finally {
@@ -522,7 +547,11 @@ class MacroTreeAdapter {
         for xml in cards {
             if (xml == "")
                 continue
-            if (insertAt >= 0) {
+            if (SubStr(xml, 1, 1) != "<") {
+                chunk.Push({ControlName: this.treeName, PropertyName: "MacroRow", Value: insertAt "|" xml})
+                if (insertAt >= 0)
+                    insertAt += 1
+            } else if (insertAt >= 0) {
                 chunk.Push({ControlName: this.treeName, PropertyName: "InsertXamlItem", Value: insertAt "|" xml})
                 insertAt += 1
             } else {
@@ -641,19 +670,24 @@ class MacroTreeAdapter {
     }
 
     _FindTrueFalsePair(node) {
-        trueN := "", falseN := ""
-        if (!IsObject(node))
+        if (!IsObject(node) || node.children.Length < 2)
             return ""
+        pairs := this._renderPairs
+        if (IsObject(pairs) && pairs.Has(node.id))
+            return pairs[node.id]
+        trueN := "", falseN := ""
+        yes := GetLang("真"), no := GetLang("假")
         for child in node.children {
             t := this._CleanNodeText(child)
-            if (t == GetLang("真"))
+            if (t == yes)
                 trueN := child
-            else if (t == GetLang("假"))
+            else if (t == no)
                 falseN := child
         }
-        if (IsObject(trueN) && IsObject(falseN))
-            return {true: trueN, false: falseN}
-        return ""
+        pair := IsObject(trueN) && IsObject(falseN) ? {true: trueN, false: falseN} : ""
+        if (IsObject(pairs))
+            pairs[node.id] := pair
+        return pair
     }
 
     ; 按真假分支嵌套层数计数，循环体和注释等容器不额外占一层。
@@ -678,7 +712,7 @@ class MacroTreeAdapter {
 
     ; 递归收集可见节点卡片（塌陷分支不进入）
     _AppendVisibleCards(node, depth, &cards, start := 0) {
-        cards.Push(this._BuildCardXml(node, depth, start + cards.Length))
+        cards.Push(this._BuildCardXml(node, depth, start + cards.Length, true))
         if (!node.expanded)
             return
         pair := this._FindTrueFalsePair(node)
@@ -774,6 +808,9 @@ class MacroTreeAdapter {
 
     _SplitRailBtnXml(name, src, opacity, tip) {
         src := RmtPaths.ImageSource(src)
+        if (this.compactRows)
+            return '<Button Name="' name '" Style="{DynamicResource RmtSplitBadge}" ToolTip="' this._EscapeXml(tip) '">'
+                . '<Image Source="' this._EscapeXml(src) '" Width="12" Height="12" Opacity="' opacity '"/></Button>'
         return '<Button Name="' name '" Width="16" Height="16" Margin="0,2,3,0" Padding="0" Cursor="Hand"'
             . ' HorizontalAlignment="Right" VerticalAlignment="Top"'
             . ' Focusable="False" Background="Transparent" BorderThickness="0" ToolTip="' this._EscapeXml(tip) '">'
@@ -1057,8 +1094,26 @@ class MacroTreeAdapter {
         return prefix
     }
 
-    _BuildCardInnerXml(node, depth, flatIdx := 0, colMode := false) {
+    _BuildCardInnerXml(node, depth, flatIdx := 0, colMode := false, direct := false) {
         blk := this._BlockCommentMeta(node)
+        cardBg := this._CardBgXml(node, flatIdx, blk)
+        skip := this._NodeIsSkip(node)
+        flags := (CmdIsDebug(node.text) ? 1 : 0) | (node.debugCur ? 2 : 0) | (node.debugBp ? 4 : 0)
+        display := this._DisplayText(node.text, node)
+        ; 普通根行与分栏行只传数据。区块边框和独立树的多层缩进仍由原布局生成。
+        if (this.compactRows && !IsObject(blk) && (colMode || depth == 0)) {
+            state := node.children.Length ? (node.expanded ? 1 : 2) : 0
+            if (depth > 0 && this._IsLastChild(node))
+                state |= 4
+            if (skip)
+                state |= 8
+            bg := SubStr(cardBg, 18, -1)
+            row := depth "|" state "|" bg "|" flags "|" this._rowIcons.Get(node.icon, node.icon) "|" display
+            if (direct)
+                return node.id "|" StrReplace(row, "&", "&amp;")
+            data := StrReplace(StrReplace(this._EscapeXml(row), "`r", "&#13;"), "`n", "&#10;")
+            return '<Border Name="CardBd_' node.id '" Tag="RmtRow|' data '"/>'
+        }
         blkMarginLeft := 0
         if (IsObject(blk)) {
             if (colMode) {
@@ -1070,12 +1125,8 @@ class MacroTreeAdapter {
             }
         }
         prefix := this._BuildCardPrefixXml(node, depth, colMode, blkMarginLeft)
-        cardBg := this._CardBgXml(node, flatIdx, blk)
-        skipOp := this._NodeIsSkip(node) ? "0.42" : "1"
-        dbgVis := CmdIsDebug(node.text) ? "Visible" : "Collapsed"
-        curVis := (node.HasProp("debugCur") && node.debugCur) ? "Visible" : "Collapsed"
-        brkVis := (node.HasProp("debugBp") && node.debugBp) ? "Visible" : "Collapsed"
-        dispText := this._EscapeXml(this._DisplayText(node.text, node))
+        skipOp := skip ? "0.42" : "1"
+        dispText := this._EscapeXml(display)
         dispText := StrReplace(StrReplace(dispText, "`r", "&#13;"), "`n", "&#10;")
         bdAttr := 'CornerRadius="0" BorderThickness="0" Background="' cardBg '"'
         bdMargin := "0"
@@ -1085,28 +1136,9 @@ class MacroTreeAdapter {
                 bdMargin := blkMarginLeft ',0,0,0'
         }
         xml := '<Border Name="CardBd_' node.id '" Tag="' node.id '" ' bdAttr ' Margin="' bdMargin '" Padding="' this._CardPad() '" HorizontalAlignment="Stretch">'
-            . '<StackPanel Name="CardInner_' node.id '" Orientation="Horizontal" VerticalAlignment="Stretch" MinHeight="28" Opacity="' skipOp '">'
-            . prefix
-        if (node.icon != "")
-            xml .= '<Image Source="' this._EscapeXml(RmtPaths.ImageSource(node.icon)) '" Width="16" Height="16" Margin="0,0,4,0" VerticalAlignment="Center"/>'
-        else
-            xml .= '<Border Width="16" Height="16" Margin="0,0,4,0"/>'
-        xml .= '<Grid Name="Dbg_' node.id '" Width="14" Height="12" Margin="0,0,4,0" Visibility="' dbgVis '" VerticalAlignment="Center">'
-            . CmdKeyRightIconXaml("{DynamicResource Accent}", 13, 11, "1.8")
-            . '</Grid>'
-        ; 当前位置标记（→）：实心三角，视觉上区别于调试起点的空心键帽；
-        ; 可见性读节点字段 debugCur，保证 Render() 全量重建后仍与字段一致（解 G1）
-        xml .= '<Grid Name="Cur_' node.id '" Width="10" Height="12" Margin="0,0,4,0" Visibility="' curVis '" VerticalAlignment="Center">'
-            . '<Path Width="9" Height="11" Stretch="Uniform" Fill="{DynamicResource Accent}"'
-            . ' Data="M 0,0 L 9,5.5 L 0,11 Z" VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False"/>'
-            . '</Grid>'
-        ; 断点标记（Brk_ 独立通道）：实心小红圆，与 Dbg_（空心键帽）/ Cur_（实心三角）三通道互不干扰；
-        ; 可见性读节点字段 debugBp，保证 Render() 全量重建后仍与字段一致（零文本污染）
-        xml .= '<Grid Name="Brk_' node.id '" Width="10" Height="12" Margin="0,0,4,0" Visibility="' brkVis '" VerticalAlignment="Center">'
-            . '<Ellipse Width="9" Height="9" Fill="{DynamicResource ErrorColor}" VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False"/>'
-            . '</Grid>'
-        xml .= '<TextBlock Name="Txt_' node.id '" Text="' dispText '" VerticalAlignment="Center" Foreground="{DynamicResource TextMain}" FontSize="{Binding FontSize, RelativeSource={RelativeSource AncestorType=ListBox}}" FontFamily="' this._JoyListFont() '"/>'
-        xml .= '</StackPanel></Border>'
+            . '<StackPanel Name="CardInner_' node.id '" Orientation="Horizontal" VerticalAlignment="Stretch" MinHeight="28" Opacity="' skipOp '"'
+            . ' Tag="RmtCard|' flags '|' this._EscapeXml(RmtPaths.AppImage(node.icon)) '|' this._JoyListFont() '|' dispText '">'
+            . prefix '</StackPanel></Border>'
         if (IsObject(blk))
             xml := this._WrapOuterBlockBorders(node, blk.blkNode, xml, depth, colMode)
         return xml
@@ -1144,10 +1176,13 @@ class MacroTreeAdapter {
         return innerXml
     }
 
-    _BuildCardXml(node, depth, flatIdx := 0) {
+    _BuildCardXml(node, depth, flatIdx := 0, direct := false) {
+        inner := this._BuildCardInnerXml(node, depth, flatIdx, false, direct)
+        if (SubStr(inner, 1, 1) != "<")
+            return inner
         return '<ListBoxItem xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"'
             . ' Tag="' node.id '" Background="Transparent" BorderThickness="0" Padding="0" Margin="0" HorizontalContentAlignment="Stretch">'
-            . this._BuildCardInnerXml(node, depth, flatIdx, false)
+            . inner
             . '</ListBoxItem>'
     }
 
@@ -1213,19 +1248,22 @@ class MacroTreeAdapter {
     }
 
     _BlockCommentMeta(node) {
+        blocks := this._renderBlocks
         blkNode := ""
-        if (this._IsBlockCommentNode(node)) {
-            blkNode := node
-        } else {
-            p := node.parent
-            while (IsObject(p)) {
-                if (this._IsBlockCommentNode(p)) {
-                    blkNode := p
-                    break
-                }
-                p := p.parent
+        p := node
+        while (IsObject(p)) {
+            if (IsObject(blocks) && blocks.Has(p.id)) {
+                blkNode := blocks[p.id]
+                break
             }
+            if (this._IsBlockCommentNode(p)) {
+                blkNode := p
+                break
+            }
+            p := p.parent
         }
+        if (IsObject(blocks) && node.children.Length)
+            blocks[node.id] := blkNode
         if (!IsObject(blkNode))
             return ""
         hex := this._BlockCommentColor(blkNode)
@@ -1249,10 +1287,11 @@ class MacroTreeAdapter {
 
     _EscapeXml(s) => EscapeXamlXml(s)
 
-    _JoyListFont() {
+    _JoyListFont(escape := true) {
         global MainSoftData
         base := (IsSet(MainSoftData) && MainSoftData.HasProp("FontType") && MainSoftData.FontType != "") ? MainSoftData.FontType : "Microsoft YaHei UI"
-        return this._EscapeXml(base ", Segoe Fluent Icons, Segoe MDL2 Assets")
+        font := base ", Segoe Fluent Icons, Segoe MDL2 Assets"
+        return escape ? this._EscapeXml(font) : font
     }
 
     ; ---------------- 增量渲染辅助 ----------------

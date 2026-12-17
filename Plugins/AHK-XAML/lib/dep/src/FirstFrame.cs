@@ -18,6 +18,8 @@ internal sealed class RmtFirstFrame
     readonly DispatcherPriority revealPriority;
     readonly Action beforeReveal;
     readonly Action afterReveal;
+    FrameworkElement shell, content;
+    Action loadContent;
     bool positionReady;
     bool initialized, rendered, queued, finished, cloaked, layered, opacityFallback;
     int originalExStyle;
@@ -29,8 +31,8 @@ internal sealed class RmtFirstFrame
     {
         this.window = window;
         this.startHidden = startHidden;
-        // 主窗完成初始化和渲染后，先于后台列表重排显示。弹窗仍等待定位等后台任务。
-        revealPriority = true.Equals(window.Resources["RmtMainFirstFrame"])
+        // 主窗和宏编辑器完成初始化和渲染后，先于后台列表重排显示。弹窗仍等待定位等后台任务。
+        revealPriority = true.Equals(window.Resources["RmtMainFirstFrame"]) || true.Equals(window.Resources["RmtMacroEditor"])
             ? DispatcherPriority.Loaded : DispatcherPriority.ContextIdle;
         this.beforeReveal = beforeReveal;
         this.afterReveal = afterReveal;
@@ -93,6 +95,30 @@ internal sealed class RmtFirstFrame
         }
     }
 
+    // 仅显式提供占位层且尺寸独立于正文的窗口可提前显示。
+    public void PrepareShell()
+    {
+        if (!cloaked || startHidden || !positionReady || window.SizeToContent != SizeToContent.Manual
+            || window.AllowsTransparency || double.IsNaN(window.Width) || double.IsNaN(window.Height)) return;
+        var placeholder = window.FindName("RmtOpeningShell") as FrameworkElement;
+        var body = window.FindName("RmtDeferredContent") as FrameworkElement;
+        if (placeholder == null || body == null || placeholder.Parent != body.Parent) return;
+        shell = placeholder;
+        content = body;
+        System.Windows.Controls.Panel.SetZIndex(shell, 1);
+        content.Visibility = Visibility.Collapsed;
+        shell.Visibility = Visibility.Visible;
+    }
+
+    public bool HasShell { get { return shell != null; } }
+
+    public void LoadAfterShell(Action load)
+    {
+        if (shell == null || rendered) { load(); return; }
+        loadContent = load;
+        if (beforeReveal != null) beforeReveal();
+    }
+
     public void CompleteInitialization()
     {
         initialized = true;
@@ -108,6 +134,20 @@ internal sealed class RmtFirstFrame
     void OnContentRendered(object sender, EventArgs args)
     {
         rendered = true;
+        if (loadContent != null)
+        {
+            // 首次合成只包含标题栏和占位层。通知 AHK 准备初值，与正文布局并行。
+            var load = loadContent;
+            loadContent = null;
+            int cloak = 0;
+            if (AhkWpfEngine.DwmSetWindowAttribute(hwnd, 13, ref cloak, 4) == 0)
+            {
+                cloaked = false;
+                ActivateOnReveal();
+            }
+            content.Visibility = Visibility.Visible;
+            load();
+        }
         QueueReveal();
     }
 
@@ -115,6 +155,14 @@ internal sealed class RmtFirstFrame
     {
         if (finished || queued || !initialized || !rendered || !positionReady) return;
         queued = true;
+        if (shell != null)
+        {
+            // 初值已全部应用，下一次布局直接绘制正文，无需再等一轮 Loaded。
+            shell.Visibility = Visibility.Collapsed;
+            CompositionTarget.Rendering += OnRendering;
+            window.InvalidateVisual();
+            return;
+        }
         // Place and resize the concealed HWND before waiting for its final render.
         window.Dispatcher.BeginInvoke(new Action(PrepareReveal), revealPriority);
     }
@@ -156,6 +204,13 @@ internal sealed class RmtFirstFrame
             }
         }
         Finish();
+        if (shell == null || cloaked) ActivateOnReveal();
+        RmtWindowFrame.Sync(window);
+        if (afterReveal != null) afterReveal();
+    }
+
+    void ActivateOnReveal()
+    {
         // Show 时窗口仍被 DWM 隐藏。首帧真正可见后再请求一次前置，不修改普通窗口的置顶属性。
         if (!startHidden && latestInteractive == hwnd && window.ShowActivated && window.IsVisible
             && window.IsEnabled && window.WindowState != WindowState.Minimized
@@ -166,8 +221,6 @@ internal sealed class RmtFirstFrame
             AhkWpfEngine.SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, 0x213);
             AhkWpfEngine.SetForegroundWindow(hwnd);
         }
-        RmtWindowFrame.Sync(window);
-        if (afterReveal != null) afterReveal();
     }
 
     void OnClosed(object sender, EventArgs args) { Finish(); }
@@ -175,6 +228,7 @@ internal sealed class RmtFirstFrame
     void Finish()
     {
         finished = true;
+        loadContent = null;
         Pending.Remove(window);
         CompositionTarget.Rendering -= OnRendering;
         window.ContentRendered -= OnContentRendered;

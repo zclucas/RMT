@@ -14,6 +14,7 @@ using System.Reflection;
 using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Markup;
+using CardBorder = System.Windows.Controls.Border;
 using Color = System.Windows.Media.Color;
 
 #if ENABLE_AVALONEDIT
@@ -33,6 +34,383 @@ using DocumentFormat.OpenXml.Wordprocessing;
 #endif
 public partial class AhkWpfEngine
 {
+    // 三个区域共享窗口级图标缓存。后台只读本地文件、解码并冻结位图，控件只在 UI 线程更新。
+    readonly System.Collections.Generic.Dictionary<string, ImageSource> macroIcons =
+        new System.Collections.Generic.Dictionary<string, ImageSource>(StringComparer.OrdinalIgnoreCase);
+    readonly System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<Image>> iconWaiters =
+        new System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<Image>>(StringComparer.OrdinalIgnoreCase);
+
+    void RequestMacroIcon(Image icon, string path)
+    {
+        if (string.IsNullOrEmpty(path)) return;
+        ImageSource source;
+        if (macroIcons.TryGetValue(path, out source)) { icon.Source = source; return; }
+        System.Collections.Generic.List<Image> targets;
+        if (iconWaiters.TryGetValue(path, out targets)) { targets.Add(icon); return; }
+        iconWaiters[path] = new System.Collections.Generic.List<Image> { icon };
+        var dispatcher = icon.Dispatcher;
+        System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+        {
+            ImageSource decoded = null;
+            try
+            {
+                var uri = new Uri(path, UriKind.Absolute);
+                if (uri.IsFile)
+                {
+                    var bitmap = new System.Windows.Media.Imaging.BitmapImage();
+                    bitmap.BeginInit();
+                    bitmap.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+                    bitmap.UriSource = uri;
+                    bitmap.EndInit();
+                    bitmap.Freeze();
+                    decoded = bitmap;
+                }
+            }
+            catch (Exception) { /* 缺图仍保留固定图标位和可操作的文字。 */ }
+            if (dispatcher.HasShutdownStarted) return;
+            dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() =>
+            {
+                System.Collections.Generic.List<Image> waiting;
+                if (!iconWaiters.TryGetValue(path, out waiting)) return;
+                iconWaiters.Remove(path);
+                macroIcons[path] = decoded;
+                foreach (var target in waiting) target.Source = decoded;
+            }));
+        });
+    }
+
+    private Image MacroIcon(string path, double size, double gap)
+    {
+        var icon = new Image { Width = size, Height = size, Margin = new Thickness(0, 0, gap, 0),
+            VerticalAlignment = VerticalAlignment.Center };
+        RequestMacroIcon(icon, path);
+        return icon;
+    }
+
+    // 分类折叠时不创建按钮模板。实际显示或重新套用模板时才请求图标。
+    void LoadPaletteIcon(Button button)
+    {
+        if (!button.IsVisible || button.Template == null) return;
+        var image = button.Template.FindName("RmtCmdIcon", button) as Image;
+        if (image != null && image.Source == null) RequestMacroIcon(image, button.Tag as string);
+    }
+
+    void BindPaletteIcons()
+    {
+        var panel = win.FindName("RmtCommandPalette") as StackPanel;
+        if (panel == null) return;
+        WalkLogicalTree(panel, node =>
+        {
+            var button = node as Button;
+            if (button == null || !(button.Name.StartsWith("CmdBtn_", StringComparison.Ordinal)
+                || button.Name.StartsWith("CmdBtnFav_", StringComparison.Ordinal))) return;
+            button.Loaded += (s, e) => LoadPaletteIcon(button);
+            button.IsVisibleChanged += (s, e) =>
+            {
+                if (button.IsLoaded && button.IsVisible)
+                    button.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background,
+                        new Action(() => LoadPaletteIcon(button)));
+            };
+        });
+    }
+
+    // 首次右键时才创建对应分类，点击仅回传操作和指令序号，不抓取整窗状态。
+    private void SetMacroCommands(MenuItem parent, string data)
+    {
+        var rows = data.Split('\n');
+        string action = rows[0];
+        if (action != "Next" && action != "Root" && action != "Add") return;
+        parent.Items.Clear();
+        MenuItem group = null;
+        for (int i = 1; i < rows.Length; i++)
+        {
+            var fields = rows[i].Split(new[] { '|' }, 4);
+            if (fields.Length != 4) continue;
+            if (fields[1].Length == 0)
+                group = null;
+            else if (group == null || !Equals(group.Header, fields[1]))
+            {
+                group = new MenuItem { Header = fields[1] };
+                parent.Items.Add(group);
+            }
+            var item = new MenuItem { Header = fields[3], IsEnabled = fields[0] != "0" };
+            if (fields[2].Length != 0) item.Tag = fields[2];
+            if (item.IsEnabled)
+            {
+                string command = action + "_" + fields[0];
+                item.Click += (sender, e) => SendToAhkAsync("EVENT|" + winId + "|Window|MacroCommand|"
+                    + BridgeUtil.LengthPrefix(command) + "\n");
+            }
+            (group ?? parent).Items.Add(item);
+        }
+    }
+
+    private int _previewVersion;
+
+    // 缩略图分批绘制，输入事件优先。刷新或关闭后不再追加上一版的行。
+    private void SetMacroPreview(ListBox list, string data)
+    {
+        string[] rows = data.Split('\n');
+        int selected;
+        if (!int.TryParse(rows[0], out selected)) return;
+        int version = ++_previewVersion;
+        list.Items.Clear();
+        int next = 1;
+        Action append = null;
+        append = () =>
+        {
+            if (version != _previewVersion || !list.IsLoaded) return;
+            var budget = System.Diagnostics.Stopwatch.StartNew();
+            while (next < rows.Length)
+            {
+                AddMacroPreview(list, rows[next++]);
+                if (budget.ElapsedMilliseconds >= 5) break;
+            }
+            if (next < rows.Length)
+                list.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, append);
+            else if (selected >= 0 && selected < list.Items.Count && list.SelectedIndex < 0)
+                list.SelectedIndex = selected;
+        };
+        list.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, append);
+    }
+
+    // 缩略图只传递数据，保留 ListBoxItem 的选择、悬停和键盘行为。
+    private void AddMacroPreview(ListBox list, string data)
+    {
+        var f = data.Split(new[] { '|' }, 9);
+        if (f.Length != 9) return;
+        int depth, size;
+        double font;
+        if (!int.TryParse(f[1], out depth) || !int.TryParse(f[2], out size)
+            || !double.TryParse(f[3], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out font)) return;
+        string label = System.Net.WebUtility.HtmlDecode(f[7]);
+        string tip = f[8].Length == 0 ? label : System.Net.WebUtility.HtmlDecode(f[8]);
+        var text = new TextBlock {
+            Text = label, FontFamily = new System.Windows.Media.FontFamily("Consolas, Microsoft YaHei"), FontSize = font,
+            LayoutTransform = new ScaleTransform(0.25, 0.25), Opacity = 0.9,
+            VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis
+        };
+        if (f[4].StartsWith("#", StringComparison.Ordinal))
+            text.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(f[4]));
+        else
+            text.SetResourceReference(TextBlock.ForegroundProperty, "TextSub");
+        var row = new DockPanel { MinHeight = size, Margin = new Thickness(depth * 6, 0, 0, 0) };
+        var bar = new System.Windows.Controls.Border { Width = 2, Height = size, CornerRadius = new CornerRadius(1), VerticalAlignment = VerticalAlignment.Center };
+        bar.SetBinding(System.Windows.Controls.Border.BackgroundProperty, new System.Windows.Data.Binding("Foreground") { Source = text });
+        row.Children.Add(bar);
+        if (f[5].Length > 0)
+            row.Children.Add(MacroIcon(f[5], size, 2));
+        row.Children.Add(text);
+        FrameworkElement content = row;
+        if (f[6].Length != 0)
+        {
+            // 每层区块保留一条色带，最内层另带半透明底色。
+            var layers = new Grid();
+            string[] bands = f[6].Split(',');
+            for (int i = 0; i < bands.Length; i++)
+            {
+                int hash = bands[i].IndexOf('#'), level;
+                if (hash <= 0 || !int.TryParse(bands[i].Substring(0, hash), out level)) continue;
+                var color = (Color)ColorConverter.ConvertFromString(bands[i].Substring(hash));
+                var band = new System.Windows.Controls.Border { BorderThickness = new Thickness(2, 0, 0, 0),
+                    Margin = new Thickness(level * 6, 0, 0, 0), BorderBrush = new SolidColorBrush(color) };
+                if (i == bands.Length - 1)
+                {
+                    color.A = 0x1A;
+                    band.Background = new SolidColorBrush(color);
+                    row.Margin = new Thickness(Math.Max(0, depth - level) * 6 + 1, 0, 0, 0);
+                    band.Child = row;
+                }
+                layers.Children.Add(band);
+            }
+            content = layers;
+        }
+        var item = new ListBoxItem { Tag = f[0], ToolTip = tip, Content = content };
+        list.Items.Add(item);
+        ApplyUiMetricsTo(item);
+    }
+
+    // AddXamlItem 和 InsertXamlItem 都在注册子控件名之前补全指令行，包括嵌套的分栏。
+    readonly System.Collections.Generic.Dictionary<string, string> rowIcons =
+        new System.Collections.Generic.Dictionary<string, string>(StringComparer.Ordinal);
+    System.Windows.Media.FontFamily rowFont;
+
+    // 紧凑行只包含深度、展开状态、背景资源和指令数据。正文在最后，可包含任意竖线。
+    void BuildMacroRow(System.Windows.Controls.Border border, string data)
+    {
+        string[] row = data.Split(new[] { '|' }, 6);
+        int depth, state, flags;
+        if (row.Length != 6 || !int.TryParse(row[3], out flags) || !int.TryParse(row[0], out depth) || depth < 0
+            || !int.TryParse(row[1], out state)) throw new FormatException("Invalid macro row");
+        string id = border.Name.Substring("CardBd_".Length);
+        border.Tag = id;
+        border.SetResourceReference(CardBorder.BackgroundProperty, row[2]);
+        string path;
+        if (!rowIcons.TryGetValue(row[4], out path)) path = row[4];
+        var reused = border.Child as StackPanel;
+        if (reused != null)
+        {
+            // 普通行顺序由 MacroSlot 和 AppendCardContent 固定。覆盖所有随指令变化的属性。
+            reused.Name = "CardInner_" + id;
+            reused.Opacity = (state & 8) == 0 ? 1 : 0.42;
+            var icon = (Image)reused.Children[1];
+            icon.Source = null;
+            RequestMacroIcon(icon, path);
+            ResetMarker((Grid)reused.Children[2], "Dbg_" + id, (flags & 1) != 0);
+            ResetMarker((Grid)reused.Children[3], "Cur_" + id, (flags & 2) != 0);
+            ResetMarker((Grid)reused.Children[4], "Brk_" + id, (flags & 4) != 0);
+            var text = (TextBlock)reused.Children[5];
+            text.Name = "Txt_" + id;
+            text.Text = row[5];
+            text.FontFamily = rowFont;
+            return;
+        }
+        border.Padding = new Thickness(0, 0, 4, 0);
+        var panel = new StackPanel { Name = "CardInner_" + id, Orientation = Orientation.Horizontal,
+            MinHeight = 28, Opacity = (state & 8) == 0 ? 1 : 0.42 };
+        border.Child = panel;
+        if (depth > 0)
+        {
+            panel.Children.Add(MacroSlot());
+            for (int i = 1; i < depth; i++) panel.Children.Add(MacroGuide(false, false));
+        }
+        if ((state & 3) != 0)
+        {
+            var label = new TextBlock { Name = "Arrow_" + id + "_Txt",
+                Text = (state & 1) != 0 ? "\uE70D" : "\uE76C", FontSize = 16, FontWeight = FontWeights.Bold,
+                FontFamily = new System.Windows.Media.FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
+                Margin = new Thickness(0, 0, depth > 0 ? 4 : 0, 0) };
+            label.SetResourceReference(TextBlock.ForegroundProperty, "TextMain");
+            var arrow = new Button { Name = "Arrow_" + id, Content = label, Width = 20,
+                Margin = new Thickness(0), Padding = new Thickness(0), BorderThickness = new Thickness(0),
+                Background = Brushes.Transparent, Cursor = System.Windows.Input.Cursors.Hand, Focusable = false,
+                VerticalAlignment = VerticalAlignment.Stretch, Template = (ControlTemplate)win.Resources["RmtCardArrow"] };
+            Panel.SetZIndex(arrow, 1);
+            panel.Children.Add(arrow);
+        }
+        else if (depth == 0) panel.Children.Add(MacroSlot());
+        else
+        {
+            var guide = MacroGuide(true, (state & 4) != 0);
+            guide.Children.Add(new System.Windows.Controls.Border { Name = "Arrow_" + id, Width = 0, Height = 0,
+                Child = new TextBlock { Name = "Arrow_" + id + "_Txt" } });
+            panel.Children.Add(guide);
+        }
+        AppendCardContent(panel, id, flags, path, rowFont, row[5]);
+    }
+
+    static void ResetMarker(Grid marker, string name, bool visible)
+    {
+        marker.Name = name;
+        marker.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    static System.Windows.Controls.Border MacroSlot()
+    {
+        return new System.Windows.Controls.Border { Width = 20, Height = 20, Background = Brushes.Transparent };
+    }
+
+    static Grid MacroGuide(bool elbow, bool last)
+    {
+        var grid = new Grid { Width = 20 };
+        if (last)
+        {
+            grid.RowDefinitions.Add(new RowDefinition());
+            grid.RowDefinitions.Add(new RowDefinition());
+        }
+        var vertical = new System.Windows.Shapes.Rectangle { Width = 1, HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(8, 0, 0, 0), SnapsToDevicePixels = true };
+        vertical.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "ControlBorder");
+        grid.Children.Add(vertical);
+        if (elbow)
+        {
+            var horizontal = new System.Windows.Shapes.Rectangle { Height = 1, VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(8, 0, 0, 0), SnapsToDevicePixels = true };
+            horizontal.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "ControlBorder");
+            if (last) Grid.SetRowSpan(horizontal, 2);
+            grid.Children.Add(horizontal);
+        }
+        return grid;
+    }
+
+    private void CompleteMacroCard(object element)
+    {
+        var border = element as System.Windows.Controls.Border;
+        if (border != null && border.Name.StartsWith("CardBd_", StringComparison.Ordinal))
+        {
+            var data = border.Tag as string;
+            if (data != null && data.StartsWith("RmtRow|", StringComparison.Ordinal))
+                BuildMacroRow(border, data.Substring(7));
+            return;
+        }
+        var panel = element as StackPanel;
+        if (panel == null || !panel.Name.StartsWith("CardInner_", StringComparison.Ordinal)) return;
+        var tag = panel.Tag as string;
+        if (tag == null || !tag.StartsWith("RmtCard|", StringComparison.Ordinal)) return;
+        var fields = tag.Split(new[] { '|' }, 5);
+        int flags;
+        if (fields.Length != 5 || !int.TryParse(fields[1], out flags)) return;
+        panel.ClearValue(FrameworkElement.TagProperty);
+        string id = panel.Name.Substring("CardInner_".Length);
+        AppendCardContent(panel, id, flags, fields[2], new System.Windows.Media.FontFamily(fields[3]), fields[4]);
+    }
+
+    void AppendCardContent(StackPanel panel, string id, int flags, string path, System.Windows.Media.FontFamily font, string label)
+    {
+        panel.Children.Add(MacroIcon(path, 16, 4));
+        AddMacroMarker(panel, "Dbg_" + id, 14, (flags & 1) != 0);
+        AddMacroMarker(panel, "Cur_" + id, 10, (flags & 2) != 0);
+        AddMacroMarker(panel, "Brk_" + id, 10, (flags & 4) != 0);
+        var text = new TextBlock { Name = "Txt_" + id, Text = label,
+            VerticalAlignment = VerticalAlignment.Center, FontFamily = font };
+        text.SetResourceReference(TextBlock.ForegroundProperty, "TextMain");
+        text.SetBinding(TextBlock.FontSizeProperty, new System.Windows.Data.Binding("FontSize") {
+            RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.FindAncestor, typeof(ListBox), 1)
+        });
+        panel.Children.Add(text);
+    }
+
+    // 保留增量更新所需的具名容器，第一次可见时才构建矢量图形。
+    private static void AddMacroMarker(StackPanel panel, string name, double width, bool visible)
+    {
+        var marker = new Grid { Name = name, Width = width, Height = 12, Margin = new Thickness(0, 0, 4, 0),
+            VerticalAlignment = VerticalAlignment.Center, Visibility = visible ? Visibility.Visible : Visibility.Collapsed };
+        marker.IsVisibleChanged += ShowMacroMarker;
+        panel.Children.Add(marker);
+    }
+
+    private static void ShowMacroMarker(object sender, DependencyPropertyChangedEventArgs args)
+    {
+        if (!(bool)args.NewValue) return;
+        var marker = (Grid)sender;
+        marker.IsVisibleChanged -= ShowMacroMarker;
+        System.Windows.Shapes.Shape shape;
+        if (marker.Name.StartsWith("Brk_", StringComparison.Ordinal))
+        {
+            shape = new System.Windows.Shapes.Ellipse { Width = 9, Height = 9 };
+            shape.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "ErrorColor");
+        }
+        else if (marker.Name.StartsWith("Cur_", StringComparison.Ordinal))
+        {
+            shape = new System.Windows.Shapes.Path { Width = 9, Height = 11, Stretch = Stretch.Uniform,
+                Data = Geometry.Parse("M 0,0 L 9,5.5 L 0,11 Z") };
+            shape.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "Accent");
+        }
+        else
+        {
+            shape = new System.Windows.Shapes.Path { Width = 13, Height = 11, Stretch = Stretch.Uniform,
+                Data = Geometry.Parse("M 1.5,2 L 10.2,2 L 14.2,6 L 10.2,10 L 1.5,10 Z"), StrokeThickness = 1.8,
+                Fill = Brushes.Transparent, StrokeLineJoin = PenLineJoin.Round,
+                StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
+            shape.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "Accent");
+        }
+        shape.HorizontalAlignment = HorizontalAlignment.Center;
+        shape.VerticalAlignment = VerticalAlignment.Center;
+        shape.IsHitTestVisible = false;
+        marker.Children.Add(shape);
+    }
+
+
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool SetWindowDisplayAffinity(IntPtr hwnd, uint affinity);
 
@@ -635,7 +1013,7 @@ public partial class AhkWpfEngine
                 {
                     // 保持动态资源引用，鼠标悬停期间切换主题也能同步更新。
                     if (!object.ReferenceEquals(btn.Background, found))
-                        btn.SetResourceReference(Control.BackgroundProperty, key);
+                        btn.SetResourceReference(System.Windows.Controls.Control.BackgroundProperty, key);
                     return;
                 }
             }
@@ -643,6 +1021,318 @@ public partial class AhkWpfEngine
         catch { }
         if (!object.ReferenceEquals(btn.Background, brush))
             btn.Background = brush;
+    }
+
+    // 保留真实 ListBoxItem 和 Tag，滚动、拖放、增删仍使用完整的逻辑顺序。
+    // 只有进入虚拟化面板的测量范围，或脚本按名字访问时才解析卡片。
+    readonly System.Collections.Generic.HashSet<DeferredCard> realizedCards = new System.Collections.Generic.HashSet<DeferredCard>();
+    readonly System.Collections.Generic.Stack<CardBorder> freeRows = new System.Collections.Generic.Stack<CardBorder>();
+    readonly System.Collections.Generic.Dictionary<string, DeferredCard> cardsById =
+        new System.Collections.Generic.Dictionary<string, DeferredCard>(StringComparer.Ordinal);
+
+    sealed class DeferredCard : Decorator
+    {
+        public string Payload;
+        public string[] Ids;
+        public AhkWpfEngine Owner;
+        public bool KeepAlive;
+        public Size? Placeholder;
+        public System.Collections.Generic.Dictionary<string, string> Updates;
+
+        protected override Size MeasureOverride(Size constraint)
+        {
+            if (Placeholder.HasValue) return Placeholder.Value;
+            if (Owner != null && Child == null) Owner.BuildCard(this);
+            return base.MeasureOverride(constraint);
+        }
+    }
+
+    bool DeferCard(ListBox list, string xml, int index = -1)
+    {
+        if (list == null || list.Name != "MacroTree" || !VirtualizingPanel.GetIsVirtualizing(list)
+            || !xml.StartsWith("<ListBoxItem ", StringComparison.Ordinal)) return false;
+        var header = System.Text.RegularExpressions.Regex.Match(xml, @"^<ListBoxItem\s[^>]*?\sTag=""(n\d+(?:\+[^""]+)?)""");
+        if (!header.Success) return false;
+        string id = header.Groups[1].Value;
+        string[] ids = { id };
+        if (id.Contains("+"))
+        {
+            // 分栏里的子指令、分支列共用外层卡片。按任一子节点定位时只展开这一张。
+            ids = System.Text.RegularExpressions.Regex.Matches(xml, @"\sName=""(?:CardBd|SplitCol)_(n\d+)""")
+                .Cast<System.Text.RegularExpressions.Match>().Select(m => m.Groups[1].Value).Distinct().ToArray();
+            if (ids.Length == 0) return false;
+        }
+        QueueCard(list, id, ids, xml, index);
+        return true;
+    }
+
+    void QueueCard(ListBox list, string id, string[] ids, string payload, int index)
+    {
+        var card = new DeferredCard { Owner = this, Ids = ids, Payload = payload };
+        var item = new ListBoxItem { Tag = id, Content = card, Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0), Padding = new Thickness(0), Margin = new Thickness(0),
+            HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        foreach (string key in ids) cardsById[key] = card;
+        if (index < 0 || index >= list.Items.Count) list.Items.Add(item);
+        else list.Items.Insert(index, item);
+    }
+
+    // 预取只覆盖相邻行。滚动后丢弃旧位置的队列，按新视口重新排队。
+    void StartCardPrefetch(ListBox tree)
+    {
+        if (tree == null) return;
+        var viewer = BridgeUtil.FindVisualChild<ScrollViewer>(tree);
+        if (viewer == null) return;
+        var queue = new System.Collections.Generic.Queue<DeferredCard>();
+        var release = new System.Collections.Generic.Queue<DeferredCard>();
+        var nearby = new System.Collections.Generic.HashSet<DeferredCard>();
+        bool scheduled = false;
+        Action run = null;
+        Action schedule = () =>
+        {
+            if (scheduled) return;
+            scheduled = true;
+            tree.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ContextIdle, run);
+        };
+        Action refresh = () =>
+        {
+            queue.Clear();
+            release.Clear();
+            nearby.Clear();
+            if (!tree.IsVisible || !tree.IsLoaded || cardsById.Count == 0) return;
+            var panel = BridgeUtil.FindVisualChild<VirtualizingStackPanel>(tree);
+            if (panel == null || panel.Children.Count == 0) return;
+            // 自带 ListBoxItem 的行移出视口后仍可能保持 Loaded。按实际坐标找可见行，
+            // 不能把跳转前后两个位置之间的所有行都算进预取范围。
+            int first = -1, last = -1;
+            foreach (UIElement child in panel.Children)
+            {
+                var item = child as ListBoxItem;
+                if (item == null || item.ActualHeight <= 0) continue;
+                double y = item.TranslatePoint(new Point(), viewer).Y;
+                if (y >= viewer.ActualHeight || y + item.ActualHeight <= 0) continue;
+                int index = tree.ItemContainerGenerator.IndexFromContainer(item);
+                if (index < 0) continue;
+                if (first < 0 || index < first) first = index;
+                if (last < index) last = index;
+                var card = item.Content as DeferredCard;
+                if (card == null) continue;
+                nearby.Add(card);
+                if (card.Placeholder.HasValue) BuildCard(card);
+            }
+            if (first < 0) return;
+            int rows = last - first + 1;
+            Action<int> add = index =>
+            {
+                if (index < 0 || index >= tree.Items.Count) return;
+                var item = tree.Items[index] as ListBoxItem;
+                var card = item == null ? null : item.Content as DeferredCard;
+                if (card == null || card.Owner == null) return;
+                nearby.Add(card);
+                if (card.Child == null) queue.Enqueue(card);
+            };
+            for (int i = 1; i <= (rows + 1) / 2; i++)
+            {
+                add(last + i);
+                if (i <= (rows + 3) / 4) add(first - i);
+            }
+            foreach (var card in realizedCards)
+                if (!card.KeepAlive && !nearby.Contains(card)) release.Enqueue(card);
+            nearby.Clear();
+            if (queue.Count != 0 || release.Count != 0) schedule();
+        };
+        run = () =>
+        {
+            scheduled = false;
+            if (!tree.IsVisible || !tree.IsLoaded) return;
+            var budget = System.Diagnostics.Stopwatch.StartNew();
+            while (budget.ElapsedMilliseconds < 3)
+            {
+                if (queue.Count != 0) BuildCard(queue.Dequeue());
+                else if (release.Count != 0) ReleaseCard(release.Dequeue());
+                else break;
+            }
+            if (queue.Count != 0 || release.Count != 0) schedule();
+        };
+        // 同高度的插入、删除或重新排序不一定触发 ScrollChanged。等整批布局完成后再算一次。
+        bool layoutPending = false;
+        Action afterLayout = () =>
+        {
+            if (layoutPending) return;
+            layoutPending = true;
+            tree.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() =>
+            {
+                layoutPending = false;
+                refresh();
+            }));
+        };
+        viewer.ScrollChanged += (s, e) => { if (!layoutPending) refresh(); };
+        tree.ItemContainerGenerator.ItemsChanged += (s, e) => afterLayout();
+        tree.IsVisibleChanged += (s, e) => afterLayout();
+        refresh();
+    }
+
+    void ForgetCard(DeferredCard card)
+    {
+        foreach (string key in card.Ids)
+        {
+            DeferredCard current;
+            if (cardsById.TryGetValue(key, out current) && current == card) cardsById.Remove(key);
+        }
+        realizedCards.Remove(card);
+        card.Updates = null;
+        card.Owner = null;
+        card.Payload = null;
+    }
+
+    // 列表项始终留在逻辑树中，离开缓存区后只释放可视内容。
+    // 拖拽源、获得焦点的行和做过结构修改的分栏保留原控件。
+    void ReleaseCard(DeferredCard card)
+    {
+        if (card.Owner == null || card.Child == null || card.KeepAlive
+            || card.IsKeyboardFocusWithin || card.IsMouseCaptureWithin || _tdArmed || _tdActive) return;
+        var body = card.Child;
+        if (card.IsLoaded && card.DesiredSize.Height > 0) card.Placeholder = card.DesiredSize;
+        _controlCache.Clear();
+        UnregisterNamesRecursive(body);
+        card.Child = null;
+        realizedCards.Remove(card);
+        // 仅复用没有展开按钮的普通根行。等待后台图标回填的对象不能转交给其他行。
+        if (freeRows.Count < 32 && iconWaiters.Count == 0 && IsPlainRow(card.Payload))
+            freeRows.Push((CardBorder)body);
+    }
+
+    static bool IsPlainRow(string payload)
+    {
+        return payload.StartsWith("0|0|", StringComparison.Ordinal) || payload.StartsWith("0|8|", StringComparison.Ordinal);
+    }
+
+    void BuildCard(DeferredCard card)
+    {
+        if (card.Owner == null || card.Child != null || !realizedCards.Add(card)) return;
+        string payload = card.Payload;
+        card.Placeholder = null;
+        try
+        {
+            FrameworkElement body;
+            if (payload.StartsWith("<", StringComparison.Ordinal))
+            {
+                var item = (ListBoxItem)XamlReader.Parse(payload);
+                body = (FrameworkElement)item.Content;
+                item.Content = null;
+            }
+            else
+            {
+                var row = freeRows.Count > 0 && IsPlainRow(payload) ? freeRows.Pop() : new CardBorder();
+                row.Name = "CardBd_" + card.Ids[0];
+                BuildMacroRow(row, payload);
+                body = row;
+            }
+            RegisterAddedNames(body);
+            ApplyUiMetricsTo(body);
+            card.Child = body;
+            if (card.Updates != null)
+                foreach (string update in card.Updates.Values) ProcessSingleMessage(IntPtr.Zero, update, true);
+        }
+        catch (Exception ex)
+        {
+            LogLine("error", "Engine:Command", "MacroTree " + card.Ids[0] + ": " + ex.Message);
+        }
+    }
+
+    DeferredCard CardForName(string name)
+    {
+        if (cardsById.Count == 0) return null;
+        int split = name.IndexOf("_n", StringComparison.Ordinal);
+        if (split < 0) return null;
+        int end = name.IndexOf('_', split + 1);
+        string id = end < 0 ? name.Substring(split + 1) : name.Substring(split + 1, end - split - 1);
+        DeferredCard card;
+        return cardsById.TryGetValue(id, out card) ? card : null;
+    }
+
+    void EnsureCard(string name)
+    {
+        var card = CardForName(name);
+        if (card != null) BuildCard(card);
+    }
+
+    // 每个节点属性只保留最后一次赋值。滚动、查询等动作不能回放。
+    bool TrackCardUpdate(string name, string property, string message)
+    {
+        var card = CardForName(name);
+        if (card == null) return false;
+        if (name.StartsWith("SplitItems_", StringComparison.Ordinal))
+        {
+            card.KeepAlive = true;
+            return false;
+        }
+        if (property != "Background" && property != "Opacity" && property != "Visibility" && property != "Text")
+            return false;
+        if (card.Updates == null) card.Updates = new System.Collections.Generic.Dictionary<string, string>();
+        card.Updates[name + "|" + property] = message;
+        return card.Child == null;
+    }
+
+    void RegisterAddedNames(object element)
+    {
+        var visited = new System.Collections.Generic.HashSet<object>();
+        Action<object> registerNames = null;
+        registerNames = new Action<object>((object obj) =>
+        {
+            if (obj == null || !visited.Add(obj)) return;
+            CompleteMacroCard(obj);
+            var fe = obj as FrameworkElement;
+            if (fe != null)
+            {
+                InitChatMediaElement(fe);
+                if (!string.IsNullOrEmpty(fe.Name))
+                {
+                    try {
+                        var ns = NameScope.GetNameScope(win);
+                        // 注意：此处不要再写日志。registerNames 会遍历整棵已存在的树，
+                        // 每插一个控件就 O(n) 次文件打开/写/关闭，整体 O(n^2)，
+                        // 是开窗和动态加控件卡顿的主要来源（曾把 AhkWpfDebug.log 灌到 4.7MB）。
+                        if (ns != null) {
+                            if (ns.FindName(fe.Name) != null) ns.UnregisterName(fe.Name);
+                            ns.RegisterName(fe.Name, fe);
+                        } else {
+                            if (win.FindName(fe.Name) != null) win.UnregisterName(fe.Name);
+                            win.RegisterName(fe.Name, fe);
+                        }
+                    } catch (Exception ex) {
+                        try {
+                            LogLine("error", "Engine:Command",
+                                "RegisterName Error for " + fe.Name + ": " + ex.ToString());
+                        } catch { }
+                    }
+                }
+                // 无 Name 的元素不再逐个写日志（同上是 O(n^2) 写盘炸弹，且无意义）
+            }
+            var dobj = obj as DependencyObject;
+            if (dobj != null)
+            {
+                foreach (object child in System.Windows.LogicalTreeHelper.GetChildren(dobj))
+                {
+                    registerNames(child);
+                }
+                var cc = dobj as System.Windows.Controls.ContentControl;
+                if (cc != null && cc.Content != null) registerNames(cc.Content);
+                var dec = dobj as System.Windows.Controls.Decorator;
+                if (dec != null && dec.Child != null) registerNames(dec.Child);
+                var panel = dobj as System.Windows.Controls.Panel;
+                if (panel != null)
+                {
+                    foreach (UIElement c in panel.Children) registerNames(c);
+                }
+                var ic = dobj as ItemsControl;
+                if (ic != null)
+                {
+                    foreach (object item in ic.Items) registerNames(item);
+                }
+            }
+        });
+        registerNames(element);
     }
 
     private void ProcessMessage(IntPtr hwnd, string text)
@@ -701,7 +1391,7 @@ public partial class AhkWpfEngine
         }
     }
 
-    private void ProcessSingleMessage(IntPtr hwnd, string text)
+    private void ProcessSingleMessage(IntPtr hwnd, string text, bool replay = false)
     {
         string[] parts = text.Split(new[] { '|' }, 3);
         if (parts.Length < 2) return;
@@ -1236,11 +1926,13 @@ public partial class AhkWpfEngine
                 // 只缩放「非继承」字号（Local / Style / Template），避免子元素把已放大的父级再加一遍。
                 // 逻辑树覆盖 ComboBoxItem（下拉未展开也在），视觉树覆盖模板内 ContentPresenter（Tab/GroupBox 标题）。
                 var seen = new System.Collections.Generic.HashSet<System.Windows.DependencyObject>();
+                // 同一轮字体更新中复用祖先的标题栏判定，窗口重排后不保留引用。
+                var titleNodes = new System.Collections.Generic.Dictionary<DependencyObject, bool>();
                 System.Action<System.Windows.DependencyObject> apply = (node) =>
                 {
                     if (node == null || !seen.Add(node))
                         return;
-                    if (IsInTitleBar(node) || IsTitleChromeNamed(node))
+                    if (IsInTitleBar(node, titleNodes, 0) || IsTitleChromeNamed(node))
                     {
                         ApplyTitleBarNode(node, minSize);
                         return;
@@ -1296,7 +1988,7 @@ public partial class AhkWpfEngine
                 {
                     if (parts[1] == "WindowRadius")
                     {
-                        win.Resources["BaseWindowRadius"] = new System.Windows.CornerRadiusConverter().ConvertFromString(val);
+                        SetWindowResourceIfChanged(win, "BaseWindowRadius", new System.Windows.CornerRadiusConverter().ConvertFromString(val));
                         if (Application.Current != null && !win.Title.StartsWith("Developer Tools - ")) AhkWpfEngine.SetAppResource("BaseWindowRadius", win.Resources["BaseWindowRadius"]);
                         UpdateSnapState(win);
                     }
@@ -1379,6 +2071,7 @@ public partial class AhkWpfEngine
                 suppressTempClearOnMenuClosed = (parts.Length < 3 || parts[2] != "0");
                 return;
             }
+            if (!replay && parts.Length == 3 && TrackCardUpdate(parts[0], parts[1], text)) return;
             object ctrl = parts[0] == "Window" ? win : FindControlByPath(parts[0]);
             if (ctrl == null && parts[0] != "Window")
             {
@@ -1516,74 +2209,43 @@ public partial class AhkWpfEngine
                 {
                     SearchCombo.SetItems((ComboBox)ctrl, parts[2]);
                 }
+                else if (parts[1] == "MacroCommands" && ctrl is MenuItem)
+                {
+                    SetMacroCommands((MenuItem)ctrl, parts[2]);
+                }
+                else if (parts[1] == "MacroPreview" && ctrl is ListBox)
+                {
+                    SetMacroPreview((ListBox)ctrl, parts[2]);
+                }
+                else if (parts[1] == "MacroRowAssets" && ctrl is ListBox && parts[0] == "MacroTree")
+                {
+                    var assets = parts[2].Replace("&amp;", "&").Split('|');
+                    rowFont = new System.Windows.Media.FontFamily(assets[0]);
+                    rowIcons.Clear();
+                    for (int i = 1; i + 1 < assets.Length; i += 2) rowIcons[assets[i]] = assets[i + 1];
+                }
+                else if (parts[1] == "MacroRow" && ctrl is ListBox && parts[0] == "MacroTree")
+                {
+                    string[] row = parts[2].Split(new[] { '|' }, 3);
+                    int index;
+                    if (row.Length != 3 || !int.TryParse(row[0], out index)) return;
+                    _controlCache.Clear();
+                    QueueCard((ListBox)ctrl, row[1], new[] { row[1] }, row[2].Replace("&amp;", "&"), index);
+                }
                 else if (parts[1] == "AddXamlItem")
                 {
                     _controlCache.Clear();
                     try
                     {
+                        if (DeferCard(ctrl as ListBox, parts[2])) return;
                         object element = XamlReader.Parse(parts[2]);
                         // Settled chat parts replace their live tail. Drop the old named TextBox
                         // before registering the replacement so long streams do not retain old editors.
-                        var chatPart = ctrl as Border;
+                        var chatPart = ctrl as System.Windows.Controls.Border;
                         if (chatPart != null && parts[0].StartsWith("AiStream_", StringComparison.Ordinal) && chatPart.Child != null)
                             UnregisterNamesRecursive(chatPart.Child);
 
-                        var visited = new System.Collections.Generic.HashSet<object>();
-                        Action<object> registerNames = null;
-                        registerNames = new Action<object>((object obj) =>
-                        {
-                            if (obj == null || !visited.Add(obj)) return;
-                            var fe = obj as FrameworkElement;
-                            if (fe != null)
-                            {
-                                InitChatMediaElement(fe);
-                                if (!string.IsNullOrEmpty(fe.Name))
-                                {
-                                    try {
-                                        var ns = NameScope.GetNameScope(win);
-                                        // 注意：此处不要再写日志。registerNames 会遍历整棵已存在的树，
-                                        // 每插一个控件就 O(n) 次文件打开/写/关闭，整体 O(n^2)，
-                                        // 是开窗和动态加控件卡顿的主要来源（曾把 AhkWpfDebug.log 灌到 4.7MB）。
-                                        if (ns != null) {
-                                            try { ns.UnregisterName(fe.Name); } catch { }
-                                            ns.RegisterName(fe.Name, fe);
-                                        } else {
-                                            try { win.UnregisterName(fe.Name); } catch { }
-                                            win.RegisterName(fe.Name, fe);
-                                        }
-                                    } catch (Exception ex) {
-                                        try {
-                                            LogLine("error", "Engine:Command",
-                                                "RegisterName Error for " + fe.Name + ": " + ex.ToString());
-                                        } catch { }
-                                    }
-                                }
-                                // 无 Name 的元素不再逐个写日志（同上是 O(n^2) 写盘炸弹，且无意义）
-                            }
-                            var dobj = obj as DependencyObject;
-                            if (dobj != null)
-                            {
-                                foreach (object child in System.Windows.LogicalTreeHelper.GetChildren(dobj))
-                                {
-                                    registerNames(child);
-                                }
-                                var cc = dobj as System.Windows.Controls.ContentControl;
-                                if (cc != null && cc.Content != null) registerNames(cc.Content);
-                                var dec = dobj as System.Windows.Controls.Decorator;
-                                if (dec != null && dec.Child != null) registerNames(dec.Child);
-                                var panel = dobj as System.Windows.Controls.Panel;
-                                if (panel != null)
-                                {
-                                    foreach (UIElement c in panel.Children) registerNames(c);
-                                }
-                                var ic = dobj as ItemsControl;
-                                if (ic != null)
-                                {
-                                    foreach (object item in ic.Items) registerNames(item);
-                                }
-                            }
-                        });
-                        registerNames(element);
+                        RegisterAddedNames(element);
 
                         if (ctrl is ItemsControl)
                         {
@@ -1625,12 +2287,14 @@ public partial class AhkWpfEngine
                         int insertIdx;
                         if (idxXaml.Length == 2 && int.TryParse(idxXaml[0], out insertIdx))
                         {
+                            if (DeferCard(ctrl as ListBox, idxXaml[1], Math.Max(0, insertIdx))) return;
                             object element = XamlReader.Parse(idxXaml[1]);
                             var visited = new System.Collections.Generic.HashSet<object>();
                             Action<object> regNames = null;
                             regNames = new Action<object>((object obj) =>
                             {
                                 if (obj == null || !visited.Add(obj)) return;
+                                CompleteMacroCard(obj);
                                 var fe = obj as FrameworkElement;
                                 if (fe != null && !string.IsNullOrEmpty(fe.Name))
                                 {
@@ -1708,6 +2372,10 @@ public partial class AhkWpfEngine
                 {
                     // 逻辑树卡片：按 Tag 找到卡片并滚到可见（不设 SelectedItem，选中视觉由勾选标记承担）
                     string tagHash = parts[2];
+                    EnsureCard("CardBd_" + tagHash);
+                    if (tagHash.StartsWith("n", StringComparison.Ordinal) &&
+                        RevealMacroCard(win.FindName("CardBd_" + tagHash) as FrameworkElement, (ListBox)ctrl))
+                        return;
                     foreach (object item in ((ListBox)ctrl).Items)
                     {
                         var lbi = item as ListBoxItem;
@@ -4274,7 +4942,8 @@ public partial class AhkWpfEngine
                 }
                 else if (parts[1] == "BringIntoView" && ctrl is FrameworkElement)
                 {
-                    ((FrameworkElement)ctrl).BringIntoView();
+                    if (!RevealMacroCard((FrameworkElement)ctrl, null))
+                        ((FrameworkElement)ctrl).BringIntoView();
                 }
                 else if (parts[1] == "Invoke" && ctrl is System.Windows.Controls.Primitives.ButtonBase)
                 {
@@ -4599,27 +5268,46 @@ public partial class AhkWpfEngine
             || btn.Name == "BtnCmdHelp" || btn.Name == "BtnCmdVideo";
     }
 
-    static bool IsInTitleBar(DependencyObject node)
+    static bool IsInTitleBar(DependencyObject node, System.Collections.Generic.Dictionary<DependencyObject, bool> cache, int depth)
     {
-        DependencyObject p = node;
-        int guard = 0;
-        while (p != null && guard++ < 40)
+        if (node == null || depth >= 40) return false;
+        bool result;
+        if (cache.TryGetValue(node, out result)) return result;
+        var fe = node as FrameworkElement;
+        result = (fe != null && (fe.Name == "DragArea" || fe.Name == "TitleBarRoot"))
+            || (node is Button && IsTitleChromeNamed(node));
+        if (!result)
         {
-            FrameworkElement fe = p as FrameworkElement;
-            if (fe != null && (fe.Name == "DragArea" || fe.Name == "TitleBarRoot"))
-                return true;
-            if (p is Button && IsTitleChromeNamed(p))
-                return true;
-            DependencyObject next = LogicalTreeHelper.GetParent(p);
-            if (next == null)
-            {
-                Visual vis = p as Visual;
-                if (vis != null)
-                    next = VisualTreeHelper.GetParent(vis);
-            }
-            p = next;
+            var parent = LogicalTreeHelper.GetParent(node);
+            if (parent == null && node is Visual) parent = VisualTreeHelper.GetParent(node);
+            result = IsInTitleBar(parent, cache, depth + 1);
         }
-        return false;
+        return cache[node] = result;
+    }
+
+    // 虚拟化后，屏幕外的分栏还没有可视树。先定位所属列表项，布局后再滚到具体指令。
+    private static bool RevealMacroCard(FrameworkElement card, ListBox expected)
+    {
+        if (card == null || !card.Name.StartsWith("CardBd_", StringComparison.Ordinal)) return false;
+        DependencyObject parent = card;
+        while (parent != null && !(parent is ListBoxItem))
+            parent = LogicalTreeHelper.GetParent(parent);
+        var item = parent as ListBoxItem;
+        if (item == null) return false;
+        var list = LogicalTreeHelper.GetParent(item) as ListBox;
+        if (list == null || (expected != null && list != expected) || !VirtualizingPanel.GetIsVirtualizing(list))
+            return false;
+        if (card.IsLoaded)
+            card.BringIntoView();
+        else
+        {
+            list.ScrollIntoView(item);
+            list.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() =>
+            {
+                if (card.IsLoaded) card.BringIntoView();
+            }));
+        }
+        return true;
     }
 
     private static FrameworkElement FindDescendantByTag(DependencyObject root, string tag)

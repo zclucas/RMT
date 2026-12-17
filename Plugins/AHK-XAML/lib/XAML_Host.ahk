@@ -3139,19 +3139,33 @@ class XAMLHost {
     }
 
     ; 首帧就使用已排队的颜色；保留队列，Loaded 时仍同步引擎/应用级资源。
-    ; 只传主题色，避免每个颜色都在 AHK 中扫描、复制整份 XAML。
+    ; 只传主题色和窗口圆角，避免每个颜色都在 AHK 中扫描、复制整份 XAML。
     _InitialBrushes() {
         colors := ""
         for item in this._updateQueue {
             if (item.type == "batch") {
                 for entry in item.arr {
-                    if (entry.ControlName == "Resource" && SubStr(entry.Value, 1, 1) == "#")
+                    if (entry.ControlName == "Resource" && (SubStr(entry.Value, 1, 1) == "#" || entry.PropertyName == "WindowRadius"))
                         colors .= entry.PropertyName "=" entry.Value ";"
                 }
-            } else if (item.ctrl == "Resource" && SubStr(item.val, 1, 1) == "#")
+            } else if (item.ctrl == "Resource" && (SubStr(item.val, 1, 1) == "#" || item.prop == "WindowRadius"))
                 colors .= item.prop "=" item.val ";"
         }
         return colors
+    }
+
+    ; 让引擎解析窗口的同时在 AHK 准备初值。LoadedHwnd 可能在 Show 内重入，
+    ; 填充结束前不公布句柄，所有 Update 仍走同一份首帧队列。
+    ShowWithFill(fill) {
+        this._deferredLoad := ""
+        try {
+            this.Show()
+            fill.Call()
+        } finally {
+            payload := this.DeleteProp("_deferredLoad")
+            if (payload != "")
+                XAMLHost._DispatchPayload(payload)
+        }
     }
 
     Show(assetPath := "") {
@@ -3455,7 +3469,12 @@ class XAMLHost {
             return 1
         }
 
+        initSent := false
         if (ctrlName == "Window" && eventName == "LoadedHwnd") {
+            if (instance.HasOwnProp("_deferredLoad")) {
+                instance._deferredLoad := payload
+                return 1
+            }
             ; 主窗补发后，迟到的同一条通知不能重复初始化或重置回调计数。
             loadedHwnd := Integer(parts[5])
             if (instance.HasOwnProp("_lastLoadedHwnd") && instance._lastLoadedHwnd == loadedHwnd)
@@ -3503,9 +3522,15 @@ class XAMLHost {
                     collect := !instance.Collecting()
                     if (collect)
                         instance.BeginCollect()
+                    ; 大宏的初值可能有数百万字符。单独保留，避免每次追加标题栏属性都复制整份数据。
+                    initial := ""
                     try {
-                        if (batch.Length)
-                            try instance.BatchUpdate(batch)
+                        if (batch.Length) {
+                            if (collect) {
+                                try initial := instance._BuildBatchPayload(batch)
+                            } else
+                                try instance.BatchUpdate(batch)
+                        }
                         ; 控件样式（xaml.components）中固定写入的 FontSize 不参与 XAML 字符串替换；
                         ; 与主题滑条行为一致：开窗后按主题下限再夹取一次，重启后生效。
                         if (!instance.IsFontScaleSkipped()) {
@@ -3519,8 +3544,14 @@ class XAMLHost {
                             }
                         }
                     } finally {
-                        if (collect)
-                            instance.SendRaw("Window|InitialBatch`n" instance.EndCollect())
+                        if (collect) {
+                            ; 没有加载回调时，初值和完成标记共用一次 IPC，避免两次消息之间重新布局。
+                            initSent := !instance.events.Has("Window") || !instance.events["Window"].Has("LoadedHwnd")
+                            cmds := instance.EndCollect()
+                            if (initSent)
+                                cmds .= "`nWindow|InitialUpdateComplete|"
+                            instance.SendRaw("Window|InitialBatch`n" initial cmds)
+                        }
                     }
                 }
             }
@@ -3589,7 +3620,7 @@ class XAMLHost {
             instance._pendingLoadedCallbacks := 0
             for matchName in matchNames
                 instance._pendingLoadedCallbacks += instance.events[ctrlName][matchName].Length
-            if (!instance._pendingLoadedCallbacks)
+            if (!instance._pendingLoadedCallbacks && !initSent)
                 instance.Update("Window", "InitialUpdateComplete", "")
         }
         if (!IsSet(XAML_ENABLE_LOGGING) || XAML_ENABLE_LOGGING)

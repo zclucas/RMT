@@ -49,7 +49,9 @@
         ; 树重建后按缓存断点串重放标记（Render 前设字段，Render 读字段渲染 Brk_）
         this._ApplyBreakpoints(this._bpStr)
         this.MacroTreeViewCon.Opt("+Redraw")
-        this._UpdateCodeMinimap()
+        ; 独立窗口首次显示后由引擎通知绘制缩略图。已打开的窗口和侧栏照常刷新。
+        if (this._sideMode || this.ui.wpfHwnd)
+            this._UpdateCodeMinimap()
     }
 
     RefreshTree(itemID) {
@@ -80,8 +82,7 @@
     }
 
     TreeAddBranch(root, cmdStr) {
-        paramArr := StrSplit(cmdStr, "_")
-        cmdText := paramArr[1]
+        cmdText := StrSplit(cmdStr, "_", , 2)[1]
 
         Cmd := GetCommandKey(GetCmdOnlyText(cmdText))
         if (SubStr(cmdText, 1, 2) == "🚫" && Cmd != "区块注释")
@@ -99,7 +100,7 @@
         ; 避免重複建立相同命令的分支
         ParentID := this.MacroTreeViewCon.GetParent(root)
         while (ParentID) {
-            if (StrSplit(this.MacroTreeViewCon.GetText(ParentID), "_")[1] == cmdText)
+            if (StrSplit(this.MacroTreeViewCon.GetText(ParentID), "_", , 2)[1] == cmdText)
                 return
             ParentID := this.MacroTreeViewCon.GetParent(ParentID)
         }

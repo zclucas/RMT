@@ -38,6 +38,10 @@
         this._BindTreeUiEvent(this.menuDeleteName, "Click", (*) => this.ContentMenuHandler(GetLang("删除")))
         this._BindTreeUiEvent(this.menuBranchDeleteName, "Click", (*) => this.ContentMenuHandler(GetLang("删除")))
         this._BindTreeUiEvent(this.menuBlankPasteName, "Click", (*) => this.ContentMenuHandler(GetLang("粘贴")))
+        if (!this._sideMode) {
+            this.ui.OnEvent("Window", "MacroCommand", ObjBindMethod(this, "_OnMacroCommand"))
+            return
+        }
         for index, value in this.CMDStrArr {
             this._BindTreeUiEvent(this.menuInsertNextPrefix index, "Click", this.ContentMenuHandler.Bind(this, "Next_" value))
             this._BindTreeUiEvent(this.menuInsertFavPrefix index, "Click", this.ContentMenuHandler.Bind(this, "Next_" value))
@@ -45,8 +49,6 @@
             if (this.HasProp("menuBlankInsertFavPrefix") && this.menuBlankInsertFavPrefix != "")
                 this._BindTreeUiEvent(this.menuBlankInsertFavPrefix index, "Click", this.ContentMenuHandler.Bind(this, "Root_" value))
             this._BindTreeUiEvent(this.menuBranchAddPrefix index, "Click", this.ContentMenuHandler.Bind(this, "Add_" value))
-            if (!this._sideMode)
-                this._BindTreeUiEvent("MenuBranchInsertFav_" index, "Click", this.ContentMenuHandler.Bind(this, "Add_" value))
         }
     }
 
@@ -168,52 +170,66 @@
         return XAMLHost.PopupFontSizeDeclared()
     }
 
-    ; 指令子菜单项 + 图标（useCategories 为 true 时按 CmdCategory 分组为二级子菜单）
-    _AddCmdMenuItems(parentMi, namePrefix, useCategories := false) {
-        if (!useCategories || !this.HasProp("CmdCategory") || !IsObject(this.CmdCategory) || this.CmdCategory.Length == 0) {
-            for index, value in this.CMDStrArr {
-                this._AppendCmdMenuItem(parentMi, namePrefix, index, value)
-            }
+    ; 独立编辑器只构建当前右键菜单。三处共用分类数据，收藏每次按最新状态生成。
+    _PrepareCmdMenu(menuName) {
+        if (menuName == this.ctxMenuName)
+            all := "MenuInsertNextCmd", fav := "MenuInsertFavCmd", action := "Next"
+        else if (menuName == this.branchCtxMenuName)
+            all := "MenuBranchAddCmd", fav := "MenuBranchInsertFavCmd", action := "Add"
+        else if (menuName == this.blankCtxMenuName)
+            all := "MenuBlankInsertCmd", fav := "MenuBlankInsertFavCmd", action := "Root"
+        else
             return
+        if (!this._loadedCmdMenus.Has(all)) {
+            if (this._cmdMenuRows == "")
+                this._cmdMenuRows := this._BuildCmdMenuRows()
+            this.ui.Update(all, "MacroCommands", action this._cmdMenuRows)
+            this._loadedCmdMenus[all] := true
         }
-        keyToIdx := Map()
-        nameToIdx := Map()
-        for index, value in this.CMDStrArr {
-            nameToIdx[value] := {idx: index, val: value}
-            keyToIdx[GetCommandKey(value)] := {idx: index, val: value}
+        rows := ""
+        for index, label in this.CMDStrArr {
+            if (this._favSet.Has(GetCommandKey(label)))
+                rows .= this._CmdMenuRow(index, label, "")
         }
-        placed := Map()
-        for _, cat in this.CmdCategory {
-            catItems := []
-            for _, cmdKey in cat.cmds {
-                matched := ""
-                if (this.HasMethod("_CmdConfigOf")) {
-                    cfg := this._CmdConfigOf(cmdKey)
-                    if (IsObject(cfg) && nameToIdx.Has(cfg.name))
-                        matched := nameToIdx[cfg.name]
-                }
-                if (!IsObject(matched) && keyToIdx.Has(cmdKey))
-                    matched := keyToIdx[cmdKey]
-                if (IsObject(matched)) {
-                    catItems.Push(matched)
-                    placed[matched.idx] := true
-                }
-            }
-            if (catItems.Length == 0)
-                continue
-            catMi := parentMi.Add("MenuItem").Header(GetLang(cat.name))
-            for _, item in catItems {
-                this._AppendCmdMenuItem(catMi, namePrefix, item.idx, item.val)
-            }
-        }
+        if (rows == "")
+            rows := "`n0|||" GetLang("暂无收藏指令")
+        this.ui.Update(fav, "MacroCommands", action rows)
     }
 
-    _AppendCmdMenuItem(parentMi, namePrefix, index, value) {
-        mi := parentMi.Add("MenuItem").Name(namePrefix index).Header(value)
-        iconRel := this.CmdIconFileMap.Has(value) ? this.CmdIconFileMap[value] : ""
-        if (iconRel != "") {
-            full := RmtPaths.App(iconRel)
-            if (FileExist(full))
-                mi.Tag(RmtPaths.ImageSource(full))
+    _BuildCmdMenuRows() {
+        byName := Map(), byKey := Map(), rows := ""
+        for index, label in this.CMDStrArr {
+            byName[label] := index
+            byKey[GetCommandKey(label)] := index
         }
+        for cat in this.CmdCategory {
+            category := GetLang(cat.name)
+            for key in cat.cmds {
+                cfg := this._CmdConfigOf(key)
+                index := IsObject(cfg) ? byName.Get(cfg.name, 0) : 0
+                if (!index)
+                    index := byKey.Get(key, 0)
+                if (index)
+                    rows .= this._CmdMenuRow(index, this.CMDStrArr[index], category)
+            }
+        }
+        if (rows == "") {
+            for index, label in this.CMDStrArr
+                rows .= this._CmdMenuRow(index, label, "")
+        }
+        return rows
+    }
+
+    _CmdMenuRow(index, label, category) {
+        rel := this.CmdIconFileMap.Get(label, "")
+        icon := rel != "" && FileExist(RmtPaths.App(rel)) ? RmtPaths.AppImage(rel) : ""
+        return "`n" index "|" category "|" icon "|" label
+    }
+
+    _OnMacroCommand(state, *) {
+        if (this._closed || !RegExMatch(state.Get("MacroCommand", ""), "^(Next|Add|Root)_([0-9]+)$", &m))
+            return
+        index := Integer(m[2])
+        if (this.CMDStrArr.Has(index))
+            this.ContentMenuHandler(m[1] "_" this.CMDStrArr[index])
     }

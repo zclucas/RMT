@@ -23,13 +23,14 @@
             .Background("Transparent").Foreground("{DynamicResource TextMain}")
             .FontSize(miniFs)
             .BorderThickness("0").Padding("2,4")
-            .VirtualizingPanel_IsVirtualizing("False")
+            .VirtualizingPanel_IsVirtualizing("True").ScrollViewer_CanContentScroll("True")
             .ScrollViewer_HorizontalScrollBarVisibility("Disabled")
             .ScrollViewer_VerticalScrollBarVisibility("Hidden")
             .InjectResources(lbStyle)
     }
 
     _OnToggleMinimap(*) {
+        this._minimapJob := ""
         this._minimapVisible := !this._minimapVisible
         this._SyncFoldToggle("BtnMinimap", this._minimapVisible)
         if (IsObject(this.ui)) {
@@ -43,6 +44,7 @@
     _ScheduleMinimapRefresh() {
         if (!this._minimapVisible || this._closed)
             return
+        this._minimapJob := ""
         if (!this.HasProp("_minimapTick"))
             this._minimapTick := ObjBindMethod(this, "_UpdateCodeMinimap")
         SetTimer(this._minimapTick, -30)
@@ -54,81 +56,35 @@
         if (IsObject(this.EditModeCon) && this.EditModeCon.Value != 1)
             return
 
-        items := []
-        this._minimapIds := []
-        this._CollectMinimapItems(0, 0, items)
-
-        try this.ui.Update("MinimapList", "ClearItems", "")
-        maxItems := 400
-        count := Min(items.Length, maxItems)
-        selId := 0
-        try selId := this.MacroTreeViewCon.GetSelection()
-        selIdx := -1
-
-        miniFs := Round(XAMLHost.MacroBodyFontSize() / 4, 1)
-        miniIcon := Max(6, Round(XAMLHost.MacroBodyFontSize() * 0.45))
-        Loop count {
-            it := items[A_Index]
-            this._minimapIds.Push(it.id)
-            if (it.id == selId)
-                selIdx := A_Index - 1
-            indent := it.depth * 6
-            color := it.isBlockHeader ? it.blockHex : this._MinimapColorForCmd(it.text)
-            shortTxt := this._EscapeXmlAttr(it.text)
-            iconXml := ""
-            if (it.icon != "") {
-                iconSrc := RmtPaths.AppImage(it.icon)
-                iconXml := '<Image Grid.Column="1" Source="' this._EscapeXmlAttr(iconSrc) '" Width="' miniIcon '" Height="' miniIcon '" VerticalAlignment="Center" Margin="0,0,2,0"/>'
-            }
-            wrapOpen := ""
-            wrapClose := ""
-            outerBars := ""
-            if (it.blockStack.Length > 0) {
-                topBlk := it.blockStack[it.blockStack.Length]
-                bgHex := "#1A" SubStr(topBlk.hex, 2)
-                blkIndent := topBlk.depth * 6
-                indent := Max(0, indent - blkIndent)
-                wrapOpen := '<Border Margin="' blkIndent ',0,0,0" Background="' bgHex '" BorderBrush="' topBlk.hex '" BorderThickness="2,0,0,0" Padding="1,0,0,0">'
-                wrapClose := '</Border>'
-                Loop it.blockStack.Length - 1 {
-                    ob := it.blockStack[A_Index]
-                    obIndent := ob.depth * 6
-                    outerBars .= '<Border Width="2" HorizontalAlignment="Left" VerticalAlignment="Stretch" Background="' ob.hex '" Margin="' obIndent ',0,0,0" IsHitTestVisible="False"/>'
-                }
-            }
-            innerGrid := '<Grid Margin="' indent ',0,0,0">'
-                . '<Grid.ColumnDefinitions><ColumnDefinition Width="2"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
-                . '<Border Grid.Column="0" Height="' miniIcon '" CornerRadius="1" Background="' color '" VerticalAlignment="Center" Margin="0,0,2,0"/>'
-                . iconXml
-                . '<TextBlock Grid.Column="2" Text="' shortTxt '" FontSize="' XAMLHost.MacroBodyFontSize() '" FontFamily="Consolas, Microsoft YaHei" Foreground="' color '" Opacity="0.9" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">'
-                . '<TextBlock.LayoutTransform><ScaleTransform ScaleX="0.25" ScaleY="0.25"/></TextBlock.LayoutTransform>'
-                . '</TextBlock>'
-                . '</Grid>'
-            bodyXml := wrapOpen . innerGrid . wrapClose
-            if (outerBars != "")
-                bodyXml := '<Grid HorizontalAlignment="Stretch">' outerBars bodyXml '</Grid>'
-            tipTxt := it.HasProp("tipText") && it.tipText != "" ? this._EscapeXmlAttr(it.tipText) : shortTxt
-            tipTxt := StrReplace(StrReplace(tipTxt, "`r", "&#13;"), "`n", "&#10;")
-            xaml := '<ListBoxItem xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Tag="' it.id '" ToolTip="' tipTxt '">'
-                . bodyXml
-                . '</ListBoxItem>'
-            try this.ui.Update("MinimapList", "AddXamlItem", xaml)
-        }
-        if (selIdx >= 0)
-            try this.ui.Update("MinimapList", "SelectedIndex", String(selIdx))
+        ; 分批深度优先遍历。新任务替换旧任务，直到整批完成才同步替换点击索引和预览。
+        bodyFs := XAMLHost.MacroBodyFontSize()
+        first := this.MacroTreeViewCon.GetChild(0)
+        job := {tree: this.MacroTreeViewCon, ui: this.ui, ids: [], rows: "", bodyFs: bodyFs,
+            miniIcon: Max(6, Round(bodyFs * 0.45)), stack: []}
+        if (first)
+            job.stack.Push({id: first, depth: 0, blocks: []})
+        this._minimapJob := job
+        this._BuildMinimapBatch(job)
     }
 
-    _CollectMinimapItems(parentId, depth, outArr, blockStack := "") {
-        if (!IsObject(blockStack))
-            blockStack := []
-        if (outArr.Length >= 400)
+    _BuildMinimapBatch(job) {
+        if (this._minimapJob != job || this._closed || !this._minimapVisible
+            || this.ui != job.ui || this.MacroTreeViewCon != job.tree)
             return
-        child := this.MacroTreeViewCon.GetChild(parentId)
-        while (child) {
+        rows := ""
+        Loop 48 {
+            if (!job.stack.Length || job.ids.Length >= 400)
+                break
+            frame := job.stack.Pop()
+            child := frame.id
+            depth := frame.depth
+            blockStack := frame.blocks
+            if (!job.tree.nodes.Has(child))
+                return this._ScheduleMinimapRefresh()
             txt := ""
             icon := ""
-            try txt := this.MacroTreeViewCon.GetText(child)
-            try icon := this.GetCmdIconStr(txt)
+            try txt := job.tree.GetText(child)
+            try icon := RmtPaths.AppImage(job.tree.nodes[child].icon)
             curStack := blockStack.Clone()
             curHex := curStack.Length > 0 ? curStack[curStack.Length].hex : ""
             isHeader := false
@@ -161,13 +117,36 @@
             for idx, part in tipParts {
                 tipText .= (idx > 1 ? "`n──────────`n" : "") . part
             }
-            outArr.Push({id: child, depth: depth, text: txt, icon: icon, blockHex: curHex, blockStack: curStack, isBlockHeader: isHeader, tipText: tipText})
-            if (outArr.Length >= 400)
-                return
-            if (this.MacroTreeViewCon.GetChild(child))
-                this._CollectMinimapItems(child, depth + 1, outArr, curStack)
-            child := this.MacroTreeViewCon.GetNext(child)
+            job.ids.Push(child)
+            color := isHeader ? curHex : this._MinimapColorForCmd(txt)
+            bands := ""
+            for block in curStack
+                bands .= (bands == "" ? "" : ",") block.depth block.hex
+            ; 名称与提示可含竖线、换行和实体，先转义再按字段发送。
+            label := StrReplace(EscapeXamlXml(txt), "|", "&#124;")
+            tip := tipText != txt ? EscapeXamlXml(tipText) : ""
+            rows .= "`n" child "|" depth "|" job.miniIcon "|" job.bodyFs "|" color "|" icon "|" bands "|"
+                . StrReplace(label, "`n", "&#10;") "|" StrReplace(tip, "`n", "&#10;")
+            sibling := job.tree.GetNext(child)
+            if (sibling)
+                job.stack.Push({id: sibling, depth: depth, blocks: blockStack})
+            sub := job.tree.GetChild(child)
+            if (sub)
+                job.stack.Push({id: sub, depth: depth + 1, blocks: curStack})
         }
+        if (this._minimapJob != job || this._closed)
+            return
+        job.rows .= rows
+        if (job.stack.Length && job.ids.Length < 400) {
+            SetTimer(ObjBindMethod(this, "_BuildMinimapBatch", job), -1)
+            return
+        }
+        this._minimapJob := ""
+        if (IsObject(this.EditModeCon) && this.EditModeCon.Value != 1)
+            return
+        ; 仅用户点击预览才定位正文，后台刷新不能把刚滚动的列表拉回旧选区。
+        this._minimapIds := job.ids
+        try job.ui.Update("MinimapList", "MacroPreview", "-1" job.rows)
     }
 
     _MinimapColorForCmd(text) {
@@ -181,14 +160,6 @@
         if (InStr(text, "按键") || InStr(text, "鼠标") || InStr(text, "移动") || InStr(text, "后台"))
             return "#CE9178"
         return "{DynamicResource TextSub}"
-    }
-
-    _EscapeXmlAttr(str) {
-        str := StrReplace(str, "&", "&amp;")
-        str := StrReplace(str, '"', "&quot;")
-        str := StrReplace(str, "<", "&lt;")
-        str := StrReplace(str, ">", "&gt;")
-        return str
     }
 
     _OnMinimapSelectionChanged(ctrlName, value, *) {

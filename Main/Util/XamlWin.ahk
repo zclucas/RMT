@@ -430,12 +430,13 @@ class XamlWin {
     }
 
     ; fill：Show 前入队内容的回调（Func / BoundFunc / 有 Call 的对象）
-    static Open(ui, fill := "", ownerHwnd := "", waitMs := 0) {
+    ; parallelFill 仅用于填充过程不需要窗口句柄、也不改变 XAML 和事件表的窗口。
+    static Open(ui, fill := "", ownerHwnd := "", waitMs := 0, parallelFill := false) {
         if (!IsObject(ui))
             return false
         RmtTaskbarIdentity.Prepare(ui)
         XamlWin.QueueTheme(ui)
-        if (fill != "") {
+        if (!parallelFill && fill != "") {
             try {
                 if (HasMethod(fill, "Call"))
                     fill.Call()
@@ -455,7 +456,10 @@ class XamlWin {
         ; Applying it after reveal changes z-order/activation and produces visible flashes.
         if (ownerHwnd != "")
             ui.ownerHwnd := ownerHwnd
-        ui.Show()
+        if (parallelFill)
+            ui.ShowWithFill(fill)
+        else
+            ui.Show()
         ok := XamlWin.WaitHwnd(ui, ownerHwnd, waitMs)
         if (ok && ui.HasProp("_modalStack"))
             XamlWin._ArmModalGuard(ui)

@@ -134,7 +134,7 @@
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
             . '<Border x:Name="Bd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="4" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">'
             . '<StackPanel Orientation="Horizontal" VerticalAlignment="Center">'
-            . '<Image Source="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Width="' col.rowIcon '" Height="' col.rowIcon '" Margin="0,0,' col.gap ',0" RenderOptions.BitmapScalingMode="HighQuality" SnapsToDevicePixels="True"/>'
+            . '<Image x:Name="RmtCmdIcon" Width="' col.rowIcon '" Height="' col.rowIcon '" Margin="0,0,' col.gap ',0" RenderOptions.BitmapScalingMode="HighQuality" SnapsToDevicePixels="True"/>'
             . '<TextBlock Text="{TemplateBinding Content}" FontSize="' XAMLHost.MacroBodyFontSize() '" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextMain}"/>'
             . '</StackPanel>'
             . '</Border><ControlTemplate.Triggers>'
@@ -154,7 +154,20 @@
             . '</Grid><ControlTemplate.Triggers>'
             . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hover" Property="BorderBrush" Value="{DynamicResource OutlineStroke}"/></Trigger>'
             . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
-        return fold recordBtn okBtn modeTab graphFloat sbThumb sbV sbH svStyle svImplicit cmdRow catHead
+        arrow := '<ControlTemplate x:Key="RmtCardArrow" TargetType="Button">'
+            . '<Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="3"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>'
+            . '<ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/></Trigger></ControlTemplate.Triggers>'
+            . '</ControlTemplate>'
+        badge := '<Style x:Key="RmtSplitBadge" TargetType="Button">'
+            . '<Setter Property="Width" Value="16"/><Setter Property="Height" Value="16"/>'
+            . '<Setter Property="Margin" Value="0,2,3,0"/><Setter Property="Padding" Value="0"/>'
+            . '<Setter Property="HorizontalAlignment" Value="Right"/><Setter Property="VerticalAlignment" Value="Top"/>'
+            . '<Setter Property="Cursor" Value="Hand"/><Setter Property="Focusable" Value="False"/>'
+            . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
+            . '<Border x:Name="Bd" Background="Transparent" CornerRadius="2"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>'
+            . '<ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/></Trigger></ControlTemplate.Triggers>'
+            . '</ControlTemplate></Setter.Value></Setter></Style>'
+        return fold recordBtn okBtn modeTab graphFloat sbThumb sbV sbH svStyle svImplicit cmdRow catHead arrow badge
     }
 
     _AddEditFoldBtn(bar, name, glyph, tip, isToggle := false, danger := false) {
@@ -291,6 +304,8 @@
     _BuildAndShow(CommandStr, ShowSaveBtn) {
         global MySoftData
         this._closed := false
+        this._cmdMenuRows := ""
+        this._loadedCmdMenus := Map()
         this.Gui := MacroEditGuiFacade(this)
         title := this.ParentTile GetLang("宏指令编辑器")
         this._title := title
@@ -344,11 +359,8 @@
             .InjectResources(this._ContextMenuScrollStyle()).InjectResources(this._MenuItemSubmenuStyle(false, true))
         this._ApplyCtxMenuTheme(treeCtx)
         ; 插入收藏指令、插入指令 | 编辑、复制、粘贴、删除 | 跳过、调试起点、断点 | 打包为区块、移除区块
-        miInsertFav := treeCtx.Add("MenuItem").Name("MenuInsertFavCmd").Header(GetLang("插入收藏指令"))
-        miInsertFav.Add("MenuItem").Name("MenuInsertFavEmpty").Header(GetLang("暂无收藏指令")).IsEnabled("False").Visibility("Collapsed")
-        this._AddCmdMenuItems(miInsertFav, "MenuInsertFav_")
-        miInsertNext := treeCtx.Add("MenuItem").Name("MenuInsertNextCmd").Header(GetLang("插入指令"))
-        this._AddCmdMenuItems(miInsertNext, "MenuInsertNext_", true)
+        treeCtx.Add("MenuItem").Name("MenuInsertFavCmd").Header(GetLang("插入收藏指令"))
+        treeCtx.Add("MenuItem").Name("MenuInsertNextCmd").Header(GetLang("插入指令"))
         treeCtx.Add("Separator")
         treeCtx.Add("MenuItem").Name("MenuEditCmd").Header(GetLang("编辑"))
         treeCtx.Add("MenuItem").Name("MenuCopyCmd").Header(GetLang("复制") " (Ctrl+C)")
@@ -368,11 +380,8 @@
         branchCtx := branchCtxHost.Add("Border.ContextMenu").Add("ContextMenu").Name("BranchCtxMenu").MinWidth("180").Placement("MousePoint")
             .InjectResources(this._ContextMenuScrollStyle()).InjectResources(this._MenuItemSubmenuStyle(false, true))
         this._ApplyCtxMenuTheme(branchCtx)
-        miBranchFav := branchCtx.Add("MenuItem").Name("MenuBranchInsertFavCmd").Header(GetLang("插入收藏指令"))
-        miBranchFav.Add("MenuItem").Name("MenuBranchInsertFavEmpty").Header(GetLang("暂无收藏指令")).IsEnabled("False").Visibility("Collapsed")
-        this._AddCmdMenuItems(miBranchFav, "MenuBranchInsertFav_")
-        miAdd := branchCtx.Add("MenuItem").Name("MenuBranchAddCmd").Header(GetLang("插入指令"))
-        this._AddCmdMenuItems(miAdd, "MenuBranchAdd_", true)
+        branchCtx.Add("MenuItem").Name("MenuBranchInsertFavCmd").Header(GetLang("插入收藏指令"))
+        branchCtx.Add("MenuItem").Name("MenuBranchAddCmd").Header(GetLang("插入指令"))
         branchCtx.Add("Separator")
         branchCtx.Add("MenuItem").Name("MenuBranchDelete").Header(GetLang("删除"))
 
@@ -380,14 +389,22 @@
         blankCtx := blankCtxHost.Add("Border.ContextMenu").Add("ContextMenu").Name("TreeBlankCtxMenu").MinWidth("180").Placement("MousePoint")
             .InjectResources(this._ContextMenuScrollStyle()).InjectResources(this._MenuItemSubmenuStyle(false, true))
         this._ApplyCtxMenuTheme(blankCtx)
-        miBlankIns := blankCtx.Add("MenuItem").Name("MenuBlankInsertCmd").Header(GetLang("插入指令"))
-        this._AddCmdMenuItems(miBlankIns, "MenuBlankInsert_", true)
-        miBlankFav := blankCtx.Add("MenuItem").Name("MenuBlankInsertFavCmd").Header(GetLang("插入收藏指令"))
-        miBlankFav.Add("MenuItem").Name("MenuBlankInsertFavEmpty").Header(GetLang("暂无收藏指令")).IsEnabled("False").Visibility("Collapsed")
-        this._AddCmdMenuItems(miBlankFav, "MenuBlankInsertFav_")
+        blankCtx.Add("MenuItem").Name("MenuBlankInsertCmd").Header(GetLang("插入指令"))
+        blankCtx.Add("MenuItem").Name("MenuBlankInsertFavCmd").Header(GetLang("插入收藏指令"))
         blankCtx.Add("MenuItem").Name("MenuBlankPasteCmd").Header(GetLang("粘贴"))
 
-        content := body.Add("Grid")
+        ; 引擎支持分阶段显示时才启用占位层。旧引擎仍直接显示正文。
+        shell := body.Add("Grid").Name("RmtOpeningShell").Visibility("Collapsed").Background("{DynamicResource BgColor}")
+        shell.Cols("228", "*")
+        shell.Rows("56", "*")
+        rail := shell.Add("Border").Grid_RowSpan(2).BorderBrush("{DynamicResource OutlineStroke}").BorderThickness("0,0,1.5,0")
+        rows := rail.Add("StackPanel").Margin("14,16,14,0")
+        for w in [194, 118, 150, 94, 126, 108, 138]
+            rows.Add("Border").HorizontalAlignment("Left").Width(w).Height(14).Margin("0,0,0,18").CornerRadius(5).Background("{DynamicResource TextMain}").Opacity("0.08")
+        bar := shell.Add("Border").Grid_Column(1).BorderBrush("{DynamicResource OutlineStroke}").BorderThickness("0,0,0,1.5")
+        bar.Add("Border").HorizontalAlignment("Left").Margin("16,0,0,0").Width(240).Height(24).CornerRadius(6).Background("{DynamicResource TextMain}").Opacity("0.08")
+
+        content := body.Add("Grid").Name("RmtDeferredContent")
         content.Cols("228", "*")
         content.Rows("56", "*")
 
@@ -427,12 +444,13 @@
 
         view := content.Add("Grid").Grid_Column(1).Grid_Row(1)
         view.Cols("*", "Auto")
-        ; 关虚拟化（注入真实 ListBoxItem，虚拟化会导致插入后滚动条复位）+ 去 ListBoxItem 默认内边距/选中高亮
+        ; 分栏高度不一，按像素滚动；保留原有 ListBoxItem，不回收复用卡片。
         lbStyle := '<Style TargetType="ListBoxItem"><Setter Property="Padding" Value="0"/><Setter Property="Margin" Value="0"/><Setter Property="BorderThickness" Value="0"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><Border x:Name="Bd" Background="Transparent" SnapsToDevicePixels="True"><ContentPresenter/></Border></ControlTemplate></Setter.Value></Setter></Style>'
         view.Add("ListBox").Name("MacroTree").Background("{DynamicResource BgColor}").Foreground("{DynamicResource TextMain}")
             .FontSize(XAMLHost.MacroBodyFontSize())
             .BorderThickness("0").Padding("0")
-            .VirtualizingPanel_IsVirtualizing("False")
+            .SetProp("VirtualizingPanel.CacheLength", "0")
+            .VirtualizingPanel_IsVirtualizing("True").VirtualizingPanel_ScrollUnit("Pixel").ScrollViewer_CanContentScroll("True")
             .ScrollViewer_HorizontalScrollBarVisibility("Auto").ScrollViewer_VerticalScrollBarVisibility("Auto")
             .InjectResources(lbStyle)
         ; 拖拽插入指示线（覆盖在树上，拖拽时定位，不重建树）
@@ -469,10 +487,12 @@
         wh := 'Width="' Round(designWidth * scale) '" Height="' Round(designHeight * scale) '"'
         this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" ' wh)
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
-        this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', this._EditLayoutStyles())
+        this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', this._EditLayoutStyles()
+            . '<sys:Boolean x:Key="RmtMacroEditor">True</sys:Boolean>')
 
         ; === 控件适配器 ===
         this.MacroTreeViewCon := MacroTreeAdapter(this.ui, this.treeName)
+        this.MacroTreeViewCon.compactRows := true
         this.MacroTreeViewCon.cardPad := "0,0,4,0"
         this.MacroTreeViewCon.SetIconMap(this.IconFileByNumber)
         this.MacroEditTextCon := MacroTextBox(this.ui, "MacroText")
@@ -483,7 +503,7 @@
 
         ; === 事件 ===
         this.ui.OnEvent("Window", "Closing", ObjBindMethod(this, "OnWindowClosing"))
-        this.ui.OnEvent("Window", "LoadedHwnd", ObjBindMethod(this, "OnWindowLoad"))
+        this.ui.Update("Window", "Icon", RmtPaths.ImageSource(RmtPaths.Image("Soft\rabit.ico")))
         this.ui.OnEvent("BtnClosePanel", "Click", ObjBindMethod(this, "OnCancelClick"))
         ; §8 帮助/视频占位
         this.ui.OnEvent("BtnCmdHelp", "Click", ObjBindMethod(this, "OnCmdHelpClick"))
@@ -521,6 +541,7 @@
 
         this._BindTreeInteractionEvents()
         this._BindTreeContextMenuEvents()
+        this.ui.OnEvent("Window", "MacroEditorReady", (*) => this._ScheduleMinimapRefresh())
 
         ; 只绑定实际生成的分类和收藏按钮，避免引擎为缺失的控件遍历整棵树。
         for btnName, config in this._cmdButtons {
@@ -550,10 +571,17 @@
         ; WPF ComboBox 默认 SelectedIndex=-1（不自动选第一项），强制选中「逻辑树」
         ; 构建期抑制 SelectionChanged：否则会先 InitTreeView(空) 再被灌树刷第二次 → 闪一下
         this._suppressModeChange := true
-        ; ===== 主题/快捷键同款：先填充内容（Show 前入队，LoadedHwnd 时一次刷入）=====
+        ; 先入队主题，再填充指令树，避免主题更新反复遍历新建的卡片。
+        fill := ObjBindMethod(this, "_FillEditor", CommandStr, ShowSaveBtn)
+        this.ui.asyncCreate := true
+        if (!XamlWin.Open(this.ui, fill, XamlWin.Owner(this), 0, true))
+            this._closed := true
+        this._suppressModeChange := false
+    }
+
+    _FillEditor(CommandStr, ShowSaveBtn) {
         try {
             this.Init(CommandStr, ShowSaveBtn)
-            this._OnSetTreeExpanded(true)
         } catch as e {
             ; 初始化失败会让编辑器空白，属于要能排查的问题
             try RMTLogUi("宏编辑器", "初始化内容失败: " e.Message, RMT_LV_WARN)
@@ -563,9 +591,4 @@
         this._feedbackEditMode := 1
         this._appliedEditMode := 1
         this._SyncModeSeg(1)
-
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this)))
-            this._closed := true
-        ; 等待循环已消费 LoadedHwnd 刷入触发的 SelectionChanged，此时解除抑制
-        this._suppressModeChange := false
     }

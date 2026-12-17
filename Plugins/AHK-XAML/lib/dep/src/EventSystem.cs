@@ -50,7 +50,8 @@ public partial class AhkWpfEngine
     private void BindEvent(string ctrlName, string eventName, int fpsLimit = 0, bool queueLimited = false)
     {
         // Engine notification after the positioned first frame is revealed.
-        if (ctrlName == "Window" && eventName == "PanelPositionReady") return;
+        if (ctrlName == "Window" && (eventName == "PanelPositionReady"
+            || eventName == "MacroEditorReady" || eventName == "MacroCommand")) return;
         if (eventName == "ImageViewChanged") return;
         string eventKey = ctrlName + ":" + eventName;
         object ctrl = ctrlName == "Window" ? (object)win : FindControlByPath(ctrlName);
@@ -319,6 +320,25 @@ public partial class AhkWpfEngine
             {
                 _boundEvents.Remove(eventKey);
                 return;
+            }
+
+            // 宏编辑器一次注册数百个按钮、菜单项和鼠标事件，复用编译好的委托类型。
+            // 限频和拖放仍走下方的专用处理。
+            if (fpsLimit <= 0 && eventName != "Drop")
+            {
+                Type handlerType = evt.EventHandlerType;
+                Delegate handler = null;
+                if (handlerType == typeof(RoutedEventHandler))
+                    handler = new RoutedEventHandler((s, e) => DumpStateWithArgs(ctrlName, eventName, e));
+                else if (handlerType == typeof(System.Windows.Input.MouseButtonEventHandler))
+                    handler = new System.Windows.Input.MouseButtonEventHandler((s, e) => DumpStateWithArgs(ctrlName, eventName, e));
+                else if (handlerType == typeof(System.Windows.Input.MouseEventHandler))
+                    handler = new System.Windows.Input.MouseEventHandler((s, e) => DumpStateWithArgs(ctrlName, eventName, e));
+                if (handler != null)
+                {
+                    evt.AddEventHandler(ctrl, handler);
+                    return;
+                }
             }
 
             var parameters = evt.EventHandlerType.GetMethod("Invoke").GetParameters();
