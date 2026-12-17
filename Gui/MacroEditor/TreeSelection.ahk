@@ -254,7 +254,7 @@
     }
 
     GetCmdIconStr(cmdStr) {
-        paramArr := StrSplit(cmdStr, "_")
+        paramArr := StrSplit(cmdStr, "_", , 2)
         paramArr[1] := GetCmdStr(paramArr[1])
 
         textOnly := RegExReplace(paramArr[1], "\d+")
@@ -263,9 +263,13 @@
             textOnly := GetLang(GetCommandKey(textOnly))
         if (this.CmdIconFileMap.Has(textOnly)) {
             rel := this.CmdIconFileMap[textOnly]
-            full := A_WorkingDir "\" rel
-            if (FileExist(full))
-                return StrReplace(full, "\", "/")
+            if (!this.HasOwnProp("_cmdIconPaths"))
+                this._cmdIconPaths := Map()
+            if (!this._cmdIconPaths.Has(rel)) {
+                full := A_WorkingDir "\" rel
+                this._cmdIconPaths[rel] := FileExist(full) ? StrReplace(full, "\", "/") : ""
+            }
+            return this._cmdIconPaths[rel]
         }
         return ""
     }

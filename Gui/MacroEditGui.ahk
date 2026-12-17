@@ -225,14 +225,6 @@ class MacroEditGui {
 #Include MacroEditor\CommandPalette.ahk
 #Include MacroEditor\WindowLayout.ahk
 
-    OnWindowLoad(state, ctrl, event) {
-        try {
-            XamlWin.OnLoadTheme(this.ui)
-        } catch as e {
-            try RMTLogDiag("宏编辑器", "窗口加载后同步状态失败: " e.Message)
-        }
-    }
-
     ; §8 帮助按钮：打开指令手册（后续可精确跳转到对应指令章节）
     OnCmdHelpClick(state, ctrl, event) {
         OnOpenRmtDoc("#指令手册")
@@ -258,6 +250,7 @@ class MacroEditGui {
         if (IsObject(this._debugToolbar))
             this._debugToolbar.Hide()
         this._debugToolbar := ""
+        this._minimapJob := ""
         this.ui := ""
         this.Gui := ""
         this._closed := true
@@ -331,6 +324,7 @@ class MacroEditGui {
 
     _CloseWindow() {
         ItemMacroEditors.Release(this)
+        this._minimapJob := ""
         this._closed := true
         if (IsObject(this._debugToolbar))
             this._debugToolbar.Hide()
