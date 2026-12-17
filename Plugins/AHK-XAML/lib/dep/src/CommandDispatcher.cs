@@ -33,6 +33,213 @@ using DocumentFormat.OpenXml.Wordprocessing;
 #endif
 public partial class AhkWpfEngine
 {
+    // 同一窗口中的指令行和缩略图共用图标源，不跨窗口保留用户文件。
+    private System.Collections.Generic.Dictionary<string, ImageSource> _macroIcons;
+
+    private Image MacroIcon(string path, double size, double gap)
+    {
+        var icon = new Image { Width = size, Height = size, Margin = new Thickness(0, 0, gap, 0),
+            VerticalAlignment = VerticalAlignment.Center };
+        if (path.Length != 0)
+        {
+            try
+            {
+                if (_macroIcons == null)
+                    _macroIcons = new System.Collections.Generic.Dictionary<string, ImageSource>(StringComparer.OrdinalIgnoreCase);
+                ImageSource source;
+                if (!_macroIcons.TryGetValue(path, out source))
+                {
+                    source = new System.Windows.Media.Imaging.BitmapImage(new Uri(path, UriKind.Absolute));
+                    _macroIcons[path] = source;
+                }
+                icon.Source = source;
+            }
+            catch (Exception) { /* 图标缺失时保留占位和正文。 */ }
+        }
+        return icon;
+    }
+
+    // 首次右键时才创建对应分类，点击仅回传操作和指令序号，不抓取整窗状态。
+    private void SetMacroCommands(MenuItem parent, string data)
+    {
+        var rows = data.Split('\n');
+        string action = rows[0];
+        if (action != "Next" && action != "Root" && action != "Add") return;
+        parent.Items.Clear();
+        MenuItem group = null;
+        for (int i = 1; i < rows.Length; i++)
+        {
+            var fields = rows[i].Split(new[] { '|' }, 4);
+            if (fields.Length != 4) continue;
+            if (fields[1].Length == 0)
+                group = null;
+            else if (group == null || !Equals(group.Header, fields[1]))
+            {
+                group = new MenuItem { Header = fields[1] };
+                parent.Items.Add(group);
+            }
+            var item = new MenuItem { Header = fields[3], IsEnabled = fields[0] != "0" };
+            if (fields[2].Length != 0) item.Tag = fields[2];
+            if (item.IsEnabled)
+            {
+                string command = action + "_" + fields[0];
+                item.Click += (sender, e) => SendToAhkAsync("EVENT|" + winId + "|Window|MacroCommand|"
+                    + BridgeUtil.LengthPrefix(command) + "\n");
+            }
+            (group ?? parent).Items.Add(item);
+        }
+    }
+
+    private int _previewVersion;
+
+    // 缩略图分批绘制，输入事件优先。刷新或关闭后不再追加上一版的行。
+    private void SetMacroPreview(ListBox list, string data)
+    {
+        string[] rows = data.Split('\n');
+        int selected;
+        if (!int.TryParse(rows[0], out selected)) return;
+        int version = ++_previewVersion;
+        list.Items.Clear();
+        int next = 1;
+        Action append = null;
+        append = () =>
+        {
+            if (version != _previewVersion || !list.IsLoaded) return;
+            var budget = System.Diagnostics.Stopwatch.StartNew();
+            while (next < rows.Length)
+            {
+                AddMacroPreview(list, rows[next++]);
+                if (budget.ElapsedMilliseconds >= 5) break;
+            }
+            if (next < rows.Length)
+                list.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, append);
+            else if (selected >= 0 && selected < list.Items.Count && list.SelectedIndex < 0)
+                list.SelectedIndex = selected;
+        };
+        list.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, append);
+    }
+
+    // 缩略图只传递数据，保留 ListBoxItem 的选择、悬停和键盘行为。
+    private void AddMacroPreview(ListBox list, string data)
+    {
+        var f = data.Split(new[] { '|' }, 9);
+        if (f.Length != 9) return;
+        int depth, size;
+        double font;
+        if (!int.TryParse(f[1], out depth) || !int.TryParse(f[2], out size)
+            || !double.TryParse(f[3], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out font)) return;
+        string label = System.Net.WebUtility.HtmlDecode(f[7]);
+        string tip = f[8].Length == 0 ? label : System.Net.WebUtility.HtmlDecode(f[8]);
+        var text = new TextBlock {
+            Text = label, FontFamily = new System.Windows.Media.FontFamily("Consolas, Microsoft YaHei"), FontSize = font,
+            LayoutTransform = new ScaleTransform(0.25, 0.25), Opacity = 0.9,
+            VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis
+        };
+        if (f[4].StartsWith("#", StringComparison.Ordinal))
+            text.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(f[4]));
+        else
+            text.SetResourceReference(TextBlock.ForegroundProperty, "TextSub");
+        var row = new DockPanel { MinHeight = size, Margin = new Thickness(depth * 6, 0, 0, 0) };
+        var bar = new System.Windows.Controls.Border { Width = 2, Height = size, CornerRadius = new CornerRadius(1), VerticalAlignment = VerticalAlignment.Center };
+        bar.SetBinding(System.Windows.Controls.Border.BackgroundProperty, new System.Windows.Data.Binding("Foreground") { Source = text });
+        row.Children.Add(bar);
+        if (f[5].Length > 0)
+            row.Children.Add(MacroIcon(f[5], size, 2));
+        row.Children.Add(text);
+        FrameworkElement content = row;
+        if (f[6].Length != 0)
+        {
+            // 每层区块保留一条色带，最内层另带半透明底色。
+            var layers = new Grid();
+            string[] bands = f[6].Split(',');
+            for (int i = 0; i < bands.Length; i++)
+            {
+                int hash = bands[i].IndexOf('#'), level;
+                if (hash <= 0 || !int.TryParse(bands[i].Substring(0, hash), out level)) continue;
+                var color = (Color)ColorConverter.ConvertFromString(bands[i].Substring(hash));
+                var band = new System.Windows.Controls.Border { BorderThickness = new Thickness(2, 0, 0, 0),
+                    Margin = new Thickness(level * 6, 0, 0, 0), BorderBrush = new SolidColorBrush(color) };
+                if (i == bands.Length - 1)
+                {
+                    color.A = 0x1A;
+                    band.Background = new SolidColorBrush(color);
+                    row.Margin = new Thickness(Math.Max(0, depth - level) * 6 + 1, 0, 0, 0);
+                    band.Child = row;
+                }
+                layers.Children.Add(band);
+            }
+            content = layers;
+        }
+        var item = new ListBoxItem { Tag = f[0], ToolTip = tip, Content = content };
+        list.Items.Add(item);
+        ApplyUiMetricsTo(item);
+    }
+
+    // AddXamlItem 和 InsertXamlItem 都在注册子控件名之前补全指令行，包括嵌套的分栏。
+    private void CompleteMacroCard(StackPanel panel)
+    {
+        if (panel == null || !panel.Name.StartsWith("CardInner_", StringComparison.Ordinal)) return;
+        var tag = panel.Tag as string;
+        if (tag == null || !tag.StartsWith("RmtCard|", StringComparison.Ordinal)) return;
+        var fields = tag.Split(new[] { '|' }, 5);
+        int flags;
+        if (fields.Length != 5 || !int.TryParse(fields[1], out flags)) return;
+        panel.ClearValue(FrameworkElement.TagProperty);
+        string id = panel.Name.Substring("CardInner_".Length);
+        panel.Children.Add(MacroIcon(fields[2], 16, 4));
+        AddMacroMarker(panel, "Dbg_" + id, 14, (flags & 1) != 0);
+        AddMacroMarker(panel, "Cur_" + id, 10, (flags & 2) != 0);
+        AddMacroMarker(panel, "Brk_" + id, 10, (flags & 4) != 0);
+        var text = new TextBlock { Name = "Txt_" + id, Text = fields[4],
+            VerticalAlignment = VerticalAlignment.Center, FontFamily = new System.Windows.Media.FontFamily(fields[3]) };
+        text.SetResourceReference(TextBlock.ForegroundProperty, "TextMain");
+        text.SetBinding(TextBlock.FontSizeProperty, new System.Windows.Data.Binding("FontSize") {
+            RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.FindAncestor, typeof(ListBox), 1)
+        });
+        panel.Children.Add(text);
+    }
+
+    // 保留增量更新所需的具名容器，第一次可见时才构建矢量图形。
+    private static void AddMacroMarker(StackPanel panel, string name, double width, bool visible)
+    {
+        var marker = new Grid { Name = name, Width = width, Height = 12, Margin = new Thickness(0, 0, 4, 0),
+            VerticalAlignment = VerticalAlignment.Center, Visibility = visible ? Visibility.Visible : Visibility.Collapsed };
+        marker.IsVisibleChanged += ShowMacroMarker;
+        panel.Children.Add(marker);
+    }
+
+    private static void ShowMacroMarker(object sender, DependencyPropertyChangedEventArgs args)
+    {
+        if (!(bool)args.NewValue) return;
+        var marker = (Grid)sender;
+        marker.IsVisibleChanged -= ShowMacroMarker;
+        System.Windows.Shapes.Shape shape;
+        if (marker.Name.StartsWith("Brk_", StringComparison.Ordinal))
+        {
+            shape = new System.Windows.Shapes.Ellipse { Width = 9, Height = 9 };
+            shape.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "ErrorColor");
+        }
+        else if (marker.Name.StartsWith("Cur_", StringComparison.Ordinal))
+        {
+            shape = new System.Windows.Shapes.Path { Width = 9, Height = 11, Stretch = Stretch.Uniform,
+                Data = Geometry.Parse("M 0,0 L 9,5.5 L 0,11 Z") };
+            shape.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "Accent");
+        }
+        else
+        {
+            shape = new System.Windows.Shapes.Path { Width = 13, Height = 11, Stretch = Stretch.Uniform,
+                Data = Geometry.Parse("M 1.5,2 L 10.2,2 L 14.2,6 L 10.2,10 L 1.5,10 Z"), StrokeThickness = 1.8,
+                Fill = Brushes.Transparent, StrokeLineJoin = PenLineJoin.Round,
+                StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
+            shape.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "Accent");
+        }
+        shape.HorizontalAlignment = HorizontalAlignment.Center;
+        shape.VerticalAlignment = VerticalAlignment.Center;
+        shape.IsHitTestVisible = false;
+        marker.Children.Add(shape);
+    }
+
+
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool SetWindowDisplayAffinity(IntPtr hwnd, uint affinity);
 
@@ -635,7 +842,7 @@ public partial class AhkWpfEngine
                 {
                     // 保持动态资源引用，鼠标悬停期间切换主题也能同步更新。
                     if (!object.ReferenceEquals(btn.Background, found))
-                        btn.SetResourceReference(Control.BackgroundProperty, key);
+                        btn.SetResourceReference(System.Windows.Controls.Control.BackgroundProperty, key);
                     return;
                 }
             }
@@ -1516,6 +1723,14 @@ public partial class AhkWpfEngine
                 {
                     SearchCombo.SetItems((ComboBox)ctrl, parts[2]);
                 }
+                else if (parts[1] == "MacroCommands" && ctrl is MenuItem)
+                {
+                    SetMacroCommands((MenuItem)ctrl, parts[2]);
+                }
+                else if (parts[1] == "MacroPreview" && ctrl is ListBox)
+                {
+                    SetMacroPreview((ListBox)ctrl, parts[2]);
+                }
                 else if (parts[1] == "AddXamlItem")
                 {
                     _controlCache.Clear();
@@ -1524,7 +1739,7 @@ public partial class AhkWpfEngine
                         object element = XamlReader.Parse(parts[2]);
                         // Settled chat parts replace their live tail. Drop the old named TextBox
                         // before registering the replacement so long streams do not retain old editors.
-                        var chatPart = ctrl as Border;
+                        var chatPart = ctrl as System.Windows.Controls.Border;
                         if (chatPart != null && parts[0].StartsWith("AiStream_", StringComparison.Ordinal) && chatPart.Child != null)
                             UnregisterNamesRecursive(chatPart.Child);
 
@@ -1533,6 +1748,7 @@ public partial class AhkWpfEngine
                         registerNames = new Action<object>((object obj) =>
                         {
                             if (obj == null || !visited.Add(obj)) return;
+                            CompleteMacroCard(obj as StackPanel);
                             var fe = obj as FrameworkElement;
                             if (fe != null)
                             {
@@ -1631,6 +1847,7 @@ public partial class AhkWpfEngine
                             regNames = new Action<object>((object obj) =>
                             {
                                 if (obj == null || !visited.Add(obj)) return;
+                                CompleteMacroCard(obj as StackPanel);
                                 var fe = obj as FrameworkElement;
                                 if (fe != null && !string.IsNullOrEmpty(fe.Name))
                                 {
@@ -1708,6 +1925,9 @@ public partial class AhkWpfEngine
                 {
                     // 逻辑树卡片：按 Tag 找到卡片并滚到可见（不设 SelectedItem，选中视觉由勾选标记承担）
                     string tagHash = parts[2];
+                    if (tagHash.StartsWith("n", StringComparison.Ordinal) &&
+                        RevealMacroCard(win.FindName("CardBd_" + tagHash) as FrameworkElement, (ListBox)ctrl))
+                        return;
                     foreach (object item in ((ListBox)ctrl).Items)
                     {
                         var lbi = item as ListBoxItem;
@@ -4274,7 +4494,8 @@ public partial class AhkWpfEngine
                 }
                 else if (parts[1] == "BringIntoView" && ctrl is FrameworkElement)
                 {
-                    ((FrameworkElement)ctrl).BringIntoView();
+                    if (!RevealMacroCard((FrameworkElement)ctrl, null))
+                        ((FrameworkElement)ctrl).BringIntoView();
                 }
                 else if (parts[1] == "Invoke" && ctrl is System.Windows.Controls.Primitives.ButtonBase)
                 {
@@ -4615,6 +4836,31 @@ public partial class AhkWpfEngine
             p = next;
         }
         return false;
+    }
+
+    // 虚拟化后，屏幕外的分栏还没有可视树。先定位所属列表项，布局后再滚到具体指令。
+    private static bool RevealMacroCard(FrameworkElement card, ListBox expected)
+    {
+        if (card == null || !card.Name.StartsWith("CardBd_", StringComparison.Ordinal)) return false;
+        DependencyObject parent = card;
+        while (parent != null && !(parent is ListBoxItem))
+            parent = LogicalTreeHelper.GetParent(parent);
+        var item = parent as ListBoxItem;
+        if (item == null) return false;
+        var list = LogicalTreeHelper.GetParent(item) as ListBox;
+        if (list == null || (expected != null && list != expected) || !VirtualizingPanel.GetIsVirtualizing(list))
+            return false;
+        if (card.IsLoaded)
+            card.BringIntoView();
+        else
+        {
+            list.ScrollIntoView(item);
+            list.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() =>
+            {
+                if (card.IsLoaded) card.BringIntoView();
+            }));
+        }
+        return true;
     }
 
     private static FrameworkElement FindDescendantByTag(DependencyObject root, string tag)

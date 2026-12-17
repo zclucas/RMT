@@ -49,7 +49,9 @@
         ; 树重建后按缓存断点串重放标记（Render 前设字段，Render 读字段渲染 Brk_）
         this._ApplyBreakpoints(this._bpStr)
         this.MacroTreeViewCon.Opt("+Redraw")
-        this._UpdateCodeMinimap()
+        ; 独立窗口首次显示后由引擎通知绘制缩略图。已打开的窗口和侧栏照常刷新。
+        if (this._sideMode || this.ui.wpfHwnd)
+            this._UpdateCodeMinimap()
     }
 
     RefreshTree(itemID) {

@@ -29,8 +29,8 @@ internal sealed class RmtFirstFrame
     {
         this.window = window;
         this.startHidden = startHidden;
-        // 主窗完成初始化和渲染后，先于后台列表重排显示。弹窗仍等待定位等后台任务。
-        revealPriority = true.Equals(window.Resources["RmtMainFirstFrame"])
+        // 主窗和宏编辑器完成初始化和渲染后，先于后台列表重排显示。弹窗仍等待定位等后台任务。
+        revealPriority = true.Equals(window.Resources["RmtMainFirstFrame"]) || true.Equals(window.Resources["RmtMacroEditor"])
             ? DispatcherPriority.Loaded : DispatcherPriority.ContextIdle;
         this.beforeReveal = beforeReveal;
         this.afterReveal = afterReveal;

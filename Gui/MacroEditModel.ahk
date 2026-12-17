@@ -1072,9 +1072,8 @@ class MacroTreeAdapter {
         prefix := this._BuildCardPrefixXml(node, depth, colMode, blkMarginLeft)
         cardBg := this._CardBgXml(node, flatIdx, blk)
         skipOp := this._NodeIsSkip(node) ? "0.42" : "1"
-        dbgVis := CmdIsDebug(node.text) ? "Visible" : "Collapsed"
-        curVis := (node.HasProp("debugCur") && node.debugCur) ? "Visible" : "Collapsed"
-        brkVis := (node.HasProp("debugBp") && node.debugBp) ? "Visible" : "Collapsed"
+        ; 前三位分别表示调试起点、当前位置、断点。正文放末尾，可包含分隔符。
+        flags := (CmdIsDebug(node.text) ? 1 : 0) | (node.debugCur ? 2 : 0) | (node.debugBp ? 4 : 0)
         dispText := this._EscapeXml(this._DisplayText(node.text, node))
         dispText := StrReplace(StrReplace(dispText, "`r", "&#13;"), "`n", "&#10;")
         bdAttr := 'CornerRadius="0" BorderThickness="0" Background="' cardBg '"'
@@ -1085,28 +1084,9 @@ class MacroTreeAdapter {
                 bdMargin := blkMarginLeft ',0,0,0'
         }
         xml := '<Border Name="CardBd_' node.id '" Tag="' node.id '" ' bdAttr ' Margin="' bdMargin '" Padding="' this._CardPad() '" HorizontalAlignment="Stretch">'
-            . '<StackPanel Name="CardInner_' node.id '" Orientation="Horizontal" VerticalAlignment="Stretch" MinHeight="28" Opacity="' skipOp '">'
-            . prefix
-        if (node.icon != "")
-            xml .= '<Image Source="' this._EscapeXml(node.icon) '" Width="16" Height="16" Margin="0,0,4,0" VerticalAlignment="Center"/>'
-        else
-            xml .= '<Border Width="16" Height="16" Margin="0,0,4,0"/>'
-        xml .= '<Grid Name="Dbg_' node.id '" Width="14" Height="12" Margin="0,0,4,0" Visibility="' dbgVis '" VerticalAlignment="Center">'
-            . CmdKeyRightIconXaml("{DynamicResource Accent}", 13, 11, "1.8")
-            . '</Grid>'
-        ; 当前位置标记（→）：实心三角，视觉上区别于调试起点的空心键帽；
-        ; 可见性读节点字段 debugCur，保证 Render() 全量重建后仍与字段一致（解 G1）
-        xml .= '<Grid Name="Cur_' node.id '" Width="10" Height="12" Margin="0,0,4,0" Visibility="' curVis '" VerticalAlignment="Center">'
-            . '<Path Width="9" Height="11" Stretch="Uniform" Fill="{DynamicResource Accent}"'
-            . ' Data="M 0,0 L 9,5.5 L 0,11 Z" VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False"/>'
-            . '</Grid>'
-        ; 断点标记（Brk_ 独立通道）：实心小红圆，与 Dbg_（空心键帽）/ Cur_（实心三角）三通道互不干扰；
-        ; 可见性读节点字段 debugBp，保证 Render() 全量重建后仍与字段一致（零文本污染）
-        xml .= '<Grid Name="Brk_' node.id '" Width="10" Height="12" Margin="0,0,4,0" Visibility="' brkVis '" VerticalAlignment="Center">'
-            . '<Ellipse Width="9" Height="9" Fill="{DynamicResource ErrorColor}" VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False"/>'
-            . '</Grid>'
-        xml .= '<TextBlock Name="Txt_' node.id '" Text="' dispText '" VerticalAlignment="Center" Foreground="{DynamicResource TextMain}" FontSize="{Binding FontSize, RelativeSource={RelativeSource AncestorType=ListBox}}" FontFamily="' this._JoyListFont() '"/>'
-        xml .= '</StackPanel></Border>'
+            . '<StackPanel Name="CardInner_' node.id '" Orientation="Horizontal" VerticalAlignment="Stretch" MinHeight="28" Opacity="' skipOp '"'
+            . ' Tag="RmtCard|' flags '|' this._EscapeXml(node.icon) '|' this._JoyListFont() '|' dispText '">'
+            . prefix '</StackPanel></Border>'
         if (IsObject(blk))
             xml := this._WrapOuterBlockBorders(node, blk.blkNode, xml, depth, colMode)
         return xml
