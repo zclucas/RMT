@@ -829,6 +829,8 @@ class Keys
     
     static split(key)
     {
+        if (RegExMatch(key, '^([a-zA-Z0-9_-]+|"[a-zA-Z0-9_.-]+")$'))
+            return [Keys.Key(key, -1)]
         splitKey := ArrayList()
         current := StringBuilder()
         quoted := false
@@ -1863,6 +1865,9 @@ class Toml
     {
         if (this.values.containsKey(key))
             return this.values.get(key)
+        ; 简单字段不存在时，无需拆路径再查同一个键。
+        if (!InStr(key, ".") && !InStr(key, "]"))
+            return !(this.defaults is Java.Null) ? this.defaults.get(key) : Java.Null()
         current := this.values
         _keys := Keys.split(key)
         for k in _keys
@@ -2114,6 +2119,39 @@ class TomlParser
             c := substr(tomlString, i + 1, 1)
             if errs.hasErrors()
                 break
+            ; 单层表（包括带引号的宏路径）沿用 Results 的重复表和冲突检查。
+            if (c == "[" && !inComment && _identifier is Java.Null
+                && RegExMatch(tomlString, 'A)\[(?:[a-zA-Z0-9_-]+|"[a-zA-Z0-9_.-]+")\](?=\r?\n|\z)', &header, i + 1))
+            {
+                _results.startTables(Identifier(header[0], Identifier.Type.TABLE), line)
+                i += header.Len()
+                index.set(i)
+                continue
+            }
+            ; RMT 写出的单行字符串和十进制整数。复杂键、注释、多行和异常转义仍走通用解析器。
+            if (!inComment && _identifier is Java.Null && (i == 0 || SubStr(tomlString, i, 1) == "`n")
+                && RegExMatch(tomlString, 'A)([a-zA-Z0-9_-]+|"[^"\\\r\n]+") = (?:"((?:[^"\\\r\n]++|\\[^\r\n])*+)"|(-?[0-9]+))(?=\r?\n|\z)', &scalar, i + 1))
+            {
+                if (scalar.Len(3))
+                    parsed := Integer(scalar[3])
+                else {
+                    parsed := scalar[2]
+                    if (InStr(parsed, "\")) {
+                        reader := StringValueReaderWriter.STRING_VALUE_READER_WRITER
+                        parsed := reader.replaceSpecialCharacters(reader.replaceUnicodeCharacters(parsed))
+                    }
+                }
+                if !(parsed is Java.Null) {
+                    _results.addValue(scalar[1], parsed, line)
+                    i += scalar.Len()
+                    if (i < len) {
+                        i += SubStr(tomlString, i + 1, 1) == "`r" ? 2 : 1
+                        line.incrementAndGet()
+                    }
+                    index.set(i)
+                    continue
+                }
+            }
             ; isspace 即 Character.isWhitespace 本体，内联省掉每字符一次方法调用
             if (c == '#' && !inComment)
                 inComment := true

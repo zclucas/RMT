@@ -281,15 +281,17 @@ Compat13_ClearRenameJournal(dir, stems) {
 }
 
 ; 只遍历宏表和指令资源里的宏字段，避免改写备注、提示正文和路径。
-Compat_RewriteMacroFiles(dir, rewriteMacro, rewriteBranches, beforeWrite := "", skipFile := "", rewriteBinding := "", rewriteBreakpoints := "") {
+Compat_RewriteMacroFiles(dir, rewriteMacro, rewriteBranches, beforeWrite := "", skipFile := "", rewriteBinding := "", rewriteBreakpoints := "", checkedFiles := "") {
     changed := false
     loop files, dir "\*.toml" {
-        if (A_LoopFileName == skipFile)
+        if (A_LoopFileName == skipFile || (IsObject(checkedFiles) && checkedFiles.Has(A_LoopFileName)))
             continue
         path := A_LoopFileFullPath
         if (A_LoopFileName == "MacroFile.toml") {
             ; 通过 TomlUtil 保留 [[table]] 数组，不能使用 Cfg 的标量存储层写宏表。
-            TomlUtil_Invalidate(path)
+            ; 启动检查在扫描前统一失效，TomlUtil_Write 写回也会失效。
+            if (!IsObject(checkedFiles))
+                TomlUtil_Invalidate(path)
             root := TomlUtil_RootMap(path)
             dirty := false
             for section, fields in root {
@@ -515,12 +517,12 @@ Compat13_UpgradeProfile(dir) {
     Compat13_UpgradeVariableAssignments(dir)
 }
 
-Compat13_UpgradeBuiltinVariables(dir) {
-    return Compat_RewriteMacroFiles(dir, Compat13_RewriteBuiltinCommands, Compat13_RewriteBuiltinData, "", "CommentFile.toml", Compat13_RewriteBuiltinTemplate)
+Compat13_UpgradeBuiltinVariables(dir, checkedFiles := "") {
+    return Compat_RewriteMacroFiles(dir, Compat13_RewriteBuiltinCommands, Compat13_RewriteBuiltinData, "", "CommentFile.toml", Compat13_RewriteBuiltinTemplate, "", checkedFiles)
 }
 
-Compat13_UpgradeWindowBindings(dir) {
-    return Compat_RewriteMacroFiles(dir, (text) => text, Compat13_RewriteWindowBindings, "", "", NormalizeWindowBinding)
+Compat13_UpgradeWindowBindings(dir, checkedFiles := "") {
+    return Compat_RewriteMacroFiles(dir, (text) => text, Compat13_RewriteWindowBindings, "", "", NormalizeWindowBinding, "", checkedFiles)
 }
 
 Compat13_RewriteWindowBindings(data, *) {

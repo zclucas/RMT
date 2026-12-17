@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 // =============================================================================
 // Engine lifecycle & host: Main, RunEngine, window events, state fields
 // =============================================================================
@@ -493,6 +494,40 @@ public partial class AhkWpfEngine
         }
     }
 
+    // 首帧使用最终主题色。只允许颜色和标识符进入 XAML，保留同名的非画刷资源。
+    private static string ApplyInitialBrushes(string data)
+    {
+        if (!data.StartsWith("#BRUSH#", StringComparison.Ordinal)) return data;
+        int end = data.IndexOf(':', 7);
+        int length;
+        if (end < 0 || !int.TryParse(data.Substring(7, end - 7), out length)
+            || length < 0 || length > data.Length - end - 1)
+            throw new FormatException("Invalid initial brush payload");
+        var colors = new System.Collections.Generic.Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (string pair in data.Substring(end + 1, length).Split(';'))
+        {
+            if (!Regex.IsMatch(pair, @"\A\w+=#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?\z")) continue;
+            int eq = pair.IndexOf('=');
+            string key = pair.Substring(0, eq);
+            colors[key] = "<SolidColorBrush x:Key=\"" + key + "\" Color=\"" + pair.Substring(eq + 1) + "\" />";
+        }
+        string xaml = data.Substring(end + 1 + length);
+        if (colors.Count == 0) return xaml;
+        var missing = new System.Collections.Generic.HashSet<string>(colors.Keys);
+        xaml = Regex.Replace(xaml, @"<SolidColorBrush\b[^>]*\bx:Key=""(\w+)""[^>]*/>|x:Key=""(\w+)""", m =>
+        {
+            bool brush = m.Groups[1].Success;
+            string key = m.Groups[brush ? 1 : 2].Value;
+            missing.Remove(key);
+            string value;
+            return brush && colors.TryGetValue(key, out value) ? value : m.Value;
+        });
+        if (missing.Count == 0) return xaml;
+        var extra = new StringBuilder();
+        foreach (string key in missing) extra.Append(colors[key]);
+        return xaml.Replace("</Window.Resources>", extra.ToString() + "</Window.Resources>");
+    }
+
     public void RunEngineInline(string id, string hwndStr, string trackedCsv, string scriptName, string ownerHwndStr, string inlineData, bool isDaemon)
     {
         // ---- 开窗分段计时（诊断用，一行一条）----
@@ -507,7 +542,7 @@ public partial class AhkWpfEngine
         if (waitForInitialUpdates) inlineData = inlineData.Substring(6);
         // Fast path: parse XAML + events directly from the inline data
         string[] parts = inlineData.Split(new[] { "\n---AHK-XAML-EVENTS---\n" }, 2, StringSplitOptions.None);
-        string xamlContent = parts[0];
+        string xamlContent = ApplyInitialBrushes(parts[0]);
         string eventsContent = parts.Length > 1 ? parts[1] : "";
 
         winId = id; ahkHwnd = (IntPtr)long.Parse(hwndStr);
@@ -668,6 +703,7 @@ public partial class AhkWpfEngine
         if (!string.IsNullOrEmpty(eventsContent))
         {
             string[] pairs = eventsContent.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+            _bindingNames = new System.Collections.Generic.Dictionary<string, DependencyObject>();
             foreach (string p in pairs)
             {
                 string evtStr = p;
@@ -689,6 +725,7 @@ public partial class AhkWpfEngine
                 string[] kv = evtStr.Split(new[] { ':' }, 2);
                 if (kv.Length == 2) BindEvent(kv[0], kv[1], limitFps, isQueue);
             }
+            _bindingNames = null;
         }
 
         ApplyNativeOwner(win, ownerHwndStr);

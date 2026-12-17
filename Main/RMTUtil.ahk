@@ -916,7 +916,7 @@ InitFilePath() {
         Compat_WriteVersion(profileDir, Compat_CurrentVersion())
     } else {
         ; 在任何默认宏表写入之前迁移直接覆盖安装的旧方案。
-        Compat_UpgradeDir(profileDir, true)
+        Compat_UpgradeDir(profileDir, true, , true)
     }
 
     if (!DirExist(profileDir "\Images\UseExplain")) {

@@ -40,7 +40,33 @@ Compat_FlushProfile(dir) {
     UIMacroPanelStore.FlushDir(dir)
 }
 
-Compat_UpgradeDir(dir, installed := false, imagePaths := unset) {
+; 只缓存已安装方案启动时的两项幂等迁移。导入、校准、跨版本升级始终全量检查。
+; 规则在同一预览版内变更时递增修订号，语言包会影响旧变量名的识别。
+Compat_StartupSnapshot(dir) {
+    signature := dir "|" RMT_VERSION "|" Compat_CurrentVersion() "|1|" MainSoftData.Lang
+    loop files, LangDir "\*.txt"
+        signature .= "|" A_LoopFileName ":" RmtDownloadManager.FileSha256(A_LoopFileFullPath)
+    files := Map()
+    loop files, dir "\*.toml"
+        files[A_LoopFileName] := RmtDownloadManager.FileSha256(A_LoopFileFullPath)
+    return Map("Context", Map("Signature", signature), "Files", files)
+}
+
+Compat_StartupChecks(dir, cache, &snapshot) {
+    snapshot := Compat_StartupSnapshot(dir)
+    saved := Cfg_Load(cache)
+    skip := Map()
+    if (Cfg_Seg(saved, "Context").Get("Signature", "") == snapshot["Context"]["Signature"]) {
+        previous := Cfg_Seg(saved, "Files")
+        for name, digest in snapshot["Files"] {
+            if (previous.Get(name, "") == digest)
+                skip[name] := true
+        }
+    }
+    return skip
+}
+
+Compat_UpgradeDir(dir, installed := false, imagePaths := unset, startup := false) {
     dir := ResolvePathNoDotDot(dir)
     Compat_FlushProfile(dir)
     version := Compat_ReadVersion(dir)
@@ -81,8 +107,15 @@ Compat_UpgradeDir(dir, installed := false, imagePaths := unset) {
         Compat13_ExpandMoveSerials(dir)
     changed := Compat13_UpgradeWindowCommands(dir) || changed
     ; 同版本预览配置也可能保留旧内置名称；替换幂等，不改变普通文字。
-    changed := Compat13_UpgradeBuiltinVariables(dir) || changed
-    changed := Compat13_UpgradeWindowBindings(dir) || changed
+    skip := ""
+    if (startup && installed && version == Compat_CurrentVersion() && !changed) {
+        cache := A_WorkingDir "\Cache\Compat\Startup.toml"
+        try skip := Compat_StartupChecks(dir, cache, &snapshot)
+        catch
+            skip := ""
+    }
+    changed := Compat13_UpgradeBuiltinVariables(dir, skip) || changed
+    changed := Compat13_UpgradeWindowBindings(dir, skip) || changed
     if (version == "1.2.2" || upgradePreview || upgradeMove || upgradeControls || upgradeOperands)
         changed := Compat13_UpgradeConditionOperands(dir) || changed
     changed := Compat13_UpgradeVariableAssignments(dir) || changed
@@ -95,7 +128,17 @@ Compat_UpgradeDir(dir, installed := false, imagePaths := unset) {
     ; 路径搬迁不是版本升级：同版本包导入也需要定位包内图片。
     loop files, dir "\*.toml" {
         path := A_LoopFileFullPath
+        ; 宏表通常只有引用。避免用标量配置层重复解析整份表，转义键保留原检查。
+        if (startup && A_LoopFileName == "MacroFile.toml") {
+            raw := FileRead(path, "UTF-8")
+            if (!InStr(raw, "SearchImagePath") && !InStr(raw, "\u"))
+                continue
+        }
         for key, value in CfgSection(path, IniImport_Section()) {
+            ; 图片可能在两次启动之间被移动。即使文件命中缓存也检查路径，转义键回退完整解析。
+            if (Type(value) != "String" || (!InStr(value, "\u")
+                && !RegExMatch(value, 'i)"SearchImagePath"\s*:\s*"[^"]')))
+                continue
             data := TryParseCommandData(value)
             if (IsObject(data) && CompatPath(path, data, imagePaths)) {
                 CfgWrite(JSON.stringify(data, 0), path, IniImport_Section(), key)
@@ -104,6 +147,10 @@ Compat_UpgradeDir(dir, installed := false, imagePaths := unset) {
         }
     }
     CfgFlushDir(dir)
+    ; 只记本轮检查前的内容。若迁移改写了文件，下次重新确认，再纳入缓存。
+    if (IsObject(skip) && !changed && skip.Count != snapshot["Files"].Count) {
+        try Cfg_WriteRoot(snapshot, cache)
+    }
     ; 转换与写盘完成后才更新版本，失败时可重新执行。
     if (version == "1.2.2" || upgradePreview || upgradeMove || upgradeControls || upgradeOperands || upgradeAssignments || upgradeKeys) {
         Compat_WriteVersion(dir, Compat_CurrentVersion())

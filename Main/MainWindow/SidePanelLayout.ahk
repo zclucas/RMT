@@ -1,5 +1,5 @@
 
-    ; AI 侧栏的事件绑定。侧栏按需构建（只有当前页签先建），绑定必须跟着建的动作走，
+    ; AI 侧栏的事件绑定。侧栏按需构建（展开时才创建），绑定必须跟着建的动作走，
     ; 否则晚建出来的页签侧栏是死的（按钮不响应、输入框收不到键）。
     ; 统一走 _BindLive：Show 之后注入的控件不在建窗事件表里，引擎侧钩子要靠 BindEvent 现挂。
     _BindAiPanel(t) {
@@ -64,7 +64,7 @@
             return
         }
         this._BindAiPanel(idx)
-        ; 启动时是遍历所有页签发 EnableDropTarget 的，晚建的这一份要单独补
+        ; 首次展开时注册输入框拖放目标。
         try this.ui.Update("AiInput_" idx, "EnableDropTarget", "RmtAiFile")
         try this.ui.Update("AiInputHost_" idx, "EnableDropTarget", "RmtAiFile")
         if (this.aiAssistOpen) {
@@ -119,8 +119,11 @@
         ; 手动切换、展开逻辑树及分组联动收起共用此入口，统一记住最终状态。
         MainSoftData.SidePanelOpen := this.aiAssistOpen
         CfgWrite(this.aiAssistOpen, SettingFile, SettingSection, "SidePanelOpen")
-        if (this.aiAssistOpen)
+        if (this.aiAssistOpen) {
             this._CloseMacroGroupsForRightPanel()
+            if (this._useVirtual.Has(MainSoftData.TableIndex))
+                this._EnsureAiPanel(MainSoftData.TableIndex)
+        }
         ; 宏行模板监听窗口状态，切换侧栏时同步居中，无需重建虚拟列表。
         this.ui.Update("Window", "Tag", this.aiAssistOpen ? "" : "SidePanelClosed")
         this._ApplyAiPanelGlyph()
