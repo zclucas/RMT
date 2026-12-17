@@ -82,8 +82,7 @@
     }
 
     TreeAddBranch(root, cmdStr) {
-        paramArr := StrSplit(cmdStr, "_")
-        cmdText := paramArr[1]
+        cmdText := StrSplit(cmdStr, "_", , 2)[1]
 
         Cmd := GetCommandKey(GetCmdOnlyText(cmdText))
         if (SubStr(cmdText, 1, 2) == "🚫" && Cmd != "区块注释")
@@ -101,7 +100,7 @@
         ; 避免重複建立相同命令的分支
         ParentID := this.MacroTreeViewCon.GetParent(root)
         while (ParentID) {
-            if (StrSplit(this.MacroTreeViewCon.GetText(ParentID), "_")[1] == cmdText)
+            if (StrSplit(this.MacroTreeViewCon.GetText(ParentID), "_", , 2)[1] == cmdText)
                 return
             ParentID := this.MacroTreeViewCon.GetParent(ParentID)
         }

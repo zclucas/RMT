@@ -30,6 +30,7 @@
     }
 
     _OnToggleMinimap(*) {
+        this._minimapJob := ""
         this._minimapVisible := !this._minimapVisible
         this._SyncFoldToggle("BtnMinimap", this._minimapVisible)
         if (IsObject(this.ui)) {
@@ -43,6 +44,7 @@
     _ScheduleMinimapRefresh() {
         if (!this._minimapVisible || this._closed)
             return
+        this._minimapJob := ""
         if (!this.HasProp("_minimapTick"))
             this._minimapTick := ObjBindMethod(this, "_UpdateCodeMinimap")
         SetTimer(this._minimapTick, -30)
@@ -54,48 +56,35 @@
         if (IsObject(this.EditModeCon) && this.EditModeCon.Value != 1)
             return
 
-        items := []
-        this._minimapIds := []
-        this._CollectMinimapItems(0, 0, items)
-
-        rows := ""
-        maxItems := 400
-        count := Min(items.Length, maxItems)
-        selId := 0
-        try selId := this.MacroTreeViewCon.GetSelection()
-        selIdx := -1
-
+        ; 分批深度优先遍历。新任务替换旧任务，直到整批完成才同步替换点击索引和预览。
         bodyFs := XAMLHost.MacroBodyFontSize()
-        miniIcon := Max(6, Round(bodyFs * 0.45))
-        Loop count {
-            it := items[A_Index]
-            this._minimapIds.Push(it.id)
-            if (it.id == selId)
-                selIdx := A_Index - 1
-            color := it.isBlockHeader ? it.blockHex : this._MinimapColorForCmd(it.text)
-            bands := ""
-            for block in it.blockStack
-                bands .= (bands == "" ? "" : ",") block.depth block.hex
-            ; 名称与提示可含竖线、换行和实体，先转义再按字段发送。
-            label := StrReplace(EscapeXamlXml(it.text), "|", "&#124;")
-            tip := it.tipText != it.text ? EscapeXamlXml(it.tipText) : ""
-            rows .= "`n" it.id "|" it.depth "|" miniIcon "|" bodyFs "|" color "|" it.icon "|" bands "|"
-                . StrReplace(label, "`n", "&#10;") "|" StrReplace(tip, "`n", "&#10;")
-        }
-        try this.ui.Update("MinimapList", "MacroPreview", selIdx rows)
+        first := this.MacroTreeViewCon.GetChild(0)
+        job := {tree: this.MacroTreeViewCon, ui: this.ui, ids: [], rows: "", bodyFs: bodyFs,
+            miniIcon: Max(6, Round(bodyFs * 0.45)), stack: []}
+        if (first)
+            job.stack.Push({id: first, depth: 0, blocks: []})
+        this._minimapJob := job
+        this._BuildMinimapBatch(job)
     }
 
-    _CollectMinimapItems(parentId, depth, outArr, blockStack := "") {
-        if (!IsObject(blockStack))
-            blockStack := []
-        if (outArr.Length >= 400)
+    _BuildMinimapBatch(job) {
+        if (this._minimapJob != job || this._closed || !this._minimapVisible
+            || this.ui != job.ui || this.MacroTreeViewCon != job.tree)
             return
-        child := this.MacroTreeViewCon.GetChild(parentId)
-        while (child) {
+        rows := ""
+        Loop 48 {
+            if (!job.stack.Length || job.ids.Length >= 400)
+                break
+            frame := job.stack.Pop()
+            child := frame.id
+            depth := frame.depth
+            blockStack := frame.blocks
+            if (!job.tree.nodes.Has(child))
+                return this._ScheduleMinimapRefresh()
             txt := ""
             icon := ""
-            try txt := this.MacroTreeViewCon.GetText(child)
-            try icon := this.MacroTreeViewCon.nodes[child].icon
+            try txt := job.tree.GetText(child)
+            try icon := job.tree.nodes[child].icon
             curStack := blockStack.Clone()
             curHex := curStack.Length > 0 ? curStack[curStack.Length].hex : ""
             isHeader := false
@@ -128,13 +117,36 @@
             for idx, part in tipParts {
                 tipText .= (idx > 1 ? "`n──────────`n" : "") . part
             }
-            outArr.Push({id: child, depth: depth, text: txt, icon: icon, blockHex: curHex, blockStack: curStack, isBlockHeader: isHeader, tipText: tipText})
-            if (outArr.Length >= 400)
-                return
-            if (this.MacroTreeViewCon.GetChild(child))
-                this._CollectMinimapItems(child, depth + 1, outArr, curStack)
-            child := this.MacroTreeViewCon.GetNext(child)
+            job.ids.Push(child)
+            color := isHeader ? curHex : this._MinimapColorForCmd(txt)
+            bands := ""
+            for block in curStack
+                bands .= (bands == "" ? "" : ",") block.depth block.hex
+            ; 名称与提示可含竖线、换行和实体，先转义再按字段发送。
+            label := StrReplace(EscapeXamlXml(txt), "|", "&#124;")
+            tip := tipText != txt ? EscapeXamlXml(tipText) : ""
+            rows .= "`n" child "|" depth "|" job.miniIcon "|" job.bodyFs "|" color "|" icon "|" bands "|"
+                . StrReplace(label, "`n", "&#10;") "|" StrReplace(tip, "`n", "&#10;")
+            sibling := job.tree.GetNext(child)
+            if (sibling)
+                job.stack.Push({id: sibling, depth: depth, blocks: blockStack})
+            sub := job.tree.GetChild(child)
+            if (sub)
+                job.stack.Push({id: sub, depth: depth + 1, blocks: curStack})
         }
+        if (this._minimapJob != job || this._closed)
+            return
+        job.rows .= rows
+        if (job.stack.Length && job.ids.Length < 400) {
+            SetTimer(ObjBindMethod(this, "_BuildMinimapBatch", job), -1)
+            return
+        }
+        this._minimapJob := ""
+        if (IsObject(this.EditModeCon) && this.EditModeCon.Value != 1)
+            return
+        ; 仅用户点击预览才定位正文，后台刷新不能把刚滚动的列表拉回旧选区。
+        this._minimapIds := job.ids
+        try job.ui.Update("MinimapList", "MacroPreview", "-1" job.rows)
     }
 
     _MinimapColorForCmd(text) {

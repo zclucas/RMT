@@ -515,8 +515,9 @@ public partial class AhkWpfEngine
     }
 
     // 首帧使用最终主题色。只允许颜色和标识符进入 XAML，保留同名的非画刷资源。
-    private static string ApplyInitialBrushes(string data)
+    private static string ApplyInitialBrushes(string data, out CornerRadius radius)
     {
+        radius = new CornerRadius(12);
         if (!data.StartsWith("#BRUSH#", StringComparison.Ordinal)) return data;
         int end = data.IndexOf(':', 7);
         int length;
@@ -526,6 +527,14 @@ public partial class AhkWpfEngine
         var colors = new System.Collections.Generic.Dictionary<string, string>(StringComparer.Ordinal);
         foreach (string pair in data.Substring(end + 1, length).Split(';'))
         {
+            const string prefix = "WindowRadius=CornerRadius:";
+            if (pair.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                // 首次贴靠检测直接使用主题圆角，避免加载后再改变 WindowChrome。
+                try { radius = (CornerRadius)new CornerRadiusConverter().ConvertFromString(pair.Substring(prefix.Length)); }
+                catch { } // 无效值沿用默认圆角
+                continue;
+            }
             if (!Regex.IsMatch(pair, @"\A\w+=#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?\z")) continue;
             int eq = pair.IndexOf('=');
             string key = pair.Substring(0, eq);
@@ -550,7 +559,6 @@ public partial class AhkWpfEngine
 
     public void RunEngineInline(string id, string hwndStr, string trackedCsv, string scriptName, string ownerHwndStr, string inlineData, bool isDaemon)
     {
-        // ---- 开窗分段计时（诊断用，一行一条）----
         // 后台启动标记：AHK 在 inline 数据前加 #HIDDEN#，窗口建好后立刻收起（rmt -min）
         bool startHidden = false;
         if (inlineData.StartsWith("#HIDDEN#", StringComparison.Ordinal))
@@ -562,7 +570,8 @@ public partial class AhkWpfEngine
         if (waitForInitialUpdates) inlineData = inlineData.Substring(6);
         // Fast path: parse XAML + events directly from the inline data
         string[] parts = inlineData.Split(new[] { "\n---AHK-XAML-EVENTS---\n" }, 2, StringSplitOptions.None);
-        string xamlContent = ApplyInitialBrushes(parts[0]);
+        CornerRadius initialRadius;
+        string xamlContent = ApplyInitialBrushes(parts[0], out initialRadius);
         string eventsContent = parts.Length > 1 ? parts[1] : "";
 
         winId = id; ahkHwnd = (IntPtr)long.Parse(hwndStr);
@@ -654,7 +663,7 @@ public partial class AhkWpfEngine
         if (btnPin != null && !(btnPin is System.Windows.Controls.CheckBox))
             btnPin.Click += (s, e) => { win.Topmost = !win.Topmost; };
 
-        win.Resources["BaseWindowRadius"] = new CornerRadius(12);
+        win.Resources["BaseWindowRadius"] = initialRadius;
         if (Application.Current != null) AhkWpfEngine.SetAppResource("BaseWindowRadius", win.Resources["BaseWindowRadius"]);
 
         win.StateChanged += (s, e) =>
@@ -683,18 +692,22 @@ public partial class AhkWpfEngine
             HwndSource.FromHwnd(hwndVal).AddHook(WndProc);
             InstallMonitorContentPassThrough();
             SyncChromeCaption();
-            // Async: 避免 CREATE_WINDOW 的 SendMessage 与 LoadedHwnd 回调互相嵌套死锁
-            SendToAhkAsync("EVENT|" + winId + "|Window|LoadedHwnd|" + hwndVal.ToString() + "\n");
-            UpdateSnapState(win);
-            InheritWindowIconAndTitle(win, ownerHwndStr);
-            // 输入限制（Tag="NumOnly" 等）在视觉树建好后一次挂完，主程序只写声明
-            AttachInputMasks(win);
-            // 换行页签的行横线覆盖层也要等视觉树成型后才找得到
-            RmtTabRowLines.Scan(win);
-            DumpState("Window", "Loaded");
+            firstFrame.LoadAfterShell(() =>
+            {
+                // Async: 避免 CREATE_WINDOW 的 SendMessage 与 LoadedHwnd 回调互相嵌套死锁
+                SendToAhkAsync("EVENT|" + winId + "|Window|LoadedHwnd|" + hwndVal.ToString() + "\n");
+                if (firstFrame.HasShell) win.UpdateLayout();
+                UpdateSnapState(win);
+                InheritWindowIconAndTitle(win, ownerHwndStr);
+                // 输入限制（Tag="NumOnly" 等）在视觉树建好后一次挂完，主程序只写声明
+                AttachInputMasks(win);
+                // 换行页签的行横线覆盖层也要等视觉树成型后才找得到
+                RmtTabRowLines.Scan(win);
+                DumpState("Window", "Loaded");
 #if ENABLE_WEBVIEW
-            InitializeWebView2IfPresent(win);
+                if (hasWebView2) InitializeWebView2IfPresent(win);
 #endif
+            });
         };
         win.Closing += (s, e) =>
         {
@@ -710,6 +723,7 @@ public partial class AhkWpfEngine
         win.Closed += (s, e) =>
         {
             if (_snapStateTimer != null) { _snapStateTimer.Stop(); _snapStateTimer = null; }
+            iconWaiters.Clear();
             XamlDetachAsync();
             ClearLeakedAppImplicitStyles();
             SendToAhkAsync("EVENT|" + winId + "|Window|Closed\n");
@@ -754,7 +768,8 @@ public partial class AhkWpfEngine
         if (hasWebView2)
             ConfigureWebView2CreationProperties(win);
 #endif
-        ShowEngineWindow(win, isDaemon, startHidden);
+        BindPaletteIcons();
+        ShowEngineWindow(win, isDaemon, startHidden, true);
     }
 
     public void RunEngine(string id, string hwndStr, string trackedCsv, string scriptName, string xamlFilePath, string eventsFilePath, string ownerHwndStr = "0", bool isDaemon = false, double? initialUiScale = null, bool? skipUiScale = null)
@@ -2117,7 +2132,7 @@ public partial class AhkWpfEngine
         catch { }
     }
 
-    private void ShowEngineWindow(Window win, bool isDaemon, bool startHidden = false)
+    private void ShowEngineWindow(Window win, bool isDaemon, bool startHidden = false, bool inline = false)
     {
         PrepareWindowUiScale();
         // Set the final app identity before the first Show registers a taskbar button.
@@ -2130,7 +2145,10 @@ public partial class AhkWpfEngine
         Action panelRevealed = () =>
         {
             if (true.Equals(win.Resources["RmtMacroEditor"]))
+            {
                 SendToAhkAsync("EVENT|" + winId + "|Window|MacroEditorReady|\n");
+                StartCardPrefetch(win.FindName("MacroTree") as ListBox);
+            }
             if (win.Resources["RmtPanelPositionPending"] is bool && (bool)win.Resources["RmtPanelPositionPending"])
                 SendToAhkAsync("EVENT|" + winId + "|Window|PanelPositionReady|"
                     + BridgeUtil.LengthPrefix(new WindowInteropHelper(win).Handle.ToInt64().ToString()) + "\n");
@@ -2138,6 +2156,7 @@ public partial class AhkWpfEngine
         try
         {
             firstFrame = new RmtFirstFrame(win, waitForInitialUpdates, startHidden, placeEditor, panelRevealed);
+            if (inline) firstFrame.PrepareShell();
             PlacePanelScreenPosition();
             ApplyTaskbarExStyle(win);
             if (startHidden) win.ShowActivated = false;

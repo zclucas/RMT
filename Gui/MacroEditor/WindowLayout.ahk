@@ -134,7 +134,7 @@
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
             . '<Border x:Name="Bd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="4" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">'
             . '<StackPanel Orientation="Horizontal" VerticalAlignment="Center">'
-            . '<Image Source="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Width="' col.rowIcon '" Height="' col.rowIcon '" Margin="0,0,' col.gap ',0" RenderOptions.BitmapScalingMode="HighQuality" SnapsToDevicePixels="True"/>'
+            . '<Image x:Name="RmtCmdIcon" Width="' col.rowIcon '" Height="' col.rowIcon '" Margin="0,0,' col.gap ',0" RenderOptions.BitmapScalingMode="HighQuality" SnapsToDevicePixels="True"/>'
             . '<TextBlock Text="{TemplateBinding Content}" FontSize="' XAMLHost.MacroBodyFontSize() '" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextMain}"/>'
             . '</StackPanel>'
             . '</Border><ControlTemplate.Triggers>'
@@ -154,7 +154,20 @@
             . '</Grid><ControlTemplate.Triggers>'
             . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hover" Property="BorderBrush" Value="{DynamicResource OutlineStroke}"/></Trigger>'
             . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
-        return fold recordBtn okBtn modeTab graphFloat sbThumb sbV sbH svStyle svImplicit cmdRow catHead
+        arrow := '<ControlTemplate x:Key="RmtCardArrow" TargetType="Button">'
+            . '<Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="3"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>'
+            . '<ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/></Trigger></ControlTemplate.Triggers>'
+            . '</ControlTemplate>'
+        badge := '<Style x:Key="RmtSplitBadge" TargetType="Button">'
+            . '<Setter Property="Width" Value="16"/><Setter Property="Height" Value="16"/>'
+            . '<Setter Property="Margin" Value="0,2,3,0"/><Setter Property="Padding" Value="0"/>'
+            . '<Setter Property="HorizontalAlignment" Value="Right"/><Setter Property="VerticalAlignment" Value="Top"/>'
+            . '<Setter Property="Cursor" Value="Hand"/><Setter Property="Focusable" Value="False"/>'
+            . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
+            . '<Border x:Name="Bd" Background="Transparent" CornerRadius="2"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>'
+            . '<ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/></Trigger></ControlTemplate.Triggers>'
+            . '</ControlTemplate></Setter.Value></Setter></Style>'
+        return fold recordBtn okBtn modeTab graphFloat sbThumb sbV sbH svStyle svImplicit cmdRow catHead arrow badge
     }
 
     _AddEditFoldBtn(bar, name, glyph, tip, isToggle := false, danger := false) {
@@ -380,7 +393,18 @@
         blankCtx.Add("MenuItem").Name("MenuBlankInsertFavCmd").Header(GetLang("插入收藏指令"))
         blankCtx.Add("MenuItem").Name("MenuBlankPasteCmd").Header(GetLang("粘贴"))
 
-        content := body.Add("Grid")
+        ; 引擎支持分阶段显示时才启用占位层。旧引擎仍直接显示正文。
+        shell := body.Add("Grid").Name("RmtOpeningShell").Visibility("Collapsed").Background("{DynamicResource BgColor}")
+        shell.Cols("228", "*")
+        shell.Rows("56", "*")
+        rail := shell.Add("Border").Grid_RowSpan(2).BorderBrush("{DynamicResource OutlineStroke}").BorderThickness("0,0,1.5,0")
+        rows := rail.Add("StackPanel").Margin("14,16,14,0")
+        for w in [194, 118, 150, 94, 126, 108, 138]
+            rows.Add("Border").HorizontalAlignment("Left").Width(w).Height(14).Margin("0,0,0,18").CornerRadius(5).Background("{DynamicResource TextMain}").Opacity("0.08")
+        bar := shell.Add("Border").Grid_Column(1).BorderBrush("{DynamicResource OutlineStroke}").BorderThickness("0,0,0,1.5")
+        bar.Add("Border").HorizontalAlignment("Left").Margin("16,0,0,0").Width(240).Height(24).CornerRadius(6).Background("{DynamicResource TextMain}").Opacity("0.08")
+
+        content := body.Add("Grid").Name("RmtDeferredContent")
         content.Cols("228", "*")
         content.Rows("56", "*")
 
@@ -425,6 +449,7 @@
         view.Add("ListBox").Name("MacroTree").Background("{DynamicResource BgColor}").Foreground("{DynamicResource TextMain}")
             .FontSize(XAMLHost.MacroBodyFontSize())
             .BorderThickness("0").Padding("0")
+            .SetProp("VirtualizingPanel.CacheLength", "0")
             .VirtualizingPanel_IsVirtualizing("True").VirtualizingPanel_ScrollUnit("Pixel").ScrollViewer_CanContentScroll("True")
             .ScrollViewer_HorizontalScrollBarVisibility("Auto").ScrollViewer_VerticalScrollBarVisibility("Auto")
             .InjectResources(lbStyle)
@@ -467,6 +492,7 @@
 
         ; === 控件适配器 ===
         this.MacroTreeViewCon := MacroTreeAdapter(this.ui, this.treeName)
+        this.MacroTreeViewCon.compactRows := true
         this.MacroTreeViewCon.cardPad := "0,0,4,0"
         this.MacroTreeViewCon.SetIconMap(this.IconFileByNumber)
         this.MacroEditTextCon := MacroTextBox(this.ui, "MacroText")
@@ -478,7 +504,6 @@
         ; === 事件 ===
         this.ui.OnEvent("Window", "Closing", ObjBindMethod(this, "OnWindowClosing"))
         this.ui.Update("Window", "Icon", A_WorkingDir "\Images\Soft\rabit.ico")
-        this.ui.OnEvent("Window", "LoadedHwnd", ObjBindMethod(this, "OnWindowLoad"))
         this.ui.OnEvent("BtnClosePanel", "Click", ObjBindMethod(this, "OnCancelClick"))
         ; §8 帮助/视频占位
         this.ui.OnEvent("BtnCmdHelp", "Click", ObjBindMethod(this, "OnCmdHelpClick"))

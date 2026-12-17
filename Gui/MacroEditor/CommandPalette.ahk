@@ -129,7 +129,7 @@
         sv := box.Add("ScrollViewer").Grid_Row(1).VerticalScrollBarVisibility("Auto")
             .HorizontalScrollBarVisibility("Disabled").Padding("0").Margin("0")
             .Style("{StaticResource RmtThemedScrollViewer}")
-        panel := sv.Add("StackPanel").Margin("0,0,6,6")
+        panel := sv.Add("StackPanel").Name("RmtCommandPalette").Margin("0,0,6,6")
 
         favCnt := 0
         for config in this.SubGuiConfig

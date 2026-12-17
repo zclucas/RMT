@@ -64,6 +64,13 @@ public partial class AhkWpfEngine
 
     private void UnregisterNamesRecursive(DependencyObject d)
     {
+        var item = d as ListBoxItem;
+        var card = item == null ? null : item.Content as DeferredCard;
+        if (card != null && card.Owner != null)
+        {
+            ForgetCard(card);
+            if (card.Child == null) return;
+        }
         var visited = new System.Collections.Generic.HashSet<object>();
         UnregisterNamesRecursiveInternal(d, visited);
     }
@@ -264,6 +271,7 @@ public partial class AhkWpfEngine
             }
             else
             {
+                EnsureCard(parts[0]);
                 current = win.FindName(parts[0]);
                 if (current == null && win.Content is FrameworkElement)
                 {
