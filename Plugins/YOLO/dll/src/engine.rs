@@ -59,6 +59,7 @@ pub struct Engine {
 
 impl Engine {
     pub fn load(path: &str, device: i32, iou: f32) -> Result<Self, String> {
+        crate::devices::init()?;
         let nms_iou = if iou.is_finite() && iou > 0.0 { iou } else { 0.45 };
         let config = InferenceConfig::new()
             .with_confidence(LOAD_CONF)
@@ -87,6 +88,7 @@ impl Engine {
 
     pub fn info_json(&self) -> Value {
         json!({
+            "provider": self.model.execution_provider(),
             "task": task_name(self.task),
             "taskId": task_id(self.task),
             "imgsz": [self.imgsz.0, self.imgsz.1],
@@ -113,6 +115,7 @@ impl Engine {
         };
 
         let mut output = json!({
+            "provider": self.model.execution_provider(),
             "task": task_name(self.task),
             "taskId": task_id(self.task),
             "width": width,
@@ -598,6 +601,7 @@ fn map_device(device: i32) -> Device {
     match device {
         1 => Device::Cuda(0),
         2 => Device::DirectMl(0),
+        id if id >= crate::devices::DML_BASE => Device::DirectMl((id - crate::devices::DML_BASE) as usize),
         3 => Device::TensorRt(0),
         4 => Device::CoreMl,
         _ => Device::Cpu,

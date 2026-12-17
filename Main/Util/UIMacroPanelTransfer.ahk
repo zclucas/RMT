@@ -6,7 +6,7 @@ CopySelectedUIMacroPanel(sourceDir, sourceFold, destDir, destFold, macroIDs, ser
     if (!IsObject(sourceFold) || !RegExMatch(sourceFold.ID, "^UI(?:_\d+)?\.[\w-]+$")
         || !RegExMatch(destFold.ID, "^UI(?:_\d+)?\.[\w-]+$"))
         return
-    source := sourceDir "\UIPanelCustom_" sourceFold.ID ".json"
+    source := RmtPaths.Join(sourceDir, "UIPanelCustom_" sourceFold.ID ".json")
     if (!FileExist(source))
         return
     panel := UIMacroSchema.Parse(FileRead(source, "UTF-8"))
@@ -33,7 +33,7 @@ CopySelectedUIMacroPanel(sourceDir, sourceFold, destDir, destFold, macroIDs, ser
             }
         }
     }
-    dest := destDir "\UIPanelCustom_" destFold.ID ".json"
+    dest := RmtPaths.Join(destDir, "UIPanelCustom_" destFold.ID ".json")
     if (!UIMacroPanelStore.SaveFile(dest, UIMacroSchema.Serialize(panel)))
         throw Error(GetLang("写入失败：") dest)
 }

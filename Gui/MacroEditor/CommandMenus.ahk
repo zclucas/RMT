@@ -212,8 +212,8 @@
         mi := parentMi.Add("MenuItem").Name(namePrefix index).Header(value)
         iconRel := this.CmdIconFileMap.Has(value) ? this.CmdIconFileMap[value] : ""
         if (iconRel != "") {
-            full := StrReplace(A_WorkingDir "\" iconRel, "\", "/")
-            if (FileExist(StrReplace(full, "/", "\")))
-                mi.Tag(full)
+            full := RmtPaths.App(iconRel)
+            if (FileExist(full))
+                mi.Tag(RmtPaths.ImageSource(full))
         }
     }

@@ -38,6 +38,7 @@ class MainWin {
         this._aiAnimTo := 0
         ; 一次性定时器：动画时长跑完后收尾。缓存成成员是为了让重复 SetTimer 命中同一对象（覆盖而非叠加）。
         this.aiFinishTick := ObjBindMethod(this, "_FinishAiPanelAnim")
+        this._aiRowH := Map()
         this._aiFitTab := 0
         this._aiPendingCaret := Map()
         this.aiFitTick := ObjBindMethod(this, "_FitAiInputCur")
@@ -243,11 +244,11 @@ class MainWin {
         main.Cols("Auto", "*")
 
         ; §11 主界面背景图（全局配置；铺满窗口最底层，内容面板未覆盖处可见）
-        _bgImg := Trim(MainSoftData.BackImagePath)
+        _bgImg := RmtPaths.Native(Trim(MainSoftData.BackImagePath))
         if (_bgImg != "" && FileExist(_bgImg)) {
             try {
                 main.Add("Image").Name("WinBgImage").Grid_Row(0).Grid_RowSpan(3).Grid_Column(0).Grid_ColumnSpan(2)
-                    .Source(_bgImg).Stretch("Fill").Opacity("0.9").IsHitTestVisible("False")
+                    .Source(RmtPaths.ImageSource(_bgImg)).Stretch("Fill").Opacity("0.9").IsHitTestVisible("False")
             } catch as e {
             }
         }
@@ -259,7 +260,7 @@ class MainWin {
         drag := tb.Add("Border").ClipToBounds("True").Background("{DynamicResource TitleBarColor}").Name("DragArea")
         dragInner := drag.Add("Grid")
         ; 标题栏直接使用软件默认 rabit.ico；Grid 内需左对齐，否则会居中。
-        dragInner.Add("Image").Name("TitleIcon").Width(20).Height(20).Margin("14,0,10,0").HorizontalAlignment("Left").VerticalAlignment("Center").Source(StrReplace(GetMacroUiIconPath(), "\", "/"))
+        dragInner.Add("Image").Name("TitleIcon").Width(20).Height(20).Margin("14,0,10,0").HorizontalAlignment("Left").VerticalAlignment("Center").Source(RmtPaths.ImageSource(GetMacroUiIconPath()))
         titleInfo := dragInner.Add("StackPanel").Orientation("Horizontal").HorizontalAlignment("Left").VerticalAlignment("Center").Margin("44,0,0,0")
         titleInfo.Add("TextBlock").Text(title).Foreground("{DynamicResource TitleBarForeground}").FontSize(XAMLHost.TitleFontSize()).FontWeight("Bold").VerticalAlignment("Center").Padding("0")
         this._BuildGlobalStateBadge(titleInfo)
@@ -590,7 +591,7 @@ class MainWin {
             . '</ControlTemplate.Triggers>'
             . '</ControlTemplate></Setter.Value></Setter>'
             . '</Style>'
-        foldRowStyles := this._BuildFoldRowStyles()
+        this._foldRowResources := iconBtnStyle . this._BuildFoldRowStyles()
         ; 主窗口页签样式（隐式 Style，只作用于本窗口）：
         ; - 高 34、字号 14，宽度随标题；放不下整行时才省略，页签间用垂直线分割
         ; - 每行底部横线由引擎按实际行宽补上，最后一行用页签条外框收口
@@ -654,7 +655,7 @@ class MainWin {
         this._foldFieldW := 200
         this._foldFrontW := this._foldFieldW + 80
         this._foldKindW := 130     ; 模块头「类型」下拉宽度
-        resStr := chromeFlat . chromeClose . tabStyle . tabItemStyle . tabSelBgRes . stateBtnStyle . defaultBtnStyle . primaryActionBtnStyle . sidebarBtnStyle . dangerBtnStyle . restartReadyBtnStyle . iconBtnStyle . foldRowStyles . this._BuildVListTemplates()
+        resStr := chromeFlat . chromeClose . tabStyle . tabItemStyle . tabSelBgRes . stateBtnStyle . defaultBtnStyle . primaryActionBtnStyle . sidebarBtnStyle . dangerBtnStyle . restartReadyBtnStyle . this._foldRowResources . this._BuildVListTemplates()
         ; 按需注入 AI 侧栏时作为解析上下文的资源副本（见 _EnsureAiPanel）。
         ; 剔除画刷/字号标量：这些键在 Window.Resources 里已被主题与字体设置覆盖，
         ; 包装 Grid 若带着这里的静态默认值，会遮蔽主题值（注入面板配色退回未主题化的旧色）
@@ -706,9 +707,9 @@ class MainWin {
             wh := 'Width="' w '" Height="' h '"'
         }
         ; 在 XAML 创建 HWND 前加载图标，任务栏首次登记时即使用 RMT 图标。
-        iconPath := EscapeXamlXml(StrReplace(A_WorkingDir "\Images\Soft\rabit.ico", "\", "/"))
+        iconAttr := RmtTaskbarIdentity.IconAttribute()
         ; 先填内容再显示：引擎等待初始化和首帧绘制完成，避免主题/列表刷入时抖动
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' title '" Icon="' iconPath '" ' wh '')
+        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' title '"' iconAttr ' ' wh '')
         ; 注意：这里故意不写 WindowState="Maximized"。首帧 Maximized 会绕开引擎的
         ; PrepareMaximizedLayoutConstraints，表现为铺满但底边白边/图标仍是□，拖一下才变回小窗。
         this.ui.xaml := StrReplace(this.ui.xaml, 'WindowStartupLocation="CenterScreen"', startLoc)
@@ -1179,7 +1180,7 @@ class MainWin {
         label := sleeping ? GetLang("休眠中") : (paused ? GetLang("暂停中") : "")
         tip := sleeping ? GetLang("点击左侧唤醒")
             : (paused ? GetLang("点击左侧继续执行宏") : "")
-        titleIcon := StrReplace(GetMacroUiIconPath(state), "\", "/")
+        titleIcon := RmtPaths.ImageSource(GetMacroUiIconPath(state))
         try this.ui.BatchUpdate([
             {ControlName: "TitleIcon", PropertyName: "Source", Value: titleIcon},
             {ControlName: "BtnKill", PropertyName: "IsEnabled", Value: sleeping ? "False" : "True"},

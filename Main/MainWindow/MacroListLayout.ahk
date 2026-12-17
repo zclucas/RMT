@@ -71,7 +71,9 @@
         ns := 'xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"'
         for f, fold in tableItem.Folds {
             vis := fold.FoldState ? ' Visibility="Collapsed"' : ""
+            ; AddXamlItem 独立解析，列表片段需自带行模板引用的静态样式。
             xaml := '<StackPanel ' ns '>'
+                . '<StackPanel.Resources>' this._foldRowResources '</StackPanel.Resources>'
                 . this._BuildFoldTitleRow(t, f, f == 1)
                 . '<StackPanel Name="FoldItems_' t '_' f '"' vis '>'
             for i, item in tableItem.Items {

@@ -40,7 +40,7 @@ class MacroGraphFormalMixin {
             GetLang("控件信息"), this.ControlInfoGui,
             GetLang("控件操作"), this.ControlOperationGui,
             GetLang("AI判断"), this.AiDecisionGui,
-            GetLang("YOLO检测"), this.YoloGui,
+            GetLang("YOLO"), this.YoloGui,
             GetLang("翻译"), this.TranslateGui,
             GetLang("进程管理"), this.ProcessManageGui,
             GetLang("文件读写"), this.FileIOGui,
@@ -326,7 +326,7 @@ class MacroGraphFormalMixin {
     }
 
     _IsFullEditorCommand(type) {
-        return type == GetLang("浏览器") || type == GetLang("控件信息") || type == GetLang("控件操作") || type == GetLang("AI判断") || type == GetLang("YOLO检测")
+        return type == GetLang("浏览器") || type == GetLang("控件信息") || type == GetLang("控件操作") || type == GetLang("AI判断") || type == GetLang("YOLO")
             || type == GetLang("翻译") || type == GetLang("进程管理")
     }
 

@@ -24,7 +24,7 @@ class FileManagerCommand {
     static IsFolder(kind, action) => kind == "文件夹操作" || action == "压缩文件夹"
 
     static Run(d, tableItem, index) {
-        source := GetReplaceVarText(tableItem, index, d.FilePath)
+        source := ResolveCmdFilePath(tableItem, index, d.FilePath)
         target := this.HasTarget(d.OperType, d.OperMode) ? GetReplaceVarText(tableItem, index, d.TargetPath) : ""
         result := this.Execute(d.OperType, d.OperMode, source, target, d.IncludeSubdirs,
             d.HasOwnProp("FileExtension") ? d.FileExtension : "", d.HasOwnProp("ConflictMode") ? d.ConflictMode : "默认",
@@ -36,9 +36,10 @@ class FileManagerCommand {
     }
 
     static Path(value) {
-        if (Trim(value) == "" || RegExMatch(value, "\{[^{}]*\}"))
+        path := RmtPaths.Managed(value)
+        if (path == "")
             throw ValueError(GetLang("请输入完整的文件或目录路径"))
-        return RmtFileTools.Display(RmtFileTools.Path(value))
+        return path
     }
 
     static Execute(kind, action, source, target := "", recursive := false, extension := "", conflict := "默认", item := "") {
@@ -64,19 +65,19 @@ class FileManagerCommand {
                 throw OSError(267, , source)
             if (this.IsList(kind, action))
                 return this.List(source, action, recursive)
-            RmtFileTools.Guard(RmtFileTools.Path(source))
+            RmtFileTools.Guard(source)
             if (action == "移至回收站") {
                 FileRecycle(source)
                 return ""
             }
             if (action == "重命名") {
                 RmtFileTools.ValidName(target)
-                SplitPath(source, , &parent)
-                target := RTrim(parent, "\") "\" target
+                parent := RmtPaths.Parent(source)
+                target := RmtPaths.Join(parent, target)
             }
             target := this.Path(target)
         }
-        RmtFileTools.Guard(RmtFileTools.Path(target))
+        RmtFileTools.Guard(target)
         SplitPath(target, &name)
         RmtFileTools.ValidName(name)
         destFolder := kind == "文件夹操作" || action == "解压文件"
@@ -99,8 +100,8 @@ class FileManagerCommand {
                     return ""
             }
         }
-        if (source != "" && ((folder && InStr(target, source "\") == 1)
-            || (destFolder && InStr(source, target "\") == 1)))
+        if (source != "" && ((folder && RmtPaths.Contains(source, target, false))
+            || (destFolder && RmtPaths.Contains(target, source, false))))
             throw OSError(87, , target)
         if (action == "创建" && folder) {
             if (!overwrite)
@@ -127,9 +128,9 @@ class FileManagerCommand {
     static AvailablePath(target, folder) {
         SplitPath(target, &name, &parent, &ext, &stem)
         suffix := !folder && ext != "" && stem != "" ? "." ext : ""
-        prefix := RTrim(parent, "\") "\" (suffix == "" ? name : stem)
+        prefix := suffix == "" ? name : stem
         loop {
-            path := prefix " (" A_Index ")" suffix
+            path := RmtPaths.Join(parent, prefix " (" A_Index ")" suffix)
             if (!FileExist(path))
                 return path
         }
@@ -149,7 +150,7 @@ class FileManagerCommand {
         if ((RmtFileTools.Attr(source) | RmtFileTools.Attr(target)) & 0x400)
             throw OSError(5, , target)
         for item in RmtFileTools.Entries(source) {
-            dest := target "\" item.name
+            dest := RmtPaths.Join(target, item.name)
             dir := !!(item.attr & 16)
             prior := FileExist(dest)
             if ((item.attr & 0x400) || (prior && ((RmtFileTools.Attr(dest) & 0x400) || !!InStr(prior, "D") != dir)))
@@ -169,7 +170,7 @@ class FileManagerCommand {
     static ReplaceGenerated(source, target, action) {
         SplitPath(target, , &parent, &ext)
         staging := this.StageDirectory(parent)
-        temp := staging "\output" (ext == "" ? "" : "." ext)
+        temp := RmtPaths.Join(staging, "output" (ext == "" ? "" : "." ext))
         try {
             if (action == "创建")
                 this.CreateFile(temp)
@@ -185,7 +186,7 @@ class FileManagerCommand {
     }
 
     static StageDirectory(parent) {
-        staging := RTrim(parent, "\") "\RMT-" A_TickCount "-" Random(100000, 999999)
+        staging := RmtPaths.Join(parent, "RMT-" A_TickCount "-" Random(100000, 999999))
         if (!DllCall("CreateDirectoryW", "Str", staging, "Ptr", 0))
             throw OSError()
         return staging
@@ -269,7 +270,7 @@ class FileManagerCommand {
             return path
         name := (ext == "" || stem == "" ? name : stem) "." extension
         RmtFileTools.ValidName(name)
-        return RTrim(parent, "\") "\" name
+        return RmtPaths.Join(parent, name)
     }
 
     static CreateFile(path) {
@@ -280,7 +281,7 @@ class FileManagerCommand {
         if (office.Has(ext)) {
             ; 先在同卷独立目录保存，再以禁止覆盖的方式移到目标，避免 Office 覆盖已有文件。
             staging := this.StageDirectory(parent)
-            temp := staging "\blank." ext
+            temp := RmtPaths.Join(staging, "blank." ext)
             try {
                 this.SaveOfficeFile(temp, office[ext]*)
                 FileMove(temp, path, 0)
@@ -335,14 +336,14 @@ class FileManagerCommand {
     }
 
     static List(source, action, recursive) {
-        result := [], pending := [RTrim(RmtFileTools.Path(source), "\")]
+        result := [], pending := [RmtPaths.Extended(source)]
         while (pending.Length) {
             for entry in RmtFileTools.Entries(pending.Pop()) {
                 folder := entry.attr & 16
                 if (folder && recursive && !(entry.attr & 0x400))
                     pending.Push(entry.path)
                 if (folder ? action != "获取文件列表" : action != "获取文件夹列表")
-                    result.Push(RmtFileTools.Display(entry.path))
+                    result.Push(RmtPaths.Plain(entry.path))
             }
         }
         return result
@@ -379,7 +380,7 @@ class FileManagerCommand {
             case "压缩文件":
                 script .= "$z=[IO.Compression.ZipFile]::Open($t,'Create'); try { [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($z,$s,[IO.Path]::GetFileName($s)) } finally { $z.Dispose() }"
         }
-        if (RunWait('"' A_WinDir '\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command "' script '"', , "Hide"))
+        if (RunWait('"' RmtPaths.Windows("System32\WindowsPowerShell\v1.0\powershell.exe") '" -NoProfile -NonInteractive -Command "' script '"', , "Hide"))
             throw Error(GetLang("ZIP 操作失败"), , target)
     }
 }
@@ -652,7 +653,7 @@ class ExcelMark {
             }
             if (err != "")
                 throw Error(GetLang(err))
-            path := GetReplaceVarText(tableItem, index, d.FilePath)
+            path := ResolveCmdFilePath(tableItem, index, d.FilePath)
             sheetId := GetReplaceVarText(tableItem, index, d.NameOrSerial, false)
             lock := ExcelWorkbookLock(path, item)
             if (!lock.handle)
@@ -698,7 +699,7 @@ class ExcelMark {
 }
 
 ReadExcel(Data, tableItem, index) {
-    FilePath := GetReplaceVarText(tableItem, index, Data.FilePath)
+    FilePath := ResolveCmdFilePath(tableItem, index, Data.FilePath)
     sheet := GetReplaceVarText(tableItem, index, Data.NameOrSerial, false)
     item := IsObject(tableItem) ? tableItem.Items[index] : ""
     HasRow := TryGetTabVarValue(&Row, tableItem, index, Data.RowVar, true)
@@ -776,7 +777,7 @@ CheckExcelRegionBounds(rowStart, colStart, rowEnd, colEnd) {
 }
 
 WriteExcel(Data, tableItem, index) {
-    FilePath := GetReplaceVarText(tableItem, index, Data.FilePath)
+    FilePath := ResolveCmdFilePath(tableItem, index, Data.FilePath)
     sheet := GetReplaceVarText(tableItem, index, Data.NameOrSerial, false)
     item := IsObject(tableItem) ? tableItem.Items[index] : ""
     range := Data.OperMode == "指定区域-行" || Data.OperMode == "指定区域-列"
@@ -808,7 +809,7 @@ WriteExcel(Data, tableItem, index) {
 }
 
 ReadTextFile(Data, tableItem, index) {
-    FilePath := GetReplaceVarText(tableItem, index, Data.FilePath)
+    FilePath := ResolveCmdFilePath(tableItem, index, Data.FilePath)
     switch Data.OperMode {
         case "读取全部内容":
             Content := FileRead(FilePath, Data.Encoding)
@@ -840,7 +841,7 @@ ReadTextFile(Data, tableItem, index) {
 }
 
 WriteTextFile(Data, tableItem, index) {
-    FilePath := GetReplaceVarText(tableItem, index, Data.FilePath)
+    FilePath := ResolveCmdFilePath(tableItem, index, Data.FilePath)
     Content := GetReplaceVarText(tableItem, index, Data.Content)
 
     switch Data.OperMode {

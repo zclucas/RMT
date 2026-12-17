@@ -103,7 +103,7 @@ public partial class AhkWpfEngine
                 string localAppData = System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData);
                 string userFontsDir = System.IO.Path.Combine(localAppData, @"Microsoft\Windows\Fonts");
                 if (System.IO.Directory.Exists(userFontsDir)) {
-                    _userFontsUriStr = "file:///" + userFontsDir.Replace('\\', '/').TrimEnd('/') + "/";
+                    _userFontsUriStr = new Uri(userFontsDir + System.IO.Path.DirectorySeparatorChar, UriKind.Absolute).AbsoluteUri;
                     foreach (var family in System.Windows.Media.Fonts.GetFontFamilies(new Uri(_userFontsUriStr))) {
                         _installedFonts.Add(family.Source);
                         try {

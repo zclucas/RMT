@@ -1450,7 +1450,7 @@ class MacroGraphNodeUIMixin {
         img := prev.Add("Image").Name("SImgPrev_" id).SetProp("Stretch", "UniformToFill")
         showImg := (cls.isImage && imgPath != "" && FileExist(imgPath))
         if (showImg)
-            img.SetProp("Source", StrReplace(imgPath, "\", "/"))
+            img.SetProp("Source", RmtPaths.ImageSource(imgPath))
         else
             prev.Visibility("Collapsed")
     }

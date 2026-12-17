@@ -59,7 +59,6 @@ class ShmVariableMap extends ShmMapAccess {
     }
 
     static _EnsureDll() {
-        global AppRootDir, ProjectRootDir
         if (ShmVariableMap.H_DLL)
             return true
 
@@ -76,16 +75,12 @@ class ShmVariableMap extends ShmMapAccess {
         }
 
         ; 优先使用入口确定的根目录，并保留独立脚本与 Worker 的路径备援。
-        candidates := []
-        if (IsSet(AppRootDir) && AppRootDir != "")
-            candidates.Push(AppRootDir "\Plugins\ShmVar\" dllName)
-        if (IsSet(ProjectRootDir) && ProjectRootDir != "")
-            candidates.Push(ProjectRootDir "\Plugins\ShmVar\" dllName)
-        candidates.Push(A_ScriptDir "\Plugins\ShmVar\" dllName,
-            A_ScriptDir "\..\Plugins\ShmVar\" dllName,
-            A_ScriptDir "\..\..\Plugins\ShmVar\" dllName,
-            A_WorkingDir "\Plugins\ShmVar\" dllName,
-            A_WorkingDir "\..\Plugins\ShmVar\" dllName)
+        candidates := [RmtPaths.App("Plugins\ShmVar\" dllName)]
+        candidates.Push(RmtPaths.Script("Plugins\ShmVar\" dllName),
+            RmtPaths.Script("..\Plugins\ShmVar\" dllName),
+            RmtPaths.Script("..\..\Plugins\ShmVar\" dllName),
+            RmtPaths.Working("Plugins\ShmVar\" dllName),
+            RmtPaths.Working("..\Plugins\ShmVar\" dllName))
         dllPath := ""
         for p in candidates {
             if FileExist(p) {
@@ -96,10 +91,7 @@ class ShmVariableMap extends ShmMapAccess {
         if (dllPath == "")
             throw Error("未找到 " dllName "，请确认 Plugins\ShmVar\" dllName " 文件完整")
 
-        ; 規整為標準絕對路徑
-        buf := Buffer(65536 * 2, 0)
-        n := DllCall("GetFullPathNameW", "Str", dllPath, "UInt", 65536, "Ptr", buf, "Ptr", 0, "UInt")
-        dllPath := (n > 0 && n < 65536) ? StrGet(buf, n) : dllPath
+        dllPath := RmtPaths.Full(dllPath)
 
         ; 按外掛目錄解析相依性（0x8 = LOAD_WITH_ALTERED_SEARCH_PATH）
         hMod := DllCall("LoadLibraryExW", "Str", dllPath, "Ptr", 0, "UInt", 0x8, "Ptr")

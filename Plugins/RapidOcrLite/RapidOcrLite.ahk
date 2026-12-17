@@ -1,3 +1,4 @@
+#Include ..\..\Main\Shared\Paths.ahk
 /************************************************************************
  * @description [RapidOCRLite](https://github.com/RapidAI/RapidOCRLite)
  * Lightweight in-process OCR library with C ABI (PP-OCRv6 / ONNX)
@@ -19,8 +20,8 @@ class RapidOcrLite {
         if (model != "tiny" && model != "small" && model != "medium")
             throw ValueError("Invalid RapidOCR model: " model)
         modelDire := model == "tiny" ? "ch_models" : "models\" model
-        modelsDir := path "\Plugins\RapidOcr\" modelDire "\"
-        dllpath := path "\Plugins\RapidOcrLite\" (A_PtrSize * 8) "bit\rapidocrlite.dll"
+        modelsDir := RmtPaths.Join(path, "Plugins\RapidOcr\" modelDire "\")
+        dllpath := RmtPaths.Join(path, "Plugins\RapidOcrLite\" (A_PtrSize * 8) "bit\rapidocrlite.dll")
 
         if (!RapidOcrLite.dllModule) {
             RapidOcrLite.dllModule := DllCall('LoadLibraryEx', 'str', dllpath, 'ptr', 0, 'uint', 8, 'ptr')
@@ -178,7 +179,7 @@ class RapidOcrLite {
             throw ValueError("RapidOCRLite 窗口截图为空。")
         ; OpenCV 返回 cv::Mat，不能直接传给布局不同的 rpocr_image。
         ; 通过现有导出转换，避免依赖原生 Mat 的内部结构和指针宽度。
-        cacheDir := this.root "\Cache\RapidOcrLite"
+        cacheDir := RmtPaths.Join(this.root, "Cache\RapidOcrLite")
         DirCreate(cacheDir)
         name := Buffer(32768 * 2, 0)
         if (!DllCall("GetTempFileNameW", "str", cacheDir, "str", "rmt", "uint", 0, "ptr", name))
@@ -192,7 +193,7 @@ class RapidOcrLite {
             if (StrGet(encoded, "CP0") != nativeDir)
                 throw Error("RapidOCRLite 无法访问截图缓存路径。")
             SplitPath(path, &fileName)
-            path := nativeDir "\" fileName
+            path := RmtPaths.Join(nativeDir, fileName)
             if (!DllCall("RMT_OpenCV.dll\SaveMatToFile", "ptr", mat, "astr", path, "cdecl int"))
                 throw Error("RapidOCRLite 无法转换窗口截图。")
             return this.ocr_from_file(path, param, allresult)

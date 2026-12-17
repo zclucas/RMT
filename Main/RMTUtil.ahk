@@ -69,7 +69,7 @@ OnSaveSetting(*) {
     for _k in ["HoldFloat", "PreIntervalFloat", "IntervalFloat", "CoordXFloat", "CoordYFloat",
         "SuspendHotkey", "PauseHotkey", "KillMacroHotkey", "IsBootStart", "ShowSplitLine",
         "ShowMacroGroups", "IsModalSubGui", "BackImagePath", "MutiThreadNum", "TranslateTimeoutMs",
-        "TranslateEngine", "TranslateDevice", "TranslateTarget", "TranslateTargetCustom",
+        "YoloModel", "YoloDevice", "YoloIou", "YoloMaxDet", "TranslateEngine", "TranslateDevice", "TranslateTarget", "TranslateTargetCustom",
         "TranslateGlossary", "SoftBGColor", "NoVariableTip", "LogWarnMode", "LogErrorMode", "SidePanelMode", "SidePanelOpen"]
         CheckAndAddDirty(_k, MainSoftData.%_k%)
     for _k, _def in Map("GlobalSearchHotkey", "^f", "VoiceInputHotkey", "", "DebugRunHotkey", "f5",
@@ -476,7 +476,7 @@ InitViGEmPlugin(force := false) {
 
     InitTarget() {
         JoyDebugLog(Format("PluginInit HasJoyMacro={} MutiThreadNum={} WorkPoolEnabled={} IsAdmin={} Script={}"
-            , MySoftData.HasJoyMacro, MainSoftData.MutiThreadNum, WorkPoolEnabled(), A_IsAdmin, A_ScriptFullPath), "init")
+            , MySoftData.HasJoyMacro, MainSoftData.MutiThreadNum, WorkPoolEnabled(), A_IsAdmin, RmtPaths.ScriptFile), "init")
         if (!force && !MySoftData.HasJoyMacro) {
             JoyDebugLog("PluginInit skip ViGEm (HasJoyMacro=false); will lazy-create on first Joy send", "init")
             return
@@ -560,7 +560,7 @@ InitRMTHttpPlugin() {
         RMT_Ai := ""
         RMT_ASM := ""
         RMT_HasDotNet := false
-        JoyDebugLog(Format("RMT Http 插件初始化失败：{} | {} | {}", e.Message, e.What, A_ScriptDir "\Plugins\RMT\RMT.dll"), "init")
+        JoyDebugLog(Format("RMT Http 插件初始化失败：{} | {} | {}", e.Message, e.What, RmtPaths.Script("Plugins\RMT\RMT.dll")), "init")
     }
 }
 
@@ -572,7 +572,7 @@ ReportRMTStatus(trigger := "startup") {
     ; 异步请求也只发起一次，网络失败不因反复勾选而重复提交。
     RmtDataReportSession.Sent := true
     try {
-        RMT_Http.BeginGetStatus(RMT_VERSION_DISPLAY, GetClientLanguageCode(), A_ScriptDir)
+        RMT_Http.BeginGetStatus(RMT_VERSION_DISPLAY, GetClientLanguageCode(), RmtPaths.Script())
         RMT_StatusPollFn := PollRMTServerStatus
         SetTimer(RMT_StatusPollFn, 200)
     } catch as error
@@ -610,7 +610,7 @@ PollRMTServerStatus(*) {
 GetRmtAi() {
     global RMT_Ai, RMT_ASM, RMT_HasDotNet
     if (IsObject(RMT_Ai)) {
-        RMT_Ai.SetArtifactDirectory(AiAssist.AiWorkspaceRoot() "\Artifacts")
+        RMT_Ai.SetArtifactDirectory(RmtPaths.Join(AiAssist.AiWorkspaceRoot(), "Artifacts"))
         return RMT_Ai
     }
     if (!HasDotNetFramework())
@@ -621,7 +621,7 @@ GetRmtAi() {
     RMT_Ai := RMT_ASM.CreateInstance("RMT.AiAssist")
     if (!IsObject(RMT_Ai))
         throw Error(GetLang("无法创建 RMT.AiAssist，请重新编译 Plugins\RMT\RMT.dll"))
-    RMT_Ai.SetArtifactDirectory(AiAssist.AiWorkspaceRoot() "\Artifacts")
+    RMT_Ai.SetArtifactDirectory(RmtPaths.Join(AiAssist.AiWorkspaceRoot(), "Artifacts"))
     RMT_HasDotNet := true
     return RMT_Ai
 }
@@ -715,7 +715,7 @@ ApplyRMTServerRsp(rspStr) {
 ; 名单与启动上报解耦：重载、离线时沿用缓存，首次使用显示服务端的默认占位项。
 LoadSponsorList() {
     try {
-        cached := JSON.parse(FileRead(RmtCacheDir() "\Sponsors.json", "UTF-8"))
+        cached := JSON.parse(FileRead(RmtPaths.Cache("Sponsors.json"), "UTF-8"))
         if (cached is Array) {
             list := ParseSponsorList(cached)
             if (!cached.Length || list.Length)
@@ -727,7 +727,7 @@ LoadSponsorList() {
 
 SaveSponsorList(list) {
     try {
-        file := FileOpen(RmtCacheDir() "\Sponsors.json", "w", "UTF-8")
+        file := FileOpen(RmtPaths.Cache("Sponsors.json"), "w", "UTF-8")
         try file.Write(JSON.stringify(list, 0))
         finally file.Close()
     }
@@ -738,17 +738,13 @@ GetSponsorLogoBundleUrl() {
     return RmtAssetsBaseUrl("Common") "Sponsor.zip"
 }
 
-GetSponsorLogoDir() {
-    return A_WorkingDir "\Images\Sponsor"
-}
-
 ; 回包 logo 只取文件名，例如 12324.png
 SponsorLogoFileName(logo) {
     logo := Trim(logo)
     if (logo == "")
         return ""
     if (RegExMatch(logo, "i)^https?://")) {
-        logo := RegExReplace(logo, "\?.*$", "")
+        logo := RegExReplace(logo, "[?#].*$", "")
         pos := InStr(logo, "/", , -1)
         if (pos)
             logo := SubStr(logo, pos + 1)
@@ -758,7 +754,7 @@ SponsorLogoFileName(logo) {
         return ""
     if (!RegExMatch(logo, "i)\.(png|jpe?g|gif|webp|bmp)$"))
         return ""
-    if (RegExMatch(logo, "[<>:|?*]"))
+    if (!RmtPaths.ValidName(logo))
         return ""
     return logo
 }
@@ -791,8 +787,8 @@ EnsureSponsorLogo(logo) {
     name := SponsorLogoFileName(logo)
     if (name == "")
         return ""
-    dir := GetSponsorLogoDir()
-    path := dir "\" name
+    path := RmtPaths.Sponsor(name)
+    dir := RmtPaths.Parent(path)
     if (name = "rmt.png" && !RmtThankImageValid(path)) {
         try {
             if (!DirExist(dir))
@@ -806,7 +802,7 @@ EnsureSponsorLogo(logo) {
         return ""
     busy := true
     try {
-        bundle := RmtCacheDir() "\Sponsor.zip"
+        bundle := RmtPaths.Cache("Sponsor.zip")
         pg := RmtSilentDownloadProgress()
         if (!bundleReady) {
             retryAfter := A_TickCount + 60000
@@ -886,9 +882,9 @@ ParseSponsorList(arr) {
 
 HasDotNetFramework() {
     try {
-        fwDir := EnvGet("SystemRoot") "\Microsoft.NET\Framework" (A_PtrSize = 8 ? "64" : "")
-        loop files fwDir "\*", "D" {
-            if (FileExist(A_LoopFilePath "\mscorlib.dll") && StrCompare(A_LoopFileName, "v4.0") >= 0)
+        fwDir := RmtPaths.Windows("Microsoft.NET\Framework" (A_PtrSize = 8 ? "64" : ""))
+        loop files RmtPaths.Join(fwDir, "*"), "D" {
+            if (FileExist(RmtPaths.Join(A_LoopFilePath, "mscorlib.dll")) && StrCompare(A_LoopFileName, "v4.0") >= 0)
                 return true
         }
     }
@@ -907,10 +903,10 @@ OnToolAlwaysOnTop(*) {
 }
 
 InitFilePath() {
-    if (!DirExist(A_WorkingDir "\Setting")) {
-        DirCreate(A_WorkingDir "\Setting")
+    if (!DirExist(RmtPaths.App("Setting"))) {
+        DirCreate(RmtPaths.App("Setting"))
     }
-    profileDir := A_WorkingDir "\Setting\" MySoftData.CurSettingName
+    profileDir := RmtPaths.Profile(MySoftData.CurSettingName)
     if (!DirExist(profileDir)) {
         DirCreate(profileDir)
         Compat_WriteVersion(profileDir, Compat_CurrentVersion())
@@ -919,15 +915,15 @@ InitFilePath() {
         Compat_UpgradeDir(profileDir, true, , true)
     }
 
-    if (!DirExist(profileDir "\Images\UseExplain")) {
-        DirCreate(profileDir "\Images\UseExplain")
+    if (!DirExist(RmtPaths.Join(profileDir, "Images\UseExplain"))) {
+        DirCreate(RmtPaths.Join(profileDir, "Images\UseExplain"))
     }
 
-    if (!DirExist(profileDir "\Images\ScreenShot")) {
-        DirCreate(profileDir "\Images\ScreenShot")
+    if (!DirExist(RmtPaths.Join(profileDir, "Images\ScreenShot"))) {
+        DirCreate(RmtPaths.Join(profileDir, "Images\ScreenShot"))
     }
 
-    filePath := profileDir "\使用说明&署名.txt"
+    filePath := RmtPaths.Join(profileDir, "使用说明&署名.txt")
     if (!FileExist(filePath)) {
         explainSection := "Instructions for Use & Attribution"
         CfgWrite("", filePath, explainSection, "Author")
@@ -938,22 +934,22 @@ InitFilePath() {
         Cfg_FlushFile(filePath)
     }
 
-    if (!DirExist(A_WorkingDir "\Images")) {
-        DirCreate(A_WorkingDir "\Images")
+    if (!DirExist(RmtPaths.Image())) {
+        DirCreate(RmtPaths.Image())
     }
-    if (!DirExist(A_WorkingDir "\Images\Soft")) {
-        DirCreate(A_WorkingDir "\Images\Soft")
-    }
-
-    if (!DirExist(A_WorkingDir "\Images\ScreenShot")) {
-        DirCreate(A_WorkingDir "\Images\ScreenShot")
+    if (!DirExist(RmtPaths.Image("Soft"))) {
+        DirCreate(RmtPaths.Image("Soft"))
     }
 
-    if (!DirExist(A_WorkingDir "\Images\FreePaste")) {
-        DirCreate(A_WorkingDir "\Images\FreePaste")
+    if (!DirExist(RmtPaths.Image("ScreenShot"))) {
+        DirCreate(RmtPaths.Image("ScreenShot"))
     }
 
-    InitDataFilePaths(A_WorkingDir)
+    if (!DirExist(RmtPaths.Image("FreePaste"))) {
+        DirCreate(RmtPaths.Image("FreePaste"))
+    }
+
+    InitDataFilePaths()
 }
 
 StopMacro(tableItem, itemIndex, playStopTip := false, source := "") {
@@ -1533,9 +1529,9 @@ ScreenShot(X1, Y1, X2, Y2, FileName) {
 ToolOcrCapturePath() {
     static serial := 0
     serial++
-    dir := RmtCacheDir() "\ToolCapture"
+    dir := RmtPaths.Cache("ToolCapture")
     DirCreate(dir)
-    return dir "\" DllCall("GetCurrentProcessId") "-" A_TickCount "-" serial ".png"
+    return RmtPaths.Join(dir, DllCall("GetCurrentProcessId") "-" A_TickCount "-" serial ".png")
 }
 
 OnToolTextFilterGetArea(x1, y1, x2, y2, onText := "") {
@@ -2620,7 +2616,7 @@ ElevateToAdmin() {
             args .= ' "' arg '"'
     }
     try {
-        Run("*RunAs " RmtCmdHostCommand() " -elevated" args, A_ScriptDir)
+        Run("*RunAs " RmtCmdHostCommand() " -elevated" args, RmtPaths.Script())
         ExitApp()
     }
 }
@@ -2676,16 +2672,16 @@ UpdateMacroRunningCount(LastState, State) {
 
 ;批量移除文件的“来自互联网”标记（Zone.Identifier）。 防止文件被锁定
 UnblockZoneIdentifier() {
-    markerFile := A_WorkingDir "\Setting\.unblocked"
+    markerFile := RmtPaths.App("Setting\.unblocked")
     if (FileExist(markerFile)) {
         markerTime := FileGetTime(markerFile)
-        exeTime := FileGetTime(A_ScriptFullPath)
+        exeTime := FileGetTime(RmtPaths.ScriptFile)
         if (exeTime <= markerTime)
             return
     }
 
     try {
-        fullCmd := 'powershell.exe -NoProfile -WindowStyle Hidden -Command "Get-ChildItem -Path "' A_ScriptDir '" -Recurse -File | ForEach-Object { try { Unblock-File -Path $_.FullName -ErrorAction Stop } catch {} }; if ($?) { New-Item -Path "' markerFile '" -ItemType File -Force | Out-Null }"'
+        fullCmd := 'powershell.exe -NoProfile -WindowStyle Hidden -Command "Get-ChildItem -Path "' RmtPaths.Script() '" -Recurse -File | ForEach-Object { try { Unblock-File -Path $_.FullName -ErrorAction Stop } catch {} }; if ($?) { New-Item -Path "' markerFile '" -ItemType File -Force | Out-Null }"'
         Run(fullCmd, , "Hide")
     }
 }

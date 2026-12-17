@@ -26,14 +26,14 @@ DirectXRequiredFiles() {
 ; 系统目录。32 位进程在 64 位系统上访问 System32 会被重定向到 SysWOW64，
 ; 拿到的正是本进程实际会加载的那一份，不用手工分位数。
 DirectXSystemDir() {
-    return A_WinDir "\System32"
+    return RmtPaths.Windows("System32")
 }
 
 ; 缺失的文件名数组（空数组 = 齐）
 DirectXMissingList() {
     missing := []
     for fileName in DirectXRequiredFiles() {
-        if (!FileExist(DirectXSystemDir() "\" fileName))
+        if (!FileExist(RmtPaths.Join(DirectXSystemDir(), fileName)))
             missing.Push(fileName)
     }
     return missing
@@ -52,7 +52,7 @@ DirectXMissingText() {
 
 ; 兼容层是否在（仅用于提示文案，不参与就绪判定）
 DirectXCompatLayerExists() {
-    return FileExist(DirectXSystemDir() "\xinput9_1_0.dll") != ""
+    return FileExist(RmtPaths.Join(DirectXSystemDir(), "xinput9_1_0.dll")) != ""
 }
 
 ; 人话版状态，给日志与自检面板用

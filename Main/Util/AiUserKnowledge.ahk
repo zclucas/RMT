@@ -2,8 +2,8 @@
 
 ; 由设置页显式导入，或由用户直接维护目录。模型只读取已生成的正文。
 class AiUserKnowledge {
-    static Root := A_ScriptDir "\Docs\MyKnowledge"
-    static IndexPath => this.Root "\知识库索引.md"
+    static Root := RmtPaths.Script("Docs\MyKnowledge")
+    static IndexPath => RmtPaths.Join(this.Root, "知识库索引.md")
     static Extensions := "md|txt|csv|tsv|png|jpg|jpeg|doc|docx|docm|xls|xlsx|xlsm|ppt|pptx|pptm"
     static Watch := 0
     static Process := 0
@@ -91,14 +91,14 @@ class AiUserKnowledge {
                 return
             }
             this.Pending := this.Failed := false
-            script := A_ScriptDir "\Main\Util\KnowledgeIndex.ps1"
+            script := RmtPaths.Script("Main\Util\KnowledgeIndex.ps1")
             if (A_IsCompiled) {
-                DirCreate(A_ScriptDir "\Cache\AI")
-                script := A_ScriptDir "\Cache\AI\KnowledgeIndex.ps1"
+                DirCreate(RmtPaths.Script("Cache\AI"))
+                script := RmtPaths.Script("Cache\AI\KnowledgeIndex.ps1")
                 FileInstall "Main\Util\KnowledgeIndex.ps1", script, true
             }
             mode := this.Rebuild ? " -Rebuild" : ""
-            Run('"' A_WinDir '\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "' script '" -IndexPath "' this.IndexPath '"' mode, , "Hide", &pid)
+            Run('"' RmtPaths.Windows("System32\WindowsPowerShell\v1.0\powershell.exe") '" -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "' script '" -IndexPath "' this.IndexPath '"' mode, , "Hide", &pid)
             this.Rebuild := false
             this.Process := DllCall("OpenProcess", "UInt", 0x101000, "Int", 0, "UInt", pid, "Ptr")
             if (!this.Process)
@@ -121,9 +121,9 @@ class AiUserKnowledge {
         loop parse index, "`n", "`r" {
             if (!RegExMatch(A_LoopField, "^- \[(.+)\]\(\.rmt-index/([A-F0-9]{64})\.md\) ", &m))
                 continue
-            if (RegExMatch(m[1], "(^|\\)\.\.(\\|$)|^\\|:") || !FileExist(this.Root "\" m[1]))
+            if (RegExMatch(m[1], "(^|\\)\.\.(\\|$)|^\\|:") || !FileExist(RmtPaths.Join(this.Root, m[1])))
                 continue
-            result[this.Root "\.rmt-index\" m[2] ".md"] := this.Root "\" m[1]
+            result[RmtPaths.Join(this.Root, ".rmt-index\" m[2] ".md")] := RmtPaths.Join(this.Root, m[1])
         }
         return result
     }
@@ -165,11 +165,11 @@ class AiUserKnowledge {
         try {
             for path in paths {
                 if (directory) {
-                    path := RTrim(path, "\")
-                    if (StrLen(path) <= 2 || InStr(this.Root "\", path "\") == 1 || InStr(path "\", this.Root "\") == 1)
+                    path := RmtPaths.Clean(path)
+                    if (path == "" || RmtPaths.IsRoot(path) || RmtPaths.Contains(path, this.Root) || RmtPaths.Contains(this.Root, path))
                         throw Error(GetLang("请选择知识库以外的目录"))
                     SplitPath(path, &name)
-                    dest := this.FreePath(this.Root "\" name, true)
+                    dest := this.FreePath(RmtPaths.Join(this.Root, name), true)
                     count += this.ImportDirectory(path, dest)
                 } else
                     count += this.ImportFile(path, this.Root)
@@ -190,7 +190,7 @@ class AiUserKnowledge {
             stem := name, ext := ""
         candidate := path
         while FileExist(candidate)
-            candidate := dir "\" stem " (" A_Index ")" (ext == "" ? "" : "." ext)
+            candidate := RmtPaths.Join(dir, stem " (" A_Index ")" (ext == "" ? "" : "." ext))
         return candidate
     }
 
@@ -198,11 +198,11 @@ class AiUserKnowledge {
         ; 保留所选目录及空子目录。仅索引器负责筛选可检索格式。
         DirCreate(dest)
         count := 0
-        loop files source "\*", "FD" {
-            if ((DllCall("GetFileAttributesW", "Str", A_LoopFileFullPath, "UInt") & 0x400) || InStr(A_LoopFileFullPath "\", this.Root "\") == 1 || A_LoopFileName == ".rmt-index")
+        loop files RmtPaths.Join(source, "*"), "FD" {
+            if ((DllCall("GetFileAttributesW", "Str", A_LoopFileFullPath, "UInt") & 0x400) || RmtPaths.Contains(this.Root, A_LoopFileFullPath) || A_LoopFileName == ".rmt-index")
                 continue
             if (InStr(A_LoopFileAttrib, "D"))
-                count += this.ImportDirectory(A_LoopFileFullPath, dest "\" A_LoopFileName)
+                count += this.ImportDirectory(A_LoopFileFullPath, RmtPaths.Join(dest, A_LoopFileName))
             else
                 count += this.ImportFile(A_LoopFileFullPath, dest)
         }
@@ -210,13 +210,14 @@ class AiUserKnowledge {
     }
 
     static ImportFile(source, dest) {
+        source := RmtPaths.Clean(source)
         SplitPath(source, &name)
-        if (SubStr(name, 1, 2) == "~$" || InStr(source "\", this.Root "\") == 1)
+        if (SubStr(name, 1, 2) == "~$" || RmtPaths.Contains(this.Root, source))
             return 0
         DirCreate(dest)
-        target := dest "\" name
+        target := RmtPaths.Join(dest, name)
         if (target = this.IndexPath && !FileExist(target))
-            target := dest "\知识库索引 (1).md"
+            target := RmtPaths.Join(dest, "知识库索引 (1).md")
         FileCopy(source, this.FreePath(target))
         return 1
     }

@@ -3,32 +3,22 @@
 ; 所有操作使用 Unicode 扩展路径；不经过 cmd、通配符或 Shell 路径归一化。
 class RmtFileTools {
     static Path(path) {
-        if (SubStr(path, 1, 1) == '"' && SubStr(path, -1) == '"')
-            path := SubStr(path, 2, -1)
-        if (SubStr(path, 1, 8) == "\\?\UNC\")
-            path := "\\" SubStr(path, 9)
-        else if (SubStr(path, 1, 4) == "\\?\")
-            path := SubStr(path, 5)
-        if (!RegExMatch(path, "i)^(?:[A-Z]:\\|\\\\[^\\]+\\[^\\]+(?:\\|$))") || InStr(path, "/")
-            || RegExMatch(path, '[\x00-\x1F*?"<>|]') || InStr(SubStr(path, 3), ":")
-            || RegExMatch(path, "(?:^|\\)\.{1,2}(?:\\|$)"))
+        path := RmtPaths.Managed(path, true)
+        if (path == "")
             throw ValueError(GetLang("请输入完整的文件或目录路径"))
-        path := RegExMatch(path, "i)^[A-Z]:\\$") ? path : RTrim(path, "\")
-        return SubStr(path, 1, 2) == "\\" ? "\\?\UNC\" SubStr(path, 3) : "\\?\" path
+        return RmtPaths.Extended(path)
     }
 
-    static Display(path) => SubStr(path, 1, 8) == "\\?\UNC\" ? "\\" SubStr(path, 9) : SubStr(path, 5)
     static Attr(path) => DllCall("GetFileAttributesW", "Str", path, "UInt")
 
     static Guard(path) {
-        plain := this.Display(path)
-        if (RegExMatch(plain, "i)^[A-Z]:\\?$") || RegExMatch(plain, "^\\\\[^\\]+\\[^\\]+$"))
+        if (RmtPaths.IsRoot(path))
             throw Error(GetLang("不能操作磁盘或共享根目录"))
     }
 
     static Entries(dir) {
         result := [], data := Buffer(592, 0)
-        h := DllCall("FindFirstFileW", "Str", dir "\*", "Ptr", data, "Ptr")
+        h := DllCall("FindFirstFileW", "Str", RmtPaths.Join(dir, "*"), "Ptr", data, "Ptr")
         if (h == -1) {
             if (A_LastError != 2)
                 throw OSError()
@@ -38,7 +28,7 @@ class RmtFileTools {
             loop {
                 name := StrGet(data.Ptr + 44, 260, "UTF-16")
                 if (name != "." && name != "..")
-                    result.Push({name:name, path:dir "\" name, attr:NumGet(data, 0, "UInt"),
+                    result.Push({name:name, path:RmtPaths.Join(dir, name), attr:NumGet(data, 0, "UInt"),
                         size:(NumGet(data, 28, "UInt") << 32) | NumGet(data, 32, "UInt"),
                         stamp:NumGet(data, 20, "Int64")})
                 if (!DllCall("FindNextFileW", "Ptr", h, "Ptr", data)) {
@@ -83,7 +73,7 @@ class RmtFileTools {
             code := A_LastError
             DllCall("SetFileAttributesW", "Str", path, "UInt", attr)
         }
-        throw OSError(code, , this.Display(path))
+        throw OSError(code, , RmtPaths.Plain(path))
     }
 
     static Owners(path) {
@@ -140,8 +130,7 @@ class RmtFileTools {
     }
 
     static ValidName(name) {
-        if (name == "" || StrLen(name) > 255 || RegExMatch(name, '[<>:"/\\|?*\x00-\x1F]')
-            || RegExMatch(name, "[. ]$") || RegExMatch(name, "i)^(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(?:\.|$)"))
+        if (!RmtPaths.ValidName(name))
             throw Error(Format(GetLang("无效文件名：{}"), name))
     }
 
@@ -178,24 +167,24 @@ class RmtFileTools {
             }
             name .= ext == "" ? "" : "." ext
             this.ValidName(name)
-            target := parent "\" name
+            target := RmtPaths.Join(parent, name)
             if (item.path == target)
                 continue
             if (targets.Has(target))
-                throw Error(Format(GetLang("重命名目标冲突：{}"), this.Display(target)))
+                throw Error(Format(GetLang("重命名目标冲突：{}"), RmtPaths.Plain(target)))
             targets[target] := true, sources[item.path] := true
             plan.Push({source:item.path, target:target, stamp:item.stamp, size:item.size, stage:0, temp:""})
         }
         for item in plan {
             if (this.Attr(item.target) != 0xFFFFFFFF && !sources.Has(item.target))
-                throw Error(Format(GetLang("重命名目标冲突：{}"), this.Display(item.target)))
+                throw Error(Format(GetLang("重命名目标冲突：{}"), RmtPaths.Plain(item.target)))
         }
         return plan
     }
 
     static Move(source, target) {
         if (!DllCall("MoveFileExW", "Str", source, "Str", target, "UInt", 0))
-            throw OSError(, , this.Display(source) " → " this.Display(target))
+            throw OSError(, , RmtPaths.Plain(source) " → " RmtPaths.Plain(target))
     }
 
     static Rename(plan) {
@@ -203,9 +192,9 @@ class RmtFileTools {
         try {
             for item in plan {
                 this.ValidateFile(item.source, item.stamp, item.size)
-                SplitPath item.source, , &parent
+                parent := RmtPaths.Parent(item.source)
                 loop {
-                    item.temp := parent "\.rmt-rename-" DllCall("GetCurrentProcessId") "-" A_TickCount "-" Random(1, 0x7FFFFFFF)
+                    item.temp := RmtPaths.Join(parent, ".rmt-rename-" DllCall("GetCurrentProcessId") "-" A_TickCount "-" Random(1, 0x7FFFFFFF))
                     if (this.Attr(item.temp) == 0xFFFFFFFF)
                         break
                 }
@@ -236,14 +225,14 @@ class RmtFileTools {
 
 class RmtDiskTools {
     static SafeParents(path, root) {
-        SplitPath path, , &parent
+        parent := RmtPaths.Parent(path)
         while StrLen(parent) >= StrLen(root) {
             attr := RmtFileTools.Attr(parent)
             if (attr == 0xFFFFFFFF || !(attr & 16) || (attr & 0x400))
                 return false
             if (StrLower(parent) == StrLower(root))
                 return true
-            SplitPath parent, , &parent
+            parent := RmtPaths.Parent(parent)
         }
         return false
     }
@@ -251,24 +240,26 @@ class RmtDiskTools {
     static Roots(drive) {
         roots := [], seen := Map()
         seen.CaseSense := "Off"
-        for path in [EnvGet("TEMP"), EnvGet("TMP"), A_WinDir "\Temp", RmtCacheDir(),
-            EnvGet("LOCALAPPDATA") "\D3DSCache", EnvGet("LOCALAPPDATA") "\Microsoft\Windows\INetCache"] {
+        paths := RmtPaths.TempDirs
+        paths.Push(RmtPaths.Windows("Temp"), RmtPaths.Cache(),
+            RmtPaths.Join(RmtPaths.LocalAppData, "D3DSCache"), RmtPaths.Join(RmtPaths.LocalAppData, "Microsoft\Windows\INetCache"))
+        for path in paths {
             if (path == "" || !DirExist(path))
                 continue
             path := RmtFileTools.Path(path)
             RmtFileTools.Guard(path)
-            if (StrUpper(SubStr(RmtFileTools.Display(path), 1, 2)) != StrUpper(drive))
+            if (StrUpper(SubStr(RmtPaths.Plain(path), 1, 2)) != StrUpper(drive))
                 continue
             overlap := false
             for root in roots {
-                if (InStr(path "\", root "\", false) == 1)
+                if (RmtPaths.Contains(root, path))
                     overlap := true
             }
             if (!overlap && !seen.Has(path))
             {
                 index := roots.Length
                 while (index >= 1) {
-                    if (InStr(roots[index] "\", path "\", false) == 1)
+                    if (RmtPaths.Contains(path, roots[index]))
                         roots.RemoveAt(index)
                     index -= 1
                 }
@@ -290,7 +281,7 @@ class RmtDiskTools {
                 Sleep(-1)
                 if (IsObject(cancel) && cancel.Call())
                     throw Error(GetLang("已取消"))
-                if (!this.SafeParents(dir "\placeholder", root)) {
+                if (!this.SafeParents(RmtPaths.Join(dir, "placeholder"), root)) {
                     skipped += 1
                     continue
                 }
@@ -403,7 +394,7 @@ class RmtFileSearch {
                     this.skipped += 1
                     continue
                 }
-                h := DllCall("FindFirstFileExW", "Str", RTrim(this.current, "\") "\*", "Int", 1, "Ptr", this.data,
+                h := DllCall("FindFirstFileExW", "Str", RmtPaths.Join(this.current, "*"), "Int", 1, "Ptr", this.data,
                     "Int", 0, "Ptr", 0, "UInt", 0, "Ptr")
                 if (h == -1) {
                     if (A_LastError != 2)
@@ -415,7 +406,7 @@ class RmtFileSearch {
             name := StrGet(this.data.Ptr + 44, 260, "UTF-16"), attr := NumGet(this.data, 0, "UInt")
             count += 1
             if (name != "." && name != ".." && !(attr & 0x400)) {
-                item := {name:name, path:RTrim(this.current, "\") "\" name, attr:attr,
+                item := {name:name, path:RmtPaths.Join(this.current, name), attr:attr,
                     size:(NumGet(this.data, 28, "UInt") << 32) | NumGet(this.data, 32, "UInt"), stamp:NumGet(this.data, 20, "Int64")}
                 directory := !!(attr & 16)
                 this.scanned += 1
@@ -428,7 +419,7 @@ class RmtFileSearch {
                 }
                 if (eligible) {
                     try matches := this.scope == 2 ? this.ContentMatches(item)
-                        : this.Matches(this.scope == 1 ? RmtFileTools.Display(item.path) : name)
+                        : this.Matches(this.scope == 1 ? RmtPaths.Plain(item.path) : name)
                     catch OSError {
                         this.skipped += 1
                         matches := false

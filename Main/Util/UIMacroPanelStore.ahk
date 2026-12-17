@@ -8,7 +8,7 @@ class UIMacroPanelStore {
         try name := MySoftData.CurSettingName
         catch
             name := "default"
-        return A_WorkingDir "\Setting\" name "\UIPanelCustom_" String(key) ".json"
+        return RmtPaths.Profile(name, "UIPanelCustom_" String(key) ".json")
     }
 
     ; ------------------------------------------------------------------
@@ -21,9 +21,9 @@ class UIMacroPanelStore {
     ; 写侧延迟：只改内存 + 标脏，由 250ms 的泵按「静默 400ms」或「最长 3s」落盘。
     ; 业务（设计器 / 设置页）只管保存，不必关心磁盘；需要立刻可见时调 FlushStore()。
     ; ------------------------------------------------------------------
-    static _storeText := Map()      ; 文件路径 → 文本（含未落盘的最新内容）
-    static _storeStamp := Map()     ; 文件路径 → 读取时的文件指纹
-    static _storeDirty := Map()     ; 文件路径 → true：有未落盘改动
+    static _storeText := RmtPaths.PathMap()      ; 文件路径 → 文本（含未落盘的最新内容）
+    static _storeStamp := RmtPaths.PathMap()     ; 文件路径 → 读取时的文件指纹
+    static _storeDirty := RmtPaths.PathMap()     ; 文件路径 → true：有未落盘改动
     static _storeLastWriteAt := 0
     static _storeFirstDirtyAt := 0
     static _storePumpOn := false
@@ -78,8 +78,9 @@ class UIMacroPanelStore {
     }
 
     static FlushDir(dir) {
+        dir := RmtPaths.Clean(dir)
         for p in this._storeDirty.Clone() {
-            SplitPath p, , &parent
+            parent := RmtPaths.Parent(p)
             if (parent = dir && !this._FlushPath(p))
                 throw Error(GetLang("写入失败：") p)
         }
@@ -104,8 +105,7 @@ class UIMacroPanelStore {
         tmp := p ".tmp"
         f := ""
         try {
-            dir := ""
-            SplitPath(p, , &dir)
+            dir := RmtPaths.Parent(p)
             if (dir != "" && !DirExist(dir))
                 DirCreate(dir)
             f := FileOpen(tmp, "w", "UTF-8")

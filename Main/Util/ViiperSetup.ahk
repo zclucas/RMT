@@ -70,7 +70,7 @@ class RmtViiperSetup {
                 continue
             }
             if (kind != "循环" && kind != "如果" && kind != "如果Pro"
-                && kind != "搜索" && kind != "搜索Pro" && kind != "搜索All" && kind != "搜索Combo")
+                && kind != "搜索" && kind != "搜索Pro" && kind != "搜索All" && kind != "搜索Combo" && kind != "YOLO")
                 continue
             data := GetMacroCMDData(name)
             for field in ["LoopBody", "BodyMacro", "TrueMacro", "FalseMacro", "DefaultMacro"]
@@ -184,7 +184,7 @@ class RmtViiperSetup {
                 "https://github.com/Alia5/VIIPER/releases/download/" this.Version "/" name]}
     }
 
-    static InstallerPath() => RmtCacheDir() "\Downloads\VIIPER\" this.Version "\" this.Spec().name
+    static InstallerPath() => RmtPaths.Cache("Downloads\VIIPER\" this.Version "\" this.Spec().name)
 
     static HasInstaller() {
         try return FileGetSize(this.InstallerPath()) == this.Spec().bytes
@@ -216,7 +216,7 @@ class RmtViiperSetup {
             return ""
         value := Trim(StrGet(expanded), ' `t`r`n"')
         if (directory)
-            value := RTrim(value, "\") "\viiper.exe"
+            value := RmtPaths.Join(value, "viiper.exe")
         else if RegExMatch(value, 'i)^(.+?\.exe)(?:["\s,]|$)', &match)
             value := match[1]
         else
@@ -284,10 +284,10 @@ class RmtViiperSetup {
                     return path
             }
         }
-        for directory in [EnvGet("LOCALAPPDATA"), EnvGet("ProgramW6432"), A_ProgramFiles, EnvGet("ProgramFiles(x86)")] {
+        for directory in [RmtPaths.LocalAppData, RmtPaths.ProgramFilesX64, RmtPaths.ProgramFiles, RmtPaths.ProgramFilesX86] {
             if (directory == "")
                 continue
-            path := this.ExecutablePath(directory "\VIIPER", true)
+            path := this.ExecutablePath(RmtPaths.Join(directory, "VIIPER"), true)
             if (path != "")
                 return path
         }
@@ -308,8 +308,8 @@ class RmtViiperSetup {
     static UsbipReady() {
         location := this.RegistryLocation("HKLM", "{199505b0-b93d-4521-a8c7-897818e0205a}_is1")
         if (location == "")
-            location := (EnvGet("ProgramW6432") != "" ? EnvGet("ProgramW6432") : A_ProgramFiles) "\USBip"
-        if (!FileExist(location "\usbip.exe"))
+            location := RmtPaths.Join(RmtPaths.ProgramFilesX64 != "" ? RmtPaths.ProgramFilesX64 : RmtPaths.ProgramFiles, "USBip")
+        if (!FileExist(RmtPaths.Join(location, "usbip.exe")))
             return false
         ; 驱动可能从 DriverStore 加载，不能依赖 System32\drivers 下的固定文件路径。
         manager := DllCall("advapi32\OpenSCManagerW", "Ptr", 0, "Ptr", 0, "UInt", 0x1, "Ptr")
@@ -393,15 +393,15 @@ class RmtViiperSetup {
             return 0
         ViiperGamepad.Close()
         ViiperInput.Close()
-        work := RMTLogBuildDir() "\ViiperUninstall-" A_Now "-" A_TickCount "-" Random(100000, 999999)
+        work := RmtPaths.Join(RMTLogBuildDir(), "ViiperUninstall-" A_Now "-" A_TickCount "-" Random(100000, 999999))
         DirCreate(work)
-        FileInstall("Main\Util\ViiperUninstall.ps1", work "\ViiperUninstall.ps1", true)
-        job := {exe:path, cache:RmtCacheDir(), localAppData:EnvGet("LOCALAPPDATA"), appData:EnvGet("APPDATA")
-            , desktop:A_Desktop, programs:A_Programs, startup:A_Startup, userDomain:EnvGet("USERDOMAIN"), userName:A_UserName}
-        FileAppend(JSON.stringify(job, 0), work "\job.json", "UTF-8")
-        ps := A_WinDir (A_Is64bitOS && A_PtrSize == 4 ? "\Sysnative" : "\System32") "\WindowsPowerShell\v1.0\powershell.exe"
-        return {command:'"' ps '" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' work '\ViiperUninstall.ps1" -JobPath "' work '\job.json" -Mode Execute'
-            , dir:work, hidden:true, elevate:true, resultPath:work "\success.json", errorPath:work "\error.txt"}
+        FileInstall("Main\Util\ViiperUninstall.ps1", RmtPaths.Join(work, "ViiperUninstall.ps1"), true)
+        job := {exe:path, cache:RmtPaths.Cache(), localAppData:RmtPaths.LocalAppData, appData:RmtPaths.AppData()
+            , desktop:RmtPaths.Desktop(), programs:RmtPaths.Programs, startup:RmtPaths.Startup, userDomain:EnvGet("USERDOMAIN"), userName:A_UserName}
+        FileAppend(JSON.stringify(job, 0), RmtPaths.Join(work, "job.json"), "UTF-8")
+        ps := RmtPaths.Windows((A_Is64bitOS && A_PtrSize == 4 ? "Sysnative" : "System32") "\WindowsPowerShell\v1.0\powershell.exe")
+        return {command:'"' ps '" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' RmtPaths.Join(work, "ViiperUninstall.ps1") '" -JobPath "' RmtPaths.Join(work, "job.json") '" -Mode Execute'
+            , dir:work, hidden:true, elevate:true, resultPath:RmtPaths.Join(work, "success.json"), errorPath:RmtPaths.Join(work, "error.txt")}
     }
 
     static Plan(action) {

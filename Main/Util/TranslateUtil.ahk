@@ -31,28 +31,25 @@ class TranslateEngine {
         return TranslateEngine._shared
     }
 
-    ; ProjectRootDir 在启动链里赋值，不是超全局变量，函数内必须显式声明，
-    ; 否则 AHK 会报「局部变量从未赋值」。
     static PluginDir() {
-        global ProjectRootDir
-        return ProjectRootDir "\Plugins\Translate"
+        return RmtPaths.App("Plugins\Translate")
     }
 
     static ArchDir() {
-        return TranslateEngine.PluginDir() "\" (A_PtrSize == 8 ? "x64" : "x86")
+        return RmtPaths.Join(TranslateEngine.PluginDir(), (A_PtrSize == 8 ? "x64" : "x86"))
     }
 
     static ModelDir() {
-        return TranslateEngine.PluginDir() "\models"
+        return RmtPaths.Join(TranslateEngine.PluginDir(), "models")
     }
 
     ; DLL 是否随包存在（不代表能加载成功）
-    static Available() => FileExist(TranslateEngine.ArchDir() "\TranslateDll.dll") != ""
+    static Available() => FileExist(RmtPaths.Join(TranslateEngine.ArchDir(), "TranslateDll.dll")) != ""
 
     ; 模型是否已下载
     static HasModel(name := "") {
         name := (name == "" ? TranslateEngine.DefaultModel : name)
-        path := TranslateEngine.ModelDir() "\" name
+        path := RmtPaths.Join(TranslateEngine.ModelDir(), name)
         if (!FileExist(path))
             return false
         minBytes := InStr(name, "-9B") ? 5000 * 1024 * 1024 : 1200 * 1024 * 1024
@@ -66,7 +63,7 @@ class TranslateEngine {
         this.modelPath := ""
         this.gpuLayers := ""    ; 已加载模型用的卸载层数（"" = 未加载），换设备要重新 Load
         this._lastError := ""
-        this.dllPath := TranslateEngine.ArchDir() "\TranslateDll.dll"
+        this.dllPath := RmtPaths.Join(TranslateEngine.ArchDir(), "TranslateDll.dll")
         this._opt := 0          ; Load 用的参数缓冲，复用
         this._stats := 0        ; Stats 缓冲
         this._out := 0          ; 译文缓冲
@@ -159,7 +156,7 @@ class TranslateEngine {
             return GetLang("翻译组件版本不匹配，请重新编译")
 
         modelName := (modelName == "" ? TranslateEngine.DefaultModel : modelName)
-        path := (InStr(modelName, "\") ? modelName : TranslateEngine.ModelDir() "\" modelName)
+        path := (InStr(modelName, "\") ? modelName : RmtPaths.Join(TranslateEngine.ModelDir(), modelName))
         if (!FileExist(path))
             return GetLang("翻译模型未下载") ": " modelName
 

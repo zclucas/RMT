@@ -340,7 +340,7 @@ class SettingMgrGui {
 
         try {
             RmtProgress.Run(GetLang("重命名"), GetLang("正在复制配置文件")
-                , (*) => Compat_RenameProfile(A_WorkingDir, MySoftData.CurSettingName, newFileName.Value
+                , (*) => Compat_RenameProfile(RmtPaths.App(), MySoftData.CurSettingName, newFileName.Value
                     , ObjBindMethod(this, "_SelectProfileForReload", newFileName.Value, RTrim(NewSettingArrStr, "π")))
                 , this.ui.wpfHwnd)
         } catch as e {
@@ -365,8 +365,8 @@ class SettingMgrGui {
         }
         try {
             imported := RmtProgress.Run(GetLang("配置迁移"), GetLang("正在检查配置文件")
-                , (progress) => Compat_ImportSettingsTree(SelectedFolder, A_WorkingDir "\Setting"
-                    , A_WorkingDir "\SettingOld", MySoftData.CurSettingName, ObjBindMethod(progress, "Report")
+                , (progress) => Compat_ImportSettingsTree(SelectedFolder, RmtPaths.App("Setting")
+                    , RmtPaths.App("SettingOld"), MySoftData.CurSettingName, ObjBindMethod(progress, "Report")
                     , MySoftData.MacroTotalCount)
                 , this.ui.wpfHwnd)
         } catch as e {
@@ -383,7 +383,7 @@ class SettingMgrGui {
     }
 
     OnRepairBtnClick(state, ctrl, event) {
-        SettingDir := A_WorkingDir "\Setting\" MySoftData.CurSettingName
+        SettingDir := RmtPaths.Profile(MySoftData.CurSettingName)
         hasWork := RmtProgress.Run(GetLang("正在检查配置文件"), MySoftData.CurSettingName
             , (*) => this.OnRepairSetting(SettingDir), this.ui.wpfHwnd)
         if (hasWork) {
@@ -408,8 +408,8 @@ class SettingMgrGui {
         settingName := this._RequireSelectedSetting(state)
         if (settingName == "")
             return
-        folderPath := A_WorkingDir "\Setting\" settingName
-        outputFile := A_Desktop "\" settingName ".rmt"
+        folderPath := RmtPaths.Profile(settingName)
+        outputFile := RmtPaths.Desktop(settingName ".rmt")
         ; 询问包密码（弹窗挂在配置管理窗口上，取消 = 不导出）
         if (!FolderPackager.PackFolderWithPassword(folderPath, outputFile, this.ui.wpfHwnd))
             return
@@ -455,7 +455,7 @@ class SettingMgrGui {
             if (LoadType != 2)
                 list .= "π" fileNameNoExt
             RmtProgress.Run(GetLang("导入配置"), GetLang("正在检查配置文件")
-                , (progress) => Compat_ImportProfilePackage(selectedFile, A_WorkingDir "\Setting", A_WorkingDir "\SettingOld", fileNameNoExt
+                , (progress) => Compat_ImportProfilePackage(selectedFile, RmtPaths.App("Setting"), RmtPaths.App("SettingOld"), fileNameNoExt
                     , ObjBindMethod(this, "_SelectProfileForReload", fileNameNoExt, list), ObjBindMethod(progress, "Report"))
                 , this.ui.wpfHwnd)
         } catch as e {
@@ -505,7 +505,7 @@ class SettingMgrGui {
         settingName := this._RequireSelectedSetting(state)
         if (settingName == "")
             return
-        folderPath := A_WorkingDir "\Setting\" settingName
+        folderPath := RmtPaths.Profile(settingName)
         MyUseExplainGui.ShowGui(folderPath)
     }
 
@@ -522,9 +522,9 @@ class SettingMgrGui {
         if (!result)
             return
 
-        settingPath := A_WorkingDir "\Setting\" settingName
+        settingPath := RmtPaths.Profile(settingName)
         try {
-            FolderPackager._RejectReparsePoint(A_WorkingDir "\Setting")
+            FolderPackager._RejectReparsePoint(RmtPaths.App("Setting"))
             FolderPackager._RejectReparsePoint(settingPath)
             if (DirExist(settingPath)) {
                 Compat_CheckPlainTree(settingPath)
@@ -554,7 +554,7 @@ class SettingMgrGui {
         if newFileName.Result = "Cancel" || newFileName.Value = ""
             return
 
-        if (FileExist(A_WorkingDir "\Setting\" newFileName.Value)) {
+        if (FileExist(RmtPaths.Profile(newFileName.Value))) {
             RmtDialog.Info(GetLang("配置名已存在"), GetLang("错误"), this.ui.wpfHwnd)
             return
         }
@@ -572,7 +572,7 @@ class SettingMgrGui {
         if newFileName.Result = "Cancel" || newFileName.Value = ""
             return
 
-        try Compat_TransferProfile(A_WorkingDir, MySoftData.CurSettingName, newFileName.Value,
+        try Compat_TransferProfile(RmtPaths.App(), MySoftData.CurSettingName, newFileName.Value,
             ObjBindMethod(this, "_RegisterCopy", newFileName.Value))
         catch as err {
             RmtDialog.Info(err.Message, GetLang("错误"), this.ui.wpfHwnd)

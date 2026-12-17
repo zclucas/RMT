@@ -30,11 +30,11 @@ ReadMacroTotalCount(file, fallback := 0) {
 
 NormalizeStopTipAudio(path, rootDir) {
     rootDir := RTrim(rootDir, "\/")
-    normalized := StrReplace(path, "/", "\")
+    normalized := RmtPaths.Separators(path)
     ; 旧版内置终止音复用 End.wav，升级为独立提示音；保留自定义文件。
-    return path == "" || StrCompare(normalized, rootDir "\Audio\End.wav", false) == 0
+    return path == "" || StrCompare(normalized, RmtPaths.Join(rootDir, "Audio\End.wav"), false) == 0
         || StrCompare(normalized, "Audio\End.wav", false) == 0
-        ? rootDir "\Audio\Stop.wav" : path
+        ? RmtPaths.Join(rootDir, "Audio\Stop.wav") : path
 }
 
 LoadMainSetting() {
@@ -135,6 +135,10 @@ LoadMainSetting() {
     MainSoftData.TimingTimezone := (rawTimingTz != "local" && IsInteger(rawTimingTz) && Integer(rawTimingTz) >= -12 && Integer(rawTimingTz) <= 14) ? String(Integer(rawTimingTz)) : "local"
     MainSoftData.MutiThreadNum := CfgRead(SettingFile, SettingSection, "MutiThreadNum", -1)
     rawTranslateTimeout := CfgRead(SettingFile, SettingSection, "TranslateTimeoutMs", 30000)
+    MainSoftData.YoloModel := CfgRead(SettingFile, SettingSection, "YoloModel", "")
+    MainSoftData.YoloIou := Yolo.ConfiguredIou()
+    MainSoftData.YoloMaxDet := Yolo.ConfiguredMaxDet()
+    MainSoftData.YoloDevice := Yolo.Device(CfgRead(SettingFile, SettingSection, "YoloDevice", "自动"))
     MainSoftData.TranslateEngine := CurrentCommandChoice(CfgRead(SettingFile, SettingSection, "TranslateEngine", "Index-Translate 2B"), TranslateCommand.Engines)
     MainSoftData.TranslateDevice := CurrentCommandChoice(CfgRead(SettingFile, SettingSection, "TranslateDevice", "自动"), TranslateCommand.Devices)
     MainSoftData.TranslateTarget := CurrentCommandChoice(CfgRead(SettingFile, SettingSection, "TranslateTarget", "简体中文"), TranslateCommand.Targets)
@@ -232,9 +236,9 @@ LoadMainSetting() {
     ; （EnsureMainSettingPersisted）；本函数只读，Worker 也走这一份。
     rawLogDir := CfgRead(SettingFile, SettingSection, "LogDir", CfgRead(SettingFile, SettingSection, "CMDLogFilePath", ""))
     MainSoftData.LogDir := CMDLogCalibrateStored(rawLogDir)
-    MainSoftData.StartTipAudio := CfgRead(SettingFile, SettingSection, "StartTipAudio", A_WorkingDir "\Audio\Start.wav")
-    MainSoftData.EndTipAudio := CfgRead(SettingFile, SettingSection, "EndTipAudio", A_WorkingDir "\Audio\End.wav")
-    MainSoftData.StopTipAudio := NormalizeStopTipAudio(CfgRead(SettingFile, SettingSection, "StopTipAudio", ""), A_WorkingDir)
+    MainSoftData.StartTipAudio := CfgRead(SettingFile, SettingSection, "StartTipAudio", RmtPaths.App("Audio\Start.wav"))
+    MainSoftData.EndTipAudio := CfgRead(SettingFile, SettingSection, "EndTipAudio", RmtPaths.App("Audio\End.wav"))
+    MainSoftData.StopTipAudio := NormalizeStopTipAudio(CfgRead(SettingFile, SettingSection, "StopTipAudio", ""), RmtPaths.App())
     MainSoftData.VarListenTop := true
     rawVarInteraction := CfgRead(SettingFile, SettingSection, "VarListenInteractive", false)
     MainSoftData.VarListenInteractive := rawVarInteraction == 1 || StrLower(String(rawVarInteraction)) == "true"
@@ -278,81 +282,64 @@ EnsureMainSettingPersisted() {
 }
 
 
-; 把路径里的 \..\ 消掉（GetFullPathName 只做字符串规整，不要求路径存在）。
-ResolvePathNoDotDot(p) {
-    p := RTrim(String(p), "\")
-    if (!InStr(p, ".."))
-        return p
-    buf := Buffer(65536 * 2, 0)
-    n := DllCall("GetFullPathNameW", "Str", p, "UInt", 65536, "Ptr", buf, "Ptr", 0)
-    return (n > 0) ? StrGet(buf, n) : p
-}
+; 主进程与 Worker 按同一根目录生成配置文件表。
+InitDataFilePaths() {
+    global StartTipAudio := (MainSoftData.StartTipAudio != "" && FileExist(MainSoftData.StartTipAudio)) ? MainSoftData.StartTipAudio : RmtPaths.App("Audio\Start.wav")
+    global EndTipAudio := (MainSoftData.EndTipAudio != "" && FileExist(MainSoftData.EndTipAudio)) ? MainSoftData.EndTipAudio : RmtPaths.App("Audio\End.wav")
+    stopPath := NormalizeStopTipAudio(MainSoftData.StopTipAudio, RmtPaths.App())
+    global StopTipAudio := FileExist(stopPath) ? stopPath : RmtPaths.App("Audio\Stop.wav")
+    global ViGEmDllPath := RmtPaths.App("Plugins\ViGEm\ViGEmWrapper.dll")
+    global AHIDllDir := RmtPaths.App("Plugins\AhiDriver")
+    global AHIPluginDir := RmtPaths.App("Plugins\AhiDriver\installer")
 
-; ============================================================
-; 数据文件路径表：主进程与 Worker 共用这一份定义。
-; rootDir = 软件根目录（主进程传 A_WorkingDir，Worker 传 A_WorkingDir "\.."）。
-; 以前主进程和 Worker 各抄一份 37 项的表，新增配置文件漏改一边不会报错，
-; 只会让 Worker 静默读到空路径。
-; 这里只算路径：建目录、旧格式迁移、展开扁平宏都是主进程启动时的事（见 InitFilePath）。
-; ============================================================
-InitDataFilePaths(rootDir) {
-    global ProjectRootDir := ResolvePathNoDotDot(rootDir)
-    global StartTipAudio := (MainSoftData.StartTipAudio != "" && FileExist(MainSoftData.StartTipAudio)) ? MainSoftData.StartTipAudio : ProjectRootDir "\Audio\Start.wav"
-    global EndTipAudio := (MainSoftData.EndTipAudio != "" && FileExist(MainSoftData.EndTipAudio)) ? MainSoftData.EndTipAudio : ProjectRootDir "\Audio\End.wav"
-    stopPath := NormalizeStopTipAudio(MainSoftData.StopTipAudio, ProjectRootDir)
-    global StopTipAudio := FileExist(stopPath) ? stopPath : ProjectRootDir "\Audio\Stop.wav"
-    global ViGEmDllPath := ProjectRootDir "\Plugins\ViGEm\ViGEmWrapper.dll"
-    global AHIDllDir := ProjectRootDir "\Plugins\AhiDriver"
-    global AHIPluginDir := ProjectRootDir "\Plugins\AhiDriver\installer"
-
-    cfgDir := ProjectRootDir "\Setting\" MySoftData.CurSettingName
-    global ArrayFile := cfgDir "\ArrayFile.toml"
-    global MacroFile := cfgDir "\MacroFile.toml"
-    global SearchFile := cfgDir "\SearchFile.toml"
-    global SearchAllFile := cfgDir "\SearchAllFile.toml"
-    global SearchProFile := cfgDir "\SearchProFile.toml"
-    global SearchComboFile := cfgDir "\SearchComboFile.toml"
-    global CompareFile := cfgDir "\CompareFile.toml"
-    global CompareProFile := cfgDir "\CompareProFile.toml"
-    global MMProFile := cfgDir "\MMProFile.toml"
-    global BGKeyFile := cfgDir "\BGKeyFile.toml"
-    global TimingFile := cfgDir "\TimingFile.toml"
-    global RunFile := cfgDir "\RunFile.toml"
-    global OutputFile := cfgDir "\OutputFile.toml"
-    global PromptFile := cfgDir "\PromptFile.toml"
-    global VariableFile := cfgDir "\VariableFile.toml"
-    global ExVariableFile := cfgDir "\ExVariableFile.toml"
-    global TextOpsFile := cfgDir "\TextOpsFile.toml"
-    global SubMacroFile := cfgDir "\SubMacroFile.toml"
-    global LoopFile := cfgDir "\LoopFile.toml"
-    global OperationFile := cfgDir "\OperationFile.toml"
-    global BGMouseFile := cfgDir "\BGMouseFile.toml"
-    global InputFile := cfgDir "\InputFile.toml"
-    global HttpRequestFile := cfgDir "\HttpRequestFile.toml"
-    global BrowserFile := cfgDir "\BrowserFile.toml"
-    global WindowControlFile := cfgDir "\WindowControlFile.toml"
-    global AiDecisionFile := cfgDir "\AiDecisionFile.toml"
-    global YoloFile := cfgDir "\YoloFile.toml"
-    global TranslateFile := cfgDir "\TranslateFile.toml"
-    global ProcessManageFile := cfgDir "\ProcessManageFile.toml"
-    global FileIOFile := cfgDir "\FileIOFile.toml"
-    global WindowManageFile := cfgDir "\WindowManageFile.toml"
-    global KeyCheckFile := cfgDir "\KeyCheckFile.toml"
-    global JoyCheckFile := cfgDir "\JoyCheckFile.toml"
-    global CommentFile := cfgDir "\CommentFile.toml"
-    global ScreenShotFile := cfgDir "\ScreenShotFile.toml"
-    global GraphNodeFile := cfgDir "\GraphNodeFile.toml"
-    global GraphStartNodeFile := cfgDir "\GraphStartNodeFile.toml"
+    cfgDir := RmtPaths.Profile(MySoftData.CurSettingName)
+    global ArrayFile := RmtPaths.Join(cfgDir, "ArrayFile.toml")
+    global MacroFile := RmtPaths.Join(cfgDir, "MacroFile.toml")
+    global SearchFile := RmtPaths.Join(cfgDir, "SearchFile.toml")
+    global SearchAllFile := RmtPaths.Join(cfgDir, "SearchAllFile.toml")
+    global SearchProFile := RmtPaths.Join(cfgDir, "SearchProFile.toml")
+    global SearchComboFile := RmtPaths.Join(cfgDir, "SearchComboFile.toml")
+    global CompareFile := RmtPaths.Join(cfgDir, "CompareFile.toml")
+    global CompareProFile := RmtPaths.Join(cfgDir, "CompareProFile.toml")
+    global MMProFile := RmtPaths.Join(cfgDir, "MMProFile.toml")
+    global BGKeyFile := RmtPaths.Join(cfgDir, "BGKeyFile.toml")
+    global TimingFile := RmtPaths.Join(cfgDir, "TimingFile.toml")
+    global RunFile := RmtPaths.Join(cfgDir, "RunFile.toml")
+    global OutputFile := RmtPaths.Join(cfgDir, "OutputFile.toml")
+    global PromptFile := RmtPaths.Join(cfgDir, "PromptFile.toml")
+    global VariableFile := RmtPaths.Join(cfgDir, "VariableFile.toml")
+    global ExVariableFile := RmtPaths.Join(cfgDir, "ExVariableFile.toml")
+    global TextOpsFile := RmtPaths.Join(cfgDir, "TextOpsFile.toml")
+    global SubMacroFile := RmtPaths.Join(cfgDir, "SubMacroFile.toml")
+    global LoopFile := RmtPaths.Join(cfgDir, "LoopFile.toml")
+    global OperationFile := RmtPaths.Join(cfgDir, "OperationFile.toml")
+    global BGMouseFile := RmtPaths.Join(cfgDir, "BGMouseFile.toml")
+    global InputFile := RmtPaths.Join(cfgDir, "InputFile.toml")
+    global HttpRequestFile := RmtPaths.Join(cfgDir, "HttpRequestFile.toml")
+    global BrowserFile := RmtPaths.Join(cfgDir, "BrowserFile.toml")
+    global WindowControlFile := RmtPaths.Join(cfgDir, "WindowControlFile.toml")
+    global AiDecisionFile := RmtPaths.Join(cfgDir, "AiDecisionFile.toml")
+    global YoloFile := RmtPaths.Join(cfgDir, "YoloFile.toml")
+    global TranslateFile := RmtPaths.Join(cfgDir, "TranslateFile.toml")
+    global ProcessManageFile := RmtPaths.Join(cfgDir, "ProcessManageFile.toml")
+    global FileIOFile := RmtPaths.Join(cfgDir, "FileIOFile.toml")
+    global WindowManageFile := RmtPaths.Join(cfgDir, "WindowManageFile.toml")
+    global KeyCheckFile := RmtPaths.Join(cfgDir, "KeyCheckFile.toml")
+    global JoyCheckFile := RmtPaths.Join(cfgDir, "JoyCheckFile.toml")
+    global CommentFile := RmtPaths.Join(cfgDir, "CommentFile.toml")
+    global ScreenShotFile := RmtPaths.Join(cfgDir, "ScreenShotFile.toml")
+    global GraphNodeFile := RmtPaths.Join(cfgDir, "GraphNodeFile.toml")
+    global GraphStartNodeFile := RmtPaths.Join(cfgDir, "GraphStartNodeFile.toml")
     ; 间隔/按键/RMT 可走配置文件；普通移动为内联，MoveDataFile 仅兼容旧编号指令
-    global IntervalFile := cfgDir "\IntervalFile.toml"
-    global KeyDataFile := cfgDir "\KeyDataFile.toml"
-    global MoveDataFile := cfgDir "\MoveDataFile.toml"
-    global RMTCMDFile := cfgDir "\RMTCMDFile.toml"
-    global WaitFile := cfgDir "\WaitFile.toml"
-    global WaitConfirmFile := cfgDir "\WaitConfirmFile.toml"
-    global DeltaMoveFile := cfgDir "\DeltaMoveFile.toml"
-    global TimeDataFile := cfgDir "\TimeDataFile.toml"
-    global CountDownFile := cfgDir "\CountDownFile.toml"
+    global IntervalFile := RmtPaths.Join(cfgDir, "IntervalFile.toml")
+    global KeyDataFile := RmtPaths.Join(cfgDir, "KeyDataFile.toml")
+    global MoveDataFile := RmtPaths.Join(cfgDir, "MoveDataFile.toml")
+    global RMTCMDFile := RmtPaths.Join(cfgDir, "RMTCMDFile.toml")
+    global WaitFile := RmtPaths.Join(cfgDir, "WaitFile.toml")
+    global WaitConfirmFile := RmtPaths.Join(cfgDir, "WaitConfirmFile.toml")
+    global DeltaMoveFile := RmtPaths.Join(cfgDir, "DeltaMoveFile.toml")
+    global TimeDataFile := RmtPaths.Join(cfgDir, "TimeDataFile.toml")
+    global CountDownFile := RmtPaths.Join(cfgDir, "CountDownFile.toml")
 }
 
 ; ---------- §23 网络触发：端口工具（P2-1：保存校验与启动钳制共用）----------

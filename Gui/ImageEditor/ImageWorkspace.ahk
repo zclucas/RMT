@@ -288,12 +288,12 @@
             ; 交替写入两个缓存，避免 WPF 正在读取的蒙版被覆盖。
             if (!this.maskPaths.Length) {
                 dir := RmtImageTools.WorkDir()
-                this.maskPaths := [dir "\mask-a.png", dir "\mask-b.png"]
+                this.maskPaths := [RmtPaths.Join(dir, "mask-a.png"), RmtPaths.Join(dir, "mask-b.png")]
             }
             index := this.maskIndex == 1 ? 2 : 1
             if (Gdip_SaveBitmapToFile(mask, this.maskPaths[index]) != 0)
                 return
-            this.ui.Update("CutoutMask", "Source", this.maskPaths[index])
+            this.ui.Update("CutoutMask", "Source", RmtPaths.ImageSource(this.maskPaths[index]))
             this.maskIndex := index
             return true
         } finally Gdip_DisposeImage(mask)
@@ -494,7 +494,7 @@
             if (RegExMatch(name, '[\\/:*?"<>|\x00-\x1f]|[. ]$'))
                 throw ValueError(GetLang("重命名失败：文件可能被占用"))
             SplitPath(path, , , &ext)
-            copy := RmtImageTools.WorkDir() "\" name "." (ext == "" ? "png" : ext)
+            copy := RmtPaths.Join(RmtImageTools.WorkDir(), name "." (ext == "" ? "png" : ext))
             FileCopy(path, copy)
             path := copy
         }

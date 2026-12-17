@@ -22,12 +22,12 @@ class BrowserUtil {
         dllName := "RMT_Browser.dll"
         paths := []
         arch := A_PtrSize == 8 ? "x64" : "x86"
-        for root in [A_WorkingDir, A_WorkingDir "\..", A_ScriptDir, A_ScriptDir "\.."] {
+        for root in [RmtPaths.Working(), RmtPaths.Working(".."), RmtPaths.Script(), RmtPaths.Script("..")] {
             if (arch == "x86")
-                paths.Push(root "\Plugins\Browser\x86\" dllName)
-            paths.Push(root "\Plugins\Browser\" dllName)
+                paths.Push(RmtPaths.Join(root, "Plugins\Browser\x86\" dllName))
+            paths.Push(RmtPaths.Join(root, "Plugins\Browser\" dllName))
         }
-        paths.Push(A_WorkingDir "\Release" arch "\Plugins\Browser\" dllName)
+        paths.Push(RmtPaths.Working("Release" arch "\Plugins\Browser\" dllName))
         for p in paths {
             if (FileExist(p)) {
                 this._hDll := DllCall("LoadLibrary", "Str", p, "Ptr")
@@ -76,16 +76,16 @@ class BrowserUtil {
     ; 获取系统中已安装的 Chromium 浏览器列表及路径
     static GetInstalledBrowsers() {
         list := []
-        seenPaths := Map()
+        seenPaths := RmtPaths.PathMap()
 
         checkAdd := (name, p) => (
             p != "" && FileExist(p) && !seenPaths.Has(p) ? (seenPaths[p] := true, list.Push({name: name, path: p})) : 0
         )
 
-        pf  := EnvGet("ProgramFiles")
-        pfx := EnvGet("ProgramFiles(x86)")
-        pf64 := EnvGet("ProgramW6432")
-        lad := EnvGet("LocalAppData")
+        pf  := RmtPaths.ProgramFiles
+        pfx := RmtPaths.ProgramFilesX86
+        pf64 := RmtPaths.ProgramFilesX64
+        lad := RmtPaths.LocalAppData
 
         ; 1. Chrome
         for reg in [
@@ -99,9 +99,9 @@ class BrowserUtil {
             }
         }
         for p in [
-            lad "\Google\Chrome\Application\chrome.exe",
-            pf  "\Google\Chrome\Application\chrome.exe",
-            pfx "\Google\Chrome\Application\chrome.exe"
+            RmtPaths.Join(lad, "Google\Chrome\Application\chrome.exe"),
+            RmtPaths.Join(pf, "Google\Chrome\Application\chrome.exe"),
+            RmtPaths.Join(pfx, "Google\Chrome\Application\chrome.exe")
         ] {
             checkAdd("Chrome", p)
         }
@@ -118,34 +118,34 @@ class BrowserUtil {
             }
         }
         for p in [
-            pfx "\Microsoft\Edge\Application\msedge.exe",
-            pf  "\Microsoft\Edge\Application\msedge.exe",
-            lad "\Microsoft\Edge\Application\msedge.exe"
+            RmtPaths.Join(pfx, "Microsoft\Edge\Application\msedge.exe"),
+            RmtPaths.Join(pf, "Microsoft\Edge\Application\msedge.exe"),
+            RmtPaths.Join(lad, "Microsoft\Edge\Application\msedge.exe")
         ] {
             checkAdd("Edge", p)
         }
 
         ; 3. Brave
         for p in [
-            pf "\BraveSoftware\Brave-Browser\Application\brave.exe",
-            pfx "\BraveSoftware\Brave-Browser\Application\brave.exe",
-            lad "\BraveSoftware\Brave-Browser\Application\brave.exe"
+            RmtPaths.Join(pf, "BraveSoftware\Brave-Browser\Application\brave.exe"),
+            RmtPaths.Join(pfx, "BraveSoftware\Brave-Browser\Application\brave.exe"),
+            RmtPaths.Join(lad, "BraveSoftware\Brave-Browser\Application\brave.exe")
         ] {
             checkAdd("Brave", p)
         }
 
         ; 4. Vivaldi
         for p in [
-            lad "\Vivaldi\Application\vivaldi.exe",
-            pf "\Vivaldi\Application\vivaldi.exe"
+            RmtPaths.Join(lad, "Vivaldi\Application\vivaldi.exe"),
+            RmtPaths.Join(pf, "Vivaldi\Application\vivaldi.exe")
         ] {
             checkAdd("Vivaldi", p)
         }
 
         ; 5. Opera
         for p in [
-            lad "\Programs\Opera\opera.exe",
-            pf "\Opera\opera.exe"
+            RmtPaths.Join(lad, "Programs\Opera\opera.exe"),
+            RmtPaths.Join(pf, "Opera\opera.exe")
         ] {
             checkAdd("Opera", p)
         }
@@ -158,14 +158,14 @@ class BrowserUtil {
         for root in [pf, pfx, pf64, lad] {
             if (root == "")
                 continue
-            checkAdd("Chrome", root "\Google\Chrome\Application\chrome.exe")
-            checkAdd("Edge", root "\Microsoft\Edge\Application\msedge.exe")
-            checkAdd("Brave", root "\BraveSoftware\Brave-Browser\Application\brave.exe")
-            checkAdd("Chromium", root "\Chromium\Application\chrome.exe")
-            checkAdd("Chromium", root "\Chromium\Application\chromium.exe")
-            checkAdd("Vivaldi", root "\Vivaldi\Application\vivaldi.exe")
-            checkAdd("Opera", root "\Opera\opera.exe")
-            checkAdd("Opera", root "\Programs\Opera\opera.exe")
+            checkAdd("Chrome", RmtPaths.Join(root, "Google\Chrome\Application\chrome.exe"))
+            checkAdd("Edge", RmtPaths.Join(root, "Microsoft\Edge\Application\msedge.exe"))
+            checkAdd("Brave", RmtPaths.Join(root, "BraveSoftware\Brave-Browser\Application\brave.exe"))
+            checkAdd("Chromium", RmtPaths.Join(root, "Chromium\Application\chrome.exe"))
+            checkAdd("Chromium", RmtPaths.Join(root, "Chromium\Application\chromium.exe"))
+            checkAdd("Vivaldi", RmtPaths.Join(root, "Vivaldi\Application\vivaldi.exe"))
+            checkAdd("Opera", RmtPaths.Join(root, "Opera\opera.exe"))
+            checkAdd("Opera", RmtPaths.Join(root, "Programs\Opera\opera.exe"))
         }
         return list
     }
@@ -239,9 +239,10 @@ class BrowserUtil {
                 }
             }
         }
+        browserPath := RmtPaths.Native(browserPath)
         if (browserPath == "" || !FileExist(browserPath) || InStr(browserPath, '"'))
             throw Error("找不到所选浏览器，请检查安装或自定义路径")
-        return StrReplace(browserPath, "/", "\")
+        return browserPath
     }
 
     static OpenUrlCommand(url, browserType := "Chrome", browserPath := "", incognito := false, newWindow := false) {
@@ -286,7 +287,7 @@ class BrowserUtil {
         return DllCall("RMT_Browser\Browser_GetConnectionPort", "Cdecl Int")
     }
 
-    static CDPStateDir() => RmtCacheDir() "\BrowserCDP"
+    static CDPStateDir() => RmtPaths.Cache("BrowserCDP")
 
     static ProcessStamp(pid) {
         handle := DllCall("OpenProcess", "UInt", 0x1000, "Int", false, "UInt", pid, "Ptr")
@@ -329,17 +330,17 @@ class BrowserUtil {
         dir := this.CDPStateDir()
         DirCreate(dir)
         record := Map("port", port, "pid", pid, "stamp", stamp, "path", actualPath,
-            "userDataDir", userDataDir == "" ? "" : ResolvePathNoDotDot(userDataDir), "headless", headless ? 1 : 0)
-        temporary := dir "\" port "-" DllCall("GetCurrentProcessId", "UInt") "-" A_TickCount ".tmp"
+            "userDataDir", userDataDir == "" ? "" : RmtPaths.Clean(userDataDir), "headless", headless ? 1 : 0)
+        temporary := RmtPaths.Join(dir, port "-" DllCall("GetCurrentProcessId", "UInt") "-" A_TickCount ".tmp")
         file := FileOpen(temporary, "w", "UTF-8-RAW")
         file.Write(JSON.stringify(record))
         file.Close()
-        FileMove(temporary, dir "\" port ".json", 1)
+        FileMove(temporary, RmtPaths.Join(dir, port ".json"), 1)
     }
 
     static CDPSessions() {
         sessions := []
-        loop files this.CDPStateDir() "\*.json" {
+        loop files RmtPaths.Join(this.CDPStateDir(), "*.json") {
             try {
                 session := JSON.parse(FileRead(A_LoopFileFullPath, "UTF-8"))
                 pid := session["pid"]
@@ -389,7 +390,7 @@ class BrowserUtil {
     ; 重启 Worker 后直接重新启动同一目录，浏览器单实例会把请求转发到旧进程，
     ; 新分配的调试端口不会监听，最终一直等到超时。
     static TryLaunchConnection(browserPath, userDataDir, headless, port) {
-        profile := userDataDir == "" ? "" : ResolvePathNoDotDot(userDataDir)
+        profile := userDataDir == "" ? "" : RmtPaths.Clean(userDataDir)
         for session in this.CDPSessions() {
             if (StrCompare(session["path"], browserPath, false) != 0
                 || !session.Has("headless") || session["headless"] != (headless ? 1 : 0)
@@ -1163,7 +1164,7 @@ class BrowserUtil {
             this._ThrowLastError()
         ; 关闭响应可能早于进程退出，先撤销记录，防止再次连接退出中的实例。
         if (port > 0)
-            try FileDelete(this.CDPStateDir() "\" port ".json")
+            try FileDelete(RmtPaths.Join(this.CDPStateDir(), port ".json"))
         return true
     }
 

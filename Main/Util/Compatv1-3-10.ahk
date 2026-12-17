@@ -11,7 +11,7 @@ Compat13_UpgradeConditionOperands(dir) {
     }
     for old, name in LegacyRuntimeVarNames()
         vars[old] := true
-    loop files, dir "\*.toml" {
+    loop files, RmtPaths.Join(dir, "*.toml") {
         SplitPath(A_LoopFileFullPath, , , , &stem)
         for _, raw in CfgSection(A_LoopFileFullPath, IniImport_Section()) {
             data := TryParseCommandData(raw)
@@ -21,7 +21,7 @@ Compat13_UpgradeConditionOperands(dir) {
     }
     changed := false
     for stem in ["CompareFile", "CompareProFile", "LoopFile"] {
-        path := dir "\" stem ".toml"
+        path := RmtPaths.Join(dir, stem ".toml")
         if (!FileExist(path))
             continue
         for serial, raw in CfgSection(path, IniImport_Section()) {

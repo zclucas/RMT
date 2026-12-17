@@ -73,7 +73,7 @@
         ; 图标和文字由模板按可见性创建，折叠分类和未收藏项无需预建子树。
         this._cmdButtons[cmdBtnName] := config
         return panel.Add("Button").Name(cmdBtnName).Style("{StaticResource RmtCmdRowBtn}")
-            .Content(GetLang(config.name)).Tag(StrReplace(A_WorkingDir "\" config.icon, "\", "/"))
+            .Content(GetLang(config.name)).Tag(RmtPaths.ImageSource(RmtPaths.App(config.icon)))
     }
 
     _AddCmdSectionHead(parent, btnName, arrowName, countName, iconGlyph, title, expanded, count, extraMargin := "0") {

@@ -246,7 +246,7 @@ class ToolFileGui {
             this.ui.Update("FileSearchStatus", "Visibility", "Collapsed")
             this.ui.Update("FileResult", "Text", "")
             this.ResetTree(dir, false)
-            this.PopulateTree(this.treePaths[RTrim(dir, "\")], entries)
+            this.PopulateTree(this.treePaths[RmtPaths.Key(dir)], entries)
         } catch as err
             this.Error(err)
     }
@@ -262,7 +262,7 @@ class ToolFileGui {
         this.treeRoot := dir, this.treeFiltered := filtered
         this.ui.Update("FileItems", "ClearItems", "")
         this.ui.Update("FileTarget", "Text", "")
-        root := this.NewTreeNode("FileItems", {name:RmtFileTools.Display(dir), path:dir, attr:16}, true)
+        root := this.NewTreeNode("FileItems", {name:RmtPaths.Plain(dir), path:dir, attr:16}, true)
         root.loaded := true
         this.ui.Update(root.parent, "AddXamlItem", root.xml)
     }
@@ -273,7 +273,7 @@ class ToolFileGui {
         isDir := !!(entry.attr & 16)
         canExpand := isDir && !(entry.attr & 0x400) && !this.treeFiltered && !expanded
         item := XAML_Generator("TreeViewItem").SetProp("xmlns", "http://schemas.microsoft.com/winfx/2006/xaml/presentation")
-            .Name(id).Tag(RmtFileTools.Display(entry.path)).IsExpanded(expanded ? "True" : "False")
+            .Name(id).Tag(RmtPaths.Plain(entry.path)).IsExpanded(expanded ? "True" : "False")
         header := item.Add("TreeViewItem.Header").Add("StackPanel").Orientation("Horizontal")
         header.Add("TextBlock").Text(Chr(isDir ? 0xE8B7 : 0xE8A5))
             .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").Margin("0,0,6,0").VerticalAlignment("Center")
@@ -282,7 +282,7 @@ class ToolFileGui {
             item.Add("TreeViewItem").IsEnabled("False")
         node := {id:id, parent:parent, path:entry.path, loaded:!canExpand, watch:canExpand, xml:item.ToString()}
         this.treeNodes[id] := node
-        this.treePaths[RTrim(entry.path, "\")] := node
+        this.treePaths[RmtPaths.Key(entry.path)] := node
         return node
     }
 
@@ -334,14 +334,13 @@ class ToolFileGui {
     }
 
     AddSearchTreeEntry(entry, nodes) {
-        root := RTrim(this.treeRoot, "\")
-        prefix := root "\"
-        if (InStr(entry.path, prefix, false) != 1)
+        root := RmtPaths.Key(this.treeRoot)
+        try parts := StrSplit(RmtPaths.RelativeTo(entry.path, root), "\")
+        catch
             throw Error(GetLang("目录不可访问或为链接目录"))
-        parts := StrSplit(SubStr(entry.path, StrLen(prefix) + 1), "\")
         parent := this.treePaths[root], path := root
         for index, name in parts {
-            path .= "\" name
+            path := RmtPaths.Join(path, name)
             if (this.treePaths.Has(path)) {
                 parent := this.treePaths[path]
                 continue
@@ -490,7 +489,7 @@ class ToolFileGui {
     }
 
     AskClose(path, processes) {
-        text := RmtFileTools.Display(path) "`n"
+        text := RmtPaths.Plain(path) "`n"
         for process in processes {
             text .= "`n" process.name " (PID " process.pid ")"
             if (process.pid == DllCall("GetCurrentProcessId") || process.pid <= 4 || process.type > 2)
@@ -507,9 +506,9 @@ class ToolFileGui {
         try {
             path := RmtFileTools.Path(this.ui.Query("FileItems"))
             RmtFileTools.Guard(path)
-            if (!this.treePaths.Has(RTrim(path, "\")))
+            if (!this.treePaths.Has(RmtPaths.Key(path)))
                 throw Error(GetLang("所选项目已失效，请刷新目录。"))
-            if (!RmtDialog.Confirm(GetLang("永久删除此路径及其全部内容？不会移入回收站。") "`n" RmtFileTools.Display(path), GetLang("文件管理"), this.ui.wpfHwnd))
+            if (!RmtDialog.Confirm(GetLang("永久删除此路径及其全部内容？不会移入回收站。") "`n" RmtPaths.Plain(path), GetLang("文件管理"), this.ui.wpfHwnd))
                 return
             this.plan := [], this.snapshot := ""
             this.ui.Update("FileResult", "Text", "")
@@ -525,26 +524,26 @@ class ToolFileGui {
     }
 
     RemoveTreePath(path) {
-        key := RTrim(path, "\")
+        key := RmtPaths.Key(path)
         if (!this.treePaths.Has(key))
             throw Error(GetLang("所选项目已失效，请刷新目录。"))
         node := this.treePaths[key]
-        this.ui.Update(node.parent, "RemoveItem", RmtFileTools.Display(node.path))
+        this.ui.Update(node.parent, "RemoveItem", RmtPaths.Plain(node.path))
         this.ui.Update("FileTarget", "Text", "")
         removed := []
         for id, item in this.treeNodes {
-            itemKey := RTrim(item.path, "\")
-            if (StrCompare(itemKey, key, false) == 0 || InStr(itemKey, key "\", false) == 1)
+            itemKey := RmtPaths.Key(item.path)
+            if (RmtPaths.Contains(key, itemKey))
                 removed.Push(id)
         }
         for id in removed {
             item := this.treeNodes[id]
-            this.treePaths.Delete(RTrim(item.path, "\"))
+            this.treePaths.Delete(RmtPaths.Key(item.path))
             this.treeNodes.Delete(id)
             if (this.ui.events.Has(id))
                 this.ui.events.Delete(id)
         }
-        if (StrCompare(key, RTrim(this.treeRoot, "\"), false) == 0) {
+        if (StrCompare(key, RmtPaths.Key(this.treeRoot), false) == 0) {
             this.treeRoot := ""
             this.ui.Update("FileDir", "Text", "")
         }
@@ -614,7 +613,7 @@ class ToolFileGui {
                 !independent && !regex && mode == 0)
             text := Format(GetLang("共 {} 个文件"), plan.Length) "`n"
             for item in plan
-                text .= RmtFileTools.Display(item.source) " → " RmtFileTools.Display(item.target) "`n"
+                text .= RmtPaths.Plain(item.source) " → " RmtPaths.Plain(item.target) "`n"
             this.plan := plan, this.snapshot := this.Signature(values)
             this.ui.Update("FileResult", "Text", text)
         } catch as err
@@ -731,10 +730,10 @@ class ToolDiskGui {
             if (scan.binError != 0)
                 text .= "`n" Format(GetLang("无法读取回收站：{}"), scan.binError)
             for root in RmtDiskTools.Roots(scan.drive)
-                text .= "`n" RmtFileTools.Display(root)
+                text .= "`n" RmtPaths.Plain(root)
             text .= "`n`n" GetLang("系统更新、缩略图等更多项目，请使用系统磁盘清理。") "`n"
             for item in scan.files
-                text .= "`n" RmtFileTools.Display(item.path)
+                text .= "`n" RmtPaths.Plain(item.path)
             this.scan := scan
             this.ui.Update("DiskResult", "Text", text)
         } catch as error
@@ -791,7 +790,7 @@ class ToolDiskGui {
     SystemClean(*) {
         if (this.busy)
             return
-        try Run('"' A_WinDir '\System32\cleanmgr.exe" /d ' SubStr(this.Drive(), 1, 1))
+        try Run('"' RmtPaths.Windows("System32\cleanmgr.exe") '" /d ' SubStr(this.Drive(), 1, 1))
         catch as error
             this.Error(error)
     }

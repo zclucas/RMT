@@ -140,18 +140,13 @@ class UseExplainGui {
     }
 
     _ImageSrc(path) {
-        src := StrReplace(path, "\", "/")
-        if (!InStr(src, ":") && SubStr(src, 1, 1) != "/")
-            src := StrReplace(A_WorkingDir "\" path, "\", "/")
-        if (!RegExMatch(src, "i)^[a-z][a-z0-9+.-]*:"))
-            src := "file:///" src
-        return src
+        return RmtPaths.AppImage(path)
     }
 
     _ImageCardXml(index, path) {
         src := this._EscapeXml(this._ImageSrc(path))
         id := String(index)
-        return '<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Height="80" Margin="0,0,8,0">'
+        return '<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Height="80" Margin="0,0,8,0">'
             . '<Image Height="80" Stretch="Uniform" VerticalAlignment="Center">'
             . '<Image.Source><BitmapImage UriSource="' src '" CacheOption="OnLoad" CreateOptions="IgnoreImageCache"/></Image.Source>'
             . '</Image>'
@@ -226,10 +221,10 @@ class UseExplainGui {
         this.ui.Update("EffectCon", "Text", this._ReadExplain("Effect"))
         this.ui.Update("OperCon", "Text", this._ReadExplain("Operation"))
 
-        ImagesfolderPath := SettingPath "\Images\UseExplain"
+        ImagesfolderPath := RmtPaths.Join(SettingPath, "Images\UseExplain")
         if (!DirExist(ImagesfolderPath))
             DirCreate(ImagesfolderPath)
-        loop files ImagesfolderPath "\*.*" {
+        loop files RmtPaths.Join(ImagesfolderPath, "*.*") {
             ext := StrLower(A_LoopFileExt)
             if (ext != "png" && ext != "jpg" && ext != "jpeg" && ext != "bmp" && ext != "gif" && ext != "webp")
                 continue
@@ -245,10 +240,10 @@ class UseExplainGui {
             return
 
         SplitPath path, &name, &dir, &ext, &name_no_ext, &drive
-        destDir := this.SettingPath "\Images\UseExplain"
+        destDir := RmtPaths.Join(this.SettingPath, "Images\UseExplain")
         if (!DirExist(destDir))
             DirCreate(destDir)
-        newPath := destDir "\" name
+        newPath := RmtPaths.Join(destDir, name)
         if (FileExist(newPath)) {
             RmtDialog.Info(GetLang("该图片已添加，请勿重复添加！！！"), GetLang("提示"), this.Hwnd())
             return
@@ -282,7 +277,7 @@ class UseExplainGui {
         }
         if DllCall("IsClipboardFormatAvailable", "uint", 8) {
             CurrentDateTime := FormatTime(, "HHmmss")
-            filePath := this.SettingPath "\Images\UseExplain\" CurrentDateTime ".png"
+            filePath := RmtPaths.Join(this.SettingPath, "Images\UseExplain\" CurrentDateTime ".png")
             SaveClipToBitmap(filePath)
 
             this.AllImagePathMap.Set(filePath, true)
@@ -299,7 +294,7 @@ class UseExplainGui {
             y2++
 
         CurrentDateTime := FormatTime(, "HHmmss")
-        filePath := this.SettingPath "\Images\UseExplain\" CurrentDateTime ".png"
+        filePath := RmtPaths.Join(this.SettingPath, "Images\UseExplain\" CurrentDateTime ".png")
         ScreenShot(x1, y1, x2, y2, filePath)
 
         this.AllImagePathMap.Set(filePath, true)
@@ -308,7 +303,7 @@ class UseExplainGui {
     }
 
     _ReadExplain(key) {
-        path := this.SettingPath "\使用说明&署名.txt"
+        path := RmtPaths.Join(this.SettingPath, "使用说明&署名.txt")
         section := "Instructions for Use & Attribution"
         val := CfgRead(path, section, key, "")
         if (val != "")
@@ -324,7 +319,7 @@ class UseExplainGui {
     }
 
     OnClickSureBtn(state, ctrl, event) {
-        OperFilePath := this.SettingPath "\使用说明&署名.txt"
+        OperFilePath := RmtPaths.Join(this.SettingPath, "使用说明&署名.txt")
         ExplainSection := "Instructions for Use & Attribution"
         CfgWrite(this._ExplainSave(this.ui.Query("AuthorCon")), OperFilePath, ExplainSection, "Author")
         CfgWrite(this._ExplainSave(this.ui.Query("EffectCon")), OperFilePath, ExplainSection, "Effect")

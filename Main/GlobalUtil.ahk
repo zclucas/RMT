@@ -73,6 +73,8 @@
 #Include ..\Gui\MacroSettingGui.ahk
 #Include ..\Gui\SettingMgrGui.ahk
 #Include ..\Gui\EditHotkeyGui.ahk
+#Include ..\Gui\YoloTrainingGui.ahk
+#Include Util\YoloModelTransfer.ahk
 #Include ..\Gui\FreePasteGui.ahk
 #Include ..\Gui\MacroEditGui.ahk
 #Include ..\Gui\SideLogicTree.ahk
@@ -135,16 +137,13 @@
 #Include ..\Gui\TabItemUIUtil.ahk
 
 
-SetWorkingDir A_ScriptDir
-; 软件根目录：日志、插件等路径统一以它为准。主进程的工作目录就是安装目录本身，
-; Worker 在 Thread\ 子目录里，由 Thread\WorkGlobalUtil.ahk 给出它自己的值。
-global AppRootDir := RTrim(A_WorkingDir, "\")
+SetWorkingDir RmtPaths.App()
 DetectHiddenWindows true
 Persistent
 A_MaxHotkeysPerInterval := 400
 
 ; ===== 临时文件/日志目录 =====
-; 不再使用系统 %TEMP%：临时文件统一放软件目录 Cache\（RmtCacheDir，见 LogUtil），
+; 不再使用系统 %TEMP%：临时文件统一放软件目录 Cache\（RmtPaths.Cache，见 Shared\Paths.ahk），
 ; 日志统一放 Log\（RMTLogDir，见 LogUtil）。主进程与 Worker 共用。
 
 ; ===== GuiFromHwnd 安全包装 =====
@@ -178,18 +177,18 @@ OnError(ErrHandler)             ;注册全局错误处理器
 UnblockZoneIdentifier()         ;异步移除文件的Zone.Identifier标记 防止文件被锁定
 global MySoftData := SoftData()
 global MainSoftData := MainConfig()
-global SettingFile := A_WorkingDir "\Setting\MainSettings.toml"
-global LangDir := A_WorkingDir "\Lang"
+global SettingFile := RmtPaths.App("Setting\MainSettings.toml")
+global LangDir := RmtPaths.App("Lang")
 ; 必须在任何旧配置写入、迁移或默认值补齐之前确认。
-Compat_ConfirmStartupUpgrade(A_WorkingDir)
+Compat_ConfirmStartupUpgrade(RmtPaths.App())
 ; 已安装的全局设置在首次读取前升级。
-if (FileExist(SettingFile) || FileExist(A_WorkingDir "\Setting\MainSettings.ini")) {
-    Compat_UpgradeDir(A_WorkingDir "\Setting", true)
+if (FileExist(SettingFile) || FileExist(RmtPaths.App("Setting\MainSettings.ini"))) {
+    Compat_UpgradeDir(RmtPaths.App("Setting"), true)
 }
 ; 首次安装补齐默认主题文件：写盘动作只放主进程。Worker 无界面、不读主题文件，
 ; 也不该在这里落下任何文件。
 if (A_IsCompiled)
-    RmtUpdate.RestoreBundledDocs(A_ScriptDir) ; 必须先归位，再读取内置主题。
+    RmtUpdate.RestoreBundledDocs(RmtPaths.Script()) ; 必须先归位，再读取内置主题。
 EnsureXAMLThemesToml()
 try AppThemeUtil.EnsureThemesLoaded()  ; 装载 Themes\builtin 与 Themes\user；失败回退默认
 catch as e {
@@ -200,9 +199,9 @@ LoadMainWindowTheme()
 AiAssist.LoadFromToml()          ;AI 助手仅供主进程使用，Worker 不加载此类
 AiUserKnowledge.Start()
 EnsureMainSettingPersisted()    ;主进程：把校正结果与兜底默认值写回设置文件
-Compat_WriteVersion(A_WorkingDir "\Setting", Compat_CurrentVersion())
-CfgWrite(RMT_VERSION, Compat_VersionFile(A_WorkingDir "\Setting"), "RMT", "AppVersion")
-CfgFlushDir(A_WorkingDir "\Setting")
+Compat_WriteVersion(RmtPaths.App("Setting"), Compat_CurrentVersion())
+CfgWrite(RMT_VERSION, Compat_VersionFile(RmtPaths.App("Setting")), "RMT", "AppVersion")
+CfgFlushDir(RmtPaths.App("Setting"))
 SyncBootStartRegistry()         ;主进程：开机自启选项与注册表对账（Worker 勿调用）
 
 global MyJoyMacro := JoyMacro()

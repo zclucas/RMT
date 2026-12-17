@@ -87,7 +87,7 @@ class FreePasteGui {
 
         if (isImage) {
             CurrentDateTime := FormatTime(, "MM月dd日HH-mm-ss")
-            filePath := A_WorkingDir "\Images\FreePaste\" CurrentDateTime ".png"
+            filePath := RmtPaths.Image("FreePaste\" CurrentDateTime ".png")
             SaveClipToBitmap(filePath)
             this.ShowPrompt(true, filePath)
         } else if (isText)
@@ -128,7 +128,7 @@ class FreePasteGui {
         localUi := this.ui
         ; 通过 Source 更新完整加载位图，便于关闭时立即清理剪贴板临时文件。
         if (isImage)
-            localUi.Update("ImageCon", "Source", value)
+            localUi.Update("ImageCon", "Source", RmtPaths.ImageSource(value))
         this.ui.OnEvent("Window", "Closing", ObjBindMethod(this, "OnWindowClosing").Bind(localUi))
         this.ui.OnEvent("Window", "LoadedHwnd", ObjBindMethod(this, "OnWindowLoad"))
         this.ui.OnEvent("OverlayCon", "PreviewMouseLeftButtonDown", ObjBindMethod(this, "OnOverlayMouseDown").Bind(localUi))

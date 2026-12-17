@@ -1,4 +1,5 @@
 #Requires AutoHotkey v2.0
+#Include ..\Main\Shared\Paths.ahk
 #SingleInstance Off
 #NoTrayIcon
 #Warn All, Off
@@ -14,9 +15,9 @@ if (A_Args.Length && A_Args[1] == "--check") {
     ExitApp()
 }
 
-SetWorkingDir(A_ScriptDir)
-stage := A_ScriptDir
-script := stage "\UpdateFiles.ps1"
+SetWorkingDir(RmtPaths.Script())
+stage := RmtPaths.Script()
+script := RmtPaths.Join(stage, "UpdateFiles.ps1")
 parent := 0
 engine := 0
 mutex := 0
@@ -30,14 +31,14 @@ try {
         SplitPath(stage, &folder, &root)
         if (!RegExMatch(folder, "i)^\.rmt-update-[a-f0-9]{32}$"))
             throw ValueError("Invalid recovery directory.")
-        job := JSON.parse(FileRead(stage "\pending.json", "UTF-8"), , false)
+        job := JSON.parse(FileRead(RmtPaths.Join(stage, "pending.json"), "UTF-8"), , false)
         if (!RegExMatch(job.Original, "i)^RMT(?:v[\d.F]+)?\.exe$"))
             throw ValueError("Invalid RMT installation path")
         job.root := root
-        job.original := root "\" job.Original
+        job.original := RmtPaths.Join(root, job.Original)
         job.mode := "recover"
     } else {
-        job := JSON.parse(FileRead(stage "\job.json", "UTF-8"), , false)
+        job := JSON.parse(FileRead(RmtPaths.Join(stage, "job.json"), "UTF-8"), , false)
         package := RmtRelease.Asset(job.name, job.url)
         if (!IsObject(package) || package.arch != job.arch || !(job.mode == "replace" || job.mode == "download"))
             throw ValueError("Invalid update request")
@@ -47,10 +48,10 @@ try {
     }
     if (A_IsCompiled) {
         FileInstall "UpdateFiles.ps1", script, true
-        FileInstall "..\Main\Util\RmtParallelDownload.ps1", stage "\RmtParallelDownload.ps1", true
+        FileInstall "..\Main\Util\RmtParallelDownload.ps1", RmtPaths.Join(stage, "RmtParallelDownload.ps1"), true
     }
     cleanup := A_IsCompiled
-    ps := A_WinDir "\System32\WindowsPowerShell\v1.0\powershell.exe"
+    ps := RmtPaths.Windows("System32\WindowsPowerShell\v1.0\powershell.exe")
     command := '"' ps '" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' script '"'
     if (job.mode != "download") {
         mutex := RmtUpdateMutex()
@@ -69,9 +70,9 @@ try {
     progress := RmtProgress(title, UpdateText(job, phase), , , true)
     progress.Show()
     if (!recovering) {
-        if (FileExist(stage "\cancel"))
+        if (FileExist(RmtPaths.Join(stage, "cancel")))
             throw Error("Update canceled.")
-        FileAppend("", stage "\ready")
+        FileAppend("", RmtPaths.Join(stage, "ready"))
     }
     if (parent && job.mode == "replace") {
         UpdateWait(parent, stage)
@@ -83,7 +84,7 @@ try {
     previous := ""
     while (ProcessExist(transfer)) {
         current := ""
-        try current := FileRead(stage "\progress.txt", "UTF-8")
+        try current := FileRead(RmtPaths.Join(stage, "progress.txt"), "UTF-8")
         if (current != "" && current != previous) {
             parts := StrSplit(Trim(current, "`r`n"), "|")
             if (parts.Length >= 2) {
@@ -94,20 +95,20 @@ try {
         Sleep(100)
     }
     progress.Close()
-    if (!FileExist(stage "\success"))
-        throw Error(FileExist(stage "\error.txt") ? FileRead(stage "\error.txt", "UTF-8") : "Update process stopped.")
+    if (!FileExist(RmtPaths.Join(stage, "success")))
+        throw Error(FileExist(RmtPaths.Join(stage, "error.txt")) ? FileRead(RmtPaths.Join(stage, "error.txt"), "UTF-8") : "Update process stopped.")
     if (mutex) {
         DllCall("CloseHandle", "Ptr", mutex)
         mutex := 0
     }
     if (job.mode != "download") {
         closedParent := false
-        launcher := recovering ? job.original : job.root "\RMT.exe"
+        launcher := recovering ? job.original : RmtPaths.Join(job.root, "RMT.exe")
         try Run('"' launcher '"', job.root)
         catch as err
             MsgBox(UpdateText(job, "更新已完成，无法自动启动 RMT。") "`n" err.Message, title, 48)
     } else if (job.HasProp("portable") && job.portable) {
-        installed := FileRead(stage "\installed-path.txt", "UTF-8")
+        installed := FileRead(RmtPaths.Join(stage, "installed-path.txt"), "UTF-8")
         if (MsgBox(UpdateText(job, "下载完成，是否启动新版本？选择是将关闭当前软件并打开新版本。") "`n" installed, title, "YesNo Icon? Default1") == "Yes") {
             try UpdateLaunchPortable(stage, installed, parent, engine)
             catch as err
@@ -123,7 +124,7 @@ try {
         mutex := 0
     }
     MsgBox(UpdateText(job, "更新失败。") "`n" err.Message, UpdateText(job, "软件更新"), 16)
-    if (closedParent && !FileExist(stage "\rollback-failed") && FileExist(job.original))
+    if (closedParent && !FileExist(RmtPaths.Join(stage, "rollback-failed")) && FileExist(job.original))
         try Run('"' job.original '"', job.root)
 } finally {
     for handle in [parent, engine, mutex]
@@ -136,14 +137,14 @@ ExitApp()
 
 ; 只有完成弹窗选择“是”才调用；等待结束后启动，避免与旧实例争抢单实例锁。
 UpdateLaunchPortable(stage, installed, parent, engine) {
-    if (!FileExist(installed "\RMT.exe"))
+    if (!FileExist(RmtPaths.Join(installed, "RMT.exe")))
         throw Error("The new RMT executable is missing.")
-    FileAppend("", stage "\launch-request")
+    FileAppend("", RmtPaths.Join(stage, "launch-request"))
     if (parent)
         UpdateWait(parent, stage)
     if (engine)
         UpdateWait(engine, stage)
-    Run('"' installed '\RMT.exe"', installed)
+    Run('"' RmtPaths.Join(installed, "RMT.exe") '"', installed)
 }
 
 UpdateText(job, phrase) {
@@ -154,8 +155,8 @@ UpdateText(job, phrase) {
 
 CheckReleases(stage, version) {
     SplitPath(stage, &folder, &parentDir)
-    SplitPath(A_ScriptDir, , &appDir)
-    if (parentDir != appDir "\Cache" || !RegExMatch(folder, "^RMT-Update-\d+-\d+-\d+$"))
+    SplitPath(RmtPaths.Script(), , &appDir)
+    if (parentDir != RmtPaths.Join(appDir, "Cache") || !RegExMatch(folder, "^RMT-Update-\d+-\d+-\d+$"))
         return
     response := {assets: [], error: ""}
     try {
@@ -165,7 +166,7 @@ CheckReleases(stage, version) {
         response.assets := RmtReleaseScan.FetchReleases(current)
     } catch as err
         response.error := err.Message
-    try FileAppend(JSON.stringify(response, 0), stage "\result.json", "UTF-8")
+    try FileAppend(JSON.stringify(response, 0), RmtPaths.Join(stage, "result.json"), "UTF-8")
 }
 
 UpdateWait(handle, stage) {
@@ -174,7 +175,7 @@ UpdateWait(handle, stage) {
         status := DllCall("WaitForSingleObject", "Ptr", handle, "UInt", 0, "UInt")
         if (status == 0)
             return
-        if (status != 258 || A_TickCount >= deadline || FileExist(stage "\cancel"))
+        if (status != 258 || A_TickCount >= deadline || FileExist(RmtPaths.Join(stage, "cancel")))
             throw Error("RMT did not exit. Close RMT and try again.")
         Sleep(80)
     }

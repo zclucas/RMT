@@ -24,17 +24,17 @@ class RmtUpdate {
         }
         stage := ""
         try {
-            helper := A_ScriptDir "\Thread\Update.exe"
+            helper := RmtPaths.Script("Thread\Update.exe")
             ; 开发运行始终使用源码，避免残留的旧更新器沿用已停用的接口。
             if (!A_IsCompiled)
-                command := '"' A_AhkPath '" /ErrorStdOut "' A_ScriptDir '\Thread\Update.ahk"'
+                command := '"' RmtPaths.Interpreter '" /ErrorStdOut "' RmtPaths.Script("Thread\Update.ahk") '"'
             else if (FileExist(helper))
                 command := '"' helper '"'
             else
                 throw Error(GetLang("无法启动更新程序。"))
 
             stage := this.NewStage()
-            Run(command ' --check "' stage '" "' RMT_VERSION '"', A_ScriptDir, "Hide", &pid)
+            Run(command ' --check "' stage '" "' RMT_VERSION '"', RmtPaths.Script(), "Hide", &pid)
             handle := DllCall("OpenProcess", "UInt", 0x100000, "Int", false, "UInt", pid, "Ptr")
             timer := this.Poll.Bind(this)
             this.Scan := {Stage: stage, Pid: pid, Handle: handle, Timer: timer, Manual: !automatic, Owner: owner,
@@ -64,7 +64,7 @@ class RmtUpdate {
                 return
             if (waiting)
                 throw Error("Release check timed out.")
-            response := JSON.parse(FileRead(scan.Stage "\result.json", "UTF-8"), , false)
+            response := JSON.parse(FileRead(RmtPaths.Join(scan.Stage, "result.json"), "UTF-8"), , false)
             if (response.error != "")
                 throw Error(response.error)
             current := RmtRelease.Version(RMT_VERSION)
@@ -143,7 +143,7 @@ class RmtUpdate {
     }
 
     static NewStage() {
-        stage := A_ScriptDir "\Cache\RMT-Update-" ProcessExist() "-" A_TickCount "-" Random(100000, 999999)
+        stage := RmtPaths.Script("Cache\RMT-Update-" ProcessExist() "-" A_TickCount "-" Random(100000, 999999))
         DirCreate(stage)
         return stage
     }
@@ -152,7 +152,7 @@ class RmtUpdate {
         upgrade := asset.version.preview
             ? GetLang("发现新的测试版 {}。是否更新？")
             : (current.preview ? GetLang("正式版 {} 已发布。是否从测试版更新？") : GetLang("发现新的正式版 {}。是否更新？"))
-        helper := A_ScriptDir "\Thread\Update.exe"
+        helper := RmtPaths.Script("Thread\Update.exe")
         canReplace := asset.arch == arch && A_IsCompiled && FileExist(helper)
         hint := asset.arch != arch ? GetLang("该发行包的架构与当前程序不同。")
             : GetLang("当前程序无法执行替换更新。")
@@ -184,13 +184,13 @@ class RmtUpdate {
         else if (result == downloadText) {
             if (!FileExist(helper))
                 throw Error(GetLang("无法启动更新程序。"))
-            SplitPath(A_ScriptDir, , &parent)
-            destination := parent "\RMTv" asset.version.label
+            SplitPath(RmtPaths.Script(), , &parent)
+            destination := RmtPaths.Join(parent, "RMTv" asset.version.label)
             if (FileExist(destination)) {
                 RmtDialog.Info(GetLang("新版目录已存在，请先移动或重命名该目录。") "`n" destination, GetLang("下载整包"), owner)
                 return
             }
-            path := A_ScriptDir "\Cache\Downloads\" asset.name
+            path := RmtPaths.Script("Cache\Downloads\" asset.name)
             this.Start(helper, asset, path, false, true)
         }
     }
@@ -215,22 +215,22 @@ class RmtUpdate {
     ; 旧更新器只允许既有资源目录，整包通过 Thread 暂存文档与内置主题。
     ; 首次启动复制成功后再清理暂存；失败保留源文件，下次可重试。
     static RestoreBundledDocs(root) {
-        root := ResolvePathNoDotDot(root)
+        root := RmtPaths.Clean(root)
         restored := false
         ; 只归位随包文档和内置主题，不合并用户知识库。
         for paths in [["Thread\UpgradeDocs", "Docs"], ["Thread\UpgradeThemes", "Themes\builtin"]] {
-            source := root "\" paths[1]
+            source := RmtPaths.Join(root, paths[1])
             if (!DirExist(source))
                 continue
             try {
-                target := root "\" paths[2]
+                target := RmtPaths.Join(root, paths[2])
                 if (paths[2] == "Docs") {
                     DirCreate(target)
-                    if (FileExist(source "\index.html"))
-                        FileMove(source "\index.html", target "\index.html", true)
-                    if (DirExist(source "\Knowledge")) {
-                        DirCopy(source "\Knowledge", target "\Knowledge", 1)
-                        DirDelete(source "\Knowledge", true)
+                    if (FileExist(RmtPaths.Join(source, "index.html")))
+                        FileMove(RmtPaths.Join(source, "index.html"), RmtPaths.Join(target, "index.html"), true)
+                    if (DirExist(RmtPaths.Join(source, "Knowledge"))) {
+                        DirCopy(RmtPaths.Join(source, "Knowledge"), RmtPaths.Join(target, "Knowledge"), 1)
+                        DirDelete(RmtPaths.Join(source, "Knowledge"), true)
                     }
                     ; 非空时保留其余文件，不递归清空整个中转目录。
                     try DirDelete(source)
@@ -249,15 +249,15 @@ class RmtUpdate {
     static BackupCurrentConfig(report) {
         global Cfg_Dirty
         ; 延迟写入失败会留在脏表中，不能把旧磁盘内容误报为已备份。
-        source := A_ScriptDir "\Setting"
+        source := RmtPaths.Script("Setting")
         ; 所有配置及面板先落盘，再按原目录结构复制整个 Setting。
-        loop files, source "\*", "D"
+        loop files, RmtPaths.Join(source, "*"), "D"
             Compat_FlushProfile(A_LoopFileFullPath)
         CfgFlushAll()
         if (Cfg_Dirty.Count)
             throw Error(GetLang("配置尚未保存，请稍后重试。"))
-        backup := A_ScriptDir "\SettingOld\Update-" RMT_VERSION "-" A_Now "-" A_TickCount "-" Random(100000, 999999)
-        DirCreate(A_ScriptDir "\SettingOld")
+        backup := RmtPaths.Script("SettingOld\Update-" RMT_VERSION "-" A_Now "-" A_TickCount "-" Random(100000, 999999))
+        DirCreate(RmtPaths.Script("SettingOld"))
         report(GetLang("正在复制配置文件"))
         DirCopy(source, backup)
         return backup
@@ -269,7 +269,7 @@ class RmtUpdate {
             SetTimer(watcher.Timer, 0)
             return
         }
-        if (FileExist(watcher.Stage "\launch-request")) {
+        if (FileExist(RmtPaths.Join(watcher.Stage, "launch-request"))) {
             SetTimer(watcher.Timer, 0)
             ExitApp()
         }
@@ -290,33 +290,33 @@ class RmtUpdate {
             enginePid := 0
             if (XAMLHost.daemonHwnd)
                 try enginePid := WinGetPID("ahk_id " XAMLHost.daemonHwnd)
-            job := {parent: ProcessExist(), engine: enginePid, root: A_ScriptDir, original: A_ScriptFullPath,
+            job := {parent: ProcessExist(), engine: enginePid, root: RmtPaths.Script(), original: RmtPaths.ScriptFile,
                 mode: replace ? "replace" : "download", path: path, overwrite: overwrite, name: asset.name, url: asset.url,
                 digest: asset.digest, bytes: asset.bytes, arch: asset.arch, texts: texts}
             if (!replace) {
                 ; 下载前冻结已保存的配置，后台复制期间不会读到半次修改。
                 global Cfg_Dirty
-                loop files, A_ScriptDir "\Setting\*", "D"
+                loop files, RmtPaths.Script("Setting\*"), "D"
                     Compat_FlushProfile(A_LoopFileFullPath)
                 CfgFlushAll()
                 if (Cfg_Dirty.Count)
                     throw Error(GetLang("配置尚未保存，请稍后重试。"))
-                source := A_ScriptDir "\Setting"
+                source := RmtPaths.Script("Setting")
                 if (DirExist(source)) {
                     Compat_CheckPlainTree(source)
-                    DirCopy(source, stage "\Setting")
-                    CfgWrite(RMT_VERSION, Compat_VersionFile(stage "\Setting"), "RMT", "AppVersion")
-                    CfgFlushDir(stage "\Setting")
+                    DirCopy(source, RmtPaths.Join(stage, "Setting"))
+                    CfgWrite(RMT_VERSION, Compat_VersionFile(RmtPaths.Join(stage, "Setting")), "RMT", "AppVersion")
+                    CfgFlushDir(RmtPaths.Join(stage, "Setting"))
                 }
                 job.portable := true
-                job.settings := stage "\Setting"
+                job.settings := RmtPaths.Join(stage, "Setting")
             }
-            FileAppend(JSON.stringify(job, 0), stage "\job.json", "UTF-8")
-            runner := stage "\Update.exe"
+            FileAppend(JSON.stringify(job, 0), RmtPaths.Join(stage, "job.json"), "UTF-8")
+            runner := RmtPaths.Join(stage, "Update.exe")
             FileCopy(helper, runner)
             Run('"' runner '"', stage, , &pid)
             start := A_TickCount
-            while (!FileExist(stage "\ready")) {
+            while (!FileExist(RmtPaths.Join(stage, "ready"))) {
                 if (!ProcessExist(pid) || A_TickCount - start >= 8000)
                     throw Error(GetLang("无法启动更新程序。"))
                 Sleep(40)
@@ -331,7 +331,7 @@ class RmtUpdate {
         } catch as e {
             try RMTLogUi("更新", "启动更新失败: " e.Message, RMT_LV_WARN)
             if (pid && ProcessExist(pid)) {
-                try FileAppend("", stage "\cancel")
+                try FileAppend("", RmtPaths.Join(stage, "cancel"))
             } else
                 try DirDelete(stage, true)
             throw

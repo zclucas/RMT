@@ -57,9 +57,9 @@ class SttEngine {
         this.lastError := ""
         ; 按 AHK 进程位宽选择运行时目录（与 SherpaVoiceEngine 一致）
         arch := (A_PtrSize == 8) ? "x64" : "x86"
-        this.RunDir := A_WorkingDir "\Plugins\Voice\" arch
-        this.DllPath := this.RunDir "\VoiceDll.dll"
-        this.StreamModelDir := A_WorkingDir "\Plugins\Voice\models\stt_stream"   ; 流式（当前唯一链路）
+        this.RunDir := RmtPaths.App("Plugins\Voice\" arch)
+        this.DllPath := RmtPaths.Join(this.RunDir, "VoiceDll.dll")
+        this.StreamModelDir := RmtPaths.App("Plugins\Voice\models\stt_stream")   ; 流式（当前唯一链路）
         this._pollBuf := 0            ; StreamPoll 复用的接收缓冲（每 40ms 一次，别反复分配 16KB）
         this._TryLoadDll()
     }
@@ -104,7 +104,7 @@ class SttEngine {
     ; 繁體中文复用中英混合模型（结果由 _StreamOutput 转繁），所以先过 ModelLanguage。
     StreamDirectory(language := "zh-en") {
         language := SttEngine.ModelLanguage(language)
-        return language == "zh-en" ? this.StreamModelDir : this.StreamModelDir "\" language
+        return language == "zh-en" ? this.StreamModelDir : RmtPaths.Join(this.StreamModelDir, language)
     }
 
     ; 流式模型两种形态：
@@ -115,15 +115,15 @@ class SttEngine {
     _StreamFiles(language := "zh-en") {
         language := SttEngine.ModelLanguage(language)
         dir := this.StreamDirectory(language)
-        tokens := dir "\tokens.txt"
+        tokens := RmtPaths.Join(dir, "tokens.txt")
         if (language != "zh-en")
-            return [dir "\encoder.onnx", dir "\decoder.onnx", dir "\joiner.onnx", tokens]
-        enc := this._FindFirst(dir "\encoder*.onnx")
-        dec := this._FindFirst(dir "\decoder*.onnx")
-        join := this._FindFirst(dir "\joiner*.onnx")
+            return [RmtPaths.Join(dir, "encoder.onnx"), RmtPaths.Join(dir, "decoder.onnx"), RmtPaths.Join(dir, "joiner.onnx"), tokens]
+        enc := this._FindFirst(RmtPaths.Join(dir, "encoder*.onnx"))
+        dec := this._FindFirst(RmtPaths.Join(dir, "decoder*.onnx"))
+        join := this._FindFirst(RmtPaths.Join(dir, "joiner*.onnx"))
         if (enc != "" && dec != "" && join != "" && FileExist(tokens))
             return [enc, dec, join, tokens]
-        model := this._FindFirst(dir "\model*.onnx")
+        model := this._FindFirst(RmtPaths.Join(dir, "model*.onnx"))
         return [model, "", "", tokens]
     }
 
@@ -134,7 +134,7 @@ class SttEngine {
         ; 与 DLL 的选择顺序一致。部分模型不使用 BPE，词表存在时才检查。
         dir := this.StreamDirectory(language)
         for name in ["bpe.model", "bbpe.model"] {
-            path := dir "\" name
+            path := RmtPaths.Join(dir, name)
             if (FileExist(path)) {
                 files.Push(path)
                 break
@@ -287,7 +287,7 @@ class SttEngine {
 
     ; 复用刚完成对话的识别器。旧 DLL 或缺模型时保留手动打断。
     BeginBarge(deviceId := "") {
-        model := A_WorkingDir "\Plugins\Voice\models\vad\silero_vad.onnx"
+        model := RmtPaths.App("Plugins\Voice\models\vad\silero_vad.onnx")
         if (this.ApiVersion() < 5 || !FileExist(model) || this.StreamBusy())
             return false
         if (deviceId != "")
@@ -471,12 +471,12 @@ ShutdownSttEngine(*) {
 SttStreamModelOnDisk(language := "zh-en") {
     ; 繁體中文用的是中英混合模型，目录仍在根上
     language := SttEngine.ModelLanguage(language)
-    dir := A_WorkingDir "\Plugins\Voice\models\stt_stream"
+    dir := RmtPaths.App("Plugins\Voice\models\stt_stream")
     if (language != "zh-en")
         dir .= "\" language
-    if (!FileExist(dir "\tokens.txt"))
+    if (!FileExist(RmtPaths.Join(dir, "tokens.txt")))
         return false
-    return FileExist(dir "\encoder*.onnx") || FileExist(dir "\model*.onnx")
+    return FileExist(RmtPaths.Join(dir, "encoder*.onnx")) || FileExist(RmtPaths.Join(dir, "model*.onnx"))
 }
 
 ; 后台预热流式语音模型（RMT 启动后调用）：只走 DLL 的异步加载，绝不阻塞主线程。

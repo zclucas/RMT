@@ -17,8 +17,8 @@ ResolveSearchImagePath(tableItem, index, pathText) {
 
     resolved := ""
     if (TryGetUserDefinedVarValue(&resolved, tableItem, index, pathText))
-        return Trim(String(resolved))
-    return pathText
+        pathText := Trim(String(resolved))
+    return RmtPaths.Native(pathText)
 }
 
 ; 仅查用户定义变量（局部/全局），不含数字、内置变量等特殊解析

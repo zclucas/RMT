@@ -263,9 +263,9 @@
             textOnly := GetLang(GetCommandKey(textOnly))
         if (this.CmdIconFileMap.Has(textOnly)) {
             rel := this.CmdIconFileMap[textOnly]
-            full := A_WorkingDir "\" rel
+            full := RmtPaths.App(rel)
             if (FileExist(full))
-                return StrReplace(full, "\", "/")
+                return RmtPaths.ImageSource(full)
         }
         return ""
     }

@@ -77,9 +77,7 @@
             shortTxt := this._EscapeXmlAttr(it.text)
             iconXml := ""
             if (it.icon != "") {
-                iconSrc := StrReplace(it.icon, "\", "/")
-                if (!InStr(iconSrc, ":"))
-                    iconSrc := StrReplace(A_WorkingDir "\" it.icon, "\", "/")
+                iconSrc := RmtPaths.AppImage(it.icon)
                 iconXml := '<Image Grid.Column="1" Source="' this._EscapeXmlAttr(iconSrc) '" Width="' miniIcon '" Height="' miniIcon '" VerticalAlignment="Center" Margin="0,0,2,0"/>'
             }
             wrapOpen := ""

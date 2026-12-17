@@ -92,7 +92,7 @@ class SttGui {
                 SttGui._extensionInstalling := false
                 return
             }
-            targetPath := RmtCacheDir() "\Downloads\" RmtAssetsReleaseTag() "\Voice.zip"
+            targetPath := RmtPaths.Cache("Downloads\" RmtAssetsReleaseTag() "\Voice.zip")
             RmtDownloadManager.Enqueue(GetLang("下载语音扩展"), [sourceUrl], targetPath,
                 10 * 1024 * 1024, 3600,
                 ObjBindMethod(SttGui, "_OnVoiceExtensionDownloaded", language))
@@ -104,7 +104,7 @@ class SttGui {
     }
 
     static MissingVoiceExtensionFiles(missingOnly := true) {
-        runDir := A_WorkingDir "\Plugins\Voice\" (A_PtrSize == 8 ? "x64" : "x86")
+        runDir := RmtPaths.App("Plugins\Voice\" (A_PtrSize == 8 ? "x64" : "x86"))
         ; 只列系统拿不到的私有组件。VC++ 运行库由主进程检测并装进系统，
         ; 扩展包里不再重复携带，否则这里会永远判定「缺文件」并反复触发下载。
         runtimeFiles := ["sherpa-onnx-c-api.dll", "onnxruntime.dll", "onnxruntime_providers_shared.dll"
@@ -112,18 +112,18 @@ class SttGui {
 
         missing := []
         for file in runtimeFiles
-            if (!missingOnly || RmtAssetMissing(runDir "\" file))
-                missing.Push({fullPath: runDir "\" file, entry: file})
+            if (!missingOnly || RmtAssetMissing(RmtPaths.Join(runDir, file)))
+                missing.Push({fullPath: RmtPaths.Join(runDir, file), entry: file})
 
         for rel in ["models\vad\silero_vad.onnx", "THIRD_PARTY_NOTICES.txt"] {
-            target := A_WorkingDir "\Plugins\Voice\" rel
+            target := RmtPaths.App("Plugins\Voice\" rel)
             if (!missingOnly || RmtAssetMissing(target)) {
                 SplitPath(target, &entryName)
                 missing.Push({fullPath: target, entry: entryName})
             }
         }
 
-        kwsDir := A_WorkingDir "\Plugins\Voice\models\kws\"
+        kwsDir := RmtPaths.App("Plugins\Voice\models\kws\")
         kwsFiles := ["decoder-epoch-13-avg-2-chunk-16-left-64.onnx", "encoder-epoch-13-avg-2-chunk-16-left-64.int8.onnx"
             , "joiner-epoch-13-avg-2-chunk-16-left-64.int8.onnx", "tokens.txt"]
         for file in kwsFiles
@@ -927,7 +927,7 @@ class SttGui {
         this.dlSpec := spec
         try {
             assetName := spec.Has("pkg") ? spec["pkg"] : "stt-" SttEngine.ModelLanguage(this.language)
-            this.dlTar := RmtCacheDir() "\Downloads\" RmtAssetsReleaseTag() "\Stt\" assetName ".download"
+            this.dlTar := RmtPaths.Cache("Downloads\" RmtAssetsReleaseTag() "\Stt\" assetName ".download")
             urls := [spec["urls"][1]]
             minBytes := spec.Get("exactBytes", spec.Get("minBytes", 0))
             this.downloadState := "wait"
@@ -1010,14 +1010,14 @@ class SttGui {
             bytes := FileGetSize(this.dlTar)
             if (this.dlSpec.Has("exactBytes") ? bytes != this.dlSpec["exactBytes"] : bytes < this.dlSpec["minBytes"])
                 return false
-            this.dlDir := RmtCacheDir() "\rmt-stt-model-" DllCall("GetCurrentProcessId") "-" A_TickCount "-" Random(1000, 9999)
+            this.dlDir := RmtPaths.Cache("rmt-stt-model-" DllCall("GetCurrentProcessId") "-" A_TickCount "-" Random(1000, 9999))
             DirCreate(this.dlDir)
             if (this.dlSpec.Has("krokoBlocks")) {
                 this.dlPid := 0
                 return this._ExtractKrokoModel()
             }
             cmd := Format('tar.exe -xjf "{}" -C "{}"', this.dlTar, this.dlDir)
-            Run(cmd, RmtCacheDir(), "Hide", &pid)
+            Run(cmd, RmtPaths.Cache(), "Hide", &pid)
             this.dlPid := pid
             return true
         } catch as e {
@@ -1043,7 +1043,7 @@ class SttGui {
         for i, expected in spec["krokoBlocks"] {
             if (source.ReadUInt() != expected || source.Pos + expected > source.Length)
                 return false
-            target := FileOpen(this.dlDir "\" spec["files"][i], "w")
+            target := FileOpen(RmtPaths.Join(this.dlDir, spec["files"][i]), "w")
             remaining := expected
             while (remaining > 0) {
                 count := Min(remaining, chunk.Size)
@@ -1059,26 +1059,26 @@ class SttGui {
         FileAppend("Banafo Kroko-ASR, Italian 64-L Community model (CC BY-SA).`n"
             . "ONNX files extracted from the upstream container without modifying the weights.`n"
             . "https://huggingface.co/Banafo/Kroko-ASR`n" SttGui.ItalianModelSource "`n"
-            , this.dlDir "\voice-models-LICENSE.txt", "UTF-8")
+            , RmtPaths.Join(this.dlDir, "voice-models-LICENSE.txt"), "UTF-8")
         return true
     }
 
     _FinishExtract() {
         spec := this.dlSpec
-        src := spec.Has("pkg") ? this.dlDir "\" spec["pkg"] : this.dlDir
+        src := spec.Has("pkg") ? RmtPaths.Join(this.dlDir, spec["pkg"]) : this.dlDir
         files := spec.Has("files") ? spec["files"] : ["model.int8.onnx", "tokens.txt"]
         try {
             ; 校验完整文件集后再部署，避免损坏/不完整的压缩包被当作成功。
             for f in files {
-                if (!FileExist(src "\" f) || FileGetSize(src "\" f) == 0)
+                if (!FileExist(RmtPaths.Join(src, f)) || FileGetSize(RmtPaths.Join(src, f)) == 0)
                     return false
             }
             DirCreate(spec["dir"])
             for f in files
-                FileCopy(src "\" f, spec["dir"] "\" f, true)
+                FileCopy(RmtPaths.Join(src, f), RmtPaths.Join(spec["dir"], f), true)
             license := "voice-models-LICENSE.txt"
-            if (FileExist(src "\" license) && !spec.Has("krokoBlocks"))
-                FileCopy(src "\" license, spec["dir"] "\" license, true)
+            if (FileExist(RmtPaths.Join(src, license)) && !spec.Has("krokoBlocks"))
+                FileCopy(RmtPaths.Join(src, license), RmtPaths.Join(spec["dir"], license), true)
         } catch as e {
             try RMTLogDiag("璇煶璇嗗埆", "澶嶅埗璁稿彲鏂囦欢澶辫触: " e.Message)
             return false

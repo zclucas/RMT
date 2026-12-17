@@ -1,7 +1,8 @@
 #Requires AutoHotkey v2.0
+#Include Main\Shared\Paths.ahk
 #NoTrayIcon
 global RMT_VERSION := "1.3F7"
-if (RmtUpdateIsRunning() || !CheckStartupDirectory(A_ScriptDir) || RmtUpdateRecoverAtStartup())
+if (RmtUpdateIsRunning() || !CheckStartupDirectory(RmtPaths.Script()) || RmtUpdateRecoverAtStartup())
     ExitApp()
 
 #Include Main\AssetUtil.ahk

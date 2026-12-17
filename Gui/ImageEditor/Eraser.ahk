@@ -156,7 +156,7 @@
         path := ""
         if (this.SelW > 0 && this.SelH > 0)
             path := this._CreateSelectionOverlay()
-        try this.ui.Update("CropOverlayImg", "Source", path == "" ? "" : StrReplace(path, "\", "/"))
+        try this.ui.Update("CropOverlayImg", "Source", path == "" ? "" : RmtPaths.ImageSource(path))
         if (this._lastSelOverlay != "" && this._lastSelOverlay != path)
             try FileDelete(this._lastSelOverlay)
         this._lastSelOverlay := path
@@ -164,7 +164,7 @@
 
     _CreateSelectionOverlay() {
         this._selOverlaySeq += 1
-        output := RmtCacheDir() "\RMT_fe_sel_" A_TickCount "_" this._windowToken "_" this._selOverlaySeq ".png"
+        output := RmtPaths.Cache("RMT_fe_sel_" A_TickCount "_" this._windowToken "_" this._selOverlaySeq ".png")
         bitmap := 0, graphics := 0, pen := 0, handleBrush := 0
         try {
             ; 与 DLL 的网格线同一套取整规则（pasteX + Round(i * zoom)），否则框线会压在像素中间
@@ -217,7 +217,7 @@
 
     _CreateEraseOverlay() {
         this._eraseOverlaySeq += 1
-        output := RmtCacheDir() "\RMT_fe_erase_" A_TickCount "_" this._windowToken "_" this._eraseOverlaySeq ".png"
+        output := RmtPaths.Cache("RMT_fe_erase_" A_TickCount "_" this._windowToken "_" this._eraseOverlaySeq ".png")
         bitmap := 0, graphics := 0, brush := 0, clearBrush := 0
         try {
             bitmap := Gdip_CreateBitmap(this.CanvasSide, this.CanvasSide, 0x26200A)

@@ -1,6 +1,6 @@
 # RMT YOLO 推理内核
 
-`RMT_YOLO.dll` 是「YOLO检测」指令的原生推理内核：把 Ultralytics 的 Rust 推理库
+`RMT_YOLO.dll` 是「YOLO」指令的原生推理内核：把 Ultralytics 的 Rust 推理库
 `ultralytics-inference` 包成一层 C ABI，由 `Main/Util/YoloUtil.ahk` 的 `Yolo` 类调用。
 ABI 定义见 [`src/RMT_Yolo.h`](src/RMT_Yolo.h)，当前版本 2。
 
@@ -17,8 +17,8 @@ ABI 定义见 [`src/RMT_Yolo.h`](src/RMT_Yolo.h)，当前版本 2。
 | `Cargo.toml` / `Cargo.lock` | 依赖与锁定版本 |
 | `build.ps1` | 构建 x64 / x86，产物连同运行库一起拷到 `Plugins\YOLO\<架构>\` |
 
-`Plugins\YOLO\<架构>\` 是运行期目录，三个文件必须成套：
-`RMT_YOLO.dll`、`onnxruntime.dll`、`onnxruntime_providers_shared.dll`。
+`Plugins\YOLO\<架构>\` 是运行期目录，四个文件必须成套：
+`RMT_YOLO.dll`、`DirectML.dll`、`onnxruntime.dll`、`onnxruntime_providers_shared.dll`。
 这份清单只写在 `Yolo.Files` 一处，编辑器查缺（`YoloGui._EnsurePluginFiles`）
 与自检（`Main/SelfCheck.ahk` 的 `optionalFiles`）共用它。
 
@@ -47,34 +47,26 @@ ABI 定义见 [`src/RMT_Yolo.h`](src/RMT_Yolo.h)，当前版本 2。
 
 ```powershell
 rustup target add i686-pc-windows-msvc   # x86 需要，x64 无需
-.\build.ps1        # x64 → Plugins\YOLO\x64\
-.\build.ps1 x86    # x86 → Plugins\YOLO\x86\
+pwsh -File .\build.ps1        # x64 → Plugins\YOLO\x64\
+pwsh -File .\build.ps1 x86    # x86 → Plugins\YOLO\x86\
 ```
-
-两个架构都实测可用。当前体积 x64 约 7.7 MB、x86 约 2.9 MB；x86 单帧 detect 约 68 ms，
-比 x64 慢一档，属正常范围。
 
 输出目录沿用 `Plugins\<插件>\<架构>\` 约定（与 OpenCV 插件一致），**不要**直接拷
 `target\debug` 里的产物：那是未优化版本，推理会慢一个数量级。
 
 ## 运行库
 
-内核用 `ort` 的 **`load-dynamic`** 方式使用 ONNX Runtime：编译期不静态链接、不下载任何
-预编译包，运行时按 `LoadLibrary("onnxruntime.dll")` 找库（`ORT_DYLIB_PATH` 未设时）。
-所以 `onnxruntime.dll` 必须和 `RMT_YOLO.dll` 同目录。`build.ps1` 会从
-`Plugins\Voice\<架构>\` 取一份（sherpa-onnx 打包的官方 ONNX Runtime 1.27.1，
-`OrtGetApiBase()->GetApi(17)` 非空，满足 `ort` 的 `ORT_API_VERSION = 17`）；
-要固定或升级版本，把文件放进 `dll\deps\`，脚本优先用它。
+构建脚本校验 NuGet 包的 SHA-256，提取 Microsoft.AI.DirectML 1.15.4 和
+Microsoft.ML.OnnxRuntime.DirectML（x64 用 1.24.4，x86 用 1.22.1）的已签名运行库。
+内核按自身目录加载 ONNX Runtime，避免误用语音插件的 CPU 版本。
+请通过 build.ps1 构建。脚本在 Cache/Build 的依赖副本中关闭 DirectML 内存模式，
+并为 GPU 使用两个版本均支持的 Extended 图优化级别。直接运行 cargo build 会跳过这一步。
 
-之所以动态加载，是为了避开 `ort` 预编译包的打包方式：win-x64 清单里**没有纯 CPU 条目**，
-静态链接会把 DirectML EP 一起编进来，产物硬导入 `DirectML.dll` / `d3d12.dll` / `dxgi.dll`，
-白搭 17.67 MB，而本项目只用 CPU EP。改动态加载后 `RMT_YOLO.dll` 从 30.3 MB 降到 7.7 MB，
-也不再依赖任何 GPU 运行库。
-
-加载顺序由 `Yolo.EnsureDll` 负责：先按 `LOAD_WITH_ALTERED_SEARCH_PATH`（`LoadLibraryEx`
-的 `0x8`）把目录里的依赖 DLL 逐个载入，再载主库并用 `RMT_Yolo_ApiVersion` 校验版本。
-这样缺依赖和缺主库能分开报错，也不会改动进程的全局搜索路径。与 Voice 插件同进程时，
-两者共用同一份运行库，不会重复映射。
+RMT_Yolo_Devices 按 DXGI 序号探测硬件，排除软件适配器和无法注册 DirectML 的设备。
+设备编号为 1000 加 DXGI 序号，旧的设备编号 2 仍表示 DirectML 适配器 0。
+自动模式（-1）按专用显存从大到小尝试加载，均失败时使用 CPU（0）。
+若自动模式在执行时失败，会用 CPU 重试同一帧并复用 CPU 会话。
+RMT_Yolo_Info 的 provider 字段返回当前会话的执行后端。
 
 ## 模型
 
@@ -97,8 +89,7 @@ yolo export model=yolo26n.pt format=onnx nms=False
 - **`RMT_YOLO.dll` 加载失败**：错误码来自 `A_LastError`，多半是运行库没和主库同目录，
   或文件被占用。目录里多一个来路不明的 `onnxruntime.dll` 也会走到这条。
 - **内核版本不匹配**：DLL 与 `Yolo.ApiVersion` 对不上，重装插件，不要改常量。
-- **设备只有 CPU**：`Yolo.Devices` 当前只有 `["CPU"]`，其它设备名会被归到 CPU。
-  要用 CUDA / DirectML，得在编译内核时带上对应 EP，否则加载返回 -2。
+- **没有显卡选项**：检查四个组件是否为对应架构的配套版本，以及显卡驱动能否使用 DirectML。更换运行库或驱动后重启程序。
 
 ## 许可证
 

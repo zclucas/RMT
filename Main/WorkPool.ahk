@@ -3,20 +3,20 @@
 #Include Util\RingBuffer.ahk
 #Include Util\JsonUtil.ahk
 
-WorkerEntry(root := A_ScriptDir) {
-    return root "\Thread\Work." (A_IsCompiled ? "exe" : "ahk")
+WorkerEntry(root := RmtPaths.Script()) {
+    return RmtPaths.Join(root, "Thread\Work." (A_IsCompiled ? "exe" : "ahk"))
 }
 
-WorkerCommand(root := A_ScriptDir) {
+WorkerCommand(root := RmtPaths.Script()) {
     entry := WorkerEntry(root)
     if (!FileExist(entry))
         throw Error("找不到 Worker 文件 " entry)
-    return A_IsCompiled ? '"' entry '"' : '"' A_AhkPath '" /ErrorStdOut=UTF-8 "' entry '"'
+    return A_IsCompiled ? '"' entry '"' : '"' RmtPaths.Interpreter '" /ErrorStdOut=UTF-8 "' entry '"'
 }
 
 ; 匿名共享对象仅通过显式句柄清单交给本次创建的 Worker。
 LaunchWorkerProcess(arguments, handles*) {
-    exe := A_IsCompiled ? WorkerEntry() : A_AhkPath
+    exe := A_IsCompiled ? WorkerEntry() : RmtPaths.Interpreter
     process := DllCall("GetCurrentProcess", "ptr")
     inherited := []
     listReady := false
@@ -437,7 +437,7 @@ class WorkPool {
         checked := true
         ; 仅在启动失败时复查一次，正常启动不额外加载脚本。
         try {
-            check := ComObject("WScript.Shell").Exec('"' A_AhkPath '" /ErrorStdOut /Validate "' WorkerEntry() '"')
+            check := ComObject("WScript.Shell").Exec('"' RmtPaths.Interpreter '" /ErrorStdOut /Validate "' WorkerEntry() '"')
             detail := Trim(check.StdOut.ReadAll())
             if (detail != "")
                 RMTLogSys(RMT_LV_ERROR, "工作池", detail)

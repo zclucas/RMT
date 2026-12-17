@@ -652,7 +652,7 @@ OnToolScreenShot(*) {
         Run("ms-screenclip:")
     }
     else if (RuntimeChoice.Key("ScreenShotType", MainSoftData.ScreenShotType) == "SC截图") {
-        scPath := A_WorkingDir "\Plugins\ScreenCapture\ScreenCapture.exe"
+        scPath := RmtPaths.App("Plugins\ScreenCapture\ScreenCapture.exe")
         if !FileExist(scPath) {
             RmtDialog.Info(GetLang("截图组件缺失，请执行文件校验。"), GetLang("截图"))
             return
@@ -675,7 +675,7 @@ OnToolScreenShotGetArea(x1, y1, x2, y2) {
 }
 
 RunScreenCapture(callback := "") {
-    scPath := A_WorkingDir "\Plugins\ScreenCapture\ScreenCapture.exe"
+    scPath := RmtPaths.App("Plugins\ScreenCapture\ScreenCapture.exe")
     if !FileExist(scPath) {
         RmtDialog.Info(GetLang("截图组件缺失，请执行文件校验。"), GetLang("截图"))
         return false

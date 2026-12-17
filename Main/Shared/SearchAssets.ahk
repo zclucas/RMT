@@ -133,10 +133,10 @@ GetImageSize(imageFile) {
 
 GetNextImageSerial(baseDir := "") {
     if (baseDir == "")
-        baseDir := A_WorkingDir "\Setting\" MySoftData.CurSettingName "\Images\ScreenShot"
+        baseDir := RmtPaths.Profile(MySoftData.CurSettingName, "Images\ScreenShot")
 
     maxSerial := 0
-    loop files, baseDir "\*.png" {
+    loop files, RmtPaths.Join(baseDir, "*.png") {
         if (RegExMatch(A_LoopFileName, "^(\d+)\.png$", &match)) {
             serial := Integer(match[1])
             if (serial > maxSerial)
@@ -211,14 +211,14 @@ GetChineseOcr(engine := "") {
     if (engine == "")
         engine := RuntimeChoice.Key("OCRTypeValue", MainSoftData.OCRTypeValue)
     if (engine == "Windows OCR")
-        return WindowsOcr(GetProjectRoot())
+        return WindowsOcr(RmtPaths.App())
     if (engine == "RapidOCR" || engine == "RapidOCRLite") {
         model := MainSoftData.RapidOcrModel
         wantClass := engine == "RapidOCRLite" ? "RapidOcrLite" : "RapidOcr"
         if (MyChineseOcr && (Type(MyChineseOcr) != wantClass || MyChineseOcr.model != model))
             UnloadChineseOcr()
         if (!MyChineseOcr) {
-            MyChineseOcr := engine == "RapidOCRLite" ? RapidOcrLite(GetProjectRoot(), 1, model) : RapidOcr(GetProjectRoot(), 1, model)
+            MyChineseOcr := engine == "RapidOCRLite" ? RapidOcrLite(RmtPaths.App(), 1, model) : RapidOcr(RmtPaths.App(), 1, model)
             SetTimer(CheckOcrIdle, 60000)
         }
         LastChineseOcrUseTime := A_TickCount
@@ -229,7 +229,7 @@ GetChineseOcr(engine := "") {
         if (MyEnglishOcr && MyEnglishOcr.language != language)
             UnloadEnglishOcr()
         if (!MyEnglishOcr) {
-            MyEnglishOcr := TesseractOcr(GetProjectRoot(), language)
+            MyEnglishOcr := TesseractOcr(RmtPaths.App(), language)
             SetTimer(CheckOcrIdle, 60000)
         }
         LastEnglishOcrUseTime := A_TickCount

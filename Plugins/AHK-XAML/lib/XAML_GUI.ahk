@@ -214,7 +214,7 @@ class XAML_GUI {
     Compile(outFile := "", options*) {
         if (A_IsCompiled && !this.forceDynamic) {
             dllPath := (outFile != "") ? outFile : this.GetBundleDllName()
-            actualDll := FileExist(A_ScriptDir "\" dllPath) ? (A_ScriptDir "\" dllPath) : dllPath
+            actualDll := FileExist(RmtPaths.Script(dllPath)) ? (RmtPaths.Script(dllPath)) : dllPath
             return this.Load(actualDll, options*)
         }
 
@@ -373,7 +373,7 @@ class XAML_GUI {
     ; Auto-generate a skeleton event handler function into <ScriptName>.events.ahk
     _AutoGenerateEventStub(ctrlName, evtName, funcName) {
         SplitPath(A_ScriptName, , , , &nameNoExt)
-        eventsFile := A_ScriptDir "\" nameNoExt ".events.ahk"
+        eventsFile := RmtPaths.Script(nameNoExt ".events.ahk")
 
         ; Check if the stub already exists in the file
         if FileExist(eventsFile) {
@@ -430,7 +430,7 @@ class XAML_GUI {
         ; Default output path: <ScriptName>.baml in the script directory
         if (filePath == "") {
             SplitPath(A_ScriptName, , , , &nameNoExt)
-            filePath := A_ScriptDir "\" nameNoExt ".baml"
+            filePath := RmtPaths.Script(nameNoExt ".baml")
         }
 
         ; Skip if BAML already exists (use force=true to recompile)
@@ -443,15 +443,15 @@ class XAML_GUI {
 
         ; Save XAML to temp file for compilation
         SplitPath(filePath, , , , &bamlName)
-        DirCreate(A_WorkingDir "\Cache\AhkWpf")
-        tempXaml := A_WorkingDir "\Cache\AhkWpf\" bamlName ".xaml"
+        DirCreate(RmtPaths.App("Cache\AhkWpf"))
+        tempXaml := RmtPaths.App("Cache\AhkWpf\" bamlName ".xaml")
         try FileDelete(tempXaml)
         FileAppend(cleanXaml, tempXaml, "UTF-8")
 
         ; Find the compile_baml.ps1 tool
         _thisDir := ""
         SplitPath(A_LineFile, , &_thisDir)
-        toolPath := _thisDir "\..\tools\compile_baml.ps1"
+        toolPath := RmtPaths.Join(_thisDir, "..\tools\compile_baml.ps1")
         if !FileExist(toolPath) {
             MsgBox("compile_baml.ps1 not found at:`n" toolPath "`n`nEnsure tools/ directory exists.", "AHK-XAML BAML", "Iconx")
             return false
@@ -606,7 +606,7 @@ class XAML_GUI {
         ; Auto-detect precompiled BAML: if <ScriptName>.baml exists, load it instantly
         if (assetPath == "") {
             SplitPath(A_ScriptName, , , , &nameNoExt)
-            bamlPath := A_ScriptDir "\" nameNoExt ".baml"
+            bamlPath := RmtPaths.Script(nameNoExt ".baml")
             if FileExist(bamlPath) {
                 assetPath := bamlPath
             }
@@ -1043,12 +1043,12 @@ class XAML_GUI {
 FindThemesIni() {
     paths := [
         "themes.ini",
-        A_ScriptDir "\themes.ini",
-        A_ScriptDir "\..\themes.ini",
-        A_ScriptDir "\..\..\themes.ini",
-        A_LineFile "\..\themes.ini",
-        A_LineFile "\..\..\themes.ini",
-        A_LineFile "\..\..\..\themes.ini"
+        RmtPaths.Script("themes.ini"),
+        RmtPaths.Script("..\themes.ini"),
+        RmtPaths.Script("..\..\themes.ini"),
+        RmtPaths.Join(A_LineFile, "..\themes.ini"),
+        RmtPaths.Join(A_LineFile, "..\..\themes.ini"),
+        RmtPaths.Join(A_LineFile, "..\..\..\themes.ini")
     ]
     for p in paths {
         if FileExist(p)

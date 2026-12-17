@@ -98,7 +98,7 @@
         try this.ui.Update("BtnSampleExtract", "Visibility", sampleOn ? "Visible" : "Collapsed")
         try this.ui.Update("SampleEnlargePane", "Visibility", "Collapsed")
         try this.ui.Update("SamplePreviewImg", "Source"
-            , sampleOn && this.SamplePreviewPath != "" ? StrReplace(this.SamplePreviewPath, "\", "/") : "")
+            , sampleOn && this.SamplePreviewPath != "" ? RmtPaths.ImageSource(this.SamplePreviewPath) : "")
         try this.ui.Update("SamplePreviewImg", "Visibility", sampleOn ? "Visible" : "Collapsed")
         try this.ui.Update("SampleStatusText", "Visibility", sampleOn ? "Visible" : "Collapsed")
         try this.ui.Update("SampleUnalignedText", "Visibility", sampleOn ? "Visible" : "Collapsed")

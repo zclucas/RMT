@@ -15,7 +15,7 @@ class RmtExtensionCatalog {
             entry.description := "通过 USBIP 模拟键盘、鼠标与手柄输入"
             entry.url := spec.urls[1], entry.urls := spec.urls.Clone(), entry.bytes := spec.bytes
             entry.icon := 0xE765, entry.driver := "viiper"
-            entry.dir := RmtCacheDir() "\Downloads\VIIPER\" RmtViiperSetup.Version
+            entry.dir := RmtPaths.Cache("Downloads\VIIPER\" RmtViiperSetup.Version)
             entry.files.Push({fullPath: RmtViiperSetup.InstallerPath(), entry: spec.name})
         }
         ; 安装包与系统安装状态分开管理，只登记安装器，不包含运行库或卸载脚本。
@@ -23,15 +23,15 @@ class RmtExtensionCatalog {
             ["vigem", "ViGEm", "Plugins\ViGEm\installer", "ViGEmBus.exe", "模拟 Xbox 360 与 DS4 虚拟手柄", "gamepad-driver", 0xE7FC, 6278576]] {
             entry := this.NewEntry("driver-installer:" spec[1], spec[2], "driver-installer")
             entry.driver := spec[1], entry.category := spec[6], entry.icon := spec[7]
-            entry.description := spec[5], entry.dir := A_WorkingDir "\" spec[3]
-            entry.files.Push({fullPath: entry.dir "\" spec[4], entry: spec[4]})
+            entry.description := spec[5], entry.dir := RmtPaths.App(spec[3])
+            entry.files.Push({fullPath: RmtPaths.Join(entry.dir, spec[4]), entry: spec[4]})
             entry.bytes := spec[8]
         }
         entry := this.NewEntry("tesseract", "Tesseract OCR", "asset")
         entry.icon := 0xE8D2
         entry.module := "ocr-tesseract"
         entry.description := "多语言文字识别引擎。"
-        entry.dir := A_WorkingDir "\Plugins\TesseractOcr"
+        entry.dir := RmtPaths.App("Plugins\TesseractOcr")
         ; 固定组件版本与哈希清单，开发版无需等待整包发行。
         entry.url := RmtAssetsBaseUrl("Common") "TesseractOcr_" (A_PtrSize == 8 ? "x64" : "x86") ".zip"
         entry.urls := [entry.url]
@@ -41,13 +41,13 @@ class RmtExtensionCatalog {
         entry.defaults := []
         for file in RmtTesseractResourceFiles() {
             files := InStr(file.entry, ".traineddata") ? entry.defaults : entry.files
-            files.Push({fullPath: A_WorkingDir "\" file.path, entry: file.entry})
+            files.Push({fullPath: RmtPaths.App(file.path), entry: file.entry})
         }
         entry.bytes := A_PtrSize == 8 ? 6855232 : 6259054
         entry := this.NewEntry("subtitle", "Whisper Base", "subtitle")
         entry.category := "stt", entry.icon := 0xE720
         entry.description := GetLang("实时字幕")
-        entry.dir := A_ScriptDir "\Plugins\LiveSubtitle\models"
+        entry.dir := RmtPaths.Script("Plugins\LiveSubtitle\models")
         entry.files.Push({fullPath: this.SubtitlePath(), entry: "ggml-base.bin"})
         entry.bytes := this.SubtitleBytes
         suffix := "/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base.bin"
@@ -57,20 +57,20 @@ class RmtExtensionCatalog {
         this.AddOcrModels()
         entry := this.NewEntry("yolo", "YOLO", "yolo")
         entry.icon := 0xE714
-        entry.description := "YOLO 模型与推理组件，一次下载即可使用"
-        entry.dir := ProjectRootDir "\Plugins\YOLO"
+        entry.dir := RmtPaths.App("Plugins\YOLO")
         entry.url := RmtAssetsBaseUrl("Common") "Yolo_" (A_PtrSize == 8 ? "x64" : "x86") ".zip"
         entry.urls := [entry.url]
         if ((alternative := RmtDownloadDirectUrl(entry.url)) != "")
             entry.urls.Push(alternative)
         for name in Yolo.Files
-            entry.files.Push({fullPath: Yolo.Dir() "\" name, entry: name})
+            entry.files.Push({fullPath: RmtPaths.Join(Yolo.Dir(), name), entry: name})
         entry.modelName := "YOLO26n", entry.modelFile := "yolo26n.onnx", entry.task := "detect"
-        entry.modelDir := entry.dir "\models"
+        entry.description := "识别并定位画面中的物体"
+        entry.modelDir := RmtPaths.Join(entry.dir, "models")
         for name in [entry.modelFile, "yolo26n-LICENSE.txt"]
-            entry.files.Push({fullPath: entry.modelDir "\" name, entry: name})
+            entry.files.Push({fullPath: RmtPaths.Join(entry.modelDir, name), entry: name})
         ; 模型与当前架构组件合包，缓存名与旧版纯组件包区分。
-        entry.bytes := A_PtrSize == 8 ? 16917679 : 15640468
+        entry.bytes := A_PtrSize == 8 ? 26614725 : 24910241
         ; 其他随软件发行的运行库不重复列出；缺失修复仍由文件校验负责。
         if (A_PtrSize == 8) {
             for label, model in TranslateCommand.EngineModels {
@@ -81,8 +81,8 @@ class RmtExtensionCatalog {
                 entry.urls := TranslateGui._ModelUrls(model)
                 entry.url := entry.urls[1]
                 entry.icon := 0xE8F2
-                entry.dir := A_WorkingDir "\Plugins\Translate\models"
-                entry.files.Push({fullPath: entry.dir "\" model, entry: model})
+                entry.dir := RmtPaths.App("Plugins\Translate\models")
+                entry.files.Push({fullPath: RmtPaths.Join(entry.dir, model), entry: model})
                 entry.bytes := InStr(model, "-9B") ? 5780090304 : 1312164352
             }
         }
@@ -103,7 +103,7 @@ class RmtExtensionCatalog {
             entry.dir := spec["dir"]
             entry.bytes := spec["exactBytes"]
             for name in spec["files"]
-                entry.files.Push({fullPath: entry.dir "\" name, entry: name})
+                entry.files.Push({fullPath: RmtPaths.Join(entry.dir, name), entry: name})
         }
     }
 
@@ -115,7 +115,7 @@ class RmtExtensionCatalog {
         if ((alternative := RmtDownloadDirectUrl(entry.url)) != "")
             entry.urls.Push(alternative)
         for file in files
-            entry.files.Push({fullPath: dir "\" file, entry: file})
+            entry.files.Push({fullPath: RmtPaths.Join(dir, file), entry: file})
         entry.bytes := bytes
         return entry
     }
@@ -124,7 +124,7 @@ class RmtExtensionCatalog {
         for name, spec in AiLocalModels.Models {
             entry := this.NewEntry("ai:" name, name, "ai")
             entry.description := spec.description
-            entry.icon := 0xE99A, entry.dir := AiLocalModels.Dir() "\models"
+            entry.icon := 0xE99A, entry.dir := RmtPaths.Join(AiLocalModels.Dir(), "models")
             entry.files := AiLocalModels.ModelFiles(name)
             entry.urls := entry.files[1].urls
             entry.url := entry.urls[1], entry.bytes := spec.bytes
@@ -133,13 +133,13 @@ class RmtExtensionCatalog {
 
     static AddOcrModels() {
         rapid := this.Bundle("rapid-models", "RapidOCR · PP-OCRv6 tiny", "ocr", "RapidOcrModels_PP-OCRv6_tiny.zip", 5721607,
-            A_WorkingDir "\Plugins\RapidOcr\ch_models",
+            RmtPaths.App("Plugins\RapidOcr\ch_models"),
             ["ch_PP-OCRv6_det.onnx", "ch_PP-OCRv6_rec.onnx", "ppocrv6_tiny_dict.txt", "LICENSE.txt"],
             "统一识别49种语言，不含日语")
         rapid.module := "ocr-rapid", rapid.rapidModel := "tiny"
         for grade in ["small", "medium"] {
             rapid := this.Bundle("rapid-models:" grade, "RapidOCR · PP-OCRv6 " grade, "ocr", "RapidOcrModels_PP-OCRv6_" grade ".zip", grade == "medium" ? 105148999 : 26611366,
-                A_WorkingDir "\Plugins\RapidOcr\models\" grade,
+                RmtPaths.App("Plugins\RapidOcr\models\" grade),
                 ["PP-OCRv6_det_" grade ".onnx", "PP-OCRv6_rec_" grade ".onnx", "ppocrv6_" grade "_dict.txt", "LICENSE.txt"],
                 grade == "medium" ? "高精度模型，统一识别50种语言" : "均衡模型，统一识别50种语言")
             rapid.module := "ocr-rapid", rapid.rapidModel := grade
@@ -149,7 +149,7 @@ class RmtExtensionCatalog {
         for code in ["chi_sim", "eng", "chi_tra", "deu", "spa", "fra", "ita", "tur"] {
             label := OcrLanguages.Tesseract[code]
             entry := this.Bundle("tess-lang:" code, "Tesseract · " GetLang(label), "ocr", "TesseractLang_" code ".zip", languageBytes[code],
-                A_WorkingDir "\Plugins\TesseractOcr\tessdata", [code ".traineddata", code "-LICENSE.txt"],
+                RmtPaths.App("Plugins\TesseractOcr\tessdata"), [code ".traineddata", code "-LICENSE.txt"],
                 "Tesseract 识别语言包")
             entry.module := "ocr-tesseract"
         }
@@ -169,7 +169,7 @@ class RmtExtensionCatalog {
     }
 
     static SubtitleBytes := 147951465
-    static SubtitlePath() => A_ScriptDir "\Plugins\LiveSubtitle\models\ggml-base.bin"
+    static SubtitlePath() => RmtPaths.Script("Plugins\LiveSubtitle\models\ggml-base.bin")
 
     static SubtitleReady(refresh := false) {
         static stamp := "", valid := false
@@ -312,8 +312,8 @@ class RmtExtensionCatalog {
                 RmtDownloadManager.Enqueue(entry.name, urls, target, entry.bytes, 1800, ObjBindMethod(this, "CheckSubtitle"))
             } else if (entry.kind == "asset" || entry.kind == "yolo" || entry.kind == "bundle") {
                 ; Tesseract 保留完整组件缓存名，避免复用此前缺许可证的旧 ZIP。
-                archive := entry.kind == "bundle" ? entry.archive : (entry.kind == "yolo" ? "Yolo_20261211_" : "TesseractOcr_20261203_") (A_PtrSize == 8 ? "x64" : "x86") ".zip"
-                target := RmtCacheDir() "\Downloads\Common\" archive
+                archive := entry.kind == "bundle" ? entry.archive : (entry.kind == "yolo" ? "Yolo_DML_" : "TesseractOcr_20261203_") (A_PtrSize == 8 ? "x64" : "x86") ".zip"
+                target := RmtPaths.Cache("Downloads\Common\" archive)
                 RmtDownloadManager.Enqueue(entry.name, urls, target, 1024, 120,
                     ObjBindMethod(this, "InstallAsset", entry), "Common")
             } else if (entry.kind == "stt")
@@ -353,12 +353,14 @@ class RmtExtensionCatalog {
                     ; 不覆盖用户已登记的同名模型。
                     modelDir := entry.HasOwnProp("modelDir") ? entry.modelDir : entry.dir
                     name := entry.modelName
-                    if (YoloModelStore.Get(name) != "" && YoloModelStore.ResolvePath(name) != modelDir "\" entry.modelFile)
+                    if (YoloModelStore.Get(name) != "" && YoloModelStore.ResolvePath(name) != RmtPaths.Join(modelDir, entry.modelFile))
                         name .= " (RMT)"
-                    if (YoloModelStore.Get(name) == "" || YoloModelStore.ResolvePath(name) == modelDir "\" entry.modelFile) {
+                    if (YoloModelStore.Get(name) == "" || YoloModelStore.ResolvePath(name) == RmtPaths.Join(modelDir, entry.modelFile)) {
                         YoloModelStore.Set(name, "Plugins\YOLO\models\" entry.modelFile)
                         YoloModelStore.SetTask(name, entry.task)
                     }
+                    if (entry.kind == "yolo" && IsSet(MyMainWin) && IsObject(MyMainWin))
+                        try MyMainWin._RefreshYoloSettings(true)
                 }
             }
         } finally entry.installing := false
@@ -378,6 +380,11 @@ class RmtExtensionCatalog {
                     return false
             }
             RmtExtensionCleanup.Apply(plan)
+            if (entry.kind == "yolo") {
+                Yolo.ResetDll()
+                if (IsSet(MyMainWin) && IsObject(MyMainWin))
+                    try MyMainWin._RefreshYoloSettings(true)
+            }
             if (entry.HasOwnProp("module") && (entry.module == "ocr-rapid" || entry.module == "ocr-tesseract")) {
                 if (IsSet(MyMainWin) && IsObject(MyMainWin))
                     try MyMainWin._RefreshOcrLanguage()

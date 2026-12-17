@@ -58,7 +58,8 @@
         if (modeType != 2) {
             for config in this.SubGuiConfig {
                 if (this.SubGuiMap[GetLang(config.name)] == subGui) {
-                    RmtCommandPrerequisites.Notify(config.name, this.Hwnd())
+                    if (RmtCommandPrerequisites.Notify(config.name, this.Hwnd()))
+                        return
                     break
                 }
             }

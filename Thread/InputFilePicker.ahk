@@ -17,7 +17,7 @@ RunInputFilePicker(parent, mappingHandle, parentHandle) {
         return
     title := StrGet(memory.ptr + 4, InputFilePickerIpc.TextCapacity, "UTF-16")
     folder := NumGet(memory.ptr, InputFilePickerIpc.ModeOffset, "Int") == 1
-    SetWorkingDir(A_ScriptDir "\..")
+    SetWorkingDir(RmtPaths.App())
     if (parent && !DllCall("IsWindow", "Ptr", parent, "Int"))
         parent := 0
     owner := Gui(parent ? "+ToolWindow +Owner" parent : "")

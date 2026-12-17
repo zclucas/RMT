@@ -48,7 +48,7 @@ class MacroGraphGui {
         ; 增量移动暂时隐藏新增入口，保留旧节点的加载与编辑。
         this.CmdList := GetLangArr(["间隔", "按键", "手柄", "搜索", "搜索Combo", "移动", "鼠标移动", "鼠标", "鼠标移动Pro", "输入", "输出", "提示", "循环", "宏操作",
             "变量", "变量提取", "如果", "如果Pro", "运算", "运行", "文件读写", "Excel", "网络请求", "浏览器", "文本处理", "数组", "RMT指令",
-            "窗口信息", "窗口操作", "按键检测", "手柄检测", "等待", "注释", "抓图", "控件信息", "控件操作", "AI判断", "YOLO检测", "翻译", "进程管理"])
+            "窗口信息", "窗口操作", "按键检测", "手柄检测", "等待", "注释", "抓图", "控件信息", "控件操作", "AI判断", "YOLO", "翻译", "进程管理"])
 
         ; 各指令对应图标（顺序与 CmdList 一一对应，复用 MacroEditGui 的图标资源）
         this.CmdIconArr := ["Images\Soft\Time.png", "Images\Soft\Key.png", "Images\Soft\Joy.png",
@@ -140,10 +140,10 @@ class MacroGraphGui {
     _IconUri(idx) {
         if (idx < 1 || idx > this.CmdIconArr.Length)
             return ""
-        full := A_WorkingDir "\" this.CmdIconArr[idx]
+        full := RmtPaths.App(this.CmdIconArr[idx])
         if (!FileExist(full))
             return ""
-        return StrReplace(full, "\", "/")
+        return RmtPaths.ImageSource(full)
     }
 
     ; ----------------------------------------------------------------- 入口
@@ -222,9 +222,9 @@ class MacroGraphGui {
         win.SetProp("xmlns:x", "http://schemas.microsoft.com/winfx/2006/xaml")
         ; 窗口背景交给主题资源；否则浅色主题会出现深色外框 + 浅色节点的断层。
         win.Title(GetLang("节点编辑器")).Width(1100).Height(700).WindowStartupLocation("CenterScreen").WindowState("Maximized").Background("{DynamicResource BgColor}")
-        iconPath := StrReplace(A_WorkingDir "\Images\Soft\rabit.ico", "\", "/")
+        iconPath := RmtPaths.Image("Soft\rabit.ico")
         if (FileExist(iconPath))
-            win.Icon(iconPath)
+            win.Icon(RmtPaths.ImageSource(iconPath))
 
         root := win.Add("Grid")
         this.graph := root.NodeGraph("RMTGraph")

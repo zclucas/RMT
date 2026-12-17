@@ -168,7 +168,7 @@ class MenuMacroSettingGui {
         if (!IsObject(this.ui) || this.closed)
             return
         if (path != "" && FileExist(path)) {
-            src := StrReplace(path, "\", "/")
+            src := RmtPaths.ImageSource(path)
             try this.ui.Update("IcoPreview", "Source", src)
             try this.ui.Update("IcoPreview", "Visibility", "Visible")
         } else {
@@ -188,20 +188,20 @@ class MenuMacroSettingGui {
     }
 
     OnBrowseClick(state := unset, ctrl := unset, event := unset) {
-        fullPath := A_WorkingDir "\Setting\" MySoftData.CurSettingName "\Images\MenuIcon\"
+        fullPath := RmtPaths.Profile(MySoftData.CurSettingName, "Images\MenuIcon\")
         file := FileSelect(1, fullPath, GetLang("选择图标"), "Image Files (*.gif; *.png; *.jpg; *.jpeg)")
         if (file == "")
             return
 
         SplitPath file, &name, &dir, &ext, &name_no_ext, &drive
-        destDir := A_WorkingDir "\Setting\" MySoftData.CurSettingName "\Images\MenuIcon"
-        newPath := destDir "\" name
+        destDir := RmtPaths.Profile(MySoftData.CurSettingName, "Images\MenuIcon")
+        newPath := RmtPaths.Join(destDir, name)
         if (file != newPath) {
             if (!FileExist(destDir))
                 DirCreate(destDir)
             if (FileExist(newPath)) {
                 fileName := this.GetUniqueFileName(file)
-                newPath := destDir "\" fileName
+                newPath := RmtPaths.Join(destDir, fileName)
             }
             FileCopy(file, newPath, 1)
             file := newPath
@@ -217,7 +217,7 @@ class MenuMacroSettingGui {
             return ""
         if (FileExist(path))
             return path
-        fullPath := A_WorkingDir "\Setting\" MySoftData.CurSettingName "\Images\MenuIcon\" path
+        fullPath := RmtPaths.Profile(MySoftData.CurSettingName, "Images\MenuIcon\" path)
         if (FileExist(fullPath))
             return fullPath
         return ""
@@ -238,16 +238,16 @@ class MenuMacroSettingGui {
     }
 
     CopyIcoToImagesFolder(sourcePath) {
-        iconsDir := A_WorkingDir "\Setting\" MySoftData.CurSettingName "\Images\MenuIcon"
+        iconsDir := RmtPaths.Profile(MySoftData.CurSettingName, "Images\MenuIcon")
         if (!FileExist(iconsDir))
             DirCreate(iconsDir)
         SplitPath sourcePath, &name, &dir, &ext, &name_no_ext, &drive
-        destPath := iconsDir "\" name
+        destPath := RmtPaths.Join(iconsDir, name)
         if (sourcePath == destPath)
             return sourcePath
         if (FileExist(destPath)) {
             name := this.GetUniqueFileName(sourcePath)
-            destPath := iconsDir "\" name
+            destPath := RmtPaths.Join(iconsDir, name)
         }
         try FileCopy(sourcePath, destPath, 1)
         return destPath
@@ -255,13 +255,13 @@ class MenuMacroSettingGui {
 
     GetUniqueFileName(sourcePath) {
         SplitPath sourcePath, , , &ext, &nameNoExt
-        destDir := A_WorkingDir "\Setting\" MySoftData.CurSettingName "\Images\MenuIcon"
-        if (!FileExist(destDir "\" nameNoExt "." ext))
+        destDir := RmtPaths.Profile(MySoftData.CurSettingName, "Images\MenuIcon")
+        if (!FileExist(RmtPaths.Join(destDir, nameNoExt "." ext)))
             return nameNoExt "." ext
         counter := 1
         while (true) {
             newName := nameNoExt "_" counter "." ext
-            if (!FileExist(destDir "\" newName))
+            if (!FileExist(RmtPaths.Join(destDir, newName)))
                 return newName
             counter++
         }

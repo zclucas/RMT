@@ -52,6 +52,8 @@
     }
 
     static SettingSliders := [
+        ["YoloIou", "YoloIouCon", "YoloIouVal", 0, 1],
+        ["YoloMaxDet", "YoloMaxDetCon", "YoloMaxDetVal", 1, 100],
         ["CMDWidth", "CmdTipWidthCon", "CmdTipWidthVal", 320, 800],
         ["CMDHeight", "CmdTipHeightCon", "CmdTipHeightVal", 320, 600],
         ["CMDTransparency", "CmdTipAlphaCon", "CmdTipAlphaVal", 0, 100],
@@ -110,7 +112,7 @@
     }
 
     _SettingRowIcon(name, iconFont, fallback := "", label := "") {
-        if (name == "AiKnowledgeDate" || name == "CmbLiveSubtitleAudioSource" || RegExMatch(name, "^(Val_|Translate|EditTranslate)")) {
+        if (name == "AiKnowledgeDate" || name == "CmbLiveSubtitleAudioSource" || RegExMatch(name, "^(Val_|Translate|EditTranslate|Yolo|BtnYolo)")) {
             parent := XAML_Generator("Grid")
             RmtFormLabel._AddGlyph(parent, RmtFormLabel.GlyphFor(label), 18)
             return parent.ToString()
@@ -437,7 +439,7 @@
             selAttr := (selIdx == "") ? "" : ' SelectedIndex="' selIdx '"'
             if (editable)
                 selAttr := ' IsEditable="True" IsTextSearchEnabled="False" Text="' this._XmlEsc(String(sel)) '"'
-            widthAttr := ' Width="' optionWidth '" HorizontalAlignment="Left"'
+            widthAttr := ' Width="' (name == "YoloDeviceCon" ? apiFieldWidth : optionWidth) '" HorizontalAlignment="Left"'
             ctrl := '<ComboBox Name="' name '" Height="32" MinHeight="32" VerticalContentAlignment="Center" FontSize="12" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"' selAttr widthAttr '>' itemsXaml '</ComboBox>'
             if (suffix != "")
                 ctrl := '<StackPanel Orientation="Horizontal">' ctrl suffix '</StackPanel>'
@@ -489,7 +491,8 @@
             return row(label, '<TextBox Name="' name '" Text="' this._XmlEsc(String(val)) '" Width="' optionWidth '" HorizontalAlignment="Left" Height="32" MinHeight="32" Style="{StaticResource RmtSingleLineTextBox}" VerticalContentAlignment="Center" FontSize="12" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>', tip, , help)
         }
         sld(label, name, valName, val, mn, mx, tk, tip := "") {
-            return row(label, '<Grid HorizontalAlignment="Left"><Grid.ColumnDefinitions><ColumnDefinition Width="' optionWidth '"/><ColumnDefinition Width="9"/><ColumnDefinition Width="80"/></Grid.ColumnDefinitions><Slider Name="' name '" Width="' optionWidth '" Height="28" Minimum="' mn '" Maximum="' mx '" Value="' val '" TickFrequency="' tk '" IsSnapToTickEnabled="True" VerticalAlignment="Center" Cursor="Hand"/>'
+            steps := name == "YoloIouCon" ? ' SmallChange="0.01" LargeChange="0.1"' : ""
+            return row(label, '<Grid HorizontalAlignment="Left"><Grid.ColumnDefinitions><ColumnDefinition Width="' optionWidth '"/><ColumnDefinition Width="9"/><ColumnDefinition Width="80"/></Grid.ColumnDefinitions><Slider Name="' name '" Width="' optionWidth '" Height="28" Minimum="' mn '" Maximum="' mx '" Value="' val '" TickFrequency="' tk '"' steps ' IsSnapToTickEnabled="True" VerticalAlignment="Center" Cursor="Hand"/>'
                 . '<TextBox Grid.Column="2" Name="' valName '" Text="' val '" Width="80" Style="{StaticResource RmtSingleLineTextBox}"/></Grid>', tip)
         }
         card(title, glyph, body, margin := "0", headerRight := "", modId := "") {
@@ -960,9 +963,24 @@
             . row("API Key", '<TextBox Name="EditLiveSubtitleApiKey" Style="{StaticResource RmtSingleLineTextBox}" Text="' this._XmlEsc(_tcApiKey) '" Width="' apiFieldWidth '" Height="32" MinHeight="32" VerticalContentAlignment="Center" FontSize="12" Background="{DynamicResource InputBg}" Foreground="{DynamicResource InputText}" CaretBrush="{DynamicResource InputText}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>')
             . row(GetLang("模型名称"), '<TextBox Name="EditLiveSubtitleModel" Style="{StaticResource RmtSingleLineTextBox}" Text="' this._XmlEsc(_tcModel) '" Width="' optionWidth '" Height="32" MinHeight="32" VerticalContentAlignment="Center" FontSize="12" Background="{DynamicResource InputBg}" Foreground="{DynamicResource InputText}" CaretBrush="{DynamicResource InputText}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>')
             . num(GetLang("字幕字号"), "EditLiveSubtitleFontSize", _tcFontSize, GetLang("实时字幕悬浮窗字体大小 (10-36)。")), "0,10,0,0", "", "live_subtitle")
+        yoloButtons := '<StackPanel Orientation="Horizontal">'
+        trainIcon := '<TextBlock FontFamily="' iconFont '" FontSize="15" Text="&#xF7DB;" VerticalAlignment="Center"/>'
+        for spec in [["BtnYoloTrain", "模型训练", trainIcon], ["BtnYoloExport", "导出", RmtTransferIcons.ExportXaml(15)],
+            ["BtnYoloImport", "导入", RmtTransferIcons.ImportXaml(15)]] {
+            yoloButtons .= '<Button Name="' spec[1] '" Height="32" Margin="0,0,8,0" Padding="10,0"><StackPanel Orientation="Horizontal">'
+                . '<Grid Margin="0,0,6,0">' spec[3] '</Grid>'
+                . '<TextBlock Text="' this._XmlEsc(GetLang(spec[2])) '" VerticalAlignment="Center"/></StackPanel></Button>'
+        }
+        yoloCard := card(GetLang("YOLO"), "&#xE722;",
+            row(GetLang("模型"), yoloButtons '</StackPanel>')
+            . cmb(GetLang("设备"), "YoloDeviceCon", GetLangArr(Yolo.Devices), CurrentCommandChoiceIndex(MainSoftData.YoloDevice, Yolo.Devices), true)
+            . sld(GetLang("目标重叠"), "YoloIouCon", "YoloIouVal", MainSoftData.YoloIou, 0, 1, "0.01",
+                GetLang("同类目标框允许的重叠程度（IoU），范围 0~1，默认 0.45。0 表示不允许重叠。"))
+            . sld(GetLang("最多目标数"), "YoloMaxDetCon", "YoloMaxDetVal", MainSoftData.YoloMaxDet, 1, 100, 1,
+                GetLang("每次检测最多保留的目标数，范围 1~100，默认 5。")), "0,10,0,0", "", "yolo")
         moduleCard := card(GetLang("模块设置"), "&#xEA86;", cmb(GetLang("Excel打开方式"), "CmbExcelBackend", GetLangArr(["C# DLL", "AHK（兼容）"]), MainSoftData.ExcelBackend, false, ""
                         , ["默认方式，优先连接已打开的工作簿。", "使用原有 AHK 读写方式。"], 132), "0,10,0,0", "", "modules")
-        extensionPage := page("extensions", twoCol(aiCard, translateCard . liveSubtitleCard . moduleCard))
+        extensionPage := page("extensions", twoCol(aiCard, translateCard . yoloCard . liveSubtitleCard . moduleCard))
 
         ; 设置页的唯一清单见 _SettingPageDefs：导航、页签切换、搜索、绑定都从那里取，
         ; 各处各写一份，漏一项就是整页空白（桌宠页就这么白过）。
@@ -1168,6 +1186,11 @@
             this._Bind("ThemeUiScaleCon_" percent, "Click", ObjBindMethod(this, "OnSettingUiScale", percent))
         this._Bind("AiProviderCon", "SelectionChanged", ObjBindMethod(this, "OnAiProviderChanged"))
         this.OnAiProviderChanged("", "AiProviderCon", "")
+        this._RefreshYoloSettings()
+        this._Bind("BtnYoloTrain", "Click", (*) => YoloTraining.Open(this.ui.wpfHwnd))
+        this._Bind("BtnYoloExport", "Click", (*) => YoloModelTransfer.Run(true, this.ui.wpfHwnd))
+        this._Bind("BtnYoloImport", "Click", (*) => YoloModelTransfer.Run(false, this.ui.wpfHwnd))
+        this._Bind("YoloDeviceCon", "SelectionChanged", ObjBindMethod(this, "OnYoloSettingChoice"))
         this._Bind("TranslateEngineCon", "SelectionChanged", ObjBindMethod(this, "OnTranslateSettingChoice", "TranslateEngine", TranslateCommand.Engines))
         this._Bind("TranslateDeviceCon", "SelectionChanged", ObjBindMethod(this, "OnTranslateSettingChoice", "TranslateDevice", TranslateCommand.Devices))
         this._Bind("TranslateTargetCon", "SelectionChanged", ObjBindMethod(this, "OnTranslateSettingChoice", "TranslateTarget", TranslateCommand.Targets))

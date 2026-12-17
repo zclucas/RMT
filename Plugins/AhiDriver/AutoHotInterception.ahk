@@ -1,3 +1,4 @@
+#Include ..\..\Main\Shared\Paths.ahk
 class AutoHotInterception {
 	_contextManagers := Map()
 	_absoluteContext := 0
@@ -5,10 +6,10 @@ class AutoHotInterception {
 
 	__New() {
 		bitness := A_PtrSize == 8 ? "x64" : "x86"
-		baseDir := IsSet(AHIDllDir) ? AHIDllDir : A_LineFile "\.."
+		baseDir := IsSet(AHIDllDir) ? AHIDllDir : RmtPaths.Join(A_LineFile, "..")
 
 		interceptionDllName := "interception.dll"
-		interceptionDllFile := baseDir "\" bitness "\" interceptionDllName
+		interceptionDllFile := RmtPaths.Join(baseDir, bitness "\" interceptionDllName)
 		this._interceptionDllFile := interceptionDllFile
 
 		if (!FileExist(interceptionDllFile)) {
@@ -24,7 +25,7 @@ class AutoHotInterception {
 		DllCall("FreeLibrary", "Ptr", hModule)
 
 		ahiDllName := "AutoHotInterception.dll"
-		ahiDllFile := baseDir "\" ahiDllName
+		ahiDllFile := RmtPaths.Join(baseDir, ahiDllName)
 
 		if (!FileExist(ahiDllFile)) {
 			throw Error("Unable to find " ahiDllFile "`n`nExpected path:`n" ahiDllFile "`n`nPlease ensure the file exists.")
@@ -32,7 +33,7 @@ class AutoHotInterception {
 
 		hintMessage := "Try right-clicking " ahiDllFile ", select Properties, and if there is an 'Unblock' checkbox, tick it."
 
-		asm := CLR_LoadLibrary(ahiDllFile)
+		asm := CLR_LoadLibrary(RmtPaths.Assembly(ahiDllFile, bitness "\" interceptionDllName))
 		try {
 			this.Instance := asm.CreateInstance("AutoHotInterception.Manager")
 		}

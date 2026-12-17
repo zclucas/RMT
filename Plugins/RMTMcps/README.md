@@ -164,7 +164,7 @@ Windows 外部 MCP 宿主可使用 [mcp.example.json](mcp.example.json) 启动�
 }
 ```
 
-- 新增原生类型：`browser/浏览器`、`control_info/控件信息`、`control/控件操作`、`ai_decision/AI判断`、`yolo/YOLO检测`、`translate/翻译`、`process/进程管理`、`prompt/提示`、`block_comment/区块注释`、`mouse/鼠标`、`window_action/窗口操作`。
+- 新增原生类型：`browser/浏览器`、`control_info/控件信息`、`control/控件操作`、`ai_decision/AI判断`、`yolo/YOLO`、`translate/翻译`、`process/进程管理`、`prompt/提示`、`block_comment/区块注释`、`mouse/鼠标`、`window_action/窗口操作`。
 - 原生字段优先使用 `config`。生成时拒绝未知原生字段；解读或局部编辑导入配置时保留未知字段，不裁掉新版扩展数据。
 - `stop_macro` 是停止钩子，支持字符串或指令数组；`trigger_source`、`trigger_bindings`、`tip_sound_rules`、`breakpoints` 可用于宏元数据。TriggerBindings 按 RMT 要求保存为 JSON 字符串。
 - 比较条件使用 `ConditionOperandsVersion=1` 时，`{HP}` 表示变量，`ready` 表示字面文本；结构化 `conditions` 的 left 默认按变量生成，`left_literal:true` 可指定字面值。支持 `变量不存在/not_exists`。

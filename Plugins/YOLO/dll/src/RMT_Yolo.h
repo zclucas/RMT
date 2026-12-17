@@ -70,11 +70,13 @@ enum RMT_YoloTask {
 
 /* 推理设备。字符串形式留给宿主，数值枚举够用且不会踩到 ABI 对齐问题。 */
 enum RMT_YoloDevice {
+    RMT_YOLO_DEVICE_AUTO     = -1,
     RMT_YOLO_DEVICE_CPU      = 0,
     RMT_YOLO_DEVICE_CUDA     = 1,
     RMT_YOLO_DEVICE_DIRECTML = 2,
     RMT_YOLO_DEVICE_TENSORRT = 3,
-    RMT_YOLO_DEVICE_COREML   = 4
+    RMT_YOLO_DEVICE_COREML   = 4,
+    RMT_YOLO_DEVICE_DML_BASE = 1000 /* + DXGI adapter index */
 };
 
 /* 返回码。正数不是错误：Run/Info 成功时返回写入的字节数（不含结尾 \0）。 */
@@ -110,6 +112,9 @@ typedef struct RMT_YoloOptions {
 
 /* 合同版本。宿主必须先调它，返回 RMT_YOLO_API_VERSION 才继续用其它函数。 */
 RMT_YOLO_API int32_t RMT_YOLO_CALL RMT_Yolo_ApiVersion(void);
+
+/* UTF-8 JSON [{ "id": 1000, "name": "..." }]，缓冲协议同 Info。 */
+RMT_YOLO_API int32_t RMT_YOLO_CALL RMT_Yolo_Devices(char* buffer, int32_t buffer_size);
 
 /*
  * 加载模型。同一个模型路径反复加载应由宿主自己缓存句柄，内核不保证内部复用。

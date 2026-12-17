@@ -104,11 +104,11 @@ RmtUpdateIsRunning() {
 }
 
 RmtUpdateRecoverAtStartup() {
-    Loop Files A_ScriptDir "\.rmt-update-*", "D" {
+    Loop Files RmtPaths.Script(".rmt-update-*"), "D" {
         if (!RegExMatch(A_LoopFileName, "i)^\.rmt-update-[a-f0-9]{32}$")
-            || !FileExist(A_LoopFileFullPath "\pending.json"))
+            || !FileExist(RmtPaths.Join(A_LoopFileFullPath, "pending.json")))
             continue
-        runner := A_LoopFileFullPath "\Update.exe"
+        runner := RmtPaths.Join(A_LoopFileFullPath, "Update.exe")
         try Run('"' runner '" --recover', A_LoopFileFullPath)
         catch
             MsgBox("无法恢复中断的 RMT 更新。`n" A_LoopFileFullPath, "RMT", 16)

@@ -329,10 +329,10 @@ class XDialog {
                 }
                 if (ui.wpfHwnd == 0 && A_TickCount - waitStart > 5000) {
                     ; 现场 XAML 是排查产物，不是日志：放 Cache\Build，日志里记一笔
-                    dumpPath := A_ScriptDir "\Cache\Build\XDialog.last.xaml"
+                    dumpPath := RmtPaths.Script("Cache\Build\XDialog.last.xaml")
                     try {
-                        if !DirExist(A_ScriptDir "\Cache\Build")
-                            DirCreate(A_ScriptDir "\Cache\Build")
+                        if !DirExist(RmtPaths.Script("Cache\Build"))
+                            DirCreate(RmtPaths.Script("Cache\Build"))
                         FileAppend(ui.xaml, dumpPath, "UTF-8")
                     }
                     try RmtDialog._Trace("XDialog timeout hwnd=0 dumped " dumpPath " len=" StrLen(ui.xaml))

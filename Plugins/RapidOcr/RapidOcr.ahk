@@ -1,3 +1,4 @@
+#Include ..\..\Main\Shared\Paths.ahk
 /************************************************************************
  * @description [RapidOcrOnnx](https://github.com/RapidAI/RapidOcrOnnx)
  * A cross platform OCR Library based on PaddleOCR & OnnxRuntime
@@ -32,17 +33,17 @@ class RapidOcr {
         if (model != "tiny" && model != "small" && model != "medium")
             throw ValueError("Invalid RapidOCR model: " model)
         modelDire := model == "tiny" ? "ch_models" : "models\" model
-        config := { models: path "\Plugins\RapidOcr\" modelDire }
-        dllpath := path "\Plugins\RapidOcr\" (A_PtrSize * 8) "bit\RapidOcrOnnx.dll"
+        config := { models: RmtPaths.Join(path, "Plugins\RapidOcr\" modelDire) }
+        dllpath := RmtPaths.Join(path, "Plugins\RapidOcr\" (A_PtrSize * 8) "bit\RapidOcrOnnx.dll")
         if (!RapidOcr.dllModule) {
             RapidOcr.dllModule := DllCall('LoadLibraryEx', 'str', dllpath, 'ptr', 0, 'uint', 8, 'ptr')
             if (!RapidOcr.dllModule)
                 throw Error(Format("RapidOCR 插件加载失败（{} 位，错误码 {}）：{}", A_PtrSize * 8, A_LastError, dllpath))
         }
         if !IsSet(config)
-            config := { models: A_LineFile '\..\models' }
+            config := { models: RmtPaths.Join(A_LineFile, "..\models") }
         else if !HasProp(config, 'models')
-            config.models := A_LineFile '\..\models'
+            config.models := RmtPaths.Join(A_LineFile, "..\models")
         if !FileExist(config.models)
             config.models := unset
         det_model := cls_model := rec_model := keys_dict := '', numThread := 2

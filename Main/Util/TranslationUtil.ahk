@@ -39,7 +39,7 @@ EnsureTranslationCore() {
     if (IsObject(MyTranslationCore))
         return true
     try {
-        dllPath := SubtitleBinDir() "\TranslationCore.dll"
+        dllPath := RmtPaths.Join(SubtitleBinDir(), "TranslationCore.dll")
         if !FileExist(dllPath)
             return false
         client := TranslationCoreClient(dllPath)
@@ -79,8 +79,8 @@ _OnTranslationResult(result) {
 }
 
 SubtitleBinDir() {
-    dir := A_ScriptDir "\Plugins\LiveSubtitle\bin"
-    return !A_IsCompiled && A_PtrSize == 4 ? dir "\x86" : dir
+    dir := RmtPaths.Script("Plugins\LiveSubtitle\bin")
+    return !A_IsCompiled && A_PtrSize == 4 ? RmtPaths.Join(dir, "x86") : dir
 }
 
 ; 只在子进程完成模型加载和音频初始化并显示窗口后标记成功。
@@ -121,12 +121,12 @@ ToggleSubtitleOverlay(*) {
     try {
         dir := SubtitleBinDir()
         for name in ["LiveSubtitle.exe", "TranslationCore.dll", "whisper.dll", "ggml.dll", "ggml-base.dll", "ggml-cpu.dll"] {
-            if (!FileExist(dir "\" name) || !FileGetSize(dir "\" name)) {
+            if (!FileExist(RmtPaths.Join(dir, name)) || !FileGetSize(RmtPaths.Join(dir, name))) {
                 RmtDialog.Info(Format(GetLang("字幕组件缺失或损坏，请重新解压发行包。{}"), name), GetLang("实时字幕"))
                 return
             }
         }
-        exePath := dir "\LiveSubtitle.exe"
+        exePath := RmtPaths.Join(dir, "LiveSubtitle.exe")
         if (!RmtExtensionCatalog.SubtitleReady(true)) {
             if RmtDialog.Confirm(GetLang("字幕模型缺失或损坏，是否下载 Whisper Base（约 141 MB）？"), GetLang("实时字幕"))
                 RmtExtensionCatalog.Activate("subtitle")
@@ -138,7 +138,7 @@ ToggleSubtitleOverlay(*) {
         if (_tcApiKey != "")
             cmd .= ' --api-key "' _tcApiKey '"'
         pid := 0
-        Run(cmd, A_ScriptDir, , &pid)
+        Run(cmd, RmtPaths.Script(), , &pid)
         _tcSubtitlePid := pid
         SetTimer(CheckSubtitleProcess, 200)
     } catch as e {

@@ -39,10 +39,10 @@
 #Include "TomlUtil.ahk"
 #Include FileStamp.ahk
 
-global Cfg_Cache := Map()   ; 文件路径 → {Stamp, Root}；Root: Map(段名 → Map(键 → 值))
+global Cfg_Cache := RmtPaths.PathMap()   ; 文件路径 → {Stamp, Root}；Root: Map(段名 → Map(键 → 值))
 global Cfg_BatchDepth := 0  ; 批处理嵌套深度；>0 时写入只改内存、落盘推迟到 CfgBatchEnd
-global Cfg_BatchDirty := Map()  ; 批处理期间有未落盘改动的文件
-global Cfg_Dirty := Map()   ; 有未落盘改动的文件（延迟落盘队列）
+global Cfg_BatchDirty := RmtPaths.PathMap()  ; 批处理期间有未落盘改动的文件
+global Cfg_Dirty := RmtPaths.PathMap()   ; 有未落盘改动的文件（延迟落盘队列）
 global Cfg_LastWriteAt := 0 ; 最近一次标脏的时刻（防抖用）
 global Cfg_FirstDirtyAt := 0    ; 本轮首个脏文件的时刻（最长等待用）
 global Cfg_PumpOn := false  ; 落盘泵是否在跑
@@ -60,6 +60,7 @@ Cfg_Stamp(file) => FileStamp(file)
 ; 解析整文件为 Map(段名 → Map(键 → 值))，带指纹缓存；文件不存在/解析失败 → 空 Map
 Cfg_Load(file, forWrite := false) {
     global Cfg_Cache, Cfg_BatchDepth, Cfg_Dirty
+    file := RmtPaths.Clean(file)
     ; 批处理期间该文件的最新内容只在内存里（改动未落盘），指纹比对既无意义又纯属开销
     ; 升级大量配置时避免逐键查询文件属性。
     if (Cfg_BatchDepth > 0 && Cfg_Cache.Has(file))
@@ -136,10 +137,11 @@ Cfg_Scalar(v) {
 ; 下一个 CfgRead/CfgWrite 会重新整文件解析，逐键写入的旧配置迁移会退化成 O(n²)
 Cfg_WriteRoot(root, file) {
     global Cfg_Cache
+    file := RmtPaths.Clean(file)
     ok := false
     try {
         content := TomlWriter().write(root)
-        SplitPath file, , &dir
+        dir := RmtPaths.Parent(file)
         if (dir != "" && !DirExist(dir))
             DirCreate(dir)
         f := FileOpen(file ".tmp", "w", "UTF-8-RAW")
@@ -169,6 +171,7 @@ Cfg_WriteRoot(root, file) {
 ; 标记文件有未落盘改动并启动落盘泵
 Cfg_MarkDirty(file) {
     global Cfg_Dirty, Cfg_LastWriteAt, Cfg_FirstDirtyAt, Cfg_PumpOn, Cfg_PumpFn
+    file := RmtPaths.Clean(file)
     Cfg_Dirty[file] := true
     now := A_TickCount
     Cfg_LastWriteAt := now
@@ -218,6 +221,7 @@ CfgFlushAll() {
 
 Cfg_FlushFile(file) {
     global Cfg_Dirty, Cfg_Cache
+    file := RmtPaths.Clean(file)
     previous := A_IsCritical
     Critical("On")
     try {
@@ -232,11 +236,12 @@ Cfg_FlushFile(file) {
 ; 迁移在写入版本或移动目录前，必须确认该目录的配置已落盘。
 CfgFlushDir(dir) {
     global Cfg_Dirty
+    dir := RmtPaths.Clean(dir)
     previous := A_IsCritical
     Critical("On")
     try {
         for file in Cfg_Dirty.Clone() {
-            SplitPath file, , &parent
+            parent := RmtPaths.Parent(file)
             if (parent = dir)
                 Cfg_FlushFile(file)
         }
@@ -246,6 +251,7 @@ CfgFlushDir(dir) {
 ; 失效缓存；file 省略 → 清空全部
 CfgInvalidate(file := "") {
     global Cfg_Cache, Cfg_BatchDirty, Cfg_Dirty
+    file := RmtPaths.Clean(file)
     ; AHK v2 的 Map.Delete 对不存在的键会抛错，必须 Has 守卫
     if (file == "") {
         CfgFlushAll()               ; 清缓存前把未落盘的改动写出去，否则等于丢弃
@@ -289,7 +295,7 @@ CfgBatchEnd() {
     if (Cfg_BatchDepth > 0)
         return
     dirty := Cfg_BatchDirty
-    Cfg_BatchDirty := Map()
+    Cfg_BatchDirty := RmtPaths.PathMap()
     for file, _ in dirty {
         if (Cfg_Cache.Has(file))
             Cfg_MarkDirty(file)
@@ -299,6 +305,7 @@ CfgBatchEnd() {
 ; 批处理期间：标记脏文件并跳过落盘
 CfgBatchTouch(file) {
     global Cfg_BatchDirty
+    file := RmtPaths.Clean(file)
     Cfg_BatchDirty[file] := true
 }
 
@@ -341,6 +348,7 @@ Cfg_Stringify(value) {
 ; 删键；key 省略 → 删整段。键/段不存在时不落盘（与 IniDelete 一致）
 CfgDelete(file, section, key := "") {
     global Cfg_BatchDepth, Cfg_Cache
+    file := RmtPaths.Clean(file)
     ; 磁盘上还没有但内存里刚写过（延迟落盘窗口内）的文件同样要能删
     if (file == "" || (!FileExist(file) && !Cfg_Cache.Has(file)))
         return

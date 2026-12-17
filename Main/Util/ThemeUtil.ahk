@@ -101,41 +101,9 @@ class AppThemeUtil {
 
     ; ---------- 内置主题目录装载 ----------
 
-    static GetBuiltinThemesDir() {
-        global ProjectRootDir, AppRootDir
-        ; 主进程：ProjectRootDir；Worker：启动早期只有 AppRootDir（A_WorkingDir 在 Thread\）。
-        if (IsSet(ProjectRootDir) && ProjectRootDir != "")
-            return ProjectRootDir "\Themes\builtin"
-        if (IsSet(AppRootDir) && AppRootDir != "")
-            return AppRootDir "\Themes\builtin"
-        if (DirExist(A_WorkingDir "\Themes\builtin"))
-            return A_WorkingDir "\Themes\builtin"
-        return ResolvePathNoDotDot(A_WorkingDir "\..\Themes\builtin")
-    }
-
-    ; 用户主题目录：与 builtin 并列的 Themes\user（不打包、更新不覆盖）
-    static GetUserThemesDir() {
-        global ProjectRootDir, AppRootDir
-        if (IsSet(ProjectRootDir) && ProjectRootDir != "")
-            return ProjectRootDir "\Themes\user"
-        if (IsSet(AppRootDir) && AppRootDir != "")
-            return AppRootDir "\Themes\user"
-        if (DirExist(A_WorkingDir "\Themes\user") || DirExist(A_WorkingDir "\Themes\builtin"))
-            return A_WorkingDir "\Themes\user"
-        return ResolvePathNoDotDot(A_WorkingDir "\..\Themes\user")
-    }
-
-    ; 旧路径 Setting\Themes\user → Themes\user（仅迁一次文件）
-    static GetLegacyUserThemesDir() {
-        global ProjectRootDir, AppRootDir
-        if (IsSet(ProjectRootDir) && ProjectRootDir != "")
-            return ProjectRootDir "\Setting\Themes\user"
-        if (IsSet(AppRootDir) && AppRootDir != "")
-            return AppRootDir "\Setting\Themes\user"
-        if (DirExist(A_WorkingDir "\Setting\Themes\user"))
-            return A_WorkingDir "\Setting\Themes\user"
-        return ResolvePathNoDotDot(A_WorkingDir "\..\Setting\Themes\user")
-    }
+    static GetBuiltinThemesDir() => RmtPaths.App("Themes\builtin")
+    static GetUserThemesDir() => RmtPaths.App("Themes\user")
+    static GetLegacyUserThemesDir() => RmtPaths.App("Setting\Themes\user")
 
     static EnsureUserThemesDir() {
         dir := AppThemeUtil.GetUserThemesDir()
@@ -156,8 +124,8 @@ class AppThemeUtil {
             return
         if (!DirExist(dest))
             DirCreate(dest)
-        loop files legacy "\*.toml" {
-            target := dest "\" A_LoopFileName
+        loop files RmtPaths.Join(legacy, "*.toml") {
+            target := RmtPaths.Join(dest, A_LoopFileName)
             if (!FileExist(target))
                 try FileCopy(A_LoopFileFullPath, target, 0)
         }
@@ -234,7 +202,7 @@ class AppThemeUtil {
         try {
             dir := AppThemeUtil.GetUserThemesDir()
             if (DirExist(dir)) {
-                loop files dir "\*.toml" {
+                loop files RmtPaths.Join(dir, "*.toml") {
                     try {
                         theme := AppThemeUtil.ReadThemeFile(A_LoopFileFullPath, "user")
                         if (!IsObject(theme) || !theme.HasProp("Key") || theme.Key == "")
@@ -350,7 +318,7 @@ class AppThemeUtil {
         n := 1
         loop {
             key := AppThemeUtil.UserThemePrefix stem
-            path := AppThemeUtil.EnsureUserThemesDir() "\" stem ".toml"
+            path := RmtPaths.Join(AppThemeUtil.EnsureUserThemesDir(), stem ".toml")
             exists := FileExist(path)
             if (!exists) {
                 for item in AppThemeUtil.UserThemes {
@@ -379,7 +347,7 @@ class AppThemeUtil {
             colors := AppThemeUtil.NewColorMapFromPreset(AppThemeUtil.GetDefaultPreset())
         else
             colors := AppThemeUtil.CloneColorMap(colors)
-        path := AppThemeUtil.EnsureUserThemesDir() "\" stem ".toml"
+        path := RmtPaths.Join(AppThemeUtil.EnsureUserThemesDir(), stem ".toml")
         AppThemeUtil.WriteThemeToml(path, key, displayName, "user", colors, basedOn)
         theme := AppThemeUtil.ReadThemeFile(path, "user")
         if (!IsObject(theme))
@@ -402,7 +370,7 @@ class AppThemeUtil {
         try {
             AppThemeUtil.EnsureThemesLoaded()
             stem := AppThemeUtil.UserThemeStem(key)
-            path := AppThemeUtil.EnsureUserThemesDir() "\" stem ".toml"
+            path := RmtPaths.Join(AppThemeUtil.EnsureUserThemesDir(), stem ".toml")
             displayName := name
             basedOn := ""
             existing := AppThemeUtil.FindTheme(key)
@@ -436,7 +404,7 @@ class AppThemeUtil {
             return false
         AppThemeUtil.EnsureThemesLoaded()
         stem := AppThemeUtil.UserThemeStem(key)
-        path := AppThemeUtil.EnsureUserThemesDir() "\" stem ".toml"
+        path := RmtPaths.Join(AppThemeUtil.EnsureUserThemesDir(), stem ".toml")
         if (FileExist(path))
             try FileDelete(path)
         kept := []
@@ -465,7 +433,7 @@ class AppThemeUtil {
     static MigrateLegacyCustom(colors) {
         AppThemeUtil.EnsureThemesLoaded()
         key := AppThemeUtil.UserThemePrefix "Custom"
-        path := AppThemeUtil.EnsureUserThemesDir() "\Custom.toml"
+        path := RmtPaths.Join(AppThemeUtil.EnsureUserThemesDir(), "Custom.toml")
         if (!FileExist(path)) {
             if (!IsObject(colors))
                 colors := AppThemeUtil.NewColorMapFromPreset(AppThemeUtil.GetDefaultPreset())
@@ -492,7 +460,7 @@ class AppThemeUtil {
         try {
             dir := AppThemeUtil.GetBuiltinThemesDir()
             orderKeys := []
-            orderFile := dir "\order.toml"
+            orderFile := RmtPaths.Join(dir, "order.toml")
             if (FileExist(orderFile)) {
                 try {
                     raw := CfgRead(orderFile, "Order", "Keys", "")
@@ -507,7 +475,7 @@ class AppThemeUtil {
             }
             loaded := Map()
             if (DirExist(dir)) {
-                loop files dir "\*.toml" {
+                loop files RmtPaths.Join(dir, "*.toml") {
                     if (StrLower(A_LoopFileName) == "order.toml")
                         continue
                     try {

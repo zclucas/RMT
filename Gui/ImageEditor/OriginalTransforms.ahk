@@ -38,7 +38,7 @@
         drawFn.Call(graphics, outBitmap)
         Gdip_DeleteGraphics(graphics)
 
-        tempPath := RmtCacheDir() "\RMT_tx_" A_TickCount ".png"
+        tempPath := RmtPaths.Cache("RMT_tx_" A_TickCount ".png")
         ok := (Gdip_SaveBitmapToFile(outBitmap, tempPath) == 0)
         Gdip_DisposeImage(outBitmap)
         if (!ok || !FileExist(tempPath)) {
@@ -96,7 +96,7 @@
         if (!srcBitmap)
             return
         DllCall("gdiplus\GdipImageRotateFlip", "Ptr", srcBitmap, "Int", rfType)
-        tempPath := RmtCacheDir() "\RMT_rf_" A_TickCount ".png"
+        tempPath := RmtPaths.Cache("RMT_rf_" A_TickCount ".png")
         ok := (Gdip_SaveBitmapToFile(srcBitmap, tempPath) == 0)
         Gdip_DisposeImage(srcBitmap)
         if (!ok || !FileExist(tempPath)) {
@@ -155,7 +155,7 @@
                     Gdip_SetPixel(srcBitmap, x, y, dstArgb)
             }
         }
-        tempPath := RmtCacheDir() "\RMT_cr_" A_TickCount ".png"
+        tempPath := RmtPaths.Cache("RMT_cr_" A_TickCount ".png")
         ok := (Gdip_SaveBitmapToFile(srcBitmap, tempPath) == 0)
         Gdip_DisposeImage(srcBitmap)
         if (!ok || !FileExist(tempPath)) {

@@ -20,10 +20,8 @@ global OpenCvEnsureLoadError := 0
 global OpenCvEnsureDiagnostics := ""
 
 OpenCvDllDir() {
-    ; 目录由路径表统一给出（ProjectRootDir），主进程和 Worker 是同一个值，
-    ; 不需要再按「我是谁」分支。
     archDir := (A_PtrSize = 4) ? "x86" : "x64"
-    return ProjectRootDir "\Plugins\OpenCV\" archDir
+    return RmtPaths.App("Plugins\OpenCV\" archDir)
 }
 
 IsOpenCvLoaded() {
@@ -58,8 +56,8 @@ OpenCvEnsure() {
     reason := ""
     loadStage := "检查插件文件", loadError := 0
     dllDir := OpenCvDllDir()
-    rmtDll := dllDir "\RMT_OpenCV.dll"
-    worldDll := dllDir "\opencv_world481.dll"
+    rmtDll := RmtPaths.Join(dllDir, "RMT_OpenCV.dll")
+    worldDll := RmtPaths.Join(dllDir, "opencv_world481.dll")
 
     if (!FileExist(rmtDll) || !FileExist(worldDll)) {
         reason := Format("OpenCV 插件文件缺失：`n{}`n{}", rmtDll, worldDll)
@@ -118,12 +116,12 @@ OpenCvFailureDiagnostics(dllDir) {
     try servicePack := RegRead(key, "CSDVersion")
     report := Format("系统={}；版本={}；SP={}；系统位数={}；进程位数={}；AHK={}；PID={}"
         , product, A_OSVersion, servicePack, A_Is64bitOS ? 64 : 32, A_PtrSize * 8, A_AhkVersion, DllCall("GetCurrentProcessId"))
-    report .= "`nCPU=" EnvGet("PROCESSOR_IDENTIFIER") "`n程序=" A_ScriptFullPath
-    report .= "`n插件：`n" OpenCvDiagnosticFile(dllDir "\opencv_world481.dll")
-        . "`n" OpenCvDiagnosticFile(dllDir "\RMT_OpenCV.dll")
+    report .= "`nCPU=" EnvGet("PROCESSOR_IDENTIFIER") "`n程序=" RmtPaths.ScriptFile
+    report .= "`n插件：`n" OpenCvDiagnosticFile(RmtPaths.Join(dllDir, "opencv_world481.dll"))
+        . "`n" OpenCvDiagnosticFile(RmtPaths.Join(dllDir, "RMT_OpenCV.dll"))
     report .= "`nVC++：" VcRuntimeStatusText()
     for name in VcRuntimeRequiredFiles() {
-        report .= "`n" OpenCvDiagnosticFile(VcRuntimeSystemDir() "\" name)
+        report .= "`n" OpenCvDiagnosticFile(RmtPaths.Join(VcRuntimeSystemDir(), name))
         ; 文件存在不代表实际使用它，记录已加载的同名运行库来源。
         module := DllCall("GetModuleHandle", "Str", name, "Ptr")
         if (module) {
@@ -132,8 +130,8 @@ OpenCvFailureDiagnostics(dllDir) {
                 report .= "`n已加载：" OpenCvDiagnosticFile(StrGet(path))
         }
     }
-    report .= "`nUCRT：`n" OpenCvDiagnosticFile(VcRuntimeSystemDir() "\ucrtbase.dll")
-        . "`n" OpenCvDiagnosticFile(VcRuntimeSystemDir() "\api-ms-win-crt-runtime-l1-1-0.dll")
+    report .= "`nUCRT：`n" OpenCvDiagnosticFile(RmtPaths.Join(VcRuntimeSystemDir(), "ucrtbase.dll"))
+        . "`n" OpenCvDiagnosticFile(RmtPaths.Join(VcRuntimeSystemDir(), "api-ms-win-crt-runtime-l1-1-0.dll"))
     return report
 }
 

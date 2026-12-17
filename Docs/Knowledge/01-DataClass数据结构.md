@@ -94,7 +94,7 @@ Wheel 和 Panel 的触发通常在模块上，条目是扇区或按钮；普通�
 | 控件信息 | `ControlInfoData` | `WindowControlFile.toml` |
 | 控件操作 | `WindowControlData` | `WindowControlFile.toml` |
 | AI判断 | `AiDecisionData` | `AiDecisionFile.toml` |
-| YOLO检测 | `YoloData` | `YoloFile.toml` |
+| YOLO | `YoloData` | `YoloFile.toml` |
 | 翻译 | `TranslateData` | `TranslateFile.toml` |
 | 进程管理 | `ProcessManageData` | `ProcessManageFile.toml` |
 | 文件管理（文件读写） / Excel | `FileIOData` | `FileIOFile.toml` |

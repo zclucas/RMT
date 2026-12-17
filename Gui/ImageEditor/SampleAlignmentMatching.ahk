@@ -349,9 +349,9 @@
     _SampleNativeAlignmentProc(exportName) {
         path := EnvGet("RMT_SAMPLE_ALIGN_DLL")
         if (path == "" || !FileExist(path)) {
-            root := this._sampleWorkerRoot != "" ? this._sampleWorkerRoot : A_ScriptDir
+            root := this._sampleWorkerRoot != "" ? this._sampleWorkerRoot : RmtPaths.Script()
             arch := A_PtrSize == 8 ? "x64" : "x86"
-            path := root "\Plugins\OpenCV\" arch "\RMT_OpenCV.dll"
+            path := RmtPaths.Join(root, "Plugins\OpenCV\" arch "\RMT_OpenCV.dll")
         }
         if (!FileExist(path))
             return 0

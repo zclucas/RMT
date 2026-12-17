@@ -225,7 +225,7 @@ loadGui.Add("Text", "x20 y30 w500", "Compiling & initializing GameInput...")
 loadGui.Show("w320 h100")
 
 try {
-    csPath := A_ScriptDir "\GameInputWrapper.cs"
+    csPath := RmtPaths.Script("GameInputWrapper.cs")
     csCode := FileRead(csPath, "UTF-8")
 
     ; Try compilation — CLR_CompileCS throws with details on failure

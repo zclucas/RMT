@@ -1621,34 +1621,27 @@ class AiAssist {
     }
 
     static _NormPath(p) {
-        p := Trim(StrReplace(String(p), "/", "\"))
-        needed := DllCall("GetFullPathNameW", "Str", p, "UInt", 0, "Ptr", 0, "Ptr", 0, "UInt")
-        if (!needed || needed > 32768)
+        p := Trim(RmtPaths.Separators(String(p)))
+        try p := RmtPaths.Full(p)
+        catch
             throw Error("无法解析路径：" p)
-        buf := Buffer(needed * 2)
-        n := DllCall("GetFullPathNameW", "Str", p, "UInt", needed, "Ptr", buf, "Ptr", 0, "UInt")
-        if (!n || n >= needed)
-            throw Error("无法解析路径：" p)
-        p := StrGet(buf, n, "UTF-16")
-        if RegExMatch(p, "i)^[a-z]:\\$")
-            return p
-        return RTrim(p, "\")
+        return RmtPaths.Directory(p)
     }
 
     ; 生成文件的默认目录与权限工作区分开，权限边界仍为原软件目录。
     static AiWorkspaceRoot() {
-        return this._NormPath(this._WorkspaceRoot() "\AIWorkSpace")
+        return this._NormPath(RmtPaths.Join(this._WorkspaceRoot(), "AIWorkSpace"))
     }
 
     static _ResolveOutputPath(raw, allowOutside := false) {
-        path := Trim(StrReplace(String(raw), "/", "\"))
-        if (path != "" && !RegExMatch(path, "i)^(?:[a-z]:\\|\\\\|AIWorkSpace(?:\\|$))"))
-            path := this.AiWorkspaceRoot() "\" path
+        path := Trim(RmtPaths.Separators(String(raw)))
+        if (path != "" && !RmtPaths.IsDrivePath(path) && !RmtPaths.IsUnc(path) && !RegExMatch(path, "i)^AIWorkSpace(?:\\|$)"))
+            path := RmtPaths.Join(this.AiWorkspaceRoot(), path)
         return this._ResolveUserPath(path, allowOutside)
     }
 
     static _WorkspaceRoot() {
-        return AiAssist._NormPath(A_WorkingDir)
+        return AiAssist._NormPath(RmtPaths.App())
     }
 
     static _IsUnderWorkspace(full) {
@@ -1675,16 +1668,16 @@ class AiAssist {
     }
 
     static _ResolveUserPath(raw, allowOutside := false) {
-        p := Trim(StrReplace(String(raw), "/", "\"))
+        p := Trim(RmtPaths.Separators(String(raw)))
         if (p == "")
             throw Error(GetLang("路径不能为空"))
-        if (RegExMatch(p, '[\x00-\x1F<>"|?*]') || InStr(SubStr(p, RegExMatch(p, "i)^[a-z]:\\") ? 3 : 1), ":")
+        if (RegExMatch(p, '[\x00-\x1F<>"|?*]') || InStr(SubStr(p, RmtPaths.IsDrivePath(p) ? 3 : 1), ":")
             || SubStr(p, 1, 4) == "\\.\")
             throw Error("路径含有非法字符或指向设备：" p)
-        if (RegExMatch(p, "^[A-Za-z]:\\") || SubStr(p, 1, 2) = "\\")
+        if (RmtPaths.IsDrivePath(p) || RmtPaths.IsUnc(p))
             full := AiAssist._NormPath(p)
         else
-            full := AiAssist._NormPath(A_WorkingDir "\" p)
+            full := AiAssist._NormPath(RmtPaths.App(p))
         for part in StrSplit(full, "\") {
             if (part != "" && (RegExMatch(part, "[ .]$") || RegExMatch(RTrim(StrSplit(part, ".")[1]),
                 "i)^(CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[1-9¹²³]|LPT[1-9¹²³])$")))
@@ -1706,7 +1699,7 @@ class AiAssist {
         SplitPath(full, , &dir)
         if (dir != "" && !DirExist(dir))
             DirCreate(dir)
-        temp := dir "\.rmt-ai-" DllCall("GetCurrentProcessId") "-" A_TickCount "-" Random(10000000, 99999999) ".tmp"
+        temp := RmtPaths.Join(dir, ".rmt-ai-" DllCall("GetCurrentProcessId") "-" A_TickCount "-" Random(10000000, 99999999) ".tmp")
         try {
             f := FileOpen(temp, "w", "UTF-8")
             try f.Write(String(args.Has("content") ? args["content"] : ""))
@@ -1760,7 +1753,7 @@ class AiAssist {
         if (!DirExist(full))
             throw Error(GetLang("目录不存在") "：" full)
         names := []
-        loop files full "\*", "FD" {
+        loop files RmtPaths.Join(full, "*"), "FD" {
             if (names.Length >= 80)
                 break
             mark := InStr(A_LoopFileAttrib, "D") ? "/" : ""
@@ -1862,12 +1855,12 @@ class AiChatStore {
     static MaxTitleLen := 40
 
     static FilePath() {
-        dir := A_WorkingDir "\Setting"
+        dir := RmtPaths.App("Setting")
         if (dir == "\Setting" || dir == "")
-            dir := A_ScriptDir "\Setting"
+            dir := RmtPaths.Script("Setting")
         if (!DirExist(dir))
             DirCreate(dir)
-        return dir "\AiChatHistory.json"
+        return RmtPaths.Join(dir, "AiChatHistory.json")
     }
 
     static LoadAll() {

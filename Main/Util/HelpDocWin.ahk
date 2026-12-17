@@ -33,7 +33,7 @@ class HelpDocWin {
         docPath := GetHelpDocPath()
         if (!FileExist(docPath))
             return false
-        base := FileToFileUri(docPath)
+        base := RmtPaths.FileUri(docPath)
         if (base = "")
             return false
 

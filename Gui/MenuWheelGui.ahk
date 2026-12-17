@@ -442,7 +442,7 @@ class MenuWheelGui {
                 iconEl.Canvas_Left(ipx - iconSize / 2 + 4).Canvas_Top(ipy - iconSize / 2 + 4)
                 iconEl.Stretch("Uniform")
                 iconEl.IsHitTestVisible("False")
-                iconUpdates.Push({ControlName: "Icon_" idx, PropertyName: "Source", Value: sec.ImagePath})
+                iconUpdates.Push({ControlName: "Icon_" idx, PropertyName: "Source", Value: RmtPaths.ImageSource(sec.ImagePath)})
 
                 lbl := canvas.Add("TextBlock").Name("Label_" idx)
                 lbl.Text(sec.Name)

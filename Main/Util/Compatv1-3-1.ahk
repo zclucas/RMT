@@ -17,7 +17,7 @@ class CompatPromptMigration {
         "RMT指令", "RMT指令", "RMT Inst", "RMT指令", "RMTCMD", "RMT指令")
 
     __New(dir) {
-        this.path := dir "\PromptFile.toml"
+        this.path := RmtPaths.Join(dir, "PromptFile.toml")
         this.root := Cfg_Load(this.path)
         section := IniImport_Section()
         this.values := Cfg_Seg(this.root, section)
@@ -27,7 +27,7 @@ class CompatPromptMigration {
         this.next := 1
         this.dirty := false
         for file in ["OutputFile", "RMTCMDFile"] {
-            for serial, value in CfgSection(dir "\" file ".toml", section) {
+            for serial, value in CfgSection(RmtPaths.Join(dir, file ".toml"), section) {
                 if (!RegExMatch(serial, "^(.+?)(\d+)$", &m) || !CompatPromptMigration.Prefixes.Has(m[1]))
                     continue
                 canonical := CompatPromptMigration.Prefixes[m[1]] m[2]

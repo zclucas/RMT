@@ -169,7 +169,7 @@ PlayMacroIterationCue(tableItem, itemIndex, phase, isFirst, isLast) {
 PlayTipSound(phase) {
     startPath := (IsSet(MainSoftData) && MainSoftData.StartTipAudio != "" && FileExist(MainSoftData.StartTipAudio)) ? MainSoftData.StartTipAudio : StartTipAudio
     endPath := (IsSet(MainSoftData) && MainSoftData.EndTipAudio != "" && FileExist(MainSoftData.EndTipAudio)) ? MainSoftData.EndTipAudio : EndTipAudio
-    stopPath := (IsSet(MainSoftData) && MainSoftData.StopTipAudio != "" && FileExist(MainSoftData.StopTipAudio)) ? MainSoftData.StopTipAudio : ProjectRootDir "\Audio\Stop.wav"
+    stopPath := (IsSet(MainSoftData) && MainSoftData.StopTipAudio != "" && FileExist(MainSoftData.StopTipAudio)) ? MainSoftData.StopTipAudio : RmtPaths.App("Audio\Stop.wav")
     audioPathMap := Map("开始", startPath, "结束", endPath, "终止", stopPath)
     if (audioPathMap.Has(phase) && FileExist(audioPathMap[phase])) {
         SoundPlay(audioPathMap[phase])

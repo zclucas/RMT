@@ -63,15 +63,15 @@ class RmtDriverCatalog {
         if (session == "")
             return
         try {
-            DirCreate(RmtCacheDir())
-            IniWrite(session, RmtCacheDir() "\DriverState.ini", "PendingReboot", id)
+            DirCreate(RmtPaths.Cache())
+            IniWrite(session, RmtPaths.Cache("DriverState.ini"), "PendingReboot", id)
         } catch as error
             RMTLogDiag("DriverCatalog", "保存驱动重启状态失败: " error.Message, RMT_LV_WARN)
     }
 
     static NeedsReboot(id) {
         session := this.BootSession()
-        if (session != "" && IniRead(RmtCacheDir() "\DriverState.ini", "PendingReboot", id, "") == session)
+        if (session != "" && IniRead(RmtPaths.Cache("DriverState.ini"), "PendingReboot", id, "") == session)
             return true
         ; 也识别软件外安装但尚未加载的驱动，不依赖本次安装记录。
         switch id {
@@ -108,10 +108,10 @@ class RmtDriverCatalog {
             return RmtViiperSetup.Plan(action)
         if (id == "ahi") {
             dir := GetAHIPluginDir()
-            script := dir "\install.ps1"
-            if (!FileExist(script) || !FileExist(dir "\install-interception.exe"))
+            script := RmtPaths.Join(dir, "install.ps1")
+            if (!FileExist(script) || !FileExist(RmtPaths.Join(dir, "install-interception.exe")))
                 throw Error(GetLang("未找到 Interception 安装程序，请先执行文件校验。"))
-            ps := A_WinDir (A_Is64bitOS && A_PtrSize == 4 ? "\Sysnative" : "\System32") "\WindowsPowerShell\v1.0\powershell.exe"
+            ps := RmtPaths.Windows((A_Is64bitOS && A_PtrSize == 4 ? "Sysnative" : "System32") "\WindowsPowerShell\v1.0\powershell.exe")
             return {command: '"' ps '" -NoProfile -ExecutionPolicy Bypass -File "' script '" -Action ' action ' -NoPause -LogDir "' RMTLogBuildDir() '"',
                 dir: dir, hidden: true}
         }
@@ -121,11 +121,11 @@ class RmtDriverCatalog {
                 if (productCode == "")
                     throw Error(GetLang("未找到 ViGEm 卸载信息，请先重新安装驱动。"))
                 ; 按系统登记的版本卸载，不依赖随软件附带的安装包版本或文件。
-                dir := A_WinDir (A_Is64bitOS && A_PtrSize == 4 ? "\Sysnative" : "\System32")
-                return {command: '"' dir '\msiexec.exe" /x ' productCode ' /norestart', dir: dir, hidden: false}
+                dir := RmtPaths.Windows((A_Is64bitOS && A_PtrSize == 4 ? "Sysnative" : "System32"))
+                return {command: '"' RmtPaths.Join(dir, "msiexec.exe") '" /x ' productCode ' /norestart', dir: dir, hidden: false}
             }
-            dir := ProjectRootDir "\Plugins\ViGEm\installer"
-            installer := dir "\ViGEmBus.exe"
+            dir := RmtPaths.App("Plugins\ViGEm\installer")
+            installer := RmtPaths.Join(dir, "ViGEmBus.exe")
             if (!FileExist(installer))
                 throw Error(GetLang("未找到 ViGEm 安装程序，请先执行文件校验。"))
             ; Advanced Installer 引导程序默认安装；不能使用 Burn 的 /install 参数。
@@ -144,7 +144,7 @@ class RmtDriverCatalog {
                     ; 只接受 ViGEm 的 MSI 产品项，不执行注册表中的任意命令。
                     if (!RegExMatch(A_LoopRegName, "i)^\{[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\}$"))
                         continue
-                    key := root "\" A_LoopRegName
+                    key := RmtPaths.Join(root, A_LoopRegName)
                     if (RegRead(key, "DisplayName", "") == "ViGEm Bus Driver"
                         && RegRead(key, "WindowsInstaller", 0) == 1)
                         return A_LoopRegName

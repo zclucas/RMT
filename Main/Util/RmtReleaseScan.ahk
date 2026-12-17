@@ -54,8 +54,8 @@ class RmtReleaseScan {
             throw Error("请求超时 · " url)
         if (!RegExMatch(url, '^https://[^"\r\n]+$') || InStr(url, "'"))
             throw ValueError("无效的更新地址")
-        powershell := A_WinDir "\System32\WindowsPowerShell\v1.0\powershell.exe"
-        path := A_Temp "\RMT-Release-" ProcessExist() "-" A_TickCount "-" Random(100000, 999999)
+        powershell := RmtPaths.Windows("System32\WindowsPowerShell\v1.0\powershell.exe")
+        path := RmtPaths.Temp("RMT-Release-" ProcessExist() "-" A_TickCount "-" Random(100000, 999999))
         target := StrReplace(path, "'", "''")
         ; Win7 自带 PowerShell 2.0；已更新的 .NET 3.5.1 可用 TLS 1.2 编号 3072。
         script := "$ErrorActionPreference = 'Stop'; "
@@ -90,7 +90,7 @@ class RmtReleaseScan {
     }
 
     static CurlPath() {
-        path := A_WinDir (A_Is64bitOS && A_PtrSize == 4 ? "\Sysnative\curl.exe" : "\System32\curl.exe")
+        path := RmtPaths.Windows((A_Is64bitOS && A_PtrSize == 4 ? "Sysnative\curl.exe" : "System32\curl.exe"))
         return FileExist(path) ? path : ""
     }
 
@@ -99,7 +99,7 @@ class RmtReleaseScan {
             throw Error("请求超时 · " url)
         if (!RegExMatch(url, '^https://[^"\r\n]+$'))
             throw ValueError("无效的更新地址")
-        path := A_Temp "\RMT-Release-" ProcessExist() "-" A_TickCount "-" Random(100000, 999999)
+        path := RmtPaths.Temp("RMT-Release-" ProcessExist() "-" A_TickCount "-" Random(100000, 999999))
         try {
             seconds := Max(0.001, (deadline - A_TickCount) / 1000)
             command := '"' this.CurlPath() '" --silent --location --fail --proto "=https" --proto-redir "=https"'

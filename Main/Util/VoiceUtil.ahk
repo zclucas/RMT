@@ -76,9 +76,9 @@ class SherpaVoiceEngine {
         ; （用 A_PtrSize 判断，与 SelfCheck.ahk 一致；A_Is64bit 在某些 AHK 版本会触发
         ;   "local variable never assigned" 警告，且失败时静默回落 x86 导致 DLL 加载错位）
         arch := (A_PtrSize == 8) ? "x64" : "x86"
-        this.RunDir := A_WorkingDir "\Plugins\Voice\" arch
-        this.DllPath := this.RunDir "\VoiceDll.dll"
-        this.ModelDir := A_WorkingDir "\Plugins\Voice\models\kws"
+        this.RunDir := RmtPaths.App("Plugins\Voice\" arch)
+        this.DllPath := RmtPaths.Join(this.RunDir, "VoiceDll.dll")
+        this.ModelDir := RmtPaths.App("Plugins\Voice\models\kws")
     }
 
     ; 尝试加载 VoiceDll。失败则进入禁用态。
@@ -106,10 +106,10 @@ class SherpaVoiceEngine {
 
     IsReady() {
         return (this.hDll != 0)
-        && FileExist(this.ModelDir "\decoder*.onnx")
-        && FileExist(this.ModelDir "\encoder*.onnx")
-        && FileExist(this.ModelDir "\joiner*.onnx")
-        && FileExist(this.ModelDir "\tokens.txt")
+        && FileExist(RmtPaths.Join(this.ModelDir, "decoder*.onnx"))
+        && FileExist(RmtPaths.Join(this.ModelDir, "encoder*.onnx"))
+        && FileExist(RmtPaths.Join(this.ModelDir, "joiner*.onnx"))
+        && FileExist(RmtPaths.Join(this.ModelDir, "tokens.txt"))
     }
 
     ; 组装 keyword 集为 “|” 分隔的汉字串传 DLL
@@ -291,15 +291,15 @@ class SherpaVoiceEngine {
 
     ; 解析模型目录，返回 { encoder, decoder, joiner, tokens }；缺失返回 ""
     _FindKwsModels() {
-        enc := this._FindFirst(this.ModelDir "\encoder*.onnx")
-        dec := this._FindFirst(this.ModelDir "\decoder*.onnx")
-        joi := this._FindFirst(this.ModelDir "\joiner*.onnx")
-        tok := this._FindFirst(this.ModelDir "\tokens.txt")
+        enc := this._FindFirst(RmtPaths.Join(this.ModelDir, "encoder*.onnx"))
+        dec := this._FindFirst(RmtPaths.Join(this.ModelDir, "decoder*.onnx"))
+        joi := this._FindFirst(RmtPaths.Join(this.ModelDir, "joiner*.onnx"))
+        tok := this._FindFirst(RmtPaths.Join(this.ModelDir, "tokens.txt"))
         if (enc == "" || dec == "" || joi == "" || tok == "")
             return ""
         ; 优先 int8 encoder/joiner（体积小、官方推荐），否则用原尺寸
-        encInt8 := this._FindFirst(this.ModelDir "\encoder*.int8.onnx")
-        joiInt8 := this._FindFirst(this.ModelDir "\joiner*.int8.onnx")
+        encInt8 := this._FindFirst(RmtPaths.Join(this.ModelDir, "encoder*.int8.onnx"))
+        joiInt8 := this._FindFirst(RmtPaths.Join(this.ModelDir, "joiner*.int8.onnx"))
         if (encInt8 != "") enc := encInt8
         if (joiInt8 != "") joi := joiInt8
         return { encoder: enc, decoder: dec, joiner: joi, tokens: tok }

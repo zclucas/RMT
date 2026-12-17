@@ -235,7 +235,7 @@ class AiMacroValidation {
             return
         }
         ; 动态变量、网络路径与虚拟图片不在静态检查范围内。
-        if (SubStr(path, 1, 2) == "\\" || InStr(path, "{") || InStr(path, "://")
+        if (RmtPaths.IsUnc(path) || InStr(path, "{") || InStr(path, "://")
             || !RegExMatch(path, "i)\.(png|bmp|jpe?g|gif|webp|ico)$"))
             return
         if !FileExist(path)

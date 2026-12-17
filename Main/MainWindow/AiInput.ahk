@@ -401,7 +401,7 @@
     }
 
     _AiImageChipXaml(t, id, path, ns) {
-        src := this._AiFileUri(path)
+        src := RmtPaths.FileUri(path)
         return this._AiChipWrapXaml(t, id, ns
             , '<Image Name="AiAttOpen_' t '_' id '" Source="' this._XmlEsc(src) '" Width="32" Height="32"'
             . ' Margin="2" Stretch="UniformToFill" Cursor="Hand"/>')
@@ -428,17 +428,6 @@
             . ' FontSize="8" Foreground="{DynamicResource TitleBarForeground}"'
             . ' HorizontalAlignment="Center" VerticalAlignment="Center"/>'
             . '</Border></ControlTemplate></Button.Template></Button></Grid>'
-    }
-
-    _AiFileUri(path) {
-        p := StrReplace(path, "\", "/")
-        p := StrReplace(p, "%", "%25")
-        p := StrReplace(p, "#", "%23")
-        p := StrReplace(p, "?", "%3F")
-        p := StrReplace(p, " ", "%20")
-        if (RegExMatch(p, "^[A-Za-z]:"))
-            p := "/" p
-        return "file://" p
     }
 
     OnAiAttachOpen(t, id, *) {
@@ -470,10 +459,10 @@
     }
 
     _AiPasteClipboardImage(t) {
-        dir := RmtCacheDir() "\AiPaste"
+        dir := RmtPaths.Cache("AiPaste")
         if (!DirExist(dir))
             DirCreate(dir)
-        path := dir "\" FormatTime(A_Now, "yyyyMMddHHmmss") "_" Random(100, 999) ".png"
+        path := RmtPaths.Join(dir, FormatTime(A_Now, "yyyyMMddHHmmss") "_" Random(100, 999) ".png")
         pBm := 0
         try pBm := Gdip_CreateBitmapFromClipboard()
         if (!pBm)
@@ -514,7 +503,7 @@
         for a in list {
             name := a["name"]
             path := a["path"]
-            out .= (out == "" ? "" : " ") "[" name "](" this._AiEncodeFileUrl(path) ")"
+            out .= (out == "" ? "" : " ") "[" name "](" RmtPaths.ChatLink(path) ")"
         }
         this._AiClearAttach(t)
         return (out == "") ? "" : "`n" out

@@ -933,7 +933,7 @@ class UIMacroStepBinding {
         skipIndex := String(exceptIndex)
         liveInfo := UIMacroStepBinding._LiveFoldIds()
 
-        loop files, dir "\UIPanelCustom_*.json" {
+        loop files, RmtPaths.Join(dir, "UIPanelCustom_*.json") {
             fileName := A_LoopFileName
             storeKey := RegExReplace(fileName, "^UIPanelCustom_(.*)\.json$", "$1")
             if (storeKey == "" || storeKey == fileName)

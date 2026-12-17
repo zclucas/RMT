@@ -282,7 +282,7 @@ class ConfigMergeGui {
         this.CleanupSource()
         this.SourceType := "local"
         this.SourceName := configName
-        this.SourcePath := A_WorkingDir "\Setting\" configName
+        this.SourcePath := RmtPaths.Profile(configName)
         this.IsFromRmt := false
         try {
             RmtProgress.Run(GetLang("正在加载配置"), configName

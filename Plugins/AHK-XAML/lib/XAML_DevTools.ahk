@@ -1150,11 +1150,11 @@ class XAML_DevTools {
         filename := SubStr(uid, 1, pos - 1)
         lineNum := Integer(SubStr(uid, pos + 1))
 
-        filePath := A_ScriptDir . "\" . filename
+        filePath := RmtPaths.Script(filename)
         if (!FileExist(filePath)) {
-            filePath := A_WorkingDir . "\" . filename
+            filePath := RmtPaths.App(filename)
             if (!FileExist(filePath)) {
-                filePath := A_ScriptDir . "\examples\basic\" . filename
+                filePath := RmtPaths.Script("examples\basic\" filename)
                 if (!FileExist(filePath))
                     return ""
             }

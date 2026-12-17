@@ -10,6 +10,8 @@ class FolderPackager {
     ; 打包文件夹为二进制文件
     ; password 非空 → 整体加密，输出带 "RMTC" 头的密文包（导入时凭密码解开）
     static PackFolder(folderPath, outputFile, password := "", report := "", prepare := true, configOnly := false) {
+        folderPath := RmtPaths.Full(folderPath)
+        outputFile := RmtPaths.Native(outputFile)
         if !DirExist(folderPath)
             throw Error(GetLang("文件夹不存在:") folderPath)
 
@@ -28,7 +30,7 @@ class FolderPackager {
         ; 预计算总大小
         totalSize := 16 ; 头部大小
         for filePath in files {
-            relativePath := StrReplace(filePath, folderPath "\")
+            relativePath := RmtPaths.RelativeTo(filePath, folderPath)
             fileNameLen := StrPut(relativePath, "utf-8")
             fileSize := FileGetSize(filePath)
             totalSize += 4 + fileNameLen + 8 + fileSize ; 文件名长度 + 文件名 + 文件大小 + 文件数据
@@ -45,7 +47,7 @@ class FolderPackager {
 
         ; 遍历文件夹并添加文件
         for filePath in files {
-            relativePath := StrReplace(filePath, folderPath "\")
+            relativePath := RmtPaths.RelativeTo(filePath, folderPath)
             fileChunk := this._AddFile(relativePath, filePath)
 
             ; 将文件块复制到主缓冲区
@@ -92,6 +94,8 @@ class FolderPackager {
 
     ; 解包二进制文件为文件夹
     static UnpackFile(packedFile, outputFolder, callback := "", &unpackedNames := unset) {
+        packedFile := RmtPaths.Native(packedFile)
+        outputFolder := RmtPaths.Full(outputFolder)
         if !FileExist(packedFile)
             throw Error(GetLang("打包文件不存在:") packedFile)
 
@@ -181,7 +185,7 @@ class FolderPackager {
         ; 包含宏表的配置包以包内宏操作为准，避免复用目标方案的同号指令。
         if (fileNames.Has("MacroFile.toml") || fileNames.Has("MacroFile.ini")) {
             for name in ["MacroFile.toml", "MacroFile.ini", "SubMacroFile.toml", "SubMacroFile.ini"] {
-                path := outputFolder "\" name
+                path := RmtPaths.Join(outputFolder, name)
                 if (!fileNames.Has(name) && FileExist(path)) {
                     this._RejectReparsePoint(path)
                     FileDelete(path)
@@ -193,12 +197,12 @@ class FolderPackager {
 
         for fileInfo in entries {
             ; 创建子目录（如果需要）
-            fileDir := outputFolder "\" fileInfo.dir
-            if fileDir != outputFolder "\"
+            fileDir := RmtPaths.Join(outputFolder, fileInfo.dir)
+            if (fileInfo.dir != "")
                 DirCreate(fileDir)
 
             ; 写入文件
-            outputPath := outputFolder "\" fileInfo.path
+            outputPath := RmtPaths.Join(outputFolder, fileInfo.path)
             out := FileOpen(outputPath, "w")
             try {
                 if (fileInfo.size && out.RawWrite(data.Ptr + fileInfo.offset, fileInfo.size) != fileInfo.size)
@@ -302,7 +306,7 @@ class FolderPackager {
         files := []
         ; 反馈只取根层配置，资源目录中的图片、文件及同扩展名附件都不打包。
         extensions := configOnly ? "ini,toml,json" : this.ALLOWED_EXT
-        loop files folderPath "\*", configOnly ? "F" : "R" {
+        loop files RmtPaths.Join(folderPath, "*"), configOnly ? "F" : "R" {
             ; 迁移备份等非配置文件留在本地，避免生成解包器会拒收的配置包。
             if (InStr("," extensions ",", "," StrLower(A_LoopFileExt) ","))
                 files.Push(A_LoopFileFullPath)

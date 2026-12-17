@@ -50,11 +50,9 @@ class ExcelWorkbookLock {
 }
 
 ExcelWorkbookPath(path, &mutexName) {
-    fullPath := Buffer(32768 * 2)
-    length := DllCall("Kernel32\GetFullPathNameW", "Str", path, "UInt", 32768, "Ptr", fullPath, "Ptr", 0, "UInt")
-    if (!length || length >= 32768)
+    try path := RmtPaths.Full(path)
+    catch
         throw Error(GetLang("工作簿路径无效"))
-    path := StrGet(fullPath, length, "UTF-16")
     normalized := StrLower(path)
     bytes := Buffer(StrPut(normalized, "UTF-16"))
     StrPut(normalized, bytes, "UTF-16")

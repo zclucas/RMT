@@ -360,7 +360,7 @@ class LogCenterGui {
         if (savePath == "")
             return
         for item in paths {
-            if (ResolvePathNoDotDot(savePath) = ResolvePathNoDotDot(item.path)) {
+            if (RmtPaths.Clean(savePath) = RmtPaths.Clean(item.path)) {
                 Toast.Warning(GetLang("请选择不同于当前日志的导出文件"))
                 return
             }

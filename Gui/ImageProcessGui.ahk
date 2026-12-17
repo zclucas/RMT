@@ -84,7 +84,7 @@ class ImageProcessGui {
         this._sampleNativeAlignmentModules := Map()
         this._sampleAlignWorkers := []
         this._sampleWorkerDir := ""
-        this._sampleWorkerRoot := A_ScriptDir
+        this._sampleWorkerRoot := RmtPaths.Script()
         this._sampleJobSeq := 0
         this._sampleAlignmentStats := 0
         this._sampleSession := 0
@@ -300,7 +300,7 @@ class ImageProcessGui {
     ; 图像处理只编辑工作副本，取消或其他宏共用模板时不改动原文件。
     _NewPngPath() {
         SplitPath(this.TemplatePath, , , , &stem)
-        return RmtImageTools.WorkDir() "\" stem ".png"
+        return RmtPaths.Join(RmtImageTools.WorkDir(), stem ".png")
     }
 
     _StripExt(name) {

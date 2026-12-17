@@ -1,7 +1,7 @@
 #Requires AutoHotkey v2.0
 
 Compat13_UpgradeVariableAssignments(dir) {
-    path := dir "\VariableFile.toml"
+    path := RmtPaths.Join(dir, "VariableFile.toml")
     changed := false
     for serial, raw in CfgSection(path, IniImport_Section()) {
         data := TryParseCommandData(raw)

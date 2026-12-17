@@ -1,3 +1,4 @@
+#Include ..\..\Main\Shared\Paths.ahk
 ; ==========================================================
 ;                  .NET Framework Interop
 ;   https://www.autohotkey.com/boards/viewtopic.php?t=4633
@@ -66,8 +67,8 @@ CLR_Start(Version:="") ; returns ICorRuntimeHost*
 	if RtHst
 		return RtHst
 	if Version = ""
-		Loop Files EnvGet("SystemRoot") "\Microsoft.NET\Framework" (A_PtrSize=8?"64":"") "\*","D"
-			if (FileExist(A_LoopFilePath "\mscorlib.dll") && StrCompare(A_LoopFileName, Version) > 0)
+		Loop Files RmtPaths.Windows("Microsoft.NET\Framework" (A_PtrSize=8?"64":"") "\*"),"D"
+			if (FileExist(RmtPaths.Join(A_LoopFilePath, "mscorlib.dll")) && StrCompare(A_LoopFileName, Version) > 0)
 				Version := A_LoopFileName
 	static CLSID_CorRuntimeHost := CLR_GUID("{CB2F6723-AB3A-11D2-9C40-00C04FA30A3E}")
 	static IID_ICorRuntimeHost  := CLR_GUID("{CB2F6722-AB3A-11D2-9C40-00C04FA30A3E}")

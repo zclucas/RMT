@@ -145,8 +145,8 @@
                 , OffX: origin.x, OffY: origin.y, Aligned: true
                 , AlphaAware: true, BasePath: this.SampleFrames[1].Path
                 , Session: session, Threshold: threshold}
-            try this.ui.Update("SamplePreviewImg", "Source", StrReplace(savedPath, "\", "/"))
-            try this.ui.Update("SampleEnlargeImg", "Source", StrReplace(savedPath, "\", "/"))
+            try this.ui.Update("SamplePreviewImg", "Source", RmtPaths.ImageSource(savedPath))
+            try this.ui.Update("SampleEnlargeImg", "Source", RmtPaths.ImageSource(savedPath))
             path := ""
             pathsToDiscard := Map()
             if (old != "" && old != savedPath)
@@ -177,7 +177,7 @@
             RmtDialog.Info(GetLang("至少需要 2 张已对齐样本"), GetLang("样本抠图"))
             return
         }
-        dir := A_Desktop
+        dir := RmtPaths.Desktop()
         ; 裁剪、改名后的工作副本位于缓存，显式导出仍使用原模板所在目录。
         source := this._sourcePath != "" ? this._sourcePath : this.TemplatePath
         if (source != "" && FileExist(source)) {
@@ -185,7 +185,7 @@
             if (DirExist(dir0))
                 dir := dir0
         }
-        prefix := dir "\" GetLang("样本抠图") "_" FormatTime(A_Now, "yyyyMMdd_HHmmss")
+        prefix := RmtPaths.Join(dir, GetLang("样本抠图") "_" FormatTime(A_Now, "yyyyMMdd_HHmmss"))
         savePath := prefix ".png"
         suffix := 1
         while (FileExist(savePath))

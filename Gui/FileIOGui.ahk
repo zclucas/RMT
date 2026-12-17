@@ -726,7 +726,7 @@ class FileIOGui {
                 return ""
             suggested := input.Value
         }
-        return RTrim(parent, "\") "\" suggested
+        return RmtPaths.Join(parent, suggested)
     }
 
     _SelectedExtension() {
@@ -755,7 +755,7 @@ class FileIOGui {
     }
 
     OnSelectTarget(state, ctrl, event) {
-        source := RTrim(this.ui.Query("FilePathCombo"), "\/")
+        source := RmtPaths.Key(RmtPaths.Native(this.ui.Query("FilePathCombo")))
         SplitPath(source, &name, , , &stem)
         archive := this._Category() == "文件压缩"
         if (ctrl == "BtnTargetFolder") {

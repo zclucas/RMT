@@ -38,7 +38,7 @@ IniImport_ConvertDir(dir) {
     if (dir == "" || !DirExist(dir))
         return result
 
-    loop files, dir "\*.ini" {
+    loop files, RmtPaths.Join(dir, "*.ini") {
         iniPath := A_LoopFileFullPath
         name := A_LoopFileName
         if (IniImportSkipNames.Has(name)) {
@@ -474,7 +474,7 @@ IniImport_ExpandFlatMacroFile(settingDir) {
     tAll := A_TickCount
     if (settingDir == "")
         return false
-    macroPath := settingDir "\MacroFile.toml"
+    macroPath := RmtPaths.Join(settingDir, "MacroFile.toml")
     if (!FileExist(macroPath))
         return false
     ; TomlUtil 的缓存无指纹，Compat* 刚改过这个文件 → 强制重读，避免拿到批处理前的旧内容
@@ -578,7 +578,7 @@ IniImport_ExpandFlatMacroFile(settingDir) {
         throw e
     }
     ; 三级宏表已写完。清理重试时用于恢复原目标的暂存段。
-    refsPath := settingDir "\SubMacroFile.toml"
+    refsPath := RmtPaths.Join(settingDir, "SubMacroFile.toml")
     if (CfgHasSection(refsPath, "FlatMacroRefSource"))
         CfgDeleteSegs(refsPath, "FlatMacroRefSource")
     RMTLogConfig("配置导入", Format("MacroFile 扁平数组布局已展开为三级段：{1}（落盘 {2}ms，总计 {3}ms）",
@@ -590,7 +590,7 @@ IniImport_ExpandFlatMacroFile(settingDir) {
 ; 完整列表先核对旧序号 + 索引；分享列表仅接受唯一旧序号，不能猜测重排前的位置。
 ; 映射仅来自导入包，不能使用当前正在运行的配置。
 IniImport_MigrateMacroRefs(settingDir, tables, legacyKv) {
-    path := settingDir "\SubMacroFile.toml"
+    path := RmtPaths.Join(settingDir, "SubMacroFile.toml")
     if (!FileExist(path))
         return
     bySymbol := Map()

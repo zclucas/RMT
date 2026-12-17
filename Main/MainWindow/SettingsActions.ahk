@@ -6,8 +6,11 @@
         this._settingPageId := pageId
         if (pageId == "behavior")
             this._RefreshJoyOutputOptions()
-        else if (pageId == "extensions" && MainSoftData.AiProvider == "local")
-            this._RefreshLocalModelList()
+        else if (pageId == "extensions") {
+            this._RefreshYoloSettings()
+            if (MainSoftData.AiProvider == "local")
+                this._RefreshLocalModelList()
+        }
         else if (pageId == "pet")
             this.RefreshPetMics(false)
         for pid in this._SettingPageIds()
@@ -72,7 +75,7 @@
 
     MarkSettingDirty(ctrl := "") {
         pageId := ""
-        if (RegExMatch(ctrl, "i)^(Translate|BtnTranslate|EditTranslate|CmbExcelBackend)"))
+        if (RegExMatch(ctrl, "i)^(Translate|BtnTranslate|EditTranslate|CmbExcelBackend|Yolo)"))
             pageId := "extensions"
         else if (RegExMatch(ctrl, "i)^(Edit(Hold|PreInterval|Interval|Coord)|CmbKeyDown|CmbMacroStop|CmbTimingTimezone|ChkNoVariable|ChkForeground|ChkContinuous|ChkAutoLoosen|StartTipAudio|EndTipAudio|StopTipAudio)"))
             pageId := "macro"
@@ -249,7 +252,7 @@
             {id: "petChat", fields: [{key: "L2dSilentMs", def: 900, ctrl: "EditL2dSilentMs", kind: "num"}, {key: "L2dListenMs", def: 15000, ctrl: "EditL2dListenMs", kind: "num"}]},
             {id: "petVoice", fields: [{key: "L2dMicId", def: "", ctrl: "CmbL2dMic", kind: "petMic"}, {key: "L2dBarge", def: false, ctrl: "ChkL2dBarge", kind: "chk", hook: "l2dBarge"}, {key: "L2dTtsEnabled", def: true, ctrl: "ChkL2dTts", kind: "chk", hook: "l2dTts"}, {key: "L2dTtsSpeed", def: 100, ctrl: "EditL2dTtsSpeed", kind: "num"}]},
             {id: "trig", fields: [{key: "CheckForeground", def: false, ctrl: "ChkForeground", kind: "chk"}, {key: "AutoLoosenModifier", def: true, ctrl: "ChkAutoLoosen", kind: "chk"}, {key: "ContinuousTrigger", def: true, ctrl: "ChkContinuous", kind: "chk"}, {key: "MacroStopType", def: 1, ctrl: "CmbMacroStop", kind: "cmb"}, {key: "KeyDownDownType", def: 1, ctrl: "CmbKeyDownDown", kind: "cmb"}, {key: "TimingTimezone", def: "local", ctrl: "CmbTimingTimezone", kind: "timingTz"}, {key: "NoVariableTip", def: false, ctrl: "ChkNoVariable", kind: "chk"}]},
-            {id: "audio", fields: [{key: "StartTipAudio", def: A_WorkingDir "\Audio\Start.wav", ctrl: "StartTipAudioCon", kind: "txt"}, {key: "EndTipAudio", def: A_WorkingDir "\Audio\End.wav", ctrl: "EndTipAudioCon", kind: "txt"}, {key: "StopTipAudio", def: A_WorkingDir "\Audio\Stop.wav", ctrl: "StopTipAudioCon", kind: "txt"}]},
+            {id: "audio", fields: [{key: "StartTipAudio", def: RmtPaths.App("Audio\Start.wav"), ctrl: "StartTipAudioCon", kind: "txt"}, {key: "EndTipAudio", def: RmtPaths.App("Audio\End.wav"), ctrl: "EndTipAudioCon", kind: "txt"}, {key: "StopTipAudio", def: RmtPaths.App("Audio\Stop.wav"), ctrl: "StopTipAudioCon", kind: "txt"}]},
             {id: "joy", fields: [{key: "TriggerJoyType", def: "Xbox", ctrl: "CmbTriggerJoyType", kind: "cmbText"}, {key: "JoyType", def: "ViGEm-Xbox", ctrl: "CmbJoyType", kind: "cmbText"}, {key: "JoyLtRtAsButton", def: true, ctrl: "ChkJoyLtRtAsButton", kind: "chk"}]},
             {id: "float", fields: [{key: "HoldFloat", def: 0, ctrl: "EditHoldFloat", kind: "num"}, {key: "PreIntervalFloat", def: 0, ctrl: "EditPreIntervalFloat", kind: "num"}, {key: "IntervalFloat", def: 0, ctrl: "EditIntervalFloat", kind: "num"}, {key: "CoordXFloat", def: 0, ctrl: "EditCoordXFloat", kind: "num"}, {key: "CoordYFloat", def: 0, ctrl: "EditCoordYFloat", kind: "num"}]},
             {id: "recCommon", fields: [{key: "RecordShowBorder", def: true, ctrl: "ShowBorderCon", kind: "chk"}, {key: "RecordHoldMuti", def: true, ctrl: "HoldMutiCon", kind: "chk"}, {key: "RecordAutoLoosen", def: true, ctrl: "AutoLoosenCon", kind: "chk"}, {key: "RecordKeyboard", def: true, ctrl: "KeyboardTogCon", kind: "chk"}, {key: "RecordMouse", def: true, ctrl: "MouseTogCon", kind: "chk"}, {key: "RecordJoy", def: false, ctrl: "JoyTogCon", kind: "chk"}, {key: "RecordBackground", def: false, ctrl: "BackgroundTogCon", kind: "chk"}]},
@@ -269,6 +272,9 @@
             {id: "theme", fields: [{key: "AppTheme", def: "Default", ctrl: "ThemePresetCon", kind: "theme"}]},
             {id: "font", fields: [{key: "FontType", def: ResolveUiFont(MainSoftData.FontList), ctrl: "CmbFont", kind: "cmbText"}, {key: "UiScale", def: 110, ctrl: "ThemeUiScaleCon", kind: "uiScale"}]},
             {id: "palette", fields: [{key: "AppTheme", def: "Default", ctrl: "ThemePresetCon", kind: "theme"}]},
+            {id: "yolo", fields: [{key: "YoloDevice", def: "自动", ctrl: "YoloDeviceCon", kind: "cmbText"},
+                {key: "YoloIou", def: "0.45", ctrl: "YoloIouCon", val: "YoloIouVal", kind: "sld"},
+                {key: "YoloMaxDet", def: 5, ctrl: "YoloMaxDetCon", val: "YoloMaxDetVal", kind: "sld"}]},
             {id: "translate", fields: [{key: "TranslateEngine", def: "Index-Translate 2B", ctrl: "TranslateEngineCon", kind: "cmbText"}, {key: "TranslateDevice", def: "自动", ctrl: "TranslateDeviceCon", kind: "cmbText"}, {key: "TranslateTarget", def: "简体中文", ctrl: "TranslateTargetCon", kind: "cmbText"}, {key: "TranslateTargetCustom", def: "", ctrl: "TranslateTargetCustomCon", kind: "txt"}, {key: "TranslateGlossary", def: "[]", ctrl: "TranslateGlossarySummary", kind: "txt"}, {key: "TranslateTimeoutMs", def: 30000, ctrl: "EditTranslateTimeout", kind: "num"}]},
             {id: "aiAssist", fields: [{key: "AiProvider", def: "openai", ctrl: "AiProviderCon", kind: "aiProv"}, {key: "AiApiBaseUrl", def: "https://api.openai.com/v1", ctrl: "AiBaseUrlCon", kind: "txt"}, {key: "AiApiKey", def: "", ctrl: "AiApiKeyCon", kind: "pwd"}, {key: "AiModel", def: "", ctrl: "AiModelCon", kind: "txt"}, {key: "AiAccessMode", def: 2, ctrl: "AiAccessCon", kind: "cmb"}]}
         ]
@@ -307,7 +313,7 @@
         if (f.kind == "chk" || f.kind == "chkMy")
             return !!cur != !!def
         if (IsNumber(cur) && IsNumber(def))
-            return Integer(cur) != Integer(def)
+            return Number(cur) != Number(def)
         return String(cur) != String(def)
     }
 
@@ -385,6 +391,8 @@
             MacroDebugHotkeys.Refresh()
         if (modId == "aiAssist")
             MainSoftData.AiModelList := ""
+        if (modId == "yolo")
+            this._RefreshYoloSettings()
         if (modId == "translate")
             this._RefreshTranslateSettingsUi()
         if (modId == "audio") {
@@ -542,7 +550,7 @@
     OnSettingLogDirBrowse(*) {
         start := RMTLogResolveDir(MainSoftData.LogDir)
         if (!DirExist(start))
-            start := CMDLogAppDir()
+            start := RmtPaths.App()
         selected := FileSelect("D", start, GetLang("日志目录"))
         if (selected == "")
             return
@@ -594,12 +602,17 @@
         return value
     }
 
+    _SettingSliderInput(fieldName, value, mn, mx) {
+        value := Max(mn, Min(mx, Number(value)))
+        return fieldName == "YoloIou" ? Format("{:.2f}", value) : Integer(Round(value))
+    }
+
     ; 滑块 → 写字段 + 同步数值框
     OnSettingSlider(fieldName, valName, mn, mx, state, ctrl, event) {
         v := state.Get(ctrl, "")
         if (!IsNumber(v))
             return
-        v := Max(mn, Min(mx, Integer(Round(Number(v)))))
+        v := this._SettingSliderInput(fieldName, v, mn, mx)
         stored := this._ConvertSettingSliderValue(fieldName, v)
         if (MainSoftData.%fieldName% == stored)
             return
@@ -613,9 +626,11 @@
         if (!state.Has(ctrl))
             return
         t := Trim(state[ctrl])
-        if (t == "" || !IsNumber(t))
+        if (t == "" || !IsNumber(t)) {
+            try this.ui.Update(ctrl, "Text", String(this._ConvertSettingSliderValue(fieldName, MainSoftData.%fieldName%)))
             return
-        v := Max(mn, Min(mx, Integer(Round(Number(t)))))
+        }
+        v := this._SettingSliderInput(fieldName, t, mn, mx)
         MainSoftData.%fieldName% := this._ConvertSettingSliderValue(fieldName, v)
         this.MarkSettingDirty(name)
         try this.ui.BatchUpdate([
@@ -1305,6 +1320,31 @@
             StopTipAudio := MainSoftData.StopTipAudio
         else if (fieldName == "L2dWakeWords")
             L2dHost._SyncWakeWords()   ; 唤醒词一改就重建 KWS 关键词集
+        this.MarkSettingDirty(ctrl)
+    }
+
+    _RefreshYoloSettings(rebuild := false) {
+        choices := Yolo.Devices
+        MainSoftData.YoloDevice := Yolo.Device(MainSoftData.YoloDevice)
+        selected := CurrentCommandChoiceIndex(MainSoftData.YoloDevice, choices)
+        if (!rebuild) {
+            this.ui.Update("YoloDeviceCon", "SelectedIndex", selected)
+            return
+        }
+        updates := [{ControlName: "YoloDeviceCon", PropertyName: "ClearItems", Value: ""}]
+        for name in choices
+            updates.Push({ControlName: "YoloDeviceCon", PropertyName: "AddXamlItem", Value: '<ComboBoxItem xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Content="' this._XmlEsc(GetLang(name)) '"/>'})
+        updates.Push({ControlName: "YoloDeviceCon", PropertyName: "SelectedIndex", Value: selected})
+        this.ui.BatchUpdate(updates)
+    }
+
+    OnYoloSettingChoice(state, ctrl, event) {
+        if (this.HasOwnProp("_setModLock") && this._setModLock)
+            return
+        index := this.ui.Query(ctrl ">SelectedIndex")
+        if (!IsInteger(index) || index < 0 || index >= Yolo.Devices.Length || Yolo.Devices[index+1] == MainSoftData.YoloDevice)
+            return
+        MainSoftData.YoloDevice := Yolo.Devices[index+1]
         this.MarkSettingDirty(ctrl)
     }
 

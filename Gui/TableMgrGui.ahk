@@ -63,7 +63,7 @@ class TableMgrGui {
     _ReloadList() {
         this.ui.Update("TableLV", "ClearItems", "")
         for t in MySoftData.TableInfo {
-            row := XAML_Generator("Grid")
+            row := XAML_Generator("Grid").SetProp("xmlns", "http://schemas.microsoft.com/winfx/2006/xaml/presentation")
             row.Cols("45", "*", "110", "80")
             for i, value in [t.Index, t.Name, t.Symbol, t.Items.Length]
                 row.Add("TextBlock").Grid_Column(i - 1).Text(String(value)).TextTrimming("CharacterEllipsis")

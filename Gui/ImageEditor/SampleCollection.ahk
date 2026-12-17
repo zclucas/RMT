@@ -291,7 +291,7 @@
                 return
             if (has) {
                 queued := i > committed
-                try this.ui.Update("SampleThumbImg" i, "Source", StrReplace(frame.Path, "\", "/"))
+                try this.ui.Update("SampleThumbImg" i, "Source", RmtPaths.ImageSource(frame.Path))
                 try this.ui.Update("SampleTileBorder" i, "BorderBrush"
                     , queued || frame.Aligned ? "{DynamicResource ControlBorder}" : "#FFFF3030")
                 if (queued) {

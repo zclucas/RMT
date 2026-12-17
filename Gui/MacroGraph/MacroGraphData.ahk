@@ -235,7 +235,7 @@ class MacroGraphDataMixin {
 
     ; 带配置的指令的 cmdKey 列表。普通移动为内联，不在此列。
     _FormalCommandKeys() {
-        return ["宏操作", "变量", "变量提取", "如果", "如果Pro", "运算", "运行", "运行Pro", "文件读写", "Excel", "网络请求", "浏览器", "控件信息", "控件操作", "AI判断", "YOLO检测", "进程管理", "文本处理", "数组",
+        return ["宏操作", "变量", "变量提取", "如果", "如果Pro", "运算", "运行", "运行Pro", "文件读写", "Excel", "网络请求", "浏览器", "控件信息", "控件操作", "AI判断", "YOLO", "进程管理", "文本处理", "数组",
             "后台鼠标", "后台按键", "窗口管理", "窗口信息", "窗口操作", "按键检测", "手柄检测", "注释", "抓图", "循环",
             "间隔", "按键", "增量移动", "RMT指令", "等待", "等待确定", "倒计时", "时间", "提示"]
     }
@@ -268,7 +268,7 @@ class MacroGraphDataMixin {
                 "浏览器", BrowserData,
                 "控件信息", ControlInfoData, "控件操作", WindowControlData,
                 "AI判断", AiDecisionData,
-                "YOLO检测", YoloData,
+                "YOLO", YoloData,
                 "翻译", TranslateData,
                 "进程管理", ProcessManageData,
                 "文件读写", FileIOData,

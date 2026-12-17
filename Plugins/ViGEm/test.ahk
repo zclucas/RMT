@@ -1,4 +1,5 @@
 #Requires AutoHotkey v2.0
+#Include ..\..\Main\Shared\Paths.ahk
 
 ; ============================================================
 ;  手柄路径诊断 & 映射验证脚本
@@ -8,7 +9,8 @@
 #Include XInput.ahk
 XInput_Init()
 
-outputFile := A_ScriptDir "\diagnostic_result.txt"
+outputFile := RmtPaths.Full(RmtPaths.Script("..\..\Test\output\ViGEm\diagnostic_result.txt"))
+DirCreate(RmtPaths.Parent(outputFile))
 result := ""
 
 Log(msg) {

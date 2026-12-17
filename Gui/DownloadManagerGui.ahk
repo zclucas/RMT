@@ -4,11 +4,11 @@
 class DownloadManagerGui {
     static instance := ""
 
-    static Open() {
-        SetTimer(ObjBindMethod(DownloadManagerGui, "_OpenDeferred"), -1)
+    static Open(target := "") {
+        SetTimer(ObjBindMethod(DownloadManagerGui, "_OpenDeferred", target), -1)
     }
 
-    static _OpenDeferred(*) {
+    static _OpenDeferred(target) {
         inst := DownloadManagerGui.instance
         if (IsObject(inst) && !inst.closed && IsObject(inst.ui)) {
             hwnd := inst.Hwnd()
@@ -18,13 +18,15 @@ class DownloadManagerGui {
                 if (WinGetMinMax("ahk_id " hwnd) == -1)
                     inst.ui.Update("Window", "WindowState", "Normal")
                 try WinActivate("ahk_id " hwnd)
+                if (target == "yolo")
+                    inst._ShowYolo()
                 return
             }
             inst.OnClosing()
         }
         inst := DownloadManagerGui()
         DownloadManagerGui.instance := inst
-        inst.Show()
+        inst.Show(target)
     }
 
     __New() {
@@ -36,7 +38,7 @@ class DownloadManagerGui {
 
     Hwnd() => IsObject(this.ui) ? this.ui.wpfHwnd : 0
 
-    Show() {
+    Show(target := "") {
         xaml := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", "30")
         xaml := StrReplace(xaml, "%app%", this._BuildContent())
         xaml := StrReplace(xaml, "%resources%", "")
@@ -53,8 +55,30 @@ class DownloadManagerGui {
             this.OnClosing()
             return
         }
-        this._RefreshStatusPop(true)
+        if (target == "yolo")
+            this._ShowYolo()
+        else
+            this._RefreshStatusPop(true)
         SetTimer(this.timer, 500)
+    }
+
+    _ShowYolo() {
+        for entry in RmtExtensionCatalog.Snapshot() {
+            if (entry.id != "yolo")
+                continue
+            tab := entry.installed ? "Downloaded" : entry.busy ? "Downloads" : "Extensions"
+            this._statusDownloadTab := StrLower(tab)
+            this.ui.Update("StatusTab" tab, "IsChecked", "True")
+            break
+        }
+        this._RefreshStatusPop(true)
+        ; 等动态插入的分组完成布局后再滚动，不影响后续手动切页。
+        SetTimer(ObjBindMethod(this, "_ScrollToYolo", this._statusDownloadTab), -50)
+    }
+
+    _ScrollToYolo(tab) {
+        if (!this.closed && this._statusDownloadTab == tab)
+            this.ui.Update("StatusYoloGroup", "BringIntoView", "")
     }
 
     OnClose(*) {
@@ -90,8 +114,8 @@ class DownloadManagerGui {
     _RunStatusPopAction(*) {
         if (this.closed)
             return
-        DirCreate(RmtCacheDir() "\Downloads")
-        Run('"' RmtCacheDir() '\Downloads"')
+        DirCreate(RmtPaths.Cache("Downloads"))
+        Run('"' RmtPaths.Cache("Downloads") '"')
     }
 
     _RefreshStatusPop(fromTimer := false) {
@@ -340,7 +364,7 @@ class DownloadManagerGui {
     _StatusEntryDescription(entry) {
         if (this._statusDownloadTab != "extensions")
             return GetLang(entry.description)
-        model := entry.HasOwnProp("kind") && (entry.kind == "ai" || entry.kind == "bundle" || entry.kind == "subtitle" || entry.kind == "stt" || entry.kind == "translate")
+        model := entry.HasOwnProp("kind") && (entry.kind == "ai" || entry.kind == "bundle" || entry.kind == "subtitle" || entry.kind == "stt" || entry.kind == "translate" || entry.kind == "yolo")
         return Format(GetLang(model ? "模型：{}" : "组件：{}"), GetLang(entry.description))
     }
 
@@ -388,7 +412,8 @@ class DownloadManagerGui {
                 order.Push(category)
         for category in order {
             rows := groups[category]
-            xaml := '<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Margin="0,0,0,12">'
+            groupName := category == "vision" ? ' Name="StatusYoloGroup"' : ""
+            xaml := '<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"' groupName ' Margin="0,0,0,12">'
                 . '<TextBlock Text="' this._XmlEsc(this._StatusCategoryTitle(category)) '" FontWeight="SemiBold" Margin="4,8,4,4" Foreground="{DynamicResource TextSub}"/>'
                 . '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Grid.RowDefinitions>'
             loop Ceil(rows.Length / 2)

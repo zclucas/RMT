@@ -135,8 +135,6 @@
           </directory>
           <directory path="YOLO/x64">
             <pe-file-set>
-              <include path="onnxruntime.dll" />
-              <include path="onnxruntime_providers_shared.dll" />
               <include path="RMT_YOLO.dll" />
               <for-each>
                 <authenticode-sign />
@@ -278,8 +276,6 @@
           </directory>
           <directory path="YOLO/x86">
             <pe-file-set>
-              <include path="onnxruntime.dll" />
-              <include path="onnxruntime_providers_shared.dll" />
               <include path="RMT_YOLO.dll" />
               <for-each>
                 <authenticode-sign />

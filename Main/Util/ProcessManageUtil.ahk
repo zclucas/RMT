@@ -72,8 +72,11 @@ class ProcessManage {
         }
         if (editing && RegExMatch(target, "\{[^{}]+\}"))
             return
-        if (data.MatchBy == "完整路径匹配" && !RegExMatch(this.NormalizePath(target), "i)^(?:[a-z]:\\|\\\\[^\\]+\\[^\\]+\\)"))
-            throw ValueError(GetLang("请输入程序完整路径。"))
+        if (data.MatchBy == "完整路径匹配") {
+            path := this.NormalizePath(target)
+            if (!RmtPaths.IsAbsolute(path) || RmtPaths.IsShareRoot(path) || RmtPaths.IsDriveRoot(path))
+                throw ValueError(GetLang("请输入程序完整路径。"))
+        }
         if (data.MatchBy == "PID" && (!RegExMatch(target, "^\d+$") || !IsInteger(target)
             || Integer(target) < 1 || Integer(target) > 0xffffffff))
             throw ValueError(GetLang("PID 必须是有效的正整数。"))
@@ -201,7 +204,7 @@ class ProcessManage {
         return matches
     }
 
-    static NormalizePath(path) => StrReplace(Trim(path, " `t`r`n" Chr(34)), "/", "\")
+    static NormalizePath(path) => RmtPaths.Native(Trim(path, " `t`r`n" Chr(34)))
 
     static Path(pid) {
         try return ProcessGetPath(pid)

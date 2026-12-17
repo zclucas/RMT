@@ -258,7 +258,7 @@ class AXML {
                 }
             }
             
-            dllPath := FileExist(A_ScriptDir "\" dllName) ? (A_ScriptDir "\" dllName) : dllName
+            dllPath := FileExist(RmtPaths.Script(dllName)) ? (RmtPaths.Script(dllName)) : dllName
             
             axmlData := AXML.LoadStringResource(dllPath, "app_payload.axml", 10)
             if (axmlData != "") {
@@ -285,9 +285,9 @@ class AXML {
             try {
                 dumpStr := "AST Nodes:`n" this.DumpNode(astResult.Nodes) "`n`nTemplates:`n" this.DumpNode(astResult.Templates)
                 ; 解析树转储是排查产物，不是日志：放 Cache\Build
-                dumpPath := A_WorkingDir "\Cache\Build\AXML_AST_Debug.txt"
-                try if !DirExist(A_WorkingDir "\Cache\Build")
-                    DirCreate(A_WorkingDir "\Cache\Build")
+                dumpPath := RmtPaths.App("Cache\Build\AXML_AST_Debug.txt")
+                try if !DirExist(RmtPaths.App("Cache\Build"))
+                    DirCreate(RmtPaths.App("Cache\Build"))
                 FileDelete(dumpPath)
                 FileAppend(dumpStr, dumpPath)
                 Run("notepad.exe " dumpPath)
@@ -695,7 +695,7 @@ class AXML {
             return
 
         SplitPath(filePath, &name, &dir)
-        backupsDir := (dir != "" ? dir : A_ScriptDir) "\.backups"
+        backupsDir := (dir != "" ? dir : RmtPaths.Script()) "\.backups"
         if !DirExist(backupsDir) {
             try {
                 DirCreate(backupsDir)
@@ -705,7 +705,7 @@ class AXML {
         }
 
         timestamp := FormatTime(, "yyyyMMddHHmmss")
-        backupPath := backupsDir "\" name "." timestamp ".axml"
+        backupPath := RmtPaths.Join(backupsDir, name "." timestamp ".axml")
         
         try {
             if FileExist(backupPath)
@@ -717,7 +717,7 @@ class AXML {
 
         maxBackups := (IsSet(XAML_DESIGNER_MAX_BACKUPS) ? XAML_DESIGNER_MAX_BACKUPS : 50)
         backupFiles := []
-        loop Files backupsDir "\" name ".*.axml" {
+        loop Files RmtPaths.Join(backupsDir, name ".*.axml") {
             backupFiles.Push(A_LoopFileFullPath)
         }
 

@@ -301,7 +301,7 @@ class AiDirectControl {
                         throw Error("截图判断超时。")
                     return Map("value", value, "source", source)
                 }
-                output := p.Has("path") ? p["path"] : AiAssist.AiWorkspaceRoot() "\Screenshots\screen-" A_Now "-" this.sequence ".png"
+                output := p.Has("path") ? p["path"] : RmtPaths.Join(AiAssist.AiWorkspaceRoot(), "Screenshots\screen-" A_Now "-" this.sequence ".png")
                 path := AiAssist._ResolveOutputPath(output, true)
                 if (StrLower(SubStr(path, -4)) != ".png")
                     throw Error("截图输出必须为 .png。")

@@ -88,7 +88,7 @@
                 continue
             shown.Push(Map(
                 "name", sp.Has("name") ? sp["name"] : "",
-                "logo", StrReplace(localPath, "\", "/"),
+                "logo", RmtPaths.ImageSource(localPath),
                 "url", sp.Has("url") ? sp["url"] : ""
             ))
         }
@@ -241,15 +241,14 @@
         minWidth := id = "Discourse" ? 76 : id = "ONNX Runtime" ? 104 : 1
         minHeight := id = "Discourse" ? 76 : id = "ONNX Runtime" ? 112 : 1
         if (paths.Has(id) && RmtThankImageValid(paths[id], minWidth, minHeight))
-            return paths[id]
+            return RmtPaths.ImageSource(paths[id])
         if (!files.Has(id))
             return ""
-        rel := "Images\Avatars\" files[id]
-        tempPath := RmtCacheDir() "\Avatars\" files[id]
+        tempPath := RmtPaths.Cache("Avatars\" files[id])
         ; 字面量 FileInstall 独占一行，供 Ahk2Exe 收录；发行包不依赖 Images 或 Docs。
         if (!RmtThankImageValid(tempPath, minWidth, minHeight)) {
             try {
-                SplitPath(tempPath, , &dir)
+                dir := RmtPaths.Parent(tempPath)
                 if (!DirExist(dir))
                     DirCreate(dir)
                 switch id {
@@ -298,11 +297,11 @@
                 }
             }
         }
-        out := RmtThankImageValid(tempPath, minWidth, minHeight) ? tempPath : A_WorkingDir "\" rel
+        out := RmtThankImageValid(tempPath, minWidth, minHeight) ? tempPath : RmtPaths.Avatar(files[id])
         if (!RmtThankImageValid(out, minWidth, minHeight))
             return ""
-        paths[id] := StrReplace(out, "\", "/")
-        return paths[id]
+        paths[id] := out
+        return RmtPaths.ImageSource(paths[id])
     }
 
     _FlushLinks() {

@@ -122,7 +122,7 @@
             return true
         if (RegExMatch(next, "^(目标：|写入失败|请到|路径：)"))
             return true
-        if (RegExMatch(next, "^[A-Za-z]:[\\/]") || InStr(next, "\Desktop\") || InStr(next, "/Desktop/"))
+        if (RmtPaths.IsAbsolute(next) || InStr(next, "\Desktop\") || InStr(next, "/Desktop/"))
             return true
         return false
     }
@@ -312,7 +312,7 @@
             if (ch == "[") {
                 rest := SubStr(s, i)
                 if (RegExMatch(rest, "^\[([^\]]+)\]\((rmtfile:[^)]+)\)", &ml)) {
-                    out .= this._AiFileLinkXaml(ml[1], this._AiDecodeFileUrl(ml[2]))
+                    out .= this._AiFileLinkXaml(ml[1], RmtPaths.ChatPath(ml[2]))
                     i += StrLen(ml[0])
                     continue
                 }
@@ -400,26 +400,6 @@
         return ""
     }
 
-    _AiEncodeFileUrl(path) {
-        p := StrReplace(String(path), "\", "/")
-        p := StrReplace(p, "%", "%25")
-        p := StrReplace(p, ")", "%29")
-        p := StrReplace(p, "(", "%28")
-        p := StrReplace(p, " ", "%20")
-        return "rmtfile:///" p
-    }
-
-    _AiDecodeFileUrl(url) {
-        p := String(url)
-        p := RegExReplace(p, "^rmtfile:/+", "")
-        p := StrReplace(p, "%20", " ")
-        p := StrReplace(p, "%28", "(")
-        p := StrReplace(p, "%29", ")")
-        p := StrReplace(p, "%25", "%")
-        p := StrReplace(p, "/", "\")
-        return p
-    }
-
     _AiExtractFilePaths(text) {
         paths := []
         pos := 1
@@ -436,8 +416,8 @@
 
     _AiLocalMediaPath(url) {
         if (RegExMatch(url, "i)^rmtfile:"))
-            return this._AiDecodeFileUrl(url)
-        if (RegExMatch(url, "^[A-Za-z]:[\\/]"))
+            return RmtPaths.ChatPath(url)
+        if (RmtPaths.IsDrivePath(url))
             return url
         return ""
     }
@@ -455,7 +435,9 @@
         SplitPath(path, &fileName, , &ext)
         if (!this.HasProp("_aiPendingFileActs") || Type(this._aiPendingFileActs) != "Array")
             this._aiPendingFileActs := []
-        if (!web && RegExMatch(ext, "i)^(mp3|wav|ogg|flac|m4a|aac|wma|opus)$"))
+        ; 消息里的外部共享链接仅在点击时访问，避免渲染回复时自动连接远程主机。
+        preview := !web && (!RmtPaths.IsUnc(path) || RmtPaths.Contains(RmtPaths.App(), path))
+        if (preview && RegExMatch(ext, "i)^(mp3|wav|ogg|flac|m4a|aac|wma|opus)$"))
             return this._AiAudioCardXaml(label != "" ? label : fileName, path, id)
         btn := "AiFile_" id
         mOpen := "AiFileOpen_" id
@@ -469,7 +451,7 @@
         this._aiPendingFileActs.Push({name: mOpen, act: "open", path: path, paths: allPaths})
         this._aiPendingFileActs.Push({name: mDir, act: "folder", path: path, paths: allPaths})
         this._aiPendingFileActs.Push({name: mCopy, act: "copy", path: path, paths: allPaths})
-        image := !web && RegExMatch(ext, "i)^(png|jpe?g|gif|bmp|tiff?|ico)$") && FileExist(path)
+        image := preview && RegExMatch(ext, "i)^(png|jpe?g|gif|bmp|tiff?|ico)$") && FileExist(path)
         if (label == "")
             label := fileName
         caption := label

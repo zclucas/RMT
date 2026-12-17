@@ -82,8 +82,10 @@ SetGlobalData(macroStr, visitMap) {
                 RegisterCommandResultVars(Data)
                 if (baseCmd == "AI判断" || WindowControl.UsesTimeout(Data.ActionType))
                     TimeoutPolicy.RegisterStatus(Data)
-            case "YOLO检测":
+            case "YOLO":
                 RegisterYoloVars(Data)
+                SetGlobalData(Data.TrueMacro, visitMap)
+                SetGlobalData(Data.FalseMacro, visitMap)
             case "翻译":
                 RegisterTranslateVars(Data)
             case "进程管理":
@@ -418,7 +420,13 @@ RegisterVariableIconTypes(cmd, data) {
                 if (data.SaveNameArr.Has(A_Index))
                     VariableKindOutput(outputs, data.SaveNameArr[A_Index], A_Index == 1 ? "number" : "text")
             }
-        case "YOLO检测":
+        case "YOLO":
+            if (data.MatchMode == "匹配一个" && data.Source != "图片文件") {
+                VariableKindOutput(outputs, data.CoordXName, "x")
+                VariableKindOutput(outputs, data.CoordYName, "y")
+            }
+            if (data.MatchMode == "匹配所有" && data.AllSaveName != "" && data.Source != "图片文件")
+                MySoftData.GlobalArrMap[data.AllSaveName] := true
             for field in Yolo.OutputFields(CommandYoloTask(data)) {
                 switch field {
                     case "CountVar": kind := "count"

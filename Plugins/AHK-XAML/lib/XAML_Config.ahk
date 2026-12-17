@@ -1,3 +1,4 @@
+#Include ..\..\..\Main\Shared\Paths.ahk
 ; ==============================================================================
 ; AHK-XAML Global Configuration
 ; Note -- these can be overriden in a script; look at webview, docviewer examples

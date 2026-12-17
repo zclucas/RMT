@@ -421,7 +421,7 @@ class RmtDialog {
         ui._holdZOrder := true
         if (!XamlWin.Open(ui, "", owner)) {
             ; 失败现场留一份 XAML 到 Cache（排查产物，不是日志），并在日志里指路。
-            dumpPath := RmtCacheDir() "\RmtDialog.last.xaml"
+            dumpPath := RmtPaths.Cache("RmtDialog.last.xaml")
             try FileAppend(ui.xaml, dumpPath, "UTF-8")
             RMTLogUi("弹窗", "窗口打开失败，现场 XAML 已存到 " dumpPath, RMT_LV_ERROR)
             throw Error("Dialog window failed to open")

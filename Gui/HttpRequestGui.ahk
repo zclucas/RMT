@@ -65,11 +65,21 @@ class HttpRequestGui {
         this._CloseWindow()
     }
 
+    TriggerMacro(*) {
+        if (!this.CheckIfValid())
+            return
+        this.SaveData()
+        RunEditorMacroPreview(this.GetCommandStr())
+    }
+
     OnWindowLoad(state, ctrl, event) {
         XamlWin.OnLoadTheme(this.ui)
+        this._playHotkeys := WinHotkey.Register(["!l"], XamlWin.BindCurrent(this, "TriggerMacro"), this.Hwnd(), true)
     }
 
     OnWindowClosing(state, ctrl, event) {
+        WinHotkey.UnregisterAll(this._playHotkeys)
+        this._playHotkeys := []
         if (this.OwnerHwnd != "" && MainSoftData.IsModalSubGui) {
             try SafeGuiFromHwnd(this.OwnerHwnd).Opt("-Disabled")
         }
@@ -78,6 +88,8 @@ class HttpRequestGui {
     }
 
     _CloseWindow() {
+        WinHotkey.UnregisterAll(this._playHotkeys)
+        this._playHotkeys := []
         if (this.OwnerHwnd != "" && MainSoftData.IsModalSubGui) {
             try SafeGuiFromHwnd(this.OwnerHwnd).Opt("-Disabled")
         }
@@ -93,6 +105,7 @@ class HttpRequestGui {
     static BodyTypes := ["JSON", "表单", "原始文本"]
     static ResultFields := ["StatusVar", "ResponseVar", "ErrorVar"]
     _textEditor := ""
+    _playHotkeys := []
 
     _BuildAndShow() {
         this._closed := false
@@ -102,6 +115,15 @@ class HttpRequestGui {
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(CmdEditorForm.FontSize())
         main.Rows(height, "*")
         chrome := XAMLHost.AddCmdTitleBar(main, title, height)
+        ; 执行键置于标题左侧，独立于可拖动区域。
+        for i, button in chrome.Btns.Children() {
+            if (button != chrome.Play)
+                continue
+            chrome.Btns.Children().RemoveAt(i)
+            button._Parent := chrome.Root
+            chrome.Root.Children().InsertAt(1, button.DockPanel_Dock("Left"))
+            break
+        }
         body := chrome.Body.Add("StackPanel").Margin("16,10").Grid_IsSharedSizeScope("True")
         request := body.Add("Grid").Cols("*", 16, "*")
         method := this._Row(request, "请求操作")
@@ -136,7 +158,7 @@ class HttpRequestGui {
         this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "OnClickSureBtn"))
         for name in ["Headers", "Body"]
             this.ui.OnEvent("BtnEdit" name, "Click", ObjBindMethod(this, "_QueueTextEditor", name))
-        BindCmdEditorChrome(this.ui, "#指令手册/网络请求")
+        BindCmdEditorChrome(this.ui, "#指令手册/网络请求", XamlWin.BindCurrent(this, "TriggerMacro"))
     }
 
     _Row(body, label, tip := "") {

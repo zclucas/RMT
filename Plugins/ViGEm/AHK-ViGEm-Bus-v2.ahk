@@ -1,3 +1,4 @@
+#Include ..\..\Main\Shared\Paths.ahk
 #Requires AutoHotkey v2.0
 #Include XInput.ahk
 
@@ -25,9 +26,9 @@ IsViGEmInstalled() {
     try {
         imgPath := RegRead("HKLM\SYSTEM\CurrentControlSet\Services\ViGEmBus", "ImagePath")
         ; 32 位进程访问 System32 会被 WOW64 重定向到 SysWOW64，需改用 Sysnative
-        sysFile := A_WinDir "\System32\drivers\ViGEmBus.sys"
-        if (A_PtrSize = 4 && FileExist(A_WinDir "\Sysnative"))
-            sysFile := A_WinDir "\Sysnative\drivers\ViGEmBus.sys"
+        sysFile := RmtPaths.Windows("System32\drivers\ViGEmBus.sys")
+        if (A_PtrSize = 4 && FileExist(RmtPaths.Windows("Sysnative")))
+            sysFile := RmtPaths.Windows("Sysnative\drivers\ViGEmBus.sys")
         if (!FileExist(sysFile)) {
             JoyDebugLog(Format("IsViGEmInstalled -> false (驱动文件不存在 '{}')", sysFile), "vigeminstall")
             return false
@@ -57,7 +58,7 @@ class ViGEmWrapper {
             }
 
             try {
-                this.asm := CLR_LoadLibrary(dllPath)
+                this.asm := CLR_LoadLibrary(RmtPaths.Assembly(dllPath))
             } catch as err {
                 if (IsObject(DirectCommandScope()))
                     throw Error("ViGEm插件加载失败：" err.Message)

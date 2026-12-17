@@ -1615,7 +1615,10 @@ class AiDecisionGui extends ClassifierCommandGui {
 
         choices := CmdEditorForm.StretchRow(this._Row(body, "候选选项", "Options", "Top")).Add("StackPanel").Grid_Column(1)
         border := choices.Add("Border").BorderBrush("{DynamicResource ControlBorder}").BorderThickness(1).CornerRadius(4)
-        scroll := border.Add("ScrollViewer").Name("ChoicesScroll").Height(4 * 30)
+        ; 引擎会缩放输入框和按钮，但不会缩放超过 96 DIP 的视口高度。
+        ; 三行选项和一个加号各含上下 4 DIP 间距，另留列表边距及像素取整余量。
+        choiceRowHeight := Ceil(26 * XAMLHost.GetUiScale()) + 4
+        scroll := border.Add("ScrollViewer").Name("ChoicesScroll").Height(4 * choiceRowHeight + 10)
             .VerticalScrollBarVisibility("Auto").HorizontalScrollBarVisibility("Disabled")
         template := scroll.Add("ScrollViewer.Template").Add("ControlTemplate").TargetType("ScrollViewer")
         viewport := template.Add("Grid")
@@ -1628,7 +1631,7 @@ class AiDecisionGui extends ClassifierCommandGui {
             .ViewportSize("{TemplateBinding ViewportHeight}")
         template.Add("ControlTemplate.Triggers").Add("Trigger").Property("ComputedVerticalScrollBarVisibility").Value("Visible")
             .Add("Setter").TargetName("PART_VerticalScrollBar").Property("Visibility").Value("Visible")
-        list := scroll.Add("StackPanel").Margin("6,0")
+        list := scroll.Add("StackPanel").Margin("6,3")
         list.Add("StackPanel").Name("ChoiceRows")
         add := list.Add("Button").Name("AddChoice").ToolTip(GetLang("添加选项"))
             .Width(28).Height(26).MinHeight(26).Padding("0").Cursor("Hand")

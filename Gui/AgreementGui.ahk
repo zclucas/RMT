@@ -90,7 +90,7 @@ class AgreementGui {
             try FlushRMTLogAsync()
             MsgBox("免责声明窗口未能显示，RMT 无法继续启动。`n`n"
                 . "如果这是本机第一次运行，重启 RMT 再试一次（首次启动要初始化界面引擎，会比较慢）；`n"
-                . "仍然不行的话，请把 " A_ScriptDir "\Log 目录整个发给开发者。", "RMT 启动失败", "Iconx")
+                . "仍然不行的话，请把 " RmtPaths.App("Log") " 目录整个发给开发者。", "RMT 启动失败", "Iconx")
             this._closed := true
         }
     }

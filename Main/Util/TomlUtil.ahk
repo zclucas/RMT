@@ -11,7 +11,8 @@
 ; ============================================================
 #Include "Toml\Toml.ahk"
 
-global TomlUtil_Cache := Map()
+#Include "..\Shared\Paths.ahk"
+global TomlUtil_Cache := RmtPaths.PathMap()
 
 ; 模块内的宏顺序兼容旧尾节和完整 ID。跨组只改归属，保留 ID 及外部引用。
 ResolveMacroOrderPath(tableID, foldSeg, macroRef) {
@@ -37,6 +38,7 @@ TomlUtil_Read(filePath := "") {
     global TomlUtil_Cache
     if (filePath == "")
         filePath := TomlUtil_Path()
+    filePath := RmtPaths.Clean(filePath)
     if (TomlUtil_Cache.Has(filePath))
         return TomlUtil_Cache[filePath]
     obj := ""
@@ -59,6 +61,7 @@ TomlUtil_Invalidate(filePath := "") {
     global TomlUtil_Cache
     if (filePath == "")
         filePath := TomlUtil_Path()
+    filePath := RmtPaths.Clean(filePath)
     if (TomlUtil_Cache.Has(filePath))
         TomlUtil_Cache.Delete(filePath)
 }
@@ -78,6 +81,7 @@ TomlUtil_RootMap(filePath := "") {
 TomlUtil_Write(root, filePath := "") {
     if (filePath == "")
         filePath := TomlUtil_Path()
+    filePath := RmtPaths.Clean(filePath)
     try {
         content := TomlWriter().write(root)
         f := FileOpen(filePath ".tmp", "w", "UTF-8-RAW")

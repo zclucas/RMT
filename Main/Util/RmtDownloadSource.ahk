@@ -83,9 +83,9 @@ class RmtDownloadSource {
         if (data == "")
             return 0
         try {
-            dir := RmtCacheDir() "\DownloadSourceIcons"
+            dir := RmtPaths.Cache("DownloadSourceIcons")
             DirCreate(dir)
-            path := dir "\" StrReplace(RmtDownloadSourceName(url), " ", "") "-20261203.png"
+            path := RmtPaths.Join(dir, StrReplace(RmtDownloadSourceName(url), " ", "") "-20261203.png")
             if (!FileExist(path)) {
                 size := 0
                 if (!DllCall("Crypt32\CryptStringToBinaryW", "Str", data, "UInt", StrLen(data), "UInt", 1,

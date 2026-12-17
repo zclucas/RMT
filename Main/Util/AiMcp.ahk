@@ -63,7 +63,7 @@ class AiMcp {
         this.preparedProfile := "", this.preparedTools := []
     }
 
-    static BundledPath() => A_WorkingDir "\Plugins\RMTMcps\RMTMcps.Core.dll"
+    static BundledPath() => RmtPaths.App("Plugins\RMTMcps\RMTMcps.Core.dll")
 
     static Ensure(timeout := 10000) {
         if (!AiAssist.CanReadFile())
@@ -79,9 +79,9 @@ class AiMcp {
         this.client := RMT_ASM.CreateInstance("RMT.AiMcpTransport")
         this.path := path
         SplitPath(path, , &directory)
-        root := this.root != "" ? this.root : A_WorkingDir "\Cache\AI\MCP"
-        DirCreate(root "\workspaces"), DirCreate(root "\output")
-        this.client.Start(path,"",directory,root "\workspaces",root "\output")
+        root := this.root != "" ? this.root : RmtPaths.App("Cache\AI\MCP")
+        DirCreate(RmtPaths.Join(root, "workspaces")), DirCreate(RmtPaths.Join(root, "output"))
+        this.client.Start(path,"",directory,RmtPaths.Join(root, "workspaces"),RmtPaths.Join(root, "output"))
         try {
             result := this.Request("initialize",Map("protocolVersion","2024-11-05","capabilities",Map(),"clientInfo",Map("name","RMT-AI","version",RMT_VERSION)),timeout,false)
             if (!result.Has("capabilities") || !result["capabilities"].Has("tools"))
@@ -191,11 +191,11 @@ class AiMcp {
         workspace := generated.Get("workspace_id","")
         if (!RegExMatch(workspace,"^[a-zA-Z0-9_-]+$"))
             throw Error("MCP返回的工作区无效。")
-        root := this.root != "" ? this.root : A_WorkingDir "\Cache\AI\MCP"
-        dir := root "\workspaces\" workspace "\" name
-        document := TomlUtil_Read(dir "\MacroFile.toml")
+        root := this.root != "" ? this.root : RmtPaths.App("Cache\AI\MCP")
+        dir := RmtPaths.Join(root, "workspaces\" workspace "\" name)
+        document := TomlUtil_Read(RmtPaths.Join(dir, "MacroFile.toml"))
         macro := ""
-        for key, value in TomlUtil_RootMap(dir "\MacroFile.toml") {
+        for key, value in TomlUtil_RootMap(RmtPaths.Join(dir, "MacroFile.toml")) {
             if (RegExMatch(key,"^Normal\.[^.]+\.[^.]+$")) {
                 macro := TomlUtil_Str(TomlUtil_Table(document,key),"Macro")
                 break
@@ -206,7 +206,7 @@ class AiMcp {
         replacements := Map(), records := [], seenFiles := Map(), reserved := Map()
         for kind, destination in MySoftData.DataFileMap {
             SplitPath(destination,&filename)
-            source := dir "\" filename
+            source := RmtPaths.Join(dir, filename)
             if (!FileExist(source) || seenFiles.Has(source))
                 continue
             seenFiles[source] := true

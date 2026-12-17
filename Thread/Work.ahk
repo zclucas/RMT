@@ -1,4 +1,6 @@
 #Requires AutoHotkey v2.0
+#Include ..\Main\Shared\Paths.ahk
+RmtPaths.Root := RmtPaths.Full(RmtPaths.Script(".."))
 #Warn All, Off
 #Include "..\Main\Util\JsonUtil.ahk"
 
@@ -92,7 +94,7 @@ if (A_Args.Length >= 3 && A_Args[1] == "--sample-align-worker") {
         if (!token)
             throw Error("GDI+ startup failed")
         editor := SampleAlignmentWorker()
-        editor._sampleWorkerRoot := A_ScriptDir "\.."
+        editor._sampleWorkerRoot := RmtPaths.App()
         editor._sampleEdgeCacheLimit := Max(0, Integer(A_Args[3]))
         FileAppend("ready", readyPath, "UTF-8")
         loop {

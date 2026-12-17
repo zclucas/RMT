@@ -2,7 +2,7 @@
     InitCommandConfigs() {
         ; 增量移动暂时隐藏新增入口，保留旧指令编辑器和图标。
         this.CMDStrArr := GetLangArr(["间隔", "按键", "手柄", "搜索", "搜索Combo", "移动", "鼠标", "输入", "输出", "提示", "循环", "宏操作", "变量", "变量提取",
-            "如果", "如果Pro", "运算", "运行", "文件读写", "Excel", "网络请求", "浏览器", "文本处理", "数组", "RMT指令", "窗口信息", "窗口操作", "按键检测", "手柄检测", "等待", "注释", "区块注释", "抓图", "控件信息", "控件操作", "AI判断", "YOLO检测", "翻译", "进程管理"])
+            "如果", "如果Pro", "运算", "运行", "文件读写", "Excel", "网络请求", "浏览器", "文本处理", "数组", "RMT指令", "窗口信息", "窗口操作", "按键检测", "手柄检测", "等待", "注释", "区块注释", "抓图", "控件信息", "控件操作", "AI判断", "YOLO", "翻译", "进程管理"])
 
         this.CMDIconFileArr := ["Images\Soft\Time.png", "Images\Soft\Key.png", "Images\Soft\Joy.png",
             "Images\Soft\Search.png", "Images\Soft\SearchCombo.png",
@@ -25,7 +25,7 @@
         GetLang("RMT指令"), "Icon16", GetLang("后台鼠标"), "Icon17", GetLang("后台按键"), "Icon2", GetLang("真"), "Icon19",
         GetLang("假"), "Icon20", GetLang("循环次数"), "Icon21", GetLang("条件"), "Icon22", GetLang("循环体"), "Icon23",
         GetLang("文本处理"), "Icon24", GetLang("数组"), "Icon25", GetLang("输入"), "Icon26", GetLang("文件读写"), "Icon27", GetLang("Excel"), "Icon41", GetLang("网络请求"), "IconHttpRequest", GetLang("浏览器"), "IconBrowser",
-        GetLang("流程控制"), "Icon28", GetLang("窗口管理"), "Icon29", GetLang("窗口信息"), "Icon29", GetLang("窗口操作"), "IconWindowAdjust", GetLang("控件信息"), "IconControlInfo", GetLang("控件操作"), "IconControlOperation", GetLang("AI判断"), "IconAiDecision", GetLang("YOLO检测"), "IconYolo", GetLang("进程管理"), "IconProcessManage", GetLang("按键检测"), "Icon30", GetLang("手柄检测"), "Icon42", GetLang("跳转"), "Icon43", GetLang("注释"), "Icon31", GetLang("区块注释"), "IconBlock",
+        GetLang("流程控制"), "Icon28", GetLang("窗口管理"), "Icon29", GetLang("窗口信息"), "Icon29", GetLang("窗口操作"), "IconWindowAdjust", GetLang("控件信息"), "IconControlInfo", GetLang("控件操作"), "IconControlOperation", GetLang("AI判断"), "IconAiDecision", GetLang("YOLO"), "IconYolo", GetLang("进程管理"), "IconProcessManage", GetLang("按键检测"), "Icon30", GetLang("手柄检测"), "Icon42", GetLang("跳转"), "Icon43", GetLang("注释"), "Icon31", GetLang("区块注释"), "IconBlock",
         GetLang("抓图"), "Icon32", GetLang("等待"), "Icon33", GetLang("等待确定"), "Icon36", GetLang("时间"), "Icon35", GetLang("倒计时"), "Icon37", GetLang("提示"), "IconPrompt", GetLang("翻译"), "IconTranslate")
 
         ; IconN → 图标文件（顺序与原 IL_Add 一致）
@@ -100,7 +100,7 @@
             {class: ControlOperationGui, name: "控件操作", icon: "Images\Soft\ControlOperation.png", propName: "ControlOperationGui"},
             {class: AiDecisionGui, name: "AI判断", icon: "Images\Soft\AiDecision.png", propName: "AiDecisionGui"},
             {class: ProcessManageGui, name: "进程管理", icon: "Images\Soft\ProcessManage.png", propName: "ProcessManageGui"},
-            {class: YoloGui, name: "YOLO检测", icon: "Images\Soft\Yolo.png", propName: "YoloGui"},
+            {class: YoloGui, name: "YOLO", icon: "Images\Soft\Yolo.png", propName: "YoloGui"},
             {class: TranslateGui, name: GetLang("翻译"), icon: "Images\Soft\TextOps.png", propName: "TranslateGui"},
             {class: WindowManageGui, name: "窗口管理", icon: "Images\Soft\WindowManage.png", propName: "WindowManageGui"},
             {class: KeyCheckGui, name: "按键检测", icon: "Images\Soft\KeyListen.png", propName: "KeyCheckGui"},

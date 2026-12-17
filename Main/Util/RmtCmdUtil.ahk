@@ -37,12 +37,12 @@ RmtCmdInitPaths() {
     global RMT_CmdQueueDir, RMT_PidFile, RMT_CmdReadyFile
     ; 队列/单实例文件放软件目录 Cache\，不用 %TEMP%（部分用户账户对该目录无写权限）。
     ; CLI 客户端进程也走这里，A_ScriptDir 对主程序与编译版都指向软件根目录。
-    cacheDir := A_ScriptDir "\Cache"
+    cacheDir := RmtPaths.Script("Cache")
     if (!DirExist(cacheDir))
         DirCreate(cacheDir)
-    RMT_CmdQueueDir := cacheDir "\RMT_CmdQueue"
-    RMT_PidFile := cacheDir "\RMT_SingleInstance.pid"
-    RMT_CmdReadyFile := cacheDir "\RMT_SingleInstance.ready"
+    RMT_CmdQueueDir := RmtPaths.Join(cacheDir, "RMT_CmdQueue")
+    RMT_PidFile := RmtPaths.Join(cacheDir, "RMT_SingleInstance.pid")
+    RMT_CmdReadyFile := RmtPaths.Join(cacheDir, "RMT_SingleInstance.ready")
 }
 
 ; 创建并持有命名互斥。已被占用时返回 0。
@@ -181,11 +181,11 @@ RmtCmdProcessIsThisApp(pid) {
         for proc in query
             cmd := proc.CommandLine
     }
-    if (cmd != "" && InStr(cmd, A_ScriptFullPath))
+    if (cmd != "" && InStr(cmd, RmtPaths.ScriptFile))
         return true
     try {
         path := ProcessGetPath(pid)
-        if (StrLower(path) = StrLower(A_ScriptFullPath))
+        if (StrLower(path) = StrLower(RmtPaths.ScriptFile))
             return true
     }
     return false
@@ -278,12 +278,12 @@ RmtCmdQuote(text) {
 ; ---------- 客户端：拉起常驻实例、转发、取回结果 ----------
 
 RmtCmdHostCommand(switches := "") {
-    command := RmtCmdQuote(A_IsCompiled ? A_ScriptFullPath : A_AhkPath)
+    command := RmtCmdQuote(A_IsCompiled ? RmtPaths.ScriptFile : RmtPaths.Interpreter)
     if (switches != "")
         command .= " " switches
     if (A_IsCompiled)
         return command
-    return command " " RmtCmdQuote(A_ScriptFullPath)
+    return command " " RmtCmdQuote(RmtPaths.ScriptFile)
 }
 
 RmtCmdSpawnServer(args) {
@@ -297,10 +297,10 @@ RmtCmdSpawnServer(args) {
     ; 直接 CreateProcess 且不继承句柄，避免常驻实例一直占用客户端
     ; 重定向的输出文件或管道，导致文件无法删除或管道无法结束。
     ; DETACHED_PROCESS 保持「脱离当前控制台」的原语义。
-    exe := A_IsCompiled ? A_ScriptFullPath : A_AhkPath
+    exe := A_IsCompiled ? RmtPaths.ScriptFile : RmtPaths.Interpreter
     cmdLine := RmtCmdQuote(exe)
     if (!A_IsCompiled)
-        cmdLine .= " " RmtCmdQuote(A_ScriptFullPath)
+        cmdLine .= " " RmtCmdQuote(RmtPaths.ScriptFile)
     cmdLine .= launch
     cmdBuf := Buffer((StrLen(cmdLine) + 1) * 2, 0)
     StrPut(cmdLine, cmdBuf, "UTF-16")
@@ -357,8 +357,8 @@ RmtCmdClientFinish(args, recoverLaunch := false) {
     if (packed == "" && recoverLaunch && RmtCmdLaunchTargetExited(serverPid)) {
         ; 显示/后台启动请求可安全重试；取消旧请求，避免下次启动再执行过期请求。
         global RMT_CmdQueueDir
-        try FileDelete(RMT_CmdQueueDir "\req_" reqId ".cmd")
-        try FileDelete(RMT_CmdQueueDir "\res_" reqId ".txt")
+        try FileDelete(RmtPaths.Join(RMT_CmdQueueDir, "req_" reqId ".cmd"))
+        try FileDelete(RmtPaths.Join(RMT_CmdQueueDir, "res_" reqId ".txt"))
         return false
     }
     if (packed == "")
@@ -384,7 +384,7 @@ RmtCmdForward(args) {
     for a in args
         content .= a Chr(31)
     content := RegExReplace(content, Chr(31) "$")
-    FileAppend(content, RMT_CmdQueueDir "\req_" reqId ".cmd", "UTF-8-RAW")
+    FileAppend(content, RmtPaths.Join(RMT_CmdQueueDir, "req_" reqId ".cmd"), "UTF-8-RAW")
     return reqId
 }
 
@@ -401,7 +401,7 @@ RmtCmdLaunchTargetExited(serverPid) {
 
 RmtCmdWaitResult(reqId, timeoutMs, serverPid := 0, recoverLaunch := false) {
     global RMT_CmdQueueDir
-    resFile := RMT_CmdQueueDir "\res_" reqId ".txt"
+    resFile := RmtPaths.Join(RMT_CmdQueueDir, "res_" reqId ".txt")
     end := A_TickCount + timeoutMs
     while (A_TickCount < end) {
         if (FileExist(resFile)) {
@@ -466,7 +466,7 @@ RmtCmdPoll(*) {
     global RMT_CmdQueueDir
     if (!DirExist(RMT_CmdQueueDir))
         return
-    loop files, RMT_CmdQueueDir "\req_*.cmd" {
+    loop files, RmtPaths.Join(RMT_CmdQueueDir, "req_*.cmd") {
         filePath := A_LoopFilePath
         SplitPath(filePath, , , , &nameNoExt)
         reqId := StrReplace(nameNoExt, "req_", "")
@@ -485,7 +485,7 @@ RmtCmdPoll(*) {
 
 RmtCmdPublishResult(reqId, result) {
     global RMT_CmdQueueDir
-    dest := RMT_CmdQueueDir "\res_" reqId ".txt"
+    dest := RmtPaths.Join(RMT_CmdQueueDir, "res_" reqId ".txt")
     tmp := dest ".tmp"
     try FileDelete(tmp)
     FileAppend(RmtCmdPack(result), tmp, "UTF-8-RAW")
@@ -811,9 +811,9 @@ RmtCmdWaitOwnConsole() {
 
 RmtRegisterCliCommand() {
     try {
-        userDir := A_AppData "\RMT"
+        userDir := RmtPaths.AppData("RMT")
         userCmd := RmtCmdInstallLauncher(userDir)
-        target := A_IsCompiled ? A_ScriptFullPath : userCmd
+        target := A_IsCompiled ? RmtPaths.ScriptFile : userCmd
         changed := false
         if (RmtSetEnvString("HKCU\Environment", "rmt", target))
             changed := true
@@ -823,7 +823,7 @@ RmtRegisterCliCommand() {
         ; 否则旧编译版启动器会遮住当前用户入口，甚至指向已删除的程序。
         if (RmtProcessIsElevated()) {
             sysKey := "HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment"
-            sysDir := EnvGet("ProgramData") "\RMT"
+            sysDir := RmtPaths.Join(RmtPaths.ProgramData, "RMT")
             if (sysDir != "\RMT")
                 RmtCmdInstallLauncher(sysDir)
             if (RmtSetEnvString(sysKey, "rmt", target))
@@ -852,7 +852,7 @@ RmtProcessIsElevated() {
 RmtCmdInstallLauncher(dir) {
     if (!DirExist(dir))
         DirCreate(dir)
-    path := dir "\rmt.cmd"
+    path := RmtPaths.Join(dir, "rmt.cmd")
     text := RmtCmdLauncherText()
     old := ""
     if (FileExist(path)) {
@@ -873,7 +873,7 @@ RmtCmdLauncherText() {
     tail := "set `"RMT_EC=%ERRORLEVEL%`"`r`n"
         . "exit /b %RMT_EC%`r`n"
     if (A_IsCompiled) {
-        exe := A_ScriptFullPath
+        exe := RmtPaths.ScriptFile
         return "@echo off`r`nsetlocal EnableExtensions`r`n"
             . "set `"RMT_EXE=" . exe . "`"`r`n"
             . "if /I `"%~1`"==`"-min`" if `"%~2`"==`"`" (`r`n"
@@ -884,8 +884,8 @@ RmtCmdLauncherText() {
             . tail
     }
     return "@echo off`r`nsetlocal EnableExtensions`r`n"
-        . "set `"RMT_HOST=" . A_AhkPath . "`"`r`n"
-        . "set `"RMT_SCRIPT=" . A_ScriptFullPath . "`"`r`n"
+        . "set `"RMT_HOST=" . RmtPaths.Interpreter . "`"`r`n"
+        . "set `"RMT_SCRIPT=" . RmtPaths.ScriptFile . "`"`r`n"
         . "if /I `"%~1`"==`"-min`" if `"%~2`"==`"`" (`r`n"
         . "    start `"`" `"%RMT_HOST%`" `"%RMT_SCRIPT%`" -min`r`n"
         . "    exit /b 0`r`n"

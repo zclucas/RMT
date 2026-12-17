@@ -123,7 +123,7 @@ class VirtualListHost {
             . US . (symbol == "Network" ? "1" : "0")   ;§23 网络宏标志（说明按钮/触发类型隐藏）
             . US . (isImageConfig ? "1" : "0")                    ; 轮盘/浮窗模块：图片配置按钮 + 隐藏触发类型
             . US . (configImagePath != "" ? "1" : "0")           ; 图片是否已配置且可读取
-            . US . this._Esc(StrReplace(configImagePath, "\", "/"))
+            . US . this._Esc(RmtPaths.ImageSource(configImagePath))
             . US . (symbol == "Timing" ? "1" : "0")      ; 定时宏：时钟/秒表配置按钮
             . US . (HasTimingConfig(item) ? "1" : "0")
             . US . ((symbol == "Voice" || symbol == "Gesture") ? "1" : "0")
@@ -193,7 +193,7 @@ class VirtualListHost {
                     . US . (symbol == "Network" ? "1" : "0")   ;§23 网络宏标志
                     . US . (foldIsImage ? "1" : "0")                    ; 轮盘/浮窗模块图片配置标志
                     . US . (configImagePath != "" ? "1" : "0")           ; 图片是否已配置且可读取
-                    . US . this._Esc(StrReplace(configImagePath, "\", "/"))
+                    . US . this._Esc(RmtPaths.ImageSource(configImagePath))
                     . US . (symbol == "Timing" ? "1" : "0")                         ; 定时宏：时钟/秒表配置按钮
                     . US . (HasTimingConfig(item) ? "1" : "0")
                     . US . ((symbol == "Voice" || symbol == "Gesture") ? "1" : "0")  ; 单次事件触发
@@ -295,11 +295,11 @@ class VirtualListHost {
             return path
         ; 图标目录按模块种类分流；旧配置两种目录都试一遍，避免合并后找不到图
         dirName := kind == "Panel" ? "UIIcon" : "MenuIcon"
-        fullPath := A_WorkingDir "\Setting\" MySoftData.CurSettingName "\Images\" dirName "\" path
+        fullPath := RmtPaths.Profile(MySoftData.CurSettingName, "Images\" dirName "\" path)
         if (FileExist(fullPath))
             return fullPath
         otherDir := dirName == "UIIcon" ? "MenuIcon" : "UIIcon"
-        altPath := A_WorkingDir "\Setting\" MySoftData.CurSettingName "\Images\" otherDir "\" path
+        altPath := RmtPaths.Profile(MySoftData.CurSettingName, "Images\" otherDir "\" path)
         return FileExist(altPath) ? altPath : ""
     }
 

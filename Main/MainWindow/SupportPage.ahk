@@ -5,8 +5,8 @@
         p := "Panel_" GetTableIndexByID("Reward")
         Add := (x) => this.ui.Update(p, "AddXamlItem", x)
         countStr := FormatIntegerWithCommas(MySoftData.MacroTotalCount)
-        weiXinImg := StrReplace(A_WorkingDir "\Images\Soft\WeiXin.png", "\", "/")
-        zhiFuBaoImg := StrReplace(A_WorkingDir "\Images\Soft\ZhiFuBao.png", "\", "/")
+        weiXinImg := RmtPaths.Image("Soft\WeiXin.png")
+        zhiFuBaoImg := RmtPaths.Image("Soft\ZhiFuBao.png")
         ; 赞助二维码随主程序发布。FileInstall 行必须单独成行，Ahk2Exe 才会打进 exe。
         aiFaDianImg := this._GetBuiltInSupportQr("aifadian")
         stripe2Img := this._GetBuiltInSupportQr("stripe2")
@@ -65,11 +65,11 @@
         }
         btnXaml := url == "" ? "" : '<Border Margin="0,10,0,0">' this._HelpLinkButton(url, btnText, accentBtn) '</Border>'
         descMargin := url == "" ? "0,10,0,12" : "0,10,0,0"
-        return '<Border Grid.Row="' row '" Grid.Column="' col '" Grid.ColumnSpan="' span '" Margin="' margin '" MinHeight="166" Padding="16" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="1" CornerRadius="7"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="138"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Border Width="132" Height="132" Padding="5" Background="{DynamicResource ControlBg}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="1" CornerRadius="7"><Image Source="' image '" Stretch="Uniform"/></Border><StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Text="' this._XmlEsc(title) '" FontWeight="Bold" FontSize="14" Foreground="{DynamicResource TextMain}"/><TextBlock Text="' this._XmlEsc(description) '" TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource TextSub}" Margin="' descMargin '"/>' badgeXaml btnXaml '</StackPanel></Grid></Border>'
+        return '<Border Grid.Row="' row '" Grid.Column="' col '" Grid.ColumnSpan="' span '" Margin="' margin '" MinHeight="166" Padding="16" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="1" CornerRadius="7"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="138"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Border Width="132" Height="132" Padding="5" Background="{DynamicResource ControlBg}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="1" CornerRadius="7"><Image Source="' this._XmlEsc(RmtPaths.ImageSource(image)) '" Stretch="Uniform"/></Border><StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Text="' this._XmlEsc(title) '" FontWeight="Bold" FontSize="14" Foreground="{DynamicResource TextMain}"/><TextBlock Text="' this._XmlEsc(description) '" TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource TextSub}" Margin="' descMargin '"/>' badgeXaml btnXaml '</StackPanel></Grid></Border>'
     }
 
     _SupportAiFaDianSideCard(image) {
-        return '<Border MinHeight="166" Padding="16" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="1" CornerRadius="7"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="138"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Border Width="132" Height="132" Padding="5" Background="{DynamicResource ControlBg}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="1" CornerRadius="7"><Image Source="' image '" Stretch="Uniform"/></Border><StackPanel Grid.Column="1" VerticalAlignment="Center">' this._SupportFactBox(GetLang("按月支持"), GetLang("长期守护与支持"), "0,0,0,8") this._SupportFactBox(GetLang("手续费"), GetLang("每笔6%手续费"), "0") '</StackPanel></Grid></Border>'
+        return '<Border MinHeight="166" Padding="16" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="1" CornerRadius="7"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="138"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Border Width="132" Height="132" Padding="5" Background="{DynamicResource ControlBg}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="1" CornerRadius="7"><Image Source="' this._XmlEsc(RmtPaths.ImageSource(image)) '" Stretch="Uniform"/></Border><StackPanel Grid.Column="1" VerticalAlignment="Center">' this._SupportFactBox(GetLang("按月支持"), GetLang("长期守护与支持"), "0,0,0,8") this._SupportFactBox(GetLang("手续费"), GetLang("每笔6%手续费"), "0") '</StackPanel></Grid></Border>'
     }
 
     _SupportFactBox(title, description, margin) {
@@ -78,101 +78,33 @@
 
     _GetBuiltInSupportQr(kind) {
         static paths := Map()
-        if (paths.Has(kind))
+        if (paths.Has(kind) && RmtPaths.HasData(paths[kind]))
             return paths[kind]
         switch kind {
             case "stripe2":
                 rel := "Images\Soft\Stripe2.png"
-                tempPath := RmtCacheDir() "\RMT_Stripe2.png"
+                tempPath := RmtPaths.Cache("RMT_Stripe2.png")
                 try {
                     FileInstall("Images\Soft\Stripe2.png", tempPath, 1)
                 }
             case "stripe5":
                 rel := "Images\Soft\Stripe5.png"
-                tempPath := RmtCacheDir() "\RMT_Stripe5.png"
+                tempPath := RmtPaths.Cache("RMT_Stripe5.png")
                 try {
                     FileInstall("Images\Soft\Stripe5.png", tempPath, 1)
                 }
             default:
                 rel := "Images\Soft\AiFaDian.png"
-                tempPath := RmtCacheDir() "\RMT_AiFaDian.png"
+                tempPath := RmtPaths.Cache("RMT_AiFaDian.png")
                 try {
                     FileInstall("Images\Soft\AiFaDian.png", tempPath, 1)
                 }
         }
-        got := this._MaterializeBundled(tempPath, rel)
+        got := RmtPaths.Bundled(tempPath, rel)
         if (got == "")
             return ""
-        paths[kind] := StrReplace(got, "\", "/")
+        paths[kind] := got
         return paths[kind]
-    }
-
-    _GetQrDecodeExe() {
-        static exePath := ""
-        if (exePath != "" && this._IsPeImage(exePath))
-            return exePath
-        dir := RmtCacheDir() "\RMT_SupportQr"
-        DirCreate(dir)
-        destExe := dir "\QrDecode.exe"
-        destDll := dir "\zxing.dll"
-        ; 行首必须是 FileInstall。写成 try FileInstall 时 Ahk2Exe 不收录，
-        ; 编译版会先把目标截成 0 字节，cmd 再启动它就会弹出“此应用无法在你的电脑上运行”。
-        try {
-            FileInstall("Plugins\SupportQr\QrDecode.exe", destExe, 1)
-        }
-        try {
-            FileInstall("Plugins\SupportQr\zxing.dll", destDll, 1)
-        }
-        exe := this._MaterializeBundled(destExe, "Plugins\SupportQr\QrDecode.exe")
-        if (exe == destExe)
-            this._MaterializeBundled(destDll, "Plugins\SupportQr\zxing.dll")
-        if (this._IsPeImage(exe))
-            exePath := exe
-        return exePath
-    }
-
-    ; FileInstall 找不到资源时会留下 0 字节文件，FileExist 仍为真，不能据此认为提取成功。
-    _FileHasData(path) {
-        if (path == "" || !FileExist(path))
-            return false
-        try
-            return FileGetSize(path) > 0
-        return false
-    }
-
-    _IsPeImage(path) {
-        if (!this._FileHasData(path))
-            return false
-        try {
-            f := FileOpen(path, "r")
-            if (!IsObject(f))
-                return false
-            sig := f.Read(2)
-            f.Close()
-            return sig == "MZ"
-        }
-        return false
-    }
-
-    _MaterializeBundled(dest, rel) {
-        if (this._FileHasData(dest))
-            return dest
-        src := A_WorkingDir "\" rel
-        if (!this._FileHasData(src))
-            src := A_ScriptDir "\" rel
-        if (!this._FileHasData(src))
-            return ""
-        try {
-            SplitPath(dest, , &parent)
-            if (parent != "")
-                DirCreate(parent)
-            if (FileExist(dest))
-                FileDelete(dest)
-            FileCopy(src, dest, 1)
-        }
-        if (this._FileHasData(dest))
-            return dest
-        return src
     }
 
     _ReadQrUrl(imagePath) {
@@ -181,25 +113,21 @@
             return ""
         if (cache.Has(imagePath))
             return cache[imagePath]
-        exe := this._GetQrDecodeExe()
-        if (!this._IsPeImage(exe))
+        ; 与二维码工具共用解码入口。目录名中的 % 和 & 不经过命令解释器。
+        dir := ""
+        try {
+            dir := RmtQrTools.WorkDir()
+            url := Trim(RmtQrTools.Decode(imagePath, dir), " `t`r`n")
+            if (!RegExMatch(url, "i)^https?://"))
+                return ""
+            cache[imagePath] := url
+            return url
+        } catch {
             return ""
-        winPath := StrReplace(imagePath, "/", "\")
-        if (!this._FileHasData(winPath))
-            return ""
-        dir := RmtCacheDir() "\RMT_SupportQr"
-        DirCreate(dir)
-        outFile := dir "\out.txt"
-        try FileDelete(outFile)
-        cmd := Format('"{1}" /c ""{2}" "{3}" > "{4}""', A_ComSpec, exe, winPath, outFile)
-        try RunWait(cmd, dir, "Hide")
-        if (!FileExist(outFile))
-            return ""
-        url := Trim(FileRead(outFile, "UTF-8"), " `t`r`n")
-        if (!RegExMatch(url, "i)^https?://"))
-            return ""
-        cache[imagePath] := url
-        return url
+        } finally {
+            if (dir != "")
+                try DirDelete(dir)
+        }
     }
 
     _SupportAfterCard(row, col, span, glyph, title, description, footer, margin, note := "") {

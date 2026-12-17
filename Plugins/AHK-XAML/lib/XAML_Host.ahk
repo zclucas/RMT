@@ -135,20 +135,20 @@ class XAMLHost {
             return XAMLHost._appDir
         
         if (A_IsCompiled) {
-            XAMLHost._appDir := A_ScriptDir
+            XAMLHost._appDir := RmtPaths.Script()
         } else {
             SplitPath(A_LineFile, , &libDir)
-            XAMLHost._appDir := libDir "\.."
+            XAMLHost._appDir := RmtPaths.Join(libDir, "..")
         }
         
-        logDir := A_WorkingDir "\Log"
+        logDir := RmtPaths.App("Log")
         if !DirExist(logDir)
             DirCreate(logDir)
-        cacheDir := A_WorkingDir "\Cache"
+        cacheDir := RmtPaths.App("Cache")
         if !DirExist(cacheDir)
             DirCreate(cacheDir)
-        if !DirExist(XAMLHost._appDir "\Cache")
-            DirCreate(XAMLHost._appDir "\Cache")
+        if !DirExist(RmtPaths.Join(XAMLHost._appDir, "Cache"))
+            DirCreate(RmtPaths.Join(XAMLHost._appDir, "Cache"))
 
         EnvSet("RMT_LOG_DIR", logDir)
         EnvSet("RMT_CACHE_DIR", cacheDir)
@@ -158,7 +158,7 @@ class XAMLHost {
 
     ; 日志统一由 RMT 的 LogUtil 按通道写入（Log\Plugin 等），库内不再直接写文件。
     static GetLogDir() {
-        return A_WorkingDir "\Log"
+        return RmtPaths.App("Log")
     }
 
     static GetEngineDllName() {
@@ -172,7 +172,7 @@ class XAMLHost {
             return nameNoExt "_bundled.dll"
         }
         if (A_IsCompiled) {
-            depDir := A_ScriptDir "\Plugins\AHK-XAML\lib\dep\"
+            depDir := RmtPaths.Script("Plugins\AHK-XAML\lib\dep\")
             ; 开发编译使用项目已有的 WebView2 引擎，发行包仍优先使用打包文件名。
             if (!FileExist(depDir "ahk-xaml.dll") && FileExist(depDir "ahk-xaml-wv2.dll"))
                 return "ahk-xaml-wv2.dll"
@@ -239,11 +239,11 @@ class XAMLHost {
         this._asyncSlotGeneration := 0
         XAMLHost.GetAppDir()
         ; 引擎崩溃转储不是日志：放 Cache\Build，与引擎共用 RMT_XAML_BUILD_DIR
-        buildDir := A_WorkingDir "\Cache\Build"
+        buildDir := RmtPaths.App("Cache\Build")
         try if !DirExist(buildDir)
             DirCreate(buildDir)
         EnvSet("RMT_XAML_BUILD_DIR", buildDir)
-        this.errLog := buildDir "\AhkWpfError.log"
+        this.errLog := RmtPaths.Join(buildDir, "AhkWpfError.log")
 
 
         this.receiver := Gui()
@@ -1051,14 +1051,14 @@ class XAMLHost {
     static _HasSegoeFluent() {
         static flag := ""
         if (flag = "")
-            flag := (FileExist(A_WinDir "\Fonts\SegoeFluentIcons.ttf") || FileExist(A_WinDir "\Fonts\Segoe Fluent Icons.ttf")) ? 1 : 0
+            flag := (FileExist(RmtPaths.Windows("Fonts\SegoeFluentIcons.ttf")) || FileExist(RmtPaths.Windows("Fonts\Segoe Fluent Icons.ttf"))) ? 1 : 0
         return flag
     }
 
     static _HasMdl2() {
         static flag := ""
         if (flag = "")
-            flag := FileExist(A_WinDir "\Fonts\segmdl2.ttf") ? 1 : 0
+            flag := FileExist(RmtPaths.Windows("Fonts\segmdl2.ttf")) ? 1 : 0
         return flag
     }
 
@@ -1156,10 +1156,7 @@ class XAMLHost {
                 row.Add("Grid", RmtWindowTitleFluentXaml(SubStr(titleIcon, 8), iconSize, icColor))
                     .Margin("0,0,10,0").VerticalAlignment("Center").IsHitTestVisible("False")
             } else if (isImg) {
-                src := titleIcon
-                if (!InStr(src, ":") && SubStr(src, 1, 1) != "/")
-                    src := A_WorkingDir "\" src
-                src := StrReplace(src, "\", "/")
+                src := RmtPaths.AppImage(titleIcon)
                 row.Add("Image").Source(src).Width(iconSize).Height(iconSize).Margin("0,0,10,0").VerticalAlignment("Center").Stretch("Uniform")
             } else {
                 icColor := (titleIconColor != "") ? titleIconColor : "{DynamicResource TitleBarForeground}"
@@ -1957,7 +1954,7 @@ class XAMLHost {
         ; 先设 RMT_LOG_DIR：引擎日志写哪由这个环境变量决定，Prewarm 是最早拉 daemon 的地方，
         ; 若此时还没实例化过 XAMLHost（GetAppDir 未跑），daemon 就会把日志写去软件目录 Cache\AhkWpf
         XAMLHost.GetAppDir()
-        wvDataDir := (IsSet(XAML_WEBVIEW_USER_DATA_DIR) && XAML_WEBVIEW_USER_DATA_DIR != "") ? XAML_WEBVIEW_USER_DATA_DIR : A_WorkingDir "\Cache\AhkWpf\WebView2Data"
+        wvDataDir := (IsSet(XAML_WEBVIEW_USER_DATA_DIR) && XAML_WEBVIEW_USER_DATA_DIR != "") ? XAML_WEBVIEW_USER_DATA_DIR : RmtPaths.App("Cache\AhkWpf\WebView2Data")
         EnvSet("AHK_XAML_WEBVIEW_DIR", wvDataDir)
         XAMLHost.EnsureDaemonHealthy()
         if XAMLHost.daemonHwnd
@@ -1971,24 +1968,24 @@ class XAMLHost {
             }
         }
 
-        if !DirExist(A_WorkingDir "\Cache\AhkWpf")
-            DirCreate(A_WorkingDir "\Cache\AhkWpf")
+        if !DirExist(RmtPaths.App("Cache\AhkWpf"))
+            DirCreate(RmtPaths.App("Cache\AhkWpf"))
 
         baseDllName := XAMLHost.GetEngineDllName()
-        targetExe := (exePath != "") ? exePath : A_WorkingDir "\Cache\AhkWpf\" baseDllName
+        targetExe := (exePath != "") ? exePath : RmtPaths.App("Cache\AhkWpf\" baseDllName)
 
         SplitPath(A_LineFile, , &libDir)
-        sharedExe := libDir "\dep\" baseDllName
+        sharedExe := RmtPaths.Join(libDir, "dep\" baseDllName)
 
         if (A_IsCompiled) {
-            targetExe := A_ScriptDir "\Plugins\AHK-XAML\lib\dep\" baseDllName
+            targetExe := RmtPaths.Script("Plugins\AHK-XAML\lib\dep\" baseDllName)
         } else if (!A_IsCompiled && exePath == "") {
             buildLoc := IsSet(XAML_ENGINE_BUILD_LOCATION) ? XAML_ENGINE_BUILD_LOCATION : "temp"
             if (exePath == "") {
                 if (buildLoc == "lib/dep") {
                     targetExe := sharedExe
                 } else {
-                    targetExe := A_WorkingDir "\Cache\AhkWpf\" baseDllName
+                    targetExe := RmtPaths.App("Cache\AhkWpf\" baseDllName)
                 }
             }
 
@@ -2214,25 +2211,11 @@ class XAMLHost {
         }
 
         exceptionMsg := ""
-        stackTrace := details
-        if (isCompileError) {
-            lines := StrSplit(details, "`n", "`r")
-            for line in lines {
-                if InStr(line, "error CS") {
-                    exceptionMsg .= line "`n"
-                }
-            }
-            if exceptionMsg != ""
-                exceptionMsg := Trim(exceptionMsg, "`n")
-        } else {
-            pos := InStr(details, "   at ")
-            if (pos > 0) {
-                exceptionMsg := Trim(SubStr(details, 1, pos - 1), "`r`n ")
-                stackTrace := Trim(SubStr(details, pos), "`r`n ")
-            } else {
-                exceptionMsg := details
-                stackTrace := ""
-            }
+        stackTrace := ""
+        ; 仅在下方单独显示堆栈时，才需要额外显示异常消息。
+        if (!isCompileError && (pos := InStr(details, "   at ")) > 0) {
+            exceptionMsg := Trim(SubStr(details, 1, pos - 1), "`r`n ")
+            stackTrace := Trim(SubStr(details, pos), "`r`n ")
         }
 
         excEdit := ""
@@ -2431,21 +2414,21 @@ class XAMLHost {
 
         payload := this.xaml "`n---AHK-XAML-EVENTS---`n" eventBindings
 
-        tempTxt := A_WorkingDir "\Cache\AhkWpf\gui_temp.txt"
-        if !DirExist(A_WorkingDir "\Cache\AhkWpf")
-            DirCreate(A_WorkingDir "\Cache\AhkWpf")
+        tempTxt := RmtPaths.App("Cache\AhkWpf\gui_temp.txt")
+        if !DirExist(RmtPaths.App("Cache\AhkWpf"))
+            DirCreate(RmtPaths.App("Cache\AhkWpf"))
 
         if FileExist(tempTxt)
             FileDelete(tempTxt)
         FileAppend(payload, tempTxt, "UTF-8")
 
         baseDllName := XAMLHost.GetEngineDllName()
-        targetExe := (this.exePath != "") ? this.exePath : A_WorkingDir "\Cache\AhkWpf\" baseDllName
+        targetExe := (this.exePath != "") ? this.exePath : RmtPaths.App("Cache\AhkWpf\" baseDllName)
         SplitPath(A_LineFile, , &libDir)
-        sharedExe := libDir "\dep\" baseDllName
+        sharedExe := RmtPaths.Join(libDir, "dep\" baseDllName)
 
         if (A_IsCompiled) {
-            targetExe := A_ScriptDir "\Plugins\AHK-XAML\lib\dep\" baseDllName
+            targetExe := RmtPaths.Script("Plugins\AHK-XAML\lib\dep\" baseDllName)
         } else if (!A_IsCompiled) {
             if !FileExist(sharedExe) {
                 if !XAMLHost.CompileEngine(libDir, sharedExe)
@@ -2475,12 +2458,12 @@ class XAMLHost {
         XAMLHost.RestoreWebView2Dlls()
         ; 清 Cache/DLL 后 Build 目录可能不存在；重定向到不存在的路径时 cmd 直接失败，
         ; 不会写出 AhkWpfError.log，界面只会看到 "Unknown compilation error."。
-        buildDir := A_WorkingDir "\Cache\Build"
+        buildDir := RmtPaths.App("Cache\Build")
         try if !DirExist(buildDir)
             DirCreate(buildDir)
-        errLog := buildDir "\AhkWpfError.log"
+        errLog := RmtPaths.Join(buildDir, "AhkWpfError.log")
         ; 桥接源码已拆分为 lib\dep\src\*.cs（单文件不超 1500 行），全部参与编译
-        srcDir := libDir "\dep\src"
+        srcDir := RmtPaths.Join(libDir, "dep\src")
         if !DirExist(srcDir) {
             MsgBox("C# bridge sources not found in lib\dep\src directory!`nCannot compile shared engine.", "AHK-XAML", "Iconx")
             return false
@@ -2490,7 +2473,7 @@ class XAMLHost {
             try DirCreate(outDir)
         }
         srcArgs := ""
-        Loop Files srcDir "\*.cs"
+        Loop Files RmtPaths.Join(srcDir, "*.cs")
             srcArgs .= ' "' A_LoopFilePath '"'
 
         cscPath := "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
@@ -2498,13 +2481,13 @@ class XAMLHost {
             cscPath := "C:\Windows\Microsoft.NET\Framework\v4.0.30319\csc.exe"
 
         SplitPath(cscPath, , &cscDir)
-        wpfDir := cscDir "\WPF"
+        wpfDir := RmtPaths.Join(cscDir, "WPF")
 
         wvRefs := ""
         wvDef := ""
         if (IsSet(XAML_ENABLE_WEBVIEW) && XAML_ENABLE_WEBVIEW) {
-            coreDll := libDir "\dep\WebView2\Microsoft.Web.WebView2.Core.dll"
-            wpfDll := libDir "\dep\WebView2\Microsoft.Web.WebView2.Wpf.dll"
+            coreDll := RmtPaths.Join(libDir, "dep\WebView2\Microsoft.Web.WebView2.Core.dll")
+            wpfDll := RmtPaths.Join(libDir, "dep\WebView2\Microsoft.Web.WebView2.Wpf.dll")
             if (FileExist(coreDll) && FileExist(wpfDll)) {
                 wvRefs := ' /reference:"' coreDll '" /reference:"' wpfDll '"'
                 if (embedDeps) {
@@ -2521,7 +2504,7 @@ class XAMLHost {
         aeRefs := ""
         aeDef := ""
         if (IsSet(XAML_ENABLE_AVALONEDIT) && XAML_ENABLE_AVALONEDIT) {
-            aeDll := libDir "\dep\AvalonEdit\ICSharpCode.AvalonEdit.dll"
+            aeDll := RmtPaths.Join(libDir, "dep\AvalonEdit\ICSharpCode.AvalonEdit.dll")
             if (FileExist(aeDll)) {
                 aeRefs := ' /reference:"' aeDll '" /reference:System.Windows.Forms.dll /reference:WindowsFormsIntegration.dll'
                 if (embedDeps) {
@@ -2538,21 +2521,21 @@ class XAMLHost {
         docRefs := ""
         docDef := ""
         if (IsSet(XAML_ENABLE_DOCUMENT) && XAML_ENABLE_DOCUMENT) {
-            oxDll := libDir "\dep\OpenXml\DocumentFormat.OpenXml.dll"
+            oxDll := RmtPaths.Join(libDir, "dep\OpenXml\DocumentFormat.OpenXml.dll")
             if (FileExist(oxDll)) {
                 docRefs := ' /reference:"' oxDll '"'
                 if (embedDeps) {
                     docRefs .= ' /resource:"' oxDll '",DocumentFormat.OpenXml.dll'
                 }
                 ; Also add NPOI if available for .doc support
-                npoiDll := libDir "\dep\OpenXml\NPOI.dll"
+                npoiDll := RmtPaths.Join(libDir, "dep\OpenXml\NPOI.dll")
                 if (FileExist(npoiDll)) {
                     docRefs .= ' /reference:"' npoiDll '"'
                     if (embedDeps) {
                         docRefs .= ' /resource:"' npoiDll '",NPOI.dll'
                     }
-                    npoiOoxmlDll := libDir "\dep\OpenXml\NPOI.OOXML.dll"
-                    npoiOpenXml4NetDll := libDir "\dep\OpenXml\NPOI.OpenXml4Net.dll"
+                    npoiOoxmlDll := RmtPaths.Join(libDir, "dep\OpenXml\NPOI.OOXML.dll")
+                    npoiOpenXml4NetDll := RmtPaths.Join(libDir, "dep\OpenXml\NPOI.OpenXml4Net.dll")
                     if (FileExist(npoiOoxmlDll)) {
                         docRefs .= ' /reference:"' npoiOoxmlDll '"'
                         if (embedDeps) {
@@ -2579,7 +2562,7 @@ class XAMLHost {
         }
 
         gifRef := ""
-        gifDll := libDir "\dep\WpfAnimatedGif\WpfAnimatedGif.dll"
+        gifDll := RmtPaths.Join(libDir, "dep\WpfAnimatedGif\WpfAnimatedGif.dll")
         if (FileExist(gifDll)) {
             gifRef := ' /reference:"' gifDll '"'
             if (embedDeps) {
@@ -2589,8 +2572,8 @@ class XAMLHost {
 
         ; Embed component resources directly into the DLL for zero-disk-IO loading
         embeddedRes := ""
-        bamlPath := libDir "\dep\xaml.components.baml"
-        xamlPath := libDir "\dep\xaml.components.xaml"
+        bamlPath := RmtPaths.Join(libDir, "dep\xaml.components.baml")
+        xamlPath := RmtPaths.Join(libDir, "dep\xaml.components.xaml")
         if FileExist(bamlPath) {
             embeddedRes .= ' /resource:"' bamlPath '",xaml.components.baml'
         } else if FileExist(xamlPath) {
@@ -2685,27 +2668,27 @@ class XAMLHost {
     }
 
     static CopyRequiredDlls(libDir, targetDir) {
-        depDir := libDir "\dep"
+        depDir := RmtPaths.Join(libDir, "dep")
         if (IsSet(XAML_ENABLE_WEBVIEW) && XAML_ENABLE_WEBVIEW) {
-            if FileExist(depDir "\WebView2\WebView2Loader.dll") {
-                XAMLHost._CopyIfStale(depDir "\WebView2\WebView2Loader.dll", targetDir "\WebView2Loader.dll")
-                XAMLHost._CopyIfStale(depDir "\WebView2\Microsoft.Web.WebView2.Core.dll", targetDir "\Microsoft.Web.WebView2.Core.dll")
-                XAMLHost._CopyIfStale(depDir "\WebView2\Microsoft.Web.WebView2.Wpf.dll", targetDir "\Microsoft.Web.WebView2.Wpf.dll")
+            if FileExist(RmtPaths.Join(depDir, "WebView2\WebView2Loader.dll")) {
+                XAMLHost._CopyIfStale(RmtPaths.Join(depDir, "WebView2\WebView2Loader.dll"), RmtPaths.Join(targetDir, "WebView2Loader.dll"))
+                XAMLHost._CopyIfStale(RmtPaths.Join(depDir, "WebView2\Microsoft.Web.WebView2.Core.dll"), RmtPaths.Join(targetDir, "Microsoft.Web.WebView2.Core.dll"))
+                XAMLHost._CopyIfStale(RmtPaths.Join(depDir, "WebView2\Microsoft.Web.WebView2.Wpf.dll"), RmtPaths.Join(targetDir, "Microsoft.Web.WebView2.Wpf.dll"))
             }
         }
         if (IsSet(XAML_ENABLE_AVALONEDIT) && XAML_ENABLE_AVALONEDIT) {
-            if FileExist(depDir "\AvalonEdit\ICSharpCode.AvalonEdit.dll")
-                XAMLHost._CopyIfStale(depDir "\AvalonEdit\ICSharpCode.AvalonEdit.dll", targetDir "\ICSharpCode.AvalonEdit.dll")
+            if FileExist(RmtPaths.Join(depDir, "AvalonEdit\ICSharpCode.AvalonEdit.dll"))
+                XAMLHost._CopyIfStale(RmtPaths.Join(depDir, "AvalonEdit\ICSharpCode.AvalonEdit.dll"), RmtPaths.Join(targetDir, "ICSharpCode.AvalonEdit.dll"))
         }
         if (IsSet(XAML_ENABLE_DOCUMENT) && XAML_ENABLE_DOCUMENT) {
-            if FileExist(depDir "\OpenXml\DocumentFormat.OpenXml.dll")
-                XAMLHost._CopyIfStale(depDir "\OpenXml\DocumentFormat.OpenXml.dll", targetDir "\DocumentFormat.OpenXml.dll")
-            if FileExist(depDir "\OpenXml\NPOI.dll")
-                XAMLHost._CopyIfStale(depDir "\OpenXml\NPOI.dll", targetDir "\NPOI.dll")
-            if FileExist(depDir "\OpenXml\NPOI.OOXML.dll")
-                XAMLHost._CopyIfStale(depDir "\OpenXml\NPOI.OOXML.dll", targetDir "\NPOI.OOXML.dll")
-            if FileExist(depDir "\OpenXml\NPOI.OpenXml4Net.dll")
-                XAMLHost._CopyIfStale(depDir "\OpenXml\NPOI.OpenXml4Net.dll", targetDir "\NPOI.OpenXml4Net.dll")
+            if FileExist(RmtPaths.Join(depDir, "OpenXml\DocumentFormat.OpenXml.dll"))
+                XAMLHost._CopyIfStale(RmtPaths.Join(depDir, "OpenXml\DocumentFormat.OpenXml.dll"), RmtPaths.Join(targetDir, "DocumentFormat.OpenXml.dll"))
+            if FileExist(RmtPaths.Join(depDir, "OpenXml\NPOI.dll"))
+                XAMLHost._CopyIfStale(RmtPaths.Join(depDir, "OpenXml\NPOI.dll"), RmtPaths.Join(targetDir, "NPOI.dll"))
+            if FileExist(RmtPaths.Join(depDir, "OpenXml\NPOI.OOXML.dll"))
+                XAMLHost._CopyIfStale(RmtPaths.Join(depDir, "OpenXml\NPOI.OOXML.dll"), RmtPaths.Join(targetDir, "NPOI.OOXML.dll"))
+            if FileExist(RmtPaths.Join(depDir, "OpenXml\NPOI.OpenXml4Net.dll"))
+                XAMLHost._CopyIfStale(RmtPaths.Join(depDir, "OpenXml\NPOI.OpenXml4Net.dll"), RmtPaths.Join(targetDir, "NPOI.OpenXml4Net.dll"))
         }
     }
 
@@ -2724,7 +2707,7 @@ class XAMLHost {
             metadataBlock := '`n;=== AXML METADATA ===`nAXML_METADATA := "' escapedMetadata '"`n;=== AXML METADATA END ===`n'
 
             try {
-                scriptContent := FileRead(A_ScriptFullPath, "UTF-8")
+                scriptContent := FileRead(RmtPaths.ScriptFile, "UTF-8")
                 ; Strip existing metadata block if present
                 scriptContent := RegExReplace(scriptContent, "s)(?:\r?\n)?[ \t]*;=== AXML METADATA ===.*;=== AXML METADATA END ===(?:\r?\n)?")
 
@@ -2738,21 +2721,21 @@ class XAMLHost {
                     scriptContent := metadataBlock scriptContent
                 }
 
-                FileDelete(A_ScriptFullPath)
-                FileAppend(scriptContent, A_ScriptFullPath, "UTF-8")
+                FileDelete(RmtPaths.ScriptFile)
+                FileAppend(scriptContent, RmtPaths.ScriptFile, "UTF-8")
             }
         }
 
         cleanXaml := StrReplace(this.xaml, "%resources%", "")
         cleanXaml := StrReplace(cleanXaml, "%components%", "")
 
-        tempDir := A_WorkingDir "\Cache\AhkWpf"
+        tempDir := RmtPaths.App("Cache\AhkWpf")
         if !DirExist(tempDir)
             DirCreate(tempDir)
 
-        tempXaml := tempDir "\app_payload.xaml"
-        tempBaml := tempDir "\app_payload.baml"
-        tempEvents := tempDir "\app_payload.events"
+        tempXaml := RmtPaths.Join(tempDir, "app_payload.xaml")
+        tempBaml := RmtPaths.Join(tempDir, "app_payload.baml")
+        tempEvents := RmtPaths.Join(tempDir, "app_payload.events")
 
         try FileDelete(tempXaml)
         try FileDelete(tempBaml)
@@ -2761,7 +2744,7 @@ class XAMLHost {
         FileAppend(cleanXaml, tempXaml, "UTF-8")
 
         SplitPath(A_LineFile, , &libDir)
-        toolPath := libDir "\..\tools\compile_baml.ps1"
+        toolPath := RmtPaths.Join(libDir, "..\tools\compile_baml.ps1")
         forceXaml := (IsSet(XAML_FORCE_XAML_BUNDLING) && XAML_FORCE_XAML_BUNDLING) || EnvGet("AHK_XAML_FORCE_XAML") == "1"
         if (!forceXaml && FileExist(toolPath)) {
             cmd := 'powershell.exe -ExecutionPolicy Bypass -File "' toolPath '" -InputXaml "' tempXaml '" -OutputBaml "' tempBaml '"'
@@ -2809,7 +2792,7 @@ class XAMLHost {
         if FileExist(tempEvents)
             resList.Push(tempEvents)
 
-        tempAxml := tempDir "\app_payload.axml"
+        tempAxml := RmtPaths.Join(tempDir, "app_payload.axml")
         try FileDelete(tempAxml)
         if (IsSet(AXML) && HasProp(AXML, "ParsedData") && AXML.ParsedData.Length > 0) {
             FileAppend(AXML.SerializeParsedData(), tempAxml, "UTF-8")
@@ -2835,9 +2818,9 @@ class XAMLHost {
             SplitPath(targetExe, , &targetDir)
             ; Copy native WebView2Loader.dll if WebView2 is enabled
             if (IsSet(XAML_ENABLE_WEBVIEW) && XAML_ENABLE_WEBVIEW) {
-                depDir := libDir "\dep"
-                if FileExist(depDir "\WebView2\WebView2Loader.dll") {
-                    try FileCopy(depDir "\WebView2\WebView2Loader.dll", targetDir "\WebView2Loader.dll", 1)
+                depDir := RmtPaths.Join(libDir, "dep")
+                if FileExist(RmtPaths.Join(depDir, "WebView2\WebView2Loader.dll")) {
+                    try FileCopy(RmtPaths.Join(depDir, "WebView2\WebView2Loader.dll"), RmtPaths.Join(targetDir, "WebView2Loader.dll"), 1)
                 }
             }
         }
@@ -2854,35 +2837,35 @@ class XAMLHost {
         ; global XAML_ENGINE_BUILD_LOCATION, XAML_WEBVIEW_USER_DATA_DIR, XAML_FORCE_DYNAMIC_COMPILE
         ; 保证引擎日志进项目 Log\：spawn 前必须已设 RMT_LOG_DIR
         XAMLHost.GetAppDir()
-        wvDataDir := (IsSet(XAML_WEBVIEW_USER_DATA_DIR) && XAML_WEBVIEW_USER_DATA_DIR != "") ? XAML_WEBVIEW_USER_DATA_DIR : A_WorkingDir "\Cache\AhkWpf\WebView2Data"
+        wvDataDir := (IsSet(XAML_WEBVIEW_USER_DATA_DIR) && XAML_WEBVIEW_USER_DATA_DIR != "") ? XAML_WEBVIEW_USER_DATA_DIR : RmtPaths.App("Cache\AhkWpf\WebView2Data")
         EnvSet("AHK_XAML_WEBVIEW_DIR", wvDataDir)
         baseDllName := XAMLHost.GetEngineDllName()
-        targetExe := (this.exePath != "") ? this.exePath : A_WorkingDir "\Cache\AhkWpf\" baseDllName
-        if !DirExist(A_WorkingDir "\Cache\AhkWpf")
-            DirCreate(A_WorkingDir "\Cache\AhkWpf")
-        try if !DirExist(A_WorkingDir "\Cache\Build")
-            DirCreate(A_WorkingDir "\Cache\Build")
+        targetExe := (this.exePath != "") ? this.exePath : RmtPaths.App("Cache\AhkWpf\" baseDllName)
+        if !DirExist(RmtPaths.App("Cache\AhkWpf"))
+            DirCreate(RmtPaths.App("Cache\AhkWpf"))
+        try if !DirExist(RmtPaths.App("Cache\Build"))
+            DirCreate(RmtPaths.App("Cache\Build"))
         if FileExist(this.errLog) {
             try FileDelete(this.errLog)
         }
 
         SplitPath(A_LineFile, , &libDir)
-        sharedExe := libDir "\dep\" baseDllName
+        sharedExe := RmtPaths.Join(libDir, "dep\" baseDllName)
 
         if (A_IsCompiled) {
-            targetExe := A_ScriptDir "\Plugins\AHK-XAML\lib\dep\" baseDllName
+            targetExe := RmtPaths.Script("Plugins\AHK-XAML\lib\dep\" baseDllName)
         } else if (!A_IsCompiled && this.exePath == "") {
-            srcDir := libDir "\dep\src"
+            srcDir := RmtPaths.Join(libDir, "dep\src")
             ; 取 src 下最新的 .cs 修改时间作为"源码是否更新"的基准（拆分后为多文件）
             newestSrcTime := "00000000000000"
-            Loop Files srcDir "\*.cs" {
+            Loop Files RmtPaths.Join(srcDir, "*.cs") {
                 t := FileGetTime(A_LoopFilePath)
                 if (t > newestSrcTime)
                     newestSrcTime := t
             }
-            configAhk := libDir "\XAML_Config.ahk"
+            configAhk := RmtPaths.Join(libDir, "XAML_Config.ahk")
             configTime := FileExist(configAhk) ? FileGetTime(configAhk) : 0
-            components := libDir "\dep\xaml.components"
+            components := RmtPaths.Join(libDir, "dep\xaml.components")
             componentsPath := FileExist(components ".baml") ? components ".baml" : components ".xaml"
             componentsTime := FileExist(componentsPath) ? FileGetTime(componentsPath) : 0
             forceCompile := IsSet(XAML_FORCE_DYNAMIC_COMPILE) && XAML_FORCE_DYNAMIC_COMPILE
@@ -2891,7 +2874,7 @@ class XAMLHost {
             if (buildLoc == "lib/dep") {
                 targetExe := sharedExe
             } else {
-                targetExe := A_WorkingDir "\Cache\AhkWpf\" baseDllName
+                targetExe := RmtPaths.App("Cache\AhkWpf\" baseDllName)
             }
 
             ; 只结束本实例的引擎；其他实例占用编译目标时应报告失败，不能按名称结束进程。
@@ -4032,29 +4015,29 @@ class XAMLHost {
             return false
         libDir := ""
         SplitPath(A_LineFile, , &libDir)
-        wvDir := libDir "\dep\WebView2"
+        wvDir := RmtPaths.Join(libDir, "dep\WebView2")
 
-        if (FileExist(wvDir "\Microsoft.Web.WebView2.Core.dll") &&
-            FileExist(wvDir "\Microsoft.Web.WebView2.Wpf.dll") &&
-            FileExist(wvDir "\WebView2Loader.dll")) {
+        if (FileExist(RmtPaths.Join(wvDir, "Microsoft.Web.WebView2.Core.dll")) &&
+            FileExist(RmtPaths.Join(wvDir, "Microsoft.Web.WebView2.Wpf.dll")) &&
+            FileExist(RmtPaths.Join(wvDir, "WebView2Loader.dll"))) {
             return false
         }
 
         loaderArch := (A_PtrSize == 8) ? "x64" : "x86"
         targetDlls := [
-            wvDir "\Microsoft.Web.WebView2.Core.dll",
-            wvDir "\Microsoft.Web.WebView2.Wpf.dll",
-            wvDir "\WebView2Loader.dll"
+            RmtPaths.Join(wvDir, "Microsoft.Web.WebView2.Core.dll"),
+            RmtPaths.Join(wvDir, "Microsoft.Web.WebView2.Wpf.dll"),
+            RmtPaths.Join(wvDir, "WebView2Loader.dll")
         ]
 
-        tmpDir := A_WorkingDir "\Cache\AhkWpf\nuget_Microsoft_Web_WebView2"
-        extractCmds := "Copy-Item '" tmpDir "\lib\net45\Microsoft.Web.WebView2.Core.dll' '" wvDir "\Microsoft.Web.WebView2.Core.dll' -Force; "
-            . "Copy-Item '" tmpDir "\lib\net45\Microsoft.Web.WebView2.Wpf.dll' '" wvDir "\Microsoft.Web.WebView2.Wpf.dll' -Force; "
-            . "Copy-Item '" tmpDir "\build\native\" loaderArch "\WebView2Loader.dll' '" wvDir "\WebView2Loader.dll' -Force"
+        tmpDir := RmtPaths.App("Cache\AhkWpf\nuget_Microsoft_Web_WebView2")
+        extractCmds := "Copy-Item '" RmtPaths.Join(tmpDir, "lib\net45\Microsoft.Web.WebView2.Core.dll") "' '" RmtPaths.Join(wvDir, "Microsoft.Web.WebView2.Core.dll") "' -Force; "
+            . "Copy-Item '" RmtPaths.Join(tmpDir, "lib\net45\Microsoft.Web.WebView2.Wpf.dll") "' '" RmtPaths.Join(wvDir, "Microsoft.Web.WebView2.Wpf.dll") "' -Force; "
+            . "Copy-Item '" RmtPaths.Join(tmpDir, "build\native\" loaderArch "\WebView2Loader.dll") "' '" RmtPaths.Join(wvDir, "WebView2Loader.dll") "' -Force"
 
         if XAMLHost.Downloader("Microsoft.Web.WebView2", "1.0.1722.45", "https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/1.0.1722.45", wvDir, targetDlls, extractCmds) {
-            try FileDelete(libDir "\dep\ahk-xaml-webview.dll")
-            try FileDelete(A_WorkingDir "\Cache\AhkWpf\ahk-xaml-webview.dll")
+            try FileDelete(RmtPaths.Join(libDir, "dep\ahk-xaml-webview.dll"))
+            try FileDelete(RmtPaths.App("Cache\AhkWpf\ahk-xaml-webview.dll"))
             return true
         }
         return false
@@ -4066,17 +4049,17 @@ class XAMLHost {
             return false
         libDir := ""
         SplitPath(A_LineFile, , &libDir)
-        aeDir := libDir "\dep\AvalonEdit"
-        aeDll := aeDir "\ICSharpCode.AvalonEdit.dll"
+        aeDir := RmtPaths.Join(libDir, "dep\AvalonEdit")
+        aeDll := RmtPaths.Join(aeDir, "ICSharpCode.AvalonEdit.dll")
         if FileExist(aeDll)
             return false
 
-        tmpDir := A_WorkingDir "\Cache\AhkWpf\nuget_AvalonEdit"
-        extractCmds := "Copy-Item '" tmpDir "\lib\net462\ICSharpCode.AvalonEdit.dll' '" aeDll "' -Force"
+        tmpDir := RmtPaths.App("Cache\AhkWpf\nuget_AvalonEdit")
+        extractCmds := "Copy-Item '" RmtPaths.Join(tmpDir, "lib\net462\ICSharpCode.AvalonEdit.dll") "' '" aeDll "' -Force"
 
         if XAMLHost.Downloader("AvalonEdit", "6.3.0.90", "https://www.nuget.org/api/v2/package/AvalonEdit/6.3.0.90", aeDir, [aeDll], extractCmds) {
-            try FileDelete(libDir "\dep\ahk-xaml*.dll")
-            try FileDelete(A_WorkingDir "\Cache\AhkWpf\ahk-xaml*.dll")
+            try FileDelete(RmtPaths.Join(libDir, "dep\ahk-xaml*.dll"))
+            try FileDelete(RmtPaths.App("Cache\AhkWpf\ahk-xaml*.dll"))
             return true
         }
         return false
@@ -4088,17 +4071,17 @@ class XAMLHost {
             return false
         libDir := ""
         SplitPath(A_LineFile, , &libDir)
-        oxDir := libDir "\dep\OpenXml"
-        oxDll := oxDir "\DocumentFormat.OpenXml.dll"
+        oxDir := RmtPaths.Join(libDir, "dep\OpenXml")
+        oxDll := RmtPaths.Join(oxDir, "DocumentFormat.OpenXml.dll")
         if FileExist(oxDll)
             return false
 
-        tmpDir := A_WorkingDir "\Cache\AhkWpf\nuget_DocumentFormat_OpenXml"
-        extractCmds := "Copy-Item '" tmpDir "\lib\net46\DocumentFormat.OpenXml.dll' '" oxDll "' -Force"
+        tmpDir := RmtPaths.App("Cache\AhkWpf\nuget_DocumentFormat_OpenXml")
+        extractCmds := "Copy-Item '" RmtPaths.Join(tmpDir, "lib\net46\DocumentFormat.OpenXml.dll") "' '" oxDll "' -Force"
 
         if XAMLHost.Downloader("DocumentFormat.OpenXml", "2.20.0", "https://www.nuget.org/api/v2/package/DocumentFormat.OpenXml/2.20.0", oxDir, [oxDll], extractCmds) {
-            try FileDelete(libDir "\dep\ahk-xaml*.dll")
-            try FileDelete(A_WorkingDir "\Cache\AhkWpf\ahk-xaml*.dll")
+            try FileDelete(RmtPaths.Join(libDir, "dep\ahk-xaml*.dll"))
+            try FileDelete(RmtPaths.App("Cache\AhkWpf\ahk-xaml*.dll"))
             return true
         }
         return false
@@ -4120,12 +4103,12 @@ class XAMLHost {
         ; Enable continuous marquee style (PBM_SETMARQUEE)
         SendMessage(0x040A, 1, 30, progressBar.Hwnd)
 
-        tmpDir := A_WorkingDir "\Cache\AhkWpf\nuget_" StrReplace(packageName, ".", "_")
-        nupkg := tmpDir "\package.nupkg.zip"
+        tmpDir := RmtPaths.App("Cache\AhkWpf\nuget_" StrReplace(packageName, ".", "_"))
+        nupkg := RmtPaths.Join(tmpDir, "package.nupkg.zip")
 
         try {
-            if !DirExist(A_WorkingDir "\Cache\AhkWpf")
-                DirCreate(A_WorkingDir "\Cache\AhkWpf")
+            if !DirExist(RmtPaths.App("Cache\AhkWpf"))
+                DirCreate(RmtPaths.App("Cache\AhkWpf"))
             if DirExist(tmpDir)
                 DirDelete(tmpDir, true)
             DirCreate(tmpDir)
@@ -4140,7 +4123,7 @@ class XAMLHost {
             . "Expand-Archive -Path '" nupkg "' -DestinationPath '" tmpDir "' -Force; "
             . "if (!(Test-Path '" installDir "')) { New-Item -ItemType Directory -Force -Path '" installDir "' | Out-Null }; "
             . extractCommands "; "
-            . "} catch { $_.Exception.Message | Out-File '" tmpDir "\err.txt' }"
+            . "} catch { $_.Exception.Message | Out-File '" RmtPaths.Join(tmpDir, "err.txt") "' }"
             . q
 
         success := false
@@ -4163,8 +4146,8 @@ class XAMLHost {
             }
 
             ; Inspect completion results
-            if FileExist(tmpDir "\err.txt") {
-                errContent := FileRead(tmpDir "\err.txt")
+            if FileExist(RmtPaths.Join(tmpDir, "err.txt")) {
+                errContent := FileRead(RmtPaths.Join(tmpDir, "err.txt"))
                 throw Error(errContent)
             }
 
@@ -4223,7 +4206,7 @@ class XAMLHost {
 
         ; Pre-load all dependency DLLs in the directory first to ensure type loader references resolve successfully
         SplitPath(dllPath, &dllName, &dllDir)
-        Loop Files, dllDir "\*.dll" {
+        Loop Files, RmtPaths.Join(dllDir, "*.dll") {
             if (A_LoopFileName == dllName)
                 continue
             try {

@@ -192,7 +192,7 @@ OnPrompt(tableItem, cmd, index) {
                 voice := ComObject("SAPI.SpVoice")
                 voice.Speak(data.Text, 16) ; 按纯文本朗读
             case "自定义音频":
-                path := replace(data.AudioPath)
+                path := RmtPaths.Native(replace(data.AudioPath))
                 if (data.AudioPlayback == "使用播放器")
                     PromptOpenAudioPlayer(path)
                 else if (data.AudioWait == "等待结束")
@@ -202,7 +202,7 @@ OnPrompt(tableItem, cmd, index) {
                     attributes := FileExist(path)
                     if (!attributes || InStr(attributes, "D"))
                         throw ValueError(GetLang("音频文件无效") ": " path)
-                    request := {Type: "音频", AudioPath: SearchImageFullPath(path)}
+                    request := {Type: "音频", AudioPath: RmtPaths.Full(path)}
                     if (MyShowPrompt(JSON.stringify(request, 0)) == false)
                         throw Error(GetLang("提示请求发送失败"))
                 }
@@ -268,11 +268,11 @@ OnPrompt(tableItem, cmd, index) {
                 return
             data.TemporaryImage := true
         } else {
-            path := replace(data.ImagePath)
+            path := RmtPaths.Native(replace(data.ImagePath))
             attributes := FileExist(path)
             if (attributes == "" || InStr(attributes, "D"))
                 throw ValueError(GetLang("找不到图片文件") ": " path)
-            data.ImagePath := SearchImageFullPath(path)
+            data.ImagePath := RmtPaths.Full(path)
         }
     }
     try {
@@ -321,7 +321,7 @@ PromptOpenAudioPlayer(path) {
         throw ValueError(GetLang("音频文件无效") ": " path)
 
     result := DllCall("shell32\ShellExecuteW", "Ptr", 0, "Str", "open", "Str", path,
-        "Ptr", 0, "Str", A_WorkingDir, "Int", 1, "Ptr")
+        "Ptr", 0, "Str", RmtPaths.Working(), "Int", 1, "Ptr")
     if (result <= 32)
         throw Error(GetLang("无法打开音频播放器") ": " path, -1, result)
 }
@@ -331,7 +331,7 @@ PromptClipboardImage() {
         return ""
     static sequence := 0
     pid := DllCall("GetCurrentProcessId", "UInt")
-    path := RmtCacheDir() "\RMT-Prompt-" pid "-" A_TickCount "-" (++sequence) ".png"
+    path := RmtPaths.Cache("RMT-Prompt-" pid "-" A_TickCount "-" (++sequence) ".png")
     SaveClipToBitmap(path)
     return FileExist(path) ? path : ""
 }

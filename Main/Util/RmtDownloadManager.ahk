@@ -207,33 +207,7 @@ class RmtDownloadManager {
         return result
     }
 
-    static FileSha256(path) {
-        provider := 0, hash := 0
-        if (!DllCall("advapi32\CryptAcquireContextW", "Ptr*", &provider, "Ptr", 0, "Ptr", 0, "UInt", 24, "UInt", 0xF0000000))
-            throw OSError()
-        try {
-            if (!DllCall("advapi32\CryptCreateHash", "Ptr", provider, "UInt", 0x800C, "Ptr", 0, "UInt", 0, "Ptr*", &hash))
-                throw OSError()
-            stream := FileOpen(path, "r", "CP0")
-            data := Buffer(1048576)
-            try {
-                while (bytes := stream.RawRead(data))
-                    if !DllCall("advapi32\CryptHashData", "Ptr", hash, "Ptr", data, "UInt", bytes, "UInt", 0)
-                        throw OSError()
-            } finally stream.Close()
-            digest := Buffer(32), size := 32
-            if (!DllCall("advapi32\CryptGetHashParam", "Ptr", hash, "UInt", 2, "Ptr", digest, "UInt*", &size, "UInt", 0))
-                throw OSError()
-            text := ""
-            loop size
-                text .= Format("{:02x}", NumGet(digest, A_Index - 1, "UChar"))
-            return text
-        } finally {
-            if (hash)
-                DllCall("advapi32\CryptDestroyHash", "Ptr", hash)
-            DllCall("advapi32\CryptReleaseContext", "Ptr", provider, "UInt", 0)
-        }
-    }
+    static FileSha256(path) => RmtPaths.FileSha256(path)
 
     static _FileReady(path, minBytes) {
         if (RmtAssetMissing(path))
@@ -287,7 +261,7 @@ class RmtDownloadManager {
         job.expectedBytes := 0
         try {
             cmd := RmtAssetDownloadCommand(job.urls[job.urlIndex], job.partPath, job.headersPath, job.timeoutSec, job.resourceCatalog)
-            Run(cmd, A_WorkingDir, "Hide", &pid)
+            Run(cmd, RmtPaths.Working(), "Hide", &pid)
             job.pid := pid
             job.processHandle := DllCall("OpenProcess", "UInt", 0x1000, "Int", false, "UInt", pid, "Ptr")
             job.startedAt := A_TickCount
@@ -400,13 +374,13 @@ RmtAssetDownloadCommand(url, path, headers, timeoutSec, resourceCatalog := "") {
     resourceTag := resourceCatalog != "" ? resourceCatalog : "v" RMT_VERSION "_" (A_PtrSize == 8 ? "x64" : "x86")
     static script := ""
     if (script == "" || !FileExist(script)) {
-        dir := A_Temp "\RMT-AssetDownload-" DllCall("GetCurrentProcessId")
+        dir := RmtPaths.Temp("RMT-AssetDownload-" DllCall("GetCurrentProcessId"))
         DirCreate(dir)
-        script := dir "\Download.ps1"
+        script := RmtPaths.Join(dir, "Download.ps1")
         FileInstall("Main\Util\RmtDownloadFile.ps1", script, true)
-        FileInstall("Main\Util\RmtParallelDownload.ps1", dir "\RmtParallelDownload.ps1", true)
+        FileInstall("Main\Util\RmtParallelDownload.ps1", RmtPaths.Join(dir, "RmtParallelDownload.ps1"), true)
     }
-    powershell := A_WinDir "\System32\WindowsPowerShell\v1.0\powershell.exe"
+    powershell := RmtPaths.Windows("System32\WindowsPowerShell\v1.0\powershell.exe")
     return '"' powershell '" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' script
         . '" -Url "' url '" -Path "' path '" -Headers "' headers '" -TimeoutSec ' timeoutSec
         . ' -ResourceTag "' resourceTag '"'

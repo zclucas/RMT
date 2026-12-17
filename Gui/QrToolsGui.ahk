@@ -3,16 +3,49 @@
 ; 复用发行包内的 ZXing，内容经 UTF-8 文件传递，不拼进 shell 命令。
 class RmtQrTools {
     static Exe() {
-        exe := MainWin.Prototype._GetQrDecodeExe()
-        if (exe == "" || !FileExist(exe))
+        static exePath := ""
+        if (exePath != "" && this._IsPeImage(exePath))
+            return exePath
+        dir := RmtPaths.ToolDir("RMT_SupportQr")
+        DirCreate(dir)
+        destExe := RmtPaths.Join(dir, "QrDecode.exe")
+        destDll := RmtPaths.Join(dir, "zxing.dll")
+        ; 行首必须是 FileInstall。写成 try FileInstall 时 Ahk2Exe 不收录，
+        ; 编译版会先把目标截成 0 字节，再启动它就会弹出“此应用无法在你的电脑上运行”。
+        try {
+            FileInstall("Plugins\SupportQr\QrDecode.exe", destExe, 1)
+        }
+        try {
+            FileInstall("Plugins\SupportQr\zxing.dll", destDll, 1)
+        }
+        exe := RmtPaths.Bundled(destExe, "Plugins\SupportQr\QrDecode.exe")
+        if (exe == destExe)
+            RmtPaths.Bundled(destDll, "Plugins\SupportQr\zxing.dll")
+        if (this._IsPeImage(exe))
+            exePath := exe
+        else
             throw Error(GetLang("二维码工具缺失，请执行文件校验。"))
-        return exe
+        return exePath
+    }
+
+    static _IsPeImage(path) {
+        if (!RmtPaths.HasData(path))
+            return false
+        try {
+            f := FileOpen(path, "r")
+            if (!IsObject(f))
+                return false
+            sig := f.Read(2)
+            f.Close()
+            return sig == "MZ"
+        }
+        return false
     }
 
     static WorkDir() {
         static serial := 0
         serial += 1
-        dir := RmtCacheDir() "\QrTools\" DllCall("GetCurrentProcessId") "-" A_TickCount "-" serial
+        dir := RmtPaths.Cache("QrTools\" DllCall("GetCurrentProcessId") "-" A_TickCount "-" serial)
         DirCreate(dir)
         return dir
     }
@@ -20,7 +53,7 @@ class RmtQrTools {
     static Generate(text, dir) {
         if (Trim(text) == "")
             throw ValueError(GetLang("二维码内容不能为空"))
-        input := dir "\content.txt", output := dir "\code.png"
+        input := RmtPaths.Join(dir, "content.txt"), output := RmtPaths.Join(dir, "code.png")
         FileOpen(input, "w", "UTF-8-RAW").Write(text)
         try code := RunWait('"' this.Exe() '" --encode "' input '" "' output '"', , "Hide")
         finally {
@@ -32,7 +65,7 @@ class RmtQrTools {
     }
 
     static Decode(path, dir) {
-        output := dir "\decoded.txt"
+        output := RmtPaths.Join(dir, "decoded.txt")
         code := RunWait('"' this.Exe() '" --decode "' path '" "' output '"', , "Hide")
         if (code == 2)
             throw Error(GetLang("未识别到二维码"))
@@ -117,7 +150,7 @@ class ToolQrGui {
             path := RmtQrTools.Generate(this.ui.Query("QrText"), dir)
             if (!this.closed) {
                 this.image := path
-                this.ui.Update("QrPreview", "Source", path)
+                this.ui.Update("QrPreview", "Source", RmtPaths.ImageSource(path))
                 this.ui.Update("BtnQrSave", "IsEnabled", "True")
             }
         } catch as error {
@@ -143,7 +176,7 @@ class ToolQrGui {
             RmtDialog.Info(GetLang("剪贴板中没有图片"), this.title, this.ui.wpfHwnd)
             return
         }
-        path := RmtQrTools.WorkDir() "\clipboard.png"
+        path := RmtPaths.Join(RmtQrTools.WorkDir(), "clipboard.png")
         try {
             SaveClipToBitmap(path)
             this.Decode(path)
@@ -159,7 +192,7 @@ class ToolQrGui {
             text := RmtQrTools.Decode(path, this.workDir)
             if (!this.closed) {
                 this.ui.Update("QrText", "Text", text)
-                this.ui.Update("QrPreview", "Source", path)
+                this.ui.Update("QrPreview", "Source", RmtPaths.ImageSource(path))
                 this.ui.Update("BtnQrCopy", "IsEnabled", "True")
             }
         } catch as error {

@@ -19,8 +19,7 @@ class AiLocalModels {
     static IsEndpoint(url) => RTrim(Trim(url), "/") == this.Endpoint
     static IsModel(model) => this.Models.Has(model)
     static Dir() {
-        global AppRootDir
-        return AppRootDir "\Plugins\AI"
+        return RmtPaths.App("Plugins\AI")
     }
     ; 分片保持上游文件名；llama-server 从首片自动读取其余分片。
     static ModelFiles(model) {
@@ -28,7 +27,7 @@ class AiLocalModels {
         files := spec.HasOwnProp("files") ? spec.files : [{file: model "-Q4_K_M.gguf", remote: model "-Q4_K_M.gguf", bytes: spec.bytes}]
         result := []
         for file in files
-            result.Push({fullPath: this.Dir() "\models\" file.file, entry: file.file,
+            result.Push({fullPath: RmtPaths.Join(this.Dir(), "models\" file.file), entry: file.file,
                 urls: this.FileUrls(model, file.remote), bytes: file.bytes})
         return result
     }
@@ -101,9 +100,9 @@ class AiLocalModels {
         return result
     }
 
-    static ProjectorPath(model) => this.Dir() "\models\" model "-mmproj-F16.gguf"
-    static RuntimeDir() => this.Dir() "\runtime\" this.RuntimeVersion
-    static Executable() => this.RuntimeDir() "\llama-server.exe"
+    static ProjectorPath(model) => RmtPaths.Join(this.Dir(), "models\" model "-mmproj-F16.gguf")
+    static RuntimeDir() => RmtPaths.Join(this.Dir(), "runtime\" this.RuntimeVersion)
+    static Executable() => RmtPaths.Join(this.RuntimeDir(), "llama-server.exe")
     static RuntimeUrl() => "https://github.com/ggml-org/llama.cpp/releases/download/" this.RuntimeVersion "/llama-" this.RuntimeVersion "-bin-win-vulkan-x64.zip"
 
     ; 自动准备时不弹窗，手动重试时可为依赖项改选来源。
@@ -145,7 +144,7 @@ class AiLocalModels {
         for name in ["llama-server.exe", "llama-server-impl.dll", "llama-common.dll", "llama.dll", "mtmd.dll", "ggml.dll", "ggml-base.dll", "ggml-vulkan.dll", "ggml-rpc.dll", "libomp.dll",
             "ggml-cpu-alderlake.dll", "ggml-cpu-cannonlake.dll", "ggml-cpu-cascadelake.dll", "ggml-cpu-cooperlake.dll", "ggml-cpu-haswell.dll", "ggml-cpu-icelake.dll", "ggml-cpu-ivybridge.dll",
             "ggml-cpu-piledriver.dll", "ggml-cpu-sandybridge.dll", "ggml-cpu-sapphirerapids.dll", "ggml-cpu-skylakex.dll", "ggml-cpu-sse42.dll", "ggml-cpu-x64.dll", "ggml-cpu-zen4.dll", "LICENSE-LLVM-OpenMP"]
-            result.Push({fullPath: this.RuntimeDir() "\" name, entry: name})
+            result.Push({fullPath: RmtPaths.Join(this.RuntimeDir(), name), entry: name})
         return result
     }
 
@@ -164,7 +163,7 @@ class AiLocalModels {
     static Prepare(model, messagesJson) {
         jobs := []
         if (!this.RuntimeReady()) {
-            archive := RmtCacheDir() "\Downloads\AI\llama-" this.RuntimeVersion "-vulkan-x64.zip"
+            archive := RmtPaths.Cache("Downloads\AI\llama-" this.RuntimeVersion "-vulkan-x64.zip")
             jobs.Push(RmtDownloadManager.Enqueue(GetLang("本地推理组件"), [this.RuntimeUrl()], archive, this.RuntimeBytes, 1800,
                 ObjBindMethod(this, "InstallRuntime")))
         }
@@ -176,7 +175,7 @@ class AiLocalModels {
     static InstallRuntime(job) {
         if (job.status != "completed")
             return
-        stage := RmtCacheDir() "\Build\local-ai-" DllCall("GetCurrentProcessId") "-" A_TickCount
+        stage := RmtPaths.Cache("Build\local-ai-" DllCall("GetCurrentProcessId") "-" A_TickCount)
         try {
             if (!GetRmtAi().VerifyLocalRuntimeArchive(job.targetPath, this.RuntimeHash))
                 throw Error(GetLang("本地推理组件校验失败，请删除下载任务后重试。"))

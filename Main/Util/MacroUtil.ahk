@@ -328,7 +328,7 @@ MacroCommandActions() {
         "控件信息", OnWindowControl,
         "控件操作", OnWindowControl,
         "AI判断", OnAiDecision,
-        "YOLO检测", OnYolo,
+        "YOLO", OnYolo,
         "翻译", OnTranslate,
         "进程管理", OnProcessManage,
         "文件读写", OnFileIO,
@@ -478,6 +478,7 @@ OnRunFile(tableItem, cmd, index) {
     Data := GetMacroCMDData(paramArr[1])
     target := Data.Target
     GetSmartReplaceVarText(tableItem, index, &target)
+    target := RmtPaths.RunTarget(target)
     runOpt := Map("后台", "Hide", "默认", "", "最小化", "Min", "最大化", "Max")
     optName := CmdEnumRunOption(Data.Option)
     optFlag := runOpt.Has(optName) ? runOpt[optName] : ""
@@ -635,7 +636,7 @@ _RunCommandNoWait(commandLine, showWindow, encoding, stdinText, item) {
             , "Int", 1
             , "UInt", creationFlags
             , "Ptr", 0
-            , "Str", A_WorkingDir
+            , "Str", RmtPaths.Working()
             , "Ptr", si.Ptr
             , "Ptr", pi.Ptr
             , "Int")
@@ -700,7 +701,7 @@ _RunCommand(commandLine, showWindow, encoding, stdinText, &stdout, &stderr, item
         NumPut("Ptr", stdoutWr, si, (A_PtrSize = 8) ? 88 : 60)
         NumPut("Ptr", stderrWr, si, (A_PtrSize = 8) ? 96 : 64)
         creationFlags := showWindow ? 0 : CREATE_NO_WINDOW
-        if !DllCall("Kernel32\CreateProcessW", "Ptr", 0, "Str", commandLine, "Ptr", 0, "Ptr", 0, "Int", 1, "UInt", creationFlags, "Ptr", 0, "Str", A_WorkingDir, "Ptr", si.Ptr, "Ptr", pi.Ptr, "Int")
+        if !DllCall("Kernel32\CreateProcessW", "Ptr", 0, "Str", commandLine, "Ptr", 0, "Ptr", 0, "Int", 1, "UInt", creationFlags, "Ptr", 0, "Str", RmtPaths.Working(), "Ptr", si.Ptr, "Ptr", pi.Ptr, "Int")
             throw Error("CreateProcessW failed. LastError=" A_LastError)
         hProcess := NumGet(pi, 0, "Ptr")
         hThread := NumGet(pi, A_PtrSize, "Ptr")
@@ -1800,7 +1801,7 @@ SendBGMouseButton(hwnd, button, down, point, tableItem, index, doubleClick := fa
 ShowBGMouseCursor(hwnd, posX, posY) {
     static cursorGui := ""
     static hideTimer := 0
-    imgPath := A_ScriptDir "\Images\Soft\CuteBunnyCuser.png"
+    imgPath := RmtPaths.Script("Images\Soft\CuteBunnyCuser.png")
     if (!FileExist(imgPath))
         return
     try WinGetClientPos(&clientX, &clientY, , , "ahk_id " hwnd)
@@ -2308,7 +2309,7 @@ ApplyBootStartRegistry(enable) {
         return !IsBootStart()
 
     regPath := "HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run"
-    cmd := '"' A_ScriptFullPath '" -min'
+    cmd := '"' RmtPaths.ScriptFile '" -min'
     if (MainSoftData.IsAdminStart)
         cmd .= " -admin"
     try {
@@ -2924,12 +2925,12 @@ OnScreenShot(tableItem, cmd, index) {
         return
     }
 
-    baseDir := ProjectRootDir "\Setting\" MySoftData.CurSettingName "\Images\TempShot"
+    baseDir := RmtPaths.Profile(MySoftData.CurSettingName, "Images\TempShot")
     if (!DirExist(baseDir))
         try DirCreate(baseDir)
     if (!DirExist(baseDir)) {
         ; 安装目录（如 Program Files）无写权限时，回退到软件目录 Cache\（不用 %TEMP%，部分账户无权限）
-        baseDir := RmtCacheDir() "\RMT_TempShot\" MySoftData.CurSettingName
+        baseDir := RmtPaths.Cache("RMT_TempShot\" MySoftData.CurSettingName)
         ShotDebugLog(Format("主 TempShot 目录不可用，回退到：{}", baseDir))
         if (!DirExist(baseDir))
             try DirCreate(baseDir)
@@ -2945,7 +2946,7 @@ OnScreenShot(tableItem, cmd, index) {
         fileName := GetNextImageSerial(baseDir) ".png"
     }
 
-    filePath := baseDir "\" fileName
+    filePath := RmtPaths.Join(baseDir, fileName)
     ShotDebugLog(Format("截图将保存到：{}", filePath))
 
     ocvReason := OpenCvEnsure()

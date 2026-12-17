@@ -26,7 +26,7 @@ LangCmdKeyArr := [
     "插入到当前宏", "触发", "暂停", "取消暂停", "终止", "制表符", "弹窗", "状态", "选择", "单选", "多选", "选择文件", "选择目录", "文本文件", "继续", "继续&取消", "继续&终止&暂停",
     "自动继续", "自动终止", "自动暂停", "等待结束",
     "暂停当前宏", "暂停所有宏", "终止当前宏", "终止所有宏", "读取全部内容", "逐行读取", "指定行", "单元格", "指定列", "指定区域-行",
-    "指定区域-列", "网络请求", "浏览器", "控件信息", "控件操作", "AI判断", "YOLO检测", "JSON", "表单", "原始文本", "文件读写", "Excel", "读取文件", "写入文件", "读取文本文件", "写入文本文件",
+    "指定区域-列", "网络请求", "浏览器", "控件信息", "控件操作", "AI判断", "YOLO", "JSON", "表单", "原始文本", "文件读写", "Excel", "读取文件", "写入文件", "读取文本文件", "写入文本文件",
     "发送内容", "粘贴内容", "临时提示", "指令窗口", "软件弹窗", "系统语音", "复制到剪切板",
     "识别语言", "使用 Windows 内置 OCR，需安装系统识别语言。", "Windows OCR 不可用，请检查系统 OCR 语言组件。",
     "翻译", "翻译编辑器", "来源", "内容", "目标语言", "引擎", "术语表", "固定文本",
@@ -37,7 +37,7 @@ LangCmdKeyArr := [
     "支持多档统一多语言模型。",
     "建议16GB显存+32GB内存", "本地模型", "本地推理组件", "视觉模型", "建议8GB显存+8GB内存", "建议12GB显存+16GB内存", "本地模型免 API Key，首次使用自动下载推理组件。", "请先在“模型”页下载本地 AI 模型。", "本地 AI 模型需要 64 位 Windows。", "本地推理组件未就绪，请在下载管理中重试。", "本地推理组件下载失败，请在下载管理中重试。", "本地推理组件校验失败，请删除下载任务后重试。", "本地视觉模型未下载。", "正在准备本地推理组件", "正在加载本地模型", "本地推理组件或模型文件缺失，请重新下载。", "本地模型加载超时，请检查可用内存和显存。", "本地模型启动失败，请检查模型文件与运行组件。",
     "自动（50种语言）", "高精度模型，统一识别50种语言", "均衡模型，统一识别50种语言", "当前模型", "使用模型",
-    "自动（49种语言）", "请在 OCR 页下载识别语言包。", "统一识别49种语言，不含日语", "YOLO 模型与推理组件，一次下载即可使用", "Tesseract 识别语言包", "使用已下载的 Tesseract 语言包识别。", "语言列表随引擎切换；新增语言包后重新打开设置。",
+    "自动（49种语言）", "请在 OCR 页下载识别语言包。", "统一识别49种语言，不含日语", "Tesseract 识别语言包", "使用已下载的 Tesseract 语言包识别。", "语言列表随引擎切换；新增语言包后重新打开设置。",
     "扩展", "扩展与下载", "全部", "模型", "其他", "驱动", "翻译模型", "视觉推理组件，模型需自行导入", "打开下载缓存", "下载大小", "已占用", "下载大小暂不可用",
     "获取版本更新、若小兔、扩展下载", "更新、若小兔与扩展下载", "请在“设置”中勾选“在线功能”后使用扩展下载。", "在线功能未开启，是否开启在线功能并下载？",
     "共 {} 项扩展，已安装 {} 项", "扩展解压失败，请重试", "语音模型", "核心组件", "键鼠输入", "提示音", "虚拟手柄", "界面引擎", "图像识别与抓图", "OCR（RapidOCR）", "OCR（Tesseract）", "键鼠驱动", "YOLO 视觉检测", "本地翻译组件", "界面图标",
@@ -59,11 +59,11 @@ LanguageOptionXaml(key, label, flag := "") {
     if (SubStr(label, 1, 1) == "{")
         label := "{}" label
     attrs := ' Tag="' key '" TextSearch.Text="' label '"'
-    path := LangDir "\Flags\" flag ".png"
+    path := RmtPaths.Join(LangDir, "Flags\" flag ".png")
     if (flag == "" || !FileExist(path))
         return '<ComboBoxItem' attrs ' Content="' label '"/>'
     return '<ComboBoxItem' attrs '><StackPanel Orientation="Horizontal">'
-        . '<Image Width="20" Height="14" Margin="0,0,7,0" Source="' EscapeXamlXml(StrReplace(path, "\", "/")) '"/>'
+        . '<Image Width="20" Height="14" Margin="0,0,7,0" Source="' EscapeXamlXml(RmtPaths.ImageSource(path)) '"/>'
         . '<TextBlock VerticalAlignment="Center" Foreground="{DynamicResource InputText}" Text="' label '"/></StackPanel></ComboBoxItem>'
 }
 
@@ -78,11 +78,11 @@ LangInitSetting() {
     }
     for name in officialNames {
         MainSoftData.LangArr.Push(name)
-        if (FileExist(LangDir "\" name ".txt"))
+        if (FileExist(RmtPaths.Join(LangDir, name ".txt")))
             LangMap[name] := 1
     }
     if (DirExist(LangDir)) {
-        loop files, LangDir "\*.txt" {
+        loop files, RmtPaths.Join(LangDir, "*.txt") {
             SplitPath A_LoopFileName, &OutFileName, &OutDir, &OutExtension, &OutNameNoExt, &OutDrive
             if (OutNameNoExt == "简中" || OutNameNoExt == "中文")
                 continue
@@ -107,7 +107,7 @@ LangInitSetting() {
 }
 
 EnsureLanguageResource(language, owner := 0) {
-    if (language == "简中" || !RmtAssetMissing(LangDir "\" language ".txt"))
+    if (language == "简中" || !RmtAssetMissing(RmtPaths.Join(LangDir, language ".txt")))
         return true
     languages := OfficialLanguages()
     if (!languages.Has(language) || !languages[language].HasOwnProp("entry"))
@@ -117,9 +117,9 @@ EnsureLanguageResource(language, owner := 0) {
     if (url == "")
         return false
     info := languages[language]
-    files := [{fullPath: LangDir "\" language ".txt", entry: info.entry}]
-    if (info.flag != "" && RmtAssetMissing(LangDir "\Flags\" info.flag ".png"))
-        files.Push({fullPath: LangDir "\Flags\" info.flag ".png", entry: "Flags/" info.flag ".png"})
+    files := [{fullPath: RmtPaths.Join(LangDir, language ".txt"), entry: info.entry}]
+    if (info.flag != "" && RmtAssetMissing(RmtPaths.Join(LangDir, "Flags\" info.flag ".png")))
+        files.Push({fullPath: RmtPaths.Join(LangDir, "Flags\" info.flag ".png"), entry: "Flags/" info.flag ".png"})
     try result := RmtProgress.Run(GetLang("语言包"), GetLang("准备下载"), (pg) => DownloadRmtAssetBundle(url, files, pg), owner)
     catch as error {
         RmtDialog.Info(error.Message, GetLang("语言包"), owner)
@@ -215,7 +215,7 @@ InstalledLanguageMaps(keys) {
                 missing[key] := true
         }
         if (missing.Count) {
-            loop files, LangDir "\*.txt" {
+            loop files, RmtPaths.Join(LangDir, "*.txt") {
                 if (A_LoopFileName == "简中.txt" || A_LoopFileName == "中文.txt")
                     continue
                 path := A_LoopFileFullPath
@@ -235,7 +235,7 @@ InstalledLanguageMaps(keys) {
     }
     if (!cache.Has(LangDir)) {
         maps := []
-        loop files, LangDir "\*.txt" {
+        loop files, RmtPaths.Join(LangDir, "*.txt") {
             if (A_LoopFileName == "简中.txt" || A_LoopFileName == "中文.txt")
                 continue
             try maps.Push(ReadLanguageFile(A_LoopFileFullPath))
@@ -362,7 +362,7 @@ CommandNames() {
         "移动", "鼠标", "移动Pro", "鼠标移动", "鼠标移动Pro", "增量移动", "输出", "提示", "运行", "运行Pro",
         "循环", "宏操作", "变量", "变量提取", "如果", "如果Pro", "运算", "RMT指令", "后台鼠标", "后台按键",
         "文本处理", "数组", "输入", "等待", "等待确定", "时间", "倒计时", "按键检测", "窗口管理", "窗口信息",
-        "调整窗口", "窗口操作", "进程管理", "注释", "区块注释", "抓图", "网络请求", "浏览器", "控件信息", "控件操作", "AI判断", "YOLO检测",
+        "调整窗口", "窗口操作", "进程管理", "注释", "区块注释", "抓图", "网络请求", "浏览器", "控件信息", "控件操作", "AI判断", "YOLO",
         "文件读写", "Excel", "图形节点", "图形开始节点", "Timing", "流程跳转", "翻译"
     ]
     return names
@@ -380,6 +380,8 @@ CommandLanguageIndex(reset := false) {
         "File I/O", "文件读写", "Datei I/O", "文件读写", "Archivo I/O", "文件读写", "Dossier I/O", "文件读写",
         "Dosya okuma/yazma", "文件读写", "檔案讀寫", "文件读写",
         "Window Management", "窗口管理", "Window", "窗口管理", "視窗管理", "窗口管理")
+    for label in ["YOLO检测", "YOLO檢測", "YOLO Detection", "YOLO-Erkennung", "Detección YOLO", "Détection YOLO", "Rilevamento YOLO", "YOLO Algılama"]
+        keys[label] := "YOLO"
     ; 保持已保存的序列键及旧版翻译可读。
     for label in ["区块", "Block Comment", "Blockkommentar", "Commentaire de bloc", "Commento di blocco", "Comentario de bloque", "Blok Açıklama", "區塊註釋"]
         keys[label] := "区块注释"

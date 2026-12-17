@@ -1267,7 +1267,7 @@ function Copy-YoloKernel {
 
     $srcDir = Join-Path $ProjectRoot "Plugins\YOLO\$Arch"
     if (-not (Test-Path $srcDir)) {
-        Write-Log "  [WARN] YOLO 内核未构建：Plugins\YOLO\$Arch（YOLO检测 指令不可用）" "Yellow"
+        Write-Log "  [WARN] YOLO 内核未构建：Plugins\YOLO\$Arch（YOLO 指令不可用）" "Yellow"
         return
     }
     $dlls = Get-ChildItem $srcDir -Filter *.dll -File
@@ -1539,7 +1539,7 @@ function New-RMTAssets {
 
     # YOLO 单包包含当前架构推理组件、默认检测模型及许可证。
     $yoloDir = Join-Path $ProjectRoot "Plugins\YOLO\$Arch"
-    $yoloFiles = @("RMT_YOLO.dll", "onnxruntime.dll", "onnxruntime_providers_shared.dll")
+    $yoloFiles = @("RMT_YOLO.dll", "DirectML.dll", "onnxruntime.dll", "onnxruntime_providers_shared.dll")
     $yoloMissing = @($yoloFiles | Where-Object { -not (Test-Path -LiteralPath (Join-Path $yoloDir $_)) })
     if ($yoloMissing.Count -eq 0) {
         & python (Join-Path $PSScriptRoot 'PrepareYoloResources.py') --arch $Arch --components $yoloDir --output (Join-Path $assetsDir 'Yolo.zip')

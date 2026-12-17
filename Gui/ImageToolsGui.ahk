@@ -12,7 +12,7 @@ class RmtImageTools {
     static WorkDir() {
         static serial := 0
         serial++
-        dir := RmtCacheDir() "\ImageTools\" DllCall("GetCurrentProcessId") "-" A_TickCount "-" serial
+        dir := RmtPaths.Cache("ImageTools\" DllCall("GetCurrentProcessId") "-" A_TickCount "-" serial)
         DirCreate(dir)
         return dir
     }
@@ -803,7 +803,7 @@ class ToolImageGui {
             SetTimer(this._liveTimer, 0)
         this.PreviewPath := ""
         if (restore && IsObject(this.ui) && this.source != "")
-            this.ui.Update("ImageResult", "Source", this.Current())
+            this.ui.Update("ImageResult", "Source", RmtPaths.ImageSource(this.Current()))
     }
 
     RenderLivePreview(*) {
@@ -816,12 +816,12 @@ class ToolImageGui {
                 if (this.PreviewPath == "")
                     return
                 this.PreviewPath := ""
-                this.ui.Update("ImageResult", "Source", this.Current())
+                this.ui.Update("ImageResult", "Source", RmtPaths.ImageSource(this.Current()))
             } else {
-                path := RmtImageTools.WorkDir() "\preview.png"
+                path := RmtPaths.Join(RmtImageTools.WorkDir(), "preview.png")
                 RmtImageTools.Apply(this.Current(), this.mode, options, path)
                 this.PreviewPath := path
-                this.ui.Update("ImageResult", "Source", path)
+                this.ui.Update("ImageResult", "Source", RmtPaths.ImageSource(path))
             }
             ; 变换后按完整结果尺寸适应视口，避免沿用旧平移把旋转后的图片裁掉。
             this.ui.Update("ImageViewport", "FitImage", "")
@@ -959,7 +959,7 @@ class ToolImageGui {
             this.SavePointState()
         }
         this.ClearCanvasEdits()
-        this.ui.Update("ImageResult", "Source", path)
+        this.ui.Update("ImageResult", "Source", RmtPaths.ImageSource(path))
         SplitPath(path, &displayName, , , &baseName)
         if (this.kind == "search") {
             this.originalName := baseName
@@ -1059,7 +1059,7 @@ class ToolImageGui {
         this.busy := true
         try {
             options := this.Options()
-            output := RmtImageTools.WorkDir() "\result." options.format
+            output := RmtPaths.Join(RmtImageTools.WorkDir(), "result." options.format)
             source := this.kind == "compress" ? this.source : this.Current()
             RmtImageTools.Apply(source, this.mode, options, output)
             if (!this.closed)
@@ -1090,7 +1090,7 @@ class ToolImageGui {
         }
         this.ClearCanvasEdits()
         this.ui.Update("ImageViewport", "PreserveImageView", IsObject(viewOrigin) ? viewOrigin.x "," viewOrigin.y : "")
-        this.ui.Update("ImageResult", "Source", path)
+        this.ui.Update("ImageResult", "Source", RmtPaths.ImageSource(path))
         this.ui.Update("BtnImageSave", "IsEnabled", this.mode == "sample" ? "False" : "True")
         if (!this.IsEditor())
             this.ui.Update("ImageStatus", "Text", Format(GetLang("原图 {} KB，结果 {} KB"), Round(FileGetSize(this.source) / 1024, 1), Round(FileGetSize(path) / 1024, 1)))
@@ -1589,7 +1589,7 @@ class ToolImageGui {
                 this.OnPointsApplied(this.canvasPoints, this.canvasSeeds, this.pointTolerance, this.mode)
                 return
             }
-            output := RmtImageTools.WorkDir() "\result.png"
+            output := RmtPaths.Join(RmtImageTools.WorkDir(), "result.png")
             if (this.mode == "crop") {
                 if (!IsObject(this.selection) || this.selection.w < 2 || this.selection.h < 2)
                     throw ValueError(GetLang("拖动框选要保留的区域"))
@@ -1691,10 +1691,10 @@ class ToolImageGui {
             }
             extension := this.kind == "compress" ? "jpg" : ToolImageGui.Formats.Get(this.ui.Query("ImageFormat"), "png")
             quality := extension == "jpg" ? this.ui.Query("ImageQuality") : 80
-            exported := RmtImageTools.WorkDir() "\export." extension
+            exported := RmtPaths.Join(RmtImageTools.WorkDir(), "export." extension)
             RmtImageTools.Apply(this.kind == "compress" ? this.source : this.Current(), "convert", {format:extension, quality:quality}, exported)
             SplitPath(this.source, , &directory, , &name)
-            path := FileSelect("S16", directory "\" name "_edited." extension, GetLang("另存为"), StrUpper(extension) " (*." extension ")")
+            path := FileSelect("S16", RmtPaths.Join(directory, name "_edited." extension), GetLang("另存为"), StrUpper(extension) " (*." extension ")")
             if (path == "")
                 return
             SplitPath(path, , , &chosenExtension)

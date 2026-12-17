@@ -2,7 +2,7 @@
     _FluentPickerXaml() {
         if (A_IsCompiled)
             return ""
-        root := A_WorkingDir "\Main\DevTools\Fluent\"
+        root := RmtPaths.App("Main\DevTools\Fluent\")
         this._fluentSingle := JSON.parse(FileRead(root "candidates.json", "UTF-8"))
         this._fluentSets := [JSON.parse(FileRead(root "series.json", "UTF-8")),
             JSON.parse(FileRead(root "mouse-series.json", "UTF-8")),

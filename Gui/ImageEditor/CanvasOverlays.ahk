@@ -32,7 +32,7 @@
 
     _CreateIgnoreOverlay() {
         this._ignoreOverlaySeq += 1
-        output := RmtCacheDir() "\RMT_fe_ignore_" A_TickCount "_" this._windowToken "_" this._ignoreOverlaySeq ".png"
+        output := RmtPaths.Cache("RMT_fe_ignore_" A_TickCount "_" this._windowToken "_" this._ignoreOverlaySeq ".png")
         bitmap := 0, graphics := 0, maskBrush := 0, clearBrush := 0
         try {
             bitmap := Gdip_CreateBitmap(this.CanvasSide, this.CanvasSide, 0x26200A)
@@ -107,7 +107,7 @@
     _SetIgnoreOverlaySource(path) {
         oldOverlay := this._lastIgnoreOverlay
         this._lastIgnoreOverlay := path
-        source := path == "" ? "" : StrReplace(path, "\", "/")
+        source := path == "" ? "" : RmtPaths.ImageSource(path)
         try this.ui.Update("IgnoreOverlayImg", "Source", source)
         if (oldOverlay != path)
             try FileDelete(oldOverlay)

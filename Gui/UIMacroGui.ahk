@@ -456,7 +456,7 @@ class UIMacroGui {
                 fullIconPath := this.GetFullIconPath(item.icon)
                 if (fullIconPath != "" && FileExist(fullIconPath)) {
                     sp.Add("Image").Name(item.name "_Img")
-                        .Source(fullIconPath).Width(14).Height(14).VerticalAlignment("Center").Margin("0,0,2,0")
+                        .Source(RmtPaths.ImageSource(fullIconPath)).Width(14).Height(14).VerticalAlignment("Center").Margin("0,0,2,0")
                 }
             }
 
@@ -1532,7 +1532,7 @@ class UIMacroGui {
         ballStyle.Add("Style.Triggers").Add("Trigger").Property("IsMouseOver").Value("True")
             .Add("Setter").Property("Effect").Add("Setter.Value").Add("DropShadowEffect")
             .SetProp("Color", hoverShadow).BlurRadius(12).ShadowDepth(1).Opacity("0.65")
-        iconPath := A_ScriptDir "\Images\Soft\rabit.ico"
+        iconPath := RmtPaths.Script("Images\Soft\rabit.ico")
         if (FileExist(iconPath)) {
             ball.Add("Grid", FloatingWindowIconXaml(iconPath))
         } else {
@@ -3184,7 +3184,7 @@ class UIMacroGui {
         if (FileExist(path))
             return path
 
-        fullPath := A_WorkingDir "\Setting\" MySoftData.CurSettingName "\Images\UIIcon\" path
+        fullPath := RmtPaths.Profile(MySoftData.CurSettingName, "Images\UIIcon\" path)
         if (FileExist(fullPath))
             return fullPath
 

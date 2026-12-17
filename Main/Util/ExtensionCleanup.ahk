@@ -3,11 +3,9 @@
 ; 删除以组件清单为边界，同时覆盖跨会话下载缓存、断点与解压工作目录。
 class RmtExtensionCleanup {
     static Full(path) {
-        fullName := Buffer(65536, 0)
-        length := DllCall("GetFullPathNameW", "Str", path, "UInt", 32768, "Ptr", fullName, "Ptr", 0, "UInt")
-        if (!length || length >= 32768 || InStr(path, "*") || InStr(path, "?"))
-            throw Error(GetLang("扩展文件路径无效。"))
-        return RTrim(StrGet(fullName), "\")
+        if (!InStr(path, "*") && !InStr(path, "?"))
+            try return RTrim(RmtPaths.Full(path), "\")
+        throw Error(GetLang("扩展文件路径无效。"))
     }
 
     static CheckPath(path) {
@@ -28,7 +26,7 @@ class RmtExtensionCleanup {
         while (pending.Length) {
             directory := pending.Pop()
             this.CheckPath(directory)
-            Loop Files directory "\*", "FD" {
+            Loop Files RmtPaths.Join(directory, "*"), "FD" {
                 this.CheckPath(A_LoopFileFullPath)
                 if (InStr(A_LoopFileAttrib, "D"))
                     pending.Push(A_LoopFileFullPath)
@@ -82,11 +80,11 @@ class RmtExtensionCleanup {
         if (entry.HasOwnProp("driver") && entry.driver != "viiper") {
             plan.names[entry.driver == "ahi" ? "ahidriver.zip" : "vigem.zip"] := true
             if (entry.driver == "ahi")
-                this.Add(plan, entry.dir "\install-log.txt")
+                this.Add(plan, RmtPaths.Join(entry.dir, "install-log.txt"))
         }
         if (entry.kind == "asset" || entry.kind == "yolo") {
             for arch in ["x64", "x86"] {
-                for prefix in (entry.kind == "yolo" ? ["Yolo_", "Yolo_20261211_"] : ["TesseractOcr_20261203_", "TesseractOcr_"])
+                for prefix in (entry.kind == "yolo" ? ["Yolo_", "Yolo_20261211_", "Yolo_DML_"] : ["TesseractOcr_20261203_", "TesseractOcr_"])
                     plan.names[StrLower(prefix arch ".zip")] := true
             }
         }
@@ -108,7 +106,7 @@ class RmtExtensionCleanup {
                 plan.names[StrLower(parts[-1])] := true
             }
         }
-        for file in this.TreeFiles(RmtCacheDir() "\Downloads") {
+        for file in this.TreeFiles(RmtPaths.Cache("Downloads")) {
             SplitPath(file, &name)
             base := StrLower(RegExReplace(name, "i)(?:\.headers|\.part(?:\.unpacked|\.volume|\.progress)?)$"))
             if (plan.names.Has(base) || (entry.kind == "ai" && plan.lastAi && RegExMatch(base, "^llama-[a-z0-9._-]+-(?:bin-win-)?vulkan-x64\.zip$")))
@@ -128,37 +126,36 @@ class RmtExtensionCleanup {
     }
 
     static WorkDirectories(plan) {
-        global ProjectRootDir
         entry := plan.entry
         if (entry.id == "tesseract")
-            plan.directories.Push(ProjectRootDir "\Cache\TesseractOcr")
+            plan.directories.Push(RmtPaths.App("Cache\TesseractOcr"))
         if (entry.kind == "stt" && SttGui.activeDownload == "") {
-            Loop Files RmtCacheDir() "\rmt-stt-model-*", "D" {
+            Loop Files RmtPaths.Cache("rmt-stt-model-*"), "D" {
                 if (RegExMatch(A_LoopFileName, "^rmt-stt-model-\d+-\d+-\d+$"))
                     plan.directories.Push(A_LoopFileFullPath)
             }
         }
         if (entry.kind == "ai" && plan.lastAi) {
-            plan.directories.Push(AiLocalModels.Dir() "\runtime")
-            Loop Files RmtCacheDir() "\Build\local-ai-*", "D" {
+            plan.directories.Push(RmtPaths.Join(AiLocalModels.Dir(), "runtime"))
+            Loop Files RmtPaths.Cache("Build\local-ai-*"), "D" {
                 if (RegExMatch(A_LoopFileName, "^local-ai-\d+-\d+$"))
                     plan.directories.Push(A_LoopFileFullPath)
             }
         }
-        Loop Files RmtCacheDir() "\Build\assets-*", "D" {
-            marker := A_LoopFileFullPath "\.rmt-archive"
+        Loop Files RmtPaths.Cache("Build\assets-*"), "D" {
+            marker := RmtPaths.Join(A_LoopFileFullPath, ".rmt-archive")
             if (FileExist(marker) && plan.names.Has(StrLower(Trim(FileRead(marker, "UTF-8")))))
                 plan.directories.Push(A_LoopFileFullPath)
         }
         ; 兼容旧版留在项目根目录的解压现场，仅处理所属进程已退出且内容匹配清单的目录。
-        Loop Files ProjectRootDir "\.rmt-assets-*", "D" {
+        Loop Files RmtPaths.App(".rmt-assets-*"), "D" {
             if (!RegExMatch(A_LoopFileName, "^\.rmt-assets-(\d+)-\d+-\d+$", &match) || ProcessExist(Integer(match[1])))
                 continue
             expected := Map(), matched := false, foreign := false
             for file in entry.files
                 expected[StrLower(file.entry)] := true
             for path in this.TreeFiles(A_LoopFileFullPath) {
-                relative := SubStr(path, StrLen(A_LoopFileFullPath) + 2)
+                relative := RmtPaths.RelativeTo(path, A_LoopFileFullPath)
                 if (!expected.Has(StrLower(relative)))
                     foreign := true
                 else
@@ -189,23 +186,22 @@ class RmtExtensionCleanup {
     }
 
     static Prune(path) {
-        global ProjectRootDir
         SplitPath(path, , &directory)
-        boundaries := [this.Full(ProjectRootDir "\Plugins"), this.Full(RmtCacheDir())]
+        boundaries := [this.Full(RmtPaths.App("Plugins")), this.Full(RmtPaths.Cache())]
         while (directory != "") {
             allowed := false
             for boundary in boundaries
-                if (InStr(StrLower(directory), StrLower(boundary "\")) == 1)
+                if (RmtPaths.Contains(boundary, directory, false))
                     allowed := true
             if (!allowed)
                 return
             this.CheckPath(directory)
             if (DirExist(directory)) {
-                Loop Files directory "\*", "FD"
+                Loop Files RmtPaths.Join(directory, "*"), "FD"
                     return
                 DirDelete(directory)
             }
-            SplitPath(directory, , &directory)
+            directory := RmtPaths.Parent(directory)
         }
     }
 
@@ -220,7 +216,7 @@ class RmtExtensionCleanup {
                 FileDelete(path)
         }
         if (plan.entry.HasOwnProp("modelFile")) {
-            target := this.Full(plan.entry.modelDir "\" plan.entry.modelFile)
+            target := this.Full(RmtPaths.Join(plan.entry.modelDir, plan.entry.modelFile))
             for name in YoloModelStore.List()
                 if (StrLower(this.Full(YoloModelStore.ResolvePath(name))) == StrLower(target)) {
                     YoloModelStore.Delete(name)
@@ -247,9 +243,9 @@ class RmtExtensionCleanup {
         for job in RmtDownloadManager.Snapshot()
             if (job.status == "queued" || job.status == "downloading")
                 return
-        root := root == "" ? A_Temp : this.Full(root)
+        root := root == "" ? RmtPaths.Temp() : this.Full(root)
         ownPid := DllCall("GetCurrentProcessId")
-        Loop Files root "\RMT-AssetDownload-*", "D" {
+        Loop Files RmtPaths.Join(root, "RMT-AssetDownload-*"), "D" {
             if (!RegExMatch(A_LoopFileName, "^RMT-AssetDownload-(\d+)$", &match))
                 continue
             pid := Integer(match[1])
@@ -258,13 +254,13 @@ class RmtExtensionCleanup {
             directory := A_LoopFileFullPath
             this.CheckPath(directory)
             for name in ["Download.ps1", "RmtParallelDownload.ps1"] {
-                path := directory "\" name
+                path := RmtPaths.Join(directory, name)
                 this.CheckPath(path)
                 if (FileExist(path))
                     FileDelete(path)
             }
             empty := true
-            Loop Files directory "\*", "FD" {
+            Loop Files RmtPaths.Join(directory, "*"), "FD" {
                 empty := false
                 break
             }

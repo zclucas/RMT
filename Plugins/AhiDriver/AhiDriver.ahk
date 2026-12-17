@@ -1,3 +1,4 @@
+#Include ..\..\Main\Shared\Paths.ahk
 ; AHI Driver Wrapper
 ; Description: 封装 AutoHotInterception 为通用输入驱动
 ; Version: 1.4 (支持键盘+鼠标智能识别)
@@ -43,13 +44,13 @@ global AHI_WheelMap := Map(
 GetAHIPluginDir() {
     if (IsSet(AHIPluginDir) && DirExist(AHIPluginDir))
         return AHIPluginDir
-    cand := A_WorkingDir "\Plugins\AhiDriver\installer"
+    cand := RmtPaths.Working("Plugins\AhiDriver\installer")
     if DirExist(cand)
         return cand
-    cand := A_WorkingDir "\..\Plugins\AhiDriver\installer"
+    cand := RmtPaths.Working("..\Plugins\AhiDriver\installer")
     if DirExist(cand)
         return cand
-    return A_WorkingDir "\Plugins\AhiDriver\installer"
+    return RmtPaths.Working("Plugins\AhiDriver\installer")
 }
 
 ; 读取文件 ProductName（用于判断 keyboard.sys / mouse.sys 是否为 Interception）
@@ -72,9 +73,9 @@ GetFileProductName(path) {
 
 ; 是否已安装完整 Interception 驱动（文件 + UpperFilters 钩子）
 IsInterceptionInstalled() {
-    systemDir := A_WinDir (A_Is64bitOS && A_PtrSize == 4 ? "\Sysnative" : "\System32")
-    kbdSys := systemDir "\drivers\keyboard.sys"
-    mouSys := systemDir "\drivers\mouse.sys"
+    systemDir := RmtPaths.Windows((A_Is64bitOS && A_PtrSize == 4 ? "Sysnative" : "System32"))
+    kbdSys := RmtPaths.Join(systemDir, "drivers\keyboard.sys")
+    mouSys := RmtPaths.Join(systemDir, "drivers\mouse.sys")
     if (GetFileProductName(kbdSys) != "Interception" || GetFileProductName(mouSys) != "Interception")
         return false
 
@@ -113,13 +114,13 @@ ShowInterceptionInstallTip() {
         return false
 
     ahiDir := GetAHIPluginDir()
-    installPs1 := ahiDir "\install.ps1"
+    installPs1 := RmtPaths.Join(ahiDir, "install.ps1")
     if !FileExist(installPs1) {
         RmtDialog.Info(GetLang("未找到 Interception 安装脚本") "`n" installPs1, GetLang("提示"), 48)
         return false
     }
 
-    ps := A_WinDir (A_Is64bitOS && A_PtrSize == 4 ? "\Sysnative" : "\System32") "\WindowsPowerShell\v1.0\powershell.exe"
+    ps := RmtPaths.Windows((A_Is64bitOS && A_PtrSize == 4 ? "Sysnative" : "System32") "\WindowsPowerShell\v1.0\powershell.exe")
     if !FileExist(ps)
         ps := "powershell.exe"
     cmd := Format('"{1}" -NoProfile -ExecutionPolicy Bypass -File "{2}" -Action install -NoPause', ps, installPs1)

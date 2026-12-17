@@ -63,7 +63,7 @@ class CursorOutputTip {
             this.ui.skipFontScale := true
             ; 通过 Source 更新完整加载位图，释放对剪贴板临时文件的占用。
             if (request.isImage)
-                this.ui.Update("TipImage", "Source", request.value)
+                this.ui.Update("TipImage", "Source", RmtPaths.ImageSource(request.value))
             else
                 this.ui.Update("TipText", "Text", request.value)
             try this.ui.Show()

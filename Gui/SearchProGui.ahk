@@ -374,7 +374,7 @@ class SearchProGui {
         saveRow := body.Add("Grid").Grid_Row(5).Grid_ColumnSpan(3).Margin("0,6,0,0")
         saveRow.Cols("*", CmdEditorForm.ColumnGap, "*")
         labelWidth := CmdEditorForm.LabelWidth()
-        resCol := saveRow.Add("Grid").VerticalAlignment("Center").Cols(labelWidth, CmdEditorForm.FieldWidth)
+        resCol := saveRow.Add("Grid").VerticalAlignment("Center").Cols(labelWidth, "*")
         CmdEditorForm.Label(resCol, this.IsAll ? "搜索数量" : "搜索结果").Name("ResultSaveLabel")
             .ToolTip(GetLang("找到时保存 1，未找到时保存 0；留空则不保存。"))
             .VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
@@ -382,7 +382,7 @@ class SearchProGui {
             .IsEditable("True").VerticalAlignment("Center").VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize())
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
-            .Width(CmdEditorForm.FieldWidth).HorizontalAlignment("Left")
+            .HorizontalAlignment("Stretch")
         CmdEditorForm.OutputVariablePlaceholder(resCol, "ResultSaveNameCon", "Res", 1)
         allSaveHost := saveRow.Add("Grid").Grid_Column(2).Name("AllSaveHost")
             .Visibility(this.IsAll ? "Visible" : "Collapsed")
@@ -513,7 +513,7 @@ class SearchProGui {
     _SetImage(path) {
         if (!IsObject(this.ui))
             return
-        this.ui.Update("ImageCon", "Source", path != "" ? StrReplace(path, "\", "/") : "")
+        this.ui.Update("ImageCon", "Source", path != "" ? RmtPaths.ImageSource(path) : "")
     }
 
     ; ---- 多点找图 / 图片处理 ----
@@ -1155,7 +1155,7 @@ class SearchProGui {
         if DllCall("IsClipboardFormatAvailable", "uint", 8) {
             SetTimer(this.CheckClipboardAction, 0)
             imageSerial := GetNextImageSerial()
-            filePath := A_WorkingDir "\Setting\" MySoftData.CurSettingName "\Images\ScreenShot\" imageSerial ".png"
+            filePath := RmtPaths.Profile(MySoftData.CurSettingName, "Images\ScreenShot\" imageSerial ".png")
             if (!SaveClipToBitmap(filePath))
                 return
             this._ResetImageProcessForNewImage()
@@ -1202,7 +1202,7 @@ class SearchProGui {
         if (y1 == y2)
             y2++
         imageSerial := GetNextImageSerial()
-        filePath := A_WorkingDir "\Setting\" MySoftData.CurSettingName "\Images\ScreenShot\" imageSerial ".png"
+        filePath := RmtPaths.Profile(MySoftData.CurSettingName, "Images\ScreenShot\" imageSerial ".png")
         ScreenShot(x1, y1, x2, y2, filePath)
         this._ResetImageProcessForNewImage()
         this._SetImage(filePath)

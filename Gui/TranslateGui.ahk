@@ -94,7 +94,11 @@ class TranslateGui {
         content := this._Row(body, "内容", "Text", GetLang("填写原文，支持文本构造和 {变量}。"), "Top")
             .Add("Border").Grid_Column(1).Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness(1).CornerRadius(3).Add("Grid")
-        this._TextBox(content, "Text", 64).BorderThickness(0).Background("Transparent").Padding("1.5,0,30,3")
+        ; 外层已绘制固定边框，内容模板只承载文本，避免聚焦时再画一圈。
+        input := this._TextBox(content, "Text", 64).Padding("1.5,0,30,3")
+        input.Add("TextBox.Template").Add("ControlTemplate").TargetType("TextBox")
+            .Add("Border").Background("Transparent")
+            .Add("ScrollViewer").Name("PART_ContentHost").Margin("{TemplateBinding Padding}")
         CmdEditorForm.IconButton(content, "BtnEditText", 0xE70F, "文本构造")
             .HorizontalAlignment("Right").VerticalAlignment("Top").Margin("0,3,3,0")
         ; 术语表：存量渲染成标签流（WrapPanel，标签尾部带 ✕ 删除），增删用
@@ -418,7 +422,7 @@ class TranslateGui {
     static MissingRuntimeFiles(missingOnly := true) {
         if (A_PtrSize == 4)
             return []
-        dir := A_WorkingDir "\Plugins\Translate\x64\"
+        dir := RmtPaths.App("Plugins\Translate\x64\")
         files := ["TranslateDll.dll", "llama.dll", "ggml.dll", "ggml-base.dll", "ggml-vulkan.dll"
             , "ggml-cpu-x64.dll", "ggml-cpu-sse42.dll", "ggml-cpu-sandybridge.dll", "ggml-cpu-haswell.dll"
             , "ggml-cpu-skylakex.dll", "ggml-cpu-cannonlake.dll", "ggml-cpu-cascadelake.dll"
@@ -447,7 +451,7 @@ class TranslateGui {
                 return
             urls := [sourceUrl]
         }
-        savePath := A_WorkingDir "\Plugins\Translate\models\" modelName
+        savePath := RmtPaths.App("Plugins\Translate\models\" modelName)
         minBytes := InStr(modelName, "-9B") ? 5000 * 1024 * 1024 : 1200 * 1024 * 1024
         try {
             RmtDownloadManager.Enqueue(Format(GetLang("翻译模型：{}"), modelName),

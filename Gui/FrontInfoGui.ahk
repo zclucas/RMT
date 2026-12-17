@@ -163,7 +163,7 @@ class FrontInfoGui {
             this.sources.Push("宏目标窗口")
             this.sourceModes.Push(5)
         }
-        if (this.scope != "module") {
+        if (this.scope != "module" && this.scope != "tool") {
             this.sources.Push("模块目标窗口")
             this.sourceModes.Push(4)
         }

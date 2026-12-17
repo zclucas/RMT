@@ -12,7 +12,7 @@ sys.dont_write_bytecode = True
 from PrepareOptionalModels import ROOT, prepare
 
 MODEL_PACKAGE = 'YoloModel_yolo26n_ultralytics.zip'
-KERNEL_FILES = ('RMT_YOLO.dll', 'onnxruntime.dll', 'onnxruntime_providers_shared.dll')
+KERNEL_FILES = ('RMT_YOLO.dll', 'DirectML.dll', 'onnxruntime.dll', 'onnxruntime_providers_shared.dll')
 
 
 def build(arch, components, output, model_archive=None):

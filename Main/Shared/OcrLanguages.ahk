@@ -7,7 +7,7 @@ class OcrLanguages {
 
     static InstalledTesseract() {
         languages := []
-        loop files GetProjectRoot() "\Plugins\TesseractOcr\tessdata\*.traineddata" {
+        loop files RmtPaths.App("Plugins\TesseractOcr\tessdata\*.traineddata") {
             SplitPath(A_LoopFileName, , , , &code)
             if (code != "osd" && code != "equ" && A_LoopFileSize > 0)
                 languages.Push(code)
@@ -25,7 +25,7 @@ class OcrLanguages {
                 for code in this.InstalledTesseract()
                     choices.Push({key: code, label: GetLang(this.Tesseract.Get(code, code))})
                 selected := MainSoftData.TesseractOcrLanguage
-                if (selected != "" && !FileExist(GetProjectRoot() "\Plugins\TesseractOcr\tessdata\" selected ".traineddata"))
+                if (selected != "" && !FileExist(RmtPaths.App("Plugins\TesseractOcr\tessdata\" selected ".traineddata")))
                     choices.Push({key: selected, label: GetLang(this.Tesseract.Get(selected, selected))})
             case "Windows OCR":
                 for tag in WindowsOcr.LanguageOptions()

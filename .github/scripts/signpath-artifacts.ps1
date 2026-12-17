@@ -80,8 +80,8 @@ function Get-ArtifactSource([string]$Arch, [string]$PackagePath) {
         throw "TimingScheduler architecture mismatch: $PackagePath ($Arch)"
     }
     if ($PackagePath -eq 'Plugins/ShmVar/ShmVar.dll') { return "Plugins/ShmVar/bin/$Arch/ShmVar.dll" }
-    # YOLO 两架构组件均来自各自运行目录，不允许清单跨架构混用。
-    if ($PackagePath -match '^Plugins/YOLO/(x64|x86)/([^/]+\.dll)$') {
+    # YOLO 仅签自建内核，ORT 与 DirectML 保留微软签名。
+    if ($PackagePath -match '^Plugins/YOLO/(x64|x86)/(RMT_YOLO\.dll)$') {
         if ($Matches[1] -cne $Arch) { throw "YOLO source architecture mismatch: $PackagePath ($Arch)" }
         return "Plugins/YOLO/$Arch/" + $Matches[2]
     }

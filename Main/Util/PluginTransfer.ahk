@@ -16,14 +16,14 @@ class RmtPluginTransfer {
         exact["Plugins\AHK-XAML\lib\dep\ahk-xaml.dll"] := true
         exact["Plugins\AHK-XAML\lib\dep\ahk-xaml-wv2.dll"] := true
         for file in SttGui.MissingVoiceExtensionFiles(false)
-            exact[SubStr(file.fullPath, StrLen(A_WorkingDir) + 2)] := true
+            exact[RmtPaths.RelativeTo(file.fullPath, RmtPaths.App())] := true
         RmtExtensionCatalog.Init()
         for entry in RmtExtensionCatalog.entries {
             for file in entry.files
-                exact[SubStr(file.fullPath, StrLen(A_WorkingDir) + 2)] := true
+                exact[RmtPaths.RelativeTo(file.fullPath, RmtPaths.App())] := true
         }
         for file in AiLocalModels.RuntimeFiles()
-            exact[SubStr(file.fullPath, StrLen(A_WorkingDir) + 2)] := true
+            exact[RmtPaths.RelativeTo(file.fullPath, RmtPaths.App())] := true
         exact["Plugins\AI\LICENSE-llama.cpp.txt"] := true
         exact["Plugins\AI\LICENSE-Qwen.txt"] := true
         exact["Plugins\AI\README.md"] := true
@@ -39,14 +39,14 @@ class RmtPluginTransfer {
     static Files(rules) {
         files := Map()
         for path in rules.exact {
-            full := A_WorkingDir "\" path
+            full := RmtPaths.App(path)
             if (!RmtAssetMissing(full))
                 files[StrLower(path)] := {path: path, source: full}
         }
         for dir in rules.trees {
-            loop files, A_WorkingDir "\" dir "\*", "FR" {
+            loop files, RmtPaths.App(dir "\*"), "FR" {
                 if (RegExMatch(A_LoopFileName, "i)\.(onnx|traineddata|gguf|bin|model|txt|md|json|yaml|yml|tokens|vocab)$") && !RmtAssetMissing(A_LoopFileFullPath)) {
-                    path := SubStr(A_LoopFileFullPath, StrLen(A_WorkingDir) + 2)
+                    path := RmtPaths.RelativeTo(A_LoopFileFullPath, RmtPaths.App())
                     files[StrLower(path)] := {path: path, source: A_LoopFileFullPath}
                 }
             }
@@ -58,9 +58,9 @@ class RmtPluginTransfer {
             dirs[dir] := true
         }
         for dir in dirs {
-            loop files, dir "\*", "F" {
+            loop files, RmtPaths.Join(dir, "*"), "F" {
                 if (RegExMatch(A_LoopFileName, "i)^(?:.*(?:LICENSE|COPYING|NOTICE|README).*)\.(txt|md)$")) {
-                    path := SubStr(A_LoopFileFullPath, StrLen(A_WorkingDir) + 2)
+                    path := RmtPaths.RelativeTo(A_LoopFileFullPath, RmtPaths.App())
                     files[StrLower(path)] := {path: path, source: A_LoopFileFullPath}
                 }
             }
@@ -81,7 +81,7 @@ class RmtPluginTransfer {
             folder := DirSelect(, , GetLang("选择扩展包保存目录"))
             if (folder == "")
                 return
-            path := folder "\RMT-Plugins.zip"
+            path := RmtPaths.Join(folder, "RMT-Plugins.zip")
             overwrite := !!FileExist(path)
             if (overwrite && !RmtDialog.Confirm(GetLang("文件已存在，是否覆盖？"), GetLang("扩展导出"), owner))
                 return
@@ -89,7 +89,7 @@ class RmtPluginTransfer {
             files := this.Files(rules)
             if (!files.Length)
                 throw Error(GetLang("未找到可导出的本地扩展。"))
-            this.Run({mode: "export", root: A_WorkingDir, archive: path, overwrite: overwrite, rules: rules, files: files}, GetLang("扩展导出"), owner)
+            this.Run({mode: "export", root: RmtPaths.App(), archive: path, overwrite: overwrite, rules: rules, files: files}, GetLang("扩展导出"), owner)
             RmtDialog.Info(GetLang("扩展导出完成。") "`n" path, GetLang("扩展导出"), owner)
         } catch as err
             this.Error(err, owner)
@@ -107,7 +107,7 @@ class RmtPluginTransfer {
             SplitPath(path, &name)
             if (StrLower(name) != "rmt-plugins.zip")
                 throw Error(GetLang("只能选择 RMT-Plugins.zip 文件。"))
-            result := this.Run({mode: "import", root: A_WorkingDir, archive: path, rules: this.Rules()}, GetLang("扩展导入"), owner)
+            result := this.Run({mode: "import", root: RmtPaths.App(), archive: path, rules: this.Rules()}, GetLang("扩展导入"), owner)
             RmtDriverCatalog.checkedAt := 0
             message := GetLang("扩展导入完成，重启 RMT 后生效。")
             if (result.drivers)
@@ -121,22 +121,22 @@ class RmtPluginTransfer {
     static Run(job, title, owner) {
         job.arch := A_PtrSize == 8 ? "x64" : "x86"
         job.version := RMT_VERSION
-        work := RMTLogBuildDir() "\PluginTransfer-" A_Now "-" A_TickCount "-" Random(100000, 999999)
+        work := RmtPaths.Join(RMTLogBuildDir(), "PluginTransfer-" A_Now "-" A_TickCount "-" Random(100000, 999999))
         DirCreate(work)
-        script := work "\PluginTransfer.ps1"
+        script := RmtPaths.Join(work, "PluginTransfer.ps1")
         FileInstall("Main\Util\PluginTransfer.ps1", script, true)
-        FileAppend(JSON.stringify(job, 0), work "\job.json", "UTF-8")
+        FileAppend(JSON.stringify(job, 0), RmtPaths.Join(work, "job.json"), "UTF-8")
         progress := RmtProgress(title, GetLang("正在处理扩展文件…"), owner)
         pid := 0
         try {
             progress.Show()
-            ps := A_WinDir "\System32\WindowsPowerShell\v1.0\powershell.exe"
-            Run('"' ps '" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' script '" -JobPath "' work '\job.json"', work, "Hide", &pid)
+            ps := RmtPaths.Windows("System32\WindowsPowerShell\v1.0\powershell.exe")
+            Run('"' ps '" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' script '" -JobPath "' RmtPaths.Join(work, "job.json") '"', work, "Hide", &pid)
             while (ProcessExist(pid))
                 Sleep(100)
-            if (!FileExist(work "\success"))
-                throw Error(FileExist(work "\error.txt") ? FileRead(work "\error.txt", "UTF-8") : GetLang("扩展处理失败，请检查文件是否被占用。"))
-            return JSON.parse(FileRead(work "\success", "UTF-8"), , false)
+            if (!FileExist(RmtPaths.Join(work, "success")))
+                throw Error(FileExist(RmtPaths.Join(work, "error.txt")) ? FileRead(RmtPaths.Join(work, "error.txt"), "UTF-8") : GetLang("扩展处理失败，请检查文件是否被占用。"))
+            return JSON.parse(FileRead(RmtPaths.Join(work, "success"), "UTF-8"), , false)
         } finally progress.Close()
     }
 

@@ -116,7 +116,7 @@ UiScaleFromLegacyFontSize(value) {
 GetThemesPath() {
     if (IsSet(ThemesPath) && ThemesPath != "")
         return ThemesPath
-    return A_WorkingDir "\Setting\themes.toml"
+    return RmtPaths.App("Setting\themes.toml")
 }
 
 ; 设置页暂存、主题窗口确定后落盘；字体与控件共用一个缩放因子。

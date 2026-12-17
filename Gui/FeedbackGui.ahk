@@ -507,12 +507,12 @@ class FeedbackGui {
 
     ; 静默存剪贴板位图：SaveClipToBitmap 会弹 RMTErrorShow，这里自己用 GDI+ 存到临时目录
     _SaveClipImage() {
-        dir := RmtCacheDir() "\RMTFeedback"
+        dir := RmtPaths.Cache("RMTFeedback")
         if (!DirExist(dir))
             try DirCreate(dir)
         if (!DirExist(dir))
             return ""
-        path := dir "\" FormatTime(A_Now, "yyyyMMdd-HHmmss") "-" A_MSec ".png"
+        path := RmtPaths.Join(dir, FormatTime(A_Now, "yyyyMMdd-HHmmss") "-" A_MSec ".png")
         pBitmap := 0
         try pBitmap := Gdip_CreateBitmapFromClipboard()
         if (!pBitmap)
@@ -606,11 +606,11 @@ class FeedbackGui {
         name := MySoftData.CurSettingName
         if (!Compat_IsSettingName(name))
             throw Error(GetLang("当前配置名称无效"))
-        folder := A_WorkingDir "\Setting\" name
+        folder := RmtPaths.Profile(name)
         this._SetStatus(GetLang("正在打包当前配置…"))
-        cache := A_WorkingDir "\Cache\Feedback"
+        cache := RmtPaths.App("Cache\Feedback")
         DirCreate(cache)
-        this._configAttachmentPath := cache "\RMT-feedback-" DllCall("GetCurrentProcessId", "UInt") "-" A_TickCount "-" Random(1000,9999) ".rmt"
+        this._configAttachmentPath := RmtPaths.Join(cache, "RMT-feedback-" DllCall("GetCurrentProcessId", "UInt") "-" A_TickCount "-" Random(1000,9999) ".rmt")
         FolderPackager.PackFolder(folder, this._configAttachmentPath, "", "", false, true)
         this._uploads.Push({path: this._configAttachmentPath, alt: name ".rmt", raw: "", url: "", failed: false})
     }

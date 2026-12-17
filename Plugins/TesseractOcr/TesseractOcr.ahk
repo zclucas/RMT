@@ -1,4 +1,5 @@
-﻿#Requires AutoHotkey v2.0
+﻿#Include ..\..\Main\Shared\Paths.ahk
+#Requires AutoHotkey v2.0
 
 ; Tesseract C API；返回与 RapidOcr 相同的行文本及四角坐标。
 class TesseractOcr {
@@ -9,20 +10,20 @@ class TesseractOcr {
     __New(root, language := "chi_sim+eng") {
         this.language := language
         this.root := root
-        dir := root "\Plugins\TesseractOcr"
-        bin := dir (A_PtrSize == 8 ? "\x64" : "\x86")
+        dir := RmtPaths.Join(root, "Plugins\TesseractOcr")
+        bin := RmtPaths.Join(dir, A_PtrSize == 8 ? "x64" : "x86")
         for lang in StrSplit(language, "+")
-            if !FileExist(dir "\tessdata\" lang ".traineddata")
+            if !FileExist(RmtPaths.Join(dir, "tessdata\" lang ".traineddata"))
                 throw Error("Tesseract OCR 缺少语言模型：" lang ".traineddata")
         try {
-            this.leptModule := DllCall("LoadLibraryEx", "str", bin "\leptonica-1.82.0.dll", "ptr", 0, "uint", 8, "ptr")
-            this.tessModule := DllCall("LoadLibraryEx", "str", bin "\tesseract50.dll", "ptr", 0, "uint", 8, "ptr")
+            this.leptModule := DllCall("LoadLibraryEx", "str", RmtPaths.Join(bin, "leptonica-1.82.0.dll"), "ptr", 0, "uint", 8, "ptr")
+            this.tessModule := DllCall("LoadLibraryEx", "str", RmtPaths.Join(bin, "tesseract50.dll"), "ptr", 0, "uint", 8, "ptr")
             if (!this.leptModule || !this.tessModule)
                 throw Error("Tesseract OCR 插件加载失败，请检查插件与 VC++ 运行库。")
             this.ptr := DllCall(this.Tess("TessBaseAPICreate"), "cdecl ptr")
             if !this.ptr
                 throw Error("Tesseract OCR 创建失败。")
-            path := this.NativePath(dir "\tessdata")
+            path := this.NativePath(RmtPaths.Join(dir, "tessdata"))
             if DllCall(this.Tess("TessBaseAPIInit2"), "ptr", this.ptr, "astr", path, "astr", language, "int", 1, "cdecl int")
                 throw Error("Tesseract OCR 模型初始化失败。")
             ; 屏幕中分散的文本，无需方向检测模型。
@@ -106,7 +107,7 @@ class TesseractOcr {
         ; 复用 OpenCV 的导出接口，不依赖 cv::Mat 的内部布局。
         name := Buffer(520, 0)
         ; 临时 bmp 放软件目录 Cache\，不用 %TEMP%（部分用户账户无写权限）
-        cacheDir := this.root "\Cache\TesseractOcr"
+        cacheDir := RmtPaths.Join(this.root, "Cache\TesseractOcr")
         try if (!DirExist(cacheDir))
             DirCreate(cacheDir)
         if !DllCall("GetTempFileName", "str", cacheDir, "str", "rmt", "uint", 0, "ptr", name)
@@ -116,7 +117,7 @@ class TesseractOcr {
         try {
             ; OpenCV 此接口使用 ANSI 路径；短路径保证中文用户目录可用。
             SplitPath(path, &fileName)
-            path := this.NativePath(cacheDir) "\" fileName
+            path := RmtPaths.Join(this.NativePath(cacheDir), fileName)
             if !DllCall("RMT_OpenCV.dll\SaveMatToFile", "ptr", mat, "astr", path, "cdecl int")
                 throw Error("Tesseract OCR 无法转换窗口截图。")
             return this.ocr_from_file(path, param, allresult)

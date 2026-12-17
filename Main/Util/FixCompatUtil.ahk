@@ -11,7 +11,7 @@
 
 ; 配置格式版本独立于 RMPK 容器版本和软件构建版本。
 Compat_CurrentVersion() => "1.3.12"
-Compat_VersionFile(dir) => dir "\RmtVersion.toml"
+Compat_VersionFile(dir) => RmtPaths.Join(dir, "RmtVersion.toml")
 
 Compat_ReadVersion(dir) {
     path := Compat_VersionFile(dir)
@@ -23,7 +23,7 @@ Compat_ReadVersion(dir) {
         ; AppVersion 是软件构建号，仅由启动检查比较，不作为配置格式号。
     }
     ; 1.2.2 没有版本清单，使用 INI。无版本 TOML 不进入旧版语义转换。
-    return FileExist(dir "\MacroFile.ini") || FileExist(dir "\MainSettings.ini") ? "1.2.2" : ""
+    return FileExist(RmtPaths.Join(dir, "MacroFile.ini")) || FileExist(RmtPaths.Join(dir, "MainSettings.ini")) ? "1.2.2" : ""
 }
 
 Compat_WriteVersion(dir, version) {
@@ -40,14 +40,20 @@ Compat_FlushProfile(dir) {
     UIMacroPanelStore.FlushDir(dir)
 }
 
+Compat_FlushSettingsTree(root) {
+    Compat_FlushProfile(root)
+    loop files, RmtPaths.Join(root, "*"), "D"
+        Compat_FlushProfile(A_LoopFileFullPath)
+}
+
 ; 只缓存已安装方案启动时的两项幂等迁移。导入、校准、跨版本升级始终全量检查。
 ; 规则在同一预览版内变更时递增修订号，语言包会影响旧变量名的识别。
 Compat_StartupSnapshot(dir) {
     signature := dir "|" RMT_VERSION "|" Compat_CurrentVersion() "|1|" MainSoftData.Lang
-    loop files, LangDir "\*.txt"
+    loop files, RmtPaths.Join(LangDir, "*.txt")
         signature .= "|" A_LoopFileName ":" RmtDownloadManager.FileSha256(A_LoopFileFullPath)
     files := Map()
-    loop files, dir "\*.toml"
+    loop files, RmtPaths.Join(dir, "*.toml")
         files[A_LoopFileName] := RmtDownloadManager.FileSha256(A_LoopFileFullPath)
     return Map("Context", Map("Signature", signature), "Files", files)
 }
@@ -67,7 +73,7 @@ Compat_StartupChecks(dir, cache, &snapshot) {
 }
 
 Compat_UpgradeDir(dir, installed := false, imagePaths := unset, startup := false) {
-    dir := ResolvePathNoDotDot(dir)
+    dir := RmtPaths.Clean(dir)
     Compat_FlushProfile(dir)
     version := Compat_ReadVersion(dir)
     upgradePreview := installed && version == "1.3.6"
@@ -78,7 +84,7 @@ Compat_UpgradeDir(dir, installed := false, imagePaths := unset, startup := false
     upgradeKeys := version == "1.3.11" || version == "1.3"
     if (version != "" && version != "1.2.2" && version != Compat_CurrentVersion() && !upgradePreview && !upgradeMove && !upgradeControls && !upgradeOperands && !upgradeAssignments && !upgradeKeys)
         throw Error("不支持直接升级配置版本 " version "。请选择 RMT 1.2.2 的配置，或使用当前版本导出的配置。")
-    loop files, dir "\*.toml" {
+    loop files, RmtPaths.Join(dir, "*.toml") {
         CfgInvalidate(A_LoopFileFullPath)
         TomlUtil_Invalidate(A_LoopFileFullPath)
     }
@@ -93,7 +99,7 @@ Compat_UpgradeDir(dir, installed := false, imagePaths := unset, startup := false
                 msg .= name ": " err "`n"
             throw Error("配置转换失败：" msg)
         }
-        if (FileExist(dir "\MainSettings.toml"))
+        if (FileExist(RmtPaths.Join(dir, "MainSettings.toml")))
             Compat13_UpgradeSettings(dir)
         ; 1.2 已使用自增宏序号；遗留时间戳在 1.2.2 来源阶段消歧并重绑。
         ; 先建立唯一宏身份，再进行 1.3 指令语义迁移。
@@ -109,7 +115,7 @@ Compat_UpgradeDir(dir, installed := false, imagePaths := unset, startup := false
     ; 同版本预览配置也可能保留旧内置名称；替换幂等，不改变普通文字。
     skip := ""
     if (startup && installed && version == Compat_CurrentVersion() && !changed) {
-        cache := A_WorkingDir "\Cache\Compat\Startup.toml"
+        cache := RmtPaths.App("Cache\Compat\Startup.toml")
         try skip := Compat_StartupChecks(dir, cache, &snapshot)
         catch
             skip := ""
@@ -126,7 +132,7 @@ Compat_UpgradeDir(dir, installed := false, imagePaths := unset, startup := false
         imagePaths.CaseSense := false
     }
     ; 路径搬迁不是版本升级：同版本包导入也需要定位包内图片。
-    loop files, dir "\*.toml" {
+    loop files, RmtPaths.Join(dir, "*.toml") {
         path := A_LoopFileFullPath
         ; 宏表通常只有引用。避免用标量配置层重复解析整份表，转义键保留原检查。
         if (startup && A_LoopFileName == "MacroFile.toml") {
@@ -161,11 +167,11 @@ Compat_UpgradeDir(dir, installed := false, imagePaths := unset, startup := false
 
 ; 启动前只读检查：优先判断配置格式和宏结构；缺少格式号时才参考软件版本。
 Compat_StartupNeedsUpgrade(root) {
-    setting := root "\Setting"
+    setting := RmtPaths.Join(root, "Setting")
     if (!DirExist(setting))
         return false
     dirs := [setting]
-    loop files, setting "\*", "D"
+    loop files, RmtPaths.Join(setting, "*"), "D"
         dirs.Push(A_LoopFileFullPath)
     current := RmtRelease.Version(RMT_VERSION)
     for dir in dirs {
@@ -177,7 +183,7 @@ Compat_StartupNeedsUpgrade(root) {
             if (IsObject(app) && RmtRelease.Compare(app, current) < 0)
                 return true
         }
-        path := dir "\MacroFile.toml"
+        path := RmtPaths.Join(dir, "MacroFile.toml")
         if (!FileExist(path))
             continue
         t := TomlUtil_Read(path)
@@ -205,20 +211,21 @@ Compat_StartupNeedsUpgrade(root) {
 ; 在独立副本升级全部方案；失败时当前 Setting 原样保留。
 Compat_UpgradeInstalledSettings(root) {
     global MacroFile, TimingFile
-    current := root "\Setting"
+    current := RmtPaths.Join(root, "Setting")
     Compat_RejectReparseAncestors(current)
     Compat_CheckPlainTree(current)
-    paths := Compat_StagePaths(root "\SettingOld", "Upgrade-")
+    paths := Compat_StagePaths(RmtPaths.Join(root, "SettingOld"), "Upgrade-")
     oldMacro := IsSet(MacroFile) ? MacroFile : ""
     oldTiming := IsSet(TimingFile) ? TimingFile : ""
     profiles := []
     try {
+        Compat_FlushSettingsTree(current)
         DirCopy(current, paths.Stage)
         Compat_UpgradeInstalledDir(paths.Stage)
-        loop files, paths.Stage "\*", "D" {
+        loop files, RmtPaths.Join(paths.Stage, "*"), "D" {
             dir := A_LoopFileFullPath
-            if (!FileExist(dir "\MacroFile.ini") && !FileExist(dir "\MacroFile.toml")
-                && !FileExist(dir "\MainSettings.ini") && !FileExist(Compat_VersionFile(dir)))
+            if (!FileExist(RmtPaths.Join(dir, "MacroFile.ini")) && !FileExist(RmtPaths.Join(dir, "MacroFile.toml"))
+                && !FileExist(RmtPaths.Join(dir, "MainSettings.ini")) && !FileExist(Compat_VersionFile(dir)))
                 continue
             profiles.Push(A_LoopFileName)
             Compat_UpgradeInstalledDir(dir)
@@ -237,8 +244,8 @@ Compat_UpgradeInstalledSettings(root) {
 Compat_UpgradeInstalledDir(dir) {
     global MacroFile, TimingFile
     Compat_UpgradeDir(dir, true)
-    MacroFile := dir "\MacroFile.toml"
-    TimingFile := dir "\TimingFile.toml"
+    MacroFile := RmtPaths.Join(dir, "MacroFile.toml")
+    TimingFile := RmtPaths.Join(dir, "TimingFile.toml")
     if (FileExist(MacroFile))
         LoadCurMacroSetting()
     Compat_FlushProfile(dir)
@@ -251,10 +258,10 @@ Compat_ConfirmStartupUpgrade(root) {
     if (!Compat_StartupNeedsUpgrade(root))
         return
     ; 此时 XAML 与主窗尚未加载，用原生窗口，语言从旧配置只读取得。
-    main := root "\Setting\MainSettings.toml"
+    main := RmtPaths.Join(root, "Setting\MainSettings.toml")
     MainSoftData.Lang := CfgRead(main, "UserSettings", "Lang", "简中")
-    if (!FileExist(main) && FileExist(root "\Setting\MainSettings.ini"))
-        MainSoftData.Lang := IniRead(root "\Setting\MainSettings.ini", "UserSettings", "Lang", "简中")
+    if (!FileExist(main) && FileExist(RmtPaths.Join(root, "Setting\MainSettings.ini")))
+        MainSoftData.Lang := IniRead(RmtPaths.Join(root, "Setting\MainSettings.ini"), "UserSettings", "Lang", "简中")
     LangInitSetting()
     LangKeysInit()
     message := GetLang("发现旧版配置，是否升级？升级前将自动备份，完成后重启软件。选择否将退出，不修改配置。")
@@ -273,7 +280,7 @@ Compat_ConfirmStartupUpgrade(root) {
 CompatPath(FilePath, Data, imagePaths := unset) {
     if (!IsObject(Data))
         return false
-    SplitPath FilePath, , &settingDir
+    settingDir := RmtPaths.Parent(FilePath)
 
     changed := CompatPathTarget(settingDir, Data, imagePaths?)
     if (ObjHasOwnProp(Data, "SearchTargetArr") && IsObject(Data.SearchTargetArr)) {
@@ -289,17 +296,17 @@ CompatPathTarget(settingDir, Data, imagePaths := unset) {
     if (!IsObject(Data) || !ObjHasOwnProp(Data, "SearchImagePath") || Data.SearchImagePath == "")
         return false
     ; 当前配置内仍有效的图片可以位于任意子目录。
-    path := StrReplace(Data.SearchImagePath, "/", "\")
-    if (!RegExMatch(path, "i)^(?:[a-z]:\\|\\\\)"))
-        path := A_WorkingDir "\" path
-    if (InStr(path, settingDir "\") == 1 && FileExist(path) && !DirExist(path)
+    settingDir := RmtPaths.Clean(settingDir)
+    absolute := RmtPaths.IsAbsolute(RmtPaths.Native(Data.SearchImagePath))
+    path := RmtPaths.Clean(RmtPaths.Resolve(RmtPaths.Root, Data.SearchImagePath))
+    if (RmtPaths.Contains(settingDir, path, false) && FileExist(path) && !DirExist(path)
         && !RegExMatch(path, "i)\\Images\\ScreenShot\\[^.\\]+$"))
         return false
     ; 优先识别配置的资源根，避免把同名配置或安装路径中的 Images 当成资源目录。
     ; 包内相对路径和导入临时目录仍可直接按 Images 定位。
     if (RegExMatch(Data.SearchImagePath, "i)(?:^|[\\/])Setting[\\/][^\\/]+[\\/]Images[\\/](.+)$", &m)
         || RegExMatch(Data.SearchImagePath, "i)(?:^|[\\/])Images[\\/](.+)$", &m)) {
-        newPath := settingDir "\Images\" StrReplace(m[1], "/", "\")
+        newPath := RmtPaths.Join(settingDir, "Images\" m[1])
         if (RegExMatch(m[1], "i)^ScreenShot[\\/][^.\\/]+$")) {
             ; 只重绑本次确实补过后缀的图片，避免误用覆盖导入前残留的同名文件。
             if (IsSet(imagePaths) && imagePaths.Has(newPath))
@@ -320,9 +327,8 @@ CompatPathTarget(settingDir, Data, imagePaths := unset) {
     }
     ; 旧版“选择图片”只记录外部绝对路径。原图尚在时收进配置，导出才会携带。
     ; 变量名/表达式不按文件处理，缺失的原图也不伪造替代路径。
-    if (RegExMatch(Data.SearchImagePath, "i)^(?:[a-z]:[\\/]|\\\\)")
-        && FileExist(Data.SearchImagePath) && !DirExist(Data.SearchImagePath)) {
-        newPath := StoreSearchImage(Data.SearchImagePath, settingDir, true)
+    if (absolute && FileExist(path) && !DirExist(path)) {
+        newPath := StoreSearchImage(path, settingDir, true)
         if (newPath != Data.SearchImagePath) {
             Data.SearchImagePath := newPath
             return true
@@ -340,7 +346,9 @@ Compat_IsSettingName(name) {
 Compat_RejectReparseAncestors(path) {
     while (path != "") {
         FolderPackager._RejectReparsePoint(path)
-        SplitPath path, , &parent
+        if (RmtPaths.IsRoot(path))
+            break
+        parent := RmtPaths.Parent(path)
         if (parent = path)
             break
         path := parent
@@ -352,7 +360,7 @@ Compat_CheckPlainTree(source) {
     dirs := [source]
     while dirs.Length {
         dir := dirs.Pop()
-        loop files, dir "\*", "FD" {
+        loop files, RmtPaths.Join(dir, "*"), "FD" {
             FolderPackager._RejectReparsePoint(A_LoopFileFullPath)
             if (InStr(A_LoopFileAttrib, "D"))
                 dirs.Push(A_LoopFileFullPath)
@@ -363,8 +371,8 @@ Compat_CheckPlainTree(source) {
 Compat_StagePaths(backupRoot, prefix := "Setting") {
     DirCreate(backupRoot)
     nonce := DllCall("GetCurrentProcessId", "UInt") "-" A_TickCount
-    staged := backupRoot "\.import-" nonce
-    backup := backupRoot "\" prefix FormatTime(, "MM月dd日HH-mm-ss") "-" nonce
+    staged := RmtPaths.Join(backupRoot, ".import-" nonce)
+    backup := RmtPaths.Join(backupRoot, prefix FormatTime(, "MM月dd日HH-mm-ss") "-" nonce)
     if (FileExist(staged) || FileExist(backup))
         throw Error(GetLang("配置导入临时目录已存在，请重试"))
     return {Stage: staged, Backup: backup}
@@ -378,9 +386,7 @@ Compat_InstallStagedTree(staged, currentDir, backup, verify, sourceDir := unset)
     installed := false
     try {
         if (DirExist(sourceDir)) {
-            Compat_FlushProfile(sourceDir)
-            loop files, sourceDir "\*", "D"
-                Compat_FlushProfile(A_LoopFileFullPath)
+            Compat_FlushSettingsTree(sourceDir)
             DirMove(sourceDir, backup)
             backedUp := true
         }
@@ -408,20 +414,18 @@ Compat_InstallStagedTree(staged, currentDir, backup, verify, sourceDir := unset)
 Compat_RepairInstalledSettings(root, profiles) {
     ; 升级时收录的图片路径应指向最终目录。
     for name in profiles
-        Compat_UpgradeDir(root "\" name)
+        Compat_UpgradeDir(RmtPaths.Join(root, name))
 }
 
 ; 在独立目录转换所有配置，通过后才替换当前目录，原配置作为可恢复备份保留。
 Compat_ImportSettingsTree(source, currentDir, backupRoot, currentName, report := "", fallbackCount := 0) {
-    source := ResolvePathNoDotDot(source)
-    currentDir := ResolvePathNoDotDot(currentDir)
-    backupRoot := ResolvePathNoDotDot(backupRoot)
-    srcPrefix := StrLower(source "\")
-    curPrefix := StrLower(currentDir "\")
-    if (!DirExist(source) || InStr(srcPrefix, curPrefix) = 1 || InStr(curPrefix, srcPrefix) = 1
-        || InStr(StrLower(backupRoot "\"), srcPrefix) = 1)
+    source := RmtPaths.Clean(source)
+    currentDir := RmtPaths.Clean(currentDir)
+    backupRoot := RmtPaths.Clean(backupRoot)
+    if (!DirExist(source) || RmtPaths.Contains(currentDir, source) || RmtPaths.Contains(source, currentDir)
+        || RmtPaths.Contains(source, backupRoot))
         throw Error(GetLang("请选择与当前配置不同的旧版配置目录"))
-    if (FileExist(source "\MacroFile.ini") || FileExist(source "\MacroFile.toml"))
+    if (FileExist(RmtPaths.Join(source, "MacroFile.ini")) || FileExist(RmtPaths.Join(source, "MacroFile.toml")))
         throw Error(GetLang("需要选择若梦兔软件下的Setting文件"))
     for path in [source, currentDir, backupRoot]
         Compat_RejectReparseAncestors(path)
@@ -433,7 +437,7 @@ Compat_ImportSettingsTree(source, currentDir, backupRoot, currentName, report :=
             report(GetLang("正在复制配置文件"))
         DirCopy(source, staged)
         profiles := []
-        loop files, staged "\*", "D" {
+        loop files, RmtPaths.Join(staged, "*"), "D" {
             if (!Compat_IsSettingName(A_LoopFileName))
                 throw Error(GetLang("配置名不符合文件目录命名规则，请修改") ": " A_LoopFileName)
             profiles.Push(A_LoopFileName)
@@ -446,14 +450,14 @@ Compat_ImportSettingsTree(source, currentDir, backupRoot, currentName, report :=
         for i, name in profiles {
             if (report)
                 report(GetLang("正在转换配置") " " name, Round(100 * (i - 1) / profiles.Length))
-            Compat_UpgradeDir(staged "\" name)
+            Compat_UpgradeDir(RmtPaths.Join(staged, name))
             list .= (list = "" ? "" : "π") name
             if (name = currentName)
                 selected := name
         }
         if (selected = "")
             selected := profiles[1]
-        setting := staged "\MainSettings.toml"
+        setting := RmtPaths.Join(staged, "MainSettings.toml")
         ; 次数属于整套设置。源值缺失时保留当前运行计数，合法的 0 照常迁移。
         macroTotalCount := ReadMacroTotalCount(setting, fallbackCount)
         CfgWrite(macroTotalCount, setting, "UserSettings", "MacroTotalCount")
@@ -479,12 +483,12 @@ Compat_UpgradeUnpackedProfile(dir, names) {
     if (names.Has("MacroFile.ini") && names.Has("MacroFile.toml") && names.Has("RmtVersion.toml")
         && Compat_ReadVersion(dir) == "1.3.4" && Compat_HasDefaultMacroTable(dir, names))
         Compat_WriteVersion(dir, "1.2.2")
-    dir := ResolvePathNoDotDot(dir)
+    dir := RmtPaths.Clean(dir)
     imagePaths := Map()
     imagePaths.CaseSense := false
     for path, original in names {
         if (path != original)
-            imagePaths[dir "\" original] := dir "\" path
+            imagePaths[RmtPaths.Join(dir, original)] := RmtPaths.Join(dir, path)
     }
     return Compat_UpgradeDir(dir, false, imagePaths)
 }
@@ -495,7 +499,7 @@ Compat_HasDefaultMacroTable(dir, names) {
         if (RegExMatch(name, "i)^[^\\]+\.toml$") && name != "MacroFile.toml" && name != "RmtVersion.toml")
             return false
     }
-    root := Cfg_Load(dir "\MacroFile.toml", true)
+    root := Cfg_Load(RmtPaths.Join(dir, "MacroFile.toml"), true)
     defaultKeys := Map("Normal", "k", "Replace", "k", "String", ":?*:AA")
     if (!root.Has("Normal.Module1.Macro1") || !root.Has("String.Module1.Macro1")
         || !root.Has("Replace.Module1.Macro1"))
@@ -519,7 +523,8 @@ Compat_HasDefaultMacroTable(dir, names) {
 Compat_ImportProfilePackage(file, root, backupRoot, name, commit := unset, report := "") {
     if (!Compat_IsSettingName(name))
         throw Error(GetLang("配置名不符合文件目录命名规则，请修改"))
-    dest := root "\" name
+    dest := RmtPaths.Clean(RmtPaths.Join(root, name))
+    backupRoot := RmtPaths.Clean(backupRoot)
     Compat_RejectReparseAncestors(dest)
     Compat_RejectReparseAncestors(backupRoot)
     paths := Compat_StagePaths(backupRoot, "Profile-")
@@ -549,9 +554,9 @@ Compat_RenameProfile(projectDir, oldName, newName, commit) {
 Compat_TransferProfile(projectDir, oldName, newName, commit, rename := false) {
     if (!Compat_IsSettingName(oldName) || !Compat_IsSettingName(newName))
         throw Error(GetLang("配置名不符合文件目录命名规则，请修改"))
-    oldDir := projectDir "\Setting\" oldName
-    newDir := projectDir "\Setting\" newName
-    backupRoot := projectDir "\SettingOld"
+    oldDir := RmtPaths.Join(projectDir, "Setting\" oldName)
+    newDir := RmtPaths.Join(projectDir, "Setting\" newName)
+    backupRoot := RmtPaths.Join(projectDir, "SettingOld")
     if (FileExist(newDir))
         throw Error(GetLang("配置名已存在"))
     for path in [oldDir, newDir, backupRoot]
@@ -563,7 +568,7 @@ Compat_TransferProfile(projectDir, oldName, newName, commit, rename := false) {
         Compat_FlushProfile(oldDir)
         DirCopy(oldDir, paths.Stage)
         rebase := Compat_RebaseProfilePath.Bind(oldDir, newDir, projectDir)
-        loop files, paths.Stage "\*.toml" {
+        loop files, RmtPaths.Join(paths.Stage, "*.toml") {
             file := A_LoopFileFullPath
             data := TomlUtil_Read(file)
             if (!TomlUtil_Valid(data))
@@ -628,10 +633,10 @@ Compat_RebaseProfilePath(oldDir, newDir, projectDir, value) {
         path := Compat_RebaseProfilePath(oldDir, newDir, projectDir, quoted[1])
         return (path == quoted[1]) ? value : '"' path '"' quoted[2]
     }
-    path := StrReplace(value, "/", "\")
+    path := RmtPaths.Separators(value)
     if (!InStr(path, "\") || RegExMatch(path, '[\x00-\x1F"<>|]'))
         return value
-    absolute := RegExMatch(path, "i)^(?:[a-z]:\\|\\\\)")
+    absolute := RmtPaths.IsAbsolute(path)
     if (!absolute && (SubStr(path, 1, 1) == "\" || InStr(path, ":")))
         return value
     relativePrefix := ""
@@ -645,17 +650,13 @@ Compat_RebaseProfilePath(oldDir, newDir, projectDir, value) {
         path := SubStr(path, 4)
     }
     trailingSlash := SubStr(path, -1) == "\" ? "\" : ""
-    path := RTrim(absolute ? path : projectDir "\" path, "\")
-    ; 统一分隔符并消去 . / ..，用目录边界排除同名前缀的其他配置。
-    if (RegExMatch(path, '(?:^|\\)\.{1,2}(?:\\|$)')) {
-        pathBuffer := Buffer(65536 * 2, 0)
-        length := DllCall("GetFullPathNameW", "Str", path, "UInt", 65536, "Ptr", pathBuffer, "Ptr", 0)
-        if (length > 0 && length < 65536)
-            path := StrGet(pathBuffer, length)
-    }
-    prefixLen := StrLen(oldDir)
-    if (path != oldDir && SubStr(path, 1, prefixLen + 1) != oldDir "\")
+    projectDir := RmtPaths.Clean(projectDir)
+    oldDir := RmtPaths.Clean(oldDir)
+    path := RmtPaths.Clean(absolute ? path : RmtPaths.Join(projectDir, path))
+    if (!RmtPaths.Contains(oldDir, path))
         return value
-    target := newDir SubStr(path, prefixLen + 1) trailingSlash
-    return absolute ? target : relativePrefix SubStr(target, StrLen(projectDir) + 2)
+    target := RmtPaths.Clean(newDir)
+    if (RmtPaths.Plain(path) != RmtPaths.Plain(oldDir))
+        target := RmtPaths.Join(target, RmtPaths.RelativeTo(path, oldDir))
+    return (absolute ? target : relativePrefix RmtPaths.RelativeTo(target, projectDir)) trailingSlash
 }

@@ -171,14 +171,14 @@
             }
         }
         if (this._sampleWorkerDir == "") {
-            this._sampleWorkerDir := RmtCacheDir() "\RMT_SampleAlign_" DllCall("GetCurrentProcessId") "_" Format("{:X}", ObjPtr(this))
+            this._sampleWorkerDir := RmtPaths.Cache("RMT_SampleAlign_" DllCall("GetCurrentProcessId") "_" Format("{:X}", ObjPtr(this)))
             DirCreate(this._sampleWorkerDir)
         }
         while (this._sampleAlignWorkers.Length < workerCount) {
             if (session != this._sampleSession || !this.SampleMode)
                 return false
             this._sampleJobSeq += 1
-            prefix := this._sampleWorkerDir "\worker-" this._sampleJobSeq
+            prefix := RmtPaths.Join(this._sampleWorkerDir, "worker-" this._sampleJobSeq)
             worker := {pid: 0, handle: 0, prefix: prefix
                 , requestPath: prefix ".request.json", resultPath: prefix ".result.json"
                 , readyPath: prefix ".ready", stopPath: prefix ".stop"

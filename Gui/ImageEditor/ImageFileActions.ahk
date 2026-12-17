@@ -101,7 +101,7 @@
         if (Trim(name) == "")
             return
 
-        newPath := dir "\" name ext
+        newPath := RmtPaths.Join(dir, name ext)
         if (newPath == this.TemplatePath)
             return
         if FileExist(newPath) {
@@ -109,7 +109,7 @@
             return
         }
         this._ReleaseFile()
-        newPath := RmtImageTools.WorkDir() "\" name ext
+        newPath := RmtPaths.Join(RmtImageTools.WorkDir(), name ext)
         try FileCopy(this.TemplatePath, newPath)
         catch {
             RmtDialog.Info(GetLang("重命名失败：文件可能被占用"), GetLang("图片处理"))

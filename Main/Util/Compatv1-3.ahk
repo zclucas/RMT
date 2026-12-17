@@ -184,7 +184,7 @@ Compat13_Rename(root, oldKey, prefix, renames) {
 }
 
 Compat13_MoveGameView(dir, key, data) {
-    path := dir "\DeltaMoveFile.toml"
+    path := RmtPaths.Join(dir, "DeltaMoveFile.toml")
     root := Cfg_Load(path)
     target := Cfg_Seg(root, IniImport_Section())
     previous := Cfg_Seg(root, "GameViewMigration")
@@ -214,7 +214,7 @@ Compat13_UpgradeDir(dir) {
     renames := Map()
     changed := false
     for stem, cls in Compat13_Schemas() {
-        path := dir "\" stem ".toml"
+        path := RmtPaths.Join(dir, stem ".toml")
         if (!FileExist(path))
             continue
         root := Cfg_Load(path)
@@ -265,14 +265,14 @@ Compat13_UpgradeDir(dir) {
 
 Compat13_ClearRenameJournal(dir, stems) {
     for stem in stems {
-        path := dir "\" stem ".toml"
+        path := RmtPaths.Join(dir, stem ".toml")
         root := Cfg_Load(path)
         if (root.Has("Compat13Renames") && root["Compat13Renames"].Count) {
             root.Delete("Compat13Renames")
             Cfg_WriteRoot(root, path)
         }
     }
-    path := dir "\DeltaMoveFile.toml"
+    path := RmtPaths.Join(dir, "DeltaMoveFile.toml")
     root := Cfg_Load(path)
     if (root.Has("GameViewMigration") && root["GameViewMigration"].Count) {
         root.Delete("GameViewMigration")
@@ -283,7 +283,7 @@ Compat13_ClearRenameJournal(dir, stems) {
 ; 只遍历宏表和指令资源里的宏字段，避免改写备注、提示正文和路径。
 Compat_RewriteMacroFiles(dir, rewriteMacro, rewriteBranches, beforeWrite := "", skipFile := "", rewriteBinding := "", rewriteBreakpoints := "", checkedFiles := "") {
     changed := false
-    loop files, dir "\*.toml" {
+    loop files, RmtPaths.Join(dir, "*.toml") {
         if (A_LoopFileName == skipFile || (IsObject(checkedFiles) && checkedFiles.Has(A_LoopFileName)))
             continue
         path := A_LoopFileFullPath
@@ -683,7 +683,7 @@ Compat13_RewriteBuiltinArray(values, rewrite) {
 }
 
 Compat13_UpgradeSettings(dir) {
-    path := dir "\MainSettings.toml"
+    path := RmtPaths.Join(dir, "MainSettings.toml")
     if (!FileExist(path))
         return false
     root := Cfg_Load(path)

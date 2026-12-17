@@ -260,7 +260,10 @@ class MacroGraphMenuMixin {
     OnAddCmd(cmdName, *) {
         if (this.ui == "" || !this.ui.wpfHwnd || this.graph == "")
             return
-        RmtCommandPrerequisites.Notify(cmdName, this.ui.wpfHwnd)
+        if (RmtCommandPrerequisites.Notify(cmdName, this.ui.wpfHwnd)) {
+            this._pendingConnectionFrom := ""
+            return
+        }
         FeedbackDiagnostics.Edit("新增指令节点", true)
         ; 在右键位置运行时注入完整内联节点（不重建窗口，避免闪烁）；不自动连线
         this._CaptureTopLevelSuccessorLinks()

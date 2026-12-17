@@ -4366,6 +4366,8 @@ public partial class AhkWpfEngine
                         string pt = prop.PropertyType.Name;
                         if (pt == "Brush") val = new System.Windows.Media.BrushConverter().ConvertFromString(parts[2]);
                         else if (pt == "Color") val = System.Windows.Media.ColorConverter.ConvertFromString(parts[2]);
+                        else if (pt == "FontFamily") val = new System.Windows.Media.FontFamily(parts[2]);
+                        else if (pt == "Cursor") val = new System.Windows.Input.CursorConverter().ConvertFromInvariantString(parts[2]);
                         else if (pt == "Point")
                         {
                             string[] coords = parts[2].Split(',');
@@ -4404,7 +4406,10 @@ public partial class AhkWpfEngine
                             }
                             else
                             {
-                                if (System.IO.File.Exists(parts[2]))
+                                // File URIs need the same eager, uncached load as native paths.
+                                Uri imageUri;
+                                if (Uri.TryCreate(parts[2], UriKind.Absolute, out imageUri) && imageUri.IsFile
+                                    && System.IO.File.Exists(imageUri.LocalPath))
                                 {
                                     try
                                     {
@@ -4412,7 +4417,7 @@ public partial class AhkWpfEngine
                                         bi.BeginInit();
                                         bi.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
                                         bi.CreateOptions = System.Windows.Media.Imaging.BitmapCreateOptions.IgnoreImageCache;
-                                        bi.UriSource = new Uri(parts[2], UriKind.Absolute);
+                                        bi.UriSource = imageUri;
                                         bi.EndInit();
                                         bi.Freeze();
                                         val = bi;

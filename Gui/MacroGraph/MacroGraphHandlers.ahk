@@ -740,7 +740,7 @@ class MacroGraphHandlersMixin {
         showImg := (c.isImage && imgPath != "" && FileExist(imgPath))
         this.ui.Update("SImgPrevRow_" id, "Visibility", showImg ? "Visible" : "Collapsed")
         if (showImg)
-            this.ui.Update("SImgPrev_" id, "Source", StrReplace(imgPath, "\", "/"))
+            this.ui.Update("SImgPrev_" id, "Source", RmtPaths.ImageSource(imgPath))
     }
 
     ; 估算文本显示宽度（半角 1、全角/非 ASCII 2），用于路径省略裁切
@@ -1105,7 +1105,7 @@ class MacroGraphHandlersMixin {
         if !DllCall("IsClipboardFormatAvailable", "uint", 8)
             return
         imageSerial := GetNextImageSerial()
-        filePath := A_WorkingDir "\Setting\" MySoftData.CurSettingName "\Images\ScreenShot\" imageSerial ".png"
+        filePath := RmtPaths.Profile(MySoftData.CurSettingName, "Images\ScreenShot\" imageSerial ".png")
         SaveClipToBitmap(filePath)
         id := this._shotNodeId
         if (id != "" && this.cmdNodes.Has(id)) {
@@ -1127,7 +1127,7 @@ class MacroGraphHandlersMixin {
     ; 截图方式（其它）：框选区域即时截图为搜索图片，并设搜索范围
     _OnSearchScreenShotArea(id, x1, y1, x2, y2) {
         imageSerial := GetNextImageSerial()
-        filePath := A_WorkingDir "\Setting\" MySoftData.CurSettingName "\Images\ScreenShot\" imageSerial ".png"
+        filePath := RmtPaths.Profile(MySoftData.CurSettingName, "Images\ScreenShot\" imageSerial ".png")
         ScreenShot(x1, y1, x2, y2, filePath)
         data := this._SearchData(id)
         if (data == "")

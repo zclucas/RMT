@@ -23,7 +23,7 @@ class AiDirectNative {
             "后台鼠标", "向指定窗口发送鼠标操作；仅允许点击/双击/滚轮，避免遗留按下状态。",
             "后台按键", "向指定窗口发送点击按键；不允许独立按下或松开。",
             "翻译", "复用现有翻译服务，返回译文及实际错误。",
-            "YOLO检测", "复用现有YOLO检测；模型或插件缺失会返回实际错误。",
+            "YOLO", "复用现有 YOLO 指令；模型或插件缺失会返回实际错误。",
             "时间", "指定时刻等待或区间判断；直接等待最多30秒。",
             "输入", "现有交互输入弹窗；限时30秒，用户输入后返回结果。",
             "等待确定", "现有确认弹窗；限时30秒，不暂停其他宏。")
@@ -76,7 +76,7 @@ class AiDirectNative {
     static Choices(name) {
         switch name {
             case "时间": return Map("SubMode", ["等待", "区间判断"])
-            case "YOLO检测": return Map("Source", Yolo.Sources, "Device", Yolo.Devices, "ActionType", Yolo.Actions)
+            case "YOLO": return Map("Source", Yolo.Sources, "MatchMode", Yolo.Matches, "ActionType", Yolo.Actions)
             case "变量提取": return Map("ExtractType", ["屏幕", "剪切板", "窗口"])
             case "浏览器": return Map("ActionType", BrowserActions.Names, "BrowserType", BrowserActions.BrowserTypes)
             case "进程管理": return Map("Action", ProcessManage.Actions, "MatchBy", ProcessManage.MatchModes)
@@ -107,10 +107,8 @@ class AiDirectNative {
             case "进程管理": return Map("outputs", "检测进程/结束进程的结果写ResultVar（1/0）；ExistVar仅在进程信息动作写入。列出进程用ResultArray。进程信息可写NameVar/PidVar/PathVar/ExistVar等。")
             case "后台按键": return Map("keyboard", "直接执行Type只能为点击，FrontStr填窗口绑定或HWND字符串，KeyArr填键名数组如[Space]。目标控件应先聚焦，再读实际输出核验，未生效可换控件操作。配置模式另可按下/松开。")
             case "变量提取": return Map("extract", "ExtractType仅屏幕/剪切板/窗口；ExtractStr是模板，&x提取数值、&c提取文字（例如alpha &x），不是正则。ToggleArr与VariableArr按提取项顺序对应。原始字符串用文本处理：Type=文本提取,Name=alpha 123,ArgsType=数字提取,SaveName=Numbers，结果为数组。")
-            case "YOLO检测":
-                models := []
-                try models := YoloModelStore.List()
-                return Map("models", models, "image", "ModelName从models选择已登记模型。后台检测可用Source=图片文件、ImagePath=已有图片绝对路径、ActionType=无动作。结果coordinateSpace=image，检测框为图片像素坐标，不能当屏幕坐标点击。屏幕模式仍用Region。核验CountVar和ResultVar中的类别、置信度、框及ErrorVar，不能只看executed。")
+            case "YOLO":
+                return Map("model", YoloModelStore.EffectiveName(), "image", "ModelName 选择已登记的模型，设备沿用 YOLO 设置。后台检测可用Source=图片文件、ImagePath=已有图片绝对路径、ActionType=无动作。结果coordinateSpace=image，检测框为图片像素坐标，不能当屏幕坐标点击。屏幕模式仍用Region。核验CountVar和ResultVar中的类别、置信度、框及ErrorVar，不能只看executed。")
             case "文本处理":
                 modes := Map()
                 for kind in TextOpsTypeNames()
@@ -284,7 +282,7 @@ class AiDirectNative {
             data.SaveVar := "AI浏览器结果"
         if (name == "翻译" && data.ErrorVar == "")
             data.ErrorVar := "AI翻译错误"
-        if (name == "YOLO检测") {
+        if (name == "YOLO") {
             if (data.ErrorVar == "")
                 data.ErrorVar := "AI检测错误"
             if (data.ResultVar == "")

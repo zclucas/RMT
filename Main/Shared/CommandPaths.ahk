@@ -21,6 +21,10 @@ SetClipboard(Content) {
     return false  ; 5次都失败
 }
 
+ResolveCmdFilePath(tableItem, index, text) {
+    return RmtPaths.Native(GetReplaceVarText(tableItem, index, text))
+}
+
 ValidateCmdPath(&Data, pathFieldName, selectTitle, filter, tableItem := "", index := 1, showSelect := true) {
     if (!ObjHasOwnProp(Data, pathFieldName))
         return true
@@ -29,7 +33,7 @@ ValidateCmdPath(&Data, pathFieldName, selectTitle, filter, tableItem := "", inde
     hasVariable := InStr(rawPath, "{") && InStr(rawPath, "}")
 
     if (!hasVariable) {
-        if (rawPath == "" || FileExist(rawPath))
+        if (rawPath == "" || FileExist(RmtPaths.Native(rawPath)))
             return true
 
         if (!showSelect)
@@ -50,7 +54,7 @@ ValidateCmdPath(&Data, pathFieldName, selectTitle, filter, tableItem := "", inde
         return true
     }
 
-    actualPath := GetReplaceVarText(tableItem, index, rawPath)
+    actualPath := ResolveCmdFilePath(tableItem, index, rawPath)
 
     if (actualPath != "" && FileExist(actualPath))
         return true
@@ -76,20 +80,3 @@ ValidateCmdPath(&Data, pathFieldName, selectTitle, filter, tableItem := "", inde
     SaveMacroCMDData(Data)
     return true
 }
-
-; 初始化完成后使用配置根路径。Worker 启动早期可从 Thread 的上级目录定位资源。
-GetProjectRoot() {
-    global ProjectRootDir
-    if IsSet(ProjectRootDir) && ProjectRootDir != ""
-        return ProjectRootDir
-    root := A_ScriptDir
-    if !DirExist(root '\Plugins') {
-        root .= '\..'
-        loop files, root {
-            root := A_LoopFileFullPath
-            break
-        }
-    }
-    return root
-}
-

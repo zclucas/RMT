@@ -121,8 +121,8 @@ GetMacroCMDData(serialStr) {
 
     DataFile := MySoftData.DataFileMap[cmd]
     DataClass := MySoftData.DataClassMap[cmd]
-    ; 新增指令只读取规范键；译名资源键回退仅用于1.2.2已有指令。
-    saveStr := !CommandHas122Resource(cmd)
+    ; 仅对旧版已有资源键或改过名的指令回退查找。
+    saveStr := !CommandHasLegacyResource(cmd)
         ? CfgRead(DataFile, SettingSection, normalizedSerialStr, "")
         : ReadCommandConfig(DataFile, serialStr, cmd)
     Data := saveStr == "" ? DataClass() : JSON.parse(saveStr, , false)
@@ -142,8 +142,8 @@ DirectCommandScope(value := unset) {
     return current
 }
 
-CommandHas122Resource(cmd) {
-    static commands := Map("搜索",true,"搜索Pro",true,"鼠标",true,"鼠标移动Pro",true,
+CommandHasLegacyResource(cmd) {
+    static commands := Map("YOLO",true,"搜索",true,"搜索Pro",true,"鼠标",true,"鼠标移动Pro",true,
         "输出",true,"运行",true,"循环",true,"宏操作",true,"变量",true,"变量提取",true,
         "如果",true,"如果Pro",true,"运算",true,"后台鼠标",true,"后台按键",true,
         "文本处理",true,"Timing",true,"数组",true,"输入",true,"文件读写",true,
@@ -156,7 +156,7 @@ ReadCommandConfig(path, serial, cmd) {
     SplitSerialTextAndNumbers(serial, &name, &number)
     canonical := cmd number
     value := CfgRead(path, SettingSection, canonical, "")
-    if (value != "" || !CommandHas122Resource(cmd))
+    if (value != "" || !CommandHasLegacyResource(cmd))
         return value
     if (serial != canonical) {
         value := CfgRead(path, SettingSection, serial, "")
@@ -198,8 +198,9 @@ NormalizeCommandData(cmd, Data) {
             if (Data.Type == "倒计时")
                 Data.CountDownMode := PromptCountDownMode(Data.CountDownMode)
         case "AI判断": Data.Source := AiDecision.SourceName(Data.Source)
-        case "YOLO检测":
-            Data.Device := CurrentCommandChoice(Data.Device, Yolo.Devices)
+        case "YOLO":
+            if (Data.MatchMode != "")
+                Data.MatchMode := CurrentCommandChoice(Data.MatchMode, Yolo.Matches)
             task := CommandYoloTask(Data)
             if (task == "detect" || task == "segment" || task == "pose" || task == "obb")
                 Data.TargetMode := CurrentCommandChoice(Data.TargetMode, Yolo.Targets)

@@ -1,3 +1,4 @@
+#Include ..\..\Main\Shared\Paths.ahk
 #Requires AutoHotkey v2.0
 
 ; ============================================================================
@@ -56,7 +57,7 @@ class TranslationCoreClient {
 
     __New(dllPath := "") {
         if (dllPath = "") {
-            defaultPath := A_LineFile "\..\bin\TranslationCore.dll"
+            defaultPath := RmtPaths.Join(A_LineFile, "..\bin\TranslationCore.dll")
             if FileExist(defaultPath) {
                 dllPath := defaultPath
             } else {

@@ -353,7 +353,7 @@ class SearchComboGui {
     _SetImage(n, path) {
         if (!IsObject(this.ui))
             return
-        this.ui.Update(this._TN(n, "Image"), "Source", path != "" ? StrReplace(path, "\", "/") : "")
+        this.ui.Update(this._TN(n, "Image"), "Source", path != "" ? RmtPaths.ImageSource(path) : "")
     }
 
     SetConArrState(ConArr, isEnabled, state) {
@@ -1149,7 +1149,7 @@ class SearchComboGui {
             SetTimer(this.CheckClipboardAction, 0)
             n := this._CurTarget()
             imageSerial := GetNextImageSerial()
-            filePath := A_WorkingDir "\Setting\" MySoftData.CurSettingName "\Images\ScreenShot\" imageSerial ".png"
+            filePath := RmtPaths.Profile(MySoftData.CurSettingName, "Images\ScreenShot\" imageSerial ".png")
             if (!SaveClipToBitmap(filePath))
                 return
             this._ResetTargetProcess(n)
@@ -1179,7 +1179,7 @@ class SearchComboGui {
 
         n := this._CurTarget()
         imageSerial := GetNextImageSerial()
-        filePath := A_WorkingDir "\Setting\" MySoftData.CurSettingName "\Images\ScreenShot\" imageSerial ".png"
+        filePath := RmtPaths.Profile(MySoftData.CurSettingName, "Images\ScreenShot\" imageSerial ".png")
         ScreenShot(x1, y1, x2, y2, filePath)
         this._ResetTargetProcess(n)
         this._SetImage(n, filePath)

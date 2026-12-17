@@ -45,9 +45,9 @@ class AiCapabilityFallback {
         if (!(outputs is Array) || timeout < 1000 || timeout > 300000 || content == "" || StrLen(content) > 100000)
             throw Error("需提供脚本正文、output_paths数组和1000..300000毫秒超时。")
         switch lang {
-            case "powershell": ext := "ps1", executable := A_WinDir "\System32\WindowsPowerShell\v1.0\powershell.exe"
+            case "powershell": ext := "ps1", executable := RmtPaths.Windows("System32\WindowsPowerShell\v1.0\powershell.exe")
             case "python": ext := "py", executable := "python.exe"
-            case "autohotkey": ext := "ahk", executable := A_AhkPath
+            case "autohotkey": ext := "ahk", executable := RmtPaths.Interpreter
             default: throw Error("lang仅支持powershell、python、autohotkey。")
         }
         paths := []
@@ -55,9 +55,9 @@ class AiCapabilityFallback {
             paths.Push(AiAssist._ResolveOutputPath(String(path), true))
         if (!AiAssist.CanRun() || this.cancelled)
             throw Error("补充实现已取消或执行权限已撤销。")
-        dir := AiAssist.AiWorkspaceRoot() "\Scripts"
+        dir := RmtPaths.Join(AiAssist.AiWorkspaceRoot(), "Scripts")
         DirCreate(dir)
-        path := dir "\" FormatTime(A_Now, "yyyyMMddHHmmss") "_" Random(100000, 999999) "." ext
+        path := RmtPaths.Join(dir, FormatTime(A_Now, "yyyyMMddHHmmss") "_" Random(100000, 999999) "." ext)
         if (lang == "powershell")
             content := "$ErrorActionPreference = 'Stop'`r`n[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)`r`n" content
         content := StrReplace(StrReplace(content, "`r`n", "`n"), "`n", "`r`n")

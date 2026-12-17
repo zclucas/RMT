@@ -37,7 +37,7 @@
     InitWorkFilePath() {
         ; 路径表只有一份（AssetUtil.InitDataFilePaths）：Worker 只需要告诉它根目录在哪。
         ; 建目录 / 旧格式迁移 / 展开扁平宏都在主进程启动时做完，Worker 只读配置。
-        InitDataFilePaths(A_WorkingDir "\..")
+        InitDataFilePaths()
     }
 
     ; Worker 读配置的唯一序列：冷启动与热重载共用，避免两处顺序走散。

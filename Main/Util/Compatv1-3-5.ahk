@@ -17,7 +17,7 @@ Compat13_UpgradeCommands(dir) {
 }
 
 Compat13_UpgradeWindows(dir, renames) {
-    path := dir "\WindowManageFile.toml"
+    path := RmtPaths.Join(dir, "WindowManageFile.toml")
     if (!FileExist(path))
         return
     root := Cfg_Load(path, true).Clone()
@@ -110,7 +110,7 @@ Compat13_RewriteCommandRenames(macro, renames) {
 }
 
 Compat13_CopyCommands(dir, renames, targetStem, targetPrefix, sources, convert) {
-    path := dir "\" targetStem ".toml"
+    path := RmtPaths.Join(dir, targetStem ".toml")
     root := Cfg_Load(path, true).Clone()
     section := IniImport_Section()
     values := root[section] := Cfg_Seg(root, section).Clone()
@@ -118,7 +118,7 @@ Compat13_CopyCommands(dir, renames, targetStem, targetPrefix, sources, convert) 
     dirty := false
     next := 1
     for stem, prefix in sources {
-        for key, raw in CfgSection(dir "\" stem ".toml", IniImport_Section()) {
+        for key, raw in CfgSection(RmtPaths.Join(dir, stem ".toml"), IniImport_Section()) {
             if (!RegExMatch(key, "^" prefix "(\d+)$", &m))
                 continue
             data := convert.Call(prefix, TryParseCommandData(raw))
@@ -252,7 +252,7 @@ class Compat13_InlineCommands {
 
     Open(stem) {
         if (!this.files.Has(stem)) {
-            path := this.dir "\" stem ".toml"
+            path := RmtPaths.Join(this.dir, stem ".toml")
             root := Cfg_Load(path, true).Clone()
             section := IniImport_Section()
             values := root[section] := Cfg_Seg(root, section).Clone()
@@ -276,7 +276,7 @@ class Compat13_InlineCommands {
     Finish() {
         pending := Map()
         for stem in ["DeltaMoveFile", "RMTCMDFile"] {
-            if (!CfgHasSection(this.dir "\" stem ".toml", "CompatInlinePending"))
+            if (!CfgHasSection(RmtPaths.Join(this.dir, stem ".toml"), "CompatInlinePending"))
                 continue
             file := this.Open(stem)
             for serial in file.Journal
@@ -329,7 +329,7 @@ class Compat13_MoveSerialExpand {
     __New(dir) {
         this.dir := dir
         this.moves := Map()
-        this.path := dir "\MoveDataFile.toml"
+        this.path := RmtPaths.Join(dir, "MoveDataFile.toml")
         this.root := Cfg_Load(this.path)
         this.section := IniImport_Section()
         this.values := Cfg_Seg(this.root, this.section)

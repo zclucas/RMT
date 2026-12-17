@@ -2,7 +2,7 @@
 
 class CompatCompareFlowMigration {
     __New(dir) {
-        this.path := dir "\SubMacroFile.toml"
+        this.path := RmtPaths.Join(dir, "SubMacroFile.toml")
         this.root := Cfg_Load(this.path).Clone()
         section := IniImport_Section()
         this.values := this.root[section] := Cfg_Seg(this.root, section).Clone()
@@ -43,7 +43,7 @@ Compat13_UpgradeCompareBranches(dir) {
     journal := migration.root.Get("CompareFlowMigration", Map()).Clone()
     changed := false
     for stem in ["CompareFile", "CompareProFile"] {
-        path := dir "\" stem ".toml"
+        path := RmtPaths.Join(dir, stem ".toml")
         if (!FileExist(path))
             continue
         root := Cfg_Load(path, true).Clone()

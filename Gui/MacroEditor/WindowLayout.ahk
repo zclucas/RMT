@@ -528,7 +528,7 @@
             target := FeedbackDiagnostics.WindowNames.Get(Type(guiInstance), "")
             FeedbackDiagnostics.NameControl(this.ui, btnName, config.name, target)
             this.ui.OnEvent(btnName, "Click", CreateSubGuiClickHandler(this, guiInstance))
-            this.ui.OnEvent(btnName, "PreviewMouseLeftButtonDown", this._OnPanelDragStart.Bind(this, guiInstance, GetLang(config.name), StrReplace(A_WorkingDir "\" config.icon, "\", "/")))
+            this.ui.OnEvent(btnName, "PreviewMouseLeftButtonDown", this._OnPanelDragStart.Bind(this, guiInstance, GetLang(config.name), RmtPaths.ImageSource(RmtPaths.App(config.icon))))
             this.ui.OnEvent(btnName, "PreviewMouseRightButtonDown", this._OnCmdRowRightClick.Bind(this, config.propName))
         }
         for idx, cat in this.CmdCategory {

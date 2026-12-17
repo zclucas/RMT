@@ -7,7 +7,7 @@ RmtAssetsReleaseTag() {
 }
 
 CheckStartupDirectory(rootDir) {
-    settingDir := rootDir "\Setting"
+    settingDir := RmtPaths.Join(rootDir, "Setting")
     for dir in [rootDir, settingDir] {
         if (dir == settingDir && !FileExist(dir))
             continue
@@ -29,7 +29,7 @@ CanCreateStartupFiles(dir) {
         return false
     DllCall("CloseHandle", "Ptr", dirHandle)
 
-    probe := dir "\.rmt-access-" DllCall("GetCurrentProcessId", "UInt") "-" Random(0, 0x7FFFFFFF)
+    probe := RmtPaths.Join(dir, ".rmt-access-" DllCall("GetCurrentProcessId", "UInt") "-" Random(0, 0x7FFFFFFF))
 
     ; GENERIC_READ | GENERIC_WRITE，CREATE_NEW，FILE_FLAG_DELETE_ON_CLOSE。
     ; 只创建新文件，关闭句柄后自动清理。
@@ -164,7 +164,7 @@ RuntimeEnableTls12() {
 Sha2PatchInstalled() {
     ; 补丁落盘后会在 servicing\Packages 留下 Package_for_KB4474419 的 mum。
     ; 用文件判断而不是注册表：卸载补丁后文件会消失，也不依赖自定义标记。
-    return FileExist(A_WinDir "\servicing\Packages\Package_for_KB4474419*") ? true : false
+    return FileExist(RmtPaths.Windows("servicing\Packages\Package_for_KB4474419*")) ? true : false
 }
 
 Sha2PatchAssetName() {
@@ -189,7 +189,7 @@ Sha2PatchInstall() {
     if (file = "")
         return false
 
-    wusa := A_WinDir "\System32\wusa.exe"
+    wusa := RmtPaths.Windows("System32\wusa.exe")
     cmd := '*RunAs "' wusa '" "' file '" /quiet /norestart'
     exitCode := -1
     try {
@@ -215,7 +215,7 @@ Sha2PatchInstall() {
 ; 缺了直接判「不支持的操作系统」或装到一半回滚（KB4019990 就是补这个组件）。
 ; 干净的 Win7 SP1 只有 d3dcompiler_43/46；47 要等 IE11 或月度汇总才带上。
 D3DCompilerReady() {
-    return FileExist(A_WinDir "\System32\d3dcompiler_47.dll") ? true : false
+    return FileExist(RmtPaths.Windows("System32\d3dcompiler_47.dll")) ? true : false
 }
 
 D3DCompilerAssetName() {
@@ -240,7 +240,7 @@ D3DCompilerInstall() {
     if (file = "")
         return false
 
-    wusa := A_WinDir "\System32\wusa.exe"
+    wusa := RmtPaths.Windows("System32\wusa.exe")
     exitCode := -1
     try {
         exitCode := RunWait('*RunAs "' wusa '" "' file '" /quiet /norestart', , "Hide")
@@ -352,7 +352,7 @@ NetFxInstall() {
 ; 零环境的机器上网络是最不可控的一环，先给一条确定能走通的路。
 ; VC 与 DirectX 也走这里，所以三者的离线用法完全一致。
 RuntimeOfflineAsset(name) {
-    path := A_ScriptDir "\Runtime\" name
+    path := RmtPaths.Script("Runtime\" name)
     return FileExist(path) ? path : ""
 }
 
@@ -411,10 +411,10 @@ RuntimePrepareAsset(name, hint, expectSize := 0) {
         return ""
     }
 
-    dir := RmtCacheDir() "\RMT-Setup\" RmtAssetsReleaseTag()
+    dir := RmtPaths.Cache("RMT-Setup\" RmtAssetsReleaseTag())
     if (!DirExist(dir))
         try DirCreate(dir)
-    path := dir "\" name
+    path := RmtPaths.Join(dir, name)
     if (FileExist(path)) {
         if (expectSize <= 0 || FileGetSize(path) >= expectSize)
             return path
@@ -437,7 +437,7 @@ RuntimePrepareAsset(name, hint, expectSize := 0) {
     try FileDelete(path)
     msg := "下载失败：" hint "`n`n"
         . "可能是网络不通、代理不可用，或系统缺少 TLS 1.2 支持。`n`n"
-        . "可以把安装包手动下载后放到：`n" A_ScriptDir "\Runtime\" name
+        . "可以把安装包手动下载后放到：`n" RmtPaths.Script("Runtime\" name)
     MsgBox(msg, "RMT 运行环境", "Icon!")
     return ""
 }
@@ -513,7 +513,7 @@ SelfCheckMissingFiles() {
     for groupIndex, files in [criticalFiles, optionalFiles] {
         isCritical := groupIndex == 1
         for file in files {
-            file.fullPath := A_WorkingDir "\" file.path
+            file.fullPath := RmtPaths.App(file.path)
             if (!RmtAssetMissing(file.fullPath))
                 continue
 
@@ -713,10 +713,10 @@ RmtAssetMissing(path) {
 ; 每个包下载一次，只提取本次需要补齐的条目。
 DownloadRmtAssetBundle(url, files, pg) {
     static sequence := 0
-    stage := RmtCacheDir() "\Build\assets-" DllCall("GetCurrentProcessId") "-" A_TickCount "-" (++sequence)
+    stage := RmtPaths.Cache("Build\assets-" DllCall("GetCurrentProcessId") "-" A_TickCount "-" (++sequence))
     try {
         DirCreate(stage)
-        payload := stage "\download.zip"
+        payload := RmtPaths.Join(stage, "download.zip")
         result := DownloadResourceWithRetry(url, payload, 120, pg)
         if (result != "ok")
             return result
@@ -730,11 +730,11 @@ RmtExtractAssetBundle(zipPath, files, pg, stage := "") {
     static sequence := 0
     ownStage := stage == ""
     if (ownStage)
-        stage := RmtCacheDir() "\Build\assets-" DllCall("GetCurrentProcessId") "-" A_TickCount "-" (++sequence)
+        stage := RmtPaths.Cache("Build\assets-" DllCall("GetCurrentProcessId") "-" A_TickCount "-" (++sequence))
     try {
         DirCreate(stage)
         SplitPath(zipPath, &archiveName)
-        FileAppend(archiveName, stage "\.rmt-archive", "UTF-8")
+        FileAppend(archiveName, RmtPaths.Join(stage, ".rmt-archive"), "UTF-8")
         entries := "", manifest := "", extractDocs := false
         for file in files {
             ; 按目录提取，避免 tar 在非中文系统上按文件名匹配中文条目失败。
@@ -749,13 +749,13 @@ RmtExtractAssetBundle(zipPath, files, pg, stage := "") {
         }
         pg.Report("正在解压：" SubStr(zipPath, InStr(zipPath, "\", , -1) + 1), pg.percent)
         systemDir := A_PtrSize == 4 && A_Is64bitOS ? "\Sysnative" : "\System32"
-        tar := A_WinDir systemDir "\tar.exe"
+        tar := RmtPaths.Windows(systemDir "\tar.exe")
         if (RunWait('"' tar '" -xf "' zipPath '" -C "' stage '" --' entries, , "Hide") != 0)
             return pg.Cancelled ? "cancel" : "fail"
 
         ; 清单与正文同时缺失时，从同一个包发现条目，正文全部修复后再写清单。
         if (IsObject(manifest)) {
-            names := RmtKnowledgeEntries(stage "\" manifest.entry)
+            names := RmtKnowledgeEntries(RmtPaths.Join(stage, manifest.entry))
             if (!names.Length)
                 return "fail"
             SplitPath(manifest.fullPath, , &knowledgeDir)
@@ -765,7 +765,7 @@ RmtExtractAssetBundle(zipPath, files, pg, stage := "") {
                     pending.Push(file)
             }
             for name in names {
-                path := knowledgeDir "\" StrReplace(name, "/", "\")
+                path := RmtPaths.Join(knowledgeDir, name)
                 if (RmtAssetMissing(path))
                     pending.Push({entry: "Docs/Knowledge/" name, fullPath: path})
             }
@@ -774,7 +774,7 @@ RmtExtractAssetBundle(zipPath, files, pg, stage := "") {
         }
 
         for file in files {
-            if (RmtAssetMissing(stage "\" file.entry))
+            if (RmtAssetMissing(RmtPaths.Join(stage, file.entry)))
                 return "fail"
         }
 
@@ -785,7 +785,7 @@ RmtExtractAssetBundle(zipPath, files, pg, stage := "") {
                 continue
             SplitPath(file.fullPath, , &dir)
             DirCreate(dir)
-            FileMove(stage "\" file.entry, file.fullPath, true)
+            FileMove(RmtPaths.Join(stage, file.entry), file.fullPath, true)
         }
         return "ok"
     } catch as error {
@@ -845,10 +845,10 @@ VcRuntimeRedistUrls() {
 
 VcRuntimeInstallRedist(message, title) {
     name := "VC_redist." VcRuntimeArchDir() ".exe"
-    stage := RmtCacheDir() "\.rmt-vcredist-" DllCall("GetCurrentProcessId") "-" A_TickCount
+    stage := RmtPaths.Cache(".rmt-vcredist-" DllCall("GetCurrentProcessId") "-" A_TickCount)
     try {
         DirCreate(stage)
-        exePath := stage "\" name
+        exePath := RmtPaths.Join(stage, name)
         offline := RuntimeOfflineAsset(name)
         if (offline != "") {
             FileCopy(offline, exePath, true)
@@ -986,11 +986,11 @@ DirectXEnsureInstalled(ask := true) {
 ; 成功与否以「文件是否就位」为准，安装器退出码不作判据：
 ; DXSETUP 在部分系统上装完会返回非 0（例如提示需重启），但组件其实已经就位。
 DirectXInstallFromRedist() {
-    stage := A_WorkingDir "\.rmt-directx-" DllCall("GetCurrentProcessId") "-" A_TickCount
+    stage := RmtPaths.App(".rmt-directx-" DllCall("GetCurrentProcessId") "-" A_TickCount)
     try {
         DirCreate(stage)
-        redist := stage "\" DirectXAssetName()
-        extractDir := stage "\dx"
+        redist := RmtPaths.Join(stage, DirectXAssetName())
+        extractDir := RmtPaths.Join(stage, "dx")
         DirCreate(extractDir)
 
         offline := RuntimeOfflineAsset(DirectXAssetName())
@@ -1026,7 +1026,7 @@ DirectXInstallFromRedist() {
             RunWait('"' redist '" /Q /T:' extractShort, , "Hide")
         } finally pg.Close()
 
-        setup := extractDir "\DXSETUP.exe"
+        setup := RmtPaths.Join(extractDir, "DXSETUP.exe")
         if (!FileExist(setup))
             return false
 
@@ -1131,8 +1131,7 @@ IconFontFamilyReady(family) {
 
 ; 下载缓存：和插件资源同层，随软件目录一起清理
 IconFontCacheFile() {
-    ; 此时 InitFilePath 尚未运行，不能依赖 ProjectRootDir。
-    return A_ScriptDir "\Plugins\Fonts\" IconFontFileName()
+    return RmtPaths.Script("Plugins\Fonts\" IconFontFileName())
 }
 
 ; 把字体加入本次会话的系统字体表。返回 true 表示注册成功。
@@ -1187,7 +1186,7 @@ IconFontStartupCheck() {
         try FileDelete(cache ".download")
     }
     ; 提示手动放置前先建好目录，避免首次运行时找不到 Runtime。
-    runtimeDir := A_ScriptDir "\Runtime"
+    runtimeDir := RmtPaths.Script("Runtime")
     folderHint := "Runtime 文件夹已准备好。"
     try DirCreate(runtimeDir)
     catch as e {
@@ -1197,7 +1196,7 @@ IconFontStartupCheck() {
     MsgBox("未能补齐 Segoe MDL2 Assets 图标字体，按钮图标可能显示为方框。`n`n"
         . folderHint "`n请下载以下字体，放入软件目录 Runtime 文件夹后重新运行 RMT：`n"
         . IconFontAssetUrl() "`nGitHub 下载地址：`n" RmtDownloadDirectUrl(IconFontAssetUrl())
-        . "`n`n目标位置：`n" runtimeDir "\" IconFontFileName()
+        . "`n`n目标位置：`n" RmtPaths.Join(runtimeDir, IconFontFileName())
         , "RMT 图标字体", "Icon!")
     return false
 }
@@ -1259,6 +1258,7 @@ RmtResourceFileGroups() {
         ; YOLO 是可选指令：缺了只影响这一个指令，不该按关键文件告警，
         ; 但要能被「文件校验」查出来并一键补齐。清单与 Yolo.Files 保持一致。
         {path: "Plugins\YOLO\" arch "\RMT_YOLO.dll", entry: "RMT_YOLO.dll", bundle: "Yolo.zip"},
+        {path: "Plugins\YOLO\" arch "\DirectML.dll", entry: "DirectML.dll", bundle: "Yolo.zip"},
         {path: "Plugins\YOLO\" arch "\onnxruntime.dll", entry: "onnxruntime.dll", bundle: "Yolo.zip"},
         {path: "Plugins\YOLO\" arch "\onnxruntime_providers_shared.dll", entry: "onnxruntime_providers_shared.dll", bundle: "Yolo.zip"},
         ; 共享变量组件：缺了主界面仍能启动，变量只留在本进程，不与 Worker 共享。
@@ -1272,14 +1272,14 @@ RmtResourceFileGroups() {
         criticalFiles.Push({path: "Thread\Work.exe", entry: "Work.exe", bundle: "RMT.zip"})
         manifest := "Docs\Knowledge\files.txt"
         optionalFiles.Push({path: manifest, entry: "Docs/Knowledge/files.txt", bundle: "RMT.zip"})
-        for name in RmtKnowledgeEntries(A_ScriptDir "\" manifest)
-            optionalFiles.Push({path: "Docs\Knowledge\" StrReplace(name, "/", "\"), entry: "Docs/Knowledge/" name, bundle: "RMT.zip"})
+        for name in RmtKnowledgeEntries(RmtPaths.Script(manifest))
+            optionalFiles.Push({path: RmtPaths.Join("Docs\Knowledge", name), entry: "Docs/Knowledge/" name, bundle: "RMT.zip"})
     }
     ; Tesseract 按需安装，缺失时仅列为可选文件。
     for file in RmtTesseractResourceFiles()
         optionalFiles.Push(file)
     ; 源码运行时，RmtUpdate 可直接用 AutoHotkey 启动 Update.ahk。
-    if (A_IsCompiled || RmtAssetMissing(A_ScriptDir "\Thread\Update.ahk"))
+    if (A_IsCompiled || RmtAssetMissing(RmtPaths.Script("Thread\Update.ahk")))
         optionalFiles.InsertAt(2, {path: "Thread\Update.exe", entry: "Update.exe", bundle: "RMT.zip"})
     ; 翻译同样是可选指令：DLL 缺失只影响这一个指令；模型 1.3 GB 不进包，走按需下载。
     ; 只提供 x64：2B 模型的常驻内存放不进 32 位地址空间，32 位包里没有这个插件。

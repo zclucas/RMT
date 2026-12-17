@@ -196,7 +196,7 @@
         try this.ui.Update("InfoSizeCon", "Text", Format("{} × {}", this.OrigW, this.OrigH))
         try this.ui.Update("InfoNameCon", "Text", fileName)
         if (!(this.EditorMode == "original" && this.SampleMode))
-            try this.ui.Update("EffectiveThumbImg", "Source", this.TemplatePath != "" ? StrReplace(this.TemplatePath, "\", "/") : "")
+            try this.ui.Update("EffectiveThumbImg", "Source", this.TemplatePath != "" ? RmtPaths.ImageSource(this.TemplatePath) : "")
     }
 
 
@@ -247,7 +247,7 @@
         zoomPercent := Max(1, Round(this.Zoom * 100))
         if (this.OrigW <= 0) {
             ; 先探一次原图尺寸
-            probeBase := RmtCacheDir() "\RMT_fe_probe_" A_TickCount "_" this._seq
+            probeBase := RmtPaths.Cache("RMT_fe_probe_" A_TickCount "_" this._seq)
             probeOrig := probeBase "_o.png"
             probeEff := probeBase "_e.png"
             probe := this._Call(0, 0, 0, 0, zoomPercent, probeOrig, probeEff)
@@ -278,7 +278,7 @@
         renderViewY := Min(maxY, Max(0, Round(this.ViewY)))
 
         this._seq += 1
-        outBase := RmtCacheDir() "\RMT_fe_" A_TickCount "_" this._seq
+        outBase := RmtPaths.Cache("RMT_fe_" A_TickCount "_" this._seq)
         outOrig := outBase "_o.png"
         outEff := outBase "_e.png"
         ; 有效图靠「压暗/未压暗」比对，网格线会同时画进两张图被误判成命中，所以该视图下不画网格
@@ -325,13 +325,13 @@
         right := x + layout.imageWidth, bottom := y + layout.imageHeight
         sourceUpdates.Push({ ControlName: "RightImg", PropertyName: "Clip"
             , Value: "M" x "," y " H" right " V" bottom " H" x " Z" })
-        sourceUpdates.Push({ ControlName: "RightImg", PropertyName: "Source", Value: StrReplace(basePath, "\", "/") })
+        sourceUpdates.Push({ ControlName: "RightImg", PropertyName: "Source", Value: RmtPaths.ImageSource(basePath) })
         sourceUpdates.Push({ ControlName: "RightPointOverlayImg", PropertyName: "Source"
-            , Value: pointOverlayPath == "" ? "" : StrReplace(pointOverlayPath, "\", "/") })
+            , Value: pointOverlayPath == "" ? "" : RmtPaths.ImageSource(pointOverlayPath) })
         sourceUpdates.Push({ ControlName: "IgnoreOverlayImg", PropertyName: "Source"
-            , Value: ignoreOverlayPath == "" ? "" : StrReplace(ignoreOverlayPath, "\", "/") })
+            , Value: ignoreOverlayPath == "" ? "" : RmtPaths.ImageSource(ignoreOverlayPath) })
         sourceUpdates.Push({ ControlName: "EffectiveThumbImg", PropertyName: "Source"
-            , Value: StrReplace(thumbPath, "\", "/") })
+            , Value: RmtPaths.ImageSource(thumbPath) })
         sourceUpdates.Push({ ControlName: "RightPointOverlayImg", PropertyName: "Visibility"
             , Value: showOverlay ? "Visible" : "Collapsed" })
         sourceUpdates.Push({ ControlName: "IgnoreOverlayImg", PropertyName: "Visibility"

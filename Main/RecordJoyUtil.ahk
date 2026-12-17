@@ -18,7 +18,7 @@ GI_EnsureWrapper() {
     if (__GI_wrapper)
         return __GI_wrapper
     try {
-        csPath := A_ScriptDir "\Plugins\GameInput\GameInputWrapper.cs"
+        csPath := RmtPaths.Script("Plugins\GameInput\GameInputWrapper.cs")
         csCode := FileRead(csPath, "UTF-8")
         asm := CLR_CompileCS(csCode)
         w := asm.CreateInstance("GameInputTest.GameInputWrapper")

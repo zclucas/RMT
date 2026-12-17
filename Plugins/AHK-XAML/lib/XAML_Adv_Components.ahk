@@ -1680,7 +1680,7 @@ class XWebViewer {
             this.Render()
         } else {
             ; Just navigate directly
-            this.ui.Update(this.id, "Source", "file:///" StrReplace(file, "\", "/"))
+            this.ui.Update(this.id, "Source", RmtPaths.FileUri(file))
         }
     }
 
@@ -1828,7 +1828,7 @@ class XImageViewer {
         if (SubStr(file, 1, 6) == "HICON:") {
             this.ui.Update(this.id, "Source", file)
         } else {
-            this.ui.Update(this.id, "Source", "file:///" StrReplace(file, "\", "/"))
+            this.ui.Update(this.id, "Source", RmtPaths.FileUri(file))
         }
     }
 
@@ -4546,11 +4546,11 @@ class XDocumentEditor {
                 wordApp.Visible := false
                 wordDoc := wordApp.Documents.Open(filePath)
 
-                tempDir := A_WorkingDir "\Cache\AhkDocEditor"
+                tempDir := RmtPaths.App("Cache\AhkDocEditor")
                 if !DirExist(tempDir)
                     DirCreate(tempDir)
 
-                tempPath := tempDir "\temp_converted_" A_TickCount ".docx"
+                tempPath := RmtPaths.Join(tempDir, "temp_converted_" A_TickCount ".docx")
                 wordDoc.SaveAs2(tempPath, 12) ; 12 = wdFormatXMLDocument (docx)
                 wordDoc.Close(false)
                 wordApp.Quit()
@@ -4581,10 +4581,10 @@ class XDocumentEditor {
         isDoc := (LTrim(String(SubStr(filePath, -3)), ".") = "doc")
 
         if (isDoc) {
-            tempDir := A_WorkingDir "\Cache\AhkDocEditor"
+            tempDir := RmtPaths.App("Cache\AhkDocEditor")
             if !DirExist(tempDir)
                 DirCreate(tempDir)
-            tempPath := tempDir "\temp_save_" A_TickCount ".docx"
+            tempPath := RmtPaths.Join(tempDir, "temp_save_" A_TickCount ".docx")
 
             this.filePath := tempPath
             wasDark := this.currentTheme == "Dark"

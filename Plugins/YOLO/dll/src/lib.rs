@@ -7,6 +7,7 @@
 // Cargo.toml 的 [lib] name 必须是 RMT_YOLO，产物才叫 RMT_YOLO.dll。
 #![allow(non_snake_case)]
 
+mod devices;
 mod engine;
 
 use std::ffi::c_void;
@@ -50,11 +51,18 @@ type Handle = *mut c_void;
 struct Slot {
     /// 每帧推理都要 &mut model，同一句柄被多线程调用时必须串行。
     engine: Engine,
+    retry_cpu: Option<(String, f32)>,
 }
 
 #[no_mangle]
 pub extern "C" fn RMT_Yolo_ApiVersion() -> i32 {
     API_VERSION
+}
+
+#[no_mangle]
+pub extern "C" fn RMT_Yolo_Devices(buffer: *mut u8, buffer_size: i32) -> i32 {
+    let json = serde_json::to_string(devices::available()).unwrap_or_else(|_| "[]".into());
+    write_json(&json, buffer, buffer_size)
 }
 
 #[no_mangle]
@@ -74,10 +82,19 @@ pub extern "C" fn RMT_Yolo_Create(
         Err(code) => return code,
     };
 
-    let result = catch_unwind(AssertUnwindSafe(|| Engine::load(&path, device, iou)));
-    match result {
+    let load = |id| catch_unwind(AssertUnwindSafe(|| Engine::load(&path, id, iou)));
+    if device == devices::AUTO {
+        for gpu in devices::available() {
+            if let Ok(Ok(engine)) = load(gpu.id) {
+                let slot = Slot { engine, retry_cpu: Some((path, iou)) };
+                unsafe { *out_handle = Box::into_raw(Box::new(slot)) as Handle };
+                return OK;
+            }
+        }
+    }
+    match load(if device == devices::AUTO { 0 } else { device }) {
         Ok(Ok(engine)) => {
-            let slot = Box::into_raw(Box::new(Slot { engine })) as Handle;
+            let slot = Box::into_raw(Box::new(Slot { engine, retry_cpu: None })) as Handle;
             unsafe { *out_handle = slot };
             OK
         }
@@ -149,7 +166,21 @@ pub extern "C" fn RMT_Yolo_Run(
         None => return E_IMAGE,
     };
 
-    let result = catch_unwind(AssertUnwindSafe(|| slot.engine.run(image, opts)));
+    let mut result = catch_unwind(AssertUnwindSafe(|| slot.engine.run(image, opts)));
+    // 自动模式下，设备丢失或算子执行失败时用原帧重试，后续帧复用 CPU 会话。
+    if !matches!(result, Ok(Ok(_))) {
+        if let Some((path, iou)) = &slot.retry_cpu {
+            let Ok(Ok(cpu)) = catch_unwind(AssertUnwindSafe(|| Engine::load(path, 0, *iou))) else {
+                return E_RUN;
+            };
+            slot.engine = cpu;
+            slot.retry_cpu = None;
+            let Some(frame) = bgra_to_rgba(pixels, width as u32, height as u32, stride as usize, row_bytes) else {
+                return E_IMAGE;
+            };
+            result = catch_unwind(AssertUnwindSafe(|| slot.engine.run(frame, opts)));
+        }
+    }
     let json = match result {
         Ok(Ok(value)) => value.to_string(),
         Ok(Err(_)) => return E_RUN,

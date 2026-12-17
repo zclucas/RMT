@@ -6,8 +6,8 @@ class ShareCenterGui {
     static _index := []            ; 全量索引：所有共享 topic（Map(id/title/tags/author/likes/replies/posts/solved/date/blurb)）
     static _indexStamp := ""       ; 索引建立时刻（yyyyMMddHHmmss，本地时间）
     static INDEX_TTL := 7200       ; 索引有效期（秒，2 小时）
-    static CACHE_FILE := A_WorkingDir "\Cache\ShareIndex.json"  ; 索引落盘缓存
-    static INSTALLED_FILE := A_WorkingDir "\Cache\ShareInstalled.json"  ; 已装记录：topic_id → 导入时的版本快照
+    static CACHE_FILE := RmtPaths.App("Cache\ShareIndex.json")  ; 索引落盘缓存
+    static INSTALLED_FILE := RmtPaths.App("Cache\ShareInstalled.json")  ; 已装记录：topic_id → 导入时的版本快照
     static _installed := Map()     ; 已装记录（惰性加载）
     static _installedLoaded := false
     static PAGE_SIZE := 50         ; 本地分页大小
@@ -995,11 +995,11 @@ class ShareCenterGui {
         fileName := fileUrl
         if (InStr(fileName, "?"))
             fileName := SubStr(fileName, 1, InStr(fileName, "?") - 1)
-        fileName := StrReplace(fileName, "/", "\")
+        fileName := RmtPaths.Separators(fileName)
         SplitPath fileName, &baseName
-        if (baseName == "")
+        if (!RmtPaths.ValidName(baseName))
             baseName := "shared.rmt"
-        this._downloadPath := RmtCacheDir() "\RMT_Share\" baseName
+        this._downloadPath := RmtPaths.Cache("RMT_Share\" baseName)
 
         topic := this._detailTopic
         titleTxt := IsObject(topic) ? topic["title"] : ""
@@ -1312,8 +1312,8 @@ class ShareCenterGui {
                         info .= " cooked=未取得或非字符串"
                     RMTLogSys(RMT_LV_INFO, "ShareCenter", info)
                     ; 落盘完整 body，便于与服务端直抓数据对比
-                    try FileDelete(RmtCacheDir() "\rmt_body_dump.json")
-                    FileAppend(body, RmtCacheDir() "\rmt_body_dump.json", "UTF-8")
+                    try FileDelete(RmtPaths.Cache("rmt_body_dump.json"))
+                    FileAppend(body, RmtPaths.Cache("rmt_body_dump.json"), "UTF-8")
                 }
                 this._SetStatus(GetLang("解析共享信息失败: ") e.Message GetLang("（若帖子已删除或非共享帖，点「刷新」更新索引）"))
             }

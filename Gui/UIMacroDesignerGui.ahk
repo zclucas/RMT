@@ -2286,7 +2286,7 @@ class UIMacroDesignerGui {
         ; 与面板配置同目录，但不随模块 ID 变化而丢失窗口位置
         p := UIMacroSchema.StorePathByKey(this._foldKey != "" ? this._foldKey : String(this._foldIndex))
         SplitPath(p, , &dir)
-        return dir "\UIMacroDesigner.ini"
+        return RmtPaths.Join(dir, "UIMacroDesigner.ini")
     }
 
     _LoadPos() {

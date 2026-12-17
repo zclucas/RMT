@@ -49,7 +49,7 @@ class ShareExportUtil {
                     raw := SerializeCommandData(data, cmdType)
                 }
             }
-            CfgWrite(raw, outDir "\" baseName, SettingSection, serial)
+            CfgWrite(raw, RmtPaths.Join(outDir, baseName), SettingSection, serial)
         }
         missingNames := []
         for serial, _ in serials {
@@ -58,10 +58,10 @@ class ShareExportUtil {
         }
 
         ; 2) 图片：整目录拷贝（导入端 CompatPath 按 Setting\...\Images 子串自动改写路径）
-        if (DirExist(sourceDir "\Images")) {
+        if (DirExist(RmtPaths.Join(sourceDir, "Images"))) {
             if (report)
                 report(GetLang("正在复制配置文件"))
-            DirCopy(sourceDir "\Images", outDir "\Images", true)
+            DirCopy(RmtPaths.Join(sourceDir, "Images"), RmtPaths.Join(outDir, "Images"), true)
         }
 
         this._WriteMacroFile(checkedItems, outDir, sourceDir)
@@ -148,7 +148,7 @@ class ShareExportUtil {
             tableList.Push(Map("id", tableID, "symbol", table.Symbol, "name", table.Name, "order", index))
             SaveTableItemInfoTomlCore(root, table)
         }
-        TomlUtil_Write(root, outDir "\MacroFile.toml")
+        TomlUtil_Write(root, RmtPaths.Join(outDir, "MacroFile.toml"))
     }
 
     ; 由勾选内容给出默认分享名：单个宏用宏名，多个用来源配置名
@@ -195,7 +195,7 @@ class ShareExportUtil {
 
     ; 导出勾选项 → 打包 .rmt → 打开上传窗口（分享包/名称预填）
     static _ExportAndOpen(checkedItems, defaultName, level) {
-        sourceDir := A_WorkingDir "\Setting\" MySoftData.CurSettingName
+        sourceDir := RmtPaths.Profile(MySoftData.CurSettingName)
         if (sourceDir == "" || !DirExist(sourceDir))
             throw Error(GetLang("当前配置目录不存在"))
 
@@ -217,12 +217,12 @@ class ShareExportUtil {
     }
 
     static _BuildPackage(checkedItems, sourceDir, name, report) {
-        outDir := RmtCacheDir() "\RMT_Export_" A_Now "_" A_TickCount "_" Random(1000, 9999)
+        outDir := RmtPaths.Cache("RMT_Export_" A_Now "_" A_TickCount "_" Random(1000, 9999))
         try {
             missing := this.ExportChecked(checkedItems, sourceDir, outDir, report)
-            exportDir := RmtCacheDir() "\RMT_Export"
+            exportDir := RmtPaths.Cache("RMT_Export")
             DirCreate(exportDir)
-            rmtPath := exportDir "\" name ".rmt"
+            rmtPath := RmtPaths.Join(exportDir, name ".rmt")
             if (FileExist(rmtPath))
                 FileDelete(rmtPath)
             report(GetLang("正在打包文件"))

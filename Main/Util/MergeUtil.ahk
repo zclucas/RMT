@@ -143,7 +143,7 @@ class MergeUtil {
     }
 
     static ParseMacroItemsByModule(settingDir, symbol, tabIndex) {
-        return this._ParseMacroItemsToml(settingDir "\MacroFile.toml", symbol, tabIndex)
+        return this._ParseMacroItemsToml(RmtPaths.Join(settingDir, "MacroFile.toml"), symbol, tabIndex)
     }
 
     ; TOML 格式解析：宏归属由模块段 MacroOrder 显式承载，无需 FoldInfo 索引换算
@@ -535,7 +535,7 @@ class MergeUtil {
         fileMap := Map()
         for cmdType, targetDataFile in MySoftData.DataFileMap {
             fileName := RegExReplace(targetDataFile, ".*\\", "")
-            sourceFilePath := sourceSettingDir "\" fileName
+            sourceFilePath := RmtPaths.Join(sourceSettingDir, fileName)
             if (FileExist(sourceFilePath))
                 fileMap.Set(cmdType, sourceFilePath)
         }
@@ -687,7 +687,7 @@ class MergeUtil {
             targets.Push(data.SearchTargetArr*)
         for target in targets {
             if (IsObject(target) && target.HasOwnProp("SearchImagePath"))
-                target.SearchImagePath := imagePaths.Get(target.SearchImagePath, target.SearchImagePath)
+                target.SearchImagePath := imagePaths.Get(RmtPaths.Clean(target.SearchImagePath), target.SearchImagePath)
         }
     }
 
@@ -1071,7 +1071,7 @@ class MergeUtil {
         result.ImportTime := FormatTime(, "yyyy-MM-dd HH:mm:ss")
 
         if (sourceDir == "")
-            sourceDir := A_WorkingDir "\Setting\" sourceName
+            sourceDir := RmtPaths.Profile(sourceName)
 
         Compat_FlushProfile(sourceDir)
 
@@ -1155,7 +1155,7 @@ class MergeUtil {
                     newSerial := NewMacroPath(tableItem, fold.ID)   ; 路径身份 foldSeg.Macro{max+1}
                     newItem := MergeTreeNode.MakeMacro(item)
                     newItem.ID := newSerial
-                    newItem.IcoPath := imagePaths.Get(newItem.IcoPath, newItem.IcoPath)
+                    newItem.IcoPath := imagePaths.Get(RmtPaths.Clean(newItem.IcoPath), newItem.IcoPath)
                     if (newItem.TimingSerial != "" && IsObject(replaceInfo) && collectedConfigs.Has(newItem.TimingSerial))
                         newItem.TimingSerial := serialReplaceMap.Get(newItem.TimingSerial, newItem.TimingSerial)
                     else {
@@ -1171,7 +1171,7 @@ class MergeUtil {
                 }
 
                 if (tableItem.Symbol == "UI") {
-                    destDir := A_WorkingDir "\Setting\" MySoftData.CurSettingName
+                    destDir := RmtPaths.Profile(MySoftData.CurSettingName)
                     CopySelectedUIMacroPanel(sourceDir, MergeTreeNode.FoldKey(moduleItems[1]),
                         destDir, fold, panelIDs, serialReplaceMap)
                 }
@@ -1201,15 +1201,14 @@ class MergeUtil {
     }
 
     static CopyNonConflictingImages(sourceSettingDir, result) {
-        sourceImagesDir := sourceSettingDir "\Images"
-        targetImagesDir := A_WorkingDir "\Setting\" MySoftData.CurSettingName "\Images"
+        sourceImagesDir := RmtPaths.Join(sourceSettingDir, "Images")
+        targetImagesDir := RmtPaths.Profile(MySoftData.CurSettingName, "Images")
 
-        imagePaths := Map()
-        imagePaths.CaseSense := "Off"
-        loop files, sourceImagesDir "\*", "FR" {
+        imagePaths := RmtPaths.PathMap()
+        loop files, RmtPaths.Join(sourceImagesDir, "*"), "FR" {
             source := A_LoopFileFullPath
-            relative := SubStr(A_LoopFilePath, StrLen(sourceImagesDir) + 2)
-            dest := targetImagesDir "\" relative
+            relative := RmtPaths.RelativeTo(A_LoopFilePath, sourceImagesDir)
+            dest := RmtPaths.Join(targetImagesDir, relative)
             if (source = dest) {
                 imagePaths[source] := dest
                 continue
@@ -1227,7 +1226,7 @@ class MergeUtil {
                 try same := this.SameImageFile(source, dest)
                 if (same)
                     break
-                dest := parent "\" stem " (" A_Index ")" suffix
+                dest := RmtPaths.Join(parent, stem " (" A_Index ")" suffix)
             }
             imagePaths[source] := dest
         }
@@ -1255,7 +1254,7 @@ class MergeUtil {
     static PrepareTempFromRmt(rmtFilePath, report := "") {
         static sequence := 0
         sequence += 1
-        tempDir := RmtCacheDir() "\RMT_Merge_" DllCall("GetCurrentProcessId", "UInt") "-" A_TickCount "-" sequence
+        tempDir := RmtPaths.Cache("RMT_Merge_" DllCall("GetCurrentProcessId", "UInt") "-" A_TickCount "-" sequence)
         if (FileExist(tempDir))
             throw Error(GetLang("配置导入临时目录已存在，请重试"))
         DirCreate(tempDir)
@@ -1272,7 +1271,7 @@ class MergeUtil {
     }
 
     static CleanupTemp(tempDir) {
-        prefix := RmtCacheDir() "\RMT_Merge_" DllCall("GetCurrentProcessId", "UInt") "-"
+        prefix := RmtPaths.Cache("RMT_Merge_" DllCall("GetCurrentProcessId", "UInt") "-")
         if (SubStr(tempDir, 1, StrLen(prefix)) == prefix
             && RegExMatch(SubStr(tempDir, StrLen(prefix) + 1), "^\d+-\d+$") && DirExist(tempDir)) {
             try {

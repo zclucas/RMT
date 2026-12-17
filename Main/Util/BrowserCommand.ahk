@@ -412,10 +412,10 @@ _ExecuteBrowserAction(tableItem, index, data, actionType, resolve, selType) {
         case "网页截图":
             path := resolve(data.Text)
             if (path == "") {
-                ssDir := A_ScriptDir "\Images\ScreenShot"
+                ssDir := RmtPaths.Script("Images\ScreenShot")
                 if (!DirExist(ssDir))
                     DirCreate(ssDir)
-                path := ssDir "\Browser_" A_Now ".png"
+                path := RmtPaths.Join(ssDir, "Browser_" A_Now ".png")
             }
             fullPage := Integer(data.FullPage)
             BrowserUtil.CaptureScreenshot(path, fullPage)

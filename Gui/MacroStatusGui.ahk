@@ -46,7 +46,7 @@ class MacroStatusGui {
         if (state == this.lastState)
             return
         this.lastState := state
-        this.ui.Update("MacroMonitorIcon", "Source", MacroMonitorIconPath(state))
+        this.ui.Update("MacroMonitorIcon", "Source", RmtPaths.ImageSource(MacroMonitorIconPath(state)))
         this.ui.Update("StatusBall", "ToolTip", this.StateLabel(state))
     }
 
@@ -201,7 +201,7 @@ MonitorFloatCenterAt(ui, point) {
 FloatingWindowIconXaml(path, size := 32, name := "BallIcon") {
     badge := Max(10, Round(size * 0.44))
     return '<Grid Width="' size '" Height="' size '" HorizontalAlignment="Center" VerticalAlignment="Center">'
-        . '<Image Name="' name '" Source="' EscapeXamlXml(path) '" Stretch="Uniform"/>'
+        . '<Image Name="' name '" Source="' EscapeXamlXml(RmtPaths.ImageSource(path)) '" Stretch="Uniform"/>'
         . '<Border Width="' badge '" Height="' badge '" HorizontalAlignment="Right" VerticalAlignment="Bottom" '
         . 'CornerRadius="3" Background="{DynamicResource Accent}" BorderBrush="{DynamicResource ActionText}" BorderThickness="1" IsHitTestVisible="False">'
         . '<TextBlock Text="&#xE737;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="' Max(7, badge - 4) '" '
@@ -210,7 +210,7 @@ FloatingWindowIconXaml(path, size := 32, name := "BallIcon") {
 
 ; 监视器直接使用带圆形角标的兔子图标，与托盘状态图标保持一致。
 VariableMonitorIconXaml(size := 40) {
-    return MonitorFloatIconXaml(A_WorkingDir "\Images\Soft\rabitVariable.ico", size, "VariableMonitorIcon")
+    return MonitorFloatIconXaml(RmtPaths.Image("Soft\rabitVariable.ico"), size, "VariableMonitorIcon")
 }
 
 MacroStatusIconXaml(state, size) {
@@ -218,10 +218,10 @@ MacroStatusIconXaml(state, size) {
 }
 
 MacroMonitorIconPath(state) {
-    return state == "idle" ? A_WorkingDir "\Images\Soft\rabitMacro.ico" : GetMacroUiIconPath(state)
+    return state == "idle" ? RmtPaths.Image("Soft\rabitMacro.ico") : GetMacroUiIconPath(state)
 }
 
 MonitorFloatIconXaml(path, size, name) {
-    return '<Image Name="' name '" Source="' EscapeXamlXml(path) '" Width="' size '" Height="' size '" '
+    return '<Image Name="' name '" Source="' EscapeXamlXml(RmtPaths.ImageSource(path)) '" Width="' size '" Height="' size '" '
         . 'HorizontalAlignment="Center" VerticalAlignment="Center" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>'
 }

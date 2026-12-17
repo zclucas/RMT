@@ -6,15 +6,16 @@
 
 
 #Requires AutoHotkey v2.0
+#Include ..\..\Main\Shared\Paths.ahk
 #SingleInstance Force
 
-dllPath := A_ScriptDir "\RMT_OpenCV.dll"
+dllPath := RmtPaths.Script("RMT_OpenCV.dll")
 if !FileExist(dllPath) {
     MsgBox "找不到 DLL: " dllPath
     ExitApp
 }
 
-saveDir := A_ScriptDir "\"
+saveDir := RmtPaths.Full(RmtPaths.Script("..\..\Test\output\OpenCV"))
 DirCreate(saveDir)
 
 ; ====== 全局状态 ======
@@ -124,7 +125,7 @@ OnRunAll(*) {
     t2w := A_TickCount
     if (winMat) {
         ts := FormatTime(, "yyyy-MM-dd_HH-mm-ss")
-        winFile := saveDir "dwm_" ts ".png"
+        winFile := RmtPaths.Join(saveDir, "dwm_" ts ".png")
         retW := DllCall(dllPath "\SaveMatToFile", "Ptr", winMat, "AStr", winFile, "Int")
         DllCall(dllPath "\ReleaseMat", "Ptr", winMat)
     }
@@ -145,7 +146,7 @@ OnRunAll(*) {
     t2s := A_TickCount
     if (screenMat) {
         ts := FormatTime(, "yyyy-MM-dd_HH-mm-ss")
-        screenFile := saveDir "bitblt_" ts ".png"
+        screenFile := RmtPaths.Join(saveDir, "bitblt_" ts ".png")
         retS := DllCall(dllPath "\SaveMatToFile", "Ptr", screenMat, "AStr", screenFile, "Int")
         DllCall(dllPath "\ReleaseMat", "Ptr", screenMat)
     }

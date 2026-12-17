@@ -4,9 +4,9 @@
 ; 已在配置 Images 内的文件保持原路径；同名文件另存，绝不覆盖其他指令的图片。
 StoreSearchImage(path, settingDir := "", skipUnknown := false) {
     if (settingDir == "")
-        settingDir := A_WorkingDir "\Setting\" MySoftData.CurSettingName
-    source := SearchImageFullPath(path)
-    imagesDir := SearchImageFullPath(settingDir "\Images")
+        settingDir := RmtPaths.Profile(MySoftData.CurSettingName)
+    source := RmtPaths.Full(path)
+    imagesDir := RmtPaths.Full(RmtPaths.Join(settingDir, "Images"))
     SplitPath source, &name, , &ext, &stem
     if (ext == "") {
         ; 旧版“选择图片”可能保留无扩展名的原文件名，导出时会被过滤。
@@ -18,14 +18,14 @@ StoreSearchImage(path, settingDir := "", skipUnknown := false) {
         }
         ext := "png"
         name .= ".png"
-    } else if (InStr(source, imagesDir "\", false) == 1)
+    } else if (RmtPaths.Contains(imagesDir, source, false))
         return source
-    destDir := imagesDir "\ScreenShot"
+    destDir := RmtPaths.Join(imagesDir, "ScreenShot")
     DirCreate(destDir)
-    dest := destDir "\" name
+    dest := RmtPaths.Join(destDir, name)
     suffix := 1
     while (FileExist(dest)) {
-        dest := destDir "\" stem "_" suffix "." ext
+        dest := RmtPaths.Join(destDir, stem "_" suffix "." ext)
         suffix += 1
     }
     FileCopy(source, dest)
@@ -67,14 +67,4 @@ IsScreenshotPng(ptr, size) {
 ReadPngUInt(ptr) {
     return (NumGet(ptr, "UChar") << 24) | (NumGet(ptr, 1, "UChar") << 16)
         | (NumGet(ptr, 2, "UChar") << 8) | NumGet(ptr, 3, "UChar")
-}
-
-SearchImageFullPath(path) {
-    size := DllCall("GetFullPathNameW", "str", path, "uint", 0, "ptr", 0, "ptr", 0, "uint")
-    if (!size)
-        throw OSError()
-    buf := Buffer(size * 2)
-    if (!DllCall("GetFullPathNameW", "str", path, "uint", size, "ptr", buf, "ptr", 0, "uint"))
-        throw OSError()
-    return StrGet(buf)
 }

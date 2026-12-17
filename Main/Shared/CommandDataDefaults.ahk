@@ -191,16 +191,27 @@ CommandDefaultRules(cmd, data, defaults) {
             use("Engine Device GlossaryItems", false)
             use("RemoteTimeout", true)
             use("TimeoutMs TimeoutAction TimeoutStatusVar", !TranslateCommand.IsLocal(value("Engine")) && value("RemoteTimeout"))
-        case "YOLO检测":
+        case "YOLO":
             use("ImagePath", value("Source") == "图片文件")
             use("Region", value("Source") != "图片文件")
             task := CommandYoloTask(data)
             known := task != ""
             boxes := !known || task == "detect" || task == "segment" || task == "pose" || task == "obb"
             clickable := boxes || task == "semantic"
-            use("Iou MaxDet CountVar TargetMode", boxes)
+            use("WinInfo", value("Source") == "窗口")
+            use("MatchMode", clickable)
+            single := clickable && value("Source") != "图片文件" && value("MatchMode") == "匹配一个"
+            use("SearchCount TrueMacro", true)
+            use("SearchInterval", value("SearchCount") != 1)
+            use("FalseMacro", value("SearchCount") != -1)
+            use("MouseActionType CoordXName CoordYName", single)
+            use("Speed ClickCount", single && value("MouseActionType") != "无动作")
+            use("AllSort AllSaveName", clickable && value("Source") != "图片文件" && value("MatchMode") == "匹配所有")
+            use("CountVar", boxes || (task == "semantic" && value("Source") == "图片文件"))
+            use("TargetMode", boxes && value("Source") != "图片文件" && value("MatchMode") != "匹配所有")
             use("ConfLevel", !known || (task != "depth" && task != "semantic"))
-            use("Classes ActionType", clickable)
+            use("Classes", task != "depth")
+            use("ActionType", clickable)
             use("OffsetX OffsetY", clickable && value("ActionType") != "无动作")
             use("KeypointConf AnchorKpt", !known || task == "pose")
             use("MinMaskRatio", !known || task == "segment")
@@ -296,11 +307,9 @@ CommandDefaultRules(cmd, data, defaults) {
 }
 
 ; 只读模型任务缓存，序列化不能触发模型加载、下载或写入全局模型库。
-CommandYoloTask(data) {
-    global ProjectRootDir
-    if (!IsSet(ProjectRootDir) || !data.HasOwnProp("ModelName") || Trim(data.ModelName) == "" || InStr(data.ModelName, "{"))
-        return ""
-    task := YoloModelStore.GetTask(data.ModelName)
+CommandYoloTask(data := "") {
+    name := YoloModelStore.EffectiveName(data)
+    task := name == "" ? "" : YoloModelStore.GetTask(name)
     return Yolo.Tasks.Has(task) ? task : ""
 }
 
@@ -374,6 +383,10 @@ RestoreCommandDefaults(cmd, data) {
 
 CompactCommandData(cmd, data) {
     result := data.Clone()
+    if (cmd == "YOLO")
+        for field in ["Device", "Iou", "MaxDet"]
+            if (result.HasOwnProp(field))
+                result.DeleteProp(field)
     if (cmd == "翻译")
         for field in ["Engine", "Device", "GlossaryItems"]
             if (result.HasOwnProp(field))

@@ -27,9 +27,9 @@ class TtsEngine {
         this.hDll := 0
         this.lastError := ""
         arch := (A_PtrSize == 8) ? "x64" : "x86"
-        this.RunDir := A_WorkingDir "\Plugins\Voice\" arch
-        this.DllPath := this.RunDir "\VoiceDll.dll"
-        this.ModelDir := A_WorkingDir "\Plugins\Voice\models\tts\" TtsEngine.ModelName
+        this.RunDir := RmtPaths.App("Plugins\Voice\" arch)
+        this.DllPath := RmtPaths.Join(this.RunDir, "VoiceDll.dll")
+        this.ModelDir := RmtPaths.App("Plugins\Voice\models\tts\" TtsEngine.ModelName)
         this._TryLoadDll()
     }
 
@@ -69,16 +69,16 @@ class TtsEngine {
         dir := this.ModelDir
         fsts := ""
         for name in ["phone.fst", "date.fst", "number.fst"] {
-            if (!FileExist(dir "\" name))
+            if (!FileExist(RmtPaths.Join(dir, name)))
                 continue
-            fsts .= (fsts == "" ? "" : ",") dir "\" name
+            fsts .= (fsts == "" ? "" : ",") RmtPaths.Join(dir, name)
         }
         return Map(
-            "model", dir "\model.onnx",
-            "tokens", dir "\tokens.txt",
-            "lexicon", FileExist(dir "\lexicon.txt") ? dir "\lexicon.txt" : "",
-            "dataDir", DirExist(dir "\espeak-ng-data") ? dir "\espeak-ng-data" : "",
-            "dictDir", DirExist(dir "\dict") ? dir "\dict" : "",
+            "model", RmtPaths.Join(dir, "model.onnx"),
+            "tokens", RmtPaths.Join(dir, "tokens.txt"),
+            "lexicon", FileExist(RmtPaths.Join(dir, "lexicon.txt")) ? RmtPaths.Join(dir, "lexicon.txt") : "",
+            "dataDir", DirExist(RmtPaths.Join(dir, "espeak-ng-data")) ? RmtPaths.Join(dir, "espeak-ng-data") : "",
+            "dictDir", DirExist(RmtPaths.Join(dir, "dict")) ? RmtPaths.Join(dir, "dict") : "",
             "ruleFsts", fsts)
     }
 

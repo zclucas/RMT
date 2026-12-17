@@ -190,18 +190,9 @@ _rmtLogNotify() {
         SetTimer(_rmtLogNotifyCb, -1)   ; 异步触发，不阻塞写入路径
 }
 
-; 临时文件目录：不使用系统 %TEMP%（部分用户账户对该目录无写权限），统一放软件目录 Cache\。
-; 主进程与 Worker 共用本文件，两侧都可调用。
-RmtCacheDir() {
-    dir := CMDLogAppDir() "\Cache"
-    try if (!DirExist(dir))
-        DirCreate(dir)
-    return dir
-}
-
 ; 构建产物目录：编译日志（csc / Ahk2Exe 输出、打包记录）不属于日志中心，统一放 Cache\Build。
 RMTLogBuildDir() {
-    dir := RmtCacheDir() "\Build"
+    dir := RmtPaths.Cache("Build")
     try if (!DirExist(dir))
         DirCreate(dir)
     return dir
@@ -223,14 +214,14 @@ RMTLogDir() {
 ; 用户配置的目录（空 = 软件目录\Log，相对路径跟着软件走）。
 RMTLogResolveDir(stored) {
     if (stored == "")
-        return CMDLogAppDir() "\Log"
-    return CMDLogIsAbs(stored) ? stored : (CMDLogAppDir() "\" stored)
+        return RmtPaths.App("Log")
+    return RmtPaths.Resolve(RmtPaths.App(), stored)
 }
 
 ; 通道文件：<日志目录>\<通道>.log
 RMTLogChannelPath(key) {
     def := RMTLogChannelDef(RMTLogChannelNormalize(key))
-    return RMTLogDir() "\" def.file ".log"
+    return RmtPaths.Join(RMTLogDir(), def.file ".log")
 }
 
 ; 单个日志文件上限与保留的历史份数（超出即滚动）。
@@ -240,31 +231,14 @@ RMTLogChannelPath(key) {
 global RMTLogMaxBytes := 10 * 1024 * 1024
 global RMTLogKeepFiles := 1
 
-; 软件根目录由入口文件给出（主进程 GlobalUtil / Worker Thread\WorkGlobalUtil），
-; 这里只读，不再按角色拼 A_ScriptDir\..。
-CMDLogAppDir() {
-    if (IsSet(AppRootDir) && AppRootDir != "")
-        return AppRootDir
-    return Rtrim(A_WorkingDir != "" ? A_WorkingDir : A_ScriptDir, "\")
-}
-
-CMDLogNorm(p) {
-    p := Trim(StrReplace(String(p), "/", "\"))
-    while (InStr(p, "\\"))
-        p := StrReplace(p, "\\", "\")
-    return Rtrim(p, "\")
-}
-
-CMDLogIsAbs(p) {
-    return RegExMatch(p, "^[A-Za-z]:\\") || SubStr(p, 1, 2) == "\\"
-}
+CMDLogNorm(p) => RmtPaths.Directory(Trim(String(p)))
 
 CMDLogIsUnder(path, root) {
     p := StrLower(CMDLogNorm(path))
     r := StrLower(CMDLogNorm(root))
     if (p == "" || r == "")
         return false
-    return p == r || InStr(p, r "\") == 1
+    return RmtPaths.Contains(r, p)
 }
 
 CMDLogDirPrefix() {
@@ -290,7 +264,7 @@ CMDLogPathDisplay(stored) {
     s := CMDLogCalibrateStored(stored)
     if (s == "")
         return CMDLogDirPrefix() "\Log"
-    if (CMDLogIsAbs(s))
+    if (RmtPaths.IsAbsolute(s))
         return s
     return CMDLogDirPrefix() "\" s
 }
@@ -305,8 +279,8 @@ CMDLogCalibrateStored(stored) {
     if (s == "" || StrLower(s) == "log")
         return ""
 
-    app := CMDLogAppDir()
-    full := CMDLogIsAbs(s) ? s : (app "\" s)
+    app := RmtPaths.App()
+    full := RmtPaths.Resolve(app, s)
     full := CMDLogNorm(full)
     if (CMDLogIsUnder(full, app)) {
         rel := SubStr(full, StrLen(CMDLogNorm(app)) + 2)
@@ -315,16 +289,19 @@ CMDLogCalibrateStored(stored) {
         return rel
     }
 
+    ; 共享目录可能暂时离线，不能据此推断它是旧安装目录。
+    if (RmtPaths.IsUnc(full))
+        return full
     moved := CMDLogMovedInstallRel(full)
     if (moved != "")
         return (StrLower(moved) == "log") ? "" : moved
-    return CMDLogIsAbs(s) ? full : s
+    return RmtPaths.IsAbsolute(s) ? full : s
 }
 
 ; 旧安装目录下的 Log（文件夹已挪走，或旁边还留着一份旧的 RMT）→ 相对当前软件目录的尾巴
 CMDLogMovedInstallRel(abs) {
     low := StrLower(CMDLogNorm(abs))
-    app := StrLower(CMDLogAppDir())
+    app := StrLower(RmtPaths.App())
     pos := 1
     while (pos := InStr(low, "\log", , pos)) {
         root := SubStr(abs, 1, pos - 1)
@@ -334,9 +311,9 @@ CMDLogMovedInstallRel(abs) {
         if (restLow != "log" && InStr(restLow, "log\") != 1)
             continue
         rootNorm := StrLower(CMDLogNorm(root))
-        if (rootNorm == "" || rootNorm == app || CMDLogIsUnder(root, CMDLogAppDir()) || CMDLogIsUnder(CMDLogAppDir(), root))
+        if (rootNorm == "" || rootNorm == app || CMDLogIsUnder(root, RmtPaths.App()) || CMDLogIsUnder(RmtPaths.App(), root))
             continue
-        if (DirExist(root) && !DirExist(root "\Setting") && !FileExist(root "\RMT.exe") && !FileExist(root "\RMT.ahk"))
+        if (DirExist(root) && !DirExist(RmtPaths.Join(root, "Setting")) && !FileExist(RmtPaths.Join(root, "RMT.exe")) && !FileExist(RmtPaths.Join(root, "RMT.ahk")))
             continue
         return rest
     }
@@ -567,15 +544,15 @@ RMTLogRotate(path, keep) {
     ; 从最旧的历史往前挪
     Loop keep - 1 {
         i := keep - A_Index
-        src := dir "\" base "." i ".log"
-        dst := dir "\" base "." (i + 1) ".log"
+        src := RmtPaths.Join(dir, base "." i ".log")
+        dst := RmtPaths.Join(dir, base "." (i + 1) ".log")
         if FileExist(src) {
             try FileDelete(dst)
             try FileMove(src, dst, true)
         }
     }
     if (keep >= 1) {
-        dst := dir "\" base ".1.log"
+        dst := RmtPaths.Join(dir, base ".1.log")
         try FileDelete(dst)
         try FileMove(path, dst, true)
     } else {
@@ -591,7 +568,7 @@ RMTLogDropChannel(key) {
     try FileDelete(path)
     ; 历史文件是连续的：遇到第一个不存在的就说明后面也没有了
     Loop 8 {
-        hist := dir "\" base "." A_Index ".log"
+        hist := RmtPaths.Join(dir, base "." A_Index ".log")
         if !FileExist(hist)
             break
         try FileDelete(hist)

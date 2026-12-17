@@ -773,7 +773,7 @@ class MacroTreeAdapter {
     }
 
     _SplitRailBtnXml(name, src, opacity, tip) {
-        src := StrReplace(src, "\", "/")
+        src := RmtPaths.ImageSource(src)
         return '<Button Name="' name '" Width="16" Height="16" Margin="0,2,3,0" Padding="0" Cursor="Hand"'
             . ' HorizontalAlignment="Right" VerticalAlignment="Top"'
             . ' Focusable="False" Background="Transparent" BorderThickness="0" ToolTip="' this._EscapeXml(tip) '">'
@@ -855,7 +855,7 @@ class MacroTreeAdapter {
             src := branchNode.icon
         if (src == "")
             src := "Images/Soft/" (isTrue ? "True.png" : "False.png")
-        src := StrReplace(src, "\", "/")
+        src := RmtPaths.ImageSource(src)
         which := isTrue ? "true" : "false"
         name := (isTrue ? "SplitViewT_" : "SplitViewF_") searchId
         op := (view == which) ? "1" : "0.72"
@@ -1088,7 +1088,7 @@ class MacroTreeAdapter {
             . '<StackPanel Name="CardInner_' node.id '" Orientation="Horizontal" VerticalAlignment="Stretch" MinHeight="28" Opacity="' skipOp '">'
             . prefix
         if (node.icon != "")
-            xml .= '<Image Source="' this._EscapeXml(node.icon) '" Width="16" Height="16" Margin="0,0,4,0" VerticalAlignment="Center"/>'
+            xml .= '<Image Source="' this._EscapeXml(RmtPaths.ImageSource(node.icon)) '" Width="16" Height="16" Margin="0,0,4,0" VerticalAlignment="Center"/>'
         else
             xml .= '<Border Width="16" Height="16" Margin="0,0,4,0"/>'
         xml .= '<Grid Name="Dbg_' node.id '" Width="14" Height="12" Margin="0,0,4,0" Visibility="' dbgVis '" VerticalAlignment="Center">'

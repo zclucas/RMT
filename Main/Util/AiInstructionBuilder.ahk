@@ -33,7 +33,7 @@ class AiInstructionBuilder {
             || item.ColorState || MyWorkPool.HasItemWork(table.ID,item.ID))
             throw Error("运行条件已变化，请重新读取宏。")
         ; 配置写入有防抖，工具可能在同一轮立即运行；先落盘并按FIFO通知Worker刷新。
-        CfgFlushDir(AiAssist._WorkspaceRoot() "\Setting\" MySoftData.CurSettingName)
+        CfgFlushDir(RmtPaths.Profile(MySoftData.CurSettingName))
         MyWorkPool.BroadcastConfigRefresh()
         this.sequence += 1
         id := "ai-run-" this.sequence

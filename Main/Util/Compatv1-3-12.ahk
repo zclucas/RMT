@@ -1,10 +1,10 @@
 #Requires AutoHotkey v2.0
 
 Compat13_UpgradeTargetWindowKeys(dir) {
-    source := CfgSection(dir "\BGKeyFile.toml", IniImport_Section())
+    source := CfgSection(RmtPaths.Join(dir, "BGKeyFile.toml"), IniImport_Section())
     if (!source.Count)
         return false
-    path := dir "\KeyDataFile.toml"
+    path := RmtPaths.Join(dir, "KeyDataFile.toml")
     root := Cfg_Load(path, true).Clone()
     section := IniImport_Section()
     keys := root[section] := Cfg_Seg(root, section).Clone()

@@ -217,7 +217,7 @@
         configured := imagePath != ""
         iconVis := configured ? "Collapsed" : "Visible"
         imageVis := configured ? "Visible" : "Collapsed"
-        src := this._XmlEsc(StrReplace(imagePath, "\", "/"))
+        src := this._XmlEsc(RmtPaths.ImageSource(imagePath))
         return '<Grid Width="24" Height="20" IsHitTestVisible="False">'
             . '<TextBlock Name="ImageCfgGlyph_' t '_' i '" Text="' photo '" Visibility="' iconVis '" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center"' font '/>'
             . '<Image Name="ImageCfgThumb_' t '_' i '" Source="' src '" Visibility="' imageVis '" Width="20" Height="20" Stretch="UniformToFill"/>'
@@ -239,7 +239,7 @@
         if (FileExist(path))
             return path
         dirName := kind == "Panel" ? "UIIcon" : "MenuIcon"
-        fullPath := A_WorkingDir "\Setting\" MySoftData.CurSettingName "\Images\" dirName "\" path
+        fullPath := RmtPaths.Profile(MySoftData.CurSettingName, "Images\" dirName "\" path)
         return FileExist(fullPath) ? fullPath : ""
     }
 
@@ -644,7 +644,7 @@
             imagePath := this._GetItemConfigImagePath(t, item, kind)
             configured := imagePath != ""
             this.ui.Update("ImageCfgGlyph_" t "_" i, "Visibility", configured ? "Collapsed" : "Visible")
-            this.ui.Update("ImageCfgThumb_" t "_" i, "Source", StrReplace(imagePath, "\", "/"))
+            this.ui.Update("ImageCfgThumb_" t "_" i, "Source", RmtPaths.ImageSource(imagePath))
             this.ui.Update("ImageCfgThumb_" t "_" i, "Visibility", configured ? "Visible" : "Collapsed")
         } else if (isTiming) {
             configured := HasTimingConfig(item)

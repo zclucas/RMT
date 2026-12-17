@@ -40,7 +40,7 @@ VcRuntimeArchDir() {
 ; 系统目录。32 位进程在 64 位系统上访问 System32 会被自动重定向到 SysWOW64，
 ; 所以统一写 System32，拿到的就是本进程真正会用的那一份，不用手工区分位数。
 VcRuntimeSystemDir() {
-    return A_WinDir "\System32"
+    return RmtPaths.Windows("System32")
 }
 
 ; 官方安装器写、卸载器清的标志。这是「系统基础环境装没装」的权威判据。
@@ -76,7 +76,7 @@ VcRuntimeCanRepairOpenCv(loadError) {
 ; 该文件在系统目录里是否就位。就位返回 ""，否则返回文件名本身。
 ; 只判断存在性，不加载，避免被进程内其它来源的同名模块干扰。
 VcRuntimeResolveOne(fileName) {
-    if (FileExist(VcRuntimeSystemDir() "\" fileName))
+    if (FileExist(RmtPaths.Join(VcRuntimeSystemDir(), fileName)))
         return ""
     return fileName
 }

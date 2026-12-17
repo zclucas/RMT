@@ -13,7 +13,7 @@ class L2dHost {
     static BodyLines := ["不要戳那里", "有话好好说", "我在认真工作", "嗯？干什么"]
 
     static Dir() {
-        return A_ScriptDir "\Plugins\L2dHost"
+        return RmtPaths.Script("Plugins\L2dHost")
     }
 
     static StartIfEnabled() {
@@ -76,7 +76,7 @@ class L2dHost {
             return L2dHost._FailStart()
         workDir := L2dHost.Dir()
         if (!DirExist(workDir))
-            workDir := A_ScriptDir
+            workDir := RmtPaths.Script()
         try Run(cmd, workDir, "Hide", &pid)
         catch as e {
             ; 起不来才值得上报：把 exe / 运行库 / 工作目录的在场情况一并记下来，免得现场只能猜。
@@ -84,8 +84,8 @@ class L2dHost {
             global RMTLogSuppressNotify
             dir := L2dHost.Dir()
             detail := "启动桌宠失败: " . e.Message
-                . "（exe=" . (FileExist(dir "\L2dHost.exe") ? "在" : "缺失")
-                . " dll=" . (FileExist(dir "\p2l_runtime.dll") ? "在" : "缺失")
+                . "（exe=" . (FileExist(RmtPaths.Join(dir, "L2dHost.exe")) ? "在" : "缺失")
+                . " dll=" . (FileExist(RmtPaths.Join(dir, "p2l_runtime.dll")) ? "在" : "缺失")
                 . " 目录=" . workDir . "）"
             wasSuppressed := IsSet(RMTLogSuppressNotify) && RMTLogSuppressNotify
             RMTLogSuppressNotify := true
@@ -237,18 +237,18 @@ class L2dHost {
     }
 
     static _HasModel(dir) {
-        if (FileExist(dir "\RuoMengTu.p2lrt"))
+        if (FileExist(RmtPaths.Join(dir, "RuoMengTu.p2lrt")))
             return true
-        loop files dir "\*.p2lrt"
+        loop files RmtPaths.Join(dir, "*.p2lrt")
             return true
         return false
     }
 
     static _LaunchCommand() {
         dir := L2dHost.Dir()
-        exe := dir "\L2dHost.exe"
+        exe := RmtPaths.Join(dir, "L2dHost.exe")
         ; exe、运行库、模型要齐，缺一个就不拉起子进程，避免它弹出错误框。
-        if (!FileExist(exe) || !FileExist(dir "\p2l_runtime.dll") || !L2dHost._HasModel(dir))
+        if (!FileExist(exe) || !FileExist(RmtPaths.Join(dir, "p2l_runtime.dll")) || !L2dHost._HasModel(dir))
             return ""
         return '"' exe '" ' ProcessExist() ' ' L2dHost.ScalePct()
     }

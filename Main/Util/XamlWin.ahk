@@ -680,7 +680,7 @@ XamlUiDiagWindow(hwnd, tag := "win", fixIfHidden := false) {
 ; useAppWinTheme：是否用 AppTheme「通用窗口」色覆盖 XAML Resource（设置窗默认 true）
 ApplyXamlTheme(ui, themeName, themeConfigPath := "", useAppWinTheme := true) {
     if (themeConfigPath == "")
-        themeConfigPath := A_WorkingDir "\Setting\themes.toml"
+        themeConfigPath := RmtPaths.App("Setting\themes.toml")
     if FileExist(themeConfigPath) {
         themeMap := Map()
         try themeMap := CfgSection(themeConfigPath, themeName)
