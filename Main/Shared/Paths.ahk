@@ -11,6 +11,8 @@ class RmtPaths {
     static Script(relative := "") => this.Join(A_ScriptDir, relative)
     static Working(relative := "") => this.Join(A_WorkingDir, relative)
     static Windows(relative := "") => this.Join(A_WinDir, relative)
+    ; 仅用于系统原生工具。进程内加载的 DLL 仍走当前进程的系统目录。
+    static NativeSystem(relative := "") => this.Join(this.Windows(A_PtrSize == 4 && A_Is64bitOS ? "Sysnative" : "System32"), relative)
 
     static Desktop(relative := "") => this.Join(A_Desktop, relative)
     static Temp(relative := "") => this.Join(A_Temp, relative)

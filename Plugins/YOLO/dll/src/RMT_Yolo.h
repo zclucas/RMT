@@ -99,7 +99,7 @@ typedef void* RMT_YoloHandle;
  */
 typedef struct RMT_YoloOptions {
     int32_t structSize;    /* 0  必须 = sizeof(RMT_YoloOptions) */
-    float   conf;          /* 4  置信度下限，<=0 用 0.25。classify 用作概率下限 */
+    float   conf;          /* 4  置信度下限，<=0 用 0.4。classify 用作概率下限 */
     int32_t maxDet;        /* 8  detect/segment/pose/obb 最多返回多少个，<=0 用 300 */
     int32_t topK;          /* 12 classify 返回前 k 个，<=0 用 5，内核夹到 1~20 */
     float   keypointConf;  /* 16 pose 关键点可信阈值，<=0 用 0.5（用于挑 anchor 与标记） */
@@ -120,7 +120,7 @@ RMT_YOLO_API int32_t RMT_YOLO_CALL RMT_Yolo_Devices(char* buffer, int32_t buffer
  * 加载模型。同一个模型路径反复加载应由宿主自己缓存句柄，内核不保证内部复用。
  *   modelPath  以 \0 结尾的 UTF-16 路径，可以是相对路径
  *   device     enum RMT_YoloDevice
- *   iou        NMS 的 IoU 阈值 <=0 用 0.45。它是加载期参数（写法烧进 NMS 配置），
+ *   iou        NMS 的 IoU 阈值 <=0 用 0.8。它是加载期参数（写法烧进 NMS 配置），
  *              宿主改阈值必须重新 Create；classify/depth 用不到，传 0 即可。
  *   outHandle  成功时写入句柄，失败时写 NULL
  * 返回 RMT_YOLO_OK 或错误码。

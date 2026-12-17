@@ -25,6 +25,7 @@ class AiDirectControl {
             "按键", {source: "按键", help: "keys 为 AHK 键名数组，如 [Ctrl,s]，组合按下后逆序松开。hold_ms=1~2000。默认屏幕；传入窗口列表中的 hwnd 时向目标窗口发送键盘消息。只接受键名。", fields: "keys,hold_ms,hwnd", required: "keys"},
             "输入文本", {source: "输出", help: "将 text 作为纯文本输入当前焦点，不解释快捷键。", fields: "text", required: "text"},
             "等待", {source: "等待", help: "condition=duration/window_exists/window_closed/file_exists/file_deleted；duration 的 ms=0~30000，其余 target 为窗口 HWND 或文件绝对路径；timeout_ms=1~30000，interval_ms=20~1000。返回 matched/timed_out。", fields: "condition,ms,target,timeout_ms,interval_ms", required: "condition"},
+            "YOLO训练", {source: "YOLO", help: "把玩家指定的样本复制到本地训练项目并打开标注窗口。model 为自定义模型名，target 为目标名，samples 为1~12个对象的数组，每项 path 为图片绝对路径，boxes 可省略或为多个 [左,上,右,下]，相对整图归一到0~1000。仅标注看得清的目标，无法确定就留空。玩家核对后点击开始训练。", fields: "model,target,samples", required: "model,target,samples"},
             "Excel读取", {source: "Excel", help: "使用现有 Excel DLL 读取，不生成配置。path 为绝对工作簿路径；sheet 为工作表名或1起序号，默认1；row/column 为1起坐标；end_row/end_column 默认起点，最多400格。返回按行排列的 values。", fields: "path,sheet,row,column,end_row,end_column", required: "path,row,column"},
             "Excel写入", {source: "Excel", help: "使用现有 Excel DLL 写入并保存。path/sheet/row/column 同读取；values 必须为二维数组，最多400格，字符串以等号开头时是公式；可随后 Excel读取验证。", fields: "path,sheet,row,column,values", required: "path,row,column,values"},
             "截图", {source: "截图/AI判断", help: "截取屏幕矩形 x,y,end_x,end_y（省略时主屏全屏），保存 PNG 并返回 OCR 文字及 ocr_items 屏幕坐标，可用于定位文字后点击。path 可指定输出绝对路径。OCR不是视觉判断，判断图片请调用 AI判断。", fields: "x,y,end_x,end_y,path", required: ""},
@@ -37,6 +38,8 @@ class AiDirectControl {
 
     static Describe(args) {
         name := args.Get("command", "")
+        if (name == "文件管理")
+            name := "文件读写"
         catalog := this.Catalog(name == "后台按键")
         if (name != "") {
             if (!catalog.Has(name))
@@ -76,6 +79,8 @@ class AiDirectControl {
         if (IsObject(this.active))
             throw Error("上一条直接指令仍在运行。")
         name := args.Get("command", "")
+        if (name == "文件管理")
+            name := "文件读写"
         catalog := this.Catalog(name == "后台按键")
         if (!catalog.Has(name))
             throw Error("不支持的直接指令：" name)
@@ -170,6 +175,8 @@ class AiDirectControl {
         if (AiDirectDebug.IsCommand(name))
             return AiDirectDebug.Execute(name, p, item)
         switch name {
+            case "YOLO训练":
+                return YoloTraining.PrepareSamples(p["model"], p["target"], p["samples"])
             case "搜索图片", "搜索文本":
                 return AiDirectObserve.Search(name, p, item)
             case "控件列表":

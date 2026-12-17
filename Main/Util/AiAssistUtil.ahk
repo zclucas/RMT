@@ -323,12 +323,13 @@ class AiAssist {
         apiKey := AiAssist.ResolveApiKey(baseUrl, apiKey, MainSoftData.AiProvider)
         if (baseUrl == "" || Trim(apiKey) == "" || Trim(model) == "")
             throw Error(GetLang("请先在设置-AI中填写 API Key、API URL 与模型"))
-        messagesJson := AiAssist._BuildMessagesJson(messages)
         toolsJson := AiAssist.BuildToolsJson(profile, messages, allowWeb)
-        if (AiLocalModels.IsEndpoint(baseUrl))
-            messagesJson := AiAssist._BuildMessagesJson(AiAssist.LocalHistory(messages, model, StrLen(toolsJson)))
+        localVision := AiLocalModels.IsEndpoint(baseUrl)
+        if (localVision)
+            messages := AiAssist.LocalHistory(messages, model, StrLen(toolsJson))
+        messagesJson := AiAssist._BuildMessagesJson(messages, localVision)
         AiAssist.localPending := 0, AiAssist.localError := ""
-        AiAssist.localRequest := AiLocalModels.IsEndpoint(baseUrl)
+        AiAssist.localRequest := localVision
         if (AiAssist.localRequest) {
             GetRmtAi().CancelChat()
             AiLocalModels.RequireModel(model)
@@ -716,6 +717,8 @@ class AiAssist {
             case "工作区": scope := "可问答、解析配置、分析问题、生成配置、修改配置并修复配置异常；文件写入限软件工作区。不能执行指令、运行宏或脚本、操作电脑；修复后仅静态检查，不通过运行验证。"
             default: scope := "可问答、解析配置、分析问题、生成和修复配置，也可执行指令与宏。仅在用户要求执行时运行；修改或修复配置本身不代表授权运行。"
         }
+        if (includeIntent && this.CanRun())
+            scope .= " 文件管理用文件读写，Excel条件着色用Excel的目标标记，按actions配对OperType和OperMode。YOLO用于已有模型推理。用户要用图片训练时查询YOLO训练，按目标整理样本，只给实际看到的目标拟框，只有路径时留空。导入后请玩家核对并点击开始训练，不得声称已训练。"
         return (includeIntent ? this.TaskIntentInstructions() : "") "`n回复只表达用户关心的操作结果、实际影响或需要处理的问题；不展示executed、verified、true/false、工具轮次、处理器等内部字段或执行细节，也不解释这些标志。未经核验时用自然语言说明已提交操作，不夸大成功；简单任务简短回复，不附无关排查建议。" "`n权限边界：" scope "`n异常反馈依据实际工具结果：permission_denied表示若小兔权限不足，按required_permission提示；system_permission_denied表示Windows或目标的系统权限问题，不要要求再次切换已经具备的完全访问。参数、缺失配置、依赖、网络、超时和执行错误分别如实说明，不能猜成权限问题，不能把失败说成完成。"
     }
 
@@ -808,7 +811,15 @@ class AiAssist {
                 props[field] := field == "data" ? Map("type", "object", "additionalProperties", JSON.true) : Map()
         }
         ; 这些直接指令的字段类型来自其公开契约，避免模型把字符串填成对象后重试。
-        if (command == "等待") {
+        if (command == "YOLO训练") {
+            props["model"] := Map("type", "string")
+            props["target"] := Map("type", "string")
+            box := Map("type", "array", "minItems", 4, "maxItems", 4,
+                "items", Map("type", "number", "minimum", 0, "maximum", 1000))
+            sample := Map("type", "object", "required", ["path"], "properties",
+                Map("path", Map("type", "string"), "boxes", Map("type", "array", "items", box)))
+            props["samples"] := Map("type", "array", "minItems", 1, "maxItems", 12, "items", sample)
+        } else if (command == "等待") {
             props["condition"] := Map("type", "string", "enum", ["duration", "window_exists", "window_closed", "file_exists", "file_deleted"])
             props["target"] := Map("type", "string")
             for field in ["ms", "timeout_ms", "interval_ms"]
@@ -1785,7 +1796,44 @@ class AiAssist {
         return result
     }
 
-    static _BuildMessagesJson(messages) {
+    ; 只为本地推理编码本轮图片，避免历史记录、远端请求和文本预算携带 Base64。
+    static LocalImage(path, limit) {
+        src := Gdip_CreateBitmapFromFile(path)
+        if (!src)
+            throw Error(GetLang("读取检测图片失败。"))
+        dst := 0, g := 0
+        try {
+            Gdip_GetImageDimensions(src, &w, &h)
+            scale := Min(1, limit / Max(w, h))
+            if (scale < 1) {
+                w := Max(1, Round(w * scale)), h := Max(1, Round(h * scale))
+                dst := Gdip_CreateBitmap(w, h)
+                g := Gdip_GraphicsFromImage(dst)
+                Gdip_SetInterpolationMode(g, 7)
+                if (Gdip_DrawImage(g, src, 0, 0, w, h))
+                    throw Error(GetLang("读取检测图片失败。"))
+            }
+            encoded := Gdip_EncodeBitmapTo64string(dst ? dst : src)
+            if (encoded == "")
+                throw Error(GetLang("读取检测图片失败。"))
+            return "data:image/png;base64," encoded
+        } finally {
+            if (g)
+                Gdip_DeleteGraphics(g)
+            if (dst)
+                Gdip_DisposeImage(dst)
+            Gdip_DisposeImage(src)
+        }
+    }
+
+    static _BuildMessagesJson(messages, localVision := false) {
+        latest := 0
+        if (localVision) {
+            for i, msg in messages {
+                if (msg is Map && msg.Get("role", "") == "user")
+                    latest := i
+            }
+        }
         msgParts := ""
         for m in messages {
             if (Type(m) = "Map" && m.Has("raw") && m["raw"] != "") {
@@ -1807,7 +1855,17 @@ class AiAssist {
                 extra .= ',"reasoning_content":"' AiAssist._JsonEsc(m["reasoning"]) '"'
             if (msgParts != "")
                 msgParts .= ","
-            msgParts .= '{"role":"' AiAssist._JsonEsc(role) '","content":"' AiAssist._JsonEsc(content) '"' extra '}'
+            body := '"' AiAssist._JsonEsc(content) '"'
+            if (latest && A_Index == latest && m.Has("localImages")) {
+                parts := [{type:"text", text:content}]
+                paths := m["localImages"]
+                for path in paths {
+                    parts.Push({type:"text", text:path})
+                    parts.Push({type:"image_url", image_url:{url:this.LocalImage(path, paths.Length > 4 ? 512 : 896)}})
+                }
+                body := JSON.stringify(parts, 0)
+            }
+            msgParts .= '{"role":"' AiAssist._JsonEsc(role) '","content":' body extra '}'
         }
         return "[" msgParts "]"
     }

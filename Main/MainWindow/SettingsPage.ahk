@@ -1,18 +1,4 @@
 
-    ; 设置项问号的悬停提示：标题 + 可换行正文，限宽避免长说明铺成一条。
-    ; 用 ToolTip 元素而非纯字符串，才能塞多行 TextBlock（参考 ThanksPage 的同一写法）。
-    ; 标题与正文都用主题主文字色：Accent 在暗色主题下偏暗（蓝 #0A84FF 压在近黑底上），
-    ; TextMain 本身就是为高对比设计的，两种主题都够亮。标题靠加粗和字号区分层级。
-    _HelpTipXaml(title, text) {
-        ns := 'xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"'
-        body := this._XmlEsc(text)
-        head := title == "" ? "" : '<TextBlock Text="' this._XmlEsc(title) '" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource TextMain}" Margin="0,0,0,5"/>'
-        return '<ToolTip ' ns ' Placement="Mouse" HorizontalOffset="12" VerticalOffset="-8" Padding="11,9" Background="{DynamicResource DropdownBg}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="1">'
-            . '<StackPanel MaxWidth="380">' head
-            . '<TextBlock Text="' body '" TextWrapping="Wrap" FontSize="12" LineHeight="19" Foreground="{DynamicResource TextMain}"/></StackPanel>'
-            . '</ToolTip>'
-    }
-
     ; 主题选项展示主色、浅主色、背景、输入背景与文字，保持各方案可直接比较。
     _ThemePreviewKeys() {
         return ["Theme_Color01", "Theme_Color03", "Theme_Color06", "Theme_Color07", "Theme_Color10"]
@@ -52,7 +38,6 @@
     }
 
     static SettingSliders := [
-        ["YoloIou", "YoloIouCon", "YoloIouVal", 0, 1],
         ["YoloMaxDet", "YoloMaxDetCon", "YoloMaxDetVal", 1, 100],
         ["CMDWidth", "CmdTipWidthCon", "CmdTipWidthVal", 320, 800],
         ["CMDHeight", "CmdTipHeightCon", "CmdTipHeightVal", 320, 600],
@@ -357,9 +342,7 @@
                 text := tip
             this._setHelpSeq += 1
             name := fixedName != "" ? fixedName : "BtnSetHelp_" this._setHelpSeq
-            tipXaml := this._HelpTipXaml(title != "" ? title : GetLang("说明"), text)
-            ; InitialShowDelay / ShowDuration 须挂在承载 ToolTip 的元素上才生效。
-            return '<Border Grid.Column="3" Name="' name '" Width="24" MinHeight="24" Margin="4,0,0,0" Padding="4,2" HorizontalAlignment="Left" VerticalAlignment="Center" Background="Transparent" Cursor="Help" Focusable="False" ToolTipService.InitialShowDelay="0" ToolTipService.ShowDuration="600000"><Border.ToolTip>' tipXaml '</Border.ToolTip><TextBlock Text="?" FontSize="11" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TextSub}"/></Border>'
+            return CmdEditorForm.HelpXaml(name, title != "" ? title : GetLang("说明"), text, 3)
         }
 
         restartBadge(name) {
@@ -491,8 +474,7 @@
             return row(label, '<TextBox Name="' name '" Text="' this._XmlEsc(String(val)) '" Width="' optionWidth '" HorizontalAlignment="Left" Height="32" MinHeight="32" Style="{StaticResource RmtSingleLineTextBox}" VerticalContentAlignment="Center" FontSize="12" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>', tip, , help)
         }
         sld(label, name, valName, val, mn, mx, tk, tip := "") {
-            steps := name == "YoloIouCon" ? ' SmallChange="0.01" LargeChange="0.1"' : ""
-            return row(label, '<Grid HorizontalAlignment="Left"><Grid.ColumnDefinitions><ColumnDefinition Width="' optionWidth '"/><ColumnDefinition Width="9"/><ColumnDefinition Width="80"/></Grid.ColumnDefinitions><Slider Name="' name '" Width="' optionWidth '" Height="28" Minimum="' mn '" Maximum="' mx '" Value="' val '" TickFrequency="' tk '"' steps ' IsSnapToTickEnabled="True" VerticalAlignment="Center" Cursor="Hand"/>'
+            return row(label, '<Grid HorizontalAlignment="Left"><Grid.ColumnDefinitions><ColumnDefinition Width="' optionWidth '"/><ColumnDefinition Width="9"/><ColumnDefinition Width="80"/></Grid.ColumnDefinitions><Slider Name="' name '" Width="' optionWidth '" Height="28" Minimum="' mn '" Maximum="' mx '" Value="' val '" TickFrequency="' tk '" IsSnapToTickEnabled="True" VerticalAlignment="Center" Cursor="Hand"/>'
                 . '<TextBox Grid.Column="2" Name="' valName '" Text="' val '" Width="80" Style="{StaticResource RmtSingleLineTextBox}"/></Grid>', tip)
         }
         card(title, glyph, body, margin := "0", headerRight := "", modId := "") {
@@ -971,13 +953,15 @@
                 . '<Grid Margin="0,0,6,0">' spec[3] '</Grid>'
                 . '<TextBlock Text="' this._XmlEsc(GetLang(spec[2])) '" VerticalAlignment="Center"/></StackPanel></Button>'
         }
+        ; 扩展页尚未显示，先保留已选设备，避免首次打开设置就加载推理库、枚举显卡。
+        this._yoloChoices := ["自动", "CPU"]
+        if (MainSoftData.YoloDevice != "自动" && MainSoftData.YoloDevice != "CPU")
+            this._yoloChoices.InsertAt(2, MainSoftData.YoloDevice)
         yoloCard := card(GetLang("YOLO"), "&#xE722;",
             row(GetLang("模型"), yoloButtons '</StackPanel>')
-            . cmb(GetLang("设备"), "YoloDeviceCon", GetLangArr(Yolo.Devices), CurrentCommandChoiceIndex(MainSoftData.YoloDevice, Yolo.Devices), true)
-            . sld(GetLang("目标重叠"), "YoloIouCon", "YoloIouVal", MainSoftData.YoloIou, 0, 1, "0.01",
-                GetLang("同类目标框允许的重叠程度（IoU），范围 0~1，默认 0.45。0 表示不允许重叠。"))
+            . cmb(GetLang("设备"), "YoloDeviceCon", GetLangArr(this._yoloChoices), CurrentCommandChoiceIndex(MainSoftData.YoloDevice, this._yoloChoices), true)
             . sld(GetLang("最多目标数"), "YoloMaxDetCon", "YoloMaxDetVal", MainSoftData.YoloMaxDet, 1, 100, 1,
-                GetLang("每次检测最多保留的目标数，范围 1~100，默认 5。")), "0,10,0,0", "", "yolo")
+                GetLang("每次检测最多保留的目标数，范围 1~100，默认 10。")), "0,10,0,0", "", "yolo")
         moduleCard := card(GetLang("模块设置"), "&#xEA86;", cmb(GetLang("Excel打开方式"), "CmbExcelBackend", GetLangArr(["C# DLL", "AHK（兼容）"]), MainSoftData.ExcelBackend, false, ""
                         , ["默认方式，优先连接已打开的工作簿。", "使用原有 AHK 读写方式。"], 132), "0,10,0,0", "", "modules")
         extensionPage := page("extensions", twoCol(aiCard, translateCard . yoloCard . liveSubtitleCard . moduleCard))
@@ -1185,8 +1169,8 @@
         for percent in RMT_UiScalePresets
             this._Bind("ThemeUiScaleCon_" percent, "Click", ObjBindMethod(this, "OnSettingUiScale", percent))
         this._Bind("AiProviderCon", "SelectionChanged", ObjBindMethod(this, "OnAiProviderChanged"))
-        this.OnAiProviderChanged("", "AiProviderCon", "")
-        this._RefreshYoloSettings()
+        ; 初始选择与上面生成的 XAML 相同，避免同步查询打断整页批量刷新。
+        this.OnAiProviderChanged("", "AiProviderCon", "", AiAssist.ProviderIndex(MainSoftData.AiProvider) - 1)
         this._Bind("BtnYoloTrain", "Click", (*) => YoloTraining.Open(this.ui.wpfHwnd))
         this._Bind("BtnYoloExport", "Click", (*) => YoloModelTransfer.Run(true, this.ui.wpfHwnd))
         this._Bind("BtnYoloImport", "Click", (*) => YoloModelTransfer.Run(false, this.ui.wpfHwnd))

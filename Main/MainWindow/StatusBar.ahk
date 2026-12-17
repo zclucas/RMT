@@ -21,14 +21,31 @@
         this._AddStatusMetric(stats, "StatusGpu", GetLang("GPU"), 1)
         this._AddStatusMetric(stats, "StatusMemory", GetLang("内存"), 2)
         statusButtons := status.Add("StackPanel").Grid_Column(1).Orientation("Horizontal").VerticalAlignment("Center")
-        statusButtons.InjectResources(StrReplace(StrReplace(StrReplace(XamlStateButtonStyle("StatusMonitorSwitch", "CheckBox", "0"), "MainButtonHoverBg", "MainChromeHoverBg"), "MainButtonPressBg", "MainChromePressBg"), "MainNavSelectedHoverBg", "MainChromeHoverBg"))
-        for spec in [["StatusVariableMonitor", "variable", "变量监视器", MainSoftData.IsOpenListenVar],
+        ; 勾选标记独立于底色，悬停、按下及低对比度主题下仍能识别。
+        statusButtons.InjectResources('<Style x:Key="StatusMonitorSwitch" TargetType="CheckBox">'
+            . '<Setter Property="Foreground" Value="{DynamicResource TitleBarForeground}"/><Setter Property="Cursor" Value="Hand"/>'
+            . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">'
+            . '<Border x:Name="Bd" Background="Transparent" CornerRadius="4"><Grid>'
+            . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>'
+            . '<Path x:Name="Check" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,2,2" '
+            . 'Data="M1,4 L3.5,6.5 L9,1" Stroke="{TemplateBinding Foreground}" StrokeThickness="2" StrokeLineJoin="Round"/>'
+            . '</Grid></Border><ControlTemplate.Triggers>'
+            . '<Trigger Property="IsChecked" Value="True"><Setter TargetName="Check" Property="Visibility" Value="Visible"/>'
+            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource EditHoverBg}"/></Trigger>'
+            . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainChromeHoverBg}"/></Trigger>'
+            . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainChromePressBg}"/></Trigger>'
+            . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
+        for spec in [["StatusYoloMonitor", "yolo", "YOLO监视器", IsObject(YoloMonitor.Timer)],
+            ["StatusVariableMonitor", "variable", "变量监视器", MainSoftData.IsOpenListenVar],
             ["StatusMacroMonitor", "macro", "宏监视器", MySoftData.CMDTip]] {
             monitor := statusButtons.Add("CheckBox").Name(spec[1]).Tag(GetLang(spec[3]))
-                .Style("{StaticResource StatusMonitorSwitch}").BorderThickness(0).IsChecked(spec[4] ? "True" : "False")
+                .Style("{StaticResource StatusMonitorSwitch}").IsChecked(spec[4] ? "True" : "False")
                 .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(15)
                 .Width(34).Height(32).Margin("0,0,4,0")
-            RmtMonitorIcons.Add(monitor, spec[2])
+            if (spec[2] == "yolo")
+                monitor.ToolTip(GetLang(spec[3])).Add("TextBlock").Text(Chr(0xE7B3))
+            else
+                RmtMonitorIcons.Add(monitor, spec[2])
         }
         for spec in [["StatusDownloads", 0xE896, "下载"], ["StatusNotifications", 0xEA8F, "通知"]] {
             box := statusButtons.Add("Grid")

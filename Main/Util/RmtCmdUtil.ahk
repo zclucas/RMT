@@ -304,9 +304,9 @@ RmtCmdSpawnServer(args) {
     cmdLine .= launch
     cmdBuf := Buffer((StrLen(cmdLine) + 1) * 2, 0)
     StrPut(cmdLine, cmdBuf, "UTF-16")
-    si := Buffer(104, 0)
-    NumPut("UInt", 104, si, 0)
-    pi := Buffer(24, 0)
+    si := Buffer(A_PtrSize == 8 ? 104 : 68, 0)
+    NumPut("UInt", si.Size, si)
+    pi := Buffer(A_PtrSize * 2 + 8, 0)
     if (DllCall("CreateProcessW"
         , "Ptr", 0
         , "Ptr", cmdBuf.Ptr
@@ -319,7 +319,7 @@ RmtCmdSpawnServer(args) {
         , "Ptr", si
         , "Ptr", pi)) {
         DllCall("CloseHandle", "Ptr", NumGet(pi, 0, "Ptr"))     ; hProcess
-        DllCall("CloseHandle", "Ptr", NumGet(pi, 8, "Ptr"))     ; hThread
+        DllCall("CloseHandle", "Ptr", NumGet(pi, A_PtrSize, "Ptr"))     ; hThread
         return true
     }
     ; 兜底：老方式经 cmd start 启动（可能继承句柄，但不至于起不来）

@@ -190,6 +190,15 @@ function Copy-IfExist {
     }
 }
 
+function Copy-RmtReleaseImages([string]$ReleaseDir) {
+    # 截图和自由贴目录由程序首次运行时创建，不分发其中的用户图片。
+    $target = Join-Path $ReleaseDir 'Images'
+    [void][IO.Directory]::CreateDirectory($target)
+    Get-ChildItem -LiteralPath (Join-Path $ProjectRoot 'Images') -Force -ErrorAction Stop |
+        Where-Object { $_.Name -notin @('ScreenShot', 'FreePaste') } |
+        ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $target -Force -Recurse -ErrorAction Stop }
+}
+
 function Get-Version {
     $rmtAhk = Join-Path $ProjectRoot "RMT.ahk"
     if (-not (Test-Path $rmtAhk)) {
@@ -471,7 +480,7 @@ function New-Release {
         if (Test-Path "$releaseDir\Images") {
             Remove-Item "$releaseDir\Images" -Recurse -Force
         }
-        Copy-Item -Path "$ProjectRoot\Images" -Destination "$releaseDir\Images" -Force -Recurse -ErrorAction SilentlyContinue
+        Copy-RmtReleaseImages $releaseDir
 
         # 只复制 Themes\builtin；Themes\user 是本机用户主题，不进包、不被更新覆盖
         Write-Log "复制 Themes\builtin ..." "Gray"
@@ -570,7 +579,7 @@ function New-Release {
         if (Test-Path "$releaseDir\Images") {
             Remove-Item "$releaseDir\Images" -Recurse -Force
         }
-        Copy-Item -Path "$ProjectRoot\Images" -Destination "$releaseDir\Images" -Force -Recurse -ErrorAction SilentlyContinue
+        Copy-RmtReleaseImages $releaseDir
 
         # 只复制 Themes\builtin；Themes\user 是本机用户主题，不进包、不被更新覆盖
         Write-Log "复制 Themes\builtin ..." "Gray"
@@ -1363,7 +1372,7 @@ function Compress-ReleaseZip {
     try {
         foreach ($file in Get-ChildItem -LiteralPath $SourceDir -Recurse -File) {
             $relative = $file.FullName.Substring($sourceRoot.Length).Replace('\', '/')
-            if ($relative -match '^(Docs|Thread/UpgradeDocs)/MyKnowledge/' -or $relative -match '^Cache/AI/') { continue }
+            if ($relative -match '^(Docs|Thread/UpgradeDocs)/MyKnowledge/' -or $relative -match '^(Cache/AI|Images/(ScreenShot|FreePaste))/') { continue }
             [IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
                 $archive, $file.FullName, $relative, [IO.Compression.CompressionLevel]::Optimal
             ) | Out-Null

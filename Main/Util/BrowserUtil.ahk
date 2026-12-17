@@ -73,6 +73,20 @@ class BrowserUtil {
         throw Error(message)
     }
 
+    ; WOW64 默认走 32 位视图，手拼 WOW6432Node 无法补查 64 位安装项。
+    static AppPaths(exe) {
+        paths := []
+        previous := A_RegView
+        try {
+            for view in (A_Is64bitOS ? [64, 32] : [32]) {
+                SetRegView(view)
+                for root in ["HKLM", "HKCU"]
+                    try paths.Push(Trim(RegRead(root "\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\" exe), '" '))
+            }
+        } finally SetRegView(previous)
+        return paths
+    }
+
     ; 获取系统中已安装的 Chromium 浏览器列表及路径
     static GetInstalledBrowsers() {
         list := []
@@ -88,16 +102,8 @@ class BrowserUtil {
         lad := RmtPaths.LocalAppData
 
         ; 1. Chrome
-        for reg in [
-            "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe",
-            "HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe",
-            "HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe"
-        ] {
-            try {
-                p := Trim(RegRead(reg), '" ')
-                checkAdd("Chrome", p)
-            }
-        }
+        for path in this.AppPaths("chrome.exe")
+            checkAdd("Chrome", path)
         for p in [
             RmtPaths.Join(lad, "Google\Chrome\Application\chrome.exe"),
             RmtPaths.Join(pf, "Google\Chrome\Application\chrome.exe"),
@@ -107,16 +113,8 @@ class BrowserUtil {
         }
 
         ; 2. Edge
-        for reg in [
-            "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\msedge.exe",
-            "HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\App Paths\msedge.exe",
-            "HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\msedge.exe"
-        ] {
-            try {
-                p := Trim(RegRead(reg), '" ')
-                checkAdd("Edge", p)
-            }
-        }
+        for path in this.AppPaths("msedge.exe")
+            checkAdd("Edge", path)
         for p in [
             RmtPaths.Join(pfx, "Microsoft\Edge\Application\msedge.exe"),
             RmtPaths.Join(pf, "Microsoft\Edge\Application\msedge.exe"),
@@ -152,8 +150,8 @@ class BrowserUtil {
 
         ; 补全 Chromium 及其衍生浏览器的 App Paths 注册与常见安装位置。
         for name, exe in Map("Brave", "brave.exe", "Vivaldi", "vivaldi.exe", "Opera", "opera.exe", "Chromium", "chromium.exe") {
-            for root in ["HKCU\SOFTWARE", "HKLM\SOFTWARE", "HKLM\SOFTWARE\WOW6432Node"]
-                try checkAdd(name, Trim(RegRead(root "\Microsoft\Windows\CurrentVersion\App Paths\" exe), '" '))
+            for path in this.AppPaths(exe)
+                checkAdd(name, path)
         }
         for root in [pf, pfx, pf64, lad] {
             if (root == "")

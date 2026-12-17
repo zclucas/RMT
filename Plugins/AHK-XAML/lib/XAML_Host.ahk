@@ -3669,7 +3669,7 @@ class XAMLHost {
         try callback.Call(state, "Window", "LoadedHwnd")
         finally {
             this._pendingLoadedCallbacks -= 1
-            if (!this._pendingLoadedCallbacks && this.wpfHwnd)
+            if (!this._pendingLoadedCallbacks && this.wpfHwnd && !this._closeRequested)
                 this.Update("Window", "InitialUpdateComplete", "")
         }
     }

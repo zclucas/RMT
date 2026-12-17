@@ -779,8 +779,10 @@ class MainWin {
         try this._BindMacroListContextMenus()
         catch as e
             XamlUiDiag("bind macro ctx menus failed: " e.Message " @" e.Line, "MainWin", RMT_LV_ERROR)
-        this.ui.OnEvent("StatusVariableMonitor", "Click", ToggleVariableMonitor)
-        this.ui.OnEvent("StatusMacroMonitor", "Click", (*) => SetMacroMonitorEnabled(!MySoftData.CMDTip))
+        for name in ["StatusYoloMonitor", "StatusVariableMonitor", "StatusMacroMonitor"] {
+            this.ui.OnEvent(name, "Checked", OnMonitorCheckChanged)
+            this.ui.OnEvent(name, "Unchecked", OnMonitorCheckChanged)
+        }
         this.ui.OnEvent("StatusDownloads", "Click", ObjBindMethod(this, "_OpenStatusDownloads"))
         this.ui.OnEvent("StatusNotifications", "Click", ObjBindMethod(this, "_OpenStatusNotifications"))
         this.ui.OnEvent("StatusPopMask", "MouseLeftButtonUp", ObjBindMethod(this, "_CloseStatusPop"))
@@ -822,6 +824,9 @@ class MainWin {
             return
         this._hwndReadyDone := true
         SetTimer(ObjBindMethod(this, "_StartStatusBar"), -1000)
+        ; 首帧后分开准备常用页，不提前加载外部资源或触发 Ollama 探测。
+        SetTimer(ObjBindMethod(this, "_PrepareTab", this.ui, "Tool"), -180)
+        SetTimer(ObjBindMethod(this, "_PrepareTab", this.ui, "Setting"), -450)
         XamlUiDiag("MainWin hwnd=" this.ui.wpfHwnd, "MainWin")
         this._BindGlobalSearchHotkey()
         ; AI 输入框的 OLE 拖放目标需多个页签各两次同步 IPC（实测 350ms）。
@@ -848,6 +853,19 @@ class MainWin {
             return
         for item in batch
             try this.ui.Update(item.ControlName, item.PropertyName, item.Value)
+    }
+
+    _PrepareTab(ui, symbol) {
+        if (this.closed || this.ui != ui || !ui.wpfHwnd || !DllCall("IsWindowVisible", "Ptr", ui.wpfHwnd))
+            return
+        if (symbol == "Setting" && MainSoftData.AiProvider == "ollama")
+            return
+        for idx in this._tabOrder {
+            if (MySoftData.TableInfo[idx].Symbol == symbol) {
+                this._EnsureTabBuilt(idx)
+                return
+            }
+        }
     }
 
     PopulateAll(deferOtherTabs := false) {
@@ -885,8 +903,8 @@ class MainWin {
         if (!this.HasOwnProp("_tabBuilders") || !IsObject(this._tabBuilders) || !this._tabBuilders.Has(idx))
             return
         fn := this._tabBuilders[idx]
-        try
-            this.%fn%()
+        ; 动态建页时把控件、布局和初始状态合并投递，避免逐条刷新露出中间布局。
+        try this.ui.RunEditorRefresh(ObjBindMethod(this, fn))
         catch as e
             XamlUiDiag(fn " 异常: " e.Message " @ " e.File ":" e.Line, "MainWin", RMT_LV_ERROR)
     }
@@ -1051,15 +1069,17 @@ class MainWin {
         try MainSoftData.TabCtrl._value := idx
         OnTabValueChanged()
         ; 惰性渲染：该 tab 尚未构建过则首次切换时渲染（启动只渲染当前 tab）
-        if (!this._renderedTabs.Has(idx)) {
+        firstRender := !this._renderedTabs.Has(idx)
+        if (firstRender) {
             this._renderedTabs[idx] := true
-            this.RenderTab(MySoftData.TableInfo[idx])
+            this.ui.RunEditorRefresh(ObjBindMethod(this, "RenderTab"), MySoftData.TableInfo[idx])
         }
         nav := this._pendingMacroNav
         this._pendingMacroNav := ""
         if (IsObject(nav) && nav.tab == idx && nav.idx >= 1) {
             this.SelectSideTreeItem(idx, nav.idx)
-        } else {
+        } else if (!firstRender) {
+            ; 首次渲染已由 VirtualListHost.Init 同步侧栏。
             this.RefreshSideTree(idx)
         }
         if (this.aiAssistOpen) {

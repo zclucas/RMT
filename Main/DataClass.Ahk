@@ -224,8 +224,7 @@ class MainConfig {
         this.TranslateTimeoutMs := 30000 ; 翻译请求全局超时（毫秒）
         this.YoloModel := ""
         this.YoloDevice := "自动"
-        this.YoloIou := "0.45"
-        this.YoloMaxDet := 5
+        this.YoloMaxDet := Yolo.DefaultMaxDet
         this.TranslateEngine := "Index-Translate 2B"
         this.TranslateDevice := "自动"
         this.TranslateTarget := "简体中文"

@@ -109,6 +109,8 @@ class AiInstructionBuilder {
         data := MySoftData.DataClassMap[name]()
         if (name == "文件读写" || name == "Excel")
             data.InitRead(name == "Excel")
+        if (name == "YOLO")
+            data.MatchMode := "匹配一个"
         defaults := Map()
         for field,value in data.OwnProps() {
             if (field != "SerialStr")
@@ -129,16 +131,8 @@ class AiInstructionBuilder {
                 help["coordinates"] := "客户区坐标。MouseMoveMode=绝对移动/相对移动；相对移动和普通拖拽从该宏上次后台位置开始，首次从系统光标映射的客户区位置开始。A到B拖拽用PosVarX/Y为起点、EndPosVarX/Y为终点，忽略相对模式；Speed为0~100，100瞬移。MouseType=光标只移动；滚轮用ScrollV/ScrollH。"
             case "区块注释":
                 help["block"] := "区块会执行 BodyMacro 引用的指令，普通注释只显示说明。"
-            case "文件读写":
-                help["file"] := "文本用读取文件或写入文件。其余 OperType 为文件操作、文件夹操作、文件信息或文件压缩，OperMode 按 actions 选择。FilePath 和 TargetPath 使用完整路径，重命名时 TargetPath 只填新名称。创建文件时 FileExtension 可选 createExtensions 中的后缀，留空跟随路径。创建、复制、移动、重命名及压缩解压可设置 ConflictMode，默认系统询问，弹窗为 RMT 三选一。列表用 IncludeSubdirs 指定是否递归，SaveName 保存路径数组，获取所有文件列表包含文件和文件夹。文件信息返回变量。"
-                help["results"] := "读取全部内容、指定行和文件信息默认 Content，逐行读取和目录列表默认 ResArr。IncludeSubdirs 为 1 时递归子目录。"
-                help["actions"] := FileManagerCommand.Actions
-                help["conflictModes"] := FileManagerCommand.ConflictModes
-                help["createExtensions"] := FileManagerCommand.CreateExtensions
-            case "Excel":
-                help["results"] := "单元格默认 Content，行、列、区域默认 ResArr。"
-                help["operators"] := ExcelMark.Operators
-                help["excel"] := "OperType=写入Excel/读取Excel/目标标记；单元格模式用FilePath、NameOrSerial（工作表名或1起序号）、RowVar、ColVar，写入Content，读取SaveName。指定区域用RowEndVar/ColEndVar、ArrName或SaveName，数组模式读回数组。目标标记用MarkRange=单元格/指定行/指定列/指定区域，行填终止列，列填终止行，区域填两者，OperMode=数值条件/正则匹配，数值条件用MarkLogic=且/或及MarkConditions数组，每项Op为比较符，Value为数字或{变量}，正则用MarkValue，MarkWhen=符合条件/不符合条件，MarkScope=单元格/整行，MarkColor=#RRGGBB。"
+            case "YOLO":
+                help["branches"] := "TrueMacro 命中执行，FalseMacro 有限次数耗尽后执行。SearchCount=-1 无限重试。"
             case "抓图":
                 help["output"] := "抓图指令自动保存到当前配置Images目录；ResultSaveName是输出文件路径变量，并非自定义文件名。读取该变量验证真实文件，勿猜路径。窗口抓图需WinInfo，坐标按客户区；屏幕抓图为屏幕像素。"
             case "AI判断":
@@ -154,7 +148,7 @@ class AiInstructionBuilder {
     }
 
     static Kind(name) {
-        name := GetCommandKey(String(name))
+        name := name == "文件管理" ? "文件读写" : name == "YOLO检测" ? "YOLO" : GetCommandKey(String(name))
         ; 直接操作目录使用「手柄」，持久化仍复用现有按键指令。
         if (name == "手柄")
             name := "按键"
@@ -210,37 +204,6 @@ class AiInstructionBuilder {
             choices["Source"] := AiDecision.Sources
         if (name == "抓图")
             choices["ScreenShotType"] := ["屏幕抓图","窗口抓图"]
-        if (name == "文件读写") {
-            choices["ConflictMode"] := FileManagerCommand.ConflictModes
-            choices["FileExtension"] := ["", FileManagerCommand.CreateExtensions*]
-            choices["IncludeSubdirs"] := [0, 1]
-            seen := Map()
-            for kind, actions in FileManagerCommand.Actions {
-                choices["OperType"].Push(kind)
-                for action in actions {
-                    if (!seen.Has(action))
-                        choices["OperMode"].Push(action)
-                    seen[action] := true
-                }
-            }
-        }
-        if (name == "Excel") {
-            choices["OperType"] := ["读取Excel","写入Excel","目标标记"]
-            choices["OperMode"] := []
-            seen := Map()
-            for kind in choices["OperType"] {
-                modes := kind == "目标标记" ? ExcelMark.Modes : FileManagerCommand.ReadWriteModes[kind]
-                for mode in modes {
-                    if (!seen.Has(mode))
-                        choices["OperMode"].Push(mode)
-                    seen[mode] := true
-                }
-            }
-            choices["MarkRange"] := ExcelMark.Ranges
-            choices["MarkLogic"] := CmdEnumLogicNames()
-            choices["MarkWhen"] := ExcelMark.Categories
-            choices["MarkScope"] := ExcelMark.Scopes
-        }
         if (AiMacroEdit.IsSearch(name)) {
             choices["SearchMode"] := name == "搜索Combo" ? [2] : [0,1]
             choices["AllSort"] := ["上下左右","上下右左","下上左右","下上右左"]

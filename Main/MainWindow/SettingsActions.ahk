@@ -7,7 +7,6 @@
         if (pageId == "behavior")
             this._RefreshJoyOutputOptions()
         else if (pageId == "extensions") {
-            this._RefreshYoloSettings()
             if (MainSoftData.AiProvider == "local")
                 this._RefreshLocalModelList()
         }
@@ -57,14 +56,21 @@
                     if (pid == item.page)
                         pageHit[pid] := true
         }
-        for card, _ in cardSeen
+        showYolo := q == "" && current == "extensions"
+        for card, _ in cardSeen {
+            if (q != "" && cardHit.Has(card) && this._setCardMods.Get(card, "") == "yolo")
+                showYolo := true
             u.Push({ControlName: card, PropertyName: "Visibility", Value: (q == "" || cardHit.Has(card)) ? "Visible" : "Collapsed"})
+        }
         for pid in pages {
             show := q == "" ? (pid == current) : pageHit.Has(pid)
             u.Push({ControlName: "SetPage_" pid, PropertyName: "Visibility", Value: show ? "Visible" : "Collapsed"})
         }
         u.Push({ControlName: "SetSearchEmpty", PropertyName: "Visibility", Value: (q != "" && hits == 0) ? "Visible" : "Collapsed"})
         try this.ui.BatchUpdate(u)
+        ; 只在显示 YOLO 卡片时枚举设备，搜索其他扩展不加载推理库。
+        if (showYolo)
+            this._RefreshYoloSettings()
     }
 
     _SettingSearchNorm(text) {
@@ -273,8 +279,7 @@
             {id: "font", fields: [{key: "FontType", def: ResolveUiFont(MainSoftData.FontList), ctrl: "CmbFont", kind: "cmbText"}, {key: "UiScale", def: 110, ctrl: "ThemeUiScaleCon", kind: "uiScale"}]},
             {id: "palette", fields: [{key: "AppTheme", def: "Default", ctrl: "ThemePresetCon", kind: "theme"}]},
             {id: "yolo", fields: [{key: "YoloDevice", def: "自动", ctrl: "YoloDeviceCon", kind: "cmbText"},
-                {key: "YoloIou", def: "0.45", ctrl: "YoloIouCon", val: "YoloIouVal", kind: "sld"},
-                {key: "YoloMaxDet", def: 5, ctrl: "YoloMaxDetCon", val: "YoloMaxDetVal", kind: "sld"}]},
+                {key: "YoloMaxDet", def: Yolo.DefaultMaxDet, ctrl: "YoloMaxDetCon", val: "YoloMaxDetVal", kind: "sld"}]},
             {id: "translate", fields: [{key: "TranslateEngine", def: "Index-Translate 2B", ctrl: "TranslateEngineCon", kind: "cmbText"}, {key: "TranslateDevice", def: "自动", ctrl: "TranslateDeviceCon", kind: "cmbText"}, {key: "TranslateTarget", def: "简体中文", ctrl: "TranslateTargetCon", kind: "cmbText"}, {key: "TranslateTargetCustom", def: "", ctrl: "TranslateTargetCustomCon", kind: "txt"}, {key: "TranslateGlossary", def: "[]", ctrl: "TranslateGlossarySummary", kind: "txt"}, {key: "TranslateTimeoutMs", def: 30000, ctrl: "EditTranslateTimeout", kind: "num"}]},
             {id: "aiAssist", fields: [{key: "AiProvider", def: "openai", ctrl: "AiProviderCon", kind: "aiProv"}, {key: "AiApiBaseUrl", def: "https://api.openai.com/v1", ctrl: "AiBaseUrlCon", kind: "txt"}, {key: "AiApiKey", def: "", ctrl: "AiApiKeyCon", kind: "pwd"}, {key: "AiModel", def: "", ctrl: "AiModelCon", kind: "txt"}, {key: "AiAccessMode", def: 2, ctrl: "AiAccessCon", kind: "cmb"}]}
         ]
@@ -602,9 +607,9 @@
         return value
     }
 
-    _SettingSliderInput(fieldName, value, mn, mx) {
+    _SettingSliderInput(value, mn, mx) {
         value := Max(mn, Min(mx, Number(value)))
-        return fieldName == "YoloIou" ? Format("{:.2f}", value) : Integer(Round(value))
+        return Integer(Round(value))
     }
 
     ; 滑块 → 写字段 + 同步数值框
@@ -612,7 +617,7 @@
         v := state.Get(ctrl, "")
         if (!IsNumber(v))
             return
-        v := this._SettingSliderInput(fieldName, v, mn, mx)
+        v := this._SettingSliderInput(v, mn, mx)
         stored := this._ConvertSettingSliderValue(fieldName, v)
         if (MainSoftData.%fieldName% == stored)
             return
@@ -630,7 +635,7 @@
             try this.ui.Update(ctrl, "Text", String(this._ConvertSettingSliderValue(fieldName, MainSoftData.%fieldName%)))
             return
         }
-        v := this._SettingSliderInput(fieldName, t, mn, mx)
+        v := this._SettingSliderInput(t, mn, mx)
         MainSoftData.%fieldName% := this._ConvertSettingSliderValue(fieldName, v)
         this.MarkSettingDirty(name)
         try this.ui.BatchUpdate([
@@ -739,10 +744,11 @@
     }
 
     ; AI：同步模型商预设，Ollama 和自定义可编辑。
-    OnAiProviderChanged(state, ctrl, event) {
+    OnAiProviderChanged(state, ctrl, event, idx := unset) {
         if (this.HasOwnProp("_aiSettingsApplying") && this._aiSettingsApplying)
             return
-        idx := this.ui.Query("AiProviderCon>SelectedIndex")
+        if (!IsSet(idx))
+            idx := this.ui.Query("AiProviderCon>SelectedIndex")
         if (!IsNumber(idx))
             return
         prov := AiAssist.ProviderByIndex(Integer(idx) + 1)
@@ -1327,10 +1333,12 @@
         choices := Yolo.Devices
         MainSoftData.YoloDevice := Yolo.Device(MainSoftData.YoloDevice)
         selected := CurrentCommandChoiceIndex(MainSoftData.YoloDevice, choices)
-        if (!rebuild) {
+        if (!rebuild && this.HasOwnProp("_yoloChoices") && (this._yoloChoices == choices
+            || (choices.Length == 2 && this._yoloChoices.Length == 2))) {
             this.ui.Update("YoloDeviceCon", "SelectedIndex", selected)
             return
         }
+        this._yoloChoices := choices
         updates := [{ControlName: "YoloDeviceCon", PropertyName: "ClearItems", Value: ""}]
         for name in choices
             updates.Push({ControlName: "YoloDeviceCon", PropertyName: "AddXamlItem", Value: '<ComboBoxItem xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Content="' this._XmlEsc(GetLang(name)) '"/>'})
@@ -1342,9 +1350,10 @@
         if (this.HasOwnProp("_setModLock") && this._setModLock)
             return
         index := this.ui.Query(ctrl ">SelectedIndex")
-        if (!IsInteger(index) || index < 0 || index >= Yolo.Devices.Length || Yolo.Devices[index+1] == MainSoftData.YoloDevice)
+        choices := this._yoloChoices
+        if (!IsInteger(index) || index < 0 || index >= choices.Length || choices[index+1] == MainSoftData.YoloDevice)
             return
-        MainSoftData.YoloDevice := Yolo.Devices[index+1]
+        MainSoftData.YoloDevice := choices[index+1]
         this.MarkSettingDirty(ctrl)
     }
 

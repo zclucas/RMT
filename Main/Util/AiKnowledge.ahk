@@ -12,7 +12,7 @@ class AiKnowledge {
     ; 本轮用户原话决定检索；仅省略主题的追问借用上一条用户问题。
     static Query(text, history) {
         text := Trim(SubStr(text, 1, 500))
-        software := "i)(RMT|若梦兔|若小兔|Bunny|宏|触发|指令|配置|设置|驱动|VIIPER|VHF|Interception|热键|按键|连点|录制|循环|条件|鼠标|键盘|后台|截图|OCR|剪贴板|坐标|句柄|找图|找色|识图|数组|变量|表达式|插件|扩展|模型|API|知识库|手册|软件|macro|trigger|instruction|config|setting|driver|hotkey|record|plugin|model)"
+        software := "i)(RMT|若梦兔|若小兔|Bunny|YOLO|Excel|文件管理|文件读写|目标标记|模型训练|宏|触发|指令|配置|设置|驱动|VIIPER|VHF|Interception|热键|按键|连点|录制|循环|条件|鼠标|键盘|后台|截图|OCR|剪贴板|坐标|句柄|找图|找色|识图|数组|变量|表达式|插件|扩展|模型|API|知识库|手册|软件|macro|trigger|instruction|config|setting|driver|hotkey|record|plugin|model)"
         if (RegExMatch(text, software))
             return text
         followUp := "i)^(那|那么|这个|这种|它|还有|具体|能举例|举个例|为什么|怎么用|怎么操作|怎么设置|如何设置|能离线|支持离线|what about|and |how (?:do I|to)|can (?:it|I)|does it|why)"

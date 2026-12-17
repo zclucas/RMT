@@ -209,6 +209,7 @@ CommandDefaultRules(cmd, data, defaults) {
             use("AllSort AllSaveName", clickable && value("Source") != "图片文件" && value("MatchMode") == "匹配所有")
             use("CountVar", boxes || (task == "semantic" && value("Source") == "图片文件"))
             use("TargetMode", boxes && value("Source") != "图片文件" && value("MatchMode") != "匹配所有")
+            use("Iou", !known || boxes)
             use("ConfLevel", !known || (task != "depth" && task != "semantic"))
             use("Classes", task != "depth")
             use("ActionType", clickable)
@@ -384,7 +385,7 @@ RestoreCommandDefaults(cmd, data) {
 CompactCommandData(cmd, data) {
     result := data.Clone()
     if (cmd == "YOLO")
-        for field in ["Device", "Iou", "MaxDet"]
+        for field in ["Device", "MaxDet"]
             if (result.HasOwnProp(field))
                 result.DeleteProp(field)
     if (cmd == "翻译")

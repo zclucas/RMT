@@ -1016,7 +1016,7 @@ class SttGui {
                 this.dlPid := 0
                 return this._ExtractKrokoModel()
             }
-            cmd := Format('tar.exe -xjf "{}" -C "{}"', this.dlTar, this.dlDir)
+            cmd := Format('"{}" -xjf "{}" -C "{}"', RmtPaths.NativeSystem("tar.exe"), this.dlTar, this.dlDir)
             Run(cmd, RmtPaths.Cache(), "Hide", &pid)
             this.dlPid := pid
             return true

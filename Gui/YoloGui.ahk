@@ -36,6 +36,8 @@ class YoloGui {
 
     _SourceValue(text) {
         label := this._EnumValue(text, this._sources)
+        if (this.Live)
+            return label
         for key, name in YoloGui.SourceLabels
             if (label == name)
                 return key
@@ -81,17 +83,13 @@ class YoloGui {
         }
         ; 行显隐必须在窗口真正建好之后推：改 ui.xaml 字符串只对下一次构造有效，
         ; 而 _BuildAndShow 时还读不到任务类型。放在这里既有时机也有任务信息。
-        if (!this.Live) {
-            this._batching := true
-            try this._RefreshTargets(this.Data.Classes)
-            finally this._flushBatch()
-        }
+        this._batching := true
+        try this._RefreshTargets(this.Data.Classes)
+        finally this._flushBatch()
         this._HideUnusedRows()
         YoloGui.OpenEditors[this] := true
-        if (!this.Live) {
-            this._mouseTimer := ObjBindMethod(this, "_UpdatePosition")
-            SetTimer(this._mouseTimer, 120)
-        }
+        this._mouseTimer := ObjBindMethod(this, "_UpdatePosition")
+        SetTimer(this._mouseTimer, 120)
     }
 
     Hwnd() {
@@ -118,46 +116,44 @@ class YoloGui {
 
     ; 任务 → 需要显示的行。模型读不出来时用 Fallback，保证还能填常用的几项。
     static Layout := Map(
-        "detect", ["ConfLevel", "Classes", "CountVar"],
-        "segment", ["ConfLevel", "MinMaskRatio", "Classes", "CountVar"],
-        "pose", ["ConfLevel", "KeypointConf", "AnchorKpt", "Classes",
-            "CountVar"],
-        "obb", ["ConfLevel", "Classes", "CountVar"],
+        "detect", ["ConfLevel", "Iou", "CountVar"],
+        "segment", ["ConfLevel", "Iou", "MinMaskRatio", "CountVar"],
+        "pose", ["ConfLevel", "Iou", "KeypointConf", "AnchorKpt", "CountVar"],
+        "obb", ["ConfLevel", "Iou", "CountVar"],
         "classify", ["ConfLevel", "TopK", "ClassVar", "ConfVar"],
-        "semantic", ["MinRatio", "Classes", "ClassVar", "RatioVar"],
+        "semantic", ["MinRatio", "ClassVar", "RatioVar"],
         "depth", ["SamplePoint", "DepthVar"])
 
-    static Fallback := ["ConfLevel", "Classes", "CountVar",
+    static Fallback := ["ConfLevel", "Iou", "CountVar",
         "ClassVar", "ConfVar", "RatioVar", "DepthVar", "TopK", "MinRatio", "SamplePoint"]
 
 
     _BuildAndShow() {
         this._closed := false
         this._rows := Map()
-        title := this.Live ? GetLang("YOLO识别") : this.ParentTile GetLang(this.CmdKey)
+        title := this.Live ? GetLang("YOLO监视器") : this.ParentTile GetLang(this.CmdKey)
         this._title := title
         height := XAMLHost.CmdTitleBarHeight()
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(CmdEditorForm.FontSize())
         main.Rows(height, "*")
         chrome := XAMLHost.AddCmdTitleBar(main, title, height)
+        chrome.BodyScroll.HorizontalScrollBarVisibility("Disabled")
         if (!this.Live) {
-            chrome.BodyScroll.HorizontalScrollBarVisibility("Disabled")
             chrome.Title.Parent().Add("TextBlock").Margin("18,0,0,0").VerticalAlignment("Center")
                 .Foreground("{DynamicResource TitleBarForeground}").Add("Run").Name("ImageSearchTime")
                 .FontWeight("Normal").FontSize("{Binding FontSize, ElementName=CmdEditorTitle}")
         }
         body := chrome.Body.Add("StackPanel").Margin("16,8,16,12").Grid_IsSharedSizeScope("True")
-        if (this.Live) {
-            this._Field(body, "备注", "Remark")
-            this._Field(body, "帧率", "FPS").ToolTip("1–60 FPS")
-        }
         this._BuildFields(body)
-        if (!this.Live)
+        if (this.Live) {
+            this._BuildMonitor(body)
+            buttons := body.Add("StackPanel").HorizontalAlignment("Center").Margin("0,8,0,0")
+            AddCmdOkBtn(buttons, "BtnOk", "", GetLang("执行"))
+        } else {
             this._BuildExecution(body)
-        this._BuildResultFields(body)
-        if (this.Live)
-            body.Add("TextBlock").Text(GetLang("左键编辑，右键停止识别。")).Margin("0,6,0,0").Foreground("{DynamicResource TextSub}")
-        CmdEditorForm.Footer(body)
+            this._BuildResultFields(body)
+            CmdEditorForm.Footer(body)
+        }
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", height)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
@@ -168,33 +164,41 @@ class YoloGui {
         this.ui.OnEvent("Window", "LoadedHwnd", XamlWin.BindCurrent(this, "OnWindowLoad"))
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCancelClick"))
         this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "OnClickSureBtn"))
-        if (this.Live)
-            this.ui.OnEvent("BtnPick", "Click", (*) => SetTimer(this._Pick.Bind(this, this.ui), -1))
-        this.ui.OnEvent("BtnImage", "Click", (*) => SetTimer(ObjBindMethod(this, "_BrowseImage"), -1))
+        if (!this.Live)
+            this.ui.OnEvent("BtnImage", "Click", (*) => SetTimer(ObjBindMethod(this, "_BrowseImage"), -1))
         this.ui.OnEvent("BtnWinEdit", "Click", XamlWin.BindCurrent(this, "_EditWindow"))
         this.ui.OnEvent("ModelName", "SelectionChanged", XamlWin.BindCurrent(this, "_ModelChanged"))
         this.ui.OnEvent("Source", "SelectionChanged", XamlWin.BindCurrent(this, "OnSourceChanged"))
         if (!this.Live) {
             this.ui.OnEvent("MatchMode", "SelectionChanged", XamlWin.BindCurrent(this, "_UpdateMatch"))
-            this.ui.OnEvent("YoloAll", "Click", XamlWin.BindCurrent(this, "_SelectAll"))
             this.ui.OnEvent("MouseActionTypeCon", "SelectionChanged", XamlWin.BindCurrent(this, "_UpdateMouse"))
             this.ui.OnEvent("BtnEditFoundMacro", "Click", (*) => this._EditBranch("TrueMacroCon"))
             this.ui.OnEvent("BtnEditUnFoundMacro", "Click", (*) => this._EditBranch("FalseMacroCon"))
-            this.ui.OnEvent("BtnPreviewArea", "Click", XamlWin.BindCurrent(this, "_TogglePreview"))
-            for field in YoloGui.Coords
-                this.ui.OnEvent(field, "LostFocus", XamlWin.BindCurrent(this, "_RefreshPreview"))
         }
-        if (this.Live)
-            BindCmdEditorChrome(this.ui, "#指令手册/" this.CmdKey)
-        else {
-            BindCmdEditorChrome(this.ui, "#指令手册/" this.CmdKey, (*) => this._RunPreview(), "!l", "", (*) => this._Pick(this.ui))
-            this.ui.BatchUpdate(CmdEditorF1Updates("area"))
-        }
+        this.ui.OnEvent("YoloAll", "Click", XamlWin.BindCurrent(this, "_SelectAll"))
+        this.ui.OnEvent("BtnPreviewArea", "Click", XamlWin.BindCurrent(this, "_TogglePreview"))
+        for field in YoloGui.Coords
+            this.ui.OnEvent(field, "LostFocus", XamlWin.BindCurrent(this, "_RefreshPreview"))
+        play := this.Live ? "" : (*) => this._RunPreview()
+        BindCmdEditorChrome(this.ui, "#指令手册/" this.CmdKey, play, "!l", "", (*) => this._Pick(this.ui))
+        this.ui.BatchUpdate(CmdEditorF1Updates("area"))
     }
 
     _Row(body, label, name, labelAlignment := "Center", labelGroup := "CommandLabel", labelTip := "") {
         row := CmdEditorForm.Row(body, label, name "Row", labelGroup, labelAlignment, name "Label", labelTip)
-        return this.Live ? row : CmdEditorForm.StretchRow(row).Margin("0,2")
+        return CmdEditorForm.StretchRow(row).Margin("0,2")
+    }
+
+    _ThresholdSlider(body, label, name, minimum, tip) {
+        row := this._Row(body, label, name)
+        this._rows[name] := row
+        field := row.Add("Grid").Grid_Column(1).MinHeight(28).Cols("*", 46, "Auto")
+        field.Add("Slider").Name(name).Minimum(minimum).Maximum(100)
+            .TickFrequency(1).SmallChange(1).LargeChange(10)
+            .IsSnapToTickEnabled("True").IsMoveToPointEnabled("True").VerticalAlignment("Center")
+        field.Add("TextBlock").Name(name "Value").Grid_Column(1).VerticalAlignment("Center").HorizontalAlignment("Right")
+            .SetMarkup("Text", "{Binding ElementName=" name ", Path=Value, StringFormat='{}{0:F0}%'}")
+        field.Add("Grid", CmdEditorForm.HelpXaml(name "Help", GetLang(label), tip)).Grid_Column(2)
     }
 
     _Field(body, label, name) {
@@ -228,7 +232,7 @@ class YoloGui {
 
     _Section(body, title) {
         body.Add("Border").Height(1).Background("{DynamicResource ControlBorder}").Margin("0,6,0,4")
-        body.Add("TextBlock").Text(GetLang(title)).FontWeight("SemiBold").Foreground("{DynamicResource TextMain}").Margin("0,0,0,4")
+        body.Add("TextBlock").Text(title).FontWeight("SemiBold").Foreground("{DynamicResource TextMain}").Margin("0,0,0,4")
     }
 
     _BuildArea(body) {
@@ -244,9 +248,21 @@ class YoloGui {
         labels.Rows("*", "*")
         CmdEditorForm.Label(labels, "起始坐标").VerticalAlignment("Center")
         CmdEditorForm.Label(labels, "终止坐标").Grid_Row(1).VerticalAlignment("Center")
-        for i, field in YoloGui.Coords
-            CmdEditorForm.Combo(grid, field, true).Grid_Row(i <= 2 ? 0 : 1).Grid_Column(Mod(i, 2) ? 1 : 3)
+        for i, field in YoloGui.Coords {
+            input := this.Live ? CmdEditorForm.TextBox(grid, field).Tag("Int|NoIME") : CmdEditorForm.Combo(grid, field, true)
+            input.Grid_Row(i <= 2 ? 0 : 1).Grid_Column(Mod(i, 2) ? 1 : 3)
                 .HorizontalAlignment("Stretch").ToolTip(GetLang("留空检测整个屏幕或窗口客户区，窗口坐标相对客户区。"))
+        }
+    }
+
+    _BuildMonitor(body) {
+        this._Section(body, GetLang("监视设置"))
+        this._Columns(body, &left, &right)
+        row := this._Row(left, "刷新间隔", "RefreshInterval").Add("Grid").Grid_Column(1)
+        row.Cols(90, 6, "*")
+        CmdEditorForm.TextBox(row, "RefreshInterval").TextAlignment("Center").Tag("NumOnly|NoIME|MaxLen:5")
+        row.Add("TextBlock").Grid_Column(2).Text("ms").VerticalAlignment("Center").Foreground("{DynamicResource TextSub}")
+        CmdEditorForm.Combo(this._Row(right, "监视日志", "MonitorLog"), "MonitorLog").Grid_Column(1)
     }
 
     _BuildFields(body) {
@@ -256,11 +272,9 @@ class YoloGui {
                 this._Row(body, label, name).Add("TextBlock").Grid_Column(1).Name(name)
                     .VerticalAlignment("Center").Height(24).LineHeight(24).Foreground("{DynamicResource TextMain}")
             }
-        } else
-            this._TaskRow(body)
-
+        }
         this._Columns(body, &left, &right)
-        sourceGrid := CmdEditorForm.StretchRow(this._Row(left, this.Live ? "检测来源" : "搜索类型", "Source")).Add("Grid").Grid_Column(1)
+        sourceGrid := this._Row(left, "搜索类型", "Source").Add("Grid").Grid_Column(1)
         sourceGrid.Cols("*", 8, "*")
         CmdEditorForm.Combo(sourceGrid, "Source")
         CmdEditorForm.Combo(sourceGrid, "MatchMode").Grid_Column(2)
@@ -269,37 +283,26 @@ class YoloGui {
             this._Columns(body, &left, &right)
             this._CountRow(left)
         }
-        win := this._Row(this.Live ? left : right, "目标窗口", "WinInfo").Add("Grid").Grid_Column(1)
+        win := this._Row(right, "目标窗口", "WinInfo").Add("Grid").Grid_Column(1)
         win.Cols("*", 6, "Auto")
         if (this.Live)
             CmdEditorForm.Combo(win, "WinInfo", true)
         else
             CmdEditorForm.WindowBindingCombo(win, "WinInfo")
         CmdEditorForm.IconButton(win, "BtnWinEdit", 0xE70F, "编辑目标窗口").Grid_Column(2).Height(28)
-        if (this.Live) {
-            this._PickerField(right, "检测区域", "Region", "留空检测整个屏幕或窗口客户区，窗口坐标相对客户区。")
-            imageHost := right
-        } else {
-            this._Section(body, "目标条件")
-            this._Columns(body, &left, &right)
-            this._TaskRow(left)
-            this._BuildTargets(right)
-            this._Columns(body, &left, &right)
-            this._BuildArea(left)
-            imageHost := left
-        }
-        this._PickerField(imageHost, "图片路径", "ImagePath", "图片文件在后台检测，结果为图片坐标，不执行屏幕点击。")
-
-        if (this.Live) {
-            this._Columns(body, &left, &right)
-            this._Param(left, "置信度", "ConfLevel", GetLang("0~1 之间，也可填百分数如 50。"))
-            this._Param(right, "类别过滤", "Classes", GetLang("填类别名或序号，逗号分隔，例如 person,0；留空表示全部类别"))
-        } else {
-            similar := this._Row(right, "相似度(%)", "ConfLevel", , , GetLang("百分比越高，匹配要求越严格。"))
-            CmdEditorForm.TextBox(similar, "ConfLevel").Grid_Column(1).Width(90).TextAlignment("Center").HorizontalAlignment("Left")
-            this._rows["ConfLevel"] := similar
-            this._Columns(body, &left, &right)
-        }
+        this._Section(body, GetLang("目标条件"))
+        this._Columns(body, &left, &right)
+        this._TaskRow(left)
+        this._BuildTargets(right)
+        this._Columns(body, &left, &right)
+        this._BuildArea(left)
+        if (!this.Live)
+            this._PickerField(left, "图片路径", "ImagePath", "图片文件在后台检测，结果为图片坐标，不执行屏幕点击。")
+        this._ThresholdSlider(right, "相似度(%)", "ConfLevel", 1,
+            GetLang("只保留模型评分达到此值的目标，默认 40%。调高可减少误检，调低可减少漏检。"))
+        this._ThresholdSlider(right, "目标重叠", "Iou", 0,
+            GetLang("同类目标框的重叠程度（IoU）超过此值时，只保留评分较高的框。默认 80%。重复框多时调低，密集目标漏检时调高。"))
+        this._Columns(body, &left, &right)
         this._Param(left, "掩膜下限", "MinMaskRatio", GetLang("掩膜面积占画面的比例下限，0~1；太小的碎块直接丢掉"))
         this._Param(left, "关键点阈值", "KeypointConf", GetLang("关键点可信度下限，0~1；低于它的点不参与定位"))
         this._Param(right, "点击锚点", "AnchorKpt", GetLang("用第几个关键点当点击位置，-1 表示用框中心（COCO：0 鼻子、5 左肩、6 右肩…）"))
@@ -362,7 +365,7 @@ class YoloGui {
         path := this._modelName == "" ? "" : YoloModelStore.ResolvePath(this._modelName)
         if (!FileExist(path))
             return
-        try info := Yolo.ConfiguredInfo(path)
+        try info := Yolo.ConfiguredInfo(path, this.Data)
         catch
             return
         if (Yolo._Prop(info, "task") == "depth")
@@ -412,8 +415,7 @@ class YoloGui {
             if (editor._modelName == "")
                 editor.ui.Update("ModelName", "SelectedIndex", editor._ModelIndex(name))
             else if (editor._modelName = name) {
-                if (!editor.Live)
-                    editor._RefreshTargets(editor._TargetValue())
+                editor._RefreshTargets(editor._TargetValue())
                 editor._ApplyTask(Yolo.TaskOf(name), name)
                 editor._ApplySource(editor._source)
             }
@@ -445,10 +447,7 @@ class YoloGui {
         this._modelName := this._models[index+1]
         this._batching := true
         try {
-            if (this.Live)
-                this._ComboPush("Classes", "Text", "")
-            else
-                this._RefreshTargets("")
+            this._RefreshTargets("")
             this._ApplyTask(Yolo.TaskOf(this._modelName), this._modelName)
             this._ApplySource(this._source)
         } finally this._flushBatch()
@@ -758,13 +757,11 @@ class YoloGui {
     }
 
     _BuildResultFields(body) {
-        first := body.Add("Grid").Margin(this.Live ? "0,8,0,0" : "0")
+        first := body.Add("Grid")
         first.Cols("*", CmdEditorForm.ColumnGap, "*")
         left := first.Add("StackPanel").Grid_Column(0)
-        if (this.Live)
-            this._Variable(left, "数量变量", "CountVar")
         this._Variable(left, "类别变量", "ClassVar")
-        this._Variable(left, this.Live ? "置信度变量" : "相似度变量", "ConfVar")
+        this._Variable(left, "相似度变量", "ConfVar")
         this._Variable(left, "覆盖率变量", "RatioVar")
         this._Variable(left, "距离变量", "DepthVar")
         right := first.Add("StackPanel").Grid_Column(2)
@@ -777,58 +774,55 @@ class YoloGui {
         inner := row.Add("Grid").Grid_Column(1)
         inner.Cols("*", 6, "Auto")
         CmdEditorForm.TextBox(inner, name)
-        image := name == "ImagePath"
-        CmdEditorForm.IconButton(inner, image ? "BtnImage" : "BtnPick", image ? 0xE8E5 : 0xE7A8, tip).Grid_Column(2).Height(28)
+        CmdEditorForm.IconButton(inner, "BtnImage", 0xE8E5, tip).Grid_Column(2).Height(28)
     }
 
     Init(cmd) {
         parts := cmd == "" ? [] : StrSplit(cmd, "_")
         if (this.Live) {
             this.Data := YoloMonitor.Settings.Clone()
-            this._ComboPush("RemarkRow", "Visibility", "Collapsed")
-            this._ComboPush("FPS", "Text", String(this.Data.FPS))
+            this._ComboPush("RefreshInterval", "Text", String(this.Data.RefreshInterval))
+            this._ComboPush("MonitorLog", "AddItem", GetLang("禁用日志"))
+            this._ComboPush("MonitorLog", "AddItem", GetLang("写入系统日志"))
+            this._ComboPush("MonitorLog", "SelectedIndex", this.Data.LogCount ? 1 : 0)
         } else {
             this.SerialStr := parts.Length ? parts[1] : AllocateCommandSerial(this.CmdKey)
             this.Data := GetMacroCMDData(this.SerialStr)
+            this._ComboPush("Remark", "Text", parts.Length >= 2 ? SubStr(cmd, StrLen(parts[1]) + 2) : "")
         }
-        this._ComboPush("Remark", "Text", parts.Length >= 2 ? SubStr(cmd, StrLen(parts[1]) + 2) : "")
 
         this._InitModels()
         model := this._modelName
         task := Yolo.TaskOf(model)
-        this._sources := this.Live ? ["屏幕目标", "窗口目标"] : ["屏幕目标", "窗口目标", "图片"]
+        this._sources := this.Live ? ["屏幕", "窗口"] : ["屏幕目标", "窗口目标", "图片"]
         this._source := this.Data.Source
-        this._FillChoice("Source", this._sources, YoloGui.SourceLabels[this._source])
+        this._FillChoice("Source", this._sources, this.Live ? this._source : YoloGui.SourceLabels[this._source])
         this._FillChoice("MatchMode", Yolo.Matches, Yolo._Prop(this.Data, "MatchMode") == "匹配所有" ? "匹配所有" : "匹配一个")
         this._ComboPush("WinInfo", "Text", Yolo._Prop(this.Data, "WinInfo"))
-        this._ComboPush("ImagePath", "Text", this.Data.ImagePath)
         if (!this.Live) {
+            this._ComboPush("ImagePath", "Text", this.Data.ImagePath)
             this._InitExecution(cmd == "")
         }
 
         for field in ["MinMaskRatio", "KeypointConf", "AnchorKpt", "TopK", "MinRatio", "SampleX", "SampleY"]
             this._ComboPush(field, "Text", String(this.Data.%field%))
-        if (this.Live) {
-            this._ComboPush("Classes", "Text", this.Data.Classes)
-            this._ComboPush("ConfLevel", "Text", this.Data.ConfLevel)
-        } else {
-            value := this.Data.ConfLevel
-            if (IsNumber(value) && value > 0 && value <= 1)
-                value := RTrim(RTrim(Format("{:.12f}", value * 100), "0"), ".")
-            this._ComboPush("ConfLevel", "Text", String(value))
-        }
+        this._ComboPush("Iou", "Value", Round(Yolo.CommandIou(this.Data) * 100))
+        value := this.Data.ConfLevel
+        if (IsNumber(value) && value > 0 && value <= 1)
+            value := RTrim(RTrim(Format("{:.12f}", value * 100), "0"), ".")
+        this._ComboPush("ConfLevel", "Value", IsNumber(value) ? value : Yolo.DefaultConf * 100)
         ; 旧指令的空范围仍表示整个虚拟桌面或窗口客户区。
-        this._WriteRegion(!this.Live && cmd == "" ? this._DefaultRegion() : this.Data.Region, this._source)
+        this._WriteRegion(!this.Live && cmd == "" ? YoloGui._DefaultRegion() : this.Data.Region, this._source)
 
-        varFields := ["CountVar", "ClassVar", "ConfVar", "RatioVar", "DepthVar", "ResultVar", "ErrorVar"]
-        if (!this.Live)
-            varFields.Push("CoordXName", "CoordYName")
-        for varName in (this.Live ? [] : GetGuiVarArr()) {
+        if (!this.Live) {
+            varFields := ["CountVar", "ClassVar", "ConfVar", "RatioVar", "DepthVar", "ResultVar", "ErrorVar", "CoordXName", "CoordYName"]
+            for varName in GetGuiVarArr() {
+                for field in varFields
+                    this._ComboPush(field, "AddItem", varName)
+            }
             for field in varFields
-                this._ComboPush(field, "AddItem", varName)
+                this._ComboPush(field, "Text", String(this.Data.%field%))
         }
-        for field in varFields
-            this._ComboPush(field, "Text", String(this.Data.%field%))
 
         this._ApplyTask(task, model)
         this._ApplySource(this.Data.Source)
@@ -862,8 +856,7 @@ class YoloGui {
         }
         summary := this._TaskText(task, modelName)
         this._ComboPush("ModelName", "ToolTip", summary)
-        if (!this.Live)
-            this._ComboPush("TargetsRow", "Visibility", task == "depth" ? "Collapsed" : "Visible")
+        this._ComboPush("TargetsRow", "Visibility", task == "depth" ? "Collapsed" : "Visible")
     }
 
     _TaskText(task, modelName) {
@@ -955,7 +948,7 @@ class YoloGui {
     OnSourceChanged(*) {
         source := this._SourceValue(this.ui.Query("Source"))
         if ((source == "窗口") != (this._source == "窗口"))
-            this._WriteRegion(this.Live ? "" : this._DefaultRegion(), source)
+            this._WriteRegion(YoloGui._DefaultRegion(), source)
         this._ApplySource(source)
     }
 
@@ -983,24 +976,27 @@ class YoloGui {
     }
 
     _ApplySource(source) {
+        if (source != this._source)
+            this._StopPreview()
         if (!this.Live) {
-            if (source != this._source)
-                this._StopPreview()
             this._ComboPush("ScreenPosRow", "Visibility", source != "窗口" ? "Visible" : "Collapsed")
             this._ComboPush("ClientPosRow", "Visibility", source == "窗口" ? "Visible" : "Collapsed")
         }
         this._source := source
         image := source == "图片文件"
         boxes := this._task != "classify" && this._task != "depth"
-        this._ComboPush("ImagePathRow", "Visibility", image ? "Visible" : "Collapsed")
+        if (!this.Live)
+            this._ComboPush("ImagePathRow", "Visibility", image ? "Visible" : "Collapsed")
         this._ComboPush("RegionRow", "Visibility", image ? "Collapsed" : "Visible")
         this._ComboPush("WinInfoRow", "Visibility", source == "窗口" ? "Visible" : "Collapsed")
         this._ComboPush("Source", "Grid.ColumnSpan", !image && boxes ? 1 : 3)
         this._ComboPush("MatchMode", "Visibility", !image && boxes ? "Visible" : "Collapsed")
+        if (this.Live)
+            return
         layout := YoloGui.Layout.Has(this._task) ? YoloGui.Layout[this._task] : YoloGui.Fallback
         for field in ["CountVar", "ClassVar", "ConfVar", "RatioVar", "DepthVar", "ResultVar", "ErrorVar"] {
             visible := boxes ? field == "CountVar" : (field == "ResultVar" || field == "ErrorVar" || this._Has(layout, field))
-            this._ComboPush(field "Row", "Visibility", visible && !this.Live ? "Visible" : "Collapsed")
+            this._ComboPush(field "Row", "Visibility", visible ? "Visible" : "Collapsed")
         }
         this._UpdateMatch()
     }
@@ -1022,13 +1018,12 @@ class YoloGui {
     }
 
     _ReadData() {
-        fields := ["Remark", "Source", "MatchMode", "WinInfo", "ImagePath", "ConfLevel",
-            "MinMaskRatio", "KeypointConf", "AnchorKpt", "TopK", "MinRatio", "SampleX", "SampleY",
-            "CountVar", "ClassVar", "ConfVar", "RatioVar", "DepthVar", "ResultVar", "ErrorVar"]
+        fields := ["Source", "MatchMode", "WinInfo", "ConfLevel", "Iou",
+            "MinMaskRatio", "KeypointConf", "AnchorKpt", "TopK", "MinRatio", "SampleX", "SampleY", YoloGui.Coords*]
         if (this.Live)
-            fields.Push("FPS", "Classes", "Region")
+            fields.Push("RefreshInterval", "MonitorLog>SelectedIndex")
         else {
-            fields.Push(YoloGui.Coords*)
+            fields.Push("ImagePath", "CountVar", "ClassVar", "ConfVar", "RatioVar", "DepthVar", "ResultVar", "ErrorVar")
             fields.Push("SearchCountCon", "SearchIntervalCon", "MouseActionTypeCon>SelectedIndex",
                 "SpeedCon", "ClickCountCon", "TrueMacroCon", "FalseMacroCon", "CoordXName", "CoordYName",
                 "AllSaveNameCon", "AllSortCon>SelectedIndex")
@@ -1040,27 +1035,34 @@ class YoloGui {
         data.Source := this._SourceValue(state["Source"])
         data.WinInfo := Trim(state["WinInfo"])
         data.MatchMode := data.Source == "图片文件" ? "匹配所有" : this._EnumValue(state["MatchMode"], Yolo.Matches)
-        if (this.Live)
-            data.FPS := Yolo.ParseInt(state["FPS"], 10, 1, 60, GetLang("帧率须为 1 到 60 的整数。"))
-        data.ImagePath := Trim(state["ImagePath"])
+        data.Iou := Number(state["Iou"]) / 100
+        if (this.Live) {
+            data.LogCount := state["MonitorLog>SelectedIndex"] == 1
+            data.RefreshInterval := Yolo.ParseInt(state["RefreshInterval"], YoloMonitor.DefaultInterval, 1, 60000, GetLang("刷新间隔须为 1 到 60000 毫秒的整数。"))
+        } else
+            data.ImagePath := Trim(state["ImagePath"])
         task := CommandYoloTask(data)
         if (data.MatchMode == "匹配所有")
             data.TargetMode := Yolo.Targets[1]
         data.ActionType := "无动作"
         if (!this.Live)
             this._ReadExecution(data, state, task)
-        data.Classes := this.Live ? Trim(state["Classes"]) : this._TargetValue()
-        data.Region := this.Live ? Trim(state["Region"]) : this._RegionText(state)
+        data.Classes := this._TargetValue()
+        data.Region := this._RegionText(state)
         data.ConfLevel := Trim(state["ConfLevel"])
-        if (!this.Live && task != "semantic" && task != "depth" && data.ConfLevel != "") {
+        if (data.ConfLevel != "") {
             if (!IsNumber(data.ConfLevel) || data.ConfLevel <= 0 || data.ConfLevel > 100)
                 throw Error(GetLang("相似度须大于 0 且不超过 100。"))
             data.ConfLevel := String(data.ConfLevel / 100)
         }
+        if (this.Live && data.ConfLevel == "")
+            data.ConfLevel := String(Yolo.DefaultConf)
         for field in ["MinMaskRatio", "KeypointConf", "AnchorKpt", "TopK", "MinRatio", "SampleX", "SampleY"]
             data.%field% := Trim(state[field])
-        for field in ["CountVar", "ClassVar", "ConfVar", "RatioVar", "DepthVar", "ResultVar", "ErrorVar"]
-            data.%field% := GetVarName(Trim(state[field]))
+        if (!this.Live) {
+            for field in ["CountVar", "ClassVar", "ConfVar", "RatioVar", "DepthVar", "ResultVar", "ErrorVar"]
+                data.%field% := GetVarName(Trim(state[field]))
+        }
         return data
     }
 
@@ -1148,21 +1150,19 @@ class YoloGui {
             this.ui.Update("ImagePath", "Text", path)
     }
 
-    _DefaultRegion() => Format("0,0,{},{}", A_ScreenWidth, A_ScreenHeight)
+    static _DefaultRegion() => Format("0,0,{},{}", A_ScreenWidth, A_ScreenHeight)
 
     _WriteRegion(text, source := "") {
-        if (this.Live)
-            return this._ComboPush("Region", "Text", text)
         parts := StrSplit(text, ",")
         for i, field in YoloGui.Coords {
             ; 仅初始化及切换坐标系时刷新候选，拖动预览框只更新文本。
-            if (source != "") {
+            if (!this.Live && source != "") {
                 this._ComboPush(field, "ClearItems", "")
                 for item in GetGuiVarArr(GuiCoordinateCategory(field, source != "窗口"))
                     this._ComboPush(field, "AddItem", item)
             }
             value := parts.Has(i) ? Trim(parts[i]) : ""
-            if (RegExMatch(value, "^\{([^{}]+)\}$", &ref))
+            if (!this.Live && RegExMatch(value, "^\{([^{}]+)\}$", &ref))
                 value := GetBuiltinVarName(ref[1], true)
             this._ComboPush(field, "Text", value)
         }
@@ -1172,6 +1172,12 @@ class YoloGui {
         coords := []
         for field in YoloGui.Coords {
             value := Trim(state[field])
+            if (this.Live) {
+                if (value != "" && !IsInteger(value))
+                    throw Error(GetLang("检测区域坐标无效。"))
+                coords.Push(value)
+                continue
+            }
             ; Region 在执行时按 {变量名} 替换，界面沿用搜索的裸变量名。
             if (RegExMatch(value, "^\{([^{}]+)\}$", &ref))
                 value := Trim(ref[1])
@@ -1191,9 +1197,14 @@ class YoloGui {
     _UpdatePosition(*) {
         if (this._closed || this._pickAction != "" || !IsObject(this.ui))
             return
+        window := this._source == "窗口"
+        if (this.Live) {
+            if (window && this._previewOn && !this._preview.IsDragging())
+                this._RefreshPreview()
+            return
+        }
         CoordMode("Mouse", "Screen")
         MouseGetPos(&x, &y)
-        window := this._source == "窗口"
         try {
             hwnd := window ? this._WindowTarget() : 0
             if (window && hwnd) {
@@ -1318,7 +1329,7 @@ class YoloGui {
             return
         if (this.Live) {
             YoloMonitor.Settings := this._ReadData()
-            this._CloseWindow()
+            this._CloseWindow(false)
             YoloMonitor.Start()
             return
         }
@@ -1346,9 +1357,11 @@ class YoloGui {
         }
         this.ui := ""
         this._closed := true
+        if (this.Live && IsObject(YoloMonitor.Timer))
+            SetTimer(YoloMonitor.Timer, -1)
     }
 
-    _CloseWindow() {
+    _CloseWindow(resumeMonitor := true) {
         if (YoloGui.OpenEditors.Has(this))
             YoloGui.OpenEditors.Delete(this)
         this._StopTracking()
@@ -1361,11 +1374,15 @@ class YoloGui {
         }
         this.ui := ""
         this._closed := true
+        if (resumeMonitor && this.Live && IsObject(YoloMonitor.Timer))
+            SetTimer(YoloMonitor.Timer, -1)
     }
 }
 
 ; 工具窗口独立于宏，复用同一套检测参数，不写指令或变量。
 class YoloMonitor {
+    static DefaultInterval := 100
+    static LastCount := -1
     static Settings := ""
     static Editor := ""
     static Badge := ""
@@ -1373,15 +1390,27 @@ class YoloMonitor {
     static Timer := ""
     static Generation := 0
 
+    static _SyncStatus() {
+        try MyMainWin.ui.Update("StatusYoloMonitor", "IsChecked", IsObject(this.Timer) ? "True" : "False")
+    }
+
     static Edit(*) {
+        this._SyncStatus()
         if (IsObject(this.Editor) && !this.Editor._closed) {
             try WinActivate(this.Editor.Hwnd())
             return
         }
         if (!IsObject(this.Settings)) {
             this.Settings := YoloData()
+            this.Settings.Region := YoloGui._DefaultRegion()
             this.Settings.MatchMode := "匹配所有"
-            this.Settings.FPS := 10
+            this.Settings.RefreshInterval := this.DefaultInterval
+            this.Settings.LogCount := false
+        }
+        if (IsObject(this.Timer)) {
+            SetTimer(this.Timer, 0)
+            this.Draw([])
+            this._ShowCount(0)
         }
         this.Editor := YoloGui()
         this.Editor.Live := true
@@ -1389,31 +1418,103 @@ class YoloMonitor {
     }
 
     static Start() {
-        this.Stop()
-        badge := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x08000000 -DPIScale")
+        this.LastCount := -1
+        ; 编辑后继续使用原浮窗，避免先取消勾选再建窗时，迟到的 Unchecked 停掉新任务。
+        if (IsObject(this.Badge)) {
+            if (IsObject(this.Timer))
+                this._StartTimer()
+            return
+        }
+        size := MacroStatusSettings.Normalize("StatusFloatSize", MainSoftData.StatusFloatSize)
+        extent := size + 16
+        UIMacroScreen.PrimarySize(&sw, &sh)
+        dpi := UIMacroScreen.DpiAt(0, 0) / 96
+        x := sw - Round((extent + 24) * dpi), y := Round(240 * dpi)
+        coords := StrSplit(CfgRead(SettingFile, SettingSection, "YoloFloatPos", ""), "π")
+        bounds := UIMacroScreen.VirtualRect()
+        if (coords.Length == 2 && IsInteger(coords[1]) && IsInteger(coords[2])
+            && coords[1] >= bounds.x && coords[1] < bounds.x + bounds.w
+            && coords[2] >= bounds.y && coords[2] < bounds.y + bounds.h) {
+            x := Integer(coords[1]), y := Integer(coords[2])
+            dpi := UIMacroScreen.DpiAt(x, y) / 96
+        }
+        badge := XAMLHost(MonitorBallXaml("RMT YOLO Monitor", "YoloBall", GetLang("YOLO监视器"),
+            size, x / dpi, y / dpi, this._Icon(size)))
         this.Badge := badge
-        badge.BackColor := "F7F9FF"
-        badge.SetFont("s9 Bold", "Segoe UI")
-        icon := badge.AddPicture("x8 y2 w48 h48", RmtPaths.Image("Soft\rabit.ico"))
-        mark := badge.AddText("x0 y46 w64 h16 Center c284DA1 BackgroundTrans", "YOLO")
-        for ctrl in [icon, mark]
-            ctrl.OnEvent("Click", (*) => YoloMonitor.Edit())
-        badge.OnEvent("ContextMenu", (*) => YoloMonitor.Stop())
-        WinSetRegion("0-0 W64 H64 E", badge.Hwnd)
-        DllCall("SetWindowDisplayAffinity", "Ptr", badge.Hwnd, "UInt", 0x11)
-        badge.Show("NA x" (A_ScreenWidth-96) " y80 w64 h64")
+        this.DisplayCount := 0
+        badge.OnEvent("YoloBall", "BallDrag", (state, *) => this._Gesture(badge, state))
+        badge.OnEvent("YoloBall", "PreviewMouseRightButtonDown", (*) => this.Badge == badge ? this.Stop() : "")
+        badge.OnEvent("Window", "Closing", (*) => this._Closed(badge))
+        badge.OnEvent("Window", "LoadedHwnd", (*) => this._Loaded(badge, x, y))
+        badge.asyncCreate := true
+        try badge.Show()
+        catch {
+            this.Stop()
+            throw
+        }
+    }
+
+    static _Loaded(badge, x, y) {
+        if (this.Badge != badge || !badge.wpfHwnd)
+            return
+        UIMacroScreen.Move(badge.wpfHwnd, x, y)
+        this._StartTimer()
+    }
+
+    static _StartTimer() {
+        if (IsObject(this.Timer))
+            SetTimer(this.Timer, 0)
+        this.Generation++
         this.Timer := ObjBindMethod(this, "Tick", this.Generation)
+        this._SyncStatus()
         SetTimer(this.Timer, -1)
+    }
+
+    static _Icon(size) {
+        dot := Max(12, Round(size * 0.36))
+        return '<Grid Width="' size '" Height="' size '" HorizontalAlignment="Center" VerticalAlignment="Center">'
+            . MonitorFloatIconXaml(RmtPaths.Image("Soft\rabitYolo.ico"), Round(size * 0.72), "YoloMonitorIcon")
+            . '<Border MinWidth="' dot '" Height="' dot '" CornerRadius="' dot / 2 '" Padding="3,0" '
+            . 'HorizontalAlignment="Right" VerticalAlignment="Top" Background="#FFFFFF">'
+            . '<Viewbox StretchDirection="DownOnly"><TextBlock Name="YoloCount" Text="0" FontWeight="Bold" '
+            . 'FontSize="' Round(dot * 0.68) '" Foreground="#174A88"/></Viewbox></Border></Grid>'
+    }
+
+    static _Gesture(badge, state) {
+        if (this.Badge != badge)
+            return
+        gesture := state.Get("BallDrag", "")
+        if (gesture == "click")
+            this.Edit()
+        else if (RegExMatch(gesture, "^move\|(-?\d+),(-?\d+)$", &pos))
+            CfgWrite(pos[1] "π" pos[2], SettingFile, SettingSection, "YoloFloatPos")
+    }
+
+    static _Closed(badge) {
+        if (this.Badge == badge) {
+            this.Badge := ""
+            this.Stop()
+        }
+    }
+
+    static _ShowCount(count) {
+        if (this.DisplayCount != count) {
+            this.Badge.Update("YoloCount", "Text", String(count))
+            this.DisplayCount := count
+        }
     }
 
     static Stop(*) {
         this.Generation++
         if (IsObject(this.Timer))
             SetTimer(this.Timer, 0)
-        for win in [this.Overlay, this.Badge]
-            if (IsObject(win))
-                win.Destroy()
+        if (IsObject(this.Overlay))
+            this.Overlay.Destroy()
+        badge := this.Badge
         this.Overlay := this.Badge := this.Timer := ""
+        if (IsObject(badge))
+            try badge.Update("Window", "Close", "")
+        this._SyncStatus()
     }
 
     static Tick(generation) {
@@ -1422,24 +1523,36 @@ class YoloMonitor {
         started := A_TickCount
         try {
             if (IsObject(this.Editor) && !this.Editor._closed)
-                items := []
-            else
-                items := Yolo.Execute(this.Settings, (v) => v, () => generation != this.Generation, true)
-            if (generation != this.Generation)
                 return
+            items := Yolo.Execute(this.Settings, (v) => v, () => generation != this.Generation, true)
+            if (generation != this.Generation || (IsObject(this.Editor) && !this.Editor._closed))
+                return
+            this._ShowCount(items.Length)
+            this._RecordCount(items.Length)
             this.Draw(items)
-            SetTimer(this.Timer, -Max(1, Round(1000 / this.Settings.FPS) - (A_TickCount - started)))
+            SetTimer(this.Timer, -Max(1, this.Settings.RefreshInterval - (A_TickCount - started)))
         } catch as err {
             if (generation == this.Generation) {
                 this.Stop()
-                RmtDialog.Info(err.Message, GetLang("YOLO识别"))
+                RmtDialog.Info(err.Message, GetLang("YOLO监视器"))
             }
         }
     }
 
+    ; 只比较成功推理的结果，编辑时清空红框不算目标消失。
+    static _RecordCount(count) {
+        if (!this.Settings.LogCount || count == this.LastCount)
+            return
+        previous := this.LastCount
+        this.LastCount := count
+        if (previous >= 0)
+            RMTLog(RMT_LV_INFO, "system", GetLang("YOLO监视器"), String(count), true)
+    }
+
     ; 合并空心矩形到一个可穿透的窗口区域，不为每个目标创建窗口。
     static Draw(items) {
-        if (!items.Length) {
+        ; 仅运行中的监视器绘制识别框，编辑或停止后不接受迟到的结果。
+        if (!items.Length || !IsObject(this.Timer) || !IsObject(this.Badge) || (IsObject(this.Editor) && !this.Editor._closed)) {
             if (IsObject(this.Overlay))
                 this.Overlay.Hide()
             return

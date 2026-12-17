@@ -72,7 +72,7 @@ class AiRequestPolicy {
 
     ; 独立软件问答只检索文档；分析当前配置或附件保留完整工具。
     static IsKnowledgeQuestion(text) {
-        if (!RegExMatch(text, "i)(RMT|若梦兔|若小兔|Bunny|宏|触发|指令|配置|设置|驱动|VIIPER|热键|按键|录制|数组|变量|插件|模型|API|知识库|手册|软件|macro|trigger|config|driver|hotkey|plugin|model)"))
+        if (!RegExMatch(text, "i)(RMT|若梦兔|若小兔|Bunny|YOLO|Excel|文件管理|文件读写|目标标记|宏|触发|指令|配置|设置|驱动|VIIPER|热键|按键|录制|数组|变量|插件|模型|API|知识库|手册|软件|macro|trigger|config|driver|hotkey|plugin|model)"))
             return false
         if (RegExMatch(text, "i)(当前|这[个条份步]|选中|我的|第\s*\d+|附件|分析|排查|诊断|检查|修改|新增|生成|创建|删除|保存|运行|执行|打开|启动|安装|卸载|导入|导出|下载|上传|点击|按下|输入|截图|发送|current|selected|my\b|attached|analy[sz]e|diagnos|inspect|edit|create|delete|save|execute|run\b|open\b|launch\b|install|click\b|type\b|send\b)"))
             return false
@@ -90,6 +90,8 @@ class AiRequestPolicy {
     }
 
     static LocalProfile(text, hasAttachments := false) {
+        if (hasAttachments && RegExMatch(text, "i)YOLO|训练|标注"))
+            return ""
         task := this.TaskProfile(text)
         analysis := RegExReplace(text, "不要运行|不运行|不执行|只读", "")
         if (RegExMatch(text, "i)(解析|解读|分析|检查|校验|explain|analy[sz]e|inspect|validate)")

@@ -35,6 +35,7 @@ class YoloData {
     Region := ""           ; x1,y1,x2,y2，留空取整个虚拟屏幕或窗口客户区
 
     ; --- detect / segment / pose / obb
+    Iou := Yolo.DefaultIou
     ConfLevel := String(Yolo.DefaultConf)    ; 置信度阈值 0~1
     Classes := ""          ; 类别过滤：名称或序号，逗号分隔，空=全部
     TargetMode := "最高置信度"
@@ -152,7 +153,9 @@ class YoloModelStore {
 }
 
 class Yolo {
-    static DefaultConf := 0.9
+    static DefaultConf := 0.4
+    static DefaultIou := 0.8
+    static DefaultMaxDet := 10
     static Sources := ["屏幕", "图片文件", "窗口"]
     static Matches := ["匹配一个", "匹配所有"]
     static ApiVersion := 2
@@ -359,18 +362,18 @@ class Yolo {
         return sessions[key] := this.Session(handle)
     }
 
-    static Acquire(path, device, iou := 0.45) {
-        return this._Session(path, device, iou).Handle
+    static Acquire(path, device, iou := unset) {
+        return this._Session(path, device, iou ?? Number(this.DefaultIou)).Handle
     }
 
-    static Info(path, device, iou := 0.45) {
-        return this._Session(path, device, iou).Info()
+    static Info(path, device, iou := unset) {
+        return this._Session(path, device, iou ?? Number(this.DefaultIou)).Info()
     }
 
     ; 编辑器与推理使用同一模型及设备，复用已有的元数据和模型句柄。
-    static ConfiguredInfo(path) {
+    static ConfiguredInfo(path, data) {
         device := this.Device(CfgRead(SettingFile, SettingSection, "YoloDevice", "自动"))
-        return this.Info(path, device, Number(this.ConfiguredIou()))
+        return this.Info(path, device, this.CommandIou(data))
     }
 
     ; 读元数据。句柄由调用方负责生命周期。
@@ -417,7 +420,7 @@ class Yolo {
             return ""
         handle := 0
         rc := DllCall("RMT_YOLO.dll\RMT_Yolo_Create", "WStr", path, "Int", 0,
-            "Float", 0.45, "Ptr*", &handle, "Cdecl Int")
+            "Float", this.DefaultIou, "Ptr*", &handle, "Cdecl Int")
         if (rc != 0 || !handle)
             return ""
         try {
@@ -456,7 +459,7 @@ class Yolo {
             throw Error(Format(GetLang("模型文件不存在：{}"), path))
 
         device := this.Device(CfgRead(SettingFile, SettingSection, "YoloDevice", "自动"))
-        iou := Number(this.ConfiguredIou())
+        iou := this.CommandIou(data)
         session := this._Session(path, device, iou)
         info := session.Info()
         task := this._Prop(info, "task", "")
@@ -514,14 +517,14 @@ class Yolo {
         return this.BuildOutcome(task, raw, data, resolve, region, opts)
     }
 
-    static ConfiguredIou() {
-        value := CfgRead(SettingFile, SettingSection, "YoloIou", "0.45")
-        return IsNumber(value) && value >= 0 && value <= 1 ? Format("{:.2f}", value) : "0.45"
+    static CommandIou(data) {
+        value := this._Prop(data, "Iou")
+        return IsNumber(value) && value >= 0 && value <= 1 ? Number(value) : this.DefaultIou
     }
 
     static ConfiguredMaxDet() {
-        value := CfgRead(SettingFile, SettingSection, "YoloMaxDet", 5)
-        return IsInteger(value) ? Max(1, Min(100, Integer(value))) : 5
+        value := CfgRead(SettingFile, SettingSection, "YoloMaxDet", this.DefaultMaxDet)
+        return IsInteger(value) ? Max(1, Min(100, Integer(value))) : this.DefaultMaxDet
     }
 
     ; 截屏 → 推理 → 解析。输入区域是屏幕坐标，内核拿到的是区域内的图。

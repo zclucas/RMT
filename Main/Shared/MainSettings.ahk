@@ -136,7 +136,6 @@ LoadMainSetting() {
     MainSoftData.MutiThreadNum := CfgRead(SettingFile, SettingSection, "MutiThreadNum", -1)
     rawTranslateTimeout := CfgRead(SettingFile, SettingSection, "TranslateTimeoutMs", 30000)
     MainSoftData.YoloModel := CfgRead(SettingFile, SettingSection, "YoloModel", "")
-    MainSoftData.YoloIou := Yolo.ConfiguredIou()
     MainSoftData.YoloMaxDet := Yolo.ConfiguredMaxDet()
     MainSoftData.YoloDevice := Yolo.Device(CfgRead(SettingFile, SettingSection, "YoloDevice", "自动"))
     MainSoftData.TranslateEngine := CurrentCommandChoice(CfgRead(SettingFile, SettingSection, "TranslateEngine", "Index-Translate 2B"), TranslateCommand.Engines)

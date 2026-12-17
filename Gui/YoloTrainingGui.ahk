@@ -9,14 +9,14 @@ class YoloTraining {
     Files := []
     Folder := ""
 
-    static Open(owner) {
+    static Open(owner, preferred := "") {
         if (IsObject(this.Current)) {
             try WinActivate(this.Current.ui.wpfHwnd)
             return
         }
         view := YoloTraining()
         this.Current := view
-        try view.Show(owner)
+        try view.Show(owner, preferred)
         catch as err {
             this.Current := ""
             RmtDialog.Info(err.Message, GetLang("模型训练"), owner)
@@ -108,7 +108,7 @@ class YoloTraining {
         return main.ToString()
     }
 
-    Show(owner) {
+    Show(owner, preferred := "") {
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", 30)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", this.Layout()), "", owner)
         this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' EscapeXamlXml(GetLang("模型训练")) '" Width="940" Height="700" MinWidth="700" MinHeight="460"')
@@ -117,8 +117,8 @@ class YoloTraining {
         this.ui.OnEvent("Window", "LoadedHwnd", (*) => XamlWin.OnLoadTheme(this.ui))
         this.ui.OnEvent("BtnClosePanel", "Click", (*) => this.ui.Update("Window", "Close", ""))
         this.ui.OnEvent("TrainButton", "Click", ObjBindMethod(this, "TrainingAction"))
-        this.ui.OnEvent("Models", "SelectionChanged", (*) => this.SelectModel())
-        this.ui.OnEvent("Types", "SelectionChanged", (*) => this.SelectType())
+        this.ui.OnEvent("Models", "SelectionChanged", (*) => DllCall("IsWindow", "Ptr", this.ui.wpfHwnd) && this.SelectModel())
+        this.ui.OnEvent("Types", "SelectionChanged", (*) => DllCall("IsWindow", "Ptr", this.ui.wpfHwnd) && this.SelectType())
         this.ui.OnEvent("Types", "PreviewMouseRightButtonDown", ObjBindMethod(this, "Context", true))
         this.ui.OnEvent("Gallery", "PreviewMouseRightButtonDown", ObjBindMethod(this, "Context", false))
         this.ui.OnEvent("Gallery", "PreviewMouseLeftButtonDown", ObjBindMethod(this, "GalleryClick"))
@@ -134,7 +134,7 @@ class YoloTraining {
             return YoloTraining.Current := ""
         this.ui.Update("Browser", "EnableDropTarget", "YoloSample")
         this.ui.Update("Viewport", "EnableImageViewport", "Surface,Photo,ZoomScale")
-        this.ReloadModels(IsObject(YoloTraining.Job) ? YoloTraining.Job.Name : "")
+        this.ReloadModels(IsObject(YoloTraining.Job) ? YoloTraining.Job.Name : preferred)
         this.ShowProgress(GetLang("使用已标注图片训练，首次运行需联网下载训练环境和权重。"))
     }
 
@@ -212,7 +212,7 @@ class YoloTraining {
                 }
                 setup := dir "\YoloTrainerSetup.ps1"
                 FileInstall("Main\Util\YoloTrainerSetup.ps1", setup, true)
-                ps := RmtPaths.Windows("System32\WindowsPowerShell\v1.0\powershell.exe")
+                ps := RmtPaths.NativeSystem("WindowsPowerShell\v1.0\powershell.exe")
                 cmd := '"' ps '" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' setup '"'
             }
             Run(cmd, dir, "Hide", &pid)
@@ -470,17 +470,97 @@ class YoloTraining {
         return FileExist(dir "\" name) ? GetLang("目标已存在") : ""
     }
 
+    ; 复用图库的文件命名和标注格式。先验证整批，避免错误框留下部分样本。
+    static PrepareSamples(model, target, samples) {
+        if (IsObject(this.Job) || YoloModelTransfer.Busy || (IsObject(this.Current) && this.Current.Editing != ""))
+            throw Error("请先结束训练、导入导出或当前图片编辑。")
+        transfer := YoloModelTransfer()
+        transfer.CheckModelName(model)
+        transfer.CheckName(target)
+        if (model = GetLang("默认模型") || !(samples is Array) || !samples.Length || samples.Length > 12)
+            throw Error("请指定自定义模型和1~12张训练图片。")
+        view := YoloTraining()
+        project := view.ModelRoot "\" model
+        folder := project "\" target
+        for dir in [view.Root, view.ModelRoot, project, folder] {
+            if (FileExist(dir) && (!DirExist(dir) || (RmtFileTools.Attr(dir) & 0x400)))
+                throw Error("训练目录不可用：" dir)
+        }
+        batch := [], count := 0
+        for sample in samples {
+            path := sample["path"]
+            if (!RmtPaths.IsDrivePath(path) || !RegExMatch(path, "i)\.(png|jpe?g|bmp)$") || !FileExist(path))
+                throw Error("请提供本地 PNG、JPEG 或 BMP 图片：" path)
+            bitmap := Gdip_CreateBitmapFromFile(path)
+            if (!bitmap)
+                throw Error(GetLang("读取检测图片失败。"))
+            try Gdip_GetImageDimensions(bitmap, &w, &h)
+            finally Gdip_DisposeImage(bitmap)
+            boxes := [], input := sample.Get("boxes", [])
+            if !(input is Array)
+                throw Error(GetLang("标注文件无效"))
+            for box in input {
+                if (!(box is Array) || box.Length != 4)
+                    throw Error(GetLang("标注文件无效"))
+                pixels := []
+                for i, v in box {
+                    if (!IsNumber(v) || v < 0 || v > 1000)
+                        throw Error(GetLang("标注文件无效"))
+                    pixels.Push(Round(v * (Mod(i, 2) ? w : h) / 1000))
+                }
+                if (pixels[1] >= pixels[3] || pixels[2] >= pixels[4])
+                    throw Error(GetLang("标注文件无效"))
+                boxes.Push(pixels)
+                count++
+            }
+            batch.Push({path:path, boxes:boxes})
+        }
+        DirCreate(folder)
+        created := []
+        try {
+            for entry in batch {
+                dest := this.CopySample(entry.path, folder)
+                created.Push(dest)
+                if (entry.boxes.Length) {
+                    FileAppend(JSON.stringify(entry.boxes, 0), dest ".json", "UTF-8-RAW")
+                    created.Push(dest ".json")
+                }
+            }
+        } catch as err {
+            for path in created
+                try FileDelete(path)
+            throw err
+        }
+        this.Open(0, model)
+        if IsObject(this.Current) {
+            if (this.Current.Project != project)
+                this.Current.ReloadModels(model)
+            if (this.Current.Folder = folder)
+                this.Current.Scan()
+            else
+                this.Current.Reload(target)
+        }
+        return Map("model", model, "target", target, "folder", folder, "images", batch.Length,
+            "boxes", count, "training_started", JSON.false, "review_window", IsObject(this.Current) ? JSON.true : JSON.false)
+    }
+
+    static CopySample(source, folder) {
+        SplitPath(source, &name,, &ext, &base)
+        dest := folder "\" name
+        while (FileExist(dest) || FileExist(dest ".json"))
+            dest := folder "\" base "_" A_Index "." ext
+        FileCopy(source, dest, false)
+        return dest
+    }
+
     ImportFiles(paths) {
         failed := 0
         for source in paths {
-            SplitPath(source, &name,, &ext, &base)
+            SplitPath(source,,, &ext)
             try {
                 if (!RegExMatch(ext, "i)^(png|jpe?g|bmp)$") || !GdipCheckImage(source))
                     throw Error()
-                dest := this.Folder "\" name
-                while (FileExist(dest) || FileExist(dest ".json"))
-                    dest := this.Folder "\" base "_" A_Index "." ext
-                FileCopy(source, dest, false)
+                YoloTraining.CopySample(source, this.Folder)
             } catch {
                 failed++
             }

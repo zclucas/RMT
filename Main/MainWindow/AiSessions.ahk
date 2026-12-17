@@ -276,6 +276,15 @@
         if (role = "user")
             content := this._AiExpandAttachForApi(content)
         out := Map("role", role, "content", content)
+        if (role == "user" && InStr(m.Get("content", ""), "rmtfile:") && (!this.HasOwnProp("_aiTaskProfile") || this._aiTaskProfile != "file_open")) {
+            paths := []
+            for path in this._AiExtractFilePaths(m["content"]) {
+                if (RegExMatch(path, "i)\.(png|jpe?g|bmp)$") && FileExist(path))
+                    paths.Push(path)
+            }
+            if (paths.Length)
+                out["localImages"] := paths
+        }
         if (m.Has("tool_calls"))
             out["tool_calls"] := m["tool_calls"]
         if (m.Has("tool_call_id"))

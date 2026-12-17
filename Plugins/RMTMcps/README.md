@@ -17,6 +17,8 @@ RMT 本地使用 `RMTMcps.Core.dll`，与 `Newtonsoft.Json.dll`、`Tomlyn.dll` �
 
 通过 RMT 的 `mcp_tools` 发现工具，再用 `mcp_call` 调用 DLL 提供的工具。执行受若小兔写入权限约束。宿主还提供只读工具 `search_knowledge`，按 `query` 检索 `Docs/Knowledge` 和 `Docs/MyKnowledge`，独立运行 DLL 时不包含该工具。工具名称和参数以运行时返回的 schema 为准。
 
+YOLO 推理使用 kind=YOLO，兼容 YOLO检测。窗口需 WinInfo，图片文件需 ImagePath 且不能点击。匹配一个用 CoordXName、CoordYName，匹配所有用 AllSaveName。分支放 options.true_commands 和 options.false_commands。图片训练由若小兔的本地训练入口处理。
+
 文件管理和区块分别沿用文件读写、区块注释资源键。区块的 body_commands 会执行。搜索和搜索Combo 各目标的 multi、super 取样字段应原样保留。
 
 生成单条指令先调用 `rmt_instruction_schema(kind)`，读取 `example`、`field_help`、默认字段和选项，再调用 `generate_rmt_instruction(kind, config, options)`。example.config 放 config，其余顶层结构化字段放 options；不要猜字段、序列码或界面序号。完整配置仍用 `generate_rmt_config(spec)`；旧 spec_json 字符串仅作兼容。指令生成只保存配置，不执行浏览器、进程、AI 或模型操作。

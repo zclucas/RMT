@@ -209,7 +209,7 @@ unsafe fn read_options(options: *const Options) -> RunOptions {
     opts.conf = if head.conf.is_finite() && head.conf > 0.0 {
         head.conf
     } else {
-        0.25
+        0.4
     };
     opts.max_det = if head.max_det > 0 {
         head.max_det as usize

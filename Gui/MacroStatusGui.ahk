@@ -208,6 +208,18 @@ FloatingWindowIconXaml(path, size := 32, name := "BallIcon") {
         . 'Foreground="{DynamicResource ActionText}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border></Grid>'
 }
 
+MonitorBallXaml(title, name, label, size, left, top, icon) {
+    extent := size + 16
+    return '<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" '
+        . 'Title="' title '" Width="' extent '" Height="' extent '" WindowStyle="None" ResizeMode="NoResize" '
+        . 'AllowsTransparency="True" Background="Transparent" ShowInTaskbar="False" Topmost="True" ShowActivated="False" Focusable="False" Tag="BallNoActivate RmtExcludeFromCapture" '
+        . 'WindowStartupLocation="Manual" Left="' left '" Top="' top '">'
+        . '<Grid Background="Transparent"><Border Name="' name '" Margin="8" CornerRadius="' size / 2 '" '
+        . 'Background="' EscapeXamlXml(MainSoftData.UIPanelTitleBg) '" ToolTip="' EscapeXamlXml(label) '">'
+        . '<Border.Effect><DropShadowEffect Color="#000000" BlurRadius="12" ShadowDepth="1" Opacity="0.42"/></Border.Effect>'
+        . '</Border><Grid IsHitTestVisible="False">' icon '</Grid></Grid></Window>'
+}
+
 ; 监视器直接使用带圆形角标的兔子图标，与托盘状态图标保持一致。
 VariableMonitorIconXaml(size := 40) {
     return MonitorFloatIconXaml(RmtPaths.Image("Soft\rabitVariable.ico"), size, "VariableMonitorIcon")

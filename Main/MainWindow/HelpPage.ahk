@@ -138,6 +138,13 @@
     OnLinkClick(url, state, ctrl, event) {
         if (url = "")
             return
+        if (url == "rmt:stripe2" || url == "rmt:stripe5") {
+            url := this._ReadQrUrl(this._GetBuiltInSupportQr(SubStr(url, 5)))
+            if (url == "") {
+                Toast.Warning(GetLang("二维码识别失败，请检查图片。"))
+                return
+            }
+        }
         ; 软件内反馈：不走浏览器，直接开反馈窗口
         if (url = "rmt:feedback") {
             FeedbackGui.ShowGui()

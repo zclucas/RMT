@@ -496,14 +496,8 @@ class VarListenGui {
             dpi := UIMacroScreen.DpiAt(point.x, point.y) / 96
             x := Round(point.x - extent * dpi / 2), y := Round(point.y - extent * dpi / 2)
         }
-        xaml := '<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" '
-            . 'Title="RMT Variable Monitor" Width="' extent '" Height="' extent '" WindowStyle="None" ResizeMode="NoResize" '
-            . 'AllowsTransparency="True" Background="Transparent" ShowInTaskbar="False" Topmost="True" ShowActivated="False" Focusable="False" Tag="BallNoActivate RmtExcludeFromCapture" '
-            . 'WindowStartupLocation="Manual" Left="' x / dpi '" Top="' y / dpi '">'
-            . '<Grid Background="Transparent"><Border Name="VariableBall" Margin="8" CornerRadius="' size / 2 '" '
-            . 'Background="' EscapeXamlXml(MainSoftData.UIPanelTitleBg) '" ToolTip="' EscapeXamlXml(GetLang("变量监视器")) '">'
-            . '<Border.Effect><DropShadowEffect Color="#000000" BlurRadius="12" ShadowDepth="1" Opacity="0.42"/></Border.Effect>'
-            . '</Border><Grid IsHitTestVisible="False">' VariableMonitorIconXaml(Round(size * 0.72)) . '</Grid></Grid></Window>'
+        xaml := MonitorBallXaml("RMT Variable Monitor", "VariableBall", GetLang("变量监视器"),
+            size, x / dpi, y / dpi, VariableMonitorIconXaml(Round(size * 0.72)))
         ball := XAMLHost(xaml)
         this.ball := ball
         ball.OnEvent("Window", "LoadedHwnd", (*) => this._OnBallLoaded(ball, point))

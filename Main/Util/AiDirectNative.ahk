@@ -15,7 +15,8 @@ class AiDirectNative {
             "网络请求", "GET/POST/PUT/DELETE；返回状态码、响应和错误。非2xx不是目标成功。",
             "浏览器", "复用浏览器指令；不允许执行JavaScript或注入脚本。桥接不可用时可用控件、OCR、键鼠。",
             "进程管理", "复用进程查询、列出和管理；先查询目标，再决定操作。",
-            "文件读写", "读写文本文件；Excel请用Excel读取/Excel写入。读取文件必须已存在。",
+            "文件读写", "文件管理，包括文本读写、文件和文件夹操作、目录列表、信息和压缩解压。",
+            "Excel", "工作表读写、目标标记。二维值直接读写也可用Excel读取/Excel写入。",
             "窗口信息", "查询窗口信息，SearchValue使用实际窗口绑定。",
             "窗口操作", "窗口移动、缩放、置顶等；先窗口列表确认目标，操作后再查询验证。",
             "按键检测", "检测键鼠状态并写入VarName。",
@@ -41,7 +42,7 @@ class AiDirectNative {
     static Coverage(catalog) {
         aliases := Map("间隔", "等待", "搜索", "搜索图片/搜索文本", "搜索Pro", "搜索图片/搜索文本",
             "搜索All", "搜索文本/控件列表", "搜索Combo", "搜索图片/搜索文本", "鼠标", "拖拽", "输出", "输入文本",
-            "Excel", "Excel读取/Excel写入", "控件信息", "控件列表", "抓图", "截图")
+            "控件信息", "控件列表", "抓图", "截图")
         result := Map()
         for name in MacroCommandActions() {
             if (name == "后台按键")
@@ -61,8 +62,10 @@ class AiDirectNative {
         if (!MySoftData.DataClassMap.Has(source))
             throw Error("指令类型尚未初始化：" name)
         data := MySoftData.DataClassMap[source]()
-        if (name == "文件读写")
-            data.InitRead(false)
+        if (name == "文件读写" || name == "Excel")
+            data.InitRead(name == "Excel")
+        if (name == "YOLO")
+            data.MatchMode := "匹配一个"
         if (name == "后台按键")
             data.Type := "点击"
         result := Map()
@@ -76,13 +79,35 @@ class AiDirectNative {
     static Choices(name) {
         switch name {
             case "时间": return Map("SubMode", ["等待", "区间判断"])
-            case "YOLO": return Map("Source", Yolo.Sources, "MatchMode", Yolo.Matches, "ActionType", Yolo.Actions)
+            case "YOLO": return Map("Source", Yolo.Sources, "MatchMode", Yolo.Matches, "ActionType", Yolo.Actions,
+                "TargetMode", Yolo.Targets, "MouseActionType", CmdEnumSearchMouseActValues(true), "AllSort", YoloGui.SortOrders)
             case "变量提取": return Map("ExtractType", ["屏幕", "剪切板", "窗口"])
             case "浏览器": return Map("ActionType", BrowserActions.Names, "BrowserType", BrowserActions.BrowserTypes)
             case "进程管理": return Map("Action", ProcessManage.Actions, "MatchBy", ProcessManage.MatchModes)
             case "翻译": return Map("Source", TranslateCommand.Sources, "Engine", TranslateCommand.Engines, "Device", TranslateCommand.Devices)
             case "文本处理": return Map("Type", TextOpsTypeNames())
-            case "文件读写": return Map("OperType", ["读取文件", "写入文件"], "OperMode", ["读取全部内容", "逐行读取", "指定行", "覆盖写入", "追加写入", "追加写入-行", "行号自增"])
+            case "文件读写", "Excel":
+                types := name == "Excel" ? ["读取Excel", "写入Excel", "目标标记"] : ["读取文件", "写入文件", FileManagerCommand.Categories*]
+                choices := Map("OperType", types, "OperMode", [])
+                seen := Map()
+                for kind in types {
+                    for mode in this.FileModes(kind) {
+                        if (!seen.Has(mode))
+                            choices["OperMode"].Push(mode)
+                        seen[mode] := true
+                    }
+                }
+                if (name == "Excel") {
+                    choices["MarkRange"] := ExcelMark.Ranges
+                    choices["MarkLogic"] := CmdEnumLogicNames()
+                    choices["MarkWhen"] := ExcelMark.Categories
+                    choices["MarkScope"] := ExcelMark.Scopes
+                } else {
+                    choices["ConflictMode"] := FileManagerCommand.ConflictModes
+                    choices["FileExtension"] := ["", FileManagerCommand.CreateExtensions*]
+                    choices["IncludeSubdirs"] := [0, 1]
+                }
+                return choices
             case "数组": return Map("Type", ["创建", "克隆", "删除", "包含", "取值", "赋值", "插入", "追加", "移除", "移除最后", "反转", "长度"])
             case "输入": return Map("Type", InputTypeKeys())
             case "提示": return Map("Type", PromptTypes(), "CountDownMode", PromptCountDownModes(),
@@ -93,7 +118,19 @@ class AiDirectNative {
         return Map()
     }
 
+    static FileModes(kind) {
+        if (kind == "目标标记")
+            return ExcelMark.Modes
+        return FileManagerCommand.Actions.Has(kind) ? FileManagerCommand.Actions[kind] : FileManagerCommand.ReadWriteModes[kind]
+    }
+
     static FieldHelp(name) {
+        help := Map()
+        if (name == "文件读写" || name == "Excel") {
+            help["actions"] := Map()
+            for kind in this.Choices(name)["OperType"]
+                help["actions"][kind] := this.FileModes(kind)
+        }
         switch name {
             case "提示": return Map("prompt", "软件气泡使用BubbleScreen、BubbleMonitor、BubbleBeep，Duration单位毫秒。区域高亮用RegionMode和RegionName。倒计时用CountDownMode和CountDownName，时长填Hour/Min/Sec，时刻或时间戳填Param1。结束宏仅在生成配置时用end_commands。")
             case "浏览器": return Map("outputs", "标签页信息使用PageTitleVar/PageUrlVar/PageIdVar等接收标题、网址与ID。只需标题时勿额外要求标签页ID。元素信息使用ElementValueVar接收按类型读取的值：勾选0/1或半选0.5，下拉选项序号（未选0，多选为序号JSON数组），范围比例0～1，展开或选中0/1，其余为文本。其他动作使用SaveVar接收结果，并写SaveVar_Success/_Error。后台打开用Headless=1、独立UserDataDir；点击提交后等待文字/元素，再读取标题和结果。元素信息可能匹配多个标签页，请使用更具体的选择器定位。")
@@ -102,23 +139,33 @@ class AiDirectNative {
             case "运算": return Map("expression", "ToggleArr、UpdateNameArr、ExpressionArr长度一致；启用行ToggleArr=1。表达式用{变量名}引用数值，字符串不能参与数值运算。示例UpdateNameArr=[Total],ExpressionArr=[{Count}*2]。")
             case "数组": return Map("array", "Name是目标数组名；创建用InitArr。追加/赋值/插入用ArgsName，ArgsType=变量或值时填数值或裸变量名（例如Count），单层{Count}会规范化为裸名；ArgsType=数组时填数组名。取值的1起下标用ArgsIndex，结果用SaveName；长度结果也用SaveName。MainIndex=0表示顶层数组。用变量监视核对数组内容。")
             case "时间": return Map("time", "等待：SubMode=等待，Param2=时长时Param1填秒数或时:分:秒；Param2=时刻时Param1填时:分:秒；Param2=时间戳时Param1填Unix毫秒时间戳。Seconds/Hour/Min/Sec不是等待时长输入；Timeout为毫秒上限。区间判断：Param1开始、Param2结束、Param5=时刻/时间戳，Param4=跳过/终止/等待；没有结果变量，直接执行另返回in_range布尔值，不能仅凭executed判断区间为真。")
-            case "文件读写": return Map("file", "文本写入用OperType=写入文件、OperMode=覆盖写入/追加写入、FilePath、Content；读取用读取文件、读取全部内容、SaveName。写入后读取验证，文件不存在会失败。")
             case "网络请求": return Map("http", "Url、Method、TimeoutMs；StatusVar/ResponseVar/ErrorVar接收状态码、正文与错误。非2xx为失败，修正URL/参数再重试；变量监视核验实际状态码和响应。")
             case "进程管理": return Map("outputs", "检测进程/结束进程的结果写ResultVar（1/0）；ExistVar仅在进程信息动作写入。列出进程用ResultArray。进程信息可写NameVar/PidVar/PathVar/ExistVar等。")
             case "后台按键": return Map("keyboard", "直接执行Type只能为点击，FrontStr填窗口绑定或HWND字符串，KeyArr填键名数组如[Space]。目标控件应先聚焦，再读实际输出核验，未生效可换控件操作。配置模式另可按下/松开。")
             case "变量提取": return Map("extract", "ExtractType仅屏幕/剪切板/窗口；ExtractStr是模板，&x提取数值、&c提取文字（例如alpha &x），不是正则。ToggleArr与VariableArr按提取项顺序对应。原始字符串用文本处理：Type=文本提取,Name=alpha 123,ArgsType=数字提取,SaveName=Numbers，结果为数组。")
+            case "文件读写":
+                help["file"] := "文本用读取文件或写入文件。其余 OperType 为文件操作、文件夹操作、文件信息或文件压缩，OperMode 按 actions 选择。FilePath 和 TargetPath 使用完整路径，重命名时 TargetPath 只填新名称。创建文件时 FileExtension 可选 createExtensions 中的后缀，留空跟随路径。创建、复制、移动、重命名及压缩解压可设置 ConflictMode，默认系统询问，弹窗为 RMT 三选一。列表用 IncludeSubdirs 指定是否递归，SaveName 保存路径数组，获取所有文件列表包含文件和文件夹。文件信息返回变量。"
+                help["results"] := "读取全部内容、指定行和文件信息默认 Content，逐行读取和目录列表默认 ResArr。IncludeSubdirs 为 1 时递归子目录。"
+                help["conflictModes"] := FileManagerCommand.ConflictModes
+                help["createExtensions"] := FileManagerCommand.CreateExtensions
+            case "Excel":
+                help["results"] := "单元格默认 Content，行、列、区域默认 ResArr。"
+                help["operators"] := ExcelMark.Operators
+                help["excel"] := "OperType=写入Excel/读取Excel/目标标记；单元格模式用FilePath、NameOrSerial（工作表名或1起序号）、RowVar、ColVar，写入Content，读取SaveName。指定区域用RowEndVar/ColEndVar、ArrName或SaveName，数组模式读回数组。目标标记用MarkRange=单元格/指定行/指定列/指定区域，行填终止列，列填终止行，区域填两者，OperMode=数值条件/正则匹配，数值条件用MarkLogic=且/或及MarkConditions数组，每项Op为比较符，Value为数字或{变量}，正则用MarkValue，MarkWhen=符合条件/不符合条件，MarkScope=单元格/整行，MarkColor=#RRGGBB。"
             case "YOLO":
-                return Map("model", YoloModelStore.EffectiveName(), "image", "ModelName 选择已登记的模型，设备沿用 YOLO 设置。后台检测可用Source=图片文件、ImagePath=已有图片绝对路径、ActionType=无动作。结果coordinateSpace=image，检测框为图片像素坐标，不能当屏幕坐标点击。屏幕模式仍用Region。核验CountVar和ResultVar中的类别、置信度、框及ErrorVar，不能只看executed。")
+                return Map("models", YoloModelStore.List(), "matching", "Classes 用模型原始类别名逗号分隔，空为全部。ConfLevel 默认0.4，Iou 默认0.8。窗口用WinInfo和客户区Region。匹配一个用CoordXName、CoordYName和MouseActionType，匹配所有用AllSaveName、AllSort。SearchInterval单位毫秒。训练图片用YOLO训练。", "model", YoloModelStore.EffectiveName(), "image", "ModelName 选择已登记的模型，设备沿用 YOLO 设置。后台检测可用Source=图片文件、ImagePath=已有图片绝对路径、ActionType=无动作。结果coordinateSpace=image，检测框为图片像素坐标，不能当屏幕坐标点击。屏幕模式仍用Region。核验CountVar和ResultVar中的类别、置信度、框及ErrorVar，不能只看executed。")
             case "文本处理":
                 modes := Map()
                 for kind in TextOpsTypeNames()
                     modes[kind] := TextOpsModes(kind)
                 return Map("text", "文本拼接用ArgsName和SaveName；文本替换用Name、Search、Replace、MatchType=普通文本、SaveName。JSON用Name指定数组名或JSON文本来源，数组转JSON写变量，JSON转数组写数组。ArgsType按modes_by_type取值；省略时按当前Type选默认子类型。原始字面花括号用/{和/}，变量用{名称}引用。", "modes_by_type", modes)
         }
-        return Map()
+        return help
     }
 
     static ContextDefaults(name, data, values) {
+        if (name == "YOLO" && !values.Has("MatchMode"))
+            data.MatchMode := "匹配一个"
         if (name == "文件读写" || name == "Excel") {
             if (!values.Has("OperType"))
                 data.OperType := name == "Excel" ? "读取Excel" : "读取文件"
@@ -144,6 +191,16 @@ class AiDirectNative {
     }
 
     static ValidateContext(name, data) {
+        if (name == "YOLO") {
+            if (data.Source == "图片文件" && (Trim(data.ImagePath) == "" || data.ActionType != "无动作" || data.MouseActionType != "无动作"))
+                throw Error("图片文件需要 ImagePath，不能点击。")
+            if (data.MouseActionType != "无动作" && (data.MatchMode != "匹配一个" || data.ActionType != "无动作"))
+                throw Error("MouseActionType 仅用于匹配一个，不能同时指定旧版点击动作。")
+            if (data.Source == "窗口" && Trim(data.WinInfo) == "")
+                throw Error("窗口需要 WinInfo。")
+            if (!IsInteger(data.SearchCount) || (data.SearchCount < 1 && data.SearchCount != -1) || !IsInteger(data.SearchInterval) || data.SearchInterval < 0)
+                throw Error("请检查搜索次数和重试间隔。")
+        }
         if (name != "文本处理" || data.HasOwnProp("LegacyTextProcess"))
             return
         if (data.Type == "文本拼接" && data.ArgsType == "拼接文本")
@@ -191,6 +248,11 @@ class AiDirectNative {
             }
             if (!found)
                 throw Error(field " 必须使用list_instructions返回的choices。")
+        }
+        if (name == "文件读写" || name == "Excel") {
+            if (FileManagerCommand.Actions.Has(data.OperType) && !p["data"].Has("OperMode"))
+                throw Error("请按 actions 指定 OperMode。")
+            CurrentCommandChoice(data.OperMode, this.FileModes(data.OperType))
         }
         if (name == "变量") {
             for field in ["OperaTypeArr", "VariableArr", "CopyVariableArr", "MinVariableArr", "MaxVariableArr"] {
@@ -247,19 +309,22 @@ class AiDirectNative {
         }
         if (name == "浏览器" && (data.JsCode != "" || data.ActionType == "执行JS" || InStr(data.ActionType, "脚本") || InStr(data.ActionType, "JavaScript")))
             throw Error("直接操作禁止生成或执行脚本；请使用浏览器元素、控件或键鼠指令。")
-        if (name == "文件读写") {
-            if (FileIOIsExcelType(data.OperType))
-                throw Error("Excel请使用Excel读取或Excel写入。")
-            filePath := GetReplaceVarText(table, 1, data.FilePath)
-            data.FilePath := FileIOIsReadType(FileIONormType(data.OperType))
-                ? AiAssist._ResolveUserPath(filePath, true) : AiAssist._ResolveOutputPath(filePath, true)
-            if (FileIOIsReadType(FileIONormType(data.OperType)) && !FileExist(data.FilePath)) {
-                generated := AiAssist._ResolveOutputPath(filePath, true)
+        if (name == "文件读写" || name == "Excel") {
+            data := JSON.parse(JSON.stringify(data, 0), , false)
+            AiMacroEdit.CheckFileParams(name, data)
+            kind := data.OperType
+            path := GetReplaceVarText(table, 1, data.FilePath)
+            writing := kind == "写入文件" || kind == "写入Excel" || data.OperMode == "创建"
+            data.FilePath := writing ? AiAssist._ResolveOutputPath(path, true) : AiAssist._ResolveUserPath(path, true)
+            if (!writing && !FileExist(data.FilePath)) {
+                generated := AiAssist._ResolveOutputPath(path, true)
                 if (FileExist(generated))
                     data.FilePath := generated
+                else if (FileIOIsReadType(kind) || kind == "目标标记")
+                    throw Error("读取文件不存在：" data.FilePath)
             }
-            if (FileIOIsReadType(FileIONormType(data.OperType)) && !FileExist(data.FilePath))
-                throw Error("读取文件不存在：" data.FilePath)
+            if (FileManagerCommand.HasTarget(kind, data.OperMode) && data.OperMode != "重命名")
+                data.TargetPath := AiAssist._ResolveOutputPath(GetReplaceVarText(table, 1, data.TargetPath), true)
         }
         if (name == "后台鼠标" && data.OperateType != "点击" && data.OperateType != "双击")
             throw Error("后台鼠标直接操作必须为点击或双击。")
@@ -283,6 +348,8 @@ class AiDirectNative {
         if (name == "翻译" && data.ErrorVar == "")
             data.ErrorVar := "AI翻译错误"
         if (name == "YOLO") {
+            if (data.SearchCount < 1 || data.SearchCount > 10 || data.SearchInterval > 30000)
+                throw Error("直接检测限1~10次，间隔最多30000毫秒。")
             if (data.ErrorVar == "")
                 data.ErrorVar := "AI检测错误"
             if (data.ResultVar == "")

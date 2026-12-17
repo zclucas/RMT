@@ -640,6 +640,18 @@ CmdEditorTitleIcon(title) {
 
 ; 指令编辑器确定按钮：与间隔编辑器同款
 class CmdEditorForm {
+    ; 设置页和指令表单共用的悬停问号。标题和可换行正文跟随主题文字色。
+    static HelpXaml(name, title, text, column := 0) {
+        ns := 'xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"'
+        body := RegExReplace(EscapeXamlXml(text), "\R", "&#10;")
+        head := title == "" ? "" : '<TextBlock Text="' EscapeXamlXml(title) '" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource TextMain}" Margin="0,0,0,5"/>'
+        tipXaml := '<ToolTip ' ns ' Placement="Mouse" HorizontalOffset="12" VerticalOffset="-8" Padding="11,9" Background="{DynamicResource DropdownBg}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="1">'
+            . '<StackPanel MaxWidth="380">' head
+            . '<TextBlock Text="' body '" TextWrapping="Wrap" FontSize="12" LineHeight="19" Foreground="{DynamicResource TextMain}"/></StackPanel>'
+            . '</ToolTip>'
+        return '<Border Grid.Column="' column '" Name="' name '" Width="24" MinHeight="24" Margin="4,0,0,0" Padding="4,2" HorizontalAlignment="Left" VerticalAlignment="Center" Background="Transparent" Cursor="Help" Focusable="False" ToolTipService.InitialShowDelay="0" ToolTipService.ShowDuration="600000"><Border.ToolTip>' tipXaml '</Border.ToolTip><TextBlock Text="?" FontSize="11" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TextSub}"/></Border>'
+    }
+
     ; 常规指令表单以控件信息编辑器为基准；专用布局不引用此宽度。
     static FieldWidth := 200
     static ColumnGap := 16
@@ -1421,18 +1433,21 @@ OnOpenHelpDoc(pageHash := "") {
 }
 
 ; 探测系统是否装有 WebView2 运行时（Win10 1803+ 一般自带；Win7 没有）
-; 检查 EdgeUpdate Clients 注册表里的 pv 值，三个视图都查
 HasWebView2Runtime() {
-    static keys := ["HKLM\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
-                  , "HKLM\SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
-                  , "HKCU\SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"]
-    for k in keys {
-        try {
-            v := Trim(RegRead(k, "pv"))
-            if (v != "")
-                return true
+    key := "SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+    previous := A_RegView
+    try {
+        for view in (A_Is64bitOS ? [32, 64] : [32]) {
+            SetRegView(view)
+            for root in ["HKLM", "HKCU"] {
+                try {
+                    pv := Trim(RegRead(root "\" key, "pv"))
+                    if (pv != "" && pv != "0.0.0.0")
+                        return true
+                }
+            }
         }
-    }
+    } finally SetRegView(previous)
     return false
 }
 
@@ -1491,20 +1506,12 @@ OpenHelpInAppWindow(pageHash := "", winW := 560, winH := 0) {
 
 ; 探测可用的 Chromium 浏览器 exe 路径，找不到返回 ""
 FindChromiumBrowser() {
-    ; 1) 注册表 App Paths（Chrome / Edge；32 位进程需另查 WOW6432Node）
-    for name in ["chrome.exe", "msedge.exe"] {
-        for key in ["HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\"
-                  , "HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\App Paths\"
-                  , "HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\"] {
-            try {
-                p := Trim(RegRead(key name), '" ')
-                if (p != "" && FileExist(p))
-                    return p
-            }
-        }
-    }
+    for name in ["chrome.exe", "msedge.exe"]
+        for path in BrowserUtil.AppPaths(name)
+            if (path != "" && FileExist(path))
+                return path
     ; 2) 常见安装路径兜底
-    pf  := RmtPaths.ProgramFiles
+    pf  := RmtPaths.ProgramFilesX64 != "" ? RmtPaths.ProgramFilesX64 : RmtPaths.ProgramFiles
     pfx := RmtPaths.ProgramFilesX86
     lad := RmtPaths.LocalAppData
     for p in [RmtPaths.Join(lad, "Google\Chrome\Application\chrome.exe")
@@ -1932,7 +1939,6 @@ class RmtFormLabel extends XAMLElement {
             [0xE025, "模型"], ; Fluent brain_circuit
             [0xE026, "设备"], ; Fluent developer_board
             [0xE027, "任务"], ; Fluent task_list_ltr
-            [0xE916, "帧率"], ; Fluent SpeedHigh
             [0xE028, "检测来源"], ; Fluent scan_camera
             [0xE029, "类别过滤"], ; Fluent filter
             [0xE02A, "目标重叠"], ; Fluent square_multiple
@@ -1965,7 +1971,7 @@ class RmtFormLabel extends XAMLElement {
             [0xE946, "配置作用|说明|描述|控件说明|元素说明|功能说明|使用说明|使用演示|当前提示|操作说明"], ; Info
             [0xE7BA, "目标已存在"], ; Warning
             [0xE783, "错误|报错|报错信息|错误信息"], ; Error
-            [0xE8FD, "通道|级别|按钮内容"], ; BulletedList
+            [0xE8FD, "通道|级别|按钮内容|监视日志"], ; BulletedList
             [0xE945, "替换"], ; LightningBolt
             [0xE8EF, "运算符|数值处理"], ; Calculator
             [0xE8AB, "选项|重名处理"], ; Switch：通用策略选择
@@ -2002,7 +2008,7 @@ class RmtFormLabel extends XAMLElement {
             [0xE71E, "缩放值"], ; Zoom
             [0xE799, "宽高|窗口宽高|轮盘大小|按钮宽度|按钮高度|屏幕宽度|屏幕高度|大小"], ; AspectRatio
             [0xE895, "结束宏"], ; Flow：倒计时结束后执行的宏
-            [0xE916, "时长|任务时长|运行时长|显示时长|每次间隔|点击间隔|滚动间隔|点击时长|长按时间|触发时间|时间量|间隔|超时|超时(ms)|采样间隔(ms)|采样间隔|检测间隔(ms)|延时|持续时间|单次闪光|触发时长"], ; Stopwatch
+            [0xE916, "时长|任务时长|运行时长|显示时长|每次间隔|刷新间隔|点击间隔|滚动间隔|点击时长|长按时间|触发时间|时间量|间隔|超时|超时(ms)|采样间隔(ms)|采样间隔|检测间隔(ms)|延时|持续时间|单次闪光|触发时长"], ; Stopwatch
             [0xE917, "时刻|时间|修改时间|计时方式|时间戳|开始时间|启动时间|结束时间|目标时间|时间A|时间B|点击时间"], ; Clock
             [0xE787, "日期|周期"], ; Calendar
             [0xE8EE, "次数|循环次数|搜索次数|点击次数|滚动次数|调用次数|闪光次数|偏移次数|提取次数"], ; RepeatAll
@@ -2116,7 +2122,8 @@ class RmtCommandPrerequisites {
             return false
         if (MainSoftData.AiProvider != "local")
             return true
-        return A_PtrSize == 8 && AiLocalModels.ModelComplete(MainSoftData.AiModel) && AiLocalModels.RuntimeReady()
+        ; llama-server 是独立的 x64 进程，x86 主程序也可连接。
+        return A_Is64bitOS && AiLocalModels.ModelComplete(MainSoftData.AiModel) && AiLocalModels.RuntimeReady()
     }
 
     static TranslateReady() {

@@ -69,7 +69,7 @@ OnSaveSetting(*) {
     for _k in ["HoldFloat", "PreIntervalFloat", "IntervalFloat", "CoordXFloat", "CoordYFloat",
         "SuspendHotkey", "PauseHotkey", "KillMacroHotkey", "IsBootStart", "ShowSplitLine",
         "ShowMacroGroups", "IsModalSubGui", "BackImagePath", "MutiThreadNum", "TranslateTimeoutMs",
-        "YoloModel", "YoloDevice", "YoloIou", "YoloMaxDet", "TranslateEngine", "TranslateDevice", "TranslateTarget", "TranslateTargetCustom",
+        "YoloModel", "YoloDevice", "YoloMaxDet", "TranslateEngine", "TranslateDevice", "TranslateTarget", "TranslateTargetCustom",
         "TranslateGlossary", "SoftBGColor", "NoVariableTip", "LogWarnMode", "LogErrorMode", "SidePanelMode", "SidePanelOpen"]
         CheckAndAddDirty(_k, MainSoftData.%_k%)
     for _k, _def in Map("GlobalSearchHotkey", "^f", "VoiceInputHotkey", "", "DebugRunHotkey", "f5",
@@ -1137,6 +1137,29 @@ SetMacroMonitorCollapsed(value) {
     MainSoftData.MacroMonitorCollapsed := !!value
     CfgWrite(value ? 1 : 0, SettingFile, SettingSection, "MacroMonitorCollapsed")
     SetCMDTipValue(MySoftData.CMDTip)
+}
+
+OnMonitorCheckChanged(state, ctrl, event) {
+    ; 回写勾选状态也会异步触发事件，忽略重复通知和快速切换时已过期的通知。
+    enabled := event == "Checked"
+    active := ctrl == "StatusVariableMonitor" ? !!MainSoftData.IsOpenListenVar
+        : ctrl == "StatusMacroMonitor" ? !!MySoftData.CMDTip : IsObject(YoloMonitor.Badge)
+    if (enabled == active || MyMainWin.ui.Query(ctrl ">IsChecked") != (enabled ? "True" : "False"))
+        return
+    switch ctrl {
+        case "StatusVariableMonitor":
+            if (enabled)
+                RefreshListenVarGui(true)
+            else
+                MyVarListenGui.OnCloseClick()
+        case "StatusMacroMonitor":
+            SetMacroMonitorEnabled(enabled)
+        case "StatusYoloMonitor":
+            if (enabled)
+                YoloMonitor.Edit()
+            else
+                YoloMonitor.Stop()
+    }
 }
 
 ToggleVariableMonitor(*) {

@@ -858,7 +858,7 @@ WriteTextFile(Data, tableItem, index) {
             FileObj.Close()
         case "追加写入-行":
             FileObj := FileOpen(FilePath, "a", Data.Encoding)
-            FileObj.WriteLine("")
+            FileObj.Write("`r`n")
             FileObj.Write(Content)
             FileObj.Close()
         case "指定行", "行号自增":

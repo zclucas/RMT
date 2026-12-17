@@ -37,7 +37,7 @@ pub struct RunOptions {
 impl Default for RunOptions {
     fn default() -> Self {
         Self {
-            conf: 0.25,
+            conf: 0.4,
             max_det: LOAD_MAX_DET,
             top_k: 5,
             keypoint_conf: 0.5,
@@ -60,7 +60,7 @@ pub struct Engine {
 impl Engine {
     pub fn load(path: &str, device: i32, iou: f32) -> Result<Self, String> {
         crate::devices::init()?;
-        let nms_iou = if iou.is_finite() && iou > 0.0 { iou } else { 0.45 };
+        let nms_iou = if iou.is_finite() && iou > 0.0 { iou } else { 0.8 };
         let config = InferenceConfig::new()
             .with_confidence(LOAD_CONF)
             .with_iou(nms_iou)
@@ -547,7 +547,7 @@ fn threshold_of(conf: f32) -> f32 {
     if conf.is_finite() && conf > 0.0 {
         conf
     } else {
-        0.25
+        0.4
     }
 }
 

@@ -353,11 +353,14 @@ RMTLogLevelEnabled(level, selected) {
 ; ---------------- 主入口：统一日志 ----------------
 ; 所有通道的唯一写入口：级别 + 通道 + 来源 + 消息。
 ; 返回 false 表示该通道的当前级别不写这一条。
-RMTLog(level, channel, source, msg) {
+RMTLog(level, channel, source, msg, explicitInfo := false) {
     global _rmtLogBuffers, _rmtLogTimerOn, RMTLogFlushInterval
 
     ch := RMTLogChannelNormalize(channel)
-    if (level == "" || !RMTLogLevelEnabled(level, RMTLogChannelSelected(ch)))
+    selected := RMTLogChannelSelected(ch)
+    ; 用户单独启用的信息记录不受默认警告阈值影响，仍遵守通道关闭设置。
+    optedIn := explicitInfo && ch == "system" && level == RMT_LV_INFO && selected != ""
+    if (!optedIn && !RMTLogLevelEnabled(level, selected))
         return false
 
     ; 告警分发：日志本身只落盘；气泡与错误弹窗是各自独立的开关，

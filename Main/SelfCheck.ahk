@@ -130,11 +130,8 @@ RuntimeIsWin7() {
     return RuntimeOsVersion() = "6.1"
 }
 
-; 系统位数（不是进程位数）。系统补丁要按 OS 位数选包：
-; 32 位进程跑在 64 位系统上时，PROCESSOR_ARCHITEW6432 才有值。
-RuntimeOs64Bit() {
-    return (A_PtrSize == 8 || EnvGet("PROCESSOR_ARCHITEW6432") != "") ? true : false
-}
+; 系统补丁按 Windows 位数选包，VC++ 运行库按进程位数选包。
+RuntimeOs64Bit() => A_Is64bitOS
 
 RuntimeHasSp1() {
     try {
@@ -189,7 +186,7 @@ Sha2PatchInstall() {
     if (file = "")
         return false
 
-    wusa := RmtPaths.Windows("System32\wusa.exe")
+    wusa := RmtPaths.NativeSystem("wusa.exe")
     cmd := '*RunAs "' wusa '" "' file '" /quiet /norestart'
     exitCode := -1
     try {
@@ -240,7 +237,7 @@ D3DCompilerInstall() {
     if (file = "")
         return false
 
-    wusa := RmtPaths.Windows("System32\wusa.exe")
+    wusa := RmtPaths.NativeSystem("wusa.exe")
     exitCode := -1
     try {
         exitCode := RunWait('*RunAs "' wusa '" "' file '" /quiet /norestart', , "Hide")
@@ -748,8 +745,7 @@ RmtExtractAssetBundle(zipPath, files, pg, stage := "") {
                 entries .= ' "' file.entry '"'
         }
         pg.Report("正在解压：" SubStr(zipPath, InStr(zipPath, "\", , -1) + 1), pg.percent)
-        systemDir := A_PtrSize == 4 && A_Is64bitOS ? "\Sysnative" : "\System32"
-        tar := RmtPaths.Windows(systemDir "\tar.exe")
+        tar := RmtPaths.NativeSystem("tar.exe")
         if (RunWait('"' tar '" -xf "' zipPath '" -C "' stage '" --' entries, , "Hide") != 0)
             return pg.Cancelled ? "cancel" : "fail"
 
@@ -1300,7 +1296,7 @@ RmtResourceFileGroups() {
     icoFileList := ["Wait.png", "rabitRunning.ico", "Joy.png", "DeltaMove.png", "KeyListen.png", "JoyListen.png", "SearchCombo.png", "Excel.png", "Time.png", "WaitConfirm.png", "RunPro.png",
         "Arr.png", "Condition.png", "Control.png", "FlowJump.png", "Extract.png", "False.png",
         "HttpRequest.png", "Browser.png", "AiDecision.png", "FileIO.png", "rabitSleep.ico", "rabitPause.ico", "If.png", "IfPro.png",
-        "Input.png", "Key.png", "Loop.png", "rabitVariable.ico", "rabitMacro.ico",
+        "Input.png", "Key.png", "Loop.png", "rabitVariable.ico", "rabitMacro.ico", "rabitYolo.ico",
         "LoopBody.png", "LoopCount.png", "Mouse.png", "MouseCommandBright32.png", "Move.png", "MovePro.png",
         "Operation.png", "Output.png", "Prompt.png", "Run.png", "Search.png",
         "SearchPro.png", "SearchAll.png", "MacroAction.png", "TextOps.png", "True.png",
