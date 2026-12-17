@@ -11,6 +11,7 @@ on:
         options:
           - test-signing
           - release-signing
+          - sync-only
 
 permissions:
   contents: read
@@ -41,7 +42,7 @@ jobs:
           SIGNING_POLICY: ${{ inputs.signing_policy || 'test-signing' }}
           BUILD_REF: ${{ github.ref }}
         run: |
-          if ($env:SIGNING_POLICY -notin @('test-signing', 'release-signing')) {
+          if ($env:SIGNING_POLICY -notin @('test-signing', 'release-signing', 'sync-only')) {
             throw 'Unsupported signing policy.'
           }
           if ($env:SIGNING_POLICY -eq 'release-signing' -and $env:BUILD_REF -ne 'refs/heads/master') {
@@ -51,7 +52,30 @@ jobs:
         shell: pwsh
         run: ./.github/scripts/signpath-artifacts.ps1 -Mode Check
 
+  sync-only:
+    name: SignPath · 仅同步并回读清单
+    if: inputs.signing_policy == 'sync-only'
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: 同步并核对 SignPath 服务器清单
+        shell: pwsh
+        env:
+          SIGNPATH_CONFIGURATION_API_TOKEN: ${{ secrets.SIGNPATH_CONFIGURATION_API_TOKEN || secrets.SIGNPATH_API_TOKEN }}
+          SIGNPATH_ARTIFACT_CONFIGURATION_SLUG: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+        run: |
+          & .github/scripts/sync-signpath-configuration.ps1 `
+            -OrganizationId $env:SIGNPATH_ORGANIZATION_ID `
+            -ProjectSlug $env:SIGNPATH_PROJECT_SLUG `
+            -ArtifactConfigurationSlug $env:SIGNPATH_ARTIFACT_CONFIGURATION_SLUG
+
   prepare:
+    if: inputs.signing_policy != 'sync-only'
     name: RMT · 编译 ${{ matrix.arch }} 待签名文件
     needs: check
     strategy:
