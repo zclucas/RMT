@@ -287,10 +287,7 @@ OnPrompt(tableItem, cmd, index) {
 }
 
 PromptPlayAudio(path, wait := false, tableItem := "", index := 0) {
-    global RMT_ASM
-    if (!IsObject(RMT_ASM))
-        RMT_ASM := CLR_LoadLibrary(EnsureRmtDll())
-    playback := RMT_ASM.CreateInstance("RMT.AudioPlayback")
+    playback := GetRmtAssembly().CreateInstance("RMT.AudioPlayback")
     if (!IsObject(playback))
         throw Error(GetLang("后台播放失败") ": RMT.AudioPlayback")
 

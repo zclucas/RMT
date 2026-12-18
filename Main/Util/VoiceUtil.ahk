@@ -328,7 +328,6 @@ class VoiceEngineMgr {
         this.nextCheck := 0
         this.keywordMap := Map()   ; keyword -> "tableIndex|itemIndex"
         this.enabledItems := []    ; [ [tableIndex,itemIndex], ... ]
-        this._InitEngine()
         ; 注册热重载订阅：任意 item 表行配置变更 → 空闲时重建关键词集
         if (IsSet(MyHotReloadBus) && IsObject(MyHotReloadBus))
             MyHotReloadBus.Subscribe(ObjBindMethod(this, "NotifyConfigChanged"), (t) => IsMacroTable(t))
@@ -344,6 +343,8 @@ class VoiceEngineMgr {
     }
 
     IsSupported() {
+        if (!IsObject(this.engine))
+            this._InitEngine()
         return this.engine.IsReady()
     }
 
@@ -411,7 +412,8 @@ class VoiceEngineMgr {
 
     Stop() {
         SetTimer(this.timerFunc, 0)
-        this.engine.Stop()
+        if (IsObject(this.engine))
+            this.engine.Stop()
         this.running := false
         this.suspended := false
         this.retry := false
@@ -453,7 +455,7 @@ class VoiceEngineMgr {
             this.Suspend()
             return
         }
-        if (this.suspended || !this.engine.IsReady())
+        if (this.suspended || !this.IsSupported())
             return
         list := this._ScanToEngineList()
         ok := false

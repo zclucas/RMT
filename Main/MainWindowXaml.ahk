@@ -232,7 +232,6 @@ class MainWin {
                 this.aiPanelW := this._ClampAiPanelW(savedW)
         }
         this._PauseTabPreload()
-        this._pendingToolCards := ""
         this._pendingFluentPicker := false
         this._preloadBusy := false
         this._pendingSettings := Map()
@@ -915,8 +914,8 @@ class MainWin {
             settings := this._pendingSettings.Count && !this._settingSearchActive
             if (settings && MainSoftData.TableIndex == GetTableIndexByID("Setting"))
                 this._PreloadSettingPage()
-            else if (IsObject(this._pendingToolCards))
-                this._LoadToolCards()
+            else if (!this._builtTabs.Has(GetTableIndexByID("Tool")))
+                this._EnsureTabBuilt(GetTableIndexByID("Tool"))
             else if (this._pendingFluentPicker && MainSoftData.TableIndex == GetTableIndexByID("Tool"))
                 this._LoadToolPicker()
             else {
@@ -1124,7 +1123,7 @@ class MainWin {
         this._RenderTabOnce(idx)
         if (MySoftData.TableInfo[idx].Symbol == "Thank")
             this.ApplyThankSponsors()
-        this._QueueTabPreload(IsObject(this._pendingToolCards) ? 16 : 150)
+        this._QueueTabPreload(150)
         nav := this._pendingMacroNav
         this._pendingMacroNav := ""
         if (IsObject(nav) && nav.tab == idx && nav.idx >= 1) {

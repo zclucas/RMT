@@ -484,7 +484,7 @@ OnFoldBtnClick(tableItem, foldIndex, *) {
     FoldStateSaveDebounce(tableItem)
     t := tableItem.Index
     if (MyMainWin._useVirtual.Has(t)) {
-        ; Epic5：折叠 = 集合移除行组 + 视口锚定（1 IPC），不重建整表
+        ; 折叠只切换模块可见性，保留虚拟列表结构
         MyMainWin._vl.FoldToggle(t, foldIndex, fold.FoldState)
         return
     }

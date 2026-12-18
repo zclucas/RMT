@@ -117,7 +117,9 @@ class L2dChat {
             this.Voice.CancelWait()
             this.Voice.Stop(false)
         }
-        try TtsVoiceShared().Stop()
+        global _rmtTtsVoice
+        if (IsSet(_rmtTtsVoice) && IsObject(_rmtTtsVoice))
+            try _rmtTtsVoice.Stop()
         if (this.IsBusy())
             this._Bubble("")
         this._End()

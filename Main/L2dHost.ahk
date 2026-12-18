@@ -5,6 +5,7 @@
 class L2dHost {
     static PipeName := "\\.\pipe\RMT_L2dHost"
     static Pid := 0
+    static ProcessHandle := 0
     static Talking := false
     static WaitTries := 0
     static StartLines := ["开始干活啦", "出发咯", "看好了哦", "交给我吧"]
@@ -93,6 +94,10 @@ class L2dHost {
             RMTLogSuppressNotify := wasSuppressed
             return L2dHost._FailStart()
         }
+        ; 保存本次启动的进程句柄，停止时不凭可能已复用的 PID 强制结束进程。
+        if (L2dHost.ProcessHandle)
+            DllCall("CloseHandle", "Ptr", L2dHost.ProcessHandle)
+        L2dHost.ProcessHandle := DllCall("OpenProcess", "UInt", 0x100001, "Int", false, "UInt", pid, "Ptr")
         L2dHost.Pid := pid
         L2dHost.WaitTries := 0
         SetTimer(L2dHostPollReady, 100)
@@ -107,14 +112,20 @@ class L2dHost {
         try L2dButtons.Close()
         if (L2dHost.IsAlive())
             L2dHost.Send(Map("cmd", "quit"), true)
-        pid := L2dHost.Pid
-        L2dHost.Pid := 0
         L2dHost.Talking := false
-        if (pid && ProcessExist(pid)) {
-            Sleep(80)
-            if (ProcessExist(pid))
-                try ProcessClose(pid)
-        }
+        L2dHost._ReleaseProcess(80)
+    }
+
+    static _ReleaseProcess(timeout) {
+        handle := L2dHost.ProcessHandle
+        L2dHost.ProcessHandle := 0
+        L2dHost.Pid := 0
+        if (!handle)
+            return
+        try {
+            if (DllCall("WaitForSingleObject", "Ptr", handle, "UInt", timeout) == 0x102)
+                DllCall("TerminateProcess", "Ptr", handle, "UInt", 1)
+        } finally DllCall("CloseHandle", "Ptr", handle)
     }
 
     static IsAlive() {
@@ -223,10 +234,7 @@ class L2dHost {
 
     static _FailStart() {
         global MainSoftData
-        pid := L2dHost.Pid
-        L2dHost.Pid := 0
-        if (pid && ProcessExist(pid))
-            try ProcessClose(pid)
+        L2dHost._ReleaseProcess(0)
         MainSoftData.ShowL2dMascot := false
         try {
             if (IsSet(MyMainWin) && IsObject(MyMainWin))

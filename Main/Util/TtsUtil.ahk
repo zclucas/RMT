@@ -23,14 +23,15 @@ class TtsEngine {
     ; MeloTTS 中英混合（sherpa-onnx 发行版）。放在 models\tts\ 下，跨架构共享。
     static ModelName := "vits-melo-tts-zh_en"
 
-    __New() {
+    __New(loadDll := true) {
         this.hDll := 0
         this.lastError := ""
         arch := (A_PtrSize == 8) ? "x64" : "x86"
         this.RunDir := RmtPaths.App("Plugins\Voice\" arch)
         this.DllPath := RmtPaths.Join(this.RunDir, "VoiceDll.dll")
         this.ModelDir := RmtPaths.App("Plugins\Voice\models\tts\" TtsEngine.ModelName)
-        this._TryLoadDll()
+        if (loadDll)
+            this._TryLoadDll()
     }
 
     ; 与 SttEngine 同一套加载方式：LOAD_WITH_ALTERED_SEARCH_PATH，
@@ -223,7 +224,7 @@ class TtsVoice {
     static LipGain := 3.5
 
     __New() {
-        this.Engine := TtsEngine()
+        this.Engine := TtsEngine(false)
         this.ready := false
         this.enabled := false
         this.enabledSet := false
@@ -235,7 +236,7 @@ class TtsVoice {
 
     ; 宿主可用：模型与 DLL 是否都齐（决定要不要显示"语音"相关入口）
     Available() {
-        return this.Engine.IsDllReady() && this.Engine.HasModel()
+        return this.Engine.HasModel() && this.Engine._TryLoadDll()
     }
 
     ; 启停总开关：关掉时立刻静音并收口型。
@@ -405,8 +406,6 @@ PetVoiceWarmup() {
     global MainSoftData
     if (!MainSoftData.HasProp("ShowL2dMascot") || !MainSoftData.ShowL2dMascot)
         return
-    if (!TtsVoiceShared().Available())
-        return
-    ; 设置里关掉「说话」时只加载模型，不出声
+    ; 静音时只同步开关，不加载语音 DLL。启用时由 EnsureReady 检查模型。
     TtsVoiceShared().SetEnabled(!MainSoftData.HasProp("L2dTtsEnabled") || MainSoftData.L2dTtsEnabled)
 }

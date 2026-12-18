@@ -26,19 +26,19 @@ global RMT_VERSION_DISPLAY := A_IsCompiled
     ? (RMT_VERSION "_" (A_PtrSize = 8 ? "x64" : "x86"))
     : RMT_VERSION
 
-; 主窗句柄就绪等待：回调队列 + 截止时间 + 定时器开关（见 WaitMainWinReady）
+; 主窗首帧就绪等待：回调队列 + 截止时间 + 定时器开关（见 WaitMainWinReady）
 global RmtTrayReady := false
 global RmtWinReadyCbs := []
 global RmtWinReadyDeadline := 0
 global RmtWinNextLookup := 0
 global RmtWinReadyTimerOn := false
 
-; 主窗句柄由引擎异步回传（Window.LoadedHwnd），这里用定时器轮询等它，主线程不阻塞。
+; LoadedHwnd 只表示句柄已到。等 MainWindowReady（或旧引擎的 _AfterReveal 兜底）再执行同步 UI 操作。
 ; 多个回调按注册顺序在同一轮触发，先注册的 UI 收尾一定排在后面的启动命令之前。
 ; 超时仍未拿到句柄时照样回调，避免引擎异常导致启动链永久挂起（与旧行为一致）。
 WaitMainWinReady(cb, timeoutMs := 30000) {
     global RmtWinReadyCbs, RmtWinReadyDeadline, RmtWinReadyTimerOn
-    if (MainWinHwndReady()) {
+    if (!RmtWinReadyTimerOn && MainWinHwndReady()) {
         cb()
         return
     }
@@ -57,13 +57,14 @@ MainWinHwndReady() {
     ; 与项目其它处一致用真值判断：句柄未回传时是 0，不是空串
     return IsObject(MyMainWin) && IsObject(MyMainWin.ui)
         && MyMainWin.ui.HasProp("wpfHwnd") && MyMainWin.ui.wpfHwnd
+        && MyMainWin._revealDone
 }
 
 MainWinReadyTick() {
     global RmtWinReadyCbs, RmtWinReadyDeadline, RmtWinReadyTimerOn, MyMainWin
     global RmtWinNextLookup
     ready := MainWinHwndReady()
-    if (!ready && A_TickCount >= RmtWinNextLookup) {
+    if (!ready && A_TickCount >= RmtWinNextLookup && IsObject(MyMainWin.ui) && !MyMainWin.ui.wpfHwnd) {
         RmtWinNextLookup := A_TickCount + 500
         RecoverStartupWindow(MyMainWin.ui)
         ready := MainWinHwndReady()
@@ -71,16 +72,15 @@ MainWinReadyTick() {
     if (!ready && A_TickCount <= RmtWinReadyDeadline)
         return
     SetTimer(MainWinReadyTick, 0)
-    RmtWinReadyTimerOn := false
-    msg := ready ? ("MainWin hwnd=" MyMainWin.ui.wpfHwnd) : "MainWin hwnd timeout，仍继续 UI 收尾"
+    msg := ready ? ("MainWin ready hwnd=" MyMainWin.ui.wpfHwnd) : "MainWin 首帧超时，仍继续 UI 收尾"
     try XamlUiDiag(msg, "MainWin", RMT_LV_INFO)
-    ; 揭盖走引擎的 LoadedHwnd 回调 + InitialUpdateComplete。句柄已到说明该回调已入队，
-    ; 先让出一轮消息处理把它放行，再做适配器/OnOpen 这些长任务，否则窗口要多等它们跑完才可见。
-    Sleep(-1)
-    cbs := RmtWinReadyCbs
-    RmtWinReadyCbs := []
-    for fn in cbs
-        try fn()
+    ; 回调执行期间新注册的任务继续排队，避免启动命令越过尚未完成的 UI 初始化。
+    try {
+        while (RmtWinReadyCbs.Length) {
+            fn := RmtWinReadyCbs.RemoveAt(1)
+            try fn()
+        }
+    } finally RmtWinReadyTimerOn := false
 }
 
 ;窗口&UI刷新
@@ -98,7 +98,7 @@ InitUI() {
     ; 先准备托盘菜单和图标，等主窗 LoadedHwnd 时一起显示；建窗失败则超时恢复托盘入口。
     CustomTrayMenu()
     SetTimer(RevealStartupTray, -3000)
-    ; 适配器/首屏刷新依赖句柄，交给 WaitMainWinReady 在句柄回传后执行；
+    ; 适配器和启动命令等首帧完成后再执行；
     ; 主线程先回落到启动链，把 PluginInit、热键绑定这类不依赖界面的活并进引擎建窗期间。
     ; 启动只构建当前页和正在采集鼠标信息的工具页。
     MyMainWin.BuildAndShow()
@@ -161,7 +161,9 @@ OnOpen() {
     RefreshListenVarGui()
     if (MainSoftData.IsMinStart) {
         MainSoftData.IsMinStart := false
-        MainSoftData.MyGui.Hide()
+        ; 新引擎在发首帧通知前已经隐藏窗口，旧引擎仍可在此补藏。
+        if (DllCall("user32\IsWindowVisible", "Ptr", MainSoftData.MyGui.Hwnd, "Int"))
+            MainSoftData.MyGui.Hide()
         return
     }
 

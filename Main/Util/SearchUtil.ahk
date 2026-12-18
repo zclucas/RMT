@@ -411,7 +411,7 @@ SearchImage(Data, X1, Y1, X2, Y2, ImagePath, &ResX, &ResY) {
     if (RuntimeChoice.Key("SearchImageType", SearchImageDefaultType()) == "OpenCV") {
         ocvReason := OpenCvEnsure()
         if (ocvReason != "") {
-            ; 失败原因已由 OpenCvEnsure 写进日志；启动时的界面提示在主进程 InitNativePlugins 里做
+            ; 失败原因已由 OpenCvEnsure 写进日志；主进程首次加载失败时另行提示
             SearchDebugLog(Format("找图失败：OpenCV 不可用（{}）", ocvReason), "opencv")
             return false
         }

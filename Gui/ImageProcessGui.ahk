@@ -170,6 +170,8 @@ class ImageProcessGui {
     ; ------------------------------------------------------------------
     ShowGui(path, points := "", seedPoints := "", tol := 8, matchMode := ""
         , superSeedPoints := "", superTol := 8, superIgnoreData := "") {
+        if (OpenCvEnsure() != "")
+            return
         this._SampleCleanupTemp()
         this.TemplatePath := path
         this._sourcePath := path

@@ -65,7 +65,7 @@ class AiCapabilityFallback {
         arguments := (lang == "powershell" ? "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File " : lang == "autohotkey" ? "/ErrorStdOut=UTF-8 " : "-X utf8 ") '"' path '"'
         if (IsObject(this.runner) && this.runner.State == 1)
             throw Error("上一条补充实现仍在执行。")
-        this.runner := RMT_ASM.CreateInstance("RMT.AiCapabilityRunner")
+        this.runner := GetRmtAssembly().CreateInstance("RMT.AiCapabilityRunner")
         try {
             if (this.cancelled)
                 throw Error("补充实现已取消。")

@@ -102,7 +102,7 @@ class VirtualListHost {
         this._ui.Update("FoldList_" t, "VL_FF", "F" t "_" f US (forbidState ? "1" : "0"))
     }
 
-    ; 单行刷新：增量更新 VM（不可见行由 C# no-op），滚动/折叠态天然保留
+    ; 单行刷新：增量更新 VM（含折叠行），滚动/折叠态天然保留
     ; 续行须行首 `.`（操作符），变量 US 行首不触发 AHK 续行
     RefreshRow(t, i) {
         tableItem := MySoftData.TableInfo[t]

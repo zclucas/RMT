@@ -35,6 +35,7 @@ RmtDataReportSession.Init() ;先消费内部重启标记，避免传给随后创
 HandleOpenArg()             ;处理打开软件的参数
 RegisterNativeComboWheelGuard()
 InitData()                  ;初始化软件数据，加载所有的宏指令
+OnExit(HideMainWindowOnExit, -1)  ; 托盘可用前先登记，隐藏界面优先于资源回收
 InitUI()                    ;初始化主界面UI
 SetEditData()               ;缓存编辑器数据，设置下拉框变量，检测是否有手柄按键
 OnExit(OnExitSoft)          ;自动启动服务前先登记退出清理
@@ -43,7 +44,6 @@ RmtViiperSetup.StartForSession()
 ;放后面初始化，因为这初始化时间比较长
 ;注意：PluginInit 里会创建 WorkPool，随即拉起 Worker 进程。Worker 只读配置，所以必须排在 LoadCurMacroSetting之后
 PluginInit()
-ReportRMTStatus()           ;启动或首次开启在线功能上报，应用内重启与保存不重复
 MyTimingScheduler.Start()
 if (!MyTimingScheduler._ts)
     Toast.Warning(GetLang("定时组件不可用，定时任务已停用。请重新解压发行包后重启。"))
@@ -60,14 +60,12 @@ WaitMainWinReady(RunStartupCommandsAfterUI)
 RunStartupCommandsAfterUI() {
     SetTimer(RmtUpdate.Check.Bind(RmtUpdate, true), -3000)
     RmtRunStartupCommands()
-    ; 语音模型预热：磁盘上有流式模型就在后台线程加载（1~3 秒），
-    ; 这样输入弹窗「按住 Alt 说话」不必等首次加载。放启动链末尾再延迟 2 秒，
-    ; 避开开窗/拉起 Worker 的高峰；加载在 DLL 线程里做，主线程不阻塞。
+    ; 首屏就绪后再检查上报开关，离线时不初始化 HTTP 客户端。
+    SetTimer(ReportRMTStatus, -500)
     SetTimer(() => L2dHost.StartIfEnabled(), -1500)
     ; 桌宠语音预热：模型在后台线程加载（约 1~3 秒），第一次说话不用等；
     ; 没装模型时 PetVoiceWarmup 自己跳过，不占启动时间。
     SetTimer(PetVoiceWarmup, -3500)
-    SetTimer(SttWarmupStreamAsync, -2000)
     ; VC++ 运行库自检：结合 OpenCV 的实际加载结果，排在开窗高峰之后。
     SetTimer(VcRuntimeStartupCheck, -2500)
     ; 手柄组件自检：排在运行库之后，避免两个询问框叠在一起

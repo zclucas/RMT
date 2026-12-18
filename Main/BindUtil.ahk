@@ -135,7 +135,6 @@ BindKey() {
     ; §2：保存后热重载（§17 选「否」）订阅触发键重绑，使模块/条目禁用、触发键改动运行时立即生效
     if (IsSet(MyHotReloadBus) && IsObject(MyHotReloadBus))
         MyHotReloadBus.Subscribe(OnHotReloadRebindKeys)
-    OnExit(HideMainWindowOnExit, -1)
 }
 
 ; 重绑后自检：配了触发键但 TriggerKeyMap 里没有 → 按下毫无反应。缺失时记一条 warn。
@@ -802,6 +801,10 @@ OnClickTriggerJoyTypeHelpBtn(*) {
 }
 
 HideMainWindowOnExit(*) {
+    global RmtTrayReady, A_IconHidden
+    RmtTrayReady := false
+    try SetTimer(RevealStartupTray, 0)
+    try A_IconHidden := true
     ; 退出清理（落盘 / 停语音 / 回收 Worker）会阻塞消息循环几百毫秒到一两秒。先把本进程
     ; 所有 XAML 窗口藏掉，否则清理期间窗口还挂在屏幕上，看着就是「点了退出不关」。
     ; 不只藏主窗口：设置、编辑器、日志中心这些也是顶层窗口，只藏主窗它们照样留在前台。
@@ -830,10 +833,11 @@ HideMainWindowOnExit(*) {
 OnExitSoft(*) {
     global MyPToken, MyChineseOcr, MyEnglishOcr, MyUIMacroGui, MyWorkPool, MyVoiceEngine
     global MainSoftData, MySoftData, SettingFile, SettingSection, MyMainWin
+    started := A_TickCount
     ; 先记录监视器布局与开关，后续窗口关闭回调不应覆盖退出前状态。
     MyVarListenGui._exiting := true
     MyCMDTipGui._exiting := true
-    try SaveCurWinPos(true)   ; 主窗 LastWinPos：退出前立刻落盘
+    try SaveCurWinPos()   ; 与监视器布局一起在下方 CfgFlushAll 落盘
     try MyVarListenGui.SaveGeometry()
     try MyCMDTipGui.SaveGeometry()
     try CfgWrite(MainSoftData.IsOpenListenVar, SettingFile, SettingSection, "IsOpenListenVar")
@@ -854,8 +858,10 @@ OnExitSoft(*) {
         try MyMainWin._AiPersistAllTabs()
     }
 
+    savedAt := A_TickCount
     try AiAssist.CancelChat()
     try AiLocalModels.Stop()
+    aiAt := A_TickCount
 
     ; 先关闭流式识别与预热线程；仅停止关键词引擎不会回收它们。
     try ShutdownSttEngine()
@@ -870,6 +876,7 @@ OnExitSoft(*) {
         RMTLogSys(RMT_LV_WARN, "Exit", "语音引擎停止失败: " (e.HasProp("Message") ? e.Message : ""))
     }
 
+    voiceAt := A_TickCount
     try L2dHost.Stop()
     catch as e {
         RMTLogSys(RMT_LV_WARN, "Exit", "L2dHost 停止失败: " (e.HasProp("Message") ? e.Message : ""))
@@ -881,6 +888,7 @@ OnExitSoft(*) {
         RMTLogSys(RMT_LV_WARN, "Exit", "关闭 RMTMcps 失败: " (e.HasProp("Message") ? e.Message : ""))
     }
 
+    poolStart := A_TickCount
     if (MyWorkPool != "") {
         try MyWorkPool.Clear()
         catch as e {
@@ -888,6 +896,7 @@ OnExitSoft(*) {
         }
         MyWorkPool := ""
     }
+    poolEnd := A_TickCount
     ; ④ 各项清理各自 try：任一失败（如 gdiplus 已卸载抛错）都不中断后续清理
     try Gdip_Shutdown(MyPToken)
     catch as e {
@@ -914,6 +923,11 @@ OnExitSoft(*) {
     try ViiperInput.Close()
     try RmtViiperSetup.StopForSession()
     try CfgFlushAll()
+    finished := A_TickCount
+    if (finished - started >= 300)
+        try RMTLogDiag("退出", Format("主清理耗时 {1} ms，保存 {2}，AI {3}，语音与翻译 {4}，桌宠与 MCP {5}，Worker {6}，其他 {7}"
+            , finished - started, savedAt - started, aiAt - savedAt, voiceAt - aiAt
+            , poolStart - voiceAt, poolEnd - poolStart, finished - poolEnd), RMT_LV_INFO)
 }
 
 ; 停止本进程中的 MCP DLL 会话，丢弃排队请求和响应。

@@ -185,6 +185,7 @@ class WorkerData {
         ; === 进程信息 ===
         this.pid := 0                 ; Worker 进程 PID
         this.hProc := 0               ; 创建 Worker 时返回的进程句柄
+        this.terminationRequested := false
 
         ; === 窗口/通信 ===
         this.hwnd := 0                ; Worker 主窗口句柄，用于 PostMessage 发送指令
@@ -335,8 +336,12 @@ class WorkPool {
             this.shrinkTimerFunc := ""
         }
         allWorkers := []
-        for idx, wd in this.workerMap
+        ; 先让所有自建 Worker 同时退出，再确认停止、读取按键记录和释放共享内存。
+        for idx, wd in this.workerMap {
             allWorkers.Push(wd)
+            if (wd.hProc && !this.IsProcessDead(wd))
+                wd.terminationRequested := DllCall("TerminateProcess", "ptr", wd.hProc, "uint", 1)
+        }
         for wd in allWorkers
             this.CleanUpWorker(wd, false, true, true)
 
@@ -1140,7 +1145,8 @@ class WorkPool {
                     DllCall("WaitForSingleObject", "ptr", wd.hProc, "uint", this.stopTimeoutMs)
                 }
                 if (!this.IsProcessDead(wd)) {
-                    DllCall("TerminateProcess", "ptr", wd.hProc, "uint", 1)
+                    if (!wd.terminationRequested)
+                        DllCall("TerminateProcess", "ptr", wd.hProc, "uint", 1)
                     if (DllCall("WaitForSingleObject", "ptr", wd.hProc, "uint", 200, "uint") != 0)
                         return false
                 }

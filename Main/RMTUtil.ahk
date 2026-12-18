@@ -401,8 +401,7 @@ PluginInit() {
     global MyPToken := Gdip_Startup()
 
     InitViGEmPlugin()
-    InitNativePlugins()
-    InitRMTHttpPlugin()
+    global OpenCvLoadFailureHandler := ShowOpenCvLoadFailure
 }
 
 ; ---------- 图形宏分支调度：主进程版 ----------
@@ -523,51 +522,32 @@ InitViGEmPlugin(force := false) {
     }
 }
 
-InitNativePlugins() {
-    ; 加载 OpenCV 插件，失败时诊断具体原因（如缺少 VC++ 运行库）
-    ocvReason := OpenCvEnsure()
-    if (ocvReason != "") {
-        JoyDebugLog(Format("OpenCV 插件初始化失败：{}", ocvReason), "init")
-        ; 错误窗口保留反馈入口和完整诊断；主提示使用多语言资源。
-        try MyErrorMsgBoxGui.ShowGui(Format(GetLang("OpenCV 插件不可用，抓图/搜图等功能将无法使用：`n`n{}"), ocvReason)
-            . (VcRuntimeCanRepairOpenCv(OpenCvEnsureLoadError) ? "`n`n" GetLang("可尝试安装或修复 Microsoft Visual C++ 运行库。") : "")
-            . "`n`n请点击下方“反馈”，提交此错误及诊断信息，并补充是否首次运行、此前是否正常。"
-            . "`n也可通过日志中心提供本次 OpenCV 错误附近的日志。`n`n加载诊断：`n" OpenCvEnsureDiagnostics)
-    }
-
+ShowOpenCvLoadFailure(ocvReason) {
+    JoyDebugLog(Format("OpenCV 插件初始化失败：{}", ocvReason), "init")
+    ; 错误窗口保留反馈入口和完整诊断；主提示使用多语言资源。
+    try MyErrorMsgBoxGui.ShowGui(Format(GetLang("OpenCV 插件不可用，抓图/搜图等功能将无法使用：`n`n{}"), ocvReason)
+        . (VcRuntimeCanRepairOpenCv(OpenCvEnsureLoadError) ? "`n`n" GetLang("可尝试安装或修复 Microsoft Visual C++ 运行库。") : "")
+        . "`n`n请点击下方“反馈”，提交此错误及诊断信息，并补充是否首次运行、此前是否正常。"
+        . "`n也可通过日志中心提供本次 OpenCV 错误附近的日志。`n`n加载诊断：`n" OpenCvEnsureDiagnostics)
 }
 
-InitRMTHttpPlugin() {
-    global RMT_Http := ""
-    global RMT_Ai := ""
-    global RMT_ASM := ""
-    global RMT_Discourse := ""
-    global RMT_Sponsors := LoadSponsorList()
-    global RMT_HasDotNet := HasDotNetFramework()
-    global RMT_StatusPollFn := ""
-    if (!RMT_HasDotNet)
-        return
-
-    try {
-        RMTPath := EnsureRmtDll()
-        RMT_ASM := CLR_LoadLibrary(RMTPath)
-        RMT_Http := RMT_ASM.CreateInstance("RMT.Http")
-        try RMT_Ai := RMT_ASM.CreateInstance("RMT.AiAssist")
-        catch
-            RMT_Ai := ""
-    } catch as e {
-        RMT_Http := ""
-        RMT_Ai := ""
-        RMT_ASM := ""
-        RMT_HasDotNet := false
-        JoyDebugLog(Format("RMT Http 插件初始化失败：{} | {} | {}", e.Message, e.What, RmtPaths.Script("Plugins\RMT\RMT.dll")), "init")
-    }
-}
+global RMT_Http := ""
+global RMT_Discourse := ""
+global RMT_StatusPollFn := ""
 
 ; 仅由启动链及首次开启在线功能触发；本次使用的上报状态跨应用内重启保留。
 ReportRMTStatus(trigger := "startup") {
     global RMT_Http, RMT_StatusPollFn
-    if (!RmtDataReportSession.CanReport(trigger) || !IsObject(RMT_Http))
+    if (!RmtDataReportSession.CanReport(trigger))
+        return
+    if (!IsObject(RMT_Http)) {
+        try RMT_Http := GetRmtAssembly().CreateInstance("RMT.Http")
+        catch as e {
+            JoyDebugLog("RMT Http 插件初始化失败：" e.Message, "init")
+            return
+        }
+    }
+    if (!IsObject(RMT_Http) || !RmtDataReportSession.CanReport(trigger))
         return
     ; 异步请求也只发起一次，网络失败不因反复勾选而重复提交。
     RmtDataReportSession.Sent := true
@@ -608,35 +588,28 @@ PollRMTServerStatus(*) {
 
 ; 惰性取得 AI CLR 实例（初始化失败时可再试编译加载）
 GetRmtAi() {
-    global RMT_Ai, RMT_ASM, RMT_HasDotNet
+    global RMT_Ai
     if (IsObject(RMT_Ai)) {
         RMT_Ai.SetArtifactDirectory(RmtPaths.Join(AiAssist.AiWorkspaceRoot(), "Artifacts"))
         return RMT_Ai
     }
     if (!HasDotNetFramework())
         throw Error(GetLang("需要安装 .NET Framework 4 才能使用若小兔"))
-    RMTPath := EnsureRmtDll()
-    if (!IsObject(RMT_ASM))
-        RMT_ASM := CLR_LoadLibrary(RMTPath)
-    RMT_Ai := RMT_ASM.CreateInstance("RMT.AiAssist")
+    RMT_Ai := GetRmtAssembly().CreateInstance("RMT.AiAssist")
     if (!IsObject(RMT_Ai))
         throw Error(GetLang("无法创建 RMT.AiAssist，请重新编译 Plugins\RMT\RMT.dll"))
     RMT_Ai.SetArtifactDirectory(RmtPaths.Join(AiAssist.AiWorkspaceRoot(), "Artifacts"))
-    RMT_HasDotNet := true
     return RMT_Ai
 }
 
 ; 惰性取得 Discourse 只读客户端实例（供共享中心使用）
 GetDiscourse() {
-    global RMT_Discourse, RMT_ASM, RMT_HasDotNet
+    global RMT_Discourse
     if (IsObject(RMT_Discourse))
         return RMT_Discourse
     if (!HasDotNetFramework())
         throw Error(GetLang("需要安装 .NET Framework 4 才能使用共享功能"))
-    RMTPath := EnsureRmtDll()
-    if (!IsObject(RMT_ASM))
-        RMT_ASM := CLR_LoadLibrary(RMTPath)
-    RMT_Discourse := RMT_ASM.CreateInstance("RMT.Discourse")
+    RMT_Discourse := GetRmtAssembly().CreateInstance("RMT.Discourse")
     if (!IsObject(RMT_Discourse))
         throw Error(GetLang("无法创建 RMT.Discourse，请重新编译 Plugins\RMT\RMT.dll"))
     return RMT_Discourse
