@@ -39,7 +39,6 @@ class KeyboardSlotManager {
         fp := mgr.GetSlot(slot)
         alias := (IsObject(fp) && fp.alias != "") ? fp.alias : info.transportType
 
-        try CursorOutputTip.Show(GetLang("键盘") " " slot " " GetLang("触发") (alias != "" ? " (" alias ")" : ""), 1200)
         try RMTLog(RMT_LV_INFO, "macro", "KeyboardSlot",
             "slot=" slot " alias=" alias " vKey=" evt.vKey " makeCode=" evt.makeCode " transport=" info.transportType " device=" info.deviceName)
 

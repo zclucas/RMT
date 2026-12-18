@@ -262,9 +262,7 @@ class TriggerKeyGui {
 
         this.ShowSaveBtn := !this.IsToolEdit
         vis := !this.IsToolEdit ? "Visible" : "Collapsed"
-        this.ui.Update("HoldTimeCon", "Visibility", vis)
-        this.ui.Update("HoldTimeLabelCon", "Visibility", vis)
-        this.ui.Update("UnorderedTriggerCon", "Visibility", vis)
+        this.ui.Update("HoldTimeGroup", "Visibility", vis)
         if (!this.IsToolEdit) {
             this.ui.Update("HoldTimeCon", "Text", this.HoldTime)
             this.ui.Update("UnorderedTriggerCon", "IsChecked", this.UnorderedTrigger ? "True" : "False")
@@ -366,7 +364,7 @@ class TriggerKeyGui {
             triggerKey .= "~"
         triggerKey .= modifierPrefix keyPart
 
-        if (!hasJoy && keyPart != "" && this.HasOwnProp("_selectedKbSlot") && this._selectedKbSlot > 0)
+        if (!hasJoy && keyPart != "" && !this.IsToolEdit && this._selectedKbSlot > 0 && this._HasKeyboardKey())
             triggerKey := "[KB" this._selectedKbSlot "]" triggerKey
 
         return triggerKey
@@ -376,7 +374,7 @@ class TriggerKeyGui {
     OnSureBtnClick(state, ctrl, event) {
         isValid := this.CheckConfigValid()
         if (!isValid) {
-            RmtDialog.Info(GetLang("当前配置无效,请浏览勾选规则后，检查配置,有异议请联系UP: 浮生若梦的兔子。"))
+            RmtDialog.Info(GetLang("按键组合无效，请重新选择"))
             return
         }
         triggerKey := this.GetTriggerKey()
@@ -392,7 +390,7 @@ class TriggerKeyGui {
     OnSaveBtnClick(state, ctrl, event) {
         isValid := this.CheckConfigValid()
         if (!isValid) {
-            RmtDialog.Info(GetLang("当前配置无效,请浏览勾选规则后，检查配置,有异议请联系UP: 浮生若梦的兔子。"))
+            RmtDialog.Info(GetLang("按键组合无效，请重新选择"))
             return
         }
 
@@ -431,9 +429,9 @@ class TriggerKeyGui {
     _OpenEditor(triggerKey, HoldTime, IsToolEdit) {
         if (IsObject(this.ui) && !this._closed)
             this._CloseWindow()
-        this._BuildAndShow()
         this.HoldTime := HoldTime
         this.IsToolEdit := IsToolEdit
+        this._BuildAndShow()
         this.Init(triggerKey)
         this.Refresh()
         opened := XamlWin.OpenNoWait(this.ui, "", XamlWin.Owner(this))
@@ -475,7 +473,7 @@ class TriggerKeyGui {
         joyGroupBorder := isJoy ? "{DynamicResource ControlBorder}" : "{DynamicResource OutlineStroke}"
         joyGroupRadius := isJoy ? "10" : "4"
         joyGroupPadding := isJoy ? "12" : "4,2,4,4"
-        keyGroup := main.Add("Border").Name("WindowBody").Grid_Row(1).Margin("8,4,8,19").Padding(joyGroupPadding)
+        keyGroup := main.Add("Border").Name("WindowBody").Grid_Row(1).Margin("8,4,8,4").Padding(joyGroupPadding)
             .BorderBrush(joyGroupBorder).BorderThickness("1.5").CornerRadius(joyGroupRadius)
             .Background(joyGroupBg).ClipToBounds("False")
         keyGroup.Apply({SnapsToDevicePixels: "True", UseLayoutRounding: "False"})
@@ -512,25 +510,30 @@ class TriggerKeyGui {
 
         }
 
-        ; === 底部：选项+说明+清空/确定，整体上移 15px（不改包裹框内按键）===
-        bottom := main.Add("Grid").Grid_Row(2).Margin("0,-15,0,4").ClipToBounds("False")
-        bottom.Rows("Auto", "44")
-
-        opt := bottom.Add("Grid").Grid_Row(0).Margin("10,4").ClipToBounds("False")
-        opt.Rows(isJoy ? "28" : "Auto", isJoy ? "30" : "Auto", isJoy ? "26" : "Auto")
-
-        r0 := opt.Add("StackPanel").Grid_Row(0).MinHeight(28).Orientation("Horizontal").HorizontalAlignment(isJoy ? "Center" : "Left").Margin(isJoy ? "0" : "100,0,0,0")
-        r0.Add("CheckBox").Name("EnableTriggerKeyCon").Content(GetLang("保留触发键原本功能")).VerticalAlignment("Center")
-        unorderedCon := r0.Add("CheckBox").Name("UnorderedTriggerCon").Content(GetLang("顺序触发")).VerticalAlignment("Center").Margin("24,0,0,0")
-            .ToolTip(GetLang("普通触发键多选生效"))
+        ; 固定列位，条件选项隐藏时保留其他控件的位置。
+        bottom := main.Add("Grid").Grid_Row(2).Margin("24,6,24,12")
+        bottom.Rows("Auto", "Auto")
+        opt := bottom.Add("Grid").Grid_Row(0).MaxWidth(1020)
+        opt.Rows("Auto", "Auto")
         if (isJoy)
-            unorderedCon.Visibility("Collapsed")
+            opt.Cols("*", "Auto")
+        else
+            opt.Cols("*", "*", "*")
+        ; 隐藏时仍参与首次布局，让两个勾选框同步应用模板和缩放。
+        for row, name in ["EnableTriggerKeyCon", "UnorderedTriggerCon"] {
+            check := opt.Add("CheckBox").Grid_Row(row - 1).Grid_Column(0).Name(name)
+                .Content(row == 1 ? GetLang("保留触发键原本功能") : GetLang("顺序触发"))
+                .Height(28).VerticalAlignment("Center").HorizontalAlignment("Left")
+            if (row == 2)
+                check.Visibility("Hidden").ToolTip(GetLang("普通触发键多选生效"))
+        }
 
         this._kbSlotList := [0]
-        boundKbSlots := !isJoy ? KeyboardSlotManager.Instance().GetBoundSlots() : []
-        if (!isJoy && boundKbSlots.Length >= 1) {
-            CmdEditorForm.Label(r0, "键盘来源").VerticalAlignment("Center").Margin("24,0,0,0")
-            kbCombo := r0.Add("ComboBox").Name("KeyboardSourceCon").Width(160).Height(28).MinHeight(28).VerticalAlignment("Center").Margin("4,0,0,0")
+        boundKbSlots := !isJoy && !this.IsToolEdit ? KeyboardSlotManager.Instance().GetBoundSlots() : []
+        if (boundKbSlots.Length) {
+            source := opt.Add("StackPanel").Grid_Row(0).Grid_Column(1).Name("KeyboardSourceGroup").Orientation("Horizontal").VerticalAlignment("Center").Visibility("Collapsed")
+            CmdEditorForm.Label(source, "触发键盘")
+            kbCombo := source.Add("ComboBox").Name("KeyboardSourceCon").Width(180).Height(28).MinHeight(28).VerticalAlignment("Center")
             kbCombo.Add("ComboBoxItem").Content(GetLang("全部键盘"))
             for _, kb in boundKbSlots {
                 this._kbSlotList.Push(kb.slot)
@@ -539,28 +542,18 @@ class TriggerKeyGui {
             }
         }
 
-        r1 := opt.Add("StackPanel").Grid_Row(1).MinHeight(30).Orientation("Horizontal").HorizontalAlignment(isJoy ? "Center" : "Left").Margin(isJoy ? "0" : "100,0,0,0")
-        CmdEditorForm.Label(r1, "触发时长").Name("HoldTimeLabelCon").ToolTip(GetLang("此设置只在触发模式是【长按】/【双击】时有效")).VerticalAlignment("Center")
-        r1.Add("TextBox").Name("HoldTimeCon").Width(100).Height(28).MinHeight(28)
-            .Style("{StaticResource RmtSingleLineTextBox}")
-            .VerticalContentAlignment("Center").Padding("4,0").TextAlignment("Center").FontSize(11).Margin("4,0,0,0")
-            .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
-            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
+        duration := opt.Add("StackPanel").Grid_Row(0).Grid_Column(isJoy ? 1 : 2).Name("HoldTimeGroup").Orientation("Horizontal").HorizontalAlignment("Right").VerticalAlignment("Center")
+        CmdEditorForm.Label(duration, "触发时长").Name("HoldTimeLabelCon").ToolTip(GetLang("此设置只在触发模式是【长按】/【双击】时有效"))
+        duration.Add("TextBox").Name("HoldTimeCon").Width(100).Height(28).MinHeight(28)
+            .Style("{StaticResource RmtSingleLineTextBox}").VerticalContentAlignment("Center")
+            .Background("#FFFFFF").Foreground("#202020").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
 
-        r2 := opt.Add("StackPanel").Grid_Row(2).MinHeight(28).Orientation("Horizontal").HorizontalAlignment(isJoy ? "Center" : "Left").Margin(isJoy ? "0" : "100,0,0,0")
-        r2.Add("TextBlock").Name("CheckedInfoCon").Text(GetLang("当前配置的触发键：无")).VerticalAlignment("Center")
-        r2.Add("TextBlock").Name("CheckedInvalidTipCon").Text(GetLang("当前配置无效,请浏览勾选规则后，检查配置")).Foreground("{DynamicResource ErrorColor}").VerticalAlignment("Center").Margin("20,0,0,0").Visibility("Collapsed")
-
-        helpStack := opt.Add("StackPanel").Grid_Row(0).Grid_RowSpan(3).Orientation("Vertical")
-            .HorizontalAlignment("Left").VerticalAlignment("Center").Margin("620,0,10,0").Width(630)
-            .IsHitTestVisible("False")
-        helpStack.Add("TextBlock").Name("HelpTip1").Text(GetLang("特殊按键：Shift, Alt, Ctrl, Win, LShift, RShift, LAlt, RAlt, LCtrl, RCtrl, LWin, RWin")).Opacity("0.6").TextWrapping("Wrap")
-        helpStack.Add("TextBlock").Name("HelpTip2").Text(GetLang("普通按键：除特殊按键的其他按键")).Opacity("0.6").Margin("0,4,0,0")
-        helpStack.Add("TextBlock").Name("HelpTip3").Text(GetLang("勾选规则1：特殊按键中可以 同时勾选多个按键 或 不选，普通按键中只能 勾选一/二个按键 或 不选")).Opacity("0.6").Margin("0,4,0,0").TextWrapping("Wrap")
-        helpStack.Visibility(isJoy ? "Collapsed" : "Visible")
-        helpStack.Add("TextBlock").Name("HelpTip4").Text("").Opacity("0.6").Margin("0,4,0,0")
-
-        btnRow := bottom.Add("StackPanel").Grid_Row(1).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center")
+        preview := opt.Add("StackPanel").Grid_Row(1).Grid_Column(isJoy ? 0 : 1).Grid_ColumnSpan(2)
+            .MinHeight(28).Margin("0,6,0,0").VerticalAlignment("Center")
+        preview.Add("TextBlock").Name("CheckedInfoCon").Text(GetLang("当前配置的触发键：无")).TextWrapping("Wrap")
+        preview.Add("TextBlock").Name("CheckedInvalidTipCon").Text(GetLang("按键组合无效，请重新选择")).TextWrapping("Wrap")
+            .Foreground("{DynamicResource ErrorColor}").Visibility("Collapsed")
+        btnRow := bottom.Add("StackPanel").Grid_Row(1).Orientation("Horizontal").HorizontalAlignment("Center").Margin("0,8,0,0")
         clearBtn := btnRow.Add("Button").Name("BtnClear").Content(GetLang("清空")).Width(100).Height(32).MinHeight(32).Margin("0").Cursor("Hand")
             .Background("{DynamicResource ActionBg}").Foreground("{DynamicResource ActionText}")
             .BorderBrush("{DynamicResource ActionStroke}").BorderThickness("1").FontWeight("Bold")
@@ -595,15 +588,6 @@ class TriggerKeyGui {
         this.ui.OnEvent("BtnSwitch", "Click", ObjBindMethod(this, "_SwitchEditor"))
         this.ui.OnEvent("EnableTriggerKeyCon", "Click", ObjBindMethod(this, "OnChangeEnableTriggerKey"))
         if (this._kbSlotList.Length > 1) {
-            selKb := this.HasOwnProp("_selectedKbSlot") ? this._selectedKbSlot : 0
-            selIdx := 0
-            for i, s in this._kbSlotList {
-                if (s == selKb) {
-                    selIdx := i - 1
-                    break
-                }
-            }
-            this.ui.Update("KeyboardSourceCon", "SelectedIndex", selIdx)
             this.ui.OnEvent("KeyboardSourceCon", "SelectionChanged", ObjBindMethod(this, "OnKeyboardSourceChanged"))
         }
         this.ui.OnEvent("UnorderedTriggerCon", "Click", ObjBindMethod(this, "OnChangeUnorderedTrigger"))
@@ -1084,17 +1068,20 @@ class TriggerKeyGui {
             this._RefreshJoyStickHighlight()
         }
 
-        ; 顺序触发：仅当非特殊按键多选时可用，否则禁用并灰显
-        nonSpecialKeyNum := this.CountNonSpecialKeys()
-        if (this.EditorMode != "joy" && !this.IsToolEdit && nonSpecialKeyNum >= 2) {
-            this.ui.Update("UnorderedTriggerCon", "IsEnabled", "True")
-        }
-        else {
-            this.ui.Update("UnorderedTriggerCon", "IsEnabled", "False")
+        showOrder := isValid && this.EditorMode == "keyboard" && !this.IsToolEdit && this.CountNonSpecialKeys() == 2
+        this.ui.Update("UnorderedTriggerCon", "Visibility", showOrder ? "Visible" : "Hidden")
+        if (!showOrder)
             this.ui.Update("UnorderedTriggerCon", "IsChecked", "False")
-            if (this.EditorMode == "joy")
-                this.ui.Update("UnorderedTriggerCon", "Visibility", "Collapsed")
+        if (this._kbSlotList.Length > 1)
+            this.ui.Update("KeyboardSourceGroup", "Visibility", isValid && this._HasKeyboardKey() ? "Visible" : "Collapsed")
+    }
+
+    _HasKeyboardKey() {
+        for key in this.CheckedArr {
+            if (!RegExMatch(key, "i)^(?:Joy|Wheel|(?:[LMR]|X[12])Button$)"))
+                return true
         }
+        return false
     }
 
     UpdateJoyBtnDisplay() {
@@ -1195,18 +1182,6 @@ class TriggerKeyGui {
             try JoyPickerHook.Attach(this)
         } else {
             KeyPickerHook.Attach(this)
-        }
-        ; ScaleFontSize 有主题下限，声明 FontSize(9) 会被抬回主题字号；用 Relative 写入才真正 -2
-        helpFs := XAMLHost.FormatFontSize(XAMLHost.ScaleFontSizeRelative(XAMLHost.GetDesignFontSize() - 2))
-        prevSkip := ui.HasProp("skipFontScale") ? ui.skipFontScale : false
-        ui.skipFontScale := true
-        try {
-            updates := []
-            loop 4
-                updates.Push({ControlName: "HelpTip" A_Index, PropertyName: "FontSize", Value: String(helpFs)})
-            ui.BatchUpdate(updates)
-        } finally {
-            ui.skipFontScale := prevSkip
         }
     }
 
