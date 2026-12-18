@@ -3,7 +3,7 @@
 
 ; 在开始下载前选择来源。返回一个 URL；取消返回空，不启动下载。
 class RmtDownloadSource {
-    static Choose(message, title, urls, owner := 0, native := false) {
+    static Choose(message, title, urls, owner := 0, native := false, clickPoint := 0) {
         urls := RmtDownloadUrls(urls)
         if (!urls.Length)
             return ""
@@ -16,7 +16,7 @@ class RmtDownloadSource {
         }
         labels.Push(native ? "取消" : GetLang("取消"))
         index := native ? this.NativeChoose(message, title, labels, urls)
-            : RmtDialog.Choose(message, title, labels, owner, urls)
+            : RmtDialog.Choose(message, title, labels, owner, urls, 0, clickPoint)
         return index > 0 && index <= urls.Length ? urls[index] : ""
     }
 

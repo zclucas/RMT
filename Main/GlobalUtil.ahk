@@ -29,6 +29,7 @@
 #Include Util\RmtDialog.ahk
 #Include Util\RmtDownloadSource.ahk
 #Include Util\RmtProgress.ahk
+#Include Util\RmtDownloadFlight.ahk
 #Include Util\RmtDownloadManager.ahk
 #Include Util\ViiperSetup.ahk
 #Include Util\ExtensionCatalog.ahk

@@ -4198,7 +4198,10 @@ Excel 的 AHK 兼容方式需要安装 Microsoft Excel；也可在设置中改�
 正在听你说…=Je t'écoute…
 字幕启动失败，请检查模型、组件和音频设备。=Impossible de lancer les sous-titres. Vérifiez le modèle, les composants et le périphérique audio.
 字幕组件缺失或损坏，请重新解压发行包。{}=Composant de sous-titrage absent ou endommagé. Décompressez à nouveau le paquet. {}
-字幕模型缺失或损坏，是否下载 Whisper Base（约 141 MB）？=Le modèle de sous-titrage est absent ou endommagé. Télécharger Whisper Base (environ 141 Mo) ?
+实时字幕需要 Whisper Base 语音识别模型，是否立即下载（约 141 MB）？=Les sous-titres en direct nécessitent le modèle de reconnaissance vocale Whisper Base. Le télécharger maintenant (environ 141 Mo) ?
+Whisper Base 语音识别模型已损坏，是否重新下载（约 141 MB）？=Le modèle de reconnaissance vocale Whisper Base est endommagé. Le télécharger à nouveau (environ 141 Mo) ?
+立即下载=Télécharger maintenant
+重新下载=Télécharger à nouveau
 定时组件不可用，定时任务已停用。请重新解压发行包后重启。=Le planificateur est indisponible. Les tâches planifiées sont désactivées. Décompressez à nouveau le paquet et redémarrez le programme.
 添加文件=Ajouter des fichiers
 添加目录=Ajouter un dossier

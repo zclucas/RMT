@@ -341,14 +341,15 @@ class RmtViiperSetup {
         if (!this.Supported())
             throw Error(GetLang("VIIPER 需要 64 位 Windows。"))
         spec := this.Spec()
+        origin := {}
         if (!IsObject(urls)) {
-            url := RmtDownloadSource.Choose(GetLang("VIIPER 未下载，请选择下载源。"), GetLang("下载 VIIPER"), spec.urls)
+            url := RmtDownloadSource.Choose(GetLang("VIIPER 未下载，请选择下载源。"), GetLang("下载 VIIPER"), spec.urls, 0, false, origin)
             if (url == "")
                 return ""
             urls := [url]
         }
         return RmtDownloadManager.Enqueue("VIIPER", urls, this.InstallerPath(), spec.bytes, 7200,
-            ObjBindMethod(this, "OnDownloaded"), "Common")
+            ObjBindMethod(this, "OnDownloaded"), "Common", origin)
     }
 
     static OnDownloaded(job) {

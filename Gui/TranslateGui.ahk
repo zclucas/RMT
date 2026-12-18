@@ -442,11 +442,12 @@ class TranslateGui {
     }
 
     ; 模型下载由通用下载管理器执行；翻译模块只提供来源、目标和完成提示。
-    static BeginModelDownload(modelName, urls := 0) {
+    static BeginModelDownload(modelName, urls := 0, origin := 0) {
         if (TranslateEngine.HasModel(modelName))
             return
         if (!IsObject(urls)) {
-            sourceUrl := RmtDownloadSource.Choose(Format(GetLang("请选择“{}”的下载源。"), modelName), GetLang("翻译模型"), TranslateGui._ModelUrls(modelName))
+            origin := {}
+            sourceUrl := RmtDownloadSource.Choose(Format(GetLang("请选择“{}”的下载源。"), modelName), GetLang("翻译模型"), TranslateGui._ModelUrls(modelName), 0, false, origin)
             if (sourceUrl == "")
                 return
             urls := [sourceUrl]
@@ -457,7 +458,7 @@ class TranslateGui {
             RmtDownloadManager.Enqueue(Format(GetLang("翻译模型：{}"), modelName),
                 IsObject(urls) ? urls : TranslateGui._ModelUrls(modelName), savePath, minBytes, 7200,
                 (job) => TranslateGui._OnModelDownloadComplete(job),
-                modelName == TranslateEngine.DefaultModel ? "Common" : "")
+                modelName == TranslateEngine.DefaultModel ? "Common" : "", origin)
         } catch as error {
             RMTErrorShow("翻译模型下载任务创建失败：" error.Message, RMT_LV_ERROR, "TranslateGui")
             Toast.Error(GetLang("翻译模型下载失败，请在下载管理中重试。"))
@@ -474,9 +475,10 @@ class TranslateGui {
             return
         sizeHint := InStr(modelName, "-9B") ? "5.9 GB" : "1.3 GB"
         prompt := Format(GetLang("本地翻译模型未下载（{}，约 {}），是否加入后台下载？"), modelName, sizeHint)
-        url := RmtDownloadSource.Choose(prompt, GetLang("翻译"), TranslateGui._ModelUrls(modelName))
+        origin := {}
+        url := RmtDownloadSource.Choose(prompt, GetLang("翻译"), TranslateGui._ModelUrls(modelName), 0, false, origin)
         if (url != "")
-            TranslateGui.BeginModelDownload(modelName, [url])
+            TranslateGui.BeginModelDownload(modelName, [url], origin)
     }
 
     static RequestInternalDownload(assetId) {

@@ -11,11 +11,11 @@ class RmtDownloadManager {
     static timer := ""
 
     ; 仅由用户下载操作调用；底层队列仍保留在线状态校验。
-    static ConfirmOnline(owner := 0) {
+    static ConfirmOnline(owner := 0, origin := 0) {
         global SettingFile, SettingSection, MyMainWin
         if (MainSoftData.HasProp("IsDataReport") && MainSoftData.IsDataReport)
             return true
-        if (!RmtDialog.Confirm(GetLang("在线功能未开启，是否开启在线功能并下载？"), GetLang("下载"), owner))
+        if (!RmtDialog.Confirm(GetLang("在线功能未开启，是否开启在线功能并下载？"), GetLang("下载"), owner, origin))
             return false
         MainSoftData.IsDataReport := true
         CfgWrite(1, SettingFile, SettingSection, "IsDataReport")
@@ -32,7 +32,7 @@ class RmtDownloadManager {
             throw Error(GetLang("请在“设置”中勾选“在线功能”后使用扩展下载。"))
     }
 
-    static Enqueue(name, urls, targetPath, minBytes := 0, timeoutSec := 7200, onComplete := 0, resourceCatalog := "") {
+    static Enqueue(name, urls, targetPath, minBytes := 0, timeoutSec := 7200, onComplete := 0, resourceCatalog := "", origin := 0) {
         this.RequireOnline()
         if (!IsObject(urls))
             urls := [String(urls)]
@@ -44,11 +44,11 @@ class RmtDownloadManager {
         }
         previousCritical := A_IsCritical
         Critical("On")
-        try return this.Enqueue_Locked(name, urls, targetPath, minBytes, timeoutSec, onComplete, resourceCatalog)
+        try return this.Enqueue_Locked(name, urls, targetPath, minBytes, timeoutSec, onComplete, resourceCatalog, origin)
         finally Critical(previousCritical)
     }
 
-    static Enqueue_Locked(name, urls, targetPath, minBytes := 0, timeoutSec := 7200, onComplete := 0, resourceCatalog := "") {
+    static Enqueue_Locked(name, urls, targetPath, minBytes := 0, timeoutSec := 7200, onComplete := 0, resourceCatalog := "", origin := 0) {
         this.RequireOnline()
         if (!IsObject(urls))
             urls := [String(urls)]
@@ -110,6 +110,9 @@ class RmtDownloadManager {
 
         this.queue.Push(id)
         this._StartNext()
+        ; 仅新入队的交互下载播放一次。离开临界区后再查询 WPF 控件。
+        if (IsObject(origin) && origin.HasOwnProp("x") && (job.status == "queued" || job.status == "downloading"))
+            SetTimer(ObjBindMethod(RmtDownloadFlight, "Start", origin, urls[1]), -1)
         return id
     }
 

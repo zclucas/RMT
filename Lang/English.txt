@@ -4198,7 +4198,10 @@ Excel 的 AHK 兼容方式需要安装 Microsoft Excel；也可在设置中改�
 正在听你说…=Listening to you…
 字幕启动失败，请检查模型、组件和音频设备。=Live subtitles could not start. Check the model, components and audio device.
 字幕组件缺失或损坏，请重新解压发行包。{}=Missing or damaged subtitle component. Extract the release again. {}
-字幕模型缺失或损坏，是否下载 Whisper Base（约 141 MB）？=The subtitle model is missing or damaged. Download Whisper Base (about 141 MB)?
+实时字幕需要 Whisper Base 语音识别模型，是否立即下载（约 141 MB）？=Live subtitles require the Whisper Base speech recognition model. Download it now (about 141 MB)?
+Whisper Base 语音识别模型已损坏，是否重新下载（约 141 MB）？=The Whisper Base speech recognition model is damaged. Download it again (about 141 MB)?
+立即下载=Download now
+重新下载=Download again
 定时组件不可用，定时任务已停用。请重新解压发行包后重启。=The scheduler is unavailable. Scheduled tasks are disabled. Extract the release again and restart.
 添加文件=Add files
 添加目录=Add folder

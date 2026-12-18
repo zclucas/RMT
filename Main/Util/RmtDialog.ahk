@@ -18,10 +18,10 @@ class RmtDialog {
     }
 
     ; 确定/取消，返回是否点了确定
-    static Confirm(msg, title := "", owner := 0) {
+    static Confirm(msg, title := "", owner := 0, clickPoint := 0) {
         RmtDialog._Trace("Confirm enter msg=" RmtDialog._Clip(msg))
         try {
-            btn := RmtDialog._Show(String(msg), title != "" ? title : GetLang("提示"), [GetLang("确定"), GetLang("取消")], Chr(0xE9CE), "{DynamicResource Accent}", owner)
+            btn := RmtDialog._Show(String(msg), title != "" ? title : GetLang("提示"), [GetLang("确定"), GetLang("取消")], Chr(0xE9CE), "{DynamicResource Accent}", owner, "", 0, 0, 0, clickPoint)
             ok := (btn == GetLang("确定"))
             RmtDialog._Trace("Confirm result ok=" ok " btn=" btn)
             return ok
@@ -34,10 +34,10 @@ class RmtDialog {
     ; 多按钮选择（XAML 版 CustomMsgBox）。返回按钮序号（1 起）；点关闭/按 Esc → 0。
     ; 返回值语义与旧 CustomMsgBox 一致，方便调用处 1:1 替换。
     ; defaultIdx：可选，指定 Enter 触发的按钮（按钮里没有「确定」时才有意义）。
-    static Choose(msg, title := "", buttons := [], owner := 0, sourceUrls := 0, defaultIdx := 0) {
+    static Choose(msg, title := "", buttons := [], owner := 0, sourceUrls := 0, defaultIdx := 0, clickPoint := 0) {
         RmtDialog._Trace("Choose enter msg=" RmtDialog._Clip(msg) " n=" buttons.Length)
         try {
-            btn := RmtDialog._Show(String(msg), title != "" ? title : GetLang("提示"), buttons, Chr(0xE9CE), "{DynamicResource Accent}", owner, "", 0, sourceUrls, defaultIdx)
+            btn := RmtDialog._Show(String(msg), title != "" ? title : GetLang("提示"), buttons, Chr(0xE9CE), "{DynamicResource Accent}", owner, "", 0, sourceUrls, defaultIdx, clickPoint)
             if (btn == "" || btn == "Closed")
                 return 0
             loop buttons.Length {
@@ -258,7 +258,7 @@ class RmtDialog {
     }
 
     ; defaultIdx：多按钮且没有「确定」时，指定按 Enter 触发的按钮序号（1 起）；0 = 维持原规则。
-    static _Show(msg, title, buttons, iconChar, iconColor, owner := 0, options := "", bodyBuilder := 0, sourceUrls := 0, defaultIdx := 0) {
+    static _Show(msg, title, buttons, iconChar, iconColor, owner := 0, options := "", bodyBuilder := 0, sourceUrls := 0, defaultIdx := 0, clickPoint := 0) {
         owner := XamlWin.ModalOwner(RmtDialog._NormalizeOwner(owner))
         try XAMLHost.EnsureDaemonHealthy()
 
@@ -401,7 +401,7 @@ class RmtDialog {
         ui.xaml := StrReplace(ui.xaml, 'CornerRadius="{DynamicResource WindowRadius}"', 'CornerRadius="{DynamicResource PanelRadius}"')
         ui.xaml := StrReplace(ui.xaml, '%resources%', '<CornerRadius x:Key="PanelRadius">8</CornerRadius>')
 
-        resultObj := { Button: "", Instance: ui, Options: options }
+        resultObj := { Button: "", Instance: ui, Options: options, ClickPoint: clickPoint }
         ownerDisabled := false
 
         ui.OnEvent("Window", "Closing", (state, ctrl, event) => RmtDialog._OnClosing(resultObj, owner))
@@ -468,6 +468,13 @@ class RmtDialog {
             return
         if (resultObj.HasProp("Options") && IsObject(resultObj.Options))
             try resultObj.Options.Checked := ui.Query("DialogSkip>IsChecked") = "True"
+        ; 弹窗关闭和下载前置检查都可能耗时，在点击回调里保留物理坐标。
+        if (IsObject(resultObj.ClickPoint) && btnText != "Closed") {
+            try {
+                UIMacroScreen.Cursor(&x, &y)
+                resultObj.ClickPoint.x := x, resultObj.ClickPoint.y := y
+            }
+        }
         resultObj.Button := btnText
         if (owner) {
             try WinSetEnabled(1, "ahk_id " owner)

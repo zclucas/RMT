@@ -61,14 +61,15 @@ class SttGui {
     static _BeginModelDownload(language, sourceUrl := "") {
         if (IsObject(SttGui.activeDownload))
             return true
+        origin := {}
         if (sourceUrl == "") {
             spec := SttGui.ModelSpecs(language)[1]
-            sourceUrl := RmtDownloadSource.Choose(GetLang("语音识别模型未就绪，请选择下载源。"), GetLang("下载识别模型"), spec["urls"])
+            sourceUrl := RmtDownloadSource.Choose(GetLang("语音识别模型未就绪，请选择下载源。"), GetLang("下载识别模型"), spec["urls"], 0, false, origin)
             if (sourceUrl == "")
                 return false
         }
         inst := SttGui()
-        inst._StartModelDownload(language, sourceUrl)
+        inst._StartModelDownload(language, sourceUrl, origin)
         return inst.downloadState == "wait" || inst.downloadState == "dl" || inst.downloadState == "ex"
     }
 
@@ -86,8 +87,9 @@ class SttGui {
                 SttGui._CompleteVoiceExtensionInstall(language)
                 return
             }
+            origin := {}
             sourceUrl := RmtDownloadSource.Choose(GetLang("语音引擎未就绪，请选择下载源。"), GetLang("下载语音扩展"),
-                RmtAssetsBaseUrl(RmtAssetsReleaseTag()) "Voice.zip")
+                RmtAssetsBaseUrl(RmtAssetsReleaseTag()) "Voice.zip", 0, false, origin)
             if (sourceUrl == "") {
                 SttGui._extensionInstalling := false
                 return
@@ -95,7 +97,7 @@ class SttGui {
             targetPath := RmtPaths.Cache("Downloads\" RmtAssetsReleaseTag() "\Voice.zip")
             RmtDownloadManager.Enqueue(GetLang("下载语音扩展"), [sourceUrl], targetPath,
                 10 * 1024 * 1024, 3600,
-                ObjBindMethod(SttGui, "_OnVoiceExtensionDownloaded", language))
+                ObjBindMethod(SttGui, "_OnVoiceExtensionDownloaded", language), "", origin)
         } catch as error {
             SttGui._extensionInstalling := false
             RMTErrorShow("语音扩展下载任务创建失败：" error.Message, RMT_LV_ERROR, "SttGui")
@@ -894,7 +896,7 @@ class SttGui {
     }
 
     ; ---------- 模型按需下载（统一下载平台 + tar 解压） ----------
-    _StartModelDownload(language, sourceUrl := "") {
+    _StartModelDownload(language, sourceUrl := "", origin := 0) {
         if (IsObject(SttGui.activeDownload))
             return
         this.language := language
@@ -907,7 +909,7 @@ class SttGui {
         this._lastProgressTick := 0
         SetTimer(this.timerFunc, 0)
         SetTimer(this.timerFunc, 100)
-        if (!this._StartNextDownload()) {
+        if (!this._StartNextDownload(origin)) {
             this.downloadState := "err"
             SttGui.activeDownload := ""
             SetTimer(this.timerFunc, 0)
@@ -920,7 +922,7 @@ class SttGui {
             SttGui.instances["global"]._RefreshUi()
     }
 
-    _StartNextDownload() {
+    _StartNextDownload(origin := 0) {
         if (!this.dlQueue.Length)
             return false
         spec := this.dlQueue.RemoveAt(1)
@@ -934,7 +936,7 @@ class SttGui {
             this.dlJobId := RmtDownloadManager.Enqueue(
                 GetLang("下载识别模型") " - " this.language, urls, this.dlTar, minBytes, 7200,
                 ObjBindMethod(this, "_OnModelArchiveDownloaded"),
-                RmtIsAssetUrl(urls[1]) ? "Common" : "")
+                RmtIsAssetUrl(urls[1]) ? "Common" : "", origin)
             return true
         } catch as error {
             RMTErrorShow("语音模型下载任务创建失败：" error.Message, RMT_LV_ERROR, "SttGui")

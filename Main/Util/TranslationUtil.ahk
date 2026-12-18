@@ -128,8 +128,16 @@ ToggleSubtitleOverlay(*) {
         }
         exePath := RmtPaths.Join(dir, "LiveSubtitle.exe")
         if (!RmtExtensionCatalog.SubtitleReady(true)) {
-            if RmtDialog.Confirm(GetLang("字幕模型缺失或损坏，是否下载 Whisper Base（约 141 MB）？"), GetLang("实时字幕"))
-                RmtExtensionCatalog.Activate("subtitle")
+            if FileExist(RmtExtensionCatalog.SubtitlePath()) {
+                message := GetLang("Whisper Base 语音识别模型已损坏，是否重新下载（约 141 MB）？")
+                action := GetLang("重新下载")
+            } else {
+                message := GetLang("实时字幕需要 Whisper Base 语音识别模型，是否立即下载（约 141 MB）？")
+                action := GetLang("立即下载")
+            }
+            origin := {}
+            if (RmtDialog.Choose(message, GetLang("实时字幕"), [action, GetLang("取消")], 0, 0, 1, origin) == 1)
+                RmtExtensionCatalog.Activate("subtitle", false, origin)
             return
         }
         asrModel := RmtExtensionCatalog.SubtitlePath()

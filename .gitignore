@@ -57,6 +57,9 @@ Plugins/YOLO/models/*
 # 按需下载的 RapidOCR small、medium 模型保留在本地。
 /Plugins/RapidOcr/models/
 
+# 实时字幕按需下载的 Whisper 模型及下载缓存。
+/Plugins/LiveSubtitle/models/
+
 # 桌宠语音合成模型（MeloTTS 约 160MB，走 GetTtsModel.ps1 下载）。
 /Plugins/Voice/models/tts/
 

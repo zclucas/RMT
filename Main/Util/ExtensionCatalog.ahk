@@ -274,7 +274,7 @@ class RmtExtensionCatalog {
         return '<Path Width="17" Height="17" Stretch="Uniform" Fill="' color '" Data="F1 ' paths[name] '"/>'
     }
 
-    static Activate(id, backup := false) {
+    static Activate(id, backup := false, origin := 0) {
         global SettingFile, SettingSection, MyMainWin
         for entry in this.Snapshot() {
             if (entry.id != id)
@@ -301,7 +301,7 @@ class RmtExtensionCatalog {
                     Run('"' entry.dir '"')
                 return
             }
-            if (!RmtDownloadManager.ConfirmOnline(XamlWin.ActiveOwner()))
+            if (!RmtDownloadManager.ConfirmOnline(XamlWin.ActiveOwner(), origin))
                 return
             urls := entry.urls.Clone()
             urls := [urls[backup && urls.Length > 1 ? 2 : 1]]
@@ -309,7 +309,7 @@ class RmtExtensionCatalog {
                 target := this.SubtitlePath()
                 if (FileExist(target) && !this.SubtitleReady(true))
                     FileDelete(target)
-                RmtDownloadManager.Enqueue(entry.name, urls, target, entry.bytes, 1800, ObjBindMethod(this, "CheckSubtitle"))
+                RmtDownloadManager.Enqueue(entry.name, urls, target, entry.bytes, 1800, ObjBindMethod(this, "CheckSubtitle"), "", origin)
             } else if (entry.kind == "asset" || entry.kind == "yolo" || entry.kind == "bundle") {
                 ; Tesseract 保留完整组件缓存名，避免复用此前缺许可证的旧 ZIP。
                 archive := entry.kind == "bundle" ? entry.archive : (entry.kind == "yolo" ? "Yolo_DML_" : "TesseractOcr_20261203_") (A_PtrSize == 8 ? "x64" : "x86") ".zip"
