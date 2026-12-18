@@ -192,11 +192,7 @@ class AiAssist {
     }
 
     static UpdateProviderHint(ui, provider) {
-        if (provider == "ollama")
-            ui.Update("AiLocalHint", "Text", GetLang("Ollama 支持局域网地址，API Key 可留空，自动补全 /v1 并获取模型。"))
-        else if (provider == "local")
-            ui.Update("AiLocalHint", "Text", GetLang("本地模型免 API Key，首次使用自动下载推理组件。"))
-        ui.Update("AiLocalHint", "Visibility", (provider == "local" || provider == "ollama") ? "Visible" : "Collapsed")
+        ui.Update("AiLocalHint", "Visibility", provider == "ollama" ? "Visible" : "Collapsed")
     }
 
     static SelectModel(ids, selected) {

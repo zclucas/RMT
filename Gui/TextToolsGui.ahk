@@ -33,10 +33,9 @@ class ToolTextTranslateGui {
         body := XAML_Generator("Grid").Margin("14,10,14,14").Rows("Auto", "Auto", "*", "Auto")
         row := CmdEditorForm.Row(body, "目标语言").Grid_Row(0)
         defaults := TranslateCommand.WithDefaultTarget(TranslateData())
-        target := row.Add("ComboBox").Grid_Column(1).Name("TranslateTarget")
+        row.Add("ComboBox", TranslateTargetItemsXaml(TranslateCommand.Targets)).Grid_Column(1).Name("TranslateTarget")
             .SelectedIndex(CurrentCommandChoiceIndex(defaults.Target, TranslateCommand.Targets)).MinHeight(28)
-        for language in TranslateCommand.Targets
-            target.Add("ComboBoxItem").Content(GetLang(language))
+
         custom := CmdEditorForm.Row(body, "自定义语言", "TranslateCustomRow").Grid_Row(1)
             .Visibility(defaults.Target == "自定义" ? "Visible" : "Collapsed")
         CmdEditorForm.TextBox(custom, "TranslateCustom").Grid_Column(1).Style("{StaticResource RmtSingleLineTextBox}").Text(defaults.TargetCustom)
@@ -67,7 +66,7 @@ class ToolTextTranslateGui {
     Target() {
         selected := this.ui.Query("TranslateTarget")
         for language in TranslateCommand.Targets {
-            if (GetLang(language) == selected)
+            if (language == selected || GetLang(language) == selected)
                 return language
         }
         return TranslateCommand.Targets[1]

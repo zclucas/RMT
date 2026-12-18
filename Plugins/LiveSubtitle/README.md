@@ -20,6 +20,8 @@ Windows 平台的即時語音辨識（ASR）與字幕翻譯系統，包含 C++23
 
 ## 近期優化重點
 
+RMT 啟動字幕時若選用本機翻譯，會加上 `--stream`。連續語音約 1.1 秒後，Whisper 每段最多提前辨識一次。短於四個 UTF-16 單元的預覽會略過，語音結束後仍辨識整段。Index-Translate 透過 `Translate_SetProgress` 回傳已生成的完整前綴，視窗就地更新，只將定稿寫入歷史。預覽可能隨語境改變，也會增加本機推理負擔。遠端 AI 只送定稿，切換回本機後請重新開啟字幕以啟用預覽。
+
 1. **WinHTTP 傳輸層重用**：端點解析一次並重用 WinHTTP Session 與 Connection（支援 keep-alive / TLS），同時為每個翻譯請求建立獨立 Request Handle 維持並發能力。
 2. **四優先級分桶佇列調度**：以四個 FIFO 分桶取代全佇列掃描，配合讀取索引減少 `vector` 前端刪除開銷，並保留老化（aging）與序號排序語意。
 3. **串流音訊重採樣與低複製混音**：跨 WASAPI 封包保留相位與最後取樣點，整數倍率（如 48 kHz → 16 kHz）直接取樣，16 kHz 輸入直接略過重採樣；雙源混音改用讀取索引批次壓縮。
@@ -68,6 +70,11 @@ ctest --test-dir Plugins/LiveSubtitle/build -C Release --output-on-failure
 ```
 
 ## 使用方式
+
+在 RMT 的「設定 → 翻譯」選好模型、裝置、目標語言與術語表。即時字幕使用同一組設定，每段重新讀取。選擇 AI 通道時，辨識出的文字會傳給已配置的 AI 服務。字幕本身只設定聲音來源和字級。
+
+RMT 透過內部參數 `--rmt` 傳入匿名共享記憶體和父程序控制代碼。LiveSubtitle.exe 負責採音、Whisper 辨識和顯示，Work.exe 的字幕程序呼叫翻譯模組。兩者分開載入各自的 ggml 函式庫，啟動參數不含金鑰。採音時同步預載本機翻譯模型，遠端 AI 僅在有原文時才發送請求。一般停頓 220 毫秒斷句，短句等待 330 毫秒，連續語音最長每 2.6 秒送辨識。辨識落後時只保留最近兩段待辨識音訊，翻譯落後時保留正在翻譯的一句和最新待譯原文。以下獨立測試方式不讀取 RMT 設定。
+
 
 - **獨立執行檔**：直接啟動 `Plugins/LiveSubtitle/build/Release/LiveSubtitle.exe`。
 - **AutoHotkey v2 示範**：使用 AutoHotkey v2 執行 `Plugins/LiveSubtitle/LiveSubtitleDemo.ahk`，可在控制面板中切換 `Mock`、`Local (llama.cpp)` 或 `Cloud (OpenAI)` 引擎並顯示懸浮字幕。

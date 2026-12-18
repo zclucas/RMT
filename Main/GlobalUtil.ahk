@@ -4,8 +4,6 @@
 #SingleInstance Off
 ; 主题、编辑器预览及实时字幕只由主进程使用。
 #Include Util\ThemeUtil.ahk
-#Include "..\Plugins\LiveSubtitle\TranslationCore.ahk"
-#Include "..\Plugins\LiveSubtitle\SubtitleOverlay.ahk"
 #Include Util\TranslationUtil.ahk
 #Include Util\MouseMovePreview.ahk
 #Include Shared\ThemeSettings.ahk

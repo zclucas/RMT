@@ -35,7 +35,7 @@ LangCmdKeyArr := [
     "请选择“{}”的下载源。", "VIIPER 未下载，请选择下载源。", "下载 VIIPER", "语音识别模型未就绪，请选择下载源。", "语音引擎未就绪，请选择下载源。",
     "请选择软件更新的下载源。", "语言包", "语言包“{}”未下载，请选择下载源。", "语言包下载失败，请重新选择下载源后重试。",
     "支持多档统一多语言模型。",
-    "建议16GB显存+32GB内存", "本地模型", "本地推理组件", "视觉模型", "建议8GB显存+8GB内存", "建议12GB显存+16GB内存", "本地模型免 API Key，首次使用自动下载推理组件。", "请先在“模型”页下载本地 AI 模型。", "本地 AI 模型需要 64 位 Windows。", "本地推理组件未就绪，请在下载管理中重试。", "本地推理组件下载失败，请在下载管理中重试。", "本地推理组件校验失败，请删除下载任务后重试。", "本地视觉模型未下载。", "正在准备本地推理组件", "正在加载本地模型", "本地推理组件或模型文件缺失，请重新下载。", "本地模型加载超时，请检查可用内存和显存。", "本地模型启动失败，请检查模型文件与运行组件。",
+    "建议16GB显存+32GB内存", "本地模型", "本地推理组件", "视觉模型", "建议8GB显存+8GB内存", "建议12GB显存+16GB内存", "请先在“模型”页下载本地 AI 模型。", "本地 AI 模型需要 64 位 Windows。", "本地推理组件未就绪，请在下载管理中重试。", "本地推理组件下载失败，请在下载管理中重试。", "本地推理组件校验失败，请删除下载任务后重试。", "本地视觉模型未下载。", "正在准备本地推理组件", "正在加载本地模型", "本地推理组件或模型文件缺失，请重新下载。", "本地模型加载超时，请检查可用内存和显存。", "本地模型启动失败，请检查模型文件与运行组件。",
     "自动（50种语言）", "高精度模型，统一识别50种语言", "均衡模型，统一识别50种语言", "当前模型", "使用模型",
     "自动（49种语言）", "请在 OCR 页下载识别语言包。", "统一识别49种语言，不含日语", "Tesseract 识别语言包", "使用已下载的 Tesseract 语言包识别。", "语言列表随引擎切换；新增语言包后重新打开设置。",
     "扩展", "扩展与下载", "全部", "模型", "其他", "驱动", "翻译模型", "视觉推理组件，模型需自行导入", "打开下载缓存", "下载大小", "已占用", "下载大小暂不可用",
@@ -65,6 +65,19 @@ LanguageOptionXaml(key, label, flag := "") {
     return '<ComboBoxItem' attrs '><StackPanel Orientation="Horizontal">'
         . '<Image Width="20" Height="14" Margin="0,0,7,0" Source="' EscapeXamlXml(RmtPaths.ImageSource(path)) '"/>'
         . '<TextBlock VerticalAlignment="Center" Foreground="{DynamicResource InputText}" Text="' label '"/></StackPanel></ComboBoxItem>'
+}
+
+TranslateTargetOptionXaml(language) {
+    static flags := Map("简体中文", "cn", "繁体中文", "tw", "英语", "gb", "日语", "jp", "韩语", "kr",
+        "俄语", "ru", "法语", "fr", "德语", "de", "西班牙语", "es")
+    return LanguageOptionXaml(language, GetLang(language), flags.Get(language, ""))
+}
+
+TranslateTargetItemsXaml(languages) {
+    items := ""
+    for language in languages
+        items .= TranslateTargetOptionXaml(language)
+    return items
 }
 
 LangInitSetting() {

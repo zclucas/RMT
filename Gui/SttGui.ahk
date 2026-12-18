@@ -204,7 +204,7 @@ class SttGui {
     __New() {
         this.ui := ""
         this.hasGui := false
-        this.language := SttEngine.DefaultLanguage()
+        this.language := "zh-en"
         this.recording := false
         this.microphoneError := ""
         this.microphoneCheckTick := 0
@@ -321,12 +321,10 @@ class SttGui {
         header.Cols(CmdEditorForm.LabelWidth(), "*", "Auto")
         selector := header
         CmdEditorForm.Label(selector, "识别语言").VerticalAlignment("Center")
-        languageItems := ""
-        selectedIndex := 0
+        languageItems := LanguageOptionXaml("zh-en", GetLang("中英混合"))
         for code, info in SttEngine.LanguageModels {
-            languageItems .= LanguageOptionXaml(code, code == "zh-en" ? GetLang("中英混合") : info.label, info.flag)
-            if (code == this.language)
-                selectedIndex := A_Index - 1
+            if (code != "zh-en")
+                languageItems .= LanguageOptionXaml(code, info.label, info.flag)
         }
 
         ; 两行卡片：图标在上、文字在下，按钮组与内容框右边缘对齐。
@@ -375,7 +373,7 @@ class SttGui {
         ; === 创建 XAMLHost ===
         ownerHwnd := (IsObject(MainSoftData.MyGui) && MainSoftData.MyGui.HasProp("Hwnd")) ? MainSoftData.MyGui.Hwnd : 0
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
-        selector.Add("ComboBox", languageItems).Grid_Column(1).Name("SttLanguage").Width(200).MinWidth(200).HorizontalAlignment("Left").MinHeight(28).SelectedIndex(selectedIndex)
+        selector.Add("ComboBox", languageItems).Grid_Column(1).Name("SttLanguage").Width(200).MinWidth(200).HorizontalAlignment("Left").MinHeight(28).SelectedIndex(0)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", ownerHwnd)
         minWidth := Max(600, Ceil((CmdEditorForm.LabelWidth() + 200 + this.voiceButtonsWidth + 44) * Max(1, XAMLHost.GetUiScale())))
         this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="' Max(688, minWidth) '" Height="380" MinWidth="' minWidth '" MinHeight="300"')

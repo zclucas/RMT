@@ -18,8 +18,8 @@ enum class AudioSource : int32_t {
 
 struct VadConfig {
     float speech_rms_threshold = 0.002f;
-    uint32_t silence_duration_ms = 400;
-    uint32_t max_segment_ms = 4000;
+    uint32_t silence_duration_ms = 220;
+    uint32_t max_segment_ms = 2600;
     uint32_t min_segment_ms = 250;
 };
 
@@ -33,7 +33,7 @@ public:
     WasapiCapture(const WasapiCapture&) = delete;
     WasapiCapture& operator=(const WasapiCapture&) = delete;
 
-    bool Start(AudioSource source, SegmentCallback callback, VadConfig vad_config = {});
+    bool Start(AudioSource source, SegmentCallback callback, VadConfig vad_config = {}, SegmentCallback preview = {});
     void Stop();
     bool IsRunning() const { return running_.load(std::memory_order_acquire); }
 
@@ -46,6 +46,8 @@ private:
     std::atomic<bool> running_{false};
     AudioSource source_{AudioSource::SystemLoopback};
     SegmentCallback callback_;
+    SegmentCallback preview_;
+    bool preview_sent_{false};
     VadConfig vad_config_;
 
     std::jthread loopback_thread_;
@@ -63,6 +65,8 @@ private:
     std::vector<float> segment_buffer_;
     bool in_speech_{false};
     size_t silence_samples_{0};
+    size_t voiced_samples_{0};
+    float recent_peak_{0};
 };
 
 } // namespace tc

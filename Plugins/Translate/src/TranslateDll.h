@@ -123,6 +123,10 @@ TRANSLATE_API void TRANSLATE_CALL Translate_Unload(void);
 // 返回 1 = 成功；0 = 失败（取 LastError）；-1 = 被 Cancel 中断。
 // 译文不做任何加工：不去引号、不补句号。要去掉模型可能带出的思考块与解释，
 // 由 DLL 内部处理（prompt 约束 + 后处理剥离），宿主拿到的是干净译文。
+// 可选的本线程回调。参数是截至当前的完整译文，仅在回调期间有效，不可重入。
+typedef void (TRANSLATE_CALL *TranslateProgress)(const wchar_t* text);
+TRANSLATE_API void TRANSLATE_CALL Translate_SetProgress(TranslateProgress progress);
+
 TRANSLATE_API int TRANSLATE_CALL Translate_Run(const wchar_t* text, const wchar_t* target,
                                                const TranslateGlossaryItem* glossaryItems,
                                                int32_t glossaryCount,

@@ -263,7 +263,7 @@ std::shared_ptr<ITranslationEngine> TranslationEngineCore::GetEngine() const {
     return engine_;
 }
 
-TC_Status TranslationEngineCore::StartAudioCapture(int32_t audio_source, const char* asr_model_path) {
+TC_Status TranslationEngineCore::StartAudioCapture(int32_t audio_source, const char* asr_model_path, TC_TranscriptCallback transcript) {
     if (!initialized_.load(std::memory_order_acquire)) {
         return TC_STATUS_NOT_INITIALIZED;
     }
@@ -285,20 +285,31 @@ TC_Status TranslationEngineCore::StartAudioCapture(int32_t audio_source, const c
         asr_segment_queue_.clear();
     }
 
-    asr_thread_ = std::jthread([this](std::stop_token st) { AsrWorkerLoop(st); });
+    asr_thread_ = std::jthread([this, transcript](std::stop_token st) { AsrWorkerLoop(st, transcript); });
 
     audio_capture_ = std::make_unique<WasapiCapture>();
     const auto src = static_cast<AudioSource>(audio_source);
+    WasapiCapture::SegmentCallback preview;
+    if (transcript) {
+        preview = [this](std::vector<float>&& samples) {
+            std::lock_guard<std::mutex> lock(asr_queue_mutex_);
+            if (!asr_segment_queue_.empty()) return;
+            asr_segment_queue_.push_back({std::move(samples), true});
+            asr_queue_cv_.notify_one();
+        };
+    }
     if (!audio_capture_->Start(src, [this](std::vector<float>&& segment) {
             {
                 std::lock_guard<std::mutex> qlock(asr_queue_mutex_);
-                if (asr_segment_queue_.size() >= 16) {
+                if (!asr_segment_queue_.empty() && asr_segment_queue_.back().partial)
+                    asr_segment_queue_.pop_back();
+                if (asr_segment_queue_.size() >= 2) {
                     asr_segment_queue_.pop_front();
                 }
-                asr_segment_queue_.push_back(std::move(segment));
+                asr_segment_queue_.push_back({std::move(segment), false});
             }
             asr_queue_cv_.notify_one();
-        })) {
+        }, {}, std::move(preview))) {
         asr_thread_.request_stop();
         asr_queue_cv_.notify_all();
         if (asr_thread_.joinable()) {
@@ -331,19 +342,21 @@ TC_Status TranslationEngineCore::StopAudioCapture() {
     return TC_STATUS_OK;
 }
 
-void TranslationEngineCore::AsrWorkerLoop(std::stop_token stop_token) {
+void TranslationEngineCore::AsrWorkerLoop(std::stop_token stop_token, TC_TranscriptCallback transcript) {
     while (!stop_token.stop_requested()) {
+        bool partial = false;
         std::vector<float> segment;
         {
             std::unique_lock<std::mutex> qlock(asr_queue_mutex_);
             asr_queue_cv_.wait(qlock, [&] {
                 return stop_token.stop_requested() || !asr_segment_queue_.empty();
             });
-            if (stop_token.stop_requested() && asr_segment_queue_.empty()) {
+            if (stop_token.stop_requested()) {
                 break;
             }
             if (!asr_segment_queue_.empty()) {
-                segment = std::move(asr_segment_queue_.front());
+                partial = asr_segment_queue_.front().partial;
+                segment = std::move(asr_segment_queue_.front().samples);
                 asr_segment_queue_.pop_front();
             }
         }
@@ -354,12 +367,16 @@ void TranslationEngineCore::AsrWorkerLoop(std::stop_token stop_token) {
 
         OutputDebugStringA(("[TranslationCore] ASR segment samples=" + std::to_string(segment.size()) + "\n").c_str());
         const std::string text = asr_engine_->Transcribe(segment.data(), segment.size());
-        OutputDebugStringA(("[TranslationCore] ASR text=" + text + "\n").c_str());
+        if (transcript && !partial && text.empty()) transcript(L"", 0);
         if (!text.empty() && initialized_.load(std::memory_order_acquire)) {
             const int wlen = MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
             if (wlen > 0) {
                 std::wstring wtext(static_cast<size_t>(wlen), L'\0');
                 MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), wtext.data(), wlen);
+                if (transcript) {
+                    transcript(wtext.c_str(), partial);
+                    continue;
+                }
                 std::wstring target_lang;
                 {
                     std::lock_guard<std::mutex> lock(engine_mutex_);

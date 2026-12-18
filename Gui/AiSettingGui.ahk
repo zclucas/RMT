@@ -164,7 +164,7 @@ class AiSettingGui {
         for lab in AiAssist.AccessLabels
             cmbAccess.Add("ComboBoxItem").Content(GetLang(lab))
 
-        body.Add("TextBlock").Name("AiLocalHint").Grid_Row(5).Text(GetLang("本地模型免 API Key，首次使用自动下载推理组件。"))
+        body.Add("TextBlock").Name("AiLocalHint").Grid_Row(5).Text(GetLang("Ollama 支持局域网地址，API Key 可留空，自动补全 /v1 并获取模型。"))
             .TextWrapping("Wrap").Foreground("{DynamicResource TextSub}").Margin("0,6,0,8").Visibility("Collapsed")
         btnRow := body.Add("StackPanel").Grid_Row(6).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center")
         okBtn := btnRow.Add("Button").Name("BtnOk").Content(GetLang("确定")).Height(28).MinHeight(28).Padding("18,0")

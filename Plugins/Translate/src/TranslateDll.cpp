@@ -143,6 +143,9 @@ std::string CleanOutput(const std::string& raw) {
             if (p != std::string::npos) s = s.substr(p + 1);
         }
     }
+    // 思考块尚未闭合时不能把内部内容作为中间译文或超时结果发布。
+    if (s.find("<think>") != std::string::npos || s.find("<｜begin▁of▁thinking｜>") != std::string::npos)
+        return {};
     // 2) 撞到下一个角色标记就截断（模型偶尔会自己续写对话）
     size_t stop = s.find("<|im_start|>");
     if (stop != std::string::npos) s = s.substr(0, stop);
@@ -326,6 +329,12 @@ void TRANSLATE_CALL Translate_Cancel(void) {
     g_cancel.store(true);
 }
 
+static thread_local TranslateProgress progressCallback = nullptr;
+
+void TRANSLATE_CALL Translate_SetProgress(TranslateProgress progress) {
+    progressCallback = progress;
+}
+
 int TRANSLATE_CALL Translate_Run(const wchar_t* text, const wchar_t* target,
                                  const TranslateGlossaryItem* glossaryItems, int32_t glossaryCount,
                                  int32_t timeoutMs, wchar_t* out, int32_t outChars, TranslateStats* stats) {
@@ -441,6 +450,16 @@ int TRANSLATE_CALL Translate_Run(const wchar_t* text, const wchar_t* target,
             if (generated.find("<|im_end|>") != std::string::npos ||
                 generated.find("<|im_start|>") != std::string::npos)
                 break;
+
+            // 一个 UTF-8 字符可能跨多个 token，等字节完整后再发布。
+            if (progressCallback && pn > 0 && ::MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS,
+                    generated.data(), static_cast<int>(generated.size()), nullptr, 0)) {
+                const auto partial = CleanOutput(generated);
+                // 标记也可能跨 token，等控制前缀完整后再显示。
+                if (!partial.empty() && partial.find('<') == std::string::npos &&
+                        std::string("/no_think").find(partial) != 0)
+                    progressCallback(Utf8ToUtf16(partial).c_str());
+            }
 
             std::vector<llama_token> one{tok};
             if (!DecodeChunk(ctx, one, 0, 1)) {

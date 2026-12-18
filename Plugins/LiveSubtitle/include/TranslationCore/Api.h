@@ -29,6 +29,9 @@ TC_API int32_t TC_CALL TC_Submit(const TC_Request* request, uint64_t* out_reques
 TC_API int32_t TC_CALL TC_PollResult(TC_Result* out_results, uint32_t max_count, uint32_t* out_count);
 TC_API int32_t TC_CALL TC_Cancel(uint64_t request_id);
 TC_API int32_t TC_CALL TC_StartAudioCapture(int32_t audio_source, const char* asr_model_path);
+// ASR 线程同步回调，文本指针仅本次有效。partial=0 结束当前句，空串撤回预览。
+typedef void (TC_CALL *TC_TranscriptCallback)(const wchar_t* text, int32_t partial);
+TC_API int32_t TC_CALL TC_StartStreamingCapture(int32_t audio_source, const char* asr_model_path, TC_TranscriptCallback callback);
 TC_API int32_t TC_CALL TC_StopAudioCapture(void);
 TC_API int32_t TC_CALL TC_Shutdown(void);
 

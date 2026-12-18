@@ -110,7 +110,7 @@ WasapiCapture::~WasapiCapture() {
     Stop();
 }
 
-bool WasapiCapture::Start(AudioSource source, SegmentCallback callback, VadConfig vad_config) {
+bool WasapiCapture::Start(AudioSource source, SegmentCallback callback, VadConfig vad_config, SegmentCallback preview) {
     Stop();
     if (!callback) {
         return false;
@@ -118,6 +118,7 @@ bool WasapiCapture::Start(AudioSource source, SegmentCallback callback, VadConfi
 
     source_ = source;
     callback_ = std::move(callback);
+    preview_ = std::move(preview);
     vad_config_ = vad_config;
 
     {
@@ -132,6 +133,9 @@ bool WasapiCapture::Start(AudioSource source, SegmentCallback callback, VadConfi
         segment_buffer_.clear();
         in_speech_ = false;
         silence_samples_ = 0;
+        preview_sent_ = false;
+        voiced_samples_ = 0;
+        recent_peak_ = 0;
     }
 
     running_.store(true, std::memory_order_release);
@@ -241,6 +245,8 @@ void WasapiCapture::CaptureLoop(bool loopback, int stream_index, std::promise<bo
     std::vector<float> resampled_buf;
     LinearResampler resampler(mix_format->nSamplesPerSec, kTargetSampleRate);
 
+    auto last_packet = std::chrono::steady_clock::now();
+    bool pending_audio = false;
     while (running_.load(std::memory_order_acquire)) {
         UINT32 packet_length = 0;
         hr = capture_client->GetNextPacketSize(&packet_length);
@@ -249,6 +255,12 @@ void WasapiCapture::CaptureLoop(bool loopback, int stream_index, std::promise<bo
         }
 
         if (packet_length == 0) {
+            // 回环设备暂停播放时可能不再发送静音包，最后一句也需要及时提交。
+            if (pending_audio && source_ != AudioSource::Both &&
+                std::chrono::steady_clock::now() - last_packet >= std::chrono::milliseconds(vad_config_.silence_duration_ms)) {
+                FlushSegment();
+                pending_audio = false;
+            }
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
             continue;
         }
@@ -280,6 +292,8 @@ void WasapiCapture::CaptureLoop(bool loopback, int stream_index, std::promise<bo
             }
 
             capture_client->ReleaseBuffer(num_frames);
+            last_packet = std::chrono::steady_clock::now();
+            pending_audio = true;
             hr = capture_client->GetNextPacketSize(&packet_length);
             if (FAILED(hr)) {
                 break;
@@ -348,51 +362,61 @@ void WasapiCapture::OnPcm16kChunk(const float* samples, size_t count, int stream
 }
 
 void WasapiCapture::ProcessVadFrame(const float* frame_16k, size_t count) {
-    std::vector<float> ready_segment;
-    {
-        std::lock_guard<std::mutex> lock(vad_mutex_);
-        const size_t max_samples = (static_cast<size_t>(vad_config_.max_segment_ms) * kTargetSampleRate) / 1000;
-        const size_t silence_limit = (static_cast<size_t>(vad_config_.silence_duration_ms) * kTargetSampleRate) / 1000;
-        const size_t min_samples = (static_cast<size_t>(vad_config_.min_segment_ms) * kTargetSampleRate) / 1000;
+    std::unique_lock<std::mutex> lock(vad_mutex_);
+    const size_t max_samples = (static_cast<size_t>(vad_config_.max_segment_ms) * kTargetSampleRate) / 1000;
+    const size_t silence_limit = (static_cast<size_t>(vad_config_.silence_duration_ms) * kTargetSampleRate) / 1000;
+    const size_t min_samples = (static_cast<size_t>(vad_config_.min_segment_ms) * kTargetSampleRate) / 1000;
 
-        size_t offset = 0;
-        while (offset < count) {
-            const size_t chunk = std::min(kVadFrameSamples, count - offset);
-            const float rms = ComputeRms(frame_16k + offset, chunk);
-            const bool is_speech = rms >= vad_config_.speech_rms_threshold;
+    size_t offset = 0;
+    while (offset < count) {
+        const size_t chunk = std::min(kVadFrameSamples, count - offset);
+        const float* samples = frame_16k + offset;
+        offset += chunk;
+        const float rms = ComputeRms(samples, chunk);
+        // 响亮对白后的底噪也可能超过固定门限。参考近期峰值，随采样时长衰减。
+        recent_peak_ = std::max(rms, recent_peak_ * (1.0f - static_cast<float>(chunk) / kTargetSampleRate));
+        const float gate = std::max(vad_config_.speech_rms_threshold, std::min(0.025f, recent_peak_ * 0.10f));
+        const bool is_speech = rms >= gate;
 
-            if (is_speech) {
-                in_speech_ = true;
-                silence_samples_ = 0;
-                segment_buffer_.insert(segment_buffer_.end(), frame_16k + offset, frame_16k + offset + chunk);
-            } else if (in_speech_) {
-                segment_buffer_.insert(segment_buffer_.end(), frame_16k + offset, frame_16k + offset + chunk);
-                silence_samples_ += chunk;
-                if (silence_samples_ >= silence_limit) {
-                    if (segment_buffer_.size() >= min_samples) {
-                        ready_segment = std::move(segment_buffer_);
-                    }
-                    segment_buffer_.clear();
-                    in_speech_ = false;
-                    silence_samples_ = 0;
-                    break;
-                }
-            }
-
-            if (in_speech_ && segment_buffer_.size() >= max_samples) {
-                ready_segment = std::move(segment_buffer_);
-                segment_buffer_.clear();
-                in_speech_ = false;
-                silence_samples_ = 0;
-                break;
-            }
-
-            offset += chunk;
+        if (is_speech) {
+            in_speech_ = true;
+            voiced_samples_ += chunk;
+            silence_samples_ = 0;
+            segment_buffer_.insert(segment_buffer_.end(), samples, samples + chunk);
+        } else if (in_speech_) {
+            segment_buffer_.insert(segment_buffer_.end(), samples, samples + chunk);
+            silence_samples_ += chunk;
         }
-    }
 
-    if (!ready_segment.empty() && callback_) {
-        callback_(std::move(ready_segment));
+        // 只预识别一次，避免重复推理拖慢句末校正。停顿中直接等断句。
+        if (preview_ && !preview_sent_ && is_speech && segment_buffer_.size() >= kTargetSampleRate * 11 / 10
+                && voiced_samples_ >= kTargetSampleRate / 3 && segment_buffer_.size() < max_samples) {
+            preview_sent_ = true;
+            auto snapshot = segment_buffer_;
+            lock.unlock();
+            preview_(std::move(snapshot));
+            lock.lock();
+        }
+
+        // 短词后多留一点时间，避免一句中的相邻单词分别送译。
+        const size_t pause = silence_limit + (segment_buffer_.size() - silence_samples_ < kTargetSampleRate
+            ? silence_limit / 2 : 0);
+        if (!in_speech_ || (silence_samples_ < pause && segment_buffer_.size() < max_samples))
+            continue;
+
+        // 短促噪声加尾部静音也可能超过最短段长。
+        const bool voiced = voiced_samples_ >= std::min(min_samples, size_t(kTargetSampleRate / 10));
+        preview_sent_ = false;
+        voiced_samples_ = 0;
+        auto ready_segment = std::move(segment_buffer_);
+        segment_buffer_.clear();
+        in_speech_ = false;
+        silence_samples_ = 0;
+        if (voiced && ready_segment.size() >= min_samples && callback_) {
+            lock.unlock();
+            callback_(std::move(ready_segment));
+            lock.lock();
+        }
     }
 }
 
@@ -401,12 +425,15 @@ void WasapiCapture::FlushSegment() {
     {
         std::lock_guard<std::mutex> lock(vad_mutex_);
         const size_t min_samples = (static_cast<size_t>(vad_config_.min_segment_ms) * kTargetSampleRate) / 1000;
-        if (in_speech_ && segment_buffer_.size() >= min_samples) {
+        if (in_speech_ && segment_buffer_.size() >= min_samples &&
+            voiced_samples_ >= std::min(min_samples, size_t(kTargetSampleRate / 10))) {
             ready_segment = std::move(segment_buffer_);
         }
         segment_buffer_.clear();
         in_speech_ = false;
         silence_samples_ = 0;
+        preview_sent_ = false;
+        voiced_samples_ = 0;
     }
 
     if (!ready_segment.empty() && callback_) {

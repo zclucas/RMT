@@ -146,10 +146,8 @@ class TranslateGui {
     }
 
     _Choice(parent, name, values) {
-        box := parent.Add("ComboBox").Name(name).Height(28).MinHeight(28).Padding("7,0,23,0").SelectedIndex(0)
-        for value in values
-            box.Add("ComboBoxItem").Content(GetLang(value)).Tag(value)
-        return box.Grid_Column(1)
+        return parent.Add("ComboBox", TranslateTargetItemsXaml(values)).Name(name).Grid_Column(1)
+            .Height(28).MinHeight(28).Padding("7,0,23,0").SelectedIndex(0)
     }
 
     _Variable(grid, label, name, column := 0, tip := "") {
@@ -210,7 +208,7 @@ class TranslateGui {
 
     static _ChoiceValue(text, values) {
         for value in values
-            if (GetLang(value) == text)
+            if (value == text || GetLang(value) == text)
                 return value
         return values[1]
     }

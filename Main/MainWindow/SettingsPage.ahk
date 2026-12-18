@@ -411,6 +411,8 @@
                 if (name == "CmbLang") {
                     official := OfficialLanguages()
                     itemsXaml .= LanguageOptionXaml(it, it, official.Has(it) ? official[it].flag : "")
+                } else if (name == "TranslateTargetCon") {
+                    itemsXaml .= TranslateTargetOptionXaml(TranslateCommand.Targets[k])
                 } else if (name == "ThemePresetCon") {
                     themeList := AppThemeUtil.GetThemeList()
                     themeObj := (k >= 1 && k <= themeList.Length) ? themeList[k] : ""
@@ -925,7 +927,7 @@
                     . '<StackPanel Name="AiRemoteFields" IsEnabled="' (MainSoftData.AiProvider == "local" ? "False" : "True") '" Opacity="' (MainSoftData.AiProvider == "local" ? "0.5" : "1") '">'
                     . row(GetLang("API URL"), '<TextBox Name="AiBaseUrlCon" Width="' apiFieldWidth '" HorizontalAlignment="Left" Text="' this._XmlEsc(MainSoftData.AiApiBaseUrl) '" Height="32" MinHeight="32" Style="{StaticResource RmtSingleLineTextBox}" VerticalContentAlignment="Center" FontSize="12" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>')
                     . row(GetLang("API Key"), '<PasswordBox Name="AiApiKeyCon" Width="' apiFieldWidth '" HorizontalAlignment="Left" Password="' this._XmlEsc(MainSoftData.AiApiKey) '" Height="32" MinHeight="32" VerticalContentAlignment="Center" FontSize="12" Background="{DynamicResource InputBg}" Foreground="{DynamicResource InputText}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>')
-                    . '</StackPanel><TextBlock Name="AiLocalHint" Text="' this._XmlEsc(GetLang("本地模型免 API Key，首次使用自动下载推理组件。")) '" TextWrapping="Wrap" Margin="0,6,0,8" Foreground="{DynamicResource TextSub}" Visibility="' (MainSoftData.AiProvider == "local" ? "Visible" : "Collapsed") '"/>'
+                    . '</StackPanel><TextBlock Name="AiLocalHint" Text="' this._XmlEsc(GetLang("Ollama 支持局域网地址，API Key 可留空，自动补全 /v1 并获取模型。")) '" TextWrapping="Wrap" Margin="0,6,0,8" Foreground="{DynamicResource TextSub}" Visibility="' (MainSoftData.AiProvider == "ollama" ? "Visible" : "Collapsed") '"/>'
                     . row(GetLang("模型列表"), '<Grid HorizontalAlignment="Left"><Grid.ColumnDefinitions><ColumnDefinition Width="' optionWidth '"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><ComboBox Name="AiModelCon" IsEditable="True" Text="' this._XmlEsc(MainSoftData.AiModel) '" Height="32" MinHeight="32" VerticalContentAlignment="Center" FontSize="12" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1">' aiModelXaml '</ComboBox><Button Grid.Column="1" Name="BtnAiRefreshModels" Content="&#xE72C;" FontFamily="' iconFont '" FontSize="14" Width="32" Height="32" MinWidth="32" MinHeight="32" Padding="0" Margin="8,0,0,0" ToolTip="' this._XmlEsc(GetLang("刷新")) '"/></Grid>')
                     . cmb(GetLang("写入权限"), "AiAccessCon", aiAccessNames, MainSoftData.AiAccessMode, false, ""
                         , ["只能读取文件和配置。", "写入仅限软件目录。", "读写不限路径，可执行命令和脚本。"], 132)
@@ -943,21 +945,10 @@
             . row(GetLang("术语表"), '<StackPanel Orientation="Horizontal"><TextBlock Name="TranslateGlossarySummary" Text="' this._XmlEsc(Format(GetLang("已配置 {} 条术语"), TranslateCommand.ParseGlossary(MainSoftData.TranslateGlossary).Length)) '" Foreground="{DynamicResource TextSub}" VerticalAlignment="Center" Margin="0,0,10,0"/><Button Name="BtnTranslateGlossary" Content="&#xE70F;" FontFamily="' iconFont '" FontSize="14" Width="32" Height="32" MinWidth="32" MinHeight="32" Padding="0" ToolTip="' GetLang("编辑") '" AutomationProperties.Name="' GetLang("编辑") '"/></StackPanel>')
             . num(GetLang("翻译超时(ms)"), "EditTranslateTimeout", MainSoftData.TranslateTimeoutMs, GetLang("本地模型的翻译时限；AI翻译使用指令中的超时设置。")), "0", "", "translate")
         LoadLiveSubtitleSettings()
-        tcLangIdx := 1
-        for i, code in ["zh-TW", "zh-CN", "en", "ja", "ko"] {
-            if (code == _tcTargetLang) {
-                tcLangIdx := i
-                break
-            }
-        }
         tcAudioIdx := (_tcAudioSource == "mic" ? 2 : (_tcAudioSource == "both" ? 3 : 1))
         liveSubtitleCard := card(GetLang("实时字幕"), "&#xE7F4;",
-            cmb(GetLang("翻译引擎"), "CmbLiveSubtitleEngine", GetLangArr(["本地引擎", "云端引擎"]), (_tcCurrentEngine = TranslationCoreClient.ENGINE_CLOUD ? 2 : 1))
-            . cmb(GetLang("目标语言"), "CmbLiveSubtitleTargetLang", ["繁體中文", "简体中文", "English", "日本語", "한국어"], tcLangIdx)
+            '<TextBlock Text="' this._XmlEsc(GetLang("字幕使用「翻译」中的模型、设备、目标语言和术语表。选择 AI 通道时，识别出的文字会发送到配置的 AI 服务。")) '" TextWrapping="Wrap" Foreground="{DynamicResource TextSub}" Margin="0,0,0,8"/>'
             . cmb(GetLang("声音来源"), "CmbLiveSubtitleAudioSource", GetLangArr(["电脑声音", "麦克风", "全部接收"]), tcAudioIdx)
-            . row(GetLang("接口地址"), '<TextBox Name="EditLiveSubtitleEndpoint" Style="{StaticResource RmtSingleLineTextBox}" Text="' this._XmlEsc(_tcEndpoint) '" Width="' apiFieldWidth '" Height="32" MinHeight="32" VerticalContentAlignment="Center" FontSize="12" Background="{DynamicResource InputBg}" Foreground="{DynamicResource InputText}" CaretBrush="{DynamicResource InputText}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>')
-            . row("API Key", '<TextBox Name="EditLiveSubtitleApiKey" Style="{StaticResource RmtSingleLineTextBox}" Text="' this._XmlEsc(_tcApiKey) '" Width="' apiFieldWidth '" Height="32" MinHeight="32" VerticalContentAlignment="Center" FontSize="12" Background="{DynamicResource InputBg}" Foreground="{DynamicResource InputText}" CaretBrush="{DynamicResource InputText}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>')
-            . row(GetLang("模型名称"), '<TextBox Name="EditLiveSubtitleModel" Style="{StaticResource RmtSingleLineTextBox}" Text="' this._XmlEsc(_tcModel) '" Width="' optionWidth '" Height="32" MinHeight="32" VerticalContentAlignment="Center" FontSize="12" Background="{DynamicResource InputBg}" Foreground="{DynamicResource InputText}" CaretBrush="{DynamicResource InputText}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>')
             . num(GetLang("字幕字号"), "EditLiveSubtitleFontSize", _tcFontSize, GetLang("实时字幕悬浮窗字体大小 (10-36)。")), "0,10,0,0", "", "live_subtitle")
         yoloButtons := '<StackPanel Orientation="Horizontal">'
         trainIcon := '<TextBlock FontFamily="' iconFont '" FontSize="15" Text="&#xF7DB;" VerticalAlignment="Center"/>'
@@ -1053,13 +1044,8 @@
 
         ; ---- 事件 ----
         this._Bind("BtnSetPageReset", "Click", ObjBindMethod(this, "OnSettingPageReset"))
-        this._Bind("CmbLiveSubtitleEngine", "SelectionChanged", (*) => ApplyLiveSubtitleSettings(Integer(this.ui.Query("CmbLiveSubtitleEngine>SelectedIndex")) + 1))
-        this._Bind("CmbLiveSubtitleTargetLang", "SelectionChanged", (*) => ApplyLiveSubtitleSettings(, , , , ["zh-TW", "zh-CN", "en", "ja", "ko"][Integer(this.ui.Query("CmbLiveSubtitleTargetLang>SelectedIndex")) + 1]))
-        this._Bind("CmbLiveSubtitleAudioSource", "SelectionChanged", (*) => ApplyLiveSubtitleSettings(, , , , , ["system", "mic", "both"][Integer(this.ui.Query("CmbLiveSubtitleAudioSource>SelectedIndex")) + 1]))
-        this._Bind("EditLiveSubtitleEndpoint", "LostFocus", (*) => ApplyLiveSubtitleSettings(, this.ui.Query("EditLiveSubtitleEndpoint")))
-        this._Bind("EditLiveSubtitleApiKey", "LostFocus", (*) => ApplyLiveSubtitleSettings(, , , , , , this.ui.Query("EditLiveSubtitleApiKey")))
-        this._Bind("EditLiveSubtitleModel", "LostFocus", (*) => ApplyLiveSubtitleSettings(, , this.ui.Query("EditLiveSubtitleModel")))
-        this._Bind("EditLiveSubtitleFontSize", "LostFocus", (*) => ApplyLiveSubtitleSettings(, , , this.ui.Query("EditLiveSubtitleFontSize")))
+        this._Bind("CmbLiveSubtitleAudioSource", "SelectionChanged", (*) => ApplyLiveSubtitleSettings(, ["system", "mic", "both"][Integer(this.ui.Query("CmbLiveSubtitleAudioSource>SelectedIndex")) + 1]))
+        this._Bind("EditLiveSubtitleFontSize", "LostFocus", (*) => ApplyLiveSubtitleSettings(this.ui.Query("EditLiveSubtitleFontSize")))
         this._Bind("EditHoldFloat", "LostFocus", ObjBindMethod(this, "OnIntEdit", "HoldFloat"))
         this._Bind("EditPreIntervalFloat", "LostFocus", ObjBindMethod(this, "OnIntEdit", "PreIntervalFloat"))
         this._Bind("EditIntervalFloat", "LostFocus", ObjBindMethod(this, "OnIntEdit", "IntervalFloat"))

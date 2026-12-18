@@ -152,6 +152,104 @@ if (A_Args.Length >= 3 && A_Args[1] == "--sample-align-worker") {
 #Include WorkUtil.ahk
 #Include WorkGlobalUtil.ahk
 
+; 与 LiveSubtitleMain.cpp 共享一个 UTF-16 文本槽。独立于宏工作池，阻塞推理不会卡住主界面或采音。
+if (A_Args.Length == 4 && A_Args[1] == "--subtitle-translate") {
+    try {
+        RunSubtitleTranslation(Integer(A_Args[2]), Integer(A_Args[3]), Integer(A_Args[4]))
+        ExitApp(0)
+    } catch as err {
+        try RMTLogPlugin("LiveSubtitle", err.Message, RMT_LV_ERROR)
+        ExitApp(1)
+    }
+}
+
+; DLL 在调用线程同步返回完整前缀。窗口还没读完上一帧时跳过，不能阻塞推理。
+PublishSubtitleProgress(channel, text) {
+    if (NumGet(channel.ptr, "Int") != 6)
+        return 0
+    try {
+        value := StrGet(text, "UTF-16")
+        if (StrLen(value) < 8192) {
+            StrPut(value, channel.ptr + 4, 8192, "UTF-16")
+            NumPut("Int", 3, channel.ptr)
+        }
+    }
+    return 0
+}
+
+RunSubtitleTranslation(mapping, overlay, parent) {
+    global MainSoftData, SettingFile, SettingSection
+    SettingSection := "UserSettings"
+    MainSoftData.Lang := CfgRead(SettingFile, SettingSection, "Lang", "简中")
+    LangKeysInit()
+    channel := SharedMemory(4 + 8192 * 2, mapping)
+    stopped := () => DllCall("WaitForSingleObject", "Ptr", parent, "UInt", 0) != 258
+        || DllCall("WaitForSingleObject", "Ptr", overlay, "UInt", 0) != 258
+    ; 采音期间预加载本地翻译模型。失败时由首句的正常翻译流程报告错误。
+    try {
+        settings := TranslateCommand.Settings()
+        if (A_PtrSize == 8 && !stopped() && TranslateCommand.IsLocal(settings.Engine)) {
+            model := TranslateCommand.EngineModels[settings.Engine]
+            if TranslateEngine.HasModel(model) {
+                engine := TranslateEngine.Shared()
+                if (TranslateCommand.ResolveDevice(settings) != "GPU" || engine.HasGpu())
+                    engine.Load(model, Map("nGpuLayers", TranslateCommand.ResolveGpuLayers(settings)))
+            }
+        }
+    }
+    while !stopped() {
+        state := NumGet(channel.ptr, "Int")
+        if (state != 1 && state != 4 && state != 5) {
+            Sleep(15)
+            continue
+        }
+        progress := 0
+        try {
+            ; 每段重新读取翻译工具的目标、设备、超时、术语表及 AI 配置。
+            LoadTranslationSettings()
+            data := TranslateCommand.WithDefaultTarget(TranslateData())
+            data.Source := "固定文本"
+            data.Text := StrGet(channel.ptr + 4, "UTF-16")
+            if (state != 1) {
+                NumPut("Int", 6, channel.ptr)
+                localModel := TranslateCommand.IsLocal(TranslateCommand.Settings().Engine)
+                ; 切换到远程 AI 后跳过预览，不为同一句重复发请求。
+                if (!localModel && state == 5) {
+                    NumPut("UShort", 0, channel.ptr + 4)
+                    NumPut("Int", 2, channel.ptr)
+                    continue
+                }
+                if (localModel && A_PtrSize == 8) {
+                    engine := TranslateEngine.Shared()
+                    setter := DllCall("GetProcAddress", "Ptr", engine.hDll, "AStr", "Translate_SetProgress", "Ptr")
+                    if setter {
+                        progress := CallbackCreate(PublishSubtitleProgress.Bind(channel), "C Fast", 1)
+                        DllCall(setter, "Ptr", progress, "CDecl")
+                    }
+                }
+            }
+            output := TranslateCommand.Execute(data, (v) => v, stopped, &timedOut)
+            if (timedOut || output == "")
+                throw TranslateCommand.UserError(GetLang("请求超时"))
+        } catch as err {
+            prefix := TranslateCommand.FriendlyErrorPrefix
+            output := InStr(err.Message, prefix) == 1 ? SubStr(err.Message, StrLen(prefix) + 1)
+                : GetLang("字幕翻译失败，请检查翻译设置")
+        } finally {
+            if progress {
+                DllCall(setter, "Ptr", 0, "CDecl")
+                CallbackFree(progress)
+            }
+        }
+        while (NumGet(channel.ptr, "Int") == 3 && !stopped())
+            Sleep(5)
+        if stopped()
+            break
+        StrPut(SubStr(output, 1, 8191), channel.ptr + 4, 8192, "UTF-16")
+        NumPut("Int", 2, channel.ptr)
+    }
+}
+
 if (A_Args.Length == 4 && A_Args[1] == "--input-file") {
     RunInputFilePicker(Integer(A_Args[2]), Integer(A_Args[3]), Integer(A_Args[4]))
     ExitApp()

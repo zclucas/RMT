@@ -55,7 +55,11 @@ std::string WhisperDllAsrEngine::Transcribe(const float* pcm_16khz, size_t sampl
 
     whisper_full_params wparams = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
     wparams.language = "auto";
+    // 20 ms 一个编码帧。短段仍预留静音上下文，长音频保持完整窗口。
+    if (sample_count <= 4 * 16000 && whisper_n_audio_ctx(ctx_) >= 384)
+        wparams.audio_ctx = 384;
     wparams.no_timestamps = true;
+    wparams.suppress_nst = true;
     wparams.print_progress = false;
     wparams.print_realtime = false;
     wparams.print_timestamps = false;

@@ -37,6 +37,19 @@ NormalizeStopTipAudio(path, rootDir) {
         ? RmtPaths.Join(rootDir, "Audio\Stop.wav") : path
 }
 
+LoadTranslationSettings() {
+    global MainSoftData, SettingFile, SettingSection
+    rawTranslateTimeout := CfgRead(SettingFile, SettingSection, "TranslateTimeoutMs", 30000)
+    MainSoftData.TranslateEngine := CurrentCommandChoice(CfgRead(SettingFile, SettingSection, "TranslateEngine", "Index-Translate 2B"), TranslateCommand.Engines)
+    MainSoftData.TranslateDevice := CurrentCommandChoice(CfgRead(SettingFile, SettingSection, "TranslateDevice", "自动"), TranslateCommand.Devices)
+    MainSoftData.TranslateTarget := CurrentCommandChoice(CfgRead(SettingFile, SettingSection, "TranslateTarget", "简体中文"), TranslateCommand.Targets)
+    MainSoftData.TranslateTargetCustom := CfgRead(SettingFile, SettingSection, "TranslateTargetCustom", "")
+    MainSoftData.TranslateGlossary := JSON.stringify(TranslateCommand.ParseGlossary(CfgRead(SettingFile, SettingSection, "TranslateGlossary", "[]")), 0)
+    MainSoftData.TranslateTimeoutMs := IsInteger(rawTranslateTimeout) ? Integer(rawTranslateTimeout) : 30000
+    if (MainSoftData.TranslateTimeoutMs < 1000 || MainSoftData.TranslateTimeoutMs > 3600000)
+        MainSoftData.TranslateTimeoutMs := 30000
+}
+
 LoadMainSetting() {
     global MainSoftData, MySoftData
     global SettingSection := "UserSettings"
@@ -134,18 +147,10 @@ LoadMainSetting() {
     rawTimingTz := Trim(String(CfgRead(SettingFile, SettingSection, "TimingTimezone", "local")))
     MainSoftData.TimingTimezone := (rawTimingTz != "local" && IsInteger(rawTimingTz) && Integer(rawTimingTz) >= -12 && Integer(rawTimingTz) <= 14) ? String(Integer(rawTimingTz)) : "local"
     MainSoftData.MutiThreadNum := CfgRead(SettingFile, SettingSection, "MutiThreadNum", -1)
-    rawTranslateTimeout := CfgRead(SettingFile, SettingSection, "TranslateTimeoutMs", 30000)
     MainSoftData.YoloModel := CfgRead(SettingFile, SettingSection, "YoloModel", "")
     MainSoftData.YoloMaxDet := Yolo.ConfiguredMaxDet()
     MainSoftData.YoloDevice := Yolo.Device(CfgRead(SettingFile, SettingSection, "YoloDevice", "自动"))
-    MainSoftData.TranslateEngine := CurrentCommandChoice(CfgRead(SettingFile, SettingSection, "TranslateEngine", "Index-Translate 2B"), TranslateCommand.Engines)
-    MainSoftData.TranslateDevice := CurrentCommandChoice(CfgRead(SettingFile, SettingSection, "TranslateDevice", "自动"), TranslateCommand.Devices)
-    MainSoftData.TranslateTarget := CurrentCommandChoice(CfgRead(SettingFile, SettingSection, "TranslateTarget", "简体中文"), TranslateCommand.Targets)
-    MainSoftData.TranslateTargetCustom := CfgRead(SettingFile, SettingSection, "TranslateTargetCustom", "")
-    MainSoftData.TranslateGlossary := JSON.stringify(TranslateCommand.ParseGlossary(CfgRead(SettingFile, SettingSection, "TranslateGlossary", "[]")), 0)
-    MainSoftData.TranslateTimeoutMs := IsInteger(rawTranslateTimeout) ? Integer(rawTranslateTimeout) : 30000
-    if (MainSoftData.TranslateTimeoutMs < 1000 || MainSoftData.TranslateTimeoutMs > 3600000)
-        MainSoftData.TranslateTimeoutMs := 30000
+    LoadTranslationSettings()
     MainSoftData.DynamicCorePoolSize := CfgRead(SettingFile, SettingSection, "DynamicCorePoolSize", 2)
     MainSoftData.ElasticTimeout := CfgRead(SettingFile, SettingSection, "ElasticTimeout", 30)
     MainSoftData.MacroStopType := Integer(CfgRead(SettingFile, SettingSection, "MacroStopType", 1))

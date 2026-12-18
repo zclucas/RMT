@@ -75,6 +75,15 @@ TC_API int32_t TC_CALL TC_StartAudioCapture(int32_t audio_source, const char* as
     }
 }
 
+TC_API int32_t TC_CALL TC_StartStreamingCapture(int32_t source, const char* path, TC_TranscriptCallback callback) {
+    if (!callback) return TC_STATUS_INVALID_ARG;
+    try {
+        return static_cast<int32_t>(tc::TranslationEngineCore::Instance().StartAudioCapture(source, path, callback));
+    } catch (...) {
+        return TC_STATUS_INTERNAL_ERROR;
+    }
+}
+
 TC_API int32_t TC_CALL TC_StopAudioCapture(void) {
     try {
         return static_cast<int32_t>(tc::TranslationEngineCore::Instance().StopAudioCapture());

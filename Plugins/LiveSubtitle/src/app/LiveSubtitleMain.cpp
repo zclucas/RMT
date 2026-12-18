@@ -3,6 +3,9 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <utility>
+#include <mutex>
+#include <cwchar>
 #include <string>
 #include <vector>
 
@@ -28,11 +31,39 @@ struct AppConfig {
     std::string asrModelPath = "Plugins\\LiveSubtitle\\models\\ggml-base.bin";
 };
 
+// 与 Thread/Work.ahk 的字幕翻译进程共享匿名映射。每次仅一方持有文本槽。
+// 0 空闲，1 原文待翻译，2 译文或错误可读。句柄仅由 RMT 在创建进程时传入。
+// 流式模式另用 4 定稿请求、5 预览请求、3 中间译文可读、6 翻译中。
+struct SubtitleChannel {
+    LONG state;
+    wchar_t text[8192];
+};
+static_assert(sizeof(SubtitleChannel) == 16388);
+SubtitleChannel* g_channel = nullptr;
+HANDLE g_parent = nullptr;
+std::wstring g_pending;
+bool g_stream = false;
+bool g_partial = false;
+bool g_pendingPartial = false;
+bool g_ready = false;
+std::mutex g_pendingMutex;
+
+// 只有 ASR 线程生产，窗口线程消费。预览不得挤掉等待中的定稿。
+void TC_CALL ReceiveTranscript(const wchar_t* text, int32_t partial) {
+    std::lock_guard lock(g_pendingMutex);
+    // 很短的单词缺少上下文，等定稿，避免预览与整句意思相反。
+    if (partial && (g_ready || wcslen(text) < 4)) return;
+    g_pending = text;
+    g_pendingPartial = partial != 0;
+    g_ready = true;
+}
+
 struct SubtitleEntry {
     std::wstring source;
     std::wstring translated;
 };
 
+SubtitleEntry g_live;
 AppConfig g_config;
 std::vector<SubtitleEntry> g_history;
 size_t g_scrollOffset = 0;
@@ -88,7 +119,13 @@ void ParseCommandLine() {
         std::wstring arg = argv[i];
         auto hasNext = [&]() { return i + 1 < argc; };
 
-        if (arg == L"--engine" && hasNext()) {
+        if (arg == L"--stream") { g_stream = true; continue; }
+        if (arg == L"--rmt" && i + 2 < argc) {
+            const auto mapping = reinterpret_cast<HANDLE>(std::wcstoull(argv[++i], nullptr, 10));
+            g_parent = reinterpret_cast<HANDLE>(std::wcstoull(argv[++i], nullptr, 10));
+            g_channel = static_cast<SubtitleChannel*>(MapViewOfFile(mapping, FILE_MAP_WRITE, 0, 0, sizeof(SubtitleChannel)));
+            CloseHandle(mapping);
+        } else if (arg == L"--engine" && hasNext()) {
             int val = _wtoi(argv[++i]);
             if (val == 1) g_config.engineType = TC_ENGINE_LOCAL;
             else if (val == 2) g_config.engineType = TC_ENGINE_CLOUD;
@@ -113,31 +150,70 @@ void ParseCommandLine() {
     LocalFree(argv);
 }
 
+void AppendSubtitle(SubtitleEntry entry) {
+    g_history.push_back(std::move(entry));
+    if (g_history.size() > MAX_HISTORY_ITEMS) g_history.erase(g_history.begin());
+    g_scrollOffset = 0;
+}
+
 void PollTranslationResults(HWND hwnd) {
     if (!g_tcInitialized) return;
+    if (g_channel && WaitForSingleObject(g_parent, 0) != WAIT_TIMEOUT) {
+        DestroyWindow(hwnd);
+        return;
+    }
+    bool updated = false;
+    const LONG state = g_channel ? InterlockedCompareExchange(&g_channel->state, 0, 0) : 0;
+    if (state == 3) {
+        // 校正时不让相同的开头把已显示的译文截短。
+        if (!g_live.translated.starts_with(g_channel->text))
+            g_live.translated = g_channel->text;
+        InterlockedExchange(&g_channel->state, 6);
+        updated = true;
+    } else if (state == 2) {
+        g_channel->text[8191] = L'\0';
+        if (g_channel->text[0]) g_live.translated = g_channel->text;
+        if (!g_partial) {
+            AppendSubtitle(std::move(g_live));
+            g_live = {};
+        }
+        updated = true;
+        InterlockedExchange(&g_channel->state, 0);
+    }
 
+    // 这里只取 Whisper 原文。翻译模块在另一个进程执行，避免两套 ggml DLL 相互覆盖。
     TC_Result results[16]{};
     uint32_t count = 0;
-    bool updated = false;
-
-    for (;;) {
-        int32_t rc = TC_PollResult(results, 16, &count);
-        if (rc != TC_STATUS_OK || count == 0) break;
-
+    while (!g_stream && TC_PollResult(results, 16, &count) == TC_STATUS_OK && count) {
         for (uint32_t i = 0; i < count; ++i) {
-            if (results[i].status == TC_STATUS_OK && results[i].translated_text[0] != L'\0') {
-                SubtitleEntry entry;
-                entry.source = results[i].source_text;
-                entry.translated = results[i].translated_text;
-                g_history.push_back(std::move(entry));
-                if (g_history.size() > MAX_HISTORY_ITEMS) {
-                    g_history.erase(g_history.begin());
+            if (!g_channel) {
+                if (results[i].status == TC_STATUS_OK && results[i].translated_text[0]) {
+                    AppendSubtitle({results[i].source_text, results[i].translated_text});
+                    updated = true;
                 }
-                g_scrollOffset = 0;
-                updated = true;
+                continue;
             }
+            if (!results[i].source_text[0]) continue;
+            // 慢速翻译只保留最新待译句，避免字幕持续落后。
+            g_pending = results[i].source_text;
+            g_ready = true;
         }
         if (count < 16) break;
+    }
+    if (g_channel && InterlockedCompareExchange(&g_channel->state, 0, 0) == 0) {
+        std::lock_guard lock(g_pendingMutex);
+        if (g_ready) {
+            g_ready = false;
+            g_partial = g_pendingPartial;
+            // 句末校正期间保留已有预览，首个新词元到达后替换。
+            if (g_partial || g_pending.empty()) g_live.translated.clear();
+            g_live.source = std::exchange(g_pending, {});
+            if (!g_live.source.empty()) {
+                wcsncpy_s(g_channel->text, g_live.source.c_str(), _TRUNCATE);
+                InterlockedExchange(&g_channel->state, g_stream ? (g_partial ? 5 : 4) : 1);
+            }
+            updated = true;
+        }
     }
 
     if (updated) {
@@ -193,7 +269,9 @@ void PaintSubtitleWindow(HWND hwnd) {
     textRect.right -= 14;
     textRect.bottom -= 10;
 
-    if (g_history.empty()) {
+    const bool live = !g_live.source.empty() && g_scrollOffset == 0 &&
+                      (g_history.empty() || !g_live.translated.empty());
+    if (!live && g_history.empty()) {
         SetTextColor(memDC, RGB(110, 110, 110));
         const wchar_t* waiting = L"即時字幕已啟動，等待語音輸入...";
         DrawTextW(memDC, waiting, -1, &textRect, DT_WORDBREAK | DT_LEFT | DT_TOP | DT_NOPREFIX);
@@ -201,7 +279,7 @@ void PaintSubtitleWindow(HWND hwnd) {
         size_t idx = (g_scrollOffset < g_history.size())
                          ? (g_history.size() - 1 - g_scrollOffset)
                          : 0;
-        const SubtitleEntry& entry = g_history[idx];
+        const SubtitleEntry& entry = live ? g_live : g_history[idx];
 
         if (!entry.source.empty()) {
             if (g_fontSource) SelectObject(memDC, g_fontSource);
@@ -234,7 +312,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     switch (msg) {
         case WM_CREATE: {
             RegisterHotKey(hwnd, HOTKEY_F8_ID, 0, VK_F8);
-            SetTimer(hwnd, TIMER_POLL_ID, 100, nullptr);
+            SetTimer(hwnd, TIMER_POLL_ID, 30, nullptr);
             return 0;
         }
         case WM_TC_NOTIFY:
@@ -312,6 +390,8 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 
 int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
     ParseCommandLine();
+    if (g_parent && !g_channel) return 4;
+    g_stream = g_stream && g_channel;
     RebuildFont();
 
     const wchar_t* kClassName = L"RMTLiveSubtitleWindow";
@@ -361,21 +441,26 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
     if (initRc == TC_STATUS_OK || initRc == TC_STATUS_ALREADY_INITIALIZED) {
         g_tcInitialized = true;
 
-        TC_EngineConfig engCfg{};
-        engCfg.struct_size = sizeof(TC_EngineConfig);
-        engCfg.abi_version = TC_ABI_VERSION;
-        engCfg.engine_type = g_config.engineType;
-        engCfg.endpoint = g_config.endpoint.empty() ? nullptr : g_config.endpoint.c_str();
-        engCfg.api_key = g_config.apiKey.empty() ? nullptr : g_config.apiKey.c_str();
-        engCfg.model = g_config.model.empty() ? nullptr : g_config.model.c_str();
-        engCfg.timeout_ms = 0;
+        // 仅保留独立命令行工具的显式配置。RMT 下只读原文，不向字幕进程传入密钥。
+        if (!g_channel) {
+            TC_EngineConfig engCfg{};
+            engCfg.struct_size = sizeof(TC_EngineConfig);
+            engCfg.abi_version = TC_ABI_VERSION;
+            engCfg.engine_type = g_config.engineType;
+            engCfg.endpoint = g_config.endpoint.empty() ? nullptr : g_config.endpoint.c_str();
+            engCfg.api_key = g_config.apiKey.empty() ? nullptr : g_config.apiKey.c_str();
+            engCfg.model = g_config.model.empty() ? nullptr : g_config.model.c_str();
+            engCfg.timeout_ms = 0;
 
-        TC_ConfigureEngine(&engCfg);
-        if (!g_config.targetLang.empty()) {
-            TC_SetTargetLanguage(g_config.targetLang.c_str());
+            TC_ConfigureEngine(&engCfg);
+            if (!g_config.targetLang.empty()) {
+                TC_SetTargetLanguage(g_config.targetLang.c_str());
+            }
         }
         TC_RegisterNotifier(hwnd, WM_TC_NOTIFY);
-        const auto rc = TC_StartAudioCapture(g_config.audioSource, g_config.asrModelPath.c_str());
+        const auto rc = g_stream
+            ? TC_StartStreamingCapture(g_config.audioSource, g_config.asrModelPath.c_str(), ReceiveTranscript)
+            : TC_StartAudioCapture(g_config.audioSource, g_config.asrModelPath.c_str());
         if (rc != TC_STATUS_OK) {
             DestroyWindow(hwnd);
             return rc == TC_STATUS_INVALID_ARG ? 2 : 3;
@@ -393,5 +478,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
         DispatchMessageW(&msg);
     }
 
+    if (g_channel) UnmapViewOfFile(g_channel);
+    if (g_parent) CloseHandle(g_parent);
     return static_cast<int>(msg.wParam);
 }

@@ -9,7 +9,7 @@
 #include <stop_token>
 #include <thread>
 #include <vector>
-#include "TranslationCore/Config.h"
+#include "TranslationCore/Api.h"
 #include "TranslationCore/Types.h"
 #include "asr/IAsrEngine.h"
 #include "audio/WasapiCapture.h"
@@ -37,7 +37,7 @@ public:
     TC_Status PollResult(TC_Result* out_results, uint32_t max_count, uint32_t* out_count);
     TC_Status Cancel(uint64_t request_id);
 
-    TC_Status StartAudioCapture(int32_t audio_source, const char* asr_model_path);
+    TC_Status StartAudioCapture(int32_t audio_source, const char* asr_model_path, TC_TranscriptCallback transcript = nullptr);
     TC_Status StopAudioCapture();
 
 private:
@@ -49,7 +49,7 @@ private:
 
     void DispatcherLoop(std::stop_token stop_token);
     void WorkerLoop(std::stop_token stop_token);
-    void AsrWorkerLoop(std::stop_token stop_token);
+    void AsrWorkerLoop(std::stop_token stop_token, TC_TranscriptCallback transcript);
     std::shared_ptr<ITranslationEngine> GetEngine() const;
 
     mutable std::mutex lifecycle_mutex_;
@@ -72,7 +72,8 @@ private:
     std::unique_ptr<IAsrEngine> asr_engine_;
     std::mutex asr_queue_mutex_;
     std::condition_variable asr_queue_cv_;
-    std::deque<std::vector<float>> asr_segment_queue_;
+    struct AudioSegment { std::vector<float> samples; bool partial; };
+    std::deque<AudioSegment> asr_segment_queue_;
     std::jthread asr_thread_;
 };
 

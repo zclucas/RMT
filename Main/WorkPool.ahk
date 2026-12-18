@@ -17,6 +17,11 @@ WorkerCommand(root := RmtPaths.Script()) {
 ; 匿名共享对象仅通过显式句柄清单交给本次创建的 Worker。
 LaunchWorkerProcess(arguments, handles*) {
     exe := A_IsCompiled ? WorkerEntry() : RmtPaths.Interpreter
+    return LaunchWithHandles(exe, WorkerCommand() " " arguments, WorkerEntry(), handles*)
+}
+
+; 字幕采集与翻译也复用显式句柄继承，避免开端口或把识别文本写入磁盘。
+LaunchWithHandles(exe, cmd, entry, handles*) {
     process := DllCall("GetCurrentProcess", "ptr")
     inherited := []
     listReady := false
@@ -49,12 +54,11 @@ LaunchWorkerProcess(arguments, handles*) {
         NumPut("uint", startup.Size, startup)
         NumPut("ptr", attrs.Ptr, startup, startupSize)
         info := Buffer(A_PtrSize * 2 + 8, 0)
-        cmd := WorkerCommand() " " arguments
         for handle in inherited
             cmd .= " " handle
         cmdBuffer := Buffer((StrLen(cmd) + 1) * 2)
         StrPut(cmd, cmdBuffer, "UTF-16")
-        SplitPath(WorkerEntry(), , &workerDir)
+        SplitPath(entry, , &workerDir)
         if (!DllCall("CreateProcessW", "str", exe, "ptr", cmdBuffer, "ptr", 0, "ptr", 0
             , "int", true, "uint", 0x80000, "ptr", 0, "str", workerDir, "ptr", startup, "ptr", info))
             throw OSError()

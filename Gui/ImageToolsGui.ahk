@@ -1712,19 +1712,28 @@ class ToolImageGui {
     }
 
     OnWindowClosing(*) {
-        this.EndCanvasDrag()
-        this.ResetCutoutMask()
-        this.StopLivePreview()
+        ; 清理期间可能再次收到 XAML 关闭回调。
+        if (this.closed)
+            return
         this.closed := true
-        if (IsObject(this.samples)) {
-            this.samples.SampleMode := false
-            this.samples._SampleCleanupTemp()
-            this.samples.ui := "", this.samples.CropAction := "", this.samples := ""
+        samples := this.samples
+        this.samples := ""
+        try {
+            this.EndCanvasDrag()
+            this.ResetCutoutMask()
+            this.StopLivePreview()
+            if (IsObject(samples)) {
+                samples.SampleMode := false
+                samples._SampleCleanupTemp()
+            }
+        } finally {
+            if (IsObject(samples))
+                samples.ui := "", samples.CropAction := ""
+            if (this._ownerDisabled) {
+                try SafeGuiFromHwnd(this.OwnerHwnd).Opt("-Disabled")
+                this._ownerDisabled := false
+            }
+            this.ui := ""
         }
-        if (this._ownerDisabled) {
-            try SafeGuiFromHwnd(this.OwnerHwnd).Opt("-Disabled")
-            this._ownerDisabled := false
-        }
-        this.ui := ""
     }
 }
