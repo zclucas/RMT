@@ -51,7 +51,7 @@ public partial class AhkWpfEngine
     {
         // Engine notification after the positioned first frame is revealed.
         if (ctrlName == "Window" && (eventName == "PanelPositionReady"
-            || eventName == "MacroEditorReady" || eventName == "MacroCommand")) return;
+            || eventName == "MainWindowReady" || eventName == "MacroEditorReady" || eventName == "MacroCommand")) return;
         if (eventName == "ImageViewChanged") return;
         string eventKey = ctrlName + ":" + eventName;
         object ctrl = ctrlName == "Window" ? (object)win : FindControlByPath(ctrlName);

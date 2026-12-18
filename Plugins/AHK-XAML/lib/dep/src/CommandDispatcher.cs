@@ -37,18 +37,23 @@ public partial class AhkWpfEngine
     // 三个区域共享窗口级图标缓存。后台只读本地文件、解码并冻结位图，控件只在 UI 线程更新。
     readonly System.Collections.Generic.Dictionary<string, ImageSource> macroIcons =
         new System.Collections.Generic.Dictionary<string, ImageSource>(StringComparer.OrdinalIgnoreCase);
-    readonly System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<Image>> iconWaiters =
-        new System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<Image>>(StringComparer.OrdinalIgnoreCase);
+    readonly System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<Action<ImageSource>>> iconWaiters =
+        new System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<Action<ImageSource>>>(StringComparer.OrdinalIgnoreCase);
 
     void RequestMacroIcon(Image icon, string path)
     {
+        RequestIconSource(path, source => icon.Source = source);
+    }
+
+    void RequestIconSource(string path, Action<ImageSource> apply)
+    {
         if (string.IsNullOrEmpty(path)) return;
         ImageSource source;
-        if (macroIcons.TryGetValue(path, out source)) { icon.Source = source; return; }
-        System.Collections.Generic.List<Image> targets;
-        if (iconWaiters.TryGetValue(path, out targets)) { targets.Add(icon); return; }
-        iconWaiters[path] = new System.Collections.Generic.List<Image> { icon };
-        var dispatcher = icon.Dispatcher;
+        if (macroIcons.TryGetValue(path, out source)) { apply(source); return; }
+        System.Collections.Generic.List<Action<ImageSource>> targets;
+        if (iconWaiters.TryGetValue(path, out targets)) { targets.Add(apply); return; }
+        iconWaiters[path] = new System.Collections.Generic.List<Action<ImageSource>> { apply };
+        var dispatcher = win.Dispatcher;
         System.Threading.ThreadPool.QueueUserWorkItem(_ =>
         {
             ImageSource decoded = null;
@@ -70,11 +75,11 @@ public partial class AhkWpfEngine
             if (dispatcher.HasShutdownStarted) return;
             dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() =>
             {
-                System.Collections.Generic.List<Image> waiting;
+                System.Collections.Generic.List<Action<ImageSource>> waiting;
                 if (!iconWaiters.TryGetValue(path, out waiting)) return;
                 iconWaiters.Remove(path);
                 macroIcons[path] = decoded;
-                foreach (var target in waiting) target.Source = decoded;
+                foreach (var target in waiting) target(decoded);
             }));
         });
     }
@@ -2655,7 +2660,7 @@ public partial class AhkWpfEngine
                 // Epic5 虚拟列表命令（只加不改既有契约；ListBox 守卫，实现见文件尾 VirtualListHost 类）
                 else if (parts[1].StartsWith("VL_") && ctrl is ListBox)
                 {
-                    VirtualListHost.Dispatch(win, winId, (ListBox)ctrl, parts[1], parts[2], t => SendToAhk(t));
+                    VirtualListHost.Dispatch(win, winId, (ListBox)ctrl, parts[1], parts[2], t => SendToAhk(t), RequestIconSource);
                 }
                 // 取色器（Picker）：预览渲染在 daemon 进程内本地驱动，零 IPC（确认时 AHK 本地读坐标+颜色）
                 // parts[2] = "GridN|CellSize"（DIP），缺省 9|12

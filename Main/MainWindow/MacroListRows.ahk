@@ -415,7 +415,7 @@
             x .= '<ItemsControl ItemsSource="{Binding EditPreview.Icons}" Visibility="{Binding EditPreview.IconsVis}" HorizontalAlignment="Center">'
                 . '<ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>'
                 . '<ItemsControl.ItemTemplate><DataTemplate><Grid Width="20" Height="20" Margin="0,0,4,0">'
-                . '<Image Source="{Binding Path}" Visibility="{Binding ImageVis}"/>'
+                . '<Image Source="{Binding Bitmap}" Visibility="{Binding ImageVis}"/>'
                 . '<TextBlock Text="&#xE713;" Visibility="{Binding FallbackVis}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18" VerticalAlignment="Center"/>'
                 . '</Grid></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>'
         } else {

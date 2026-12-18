@@ -782,7 +782,7 @@ RmtThankImageValid(path, minWidth := 1, minHeight := 1) {
 }
 
 ; 本地已有则直接用；缺图时下载一次 Sponsor.zip，再提取所需图片。
-EnsureSponsorLogo(logo) {
+EnsureSponsorLogo(logo, allowDownload := true) {
     static bundleReady := false, busy := false, retryAfter := 0
     name := SponsorLogoFileName(logo)
     if (name == "")
@@ -798,7 +798,7 @@ EnsureSponsorLogo(logo) {
     }
     if (RmtThankImageValid(path))
         return path
-    if (busy || (!bundleReady && A_TickCount < retryAfter))
+    if (!allowDownload || busy || (!bundleReady && A_TickCount < retryAfter))
         return ""
     busy := true
     try {

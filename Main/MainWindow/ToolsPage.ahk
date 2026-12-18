@@ -22,7 +22,7 @@
             mLeft := parts.Length >= 1 ? Trim(parts[1]) : "0"
             mRight := parts.Length >= 3 ? Trim(parts[3]) : "0"
             cardGap := mLeft ",0," mRight ",12"
-            return '<Border Margin="' cardGap '" Background="{DynamicResource ControlBg}" BorderBrush="{DynamicResource ControlBorder}" TextElement.Foreground="{DynamicResource TextMain}" BorderThickness="1" CornerRadius="{DynamicResource CardRadius}" Padding="0">'
+            return '<Border ' ns ' Margin="' cardGap '" Background="{DynamicResource ControlBg}" BorderBrush="{DynamicResource ControlBorder}" TextElement.Foreground="{DynamicResource TextMain}" BorderThickness="1" CornerRadius="{DynamicResource CardRadius}" Padding="0">'
                 . '<Grid><Grid.RowDefinitions><RowDefinition Height="36"/><RowDefinition Height="*"/></Grid.RowDefinitions>'
                 . '<Border Background="{DynamicResource FoldHeaderBg}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="0,0,0,1" CornerRadius="{DynamicResource CardHeaderRadius}" Padding="12,0"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel Orientation="Horizontal" VerticalAlignment="Center">' glyphXaml '<TextBlock Text="' this._XmlEsc(title) '" FontWeight="SemiBold" FontSize="13" Foreground="{DynamicResource TextMain}" VerticalAlignment="Center"/></StackPanel><StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">' headerRight '</StackPanel></Grid></Border>'
                 . '<Grid Grid.Row="1" Margin="12,8,12,8">' body '</Grid></Grid></Border>'
@@ -38,7 +38,7 @@
         toolBtn(name, glyph, text, tip := "") {
             tipXaml := tip == "" ? "" : ' ToolTip="' this._XmlEsc(tip) '"'
             ; 固定宽度改为最小宽度：格子变宽时按钮跟着铺满，窄屏由 AdaptiveUniform 减列。
-            return '<Button Name="' name '" Style="{StaticResource ToolTileBtn}"' tipXaml ' MinWidth="120" Height="80" MinHeight="80" Padding="10,8" Margin="4" HorizontalAlignment="Stretch" Cursor="Hand">'
+            return '<Button Name="' name '" Style="{DynamicResource ToolTileBtn}"' tipXaml ' MinWidth="120" Height="80" MinHeight="80" Padding="10,8" Margin="4" HorizontalAlignment="Stretch" Cursor="Hand">'
                 . '<StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"><TextBlock Text="' glyph '" FontFamily="' iconFont '" FontSize="32" HorizontalAlignment="Center" Margin="0,0,0,6"/><TextBlock Text="' this._XmlEsc(text) '" TextWrapping="Wrap" TextAlignment="Center"/></StackPanel></Button>'
         }
 
@@ -84,10 +84,14 @@
 
         ; 卡片本身也走引擎 AdaptiveColumns：宽屏多列瀑布流，窄屏自动单列。
         toolCards := card(GetLang("监视"), "&#xE7B3;", monitorBody)
-            . card(GetLang("软件"), "&#xE8A5;", softwareBody)
-            . card(GetLang("文本"), "&#xEF60;", textBody)
-            . card(GetLang("图片"), "&#xE8B9;", imageBody)
-            . card(GetLang("通用"), "&#xE713;", generalBody)
+        ; 监视控件与采集计时器先就绪。剩余卡片一起添加后再做多列排版。
+        this._pendingToolCards := []
+        for body in [card(GetLang("软件"), "&#xE8A5;", softwareBody)
+            , card(GetLang("文本"), "&#xEF60;", textBody)
+            , card(GetLang("图片"), "&#xE8B9;", imageBody)
+            , card(GetLang("通用"), "&#xE713;", generalBody)]
+            this._pendingToolCards.Push({ControlName:"ToolAdaptive_1", PropertyName:"AddXamlItem"
+                , Value:body})
         ; 与外框贴齐：不再额外垫边；卡片间距仍由 cardGap 负责。
         toolXaml := '<StackPanel ' ns ' Margin="0" TextElement.Foreground="{DynamicResource TextMain}"><StackPanel.Resources>'
             . '<Style x:Key="ToolTileBtn" TargetType="Button">'
@@ -107,37 +111,8 @@
             . '</StackPanel.Resources>'
             . '<Grid Name="ToolAdaptive_1" VerticalAlignment="Top" HorizontalAlignment="Stretch" Margin="0">' toolCards '</Grid></StackPanel>'
         Add(toolXaml)
-        ; 卡片分栏：最小列宽 360，间距 18，最多 3 列。
-        this.ui.Update("ToolAdaptive_1", "AdaptiveColumns", "360|18|3|0")
-        for ui, spec in this._toolUniformSpecs
-            this.ui.Update("ToolUniform_" ui, "AdaptiveUniform", spec)
-        if (!A_IsCompiled) {
-            Add(this._FluentPickerXaml())
-            this._InitFluentPicker()
-        }
-        this._Bind("BtnFileCheck", "Click", (*) => SelfCheckMissingFiles())
-        this._Bind("BtnToolUpdate", "Click", (*) => RmtUpdate.Check(false, this.ui.wpfHwnd))
-        this._Bind("BtnToolBugFeedback", "Click", (*) => FeedbackGui.ShowGui("bug"))
-        this._Bind("BtnToolFeatureRequest", "Click", (*) => FeedbackGui.ShowGui("idea"))
-        this._Bind("BtnToolShareRepo", "Click", (*) => Run("https://forum.ruomengtu.com/c/share/61"))
+        this.ui.Update("ToolUniform_1", "AdaptiveUniform", this._toolUniformSpecs[1])
         this._Bind("ChkToolCheck", "Click", OnToolCheckHotkey)
-        this._Bind("BtnTextShot", "Click", OnToolTextFilterScreenShot)
-        this._Bind("BtnTextImage", "Click", OnToolTextFilterSelectImage)
-        this._Bind("BtnTranslateShot", "Click", (*) => StartToolTextCapture(ToolTranslateText))
-        this._Bind("BtnTranslateImage", "Click", (*) => ReadToolImageText(ToolTranslateText))
-        this._Bind("BtnTextTranslate", "Click", (*) => ToolTextTranslateGui.ShowGui())
-        this._Bind("BtnLiveSubtitle", "Click", (*) => ToggleSubtitleOverlay())
-        this._Bind("BtnTextDiff", "Click", (*) => ToolTextDiffGui.ShowGui())
-        this._Bind("BtnImageCompress", "Click", (*) => ToolImageGui.ShowGui("compress"))
-        this._Bind("BtnImageEditor", "Click", (*) => ToolImageGui.ShowGui("editor"))
-        this._Bind("BtnToolScreenshot", "Click", OnToolScreenShot)
-        this._Bind("BtnToolFreePaste", "Click", OnToolFreePaste)
-        this._Bind("BtnFileManage", "Click", (*) => ToolFileGui.ShowGui())
-        this._Bind("BtnDiskClean", "Click", (*) => ToolDiskGui.ShowGui())
-        this._Bind("BtnQrDecode", "Click", (*) => ToolQrGui.ShowGui("decode"))
-        this._Bind("BtnQrGenerate", "Click", (*) => ToolQrGui.ShowGui("generate"))
-        this._Bind("BtnStt", "Click", (*) => SttGui.ShowGui())
-
         UIControls.ToolCheck := CtrlAdapter("ChkToolCheck", this.ui, "IsChecked")
         MainSoftData.ToolMousePosCtrl := CtrlAdapter("TxtMousePos", this.ui, "Text")
         MainSoftData.ToolMouseWinPosCtrl := CtrlAdapter("TxtWinPos", this.ui, "Text")
@@ -156,4 +131,42 @@
         this.ui.Update("ChkToolCheck", "IsChecked", MainSoftData.IsToolCheck ? "True" : "False")
         ; 配置恢复为开启时也启动采集，不能只恢复开关外观。
         SetTimer(SetToolCheckInfo, MainSoftData.IsToolCheck ? 100 : 0)
+    }
+
+    _LoadToolCards() {
+        updates := this._pendingToolCards
+        this._pendingToolCards := ""
+        updates.Push({ControlName:"ToolAdaptive_1", PropertyName:"AdaptiveColumns", Value:"360|18|3|0"})
+        for i, spec in this._toolUniformSpecs
+            if (i > 1)
+                updates.Push({ControlName:"ToolUniform_" i, PropertyName:"AdaptiveUniform", Value:spec})
+        this.ui.BatchUpdate(updates)
+        this._Bind("BtnFileCheck", "Click", (*) => SelfCheckMissingFiles())
+        this._Bind("BtnToolUpdate", "Click", (*) => RmtUpdate.Check(false, this.ui.wpfHwnd))
+        this._Bind("BtnToolBugFeedback", "Click", (*) => FeedbackGui.ShowGui("bug"))
+        this._Bind("BtnToolFeatureRequest", "Click", (*) => FeedbackGui.ShowGui("idea"))
+        this._Bind("BtnToolShareRepo", "Click", (*) => Run("https://forum.ruomengtu.com/c/share/61"))
+        this._Bind("BtnTextShot", "Click", OnToolTextFilterScreenShot)
+        this._Bind("BtnTextImage", "Click", OnToolTextFilterSelectImage)
+        this._Bind("BtnTranslateShot", "Click", (*) => StartToolTextCapture(ToolTranslateText))
+        this._Bind("BtnTranslateImage", "Click", (*) => ReadToolImageText(ToolTranslateText))
+        this._Bind("BtnTextTranslate", "Click", (*) => ToolTextTranslateGui.ShowGui())
+        this._Bind("BtnLiveSubtitle", "Click", (*) => ToggleSubtitleOverlay())
+        this._Bind("BtnTextDiff", "Click", (*) => ToolTextDiffGui.ShowGui())
+        this._Bind("BtnImageCompress", "Click", (*) => ToolImageGui.ShowGui("compress"))
+        this._Bind("BtnImageEditor", "Click", (*) => ToolImageGui.ShowGui("editor"))
+        this._Bind("BtnToolScreenshot", "Click", OnToolScreenShot)
+        this._Bind("BtnToolFreePaste", "Click", OnToolFreePaste)
+        this._Bind("BtnFileManage", "Click", (*) => ToolFileGui.ShowGui())
+        this._Bind("BtnDiskClean", "Click", (*) => ToolDiskGui.ShowGui())
+        this._Bind("BtnQrDecode", "Click", (*) => ToolQrGui.ShowGui("decode"))
+        this._Bind("BtnQrGenerate", "Click", (*) => ToolQrGui.ShowGui("generate"))
+        this._Bind("BtnStt", "Click", (*) => SttGui.ShowGui())
+        this._pendingFluentPicker := !A_IsCompiled
+    }
+
+    _LoadToolPicker() {
+        this._pendingFluentPicker := false
+        this.ui.Update("Panel_" GetTableIndexByID("Tool"), "AddXamlItem", this._FluentPickerXaml())
+        this._InitFluentPicker()
     }

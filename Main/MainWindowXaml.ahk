@@ -222,7 +222,7 @@ class MainWin {
         XamlUiDiag("main recovery complete hwnd=" ui.wpfHwnd, "MainWin")
     }
 
-    BuildAndShow(windowPos := unset, maximized := false, initialTab := 0, deferOtherTabs := false) {
+    BuildAndShow(windowPos := unset, maximized := false, initialTab := 0) {
         this._EnsureRestartBaseline()
         this._InitUseVirtual()
         this._RestoreSidePanelState()
@@ -231,8 +231,15 @@ class MainWin {
             if (savedW > 0)
                 this.aiPanelW := this._ClampAiPanelW(savedW)
         }
+        this._PauseTabPreload()
+        this._pendingToolCards := ""
+        this._pendingFluentPicker := false
+        this._preloadBusy := false
+        this._pendingSettings := Map()
+        this._thankReady := false
+        this._thankSponsorKey := ""
         this.closed := false
-        this._hwndReadyDone := false
+        this._revealDone := false
         this._macroGroupSignatures := Map()
         title := "RMTv" RMT_VERSION
         titleHeight := XAMLHost.GetTitleBarHeight()
@@ -430,12 +437,17 @@ class MainWin {
                     .Tag(tableItem.Symbol)
                     .Margin("0").UseLayoutRounding("False").SnapsToDevicePixels("True").Panel_ZIndex(1)
                     .VirtualizingPanel_IsVirtualizing("True").VirtualizingPanel_VirtualizationMode("Standard")
-                    .VirtualizingPanel_CacheLength("2,2").VirtualizingPanel_CacheLengthUnit("Page")
+                    .SetProp("VirtualizingPanel.ScrollUnit", "Pixel").SetProp("ScrollViewer.CanContentScroll", "True")
+                    .VirtualizingPanel_CacheLength("0.25,0.5").VirtualizingPanel_CacheLengthUnit("Page")
                 ; 吸顶折叠头 overlay（sticky header）：滚动时当前模块头钉在列表顶部。
                 ; Stretch 与 ListBoxItem 一致；右侧 Margin 由 VirtualList 按滚动条可见性同步（避免比视口宽一截导致整行右偏）。
-                vg.Add("ContentControl").Name("VLSticky_" idx).Grid_Column(0).VerticalAlignment("Top").HorizontalAlignment("Stretch")
+                sticky := vg.Add("ContentControl").Name("VLSticky_" idx).Grid_Column(0).VerticalAlignment("Top").HorizontalAlignment("Stretch")
                     .HorizontalContentAlignment("Stretch").VerticalContentAlignment("Stretch")
                     .Visibility("Collapsed").Margin("0").UseLayoutRounding("False").SnapsToDevicePixels("True").Panel_ZIndex(1)
+                ; 模块头的上边距和圆角也要遮住下方滚动的行，右侧仍让出滚动条。
+                sticky.Add("ContentControl.Template").Add("ControlTemplate").TargetType("ContentControl")
+                    .Add("Border").Background("{DynamicResource BgColor}").SnapsToDevicePixels("True")
+                    .Add("ContentPresenter").SetProp("ContentSource", "Content").HorizontalAlignment("Stretch")
                 ; 收起时只保留展开按钮，首次展开按当前模式创建侧栏。
                 if (this.aiAssistOpen && idx == MainSoftData.TableIndex) {
                     this._BuildAiAssistPanel(vg, idx)
@@ -724,6 +736,7 @@ class MainWin {
         ; ---- 壳级事件（初始 XAML 内，经 eventBindings 绑定） ----
         this.ui.OnEvent("Window", "Closing", ObjBindMethod(this, "OnWindowClosing"))
         this.ui.OnEvent("Window", "LoadedHwnd", ObjBindMethod(this, "OnWindowLoad"))
+        this.ui.OnEvent("Window", "MainWindowReady", ObjBindMethod(this, "_AfterReveal", this.ui))
         ; 拖动/缩放后防抖写入 LastWinPos，避免只依赖退出路径（崩溃/强杀时也能留下最近几何）
         if (!this.HasOwnProp("_saveWinPosTimer"))
             this._saveWinPosTimer := ObjBindMethod(this, "_SaveWinPosDebounced")
@@ -791,13 +804,15 @@ class MainWin {
         ; 底栏指标上的悬停与点击不在这里绑：引擎自己接管容器事件（StatusBarHost.cs），
         ; 省掉「事件回 AHK → SetTimer 转回引擎」这一圈
 
+        ; 拖动分割条或逻辑树时再按需开启窗口级鼠标回传。
+        this.ui.SetWindowMouseMove(false)
         this._vl := VirtualListHost(this.ui)
         this.LoadLeftBarValues()
         this._startHidden := MainSoftData.HasProp("IsMinStart") && MainSoftData.IsMinStart
         this.ui._startHidden := this._startHidden
         ; ===== 先填充内容（Show 前入队，LoadedHwnd 时一次刷入），填充完再显示，避免空壳闪烁 =====
         try {
-            this.PopulateAll(deferOtherTabs)
+            this.PopulateAll()
         } catch as e {
             XamlUiDiag("PopulateAll 异常: " e.Message " @ " e.File ":" e.Line "`n" e.Stack, "MainWin", RMT_LV_ERROR)
         }
@@ -810,23 +825,11 @@ class MainWin {
         this.ui.asyncCreate := true
         this.ui.Show()
 
-        ; 句柄由引擎异步回传（Window.LoadedHwnd）。这里不再 Sleep 轮询等待：
-        ; 主线程直接回落到启动链（PluginInit / 热键绑定与引擎建窗并行），
-        ; 句柄到达后由 OnWindowLoad 接着做依赖句柄的收尾。
-        ; 极快情况下句柄已经就绪，就地补一次，省掉一轮回调。
-        if (this.ui.wpfHwnd)
-            this._AfterHwndReady()
     }
 
-    ; 句柄可用后的收尾。OnWindowLoad 回调与 BuildAndShow 尾段都会走到，内部去重。
+    ; 首帧显示后再启动依赖句柄的服务。
     _AfterHwndReady() {
-        if (this.HasOwnProp("_hwndReadyDone") && this._hwndReadyDone)
-            return
-        this._hwndReadyDone := true
         SetTimer(ObjBindMethod(this, "_StartStatusBar"), -1000)
-        ; 首帧后分开准备常用页，不提前加载外部资源或触发 Ollama 探测。
-        SetTimer(ObjBindMethod(this, "_PrepareTab", this.ui, "Tool"), -180)
-        SetTimer(ObjBindMethod(this, "_PrepareTab", this.ui, "Setting"), -450)
         XamlUiDiag("MainWin hwnd=" this.ui.wpfHwnd, "MainWin")
         this._BindGlobalSearchHotkey()
         ; AI 输入框的 OLE 拖放目标需多个页签各两次同步 IPC（实测 350ms）。
@@ -855,20 +858,7 @@ class MainWin {
             try this.ui.Update(item.ControlName, item.PropertyName, item.Value)
     }
 
-    _PrepareTab(ui, symbol) {
-        if (this.closed || this.ui != ui || !ui.wpfHwnd || !DllCall("IsWindowVisible", "Ptr", ui.wpfHwnd))
-            return
-        if (symbol == "Setting" && MainSoftData.AiProvider == "ollama")
-            return
-        for idx in this._tabOrder {
-            if (MySoftData.TableInfo[idx].Symbol == symbol) {
-                this._EnsureTabBuilt(idx)
-                return
-            }
-        }
-    }
-
-    PopulateAll(deferOtherTabs := false) {
+    PopulateAll() {
         this._tabBuilders := Map(
             GetTableIndexByID("Tool"), "BuildToolTab",
             GetTableIndexByID("Setting"), "BuildSettingTab",
@@ -876,21 +866,87 @@ class MainWin {
             GetTableIndexByID("Reward"), "BuildRewardTab",
             GetTableIndexByID("Thank"), "BuildThankTab")
         this._builtTabs := Map()
-        ; 鼠标信息采集开启时，计时器需要工具页控件。其他情况首次切页或按快捷键时再建。
-        toolTab := GetTableIndexByID("Tool")
-        rewardTab := GetTableIndexByID("Reward")
-        for idx in this._tabBuilders {
-            if (idx != rewardTab && (!deferOtherTabs || (idx == toolTab && MainSoftData.IsToolCheck)))
-                this._EnsureTabBuilt(idx)
-        }
-        ; 惰性渲染：只渲染当前 tab（旧路径全量渲染 7 tab 是启动 1.3s 的主因），切 tab 时由 OnTabChanged 补渲染
+        ; 鼠标采集依赖工具页控件，其他可见页等首帧显示后逐个创建。
+        if (MainSoftData.IsToolCheck)
+            this._EnsureTabBuilt(GetTableIndexByID("Tool"))
         this._renderedTabs := Map()
         cur := MainSoftData.TableIndex
         this._EnsureTabBuilt(cur)
-        this._renderedTabs[cur] := true
-        this.RenderTab(MySoftData.TableInfo[cur])
+        this._RenderTabOnce(cur)
         ; 启动不默认选中第一条宏，等用户点选
         ; AI 预置对话改为首次打开侧栏/切到 AI 时惰性注入，避免启动与首展卡顿
+    }
+
+    _RenderTabOnce(idx) {
+        if (this._renderedTabs.Has(idx))
+            return
+        this._renderedTabs[idx] := true
+        try this.ui.RunEditorRefresh(ObjBindMethod(this, "RenderTab"), MySoftData.TableInfo[idx])
+        catch as e {
+            this._renderedTabs.Delete(idx)
+            throw e
+        }
+    }
+
+    _PauseTabPreload() {
+        if (this.HasOwnProp("_tabPreload"))
+            SetTimer(this.DeleteProp("_tabPreload"), 0)
+    }
+
+    _QueueTabPreload(delay := 80) {
+        if (this.closed || !this._revealDone || this.HasOwnProp("_tabPreload"))
+            return
+        this._tabPreload := ObjBindMethod(this, "_PreloadNextTab", this.ui)
+        SetTimer(this._tabPreload, -delay)
+    }
+
+    ; 主菜单和设置子页共用一个定时器。只填充内容，不改变选中项或触发切页操作。
+    _PreloadNextTab(ui) {
+        if (this.closed || this.ui != ui)
+            return
+        this.DeleteProp("_tabPreload")
+        ; 同步桥接期间 AHK 仍可响应切页，避免切页重新排入的定时器嵌套建页。
+        if (this._preloadBusy) {
+            this._QueueTabPreload()
+            return
+        }
+        this._preloadBusy := true
+        try {
+            settings := this._pendingSettings.Count && !this._settingSearchActive
+            if (settings && MainSoftData.TableIndex == GetTableIndexByID("Setting"))
+                this._PreloadSettingPage()
+            else if (IsObject(this._pendingToolCards))
+                this._LoadToolCards()
+            else if (this._pendingFluentPicker && MainSoftData.TableIndex == GetTableIndexByID("Tool"))
+                this._LoadToolPicker()
+            else {
+                for idx in this._tabOrder {
+                    if (this._renderedTabs.Has(idx))
+                        continue
+                    ; Ollama 探测只在用户主动进入设置时启动。
+                    if (MySoftData.TableInfo[idx].Symbol == "Setting" && MainSoftData.AiProvider == "ollama")
+                        continue
+                    this._EnsureTabBuilt(idx)
+                    if (this.closed || this.ui != ui)
+                        return
+                    this._RenderTabOnce(idx)
+                    this._QueueTabPreload(48)
+                    return
+                }
+                if (settings)
+                    this._PreloadSettingPage()
+                else if (this._pendingFluentPicker)
+                    this._LoadToolPicker()
+                else
+                    return
+            }
+            this._QueueTabPreload(48)
+        } catch as e {
+            XamlUiDiag("主菜单预加载异常: " e.Message " @ " e.Line, "MainWin", RMT_LV_ERROR)
+        } finally {
+            if (this.ui == ui)
+                this._preloadBusy := false
+        }
     }
 
     ; 按需构建页签内容（幂等）。未登记构建函数的页签（普通宏表）直接跳过。
@@ -942,28 +998,22 @@ class MainWin {
                 ApplyLastWinPos(this.ui.wpfHwnd)
         }
         this.ui.asyncUpdate := wasAsync
-        try SetTimer(ObjBindMethod(this, "_AfterReveal"), -60)
+        ; 兼容未回传 MainWindowReady 的旧引擎。
+        if (!this._revealDone)
+            SetTimer(ObjBindMethod(this, "_AfterReveal", this.ui), -1500)
     }
 
-    ; 揭盖后的首批界面收尾（原 OnWindowLoad 内容）
-    _AfterReveal() {
+    _AfterReveal(ui, *) {
+        if (this.closed || this.ui != ui || this._revealDone || !ui.wpfHwnd)
+            return
+        this._revealDone := true
+        this._QueueTabPreload(300)
         try {
-            ; 首帧已使用配置配色，避免 Loaded 再次应用基础主题造成闪烁。
-            this.LoadLeftBarValues()
-            ; 主窗绑着 Window/PreviewMouseMove，只为拖 AI 分割条时取 DragCoords。
-            ; 默认关掉，按下分割条时再开（见 SetWindowMouseMove）：否则鼠标在窗口里划过
-            ; 就是每秒六十来条全量状态回传。侧栏逻辑树的拖拽也复用这同一个开关。
-            this.ui.SetWindowMouseMove(false)
-            ; 句柄回传（LoadedHwnd）：补做依赖句柄的收尾（AI 输入框拖放目标等）
             this._AfterHwndReady()
             ; 几何已在 LoadedHwnd（揭盖前）套好；这里只按最终视口重测列表。
-            if (IsObject(this.ui) && this.ui.wpfHwnd) {
-                try {
-                    t := MainSoftData.TableIndex
-                    if (t >= 1 && IsObject(this._vl))
-                        this._vl.Relayout(t)
-                }
-            }
+            t := MainSoftData.TableIndex
+            if (t >= 1 && IsObject(this._vl))
+                this._vl.Relayout(t)
         } catch as e {
             XamlUiDiag("MainWin OnWindowLoad err: " e.Message, "MainWin", RMT_LV_ERROR)
         }
@@ -986,6 +1036,7 @@ class MainWin {
     }
 
     OnWindowClosing(state, ctrl, event) {
+        this._PauseTabPreload()
         try SaveCurWinPos(true)
         this._UnbindGlobalSearchHotkey()
         this._StopStatusBar()
@@ -1062,18 +1113,18 @@ class MainWin {
         FeedbackDiagnostics.Record("切换主界面-" FeedbackDiagnostics.TableLabel(MySoftData.TableInfo[idx]) "页签")
         this.HideSideDebugTools()
         MainSoftData.TableIndex := idx
-        ; 惰性构建：首次切到某个页签才生成它的内容（启动时只建当前页签）
+        ; 用户主动切页优先于尚未执行的预加载。
+        this._PauseTabPreload()
         this._EnsureTabBuilt(idx)
         if (this.aiAssistOpen && this._useVirtual.Has(idx))
             this._EnsureAiPanel(idx)
         try MainSoftData.TabCtrl._value := idx
         OnTabValueChanged()
-        ; 惰性渲染：该 tab 尚未构建过则首次切换时渲染（启动只渲染当前 tab）
         firstRender := !this._renderedTabs.Has(idx)
-        if (firstRender) {
-            this._renderedTabs[idx] := true
-            this.ui.RunEditorRefresh(ObjBindMethod(this, "RenderTab"), MySoftData.TableInfo[idx])
-        }
+        this._RenderTabOnce(idx)
+        if (MySoftData.TableInfo[idx].Symbol == "Thank")
+            this.ApplyThankSponsors()
+        this._QueueTabPreload(IsObject(this._pendingToolCards) ? 16 : 150)
         nav := this._pendingMacroNav
         this._pendingMacroNav := ""
         if (IsObject(nav) && nav.tab == idx && nav.idx >= 1) {
