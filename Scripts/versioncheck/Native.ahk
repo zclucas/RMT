@@ -105,10 +105,54 @@ try {
         }
     }
     FileAppend(JSON.stringify(Map("choices",choices,"modes",modes),0), A_Args[1] "\native-" (A_PtrSize * 8) ".json","UTF-8-RAW")
+    ; 时间单独取本地墙钟的秒边界，避免用 UnixNow 自证。MCP 快照另行比对。
+    profiles := Map()
+    languages := Map("简中","")
+    loop files "Lang\*.txt"
+        languages[StrReplace(A_LoopFileName,".txt")] := A_LoopFileFullPath
+    for lang, path in languages {
+        MainSoftData.Lang := lang
+        LangKeyMap := path == "" ? Map() : ReadLanguageFile(path)
+        for engine in [1,2] {
+            MainSoftData.SearchImageType := engine
+            start := DateDiff(A_Now, "19700101000000", "Seconds") * 1000
+            values := Map()
+            for cls in [SearchData, SearchComboData, SearchAllData, ExVariableData, ScreenShotData,
+                WaitData, TimingData, BlockCommentData, OutputData, CompareData, WindowInfoData,
+                WindowManageData, AiDecisionData, BrowserData, ControlInfoData, HttpRequestData,
+                TranslateData, WindowControlData, PromptData] {
+                instance := cls()
+                values[instance.__Class] := ExportVersionDefaults(instance)
+            }
+            finish := DateDiff(A_Now, "19700101000000", "Seconds") * 1000 + 999
+            block := BlockCommentData()
+            block.Title := "区块注释"
+            if BlockCommentData.DisplayTitle(block) !== GetLang("区块注释")
+                throw Error("BlockCommentData.DisplayTitle " lang)
+            profiles[lang "/" engine] := Map("values",values,"start",start,"finish",finish,
+                "width",A_ScreenWidth,"height",A_ScreenHeight)
+        }
+    }
+    FileAppend(JSON.stringify(profiles,0), A_Args[1] "\defaults-" (A_PtrSize * 8) ".json","UTF-8-RAW")
     FileAppend("PASS","*")
     ExitApp(0)
 } catch as err {
     FileAppend(err.Message " " err.Extra " " err.Stack,"*","UTF-8")
     ExitApp(1)
+}
+; JSON 库不直接序列化自定义类，只保留构造器写入的属性。
+ExportVersionDefaults(value) {
+    if !IsObject(value)
+        return value
+    if value is Array {
+        items := []
+        for item in value
+            items.Push(ExportVersionDefaults(item))
+        return items
+    }
+    fields := Map()
+    for key, item in value is Map ? value : value.OwnProps()
+        fields[key] := ExportVersionDefaults(item)
+    return fields
 }
 #Include ..\..\RMT.ahk

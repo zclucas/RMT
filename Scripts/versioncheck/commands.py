@@ -70,7 +70,11 @@ def inventory(run):
 
 def parameters(run, mcp):
     classes = load(run / "classes.json")
-    catalog = load(mcp / "src/RMTMcps.Core/rmt-current.json")["commands"]
+    from versioncheck.dynamic import DynamicDefaults
+
+    source = load(mcp / "src/RMTMcps.Core/rmt-current.json")
+    catalog = source["commands"]
+    dynamic = DynamicDefaults(run, source)
     kb = read(next(Path("Docs/Knowledge").glob("13-*.md")))
     sections = {}
     cls = None
@@ -93,16 +97,23 @@ def parameters(run, mcp):
                       f"知识库第 {previous[0]}、{n} 行字段重复或冲突 {cls}.{key}")
             table[key] = entry
     errors = [f"注册目录差异 {x}" for x in classes.keys() ^ catalog.keys()]
+    for owner in {cls for cls, _ in dynamic.snapshot} - set(classes.values()):
+        errors.append(f"动态初值对应配置类未注册 {owner}")
     rows = [["指令","配置类","参数","MCP 默认值","知识库初值","知识库行号","说明","判定"]]
     for name, entry in catalog.items():
         cls = entry["class"]
         if classes.get(name) != cls:
             errors.append(f"{name} 类不一致 {cls}")
         table = sections.get("KeyDataConfig" if cls == "BGKeyData" else cls, {})
+        for owner, field in dynamic.snapshot:
+            if owner == cls and field not in entry["defaults"]:
+                errors.append(f"{name}.{field} 缺动态字段")
         for key, value in entry["defaults"].items():
             n, initial, help_text = table.get(key, ("", "", ""))
             if not help_text or not initial:
                 status = "缺初值或说明"
+            elif (cls, key) in dynamic.snapshot:
+                status = dynamic.verify(name, cls, key, n, initial, value)
             elif name == "Excel" and key in ("OperType", "OperMode"):
                 status = "入口另列" if str(value) in help_text else "缺 Excel 说明"
             elif name == "后台按键" and key == "Type":
@@ -111,11 +122,12 @@ def parameters(run, mcp):
                 try:
                     status = "一致" if json.loads(initial) == value else "默认值不同"
                 except ValueError:
-                    status = "动态表达式待复核"
-            if status.startswith("缺") or status == "默认值不同":
+                    status = "未识别的初值表达式"
+            if status not in {"一致", "动态初值一致", "入口另列", "旧版默认"}:
                 errors.append(f"{name}.{key} {status}")
             rows.append([name, cls, key, json.dumps(value, ensure_ascii=False), initial, n, help_text, status])
     save(run / "parameters.csv", rows)
+    save(run / "dynamic.csv", dynamic.rows)
     check(len(rows) > 1 and not errors, errors[:12])
     return str(dict(Counter(r[-1] for r in rows[1:])))
 
