@@ -1,9 +1,33 @@
 #Requires AutoHotkey v2.0
 
-; 字幕只保留采集和显示配置。翻译进程按段读取翻译模块的设置。
+; 字幕只保留采集、识别和显示配置。翻译进程按段读取翻译模块的设置。
 global _tcFontSize := 16
 global _tcAudioSource := "system"
 global _tcOverlay := 0, _tcTranslator := 0, _tcOverlayVisible := false
+
+SubtitleLanguages() {
+    codes := []
+    for code in SttEngine.LanguageModels {
+        if (SttEngine.ModelLanguage(code) == code)
+            codes.Push(code)
+    }
+    codes.Push("whisper")
+    return codes
+}
+
+SubtitleLanguage() {
+    global SettingFile, SettingSection
+    code := CfgRead(SettingFile, SettingSection, "LiveSubtitleLanguage", "")
+    return (code == "whisper" || SttEngine.LanguageModels.Has(code)) ? SttEngine.ModelLanguage(code)
+        : SttEngine.ModelLanguage(SttEngine.DefaultLanguage())
+}
+
+SetSubtitleLanguage(index) {
+    global SettingFile, SettingSection
+    codes := SubtitleLanguages()
+    if codes.Has(index)
+        CfgWrite(codes[index], SettingFile, SettingSection, "LiveSubtitleLanguage")
+}
 
 LoadLiveSubtitleSettings() {
     global _tcFontSize, _tcAudioSource, SettingFile, SettingSection
@@ -68,18 +92,35 @@ StartOrStopSubtitle() {
             }
         }
         exePath := RmtPaths.Join(dir, "LiveSubtitle.exe")
-        if (!RmtExtensionCatalog.SubtitleReady(true)) {
-            if FileExist(RmtExtensionCatalog.SubtitlePath()) {
-                message := GetLang("Whisper Base 语音识别模型已损坏，是否重新下载（约 141 MB）？")
-                action := GetLang("重新下载")
-            } else {
-                message := GetLang("实时字幕需要 Whisper Base 语音识别模型，是否立即下载（约 141 MB）？")
-                action := GetLang("立即下载")
+        language := SubtitleLanguage()
+        if (language == "whisper") {
+            if (!RmtExtensionCatalog.SubtitleReady(true)) {
+                if FileExist(RmtExtensionCatalog.SubtitlePath()) {
+                    message := GetLang("Whisper Base 语音识别模型已损坏，是否重新下载（约 141 MB）？")
+                    action := GetLang("重新下载")
+                } else {
+                    message := GetLang("实时字幕需要 Whisper Base 语音识别模型，是否立即下载（约 141 MB）？")
+                    action := GetLang("立即下载")
+                }
+                origin := {}
+                if (RmtDialog.Choose(message, GetLang("实时字幕"), [action, GetLang("取消")], 0, 0, 1, origin) == 1)
+                    RmtExtensionCatalog.Activate("subtitle", false, origin)
+                return
             }
-            origin := {}
-            if (RmtDialog.Choose(message, GetLang("实时字幕"), [action, GetLang("取消")], 0, 0, 1, origin) == 1)
-                RmtExtensionCatalog.Activate("subtitle", false, origin)
-            return
+            asr := ' --asr-model "' RmtExtensionCatalog.SubtitlePath() '"'
+        } else {
+            stt := InitSttEngine()
+            if !stt.IsStreamModelReady(language) {
+                Toast.Warning(GetLang("识别模型未就绪，请先下载模型"), 2500)
+                RmtExtensionCatalog.Activate("stt:" language)
+                return
+            }
+            runtime := RmtPaths.Join(stt.RunDir, "sherpa-onnx-c-api.dll")
+            if !FileExist(runtime)
+                throw Error(Format(GetLang("字幕组件缺失或损坏，请重新解压发行包。{}"), runtime))
+            asr := ' --online "' runtime '"'
+            for path in stt._StreamFiles(language)
+                asr .= ' "' path '"'
         }
         settings := TranslateCommand.Settings()
         if TranslateCommand.IsLocal(settings.Engine) {
@@ -95,9 +136,9 @@ StartOrStopSubtitle() {
         }
         Cfg_FlushFile(SettingFile)
         audio := _tcAudioSource == "mic" ? 1 : (_tcAudioSource == "both" ? 2 : 0)
-        cmd := '"' exePath '" --audio ' audio ' --font-size ' _tcFontSize ' --asr-model "' RmtExtensionCatalog.SubtitlePath() '"'
+        cmd := '"' exePath '" --audio ' audio ' --font-size ' _tcFontSize asr
         cmd .= TranslateCommand.IsLocal(settings.Engine) ? " --stream --rmt" : " --rmt"
-        memory := SharedMemory(4 + 8192 * 2)
+        memory := SharedMemory(SubtitleTranslationSlot.Size)
         _tcOverlay := LaunchWithHandles(exePath, cmd, exePath, memory.hMap)
         _tcTranslator := LaunchWorkerProcess("--subtitle-translate", memory.hMap, _tcOverlay.handle)
         SetTimer(CheckSubtitleProcess, 200)

@@ -17,6 +17,7 @@ enum class AudioSource : int32_t {
 };
 
 struct VadConfig {
+    bool raw_pcm = false;
     float speech_rms_threshold = 0.002f;
     uint32_t silence_duration_ms = 220;
     uint32_t max_segment_ms = 2600;
