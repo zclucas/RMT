@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import time
 import tomllib
 
 MANUAL = Path("Docs/Web/指令手册.md")
@@ -147,12 +148,22 @@ class Session:
 
     def call(self, name, **args):
         request = dict(jsonrpc="2.0", id=1, method="tools/call", params=dict(name=name, arguments=args))
-        self.server.stdin.write(json.dumps(request, ensure_ascii=False) + "\n")
-        self.server.stdin.flush()
-        msg = json.loads(self.server.stdout.readline())["result"]
-        result = json.loads(msg["content"][0]["text"])
-        check(not msg.get("isError"), result)
-        return result
+        for attempt in range(2):
+            self.server.stdin.write(json.dumps(request, ensure_ascii=False) + "\n")
+            self.server.stdin.flush()
+            msg = json.loads(self.server.stdout.readline())["result"]
+            result = json.loads(msg["content"][0]["text"])
+            if not msg.get("isError"):
+                return result
+            # 只重试本批次生成或解析时短暂被占用的 MCP 临时目录。
+            error = str(result.get("error", "")) if isinstance(result, dict) else ""
+            locked = "正由另一进程使用" in error or "being used by another process" in error
+            own_dir = re.search(re.escape(str(self.work) + os.sep) + r"[0-9a-f]{12}(?:[”'\"]|$)", error)
+            if attempt or not (locked and own_dir and name in {
+                    "generate_rmt_config", "generate_rmt_instruction", "parse_rmt"}):
+                raise ValueError(result)
+            print(name, "临时目录占用，重试一次", error, flush=True)
+            time.sleep(0.5)
 
     def case(self, name, source, payload, test):
         try:
