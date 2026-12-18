@@ -4449,3 +4449,5 @@ Python 环境安装失败，请检查网络后重试。=No se pudo instalar Pyth
 添加键盘=Añadir teclado
 键盘来源=Origen de teclado
 全部键盘=Todos los teclados
+下插指令=Insertar comando debajo
+下插收藏指令=Insertar comando favorito debajo

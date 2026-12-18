@@ -4449,3 +4449,5 @@ Python 环境安装失败，请检查网络后重试。=Python setup failed. Che
 添加键盘=Add Keyboard
 键盘来源=Keyboard Source
 全部键盘=All Keyboards
+下插指令=Insert Command Below
+下插收藏指令=Insert Favorite Command Below
