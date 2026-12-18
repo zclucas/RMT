@@ -1,0 +1,106 @@
+#Requires AutoHotkey v2.0
+#SingleInstance Off
+#NoTrayIcon
+#Warn All, Off
+; 由主脚本在源码快照中调用。只在全新的子目录操作样本。
+if (A_Args.Length < 1 || !RegExMatch(A_Args[1], "^(files|excel|yolo)$"))
+    ExitApp(2)
+SetWorkingDir(A_ScriptDir "\..\..")
+global tmpRoot := A_WorkingDir "\Test\" A_Args[1] "-" (A_PtrSize * 8)
+if FileExist(tmpRoot)
+    ExitApp(2)
+DirCreate(tmpRoot "\Setting")
+global SettingFile := tmpRoot "\Setting\settings.toml", SettingSection := "UserSettings"
+global AppRootDir := A_WorkingDir, ProjectRootDir := A_WorkingDir
+global RMT_LV_DEBUG := "debug", RMT_LV_INFO := "info", RMT_LV_WARN := "warn", RMT_LV_ERROR := "error"
+global RMTLogSysMinLevel := "", RMTLogChannelLevels := Map(), RMTLogBusinessEnabled := false
+global MyMainWin := {ui:""}
+global MainSoftData := {Lang:"简中", SearchImageType:1}
+global MySoftData := SoftData()
+global LangKeyMap := Map(), LangValueMap := Map(), LangDir := A_WorkingDir "\Lang"
+global Cfg_Cache := Map(), Cfg_BatchDepth := 0, Cfg_BatchDirty := Map(), Cfg_Dirty := Map()
+global Cfg_LastWriteAt := 0, Cfg_FirstDirtyAt := 0, Cfg_PumpOn := false, Cfg_PumpFn := 0
+global CfgDebounceMs := 400, CfgMaxDelayMs := 3000
+try {
+    MainSoftData := MainConfig()
+    MainSoftData.Lang := "简中"
+    RmtPaths.Root := tmpRoot
+    RmtPaths.DefineProp("Cache",{Call:(cls,name:="")=>RmtPaths.Join(tmpRoot "\Cache",name)})
+    YoloModelStore.DefineProp("File",{Call:(*)=>tmpRoot "\Setting\YoloModels.toml"})
+    MySoftData.DataClassMap := Map("文件读写",FileIOData,"Excel",FileIOData,"YOLO",YoloData)
+    token := Gdip_Startup()
+    MainSoftData.AiAccessMode := "完全访问"
+    global MySetGlobalVariable := SetGlobalVariable, MySetGlobalArray := SetGlobalArray
+    MySoftData.VariableMap := Map(), MySoftData.ArrayMap := Map()
+    item := MacroItem()
+    item.ID := "adapt"
+    table := {ID:item.ID, Index:0, Items:[item], Folds:[]}
+    switch A_Args[1] {
+        case "files":
+            for q in ["YOLO如何匹配所有？","Excel目标标记怎么用？","文件管理如何获取文件列表？"] {
+                if (AiRequestPolicy.RequestProfile(q,false,true) != "knowledge" || AiKnowledge.Query(q,[]) == "")
+                    throw Error("knowledge " q)
+            }
+            if (AiRequestPolicy.RequestProfile("请分析这些图片并训练YOLO",true,true) != "")
+                throw Error("attachment profile")
+            img := tmpRoot "\sample.png"
+            bmp := Gdip_CreateBitmap(1200,600)
+            Gdip_SaveBitmapToFile(bmp,img)
+            Gdip_DisposeImage(bmp)
+            msg := Map("role","user","content","test","localImages",[img,img])
+            if InStr(AiAssist._BuildMessagesJson([msg]),"base64")
+                throw Error("remote")
+            payload := JSON.parse(AiAssist._BuildMessagesJson([msg,msg],true))
+            if (payload[1]["content"] != "test" || payload[2]["content"].Length != 5)
+                throw Error("images")
+            for op in ["创建","复制","获取文件列表","是否存在"] {
+                kind := op=="获取文件列表" ? "文件夹操作" : op=="是否存在" ? "文件信息" : "文件操作"
+                v := Map("FilePath",op=="获取文件列表" ? tmpRoot : tmpRoot "\input.txt","OperType",kind,"OperMode",op,"ConflictMode","跳过")
+                if op=="复制"
+                    v["TargetPath"] := tmpRoot "\output.txt"
+                AiDirectNative.Execute("文件读写",Map("data",v),table,item)
+            }
+            listed := Map()
+            for path in MySoftData.ArrayMap["ResArr"]
+                listed[path] := true
+            if !listed.Has(tmpRoot "\input.txt") || !listed.Has(tmpRoot "\output.txt") || !MySoftData.VariableMap["Content"]
+                throw Error("file result")
+        case "excel":
+            MainSoftData.ExcelBackend := "AHK（兼容）"
+            xl := ComObject("Excel.Application")
+            try {
+                workbook := xl.Workbooks.Add()
+                sheet := workbook.Sheets(1)
+                sheet.Cells(1,1).Value := 30
+                sheet.Cells(2,1).Value := 5
+                bookPath := tmpRoot "\mark.xlsx"
+                workbook.SaveAs(bookPath,51)
+                workbook.Close(false)
+                v := Map("FilePath",bookPath,"OperType","目标标记","MarkRange","指定列","RowEndVar",2,"MarkConditions",[Map("Op","大于","Value",10)],"MarkColor","#FF0000")
+                AiDirectNative.Execute("Excel",Map("data",v),table,item)
+                workbook := xl.Workbooks.Open(bookPath)
+                sheet := workbook.Sheets(1)
+                if sheet.Cells(1,1).Interior.Color != 255 || sheet.Cells(2,1).Interior.Color == 255
+                    throw Error("Excel mark")
+                workbook.Close(false)
+            } finally {
+                xl.DisplayAlerts := false
+                xl.Quit()
+            }
+        case "yolo":
+            Yolo.DefineProp("Dir",{Call:(*)=>A_WorkingDir "\Plugins\YOLO\" (A_PtrSize == 8 ? "x64" : "x86")})
+            YoloModelStore.Set("SampleDetector",A_Args[2])
+            MainSoftData.YoloDevice := "CPU"
+            v := Map("Source","图片文件","ModelName","SampleDetector","ImagePath",A_Args[3],"CountVar","Found")
+            result := AiDirectNative.Execute("YOLO",Map("data",v),table,item)
+            if !MySoftData.VariableMap.Has("Found") || MySoftData.VariableMap["Found"] < 1
+                throw Error("YOLO " JSON.stringify(result,0))
+            FileAppend("Detections " MySoftData.VariableMap["Found"] " ","*")
+    }
+    FileAppend("PASS","*")
+    ExitApp(0)
+} catch as err {
+    FileAppend(err.Message " " err.Extra " " err.Stack,"*","UTF-8")
+    ExitApp(1)
+}
+#Include ..\..\RMT.ahk
