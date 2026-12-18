@@ -21,6 +21,7 @@ class TranslateEngine {
     static DefaultModel := "Index-Translate-2B.Q4_K_M.gguf"
     ; 输出缓冲（wchar_t 计）。译文按字符截断，8192 字足够一屏文案；超出会在 stats 里标 truncated
     static OutChars := 8192
+    static DefaultBatch := 512
 
     static _shared := ""
 
@@ -168,7 +169,7 @@ class TranslateEngine {
         NumPut("Int", opt.Has("nCtx") ? Integer(opt["nCtx"]) : 2048, this._opt, 4)
         NumPut("Int", opt.Has("nThreads") ? Integer(opt["nThreads"]) : 0, this._opt, 8)
         NumPut("Int", opt.Has("maxTokens") ? Integer(opt["maxTokens"]) : 512, this._opt, 12)
-        NumPut("Int", opt.Has("nBatch") ? Integer(opt["nBatch"]) : 512, this._opt, 16)
+        NumPut("Int", opt.Has("nBatch") ? Integer(opt["nBatch"]) : TranslateEngine.DefaultBatch, this._opt, 16)
         ; nGpuLayers 偏移 20：-1 = 自动（有 Vulkan GPU 全卸载，没有落 CPU）；0 = 仅 CPU。
         layers := opt.Has("nGpuLayers") ? Integer(opt["nGpuLayers"]) : -1
         NumPut("Int", layers, this._opt, 20)

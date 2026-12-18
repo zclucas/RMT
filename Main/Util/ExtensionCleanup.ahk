@@ -286,8 +286,11 @@ class RmtExtensionCleanup {
             UnloadEnglishOcr()
         if (entry.HasOwnProp("rapidModel"))
             UnloadChineseOcr()
-        if (entry.kind == "translate" && IsObject(TranslateEngine._shared))
-            TranslateEngine._shared.Unload()
+        if (entry.kind == "translate") {
+            ToolTranslationWorker.Expire()
+            if (IsObject(TranslateEngine._shared))
+                TranslateEngine._shared.Unload()
+        }
     }
 
     static JobOwner(job) {

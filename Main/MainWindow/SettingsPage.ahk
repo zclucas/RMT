@@ -97,7 +97,7 @@
     }
 
     _SettingRowIcon(name, iconFont, fallback := "", label := "") {
-        if (name == "AiKnowledgeDate" || name == "CmbLiveSubtitleAudioSource" || RegExMatch(name, "^(Val_|Translate|EditTranslate|Yolo|BtnYolo)")) {
+        if (name == "CmbOCRType" || name == "CmbOcrLayout" || name == "AiKnowledgeDate" || name == "CmbLiveSubtitleAudioSource" || RegExMatch(name, "^(Val_|Translate|EditTranslate|Yolo|BtnYolo)")) {
             parent := XAML_Generator("Grid")
             RmtFormLabel._AddGlyph(parent, RmtFormLabel.GlyphFor(label), 18)
             return parent.ToString()
@@ -374,13 +374,12 @@
                 labelWidth := Round(Float(XAMLHost.ScaleFontSize(13)) * 5) + Max(13, CmdEditorForm.FontSize()) + 7
                 labelXaml := CmdEditorForm.LabelXaml(label, Map("FontSize", 13))
             }
-            if (name == "CmbOCRType")
-                labelXaml := CmdEditorForm.LabelXaml(label, Map("FontSize", 13, "Width", labelWidth, "VerticalAlignment", "Center"))
             badge := name == "CmbFont" ? restartBadge("CmbFont") : ""
             ; 搜索同时匹配标签、行内提示与问号里的完整说明，输入说明中的词也能找到该行。
             this._setSearchRows.Push({row: rowName, card: "", page: this._setSearchPage, label: label
                 , extra: Trim(tip " " help " " this._SettingRowHelpText(help, label))})
-            rowXaml := '<Border Name="' rowName '"' (isSwitch ? ' Tag="SetSwitchRow"' : '') ' MinHeight="48" Padding="0,5" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="' (isSwitch || compact ? '0' : '0,0,0,0.5') '"><Grid><Grid.ColumnDefinitions>'
+            visibility := name == "CmbOcrLayout" && !ToolOcrLayout.Supported() ? ' Visibility="Collapsed"' : ""
+            rowXaml := '<Border Name="' rowName '"' visibility (isSwitch ? ' Tag="SetSwitchRow"' : '') ' MinHeight="48" Padding="0,5" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="' (isSwitch || compact ? '0' : '0,0,0,0.5') '"><Grid><Grid.ColumnDefinitions>'
                 . '<ColumnDefinition Width="' labelWidth '"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
                 . labelXaml
                 . '<Grid Grid.Column="1" VerticalAlignment="Center">' ctrl '</Grid>'
@@ -406,8 +405,8 @@
                 isSel := IsInteger(sel) ? (k == Integer(sel) + (zero ? 1 : 0)) : (it == sel)
                 if (isSel)
                     selIdx := k - 1
-                ; 查询选中项会优先取 Tag，说明文字只放在 ToolTip。
-                descAttr := descriptions.Length ? ' ToolTip="' this._XmlEsc(this._SettingRowSummary(name, GetLang(descriptions[k]))) '"' : ""
+                ; 查询选中项会优先取 Tag。取字方式的说明仅放在行尾问号中。
+                descAttr := descriptions.Length && name != "CmbOcrLayout" ? ' ToolTip="' this._XmlEsc(this._SettingRowSummary(name, GetLang(descriptions[k]))) '"' : ""
                 if (name == "CmbLang") {
                     official := OfficialLanguages()
                     itemsXaml .= LanguageOptionXaml(it, it, official.Has(it) ? official[it].flag : "")
@@ -600,7 +599,9 @@
             . cmb(GetLang("图片搜索模块"), "CmbSearchImage", GetLangArr(["OpenCV", "RMT搜图"]), MainSoftData.SearchImageType, false, ""
                 , ["默认灰度匹配，支持颜色匹配和缩放自适应。", "使用 AHK 内置的图片搜索。"], 132)
             . cmb(GetLang("OCR类别"), "CmbOCRType", ocrChoices, MainSoftData.OCRTypeValue, false, GetLang("Tesseract OCR 可以在插件处下载。")
-                , ["支持多档统一多语言模型。", "轻量级纯 C ABI 推理，无需额外运行库。", "使用已下载的 Tesseract 语言包识别。", "使用 Windows 内置 OCR，需安装系统识别语言。"], 132, false, ocrLanguageSuffix), "0,10,0,0", "", "searchModules")
+                , ["支持多档统一多语言模型。", "轻量级纯 C ABI 推理，无需额外运行库。", "使用已下载的 Tesseract 语言包识别。", "使用 Windows 内置 OCR，需安装系统识别语言。"], 132, false, ocrLanguageSuffix)
+            . cmb(GetLang("取字方式"), "CmbOcrLayout", GetLangArr(RuntimeChoice.Definitions["OcrLayout"].names), MainSoftData.OcrLayout, false, ""
+                , ["每识别出一块文字，就换一行。", "同一行的文字放在一起，原来换行的地方仍然换行。", "把上下连续的文字拼在一起，间隔较大的文字仍然分开。"]), "0,10,0,0", "", "searchModules")
         ; 系统页卡片也走 AdaptiveColumns：宽屏瀑布流分栏，窄屏自动单列。
         behaviorPage := page("behavior", twoCol(systemSoftware . systemGeneral . systemSearch . systemJoy), true)
 
@@ -1071,6 +1072,7 @@
         this._Bind("CmbPreferredEditor", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "PreferredMacroEditor"))
         this._Bind("CmbScreenShot", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "ScreenShotType"))
         this._Bind("CmbOCRLanguage", "SelectionChanged", ObjBindMethod(this, "OnOcrLanguage"))
+        this._Bind("CmbOcrLayout", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "OcrLayout"))
         this._Bind("CmbOCRType", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "OCRTypeValue"))
         this._Bind("CmbExcelBackend", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "ExcelBackend"))
         this._Bind("CmbSearchImage", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "SearchImageType"))

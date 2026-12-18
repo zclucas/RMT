@@ -213,7 +213,8 @@ class SearchComboGui {
             .Background("{DynamicResource BgColor}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
         settingsPanel.Add("TextBlock").Name("FalseMacroTipCon").Text(GetLang("未找到后执行（可选）")).Margin("0,6,0,0")
             .Foreground("{DynamicResource TextSub}").FontSize(CmdEditorForm.FontSize())
-        missHost := settingsPanel.Add("Grid").Name("FalseMacroHost").Margin("0,2,0,0")
+        missArea := settingsPanel.Add("Grid").Name("FalseMacroHost").Margin("0,2,0,0")
+        missHost := CmdEditorForm.SearchMissEditor(missArea, 86)
         missHost.Add("TextBox").Name("FalseMacroCon").Style("{StaticResource RmtMultiLineTextBox}").AcceptsReturn("True").TextWrapping("Wrap")
             .HorizontalAlignment("Stretch").Height(86).MinHeight(86)
             .VerticalContentAlignment("Top").Padding("4,3,26,3").FontSize(CmdEditorForm.FontSize())
@@ -859,7 +860,6 @@ class SearchComboGui {
         if (!IsObject(this.ui))
             return
         ; 满足个数下拉：程序化 _SetCombo 也会触发 TextChanged，用值守卫
-        ; 找到与未找到的后续指令始终可编辑。
         CountValue := this.ui.Query("SearchCountCon") == GetLang("无限") ? -1 : this.ui.Query("SearchCountCon")
         isCount := IsNumber(CountValue) && (CountValue == -1 || CountValue > 1)
         this.SetConArrState(this.CountTogArr, false, isCount)

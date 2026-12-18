@@ -78,7 +78,8 @@
                 hay .= " " item.extra
             if (item.HasProp("cardTitle"))
                 hay .= " " item.cardTitle
-            hit := q == "" || InStr(this._SettingSearchNorm(hay), q)
+            hit := (item.row != "SetRow_CmbOcrLayout" || ToolOcrLayout.Supported())
+                && (q == "" || InStr(this._SettingSearchNorm(hay), q))
             if (hit)
                 hits++
             u.Push({ControlName: item.row, PropertyName: "Visibility", Value: hit ? "Visible" : "Collapsed"})
@@ -287,7 +288,7 @@
             toolHotkeyFields.Push({key: def.f, def: "", ctrl: "Val_" def.f, kind: "hk"})
         this._setMods := [
             {id: "modules", fields: [{key: "ExcelBackend", def: 1, ctrl: "CmbExcelBackend", kind: "cmb"}]},
-            {id: "searchModules", fields: [{key: "SearchImageAdaptive", def: false, ctrl: "ChkSearchImageAdaptive", kind: "chk"}, {key: "SearchImageType", def: 1, ctrl: "CmbSearchImage", kind: "cmb"}, {key: "OCRTypeValue", def: 1, ctrl: "CmbOCRType", kind: "cmb"}, {key: "WindowsOcrLanguage", def: "", ctrl: "CmbOCRLanguage", kind: "ocrLang"}, {key: "TesseractOcrLanguage", def: "", ctrl: "CmbOCRLanguage", kind: "ocrLang"}]},
+            {id: "searchModules", fields: [{key: "SearchImageAdaptive", def: false, ctrl: "ChkSearchImageAdaptive", kind: "chk"}, {key: "SearchImageType", def: 1, ctrl: "CmbSearchImage", kind: "cmb"}, {key: "OCRTypeValue", def: 1, ctrl: "CmbOCRType", kind: "cmb"}, {key: "OcrLayout", def: 1, ctrl: "CmbOcrLayout", kind: "cmb"}, {key: "WindowsOcrLanguage", def: "", ctrl: "CmbOCRLanguage", kind: "ocrLang"}, {key: "TesseractOcrLanguage", def: "", ctrl: "CmbOCRLanguage", kind: "ocrLang"}]},
             {id: "soft", fields: [{key: "IsBootStart", def: false, ctrl: "ChkBootStart", kind: "chk", hook: "boot"}, {key: "IsAdminStart", def: false, ctrl: "ChkAdminStart", kind: "chk", hook: "admin"}, {key: "IsDataReport", def: true, ctrl: "ChkDataReport", kind: "chk"}, {key: "Lang", def: "简中", ctrl: "CmbLang", kind: "cmbText"}, {key: "PreferredMacroEditor", def: 1, ctrl: "CmbPreferredEditor", kind: "cmb"}, {key: "IsModalSubGui", def: true, ctrl: "ChkModalSubGui", kind: "chk"}]},
             {id: "general", fields: [{key: "SharedCopy", def: false, ctrl: "ChkSharedCopy", kind: "chk"}, {key: "BGMouseCursor", def: false, ctrl: "ChkBGMouseCursor", kind: "chk"}, {key: "ShowMacroGroups", def: false, ctrl: "ChkMacroGroups", kind: "chk"}, {key: "ScreenShotType", def: 3, ctrl: "CmbScreenShot", kind: "cmb"}, {key: "MutiThreadNum", def: -1, ctrl: "EditMutiThreadNum", kind: "num"}, {key: "NetworkPort", def: 16888, ctrl: "EditNetPort", kind: "num"}, {key: "RemarkAutoType", def: 2, ctrl: "CmbRemarkAuto", kind: "cmb"}]},
             ; 桌宠四张卡：每张卡一个模块 id，重置按钮各管自己那张卡。
@@ -1343,7 +1344,12 @@
             }
             this._ocrLanguageChoices := choices
             updates.Push({ControlName: "CmbOCRLanguage", PropertyName: "SelectedIndex", Value: selected})
-            this.ui.BatchUpdate(updates)
+            if (this._settingSearchActive)
+                this._ApplySettingSearch(this.ui.Query("SetSearch"), updates)
+            else {
+                updates.Push({ControlName: "SetRow_CmbOcrLayout", PropertyName: "Visibility", Value: ToolOcrLayout.Supported(engine) ? "Visible" : "Collapsed"})
+                this.ui.BatchUpdate(updates)
+            }
         } finally this._ocrLanguageUpdating := false
     }
 

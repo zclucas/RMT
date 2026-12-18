@@ -510,6 +510,8 @@
 
         tree := this.MacroTreeViewCon
         anchorID := this.CurItemID
+        if (this._IsReadOnlyBranch(anchorID))
+            return {ok: false, count: 0, reason: tree.nodes[anchorID].readOnlyHint}
         anchorText := CmdStripCurPos(tree.GetText(anchorID))
         ; 配置行（⎖）是分支参数而非指令，落在它上面粘贴不会成功，必须如实告知。
         if (SubStr(anchorText, 1, 1) == "⎖")

@@ -152,6 +152,62 @@ if (A_Args.Length >= 3 && A_Args[1] == "--sample-align-worker") {
 #Include WorkUtil.ahk
 #Include WorkGlobalUtil.ahk
 
+; 翻译工具的独立进程，等待请求时不占用宏工作池。
+if (A_Args.Length == 4 && A_Args[1] == "--preview-translate") {
+    try {
+        RunPreviewTranslation(Integer(A_Args[2]), Integer(A_Args[3]), Integer(A_Args[4]))
+        ExitApp(0)
+    } catch as err {
+        try RMTLogPlugin("PreviewTranslation", err.Message, RMT_LV_ERROR)
+        ExitApp(1)
+    }
+}
+
+RunPreviewTranslation(mapping, signal, parent) {
+    global MainSoftData, SettingFile, SettingSection
+    SettingSection := "UserSettings"
+    MainSoftData.Lang := CfgRead(SettingFile, SettingSection, "Lang", "简中")
+    LangKeysInit()
+    ; 仅调整翻译工具进程，减少长文本预填充的显存峰值，优先保障桌面绘制。
+    TranslateEngine.DefaultBatch := 128
+    try DllCall("gdi32\D3DKMTSetProcessSchedulingPriorityClass", "Ptr", -1, "Int", 1, "Int") ; BELOW_NORMAL
+    channel := PreviewTranslationChannel(mapping)
+    stopped := () => channel.State == PreviewTranslationChannel.Stop
+        || DllCall("WaitForSingleObject", "Ptr", parent, "UInt", 0) != 258
+    ; 选图、框选或输入期间提前加载本地模型。失败时由正式请求报告具体原因。
+    try {
+        settings := TranslateCommand.Settings()
+        if (!stopped() && TranslateCommand.IsLocal(settings.Engine))
+            TranslateCommand.EnsureLocalEngine(settings)
+    }
+    handles := Buffer(2 * A_PtrSize)
+    NumPut("Ptr", parent, "Ptr", signal, handles)
+    while (DllCall("WaitForMultipleObjects", "UInt", 2, "Ptr", handles, "Int", false, "UInt", 0xFFFFFFFF) == 1) {
+        if (stopped())
+            break
+        try {
+            LoadTranslationSettings()
+            request := JSON.parse(channel.Read())
+            data := TranslateData()
+            data.Source := "固定文本", data.Text := request["text"]
+            data.Target := request["target"], data.TargetCustom := request["custom"]
+            data.RemoteTimeout := true, data.TimeoutMs := request["timeout"]
+            request := ""
+            result := TranslateCommand.Execute(data, (value) => value, stopped, &timedOut)
+            if (stopped())
+                break
+            if (Trim(result, " `r`n`t") == "")
+                throw TranslateCommand.UserError(timedOut ? GetLang("请求超时") : GetLang("翻译内容为空"))
+            channel.Send(timedOut ? PreviewTranslationChannel.Partial : PreviewTranslationChannel.Ready, result)
+        } catch as err {
+            if (!stopped())
+                channel.Send(PreviewTranslationChannel.Failed, err.Message)
+        } finally {
+            data := "", request := "", result := ""
+        }
+    }
+}
+
 ; 与 LiveSubtitleMain.cpp 共享一个 UTF-16 文本槽。独立于宏工作池，阻塞推理不会卡住主界面或采音。
 if (A_Args.Length == 4 && A_Args[1] == "--subtitle-translate") {
     try {
@@ -188,14 +244,8 @@ RunSubtitleTranslation(mapping, overlay, parent) {
     ; 采音期间预加载本地翻译模型。失败时由首句的正常翻译流程报告错误。
     try {
         settings := TranslateCommand.Settings()
-        if (A_PtrSize == 8 && !stopped() && TranslateCommand.IsLocal(settings.Engine)) {
-            model := TranslateCommand.EngineModels[settings.Engine]
-            if TranslateEngine.HasModel(model) {
-                engine := TranslateEngine.Shared()
-                if (TranslateCommand.ResolveDevice(settings) != "GPU" || engine.HasGpu())
-                    engine.Load(model, Map("nGpuLayers", TranslateCommand.ResolveGpuLayers(settings)))
-            }
-        }
+        if (A_PtrSize == 8 && !stopped() && TranslateCommand.IsLocal(settings.Engine))
+            TranslateCommand.EnsureLocalEngine(settings)
     }
     while !stopped() {
         state := NumGet(channel.ptr, "Int")

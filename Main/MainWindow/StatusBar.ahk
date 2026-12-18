@@ -371,9 +371,10 @@
             .Margin("6,0").IsHitTestVisible("False")
         row.Add("TextBlock").Name(name).Text(text).Margin("0").VerticalAlignment("Center")
             .Foreground("{DynamicResource TextMain}")
-        pie := row.Add("Grid").Width(18).Height(18).Margin("2,0,0,0").VerticalAlignment("Center")
-        ; 整圆代表全部资源：蓝色 RMT、系统占用按负载渐变、灰色剩余资源。
-        pie.Add("Ellipse").Fill("#CBD5E1")
+        ; 底圆与 StatusPieGeometry 共用 18×18 坐标系，外层统一缩放，避免扇形偏心。
+        pie := row.Add("Viewbox").Width(18).Height(18).Margin("2,0,0,0").VerticalAlignment("Center")
+            .Stretch("Uniform").Add("Grid").UseLayoutRounding("False").SnapsToDevicePixels("False")
+        pie.Add("Path").Fill("#CBD5E1").Add("Path.Data").Add("EllipseGeometry").Center("9,9").RadiusX(9).RadiusY(9)
         pie.Add("Path").Name(name "SystemPie").Fill("#22C55E")
         pie.Add("Path").Name(name "RmtPie").Fill("#3B82F6")
     }

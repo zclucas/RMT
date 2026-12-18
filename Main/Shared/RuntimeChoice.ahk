@@ -15,6 +15,7 @@ class RuntimeChoice {
         "AiAccessMode", {legacyBase: 1, fallback: "工作区", names: ["只读", "工作区", "完全访问"]},
         "ScreenShotType", {legacyBase: 1, fallback: "SC截图", names: ["微软截图", "RMT截图", "SC截图"]},
         "SearchImageType", {legacyBase: 1, fallback: "OpenCV", names: ["OpenCV", "RMT搜图"]},
+        "OcrLayout", {legacyBase: 1, fallback: "按块换行", names: ["按块换行", "按行取字", "合并多行"]},
         "OCRTypeValue", {legacyBase: 1, fallback: "RapidOCR", names: ["RapidOCR", "Tesseract OCR", "Windows OCR", "RapidOCRLite"]},
         "ExcelBackend", {legacyBase: 1, fallback: "C# DLL", names: ["C# DLL", "AHK（兼容）"]},
         "MacroStopType", {legacyBase: 1, fallback: "智能终止", names: ["智能终止", "强制终止"]},
@@ -31,7 +32,7 @@ class RuntimeChoice {
         "StopTipSound", {legacyBase: 1, fallback: "无", names: ["无", "终止提示"]})
 
     static Controls := Map("AiAccessCon", "AiAccessMode", "CmbScreenShot", "ScreenShotType", "CmbSearchImage", "SearchImageType",
-        "CmbOCRType", "OCRTypeValue", "CmbExcelBackend", "ExcelBackend", "CmbMacroStop", "MacroStopType",
+        "CmbOCRType", "OCRTypeValue", "CmbOcrLayout", "OcrLayout", "CmbExcelBackend", "ExcelBackend", "CmbMacroStop", "MacroStopType",
         "CmbKeyDownDown", "KeyDownDownType", "CmbRemarkAuto", "RemarkAutoType", "CmbPreferredEditor", "PreferredMacroEditor",
         "MouseTrailModeCon", "RecordMouseTrail", "WheelSelectModeCon", "MenuWheelSelectMode",
         "CountDownStyleCon", "CountDownStyle")

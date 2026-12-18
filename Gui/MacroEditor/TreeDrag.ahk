@@ -94,7 +94,7 @@
                         itemText := this.MacroTreeViewCon.GetText(targetItem)
                         cleanText := CmdStripCurPos(itemText)
 
-                        if (SubStr(cleanText, 1, 1) == "⎖" || (dragInfo.isMove && targetItem == dragInfo.sourceItem)) {
+                        if (this._IsReadOnlyBranch(targetItem) || SubStr(cleanText, 1, 1) == "⎖" || (dragInfo.isMove && targetItem == dragInfo.sourceItem)) {
                             mode := -1
                         } else if (dragInfo.isMove && this.IsDescendantOrSelf(this.MacroTreeViewCon, dragInfo.sourceItem, targetItem)) {
                             mode := -1
@@ -423,7 +423,7 @@
 
     MoveTreeViewItem(sourceItem, destParent, relativeToItem, mode) {
         tree := this.MacroTreeViewCon
-        if (this._IsImmovableNode(tree.GetText(sourceItem)) || this.IsDescendantOrSelf(tree, sourceItem, destParent)
+        if (this._IsReadOnlyBranch(destParent) || this._IsImmovableNode(tree.GetText(sourceItem)) || this.IsDescendantOrSelf(tree, sourceItem, destParent)
             || sourceItem == relativeToItem)
             return ""
         sourceParent := tree.GetParent(sourceItem)

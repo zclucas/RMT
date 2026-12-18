@@ -82,17 +82,28 @@ TomlUtil_Write(root, filePath := "") {
     if (filePath == "")
         filePath := TomlUtil_Path()
     filePath := RmtPaths.Clean(filePath)
+    ; 每次写入独占同目录临时文件，避免重入或其他进程覆盖待替换内容。
+    temp := filePath "." DllCall("GetCurrentProcessId") "." Random(10000000, 99999999) ".tmp"
     try {
         content := TomlWriter().write(root)
-        f := FileOpen(filePath ".tmp", "w", "UTF-8-RAW")
-        try
-            f.Write(content)
-        finally
-            f.Close()
-        FileMove(filePath ".tmp", filePath, 1)
+        f := FileOpen(temp, "w", "UTF-8-RAW")
+        try {
+            if (f.Write(content) != StrPut(content, "UTF-8") - 1)
+                throw Error("TOML 写入不完整")
+        } finally f.Close()
+        ; 目标文件被短暂占用时只重试替换，不删除原件、不重新序列化。
+        loop 5 {
+            if DllCall("MoveFileExW", "Str", temp, "Str", filePath, "UInt", 1)
+                return
+            code := A_LastError
+            if (A_Index == 5 || (code != 5 && code != 32 && code != 33))
+                throw OSError(code, "MoveFileExW", filePath)
+            DllCall("Sleep", "UInt", 10 << (A_Index - 1))
+        }
     } catch as e {
-        RMTLogConfig("TomlUtil", Format("写 {1} 失败: {2}", filePath, e.Message), RMT_LV_ERROR)
-        throw e
+        try FileDelete(temp)
+        RMTLogConfig("TomlUtil", Format("写 {1} 失败: {2} {3}", filePath, e.What, e.Message), RMT_LV_ERROR)
+        throw
     } finally {
         TomlUtil_Invalidate(filePath)
     }

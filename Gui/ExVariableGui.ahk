@@ -615,14 +615,10 @@ class ExVariableGui {
             }
             try {
                 if (extractType == "屏幕") {
-                    result := GetScreenTextObjArr(X1, Y1, X2, Y2, 1)
-                    if (IsObject(result))
-                        TextObjs := result
+                    ToolOcrLayout.AppendExtract(TextObjs, GetScreenTextObjArr(X1, Y1, X2, Y2, 1))
                 } else if (extractType == "窗口") {
                     for hwnd in GetHwndList(this._ResolveWindowBinding(Data.WinInfo)) {
-                        result := GetWinTextObjArr(hwnd, X1, Y1, X2, Y2, 1)
-                        if (IsObject(result))
-                            TextObjs.Push(result*)
+                        ToolOcrLayout.AppendExtract(TextObjs, GetWinTextObjArr(hwnd, X1, Y1, X2, Y2, 1))
                     }
                 }
             } catch as err {

@@ -48,6 +48,11 @@ CheckSubtitleProcess() {
 }
 
 ToggleSubtitleOverlay(*) {
+    try StartOrStopSubtitle()
+    finally SyncToolStates()
+}
+
+StartOrStopSubtitle() {
     global _tcOverlay, _tcTranslator, _tcFontSize, _tcAudioSource, SettingFile
     if IsObject(_tcOverlay) {
         ShutdownTranslationCore()
@@ -118,4 +123,121 @@ ShutdownTranslationCore(*) {
         CloseHandle(child.handle)
     }
     _tcOverlay := 0, _tcTranslator := 0
+    SyncToolStates()
+}
+
+; 截图、图片和文本翻译共用一个空闲进程。运行中的请求由发起窗口独占。
+class ToolTranslationWorker {
+    static spare := 0
+    static liveCount := 0
+    static expiry := ObjBindMethod(ToolTranslationWorker, "Expire")
+    child := 0
+    signal := 0
+    timer := 0
+
+    __New() {
+        this.channel := PreviewTranslationChannel()
+        this.signal := DllCall("CreateEventW", "Ptr", 0, "Int", false, "Int", false, "Ptr", 0, "Ptr")
+        if (!this.signal)
+            throw OSError()
+        try {
+            this.child := LaunchWorkerProcess("--preview-translate", this.channel.hMap, this.signal)
+            ToolTranslationWorker.liveCount++
+        } catch as err {
+            CloseHandle(this.signal)
+            throw err
+        }
+    }
+
+    static WarmUp() {
+        ; 其他窗口仍在翻译时不重复预加载，避免选图期间多驻留一份模型。
+        try {
+            if (!this.liveCount && A_PtrSize == 8 && TranslateCommand.IsLocal(TranslateCommand.Settings().Engine))
+                ToolTranslationWorker().Release()
+        }
+    }
+
+    static Acquire() {
+        worker := this.spare
+        if (worker) {
+            this.spare := 0
+            SetTimer(this.expiry, 0)
+            if (worker.Alive())
+                return worker
+            worker.Close()
+        }
+        return ToolTranslationWorker()
+    }
+
+    static Expire() {
+        worker := this.spare
+        this.spare := 0
+        if (worker)
+            worker.Close()
+    }
+
+    Alive() => this.child && DllCall("WaitForSingleObject", "Ptr", this.child.handle, "UInt", 0) == 258
+
+    Start(text, target, custom, callback) {
+        timeout := TranslateCommand.TimeoutMs()
+        payload := JSON.stringify({text:text, target:target, custom:custom, timeout:timeout}, 0)
+        this.channel.Send(PreviewTranslationChannel.Request, payload)
+        if (!DllCall("SetEvent", "Ptr", this.signal))
+            throw OSError()
+        this.timer := this.Poll.Bind(this, DllCall("GetTickCount64", "Int64") + timeout, callback)
+        SetTimer(this.timer, 15)
+    }
+
+    Poll(deadline, callback) {
+        Critical("On")
+        if (!this.timer)
+            return
+        state := this.channel.State
+        if (state == PreviewTranslationChannel.Request) {
+            alive := this.Alive()
+            if (alive && DllCall("GetTickCount64", "Int64") < deadline)
+                return
+            this.Close()
+            callback.Call("", false, Error(alive ? GetLang("请求超时") : GetLang("请求失败")))
+            return
+        }
+        SetTimer(this.timer, 0)
+        this.timer := 0
+        result := this.channel.Read()
+        this.Release()
+        if (state == PreviewTranslationChannel.Failed)
+            callback.Call("", false, Error(result))
+        else
+            callback.Call(result, state == PreviewTranslationChannel.Partial, "")
+    }
+
+    Release() {
+        if (ToolTranslationWorker.spare) {
+            this.Close()
+            return
+        }
+        ; 空闲时只保留模型，清空共享区里的原文和译文。
+        DllCall("ntdll\RtlZeroMemory", "Ptr", this.channel.ptr, "UPtr", this.channel.size)
+        ToolTranslationWorker.spare := this
+        SetTimer(ToolTranslationWorker.expiry, -60000)
+    }
+
+    Close() {
+        if (this.timer)
+            SetTimer(this.timer, 0)
+        this.timer := 0
+        if (!this.child)
+            return
+        busy := this.channel.State == PreviewTranslationChannel.Request
+        this.channel.State := PreviewTranslationChannel.Stop
+        if (busy)
+            DllCall("TerminateProcess", "Ptr", this.child.handle, "UInt", 1)
+        else
+            DllCall("SetEvent", "Ptr", this.signal)
+        CloseHandle(this.child.handle)
+        ToolTranslationWorker.liveCount--
+        CloseHandle(this.signal)
+        this.child := 0
+        this.channel := 0
+    }
 }

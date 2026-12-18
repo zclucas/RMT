@@ -107,19 +107,11 @@ SearchAllTextPoints(result, pattern, x1, y1) {
     points := []
     if (!IsObject(result))
         return points
-    ; OCR can put several occurrences in one line; enumerate matches inside each box.
-    for value in result {
+    for value in ToolOcrLayout.Groups(result) {
         start := 1
         while (start <= StrLen(value.text) + 1 && RegExMatch(value.text, pattern, &match, start)) {
-            if (match.Len > 0) {
-                xs := [], ys := []
-                for p in value.boxPoint {
-                    xs.Push(p.x)
-                    ys.Push(p.y)
-                }
-                fraction := (match.Pos - 1 + match.Len / 2) / StrLen(value.text)
-                points.Push([Round(x1 + Min(xs*) + fraction * (Max(xs*) - Min(xs*))), Round(y1 + (Min(ys*) + Max(ys*)) / 2)])
-            }
+            if (match.Len > 0)
+                points.Push(ToolOcrLayout.MatchPoint(value, match.Pos - 1, match.Len, x1, y1))
             start := match.Pos + Max(1, match.Len)
         }
     }

@@ -28,6 +28,30 @@ class TranslateData {
     TimeoutStatusVar := TimeoutPolicy.DefaultStatusVar
 }
 
+; 翻译工具专用的单请求通道。先写 UTF-16 正文，再交出读写权。
+class PreviewTranslationChannel extends SharedMemory {
+    static Capacity := 1024 * 1024
+    static Idle := 0, Request := 1, Ready := 2, Partial := 3, Failed := 4, Stop := 5
+
+    __New(mapping := 0) {
+        super.__New(4 + 2 * PreviewTranslationChannel.Capacity, mapping)
+    }
+
+    State {
+        get => NumGet(this.ptr, "Int")
+        set => NumPut("Int", value, this.ptr)
+    }
+
+    Send(state, text) {
+        if (StrLen(text) >= PreviewTranslationChannel.Capacity)
+            throw Error(GetLang("AI 译文过长，请分段翻译。"))
+        StrPut(text, this.ptr + 4, PreviewTranslationChannel.Capacity, "UTF-16")
+        this.State := state
+    }
+
+    Read() => StrGet(this.ptr + 4, PreviewTranslationChannel.Capacity, "UTF-16")
+}
+
 class TranslateCommand {
     static FriendlyErrorPrefix := "RMT_TRANSLATE_USER|"
     static MissingModelPrefix := "RMT_TRANSLATE_MISSING_MODEL|"
@@ -159,6 +183,18 @@ class TranslateCommand {
     static ExecuteLocal(text, target, glossaryItems, data, cancelled, &timedOut := false, &elapsedMs := 0) {
         if (cancelled())
             return ""
+        engine := this.EnsureLocalEngine(data)
+        result := engine.Translate(text, target, glossaryItems, TranslateCommand.TimeoutMs())
+        if (result["ok"] != 1 && InStr(result["error"], "文本过长"))
+            throw TranslateCommand.UserError(result["error"])
+        if (result["ok"] != 1)
+            throw Error(result["error"])
+        elapsedMs := result["elapsedMs"]
+        timedOut := result["truncated"] == 1
+        return result["text"]
+    }
+
+    static EnsureLocalEngine(data) {
         if (A_PtrSize == 4)
             throw TranslateCommand.UserError(GetLang("翻译组件仅支持 64 位"))
         engine := TranslateEngine.Shared()
@@ -177,14 +213,7 @@ class TranslateCommand {
             if (err != "")
                 throw Error(err)
         }
-        result := engine.Translate(text, target, glossaryItems, TranslateCommand.TimeoutMs())
-        if (result["ok"] != 1 && InStr(result["error"], "文本过长"))
-            throw TranslateCommand.UserError(result["error"])
-        if (result["ok"] != 1)
-            throw Error(result["error"])
-        elapsedMs := result["elapsedMs"]
-        timedOut := result["truncated"] == 1
-        return result["text"]
+        return engine
     }
 
     ; 与 AI判断 同一条链路：POST {base}/chat/completions。

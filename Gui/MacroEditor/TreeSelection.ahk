@@ -35,6 +35,8 @@
     }
 
     OnSubNodeAddCmd(CommandStr) {
+        if (this._IsReadOnlyBranch(this.CurItemID))
+            return
         this._PushUndo()
         displayStr := MySoftData.FormatCmdJoyDisplay(CommandStr)
         iconStr := this.GetCmdIconStr(CommandStr)
@@ -50,7 +52,7 @@
     }
 
     OnSubNodeEdit(nodeItemID, macroStr) {
-        if (!this.MacroTreeViewCon.nodes.Has(nodeItemID))
+        if (!this.MacroTreeViewCon.nodes.Has(nodeItemID) || this._IsReadOnlyBranch(nodeItemID))
             return false
         this._PushUndo()
         RealItemID := this._BodyOwner(nodeItemID)
@@ -151,7 +153,7 @@
     }
 
     SetMultiSelected(itemID, isSelected) {
-        if (!itemID)
+        if (!itemID || this._IsReadOnlyBranch(itemID))
             return
 
         if (isSelected) {

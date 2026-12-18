@@ -35,11 +35,14 @@
             this._toolUniformSpecs.Push(cellMin "|" maxCols)
             return '<UniformGrid Name="ToolUniform_' this._toolUniformSeq '" Columns="' maxCols '">' cells '</UniformGrid>'
         }
+        toggles := Map("BtnStt", true, "BtnTextShot", true, "BtnTranslateShot", true, "BtnLiveSubtitle", true)
         toolBtn(name, glyph, text, tip := "") {
+            kind := toggles.Has(name) ? "ToggleButton" : "Button"
+            style := toggles.Has(name) ? "ToolTileToggle" : "ToolTileBtn"
             tipXaml := tip == "" ? "" : ' ToolTip="' this._XmlEsc(tip) '"'
             ; 固定宽度改为最小宽度：格子变宽时按钮跟着铺满，窄屏由 AdaptiveUniform 减列。
-            return '<Button Name="' name '" Style="{DynamicResource ToolTileBtn}"' tipXaml ' MinWidth="120" Height="80" MinHeight="80" Padding="10,8" Margin="4" HorizontalAlignment="Stretch" Cursor="Hand">'
-                . '<StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"><TextBlock Text="' glyph '" FontFamily="' iconFont '" FontSize="32" HorizontalAlignment="Center" Margin="0,0,0,6"/><TextBlock Text="' this._XmlEsc(text) '" TextWrapping="Wrap" TextAlignment="Center"/></StackPanel></Button>'
+            return '<' kind ' Name="' name '" Style="{DynamicResource ' style '}"' tipXaml ' MinWidth="120" Height="80" MinHeight="80" Padding="10,8" Margin="4" HorizontalAlignment="Stretch" Cursor="Hand">'
+                . '<StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"><TextBlock Text="' glyph '" FontFamily="' iconFont '" FontSize="32" HorizontalAlignment="Center" Margin="0,0,0,6"/><TextBlock Text="' this._XmlEsc(text) '" TextWrapping="Wrap" TextAlignment="Center"/></StackPanel></' kind '>'
         }
 
         monitorBody := '<Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>'
@@ -90,19 +93,23 @@
             . card(GetLang("通用"), "&#xE713;", generalBody)
         ; 与外框贴齐：不再额外垫边；卡片间距仍由 cardGap 负责。
         toolXaml := '<StackPanel ' ns ' Margin="0" TextElement.Foreground="{DynamicResource TextMain}"><StackPanel.Resources>'
-            . '<Style x:Key="ToolTileBtn" TargetType="Button">'
+            . '<Style x:Key="ToolTileBtn" TargetType="ButtonBase">'
+            . '<Setter Property="FocusVisualStyle" Value="{x:Null}"/>'
             . '<Setter Property="Background" Value="{DynamicResource BgColor}"/>'
             . '<Setter Property="Foreground" Value="{DynamicResource TextMain}"/>'
             . '<Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>'
             . '<Setter Property="BorderThickness" Value="1"/>'
-            . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
+            . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ButtonBase">'
             . '<Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{DynamicResource ControlRadius}" Padding="{TemplateBinding Padding}">'
             . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>'
-            . '<ControlTemplate.Triggers>'
-            . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>'
-            . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonPressBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>'
-            . '<Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/><Setter TargetName="Bd" Property="BorderThickness" Value="2"/></Trigger>'
-            . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
+            . '</ControlTemplate></Setter.Value></Setter><Style.Triggers>'
+            . '<Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource MainButtonHoverBg}"/></Trigger>'
+            . '<Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource MainButtonPressBg}"/></Trigger>'
+            . '</Style.Triggers></Style>'
+            . '<Style x:Key="ToolTileToggle" TargetType="ToggleButton" BasedOn="{StaticResource ToolTileBtn}"><Style.Triggers>'
+            . '<Trigger Property="IsChecked" Value="True"><Setter Property="Background" Value="{DynamicResource ActionBg}"/><Setter Property="Foreground" Value="{DynamicResource ActionText}"/><Setter Property="BorderBrush" Value="{DynamicResource ActionBg}"/></Trigger>'
+            . '<MultiTrigger><MultiTrigger.Conditions><Condition Property="IsChecked" Value="True"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions><Setter Property="Background" Value="{DynamicResource MainActionHoverBg}"/></MultiTrigger>'
+            . '</Style.Triggers></Style>'
             . '<Style x:Key="ToolSwitch" TargetType="CheckBox"><Setter Property="Margin" Value="0"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox"><StackPanel Orientation="Horizontal"><Border x:Name="Track" Width="34" Height="18" CornerRadius="9" Background="{DynamicResource ControlBorder}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="1"><Ellipse x:Name="Thumb" Width="12" Height="12" Fill="{DynamicResource ControlBg}" HorizontalAlignment="Left" Margin="2"/></Border><ContentPresenter Margin="7,0,0,0" VerticalAlignment="Center"/></StackPanel><ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="Track" Property="Background" Value="{DynamicResource ActionBg}"/><Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/></Trigger><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Track" Property="Background" Value="{DynamicResource MainSwitchHoverBg}"/><Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger><MultiTrigger><MultiTrigger.Conditions><Condition Property="IsChecked" Value="True"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions><Setter TargetName="Track" Property="Background" Value="{DynamicResource MainActionHoverBg}"/></MultiTrigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="Track" Property="Background" Value="{DynamicResource MainSwitchPressBg}"/><Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger><MultiTrigger><MultiTrigger.Conditions><Condition Property="IsChecked" Value="True"/><Condition Property="IsPressed" Value="True"/></MultiTrigger.Conditions><Setter TargetName="Track" Property="Background" Value="{DynamicResource MainActionPressBg}"/></MultiTrigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
             . '</StackPanel.Resources>'
             . '<Grid Name="ToolAdaptive_1" VerticalAlignment="Top" HorizontalAlignment="Stretch" Margin="0">' toolCards '</Grid></StackPanel>'
@@ -136,8 +143,8 @@
         this._Bind("BtnToolShareRepo", "Click", (*) => Run("https://forum.ruomengtu.com/c/share/61"))
         this._Bind("BtnTextShot", "Click", OnToolTextFilterScreenShot)
         this._Bind("BtnTextImage", "Click", OnToolTextFilterSelectImage)
-        this._Bind("BtnTranslateShot", "Click", (*) => StartToolTextCapture(ToolTranslateText))
-        this._Bind("BtnTranslateImage", "Click", (*) => ReadToolImageText(ToolTranslateText))
+        this._Bind("BtnTranslateShot", "Click", (*) => StartToolTextCapture(true))
+        this._Bind("BtnTranslateImage", "Click", (*) => ReadToolImageText(true))
         this._Bind("BtnTextTranslate", "Click", (*) => ToolTextTranslateGui.ShowGui())
         this._Bind("BtnLiveSubtitle", "Click", (*) => ToggleSubtitleOverlay())
         this._Bind("BtnTextDiff", "Click", (*) => ToolTextDiffGui.ShowGui())
@@ -149,7 +156,8 @@
         this._Bind("BtnDiskClean", "Click", (*) => ToolDiskGui.ShowGui())
         this._Bind("BtnQrDecode", "Click", (*) => ToolQrGui.ShowGui("decode"))
         this._Bind("BtnQrGenerate", "Click", (*) => ToolQrGui.ShowGui("generate"))
-        this._Bind("BtnStt", "Click", (*) => SttGui.ShowGui())
+        this._Bind("BtnStt", "Click", (*) => SttGui.Toggle())
+        SyncToolStates()
         this._pendingFluentPicker := !A_IsCompiled
     }
 

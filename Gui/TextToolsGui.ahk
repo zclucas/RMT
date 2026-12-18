@@ -5,7 +5,7 @@ class ToolTextTranslateGui {
     static instance := ""
     ui := ""
     closed := true
-    busy := false
+    translator := 0
 
     static ShowGui() {
         old := this.instance
@@ -27,6 +27,8 @@ class ToolTextTranslateGui {
         this.ui.OnEvent("BtnCopyTranslation", "Click", ObjBindMethod(this, "Copy"))
         if (!XamlWin.Open(this.ui))
             this.OnWindowClosing()
+        else
+            ToolTranslationWorker.WarmUp()
     }
 
     BuildContent() {
@@ -42,7 +44,7 @@ class ToolTextTranslateGui {
         columns := body.Add("Grid").Grid_Row(2).Margin("0,8,0,10").Cols("*", 14, "*")
         for index, spec in [["原文", "TranslateSource"], ["译文", "TranslateResult"]] {
             pane := columns.Add("Grid").Grid_Column((index - 1) * 2).Rows("Auto", "*")
-            CmdEditorForm.Label(pane, spec[1]).Margin("0,0,0,6")
+            CmdEditorForm.Label(pane, spec[1]).Width("Auto").HorizontalAlignment("Left").Margin("0,0,0,6")
             pane.Add("TextBox").Grid_Row(1).Name(spec[2]).AcceptsReturn("True").TextWrapping("Wrap")
                 .Style("{StaticResource RmtMultiLineTextBox}").VerticalContentAlignment("Top")
                 .ScrollViewer_VerticalScrollBarVisibility("Auto")
@@ -78,40 +80,39 @@ class ToolTextTranslateGui {
     }
 
     Translate(*) {
-        if (this.closed || this.busy || !IsObject(this.ui))
+        if (this.closed || this.translator || !IsObject(this.ui))
             return
         text := this.ui.Query("TranslateSource")
         if (Trim(text) == "") {
             RmtDialog.Info(GetLang("翻译内容为空"), GetLang("文本翻译"), this.ui.wpfHwnd)
             return
         }
-        data := TranslateData()
-        data.Source := "固定文本", data.Text := text
-        data.Target := this.Target(), data.TargetCustom := this.ui.Query("TranslateCustom")
-        data.RemoteTimeout := true, data.TimeoutMs := TranslateCommand.TimeoutMs()
-        current := this.ui
-        this.busy := true
-        current.Update("BtnTranslate", "IsEnabled", "False")
-        current.Update("TranslateStatus", "Text", GetLang("正在翻译…"))
+        target := this.Target(), custom := this.ui.Query("TranslateCustom")
+        this.ui.Update("BtnTranslate", "IsEnabled", "False")
+        this.ui.Update("TranslateStatus", "Text", GetLang("正在翻译…"))
         try {
-            result := TranslateCommand.Execute(data, (value) => value, () => this.closed, &timedOut)
-            if (this.closed || this.ui != current)
-                return
-            if (timedOut && Trim(result) == "")
-                throw TranslateCommand.UserError(GetLang("请求超时"))
-            current.Update("TranslateResult", "Text", result)
-            current.Update("BtnCopyTranslation", "IsEnabled", result == "" ? "False" : "True")
-            current.Update("TranslateStatus", "Text", timedOut ? GetLang("结果可能不完整") : "")
-        } catch as error {
-            if (!this.closed && this.ui == current) {
-                current.Update("TranslateStatus", "Text", "")
-                ToolShowTranslationError(error, current.wpfHwnd)
-            }
-        } finally {
-            this.busy := false
-            if (!this.closed && this.ui == current)
-                current.Update("BtnTranslate", "IsEnabled", "True")
+            this.translator := ToolTranslationWorker.Acquire()
+            this.translator.Start(text, target, custom, this.Translated.Bind(this))
+        } catch as err {
+            if (this.translator)
+                this.translator.Close()
+            this.Translated("", false, err)
         }
+    }
+
+    Translated(result, partial, err) {
+        this.translator := 0
+        if (this.closed || !IsObject(this.ui))
+            return
+        this.ui.Update("BtnTranslate", "IsEnabled", "True")
+        this.ui.Update("TranslateStatus", "Text", partial ? GetLang("结果可能不完整") : "")
+        if (IsObject(err)) {
+            Critical("Off")
+            ToolShowTranslationError(err, this.ui.wpfHwnd)
+            return
+        }
+        this.ui.Update("TranslateResult", "Text", result)
+        this.ui.Update("BtnCopyTranslation", "IsEnabled", result == "" ? "False" : "True")
     }
 
     Copy(*) {
@@ -123,6 +124,9 @@ class ToolTextTranslateGui {
 
     OnWindowClosing(*) {
         this.closed := true
+        if (this.translator)
+            this.translator.Close()
+        this.translator := 0
         this.ui := ""
     }
 }
@@ -158,13 +162,12 @@ class ToolTextDiffGui {
         inputs := body.Add("Grid").Grid_Row(0).Cols("*", 14, "*")
         for index, spec in [["原始文本", "DiffOriginal"], ["修改文本", "DiffModified"]] {
             pane := inputs.Add("Grid").Grid_Column((index - 1) * 2).Rows("Auto", "*")
-            CmdEditorForm.Label(pane, spec[1]).Margin("0,0,0,6")
+            CmdEditorForm.Label(pane, spec[1]).Width("Auto").HorizontalAlignment("Left").Margin("0,0,0,6")
             pane.Add("TextBox").Grid_Row(1).Name(spec[2]).AcceptsReturn("True").AcceptsTab("True")
                 .Style("{StaticResource RmtMultiLineTextBox}").VerticalContentAlignment("Top").TextWrapping("NoWrap")
                 .ScrollViewer_VerticalScrollBarVisibility("Auto").ScrollViewer_HorizontalScrollBarVisibility("Auto")
                 .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
                 .BorderBrush("{DynamicResource InputStroke}").BorderThickness(1)
-                .ToolTip(GetLang("每侧最多 2000 行、10 万字符。"))
         }
         tools := body.Add("Grid").Grid_Row(1).Margin("0,10").Cols("Auto", "*")
         compareBtn := tools.Add("Button").Name("BtnCompareText").Content(GetLang("开始对比")).MinWidth(100).Height(32)

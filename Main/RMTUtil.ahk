@@ -131,6 +131,7 @@ OnSaveSetting(*) {
     CheckAndAddDirty("RecordBackground", MainSoftData.RecordBackground)
     CheckAndAddDirty("RecordBackgroundWin", MainSoftData.RecordBackgroundWin)
     CheckAndAddDirty("OCRType", MainSoftData.OCRTypeValue)
+    CheckAndAddDirty("OcrLayout", MainSoftData.OcrLayout)
     CheckAndAddDirty("RapidOcrModel", MainSoftData.RapidOcrModel)
     CheckAndAddDirty("TesseractOcrLanguage", MainSoftData.TesseractOcrLanguage)
     CheckAndAddDirty("WindowsOcrLanguage", MainSoftData.WindowsOcrLanguage)
@@ -1522,43 +1523,6 @@ ScreenShot(X1, Y1, X2, Y2, FileName) {
     Gdip_DisposeImage(pBitmap)
 }
 
-ToolOcrCapturePath() {
-    static serial := 0
-    serial++
-    dir := RmtPaths.Cache("ToolCapture")
-    DirCreate(dir)
-    return RmtPaths.Join(dir, DllCall("GetCurrentProcessId") "-" A_TickCount "-" serial ".png")
-}
-
-OnToolTextFilterGetArea(x1, y1, x2, y2, onText := "") {
-    if (Abs(x2 - x1) < 1 || Abs(y2 - y1) < 1)
-        return
-    filePath := ToolOcrCapturePath()
-    try {
-        ScreenShot(Min(x1, x2), Min(y1, y2), Max(x1, x2), Max(y1, y2), filePath)
-        ReadToolOcrFile(filePath, onText)
-    } finally {
-        try FileDelete(filePath)
-    }
-}
-
-OnToolTextCheckScreenShot(onText := "", deadline := 0) {
-    if (deadline && A_TickCount >= deadline) {
-        SetTimer(, 0)
-        return
-    }
-    if (DllCall("IsClipboardFormatAvailable", "UInt", 8)) {
-        SetTimer(, 0)
-        filePath := ToolOcrCapturePath()
-        try {
-            SaveClipToBitmap(filePath)
-            ReadToolOcrFile(filePath, onText)
-        } finally {
-            try FileDelete(filePath)
-        }
-    }
-}
-
 TogGetSelectArea(isEnable, action := "") {
     global SelectAreaState
     if (isEnable && action != "") {
@@ -1643,10 +1607,10 @@ class RuntimeScreenShotArea {
     }
 }
 
-TogSelectArea(isEnable, action := "", showPrompt := true, pointOnly := false) {
+TogSelectArea(isEnable, action := "", showPrompt := true, pointOnly := false, drawSelection := "") {
     global SelectAreaState
     if (isEnable && action != "") {
-        SelectAreaState := {breakFlag: false, winPos: "", firstPos: false, sx: 0, sy: 0, pointOnly: pointOnly}
+        SelectAreaState := {breakFlag: false, winPos: "", firstPos: false, sx: 0, sy: 0, pointOnly: pointOnly, drawSelection: drawSelection}
         MainSoftData.SelectAreaAction := action
         if (showPrompt)
             ToolTipContent(GetLang(pointOnly ? "请点击选取坐标，右键或 Esc 取消" : "请框选截图范围"))
@@ -1658,6 +1622,7 @@ TogSelectArea(isEnable, action := "", showPrompt := true, pointOnly := false) {
         while (!SelectAreaState.breakFlag) {
             Sleep(30)
         }
+        SelectAreaState.drawSelection := ""
         SelectAreaHo.Hide()
         SetSystemCursor()
         Hotkey("*LButton", "Off")
@@ -1761,7 +1726,10 @@ SelectAreaDraw(*) {
         y1 := SelectAreaState.winPos.Y
         x2 := x1 + SelectAreaState.winPos.W
         y2 := y1 + SelectAreaState.winPos.H
-        SelectAreaHo.Show(x1, y1, x2, y2)
+        if (SelectAreaState.HasOwnProp("drawSelection") && IsObject(SelectAreaState.drawSelection))
+            SelectAreaState.drawSelection.Call(x1, y1, x2, y2)
+        else
+            SelectAreaHo.Show(x1, y1, x2, y2)
         MySoftData.ToolTipText := "开始X:" x1 " 开始Y:" y1 "`n结束X:" x2 " 结束Y:" y2
         MySoftData.ToolTipEndTime := A_TickCount + 5000
     } else {

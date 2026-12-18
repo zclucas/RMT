@@ -70,8 +70,8 @@ OnToolShortcut(field, *) {
         case "ToolVoiceInputHotkey": return SttGui.ShowGui()
         case "ToolTextFilterHotKey": return OnToolTextFilterScreenShot()
         case "ToolImageTextHotkey": return OnToolTextFilterSelectImage()
-        case "ToolTranslateShotHotkey": return StartToolTextCapture(ToolTranslateText)
-        case "ToolTranslateImageHotkey": return ReadToolImageText(ToolTranslateText)
+        case "ToolTranslateShotHotkey": return StartToolTextCapture(true)
+        case "ToolTranslateImageHotkey": return ReadToolImageText(true)
         case "ToolTextTranslateHotkey": return ToolTextTranslateGui.ShowGui()
         case "ToolTextDiffHotkey": return ToolTextDiffGui.ShowGui()
         case "ScreenShotHotKey": return OnToolScreenShot()
@@ -577,77 +577,568 @@ OnClickMenuWheelSettingBtn(*) {
     MenuWheelGlobalSettingGui.ShowGui()
 }
 
+SyncToolStates() {
+    global MyMainWin, _tcOverlay
+    if (!IsSet(MyMainWin) || !IsObject(MyMainWin) || !MyMainWin.HasProp("ui")
+        || !IsObject(MyMainWin.ui) || !MyMainWin.ui.events.Has("BtnTextShot"))
+        return
+    capture := ToolTextCapture.active
+    translate := capture && ToolTextCapture.translate
+    voice := SttGui.instances.Has("global") && SttGui.instances["global"].hasGui
+    states := Map("BtnStt", voice, "BtnTextShot", capture && !translate,
+        "BtnTranslateShot", translate, "BtnLiveSubtitle", IsSet(_tcOverlay) && IsObject(_tcOverlay))
+    updates := []
+    for name, active in states
+        updates.Push({ControlName:name, PropertyName:"IsChecked", Value:active ? "True" : "False"})
+    try MyMainWin.ui.BatchUpdate(updates)
+}
+
 OnToolTextFilterScreenShot(*) {
     StartToolTextCapture()
 }
 
-StartToolTextCapture(onText := "") {
-    ToolTextCapture.Start(onText)
+StartToolTextCapture(translate := false) {
+    ToolTextCapture.Start(translate)
 }
 
-; 截图会话独立管理 Escape 和超时，取消后不再误识别后来复制的图片。
+; 截图取字和翻译共用内置选区，确认前不改动剪贴板。
 class ToolTextCapture {
     static sequence := 0
     static active := false
     static pending := ""
+    static translate := false
     static keyboard := ""
+    static preview := ""
+    static selecting := false
 
-    static Start(onText := "") {
+    static Start(translate := false) {
+        if (this.active && this.translate == translate)
+            return this.Cancel()
+        if (this.selecting)
+            return SyncToolStates()
         this.Cancel()
         this.sequence++, id := this.sequence
-        this.active := true, this.onText := onText, this.deadline := A_TickCount + 120000
-        this.pending := this.Poll.Bind(this, id)
-        this.keyboard := InputHook("V")
-        this.keyboard.KeyOpt("{Esc}", "N")
-        this.keyboard.OnKeyDown := (*) => this.Cancel()
-        this.keyboard.Start()
+        this.active := true, this.translate := translate
+        SyncToolStates()
         try {
-            switch RuntimeChoice.Key("ScreenShotType", MainSoftData.ScreenShotType) {
-                case "微软截图":
-                    SetClipboard("")
-                    Run("ms-screenclip:")
-                    SetTimer(this.pending, 500)
-                case "SC截图":
-                    if (!RunScreenCapture(this.pending))
-                        this.Cancel()
-                default:
-                    TogSelectArea(true, this.AreaPicked.Bind(this, id))
-            }
+            this.keyboard := InputHook("V")
+            this.keyboard.KeyOpt("{Esc}", "NS")
+            this.keyboard.OnKeyDown := (*) => this.Cancel()
+            this.keyboard.Start()
+            this.pending := this.PickForPreview.Bind(this, id)
+            SetTimer(this.pending, -1)
         } catch as error {
             this.Cancel()
             throw error
         }
     }
 
-    static Poll(id) {
+    static PickForPreview(id) {
         if (!this.active || id != this.sequence)
             return
-        if (A_TickCount >= this.deadline) {
-            this.Cancel()
-            return
+        try {
+            if (this.translate)
+                ToolTranslationWorker.WarmUp()
+            preview := this.preview := ToolOcrPreview(this.translate)
+            preview.Prepare()
+            if (!this.active || id != this.sequence)
+                return
+            area := []
+            this.selecting := true
+            try TogSelectArea(true, (coords*) => area := coords, true, false, preview.DrawSelection.Bind(preview))
+            finally this.selecting := false
+            if (!this.active || id != this.sequence)
+                return
+            if (!area.Length || area[3] <= area[1] || area[4] <= area[2])
+                return this.Cancel()
+            preview.Show(area*)
+        } catch as err {
+            if (id == this.sequence) {
+                title := this.translate ? GetLang("截图翻译") : GetLang("截图取字")
+                this.Cancel()
+                RmtDialog.Info(GetLang("识别失败：") err.Message, title)
+            }
         }
-        if (DllCall("IsClipboardFormatAvailable", "UInt", 8)) {
-            action := this.onText
-            this.Cancel()
-            OnToolTextCheckScreenShot(action)
-        }
-    }
-
-    static AreaPicked(id, x1, y1, x2, y2) {
-        if (!this.active || id != this.sequence)
-            return
-        action := this.onText
-        this.Cancel()
-        OnToolTextFilterGetArea(x1, y1, x2, y2, action)
     }
 
     static Cancel(*) {
+        wasActive := this.active
         this.active := false
+        if (this.selecting)
+            SelectAreaCancel()
+        if (IsObject(this.preview)) {
+            this.preview.Destroy()
+            this.preview := ""
+        }
         if (IsObject(this.pending))
             SetTimer(this.pending, 0)
         if (IsObject(this.keyboard))
             this.keyboard.Stop()
-        this.pending := "", this.keyboard := "", this.onText := ""
+        this.pending := "", this.keyboard := "", this.translate := false
+        if (wasActive)
+            SyncToolStates()
+    }
+}
+
+; 复用八个缩放手柄，截图底图还允许移动和重新框选。
+class ToolOcrSelection extends ScreenAreaPreview {
+    __New(surface, owner) {
+        super.__New()
+        this.surface := surface
+        this.owner := owner
+        this.left := SysGet(76), this.top := SysGet(77)
+        this.right := this.left + SysGet(78), this.bottom := this.top + SysGet(79)
+    }
+
+    _SurfaceGrip(hwnd) {
+        if (hwnd != this.surface)
+            return
+        CoordMode("Mouse", "Screen")
+        MouseGetPos(&x, &y)
+        a := this.Rect
+        inside := x >= a[1] && x < a[3] && y >= a[2] && y < a[4]
+        ; IDC_SIZEALL / IDC_CROSS 同时标识两种底图拖动方式。
+        this.GripByHwnd[hwnd] := [0, 0, inside ? 32646 : 32515]
+    }
+
+    _OnSetCursor(wParam, lParam, msg, hwnd) {
+        this._SurfaceGrip(hwnd)
+        return super._OnSetCursor(wParam, lParam, msg, hwnd)
+    }
+
+    _OnMouseDown(wParam, lParam, msg, hwnd) {
+        this._SurfaceGrip(hwnd)
+        return super._OnMouseDown(wParam, lParam, msg, hwnd)
+    }
+
+    _DragRect(drag, x, y) {
+        a := drag.StartRect
+        x := Max(this.left, Min(this.right, x)), y := Max(this.top, Min(this.bottom, y))
+        if (drag.Grip[3] == 32646) {
+            dx := Max(this.left - a[1], Min(this.right - a[3], x - drag.X))
+            dy := Max(this.top - a[2], Min(this.bottom - a[4], y - drag.Y))
+            return [a[1] + dx, a[2] + dy, a[3] + dx, a[4] + dy]
+        }
+        if (drag.Grip[3] == 32515) {
+            if (x == drag.X || y == drag.Y)
+                return a
+            return [Min(x, drag.X), Min(y, drag.Y), Max(x, drag.X), Max(y, drag.Y)]
+        }
+        rect := super._DragRect(drag, x, y)
+        return [Max(this.left, rect[1]), Max(this.top, rect[2]), Min(this.right, rect[3]), Min(this.bottom, rect[4])]
+    }
+
+    _StopDrag() {
+        drag := this.Drag
+        super._StopDrag()
+        ; 底图覆盖了工具页。只在原按钮位置单击时退出，拖动仍可正常框选。
+        if (IsObject(drag) && !this.owner.closed && this._SameRect(this.Rect, drag.StartRect)
+            && this.owner.OnCaptureButton(drag.X, drag.Y))
+            this.owner.Cancel()
+    }
+}
+
+class ToolOcrPreview {
+    static imagePreview := ""
+    closed := false
+    ui := ""
+    text := ""
+    snapshot := 0
+    revision := 0
+
+    __New(translate := false, path := "") {
+        this.translate := translate
+        this.imagePath := path
+        this.titleKey := path != "" ? (translate ? "图片翻译" : "图片取字") : (translate ? "截图翻译" : "截图取字")
+    }
+
+    static ShowImage(path, translate := false) {
+        if (IsObject(this.imagePreview))
+            this.imagePreview.Destroy()
+        preview := this.imagePreview := ToolOcrPreview(translate, path)
+        try {
+            preview.BuildPanel()
+            preview.Refresh()
+        } catch as err {
+            preview.Destroy()
+            throw err
+        }
+    }
+
+    Prepare() {
+        previous := A_IsCritical
+        Critical("On")
+        try {
+            ; 提示和边框出现前冻结桌面，初次拖动与后续调整使用同一张底图。
+            try DllCall("dwmapi\DwmFlush")
+            this.snapshot := Gdip_BitmapFromScreen()
+            if (this.snapshot <= 0)
+                throw Error(GetLang("未识别到文字"))
+            ; 在隐藏窗口上一次提交整张底图，避免先铺满默认底色再绘制图片。
+            surface := this.surface := Gui("-Caption +AlwaysOnTop +ToolWindow -DPIScale +E0x08080020")
+            surface.OnEvent("Close", this.Cancel.Bind(this))
+            area := this.area := ToolOcrSelection(surface.Hwnd, this)
+            this.PaintSnapshot(this.snapshot)
+            surface.Show("NA x" area.left " y" area.top " w" (area.right - area.left) " h" (area.bottom - area.top))
+        } finally Critical(previous)
+    }
+
+    PaintSnapshot(snapshot) {
+        area := this.area
+        w := area.right - area.left, h := area.bottom - area.top
+        dc := 0, bitmap := 0, old := 0
+        try {
+            dc := CreateCompatibleDC()
+            bitmap := Gdip_CreateHBITMAPFromBitmap(snapshot)
+            if (!dc || !bitmap)
+                throw OSError()
+            old := SelectObject(dc, bitmap)
+            if (!old || !UpdateLayeredWindow(this.surface.Hwnd, dc, area.left, area.top, w, h))
+                throw OSError()
+        } finally {
+            if (old)
+                SelectObject(dc, old)
+            if (bitmap)
+                DeleteObject(bitmap)
+            if (dc)
+                DeleteDC(dc)
+        }
+    }
+
+    Recapture(*) {
+        if (this.imagePath != "")
+            return this.Refresh()
+        if (this.closed || this.area.IsDragging())
+            return
+        rect := this.area.Rect
+        this.Refresh(rect[1], rect[2], rect[3], rect[4], true)
+    }
+
+    CaptureDesktop() {
+        ; 临时从截屏中排除预览及选框，保留原位置和窗口层级。
+        excluded := []
+        try {
+            ; WPF 窗口属于独立进程，等待它处理完排除命令再截图。
+            this.ui.Update("Window", "ExcludeFromCapture", "True")
+            this.ui.Query("Recapture>ScreenOrigin")
+            windows := [this.surface.Hwnd]
+            for grip in this.area.Windows
+                windows.Push(grip.Hwnd)
+            for hwnd in windows {
+                if (!DllCall("SetWindowDisplayAffinity", "Ptr", hwnd, "UInt", 0x11))
+                    throw OSError()
+                excluded.Push(hwnd)
+            }
+            DllCall("dwmapi\DwmFlush")
+            snapshot := Gdip_BitmapFromScreen()
+            if (snapshot <= 0)
+                throw Error(GetLang("未识别到文字"))
+            return snapshot
+        } finally {
+            try this.ui.Update("Window", "ExcludeFromCapture", "False")
+            for hwnd in excluded
+                DllCall("SetWindowDisplayAffinity", "Ptr", hwnd, "UInt", 0)
+        }
+    }
+
+    ReplaceSnapshot() {
+        snapshot := this.CaptureDesktop()
+        try this.PaintSnapshot(snapshot)
+        catch as err {
+            Gdip_DisposeImage(snapshot)
+            throw err
+        }
+        Gdip_DisposeImage(this.snapshot)
+        this.snapshot := snapshot
+    }
+
+    DrawSelection(x1, y1, x2, y2) {
+        if (this.closed)
+            return
+        first := !this.area.Windows.Length
+        this.area.Show(x1, y1, x2 - x1, y2 - y1, this.Refresh.Bind(this))
+        ; 首次拖动时手柄不能成为自己的边缘吸附目标。
+        if (first && ToolTextCapture.selecting) {
+            for grip in this.area.Windows {
+                grip.Opt("+E0x20")
+                WinSetTransparent(255, grip.Hwnd)
+            }
+        }
+    }
+
+    Show(x1, y1, x2, y2) {
+        previous := A_IsCritical
+        Critical("On")
+        try {
+            if (!this.snapshot)
+                this.Prepare()
+            this.surface.Opt("-E0x20")
+            this.DrawSelection(x1, y1, x2, y2)
+            for grip in this.area.Windows
+                grip.Opt("-E0x20")
+            this.BuildPanel()
+        } finally Critical(previous)
+        if (!this.closed && !this.revision)
+            this.Refresh(x1, y1, x2, y2)
+    }
+
+    OnCaptureButton(x, y) {
+        global MyMainWin
+        try {
+            ui := MyMainWin.ui
+            button := this.translate ? "BtnTranslateShot" : "BtnTextShot"
+            center := MonitorFloatScreenPoint(ui, button)
+            origin := StrSplit(ui.Query(button ">ScreenOrigin"), ",")
+            return IsObject(center) && origin.Length == 2 && Abs(x - center.x) < center.x - origin[1]
+                && Abs(y - center.y) < center.y - origin[2]
+        }
+        return false
+    }
+
+    BuildPanel() {
+        win := XAML_Generator("Window")
+        win.SetProp("xmlns", "http://schemas.microsoft.com/winfx/2006/xaml/presentation")
+        win.SetProp("xmlns:x", "http://schemas.microsoft.com/winfx/2006/xaml")
+        win.Title(GetLang(this.titleKey)).WindowStyle("None").ResizeMode("NoResize")
+            .AllowsTransparency("True").Background("Transparent").Topmost("True").ShowInTaskbar("False")
+            .FontFamily(MainSoftData.FontType).FontSize(XAMLHost.FontSize()).Foreground("{DynamicResource TextMain}")
+        if (this.imagePath != "") {
+            win.Width(520).Height(360).WindowStartupLocation("CenterScreen")
+            ; 文件选择器关闭后让主窗保持焦点，用户点击预览时再激活。
+            if (this.translate)
+                win.ShowActivated("False")
+        } else {
+            box := this.Placement(this.area.Rect*)
+            scale := A_ScreenDPI / 96 * XAMLHost.GetUiScale()
+            win.Width(Round(box.w / scale)).Height(Round(box.h / scale)).ShowActivated("False").WindowStartupLocation("Manual")
+            win.Add("Window.Resources").Add("Point").SetProp("x:Key", "RmtPanelScreenPosition").X(box.x).Y(box.y)
+        }
+        ; 留出阴影绘制区，单独投影底板，避免文字随阴影一起栅格化。
+        layer := win.Add("Grid").Margin(12)
+        shadow := layer.Add("Border").Background("{DynamicResource BgColor}").CornerRadius(10).IsHitTestVisible("False")
+        shadow.Add("Border.Effect").Add("DropShadowEffect").BlurRadius(12).ShadowDepth(2).Direction(270).Opacity(0.40).SetProp("Color", "Black")
+        card := layer.Add("Border").Background("{DynamicResource BgColor}").BorderBrush("{DynamicResource ControlBorder}")
+            .BorderThickness(1).CornerRadius(10)
+        grid := card.Add("Grid").Rows("Auto", "*", "Auto")
+        header := grid.Add("Border").Background("{DynamicResource FoldHeaderBg}").CornerRadius("9,9,0,0")
+            .Padding("12,4,6,4").Add("Grid").Cols("*", "Auto")
+        CmdEditorForm.IconButton(header, "Recapture", 0xE72C, "刷新").Grid_Column(1).FontSize(14)
+        header.Add("Border").Name("DragArea").Background("Transparent").Opacity(0)
+        head := header.Add("DockPanel").IsHitTestVisible("False").VerticalAlignment("Center")
+        head.Add("TextBlock").Text(Chr(this.translate ? 0xF2B7 : this.imagePath != "" ? 0xE8B9 : 0xE7A8)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets")
+            .Foreground("{DynamicResource TextLink}").FontSize(17).Width(25).VerticalAlignment("Center")
+        head.Add("TextBlock").Text(GetLang(this.titleKey)).FontWeight("SemiBold").TextTrimming("CharacterEllipsis")
+        previewBox := grid.Add("TextBox").Name("Preview").Grid_Row(1).Margin("12,8,12,0").Style("{StaticResource RmtMultiLineTextBox}")
+            .IsReadOnly("True").AcceptsReturn("True").TextWrapping("Wrap").VerticalScrollBarVisibility("Auto")
+            .VerticalContentAlignment("Top").HorizontalScrollBarVisibility("Disabled")
+        if (this.translate)
+            previewBox.SetProp("AutomationProperties.Name", GetLang("翻译结果")).Text(GetLang("处理中…"))
+        actions := grid.Add("StackPanel").Grid_Row(2).Orientation("Horizontal").HorizontalAlignment("Center").Margin("0,12,0,10")
+        ok := actions.Add("Button").Name("Confirm").Content(GetLang("确定")).IsEnabled("False")
+            .MinWidth(82).Height(32).Padding("12,0").Margin("0,0,16,0")
+        ok.InjectResources(XamlFluentPrimaryButtonStyle())
+        cancel := actions.Add("Button").Name("Cancel").Content(GetLang("关闭")).MinWidth(82).Height(32).Padding("12,0")
+        cancel.InjectResources(XamlFluentButtonStyle())
+        ; 面板自行置顶并由 Destroy 关闭，避免跨线程抬升整组底图窗口。
+        ui := this.ui := XAMLHost(win.ToString())
+        if (this.imagePath == "")
+            ui.OnEvent("Window", "LoadedHwnd", XamlWin.BindCurrent(this, "Layout"))
+        ui.OnEvent("Window", "Closing", XamlWin.BindCurrent(this, "Cancel"))
+        ui.OnEvent("Cancel", "Click", XamlWin.BindCurrent(this, "Cancel"))
+        ui.OnEvent("Recapture", "Click", XamlWin.BindCurrent(this, "Recapture"))
+        ui.OnEvent("Confirm", "Click", XamlWin.BindCurrent(this, "Confirm"))
+        XamlWin.QueueTheme(ui)
+        ui.Show()
+    }
+
+    Refresh(x1 := 0, y1 := 0, x2 := 0, y2 := 0, recapture := false) {
+        if (this.closed)
+            return
+        version := ++this.revision
+        this.StopTranslation()
+        this.text := ""
+        this.ui.BatchUpdate([{ControlName:"Preview", PropertyName:"Text", Value:GetLang("处理中…")},
+            {ControlName:"Confirm", PropertyName:"IsEnabled", Value:"False"}])
+        result := ""
+        try {
+            if (this.imagePath != "")
+                result := ExtractToolOcrFile(this.imagePath)
+            else {
+                if (version > 1 && !recapture)
+                    this.Layout()
+                result := this.ExtractSelection(version, x1, y1, x2, y2, recapture)
+            }
+            if (Trim(result, " `t`r`n") == "")
+                result := ""
+            message := result != "" ? result : GetLang("未识别到文字")
+        } catch as err {
+            result := ""
+            message := GetLang("识别失败：") err.Message
+        }
+        if (this.closed || version != this.revision)
+            return
+        if (this.translate && result != "") {
+            try {
+                this.StartTranslation(version, result)
+                return
+            } catch as err {
+                this.StopTranslation()
+                result := ""
+                message := ToolTranslationErrorMessage(err)
+            }
+        }
+        this.DisplayResult(version, result, message)
+    }
+
+    translator := 0
+
+    StartTranslation(version, text) {
+        previous := A_IsCritical
+        Critical("On")
+        try {
+            if (this.closed || version != this.revision)
+                return
+            defaults := TranslateCommand.WithDefaultTarget(TranslateData())
+            this.translator := ToolTranslationWorker.Acquire()
+            this.translator.Start(text, defaults.Target, defaults.TargetCustom, this.Translated.Bind(this, version))
+        } finally Critical(previous)
+    }
+
+    Translated(version, result, partial, err) {
+        if (this.closed || version != this.revision)
+            return
+        this.translator := 0
+        if (IsObject(err)) {
+            if (InStr(err.Message, TranslateCommand.MissingModelPrefix) == 1) {
+                this.Cancel()
+                Critical("Off")
+                ToolShowTranslationError(err)
+                return
+            }
+            this.DisplayResult(version, "", ToolTranslationErrorMessage(err))
+            return
+        }
+        hint := partial ? GetLang("结果可能不完整") "`n`n" : ""
+        this.DisplayResult(version, result, hint result)
+    }
+
+    StopTranslation() {
+        if (this.translator)
+            this.translator.Close()
+        this.translator := 0
+    }
+
+    DisplayResult(version, result, message) {
+        if (this.closed || version != this.revision)
+            return
+        this.text := result
+        this.ui.BatchUpdate([{ControlName:"Preview", PropertyName:"Text", Value:message},
+            {ControlName:"Confirm", PropertyName:"IsEnabled", Value:result != "" ? "True" : "False"}])
+    }
+
+    ExtractSelection(version, x1, y1, x2, y2, recapture) {
+        crop := 0
+        try {
+            ; 关闭时可能释放底图，裁切完成后 OCR 仅持有自己的位图。
+            previous := A_IsCritical
+            Critical("On")
+            try {
+                if (this.closed || version != this.revision)
+                    return
+                if (recapture)
+                    this.ReplaceSnapshot()
+                crop := Gdip_CloneBitmapArea(this.snapshot, x1 - this.area.left, y1 - this.area.top, x2 - x1, y2 - y1)
+            } finally Critical(previous)
+            return crop ? ToolOcrLayout.Format(GetBitmapTextObjArr(crop)) : ""
+        } finally {
+            if (crop)
+                Gdip_DisposeImage(crop)
+        }
+    }
+
+    Layout(*) {
+        if (this.closed || !this.ui.wpfHwnd || this.area.IsDragging())
+            return
+        box := this.Placement(this.area.Rect*)
+        WinGetPos(&x, &y, &w, &h, this.ui.wpfHwnd)
+        if (x != box.x || y != box.y || w != box.w || h != box.h)
+            WinMove(box.x, box.y, box.w, box.h, this.ui.wpfHwnd)
+    }
+
+    Placement(x1, y1, x2, y2) {
+        best := -1
+        loop MonitorGetCount() {
+            MonitorGet(A_Index, &l, &t, &r, &b)
+            overlap := Max(0, Min(x2, r) - Max(x1, l)) * Max(0, Min(y2, b) - Max(y1, t))
+            if (overlap > best)
+                best := overlap, monitor := A_Index
+        }
+        MonitorGetWorkArea(monitor, &l, &t, &r, &b)
+        scale := A_ScreenDPI / 96 * XAMLHost.GetUiScale()
+        gap := Round(2 * scale)
+        sw := x2 - x1, sh := y2 - y1
+        ; 横向选区优先上下对齐宽度，纵向选区优先左右对齐高度。
+        wide := sw >= sh * 1.6
+        w := Min(r - l, Round(Max(264 * scale, Min(sw, (wide ? 680 : 420) * scale)) + 24 * scale))
+        h := Min(b - t, Round(Max(158 * scale, Min(sh, (wide ? 300 : 480) * scale)) + 24 * scale))
+        sides := wide ? ["bottom", "top", "right", "left"] : ["right", "left", "bottom", "top"]
+        space := {right:r - x2 - gap, left:x1 - l - gap, bottom:b - y2 - gap, top:y1 - t - gap}
+        best := 0
+        for side in sides {
+            horizontal := side == "bottom" || side == "top"
+            width := horizontal ? w : Min(w, space.%side%)
+            height := horizontal ? Min(h, space.%side%) : h
+            if (width < 256 * scale || height < 166 * scale || width * height <= best)
+                continue
+            best := width * height
+            x := side == "right" ? x2 + gap : side == "left" ? x1 - gap - width : (x1 + x2 - width) // 2
+            y := side == "bottom" ? y2 + gap : side == "top" ? y1 - gap - height : (y1 + y2 - height) // 2
+            box := {x:Max(l, Min(x, r - width)), y:Max(t, Min(y, b - height)), w:width, h:height}
+        }
+        ; 全屏时让出边角手柄，面板仍可从标题处拖开。
+        return best ? box : {x:Max(l, r - w - gap), y:Max(t, b - h - gap), w:w, h:h}
+    }
+
+    Confirm(*) {
+        if (this.closed || this.text == "" || (this.imagePath == "" && this.area.IsDragging()))
+            return
+        text := this.text
+        if (!SetClipboard(text)) {
+            RmtDialog.Info(GetLang("复制到剪贴板失败，请重试"), GetLang(this.titleKey))
+            return
+        }
+        SetToolTextDisplay(text)
+        this.Cancel()
+    }
+
+    Cancel(*) {
+        if (this.closed)
+            return
+        if (this.imagePath != "")
+            this.Destroy()
+        else
+            ToolTextCapture.Cancel()
+    }
+
+    Destroy() {
+        this.closed := true
+        this.StopTranslation()
+        if (ToolOcrPreview.imagePreview == this)
+            ToolOcrPreview.imagePreview := ""
+        ui := this.ui
+        this.ui := ""
+        if (IsObject(ui))
+            try ui.Update("Window", "Close", "")
+        if (this.HasOwnProp("area")) {
+            this.area.Hide()
+            this.area.owner := ""
+        }
+        if (this.HasOwnProp("surface"))
+            this.surface.Destroy()
+        if (this.snapshot > 0) {
+            Gdip_DisposeImage(this.snapshot)
+            this.snapshot := 0
+        }
     }
 }
 

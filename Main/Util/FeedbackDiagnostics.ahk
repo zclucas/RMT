@@ -16,6 +16,7 @@ class FeedbackDiagnostics {
         "ChkModalSubGui", "模态子窗口",
         "CmbScreenShot", "截图工具",
         "CmbOCRType", "OCR类别",
+        "CmbOcrLayout", "取字方式",
         "CmbExcelBackend", "Excel",
         "CmbSearchImage", "图片搜索模块",
         "ChkSearchImageAdaptive", "图片搜索自适应",

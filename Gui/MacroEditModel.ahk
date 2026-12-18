@@ -21,6 +21,7 @@ class MacroEditNode {
         this.parent := parent
         this.siblingIndex := 0
         this.children := []
+        this.readOnlyHint := ""     ; 仅用于显示，保留分支名称供配对
         this.checked := false      ; 多选标记
         this.expanded := true      ; 展开状态
         this.splitView := "both"   ; 真假分栏：both / true / false
@@ -793,7 +794,8 @@ class MacroTreeAdapter {
 
     _SplitColumnXml(branchNode, itemsXml, isTrue, rowH, searchId := "", view := "both") {
         bid := IsObject(branchNode) ? branchNode.id : ""
-        return '<Grid Name="SplitCol_' bid '" Tag="' bid '" MinHeight="' rowH '" HorizontalAlignment="Stretch" Background="Transparent" ClipToBounds="True">'
+        lockAttr := branchNode.readOnlyHint != "" ? ' Uid="RmtReadOnlyBranch"' : ""
+        return '<Grid Name="SplitCol_' bid '" Tag="' bid '"' lockAttr ' MinHeight="' rowH '" HorizontalAlignment="Stretch" Background="Transparent" ClipToBounds="True">'
             . '<ItemsControl Name="SplitItems_' bid '" VerticalAlignment="Top" HorizontalAlignment="Stretch">' itemsXml '</ItemsControl>'
             . this._SplitBranchBadgeXml(branchNode, isTrue, searchId, view)
             . '</Grid>'
@@ -849,6 +851,8 @@ class MacroTreeAdapter {
     }
 
     _BuildBranchColumnItems(branch, flatIdx := 0) {
+        if (branch.readOnlyHint != "")
+            return '<TextBlock Margin="6,4,22,4" TextWrapping="Wrap" Foreground="{DynamicResource TextSub}" Text="' this._EscapeXml(branch.readOnlyHint) '"/>'
         xml := ""
         for row in this._BranchColumnRows(branch)
             xml .= this._BuildSplitRowXml(row, branch, flatIdx)
@@ -1101,7 +1105,7 @@ class MacroTreeAdapter {
         flags := (CmdIsDebug(node.text) ? 1 : 0) | (node.debugCur ? 2 : 0) | (node.debugBp ? 4 : 0)
         display := this._DisplayText(node.text, node)
         ; 普通根行与分栏行只传数据。区块边框和独立树的多层缩进仍由原布局生成。
-        if (this.compactRows && !IsObject(blk) && (colMode || depth == 0)) {
+        if (this.compactRows && node.readOnlyHint == "" && !IsObject(blk) && (colMode || depth == 0)) {
             state := node.children.Length ? (node.expanded ? 1 : 2) : 0
             if (depth > 0 && this._IsLastChild(node))
                 state |= 4
@@ -1135,6 +1139,8 @@ class MacroTreeAdapter {
             if (blkMarginLeft > 0)
                 bdMargin := blkMarginLeft ',0,0,0'
         }
+        if (node.readOnlyHint != "")
+            bdAttr .= ' Uid="RmtReadOnlyBranch"'
         xml := '<Border Name="CardBd_' node.id '" Tag="' node.id '" ' bdAttr ' Margin="' bdMargin '" Padding="' this._CardPad() '" HorizontalAlignment="Stretch">'
             . '<StackPanel Name="CardInner_' node.id '" Orientation="Horizontal" VerticalAlignment="Stretch" MinHeight="28" Opacity="' skipOp '"'
             . ' Tag="RmtCard|' flags '|' this._EscapeXml(RmtPaths.AppImage(node.icon)) '|' this._JoyListFont() '|' dispText '">'
@@ -1188,6 +1194,8 @@ class MacroTreeAdapter {
 
     ; 注释正文以配置 Content 为准；区块注释显示标题与折叠指令数；只替换视图文字，保留节点原始指令。
     _DisplayText(text, node := "") {
+        if (IsObject(node) && node.readOnlyHint != "")
+            return text "  " node.readOnlyHint
         displayText := CmdStripDebug(text)
         head := StrSplit(displayText, "_", , 2)[1]
         serial := GetCmdStr(CmdStripCurPos(head))

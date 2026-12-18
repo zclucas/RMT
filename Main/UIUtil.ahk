@@ -642,6 +642,26 @@ CmdEditorTitleIcon(title) {
 
 ; 指令编辑器确定按钮：与间隔编辑器同款
 class CmdEditorForm {
+    ; 只切换显示层，保留假分支的未保存内容和保存时读取的原文。
+    static SearchMissEditor(area, height) {
+        area.Rows(String(height))
+        editor := area.Add("Grid")
+        trigger := editor.Add("Grid.Style").Add("Style").TargetType("Grid").Add("Style.Triggers")
+            .Add("DataTrigger").SetMarkup("Binding", "{Binding Text, ElementName=SearchCountCon}").Value(GetLang("无限"))
+        trigger.Add("Setter").Property("Visibility").Value("Collapsed")
+        trigger.Add("Setter").Property("IsEnabled").Value("False")
+
+        hint := area.Add("Border").Padding("6,0").Background("{DynamicResource InputBg}")
+            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1").CornerRadius("4")
+        style := hint.Add("Border.Style").Add("Style").TargetType("Border")
+        style.Add("Setter").Property("Visibility").Value("Collapsed")
+        style.Add("Style.Triggers").Add("DataTrigger").SetMarkup("Binding", "{Binding Text, ElementName=SearchCountCon}").Value(GetLang("无限"))
+            .Add("Setter").Property("Visibility").Value("Visible")
+        hint.Add("TextBlock").Text(GetLang("无限搜索时不会执行假分支。将搜索次数改为数字即可编辑。")).TextWrapping("Wrap")
+            .VerticalAlignment("Center").Foreground("{DynamicResource TextSub}").FontSize(this.FontSize())
+        return editor
+    }
+
     ; 设置页和指令表单共用的悬停问号。标题和可换行正文跟随主题文字色。
     static HelpXaml(name, title, text, column := 0) {
         ns := 'xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"'
@@ -1173,6 +1193,7 @@ class ScreenAreaPreview {
 
     __New(minSize := 1) {
         this.MinSize := minSize
+        this.color := "Red"
         this.Windows := []
         this.GripByHwnd := Map()
         this.Rect := []
@@ -1275,7 +1296,7 @@ class ScreenAreaPreview {
                 continue
             }
             g := Gui("+ToolWindow -Caption +AlwaysOnTop +E0x08000000 -DPIScale")
-            g.BackColor := "Red"
+            g.BackColor := this.color
             this.Windows.Push(g)
             this.GripByHwnd[g.Hwnd] := ScreenAreaPreview.Grips[i]
             g.Show("NA x" part[1] " y" part[2] " w" part[3] " h" part[4])
@@ -1320,13 +1341,7 @@ class ScreenAreaPreview {
         return 0
     }
 
-    _DragTick() {
-        Critical()
-        if (!this.IsDragging())
-            return
-        drag := this.Drag
-        CoordMode("Mouse", "Screen")
-        MouseGetPos(&x, &y)
+    _DragRect(drag, x, y) {
         dx := x - drag.X, dy := y - drag.Y
         rect := drag.StartRect.Clone()
         minWidth := Min(this.MinSize, rect[3] - rect[1]), minHeight := Min(this.MinSize, rect[4] - rect[2])
@@ -1338,6 +1353,17 @@ class ScreenAreaPreview {
             rect[2] := Min(rect[2] + dy, rect[4] - minHeight)
         else if (drag.Grip[2] > 0)
             rect[4] := Max(rect[4] + dy, rect[2] + minHeight)
+        return rect
+    }
+
+    _DragTick() {
+        Critical()
+        if (!this.IsDragging())
+            return
+        drag := this.Drag
+        CoordMode("Mouse", "Screen")
+        MouseGetPos(&x, &y)
+        rect := this._DragRect(drag, x, y)
         this._Draw(rect)
         if (GetKeyState("LButton", "P"))
             return
@@ -1558,61 +1584,49 @@ OnToolTextFilterSelectImage(*) {
     ReadToolImageText()
 }
 
-ReadToolImageText(onText := "") {
-    path := FileSelect(, , GetLang("选择图片"))
+ToolOcrImagePatterns() => "*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp;*.tif;*.tiff"
+
+IsToolOcrImage(path) {
+    SplitPath(path, , , &ext)
+    for pattern in StrSplit(ToolOcrImagePatterns(), ";")
+        if (pattern = "*." ext)
+            return true
+    return false
+}
+
+ReadToolImageText(translate := false) {
+    if (translate)
+        ToolTranslationWorker.WarmUp()
+    filter := GetLang("图片") " (" ToolOcrImagePatterns() ")"
+    path := FileSelect(3, , GetLang("选择图片"), filter)
     if (path == "")
         return
-    ReadToolOcrFile(path, onText)
+    ; 文件名输入框允许绕过对话框筛选，读取前再核对扩展名。
+    if (!IsToolOcrImage(path)) {
+        RmtDialog.Info(GetLang("请先选择图片") "`n" filter, GetLang("选择图片"))
+        return
+    }
+    try ToolOcrPreview.ShowImage(path, translate)
+    catch as err
+        RmtDialog.Info(err.Message, translate ? GetLang("图片翻译") : GetLang("图片取字"))
 }
 
-ReadToolOcrFile(path, onText := "") {
-    try {
-        ; 文件以宽字符 API 读取，再传二进制给引擎，支持表情及所有 Unicode 文件名。
+ExtractToolOcrFile(path) {
+    ; 文件以宽字符 API 读取，再传二进制给引擎，支持表情及所有 Unicode 文件名。
+    ocr := GetChineseOcr()
+    if (HasMethod(ocr, "ocr_from_binary")) {
         data := FileRead(path, "RAW")
-        ocr := GetChineseOcr()
-        result := ocr.ocr_from_binary(data, data.Size)
-        OnToolOcrText(result, onText)
-        return true
-    } catch as error {
-        RmtDialog.Info(error.Message, GetLang("文本提取"))
-        return false
+        result := ocr.ocr_from_binary(data, data.Size, , true)
+    } else {
+        ; RapidOCRLite 的文件接口内部使用宽字符路径加载位图。
+        result := ocr.ocr_from_file(path, , true)
     }
+    return ToolOcrLayout.Format(result)
 }
 
-; OCR 采集共用入口；取字复制原文，翻译工具接收识别出的原始文本。
-OnToolOcrText(text, onText := "") {
-    if (Trim(text) == "") {
-        RmtDialog.Info(GetLang("未识别到文字"), GetLang("文本提取"))
-        return
-    }
-    if (IsObject(onText))
-        onText(text)
-    else {
-        SetToolTextDisplay(text)
-        SetClipboard(text)
-    }
-}
-
-ToolTranslateText(text) {
-    if (Trim(text) == "") {
-        RmtDialog.Info(GetLang("未识别到文字"), GetLang("翻译"))
-        return
-    }
-    data := TranslateCommand.WithDefaultTarget(TranslateData())
-    data.Source := "固定文本", data.Text := text
-    data.RemoteTimeout := true, data.TimeoutMs := TranslateCommand.TimeoutMs()
-    try {
-        ; 固定文本直接传给引擎，保留 OCR 结果中的花括号等原文。
-        result := TranslateCommand.Execute(data, (value) => value, () => false, &timedOut)
-        if (timedOut && Trim(result) == "")
-            throw TranslateCommand.UserError(GetLang("请求超时"))
-        SetToolTextDisplay(result)
-        SetClipboard(result)
-        hint := timedOut ? GetLang("结果可能不完整") "`n`n" : ""
-        RmtDialog.Info(hint result, GetLang("翻译结果"))
-    } catch as error {
-        ToolShowTranslationError(error)
-    }
+ToolTranslationErrorMessage(error) {
+    prefix := TranslateCommand.FriendlyErrorPrefix
+    return InStr(error.Message, prefix) == 1 ? SubStr(error.Message, StrLen(prefix) + 1) : error.Message
 }
 
 ToolShowTranslationError(error, owner := 0) {
@@ -1621,9 +1635,7 @@ ToolShowTranslationError(error, owner := 0) {
         TranslateGui._PromptModelDownload(SubStr(message, StrLen(TranslateCommand.MissingModelPrefix) + 1))
         return
     }
-    if (SubStr(message, 1, StrLen(TranslateCommand.FriendlyErrorPrefix)) == TranslateCommand.FriendlyErrorPrefix)
-        message := SubStr(message, StrLen(TranslateCommand.FriendlyErrorPrefix) + 1)
-    RmtDialog.Info(message, GetLang("翻译"), owner)
+    RmtDialog.Info(ToolTranslationErrorMessage(error), GetLang("翻译"), owner)
 }
 
 OnBootStartChanged(ctrl, *) {
@@ -1967,6 +1979,7 @@ class RmtFormLabel extends XAMLElement {
             [0xE015, "数组操作|操作类型"], ; Fluent Flash
             [0xE016, "保存名"], ; Fluent Save
             [0xE017, "参数值"], ; Fluent Options
+            [0xE8E4, "取字方式"], ; AlignLeft
             [0xE00B, "OCR类别"], ; Fluent Scan Text：文字识别引擎
             [0xE008, "备注"], ; Fluent Tag：指令备注共用官方矢量图标
             [0xE70B, "注释|注释内容|自由贴"], ; QuickNote：补充记录使用便签

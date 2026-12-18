@@ -371,7 +371,7 @@
         this._OnTreeDragCancelNative(state, ctrl, event)
         gui := this._extDragGui
         this._extDragGui := ""
-        if (!IsObject(gui))
+        if (!IsObject(gui) || this._IsReadOnlyBranch(target))
             return
         this.CurItemID := target
         if (target == "") {
@@ -395,7 +395,7 @@
             return false
         if (target == "")
             return true
-        if (!tree.nodes.Has(target) || this.IsDescendantOrSelf(tree, source, target))
+        if (!tree.nodes.Has(target) || this._IsReadOnlyBranch(target) || this.IsDescendantOrSelf(tree, source, target))
             return false
         text := tree.GetText(target)
         return !this._IsImmovableNode(text) || this.IsContainerNode(text)
@@ -434,7 +434,7 @@
             return
         }
         itemID := hit.id
-        if (itemID == "") {
+        if (itemID == "" || this._IsReadOnlyBranch(itemID)) {
             this._ClearTreeSelection()
             return
         }
@@ -552,6 +552,10 @@
             return
         }
         itemID := this._ResolveHit(tagSlot, coord).id
+        if (this._IsReadOnlyBranch(itemID)) {
+            this._ClearTreeSelection()
+            return
+        }
         if (itemID == "") {
             this._ClearTreeSelection()
             this._OpenCtxMenu(this.blankCtxMenuName)
@@ -668,7 +672,7 @@
     }
 
     OnDoubleClick(ctrl, item) {
-        if (item == 0)
+        if (item == 0 || this._IsReadOnlyBranch(item))
             return
         this._DragEndReset()
 

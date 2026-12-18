@@ -1550,9 +1550,7 @@ OnExVariableOnce(tableItem, index, Data) {
              || !TryGetTabVarValue(&X2, tableItem, index, Data.EndPosX)
              || !TryGetTabVarValue(&Y2, tableItem, index, Data.EndPosY))
                 return false
-            TextObjs := GetScreenTextObjArr(X1, Y1, X2, Y2, 1)
-            if (TextObjs == "")
-                TextObjs := []
+            ToolOcrLayout.AppendExtract(TextObjs, GetScreenTextObjArr(X1, Y1, X2, Y2, 1))
 
         case "剪切板":
             if (!IsClipboardText())
@@ -1567,8 +1565,7 @@ OnExVariableOnce(tableItem, index, Data) {
                 return false
             hwndList := GetHwndList(ResolveBindWindow(tableItem, index, Data.WinInfo))   ; §22 绑定窗口替换
             for hwnd in hwndList {
-                if ((CurWinTextObjs := GetWinTextObjArr(hwnd, X1, Y1, X2, Y2, 1)) != "")
-                    TextObjs.Push(CurWinTextObjs*)
+                ToolOcrLayout.AppendExtract(TextObjs, GetWinTextObjArr(hwnd, X1, Y1, X2, Y2, 1))
             }
     }
 

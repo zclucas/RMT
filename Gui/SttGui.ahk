@@ -186,6 +186,13 @@ class SttGui {
         "de", "9e27b783c20e67b0d0f13a258c1861fce199917c969d9176a438bee38df64962")
     static ItalianModelSource := "https://huggingface.co/Banafo/Kroko-ASR/resolve/d45212aeb212dd66083dd22710c9954f40ff8cc1/Kroko-IT-Community-64-L-Streaming-001.data"
 
+    static Toggle() {
+        if (this.instances.Has("global") && this.instances["global"].hasGui)
+            this.instances["global"].OnClose()
+        else
+            this.ShowGui()
+    }
+
     static ShowGui() {
         key := "global"
         if (SttGui.instances.Has(key)) {
@@ -198,7 +205,12 @@ class SttGui {
         }
         inst := SttGui()
         SttGui.instances[key] := inst
-        inst._BuildAndShow()
+        try inst._BuildAndShow()
+        catch {
+            if (SttGui.instances.Get(key, "") == inst)
+                SttGui.instances.Delete(key)
+            throw
+        } finally SyncToolStates()
     }
 
     __New() {
@@ -1117,6 +1129,7 @@ class SttGui {
         this.hasGui := false
         if (SttGui.instances.Has("global"))
             SttGui.instances.Delete("global")
+        SyncToolStates()
     }
 
     OnClose(state := "", ctrl := "", event := "") {

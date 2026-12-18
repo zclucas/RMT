@@ -5,12 +5,19 @@
         return id && tree.nodes.Has(id) && tree._IsBlockCommentNode(tree.nodes[id])
     }
 
+    _IsReadOnlyBranch(id) {
+        nodes := this.MacroTreeViewCon.nodes
+        return nodes.Has(id) && nodes[id].readOnlyHint != ""
+    }
+
     _BodyOwner(id) {
         return this._IsBlockItem(id) ? id : this.MacroTreeViewCon.GetParent(id)
     }
 
     ; 拖动只清空分支内容；显式删除容器时才删除如果Pro的条件。
     SaveCommandData(RealCommandStr, macroStr, nodeItemID, preserveBranch := false) {
+        if (this._IsReadOnlyBranch(nodeItemID))
+            return
         serial := GetCmdStr(CmdStripCurPos(StrSplit(RealCommandStr, "_", , 2)[1]))
         cmd := GetCommandKey(GetCmdOnlyText(serial))
         if (!this._IsTrueFalseCommand(cmd) && cmd != "如果Pro" && cmd != "循环" && cmd != "区块注释")

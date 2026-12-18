@@ -258,3 +258,158 @@ UnloadEnglishOcr() {
         MyEnglishOcr := ""
     }
 }
+
+; 主进程和 Worker 共用同一套取字排版。
+class ToolOcrLayout {
+    ; 取字排版需要引擎同时返回文字和 boxPoint。设置页只查能力，不初始化引擎。
+    static Supported(engine := "") {
+        if (engine == "")
+            engine := RuntimeChoice.Key("OCRTypeValue", MainSoftData.OCRTypeValue)
+        switch engine {
+            case "RapidOCR", "RapidOCRLite", "Tesseract OCR", "Windows OCR":
+                return true
+            default:
+                return false
+        }
+    }
+
+    static Format(blocks) {
+        if (!(blocks is Array))
+            return IsObject(blocks) ? blocks.text : blocks
+        if (!this.Supported())
+            return blocks.text
+        output := ""
+        for group in this.Groups(blocks)
+            output .= (output == "" ? "" : "`n") group.text
+        if (output != "" || !blocks.HasOwnProp("text"))
+            return output
+        return this.Mode() == "合并多行" ? this.JoinLines(blocks.text) : blocks.text
+    }
+
+    static Mode() => RuntimeChoice.Key("OcrLayout", MainSoftData.OcrLayout)
+
+    ; 每个窗口独立排版，防止同一坐标的不同窗口混在一起。
+    static AppendExtract(target, blocks) {
+        text := this.Format(blocks)
+        if (text != "")
+            target.Push({Text:text})
+    }
+
+    static Groups(blocks) {
+        mode := this.Mode()
+        items := [], order := ""
+        for block in blocks {
+            text := Trim(block.text, " `t`r`n")
+            if (text == "" || !block.boxPoint.Length)
+                continue
+            left := right := block.boxPoint[1].x
+            top := bottom := block.boxPoint[1].y
+            for pt in block.boxPoint {
+                left := Min(left, pt.x), right := Max(right, pt.x)
+                top := Min(top, pt.y), bottom := Max(bottom, pt.y)
+            }
+            center := (top + bottom) / 2
+            height := Max(1, bottom - top)
+            items.Push({text:text, left:left, right:right, top:top, bottom:bottom, center:center, height:height})
+            order .= center "|" items.Length "`n"
+        }
+        if (!items.Length)
+            return []
+
+        ; 先按纵向中心排序，容许同行不同字号和轻微倾斜，再按横坐标插入。
+        rows := []
+        for entry in StrSplit(Sort(RTrim(order, "`n"), "N"), "`n") {
+            item := items[Integer(StrSplit(entry, "|")[2])]
+            if (!rows.Length || item.center - anchor.center > Min(item.height, anchor.height) * 0.5) {
+                anchor := item, row := []
+                rows.Push(row)
+            }
+            pos := row.Length + 1
+            while (pos > 1 && row[pos - 1].left > item.left)
+                pos--
+            row.InsertAt(pos, item)
+        }
+        if (mode == "合并多行")
+            return this.JoinContinuousBlocks(rows)
+        groups := []
+        for row in rows {
+            for index, item in row {
+                if (index == 1 || mode == "按块换行") {
+                    group := {text:"", parts:[]}
+                    groups.Push(group)
+                } else
+                    group.text .= " "
+                this.AppendPart(group, item, item.text)
+            }
+        }
+        return groups
+    }
+
+    static AppendPart(group, item, text) {
+        item.start := StrLen(group.text)
+        item.length := StrLen(text)
+        group.parts.Push(item)
+        group.text .= text
+    }
+
+    ; 用命中字符所在的原始框定位，避免跨列或换行后坐标落在空白处。
+    static MatchPoint(group, start, length, x, y) {
+        middle := start + (length - 1) // 2
+        for candidate in group.parts {
+            part := candidate
+            if (middle < part.start + part.length)
+                break
+        }
+        first := Max(start, part.start)
+        last := Min(start + length, part.start + part.length)
+        fraction := Max(0, (first + last) / 2 - part.start) / Max(1, part.length)
+        return [Round(x + part.left + fraction * (part.right - part.left)), Round(y + part.center)]
+    }
+
+    ; 引擎直接返回多行文本时，空行仍表示段落边界。
+    static JoinLines(text) {
+        result := "", blank := false
+        for line in StrSplit(StrReplace(text, "`r`n", "`n"), ["`r", "`n"]) {
+            line := Trim(line)
+            if (line == "") {
+                blank := true
+                continue
+            }
+            result .= (blank && result != "" ? "`n" : "") line
+            blank := false
+        }
+        return result
+    }
+
+    static JoinContinuousBlocks(rows) {
+        groups := [], previous := []
+        for row in rows {
+            for item in row {
+                ; 只接续上一行同一列的文字。空白超过一行或跨列时另起一块。
+                best := 0, match := ""
+                for above in previous {
+                    if (above.used || item.top - above.bottom >= Min(item.height, above.height))
+                        continue
+                    overlap := Min(item.right, above.right) - Max(item.left, above.left)
+                    width := Min(item.right - item.left, above.right - above.left)
+                    if (overlap <= best || overlap < width * 0.5)
+                        continue
+                    best := overlap, match := above
+                }
+                if (IsObject(match)) {
+                    match.used := true
+                    group := groups[match.groupIndex]
+                    item.groupIndex := match.groupIndex
+                } else {
+                    group := {text:"", parts:[]}
+                    groups.Push(group)
+                    item.groupIndex := groups.Length
+                }
+                item.used := false
+                this.AppendPart(group, item, this.JoinLines(item.text))
+            }
+            previous := row
+        }
+        return groups
+    }
+}

@@ -464,18 +464,23 @@ class VirtualListHost {
         if (p.Length < 3)
             return
         FeedbackDiagnostics.ListAction(MySoftData.TableInfo[t], p[2], true)
-        this._ApplyChange(MySoftData.TableInfo[t], p[1], p[2], p[3])
+        if (this._ApplyChange(MySoftData.TableInfo[t], p[1], p[2], p[3]))
+            HotReloadPublish(t, 0)
     }
 
     _OnVLCommitAll(t, state, ctrl, event) {
         tableItem := MySoftData.TableInfo[t]
+        ; 保存设置时引擎回传整张列表，包括未改动和只用于显示的字段。
+        changed := false
         for k, v in state {
             if (k == "VL_COMMIT_ALL" || !(k ~= "^\d+$") || v == "")
                 continue
             p := StrSplit(v, US)
-            if (p.Length >= 3)
-                this._ApplyChange(tableItem, p[1], p[2], p[3])
+            if (p.Length >= 3 && this._ApplyChange(tableItem, p[1], p[2], p[3]))
+                changed := true
         }
+        if (changed || tableItem.HasOwnProp("_pendingMacroSave"))
+            HotReloadPublish(t, 0)
     }
 
     ; §11 拖拽落点：srcId\x1FtgtId\x1F0前|1后
@@ -633,36 +638,51 @@ class VirtualListHost {
         tableItem.Items.InsertAt(pos, item)
     }
 
-    ; 字段 → 模型映射（对象化，与旧 ReadTabValues 一致）
+    ; 返回是否需要由调用方保存。切换来源等专用操作自行发布。
     _ApplyChange(tableItem, id, field, value) {
         idx := Integer(SubStr(id, InStr(id, "_", , 2) + 1))
         if (SubStr(id, 1, 1) == "R") {
             item := tableItem.Items[idx]
             if (!item)
-                return
+                return false
             switch field {
                 case "Source":
                     if (GetItemFoldData(tableItem, idx).kind != "Trigger")
-                        return
+                        return false
                     sourceIndex := Integer(value) + 1
                     if (sourceIndex < 1 || sourceIndex > MacroTriggerSources().Length)
-                        return
+                        return false
                     if (SetMacroTriggerSource(tableItem, item, MacroTriggerSources()[sourceIndex])) {
                         this.RefreshRow(tableItem.Index, idx)
                         HotReloadPublish(tableItem.Index, idx)
                     }
-                    return
-                case "Remark": item.Remark := value
+                    return false
+                case "Remark":
+                    if (this._Esc(item.Remark) == value)
+                        return false
+                    item.Remark := value
                 case "TKType":
-                    if (FoldKindUsesModuleKey(GetItemFoldData(tableItem, idx).kind))
-                        return
+                    ; 手势行用 -1 占位，浮窗行显示固定类型，不能写回触发类型。
+                    triggerType := Integer(value) + 1
+                    if (triggerType < 1 || triggerType == item.TriggerType
+                        || FoldKindUsesModuleKey(GetItemFoldData(tableItem, idx).kind))
+                        return false
                     if (this._IsLoopLocked(tableItem, item))
                         item.LoopCount := "-1"
-                    item.TriggerType := Integer(value) + 1
-                case "Loop": item.LoopCount := (value == GetLang("无限")) ? "-1" : value
-                case "Forbid": item.Forbid := (value == "1")
+                    item.TriggerType := triggerType
+                case "Loop":
+                    count := (value == GetLang("无限")) ? "-1" : value
+                    if (this._Esc(item.LoopCount) == count || this._IsLoopLocked(tableItem, item))
+                        return false
+                    item.LoopCount := count
+                case "Forbid":
+                    if (item.Forbid == (value == "1"))
+                        return false
+                    item.Forbid := (value == "1")
+                default:
+                    return false
             }
-            if ((field == "TKType" || field == "Loop") && this._IsLoopLocked(tableItem, item))
+            if (field == "TKType" && this._IsLoopLocked(tableItem, item))
                 item.LoopCount := "-1"
             if (field == "TKType" || field == "Loop")
                 this.RefreshRow(tableItem.Index, idx)
@@ -670,33 +690,38 @@ class VirtualListHost {
         else {
             fold := tableItem.Folds[idx]
             if (!fold)
-                return
+                return false
             switch field {
                 case "FoldKind":
                     kindIndex := Integer(value) + 1
                     if (kindIndex >= 1 && kindIndex <= FoldKinds().Length)
                         SetTimer(SetEmptyFoldKind.Bind(tableItem, fold, FoldKinds()[kindIndex]), -1)
-                    return
+                    return false
                 case "FoldSource":
                     sourceIndex := Integer(value) + 1
                     if (sourceIndex < 1 || sourceIndex > FoldTriggerSources().Length)
-                        return
+                        return false
                     if (SetFoldTriggerSource(fold, FoldTriggerSources()[sourceIndex])) {
                         MyMainWin.RenderTab(tableItem)
                         HotReloadPublish(tableItem.Index, 0)
                     }
-                    return
-                case "FoldRemark": fold.Remark := value
+                    return false
+                case "FoldRemark":
+                    if (this._Esc(fold.Remark) == value)
+                        return false
+                    fold.Remark := value
                 case "FoldTKType":
-                    if (GetFoldKind(fold, tableItem) == "Panel")
-                        return
+                    if (Integer(value) + 1 == fold.TKType || GetFoldKind(fold, tableItem) == "Panel")
+                        return false
                     fold.TKType := Integer(value) + 1
-                case "FoldTK": fold.TK := value
+                case "FoldTK":
+                    if (this._Esc(fold.TK) == value)
+                        return false
+                    fold.TK := value
+                default:
+                    return false
             }
         }
-        ; §18 宏表字段编辑即时持久化 + 热重载：任何字段变更（含 Remark/TKType/Loop 等）
-        ; → 立即落盘 + 广播（触发键重绑/语音重建/定时重建/UI宏刷新 + Worker CF），
-        ; 与折叠头 FoldTK 同生效链路，不必等保存选「否」；禁用/触发键/窗口条件即时生效
-        HotReloadPublish(GetTableIndexByID(tableItem.ID), 0)
+        return true
     }
 }

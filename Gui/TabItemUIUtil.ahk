@@ -12,8 +12,12 @@ HotReloadPublish(tableIndex, itemIndex := 0, persist := true) {
         tableItem := MySoftData.TableInfo[tableIndex]
         if (IsObject(tableItem) && !IsStaticTable(tableItem)) {
             try {
-                SaveTableItemInfo(tableItem)
+                saved := SaveTableItemInfo(tableItem)
+                if (saved && tableItem.HasOwnProp("_pendingMacroSave"))
+                    tableItem.DeleteProp("_pendingMacroSave")
             } catch as e {
+                ; 下次应用设置仍需重试，即使界面值与内存已一致。
+                tableItem._pendingMacroSave := true
                 RMTLogSys(RMT_LV_ERROR, "HotReloadPublish", Format("宏表落盘失败: tab={1} err={2}", tableIndex, e.Message))
             }
         }

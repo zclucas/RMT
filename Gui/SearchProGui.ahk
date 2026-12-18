@@ -53,7 +53,6 @@ class SearchProGui {
         this.ColorArr := ["ColorPanel"]
         this.TextArr := ["TextPanel"]
         this.SimilarArr := ["SimilarTipCon", "SimilarCon"]
-        this.FalseConArr := ["FalseMacroTipCon", "FalseMacroHost"]
     }
 
     Hwnd() {
@@ -354,8 +353,8 @@ class SearchProGui {
         missCol.Rows("22", "66")
         missCol.Add("TextBlock").Grid_Row(0).Name("FalseMacroTipCon").Text(GetLang("未找到后执行（可选）")).VerticalAlignment("Center")
             .Foreground("{DynamicResource TextSub}").FontSize(CmdEditorForm.FontSize())
-        missHost := missCol.Add("Grid").Grid_Row(1).Name("FalseMacroHost")
-        missHost.Rows("66")
+        missArea := missCol.Add("Grid").Grid_Row(1).Name("FalseMacroHost")
+        missHost := CmdEditorForm.SearchMissEditor(missArea, 66)
         missHost.Add("TextBox").Name("FalseMacroCon").AcceptsReturn("True").TextWrapping("Wrap")
             .Style("{StaticResource RmtMultiLineTextBox}")
             .HorizontalAlignment("Stretch").VerticalAlignment("Stretch").MinHeight("66")
@@ -955,7 +954,6 @@ class SearchProGui {
         }
         this._SetWinInfoVisible(isWin)
         this.ui.Update("PosLabelCon", "Text", isWin ? GetLang("窗口坐标") : GetLang("屏幕坐标"))
-        this.SetConArrState(this.FalseConArr, true, !isInfinite)
         if (isColor)
             this._ApplyColorSwatch()
         if (!this.IsAll && this.LastIsWin != "" && this.LastIsWin != isWin) {

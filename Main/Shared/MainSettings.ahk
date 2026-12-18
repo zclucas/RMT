@@ -94,6 +94,7 @@ LoadMainSetting() {
     MainSoftData.RecordBackground := CfgRead(SettingFile, SettingSection, "RecordBackground", false)
     MainSoftData.RecordBackgroundWin := CfgRead(SettingFile, SettingSection, "RecordBackgroundWin", "{宏设置窗口绑定}")
     MainSoftData.OCRTypeValue := RuntimeChoice.Code("OCRTypeValue", CfgRead(SettingFile, SettingSection, "OCRType", 1))
+    MainSoftData.OcrLayout := RuntimeChoice.Code("OcrLayout", CfgRead(SettingFile, SettingSection, "OcrLayout", 1))
     rapidModel := CfgRead(SettingFile, SettingSection, "RapidOcrModel", "tiny")
     MainSoftData.RapidOcrModel := rapidModel == "small" || rapidModel == "medium" ? rapidModel : "tiny"
     MainSoftData.TesseractOcrLanguage := CfgRead(SettingFile, SettingSection, "TesseractOcrLanguage", "")

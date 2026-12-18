@@ -139,7 +139,8 @@ public partial class AhkWpfEngine
         // 起拖源取按下位置，超过阈值后鼠标可能已跨到相邻行或另一分栏。
         FrameworkElement sourceItem;
         string sourceTag, sourceSlot;
-        if (_tdLb == null || !HitTreeItem(_tdLb, e.GetPosition(_tdLb), out sourceItem, out sourceTag, out sourceSlot))
+        if (_tdLb == null || !HitTreeItem(_tdLb, e.GetPosition(_tdLb), out sourceItem, out sourceTag, out sourceSlot)
+            || sourceItem.Uid == "RmtReadOnlyBranch")
         {
             _tdArmed = false;
             return;
@@ -339,7 +340,8 @@ public partial class AhkWpfEngine
             bool placed = false;
             // 引擎用 .NET Framework 的 csc 编译（默认 C# 5），不要写 `is T x` 模式匹配
             var host = _tdLine.Parent as FrameworkElement;
-            if (ok && item != null && host != null)
+            // 只读分支保留命中 ID 供松手校验，空目标会被视为追加到根部。
+            if (ok && item != null && host != null && item.Uid != "RmtReadOnlyBranch")
             {
                 try
                 {

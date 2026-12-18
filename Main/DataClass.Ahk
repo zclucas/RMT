@@ -421,6 +421,7 @@ class MainConfig {
 
         ; ---------- OCR ----------
         this.OCRTypeValue := 1          ; OCR 引擎类型 (1=RapidOCR, 2=Tesseract OCR, 3=Windows OCR)
+        this.OcrLayout := 1             ; 取字排版，默认每个文字块单独一行
         this.RapidOcrModel := "tiny"
         this.TesseractOcrLanguage := ""
         this.WindowsOcrLanguage := "" ; 空值按 Windows 用户语言选择

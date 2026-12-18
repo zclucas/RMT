@@ -743,12 +743,17 @@ SaveTableItemInfo(tableItem) {
 ; 只重建本表全部段（先剔除旧段再写入），其他表段与 [[table]] 数组原样保留
 ; ============================================================
 SaveTableItemInfoToml(tableItem) {
-    if (MacroFileMustKeep(""))
-        return false
-    root := TomlUtil_RootMap()
-    oldSerials := CollectTableCmdSerialsFromRoot(root, tableItem.ID)
-    SaveTableItemInfoTomlCore(root, tableItem)
-    TomlUtil_Write(root)
+    ; 多张表共用一个文件，读改写期间不能被下一次列表回调插入。
+    previous := A_IsCritical
+    Critical("On")
+    try {
+        if (MacroFileMustKeep(""))
+            return false
+        root := TomlUtil_RootMap()
+        oldSerials := CollectTableCmdSerialsFromRoot(root, tableItem.ID)
+        SaveTableItemInfoTomlCore(root, tableItem)
+        TomlUtil_Write(root)
+    } finally Critical(previous)
     if (oldSerials.Count > 0) {
         newSerials := CollectTableCmdSerialsFromTableItem(tableItem)
         removed := []
