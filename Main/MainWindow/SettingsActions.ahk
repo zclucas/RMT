@@ -1,38 +1,74 @@
 
     ; ============ 设置中心：交互与辅助 ============
 
-    ; 页面切换（RadioButton 视觉态由本方法显式设置，避免依赖 GroupName 作用域）
     OnSettingNavClick(pageId, state, ctrl, event) {
+        ; 交互期间暂停定时器，避免正在切页时又插入另一个页面。
+        this._PauseTabPreload()
+        try this._EnsureSettingPage(pageId)
+        finally this._QueueTabPreload()
+        previous := this._settingPageId
         this._settingPageId := pageId
+        ; 普通切页只改新旧两页。退出搜索时才需要恢复所有卡片和行。
+        updates := []
+        if (previous != pageId)
+            updates.Push({ControlName: "SetNav_" previous, PropertyName: "IsChecked", Value: "False"})
+        updates.Push({ControlName: "SetNav_" pageId, PropertyName: "IsChecked", Value: "True"})
+        if (this._settingSearchActive) {
+            updates.Push({ControlName: "SetSearch", PropertyName: "Text", Value: ""})
+            this._ApplySettingSearch("", updates)
+        } else {
+            if (previous != pageId) {
+                updates.Push({ControlName: "SetPage_" previous, PropertyName: "Visibility", Value: "Collapsed"})
+                updates.Push({ControlName: "SetPage_" pageId, PropertyName: "Visibility", Value: "Visible"})
+            }
+            this.ui.BatchUpdate(updates)
+        }
+
+        ; 先显示已有选项，连续切页时只刷新最后停留的页面。
+        if (this.HasOwnProp("_settingRefresh"))
+            SetTimer(this.DeleteProp("_settingRefresh"), 0)
+        if (pageId == "behavior" || pageId == "extensions" || pageId == "pet") {
+            this._settingRefresh := ObjBindMethod(this, "_RefreshSettingOptions", this.ui, pageId)
+            SetTimer(this._settingRefresh, -60)
+        }
+    }
+
+    _RefreshSettingOptions(ui, pageId) {
+        this.DeleteProp("_settingRefresh")
+        if (this.closed || this.ui != ui || this._settingPageId != pageId)
+            return
         if (pageId == "behavior")
             this._RefreshJoyOutputOptions()
         else if (pageId == "extensions") {
+            this._RefreshYoloSettings()
             if (MainSoftData.AiProvider == "local")
                 this._RefreshLocalModelList()
         }
         else if (pageId == "pet")
             this.RefreshPetMics(false)
-        for pid in this._SettingPageIds()
-            try this.ui.Update("SetNav_" pid, "IsChecked", pid == pageId ? "True" : "False")
-        try {
-            if (Trim(this.ui.Query("SetSearch")) != "")
-                this.ui.Update("SetSearch", "Text", "")
-        }
-        this.OnSettingSearch()
     }
 
     OnSettingSearch(*) {
+        try text := this.ui.Query("SetSearch")
+        catch
+            return
+        if (text == "" && !this._settingSearchActive)
+            return
+        this._ApplySettingSearch(text, [])
+    }
+
+    _ApplySettingSearch(text, u) {
         if (!this.HasOwnProp("_setSearchRows") || !IsObject(this._setSearchRows))
             return
-        q := ""
-        try q := this._SettingSearchNorm(this.ui.Query("SetSearch"))
+        this._PauseTabPreload()
+        this._settingSearchActive := text != ""
+        q := this._SettingSearchNorm(text)
         current := (this.HasOwnProp("_settingPageId") && this._settingPageId != "") ? this._settingPageId : "behavior"
         pages := this._SettingPageIds()
         pageHit := Map()
         cardHit := Map()
         cardSeen := Map()
         hits := 0
-        u := []
         u.Push({ControlName: "SetSearchHint", PropertyName: "Visibility", Value: q == "" ? "Visible" : "Collapsed"})
         ; 搜索时没有「当前页」的概念，底部的还原本页按钮一并隐藏。
         u.Push({ControlName: "BtnSetPageReset", PropertyName: "Visibility", Value: q == "" ? "Visible" : "Collapsed"})
@@ -52,10 +88,11 @@
                     cardHit[item.card] := true
             }
             if (hit)
-                for pid in pages
-                    if (pid == item.page)
-                        pageHit[pid] := true
+                pageHit[item.page] := true
         }
+        if (q != "")
+            for pid in pageHit
+                this._EnsureSettingPage(pid)
         showYolo := q == "" && current == "extensions"
         for card, _ in cardSeen {
             if (q != "" && cardHit.Has(card) && this._setCardMods.Get(card, "") == "yolo")
@@ -68,6 +105,7 @@
         }
         u.Push({ControlName: "SetSearchEmpty", PropertyName: "Visibility", Value: (q != "" && hits == 0) ? "Visible" : "Collapsed"})
         try this.ui.BatchUpdate(u)
+        this._QueueTabPreload()
         ; 只在显示 YOLO 卡片时枚举设备，搜索其他扩展不加载推理库。
         if (showYolo)
             this._RefreshYoloSettings()
@@ -322,12 +360,14 @@
         return String(cur) != String(def)
     }
 
-    _RefreshAllSettingModules() {
+    _RefreshAllSettingModules(xaml := "") {
         if (this.HasProp("_setModLock") && this._setModLock)
             return
         if (!IsObject(this._setMods) || !IsObject(this.ui))
             return
         for mod in this._setMods {
+            if (xaml != "" && !InStr(xaml, ' Name="BtnSetReset_' mod.id '"'))
+                continue
             dirty := false
             for f in mod.fields {
                 if (this._SettingFieldDirty(f)) {
@@ -787,6 +827,9 @@
     _RefreshAiSettingsUi() {
         if (!this.HasOwnProp("_builtTabs") || !this._builtTabs.Has(GetTableIndexByID("Setting")))
             return
+        ; 尚未加载扩展页时，首次创建会从最新配置同步表单。
+        if (!this.HasOwnProp("_pendingSettings") || this._pendingSettings.Has("extensions"))
+            return
         AiAssist.EnsureDefaults()
         this._aiSettingsApplying := true
         try {
@@ -806,6 +849,9 @@
     ; 保存、请求前提交当前表单，覆盖键盘编辑后尚未失焦的情况。
     _CommitAiSettingsForm() {
         if (!this.HasOwnProp("_builtTabs") || !this._builtTabs.Has(GetTableIndexByID("Setting")))
+            return
+        ; 不读取尚未创建的输入框，防止提前保存时用空值覆盖配置。
+        if (!this.HasOwnProp("_pendingSettings") || this._pendingSettings.Has("extensions"))
             return
         for pair in [["AiApiBaseUrl", "AiBaseUrlCon"], ["AiApiKey", "AiApiKeyCon"], ["AiModel", "AiModelCon"]] {
             value := Trim(this.ui.Query(pair[2]))
@@ -1235,10 +1281,23 @@
         return '<ComboBoxItem xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Content="' text '" ToolTip="' text '"/>'
     }
 
+    _SamePetMics(choices) {
+        old := this._petMics
+        if (old.selected != choices.selected || old.ids.Length != choices.ids.Length)
+            return false
+        for i, id in choices.ids
+            if (old.ids[i] !== id || old.names[i] !== choices.names[i])
+                return false
+        return true
+    }
+
     RefreshPetMics(reopen := true, *) {
         this._petMicUpdating := true
         try {
             choices := PetMicrophones.Choices()
+            ; 自动检查不重建未变化的下拉框。手动刷新仍重新打开设备。
+            if (!reopen && this._SamePetMics(choices))
+                return
             updates := [{ControlName: "CmbL2dMic", PropertyName: "ClearItems", Value: ""}]
             for label in choices.names
                 updates.Push({ControlName: "CmbL2dMic", PropertyName: "AddXamlItem", Value: this._PetMicItem(label)})
@@ -1258,6 +1317,7 @@
         if (!IsInteger(index) || index < 0 || index >= this._petMics.ids.Length)
             return
         n := Integer(index) + 1
+        this._petMics.selected := n
         id := this._petMics.ids[n]
         if (id = PetMicrophones.Current())
             return
@@ -1740,6 +1800,12 @@
     }
 
 
+    _JoyOptionsKey(choice, options) {
+        for option in options
+            choice .= "|" option
+        return choice
+    }
+
     _RefreshJoyOutputOptions() {
         options := RmtJoyOutputOptions()
         choice := RmtJoyOutputSelection(MainSoftData.JoyType, options)
@@ -1749,9 +1815,7 @@
             CfgWrite(choice, SettingFile, SettingSection, "JoyType")
             Cfg_FlushFile(SettingFile)
         }
-        signature := choice
-        for option in options
-            signature .= "|" option
+        signature := this._JoyOptionsKey(choice, options)
         if (this.HasOwnProp("_joyOptionsSignature") && this._joyOptionsSignature == signature)
             return
         this._joyOptionsSignature := signature

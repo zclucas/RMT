@@ -231,6 +231,7 @@
         this._setSwitchRows := Map()
         this._setSearchPage := "behavior"
         this._settingPageId := "behavior"
+        this._settingSearchActive := false
         ; 左侧 8 页导航 + 右侧卡片页，全部设置内联；控件沿用既有 Name 与 MainSoftData 字段；
         ; 落盘仍由主界面「应用并保存」统一处理（OnSaveSetting 的 CheckAndAddDirty 已覆盖这些键）。
         iconFont := 'Segoe Fluent Icons, Segoe MDL2 Assets'
@@ -541,10 +542,14 @@
         pending(body) {
             return '<Expander Header="' GetLang("待确认的原有功能") '" IsExpanded="False" Margin="0,20,0,0" Foreground="{DynamicResource TextSub}"><StackPanel Margin="12">' body '</StackPanel></Expander>'
         }
+        ; 首屏只解析系统页。其他页保留容器，以便搜索和导航沿用同一套名称与顺序。
+        pendingPages := Map()
+        styles := switchStyle . segStyle . radioStyle . iconBtnStyle . fieldStyles
         page(id, body, visible := false) {
-            ; 页边距走 4 的倍数：左右 12、上下 8/12，与卡片底距 12 对齐。
-            return '<StackPanel Name="SetPage_' id '"' (visible ? '' : ' Visibility="Collapsed"') '>'
-                . '<StackPanel Margin="12,8,12,12">' body '</StackPanel></StackPanel>'
+            if (visible)
+                return '<StackPanel Name="SetPage_' id '"><StackPanel Margin="12,8,12,12">' body '</StackPanel></StackPanel>'
+            pendingPages[id] := '<StackPanel ' ns ' Margin="12,8,12,12"><StackPanel.Resources>' styles '</StackPanel.Resources>' body '</StackPanel>'
+            return '<StackPanel Name="SetPage_' id '" Visibility="Collapsed"/>'
         }
 
         ; ---------- 公共片段 ----------
@@ -562,8 +567,11 @@
             . cmb(GetLang("首选编辑器"), "CmbPreferredEditor", GetLangArr(["逻辑树", "图形节点"]), MainSoftData.PreferredMacroEditor)
             . tog(GetLang("模态子窗口"), "ChkModalSubGui", MainSoftData.IsModalSubGui, GetLang("打开指令编辑等子窗口时禁用主窗口"))
             . tog(GetLang("在线功能"), "ChkDataReport", MainSoftData.IsDataReport, GetLang("获取版本更新、若小兔、扩展下载")), "0", "", "soft")
+        joyOptions := RmtJoyOutputOptions()
+        joyChoice := RmtJoyOutputLabel(MainSoftData.JoyType)
+        this._joyOptionsSignature := this._JoyOptionsKey(joyChoice, joyOptions)
         systemJoy := card(GetLang("手柄"), "&#xE7FC;", cmb(GetLang("手柄映射"), "CmbTriggerJoyType", ["Xbox", "PS5"], MainSoftData.TriggerJoyType)
-            . cmb(GetLang("宏手柄类型"), "CmbJoyType", RmtJoyOutputOptions(), RmtJoyOutputLabel(MainSoftData.JoyType), false, RmtJoyDriverHelp())
+            . cmb(GetLang("宏手柄类型"), "CmbJoyType", joyOptions, joyChoice, false, RmtJoyDriverHelp())
             . row(this._JoyLtRtAsButtonLabel(), ltRtSwitch, this._JoyLtRtAsButtonDesc(), "LblJoyLtRtAsButton", "", "", "BtnSetHelp_JoyLtRt", true), "0,10,0,0", "", "joy")
         systemGeneral := card(GetLang("通用"), "&#xE713;", tog(GetLang("共享复制"), "ChkSharedCopy", MainSoftData.SharedCopy, GetLang("共享复制会原样复制指令文本（不重新分配内部序列号）"))
             . tog(GetLang("后台鼠标光标"), "ChkBGMouseCursor", MainSoftData.BGMouseCursor, GetLang("后台鼠标操作时在目标位置显示虚拟光标"))
@@ -993,7 +1001,7 @@
             . '<Button.ToolTip><ToolTip Placement="Mouse" HorizontalOffset="12" VerticalOffset="-8" Padding="11,9" Background="{DynamicResource DropdownBg}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1">'
             . '<TextBlock MaxWidth="320" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextMain}" Text="' this._XmlEsc(GetLang("把当前设置页的所有项恢复为默认值，不影响其它页。")) '"/>'
             . '</ToolTip></Button.ToolTip></Button>'
-        settingsXaml := '<Grid ' ns '><Grid.Resources>' navStyle . switchStyle . segStyle . radioStyle . iconBtnStyle . fieldStyles '</Grid.Resources>'
+        settingsXaml := '<Grid ' ns '><Grid.Resources>' navStyle . styles '</Grid.Resources>'
             ; 导航列宽改为 Auto + 下限：写死 153 时其它语言的长文案只能靠 Viewbox 缩字号，
             ; 缩到小得看不清。Auto 让列按最长项撑开，MinWidth 保证短语言时不塌陷。
             . '<Grid.ColumnDefinitions><ColumnDefinition Width="Auto" MinWidth="120" MaxWidth="220"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
@@ -1012,6 +1020,8 @@
             . '<TextBlock Grid.Row="1" Name="SetSearchEmpty" Visibility="Collapsed" Text="' this._XmlEsc(GetLang("没有匹配的设置")) '" Margin="21,4,29,0" Foreground="{DynamicResource TextSub}"/>'
             . '<ScrollViewer Grid.Row="2" Margin="5,0,0,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>' pagesAll . '</StackPanel></ScrollViewer>'
             . '</Grid></Grid>'
+        this._pendingSettings := pendingPages
+        this._settingLayouts := Map()
         Add(settingsXaml)
 
         ; 两列布局交给引擎自适应：宽度够就并排，窄了自动改单列。
@@ -1019,22 +1029,27 @@
         loop this._adaptiveSeq
             ; 参数：最小列宽|列间距|最多列数|未用。列数上限放到 3，
             ; 宽屏可以排三列，窄屏（掌机）自动降到 2 列或 1 列。
-            this.ui.Update("SetAdaptive_" A_Index, "AdaptiveColumns", colMinW "|18|3|0")
+            layout("SetAdaptive_" A_Index, "AdaptiveColumns", colMinW "|18|3|0")
         ; 主题颜色格子的列数同样按宽度自适应：每格至少 340，容纳标签、默认宽度色值框和色块，
         ; 宽屏最多 3 列。窄屏（掌机）会降到 2 列或 1 列。
         ; 主题颜色每组一个 UniformGrid，按宽度自适应列数（宽屏 3 列、窄屏减少）。
         ; 组数由 ColorDefs 的 Group 决定，这里按 paletteIdx 逐个启用。
         loop paletteIdx
-            this.ui.Update("SetPaletteGrid_" A_Index, "AdaptiveUniform", "340|3")
+            layout("SetPaletteGrid_" A_Index, "AdaptiveUniform", "340|3")
         ; 卡片内开关组：CellMin 作下限，引擎还会按子项实测宽度取更大值再决定列数。
         ; 这样外层只剩一列、卡片被拉宽时，也不会在格子不够宽时硬排两列裁掉右侧。
         switchCellMin := rowLabelWidth + 26 + 80 + helpReserve + 24
         loop this._setSwitchGridSeq
-            this.ui.Update("SetSwitchGrid_" A_Index, "AdaptiveUniform", switchCellMin "|2")
+            layout("SetSwitchGrid_" A_Index, "AdaptiveUniform", switchCellMin "|2")
         ; 快捷键组同样按宽度在 1～2 列间切换。
         hotkeyCellMin := rowLabelWidth + 26 + hotkeyWidth + 40 + helpReserve + 24
         loop this._setHotkeyGridSeq
-            this.ui.Update("SetHotkeyGrid_" A_Index, "AdaptiveUniform", hotkeyCellMin "|2")
+            layout("SetHotkeyGrid_" A_Index, "AdaptiveUniform", hotkeyCellMin "|2")
+
+        layout(name, prop, value) {
+            this._settingLayouts[name] := {ControlName:name, PropertyName:prop, Value:value}
+        }
+        this._ApplySettingLayout(behaviorPage)
 
         ; ---- 事件 ----
         this._Bind("BtnSetPageReset", "Click", ObjBindMethod(this, "OnSettingPageReset"))
@@ -1181,8 +1196,6 @@
         for percent in RMT_UiScalePresets
             this._Bind("ThemeUiScaleCon_" percent, "Click", ObjBindMethod(this, "OnSettingUiScale", percent))
         this._Bind("AiProviderCon", "SelectionChanged", ObjBindMethod(this, "OnAiProviderChanged"))
-        ; 初始选择与上面生成的 XAML 相同，避免同步查询打断整页批量刷新。
-        this.OnAiProviderChanged("", "AiProviderCon", "", AiAssist.ProviderIndex(MainSoftData.AiProvider) - 1)
         this._Bind("BtnYoloTrain", "Click", (*) => YoloTraining.Open(this.ui.wpfHwnd))
         this._Bind("BtnYoloExport", "Click", (*) => YoloModelTransfer.Run(true, this.ui.wpfHwnd))
         this._Bind("BtnYoloImport", "Click", (*) => YoloModelTransfer.Run(false, this.ui.wpfHwnd))
@@ -1192,7 +1205,6 @@
         this._Bind("TranslateTargetCon", "SelectionChanged", ObjBindMethod(this, "OnTranslateSettingChoice", "TranslateTarget", TranslateCommand.Targets))
         this._Bind("TranslateTargetCustomCon", "LostFocus", ObjBindMethod(this, "OnTextEdit", "TranslateTargetCustom"))
         this._Bind("BtnTranslateGlossary", "Click", ObjBindMethod(this, "OnTranslateGlossary"))
-        this._RefreshTranslateSettingsUi()
         this._Bind("AiBaseUrlCon", "LostFocus", ObjBindMethod(this, "OnTextEdit", "AiApiBaseUrl"))
         this._Bind("AiApiKeyCon", "LostFocus", ObjBindMethod(this, "OnTextEdit", "AiApiKey"))
         this._Bind("AiModelCon", "LostFocus", ObjBindMethod(this, "OnAiModelChanged"))
@@ -1208,13 +1220,53 @@
         this._Bind("BtnSettingThemeDelete", "Click", ObjBindMethod(this, "OnSettingThemeDelete"))
         loop AppThemeUtil.ColorDefs.Length
             this._Bind("PalettePreview_" A_Index, "MouseLeftButtonDown", ObjBindMethod(this, "OnSettingPickColor", A_Index))
-        this._RenderSettingPalette()
-        this._UpdateSettingThemeManageButtons()
-
         this._InitSettingModuleSpecs()
         this._BindSettingModuleResets()
-        this._RefreshAllSettingModules()
+        this._RefreshAllSettingModules(behaviorPage)
         this._RefreshSettingDirtyState()
-        ; 刻度条的明暗要在控件存在之后画（XAML 里的 IsChecked 只管当前段）
-        this._PaintAllLevelSegments()
+    }
+
+    _PreloadSettingPage() {
+        for id in this._SettingPageIds() {
+            if (this._pendingSettings.Has(id)) {
+                this._EnsureSettingPage(id)
+                return
+            }
+        }
+    }
+
+    _ApplySettingLayout(xaml) {
+        updates := []
+        for name, item in this._settingLayouts
+            if InStr(xaml, ' Name="' name '"')
+                updates.Push(item)
+        if (updates.Length)
+            this.ui.BatchUpdate(updates)
+    }
+
+    _EnsureSettingPage(id) {
+        if (!this._pendingSettings.Has(id))
+            return
+        xaml := this._pendingSettings.Delete(id)
+        this.ui.Update("SetPage_" id, "AddXamlItem", xaml)
+        this._ApplySettingLayout(xaml)
+        switch id {
+            case "appearance":
+                this._RenderSettingPalette()
+                this._UpdateSettingThemeManageButtons()
+            case "extensions":
+                this._RefreshAiSettingsUi()
+                this._RefreshTranslateSettingsUi()
+            case "diagnostic":
+                this._PaintAllLevelSegments()
+        }
+        this._RefreshAllSettingModules(xaml)
+        ; 首次绑定时延迟页还没有控件，只给新插入的具名控件补挂已有事件。
+        pos := 1
+        while (pos := RegExMatch(xaml, ' Name="(\w+)"', &match, pos)) {
+            pos += match.Len
+            if (this.ui.events.Has(match[1]))
+                for evt in this.ui.events[match[1]]
+                    this.ui.BindEventBatched(match[1], evt)
+        }
     }

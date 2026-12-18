@@ -650,19 +650,34 @@ GetFoldAddItemIndex(tableItem, FoldIndex) {
 ; 按模块顺序稳定重排 Items（模块内保持原有相对顺序；FoldID 悬空的条目排在最后，不丢数据）。
 ; 用于修复历史版本「新增模块插错位」造成的 Items 顺序与模块顺序错开（行号乱序）。
 NormalizeFoldItemOrder(tableItem) {
-    ids := Map()
-    for f, fold in tableItem.Folds
-        ids[fold.ID] := true
+    ; 一次分组并保留组内原序，返回归位后的行号供虚拟列表复用。
+    groups := Map(), rows := Map(), orphaned := []
+    for fold in tableItem.Folds
+        groups[fold.ID] := []
+    for item in tableItem.Items
+        groups.Get(item.FoldID, orphaned).Push(item)
     ordered := []
-    for f, fold in tableItem.Folds
-        for i, item in tableItem.Items
-            if (item.FoldID == fold.ID)
-                ordered.Push(item)
-    for i, item in tableItem.Items
-        if (!ids.Has(item.FoldID))
+    for fold in tableItem.Folds {
+        indices := []
+        for item in groups[fold.ID] {
             ordered.Push(item)
+            indices.Push(ordered.Length)
+        }
+        rows[fold.ID] := indices
+    }
+    for item in orphaned
+        ordered.Push(item)
     if (ordered.Length == tableItem.Items.Length)
         tableItem.Items := ordered
+    else {
+        ; 兼容重复模块 ID 的异常配置，未重排时使用原行号。
+        for id in groups
+            rows[id] := []
+        for i, item in tableItem.Items
+            if (rows.Has(item.FoldID))
+                rows[item.FoldID].Push(i)
+    }
+    return rows
 }
 
 OnUIMacroSettingClick(tableItem, macroIndex, *) {

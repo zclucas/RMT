@@ -46,11 +46,12 @@ public class VirtualListHost
     private string _winId, _listName;
     private Action<string> _send;
     private ListBox _lb;
+    private Action<string, Action<ImageSource>> _requestIcon;
     private VListCollection _items = new VListCollection();
     private System.Collections.Generic.Dictionary<string, object> _byId =
         new System.Collections.Generic.Dictionary<string, object>();
     private bool _hooked;
-    private string _anchorId;
+    private bool _bringingRow;
     private bool _suppressCommit;
     private bool _suppressChange; // 结构操作布局期：压制容器回收产生的伪 SelectionChanged/LostFocus
     private bool _initialRelayoutQueued;
@@ -73,15 +74,18 @@ public class VirtualListHost
     // 吸顶折叠头：overlay 容器 + 当前钉住的 fold + 惰性 ScrollViewer
     private System.Windows.Controls.ContentControl _sticky;
     private VListFold _stickyFold;
+    private readonly TranslateTransform _stickyShift = new TranslateTransform();
+    private readonly RectangleGeometry _stickyClip = new RectangleGeometry();
     private System.Windows.Controls.ScrollViewer _sv;
 
-    public static void Dispatch(System.Windows.Window win, string winId, ListBox lb, string cmd, string val, Action<string> send)
+    public static void Dispatch(System.Windows.Window win, string winId, ListBox lb, string cmd, string val, Action<string> send, Action<string, Action<ImageSource>> requestIcon)
     {
         string key = winId + "|" + lb.Name;
         VirtualListHost host;
         if (!_hosts.TryGetValue(key, out host))
         {
             host = new VirtualListHost(win, winId, lb.Name, send);
+            host._requestIcon = requestIcon;
             _hosts[key] = host;
         }
         host.Link(lb);
@@ -117,7 +121,7 @@ public class VirtualListHost
             _lb.AddHandler(System.Windows.UIElement.LostKeyboardFocusEvent, new System.Windows.Input.KeyboardFocusChangedEventHandler(OnLostFocus));
             _lb.AddHandler(System.Windows.UIElement.MouseRightButtonUpEvent, new System.Windows.Input.MouseButtonEventHandler(OnRightUp), true);
             // 点击折叠按钮时 WPF 会 BringIntoView，把上面的模块顶走；展开/折叠禁止自动滚入视口
-            _lb.RequestBringIntoView += (s, e) => { e.Handled = true; };
+            _lb.RequestBringIntoView += (s, e) => { if (!_bringingRow) e.Handled = true; };
             // §11 VL 拖拽排序：行/折叠头按住拖动 → VL_DROP 回传（srcId\x1FtgtId\x1F0前|1后）
             _lb.AllowDrop = true;
             _dragArmed = false;
@@ -280,6 +284,8 @@ public class VirtualListHost
             _sticky.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             _sticky.VerticalContentAlignment = VerticalAlignment.Stretch;
             _sticky.ContentTemplate = FoldHeaderTemplate();
+            _sticky.RenderTransform = _stickyShift;
+            _sticky.SizeChanged += (s, e) => UpdateSticky();
             _sticky.AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler(OnClick));
             _sticky.AddHandler(System.Windows.UIElement.LostKeyboardFocusEvent, new System.Windows.Input.KeyboardFocusChangedEventHandler(OnLostFocus));
             _sticky.AddHandler(System.Windows.UIElement.MouseRightButtonUpEvent, new System.Windows.Input.MouseButtonEventHandler(OnRightUp), true);
@@ -299,7 +305,6 @@ public class VirtualListHost
     private void Rebuild(string val)
     {
         double keepOff = CaptureScroll();
-        _anchorId = FirstVisibleId();
         _byId.Clear();
         var newItems = new System.Collections.Generic.List<object>();
         VListFold inFold = null;
@@ -389,15 +394,19 @@ public class VirtualListHost
         QueueInitialRelayout();
     }
 
-    // 与折叠同一条显示路径：对现有对象再发一次 Reset，逼容器按已落定视口重测
+    // 最大化后仅重测已生成的行，保留容器、焦点和滚动位置。
     private void Relayout()
     {
-        if (_lb == null || _items.Count == 0)
+        if (_lb == null || !_lb.IsLoaded || _items.Count == 0)
             return;
-        double keepOff = CaptureScroll();
-        var snap = new System.Collections.Generic.List<object>(_items);
-        MarkFoldRowFlags(snap);
-        ApplyReset(snap, keepOff);
+        var panel = BridgeUtil.FindVisualChild<System.Windows.Controls.VirtualizingStackPanel>(_lb);
+        if (panel != null)
+        {
+            foreach (System.Windows.UIElement row in panel.Children)
+                row.InvalidateMeasure();
+            panel.InvalidateMeasure();
+        }
+        QueueInitialRelayout();
     }
 
     private void QueueInitialRelayout()
@@ -579,7 +588,6 @@ public class VirtualListHost
         if (!_byId.TryGetValue(f[0], out o)) return;
         VListFold fo = o as VListFold;
         if (fo == null) return;
-        _anchorId = FirstVisibleId();
         bool fold = f[1] == "1";
         var newItems = new System.Collections.Generic.List<object>(_items.Count);
         if (fold && !fo.Folded)
@@ -637,17 +645,22 @@ public class VirtualListHost
         if (string.IsNullOrEmpty(id) || _lb == null) return;
         object o;
         if (!_byId.TryGetValue(id, out o)) return;
-        int idx = _items.IndexOf(o);
-        if (idx < 0) return;
-        System.Windows.Controls.ScrollViewer sv = BridgeUtil.FindVisualChild<System.Windows.Controls.ScrollViewer>(_lb);
-        if (sv == null) return;
-        // 尽量把选中行滚入视口（折叠头 RequestBringIntoView 被拦，这里直接改偏移）
-        double view = sv.ViewportHeight;
-        double off = sv.VerticalOffset;
-        if (idx < off)
-            sv.ScrollToVerticalOffset(idx);
-        else if (idx >= off + view - 0.5)
-            sv.ScrollToVerticalOffset(Math.Max(0, idx - Math.Max(0, view - 1)));
+        if (!_items.Contains(o)) return;
+        // 让虚拟面板定位变高行，不将行号当作像素偏移。只放行主动定位。
+        _bringingRow = true;
+        try { _lb.ScrollIntoView(o); }
+        finally { _bringingRow = false; }
+        _lb.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() =>
+        {
+            if (_rowSelId != id || _lb == null || !_lb.IsVisible) return;
+            var row = _lb.ItemContainerGenerator.ContainerFromItem(o) as ListBoxItem;
+            if (row == null || _sv == null) return;
+            UpdateSticky();
+            double top = row.TranslatePoint(new Point(), _sv).Y;
+            double cover = _stickyFold != null ? _sticky.ActualHeight + _stickyShift.Y : 0;
+            if (top < cover)
+                _sv.ScrollToVerticalOffset(_sv.VerticalOffset + top - cover);
+        }));
     }
 
     private void ApplyRowSel()
@@ -708,7 +721,6 @@ public class VirtualListHost
         if (f.Length < 2) return;
         object a, b;
         if (!_byId.TryGetValue(f[0], out a) || !_byId.TryGetValue(f[1], out b)) return;
-        _anchorId = FirstVisibleId();
         int ia = _items.IndexOf(a), ib = _items.IndexOf(b);
         if (ia < 0 || ib < 0) return;
         object tmp = _items[ia];
@@ -938,36 +950,6 @@ public class VirtualListHost
 
     // ---- 视口锚定 ----
 
-    private string FirstVisibleId()
-    {
-        if (_lb == null) return null;
-        var gen = _lb.ItemContainerGenerator;
-        for (int i = 0; i < _items.Count; i++)
-        {
-            ListBoxItem c = gen.ContainerFromIndex(i) as ListBoxItem;
-            if (c != null && c.IsVisible)
-            {
-                VLItem it = _items[i] as VLItem;
-                if (it != null) return it.Id;
-            }
-        }
-        return null;
-    }
-
-    private void RestoreAnchor()
-    {
-        if (_anchorId == null) return;
-        object o;
-        if (!_byId.TryGetValue(_anchorId, out o)) return;
-        int idx = _items.IndexOf(o);
-        if (idx < 0) return;
-        // 直接按项索引设偏移：ScrollIntoView 的 EnsureVisible 会强制布局（折叠实测 ~65ms），
-        // ScrollToVerticalOffset 仅设偏移，由后续布局一次性实现视口。
-        System.Windows.Controls.ScrollViewer sv = BridgeUtil.FindVisualChild<System.Windows.Controls.ScrollViewer>(_lb);
-        if (sv == null) return;
-        sv.ScrollToVerticalOffset(idx);
-    }
-
     private double CaptureScroll()
     {
         if (_lb == null) return 0;
@@ -1000,18 +982,46 @@ public class VirtualListHost
                     _sv.ScrollChanged += (s, e) => UpdateSticky();
             }
             SyncStickyMargin();
-            // 判定统一用逻辑单位：CanContentScroll=True 时 VerticalOffset 是项索引（非像素），
-            // 而 fold 在 _items 的下标同为项单位，两者可比。头已滚过视口顶（off>idx）→ 钉住该头。
-            double off = _sv != null ? _sv.VerticalOffset : 0;
+            // 缓存的屏外容器同样 IsVisible；用实际坐标找视口顶行，兼容不同高度。
+            if (_sv == null) return;
+            var panel = BridgeUtil.FindVisualChild<VirtualizingStackPanel>(_sv);
+            if (panel == null) return;
             VListFold pin = null;
-            for (int i = 0; i < _items.Count; i++)
+            double nextTop = double.PositiveInfinity;
+            foreach (UIElement child in panel.Children)
             {
-                VListFold fo = _items[i] as VListFold;
-                if (fo == null) continue;
-                if (off > i) pin = fo;
-                else break; // 第一个还完整的头，之后不再扫
+                var row = child as ListBoxItem;
+                if (row == null || row.ActualHeight <= 0) continue;
+                double y = row.TranslatePoint(new Point(), _sv).Y;
+                if (y + row.ActualHeight <= 0) continue;
+                if (pin != null && y >= _sticky.ActualHeight) break;
+                int first = _lb.ItemContainerGenerator.IndexFromContainer(row);
+                if (first < 0 || first >= _items.Count) continue;
+                if (pin != null)
+                {
+                    if (_items[first] is VListRow) continue;
+                    nextTop = y;
+                    break;
+                }
+                if (_items[first] is VListAddFold || (_items[first] is VListFold && y >= -0.5))
+                    break;
+                for (int i = first; i >= 0; --i)
+                    if ((pin = _items[i] as VListFold) != null) break;
+                if (pin == null || pin.Folded) break;
             }
-            SetStickyFold(pin);
+            // 已折叠模块没有可见子行，不能让它的吸顶副本挡住下一模块。
+            SetStickyFold(pin != null && pin.Folded ? null : pin);
+            // 下一模块进入吸顶区时，上一标题随列表移出。裁掉越过视口顶部的部分。
+            double height = _sticky.ActualHeight;
+            double shift = Math.Min(0, nextTop - height);
+            _stickyShift.Y = shift;
+            if (shift < 0)
+            {
+                _stickyClip.Rect = new Rect(0, -shift, _sticky.ActualWidth, Math.Max(0, height + shift));
+                _sticky.Clip = _stickyClip;
+            }
+            else if (_sticky.Clip != null)
+                _sticky.Clip = null;
         }
         catch { }
     }
@@ -1279,7 +1289,7 @@ public class VirtualListHost
 
     // ---- 解析工具 ----
 
-    private static VListRow ParseRow(string[] f)
+    private VListRow ParseRow(string[] f)
     {
         VListRow r = new VListRow();
         r.Id = f[0];
@@ -1297,7 +1307,7 @@ public class VirtualListHost
         return r;
     }
 
-    private static void ApplyRowConfigFlags(VListRow r, string[] f)
+    private void ApplyRowConfigFlags(VListRow r, string[] f)
     {
         r.Source = f.Length > 26 ? ParseInt(f[26]) : -1;
         // 行种类码（0=触发 1=轮盘 2=浮窗 3=替换）：合并后同一张表里可混排，
@@ -1342,7 +1352,7 @@ public class VirtualListHost
         r.TKThumbVis = (isImageConfigRow && r.HasConfigImage) ? "Visible" : "Collapsed";
         r.ClockVis = (isTimingRow && !r.HasTimingConfig) ? "Visible" : "Collapsed";
         r.TimerVis = (isTimingRow && r.HasTimingConfig) ? "Visible" : "Collapsed";
-        r.EditPreview = new VListEditPreview(f);
+        r.EditPreview = new VListEditPreview(f, _requestIcon);
         r.Gesture = r.TKType == -1 && f.Length > 20 ? new VListGestureDisplay(f) : null;
     }
 
@@ -1403,30 +1413,55 @@ public class VListAddFold : VLItem { }
 
 public class VListEditIcon
 {
-    public string Path { get; private set; }
-    public string ImageVis { get; private set; }
-    public string FallbackVis { get; private set; }
-    public VListEditIcon(string path)
-    {
-        bool fallback = path == "-";
-        Path = fallback ? null : path;
-        ImageVis = fallback ? "Collapsed" : "Visible";
-        FallbackVis = fallback ? "Visible" : "Collapsed";
-    }
+    public ImageSource Bitmap { get; internal set; }
+    public string ImageVis { get { return Bitmap == null ? "Collapsed" : "Visible"; } }
+    public string FallbackVis { get { return Bitmap == null ? "Visible" : "Collapsed"; } }
 }
 
-public class VListEditPreview
+public class VListEditPreview : System.ComponentModel.INotifyPropertyChanged
 {
-    public VListEditIcon[] Icons { get; private set; }
-    public string EmptyVis { get { return Icons.Length == 0 ? "Visible" : "Collapsed"; } }
-    public string IconsVis { get { return Icons.Length == 0 ? "Collapsed" : "Visible"; } }
-    public VListEditPreview(string[] fields)
+    private readonly string[] _paths;
+    private Action<string, Action<ImageSource>> _request;
+    private VListEditIcon[] _icons;
+    public event System.ComponentModel.PropertyChangedEventHandler PropertyChanged;
+    public string EmptyVis { get { return _icons == null ? "Visible" : "Collapsed"; } }
+    public string IconsVis { get { return _icons == null ? "Collapsed" : "Visible"; } }
+
+    public VListEditPreview(string[] fields, Action<string, Action<ImageSource>> request)
     {
-        var icons = new System.Collections.Generic.List<VListEditIcon>();
-        // f[16..20] 固定预留手势字段；f[21..25] 为前五条指令图标。
-        for (int i = 21; i < Math.Min(fields.Length, 26); i++)
-            if (!string.IsNullOrEmpty(fields[i])) icons.Add(new VListEditIcon(fields[i]));
-        Icons = icons.ToArray();
+        // f[21..25] 为前五条指令图标。折叠及屏外行只保存路径，等绑定读取时再请求。
+        _paths = fields.Skip(21).Take(5).Where(path => !string.IsNullOrEmpty(path)).ToArray();
+        if (_paths.Length > 0) _request = request;
+    }
+
+    public VListEditIcon[] Icons
+    {
+        get
+        {
+            var request = _request;
+            if (request == null) return _icons;
+            _request = null;
+            var icons = new VListEditIcon[_paths.Length];
+            int remaining = icons.Length;
+            // 解码期间保留“编辑宏”入口。同一行只刷新一次，回调不持有可回收的控件。
+            for (int i = 0; i < icons.Length; i++)
+            {
+                var icon = icons[i] = new VListEditIcon();
+                Action<ImageSource> ready = source =>
+                {
+                    icon.Bitmap = source;
+                    if (--remaining != 0) return;
+                    _icons = icons;
+                    var changed = PropertyChanged;
+                    if (changed == null) return;
+                    foreach (string name in new[] { "Icons", "EmptyVis", "IconsVis" })
+                        changed(this, new System.ComponentModel.PropertyChangedEventArgs(name));
+                };
+                if (_paths[i] == "-") ready(null);
+                else request(_paths[i], ready);
+            }
+            return _icons;
+        }
     }
 }
 
