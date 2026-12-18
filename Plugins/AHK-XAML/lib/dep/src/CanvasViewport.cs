@@ -928,16 +928,92 @@ public partial class AhkWpfEngine
         if (imageViewport != null && imageViewport.Viewport == viewport) return;
         if (imageViewport != null) imageViewport.Dispose();
         var parts = (names ?? "").Split(',');
-        if (parts.Length != 3) return;
+        if (parts.Length < 3 || parts.Length > 5) return;
         var content = FindControlByPath(parts[0]) as FrameworkElement;
         var image = FindControlByPath(parts[1]) as System.Windows.Controls.Image;
         var scale = FindControlByPath(parts[2]) as ScaleTransform;
         if (content != null && image != null && scale != null)
-            imageViewport = new ImageViewportController(this, viewport, content, image, scale);
+            imageViewport = new ImageViewportController(this, viewport, content, image, scale,
+                parts.Length >= 4 && parts[3].Length != 0 ? FindControlByPath(parts[3]) as Slider : null,
+                parts.Length == 5 ? FindControlByPath(parts[4]) as Slider : null);
+    }
+
+    // 在原图坐标系中绘制，避免画笔跟随鼠标时经 AHK 往返造成延迟。
+    private sealed class BrushOutline : FrameworkElement, IDisposable
+    {
+        private readonly Panel surface;
+        private readonly System.ComponentModel.DependencyPropertyDescriptor cursorDescriptor;
+        private readonly Slider size, cutoutSize;
+        private readonly ScaleTransform zoom;
+
+        internal BrushOutline(Panel panel, Slider slider, Slider cutout, ScaleTransform scale)
+        {
+            surface = panel; size = slider; cutoutSize = cutout; zoom = scale;
+            IsHitTestVisible = false;
+            panel.Children.Add(this);
+            cursorDescriptor = System.ComponentModel.DependencyPropertyDescriptor.FromProperty(CursorProperty, panel.GetType());
+            cursorDescriptor.AddValueChanged(panel, RefreshOutline);
+            panel.MouseMove += RefreshOutline;
+            panel.MouseEnter += RefreshOutline;
+            panel.MouseLeave += RefreshOutline;
+            if (size != null) size.ValueChanged += RefreshOutline;
+            if (cutoutSize != null)
+            {
+                cutoutSize.ValueChanged += RefreshOutline;
+                cutoutSize.IsVisibleChanged += OnCutoutVisibility;
+            }
+            zoom.Changed += RefreshOutline;
+        }
+
+        public void Dispose()
+        {
+            cursorDescriptor.RemoveValueChanged(surface, RefreshOutline);
+            surface.MouseMove -= RefreshOutline;
+            surface.MouseEnter -= RefreshOutline;
+            surface.MouseLeave -= RefreshOutline;
+            if (size != null) size.ValueChanged -= RefreshOutline;
+            if (cutoutSize != null)
+            {
+                cutoutSize.ValueChanged -= RefreshOutline;
+                cutoutSize.IsVisibleChanged -= OnCutoutVisibility;
+            }
+            zoom.Changed -= RefreshOutline;
+            surface.Children.Remove(this);
+        }
+
+        private void OnCutoutVisibility(object sender, DependencyPropertyChangedEventArgs e)
+        {
+            InvalidateVisual();
+        }
+
+        private void RefreshOutline(object sender, EventArgs e)
+        {
+            if (sender == surface || surface.IsMouseOver) InvalidateVisual();
+        }
+
+        protected override void OnRender(DrawingContext dc)
+        {
+            if (!surface.IsMouseOver || surface.Cursor != System.Windows.Input.Cursors.None) return;
+            Point p = System.Windows.Input.Mouse.GetPosition(surface);
+            double unit = 1 / Math.Max(0.005, zoom.ScaleX);
+            bool cutout = cutoutSize != null && cutoutSize.IsVisible;
+            var slider = cutout ? cutoutSize : size;
+            if (slider == null) return;
+            if (cutout)
+            {
+                // 与抠图轨迹一致，奇数直径对齐像素中心，偶数直径对齐像素边界。
+                double offset = (int)slider.Value % 2 == 0 ? 1 : 0.5;
+                p = new Point(Math.Floor(p.X) + offset, Math.Floor(p.Y) + offset);
+            }
+            double radius = Math.Max(2 * unit, slider.Value / 2);
+            dc.DrawEllipse(null, new Pen(Brushes.Black, 2 * unit), p, radius, radius);
+            dc.DrawEllipse(null, new Pen(Brushes.White, unit), p, radius, radius);
+        }
     }
 
     private sealed class ImageViewportController : IDisposable
     {
+        private readonly BrushOutline outline;
         private readonly AhkWpfEngine engine;
         internal readonly ScrollViewer Viewport;
         private readonly FrameworkElement content;
@@ -954,10 +1030,12 @@ public partial class AhkWpfEngine
         private System.Windows.Input.Cursor originalCursor;
 
         internal ImageViewportController(AhkWpfEngine owner, ScrollViewer viewport, FrameworkElement surface,
-            System.Windows.Controls.Image picture, ScaleTransform transform)
+            System.Windows.Controls.Image picture, ScaleTransform transform, Slider brushSize, Slider cutoutSize)
         {
             engine = owner; Viewport = viewport; content = surface; image = picture; scale = transform;
             content.RenderTransform = panTranslation;
+            if ((brushSize != null || cutoutSize != null) && content is Panel)
+                outline = new BrushOutline((Panel)content, brushSize, cutoutSize, scale);
             sourceDescriptor = System.ComponentModel.DependencyPropertyDescriptor.FromProperty(System.Windows.Controls.Image.SourceProperty, typeof(System.Windows.Controls.Image));
             sourceDescriptor.AddValueChanged(image, OnSourceChanged);
             viewport.Loaded += OnLoaded;
@@ -970,11 +1048,65 @@ public partial class AhkWpfEngine
             viewport.LostMouseCapture += OnLostCapture;
             content.PreviewMouseLeftButtonDown += OnEditDown;
             content.PreviewMouseLeftButtonUp += OnEditUp;
+            owner.win.PreviewMouseDown += OnWindowMouseDown;
             owner.win.PreviewKeyDown += OnKeyDown;
             owner.win.PreviewKeyUp += OnKeyUp;
             owner.win.Deactivated += OnDeactivated;
             owner.win.Closed += OnClosed;
             QueueRefresh();
+        }
+
+        // RGB composite histogram of the image entering the adjustment tool.
+        // Re-bin cached channel counts for curve changes, never sample the levels preview.
+        private int[] histogram;
+        internal void DrawLevelHistogram(System.Windows.Shapes.Path graph, string mapping)
+        {
+            if (mapping.StartsWith("new:", StringComparison.Ordinal))
+            {
+                histogram = new int[256];
+                mapping = mapping.Substring(4);
+                var source = image.Source as System.Windows.Media.Imaging.BitmapSource;
+                if (source != null)
+                {
+                    if (source.Format != PixelFormats.Bgra32)
+                        source = new System.Windows.Media.Imaging.FormatConvertedBitmap(source, PixelFormats.Bgra32, null, 0);
+                    int stride = source.PixelWidth * 4;
+                    int rows = Math.Max(1, Math.Min(source.PixelHeight, 1048576 / stride));
+                    var pixels = new byte[stride * rows];
+                    for (int y = 0; y < source.PixelHeight; y += rows)
+                    {
+                        int height = Math.Min(rows, source.PixelHeight - y);
+                        source.CopyPixels(new Int32Rect(0, y, source.PixelWidth, height), pixels, stride, 0);
+                        for (int i = 0; i < height * stride; i += 4)
+                        {
+                            if (pixels[i+3] == 0) continue;
+                            histogram[pixels[i]]++;
+                            histogram[pixels[i+1]]++;
+                            histogram[pixels[i+2]]++;
+                        }
+                    }
+                }
+            }
+            if (histogram == null) return;
+            var lut = mapping.Split(',');
+            var bins = new int[256];
+            for (int i = 0; i < 256; i++)
+                bins[int.Parse(lut[i], System.Globalization.CultureInfo.InvariantCulture)] += histogram[i];
+            double peak = Math.Max(1, bins.Max());
+            var shape = new StreamGeometry();
+            using (var ctx = shape.Open())
+            {
+                ctx.BeginFigure(new Point(0, 64), true, true);
+                for (int i = 0; i < 256; i++)
+                {
+                    double top = 64 - 63 * bins[i] / peak;
+                    ctx.LineTo(new Point(i, top), false, false);
+                    ctx.LineTo(new Point(i+1, top), false, false);
+                }
+                ctx.LineTo(new Point(256, 64), false, false);
+            }
+            shape.Freeze();
+            graph.Data = shape;
         }
 
         internal void FitImage() { preserveSource = false; fit = true; QueueRefresh(); }
@@ -1100,6 +1232,13 @@ public partial class AhkWpfEngine
             if (panning) { e.Handled = true; EndPan(); }
         }
         private void OnLostCapture(object sender, System.Windows.Input.MouseEventArgs e) { if (panning) EndPan(); }
+        private void OnWindowMouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            if (e.ChangedButton != System.Windows.Input.MouseButton.Left || content.IsMouseOver) return;
+            var panel = engine.FindControlByPath("ImagePanel_text") as FrameworkElement;
+            if (panel != null && panel.IsVisible)
+                engine.SendToAhkAsync("EVENT|" + engine.winId + "|" + Viewport.Name + "|ImageOutsideClick|" + BridgeUtil.LengthPrefix("1") + "\n");
+        }
         private void OnEditDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
         {
             if (!e.Handled) { content.Focus(); content.CaptureMouse(); }
@@ -1145,6 +1284,7 @@ public partial class AhkWpfEngine
             if (disposed) return;
             disposed = true; EndPan(); RestoreCursor();
             if (content.IsMouseCaptured) content.ReleaseMouseCapture();
+            if (outline != null) outline.Dispose();
             sourceDescriptor.RemoveValueChanged(image, OnSourceChanged);
             Viewport.Loaded -= OnLoaded; Viewport.SizeChanged -= OnSizeChanged;
             Viewport.ScrollChanged -= OnScrollChanged;
@@ -1154,6 +1294,7 @@ public partial class AhkWpfEngine
             Viewport.RemoveHandler(UIElement.PreviewMouseLeftButtonUpEvent, new System.Windows.Input.MouseButtonEventHandler(OnPanUp));
             Viewport.LostMouseCapture -= OnLostCapture;
             content.PreviewMouseLeftButtonDown -= OnEditDown; content.PreviewMouseLeftButtonUp -= OnEditUp;
+            engine.win.PreviewMouseDown -= OnWindowMouseDown;
             engine.win.PreviewKeyDown -= OnKeyDown; engine.win.PreviewKeyUp -= OnKeyUp;
             engine.win.Deactivated -= OnDeactivated; engine.win.Closed -= OnClosed;
         }

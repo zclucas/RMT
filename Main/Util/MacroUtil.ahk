@@ -391,6 +391,8 @@ ExecuteMacroCmdOnce(tableItem, cmdStr, index, graphNode := "") {
         result := Actions[cmdKey](tableItem, cleanCmdStr, index)
     } catch as err {
         ok := false
+        if tableItem.HasOwnProp("TLProbe") && IsObject(tableItem.TLProbe.current)
+            tableItem.TLProbe.current.success := false
         errMsg := IsObject(err) && err.HasProp("Message") ? err.Message : String(err)
         RMTErrorShow(Format("[{1}] {2}", cmdKey, errMsg) "`n堆栈信息：`n" err.Stack, RMT_LV_ERROR, "宏")
         KillTableItemMacro(tableItem, index)
@@ -1390,10 +1392,14 @@ OnSubMacro(tableItem, cmd, index) {
                 }
             }
         }
+        if tableItem.HasOwnProp("TLProbe") && IsObject(tableItem.TLProbe.current)
+            tableItem.TLProbe.current.calls += count
         return {commands: commands, remaining: Integer(count)}
     }
     else if (Data.CallType == "触发") {  ;触发
         MyTriggerSubMacro(macroTableID, targetItemID)
+        if tableItem.HasOwnProp("TLProbe") && IsObject(tableItem.TLProbe.current)
+            tableItem.TLProbe.current.triggers++
     }
     else if (Data.CallType == "暂停") {  ;暂停
         MySetItemPauseState(macroTableID, targetItemID, 1)
@@ -2056,6 +2062,8 @@ OnInterval(tableItem, cmd, index) {
     }
 
     FloatInterval := RandomizeDurationByPercent(interval, MainSoftData.IntervalFloat)
+    if tableItem.HasOwnProp("TLProbe")
+        tableItem.TLProbe.Sample(interval,FloatInterval)
     InterruptibleSleep(tableItem, index, FloatInterval)
 }
 
@@ -2158,6 +2166,8 @@ OnPressKey(tableItem, cmd, index) {
         click := CmdEnumKeyAct(keyType) == "点击"
         FloatHold := click ? RandomizeDurationByPercent(holdTime, MainSoftData.HoldFloat) : 0
         FloatInterval := click && A_Index != count ? RandomizeDurationByPercent(intervalTime, MainSoftData.PreIntervalFloat) : 0
+        if click && tableItem.HasOwnProp("TLProbe") && IsObject(tableItem.TLProbe.current)
+            tableItem.TLProbe.current.adjust := FloatHold
         SendKeyWrapper(keyName, FloatHold, tableItem, index, keyType, action)
         if (CmdEnumKeyAct(keyType) == "点击" && A_Index != count && FloatInterval > 0)
             InterruptibleSleep(tableItem, index, FloatInterval, false)

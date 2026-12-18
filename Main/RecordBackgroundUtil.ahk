@@ -91,8 +91,17 @@ class BackgroundRecorder {
     }
 
     static _Append(key, isDown, point, curTime, &macroStr) {
-        serial := AllocateCommandSerial(point.mouse ? "后台鼠标" : "按键")
-        data := GetMacroCMDData(serial)
+        cmd := point.mouse ? "后台鼠标" : "按键"
+        r := TimelineCapture()
+        if IsObject(r) {
+            factory := MySoftData.DataClassMap[cmd]
+            data := factory()
+            serial := r.editor._TLStage(r,cmd,data)
+            NormalizeCommandData(cmd,data)
+        } else {
+            serial := AllocateCommandSerial(cmd)
+            data := GetMacroCMDData(serial)
+        }
         if (point.mouse) {
             data.TargetTitle := this.TargetWin
             data.PosVarX := point.x
@@ -113,7 +122,8 @@ class BackgroundRecorder {
             data.KeyArr := [key == "," ? GetLang("逗号") : key]
             data.Type := isDown ? "按下" : "松开"
         }
-        SaveMacroCMDData(data)
+        if !IsObject(r)
+            SaveMacroCMDData(data)
         macroStr .= GetLang("间隔") "_" Max(0, curTime - MainSoftData.RecordLastTime) "," serial ","
         MainSoftData.RecordLastTime := curTime
     }

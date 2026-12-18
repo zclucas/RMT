@@ -46,10 +46,13 @@ public partial class AhkWpfEngine
             CollectTreeViewItems(System.Windows.Media.VisualTreeHelper.GetChild(parent, i), result);
     }
 
-    // 收集 ListBox 里所有已实现（可见）的 ListBoxItem（逻辑树卡片，Items 里直接是 ListBoxItem）
+    // 虚拟化树只检查已实例化的行，避免空白区命中扫描全部指令。
     private void CollectListBoxItems(System.Windows.Controls.ListBox lb, System.Collections.Generic.List<System.Windows.Controls.ListBoxItem> result)
     {
-        foreach (object item in lb.Items)
+        var panel = BridgeUtil.FindVisualChild<System.Windows.Controls.VirtualizingStackPanel>(lb);
+        if (panel == null && lb.ItemsSource is MacroRows) return;
+        System.Collections.IEnumerable visible = panel == null ? (System.Collections.IEnumerable)lb.Items : panel.Children;
+        foreach (object item in visible)
         {
             var lbi = item as System.Windows.Controls.ListBoxItem;
             if (lbi != null)
@@ -82,6 +85,8 @@ public partial class AhkWpfEngine
 
     private string GetControlValue(string trackName)
     {
+        if (trackName == "Window>FocusTimeline")
+            return System.Windows.Input.Keyboard.FocusedElement is TimelineSurface ? "1" : "0";
         if (trackName == "Window>FocusEditable")
             return IsEditableFocus(System.Windows.Input.Keyboard.FocusedElement) ? "1" : "0";
 
@@ -334,6 +339,11 @@ public partial class AhkWpfEngine
             }
             switch (suffix)
             {
+                case "TimelineBusy":
+                    var timelineSlot = c as Border;
+                    var activeTimeline = timelineSlot == null ? null : timelineSlot.Child as TimelineHost;
+                    val = activeTimeline != null && activeTimeline.TimelineBusy ? "1" : "0";
+                    break;
                 case "CaretIndex":
                     if (c is TextBox) val = ((TextBox)c).CaretIndex.ToString();
                     break;
@@ -813,6 +823,7 @@ public partial class AhkWpfEngine
             string val = GetControlValue(trimmed);
             if (val != null)
             {
+                if (trimmed == "MacroText") val = val.Replace("&", "&#x26;");
                 sb.Append(trimmed + "=" + BridgeUtil.LengthPrefix(val) + "\n");
             }
         }

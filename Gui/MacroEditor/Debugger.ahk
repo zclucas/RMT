@@ -9,12 +9,20 @@
         if (!RmtDialog.Confirm(GetLang("即将开始调试，宏会真实执行（键鼠会被操作）。继续吗？"), GetLang("开始调试")))
             return
         this._debugStartConfirmed := true
+        if IsObject(this._tlRecording) || this._closed
+            return
         if (job.kind == "continue")
             this.ContinueRun()
+        else if job.kind=="target"
+            this.RunToCursor(job.id)
+        else if job.kind=="step"
+            this.DoDebugStep(job.into)
     }
 
     ; 重置调试状态（清空位置/→标记 + 清空步入栈 + 关闭拦截钩子 + 清控制标志）
     ResetDebugState() {
+        this._tlSliceRun := "", this._tlRemaining := ""
+        this._TLDFinish()
         this.DebugItemID := 0
         this.ClearCurrentPosition()
         if (IsObject(this.DebugStack))
@@ -27,13 +35,25 @@
     }
 
     ; 同步工具栏调试态：running = 正在逐条执行；paused = 停在某条上等下一步。
-    _SyncDebugIndicator(state := "") {
+    _SyncDebugIndicator(state := "",force:=false) {
+        if !force && this._tlDriving && IsObject(this._tlRun)
+            return
+        if (state!="" && this._tlVisible && IsObject(this.ui))
+            this.ui.Update("MacroTimeline","TL_CANCEL","1")
         if (IsObject(this._debugToolbar))
             try this._debugToolbar.SetState(state)
     }
 
     ; 标记当前位置（纯指针：只改节点字段 + Cur_ 图标可见性，绝不写文本，解 G1）
-    MarkCurrentPosition(itemID) {
+    MarkCurrentPosition(itemID,force:=false) {
+        if !force && this._tlDriving {
+            if this._tlVisible && !this._sideMode
+                return
+            ; 连续推进只按帧显示位置，暂停时强制补上最终落点。
+            if this.HasOwnProp("_lastDebugPaint") && A_TickCount - this._lastDebugPaint < 32
+                return
+            this._lastDebugPaint := A_TickCount
+        }
         ; 先清除旧位置
         if (this.CurrentItemID && this.CurrentItemID != itemID) {
             try this.MacroTreeViewCon.SetCurrentPos(this.CurrentItemID, false)
@@ -86,6 +106,8 @@
         this.MarkCurrentPosition(itemID)
         ; 停下等下一步 = 已暂停（区别于「正在逐条跑」）
         this._SyncDebugIndicator("paused")
+        if IsObject(this._tlRun) && !this._tlDriving
+            this._tlRun.Pause(this._tlRun.Now())
     }
 
     ; 节点文本：去 →/▶/⭐（保留 🚫/⎖，供 _IsSkippable 判定）
@@ -418,7 +440,20 @@
     ; 「继续」(F5)：到下一断点；无断点 → 跑到宏结束（IDE 语义，删去旧 F7 的零断点早退）。
     ; F1：起始/上次停留节点即使本身是断点，也先执行一步 —— 否则连按会在同一断点原地复停。
     ; 走步入引擎逐条执行；maxSteps 兜底防止异常宏卡死。
-    ContinueRun() {
+    ContinueRun() => this._TLDDrive("_ContinueSteps")
+    StepOut() => this._TLDDrive("_LeaveSteps")
+    RunToCursor(target:=0,occurrence:=1,skipCurrent:=false) {
+        if !this.DebugItemID && !this._debugStartConfirmed && this._tlVisible && !this._sideMode {
+            this._pendingDebugStart := {kind:"target",id:target ? target : this.CurItemID}
+            SetTimer(this._debugStartTimer,-1)
+            return
+        }
+        this._TLDDrive("_TargetSteps",target,occurrence,skipCurrent)
+    }
+
+    _ContinueSteps() {
+        if IsObject(this._tlRecording) || this._closed
+            return
         tableItem := MySoftData.SpecialTableItem
         if (tableItem.Items.Length >= 1 && tableItem.Items[1].ColorState != 0)
             return
@@ -481,7 +516,7 @@
     }
 
     ; 步出（Shift+F11）：跑完/离开当前帧再停（字面帧退出，Q-B）。into=false：不调试嵌套容器内部。
-    StepOut() {
+    _LeaveSteps() {
         tableItem := MySoftData.SpecialTableItem
         if (tableItem.Items.Length >= 1 && tableItem.Items[1].ColorState != 0)
             return
@@ -517,11 +552,11 @@
     }
 
     ; 运行到光标处（Ctrl+F10）：跑到 CurItemID；到达即停（不执行目标，等价 IDE 停在该行前）
-    RunToCursor() {
+    _TargetSteps(target,occurrence,skipCurrent) {
         tableItem := MySoftData.SpecialTableItem
         if (tableItem.Items.Length >= 1 && tableItem.Items[1].ColorState != 0)
             return
-        target := this.CurItemID
+        target := target ? target : this.CurItemID
         if (!target) {
             Toast.Show(GetLang("请先选中要运行的指令"))
             return
@@ -553,7 +588,7 @@
             this._Goto(id)
         }
         this._ClearFlags()                          ; V3：同 ContinueRun，清残留控制标志
-        if (this.DebugItemID == target) {           ; Q-D：原地不动
+        if (this.DebugItemID == target && occurrence==1 && !skipCurrent) {           ; Q-D：原地不动
             Toast.Show(GetLang("已停在光标处"))
             return
         }
@@ -580,80 +615,60 @@
                 this.AdvanceToNext()
                 continue
             }
-            if (cur == target)                      ; ★到达即停（不执行）
+            if (cur == target && !skipCurrent && --occurrence==0)
                 return
+            skipCurrent := false
             this.DoDebugStep()                      ; 步入语义：保证分支内目标可达
         }
     }
 
     ; 深度遍历整棵逻辑树，收集带断点（debugBp）节点的命令签名，规范化为 ",sig1,sig2,"
     GetTreeBreakpoints() {
-        sigs := []
-        this._CollectBpSigs(0, &sigs)
-        if (sigs.Length == 0)
-            return ""
-        out := ","
-        for s in sigs
-            out .= s ","
-        return out
+        seen := Map(), result := ""
+        this._CollectBpSigs(this.MacroTreeViewCon.roots, seen, &result)
+        return result == "" ? "" : result ","
     }
 
-    _CollectBpSigs(itemID, &sigs) {
-        try
-            childID := this.MacroTreeViewCon.GetChild(itemID)
-        catch
-            return
-        while (childID) {
-            t := this._RawText(childID)
-            if (t != "" && SubStr(t, 1, 1) != "⎖" && this.MacroTreeViewCon.IsBreakPoint(childID)) {
-                sig := BpSig(t)
-                if (sig != "" && !this._BpSigIn(sigs, sig))
-                    sigs.Push(sig)
+    ; 保留首次出现的树序。用签名集合去重，避免大量断点两两比较。
+    _CollectBpSigs(nodes, seen, &result) {
+        for node in nodes {
+            if node.debugBp {
+                t := CmdStripCurPos(CmdStripDebug(node.text))
+                if (t != "" && SubStr(t, 1, 1) != "⎖") {
+                    sig := BpSig(t)
+                    if (sig != "" && !seen.Has(sig)) {
+                        seen[sig] := true
+                        result .= "," sig
+                    }
+                }
             }
-            this._CollectBpSigs(childID, &sigs)
-            try
-                childID := this.MacroTreeViewCon.GetNext(childID)
-            catch
-                break
+            if node.children.Length
+                this._CollectBpSigs(node.children, seen, &result)
         }
     }
 
-    _BpSigIn(sigs, sig) {
-        for s in sigs
-            if (s == sig)
-                return true
-        return false
-    }
-
-    ; 树重建后按断点串重放标记（签名即身份；命中则置节点 debugBp）
+    ; 与 BpStrHas 一样忽略大小写，只匹配逗号分隔的完整签名。
     _ApplyBreakpoints(bpStr) {
         if (bpStr == "")
             return
-        this._ApplyBpRecurse(0, bpStr)
-    }
-
-    _ApplyBpRecurse(itemID, bpStr) {
-        try
-            childID := this.MacroTreeViewCon.GetChild(itemID)
-        catch
-            return
-        while (childID) {
-            t := this._RawText(childID)
-            if (t != "" && SubStr(t, 1, 1) != "⎖") {
-                sig := BpSig(t)
-                if (sig != "" && BpStrHas(bpStr, sig))
-                    this.MacroTreeViewCon.SetBreakPoint(childID, true)
-            }
-            this._ApplyBpRecurse(childID, bpStr)
-            try
-                childID := this.MacroTreeViewCon.GetNext(childID)
-            catch
-                break
+        signatures := Map()
+        signatures.CaseSense := "Off"
+        for sig in StrSplit(bpStr, ",")
+            if (sig != "")
+                signatures[sig] := true
+        tree := this.MacroTreeViewCon
+        for id, node in tree.nodes {
+            if node.debugBp
+                continue
+            t := CmdStripCurPos(CmdStripDebug(node.text))
+            if (t != "" && SubStr(t, 1, 1) != "⎖" && signatures.Has(BpSig(t)))
+                tree.SetBreakPoint(id, true)
         }
     }
 
     ; 断点变更：刷新本地缓存 + 通知宿主写回（侧栏宿主 → _WriteSideTreeBreakpoints）
     _NotifyBpChanged() {
+        this._TLDMeta()
         bpStr := this.GetTreeBreakpoints()
         this._bpStr := bpStr
         if (IsObject(this.OnBpChanged))
@@ -664,6 +679,13 @@
     ; into=true（步入 F11）：容器被钩子拦截 → 下潜分支
     ; into=false（步进 F10 / 步出 / 继续内部推进）：不给 hook 置 active → 容器整体真实执行（天然 Step Over）
     DoDebugStep(into := true) {
+        if !this.DebugItemID && !this._debugStartConfirmed && this._tlVisible && !this._sideMode {
+            this._pendingDebugStart := {kind:"step",into:into}
+            SetTimer(this._debugStartTimer,-1)
+            return
+        }
+        if IsObject(this._tlRecording) || this._closed
+            return
         tableItem := MySoftData.SpecialTableItem
         if (tableItem.Items.Length >= 1 && tableItem.Items[1].ColorState != 0)
             return
@@ -722,11 +744,25 @@
                 ; 宏操作插入的指令没有对应树节点，作为一条指令完整执行。
                 hook.active := into && command != "宏操作"
             }
-            if (!RunEditorMacroPreview(CurLangCMD, true, this.WindowBindingContext)) {
+            if IsObject(this._tlSliceRun) {
+                CurLangCMD := GetLangMacro(this._tlSliceRun.rows[this._tlSliceRun.i].raw,2)
+                hook.active := false
+            } else if this._tlRemaining!="" {
+                CurLangCMD := GetLangMacro(this._tlRemaining,2)
+                this._tlRemaining := ""
+            }
+            ms := ""
+            if command=="间隔" && RegExMatch(CurLangCMD,"^[^_]+_(\d+)$",&wait)
+                ms := Integer(wait[1])
+            this._TLDBegin(this.DebugItemID,GetCommandKey(command),ms)
+            ok := RunEditorMacroPreview(CurLangCMD, true, this.WindowBindingContext)
+            this._TLDEnd(ok,hook)
+            if (!ok || !this.DebugItemID) {
                 this.ResetDebugState()
                 return
             }
         } catch as e {
+            this._TLDEnd(false)
             ; 兜底契约：异常即关钩子 + 清标志 + 退出调试（宁可退出，绝不继续不一致状态）
             try RMTLogUi("调试", "单步执行异常，已退出调试: " e.Message, RMT_LV_WARN)
             this._ClearFlags()
@@ -757,6 +793,8 @@
 
     ; 推进到下一个可执行位置；同级耗尽时结算栈顶帧（栈空则结束）
     AdvanceToNext() {
+        if IsObject(this._tlSliceRun)
+            return this._TLDAdvance()
         ; V1：当前节点已被删除（死 id）时 GetNext 会误判「体末」→ 显式判死退出
         try {
             if (this.MacroTreeViewCon.GetText(this.DebugItemID) == "") {

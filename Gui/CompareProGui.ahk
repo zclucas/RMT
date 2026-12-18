@@ -393,7 +393,7 @@ class CompareProGui {
         cmdArr := cmd != "" ? StrSplit(cmd, "_") : []
         this.SerialStr := cmdArr.Length >= 1 ? cmdArr[1] : AllocateCommandSerial("如果Pro")
         this.ui.Update("RemarkCon", "Text", cmdArr.Length >= 2 ? cmdArr[2] : "")
-        this.Data := GetMacroCMDData(this.SerialStr)
+        this.Data := this.HasOwnProp("TimelineDraft") ? this.TimelineDraft : GetMacroCMDData(this.SerialStr)
 
         this.LVRowArr := []
         loop this.Data.MacroArr.Length {
@@ -476,7 +476,9 @@ class CompareProGui {
         this.SaveCompareProData()
         CommandStr := this.GetCommandStr()
         action := this.SureBtnAction
-        action(CommandStr)
+        accepted := action(CommandStr)
+        if this.HasOwnProp("TimelineDraft") && !accepted
+            return
         this._CloseWindow()
     }
 
@@ -485,6 +487,8 @@ class CompareProGui {
     }
 
     TriggerMacro() {
+        if this.HasOwnProp("TimelineDraft")
+            return
         this.SaveCompareProData()
         RunEditorMacroPreview(this.GetCommandStr(), false, this.WindowBindingContext)
     }
@@ -553,6 +557,7 @@ class CompareProGui {
             this.Data.ControlTypeArr.Push(GetLangKey(this._RowControlType(A_Index)))
         }
 
-        SaveMacroCMDData(this.Data)
+        if !this.HasOwnProp("TimelineDraft")
+            SaveMacroCMDData(this.Data)
     }
 }

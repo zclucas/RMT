@@ -1,0 +1,668 @@
+    ; E,修订,操作,块集合,起点,终点或参数,保持时间,预览序号(0=提交),游标,输入
+    _TLEdit(parts) {
+        if parts.Length>=9 && IsObject(this._tlEarly) && parts[2]==this._tlEarly.rev
+            return this._TLEarlyEdge(this._tlEarly,parts)
+        if (IsObject(this._tlRun) || IsObject(this._tlRecording) || parts.Length<9 || !this._TLCurrent(parts[2]))
+            return
+        if this._tlBusy {
+            if !parts[8]
+                SetTimer(ObjBindMethod(this,"_TLEdit",parts),-30)
+            return
+        }
+        this._tlBusy := true
+        rev := parts[2], token := parts[8], op := parts[3]
+        try {
+            if (op=="prefs") {
+                CfgWrite(parts[5],SettingFile,SettingSection,"TimelineSnap")
+                CfgWrite(parts[7],SettingFile,SettingSection,"TimelineKeep")
+                return
+            }
+            if (this.DebugItemID || this.CurrentItemID || this.RecordMacroCon.Value || this._undoBatch)
+                this._TLFail()
+            if (op=="picker")
+                return this._TLChooseKeys(rev,parts[5])
+            job := this._tlModel
+            ids := parts[4]=="" ? [""] : StrSplit(parts[4],":",,2)
+            parts[4] := ids[1]
+            if (op=="undo" || op=="redo") {
+                if (op=="undo")
+                    this.Undo()
+                else
+                    this.Redo()
+                return
+            }
+            if (op=="target" || op=="navigate" || op=="basis" || op=="view" || op=="refresh" || op=="rounds" || op=="hooks")
+                return this._TLView(job,op,parts[4],Integer(parts[5]),parts.Length>=10 ? parts[10] : "")
+            if job.readOnly
+                this._TLFail()
+            a := Integer(parts[5]), z := Integer(parts[6])
+            input := parts.Length>=10 ? parts[10] : ""
+            if (op=="copy" || op=="cut" || op=="paste" || op=="range") {
+                input := op=="paste" ? "overlay" : input!="" ? input : op=="copy" ? "clip" : "cut"
+                if ids.Length==2 && ids[2]!="" && !RegExMatch(input,"^(clip|shared|whole|expand)(~|$)")
+                    this._TLFail("轨道已锁定")
+                p := this._TLRangeAction(job,parts[4],a,z,Integer(parts[7]),input,Integer(parts[9]),&clip)
+                if !IsObject(p)
+                    return
+                op := "range"
+            }
+            if (op=="comment")
+                input := GetLang("注释") "_" input, op := "add"
+            if (op=="wait")
+                input := GetLang("间隔") "_" Integer(input), op := "add"
+            if (op=="add" && (input=="" || StrLen(input)>2048 || RegExMatch(input,"[，,\r\n⫶]")))
+                this._TLFail()
+            if (op=="range") {
+                if p.HasOwnProp("extract")
+                    extract := p.extract
+            } else if op=="swapSticks"
+                p := this._TLSwapSticks(job)
+            else if op=="wheelPaint" {
+                spec := StrSplit(input,"~")
+                p := this._TLWheelPaint(job,a,z,Integer(spec[1]),Integer(spec[2]))
+            } else if op=="dragTime" || op=="dragData"
+                p := this._TLDragEdit(job,parts[4],op,input)
+            else if op=="signal"
+                p := this._TLSignalPlan(job,parts[4],input)
+            else if op=="wheel" || op=="display"
+                p := this._TLSignalParam(job,parts[4],op,a,z)
+            else if (op=="drop")
+                p := this._TLDrop(job,parts[4],a,z,Integer(parts[7]),input,token)
+            else if (op=="before" || op=="after" || op=="align" || op=="local" || op=="isolate")
+                p := this._TLStructure(job,parts[4],op,a)
+            else
+                p := this._TLInteractivePlan(job,op,parts[4],a,z,Integer(parts[7]),input)
+            if (op!="range" && ids.Length==2 && ids[2]!="") {
+                if (op=="drop" || op=="lower" || op=="upper" || op=="origin" || op=="fixed" || op=="times" || p.HasOwnProp("note"))
+                    this._TLFail("轨道已锁定")
+                this._TLLockCheck(p,ids[2])
+            }
+            if (p.HasOwnProp("note") && token)
+                return this._TLFeedback(rev,token,1,p.note)
+            if token {
+                level := (p.affected || p.writes.Count || !p.keep) ? 1 : 0
+                old := parts[4]=="" ? {start:a,finish:a} : job.index[StrSplit(parts[4],"+")[1]]
+                delta := (op=="move" || op=="left") ? p.focus.start-old.start : p.focus.finish-old.finish
+                this._TLFeedback(rev,token,level,p.focus.start "–" p.focus.finish " ms  ·  " (p.focus.finish-p.focus.start)
+                    " ms  ·  Δ " delta " ms  ·  " GetLang("影响指令") " " p.affected p.impacts)
+                return
+            }
+            message := p.HasOwnProp("note") ? p.note : ""
+            if (p.job.HasOwnProp("path") && p.job.path!="r") {
+                p := this._TLLocal(p,&message)
+            }
+            if message!="" {
+                if !RmtDialog.Confirm(message,GetLang("时间轴"))
+                    return
+            } else if (p.HasOwnProp("unlink") && !RmtDialog.Confirm(GetLang("仅修改当前位置并解除共享？") " " GetLang("修改全部引用请使用原编辑器"),GetLang("时间轴")))
+                return
+            if (!this._TLCurrent(rev) || this.RecordMacroCon.Value || this.DebugItemID || this.CurrentItemID)
+                return
+            if IsSet(clip)
+                this._TLWriteClip(clip)
+            if IsSet(extract)
+                p.extract := extract
+            this._TLCommit(p,Integer(parts[9]))
+        } catch as err {
+            if !(err is ValueError)
+                try RMTLogUi("时间轴",err.Message " " err.Line,RMT_LV_WARN)
+            this._TLFeedback(rev,token,2,err is ValueError ? err.Message : GetLang("无法安全转换"))
+        } finally {
+            this._tlBusy := false
+            if (!token && this._TLCurrent(rev))
+                try this.ui.Update("MacroTimeline","TL_DONE",rev)
+        }
+    }
+
+    _TLEarlyEdge(job,parts) {
+        token := parts[8], rev := job.rev
+        if this._tlBusy {
+            if !token
+                SetTimer(ObjBindMethod(this,"_TLEdit",parts),-30)
+            return
+        }
+        this._tlBusy := true
+        try {
+            id := parts[4], op := parts[3]
+            if !this._TLSpanCurrent(job) || this.DebugItemID || this.CurrentItemID || this.RecordMacroCon.Value
+                || IsObject(this._tlRun) || IsObject(this._tlRecording) || this._undoBatch || !parts[7]
+                || !job.index.Has(id) || !job.index[id].HasOwnProp("edges")
+                || !(job.index[id].edges & (op=="left" ? 32 : op=="right" ? 64 : 0))
+                this._TLFail()
+            p := this._TLInteractivePlan(job,op,id,Integer(parts[5]),Integer(parts[6]),true)
+            if token {
+                this.ui.Update("MacroTimeline","TL_RESULT",rev "|" token "|0|" p.focus.start "–" p.focus.finish " ms")
+                return
+            }
+            tree := this.MacroTreeViewCon
+            offset := job.HasOwnProp("offset") ? job.offset : 0
+            for i,n in job.nodes
+                if tree.roots[offset+i]!=n || !(n.text==job.raw[i]) || n.debugBp || n.children.Length
+                    this._TLFail()
+            ; 历史必须保存整棵树，不能用前缀替代未加载的尾部。
+            this._TLCommitSpan(p,Integer(parts[9]),this._TLEarlySnapshot(Integer(parts[9])))
+        } catch as err {
+            if !(err is ValueError)
+                try RMTLogUi("时间轴",err.Message " " err.Line,RMT_LV_WARN)
+            if this._TLSpanCurrent(job)
+                this.ui.Update("MacroTimeline","TL_RESULT",rev "|" token "|2|" this._TimelineField(GetLang("无法安全转换")))
+        } finally {
+            this._tlBusy := false
+            if !token && this._TLSpanCurrent(job)
+                try this.ui.Update("MacroTimeline","TL_DONE",rev)
+        }
+    }
+
+    _TLEarlySnapshot(cursor) {
+        ; 普通长宏合并断点、选择和正文采集。存在分支或需要显示名转换时保留完整快照路径。
+        text := "", picks := [], known := Map()
+        for i,n in this.MacroTreeViewCon.roots {
+            if n.children.Length || n.debugBp
+                return this._TLHistory(this._CaptureUndoSnapshot(false,true),cursor)
+            if !known.Has(n.text) {
+                if !RegExMatch(n.text,"^(间隔_[0-9]+|按键_[a-zA-Z0-9]_(按下|松开|点击_[0-9]+))$")
+                    return this._TLHistory(this._CaptureUndoSnapshot(false,true),cursor)
+                if known.Count<2048
+                    known[n.text] := true
+            }
+            text .= (i==1 ? "" : ",") n.text
+            if this.MultiSelectItems.Has(n.id)
+                picks.Push(i)
+        }
+        return {root:text,data:Map(),captureData:false,bp:"",view:Map(),
+            timeline:{picks:picks,auto:this._tlAuto.Clone(),cursor:cursor}}
+    }
+
+    _TLSpanCurrent(job) {
+        return job.HasOwnProp("partial") ? this._tlEarly==job && this._tlRevision==job.rev
+            && !this._closed && this._tlVisible && !this._sideMode && this.EditModeCon.Value==1
+            : this._TLCurrent(job.rev) && job==this._tlModel
+    }
+
+    _TLWriteClip(clip) {
+        A_Clipboard := clip.text
+    }
+
+    _TLCurrent(rev) {
+        return !this._closed && !this._sideMode && this._tlVisible && this._tlRevision==rev
+            && IsObject(this._tlModel) && this._tlModel.rev==rev && this.EditModeCon.Value==1
+    }
+
+    _TLFeedback(rev,token,level,message) {
+        if this._TLCurrent(rev)
+            this.ui.Update("MacroTimeline","TL_RESULT",rev "|" token "|" level "|" this._TimelineField(message))
+    }
+
+    _TLHistory(snap,cursor:=0) {
+        tree := this.MacroTreeViewCon
+        if !snap.HasOwnProp("bp")
+            snap.bp := this.GetTreeBreakpoints()
+        snap.timeline := {picks:[],auto:this._tlAuto.Clone(),cursor:cursor}
+        for i,node in tree.roots
+            if this.MultiSelectItems.Has(node.id)
+                snap.timeline.picks.Push(i)
+        return snap
+    }
+
+    _TLRestore(state) {
+        this._tlAuto := state.auto
+        this._tlAutoRoot := this._tlAuto.Count ? this.GetTreeMacroStr(0) : ""
+        this._tlSeek := state.cursor
+        picks := ""
+        this._tlLanes := Map()
+        this.CurItemID := 0
+        this.ClearMultiSelection()
+        for i in state.picks {
+            if i>this.MacroTreeViewCon.roots.Length
+                continue
+            id := this.MacroTreeViewCon.roots[i].id
+            picks .= "|" id
+            if !this.CurItemID {
+                this.CurItemID := id
+                this.SetSingleMultiSelection(id)
+                this.MacroTreeViewCon.Modify(id,"Select")
+            } else
+                this.SetMultiSelected(id,true)
+        }
+        this._tlPicks := picks
+    }
+
+    _TLJoin(items) {
+        text := ""
+        for item in items
+            text .= (text=="" ? "" : ",") item
+        return text
+    }
+
+    _TLStoreConfigs(p,saved) {
+        saved.files := RmtPaths.PathMap()
+        for key,d in p.writes {
+            SplitSerialTextAndNumbers(key,&cmd,&num)
+            file := MySoftData.DataFileMap[cmd]
+            if (MySoftData.DataCacheMap.Has(key) || ReadCommandConfig(file,key,cmd)!="")
+                this._TLFail()
+            file := RmtPaths.Clean(file)
+            if !saved.files.Has(file)
+                saved.files[file] := {dirty:Cfg_Dirty.Has(file),flushed:false}
+            saved.Push({file:file,key:key})
+            SaveMacroCMDData(d)
+            if (CfgRead(file,SettingSection,key,"")=="")
+                this._TLFail()
+        }
+    }
+
+    _TLUndoConfigs(saved) {
+        for entry in saved {
+            if MySoftData.DataCacheMap.Has(entry.key)
+                MySoftData.DataCacheMap.Delete(entry.key)
+            CfgDelete(entry.file,SettingSection,entry.key)
+        }
+        if Cfg_BatchDepth || !saved.HasOwnProp("files")
+            return
+        for file,state in saved.files {
+            if state.flushed {
+                ; 已经落盘的文件补偿写回。再次失败时保留脏标记交给配置中心重试。
+                try Cfg_FlushFile(file)
+                catch as err
+                    try RMTLogUi("时间轴",err.Message,RMT_LV_ERROR)
+            } else if !state.dirty {
+                if Cfg_Dirty.Has(file)
+                    Cfg_Dirty.Delete(file)
+                if Cfg_Cache.Has(file)
+                    Cfg_Cache.Delete(file)
+            }
+        }
+    }
+
+    ; 不改变相邻两条指令的外边界。仅处理普通点击和固定间隔，其余仍走事件编译。
+    _TLInteractivePlan(job,op,id,a,z,keep,input:="") {
+        if keep && (op=="right" || op=="left") && job.path=="r" && !job.unsafe
+            && !job.segment && !job.configs.Count && !job.series.Count && !job.axisExit.Count
+            && !MainSoftData.IntervalFloat && !MainSoftData.HoldFloat && !MainSoftData.PreIntervalFloat
+            && job.index.Has(id) && a>=0 && z>a && z<=0x1FFFFFFFFFFFFFFF {
+            b := job.index[id], right := op=="right"
+            i := job.order[id], k := i+(right ? 1 : -1)
+            g := k>=1 && k<=job.raw.Length ? job.source.Get(k,"") : ""
+            if IsObject(g) && g.kind=="gap" && g.mark=="" && this._TLPlain(g.raw)
+                && b.kind=="key" && !b.pair && b.count==1 && b.hold>0 && this._TLCan(job,b)
+                && RegExMatch(b.raw,"^[^_0-9▶⭐🚫]+_[a-zA-Z0-9]+_[^_]+_[0-9]+$")
+                && (right ? k<job.raw.Length && a==b.start && z<g.finish && g.start==b.finish : z==b.finish && a>g.start && g.finish==b.start)
+                && !this._bpStr && !this.MacroTreeViewCon.IsBreakPoint(id) && !this.MacroTreeViewCon.IsBreakPoint(g.id) {
+                for other in job.blocks
+                    if other!=b && other.identity==b.identity && other.start<z && other.finish>a {
+                        if job.HasOwnProp("partial")
+                            this._TLFail("同键时间冲突")
+                        return this._TLPlan(job,op,id,a,z,keep,input)
+                    }
+                focus := b.Clone(), focus.start := a, focus.finish := z, focus.hold := z-a
+                wait := right ? g.finish-z : a-g.start
+                keyRaw := this._TLKey({job:job},focus,"点击"), gapRaw := this._TLDuration({},g,wait)
+                check := {blocks:[],time:0,segment:0,held:Map(),configs:Map()}
+                this._TimelineParse(check,{id:id,text:keyRaw})
+                this._TimelineParse(check,{id:g.id,text:gapRaw})
+                if check.blocks[1].identity!=b.identity || check.blocks[1].hold!=z-a || check.blocks[2].hold!=wait
+                    this._TLFail()
+                return {job:job,op:op,focus:focus,keep:true,affected:0,impacts:"",writes:Map(),
+                    localSpan:true,i:i,k:k,keyRaw:keyRaw,gapRaw:gapRaw,wait:wait}
+            }
+        }
+        if job.HasOwnProp("partial")
+            this._TLFail()
+        return this._TLPlan(job,op,id,a,z,keep,input)
+    }
+
+    ; 大宏的相邻调边不改变节点顺序。共享未改动的 512 条正文块，
+    ; 块数组同时标识快照版本。切换模式或投影失效时仍可还原完整正文。
+    _TLChunk(raw,part) {
+        start := (part-1)*512, text := ""
+        loop Min(512,raw.Length-start)
+            text .= (A_Index==1 ? "" : ",") raw[start+A_Index]
+        return {text:text}
+    }
+
+    class SpanSnapshot {
+        root {
+            get {
+                text := ""
+                for part in this.chunks
+                    text .= (A_Index==1 ? "" : ",") part.text
+                return text
+            }
+        }
+    }
+
+    _TLSpanSnapshot(job,i,k,picks,cursor) {
+        if !job.HasOwnProp("chunks") {
+            chunks := []
+            loop Ceil(job.raw.Length/512)
+                chunks.Push(this._TLChunk(job.raw,A_Index))
+            job.chunks := chunks
+        }
+        snap := MacroEditGui.SpanSnapshot()
+        snap.chunks := job.chunks
+        snap.data := Map(), snap.captureData := false, snap.bp := "", snap.view := Map()
+        snap.timeline := {picks:picks,auto:this._tlAuto.Clone(),cursor:cursor}
+        b := job.source[i], g := job.source[k]
+        snap.span := {i:i,k:k,keyRaw:b.raw,gapRaw:g.raw,wait:g.hold,
+            focus:{start:b.start,finish:b.finish,hold:b.hold}}
+        return snap
+    }
+
+    _TLSpanSelection(job) {
+        roots := this.MacroTreeViewCon.roots
+        if roots.Length!=job.raw.Length
+            return false
+        picks := [], baseId := job.order.idBase
+        for i,n in roots {
+            if n.children.Length || n.debugBp || !(n.text==job.raw[i]) || !(n.id==("n" (baseId+i)))
+                return false
+            if this.MultiSelectItems.Has(n.id)
+                picks.Push(i)
+        }
+        return picks
+    }
+
+    _TLSpanInverse(snap) {
+        job := this._tlModel
+        if !(snap is MacroEditGui.SpanSnapshot) || !IsObject(job) || !job.HasOwnProp("chunks")
+            || job.chunks!=snap.expected || !this._TLSpanCurrent(job) || this._bpStr!=""
+            || IsObject(this._tlRun) || IsObject(this._tlRecording) || this.DebugItemID || this.CurrentItemID
+            return false
+        picks := this._TLSpanSelection(job)
+        if !IsObject(picks) || !this._TLSpanCurrent(job)
+            return false
+        inverse := this._TLSpanSnapshot(job,snap.span.i,snap.span.k,picks,snap.timeline.cursor)
+        inverse.expected := snap.chunks
+        return inverse
+    }
+
+    _TLCommitSpan(p,cursor,original,replay:="") {
+        tree := this.MacroTreeViewCon, job := p.job, b := job.source[p.i], g := job.source[p.k]
+        if original.bp!="" || !this._TLSpanCurrent(job)
+            this._TLFail()
+        if p.keyRaw==b.raw && p.gapRaw==g.raw
+            return
+        oldCritical := A_IsCritical
+        Critical("On")
+        try {
+            tree.Modify(b.id,"",p.keyRaw)
+            tree.Modify(g.id,"",p.gapRaw)
+            if tree.GetText(b.id)!=p.keyRaw || tree.GetText(g.id)!=p.gapRaw
+                this._TLFail()
+        } catch as err {
+            this.InitTreeView(original.root,false,original.view)
+            this._TLRestore(original.timeline)
+            throw err
+        } finally Critical(oldCritical)
+        ; 旧计划持有旧修订号，重复提交必须失效。
+        next := job.Clone(), next.rev := ++this._tlRevision
+        b.raw := next.raw[p.i] := p.keyRaw, g.raw := next.raw[p.k] := p.gapRaw
+        b.start := p.focus.start, b.finish := p.focus.finish, b.hold := p.focus.hold
+        if p.i<p.k
+            g.start := b.finish
+        else
+            g.finish := b.start
+        g.hold := p.wait, g.label := p.wait " ms"
+        partial := job.HasOwnProp("partial")
+        if partial
+            this._tlEarly := next
+        else
+            this._tlScopes["r"] := this._tlModel := next
+        if IsObject(replay)
+            next.chunks := replay.chunks
+        else {
+            if original is MacroEditGui.SpanSnapshot {
+                next.chunks := original.chunks.Clone()
+                first := Ceil(p.i/512), second := Ceil(p.k/512)
+                next.chunks[first] := this._TLChunk(next.raw,first)
+                if first!=second
+                    next.chunks[second] := this._TLChunk(next.raw,second)
+                original.expected := next.chunks
+            } else if next.HasOwnProp("chunks")
+                next.DeleteProp("chunks")
+            this._undoStack.Push(original)
+            if this._undoStack.Length>100
+                this._undoStack.RemoveAt(1)
+            this._redoStack := []
+        }
+        try {
+            if IsObject(replay) {
+                this._treeExport := ""
+                tree.Unselect()
+                this._TLRestore(replay.timeline)
+                this._tlSeek := -1
+                this.ui.Update("MacroTimeline","TL_SPAN",job.rev "|" next.rev "|" b.id "|" g.id "|" b.start "|" b.finish "|" g.start "|" g.finish "|" cursor)
+                this.ui.Update("MacroTimeline","TL_SELECT",next.rev "|+" this._tlPicks)
+                this._tlPicks := ""
+                this._ScheduleMinimapRefresh(false)
+                return
+            }
+            this._SetDirty(true)
+            this._SyncUndoBtns()
+            this._tlAutoRoot := this._tlAuto.Count ? this._TLJoin(next.raw) : ""
+            this.CurItemID := b.id
+            this.SetSingleMultiSelection(b.id)
+            tree.Modify(b.id,"Select")
+            this.ui.Update("MacroTimeline","TL_SPAN",job.rev "|" next.rev "|" b.id "|" g.id "|" b.start "|" b.finish "|" g.start "|" g.finish "|" cursor)
+            this._ScheduleMinimapRefresh(false)
+            if partial {
+                this._tlFirst := !job.HasOwnProp("offset")
+                this._ScheduleTimeline()
+            }
+        } catch as err {
+            try RMTLogUi("时间轴",err.Message,RMT_LV_WARN)
+            this._ScheduleTimeline()
+        }
+    }
+
+    ; 保留前后未变的根节点及其分支，只替换中间连续变化的卡片。
+    _TLRefreshRoots(p,view) {
+        tree := this.MacroTreeViewCon, prev := p.job.raw, next := p.out
+        if tree._redrawSuspended || tree._suppressRender || tree._rendering || tree._splitRenderPending
+            return false
+        head := 0, tail := 0, limit := Min(prev.Length,next.Length)
+        while head<limit && prev[head+1]==next[head+1] && p.mapped.Get(head+1,head+1)==head+1
+            head++
+        while head+tail<limit && prev[prev.Length-tail]==next[next.Length-tail]
+            && p.mapped.Get(prev.Length-tail,next.Length-tail)==next.Length-tail
+            tail++
+        if !head && !tail
+            return false
+        remove := prev.Length-head-tail, insert := next.Length-head-tail
+        this.ResetDebugState()
+        this.ClearMultiSelection()
+        start := head<prev.Length ? tree._FlatIndexOf(tree.roots[head+1].id) : -1
+        oldRows := [], cards := [], updates := []
+        loop remove
+            tree._CollectSplitRows(tree.roots[head+A_Index],&oldRows)
+        for row in oldRows
+            updates.Push({ControlName:tree.treeName,PropertyName:"RemoveItem",Value:row.HasOwnProp("true") ? tree._SplitTag(row) : row.id})
+        tree._redrawSuspended := true
+        try {
+            loop remove
+                tree._RemoveRecursive(tree.roots[head+A_Index])
+            if remove
+                tree.roots.RemoveAt(head+1,remove)
+            oldCount := tree.roots.Length
+            loop insert {
+                cmd := CmdStripCurPos(next[head+A_Index])
+                if GetCommandKey(GetCmdOnlyText(StrSplit(cmd,"_",,2)[1]))=="区块注释"
+                    cmd := GetLangCmd(cmd,1)
+                id := tree.Add(MySoftData.FormatCmdJoyDisplay(cmd),0,this.GetCmdIconStr(cmd))
+                this.TreeAddBranch(id,cmd)
+            }
+            if insert
+                tree._MoveAppendedRoots(head+1,oldCount)
+            else
+                tree._ReindexFrom(tree.roots,head+1)
+            this._SyncBranchView(tree.roots,view,true)
+            this._ApplyBreakpoints(this._bpStr)
+            this.LastItemID := tree.roots.Length ? tree.roots[-1].id : 0
+        } finally tree._redrawSuspended := false
+        if start<0
+            start := tree._FlatIndexOf(tree.roots[head+1].id)
+        loop insert
+            tree._AppendVisibleCards(tree.roots[head+A_Index],0,&cards,start)
+        tree._BatchPushCards(cards,start,updates)
+        if Mod(cards.Length-oldRows.Length,2)
+            tree._RefreshRowStripes(start+cards.Length)
+        return true
+    }
+
+    _TLCommit(p,cursor) {
+        if !this._TLCurrent(p.job.rev)
+            return
+        tree := this.MacroTreeViewCon
+        ; 无分支、无断点时一次遍历核对节点并保存选择，避免重复递归读取十万条树节点。
+        if p.HasOwnProp("localSpan") && tree.roots.Length==p.job.raw.Length {
+            if p.job.order is MacroEditGui.TimelineOrdinal {
+                picks := this._TLSpanSelection(p.job)
+                if IsObject(picks)
+                    return this._TLCommitSpan(p,cursor,this._TLSpanSnapshot(p.job,p.i,p.k,picks,cursor))
+            }
+            picks := [], plain := true
+            for i,node in tree.roots {
+                if node.children.Length || node.debugBp || !(node.text==p.job.raw[i]) || p.job.order.Get(node.id,0)!=i {
+                    plain := false
+                    break
+                }
+                if this.MultiSelectItems.Has(node.id)
+                    picks.Push(i)
+            }
+            if plain {
+                original := {root:this._TLJoin(p.job.raw),data:Map(),captureData:false,bp:"",view:Map(),
+                    timeline:{picks:picks,auto:this._tlAuto.Clone(),cursor:cursor}}
+                return this._TLCommitSpan(p,cursor,original)
+            }
+        }
+        original := this._TLHistory(this._CaptureUndoSnapshot(false,true),cursor)
+        if (tree.roots.Length!=p.job.raw.Length || !(original.root==this._TLJoin(p.job.raw)))
+            this._TLFail()
+        for i,node in tree.roots
+            if (p.job.order.Get(node.id,0)!=i)
+                this._TLFail()
+        if p.HasOwnProp("localSpan")
+            return this._TLCommitSpan(p,cursor,original)
+        for key,stamp in p.job.stamps {
+            SplitSerialTextAndNumbers(key,&cmd,&number)
+            d := this._TimelineConfig({configs:Map()},cmd,number,key)
+            if (JSON.stringify(d,0)!=stamp)
+                this._TLFail()
+        }
+        root := this._TLJoin(p.out)
+        if (root==original.root)
+            return
+        ; 分支视图按出现位置迁移，断点按旧签名传播到保留的节点。
+        view := Map(), bp := original.bp
+        for path,data in original.view {
+            if (RegExMatch(path,"^/(\d+)(.*)$",&m) && p.mapped.Has(Integer(m[1])))
+                view["/" p.mapped[Integer(m[1])] m[2]] := data
+        }
+        for i,node in tree.roots {
+            if !tree.IsBreakPoint(node.id)
+                continue
+            old := BpSig(node.text)
+            if !p.mapped.Has(i) {
+                if (p.op!="delete" && p.op!="cut")
+                    this._TLFail()
+                bp := StrReplace(bp,"," old ",",",")
+                continue
+            }
+            neu := BpSig(p.out[p.mapped[i]])
+            if (old!=neu) {
+                if !InStr("," root ",","," p.job.raw[i] ",")
+                    bp := StrReplace(bp,"," old ",",",")
+                if !InStr(bp,"," neu ",")
+                    bp := (bp=="" ? "," : bp) neu ","
+            }
+        }
+        if (bp==",")
+            bp := ""
+        if !this._TLCurrent(p.job.rev)
+            return
+        saved := [], oldCritical := A_IsCritical
+        Critical("On")
+        try {
+            if p.HasOwnProp("extract") {
+                ex := p.extract
+                if ex.index!=ex.table.Items.Length+1 || ex.item.ID!=NewMacroPath(ex.table,ex.item.FoldID,false)
+                    this._TLFail()
+                ex.item.TimingSerial := AllocateCommandSerial("Timing")
+                ex.table.RememberPath(ex.item.ID)
+                ex.table.Items.Push(ex.item)
+                added := true
+                ex.table.RebuildIndex(), RebuildTableLocator()
+            }
+            this._TLStoreConfigs(p,saved)
+            this._bpStr := bp
+            this._tlRemap := Map()
+            for i,next in p.mapped
+                this._tlRemap[next] := tree.roots[i].id
+            previousScopes := this._tlScopes
+            if bp!=original.bp && original.bp!="" {
+                for id,node in tree.nodes
+                    if node.debugBp
+                        tree.SetBreakPoint(id,false)
+            }
+            incremental := this._TLRefreshRoots(p,view)
+            if !incremental
+                this.InitTreeView(root,false,view)
+            if (tree.roots.Length!=p.out.Length || !(this.GetTreeMacroStr(0)==root))
+                this._TLFail()
+            ; 普通编辑在历史入栈前确认每个涉及的配置文件已落盘。外层批处理仍由调用者统一提交。
+            if !Cfg_BatchDepth {
+                for file,state in saved.files
+                    state.flushed := Cfg_FlushFile(file)
+            }
+            for entry in saved
+                RegisterCommandSerial(entry.key)
+        } catch as err {
+            if IsSet(added) {
+                ex.table.Items.RemoveAt(ex.index)
+                ex.table.RebuildIndex(), RebuildTableLocator()
+            }
+            try this._TLUndoConfigs(saved)
+            catch as rollbackError
+                try RMTLogUi("时间轴",rollbackError.Message,RMT_LV_ERROR)
+            this._tlRemap := Map()
+            this._bpStr := original.bp
+            this.InitTreeView(original.root,false,original.view)
+            this._TLRestore(original.timeline)
+            throw err
+        } finally Critical(oldCritical)
+        ; 树已提交。此后只修复视图，不重放写入。
+        this._undoStack.Push(original)
+        if (this._undoStack.Length>100)
+            this._undoStack.RemoveAt(1)
+        this._redoStack := []
+        try {
+            if IsSet(added) {
+                MyMainWin.RenderTab(ex.table)
+                HotReloadPublish(ex.table.Index,0)
+            }
+            this._SetDirty(true)
+            this._SyncUndoBtns()
+            this._TLRestore({picks:p.picks,auto:p.auto,cursor:cursor})
+            if p.HasOwnProp("lanes") {
+                this._tlLanes := Map()
+                for pos,row in p.lanes
+                    this._tlLanes[tree.roots[pos].id] := row
+            }
+        } catch as viewError {
+            try RMTLogUi("时间轴",viewError.Message,RMT_LV_WARN)
+            this._ScheduleTimeline()
+        }
+        finally {
+            this._NotifyMacroChanged()
+            if incremental && previousScopes.Has("r") && this.HasOwnProp("_tlTick") && !IsObject(this._tlJob) {
+                ; 前面插入或删除指令会改变路径。按保留下来的树节点找回同一分支。
+                reuse := Map("r",previousScopes["r"].index)
+                for path,scope in previousScopes
+                    if path!="r" && scope.HasOwnProp("group") && scope.group!="" && tree.nodes.Has(scope.group)
+                        reuse[scope.group] := scope
+                this._tlReuse := reuse
+            }
+            if (bp!=original.bp)
+                this._NotifyBpChanged()
+        }
+    }

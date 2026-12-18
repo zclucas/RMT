@@ -66,7 +66,6 @@ class TargetGui {
         XamlWin.QueueTheme(this.ui)
         ; 不要给准星加「截屏排除」：那是 SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)，
         ; 效果是「只在本机显示器上显示，远程桌面里完全不出现」——远程使用者会看不到准星。
-        ; 取色靠 BitBlt(SRCCOPY) 采样，本身不含分层窗口，准星不会污染采样结果。
         ui.Show()
         if (this.ui == ui)
             this.Gui := GuiAdapter(ui)
@@ -117,7 +116,8 @@ class TargetGui {
             return
         }
         if (key == "Enter") {
-            MyColorPanel.GuiDoubleClick()
+            ; 先退出 WM_HOTKEY，再关闭取色窗口并通知编辑器，避免同步消息相互等待。
+            SetTimer(XamlWin.BindCurrent(this, "GuiDoubleClick"), -1)
             return
         }
         hwnd := this.Hwnd()

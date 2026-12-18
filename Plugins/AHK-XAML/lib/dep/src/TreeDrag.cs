@@ -203,13 +203,48 @@ public partial class AhkWpfEngine
             // 通知 AHK 进入拖拽态（它要暂停树的整棵重建，否则拖到一半列表被重建会丢源）
             SendToAhkAsync("EVENT|" + winId + "|" + TdName() + "|TreeDragStart|\n");
         }
+        if(!_tdExternal)TimelineTreeDrop(e,false);
         UpdateTreeDragVisual(e.GetPosition(_tdLb));
+    }
+
+    private string TimelineTreeHit(FrameworkElement canvas,System.Windows.Point point)
+    {
+        var tree=FindControlByPath("MacroTree") as FrameworkElement;
+        if(tree==null || !tree.IsVisible)return "";
+        var pos=canvas.TranslatePoint(point,tree);
+        FrameworkElement item;
+        string tag,slot;
+        return new System.Windows.Rect(tree.RenderSize).Contains(pos) && HitTreeItem(tree,pos,out item,out tag,out slot)
+            && item.Uid!="RmtReadOnlyBranch" ? tag+"~"+slot : "";
+    }
+
+    private bool TimelineTreeDrop(System.Windows.Input.MouseEventArgs e,bool commit)
+    {
+        if(_tdLb==null || _tdLb.Name!="MacroTree")return false;
+        var border=FindControlByPath("MacroTimeline") as Border;
+        var timeline=border==null?null:border.Child as TimelineHost;
+        if(timeline==null || !timeline.IsVisible)return false;
+        var pos=e.GetPosition(timeline.Canvas);
+        if(!new System.Windows.Rect(timeline.Canvas.RenderSize).Contains(pos)){
+            timeline.Canvas.MarkDrop(null,0,0);return false;
+        }
+        if(commit){
+            string src=_tdSource, name=TdName();
+            ResetTreeDrag();
+            SendToAhkAsync("EVENT|" + winId + "|" + name + "|TreeDragCancel|\n");
+            timeline.FromTree(src,pos,true);
+        }else{
+            timeline.Canvas.HoverPath(pos);
+            timeline.FromTree(_tdSource,pos,false);
+        }
+        return true;
     }
 
     private void OnTreeDragUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
         if (_tdExternal || !_tdArmed)
             return;
+        if(_tdActive && TimelineTreeDrop(e,true)){e.Handled=true;return;}
         bool wasActive = _tdActive;
         string src = _tdSource, tgt = _tdTarget, slot = _tdSlot;
         string treeName = TdName();
@@ -411,9 +446,10 @@ public partial class AhkWpfEngine
             var listBox = lb as ListBox;
             if (listBox != null)
             {
-                foreach (object obj in listBox.Items)
+                var rows = new System.Collections.Generic.List<ListBoxItem>();
+                CollectListBoxItems(listBox, rows);
+                foreach (var li in rows)
                 {
-                    var li = listBox.ItemContainerGenerator.ContainerFromItem(obj) as ListBoxItem;
                     if (li == null)
                         continue;
                     try

@@ -195,6 +195,13 @@ class MacroTreeAdapter {
             node.expanded := expanded, node.splitView := splitView
             return
         }
+        ; 长树逐项移除会反复搜索、移动后续行，统一更新后定位原分支。
+        if (this.nodes.Count > MacroTreeAdapter.SplitCommandLimit && node.children.Length && !this._rendering && !this._splitRenderPending) {
+            node.expanded := expanded, node.splitView := splitView
+            this.Render()
+            this.ui.Update("CardBd_" node.id, "BringIntoView", "")
+            return
+        }
         if (this._rendering || this._splitRenderPending) {
             node.expanded := expanded, node.splitView := splitView
             this._ScheduleSplitRender()
@@ -239,7 +246,7 @@ class MacroTreeAdapter {
         for root in this.roots
             this._CollectSplitRows(root, &rows)
         for i, row in rows {
-            if (i <= start || row.HasOwnProp("true") || row.checked || this._NodeIsSkip(row) || IsObject(this._BlockCommentMeta(row)))
+            if (i <= start || row.HasOwnProp("true") || row.checked || this._NodeIsSkip(row) || IsObject(this._BlockCommentAncestor(row)))
                 continue
             updates.Push({ControlName: "CardBd_" row.id, PropertyName: "Background", Value: this._CardBgXml(row, i - 1)})
             if (updates.Length >= 128) {
@@ -268,8 +275,10 @@ class MacroTreeAdapter {
         if (id == 0 || !this.nodes.Has(id))
             return
         node := this.nodes[id]
+        if on
+            this._hasDebugMarks := true
         node.debugBp := on ? true : false
-        if (IsObject(this.ui))
+        if (!this._redrawSuspended && IsObject(this.ui))
             try this.ui.Update("Brk_" id, "Visibility", node.debugBp ? "Visible" : "Collapsed")
     }
 
@@ -281,7 +290,42 @@ class MacroTreeAdapter {
         return (node.HasProp("debugBp") && node.debugBp) ? true : false
     }
 
-    ; 更新单个节点的多选高亮（无勾选框，改卡片底色）
+    ; 范围选择只改变背景。一次取得可见行序号，避免逐项从树首搜索或重置滚动位置。
+    RefreshChecks(ids) {
+        if (!IsObject(this.ui) || this._redrawSuspended || !ids.Count)
+            return
+        rows := [], updates := []
+        for root in this.roots
+            this._CollectSplitRows(root, &rows)
+        for i, row in rows {
+            if row.HasOwnProp("true") {
+                ; 同一分栏卡片内的子节点使用相同的交替底色。
+                for branch in [row.true, row.false]
+                    this._QueueBranchChecks(branch, ids, i - 1, &updates)
+            } else if ids.Has(row.id)
+                this._QueueCheck(row, i - 1, &updates)
+        }
+        if updates.Length
+            this.ui.BatchUpdate(updates)
+    }
+
+    _QueueBranchChecks(node, ids, index, &updates) {
+        if ids.Has(node.id)
+            this._QueueCheck(node, index, &updates)
+        if node.expanded
+            for child in node.children
+                this._QueueBranchChecks(child, ids, index, &updates)
+    }
+
+    _QueueCheck(node, index, &updates) {
+        bg := this._CardBgXml(node, index, this._BlockCommentMeta(node))
+        updates.Push({ControlName:"CardBd_" node.id, PropertyName:"Background", Value:bg})
+        if (updates.Length >= 256) {
+            this.ui.BatchUpdate(updates)
+            updates := []
+        }
+    }
+
     _UpdateCheckMark(id) {
         if (!IsObject(this.ui) || !this.nodes.Has(id))
             return
@@ -379,6 +423,16 @@ class MacroTreeAdapter {
         return id
     }
 
+    ; 初次建树已暂停绘制。仅复用已解析叶子的文字和图标，独立分配节点和视图状态。
+    AddRootLeaf(text, icon) {
+        id := "n" (++this._seq)
+        node := MacroEditNode(id,text,icon)
+        this.nodes[id] := node
+        this.roots.Push(node)
+        node.siblingIndex := this.roots.Length
+        return id
+    }
+
     ; 批量建出根节点及分支，再一次定位并插入新增卡片。
     InsertRootCommands(cmds, anchorID, buildBranch, getIcon) {
         oldCount := this.roots.Length
@@ -416,6 +470,11 @@ class MacroTreeAdapter {
     }
 
     _RenderInsertedRoots(insertAt, count) {
+        ; 大批插入不逐条搬移 WPF 列表余下的行。调用方随后定位到首条新增指令。
+        if (count >= 512 && (insertAt + count <= this.roots.Length || count >= this.roots.Length // 2)) {
+            this.Render()
+            return
+        }
         start := this._FlatIndexOf(this.roots[insertAt].id)
         cards := []
         loop count
@@ -464,9 +523,52 @@ class MacroTreeAdapter {
 
     ; ---------------- 删除 ----------------
 
+    ; 同层批量删除只压缩一次数组，保留未删除节点及其断点、展开状态。
+    DeleteSiblings(ids) {
+        if (ids.Length < 32) {
+            loop ids.Length
+                this.Delete(ids[ids.Length - A_Index + 1])
+            return
+        }
+        parent := this.nodes[ids[1]].parent
+        siblings := parent ? parent.children : this.roots
+        removed := Map()
+        for id in ids
+            removed[id] := true
+        kept := []
+        for node in siblings {
+            if removed.Has(node.id)
+                this._RemoveRecursive(node)
+            else {
+                kept.Push(node)
+                node.siblingIndex := kept.Length
+            }
+        }
+        if parent
+            parent.children := kept
+        else
+            this.roots := kept
+        ; 子层在写回配置后由 RefreshTree 统一刷新。
+        if !parent
+            this.Render()
+    }
+
+    __Delete() {
+        this._ReleaseBranches()
+    }
+
+    ; AHK 引用计数无法自动回收父子环。整树替换前断开子数组。
+    _ReleaseBranches() {
+        if (this.nodes.Count > this.roots.Length)
+            for id, node in this.nodes
+                if node.children.Length
+                    node.children := []
+    }
+
     Delete(id := "") {
         ; 原生 Delete() 无参 = 清空整棵
         if (id == "") {
+            this._ReleaseBranches()
             this.nodes := Map()
             this.roots := []
             if (!this._redrawSuspended)
@@ -477,9 +579,11 @@ class MacroTreeAdapter {
             return
         node := this.nodes[id]
         splitBranch := node.dropTarget ? this._SplitBranchForNode(node) : ""
-        ; 先收集可见卡片 id（改模型前），删单个节点时增量移除，避免整树重建
+        ; 在断开子树前判断是否需整组刷新，避免逐项移除超长分支。
+        grouped := !this._redrawSuspended && (this._NeedsGroupRender(node)
+            || (node.children.Length && this.nodes.Count > MacroTreeAdapter.SplitCommandLimit && !node.dropTarget))
         visibleIds := []
-        if (this._IsVisible(node))
+        if (!this._redrawSuspended && !grouped && this._IsVisible(node))
             this._CollectVisibleIds(node, &visibleIds)
         ; 父节点由父变叶（1→0 子）需去箭头，整树重建一次
         parentBecomesLeaf := (node.parent && node.parent.children.Length == 1)
@@ -488,7 +592,7 @@ class MacroTreeAdapter {
         this._ReindexFrom(siblings, node.siblingIndex)
         this._RemoveRecursive(node)
         if (!this._redrawSuspended) {
-            if (this._NeedsGroupRender(node)) {
+            if grouped {
                 this._ScheduleSplitRender()
                 return
             }
@@ -502,6 +606,8 @@ class MacroTreeAdapter {
     _RemoveRecursive(node) {
         for child in node.children
             this._RemoveRecursive(child)
+        if node.children.Length
+            node.children := []
         this.nodes.Delete(node.id)
     }
 
@@ -523,14 +629,35 @@ class MacroTreeAdapter {
             this._renderPairs := Map()
             this._renderBlocks := Map()
             try {
-                for root in this.roots
-                    this._AppendVisibleCards(root, 0, &cards)
+                cache := Map()
+                for root in this.roots {
+                    if (this.compactRows && this.roots.Length>=512 && !root.children.Length
+                        && !root.debugBp && !root.debugCur && !root.dropTarget && root.readOnlyHint==""
+                        && RegExMatch(root.text,"^(?:🚫)?(按键|间隔|手柄|移动|增量移动)_")) {
+                        key := root.checked "|" Mod(cards.Length,2) "|" root.icon "|" root.text
+                        if cache.Has(key) {
+                            cards.Push(root.id cache[key])
+                            continue
+                        }
+                        card := this._BuildCardXml(root,0,cards.Length,true)
+                        if cache.Count<4096 && SubStr(card,1,1)!="<"
+                            cache[key] := SubStr(card,StrLen(root.id)+1)
+                        cards.Push(card)
+                    } else
+                        this._AppendVisibleCards(root, 0, &cards)
+                }
             } finally {
                 this._renderPairs := ""
                 this._renderBlocks := ""
             }
             this.ui.Update(this.treeName, "ClearItems", "")
+            ; 重建长树时各分包只填充数据，全部到齐后再让 WPF 测量一次。
+            stage := this.compactRows && this.treeName == "MacroTree" && cards.Length >= 2000
+            if stage
+                this.ui.Update(this.treeName, "BeginMacroRows", cards.Length)
             this._BatchPushCards(cards)
+            if stage
+                this.ui.Update(this.treeName, "EndMacroRows", cards.Length)
         } finally {
             this._rendering := false
             if (this._splitRenderPending)
@@ -538,16 +665,38 @@ class MacroTreeAdapter {
         }
     }
 
-    ; 分块批量推送 AddXamlItem：单块控制在 ~36KB 以内（含 UTF-8 中文 3 字节/字），
-    ; 单次 WM_COPYDATA 安全上限 64KB，留足余量避免大宏超限丢消息。
+    ; 批量推送时以约 36 KB 为目标分包，避免单次更新长时间占用界面线程。
     _BatchPushCards(cards, insertAt := -1, chunk := unset) {
         if (!IsSet(chunk))
             chunk := []
         chunkBytes := 0
         maxBytes := 36000
+        ; 大批追加时用记录分隔符合并，重复行只传本包模板序号。插入、分栏仍走原协议。
+        pack := this.treeName=="MacroTree" && insertAt<0 && cards.Length>=512
+        rows := "", templates := Map(), sep := Chr(30)
         for xml in cards {
             if (xml == "")
                 continue
+            if pack && SubStr(xml,1,1)!="<" && !InStr(xml,sep) {
+                cut := InStr(xml,"|"), data := SubStr(xml,cut+1)
+                if templates.Has(data)
+                    xml := SubStr(xml,1,cut) templates[data]
+                else
+                    templates[data] := templates.Count+1
+                rows .= (rows=="" ? "" : sep) xml
+                chunkBytes += StrPut(xml,"UTF-8")
+                if chunkBytes<maxBytes
+                    continue
+            }
+            if rows!="" {
+                chunk.Push({ControlName:this.treeName,PropertyName:"MacroRows",Value:rows})
+                rows := "", templates := Map()
+                if chunkBytes>=maxBytes {
+                    this.ui.BatchUpdate(chunk)
+                    chunk := [], chunkBytes := 0
+                    continue
+                }
+            }
             if (SubStr(xml, 1, 1) != "<") {
                 chunk.Push({ControlName: this.treeName, PropertyName: "MacroRow", Value: insertAt "|" xml})
                 if (insertAt >= 0)
@@ -566,6 +715,8 @@ class MacroTreeAdapter {
                 chunkBytes := 0
             }
         }
+        if rows!=""
+            chunk.Push({ControlName:this.treeName,PropertyName:"MacroRows",Value:rows})
         if (chunk.Length > 0)
             this.ui.BatchUpdate(chunk)
     }
@@ -676,6 +827,9 @@ class MacroTreeAdapter {
         pairs := this._renderPairs
         if (IsObject(pairs) && pairs.Has(node.id))
             return pairs[node.id]
+        ; 分支体直接包含的是指令，不可能再直接包含一对真假标题。
+        if (node.children.Length > 2 && this._IsBranchContainer(node))
+            return ""
         trueN := "", falseN := ""
         yes := GetLang("真"), no := GetLang("假")
         for child in node.children {
@@ -691,11 +845,35 @@ class MacroTreeAdapter {
         return pair
     }
 
+    static SplitCommandLimit := 2000
+
+    ; 分栏在 WPF 中是一张卡片。按两侧实际指令数决定是否拆成可虚拟化的纵向行。
+    ; 统计包含折叠的后代，不计标题、配置和拖动占位，切换展开状态不会改变布局。
+    _FitsSplit(node, &remaining) {
+        for child in node.children {
+            if child.dropTarget || SubStr(child.text, 1, 1) == "⎖"
+                continue
+            if (!this._IsBranchContainer(child) && --remaining < 0)
+                return false
+            if (child.children.Length && !this._FitsSplit(child, &remaining))
+                return false
+        }
+        return true
+    }
+
     ; 按真假分支嵌套层数计数，循环体和注释等容器不额外占一层。
     _ShouldUseSplit(node) {
         pair := this._FindTrueFalsePair(node)
         if (!IsObject(pair) || pair.true.dropTarget || pair.false.dropTarget)
             return false
+        if (this.nodes.Count > MacroTreeAdapter.SplitCommandLimit) {
+            if !pair.HasOwnProp("fits") {
+                remaining := MacroTreeAdapter.SplitCommandLimit
+                pair.fits := this._FitsSplit(pair.true, &remaining) && this._FitsSplit(pair.false, &remaining)
+            }
+            if !pair.fits
+                return false
+        }
         level := 1
         branch := node
         while (IsObject(branch.parent)) {
@@ -1104,9 +1282,13 @@ class MacroTreeAdapter {
         skip := this._NodeIsSkip(node)
         flags := (CmdIsDebug(node.text) ? 1 : 0) | (node.debugCur ? 2 : 0) | (node.debugBp ? 4 : 0)
         display := this._DisplayText(node.text, node)
-        ; 普通根行与分栏行只传数据。区块边框和独立树的多层缩进仍由原布局生成。
-        if (this.compactRows && node.readOnlyHint == "" && !IsObject(blk) && (colMode || depth == 0)) {
+        ; 纵向分支的普通子指令复用轻量行，保留标题和区块的独立布局。
+        bodyRow := direct && depth > 0 && !colMode && this.compactRows
+            && !node.children.Length && this._IsBranchContainer(node.parent)
+        if (this.compactRows && node.readOnlyHint == "" && !IsObject(blk) && (colMode || depth == 0 || bodyRow)) {
             state := node.children.Length ? (node.expanded ? 1 : 2) : 0
+            if bodyRow
+                state |= 16
             if (depth > 0 && this._IsLastChild(node))
                 state |= 4
             if (skip)
@@ -1255,7 +1437,8 @@ class MacroTreeAdapter {
         return cur
     }
 
-    _BlockCommentMeta(node) {
+    ; 行交替背景只需判断区块归属，避免为每条子指令读取颜色并计算圆角。
+    _BlockCommentAncestor(node) {
         blocks := this._renderBlocks
         blkNode := ""
         p := node
@@ -1272,6 +1455,11 @@ class MacroTreeAdapter {
         }
         if (IsObject(blocks) && node.children.Length)
             blocks[node.id] := blkNode
+        return blkNode
+    }
+
+    _BlockCommentMeta(node) {
+        blkNode := this._BlockCommentAncestor(node)
         if (!IsObject(blkNode))
             return ""
         hex := this._BlockCommentColor(blkNode)
@@ -1420,10 +1608,16 @@ class MacroTextBox {
     }
 
     Value {
-        get => IsObject(this.ui) ? this.ui.Query(this.name) : ""
+        get {
+            if !IsObject(this.ui)
+                return ""
+            text := this.ui.Query(this.name)
+            return this.name == "MacroText" ? StrReplace(text, "&#x26;", "&", true) : text
+        }
         set {
+            ; 桥接用 &#x0A; 和 &#x0D; 表示换行。原文中的同名字面量先保护 &。
             if (IsObject(this.ui))
-                this.ui.Update(this.name, "Text", value)
+                this.ui.Update(this.name, "Text", this.name == "MacroText" ? StrReplace(value, "&", "&#x26;") : value)
         }
     }
 

@@ -11,6 +11,7 @@ class KeyGui {
     static KeyRowPitch := 38
     static MainKeyWidth := 735
 
+    TrackPicker := false
     _playHotkeys := []
     __new() {
         this.ParentTile := ""
@@ -49,6 +50,11 @@ class KeyGui {
         }
         this.Init(cmd)
         this.Refresh()
+        if this.TrackPicker {
+            this.ui.Update("OperationTypeCon","IsEnabled","False")
+            for name in ["TypeBox","HoldTimeBox","KeyCountBox","PerIntervalBox"]
+                try this.ui.Update(name,"Visibility","Collapsed")
+        }
         if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
             this._CloseWindow()
             return
@@ -561,6 +567,15 @@ class KeyGui {
     }
 
     OnSureBtnClick(state, ctrl, event) {
+        if this.TrackPicker {
+            if !this.CheckedArr.Length
+                return
+            action := this.SureBtnAction
+            keys := this.CheckedArr.Clone()
+            this.OnGuiClose()
+            action(keys)
+            return
+        }
         this.UpdateCommandStr()
         valid := this.CheckIfValid()
         if (!valid)
@@ -595,7 +610,7 @@ class KeyGui {
         this.KeyStr := this.GetTriggerKey()
         this.UpdateCommandStr()
 
-        isShowClickParams := this._KeyTypeIndex() == "点击"
+        isShowClickParams := !this.TrackPicker && this._KeyTypeIndex() == "点击"
         isShowInterval := isShowClickParams && this.ui.Query("KeyCountCon") != 1
 
         this.ui.Update("HoldTimeBox", "Visibility", isShowClickParams ? "Visible" : "Collapsed")
@@ -681,6 +696,8 @@ class KeyGui {
     }
 
     TriggerMacro(*) {
+        if this.TrackPicker
+            return
         valid := this.CheckIfValid()
         if (!valid)
             return
@@ -699,6 +716,8 @@ class KeyGui {
     }
 
     ToggleFunc(state) {
+        if this.TrackPicker
+            return
         if (state) {
             try Hotkey("F1", this.TriggerAction, "On")
         }
@@ -709,6 +728,8 @@ class KeyGui {
 
     OnWindowLoad(state, ctrl, event) {
         XamlWin.OnLoadTheme(this.ui)
+        if this.TrackPicker
+            return KeyPickerHook.Attach(this,false)
         this._playHotkeys := WinHotkey.Register(["!l"], XamlWin.BindCurrent(this, "TriggerMacro"), this.Hwnd(), true)
         KeyPickerHook.Attach(this, true)
     }

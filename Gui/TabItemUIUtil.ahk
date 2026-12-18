@@ -331,6 +331,7 @@ class ItemMacroEditors {
             editor := MacroGraphGui()
         else {
             editor := MyMacroGui._closed && !MyMacroGui.HasOwnProp("_itemKey") ? MyMacroGui : MacroEditGui()
+            editor._tlOwner := item
             editor._bpAllowed := IsObject(item)
             editor._bpStr := IsObject(item) && item.HasProp("Breakpoints") ? item.Breakpoints : ""
             editor.OnBpChanged := IsObject(item) ? PersistItemBreakpoints.Bind(item, tableItem) : ""

@@ -1,5 +1,8 @@
 
     MenuHandler(cmdNextStr, *) {
+        if IsObject(this._tlRun) && cmdNextStr!=GetLang("终止")
+            && (this._tlDriving || IsObject(this._tlRun.current) || cmdNextStr==this._DebugRunLabel() || cmdNextStr==this._ToggleSkipLabel())
+            return
         switch cmdNextStr {
             case GetLang("变量监视"):
             {

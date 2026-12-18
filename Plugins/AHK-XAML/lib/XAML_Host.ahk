@@ -349,7 +349,7 @@ class XAMLHost {
         NumPut("UInt", buf.Size, cds, A_PtrSize)
         NumPut("Ptr", buf.Ptr, cds, A_PtrSize * 2)
 
-        XAMLHost.SendCopyData(this.wpfHwnd, cds)
+        XAMLHost.SendCopyData(this.wpfHwnd, cds, XAMLHost._ControlTimeout(controlName))
         ; 注意：Opacity 由引擎 LWA_ALPHA 处理。禁止此处 WinHide/WinShow，否则会出现「白壳→隐藏→再显示」。
     }
 
@@ -506,7 +506,23 @@ class XAMLHost {
     }
 
     ; 直接发送已拼装的多行指令（收集模式的产物）
-    SendRaw(text) {
+    ; 收集首帧时会把分批发送的逻辑树行重新合并。按完整命令拆包，
+    ; 保持 InitialBatch 在首包、InitialUpdateComplete 在末包。
+    _SendInitialBatch(text) {
+        start := 1
+        macroRows := InStr(text, "`nMacroTree|MacroRow")
+        timeoutMs := macroRows ? XAMLHost._ControlTimeout("MacroTree") : 2000
+        if StrLen(text)>262144 && macroRows {
+            while (cut := InStr(text, "`n", true, start+262144)) {
+                this.SendRaw(SubStr(text,start,cut-start+1),timeoutMs)
+                start := cut+1
+            }
+        }
+        if start<=StrLen(text)
+            this.SendRaw(start==1 ? text : SubStr(text,start),timeoutMs)
+    }
+
+    SendRaw(text,timeoutMs := 2000) {
         ; 回调可能已异步关窗；finally 中收集的刷新不得再发送给正在销毁的窗口。
         if (this._closeRequested || !this.wpfHwnd || text == "")
             return false
@@ -521,7 +537,7 @@ class XAMLHost {
         NumPut("Ptr", 0, cds, 0)
         NumPut("UInt", buf.Size, cds, A_PtrSize)
         NumPut("Ptr", buf.Ptr, cds, A_PtrSize * 2)
-        XAMLHost.SendCopyData(this.wpfHwnd, cds)
+        XAMLHost.SendCopyData(this.wpfHwnd, cds, timeoutMs)
         return true
     }
 
@@ -808,6 +824,11 @@ class XAMLHost {
             Sleep(2)
         }
         throw Error("界面更新尚未完成，请稍后重试。", "XAMLHost.FlushAsync")
+    }
+
+    ; 长宏切换时，树和时间轴的布局、释放与文本查询共用 WPF 线程。
+    static _ControlTimeout(name) {
+        return RegExMatch(name, "^Macro(Text|Tree|Timeline)(>|,|$)") ? 8000 : 2000
     }
 
     ; 所有同步控件消息共用超时保护。失败不能当作空值/成功，否则保存会覆盖原值。
@@ -3159,8 +3180,18 @@ class XAMLHost {
     ShowWithFill(fill) {
         this._deferredLoad := ""
         try {
+            ; 只在已有预热进程且窗口提供了可中断准备任务时，利用握手等待期。
+            prepare := this.HasOwnProp("_prepareOpening") ? this.DeleteProp("_prepareOpening") : ""
+            cold := IsObject(prepare) && XAMLHost.daemonProcessHandle && !XAMLHost.daemonHwnd
+            if cold {
+                fill.Call()
+                prepare.Call(true)
+            }
             this.Show()
-            fill.Call()
+            if !cold
+                fill.Call()
+            if IsObject(prepare) && XAMLHost.daemonHwnd && !this._deferredLoad
+                prepare.Call(false)
         } finally {
             payload := this.DeleteProp("_deferredLoad")
             if (payload != "")
@@ -3279,7 +3310,7 @@ class XAMLHost {
 
         lpData := NumGet(lParam, A_PtrSize * 2, "Ptr")
         payload := StrGet(lpData, "UTF-8")
-        parts := StrSplit(payload, "|")
+        parts := StrSplit(payload, "|", , 3)
         if (parts.Length >= 3) {
             isDevTools := false
             if (IsSet(XAML_DevTools_Instance) && IsObject(XAML_DevTools_Instance) && HasProp(XAML_DevTools_Instance, "app") && XAML_DevTools_Instance.app && HasProp(XAML_DevTools_Instance.app, "host") && XAML_DevTools_Instance.app.host) {
@@ -3340,9 +3371,9 @@ class XAMLHost {
                 return 0
             inst := XAMLHost._instances[winId]
             ; 只接受本轮查询；超时后的迟到回包不能污染下一次读数。
+            request := inst.HasOwnProp("_queryWaiting") ? inst._queryWaiting : false
             if (parts[1] != "MRESPONSE2" || parts.Length < 4
-                || !inst.HasOwnProp("_queryId") || parts[3] != String(inst._queryId)
-                || !inst.HasOwnProp("_queryWaiting") || !inst._queryWaiting)
+                || !IsObject(request) || parts[3] != String(request.id))
                 return 1
             ; Parse length-prefixed state lines from lines[2..n]
             resultMap := Map()
@@ -3355,8 +3386,9 @@ class XAMLHost {
                     resultMap[k] := XAMLHost.DecodeValue(SubStr(lines[A_Index], pos + 1))
                 }
             }
-            inst._queryResult := resultMap
-            inst._queryWaiting := false
+            request.result := resultMap
+            if inst._queryWaiting == request
+                inst._queryWaiting := false
             return 1
         }
 
@@ -3550,7 +3582,7 @@ class XAMLHost {
                             cmds := instance.EndCollect()
                             if (initSent)
                                 cmds .= "`nWindow|InitialUpdateComplete|"
-                            instance.SendRaw("Window|InitialBatch`n" initial cmds)
+                            instance._SendInitialBatch("Window|InitialBatch`n" initial cmds)
                         }
                     }
                 }
@@ -3691,8 +3723,11 @@ class XAMLHost {
             if (byteLen == 0)
                 return ""
             ; Count how many chars span byteLen UTF-8 bytes
-            charCount := XAMLHost.UTF8BytesToCharCount(rawAfterColon, byteLen)
-            val := SubStr(rawAfterColon, 1, charCount)
+            ; 完整长字段由系统一次核对字节数，避免 AHK 对几百万个字符逐个切片。
+            if (byteLen >= 4096 && StrPut(rawAfterColon, "UTF-8") - 1 == byteLen)
+                val := rawAfterColon
+            else
+                val := SubStr(rawAfterColon, 1, XAMLHost.UTF8BytesToCharCount(rawAfterColon, byteLen))
             ; 还原 LengthPrefix 里转义的 \r\n（与桥接侧对称）
             return StrReplace(StrReplace(val, "&#x0A;", "`n"), "&#x0D;", "`r")
         }
@@ -3756,8 +3791,9 @@ class XAMLHost {
         csv := RTrim(csv, ",")
 
         ; Send MQUERY to the WPF engine
-        this._queryId := ++XAMLHost.queryCounter
-        payload := "MQUERY2|" this._queryId "|" csv
+        ; 回包后、调用方取值前，窗口就绪回调可能再次查询。每次调用独立持有自己的结果。
+        request := {id: ++XAMLHost.queryCounter}
+        payload := "MQUERY2|" request.id "|" csv
         buf := Buffer(StrPut(payload, "UTF-8"))
         StrPut(payload, buf, "UTF-8")
         cds := Buffer(A_PtrSize * 3)
@@ -3765,19 +3801,19 @@ class XAMLHost {
         NumPut("UInt", buf.Size, cds, A_PtrSize)
         NumPut("Ptr", buf.Ptr, cds, A_PtrSize * 2)
 
-        this._queryResult := Map()
-        this._queryWaiting := true
+        this._queryWaiting := request
         try {
-            XAMLHost.SendCopyData(this.wpfHwnd, cds)
+            ; 超大宏全量替换后，x86 可能仍在重排文本。只为正文读取预留排版时间。
+            XAMLHost.SendCopyData(this.wpfHwnd, cds, XAMLHost._ControlTimeout(csv))
             startTick := A_TickCount
-            while (this._queryWaiting && A_TickCount - startTick < 500)
+            while (!request.HasOwnProp("result") && A_TickCount - startTick < 500)
                 Sleep(1)
-            if (this._queryWaiting)
+            if !request.HasOwnProp("result")
                 throw Error("界面查询未返回，请稍后重试。", "XAMLHost.Query")
-            result := this._queryResult
+            result := request.result
         } finally {
-            this._queryResult := ""
-            this._queryWaiting := false
+            if this._queryWaiting == request
+                this._queryWaiting := false
         }
 
         ; Single query returns a plain string; multi returns Map

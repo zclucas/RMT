@@ -271,7 +271,7 @@ NewModulePath(tableItem) {
     return id
 }
 
-NewMacroPath(tableItem, foldSeg) {
+NewMacroPath(tableItem, foldSeg, reserve := true) {
     max := tableItem.PathCounters.Get(foldSeg, 0)
     for item in tableItem.Items {
         if (SubStr(item.ID, 1, InStr(item.ID, ".", , , -1) - 1) != foldSeg)
@@ -288,7 +288,8 @@ NewMacroPath(tableItem, foldSeg) {
             max := n
     }
     id := foldSeg ".Macro" (max + 1)
-    tableItem.RememberPath(id)
+    if reserve
+        tableItem.RememberPath(id)
     return id
 }
 

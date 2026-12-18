@@ -1,0 +1,644 @@
+    ; 只处理根层连续确定时间段。原树和投影始终不参与候选修改。
+    _TLIndex(job, roots) {
+        job.index := Map(), job.source := Map(), job.order := Map(), job.refs := Map()
+        job.raw := []
+        ; 同一轮索引内复用规范化结果，引用计数和位置仍按每个节点累加。
+        normalized := Map()
+        background := roots.Length>=10000 && this.HasOwnProp("_tlJob") && this._tlJob==job
+        for i, n in roots {
+            if background && !Mod(i,1024) {
+                Sleep(-1)
+                if job.rev!=this._tlRevision
+                    return false
+            }
+            if normalized.Has(n.text) {
+                entry := normalized[n.text]
+                raw := entry.raw, serial := entry.serial
+            } else {
+                raw := MySoftData.ParseCmdJoyDisplay(CmdStripCurPos(n.text))
+                serial := this._TLSerial(raw)
+                if roots.Length>=512 && normalized.Count<2048
+                    normalized[n.text] := {raw:raw,serial:serial}
+            }
+            job.raw.Push(raw), job.order[n.id] := i
+            if serial
+                job.refs[serial] := job.refs.Get(serial, 0) + 1
+        }
+        for b in job.blocks {
+            if background && !Mod(A_Index,1024) {
+                Sleep(-1)
+                if job.rev!=this._tlRevision
+                    return false
+            }
+            job.index[b.id] := b
+            if job.order.Has(b.id) {
+                job.source[job.order[b.id]] := b
+                b.raw := job.raw[job.order[b.id]]
+            }
+            if b.pair && job.order.Has(b.pair)
+                job.source[job.order[b.pair]] := b, b.release := job.raw[job.order[b.pair]]
+        }
+        return true
+    }
+
+    _TLSerial(raw) {
+        if (raw=="" || RegExMatch(raw,"^[^_0-9]+_"))
+            return ""
+        SplitSerialTextAndNumbers(GetCmdStr(StrSplit(raw, "_", , 2)[1]), &name, &num)
+        return num == "" ? "" : GetCommandKey(name) num
+    }
+
+    _TLCan(job, b) {
+        return !InStr(b.raw,"|EH:") && !InStr(b.release,"|EH:") && !b.HasOwnProp("dead") && !IsPulseTriggerKey(b.key) && job.order.Has(b.id) && (b.mark == "" || b.mark=="random") && b.segment == b.last
+            && (b.kind == "gap" || (b.identity != "" && (!b.pair || job.order.Has(b.pair))))
+    }
+
+    _TLFail(word := "无法安全转换") {
+        throw ValueError(GetLang(word))
+    }
+
+    _TLPlan(job, op, ids, a, z, keep := true, input := "") {
+        if (!IsInteger(a) || !IsInteger(z) || Min(a,z) < 0 || Max(a,z) > 0x1FFFFFFFFFFFFFFF)
+            this._TLFail()
+        if (op=="downEdge" || op=="upEdge" || op=="lower" || op=="upper" || op=="origin" || op=="fixed" || op=="retry" || op=="timeout" || op=="times")
+            return this._TLParameter(job,op,ids,a,z)
+        painting := op=="paint"
+        if painting {
+            brush := this._TLBrush(job,a,z,input)
+            input := brush.raw, z := brush.segment
+        }
+        stamping := op=="stamp"
+        if stamping {
+            clip := input, input := clip.parts[1].raw
+        }
+        adding := op=="add" || painting || stamping
+        selected := Map()
+        if adding {
+            sample := {id:"new", text:input, children:[]}
+            tmp := {blocks:[],time:0,segment:0,configs:job.configs.Clone(),held:Map()}
+            serial := this._TLSerial(input)
+            if (serial && !job.configs.Has(serial))
+                this._TLFail()
+            this._TimelineParse(tmp, sample)
+            focus := tmp.blocks[1]
+            if (IsPulseTriggerKey(focus.key) || tmp.segment || tmp.held.Count || focus.mark || !(focus.identity || focus.kind == "gap" || focus.kind == "comment"))
+                this._TLFail()
+            focus.start := a, focus.finish += a, focus.segment := z
+            if (InStr(input,",") || RegExMatch(input,"[\r\n，⫶]"))
+                this._TLFail()
+        } else {
+            for id in StrSplit(ids, "+") {
+                if !job.index.Has(id) || !this._TLCan(job, job.index[id])
+                    this._TLFail()
+                selected[id] := true
+            }
+            focus := job.index[StrSplit(ids, "+")[1]]
+        }
+        p := {job:job, op:op, focus:focus, selected:selected, parts:[], writes:Map(), events:[], gaps:[],
+            gapPos:1, out:[], auto:Map(), affected:0, impacts:"", mapped:Map(), picks:[], keep:keep, inserted:adding,
+            before:0, limit:job.time, bounded:false, tail:false, start:1, stop:job.raw.Length, change:0}
+        ; 容器、未知耗时、未配对和禁用项不跨越。受保护的同毫秒操作也保持原序。
+        pos := adding ? job.raw.Length+1 : job.order[focus.id]
+        loop job.raw.Length {
+            i := A_Index
+            if !job.source.Has(i)
+                this._TLFail()
+            b := job.source[i]
+            if (b.segment == focus.segment && this._TLCan(job,b))
+                continue
+            left := adding ? (b.segment < focus.segment || (b.segment == focus.segment && b.finish <= a && (b.kind == "comment" || b.kind=="container" || b.kind=="wait"))) : i < pos
+            if left {
+                p.start := i+1, p.before := b.finish
+            } else {
+                p.stop := i-1, p.limit := b.start, p.bounded := true
+                break
+            }
+        }
+        if (!adding && focus.kind=="gap" && z<focus.start)
+            this._TLFail()
+        if (adding && (a<p.before || (p.bounded && a>p.limit)))
+            this._TLFail()
+        if (p.limit > 0x1FFFFFFFFFFFFFFF || (adding && focus.segment > job.segment))
+            this._TLFail()
+        p.min := 0x7FFFFFFFFFFFFFFF, p.max := 0
+        for id in selected {
+            b := job.index[id]
+            p.min := Min(p.min,b.start), p.max := Max(p.max,b.finish)
+            if (job.order[id] < p.start || job.order[id] > p.stop || (b.pair && job.order[b.pair]>p.stop))
+                this._TLFail()
+        }
+        if (selected.Count>1 && op!="move" && op!="delete" && op!="scale" && op!="batch" && op!="duplicate")
+            this._TLFail()
+        if (!adding && focus.mark=="random")
+            this._TLFail()
+        if (op=="gap" || (adding && focus.kind=="gap")) {
+            if (focus.kind!="gap")
+                this._TLFail()
+            p.change := adding ? focus.hold : z-focus.finish
+            p.cut := adding ? a : focus.finish
+        } else if (!keep && !adding && selected.Count==1 && (op=="move" || op=="delete" || op=="right")) {
+            ; 收拢仅在被操作的完整点击独占这一段时才可做。
+            if (!focus.pair && focus.identity) {
+                p.cut := focus.finish
+                p.change := op=="right" ? z-focus.finish : -focus.hold
+            }
+        }
+        if op=="scale" {
+            p.tail := true
+            if !keep
+                p.cut := p.max, p.change := z-p.max
+        }
+        if op=="batch" {
+            p.cut := input.cut
+            if !keep
+                p.change := input.limit-p.cut
+            p.tail := true
+        }
+        if p.change && p.bounded
+            this._TLFail()
+        p.limit += p.change
+        if (adding && focus.kind=="gap")
+            p.limit := Max(p.limit,focus.finish)
+        for i, raw in job.raw {
+            if (i < p.start)
+                this._TLEmit(p,raw,i)
+            if (i<p.start || i>p.stop)
+                continue
+            b := job.source[i]
+            if (b.pair && (job.order[b.id]<p.start || job.order[b.pair]>p.stop))
+                this._TLFail()
+            if (b.pair && i==job.order[b.pair])
+                continue
+            item := b.Clone(), item.seq := i, item.chosen := selected.Has(item.id)
+            if (item.kind=="gap") {
+                if (item.chosen && op!="gap")
+                    this._TLFail()
+                if (item.chosen)
+                    item.finish := z
+                else if (p.change && item.start>=p.cut)
+                    item.start += p.change, item.finish += p.change
+                if (item.finish<item.start)
+                    this._TLFail()
+                if (i==p.stop && !this._tlAuto.Has(i)) {
+                    p.tail := true
+                    if (!p.bounded && !item.chosen && !adding && keep && op!="batch" && op!="scale")
+                        p.tailGap := item
+                }
+                p.gaps.Push(item)
+                continue
+            }
+            if item.chosen {
+                if (op=="delete" || op=="cut")
+                    continue
+                if op=="batch" {
+                    item.start := input.times[item.id].start, item.finish := input.times[item.id].finish
+                } else if (op=="scale" || op=="rekey" || op=="cutpoint")
+                    this._TLReshape(p,item,a,z,input)
+                else if (op=="duplicate") {
+                    if (this._TLSerial(b.raw) || this._TLSerial(b.release))
+                        this._TLFail()
+                    original := item.Clone(), original.chosen := false
+                    p.parts.Push(original)
+                    item.start += a-focus.start, item.finish += a-focus.start
+                    item.seq := 0, item.raw := GetCmdStr(item.raw)
+                    if item.pair
+                        item.release := GetCmdStr(item.release)
+                } else if (op=="move")
+                    item.start += a-focus.start, item.finish += a-focus.start
+                else if (op=="left" || op=="right" || op=="resize" || op=="union")
+                    item.start := a, item.finish := z
+                else if (op=="pause" || op=="count") {
+                    if (op=="pause")
+                        item.pause := z
+                    else
+                        item.count := z
+                    if (item.count<1 || item.count>100000 || Max(item.pause,item.hold)>0x1FFFFFFFFFFFFFFF//item.count)
+                        this._TLFail()
+                    item.finish := item.start+item.count*item.hold+(item.count-1)*item.pause
+                } else if !(op=="chord" || op=="split" || op=="merge" || op=="separate" || op=="disable" || op=="union")
+                    this._TLFail()
+                if item.count>1 && (op=="left" || op=="right" || op=="resize" || op=="union") {
+                    item.hold := Max(0,Round((z-a-(item.count-1)*item.pause)/item.count))
+                    duration := item.count*item.hold+(item.count-1)*item.pause
+                    if (op=="left")
+                        item.start := item.finish-duration
+                    else
+                        item.finish := item.start+duration
+                }
+                p.focus := item
+            } else if p.change {
+                if (adding && b.start<p.cut && b.finish>p.cut && !b.pair)
+                    item.forceWait := true
+                if (item.start>=p.cut)
+                    item.start += p.change
+                if (b.finish>p.cut || b.start>=p.cut)
+                    item.finish += p.change
+                if (item.start!=b.start || item.finish!=b.finish) {
+                    p.affected++
+                    if (p.affected<=4)
+                        p.impacts .= "  " item.label " " item.start "–" item.finish
+                }
+            }
+            p.parts.Push(item)
+        }
+        if adding {
+            focus.seq := 0, focus.chosen := true
+            if painting && brush.HasOwnProp("source")
+                this._TLBrushTemplate(p,focus,brush)
+            if (focus.kind=="gap")
+            {
+                idx := 1
+                while (idx<=p.gaps.Length && p.gaps[idx].start<a)
+                    idx++
+                p.gaps.InsertAt(idx,focus)
+                p.tail := true
+            }
+            else if stamping {
+                if clip.HasOwnProp("duration") {
+                    if p.bounded && a+clip.duration>p.limit
+                        this._TLFail()
+                    p.limit := Max(p.limit,a+clip.duration), p.tail := true
+                }
+                for x in clip.parts {
+                    part := x.Clone()
+                    part.start += a, part.finish += a, part.segment := z
+                    p.parts.Push(part)
+                }
+            } else
+                p.parts.Push(focus)
+        }
+        if (focus.kind=="gap" && !adding)
+            p.focus := {start:focus.start,finish:z}
+        if painting
+            this._TLBrushOverlap(p,brush)
+        if (keep && job.HasOwnProp("path") && (input=="lift" || (job.path!="r" && op!="gap")))
+            p.tail := true
+        this._TLCompile(p)
+        return p
+    }
+
+    _TLOverlap(x,y) {
+        if (x.target != y.target || x.start>=y.finish || y.start>=x.finish)
+            return false
+        for key in StrSplit(x.key,"⎖")
+            for other in StrSplit(y.key,"⎖")
+                if (key=other)
+                    return true
+        return false
+    }
+
+    _TLCompile(p) {
+        job := p.job
+        if (p.op=="union") {
+            x := p.focus, merged := false
+            for y in p.parts {
+                if (x==y || x.identity!=y.identity || x.finish<y.start || y.finish<x.start)
+                    continue
+                if (x.count!=1 || y.count!=1 || this._TLSerial(y.raw) || InStr(y.raw,"▶"))
+                    this._TLFail()
+                x.start := Min(x.start,y.start), x.finish := Max(x.finish,y.finish)
+                y.omit := true, merged := true
+            }
+            if !merged
+                this._TLFail("同键时间冲突")
+        }
+        sortKeys := ""
+        for item in p.parts {
+            if item.HasOwnProp("omit")
+                continue
+            if (item.start<p.before || item.finish<item.start || (p.bounded && item.finish>p.limit))
+                this._TLFail()
+            if item.chosen {
+                for other in p.parts
+                    if (item!=other && !other.HasOwnProp("omit") && this._TLOverlap(item,other))
+                        this._TLFail("同键时间冲突")
+            }
+            if (item.count==1)
+                item.hold := item.finish-item.start
+            item.force := (item.chosen && p.op=="split") || item.HasOwnProp("forceWait")
+            item.separate := item.HasOwnProp("expand") || (item.chosen && p.op=="separate")
+            if item.HasOwnProp("forceWait") && item.count!=1
+                this._TLFail()
+            if (item.separate || item.force) && item.count>10000
+                this._TLFail()
+            if (item.chosen && p.op=="chord") {
+                this._TLChord(p,item,&sortKeys)
+            } else if (item.count>1 && (item.separate || item.force)) {
+                if (MainSoftData.PreIntervalFloat || MainSoftData.IntervalFloat)
+                    this._TLFail("时间浮动不等价")
+                loop item.count {
+                    part := item.Clone(), part.start := item.start+(A_Index-1)*(item.hold+item.pause)
+                    part.finish := part.start+part.hold, part.count := 1, part.pause := 0
+                    this._TLPair(p,part,&sortKeys)
+                }
+            } else
+                this._TLPair(p,item,&sortKeys)
+        }
+        ordered := []
+        for index in StrSplit(RTrim(Sort(sortKeys),"`n"),"`n")
+            if index!=""
+                ordered.Push(p.events[Integer(SubStr(index,-9))])
+        p.events := ordered
+        p.now := p.before
+        skip := false
+        for i,e in ordered {
+            if skip {
+                skip := false
+                continue
+            }
+            b := e.b
+            this._TLWait(p,e.time)
+            nextSame := i<ordered.Length && ordered[i+1].b==b
+            combine := !e.up && nextSame && !b.force && (!b.pair || (b.chosen && p.op=="merge"))
+            if (b.chosen && p.op=="merge" && !combine)
+                this._TLFail()
+            if (!combine && !b.pair && !b.chosen && !e.up && !b.HasOwnProp("forceWait")) {
+                p.affected++
+                if (p.affected<=4)
+                    p.impacts .= "  " b.label " → " GetLang("按下") "/" GetLang("松开")
+            }
+            if (b.count>1 && !combine)
+                this._TLFail()
+            if (!combine && !b.pair || combine && b.pair) && (MainSoftData.HoldFloat || MainSoftData.IntervalFloat)
+                this._TLFail("时间浮动不等价")
+            if (combine && b.pair && (this._TLSerial(b.release) || InStr(b.release,"▶") || b.target!=""))
+                this._TLFail()
+            raw := this._TLKey(p,b,combine ? "点击" : e.up ? "松开" : "按下")
+            if (b.chosen && p.op=="disable")
+                raw := "🚫" raw
+            src := e.up ? (b.pair ? job.order[b.pair] : 0) : b.seq
+            this._TLEmit(p,raw,src,b.chosen)
+            e.index := p.out.Length
+            if combine {
+                skip := true
+                if !(b.chosen && p.op=="disable")
+                    p.now := b.finish
+            }
+        }
+        if p.HasOwnProp("tailGap") && !p.tailGap.HasOwnProp("used") && p.now>p.tailGap.start {
+            p.tailGap.start := p.now
+            p.limit := p.tailGap.finish := p.now+p.tailGap.hold
+        }
+        if (p.bounded || p.tail)
+            this._TLWait(p,Max(p.limit,p.now))
+        for gap in p.gaps
+            if (!gap.HasOwnProp("used") && (!this._TLPlain(gap.raw) || (MainSoftData.IntervalFloat && p.op!="gap")))
+                this._TLFail()
+        loop job.raw.Length-p.stop {
+            i := p.stop+A_Index
+            this._TLEmit(p,job.raw[i],i)
+        }
+        this._TLVerify(p)
+    }
+
+    ; SendKeysDown 正序，SendKeysUp 逆序。仅分解普通键盘组合。
+    _TLChord(p,b,&keys) {
+        if (b.count!=1 || b.kind!="key" || b.target!="" || b.finish<=b.start
+            || this._TLSerial(b.raw) || this._TLSerial(b.release) || InStr(b.key,"Joy"))
+            this._TLFail()
+        chord := StrSplit(b.key,"⎖")
+        if (chord.Length<2 || chord.Length>999 || SplitCommand(b.raw).Length>6)
+            this._TLFail()
+        for i,key in chord {
+            if (key=="" || IsPulseTriggerKey(key) || RegExMatch(key,"i)Button$"))
+                this._TLFail()
+            part := b.Clone()
+            part.key := key, part.sub := i, part.force := true
+            part.identity := "key" Chr(31) Chr(31) StrLower(key)
+            part.raw := (i==1 ? StrSplit(b.raw,"_")[1] : GetLang("按键")) "_" key "_" GetLang("按下")
+            if (b.pair)
+                part.release := (i==chord.Length ? StrSplit(b.release,"_")[1] : GetLang("按键")) "_" key "_" GetLang("松开")
+            this._TLPair(p,part,&keys)
+        }
+    }
+
+    _TLPair(p,b,&keys) {
+        ; 同毫秒内先结束非零区间。零时长按键的两端按原次序相邻。
+        loop 2 {
+            up := A_Index==2
+            t := up ? b.finish : b.start
+            order := up && b.pair ? p.job.order[b.pair] : b.seq
+            old := p.job.index.Get(b.id,"")
+            unchanged := IsObject(old) && t==(up ? old.finish : old.start)
+            if (b.finish==b.start)
+                unchanged := IsObject(old) && old.start==old.finish && b.start==old.start
+            priority := unchanged ? 1 : up && b.finish>b.start ? 0 : 2
+            p.events.Push({time:t,b:b,up:up})
+            sub := b.HasOwnProp("sub") ? (up ? 1000-b.sub : b.sub) : 0
+            keys .= Format("{:019}{:01}{:09}{:04}{:09}`n",t,priority,order,sub,p.events.Length)
+        }
+    }
+
+    _TLPlain(raw) {
+        return RegExMatch(raw,"^[^_0-9▶⭐🚫]+_[0-9]+$")
+    }
+
+    _TLEmit(p,raw,src:=0,chosen:=false,auto:=false) {
+        p.out.Push(raw)
+        if src && !p.mapped.Has(src)
+            p.mapped[src] := p.out.Length
+        if chosen
+            p.picks.Push(p.out.Length)
+        if auto || (src && this._tlAuto.Has(src))
+            p.auto[p.out.Length] := true
+    }
+
+    _TLWait(p,untilMs) {
+        if (untilMs<p.now)
+            this._TLFail()
+        while p.gapPos<=p.gaps.Length {
+            g := p.gaps[p.gapPos]
+            if (g.start>untilMs || (g.start==untilMs && g.finish>g.start))
+                break
+            p.gapPos++
+            if (g.mark=="random") {
+                ; 仅移动上下界，不改变同一随机量的宽度或抽样次数。
+                if (untilMs<g.finish && untilMs<=g.start+g.low && p.inserted && !MainSoftData.IntervalFloat) {
+                    p.gapPos--
+                    g.extract := true
+                    break
+                }
+                if (p.inserted && g.start<p.now && p.now<=g.start+g.low && !MainSoftData.IntervalFloat)
+                    g.extract := true
+                if (g.start<p.now && !g.HasOwnProp("extract"))
+                    this._TLFail()
+                if g.HasOwnProp("extract") {
+                    used := p.now-g.start
+                    if (used<0 || used>g.low)
+                        this._TLFail()
+                    this._TLEmit(p,this._TLRangeRaw(p,g,g.low-used,g.high-used),g.seq)
+                    p.now := g.finish, g.used := true
+                    continue
+                }
+                this._TLDelay(p,g.start-p.now)
+                diff := untilMs-g.finish
+                if (p.gapPos<=p.gaps.Length && p.gaps[p.gapPos].start==g.finish)
+                    diff := Min(0,diff)
+                if (diff && (g.low+diff<0 || MainSoftData.IntervalFloat))
+                    this._TLFail()
+                raw := diff ? this._TLRangeRaw(p,g,g.low+diff,g.high+diff) : g.raw
+                this._TLEmit(p,raw,g.seq)
+                p.now += g.hold+diff, g.used := true
+                continue
+            }
+            if (g.start<p.now)
+                continue
+            if (g.start>p.now && (g.chosen || !this._TLPlain(g.raw)))
+                this._TLDelay(p,g.start-p.now)
+            stop := untilMs
+            if (p.gapPos<=p.gaps.Length) {
+                nextGap := p.gaps[p.gapPos]
+                if (nextGap.mark=="random" && nextGap.start==g.finish && !g.chosen && this._TLPlain(g.raw)
+                    && !p.inserted && !MainSoftData.IntervalFloat && (p.gapPos==p.gaps.Length || p.gaps[p.gapPos+1].start>untilMs)) {
+                    shift := Max(-g.hold,untilMs-nextGap.finish)
+                    nextGap.start += shift,nextGap.finish += shift
+                }
+                stop := Min(stop,nextGap.start)
+            }
+            preserve := g.finish==stop || !this._TLPlain(g.raw) || g.chosen || g.hold==0
+            if (preserve && g.finish<=stop && g.start==p.now && g.hold==g.finish-g.start) {
+                this._TLEmit(p,g.raw,g.seq,g.chosen)
+                g.used := true, p.now := g.finish
+            } else if (p.now<stop || g.chosen) {
+                ms := stop-p.now
+                if g.chosen
+                    ms := g.finish-g.start
+                if (MainSoftData.IntervalFloat && p.op!="gap" && !g.chosen)
+                    this._TLFail("时间浮动不等价")
+                raw := this._TLDuration(p,g,ms)
+                this._TLEmit(p,raw,g.seq,g.chosen)
+                g.used := true, p.now += ms
+            }
+        }
+        this._TLDelay(p,untilMs-p.now)
+    }
+
+    _TLDelay(p,ms) {
+        if !ms
+            return
+        if (MainSoftData.IntervalFloat && p.op!="gap")
+            this._TLFail("时间浮动不等价")
+        this._TLEmit(p,GetLang("间隔") "_" ms,0,false,true)
+        p.now += ms
+    }
+
+    _TLDuration(p,b,ms) {
+        if this._TLSerial(b.raw)
+            return this._TLConfigChange(p,b,{Time1:ms})
+        args := StrSplit(b.raw,"_",,3)
+        return args[1] "_" ms (args.Length>2 ? "_" args[3] : "")
+    }
+
+    _TLKey(p,b,action) {
+        if (b.kind=="comment") {
+            data := CommentData()
+            data.Content := Trim(b.label)
+            if (data.Content=="")
+                this._TLFail()
+            serial := this._TLStage(p,"注释",data)
+            return CorrectRemark(GetLangCmd(serial,1),SubStr(data.Content,1,20))
+        }
+        if (b.pair && action!="点击")
+            return action=="松开" ? b.release : b.raw
+        if b.HasOwnProp("staged") {
+            if action!="点击"
+                this._TLFail()
+            return b.raw
+        }
+        if (b.id=="new" && this._TLSerial(b.raw)) {
+            source := this._TLSerial(b.raw)
+            SplitSerialTextAndNumbers(source,&cmd,&num)
+            original := this._TimelineConfig({configs:Map()},cmd,num,source)
+            temp := JSON.parse(JSON.stringify(original,0),,false)
+            return GetLangCmd(this._TLStage(p,cmd,temp),1)
+        }
+        old := p.job.index.Get(b.id,b)
+        if (!b.pair && action=="点击" && !b.HasOwnProp("expand") && old.hold==b.hold && old.pause==b.pause && old.count==b.count)
+            return b.raw
+        if this._TLSerial(b.raw) {
+            data := p.job.configs[this._TLSerial(b.raw)]
+            if (action!="点击") {
+                if data.HasOwnProp("KeyType") && !KeyUsesTargetWindow(data)
+                    return this._TLConfigChange(p,b,{KeyType:action,Count:1})
+                if data.HasOwnProp("KeyArr")
+                    return this._TLConfigChange(p,b,{Type:action,ClickCount:1})
+                this._TLFail()
+            }
+            if data.HasOwnProp("KeyType") && !KeyUsesTargetWindow(data)
+                fields := {HoldTime:b.hold,Count:b.count,IntervalTime:b.pause}
+            else {
+                if (!data.HasOwnProp("ClickCount") || data.ClickCount=="")
+                    this._TLFail()
+                fields := {ClickTime:b.hold,ClickCount:b.count,ClickInterval:b.pause}
+            }
+            return this._TLConfigChange(p,b,fields)
+        }
+        args := SplitCommand(b.raw)
+        if (args.Length>6 || (b.pair && action=="点击" && SplitCommand(b.release).Length>3))
+            this._TLFail()
+        head := args[1]
+        if (action=="松开")
+            head := GetCmdStr(head)
+        result := head "_" args[2] "_" GetLang(action)
+        if (action=="点击") {
+            result .= "_" b.hold
+            if (b.count>1 || args.Length>=5)
+                result .= "_" b.count
+            if (b.count>1 || args.Length>=6)
+                result .= "_" b.pause
+        }
+        return result
+    }
+
+    ; 修改编号指令时预留空闲编号，提交前不分配、不清缓存、不写配置。
+    _TLConfigChange(p,b,fields) {
+        serial := this._TLSerial(b.raw)
+        SplitSerialTextAndNumbers(serial,&cmd,&num)
+        d := JSON.parse(JSON.stringify(p.job.configs[serial],0),,false)
+        for name,value in fields.OwnProps()
+            d.%name% := value
+        p.unlink := true
+        n := SubStr(this._TLStage(p,cmd,d),StrLen(cmd)+1)
+        return RegExReplace(b.raw,"^[^_]*?\K\d+(?=_|$)",n, ,1)
+    }
+
+    _TLStage(p,cmd,d) {
+        file := MySoftData.DataFileMap[cmd]
+        n := SerialMap.Has(cmd) ? SerialMap[cmd].CurNum : 1
+        loop {
+            candidate := cmd n
+            if (!p.writes.Has(candidate) && !p.job.refs.Has(candidate) && !MySoftData.DataCacheMap.Has(candidate)
+                && (!SerialMap.Has(cmd) || !SerialMap[cmd].NumMap.Has(n)) && ReadCommandConfig(file,candidate,cmd)=="")
+                break
+            n++
+        }
+        d.SerialStr := candidate
+        p.writes[candidate] := d
+        return candidate
+    }
+
+    _TLVerify(p) {
+        check := {blocks:[],held:Map(),configs:p.job.configs.Clone(),time:0,segment:0}
+        for serial,d in p.writes
+            check.configs[serial] := d
+        for i,raw in p.out {
+            if (i<p.start || i>p.out.Length-(p.job.raw.Length-p.stop))
+                continue
+            this._TimelineParse(check,{id:i,text:raw,children:[]})
+        }
+        if (check.segment || check.held.Count || check.time!=p.now-p.before)
+            this._TLFail()
+        byIndex := Map()
+        for block in check.blocks
+            byIndex[block.id] := block
+        for e in p.events {
+            if e.up || (e.b.chosen && p.op=="disable")
+                continue
+            if !byIndex.Has(e.index)
+                this._TLFail()
+            actual := byIndex[e.index], wanted := e.b
+            if (actual.identity!=wanted.identity || actual.start+p.before!=wanted.start
+                || actual.finish+p.before!=wanted.finish || actual.count!=wanted.count || actual.mark!="")
+                this._TLFail()
+        }
+    }

@@ -41,7 +41,9 @@
             this._UpdateCodeMinimap()
     }
 
-    _ScheduleMinimapRefresh() {
+    _ScheduleMinimapRefresh(refreshTimeline := true) {
+        if refreshTimeline
+            this._ScheduleTimeline()
         if (!this._minimapVisible || this._closed)
             return
         this._minimapJob := ""
@@ -171,6 +173,7 @@
             return
         id := this._minimapIds[idx + 1]
         if (id != "" && id != 0) {
+            this._TimelineSelect(id)
             try this.MacroTreeViewCon.Modify(id, "Select")
             try this.MacroTreeViewCon.Modify(id, "Vis")
         }

@@ -8,7 +8,12 @@ SearchAllExecute(tableItem, Data, index) {
         WaitIfPaused(tableItem, index)
         if (tableItem.Items[index].Killed)
             return ""
+        probe := tableItem.HasOwnProp("TLProbe") ? tableItem.TLProbe : ""
+        if IsObject(probe)
+            stamp := probe.Now()
         coordinates := SearchAllOnce(tableItem, Data, index)
+        if IsObject(probe)
+            probe.Attempt(coordinates.Length,probe.Now()-stamp)
         if (tableItem.Items[index].Killed)
             return ""
         MySetGlobalArray(Data.AllSaveName, coordinates)

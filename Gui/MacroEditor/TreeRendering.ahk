@@ -23,7 +23,84 @@
         }
     }
 
+    ; 独立窗口打开和文本切回时按模板生成普通大宏。先验证全部命令，再公布模型，复杂结构沿用原建树流程。
+    _OpenPlainTree(raw, fromText := false) {
+        tree := this.MacroTreeViewCon
+        if this._sideMode || this.EditModeCon.Value!=1 || this._bpStr!="" || StrLen(raw)<50000
+            || (!fromText && tree._seq) || !tree.compactRows || tree.treeName!="MacroTree" || !(this.ui is XAMLHost)
+            return false
+        idBase := tree._seq
+        commands := fromText ? SplitMacro(raw) : StrSplit(raw,",")
+        if commands.Length<10000
+            return false
+        templates := Map(), table := "", codes := ""
+        roots := [], nodes := Map()
+        roots.Capacity := nodes.Capacity := commands.Length
+        for i,cmd in commands {
+            key := cmd, digits := ""
+            if !templates.Has(key) && templates.Count>=128 && RegExMatch(cmd,"^(间隔_|按键_[A-Za-z0-9]+_点击_)([0-9]+)\z",&duration)
+                key := duration[1], digits := duration[2]
+            if templates.Has(key)
+                row := templates[key]
+            else {
+                if templates.Count>=2048 || !RegExMatch(cmd,"^(间隔_[0-9]+|按键_[A-Za-z0-9]+_(点击_[0-9]+|按下|松开))\z")
+                    return false
+                translated := fromText ? cmd : GetLangCmd(cmd,1)
+                icon := tree._ResolveIcon(Trim(this.GetCmdIconStr(translated)))
+                row := MacroEditNode("n0",MySoftData.FormatCmdJoyDisplay(translated),icon)
+                row.evenCode := Chr(256+2*templates.Count)
+                row.oddCode := Chr(257+2*templates.Count)
+                templates[key] := row
+                if digits!="" {
+                    if !(SubStr(row.text,-StrLen(digits))==digits)
+                        return false
+                    row.stem := SubStr(row.text,1,-StrLen(digits))
+                }
+                loop 2 {
+                    data := tree._BuildCardXml(row,0,A_Index-1,true)
+                    if SubStr(data,1,3)!="n0|" || InStr(data,Chr(30))
+                        return false
+                    if digits!="" {
+                        if !(SubStr(data,-StrLen(digits))==digits)
+                            return false
+                        data := SubStr(data,1,-StrLen(digits))
+                    }
+                    table .= Chr(30) SubStr(data,4)
+                }
+            }
+            if digits=="" && row.HasOwnProp("stem")
+                return false
+            ; 仅继承初始标量值，可变子节点和位置必须独立。
+            id := "n" (idBase+i)
+            node := {base:row,id:id,siblingIndex:i,children:[]}
+            if digits!=""
+                node.text := row.stem digits
+            nodes[id] := node
+            roots.Push(node)
+            ; 每个模板用一个 >=256 的字符表示，后面可跟十进制时长。
+            codes .= ((i&1) ? row.evenCode : row.oddCode) digits
+        }
+        this.ResetDebugState()
+        this.ClearMultiSelection()
+        ; 先换入完整模型，再清空界面。跨进程调用等待期间不能暴露已拆除分支的旧树。
+        if fromText
+            tree._ReleaseBranches()
+        tree.nodes := nodes, tree.roots := roots, tree._seq := idBase+roots.Length
+        tree._hasDebugMarks := false
+        this.LastItemID := roots[-1].id
+        if fromText
+            this.ui.Update(tree.treeName,"ClearItems","")
+        if !tree.Visible
+            tree.Visible := true
+        this.ui.Update(tree.treeName,"MacroRowSeries",(idBase ? idBase ":" : "") codes table)
+        return true
+    }
+
     InitTreeView(MacroStr, collapseBranches := false, view := "") {
+        this._treeExport := ""
+        ; 树替换前先作废待执行的解析。否则发送新卡片时旧定时器可能抢先提交整份旧投影。
+        if this.HasOwnProp("_tlTick")
+            this._StopTimeline(false)
         this.ResetDebugState()
         this.ClearMultiSelection()
         this.MacroTreeViewCon.Visible := this.EditModeCon.Value == 1
@@ -31,7 +108,17 @@
         this.MacroTreeViewCon.Opt("-Redraw")
         this.MacroTreeViewCon.Delete()
         this.LastItemID := 0
+        leaves := Map(), tree := this.MacroTreeViewCon
         for cmdStr in cmdArr {
+            if leaves.Has(cmdStr) {
+                cached := leaves[cmdStr]
+                root := tree.AddRootLeaf(cached.text,cached.icon)
+                this.LastItemID := root
+                if collapseBranches
+                    this.TreeCollapse(root)
+                continue
+            }
+            sourceText := cmdStr
             ; 幂等迁移：历史版本曾把当前位置标记 → 写进宏串，这里统一清除让老配置自愈
             cmdStr := CmdStripCurPos(cmdStr)
             if (GetCommandKey(GetCmdOnlyText(StrSplit(cmdStr, "_", , 2)[1])) == "区块注释")
@@ -41,6 +128,9 @@
             root := this.MacroTreeViewCon.Add(displayStr, 0, iconStr)
             this.LastItemID := root
             this.TreeAddBranch(root, cmdStr)
+            if (cmdArr.Length>=512 && leaves.Count<2048 && !tree.nodes[root].children.Length
+                && RegExMatch(cmdStr,"^(按键|间隔|手柄|移动|增量移动)_"))
+                leaves[sourceText] := tree.nodes[root]
             if (collapseBranches)
                 this.TreeCollapse(root)
         }
@@ -50,8 +140,10 @@
         this._ApplyBreakpoints(this._bpStr)
         this.MacroTreeViewCon.Opt("+Redraw")
         ; 独立窗口首次显示后由引擎通知绘制缩略图。已打开的窗口和侧栏照常刷新。
-        if (this._sideMode || this.ui.wpfHwnd)
+        if (this._sideMode || this.ui.wpfHwnd) {
             this._UpdateCodeMinimap()
+            this._ScheduleTimeline()
+        }
     }
 
     RefreshTree(itemID) {
@@ -60,11 +152,10 @@
         CommandStr := tree.GetText(itemID)
         tree.Opt("-Redraw")
         try {
-            subItem := tree.GetChild(itemID)
-            while (subItem) {
-                tree.Delete(subItem)
-                subItem := tree.GetChild(itemID)
-            }
+            owner := tree.nodes[itemID]
+            for child in owner.children
+                tree._RemoveRecursive(child)
+            owner.children := []
             this.TreeAddBranch(itemID, CommandStr)
             ; 先恢复断点标记，再用更新后的分支生成卡片。
             this._ApplyBreakpoints(this._bpStr)
@@ -183,12 +274,22 @@
             return
 
         cmdArr := SplitMacro(CommandStr)
+        leaves := Map(), tree := this.MacroTreeViewCon
         for cmdStr in cmdArr {
+            if leaves.Has(cmdStr) {
+                cached := leaves[cmdStr]
+                tree.Add(cached.text, root, cached.icon)
+                continue
+            }
+            sourceText := cmdStr
             ; 幂等迁移：清除历史遗留在分支数据里的当前位置标记 →
             cmdStr := CmdStripCurPos(cmdStr)
             iconStr := this.GetCmdIconStr(cmdStr)
             displayStr := MySoftData.FormatCmdJoyDisplay(cmdStr)
             subRoot := this.MacroTreeViewCon.Add(displayStr, root, iconStr)
             this.TreeAddBranch(subRoot, cmdStr)
+            if (cmdArr.Length >= 512 && leaves.Count < 2048 && !tree.nodes[subRoot].children.Length
+                && RegExMatch(cmdStr,"^(按键|间隔|手柄|移动|增量移动)_"))
+                leaves[sourceText] := tree.nodes[subRoot]
         }
     }

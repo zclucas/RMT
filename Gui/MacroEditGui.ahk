@@ -42,12 +42,36 @@ class MacroEditGui {
     static Hotkeys := ["f5", "f6", "delete"]
 #Include MacroEditor\DebugShortcuts.ahk
 #Include MacroEditor\CodeMinimap.ahk
+#Include MacroEditor\Timeline\TimelineHost.ahk
+#Include MacroEditor\Timeline\TimelineParser.ahk
+#Include MacroEditor\Timeline\TimelineScopes.ahk
+#Include MacroEditor\Timeline\TimelineTransfer.ahk
+#Include MacroEditor\Timeline\TimelineBatch.ahk
+#Include MacroEditor\Timeline\TimelineClipboard.ahk
+#Include MacroEditor\Timeline\TimelineActions.ahk
+#Include MacroEditor\Timeline\TimelineSignals.ahk
+#Include MacroEditor\Timeline\TimelineSignalEdit.ahk
+#Include MacroEditor\Timeline\TimelineRecord.ahk
+#Include MacroEditor\Timeline\TimelineDebug.ahk
+#Include MacroEditor\Timeline\TimelineTools.ahk
+#Include MacroEditor\Timeline\TimelinePlan.ahk
+#Include MacroEditor\Timeline\TimelineCommit.ahk
 
     __new(reuseShared := false) {
         this.ParentTile := ""
         this.ui := ""                     ; XAMLHost 实例
         this._debugToolbar := ""
         this._minimapVisible := true
+        this._tlVisible := false
+        this._tlRevision := 0
+        this._tlJob := ""
+        this._tlEarly := ""
+        this._tlModel := ""
+        this._tlBusy := false
+        this._tlRecording := ""
+        this._tlRun := "", this._tlResults := "", this._tlDetail := false
+        this._tlDriving := false, this._tlPrompt := false, this._tlSliceRun := "", this._tlRemaining := "", this._tlPreviewId := 0
+        this._tlAuto := Map()
         this._closed := true
         this._dragEnabled := false        ; 原生 OnMessage 拖拽保持禁用（拖拽由引擎内实现）
         ; 命中测试/坐标换算都要查引擎，而鼠标事件回调本身运行在「引擎发给 AHK 的 send 消息」里，
@@ -144,6 +168,7 @@ class MacroEditGui {
         this.RecordMacroCon := ""
         this.DefaultFocusCon := ""
         ; §1 撤销/重做：快照栈（根宏串 + 树上全部命令 Data 深快照）
+        this._textHistoryHead := ""
         this._undoStack := []
         this._redoStack := []
         this._undoBatch := 0             ; >0 时 _PushUndo 静默（内部批量组合操作只记一次）
@@ -191,6 +216,7 @@ class MacroEditGui {
         ; XAML 窗口不支持隐藏复用：已打开的实例先关掉再重建
         if (IsObject(this.ui) && !this._closed)
             this._CloseWindow()
+        this._TLResetPaths()
         this.WindowBindingContext := windowBindingContext
         ; 主题/快捷键同款：内容在 _BuildAndShow 里 Show 前填充（入队），LoadedHwnd 时一次刷入
         this._topOn := false
@@ -214,7 +240,12 @@ class MacroEditGui {
 
         UIControls.RecordToggle := this.RecordMacroCon
         MainSoftData.MacroEditGui := this
-        this.ui.RunEditorRefresh(ObjBindMethod(this, "InitGuiMenu"))
+        ; 初始菜单和按钮已随首包发送。仅真实窗口被系统置顶时需要修正。
+        if this.Hwnd() && (DllCall("user32\GetWindowLongW", "Ptr", this.Hwnd(), "Int", -20, "UInt") & 0x8) {
+            this._topOn := true
+            try this.ToolMenu.Check(GetLang("窗口置顶"))
+            this._SyncFoldToggle("BtnTopMost", true)
+        }
     }
 
     Hwnd() {
@@ -235,7 +266,30 @@ class MacroEditGui {
         ShowCmdVideoNotice(this.ui)
     }
 
+    ; 独立窗口每次重新建树。关闭后保留适配器给收尾回调，释放它引用的大宏和历史。
+    _ReleaseEditorData() {
+        if this._sideMode || !IsObject(this.MacroTreeViewCon)
+            return
+        tree := this.MacroTreeViewCon
+        tree._ReleaseBranches()
+        tree.nodes := Map(), tree.roots := []
+        this._undoStack := [], this._redoStack := []
+        this._treeExport := "", this._cleanSnapshot := "", this._textHistoryHead := ""
+    }
+
+    _CloseEditorWindow(id,state,ctrl,event) {
+        ; 主动关窗已由 _CloseWindow 负责清理。释放长树期间可能收到异步 Closing，
+        ; 此时不能再次清空正在析构的节点数组。
+        if !this._closed && IsObject(this.ui) && this.ui.id==id
+            this.OnWindowClosing(state,ctrl,event)
+    }
+
     OnWindowClosing(state, ctrl, event) {
+        this._closed := true
+        this._TLDAbort()
+        this._tlResults := ""
+        this._TLRecordClose()
+        this._StopTimeline()
         ItemMacroEditors.Release(this)
         MacroDebugHotkeys.Detach(this)
         OnMessage(0x0201, this._lbtnHandler, 0)
@@ -251,9 +305,9 @@ class MacroEditGui {
             this._debugToolbar.Hide()
         this._debugToolbar := ""
         this._minimapJob := ""
+        this._ReleaseEditorData()
         this.ui := ""
         this.Gui := ""
-        this._closed := true
     }
 
     OnCancelClick(state, ctrl, event) {
@@ -271,7 +325,7 @@ class MacroEditGui {
     ; InitMacroText / 模式切换 / 撤销重放都会程序化写值，抑制标志要靠定时器消抖才能覆盖，
     ; 比对快照则天然正确——写回的内容等于快照就不算改动。
     _OnMacroTextChanged(state, ctrl, event) {
-        if (this.EditModeCon.Value != 2 || !IsObject(this.MacroEditTextCon))
+        if (this._dirty || this.EditModeCon.Value != 2 || !IsObject(this.MacroEditTextCon))
             return
         if (this.MacroEditTextCon.Value == this._cleanSnapshot)
             return
@@ -323,7 +377,12 @@ class MacroEditGui {
     }
 
     _CloseWindow() {
+        hadSession := IsObject(this._tlRun)
         ItemMacroEditors.Release(this)
+        this._TLDAbort()
+        this._tlResults := ""
+        this._TLRecordClose()
+        this._StopTimeline()
         this._minimapJob := ""
         this._closed := true
         if (IsObject(this._debugToolbar))
@@ -343,7 +402,8 @@ class MacroEditGui {
             this.MacroTreeViewCon._suppressRender := false
         ; V4：调试进行中关窗 = 终止调试。只清 hook.active 不够——ContinueRun/StepOut 的
         ; 同步循环仍在逐条真实执行指令（键鼠仍在动）。Kill 停真实执行 + 复位全部调试态。
-        KillSingleTableMacro(MySoftData.SpecialTableItem)
+        if !hadSession
+            KillSingleTableMacro(MySoftData.SpecialTableItem)
         this.ResetDebugState()
         ; 关窗时清全局调试钩子 active 标志：DebugHook 是全局对象、不随窗口销毁清零；
         ; 若在 DoDebugStep 激活(active:=true) 与复位之间进程被杀/异常退出，会残留 active=true →
@@ -356,11 +416,16 @@ class MacroEditGui {
         this._dirty := false
         ToolTip()
         this._debugToolbar := ""
+        this._ReleaseEditorData()
         this.ui := ""
         this.Gui := ""
     }
 
     _HideWindow() {
+        this._TLDAbort()
+        this._tlResults := ""
+        this._TLRecordClose()
+        this._StopTimeline()
         if (IsObject(this._debugToolbar))
             this._debugToolbar.Hide()
         if (IsObject(this.ui))
@@ -385,33 +450,32 @@ class MacroEditGui {
                     this.ToolMenu.Check(GetLang("宏监视器"))
             }
         }
-        try {
-            if (this.Hwnd()) {
-                exStyle := DllCall("user32\GetWindowLongW", "Ptr", this.Hwnd(), "Int", -20, "UInt") ; GWL_EXSTYLE = -20
-                if (exStyle & 0x00000008) {
-                    this._topOn := true
-                    this.ToolMenu.Check(GetLang("窗口置顶"))
-                }
-            }
-        }
         ; RecordTog 新建时默认未选中，无需跨进程查询。
         this._SyncFoldToggle("BtnRecord", false)
         this._SyncFoldToggle("BtnTopMost", this._topOn)
     }
 
     Init(MacroStr, ShowSaveBtn) {
-        MacroStr := GetLangMacro(MacroStr, 1)
         this.ShowSaveBtn := ShowSaveBtn
         this.SubMacroLastIndex := 0
+        this._treeExport := ""
         ; 打开新宏：清空上一份宏的撤销/重做栈
+        this._textHistoryHead := ""
         this._undoStack := []
         this._redoStack := []
         this._undoBatch := 0
         this.SaveBtnCtrl.Visible := false
         ; 新节点默认展开，首帧直接渲染最终状态，避免先折叠再重建整棵树。
         this._allExpanded := true
-        this.InitTreeView(MacroStr)
-        this.InitMacroText(MacroStr)
+        if !this._OpenPlainTree(MacroStr) {
+            MacroStr := GetLangMacro(MacroStr, 1)
+            this.InitTreeView(MacroStr)
+        }
+        ; 首次打开默认显示逻辑树。进入文本模式时再按当前树生成正文，避免首包重复发送整份宏。
+        if this.EditModeCon.Value==2
+            this.InitMacroText(MacroStr)
+        else
+            this._cleanSnapshot := ""
 
         this.ClearMultiSelection()
         this.CurItemID := 0
@@ -443,8 +507,8 @@ class MacroEditGui {
             this._DeleteSingleCmd(last)
             return
         }
-        this._PushUndo()
-        MacroStr := this.GetMacroStr()
+        snap := this._PushUndo(false)
+        MacroStr := IsObject(snap) ? snap.root : this.GetMacroStr()
         cmdArr := SplitMacro(MacroStr)
         if (cmdArr.Length > 0)
             cmdArr.Pop()
@@ -488,6 +552,7 @@ class MacroEditGui {
         this.ResetDebugState()
         this.ClearMultiSelection()
         this.CurItemID := this.LastItemID := 0
+        this._treeExport := ""
         this.MacroTreeViewCon.Delete()
         if (IsObject(this.MacroEditTextCon))
             this.MacroEditTextCon.Value := ""
@@ -511,29 +576,49 @@ class MacroEditGui {
         ; 读取文本/重建树前先登记，避免回调重入时重复清空、追加节点。
         if (this._appliedEditMode == mode)
             return
+        ; 长文本查询失败时保留当前视图和正文，允许再次切换。
+        previous := this._appliedEditMode
         this._appliedEditMode := mode
+        try MacroStr := this.GetMacroStr()
+        catch as err {
+            this._appliedEditMode := previous
+            this.EditModeCon.Value := previous
+            this._SyncModeSeg(previous)
+            throw err
+        }
+        ; 切回树时由 InitTreeView 在新树就绪后调度，避免读取长文本期间先解析旧树。
+        this._SyncTimelineMode(false)
         if (!this.HasOwnProp("_feedbackEditMode") || this._feedbackEditMode != mode) {
             FeedbackDiagnostics.Edit("切换" (mode == 1 ? "逻辑树" : "文本") "模式")
             this._feedbackEditMode := mode
         }
-        MacroStr := this.GetMacroStr()
         this.MacroTreeViewCon.Visible := this.EditModeCon.Value == 1
         this.MacroEditTextCon.Visible := this.EditModeCon.Value == 2
 
         if (this.EditModeCon.Value == 1) {
-            this.InitTreeView(MacroStr)
+            ; 仅复用本次从树导出的原文。文本模式的撤销、清空也会改变 _cleanSnapshot。
+            if (this.HasOwnProp("_treeExport") && this._treeExport != "" && MacroStr == this._treeExport)
+                || this._OpenPlainTree(MacroStr,true) {
+                this._UpdateCodeMinimap()
+                this._ScheduleTimeline()
+            } else
+                this.InitTreeView(MacroStr)
+            this._treeExport := ""
         }
         else if (this.EditModeCon.Value == 2) {
             if (IsObject(this._debugToolbar))
                 this._debugToolbar.Hide()
             this.ResetDebugState()                  ; V6：树已隐藏，悬挂的调试态会继续驱动不可见树 → 切换即终止调试
             this.InitMacroText(MacroStr)
+            this._treeExport := StrLen(MacroStr) >= 50000 ? this._cleanSnapshot : ""
         }
         this.ui.Update("BtnDebugToolbar", "IsEnabled", this.EditModeCon.Value == 1 ? "True" : "False")
         this._SyncModeSeg(this.EditModeCon.Value)
     }
 
     OnClickRecordTog(*) {
+        if (this._tlVisible && IsObject(this.ui))
+            this.ui.Update("MacroTimeline","TL_CANCEL","1")
         UIControls.RecordToggle := this.RecordMacroCon
         MainSoftData.MacroEditGui := this
         OnClickToolRecordMacro(true)

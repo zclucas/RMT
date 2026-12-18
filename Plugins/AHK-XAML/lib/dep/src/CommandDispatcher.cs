@@ -34,6 +34,40 @@ using DocumentFormat.OpenXml.Wordprocessing;
 #endif
 public partial class AhkWpfEngine
 {
+    // Cache one alpha-blended CUR with a central hotspot and a contrasting outline.
+    private System.Windows.Input.Cursor rotateCursor;
+    private System.Windows.Input.Cursor GetRotateCursor()
+    {
+        if (rotateCursor != null) return rotateCursor;
+        var glyph = FindControlByPath("ImageRotateGlyph") as System.Windows.Shapes.Path;
+        if (glyph == null || glyph.Data == null) return System.Windows.Input.Cursors.Hand;
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            dc.PushTransform(new ScaleTransform(1.6, 1.6));
+            dc.DrawGeometry(Brushes.White, new Pen(Brushes.White, 1.8), glyph.Data);
+            dc.DrawGeometry(Brushes.Black, null, glyph.Data);
+            dc.Pop();
+        }
+        var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(32, 32, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        var png = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+        using (var stream = new System.IO.MemoryStream())
+        using (var writer = new System.IO.BinaryWriter(stream))
+        {
+            stream.Position = 22;
+            png.Save(stream);
+            stream.Position = 0;
+            writer.Write(new byte[] { 0,0, 2,0, 1,0, 32,32, 0,0, 16,0, 16,0 });
+            writer.Write((int)stream.Length - 22);
+            writer.Write(22);
+            stream.Position = 0;
+            rotateCursor = new System.Windows.Input.Cursor(stream, true);
+            return rotateCursor;
+        }
+    }
+
     // 三个区域共享窗口级图标缓存。后台只读本地文件、解码并冻结位图，控件只在 UI 线程更新。
     readonly System.Collections.Generic.Dictionary<string, ImageSource> macroIcons =
         new System.Collections.Generic.Dictionary<string, ImageSource>(StringComparer.OrdinalIgnoreCase);
@@ -277,7 +311,7 @@ public partial class AhkWpfEngine
         if (depth > 0)
         {
             panel.Children.Add(MacroSlot());
-            for (int i = 1; i < depth; i++) panel.Children.Add(MacroGuide(false, false));
+            for (int i = 1; i < depth; i++) panel.Children.Add((state & 16) != 0 ? (UIElement)MacroSlot() : MacroGuide(false, false));
         }
         if ((state & 3) != 0)
         {
@@ -1028,26 +1062,44 @@ public partial class AhkWpfEngine
             btn.Background = brush;
     }
 
-    // 保留真实 ListBoxItem 和 Tag，滚动、拖放、增删仍使用完整的逻辑顺序。
-    // 只有进入虚拟化面板的测量范围，或脚本按名字访问时才解析卡片。
+    // 列表只保存指令数据。WPF 虚拟化面板按视口创建 ListBoxItem 和卡片宿主。
     readonly System.Collections.Generic.HashSet<DeferredCard> realizedCards = new System.Collections.Generic.HashSet<DeferredCard>();
     readonly System.Collections.Generic.Stack<CardBorder> freeRows = new System.Collections.Generic.Stack<CardBorder>();
     readonly System.Collections.Generic.Dictionary<string, DeferredCard> cardsById =
         new System.Collections.Generic.Dictionary<string, DeferredCard>(StringComparer.Ordinal);
 
-    sealed class DeferredCard : Decorator
+    sealed class DeferredCard
     {
-        public string Payload;
+        public string Tag, Payload;
         public string[] Ids;
         public AhkWpfEngine Owner;
+        public ListBox List;
         public bool KeepAlive;
-        public Size? Placeholder;
+        public UIElement Child;
         public System.Collections.Generic.Dictionary<string, string> Updates;
+        public override string ToString() { return Tag; }
+    }
+
+    public sealed class MacroCardPresenter : Decorator
+    {
+        public MacroCardPresenter()
+        {
+            DataContextChanged += (sender, args) => { Child = null; InvalidateMeasure(); };
+        }
 
         protected override Size MeasureOverride(Size constraint)
         {
-            if (Placeholder.HasValue) return Placeholder.Value;
-            if (Owner != null && Child == null) Owner.BuildCard(this);
+            var card = DataContext as DeferredCard;
+            if (card == null || card.Owner == null) return new Size();
+            var container = ItemsControl.ContainerFromElement(card.List, this) as ListBoxItem;
+            if (container != null) container.Tag = card.Tag;
+            if (card.Child == null) card.Owner.BuildCard(card);
+            if (Child != card.Child && card.Child != null)
+            {
+                var old = VisualTreeHelper.GetParent(card.Child) as MacroCardPresenter;
+                if (old != null) old.Child = null;
+                Child = card.Child;
+            }
             return base.MeasureOverride(constraint);
         }
     }
@@ -1071,15 +1123,168 @@ public partial class AhkWpfEngine
         return true;
     }
 
+    // WPF 通过 IList 随机取行。初始只存紧凑正文，访问、预取或按 ID 修改时才生成卡片。
+    // 结构变化前固定原始 ID，后续位置由同一个可观察集合维护。
+    sealed class MacroRows : System.Collections.IList, System.Collections.Specialized.INotifyCollectionChanged
+    {
+        readonly AhkWpfEngine owner;
+        readonly ListBox list;
+        readonly System.Collections.Generic.List<object> rows = new System.Collections.Generic.List<object>();
+        System.Collections.ObjectModel.ObservableCollection<object> edited;
+        public event System.Collections.Specialized.NotifyCollectionChangedEventHandler CollectionChanged;
+
+        readonly long idBase;
+        public MacroRows(AhkWpfEngine owner, ListBox list, long idBase=0) { this.owner=owner; this.list=list; this.idBase=idBase; }
+        public void SeedCard(object card) { rows.Add(card); }
+        public void Seed(string payload) { rows.Add(payload); }
+        public object this[int index] {
+            get {
+                if (edited!=null) return edited[index];
+                var payload=rows[index] as string;
+                if (payload!=null) {
+                    string id="n"+(idBase+index+1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    rows[index]=owner.cardsById[id]=new DeferredCard { Owner=owner, List=list, Tag=id, Payload=payload };
+                }
+                return rows[index];
+            }
+            set { throw new NotSupportedException(); }
+        }
+        public DeferredCard Find(string id) {
+            long n;
+            if (edited!=null || id.Length<2 || id[0]!='n' || !long.TryParse(id.Substring(1),out n) || n<=idBase || n-idBase>rows.Count) return null;
+            var card=(DeferredCard)this[(int)(n-idBase-1)];
+            return card.Tag==id ? card : null;
+        }
+        public System.Collections.IList Edit() {
+            if (edited!=null) return edited;
+            var all=new System.Collections.ObjectModel.ObservableCollection<object>(this.Cast<object>());
+            rows.Clear();
+            all.CollectionChanged+=(sender,args)=>{
+                var handler=CollectionChanged;
+                if(handler!=null)handler(this,args);
+            };
+            return edited=all;
+        }
+        public int Count {get{return edited==null?rows.Count:edited.Count;}}
+        public int IndexOf(object value) {return edited==null?rows.IndexOf(value):edited.IndexOf(value);}
+        public bool Contains(object value) {return IndexOf(value)>=0;}
+        public System.Collections.IEnumerator GetEnumerator() {for(int i=0;i<Count;i++)yield return this[i];}
+        public void CopyTo(Array dest,int at) {for(int i=0;i<Count;i++)dest.SetValue(this[i],at+i);}
+        public bool IsReadOnly {get{return true;}}
+        public bool IsFixedSize {get{return false;}}
+        public bool IsSynchronized {get{return false;}}
+        public object SyncRoot {get{return this;}}
+        public int Add(object value) {throw new NotSupportedException();}
+        public void Insert(int index,object value) {throw new NotSupportedException();}
+        public void Remove(object value) {throw new NotSupportedException();}
+        public void RemoveAt(int index) {throw new NotSupportedException();}
+        public void Clear() {throw new NotSupportedException();}
+    }
+    MacroRows pendingMacroRows;
+    MacroRows initialMacroRows;
+    static System.Collections.IList MutableItems(ItemsControl list)
+    {
+        var rows = list.ItemsSource as MacroRows;
+        return rows != null ? rows.Edit() : list.Items;
+    }
+
+    // 长宏追加、删尾和撤销时保留未变的行，避免 TextBox 重新排版整份正文。
+    static void SetMacroText(System.Windows.Controls.TextBox box, string value)
+    {
+        string old = box.Text;
+        if (old == value) return;
+        int shared = Math.Min(old.Length, value.Length);
+        if (shared >= 50000 && Math.Abs(old.Length - value.Length) < 8192)
+        {
+            int start = 0;
+            while (start < shared && old[start] == value[start]) start++;
+            if (shared - start < 8192)
+            {
+                // 从整行边界替换，避免截断 CRLF、代理对或组合字符。
+                start = old.LastIndexOf('\n', start - 1) + 1;
+                if (shared - start < 8192)
+                {
+                    int caret = box.CaretIndex;
+                    box.Select(start, old.Length - start);
+                    box.SelectedText = value.Substring(start);
+                    box.Select(Math.Min(caret, value.Length), 0);
+                    if (box.Text == value) return;
+                }
+            }
+        }
+        box.Text = value;
+    }
+
+    // Codes begin at U+0100. Rebuilt trees prefix both row and timeline sequences
+    // with the last allocated node number so delayed events cannot target new rows.
+    internal static int SeriesStart(string packet, int start, int end, out long idBase)
+    {
+        idBase=0;
+        if (start>=end || packet[start]>='\u0100') return start;
+        int colon=packet.IndexOf(':',start,end-start);
+        if (colon<=start || colon-start>10 ||
+            !long.TryParse(packet.Substring(start,colon-start),System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture,out idBase)) return -1;
+        return colon+1;
+    }
+
+    void LoadMacroSeries(ListBox list, string data)
+    {
+        string[] fields = data.Split((char)30);
+        string sequence = fields[0];
+        if (list.Items.Count != 0 || fields.Length < 2) throw new FormatException("Invalid initial macro rows");
+        for (int i=1; i<fields.Length; i++) fields[i] = fields[i].Replace("&amp;", "&");
+        long idBase;
+        int first=SeriesStart(sequence,0,sequence.Length,out idBase);
+        if (first<0 || first>=sequence.Length) throw new FormatException("Invalid macro row sequence");
+        var rows = new MacroRows(this,list,idBase);
+        for (int i=first; i<sequence.Length;)
+        {
+            int template = sequence[i++] - 255;
+            if (template<1 || template>=fields.Length) throw new FormatException("Invalid macro template");
+            int start = i;
+            while (i<sequence.Length && sequence[i]>='0' && sequence[i]<='9') i++;
+            string payload = fields[template];
+            if (i>start) payload += sequence.Substring(start,i-start);
+            rows.Seed(payload);
+        }
+        initialMacroRows = rows;
+        list.ItemTemplate = new DataTemplate { VisualTree = new FrameworkElementFactory(typeof(MacroCardPresenter)) };
+        list.ItemsSource = rows;
+    }
+
     void QueueCard(ListBox list, string id, string[] ids, string payload, int index)
     {
-        var card = new DeferredCard { Owner = this, Ids = ids, Payload = payload };
-        var item = new ListBoxItem { Tag = id, Content = card, Background = Brushes.Transparent,
-            BorderThickness = new Thickness(0), Padding = new Thickness(0), Margin = new Thickness(0),
-            HorizontalContentAlignment = HorizontalAlignment.Stretch };
-        foreach (string key in ids) cardsById[key] = card;
-        if (index < 0 || index >= list.Items.Count) list.Items.Add(item);
-        else list.Items.Insert(index, item);
+        if (list.ItemTemplate == null)
+            list.ItemTemplate = new DataTemplate { VisualTree = new FrameworkElementFactory(typeof(MacroCardPresenter)) };
+        var item = new DeferredCard { Owner = this, List = list, Ids = ids, Payload = payload, Tag = id };
+        foreach (string key in ids) cardsById[key] = item;
+        if (pendingMacroRows != null && list.Name == "MacroTree" && index < 0)
+        {
+            pendingMacroRows.SeedCard(item);
+            return;
+        }
+        var items = MutableItems(list);
+        if (index < 0 || index >= items.Count) items.Add(item);
+        else items.Insert(index, item);
+    }
+
+    // Applying keyboard focus can synchronously initialize the input stack. Wait for the
+    // first rendered frame and an active window, and never displace a user-selected control.
+    ListBox openingTreeFocus;
+    void FocusOpeningTree(object sender, EventArgs args)
+    {
+        var tree = openingTreeFocus;
+        if (tree == null) return;
+        if (!win.IsActive) {
+            win.Activated -= FocusOpeningTree;
+            win.Activated += FocusOpeningTree;
+            return;
+        }
+        win.Activated -= FocusOpeningTree;
+        openingTreeFocus = null;
+        if (tree.IsVisible && tree.IsEnabled && (!win.IsKeyboardFocusWithin || win.IsKeyboardFocused))
+            tree.Focus();
     }
 
     // 预取只覆盖相邻行。滚动后丢弃旧位置的队列，按新视口重新排队。
@@ -1107,7 +1312,7 @@ public partial class AhkWpfEngine
             if (!tree.IsVisible || !tree.IsLoaded || cardsById.Count == 0) return;
             var panel = BridgeUtil.FindVisualChild<VirtualizingStackPanel>(tree);
             if (panel == null || panel.Children.Count == 0) return;
-            // 自带 ListBoxItem 的行移出视口后仍可能保持 Loaded。按实际坐标找可见行，
+            // 按实际坐标找可见行，
             // 不能把跳转前后两个位置之间的所有行都算进预取范围。
             int first = -1, last = -1;
             foreach (UIElement child in panel.Children)
@@ -1121,17 +1326,14 @@ public partial class AhkWpfEngine
                 if (first < 0 || index < first) first = index;
                 if (last < index) last = index;
                 var card = item.Content as DeferredCard;
-                if (card == null) continue;
-                nearby.Add(card);
-                if (card.Placeholder.HasValue) BuildCard(card);
+                if (card != null) nearby.Add(card);
             }
             if (first < 0) return;
             int rows = last - first + 1;
             Action<int> add = index =>
             {
                 if (index < 0 || index >= tree.Items.Count) return;
-                var item = tree.Items[index] as ListBoxItem;
-                var card = item == null ? null : item.Content as DeferredCard;
+                var card = tree.Items[index] as DeferredCard;
                 if (card == null || card.Owner == null) return;
                 nearby.Add(card);
                 if (card.Child == null) queue.Enqueue(card);
@@ -1179,7 +1381,8 @@ public partial class AhkWpfEngine
 
     void ForgetCard(DeferredCard card)
     {
-        foreach (string key in card.Ids)
+        if (card.Ids == null) cardsById.Remove(card.Tag);
+        else foreach (string key in card.Ids)
         {
             DeferredCard current;
             if (cardsById.TryGetValue(key, out current) && current == card) cardsById.Remove(key);
@@ -1187,7 +1390,9 @@ public partial class AhkWpfEngine
         realizedCards.Remove(card);
         card.Updates = null;
         card.Owner = null;
+        card.List = null;
         card.Payload = null;
+        if (card.Child != null) UnregisterNamesRecursive(card.Child);
     }
 
     // 列表项始终留在逻辑树中，离开缓存区后只释放可视内容。
@@ -1195,9 +1400,14 @@ public partial class AhkWpfEngine
     void ReleaseCard(DeferredCard card)
     {
         if (card.Owner == null || card.Child == null || card.KeepAlive
-            || card.IsKeyboardFocusWithin || card.IsMouseCaptureWithin || _tdArmed || _tdActive) return;
+            || card.Child.IsKeyboardFocusWithin || card.Child.IsMouseCaptureWithin || _tdArmed || _tdActive) return;
         var body = card.Child;
-        if (card.IsLoaded && card.DesiredSize.Height > 0) card.Placeholder = card.DesiredSize;
+        var presenter = VisualTreeHelper.GetParent(body) as MacroCardPresenter;
+        if (presenter != null)
+        {
+            if (presenter.IsLoaded) return;
+            presenter.Child = null;
+        }
         _controlCache.Clear();
         UnregisterNamesRecursive(body);
         card.Child = null;
@@ -1216,7 +1426,6 @@ public partial class AhkWpfEngine
     {
         if (card.Owner == null || card.Child != null || !realizedCards.Add(card)) return;
         string payload = card.Payload;
-        card.Placeholder = null;
         try
         {
             FrameworkElement body;
@@ -1229,7 +1438,7 @@ public partial class AhkWpfEngine
             else
             {
                 var row = freeRows.Count > 0 && IsPlainRow(payload) ? freeRows.Pop() : new CardBorder();
-                row.Name = "CardBd_" + card.Ids[0];
+                row.Name = "CardBd_" + (card.Ids == null ? card.Tag : card.Ids[0]);
                 BuildMacroRow(row, payload);
                 body = row;
             }
@@ -1241,19 +1450,19 @@ public partial class AhkWpfEngine
         }
         catch (Exception ex)
         {
-            LogLine("error", "Engine:Command", "MacroTree " + card.Ids[0] + ": " + ex.Message);
+            LogLine("error", "Engine:Command", "MacroTree " + (card.Ids == null ? card.Tag : card.Ids[0]) + ": " + ex.Message);
         }
     }
 
     DeferredCard CardForName(string name)
     {
-        if (cardsById.Count == 0) return null;
+        if (initialMacroRows == null && cardsById.Count == 0) return null;
         int split = name.IndexOf("_n", StringComparison.Ordinal);
         if (split < 0) return null;
         int end = name.IndexOf('_', split + 1);
         string id = end < 0 ? name.Substring(split + 1) : name.Substring(split + 1, end - split - 1);
         DeferredCard card;
-        return cardsById.TryGetValue(id, out card) ? card : null;
+        return cardsById.TryGetValue(id, out card) ? card : initialMacroRows == null ? null : initialMacroRows.Find(id);
     }
 
     void EnsureCard(string name)
@@ -2218,6 +2427,14 @@ public partial class AhkWpfEngine
                 {
                     SetMacroCommands((MenuItem)ctrl, parts[2]);
                 }
+                else if (parts[1].StartsWith("TL_", StringComparison.Ordinal) && ctrl is Border && parts.Length > 2)
+                {
+                    TimelineHost.Dispatch((Border)ctrl, parts[1], parts[2],
+                        value => SendToAhkAsync("EVENT|" + winId + "|MacroTimeline|TimelinePick|" + BridgeUtil.LengthPrefix(value)));
+                    var timeline=((Border)ctrl).Child as TimelineHost;
+                    if(timeline!=null && parts[1]=="TL_RESET")
+                        timeline.TreeAt=point=>TimelineTreeHit(timeline.Canvas,point);
+                }
                 else if (parts[1] == "MacroPreview" && ctrl is ListBox)
                 {
                     SetMacroPreview((ListBox)ctrl, parts[2]);
@@ -2228,6 +2445,41 @@ public partial class AhkWpfEngine
                     rowFont = new System.Windows.Media.FontFamily(assets[0]);
                     rowIcons.Clear();
                     for (int i = 1; i + 1 < assets.Length; i += 2) rowIcons[assets[i]] = assets[i + 1];
+                }
+                else if (parts[1] == "MacroRowSeries" && ctrl is ListBox && parts[0] == "MacroTree")
+                {
+                    _controlCache.Clear();
+                    LoadMacroSeries((ListBox)ctrl, parts[2]);
+                }
+                else if (parts[1] == "BeginMacroRows" && ctrl is ListBox && parts[0] == "MacroTree")
+                {
+                    pendingMacroRows = new MacroRows(this, (ListBox)ctrl);
+                }
+                else if (parts[1] == "EndMacroRows" && ctrl is ListBox && parts[0] == "MacroTree")
+                {
+                    var rows = pendingMacroRows;
+                    pendingMacroRows = null;
+                    if (rows != null) ((ListBox)ctrl).ItemsSource = rows;
+                }
+                else if (parts[1] == "MacroRows" && ctrl is ListBox && parts[0] == "MacroTree")
+                {
+                    _controlCache.Clear();
+                    var templates = new System.Collections.Generic.List<string>();
+                    foreach (string record in parts[2].Split((char)30))
+                    {
+                        int cut = record.IndexOf('|');
+                        if (cut < 1) throw new FormatException("Invalid macro row id");
+                        string id = record.Substring(0, cut), payload = record.Substring(cut + 1);
+                        int template;
+                        if (int.TryParse(payload, out template))
+                            payload = templates[template - 1];
+                        else
+                        {
+                            payload = payload.Replace("&amp;", "&");
+                            templates.Add(payload);
+                        }
+                        QueueCard((ListBox)ctrl, id, new[] { id }, payload, -1);
+                    }
                 }
                 else if (parts[1] == "MacroRow" && ctrl is ListBox && parts[0] == "MacroTree")
                 {
@@ -2254,7 +2506,7 @@ public partial class AhkWpfEngine
 
                         if (ctrl is ItemsControl)
                         {
-                            ((ItemsControl)ctrl).Items.Add(element);
+                            MutableItems((ItemsControl)ctrl).Add(element);
                         }
                         else if (ctrl is System.Windows.Controls.Panel)
                         {
@@ -2328,7 +2580,7 @@ public partial class AhkWpfEngine
                             regNames(element);
                             if (insertIdx < 0) insertIdx = 0;
                             if (insertIdx > ((ItemsControl)ctrl).Items.Count) insertIdx = ((ItemsControl)ctrl).Items.Count;
-                            ((ItemsControl)ctrl).Items.Insert(insertIdx, element);
+                            MutableItems((ItemsControl)ctrl).Insert(insertIdx, element);
                             // 与 AddXamlItem 一致：插入的子树按当前档位补一次缩放。
                             var insertedElement = element as FrameworkElement;
                             if (insertedElement != null) ApplyUiMetricsTo(insertedElement);
@@ -2500,11 +2752,12 @@ public partial class AhkWpfEngine
                     }
                     if (toRemove != null)
                     {
-                        if (toRemove is DependencyObject)
+                        if (toRemove is DeferredCard) ForgetCard((DeferredCard)toRemove);
+                        else if (toRemove is DependencyObject)
                         {
                             try { UnregisterNamesRecursive((DependencyObject)toRemove); } catch { }
                         }
-                        try { itemsControl.Items.Remove(toRemove); } catch { }
+                        try { MutableItems(itemsControl).Remove(toRemove); } catch { }
                     }
                 }
                 else if (parts[1] == "ClearItems")
@@ -2516,17 +2769,27 @@ public partial class AhkWpfEngine
                         var itemsList = new System.Collections.Generic.List<object>();
                         try
                         {
-                            foreach (var item in ic.Items) itemsList.Add(item);
+                            if (ic.Name == "MacroTree" && pendingMacroRows != null)
+                            {
+                                pendingMacroRows = null;
+                                itemsList.AddRange(cardsById.Values.Distinct());
+                            }
+                            if (ic.ItemsSource is MacroRows) {
+                                initialMacroRows = null;
+                                itemsList.AddRange(cardsById.Values.Distinct());
+                            } else foreach (var item in ic.Items) itemsList.Add(item);
                         }
                         catch { }
                         foreach (var item in itemsList)
                         {
-                            if (item is DependencyObject)
+                            if (item is DeferredCard) ForgetCard((DeferredCard)item);
+                            else if (item is DependencyObject)
                             {
                                 try { UnregisterNamesRecursive((DependencyObject)item); } catch { }
                             }
                         }
-                        try { ic.Items.Clear(); } catch { }
+                        if (ic.ItemsSource is MacroRows) ic.ItemsSource = null;
+                        else try { ic.Items.Clear(); } catch { }
                     }
                     else if (ctrl is System.Windows.Controls.Panel)
                     {
@@ -4701,6 +4964,49 @@ public partial class AhkWpfEngine
                         }
                     }
                 }
+                else if (parts[1] == "CaptionCaret" && ctrl is TextBox)
+                {
+                    var input = (TextBox)ctrl;
+                    var coords = parts[2].Split(',');
+                    var culture = System.Globalization.CultureInfo.InvariantCulture;
+                    input.UpdateLayout();
+                    var point = new Point(double.Parse(coords[0], culture), double.Parse(coords[1], culture));
+                    int at = input.GetCharacterIndexFromPoint(point, true);
+                    input.CaretIndex = at < 0 ? input.Text.Length : at;
+                }
+                else if (parts[1] == "CaptionPose" && ctrl is FrameworkElement)
+                {
+                    // The selection and the inline editor share an image-pixel origin and pivot.
+                    var target = (FrameworkElement)ctrl;
+                    var fields = parts[2].Split(',');
+                    var culture = System.Globalization.CultureInfo.InvariantCulture;
+                    double x = double.Parse(fields[0], culture), y = double.Parse(fields[1], culture);
+                    double w = double.Parse(fields[2], culture), h = double.Parse(fields[3], culture);
+                    double angle = double.Parse(fields[4], culture);
+                    Canvas.SetLeft(target, x);
+                    Canvas.SetTop(target, y);
+                    // During corner drags reuse the original bitmap until the new font size is committed.
+                    if (fields.Length == 6)
+                    {
+                        double scale = double.Parse(fields[5], culture);
+                        var matrix = System.Windows.Media.Matrix.Identity;
+                        matrix.Scale(scale, scale);
+                        matrix.RotateAt(angle, w/2, h/2);
+                        target.RenderTransform = new MatrixTransform(matrix);
+                    }
+                    else
+                        target.RenderTransform = new RotateTransform(angle, w/2, h/2);
+                    var input = target as TextBox;
+                    if (input != null)
+                    {
+                        input.FontSize = double.Parse(fields[5], culture);
+                        input.Width = w;
+                        input.Height = h;
+                        var color = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#" + fields[6].Trim(' ', '#'));
+                        input.Foreground = new SolidColorBrush(color);
+                        input.CaretBrush = input.Foreground;
+                    }
+                }
                 else if (parts[1] == "SetPosition" && ctrl is UIElement)
                 {
                     var coords = parts[2].Split(',');
@@ -4771,6 +5077,11 @@ public partial class AhkWpfEngine
                     if (parts[1] == "Grid.Row") Grid.SetRow((UIElement)ctrl, value);
                     else if (parts[1] == "Grid.Column") Grid.SetColumn((UIElement)ctrl, value);
                     else Grid.SetColumnSpan((UIElement)ctrl, value);
+                }
+                else if (parts[1] == "LevelHistogram" && ctrl is System.Windows.Shapes.Path)
+                {
+                    if (imageViewport != null)
+                        imageViewport.DrawLevelHistogram((System.Windows.Shapes.Path)ctrl, parts[2]);
                 }
                 else if (parts[1] == "EnableImageViewport" && ctrl is ScrollViewer)
                 {
@@ -4863,6 +5174,10 @@ public partial class AhkWpfEngine
                     }
                     win.Dispatcher.BeginInvoke(new Action(() => ((Window)ctrl).Close()));
                 }
+                else if (parts[0] == "MacroText" && parts[1] == "Text" && ctrl is System.Windows.Controls.TextBox)
+                {
+                    SetMacroText((System.Windows.Controls.TextBox)ctrl, parts[2].Replace("&#x26;", "&"));
+                }
                 else if (parts[1] == "AppendText" && ctrl is System.Windows.Controls.TextBox)
                 {
                     // 追加走缓冲，帧末统一提交。同步执行时调用方的 SendMessage 需等待
@@ -4942,7 +5257,10 @@ public partial class AhkWpfEngine
                 }
                 else if (parts[1] == "Focus" && ctrl is UIElement)
                 {
-                    if (parts[2].ToLower() == "true" || parts[2] == "1") ((UIElement)ctrl).Focus();
+                    if (initialMacroRows != null && parts[0]=="MacroTree" && RmtFirstFrame.IsPending(win)
+                        && (parts[2]=="True" || parts[2]=="1") && true.Equals(win.Resources["RmtMacroEditor"]))
+                        openingTreeFocus = ctrl as ListBox;
+                    else if (parts[2].ToLower() == "true" || parts[2] == "1") ((UIElement)ctrl).Focus();
                     else System.Windows.Input.Keyboard.ClearFocus();
                 }
                 else if (parts[1] == "BringIntoView" && ctrl is FrameworkElement)
@@ -5041,7 +5359,7 @@ public partial class AhkWpfEngine
                         if (pt == "Brush") val = new System.Windows.Media.BrushConverter().ConvertFromString(parts[2]);
                         else if (pt == "Color") val = System.Windows.Media.ColorConverter.ConvertFromString(parts[2]);
                         else if (pt == "FontFamily") val = new System.Windows.Media.FontFamily(parts[2]);
-                        else if (pt == "Cursor") val = new System.Windows.Input.CursorConverter().ConvertFromInvariantString(parts[2]);
+                        else if (pt == "Cursor") val = parts[2] == "Rotate" ? GetRotateCursor() : new System.Windows.Input.CursorConverter().ConvertFromInvariantString(parts[2]);
                         else if (pt == "Point")
                         {
                             string[] coords = parts[2].Split(',');
@@ -5291,9 +5609,21 @@ public partial class AhkWpfEngine
     }
 
     // 虚拟化后，屏幕外的分栏还没有可视树。先定位所属列表项，布局后再滚到具体指令。
-    private static bool RevealMacroCard(FrameworkElement card, ListBox expected)
+    private bool RevealMacroCard(FrameworkElement card, ListBox expected)
     {
         if (card == null || !card.Name.StartsWith("CardBd_", StringComparison.Ordinal)) return false;
+        var row = CardForName(card.Name);
+        if (row != null && (expected == null || expected == row.List))
+        {
+            if (card.IsLoaded) card.BringIntoView();
+            else
+            {
+                row.List.ScrollIntoView(row);
+                row.List.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded,
+                    new Action(() => { if (card.IsLoaded) card.BringIntoView(); }));
+            }
+            return true;
+        }
         DependencyObject parent = card;
         while (parent != null && !(parent is ListBoxItem))
             parent = LogicalTreeHelper.GetParent(parent);

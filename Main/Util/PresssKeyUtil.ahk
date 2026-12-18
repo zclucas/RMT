@@ -28,6 +28,8 @@ NotifyHoldKeyChange(tableItem, index, key, state, source := "") {
 }
 
 TrackDown(bucket, key, source, tableItem := "", index := 0) {
+    if IsObject(tableItem) && tableItem.HasOwnProp("TLProbe")
+        tableItem.TLProbe.Input(key,true,source)
     if !MySoftData.OnlyDownKeyMap.Has(key) {
         bucket[key] := source
         if (tableItem != "")
@@ -36,6 +38,8 @@ TrackDown(bucket, key, source, tableItem := "", index := 0) {
 }
 
 TrackUp(bucket, key, tableItem := "", index := 0) {
+    if IsObject(tableItem) && tableItem.HasOwnProp("TLProbe")
+        tableItem.TLProbe.Input(key,false,"")
     if !MySoftData.OnlyDownKeyMap.Has(key) {
         if (bucket.Has(key))
             bucket.Delete(key)

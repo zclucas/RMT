@@ -243,7 +243,7 @@
             try this.ui.Update(btn, "Tag", on ? "RecordActive" : "")
             try this.ui.Update("BtnRecordText", "Text", GetLang(on ? "录制中" : "录制"))
         }
-        if (btn == "BtnMinimap")
+        if (btn == "BtnMinimap" || btn == "BtnTimeline")
             try this.ui.Update(btn, "Tag", on ? "MinimapActive" : "")
         if (on) {
             try this.ui.Update(btn, "Background", "{DynamicResource ActionBg}")
@@ -421,7 +421,7 @@
         content.Rows("56", "*")
 
         ; 左侧指令面板（无左边框，右边框作分割线）
-        left := content.Add("Border").Grid_Column(0).Grid_RowSpan(2)
+        left := content.Add("Border").Name("MacroCommandPanel").Grid_Column(0).Grid_RowSpan(2)
             .BorderBrush("{DynamicResource OutlineStroke}").BorderThickness("0,0,1.5,0")
             .Padding("4,4,0,0").Background("Transparent")
         this._BuildCmdPanel(left)
@@ -446,6 +446,7 @@
         this._AddEditFoldBtn(leftTools, "BtnCollapse", Chr(0xE73F), GetLang("全部收起"))
         this._AddEditVSplit(leftTools)
         this._AddEditFoldBtn(leftTools, "BtnMinimap", Chr(0xE8A9), GetLang("代码预览"), true)
+        this._AddEditFoldBtn(leftTools, "BtnTimeline", Chr(0xE9D9), GetLang("时间轴"), true)
         this._AddEditFoldBtn(leftTools, "BtnUndo", Chr(0xE72B), GetLang("后退（撤销）")).IsEnabled("False")
         this._AddEditFoldBtn(leftTools, "BtnRedo", Chr(0xE72A), GetLang("前向（重做）")).IsEnabled("False")
         this._AddEditFoldBtn(leftTools, "BtnClear", Chr(0xE74D), GetLang("清空"), false, true)
@@ -456,7 +457,13 @@
 
         view := content.Add("Grid").Grid_Column(1).Grid_Row(1)
         view.Cols("*", "Auto")
-        ; 分栏高度不一，按像素滚动；保留原有 ListBoxItem，不回收复用卡片。
+        view.Rows("*", "Auto")
+        this._tlAuto := Map(), this._tlPicks := "", this._tlSeek := -1
+        this._tlVisible := CfgRead(SettingFile, SettingSection, "MacroTimelineVisible", "1") != "0"
+        view.Add("Border").Name("MacroTimeline").Grid_Row(1).Grid_ColumnSpan(2)
+            .Background("{DynamicResource BgColor}").ClipToBounds("True")
+            .Visibility(this._tlVisible ? "Visible" : "Collapsed")
+        ; 分栏高度不一，按像素滚动。普通行由虚拟化面板按需生成列表容器。
         lbStyle := '<Style TargetType="ListBoxItem"><Setter Property="Padding" Value="0"/><Setter Property="Margin" Value="0"/><Setter Property="BorderThickness" Value="0"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><Border x:Name="Bd" Background="Transparent" SnapsToDevicePixels="True"><ContentPresenter/></Border></ControlTemplate></Setter.Value></Setter></Style>'
         view.Add("ListBox").Name("MacroTree").Background("{DynamicResource BgColor}").Foreground("{DynamicResource TextMain}")
             .FontSize(XAMLHost.MacroBodyFontSize())
@@ -478,11 +485,12 @@
         ghostRow.Add("Image").Name("DragGhostImg").Width(16).Height(16).Margin("0,0,6,0").VerticalAlignment("Center")
         ghostRow.Add("TextBlock").Name("DragGhostTxt").MaxWidth("280").TextTrimming("CharacterEllipsis")
             .Foreground("{DynamicResource TextMain}").FontSize(XAMLHost.MacroBodyFontSize()).VerticalAlignment("Center")
+        ; 固定纵向滚动条让 WPF 分批排版，避免超长文本在 Auto 模式下同步测量全部行。
         view.Add("TextBox").Name("MacroText").AcceptsReturn("True").FontSize(XAMLHost.MacroBodyFontSize()).Visibility("Collapsed")
             .VerticalContentAlignment("Top")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("0")
-            .ScrollViewer_HorizontalScrollBarVisibility("Auto").ScrollViewer_VerticalScrollBarVisibility("Auto")
+            .ScrollViewer_HorizontalScrollBarVisibility("Auto").ScrollViewer_VerticalScrollBarVisibility("Visible").TextWrapping("NoWrap")
         view.Add("Button").Name("BtnGraphNode").Content(GetLang("图形节点"))
             .Style("{StaticResource RmtEditGraphFloat}")
             .Height(31).MinHeight(31)
@@ -492,7 +500,9 @@
 
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
-        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
+        ; 取完窗口正文立即断开 XAML 构建树的父子环。每次打开都会单独构建。
+        try this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
+        finally main.ReleaseTree()
         display := XAMLHost.EditorDisplay(this.OwnerHwnd)
         ; 只按显示器工作区收缩，不随界面缩放放大整窗。
         scale := Min(1, (display.WorkWidth - 16) / designWidth, (display.WorkHeight - 16) / designHeight)
@@ -514,7 +524,9 @@
         this.ToolMenu := MacroMenuAdapter(this.ui)
 
         ; === 事件 ===
-        this.ui.OnEvent("Window", "Closing", ObjBindMethod(this, "OnWindowClosing"))
+        ; 独立窗口不复用。按窗口编号隔离旧窗口异步送达的关闭事件。
+        this.ui.disposeOnClose := true
+        this.ui.OnEvent("Window", "Closing", ObjBindMethod(this,"_CloseEditorWindow",this.ui.id))
         this.ui.Update("Window", "Icon", RmtPaths.ImageSource(RmtPaths.Image("Soft\rabit.ico")))
         this.ui.OnEvent("BtnClosePanel", "Click", ObjBindMethod(this, "OnCancelClick"))
         ; §8 帮助/视频占位
@@ -533,6 +545,9 @@
         this.ui.OnEvent("SaveBtn", "Click", (*) => this.OnSaveBtnClick())
         this.ui.OnEvent("BtnExpand", "Click", ObjBindMethod(this, "_OnSetTreeExpanded", true))
         this.ui.OnEvent("BtnCollapse", "Click", ObjBindMethod(this, "_OnSetTreeExpanded", false))
+        this.ui.OnEvent("BtnTimeline", "Click", ObjBindMethod(this, "_ToggleTimeline"))
+        this.ui.OnEvent("MacroTimeline", "TimelinePick", ObjBindMethod(this, "_OnTimelinePick"))
+        this._SyncFoldToggle("BtnTimeline", this._tlVisible)
         this.ui.OnEvent("BtnMinimap", "Click", ObjBindMethod(this, "_OnToggleMinimap"))
         this.ui.OnEvent("MinimapList", "SelectionChanged", ObjBindMethod(this, "_OnMinimapSelectionChanged"))
         this._SyncFoldToggle("BtnMinimap", this._minimapVisible)
@@ -553,7 +568,7 @@
 
         this._BindTreeInteractionEvents()
         this._BindTreeContextMenuEvents()
-        this.ui.OnEvent("Window", "MacroEditorReady", (*) => this._ScheduleMinimapRefresh())
+        this.ui.OnEvent("Window", "MacroEditorReady", ObjBindMethod(this,"_TLWindowReady",this.ui.id))
 
         ; 只绑定实际生成的分类和收藏按钮，避免引擎为缺失的控件遍历整棵树。
         for btnName, config in this._cmdButtons {
@@ -576,7 +591,7 @@
         this.ui.OnEvent("MacroText", "TextChanged", ObjBindMethod(this, "_OnMacroTextChanged"))
 
         this.ui.Track("EditModeCombo")
-        this.ui.Track("MacroText")
+        ; 文本正文由 MacroTextBox.Value 按需查询，避免其他控件事件携带整份宏。
         this.ui.Track("CmdFilter")
         this.ui.Track(this.treeName)
 
@@ -586,6 +601,8 @@
         ; 先入队主题，再填充指令树，避免主题更新反复遍历新建的卡片。
         fill := ObjBindMethod(this, "_FillEditor", CommandStr, ShowSaveBtn)
         this.ui.asyncCreate := true
+        if this._tlVisible && StrLen(CommandStr)>=50000
+            this.ui._prepareOpening := ObjBindMethod(this,"_TLPrepareOpening")
         if (!XamlWin.Open(this.ui, fill, XamlWin.Owner(this), 0, true))
             this._closed := true
         this._suppressModeChange := false
@@ -616,6 +633,17 @@
     _FillEditor(CommandStr, ShowSaveBtn) {
         try {
             this.Init(CommandStr, ShowSaveBtn)
+            this.InitGuiMenu()
+            ; 先把已闭合的短前缀放入首包。未通过安全检查时仍显示加载占位。
+            tree := this.MacroTreeViewCon
+            if this._tlVisible && tree.roots.Length>=1000 {
+                if tree.HasOwnProp("_hasDebugMarks") && this.ui.HasOwnProp("_deferredLoad") && this._tlFirst {
+                    this._StopTimeline(false)
+                    this._TLFirstRows(tree.roots,true)
+                }
+                if !IsObject(this._tlEarly)
+                    this.ui.Update("MacroTimeline","TL_LOADING",this._tlRevision "|" this._TimelineField(GetLang("时间轴")) " …")
+            }
         } catch as e {
             ; 初始化失败会让编辑器空白，属于要能排查的问题
             try RMTLogUi("宏编辑器", "初始化内容失败: " e.Message, RMT_LV_WARN)

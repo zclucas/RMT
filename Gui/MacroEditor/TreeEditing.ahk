@@ -1,7 +1,7 @@
 
     ;添加指令
     OnAddCmd(CommandStr) {
-        this._PushUndo()
+        snap := this._PushUndo(this.EditModeCon.Value == 1)
         this.ResetDebugState()
         if (this.EditModeCon.Value == 1) {
             iconStr := this.GetCmdIconStr(CommandStr)
@@ -12,7 +12,7 @@
             this._ScheduleMinimapRefresh()
         }
         else {
-            MacroStr := this.GetMacroStr()
+            MacroStr := IsObject(snap) ? snap.root : this.GetMacroStr()
             MacroStr .= "`n" CommandStr
             cmdArr := SplitMacro(MacroStr)
             MacroStr := GetMacroStrByCmdArr(cmdArr)
@@ -87,11 +87,22 @@
         this.ResetDebugState()                         ; 编辑即结束调试（与 OnModifyCmd 一致）
         this._PushUndo()                               ; ★整批一次撤销（先于 BeginUndoBatch 捕获快照）
         this._BeginUndoBatch()
-        for t in targets {
-            newText := allSkipped ? SubStr(t.clean, 3) : "🚫" t.clean
-            this.MacroTreeViewCon.Modify(t.id, , MySoftData.FormatCmdJoyDisplay(newText))   ; 就地改文本，id 不变
+        tree := this.MacroTreeViewCon
+        bulk := targets.Length >= 32
+        try {
+            for t in targets {
+                newText := allSkipped ? SubStr(t.clean, 3) : "🚫" t.clean
+                display := MySoftData.FormatCmdJoyDisplay(newText)
+                if bulk
+                    tree.nodes[t.id].text := display
+                else
+                    tree.Modify(t.id, , display)
+            }
+            if bulk
+                tree.Render()
+        } finally {
+            this._EndUndoBatch()
         }
-        this._EndUndoBatch()
         this._CommitNodeEdits(targets)
         this._NotifyMacroChanged()
         if (skipDebug > 0) {
@@ -188,22 +199,16 @@
             RmtDialog.Info(GetLang("不可与特殊指令进行交换"))
             return
         }
-        this._PushUndo()
+        tree := this.MacroTreeViewCon
+        ParentID := tree.GetParent(ItemAID)
+        if (!tree.nodes.Has(ItemAID) || !tree.nodes.Has(ItemBID) || tree.GetNext(ItemAID) != ItemBID)
+            return
+        this._PushUndo(ParentID != 0)
         this.ResetDebugState()
-        LastItemID := this.MacroTreeViewCon.GetPrev(ItemAID)
-        ParentID := this.MacroTreeViewCon.GetParent(ItemAID)
-        NewACmdStr := this.MacroTreeViewCon.GetText(ItemBID)
-        NewBCmdStr := this.MacroTreeViewCon.GetText(ItemAID)
-        NewAIconStr := this.GetCmdIconStr(NewACmdStr)
-        NewBIconStr := this.GetCmdIconStr(NewBCmdStr)
-
-        this.MacroTreeViewCon.Delete(ItemAID)
-        this.MacroTreeViewCon.Delete(ItemBID)
-        SortArg := LastItemID == 0 ? "First" : LastItemID
-        NewItemAID := this.MacroTreeViewCon.Add(NewACmdStr, ParentID, SortArg " " NewAIconStr)
-        NewItemBID := this.MacroTreeViewCon.Add(NewBCmdStr, ParentID, NewItemAID " " NewBIconStr)
-        this.TreeAddBranch(NewItemAID, NewACmdStr)
-        this.TreeAddBranch(NewItemBID, NewBCmdStr)
+        ; 与拖动相同，交换原节点，保留当前选择、断点和子树的展开状态。
+        tree.MoveNode(ItemAID, ParentID, ItemBID, 4)
+        this.LastItemID := tree.roots[-1].id
+        tree.Modify(this.CurItemID, "Select")
         if (ParentID == 0) {
             this._NotifyMacroChanged()
             return
@@ -248,12 +253,10 @@
             }
         }
 
-        ; 根層沒有「真／假／循環體／條件」容器，正常倒序刪除。
+        ; 根层没有配置容器，直接移除选中指令。
         if (parentID == 0) {
-            loop selectedItems.Length {
-                itemID := selectedItems[selectedItems.Length - A_Index + 1]
-                try this.MacroTreeViewCon.Delete(itemID)
-            }
+            this.MacroTreeViewCon.DeleteSiblings(selectedItems)
+            this.MultiSelectItems.Clear()
             this.CurItemID := 0
             this.LastItemID := this._LastRootItem()
             this.ClearMultiSelection()
@@ -317,11 +320,8 @@
             this.SaveCommandData(realCommandStr, "", itemID)
         }
 
-        ; 一般子指令才直接 Delete；從後往前刪，避免 TreeView handle 互相影響。
-        loop normalItems.Length {
-            itemID := normalItems[normalItems.Length - A_Index + 1]
-            try this.MacroTreeViewCon.Delete(itemID)
-        }
+        ; 普通子指令按同层批量删除，随后回写所属分支。
+        this.MacroTreeViewCon.DeleteSiblings(normalItems)
 
         ; 如果 selectedItems 是容器本身，前面的 SaveCommandData 已逐個清空對應分支。
         ; 如果 selectedItems 是容器內普通指令，則需要把剩餘宏重新寫回該容器。
@@ -417,6 +417,7 @@
             this.LastItemID := newItemID
         this.TreeAddBranch(newItemID, CommandStr)
         this._ScheduleMinimapRefresh()
+        this.SetSingleMultiSelection(newItemID)
 
         if (ParentID == 0) {
             this.CurItemID := newItemID
@@ -453,7 +454,7 @@
             cmdStr := Trim(cmdStr, " `t`r`n")
             if (cmdStr == "")
                 continue
-            macroStr := (macroStr == "" ? "" : macroStr ",") cmdStr
+            macroStr .= (macroStr == "" ? "" : ",") cmdStr
         }
 
         this.SaveCommandData(realCommandStr, macroStr, containerID)
@@ -499,7 +500,13 @@
     ; 整段粘贴记一次撤销。根层批量插入只修改宏串，分支还需要回写参数。
     ; 返回 {ok, count, reason}：调用方据此给出真实反馈，不再「剪贴板非空就报已粘贴」。
     PasteClipboardCommands(clipboardStr) {
-        cmds := SplitMacro(clipboardStr)
+        if SubStr(Trim(clipboardStr),1,1)=="{" {
+            staged := {job:{refs:Map(),configs:Map()},writes:Map()}
+            try cmds := this._TLImport(staged,clipboardStr).raw
+            catch as err
+                return {ok:false,count:0,reason:err is ValueError ? err.Message : GetLang("无法安全转换")}
+        } else
+            cmds := SplitMacro(clipboardStr)
         ; 旧版或其他语言复制来的区块需要使用本地名称匹配图标和编辑器。
         for i, cmd in cmds {
             if (GetCommandKey(GetCmdOnlyText(StrSplit(cmd, "_", , 2)[1])) == "区块注释")
@@ -524,6 +531,17 @@
         if (this._WouldNestBlock(isContainer ? anchorID : parentID, cmds))
             return {ok: false, count: 0, reason: GetLang("区块不能包含自身")}
         isRoot := !isContainer && parentID == 0
+        if IsSet(staged) {
+            saved := []
+            try {
+                this._TLStoreConfigs(staged,saved)
+                for entry in saved
+                    RegisterCommandSerial(entry.key)
+            } catch {
+                this._TLUndoConfigs(saved)
+                return {ok:false,count:0,reason:GetLang("无法安全转换")}
+            }
+        }
         this._PushUndo(!isRoot)
         this._BeginUndoBatch()
         try {
@@ -533,6 +551,7 @@
                     this.TreeAddBranch.Bind(this), this.GetCmdIconStr.Bind(this))
                 this.LastItemID := tree.roots[tree.roots.Length].id
                 this.CurItemID := firstInserted
+                this.SetSingleMultiSelection(firstInserted)
                 tree.Modify(firstInserted, "Select")
                 return { ok: true, count: cmds.Length, reason: "" }
             }
@@ -605,7 +624,7 @@
         targetID := this.GetNthCommandChild(newParentID, targetIndex)
         if (targetID) {
             this.CurItemID := targetID
-            this.MultiSelectAnchor := targetID
+            this.SetSingleMultiSelection(targetID)
             this.MacroTreeViewCon.Modify(targetID, "Select")
         }
     }

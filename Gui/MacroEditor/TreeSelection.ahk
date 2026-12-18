@@ -126,20 +126,26 @@
     }
 
     GetTreeMacroStr(ItemID) {
-        macroStr := ""
-        rootItemID := this.MacroTreeViewCon.GetChild(ItemID)
-        while (rootItemID) {
-            cmdStr := this.MacroTreeViewCon.GetText(rootItemID)
-            if (cmdStr != "" && SubStr(cmdStr, 1, 1) != "⎖") {
-                ; 剥离当前位置标记 →（纯瞬态，不进入宏串）；保留 ▶ 供 F5 起点切片使用（解 G1）
-                cmdStr := CmdStripCurPos(cmdStr)
-                macroStr .= MySoftData.ParseCmdJoyDisplay(cmdStr) ","
+        tree := this.MacroTreeViewCon
+        if (ItemID && !tree.nodes.Has(ItemID))
+            return ""
+        siblings := ItemID ? tree.nodes[ItemID].children : tree.roots
+        ; 同一批次内复用手柄显示名的逆转换，快照仍按当前节点顺序生成。
+        cache := Map(), macroStr := ""
+        for node in siblings {
+            text := node.text
+            if (text == "" || SubStr(text, 1, 1) == "⎖")
+                continue
+            if cache.Has(text)
+                cmd := cache[text]
+            else {
+                cmd := MySoftData.ParseCmdJoyDisplay(CmdStripCurPos(text))
+                if (siblings.Length >= 512 && cache.Count < 2048)
+                    cache[text] := cmd
             }
-
-            rootItemID := this.MacroTreeViewCon.GetNext(rootItemID)
+            macroStr .= cmd ","
         }
-        macroStr := Trim(macroStr, ",")
-        return macroStr
+        return Trim(macroStr, ",")
     }
 
     ; ==================== 多選複製 ====================
@@ -175,9 +181,15 @@
             return
         }
 
-        ; 逐项更新 ✓ 标记（不触发全量渲染）
-        for itemID in this.MultiSelectItems {
-            try this.MacroTreeViewCon.Modify(itemID, "-Check")
+        tree := this.MacroTreeViewCon
+        if (this.MultiSelectItems.Count >= 32) {
+            for id in this.MultiSelectItems
+                if tree.nodes.Has(id)
+                    tree.nodes[id].checked := false
+            tree.RefreshChecks(this.MultiSelectItems)
+        } else {
+            for id in this.MultiSelectItems
+                tree.Modify(id, "-Check")
         }
         this.MultiSelectItems.Clear()
         this.MultiSelectAnchor := 0
@@ -214,34 +226,34 @@
             return
         }
 
+        tree := this.MacroTreeViewCon
+        if (!tree.nodes.Has(anchorID) || !tree.nodes.Has(itemID))
+            return
+        anchor := tree.nodes[anchorID], target := tree.nodes[itemID]
+        siblings := anchor.parent ? anchor.parent.children : tree.roots
+        first := Min(anchor.siblingIndex, target.siblingIndex)
+        count := Abs(anchor.siblingIndex - target.siblingIndex) + 1
         this.ClearMultiSelection()
-        cur := anchorID
-        reached := false
-        while (cur) {
-            this.SetMultiSelected(cur, true)
-            if (cur == itemID) {
-                reached := true
-                break
-            }
-            cur := this.MacroTreeViewCon.GetNext(cur)
-        }
-
-        if (!reached) {
-            this.ClearMultiSelection()
-            cur := anchorID
-            while (cur) {
-                this.SetMultiSelected(cur, true)
-                if (cur == itemID)
-                    break
-                cur := this.MacroTreeViewCon.GetPrev(cur)
+        loop count {
+            node := siblings[first + A_Index - 1]
+            if (node.readOnlyHint != "")
+                continue
+            if (count < 32)
+                this.SetMultiSelected(node.id, true)
+            else {
+                node.checked := true
+                this.MultiSelectItems[node.id] := true
             }
         }
+        if (count >= 32)
+            tree.RefreshChecks(this.MultiSelectItems)
         this.MultiSelectAnchor := anchorID
     }
 
     GetMultiSelectedItems() {
         result := []
-        this._CollectCheckedItems(0, &result)
+        if this.MultiSelectItems.Count
+            this._CollectCheckedItems(0, &result)
         return result
     }
 

@@ -52,7 +52,7 @@ public partial class AhkWpfEngine
         // Engine notification after the positioned first frame is revealed.
         if (ctrlName == "Window" && (eventName == "PanelPositionReady"
             || eventName == "MainWindowReady" || eventName == "MacroEditorReady" || eventName == "MacroCommand")) return;
-        if (eventName == "ImageViewChanged") return;
+        if (eventName == "ImageViewChanged" || eventName == "ImageOutsideClick") return;
         string eventKey = ctrlName + ":" + eventName;
         object ctrl = ctrlName == "Window" ? (object)win : FindControlByPath(ctrlName);
         if (ctrl == null)
@@ -274,7 +274,7 @@ public partial class AhkWpfEngine
                 {
                     ((UIElement)ctrl).PreviewMouseLeftButtonDown += (s, e) =>
                     {
-                        if (ctrlName.StartsWith("AiSplit_", StringComparison.Ordinal))
+                        if (ctrlName == "ImageCurve" || ctrlName == "InputLevels" || ctrlName == "OutputLevels" || ctrlName.StartsWith("AiSplit_", StringComparison.Ordinal))
                         {
                             try { ((UIElement)ctrl).CaptureMouse(); } catch { }
                         }
@@ -307,7 +307,7 @@ public partial class AhkWpfEngine
                 {
                     DumpStateWithArgs(ctrlName, eventName, e);
                     var captured = System.Windows.Input.Mouse.Captured as FrameworkElement;
-                    if (captured != null && captured.Name.StartsWith("AiSplit_", StringComparison.Ordinal))
+                    if (captured != null && (captured.Name == "ImageCurve" || captured.Name == "InputLevels" || captured.Name == "OutputLevels" || captured.Name.StartsWith("AiSplit_", StringComparison.Ordinal)))
                     {
                         try { captured.ReleaseMouseCapture(); } catch { }
                     }

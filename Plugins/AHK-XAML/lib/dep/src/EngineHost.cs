@@ -215,6 +215,11 @@ public partial class AhkWpfEngine
                     int ahkPid = int.Parse(args[1]);
                     IntPtr ahkHwnd = (IntPtr)long.Parse(args[2]);
 
+                    // 隐藏接收窗口创建期间只预编译公共建窗入口，不在后台线程创建 WPF 控件。
+                    if (Environment.ProcessorCount > 1)
+                        System.Threading.ThreadPool.QueueUserWorkItem(delegate {
+                            PrepareEntryPoints(typeof(AhkWpfEngine),"ProcessSingleMessage","RunEngineInline","BindEvent","ProcessMessage","ShowEngineWindow");
+                        });
                     HwndSourceParameters parameters = new HwndSourceParameters("DaemonReceiver", 0, 0);
                     parameters.WindowStyle = 0;
                     HwndSource msgWindow = new HwndSource(parameters);
@@ -557,6 +562,21 @@ public partial class AhkWpfEngine
         return xaml.Replace("</Window.Resources>", extra.ToString() + "</Window.Resources>");
     }
 
+    static bool preparedTimeline;
+    static void PrepareEntryPoints(Type type,params string[] names)
+    {
+        // 仅优化首次 JIT。方法改名或运行时不支持预编译时，仍走正常的按需编译。
+        const BindingFlags flags=BindingFlags.DeclaredOnly|BindingFlags.Instance|BindingFlags.Static|BindingFlags.Public|BindingFlags.NonPublic;
+        try {
+            foreach(var method in type.GetMethods(flags))
+                if(Array.IndexOf(names,method.Name)>=0 && !method.ContainsGenericParameters)
+                    System.Runtime.CompilerServices.RuntimeHelpers.PrepareMethod(method.MethodHandle);
+            if(type!=typeof(AhkWpfEngine))
+                foreach(var ctor in type.GetConstructors(flags & ~BindingFlags.Static))
+                    System.Runtime.CompilerServices.RuntimeHelpers.PrepareMethod(ctor.MethodHandle);
+        } catch (Exception) { }
+    }
+
     public void RunEngineInline(string id, string hwndStr, string trackedCsv, string scriptName, string ownerHwndStr, string inlineData, bool isDaemon)
     {
         // 后台启动标记：AHK 在 inline 数据前加 #HIDDEN#，窗口建好后立刻收起（rmt -min）
@@ -572,6 +592,13 @@ public partial class AhkWpfEngine
         string[] parts = inlineData.Split(new[] { "\n---AHK-XAML-EVENTS---\n" }, 2, StringSplitOptions.None);
         CornerRadius initialRadius;
         string xamlContent = ApplyInitialBrushes(parts[0], out initialRadius);
+        if (!preparedTimeline && Environment.ProcessorCount>1 && xamlContent.Contains("RmtMacroEditor")) {
+            preparedTimeline=true;
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate {
+                PrepareEntryPoints(typeof(TimelineHost),"Dispatch","SetupDebug","SetupEditing","SetupRecord","TrackTools","LoadProjection","Rebuild","BuildRows","LayoutTracks");
+                PrepareEntryPoints(typeof(TimelineSurface),"Refresh","DrawRow");
+            });
+        }
         string eventsContent = parts.Length > 1 ? parts[1] : "";
 
         winId = id; ahkHwnd = (IntPtr)long.Parse(hwndStr);
@@ -2150,6 +2177,9 @@ public partial class AhkWpfEngine
             {
                 SendToAhkAsync("EVENT|" + winId + "|Window|MacroEditorReady|\n");
                 StartCardPrefetch(win.FindName("MacroTree") as ListBox);
+                if (openingTreeFocus != null)
+                    win.Dispatcher.BeginInvoke(new Action(() => FocusOpeningTree(null,EventArgs.Empty)),
+                        System.Windows.Threading.DispatcherPriority.Background);
             }
             if (win.Resources["RmtPanelPositionPending"] is bool && (bool)win.Resources["RmtPanelPositionPending"])
                 SendToAhkAsync("EVENT|" + winId + "|Window|PanelPositionReady|"

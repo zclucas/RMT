@@ -172,6 +172,7 @@ RecordJoyTimer() {
         SetTimer(RecordJoyTimer, -remaining)
         return
     }
+    firstSample := !RecordJoyLastTick && IsObject(TimelineCapture())
     RecordJoyLastTick := now
 
     RecordXInputStates := RecordCollectXInputStates()
@@ -183,6 +184,8 @@ RecordJoyTimer() {
             continue
         isPressed := XboxBtnOnXInput(rawKey, RecordXInputStates)
 
+        if firstSample && isPressed
+            MainSoftData.RecordInitialHoldMap[friendlyKey] := true
         if (isPressed != RecordJoyButtons.Get(friendlyKey, false)) {
             if (isPressed && now - RecordJoyReleasedAt.Get(friendlyKey, -100) < 100)
                 continue

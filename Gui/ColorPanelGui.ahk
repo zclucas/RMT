@@ -174,10 +174,17 @@ class ColorPanelGui {
             return
         ; 确认时同步重采样，避免取到上一帧的颜色/坐标。
         this.RefreshCoord()
-        point := this.RefreshMapImage()
+        point := this.GetSelectedPoint()
+        x := this.CoordX, y := this.CoordY
         action := this.SureAction
-        color := Format("{:06X}", this.ColorValue)
-        this.OnClose()
+        ; 先隐藏准星再读取屏幕像素，避免半透明拖动层改变 RGB 值。
+        WinHide(MyTargetGui.Hwnd())
+        try DllCall("dwmapi\DwmFlush")
+        CoordMode("Pixel", "Screen")
+        try {
+            this.ColorValue := PixelGetColor(x, y)
+            color := Format("{:06X}", this.ColorValue)
+        } finally this.OnClose()
         if (IsObject(action) && point.Length)
             action(point[1], point[2], color)
     }

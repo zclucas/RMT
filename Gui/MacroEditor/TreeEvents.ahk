@@ -2,7 +2,7 @@
     InitMacroText(MacroStr) {
         this.MacroEditTextCon.Visible := this.EditModeCon.Value == 2
 
-        content := RegExReplace(MacroStr, "[,，⫶]", "`n")
+        content := StrReplace(StrReplace(StrReplace(MacroStr, ",", "`n"), "，", "`n"), "⫶", "`n")
         ; 先更新干净基线再写值：写值会同步触发 TextChanged，顺序反了的话
         ; 回调里比对到的还是上一个宏的快照，会被误判成「有未保存修改」。
         this._cleanSnapshot := content
@@ -11,6 +11,8 @@
 
 
     _OnHotkey(key) {
+        if IsObject(this._tlRecording)
+            return
         ; 去掉 ~ / $ 前缀后再比较（$ 用于防止 Send 再次触发自身热键）
         rawKey := key
         key := LTrim(key, "~$")
@@ -21,6 +23,12 @@
             return
         }
         ; 窗口热键会拦截编辑键，输入框聚焦时将按键交还给 WPF。
+        if (this._tlVisible && !this._sideMode && IsObject(this.ui)
+            && (key=="Delete" || key=="^c" || key=="^v" || key=="^z" || key=="^y")
+            && this.ui.Query("Window>FocusTimeline")=="1") {
+            this.ui.Update("MacroTimeline","TL_KEY",key)
+            return
+        }
         if (this._PassEditKeyToTextInput(key)) {
             Send(key == "Delete" ? "{Delete}" : key)
             return
@@ -45,6 +53,8 @@
                 return
             }
         }
+        if IsObject(this._tlRun)
+            return
         if (key == "Delete") {
             this.OnDeleteCmd()
         }
@@ -85,6 +95,8 @@
     }
 
     OnSoftKey(key, isDown) {
+        if IsObject(this._tlRecording)
+            return
         if (!isDown)
             return
 
@@ -92,7 +104,7 @@
             this.MenuHandler(this._ContinueLabel())
         if (StrLower(key) == StrLower(this._GetStepIntoHotkey()))
             this.MenuHandler(this._StepIntoLabel())
-        if (key == "delete") {
+        if (key == "delete" && !IsObject(this._tlRun)) {
             try {
                 focusedHwnd := DllCall("GetFocus", "Ptr")
                 if (focusedHwnd = this.MacroTreeViewCon.hwnd)
@@ -461,10 +473,12 @@
             this.SetSingleMultiSelection(itemID)
         this.CurItemID := this.MultiSelectItems.Has(itemID) ? itemID : 0
         this.MacroTreeViewCon.Modify(itemID, "Select")
+        this._TimelineSelect(this.CurItemID)
         try this.MacroTreeViewCon.Focus()
     }
 
     _ClearTreeSelection() {
+        this._TimelineSelect(0)
         this.ClearMultiSelection()
         this.CurItemID := 0
         if (IsObject(this.MacroTreeViewCon) && this.MacroTreeViewCon.HasMethod("Unselect"))
@@ -474,6 +488,8 @@
     }
 
     _OnTreePreviewKeyDown(state, ctrl, event) {
+        if IsObject(this._tlRecording)
+            return
         if (this.EditModeCon.Value != 1)
             return
         if (this._sideMode && !this._sideActive) {
@@ -565,6 +581,7 @@
             this.SetSingleMultiSelection(itemID)
         this.CurItemID := itemID
         this.MacroTreeViewCon.Modify(itemID, "Select")
+        this._TimelineSelect(itemID)
         try this.MacroTreeViewCon.Focus()
         itemText := this.MacroTreeViewCon.GetText(itemID)
         cleanItemText := CmdStripCurPos(itemText)
@@ -793,27 +810,35 @@
             return
         }
         ; 根级图形开始节点：用线性宏替换该节点（整段转线性记一次撤销）
-        try this.MacroTreeViewCon.GetText(itemId)
-        catch
+        tree := this.MacroTreeViewCon
+        if !tree.nodes.Has(itemId) || tree.GetParent(itemId)
             return
-        this._PushUndo()
-        this._BeginUndoBatch()
-        this.CurItemID := itemId
         cmds := SplitMacro(displayLinear)
-        if (cmds.Length == 0) {
+        this.CurItemID := itemId
+        this.SetSingleMultiSelection(itemId)
+        if (!cmds.Length) {
             this.OnDeleteCmd()
-            this._EndUndoBatch()
             return
         }
-        this.OnModifyCmd(cmds[1])
-        loop cmds.Length - 1 {
-            this.OnNextInsertCmd(cmds[A_Index + 1])
-            ; OnNextInsertCmd 后 CurItemID 仍指向原节点；插在其后需推进选中
-            nextId := this.MacroTreeViewCon.GetNext(this.CurItemID)
-            if (nextId)
-                this.CurItemID := nextId
-        }
-        this._EndUndoBatch()
+
+        ; 整段紧跟原节点插入，再移除图形入口。首条也要建分支，逐条推进会越过原有后续指令。
+        this._PushUndo(true, true)
+        this.ResetDebugState()
+        this.ClearMultiSelection()
+        tree.Opt("-Redraw")
+        try {
+            first := tree.InsertRootCommands(cmds, itemId,
+                this.TreeAddBranch.Bind(this), this.GetCmdIconStr.Bind(this))
+            tree.Delete(itemId)
+            this._ApplyBreakpoints(this._bpStr)
+            this.LastItemID := tree.roots[-1].id
+            this.CurItemID := tree.roots[tree.nodes[first].siblingIndex + cmds.Length - 1].id
+        } finally tree.Opt("+Redraw")
+        this.SetSingleMultiSelection(this.CurItemID)
+        tree.Modify(this.CurItemID, "Select")
+        this._NotifyMacroChanged()
+        if this._bpAllowed
+            this._NotifyBpChanged()
     }
 
     _OnGraphNodeEditorSure(itemId, startSerial, symbol := "") {

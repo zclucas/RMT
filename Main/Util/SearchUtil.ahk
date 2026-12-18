@@ -121,14 +121,24 @@ SearchExecute(tableItem, Data, index) {
         item := tableItem.Items[index]
         if (item && item.Killed)
             return
+        probe := tableItem.HasOwnProp("TLProbe") ? tableItem.TLProbe : ""
+        if IsObject(probe)
+            stamp := probe.Now()
         isLoopFound := SearchRoundOnce(tableItem, Data, index, targets, satisfyCount)
+        if IsObject(probe)
+            probe.Attempt(isLoopFound,probe.Now()-stamp)
         if (item && item.Killed)
             return
         if (isLoopFound)
             SearchTimingMarkSucceeded(tableItem, Data)
         if (!isLoopFound) {
             FloatInterval := RandomizeDurationByPercent(Data.SearchInterval, MainSoftData.PreIntervalFloat)
+            probe := tableItem.HasOwnProp("TLProbe") ? tableItem.TLProbe : ""
+            if IsObject(probe)
+                stamp := probe.Now()
             InterruptibleSleep(tableItem, index, FloatInterval)
+            if IsObject(probe)
+                probe.Retry(probe.Now()-stamp)
         }
         return isLoopFound
     }
@@ -140,7 +150,12 @@ SearchExecute(tableItem, Data, index) {
             if (item && item.Killed)
                 return
 
+            probe := tableItem.HasOwnProp("TLProbe") ? tableItem.TLProbe : ""
+            if IsObject(probe)
+                stamp := probe.Now()
             isFound := SearchRoundOnce(tableItem, Data, index, targets, satisfyCount)
+            if IsObject(probe)
+                probe.Attempt(isFound,probe.Now()-stamp)
             if (isFound) {
                 SearchTimingMarkSucceeded(tableItem, Data)
                 return
@@ -148,7 +163,12 @@ SearchExecute(tableItem, Data, index) {
 
             if (Data.SearchCount > A_Index) {
                 FloatInterval := RandomizeDurationByPercent(Data.SearchInterval, MainSoftData.PreIntervalFloat)
+                probe := tableItem.HasOwnProp("TLProbe") ? tableItem.TLProbe : ""
+                if IsObject(probe)
+                    stamp := probe.Now()
                 InterruptibleSleep(tableItem, index, FloatInterval)
+                if IsObject(probe)
+                    probe.Retry(probe.Now()-stamp)
             }
         }
 

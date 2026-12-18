@@ -30,6 +30,60 @@ class RmtImageTools {
         return Round(Number(text))
     }
 
+    ; ColorLUT 对 B、G、R 使用同一条曲线，透明通道保持不变。
+    static ApplyCurve(bitmap, values) {
+        table := Buffer(1024), guid := Buffer(16), effect := 0
+        loop 256 {
+            i := A_Index-1, value := values[A_Index]
+            NumPut("UChar", value, table, i)
+            NumPut("UChar", value, table, 256+i)
+            NumPut("UChar", value, table, 512+i)
+            NumPut("UChar", i, table, 768+i)
+        }
+        DllCall("ole32\CLSIDFromString", "WStr", "{A7CE72A9-0F7F-40D7-B3CC-D0C02D5C3212}", "Ptr", guid)
+        ; GdipCreateEffect 按值传 GUID，x86 由调用方压入完整的 16 字节。
+        status := A_PtrSize == 8
+            ? DllCall("gdiplus\GdipCreateEffect", "Ptr", guid, "Ptr*", &effect)
+            : DllCall("gdiplus\GdipCreateEffect", "Int64", NumGet(guid,0,"Int64"), "Int64", NumGet(guid,8,"Int64"), "Ptr*", &effect)
+        if status || !effect
+            throw Error(GetLang("图片处理失败"))
+        try {
+            if DllCall("gdiplus\GdipSetEffectParameters", "Ptr", effect, "Ptr", table, "UInt", table.Size)
+                || DllCall("gdiplus\GdipBitmapApplyEffect", "Ptr", bitmap, "Ptr", effect, "Ptr", 0, "Int", 0, "Ptr", 0, "Ptr", 0)
+                throw Error(GetLang("图片处理失败"))
+        } finally DllCall("gdiplus\GdipDeleteEffect", "Ptr", effect)
+    }
+
+    static PaintGradient(bitmap, width, height, g) {
+        a := g.start, b := g.end, dx := b.x-a.x, dy := b.y-a.y
+        length2 := dx*dx+dy*dy
+        if !length2 || !g.opacity
+            return
+        ; 将画布四角投影到渐变轴并外扩，避免 GDI+ 在两端重复渐变。
+        origin := -(a.x*dx+a.y*dy)
+        lo := Min(-1, (origin+Min(0,width*dx)+Min(0,height*dy))/length2-1)
+        hi := Max(2, (origin+Max(0,width*dx)+Max(0,height*dy))/length2+1)
+        alpha := Round(g.opacity*255/100)<<24
+        first := alpha | (this.Color(g.first) & 0xFFFFFF)
+        last := alpha | (this.Color(g.last) & 0xFFFFFF)
+        brush := Gdip_CreateLineBrush(a.x+lo*dx, a.y+lo*dy, a.x+hi*dx, a.y+hi*dy, first,last)
+        graphics := 0
+        try {
+            colors := Buffer(16), stops := Buffer(16)
+            NumPut("UInt",first,"UInt",first,"UInt",last,"UInt",last,colors)
+            NumPut("Float",0,"Float",-lo/(hi-lo),"Float",(1-lo)/(hi-lo),"Float",1,stops)
+            if !brush || !(graphics := Gdip_GraphicsFromImage(bitmap))
+                || DllCall("gdiplus\GdipSetLinePresetBlend","Ptr",brush,"Ptr",colors,"Ptr",stops,"Int",4)
+                || Gdip_FillRectangle(graphics,brush,0,0,width,height)
+                throw Error(GetLang("图片处理失败"))
+        } finally {
+            if graphics
+                Gdip_DeleteGraphics(graphics)
+            if brush
+                Gdip_DeleteBrush(brush)
+        }
+    }
+
     static Apply(source, mode, options, output) {
         static token := Gdip_Startup()
         bitmap := Gdip_CreateBitmapFromFile(source)
@@ -43,6 +97,8 @@ class RmtImageTools {
             result := Gdip_CloneBitmapArea(bitmap, 0, 0, width, height)
             if (!result)
                 throw Error(GetLang("图片处理失败"))
+            if (mode == "curve")
+                this.ApplyCurve(result, options.values)
             if (mode == "rotate") {
                 angle := options.HasOwnProp("angle") ? options.angle : [90, 180, 270][options.choice]
                 if (!IsNumber(angle) || angle < 0 || angle > 360)
@@ -107,8 +163,7 @@ class RmtImageTools {
                 canvas := this.ReplaceColor(result, width, height, this.Color(options.from), this.Color(options.color), options.HasOwnProp("tolerance") ? this.Number(options.tolerance, 0, 255) : 0)
                 Gdip_DisposeImage(result), result := canvas
             }
-            if (mode == "background" || options.format == "jpg") {
-                color := mode == "background" ? this.Color(options.color) : 0xFFFFFFFF
+            if (options.format == "jpg") {
                 canvas := Gdip_CreateBitmap(width, height)
                 if (!canvas)
                     throw Error(GetLang("图片处理失败"))
@@ -117,7 +172,7 @@ class RmtImageTools {
                     Gdip_DisposeImage(canvas)
                     throw Error(GetLang("图片处理失败"))
                 }
-                Gdip_GraphicsClear(graphics, color)
+                Gdip_GraphicsClear(graphics, 0xFFFFFFFF)
                 status := Gdip_DrawImage(graphics, result, 0, 0, width, height)
                 Gdip_DeleteGraphics(graphics), graphics := 0
                 if (status != 0) {
@@ -126,22 +181,10 @@ class RmtImageTools {
                 }
                 Gdip_DisposeImage(result), result := canvas
             }
-            if (mode == "watermark") {
-                if (Trim(options.text) == "")
-                    throw ValueError(GetLang("水印内容不能为空"))
-                size := this.Number(options.size, 1, 500)
-                alpha := Round(this.Number(options.opacity, 0, 100) * 255 / 100)
-                color := (this.Color(options.color) & 0xFFFFFF) | (alpha << 24)
-                graphics := Gdip_GraphicsFromImage(result)
-                margin := Min(16, Floor(Min(width, height) / 10))
-                align := ["Right Bottom", "Left Top", "Right Top", "Left Bottom", "Center vCenter"][options.position]
-                settings := "x" margin " y" margin " w" Max(1, width - margin * 2) " h" Max(1, height - margin * 2)
-                    . " s" size " c" Format("{:08X}", color) " " align
-                drawn := Gdip_TextToGraphics(graphics, options.text, settings, MainSoftData.FontType, width, height)
-                Gdip_DeleteGraphics(graphics), graphics := 0
-                if (IsNumber(drawn) && drawn < 0)
-                    throw Error(GetLang("图片处理失败"))
-            }
+            if (mode == "gradient" && options.HasOwnProp("gradient"))
+                this.PaintGradient(result,width,height,options.gradient)
+            if (mode == "text")
+                this.PaintCaptions(result, options.captions)
             quality := this.Number(options.quality, 1, 100)
             if (Gdip_SaveBitmapToFile(result, output, quality) != 0)
                 throw Error(GetLang("图片保存失败"))
@@ -153,6 +196,88 @@ class RmtImageTools {
                 Gdip_DisposeImage(result)
             Gdip_DisposeImage(bitmap)
         }
+    }
+
+    ; 预览和保存共用同一份透明文字图。撤销记录只共享图像，坐标独立。
+    class CaptionRaster {
+        __New(dir, label, width, height) {
+            static serial := 0, token := Gdip_Startup()
+            this.path := RmtPaths.Join(dir, "caption-" (++serial) ".png")
+            size := RmtImageTools.Number(label.size, 1, 500)
+            alpha := Round(RmtImageTools.Number(label.opacity, 0, 100) * 255 / 100)
+            color := (RmtImageTools.Color(label.color) & 0xFFFFFF) | (alpha << 24)
+            family := font := formatHandle := brush := bitmap := g := 0
+            try {
+                family := Gdip_FontFamilyCreate(MainSoftData.FontType)
+                font := Gdip_FontCreate(family, size)
+                formatHandle := Gdip_StringFormatCreate(0x4000)
+                brush := Gdip_BrushCreateSolid(color)
+                bitmap := Gdip_CreateBitmap(1,1)
+                g := Gdip_GraphicsFromImage(bitmap)
+                if !(family && font && formatHandle && brush && g)
+                    throw Error(GetLang("图片处理失败"))
+                Gdip_SetTextRenderingHint(g, 4)
+                CreateRectF(&rect, 0, 0, width, height)
+                bounds := StrSplit(Gdip_MeasureString(g, label.text, font, formatHandle, &rect), "|")
+                this.w := Min(width, Max(1, Ceil(bounds[1]+bounds[3])+1))
+                this.h := Min(height, Max(1, Ceil(bounds[2]+bounds[4])+1))
+                Gdip_DeleteGraphics(g), g := 0
+                Gdip_DisposeImage(bitmap), bitmap := 0
+                bitmap := Gdip_CreateBitmap(this.w, this.h)
+                if !bitmap || !(g := Gdip_GraphicsFromImage(bitmap))
+                    throw Error(GetLang("图片处理失败"))
+                Gdip_SetTextRenderingHint(g, 4)
+                if Gdip_DrawString(g, label.text, font, formatHandle, brush, &rect)
+                    throw Error(GetLang("图片处理失败"))
+                Gdip_DeleteGraphics(g), g := 0
+                if Gdip_SaveBitmapToFile(bitmap, this.path)
+                    throw Error(GetLang("图片保存失败"))
+            } finally {
+                if g
+                    Gdip_DeleteGraphics(g)
+                if bitmap
+                    Gdip_DisposeImage(bitmap)
+                if brush
+                    Gdip_DeleteBrush(brush)
+                if formatHandle
+                    Gdip_DeleteStringFormat(formatHandle)
+                if font
+                    Gdip_DeleteFont(font)
+                if family
+                    Gdip_DeleteFontFamily(family)
+            }
+        }
+
+        __Delete() {
+            try FileDelete(this.path)
+        }
+    }
+
+    static PaintCaptions(bitmap, labels) {
+        g := Gdip_GraphicsFromImage(bitmap)
+        if !g
+            throw Error(GetLang("图片处理失败"))
+        try {
+            for label in labels {
+                if !IsObject(label.raster)
+                    continue
+                layer := Gdip_CreateBitmapFromFile(label.raster.path)
+                if !layer
+                    throw Error(GetLang("无法读取图片"))
+                try {
+                    if label.angle {
+                        Gdip_TranslateWorldTransform(g, label.x+label.w/2, label.y+label.h/2)
+                        Gdip_RotateWorldTransform(g, label.angle)
+                        Gdip_TranslateWorldTransform(g, -label.w/2, -label.h/2)
+                    }
+                    if Gdip_DrawImage(g, layer, label.angle ? 0 : label.x, label.angle ? 0 : label.y, label.w, label.h)
+                        throw Error(GetLang("图片处理失败"))
+                } finally {
+                    Gdip_ResetWorldTransform(g)
+                    Gdip_DisposeImage(layer)
+                }
+            }
+        } finally Gdip_DeleteGraphics(g)
     }
 
     static Paint(bitmap, strokes) {
@@ -233,8 +358,8 @@ class RmtImageTools {
 
 class ToolImageGui {
     static instances := Map()
-    static Operations := Map("draw", "编辑", "file", "原图", "sample", "对比抠图", "crop", "裁剪", "cutout", "抠图", "resize", "缩放", "rotate", "旋转", "flip", "翻转", "replace", "颜色替换", "background", "背景替换", "watermark", "水印", "multi", "多点找图", "super", "超多点")
-    static Order := ["file", "draw", "crop", "cutout", "sample", "resize", "rotate", "flip", "replace", "background", "watermark"]
+    static Operations := Map("draw", "编辑", "text", "文本", "curve", "调整", "gradient", "渐变", "file", "原图", "sample", "对比抠图", "crop", "裁剪", "cutout", "抠图", "resize", "缩放", "rotate", "旋转", "flip", "翻转", "replace", "颜色替换", "multi", "多点找图", "super", "超多点")
+    static Order := ["file", "draw", "text", "curve", "gradient", "crop", "cutout", "sample", "resize", "rotate", "flip", "replace"]
     static TemplateTools := ["file", "crop", "cutout", "sample", "resize", "replace"]
     static Formats := Map("PNG", "png", "JPEG", "jpg", "BMP", "bmp", "TIFF", "tif")
     ui := ""
@@ -387,7 +512,8 @@ class ToolImageGui {
         this.ui.OnEvent("Window", "Deactivated", ObjBindMethod(this, "OnCanvasDeactivated"))
         this.ui.OnEvent("ImageViewport", "SizeChanged", ObjBindMethod(this, "UpdateCanvasSize"))
         this.ui.OnEvent("ImageViewport", "ImageViewChanged", ObjBindMethod(this, "OnImageViewChanged"))
-        this.ui.Update("ImageViewport", "EnableImageViewport", "ImageWorkCanvas,ImageResult,ImageViewScale")
+        brushSliders := this.kind == "editor" ? ",DrawSize,ImageBrushSize" : this.IsEditor() ? ",,ImageBrushSize" : ""
+        this.ui.Update("ImageViewport", "EnableImageViewport", "ImageWorkCanvas,ImageResult,ImageViewScale" brushSliders)
         for spec in [["BtnImageOpen", "SelectImage"], ["BtnImageApply", "Apply"], ["BtnImageSave", "Confirm"], ["ImageFormat", "OnFormatChanged"]]
             if (spec[1] != "ImageFormat" || this.kind != "search")
                 this.ui.OnEvent(spec[1], spec[1] == "ImageFormat" ? "SelectionChanged" : "Click", ObjBindMethod(this, spec[2]))
@@ -451,6 +577,8 @@ class ToolImageGui {
             fieldsScroll.Height(64)
         if (this.kind == "search")
             fieldsScroll.HorizontalScrollBarVisibility("Disabled").HorizontalContentAlignment("Stretch")
+        else if (this.mode == "draw" || this.mode == "text")
+            fieldsScroll.HorizontalScrollBarVisibility("Disabled")
         fields := fieldsScroll.Add("StackPanel").Orientation("Vertical").MinHeight(32).VerticalAlignment("Center")
         if (this.IsEditor())
             this.BuildWorkspaceOptions(fields)
@@ -494,6 +622,8 @@ class ToolImageGui {
                         dimensions := panel.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Top")
                         this.Input(this.ParameterRow(dimensions, "宽度").Margin("0,0,12,0"), "ImageWidth", "")
                         this.Input(this.ParameterRow(dimensions, "高度").Margin("0"), "ImageHeight", "")
+                    case "curve": this.BuildCurve(panel)
+                    case "gradient": this.BuildGradient(panel)
                     case "rotate": this.AddLiveSlider(panel, "角度", "ImageAngle", 0, 360, 0, 1)
                     case "flip": this.AddChoice(panel, "翻转方向", "ImageFlip", ["不翻转", "水平翻转", "垂直翻转"])
                     case "replace":
@@ -506,14 +636,10 @@ class ToolImageGui {
                                 .Width(28).MinWidth(28).MaxWidth(28).Height(28).Margin("4,0,0,0").ToolTip(GetLang("取色"))
                         }
                         panel.ToolTip(GetLang("按色差范围替换颜色，保留透明度。"))
-                    case "background":
-                        this.Input(this.ParameterRow(panel, "背景色").Margin("0"), "ImageBackground", "FFFFFF").ToolTip("RGB / #RRGGBB")
-                        panel.ToolTip(GetLang("先涂抹抠图，再替换透明区域的背景。"))
-
-                    case "watermark":
-                        for spec in [["内容", "ImageWatermark", ""], ["字体大小", "ImageFontSize", "24"], ["可见度", "ImageOpacity", "65"], ["颜色", "ImageWatermarkColor", "FFFFFF"]]
-                            this.Input(this.ParameterRow(panel, spec[1]).Margin("0,0,12,0"), spec[2], spec[3])
-                        this.AddChoice(panel, "位置", "ImagePosition", ["右下角", "左上角", "右上角", "左下角", "居中"])
+                    case "text":
+                        this.BuildImageColorRow(panel, "ImageText", "FFFFFF").Margin("0,0,12,0")
+                        this.AddLiveSlider(panel, "字体大小", "ImageFontSize", 1, 500, 24, 1)
+                        this.AddLiveSlider(panel, "可见度", "ImageOpacity", 0, 100, 65, 1)
                 }
             }
         }
@@ -540,6 +666,12 @@ class ToolImageGui {
                 .SetMarkup("ImageSource", "{Binding Source, ElementName=CutoutMask, TargetNullValue={StaticResource OpaqueImage}}")
         }
         work.Add("Canvas").Name("ImageEditOverlay").IsHitTestVisible("False")
+        if (this.kind == "editor")
+            work.Add("Canvas").Add("TextBox").Name("ImageText").Style("{StaticResource RmtSingleLineTextBox}")
+                .Visibility("Collapsed").IsHitTestVisible("False").Padding("0").MinHeight(0).MinWidth(0)
+                .Background("Transparent").BorderThickness(0).VerticalContentAlignment("Center").SetProp("IsTabStop", "False")
+                .Add("TextBox.Template").Add("ControlTemplate").TargetType("TextBox")
+                .Add("ScrollViewer").Name("PART_ContentHost").Background("Transparent")
         if (this.IsEditor())
             work.Add("Canvas").IsHitTestVisible("False").Add("Path").Name("CutoutTrail")
                 .StrokeStartLineCap("Round").StrokeEndLineCap("Round").StrokeLineJoin("Round")
@@ -626,13 +758,15 @@ class ToolImageGui {
     AddLiveSlider(parent, label, name, minimum, maximum, value, step, valueName := "") {
         row := this.ParameterRow(parent, label).Margin("0,0,12,0")
         field := row.Add("Grid").Grid_Column(1).MinHeight(28).Cols("*", name == "ImageAngle" ? 72 : 52).Width(name == "ImageAngle" ? 200 : "{DynamicResource ImageToolParameterWidth}")
-        field.Add("Slider").Name(name).Minimum(minimum).Maximum(maximum).Value(value)
+        slider := field.Add("Slider").Name(name).Minimum(minimum).Maximum(maximum).Value(value)
             .TickFrequency(step).IsSnapToTickEnabled("True").IsMoveToPointEnabled("True").VerticalAlignment("Center").Margin("0")
+        if (name == "ImageFontSize" || name == "ImageOpacity" || name == "GradientOpacity")
+            slider.SetProp("Tag", "AllowPassive")
         if (name == "ImageAngle")
             field.Add("TextBox").Grid_Column(1).Name(name "Value").Text(value).VerticalAlignment("Center")
                 .Style("{StaticResource RmtSingleLineTextBox}").ToolTip(GetLang("角度"))
         else
-            field.Add("TextBlock").Grid_Column(1).Name(valueName != "" ? valueName : name "Value").Text(value).VerticalAlignment("Center").TextAlignment("Left").HorizontalAlignment("Left").Margin("2,0,0,0")
+            field.Add("TextBlock").Grid_Column(1).Name(valueName != "" ? valueName : name "Value").Text(value (name == "ImageOpacity" || name == "GradientOpacity" ? "%" : "")).VerticalAlignment("Center").TextAlignment("Left").HorizontalAlignment("Left").Margin("2,0,0,0")
     }
 
     ResetLiveParameters() {
@@ -641,6 +775,8 @@ class ToolImageGui {
         this._liveGuard := true
         try {
             if (this.kind == "editor") {
+                if this.mode == "curve"
+                    this.DrawCurve(true)
                 this.ui.Update("ImageAngle", "Value", 0)
                 this.ui.Update("ImageAngleValue", "Text", "0")
                 this.ui.Update("ImageFlip", "SelectedIndex", 0)
@@ -791,40 +927,58 @@ class ToolImageGui {
     }
 
     QueueLivePreview(*) {
-        if (this.closed || this.busy || this._liveGuard || this.source == "" || !(this.mode == "rotate" || this.mode == "resize" || this.mode == "flip"))
+        if (this.closed || this.busy || this._liveGuard || this.source == "" || !(this.mode == "rotate" || this.mode == "resize" || this.mode == "flip" || this.mode == "curve"))
             return
         if (this._liveTimer == "")
             this._liveTimer := ObjBindMethod(this, "RenderLivePreview")
-        SetTimer(this._liveTimer, -100)
+        if this.mode == "curve" {
+            if !this.curveQueued {
+                this.curveQueued := true
+                SetTimer(this._liveTimer, -70)
+            }
+        } else
+            SetTimer(this._liveTimer, -100)
     }
 
     StopLivePreview(restore := false) {
+        this.curveQueued := false
         if (this._liveTimer != "")
             SetTimer(this._liveTimer, 0)
-        this.PreviewPath := ""
-        if (restore && IsObject(this.ui) && this.source != "")
+        ; 只有临时预览覆盖了当前图像才需还原，普通工具切换不重新解码图片。
+        if (restore && this.PreviewPath != "" && IsObject(this.ui) && this.source != "")
             this.ui.Update("ImageResult", "Source", RmtPaths.ImageSource(this.Current()))
+        this.PreviewPath := ""
     }
 
     RenderLivePreview(*) {
-        if (this.closed || this.busy || this.source == "" || !(this.mode == "rotate" || this.mode == "resize" || this.mode == "flip"))
+        this.curveQueued := false
+        if (this.closed || this.busy || this.source == "" || !(this.mode == "rotate" || this.mode == "resize" || this.mode == "flip" || this.mode == "curve"))
             return
         this.busy := true
         try {
             options := this.Options()
-            if (this.OperationSignature() == this.appliedSignature) {
-                if (this.PreviewPath == "")
-                    return
+            unchanged := (this.mode "|" JSON.stringify(options)) == this.appliedSignature
+            if unchanged && this.PreviewPath == ""
+                return
+            if unchanged {
                 this.PreviewPath := ""
-                this.ui.Update("ImageResult", "Source", RmtPaths.ImageSource(this.Current()))
+                path := this.Current()
             } else {
-                path := RmtPaths.Join(RmtImageTools.WorkDir(), "preview.png")
+                if this.mode == "curve" {
+                    if this.curvePreviewDir == ""
+                        this.curvePreviewDir := RmtImageTools.WorkDir()
+                    path := RmtPaths.Join(this.curvePreviewDir, "preview.png")
+                } else
+                    path := RmtPaths.Join(RmtImageTools.WorkDir(), "preview.png")
                 RmtImageTools.Apply(this.Current(), this.mode, options, path)
                 this.PreviewPath := path
-                this.ui.Update("ImageResult", "Source", RmtPaths.ImageSource(path))
             }
+            if this.mode == "curve"
+                this.ui.Update("ImageViewport", "PreserveImageView", "")
+            this.ui.Update("ImageResult", "Source", RmtPaths.ImageSource(path))
             ; 变换后按完整结果尺寸适应视口，避免沿用旧平移把旋转后的图片裁掉。
-            this.ui.Update("ImageViewport", "FitImage", "")
+            if this.mode != "curve"
+                this.ui.Update("ImageViewport", "FitImage", "")
         } catch as error {
             if (!(error is ValueError))
                 RMTLog(RMT_LV_DEBUG, "ui", "图片编辑预览", error.Message)
@@ -898,13 +1052,19 @@ class ToolImageGui {
         this.ToggleSamples(next == "sample")
         this.StopLivePreview(true)
         this.colorPickers := Map(), this.pickerDrag := ""
+        if (this.mode == "draw" || next == "draw" || this.mode == "text" || next == "text")
+            this.ui.Update("ImageFieldsScroll", "HorizontalScrollBarVisibility", (next == "draw" || next == "text") ? "Disabled" : "Auto")
         this.mode := next
         this.RefreshOperationHelp()
         this.appliedSignature := ""
         for mode in modes
             this.ui.Update("ImagePanel_" mode, "Visibility", this.mode == mode ? "Visible" : "Collapsed")
         this.ClearCanvasEdits()
-        this.UpdateSizeFields()
+        ; 载入、应用及撤销时已读取尺寸，进入缩放工具只需重置可编辑值。
+        if (next == "resize" && this.source != "" && this.HasProp("width")) {
+            this.ui.Update("ImageWidth", "Text", this.width)
+            this.ui.Update("ImageHeight", "Text", this.height)
+        }
         this.ResetLiveParameters()
         if (this.source != "" && !this.BrushMode() && !this.IsPointMode())
             this.appliedSignature := this.OperationSignature()
@@ -919,10 +1079,12 @@ class ToolImageGui {
         if (this.IsPointMode())
             return GetLang("单击添加点位，拖动调整位置，Ctrl + 单击移除。")
         hints := Map("crop", "框选要保留的区域；拖动边框调整大小，拖动框内移动选区。"
+            , "gradient", "在图片上拖动设置渐变方向和范围，反转可交换两端颜色。"
+            , "curve", "左侧为暗部，右侧为高光。单击加点，上拖提亮，下拖压暗，右键删点。"
+            , "text", "单击输入文字，拖动文字移动，拖动四角缩放，拖动圆点旋转。"
             , "cutout", "按住拖动预览轨迹，松开擦除或还原轨迹内的像素。"
             , "multi", "拖动点位选择颜色与相对位置；相似度沿用搜索指令。"
-            , "replace", "按色差范围替换颜色，保留透明度。"
-            , "background", "先涂抹抠图，再替换透明区域的背景。")
+            , "replace", "按色差范围替换颜色，保留透明度。")
         return GetLang(hints.Get(this.IsPointMode() ? "multi" : this.mode, "滚轮缩放，按住空格并拖动可移动画布。"))
     }
 
@@ -1024,6 +1186,13 @@ class ToolImageGui {
         switch this.mode {
             case "compress": options.quality := this.ui.Query("ImageQuality")
             case "resize": options.width := this.ui.Query("ImageWidth"), options.height := this.ui.Query("ImageHeight")
+            case "gradient":
+                if IsObject(this.gradient) && this.gradientStyle.opacity {
+                    g := this.gradientStyle.Clone()
+                    g.start := this.gradient.start, g.end := this.gradient.end
+                    options.gradient := g
+                }
+            case "curve": options.values := this.ToneTable()
             case "rotate":
                 angle := this.ui.Query("ImageAngleValue")
                 if (!IsNumber(angle))
@@ -1033,11 +1202,6 @@ class ToolImageGui {
                     options.angle += 360
             case "flip": options.choice := RmtImageTools.Number(this.ui.Query("ImageFlip>SelectedIndex"), 0, 2) + 1
             case "replace": options.from := this.ui.Query("ImageFromColor"), options.color := this.ui.Query("ImageToColor"), options.tolerance := this.ui.Query("ImageColorTolerance>Value")
-            case "background": options.color := this.ui.Query("ImageBackground")
-            case "watermark":
-                options.text := this.ui.Query("ImageWatermark"), options.size := this.ui.Query("ImageFontSize")
-                options.opacity := this.ui.Query("ImageOpacity"), options.color := this.ui.Query("ImageWatermarkColor")
-                options.position := RmtImageTools.Number(this.ui.Query("ImagePosition>SelectedIndex"), 0, 4) + 1
         }
         return options
     }
@@ -1059,9 +1223,12 @@ class ToolImageGui {
         this.busy := true
         try {
             options := this.Options()
+            if (this.mode == "text")
+                options.captions := this.captions
             output := RmtPaths.Join(RmtImageTools.WorkDir(), "result." options.format)
             source := this.kind == "compress" ? this.source : this.Current()
             RmtImageTools.Apply(source, this.mode, options, output)
+            options := ""
             if (!this.closed)
                 this.ShowResult(output)
         } catch as error {
@@ -1163,8 +1330,18 @@ class ToolImageGui {
     ClearCanvasEdits() {
         this.EndCanvasDrag()
         this.selection := "", this.strokes := []
-        this.ResetCutoutMask()
         this.pendingUndo := [], this.pendingRedo := []
+        this.gradient := "", this.gradientEditTime := 0
+        this.curveDrag := 0
+        this.curvePoints := [{x:0,y:0},{x:255,y:255}]
+        this.levels := ToolImageGui.DefaultLevels.Clone()
+        if this.mode == "curve" {
+            this.SyncLevels()
+        }
+        this.ResetCaptions()
+        if (this.mode == "text" && IsObject(this.ui))
+            this.ShowCaptionFields()
+        this.ResetCutoutMask()
         this.canvasPoints := this.ActivePoints().Clone()
         this.canvasSeeds := this.mode == "super" ? this.canvasPoints.Clone() : this.SearchSeeds.Clone()
         if (this.IsEditor() && IsObject(this.ui))
@@ -1175,11 +1352,32 @@ class ToolImageGui {
     }
 
     CanvasEditState() => {selection:this.selection, strokes:this.strokes.Clone()
+        , gradient:this.gradient, gradientStyle:this.gradientStyle
+        , curve:this.curvePoints.Clone(), levels:this.levels.Clone()
+        , captions:this.captions.Clone(), captionIndex:this.captionIndex
         , points:this.canvasPoints.Clone(), seeds:this.canvasSeeds.Clone()}
 
     RestoreCanvasEditState(state) {
         this.EndCanvasDrag()
+        this.EndCaptionInput()
         this.selection := state.selection, this.strokes := state.strokes.Clone()
+        if this.mode == "gradient" {
+            this.gradient := state.gradient, this.gradientStyle := state.gradientStyle
+            this.gradientEditTime := 0
+            this.ShowGradientStyle()
+        }
+        if (this.mode == "curve") {
+            this.curveDrag := 0, this.curvePoints := state.curve.Clone()
+            this.levels := state.levels.Clone()
+            this.SyncLevels()
+            this.DrawCurve()
+            this.QueueLivePreview()
+        }
+        if (this.mode == "text") {
+            this.captionFrameHidden := false
+            this.captions := state.captions.Clone(), this.captionIndex := state.captionIndex
+            this.ShowCaptionFields()
+        }
         if (this.mode == "cutout")
             this.RefreshCutoutMask()
         this.canvasPoints := state.points.Clone(), this.canvasSeeds := state.seeds.Clone()
@@ -1196,8 +1394,12 @@ class ToolImageGui {
         this.ui.Update("BtnImageRedo", "IsEnabled", this.mode != "sample" && (this.pendingRedo.Length || this.future.Length) ? "True" : "False")
     }
 
+    ; 缩放和输入预览由延迟回调送达，关闭请求可能早于 Closing 通知。
+    CanvasClosing() => this.closed || !IsObject(this.ui)
+        || (this.ui.HasOwnProp("_closeRequested") && this.ui._closeRequested)
+
     UpdateCanvasSize(*) {
-        if (this.closed || !IsObject(this.ui) || !this.ui.wpfHwnd)
+        if (this.CanvasClosing() || !this.ui.wpfHwnd)
             return
         ; SizeChanged 可能在同步查询等待期间到达，延后读取，避免嵌套查询。
         if (this.ui.HasOwnProp("_queryWaiting") && this.ui._queryWaiting) {
@@ -1221,7 +1423,7 @@ class ToolImageGui {
     }
 
     OnImageViewChanged(state, *) {
-        if (this.closed || !IsObject(this.ui))
+        if this.CanvasClosing()
             return
         zoom := state.Get("ImageViewChanged", "")
         if (IsNumber(zoom) && Number(zoom) > 0)
@@ -1234,6 +1436,14 @@ class ToolImageGui {
 
     ; WPF 逆 LayoutTransform 后返回原图像素坐标，缩放和平移不改变编辑数据。
     CanvasLayout() => {zoom:1, x:0, y:0}
+
+    DefaultCanvasCursor() {
+        if (this.BrushMode() && this.source != "")
+            return "None"
+        if (this.mode == "text")
+            return "IBeam"
+        return this.mode == "crop" || this.mode == "gradient" || this.BrushMode() || this.IsPointMode() ? "Cross" : "Arrow"
+    }
 
     SetCanvasCursor(cursor) {
         if (this.closed || !IsObject(this.ui))
@@ -1333,6 +1543,8 @@ class ToolImageGui {
         if (this.closed || this.busy || !this.IsEditor() || this.source == "")
             return
         this.EndCanvasDrag()
+        if (this.mode == "text")
+            this.EndCaptionInput()
         ; 已有裁剪框允许命中原图最右/最下边界，才能从贴边手柄向内调整。
         cropEdges := this.mode == "crop" && IsObject(this.selection)
         if (this.mode == "replace") {
@@ -1340,6 +1552,14 @@ class ToolImageGui {
             return
         }
         point := this.CanvasPoint(state, false, cropEdges)
+        if this.mode == "gradient" && IsObject(point) {
+            this.gradientStart := point, this.gradientRecorded := false, this.dragging := true
+            return
+        }
+        if (this.mode == "text" && IsObject(point)) {
+            this.BeginCaption(point)
+            return
+        }
         if (!IsObject(point) || !(this.mode == "crop" || this.BrushMode() || this.IsPointMode()))
             return
         if (this.mode == "cutout") {
@@ -1395,6 +1615,17 @@ class ToolImageGui {
     OnCanvasMove(state, *) {
         if (this.closed || this.busy)
             return
+        if this.mode == "gradient"
+            return this.DragGradient(this.CanvasPoint(state,true,true))
+        if (this.mode == "text") {
+            if IsObject(this.captionDrag)
+                this.MoveCaption(this.CanvasPoint(state, true))
+            else {
+                this.captionPointer := this.CanvasPoint(state)
+                this.SetCanvasCursor(this.CaptionHit(this.captionPointer).cursor)
+            }
+            return
+        }
         if (this.mode == "cutout") {
             if (IsObject(this.activeCutout))
                 this.ExtendCutoutStroke(this.CanvasPoint(state, true))
@@ -1413,7 +1644,7 @@ class ToolImageGui {
         if (!this.dragging) {
             point := this.CanvasPoint(state, false, this.mode == "crop" && IsObject(this.selection), true)
             if (IsObject(point))
-                this.SetCanvasCursor(this.mode == "crop" ? this.CropCursor(this.CropHit(point)) : this.BrushMode() || this.IsPointMode() ? "Cross" : "Arrow")
+                this.SetCanvasCursor(this.mode == "crop" ? this.CropCursor(this.CropHit(point)) : this.DefaultCanvasCursor())
             return
         }
         edges := this.mode == "crop" && IsObject(this.cropDrag) && this.cropDrag.mode != "new"
@@ -1443,6 +1674,30 @@ class ToolImageGui {
     OnCanvasUp(state, *) {
         if (this.closed || this.busy || !this.dragging)
             return
+        if this.mode == "gradient"
+            return this.DragGradient(this.CanvasPoint(state,true,true),true)
+        if IsObject(this.captionDrag) {
+            point := this.CanvasPoint(state, true)
+            this.captionPointer := point
+            this.MoveCaption(point)
+            if this.captionDrag.HasOwnProp("scaling") {
+                try this.CommitCaptionScale(this.captionDrag)
+                catch as err
+                    RmtDialog.Info(err.Message, this.title, this.ui.wpfHwnd)
+                finally {
+                    this.EndCanvasDrag()
+                    this.RenderCanvasEdits()
+                }
+                return
+            }
+            edit := IsObject(point) && !this.captionDrag.rotating && !this.captionDrag.moved
+            this.EndCanvasDrag()
+            if edit
+                this.StartCaptionInput(point)
+            else
+                this.RenderCanvasEdits()
+            return
+        }
         if (this.mode == "cutout") {
             this.FinishCutoutStroke(this.CanvasPoint(state, true))
             return
@@ -1510,22 +1765,32 @@ class ToolImageGui {
     }
 
     OnCanvasDeactivated(*) {
-        preview := IsObject(this.multiDrag)
+        this.curveDrag := 0
+        if this.levelDrag
+            this.SyncLevels()
+        preview := IsObject(this.multiDrag) || IsObject(this.captionDrag) || IsObject(this.gradientStart)
         this.EndCanvasDrag()
-        if (preview)
+        if (this.mode == "text" && this.captionIndex)
+            this.HideCaptionFrame()
+        else if (preview)
             this.RenderCanvasEdits()
     }
 
     EndCanvasDrag(*) {
+        this.gradientStart := ""
+        if IsObject(this.captionDrag) && this.captionDrag.HasOwnProp("scaling") && this.captionIndex
+            this.ui.Update("ImageFontSizeValue", "Text", this.captions[this.captionIndex].size)
         this.CancelCutoutStroke()
-        this.pickerDrag := "", this.multiDrag := 0, this.cropDrag := ""
+        this.pickerDrag := "", this.multiDrag := 0, this.cropDrag := "", this.captionDrag := ""
         this.dragging := false
     }
 
     RenderCanvasEdits() {
-        if (this.closed || !IsObject(this.ui) || !this.HasProp("width"))
+        if (this.CanvasClosing() || !this.HasProp("width"))
             return
         layout := this.CanvasLayout(), overlay := ""
+        if this.mode == "gradient"
+            overlay := this.GradientOverlay()
         if (this.mode == "crop" && IsObject(this.selection)) {
             rect := this.selection
             this.ui.Update("CropSize", "Text", rect.w " × " rect.h " px")
@@ -1576,8 +1841,11 @@ class ToolImageGui {
                 overlay .= '<TextBlock Canvas.Left="' (picker.x+diameter/2) '" Canvas.Top="' picker.y '" Text="' EscapeXamlXml(label) '" Foreground="' color '" FontSize="' (12 / this.ViewZoom) '"/>'
             }
         }
-        this.SetCanvasCursor(this.mode == "crop" || this.BrushMode() || this.IsPointMode() ? "Cross" : "Arrow")
+        if !IsObject(this.captionDrag)
+            this.SetCanvasCursor(this.mode == "text" ? this.CaptionHit(this.captionPointer).cursor : this.DefaultCanvasCursor())
         this.ui.Update("ImageEditOverlay", "ClearItems", "")
+        if (this.mode == "text")
+            this.RenderCaptions()
         if (overlay != "")
             this.ui.Update("ImageEditOverlay", "AddXamlItem", '<Canvas xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" IsHitTestVisible="False">' overlay '</Canvas>')
     }
@@ -1658,6 +1926,18 @@ class ToolImageGui {
         if (this.source == "" || this.mode == "file" || this.mode == "sample")
             return true
         count := this.history.Length
+        if (this.mode == "text") {
+            try {
+                this.SyncCaption()
+                if !this.HasCaptionText()
+                    return true
+                this.Apply()
+                return !this.closed && this.history.Length > count
+            } catch as err {
+                RmtDialog.Info(err.Message, this.title, this.ui.wpfHwnd)
+                return false
+            }
+        }
         ; 裁剪、抠图尚无选区/笔迹时保留已有结果；其余方式应用当前参数。
         try pending := (this.mode != "crop" && !this.BrushMode() && !this.IsPointMode() && this.OperationSignature() != this.appliedSignature)
             || (this.mode == "crop" && IsObject(this.selection)) || (this.BrushMode() && this.strokes.Length)
@@ -1720,8 +2000,14 @@ class ToolImageGui {
         this.samples := ""
         try {
             this.EndCanvasDrag()
+            this.pendingUndo := [], this.pendingRedo := []
+            this.ResetCaptions()
             this.ResetCutoutMask()
             this.StopLivePreview()
+            if this.curvePreviewDir != "" {
+                try FileDelete(RmtPaths.Join(this.curvePreviewDir, "preview.png"))
+                try DirDelete(this.curvePreviewDir)
+            }
             if (IsObject(samples)) {
                 samples.SampleMode := false
                 samples._SampleCleanupTemp()

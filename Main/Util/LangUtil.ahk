@@ -458,13 +458,21 @@ RmtCommandActionKey(value) {
 
 GetLangMacro(MacroStr, Mode) {
     result := ""
+    cache := Map(), large := StrLen(MacroStr) >= 50000
     start := 1
     while (pos := RegExMatch(MacroStr, "[^,，\r\n⫶]+", &match, start)) {
         line := match[0]
         command := Trim(line, " `t")
         if (command != "") {
             leading := StrLen(line) - StrLen(LTrim(line, " `t"))
-            line := SubStr(line, 1, leading) . GetLangCmd(command, Mode)
+            if cache.Has(command)
+                translated := cache[command]
+            else {
+                translated := GetLangCmd(command, Mode)
+                if (large && cache.Count < 2048)
+                    cache[command] := translated
+            }
+            line := SubStr(line, 1, leading) . translated
                 . SubStr(line, leading + StrLen(command) + 1)
         }
         result .= SubStr(MacroStr, start, pos - start) line

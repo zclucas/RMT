@@ -64,13 +64,6 @@ public partial class AhkWpfEngine
 
     private void UnregisterNamesRecursive(DependencyObject d)
     {
-        var item = d as ListBoxItem;
-        var card = item == null ? null : item.Content as DeferredCard;
-        if (card != null && card.Owner != null)
-        {
-            ForgetCard(card);
-            if (card.Child == null) return;
-        }
         var visited = new System.Collections.Generic.HashSet<object>();
         UnregisterNamesRecursiveInternal(d, visited);
     }
@@ -134,7 +127,7 @@ public partial class AhkWpfEngine
             }
         }
         var ic = d as ItemsControl;
-        if (ic != null)
+        if (ic != null && !(ic.ItemsSource is MacroRows))
         {
             foreach (object item in ic.Items)
             {
@@ -207,7 +200,7 @@ public partial class AhkWpfEngine
 
         // 4. ItemsControl Items
         var ic = d as ItemsControl;
-        if (ic != null)
+        if (ic != null && !(ic.ItemsSource is MacroRows))
         {
             foreach (object item in ic.Items)
             {

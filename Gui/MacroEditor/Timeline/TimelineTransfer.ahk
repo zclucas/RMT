@@ -1,0 +1,416 @@
+    _TLBase(job,op) {
+        p := {op:op,job:job,writes:Map(),out:job.raw.Clone(),auto:Map(),mapped:Map(),picks:[],affected:0,impacts:"",keep:true,
+            start:1,stop:job.raw.Length,events:[]}
+        for i,raw in job.raw {
+            p.mapped[i] := i
+            if (job.path=="r" && this._tlAuto.Has(i))
+                p.auto[i] := true
+        }
+        return p
+    }
+
+    _TLRangeRaw(p,b,low,high,fixed:=false) {
+        if (low<0 || high<low)
+            this._TLFail()
+        if this._TLSerial(b.raw)
+            return this._TLConfigChange(p,b,{Time1:low,Time2:high,Type:fixed ? "固定" : "随机"})
+        return this._TLDuration(p,b,fixed ? low : low "~" high)
+    }
+
+    _TLParameter(j,op,id,a,z) {
+        b := j.index[id], i := j.order[id]
+        p := this._TLBase(j,op)
+        if (op=="downEdge" || op=="upEdge")
+            return this._TLHeldEdge(j,b,p,op,a,z)
+        if (op=="retry" || op=="timeout" || op=="times") {
+            if (z>2147483647)
+                this._TLFail()
+            d := j.configs[this._TLSerial(b.raw)]
+            field := op=="retry" ? "SearchInterval" : op=="times" ? "InsertCount" : d.HasOwnProp("TimeoutMs") ? "TimeoutMs" : "Timeout"
+            if (!d.HasOwnProp(field) || !IsInteger(d.%field%) || (op=="retry" && b.retry<0) || (op=="times" && b.mark!="call"))
+                this._TLFail()
+            props := {}, props.%field% := z
+            p.out[i] := this._TLConfigChange(p,b,props)
+            p.focus := b
+        } else {
+            if (b.mark!="random" && !(op=="fixed" && b.mark=="variable"))
+                this._TLFail()
+            delta := op=="origin" ? a-b.start : 0
+            lo := op=="fixed" ? z : op=="lower" ? z : b.low-delta
+            hi := op=="fixed" ? z : op=="upper" ? z : b.high-delta
+            if delta {
+                if (MainSoftData.IntervalFloat || i<2 || !this._TLPlain(j.raw[i-1]) || j.source[i-1].kind!="gap" || j.source[i-1].hold+delta<0)
+                    this._TLFail()
+                p.out[i-1] := this._TLDuration(p,j.source[i-1],j.source[i-1].hold+delta)
+            }
+            p.out[i] := this._TLRangeRaw(p,b,lo,hi,op=="fixed")
+            p.focus := {start:b.start+delta,finish:b.start+delta+lo+Round((hi-lo)*this._tlBasis/2)}
+        }
+        p.picks.Push(i)
+        return p
+    }
+
+    ; 从最深正文逐层生成新编号，同一父节点的多个分支写在同一副本。
+    _TLFold(plans) {
+        scopes := this._tlScopes, writes := Map(), order := "", staged := Map()
+        for path,part in plans.Clone() {
+            if (part.job.readOnly)
+                this._TLFail()
+            for key,d in part.writes {
+                if writes.Has(key)
+                    this._TLFail()
+                writes[key] := d
+            }
+            j := part.job
+            while j.parent!="" {
+                j := scopes[j.parent]
+                if !plans.Has(j.path)
+                    plans[j.path] := this._TLBase(j,"scope")
+            }
+        }
+        for path,p in plans {
+            order .= Format("{:04}",StrLen(path)) path Chr(10)
+            p.writes := writes
+        }
+        for line in StrSplit(Trim(Sort(order,"R"),Chr(10)),Chr(10)) {
+            path := SubStr(line,5)
+            if (path=="r")
+                continue
+            part := plans[path], c := part.job, parent := plans[c.parent]
+            key := c.parent "." c.owner, pos := parent.mapped[c.owner]
+            b := parent.job.source[c.owner]
+            if (!b.HasOwnProp("paths") || !this._TLContainsPath(b,c.path))
+                this._TLFail()
+            if !staged.Has(key) {
+                if (parent.out[pos]!=b.raw)
+                    this._TLFail()
+                parent.out[pos] := this._TLConfigChange(parent,b,{})
+                staged[key] := writes[this._TLSerial(parent.out[pos])]
+                parent.picks.Push(pos)
+            }
+            d := staged[key], field := c.field
+            body := GetLangMacro(this._TLJoin(part.out),2)
+            oldBody := field=="MacroArr" ? d.MacroArr[c.slot] : d.%field%
+            if (GetLangMacro(this._TLJoin(c.raw),2)!=GetLangMacro(oldBody,2))
+                this._TLFail()
+            if (field=="MacroArr")
+                d.MacroArr[c.slot] := body
+            else
+                d.%field% := body
+        }
+        return plans["r"]
+    }
+
+    _TLContainsPath(b,path) {
+        for candidate in b.paths
+            if (candidate==path)
+                return true
+        return false
+    }
+
+    _TLFindNode(id,&scope,&item) {
+        for path,j in this._tlScopes {
+            if j.readOnly
+                continue
+            if j.order.Has(id) {
+                scope := j,item := j.source[j.order[id]]
+                return true
+            }
+            if (j.HasOwnProp("group") && j.group==id && id!="") {
+                scope := j,item := ""
+                return true
+            }
+        }
+        return false
+    }
+
+    _TLTransfer(from,ids,to,a,copy,keep,seg:=0) {
+        if (from.readOnly || to.readOnly || from.path==to.path || a<0 || !ids)
+            this._TLFail()
+        clip := this._TLClip(from,ids), latest := 0
+        for part in clip.parts {
+            latest := Max(latest,part.finish)
+            ; 跨层状态或外层已按住的同键不能只看目标局部。
+            ancestor := to
+            while (ancestor.parent!="") {
+                outer := this._tlScopes[ancestor.parent], owner := outer.source[ancestor.owner]
+                for old in outer.blocks
+                    if (old.identity && old.start<=owner.start && old.finish>=owner.finish && old.identity==part.identity)
+                        this._TLFail("同键时间冲突")
+                ancestor := outer
+            }
+        }
+        plans := Map()
+        if !copy
+            plans[from.path] := this._TLPlan(from,"delete",ids,0,0,true,"lift")
+        dest := this._TLPlan(to,"stamp","",a,seg,true,clip)
+        plans[to.path] := dest
+        delta := Max(0,a+latest-to.time)
+        note := from.caption " → " to.caption "  +" a " ms" Chr(10) GetLang("影响指令") "  " to.time " → " (to.time+delta) " ms"
+        if (to.parent!="") {
+            parent := this._tlScopes[to.parent], owner := parent.source[to.owner]
+            note .= "  ×" owner.cycles
+            if (delta && !keep)
+                note .= "  ⚠ " GetLang("允许延长") " +" delta*owner.cycles " ms"
+            if (owner.mark=="search")
+                note .= "  ⚠ " GetLang("变量") " / " GetLang("搜索")
+            if (delta && owner.mark=="loop")
+                note .= Chr(10) "Δ₂ +" delta " ms   Δ" owner.cycles " +" (delta*Max(0,owner.cycles-1)) " ms"
+            if (delta && keep) {
+                if (!plans.Has(parent.path))
+                    plans[parent.path] := this._TLBase(parent,"scope")
+                this._TLCompensate(plans,parent,owner,to,delta)
+                note .= Chr(10) GetLang("间隔") " −" (owner.cycles*delta) " ms"
+                if (owner.paths.Length>1)
+                    note .= " · " GetLang("其他分支") " +" delta " ms"
+            }
+        }
+        p := this._TLFold(plans)
+        p.note := note, p.focus := dest.focus
+        return p
+    }
+
+    _TLCompensate(plans,j,b,c,delta) {
+        if (InStr(b.raw,"▶") || InStr(b.raw,"⭐") || b.HasOwnProp("unsafe") || j.control!="" || MainSoftData.IntervalFloat || c.unsafe || b.cycles<1)
+            this._TLFail()
+        p := plans[j.path], i := p.mapped[b.pos]+1
+        if (j.refs.Get(this._TLSerial(b.raw),0)>1 || c.low!=c.high || MainSoftData.HoldFloat || MainSoftData.PreIntervalFloat)
+            this._TLFail()
+        if this.HasOwnProp("MacroTreeViewCon") && IsObject(this.MacroTreeViewCon) && j.nodes.Length>b.pos && (this.MacroTreeViewCon.IsBreakPoint(b.id)
+            || this.MacroTreeViewCon.IsBreakPoint(j.nodes[b.pos+1].id))
+            this._TLFail()
+        need := delta*b.cycles
+        if (i>p.out.Length || !this._TLPlain(p.out[i]) || GetCommandKey(StrSplit(p.out[i],"_")[1])!="间隔")
+            this._TLFail()
+        remain := Integer(StrSplit(p.out[i],"_")[2])-need
+        if (remain<0)
+            this._TLFail()
+        for path in b.paths {
+            if path==c.path
+                continue
+            other := this._tlScopes[path]
+            if (other.unsafe || other.segment || plans.Has(path))
+                this._TLFail()
+            patch := this._TLBase(other,"scope")
+            patch.out.Push(GetLang("间隔") "_" delta)
+            plans[path] := patch
+        }
+        p.out[i] := GetLang("间隔") "_" remain
+    }
+
+    _TLDrop(j,ids,a,z,keep,input,preview:=0) {
+        fields := StrSplit(input,"~"), way := fields[1], copy := Integer(fields[2])
+        from := j, to := j
+        if (way=="tree") {
+            if !this._TLFindNode(ids,&from,&item) || !IsObject(item)
+                this._TLFail()
+            ids := item.id
+            if (item.identity && this.MultiSelectItems.Has(item.id)) {
+                for b in from.blocks
+                    if (b.id!=item.id && b.identity && this.MultiSelectItems.Has(b.id))
+                        ids .= "+" b.id
+            }
+        } else if (way=="node") {
+            if !this._TLFindNode(fields[3],&to,&item)
+                this._TLFail()
+            if IsObject(item) {
+                a := fields[4]=="top" ? item.start : item.finish
+                z := item.segment+(item.HasOwnProp("boundary") && fields[4]!="top" ? 1 : 0)
+            } else
+                a := to.time,z := to.segment
+        }
+        if (way!="node" && fields.Length>=3 && fields[3]!="")
+            to := this._tlScopes[fields[3]]
+        if (from.index.Has(ids) && from.index[ids].HasOwnProp("paths")) {
+            if copy
+                this._TLFail()
+            return this._TLMoveScope(from,from.index[ids],to,a,z,keep)
+        }
+        if (to.path==from.path)
+            return this._TLPlan(from,copy ? "duplicate" : "move",ids,a,z,keep)
+        if (!keep || preview || to.parent=="")
+            return this._TLTransfer(from,ids,to,a,copy,keep,z)
+        try return this._TLTransfer(from,ids,to,a,copy,true,z)
+        catch ValueError as e {
+            clip := this._TLClip(from,ids), length := 0
+            for x in clip.parts
+                length := Max(length,x.finish)
+            if (a+length<=to.time)
+                throw e
+            extended := this._TLTransfer(from,ids,to,a,copy,false,z)
+            buttons := [GetLang("允许延长"),GetLang("取消")]
+            if (to.time>=length) {
+                try {
+                    nearest := this._TLTransfer(from,ids,to,to.time-length,copy,true,z)
+                    buttons.InsertAt(1,GetLang("保持时间") " " (to.time-length) " ms")
+                }
+            }
+            choice := RmtDialog.Choose(extended.note,GetLang("时间轴"),buttons,this.Hwnd(),0,buttons.Length)
+            if (choice==1 && buttons.Length==3)
+                return nearest
+            if (choice==buttons.Length-1)
+                return extended
+            throw e
+        }
+    }
+
+    _TLStructure(j,id,op,n) {
+        p := this._TLBase(j,op), b := j.index[id], i := b.pos
+        if (n<0 || n>2147483647)
+            this._TLFail()
+        if (op=="align") {
+            plans := Map()
+            for path in b.paths {
+                c := this._tlScopes[path]
+                if (c.readOnly || c.unsafe || c.segment || c.low!=c.high || c.control!="")
+                    this._TLFail()
+                diff := b.high-b.extra-c.time
+                if (diff>0) {
+                    patch := this._TLBase(c,op)
+                    patch.out.Push(GetLang("间隔") "_" diff)
+                    plans[path] := patch
+                }
+            }
+            if (!plans.Count || MainSoftData.IntervalFloat)
+                this._TLFail()
+            p := this._TLFold(plans)
+        } else {
+            if (op=="local" || op=="isolate") {
+                c := this._tlScopes[b.paths[1]]
+                if (b.HasOwnProp("unsafe") || c.segment || c.low!=c.high || b.cycles<1 || b.cycles>10000
+                    || b.cycles*c.raw.Length>50000 || (b.mark!="loop" && b.mark!="call") || InStr(b.raw,"▶"))
+                    this._TLFail()
+                for x in c.blocks
+                    if (!this._TLCan(c,x) || this._TLSerial(x.raw) || InStr(x.raw,"▶") || InStr(x.raw,"{"))
+                        this._TLFail()
+                if (op=="isolate" && (b.mark!="loop" || n<1 || n>b.cycles))
+                    this._TLFail()
+                cmds := []
+                if (op=="isolate" && n>1)
+                    cmds.Push(this._TLConfigChange(p,b,{LoopCount:n-1}))
+                loop (op=="isolate" ? 1 : b.cycles)
+                    for raw in c.raw
+                        cmds.Push(raw)
+                if (op=="isolate" && n<b.cycles)
+                    cmds.Push(this._TLConfigChange(p,b,{LoopCount:b.cycles-n}))
+                p.out.RemoveAt(i),p.mapped.Delete(i)
+                shift := cmds.Length-1
+            } else {
+                if (op=="after")
+                    i++
+                cmds := [GetLang("间隔") "_" n],shift := 1
+            }
+            if cmds.Length
+                p.out.InsertAt(i,cmds*)
+            p.auto := Map()
+            for old,pos in p.mapped {
+                p.mapped[old] := pos>=i ? pos+shift : pos
+                if (j.path=="r" && this._tlAuto.Has(old))
+                    p.auto[p.mapped[old]] := true
+            }
+        }
+        p.note := j.caption " · " b.label "  →  " p.out.Length
+        return p
+    }
+
+    ; 容器移动保留整条指令及原编号，禁止放入自身的后代。
+    _TLMoveScope(from,b,to,a,seg,keep) {
+        if (to.readOnly || from.readOnly || from.path==to.path && a==b.start || InStr(to.path ".",from.path "." b.pos "b")==1)
+            this._TLFail()
+        ancestor := to
+        while ancestor.parent!="" {
+            j := this._tlScopes[ancestor.parent]
+            if (this._TLSerial(j.raw[ancestor.owner])==this._TLSerial(b.raw))
+                this._TLFail()
+            ancestor := j
+        }
+        dur := b.finish-b.start
+        if (keep && (b.HasOwnProp("unsafe") || b.low!=b.high || MainSoftData.IntervalFloat || b.mark=="trigger" || b.mark=="call"))
+            this._TLFail()
+        if (from==to && seg!=b.segment)
+            this._TLFail()
+        src := this._TLBase(from,"scope"), dest := from==to ? src : this._TLBase(to,"scope")
+        if keep {
+            src.out[b.pos] := GetLang("间隔") "_" dur
+            src.mapped.Delete(b.pos)
+        }
+        pieces := [], at := 0, remove := false
+        for i,raw in to.raw {
+            x := to.source[i]
+            if (x.segment!=seg)
+                continue
+            if (!keep && x.start==a && (!x.pair || x.id==to.nodes[i].id)) {
+                at := i
+                break
+            }
+            if (keep && x.kind=="gap" && this._TLPlain(raw) && x.start<=a && a+dur<=x.finish) {
+                for key,held in to.held
+                    this._TLFail()
+                for item in to.blocks
+                    if (item.identity && item.start<a+dur && item.finish>a)
+                        this._TLFail()
+                at := i,remove := true
+                if (x.start<a)
+                    pieces.Push(GetLang("间隔") "_" (a-x.start))
+                break
+            }
+        }
+        if (!at && a==to.time && seg==to.segment && !keep)
+            at := to.raw.Length+1
+        if !at
+            this._TLFail()
+        newIndex := at+pieces.Length
+        pieces.Push(b.raw)
+        if remove {
+            dest.out.RemoveAt(at)
+            dest.mapped.Delete(at)
+            rest := to.source[at].finish-a-dur
+            if (rest>0)
+                pieces.Push(GetLang("间隔") "_" rest)
+        }
+        dest.out.InsertAt(at,pieces*)
+        for i,idx in dest.mapped
+            if idx>=at
+                dest.mapped[i] := idx+pieces.Length-(remove?1:0)
+        if !keep {
+            old := src.mapped[b.pos]
+            src.out.RemoveAt(old),src.mapped.Delete(b.pos)
+            for i,idx in src.mapped
+                if idx>old
+                    src.mapped[i] := idx-1
+            if (src==dest && old<newIndex)
+                newIndex--
+        }
+        if (src==dest)
+            src.mapped[b.pos] := newIndex
+        dest.picks.Push(newIndex)
+        src.auto := Map(),dest.auto := Map()
+        p := this._TLFold(Map(from.path,src,to.path,dest))
+        p.note := from.caption " → " to.caption "  +" a " ms  " b.label "  " (keep ? GetLang("保持时间") : "⚠ " GetLang("流程控制"))
+        return p
+    }
+
+    _TLLocal(p,&message) {
+        c := p.job, plans := Map(c.path,p)
+        parent := this._tlScopes[c.parent], owner := parent.source[c.owner]
+        message .= Chr(10) c.caption "  ×" owner.cycles
+        if (p.HasOwnProp("now") && !p.bounded && p.now>c.time) {
+            delta := p.now-c.time
+            message .= Chr(10) GetLang("影响指令") "  " c.time " → " p.now " ms"
+            if (owner.cycles>1)
+                message .= "  Δ₂ +" delta " ms  Δ" owner.cycles " +" (delta*(owner.cycles-1)) " ms"
+            if p.keep {
+                plans[parent.path] := this._TLBase(parent,"scope")
+                try {
+                    this._TLCompensate(plans,parent,owner,c,delta)
+                    message .= Chr(10) GetLang("间隔") " −" owner.cycles*delta " ms"
+                    if (owner.paths.Length>1)
+                        message .= " · " GetLang("其他分支") " +" delta " ms"
+                } catch ValueError {
+                    plans := Map(c.path,p)
+                    message .= Chr(10) "⚠ " GetLang("允许延长") " +" delta*owner.cycles " ms"
+                }
+            }
+        }
+        return this._TLFold(plans)
+    }
