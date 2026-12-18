@@ -84,6 +84,9 @@
           <pe-file path="TimingScheduler/x64/TimingScheduler.dll">
             <authenticode-sign />
           </pe-file>
+          <pe-file path="KeyboardCore/x64/KeyboardCore.dll">
+            <authenticode-sign />
+          </pe-file>
           <pe-file path="ShmVar/ShmVar.dll">
             <authenticode-sign />
           </pe-file>
@@ -235,6 +238,9 @@
             </pe-file-set>
           </directory>
           <pe-file path="TimingScheduler/x86/TimingScheduler.dll">
+            <authenticode-sign />
+          </pe-file>
+          <pe-file path="KeyboardCore/x86/KeyboardCore.dll">
             <authenticode-sign />
           </pe-file>
           <pe-file path="ShmVar/ShmVar.dll">

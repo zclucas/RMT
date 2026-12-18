@@ -1142,6 +1142,7 @@ function Copy-RuntimePlugins {
     $browserDll = if ($Arch -eq "x86") { "Plugins\Browser\x86\RMT_Browser.dll" } else { "Plugins\Browser\RMT_Browser.dll" }
     $bundles = @(
         @{ Name = "TimingScheduler"; Src = "Plugins\TimingScheduler\$Arch\TimingScheduler.dll"; Dst = "Plugins\TimingScheduler\$Arch\TimingScheduler.dll" },
+        @{ Name = "KeyboardCore"; Src = "Plugins\KeyboardCore\$Arch\KeyboardCore.dll"; Dst = "Plugins\KeyboardCore\$Arch\KeyboardCore.dll" },
         @{
             Name = "Audio/Start.wav"
             Src  = "Audio\Start.wav"

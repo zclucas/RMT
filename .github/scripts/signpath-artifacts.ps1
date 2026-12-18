@@ -76,8 +76,8 @@ function Get-ArtifactSource([string]$Arch, [string]$PackagePath) {
     if ($PackagePath -match '^Plugins/LiveSubtitle/bin/([^/]+)$' -and $Arch -eq 'x86') {
         return "Plugins/LiveSubtitle/bin/x86/" + $Matches[1]
     }
-    if ($PackagePath -match '^Plugins/TimingScheduler/(x64|x86)/TimingScheduler.dll$' -and $Matches[1] -cne $Arch) {
-        throw "TimingScheduler architecture mismatch: $PackagePath ($Arch)"
+    if ($PackagePath -match '^Plugins/(TimingScheduler|KeyboardCore)/(x64|x86)/\1\.dll$' -and $Matches[2] -cne $Arch) {
+        throw "Plugin architecture mismatch: $PackagePath ($Arch)"
     }
     if ($PackagePath -eq 'Plugins/ShmVar/ShmVar.dll') { return "Plugins/ShmVar/bin/$Arch/ShmVar.dll" }
     # YOLO 仅签自建内核，ORT 与 DirectML 保留微软签名。
