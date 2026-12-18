@@ -155,8 +155,11 @@ AuditTriggerKeyMap() {
                 continue
             if (GetItemFoldForbidState(tableItem, i))
                 continue
-            k := StrLower(LTrim(item.TK, "~"))
-            if (!MySoftData.TriggerKeyMap.Has(k))
+            k := StrLower(LTrim(ParseTriggerKeySlot(item.TK, &kbSlot), "~"))
+            if (kbSlot > 0) {
+                if (!MySoftData.HasProp("KbTriggerKeyMap") || !IsObject(MySoftData.KbTriggerKeyMap) || !MySoftData.KbTriggerKeyMap.Has(kbSlot ":" k))
+                    missing .= tableItem.Name "/" item.TK " "
+            } else if (!MySoftData.TriggerKeyMap.Has(k))
                 missing .= tableItem.Name "/" item.TK " "
         }
         for f, fold in tableItem.Folds {
@@ -164,8 +167,11 @@ AuditTriggerKeyMap() {
                 continue
             if (fold.TK == "" || fold.ForbidState || !FoldUsesKeyTrigger(fold))
                 continue
-            k := StrLower(LTrim(fold.TK, "~"))
-            if (!MySoftData.TriggerKeyMap.Has(k))
+            k := StrLower(LTrim(ParseTriggerKeySlot(fold.TK, &kbSlot), "~"))
+            if (kbSlot > 0) {
+                if (!MySoftData.HasProp("KbTriggerKeyMap") || !IsObject(MySoftData.KbTriggerKeyMap) || !MySoftData.KbTriggerKeyMap.Has(kbSlot ":" k))
+                    missing .= tableItem.Name "/" (fold.Remark == "" ? fold.ID : fold.Remark) "(" fold.TK ") "
+            } else if (!MySoftData.TriggerKeyMap.Has(k))
                 missing .= tableItem.Name "/" (fold.Remark == "" ? fold.ID : fold.Remark) "(" fold.TK ") "
         }
     }
@@ -993,7 +999,7 @@ BindModuleHotkeysByKind(kind) {
             if (fold.ForbidState || fold.TK == "" || !FoldUsesKeyTrigger(fold))
                 continue
 
-            oriKey := fold.TK
+            oriKey := ParseTriggerKeySlot(fold.TK)
             isCombo := IsComboKey(oriKey)
             key := isCombo ? oriKey : ("$*" oriKey)
             actionArr := GetBindMacroAction(oriKey)
@@ -1098,7 +1104,9 @@ BindMacroItemHotkeys() {
                     InitViGEmPlugin()
             }
 
-            rawKey := item.TK
+            rawKey := ParseTriggerKeySlot(item.TK, &kbSlot)
+            if (kbSlot > 0)
+                continue
 
             ; 使用缓存避免重复计算
             cacheKey := rawKey "|" tableIndex "|" index
@@ -1188,7 +1196,14 @@ InitTriggerKeyMap() {
             try data.ReleaseLoosenStopPress()
         }
     }
+    if (MySoftData.HasProp("KbTriggerKeyMap") && IsObject(MySoftData.KbTriggerKeyMap)) {
+        for key, data in MySoftData.KbTriggerKeyMap {
+            try data.StopReleaseWatch()
+            try data.ReleaseLoosenStopPress()
+        }
+    }
     MySoftData.TriggerKeyMap := Map()
+    MySoftData.KbTriggerKeyMap := Map()
     ; 条目触发来源可跨宏表切换，与 BindMacroItemHotkeys 使用相同的遍历范围。
     for tableItem in MySoftData.TableInfo {
         if (IsStaticTable(tableItem))
@@ -1205,25 +1220,31 @@ InitTriggerKeyMap() {
             if (item.Macro == "")
                 continue
 
-            key := LTrim(item.TK, "~")
+            rawTK := ParseTriggerKeySlot(item.TK, &kbSlot)
+            if (kbSlot > 0)
+                KeyboardSlotManager.Instance()
+            key := LTrim(rawTK, "~")
             key := StrLower(key)
-            if (!MySoftData.TriggerKeyMap.Has(key)) {
-                MySoftData.TriggerKeyMap[key] := TriggerKeyData(key)
+            targetMap := (kbSlot > 0) ? MySoftData.KbTriggerKeyMap : MySoftData.TriggerKeyMap
+            mapKey := (kbSlot > 0) ? (kbSlot ":" key) : key
+            if (!targetMap.Has(mapKey)) {
+                targetMap[mapKey] := TriggerKeyData(key)
             }
             info := TriggerKeyInfo()
             info.targetKind := "条目宏"
             info.tableID := tableItem.ID
             info.itemID := item.ID
-            MySoftData.TriggerKeyMap[key].AddData(info)
+            targetMap[mapKey].AddData(info)
 
             ; 顺序触发（默认无序）：将反向组合键也加入映射；勾选顺序时不加
             if (!item.UnorderedTrigger) {
-                reversedRaw := GetReversedComboKey(item.TK)
+                reversedRaw := GetReversedComboKey(rawTK)
                 if (reversedRaw != "") {
                     reversedKey := LTrim(reversedRaw, "~")
                     reversedKey := StrLower(reversedKey)
-                    if (!MySoftData.TriggerKeyMap.Has(reversedKey)) {
-                        MySoftData.TriggerKeyMap[reversedKey] := MySoftData.TriggerKeyMap[key]
+                    reversedMapKey := (kbSlot > 0) ? (kbSlot ":" reversedKey) : reversedKey
+                    if (!targetMap.Has(reversedMapKey)) {
+                        targetMap[reversedMapKey] := targetMap[mapKey]
                     }
                 }
             }
@@ -1241,25 +1262,31 @@ InitTriggerKeyMap() {
                 continue
             if (fold.ForbidState || fold.TK == "" || !FoldUsesKeyTrigger(fold))
                 continue
-            key := LTrim(fold.TK, "~")
+            rawTK := ParseTriggerKeySlot(fold.TK, &kbSlot)
+            if (kbSlot > 0)
+                KeyboardSlotManager.Instance()
+            key := LTrim(rawTK, "~")
             key := StrLower(key)
-            if (!MySoftData.TriggerKeyMap.Has(key)) {
-                MySoftData.TriggerKeyMap[key] := TriggerKeyData(key)
+            targetMap := (kbSlot > 0) ? MySoftData.KbTriggerKeyMap : MySoftData.TriggerKeyMap
+            mapKey := (kbSlot > 0) ? (kbSlot ":" key) : key
+            if (!targetMap.Has(mapKey)) {
+                targetMap[mapKey] := TriggerKeyData(key)
             }
             info := TriggerKeyInfo()
             info.tableID := tableItem.ID
             info.targetKind := targetKind
             info.foldID := fold.ID
-            MySoftData.TriggerKeyMap[key].AddData(info)
+            targetMap[mapKey].AddData(info)
 
             ; 顺序触发（默认无序）：将反向组合键也加入映射；勾选顺序时不加
             if (!fold.UnorderedTrigger) {
-                reversedRaw := GetReversedComboKey(fold.TK)
+                reversedRaw := GetReversedComboKey(rawTK)
                 if (reversedRaw != "") {
                     reversedKey := LTrim(reversedRaw, "~")
                     reversedKey := StrLower(reversedKey)
-                    if (!MySoftData.TriggerKeyMap.Has(reversedKey)) {
-                        MySoftData.TriggerKeyMap[reversedKey] := MySoftData.TriggerKeyMap[key]
+                    reversedMapKey := (kbSlot > 0) ? (kbSlot ":" reversedKey) : reversedKey
+                    if (!targetMap.Has(reversedMapKey)) {
+                        targetMap[reversedMapKey] := targetMap[mapKey]
                     }
                 }
             }
@@ -1297,13 +1324,23 @@ GetMacroAction(tableIndex, index) {
     return [actionDown, actionUp]
 }
 
+ParseTriggerKeySlot(tk, &slot := 0) {
+    slot := 0
+    if (RegExMatch(tk, "^\[KB(\d+)\](.*)$", &m)) {
+        slot := Integer(m[1])
+        return m[2]
+    }
+    return tk
+}
+
 OnTriggerKeyDown(tableID, itemID, *) {
     resolved := ResolveMacroItem(tableID, itemID)
     if (!resolved)
         return
-    key := LTrim(resolved.Item.TK, "~")
-    key := StrLower(key)
-
+    rawTK := ParseTriggerKeySlot(resolved.Item.TK, &kbSlot)
+    if (kbSlot > 0 && !KeyboardSlotManager.Instance().MatchesTriggerSlot(kbSlot))
+        return
+    key := StrLower(LTrim(rawTK, "~"))
     if (!MySoftData.TriggerKeyMap.Has(key))
         return
 
@@ -1315,8 +1352,10 @@ OnTriggerKeyUp(tableID, itemID, *) {
     resolved := ResolveMacroItem(tableID, itemID)
     if (!resolved)
         return
-    key := LTrim(resolved.Item.TK, "~")
-    key := StrLower(key)
+    rawTK := ParseTriggerKeySlot(resolved.Item.TK, &kbSlot)
+    if (kbSlot > 0 && !KeyboardSlotManager.Instance().MatchesTriggerSlot(kbSlot))
+        return
+    key := StrLower(LTrim(rawTK, "~"))
     if (!MySoftData.TriggerKeyMap.Has(key))
         return
 

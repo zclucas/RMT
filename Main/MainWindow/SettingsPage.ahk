@@ -829,7 +829,13 @@
                         . sld(GetLang("字体大小"), "CountDownFontCon", "CountDownFontVal", MainSoftData.CountDownFontSize, 8, 72, 1), "0,18,0,0", "", "countdown")
         ; 宏监视器与倒计时作为一组参与分栏，保持同列上下顺序。
         monitorCountdownGroup := '<StackPanel VerticalAlignment="Top">' macroMonitorCard countdownCard '</StackPanel>'
-        triggerPage := page("trigger", twoCol(wheelCard . uiPanelCard . varMonitorCard . monitorCountdownGroup))
+        kbdSlotRows := '<StackPanel Name="KbdSlotList">'
+        for slot in KeyboardSlotManager.Instance().GetSlots() {
+            kbdSlotRows .= row(GetLang("键盘") " " slot, '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Name="KbdSlotStatus_' slot '" Text="' this._XmlEsc(this._FormatKeyboardSlotText(slot)) '" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextSub}" Margin="0,0,8,0"/><Button Grid.Column="1" Name="BtnBindKbdSlot_' slot '" Content="' GetLang("绑定") '" Padding="10,0" Margin="0,0,6,0"/><Button Grid.Column="2" Name="BtnClearKbdSlot_' slot '" Content="' GetLang("清除") '" Padding="10,0" Margin="0,0,6,0"/><Button Grid.Column="3" Name="BtnRemoveKbdSlot_' slot '" Content="' GetLang("移除") '" Padding="10,0"/></Grid>')
+        }
+        kbdSlotRows .= '</StackPanel><StackPanel Orientation="Horizontal" Margin="0,8,0,0"><Button Name="BtnAddKbdSlot" Content="' GetLang("添加键盘") '" Padding="12,4"/></StackPanel>'
+        keyboardSlotsCard := card(GetLang("多键盘"), "&#xE765;", kbdSlotRows, "0", "", "keyboardSlots")
+        triggerPage := page("trigger", twoCol(wheelCard . uiPanelCard . varMonitorCard . monitorCountdownGroup . keyboardSlotsCard))
 
         ; ---------- 页：主题 ----------
         tcMap := (MainSoftData.HasProp("ThemeColors") && IsObject(MainSoftData.ThemeColors)) ? MainSoftData.ThemeColors : AppThemeUtil.NewColorMapFromPreset(AppThemeUtil.GetDefaultPreset())
@@ -1105,6 +1111,12 @@
         ; ---- 设置中心：仅「日志中心」仍为独立查看窗口（非设置项）----
         this._Bind("BtnLogCenter", "Click", (*) => LogCenterGui.ShowGui())
         this._Bind("BtnEditUIPanelCustom", "Click", (*) => OpenUIPanelCustomDesigner(this))
+        for slot in KeyboardSlotManager.Instance().GetSlots() {
+            this._Bind("BtnBindKbdSlot_" slot, "Click", ObjBindMethod(this, "OnBindKeyboardSlotClick", slot))
+            this._Bind("BtnClearKbdSlot_" slot, "Click", ObjBindMethod(this, "OnClearKeyboardSlotClick", slot))
+            this._Bind("BtnRemoveKbdSlot_" slot, "Click", ObjBindMethod(this, "OnRemoveKeyboardSlotClick", slot))
+        }
+        this._Bind("BtnAddKbdSlot", "Click", ObjBindMethod(this, "OnAddKeyboardSlotClick"))
         this._Bind("BtnResetUIPanelCustom", "Click", (*) => ResetUIPanelCustomSchema(this))
 
         ; ---- 设置中心：指令录制 ----

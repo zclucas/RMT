@@ -1619,6 +1619,73 @@
     }
 
 
+    OnBindKeyboardSlotClick(slot, *) {
+        mgr := KeyboardSlotManager.Instance()
+        try this.ui.Update("KbdSlotStatus_" slot, "Text", GetLang("请按下目标键盘任意键..."))
+        mgr.StartBindSlot(slot, ObjBindMethod(this, "_OnKeyboardSlotBound"))
+    }
+
+    OnClearKeyboardSlotClick(slot, *) {
+        mgr := KeyboardSlotManager.Instance()
+        mgr.ClearSlot(slot)
+        try this.ui.Update("KbdSlotStatus_" slot, "Text", this._FormatKeyboardSlotText(slot))
+        try OnSaveSetting()
+    }
+
+    OnAddKeyboardSlotClick(*) {
+        KeyboardSlotManager.Instance().AddSlot()
+        try OnSaveSetting()
+        SetTimer(ObjBindMethod(this, "_RebuildKeyboardSlotList"), -1)
+    }
+
+    OnRemoveKeyboardSlotClick(slot, *) {
+        KeyboardSlotManager.Instance().RemoveSlot(slot)
+        try OnSaveSetting()
+        SetTimer(ObjBindMethod(this, "_RebuildKeyboardSlotList"), -1)
+    }
+
+    _RebuildKeyboardSlotList() {
+        try this.ui.Update("KbdSlotList", "ClearItems", "")
+        xaml := '<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">'
+        for slot in KeyboardSlotManager.Instance().GetSlots() {
+            xaml .= '<Grid Margin="0,4,0,4">'
+                . '<Grid.ColumnDefinitions><ColumnDefinition Width="120"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
+                . '<TextBlock Text="' this._XmlEsc(GetLang("键盘") " " slot) '" VerticalAlignment="Center" Foreground="{DynamicResource TextMain}" Margin="0,0,8,0"/>'
+                . '<Grid Grid.Column="1"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>'
+                . '<TextBlock Name="KbdSlotStatus_' slot '" Text="' this._XmlEsc(this._FormatKeyboardSlotText(slot)) '" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextSub}" Margin="0,0,8,0"/>'
+                . '<Button Grid.Column="1" Name="BtnBindKbdSlot_' slot '" Content="' this._XmlEsc(GetLang("绑定")) '" Padding="10,0" Margin="0,0,6,0"/>'
+                . '<Button Grid.Column="2" Name="BtnClearKbdSlot_' slot '" Content="' this._XmlEsc(GetLang("清除")) '" Padding="10,0" Margin="0,0,6,0"/>'
+                . '<Button Grid.Column="3" Name="BtnRemoveKbdSlot_' slot '" Content="' this._XmlEsc(GetLang("移除")) '" Padding="10,0"/>'
+                . '</Grid></Grid>'
+        }
+        xaml .= '</StackPanel>'
+        try this.ui.Update("KbdSlotList", "AddXamlItem", xaml)
+        for slot in KeyboardSlotManager.Instance().GetSlots() {
+            this._Bind("BtnBindKbdSlot_" slot, "Click", ObjBindMethod(this, "OnBindKeyboardSlotClick", slot))
+            this._Bind("BtnClearKbdSlot_" slot, "Click", ObjBindMethod(this, "OnClearKeyboardSlotClick", slot))
+            this._Bind("BtnRemoveKbdSlot_" slot, "Click", ObjBindMethod(this, "OnRemoveKeyboardSlotClick", slot))
+        }
+    }
+
+    _OnKeyboardSlotBound(slot, info) {
+        SetTimer(() => this._RefreshKeyboardSlotStatus(slot), -1)
+    }
+
+    _RefreshKeyboardSlotStatus(slot) {
+        try this.ui.Update("KbdSlotStatus_" slot, "Text", this._FormatKeyboardSlotText(slot))
+        try OnSaveSetting()
+    }
+
+    _FormatKeyboardSlotText(slot) {
+        fp := KeyboardSlotManager.Instance().GetSlot(slot)
+        if (!IsObject(fp) || !fp.active)
+            return GetLang("未绑定")
+        label := fp.alias != "" ? fp.alias : fp.deviceName
+        if (fp.transport != "" && !InStr(label, fp.transport))
+            label .= " [" fp.transport "]"
+        return label
+    }
+
     OnLangChanged(state, ctrl, event) {
         newLang := this.ui.Query(ctrl)
         if (newLang != "" && newLang != MainSoftData.Lang)

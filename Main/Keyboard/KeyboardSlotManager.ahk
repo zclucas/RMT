@@ -1,0 +1,367 @@
+; =====================================================================
+; KeyboardSlotManager - 复合指纹识别与槽位映射管理
+;
+; 通过 KeyboardCore.dll (C++23) 执行多层设备指纹匹配：
+;   1. 精确 Device Interface Path (deviceName) 匹配
+;   2. VID + PID + Transport 匹配（无同型冲突时）
+;   3. 解耦的 hDevice 句柄缓存（设备热插拔 / 休眠唤醒时失效）
+; =====================================================================
+
+class KeyboardSlotManager {
+    static CFG_SECTION := "KeyboardSlots"
+    static _instance := ""
+    static _listeners := []
+
+    static Init(onSlotKeyEvent := "") {
+        if (!IsObject(KeyboardSlotManager._instance)) {
+            KeyboardSlotManager._instance := KeyboardSlotManager()
+            KeyboardSlotManager._instance.Start(ObjBindMethod(KeyboardSlotManager, "_DefaultOnSlotKeyEvent"))
+        }
+        if (onSlotKeyEvent)
+            KeyboardSlotManager.RegisterListener(onSlotKeyEvent)
+        return KeyboardSlotManager._instance
+    }
+
+    static Instance() {
+        return IsObject(KeyboardSlotManager._instance) ? KeyboardSlotManager._instance : KeyboardSlotManager.Init()
+    }
+
+    static RegisterListener(cb) {
+        if (cb)
+            KeyboardSlotManager._listeners.Push(cb)
+    }
+
+    static _DefaultOnSlotKeyEvent(slot, evt, info) {
+        if (!evt.isDown || slot < 1)
+            return
+
+        mgr := KeyboardSlotManager.Instance()
+        fp := mgr.GetSlot(slot)
+        alias := (IsObject(fp) && fp.alias != "") ? fp.alias : info.transportType
+
+        try CursorOutputTip.Show(GetLang("键盘") " " slot " " GetLang("触发") (alias != "" ? " (" alias ")" : ""), 1200)
+        try RMTLog(RMT_LV_INFO, "macro", "KeyboardSlot",
+            "slot=" slot " alias=" alias " vKey=" evt.vKey " makeCode=" evt.makeCode " transport=" info.transportType " device=" info.deviceName)
+
+        payload := {
+            slot: slot,
+            alias: alias,
+            vKey: evt.vKey,
+            makeCode: evt.makeCode,
+            transport: info.transportType,
+            deviceName: info.deviceName
+        }
+        for cb in KeyboardSlotManager._listeners {
+            try cb(payload)
+        }
+    }
+
+    _dll := 0
+    _ctx := 0
+    _rawInput := ""
+    _slots := Map()
+    _bindingSlot := 0
+    _onBindComplete := ""
+    _onSlotKeyEvent := ""
+    LastTriggeredSlot := 0
+
+    __New(dllPath := "") {
+        if (dllPath == "") {
+            arch := (A_PtrSize == 4) ? "x86" : "x64"
+            dllPath := A_ScriptDir "\Plugins\KeyboardCore\" arch "\KeyboardCore.dll"
+        }
+
+        this.LoadConfig()
+
+        if (!FileExist(dllPath)) {
+            this._Log(RMT_LV_ERROR, "KeyboardCore.dll not found: " dllPath)
+            return
+        }
+
+        this._dll := DllCall("LoadLibraryW", "Str", dllPath, "Ptr")
+        if (!this._dll) {
+            this._Log(RMT_LV_ERROR, "LoadLibraryW failed for KeyboardCore.dll, A_LastError=" A_LastError)
+            return
+        }
+
+        this._ctx := DllCall("KeyboardCore\KbdCore_Create", "Ptr")
+        if (!this._ctx) {
+            this._Log(RMT_LV_ERROR, "KbdCore_Create failed")
+            return
+        }
+
+        this._SyncAllSlotsToCore()
+    }
+
+    __Delete() {
+        this.Stop()
+        if (this._ctx) {
+            try DllCall("KeyboardCore\KbdCore_Destroy", "Ptr", this._ctx)
+            this._ctx := 0
+        }
+        if (this._dll) {
+            try DllCall("FreeLibrary", "Ptr", this._dll)
+            this._dll := 0
+        }
+    }
+
+    IsReady() {
+        return this._ctx != 0
+    }
+
+    Start(onSlotKeyEvent := "") {
+        this._onSlotKeyEvent := onSlotKeyEvent
+        if (this._ctx)
+            DllCall("KeyboardCore\KbdCore_StartCapture", "Ptr", this._ctx, "Int")
+        if (!this._rawInput) {
+            this._rawInput := KeyboardRawInput(
+                ObjBindMethod(this, "_OnRawKeyEvent"),
+                ObjBindMethod(this, "_OnRawDeviceChange")
+            )
+        }
+        return this._rawInput.Start()
+    }
+
+    Stop() {
+        if (this._ctx)
+            try DllCall("KeyboardCore\KbdCore_StopCapture", "Ptr", this._ctx)
+        if (this._rawInput) {
+            this._rawInput.Stop()
+            this._rawInput := ""
+        }
+    }
+
+    StartBindSlot(slot, onBindComplete := "") {
+        if (slot < 1)
+            return false
+        this._bindingSlot := slot
+        this._onBindComplete := onBindComplete
+        return true
+    }
+
+    CancelBindSlot() {
+        this._bindingSlot := 0
+        this._onBindComplete := ""
+    }
+
+    BindSlot(slot, info) {
+        if (slot < 1)
+            return false
+
+        alias := info.HasOwnProp("alias") ? info.alias : (info.transportType " " info.vid ":" info.pid)
+        fp := {
+            active: true,
+            deviceName: info.deviceName,
+            vid: info.vid,
+            pid: info.pid,
+            transport: info.transportType,
+            alias: alias
+        }
+        this._slots[slot] := fp
+        this._SaveSlotConfig(slot, fp)
+
+        if (this._ctx) {
+            DllCall("KeyboardCore\KbdCore_SetSlot",
+                "Ptr", this._ctx, "Int", slot,
+                "WStr", fp.deviceName, "WStr", fp.vid, "WStr", fp.pid,
+                "WStr", fp.transport, "WStr", fp.alias, "Int")
+        }
+        return true
+    }
+
+    ClearSlot(slot) {
+        if (slot < 1)
+            return false
+
+        fp := { active: false, deviceName: "", vid: "", pid: "", transport: "", alias: "" }
+        this._slots[slot] := fp
+        this._SaveSlotConfig(slot, fp)
+
+        if (this._ctx)
+            DllCall("KeyboardCore\KbdCore_ClearSlot", "Ptr", this._ctx, "Int", slot, "Int")
+        return true
+    }
+
+    GetSlot(slot) {
+        return this._slots.Has(slot) ? this._slots[slot] : ""
+    }
+
+    GetSlots() {
+        slots := []
+        for slot, _ in this._slots {
+            slots.Push(slot)
+        }
+        return slots
+    }
+
+    GetBoundSlots() {
+        bound := []
+        for slot, fp in this._slots {
+            if (fp.active) {
+                bound.Push({
+                    slot: slot,
+                    alias: fp.alias,
+                    transport: fp.transport,
+                    vid: fp.vid,
+                    pid: fp.pid
+                })
+            }
+        }
+        return bound
+    }
+
+    IsSlotActive(slot) {
+        return this._slots.Has(slot) && this._slots[slot].active
+    }
+
+    MatchesTriggerSlot(requiredSlot) {
+        if (requiredSlot <= 0)
+            return true
+        if (!this._ctx)
+            return false
+        return DllCall("KeyboardCore\KbdCore_GetLastTriggeredSlot", "Ptr", this._ctx, "Int") == requiredSlot
+    }
+
+    AddSlot() {
+        maxSlot := 0
+        for slot, _ in this._slots {
+            if (slot > maxSlot)
+                maxSlot := slot
+        }
+        newSlot := maxSlot + 1
+        fp := { active: false, deviceName: "", vid: "", pid: "", transport: "", alias: "" }
+        this._slots[newSlot] := fp
+        this._SaveSlotCount()
+        this._SaveSlotConfig(newSlot, fp)
+        return newSlot
+    }
+
+    RemoveSlot(slot) {
+        if (!this._slots.Has(slot))
+            return false
+        if (this._bindingSlot == slot)
+            this.CancelBindSlot()
+        if (this._ctx)
+            DllCall("KeyboardCore\KbdCore_ClearSlot", "Ptr", this._ctx, "Int", slot, "Int")
+        this._slots.Delete(slot)
+        this._SaveSlotCount()
+        this._SaveSlotConfig(slot, { active: false, deviceName: "", vid: "", pid: "", transport: "", alias: "" })
+        return true
+    }
+
+    ClearHandles() {
+        if (this._ctx)
+            DllCall("KeyboardCore\KbdCore_ClearHandles", "Ptr", this._ctx)
+    }
+
+    LoadConfig() {
+        this._slots := Map()
+        count := Integer(CfgRead(SettingFile, KeyboardSlotManager.CFG_SECTION, "KeyboardSlotCount", 1))
+        if (count < 0)
+            count := 0
+        Loop count {
+            slot := A_Index
+            devName := CfgRead(SettingFile, KeyboardSlotManager.CFG_SECTION, "KeyboardSlot" slot "_DeviceName", "")
+            vid := CfgRead(SettingFile, KeyboardSlotManager.CFG_SECTION, "KeyboardSlot" slot "_Vid", "")
+            pid := CfgRead(SettingFile, KeyboardSlotManager.CFG_SECTION, "KeyboardSlot" slot "_Pid", "")
+            transport := CfgRead(SettingFile, KeyboardSlotManager.CFG_SECTION, "KeyboardSlot" slot "_Transport", "")
+            alias := CfgRead(SettingFile, KeyboardSlotManager.CFG_SECTION, "KeyboardSlot" slot "_Alias", "")
+            active := (devName != "" || (vid != "" && pid != ""))
+            this._slots[slot] := {
+                active: active,
+                deviceName: devName,
+                vid: vid,
+                pid: pid,
+                transport: transport,
+                alias: alias
+            }
+        }
+    }
+
+    _SaveSlotCount() {
+        maxSlot := 0
+        for slot, _ in this._slots {
+            if (slot > maxSlot)
+                maxSlot := slot
+        }
+        CfgWrite(maxSlot, SettingFile, KeyboardSlotManager.CFG_SECTION, "KeyboardSlotCount")
+    }
+
+    _SaveSlotConfig(slot, fp) {
+        CfgWrite(fp.deviceName, SettingFile, KeyboardSlotManager.CFG_SECTION, "KeyboardSlot" slot "_DeviceName")
+        CfgWrite(fp.vid, SettingFile, KeyboardSlotManager.CFG_SECTION, "KeyboardSlot" slot "_Vid")
+        CfgWrite(fp.pid, SettingFile, KeyboardSlotManager.CFG_SECTION, "KeyboardSlot" slot "_Pid")
+        CfgWrite(fp.transport, SettingFile, KeyboardSlotManager.CFG_SECTION, "KeyboardSlot" slot "_Transport")
+        CfgWrite(fp.alias, SettingFile, KeyboardSlotManager.CFG_SECTION, "KeyboardSlot" slot "_Alias")
+    }
+
+    _SyncAllSlotsToCore() {
+        if (!this._ctx)
+            return
+        for slot, fp in this._slots {
+            if (fp.active) {
+                DllCall("KeyboardCore\KbdCore_SetSlot",
+                    "Ptr", this._ctx, "Int", slot,
+                    "WStr", fp.deviceName, "WStr", fp.vid, "WStr", fp.pid,
+                    "WStr", fp.transport, "WStr", fp.alias, "Int")
+            } else {
+                DllCall("KeyboardCore\KbdCore_ClearSlot", "Ptr", this._ctx, "Int", slot, "Int")
+            }
+        }
+    }
+
+    _OnRawKeyEvent(evt) {
+        if (this._bindingSlot > 0 && evt.isDown) {
+            slot := this._bindingSlot
+            cb := this._onBindComplete
+            this.CancelBindSlot()
+            info := this._rawInput.GetDeviceInfo(evt.hDevice)
+            this.BindSlot(slot, info)
+            if (cb) {
+                try cb(slot, info)
+            }
+            return
+        }
+
+        if (!this._ctx)
+            return
+
+        info := this._rawInput.GetDeviceInfo(evt.hDevice)
+        slot := DllCall("KeyboardCore\KbdCore_ResolveDevice",
+            "Ptr", this._ctx, "UInt64", evt.hDevice,
+            "WStr", info.deviceName, "WStr", info.vid, "WStr", info.pid,
+            "WStr", info.transportType, "Int")
+
+        if (evt.isDown)
+            this.LastTriggeredSlot := (slot >= 1) ? slot : 0
+
+        global MySoftData
+        if (slot >= 1 && IsSet(MySoftData) && IsObject(MySoftData) && MySoftData.HasOwnProp("KbTriggerKeyMap") && IsObject(MySoftData.KbTriggerKeyMap)) {
+            keyName := StrLower(GetKeyName(Format("vk{:02X}", evt.vKey)))
+            kbKey := slot ":" keyName
+            if (MySoftData.KbTriggerKeyMap.Has(kbKey)) {
+                Data := MySoftData.KbTriggerKeyMap[kbKey]
+                if (evt.isDown)
+                    Data.OnTriggerKeyDown()
+                else
+                    Data.OnTriggerKeyUp()
+            }
+        }
+
+        if (this._onSlotKeyEvent) {
+            try (this._onSlotKeyEvent)(slot, evt, info)
+        }
+    }
+
+    _OnRawDeviceChange(wParam, lParam) {
+        if (!this._ctx)
+            return
+        DllCall("KeyboardCore\KbdCore_InvalidateHandle", "Ptr", this._ctx, "UInt64", lParam)
+    }
+
+    _Log(level, msg) {
+        try {
+            RMTLog(level, "system", "KeyboardSlotManager", msg)
+        }
+    }
+}
