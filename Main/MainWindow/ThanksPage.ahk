@@ -80,10 +80,12 @@
             return
         if (!IsSet(RMT_Sponsors) || !(RMT_Sponsors is Array))
             RMT_Sponsors := LoadSponsorList()
+        ; 预加载只使用本地缓存，等用户进入致谢页再补缺失的图片。
+        allowDownload := MainSoftData.TableIndex == GetTableIndexByID("Thank")
         queued := this._linkQueue.Length
         shown := []
         for sp in RMT_Sponsors {
-            localPath := EnsureSponsorLogo(sp.Has("logo") ? sp["logo"] : "")
+            localPath := EnsureSponsorLogo(sp.Has("logo") ? sp["logo"] : "", allowDownload)
             if (localPath == "")
                 continue
             shown.Push(Map(

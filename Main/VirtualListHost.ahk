@@ -153,7 +153,7 @@ class VirtualListHost {
 
     ; ============ VL_INIT 数据构建 ============
     _BuildRecords(t, tableItem, filter := "") {
-        NormalizeFoldItemOrder(tableItem)   ; 修复历史「新增模块插错位」导致的行号乱序（按模块稳定归位）
+        rows := NormalizeFoldItemOrder(tableItem)   ; 修复历史「新增模块插错位」导致的行号乱序（按模块稳定归位）
         sequenceNumbers := BuildMacroGroupSequenceNumbers(tableItem)
         q := Trim(String(filter))
         isSearch := (q != "")
@@ -174,9 +174,8 @@ class VirtualListHost {
             foldShowFront := true
             ; 先算出本模块下命中的行，再决定要不要输出模块头。
             hitRows := ""
-            for i, item in tableItem.Items {
-                if (item.FoldID != fold.ID)
-                    continue
+            for i in rows[fold.ID] {
+                item := tableItem.Items[i]
                 if (isSearch && !this._RowMatchesFilter(tableItem, i, t, ql, fold))
                     continue
                 symbol := GetMacroTriggerSymbol(tableItem, item)

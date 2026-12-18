@@ -2144,6 +2144,8 @@ public partial class AhkWpfEngine
         Action placeEditor = () => { CenterEditor(openingMonitor); SealWindowPosition(); };
         Action panelRevealed = () =>
         {
+            if (true.Equals(win.Resources["RmtMainFirstFrame"]))
+                SendToAhkAsync("EVENT|" + winId + "|Window|MainWindowReady|\n");
             if (true.Equals(win.Resources["RmtMacroEditor"]))
             {
                 SendToAhkAsync("EVENT|" + winId + "|Window|MacroEditorReady|\n");

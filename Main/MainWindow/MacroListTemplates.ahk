@@ -12,7 +12,8 @@
             . '<ContentControl Visibility="{Binding ConfigEditorVis}">'
             . this._TriggerEntries('<Button Tag="TKBtn" IsEnabled="{Binding TKBtnEnabled}" Style="{StaticResource RmtItemFieldBtn}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Width="124" MinWidth="124" Margin="0,0,4,0" ToolTip="' GetLang("编辑") '">' this._BuildVirtualItemConfigBtnInnerXaml() '</Button>', true, "TKBtn")
             . '</ContentControl>'
-            . '<ContentControl Visibility="{Binding GestureEditorVis}">' this._GestureEntries(true) '</ContentControl>'
+            . '<ContentPresenter Content="{Binding}" Visibility="{Binding GestureEditorVis}"><ContentPresenter.ContentTemplate><DataTemplate>'
+            . this._GestureEntries(true) '</DataTemplate></ContentPresenter.ContentTemplate></ContentPresenter>'
             . '</DockPanel>'
             . '<Button Grid.Column="5" Tag="NetHelp" Visibility="{Binding NetHelpVis}" Style="{StaticResource RmtItemFieldBtn}" Width="' this._CtrlH() '" HorizontalAlignment="Left" Margin="0,0,4,0" Content="&#xE946;" ToolTip="' GetLang("网络触发说明") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14"/>'
             . '<Grid Grid.Column="5" Visibility="{Binding NetTypeVis}">'
@@ -44,10 +45,11 @@
             . '<StackPanel.Style><Style TargetType="StackPanel"><Setter Property="Opacity" Value="1"/>'
             . '<Style.Triggers><DataTrigger Binding="{Binding FoldForbid}" Value="True"><Setter Property="Opacity" Value="' this._ForbidContentOpacity() '"/></DataTrigger></Style.Triggers></Style></StackPanel.Style>'
             . this._BuildFoldHeaderRowXaml(0, 0, "", true)
-            . '<Grid Margin="0,4,0,0"><Grid.Style><Style TargetType="Grid"><Setter Property="Visibility" Value="{Binding ShowTKRowVisibility}"/><Style.Triggers><DataTrigger Binding="{Binding Folded}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></Grid.Style>'
-            . '<Grid.ColumnDefinitions>' this._BuildFoldLayoutColDefs() '</Grid.ColumnDefinitions>'
+            ; 折叠或不使用触发器时，连下拉框和按钮的控件树也不实例化。
+            . '<ContentPresenter Content="{Binding}" Margin="0,4,0,0"><ContentPresenter.Style><Style TargetType="ContentPresenter"><Setter Property="Visibility" Value="{Binding ShowTKRowVisibility}"/><Style.Triggers><DataTrigger Binding="{Binding Folded}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></ContentPresenter.Style>'
+            . '<ContentPresenter.ContentTemplate><DataTemplate><Grid><Grid.ColumnDefinitions>' this._BuildFoldLayoutColDefs() '</Grid.ColumnDefinitions>'
             . '<StackPanel Grid.Column="1" Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">'
-            . this._BuildFoldTriggerEditor(true) '</StackPanel></Grid>'
+            . this._BuildFoldTriggerEditor(true) '</StackPanel></Grid></DataTemplate></ContentPresenter.ContentTemplate></ContentPresenter>'
             . '</StackPanel></Border></DataTemplate>'
         return row . fold . this._BuildAddFoldTemplate()
     }

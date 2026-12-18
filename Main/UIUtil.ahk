@@ -101,7 +101,7 @@ InitUI() {
     ; 适配器/首屏刷新依赖句柄，交给 WaitMainWinReady 在句柄回传后执行；
     ; 主线程先回落到启动链，把 PluginInit、热键绑定这类不依赖界面的活并进引擎建窗期间。
     ; 启动只构建当前页和正在采集鼠标信息的工具页。
-    MyMainWin.BuildAndShow(,,, true)
+    MyMainWin.BuildAndShow()
     WaitMainWinReady(FinishMainWindowInitialization)
 }
 
