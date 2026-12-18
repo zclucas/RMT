@@ -14,6 +14,7 @@
 
 ; OpenCvEnsure 的会话级缓存。运行库补齐后需要重新尝试加载，
 ; 所以状态放全局，不能用函数内 static（外部无法清除）。
+global OpenCvLoadFailureHandler := ""
 global OpenCvEnsureTried := false
 global OpenCvEnsureReason := ""
 global OpenCvEnsureLoadError := 0
@@ -44,7 +45,7 @@ OpenCvResetEnsureCache() {
 }
 
 ; 确保 OpenCV DLL 可用。返回 "" 表示可用；否则返回失败原因（会话内只诊断/加载一次，避免刷日志）。
-OpenCvEnsure() {
+OpenCvEnsure(notify := true) {
     global OpenCvEnsureTried, OpenCvEnsureReason, OpenCvEnsureDiagnostics, OpenCvEnsureLoadError
 
     if (IsOpenCvLoaded())
@@ -90,12 +91,14 @@ OpenCvEnsure() {
         ; 诊断失败不能影响启动；保留原始加载错误码，不让后续探测覆盖它。
         OpenCvEnsureDiagnostics := Format("阶段={}；Win32Error={} (0x{:X})", loadStage, loadError, loadError)
         try OpenCvEnsureDiagnostics .= "`n" OpenCvFailureDiagnostics(dllDir)
-        ; 共享加载入口只落盘，主进程启动处统一展示带反馈入口的错误窗口。
+        ; 仅主进程登记界面提示，Worker 保留诊断日志。
         global RMTLogSuppressNotify
         previousSuppress := IsSet(RMTLogSuppressNotify) ? RMTLogSuppressNotify : false
         RMTLogSuppressNotify := true
         try RMTLogDiag("OpenCV", reason "`n" OpenCvEnsureDiagnostics, RMT_LV_ERROR)
         finally RMTLogSuppressNotify := previousSuppress
+        if (notify && IsObject(OpenCvLoadFailureHandler))
+            SetTimer(OpenCvLoadFailureHandler.Bind(reason), -1)
     }
     return reason
 }

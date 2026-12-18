@@ -491,6 +491,8 @@ class NativeProgress {
 ; RmtAssetsBaseUrl 定义在 AssetUtil.ahk：Worker 进程也 include 它，而 SelfCheck 不在 Worker 链里。
 SelfCheckMissingFiles() {
     ; 运行库是其余插件的底座，先修它。齐全时零界面，不会多弹东西。
+    ; 手动自检主动探测 DLL，交给本流程修复，避免同时弹出加载错误。
+    OpenCvEnsure(false)
     openCvLoadError := OpenCvEnsureLoadError
     if (VcRuntimeEnsureInstalled(openCvLoadError) && VcRuntimeCanRepairOpenCv(openCvLoadError))
         return

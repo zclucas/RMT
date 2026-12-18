@@ -223,6 +223,8 @@ public class VirtualListHost
                     int si = _items.IndexOf(srcObj);
                     if (si < 0) return;
                     int ni = before ? si - 1 : si + 1;
+                    while (ni >= 0 && ni < _items.Count && IsFoldedRow(_items[ni]))
+                        ni += before ? -1 : 1;
                     if (ni < 0 || ni >= _items.Count) return;
                     VLItem nb = _items[ni] as VLItem;
                     if (nb == null || nb is VListAddFold) return;
@@ -254,10 +256,16 @@ public class VirtualListHost
             rowDown.Event = System.Windows.UIElement.PreviewMouseLeftButtonDownEvent;
             rowDown.Handler = new System.Windows.Input.MouseButtonEventHandler(OnRowPreviewDown);
             lbiStyle.Setters.Add(rowDown);
+            // 只让已生成的行容器订阅所属模块。折叠整个容器，避免留下空行。
+            var collapsed = new DataTrigger {
+                Binding = new System.Windows.Data.Binding("Module.Folded"),
+                Value = true
+            };
+            collapsed.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Collapsed));
+            lbiStyle.Triggers.Add(collapsed);
             _lb.ItemContainerStyle = lbiStyle;
             // 首次 VL_INIT 通常发生在窗口 Show 前，ListBox 的实际视口尚未确定。
             // 等 Loaded 后再做一轮重排，避免语音宏首帧沿用折叠前的行宽/行高；
-            // 用户折叠再展开之所以能恢复，正是因为那条路径会触发同样的 Reset。
             _lb.Loaded += (s, e) => QueueInitialRelayout();
             // 吸顶折叠头 overlay（VLSticky_<t>）：惰性查找 + 复用 RmtFoldHeader 模板 + 同一套事件回传
             EnsureSticky();
@@ -307,7 +315,6 @@ public class VirtualListHost
         double keepOff = CaptureScroll();
         _byId.Clear();
         var newItems = new System.Collections.Generic.List<object>();
-        VListFold inFold = null;
         string[] lines = val.Split('\x1E');
         foreach (string line in lines)
         {
@@ -354,18 +361,6 @@ public class VirtualListHost
                 fo.FoldKindGlyph = f.Length > 14 && f[14].Length > 0 ? f[14] : "\uE8C9";
                 _byId[fo.Id] = fo;
                 newItems.Add(fo);
-                inFold = fo.Folded ? fo : null; // 折叠态 fold 吸收入后续行
-            }
-            else if (inFold != null)
-            {
-                VListRow r = ParseRow(f);
-                // 种类码来自行本身；只有旧协议（无种类码）才回落到页签级标志
-                if (f.Length <= 27) {
-                    r.TKBtnEnabled = _tkBtnEn;
-                    if (r.Source < 0) { r.TKTypeEnabled = _tkTypeEn; r.LoopEnabled = _loopEn; }
-                }
-                _byId[r.Id] = r;
-                inFold.ChildRows.Add(r);
             }
             else
             {
@@ -466,15 +461,6 @@ public class VirtualListHost
             VLItem vi = dst[i] as VLItem;
             if (vi != null && !string.IsNullOrEmpty(vi.Id))
                 _byId[vi.Id] = dst[i];
-            VListFold fo = dst[i] as VListFold;
-            if (fo != null)
-            {
-                for (int c = 0; c < fo.ChildRows.Count; c++)
-                {
-                    if (!string.IsNullOrEmpty(fo.ChildRows[c].Id))
-                        _byId[fo.ChildRows[c].Id] = fo.ChildRows[c];
-                }
-            }
         }
     }
 
@@ -552,7 +538,7 @@ public class VirtualListHost
             df.FoldKindLabel = sf.FoldKindLabel;
             df.FoldKindGlyph = sf.FoldKindGlyph;
             df.FoldTriggerText = sf.FoldTriggerText;
-            df.ChildRows = sf.ChildRows;
+            df.HasRows = sf.HasRows;
             return;
         }
         VListAddFold da = dst as VListAddFold, sa = src as VListAddFold;
@@ -589,53 +575,18 @@ public class VirtualListHost
         VListFold fo = o as VListFold;
         if (fo == null) return;
         bool fold = f[1] == "1";
-        var newItems = new System.Collections.Generic.List<object>(_items.Count);
-        if (fold && !fo.Folded)
-        {
-            fo.ChildRows.Clear();
-            bool absorbing = false;
-            foreach (object it in _items)
-            {
-                if (ReferenceEquals(it, fo)) { newItems.Add(fo); absorbing = true; }
-                else if (absorbing && it is VListRow)
-                {
-                    VListRow r = (VListRow)it;
-                    fo.ChildRows.Add(r);
-                    _byId.Remove(r.Id);
-                }
-                else
-                {
-                    if (absorbing && !(it is VListRow)) absorbing = false; // 遇下一折叠头停止吸收
-                    newItems.Add(it);
-                }
-            }
-            fo.Folded = true;
-        }
-        else if (!fold && fo.Folded)
-        {
-            foreach (object it in _items)
-            {
-                newItems.Add(it);
-                if (ReferenceEquals(it, fo))
-                {
-                    foreach (VListRow r in fo.ChildRows)
-                    {
-                        newItems.Add(r);
-                        _byId[r.Id] = r;
-                    }
-                }
-            }
-            fo.ChildRows.Clear();
-            fo.Folded = false;
-        }
-        else
-        {
-            return; // 已是目标态
-        }
-        MarkFoldRowFlags(newItems);
-        double keepOff = CaptureScroll();
-        ApplyReset(newItems, keepOff);
-        ApplyRowSel();
+        if (fold == fo.Folded) return;
+        fo.Folded = fold;
+        fo.HasBody = fo.HasRows && !fold;
+        fo.IsLastInFold = !fo.HasBody;
+        if (_lb != null)
+            _lb.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(UpdateSticky));
+    }
+
+    private static bool IsFoldedRow(object item)
+    {
+        var row = item as VListRow;
+        return row != null && row.Module != null && row.Module.Folded;
     }
 
     private void SetRowSel(string id)
@@ -645,7 +596,7 @@ public class VirtualListHost
         if (string.IsNullOrEmpty(id) || _lb == null) return;
         object o;
         if (!_byId.TryGetValue(id, out o)) return;
-        if (!_items.Contains(o)) return;
+        if (IsFoldedRow(o) || !_items.Contains(o)) return;
         // 让虚拟面板定位变高行，不将行号当作像素偏移。只放行主动定位。
         _bringingRow = true;
         try { _lb.ScrollIntoView(o); }
@@ -654,7 +605,7 @@ public class VirtualListHost
         {
             if (_rowSelId != id || _lb == null || !_lb.IsVisible) return;
             var row = _lb.ItemContainerGenerator.ContainerFromItem(o) as ListBoxItem;
-            if (row == null || _sv == null) return;
+            if (row == null || !row.IsVisible || _sv == null) return;
             UpdateSticky();
             double top = row.TranslatePoint(new Point(), _sv).Y;
             double cover = _stickyFold != null ? _sticky.ActualHeight + _stickyShift.Y : 0;
@@ -671,12 +622,6 @@ public class VirtualListHost
             VListRow r = kv.Value as VListRow;
             if (r != null)
                 r.RowSel = (id.Length > 0 && r.Id == id);
-            VListFold fo = kv.Value as VListFold;
-            if (fo != null)
-            {
-                foreach (VListRow cr in fo.ChildRows)
-                    cr.RowSel = (id.Length > 0 && cr.Id == id);
-            }
         }
     }
 
@@ -696,8 +641,6 @@ public class VirtualListHost
     private void ApplyFoldForbidToRows(VListFold fo)
     {
         bool on = fo.FoldForbid;
-        foreach (VListRow r in fo.ChildRows)
-            r.FoldForbid = on;
         bool after = false;
         foreach (object it in _items)
         {
@@ -928,7 +871,8 @@ public class VirtualListHost
                 }
                 else
                 {
-                    VListFold fo = (VListFold)o;
+                    VListFold fo = o as VListFold;
+                    if (fo == null) continue;
                     AppendCommit(sb, ref n, fo, "FoldRemark", fo.FoldRemark);
                     AppendCommit(sb, ref n, fo, "FoldFront", fo.FoldFront);
                     AppendCommit(sb, ref n, fo, "FoldTK", fo.FoldTK);
@@ -991,7 +935,7 @@ public class VirtualListHost
             foreach (UIElement child in panel.Children)
             {
                 var row = child as ListBoxItem;
-                if (row == null || row.ActualHeight <= 0) continue;
+                if (row == null || !row.IsVisible || row.ActualHeight <= 0) continue;
                 double y = row.TranslatePoint(new Point(), _sv).Y;
                 if (y + row.ActualHeight <= 0) continue;
                 if (pin != null && y >= _sticky.ActualHeight) break;
@@ -1146,6 +1090,7 @@ public class VirtualListHost
             VListRow row = it as VListRow;
             if (row != null)
             {
+                row.Module = fold;
                 row.IsAltRow = (i % 2) == 0;
                 row.IsAltFold = fold != null && fold.IsAltFold;
                 row.FoldForbid = fold != null && fold.FoldForbid;
@@ -1167,11 +1112,9 @@ public class VirtualListHost
     {
         if (fold != null)
         {
-            fold.HasBody = lastRow != null;
-            // 模块下面没有可见行（折叠或无条目）时，模块头本身就是这一组的最后一行
-            fold.IsLastInFold = lastRow == null;
-            foreach (VListRow r in fold.ChildRows)
-                r.FoldForbid = fold.FoldForbid;
+            fold.HasRows = lastRow != null;
+            fold.HasBody = fold.HasRows && !fold.Folded;
+            fold.IsLastInFold = !fold.HasBody;
         }
         if (lastRow != null)
         {
@@ -1400,6 +1343,13 @@ public class VLTemplateSelector : System.Windows.Controls.DataTemplateSelector
 public abstract class VLItem : System.ComponentModel.INotifyPropertyChanged
 {
     public event System.ComponentModel.PropertyChangedEventHandler PropertyChanged;
+    // 同形刷新沿用原模块对象，只有结构重排才需要重新关联。
+    public VListFold Module
+    {
+        get { return _module; }
+        set { if (_module != value) Set(ref _module, value, "Module"); }
+    }
+    private VListFold _module;
     public string Id;
     protected void Set<T>(ref T field, T value, string name)
     {
@@ -1591,7 +1541,7 @@ public class VListFold : VLItem
     public bool FoldTKTypeEnabled { get; set; }
     public string ShowTKRowVisibility { get { return ShowTKRow ? "Visible" : "Collapsed"; } }
     public string ShowFrontVisibility { get { return ShowFront ? "Visible" : "Collapsed"; } }
-    public System.Collections.Generic.List<VListRow> ChildRows = new System.Collections.Generic.List<VListRow>();
+    public bool HasRows;
 }
 
 

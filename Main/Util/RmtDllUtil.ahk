@@ -7,6 +7,13 @@
 global RMT_Ai := ""          ; RMT.AiAssist CLR 实例
 global RMT_ASM := ""         ; 已加载程序集（可选复用）
 
+GetRmtAssembly() {
+    global RMT_ASM
+    if (!IsObject(RMT_ASM))
+        RMT_ASM := CLR_LoadLibrary(EnsureRmtDll())
+    return RMT_ASM
+}
+
 ; 若源码比 DLL 新（或 DLL 缺失），用 csc 重编。打包 exe 不现场编译。
 EnsureRmtDll(force := false) {
     return RmtPaths.Assembly(EnsureRmtDllSource(force), "RMT.ExcelHelper.exe")

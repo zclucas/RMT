@@ -441,7 +441,8 @@ InitSttEngine() {
     if (!IsSet(MySttEngine) || !IsObject(MySttEngine)) {
         MySttEngine := SttEngine()
         ; 预热结束后线程仍需 join，必须在 DLL 静态线程对象析构前关闭。
-        OnExit(ShutdownSttEngine, -1)
+        ; 主程序在 OnExitSoft 中主动关闭，独立入口由此兜底，不抢在隐藏窗口前等待。
+        OnExit(ShutdownSttEngine)
     }
     return MySttEngine
 }
@@ -449,6 +450,10 @@ InitSttEngine() {
 ; 退出时只清理已有实例，不新建引擎、不启动加载或识别。
 ShutdownSttEngine(*) {
     global MySttEngine
+    static stopped := false
+    if (stopped)
+        return
+    stopped := true
     active := VoiceInput.Active
     if (IsObject(active)) {
         active.OnText := ""
@@ -465,7 +470,7 @@ ShutdownSttEngine(*) {
     }
 }
 
-; ---------- 启动预热 ----------
+; ---------- 按需预热 ----------
 ; 只探磁盘：该语言的流式模型齐备（encoder/model + tokens）才算装了。
 ; 不碰 DLL，未安装语音扩展的机器零开销。
 SttStreamModelOnDisk(language := "zh-en") {
@@ -479,7 +484,7 @@ SttStreamModelOnDisk(language := "zh-en") {
     return FileExist(RmtPaths.Join(dir, "encoder*.onnx")) || FileExist(RmtPaths.Join(dir, "model*.onnx"))
 }
 
-; 后台预热流式语音模型（RMT 启动后调用）：只走 DLL 的异步加载，绝不阻塞主线程。
+; 后台预热流式语音模型：只走 DLL 的异步加载，绝不阻塞主线程。
 ; 返回 true = 已在加载 / 已就绪；false = 缺模型、缺 DLL，或旧版 DLL 没有异步导出
 ; （旧 DLL 不在这里退化成同步加载——那会把启动卡住 1~3 秒，弹窗里再懒加载即可）。
 SttWarmupStreamAsync(language := "") {
@@ -582,8 +587,7 @@ class VoiceInput {
 
     ; ---------- 生命周期 ----------
 
-    ; 开窗后预热模型。和启动预热（SttWarmupStreamAsync）走同一个函数，这里只做转发，
-    ; 预热逻辑不许有两份——两份必然在「已加载完」这类边界上判断不一致。
+    ; 语音输入窗口打开时预热，各入口复用同一个模型。
     Warmup() {
         if (this.disposed || this.rec)
             return false
@@ -620,6 +624,9 @@ class VoiceInput {
         if (!IsObject(engine))
             return false
         this._Acquire()
+        ; AI 侧栏和桌宠可以直接发起录音，首次使用也走异步加载和可取消的等待。
+        if (!engine.streamLoaded && engine.StreamInitState() == 0)
+            engine.StreamEnsureInitAsync(this.lang)
         ; 模型还在后台加载：排个队，加载完自动开录，不用让用户干等重按。
         ; 只有后台加载的就是本语言时才值得等；加载的是别的语言，等完也得重载，没意义。
         if (engine.StreamInitState() == 1 && engine._AsyncLangMatches(this.lang)) {

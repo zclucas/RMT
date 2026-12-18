@@ -123,10 +123,7 @@ ExcelDllWriteCells(mode, values) {
 }
 
 GetRmtExcelEditor() {
-    global RMT_ASM
-    if (!IsObject(RMT_ASM))
-        RMT_ASM := CLR_LoadLibrary(EnsureRmtDll())
-    editor := RMT_ASM.CreateInstance("RMT.ExcelEditor")
+    editor := GetRmtAssembly().CreateInstance("RMT.ExcelEditor")
     if (!IsObject(editor))
         throw Error(GetLang("无法加载 Excel DLL"))
     return editor

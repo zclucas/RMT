@@ -76,7 +76,7 @@ class AiMcp {
             return
         this.Stop()
         this.cancelled := false
-        this.client := RMT_ASM.CreateInstance("RMT.AiMcpTransport")
+        this.client := GetRmtAssembly().CreateInstance("RMT.AiMcpTransport")
         this.path := path
         SplitPath(path, , &directory)
         root := this.root != "" ? this.root : RmtPaths.App("Cache\AI\MCP")

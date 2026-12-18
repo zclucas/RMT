@@ -2951,7 +2951,7 @@ OnScreenShot(tableItem, cmd, index) {
 
     ocvReason := OpenCvEnsure()
     if (ocvReason != "") {
-        ; 失败原因已由 OpenCvEnsure 写进日志；启动时的界面提示在主进程 InitNativePlugins 里做
+        ; 失败原因已由 OpenCvEnsure 写进日志；主进程首次加载失败时另行提示
         ShotDebugLog(Format("抓图失败：OpenCV 不可用（{}）", ocvReason))
         return
     }
