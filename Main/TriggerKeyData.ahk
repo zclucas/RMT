@@ -421,7 +421,7 @@ class TriggerKeyInfo {
         return false
     }
 
-    Action(press := 0) {
+    Action(press := 0, skipSlotCheck := false) {
         if (this.forbidTrigger || (press && press.released))
             return
         triggerType := RuntimeChoice.Key("TriggerType", this.GetTriggerType())

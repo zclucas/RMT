@@ -172,6 +172,21 @@ class TriggerKeyGui {
 
     Init(triggerKey) {
         this.CheckedArr := []
+        this._selectedKbSlot := 0
+        if (RegExMatch(triggerKey, "^\[KB(\d+)\](.*)$", &m)) {
+            this._selectedKbSlot := Integer(m[1])
+            triggerKey := m[2]
+        }
+        if (this.HasOwnProp("_kbSlotList") && this._kbSlotList.Length > 1 && IsObject(this.ui)) {
+            selIdx := 0
+            for i, s in this._kbSlotList {
+                if (s == this._selectedKbSlot) {
+                    selIdx := i - 1
+                    break
+                }
+            }
+            try this.ui.Update("KeyboardSourceCon", "SelectedIndex", selIdx)
+        }
         ; 兼容旧配置/外部调用：手柄编辑器中的短名 A/B/... 必须规范化为
         ; JoyA/JoyB/...，否则重绑时会被当成键盘热键。
         if (this.EditorMode == "joy" && !InStr(triggerKey, "Joy")) {
@@ -351,6 +366,9 @@ class TriggerKeyGui {
             triggerKey .= "~"
         triggerKey .= modifierPrefix keyPart
 
+        if (!hasJoy && keyPart != "" && this.HasOwnProp("_selectedKbSlot") && this._selectedKbSlot > 0)
+            triggerKey := "[KB" this._selectedKbSlot "]" triggerKey
+
         return triggerKey
     }
 
@@ -508,6 +526,19 @@ class TriggerKeyGui {
         if (isJoy)
             unorderedCon.Visibility("Collapsed")
 
+        this._kbSlotList := [0]
+        boundKbSlots := !isJoy ? KeyboardSlotManager.Instance().GetBoundSlots() : []
+        if (!isJoy && boundKbSlots.Length >= 1) {
+            CmdEditorForm.Label(r0, "键盘来源").VerticalAlignment("Center").Margin("24,0,0,0")
+            kbCombo := r0.Add("ComboBox").Name("KeyboardSourceCon").Width(160).Height(28).MinHeight(28).VerticalAlignment("Center").Margin("4,0,0,0")
+            kbCombo.Add("ComboBoxItem").Content(GetLang("全部键盘"))
+            for _, kb in boundKbSlots {
+                this._kbSlotList.Push(kb.slot)
+                label := GetLang("键盘") " " kb.slot (kb.alias != "" ? " (" kb.alias ")" : "")
+                kbCombo.Add("ComboBoxItem").Content(label)
+            }
+        }
+
         r1 := opt.Add("StackPanel").Grid_Row(1).MinHeight(30).Orientation("Horizontal").HorizontalAlignment(isJoy ? "Center" : "Left").Margin(isJoy ? "0" : "100,0,0,0")
         CmdEditorForm.Label(r1, "触发时长").Name("HoldTimeLabelCon").ToolTip(GetLang("此设置只在触发模式是【长按】/【双击】时有效")).VerticalAlignment("Center")
         r1.Add("TextBox").Name("HoldTimeCon").Width(100).Height(28).MinHeight(28)
@@ -563,6 +594,18 @@ class TriggerKeyGui {
         this.ui.OnEvent("BtnClosePanel", "Click", ObjBindMethod(this, "OnCancelClick"))
         this.ui.OnEvent("BtnSwitch", "Click", ObjBindMethod(this, "_SwitchEditor"))
         this.ui.OnEvent("EnableTriggerKeyCon", "Click", ObjBindMethod(this, "OnChangeEnableTriggerKey"))
+        if (this._kbSlotList.Length > 1) {
+            selKb := this.HasOwnProp("_selectedKbSlot") ? this._selectedKbSlot : 0
+            selIdx := 0
+            for i, s in this._kbSlotList {
+                if (s == selKb) {
+                    selIdx := i - 1
+                    break
+                }
+            }
+            this.ui.Update("KeyboardSourceCon", "SelectedIndex", selIdx)
+            this.ui.OnEvent("KeyboardSourceCon", "SelectionChanged", ObjBindMethod(this, "OnKeyboardSourceChanged"))
+        }
         this.ui.OnEvent("UnorderedTriggerCon", "Click", ObjBindMethod(this, "OnChangeUnorderedTrigger"))
         this.ui.OnEvent("BtnClear", "Click", (*) => this.ClearCheckedArr())
         this.ui.OnEvent("BtnOk", "Click", ObjBindMethod(this, "OnSureBtnClick"))
@@ -1070,6 +1113,16 @@ class TriggerKeyGui {
     }
 
     OnChangeUnorderedTrigger(state, ctrl, event) {
+        this.Refresh()
+    }
+
+    OnKeyboardSourceChanged(state, ctrl, event) {
+        rawIdx := this.ui.Query("KeyboardSourceCon>SelectedIndex")
+        idx := IsNumber(rawIdx) ? Integer(rawIdx) : -1
+        if (idx >= 0 && idx < this._kbSlotList.Length)
+            this._selectedKbSlot := this._kbSlotList[idx + 1]
+        else
+            this._selectedKbSlot := 0
         this.Refresh()
     }
 

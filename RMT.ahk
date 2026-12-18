@@ -8,6 +8,8 @@ if (RmtUpdateIsRunning() || !CheckStartupDirectory(RmtPaths.Script()) || RmtUpda
 #Include Main\AssetUtil.ahk
 #Include Main\GlobalUtil.ahk
 #Include Main\MainGlobalUtil.ahk
+#Include Main\Keyboard\KeyboardRawInput.ahk
+#Include Main\Keyboard\KeyboardSlotManager.ahk
 #Include Main\SelfCheck.ahk   ; 必须排在 AssetUtil/GlobalUtil 之后：
                                ; 它用到 RmtAssetsBaseUrl、OfficialLanguages、RmtDialog 等，
                                ; 排在前面时 AHK 编译期会把这些当「未赋值局部变量」报 #Warn。
@@ -48,6 +50,7 @@ if (!MyTimingScheduler._ts)
 MyNetworkServer.Start()     ;§23 网络触发：启动 HTTP 监听（默认 127.0.0.1:16888，bind 失败仅告警不阻塞）
 InitVoiceEngine().Start()    ;启动语音触发监听（引擎 DLL 缺失时安全降级，不影响其余功能）
 BindKey()           ;绑定快捷键
+KeyboardSlotManager.Init()
 
 ; §3 命令行收尾：启动命令队列监听 + 执行首次启动携带的命令（如 rmt -run 1-2 在无实例时直接启动执行）
 StartCmdQueueListener()
