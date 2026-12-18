@@ -353,45 +353,57 @@
         favItem.Add("MenuItem.Icon").Add("TextBlock").Name("MenuFavIcon").Text(Chr(0xE734))
             .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").VerticalAlignment("Center")
 
-        ; 树右键菜单（普通指令 / 分支容器 / 空白区），挂在 0 尺寸隐藏 Border 上，Placement=MousePoint
-        treeCtxHost := menuHost.Add("Border").Name("TreeCtxHost")
-        treeCtx := treeCtxHost.Add("Border.ContextMenu").Add("ContextMenu").Name("TreeCtxMenu").MinWidth("180").Placement("MousePoint")
-            .InjectResources(this._ContextMenuScrollStyle()).InjectResources(this._MenuItemSubmenuStyle(false, true))
-        this._ApplyCtxMenuTheme(treeCtx)
-        ; 插入收藏指令、插入指令 | 编辑、复制、粘贴、删除 | 跳过、调试起点、断点 | 打包为区块、移除区块
-        treeCtx.Add("MenuItem").Name("MenuInsertFavCmd").Header(GetLang("插入收藏指令"))
-        treeCtx.Add("MenuItem").Name("MenuInsertNextCmd").Header(GetLang("插入指令"))
-        treeCtx.Add("Separator")
-        treeCtx.Add("MenuItem").Name("MenuEditCmd").Header(GetLang("编辑"))
-        treeCtx.Add("MenuItem").Name("MenuCopyCmd").Header(GetLang("复制") " (Ctrl+C)")
-        treeCtx.Add("MenuItem").Name("MenuSharedCopyCmd").Header(GetLang("共享复制")).Visibility("Collapsed")
-        treeCtx.Add("MenuItem").Name("MenuPasteCmd").Header(GetLang("粘贴") " (Ctrl+V)")
-        treeCtx.Add("MenuItem").Name("MenuDeleteCmd").Header(GetLang("删除") " (Delete)")
-        treeCtx.Add("Separator")
-        treeCtx.Add("MenuItem").Name("MenuSkipCmd").Header(GetLang("跳过指令"))
-        treeCtx.Add("MenuItem").Name("MenuDebugCmd").Header(GetLang("调试起点"))
-        ; F3：仅在宿主已接线断点持久化时才显示（子集子编辑器默认隐藏，避免误设后静默丢失）
-        treeCtx.Add("MenuItem").Name("MenuBpCmd").Header(GetLang("断点")).Visibility(this._bpAllowed ? "Visible" : "Collapsed")
-        treeCtx.Add("Separator").Name("MenuBlockSeparator")
-        treeCtx.Add("MenuItem").Name("MenuPackBlockCommentCmd").Header(GetLang("打包为区块"))
-        treeCtx.Add("MenuItem").Name("MenuUnpackBlockCommentCmd").Header(GetLang("移除区块"))
+        ; 树右键菜单（普通指令 / 分支容器 / 空白区 / 区块），挂在 0 尺寸隐藏 Border 上，Placement=MousePoint
+        this._BuildCtxMenu(menuHost, "TreeCtxHost", "TreeCtxMenu", [
+            {name: "MenuInsertFavCmd", lang: "下插收藏指令"},
+            {name: "MenuInsertNextCmd", lang: "下插指令"},
+            "-",
+            {name: "MenuEditCmd", lang: "编辑"},
+            {name: "MenuSharedCopyCmd", lang: "共享复制", vis: "Collapsed"},
+            {name: "MenuCopyCmd", lang: "复制", suffix: " (Ctrl+C)"},
+            {name: "MenuPasteCmd", lang: "粘贴", suffix: " (Ctrl+V)"},
+            {name: "MenuDeleteCmd", lang: "删除", suffix: " (Delete)"},
+            "-",
+            {name: "MenuSkipCmd", lang: "跳过指令"},
+            {name: "MenuDebugCmd", lang: "调试起点"},
+            ; F3：仅在宿主已接线断点持久化时才显示（子集子编辑器默认隐藏，避免误设后静默丢失）
+            {name: "MenuBpCmd", lang: "断点", vis: this._bpAllowed ? "Visible" : "Collapsed"},
+            {sep: "MenuBlockSeparator"},
+            {name: "MenuPackBlockCommentCmd", lang: "打包为区块"},
+            {name: "MenuUnpackBlockCommentCmd", lang: "移除区块"}
+        ])
 
-        branchCtxHost := menuHost.Add("Border").Name("BranchCtxHost")
-        branchCtx := branchCtxHost.Add("Border.ContextMenu").Add("ContextMenu").Name("BranchCtxMenu").MinWidth("180").Placement("MousePoint")
-            .InjectResources(this._ContextMenuScrollStyle()).InjectResources(this._MenuItemSubmenuStyle(false, true))
-        this._ApplyCtxMenuTheme(branchCtx)
-        branchCtx.Add("MenuItem").Name("MenuBranchInsertFavCmd").Header(GetLang("插入收藏指令"))
-        branchCtx.Add("MenuItem").Name("MenuBranchAddCmd").Header(GetLang("插入指令"))
-        branchCtx.Add("Separator")
-        branchCtx.Add("MenuItem").Name("MenuBranchDelete").Header(GetLang("删除"))
+        this._BuildCtxMenu(menuHost, "BranchCtxHost", "BranchCtxMenu", [
+            {name: "MenuBranchInsertFavCmd", lang: "插入收藏指令"},
+            {name: "MenuBranchAddCmd", lang: "插入指令"},
+            "-",
+            {name: "MenuBranchDelete", lang: "删除"}
+        ])
 
-        blankCtxHost := menuHost.Add("Border").Name("TreeBlankCtxHost")
-        blankCtx := blankCtxHost.Add("Border.ContextMenu").Add("ContextMenu").Name("TreeBlankCtxMenu").MinWidth("180").Placement("MousePoint")
-            .InjectResources(this._ContextMenuScrollStyle()).InjectResources(this._MenuItemSubmenuStyle(false, true))
-        this._ApplyCtxMenuTheme(blankCtx)
-        blankCtx.Add("MenuItem").Name("MenuBlankInsertCmd").Header(GetLang("插入指令"))
-        blankCtx.Add("MenuItem").Name("MenuBlankInsertFavCmd").Header(GetLang("插入收藏指令"))
-        blankCtx.Add("MenuItem").Name("MenuBlankPasteCmd").Header(GetLang("粘贴"))
+        this._BuildCtxMenu(menuHost, "TreeBlankCtxHost", "TreeBlankCtxMenu", [
+            {name: "MenuBlankInsertFavCmd", lang: "插入收藏指令"},
+            {name: "MenuBlankInsertCmd", lang: "插入指令"},
+            {name: "MenuBlankPasteCmd", lang: "粘贴"}
+        ])
+
+        this._BuildCtxMenu(menuHost, "BlockCtxHost", "BlockCtxMenu", [
+            {name: "MenuBlockInsertFavCmd", lang: "插入收藏指令"},
+            {name: "MenuBlockInsertCmd", lang: "插入指令"},
+            {name: "MenuBlockInsertNextFavCmd", lang: "下插收藏指令"},
+            {name: "MenuBlockInsertNextCmd", lang: "下插指令"},
+            "-",
+            {name: "MenuBlockEditCmd", lang: "编辑"},
+            {name: "MenuBlockSharedCopyCmd", lang: "共享复制", vis: "Collapsed"},
+            {name: "MenuBlockCopyCmd", lang: "复制", suffix: " (Ctrl+C)"},
+            {name: "MenuBlockPasteCmd", lang: "粘贴", suffix: " (Ctrl+V)"},
+            {name: "MenuBlockDeleteCmd", lang: "删除", suffix: " (Delete)"},
+            "-",
+            {name: "MenuBlockSkipCmd", lang: "跳过指令"},
+            {name: "MenuBlockDebugCmd", lang: "调试起点"},
+            {name: "MenuBlockBpCmd", lang: "断点", vis: this._bpAllowed ? "Visible" : "Collapsed"},
+            "-",
+            {name: "MenuBlockUnpackCmd", lang: "移除区块"}
+        ])
 
         ; 引擎支持分阶段显示时才启用占位层。旧引擎仍直接显示正文。
         shell := body.Add("Grid").Name("RmtOpeningShell").Visibility("Collapsed").Background("{DynamicResource BgColor}")
@@ -577,6 +589,28 @@
         if (!XamlWin.Open(this.ui, fill, XamlWin.Owner(this), 0, true))
             this._closed := true
         this._suppressModeChange := false
+    }
+
+    _BuildCtxMenu(menuHost, hostName, menuName, items) {
+        host := menuHost.Add("Border").Name(hostName)
+        ctx := host.Add("Border.ContextMenu").Add("ContextMenu").Name(menuName).MinWidth("180").Placement("MousePoint")
+            .InjectResources(this._ContextMenuScrollStyle()).InjectResources(this._MenuItemSubmenuStyle(false, true))
+        this._ApplyCtxMenuTheme(ctx)
+        for item in items {
+            if (item == "-") {
+                ctx.Add("Separator")
+                continue
+            }
+            if (item.HasProp("sep")) {
+                ctx.Add("Separator").Name(item.sep)
+                continue
+            }
+            header := GetLang(item.lang) . (item.HasProp("suffix") ? item.suffix : "")
+            mi := ctx.Add("MenuItem").Name(item.name).Header(header)
+            if (item.HasProp("vis"))
+                mi.Visibility(item.vis)
+        }
+        return ctx
     }
 
     _FillEditor(CommandStr, ShowSaveBtn) {

@@ -4450,3 +4450,5 @@ Python 环境安装失败，请检查网络后重试。=Python kurulamadı. Bağ
 添加键盘=Klavye Ekle
 键盘来源=Klavye Kaynağı
 全部键盘=Tüm Klavyeler
+下插指令=Altına Komut Ekle
+下插收藏指令=Altına Favori Komut Ekle

@@ -4449,3 +4449,5 @@ Python 环境安装失败，请检查网络后重试。=Échec de l’installati
 添加键盘=Ajouter un clavier
 键盘来源=Source clavier
 全部键盘=Tous les claviers
+下插指令=Insérer la commande ci-dessous
+下插收藏指令=Insérer une commande favorite ci-dessous

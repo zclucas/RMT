@@ -102,7 +102,7 @@
         if (paramsArr.Length == 2) {
             modeType := 5
             if (paramsArr[1] == "Next")
-                modeType := this._IsBlockItem(this.CurItemID) ? 5 : 4
+                modeType := 4
             else if (paramsArr[1] == "Root")
                 modeType := 1
             else if (paramsArr[1] == "Add")

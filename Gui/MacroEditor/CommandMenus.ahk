@@ -178,6 +178,26 @@
             all := "MenuBranchAddCmd", fav := "MenuBranchInsertFavCmd", action := "Add"
         else if (menuName == this.blankCtxMenuName)
             all := "MenuBlankInsertCmd", fav := "MenuBlankInsertFavCmd", action := "Root"
+        else if (menuName == "BlockCtxMenu") {
+            if (this._cmdMenuRows == "")
+                this._cmdMenuRows := this._BuildCmdMenuRows()
+            for pair in [["MenuBlockInsertCmd", "Add"], ["MenuBlockInsertNextCmd", "Next"]] {
+                if (!this._loadedCmdMenus.Has(pair[1])) {
+                    this.ui.Update(pair[1], "MacroCommands", pair[2] this._cmdMenuRows)
+                    this._loadedCmdMenus[pair[1]] := true
+                }
+            }
+            rows := ""
+            for index, label in this.CMDStrArr {
+                if (this._favSet.Has(GetCommandKey(label)))
+                    rows .= this._CmdMenuRow(index, label, "")
+            }
+            if (rows == "")
+                rows := "`n0|||" GetLang("暂无收藏指令")
+            this.ui.Update("MenuBlockInsertFavCmd", "MacroCommands", "Add" rows)
+            this.ui.Update("MenuBlockInsertNextFavCmd", "MacroCommands", "Next" rows)
+            return
+        }
         else
             return
         if (!this._loadedCmdMenus.Has(all)) {

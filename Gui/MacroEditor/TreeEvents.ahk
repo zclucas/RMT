@@ -573,6 +573,10 @@
             this._OpenCtxMenu(this.branchCtxMenuName)
             return
         }
+        if (!this._sideMode && this._IsBlockItem(itemID)) {
+            this._OpenCtxMenu("BlockCtxMenu")
+            return
+        }
         this._OpenCtxMenu(this.ctxMenuName)
     }
 
@@ -588,7 +592,7 @@
             updates := [
                 {ControlName: this.menuSkipName, PropertyName: "Header", Value: GetLang(SubStr(cmd, 1, 2) == "🚫" ? "取消跳过" : "跳过指令")},
                 {ControlName: this.menuDebugName, PropertyName: "Header", Value: GetLang(CmdIsDebug(cmd) ? "删除调试起点" : "调试起点")},
-                {ControlName: prefix "InsertNextCmd", PropertyName: "Header", Value: GetLang(this._IsBlockItem(this.CurItemID) ? "添加指令" : "插入指令")},
+                {ControlName: prefix "InsertNextCmd", PropertyName: "Header", Value: GetLang(this._IsBlockItem(this.CurItemID) ? "添加指令" : "下插指令")},
                 {ControlName: prefix "BlockSeparator", PropertyName: "Visibility", Value: blockVis},
                 {ControlName: prefix "PackBlockCommentCmd", PropertyName: "Visibility", Value: blockVis},
                 {ControlName: prefix "UnpackBlockCommentCmd", PropertyName: "Visibility", Value: this._CanUnpackBlock(ids) ? "Visible" : "Collapsed"},
@@ -599,6 +603,19 @@
             this.ui.BatchUpdate(updates)
             if (this._sideMode)
                 this._RefreshFavInsertMenu()
+        } else if (menuName == "BlockCtxMenu") {
+            ids := this._BlockSelection()
+            tree := this.MacroTreeViewCon
+            cmd := CmdStripCurPos(tree.GetText(this.CurItemID))
+            updates := [
+                {ControlName: "MenuBlockSkipCmd", PropertyName: "Header", Value: GetLang(SubStr(cmd, 1, 2) == "🚫" ? "取消跳过" : "跳过指令")},
+                {ControlName: "MenuBlockDebugCmd", PropertyName: "Header", Value: GetLang(CmdIsDebug(cmd) ? "删除调试起点" : "调试起点")},
+                {ControlName: "MenuBlockUnpackCmd", PropertyName: "Visibility", Value: this._CanUnpackBlock(ids) ? "Visible" : "Collapsed"},
+                {ControlName: "MenuBlockSharedCopyCmd", PropertyName: "Visibility", Value: MainSoftData.SharedCopy ? "Visible" : "Collapsed"}
+            ]
+            if (this._bpAllowed)
+                updates.Push({ControlName: "MenuBlockBpCmd", PropertyName: "Header", Value: GetLang(tree.IsBreakPoint(this.CurItemID) ? "删除断点" : "断点")})
+            this.ui.BatchUpdate(updates)
         }
         if (!this._sideMode)
             this._PrepareCmdMenu(menuName)
