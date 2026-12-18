@@ -77,8 +77,10 @@ add_executable(TestAudioToText tests/TestAudioToText.cpp)
 target_link_libraries(TestAudioToText PRIVATE TranslationCoreInternal winhttp "${WHISPER_LIB_PATH}")
 target_compile_features(TestAudioToText PRIVATE cxx_std_23)
 
-add_executable(LiveSubtitle WIN32 src/app/LiveSubtitleMain.cpp)
-target_link_libraries(LiveSubtitle PRIVATE TranslationCore user32 gdi32)
+find_path(SHERPA_INCLUDE_DIR sherpa-onnx/c-api/c-api.h REQUIRED)
+add_executable(LiveSubtitle WIN32 src/app/LiveSubtitleMain.cpp src/audio/WasapiCapture.cpp)
+target_include_directories(LiveSubtitle PRIVATE src "${SHERPA_INCLUDE_DIR}")
+target_link_libraries(LiveSubtitle PRIVATE TranslationCore user32 gdi32 ole32)
 target_compile_features(LiveSubtitle PRIVATE cxx_std_23)
 
 # Platform-independent audio DSP tests and a scheduler microbenchmark. These

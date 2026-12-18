@@ -326,7 +326,14 @@ void WasapiCapture::OnPcm16kChunk(const float* samples, size_t count, int stream
 
         const size_t available_0 = mix_buf_0_.size() - mix_head_0_;
         const size_t available_1 = mix_buf_1_.size() - mix_head_1_;
-        const size_t ready = std::min(available_0, available_1);
+        // 回环暂停时只送麦克风，避免混音队列积压。最多等待另一侧 100 ms。
+        if (vad_config_.raw_pcm) {
+            const auto longest = std::max(available_0, available_1);
+            const auto required = longest > 1600 ? longest - 1600 : 0;
+            if (available_0 < required) mix_buf_0_.resize(mix_head_0_ + required);
+            if (available_1 < required) mix_buf_1_.resize(mix_head_1_ + required);
+        }
+        const size_t ready = std::min(mix_buf_0_.size() - mix_head_0_, mix_buf_1_.size() - mix_head_1_);
         if (ready >= kVadFrameSamples) {
             mixed.resize(ready);
             const float* stream_0 = mix_buf_0_.data() + mix_head_0_;
@@ -354,6 +361,11 @@ void WasapiCapture::OnPcm16kChunk(const float* samples, size_t count, int stream
                 mix_head_1_ = 0;
             }
         }
+        // 在混音锁内按顺序入队，解码在独立线程进行。
+        if (vad_config_.raw_pcm && !mixed.empty()) {
+            callback_(std::move(mixed));
+            return;
+        }
     }
 
     if (!mixed.empty()) {
@@ -362,6 +374,10 @@ void WasapiCapture::OnPcm16kChunk(const float* samples, size_t count, int stream
 }
 
 void WasapiCapture::ProcessVadFrame(const float* frame_16k, size_t count) {
+    if (vad_config_.raw_pcm) {
+        callback_(std::vector<float>(frame_16k, frame_16k + count));
+        return;
+    }
     std::unique_lock<std::mutex> lock(vad_mutex_);
     const size_t max_samples = (static_cast<size_t>(vad_config_.max_segment_ms) * kTargetSampleRate) / 1000;
     const size_t silence_limit = (static_cast<size_t>(vad_config_.silence_duration_ms) * kTargetSampleRate) / 1000;

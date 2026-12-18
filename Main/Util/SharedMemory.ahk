@@ -1,5 +1,13 @@
 #Requires AutoHotkey v2.0
 
+; 与 LiveSubtitleMain.cpp 的 SubtitleChannel 对齐，时间戳使用 GetTickCount 的低 32 位。
+class SubtitleTranslationSlot {
+    static Cancel := 16388
+    static ReadyAt := 16392
+    static DecodeMs := 16396
+    static Size := 16400
+}
+
 class SharedMemory {
     __New(size, inheritedHandle := 0) {
         this.size := size

@@ -220,10 +220,17 @@ if (A_Args.Length == 4 && A_Args[1] == "--subtitle-translate") {
 }
 
 ; DLL 在调用线程同步返回完整前缀。窗口还没读完上一帧时跳过，不能阻塞推理。
-PublishSubtitleProgress(channel, text) {
+PublishSubtitleProgress(channel, request, text) {
+    ; 在同一推理线程的 token 回调中只设置原子取消标志，定稿不取消。
+    if (request.preview && NumGet(channel.ptr, SubtitleTranslationSlot.Cancel, "Int")) {
+        request.engine.Cancel()
+        return 0
+    }
     if (NumGet(channel.ptr, "Int") != 6)
         return 0
     try {
+        if (request.first < 0)
+            request.first := (A_TickCount - request.start) & 0xFFFFFFFF
         value := StrGet(text, "UTF-16")
         if (StrLen(value) < 8192) {
             StrPut(value, channel.ptr + 4, 8192, "UTF-16")
@@ -238,21 +245,39 @@ RunSubtitleTranslation(mapping, overlay, parent) {
     SettingSection := "UserSettings"
     MainSoftData.Lang := CfgRead(SettingFile, SettingSection, "Lang", "简中")
     LangKeysInit()
-    channel := SharedMemory(4 + 8192 * 2, mapping)
+    RMTLogApplyChannelConfig(CfgRead(SettingFile, SettingSection, "LogChannelLevels",
+        "system=" CfgRead(SettingFile, SettingSection, "SysLogLevels", "warn,error")))
+    channel := SharedMemory(SubtitleTranslationSlot.Size, mapping)
     stopped := () => DllCall("WaitForSingleObject", "Ptr", parent, "UInt", 0) != 258
         || DllCall("WaitForSingleObject", "Ptr", overlay, "UInt", 0) != 258
     ; 采音期间预加载本地翻译模型。失败时由首句的正常翻译流程报告错误。
     try {
         settings := TranslateCommand.Settings()
-        if (A_PtrSize == 8 && !stopped() && TranslateCommand.IsLocal(settings.Engine))
-            TranslateCommand.EnsureLocalEngine(settings)
+        if (A_PtrSize == 8 && !stopped() && TranslateCommand.IsLocal(settings.Engine)) {
+            start := A_TickCount
+            engine := TranslateCommand.EnsureLocalEngine(settings)
+            loaded := A_TickCount
+            ; 已有实际请求时让它直接完成首轮推理，避免额外阻塞。
+            if (!stopped() && NumGet(channel.ptr, "Int") == 0) {
+                warm := engine.Translate("Hello", "简体中文", [], 15000)
+                try RMTLogPlugin("LiveSubtitle", Format("加载 {} ms，预热 {} ms，成功 {}", loaded - start, A_TickCount - loaded, warm["ok"]), RMT_LV_INFO)
+            }
+        }
     }
+    count := 0
     while !stopped() {
         state := NumGet(channel.ptr, "Int")
         if (state != 1 && state != 4 && state != 5) {
             Sleep(15)
             continue
         }
+        if (state == 5 && NumGet(channel.ptr, SubtitleTranslationSlot.Cancel, "Int")) {
+            NumPut("Int", 0, channel.ptr)
+            continue
+        }
+        request := {preview: state == 5, start: A_TickCount, first: -1}
+        queued := (request.start - NumGet(channel.ptr, SubtitleTranslationSlot.ReadyAt, "UInt")) & 0xFFFFFFFF
+        decode := NumGet(channel.ptr, SubtitleTranslationSlot.DecodeMs, "UInt")
         progress := 0
         try {
             ; 每段重新读取翻译工具的目标、设备、超时、术语表及 AI 配置。
@@ -273,7 +298,8 @@ RunSubtitleTranslation(mapping, overlay, parent) {
                     engine := TranslateEngine.Shared()
                     setter := DllCall("GetProcAddress", "Ptr", engine.hDll, "AStr", "Translate_SetProgress", "Ptr")
                     if setter {
-                        progress := CallbackCreate(PublishSubtitleProgress.Bind(channel), "C Fast", 1)
+                        request.engine := engine
+                        progress := CallbackCreate(PublishSubtitleProgress.Bind(channel, request), "C Fast", 1)
                         DllCall(setter, "Ptr", progress, "CDecl")
                     }
                 }
@@ -295,9 +321,19 @@ RunSubtitleTranslation(mapping, overlay, parent) {
             Sleep(5)
         if stopped()
             break
-        StrPut(SubStr(output, 1, 8191), channel.ptr + 4, 8192, "UTF-16")
-        NumPut("Int", 2, channel.ptr)
+        cancelled := request.preview && NumGet(channel.ptr, SubtitleTranslationSlot.Cancel, "Int")
+        if !cancelled
+            StrPut(SubStr(output, 1, 8191), channel.ptr + 4, 8192, "UTF-16")
+        NumPut("Int", cancelled ? 0 : 2, channel.ptr)
+        elapsed := (A_TickCount - request.start) & 0xFFFFFFFF
+        ; 只记录耗时，不写入字幕内容。首批、低频抽样与慢请求供排查。
+        count += 1
+        if (count <= 5 || Mod(count, 30) == 0 || elapsed >= 1000)
+            try RMTLogPlugin("LiveSubtitle", Format("{} 解码 {} ms，排队 {} ms，首字 {} ms，翻译 {} ms",
+                cancelled ? "取消预览" : (request.preview ? "预览" : "定稿"), decode, queued,
+                request.first < 0 ? (cancelled ? "-" : elapsed) : request.first, elapsed), RMT_LV_INFO)
     }
+    try FlushRMTLogAsync()
 }
 
 if (A_Args.Length == 4 && A_Args[1] == "--input-file") {

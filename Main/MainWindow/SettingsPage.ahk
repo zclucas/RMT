@@ -97,7 +97,7 @@
     }
 
     _SettingRowIcon(name, iconFont, fallback := "", label := "") {
-        if (name == "CmbOCRType" || name == "CmbOcrLayout" || name == "AiKnowledgeDate" || name == "CmbLiveSubtitleAudioSource" || RegExMatch(name, "^(Val_|Translate|EditTranslate|Yolo|BtnYolo)")) {
+        if (name == "CmbOCRType" || name == "CmbOcrLayout" || name == "AiKnowledgeDate" || name == "CmbLiveSubtitleAudioSource" || name == "CmbLiveSubtitleLanguage" || RegExMatch(name, "^(Val_|Translate|EditTranslate|Yolo|BtnYolo)")) {
             parent := XAML_Generator("Grid")
             RmtFormLabel._AddGlyph(parent, RmtFormLabel.GlyphFor(label), 18)
             return parent.ToString()
@@ -947,9 +947,16 @@
             . num(GetLang("翻译超时(ms)"), "EditTranslateTimeout", MainSoftData.TranslateTimeoutMs, GetLang("本地模型的翻译时限；AI翻译使用指令中的超时设置。")), "0", "", "translate")
         LoadLiveSubtitleSettings()
         tcAudioIdx := (_tcAudioSource == "mic" ? 2 : (_tcAudioSource == "both" ? 3 : 1))
+        tcLanguages := [], tcLanguageIdx := 1, tcLanguage := SubtitleLanguage()
+        for index, code in SubtitleLanguages() {
+            tcLanguages.Push(code == "whisper" ? "Whisper Base" : (code == "zh-en" ? GetLang("中英混合") : SttEngine.LanguageModels[code].label))
+            if (code == tcLanguage)
+                tcLanguageIdx := index
+        }
         liveSubtitleCard := card(GetLang("实时字幕"), "&#xE7F4;",
             '<TextBlock Text="' this._XmlEsc(GetLang("字幕使用「翻译」中的模型、设备、目标语言和术语表。选择 AI 通道时，识别出的文字会发送到配置的 AI 服务。")) '" TextWrapping="Wrap" Foreground="{DynamicResource TextSub}" Margin="0,0,0,8"/>'
             . cmb(GetLang("声音来源"), "CmbLiveSubtitleAudioSource", GetLangArr(["电脑声音", "麦克风", "全部接收"]), tcAudioIdx)
+            . cmb(GetLang("识别语言"), "CmbLiveSubtitleLanguage", tcLanguages, tcLanguageIdx)
             . num(GetLang("字幕字号"), "EditLiveSubtitleFontSize", _tcFontSize, GetLang("实时字幕悬浮窗字体大小 (10-36)。")), "0,10,0,0", "", "live_subtitle")
         yoloButtons := '<StackPanel Orientation="Horizontal">'
         trainIcon := '<TextBlock FontFamily="' iconFont '" FontSize="15" Text="&#xF7DB;" VerticalAlignment="Center"/>'
@@ -1045,6 +1052,7 @@
 
         ; ---- 事件 ----
         this._Bind("BtnSetPageReset", "Click", ObjBindMethod(this, "OnSettingPageReset"))
+        this._Bind("CmbLiveSubtitleLanguage", "SelectionChanged", (*) => SetSubtitleLanguage(Integer(this.ui.Query("CmbLiveSubtitleLanguage>SelectedIndex")) + 1))
         this._Bind("CmbLiveSubtitleAudioSource", "SelectionChanged", (*) => ApplyLiveSubtitleSettings(, ["system", "mic", "both"][Integer(this.ui.Query("CmbLiveSubtitleAudioSource>SelectedIndex")) + 1]))
         this._Bind("EditLiveSubtitleFontSize", "LostFocus", (*) => ApplyLiveSubtitleSettings(this.ui.Query("EditLiveSubtitleFontSize")))
         this._Bind("EditHoldFloat", "LostFocus", ObjBindMethod(this, "OnIntEdit", "HoldFloat"))
