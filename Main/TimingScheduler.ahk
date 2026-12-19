@@ -439,6 +439,7 @@ TimingCheckItemIfValid(tableItem, index) {
         && (item.Macro != "")
         && !item.Forbid
         && !GetItemFoldForbidState(tableItem, index)
+        && HasTimingConfig(item)
 }
 
 HandleOnSoftStart(tableItem, scheduler := "") {
