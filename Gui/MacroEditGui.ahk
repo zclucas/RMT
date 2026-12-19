@@ -1,4 +1,13 @@
 #Requires AutoHotkey v2.0
+; 本文件由主程序引入。单独打开时先加载同一套依赖，避免编辑器里的全局名被当成未赋值局部变量。
+global RMT_VERSION := "1.3F7"
+#Include ..\Main\Shared\Paths.ahk
+#Include ..\Main\AssetUtil.ahk
+#Include ..\Main\GlobalUtil.ahk
+#Include ..\Main\MainGlobalUtil.ahk
+#Include ..\Main\SelfCheck.ahk
+#Include ..\Main\Keyboard\KeyboardRawInput.ahk
+#Include ..\Main\Keyboard\KeyboardSlotManager.ahk
 #Include IntervalGui.ahk
 #Include KeyGui.ahk
 #Include JoyPickerHook.ahk
@@ -683,7 +692,7 @@ class MacroEditGui {
     GetMacroStr() {
         MacroStr := ""
         if (this.MacroTreeViewCon.Visible) {
-            MacroStr := this.GetTreeMacroStr(0)
+            MacroStr := this._TLExportRoots()
         }
         else if (this.MacroEditTextCon.Visible) {
             MacroStr := this.MacroEditTextCon.Value
@@ -703,3 +712,7 @@ class MacroEditGui {
 }
 #Include MacroEditor\DebugToolbar.ahk
 #Include MacroEditor\SidePanelAdapters.ahk
+; 单独打开本文件时，后面的主窗代码仍可能引用尚未加载的名字。主程序引入后会重新打开警告。
+#Warn VarUnset, Off
+if (A_ScriptName = "MacroEditGui.ahk")
+    ExitApp()

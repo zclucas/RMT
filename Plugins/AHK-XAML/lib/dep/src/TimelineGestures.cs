@@ -58,15 +58,6 @@ internal sealed partial class TimelineHost
         var first=list.OrderBy(x=>x.Start).First();
         Transform("duplicate",first,list.Max(x=>x.End),0,false);
     }
-    internal string RangeInfo(long a,long z){
-        if(a==z)return "";
-        int full=0,partial=0;
-        foreach(var b in Keys){
-            if(b.Start>=a && b.End<=z)full++;
-            else if(b.Start<z && b.End>a)partial++;
-        }
-        return "   "+T(42)+" "+full+"   "+T(43)+" "+partial;
-    }
 }
 
 internal sealed partial class TimelineSurface
@@ -118,6 +109,15 @@ internal sealed partial class TimelineSurface
         if(best<=6)line=host.At(result,s);
         return result;
     }
+    long SnapGapTime(long t,int s,out double line){
+        line=double.NaN;
+        if(!host.Snapping)return t;
+        long step=host.Zoom>=1?1:10;
+        long result=(long)Math.Round(t/(double)step)*step;
+        if(result<0)result=0;
+        line=host.At(result,s);
+        return result;
+    }
     bool StartStroke(Point p,MouseButton button,int clicks){
         if(button==MouseButton.Middle)return false;
         var row=RowAt(p);
@@ -135,7 +135,7 @@ internal sealed partial class TimelineSurface
         if(p.X<Label){
             if(row==null)return true;
             st.Mode=StrokeMode.Sort;
-        } else if(p.Y<22){
+        } else if(p.Y<TimelineHost.TickHeight){
             if(clicks>1 || anchor==cursor)return false;
             if(Math.Abs(p.X-Offset-host.At(anchor,origin))<=6)st.Mode=StrokeMode.RangeLeft;
             else if(Math.Abs(p.X-Offset-host.At(cursor,segment))<=6)st.Mode=StrokeMode.RangeRight;

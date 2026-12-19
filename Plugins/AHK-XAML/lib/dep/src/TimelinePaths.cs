@@ -34,7 +34,6 @@ internal sealed partial class TimelineHost {
     string scope="r",caption;
     internal readonly List<Tuple<string,long,string>> Ancestors=new List<Tuple<string,long,string>>();
     internal bool ReadOnly;
-    long minimum,maximum;
     internal bool Life;
     bool showCalls;
     Button calls;
@@ -61,10 +60,11 @@ internal sealed partial class TimelineHost {
             states[Life?"life":scope]=autoRows;
             scope=route[0];
             Life=life;
-            if(!states.TryGetValue(Life?"life":scope,out autoRows))autoRows=new List<TimelineRow>();
+            if(!states.TryGetValue(Life?"life":scope,out autoRows)){autoRows=new List<TimelineRow>();rowsInitialized=false;}
+            else rowsInitialized=true;
             Scroll(0,0);
         }
-        caption=Decode(h[123]);minimum=long.Parse(h[124]);maximum=long.Parse(h[125]);
+        caption=Decode(h[123]);
         ReadOnly=h[128]=="1";
         scopeTitle.Text=Life?Word(21):(ParentPath==""?"":"↰ ")+caption.Split('›').Last().Trim();
         home.ToolTip=Life?Word(21):caption;
@@ -109,26 +109,16 @@ internal sealed partial class TimelineHost {
         popup.IsOpen=true;
     }
     ContextMenu ScopeMenu(){
-        var popup=new ContextMenu{PlacementTarget=home,Placement=PlacementMode.Bottom,VerticalOffset=2,
-            MinWidth=Math.Max(104,home.ActualWidth),Padding=new Thickness(0),FontSize=home.FontSize,
-            Background=TryFindResource("BgColor") as Brush??Brushes.White,
-            Foreground=TryFindResource("TextMain") as Brush??Brushes.Black,
-            BorderBrush=TryFindResource("ControlBorder") as Brush??Brushes.LightGray};
-        var frame=TryFindResource("RmtTimelineMenu") as ControlTemplate;
+        var popup=ThemedMenu(home,PlacementMode.Bottom);
+        popup.VerticalOffset=2;
+        popup.MinWidth=Math.Max(104,home.ActualWidth);
+        popup.FontSize=home.FontSize;
         var itemTemplate=TryFindResource("RmtTimelineMenuItem") as ControlTemplate;
-        if(frame!=null)popup.Template=frame;
-        popup.Resources["MainButtonHoverBg"]=TryFindResource("MainButtonHoverBg") as Brush??Brushes.AliceBlue;
         Action<string,Action,bool> add=(text,run,selected)=>{
-            if(popup.Items.Count>0){
-                var line=new FrameworkElementFactory(typeof(Border));
-                line.SetValue(Border.BackgroundProperty,popup.BorderBrush);
-                popup.Items.Add(new Separator{Height=1,Margin=new Thickness(2,1,2,1),
-                    Template=new ControlTemplate(typeof(Separator)){VisualTree=line}});
-            }
+            if(popup.Items.Count>0)popup.Items.Add(new Separator());
             Entry(popup,text,run,true,selected);
             var item=(MenuItem)popup.Items[popup.Items.Count-1];
             if(itemTemplate!=null)item.Template=itemTemplate;
-            item.Foreground=popup.Foreground;
         };
         string path="r";
         var parts=scope.Split('.');
@@ -142,10 +132,6 @@ internal sealed partial class TimelineHost {
         }
         if(scope=="r")add(Word(21),delegate{Request("life","",0,0,0,"");},Life);
         return popup;
-    }
-    string Summary(){
-        string s=minimum!=maximum?"   ["+minimum+"–"+maximum+" ms]":"";
-        return s;
     }
     void SetExpansion(bool open){
         filtered.Clear();OpenPaths.Clear();
@@ -167,17 +153,6 @@ internal sealed partial class TimelineHost {
     void ViewTools(Panel strip){
         strip.Children.Add(FoldTool("\uE740",P(10),delegate{SetExpansion(true);}));
         strip.Children.Add(FoldTool("\uE73F",P(24),delegate{SetExpansion(false);}));
-        Button adaptiveTool=null;
-        adaptiveTool=FoldTool("\uE9A6",Word(6)+"  ·  > 1000 ms → 100 ms",delegate{
-            int segment;
-            long time=Time(Left,out segment);
-            adaptive=!adaptive;
-            SetFoldState(adaptiveTool,adaptive);
-            LayoutTracks();
-            Scroll(At(time,segment),TopOffset);
-        });
-        SetFoldState(adaptiveTool,adaptive);
-        strip.Children.Add(adaptiveTool);
         calls=FoldTool("\uEF90",Word(20),delegate{
             showCalls=!showCalls;
             SetFoldState(calls,showCalls);
@@ -268,7 +243,7 @@ internal sealed partial class TimelineSurface {
         if(random.IsEmpty || random.Width<=0)return;
         dc.PushClip(new RectangleGeometry(random));
         dc.PushOpacity(.28);
-        dc.DrawRectangle(accent,null,random);
+        dc.DrawRectangle(b.Mark=="randvar"?Brushes.DarkGoldenrod:accent,null,random);
         dc.Pop();
         dc.PushOpacity(.42);
         var pen=new Pen(Brushes.White,1);
@@ -315,10 +290,15 @@ internal sealed partial class TimelineSurface {
         var b=g.Block;
         long delta=(long)Math.Round(host.Inverse(g.Down+dx-Offset))-g.Origin;
         if(g.Op=="move")return false;
-        if(b.Mark=="random"){
-            if(g.Op=="origin")g.A=Math.Max(0,Math.Min(b.Start+b.Low,b.Start+delta));
-            else if(g.Op=="lower")g.Z=Math.Max(0,Math.Min(b.High,b.Low+delta));
-            else g.Z=Math.Max(b.Low,b.High+delta);
+        if(b.Mark=="random" || b.Mark=="randvar"){
+            if((g.Op=="lower" && b.LowVar) || (g.Op=="upper" && b.HighVar) || (g.Op!="lower" && g.Op!="upper"))return false;
+            double line;
+            long edge=b.Start+(g.Op=="lower"?b.Low:b.High);
+            long snapped=SnapGapTime(Math.Max(0,edge+delta),b.Segment,out line);
+            g.Snap=line;
+            long value=Math.Max(0,snapped-b.Start);
+            if(g.Op=="lower")g.Z=b.HighVar?value:Math.Min(b.High,value);
+            else g.Z=b.LowVar?value:Math.Max(b.Low,value);
         }else if(g.Op=="downEdge")g.A=Math.Max(0,g.Start+delta);
         else if(g.Op=="upEdge")g.Z=Math.Max(0,g.End+delta);
         else if(g.Op=="retry")g.Z=Math.Max(0,b.Retry+delta);
@@ -326,8 +306,11 @@ internal sealed partial class TimelineSurface {
         else if(g.Op=="timeout")g.Z=Math.Max(0,b.Timeout+delta);
         else if(g.Op=="times")g.Z=Math.Max(0,b.Cycles+(long)Math.Round(delta/(double)Math.Max(1,b.Paths[0].Duration)));
         else return false;
-        if(g.Op!="origin" && g.Op!="downEdge")g.A=b.Start;
-        host.Edit(b,g.Op,g.A,g.Z,true);CursorLayer();return true;
+        if(g.Op!="downEdge")g.A=b.Start;
+        host.Edit(b,g.Op,g.A,g.Z,true);
+        if(b.Kind=="gap")Refresh();
+        else CursorLayer();
+        return true;
     }
 }
 

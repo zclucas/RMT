@@ -17,6 +17,34 @@
         return this._TLDuration(p,b,fixed ? low : low "~" high)
     }
 
+    ; 随机变量只改非变量的那一端，变量端保持原子不可覆盖。
+    _TLRandVarRaw(p,b,op,value) {
+        lowVar := b.HasOwnProp("lowVar") && b.lowVar
+        highVar := b.HasOwnProp("highVar") && b.highVar
+        if (op=="lower" && lowVar) || (op=="upper" && highVar)
+            this._TLFail()
+        if (value<0 || value>2147483647 || (op=="lower" && !highVar && value>b.high) || (op=="upper" && !lowVar && value<b.low))
+            this._TLFail()
+        serial := this._TLSerial(b.raw)
+        if serial {
+            if !p.job.configs.Has(serial)
+                this._TLFail()
+            return this._TLConfigChange(p,b,op=="lower" ? {Time1:value, Type:"随机"} : {Time2:value, Type:"随机"})
+        }
+        args := StrSplit(b.raw,"_",,3)
+        bounds := StrSplit(args.Length>=2 ? args[2] : "","~")
+        if (bounds.Length<2)
+            this._TLFail()
+        if (op=="lower")
+            bounds[1] := value
+        else
+            bounds[2] := value
+        raw := args[1] "_" bounds[1] "~" bounds[2]
+        if (args.Length>2)
+            raw .= "_" args[3]
+        return raw
+    }
+
     _TLOpenWaitEditor(job,id,revision,cursor) {
         if !job.index.Has(id) || !job.order.Has(id) || job.index[id].kind!="gap"
             this._TLFail()
@@ -44,6 +72,8 @@
     }
 
     _TLParameter(j,op,id,a,z) {
+        if (!j.index.Has(id) || !j.order.Has(id))
+            this._TLFail()
         b := j.index[id], i := j.order[id]
         p := this._TLBase(j,op)
         if (op=="downEdge" || op=="upEdge")
@@ -59,20 +89,26 @@
             p.out[i] := this._TLConfigChange(p,b,props)
             p.focus := b
         } else {
-            if (b.mark!="random" && !(op=="fixed" && b.mark=="variable"))
+            if (z>2147483647 || (op!="lower" && op!="upper" && op!="fixed"))
                 this._TLFail()
-            delta := op=="origin" ? a-b.start : 0
-            lo := op=="fixed" ? z : op=="lower" ? z : b.low-delta
-            hi := op=="fixed" ? z : op=="upper" ? z : b.high-delta
-            if delta {
-                if (MainSoftData.IntervalFloat || i<2 || !this._TLPlain(j.raw[i-1]) || j.source[i-1].kind!="gap" || j.source[i-1].hold+delta<0)
+            if (b.mark!="random" && b.mark!="randvar" && !(op=="fixed" && b.mark=="variable"))
+                this._TLFail()
+            if (b.mark=="randvar") {
+                if (op!="lower" && op!="upper")
                     this._TLFail()
-                p.out[i-1] := this._TLDuration(p,j.source[i-1],j.source[i-1].hold+delta)
+                if (op=="lower" && b.HasOwnProp("lowVar") && b.lowVar) || (op=="upper" && b.HasOwnProp("highVar") && b.highVar)
+                    this._TLFail()
             }
-            p.out[i] := this._TLRangeRaw(p,b,lo,hi,op=="fixed")
-            p.focus := {start:b.start+delta,finish:b.start+delta+lo+Round((hi-lo)/2)}
+            lo := op=="fixed" ? z : op=="lower" ? z : b.low
+            hi := op=="fixed" ? z : op=="upper" ? z : b.high
+            if (b.mark=="randvar" && op=="lower" && b.HasOwnProp("highVar") && b.highVar && hi<lo)
+                hi := lo
+            if (b.mark=="randvar" && op=="upper" && b.HasOwnProp("lowVar") && b.lowVar && lo>hi)
+                lo := hi
+            p.out[i] := b.mark=="randvar" ? this._TLRandVarRaw(p,b,op,op=="lower" ? lo : hi) : this._TLRangeRaw(p,b,lo,hi,op=="fixed")
+            p.focus := {start:b.start,finish:b.start+hi}
         }
-        p.picks.Push(i)
+        p.picks.Push(p.mapped.Get(i,i))
         return p
     }
 
@@ -197,10 +233,10 @@
     }
 
     _TLCompensate(plans,j,b,c,delta) {
-        if (InStr(b.raw,"▶") || InStr(b.raw,"⭐") || b.HasOwnProp("unsafe") || j.control!="" || MainSoftData.IntervalFloat || c.unsafe || b.cycles<1)
+        if (InStr(b.raw,"▶") || InStr(b.raw,"⭐") || b.HasOwnProp("unsafe") || j.control!="" || c.unsafe || b.cycles<1)
             this._TLFail()
         p := plans[j.path], i := p.mapped[b.pos]+1
-        if (j.refs.Get(this._TLSerial(b.raw),0)>1 || c.low!=c.high || MainSoftData.HoldFloat || MainSoftData.PreIntervalFloat)
+        if (j.refs.Get(this._TLSerial(b.raw),0)>1 || c.low!=c.high)
             this._TLFail()
         if this.HasOwnProp("MacroTreeViewCon") && IsObject(this.MacroTreeViewCon) && j.nodes.Length>b.pos && (this.MacroTreeViewCon.IsBreakPoint(b.id)
             || this.MacroTreeViewCon.IsBreakPoint(j.nodes[b.pos+1].id))
@@ -297,7 +333,7 @@
                     plans[path] := patch
                 }
             }
-            if (!plans.Count || MainSoftData.IntervalFloat)
+            if !plans.Count
                 this._TLFail()
             p := this._TLFold(plans)
         } else {
@@ -351,7 +387,7 @@
             ancestor := j
         }
         dur := b.finish-b.start
-        if (keep && (b.HasOwnProp("unsafe") || b.low!=b.high || MainSoftData.IntervalFloat || b.mark=="trigger" || b.mark=="call"))
+        if (keep && (b.HasOwnProp("unsafe") || b.low!=b.high || b.mark=="trigger" || b.mark=="call"))
             this._TLFail()
         if (from==to && seg!=b.segment)
             this._TLFail()

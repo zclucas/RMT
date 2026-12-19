@@ -40,14 +40,14 @@
     ; 只切普通等待。跨越选区的配对留在原层，单端落入交由调用者决定。
     _TLSlice(j,s,empty:=false) {
         l := s.l, r := s.r
-        if (j.segment || j.held.Count || j.incoming.Count || j.forward.Count || j.control!="" || j.parallel || MainSoftData.IntervalFloat
-            || MainSoftData.PreIntervalFloat || MainSoftData.HoldFloat)
+        if (j.segment || j.held.Count || j.incoming.Count || j.forward.Count || j.control!="" || j.parallel)
             this._TLFail()
         x := {l:l,r:r,job:j,pre:[],body:[],post:[],warning:"",cross:[],span:[],available:0}
         for i,raw in j.raw {
             b := j.source[i], t := b.start, u := b.finish
-            if b.mark=="variable" || b.HasOwnProp("dead") || b.mark=="repeat"
+            if b.HasOwnProp("dead") || b.mark=="repeat"
                 this._TLFail()
+            ; 只切普通固定等待。变量间隔是整段原子，不能按选区切开。
             if (b.kind=="gap" && this._TLPlain(raw) && b.mark=="" && u>t) {
                 for range in [[x.pre,t,Min(l,u)],[x.body,Max(t,l),Min(u,r)],[x.post,Max(t,r),u]] {
                     ms := range[3]-range[2]
@@ -96,6 +96,7 @@
     }
 
     _TLRegion(j,s) {
+        this._TLCoverAtomGaps(j,s)
         loop {
             x := this._TLSlice(j,s)
             if !x.cross.Length
@@ -178,7 +179,10 @@
             if !e.src
                 continue
             b := x.job.source[e.src]
-            if b.mark=="random" {
+            if (b.mark=="variable" || b.mark=="randvar") {
+                fixed -= b.finish-b.start
+                waits.Push(b.raw)
+            } else if b.mark=="random" {
                 fixed -= b.finish-b.start
                 waits.Push("间隔_" b.low "~" b.high)
             }
@@ -218,7 +222,7 @@
         durations := [], longest := 0
         for body in paths {
             q := this._TLInspect(j,SplitMacro(GetLangMacro(body,1)))
-            if q.unsafe || q.segment || q.parallel
+            if this._TLHardUnsafe(q) || q.segment || q.parallel
                 this._TLFail()
             durations.Push(q.time), longest := Max(longest,q.time)
         }
@@ -243,10 +247,10 @@
         conditional := cmd=="循环" && CmdEnumZh(d.CondiType,CmdEnumCondiNames())!="无"
         if conditional {
             cycle := this._TLInspect(j,SplitMacro(GetLangMacro(d.LoopBody,1)))
-            if !IsInteger(d.LoopCount) || d.LoopCount<1 || cycle.unsafe || cycle.segment || x.span.Length
+            if !IsInteger(d.LoopCount) || d.LoopCount<1 || this._TLHardUnsafe(cycle) || cycle.segment || x.span.Length
                 this._TLFail()
         }
-        if (probe.segment || probe.parallel || probe.control!="" || (probe.unsafe && !conditional) || probe.blocks[1].kind!="container")
+        if (probe.segment || probe.parallel || probe.control!="" || (this._TLHardUnsafe(probe) && !conditional) || probe.blocks[1].kind!="container")
             this._TLFail()
         for held in x.span
             if (probe.low!=probe.high || probe.keys.Has(held.identity) || (!keep && probe.time!=x.r-x.l))
@@ -266,13 +270,13 @@
     }
     _TLBatch(j,s,mode,value,keep) {
         l := s.l, r := s.r, span := r-l
-        if (j.segment || j.unsafe || j.parallel || j.low!=j.high || MainSoftData.IntervalFloat || MainSoftData.PreIntervalFloat || MainSoftData.HoldFloat)
+        if (j.segment || this._TLHardUnsafe(j) || j.parallel)
             this._TLFail()
         list := [], ids := "", times := Map()
         for b in j.blocks {
             if (s.chosen.Count ? !s.chosen.Has(b.id) : b.finish<=l || b.start>=r)
                 continue
-            if b.kind=="gap" && !s.chosen.Count && this._TLPlain(b.raw)
+            if b.kind=="gap" && !s.chosen.Count
                 continue
             if (!this._TLCan(j,b) || !b.identity || b.count!=1 || b.start<l || b.finish>r)
                 this._TLFail()
@@ -342,7 +346,7 @@
     }
 
     _TLGaps(j,s,mode,value,keep,all:=false,high:=0) {
-        if (j.unsafe || j.segment || j.parallel || MainSoftData.IntervalFloat || MainSoftData.PreIntervalFloat || MainSoftData.HoldFloat)
+        if (this._TLHardUnsafe(j) || j.segment || j.parallel)
             this._TLFail()
         if !IsInteger(value) || !IsInteger(high) || Max(Abs(value),Abs(high))>2147483647
             this._TLFail()
@@ -358,6 +362,10 @@
             if (b.kind=="container" && b.start<s.r && b.finish>s.l && b.low!=b.high)
                 this._TLFail()
             if (b.kind!="gap" || b.start<s.l || b.finish>s.r || (active && !all)) {
+                this._TLEmit(p,raw,i)
+                continue
+            }
+            if (b.mark=="variable" || b.mark=="randvar") {
                 this._TLEmit(p,raw,i)
                 continue
             }
@@ -392,7 +400,7 @@
             }
             if (low<0 || hi>2147483647)
                 this._TLFail()
-            ms := low+Round((hi-low)/2)
+            ms := hi
             delta += ms-old, count++
             if count<=8
                 detail .= Chr(10) raw " → " low (hi==low ? "" : "~" hi)

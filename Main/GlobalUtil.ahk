@@ -76,6 +76,7 @@
 #Include Util\YoloModelTransfer.ahk
 #Include ..\Gui\FreePasteGui.ahk
 #Include ..\Gui\MacroEditGui.ahk
+#Warn VarUnset, MsgBox
 #Include ..\Gui\SideLogicTree.ahk
 #Include ..\Gui\CharVarEditGui.ahk
 #Include ..\Gui\MenuWheelGlobalSettingGui.ahk

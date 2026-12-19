@@ -5,20 +5,59 @@
         this._tlHooks := "", this._tlHookUndo := [], this._tlHookRedo := []
     }
 
-    _TLInterval(job,node,ms) {
-        parts := StrSplit(ms,"~"), lo := parts[1], hi := parts[-1]
-        if (parts.Length>2 || !IsInteger(lo) || !IsInteger(hi) || lo<0 || hi<lo) {
-            value := ""
-            if job.HasOwnProp("path")
-                value := this._tlViews.Get(job.path "." job.pos "v",job.vars.Get(Trim(ms,"{}"),""))
-            if (!IsInteger(value) || value<0)
-                return this._TimelineAdd(job,node,"unknown","ƒ " ms,0,"variable")
-            return this._TimelineAdd(job,node,"gap","ƒ " ms " = " value,Integer(value),"variable")
+    _TLWaitValue(job,expr,&ok) {
+        expr := Trim(expr), ok := false
+        if IsInteger(expr) {
+            ok := Integer(expr)>=0
+            return ok ? Integer(expr) : 0
         }
-        if parts.Length==1
-            return this._TimelineAdd(job,node,"gap",ms " ms",Integer(lo))
-        b := this._TimelineAdd(job,node,"gap",ms " ms",Integer(lo)+Round((hi-lo)/2),"random")
-        b.low := Integer(lo), b.high := Integer(hi)
+        value := ""
+        if job.HasOwnProp("path")
+            value := this._tlViews.Get(job.path "." job.pos "v",job.vars.Get(Trim(expr,"{}"),""))
+        if IsInteger(value) && value>=0 {
+            ok := true
+            return Integer(value)
+        }
+        return 0
+    }
+
+    _TLInterval(job,node,ms) {
+        parts := StrSplit(ms,"~"), lo := Trim(parts[1]), hi := Trim(parts[-1])
+        random := parts.Length>1
+        if parts.Length>2
+            return this._TLVariableGap(job,node,ms,false)
+        loFixed := IsInteger(lo) && Integer(lo)>=0
+        hiFixed := random && IsInteger(hi) && Integer(hi)>=0
+        low := this._TLWaitValue(job,lo,&lowOk), high := random ? this._TLWaitValue(job,hi,&highOk) : low
+        if !random {
+            if lowOk && loFixed
+                return this._TimelineAdd(job,node,"gap",ms " ms",low)
+            return this._TLVariableGap(job,node,ms,false,lowOk ? low : 100)
+        }
+        if lowOk && highOk && loFixed && hiFixed {
+            swapped := low>high
+            if swapped
+                tmp := low, low := high, high := tmp
+            b := this._TimelineAdd(job,node,"gap",low "~" high " ms",high,"random")
+            b.low := low, b.high := high, b.lowVar := false, b.highVar := false
+            if swapped
+                b.swapped := true
+            return b
+        }
+        if !lowOk
+            low := (hiFixed && high<100) ? high : 100
+        if !highOk
+            high := Max(low,low+100)
+        if high<low
+            high := low
+        return this._TLVariableGap(job,node,ms,true,high,low,high,!loFixed,!hiFixed)
+    }
+
+    _TLVariableGap(job,node,ms,random,hold:=100,low:=0,high:=0,lowVar:=false,highVar:=false) {
+        label := "ƒ " ms (random ? "" : " · " hold " ms")
+        b := this._TimelineAdd(job,node,"gap",label,hold,random ? "randvar" : "variable")
+        if random
+            b.low := low, b.high := high, b.lowVar := lowVar, b.highVar := highVar
         return b
     }
 
@@ -169,24 +208,39 @@
         else if (b.identity && j.forward.Has(b.identity))
             b.mark := "repeat"
         if (b.kind=="point" || b.HasOwnProp("paths") || b.kind=="unknown") {
-            j.vars.Clear()
-            if RegExMatch(b.raw,"^[^_0-9]+_([^_]+)_(\d+)$",&m) && GetCommandKey(StrSplit(b.raw,"_")[1])=="变量"
+            assigned := RegExMatch(b.raw,"^[^_0-9]+_([^_]+)_(\d+)$",&m) && GetCommandKey(StrSplit(b.raw,"_")[1])=="变量"
+            if assigned
                 j.vars[Trim(m[1],"{}")] := m[2]
+            else
+                j.vars.Clear()
         }
-        if (b.mark=="random" || b.HasOwnProp("low")) {
+        if (b.mark=="random" || b.mark=="randvar" || b.HasOwnProp("low")) {
             j.low += b.low, j.high += b.high
         } else
             j.low += j.time-t, j.high += j.time-t
         if (b.HasOwnProp("stop") && b.stop)
             j.control := b.stop
-        if (b.mark=="repeat" || b.mark=="up" || b.kind=="unknown" || b.mark=="variable" || b.HasOwnProp("unsafe"))
+        if (b.mark=="repeat" || b.mark=="up" || b.kind=="unknown" || b.mark=="variable" || b.mark=="randvar" || b.HasOwnProp("unsafe"))
             j.unsafe := true
+    }
+
+    ; 变量间隔只影响预览，不阻止范围内的按键和等待编辑。
+    _TLHardUnsafe(j) {
+        if !j.unsafe
+            return false
+        if (j.segment || j.parallel || j.held.Count || j.control!="")
+            return true
+        for b in j.blocks {
+            if (b.HasOwnProp("dead") || b.HasOwnProp("unsafe") || b.kind=="unknown" || b.mark=="repeat" || b.mark=="up" || b.mark=="open")
+                return true
+        }
+        return false
     }
 
     _TLFinish(j) {
         for key,b in j.held {
             if (b.mark!="fork")
-                b.finish := j.time, b.last := j.segment, b.mark := "open"
+                b.mark := "open"
             j.unsafe := true
         }
         for fork in j.forks {
@@ -720,7 +774,7 @@
     }
 
     _TLHeldEdge(j,b,p,op,a,z) {
-        if (b.mark!="uncertain" || !b.pair || MainSoftData.IntervalFloat)
+        if (b.mark!="uncertain" || !b.pair)
             this._TLFail()
         i := j.order[op=="downEdge" ? b.id : b.pair]
         delta := op=="downEdge" ? a-b.start : z-b.finish

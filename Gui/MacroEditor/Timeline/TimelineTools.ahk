@@ -127,7 +127,7 @@
         }
         if (p.op=="cutpoint") {
             if (item.count!=1 || a<=item.start || a+z>=item.finish || this._TLSerial(item.raw)
-                || this._TLSerial(item.release) || MainSoftData.HoldFloat || MainSoftData.IntervalFloat)
+                || this._TLSerial(item.release))
                 this._TLFail()
             right := item.Clone()
             right.start := a+z, right.seq := 0, right.id := "split"
@@ -146,7 +146,7 @@
             if (!spec.mode || x.identity!=y.identity)
                 this._TLFail("同键时间冲突")
             if (y.count>1 || this._TLSerial(y.raw) || this._TLSerial(y.release)
-                || InStr(y.raw,"▶") || InStr(y.release,"▶") || MainSoftData.HoldFloat || MainSoftData.IntervalFloat)
+                || InStr(y.raw,"▶") || InStr(y.release,"▶"))
                 this._TLFail()
             p.affected++
             p.impacts .= " " y.key " " y.start "–" y.finish
@@ -192,8 +192,6 @@
                 this._TLFail()
             x := b.Clone()
             if b.pair {
-                if (MainSoftData.IntervalFloat || MainSoftData.HoldFloat)
-                    this._TLFail()
                 x.hold := x.finish-x.start
                 x.raw := this._TLKey({job:job},x,"点击"), x.pair := "", x.release := ""
             }

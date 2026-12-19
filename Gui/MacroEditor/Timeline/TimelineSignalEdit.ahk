@@ -1,6 +1,6 @@
     ; 交换整个当前层的左右摇杆，扳机和原始同毫秒顺序不变。
     _TLSwapSticks(j) {
-        if j.segment || j.control!="" || j.unsafe
+        if j.segment || j.control!="" || this._TLHardUnsafe(j)
             this._TLFail()
         p := this._TLBase(j,"swapSticks")
         for b in j.blocks {
@@ -58,7 +58,7 @@
 
     ; 输入为完整选中系列，格式为 原节点或+、毫秒、X、Y、模板节点或轴。
     _TLSignalPlan(j,ids,input) {
-        if j.segment || j.control!="" || j.unsafe || j.parallel || j.held.Count || MainSoftData.IntervalFloat
+        if j.segment || j.control!="" || this._TLHardUnsafe(j) || j.parallel || j.held.Count
             this._TLFail()
         p := this._TLBase(j,"signal"), removed := Map(), used := Map(), events := [], order := ""
         p.out := [], p.mapped := Map(), p.auto := Map()
@@ -131,7 +131,7 @@
             else if b.start>=high {
                 last := i-1, stopTime := b.start
                 break
-            } else if !this._TLCan(j,b) || !b.identity || b.count!=1 || this._TLSerial(raw) || MainSoftData.HoldFloat
+            } else if !this._TLCan(j,b) || !b.identity || b.count!=1 || this._TLSerial(raw)
                 this._TLFail()
         }
         for id in removed
@@ -267,7 +267,7 @@
         if b.mark!="drag" && b.mark!="smooth" && b.mark!="motion"
             this._TLFail()
         if op=="dragTime" {
-            if !IsInteger(text) || Abs(text)>2147483647 || MainSoftData.IntervalFloat
+            if !IsInteger(text) || Abs(text)>2147483647
                 this._TLFail()
             delta := Integer(text)
             if b.HasProp("button") {

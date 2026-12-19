@@ -29,7 +29,6 @@ internal sealed partial class TimelineHost : Grid
             if(host!=null){
                 if(rev<=host.revision)return;
                 host.surface.Stop();host.Waiting=true;host.IsEnabled=false;host.revision=rev;
-                host.status.Text=Decode(parts[1]);
             }else{
                 var panel=new Grid{Height=263,IsHitTestVisible=false};
                 for(int i=0;i<6;i++)panel.Children.Add(new Border{VerticalAlignment=VerticalAlignment.Top,
@@ -103,7 +102,6 @@ internal sealed partial class TimelineHost : Grid
     readonly Border slot;
     readonly Action<string> send;
     readonly TimelineSurface surface;
-    readonly TextBlock status = new TextBlock();
     readonly Slider zoomSlider=new Slider{Minimum=20,Maximum=200,Value=100,Width=140,
         VerticalAlignment=VerticalAlignment.Center,IsMoveToPointEnabled=true,SmallChange=1,LargeChange=10,
         AutoToolTipPlacement=AutoToolTipPlacement.BottomRight,AutoToolTipPrecision=0};
@@ -117,7 +115,6 @@ internal sealed partial class TimelineHost : Grid
     internal readonly List<TimelineItem> Notes = new List<TimelineItem>(), Gaps = new List<TimelineItem>();
     readonly List<double> gapMaxRight=new List<double>();
     long revision, total, pageTotal;
-    int dynamicCount;
     string floats;
     double requestedHeight, scale = 1;
     bool busy, revealing;
@@ -143,7 +140,7 @@ internal sealed partial class TimelineHost : Grid
         ImageSource image;
         if(icons.TryGetValue(key,out image))return image;
         icons[key]=null;
-        // 与逻辑树共享解码缓存。仅为已进入视口的指令取图，同一批异步回调只重绘一次。
+        // 与逻辑树共享解砝缓存。仅为已进入视坣的指令坖图，坌一批异步回调坪針绘一次。
         bool immediate=true;
         requestIcon(key,source=>{
             icons[key]=source;
@@ -168,7 +165,7 @@ internal sealed partial class TimelineHost : Grid
         words = h.Skip(4).Take(27).Select(Decode).ToArray();
         TextElementFont(h[3]);
         ClipToBounds = true;
-        foreach (double size in new double[]{5,39,0,13,22})
+        foreach (double size in new double[]{5,39,0,13})
             RowDefinitions.Add(new RowDefinition { Height = size == 0 ? new GridLength(1,GridUnitType.Star) : new GridLength(size) });
         ColumnDefinitions.Add(new ColumnDefinition());
         ColumnDefinitions.Add(new ColumnDefinition { Width=GridLength.Auto });
@@ -206,13 +203,6 @@ internal sealed partial class TimelineHost : Grid
         horizontal.SetResourceReference(StyleProperty,"RmtSbHorizontal");
         vertical.SetResourceReference(StyleProperty,"RmtSbVertical");
         Add(horizontal,3,0,1);
-        status.Margin = new Thickness(8,0,6,0);status.VerticalAlignment=VerticalAlignment.Center;
-        status.TextTrimming=TextTrimming.CharacterEllipsis;
-        status.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e) {
-            if(e.ClickCount!=2)return;
-            Number(Word(2),surface.CursorTime,t=>surface.Seek(Math.Min(total,t)));
-        };
-        Add(status,4);
         horizontal.ValueChanged+=delegate{
             if(busy)return;
             surface.Refresh();
@@ -247,7 +237,7 @@ internal sealed partial class TimelineHost : Grid
     void ResizePanel(){
         var parent=slot.Parent as Grid;
         double max=parent!=null && parent.ActualHeight>0?Math.Max(0,parent.ActualHeight-65):360;
-        Height=Math.Min(max,requestedHeight>0?requestedHeight:81+Header+5*Lane);
+        Height=Math.Min(max,requestedHeight>0?requestedHeight:59+Header+5*Lane);
     }
     void Add(UIElement child,int row,int col=0,int span=2) {
         SetRow(child,row);SetColumn(child,col);SetColumnSpan(child,span); Children.Add(child);
@@ -271,10 +261,9 @@ internal sealed partial class TimelineHost : Grid
         Waiting=false;
         foreach(var r in autoRows)r.Blocks.Clear();
         groupSelection.Clear();conflict=null;
-        spans.Clear();offsets.Clear();Points.Clear();scaleDirty=true;
+        spans.Clear();offsets.Clear();Points.Clear();expandedCuts.Clear();scaleDirty=true;
         items.Clear();extents.Clear();byId.Clear();Breaks.Clear();Notes.Clear();Gaps.Clear();gapMaxRight.Clear();Lanes.Clear();Selected=null;
         surface.ClearLayers();
-        status.Text="";
     }
     internal bool Partial;
     internal bool TimelineBusy {get{return Partial && (surface.IsMouseCaptured || Waiting);}}
@@ -353,7 +342,6 @@ internal sealed partial class TimelineHost : Grid
         Relieve();
         TextElementFont(h[3]);
         total=long.Parse(h[1],CultureInfo.InvariantCulture);
-        dynamicCount=int.Parse(h[2],CultureInfo.InvariantCulture);
         floats=string.Join(" / ",h.Skip(31).Take(3).Select(v=>v+"%"));
         bool restore=Life!=(h[130]!="") || scope!=h[122].Split(';')[0] || old.Count==0 || wasPartial;
         if(restore)old.Clear();
@@ -390,7 +378,7 @@ internal sealed partial class TimelineHost : Grid
             }
             if(Life && item.Kind=="comment")item.Kind="point";
             if(item.Boundary)Breaks.Add(item);
-            if(item.Display>0 || item.Mark=="random" || item.Paths.Count>0)extents.Add(item);
+            if(item.Display>0 || item.Mark=="random" || item.Mark=="randvar" || item.Paths.Count>0)extents.Add(item);
             TimelineItem previous;
             int lane;
             if(binding.StartsWith("@") && int.TryParse(binding.Substring(1),out lane) && lane>=0 && lane<=4096)
@@ -401,7 +389,7 @@ internal sealed partial class TimelineHost : Grid
                 item.Track=autoRows.IndexOf(item.AutoRow);
                 if(item.Paths.Count!=0 && previous.Paths.Count!=0 && OpenPaths.Contains(previous.Paths[0].Path))
                     OpenPaths.Add(item.Paths[0].Path);
-            }else if(dropRow!=null && item.Editable && item.Kind!="gap")
+            }else if(dropRow!=null && (item.Editable || item.Diamond) && item.Kind!="gap")
                 {item.AutoRow=dropRow;item.Pinned=true;}
             items.Add(item);byId[item.Id]=item;
             if(item.Pair.Length!=0)byId[item.Pair]=item;
@@ -427,7 +415,7 @@ internal sealed partial class TimelineHost : Grid
         groupSelection.Clear();Selected=key;
         key.X=At(a,key.Segment);key.Right=At(z,key.Last);
         gap.X=At(left,gap.Segment);gap.Right=At(right,gap.Last);
-        if(spans.Count!=0 || key.Slot || Math.Max(z-a,right-left)>1000){scaleDirty=true;LayoutTracks();}
+        if(spans.Count!=0 || key.Slot || Math.Max(z-a,right-left)>CompressionLimitMs){scaleDirty=true;LayoutTracks();}
         else {IndexGapExtents();surface.Refresh();}
         if(cursor>=0)surface.Seek(cursor);
     }
@@ -469,7 +457,7 @@ internal sealed partial class TimelineHost : Grid
             Lanes[preferred].Add(b);
             occupied.Add(Tuple.Create(b.Last+(b.Dynamic?1:0),b.End,preferred));
         }
-        while(Lanes.Count<5)Lanes.Add(new List<TimelineItem>());
+        while(Lanes.Count<1)Lanes.Add(new List<TimelineItem>());
         BuildRows(tidy,ordered);
         if(Selected!=null&&Filter(Selected))Selected=null;
         ResizePanel();LayoutTracks();
@@ -480,20 +468,25 @@ internal sealed partial class TimelineHost : Grid
         double end=total;
         foreach(var b in extents){
             if(b.Display>0)end=Math.Max(end,b.End);
-            if(b.Mark=="random")end=Math.Max(end,b.Start+(double)b.High);
+            if(b.Mark=="random" || b.Mark=="randvar")end=Math.Max(end,b.Start+(double)b.High);
             if(CanExpand(b) && OpenPaths.Contains(b.Paths[0].Path))
                 foreach(var path in b.Paths)end=Math.Max(end,b.Start+(double)b.Extra+(double)path.Duration*b.Cycles);
         }
         return end;
     }
     // Piecewise projection. A slot at a single timestamp has visual width but no execution time.
-    internal const double CompressionEdgeMs=20;
+    internal const long CompressionLimitMs=400;
+    internal const long CompressionEdgeMs=150;
+    internal const long CompressionMiddleMs=CompressionLimitMs-2*CompressionEdgeMs;
+    internal const double DiamondWidth=28;
+    internal const double PointPitch=30;
     internal struct SpanMap {
-        internal long A,Z;
+        internal long A,Z,Origin,Full;
         internal double X,R,Minimum,CompressedWidth;
     }
     readonly List<SpanMap> spans=new List<SpanMap>();
-    bool adaptive=true,scaleDirty=true;
+    bool scaleDirty=true;
+    readonly HashSet<long> expandedCuts=new HashSet<long>();
     readonly Dictionary<TimelineItem,double> offsets=new Dictionary<TimelineItem,double>();
     internal readonly List<TimelineItem> Points=new List<TimelineItem>();
     void BuildScale(){
@@ -507,7 +500,7 @@ internal sealed partial class TimelineHost : Grid
         for(int i=0;i<spans.Count;i++){
             var s=spans[i];
             s.X=x+(s.A-previous)*scale;
-            s.R=s.X+Math.Max(s.Minimum,(adaptive && s.CompressedWidth>0?s.CompressedWidth:s.Z-s.A)*scale);
+            s.R=s.X+SpanWidth(s);
             spans[i]=s;
             previous=s.Z;
             x=s.R;
@@ -519,7 +512,9 @@ internal sealed partial class TimelineHost : Grid
         long mainStart=-1,mainEnd=-1;
         bool compress=false,slots=false;
         foreach(var b in items){
-            if(b.End-b.Start>1000)compress=true;
+            if(Filter(b))continue;
+            if(b.End-b.Start>CompressionLimitMs)compress=true;
+            if((b.Mark=="random" || b.Mark=="randvar") && (b.High>CompressionLimitMs || b.Low>CompressionLimitMs))compress=true;
             if(b.Mark=="main" && b.End>b.Start){
                 mainStart=b.Start;mainEnd=b.End;
             }
@@ -532,6 +527,12 @@ internal sealed partial class TimelineHost : Grid
             if(compress || mainStart>=0){
                 if(!points.ContainsKey(b.Start))points.Add(b.Start,0);
                 if(!points.ContainsKey(b.End))points.Add(b.End,0);
+                if(b.Mark=="random" || b.Mark=="randvar"){
+                    if(b.Low>0 && b.Low<b.High && !points.ContainsKey(b.Start+b.Low))
+                        points.Add(b.Start+b.Low,0);
+                    if(!points.ContainsKey(b.Start+b.High))
+                        points.Add(b.Start+b.High,0);
+                }
             }
             if(b.Slot){
                 double width;
@@ -541,30 +542,40 @@ internal sealed partial class TimelineHost : Grid
                 points[b.Start]=width+SlotWidth(b);
             }
         }
-        var longKeys=items.Where(b=>b.TimedKey && !Filter(b) && b.End-b.Start>1000)
-            .OrderBy(b=>b.Start).ToArray();
-        long previous=0,keyEnd=-1;
-        int keyIndex=0;
+        long previous=0;
         foreach(var p in points){
-            while(keyIndex<longKeys.Length && longKeys[keyIndex].Start<=previous){
-                keyEnd=Math.Max(keyEnd,longKeys[keyIndex].End);
-                keyIndex++;
-            }
             bool main=previous==mainStart && p.Key==mainEnd;
-            if(main || (compress && p.Key-previous>1000)){
-                bool compressible=p.Key-previous>1000;
-                // The two linear ends remain in the shared ruler so all tracks keep the same coordinates.
-                long edge=compressible && !main && p.Key<=keyEnd?(long)CompressionEdgeMs:0;
-                spans.Add(new SpanMap{A=previous+edge,Z=p.Key-edge,Minimum=main?80:0,
-                    CompressedWidth=compressible?100-2*edge:0});
+            if(main || (compress && p.Key-previous>CompressionLimitMs)){
+                bool compressible=p.Key-previous>CompressionLimitMs && !expandedCuts.Contains(previous);
+                // Keep 150 ms linear on each side and fold the middle into a 100 ms hatched band.
+                long edge=compressible?CompressionEdgeMs:0;
+                spans.Add(new SpanMap{A=previous+edge,Z=p.Key-edge,Origin=previous,Full=p.Key-previous,Minimum=main && !compressible?80:0,
+                    CompressedWidth=compressible?CompressionMiddleMs:0});
             }
             if(p.Value>0)
                 spans.Add(new SpanMap{A=p.Key,Z=p.Key,Minimum=p.Value});
             previous=p.Key;
         }
+        if(expandedCuts.Count>0){
+            var keep=new HashSet<long>();
+            long start=0;
+            foreach(var p in points){
+                if(p.Key-start>CompressionLimitMs && expandedCuts.Contains(start))keep.Add(start);
+                start=p.Key;
+            }
+            expandedCuts.IntersectWith(keep);
+        }
+    }
+    // Any interval longer than 400 ms is compressed into a 400 ms visual span at the current zoom.
+    double SpanWidth(SpanMap s){
+        double linear=(s.Z-s.A)*scale;
+        if(s.CompressedWidth<=0)return Math.Max(s.Minimum,linear);
+        return Math.Max(s.Minimum,Math.Min(linear,s.CompressedWidth*scale));
+    }
+    bool WouldCompress(SpanMap s){
+        return s.Full>CompressionLimitMs;
     }
     // Instant commands use a local 1 ms ruler. Keep each icon independently clickable.
-    internal const double PointPitch=20;
     double SlotWidth(TimelineItem b){return b.Diamond?PointPitch:b.Mark=="main"?100:88;}
     internal long PointOffset(TimelineItem b){
         return Math.Max(0,(long)Math.Round((b.X-Project(b.Start,false))/PointPitch));
@@ -586,7 +597,6 @@ internal sealed partial class TimelineHost : Grid
         return x>=s.R?s.Z+(x-s.R)/scale:s.A+(x-s.X)*(s.Z-s.A)/(s.R-s.X);
     }
     internal bool Compressed(long start,long end){
-        if(!adaptive)return false;
         int left=0,right=spans.Count;
         while(left<right){
             int middle=(left+right)/2;
@@ -600,10 +610,10 @@ internal sealed partial class TimelineHost : Grid
         return false;
     }
     internal bool Compressed(TimelineItem b){
-        return Compressed(b.Start,b.Mark=="random"?b.Start+b.High:b.End);
+        return Compressed(b.Start,b.Mark=="random" || b.Mark=="randvar"?b.Start+b.High:b.End);
     }
     bool IsCompressed(SpanMap span){
-        return adaptive && span.CompressedWidth>0 && span.R-span.X<(span.Z-span.A)*scale;
+        return span.CompressedWidth>0 && span.R-span.X<(span.Z-span.A)*scale;
     }
     internal IEnumerable<SpanMap> ScaleCuts(double from,double to){
         int l=0,r=spans.Count;
@@ -612,6 +622,27 @@ internal sealed partial class TimelineHost : Grid
             var s=spans[l];
             if(IsCompressed(s))yield return s;
         }
+    }
+    internal IEnumerable<SpanMap> FoldMarks(double from,double to){
+        int l=0,r=spans.Count;
+        while(l<r){int i=(l+r)/2;if(spans[i].R<from)l=i+1;else r=i;}
+        for(;l<spans.Count && spans[l].X<to;l++){
+            var s=spans[l];
+            if(IsCompressed(s) || (expandedCuts.Contains(s.Origin) && WouldCompress(s)))yield return s;
+        }
+    }
+    internal bool CutExpanded(SpanMap s){
+        return expandedCuts.Contains(s.Origin);
+    }
+    internal bool ToggleCut(long origin){
+        if(Partial || origin<0)return false;
+        int segment;
+        long time=Time(Left,out segment);
+        if(!expandedCuts.Add(origin))expandedCuts.Remove(origin);
+        scaleDirty=true;
+        LayoutTracks();
+        Scroll(At(time,segment),TopOffset);
+        return true;
     }
     internal int SegmentAt(long time){
         int l=0,r=Breaks.Count;
@@ -625,7 +656,7 @@ internal sealed partial class TimelineHost : Grid
         return ms;
     }
     internal double GapRight(TimelineItem gap){
-        return gap.Mark=="random"?Math.Max(gap.Right,At(gap.Start+gap.High,gap.Segment)):gap.Right;
+        return gap.Mark=="random" || gap.Mark=="randvar"?Math.Max(gap.Right,At(gap.Start+gap.High,gap.Segment)):gap.Right;
     }
     void IndexGapExtents(){
         gapMaxRight.Clear();
@@ -728,26 +759,31 @@ internal sealed partial class TimelineHost : Grid
         Selected=b;surface.Refresh();
         send(Revision+","+(b==null?",":b.Id+","+b.Pair)+","+count);
     }
-    internal void Status(long cursor,long from,long to,bool relative,bool spansUnknown){
-        string text=Word(2)+" "+cursor+" ms"+(relative?" + ?":"");
-        if(from!=to||spansUnknown)text+="    "+Word(3)+" "+Math.Min(from,to)+"–"+Math.Max(from,to)+" ("+Math.Abs(to-from)+" ms"+(spansUnknown?" + ?":"")+")";
-        text+="    "+Word(4)+" "+(Selected==null?0:Math.Max(1,groupSelection.Count))+"    "+Word(5)+" "+(Partial&&pageTotal>0?pageTotal:total)+" ms"+(dynamicCount>0?" + ?":"");
-        if(Partial)text=Word(24)+" …    "+text+(pageTotal>0?"":" + …");
-        if(Selected!=null)text="#"+Selected.Order+"  "+Describe(Selected)+"    "+text;
-        text+=Summary()+HiddenText()+RangeInfo(Math.Min(from,to),Math.Max(from,to));
-        status.Text=text;status.ToolTip=text;
-    }
     internal string Face(TimelineItem b){
         if(!Life || b.Mark=="main")return b.Label;
         return b.Label+" · "+(b.Id.StartsWith("pre")?Word(22):Word(23));
     }
+    internal bool InBlockedGap(long time,int segment){
+        for(int i=0;i<Gaps.Count;i++){
+            var gap=Gaps[i];
+            if(gap.Segment!=segment)continue;
+            if(gap.Mark!="variable" && gap.Mark!="randvar" && gap.Mark!="random")continue;
+            long end=gap.Mark=="random" || gap.Mark=="randvar"?Math.Max(gap.End,gap.Start+gap.High):gap.End;
+            if(time>gap.Start && time<end)return true;
+        }
+        return false;
+    }
     internal string Describe(TimelineItem b){
         string msg=b.Mark=="open"?Word(15):b.Mark=="repeat"?Word(16):b.Mark=="up"?Word(17):
             b.Dynamic||b.Mark=="uncertain"?Word(18):(b.End-b.Start)+" ms";
-        if(b.Diamond)return Face(b)+" · "+Word(10)+" · "+b.Start+" ms  (+"+PointOffset(b)+" ms)";
+        if(b.Diamond){
+            string tag=b.Mark=="open" || b.Mark=="repeat" || b.Mark=="up"?(" \u00B7 "+msg):"";
+            return Face(b)+tag+" \u00B7 "+b.Start+" ms";
+        }
         if(IsLifecycleMain(b))return Word(0)+" · "+T(44)+" · "+(b.End-b.Start)+" ms";
         if(b.Mark=="fixedWait" || b.Mark=="display")return Face(b);
-        if(b.Mark=="random")return b.Label+" · ≈ "+msg+" · "+Word(19)+" "+floats;
+        if(b.Mark=="random")return b.Low+"–"+b.High+" ms";
+        if(b.Mark=="randvar" || b.Mark=="variable")return b.Label;
         if(b.Mark=="call")msg+=" · "+P(18)+" ×"+b.Cycles;
         if(b.Retry>=0)msg+=" · "+P(6)+" "+b.Retry+" ms";
         if(b.Timeout>=0 && b.Mark!="wait")msg+=" · "+P(7)+" "+(b.Timeout==0?"∞":b.Timeout+" ms");
@@ -758,7 +794,7 @@ internal sealed partial class TimelineHost : Grid
 internal sealed partial class TimelineItem
 {
     internal string Id,Pair,Mark,Label,Icon;
-    // 紧凑序列仅含普通按键与间隔，不增加逐条图标传输。
+    // 紧凑庝列仅坫普通按键与间隔，丝增加逝条图标传输。
     internal string IconKey {get{return Icon??(Kind=="gap"?"Icon1":Kind=="key"?"Icon2":null);}}
     // Protocol names stay at the boundary. Store only one byte per command kind.
     static readonly string[] KindNames={"unknown","gap","key","mouse","joy","axis","motion","wheel",
@@ -774,12 +810,19 @@ internal sealed partial class TimelineItem
     internal bool Pinned;
     internal int Flags;
     internal bool Editable {get{return (Flags&1)!=0;}}
+    internal bool LowVar {get{return (Flags&128)!=0;}}
+    internal bool HighVar {get{return (Flags&256)!=0;}}
     internal int Segment,Last,Order,Track=-1;
     internal double X,Right;
     internal bool Boundary {get{return Kind=="unknown"||Kind=="search"||Kind=="branch"||(Flags&8)!=0;}}
     internal bool Dynamic {get{return Boundary;}}
     internal bool TimedKey {get{return End>Start && Key!="" && (Kind=="key" || Kind=="joy" || Kind=="mouse");}}
-    internal bool Diamond {get{return Start==End && Display==0 && Mark!="axis" && (Kind=="point" || Kind=="motion" || Kind=="wheel" || (Kind=="key" && Mark==""));}}
+    internal bool Diamond {
+        get {
+            return Start==End && Display==0 && Mark!="axis" && Mark!="main" && Paths.Count==0 && !Dynamic
+                && (Kind=="point" || Kind=="motion" || Kind=="wheel" || Kind=="key" || Kind=="mouse" || Kind=="joy" || Kind=="wait");
+        }
+    }
     internal bool Slot {get{return Start==End && (Diamond || Dynamic || Mark=="main" || Paths.Count>0);}}
     internal long Low,High,Extra,Cycles,Retry=-1,Timeout=-1;
     internal int Choice;

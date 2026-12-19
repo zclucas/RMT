@@ -56,6 +56,8 @@
             return this._TLPaste(j,text,op,(op=="replace" || op=="fit") ? a : cursor,z,keep,n,pause)
         }
         s := this._TLBounds(j,ids,a,z)
+        if ids==""
+            this._TLCoverAtomGaps(j,s)
         if op=="clone" || op=="clip" || op=="whole" || op=="expand" || op=="shared" || op=="cut" {
             lanes := Map()
             if args.Length>1

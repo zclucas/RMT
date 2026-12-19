@@ -79,6 +79,8 @@
 
     _TLRangeCopy(j,s,policy) {
         ; 简单状态按交集生成独立点击，原树不拆分。复杂正文按原顺序原样带走。
+        ; 变量间隔整段保留，选区切到它时扩到完整间隔。
+        this._TLCoverAtomGaps(j,s)
         x := this._TLSlice(j,s)
         if policy=="expand" {
             while x.cross.Length || x.span.Length {
@@ -179,7 +181,7 @@
     _TLPaste(j,text,mode,a,z,keep,n:=1,pause:=0) {
         p := this._TLBase(j,"paste"), clip := this._TLImport(p,text)
         temp := this._TLInspect(j,clip.raw,p.writes)
-        if temp.unsafe || temp.parallel || temp.segment || temp.held.Count || !temp.blocks.Length
+        if this._TLHardUnsafe(temp) || temp.parallel || temp.segment || temp.held.Count || !temp.blocks.Length
             this._TLFail()
         duration := temp.low==temp.high ? Max(temp.time,clip.duration) : temp.time
         if mode=="fit" {
@@ -260,7 +262,10 @@
             insert := mode=="insert"
             if !insert && z<=a
                 this._TLFail()
-            x := this._TLSlice(j,{l:a,r:insert ? a : z,chosen:Map()},insert)
+            range := {l:a,r:insert ? a : z,chosen:Map()}
+            if !insert
+                this._TLCoverAtomGaps(j,range)
+            x := this._TLSlice(j,range,insert)
             if insert
                 keep := false
         }

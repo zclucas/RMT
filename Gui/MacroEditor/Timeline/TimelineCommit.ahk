@@ -41,7 +41,7 @@
                 return
             }
             if hook && op!="life" {
-                if !RegExMatch(op,"^(editWait|waitCommand|blockCommand|swapBlocks|split|move|left|right|gap|pause|count|downEdge|upEdge|origin|lower|upper|fixed|retry|timeout|times|display|wheel|scale)$")
+                if !RegExMatch(op,"^(editWait|waitCommand|blockCommand|swapBlocks|atomMove|split|move|left|right|gap|lead|pause|count|downEdge|upEdge|lower|upper|fixed|retry|timeout|times|display|wheel|scale)$")
                     this._TLFail()
                 part := ""
                 for id in StrSplit(parts[4],"+") {
@@ -54,7 +54,7 @@
                     this._TLFail("轨道已锁定")
                 if op!="wheel" && op!="swapBlocks" && op!="blockCommand" && op!="editWait" && op!="waitCommand"
                     parts[5] := Integer(parts[5])-part.offset
-                if RegExMatch(op,"^(split|move|left|right|gap|downEdge|upEdge|scale)$")
+                if RegExMatch(op,"^(atomMove|split|move|left|right|gap|lead|downEdge|upEdge|scale)$")
                     parts[6] := Integer(parts[6])-part.offset
                 if parts[5]<0 || parts[6]<0
                     this._TLFail()
@@ -106,6 +106,8 @@
                 p := this._TLSetWaitCommand(job,parts[4],input)
             else if op=="swapBlocks"
                 p := this._TLSwapBlocks(job,parts[4])
+            else if op=="atomMove"
+                p := this._TLAtomMove(job,parts[4],a)
             else if op=="blockCommand" {
                 p := this._TLBlockCommand(job,parts[4],input,Integer(parts[7]),&clip)
                 if !IsObject(p)
@@ -116,7 +118,7 @@
             else
                 p := this._TLInteractivePlan(job,op,parts[4],a,z,Integer(parts[7]),input)
             if (op!="range" && ids.Length==2 && ids[2]!="") {
-                if (op=="drop" || op=="lower" || op=="upper" || op=="origin" || op=="fixed" || op=="times" || p.HasOwnProp("note"))
+                if (op=="drop" || op=="lower" || op=="upper" || op=="fixed" || op=="times" || p.HasOwnProp("note"))
                     this._TLFail("轨道已锁定")
                 this._TLLockCheck(p,ids[2])
             }
@@ -125,13 +127,13 @@
             if token {
                 level := (p.affected || p.writes.Count || !p.keep) ? 1 : 0
                 old := parts[4]=="" ? {start:a,finish:a} : job.index[StrSplit(parts[4],"+")[1]]
-                delta := (op=="move" || op=="left") ? p.focus.start-old.start : p.focus.finish-old.finish
+                delta := (op=="move" || op=="atomMove" || op=="left") ? p.focus.start-old.start : p.focus.finish-old.finish
                 offset := hook ? job.offset : 0
                 this._TLFeedback(rev,token,level,(p.focus.start+offset) "–" (p.focus.finish+offset) " ms  ·  " (p.focus.finish-p.focus.start)
                     " ms  ·  Δ " delta " ms  ·  " GetLang("影响指令") " " p.affected p.impacts)
                 return
             }
-            if RegExMatch(op,"^(waitCommand|split|left|right|move|gap|pause|count|scale|resize|swapBlocks|downEdge|upEdge|lower|upper|origin|fixed|retry|timeout|times|display|wheel|dragTime)$")
+            if RegExMatch(op,"^(waitCommand|split|left|right|move|atomMove|gap|lead|pause|count|scale|resize|swapBlocks|downEdge|upEdge|lower|upper|fixed|retry|timeout|times|display|wheel|dragTime)$")
                 || (op=="range" && (p.op=="batch" || p.op=="gaps"))
                 || (op=="blockCommand" && input=="delete")
                 this._TLCompactWaits(p,ids.Length==2 ? ids[2] : "")
@@ -152,7 +154,7 @@
             if message!="" && !pasteMode {
                 if !RmtDialog.Confirm(message,GetLang("时间轴"))
                     return
-            } else if (p.HasOwnProp("unlink") && !RmtDialog.Confirm(GetLang("仅修改当前位置并解除共享？") " " GetLang("修改全部引用请使用原编辑器"),GetLang("时间轴")))
+            } else if (p.HasOwnProp("unlink") && this._TLNeedUnlinkConfirm(p) && !RmtDialog.Confirm(GetLang("仅修改当前位置并解除共享？") " " GetLang("修改全部引用请使用原编辑器"),GetLang("时间轴")))
                 return
             if (!this._TLCurrent(rev) || this.RecordMacroCon.Value || this.DebugItemID || this.CurrentItemID)
                 return
@@ -239,6 +241,14 @@
 
     _TLWriteClip(clip) {
         A_Clipboard := clip.text
+    }
+
+    _TLNeedUnlinkConfirm(p) {
+        for serial in p.writes {
+            if !InStr(serial,"间隔")
+                return true
+        }
+        return false
     }
 
     _TLCurrent(rev) {
@@ -336,7 +346,6 @@
     _TLInteractivePlan(job,op,id,a,z,keep,input:="") {
         if keep && (op=="right" || op=="left") && job.path=="r" && !job.unsafe
             && !job.segment && !job.configs.Count && !job.series.Count && !job.axisExit.Count
-            && !MainSoftData.IntervalFloat && !MainSoftData.HoldFloat && !MainSoftData.PreIntervalFloat
             && job.index.Has(id) && a>=0 && z>a && z<=0x1FFFFFFFFFFFFFFF {
             b := job.index[id], right := op=="right"
             i := job.order[id], k := i+(right ? 1 : -1)
@@ -403,6 +412,9 @@
         snap.chunks := job.chunks
         snap.data := Map(), snap.captureData := false, snap.bp := "", snap.view := Map()
         snap.timeline := {picks:picks,auto:this._tlAuto.Clone(),cursor:cursor}
+        triples := this._TLCaptureClickTriples()
+        if triples.Length
+            snap.clickTriples := triples
         b := job.source[i], g := job.source[k]
         snap.span := {i:i,k:k,keyRaw:b.raw,gapRaw:g.raw,wait:g.hold,
             focus:{start:b.start,finish:b.finish,hold:b.hold}}
@@ -448,10 +460,13 @@
         try {
             tree.Modify(b.id,"",p.keyRaw)
             tree.Modify(g.id,"",p.gapRaw)
+            this._TLRefreshClickTriple(b.id)
             if tree.GetText(b.id)!=p.keyRaw || tree.GetText(g.id)!=p.gapRaw
                 this._TLFail()
         } catch as err {
             this.InitTreeView(original.root,false,original.view)
+            if original.HasOwnProp("clickTriples")
+                this._TLApplyClickTriples(original.clickTriples)
             this._TLRestore(original.timeline)
             throw err
         } finally Critical(oldCritical)
@@ -593,9 +608,13 @@
             if plain {
                 original := {root:this._TLJoin(p.job.raw),data:Map(),captureData:false,bp:"",view:Map(),
                     timeline:{picks:picks,auto:this._tlAuto.Clone(),cursor:cursor}}
+                triples := this._TLCaptureClickTriples()
+                if triples.Length
+                    original.clickTriples := triples
                 return this._TLCommitSpan(p,cursor,original)
             }
         }
+        clickTags := this._TLCaptureClickTriples()
         original := this._TLHistory(this._CaptureUndoSnapshot(false,true),cursor)
         if (tree.roots.Length!=p.job.raw.Length || !(original.root==this._TLJoin(p.job.raw)))
             this._TLFail()
@@ -670,6 +689,7 @@
                 this.InitTreeView(root,false,view)
             if (tree.roots.Length!=p.out.Length || !(this.GetTreeMacroStr(0)==root))
                 this._TLFail()
+            this._TLApplyClickTriples(clickTags,p)
             ; 普通编辑在历史入栈前确认每个涉及的配置文件已落盘。外层批处理仍由调用者统一提交。
             if !Cfg_BatchDepth {
                 for file,state in saved.files
@@ -688,6 +708,8 @@
             this._tlRemap := Map()
             this._bpStr := original.bp
             this.InitTreeView(original.root,false,original.view)
+            if original.HasOwnProp("clickTriples")
+                this._TLApplyClickTriples(original.clickTriples)
             this._TLRestore(original.timeline)
             throw err
         } finally Critical(oldCritical)
@@ -703,6 +725,26 @@
             }
             this._SetDirty(true)
             this._SyncUndoBtns()
+            merged := this._TLMergePressTriples()
+            if IsObject(merged) {
+                picks := [], seen := Map()
+                for index in p.picks {
+                    if merged.Has(index) && !seen.Has(merged[index]) {
+                        seen[merged[index]] := true
+                        picks.Push(merged[index])
+                    }
+                }
+                p.picks := picks
+                if p.HasOwnProp("lanes") {
+                    lanes := Map()
+                    for pos,row in p.lanes {
+                        if merged.Has(pos)
+                            lanes[merged[pos]] := row
+                    }
+                    p.lanes := lanes
+                }
+                this._tlRemap := Map()
+            }
             this._TLRestore({picks:p.picks,auto:p.auto,cursor:cursor})
             if p.HasOwnProp("lanes") {
                 this._tlLanes := Map()

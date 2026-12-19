@@ -37,6 +37,7 @@
             if schedule
                 this._ScheduleTimeline()
         } else {
+            this._TLSplitPressTriples()
             this._StopTimeline()
             this.ui.Update("MacroTimeline", "TL_DISPOSE", "1")
             ; 下次显示将创建新控件，重新校验首屏和紧凑序列，避免长宏退回逐行传输。
@@ -92,7 +93,7 @@
     ; 首屏单独解析短且闭合的前缀，不用于全量编辑。
     _TLFirstRows(nodes,opening:=false) {
         if nodes.Length<10000 || this._tlPath!="r" || this._tlLife || this._tlViews.Count
-            || this._bpStr || MainSoftData.IntervalFloat || MainSoftData.HoldFloat || MainSoftData.PreIntervalFloat
+            || this._bpStr
             || !(this.ui is XAMLHost) || (!opening && !this.ui.wpfHwnd)
             return
         prefix := [], closed := 0
@@ -381,6 +382,13 @@
     _BuildTimelineBatch() {
         if (this._closed || !this._tlVisible || !IsObject(this.ui) || this._sideMode)
             return
+        if (!this.HasOwnProp("_tlMergedRev") || this._tlMergedRev!=this._tlRevision) {
+            rev := this._tlRevision
+            this._TLMergePressTriples()
+            if rev!=this._tlRevision
+                return
+            this._tlMergedRev := this._tlRevision
+        }
         job := this._tlJob
         if IsObject(job) && job.HasOwnProp("pending")
             return this._TLPublish(job)
@@ -459,8 +467,8 @@
         if (job.rev != this._tlRevision)
             return
         labels := [GetLang("主宏"), GetLang("轨道"), GetLang("游标"), GetLang("选区"), GetLang("选中"),
-            GetLang("预计"), GetLang("自适应"), GetLang("更多"), GetLang("间隔"), GetLang("注释"),
-            GetLang("瞬时指令"), GetLang("禁用指令"), "", GetLang("自动整理轨道"),
+            GetLang("预计"), "", GetLang("更多"), GetLang("间隔"), GetLang("注释"),
+            GetLang("瞬时指令"), GetLang("禁用指令"), "", "",
             GetLang("恢复默认"), GetLang("未松开"), GetLang("重复按下"), GetLang("独立松开"), GetLang("未知耗时"),
             GetLang("全局时间浮动"), GetLang("显示调用"), GetLang("生命周期"), GetLang("执行前宏"), GetLang("结束后宏"),
             GetLang("时间轴"), GetLang("毫秒"), GetLang("秒")]
@@ -513,8 +521,7 @@
             GetLang("转换为独立按键")]
             packet .= "|" this._TimelineField(label)
         ; 保持投影协议的 49 个轨道字段，已移除的工具不再发送文案。
-        tracks := Map(0,"等待",15,"上移",16,"下移",17,"锁定",18,"隐藏",19,"全部显示",20,"全选",21,"清空",
-            37,"上方加轨",38,"下方加轨",39,"仅显示此轨",40,"删除空轨",41,"已隐藏",42,"完整项",43,"跨界项",44,"轨道已锁定")
+        tracks := Map(0,"等待",1,"添加轨道",41,"已隐藏",42,"完整项",43,"跨界项",44,"轨道已锁定")
         loop 49
             packet .= "|" (tracks.Has(A_Index-1) ? this._TimelineField(GetLang(tracks[A_Index-1])) : "")
         packet .= header
@@ -590,9 +597,14 @@
             serial := b.mark=="main" ? "" : this._TLSerial(b.raw)
             flags := (editable ? 1 : 0) + (serial!="" ? 2 : 0) + (InStr(b.key,"⎖") ? 4 : 0)
             flags += (b.HasOwnProp("boundary") ? 8 : 0) + (b.HasOwnProp("dead") ? 16 : 0)
+            flags += (b.HasOwnProp("lowVar") && b.lowVar ? 128 : 0) + (b.HasOwnProp("highVar") && b.highVar ? 256 : 0)
             if partial
                 flags := b.HasOwnProp("edges") && editable ? b.edges+1 : 0
-            labelFields := this._TimelineField(serial!="" ? this._TLFace(b,serial) : b.label) "|" flags "|" b.count "|"
+            isDiamond := b.start==b.finish && !b.HasOwnProp("display") && b.mark!="axis" && b.mark!="main"
+                && !b.HasOwnProp("paths") && !b.HasOwnProp("boundary")
+                && (b.kind=="point" || b.kind=="motion" || b.kind=="wheel" || b.kind=="key" || b.kind=="mouse" || b.kind=="joy" || b.kind=="wait")
+            displayLabel := isDiamond ? StrSplit(b.raw,"|EH:",,2)[1] : (serial!="" ? this._TLFace(b,serial) : b.label)
+            labelFields := this._TimelineField(displayLabel) "|" flags "|" b.count "|"
             keyFields := "|" b.pause "|" this._TimelineField(b.key) "|" this._TimelineField(b.target) "|"
             extraFields := this._TLDetails(b) "|" this._TLSignalPacket(b) "|" this._TLIcon(b)
             if cacheable && fields.Count<2048
@@ -763,4 +775,157 @@
         this.ui.Update("CardBd_" id, "BringIntoView", "")
         if (parts[4] == "2")
             this.OnDoubleClick(tree, id)
+    }
+
+    _TLNodeCmd(node) {
+        return MySoftData.ParseCmdJoyDisplay(CmdStripCurPos(node.text))
+    }
+
+    _TLIsSimpleClick(cmd, &key, &hold) {
+        args := SplitCommand(cmd)
+        if (args.Length!=4 || GetCommandKey(args[1])!="按键" || CmdEnumKeyAct(args[3])!="点击" || !RegExMatch(args[4],"^\d+$"))
+            return false
+        key := args[2], hold := Integer(args[4])
+        return true
+    }
+
+    _TLClickWait(wait, hold) {
+        return RegExReplace(wait, "_\d+$", "_" hold)
+    }
+
+    _TLPressTriple(roots, i, &info, &click) {
+        if (i+2>roots.Length)
+            return false
+        a := roots[i], b := roots[i+1], c := roots[i+2]
+        if (a.children.Length || b.children.Length || c.children.Length || a.debugBp || b.debugBp || c.debugBp)
+            return false
+        press := this._TLNodeCmd(a), wait := this._TLNodeCmd(b), release := this._TLNodeCmd(c)
+        down := SplitCommand(press), gap := SplitCommand(wait), up := SplitCommand(release)
+        if (down.Length!=3 || gap.Length!=2 || up.Length!=3)
+            return false
+        if (GetCommandKey(down[1])!="按键" || CmdEnumKeyAct(down[3])!="按下" || GetCommandKey(gap[1])!="间隔" || !RegExMatch(gap[2],"^\d+$"))
+            return false
+        if (GetCommandKey(up[1])!="按键" || CmdEnumKeyAct(up[3])!="松开" || StrLower(down[2])!=StrLower(up[2]))
+            return false
+        hold := Integer(gap[2])
+        click := down[1] "_" down[2] "_" GetLang("点击") "_" hold
+        info := {press:press, wait:wait, release:release, key:down[2], hold:hold}
+        return true
+    }
+
+    _TLRefreshClickTriple(id) {
+        tree := this.MacroTreeViewCon
+        if !tree.nodes.Has(id)
+            return
+        node := tree.nodes[id]
+        if !node.HasOwnProp("tlTriple")
+            return
+        cmd := this._TLNodeCmd(node)
+        if !this._TLIsSimpleClick(cmd, &key, &hold) || StrLower(key)!=StrLower(node.tlTriple.key) {
+            node.DeleteProp("tlTriple")
+            return
+        }
+        node.tlTriple.wait := this._TLClickWait(node.tlTriple.wait, hold)
+        node.tlTriple.hold := hold
+    }
+
+    _TLCaptureClickTriples() {
+        list := []
+        for i,node in this.MacroTreeViewCon.roots {
+            if node.HasOwnProp("tlTriple")
+                list.Push({index:i, press:node.tlTriple.press, wait:node.tlTriple.wait, release:node.tlTriple.release,
+                    key:node.tlTriple.key, hold:node.tlTriple.hold})
+        }
+        return list
+    }
+
+    _TLApplyClickTriples(list, plan:="") {
+        roots := this.MacroTreeViewCon.roots
+        for item in list {
+            index := item.index
+            if IsObject(plan) {
+                if !plan.mapped.Has(index)
+                    continue
+                index := plan.mapped[index]
+            }
+            if (index<1 || index>roots.Length)
+                continue
+            node := roots[index], cmd := this._TLNodeCmd(node)
+            if !this._TLIsSimpleClick(cmd, &key, &hold) || StrLower(key)!=StrLower(item.key)
+                continue
+            node.tlTriple := {press:item.press, wait:this._TLClickWait(item.wait, hold), release:item.release, key:item.key, hold:hold}
+        }
+        if (!this._tlVisible || this.EditModeCon.Value!=1) && list.Length
+            this._TLSplitPressTriples()
+    }
+
+    _TLExpandedParts(node) {
+        cmd := this._TLNodeCmd(node)
+        if node.HasOwnProp("tlTriple") && this._TLIsSimpleClick(cmd, &key, &hold) && StrLower(key)==StrLower(node.tlTriple.key)
+            return [node.tlTriple.press, this._TLClickWait(node.tlTriple.wait, hold), node.tlTriple.release]
+        return [cmd]
+    }
+
+    _TLExportRoots() {
+        text := ""
+        for node in this.MacroTreeViewCon.roots {
+            if (node.text=="" || SubStr(node.text,1,1)=="⎖")
+                continue
+            for cmd in this._TLExpandedParts(node)
+                text .= cmd ","
+        }
+        return Trim(text, ",")
+    }
+
+    _TLMergePressTriples() {
+        if (this._sideMode || !this._tlVisible || this.EditModeCon.Value!=1 || !IsObject(this.MacroTreeViewCon))
+            return
+        roots := this.MacroTreeViewCon.roots, cmds := [], carried := [], indexMap := Map(), i := 1, changed := false
+        while i<=roots.Length {
+            if this._TLPressTriple(roots, i, &info, &click) {
+                cmds.Push(click), carried.Push(info)
+                indexMap[i] := cmds.Length, indexMap[i+1] := cmds.Length, indexMap[i+2] := cmds.Length
+                i += 3, changed := true
+                continue
+            }
+            node := roots[i]
+            cmds.Push(this._TLNodeCmd(node))
+            carried.Push(node.HasOwnProp("tlTriple") ? node.tlTriple : "")
+            indexMap[i] := cmds.Length
+            i++
+        }
+        if !changed
+            return ""
+        dirty := this.HasOwnProp("_dirty") && this._dirty
+        this.InitTreeView(this._TLJoin(cmds))
+        roots := this.MacroTreeViewCon.roots
+        if (roots.Length==carried.Length) {
+            for index,info in carried {
+                if IsObject(info)
+                    roots[index].tlTriple := info
+            }
+        }
+        if this.HasOwnProp("_dirty")
+            this._dirty := dirty
+        this._tlMergedRev := this._tlRevision
+        return indexMap
+    }
+
+    _TLSplitPressTriples() {
+        if !IsObject(this.MacroTreeViewCon)
+            return
+        cmds := [], changed := false
+        for node in this.MacroTreeViewCon.roots {
+            parts := this._TLExpandedParts(node)
+            if (parts.Length>1)
+                changed := true
+            for cmd in parts
+                cmds.Push(cmd)
+        }
+        if !changed
+            return
+        dirty := this.HasOwnProp("_dirty") && this._dirty
+        this.InitTreeView(this._TLJoin(cmds))
+        if this.HasOwnProp("_dirty")
+            this._dirty := dirty
     }

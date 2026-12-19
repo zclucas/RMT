@@ -3,6 +3,8 @@ using System.Linq;
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 
@@ -10,7 +12,7 @@ using System.Windows.Media;
 internal sealed class TimelineRow
 {
     internal string Key="",Target="",Kind="";
-    internal bool Hidden,Locked;
+    internal bool Hidden=false,Locked=false;
     internal TimelinePath Path;
     internal readonly List<TimelineItem> Blocks=new List<TimelineItem>();
     internal bool Fits(TimelineItem b){
@@ -22,6 +24,7 @@ internal sealed class TimelineRow
 internal sealed partial class TimelineHost
 {
     List<TimelineRow> autoRows=new List<TimelineRow>();
+    bool rowsInitialized;
     internal readonly List<TimelineRow> VisibleRows=new List<TimelineRow>();
     List<TimelineRow> Rows {get{return autoRows;}}
     string[] trackWords;
@@ -96,7 +99,12 @@ internal sealed partial class TimelineHost
             if(!Filter(b))preferred.Blocks.Add(b);
             b.Track=-1;
         }
-        while(Rows.Count<5)Rows.Add(new TimelineRow());
+        if(!rowsInitialized){
+            while(Rows.Count<5)Rows.Add(new TimelineRow());
+            rowsInitialized=true;
+        }else if(Rows.Count==0){
+            Rows.Add(new TimelineRow());
+        }
         Lanes.Clear();VisibleRows.Clear();
         foreach(var r in Rows){
             if(r.Hidden)continue;
@@ -149,10 +157,6 @@ internal sealed partial class TimelineHost
         string name=r.Key==""?Word(1)+" "+(autoRows.IndexOf(r)+1):r.Key;
         return (r.Locked?"▣ ":"")+(r.Target!=""?"↗ ":"")+name;
     }
-    internal string HiddenText(){
-        int n=Rows.Count(r=>r.Hidden);
-        return n>0?"    "+T(41)+" "+n:"";
-    }
     Action<string> pendingKey;
     internal void KeysPicked(string payload){
         var f=payload.Split('|');
@@ -180,27 +184,61 @@ internal sealed partial class TimelineHost
     MenuItem Sub(ItemsControl menu,string word){
         var sub=new MenuItem{Header=word};menu.Items.Add(sub);return sub;
     }
-    internal void RowMenu(TimelineRow r){
-        var menu=new ContextMenu();
-        int i=Rows.IndexOf(r);
-        Entry(menu,T(37),delegate{Rows.Insert(i,new TimelineRow());RowsChanged();});
-        Entry(menu,T(38),delegate{Rows.Insert(i+1,new TimelineRow());RowsChanged();});
-        Entry(menu,T(15),delegate{SortRow(r,Rows[i-1]);},i>0);
-        Entry(menu,T(16),delegate{SortRow(r,Rows[i+1]);},i+1<Rows.Count);
-        Entry(menu,T(17),delegate{r.Locked=!r.Locked;surface.Refresh();},true,r.Locked);
-        Entry(menu,T(18),delegate{r.Hidden=true;Rebuild(false);});
-        Entry(menu,T(39),delegate{foreach(var other in Rows)other.Hidden=other!=r;Rebuild(false);});
-        Entry(menu,T(19),ShowAll);
-        Entry(menu,T(20),delegate{Choose(r.Blocks,false);},r.Blocks.Count>0);
-        Entry(menu,T(21),delegate{Erase(r.Blocks);},r.Blocks.Count>0 && !r.Locked && r.Blocks.All(Movable));
-        Entry(menu,T(40),delegate{Rows.Remove(r);RowsChanged();},!r.Locked&&r.Blocks.Count==0);
-        Entry(menu,Word(13),delegate{Rebuild(true);});
-        Entry(menu,Word(14),ResetTracks);
-        menu.IsOpen=true;
+    internal ContextMenu ThemedMenu(FrameworkElement target=null,PlacementMode placement=PlacementMode.MousePoint){
+        var bg=TryFindResource("DropdownBg") as Brush??TryFindResource("BgColor") as Brush??Brushes.White;
+        var fg=TryFindResource("TextMain") as Brush??Brushes.Black;
+        var sub=TryFindResource("TextSub") as Brush??Brushes.Gray;
+        var border=TryFindResource("InputStroke") as Brush??TryFindResource("ControlBorder") as Brush??Brushes.LightGray;
+        var ctrlBorder=TryFindResource("ControlBorder") as Brush??border;
+        var accent=TryFindResource("Accent") as Brush??Brushes.DodgerBlue;
+        var hover=TryFindResource("MainButtonHoverBg") as Brush??accent;
+        var menu=new ContextMenu{
+            PlacementTarget=target??(FrameworkElement)surface,
+            Placement=placement,
+            MinWidth=132,
+            Padding=new Thickness(0),
+            Background=bg,
+            Foreground=fg,
+            BorderBrush=border,
+            BorderThickness=new Thickness(1),
+            FontFamily=TextElement.GetFontFamily(this),
+            FontSize=Math.Max(12,TextElement.GetFontSize(this)+1)
+        };
+        menu.Resources["DropdownBg"]=bg;
+        menu.Resources["BgColor"]=bg;
+        menu.Resources["TextMain"]=fg;
+        menu.Resources["TextSub"]=sub;
+        menu.Resources["ControlBorder"]=ctrlBorder;
+        menu.Resources["InputStroke"]=border;
+        menu.Resources["Accent"]=accent;
+        menu.Resources["MainButtonHoverBg"]=hover;
+        var frame=TryFindResource("RmtTimelineMenu") as ControlTemplate;
+        if(frame!=null)menu.Template=frame;
+        var itemStyle=TryFindResource("RmtTimelineMenuItemStyle") as Style;
+        if(itemStyle!=null)menu.Resources[typeof(MenuItem)]=itemStyle;
+        var sepStyle=TryFindResource("RmtTimelineMenuSepStyle") as Style;
+        if(sepStyle!=null)menu.Resources[MenuItem.SeparatorStyleKey]=sepStyle;
+        return menu;
     }
-    void ShowAll(){foreach(var r in Rows)r.Hidden=false;Rebuild(false);}
-    void ResetTracks(){
-        autoRows.Clear();Rebuild(true);
+    internal bool CanDeleteRow(TimelineRow r){
+        return !ReadOnly && !Partial && !Life && r!=null && r.Path==null && !r.Locked && r.Blocks.Count==0 && Rows.Count>1;
+    }
+    internal void AddTrack(){
+        if(ReadOnly || Partial || Life || Waiting)return;
+        Rows.Add(new TimelineRow());
+        RowsChanged();
+        Scroll(Left,vertical.Maximum);
+    }
+    internal void RowMenu(TimelineRow r){
+        if(r==null || r.Path!=null || ReadOnly || Partial || Life)return;
+        var menu=ThemedMenu();
+        Entry(menu,T(1),AddTrack);
+        Entry(menu,EditWord(19),delegate{
+            if(!CanDeleteRow(r))return;
+            Rows.Remove(r);
+            RowsChanged();
+        },CanDeleteRow(r));
+        menu.IsOpen=true;
     }
     void TrackTools(DockPanel bar,string[] h){
         trackWords=h.Skip(73).Take(49).ToArray();
