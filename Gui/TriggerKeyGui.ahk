@@ -531,7 +531,7 @@ class TriggerKeyGui {
         this._kbSlotList := [0]
         boundKbSlots := !isJoy && !this.IsToolEdit ? KeyboardSlotManager.Instance().GetBoundSlots() : []
         if (boundKbSlots.Length) {
-            source := opt.Add("StackPanel").Grid_Row(0).Grid_Column(1).Name("KeyboardSourceGroup").Orientation("Horizontal").VerticalAlignment("Center").Visibility("Collapsed")
+            source := opt.Add("StackPanel").Grid_Row(0).Grid_Column(1).Name("KeyboardSourceGroup").Orientation("Horizontal").VerticalAlignment("Center")
             CmdEditorForm.Label(source, "触发键盘")
             kbCombo := source.Add("ComboBox").Name("KeyboardSourceCon").Width(180).Height(28).MinHeight(28).VerticalAlignment("Center")
             kbCombo.Add("ComboBoxItem").Content(GetLang("全部键盘"))
@@ -1073,7 +1073,7 @@ class TriggerKeyGui {
         if (!showOrder)
             this.ui.Update("UnorderedTriggerCon", "IsChecked", "False")
         if (this._kbSlotList.Length > 1)
-            this.ui.Update("KeyboardSourceGroup", "Visibility", isValid && this._HasKeyboardKey() ? "Visible" : "Collapsed")
+            this.ui.Update("KeyboardSourceGroup", "Visibility", "Visible")
     }
 
     _HasKeyboardKey() {

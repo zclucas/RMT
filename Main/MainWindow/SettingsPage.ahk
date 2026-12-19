@@ -668,8 +668,16 @@
             else if (tzOff >= -12 && tzOff <= -1)
                 tzIdx := 16 + Abs(tzOff)
         }
+        kbdSlotRows := '<StackPanel Name="KbdSlotList">'
+        for slot in KeyboardSlotManager.Instance().GetSlots() {
+            isActive := KeyboardSlotManager.Instance().IsSlotActive(slot)
+            kbdSlotRows .= row(GetLang("键盘") " " slot, '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBox Name="KbdSlotAlias_' slot '" Text="' this._XmlEsc(this._FormatKeyboardSlotText(slot)) '" ToolTip="' this._XmlEsc(this._GetKeyboardSlotTip(slot)) '" IsEnabled="' (isActive ? "True" : "False") '" Style="{StaticResource RmtSingleLineTextBox}" Height="32" MinHeight="32" VerticalContentAlignment="Center" FontSize="12" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1" Margin="0,0,8,0"/><Button Grid.Column="1" Name="BtnBindKbdSlot_' slot '" Content="' GetLang("绑定") '" Padding="10,0" Margin="0,0,6,0"/><Button Grid.Column="2" Name="BtnClearKbdSlot_' slot '" Content="' GetLang("清除") '" Padding="10,0" Margin="0,0,6,0"/><Button Grid.Column="3" Name="BtnRemoveKbdSlot_' slot '" Content="' GetLang("移除") '" Padding="10,0"/></Grid>')
+        }
+        kbdSlotRows .= '</StackPanel><StackPanel Orientation="Horizontal" Margin="0,8,0,0"><Button Name="BtnAddKbdSlot" Content="' GetLang("添加键盘") '" Padding="12,4"/></StackPanel>'
+        keyboardSlotsCard := card(GetLang("多键盘"), "&#xE765;", kbdSlotRows, "0", "", "keyboardSlots")
         macroPage := page("macro", twoCol(
-                card(GetLang("通用"), "&#xE8D4;", tog(GetLang("仅前台运行宏"), "ChkForeground", MainSoftData.CheckForeground, GetLang("窗口不匹配则终止运行的宏"))
+                keyboardSlotsCard
+                . card(GetLang("通用"), "&#xE8D4;", tog(GetLang("仅前台运行宏"), "ChkForeground", MainSoftData.CheckForeground, GetLang("窗口不匹配则终止运行的宏"))
                     . tog(GetLang("自动松开修饰键"), "ChkAutoLoosen", MainSoftData.AutoLoosenModifier, GetLang("组合键触发前先松开修饰键"))
                     . tog(GetLang("连续触发"), "ChkContinuous", MainSoftData.ContinuousTrigger, GetLang("按住触发键期间允许连续触发"))
                     . cmb(GetLang("宏终止方式"), "CmbMacroStop", GetLangArr(["智能终止", "强制终止"]), MainSoftData.MacroStopType)
@@ -822,13 +830,7 @@
                         . sld(GetLang("字体大小"), "CountDownFontCon", "CountDownFontVal", MainSoftData.CountDownFontSize, 8, 72, 1), "0,18,0,0", "", "countdown")
         ; 宏监视器与倒计时作为一组参与分栏，保持同列上下顺序。
         monitorCountdownGroup := '<StackPanel VerticalAlignment="Top">' macroMonitorCard countdownCard '</StackPanel>'
-        kbdSlotRows := '<StackPanel Name="KbdSlotList">'
-        for slot in KeyboardSlotManager.Instance().GetSlots() {
-            kbdSlotRows .= row(GetLang("键盘") " " slot, '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Name="KbdSlotStatus_' slot '" Text="' this._XmlEsc(this._FormatKeyboardSlotText(slot)) '" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextSub}" Margin="0,0,8,0"/><Button Grid.Column="1" Name="BtnBindKbdSlot_' slot '" Content="' GetLang("绑定") '" Padding="10,0" Margin="0,0,6,0"/><Button Grid.Column="2" Name="BtnClearKbdSlot_' slot '" Content="' GetLang("清除") '" Padding="10,0" Margin="0,0,6,0"/><Button Grid.Column="3" Name="BtnRemoveKbdSlot_' slot '" Content="' GetLang("移除") '" Padding="10,0"/></Grid>')
-        }
-        kbdSlotRows .= '</StackPanel><StackPanel Orientation="Horizontal" Margin="0,8,0,0"><Button Name="BtnAddKbdSlot" Content="' GetLang("添加键盘") '" Padding="12,4"/></StackPanel>'
-        keyboardSlotsCard := card(GetLang("多键盘"), "&#xE765;", kbdSlotRows, "0", "", "keyboardSlots")
-        triggerPage := page("trigger", twoCol(wheelCard . uiPanelCard . varMonitorCard . monitorCountdownGroup . keyboardSlotsCard))
+        triggerPage := page("trigger", twoCol(wheelCard . uiPanelCard . varMonitorCard . monitorCountdownGroup))
 
         ; ---------- 页：主题 ----------
         tcMap := (MainSoftData.HasProp("ThemeColors") && IsObject(MainSoftData.ThemeColors)) ? MainSoftData.ThemeColors : AppThemeUtil.NewColorMapFromPreset(AppThemeUtil.GetDefaultPreset())
@@ -1107,6 +1109,7 @@
         this._Bind("BtnLogCenter", "Click", (*) => LogCenterGui.ShowGui())
         this._Bind("BtnEditUIPanelCustom", "Click", (*) => OpenUIPanelCustomDesigner(this))
         for slot in KeyboardSlotManager.Instance().GetSlots() {
+            this._Bind("KbdSlotAlias_" slot, "LostFocus", ObjBindMethod(this, "OnKeyboardSlotAliasLostFocus", slot))
             this._Bind("BtnBindKbdSlot_" slot, "Click", ObjBindMethod(this, "OnBindKeyboardSlotClick", slot))
             this._Bind("BtnClearKbdSlot_" slot, "Click", ObjBindMethod(this, "OnClearKeyboardSlotClick", slot))
             this._Bind("BtnRemoveKbdSlot_" slot, "Click", ObjBindMethod(this, "OnRemoveKeyboardSlotClick", slot))
