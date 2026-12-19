@@ -1,3 +1,38 @@
+    _TLBlockCommand(job,id,op,keep,&clip) {
+        if !RegExMatch(op,"^(copy|cut|disable|delete)$") || !job.index.Has(id) || !job.order.Has(id)
+            this._TLFail()
+        b := job.index[id]
+        if b.kind=="disabled" || b.HasOwnProp("dead") || (b.pair && !job.order.Has(b.pair))
+            this._TLFail()
+        if op=="copy" || op=="cut" {
+            bounds := this._TLBounds(job,id,0,0)
+            clip := {text:this._TLCopy(job,bounds)}
+            if op=="copy" {
+                this._TLWriteClip(clip)
+                return
+            }
+        }
+        if b.kind!="gap" && b.mark=="" && this._TLCan(job,b)
+            return this._TLPlan(job,op=="cut" ? "delete" : op,id,0,0,keep)
+
+        positions := Map(job.order[id],true)
+        if b.pair
+            positions[job.order[b.pair]] := true
+        p := this._TLBase(job,op)
+        if op=="disable" {
+            for pos in positions
+                p.out[pos] := "🚫" p.out[pos]
+        } else {
+            p.out := [], p.mapped.Clear(), p.auto.Clear()
+            for pos,raw in job.raw {
+                if positions.Has(pos)
+                    continue
+                this._TLEmit(p,raw,pos,false,job.path=="r" && this._tlAuto.Has(pos))
+            }
+        }
+        return p
+    }
+
     _TLAsk(label,value) {
         unit := label=="时间比例" ? " (%)" : label=="执行速度" ? " (×)" : label=="循环周期" ? " (ms)" : ""
         answer := RmtDialog.Input(GetLang(label) unit,GetLang("时间轴"),value,this.Hwnd())

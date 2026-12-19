@@ -167,7 +167,17 @@
             . '<Border x:Name="Bd" Background="Transparent" CornerRadius="2"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>'
             . '<ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/></Trigger></ControlTemplate.Triggers>'
             . '</ControlTemplate></Setter.Value></Setter></Style>'
-        return fold recordBtn okBtn modeTab graphFloat sbThumb sbV sbH svStyle svImplicit cmdRow catHead arrow badge
+        scopeMenu := '<ControlTemplate x:Key="RmtTimelineMenu" TargetType="ContextMenu">'
+            . '<Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="4" Padding="3">'
+            . '<ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="360"><ItemsPresenter/></ScrollViewer></Border></ControlTemplate>'
+            . '<ControlTemplate x:Key="RmtTimelineMenuItem" TargetType="MenuItem">'
+            . '<Border x:Name="Item" CornerRadius="2" Background="Transparent" Padding="5,4">'
+            . '<DockPanel><TextBlock x:Name="Check" Width="18" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center"/>'
+            . '<ContentPresenter ContentSource="Header" VerticalAlignment="Center" Margin="0,0,6,0"/></DockPanel></Border>'
+            . '<ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="Check" Property="Text" Value="&#xE73E;"/></Trigger>'
+            . '<Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Item" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/></Trigger>'
+            . '</ControlTemplate.Triggers></ControlTemplate>'
+        return scopeMenu fold recordBtn okBtn modeTab graphFloat sbThumb sbV sbH svStyle svImplicit cmdRow catHead arrow badge
     }
 
     _AddEditFoldBtn(bar, name, glyph, tip, isToggle := false, danger := false) {
@@ -186,6 +196,9 @@
             content.Add("TextBlock").Text(glyph).VerticalAlignment("Center")
             content.Add("TextBlock").Name("BtnRecordText").Text(GetLang("录制"))
                 .FontFamily(MainSoftData.FontType).FontSize(14).Margin("6,0,0,0").VerticalAlignment("Center")
+        } else if (name == "BtnTimeline") {
+            btn.Add("Path").Data("M0,0 H16 V2 H0 Z M1,5 H8 V8 H1 Z M6,10 H15 V13 H6 Z M10,3 H11 V15 H10 Z")
+                .Width(16).Height(15).Stretch("Uniform").Fill("{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}")
         } else if (glyph != "")
             btn.Content(glyph)
         if (isToggle) {
@@ -446,7 +459,7 @@
         this._AddEditFoldBtn(leftTools, "BtnCollapse", Chr(0xE73F), GetLang("全部收起"))
         this._AddEditVSplit(leftTools)
         this._AddEditFoldBtn(leftTools, "BtnMinimap", Chr(0xE8A9), GetLang("代码预览"), true)
-        this._AddEditFoldBtn(leftTools, "BtnTimeline", Chr(0xE9D9), GetLang("时间轴"), true)
+        this._AddEditFoldBtn(leftTools, "BtnTimeline", "", GetLang("时间轴"), true)
         this._AddEditFoldBtn(leftTools, "BtnUndo", Chr(0xE72B), GetLang("后退（撤销）")).IsEnabled("False")
         this._AddEditFoldBtn(leftTools, "BtnRedo", Chr(0xE72A), GetLang("前向（重做）")).IsEnabled("False")
         this._AddEditFoldBtn(leftTools, "BtnClear", Chr(0xE74D), GetLang("清空"), false, true)

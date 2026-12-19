@@ -51,8 +51,6 @@ ReleaseTableItemHoldKeys(tableItem, index) {
     GraphPoolLog("ReleaseHoldKeys", Format("tab={1} item={2} count={3} keys=[{4}]"
         , tableItem.ID, item.ID, HoldKeyMap.Count, HoldKeyMap.Count ? "..." : ""))
     for key, source in HoldKeyMap {
-        if tableItem.HasOwnProp("TLProbe") && !tableItem.TLProbe.CanRelease(key,source)
-            continue
         try ReleaseTrackedKey(key, source, tableItem, index)
         catch as error
             RMTLogDiag("按键", Format("释放失败 channel={} key={} table={} item={}: {}"

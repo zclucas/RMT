@@ -261,7 +261,7 @@
             p.note .= Chr(10) GetLang("循环周期") " " cycle.time " ms × " d.LoopCount "  " GetLang("条件") " " GetLang(d.CondiType)
         }
         if probe.low!=probe.high || conditional
-            p.note .= Chr(10) "⚠ " GetLang("预计") " · " GetLang("预览路径")
+            p.note .= Chr(10) "⚠ " GetLang("预计") " · " GetLang("分支")
         return p
     }
     _TLBatch(j,s,mode,value,keep) {
@@ -392,7 +392,7 @@
             }
             if (low<0 || hi>2147483647)
                 this._TLFail()
-            ms := low+Round((hi-low)*this._tlBasis/2)
+            ms := low+Round((hi-low)/2)
             delta += ms-old, count++
             if count<=8
                 detail .= Chr(10) raw " → " low (hi==low ? "" : "~" hi)

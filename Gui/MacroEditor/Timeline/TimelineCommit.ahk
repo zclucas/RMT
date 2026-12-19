@@ -2,7 +2,7 @@
     _TLEdit(parts) {
         if parts.Length>=9 && IsObject(this._tlEarly) && parts[2]==this._tlEarly.rev
             return this._TLEarlyEdge(this._tlEarly,parts)
-        if (IsObject(this._tlRun) || IsObject(this._tlRecording) || parts.Length<9 || !this._TLCurrent(parts[2]))
+        if (parts.Length<9 || !this._TLCurrent(parts[2]))
             return
         if this._tlBusy {
             if !parts[8]
@@ -14,7 +14,6 @@
         try {
             if (op=="prefs") {
                 CfgWrite(parts[5],SettingFile,SettingSection,"TimelineSnap")
-                CfgWrite(parts[7],SettingFile,SettingSection,"TimelineKeep")
                 return
             }
             if (this.DebugItemID || this.CurrentItemID || this.RecordMacroCon.Value || this._undoBatch)
@@ -24,6 +23,16 @@
             job := this._tlModel
             ids := parts[4]=="" ? [""] : StrSplit(parts[4],":",,2)
             parts[4] := ids[1]
+            hook := job.HasOwnProp("hooks")
+            if hook && (op=="undo" || op=="redo") {
+                src := op=="undo" ? this._tlHookUndo : this._tlHookRedo
+                dst := op=="undo" ? this._tlHookRedo : this._tlHookUndo
+                if src.Length {
+                    dst.Push(this._tlHooks), this._tlHooks := src.Pop()
+                    this._ScheduleTimeline()
+                }
+                return
+            }
             if (op=="undo" || op=="redo") {
                 if (op=="undo")
                     this.Undo()
@@ -31,12 +40,33 @@
                     this.Redo()
                 return
             }
-            if (op=="target" || op=="navigate" || op=="basis" || op=="view" || op=="refresh" || op=="rounds" || op=="hooks")
+            if hook && op!="life" {
+                if !RegExMatch(op,"^(editWait|waitCommand|blockCommand|swapBlocks|split|move|left|right|gap|pause|count|downEdge|upEdge|origin|lower|upper|fixed|retry|timeout|times|display|wheel|scale)$")
+                    this._TLFail()
+                part := ""
+                for id in StrSplit(parts[4],"+") {
+                    if !job.hooks.Has(id) || (IsObject(part) && part!=job.hooks[id])
+                        this._TLFail()
+                    part := job.hooks[id]
+                }
+                job := part
+                if ids.Length==2 && ids[2]!=""
+                    this._TLFail("轨道已锁定")
+                if op!="wheel" && op!="swapBlocks" && op!="blockCommand" && op!="editWait" && op!="waitCommand"
+                    parts[5] := Integer(parts[5])-part.offset
+                if RegExMatch(op,"^(split|move|left|right|gap|downEdge|upEdge|scale)$")
+                    parts[6] := Integer(parts[6])-part.offset
+                if parts[5]<0 || parts[6]<0
+                    this._TLFail()
+            }
+            if (op=="target" || op=="navigate" || op=="view" || op=="life")
                 return this._TLView(job,op,parts[4],Integer(parts[5]),parts.Length>=10 ? parts[10] : "")
             if job.readOnly
                 this._TLFail()
             a := Integer(parts[5]), z := Integer(parts[6])
             input := parts.Length>=10 ? parts[10] : ""
+            ; 粘贴方式已由用户选定，计划中的时长和影响摘要无需再确认。
+            pasteMode := op=="paste" || (op=="range" && RegExMatch(input,"^(overlay|insert|repeat|replace|fit)(~|$)"))
             if (op=="copy" || op=="cut" || op=="paste" || op=="range") {
                 input := op=="paste" ? "overlay" : input!="" ? input : op=="copy" ? "clip" : "cut"
                 if ids.Length==2 && ids[2]!="" && !RegExMatch(input,"^(clip|shared|whole|expand)(~|$)")
@@ -55,7 +85,9 @@
             if (op=="range") {
                 if p.HasOwnProp("extract")
                     extract := p.extract
-            } else if op=="swapSticks"
+            } else if hook && op=="move" && job.index.Has(parts[4]) && !this._TLCan(job,job.index[parts[4]])
+                p := this._TLHookShift(job,parts[4],a,Integer(parts[7]))
+            else if op=="swapSticks"
                 p := this._TLSwapSticks(job)
             else if op=="wheelPaint" {
                 spec := StrSplit(input,"~")
@@ -68,6 +100,17 @@
                 p := this._TLSignalParam(job,parts[4],op,a,z)
             else if (op=="drop")
                 p := this._TLDrop(job,parts[4],a,z,Integer(parts[7]),input,token)
+            else if op=="editWait"
+                return this._TLOpenWaitEditor(job,parts[4],rev,Integer(parts[9]))
+            else if op=="waitCommand"
+                p := this._TLSetWaitCommand(job,parts[4],input)
+            else if op=="swapBlocks"
+                p := this._TLSwapBlocks(job,parts[4])
+            else if op=="blockCommand" {
+                p := this._TLBlockCommand(job,parts[4],input,Integer(parts[7]),&clip)
+                if !IsObject(p)
+                    return
+            }
             else if (op=="before" || op=="after" || op=="align" || op=="local" || op=="isolate")
                 p := this._TLStructure(job,parts[4],op,a)
             else
@@ -83,15 +126,30 @@
                 level := (p.affected || p.writes.Count || !p.keep) ? 1 : 0
                 old := parts[4]=="" ? {start:a,finish:a} : job.index[StrSplit(parts[4],"+")[1]]
                 delta := (op=="move" || op=="left") ? p.focus.start-old.start : p.focus.finish-old.finish
-                this._TLFeedback(rev,token,level,p.focus.start "–" p.focus.finish " ms  ·  " (p.focus.finish-p.focus.start)
+                offset := hook ? job.offset : 0
+                this._TLFeedback(rev,token,level,(p.focus.start+offset) "–" (p.focus.finish+offset) " ms  ·  " (p.focus.finish-p.focus.start)
                     " ms  ·  Δ " delta " ms  ·  " GetLang("影响指令") " " p.affected p.impacts)
                 return
             }
+            if RegExMatch(op,"^(waitCommand|split|left|right|move|gap|pause|count|scale|resize|swapBlocks|downEdge|upEdge|lower|upper|origin|fixed|retry|timeout|times|display|wheel|dragTime)$")
+                || (op=="range" && (p.op=="batch" || p.op=="gaps"))
+                || (op=="blockCommand" && input=="delete")
+                this._TLCompactWaits(p,ids.Length==2 ? ids[2] : "")
             message := p.HasOwnProp("note") ? p.note : ""
+            if hook {
+                if message!="" && !RmtDialog.Confirm(message,GetLang("生命周期"))
+                    return
+                if this._TLCurrent(rev) {
+                    if IsSet(clip)
+                        this._TLWriteClip(clip)
+                    this._TLHookCommit(p,Integer(parts[9]))
+                }
+                return
+            }
             if (p.job.HasOwnProp("path") && p.job.path!="r") {
                 p := this._TLLocal(p,&message)
             }
-            if message!="" {
+            if message!="" && !pasteMode {
                 if !RmtDialog.Confirm(message,GetLang("时间轴"))
                     return
             } else if (p.HasOwnProp("unlink") && !RmtDialog.Confirm(GetLang("仅修改当前位置并解除共享？") " " GetLang("修改全部引用请使用原编辑器"),GetLang("时间轴")))
@@ -125,7 +183,7 @@
         try {
             id := parts[4], op := parts[3]
             if !this._TLSpanCurrent(job) || this.DebugItemID || this.CurrentItemID || this.RecordMacroCon.Value
-                || IsObject(this._tlRun) || IsObject(this._tlRecording) || this._undoBatch || !parts[7]
+                || this._undoBatch || !parts[7]
                 || !job.index.Has(id) || !job.index[id].HasOwnProp("edges")
                 || !(job.index[id].edges & (op=="left" ? 32 : op=="right" ? 64 : 0))
                 this._TLFail()
@@ -283,7 +341,10 @@
             b := job.index[id], right := op=="right"
             i := job.order[id], k := i+(right ? 1 : -1)
             g := k>=1 && k<=job.raw.Length ? job.source.Get(k,"") : ""
-            if IsObject(g) && g.kind=="gap" && g.mark=="" && this._TLPlain(g.raw)
+            nearWait := IsObject(g) && (job.HasOwnProp("partial") ? false
+                : (k>1 && k-1!=i && this._TLCompactBounds(job,job.raw[k-1],&lo,&hi,&serial))
+                    || (k<job.raw.Length && k+1!=i && this._TLCompactBounds(job,job.raw[k+1],&lo,&hi,&serial)))
+            if IsObject(g) && g.kind=="gap" && g.mark=="" && this._TLPlain(g.raw) && !nearWait
                 && b.kind=="key" && !b.pair && b.count==1 && b.hold>0 && this._TLCan(job,b)
                 && RegExMatch(b.raw,"^[^_0-9▶⭐🚫]+_[a-zA-Z0-9]+_[^_]+_[0-9]+$")
                 && (right ? k<job.raw.Length && a==b.start && z<g.finish && g.start==b.finish : z==b.finish && a>g.start && g.finish==b.start)
@@ -366,7 +427,7 @@
         job := this._tlModel
         if !(snap is MacroEditGui.SpanSnapshot) || !IsObject(job) || !job.HasOwnProp("chunks")
             || job.chunks!=snap.expected || !this._TLSpanCurrent(job) || this._bpStr!=""
-            || IsObject(this._tlRun) || IsObject(this._tlRecording) || this.DebugItemID || this.CurrentItemID
+            || this.DebugItemID || this.CurrentItemID
             return false
         picks := this._TLSpanSelection(job)
         if !IsObject(picks) || !this._TLSpanCurrent(job)

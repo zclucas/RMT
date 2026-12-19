@@ -1,7 +1,8 @@
     _TLResetPaths() {
         this._tlFirst := true
-        this._tlPath := "r", this._tlBasis := 1, this._tlViews := Map()
-        this._tlScopes := Map(), this._tlRounds := 1, this._tlHooks := false
+        this._tlPath := "r", this._tlViews := Map()
+        this._tlScopes := Map(), this._tlLife := false
+        this._tlHooks := "", this._tlHookUndo := [], this._tlHookRedo := []
     }
 
     _TLInterval(job,node,ms) {
@@ -16,8 +17,7 @@
         }
         if parts.Length==1
             return this._TimelineAdd(job,node,"gap",ms " ms",Integer(lo))
-        basis := this.HasOwnProp("_tlBasis") ? this._tlBasis : 1
-        b := this._TimelineAdd(job,node,"gap",ms " ms",Integer(lo)+Round((hi-lo)*basis/2),"random")
+        b := this._TimelineAdd(job,node,"gap",ms " ms",Integer(lo)+Round((hi-lo)/2),"random")
         b.low := Integer(lo), b.high := Integer(hi)
         return b
     }
@@ -299,6 +299,8 @@
             paths.Push(this._TLChild(j,node,"LoopBody",d.LoopBody,name,0,node.children.Length))
             cycles := d.LoopCount, mark := "loop", condition := CmdEnumZh(d.CondiType,CmdEnumCondiNames())!="无"
         } else if (cmd=="区块注释") {
+            SplitSerialTextAndNumbers(d.SerialStr,&blockName,&number)
+            name .= number
             paths.Push(this._TLChild(j,node,"BodyMacro",d.BodyMacro,name))
         } else if (cmd=="宏操作") {
             action := d.CallType
@@ -474,15 +476,17 @@
                 this._TLFail()
             this._tlPath := input,this._tlSeek := 0
             this._tlViews[input "round"] := Max(1,n)
-        } else if (op=="basis")
-            this._tlBasis := Max(0,Min(2,n))
-        else if (op=="rounds")
-            this._tlRounds := Min(10000000,n)
-        else if (op=="hooks")
-            this._tlHooks := !this._tlHooks
-        else if (op=="refresh")
-            this._tlViews.Clear()
-        else {
+        } else if (op=="life") {
+            if !this._tlLife && !IsObject(this._tlHooks) {
+                owner := this.HasOwnProp("_tlOwner") && this.HasOwnProp("_itemKey") ? this._tlOwner : ""
+                if !IsObject(owner) || (!owner.HasProp("PreMacro") || owner.PreMacro=="") && (!owner.HasProp("PostMacro") || owner.PostMacro=="")
+                    return RmtDialog.Info(GetLang("未配置执行前宏或结束后宏。"),GetLang("生命周期"),this.Hwnd())
+                pre := owner.HasProp("PreMacro") ? owner.PreMacro : ""
+                post := owner.HasProp("PostMacro") ? owner.PostMacro : ""
+                this._tlHooks := {PreMacro:pre,PostMacro:post,basePre:pre,basePost:post,writes:Map()}
+            }
+            this._tlLife := !this._tlLife, this._tlSeek := 0
+        } else {
             key := j.path "." j.order[id]
             if (input=="fail")
                 this._tlViews[key "fail"] := !this._tlViews.Get(key "fail",false)
@@ -498,27 +502,109 @@
         this._ScheduleTimeline()
     }
 
-    _TLPreviewHeader(j) {
-        rounds := 1, pre := 0, post := 0, owner := this.HasOwnProp("_tlOwner") ? this._tlOwner : ""
-        if (j.path=="r") {
-            rounds := this._tlRounds
-            if !rounds
-                rounds := IsObject(owner) && IsInteger(owner.LoopCount) ? owner.LoopCount : 1
-            if (rounds==-1)
-                rounds := 3
-            rounds := Max(0,Min(10000000,rounds))
-            if this._tlHooks && IsObject(owner) {
-                for field in ["PreMacro","PostMacro"] {
-                    if !owner.HasProp(field) || owner.%field%==""
-                        continue
-                    c := this._TLChild(j,{id:"",children:[]},field,owner.%field%,GetLang(field=="PreMacro" ? "执行前" : "执行后"),0,field=="PreMacro" ? 901 : 902,true)
-                    if (field=="PreMacro")
-                        pre := c.time
-                    else
-                        post := c.time
-                }
+    ; 两个钩子各自解析和编译。合成视图只复制时间与分段，绝不将主宏送入钩子编译器。
+    _TLHookProjection(root) {
+        draft := this._tlHooks
+        configs := root.configs.Clone()
+        for key,data in draft.writes
+            configs[key] := data
+        view := this._TLScope("r",[],configs,GetLang("主宏"),"",0,"",0,false,false)
+        view.hooks := Map(), view.index := Map(), view.order := Map()
+        for i,field in ["PreMacro","PostMacro"] {
+            if i==2 {
+                main := this._TimelineAdd(view,{id:"main",text:GetLang("主宏")},"container",GetLang("主宏"),root.time,"main")
+                if root.segment
+                    main.boundary := true, view.segment++
+                view.index[main.id] := main
             }
+            path := i==1 ? "pre" : "post"
+            nodes := []
+            if draft.%field%!="" {
+                for n,raw in SplitMacro(GetLangMacro(draft.%field%,1))
+                    nodes.Push({id:path "n" n,text:raw,children:[]})
+            }
+            part := this._TLScope(path,nodes,configs,GetLang(i==1 ? "执行前宏" : "结束后宏"))
+            part.hookField := field, part.offset := view.time
+            for node in nodes
+                this._TLReadNode(part,node)
+            this._TLFinish(part)
+            for b in part.blocks {
+                face := b.Clone()
+                face.start += part.offset, face.finish += part.offset
+                face.segment += view.segment, face.last += view.segment
+                view.blocks.Push(face), view.index[b.id] := face, view.hooks[b.id] := part
+                view.order[b.id] := view.blocks.Length
+            }
+            view.time += part.time, view.segment += part.segment
         }
+        view.low := view.high := view.time
+        return view
+    }
+
+    ; 无时长或不确定时长的指令只通过相邻固定等待移动，不跨越其他指令。
+    _TLHookShift(job,id,start,keep) {
+        b := job.index[id], i := job.order[id], delta := start-b.start
+        if b.HasOwnProp("dead") || b.pair || InStr(b.raw,"|EH:") || i<1 || start<0
+            this._TLFail()
+        p := this._TLBase(job,"shift")
+        before := i>1 && job.source.Has(i-1) && job.source[i-1].kind=="gap" && this._TLPlain(job.raw[i-1]) ? job.source[i-1].hold : 0
+        if before+delta<0 || before+delta>2147483647
+            this._TLFail()
+        if keep && i<job.raw.Length {
+            after := job.source.Get(i+1,"")
+            if IsObject(after) && after.kind=="gap" && this._TLPlain(job.raw[i+1]) {
+                if after.hold-delta<0 || after.hold-delta>2147483647
+                    this._TLFail()
+                p.out[i+1] := GetLang("间隔") "_" (after.hold-delta)
+            } else if delta
+                this._TLFail()
+        }
+        if before
+            p.out[i-1] := GetLang("间隔") "_" (before+delta)
+        else if delta>0
+            p.out.InsertAt(i,GetLang("间隔") "_" delta)
+        p.focus := {start:start,finish:b.finish+delta}
+        return p
+    }
+
+    _TLHookCommit(p,cursor) {
+        draft := this._tlHooks.Clone(), field := p.job.hookField
+        draft.%field% := GetLangMacro(this._TLJoin(p.out),2)
+        draft.writes := draft.writes.Clone()
+        for key,data in p.writes
+            draft.writes[key] := data
+        this._tlHookUndo.Push(this._tlHooks), this._tlHookRedo := []
+        this._tlHooks := draft, this._tlSeek := cursor
+        this._SetDirty(true)
+        this._ScheduleTimeline()
+    }
+
+    _TLSaveWithHooks(action,macroStr) {
+        d := this.HasOwnProp("_tlHooks") ? this._tlHooks : ""
+        if !IsObject(d) || (d.PreMacro==d.basePre && d.PostMacro==d.basePost) {
+            action(macroStr)
+            return true
+        }
+        owner := this._tlOwner
+        if owner.PreMacro!=d.basePre || owner.PostMacro!=d.basePost {
+            RmtDialog.Info(GetLang("生命周期") " · " GetLang("无法安全转换"),GetLang("时间轴"),this.Hwnd())
+            return false
+        }
+        saved := []
+        try {
+            this._TLStoreConfigs(d,saved)
+            owner.PreMacro := d.PreMacro, owner.PostMacro := d.PostMacro
+            action(macroStr)
+        } catch as err {
+            owner.PreMacro := d.basePre, owner.PostMacro := d.basePost
+            this._TLUndoConfigs(saved)
+            throw err
+        }
+        return true
+    }
+
+    _TLPreviewHeader(j) {
+        phases := j.HasOwnProp("hooks") ? "1" : ""
         title := j.caption
         if j.parent!="" {
             parent := this._tlScopes[j.parent].source[j.owner]
@@ -527,18 +613,41 @@
         }
         if (j.control!="")
             title .= " · " j.control
-        if this._tlHooks && j.path=="r"
-            title .= "  [" pre " + " rounds "×" j.time " + " post "]"
         ancestry := j.path, parentJob := j
         while parentJob.parent!="" {
             parentJob := this._tlScopes[parentJob.parent]
             ancestry .= ";" parentJob.path "," parentJob.time "," this._TLToken(RegExReplace(parentJob.caption,"^.* › "))
         }
-        packet := "|" ancestry "|" this._TimelineField(title) "|" j.low "|" j.high "|" j.parallel "|" this._tlBasis "|" (j.readOnly?1:0)
-            . "|" rounds "|" (this._tlHooks?1:0) "|" (pre+post)
-        for word in ["最短","平均","最长","转为固定","预览值","清除预览","重试间隔","超时","次数","展开","刷新","其他分支","允许延长","对齐分支结束时间","转为本地","条件","默认","变量","调用次数","前置等待","后置等待","跳过","失败","循环次数","按宏配置"]
+        packet := "|" ancestry "|" this._TimelineField(title) "|" j.low "|" j.high "|" j.parallel "|1|" (j.readOnly?1:0)
+            . "|" this._TLLayout(j.path) "|" phases "|" this._TLToken(GetLang("中断宏"))
+        for word in ["最小值","平均","最大值","转为固定","预览值","清除预览","重试间隔","超时","次数","展开","全部展开","其他分支","允许延长","对齐分支结束时间","转为本地","条件","默认","变量","调用次数","前置等待","后置等待","跳过","失败","循环次数","全部收起"]
             packet .= "|" this._TimelineField(GetLang(word))
         return packet
+    }
+
+    ; 仅保存视图布局。方案目录随整套配置迁移，不写入 MacroFile。
+    _TLLayout(path, data := unset) {
+        if !this.HasOwnProp("_tlOwner") || !IsObject(this._tlOwner) || !this._tlOwner.HasProp("ID") || this._tlOwner.ID==""
+            return ""
+        SplitPath(MacroFile,,&dir)
+        file := RmtPaths.Join(dir,"TimelineLayout.toml")
+        key := this._tlOwner.ID "_" StrReplace(path,".","_")
+        if IsSet(data)
+            return data=="" ? CfgDelete(file,"Tracks",key) : CfgWrite(data,file,"Tracks",key)
+        layout := CfgRead(file,"Tracks",key,"")
+        return RegExMatch(layout,"^[0-9:;]*$") ? layout : ""
+    }
+
+    _TLFace(b,serial := unset) {
+        if !IsSet(serial)
+            serial := b.HasOwnProp("raw") ? this._TLSerial(b.raw) : ""
+        if serial==""
+            return b.label
+        if RegExMatch(serial,"^区块注释([0-9]+)$",&block)
+            return GetLang("区块注释") block[1]
+        fields := StrSplit(StrSplit(b.raw,"|EH:",,2)[1],"_",,2)
+        detail := b.kind=="gap" || b.mark=="call" || b.mark=="trigger" ? b.label : b.key
+        return (detail!="" ? detail " · " : "") GetCmdStr(fields[1]) (fields.Length>1 ? " · " fields[2] : "")
     }
 
     _TLDetails(b) {
@@ -553,7 +662,7 @@
             for child in c.blocks {
                 if (child.kind=="gap" || child.kind=="comment")
                     continue
-                extra .= "," child.start ":" child.finish ":" this._TLToken(child.label)
+                extra .= "," child.start ":" child.finish ":" this._TLToken(this._TLFace(child)) ":" this._TLIcon(child)
             }
         }
         return extra

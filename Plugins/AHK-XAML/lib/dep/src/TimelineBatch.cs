@@ -32,7 +32,6 @@ internal sealed partial class TimelineHost {
             var range=Sub(menu,surface.HasRange?B(43)+"  "+surface.FromTime+"–"+surface.ToTime+" ms":Word(4)+" × "+Group(b).Count());
             var create=Sub(range,B(0));
             add(create,1,"loop");add(create,2,"if");add(create,3,"pro");add(create,4,"block");add(create,5,"extract");
-            Entry(create,B(7),delegate{},false);
             var batch=Sub(range,B(8));
             add(batch,9,"speed");add(batch,10,"ratio");add(batch,11,"total");add(batch,12,"shift");
             var holdMenu=Sub(batch,B(11)+" ±");

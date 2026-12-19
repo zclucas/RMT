@@ -11,8 +11,6 @@
 
 
     _OnHotkey(key) {
-        if IsObject(this._tlRecording)
-            return
         ; 去掉 ~ / $ 前缀后再比较（$ 用于防止 Send 再次触发自身热键）
         rawKey := key
         key := LTrim(key, "~$")
@@ -53,7 +51,7 @@
                 return
             }
         }
-        if IsObject(this._tlRun)
+        if this._tlVisible && this.DebugItemID
             return
         if (key == "Delete") {
             this.OnDeleteCmd()
@@ -95,8 +93,6 @@
     }
 
     OnSoftKey(key, isDown) {
-        if IsObject(this._tlRecording)
-            return
         if (!isDown)
             return
 
@@ -104,7 +100,7 @@
             this.MenuHandler(this._ContinueLabel())
         if (StrLower(key) == StrLower(this._GetStepIntoHotkey()))
             this.MenuHandler(this._StepIntoLabel())
-        if (key == "delete" && !IsObject(this._tlRun)) {
+        if (key == "delete" && !(this._tlVisible && this.DebugItemID)) {
             try {
                 focusedHwnd := DllCall("GetFocus", "Ptr")
                 if (focusedHwnd = this.MacroTreeViewCon.hwnd)
@@ -488,8 +484,6 @@
     }
 
     _OnTreePreviewKeyDown(state, ctrl, event) {
-        if IsObject(this._tlRecording)
-            return
         if (this.EditModeCon.Value != 1)
             return
         if (this._sideMode && !this._sideActive) {

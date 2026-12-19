@@ -74,6 +74,12 @@ public partial class AhkWpfEngine
     readonly System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<Action<ImageSource>>> iconWaiters =
         new System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<Action<ImageSource>>>(StringComparer.OrdinalIgnoreCase);
 
+    void RequestTimelineIcon(string key, Action<ImageSource> apply)
+    {
+        string path;
+        if (rowIcons.TryGetValue(key, out path)) RequestIconSource(path, apply);
+    }
+
     void RequestMacroIcon(Image icon, string path)
     {
         RequestIconSource(path, source => icon.Source = source);
@@ -403,9 +409,12 @@ public partial class AhkWpfEngine
         var text = new TextBlock { Name = "Txt_" + id, Text = label,
             VerticalAlignment = VerticalAlignment.Center, FontFamily = font };
         text.SetResourceReference(TextBlock.ForegroundProperty, "TextMain");
-        text.SetBinding(TextBlock.FontSizeProperty, new System.Windows.Data.Binding("FontSize") {
-            RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.FindAncestor, typeof(ListBox), 1)
-        });
+        // 预取卡片尚未挂到视觉树。直接绑定编辑器列表，避免离屏行沿用默认字号。
+        var tree = win.FindName("MacroTree") as ListBox;
+        var size = new System.Windows.Data.Binding("FontSize");
+        if (tree != null) size.Source = tree;
+        else size.RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.FindAncestor, typeof(ListBox), 1);
+        text.SetBinding(TextBlock.FontSizeProperty, size);
         panel.Children.Add(text);
     }
 
@@ -2429,7 +2438,7 @@ public partial class AhkWpfEngine
                 }
                 else if (parts[1].StartsWith("TL_", StringComparison.Ordinal) && ctrl is Border && parts.Length > 2)
                 {
-                    TimelineHost.Dispatch((Border)ctrl, parts[1], parts[2],
+                    TimelineHost.Dispatch((Border)ctrl, parts[1], parts[2], RequestTimelineIcon,
                         value => SendToAhkAsync("EVENT|" + winId + "|MacroTimeline|TimelinePick|" + BridgeUtil.LengthPrefix(value)));
                     var timeline=((Border)ctrl).Child as TimelineHost;
                     if(timeline!=null && parts[1]=="TL_RESET")

@@ -9,7 +9,7 @@
         if (!RmtDialog.Confirm(GetLang("即将开始调试，宏会真实执行（键鼠会被操作）。继续吗？"), GetLang("开始调试")))
             return
         this._debugStartConfirmed := true
-        if IsObject(this._tlRecording) || this._closed
+        if this._closed
             return
         if (job.kind == "continue")
             this.ContinueRun()
@@ -21,8 +21,6 @@
 
     ; 重置调试状态（清空位置/→标记 + 清空步入栈 + 关闭拦截钩子 + 清控制标志）
     ResetDebugState() {
-        this._tlSliceRun := "", this._tlRemaining := ""
-        this._TLDFinish()
         this.DebugItemID := 0
         this.ClearCurrentPosition()
         if (IsObject(this.DebugStack))
@@ -35,9 +33,7 @@
     }
 
     ; 同步工具栏调试态：running = 正在逐条执行；paused = 停在某条上等下一步。
-    _SyncDebugIndicator(state := "",force:=false) {
-        if !force && this._tlDriving && IsObject(this._tlRun)
-            return
+    _SyncDebugIndicator(state := "") {
         if (state!="" && this._tlVisible && IsObject(this.ui))
             this.ui.Update("MacroTimeline","TL_CANCEL","1")
         if (IsObject(this._debugToolbar))
@@ -46,9 +42,7 @@
 
     ; 标记当前位置（纯指针：只改节点字段 + Cur_ 图标可见性，绝不写文本，解 G1）
     MarkCurrentPosition(itemID,force:=false) {
-        if !force && this._tlDriving {
-            if this._tlVisible && !this._sideMode
-                return
+        if !force && this._debugDriving {
             ; 连续推进只按帧显示位置，暂停时强制补上最终落点。
             if this.HasOwnProp("_lastDebugPaint") && A_TickCount - this._lastDebugPaint < 32
                 return
@@ -106,8 +100,6 @@
         this.MarkCurrentPosition(itemID)
         ; 停下等下一步 = 已暂停（区别于「正在逐条跑」）
         this._SyncDebugIndicator("paused")
-        if IsObject(this._tlRun) && !this._tlDriving
-            this._tlRun.Pause(this._tlRun.Now())
     }
 
     ; 节点文本：去 →/▶/⭐（保留 🚫/⎖，供 _IsSkippable 判定）
@@ -440,19 +432,33 @@
     ; 「继续」(F5)：到下一断点；无断点 → 跑到宏结束（IDE 语义，删去旧 F7 的零断点早退）。
     ; F1：起始/上次停留节点即使本身是断点，也先执行一步 —— 否则连按会在同一断点原地复停。
     ; 走步入引擎逐条执行；maxSteps 兜底防止异常宏卡死。
-    ContinueRun() => this._TLDDrive("_ContinueSteps")
-    StepOut() => this._TLDDrive("_LeaveSteps")
+    _DriveDebugSteps(method,args*) {
+        if this._debugDriving
+            return
+        this._debugDriving := true
+        try this.%method%(args*)
+        finally {
+            this._debugDriving := false
+            if this.DebugItemID && !this._closed {
+                this.MarkCurrentPosition(this.DebugItemID,true)
+                this._SyncDebugIndicator("paused")
+            }
+        }
+    }
+
+    ContinueRun() => this._DriveDebugSteps("_ContinueSteps")
+    StepOut() => this._DriveDebugSteps("_LeaveSteps")
     RunToCursor(target:=0,occurrence:=1,skipCurrent:=false) {
         if !this.DebugItemID && !this._debugStartConfirmed && this._tlVisible && !this._sideMode {
             this._pendingDebugStart := {kind:"target",id:target ? target : this.CurItemID}
             SetTimer(this._debugStartTimer,-1)
             return
         }
-        this._TLDDrive("_TargetSteps",target,occurrence,skipCurrent)
+        this._DriveDebugSteps("_TargetSteps",target,occurrence,skipCurrent)
     }
 
     _ContinueSteps() {
-        if IsObject(this._tlRecording) || this._closed
+        if this._closed
             return
         tableItem := MySoftData.SpecialTableItem
         if (tableItem.Items.Length >= 1 && tableItem.Items[1].ColorState != 0)
@@ -668,7 +674,6 @@
 
     ; 断点变更：刷新本地缓存 + 通知宿主写回（侧栏宿主 → _WriteSideTreeBreakpoints）
     _NotifyBpChanged() {
-        this._TLDMeta()
         bpStr := this.GetTreeBreakpoints()
         this._bpStr := bpStr
         if (IsObject(this.OnBpChanged))
@@ -684,7 +689,7 @@
             SetTimer(this._debugStartTimer,-1)
             return
         }
-        if IsObject(this._tlRecording) || this._closed
+        if this._closed
             return
         tableItem := MySoftData.SpecialTableItem
         if (tableItem.Items.Length >= 1 && tableItem.Items[1].ColorState != 0)
@@ -744,25 +749,12 @@
                 ; 宏操作插入的指令没有对应树节点，作为一条指令完整执行。
                 hook.active := into && command != "宏操作"
             }
-            if IsObject(this._tlSliceRun) {
-                CurLangCMD := GetLangMacro(this._tlSliceRun.rows[this._tlSliceRun.i].raw,2)
-                hook.active := false
-            } else if this._tlRemaining!="" {
-                CurLangCMD := GetLangMacro(this._tlRemaining,2)
-                this._tlRemaining := ""
-            }
-            ms := ""
-            if command=="间隔" && RegExMatch(CurLangCMD,"^[^_]+_(\d+)$",&wait)
-                ms := Integer(wait[1])
-            this._TLDBegin(this.DebugItemID,GetCommandKey(command),ms)
             ok := RunEditorMacroPreview(CurLangCMD, true, this.WindowBindingContext)
-            this._TLDEnd(ok,hook)
             if (!ok || !this.DebugItemID) {
                 this.ResetDebugState()
                 return
             }
         } catch as e {
-            this._TLDEnd(false)
             ; 兜底契约：异常即关钩子 + 清标志 + 退出调试（宁可退出，绝不继续不一致状态）
             try RMTLogUi("调试", "单步执行异常，已退出调试: " e.Message, RMT_LV_WARN)
             this._ClearFlags()
@@ -793,8 +785,6 @@
 
     ; 推进到下一个可执行位置；同级耗尽时结算栈顶帧（栈空则结束）
     AdvanceToNext() {
-        if IsObject(this._tlSliceRun)
-            return this._TLDAdvance()
         ; V1：当前节点已被删除（死 id）时 GetNext 会误判「体末」→ 显式判死退出
         try {
             if (this.MacroTreeViewCon.GetText(this.DebugItemID) == "") {

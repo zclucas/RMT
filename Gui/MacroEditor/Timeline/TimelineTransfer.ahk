@@ -17,6 +17,32 @@
         return this._TLDuration(p,b,fixed ? low : low "~" high)
     }
 
+    _TLOpenWaitEditor(job,id,revision,cursor) {
+        if !job.index.Has(id) || !job.order.Has(id) || job.index[id].kind!="gap"
+            this._TLFail()
+        if this.MacroTreeViewCon.nodes.Has(id)
+            return this._ApplyTimelinePick([revision,id,"",2])
+
+        ; 生命周期等虚拟节点没有逻辑树卡片，仍使用同一个间隔编辑器。
+        form := IntervalGui()
+        form.OwnerHwnd := MainSoftData.IsModalSubGui ? this.Hwnd() : ""
+        form.SureBtnAction := (raw) => SetTimer(ObjBindMethod(this,"_TLEdit",
+            ["E",revision,"waitCommand",id,0,0,1,0,cursor,raw]),-1)
+        this._ShowDiagnosticSubGui(form,GetCmdStr(job.index[id].raw))
+    }
+
+    _TLSetWaitCommand(job,id,raw) {
+        if !job.order.Has(id) || !job.index.Has(id) || job.index[id].kind!="gap"
+            this._TLFail()
+        commands := SplitMacro(raw)
+        if commands.Length!=1 || GetCommandKey(StrSplit(commands[1],"_",,2)[1])!="间隔"
+            this._TLFail()
+        pos := job.order[id], p := this._TLBase(job,"waitCommand")
+        p.out[pos] := commands[1]
+        p.picks.Push(pos)
+        return p
+    }
+
     _TLParameter(j,op,id,a,z) {
         b := j.index[id], i := j.order[id]
         p := this._TLBase(j,op)
@@ -44,7 +70,7 @@
                 p.out[i-1] := this._TLDuration(p,j.source[i-1],j.source[i-1].hold+delta)
             }
             p.out[i] := this._TLRangeRaw(p,b,lo,hi,op=="fixed")
-            p.focus := {start:b.start+delta,finish:b.start+delta+lo+Round((hi-lo)*this._tlBasis/2)}
+            p.focus := {start:b.start+delta,finish:b.start+delta+lo+Round((hi-lo)/2)}
         }
         p.picks.Push(i)
         return p

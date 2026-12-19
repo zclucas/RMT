@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Input;
 
@@ -12,7 +13,7 @@ internal sealed class TimelinePath {
     internal bool ReadOnly;
     internal int Unknown;
     internal long Duration;
-    internal List<Tuple<long,long,string>> Blocks=new List<Tuple<long,long,string>>();
+    internal List<Tuple<long,long,string,string>> Blocks=new List<Tuple<long,long,string,string>>();
     // Separate overlapping holds without allocating one model per iteration.
     internal IEnumerable<TimelinePath> Tracks(){
         var rows=new List<TimelinePath>();
@@ -20,7 +21,7 @@ internal sealed class TimelinePath {
             var lane=rows.FirstOrDefault(r=>r.Blocks.Last().Item2<=block.Item1);
             if(lane==null){
                 lane=(TimelinePath)MemberwiseClone();
-                lane.Blocks=new List<Tuple<long,long,string>>();
+                lane.Blocks=new List<Tuple<long,long,string,string>>();
                 rows.Add(lane);
             }
             lane.Blocks.Add(block);
@@ -33,18 +34,19 @@ internal sealed partial class TimelineHost {
     string scope="r",caption;
     internal readonly List<Tuple<string,long,string>> Ancestors=new List<Tuple<string,long,string>>();
     internal bool ReadOnly;
-    long minimum,maximum,parallel,rounds,hookTime;
-    bool hooks;
-    int basis;
+    long minimum,maximum;
+    internal bool Life;
+    bool showCalls;
+    Button calls;
+    bool IsLifecycleMain(TimelineItem b){return Life && b.Mark=="main";}
+    bool IsCall(TimelineItem b){return b.Mark=="call" || b.Mark=="trigger";}
+    internal bool CanExpand(TimelineItem b){return b.Paths.Count>0 && (!IsCall(b)||showCalls);}
     string[] pathWords;
-    Button home,mode;
+    Button home;
+    readonly TextBlock scopeTitle=new TextBlock{TextTrimming=TextTrimming.CharacterEllipsis};
     readonly HashSet<string> filtered=new HashSet<string>();
     internal readonly HashSet<string> OpenPaths=new HashSet<string>();
-    sealed class RowState {
-        internal List<TimelineRow> Keys,Auto;
-        internal bool Keyed;
-    }
-    readonly Dictionary<string,RowState> states=new Dictionary<string,RowState>();
+    readonly Dictionary<string,List<TimelineRow>> states=new Dictionary<string,List<TimelineRow>>();
     internal string P(int n){return pathWords[n];}
     internal string ParentPath {get{int i=scope.LastIndexOf('.');return i<0?"":scope.Substring(0,i);}}
     void ReadScope(string[] h){
@@ -54,19 +56,19 @@ internal sealed partial class TimelineHost {
             var a=raw.Split(',');
             Ancestors.Add(Tuple.Create(a[0],long.Parse(a[1]),Decode(a[2])));
         }
-        if(scope!=route[0]){
-            states[scope]=new RowState{Keys=keyRows,Auto=autoRows,Keyed=ByKey};
+        bool life=h[130]!="";
+        if(scope!=route[0] || life!=Life){
+            states[Life?"life":scope]=autoRows;
             scope=route[0];
-            RowState state;
-            if(!states.TryGetValue(scope,out state))state=new RowState{Keys=new List<TimelineRow>(),Auto=new List<TimelineRow>()};
-            keyRows=state.Keys;autoRows=state.Auto;ByKey=state.Keyed;
-            Template="";UpdateTools();Scroll(0,0);
+            Life=life;
+            if(!states.TryGetValue(Life?"life":scope,out autoRows))autoRows=new List<TimelineRow>();
+            Scroll(0,0);
         }
-        caption=Decode(h[123]);minimum=long.Parse(h[124]);maximum=long.Parse(h[125]);parallel=long.Parse(h[126]);
-        basis=int.Parse(h[127]);ReadOnly=h[128]=="1";rounds=long.Parse(h[129]);hooks=h[130]=="1";hookTime=long.Parse(h[131]);
-        pathWords=h.Skip(132).Select(Decode).ToArray();
-        home.Content=(ParentPath==""?"":"↰ ")+caption.Split('›').Last().Trim()+" ▾";
-        home.ToolTip=caption;mode.Content="≈ "+P(basis)+" ▾";mode.ToolTip=Word(19)+"  "+floats;
+        caption=Decode(h[123]);minimum=long.Parse(h[124]);maximum=long.Parse(h[125]);
+        ReadOnly=h[128]=="1";
+        scopeTitle.Text=Life?Word(21):(ParentPath==""?"":"↰ ")+caption.Split('›').Last().Trim();
+        home.ToolTip=Life?Word(21):caption;
+        System.Windows.Automation.AutomationProperties.SetName(home,Life?Word(21):caption);
     }
     void ReadPaths(TimelineItem b,string[] f){
         b.Low=long.Parse(f[16]);b.High=long.Parse(f[17]);
@@ -85,26 +87,49 @@ internal sealed partial class TimelineHost {
             var path=new TimelinePath{Owner=b,Path=fields[0],Caption=Decode(fields[1]),Duration=long.Parse(fields[2]),ReadOnly=fields[3]=="1",Unknown=int.Parse(fields[4])};
             foreach(var text in fields.Skip(5)){
                 var a=text.Split(':');
-                path.Blocks.Add(Tuple.Create(long.Parse(a[0]),long.Parse(a[1]),Decode(a[2])));
+                path.Blocks.Add(Tuple.Create(long.Parse(a[0]),long.Parse(a[1]),Decode(a[2]),a.Length>3?a[3]:""));
             }
             b.Paths.Add(path);
         }
     }
     void ScopeTools(Panel panel){
-        home=Tool("","",Navigation);home.MaxWidth=150;panel.Children.Add(home);
-        mode=Tool("","",delegate{
-            var popup=new ContextMenu();
-            for(int i=0;i<3;i++){
-                int index=i;
-                Entry(popup,P(i),delegate{Request("basis","",index,0,0,"");},true,i==basis);
-            }
-            popup.IsOpen=true;
-        });
-        panel.Children.Add(mode);
+        var title=new DockPanel();
+        var arrow=new TextBlock{Text=" ▾"};
+        DockPanel.SetDock(arrow,Dock.Right);
+        title.Children.Add(arrow);
+        title.Children.Add(scopeTitle);
+        home=Tool(title,"",Navigation);
+        home.Width=120;
+        scopeTitle.MaxWidth=90;
+        panel.Children.Add(home);
     }
     internal void Navigate(string path,long round=1){if(path!="")Request("navigate","",round,0,0,path);}
     void Navigation(){
-        var popup=new ContextMenu();
+        var popup=ScopeMenu();
+        popup.IsOpen=true;
+    }
+    ContextMenu ScopeMenu(){
+        var popup=new ContextMenu{PlacementTarget=home,Placement=PlacementMode.Bottom,VerticalOffset=2,
+            MinWidth=Math.Max(104,home.ActualWidth),Padding=new Thickness(0),FontSize=home.FontSize,
+            Background=TryFindResource("BgColor") as Brush??Brushes.White,
+            Foreground=TryFindResource("TextMain") as Brush??Brushes.Black,
+            BorderBrush=TryFindResource("ControlBorder") as Brush??Brushes.LightGray};
+        var frame=TryFindResource("RmtTimelineMenu") as ControlTemplate;
+        var itemTemplate=TryFindResource("RmtTimelineMenuItem") as ControlTemplate;
+        if(frame!=null)popup.Template=frame;
+        popup.Resources["MainButtonHoverBg"]=TryFindResource("MainButtonHoverBg") as Brush??Brushes.AliceBlue;
+        Action<string,Action,bool> add=(text,run,selected)=>{
+            if(popup.Items.Count>0){
+                var line=new FrameworkElementFactory(typeof(Border));
+                line.SetValue(Border.BackgroundProperty,popup.BorderBrush);
+                popup.Items.Add(new Separator{Height=1,Margin=new Thickness(2,1,2,1),
+                    Template=new ControlTemplate(typeof(Separator)){VisualTree=line}});
+            }
+            Entry(popup,text,run,true,selected);
+            var item=(MenuItem)popup.Items[popup.Items.Count-1];
+            if(itemTemplate!=null)item.Template=itemTemplate;
+            item.Foreground=popup.Foreground;
+        };
         string path="r";
         var parts=scope.Split('.');
         int i=0;
@@ -112,89 +137,73 @@ internal sealed partial class TimelineHost {
             if(i>=parts.Length)break;
             if(i>0)path+="."+parts[i];
             string dest=path;
-            Entry(popup,title.Trim(),delegate{Navigate(dest);},path!=scope,path==scope);
+            add(title.Trim(),delegate{if(dest!=scope)Navigate(dest);else if(Life)Request("life","",0,0,0,"");},path==scope && !Life);
             i++;
         }
-        Entry(popup,P(10),delegate{Request("refresh","",0,0,0,"");});
-        if(scope=="r"){
-            Entry(popup,Word(20),delegate{ToggleAll("trigger");});
-            Entry(popup,Word(21),delegate{Request("hooks","",0,0,0,"");},true,hooks);
-            Entry(popup,Word(23),delegate{Number(Word(23),rounds,n=>Request("rounds","",Math.Max(1,n),0,0,""));});
-            Entry(popup,P(24),delegate{Request("rounds","",0,0,0,"");});
-        }
-        Entry(popup,Word(22),delegate{ToggleAll("");});
-        popup.IsOpen=true;
+        if(scope=="r")add(Word(21),delegate{Request("life","",0,0,0,"");},Life);
+        return popup;
     }
     string Summary(){
         string s=minimum!=maximum?"   ["+minimum+"–"+maximum+" ms]":"";
-        if(parallel>0)s+="   "+Word(20)+" "+Math.Max(total,parallel)+" ms";
-        if(rounds!=1 || hooks)s+="   ×"+rounds+" → "+((decimal)total*rounds+hookTime)+" ms";
         return s;
     }
-    void ToggleAll(string filter){
-        var all=items.Where(b=>b.Paths.Count>0&&(filter==""||b.Mark==filter)).Select(b=>b.Paths[0].Path).ToList();
-        if(all.All(OpenPaths.Contains))OpenPaths.ExceptWith(all);else OpenPaths.UnionWith(all);
+    void SetExpansion(bool open){
+        filtered.Clear();OpenPaths.Clear();
+        if(open)foreach(var b in items)if(CanExpand(b))OpenPaths.Add(b.Paths[0].Path);
         Rebuild(false);
     }
+    Button FoldTool(string glyph,string tip,Action run){
+        var button=new Button{Content=glyph,ToolTip=tip,FontFamily=new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
+            Width=31,Height=31,FontSize=14,Margin=new Thickness(2,0,2,0),Cursor=Cursors.Hand};
+        button.SetResourceReference(StyleProperty,"RmtFoldToolBtn");
+        System.Windows.Automation.AutomationProperties.SetName(button,tip);
+        button.Click+=delegate{run();};
+        return button;
+    }
+    static void SetFoldState(Button button,bool active){
+        button.Tag=active?"DebugToolbarOpen":"";
+        button.SetResourceReference(Control.ForegroundProperty,active?"ActionText":"TextMain");
+    }
+    void ViewTools(Panel strip){
+        strip.Children.Add(FoldTool("\uE740",P(10),delegate{SetExpansion(true);}));
+        strip.Children.Add(FoldTool("\uE73F",P(24),delegate{SetExpansion(false);}));
+        Button adaptiveTool=null;
+        adaptiveTool=FoldTool("\uE9A6",Word(6)+"  ·  > 1000 ms → 100 ms",delegate{
+            int segment;
+            long time=Time(Left,out segment);
+            adaptive=!adaptive;
+            SetFoldState(adaptiveTool,adaptive);
+            LayoutTracks();
+            Scroll(At(time,segment),TopOffset);
+        });
+        SetFoldState(adaptiveTool,adaptive);
+        strip.Children.Add(adaptiveTool);
+        calls=FoldTool("\uEF90",Word(20),delegate{
+            showCalls=!showCalls;
+            SetFoldState(calls,showCalls);
+            foreach(var b in items)if(IsCall(b)&&b.Paths.Count>0){
+                if(showCalls)OpenPaths.Add(b.Paths[0].Path);
+                else OpenPaths.Remove(b.Paths[0].Path);
+            }
+            Rebuild(false);
+        });
+        strip.Children.Add(calls);
+    }
     internal void Expand(TimelineItem b,bool toggle=true){
-        if(b.Paths.Count==0)return;
+        if(!CanExpand(b))return;
         var key=b.Paths[0].Path;
         if(!OpenPaths.Add(key)&&toggle)OpenPaths.Remove(key);
         Rebuild(false);
     }
     void InsertPaths(TimelineRow row){
         foreach(var b in row.Blocks){
-            if(b.Paths.Count==0 || !OpenPaths.Contains(b.Paths[0].Path))continue;
+            if(!CanExpand(b) || !OpenPaths.Contains(b.Paths[0].Path))continue;
             var visible=filtered.Contains(b.Paths[0].Path)?b.Paths.Skip(b.Choice-1).Take(1):b.Paths;
             foreach(var path in visible.SelectMany(p=>p.Tracks())){
                 var sub=new TimelineRow{Path=path,Locked=true,Kind="path",Key=path.Caption};
                 VisibleRows.Add(sub);Lanes.Add(sub.Blocks);
             }
         }
-    }
-    internal void PathMenu(ContextMenu popup,TimelineItem b){
-        Action<string,long> param=(op,n)=>Request(op,b.Id,0,n,0,"");
-        Action<string,long> view=(key,n)=>Request("view",b.Id,n,0,0,key);
-        if(!ReadOnly && b.Kind!="disabled")
-            Entry(popup,P(4)+" · "+P(22),delegate{view("fail",0);},true,b.Mark=="error");
-        if(b.Mark=="random"){
-            Entry(popup,P(0),delegate{Number(P(0),b.Low,n=>param("lower",n));},!ReadOnly);
-            Entry(popup,P(2),delegate{Number(P(2),b.High,n=>param("upper",n));},!ReadOnly);
-        }
-        if(b.Mark=="variable" || b.Mark=="search" || b.Mark=="loop" || b.Mark=="call"){
-            if(b.Mark=="variable"||b.Mark=="search")
-                Entry(popup,P(4)+" (ms)",delegate{Number(P(4),b.Extra,n=>view("v",n));});
-            if(b.Mark!="variable")
-                Entry(popup,P(4)+" · "+P(8),delegate{Number(P(8),1,n=>view("n",n));});
-            if(b.Mark=="loop")
-                Entry(popup,Word(22)+" · 1 2 1",delegate{Prompt(Word(22),"1 2 1",s=>view("seq:"+s,0));});
-            Entry(popup,P(5),delegate{view("clear",0);});
-        }
-        if(b.Mark=="random"||b.Mark=="variable")
-            Entry(popup,P(3),delegate{Number(P(3),b.End-b.Start,n=>param("fixed",n));},!ReadOnly);
-        if((b.Mark=="call" || b.Mark=="trigger" || b.Mark=="missing") && !ReadOnly){
-            Entry(popup,Word(7)+" · "+P(10),delegate{Request("refresh","",0,0,0,"");});
-            Entry(popup,"↗ "+b.Label,delegate{Request("target",b.Id,0,0,0,"");});
-        }
-        if(b.Paths.Count==0)return;
-        Entry(popup,P(9),delegate{Expand(b);},true,OpenPaths.Contains(b.Paths[0].Path));
-        if(b.Paths.Count>1)Entry(popup,T(19),delegate{filtered.Remove(b.Paths[0].Path);Expand(b,false);});
-        int i=0;
-        foreach(var path in b.Paths){
-            int index=++i;
-            var dest=path;
-            Entry(popup,"↳ "+path.Caption+"   "+path.Duration+" ms"+(path.Unknown>0?" + ?":""),delegate{Navigate(dest.Path);});
-            if(b.Paths.Count>1)Entry(popup,Word(22)+" · "+path.Caption,delegate{filtered.Add(b.Paths[0].Path);OpenPaths.Add(b.Paths[0].Path);view("p",index);},true,index==b.Choice);
-        }
-        if(ReadOnly || Locked(b))return;
-        if(b.Retry>=0)Entry(popup,P(6),delegate{Number(P(6),b.Retry,n=>param("retry",n));});
-        if(b.Timeout>=0)Entry(popup,P(7),delegate{Number(P(7),b.Timeout,n=>param("timeout",n));});
-        if(b.Mark=="call")Entry(popup,P(18),delegate{Number(P(18),b.Cycles,n=>param("times",n));});
-        if(b.Mark=="call"||b.Mark=="loop")Entry(popup,P(14),delegate{Request("local",b.Id,0,0,0,"");});
-        if(b.Mark=="loop")Entry(popup,P(14)+" · "+P(23),delegate{Number(P(23),1,n=>Request("isolate",b.Id,n,0,0,""));});
-        if(b.Paths.Count>1)Entry(popup,P(13),delegate{Request("align",b.Id,0,0,0,"");});
-        Entry(popup,P(19),delegate{Number(P(19),100,n=>Request("before",b.Id,n,0,0,""));});
-        Entry(popup,P(20),delegate{Number(P(20),100,n=>Request("after",b.Id,n,0,0,""));});
     }
 }
 internal sealed partial class TimelineSurface {
@@ -204,12 +213,14 @@ internal sealed partial class TimelineSurface {
         var brush=owner.Mark=="trigger"?Brushes.MediumPurple:alternative?Brushes.SlateGray:accent;
         Text(dc,(path.ReadOnly?"↗ ":"↳ ")+path.Caption,5,y+Row/2,Label-8,ink);
         dc.PushClip(new RectangleGeometry(new Rect(Label,y,ActualWidth-Label,Row)));
-        double originX=owner.X+Offset+owner.Extra*host.Zoom+(owner.Boundary?88:0);
+        long originMs=owner.Start+owner.Extra;
+        double originX=host.At(originMs,owner.Segment)+Offset;
         if(owner.Lengths!=null){
             double pos=originX;
             int round=0;
             foreach(long length in owner.Lengths){
-                double width=length*host.Zoom;
+                originMs+=length;
+                double width=host.Project(originMs,false)+Offset-pos;
                 dc.PushOpacity(round==0?1:.60);
                 dc.DrawRectangle(brush,null,new Rect(pos,y+3,Math.Max(1,width-1),Row-6));
                 dc.Pop();
@@ -218,21 +229,24 @@ internal sealed partial class TimelineSurface {
             }
             dc.Pop();return;
         }
-        double step=path.Duration*host.Zoom;
-        long stride=step<3&&step>0?(long)Math.Ceiling(3/step):1;
-        long first=step>0?Math.Max(0,(long)((Label-originX)/step)):0;
-        long count=step<=0?Math.Min(owner.Cycles,1):owner.Cycles;
+        long first=path.Duration>0?Math.Max(0,((long)host.Inverse(host.Left)-originMs)/path.Duration):0;
+        long count=path.Duration<=0?Math.Min(owner.Cycles,1):owner.Cycles;
+        long stride=1;
         for(long k=first;k<count;k+=stride){
-            double x=originX+k*step;
+            long at=originMs+k*path.Duration;
+            double x=host.At(at,owner.Segment)+Offset;
             if(x>ActualWidth)break;
+            double step=host.Project(at+path.Duration,false)+Offset-x;
+            stride=step<3 && path.Duration>0?Math.Max(1,(long)((host.Inverse(x-Offset+3)-originMs)/path.Duration)-k):1;
             dc.PushOpacity(k==0?.18:.08);
             dc.DrawRectangle(brush,null,new Rect(x,y+1,Math.Max(3,step-1),Row-2));dc.Pop();
             dc.PushOpacity(k==0?1:.55);
             foreach(var item in path.Blocks){
-                double left=x+item.Item1*host.Zoom,w=Math.Max(3,(item.Item2-item.Item1)*host.Zoom);
+                double left=Offset+host.At(at+item.Item1,owner.Segment);
+                double w=Math.Max(3,Offset+host.Project(at+item.Item2,false)-left);
                 if(left+w<Label||left>ActualWidth)continue;
                 dc.DrawRoundedRectangle(brush,null,new Rect(left,y+4,w,Row-8),2,2);
-                Text(dc,item.Item3,left+3,y+Row/2,w-5,Brushes.White);
+                CommandFace(dc,new Rect(left,y+4,w,Row-8),item.Item4,item.Item3);
             }
             if(step>48 && owner.Cycles>1){
                 dc.DrawRectangle(Brushes.SlateGray,null,new Rect(x+step-32,y+5,30,Row-10));
@@ -241,22 +255,28 @@ internal sealed partial class TimelineSurface {
             dc.Pop();
         }
         foreach(var pause in owner.Pauses){
-            var rect=new Rect(originX+pause.Item1*host.Zoom,y+2,Math.Max(1,(pause.Item2-pause.Item1)*host.Zoom),Row-4);
+            double start=host.At(originMs+pause.Item1,owner.Segment);
+            var rect=new Rect(Offset+start,y+2,Math.Max(1,host.Project(originMs+pause.Item2,false)-start),Row-4);
             dc.DrawRectangle(Brushes.DimGray,null,rect);
             Text(dc,"Ⅱ",rect.Left+2,y+Row/2,rect.Width-2,Brushes.White);
         }
         dc.Pop();
     }
     void DrawRange(DrawingContext dc,TimelineItem b,Rect rect){
-        double lo=b.X+Offset+b.Low*host.Zoom,hi=b.X+Offset+b.High*host.Zoom;
-        var pen=new Pen(Brushes.White,1);
-        dc.PushClip(new RectangleGeometry(rect));
+        double lo=host.At(b.Start+b.Low,b.Segment)+Offset,hi=host.At(b.Start+b.High,b.Segment)+Offset;
+        var random=Rect.Intersect(rect,new Rect(lo,rect.Top,Math.Max(0,hi-lo),rect.Height));
+        if(random.IsEmpty || random.Width<=0)return;
+        dc.PushClip(new RectangleGeometry(random));
+        dc.PushOpacity(.28);
+        dc.DrawRectangle(accent,null,random);
+        dc.Pop();
         dc.PushOpacity(.42);
-        for(double x=Math.Max(lo,Label-rect.Height);x<Math.Min(ActualWidth,hi);x+=6)
+        var pen=new Pen(Brushes.White,1);
+        // Start before the boundary so the top-left corner is hatched as well.
+        double first=lo+Math.Floor((random.Left-rect.Height-lo)/6)*6;
+        for(double x=first;x<random.Right;x+=6)
             dc.DrawLine(pen,new Point(x,rect.Bottom),new Point(x+rect.Height,rect.Top));
         dc.Pop();
-        dc.DrawLine(pen,new Point(lo,rect.Top),new Point(lo,rect.Bottom));
-        dc.DrawLine(new Pen(accent,2),new Point(b.Right+Offset,rect.Top),new Point(b.Right+Offset,rect.Bottom));
         dc.Pop();
     }
     bool PathDown(Point p,MouseButton button,int clicks){
@@ -264,25 +284,36 @@ internal sealed partial class TimelineSurface {
         if(row!=null && row.Path!=null && button!=MouseButton.Middle){
             if(button==MouseButton.Left){
                 var path=row.Path;
-                long round=path.Duration==0?1:Math.Max(1,Math.Min(path.Owner.Cycles,1+(long)((p.X-Offset-path.Owner.X)/(host.Zoom*path.Duration))));
-                host.Navigate(path.Path,round);
+                long round=path.Duration==0?1:Math.Max(1,Math.Min(path.Owner.Cycles,1+(long)((host.Inverse(p.X-Offset)-path.Owner.Start-path.Owner.Extra)/path.Duration)));
+                if(!host.Life)host.Navigate(path.Path,round);
             }
             return true;
         }
         if(button!=MouseButton.Left || p.X<Label)return false;
         var b=AtPoint(p).FirstOrDefault();
         if(b==null)return false;
-        if(b.Paths.Count>0 && clicks==2){host.Navigate(b.Paths[b.Choice-1].Path);return true;}
-        if(b.Paths.Count>0 && p.X-Offset-b.X<19){host.Expand(b);return true;}
-        if(host.ReadOnly){host.Actions(b);return true;}
-        if(b.Paths.Count>0 && (b.Retry>=0 || b.Timeout>=0 || b.Mark=="call") && p.X-Offset>=Math.Max(b.Right,b.X+58)-9){
-            BeginBlock(b,p,clicks);return true;
+        if(host.Life && host.Locked(b)){
+            host.Pick(b,1);return true;
         }
+        if(b.Paths.Count>0){
+            Focus();last=p;
+            bool arrow=host.CanExpand(b) && p.X-Offset-b.X<19;
+            if(clicks==2){
+                if(!host.Life && !arrow)host.Navigate(b.Paths[b.Choice-1].Path);
+                return true;
+            }
+            if(arrow || host.ReadOnly || host.Locked(b)){
+                host.Pick(b,1);
+                if(arrow)host.Expand(b);
+            }else BeginBlock(b,p,clicks);
+            return true;
+        }
+        if(host.ReadOnly){host.Pick(b,1);return true;}
         return false;
     }
     bool RangeMove(Gesture g,double dx){
         var b=g.Block;
-        long delta=(long)Math.Round(dx/host.Zoom);
+        long delta=(long)Math.Round(host.Inverse(g.Down+dx-Offset))-g.Origin;
         if(g.Op=="move")return false;
         if(b.Mark=="random"){
             if(g.Op=="origin")g.A=Math.Max(0,Math.Min(b.Start+b.Low,b.Start+delta));
@@ -293,7 +324,7 @@ internal sealed partial class TimelineSurface {
         else if(g.Op=="retry")g.Z=Math.Max(0,b.Retry+delta);
         else if(g.Op=="display")g.Z=Math.Max(1,b.Display+delta);
         else if(g.Op=="timeout")g.Z=Math.Max(0,b.Timeout+delta);
-        else if(g.Op=="times")g.Z=Math.Max(0,b.Cycles+(long)Math.Round(dx/Math.Max(8,b.Paths[0].Duration*host.Zoom)));
+        else if(g.Op=="times")g.Z=Math.Max(0,b.Cycles+(long)Math.Round(delta/(double)Math.Max(1,b.Paths[0].Duration)));
         else return false;
         if(g.Op!="origin" && g.Op!="downEdge")g.A=b.Start;
         host.Edit(b,g.Op,g.A,g.Z,true);CursorLayer();return true;
@@ -332,7 +363,7 @@ internal sealed partial class TimelineSurface {
         if(path==null)return ms;
         seg=0;
         var b=path.Owner;
-        long local=Math.Max(0,(long)Math.Round((point.X-Offset-b.X-(b.Boundary?88:0))/host.Zoom)-b.Extra);
+        long local=Math.Max(0,ms-b.Start-b.Extra);
         if(b.Lengths!=null){
             foreach(long length in b.Lengths){
                 if(local<length)return local;
@@ -353,14 +384,15 @@ internal sealed partial class TimelineSurface {
         var b=proposed.Owner;
         int index=host.VisibleRows.FindIndex(r=>r.Path==proposed);
         if(index<0)return;
-        double start=b.X+Offset+(b.Boundary?88:0)+(b.Extra+dropMs)*host.Zoom;
-        double step=proposed.Duration*host.Zoom,width=Math.Max(3,dropDuration*host.Zoom);
-        long first=step>0?Math.Max(0,(long)((Label-width-start)/step)):0;
-        long stride=step>0?Math.Max(1,(long)Math.Ceiling(4/step)):1;
+        long start=b.Start+b.Extra+dropMs,period=proposed.Duration;
+        long first=period>0?Math.Max(0,((long)host.Inverse(host.Left)-dropDuration-start)/period):0;
         var color=drag!=null && drag.Level==2?Brushes.Firebrick:Brushes.DarkOrange;
-        for(long k=first;k<(step>0?b.Cycles:1);k+=stride){
-            double x=start+k*step;
+        for(long k=first;k<(period>0?b.Cycles:1);k++){
+            long t=start+k*period;
+            double x=host.At(t,b.Segment)+Offset;
             if(x>ActualWidth)break;
+            double width=Math.Max(3,host.Project(t+dropDuration,false)+Offset-x);
+            if(period>0)k=Math.Max(k,(long)((host.Inverse(x-Offset+4)-start)/period)-1);
             Shade(dc,new Rect(x,host.Header+index*Row-host.TopOffset+3,width,Row-6),color);
         }
     }

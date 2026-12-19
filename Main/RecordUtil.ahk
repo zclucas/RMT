@@ -395,7 +395,6 @@ OnStartRecordInner(*) {
         SyncRecordButtons(false)
         if (IsObject(MainSoftData.MacroEditGui))
             UIControls.RecordToggle.Value := false
-        TimelineCancelCapture()
         RMTErrorShow(err.Message, RMT_LV_WARN, "后台指令")
         return
     }
@@ -407,15 +406,6 @@ OnStartRecordInner(*) {
     MainSoftData.RecordHoldKeyMap := Map()
     MainSoftData.RecordInitialHoldMap := Map()
     MainSoftData.RecordKeyDebounce := Map()
-    r := TimelineCapture()
-    if IsObject(r) {
-        r.started := MainSoftData.RecordLastTime
-        loop 254 {
-            name := GetKeyName(Format("vk{:02X}",A_Index))
-            if name!="" && GetKeyState(name,"P")
-                MainSoftData.RecordInitialHoldMap[name] := true
-        }
-    }
     RecordAxisLastVal := Map()
 
     MainSoftData.IsTogStartRecord := true
@@ -527,12 +517,11 @@ RI_QueueMouseButtons(flags, wheelDelta, eventTime, x := "", y := "") {
 
 RI_DiscardStopClick(x, y, tick) {
     events := RI_eventQueue
-    targeted := IsObject(TimelineCapture())
     up := 0
     i := events.Length
     while (i >= 1) {
         e := events[i]
-        if (e["type"] = "move" || e["type"] = "snap" || targeted && e["type"]=="axis") {
+        if (e["type"] = "move" || e["type"] = "snap") {
             i--
             continue
         }
@@ -549,16 +538,7 @@ RI_DiscardStopClick(x, y, tick) {
             ; Stop 按钮所产生的尾部点击和紧挨其前的坐标采样不是回放内容。
             if (i > 1 && events[i - 1]["type"] = "snap" && events[i - 1]["t"] = e["t"])
                 i--
-            if targeted {
-                ; 点击过程中仍可能收到摇杆采样。
-                k := events.Length
-                while k>=i {
-                    if events[k]["type"]!="axis"
-                        events.RemoveAt(k)
-                    k--
-                }
-            } else
-                events.RemoveAt(i, events.Length - i + 1)
+            events.RemoveAt(i, events.Length - i + 1)
             return true
         }
         i--
@@ -566,119 +546,6 @@ RI_DiscardStopClick(x, y, tick) {
     return false
 }
 
-; 仅显式时间轴入口绑定一次录制；普通热键不读取时间轴游标。
-TimelineCapture() {
-    return MainSoftData.HasOwnProp("TimelineCapture") ? MainSoftData.TimelineCapture : ""
-}
-
-TimelineCancelCapture() {
-    r := TimelineCapture()
-    if IsObject(r) {
-        MainSoftData.TimelineCapture := ""
-        r.editor._TLRecordRelease(r)
-    }
-}
-
-TimelineStopEvents(events,r,hotkey) {
-    ; 在补松开前丢弃停止组合，防止补出的其他松开遮住触发键。
-    if hotkey {
-        triggers := GetRecordTriggerKeyMap()
-        i := events.Length
-        while i>0 {
-            item := events[i]
-            if item["type"]=="move" || item["type"]=="snap" || item["type"]=="axis" {
-                i--
-                continue
-            }
-            if !CheckIfDiscardCMD(triggers,GetLang("按键") "_" item["name"] "_" item["state"])
-                break
-            events.RemoveAt(i--)
-            if i && events[i]["type"]=="snap" && events[i]["t"]==item["t"]
-                events.RemoveAt(i--)
-        }
-    }
-    kept := [], held := Map()
-    r.initial := MainSoftData.RecordInitialHoldMap.Count
-    for item in events {
-        type := item["type"]
-        if type=="key" || type=="mouse" {
-            key := item["name"]
-            if MainSoftData.RecordInitialHoldMap.Has(key) {
-                if item["state"]==GetLang("松开")
-                    MainSoftData.RecordInitialHoldMap.Delete(key)
-                if kept.Length && kept[-1]["type"]=="snap" && kept[-1]["t"]==item["t"]
-                    kept.Pop()
-                continue
-            }
-            if item["state"]==GetLang("按下")
-                held[key] := true
-            else if held.Has(key)
-                held.Delete(key)
-            else {
-                if kept.Length && kept[-1]["type"]=="snap" && kept[-1]["t"]==item["t"]
-                    kept.Pop()
-                continue
-            }
-        } else if type=="axis" && !BackgroundRecorder.Active
-            r.axes[item["name"]] := item["value"]
-        kept.Push(item)
-    }
-    return kept
-}
-
-TimelineFinishCapture(r) {
-    global MainSoftData
-    ; 只有活跃状态的尾段属于动作。其余空白由预览中的独立选项处理。
-    bg := BackgroundRecorder.Active
-    held := bg ? BackgroundRecorder.Holds : MainSoftData.RecordHoldKeyMap
-    active := held.Count
-    for axis,v in r.axes
-        active := active || v!=0
-    raw := MainSoftData.RecordMacroStr
-    stop := Max(MainSoftData.RecordLastTime,r.stop)
-    if active && raw!="" {
-        raw .= GetLang("间隔") "_" (stop-MainSoftData.RecordLastTime) ","
-        MainSoftData.RecordLastTime := stop
-        if r.loosen {
-            if bg
-                BackgroundRecorder.ReleaseAll(&raw)
-            else {
-                for key in held {
-                    if MainSoftData.RecordInitialHoldMap.Has(key)
-                        continue
-                    joy := RegExMatch(key,"i)Joy|Btn|Axis|Dpad")
-                    raw .= GetLang(joy ? "手柄" : "按键") "_" (joy ? JoyInternalToShort(key) : key=="," ? GetLang("逗号") : key) "_" GetLang("松开") ","
-                }
-                for axis,v in r.axes
-                    if v!=0
-                        RecordJoyAxisSet(axis,0,stop,&raw)
-            }
-        }
-    }
-    r.elapsed := Max(0,stop-r.started)
-    r.activeTail := active && !r.loosen
-    return FilterMoveCmd(Trim(raw,","))
-}
-
-RecordConsumeStopped() {
-    global RI_eventQueue
-    try RecordConsumeRI()
-    catch as err {
-        if !IsObject(TimelineCapture())
-            throw err
-        RI_eventQueue := []
-        UIControls.ToolCheckRecord.Value := false
-        UIControls.RecordToggle.Value := false
-        SyncRecordButtons(false)
-        HideRecordCountdown()
-        HideRecordBorder()
-        TimelineCancelCapture()
-        RMTLogUi("时间轴",err.Message " " err.Line,RMT_LV_WARN)
-        RmtDialog.Info(GetLang("无法安全转换"),GetLang("录制完成"))
-        return false
-    }
-    return true
-}
 
 RecordConsumeRI() {
     global RI_eventQueue, MainSoftData
@@ -699,10 +566,6 @@ RecordConsumeRI() {
     }
 
     isBG := BackgroundRecorder.Active
-    r := TimelineCapture()
-    if IsObject(r)
-        events := TimelineStopEvents(events,r,!MainSoftData.IsTogEndRecord)
-
     ; 顺序消费队列，避免每条都从数组头删除并移动剩余记录。
     macroStr := MainSoftData.RecordMacroStr
     VarSetStrCapacity(&macroStr, StrLen(macroStr) + events.Length * 40)
@@ -789,20 +652,6 @@ OnFinishRecordMacro() {
     global RI_isActive, MainSoftData
     RI_isActive := false
     SyncRecordButtons(false)
-    r := TimelineCapture()
-    if IsObject(r) {
-        try {
-            raw := TimelineFinishCapture(r)
-            MainSoftData.TimelineCapture := ""
-            r.editor._TLRecordFinish(r,raw)
-        } catch as err {
-            MainSoftData.TimelineCapture := ""
-            r.editor._TLRecordRelease(r)
-            RMTLogUi("时间轴",err.Message " " err.Line,RMT_LV_WARN)
-            RmtDialog.Info(GetLang("无法安全转换"),GetLang("录制完成"))
-        }
-        return
-    }
     isBG := BackgroundRecorder.Active
     if (MainSoftData.RecordAutoLoosen && isBG) {
         macroStr := MainSoftData.RecordMacroStr
@@ -1058,11 +907,6 @@ SyncRecordButtons(on) {
 OnToolRecordMacro(isHotkey, stopClick := "") {
     global MainSoftData, MySoftData
 
-    editor := MainSoftData.MacroEditGui
-    if IsObject(editor) && editor.HasOwnProp("_tlRecording") && IsObject(editor._tlRecording) && !IsObject(TimelineCapture()) {
-        UIControls.ToolCheckRecord.Value := false
-        return
-    }
     if (isHotkey) {
         LastState := UIControls.ToolCheckRecord.Value
         UIControls.ToolCheckRecord.Value := !LastState
@@ -1082,13 +926,9 @@ OnToolRecordMacro(isHotkey, stopClick := "") {
         global RI_isActive, RI_eventQueue, CD_canceled
         wasCountingDown := IsSet(CD_canceled) && !CD_canceled && (IsSet(RecordCountdownGui) && RecordCountdownGui != "")
         RI_isActive := false
-        r := TimelineCapture()
-        if IsObject(r)
-            r.stop := IsObject(stopClick) ? stopClick.tick : RecordNow()
         if (IsObject(stopClick))
             RI_DiscardStopClick(stopClick.x, stopClick.y, stopClick.tick)
-        if (!wasCountingDown || !IsObject(r)) && !RecordConsumeStopped()
-            return
+        RecordConsumeRI()
         RI_eventQueue := []
         UIControls.ToolCheckRecord.Value := false
         HideRecordCountdown()
@@ -1096,8 +936,6 @@ OnToolRecordMacro(isHotkey, stopClick := "") {
         if (!wasCountingDown) {
             OnFinishRecordMacro()
         } else {
-            if IsObject(r)
-                return TimelineCancelCapture()
             MainSoftData.RecordMacroStr := ""
             MainSoftData.RecordHoldKeyMap := Map()
             MainSoftData.RecordInitialHoldMap := Map()
@@ -1114,10 +952,6 @@ OnForceEndRecord() {
     if (wasCountingDown) {
         HideRecordCountdown()
         SyncRecordButtons(false)
-        if IsObject(TimelineCapture()) {
-            UIControls.RecordToggle.Value := false
-            return TimelineCancelCapture()
-        }
         MainSoftData.RecordMacroStr := ""
         MainSoftData.RecordHoldKeyMap := Map()
         MainSoftData.RecordInitialHoldMap := Map()
@@ -1132,11 +966,7 @@ OnForceEndRecord() {
 
     RI_isActive := false
     MainSoftData.IsTogEndRecord := true
-    r := TimelineCapture()
-    if IsObject(r)
-        r.stop := RecordNow()
-    if !RecordConsumeStopped()
-        return
+    RecordConsumeRI()
     RI_eventQueue := []
     HideRecordCountdown()
     HideRecordBorder()

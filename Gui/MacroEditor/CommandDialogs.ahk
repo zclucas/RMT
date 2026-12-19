@@ -94,7 +94,8 @@
 
         ; 绑定打开时的编辑上下文，多开时互不干扰
         context := this.WindowBindingContext
-        subGui.SureBtnAction := (CommandStr, blockData := "") => this.OnSubGuiSureBtnClick(CommandStr, editType, itemId, context, blockData)
+        editorUi := this.ui
+        subGui.SureBtnAction := (CommandStr, blockData := "") => this.OnSubGuiSureBtnClick(CommandStr, editType, itemId, context, blockData, editorUi)
         if (subGui.HasOwnProp("WindowBindingContext"))
             subGui.WindowBindingContext := this.WindowBindingContext
 
@@ -120,14 +121,16 @@
     }
 
     ;确定子指令编辑器（editType/itemId 为打开时捕获的上下文，多开时互不干扰）
-    OnSubGuiSureBtnClick(CommandStr, editType := 1, itemId := 0, context := unset, blockData := "") {
+    OnSubGuiSureBtnClick(CommandStr, editType := 1, itemId := 0, context := unset, blockData := "", editorUi := unset) {
         ; 根级新增没有节点 ID，切换宏后也不能写到新宏。
         if (this._sideMode && IsSet(context) && !this._SameSideMacro(context))
             return
         if (!this._sideMode) {
-            style := WinGetStyle(this.Gui.Hwnd)
-            isVisible := (style & 0x10000000)  ; 0x10000000 = WS_VISIBLE
-            if (!isVisible)
+            ; 子窗口的确定事件可能晚于父窗口关闭，编辑器实例也可能已经打开了另一扇窗口。
+            if (this._closed || !IsObject(this.ui) || (IsSet(editorUi) && this.ui != editorUi))
+                return
+            hwnd := this.Hwnd()
+            if (!hwnd || !DllCall("user32\IsWindowVisible", "Ptr", hwnd, "Int"))
                 return
         }
 

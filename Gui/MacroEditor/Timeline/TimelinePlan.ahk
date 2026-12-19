@@ -53,6 +53,24 @@
             && (b.kind == "gap" || (b.identity != "" && (!b.pair || job.order.Has(b.pair))))
     }
 
+    _TLSwapBlocks(job,ids) {
+        items := StrSplit(ids,"+")
+        if items.Length!=2 || !job.index.Has(items[1]) || !job.index.Has(items[2])
+            this._TLFail()
+        first := job.index[items[1]], second := job.index[items[2]]
+        times := Map(), finish := 0
+        for b in [first,second] {
+            if !this._TLCan(job,b) || b.mark!="" || b.identity=="" || b.finish<=b.start || b.segment!=first.segment
+                this._TLFail()
+            start := b==first ? second.start : first.start
+            if start>0x1FFFFFFFFFFFFFFF-(b.finish-b.start)
+                this._TLFail()
+            end := start+(b.finish-b.start)
+            times[b.id] := {start:start,finish:end}, finish := Max(finish,end)
+        }
+        return this._TLPlan(job,"batch",ids,0,0,true,{times:times,limit:finish,cut:Max(first.finish,second.finish)})
+    }
+
     _TLFail(word := "无法安全转换") {
         throw ValueError(GetLang(word))
     }
@@ -427,6 +445,130 @@
             sub := b.HasOwnProp("sub") ? (up ? 1000-b.sub : b.sub) : 0
             keys .= Format("{:019}{:01}{:09}{:04}{:09}`n",t,priority,order,sub,p.events.Length)
         }
+    }
+
+    _TLCompactBounds(job,raw,&lo,&hi,&serial,writes:=0) {
+        serial := ""
+        if RegExMatch(raw,"^([^_0-9▶⭐🚫|]+)_([0-9]{1,10})(?:~([0-9]{1,10}))?$",&m) && GetCommandKey(m[1])=="间隔" {
+            lo := Integer(m[2]), hi := m[3]!="" ? Integer(m[3]) : lo
+            return lo<=hi && hi<=2147483647
+        }
+        if !RegExMatch(raw,"^[^_0-9▶⭐🚫|]+[0-9]+(?:_[^|]*)?$")
+            return false
+        key := this._TLSerial(raw)
+        if !RegExMatch(key,"^间隔[0-9]+$")
+            return false
+        d := IsObject(writes) && writes.Has(key) ? writes[key] : job.configs.Get(key,"")
+        if !IsObject(d) || CmdEnumZh(d.Type,CmdEnumIntervalNames())!="随机"
+            return false
+        lo := d.Time1, hi := d.Time2
+        if !IsInteger(lo) || !IsInteger(hi) || lo<0 || hi<lo || hi>2147483647
+            return false
+        serial := key
+        return true
+    }
+
+    _TLCompactWaits(p,locked:="") {
+        ; 固定量可以平移一个随机区间。两次独立抽样和全局浮动都必须保留。
+        if MainSoftData.IntervalFloat || p.HasOwnProp("localSpan") || p.out.Length<2
+            return
+        prev := p.job.raw, next := p.out, head := 0, tail := 0
+        limit := Min(prev.Length,next.Length)
+        while head<limit && prev[head+1]==next[head+1]
+            head++
+        if head==prev.Length && head==next.Length
+            return
+        while tail<limit-head && prev[prev.Length-tail]==next[next.Length-tail]
+            tail++
+        ; 只整理此次编辑碰到的相邻间隔，保留无关区域的原始写法。
+        lo := Max(1,head), hi := Min(next.Length,next.Length-tail+1)
+        protected := Map()
+        if locked!=""
+            for id in StrSplit(locked,"+") {
+                pos := p.job.order.Get(id,0)
+                if p.mapped.Has(pos)
+                    protected[p.mapped[pos]] := true
+            }
+        if this._bpStr
+            for pos,index in p.mapped {
+                if pos<=p.job.nodes.Length && p.job.nodes[pos].HasOwnProp("debugBp") && p.job.nodes[pos].debugBp
+                    protected[index] := true
+            }
+        ; 向前找到与编辑边界相接的间隔串。
+        while lo>1 && !protected.Has(lo) && !protected.Has(lo-1)
+            && this._TLCompactBounds(p.job,next[lo],&low,&high,&serial,p.writes)
+            && this._TLCompactBounds(p.job,next[lo-1],&low,&high,&serial,p.writes)
+            lo--
+        removed := Map(), sums := Map(), i := lo
+        while i<=hi {
+            if protected.Has(i) || !this._TLCompactBounds(p.job,next[i],&low,&high,&serial,p.writes) {
+                i++
+                continue
+            }
+            first := i, random := low!=high || serial!="", randomRaw := next[i], i++
+            while i<=next.Length && !protected.Has(i) {
+                if !this._TLCompactBounds(p.job,next[i],&addLow,&addHigh,&addSerial,p.writes)
+                    break
+                addRandom := addLow!=addHigh || addSerial!=""
+                if (random && addRandom) || addHigh>2147483647-high
+                    break
+                low += addLow, high += addHigh
+                if addRandom {
+                    random := true, serial := addSerial, randomRaw := next[i]
+                }
+                removed[i] := first, i++
+            }
+            if i>first+1 {
+                if serial!="" {
+                    data := p.writes.Get(serial,p.job.configs.Get(serial,""))
+                    d := JSON.parse(JSON.stringify(data,0),,false)
+                    d.Time1 := low, d.Time2 := high
+                    n := SubStr(this._TLStage(p,"间隔",d),3)
+                    sums[first] := RegExReplace(randomRaw,"^[^_]*?\K\d+(?=_|$)",n,,1)
+                    p.unlink := true
+                } else
+                    sums[first] := GetLang("间隔") "_" low (random ? "~" high : "")
+            }
+        }
+        if !removed.Count
+            return
+
+        out := [], remap := [], auto := Map()
+        for index,raw in next {
+            if removed.Has(index) {
+                pos := remap[removed[index]]
+                if !p.auto.Has(index) && auto.Has(pos)
+                    auto.Delete(pos)
+            } else {
+                out.Push(sums.Get(index,raw))
+                pos := out.Length
+                if p.auto.Has(index)
+                    auto[pos] := true
+            }
+            remap.Push(pos)
+        }
+        mapped := Map(), kept := Map(), picks := [], chosen := Map()
+        for from,to in p.mapped {
+            pos := remap[to]
+            if !kept.Has(pos) {
+                kept[pos] := true
+                mapped[from] := pos
+            }
+        }
+        for to in p.picks {
+            pos := remap[to]
+            if !chosen.Has(pos) {
+                chosen[pos] := true
+                picks.Push(pos)
+            }
+        }
+        if p.HasOwnProp("lanes") {
+            lanes := Map()
+            for to,lane in p.lanes
+                lanes[remap[to]] := lane
+            p.lanes := lanes
+        }
+        p.out := out, p.mapped := mapped, p.picks := picks, p.auto := auto
     }
 
     _TLPlain(raw) {

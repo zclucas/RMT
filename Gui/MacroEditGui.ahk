@@ -51,8 +51,6 @@ class MacroEditGui {
 #Include MacroEditor\Timeline\TimelineActions.ahk
 #Include MacroEditor\Timeline\TimelineSignals.ahk
 #Include MacroEditor\Timeline\TimelineSignalEdit.ahk
-#Include MacroEditor\Timeline\TimelineRecord.ahk
-#Include MacroEditor\Timeline\TimelineDebug.ahk
 #Include MacroEditor\Timeline\TimelineTools.ahk
 #Include MacroEditor\Timeline\TimelinePlan.ahk
 #Include MacroEditor\Timeline\TimelineCommit.ahk
@@ -68,9 +66,7 @@ class MacroEditGui {
         this._tlEarly := ""
         this._tlModel := ""
         this._tlBusy := false
-        this._tlRecording := ""
-        this._tlRun := "", this._tlResults := "", this._tlDetail := false
-        this._tlDriving := false, this._tlPrompt := false, this._tlSliceRun := "", this._tlRemaining := "", this._tlPreviewId := 0
+        this._debugDriving := false
         this._tlAuto := Map()
         this._closed := true
         this._dragEnabled := false        ; 原生 OnMessage 拖拽保持禁用（拖拽由引擎内实现）
@@ -286,9 +282,6 @@ class MacroEditGui {
 
     OnWindowClosing(state, ctrl, event) {
         this._closed := true
-        this._TLDAbort()
-        this._tlResults := ""
-        this._TLRecordClose()
         this._StopTimeline()
         ItemMacroEditors.Release(this)
         MacroDebugHotkeys.Detach(this)
@@ -377,11 +370,7 @@ class MacroEditGui {
     }
 
     _CloseWindow() {
-        hadSession := IsObject(this._tlRun)
         ItemMacroEditors.Release(this)
-        this._TLDAbort()
-        this._tlResults := ""
-        this._TLRecordClose()
         this._StopTimeline()
         this._minimapJob := ""
         this._closed := true
@@ -402,8 +391,7 @@ class MacroEditGui {
             this.MacroTreeViewCon._suppressRender := false
         ; V4：调试进行中关窗 = 终止调试。只清 hook.active 不够——ContinueRun/StepOut 的
         ; 同步循环仍在逐条真实执行指令（键鼠仍在动）。Kill 停真实执行 + 复位全部调试态。
-        if !hadSession
-            KillSingleTableMacro(MySoftData.SpecialTableItem)
+        KillSingleTableMacro(MySoftData.SpecialTableItem)
         this.ResetDebugState()
         ; 关窗时清全局调试钩子 active 标志：DebugHook 是全局对象、不随窗口销毁清零；
         ; 若在 DoDebugStep 激活(active:=true) 与复位之间进程被杀/异常退出，会残留 active=true →
@@ -422,9 +410,6 @@ class MacroEditGui {
     }
 
     _HideWindow() {
-        this._TLDAbort()
-        this._tlResults := ""
-        this._TLRecordClose()
         this._StopTimeline()
         if (IsObject(this._debugToolbar))
             this._debugToolbar.Hide()
@@ -629,8 +614,8 @@ class MacroEditGui {
         macroStr := this.GetMacroStr()
         macroStr := GetLangMacro(macroStr, 2)
         sureAction := this.SureBtnAction
-        if (sureAction != "")
-            sureAction(macroStr)
+        if (sureAction != "" && !this._TLSaveWithHooks(sureAction,macroStr))
+            return
         this.SureBtnAction := ""
         isItem := this.HasOwnProp("_itemKey")
         this.OnGuiClose()
@@ -646,7 +631,8 @@ class MacroEditGui {
         macroStr := this.GetMacroStr()
         macroStr := GetLangMacro(macroStr, 2)
         action := this.SureBtnAction
-        action(macroStr)
+        if !this._TLSaveWithHooks(action,macroStr)
+            return
         this._SetDirty(false)              ; 已落盘
 
         this.SureBtnAction := ""
@@ -671,7 +657,8 @@ class MacroEditGui {
         macroStr := this.GetMacroStr()
         macroStr := GetLangMacro(macroStr, 2)
         action := this.SureBtnAction
-        action(macroStr)
+        if !this._TLSaveWithHooks(action,macroStr)
+            return
         this._SetDirty(false)              ; 确定＝已交回宿主并落盘
 
         this.SureBtnAction := ""
