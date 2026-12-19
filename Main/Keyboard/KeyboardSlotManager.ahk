@@ -147,7 +147,7 @@ class KeyboardSlotManager {
         if (slot < 1)
             return false
 
-        alias := info.HasOwnProp("alias") ? info.alias : (info.transportType " " info.vid ":" info.pid)
+        alias := info.HasOwnProp("alias") ? info.alias : ((info.vid != "" || info.pid != "") ? (info.transportType " " info.vid ":" info.pid) : info.transportType)
         fp := {
             active: true,
             deviceName: info.deviceName,
@@ -178,6 +178,23 @@ class KeyboardSlotManager {
 
         if (this._ctx)
             DllCall("KeyboardCore\KbdCore_ClearSlot", "Ptr", this._ctx, "Int", slot, "Int")
+        return true
+    }
+
+    SetSlotAlias(slot, alias) {
+        if (!this._slots.Has(slot))
+            return false
+        fp := this._slots[slot]
+        if (fp.alias == alias)
+            return true
+        fp.alias := alias
+        this._SaveSlotConfig(slot, fp)
+        if (this._ctx && fp.active) {
+            DllCall("KeyboardCore\KbdCore_SetSlot",
+                "Ptr", this._ctx, "Int", slot,
+                "WStr", fp.deviceName, "WStr", fp.vid, "WStr", fp.pid,
+                "WStr", fp.transport, "WStr", fp.alias, "Int")
+        }
         return true
     }
 
@@ -244,7 +261,7 @@ class KeyboardSlotManager {
             DllCall("KeyboardCore\KbdCore_ClearSlot", "Ptr", this._ctx, "Int", slot, "Int")
         this._slots.Delete(slot)
         this._SaveSlotCount()
-        this._SaveSlotConfig(slot, { active: false, deviceName: "", vid: "", pid: "", transport: "", alias: "" })
+        this._DeleteSlotConfig(slot)
         return true
     }
 
@@ -255,17 +272,21 @@ class KeyboardSlotManager {
 
     LoadConfig() {
         this._slots := Map()
-        count := Integer(CfgRead(SettingFile, KeyboardSlotManager.CFG_SECTION, "KeyboardSlotCount", 1))
+        count := Integer(CfgRead(SettingFile, KeyboardSlotManager.CFG_SECTION, "KeyboardSlotCount", 0))
         if (count < 0)
             count := 0
         Loop count {
             slot := A_Index
             devName := CfgRead(SettingFile, KeyboardSlotManager.CFG_SECTION, "KeyboardSlot" slot "_DeviceName", "")
-            vid := CfgRead(SettingFile, KeyboardSlotManager.CFG_SECTION, "KeyboardSlot" slot "_Vid", "")
-            pid := CfgRead(SettingFile, KeyboardSlotManager.CFG_SECTION, "KeyboardSlot" slot "_Pid", "")
-            transport := CfgRead(SettingFile, KeyboardSlotManager.CFG_SECTION, "KeyboardSlot" slot "_Transport", "")
             alias := CfgRead(SettingFile, KeyboardSlotManager.CFG_SECTION, "KeyboardSlot" slot "_Alias", "")
-            active := (devName != "" || (vid != "" && pid != ""))
+            vid := ""
+            pid := ""
+            if (RegExMatch(devName, "i)VID_([0-9A-F]{4})", &mVid))
+                vid := StrUpper(mVid[1])
+            if (RegExMatch(devName, "i)PID_([0-9A-F]{4})", &mPid))
+                pid := StrUpper(mPid[1])
+            transport := devName != "" ? KeyboardRawInput._InferTransportType(devName) : ""
+            active := (devName != "")
             this._slots[slot] := {
                 active: active,
                 deviceName: devName,
@@ -287,11 +308,19 @@ class KeyboardSlotManager {
     }
 
     _SaveSlotConfig(slot, fp) {
-        CfgWrite(fp.deviceName, SettingFile, KeyboardSlotManager.CFG_SECTION, "KeyboardSlot" slot "_DeviceName")
-        CfgWrite(fp.vid, SettingFile, KeyboardSlotManager.CFG_SECTION, "KeyboardSlot" slot "_Vid")
-        CfgWrite(fp.pid, SettingFile, KeyboardSlotManager.CFG_SECTION, "KeyboardSlot" slot "_Pid")
-        CfgWrite(fp.transport, SettingFile, KeyboardSlotManager.CFG_SECTION, "KeyboardSlot" slot "_Transport")
         CfgWrite(fp.alias, SettingFile, KeyboardSlotManager.CFG_SECTION, "KeyboardSlot" slot "_Alias")
+        CfgWrite(fp.deviceName, SettingFile, KeyboardSlotManager.CFG_SECTION, "KeyboardSlot" slot "_DeviceName")
+        try IniDelete(SettingFile, KeyboardSlotManager.CFG_SECTION, "KeyboardSlot" slot "_Vid")
+        try IniDelete(SettingFile, KeyboardSlotManager.CFG_SECTION, "KeyboardSlot" slot "_Pid")
+        try IniDelete(SettingFile, KeyboardSlotManager.CFG_SECTION, "KeyboardSlot" slot "_Transport")
+    }
+
+    _DeleteSlotConfig(slot) {
+        try IniDelete(SettingFile, KeyboardSlotManager.CFG_SECTION, "KeyboardSlot" slot "_Alias")
+        try IniDelete(SettingFile, KeyboardSlotManager.CFG_SECTION, "KeyboardSlot" slot "_DeviceName")
+        try IniDelete(SettingFile, KeyboardSlotManager.CFG_SECTION, "KeyboardSlot" slot "_Vid")
+        try IniDelete(SettingFile, KeyboardSlotManager.CFG_SECTION, "KeyboardSlot" slot "_Pid")
+        try IniDelete(SettingFile, KeyboardSlotManager.CFG_SECTION, "KeyboardSlot" slot "_Transport")
     }
 
     _SyncAllSlotsToCore() {
