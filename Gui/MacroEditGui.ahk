@@ -38,6 +38,7 @@ global RMT_VERSION := "1.3F8"
 #Include JoyCheckGui.ahk
 #Include CommentGui.ahk
 #Include BlockCommentGui.ahk
+#Include FlowControlGui.ahk
 #Include HttpRequestGui.ahk
 #Include BrowserGui.ahk
 #Include ClassifierCommandGui.ahk
@@ -183,7 +184,7 @@ class MacroEditGui {
             {name: "搜索/识图", icon: Chr(0xE721), cmds: ["搜索", "搜索Combo"]},
             {name: "输入/输出", icon: Chr(0xE8A1), cmds: ["输入", "输出", "提示"]},
             {name: "变量/数据", icon: Chr(0xE8EF), cmds: ["变量", "变量提取", "运算", "数组", "文本处理"]},
-            {name: "流程", icon: Chr(0xE8FD), cmds: ["间隔", "等待", "循环", "如果", "如果Pro"]},
+            {name: "流程", icon: Chr(0xE8FD), cmds: ["间隔", "等待", "循环", "如果", "如果Pro", "流程控制"]},
             {name: "进程/窗口", icon: Chr(0xE737), cmds: ["进程管理", "窗口信息", "窗口操作", "控件信息", "控件操作"]},
             {name: "调控", icon: Chr(0xE713), cmds: ["宏操作", "RMT指令", "运行"]},
             {name: "扩展", icon: Chr(0xEA86), cmds: ["抓图", "Excel", "浏览器", "文件读写", "AI判断", "YOLO", "网络请求", "翻译"]},

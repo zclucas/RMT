@@ -110,8 +110,6 @@ CommandDefaultRules(cmd, data, defaults) {
             use("HudPos HudX HudY HudFontSize HudAlpha HudColor HudBgColor", value("OutputType") == "悬浮显示")
         case "循环":
             use("LogicType ToggleArr NameArr CompareTypeArr VariableArr", value("CondiType") != "无")
-        case "如果":
-            use("SaveName TrueValue FalseValue", value("SaveToggle"))
         case "变量":
             random := false, copy := false
             for operation in value("OperaTypeArr") {

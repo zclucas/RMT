@@ -2,7 +2,7 @@
     InitCommandConfigs() {
         ; 增量移动暂时隐藏新增入口，保留旧指令编辑器和图标。
         this.CMDStrArr := GetLangArr(["间隔", "按键", "手柄", "搜索", "搜索Combo", "移动", "鼠标", "输入", "输出", "提示", "循环", "宏操作", "变量", "变量提取",
-            "如果", "如果Pro", "运算", "运行", "文件读写", "Excel", "网络请求", "浏览器", "文本处理", "数组", "RMT指令", "窗口信息", "窗口操作", "按键检测", "手柄检测", "等待", "注释", "区块注释", "抓图", "控件信息", "控件操作", "AI判断", "YOLO", "翻译", "进程管理"])
+            "如果", "如果Pro", "流程控制", "运算", "运行", "文件读写", "Excel", "网络请求", "浏览器", "文本处理", "数组", "RMT指令", "窗口信息", "窗口操作", "按键检测", "手柄检测", "等待", "注释", "区块注释", "抓图", "控件信息", "控件操作", "AI判断", "YOLO", "翻译", "进程管理"])
 
         this.CMDIconFileArr := ["Images\Soft\Time.png", "Images\Soft\Key.png", "Images\Soft\Joy.png",
             "Images\Soft\Search.png", "Images\Soft\SearchCombo.png",
@@ -109,6 +109,7 @@
             {class: TimeGui, name: "时间", icon: "Images\Soft\Time.png", propName: "TimeGui"},
             {class: CommentGui, name: "注释", icon: "Images\Soft\Comment.png", propName: "CommentGui"},
             {class: BlockCommentGui, name: "区块注释", icon: "Images\Soft\Block.png", propName: "BlockCommentGui"},
+            {class: FlowControlGui, name: "流程控制", icon: "Images\Soft\Control.png", propName: "FlowControlGui"},
             {class: ScreenShotGui, name: "抓图", icon: "Images\Soft\ScreenShot.png", propName: "ScreenShotGui"}
         ]
     }

@@ -436,5 +436,7 @@ HandleControlType(tableItem, index, ControlType) {
             item.VariableMap["循环-跳出"] := true
         case "分支-跳出":
             item.VariableMap["分支-跳出"] := true
+        case "区块-跳出":
+            item.VariableMap["区块-跳出"] := true
     }
 }
