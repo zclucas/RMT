@@ -56,9 +56,31 @@ class AiLocalModels {
         jobs := []
         for file in this.ModelFiles(model)
             if (!this.Complete(file.fullPath, file.bytes))
-                jobs.Push(RmtDownloadManager.Enqueue(file.entry, [file.urls[source]], file.fullPath, file.bytes, 7200))
+                jobs.Push(RmtDownloadManager.Enqueue(file.entry, [file.urls[source]], file.fullPath, file.bytes, 7200,
+                    ObjBindMethod(this, "_OnModelDownloaded", model)))
         return jobs
     }
+
+    static _OnModelDownloaded(model, job) {
+        global MainSoftData, MyMainWin, SettingFile, SettingSection
+        ; 分片可乱序完成，只有最后一片落盘后才更新配置和下拉框。
+        if (job.status != "completed" || !A_Is64bitOS || !this.ModelComplete(model))
+            return
+        localProvider := MainSoftData.AiProvider == "local"
+        hasMain := IsSet(MyMainWin) && IsObject(MyMainWin)
+        if (Trim(MainSoftData.AiApiKey) == ""
+            && Trim(CfgRead(SettingFile, SettingSection, "AiApiKey", "")) == ""
+            && (localProvider ? MainSoftData.AiModel == "" : !AiAssist.IsConfigured())
+            && (!hasMain || !MyMainWin._HasPendingAiKey()) && AiSettingGui.CanAutoSelectLocal()) {
+            this.Select(model)
+            AiSettingGui.SyncCurrent()
+            return
+        }
+        if (localProvider && hasMain)
+            try MyMainWin._RefreshAiSettingsUi()
+        AiSettingGui.RefreshLocalModels()
+    }
+
     ; 下载仍由分片任务并发执行；展示时按完整模型汇总，已完成的分片也计入总进度。
     static DownloadSnapshot(jobs) {
         byPath := Map(), grouped := Map(), result := []

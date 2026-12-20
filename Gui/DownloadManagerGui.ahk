@@ -637,10 +637,11 @@ class DownloadManagerGui {
         canRetry := job.status == "completed" || job.status == "failed" || job.status == "cancelled"
         removeAction := canCancel ? "Cancel" : "Delete"
         progress := ""
+        progressValue := job.expectedBytes > 0 ? Min(99, 100 * job.receivedBytes / job.expectedBytes) : 0
         if (job.status == "downloading") {
             got := Format("{:.1f} MB", job.receivedBytes / 1048576)
             total := job.expectedBytes > 0 ? Format(" / {:.1f} MB", job.expectedBytes / 1048576) : ""
-            percent := job.expectedBytes > 0 ? Format("  {:.0f}%", Min(100, 100 * job.receivedBytes / job.expectedBytes)) : ""
+            percent := job.expectedBytes > 0 ? Format("  {:.0f}%", progressValue) : ""
             progress := percent "  " got total
         }
         detail := this._StatusDownloadStatus(job) . progress
@@ -652,7 +653,7 @@ class DownloadManagerGui {
             . '<TextBlock Text="' Chr(icon) '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="30" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,0,10,0" Foreground="{DynamicResource TextMain}"/>'
             . '<StackPanel Grid.Column="1"><Border Background="' this._StatusCategoryColor(category) '" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1" CornerRadius="4" Padding="7,3" HorizontalAlignment="Left"><TextBlock Text="' this._XmlEsc(label) '" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextMain}"/></Border>'
             . '<Grid Margin="0,6,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel VerticalAlignment="Center">'
-            . (canCancel ? '<ProgressBar Foreground="{DynamicResource Accent}" Background="{DynamicResource InputStroke}" Height="4" Margin="0,8,0,2" Minimum="0" Maximum="100" Value="' (job.expectedBytes > 0 ? Min(100, 100 * job.receivedBytes / job.expectedBytes) : 0) '" IsIndeterminate="' (job.expectedBytes > 0 ? "False" : "True") '"/>' : '')
+            . (canCancel ? '<ProgressBar Foreground="{DynamicResource Accent}" Background="{DynamicResource InputStroke}" Height="4" Margin="0,8,0,2" Minimum="0" Maximum="100" Value="' progressValue '" IsIndeterminate="' (job.expectedBytes > 0 ? "False" : "True") '"/>' : '')
             . '<TextBlock Text="' detail '" TextWrapping="Wrap" Margin="0,3,0,6" Foreground="{DynamicResource TextSub}"/>'
             . '</StackPanel><StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">'
             . this._StatusIconButtonXaml("StatusDlOpen_" index, 0xE8B7, "打开目录")

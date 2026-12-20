@@ -849,6 +849,12 @@
         this._RefreshAllSettingModules()
     }
 
+    _HasPendingAiKey() {
+        return this.HasOwnProp("_builtTabs") && this._builtTabs.Has(GetTableIndexByID("Setting"))
+            && this.HasOwnProp("_pendingSettings") && !this._pendingSettings.Has("extensions")
+            && Trim(this.ui.Query("AiApiKeyCon")) != ""
+    }
+
     ; 保存、请求前提交当前表单，覆盖键盘编辑后尚未失焦的情况。
     _CommitAiSettingsForm() {
         if (!this.HasOwnProp("_builtTabs") || !this._builtTabs.Has(GetTableIndexByID("Setting")))

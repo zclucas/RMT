@@ -29,6 +29,31 @@ class AiSettingGui {
         this._selectedProvider := ""
     }
 
+    ; 下载在后台完成时，保留弹窗中尚未保存的修改。
+    static CanAutoSelectLocal() {
+        global MainSoftData
+        for _, inst in this.instances {
+            if (inst.closed || !IsObject(inst.ui))
+                continue
+            inst._ReadForm(&key, &url, &model, &access, &provider)
+            if (key != "" || access != MainSoftData.AiAccessMode)
+                return false
+            if (provider != "local" && (provider != MainSoftData.AiProvider
+                || url != MainSoftData.AiApiBaseUrl || model != MainSoftData.AiModel))
+                return false
+            if (provider == "local" && model != "")
+                return false
+        }
+        return true
+    }
+
+    static RefreshLocalModels() {
+        for _, inst in this.instances {
+            if (!inst.closed && IsObject(inst.ui) && inst._selectedProvider == "local")
+                inst._ApplyAiModels(AiLocalModels.AvailableModels())
+        }
+    }
+
     static SyncCurrent() {
         for _, inst in AiSettingGui.instances {
             if (!inst.closed && IsObject(inst.ui))
