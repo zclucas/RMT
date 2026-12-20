@@ -9,14 +9,28 @@ class SupportHistory {
     warning := ""
 
     Run(args) {
-        if (args.Length != 7 || !RegExMatch(args[2], "^\d+-\d+-\d+$")
+        if (args.Length != 8 || !(args[8] == "GitHub" || args[8] == "GitCode") || !RegExMatch(args[2], "^\d+-\d+-\d+$")
             || !IsTime(args[3]) || !IsTime(args[4]) || !IsObject(version := RmtRelease.Version(args[5])))
             return
         RmtPaths.Root := RmtPaths.Parent(RmtPaths.Script())
+        this.source := args[8]
+        this.gitCode := this.source == "GitCode"
+        this.api := this.gitCode ? "https://api.gitcode.com/api/v5/repos/ruomengtu/RMT" : "https://api.github.com/repos/zclucas/RMT"
         this.version := version
         this.includeStart := args[6] == "1"
         this.retry := args[7]
         history := this.LoadHistory(args[3], args[4])
+        if history.Has("count") {
+            history["source"] := this.source
+            latest := 0
+            for row in history["rows"] {
+                if (row["stamp"] > latest) {
+                    latest := row["stamp"]
+                    history["latestSha"] := row["sha"]
+                }
+            }
+            history["latest"] := latest
+        }
         response := Map("history", history, "error", this.failure, "warning", this.warning, "retry", this.retry)
         FileAppend(JSON.stringify(response, 0), RmtPaths.Cache("Support-" args[2] ".json"), "UTF-8-RAW")
     }
@@ -45,14 +59,14 @@ class SupportHistory {
 
     HistoryError(e, now) {
         this.failure := e.Message
-        ; 遵守 GitHub 指定的重试时间，普通网络错误也避免反复请求。
+        ; 遵守各平台指定的重试时间，普通网络错误也避免反复请求。
         retry := this.retry
         if (!IsTime(retry) || retry <= now)
             this.retry := DateAdd(now, 10, "Minutes")
     }
 
     LoadRecent(since, now) {
-        path := RmtPaths.Cache("SupportCommits.json")
+        path := RmtPaths.Cache(this.gitCode ? "SupportGitCodeCommits.json" : "SupportCommits.json")
         cache := Map()
         try {
             data := JSON.parse(FileRead(path, "UTF-8"))
@@ -84,7 +98,7 @@ class SupportHistory {
 
     ; 标签之间的比较独立缓存，避免旧版本记录混入近期提交。
     StableHistory(version, now) {
-        path := RmtPaths.Cache("SupportStableCommits.json")
+        path := RmtPaths.Cache(this.gitCode ? "SupportGitCodeStableCommits.json" : "SupportStableCommits.json")
         try {
             saved := JSON.parse(FileRead(path, "UTF-8"))
             if (saved["version"] == version.label && saved["rows"] is Array
@@ -98,12 +112,12 @@ class SupportHistory {
         retry := this.retry
         if (IsTime(retry) && retry > now)
             return Map()
-        api := "https://api.github.com/repos/zclucas/RMT"
+        api := this.api
         base := "", head := "", previous := ""
         loop {
             tags := this.Request(api "/tags?per_page=100&page=" A_Index, &more)
             if !(tags is Array)
-                throw Error("GitHub 标签格式错误")
+                throw Error(this.source " 标签格式错误")
             for tag in tags {
                 name := tag["name"]
                 if !RegExMatch(name, "i)^(?:RMT)?v[0-9.]+$")
@@ -129,21 +143,28 @@ class SupportHistory {
         loop {
             data := this.Request(api "/compare/" base "..." head "?per_page=100&page=" A_Index, &more)
             if !(data is Map && data.Get("commits", "") is Array)
-                throw Error("GitHub 版本比较格式错误")
-            if (A_Index == 1)
-                total := data["total_commits"]
+                throw Error(this.source " 版本比较格式错误")
+            if (A_Index == 1) {
+                ; GitCode 比较接口一次返回，缺少总数时拒绝截断的响应。
+                if (this.gitCode && data.Get("truncated", false) && !data.Has("total_commits"))
+                    throw Error("GitCode 版本比较记录不完整")
+                total := this.gitCode ? data.Get("total_commits", data["commits"].Length) : data["total_commits"]
+            }
             this.AppendPage(history, data["commits"], "", "")
             if (!more)
                 break
         }
         if (history.count != total)
-            throw Error("GitHub 版本比较记录不完整")
+            throw Error(this.source " 版本比较记录不完整")
         if (!total)
             return Map()
-        ; 比较接口按从旧到新返回，信件优先展示最近提交。
-        rows := []
-        loop history.count
-            rows.Push(history.rows[-A_Index])
+        ; GitHub 比较结果从旧到新，GitCode 从新到旧。
+        rows := history.rows
+        if (!this.gitCode) {
+            rows := []
+            loop history.count
+                rows.Push(history.rows[-A_Index])
+        }
         result := Map("version", version.label, "base", base, "head", head, "until", rows[1]["stamp"],
             "count", history.count, "contributors", history.authors.Count, "rows", rows)
         this.SaveHistory(path, result)
@@ -162,16 +183,16 @@ class SupportHistory {
 
     Fetch(since, now) {
         ; 仅按 UTC 日期请求公开记录，精确的启动时间留在本机筛选。
-        url := "https://api.github.com/repos/zclucas/RMT/commits?per_page=100&since="
+        url := this.api "/commits?sha=Dev&per_page=100&since="
             . FormatTime(since, "yyyy-MM-dd") "T00:00:00Z&until=" FormatTime(now, "yyyy-MM-dd") "T23:59:59Z"
         history := {count: 0, rows: [], seen: Map(), authors: Map()}
         loop {
             page := this.Request(url "&page=" A_Index, &more)
             if !(page is Array)
-                throw Error("GitHub 提交记录格式错误")
+                throw Error(this.source " 提交记录格式错误")
             this.AppendPage(history, page, since, now)
             if (DllCall("GetTickCount64", "UInt64") >= this.deadline)
-                throw Error("GitHub 请求超时")
+                throw Error(this.source " 请求超时")
             if (!more)
                 return history
         }
@@ -181,7 +202,7 @@ class SupportHistory {
         deadline := this.deadline
         remaining := deadline - DllCall("GetTickCount64", "UInt64")
         if (remaining <= 0)
-            throw Error("GitHub 请求超时")
+            throw Error(this.source " 请求超时")
         req := ComObject("WinHttp.WinHttpRequest.5.1")
         req.SetTimeouts(remaining, remaining, remaining, remaining)
         req.Open("GET", url, true)
@@ -193,7 +214,7 @@ class SupportHistory {
             remaining := deadline - DllCall("GetTickCount64", "UInt64")
             if (remaining <= 0) {
                 req.Abort()
-                throw Error("GitHub 请求已取消或超时")
+                throw Error(this.source " 请求已取消或超时")
             }
             Sleep(Min(25, remaining))
         }
@@ -208,22 +229,48 @@ class SupportHistory {
             this.retry := retry
         }
         if (req.Status != 200)
-            throw Error("GitHub HTTP " req.Status)
+            throw Error(this.source " HTTP " req.Status)
         more := InStr(req.GetAllResponseHeaders(), 'rel="next"')
-        data := JSON.parse(req.ResponseText)
+        ; GitCode 响应可能缺少 charset，WinHTTP 的 ResponseText 会把中文按单字节解码。
+        stream := ComObject("ADODB.Stream")
+        stream.Type := 1
+        stream.Open()
+        try {
+            stream.Write(req.ResponseBody)
+            stream.Position := 0
+            stream.Type := 2
+            stream.Charset := "utf-8"
+            data := JSON.parse(stream.ReadText())
+        } finally {
+            stream.Close()
+        }
+        if (this.gitCode && data is Array && RegExMatch(url, "[?&]page=(\d+)", &current)) {
+            ; GitCode 的分页信息在 total_page 中，缺失时继续读到不足一页。
+            more := data.Length == 100
+            try more := Integer(current[1]) < Integer(req.GetResponseHeader("total_page"))
+        }
         if (DllCall("GetTickCount64", "UInt64") >= deadline)
-            throw Error("GitHub 请求超时")
+            throw Error(this.source " 请求超时")
         return data
+    }
+
+    ; GitHub 使用 Z，GitCode 也可能返回带小数秒和时区偏移的时间。
+    UtcStamp(value) {
+        if !RegExMatch(value, "i)^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.\d+)?(Z|([+-])(\d\d):?(\d\d))$", &parts)
+            throw Error(this.source " 提交时间格式错误")
+        stamp := RegExReplace(parts[1], "\D")
+        offset := parts[3] == "" ? 0 : (parts[4] * 60 + parts[5]) * (parts[3] == "+" ? 1 : -1)
+        return DateAdd(stamp, -offset, "Minutes")
     }
 
     AppendPage(history, page, since, now) {
         for item in page {
             commit := item["commit"]
-            stamp := RegExReplace(commit["committer"]["date"], "\D")
+            stamp := this.UtcStamp(commit["committer"]["date"])
             if (history.seen.Has(item["sha"]) || (since != "" && (stamp < since || (stamp == since && !this.includeStart) || stamp > now)))
                 continue
             history.seen[item["sha"]] := true
-            ; 优先按 GitHub 账号去重，未关联账号时用提交作者名。缓存只保留人数。
+            ; 优先按平台账号去重，未关联账号时用提交作者名。缓存只保留人数。
             user := item.Get("author", "")
             author := commit.Get("author", "")
             name := author is Map ? author.Get("name", "") : ""
