@@ -2498,6 +2498,48 @@ public partial class AhkWpfEngine
                     _controlCache.Clear();
                     QueueCard((ListBox)ctrl, row[1], new[] { row[1] }, row[2].Replace("&amp;", "&"), index);
                 }
+                else if (parts[1] == "JumpArrows" && ctrl is ListBox && parts[0] == "MacroTree")
+                {
+                    var lb = (ListBox)ctrl;
+                    var layer = System.Windows.Documents.AdornerLayer.GetAdornerLayer(lb);
+                    if (layer != null)
+                    {
+                        AHKXAML.JumpArrowAdorner adorner = null;
+                        var existing = layer.GetAdorners(lb);
+                        if (existing != null)
+                        {
+                            foreach (var a in existing)
+                            {
+                                var ja = a as AHKXAML.JumpArrowAdorner;
+                                if (ja != null) { adorner = ja; break; }
+                            }
+                        }
+                        if (adorner == null)
+                        {
+                            adorner = new AHKXAML.JumpArrowAdorner(lb);
+                            layer.Add(adorner);
+                        }
+                        var pairs = new System.Collections.Generic.List<AHKXAML.JumpArrowPair>();
+                        if (!string.IsNullOrEmpty(parts[2]))
+                        {
+                            foreach (var seg in parts[2].Split(';'))
+                            {
+                                var kv = seg.Split(':');
+                                int f, t, fd = 0, td = 0;
+                                if (kv.Length >= 2 && int.TryParse(kv[0], out f) && int.TryParse(kv[1], out t))
+                                {
+                                    if (kv.Length >= 4)
+                                    {
+                                        int.TryParse(kv[2], out fd);
+                                        int.TryParse(kv[3], out td);
+                                    }
+                                    pairs.Add(new AHKXAML.JumpArrowPair(f, t, fd, td));
+                                }
+                            }
+                        }
+                        adorner.SetArrows(pairs);
+                    }
+                }
                 else if (parts[1] == "AddXamlItem")
                 {
                     _controlCache.Clear();

@@ -151,8 +151,10 @@ RunMacroBodyOnce(tableItem, macro, index, preserveBranchExit := false) {
     while (!item.Killed && stream.Next(&cmd)) {
         stream.Push(ExecuteMacroCmdOnce(tableItem, cmd, index))
         if (item.VariableMap["分支-跳出"]) {
-            if (!preserveBranchExit)
-                item.VariableMap["分支-跳出"] := false
+            if (!preserveBranchExit) {
+                lvl := Integer(item.VariableMap["分支-跳出"])
+                item.VariableMap["分支-跳出"] := (lvl > 1) ? (lvl - 1) : 0
+            }
             break
         }
         if (item.VariableMap["区块-跳出"])
@@ -1236,8 +1238,10 @@ OnBlockComment(tableItem, cmd, index) {
     if (IsObject(Data) && Data.HasOwnProp("BodyMacro") && Data.BodyMacro != "") {
         RunMacroBodyOnce(tableItem, Data.BodyMacro, index)
         item := tableItem.Items[index]
-        if (item.VariableMap["区块-跳出"])
-            item.VariableMap["区块-跳出"] := false
+        if (item.VariableMap["区块-跳出"]) {
+            lvl := Integer(item.VariableMap["区块-跳出"])
+            item.VariableMap["区块-跳出"] := (lvl > 1) ? (lvl - 1) : 0
+        }
     }
 }
 
@@ -1248,7 +1252,8 @@ OnFlowControl(tableItem, cmd, index) {
     action := GetLangKey(paramArr[2])
     if (action == "")
         action := paramArr[2]
-    HandleControlType(tableItem, index, action)
+    levels := (paramArr.Length >= 3 && IsInteger(paramArr[3]) && Integer(paramArr[3]) >= 1) ? Integer(paramArr[3]) : 1
+    HandleControlType(tableItem, index, action, levels)
 }
 
 OnLoop(tableItem, cmd, index) {
@@ -1272,11 +1277,15 @@ OnLoop(tableItem, cmd, index) {
             RunMacroBodyOnce(tableItem, Data.LoopBody, index)
 
             if (item.VariableMap["循环-跳过本轮"]) {
-                item.VariableMap["循环-跳过本轮"] := false
+                lvl := Integer(item.VariableMap["循环-跳过本轮"])
+                item.VariableMap["循环-跳过本轮"] := (lvl > 1) ? (lvl - 1) : 0
+                if (lvl > 1)
+                    break
             }
 
             if (item.VariableMap["循环-跳出"]) {
-                item.VariableMap["循环-跳出"] := false
+                lvl := Integer(item.VariableMap["循环-跳出"])
+                item.VariableMap["循环-跳出"] := (lvl > 1) ? (lvl - 1) : 0
                 break
             }
         }
@@ -1302,11 +1311,15 @@ OnLoop(tableItem, cmd, index) {
             RunMacroBodyOnce(tableItem, Data.LoopBody, index)
 
             if (item.VariableMap["循环-跳过本轮"]) {
-                item.VariableMap["循环-跳过本轮"] := false
+                lvl := Integer(item.VariableMap["循环-跳过本轮"])
+                item.VariableMap["循环-跳过本轮"] := (lvl > 1) ? (lvl - 1) : 0
+                if (lvl > 1)
+                    break
             }
 
             if (item.VariableMap["循环-跳出"]) {
-                item.VariableMap["循环-跳出"] := false
+                lvl := Integer(item.VariableMap["循环-跳出"])
+                item.VariableMap["循环-跳出"] := (lvl > 1) ? (lvl - 1) : 0
                 break
             }
         }

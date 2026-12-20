@@ -425,18 +425,18 @@ DoCompare(&currentComparison, tableItem, index, CompareType, Name, OtherValue) {
     return true
 }
 
-HandleControlType(tableItem, index, ControlType) {
+HandleControlType(tableItem, index, ControlType, levels := 1) {
     item := tableItem.Items[index]
     if (!item)
         return
     switch (ControlType) {
         case "循环-跳过本轮":
-            item.VariableMap["循环-跳过本轮"] := true
+            item.VariableMap["循环-跳过本轮"] := levels
         case "循环-跳出":
-            item.VariableMap["循环-跳出"] := true
+            item.VariableMap["循环-跳出"] := levels
         case "分支-跳出":
-            item.VariableMap["分支-跳出"] := true
+            item.VariableMap["分支-跳出"] := levels
         case "区块-跳出":
-            item.VariableMap["区块-跳出"] := true
+            item.VariableMap["区块-跳出"] := levels
     }
 }

@@ -4599,3 +4599,5 @@ RMT 在 {1} 上有 {2} 次提交=Commits de RMT sur {1} · {2}
 优化=Amélioration
 查看全部提交记录=Voir tous les commits
 循环-跳过本轮：跳过本轮循环，即立即结束本轮循环`n循环-跳出：跳出上层循环`n分支-跳出：跳出上层分支`n区块-跳出：跳出上层区块=Boucle-Continuer : Ignorer le reste de cette itération`nBoucle-Quitter : Quitter la boucle englobante`nBranche-Quitter : Quitter la branche englobante`nBloc-Quitter : Quitter le bloc englobant
+层数=Niveaux
+跳出或跳过几层上层结构，默认 1。=Nombre de structures englobantes à quitter ou ignorer, 1 par défaut.
