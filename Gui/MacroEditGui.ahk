@@ -39,6 +39,7 @@ global RMT_VERSION := "1.3F8"
 #Include CommentGui.ahk
 #Include BlockCommentGui.ahk
 #Include FlowControlGui.ahk
+#Include ..\Plugins\JumpArrow\JumpArrowOverlay.ahk
 #Include HttpRequestGui.ahk
 #Include BrowserGui.ahk
 #Include ClassifierCommandGui.ahk
