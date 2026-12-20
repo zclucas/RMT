@@ -67,7 +67,7 @@ class KeyboardSlotManager {
     __New(dllPath := "") {
         if (dllPath == "") {
             arch := (A_PtrSize == 4) ? "x86" : "x64"
-            dllPath := A_ScriptDir "\Plugins\KeyboardCore\" arch "\KeyboardCore.dll"
+            dllPath := RmtPaths.App("Plugins\KeyboardCore\" arch "\KeyboardCore.dll")
         }
 
         this.LoadConfig()
@@ -83,7 +83,8 @@ class KeyboardSlotManager {
             return
         }
 
-        this._ctx := DllCall("KeyboardCore\KbdCore_Create", "Ptr")
+        ; KeyboardCore 的 C 接口使用 cdecl，x86 需由调用方清理参数栈。
+        this._ctx := DllCall("KeyboardCore\KbdCore_Create", "Cdecl Ptr")
         if (!this._ctx) {
             this._Log(RMT_LV_ERROR, "KbdCore_Create failed")
             return
@@ -95,7 +96,7 @@ class KeyboardSlotManager {
     __Delete() {
         this.Stop()
         if (this._ctx) {
-            try DllCall("KeyboardCore\KbdCore_Destroy", "Ptr", this._ctx)
+            try DllCall("KeyboardCore\KbdCore_Destroy", "Ptr", this._ctx, "Cdecl")
             this._ctx := 0
         }
         if (this._dll) {
@@ -111,7 +112,7 @@ class KeyboardSlotManager {
     Start(onSlotKeyEvent := "") {
         this._onSlotKeyEvent := onSlotKeyEvent
         if (this._ctx)
-            DllCall("KeyboardCore\KbdCore_StartCapture", "Ptr", this._ctx, "Int")
+            DllCall("KeyboardCore\KbdCore_StartCapture", "Ptr", this._ctx, "Cdecl Int")
         if (!this._rawInput) {
             this._rawInput := KeyboardRawInput(
                 ObjBindMethod(this, "_OnRawKeyEvent"),
@@ -123,7 +124,7 @@ class KeyboardSlotManager {
 
     Stop() {
         if (this._ctx)
-            try DllCall("KeyboardCore\KbdCore_StopCapture", "Ptr", this._ctx)
+            try DllCall("KeyboardCore\KbdCore_StopCapture", "Ptr", this._ctx, "Cdecl")
         if (this._rawInput) {
             this._rawInput.Stop()
             this._rawInput := ""
@@ -163,7 +164,7 @@ class KeyboardSlotManager {
             DllCall("KeyboardCore\KbdCore_SetSlot",
                 "Ptr", this._ctx, "Int", slot,
                 "WStr", fp.deviceName, "WStr", fp.vid, "WStr", fp.pid,
-                "WStr", fp.transport, "WStr", fp.alias, "Int")
+                "WStr", fp.transport, "WStr", fp.alias, "Cdecl Int")
         }
         return true
     }
@@ -177,7 +178,7 @@ class KeyboardSlotManager {
         this._SaveSlotConfig(slot, fp)
 
         if (this._ctx)
-            DllCall("KeyboardCore\KbdCore_ClearSlot", "Ptr", this._ctx, "Int", slot, "Int")
+            DllCall("KeyboardCore\KbdCore_ClearSlot", "Ptr", this._ctx, "Int", slot, "Cdecl Int")
         return true
     }
 
@@ -193,7 +194,7 @@ class KeyboardSlotManager {
             DllCall("KeyboardCore\KbdCore_SetSlot",
                 "Ptr", this._ctx, "Int", slot,
                 "WStr", fp.deviceName, "WStr", fp.vid, "WStr", fp.pid,
-                "WStr", fp.transport, "WStr", fp.alias, "Int")
+                "WStr", fp.transport, "WStr", fp.alias, "Cdecl Int")
         }
         return true
     }
@@ -235,7 +236,7 @@ class KeyboardSlotManager {
             return true
         if (!this._ctx)
             return false
-        return DllCall("KeyboardCore\KbdCore_GetLastTriggeredSlot", "Ptr", this._ctx, "Int") == requiredSlot
+        return DllCall("KeyboardCore\KbdCore_GetLastTriggeredSlot", "Ptr", this._ctx, "Cdecl Int") == requiredSlot
     }
 
     AddSlot() {
@@ -258,7 +259,7 @@ class KeyboardSlotManager {
         if (this._bindingSlot == slot)
             this.CancelBindSlot()
         if (this._ctx)
-            DllCall("KeyboardCore\KbdCore_ClearSlot", "Ptr", this._ctx, "Int", slot, "Int")
+            DllCall("KeyboardCore\KbdCore_ClearSlot", "Ptr", this._ctx, "Int", slot, "Cdecl Int")
         this._slots.Delete(slot)
         this._SaveSlotCount()
         this._DeleteSlotConfig(slot)
@@ -267,7 +268,7 @@ class KeyboardSlotManager {
 
     ClearHandles() {
         if (this._ctx)
-            DllCall("KeyboardCore\KbdCore_ClearHandles", "Ptr", this._ctx)
+            DllCall("KeyboardCore\KbdCore_ClearHandles", "Ptr", this._ctx, "Cdecl")
     }
 
     LoadConfig() {
@@ -331,9 +332,9 @@ class KeyboardSlotManager {
                 DllCall("KeyboardCore\KbdCore_SetSlot",
                     "Ptr", this._ctx, "Int", slot,
                     "WStr", fp.deviceName, "WStr", fp.vid, "WStr", fp.pid,
-                    "WStr", fp.transport, "WStr", fp.alias, "Int")
+                    "WStr", fp.transport, "WStr", fp.alias, "Cdecl Int")
             } else {
-                DllCall("KeyboardCore\KbdCore_ClearSlot", "Ptr", this._ctx, "Int", slot, "Int")
+                DllCall("KeyboardCore\KbdCore_ClearSlot", "Ptr", this._ctx, "Int", slot, "Cdecl Int")
             }
         }
     }
@@ -358,7 +359,7 @@ class KeyboardSlotManager {
         slot := DllCall("KeyboardCore\KbdCore_ResolveDevice",
             "Ptr", this._ctx, "UInt64", evt.hDevice,
             "WStr", info.deviceName, "WStr", info.vid, "WStr", info.pid,
-            "WStr", info.transportType, "Int")
+            "WStr", info.transportType, "Cdecl Int")
 
         if (evt.isDown)
             this.LastTriggeredSlot := (slot >= 1) ? slot : 0
@@ -384,7 +385,7 @@ class KeyboardSlotManager {
     _OnRawDeviceChange(wParam, lParam) {
         if (!this._ctx)
             return
-        DllCall("KeyboardCore\KbdCore_InvalidateHandle", "Ptr", this._ctx, "UInt64", lParam)
+        DllCall("KeyboardCore\KbdCore_InvalidateHandle", "Ptr", this._ctx, "UInt64", lParam, "Cdecl")
     }
 
     _Log(level, msg) {

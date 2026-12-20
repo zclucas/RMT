@@ -284,6 +284,9 @@ class Yolo {
             return ""
         if (this._dllError != "")
             return this._dllError
+        if !DllCall("GetProcAddress", "Ptr", DllCall("GetModuleHandle", "Str", "kernel32.dll", "Ptr"),
+            "AStr", "GetSystemTimePreciseAsFileTime", "Ptr")
+            return Format(GetLang("当前 Windows 版本缺少 {} 所需的系统接口。"), "YOLO")
         ; 缺文件时一次报全，用户才知道要补几个，而不是补一个又撞下一个。
         missing := this.MissingFiles()
         if (missing.Length) {

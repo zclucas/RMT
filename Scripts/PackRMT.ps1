@@ -1099,6 +1099,12 @@ function Copy-LiveSubtitle {
         }
         Copy-IntoRelease -Source $src -Destination (Join-Path $dstDir $name)
     }
+    $readme = [IO.File]::ReadAllText((Join-Path $ProjectRoot "Plugins\LiveSubtitle\README.md"))
+    if ($readme -notmatch '(?s)<!-- RMT-LIVE-NOTICES -->\s*```text\r?\n(.+?)\r?\n```') {
+        throw "LiveSubtitle 缺少第三方许可"
+    }
+    $notice = Join-Path $ReleaseDir "Plugins\LiveSubtitle\THIRD_PARTY_NOTICES.txt"
+    [IO.File]::WriteAllText($notice, $Matches[1] + "`n", [Text.UTF8Encoding]::new($false))
 }
 
 # 看板娘是可选的独立进程，不进运行时插件清单，也不进资源修复包。

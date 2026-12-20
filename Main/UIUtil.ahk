@@ -101,6 +101,8 @@ InitUI() {
     ; 适配器和启动命令等首帧完成后再执行；
     ; 主线程先回落到启动链，把 PluginInit、热键绑定这类不依赖界面的活并进引擎建窗期间。
     ; 启动只构建当前页和正在采集鼠标信息的工具页。
+    if (SupportReminder.TestMode)
+        MainSoftData.IsMinStart := false
     MyMainWin.BuildAndShow()
     WaitMainWinReady(FinishMainWindowInitialization)
 }
@@ -149,9 +151,11 @@ FinishMainWindowInitialization(startup := true) {
     MyReplaceKeyGui.SureFocusCon := MainSoftData.BtnSave
     MyUIMacroSettingGui.SureFocusCon := MainSoftData.BtnSave
 
-    if (startup)
+    if (startup) {
+        background := MainSoftData.IsMinStart
         OnOpen()
-    else
+        SetTimer(ObjBindMethod(SupportReminder, "OnStartup", background), -100)
+    } else
         RefreshListenVarGui()
 }
 

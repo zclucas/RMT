@@ -500,6 +500,7 @@ class FeedbackDiagnostics {
     static OnValueChanged(ui, state, *) {
         if (!state.Has("UserValueChanged") || ui.feedbackWindow == "")
             return
+        SupportReminder.OnActivity()
         parts := StrSplit(state["UserValueChanged"], "|", , 2)
         if (parts.Length != 2)
             return
@@ -594,6 +595,7 @@ class FeedbackDiagnostics {
             return
         if (!ui.wpfHwnd || !WinActive("ahk_id " ui.wpfHwnd))
             return
+        SupportReminder.OnActivity()
         this.Click(ui, control)
     }
 

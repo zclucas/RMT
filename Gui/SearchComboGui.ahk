@@ -1124,17 +1124,9 @@ class SearchComboGui {
 
     OnScreenShotBtnClick(n, *) {
         this.CurTarget := n
-        if (MainSoftData.ScreenShotType == 1) {
-            SetClipboard("")
-            Run("ms-screenclip:")
-            SetTimer(this.CheckClipboardAction, 500)
+        if (RunScreenCapture(this.CheckClipboardAction)) {
             TogGetSelectArea(true, this.OnGetArea.Bind(this))
-        }
-        else if (MainSoftData.ScreenShotType == 3) {
-            RunScreenCapture(this.CheckClipboardAction)
-            TogGetSelectArea(true, this.OnGetArea.Bind(this))
-        }
-        else {
+        } else {
             TogSelectArea(true, this.OnScreenShotGetArea.Bind(this))
         }
     }

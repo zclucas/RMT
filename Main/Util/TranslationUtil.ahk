@@ -84,6 +84,12 @@ StartOrStopSubtitle() {
     }
     LoadLiveSubtitleSettings()
     try {
+        ; LiveSubtitle → TranslationCore → whisper → ggml-cpu 静态依赖此接口。
+        if !DllCall("GetProcAddress", "Ptr", DllCall("GetModuleHandle", "Str", "kernel32.dll", "Ptr"),
+            "AStr", "SetThreadInformation", "Ptr") {
+            RmtDialog.Info(Format(GetLang("当前 Windows 版本缺少 {} 所需的系统接口。"), GetLang("实时字幕")), GetLang("实时字幕"))
+            return
+        }
         dir := SubtitleBinDir()
         for name in ["LiveSubtitle.exe", "TranslationCore.dll", "whisper.dll", "ggml.dll", "ggml-base.dll", "ggml-cpu.dll"] {
             if (!FileExist(RmtPaths.Join(dir, name)) || !FileGetSize(RmtPaths.Join(dir, name))) {

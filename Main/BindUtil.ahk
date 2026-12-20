@@ -1142,23 +1142,21 @@ class ToolOcrPreview {
     }
 }
 
+EffectiveScreenShotTool() {
+    tool := RuntimeChoice.Key("ScreenShotType", MainSoftData.ScreenShotType)
+    ; SC 是 64 位程序，直接导入新版 DPI 接口。仅当次回退，不改用户保存的选择。
+    if (tool == "SC截图" && (!A_Is64bitOS || !DllCall("GetProcAddress",
+        "Ptr", DllCall("GetModuleHandle", "Str", "user32.dll", "Ptr"), "AStr", "SetProcessDpiAwarenessContext", "Ptr")))
+        return "RMT截图"
+    if (tool == "微软截图" && VerCompare(A_OSVersion, "10.0.17134") < 0)
+        return "RMT截图"
+    return tool
+}
+
 OnToolScreenShot(*) {
     ToolTextCapture.Cancel()
-    if (RuntimeChoice.Key("ScreenShotType", MainSoftData.ScreenShotType) == "微软截图") {
-        Run("ms-screenclip:")
-    }
-    else if (RuntimeChoice.Key("ScreenShotType", MainSoftData.ScreenShotType) == "SC截图") {
-        scPath := RmtPaths.App("Plugins\ScreenCapture\ScreenCapture.exe")
-        if !FileExist(scPath) {
-            RmtDialog.Info(GetLang("截图组件缺失，请执行文件校验。"), GetLang("截图"))
-            return
-        }
-        SetClipboard("")
-        Run('"' scPath '" --tool:"rect,ellipse,arrow,number,line,text,mosaic,eraser,|,undo,redo,|,pin,clipboard,save,close"')
-    }
-    else {
+    if !RunScreenCapture()
         TogSelectArea(true, OnToolScreenShotGetArea)
-    }
 }
 
 OnToolScreenShotGetArea(x1, y1, x2, y2) {
@@ -1171,16 +1169,30 @@ OnToolScreenShotGetArea(x1, y1, x2, y2) {
 }
 
 RunScreenCapture(callback := "") {
-    scPath := RmtPaths.App("Plugins\ScreenCapture\ScreenCapture.exe")
-    if !FileExist(scPath) {
-        RmtDialog.Info(GetLang("截图组件缺失，请执行文件校验。"), GetLang("截图"))
+    tool := EffectiveScreenShotTool()
+    if (tool == "RMT截图")
+        return false
+    command := "ms-screenclip:"
+    if (tool == "SC截图") {
+        scPath := RmtPaths.App("Plugins\ScreenCapture\ScreenCapture.exe")
+        if !FileExist(scPath) {
+            RMTLogUi("ScreenCapture", GetLang("截图组件缺失，请执行文件校验。"), RMT_LV_WARN)
+            return false
+        }
+        tools := callback != "" ? "clipboard,close" : "rect,ellipse,arrow,number,line,text,mosaic,eraser,|,undo,redo,|,pin,clipboard,save,close"
+        command := '"' scPath '" --tool:"' tools '"'
+    }
+    try {
+        if (callback != "")
+            SetClipboard("")
+        Run(command)
+    } catch as e {
+        RMTLogUi("ScreenCapture", e.Message, RMT_LV_WARN)
         return false
     }
-    SetClipboard("")
-    if (callback != "") {
+    ; 仅在外部工具启动成功后监听剪贴板，失败时由调用方使用内置框选。
+    if (callback != "")
         SetTimer(callback, 500)
-    }
-    Run('"' scPath '" --tool:"clipboard,close"')
     return true
 }
 

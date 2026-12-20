@@ -153,14 +153,19 @@ class RmtUpdate {
             ? GetLang("发现新的测试版 {}。是否更新？")
             : (current.preview ? GetLang("正式版 {} 已发布。是否从测试版更新？") : GetLang("发现新的正式版 {}。是否更新？"))
         helper := RmtPaths.Script("Thread\Update.exe")
-        canReplace := asset.arch == arch && A_IsCompiled && FileExist(helper)
+        ; Windows 7 自带 PowerShell 2，无法运行更新脚本。先判断再允许退出主程序。
+        manual := VerCompare(A_OSVersion, "6.2") < 0
+            && RegRead("HKLM\SOFTWARE\Microsoft\PowerShell\3\PowerShellEngine", "PowerShellVersion", "") == ""
+        canReplace := !manual && asset.arch == arch && A_IsCompiled && FileExist(helper)
         hint := asset.arch != arch ? GetLang("该发行包的架构与当前程序不同。")
             : GetLang("当前程序无法执行替换更新。")
         options := {Checkbox: GetLang("跳过此版本的自动提醒"), Checked: false, Disabled: canReplace ? 0 : 1, DisabledHint: hint}
         replaceText := GetLang("替换更新")
-        downloadText := GetLang("下载整包")
+        downloadText := manual ? GetLang("用浏览器下载") : GetLang("下载整包")
         message := Format(upgrade, "RMTv" asset.version.label " (" asset.arch ")")
             . "`n" Format(GetLang("当前版本 {}"), "RMTv" current.label)
+        if (manual)
+            message .= "`n" GetLang("系统自带的 PowerShell 版本过低，请用浏览器下载整包并手动安装。")
         result := RmtDialog._Show(message, GetLang("软件更新"), [replaceText, downloadText, GetLang("取消")],
             Chr(0xE9CE), "{DynamicResource Accent}", owner, options)
         if (options.Checked) {
@@ -182,6 +187,10 @@ class RmtUpdate {
         if (result == replaceText && canReplace)
             this.Start(helper, asset, "", true)
         else if (result == downloadText) {
+            if (manual) {
+                Run(asset.url)
+                return
+            }
             if (!FileExist(helper))
                 throw Error(GetLang("无法启动更新程序。"))
             SplitPath(RmtPaths.Script(), , &parent)

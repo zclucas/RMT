@@ -9,12 +9,16 @@
 #Include ..\..\Main\Shared\Paths.ahk
 #SingleInstance Force
 
-dllPath := RmtPaths.Script("RMT_OpenCV.dll")
+dllPath := RmtPaths.Script((A_PtrSize == 4 ? "x86" : "x64") "\RMT_OpenCV.dll")
+if !FileExist(dllPath)
+    dllPath := RmtPaths.Script("RMT_OpenCV.dll")
 if !FileExist(dllPath) {
     MsgBox "找不到 DLL: " dllPath
     ExitApp
 }
 
+if !DllCall("LoadLibraryExW", "Str", dllPath, "Ptr", 0, "UInt", 0x1100, "Ptr")
+    throw OSError()
 saveDir := RmtPaths.Full(RmtPaths.Script("..\..\Test\output\OpenCV"))
 DirCreate(saveDir)
 
@@ -26,9 +30,9 @@ global gScreenCount := 0, gScreenTotalMs := 0, gScreenMinMs := 0, gScreenMaxMs :
 gInitMemBase := GetProcessMemory()
 
 ; 预热 BitBlt
-prePtr := DllCall(dllPath "\CaptureScreenMat", "Int", 0, "Int", 0, "Int", 1920, "Int", 1080, "Ptr")
+prePtr := DllCall(dllPath "\CaptureScreenMat", "Int", 0, "Int", 0, "Int", 1920, "Int", 1080, "Cdecl Ptr")
 if (prePtr)
-    DllCall(dllPath "\ReleaseMat", "Ptr", prePtr)
+    DllCall(dllPath "\ReleaseMat", "Ptr", prePtr, "Cdecl")
 
 ; ====== GUI (两列对比) ======
 MyGui := Gui("+AlwaysOnTop", "截图测试工具 - 对比模式")
@@ -91,9 +95,9 @@ OnBind(*) {
     edtHwnd.Value := hwnd
 
     if (!gWinInitialized) {
-        prePtr := DllCall(dllPath "\CaptureWinMat", "Int", hwnd, "Int", 0, "Int", 0, "Int", 0, "Int", 0, "Ptr")
+        prePtr := DllCall(dllPath "\CaptureWinMat", "Int", hwnd, "Int", 0, "Int", 0, "Int", 0, "Int", 0, "Cdecl Ptr")
         if (prePtr)
-            DllCall(dllPath "\ReleaseMat", "Ptr", prePtr)
+            DllCall(dllPath "\ReleaseMat", "Ptr", prePtr, "Cdecl")
         gWinInitialized := true
         initMem := GetProcessMemory() - gInitMemBase
         lblWinInit.Value := Format("基线: {:.1f}MB`n已绑定: {}`nDWM 初始化 (+{:.1f}MB)",
@@ -121,13 +125,13 @@ OnRunAll(*) {
     memW1 := GetProcessMemory()
     t1w := A_TickCount
     winMat := DllCall(dllPath "\CaptureWinMat", "Int", hwnd,
-        "Int", r.x, "Int", r.y, "Int", r.w, "Int", r.h, "Ptr")
+        "Int", r.x, "Int", r.y, "Int", r.w, "Int", r.h, "Cdecl Ptr")
     t2w := A_TickCount
     if (winMat) {
         ts := FormatTime(, "yyyy-MM-dd_HH-mm-ss")
         winFile := RmtPaths.Join(saveDir, "dwm_" ts ".png")
-        retW := DllCall(dllPath "\SaveMatToFile", "Ptr", winMat, "AStr", winFile, "Int")
-        DllCall(dllPath "\ReleaseMat", "Ptr", winMat)
+        retW := DllCall(dllPath "\SaveMatToFile", "Ptr", winMat, "AStr", winFile, "Cdecl Int")
+        DllCall(dllPath "\ReleaseMat", "Ptr", winMat, "Cdecl")
     }
     memW2 := GetProcessMemory()
     msW := t2w - t1w
@@ -142,13 +146,13 @@ OnRunAll(*) {
     memS1 := GetProcessMemory()
     t1s := A_TickCount
     screenMat := DllCall(dllPath "\CaptureScreenMat",
-        "Int", r.x, "Int", r.y, "Int", r.w, "Int", r.h, "Ptr")
+        "Int", r.x, "Int", r.y, "Int", r.w, "Int", r.h, "Cdecl Ptr")
     t2s := A_TickCount
     if (screenMat) {
         ts := FormatTime(, "yyyy-MM-dd_HH-mm-ss")
         screenFile := RmtPaths.Join(saveDir, "bitblt_" ts ".png")
-        retS := DllCall(dllPath "\SaveMatToFile", "Ptr", screenMat, "AStr", screenFile, "Int")
-        DllCall(dllPath "\ReleaseMat", "Ptr", screenMat)
+        retS := DllCall(dllPath "\SaveMatToFile", "Ptr", screenMat, "AStr", screenFile, "Cdecl Int")
+        DllCall(dllPath "\ReleaseMat", "Ptr", screenMat, "Cdecl")
     }
     memS2 := GetProcessMemory()
     msS := t2s - t1s

@@ -1,6 +1,51 @@
 ﻿# Runs in its own process so cancellation also stops network and merge work.
-param([string]$Url, [string]$Path, [string]$Headers, [int]$TimeoutSec = 7200, [string]$ResourceTag = '')
+param([string]$Url, [string]$Path, [string]$Headers, [int]$TimeoutSec = 7200, [string]$ResourceTag = '', [string]$ExtractList = '')
 $ErrorActionPreference = 'Stop'
+
+# Legacy Windows without tar.exe. Only exact selections and the bundled
+# knowledge index may name files. Never expand a directory or overwrite files.
+if ($ExtractList) {
+    Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+    $root = [IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($ExtractList))
+    $zip = [IO.Compression.ZipFile]::OpenRead($Path)
+    try {
+        $wanted = @{}
+        foreach ($name in [IO.File]::ReadAllLines($ExtractList)) { $wanted[$name] = $true }
+        $index = 'Docs/Knowledge/files.txt'
+        if ($wanted.ContainsKey($index)) {
+            $reader = New-Object IO.StreamReader($zip.GetEntry($index).Open())
+            try {
+                while ($null -ne ($name = $reader.ReadLine())) {
+                    if (!$name) { continue }
+                    if ($name -notmatch '\.md$') { throw 'Invalid knowledge index.' }
+                    $wanted['Docs/Knowledge/' + $name] = $true
+                }
+            } finally { $reader.Dispose() }
+        }
+        $seen = @{}
+        foreach ($entry in $zip.Entries) {
+            $name = $entry.FullName.Replace('\', '/')
+            if (!$wanted.ContainsKey($name)) { continue }
+            if ($seen.ContainsKey($name)) { throw 'Duplicate asset entry.' }
+            $seen[$name] = $true
+            $file = $root
+            foreach ($part in $name.Split('/')) {
+                if (!$part -or $part -match '([ .]$|[<>:"\\|?*\x00-\x1f]|^(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(?:\.|$))') {
+                    throw 'Invalid asset path.'
+                }
+                $file = [IO.Path]::Combine($file, $part)
+                if ([IO.Directory]::Exists($file) -and ([IO.File]::GetAttributes($file) -band [IO.FileAttributes]::ReparsePoint)) {
+                    throw 'Invalid asset directory.'
+                }
+            }
+            [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($file))
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $file, $false)
+            if ((Get-Item -LiteralPath $file -Force).Length -ne $entry.Length) { throw 'Incomplete asset.' }
+        }
+        if ($seen.Count -ne $wanted.Count) { throw 'Missing asset entry.' }
+    } finally { $zip.Dispose() }
+    exit 0
+}
 . (Join-Path $PSScriptRoot 'RmtParallelDownload.ps1')
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSec)

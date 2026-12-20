@@ -8,6 +8,23 @@
 #Include ..\Main\Util\RmtRelease.ahk
 #Include ..\Main\Util\RmtReleaseScan.ahk
 
+#Include SupportHistory.ahk
+
+; 旧版替换期间，用户仍可能通过 RMTv1.2.2.exe 等旧快捷方式启动。
+; 交给暂存目录中的独立进程恢复，当前进程退出后旧文件才能被还原。
+if (A_IsCompiled && RegExMatch(A_ScriptName, "i)^RMTv[\d.F]+\.exe$")) {
+    if (!RmtUpdateIsRunning() && !RmtUpdateRecoverAtStartup() && FileExist(RmtPaths.Script("RMT.exe")))
+        Run('"' RmtPaths.Script("RMT.exe") '"', RmtPaths.Script())
+    ExitApp()
+}
+
+if (A_Args.Length && A_Args[1] == "--support-history") {
+    try SupportHistory().Run(A_Args)
+    catch
+        ExitApp(2)
+    ExitApp()
+}
+
 if (A_Args.Length && A_Args[1] == "--check") {
     if (A_Args.Length != 3)
         ExitApp(2)
@@ -104,7 +121,7 @@ try {
     if (job.mode != "download") {
         closedParent := false
         launcher := recovering ? job.original : RmtPaths.Join(job.root, "RMT.exe")
-        try Run('"' launcher '"', job.root)
+        try UpdateStartRmt(launcher, job.root)
         catch as err
             MsgBox(UpdateText(job, "更新已完成，无法自动启动 RMT。") "`n" err.Message, title, 48)
     } else if (job.HasProp("portable") && job.portable) {
@@ -125,7 +142,7 @@ try {
     }
     MsgBox(UpdateText(job, "更新失败。") "`n" err.Message, UpdateText(job, "软件更新"), 16)
     if (closedParent && !FileExist(RmtPaths.Join(stage, "rollback-failed")) && FileExist(job.original))
-        try Run('"' job.original '"', job.root)
+        try UpdateStartRmt(job.original, job.root)
 } finally {
     for handle in [parent, engine, mutex]
         if (handle)
@@ -134,6 +151,13 @@ try {
         try Run(command " -CleanupPid " ProcessExist(), stage, "Hide")
 }
 ExitApp()
+
+; 只让自动接续的主进程继承标记，手动启动不受影响。
+UpdateStartRmt(path, root) {
+    EnvSet("RMT_UPDATE_RESTART", "1")
+    try Run('"' path '"', root)
+    finally EnvSet("RMT_UPDATE_RESTART", "")
+}
 
 ; 只有完成弹窗选择“是”才调用；等待结束后启动，避免与旧实例争抢单实例锁。
 UpdateLaunchPortable(stage, installed, parent, engine) {
@@ -144,7 +168,7 @@ UpdateLaunchPortable(stage, installed, parent, engine) {
         UpdateWait(parent, stage)
     if (engine)
         UpdateWait(engine, stage)
-    Run('"' RmtPaths.Join(installed, "RMT.exe") '"', installed)
+    UpdateStartRmt(RmtPaths.Join(installed, "RMT.exe"), installed)
 }
 
 UpdateText(job, phrase) {

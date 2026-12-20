@@ -196,6 +196,12 @@ class OutputGui {
                 return
             }
         }
+        ; 旧配置可能保存字符变量或已迁移到提示的类型，不能默认改成向前台发键。
+        if (comboName == "OutputTypeCombo" && text != "") {
+            this._ComboPush(comboName, "AddItem", text)
+            this._ComboPush(comboName, "SelectedIndex", String(items.Length))
+            return
+        }
         this._ComboPush(comboName, "SelectedIndex", "0")
     }
 

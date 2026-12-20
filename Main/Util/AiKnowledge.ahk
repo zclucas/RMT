@@ -13,10 +13,12 @@ class AiKnowledge {
     static Query(text, history) {
         text := Trim(SubStr(text, 1, 500))
         software := "i)(RMT|若梦兔|若小兔|Bunny|YOLO|Excel|文件管理|文件读写|目标标记|模型训练|宏|触发|指令|配置|设置|驱动|VIIPER|VHF|Interception|热键|按键|连点|录制|循环|条件|鼠标|键盘|后台|截图|OCR|剪贴板|坐标|句柄|找图|找色|识图|数组|变量|表达式|插件|扩展|模型|API|知识库|手册|软件|macro|trigger|instruction|config|setting|driver|hotkey|record|plugin|model)"
-        if (RegExMatch(text, software))
+        ; “怎么设置”里的“设置”不是新主题，多轮追问时继续查找具体问题。
+        generic := "^(?:(?:那|那么|这个|它|具体|请问)\s*)*(?:怎么|如何)(?:设置|开启|关闭|操作|使用|用)[呢吗啊？?！!。\s]*$"
+        if (RegExMatch(text, software) && !RegExMatch(text, generic))
             return text
         followUp := "i)^(那|那么|这个|这种|它|还有|具体|能举例|举个例|为什么|怎么用|怎么操作|怎么设置|如何设置|能离线|支持离线|what about|and |how (?:do I|to)|can (?:it|I)|does it|why)"
-        if (!RegExMatch(text, followUp))
+        if (!RegExMatch(text, followUp) && !RegExMatch(text, generic))
             return ""
         loop history.Length {
             message := history[history.Length - A_Index + 1]
@@ -25,12 +27,14 @@ class AiKnowledge {
             previous := message.Get("content", "")
             if (A_Index == 1 && previous == text)
                 continue
+            if (RegExMatch(previous, generic))
+                continue
             if (RegExMatch(previous, software))
                 return SubStr(text " " previous, 1, 160)
             if (!RegExMatch(previous, followUp))
                 return ""
         }
-        return ""
+        return RegExMatch(text, software) ? text : ""
     }
 
     static Context(text, history, profile := "") {
@@ -39,7 +43,8 @@ class AiKnowledge {
         if (profile == "web" && !RegExMatch(text, "i)(RMT|若梦兔|若小兔|Bunny)"))
             return ""
         query := this.Query(text, history)
-        customOnly := query == "" || profile == "chat"
+        ; 本地聊天分类也包含省略主题的追问，已找回软件主题时使用随包知识库。
+        customOnly := query == ""
         if (customOnly && (!FileExist(AiUserKnowledge.IndexPath) || StrLen(Trim(text)) < 2
             || RegExMatch(Trim(text), "i)^(你好|您好|谢谢|再见|早上好|晚上好|hello|hi|thanks|bye)[！!。.?？]*$")))
             return ""
@@ -57,6 +62,10 @@ class AiKnowledge {
         files := AiUserKnowledge.Files()
         if (!customOnly && !files.Count && !DirExist(root))
             return JSON.stringify(Map("ok", JSON.false, "error", "随包知识库缺失，请使用文件校验补齐。"))
+        ; “窗口居中指令怎么用”中，通用词“指令”不能盖过具体操作名。
+        subject := ""
+        if (!customOnly && RegExMatch(query, "^(?:请问|如何使用|怎么用|介绍|解释)?\s*[「【“]?([A-Za-z0-9\x{4e00}-\x{9fff}]{2,20})[」】”]?\s*指令", &topic))
+            subject := topic[1]
         terms := Map()
         ; 中文问题拆为相邻双字，英文标识保留整词；完整关键词额外加权。
         pos := 1
@@ -100,6 +109,11 @@ class AiKnowledge {
                     break
                 excerpt .= more
                 score := InStr(excerpt, query) ? 12 : 0
+                if (subject != "" && InStr(excerpt, subject)) {
+                    score += 12
+                    if (RegExMatch(excerpt, "im)^## +\d+ +" subject "[ \t]*\r?$"))
+                        score += 12
+                }
                 for term in terms {
                     found := 1
                     loop 3 {

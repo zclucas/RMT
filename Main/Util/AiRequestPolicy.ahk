@@ -74,6 +74,8 @@ class AiRequestPolicy {
     static IsKnowledgeQuestion(text) {
         if (!RegExMatch(text, "i)(RMT|若梦兔|若小兔|Bunny|YOLO|Excel|文件管理|文件读写|目标标记|宏|触发|指令|配置|设置|驱动|VIIPER|热键|按键|录制|数组|变量|插件|模型|API|知识库|手册|软件|macro|trigger|config|driver|hotkey|plugin|model)"))
             return false
+        ; 指令名称里的动词不是执行请求，保留其余文字中的动作与上下文限制。
+        text := RegExReplace(text, "^((?:请问|请解释|解释|介绍|如何使用|怎么使用|怎么用)?\s*(?:RMT\s*)?[「【“]?)(?:自定义截图|截图|输入|运行)[」】”]?\s*指令", "$1指令")
         if (RegExMatch(text, "i)(当前|这[个条份步]|选中|我的|第\s*\d+|附件|分析|排查|诊断|检查|修改|新增|生成|创建|删除|保存|运行|执行|打开|启动|安装|卸载|导入|导出|下载|上传|点击|按下|输入|截图|发送|current|selected|my\b|attached|analy[sz]e|diagnos|inspect|edit|create|delete|save|execute|run\b|open\b|launch\b|install|click\b|type\b|send\b)"))
             return false
         return RegExMatch(text, "i)([？?]|怎么|如何|为什么|能否|是否|什么|哪些|哪里|多少|说明|介绍|解释|^(?:why|how|what|where|can|could|does|is)\b)") > 0
@@ -129,6 +131,8 @@ class AiRequestPolicy {
             if (RegExMatch(request, "i)^(?:请)?按下\s*(?:[A-Za-z0-9]+\+)*[A-Za-z0-9]+\s*(?:组合键|键)?[。！!]*$"))
                 return "direct_key"
             task := RegExReplace(request, "不要运行|不运行|不执行|不导入(?:当前配置)?", "")
+            ; 仅消除生成对象名称中的“运行”，不吞掉“生成宏并运行”等后续动作。
+            task := RegExReplace(task, "^((?:请帮我|帮我|请)?(?:生成|新建|新增|创建|修改|编辑|编写)\s*(?:一个|一条)?\s*(?:包含|使用)?\s*[「【“]?)运行(?=[」】”]?\s*指令)", "$1")
             if (RegExMatch(request, "^(?:请帮我|帮我|请)?(?:生成|新建|新增|创建|修改|编辑|编写).*(?:宏|RMT配置|可复用配置|独立配置)")
                 && !RegExMatch(task, "[？?]|怎么|如何|能否|是否|为什么|什么|哪些|哪里|吗[。！!]*$|运行|执行|导入|(?:并|然后|再|接着)(?:打开|点击|按下|输入|截图|拖拽|激活)"))
                 return localRequest && this.IsStandaloneConfig(request) ? "config" : "macro"

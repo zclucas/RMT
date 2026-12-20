@@ -47,27 +47,28 @@ class TranslationCoreClient {
     static DEFAULT_AGING_INTERVAL_MS          := 500
     static DEFAULT_AGING_BOOST_STEP           := 1
 
-    _dllPath := ""
     _hModule := 0
     _initialized := false
     _notifierHwnd := 0
     _notifierMsgId := 0
-    _onResultCallback := unset
-    _msgHandler := unset
+    _onResultCallback := ""
+    _msgHandler := ""
 
     __New(dllPath := "") {
         if (dllPath = "") {
-            defaultPath := RmtPaths.Join(A_LineFile, "..\bin\TranslationCore.dll")
+            SplitPath(A_LineFile, , &wrapperDir)
+            defaultPath := RmtPaths.Join(wrapperDir, A_PtrSize == 4 ? "bin\x86\TranslationCore.dll" : "bin\TranslationCore.dll")
+            if !FileExist(defaultPath)
+                defaultPath := RmtPaths.Join(wrapperDir, "bin\TranslationCore.dll")
             if FileExist(defaultPath) {
                 dllPath := defaultPath
             } else {
                 dllPath := "TranslationCore.dll"
             }
         }
-        this._dllPath := dllPath
-        this._hModule := DllCall("LoadLibraryExW", "WStr", this._dllPath, "Ptr", 0, "UInt", 0x1100, "Ptr")
+        this._hModule := DllCall("LoadLibraryExW", "WStr", dllPath, "Ptr", 0, "UInt", 0x1100, "Ptr")
         if !this._hModule {
-            throw Error("Failed to load TranslationCore.dll from: " this._dllPath " (LastError=" A_LastError ")")
+            throw Error("Failed to load TranslationCore.dll from: " dllPath " (LastError=" A_LastError ")")
         }
     }
 
@@ -161,8 +162,8 @@ class TranslationCoreClient {
         if this.HasProp("_msgHandler") && this._msgHandler && this._notifierMsgId {
             OnMessage(this._notifierMsgId, this._msgHandler, 0)
         }
-        this._msgHandler := unset
-        this._onResultCallback := unset
+        this._msgHandler := ""
+        this._onResultCallback := ""
         this._notifierHwnd := 0
         this._notifierMsgId := 0
 
@@ -204,7 +205,9 @@ class TranslationCoreClient {
     ; TC_PollResult(TC_Result* out_results, uint32_t max_count, uint32_t* out_count)
     ; ------------------------------------------------------------------------
     PollResult(maxCount := 16) {
-        static RESULT_SIZE := 4128
+        ; TC_Result 包含译文、原文和上下文计数，结构按 8 字节对齐。
+        static CONTEXT_OFFSET := 24 + (TranslationCoreClient.MAX_TEXT_LEN + 1024) * 2
+        static RESULT_SIZE := (CONTEXT_OFFSET + 4 + 7) & ~7
         results := []
         if (maxCount <= 0) {
             return results
@@ -230,7 +233,7 @@ class TranslationCoreClient {
             resStat  := NumGet(buf, offset + 16, "Int")
             prio     := NumGet(buf, offset + 20, "UInt")
             text     := StrGet(buf.Ptr + offset + 24, TranslationCoreClient.MAX_TEXT_LEN, "UTF-16")
-            ctxCount := NumGet(buf, offset + 4120, "UInt")
+            ctxCount := NumGet(buf, offset + CONTEXT_OFFSET, "UInt")
             results.Push({
                 requestId: reqId,
                 status: resStat,
@@ -285,7 +288,16 @@ class TranslationCoreClient {
     ; Internal helpers
     ; ------------------------------------------------------------------------
     _Fn(name) {
-        return this._dllPath "\" name
+        ; x86 的 __stdcall 导出名带参数字节数，x64 和未修饰的导出直接按原名查找。
+        static sizes := Map("TC_Initialize", 4, "TC_ConfigureEngine", 4, "TC_RegisterNotifier", 8,
+            "TC_UnregisterNotifier", 0, "TC_Submit", 8, "TC_PollResult", 12, "TC_Cancel", 8,
+            "TC_StartAudioCapture", 8, "TC_StopAudioCapture", 0, "TC_Shutdown", 0)
+        fn := DllCall("GetProcAddress", "Ptr", this._hModule, "AStr", name, "Ptr")
+        if (!fn && A_PtrSize == 4)
+            fn := DllCall("GetProcAddress", "Ptr", this._hModule, "AStr", "_" name "@" sizes[name], "Ptr")
+        if (!fn)
+            throw OSError(A_LastError, , name)
+        return fn
     }
 
     _OnNotifyMessage(wParam, lParam, msg, hwnd) {

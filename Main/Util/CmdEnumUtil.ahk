@@ -315,6 +315,8 @@ CmdEnumNorm(cmd, Data) {
             if (Data.HasProp("OperaTypeArr"))
                 CmdEnumNormOperaList(Data.OperaTypeArr)
         case "变量提取":
+            if (Data.HasProp("ExtractType") && Data.ExtractType == "剪贴板")
+                Data.ExtractType := "剪切板"
             CmdEnumSet(Data, "ExtractType", CmdEnumExtractNames())
         case "后台鼠标":
             if (Data.HasOwnProp("UnifiedMouse") && Data.UnifiedMouse) {

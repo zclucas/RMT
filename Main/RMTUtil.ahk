@@ -1870,9 +1870,10 @@ class HighlightOutlineSelectArea {
 SimpleRecordMacroStr(MacroStr) {
     CmdArr := SplitMacro(MacroStr)
     SimpleCmdArr := []
-    cmdKeyKw := GetLang("按键")
-    joyKw := GetLang("手柄")
-    spanKw := GetLang("间隔")
+    ; SplitMacro 会去掉行首空白，旧语言包中的指令名前缀也要做相同处理。
+    cmdKeyKw := LTrim(GetLang("按键"), " `t`r")
+    joyKw := LTrim(GetLang("手柄"), " `t`r")
+    spanKw := LTrim(GetLang("间隔"), " `t`r")
     downKw := GetLang("按下")
     upKw := GetLang("松开")
     clickKw := GetLang("点击")
@@ -2613,6 +2614,8 @@ SetEditData() {
 
 ;0默认状态 1运行 2暂停 3终止
 UpdateMacroRunningCount(LastState, State) {
+    if (State == 1 && LastState != 1)
+        SupportReminder.OnActivity()
     value := 0
     if ((LastState == 0 || LastState == 3) && State == 1) ;运行+1
         value := 1

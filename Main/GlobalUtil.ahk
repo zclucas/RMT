@@ -106,6 +106,7 @@
 #Include ..\Gui\MacroStatusGui.ahk
 #Include ..\Gui\CustomMsgBoxGui.ahk
 #Include ..\Gui\AgreementGui.ahk
+#Include ..\Gui\SupportReminder.ahk
 #Include ..\Gui\ErrorMsgBoxGui.ahk
 #Include ..\Gui\LogCenterGui.ahk
 #Include ..\Gui\AiSettingGui.ahk

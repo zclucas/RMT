@@ -1381,6 +1381,7 @@ class AiAssist {
         }
         if (Type(arr) != "Array" || arr.Length = 0)
             throw Error("commands 必须是非空的 JSON 指令数组")
+        prepared := arr.Clone()
         ; MCP会为缺省参数填默认值；输出文字缺失时必须让模型修正，不能静默替换用户要求。
         for commandIndex, cmd in arr {
             if (Type(cmd) != "Map")
@@ -1424,10 +1425,28 @@ class AiAssist {
                 }
                 if (!cmd.Has("text"))
                     throw Error("output缺少text，请重新提交完整JSON，例如{type:output,mode:软件弹窗,text:执行完成}；尚未写入。")
-                mode := cmd.Get("output_mode",cmd.Get("mode","软件弹窗"))
-                if (!InStr("|发送内容|粘贴内容|临时提示|指令窗口|软件弹窗|系统语音|复制到剪切板|字符变量|","|" mode "|"))
-                    throw Error("output的mode无效，请使用软件弹窗等实际输出方式，并将提示文字单独放入text；尚未写入。")
-                cmd["mode"] := mode
+                ; 旧 output 快捷写法在生成前转为当前指令，MCP 与本机回退使用同一份配置。
+                mode := cmd.Get("output_mode",cmd.Get("mode",cmd.Has("save") ? "字符变量" : "软件弹窗"))
+                if (mode == "指令窗口" || mode == "指令显示")
+                    mode := "宏监视器"
+                if (mode == "复制到剪贴板")
+                    mode := "复制到剪切板"
+                if (mode == "软件弹窗" || mode == "临时提示" || mode == "系统语音") {
+                    data := Map("Type",mode,"Text",cmd["text"])
+                    if (mode == "系统语音")
+                        data["Type"] := "音频", data["AudioMode"] := "系统语音"
+                    spec := Map("type","提示","config",data)
+                } else {
+                    mode := CurrentCommandChoice(mode,AiInstructionBuilder.Choices("输出")["OutputType"])
+                    data := Map("OutputType",mode,"Text",cmd["text"])
+                    if (cmd.Has("save"))
+                        data["VariableName"] := cmd["save"]
+                    spec := Map("type","输出","config",data)
+                }
+                for flag in ["disabled","debug"]
+                    if (cmd.Has(flag))
+                        spec[flag] := cmd[flag]
+                prepared[commandIndex] := spec
             }
             ; 基础指令未知字段不能被MCP忽略后静默采用默认值。
             basicFields := Map("key","type|key|action|duration|count|interval|disabled|debug",
@@ -1442,7 +1461,7 @@ class AiAssist {
             }
         }
         try {
-            macro := AiMcp.Compile(arr)
+            macro := AiMcp.Compile(prepared)
             this.compileBackend := "mcp"
             return macro
         } catch as e {
@@ -1473,8 +1492,8 @@ class AiAssist {
                 mode := cmd.Has("mode") ? Integer(cmd["mode"]) : 0
                 parts.Push("移动_" x "_" y "_" speed "_" mode)
             } else if (typ == "output") {
-                data := Map("Text",cmd.Get("text",""),"OutputType",cmd.Get("output_mode",cmd.Get("mode","软件弹窗")))
-                created := JSON.parse(AiInstructionBuilder.Create(Map("kind","输出","config_name",MySoftData.CurSettingName,"data",data)))
+                spec := prepared[commandIndex]
+                created := JSON.parse(AiInstructionBuilder.Create(Map("kind",spec["type"],"config_name",MySoftData.CurSettingName,"data",spec["config"])))
                 parts.Push(created["command"])
             } else
                 throw Error("commands 第 " commandIndex " 项不支持类型：" typ "；请查询MCP或instruction_schema。")

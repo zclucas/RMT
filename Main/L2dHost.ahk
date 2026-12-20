@@ -253,6 +253,10 @@ class L2dHost {
     }
 
     static _LaunchCommand() {
+        ; p2l_runtime.dll 需要 64 位系统及 WaitOnAddress。
+        if (!A_Is64bitOS || !DllCall("GetProcAddress", "Ptr", DllCall("GetModuleHandle", "Str", "kernel32.dll", "Ptr"),
+            "AStr", "WaitOnAddress", "Ptr"))
+            return ""
         dir := L2dHost.Dir()
         exe := RmtPaths.Join(dir, "L2dHost.exe")
         ; exe、运行库、模型要齐，缺一个就不拉起子进程，避免它弹出错误框。

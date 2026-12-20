@@ -2,6 +2,8 @@
 #Include Main\Shared\Paths.ahk
 #NoTrayIcon
 global RMT_VERSION := "1.3F7"
+; 当前版本首个提交的 UTC 时间（4f490658），切换版本时同步更新。
+global RMT_VERSION_START_UTC := "20261212162300"
 if (RmtUpdateIsRunning() || !CheckStartupDirectory(RmtPaths.Script()) || RmtUpdateRecoverAtStartup())
     ExitApp()
 
@@ -33,6 +35,8 @@ RmtRegisterCliCommand()
 InitFilePath()              ;初始化文件路径.
 LoadCurMacroSetting()       ;加载当前宏配置
 RmtDataReportSession.Init() ;先消费内部重启标记，避免传给随后创建的 Worker
+SupportReminder.updateRestart := EnvGet("RMT_UPDATE_RESTART") == "1"
+EnvSet("RMT_UPDATE_RESTART", "")
 HandleOpenArg()             ;处理打开软件的参数
 RegisterNativeComboWheelGuard()
 InitData()                  ;初始化软件数据，加载所有的宏指令

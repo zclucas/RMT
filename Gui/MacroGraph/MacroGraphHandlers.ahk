@@ -1085,17 +1085,9 @@ class MacroGraphHandlersMixin {
     ; 截图（图片搜索）：按软件截图方式设置图片与搜索范围，与搜索编辑器行为一致
     _OnSearchShot(id, *) {
         this._shotNodeId := id
-        if (MainSoftData.ScreenShotType == 1) {
-            SetClipboard("")
-            Run("ms-screenclip:")
-            SetTimer(this._searchClipAction, 500)
+        if (RunScreenCapture(this._searchClipAction)) {
             TogGetSelectArea(true, this._OnSearchShotArea.Bind(this, id))
-        }
-        else if (MainSoftData.ScreenShotType == 3) {
-            RunScreenCapture(this._searchClipAction)
-            TogGetSelectArea(true, this._OnSearchShotArea.Bind(this, id))
-        }
-        else {
+        } else {
             TogSelectArea(true, this._OnSearchScreenShotArea.Bind(this, id))
         }
     }

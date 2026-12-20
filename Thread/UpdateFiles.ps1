@@ -26,6 +26,16 @@ function Receive-RmtPackageFromUrl($Job, [string]$Path, [string]$url) {
     if ((Get-Item -LiteralPath $Path).Length -le 0) { throw 'Incomplete package.' }
 }
 
+function Get-RmtPackageHash([string]$Path) {
+    # PowerShell 3 没有 Get-FileHash，使用系统 SHA-256 流式校验完整文件。
+    $hash = [Security.Cryptography.SHA256]::Create()
+    try {
+        $stream = [IO.File]::OpenRead($Path)
+        try { return [BitConverter]::ToString($hash.ComputeHash($stream)).Replace('-', '') }
+        finally { $stream.Dispose() }
+    } finally { $hash.Dispose() }
+}
+
 function Get-RmtPeMachine([string]$Path) {
     $reader = New-Object IO.BinaryReader([IO.File]::OpenRead($Path))
     try {
@@ -65,7 +75,7 @@ function Expand-RmtPackage([string]$Zip, [string]$Destination, [string]$Arch, [s
     if ($PackageName -notmatch '^RMTv([0-9.]+(?:F\d+)?)_(x64|x86|x32)\.zip$') { throw 'Invalid package name.' }
     $legacyExe = 'RMTv' + $Matches[1] + '.exe'
     $archive = [IO.Compression.ZipFile]::OpenRead($Zip)
-    $files = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $files = New-Object 'Collections.Generic.Dictionary[string,string]' -ArgumentList ([StringComparer]::OrdinalIgnoreCase)
     try {
         $wrapper = [IO.Path]::GetFileNameWithoutExtension($PackageName) + '\'
         $index = 0
@@ -118,7 +128,7 @@ function Write-RmtPendingPlan($Plan, [string]$Stage, [string]$UpdaterExe) {
     [IO.File]::Copy($UpdaterExe, (Join-Path $Stage 'Update.exe'))
     $temp = Join-Path $Stage 'pending.tmp'
     $data = [Text.Encoding]::UTF8.GetBytes(($Plan | ConvertTo-Json -Depth 4 -Compress))
-    $stream = [IO.FileStream]::new($temp, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write,
+    $stream = New-Object IO.FileStream -ArgumentList @($temp, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write,
         [IO.FileShare]::None, 4096, [IO.FileOptions]::WriteThrough)
     try {
         $stream.Write($data, 0, $data.Length)
@@ -131,9 +141,13 @@ function Restore-RmtPackage([string]$Root, [string]$Stage, $Plan) {
     Write-RmtUpdateProgress '正在恢复原程序…'
     $backup = Join-Path $Stage 'backup'
     $staged = Join-Path $Stage 'files'
-    $failed = [Collections.Generic.List[string]]::new()
+    $failed = New-Object 'Collections.Generic.List[string]'
     for ($i = $Plan.Files.Count - 1; $i -ge 0; $i--) {
         $row = $Plan.Files[$i]
+        # 旧入口排在第一项，逆序恢复时必须等其他文件全部就绪才能还原它。
+        if ($failed.Count -and $i -eq 0 -and $row.Relative -ieq $Plan.Original -and $Plan.Original -ine 'RMT.exe') {
+            break
+        }
         try {
             $target = Get-RmtInstallPath $Root $row.Relative
             $saved = Get-RmtInstallPath $backup $row.Relative
@@ -183,7 +197,15 @@ function Install-RmtPackage($Job, [string]$Zip, [string]$UpdaterExe) {
                 }
             }
         }
-        if ($originalName -ine 'RMT.exe') { $pending += $originalName }
+        $legacyEntry = $originalName -ine 'RMT.exe'
+        if ($legacyEntry) {
+            # 旧版主程序不会检查 pending.json。以原子替换暂时接管旧快捷方式，
+            # 直到更新提交或回滚完成。原文件仍由同一份清单、同一套备份管理。
+            $bridge = Join-Path $staged $originalName
+            [IO.File]::Copy($UpdaterExe, $bridge)
+            $files.Add($originalName, $bridge)
+            $pending = @($originalName) + $pending
+        }
         $plan = @{ Original = $originalName; Texts = $Job.texts; Files = @(foreach ($relative in $pending) {
             $target = Get-RmtInstallPath $root $relative
             @{ Relative = $relative; HadFile = [IO.File]::Exists($target) }
@@ -214,6 +236,10 @@ function Install-RmtPackage($Job, [string]$Zip, [string]$UpdaterExe) {
             }
         }
         [IO.File]::Delete($pendingFile)
+        if ($legacyEntry) {
+            # 提交之后才移除临时入口。若清理时仍被占用，它会转到已安装的新主程序。
+            try { [IO.File]::Delete($Job.original) } catch { }
+        }
     } catch {
         $problem = $_
         if ([IO.File]::Exists($pendingFile)) {
@@ -281,6 +307,8 @@ function Install-RmtPortablePackage($Job, [string]$Zip) {
 }
 
 if ($MyInvocation.InvocationName -ne '.') {
+    # 仅更新子进程使用当前引擎自带模块，避免继承 PowerShell 7 的同名模块。
+    $env:PSModulePath = [IO.Path]::Combine($PSHOME, 'Modules')
     $stageDir = Get-Item -LiteralPath $PSScriptRoot -Force
     if ($CleanupPid -gt 0) {
         $parentDir = $stageDir.Parent.FullName
@@ -318,7 +346,7 @@ if ($MyInvocation.InvocationName -ne '.') {
                 $guard = [Threading.Mutex]::OpenExisting('Local\RMT_AppUpdate', [Security.AccessControl.MutexRights]::Synchronize)
             }
             if ($job.mode -eq 'download' -and $job.portable) {
-                $guard = [Threading.Mutex]::new($false, 'Local\RMT_PortableDownloads')
+                $guard = New-Object Threading.Mutex -ArgumentList @($false, 'Local\RMT_PortableDownloads')
                 try { $ownsGuard = $guard.WaitOne(0) } catch [Threading.AbandonedMutexException] { $ownsGuard = $true }
                 if (!$ownsGuard) { throw 'Another full-package download is already running.' }
             }
@@ -331,7 +359,7 @@ if ($MyInvocation.InvocationName -ne '.') {
             }
             Receive-RmtPackage $job $zip
             Write-RmtUpdateProgress '正在验证更新包…' 65
-            if ($job.digest -and (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ine $job.digest) {
+            if ($job.digest -and (Get-RmtPackageHash $zip) -ine $job.digest) {
                 throw 'SHA-256 mismatch.'
             }
             if ($job.mode -eq 'replace') {

@@ -123,6 +123,8 @@ class AiInstructionBuilder {
 
     static FieldHelp(name) {
         help := AiDirectNative.FieldHelp(name)
+        if (name == "输出")
+            help["output"] := "OutputType=字符变量时用 VariableName 指定保存名称。软件弹窗和临时提示请用提示指令的 Type；系统语音用提示指令的 Type=音频、AudioMode=系统语音。"
         help["window_binding"] := "WinInfo或SearchValue窗口绑定：已知HWND用十进制字符串；按标题/类名/进程匹配用 标题⎖类名⎖进程名（三段，未知段留空）。不要把普通标题或ahk_id字符串当绑定。"
         switch name {
             case "鼠标":
@@ -182,6 +184,8 @@ class AiInstructionBuilder {
 
     static Choices(name) {
         choices := AiDirectNative.Choices(name)
+        if (name == "输出")
+            choices["OutputType"] := ["发送内容","粘贴内容","悬浮显示","宏监视器","复制到剪切板","字符变量"]
         if (name == "后台鼠标") {
             choices["MouseType"] := CmdEnumBGMouseNames()
             choices["OperateType"] := CmdEnumBgOperNames()

@@ -35,6 +35,14 @@
               </for-each>
             </pe-file-set>
           </directory>
+          <directory path="ScreenCapture">
+            <pe-file-set>
+              <include path="ScreenCapture.exe" />
+              <for-each>
+                <authenticode-sign />
+              </for-each>
+            </pe-file-set>
+          </directory>
           <directory path="OpenCV/x64">
             <pe-file-set>
               <include path="opencv_world481.dll" />
@@ -186,6 +194,14 @@
             <pe-file-set>
               <include path="L2dHost.exe" />
               <include path="p2l_runtime.dll" />
+              <for-each>
+                <authenticode-sign />
+              </for-each>
+            </pe-file-set>
+          </directory>
+          <directory path="ScreenCapture">
+            <pe-file-set>
+              <include path="ScreenCapture.exe" />
               <for-each>
                 <authenticode-sign />
               </for-each>

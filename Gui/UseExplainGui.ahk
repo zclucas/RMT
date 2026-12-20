@@ -256,15 +256,7 @@ class UseExplainGui {
     }
 
     OnScreenShot(state, ctrl, event) {
-        if (MainSoftData.ScreenShotType == 1) {
-            SetClipboard("")
-            Run("ms-screenclip:")
-            SetTimer(this.CheckClipboardAction, 500)
-        }
-        else if (MainSoftData.ScreenShotType == 3) {
-            RunScreenCapture(this.CheckClipboardAction)
-        }
-        else {
+        if (!RunScreenCapture(this.CheckClipboardAction)) {
             TogSelectArea(true, this.OnScreenShotGetArea.Bind(this))
         }
     }

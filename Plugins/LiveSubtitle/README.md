@@ -86,3 +86,34 @@ RMT 透過內部參數 `--rmt` 傳入匿名共享記憶體和父程序控制代�
 
 - **獨立執行檔**：直接啟動 `Plugins/LiveSubtitle/build/Release/LiveSubtitle.exe`。
 - **AutoHotkey v2 示範**：使用 AutoHotkey v2 執行 `Plugins/LiveSubtitle/LiveSubtitleDemo.ahk`，可在控制面板中切換 `Mock`、`Local (llama.cpp)` 或 `Cloud (OpenAI)` 引擎並顯示懸浮字幕。
+
+## 第三方授權
+
+<!-- RMT-LIVE-NOTICES -->
+```text
+whisper.cpp 1.9.6-dev / ggml 1.2.0
+whisper.dll, ggml.dll, ggml-base.dll, ggml-cpu.dll (x86, x64)
+https://github.com/ggml-org/whisper.cpp/tree/c331e9ca30b539cb5104150cabd654b6d6cd011c
+
+MIT License
+
+Copyright (c) 2023-2026 The ggml authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

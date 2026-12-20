@@ -502,6 +502,9 @@ SelfCheckMissingFiles() {
     tag := RmtAssetsReleaseTag()
     baseUrl := RmtAssetsBaseUrl(tag)
     groups := RmtResourceFileGroups()
+    try RmtAttachModelDigests(groups)
+    catch as err
+        RMTLog(RMT_LV_WARN, "system", "SelfCheck", err.Message)
     criticalFiles := groups[1]
     optionalFiles := groups[2]
 
@@ -513,7 +516,7 @@ SelfCheckMissingFiles() {
         isCritical := groupIndex == 1
         for file in files {
             file.fullPath := RmtPaths.App(file.path)
-            if (!RmtAssetMissing(file.fullPath))
+            if (!RmtResourceNeedsRepair(file))
                 continue
 
             file.critical := isCritical
@@ -581,7 +584,7 @@ SelfCheckMissingFiles() {
     failed := []
     stillCritical := false
     for file in allMissing {
-        if (RmtAssetMissing(file.fullPath)) {
+        if (RmtResourceNeedsRepair(file)) {
             failed.Push(file.path)
             stillCritical := stillCritical || file.critical
         }
@@ -709,6 +712,44 @@ RmtAssetMissing(path) {
     return true
 }
 
+; 手动自检仅核对本版自带的固定模型，跳过用户模型及可编辑的字典。
+RmtAttachModelDigests(groups) {
+    path := RmtPaths.Cache("Build\model-pins-" DllCall("GetCurrentProcessId") ".json")
+    try {
+        SplitPath(path, , &dir)
+        DirCreate(dir)
+        FileInstall("Scripts\OptionalModelResources.json", path, true)
+        pins := Map()
+        for package in JSON.parse(FileRead(path, "UTF-8"))["packages"] {
+            if (package["name"] == "RapidOcrModels_PP-OCRv6_tiny.zip" || InStr(package["name"], "TesseractLang_") == 1) {
+                for item in package["files"] {
+                    if (RegExMatch(item["entry"], "i)\.(onnx|traineddata)$"))
+                        pins[item["entry"]] := item["sha256"]
+                }
+            }
+        }
+        for group in groups {
+            for file in group {
+                if ((file.bundle == "RapidOcr.zip" || file.bundle == "TesseractOcr.zip") && pins.Has(file.entry))
+                    file.sha256 := pins[file.entry]
+            }
+        }
+    } finally {
+        try FileDelete(path)
+    }
+}
+
+RmtResourceNeedsRepair(file, path := "") {
+    if (path == "")
+        path := file.fullPath
+    if (RmtAssetMissing(path))
+        return true
+    if (!file.HasOwnProp("sha256"))
+        return false
+    try return RmtPaths.FileSha256(path) != file.sha256
+    return true
+}
+
 ; 每个包下载一次，只提取本次需要补齐的条目。
 DownloadRmtAssetBundle(url, files, pg) {
     static sequence := 0
@@ -748,7 +789,22 @@ RmtExtractAssetBundle(zipPath, files, pg, stage := "") {
         }
         pg.Report("正在解压：" SubStr(zipPath, InStr(zipPath, "\", , -1) + 1), pg.percent)
         tar := RmtPaths.NativeSystem("tar.exe")
-        if (RunWait('"' tar '" -xf "' zipPath '" -C "' stage '" --' entries, , "Hide") != 0)
+        if (FileExist(tar))
+            cmd := '"' tar '" -xf "' zipPath '" -C "' stage '" --' entries
+        else {
+            ; 旧系统没有 tar.exe，使用已安装的 .NET 读取清单，文件名不拼入 PowerShell 命令。
+            listPath := RmtPaths.Join(stage, ".rmt-selection")
+            selected := ""
+            for file in files
+                selected .= StrReplace(file.entry, "\", "/") "`n"
+            FileAppend(selected, listPath, "UTF-8")
+            script := RmtPaths.Join(stage, ".rmt-extract.ps1")
+            FileInstall("Main\Util\RmtDownloadFile.ps1", script, true)
+            ps := RmtPaths.Windows("System32\WindowsPowerShell\v1.0\powershell.exe")
+            cmd := '"' ps '" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' script
+                . '" -Path "' zipPath '" -ExtractList "' listPath '"'
+        }
+        if (RunWait(cmd, , "Hide") != 0)
             return pg.Cancelled ? "cancel" : "fail"
 
         ; 清单与正文同时缺失时，从同一个包发现条目，正文全部修复后再写清单。
@@ -772,20 +828,43 @@ RmtExtractAssetBundle(zipPath, files, pg, stage := "") {
         }
 
         for file in files {
-            if (RmtAssetMissing(RmtPaths.Join(stage, file.entry)))
+            ; FileMove 将目录目标视作容器，不能把同名目录当作待修复的文件。
+            if (DirExist(file.fullPath) || RmtResourceNeedsRepair(file, RmtPaths.Join(stage, file.entry)))
                 return "fail"
         }
 
-        for file in files {
-            if (pg.Cancelled)
-                return "cancel"
-            if (!RmtAssetMissing(file.fullPath))
-                continue
-            SplitPath(file.fullPath, , &dir)
-            DirCreate(dir)
-            FileMove(RmtPaths.Join(stage, file.entry), file.fullPath, true)
+        ; 只回滚本批写入的文件。零字节文件和无效清单也保留原件，直到整批成功。
+        changes := [], committed := false
+        try {
+            for file in files {
+                if (pg.Cancelled)
+                    return "cancel"
+                if (!RmtResourceNeedsRepair(file))
+                    continue
+                SplitPath(file.fullPath, , &dir)
+                DirCreate(dir)
+                backup := ""
+                if (FileExist(file.fullPath)) {
+                    backup := RmtPaths.Join(stage, ".rmt-backup-" A_Index)
+                    FileMove(file.fullPath, backup)
+                }
+                change := {path: file.fullPath, backup: backup, written: false}
+                changes.Push(change)
+                FileMove(RmtPaths.Join(stage, file.entry), file.fullPath)
+                change.written := true
+            }
+            committed := true
+            return "ok"
+        } finally {
+            if (!committed) {
+                for change in changes {
+                    if (change.written)
+                        try FileDelete(change.path)
+                    if (change.backup != "")
+                        try FileMove(change.backup, change.path)
+                }
+            }
         }
-        return "ok"
     } catch as error {
         pg.Report("资源修复失败：" error.Message, pg.percent)
         return "fail"

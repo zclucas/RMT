@@ -43,7 +43,7 @@ class RmtExtensionCatalog {
             files := InStr(file.entry, ".traineddata") ? entry.defaults : entry.files
             files.Push({fullPath: RmtPaths.App(file.path), entry: file.entry})
         }
-        entry.bytes := A_PtrSize == 8 ? 6855232 : 6259054
+        entry.bytes := A_PtrSize == 8 ? 6869185 : 6286966
         entry := this.NewEntry("subtitle", "Whisper Base", "subtitle")
         entry.category := "stt", entry.icon := 0xE720
         entry.description := GetLang("实时字幕")
