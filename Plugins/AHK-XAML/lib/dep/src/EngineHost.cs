@@ -562,7 +562,6 @@ public partial class AhkWpfEngine
         return xaml.Replace("</Window.Resources>", extra.ToString() + "</Window.Resources>");
     }
 
-    static bool preparedTimeline;
     static void PrepareEntryPoints(Type type,params string[] names)
     {
         // 仅优化首次 JIT。方法改名或运行时不支持预编译时，仍走正常的按需编译。
@@ -592,13 +591,6 @@ public partial class AhkWpfEngine
         string[] parts = inlineData.Split(new[] { "\n---AHK-XAML-EVENTS---\n" }, 2, StringSplitOptions.None);
         CornerRadius initialRadius;
         string xamlContent = ApplyInitialBrushes(parts[0], out initialRadius);
-        if (!preparedTimeline && Environment.ProcessorCount>1 && xamlContent.Contains("RmtMacroEditor")) {
-            preparedTimeline=true;
-            System.Threading.ThreadPool.QueueUserWorkItem(delegate {
-                PrepareEntryPoints(typeof(TimelineHost),"Dispatch","SetupDebug","SetupEditing","SetupRecord","TrackTools","LoadProjection","Rebuild","BuildRows","LayoutTracks");
-                PrepareEntryPoints(typeof(TimelineSurface),"Refresh","DrawRow");
-            });
-        }
         string eventsContent = parts.Length > 1 ? parts[1] : "";
 
         winId = id; ahkHwnd = (IntPtr)long.Parse(hwndStr);
