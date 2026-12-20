@@ -30,7 +30,7 @@ class FlowControlGui {
         main.Rows(titleHeight, "*")
         XAMLHost.AddCmdTitleBar(main, title, titleHeight, , , , , , false)
         body := main.Add("Grid").Grid_Row(1).Margin("16,12,16,12")
-        body.Rows("36", "12", "40")
+        body.Rows("36", "8", "36", "12", "40")
         body.Cols(CmdEditorForm.LabelWidth(), "*")
 
         tip := GetLang("循环-跳过本轮：跳过本轮循环，即立即结束本轮循环`n循环-跳出：跳出上层循环`n分支-跳出：跳出上层分支`n区块-跳出：跳出上层区块")
@@ -45,7 +45,17 @@ class FlowControlGui {
         for opt in FlowControlGui.Options
             cb.Add("ComboBoxItem").Content(GetLang(opt))
 
-        btnRow := body.Add("StackPanel").Grid_Row(2).Grid_ColumnSpan(2).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center")
+        levelTip := GetLang("跳出或跳过几层上层结构，默认 1。")
+        CmdEditorForm.Label(body, "层数").Grid_Row(2).Grid_Column(0).ToolTip(levelTip)
+            .VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+        body.Add("TextBox").Grid_Row(2).Grid_Column(1).Name("LevelCon").Height(26).MinHeight(26)
+            .Style("{StaticResource RmtSingleLineTextBox}")
+            .VerticalAlignment("Center").VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize())
+            .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
+            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
+            .ToolTip(levelTip)
+
+        btnRow := body.Add("StackPanel").Grid_Row(4).Grid_ColumnSpan(2).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center")
         AddCmdOkBtn(btnRow)
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
@@ -68,6 +78,7 @@ class FlowControlGui {
 
     _PopulateActionCombo() {
         action := "循环-跳过本轮"
+        levels := "1"
         if (this.Cmd != "") {
             arr := StrSplit(this.Cmd, "_")
             if (arr.Length >= 2) {
@@ -75,6 +86,8 @@ class FlowControlGui {
                 if (key != "")
                     action := key
             }
+            if (arr.Length >= 3 && IsInteger(arr[3]) && Integer(arr[3]) >= 1)
+                levels := String(Integer(arr[3]))
         }
 
         selIdx := 0
@@ -85,6 +98,7 @@ class FlowControlGui {
             }
         }
         this.ui.Update("ActionCon", "SelectedIndex", String(selIdx))
+        this.ui.Update("LevelCon", "Text", levels)
     }
 
     Hwnd() {
@@ -96,7 +110,9 @@ class FlowControlGui {
         action := GetLangKey(selText)
         if (action == "")
             action := FlowControlGui.Options[1]
-        return GetLang("流程控制") "_" GetLang(action)
+        lvlText := Trim(this.ui.Query("LevelCon"))
+        levels := (IsInteger(lvlText) && Integer(lvlText) >= 1) ? Integer(lvlText) : 1
+        return GetLang("流程控制") "_" GetLang(action) "_" levels
     }
 
     OnClickSureBtn(*) {
