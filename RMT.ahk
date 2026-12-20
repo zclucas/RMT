@@ -1,9 +1,9 @@
 #Requires AutoHotkey v2.0
 #Include Main\Shared\Paths.ahk
 #NoTrayIcon
-global RMT_VERSION := "1.3F7"
-; 当前版本首个提交的 UTC 时间（4f490658），切换版本时同步更新。
-global RMT_VERSION_START_UTC := "20261212162300"
+global RMT_VERSION := "1.3F8"
+; 当前版本统计起点为 v1.3F7 最后一次提交（4898b4b0）后一秒，使用 UTC。
+global RMT_VERSION_START_UTC := "20261220094410"
 if (RmtUpdateIsRunning() || !CheckStartupDirectory(RmtPaths.Script()) || RmtUpdateRecoverAtStartup())
     ExitApp()
 

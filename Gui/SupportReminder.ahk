@@ -9,7 +9,6 @@ class SupportReminder {
         return DateDiff(today, lastDay, "Days") >= interval
     }
 
-    static HistoryUrl := "https://github.com/zclucas/RMT/commits/Dev/"
     static countedDay := ""
     static previewCount := 6
     static startupHandled := false
@@ -140,7 +139,7 @@ class SupportReminder {
             if (MyMainWin.closed)
                 return
             if (!IsObject(history) && this.CanShow()) {
-                ; 等待空闲期间可能已跨日或显示过提醒，确认仍应弹窗后再读缓存、访问 GitHub。
+                ; 等待空闲期间可能已跨日或显示过提醒，确认仍应弹窗后再读缓存、访问远端仓库。
                 today := SubStr(A_Now, 1, 8)
                 this.lastDay := SupportReminder.LastShownDay()
                 if (!this.testRun && !SupportReminder.Due(SupportReminder.CountDay(today), this.lastDay, today))
@@ -306,7 +305,7 @@ class SupportReminder {
         Cfg_FlushFile(SettingFile)
     }
 
-    ; 新数据和旧缓存使用相同的展示规则，GitHub 提交总数仍按原始记录统计。
+    ; 新数据和旧缓存使用相同的展示规则，提交总数仍按原始记录统计。
     VisibleCommits(rows) {
         visible := []
         for row in rows {
@@ -358,10 +357,12 @@ class SupportReminder {
     }
 
     HistoryLink(history) {
-        return history.Has("base") ? "https://github.com/zclucas/RMT/compare/" history["base"] "..." history["head"] : SupportReminder.HistoryUrl
+        root := history.Get("source", "") == "GitCode" ? "https://gitcode.com/ruomengtu/RMT" : "https://github.com/zclucas/RMT"
+        return root (history.Has("base") ? "/compare/" history["base"] "..." history["head"] : "/commits/Dev/")
     }
 
     AddHistoryCard(body, history, compact, rows) {
+        source := history.Get("source", "GitHub")
         card := body
         if history.Has("until") {
             range := history.Has("base") ? history["base"] " → " history["head"]
@@ -375,7 +376,7 @@ class SupportReminder {
                 heading.Cols("*", "Auto")
             summary := heading.Add("StackPanel")
             summary.Add("TextBlock").Text(range).Foreground("{DynamicResource TextSub}").TextWrapping("Wrap")
-            summary.Add("TextBlock").Name("Summary").Text(Format(GetLang("RMT 在 GitHub 上有 {1} 次提交"), history["count"]))
+            summary.Add("TextBlock").Name("Summary").Text(Format(GetLang("RMT 在 {1} 上有 {2} 次提交"), source, history["count"]))
                 .TextWrapping("Wrap").FontWeight("Bold").FontSize(XAMLHost.FontSize(2)).Foreground("{DynamicResource TextLink}")
             if (history.Get("contributors", 0) > 0)
                 heading.Add("TextBlock").Grid_Row(compact ? 1 : 0).Grid_Column(compact ? 0 : 1)
@@ -398,7 +399,7 @@ class SupportReminder {
         link := card.Add("Button").Name("ViewCommits").HorizontalAlignment("Left").Margin("0,10,0,0")
             .Padding(0).MinWidth(0).MinHeight(0).Cursor("Hand").ToolTip(this.HistoryLink(history))
         link.Add("Button.Template").Add("ControlTemplate").TargetType("Button").Add("ContentPresenter")
-        link.Add("TextBlock").Text(GetLang("查看 GitHub 提交记录")).TextDecorations("Underline").Foreground("{DynamicResource TextLink}")
+        link.Add("TextBlock").Text(Format(GetLang("查看 {1} 提交记录"), source)).TextDecorations("Underline").Foreground("{DynamicResource TextLink}")
     }
 
     historyLoaded := false
@@ -424,40 +425,52 @@ class SupportReminder {
         MainSoftData.TabCtrl.Value := GetTableIndexByID("Reward")
     }
 
-    ; 请求、分页和 GitHub 原始 JSON 解析均在助手进程执行。主窗只轮询退出信号。
+    ; 两个助手并行分页，分别处理限流、缓存和失败，主窗口只轮询退出信号。
     BeginHistory(since, now) {
         this.since := since
-        this.handle := 0
-        id := ProcessExist() "-" A_TickCount "-" Random(100000, 999999)
-        this.resultPath := RmtPaths.Cache("Support-" id ".json")
-        try {
-            command := A_IsCompiled ? '"' RmtPaths.App("Thread\Update.exe") '"'
-                : '"' RmtPaths.Interpreter '" /ErrorStdOut "' RmtPaths.App("Thread\Update.ahk") '"'
-            retry := CfgRead(SettingFile, "SupportReminder", "RetryUTC")
+        this.jobs := []
+        this.best := Map()
+        command := A_IsCompiled ? '"' RmtPaths.App("Thread\Update.exe") '"'
+            : '"' RmtPaths.Interpreter '" /ErrorStdOut "' RmtPaths.App("Thread\Update.ahk") '"'
+        ; 10 秒网络预算外仅留助手启动、缓存和退出的余量。
+        this.deadline := DllCall("GetTickCount64", "UInt64") + 13000
+        SupportReminder.pending := this
+        static cleanup := ObjBindMethod(SupportReminder, "CancelHistory")
+        OnExit(cleanup)
+        for source in ["GitHub", "GitCode"] {
             if (!MainSoftData.IsDataReport)
-                return this.WhenVisible(since, Map())
-            Run(command ' --support-history ' id ' ' since ' ' now ' "' RMT_VERSION '" ' Integer(this.includeStart)
-                . ' ' (IsTime(retry) ? retry : 0), RmtPaths.Root, "Hide", &pid)
-            this.handle := DllCall("OpenProcess", "UInt", 0x100001, "Int", false, "UInt", pid, "Ptr")
-            if (!this.handle && !FileExist(this.resultPath))
-                throw OSError()
-            ; 网络预算外仅留助手启动、缓存和退出的余量。
-            this.deadline := DllCall("GetTickCount64", "UInt64") + 13000
-            SupportReminder.pending := this
-            this.poll := ObjBindMethod(this, "PollHistory")
-            static cleanup := ObjBindMethod(SupportReminder, "CancelHistory")
-            OnExit(cleanup)
-            SetTimer(this.poll, -100)
-        } catch as e {
-            this.EndHistory()
-            RMTLogNetwork("支持我们", e.Message, RMT_LV_WARN)
-            this.WhenVisible(since, Map())
+                break
+            try {
+                id := ProcessExist() "-" A_TickCount "-" Random(100000, 999999) A_Index
+                path := RmtPaths.Cache("Support-" id ".json")
+                key := source == "GitHub" ? "RetryUTC" : "GitCodeRetryUTC"
+                retry := CfgRead(SettingFile, "SupportReminder", key)
+                Run(command ' --support-history ' id ' ' since ' ' now ' "' RMT_VERSION '" ' Integer(this.includeStart)
+                    . ' ' (IsTime(retry) ? retry : 0) ' ' source, RmtPaths.Root, "Hide", &pid)
+                handle := DllCall("OpenProcess", "UInt", 0x100001, "Int", false, "UInt", pid, "Ptr")
+                if (!handle && !FileExist(path))
+                    throw OSError()
+                this.jobs.Push({handle: handle, path: path, key: key, source: source})
+            } catch as e
+                RMTLogNetwork("支持我们", source " " e.Message, RMT_LV_WARN)
         }
+        this.poll := ObjBindMethod(this, "PollHistory")
+        SetTimer(this.poll, -100)
     }
 
     static CancelHistory(*) {
         if IsObject(this.pending)
             this.pending.EndHistory()
+    }
+
+    CloseJob(job) {
+        if (job.handle) {
+            if (DllCall("WaitForSingleObject", "Ptr", job.handle, "UInt", 0) == 258)
+                DllCall("TerminateProcess", "Ptr", job.handle, "UInt", 1)
+            DllCall("CloseHandle", "Ptr", job.handle)
+            job.handle := 0
+        }
+        try FileDelete(job.path)
     }
 
     EndHistory() {
@@ -466,13 +479,28 @@ class SupportReminder {
             SetTimer(this.poll, 0)
             this.DeleteProp("poll")
         }
-        if (this.handle) {
-            if (DllCall("WaitForSingleObject", "Ptr", this.handle, "UInt", 0) == 258)
-                DllCall("TerminateProcess", "Ptr", this.handle, "UInt", 1)
-            DllCall("CloseHandle", "Ptr", this.handle)
-            this.handle := 0
-        }
-        try FileDelete(this.resultPath)
+        for job in this.jobs
+            this.CloseJob(job)
+        this.jobs := []
+    }
+
+    ; 两个镜像不能相加。近期提交优先于正式版回顾，再按最新提交时间和数量择优。
+    PreferHistory(candidate, current) {
+        if !candidate.Has("count")
+            return false
+        if !current.Has("count")
+            return true
+        if (!candidate["count"] || !current["count"])
+            return candidate["count"] > current["count"]
+        if (candidate.Has("base") != current.Has("base"))
+            return !candidate.Has("base")
+        ; 同一提交在镜像列表中的作者时间和提交时间可能不同，先按 SHA 确认是否已经同步。
+        sameLatest := candidate["latestSha"] == current["latestSha"]
+        if (!sameLatest && candidate["latest"] != current["latest"])
+            return candidate["latest"] > current["latest"]
+        if (candidate["count"] != current["count"])
+            return candidate["count"] > current["count"]
+        return candidate["source"] == "GitHub"
     }
 
     PollHistory() {
@@ -482,29 +510,38 @@ class SupportReminder {
                 this.WhenVisible(this.since, Map())
             return
         }
-        waiting := this.handle && DllCall("WaitForSingleObject", "Ptr", this.handle, "UInt", 0) == 258
-        if (waiting && DllCall("GetTickCount64", "UInt64") < this.deadline) {
+        count := this.jobs.Length
+        loop count {
+            index := count + 1 - A_Index
+            job := this.jobs[index]
+            waiting := job.handle && DllCall("WaitForSingleObject", "Ptr", job.handle, "UInt", 0) == 258
+            if (waiting && DllCall("GetTickCount64", "UInt64") < this.deadline)
+                continue
+            try {
+                if (waiting)
+                    throw Error(job.source " 请求超时")
+                result := JSON.parse(FileRead(job.path, "UTF-8"))
+                if (result["warning"] != "")
+                    RMTLogUi("支持我们", result["warning"], RMT_LV_WARN)
+                if (result["error"] != "") {
+                    RMTLogNetwork("支持我们", result["error"], RMT_LV_WARN)
+                    CfgWrite(result["retry"], SettingFile, "SupportReminder", job.key)
+                }
+                if this.PreferHistory(result["history"], this.best)
+                    this.best := result["history"]
+            } catch as e {
+                RMTLogNetwork("支持我们", e.Message, RMT_LV_WARN)
+                CfgWrite(DateAdd(A_NowUTC, 10, "Minutes"), SettingFile, "SupportReminder", job.key)
+            } finally {
+                this.CloseJob(job)
+                this.jobs.RemoveAt(index)
+            }
+        }
+        if (this.jobs.Length) {
             SetTimer(this.poll, -100)
             return
         }
-        history := Map()
-        try {
-            if (waiting)
-                throw Error("GitHub 请求超时")
-            result := JSON.parse(FileRead(this.resultPath, "UTF-8"))
-            if (result["warning"] != "")
-                RMTLogUi("支持我们", result["warning"], RMT_LV_WARN)
-            if (result["error"] != "") {
-                RMTLogNetwork("支持我们", result["error"], RMT_LV_WARN)
-                CfgWrite(result["retry"], SettingFile, "SupportReminder", "RetryUTC")
-            }
-            history := result["history"]
-        } catch as e {
-            RMTLogNetwork("支持我们", e.Message, RMT_LV_WARN)
-            CfgWrite(DateAdd(A_NowUTC, 10, "Minutes"), SettingFile, "SupportReminder", "RetryUTC")
-        } finally {
-            this.EndHistory()
-        }
-        this.WhenVisible(this.since, history)
+        this.EndHistory()
+        this.WhenVisible(this.since, this.best)
     }
 }

@@ -20,7 +20,6 @@ class FolderPackager {
         if (prepare) {
             Compat_UpgradeDir(folderPath)
             Compat_WriteVersion(folderPath, Compat_CurrentVersion())
-            CfgWrite(RMT_VERSION, Compat_VersionFile(folderPath), "RMT", "AppVersion")
         }
         CfgFlushDir(folderPath)
 

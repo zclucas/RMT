@@ -201,7 +201,6 @@ AiAssist.LoadFromToml()          ;AI 助手仅供主进程使用，Worker 不加
 AiUserKnowledge.Start()
 EnsureMainSettingPersisted()    ;主进程：把校正结果与兜底默认值写回设置文件
 Compat_WriteVersion(RmtPaths.App("Setting"), Compat_CurrentVersion())
-CfgWrite(RMT_VERSION, Compat_VersionFile(RmtPaths.App("Setting")), "RMT", "AppVersion")
 CfgFlushDir(RmtPaths.App("Setting"))
 SyncBootStartRegistry()         ;主进程：开机自启选项与注册表对账（Worker 勿调用）
 

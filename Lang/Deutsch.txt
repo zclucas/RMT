@@ -4147,6 +4147,7 @@ Excel 的 AHK 兼容方式需要安装 Microsoft Excel；也可在设置中改�
 发现旧版配置，是否升级？升级前将自动备份，完成后重启软件。选择否将退出，不修改配置。=Ältere Einstellungen gefunden. Jetzt aktualisieren? Zuerst wird eine Sicherung erstellt, danach startet die Anwendung neu. Wählen Sie Nein, um ohne Änderungen zu beenden.
 配置升级=Einstellungen aktualisieren
 配置升级失败，原配置已保留，请检查后重试。=Die Aktualisierung der Einstellungen ist fehlgeschlagen. Die ursprünglichen Einstellungen wurden beibehalten. Prüfen Sie das Problem und versuchen Sie es erneut.
+当前软件无法读取此配置，请更新 RMT 或恢复可用的配置备份。=RMT kann diese Einstellungen nicht lesen. Aktualisiere RMT oder stelle eine funktionierende Sicherung wieder her.
 角度=Winkel
 缩放值=Skalierungsfaktor
 不翻转=Nicht spiegeln
@@ -4577,7 +4578,7 @@ Python 环境安装失败，请检查网络后重试。=Die Python-Installation 
 感谢你一直以来的陪伴与信任。=Danke, dass du uns begleitest und uns dein Vertrauen schenkst.
 当然，分享给朋友、反馈问题、为项目点亮一颗 Star，也都是对我们很大的鼓励。=Auch wenn du RMT weiterempfiehlst, Fehler meldest oder dem Projekt auf GitHub einen Stern gibst, freuen wir uns sehr.
 —— RMT 开发团队=— Das RMT-Entwicklungsteam
-查看 GitHub 提交记录=Commits auf GitHub ansehen
+查看 {1} 提交记录=Commits auf {1} ansehen
 很高兴，RMT 已经陪伴你 {1} 天了！=Schön, dass dich RMT schon seit {1} Tagen begleitet!
 在你使用 RMT 的这些日子里，我们也一直在修复问题、完善功能，希望每一次更新都能让你的操作更加轻松、顺手。=Wir beheben laufend Fehler und verbessern RMT, damit dir die Arbeit mit jedem Update ein wenig leichter fällt.
 RMT 的持续开发和维护离不开大家的支持。如果它曾为你节省时间、带来便利，欢迎请我们喝一杯咖啡，帮助我们继续完善它。=Deine Unterstützung hilft uns, RMT weiterzuentwickeln und zu pflegen. Wenn dir RMT Zeit gespart oder den Alltag erleichtert hat, kannst du uns gerne auf einen Kaffee einladen.
@@ -4586,7 +4587,7 @@ RMT 的持续开发和维护离不开大家的支持。如果它曾为你节省�
 RMT 始终免费，所有功能均可正常使用，支持完全自愿。=RMT bleibt kostenlos. Alle Funktionen stehen dir zur Verfügung. Deine Unterstützung ist völlig freiwillig.
 感谢你的每一份陪伴。=Danke, dass du dabei bist.
 我知道了=Verstanden
-RMT 在 GitHub 上有 {1} 次提交=RMT-Commits auf GitHub · {1}
+RMT 在 {1} 上有 {2} 次提交=RMT-Commits auf {1} · {2}
 {1} 位开发者参与=Mitwirkende · {1}
 很高兴与你相遇！=Schön, dich kennenzulernen!
 很高兴，我们已经相伴一周了！=Schon eine Woche zusammen!
