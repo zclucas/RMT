@@ -68,7 +68,7 @@ OnSaveSetting(*) {
     CheckAndAddDirty("TabVisible", _tvStr)
     for _k in ["HoldFloat", "PreIntervalFloat", "IntervalFloat", "CoordXFloat", "CoordYFloat",
         "SuspendHotkey", "PauseHotkey", "KillMacroHotkey", "IsBootStart", "ShowSplitLine",
-        "ShowMacroGroups", "IsModalSubGui", "BackImagePath", "MutiThreadNum", "TranslateTimeoutMs",
+        "ShowMacroGroups", "SplitBranch", "IsModalSubGui", "BackImagePath", "MutiThreadNum", "TranslateTimeoutMs",
         "YoloModel", "YoloDevice", "YoloMaxDet", "TranslateEngine", "TranslateDevice", "TranslateTarget", "TranslateTargetCustom",
         "TranslateGlossary", "SoftBGColor", "NoVariableTip", "LogWarnMode", "LogErrorMode", "SidePanelMode", "SidePanelOpen"]
         CheckAndAddDirty(_k, MainSoftData.%_k%)

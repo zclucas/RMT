@@ -56,7 +56,7 @@
     _SettingRowGlyph(name) {
         ; 优先匹配具体功能，避免日志、尺寸等行被同一个分类图标覆盖。
         static glyphs := Map(
-            "ChkMacroGroups", "E8B7", "ChkBootStart", "E7E8", "ChkAdminStart", "E7EF", "ChkDataReport", "E774",
+            "ChkMacroGroups", "E8B7", "ChkSplitBranch", "E8A1", "ChkBootStart", "E7E8", "ChkAdminStart", "E7EF", "ChkDataReport", "E774",
             "CmbLang", "E775", "CmbPreferredEditor", "EF60", "ChkModalSubGui", "E7C4",
             "CmbScreenShot", "E722", "CmbExcelBackend", "E80A",
             "CmbSearchImage", "E8B9", "ChkSearchImageAdaptive", "E9A6", "EditMutiThreadNum", "E9F5",
@@ -577,6 +577,7 @@
         systemGeneral := card(GetLang("通用"), "&#xE713;", tog(GetLang("共享复制"), "ChkSharedCopy", MainSoftData.SharedCopy, GetLang("共享复制会原样复制指令文本（不重新分配内部序列号）"))
             . tog(GetLang("后台鼠标光标"), "ChkBGMouseCursor", MainSoftData.BGMouseCursor, GetLang("后台鼠标操作时在目标位置显示虚拟光标"))
             . tog(GetLang("分组管理"), "ChkMacroGroups", MainSoftData.ShowMacroGroups, GetLang("在宏页左侧显示扩展按钮；各分组配置同时生效"))
+            . tog(GetLang("并排显示"), "ChkSplitBranch", MainSoftData.SplitBranch, GetLang("关闭后如果指令与搜索指令都不会并排显示"))
             . cmb(GetLang("截图工具"), "CmbScreenShot", GetLangArr(["微软截图", "RMT截图", "SC截图"]), MainSoftData.ScreenShotType, false, ""
                 , ["调用 Windows 自带截图工具。", "内置框选截图，支持边缘吸附。", "支持标注、马赛克和贴图。"], 132)
             . cmb(GetLang("多线程数"), "EditMutiThreadNum", ["-1", "0"], MainSoftData.MutiThreadNum, false
@@ -1076,6 +1077,7 @@
         this._Bind("ChkContinuous", "Click", ObjBindMethod(this, "OnCheckEdit", "ContinuousTrigger"))
         this._Bind("ChkNoVariable", "Click", ObjBindMethod(this, "OnCheckEdit", "NoVariableTip"))
         this._Bind("ChkMacroGroups", "Click", ObjBindMethod(this, "OnCheckEdit", "ShowMacroGroups"))
+        this._Bind("ChkSplitBranch", "Click", ObjBindMethod(this, "OnCheckEdit", "SplitBranch"))
         this._Bind("ChkModalSubGui", "Click", ObjBindMethod(this, "OnCheckEdit", "IsModalSubGui"))
         this._Bind("ChkDataReport", "Click", ObjBindMethod(this, "OnCheckEdit", "IsDataReport"))
         this._Bind("CmbLang", "SelectionChanged", ObjBindMethod(this, "OnLangChanged"))

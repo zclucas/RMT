@@ -871,6 +871,8 @@ class MacroTreeAdapter {
 
     ; 按真假分支嵌套层数计数，循环体和注释等容器不额外占一层。
     _ShouldUseSplit(node) {
+        if (IsSet(MainSoftData) && MainSoftData.HasProp("SplitBranch") && !MainSoftData.SplitBranch)
+            return false
         pair := this._FindTrueFalsePair(node)
         if (!IsObject(pair) || pair.true.dropTarget || pair.false.dropTarget)
             return false

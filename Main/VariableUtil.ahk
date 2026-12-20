@@ -128,7 +128,7 @@ SetGlobalData(macroStr, visitMap) {
             case "循环":
                 SetGlobalData(Data.LoopBody, visitMap)
             case "如果":
-                if (Data.SaveToggle)
+                if (Data.HasProp("SaveToggle") && Data.SaveToggle)
                     VariableMap[Data.SaveName] := true
                 SetGlobalData(Data.TrueMacro, visitMap)
                 SetGlobalData(Data.FalseMacro, visitMap)
