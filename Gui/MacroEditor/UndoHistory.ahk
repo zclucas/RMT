@@ -6,9 +6,11 @@
         snap := {root: "", data: Map(), captureData: captureData}
         if (this.EditModeCon.Value == 1) {
             snap.root := this.GetTreeMacroStr(0)
-            triples := this._TLCaptureClickTriples()
-            if triples.Length
-                snap.clickTriples := triples
+            if this._tlVisible && !this._sideMode {
+                triples := this._TLCaptureClickTriples()
+                if triples.Length
+                    snap.clickTriples := triples
+            }
             snap.view := this._CaptureTreeView()
             if (captureBp && this._bpAllowed)
                 snap.bp := this.GetTreeBreakpoints()

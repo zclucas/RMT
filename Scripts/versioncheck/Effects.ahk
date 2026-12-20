@@ -68,7 +68,9 @@ try {
         case "excel":
             MainSoftData.ExcelBackend := "AHK（兼容）"
             xl := ComObject("Excel.Application")
+            ; 创建和回读使用独立后台实例，避免复用已经关闭的工作簿对象。
             try {
+                xl.DisplayAlerts := false, xl.EnableEvents := false
                 workbook := xl.Workbooks.Add()
                 sheet := workbook.Sheets(1)
                 sheet.Cells(1,1).Value := 30
@@ -76,15 +78,21 @@ try {
                 bookPath := tmpRoot "\mark.xlsx"
                 workbook.SaveAs(bookPath,51)
                 workbook.Close(false)
-                v := Map("FilePath",bookPath,"OperType","目标标记","MarkRange","指定列","RowEndVar",2,"MarkConditions",[Map("Op","大于","Value",10)],"MarkColor","#FF0000")
-                AiDirectNative.Execute("Excel",Map("data",v),table,item)
-                workbook := xl.Workbooks.Open(bookPath)
+                sheet := "", workbook := ""
+            } finally {
+                xl.Quit()
+            }
+            v := Map("FilePath",bookPath,"OperType","目标标记","MarkRange","指定列","RowEndVar",2,"MarkConditions",[Map("Op","大于","Value",10)],"MarkColor","#FF0000")
+            AiDirectNative.Execute("Excel",Map("data",v),table,item)
+            xl := ComObject("Excel.Application")
+            try {
+                xl.DisplayAlerts := false, xl.EnableEvents := false
+                workbook := xl.Workbooks.Open(bookPath,0,true)
                 sheet := workbook.Sheets(1)
                 if sheet.Cells(1,1).Interior.Color != 255 || sheet.Cells(2,1).Interior.Color == 255
                     throw Error("Excel mark")
                 workbook.Close(false)
             } finally {
-                xl.DisplayAlerts := false
                 xl.Quit()
             }
         case "yolo":

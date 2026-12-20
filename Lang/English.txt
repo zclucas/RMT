@@ -4490,6 +4490,7 @@ Python 环境安装失败，请检查网络后重试。=Python setup failed. Che
 结束后宏=After macro
 中断宏=Interrupt macro
 显示调用=Show calls
+时间轴（功能尚不完善）=Timeline (still under development)
 时间轴=Timeline
 保持时间=Keep timing
 吸附=Snap

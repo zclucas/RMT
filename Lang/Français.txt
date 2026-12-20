@@ -4490,6 +4490,7 @@ Python 环境安装失败，请检查网络后重试。=Échec de l’installati
 结束后宏=Macro de fin
 中断宏=Macro d’interruption
 显示调用=Afficher les appels
+时间轴（功能尚不完善）=Chronologie (encore en développement)
 时间轴=Chronologie
 保持时间=Conserver les temps
 吸附=Aimantation

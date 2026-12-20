@@ -491,7 +491,7 @@
         this._AddEditFoldBtn(leftTools, "BtnCollapse", Chr(0xE73F), GetLang("全部收起"))
         this._AddEditVSplit(leftTools)
         this._AddEditFoldBtn(leftTools, "BtnMinimap", Chr(0xE8A9), GetLang("代码预览"), true)
-        this._AddEditFoldBtn(leftTools, "BtnTimeline", "", GetLang("时间轴"), true)
+        this._AddEditFoldBtn(leftTools, "BtnTimeline", "", GetLang("时间轴（功能尚不完善）"), true)
         this._AddEditFoldBtn(leftTools, "BtnUndo", Chr(0xE72B), GetLang("后退（撤销）")).IsEnabled("False")
         this._AddEditFoldBtn(leftTools, "BtnRedo", Chr(0xE72A), GetLang("前向（重做）")).IsEnabled("False")
         this._AddEditFoldBtn(leftTools, "BtnClear", Chr(0xE74D), GetLang("清空"), false, true)
@@ -504,7 +504,7 @@
         view.Cols("*", "Auto")
         view.Rows("*", "Auto")
         this._tlAuto := Map(), this._tlPicks := "", this._tlSeek := -1
-        this._tlVisible := CfgRead(SettingFile, SettingSection, "MacroTimelineVisible", "1") != "0"
+        this._tlVisible := CfgRead(SettingFile, SettingSection, "MacroTimelineVisible", "0") == "1"
         view.Add("Border").Name("MacroTimeline").Grid_Row(1).Grid_ColumnSpan(2)
             .Background("{DynamicResource BgColor}").ClipToBounds("True")
             .Visibility(this._tlVisible ? "Visible" : "Collapsed")

@@ -4490,6 +4490,7 @@ Python 环境安装失败，请检查网络后重试。=No se pudo instalar Pyth
 结束后宏=Macro posterior
 中断宏=Macro de interrupción
 显示调用=Mostrar llamadas
+时间轴（功能尚不完善）=Línea de tiempo (aún en desarrollo)
 时间轴=Línea de tiempo
 保持时间=Mantener tiempos
 吸附=Ajustar

@@ -692,7 +692,7 @@ class MacroEditGui {
     GetMacroStr() {
         MacroStr := ""
         if (this.MacroTreeViewCon.Visible) {
-            MacroStr := this._TLExportRoots()
+            MacroStr := this._tlVisible && !this._sideMode ? this._TLExportRoots() : this.GetTreeMacroStr(0)
         }
         else if (this.MacroEditTextCon.Visible) {
             MacroStr := this.MacroEditTextCon.Value

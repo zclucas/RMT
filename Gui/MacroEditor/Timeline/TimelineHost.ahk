@@ -2,7 +2,7 @@
     _ToggleTimeline(*) {
         this._tlVisible := !this._tlVisible
         this._SyncFoldToggle("BtnTimeline", this._tlVisible)
-        this._SyncTimelineMode()
+        this._SyncTimelineMode(true, true)
         CfgWrite(this._tlVisible ? "1" : "0", SettingFile, SettingSection, "MacroTimelineVisible")
     }
 
@@ -28,8 +28,9 @@
         }
     }
 
-    _SyncTimelineMode(schedule := true) {
-        if (this._sideMode || !IsObject(this.ui))
+    _SyncTimelineMode(schedule := true, toggled := false) {
+        ; 未启用时切换树和文本无需拆分节点或向引擎发送时间轴消息。
+        if ((!this._tlVisible && !toggled) || this._sideMode || !IsObject(this.ui))
             return
         show := this._tlVisible && this.EditModeCon.Value == 1
         this.ui.Update("MacroTimeline", "Visibility", show ? "Visible" : "Collapsed")
@@ -686,6 +687,8 @@
     }
 
     _OnTimelinePick(state, *) {
+        if !this._tlVisible || this._sideMode || this._closed || this.EditModeCon.Value != 1
+            return
         if state.Has("TimelinePick") {
             parts := StrSplit(state["TimelinePick"], ",", , 10)
             if parts[1]=="I" {

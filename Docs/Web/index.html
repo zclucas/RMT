@@ -694,6 +694,9 @@ body{font-family:"Microsoft YaHei","PingFang SC",Arial,sans-serif;background:#f5
 </ul>
 <h3>🌳 树形编辑器</h3>
 <p><strong>功能说明</strong>：树形编辑器是RMT（若梦兔）的编辑指令的界面，通过这个界面可以创建、编辑宏。</p>
+<blockquote>
+<p>时间轴功能尚不完善，默认关闭。在独立宏编辑器的逻辑树模式下，点击「代码预览」右侧的「时间轴」按钮可开启，再次点击可关闭。编辑器会记住上次选择。</p>
+</blockquote>
 <ul>
 <li>左侧的按钮，用于新增宏指令。<ul>
 <li>左键点击会新增一个指令在尾部。</li>
@@ -5219,71 +5222,78 @@ node Docs/Web/JS/SingleHtml.js
     <div class="page hidden" id="page84" data-route="更新日志/RMTv1.3F7更新内容" data-group="更新日志"><div class="content"><h1>RMTv1.3F7更新内容</h1>
 <h3>新增</h3>
 <ul>
-<li><p><strong>若小兔</strong>：本地模型可看图并为 YOLO 训练样本拟框。</p>
-</li>
-<li><p><strong>若小兔</strong>：支持直接执行文件管理和 Excel 目标标记。</p>
-</li>
-<li><p><strong>MCP</strong>：同步 YOLO 窗口识别、匹配模式和分支参数。</p>
-</li>
-<li><p><strong>YOLO 推理</strong>：默认自动选择 DirectML 显卡，支持手动选卡和 CPU。</p>
-</li>
-<li><p><strong>YOLO</strong>：支持窗口目标、匹配一个或所有目标，图片可统计数量。</p>
-</li>
-<li><p><strong>YOLO 指令</strong>：支持搜索重试、真假分支和坐标数组。</p>
-</li>
-<li><p><strong>YOLO 指令</strong>：宽度与搜索一致，坐标可选变量，默认相似度 40%。</p>
-</li>
-<li><p><strong>YOLO 指令</strong>：YOLO26n 按 12 类多选，自定义模型按目标多选。</p>
-</li>
-<li><p><strong>YOLO监视器</strong>：浮窗支持拖动并显示目标数，实时红框仅用于监视。</p>
-</li>
-<li><p><strong>模型训练</strong>：支持多模型、多框标注、训练进度和自动导出 ONNX。</p>
-</li>
-<li><p><strong>模型训练</strong>：首次训练可自动安装 Python 和训练依赖。</p>
-</li>
-<li><p><strong>文件管理</strong>：支持文件和文件夹操作、递归列表、信息查询与 ZIP。</p>
-</li>
-<li><p><strong>Excel 目标标记</strong>：按条件给单元格或整行换背景色。</p>
-</li>
-<li><p><strong>图片编辑</strong>：支持最大化窗口，编辑窗口自适应大小。</p>
-</li>
-<li><p><strong>图片编辑</strong>：支持缩放、旋转、翻转、换色。</p>
-</li>
-<li><p><strong>图片编辑</strong>：换色支持色容差、透明色。</p>
-</li>
-<li><p><strong>自定义知识库</strong>：支持导入、刷新和检索文本、图片与 Office 文档。</p>
-</li>
-<li><p><strong>文本处理</strong>：支持数组与 JSON 文本双向转换。</p>
-</li>
-<li><p><strong>运算表达式</strong>：新增距离、几何和时间页，支持平方根与结果处理。</p>
-</li>
-<li><p><strong>定时时区</strong>：设置新增定时时区选项，支持当前时区与 UTC±N。</p>
-</li>
-<li><p><strong>桌宠麦克风</strong>：支持选择输入设备，语音宏共用。</p>
-</li>
-<li><p><strong>语音打断</strong>：开启后可直接说话打断桌宠播报。</p>
-</li>
-<li><p><strong>桌宠语音</strong>：本地 MeloTTS 中英混合合成，播放电平驱动口型。</p>
-</li>
-<li><p><strong>桌宠按钮</strong>：悬浮按钮条控制停止、静音、动作、表情与关闭。</p>
-</li>
-<li><p><strong>桌宠对话</strong>：支持打断、取消和长回复分段播报。</p>
-</li>
-<li><p><strong>桌宠唤醒</strong>：语音唤醒后，回复结束 8 秒内可直接追问。</p>
-</li>
-<li><p><strong>桌宠设置</strong>：独立选项卡配置唤醒词、断句静音、语速与按钮条。</p>
-</li>
-<li><p><strong>桌宠录音</strong>：单击自动断句，长按松手提交，移出松手取消。</p>
-</li>
-<li><p><strong>实时字幕</strong>：基于 MSVC C++23 核心与 Whisper，支持系统/麦克风双语实时翻译。</p>
-</li>
-<li><p><strong>多点找图</strong>：精简/均衡/严格三档自动匹配。</p>
-</li>
-<li><p><strong>快捷键核心</strong>：支持独立插件监听与动态注册热键。</p>
-</li>
+<li><strong>多键盘</strong>：可以重命名键盘别名。</li>
+<li><strong>时间轴（功能尚不完善）</strong>：默认关闭，可在宏编辑器工具栏开启。</li>
+<li><strong>时间轴</strong>：支持跨层拖动、批量编辑、轨迹和手柄轴。</li>
+<li><strong>时间轴</strong>：生命周期视图支持调整执行前宏和结束后宏。</li>
+<li><strong>时间轴</strong>：记住手动调整的轨道位置。</li>
+<li><strong>若小兔</strong>：本地模型可看图并为 YOLO 训练样本拟框。</li>
+<li><strong>若小兔</strong>：支持直接执行文件管理和 Excel 目标标记。</li>
+<li><strong>MCP</strong>：同步 YOLO 窗口识别、匹配模式和分支参数。</li>
+<li><strong>YOLO 推理</strong>：默认自动选择 DirectML 显卡，支持手动选卡和 CPU。</li>
+<li><strong>YOLO</strong>：支持窗口目标、匹配一个或所有目标，图片可统计数量。</li>
+<li><strong>YOLO 指令</strong>：支持搜索重试、真假分支和坐标数组。</li>
+<li><strong>YOLO 指令</strong>：宽度与搜索一致，坐标可选变量，默认相似度 40%。</li>
+<li><strong>YOLO 指令</strong>：YOLO26n 按 12 类多选，自定义模型按目标多选。</li>
+<li><strong>YOLO监视器</strong>：浮窗支持拖动并显示目标数，实时红框仅用于监视。</li>
+<li><strong>模型训练</strong>：支持多模型、多框标注、训练进度和自动导出 ONNX。</li>
+<li><strong>模型训练</strong>：首次训练可自动安装 Python 和训练依赖。</li>
+<li><strong>文件管理</strong>：支持文件和文件夹操作、递归列表、信息查询与 ZIP。</li>
+<li><strong>Excel 目标标记</strong>：按条件给单元格或整行换背景色。</li>
+<li><strong>图片编辑</strong>：支持最大化窗口，编辑窗口自适应大小。</li>
+<li><strong>图片编辑</strong>：支持缩放、旋转、翻转和换色。</li>
+<li><strong>图片编辑</strong>：调整工具支持直方图、色阶和七种曲线预设。</li>
+<li><strong>图片编辑</strong>：新增渐变填充，可拖动设置方向和范围。</li>
+<li><strong>图片编辑</strong>：在图上输入文字，支持移动、缩放、旋转、取色和删除。</li>
+<li><strong>图片编辑</strong>：换色支持色容差、透明色。</li>
+<li><strong>自定义知识库</strong>：支持导入、刷新和检索文本、图片与 Office 文档。</li>
+<li><strong>文本处理</strong>：支持数组与 JSON 文本双向转换。</li>
+<li><strong>运算表达式</strong>：新增距离、几何和时间页，支持平方根与结果处理。</li>
+<li><strong>定时时区</strong>：设置新增定时时区选项，支持当前时区与 UTC±N。</li>
+<li><strong>桌宠麦克风</strong>：支持选择输入设备，语音宏共用。</li>
+<li><strong>语音打断</strong>：开启后可直接说话打断桌宠播报。</li>
+<li><strong>桌宠语音</strong>：本地 MeloTTS 中英混合合成，播放电平驱动口型。</li>
+<li><strong>桌宠按钮</strong>：悬浮按钮条控制停止、静音、动作、表情与关闭。</li>
+<li><strong>桌宠对话</strong>：支持打断、取消和长回复分段播报。</li>
+<li><strong>桌宠唤醒</strong>：语音唤醒后，回复结束 8 秒内可直接追问。</li>
+<li><strong>桌宠设置</strong>：独立选项卡配置唤醒词、断句静音、语速与按钮条。</li>
+<li><strong>桌宠录音</strong>：单击自动断句，长按松手提交，移出松手取消。</li>
+<li><strong>实时字幕</strong>：支持系统声音和麦克风的流式识别与翻译。</li>
+<li><strong>实时字幕</strong>：原文独立刷新，译文双行交替，减少改写跳动。</li>
+<li><strong>多点找图</strong>：精简/均衡/严格三档自动匹配。</li>
+<li><strong>快捷键核心</strong>：支持独立插件监听与动态注册热键。</li>
 </ul>
 <h3>优化</h3>
 <ul>
+<li><strong>多键盘</strong>：简化多键盘配置，移动到宏设置。</li>
+<li><strong>图片编辑</strong>：画笔、擦和还原擦显示圆形范围，支持跨窗口取色并记录最近 8 色。</li>
+<li><strong>时间轴</strong>：默认每格 50 ms，缩放范围 20% 至 200%。</li>
+<li><strong>时间轴</strong>：长间隔压缩显示，可展开查看实际时长。</li>
+<li><strong>时间轴</strong>：拖动按键块可交换位置，拖动边缘可调整时长。</li>
+<li><strong>时间轴</strong>：双击间隔可编辑，拖动右侧手柄可调整时长。</li>
+<li><strong>时间轴</strong>：随机间隔显示取值范围，变量间隔保留独立显示。</li>
+<li><strong>时间轴</strong>：选中指令块时同步定位逻辑树中的指令。</li>
+<li><strong>时间轴</strong>：支持添加轨道、删除空轨和按选定方式粘贴。</li>
+<li><strong>时间轴</strong>：加快大宏分段加载、撤销和重做。</li>
+<li><strong>搜索与 YOLO</strong>：无限搜索时，编辑器和逻辑树提示并锁定假分支。</li>
+<li><strong>截图取字</strong>：可调整选区、刷新识别结果，确认后复制。</li>
+<li><strong>截图取字</strong>：固定红色选框，减少全屏、选框和预览闪烁。</li>
+<li><strong>工具页</strong>：语音输入、截图取字等按钮显示开关状态。</li>
+<li><strong>图片取字</strong>：预览识别结果，支持刷新和确认复制。</li>
+<li><strong>翻译工具</strong>：提前加载并复用本地模型，缩短等待时间。</li>
+<li><strong>翻译工具</strong>：降低显存峰值，减少图片翻译时主窗闪烁。</li>
+<li><strong>文本翻译和文本对比</strong>：标签与输入框左对齐。</li>
+<li><strong>截图翻译和图片翻译</strong>：支持预览、刷新和确认复制译文。</li>
+<li><strong>图片取字和翻译</strong>：仅允许选择常见图片格式。</li>
+<li><strong>取字方式</strong>：按块、按行或合并多行，同步用于搜索文本和变量提取。</li>
+<li>调整主窗启动回调顺序，减少首帧额外等待。</li>
+<li>OpenCV、AI 和语音唤醒引擎按需加载。</li>
+<li>语音识别按需加载，减少启动后立即退出的等待。</li>
+<li>退出时先隐藏界面，并行停止宏进程。</li>
+<li>加快工具页首次打开和宏模块折叠、展开。</li>
+<li><strong>若小兔</strong>：移除本地模型的免 API Key 提示。</li>
+<li><strong>翻译</strong>：目标语言有对应国旗时显示在名称前。</li>
+<li><strong>语音输入</strong>：中英混合置顶并默认选中。</li>
 <li><strong>宏列表</strong>：支持像素滚动，修复吸顶标题漏底和遮挡。</li>
 <li><strong>宏与工具</strong>：优先加载可见宏行和监视区。</li>
 <li><strong>主菜单</strong>：首屏显示后逐个预加载其他选项卡。</li>
@@ -5292,7 +5302,8 @@ node Docs/Web/JS/SingleHtml.js
 <li><strong>宏编辑器</strong>：调整右键菜单顺序，新增区块独立右键菜单。</li>
 <li><strong>扩展下载</strong>：确认下载后图标飞向下载入口或系统托盘。</li>
 <li><strong>实时字幕</strong>：复用翻译设置，区分模型未下载和已损坏。</li>
-<li><strong>实时字幕</strong>：本地翻译支持流式预览和句末校正，降低首字延迟。</li>
+<li><strong>实时字幕</strong>：按语速和停顿分句，减少英文短语误断。</li>
+<li><strong>实时字幕</strong>：本地翻译预热并提前预览。</li>
 <li><strong>触发键</strong>：固定选项位置，按需显示顺序触发和触发键盘。</li>
 <li><strong>模型训练</strong>：预览区改为 5×5，图片和加号带边框，悬停显示移除按钮。</li>
 <li><strong>模型训练</strong>：预览图等比完整显示，标注图标和移除按钮悬浮显示。</li>
@@ -5305,9 +5316,10 @@ node Docs/Web/JS/SingleHtml.js
 <li><strong>YOLO</strong>：缺少模型时，提示后自动定位到下载项。</li>
 <li><strong>AI 判断</strong>：加高候选区，完整显示三项和添加按钮。</li>
 <li><strong>宏编辑器</strong>：后台加载图标，分批生成代码预览。</li>
-<li><strong>宏编辑器</strong>：精简指令数据传输，加快长宏加载。</li>
+<li><strong>宏编辑器</strong>：加快长宏加载、逻辑树批量编辑和文本切换。</li>
+<li><strong>逻辑树</strong>：真假分支合计超过 2,000 条时上下排列。</li>
 <li><strong>宏编辑器</strong>：回收屏幕外卡片，保留编辑和断点状态。</li>
-<li><strong>宏编辑器</strong>：优先加载可见指令，空闲时预加载附近卡片。</li>
+<li><strong>宏编辑器</strong>：加快大宏开窗和时间轴切换，降低内存占用。</li>
 <li><strong>窗口显示</strong>：减少重复布局和字体检查，宏编辑器先显示框架。</li>
 <li><strong>文件管理</strong>：路径独占一行，图标与选择按钮随操作切换。</li>
 <li><strong>文件管理与 Excel</strong>：结果变量默认 Content，数组默认 ResArr。</li>
@@ -5396,7 +5408,37 @@ node Docs/Web/JS/SingleHtml.js
 </ul>
 <h3>修复</h3>
 <ul>
-<li><p><strong>图片编辑</strong>：修复关闭窗口时偶发的报错。</p>
+<li><p><strong>宏编辑器</strong>：单独打开编辑器文件不再弹出未赋值警告。</p>
+</li>
+<li><p><strong>宏编辑器</strong>：修复子指令确定时的窗口句柄报错。</p>
+</li>
+<li><p><strong>多键盘</strong>：修复某些情況下不會顯示的問題。</p>
+</li>
+<li><p><strong>时间排程</strong>：修复计时配置过滤条件问题。</p>
+</li>
+<li><p><strong>宏编辑器</strong>：修复超大宏打开超时及撤销失败后历史错位。</p>
+</li>
+<li><p><strong>逻辑树</strong>：上移、下移保留选中项和断点，修复插入后误删。</p>
+</li>
+<li><p><strong>逻辑树</strong>：修复图形转线性时的指令错序和首条分支缺失。</p>
+</li>
+<li><p><strong>文本模式</strong>：加快长文本读写，撤销时保留原文格式。</p>
+</li>
+<li><p><strong>时间轴</strong>：配置写入失败时回滚编辑并保留历史。</p>
+</li>
+<li><p><strong>时间轴</strong>：修复变量间隔后的末尾指令按 Delete 无法删除。</p>
+</li>
+<li><p><strong>宏编辑器</strong>：修复长宏切换视图超时和重复解析。</p>
+</li>
+<li><p><strong>宏编辑器</strong>：修复关闭长宏时重复释放节点导致的崩溃。</p>
+</li>
+<li><p>修复界面缩放后状态栏饼图偏心的问题。</p>
+</li>
+<li><p><strong>截图翻译</strong>：修复首次翻译和调整选区时界面卡死。</p>
+</li>
+<li><p><strong>保存设置</strong>：避免重复写入宏表，文件短暂占用时自动重试。</p>
+</li>
+<li><p><strong>图片编辑</strong>：修复文本居中和关闭窗口时的报错。</p>
 </li>
 <li><p><strong>多键盘</strong>：修复在其他窗口打字时弹出键盘提示的问题。</p>
 </li>
