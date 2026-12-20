@@ -125,23 +125,8 @@ class CompareGui {
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
 
-        ; === 结果变量 ===
-        saveRow := body.Add("Grid").Grid_Row(3).Grid_ColumnSpan(7).VerticalAlignment("Center")
-        saveRow.Cols("*", "8", "*")
-        saveLeft := saveRow.Add("Grid").Grid_Column(0)
-        saveLeft.Cols(CmdEditorForm.SingleColumns()*)
-        CmdEditorForm.Label(saveLeft, "结果变量").Name("ResultSaveLabel")
-            .ToolTip(GetLang("条件成立时保存 1，不成立时保存 0；留空则不保存。"))
-            .VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        saveLeft.Add("ComboBox").Grid_Column(1).Name("SaveNameCon").Height(26).MinHeight(26)
-            .IsEditable("True").VerticalAlignment("Center").VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize())
-            .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
-            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
-
-        CmdEditorForm.OutputVariablePlaceholder(saveLeft, "SaveNameCon", "Res", 1)
-
         ; === 底部按钮 ===
-        btnRow := body.Add("StackPanel").Grid_Row(4).Grid_ColumnSpan(7).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center")
+        btnRow := body.Add("StackPanel").Grid_Row(3).Grid_ColumnSpan(7).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center")
         AddCmdOkBtn(btnRow, "BtnSure")
 
         ; === 创建 XAMLHost ===
@@ -403,7 +388,6 @@ class CompareGui {
         ; 原生 DropDownList.Value 为 1-based，XAML SelectedIndex 为 0-based
         this.ui.Update("TrueMacroCon", "Text", GetLangMacro(ObjHasOwnProp(this.Data, "TrueMacro") ? this.Data.TrueMacro : "", 1))
         this.ui.Update("FalseMacroCon", "Text", GetLangMacro(ObjHasOwnProp(this.Data, "FalseMacro") ? this.Data.FalseMacro : "", 1))
-        this._SetCombo("SaveNameCon", GetGuiVarArr(), cmd != "" && this.Data.SaveToggle ? this.Data.SaveName : "")
         logical := ObjHasOwnProp(this.Data, "LogicalType") ? this.Data.LogicalType : "且"
         this.ui.Update("LogicalTypeCon", "SelectedIndex", String(CmdEnumIndex(logical, CmdEnumLogicNames())))
         this._RebuildRows()
@@ -418,9 +402,6 @@ class CompareGui {
     }
 
     CheckIfValid() {
-        if (Trim(this.ui.Query("SaveNameCon")) != "" && !CheckVarNameIfValid(this.ui.Query("SaveNameCon")))
-            return false
-
         return true
     }
 
@@ -533,10 +514,6 @@ class CompareGui {
     SaveCompareData() {
         this.Data.TrueMacro := GetLangMacro(this.ui.Query("TrueMacroCon"), 2)
         this.Data.FalseMacro := GetLangMacro(this.ui.Query("FalseMacroCon"), 2)
-        this.Data.SaveToggle := Trim(this.ui.Query("SaveNameCon")) != "" ? 1 : 0
-        this.Data.SaveName := GetVarName(this.ui.Query("SaveNameCon"))
-        this.Data.TrueValue := 1
-        this.Data.FalseValue := 0
         this.Data.LogicalType := CmdEnumFromIndex(this._LogicalIndex(), CmdEnumLogicNames())
         n := this.Data.ToggleArr.Length
         this.Data.ToggleArr := []
@@ -549,11 +526,6 @@ class CompareGui {
             this.Data.NameArr.Push(TranslateBuiltinVarReferences(this.ui.Query("NameCon_" i)))
             this.Data.CompareTypeArr.Push(ComboIndexToCompareType(this._CompareIndex(i)))
             this.Data.VariableArr.Push(TranslateBuiltinVarReferences(this.ui.Query("VariableCon_" i)))
-        }
-
-        ; 添加全局变量，方便下拉选取
-        if (this.Data.SaveToggle && !this.HasOwnProp("TimelineDraft")) {
-            MySoftData.GlobalVariMap[this.Data.SaveName] := true
         }
 
         if !this.HasOwnProp("TimelineDraft")

@@ -155,6 +155,8 @@ RunMacroBodyOnce(tableItem, macro, index, preserveBranchExit := false) {
                 item.VariableMap["分支-跳出"] := false
             break
         }
+        if (item.VariableMap["区块-跳出"])
+            break
         if (item.VariableMap["循环-跳过本轮"])
             break
         if (item.VariableMap["循环-跳出"])
@@ -342,6 +344,7 @@ MacroCommandActions() {
         "提示", OnPrompt,
         "注释", (*) => "",
         "区块注释", OnBlockComment,
+        "流程控制", OnFlowControl,
         "抓图", OnScreenShot,
         "图形开始节点", OnGraphStartNode
     )
@@ -1230,8 +1233,22 @@ OnOutput(tableItem, cmd, index) {
 OnBlockComment(tableItem, cmd, index) {
     paramArr := StrSplit(cmd, "_")
     Data := GetMacroCMDData(paramArr[1])
-    if (IsObject(Data) && Data.HasOwnProp("BodyMacro") && Data.BodyMacro != "")
+    if (IsObject(Data) && Data.HasOwnProp("BodyMacro") && Data.BodyMacro != "") {
         RunMacroBodyOnce(tableItem, Data.BodyMacro, index)
+        item := tableItem.Items[index]
+        if (item.VariableMap["区块-跳出"])
+            item.VariableMap["区块-跳出"] := false
+    }
+}
+
+OnFlowControl(tableItem, cmd, index) {
+    paramArr := StrSplit(cmd, "_")
+    if (paramArr.Length < 2)
+        return
+    action := GetLangKey(paramArr[2])
+    if (action == "")
+        action := paramArr[2]
+    HandleControlType(tableItem, index, action)
 }
 
 OnLoop(tableItem, cmd, index) {

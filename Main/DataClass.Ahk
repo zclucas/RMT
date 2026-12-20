@@ -1060,10 +1060,6 @@ class CompareData {
         this.FalseControlType := "无"   ;流程控制：1无 2循环-跳过本轮 3循环-跳出 4分支-跳出
         this.TrueMacro := ""
         this.FalseMacro := ""
-        this.SaveToggle := 0
-        this.SaveName := GetLang("结果")
-        this.TrueValue := 1
-        this.FalseValue := 0
         this.LogicalType := "且"
     }
 }
