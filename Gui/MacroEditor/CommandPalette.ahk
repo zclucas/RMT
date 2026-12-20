@@ -112,19 +112,19 @@
         box.Rows("Auto", "*")
 
         filterHost := box.Add("Grid").Grid_Row(0).Margin("0,0,6,8")
-        filterHost.Cols("*", 4, 26)
-        filterHost.Add("TextBox").Name("CmdFilter").Grid_Column(0).Height(26).MinHeight(26)
+        filterHost.Add("TextBox").Name("CmdFilter").Height(26).MinHeight(26)
             .Style("{StaticResource RmtSingleLineTextBox}").VerticalContentAlignment("Center")
-            .FontSize(XAMLHost.MacroBodyFontSize())
+            .Padding("0,0,24,0").FontSize(XAMLHost.MacroBodyFontSize())
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
         filterHost.Add("TextBlock").Name("CmdFilterHint").Text(GetLang("筛选指令"))
-            .Grid_Column(0).IsHitTestVisible("False").VerticalAlignment("Center").Margin("4,0,0,0")
+            .IsHitTestVisible("False").VerticalAlignment("Center").Margin("4,0,24,0")
             .Foreground("{DynamicResource TextSub}").FontSize(XAMLHost.MacroBodyFontSize())
-        filterHost.Add("Button").Name("BtnClearCmdFilter").Grid_Column(2)
-            .Style("{StaticResource RmtFoldToolBtn}").Width(26).Height(26).MinHeight(26)
-            .Padding(0).Content(Chr(0xE74D)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets")
-            .FontSize(14).ToolTip(GetLang("清空"))
+        filterHost.Add("Button").Name("BtnClearCmdFilter")
+            .Style("{StaticResource RmtFoldToolBtn}").Width(22).Height(22).MinHeight(22)
+            .HorizontalAlignment("Right").VerticalAlignment("Center").Margin("0,0,2,0")
+            .Padding(0).Content(Chr(0xE711)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets")
+            .FontSize(11).ToolTip(GetLang("清空")).Visibility("Collapsed")
 
         sv := box.Add("ScrollViewer").Grid_Row(1).VerticalScrollBarVisibility("Auto")
             .HorizontalScrollBarVisibility("Disabled").Padding("0").Margin("0")
@@ -242,6 +242,7 @@
 
     _UpdateCmdRows(q) {
         try this.ui.Update("CmdFilterHint", "Visibility", q == "" ? "Visible" : "Collapsed")
+        try this.ui.Update("BtnClearCmdFilter", "Visibility", q == "" ? "Collapsed" : "Visible")
 
         favVisible := 0
         for config in this.SubGuiConfig {
