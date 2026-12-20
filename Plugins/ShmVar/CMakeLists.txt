@@ -8,34 +8,34 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # ==========================================
 # Build Configuration
 # ==========================================
-
-if(MSVC)
-    set(SHMVAR_COMPILE_OPTIONS
-            /O2 /GL /Gy /DNDEBUG /DNOMINMAX /utf-8
-    )
-
-    set(SHMVAR_LINK_OPTIONS
-            /LTCG /OPT:REF /OPT:ICF
-    )
-else()
-    set(SHMVAR_COMPILE_OPTIONS
-            -O3 -DNDEBUG -flto
-            -ffunction-sections -fdata-sections
-    )
-
-    set(SHMVAR_LINK_OPTIONS
-            -flto
-    )
-    if(APPLE)
-        list(APPEND SHMVAR_LINK_OPTIONS -Wl,-dead_strip)
-    else()
-        list(APPEND SHMVAR_LINK_OPTIONS
-                -static-libgcc -static-libstdc++
-                -Wl,--gc-sections
+if(CMAKE_BUILD_TYPE STREQUAL "Release")
+    if(MSVC)
+        set(SHMVAR_COMPILE_OPTIONS
+               /O2 /GL /Gy /DNDEBUG /DNOMINMAX /utf-8
         )
+
+        set(SHMVAR_LINK_OPTIONS
+             /LTCG /OPT:REF /OPT:ICF
+        )
+    else()
+        set(SHMVAR_COMPILE_OPTIONS
+               -O3 -DNDEBUG -flto
+               -ffunction-sections -fdata-sections
+        )
+
+        set(SHMVAR_LINK_OPTIONS
+                -flto
+        )
+        if(APPLE)
+            list(APPEND SHMVAR_LINK_OPTIONS -Wl,-dead_strip)
+        else()
+            list(APPEND SHMVAR_LINK_OPTIONS
+                    -static-libgcc -static-libstdc++
+                    -Wl,--gc-sections
+            )
+        endif()
     endif()
 endif()
-
 # ==========================================
 # Shared Library (DLL)
 # ==========================================
