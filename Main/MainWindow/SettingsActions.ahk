@@ -136,7 +136,7 @@
             pageId := "appearance"
         else if (RegExMatch(ctrl, "i)^(ChkL2d|EditL2d|CmbL2d)"))
             pageId := "pet"
-        else if (RegExMatch(ctrl, "i)^(CmbOCR|CmbScreen|CmbSearchImage|ChkSearchImageAdaptive|ChkMacroGroups|ChkBGMouseCursor|ChkBoot|ChkAdmin|ChkData|ChkModal|CmbLang|CmbPreferred|CmbRemark|CmbTriggerJoy|CmbJoy|ChkJoy|EditMuti|EditTranslateTimeout)") )
+        else if (RegExMatch(ctrl, "i)^(CmbOCR|CmbScreen|CmbSearchImage|ChkSearchImageAdaptive|ChkMacroGroups|ChkSplitBranch|ChkBGMouseCursor|ChkBoot|ChkAdmin|ChkData|ChkModal|CmbLang|CmbPreferred|CmbRemark|CmbTriggerJoy|CmbJoy|ChkJoy|EditMuti|EditTranslateTimeout)") )
             pageId := "behavior"
         else if (ctrl == "EditNetPort")
             pageId := "behavior"
@@ -290,7 +290,7 @@
             {id: "modules", fields: [{key: "ExcelBackend", def: 1, ctrl: "CmbExcelBackend", kind: "cmb"}]},
             {id: "searchModules", fields: [{key: "SearchImageAdaptive", def: false, ctrl: "ChkSearchImageAdaptive", kind: "chk"}, {key: "SearchImageType", def: 1, ctrl: "CmbSearchImage", kind: "cmb"}, {key: "OCRTypeValue", def: 1, ctrl: "CmbOCRType", kind: "cmb"}, {key: "OcrLayout", def: 1, ctrl: "CmbOcrLayout", kind: "cmb"}, {key: "WindowsOcrLanguage", def: "", ctrl: "CmbOCRLanguage", kind: "ocrLang"}, {key: "TesseractOcrLanguage", def: "", ctrl: "CmbOCRLanguage", kind: "ocrLang"}]},
             {id: "soft", fields: [{key: "IsBootStart", def: false, ctrl: "ChkBootStart", kind: "chk", hook: "boot"}, {key: "IsAdminStart", def: false, ctrl: "ChkAdminStart", kind: "chk", hook: "admin"}, {key: "IsDataReport", def: true, ctrl: "ChkDataReport", kind: "chk"}, {key: "Lang", def: "简中", ctrl: "CmbLang", kind: "cmbText"}, {key: "PreferredMacroEditor", def: 1, ctrl: "CmbPreferredEditor", kind: "cmb"}, {key: "IsModalSubGui", def: true, ctrl: "ChkModalSubGui", kind: "chk"}]},
-            {id: "general", fields: [{key: "SharedCopy", def: false, ctrl: "ChkSharedCopy", kind: "chk"}, {key: "BGMouseCursor", def: false, ctrl: "ChkBGMouseCursor", kind: "chk"}, {key: "ShowMacroGroups", def: false, ctrl: "ChkMacroGroups", kind: "chk"}, {key: "ScreenShotType", def: 3, ctrl: "CmbScreenShot", kind: "cmb"}, {key: "MutiThreadNum", def: -1, ctrl: "EditMutiThreadNum", kind: "num"}, {key: "NetworkPort", def: 16888, ctrl: "EditNetPort", kind: "num"}, {key: "RemarkAutoType", def: 2, ctrl: "CmbRemarkAuto", kind: "cmb"}]},
+            {id: "general", fields: [{key: "SharedCopy", def: false, ctrl: "ChkSharedCopy", kind: "chk"}, {key: "BGMouseCursor", def: false, ctrl: "ChkBGMouseCursor", kind: "chk"}, {key: "ShowMacroGroups", def: false, ctrl: "ChkMacroGroups", kind: "chk"}, {key: "SplitBranch", def: true, ctrl: "ChkSplitBranch", kind: "chk"}, {key: "ScreenShotType", def: 3, ctrl: "CmbScreenShot", kind: "cmb"}, {key: "MutiThreadNum", def: -1, ctrl: "EditMutiThreadNum", kind: "num"}, {key: "NetworkPort", def: 16888, ctrl: "EditNetPort", kind: "num"}, {key: "RemarkAutoType", def: 2, ctrl: "CmbRemarkAuto", kind: "cmb"}]},
             ; 桌宠四张卡：每张卡一个模块 id，重置按钮各管自己那张卡。
             {id: "pet", fields: [{key: "ShowL2dMascot", def: false, ctrl: "ChkL2dMascot", kind: "chk", hook: "l2d"}, {key: "L2dShowButtons", def: true, ctrl: "ChkL2dButtons", kind: "chk", hook: "l2dBtn"}, {key: "L2dSayKind", def: true, ctrl: "ChkL2dSayKind", kind: "chk"}, {key: "L2dScale", def: 80, ctrl: "EditL2dScale", kind: "num"}]},
             {id: "petWake", fields: [{key: "L2dWake", def: true, ctrl: "ChkL2dWake", kind: "chk", hook: "l2dWake"}, {key: "L2dWakeWords", def: "小兔小兔,若小兔", ctrl: "EditL2dWakeWords", kind: "txt"}]},
@@ -489,6 +489,8 @@
                 }
                 else if (f.key == "ShowMacroGroups")
                     this._ApplyMacroGroupsVisibility()
+                else if (f.key == "SplitBranch")
+                    this._ApplySplitBranch()
                 else if (f.key == "VarListenInteractive" && IsSet(MyVarListenGui) && IsObject(MyVarListenGui))
                     MyVarListenGui.ApplySettings()
                 else if (f.key == "IsDataReport") {
@@ -1619,6 +1621,8 @@
         this.MarkSettingDirty(ctrl)
         if (fieldName == "ShowMacroGroups")
             this._ApplyMacroGroupsVisibility()
+        if (fieldName == "SplitBranch")
+            this._ApplySplitBranch()
         if (fieldName == "CMDShowKeys" && IsSet(MyCMDTipGui) && IsObject(MyCMDTipGui))
             MyCMDTipGui.ApplySettings()
         if (fieldName == "MonitorHideFromRemote")
@@ -1629,6 +1633,13 @@
             RmtUpdate.SyncHelp()
             ReportRMTStatus("online-enabled")
         }
+    }
+
+    _ApplySplitBranch() {
+        if (this.HasProp("_sideTree") && IsObject(this._sideTree))
+            try this._sideTree.RefreshBranchLayout()
+        if (IsSet(MyMacroEditGui) && IsObject(MyMacroEditGui) && MyMacroEditGui.HasProp("MacroTreeViewCon") && IsObject(MyMacroEditGui.MacroTreeViewCon))
+            try MyMacroEditGui.MacroTreeViewCon.Render()
     }
 
     ; 级别按钮组（调试/信息/警告/错误/关闭）：点中的按钮最实（强调色）；

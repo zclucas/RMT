@@ -118,6 +118,8 @@ LoadMainSetting() {
     MainSoftData.IsDataReport := !(reportRaw = "0" || reportRaw = "false")
     MainSoftData.ShowSplitLine := CfgRead(SettingFile, SettingSection, "ShowSplitLine", false)
     MainSoftData.ShowMacroGroups := CfgRead(SettingFile, SettingSection, "ShowMacroGroups", false)
+    rawSplitBranch := CfgRead(SettingFile, SettingSection, "SplitBranch", 1)
+    MainSoftData.SplitBranch := (rawSplitBranch != 0 && rawSplitBranch != "0" && rawSplitBranch != "false" && rawSplitBranch != "")
     MainSoftData.FixedMenuWheel := CfgRead(SettingFile, SettingSection, "FixedMenuWheel", false)
     MainSoftData.MenuWheelSelectMode := CfgRead(SettingFile, SettingSection, "MenuWheelSelectMode", 2)
     MainSoftData.MenuWheelShowTooltip := CfgRead(SettingFile, SettingSection, "MenuWheelShowTooltip", false)
