@@ -9,8 +9,9 @@
 #Include "Compatv1-3-12.ahk"
 #Include "UIMacroSchema.ahk"
 
-; 配置格式版本独立于 RMPK 容器版本和软件构建版本。
-Compat_CurrentVersion() => "1.3.12"
+; 从 1.3F8 起配置版本直接跟随软件。旧预览版的数字格式号与未来补丁号可能重名。
+Compat_CurrentVersion() => RMT_VERSION
+Compat_UsesAppVersion(dir) => CfgRead(Compat_VersionFile(dir), "RMT", "VersionKind", "") == "AppVersion"
 Compat_VersionFile(dir) => RmtPaths.Join(dir, "RmtVersion.toml")
 
 Compat_ReadVersion(dir) {
@@ -20,7 +21,7 @@ Compat_ReadVersion(dir) {
         version := CfgRead(path, "RMT", "ConfigVersion", "")
         if (version != "")
             return version
-        ; AppVersion 是软件构建号，仅由启动检查比较，不作为配置格式号。
+        ; 仅有 AppVersion 的旧清单仍由启动检查处理，不能据此推断旧配置结构。
     }
     ; 1.2.2 没有版本清单，使用 INI。无版本 TOML 不进入旧版语义转换。
     return FileExist(RmtPaths.Join(dir, "MacroFile.ini")) || FileExist(RmtPaths.Join(dir, "MainSettings.ini")) ? "1.2.2" : ""
@@ -31,6 +32,11 @@ Compat_WriteVersion(dir, version) {
     root := Cfg_Load(path, true).Clone()
     manifest := Cfg_Seg(root, "RMT").Clone()
     manifest["ConfigVersion"] := version
+    if (version == Compat_CurrentVersion()) {
+        manifest["AppVersion"] := version
+        manifest["VersionKind"] := "AppVersion"
+    } else if manifest.Has("VersionKind")
+        manifest.Delete("VersionKind")
     root["RMT"] := manifest
     Cfg_WriteRoot(root, path)
 }
@@ -49,7 +55,7 @@ Compat_FlushSettingsTree(root) {
 ; 只缓存已安装方案启动时的两项幂等迁移。导入、校准、跨版本升级始终全量检查。
 ; 规则在同一预览版内变更时递增修订号，语言包会影响旧变量名的识别。
 Compat_StartupSnapshot(dir) {
-    signature := dir "|" RMT_VERSION "|" Compat_CurrentVersion() "|1|" MainSoftData.Lang
+    signature := dir "|" RMT_VERSION "|2|" MainSoftData.Lang
     loop files, RmtPaths.Join(LangDir, "*.txt")
         signature .= "|" A_LoopFileName ":" RmtDownloadManager.FileSha256(A_LoopFileFullPath)
     files := Map()
@@ -72,24 +78,45 @@ Compat_StartupChecks(dir, cache, &snapshot) {
     return skip
 }
 
+Compat_RejectVersion(dir, version) {
+    ; 系统警告默认会显示气泡，旧格式号仅供日志排查。
+    global RMTLogSuppressNotify
+    previous := IsSet(RMTLogSuppressNotify) && RMTLogSuppressNotify
+    RMTLogSuppressNotify := true
+    try RMTLogConfig("配置升级", "不支持的配置版本 " version "，目录 " dir)
+    catch {
+        ; 启动检查时日志中心可能尚未初始化。
+    }
+    finally
+        RMTLogSuppressNotify := previous
+    throw Error(GetLang("当前软件无法读取此配置，请更新 RMT 或恢复可用的配置备份。"))
+}
+
 Compat_UpgradeDir(dir, installed := false, imagePaths := unset, startup := false) {
     dir := RmtPaths.Clean(dir)
     Compat_FlushProfile(dir)
     version := Compat_ReadVersion(dir)
-    upgradePreview := installed && version == "1.3.6"
-    upgradeMove := version == "1.3.7"
-    upgradeControls := version == "1.3.8"
-    upgradeOperands := version == "1.3.9"
-    upgradeAssignments := version == "1.3.10"
-    upgradeKeys := version == "1.3.11" || version == "1.3"
-    if (version != "" && version != "1.2.2" && version != Compat_CurrentVersion() && !upgradePreview && !upgradeMove && !upgradeControls && !upgradeOperands && !upgradeAssignments && !upgradeKeys)
-        throw Error("不支持直接升级配置版本 " version "。请选择 RMT 1.2.2 的配置，或使用当前版本导出的配置。")
+    appVersion := Compat_UsesAppVersion(dir)
+    legacy := appVersion ? "" : version
+    if (appVersion) {
+        source := RmtRelease.Version(version)
+        if (!IsObject(source) || source.label != version || RmtRelease.Compare(source, RmtRelease.Version(RMT_VERSION)) > 0)
+            Compat_RejectVersion(dir, version)
+    } else if (legacy != "" && legacy != "1.2.2" && legacy != "1.3"
+        && !RegExMatch(legacy, "^1\.3\.(?:[4-9]|1[0-2])$"))
+        Compat_RejectVersion(dir, version)
+    ; 旧预览版只补做其发布后引入的转换，不重新套用 INI 迁移。
+    upgradeCommands := legacy == "1.3.4"
+    upgradeBranches := upgradeCommands || legacy == "1.3.5" || legacy == "1.3.6"
+    upgradeMove := upgradeBranches || legacy == "1.3.7"
+    upgradeOperands := upgradeMove || legacy == "1.3.8" || legacy == "1.3.9"
+    rewriteVersion := version != "" && (!appVersion || version != Compat_CurrentVersion())
     loop files, RmtPaths.Join(dir, "*.toml") {
         CfgInvalidate(A_LoopFileFullPath)
         TomlUtil_Invalidate(A_LoopFileFullPath)
     }
     changed := false
-    if (version == "1.2.2") {
+    if (legacy == "1.2.2") {
         ; 转换会逐个清理 INI。先记下来源版本，部分写入失败时仍可继续。
         Compat_WriteVersion(dir, "1.2.2")
         conv := IniImport_ConvertDir(dir)
@@ -105,16 +132,18 @@ Compat_UpgradeDir(dir, installed := false, imagePaths := unset, startup := false
         ; 先建立唯一宏身份，再进行 1.3 指令语义迁移。
         IniImport_ExpandFlatMacroFile(dir)
         Compat13_UpgradeProfile(dir)
-    } else if (upgradePreview) {
-        ; 已安装的上一版预览配置只需迁移分支末尾的流程控制。
-        Compat13_UpgradeCompareBranches(dir)
+    } else {
+        if (upgradeCommands)
+            Compat13_UpgradeCommands(dir)  ; 已包含移动指令展开
+        if (upgradeBranches)
+            Compat13_UpgradeCompareBranches(dir)
+        if (upgradeMove && !upgradeCommands)
+            Compat13_ExpandMoveSerials(dir)
     }
-    if (upgradeMove || upgradePreview)
-        Compat13_ExpandMoveSerials(dir)
     changed := Compat13_UpgradeWindowCommands(dir) || changed
     ; 同版本预览配置也可能保留旧内置名称；替换幂等，不改变普通文字。
     skip := ""
-    if (startup && installed && version == Compat_CurrentVersion() && !changed) {
+    if (startup && installed && appVersion && !rewriteVersion && !changed) {
         cache := RmtPaths.App("Cache\Compat\Startup.toml")
         try skip := Compat_StartupChecks(dir, cache, &snapshot)
         catch
@@ -122,10 +151,10 @@ Compat_UpgradeDir(dir, installed := false, imagePaths := unset, startup := false
     }
     changed := Compat13_UpgradeBuiltinVariables(dir, skip) || changed
     changed := Compat13_UpgradeWindowBindings(dir, skip) || changed
-    if (version == "1.2.2" || upgradePreview || upgradeMove || upgradeControls || upgradeOperands)
+    if (legacy == "1.2.2" || upgradeOperands)
         changed := Compat13_UpgradeConditionOperands(dir) || changed
     changed := Compat13_UpgradeVariableAssignments(dir) || changed
-    if (version != Compat_CurrentVersion())
+    if (!appVersion && legacy != "1.3.12")
         changed := Compat13_UpgradeTargetWindowKeys(dir) || changed
     if (!IsSet(imagePaths)) {
         imagePaths := Map()
@@ -158,7 +187,7 @@ Compat_UpgradeDir(dir, installed := false, imagePaths := unset, startup := false
         try Cfg_WriteRoot(snapshot, cache)
     }
     ; 转换与写盘完成后才更新版本，失败时可重新执行。
-    if (version == "1.2.2" || upgradePreview || upgradeMove || upgradeControls || upgradeOperands || upgradeAssignments || upgradeKeys) {
+    if (rewriteVersion) {
         Compat_WriteVersion(dir, Compat_CurrentVersion())
         changed := true
     }
@@ -176,7 +205,7 @@ Compat_StartupNeedsUpgrade(root) {
     current := RmtRelease.Version(RMT_VERSION)
     for dir in dirs {
         version := Compat_ReadVersion(dir)
-        if (version != "" && version != Compat_CurrentVersion())
+        if (version != "" && (!Compat_UsesAppVersion(dir) || version != Compat_CurrentVersion()))
             return true
         if (version == "") {
             app := RmtRelease.Version(CfgRead(Compat_VersionFile(dir), "RMT", "AppVersion", ""))
@@ -250,7 +279,6 @@ Compat_UpgradeInstalledDir(dir) {
         LoadCurMacroSetting()
     Compat_FlushProfile(dir)
     Compat_WriteVersion(dir, Compat_CurrentVersion())
-    CfgWrite(RMT_VERSION, Compat_VersionFile(dir), "RMT", "AppVersion")
     CfgFlushDir(dir)
 }
 
@@ -481,7 +509,7 @@ Compat_ImportSettingsTree(source, currentDir, backupRoot, currentName, report :=
 ; 不修改已安装配置的版本判断，也不将有自定义宏的预览配置当作 INI。
 Compat_UpgradeUnpackedProfile(dir, names) {
     if (names.Has("MacroFile.ini") && names.Has("MacroFile.toml") && names.Has("RmtVersion.toml")
-        && Compat_ReadVersion(dir) == "1.3.4" && Compat_HasDefaultMacroTable(dir, names))
+        && Compat_ReadVersion(dir) == "1.3.4" && !Compat_UsesAppVersion(dir) && Compat_HasDefaultMacroTable(dir, names))
         Compat_WriteVersion(dir, "1.2.2")
     dir := RmtPaths.Clean(dir)
     imagePaths := Map()

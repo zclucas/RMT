@@ -4147,6 +4147,7 @@ Excel 的 AHK 兼容方式需要安装 Microsoft Excel；也可在设置中改�
 发现旧版配置，是否升级？升级前将自动备份，完成后重启软件。选择否将退出，不修改配置。=Eski sürüme ait ayarlar bulundu. Yükseltilsin mi? Önce bir yedek oluşturulacak, ardından uygulama yeniden başlatılacak. Ayarları değiştirmeden çıkmak için Hayır'ı seçin.
 配置升级=Ayarları yükselt
 配置升级失败，原配置已保留，请检查后重试。=Ayarlar yükseltilemedi. Özgün ayarlar korundu. Sorunu kontrol edip yeniden deneyin.
+当前软件无法读取此配置，请更新 RMT 或恢复可用的配置备份。=RMT bu ayarları okuyamıyor. RMT’yi güncelleyin veya geçerli bir yedeği geri yükleyin.
 角度=Açı
 缩放值=Ölçek çarpanı
 不翻转=Çevirme yok
@@ -4578,7 +4579,7 @@ Python 环境安装失败，请检查网络后重试。=Python kurulamadı. Bağ
 感谢你一直以来的陪伴与信任。=Bizimle olduğun ve bize güvendiğin için teşekkür ederiz.
 当然，分享给朋友、反馈问题、为项目点亮一颗 Star，也都是对我们很大的鼓励。=RMT’yi arkadaşlarına önermen, sorunları bildirmen veya GitHub’da projeye yıldız vermen de bizi çok mutlu eder.
 —— RMT 开发团队=— RMT geliştirme ekibi
-查看 GitHub 提交记录=GitHub’daki commit’leri görüntüle
+查看 {1} 提交记录={1} commit geçmişini görüntüle
 很高兴，RMT 已经陪伴你 {1} 天了！=RMT’nin {1} gündür yanında olması ne güzel!
 在你使用 RMT 的这些日子里，我们也一直在修复问题、完善功能，希望每一次更新都能让你的操作更加轻松、顺手。=Her güncellemeyle işlerinizi biraz daha kolaylaştırmak için hataları gidermeye ve RMT’yi geliştirmeye devam ediyoruz.
 RMT 的持续开发和维护离不开大家的支持。如果它曾为你节省时间、带来便利，欢迎请我们喝一杯咖啡，帮助我们继续完善它。=Desteğiniz RMT’yi geliştirmemize ve bakımını sürdürmemize yardımcı oluyor. RMT size zaman kazandırdıysa veya işinizi kolaylaştırdıysa bize bir kahve ısmarlayabilirsiniz.
@@ -4587,7 +4588,7 @@ RMT 的持续开发和维护离不开大家的支持。如果它曾为你节省�
 RMT 始终免费，所有功能均可正常使用，支持完全自愿。=RMT her zaman ücretsiz kalacak ve tüm özellikleri herkes kullanabilecek. Destek tamamen gönüllüdür.
 感谢你的每一份陪伴。=Yanımızda olduğun için teşekkür ederiz.
 我知道了=Anladım
-RMT 在 GitHub 上有 {1} 次提交=GitHub’daki RMT commit sayısı · {1}
+RMT 在 {1} 上有 {2} 次提交={1} üzerindeki RMT commit sayısı · {2}
 {1} 位开发者参与=Katkıda bulunanlar · {1}
 很高兴与你相遇！=Seninle tanıştığımıza sevindik!
 很高兴，我们已经相伴一周了！=Bir haftadır birlikteyiz!

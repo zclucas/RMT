@@ -4147,6 +4147,7 @@ Excel 的 AHK 兼容方式需要安装 Microsoft Excel；也可在设置中改�
 发现旧版配置，是否升级？升级前将自动备份，完成后重启软件。选择否将退出，不修改配置。=Des paramètres d’une ancienne version ont été trouvés. Les mettre à niveau ? Une sauvegarde sera créée, puis l’application redémarrera. Choisissez Non pour quitter sans modifier les paramètres.
 配置升级=Mettre à niveau les paramètres
 配置升级失败，原配置已保留，请检查后重试。=La mise à niveau des paramètres a échoué. Les paramètres d’origine ont été conservés. Vérifiez le problème et réessayez.
+当前软件无法读取此配置，请更新 RMT 或恢复可用的配置备份。=RMT ne peut pas lire ces paramètres. Mettez RMT à jour ou restaurez une sauvegarde valide.
 角度=Angle
 缩放值=Facteur d’échelle
 不翻转=Aucun retournement
@@ -4577,7 +4578,7 @@ Python 环境安装失败，请检查网络后重试。=Échec de l’installati
 感谢你一直以来的陪伴与信任。=Merci pour votre fidélité et votre confiance.
 当然，分享给朋友、反馈问题、为项目点亮一颗 Star，也都是对我们很大的鼓励。=Parler de RMT à vos amis, signaler un bug ou donner une étoile au projet sur GitHub nous encourage aussi beaucoup.
 —— RMT 开发团队=— L’équipe de développement de RMT
-查看 GitHub 提交记录=Voir les commits sur GitHub
+查看 {1} 提交记录=Voir les commits sur {1}
 很高兴，RMT 已经陪伴你 {1} 天了！=Quel plaisir de vous accompagner depuis {1} jours avec RMT !
 在你使用 RMT 的这些日子里，我们也一直在修复问题、完善功能，希望每一次更新都能让你的操作更加轻松、顺手。=Nous continuons à corriger les bugs et à améliorer RMT pour vous simplifier la tâche à chaque mise à jour.
 RMT 的持续开发和维护离不开大家的支持。如果它曾为你节省时间、带来便利，欢迎请我们喝一杯咖啡，帮助我们继续完善它。=Votre soutien nous aide à développer et à maintenir RMT. Si RMT vous a fait gagner du temps ou facilité la vie, vous pouvez nous offrir un café.
@@ -4586,7 +4587,7 @@ RMT 的持续开发和维护离不开大家的支持。如果它曾为你节省�
 RMT 始终免费，所有功能均可正常使用，支持完全自愿。=RMT restera gratuit et toutes ses fonctionnalités resteront accessibles à tous. Votre soutien est entièrement facultatif.
 感谢你的每一份陪伴。=Merci d’être à nos côtés.
 我知道了=Compris
-RMT 在 GitHub 上有 {1} 次提交=Commits de RMT sur GitHub · {1}
+RMT 在 {1} 上有 {2} 次提交=Commits de RMT sur {1} · {2}
 {1} 位开发者参与=Contributeurs · {1}
 很高兴与你相遇！=Ravis de vous rencontrer !
 很高兴，我们已经相伴一周了！=Déjà une semaine ensemble !
