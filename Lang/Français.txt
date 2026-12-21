@@ -1041,6 +1041,7 @@ Excel 标记区域无效。=Plage Excel à surligner non valide.
 请输入新表名称：= Saisissez le nouveau nom de la table & #160;:
 管理主窗口页签：可新增/重命名/删除表。删除表会同时删除其中的全部宏。= Gérer les onglets principaux de la fenêtre : ajouter/renommer/supprimer les tables. Supprimer une table supprime toutes ses macros.
 配置迁移=Migrate
+所选配置的版本不支持升级，当前配置未更改。=Cette version de la configuration ne peut pas être mise à niveau. Vos paramètres actuels restent inchangés.
 配置迁移成功=Les migrations ont réussi
 配置选项=Options
 重命名=Renommer

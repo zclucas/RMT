@@ -286,14 +286,20 @@ RmtCmdHostCommand(switches := "") {
     return command " " RmtCmdQuote(RmtPaths.ScriptFile)
 }
 
-RmtCmdSpawnServer(args) {
-    global RMT_CmdReadyFile
-    try FileDelete(RMT_CmdReadyFile)
+; 配置升级发生在 HandleOpenArg 之前。重启时只传启动参数，避免重放业务命令。
+RmtCmdLaunchOptions(args) {
     launch := ""
     for a in args {
         if (RmtCmdSame(a, "-min") || RmtCmdSame(a, "-admin"))
             launch .= " " RmtCmdQuote(a)
     }
+    return launch
+}
+
+RmtCmdSpawnServer(args) {
+    global RMT_CmdReadyFile
+    try FileDelete(RMT_CmdReadyFile)
+    launch := RmtCmdLaunchOptions(args)
     ; 直接 CreateProcess 且不继承句柄，避免常驻实例一直占用客户端
     ; 重定向的输出文件或管道，导致文件无法删除或管道无法结束。
     ; DETACHED_PROCESS 保持「脱离当前控制台」的原语义。
@@ -572,7 +578,6 @@ RmtCmdDispatch(args) {
         case "-version", "--version":
             return RmtCmdOk(RmtCmdVersionText())
         case "-show":
-            MainSoftData.IsMinStart := false
             RefreshGui()
             return RmtCmdOk()
         case "-min":

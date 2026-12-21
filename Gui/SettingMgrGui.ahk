@@ -369,6 +369,9 @@ class SettingMgrGui {
                     , RmtPaths.App("SettingOld"), MySoftData.CurSettingName, ObjBindMethod(progress, "Report")
                     , MySoftData.MacroTotalCount)
                 , this.ui.wpfHwnd)
+        } catch CompatVersionError as e {
+            RmtDialog.Info(GetLang("所选配置的版本不支持升级，当前配置未更改。") "`n" e.Extra, GetLang("升级旧版配置"), this.ui.wpfHwnd)
+            return
         } catch as e {
             RmtDialog.Info(GetLang("迁移失败: ") e.Message, GetLang("错误"), this.ui.wpfHwnd)
             return

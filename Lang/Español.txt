@@ -1041,6 +1041,7 @@ Excel 标记区域无效。=El rango de Excel para resaltar no es válido.
 请输入新表名称：=Ingrese el nuevo nombre de la tabla:
 管理主窗口页签：可新增/重命名/删除表。删除表会同时删除其中的全部宏。=Gestionar las pestañas principales de la ventana: añadir/renombrar/renombrar tablas. Eliminar una tabla elimina todas sus macros.
 配置迁移=Migrar
+所选配置的版本不支持升级，当前配置未更改。=No se puede actualizar esta versión de la configuración. La configuración actual no se ha modificado.
 配置迁移成功=La migración tuvo éxito
 配置选项=Opciones
 重命名=Rename

@@ -209,7 +209,58 @@ Compat13_MoveGameView(dir, key, data) {
     return delta.SerialStr
 }
 
+; 1.0.9 的指令名与英文序列码分开保存。搜索和搜索Pro都使用 Search 前缀，
+; 按文件和指令名区分，同步改写资源键、SerialStr 和宏引用。
+Compat13_UpgradeIniSerials(dir) {
+    static formats := Map("SearchFile", ["搜索", "Search"], "SearchProFile", ["搜索Pro", "Search|Search\+"],
+        "CompareFile", ["如果", "Compare"], "CompareProFile", ["如果Pro", "ComparePro|Compare\+"],
+        "MMProFile", ["移动Pro", "MMPro"], "OutputFile", ["输出", "Output"], "RunFile", ["运行", "Run"],
+        "LoopFile", ["循环", "Loop"], "SubMacroFile", ["宏操作", "SubMacro"], "VariableFile", ["变量", "Variable"],
+        "ExVariableFile", ["变量提取", "ExVariable"], "OperationFile", ["运算", "Operation|Calc"],
+        "BGMouseFile", ["后台鼠标", "BGMouse"], "BGKeyFile", ["后台按键", "BGKey"],
+        "TextProcessFile", ["文本处理", "TextProcess"])
+    sec := IniImport_Section()
+    for stem, formatInfo in formats {
+        path := RmtPaths.Join(dir, stem ".toml")
+        if (!FileExist(path))
+            continue
+        textProcess := stem == "TextProcessFile"
+        target := textProcess ? RmtPaths.Join(dir, "TextOpsFile.toml") : path
+        root := Cfg_Load(target).Clone()
+        values := root[sec] := Cfg_Seg(root, sec).Clone()
+        journal := root["Compat13Renames"] := Cfg_Seg(root, "Compat13Renames").Clone()
+        changed := false
+        for key, raw in CfgSection(path, sec) {
+            if (!RegExMatch(key, "^(?:" formatInfo[2] ")(\d+)$", &m))
+                continue
+            data := TryParseCommandData(raw)
+            if (!IsObject(data))
+                continue
+            prefix := formatInfo[1]
+            ref := prefix "_" key
+            serial := prefix m[1]
+            if (journal.Has(ref))
+                continue
+            n := 1
+            while (values.Has(serial))
+                serial := prefix n++
+            if (textProcess)
+                data := {LegacyTextProcess: data}
+            else
+                values.Delete(key)
+            data.SerialStr := serial
+            values[serial] := JSON.stringify(data, 0)
+            journal[ref] := serial
+            changed := true
+        }
+        if (changed)
+            Cfg_WriteRoot(root, target)
+    }
+}
+
 Compat13_UpgradeDir(dir) {
+    Compat13_UpgradeIniSerials(dir)
+    journals := []
     sec := IniImport_Section()
     renames := Map()
     changed := false
@@ -219,6 +270,8 @@ Compat13_UpgradeDir(dir) {
             continue
         root := Cfg_Load(path)
         savedRenames := Cfg_Seg(root, "Compat13Renames")
+        if (savedRenames.Count || stem == "FileIOFile" || stem == "RunFile" || stem == "MMProFile")
+            journals.Push(stem)
         for key, target in savedRenames
             renames[key] := target
         if (!root.Has(sec))
@@ -259,7 +312,7 @@ Compat13_UpgradeDir(dir) {
     }
     rewrite := (macro) => Compat13_Macro(macro, renames)
     changed := Compat_RewriteMacroFiles(dir, rewrite, Compat13_RewriteAllBranches) || changed
-    Compat13_ClearRenameJournal(dir, ["FileIOFile", "RunFile", "MMProFile"])
+    Compat13_ClearRenameJournal(dir, journals)
     return changed
 }
 
@@ -412,6 +465,27 @@ Compat13_Command(renames, match) {
         return original
     marker := GetCmdSymbol(parts[1])
     parts[1] := GetCmdStr(parts[1])
+    ; 早期 RMT 指令只保存动作，后续的内联转换需要类别。
+    if (parts.Length >= 2 && GetCommandKey(parts[1]) == "RMT指令") {
+        static categories := Map("截图", "图文", "截图提取文本", "图文", "自由贴", "图文",
+            "启用键鼠", "输入控制", "禁用键鼠", "输入控制", "显示轮盘", "宏控制", "关闭轮盘", "宏控制",
+            "暂停所有宏", "宏控制", "恢复所有宏", "宏控制", "终止所有宏", "宏控制",
+            "开启变量监视", "调试", "关闭变量监视", "调试", "开启指令显示", "调试", "关闭指令显示", "调试",
+            "关闭软件", "软件自身", "休眠", "软件自身", "重载", "软件自身")
+        action := RmtCommandActionKey(parts[2])
+        if (categories.Has(action)) {
+            parts[1] := "RMT指令"
+            parts[2] := action
+            parts.InsertAt(2, categories[action])
+        }
+    }
+    if (parts.Length >= 2 && RegExMatch(parts[2], "^[A-Za-z]+\+?\d+$")) {
+        ref := GetCommandKey(parts[1]) "_" parts[2]
+        if (renames.Has(ref)) {
+            parts[1] := renames[ref]
+            parts.RemoveAt(2)
+        }
+    }
     if (renames.Has(parts[1]))
         parts[1] := renames[parts[1]]
     ; 内联指令里的模式/动作编号写成中文。序列码指令（如按键1、移动2）没有这些段。

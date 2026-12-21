@@ -1041,6 +1041,7 @@ Excel 标记区域无效。=Intervallo Excel da evidenziare non valido.
 请输入新表名称：=Inserisci il nuovo nome della tabella:
 管理主窗口页签：可新增/重命名/删除表。删除表会同时删除其中的全部宏。=Gestire le schede principali della finestra: aggiungere / rinominare / cancellare le tabelle. Eliminare una tabella rimuove tutte le sue macro.
 配置迁移=Migrazione
+所选配置的版本不支持升级，当前配置未更改。=Questa versione della configurazione non può essere aggiornata. Le impostazioni attuali non sono state modificate.
 配置迁移成功=Migrazione riuscita
 配置选项=Opzioni
 重命名=Rinomina

@@ -164,7 +164,7 @@ OnOpen() {
     SetCMDTipValue(MySoftData.CMDTip)
     RefreshListenVarGui()
     if (MainSoftData.IsMinStart) {
-        MainSoftData.IsMinStart := false
+        ; 保留后台状态直到用户主动显示，启动自检重启时仍需沿用。
         ; 新引擎在发首帧通知前已经隐藏窗口，旧引擎仍可在此补藏。
         if (DllCall("user32\IsWindowVisible", "Ptr", MainSoftData.MyGui.Hwnd, "Int"))
             MainSoftData.MyGui.Hide()
@@ -177,7 +177,8 @@ OnOpen() {
 }
 
 ShowMainWindowAfterFirstFrame(ui, deadline) {
-    if (!IsObject(MyMainWin.ui) || MyMainWin.ui != ui || MyMainWin.closed)
+    ; 等待首帧期间，另一个实例可能已经转发了 -min。
+    if (MainSoftData.IsMinStart || !IsObject(MyMainWin.ui) || MyMainWin.ui != ui || MyMainWin.closed)
         return
     hwnd := ui.wpfHwnd
     if (!hwnd || !DllCall("user32\IsWindow", "Ptr", hwnd, "Int"))
@@ -310,6 +311,7 @@ GetLastWinPosFromParts(WinPosArr) {
 }
 
 RefreshGui() {
+    MainSoftData.IsMinStart := false
     CfgWrite(false, SettingFile, SettingSection, "IsReload")
 
     if (MyMainWin.closed || !IsObject(MyMainWin.ui)
@@ -331,7 +333,7 @@ RefreshGui() {
 }
 
 RefreshGuiWhenReady() {
-    if (HasMethod(MainSoftData.MyGui, "Show"))
+    if (!MainSoftData.IsMinStart && HasMethod(MainSoftData.MyGui, "Show"))
         RefreshGui()
 }
 

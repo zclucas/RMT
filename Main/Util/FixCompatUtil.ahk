@@ -21,9 +21,9 @@ Compat_ReadVersion(dir) {
         version := CfgRead(path, "RMT", "ConfigVersion", "")
         if (version != "")
             return version
-        ; 仅有 AppVersion 的旧清单仍由启动检查处理，不能据此推断旧配置结构。
+        ; 仅有 AppVersion 时优先识别实际 INI 文件。
     }
-    ; 1.2.2 没有版本清单，使用 INI。无版本 TOML 不进入旧版语义转换。
+    ; 历史正式版共用 INI，以 1.2.2 作为迁移阶段标记。无版本 TOML 不进入旧版语义转换。
     return FileExist(RmtPaths.Join(dir, "MacroFile.ini")) || FileExist(RmtPaths.Join(dir, "MainSettings.ini")) ? "1.2.2" : ""
 }
 
@@ -78,6 +78,9 @@ Compat_StartupChecks(dir, cache, &snapshot) {
     return skip
 }
 
+class CompatVersionError extends Error {
+}
+
 Compat_RejectVersion(dir, version) {
     ; 系统警告默认会显示气泡，旧格式号仅供日志排查。
     global RMTLogSuppressNotify
@@ -89,34 +92,47 @@ Compat_RejectVersion(dir, version) {
     }
     finally
         RMTLogSuppressNotify := previous
-    throw Error(GetLang("当前软件无法读取此配置，请更新 RMT 或恢复可用的配置备份。"))
+    throw CompatVersionError(GetLang("当前软件无法读取此配置，请更新 RMT 或恢复可用的配置备份。"), -1, dir)
+}
+
+; 选择目录时只读检查，复制后在迁移副本上再次核对。
+Compat_CheckVersion(dir) {
+    version := Compat_ReadVersion(dir)
+    appVersion := Compat_UsesAppVersion(dir)
+    ; 1.3F7 使用独立格式号 1.3.12。缺少配置版本时也要检查软件版本。
+    marker := version == "" ? CfgRead(Compat_VersionFile(dir), "RMT", "AppVersion", "") : version
+    if (!appVersion && version == "1.3.12")
+        marker := "1.3F7"
+    fromIni := false
+    if (marker != "" || appVersion) {
+        source := RmtRelease.Version(marker)
+        current := RmtRelease.Version(RMT_VERSION)
+        if (!IsObject(source) || source.label != marker || RmtRelease.Compare(source, current) > 0
+            || RmtRelease.Compare(source, RmtRelease.Version("1.0.8")) <= 0)
+            Compat_RejectVersion(dir, marker)
+        if (source.preview && marker != RMT_VERSION
+            && !(current.preview && source.number == current.number - 1
+                && RegExReplace(marker, "F\d+$") == RegExReplace(RMT_VERSION, "F\d+$")))
+            Compat_RejectVersion(dir, marker)
+        fromIni := !source.preview && RmtRelease.Compare(source, RmtRelease.Version("1.2.2")) <= 0
+    }
+    rewriteVersion := marker != "" && marker != Compat_CurrentVersion() || (version != "" && !appVersion)
+    return {FromIni: fromIni, AppVersion: appVersion, Rewrite: rewriteVersion}
 }
 
 Compat_UpgradeDir(dir, installed := false, imagePaths := unset, startup := false) {
     dir := RmtPaths.Clean(dir)
     Compat_FlushProfile(dir)
-    version := Compat_ReadVersion(dir)
-    appVersion := Compat_UsesAppVersion(dir)
-    legacy := appVersion ? "" : version
-    if (appVersion) {
-        source := RmtRelease.Version(version)
-        if (!IsObject(source) || source.label != version || RmtRelease.Compare(source, RmtRelease.Version(RMT_VERSION)) > 0)
-            Compat_RejectVersion(dir, version)
-    } else if (legacy != "" && legacy != "1.2.2" && legacy != "1.3"
-        && !RegExMatch(legacy, "^1\.3\.(?:[4-9]|1[0-2])$"))
-        Compat_RejectVersion(dir, version)
-    ; 旧预览版只补做其发布后引入的转换，不重新套用 INI 迁移。
-    upgradeCommands := legacy == "1.3.4"
-    upgradeBranches := upgradeCommands || legacy == "1.3.5" || legacy == "1.3.6"
-    upgradeMove := upgradeBranches || legacy == "1.3.7"
-    upgradeOperands := upgradeMove || legacy == "1.3.8" || legacy == "1.3.9"
-    rewriteVersion := version != "" && (!appVersion || version != Compat_CurrentVersion())
+    check := Compat_CheckVersion(dir)
+    fromIni := check.FromIni
+    appVersion := check.AppVersion
+    rewriteVersion := check.Rewrite
     loop files, RmtPaths.Join(dir, "*.toml") {
         CfgInvalidate(A_LoopFileFullPath)
         TomlUtil_Invalidate(A_LoopFileFullPath)
     }
     changed := false
-    if (legacy == "1.2.2") {
+    if (fromIni) {
         ; 转换会逐个清理 INI。先记下来源版本，部分写入失败时仍可继续。
         Compat_WriteVersion(dir, "1.2.2")
         conv := IniImport_ConvertDir(dir)
@@ -132,13 +148,6 @@ Compat_UpgradeDir(dir, installed := false, imagePaths := unset, startup := false
         ; 先建立唯一宏身份，再进行 1.3 指令语义迁移。
         IniImport_ExpandFlatMacroFile(dir)
         Compat13_UpgradeProfile(dir)
-    } else {
-        if (upgradeCommands)
-            Compat13_UpgradeCommands(dir)  ; 已包含移动指令展开
-        if (upgradeBranches)
-            Compat13_UpgradeCompareBranches(dir)
-        if (upgradeMove && !upgradeCommands)
-            Compat13_ExpandMoveSerials(dir)
     }
     changed := Compat13_UpgradeWindowCommands(dir) || changed
     ; 同版本预览配置也可能保留旧内置名称；替换幂等，不改变普通文字。
@@ -151,10 +160,10 @@ Compat_UpgradeDir(dir, installed := false, imagePaths := unset, startup := false
     }
     changed := Compat13_UpgradeBuiltinVariables(dir, skip) || changed
     changed := Compat13_UpgradeWindowBindings(dir, skip) || changed
-    if (legacy == "1.2.2" || upgradeOperands)
+    if (fromIni)
         changed := Compat13_UpgradeConditionOperands(dir) || changed
     changed := Compat13_UpgradeVariableAssignments(dir) || changed
-    if (!appVersion && legacy != "1.3.12")
+    if (fromIni)
         changed := Compat13_UpgradeTargetWindowKeys(dir) || changed
     if (!IsSet(imagePaths)) {
         imagePaths := Map()
@@ -209,7 +218,7 @@ Compat_StartupNeedsUpgrade(root) {
             return true
         if (version == "") {
             app := RmtRelease.Version(CfgRead(Compat_VersionFile(dir), "RMT", "AppVersion", ""))
-            if (IsObject(app) && RmtRelease.Compare(app, current) < 0)
+            if (IsObject(app) && RmtRelease.Compare(app, current) != 0)
                 return true
         }
         path := RmtPaths.Join(dir, "MacroFile.toml")
@@ -297,7 +306,7 @@ Compat_ConfirmStartupUpgrade(root) {
         ExitApp()
     try {
         Compat_UpgradeInstalledSettings(root)
-        Run(RmtCmdHostCommand("/restart"), root)
+        Run(RmtCmdHostCommand("/restart") RmtCmdLaunchOptions(A_Args), root)
     } catch as err {
         try RMTLogConfig("配置升级", err.Message, RMT_LV_ERROR)
         MsgBox(GetLang("配置升级失败，原配置已保留，请检查后重试。") "`n" err.Message, GetLang("配置升级"), "Iconx")
@@ -458,6 +467,9 @@ Compat_ImportSettingsTree(source, currentDir, backupRoot, currentName, report :=
     for path in [source, currentDir, backupRoot]
         Compat_RejectReparseAncestors(path)
     Compat_CheckPlainTree(source)
+    Compat_CheckVersion(source)
+    loop files, RmtPaths.Join(source, "*"), "D"
+        Compat_CheckVersion(A_LoopFileFullPath)
     paths := Compat_StagePaths(backupRoot)
     staged := paths.Stage
     try {
@@ -505,12 +517,7 @@ Compat_ImportSettingsTree(source, currentDir, backupRoot, currentName, report :=
     }
 }
 
-; 旧版目录可能混入预览版首次启动生成的默认宏表。只在解包副本中识别，
-; 不修改已安装配置的版本判断，也不将有自定义宏的预览配置当作 INI。
 Compat_UpgradeUnpackedProfile(dir, names) {
-    if (names.Has("MacroFile.ini") && names.Has("MacroFile.toml") && names.Has("RmtVersion.toml")
-        && Compat_ReadVersion(dir) == "1.3.4" && !Compat_UsesAppVersion(dir) && Compat_HasDefaultMacroTable(dir, names))
-        Compat_WriteVersion(dir, "1.2.2")
     dir := RmtPaths.Clean(dir)
     imagePaths := Map()
     imagePaths.CaseSense := false
@@ -519,33 +526,6 @@ Compat_UpgradeUnpackedProfile(dir, names) {
             imagePaths[RmtPaths.Join(dir, original)] := RmtPaths.Join(dir, path)
     }
     return Compat_UpgradeDir(dir, false, imagePaths)
-}
-
-Compat_HasDefaultMacroTable(dir, names) {
-    ; 只看包内清单，覆盖导入时不能把目标目录残留的文件算作旧包内容。
-    for name in names {
-        if (RegExMatch(name, "i)^[^\\]+\.toml$") && name != "MacroFile.toml" && name != "RmtVersion.toml")
-            return false
-    }
-    root := Cfg_Load(RmtPaths.Join(dir, "MacroFile.toml"), true)
-    defaultKeys := Map("Normal", "k", "Replace", "k", "String", ":?*:AA")
-    if (!root.Has("Normal.Module1.Macro1") || !root.Has("String.Module1.Macro1")
-        || !root.Has("Replace.Module1.Macro1"))
-        return false
-    for section, fields in root {
-        if (!(fields is Map))
-            continue
-        if (fields.Get("PreMacro", "") != "" || fields.Get("PostMacro", "") != "" || fields.Get("StopMacro", "") != "")
-            return false
-        if (!fields.Has("Macro"))
-            continue
-        symbol := StrSplit(section, ".")[1]
-        first := section == symbol ".Module1.Macro1"
-        key := first ? defaultKeys.Get(symbol, "") : ""
-        if (!(fields.Get("TK", "") == key) || !(fields["Macro"] == (first ? GetDefaultMacroForTable(symbol) : "")))
-            return false
-    }
-    return root["Normal.Module1.Macro1"].Get("Macro", "") == GetDefaultMacroForTable("Normal")
 }
 
 Compat_ImportProfilePackage(file, root, backupRoot, name, commit := unset, report := "") {
