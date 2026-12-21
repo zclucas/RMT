@@ -131,14 +131,28 @@ class RmtExtensionCatalog {
         }
     }
 
+    static RapidModelReady(model) {
+        this.Init()
+        for entry in this.entries {
+            if (!entry.HasOwnProp("rapidModel") || entry.rapidModel != model)
+                continue
+            for file in entry.files
+                if RmtAssetMissing(file.fullPath)
+                    return false
+            return !entry.installing
+        }
+        return false
+    }
+
     static AddOcrModels() {
-        rapid := this.Bundle("rapid-models", "RapidOCR · PP-OCRv6 tiny", "ocr", "RapidOcrModels_PP-OCRv6_tiny.zip", 5721607,
+        labels := OcrLanguages.RapidLabels()
+        rapid := this.Bundle("rapid-models", "PP-OCRv6 " labels[1], "ocr", "RapidOcrModels_PP-OCRv6_tiny.zip", 5721607,
             RmtPaths.App("Plugins\RapidOcr\ch_models"),
             ["ch_PP-OCRv6_det.onnx", "ch_PP-OCRv6_rec.onnx", "ppocrv6_tiny_dict.txt", "LICENSE.txt"],
             "统一识别49种语言，不含日语")
         rapid.module := "ocr-rapid", rapid.rapidModel := "tiny"
         for grade in ["small", "medium"] {
-            rapid := this.Bundle("rapid-models:" grade, "RapidOCR · PP-OCRv6 " grade, "ocr", "RapidOcrModels_PP-OCRv6_" grade ".zip", grade == "medium" ? 105148999 : 26611366,
+            rapid := this.Bundle("rapid-models:" grade, "PP-OCRv6 " labels[OcrLanguages.RapidIndex(grade)], "ocr", "RapidOcrModels_PP-OCRv6_" grade ".zip", grade == "medium" ? 105148999 : 26611366,
                 RmtPaths.App("Plugins\RapidOcr\models\" grade),
                 ["PP-OCRv6_det_" grade ".onnx", "PP-OCRv6_rec_" grade ".onnx", "ppocrv6_" grade "_dict.txt", "LICENSE.txt"],
                 grade == "medium" ? "高精度模型，统一识别50种语言" : "均衡模型，统一识别50种语言")

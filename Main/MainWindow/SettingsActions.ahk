@@ -79,6 +79,7 @@
             if (item.HasProp("cardTitle"))
                 hay .= " " item.cardTitle
             hit := (item.row != "SetRow_CmbOcrLayout" || ToolOcrLayout.Supported())
+                && (item.row != "SetRow_CmbOCRModel" || OcrLanguages.IsRapid())
                 && (q == "" || InStr(this._SettingSearchNorm(hay), q))
             if (hit)
                 hits++
@@ -288,7 +289,7 @@
             toolHotkeyFields.Push({key: def.f, def: "", ctrl: "Val_" def.f, kind: "hk"})
         this._setMods := [
             {id: "modules", fields: [{key: "ExcelBackend", def: 1, ctrl: "CmbExcelBackend", kind: "cmb"}]},
-            {id: "searchModules", fields: [{key: "SearchImageAdaptive", def: false, ctrl: "ChkSearchImageAdaptive", kind: "chk"}, {key: "SearchImageType", def: 1, ctrl: "CmbSearchImage", kind: "cmb"}, {key: "OCRTypeValue", def: 1, ctrl: "CmbOCRType", kind: "cmb"}, {key: "OcrLayout", def: 1, ctrl: "CmbOcrLayout", kind: "cmb"}, {key: "WindowsOcrLanguage", def: "", ctrl: "CmbOCRLanguage", kind: "ocrLang"}, {key: "TesseractOcrLanguage", def: "", ctrl: "CmbOCRLanguage", kind: "ocrLang"}]},
+            {id: "searchModules", fields: [{key: "SearchImageAdaptive", def: false, ctrl: "ChkSearchImageAdaptive", kind: "chk"}, {key: "SearchImageType", def: 1, ctrl: "CmbSearchImage", kind: "cmb"}, {key: "OCRTypeValue", def: 1, ctrl: "CmbOCRType", kind: "cmb"}, {key: "RapidOcrModel", def: "tiny", ctrl: "CmbOCRModel", kind: "ocrLang"}, {key: "OcrLayout", def: 1, ctrl: "CmbOcrLayout", kind: "cmb"}, {key: "WindowsOcrLanguage", def: "", ctrl: "CmbOCRLanguage", kind: "ocrLang"}, {key: "TesseractOcrLanguage", def: "", ctrl: "CmbOCRLanguage", kind: "ocrLang"}]},
             {id: "soft", fields: [{key: "IsBootStart", def: false, ctrl: "ChkBootStart", kind: "chk", hook: "boot"}, {key: "IsAdminStart", def: false, ctrl: "ChkAdminStart", kind: "chk", hook: "admin"}, {key: "IsDataReport", def: true, ctrl: "ChkDataReport", kind: "chk"}, {key: "Lang", def: "简中", ctrl: "CmbLang", kind: "cmbText"}, {key: "PreferredMacroEditor", def: 1, ctrl: "CmbPreferredEditor", kind: "cmb"}, {key: "IsModalSubGui", def: true, ctrl: "ChkModalSubGui", kind: "chk"}]},
             {id: "general", fields: [{key: "SharedCopy", def: false, ctrl: "ChkSharedCopy", kind: "chk"}, {key: "BGMouseCursor", def: false, ctrl: "ChkBGMouseCursor", kind: "chk"}, {key: "ShowMacroGroups", def: false, ctrl: "ChkMacroGroups", kind: "chk"}, {key: "SplitBranch", def: true, ctrl: "ChkSplitBranch", kind: "chk"}, {key: "ScreenShotType", def: 3, ctrl: "CmbScreenShot", kind: "cmb"}, {key: "MutiThreadNum", def: -1, ctrl: "EditMutiThreadNum", kind: "num"}, {key: "NetworkPort", def: 16888, ctrl: "EditNetPort", kind: "num"}, {key: "RemarkAutoType", def: 2, ctrl: "CmbRemarkAuto", kind: "cmb"}]},
             ; 桌宠四张卡：每张卡一个模块 id，重置按钮各管自己那张卡。
@@ -836,7 +837,9 @@
         AiAssist.EnsureDefaults()
         this._aiSettingsApplying := true
         try {
-            this.ui.Update("AiProviderCon", "SelectedIndex", AiAssist.ProviderIndex() - 1)
+            ; 扩展页预加载时复用写入的索引，避免同步回读等待整批界面更新。
+            providerIndex := AiAssist.ProviderIndex() - 1
+            this.ui.Update("AiProviderCon", "SelectedIndex", providerIndex)
             this.ui.Update("AiBaseUrlCon", "Text", MainSoftData.AiApiBaseUrl)
             this.ui.Update("AiApiKeyCon", "Password", MainSoftData.AiApiKey)
             if (MainSoftData.AiProvider != "local")
@@ -845,7 +848,7 @@
         } finally {
             this._aiSettingsApplying := false
         }
-        this.OnAiProviderChanged("", "AiProviderCon", "")
+        this.OnAiProviderChanged("", "AiProviderCon", "", providerIndex)
         this._RefreshAllSettingModules()
     }
 
@@ -1350,15 +1353,36 @@
                 if choice.key == selectedKey
                     selected := index - 1
             }
+            updates.Push({ControlName: "CmbOCRModel", PropertyName: "SelectedIndex", Value: OcrLanguages.RapidIndex(MainSoftData.RapidOcrModel) - 1})
             this._ocrLanguageChoices := choices
             updates.Push({ControlName: "CmbOCRLanguage", PropertyName: "SelectedIndex", Value: selected})
             if (this._settingSearchActive)
                 this._ApplySettingSearch(this.ui.Query("SetSearch"), updates)
             else {
+                updates.Push({ControlName: "SetRow_CmbOCRModel", PropertyName: "Visibility", Value: OcrLanguages.IsRapid(engine) ? "Visible" : "Collapsed"})
                 updates.Push({ControlName: "SetRow_CmbOcrLayout", PropertyName: "Visibility", Value: ToolOcrLayout.Supported(engine) ? "Visible" : "Collapsed"})
                 this.ui.BatchUpdate(updates)
             }
         } finally this._ocrLanguageUpdating := false
+    }
+
+    OnOcrModel(state, ctrl, event) {
+        if ((this.HasOwnProp("_ocrLanguageUpdating") && this._ocrLanguageUpdating) || !OcrLanguages.IsRapid())
+            return
+        index := this.ui.Query(ctrl ">SelectedIndex")
+        if (!IsInteger(index) || index < 0 || index >= OcrLanguages.RapidModels.Length)
+            return
+        model := OcrLanguages.RapidModels[Integer(index) + 1]
+        if (model == MainSoftData.RapidOcrModel)
+            return
+        if !RmtExtensionCatalog.RapidModelReady(model) {
+            this.ui.Update(ctrl, "SelectedIndex", OcrLanguages.RapidIndex(MainSoftData.RapidOcrModel) - 1)
+            Toast.Warning(GetLang("请先在“扩展与下载”的 OCR 页下载该模型。"))
+            return
+        }
+        MainSoftData.RapidOcrModel := model
+        this._RefreshOcrLanguage()
+        this.MarkSettingDirty(ctrl)
     }
 
     OnOcrLanguage(state, ctrl, event) {

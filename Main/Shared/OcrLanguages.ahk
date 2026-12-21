@@ -2,6 +2,23 @@
 
 ; 语言选择按引擎保存；RapidOCR 的统一模型不需要切换语言文件。
 class OcrLanguages {
+    static RapidModels := ["tiny", "small", "medium"]
+
+    static IsRapid(engine := "") {
+        if (engine == "")
+            engine := RuntimeChoice.Key("OCRTypeValue", MainSoftData.OCRTypeValue)
+        return engine == "RapidOCR" || engine == "RapidOCRLite"
+    }
+
+    static RapidIndex(model) {
+        for index, grade in this.RapidModels
+            if (grade == model)
+                return index
+        return 1
+    }
+
+    static RapidLabels() => [GetLang("微型"), GetLang("小型"), GetLang("中型")]
+
     static Tesseract := Map("chi_sim", "简体中文", "chi_tra", "繁体中文", "eng", "英语",
         "deu", "德语", "spa", "西班牙语", "fra", "法语", "ita", "意大利语", "tur", "土耳其语")
 

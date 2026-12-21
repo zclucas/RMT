@@ -97,7 +97,7 @@
     }
 
     _SettingRowIcon(name, iconFont, fallback := "", label := "") {
-        if (name == "CmbOCRType" || name == "CmbOcrLayout" || name == "AiKnowledgeDate" || name == "CmbLiveSubtitleAudioSource" || name == "CmbLiveSubtitleLanguage" || RegExMatch(name, "^(Val_|Translate|EditTranslate|Yolo|BtnYolo)")) {
+        if (name == "CmbOCRType" || name == "CmbOCRModel" || name == "CmbOcrLayout" || name == "AiKnowledgeDate" || name == "CmbLiveSubtitleAudioSource" || name == "CmbLiveSubtitleLanguage" || RegExMatch(name, "^(Val_|Translate|EditTranslate|Yolo|BtnYolo)")) {
             parent := XAML_Generator("Grid")
             RmtFormLabel._AddGlyph(parent, RmtFormLabel.GlyphFor(label), 18)
             return parent.ToString()
@@ -378,7 +378,8 @@
             ; 搜索同时匹配标签、行内提示与问号里的完整说明，输入说明中的词也能找到该行。
             this._setSearchRows.Push({row: rowName, card: "", page: this._setSearchPage, label: label
                 , extra: Trim(tip " " help " " this._SettingRowHelpText(help, label))})
-            visibility := name == "CmbOcrLayout" && !ToolOcrLayout.Supported() ? ' Visibility="Collapsed"' : ""
+            visibility := (name == "CmbOcrLayout" && !ToolOcrLayout.Supported())
+                || (name == "CmbOCRModel" && !OcrLanguages.IsRapid()) ? ' Visibility="Collapsed"' : ""
             rowXaml := '<Border Name="' rowName '"' visibility (isSwitch ? ' Tag="SetSwitchRow"' : '') ' MinHeight="48" Padding="0,5" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="' (isSwitch || compact ? '0' : '0,0,0,0.5') '"><Grid><Grid.ColumnDefinitions>'
                 . '<ColumnDefinition Width="' labelWidth '"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
                 . labelXaml
@@ -601,6 +602,7 @@
                 , ["默认灰度匹配，支持颜色匹配和缩放自适应。", "使用 AHK 内置的图片搜索。"], 132)
             . cmb(GetLang("OCR类别"), "CmbOCRType", ocrChoices, MainSoftData.OCRTypeValue, false, GetLang("Tesseract OCR 可以在插件处下载。")
                 , ["支持多档统一多语言模型。", "轻量级纯 C ABI 推理，无需额外运行库。", "使用已下载的 Tesseract 语言包识别。", "使用 Windows 内置 OCR，需安装系统识别语言。"], 132, false, ocrLanguageSuffix)
+            . cmb("PP-OCRv6", "CmbOCRModel", OcrLanguages.RapidLabels(), OcrLanguages.RapidIndex(MainSoftData.RapidOcrModel))
             . cmb(GetLang("取字方式"), "CmbOcrLayout", GetLangArr(RuntimeChoice.Definitions["OcrLayout"].names), MainSoftData.OcrLayout, false, ""
                 , ["每识别出一块文字，就换一行。", "同一行的文字放在一起，原来换行的地方仍然换行。", "把上下连续的文字拼在一起，间隔较大的文字仍然分开。"]), "0,10,0,0", "", "searchModules")
         ; 系统页卡片也走 AdaptiveColumns：宽屏瀑布流分栏，窄屏自动单列。
@@ -1083,6 +1085,7 @@
         this._Bind("CmbLang", "SelectionChanged", ObjBindMethod(this, "OnLangChanged"))
         this._Bind("CmbPreferredEditor", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "PreferredMacroEditor"))
         this._Bind("CmbScreenShot", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "ScreenShotType"))
+        this._Bind("CmbOCRModel", "SelectionChanged", ObjBindMethod(this, "OnOcrModel"))
         this._Bind("CmbOCRLanguage", "SelectionChanged", ObjBindMethod(this, "OnOcrLanguage"))
         this._Bind("CmbOcrLayout", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "OcrLayout"))
         this._Bind("CmbOCRType", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "OCRTypeValue"))

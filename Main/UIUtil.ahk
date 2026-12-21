@@ -1986,7 +1986,7 @@ class RmtFormLabel extends XAMLElement {
             [0xE016, "保存名"], ; Fluent Save
             [0xE017, "参数值"], ; Fluent Options
             [0xE8E4, "取字方式"], ; AlignLeft
-            [0xE00B, "OCR类别"], ; Fluent Scan Text：文字识别引擎
+            [0xE00B, "OCR类别|PP-OCRv6"], ; Fluent Scan Text：文字识别引擎
             [0xE008, "备注"], ; Fluent Tag：指令备注共用官方矢量图标
             [0xE70B, "注释|注释内容|自由贴"], ; QuickNote：补充记录使用便签
             [0xE946, "配置作用|说明|描述|控件说明|元素说明|功能说明|使用说明|使用演示|当前提示|操作说明"], ; Info
