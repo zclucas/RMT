@@ -331,7 +331,7 @@ public partial class AhkWpfEngine
         if ((state & 3) != 0)
         {
             var label = new TextBlock { Name = "Arrow_" + id + "_Txt",
-                Text = (state & 1) != 0 ? "\uE70D" : "\uE76C", FontSize = 16, FontWeight = FontWeights.Bold,
+                Text = (state & 1) != 0 ? "\uE70D" : "\uE76C", FontSize = 11, FontWeight = FontWeights.Normal, Opacity = 0.55,
                 FontFamily = new System.Windows.Media.FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
                 Margin = new Thickness(0, 0, depth > 0 ? 4 : 0, 0) };
             label.SetResourceReference(TextBlock.ForegroundProperty, "TextMain");
