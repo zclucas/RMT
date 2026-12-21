@@ -159,6 +159,7 @@ class YoloModelTransfer {
 
     ; 只传递样本原图和它的标注，避免夹带同目录的其他个人文件。
     Samples(source, dest) {
+        count := 0
         DirCreate(dest)
         FolderPackager._RejectReparsePoint(source)
         loop files source "\*", "F" {
@@ -167,11 +168,14 @@ class YoloModelTransfer {
             path := A_LoopFileFullPath
             FolderPackager._RejectReparsePoint(path)
             FileCopy(path, dest "\" A_LoopFileName)
+            count++
             if (FileExist(path ".json")) {
                 FolderPackager._RejectReparsePoint(path ".json")
                 FileCopy(path ".json", dest "\" A_LoopFileName ".json")
+                count++
             }
         }
+        return count
     }
 
     Export(items, file, includeTraining := false) {
@@ -183,27 +187,30 @@ class YoloModelTransfer {
                 withProject := includeTraining && item.Project != ""
                 if (!withProject && item.Weight == "")
                     throw Error(GetLang("没有可导出的模型"))
+                if (withProject && !DirExist(item.Project))
+                    throw Error(GetLang("文件夹不存在:") item.Project)
                 targets := withProject ? this.Training.Folders(item.Project) : ""
-                models.Push({Name:item.Name, Legacy:withProject && item.Legacy, Targets:targets, Weight:item.Weight != ""})
+                model := {Name:item.Name, Legacy:withProject && item.Legacy, Targets:targets, Weight:item.Weight != ""}
+                models.Push(model)
                 dir := stage "\" i
                 DirCreate(dir)
-                if (item.Weight != "")
+                if (model.Weight) {
                     FileCopy(item.Weight, dir "\model.onnx")
-                if (IsObject(targets)) {
-                    for j, target in targets
-                        this.Samples(item.Project "\" target, dir "\" j)
+                    if (!FileGetSize(dir "\model.onnx"))
+                        throw Error(GetLang("读取模型信息失败。"))
+                    task := YoloModelStore.GetTask(item.Name)
+                    if (Yolo.Tasks.Has(task))
+                        model.Task := task
+                }
+                if (withProject) {
+                    model.SampleFiles := 0
+                    for j, target in targets {
+                        this.CheckName(target)
+                        model.SampleFiles += this.Samples(item.Project "\" target, dir "\" j)
+                    }
                 }
             }
             FileAppend(JSON.stringify({Version:1, Models:models}, 0), stage "\models.json", "UTF-8-RAW")
-            ; 导出和解包保持相同上限，不能生成无法回读的包。
-            bytes := 0
-            loop files stage "\*", "FR" {
-                if (A_Index > FolderPackager.MAX_FILE_COUNT)
-                    throw Error(GetLang("打包文件条目数超过上限，已中止解包"))
-                bytes += A_LoopFileSize
-                if (A_LoopFileSize > FolderPackager.MAX_FILE_SIZE || bytes > FolderPackager.MAX_TOTAL_SIZE)
-                    throw Error(GetLang("打包文件解压后总大小超过上限，已中止解包"))
-            }
             FolderPackager.PackFolder(stage, file, "", "", false)
         } finally {
             try DirDelete(stage, true)
@@ -242,15 +249,20 @@ class YoloModelTransfer {
             if (model.Targets is Array) {
                 project := stage "\project" i
                 DirCreate(project)
+                sampleFiles := 0
                 for j, target in model.Targets {
                     this.CheckName(target)
                     if (FileExist(project "\" target))
                         throw Error(invalid)
-                    this.Samples(dir "\" j, project "\" target)
+                    sampleFiles += this.Samples(dir "\" j, project "\" target)
                 }
+                ; 空目标没有文件条目。新包额外核对原图和标注总数，旧包沿用原有校验。
+                if (model.HasOwnProp("SampleFiles") && model.SampleFiles != sampleFiles)
+                    throw Error(invalid)
             } else if (weight == "" || model.Legacy)
                 throw Error(invalid)
-            items.Push({Name:name, Project:project, Weight:weight, Legacy:model.Legacy})
+            task := model.HasOwnProp("Task") && Yolo.Tasks.Has(model.Task) ? model.Task : ""
+            items.Push({Name:name, Project:project, Weight:weight, Legacy:model.Legacy, Task:task})
         }
         return items
     }
@@ -313,7 +325,8 @@ class YoloModelTransfer {
                 FolderPackager._RejectReparsePoint(RmtPaths.App(folder))
             previous := YoloModelStore.Get(name), task := YoloModelStore.GetTask(name)
             FileCopy(item.Weight, backup ".onnx")
-            detected := item.HasOwnProp("Names") ? "detect" : ""
+            ; 未安装推理组件时沿用包内任务类型，能加载 ONNX 时以实际探测为准。
+            detected := item.HasOwnProp("Names") ? "detect" : (item.HasOwnProp("Task") ? item.Task : "")
             if (!Yolo.MissingFiles().Length && Yolo.IsAvailable()) {
                 detected := Yolo.ProbeTask(backup ".onnx", &names)
                 if (item.HasOwnProp("Names") && (detected != "detect" || JSON.stringify(names, 0) != JSON.stringify(item.Names, 0)))

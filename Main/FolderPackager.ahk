@@ -26,21 +26,32 @@ class FolderPackager {
         ; 获取所有文件列表
         files := this._GetAllFiles(folderPath, configOnly)
 
+        ; 导出与导入使用相同限制，避免保存无法回读的配置或模型包。
+        if (!files.Length)
+            throw Error(GetLang("无效的打包文件格式"))
+        if (files.Length > this.MAX_FILE_COUNT)
+            throw Error(GetLang("打包文件条目数超过上限，已中止解包"))
+        payloadSize := 0
         ; 预计算总大小
         totalSize := 16 ; 头部大小
         for filePath in files {
             relativePath := RmtPaths.RelativeTo(filePath, folderPath)
             fileNameLen := StrPut(relativePath, "utf-8")
             fileSize := FileGetSize(filePath)
+            payloadSize += fileSize
+            if (fileSize > this.MAX_FILE_SIZE || payloadSize > this.MAX_TOTAL_SIZE)
+                throw Error(GetLang("打包文件解压后总大小超过上限，已中止解包"))
             totalSize += 4 + fileNameLen + 8 + fileSize ; 文件名长度 + 文件名 + 文件大小 + 文件数据
         }
 
+        if (totalSize > this.MAX_TOTAL_SIZE + 16 * 1024 * 1024)
+            throw Error(GetLang("打包文件解压后总大小超过上限，已中止解包"))
         ; 创建主缓冲区
         mainBuffer := Buffer(totalSize)
         pos := 0
 
         ; 写入文件头
-        header := this._CreateHeader()
+        header := this._CreateHeader(files.Length)
         DllCall("RtlMoveMemory", "ptr", mainBuffer.ptr + pos, "ptr", header.ptr, "uint", header.Size)
         pos += header.Size
 
@@ -154,7 +165,7 @@ class FolderPackager {
             entries.Push(entry)
             pos := entry.nextPos
         }
-        if !entries.Length
+        if (!entries.Length || (headerInfo.count != -1 && entries.Length != headerInfo.count))
             throw Error(GetLang("无效的打包文件格式"))
         for entry in entries {
             path := outputFolder
@@ -246,12 +257,13 @@ class FolderPackager {
     }
 
     ; 私有方法
-    static _CreateHeader() {
+    ; 旧版只读标识和版本，跳过中间的 8 字节运行计时。用标记区分旧包与带条目数的新包。
+    static COUNT_MARKER := 0x524D434E
+    static _CreateHeader(count) {
         header := Buffer(16)
         ; 文件标识符 (4字节)
         StrPut("RMPK", header, 4, "cp0")
-        ; 时间戳 (8字节)
-        NumPut("uint64", A_TickCount, header, 4)
+        NumPut("uint", count, "uint", this.COUNT_MARKER, header, 4)
         ; 容器格式版本 (4字节)，配置版本存放在包内 RmtVersion.toml
         NumPut("uint", 1, header, 12)
         return header
@@ -266,7 +278,8 @@ class FolderPackager {
         if data.Size < 16 || NumGet(data, 12, "uint") != 1
             return false
 
-        return { endPos: 16 } ; 头部总长度
+        count := NumGet(data, 8, "uint") == this.COUNT_MARKER ? NumGet(data, 4, "uint") : -1
+        return { endPos: 16, count: count }
     }
 
     ; 校验条目路径与扩展名（防路径穿越 / 危险文件，P0）
