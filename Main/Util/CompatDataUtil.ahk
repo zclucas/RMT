@@ -94,7 +94,7 @@ CompatEnsureRunData(Data) {
 CompatEnsureArrLength(tableItem) {
     static CtlKeys := Map(
         "宏循环次数", 0,
-        "循环-跳过本轮", false,
+        "循环-下一轮", false,
         "循环-跳出", false,
         "分支-跳出", false
     )

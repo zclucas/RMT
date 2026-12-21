@@ -437,7 +437,7 @@ SplitCompareBranchTail(macro) {
         if (IsObject(data) && data.HasOwnProp("BranchTail") && data.BranchTail) {
             action := ""
             if (SubStr(m[2], 1, 2) != "🚫" && data.MacroType == "当前宏"
-                && (data.CallType == "循环-跳过本轮" || data.CallType == "循环-跳出" || data.CallType == "分支-跳出"))
+                && (data.CallType == "循环-下一轮" || data.CallType == "循环-跳出" || data.CallType == "分支-跳出"))
                 action := data.CallType
             return {Body: RTrim(m[1], " `t`r`n,，⫶"), Tail: m[2], Action: action}
         }

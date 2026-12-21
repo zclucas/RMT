@@ -124,7 +124,7 @@ Compat13_AppendOperation(macro, action, migration, journal, source) {
 
 CompatFlowRemark(action) {
     switch action {
-        case "循环-跳过本轮": return "循环-跳出本轮"
+        case "循环-下一轮", "循环-跳过本轮": return "循环-跳出本轮"
         case "分支-跳出": return "分支跳出"
         default: return action
     }
@@ -134,8 +134,8 @@ CompatFlowAction(value) {
     if (IsObject(value))
         return ""
     switch Trim(String(value)), false {
-        case "2", "循环-跳过本轮", "循环-跳出本轮", "迴圈-跳過本輪", "迴圈-跳出本輪", "Loop-Continue":
-            return "循环-跳过本轮"
+        case "2", "循环-下一轮", "迴圈-下一輪", "循环-跳过本轮", "循环-跳出本轮", "迴圈-跳過本輪", "迴圈-跳出本輪", "Loop-Continue":
+            return "循环-下一轮"
         case "3", "循环-跳出", "迴圈-跳出", "Loop-Exit":
             return "循环-跳出"
         case "4", "分支-跳出", "分支跳出", "Branch-Exit":

@@ -2496,6 +2496,11 @@ class XAMLHost {
         srcArgs := ""
         Loop Files RmtPaths.Join(srcDir, "*.cs")
             srcArgs .= ' "' A_LoopFilePath '"'
+        jumpArrowDir := RmtPaths.Script("Plugins\JumpArrow")
+        if DirExist(jumpArrowDir) {
+            Loop Files RmtPaths.Join(jumpArrowDir, "*.cs")
+                srcArgs .= ' "' A_LoopFilePath '"'
+        }
 
         cscPath := "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
         if !FileExist(cscPath)

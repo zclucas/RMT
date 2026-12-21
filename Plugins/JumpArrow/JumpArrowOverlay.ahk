@@ -43,7 +43,7 @@ class JumpArrowOverlay {
         if !IsObject(scope)
             return ""
         ; 跳出只落到该结构的下一个同级指令。末尾没有同级时标出结构下边界。
-        nextId := action == "循环-跳过本轮" ? scope.id : tree.GetNext(scope.id)
+        nextId := action == "循环-下一轮" ? scope.id : tree.GetNext(scope.id)
         dest := nextId ? nextId : tree._LastVisibleDescendant(scope).id
         return node.id ":" dest ":" (nextId ? "row" : "end") ";"
     }
@@ -109,7 +109,7 @@ class JumpArrowOverlay {
         while IsObject(cur) {
             key := GetCommandKey(GetCmdOnlyText(StrSplit(CmdStripCurPos(cur.text), "_", , 2)[1]))
             matched := false
-            if (action == "循环-跳过本轮" || action == "循环-跳出")
+            if (action == "循环-下一轮" || action == "循环-跳出")
                 matched := (key == "循环")
             else if (action == "分支-跳出")
                 matched := (key == "如果" || key == "如果Pro" || key == "搜索" || key == "搜索Pro" || key == "搜索All" || key == "搜索Combo" || key == "YOLO")

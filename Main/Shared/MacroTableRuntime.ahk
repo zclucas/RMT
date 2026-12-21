@@ -19,7 +19,7 @@ InitSingleTableState(tableItem) {
     ; 内置控制键统一默认值（缺失才补，兼容已有运行态映射）
     static CtlKeys := Map(
         "宏循环次数", 0,
-        "循环-跳过本轮", false,
+        "循环-下一轮", false,
         "循环-跳出", false,
         "分支-跳出", false,
         "区块-跳出", false

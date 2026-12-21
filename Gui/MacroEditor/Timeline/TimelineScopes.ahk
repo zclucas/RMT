@@ -361,7 +361,7 @@
             if (action!="插入到当前宏" && action!="触发") {
                 current := d.MacroType=="当前宏"
                 b := this._TimelineAdd(j,node,current && action=="暂停" ? "unknown" : "point",GetLang(action),0,"control")
-                if (current && (action=="终止" || InStr(action,"跳出") || InStr(action,"跳过")))
+                if (current && (action=="终止" || InStr(action,"跳出") || InStr(action,"下一轮") || InStr(action,"跳过")))
                     b.stop := action
                 b.unsafe := true
                 if !current
@@ -463,7 +463,7 @@
         if (cycles>0 && selected.control!="") {
             if (mark=="loop" && selected.control=="循环-跳出")
                 cycles := 1
-            else if ((mark!="loop" || !InStr(selected.control,"跳过")) && !(selected.control=="分支-跳出" && selected.HasOwnProp("localExit")))
+            else if ((mark!="loop" || (!InStr(selected.control,"下一轮") && !InStr(selected.control,"跳过"))) && !(selected.control=="分支-跳出" && selected.HasOwnProp("localExit")))
                 ctrl := selected.control
         }
         if (cycles<0 || cycles>0x1FFFFFFFFFFFFFFF//Max(1,hi,selected.time))

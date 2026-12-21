@@ -778,7 +778,7 @@ class MergeUtil {
             if (name == v || name == GetLangKey(v))
                 return true
         }
-        builtins := ["宏循环次数", "循环次数", "循环-跳过本轮", "循环-跳出", "分支-跳出"]
+        builtins := ["宏循环次数", "循环次数", "循环-下一轮", "循环-跳出", "分支-跳出"]
         for b in builtins {
             if (name == b || name == GetLang(b) || name == GetLangKey(b))
                 return true
