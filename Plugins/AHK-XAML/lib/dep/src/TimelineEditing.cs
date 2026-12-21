@@ -86,7 +86,8 @@ internal sealed partial class TimelineHost
         bool preserve=true;
         if(op!="prefs" && op!="picker"){
             if((Keyboard.Modifiers&ModifierKeys.Alt)!=0)preserve=!preserve;
-            if(op=="delete" && (Keyboard.Modifiers&ModifierKeys.Shift)!=0)preserve=false;
+            if((op=="delete" || (op=="blockCommand" && input=="delete")) &&
+               (Keyboard.Modifiers&ModifierKeys.Shift)!=0)preserve=false;
             if(op!="copy" && op!="undo" && op!="redo"){
                 string locks=LockedIds();
                 if(locks!="")ids+=":"+locks;
@@ -245,8 +246,22 @@ internal sealed partial class TimelineHost
             Option(popup,17,delegate{Request("blockCommand",b.Id,0,0,0,"cut");},canChange);
             Option(popup,18,delegate{Request("blockCommand",b.Id,0,0,0,"disable");},canChange);
             Option(popup,19,delegate{Request("blockCommand",b.Id,0,0,0,"delete");},canChange);
-            if(canChange && b.TimedKey && b.Editable && b.Mark=="" && b.Pair==""){
+            if(canChange && b.Editable && b.Mark=="" && b.Key!="" && (b.TimedKey || b.Kind=="key")){
                 popup.Items.Add(new Separator());
+                Option(popup,6,()=>Number(EditWord(6),b.Hold,n=>{
+                    if(n>int.MaxValue || b.Count>100000 || b.Pause>int.MaxValue){Message(EditWord(3),2);return;}
+                    Request("right",b.Id,b.Start,b.Start+n*b.Count+b.Pause*(b.Count-1),0,"");
+                }));
+                if(b.Pair==""){
+                    Option(popup,15,()=>Number(EditWord(15),b.Count,n=>Request("count",b.Id,b.Start,n,0,"")));
+                    if(b.Count>1){
+                        Option(popup,11,()=>Number(EditWord(11),b.Pause,n=>Request("pause",b.Id,b.Start,n,0,"")));
+                        Option(popup,7,()=>Request("separate",b.Id,b.Start,b.End,0,""));
+                    }
+                }else if(b.Target=="" && (b.Flags&2)==0)
+                    Option(popup,8,()=>Request("merge",b.Id,b.Start,b.End,0,""));
+            }
+            if(canChange && b.TimedKey && b.Editable && b.Mark=="" && b.Pair==""){
                 var split=new MenuItem{Header=EditWord(21)+" / "+EditWord(24)+" / "+EditWord(22)};
                 var rev=Revision;
                 split.Click+=delegate{

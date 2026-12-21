@@ -79,7 +79,7 @@
 
     _TLReshape(p,item,a,z,input) {
         if (p.op=="scale") {
-            if (p.max<=p.min || z<=a || item.count>1)
+            if (p.max<=p.min || z<=a)
                 this._TLFail()
             item.start := a+Round((item.start-p.min)/(p.max-p.min)*(z-a))
             item.finish := a+Round((item.finish-p.min)/(p.max-p.min)*(z-a))
@@ -173,13 +173,6 @@
             this._TLFail()
         if (spec.stop>x.finish && spec.stop>p.limit)
             p.tail := true,p.limit := spec.stop
-        if (x.count>1) {
-            for y in p.parts {
-                if (y!=x && !y.HasOwnProp("omit") && ((x.start<y.start && y.start<x.finish)
-                    || (x.start<y.finish && y.finish<x.finish)))
-                    x.expand := true
-            }
-        }
     }
 
     ; 同一确定时间段内的多选。剪贴板仍为普通宏文本，内部仅缓存无编号的相对块。

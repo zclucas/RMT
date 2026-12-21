@@ -93,6 +93,20 @@
         atom := job.index[id]
         if !this._TLIsAtom(job,atom)
             this._TLFail()
+        ; 单独按下或松开不能越过同键事件，否则会改变原有配对。
+        if atom.key!="" {
+            for other in job.blocks {
+                if other==atom || other.segment!=atom.segment || other.target!=atom.target || !job.order.Has(other.id)
+                    continue
+                if other.finish<Min(atom.start,targetMs) || other.start>Max(atom.start,targetMs)
+                    continue
+                for key in StrSplit(atom.key,"⎖")
+                    for k in StrSplit(other.key,"⎖")
+                        if key=k && ((job.order[other.id]<job.order[id] && targetMs<=other.finish)
+                            || (job.order[other.id]>job.order[id] && targetMs>other.start))
+                            this._TLFail("同键时间冲突")
+            }
+        }
         srcPos := job.order[id], atomRaw := job.raw[srcPos], targetSeg := atom.segment
         p := this._TLBase(job,"atomMove")
         p.out := [], p.mapped.Clear(), p.auto.Clear(), p.picks := []
@@ -125,20 +139,16 @@
                         this._TLEmit(p,atomRaw,srcPos,true)
                         placed := true
                     } else if (s < targetMs && targetMs < e) {
-                        if (b.kind=="gap" && b.mark=="" && this._TLPlain(raw)) {
-                            this._TLEmit(p,GetLang("间隔") "_" (targetMs - s),0,false,true)
+                        if (b.kind=="gap" && b.mark=="" && !InStr(raw,"|EH:")) {
+                            this._TLEmit(p,this._TLDuration(p,b,targetMs-s),i)
                             this._TLEmit(p,atomRaw,srcPos,true)
                             this._TLEmit(p,GetLang("间隔") "_" (e - targetMs),0,false,true)
                             placed := true, segEnd := Max(segEnd,e)
                             continue
                         }
-                        if (b.kind=="key" && !b.pair && b.count==1 && b.mark=="" && !this._TLSerial(raw)
+                        if (b.kind=="key" && !b.pair && b.mark=="" && !this._TLSerial(raw)
                             && !InStr(raw,"▶") && !InStr(raw,"|EH:") && SplitCommand(raw).Length<=6) {
-                            this._TLEmit(p,this._TLKey({job:job},b,"按下"),i)
-                            this._TLEmit(p,GetLang("间隔") "_" (targetMs - s),0,false,true)
-                            this._TLEmit(p,atomRaw,srcPos,true)
-                            this._TLEmit(p,GetLang("间隔") "_" (e - targetMs),0,false,true)
-                            this._TLEmit(p,this._TLKey({job:job},b,"松开"),0)
+                            this._TLInsertKeyPoint(p,b,i,targetMs,atomRaw,srcPos)
                             p.affected++
                             if (p.affected<=4)
                                 p.impacts .= "  " b.label " → " GetLang("按下") "/" GetLang("松开")
@@ -158,6 +168,35 @@
             this._TLEmit(p,atomRaw,srcPos,true)
         }
         return p
+    }
+
+    _TLInsertKeyPoint(p,b,i,targetMs,atomRaw,srcPos) {
+        s := b.start
+        ; 只拆落点所在的一次点击，两侧完整的连点各保留一条指令。
+        cycle := b.hold+b.pause, index := (targetMs-s)//cycle
+        offset := targetMs-s-index*cycle
+        inside := offset>0 && offset<b.hold
+        before := index+(offset>=b.hold), after := b.count-before-inside
+        part := b.Clone(), part.count := before
+        if before
+            this._TLEmit(p,this._TLKey(p,part,"点击"),i)
+        p.now := before ? s+(before-1)*cycle+b.hold : s
+        if inside {
+            this._TLDelay(p,targetMs-offset-p.now)
+            this._TLEmit(p,this._TLKey(p,b,"按下"),before ? 0 : i)
+        }
+        this._TLDelay(p,targetMs-p.now)
+        this._TLEmit(p,atomRaw,srcPos,true)
+        if inside {
+            this._TLDelay(p,b.hold-offset)
+            this._TLEmit(p,this._TLKey(p,b,"松开"))
+        }
+        if after {
+            this._TLDelay(p,s+(b.count-after)*cycle-p.now)
+            part.count := after
+            this._TLEmit(p,this._TLKey(p,part,"点击"))
+        }
+        p.DeleteProp("now")
     }
 
     _TLFail(word := "无法安全转换") {
@@ -244,20 +283,47 @@
                 this._TLFail()
             selected.Clear()
         }
+        if (op=="count" || op=="pause") {
+            if focus.pair || !focus.identity || (op=="pause" && focus.count<2)
+                this._TLFail()
+            count := op=="count" ? z : focus.count
+            pause := count==1 ? 0 : op=="pause" ? z : focus.pause
+            if count<1 || count>100000 || Max(pause,focus.hold)>0x1FFFFFFFFFFFFFFF//count
+                this._TLFail()
+            duration := count*focus.hold+(count-1)*pause
+        }
         if (!adding && (focus.mark=="random" || focus.mark=="randvar") && op!="lower" && op!="upper")
             this._TLFail()
         if (!adding && focus.mark=="variable" && op!="gap")
             this._TLFail()
+        ; 连点调边按每次按住时长取整，先算实际结束时间，再决定后续指令偏移。
+        if !adding && focus.count>1 && (op=="left" || op=="right" || op=="resize") {
+            pauseMs := (focus.count-1)*focus.pause
+            duration := Max(0,Round((z-a-pauseMs)/focus.count))*focus.count+pauseMs
+            if op=="left"
+                a := z-duration
+            else
+                z := a+duration
+        }
         if (op=="gap" || (adding && focus.kind=="gap")) {
             if (focus.kind!="gap")
                 this._TLFail()
             p.change := adding ? focus.hold : z-focus.finish
             p.cut := adding ? a : focus.finish
-        } else if (!keep && !adding && selected.Count==1 && (op=="move" || op=="delete" || op=="right")) {
-            ; 收拢仅在被操作的完整点击独占这一段时才可做。
-            if (!focus.pair && focus.identity) {
+        } else if (!keep && !adding && selected.Count==1 && (op=="move" || op=="delete" || op=="right" || op=="pause" || op=="count")) {
+            ; 配对按键只收拢独占的固定间隔，不能删除穿插的按键或备注。
+            if focus.pair && op=="delete" {
+                stop := job.order[focus.pair]
+                loop stop-pos-1 {
+                    k := pos+A_Index
+                    if job.source[k].kind!="gap" || !this._TLPlain(job.raw[k])
+                        this._TLFail()
+                }
+                p.closeEnd := stop, p.cut := focus.finish, p.change := focus.start-focus.finish
+            } else if (!focus.pair && focus.identity) {
                 p.cut := focus.finish
-                p.change := op=="right" ? z-focus.finish : -focus.hold
+                p.change := op=="pause" || op=="count" ? duration-(focus.finish-focus.start)
+                    : op=="right" ? z-focus.finish : focus.start-focus.finish
             }
         }
         if op=="scale" {
@@ -279,7 +345,7 @@
         for i, raw in job.raw {
             if (i < p.start)
                 this._TLEmit(p,raw,i)
-            if (i<p.start || i>p.stop)
+            if (i<p.start || i>p.stop || (p.HasOwnProp("closeEnd") && i>pos && i<p.closeEnd))
                 continue
             b := job.source[i]
             if (b.pair && (job.order[b.id]<p.start || job.order[b.pair]>p.stop))
@@ -287,12 +353,13 @@
             if (b.pair && i==job.order[b.pair])
                 continue
             item := b.Clone(), item.seq := i, item.chosen := selected.Has(item.id)
+            moveStart := p.change && (item.start>p.cut || (item.start==p.cut && (op!="gap" || i>pos)))
             if (item.kind=="gap") {
                 if (item.chosen && op!="gap")
                     this._TLFail()
                 if (item.chosen)
                     item.finish := z
-                else if (p.change && item.start>=p.cut)
+                else if moveStart
                     item.start += p.change, item.finish += p.change
                 if (item.finish<item.start)
                     this._TLFail()
@@ -325,31 +392,26 @@
                 else if (op=="left" || op=="right" || op=="resize" || op=="union")
                     item.start := a, item.finish := z
                 else if (op=="pause" || op=="count") {
-                    if (op=="pause")
-                        item.pause := z
-                    else
-                        item.count := z
-                    if (item.count<1 || item.count>100000 || Max(item.pause,item.hold)>0x1FFFFFFFFFFFFFFF//item.count)
-                        this._TLFail()
-                    item.finish := item.start+item.count*item.hold+(item.count-1)*item.pause
+                    item.count := count, item.pause := pause, item.finish := item.start+duration
                 } else if !(op=="chord" || op=="split" || op=="merge" || op=="separate" || op=="disable" || op=="union")
                     this._TLFail()
-                if item.count>1 && (op=="left" || op=="right" || op=="resize" || op=="union") {
-                    item.hold := Max(0,Round((z-a-(item.count-1)*item.pause)/item.count))
-                    duration := item.count*item.hold+(item.count-1)*item.pause
-                    if (op=="left")
-                        item.start := item.finish-duration
-                    else
-                        item.finish := item.start+duration
-                }
+                if item.count>1 && (op=="left" || op=="right" || op=="resize")
+                    item.hold := (z-a-pauseMs)//item.count
                 p.focus := item
             } else if p.change {
-                if (adding && b.start<p.cut && b.finish>p.cut && !b.pair)
-                    item.forceWait := true
-                if (item.start>=p.cut)
+                if (adding && b.start<p.cut && b.finish>p.cut && !b.pair) {
+                    if b.count>1
+                        item.insertAt := p.cut
+                    else
+                        item.forceWait := true
+                }
+                if moveStart
                     item.start += p.change
-                ; 补在点击前的间隔只后移从该时刻开始的事件，不拉长正好结束于此的变量间隔。
-                if (p.HasOwnProp("lead") ? b.start>=p.cut : (b.finish>=p.cut || b.start>=p.cut))
+                ; 零间隔两侧时间相同，按原指令顺序区分先松开还是先等待。
+                moveEnd := b.finish>p.cut || b.start>=p.cut
+                if b.finish==p.cut && !adding && !p.HasOwnProp("lead")
+                    moveEnd := (b.pair ? job.order[b.pair] : i)>pos
+                if moveEnd
                     item.finish += p.change
                 if (item.start!=b.start || item.finish!=b.finish) {
                     p.affected++
@@ -516,6 +578,9 @@
         for gap in p.gaps {
             if (gap.HasOwnProp("used") || this._TLPlain(gap.raw))
                 continue
+            ; 按键右边缘可以占用后续固定等待或随机等待的最小值。
+            if gap.start>=a && z<=gap.finish && (gap.mark=="" || (gap.mark=="random" && z-gap.start<=gap.low))
+                continue
             if (gap.start<z && gap.finish>a)
                 return true
         }
@@ -548,6 +613,7 @@
                 this._TLFail("同键时间冲突")
         }
         sortKeys := ""
+        hasRepeat := false
         for item in p.parts {
             if item.HasOwnProp("omit")
                 continue
@@ -561,28 +627,32 @@
             if (item.count==1)
                 item.hold := item.finish-item.start
             item.force := (item.chosen && p.op=="split") || item.HasOwnProp("forceWait")
-            item.separate := item.HasOwnProp("expand") || (item.chosen && p.op=="separate")
-            if item.HasOwnProp("forceWait") && item.count!=1
-                this._TLFail()
-            if (item.separate || item.force) && item.count>10000
-                this._TLFail()
+            item.separate := item.chosen && p.op=="separate"
+            if item.count>1 {
+                hasRepeat := true
+                if item.chosen && (p.op=="scale" || p.op=="batch") {
+                    original := item.hold*item.count+item.pause*(item.count-1)
+                    span := item.finish-item.start
+                    if span!=original {
+                        if !original
+                            this._TLFail()
+                        hold := Round(item.hold/original*span), pause := Round(item.pause/original*span)
+                        if hold*item.count+pause*(item.count-1)==span
+                            item.hold := hold, item.pause := pause
+                        else
+                            item.scaleFrom := original
+                    }
+                }
+            }
             if (item.chosen && p.op=="chord") {
                 this._TLChord(p,item,&sortKeys)
-            } else if (item.count>1 && (item.separate || item.force)) {
-                loop item.count {
-                    part := item.Clone(), part.start := item.start+(A_Index-1)*(item.hold+item.pause)
-                    part.finish := part.start+part.hold, part.count := 1, part.pause := 0
-                    this._TLPair(p,part,&sortKeys)
-                }
             } else
                 this._TLPair(p,item,&sortKeys)
         }
-        ordered := []
-        for index in StrSplit(RTrim(Sort(sortKeys),"`n"),"`n")
-            if index!=""
-                ordered.Push(p.events[Integer(SubStr(index,-9))])
-        p.events := ordered
-        p.now := p.before
+        ordered := this._TLSortedEvents(p,sortKeys)
+        if hasRepeat
+            ordered := this._TLExpandRepeats(p,ordered)
+        p.events := ordered, p.now := p.before
         skip := false
         for i,e in ordered {
             if skip {
@@ -617,7 +687,8 @@
                     p.now := b.finish
             }
         }
-        if p.HasOwnProp("tailGap") && !p.tailGap.HasOwnProp("used") && p.now>p.tailGap.start {
+        if p.HasOwnProp("tailGap") && !p.tailGap.HasOwnProp("used") && p.now>p.tailGap.start
+            && this._TLAtomGap(p.tailGap) {
             p.tailGap.start := p.now
             p.limit := p.tailGap.finish := p.now+p.tailGap.hold
         }
@@ -637,6 +708,63 @@
             this._TLEmit(p,job.raw[i],i)
         }
         this._TLVerify(p)
+    }
+
+    _TLSortedEvents(p,keys) {
+        ordered := []
+        for index in StrSplit(RTrim(Sort(keys),"`n"),"`n")
+            if index!=""
+                ordered.Push(p.events[Integer(SubStr(index,-9))])
+        return ordered
+    }
+
+    ; 先按整段排序。只有内部出现其他事件、插入等待或无法等分时才逐次展开。
+    _TLExpandRepeats(p,ordered) {
+        expand := false, endMs := -1
+        for i,e in ordered {
+            b := e.b
+            if e.up || b.count<=1
+                continue
+            if b.force || b.separate || b.HasOwnProp("scaleFrom") || b.HasOwnProp("insertAt")
+                || b.start<endMs || ordered[i+1].b!=b {
+                if b.count>10000
+                    this._TLFail()
+                b.expand := true, expand := true
+                endMs := Max(endMs,b.finish)
+            }
+        }
+        if !expand
+            return ordered
+        p.events := [], keys := ""
+        for e in ordered {
+            if e.up
+                continue
+            b := e.b
+            if !b.HasOwnProp("expand") {
+                this._TLPair(p,b,&keys)
+                continue
+            }
+            loop b.count {
+                part := b.Clone(), part.count := 1, part.pause := 0
+                offset := (A_Index-1)*(b.hold+b.pause)
+                part.start := b.start+offset, part.finish := part.start+b.hold
+                if b.HasOwnProp("scaleFrom") {
+                    span := b.finish-b.start
+                    part.start := b.start+Round(offset/b.scaleFrom*span)
+                    part.finish := b.start+Round((offset+b.hold)/b.scaleFrom*span)
+                } else if b.HasOwnProp("insertAt") {
+                    if part.start>=b.insertAt
+                        part.start += p.change, part.finish += p.change
+                    else if part.finish>b.insertAt
+                        part.finish += p.change, part.force := true
+                }
+                part.hold := part.finish-part.start
+                if A_Index>1
+                    part.seq := 0, part.raw := GetCmdStr(b.raw)
+                this._TLPair(p,part,&keys)
+            }
+        }
+        return this._TLSortedEvents(p,keys)
     }
 
     ; SendKeysDown 正序，SendKeysUp 逆序。仅分解普通键盘组合。
@@ -714,7 +842,7 @@
 
     _TLCompactWaits(p,locked:="") {
         ; 固定量可以平移一个随机区间。两次独立抽样必须保留，变量间隔不参与合并。
-        if p.HasOwnProp("localSpan") || p.out.Length<2
+        if p.HasOwnProp("localSpan") || p.out.Length<2 || MainSoftData.IntervalFloat!=0
             return
         prev := p.job.raw, next := p.out, head := 0, tail := 0
         limit := Min(prev.Length,next.Length)
@@ -848,11 +976,13 @@
                     g.extract := true
                     break
                 }
-                if (p.inserted && g.start<p.now && p.now<=g.start+g.low)
+                if (g.start<p.now && p.now<=g.start+g.low)
                     g.extract := true
                 if (g.start<p.now && !g.HasOwnProp("extract"))
                     this._TLFail()
                 if g.HasOwnProp("extract") {
+                    if untilMs<g.finish
+                        this._TLFail()
                     used := p.now-g.start
                     if (used<0 || used>g.low)
                         this._TLFail()
@@ -871,8 +1001,12 @@
                 p.now += g.hold+diff, g.used := true
                 continue
             }
-            if (g.start<p.now)
-                continue
+            if (g.start<p.now) {
+                if this._TLPlain(g.raw) || g.finish<p.now
+                    continue
+                ; 带备注或编号的固定间隔也可被前一按键消耗，保留原节点。
+                g.start := p.now
+            }
             if (g.start>p.now && (g.chosen || !this._TLPlain(g.raw)))
                 this._TLDelay(p,g.start-p.now)
             stop := untilMs
@@ -892,7 +1026,7 @@
             if (preserve && g.finish<=stop && g.start==p.now && g.hold==g.finish-g.start) {
                 this._TLEmit(p,g.raw,g.seq,g.chosen)
                 g.used := true, p.now := g.finish
-            } else if (p.now<stop || g.chosen) {
+            } else if (p.now<stop || g.chosen || !this._TLPlain(g.raw)) {
                 ms := stop-p.now
                 if g.chosen
                     ms := g.finish-g.start
@@ -920,6 +1054,8 @@
     }
 
     _TLDelay(p,ms) {
+        if ms<0
+            this._TLFail()
         if !ms
             return
         this._TLEmit(p,GetLang("间隔") "_" ms,0,false,true)
@@ -972,7 +1108,7 @@
                 this._TLFail()
             return b.raw
         }
-        if (b.id=="new" && this._TLSerial(b.raw)) {
+        if (b.id=="new" && !b.HasOwnProp("expand") && action=="点击" && this._TLSerial(b.raw)) {
             source := this._TLSerial(b.raw)
             SplitSerialTextAndNumbers(source,&cmd,&num)
             original := this._TimelineConfig({configs:Map()},cmd,num,source)
@@ -1009,9 +1145,9 @@
         result := head "_" args[2] "_" GetLang(action)
         if (action=="点击") {
             result .= "_" b.hold
-            if (b.count>1 || args.Length>=5)
+            if (b.count>1)
                 result .= "_" b.count
-            if (b.count>1 || args.Length>=6)
+            if (b.count>1 && b.pause)
                 result .= "_" b.pause
         }
         return result

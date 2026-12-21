@@ -41,7 +41,7 @@
                 return
             }
             if hook && op!="life" {
-                if !RegExMatch(op,"^(editWait|waitCommand|blockCommand|swapBlocks|atomMove|split|move|left|right|gap|lead|pause|count|downEdge|upEdge|lower|upper|fixed|retry|timeout|times|display|scale)$")
+                if !RegExMatch(op,"^(editWait|waitCommand|blockCommand|swapBlocks|atomMove|split|separate|merge|move|left|right|gap|lead|pause|count|downEdge|upEdge|lower|upper|fixed|retry|timeout|times|display|scale)$")
                     this._TLFail()
                 part := ""
                 for id in StrSplit(parts[4],"+") {
@@ -54,7 +54,7 @@
                     this._TLFail("轨道已锁定")
                 if op!="swapBlocks" && op!="blockCommand" && op!="editWait" && op!="waitCommand"
                     parts[5] := Integer(parts[5])-part.offset
-                if RegExMatch(op,"^(atomMove|split|move|left|right|gap|lead|downEdge|upEdge|scale)$")
+                if RegExMatch(op,"^(atomMove|split|separate|merge|move|left|right|gap|lead|downEdge|upEdge|scale)$")
                     parts[6] := Integer(parts[6])-part.offset
                 if parts[5]<0 || parts[6]<0
                     this._TLFail()
@@ -122,7 +122,7 @@
                     " ms  ·  Δ " delta " ms  ·  " GetLang("影响指令") " " p.affected p.impacts)
                 return
             }
-            if RegExMatch(op,"^(waitCommand|split|left|right|move|atomMove|gap|lead|pause|count|scale|resize|swapBlocks|downEdge|upEdge|lower|upper|fixed|retry|timeout|times|display)$")
+            if RegExMatch(op,"^(waitCommand|split|separate|merge|left|right|move|atomMove|gap|lead|pause|count|scale|resize|swapBlocks|downEdge|upEdge|lower|upper|fixed|retry|timeout|times|display)$")
                 || (op=="range" && (p.op=="batch" || p.op=="gaps"))
                 || (op=="blockCommand" && input=="delete")
                 this._TLCompactWaits(p,ids.Length==2 ? ids[2] : "")

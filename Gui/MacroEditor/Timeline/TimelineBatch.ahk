@@ -278,7 +278,7 @@
                 continue
             if b.kind=="gap" && !s.chosen.Count
                 continue
-            if (!this._TLCan(j,b) || !b.identity || b.count!=1 || b.start<l || b.finish>r)
+            if (!this._TLCan(j,b) || !b.identity || b.start<l || b.finish>r)
                 this._TLFail()
             list.Push(b), ids .= (ids=="" ? "" : "+") b.id
         }
@@ -369,7 +369,7 @@
                 this._TLEmit(p,raw,i)
                 continue
             }
-            if (!this._TLCan(j,b) || (b.mark!="random" && !this._TLPlain(raw)))
+            if (!this._TLCan(j,b) || (b.mark!="" && b.mark!="random"))
                 this._TLFail()
             rand := b.mark=="random", old := b.finish-b.start
             low := rand ? b.low : old, hi := rand ? b.high : old

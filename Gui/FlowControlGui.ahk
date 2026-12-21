@@ -30,7 +30,7 @@ class FlowControlGui {
         main.Rows(titleHeight, "*")
         XAMLHost.AddCmdTitleBar(main, title, titleHeight, , , , , , false)
         body := main.Add("Grid").Grid_Row(1).Margin("16,12,16,12")
-        body.Rows("36", "8", "36", "12", "40")
+        body.Rows("36", "Auto", "12", "40")
         body.Cols(CmdEditorForm.LabelWidth(), "*")
 
         tip := GetLang("循环-跳过本轮：跳过本轮循环，即立即结束本轮循环`n循环-跳出：跳出上层循环`n分支-跳出：跳出上层分支`n区块-跳出：跳出上层区块")
@@ -45,17 +45,20 @@ class FlowControlGui {
         for opt in FlowControlGui.Options
             cb.Add("ComboBoxItem").Content(GetLang(opt))
 
+        levelRow := body.Add("Grid").Grid_Row(1).Grid_ColumnSpan(2).Name("LevelRow")
+            .Height(36).Margin("0,8,0,0").Visibility("Collapsed")
+        levelRow.Cols(CmdEditorForm.LabelWidth(), "*")
         levelTip := GetLang("输入正整数或选择变量。运行时取值无效则按 1 层处理。")
-        CmdEditorForm.Label(body, "层数").Grid_Row(2).Grid_Column(0).ToolTip(levelTip)
+        CmdEditorForm.Label(levelRow, "层数").Grid_Column(0).ToolTip(levelTip)
             .VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        body.Add("ComboBox").Grid_Row(2).Grid_Column(1).Name("LevelCon").Height(26).MinHeight(26)
+        levelRow.Add("ComboBox").Grid_Column(1).Name("LevelCon").Height(26).MinHeight(26)
             .IsEditable("True")
             .VerticalAlignment("Center").VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize())
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
             .ToolTip(levelTip)
 
-        btnRow := body.Add("StackPanel").Grid_Row(4).Grid_ColumnSpan(2).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center")
+        btnRow := body.Add("StackPanel").Grid_Row(3).Grid_ColumnSpan(2).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center")
         AddCmdOkBtn(btnRow)
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
@@ -71,6 +74,7 @@ class FlowControlGui {
         this.ui.OnEvent("Window", "LoadedHwnd", XamlWin.BindCurrent(this, "OnWindowLoad"))
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCancelClick"))
         BindCmdEditorChrome(this.ui, "#指令手册/流程控制")
+        this.ui.OnEvent("ActionCon", "SelectionChanged", XamlWin.BindCurrent(this, "OnActionChanged"))
         this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "OnClickSureBtn"))
 
         CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
@@ -103,20 +107,36 @@ class FlowControlGui {
         for name in items
             batch.Push(CmdEditorForm.ComboItemUpdate("LevelCon", name))
         batch.Push({ControlName:"LevelCon", PropertyName:"Text", Value:GetVariableComboText(items, levels)})
+        batch.Push({ControlName:"LevelRow", PropertyName:"Visibility", Value:this._LevelVisibility(action)})
         this.ui.BatchUpdate(batch)
+    }
+
+    _LevelVisibility(action) {
+        return action == "循环-跳过本轮" ? "Collapsed" : "Visible"
+    }
+
+    OnActionChanged(*) {
+        this.ui.Update("LevelRow", "Visibility", this._LevelVisibility(this._SelectedAction()))
     }
 
     Hwnd() {
         return IsObject(this.ui) ? this.ui.hwnd : 0
     }
 
-    GetCommandStr() {
+    _SelectedAction() {
         index := this.ui.Query("ActionCon>SelectedIndex")
-        action := FlowControlGui.Options[IsInteger(index) && FlowControlGui.Options.Has(index + 1) ? index + 1 : 1]
+        return FlowControlGui.Options[IsInteger(index) && FlowControlGui.Options.Has(index + 1) ? index + 1 : 1]
+    }
+
+    GetCommandStr() {
+        action := this._SelectedAction()
+        cmd := Trim(GetLang("流程控制")) "_" Trim(GetLang(action))
+        if (action == "循环-跳过本轮")
+            return cmd
         levels := VariableInputText(Trim(this.ui.Query("LevelCon")))
         if (levels == "" || IsNumber(levels))
             levels := IsInteger(levels) && levels >= 1 ? Integer(levels) : 1
-        return Trim(GetLang("流程控制")) "_" Trim(GetLang(action)) "_" levels
+        return cmd "_" levels
     }
 
     OnClickSureBtn(*) {
