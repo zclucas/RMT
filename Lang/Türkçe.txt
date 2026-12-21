@@ -4485,7 +4485,6 @@ Python 环境安装失败，请检查网络后重试。=Python kurulamadı. Bağ
 选区=Aralık
 选中=Seçili
 预计=Tahmini
-适应窗口=Pencereye sığdır
 更多=Diğer
 瞬时指令=Anlık komutlar
 禁用指令=Devre dışı komutlar

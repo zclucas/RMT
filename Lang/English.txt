@@ -4484,7 +4484,6 @@ Python 环境安装失败，请检查网络后重试。=Python setup failed. Che
 选区=Range
 选中=Selected
 预计=Estimated
-适应窗口=Fit to window
 更多=More
 瞬时指令=Instant commands
 禁用指令=Disabled commands

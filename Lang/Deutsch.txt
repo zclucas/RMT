@@ -4484,7 +4484,6 @@ Python 环境安装失败，请检查网络后重试。=Die Python-Installation 
 选区=Bereich
 选中=Ausgewählt
 预计=Geschätzt
-适应窗口=An Fenster anpassen
 更多=Mehr
 瞬时指令=Sofortbefehle
 禁用指令=Deaktivierte Befehle

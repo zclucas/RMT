@@ -4484,7 +4484,6 @@ Python 环境安装失败，请检查网络后重试。=No se pudo instalar Pyth
 选区=Rango
 选中=Selección
 预计=Estimación
-适应窗口=Ajustar a la ventana
 更多=Más
 瞬时指令=Comandos instantáneos
 禁用指令=Comandos desactivados
