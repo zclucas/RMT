@@ -224,19 +224,19 @@
                 raw.Push(this._TLSetAxis(axis,value))
             }
             if mode=="overlay" && !p.writes.Count {
-                only := true, rows := "", ids := ""
+                only := true
                 for b in temp.blocks
                     if b.kind!="gap" && b.mark!="axis"
                         only := false
                 if only {
-                    source := this._TLInspect(j,raw)
+                    source := this._TLInspect(j,raw), ids := [], points := []
                     for b in j.blocks
                         if b.mark=="axis" && clip.axes.Has(b.axis) && b.start>=a && b.start<a+duration
-                            ids .= (ids=="" ? "" : "+") b.id
+                            ids.Push(b.id)
                     for b in source.blocks
                         if b.mark=="axis"
-                            rows .= "*~" (a+b.start) "~" b.value "~0~" b.axis ";"
-                    return this._TLSignalPlan(j,ids,rows)
+                            points.Push({time:a+b.start,axis:b.axis,value:b.value})
+                    return this._TLAxisOverlay(j,ids,points)
                 }
             }
         }

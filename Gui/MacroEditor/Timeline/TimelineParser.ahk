@@ -125,12 +125,8 @@
             if mode=="游戏视角" || key!="滚轮" && (action=="移动" || key=="光标")
                 return this._TLPosition(job,node,cmd,d,[])
             moving := mode!="不移动" && !(d.HasProp("NoMove") && d.NoMove)
-            if InStr(action,"拖拽") {
-                b := this._TimelineAdd(job,node,"unknown",GetLang(action) " " target,0,"drag")
-                if action=="A到B拖拽" && IsInteger(d.PosVarX) && IsInteger(d.PosVarY) && IsInteger(d.EndPosVarX) && IsInteger(d.EndPosVarY) && IsInteger(d.Speed)
-                    b.dragFields := d.PosVarX "," d.PosVarY "," d.EndPosVarX "," d.EndPosVarY "," d.Speed
-                return b
-            }
+            if InStr(action,"拖拽")
+                return this._TimelineAdd(job,node,"unknown",GetLang(action) " " target,0,"drag")
             smooth := moving && (!bg || d.HasProp("UseMouseSpeed") && d.UseMouseSpeed) && !(d.HasProp("LegacyBGInstant") && d.LegacyBGInstant)
                 && (d.Speed!=100 || d.HasProp("IsHumanMouse") && d.IsHumanMouse)
             if smooth {

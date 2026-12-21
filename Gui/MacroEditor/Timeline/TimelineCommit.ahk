@@ -41,7 +41,7 @@
                 return
             }
             if hook && op!="life" {
-                if !RegExMatch(op,"^(editWait|waitCommand|blockCommand|swapBlocks|atomMove|split|move|left|right|gap|lead|pause|count|downEdge|upEdge|lower|upper|fixed|retry|timeout|times|display|wheel|scale)$")
+                if !RegExMatch(op,"^(editWait|waitCommand|blockCommand|swapBlocks|atomMove|split|move|left|right|gap|lead|pause|count|downEdge|upEdge|lower|upper|fixed|retry|timeout|times|display|scale)$")
                     this._TLFail()
                 part := ""
                 for id in StrSplit(parts[4],"+") {
@@ -52,7 +52,7 @@
                 job := part
                 if ids.Length==2 && ids[2]!=""
                     this._TLFail("轨道已锁定")
-                if op!="wheel" && op!="swapBlocks" && op!="blockCommand" && op!="editWait" && op!="waitCommand"
+                if op!="swapBlocks" && op!="blockCommand" && op!="editWait" && op!="waitCommand"
                     parts[5] := Integer(parts[5])-part.offset
                 if RegExMatch(op,"^(atomMove|split|move|left|right|gap|lead|downEdge|upEdge|scale)$")
                     parts[6] := Integer(parts[6])-part.offset
@@ -87,17 +87,8 @@
                     extract := p.extract
             } else if hook && op=="move" && job.index.Has(parts[4]) && !this._TLCan(job,job.index[parts[4]])
                 p := this._TLHookShift(job,parts[4],a,Integer(parts[7]))
-            else if op=="swapSticks"
-                p := this._TLSwapSticks(job)
-            else if op=="wheelPaint" {
-                spec := StrSplit(input,"~")
-                p := this._TLWheelPaint(job,a,z,Integer(spec[1]),Integer(spec[2]))
-            } else if op=="dragTime" || op=="dragData"
-                p := this._TLDragEdit(job,parts[4],op,input)
-            else if op=="signal"
-                p := this._TLSignalPlan(job,parts[4],input)
-            else if op=="wheel" || op=="display"
-                p := this._TLSignalParam(job,parts[4],op,a,z)
+            else if op=="display"
+                p := this._TLDisplayDuration(job,parts[4],z)
             else if (op=="drop")
                 p := this._TLDrop(job,parts[4],a,z,Integer(parts[7]),input,token)
             else if op=="editWait"
@@ -113,8 +104,6 @@
                 if !IsObject(p)
                     return
             }
-            else if (op=="before" || op=="after" || op=="align" || op=="local" || op=="isolate")
-                p := this._TLStructure(job,parts[4],op,a)
             else
                 p := this._TLInteractivePlan(job,op,parts[4],a,z,Integer(parts[7]),input)
             if (op!="range" && ids.Length==2 && ids[2]!="") {
@@ -133,7 +122,7 @@
                     " ms  ·  Δ " delta " ms  ·  " GetLang("影响指令") " " p.affected p.impacts)
                 return
             }
-            if RegExMatch(op,"^(waitCommand|split|left|right|move|atomMove|gap|lead|pause|count|scale|resize|swapBlocks|downEdge|upEdge|lower|upper|fixed|retry|timeout|times|display|wheel|dragTime)$")
+            if RegExMatch(op,"^(waitCommand|split|left|right|move|atomMove|gap|lead|pause|count|scale|resize|swapBlocks|downEdge|upEdge|lower|upper|fixed|retry|timeout|times|display)$")
                 || (op=="range" && (p.op=="batch" || p.op=="gaps"))
                 || (op=="blockCommand" && input=="delete")
                 this._TLCompactWaits(p,ids.Length==2 ? ids[2] : "")
@@ -345,7 +334,7 @@
     ; 不改变相邻两条指令的外边界。仅处理普通点击和固定间隔，其余仍走事件编译。
     _TLInteractivePlan(job,op,id,a,z,keep,input:="") {
         if keep && (op=="right" || op=="left") && job.path=="r" && !job.unsafe
-            && !job.segment && !job.configs.Count && !job.series.Count && !job.axisExit.Count
+            && !job.segment && !job.configs.Count && !job.axisExit.Count
             && job.index.Has(id) && a>=0 && z>a && z<=0x1FFFFFFFFFFFFFFF {
             b := job.index[id], right := op=="right"
             i := job.order[id], k := i+(right ? 1 : -1)

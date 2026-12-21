@@ -536,18 +536,12 @@
             GetLang("完整项"), GetLang("剪切"), GetLang("粘贴选项"), GetLang("叠加"), GetLang("插入"),
             GetLang("替换"), GetLang("连续粘贴"), GetLang("适应选区"), GetLang("选区")]
             packet .= "|" this._TimelineField(label)
-        for label in [GetLang("鼠标轨迹"), GetLang("摇杆"), GetLang("采样间隔"), GetLang("直线"), GetLang("折线"),
-            GetLang("自由绘制"), GetLang("曲线"), GetLang("匀速"), GetLang("加速"), GetLang("减速"),
-            GetLang("先加后减"), GetLang("保留节奏"), GetLang("重采样"), GetLang("去重"), GetLang("简化"),
-            GetLang("回中"), GetLang("圆形限制"), GetLang("左右交换"), GetLang("预览起点"), GetLang("水平翻转"),
-            GetLang("垂直翻转"), GetLang("预览"), GetLang("撤销"), GetLang("确定"), GetLang("取消"),
-            GetLang("截图"), GetLang("坐标"), GetLang("适应窗口"), GetLang("时间"), GetLang("间隔"),
-            GetLang("时长"), GetLang("删除"), GetLang("添加"), GetLang("反向排列"), GetLang("缩放"),
-            GetLang("吸附"), GetLang("固定"), GetLang("开始"), GetLang("结束"), GetLang("编辑"),
-            GetLang("绘制"), GetLang("滚动次数"), GetLang("滚动间隔"), GetLang("显示时长"), GetLang("展开"),
-            GetLang("折叠"), GetLang("鼠标"), GetLang("移动"), GetLang("速度(0~100)"), GetLang("滚轮"),
-            GetLang("选择"), GetLang("向上滚动"), GetLang("向下滚动"), GetLang("向左滚动"), GetLang("向右滚动"), GetLang("拖拽"), GetLang("采样数量"), GetLang("客户区")]
-            packet .= "|" this._TimelineField(label)
+        ; 保留现有时间轴消息的字段位置。
+        signalWords := Map(34,"缩放",43,"显示时长",49,"滚轮")
+        loop 58 {
+            label := signalWords.Get(A_Index-1,"")
+            packet .= "|" this._TimelineField(label!="" ? GetLang(label) : "")
+        }
         ; 固定间隔和普通按键的不可变字段只编码一次。配对、时间、分段与轨道始终逐事件写入。
         fields := Map()
         packed := job.HasOwnProp("fixed") && this.ui is XAMLHost
@@ -641,10 +635,6 @@
             this._tlRemap := Map()
             this._tlSeek := -1
             this.ui.Update("MacroTimeline", "TL_RESET", packet)
-            icons := ""
-            for name in ["时长","采样间隔","采样数量","时间","X","Y","结束","缩放","LX","LY","RX","RY","LT","RT","吸附"]
-                icons .= (icons=="" ? "" : "|") Chr(RmtFormLabel.GlyphFor(name))
-            this.ui.Update("MacroTimeline","TL_FORM",icons)
             if (this.HasOwnProp("_tlPicks") && this._tlPicks!="") {
                 this.ui.Update("MacroTimeline","TL_SELECT",job.rev "|+" this._tlPicks)
                 this._tlPicks := ""

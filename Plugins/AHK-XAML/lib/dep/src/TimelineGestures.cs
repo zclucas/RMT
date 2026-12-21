@@ -41,10 +41,6 @@ internal sealed partial class TimelineHost
         int a=Selected.Order,z=b.Order;
         Choose(Keys.Where(x=>x.Order>=Math.Min(a,z)&&x.Order<=Math.Max(a,z)),false);
     }
-    internal void Erase(IEnumerable<TimelineItem> list){
-        string ids=string.Join("+",list.Where(Movable).Select(b=>b.Id));
-        if(ids!="")Request("delete",ids,0,0,0,"");
-    }
     internal void Transform(string op,TimelineItem b,long a,long z,bool preview,TimelineRow row=null){
         var ids=op=="rekey"?b.Id:string.Join("+",Group(b).Select(k=>k.Id));
         Request(op,ids,a,z,preview?++ticket:0,row==null?"":row.Key+"~"+(row.Blocks.Count>0?row.Blocks[0].Id:""));

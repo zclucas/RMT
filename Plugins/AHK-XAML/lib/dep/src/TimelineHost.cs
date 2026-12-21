@@ -74,7 +74,6 @@ internal sealed partial class TimelineHost : Grid
             if(page && (!host.Partial || host.Revision!=header[0] || host.pageTotal==0))return;
             host.LoadProjection(value, header, command!="TL_RESET",page,series);
         }
-        else if(host!=null && command=="TL_FORM")host.FormIcons=value.Split('|');
         else if(host!=null && command=="TL_SPAN")host.ResizeSpan(value.Split('|'));
         else if (host!=null && command=="TL_RESULT") host.Result(value);
         else if (host!=null && command=="TL_DONE" && value==host.Revision) host.Waiting=false;
@@ -84,19 +83,6 @@ internal sealed partial class TimelineHost : Grid
         else if (host!=null && command=="TL_CANCEL") host.surface.Stop();
         else if (command == "TL_SELECT" && host != null)
             host.SelectTree(value.Split('|'));
-    }
-
-    internal string[] FormIcons=new string[0];
-    internal static void AddField(Panel row,string glyph,string label,double size,Control input){
-        var group=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(6,0,2,0)};
-        group.Children.Add(new TextBlock{Text=glyph,FontFamily=new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
-            FontSize=size+3,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,2,0)});
-        group.Children.Add(new TextBlock{Text=label,Width=size*5,TextTrimming=TextTrimming.CharacterEllipsis,
-            VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,2,0)});
-        input.Margin=new Thickness(0,3,0,3);
-        if(input is TextBox)input.SetResourceReference(StyleProperty,"RmtSingleLineTextBox");
-        group.Children.Add(input);
-        row.Children.Add(group);
     }
 
     readonly Border slot;
@@ -130,7 +116,7 @@ internal sealed partial class TimelineHost : Grid
     internal TimelineItem Selected;
     internal string Revision { get { return revision.ToString(CultureInfo.InvariantCulture); } }
 
-    static string Decode(string s) { return s.Replace("%26","&").Replace("%7C","|").Replace("%25","%"); }
+    static string Decode(string s) { return s.Replace("%26","&").Replace("%7C","|").Replace("%3A",":").Replace("%25","%"); }
 
     readonly Action<string,Action<ImageSource>> requestIcon;
     readonly Dictionary<string,ImageSource> icons=new Dictionary<string,ImageSource>(StringComparer.Ordinal);
@@ -395,7 +381,7 @@ internal sealed partial class TimelineHost : Grid
             if(item.Pair.Length!=0)byId[item.Pair]=item;
         }
         if(!Life && restore && !Partial)RestoreLayout(h[129]);
-        Signals();Rebuild(false);
+        Rebuild(false);
         if(!Partial && (!restore || h[129]==""))SaveLayout(h[129]);
         long seek=long.Parse(h[37]);if(seek>=0)surface.Seek(seek);
     }
@@ -421,7 +407,7 @@ internal sealed partial class TimelineHost : Grid
     }
 
     bool Filter(TimelineItem b){
-        return b.CollapsedSample || b.Kind=="disabled";
+        return b.Kind=="disabled";
     }
     void Rebuild(bool tidy){
         scaleDirty=true;Lanes.Clear();Notes.Clear();Gaps.Clear();
@@ -576,7 +562,10 @@ internal sealed partial class TimelineHost : Grid
         return s.Full>CompressionLimitMs;
     }
     // Instant commands use a local 1 ms ruler. Keep each icon independently clickable.
-    double SlotWidth(TimelineItem b){return b.Diamond?PointPitch:b.Mark=="main"?100:88;}
+    double SlotWidth(TimelineItem b){
+        if(b.Mark=="waitStamp")return surface.TimestampWidth(Face(b));
+        return b.Diamond?PointPitch:b.Mark=="main"?100:88;
+    }
     internal long PointOffset(TimelineItem b){
         return Math.Max(0,(long)Math.Round((b.X-Project(b.Start,false))/PointPitch));
     }
@@ -648,6 +637,9 @@ internal sealed partial class TimelineHost : Grid
         int l=0,r=Breaks.Count;
         while(l<r){int mid=(l+r)/2;if(Breaks[mid].End<=time)l=mid+1;else r=mid;}
         return l==0?0:Breaks[l-1].Segment+1;
+    }
+    internal long TimestampOrigin(int segment){
+        return segment>0 && segment<=Breaks.Count && Breaks[segment-1].Mark=="waitStamp" ? Breaks[segment-1].End : -1;
     }
     internal long Time(double x,out int segment){
         double t=Inverse(x);
@@ -776,9 +768,10 @@ internal sealed partial class TimelineHost : Grid
     internal string Describe(TimelineItem b){
         string msg=b.Mark=="open"?Word(15):b.Mark=="repeat"?Word(16):b.Mark=="up"?Word(17):
             b.Dynamic||b.Mark=="uncertain"?Word(18):(b.End-b.Start)+" ms";
+        long origin=TimestampOrigin(b.Segment);
         if(b.Diamond){
             string tag=b.Mark=="open" || b.Mark=="repeat" || b.Mark=="up"?(" \u00B7 "+msg):"";
-            return Face(b)+tag+" \u00B7 "+b.Start+" ms";
+            return Face(b)+tag+" \u00B7 "+(origin>=0 ? "+"+(b.Start-origin) : b.Start.ToString())+" ms";
         }
         if(IsLifecycleMain(b))return Word(0)+" · "+T(44)+" · "+(b.End-b.Start)+" ms";
         if(b.Mark=="fixedWait" || b.Mark=="display")return Face(b);
@@ -787,7 +780,7 @@ internal sealed partial class TimelineHost : Grid
         if(b.Mark=="call")msg+=" · "+P(18)+" ×"+b.Cycles;
         if(b.Retry>=0)msg+=" · "+P(6)+" "+b.Retry+" ms";
         if(b.Timeout>=0 && b.Mark!="wait")msg+=" · "+P(7)+" "+(b.Timeout==0?"∞":b.Timeout+" ms");
-        return Face(b)+" · "+msg;
+        return Face(b)+" · "+msg+(origin>=0 ? " · +"+(b.Start-origin)+" ms" : "");
     }
 }
 

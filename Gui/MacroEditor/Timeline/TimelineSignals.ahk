@@ -28,9 +28,7 @@
         if !instant
             return this._TimelineAdd(j,node,"unknown",label " · " speed " + ?",0,"smooth")
         b := this._TimelineAdd(j,node,"motion",label,(count-1)*gap,"motion")
-        b.dx := Integer(x), b.dy := Integer(y), b.relative := mode!="绝对移动", b.mode := mode
         b.target := target, b.count := Integer(count), b.pause := Integer(gap)
-        b.channel := cmd Chr(31) mode Chr(31) target
         return b
     }
 
@@ -83,13 +81,26 @@
                 }
             }
             if cmd=="等待" || cmd=="等待确定" {
-                ; 纯毫秒等待只推进配置时间，不能当作可借用的普通间隔。
+                ; 固定等待只推进配置时间，不能当作可借用的普通间隔。
                 if cmd=="等待" && IsObject(d) && CmdEnumWait(d.WaitType)=="等待时间" && IsObject(d.TimeConfig) {
                     cfg := d.TimeConfig, unit := TimeNormWaitType(cfg.Param2)
+                    if unit=="时间戳" {
+                        target := this._TLTimestampFace(cfg.Param1)
+                        if target!=""
+                            return this._TimelineAdd(j,node,"unknown",target,0,"waitStamp")
+                    }
+                    if unit=="时长" {
+                        value := Trim(cfg.Param1)
+                        if IsNumber(value) || RegExMatch(value,"^-?[0-9]+:-?[0-9]+:-?[0-9]+$") {
+                            seconds := TimeParseDurationSecs(value,unit)
+                            if IsInteger(seconds) && seconds>0 && seconds<=0x7FFFFFFFFFFFFFFF//1000
+                                return this._TLFixedWait(j,node,seconds*1000)
+                        }
+                    }
                     if unit=="毫秒" || unit=="毫秒-随机" {
                         ms := WaitParseMilliseconds(cfg.Param1)
                         if ms>=0 && unit=="毫秒"
-                            return this._TimelineAdd(j,node,"wait",name " " ms " ms",ms,"fixedWait")
+                            return this._TLFixedWait(j,node,ms)
                         if ms>=0 && cfg.HasProp("RandomMaxMs") {
                             high := WaitParseMilliseconds(cfg.RandomMaxMs)
                             if high>ms
@@ -113,6 +124,32 @@
         return this._TimelineAdd(j,node,"unknown",name)
     }
 
+    _TLTimestampFace(value, now := A_Now) {
+        stamp := TimeEpochMilliseconds(value)
+        if stamp==""
+            return ""
+        target := StampToTimeStr(stamp)
+        if SubStr(target,1,8)==SubStr(now,1,8)
+            return FormatTime(target,"HH:mm")
+        label := FormatTime(target,"dd-HH:mm")
+        if SubStr(target,5,2)!=SubStr(now,5,2)
+            label := SubStr(target,5,2) "/" label
+        if SubStr(target,1,4)!=SubStr(now,1,4)
+            label := SubStr(target,1,4) "/" label
+        return label
+    }
+
+    _TLFixedWait(j,node,ms) {
+        label := ms " ms"
+        if ms>=1000 {
+            label := String(ms//1000)
+            if Mod(ms,1000)
+                label .= "." RTrim(Format("{:03}",Mod(ms,1000)),"0")
+            label .= "s"
+        }
+        return this._TimelineAdd(j,node,"wait",label,ms,"fixedWait")
+    }
+
     _TLAxisValue(j,node,text) {
         if !RegExMatch(text,"^(?:JoyAxis)?(LX|LY|RX|RY|LT|RT):(-?\d+)$",&m)
             return this._TimelineAdd(j,node,"unknown",text)
@@ -124,8 +161,8 @@
         return b
     }
 
-    _TLSeries(j) {
-        pressed := Map(), previous := 0, axes := Map(), locks := Map(), j.series := Map(), j.axisExit := Map()
+    _TLSignalState(j) {
+        axes := Map(), locks := Map(), j.axisExit := Map()
         background := j.raw.Length>=10000 && this.HasOwnProp("_tlJob") && this._tlJob==j
         for i,raw in j.raw {
             if background && !Mod(i,1024) {
@@ -138,25 +175,6 @@
             b := j.source[i]
             if b.HasProp("dead")
                 continue
-            if b.kind=="mouse" && b.pair {
-                if i==j.order[b.id]
-                    pressed[b.id] := true
-                else if pressed.Has(b.id)
-                    pressed.Delete(b.id)
-            }
-            if b.mark=="motion" {
-                if pressed.Count==1
-                    for key in pressed
-                        b.button := key
-                if !previous || previous.channel!=b.channel || b.start-previous.start>100 || previous.count>1 || b.count>1 {
-                    group := b.id, j.series[group] := [], x := 0, y := 0
-                }
-                b.group := group
-                b.px := x := (b.relative ? x : 0)+b.dx*b.count
-                b.py := y := (b.relative ? y : 0)+b.dy*b.count
-                j.series[group].Push(b), previous := b
-            } else if !(b.kind=="comment" || b.kind=="key" || b.kind=="joy" || (b.kind=="gap" && b.mark==""))
-                previous := 0
             if b.mark=="axes" {
                 for a,val in b.axisOutputs {
                     if axes.Has(a)
@@ -168,10 +186,6 @@
                 a := b.axis
                 if axes.Has(a)
                     axes[a].until := b.start
-                else
-                    j.series[b.id] := []
-                b.group := axes.Has(a) ? axes[a].group : b.id
-                j.series[b.group].Push(b)
                 axes[a] := b, j.axisExit[a] := String(b.value)
             }
             if b.mark=="control" && (b.label==GetLang("暂停") || b.label==GetLang("恢复")) {
@@ -219,22 +233,11 @@
             last.until := j.time, last.openAxis := last.value!=0
         for key,b in locks
             b.label .= " ⚠", b.display := j.time-b.start
-        for group,points in j.series {
-            first := points[1], last := points[-1]
-            if first.mark=="motion" && points.Length>=3 {
-                first.aggregate := true
-                first.label := GetLang(first.mode) " (" first.px "," first.py ") → (" last.px "," last.py ") ×" points.Length " · " (last.start-first.start) " ms " first.target
-            }
-        }
     }
 
     _TLSignalPacket(b) {
-        if b.mark=="drag" && b.HasProp("dragFields")
-            return b.dragFields
-        if b.mark=="motion"
-            return b.group "," b.px "," b.py "," (b.relative?1:0) "," (b.HasProp("aggregate")?1:0) "," (b.HasProp("button")?b.button:"")
         if b.mark=="axis"
-            return b.group "," b.value ",0," b.until "," (b.HasProp("openAxis")?1:0)
+            return "0," b.value ",0," b.until "," (b.HasProp("openAxis")?1:0)
         if b.HasProp("display")
             return "0," b.display
         if b.mark=="wait" && b.HasProp("timeout")

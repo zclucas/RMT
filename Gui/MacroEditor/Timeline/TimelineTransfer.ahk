@@ -316,66 +316,6 @@
         }
     }
 
-    _TLStructure(j,id,op,n) {
-        p := this._TLBase(j,op), b := j.index[id], i := b.pos
-        if (n<0 || n>2147483647)
-            this._TLFail()
-        if (op=="align") {
-            plans := Map()
-            for path in b.paths {
-                c := this._tlScopes[path]
-                if (c.readOnly || c.unsafe || c.segment || c.low!=c.high || c.control!="")
-                    this._TLFail()
-                diff := b.high-b.extra-c.time
-                if (diff>0) {
-                    patch := this._TLBase(c,op)
-                    patch.out.Push(GetLang("间隔") "_" diff)
-                    plans[path] := patch
-                }
-            }
-            if !plans.Count
-                this._TLFail()
-            p := this._TLFold(plans)
-        } else {
-            if (op=="local" || op=="isolate") {
-                c := this._tlScopes[b.paths[1]]
-                if (b.HasOwnProp("unsafe") || c.segment || c.low!=c.high || b.cycles<1 || b.cycles>10000
-                    || b.cycles*c.raw.Length>50000 || (b.mark!="loop" && b.mark!="call") || InStr(b.raw,"▶"))
-                    this._TLFail()
-                for x in c.blocks
-                    if (!this._TLCan(c,x) || this._TLSerial(x.raw) || InStr(x.raw,"▶") || InStr(x.raw,"{"))
-                        this._TLFail()
-                if (op=="isolate" && (b.mark!="loop" || n<1 || n>b.cycles))
-                    this._TLFail()
-                cmds := []
-                if (op=="isolate" && n>1)
-                    cmds.Push(this._TLConfigChange(p,b,{LoopCount:n-1}))
-                loop (op=="isolate" ? 1 : b.cycles)
-                    for raw in c.raw
-                        cmds.Push(raw)
-                if (op=="isolate" && n<b.cycles)
-                    cmds.Push(this._TLConfigChange(p,b,{LoopCount:b.cycles-n}))
-                p.out.RemoveAt(i),p.mapped.Delete(i)
-                shift := cmds.Length-1
-            } else {
-                if (op=="after")
-                    i++
-                cmds := [GetLang("间隔") "_" n],shift := 1
-            }
-            if cmds.Length
-                p.out.InsertAt(i,cmds*)
-            p.auto := Map()
-            for old,pos in p.mapped {
-                p.mapped[old] := pos>=i ? pos+shift : pos
-                if (j.path=="r" && this._tlAuto.Has(old))
-                    p.auto[p.mapped[old]] := true
-            }
-        }
-        p.note := j.caption " · " b.label "  →  " p.out.Length
-        return p
-    }
-
-    ; 容器移动保留整条指令及原编号，禁止放入自身的后代。
     _TLMoveScope(from,b,to,a,seg,keep) {
         if (to.readOnly || from.readOnly || from.path==to.path && a==b.start || InStr(to.path ".",from.path "." b.pos "b")==1)
             this._TLFail()

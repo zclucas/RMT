@@ -1,73 +1,18 @@
-    ; 交换整个当前层的左右摇杆，扳机和原始同毫秒顺序不变。
-    _TLSwapSticks(j) {
-        if j.segment || j.control!="" || this._TLHardUnsafe(j)
-            this._TLFail()
-        p := this._TLBase(j,"swapSticks")
-        for b in j.blocks {
-            if b.mark!="axis" || SubStr(b.axis,2)=="T"
-                continue
-            name := (SubStr(b.axis,1,1)=="L" ? "R" : "L") SubStr(b.axis,2)
-            if this._TLSerial(b.raw)
-                p.out[b.pos] := this._TLConfigChange(p,b,{KeyName:"JoyAxis" name})
-            else
-                p.out[b.pos] := StrReplace(b.raw,b.axis ":",name ":",true,,1)
-            p.picks.Push(b.pos)
-        }
-        if !p.picks.Length
-            this._TLFail()
-        p.note := j.caption " · " GetLang("左右交换") " LX/LY ↔ RX/RY ×" p.picks.Length
-        return p
-    }
-
     _TLSetAxis(axis,value) {
         if !RegExMatch(axis,"^(LX|LY|RX|RY|LT|RT)$") || !IsInteger(value) || value>100 || value<(SubStr(axis,2)=="T" ? 0 : -100)
             this._TLFail()
         return GetLang("按键") "_JoyAxis" axis ":" value
     }
 
-    _TLPointRaw(p,b,x,y,add:=false) {
-        if !IsInteger(x) || !IsInteger(y) || Max(Abs(x),Abs(y))>2147483647
-            this._TLFail()
-        if b.mark=="axis" {
-            raw := this._TLSetAxis(b.axis,x)
-            if add
-                return raw
-            if b.value==x
-                return b.raw
-            if this._TLSerial(b.raw)
-                return this._TLConfigChange(p,b,{AxisValue:x})
-            return RegExReplace(b.raw,":-?\d+",":" x,,1)
-        }
-        if b.count!=1
-            this._TLFail()
-        if !add && x==b.dx && y==b.dy
-            return b.raw
-        if this._TLSerial(b.raw) {
-            d := p.job.configs[this._TLSerial(b.raw)]
-            changes := d.HasProp("DeltaX") ? {DeltaX:x,DeltaY:y} : d.HasProp("PosVarX") ? {PosVarX:x,PosVarY:y} : {PosX:x,PosY:y}
-            return this._TLConfigChange(p,b,changes)
-        }
-        fields := StrSplit(b.raw,"_")
-        fields[2] := x, fields[3] := y
-        raw := add ? GetCmdStr(fields[1]) : fields[1]
-        for i,value in fields
-            if i>1
-                raw .= "_" value
-        return raw
-    }
-
-    ; 输入为完整选中系列，格式为 原节点或+、毫秒、X、Y、模板节点或轴。
-    _TLSignalPlan(j,ids,input) {
+    _TLAxisOverlay(j,ids,points) {
         if j.segment || j.control!="" || this._TLHardUnsafe(j) || j.parallel || j.held.Count
             this._TLFail()
-        p := this._TLBase(j,"signal"), removed := Map(), used := Map(), events := [], order := ""
+        p := this._TLBase(j,"axisOverlay"), removed := Map(), events := [], order := ""
         p.out := [], p.mapped := Map(), p.auto := Map()
         low := 0x7FFFFFFFFFFFFFFF, high := 0
-        for id in StrSplit(ids,"+") {
-            if id==""
-                continue
+        for id in ids {
             b := j.index[id]
-            if (b.mark!="axis" && b.mark!="motion") || b.count!=1 || InStr(b.raw,"|EH:")
+            if b.mark!="axis" || b.count!=1 || InStr(b.raw,"|EH:")
                 this._TLFail()
             removed[id] := true
             low := Min(low,b.start), high := Max(high,b.start)
@@ -76,35 +21,14 @@
             events.Push({t:t,raw:raw,src:src,chosen:chosen})
             order .= Format("{:019}{:010}{:09}",t,seq,events.Length) Chr(10)
         }
-        px := 0, py := 0, prev := -1
-        for line in StrSplit(input,";") {
-            if line==""
-                continue
-            f := StrSplit(line,"~")
-            if f.Length!=5 || events.Length>=50000
+        if points.Length>50000
+            this._TLFail()
+        for point in points {
+            t := point.time
+            if t<0 || t>0x1FFFFFFFFFFFFFFF
                 this._TLFail()
-            id := f[1], t := Integer(f[2]), x := Integer(f[3]), y := Integer(f[4]), tpl := f[5]
-            if Max(Abs(x),Abs(y))>2147483647 || t<prev || t<0 || t>0x1FFFFFFFFFFFFFFF
-                this._TLFail()
-            low := Min(low,t), high := Max(high,t), prev := t
-            fresh := id=="*", src := 0
-            if fresh && RegExMatch(tpl,"^(LX|LY|RX|RY|LT|RT)$")
-                raw := this._TLSetAxis(tpl,x)
-            else if fresh && tpl=="screen"
-                raw := GetLang("移动") "_" x "_" y "_100_0"
-            else {
-                if !removed.Has(fresh ? tpl : id) || !fresh && used.Has(id)
-                    this._TLFail()
-                b := j.index[fresh ? tpl : id]
-                if !fresh
-                    src := j.order[id], used[id] := true
-                if b.mark=="motion" && b.relative {
-                    dx := x-px, dy := y-py, px := x, py := y
-                } else
-                    dx := x, dy := y
-                raw := this._TLPointRaw(p,b,dx,dy,fresh)
-            }
-            push(t,src ? src : j.raw.Length+1,raw,src,true)
+            low := Min(low,t), high := Max(high,t)
+            push(t,j.raw.Length+1,this._TLSetAxis(point.axis,point.value),0,true)
         }
         if low>high
             this._TLFail()
@@ -185,39 +109,17 @@
         return p
     }
 
-    _TLSignalParam(j,id,op,n,z) {
-        b := j.index[id], p := this._TLBase(j,op)
-        if z<0 || z>2147483647
+    _TLDisplayDuration(j,id,ms) {
+        b := j.index[id]
+        if b.mark!="display" || (b.field=="FlashDuration" ? ms<50 || ms>5000 : ms<1 || ms>600000)
             this._TLFail()
-        if op=="display" && b.mark=="display" {
-            if b.field=="FlashDuration" ? z<50 || z>5000 : z<1 || z>600000
-                this._TLFail()
-            changes := {}, changes.%b.field% := z
-        } else if op=="wheel" && b.mark=="wheel" {
-            if n<1 || n>1000000
-                this._TLFail()
-            if b.key!="" {
-                if this._TLSerial(b.raw)
-                    changes := {Count:n,IntervalTime:z}
-                else {
-                    fields := StrSplit(b.raw,"_")
-                    if fields.Length<3 || fields.Length>6 || CmdEnumKeyAct(fields[3])!="点击"
-                        this._TLFail()
-                    raw := fields[1] "_" fields[2] "_" fields[3] "_" (fields.Length>3 ? fields[4] : 0) "_" n "_" z
-                }
-            } else
-                changes := {ScrollCount:n,ScrollInterval:z}
-        } else
-            this._TLFail()
-        p.out[b.pos] := IsSet(raw) ? raw : this._TLConfigChange(p,b,changes), p.picks.Push(b.pos)
-        p.note := b.label " → " (op=="wheel" ? "×" n "  " : "") z " ms"
-        if op=="wheel" {
-            delta := (n-1)*z-(b.finish-b.start)
-            p.note .= "  Δ " delta " ms"
-            p.now := j.time+delta, p.bounded := false
-        }
+        p := this._TLBase(j,"display"), changes := {}
+        changes.%b.field% := ms
+        p.out[b.pos] := this._TLConfigChange(p,b,changes), p.picks.Push(b.pos)
+        p.note := b.label " → " ms " ms"
         return p
     }
+
     _TLAxisAt(j,t,inclusive:=true) {
         values := Map()
         if j.parent!="" && this._tlScopes.Has(j.parent) {
@@ -245,60 +147,4 @@
             if b.start==t && b.mark=="axis" && b.axis==axis
                 return true
         return false
-    }
-    _TLWheelPaint(j,t,stop,code,ms) {
-        if t<0 || stop<t || ms<1 || ms>2147483647 || code<1 || code>4
-            this._TLFail()
-        d := MMProData(), d.MouseMoveMode := "不移动", d.MouseObject := "滚轮"
-        d.ActionType := ["向上滚动","向下滚动","向左滚动","向右滚动"][code]
-        d.ScrollCount := 1+(stop-t)//ms, d.ScrollInterval := ms
-        if d.ScrollCount>1000000
-            this._TLFail()
-        x := this._TLSlice(j,{l:t,r:t,chosen:Map()},true)
-        if x.span.Length || x.cross.Length
-            this._TLFail()
-        p := this._TLBase(j,"wheelPaint")
-        raw := GetLangCmd(this._TLStage(p,"鼠标",d),1)
-        return this._TLSplice(p,x,[raw],(d.ScrollCount-1)*ms,true)
-    }
-
-    _TLDragEdit(j,id,op,text) {
-        b := j.index[id], p := this._TLBase(j,op), i := b.pos
-        if b.mark!="drag" && b.mark!="smooth" && b.mark!="motion"
-            this._TLFail()
-        if op=="dragTime" {
-            if !IsInteger(text) || Abs(text)>2147483647
-                this._TLFail()
-            delta := Integer(text)
-            if b.HasProp("button") {
-                first := j.order[b.button], last := j.order[j.index[b.button].pair]
-                loop last-first-1 {
-                    mid := j.source[first+A_Index]
-                    if mid.mark!="motion" && mid.kind!="gap"
-                        this._TLFail()
-                }
-            } else
-                first := last := i
-            if first<2 || last>=j.raw.Length
-                this._TLFail()
-            for pos,change in Map(first-1,delta,last+1,-delta) {
-                g := j.source[pos]
-                if g.kind!="gap" || !this._TLPlain(g.raw) || g.hold+change<0
-                    this._TLFail()
-                p.out[pos] := this._TLWaitText(g.hold+change)
-            }
-        } else {
-            d := j.configs[this._TLSerial(b.raw)]
-            f := StrSplit(text,"~")
-            if f.Length!=5 || !d.HasProp("EndPosVarX") || b.mark!="drag"
-                this._TLFail()
-            for v in f
-                if !IsInteger(v) || Abs(v)>2147483647
-                    this._TLFail()
-            if f[5]<0 || f[5]>100
-                this._TLFail()
-            p.out[i] := this._TLConfigChange(p,b,{PosVarX:f[1],PosVarY:f[2],EndPosVarX:f[3],EndPosVarY:f[4],Speed:f[5]})
-        }
-        p.picks.Push(i), p.note := b.label " → " text
-        return p
     }

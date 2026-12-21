@@ -260,13 +260,13 @@
             j.DeleteProp("templates")
         if j.HasOwnProp("fixed") {
             j.fixed.Clear()
-            j.series := Map(), j.axisExit := Map()
+            j.axisExit := Map()
             if j.unsafe
                 j.DeleteProp("fixed")
         } else {
             if !this._TLIndex(j,j.nodes)
                 return
-            this._TLSeries(j)
+            this._TLSignalState(j)
         }
         if (j.control!="") {
             j.localExit := true
@@ -693,6 +693,8 @@
     }
 
     _TLFace(b,serial := unset) {
+        if b.mark=="waitStamp" || b.mark=="fixedWait"
+            return b.label
         if !IsSet(serial)
             serial := b.HasOwnProp("raw") ? this._TLSerial(b.raw) : ""
         if serial==""
@@ -716,7 +718,8 @@
             for child in c.blocks {
                 if (child.kind=="gap" || child.kind=="comment")
                     continue
-                extra .= "," child.start ":" child.finish ":" this._TLToken(this._TLFace(child)) ":" this._TLIcon(child)
+                label := child.mark=="waitStamp" ? StrReplace(this._TimelineField(child.label),":","%3A") : this._TLToken(this._TLFace(child))
+                extra .= "," child.start ":" child.finish ":" label ":" this._TLIcon(child)
             }
         }
         return extra

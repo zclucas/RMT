@@ -89,6 +89,12 @@ internal sealed partial class TimelineSurface : FrameworkElement
         ft.MaxTextWidth=Math.Min(10000,width);ft.MaxLineCount=1;ft.Trimming=TextTrimming.CharacterEllipsis;
         dc.DrawText(ft,new Point(x,y-ft.Height/2));
     }
+    internal double TimestampWidth(string text){
+        double size=Math.Min(17,System.Windows.Documents.TextElement.GetFontSize(host));
+        var measured=new FormattedText(text,CultureInfo.CurrentUICulture,FlowDirection.LeftToRight,face,size,
+            Brushes.White,VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        return Math.Max(88,Math.Ceiling(measured.Width)+28);
+    }
     static Brush ColorFor(TimelineItem b){
         if(b.Mark=="repeat"||b.Mark=="up")return Brushes.Firebrick;
         if(b.Mark=="call")return Brushes.MediumSlateBlue;
@@ -196,6 +202,10 @@ internal sealed partial class TimelineSurface : FrameworkElement
         if(ms%1000==0)return (ms/1000).ToString(CultureInfo.InvariantCulture)+"s";
         return (ms%1000).ToString(CultureInfo.InvariantCulture);
     }
+    string RulerLabel(long ms){
+        long origin=host.TimestampOrigin(host.SegmentAt(ms));
+        return origin>=0 ? "+"+(ms-origin).ToString(CultureInfo.InvariantCulture) : TickLabel(ms);
+    }
     bool FindCut(List<TimelineHost.SpanMap> cuts,double px,out TimelineHost.SpanMap hit){
         for(int i=0;i<cuts.Count;i++){
             var cut=cuts[i];
@@ -233,15 +243,16 @@ internal sealed partial class TimelineSurface : FrameworkElement
         bool hasCover=GapCover(out coverStart,out coverEnd);
         // Anchor all ticks at t=0. Scrolling changes only the viewport, never the tick origin.
         long edge=Math.Max(0,(long)Math.Round(host.Inverse(host.Left+w)));
-        double pixels=Math.Max(40,TickLabel(edge).Length*font*.65+9);
+        double pixels=Math.Max(40,RulerLabel(edge).Length*font*.65+9);
         long minor=TickInterval(host.Zoom);
         double lastLabelEnd=Label-4;
         var labels=host.Points.Count>0?new List<Rect>():null;
         long leftMs=Math.Max(0,(long)Math.Round(host.Inverse(host.Left)));
-        if(leftMs>=1000){
-            long second=leftMs/1000;
-            double mark=Offset+host.Project(second*1000,false);
-            string anchor=second.ToString(CultureInfo.InvariantCulture)+"s";
+        long origin=host.TimestampOrigin(host.SegmentAt(leftMs));
+        if(leftMs>=1000 || origin>=0){
+            long second=origin>=0 ? origin+(leftMs-origin)/1000*1000 : leftMs/1000*1000;
+            double mark=Offset+host.Project(second,origin==second);
+            string anchor=RulerLabel(second);
             double anchorWidth=font*anchor.Length*.64+5;
             double anchorLeft=Label+3;
             if(mark<Label-.01 && anchorLeft+anchorWidth<w && !HitsCut(cuts,anchorLeft,anchorWidth)
@@ -259,7 +270,8 @@ internal sealed partial class TimelineSurface : FrameworkElement
         double tick=Math.Floor(Math.Max(0,host.Inverse(host.Left))/step)*step;
         // Skip the middle 100 ms compressed band cleanly so both 150 ms edges keep normal ticks.
         for(int i=0;i<w+4 && tick<long.MaxValue;i++){
-            double px=Offset+host.Project((long)tick,false);
+            long time=(long)tick;
+            double px=Offset+host.Project(time,host.TimestampOrigin(host.SegmentAt(time))==time);
             if(px>=w)break;
             TimelineHost.SpanMap cutHit;
             if(FindCut(cuts,px,out cutHit)){
@@ -274,7 +286,7 @@ internal sealed partial class TimelineSurface : FrameworkElement
                     dc.PushOpacity(.38);dc.DrawLine(grid,new Point(mark,16),new Point(mark,TimelineHost.TickHeight));dc.Pop();
                 }
             }
-            string label=TickLabel((long)Math.Round(tick));
+            string label=RulerLabel(time);
             tick+=step;
             if(px<Label-.01)continue;
             dc.PushOpacity(.075);dc.DrawLine(grid,new Point(px,TimelineHost.TickHeight),new Point(px,h));dc.Pop();
@@ -620,7 +632,7 @@ internal sealed partial class TimelineSurface : FrameworkElement
                 if(b.Retry>=0 || b.Timeout>=0 || b.Mark=="call")
                     dc.DrawRectangle(Brushes.White,null,new Rect(rect.Right-4,rect.Top+3,2,rect.Height-6));
                 DrawSegments(dc,b,rect,selected);
-                if(b.Samples!=null)DrawSignal(dc,b,rect);
+                if(b.Mark=="axis")DrawAxis(dc,b,rect);
                 double faceLeft=Math.Max(Label,left);
                 if(host.CanExpand(b) && x+19>Label){
                     Text(dc,host.OpenPaths.Contains(b.Paths[0].Path)?"▼":"▶",x+3,y+height/2,16,Brushes.White);
@@ -828,7 +840,7 @@ internal sealed partial class TimelineSurface : FrameworkElement
             if(gap!=null){
                 Focus();
                 last=p;
-                if(e.ChangedButton==MouseButton.Right)host.Actions(gap);
+                if(e.ChangedButton==MouseButton.Right)host.Actions(gap,null,InsideTimeSelection(p.X));
                 else {
                     if(e.ClickCount>1)host.EditRulerGap(gap);
                     else {
@@ -843,7 +855,10 @@ internal sealed partial class TimelineSurface : FrameworkElement
         }
         if(host.Waiting || IsMouseCaptured || PathDown(p,e.ChangedButton,e.ClickCount) || StartStroke(p,e.ChangedButton,e.ClickCount)){e.Handled=true;return;}
         if(e.ChangedButton==MouseButton.Right && p.X>=Label){
-            Stop();if(p.Y<TimelineHost.TickHeight && !HasRange)Seek(host.Time(p.X-Offset,out segment));host.Actions(AtPoint(p).FirstOrDefault(),RowAt(p));e.Handled=true;return;
+            Stop();
+            if(p.Y<TimelineHost.TickHeight && !HasRange)Seek(host.Time(p.X-Offset,out segment));
+            host.Actions(AtPoint(p).FirstOrDefault(),RowAt(p),InsideTimeSelection(p.X));
+            e.Handled=true;return;
         }
         if(p.X<Label || (e.ChangedButton!=MouseButton.Middle && e.ChangedButton!=MouseButton.Left))return;
         e.Handled=true;
@@ -929,7 +944,6 @@ internal sealed partial class TimelineSurface : FrameworkElement
             else if(e.Key==Key.D)host.Duplicate();
             else if(e.Key==Key.X && HasRange)host.RangeAction("cut");
             else if(e.Key==Key.X && host.Selected!=null && host.Movable(host.Selected))host.Edit(host.Selected,"cut",0,0,false);
-            else if(e.Key==Key.V && (mods&ModifierKeys.Shift)!=0)host.OpenTimelineOptions();
             else return;
         }
         else if(e.Key==Key.Delete && host.Selected!=null)host.DeleteSelection();

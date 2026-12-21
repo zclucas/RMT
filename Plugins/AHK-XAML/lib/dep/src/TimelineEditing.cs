@@ -221,19 +221,25 @@ internal sealed partial class TimelineHost
         if(IsLifecycleMain(Selected) || Selected.Kind=="disabled" || (Selected.Flags&16)!=0)return;
         Request("blockCommand",Selected.Id,0,0,0,"delete");
     }
-    internal void OpenTimelineOptions(){
-        if(ReadOnly || Partial || Life)return;
-        var popup=ThemedMenu();
-        SignalMenu(popup,null);
-        Option(popup,26,delegate{Request("paste","",surface.CursorTime,surface.CursorSegment,0,"");});
-        BatchMenu(popup,null);
-        popup.IsOpen=true;
-    }
-    internal void Actions(TimelineItem b,TimelineRow row=null){
+    internal void Actions(TimelineItem b,TimelineRow row=null,bool timeSelection=false){
         if(ReadOnly || Partial)return;
         var popup=ThemedMenu();
+        if(!Life && timeSelection){
+            SelectionMenu(popup,null);
+            popup.IsOpen=true;
+            return;
+        }
         if(b!=null){
             if(IsLifecycleMain(b) || b.Kind=="disabled" || (b.Flags&16)!=0)return;
+            bool selected=!Life && !surface.HasRange && Chosen(b);
+            if(selected){
+                SelectionMenu(popup,b);
+                if(groupSelection.Count>1){
+                    popup.IsOpen=true;
+                    return;
+                }
+                popup.Items.Add(new Separator());
+            }
             bool canChange=!Locked(b);
             Option(popup,16,delegate{Request("blockCommand",b.Id,0,0,0,"copy");});
             Option(popup,17,delegate{Request("blockCommand",b.Id,0,0,0,"cut");},canChange);
@@ -323,7 +329,6 @@ internal sealed partial class TimelineSurface
         return "move";
     }
     void BeginBlock(TimelineItem b,Point p,int clicks){
-        if(!host.Life && clicks>1 && b.Samples!=null && b.Count==1){host.OpenSignal(b);return;}
         string op=Handle(b,p.X-Offset);
         bool copy=op!="atomMove" && (Keyboard.Modifiers&ModifierKeys.Control)!=0;
         bool extend=op!="atomMove" && !copy && clicks==1 && op!="" && b.Kind!="gap" && (Keyboard.Modifiers&ModifierKeys.Shift)!=0;
