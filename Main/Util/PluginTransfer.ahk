@@ -8,13 +8,15 @@ class RmtPluginTransfer {
         exact := Map(), trees := []
         for group in RmtResourceFileGroups() {
             for file in group {
-                if (InStr(file.path, "Plugins\") == 1)
-                    exact[file.path] := true
+                if (InStr(file.path, "Plugins\") != 1)
+                    continue
+                ; 旧包混入了随主程序更新的组件，只保留导入校验所需的路径。
+                exact[file.path] := file.bundle != "RMT.zip" && file.bundle != "Xaml.zip"
             }
         }
         ; 开发运行可使用 WebView2 引擎，发行包沿用固定的 ahk-xaml.dll 路径。
-        exact["Plugins\AHK-XAML\lib\dep\ahk-xaml.dll"] := true
-        exact["Plugins\AHK-XAML\lib\dep\ahk-xaml-wv2.dll"] := true
+        exact["Plugins\AHK-XAML\lib\dep\ahk-xaml.dll"] := false
+        exact["Plugins\AHK-XAML\lib\dep\ahk-xaml-wv2.dll"] := false
         for file in SttGui.MissingVoiceExtensionFiles(false)
             exact[RmtPaths.RelativeTo(file.fullPath, RmtPaths.App())] := true
         RmtExtensionCatalog.Init()
@@ -30,10 +32,10 @@ class RmtPluginTransfer {
         ; 模型库可含用户自行安装的模型及配套词表；只接收数据扩展名。
         for dir in ["Plugins\AI\models", "Plugins\Voice\models", "Plugins\Translate\models", "Plugins\YOLO\models", "Plugins\RapidOcr\ch_models", "Plugins\TesseractOcr\tessdata"]
             trees.Push(dir)
-        paths := []
-        for path in exact
-            paths.Push(path)
-        return {exact: paths, trees: trees}
+        paths := [], legacy := []
+        for path, transferable in exact
+            (transferable ? paths : legacy).Push(path)
+        return {exact: paths, trees: trees, legacy: legacy}
     }
 
     static Files(rules) {
