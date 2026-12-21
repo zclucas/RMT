@@ -158,9 +158,9 @@ class MacroGraphHandlersMixin {
         key := "ITypeCmb_" id
         d := this._ParseNodeCommand(this.cmdNodes[id].CurCMD)
         if (state.Has("Time_" id) && state["Time_" id] != "")
-            d.time := GetBuiltinVarName(state["Time_" id])
+            d.time := VariableInputText(state["Time_" id])
         if (state.Has("Time2_" id) && state["Time2_" id] != "")
-            d.time2 := GetBuiltinVarName(state["Time2_" id])
+            d.time2 := VariableInputText(state["Time2_" id])
         ; 优先用 SelectedIndex（不依赖下拉项 Content 文本；多节点/主题下 state 文本可能为空）
         d.itype := this._IntervalTypeFromState(key, state, d.itype)
         if (d.itype == GetLang("随机") && d.time2 == "")
@@ -178,8 +178,8 @@ class MacroGraphHandlersMixin {
         isRandom := d.itype == GetLang("随机")
         ; 先显隐再同步文本，避免对仍折叠的 Time2 写 Text 触发无效事件
         this.ui.Update("Time2Row_" id, "Visibility", isRandom ? "Visible" : "Collapsed")
-        this.ui.Update("Time_" id, "Text", GetLang(d.time))
-        this.ui.Update("Time2_" id, "Text", GetLang(d.time2))
+        this.ui.Update("Time_" id, "Text", VariableNumberText(d.time))
+        this.ui.Update("Time2_" id, "Text", VariableNumberText(d.time2))
     }
 
     ; 间隔类型 -> 下拉项索引
@@ -405,7 +405,7 @@ class MacroGraphHandlersMixin {
             ; 忽略下拉初始化阶段的空值，避免覆盖已有坐标
             if (val == "")
                 return
-            data.%field% := GetLangKey(val)
+            data.%field% := VariableInputText(val)
         }
         SaveMacroCMDData(data)
         this._MMProApply()
@@ -556,7 +556,7 @@ class MacroGraphHandlersMixin {
         this.ui.Update("MPPosYRow_" id "Label", "Text", GetLang(isABDrag || isSimpleDrag || modeZh == "相对移动" ? "" : "坐标位置Y"))
         useScreen := modeZh == "绝对移动" && CmdEnumRef(data.HasOwnProp("RefMode") ? data.RefMode : "屏幕") != "窗口"
         for name in ["MPPosX", "MPPosY", "MPEndX", "MPEndY"]
-            this._SetVariableComboItems(name "_" id, GetGuiVarArr(GuiCoordinateCategory(name, useScreen)))
+            this._SetVariableComboItems(name "_" id, VariableInputItems(GuiCoordinateCategory(name, useScreen)))
 
         ; 移动次数 / 每次间隔：仅游戏视角显示；同步控件值
         this.ui.Update("MPCount_" id, "Text", ObjHasOwnProp(data, "Count") ? data.Count : "1")
@@ -678,15 +678,15 @@ class MacroGraphHandlersMixin {
         c := this._SearchTypeClass(st)
         if (this._IsNodePro(id)) {
             for name in ["SStartX", "SStartY", "SEndX", "SEndY"] {
-                items := GetGuiVarArr(GuiCoordinateCategory(name, !c.isWin))
+                items := VariableInputItems(GuiCoordinateCategory(name, !c.isWin))
                 this._SetVariableComboItems(name "_" id, items)
             }
         }
         ; 同步控件值，避免切换类型后显示旧值
         if (ObjHasOwnProp(data, "SearchColor"))
-            this.ui.Update("SColor_" id, "Text", GetVariableComboText(GetGuiVarArr("color"), data.SearchColor))
+            this.ui.Update("SColor_" id, "Text", GetVariableComboText(GetGuiVarReferences("color"), data.SearchColor))
         if (ObjHasOwnProp(data, "SearchText"))
-            this.ui.Update("SText_" id, "Text", GetVariableComboText(GetGuiVarArr("text"), data.SearchText))
+            this.ui.Update("SText_" id, "Text", GetVariableComboText(GetGuiVarReferences("text"), data.SearchText))
         if (c.isImage) {
             imgPath := data.HasOwnProp("SearchImagePath") ? data.SearchImagePath : ""
             ; 搜索Pro：完整路径（过长左侧 ...）；普通搜索仍只显示文件名
@@ -821,7 +821,7 @@ class MacroGraphHandlersMixin {
         ; 仍是省略展示串（未真正改路径）时不覆盖
         if (val != cur && val == this._SearchImgDisplayText(cur))
             val := cur
-        data.SearchImagePath := val
+        StoreVariableInput(data, "SearchImagePath", val)
         SaveMacroCMDData(data)
         this._SetSearchImgDisplay(id, val)
         this._RefreshSearchTitlePreview(id)
@@ -839,10 +839,10 @@ class MacroGraphHandlersMixin {
         if (state.Has(key)) {
             val := state[key]
             if (field == "SearchText") {
-                data.SearchText := GetBuiltinVarName(val)
+                StoreVariableInput(data, "SearchText", val)
             }
             else if (field == "SearchColor") {
-                data.SearchColor := GetBuiltinVarName(val)
+                StoreVariableInput(data, "SearchColor", val)
             }
             else if (field == "Similar") {
                 ; 相似度：限制 1~100，手动输入超界时夹紧并回写输入框
@@ -863,7 +863,7 @@ class MacroGraphHandlersMixin {
                 if (isCoord && this._IsNodePro(id)) {
                     if (val == "")
                         return
-                    data.%field% := GetVarName(val)
+                    data.%field% := VariableInputText(val)
                 }
                 else {
                     if (val == "" || !IsNumber(val))
@@ -1103,7 +1103,7 @@ class MacroGraphHandlersMixin {
         if (id != "" && this.cmdNodes.Has(id)) {
             data := this._SearchData(id)
             if (data != "") {
-                data.SearchImagePath := filePath
+                StoreVariableInput(data, "SearchImagePath", filePath)
                 SaveMacroCMDData(data)
                 this._RefreshSearchInline(id)
             }
@@ -1124,7 +1124,7 @@ class MacroGraphHandlersMixin {
         data := this._SearchData(id)
         if (data == "")
             return
-        data.SearchImagePath := filePath
+        StoreVariableInput(data, "SearchImagePath", filePath)
         data.StartPosX := Max(0, x1 - 20)
         data.StartPosY := Max(0, y1 - 20)
         data.EndPosX := Min(A_ScreenWidth, x2 + 20)
@@ -1142,7 +1142,7 @@ class MacroGraphHandlersMixin {
         if (path == "")
             return
         path := StoreSearchImage(path)
-        data.SearchImagePath := path
+        StoreVariableInput(data, "SearchImagePath", path)
         SaveMacroCMDData(data)
         this._RefreshSearchInline(id)
     }
@@ -1642,11 +1642,11 @@ class MacroGraphHandlersMixin {
     _FlushIntervalInline(id, d, state) {
         dirty := false
         if (this._InlineVal(state, "Time_" id, &val)) {
-            d.time := GetBuiltinVarName(val)
+            d.time := VariableInputText(val)
             dirty := true
         }
         if (this._InlineVal(state, "Time2_" id, &val)) {
-            d.time2 := GetBuiltinVarName(val)
+            d.time2 := VariableInputText(val)
             dirty := true
         }
         idx := this._ComboSelectedIndex("ITypeCmb_" id)
@@ -1711,7 +1711,7 @@ class MacroGraphHandlersMixin {
         for field, prefix in Map("posx", "DPosX_", "posy", "DPosY_", "count", "DCount_", "interval", "DInterval_") {
             if (!this._InlineVal(state, prefix id, &val))
                 continue
-            d.%field% := field == "count" ? GetBuiltinVarName(val) : val
+            d.%field% := VariableInputText(val)
             dirty := true
         }
         if (dirty)
@@ -1728,7 +1728,7 @@ class MacroGraphHandlersMixin {
         for field, prefix in Map("EndPosVarX", "MPEndX_", "EndPosVarY", "MPEndY_", "PosVarX", "MPPosX_", "PosVarY", "MPPosY_") {
             if (!this._InlineVal(state, prefix id, &val))
                 continue
-            data.%field% := GetLangKey(val)
+            data.%field% := VariableInputText(val)
             dirty := true
         }
         for field, prefix in Map("Speed", "MPSpeed_", "Count", "MPCount_", "Interval", "MPInterval_") {
@@ -1861,13 +1861,13 @@ class MacroGraphHandlersMixin {
                 continue
             }
             if (field == "SearchColor" || field == "SearchText") {
-                data.%field% := GetVarName(val)
+                StoreVariableInput(data, field, val)
                 dirty := true
                 continue
             }
             ; 坐标
             if (isPro) {
-                data.%field% := GetVarName(val)
+                data.%field% := VariableInputText(val)
                 dirty := true
             } else if (IsNumber(val)) {
                 data.%field% := val + 0
@@ -1912,7 +1912,7 @@ class MacroGraphHandlersMixin {
                 cur := data.HasOwnProp("SearchImagePath") ? data.SearchImagePath : ""
                 if (imgVal != cur && imgVal == this._SearchImgDisplayText(cur))
                     imgVal := cur
-                data.SearchImagePath := imgVal
+                StoreVariableInput(data, "SearchImagePath", imgVal)
                 dirty := true
             }
         }

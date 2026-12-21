@@ -389,8 +389,8 @@ class WaitGui {
         processMode := procWait ? this.Data.ProcessTargetType : "进程名"
         name := procWait && processMode == "进程名" && this.Data.Param1 != "" ? this.Data.Param1 : "notepad.exe"
         pid := procWait && processMode == "PID" ? this.Data.Param1 : ""
-        this._QueueCombo(batch, "ProcCon", GetGuiVarArr("clipboard"), GetLang(name))
-        this._QueueCombo(batch, "ProcPidCon", GetGuiVarArr("pid"), pid)
+        this._QueueCombo(batch, "ProcCon", GetGuiVarReferences("clipboard"), VariableInputText(name, true))
+        this._QueueCombo(batch, "ProcPidCon", VariableInputItems("pid"), pid)
         batch.Push({ControlName: "ProcTargetTypeCon", PropertyName: "SelectedIndex",
             Value: CmdEnumIndex(processMode, WaitGui.ProcessTargetTypes)})
         winWait := panel == "WinPanel"
@@ -399,10 +399,10 @@ class WaitGui {
         batch.Push({ControlName: "FilePathCon", PropertyName: "Text", Value: fileWait ? this.Data.Param1 : ""})
         this.ui.BatchUpdate(batch)
         ; 坐标与下拉数据
-        this._SetCombo("StartPosX", GetGuiVarArr("x"), GetLang(this.Data.StartPosX))
-        this._SetCombo("StartPosY", GetGuiVarArr("y"), GetLang(this.Data.StartPosY))
-        this._SetCombo("EndPosX", GetGuiVarArr("x"), GetLang(this.Data.EndPosX))
-        this._SetCombo("EndPosY", GetGuiVarArr("y"), GetLang(this.Data.EndPosY))
+        this._SetCombo("StartPosX", VariableInputItems("x"), GetLang(this.Data.StartPosX))
+        this._SetCombo("StartPosY", VariableInputItems("y"), GetLang(this.Data.StartPosY))
+        this._SetCombo("EndPosX", VariableInputItems("x"), GetLang(this.Data.EndPosX))
+        this._SetCombo("EndPosY", VariableInputItems("y"), GetLang(this.Data.EndPosY))
         this._initialConditions := this.Data.Conditions
         if (!this._initialConditions.Length)
             this._initialConditions := [{Variable: "", Operator: "等于", Value: ""}]
@@ -819,10 +819,10 @@ class WaitGui {
                 }
                 this.Data.Param2 := ""
             case "等待屏幕变化":
-                this.Data.StartPosX := GetBuiltinVarName(this.ui.Query("StartPosX"))
-                this.Data.StartPosY := GetBuiltinVarName(this.ui.Query("StartPosY"))
-                this.Data.EndPosX := GetBuiltinVarName(this.ui.Query("EndPosX"))
-                this.Data.EndPosY := GetBuiltinVarName(this.ui.Query("EndPosY"))
+                this.Data.StartPosX := VariableInputText(this.ui.Query("StartPosX"))
+                this.Data.StartPosY := VariableInputText(this.ui.Query("StartPosY"))
+                this.Data.EndPosX := VariableInputText(this.ui.Query("EndPosX"))
+                this.Data.EndPosY := VariableInputText(this.ui.Query("EndPosY"))
                 this.Data.Param1 := ""
                 this.Data.Param2 := ""
             case "等待鼠标移动", "等待鼠标停止移动", "等待剪切板变化":
@@ -830,21 +830,21 @@ class WaitGui {
                 this.Data.Param2 := ""
             case "等待进程存在", "等待进程关闭":
                 this.Data.ProcessTargetType := this._ProcessTargetType()
-                this.Data.Param1 := GetBuiltinVarName(Trim(this.ui.Query(this.Data.ProcessTargetType == "PID" ? "ProcPidCon" : "ProcCon")))
+                StoreVariableInput(this.Data, "Param1", Trim(this.ui.Query(this.Data.ProcessTargetType == "PID" ? "ProcPidCon" : "ProcCon")))
                 this.Data.Param2 := ""
             case "等待窗口存在", "等待窗口激活", "等待窗口屏幕变化", "等待窗口大小变化", "等待窗口移动", "等待窗口关闭", "等待窗口最小化":
                 this.Data.Param1 := this.ui.Query("WinInfoCon")
                 this.Data.Param2 := ""
             case "等待文件存在", "等待文件删除", "等待文件变化":
-                this.Data.Param1 := this.ui.Query("FilePathCon")
+                StoreVariableInput(this.Data, "Param1", this.ui.Query("FilePathCon"))
                 this.Data.Param2 := ""
             case "等待时间", "等待时间区间":
                 cfg := this.Data.TimeConfig
                 cfg.SubMode := t == "等待时间区间" ? "区间判断" : "等待"
                 kind := GetLangKey(this.ui.Query("TimeKindCon"))
                 if (t == "等待时间区间") {
-                    cfg.Param1 := GetVarName(this.ui.Query("TimeStartCon"))
-                    cfg.Param2 := GetVarName(this.ui.Query("TimeEndCon"))
+                    cfg.Param1 := VariableInputText(this.ui.Query("TimeStartCon"))
+                    cfg.Param2 := VariableInputText(this.ui.Query("TimeEndCon"))
                     if (kind == "时间戳") {
                         cfg.Param1 := this._NormalizeTimestampText(cfg.Param1)
                         cfg.Param2 := this._NormalizeTimestampText(cfg.Param2)
@@ -854,7 +854,7 @@ class WaitGui {
                     if (previousType != "等待时间区间" || cfg.WaitOutside)
                         cfg.Param4 := "等待"
                 } else {
-                    cfg.Param1 := GetVarName(this.ui.Query(kind == "毫秒-随机" ? "TimeStartCon" : "TimeValueCon"))
+                    cfg.Param1 := VariableInputText(this.ui.Query(kind == "毫秒-随机" ? "TimeStartCon" : "TimeValueCon"))
                     if (kind == "时间戳")
                         cfg.Param1 := this._NormalizeTimestampText(cfg.Param1)
                     if (kind == "毫秒-随机")
@@ -1023,9 +1023,9 @@ class WaitGui {
         }
         saved := this._timeValues.Get(key, [])
         switch kind {
-            case "时间戳": items := GetGuiVarArr("timeVars", "timestamp")
-            case "时刻": items := GetGuiVarArr("clockText")
-            default: items := GetGuiVarArr("scalar")
+            case "时间戳": items := VariableInputItems("timeVars", "timestamp")
+            case "时刻": items := VariableInputItems("clockText")
+            default: items := VariableInputItems("scalar")
         }
         for i, name in this._timeTargetControls
             this._SetCombo(name, items, GetLang(saved.Has(i) ? saved[i] : this._timeDefaults[i]))

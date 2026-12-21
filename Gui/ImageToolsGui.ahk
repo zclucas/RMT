@@ -360,7 +360,7 @@ class ToolImageGui {
     static instances := Map()
     static Operations := Map("draw", "编辑", "text", "文本", "curve", "调整", "gradient", "渐变", "file", "原图", "sample", "对比抠图", "crop", "裁剪", "cutout", "抠图", "resize", "缩放", "rotate", "旋转", "flip", "翻转", "replace", "颜色替换", "multi", "多点找图", "super", "超多点")
     static Order := ["file", "draw", "text", "curve", "gradient", "crop", "cutout", "sample", "resize", "rotate", "flip", "replace"]
-    static TemplateTools := ["file", "crop", "cutout", "sample", "resize", "replace"]
+    static TemplateTools := ["file", "crop", "cutout", "sample"]
     static Formats := Map("PNG", "png", "JPEG", "jpg", "BMP", "bmp", "TIFF", "tif")
     ui := ""
     closed := true
@@ -523,9 +523,14 @@ class ToolImageGui {
             this.ui.OnEvent("BtnImageRedo", "Click", ObjBindMethod(this, "Redo"))
             for spec in [["PreviewMouseLeftButtonDown", "OnCanvasDown"], ["PreviewMouseMove", "OnCanvasMove"], ["PreviewMouseLeftButtonUp", "OnCanvasUp"]]
                 this.ui.OnEvent("ImageWorkCanvas", spec[1], ObjBindMethod(this, spec[2]))
-            this.ui.OnEvent("ImageWidth", "LostFocus", ObjBindMethod(this, "OnResizeWidth"))
-            this.ui.OnEvent("ImageHeight", "LostFocus", ObjBindMethod(this, "OnResizeHeight"))
             if (this.kind == "editor") {
+                this.ui.OnEvent("ImageWidth", "LostFocus", ObjBindMethod(this, "OnResizeWidth"))
+                this.ui.OnEvent("ImageHeight", "LostFocus", ObjBindMethod(this, "OnResizeHeight"))
+                this.ui.OnEvent("ImageScale", "ValueChanged", ObjBindMethod(this, "OnScaleChanged"))
+                for name in ["ImageWidth", "ImageHeight"]
+                    this.ui.OnEvent(name, "TextChanged", ObjBindMethod(this, "QueueLivePreview"))
+                for name in ["ImageFromColor", "ImageToColor"]
+                    this.ui.OnEvent("BtnPick" name, "Click", ObjBindMethod(this, "ToggleColorPicker", name))
                 this.ui.OnEvent("ImageFlip", "SelectionChanged", ObjBindMethod(this, "QueueLivePreview"))
                 this.ui.OnEvent("ImageAngle", "ValueChanged", ObjBindMethod(this, "OnAngleChanged"))
                 this.ui.OnEvent("ImageAngleValue", "TextChanged", ObjBindMethod(this, "OnAngleTextChanged"))
@@ -536,11 +541,6 @@ class ToolImageGui {
                 this.ui.OnEvent("BtnAutoMatchBalanced", "Click", ObjBindMethod(this, "OnAutoMatchPoints", 1))
                 this.ui.OnEvent("BtnAutoMatchStrict", "Click", ObjBindMethod(this, "OnAutoMatchPoints", 2))
             }
-            this.ui.OnEvent("ImageScale", "ValueChanged", ObjBindMethod(this, "OnScaleChanged"))
-            for name in ["ImageWidth", "ImageHeight"]
-                this.ui.OnEvent(name, "TextChanged", ObjBindMethod(this, "QueueLivePreview"))
-            for name in ["ImageFromColor", "ImageToColor"]
-                this.ui.OnEvent("BtnPick" name, "Click", ObjBindMethod(this, "ToggleColorPicker", name))
         }
         if (this.OwnerHwnd && MainSoftData.IsModalSubGui) {
             try {
@@ -770,17 +770,15 @@ class ToolImageGui {
     }
 
     ResetLiveParameters() {
-        if (!this.IsEditor())
+        if (this.kind != "editor")
             return
         this._liveGuard := true
         try {
-            if (this.kind == "editor") {
-                if this.mode == "curve"
-                    this.DrawCurve(true)
-                this.ui.Update("ImageAngle", "Value", 0)
-                this.ui.Update("ImageAngleValue", "Text", "0")
-                this.ui.Update("ImageFlip", "SelectedIndex", 0)
-            }
+            if this.mode == "curve"
+                this.DrawCurve(true)
+            this.ui.Update("ImageAngle", "Value", 0)
+            this.ui.Update("ImageAngleValue", "Text", "0")
+            this.ui.Update("ImageFlip", "SelectedIndex", 0)
             this.ui.Update("ImageScale", "Value", 1)
             this.ui.Update("ImageScaleValue", "Text", "1×")
         } finally this._liveGuard := false
@@ -1155,8 +1153,10 @@ class ToolImageGui {
             return
         try {
             this.width := Gdip_GetImageWidth(bitmap), this.height := Gdip_GetImageHeight(bitmap)
-            this.ui.Update("ImageWidth", "Text", this.width)
-            this.ui.Update("ImageHeight", "Text", this.height)
+            if (this.kind == "editor") {
+                this.ui.Update("ImageWidth", "Text", this.width)
+                this.ui.Update("ImageHeight", "Text", this.height)
+            }
             this.ui.Update("TemplateSize", "Text", this.width " × " this.height " px")
             bytes := 0
             try bytes := FileGetSize(this.Current())

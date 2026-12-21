@@ -2,15 +2,12 @@
 #Include LegacyTextProcess.ahk
 
 TextOpsResolveSource(Data, tableItem, index) {
-    IsHas := TryGetTabVarValue(&SourceText, tableItem, index, Data.Name, false)
-    SourceText := IsHas ? SourceText : Data.Name
-    return SourceText
+    return ResolveInputText(Data, "Name", tableItem, index)
 }
 
 TextOpsSplit(Data, tableItem, index) {
     SourceText := TextOpsResolveSource(Data, tableItem, index)
-    IsHas := TryGetTabVarValue(&SplitArgs, tableItem, index, Data.ArgsName, false)
-    SplitArgs := IsHas ? SplitArgs : Data.ArgsName
+    SplitArgs := ResolveInputText(Data, "ArgsName", tableItem, index)
 
     if (Data.ArgsType == "内容分割")
         ResArr := StrSplit(SourceText, SplitArgs)
@@ -39,10 +36,8 @@ TextOpsSplit(Data, tableItem, index) {
 
 TextOpsReplace(Data, tableItem, index) {
     SourceText := TextOpsResolveSource(Data, tableItem, index)
-    IsHas := TryGetTabVarValue(&SearchText, tableItem, index, Data.Search, false)
-    SearchText := IsHas ? SearchText : Data.Search
-    IsHas := TryGetTabVarValue(&ReplaceText, tableItem, index, Data.Replace, false)
-    ReplaceText := IsHas ? ReplaceText : Data.Replace
+    SearchText := ResolveInputText(Data, "Search", tableItem, index)
+    ReplaceText := ResolveInputText(Data, "Replace", tableItem, index)
 
     if (Data.MatchType == "正则匹配") {
         try {
@@ -72,8 +67,7 @@ TextOpsExtract(Data, tableItem, index) {
         ResArr := TextGetChineseBlocks(SourceText)
     }
     else if (Data.ArgsType == "正则匹配") {
-        IsHas := TryGetTabVarValue(&Pattern, tableItem, index, Data.ArgsName, false)
-        Pattern := IsHas ? Pattern : Data.ArgsName
+        Pattern := ResolveInputText(Data, "ArgsName", tableItem, index)
         try {
             ResArr := TextGetByRegex(SourceText, Pattern)
         } catch as e {
@@ -112,9 +106,9 @@ TextOpsUsesArraySource(type, mode) => (type == "文本拼接" && mode == "数组
 TextOpsDefaultSource(type, mode := "") {
     switch type {
         case "文本拼接": return ""
-        case "JSON": return mode == "JSON转数组" ? "运行时剪切板" : "Arr"
-        case "时间戳处理": return "运行时时间戳"
-        default: return "运行时剪切板"
+        case "JSON": return mode == "JSON转数组" ? "{运行时剪切板}" : "Arr"
+        case "时间戳处理": return "{运行时时间戳}"
+        default: return "{运行时剪切板}"
     }
 }
 
@@ -141,7 +135,7 @@ TextOpsSeparatorChoices() {
     items := []
     for option in TextOpsSeparatorOptions()
         items.Push(GetLang(option[1]))
-    items.Push(GetBuiltinVarName("运行时剪切板", true))
+    items.Push("{" GetBuiltinVarName("运行时剪切板", true) "}")
     return items
 }
 
@@ -151,9 +145,8 @@ TextOpsSeparatorText(value, toDisplay := false) {
         if (value == option[2] || value == label)
             return toDisplay ? label : option[2]
     }
-    clipboard := GetBuiltinVarName("运行时剪切板", true)
-    if (GetBuiltinVarName(value) == "运行时剪切板")
-        return toDisplay ? clipboard : "运行时剪切板"
+    if (IsVariableReference(value, &name))
+        return "{" (toDisplay ? GetBuiltinVarName(name, true) : name) "}"
     return value
 }
 
@@ -394,7 +387,9 @@ TextOpsConcat(Data, tableItem, index) {
         if (!TryGetArrValue(&source, Data.Name))
             return
         separator := Data.ArgsName
-        if (separator == "运行时剪切板")
+        if (UsesExplicitVarRefs(Data, "ArgsName"))
+            separator := ResolveInputText(Data, "ArgsName", tableItem, index)
+        else if (separator == "运行时剪切板")
             TryGetVarValue(&separator, "运行时剪切板", false)
         result := ""
         loop source.Length {
@@ -406,12 +401,11 @@ TextOpsConcat(Data, tableItem, index) {
         return {names: [Data.SaveName], values: [result]}
     }
 
-    IsHas := TryGetTabVarValue(&ConcatArgs, tableItem, index, Data.ArgsName, false)
-    ConcatArgs := IsHas ? ConcatArgs : Data.ArgsName
-
-    ResultStr := ConcatArgs
+    ResultStr := Data.ArgsName
+    if (!UsesExplicitVarRefs(Data, "ArgsName") && !InStr(ResultStr, "{"))
+        TryGetTabVarValue(&ResultStr, tableItem, index, Data.ArgsName, false)
     GetSmartReplaceVarText(tableItem, index, &ResultStr)
-    
+
     if (Data.Name != "") {
         SourceText := TextOpsResolveSource(Data, tableItem, index)
         ResultStr := SourceText ResultStr

@@ -346,7 +346,7 @@ class TextOpsGui {
     _ProcessingModeText() => IsObject(this.ui) ? this.ui.Query("ArgsTypeCombo") : ""
 
     _SetArgsNameCombo(value) {
-        items := GetGuiVarArr(this._activeMode == "定长分割" ? "scalar" : "clipboard")
+        items := GetGuiVarReferences(this._activeMode == "定长分割" ? "scalar" : "clipboard")
         if (this._activeType == "文本分割" && this._activeMode == "内容分割") {
             for i, option in TextOpsSeparatorOptions()
                 items.InsertAt(i, GetLang(option[1]))
@@ -354,7 +354,7 @@ class TextOpsGui {
         } else if (value == "`t") {
             value := GetLang("制表符")
         }
-        this._SetCombo("ArgsNameCon", items, GetBuiltinVarName(value, true))
+        this._SetCombo("ArgsNameCon", items, VariableInputText(value, true))
     }
 
     Init(cmd) {
@@ -382,8 +382,8 @@ class TextOpsGui {
         this._SetCombo("ConcatArrayName", this.DLArrayArr, isArray ? this.Data.Name : "")
         this._SetCombo("ConcatSeparator", TextOpsSeparatorChoices(),
             isArray ? TextOpsSeparatorText(this.Data.ArgsName, true) : TextOpsDefaultArgs("文本拼接", "数组"))
-        this._SetCombo("SearchCon", GetGuiVarArr("text"), GetBuiltinVarName(this.Data.Search, true))
-        this._SetCombo("ReplaceCon", GetGuiVarArr("text"), GetBuiltinVarName(this.Data.Replace, true))
+        this._SetCombo("SearchCon", GetGuiVarReferences("text"), VariableInputText(this.Data.Search, true))
+        this._SetCombo("ReplaceCon", GetGuiVarReferences("text"), VariableInputText(this.Data.Replace, true))
         this._timestampParts := TextOpsTimestampFormatParts(this.Data)
         this._ShowTimestampParts()
         this._ComboPush("TimestampComponent", "SelectedIndex", TextOpsTimestampComponentIndex(this.Data.ArgsName))
@@ -579,8 +579,8 @@ class TextOpsGui {
             this._SetCombo("NameCon", this.DLArrayArr, value)
             return
         }
-        options := this._activeType == "时间戳处理" ? GetGuiVarArr("timeVars", "timestamp") : GetGuiVarArr("text")
-        this._SetCombo("NameCon", options, GetBuiltinVarName(value, true))
+        options := this._activeType == "时间戳处理" ? GetGuiVarReferences("timeVars", "timestamp") : GetGuiVarReferences("text")
+        this._SetCombo("NameCon", options, VariableInputText(value, true))
     }
 
     _RefreshTypeControls() {
@@ -749,7 +749,7 @@ class TextOpsGui {
     OnConcatEditAddName(state := "", ctrl := "", event := "") {
         if (!IsObject(this.ConcatEditGui) || this._concatEditClosed)
             return
-        varName := this.ConcatEditGui.Query("ConcatEditVariCombo")
+        varName := VariableSelectionName(this.ConcatEditGui.Query("ConcatEditVariCombo"))
         if (varName != "") {
             this.ConcatEditGui.Update("ConcatEditCon", "InsertText", varName)
             this.OnConcatEditChange()
@@ -759,7 +759,7 @@ class TextOpsGui {
     OnConcatEditAddValue(state := "", ctrl := "", event := "") {
         if (!IsObject(this.ConcatEditGui) || this._concatEditClosed)
             return
-        varName := this.ConcatEditGui.Query("ConcatEditVariCombo")
+        varName := VariableSelectionName(this.ConcatEditGui.Query("ConcatEditVariCombo"))
         if (varName != "") {
             arrMark := this.ConcatEditGui.Query("ConcatEditVarTypeCombo") == GetLang("变量") ? "" : "ε"
             this.ConcatEditGui.Update("ConcatEditCon", "InsertText", "{" arrMark varName "}")
@@ -868,9 +868,11 @@ class TextOpsGui {
             }
         } else {
             this.Data.ArgsType := GetLangKey(this._ProcessingModeText())
-            this.Data.Name := TextOpsUsesArraySource(this.Data.Type, this.Data.ArgsType)
-                ? Trim(this.ui.Query("NameCon")) : GetBuiltinVarName(this.ui.Query("NameCon"))
-            ArgsName := GetBuiltinVarName(this.ui.Query("ArgsNameCon"))
+            if (TextOpsUsesArraySource(this.Data.Type, this.Data.ArgsType))
+                this.Data.Name := Trim(this.ui.Query("NameCon"))
+            else
+                StoreVariableInput(this.Data, "Name", this.ui.Query("NameCon"))
+            ArgsName := VariableInputText(this.ui.Query("ArgsNameCon"))
             if (this.Data.Type == "文本分割" && this.Data.ArgsType == "内容分割")
                 ArgsName := TextOpsSeparatorText(ArgsName)
         }
@@ -883,9 +885,9 @@ class TextOpsGui {
             for part in this._timestampParts
                 this.Data.TimestampFormatParts.Push(part.Clone())
         }
-        this.Data.ArgsName := ArgsName
-        this.Data.Search := GetBuiltinVarName(this.ui.Query("SearchCon"))
-        this.Data.Replace := GetBuiltinVarName(this.ui.Query("ReplaceCon"))
+        StoreVariableInput(this.Data, "ArgsName", ArgsName)
+        StoreVariableInput(this.Data, "Search", this.ui.Query("SearchCon"))
+        StoreVariableInput(this.Data, "Replace", this.ui.Query("ReplaceCon"))
         if (this.Data.Type == "文本替换")
             this.Data.MatchType := this.Data.ArgsType
         this.Data.SaveType := TextOpsResultType(this.Data.Type, this.Data.ArgsType)

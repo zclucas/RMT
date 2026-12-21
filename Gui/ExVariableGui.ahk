@@ -361,7 +361,7 @@ class ExVariableGui {
         type := this._SelectedExtractSource()
         isWin := type == "窗口"
         for name in ExVariableGui.AreaFields {
-            items := GetGuiVarArr(GuiCoordinateCategory(name, !isWin))
+            items := VariableInputItems(GuiCoordinateCategory(name, !isWin))
             this._SetCombo(name, items, this.ui.Query(name))
         }
         this.ui.Update("WinInfoRow", "Visibility", isWin ? "Visible" : "Collapsed")
@@ -661,10 +661,10 @@ class ExVariableGui {
         this.Data.AllowLineBreaks := this.ui.Query("AllowLineBreaks") == "True"
         this.Data.ExtractType := this._SelectedExtractSource()
         this.Data.WinInfo := this.ui.Query("WinInfoCon")
-        this.Data.StartPosX := GetVarName(this.ui.Query("StartPosX"))
-        this.Data.StartPosY := GetVarName(this.ui.Query("StartPosY"))
-        this.Data.EndPosX := GetVarName(this.ui.Query("EndPosX"))
-        this.Data.EndPosY := GetVarName(this.ui.Query("EndPosY"))
+        this.Data.StartPosX := VariableInputText(this.ui.Query("StartPosX"))
+        this.Data.StartPosY := VariableInputText(this.ui.Query("StartPosY"))
+        this.Data.EndPosX := VariableInputText(this.ui.Query("EndPosX"))
+        this.Data.EndPosY := VariableInputText(this.ui.Query("EndPosY"))
         this.Data.SearchCount := this.ui.Query("SearchCountCombo") == GetLang("无限") ? -1 : this.ui.Query("SearchCountCombo")
         this.Data.SearchInterval := this.ui.Query("SearchIntervalCon")
         loop this.Data.ToggleArr.Length {

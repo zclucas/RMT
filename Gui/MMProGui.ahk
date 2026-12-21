@@ -380,13 +380,13 @@ class MMProGui {
         this._RefreshCoordinateItems(true)
         this.OnRefChange()
 
-        this._SetCombo("SpeedCon", GetGuiVarArr("scalar"), GetLang(this.Data.Speed))
+        this._SetCombo("SpeedCon", VariableInputItems("scalar"), GetLang(this.Data.Speed))
 
-        this._SetCombo("ClickCountCon", GetGuiVarArr("count"), GetLang(MMProClickCount(this.Data)))
-        this._SetCombo("ScrollCountCon", GetGuiVarArr("count"), GetLang(this.Data.HasOwnProp("ScrollCount") ? this.Data.ScrollCount : 1))
-        this._SetCombo("ScrollIntervalCon", GetGuiVarArr("scalar"), GetLang(this.Data.HasOwnProp("ScrollInterval") ? this.Data.ScrollInterval : 0))
-        this._SetCombo("ClickTimeCon", GetGuiVarArr("scalar"), GetLang(this.Data.HasOwnProp("ClickTime") ? this.Data.ClickTime : 50))
-        this._SetCombo("ClickIntervalCon", GetGuiVarArr("scalar"), GetLang(this.Data.HasOwnProp("ClickInterval") ? this.Data.ClickInterval : 0))
+        this._SetCombo("ClickCountCon", VariableInputItems("count"), GetLang(MMProClickCount(this.Data)))
+        this._SetCombo("ScrollCountCon", VariableInputItems("count"), GetLang(this.Data.HasOwnProp("ScrollCount") ? this.Data.ScrollCount : 1))
+        this._SetCombo("ScrollIntervalCon", VariableInputItems("scalar"), GetLang(this.Data.HasOwnProp("ScrollInterval") ? this.Data.ScrollInterval : 0))
+        this._SetCombo("ClickTimeCon", VariableInputItems("scalar"), GetLang(this.Data.HasOwnProp("ClickTime") ? this.Data.ClickTime : 50))
+        this._SetCombo("ClickIntervalCon", VariableInputItems("scalar"), GetLang(this.Data.HasOwnProp("ClickInterval") ? this.Data.ClickInterval : 0))
         this.ui.Update("LegacyScrollV", "Text", this.Data.HasOwnProp("ScrollV") ? this.Data.ScrollV : 1)
         this.ui.Update("LegacyScrollH", "Text", this.Data.HasOwnProp("ScrollH") ? this.Data.ScrollH : 0)
         this.OnTypeChange()
@@ -556,7 +556,7 @@ class MMProGui {
             return
         this._screenCoordinateItems := useScreen
         for name in ["PosVarX", "PosVarY", "EndPosVarX", "EndPosVarY"] {
-            items := GetGuiVarArr(GuiCoordinateCategory(name, useScreen))
+            items := VariableInputItems(GuiCoordinateCategory(name, useScreen))
             value := initial ? GetLang(this.Data.HasOwnProp(name) ? this.Data.%name% : 200) : this.ui.Query(name)
             this._SetCombo(name, items, value)
         }
@@ -669,25 +669,25 @@ class MMProGui {
     }
 
     SaveMMProData() {
-        this.Data.PosVarX := GetLangKey(this.ui.Query("PosVarX"))
-        this.Data.PosVarY := GetLangKey(this.ui.Query("PosVarY"))
-        this.Data.EndPosVarX := GetLangKey(this.ui.Query("EndPosVarX"))
-        this.Data.EndPosVarY := GetLangKey(this.ui.Query("EndPosVarY"))
+        this.Data.PosVarX := VariableInputText(this.ui.Query("PosVarX"))
+        this.Data.PosVarY := VariableInputText(this.ui.Query("PosVarY"))
+        this.Data.EndPosVarX := VariableInputText(this.ui.Query("EndPosVarX"))
+        this.Data.EndPosVarY := VariableInputText(this.ui.Query("EndPosVarY"))
         this.Data.MouseObject := this._ObjectValue()
-        this.Data.ClickCount := GetLangKey(this.ui.Query("ClickCountCon"))
-        this.Data.ScrollCount := GetLangKey(this.ui.Query("ScrollCountCon"))
-        this.Data.ScrollInterval := GetLangKey(this.ui.Query("ScrollIntervalCon"))
+        this.Data.ClickCount := VariableInputText(this.ui.Query("ClickCountCon"))
+        this.Data.ScrollCount := VariableInputText(this.ui.Query("ScrollCountCon"))
+        this.Data.ScrollInterval := VariableInputText(this.ui.Query("ScrollIntervalCon"))
         this.Data.ActionType := this._TypeValue()
         this.Data.MouseMoveMode := this._MoveMode()
         ; §20 坐标基准 + 窗口信息
         this.Data.OperationType := this._OperationType()
         this.Data.RefMode := this._RefMode()
-        this.Data.ClickTime := GetLangKey(this.ui.Query("ClickTimeCon"))
-        this.Data.ClickInterval := GetLangKey(this.ui.Query("ClickIntervalCon"))
+        this.Data.ClickTime := VariableInputText(this.ui.Query("ClickTimeCon"))
+        this.Data.ClickInterval := VariableInputText(this.ui.Query("ClickIntervalCon"))
         this.Data.ScrollV := this.ui.Query("LegacyScrollV")
         this.Data.ScrollH := this.ui.Query("LegacyScrollH")
         this.Data.WinInfo := GetLangKey(this.ui.Query("WinInfoCon"))
-        this.Data.Speed := GetLangKey(this.ui.Query("SpeedCon"))
+        this.Data.Speed := VariableInputText(this.ui.Query("SpeedCon"))
         SaveMacroCMDData(this.Data)
     }
 }

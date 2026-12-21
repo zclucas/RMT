@@ -408,7 +408,7 @@ class FileIOGui {
         }
         this._lastResultType := this.Data.SaveType
         this._autoRemark := ReadCommandAutoRemark(this.Data, this._GenerateRemark.Bind(this))
-        this.DLVarArr := GetGuiVarArr("count")
+        this.DLVarArr := VariableInputItems("count")
         this.DLArrayArr := GetArrayVariableNames()
 
         kind := this.Data.OperType
@@ -873,7 +873,7 @@ class FileIOGui {
     OnContentEditAddName(state := "", ctrl := "", event := "") {
         if (!IsObject(this.ContentEditGui) || this._contentEditClosed)
             return
-        varName := this.ContentEditGui.Query("ContentEditVariCombo")
+        varName := VariableSelectionName(this.ContentEditGui.Query("ContentEditVariCombo"))
         if (varName != "") {
             this.ContentEditGui.Update("ContentEditCon", "InsertText", varName)
             this.OnContentEditChange()
@@ -883,7 +883,7 @@ class FileIOGui {
     OnContentEditAddValue(state := "", ctrl := "", event := "") {
         if (!IsObject(this.ContentEditGui) || this._contentEditClosed)
             return
-        varName := this.ContentEditGui.Query("ContentEditVariCombo")
+        varName := VariableSelectionName(this.ContentEditGui.Query("ContentEditVariCombo"))
         if (varName != "") {
             arrMark := this.ContentEditGui.Query("ContentEditVarTypeCombo") == GetLang("变量") ? "" : "ε"
             this.ContentEditGui.Update("ContentEditCon", "InsertText", "{" arrMark varName "}")
@@ -998,12 +998,12 @@ class FileIOGui {
             for key, value in this.ReadMarkRule().OwnProps()
                 this.Data.%key% := value
         }
-        this.Data.TextRowVar := GetLangKey(this.ui.Query("TextRowCombo"))
+        this.Data.TextRowVar := VariableInputText(this.ui.Query("TextRowCombo"))
         this.Data.NameOrSerial := TranslateBuiltinVarReferences(this.ui.Query("NameOrSerialCon"))
-        this.Data.RowVar := GetLangKey(this.ui.Query("RowCombo"))
-        this.Data.ColVar := GetLangKey(this.ui.Query("ColCombo"))
-        this.Data.RowEndVar := GetLangKey(this.ui.Query("RowEndCombo"))
-        this.Data.ColEndVar := GetLangKey(this.ui.Query("ColEndCombo"))
+        this.Data.RowVar := VariableInputText(this.ui.Query("RowCombo"))
+        this.Data.ColVar := VariableInputText(this.ui.Query("ColCombo"))
+        this.Data.RowEndVar := VariableInputText(this.ui.Query("RowEndCombo"))
+        this.Data.ColEndVar := VariableInputText(this.ui.Query("ColEndCombo"))
 
         this.Data.Content := GetLangStr(this.ui.Query("ContentCon"), 2)
         this.Data.ArrName := this.ui.Query("WriteArrCombo")

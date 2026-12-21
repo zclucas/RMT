@@ -290,7 +290,7 @@ class ArrayGui {
         this.ui.Update("RemarkCon", "Text", cmdArr.Length >= 2 ? cmdArr[2] : "")
         this.Data := GetMacroCMDData(this.SerialStr)
         this._autoRemark := ReadCommandAutoRemark(this.Data, this._GenerateRemark.Bind(this))
-        this.DLVariableArr := GetGuiVarArr("all")
+        this.DLVariableArr := GetGuiVarReferences("all")
         this.DLArrayArr := GetArrayVariableNames()
 
         this._SetDDL("TypeCombo", GetLangArr(["创建", "克隆", "删除", "包含", "取值", "赋值", "插入", "追加", "移除", "移除最后", "反转", "长度"]), GetLang(this.Data.Type))
@@ -298,11 +298,11 @@ class ArrayGui {
         this._SetCombo("NameCon", this.DLArrayArr, this.Data.Name)
         useSubArray := this.Data.MainIndex != 0 && this.Data.MainIndex != ""
         this.ui.Update("UseSubArray", "IsChecked", useSubArray ? "True" : "False")
-        this._SetCombo("MainIndexCon", GetGuiVarArr("count"), useSubArray ? GetLang(this.Data.MainIndex) : "1")
+        this._SetCombo("MainIndexCon", VariableInputItems("count"), useSubArray ? GetLang(this.Data.MainIndex) : "1")
         this.ui.Update("InitArrCon", "Text", FormatArrayText(this.Data.InitArr))
-        this._SetCombo("ArgsIndexCon", GetGuiVarArr("count"), GetLang(this.Data.ArgsIndex))
+        this._SetCombo("ArgsIndexCon", VariableInputItems("count"), GetLang(this.Data.ArgsIndex))
         this._SetDDL("ArgsTypeCon", GetLangArr(["变量或值", "数组"]), GetLang(this.Data.ArgsType))
-        this._SetCombo("ArgsNameCon", this.DLVariableArr, GetLang(this.Data.ArgsName))
+        this._SetCombo("ArgsNameCon", this.Data.ArgsType == "数组" ? this.DLArrayArr : this.DLVariableArr, this.Data.ArgsType == "数组" ? this.Data.ArgsName : VariableInputText(this.Data.ArgsName, true))
         this._SetDDL("SaveTypeCon", GetLangArr(["变量", "数组"]), GetLang(this.Data.SaveType))
         this._SetCombo("SaveNameCon", GetGuiVarArr(), this.Data.SaveName)
     }
@@ -358,6 +358,8 @@ class ArrayGui {
         ArgsArr := IsArgsVar ? this.DLVariableArr : this.DLArrayArr
         ResArr := IsResVar ? GetGuiVarArr() : this.DLArrayArr
         curArgs := this.ui.Query("ArgsNameCon")
+        if (!IsArgsVar)
+            curArgs := VariableSelectionName(curArgs)
         curSave := this.ui.Query("SaveNameCon")
         this._SetCombo("ArgsNameCon", ArgsArr, curArgs)
         this._SetCombo("SaveNameCon", ResArr, curSave)
@@ -518,11 +520,14 @@ class ArrayGui {
         this.Data.Type := GetLangKey(this._ArrayActionText())
         this.Data.Name := this.ui.Query("NameCon")
         this.Data.InitArr := ParseArrayText(this.ui.Query("InitArrCon"))
-        subArrayIndex := this.ui.Query("UseSubArray") == "True" ? GetLangKey(this.ui.Query("MainIndexCon")) : 0
+        subArrayIndex := this.ui.Query("UseSubArray") == "True" ? VariableInputText(this.ui.Query("MainIndexCon")) : 0
         this.Data.MainIndex := subArrayIndex == "" ? 1 : subArrayIndex
-        this.Data.ArgsIndex := GetLangKey(this.ui.Query("ArgsIndexCon"))
+        this.Data.ArgsIndex := VariableInputText(this.ui.Query("ArgsIndexCon"))
         this.Data.ArgsType := GetLangKey(this.ui.Query("ArgsTypeCon"))
-        this.Data.ArgsName := GetLangKey(this.ui.Query("ArgsNameCon"))
+        if (this.Data.ArgsType == "数组")
+            this.Data.ArgsName := VariableSelectionName(this.ui.Query("ArgsNameCon"))
+        else
+            StoreVariableInput(this.Data, "ArgsName", this.ui.Query("ArgsNameCon"))
         this.Data.SaveType := GetLangKey(this.ui.Query("SaveTypeCon"))
         this.Data.SaveName := GetVarName(this.ui.Query("SaveNameCon"))
         RegisterArrayOutputName(this.Data)

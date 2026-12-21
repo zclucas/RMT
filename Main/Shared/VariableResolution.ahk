@@ -17,7 +17,9 @@ GetReplaceVarText(tableItem, tableIndex, text, variTip := true) {
     ResText := text
     ; 替换普通变量
     for index, value in matches {
-        hasValue := TryGetTabVarValue(&variValue, tableItem, tableIndex, value, variTip)
+        if (IsNumber(value))
+            continue
+        hasValue := TryGetTabVarValue(&variValue, tableItem, tableIndex, value, variTip, false)
         if (hasValue)
             ResText := StrReplace(ResText, "{" value "}", variValue)
     }
@@ -77,7 +79,7 @@ GetSmartReplaceVarText(tableItem, index, &text) {
         varValue := ""
 
         ; 直接使用 TryGetTabVarValue
-        if (TryGetTabVarValue(&varValue, tableItem, index, varName, true)) {
+        if (!IsNumber(varName) && TryGetTabVarValue(&varValue, tableItem, index, varName, true, false)) {
             result .= varValue
         } else {
             ; 非變量，原樣保留
@@ -94,7 +96,39 @@ GetSmartReplaceVarText(tableItem, index, &text) {
     text := result
 }
 
+; 新指令只按完整引用读取变量。旧指令仅对重新编辑过的混合输入字段启用新语义。
+UsesExplicitVarRefs(data, field) {
+    if (!IsObject(data) || !data.HasOwnProp("ExplicitVarRefs"))
+        return false
+    return data.ExplicitVarRefs == "*" || InStr("|" data.ExplicitVarRefs "|", "|" field "|")
+}
+
+; 纯数字不能是变量名。保留 {2}、正则量词和混合文本。
+IsVariableReference(value, &name) {
+    if (SubStr(value, 1, 1) != "{" || !RegExMatch(value, "^\{([^{}\r\n]+)\}\z", &ref) || IsNumber(ref[1]))
+        return false
+    name := GetBuiltinVarName(ref[1])
+    return true
+}
+
+ResolveInputText(data, field, tableItem, index) {
+    value := data.%field%
+    if (!UsesExplicitVarRefs(data, field)) {
+        ; 旧混合字段按裸名查值，不能让通用取值函数再次解析字面花括号。
+        if (SubStr(value, 1, 1) == "{")
+            return value
+        return TryGetTabVarValue(&resolved, tableItem, index, value, false) ? resolved : value
+    }
+    if (IsVariableReference(value, &name))
+        return TryGetTabVarValue(&resolved, tableItem, index, name, false, false) ? resolved : value
+    return value
+}
+
 TryGetVarValue(&Value, varName, variTip := true, tableVarMap := Map(), allowLiteral := true, reads := 0) {
+    if (allowLiteral && IsVariableReference(varName, &name)) {
+        varName := name
+        allowLiteral := false
+    }
     if (SubStr(varName, 1, 1) == "❖")
         varName := GetBuiltinVarName(varName)
     varName := LegacyRuntimeVarNames().Get(varName, varName)
@@ -330,6 +364,8 @@ GetBuiltinVarName(value, toDisplay := false) {
 GetVariableComboText(items, value) {
     display := GetBuiltinVarName(value, true)
     reference := TranslateBuiltinVarReferences(value, true)
+    if (items.HasOwnProp("AcceptBareName") && value != "" && !IsNumber(value) && !InStr(value, "{"))
+        reference := "{" display "}"
     for item in items {
         if (item == display)
             return display

@@ -208,7 +208,7 @@ InitializeWaitBaseline(tableItem, index, Data) {
             if (CmdEnumWait(Data.WaitType) == "等待按键松开")
                 WaitKeysMatch(tableItem, index, Data, true)
         case "等待文件变化":
-            WaitStateMap[key] := WaitFileStamp(WaitResolveText(tableItem, index, Data.Param1))
+            WaitStateMap[key] := WaitFileStamp(WaitResolveText(tableItem, index, Data.Param1, UsesExplicitVarRefs(Data, "Param1")))
     }
 }
 
@@ -261,12 +261,12 @@ WaitConditionMatches(tableItem, index, Data) {
                 return WinGetMinMax("ahk_id " hwndList[1]) == -1
             return false
         case "等待文件存在":
-            return WaitFileExists(WaitResolveText(tableItem, index, Data.Param1))
+            return WaitFileExists(WaitResolveText(tableItem, index, Data.Param1, UsesExplicitVarRefs(Data, "Param1")))
         case "等待文件删除":
-            path := WaitResolveText(tableItem, index, Data.Param1)
+            path := WaitResolveText(tableItem, index, Data.Param1, UsesExplicitVarRefs(Data, "Param1"))
             return path != "" && !WaitFileExists(path)
         case "等待文件变化":
-            return WaitChanged(key, WaitFileStamp(WaitResolveText(tableItem, index, Data.Param1)))
+            return WaitChanged(key, WaitFileStamp(WaitResolveText(tableItem, index, Data.Param1, UsesExplicitVarRefs(Data, "Param1"))))
     }
     return false
 }
@@ -292,13 +292,13 @@ WaitPlainChanged(key, cur) {
 
 ; ---------- 参数解析 ----------
 
-WaitResolveText(tableItem, index, raw) {
+WaitResolveText(tableItem, index, raw, explicit := false) {
     raw := String(raw)
     if (raw == "")
         return ""
     if (InStr(raw, "{"))
         return GetReplaceVarText(tableItem, index, raw)
-    if (IsNumber(raw))
+    if (explicit || IsNumber(raw))
         return raw
     if (TryGetTabVarValue(&v, tableItem, index, raw, false))
         return String(v)
@@ -557,7 +557,7 @@ WaitWindowMoved(key, winInfo) {
 ; ---------- 进程 / 文件 ----------
 
 WaitProcessMatches(tableItem, index, Data, expectedAlive) {
-    target := Trim(WaitResolveText(tableItem, index, Data.Param1))
+    target := Trim(WaitResolveText(tableItem, index, Data.Param1, UsesExplicitVarRefs(Data, "Param1")))
     if (target == "")
         return false
     if (Data.HasOwnProp("ProcessTargetType") && Data.ProcessTargetType == "PID") {

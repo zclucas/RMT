@@ -340,7 +340,7 @@ class SubMacroGui {
 
     static CountValue(text) {
         text := Trim(text)
-        return IsNumber(text) ? text : GetBuiltinVarName(text)
+        return IsNumber(text) ? text : VariableInputText(text)
     }
 
     static CallIndex(callKey) {
@@ -363,7 +363,7 @@ class SubMacroGui {
         this._newCommand := cmdArr.Length == 0
         this.Data.MacroType := SubMacroGui.CanonicalMacroType(this.Data.MacroType)
         this._autoRemark := ReadCommandAutoRemark(this.Data, this._GenerateRemark.Bind(this))
-        this.DLVariableArr := GetGuiVarArr("count")
+        this.DLVariableArr := VariableInputItems("count")
 
         this._groupIDs := SubMacroGui.GroupIDs()
         this._groupID := SubMacroGui.TargetGroup(this.Data.MacroType, this.Data.HasOwnProp("MacroSerial") ? this.Data.MacroSerial : "")

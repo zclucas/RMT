@@ -237,7 +237,7 @@ class OutputGui {
         this.ui.Update("RemarkCon", "Text", cmdArr.Length >= 2 ? cmdArr[2] : "")
         this.Data := GetMacroCMDData(this.SerialStr)
         this._autoRemark := ReadCommandAutoRemark(this.Data, GenerateCommandAutoRemark)
-        this.DLVariableArr := GetGuiVarArr("all")
+        this.DLVariableArr := GetGuiVarReferences("all")
         if (this.Data.VariableName == "")
             this.Data.VariableName := "Data"
 
@@ -268,8 +268,9 @@ class OutputGui {
         if (this.ui != ui || values.Count != 2)
             return
         IsResVar := values["VarTypeCombo"] == GetLang("变量")
-        DLArr := IsResVar ? GetGuiVarArr("all") : GetArrayVariableNames()
-        this._SetDDL("VariCombo", DLArr, values["VariCombo"])
+        DLArr := IsResVar ? GetGuiVarReferences("all") : GetArrayVariableNames()
+        selected := VariableSelectionName(values["VariCombo"])
+        this._SetDDL("VariCombo", DLArr, IsResVar && selected != "" ? "{" selected "}" : selected)
     }
 
     OnChangeOutputType(state := "", ctrl := "", event := "") {
@@ -286,7 +287,7 @@ class OutputGui {
         ui := this.ui
         values := ui.Query("TextCon", "VariCombo")
         if (this.ui == ui && values.Count == 2)
-            ui.Update("TextCon", "Text", values["TextCon"] . values["VariCombo"])
+            ui.Update("TextCon", "Text", values["TextCon"] . VariableSelectionName(values["VariCombo"]))
     }
 
     OnClickAddVarValueBtn(state, ctrl, event) {
@@ -294,7 +295,7 @@ class OutputGui {
         values := ui.Query("TextCon", "VarTypeCombo", "VariCombo")
         if (this.ui == ui && values.Count == 3) {
             ArraySymbol := values["VarTypeCombo"] == GetLang("变量") ? "" : "ε"
-            ui.Update("TextCon", "Text", values["TextCon"] . "{" ArraySymbol values["VariCombo"] "}")
+            ui.Update("TextCon", "Text", values["TextCon"] . "{" ArraySymbol VariableSelectionName(values["VariCombo"]) "}")
         }
     }
 

@@ -35,16 +35,16 @@ SearchAllExecute(tableItem, Data, index) {
 }
 
 SearchAllOnce(tableItem, Data, index) {
-    if (!TryGetTabVarValue(&x1, tableItem, index, Data.StartPosX)
-        || !TryGetTabVarValue(&y1, tableItem, index, Data.StartPosY)
-        || !TryGetTabVarValue(&x2, tableItem, index, Data.EndPosX)
-        || !TryGetTabVarValue(&y2, tableItem, index, Data.EndPosY))
+    if (!TryGetSearchCoordinate(&x1, tableItem, index, Data.StartPosX)
+        || !TryGetSearchCoordinate(&y1, tableItem, index, Data.StartPosY)
+        || !TryGetSearchCoordinate(&x2, tableItem, index, Data.EndPosX)
+        || !TryGetSearchCoordinate(&y2, tableItem, index, Data.EndPosY))
         throw Error("搜索：无法解析搜索范围")
     if (x2 <= x1 || y2 <= y1)
         throw Error("搜索：搜索范围必须大于零")
     kind := CmdEnumSearch(Data.SearchType)
     isWin := InStr(kind, "窗口") == 1
-    hwnds := isWin ? GetHwndList(ResolveBindWindow(tableItem, index, Data.WinInfo)) : [0]
+    hwnds := isWin ? GetHwndList(ResolveBindWindow(tableItem, index, Data.WinInfo), true, tableItem.Items[index].VariableMap) : [0]
     allPoints := []
     for hwnd in hwnds {
         WaitIfPaused(tableItem, index)
@@ -59,8 +59,7 @@ SearchAllOnce(tableItem, Data, index) {
 
 SearchAllInRegion(tableItem, Data, index, x1, y1, x2, y2, kind, hwnd) {
     if (kind == "屏幕文本" || kind == "窗口文本") {
-        text := Data.SearchText
-        TryGetTabVarValue(&text, tableItem, index, Data.SearchText, false)
+        text := ResolveInputText(Data, "SearchText", tableItem, index)
         if (text == "")
             throw Error("搜索：搜索文本不能为空")
         result := hwnd ? GetWinTextObjArr(hwnd, x1, y1, x2, y2, Data.OCRType, OcrEngineValue(Data)) : GetScreenTextObjArr(x1, y1, x2, y2, Data.OCRType, OcrEngineValue(Data))
@@ -71,10 +70,10 @@ SearchAllInRegion(tableItem, Data, index, x1, y1, x2, y2, kind, hwnd) {
         if (DllCall("RMT_OpenCV.dll\GetApiVersion", "Cdecl Int") < 13)
             throw Error("搜索：请更新 OpenCV 插件并重启软件")
         isColor := InStr(kind, "颜色") != 0
-        path := !isColor ? ResolveSearchImagePath(tableItem, index, Data.SearchImagePath) : ""
+        path := !isColor ? ResolveSearchImagePath(tableItem, index, Data.SearchImagePath, Data) : ""
         color := 0
         if (isColor) {
-            value := ResolveSearchColorHex(Data.SearchColor, tableItem, index)
+            value := ResolveSearchColorHex(Data.SearchColor, tableItem, index, Data)
             if (!RegExMatch(value, "i)^[0-9a-f]{6}$"))
                 throw Error("搜索：颜色应为六位十六进制值")
             color := Integer("0x" value)

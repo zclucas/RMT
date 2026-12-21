@@ -212,15 +212,15 @@ class OperationSubGui {
         combo := CmdEditorForm.Combo(parent, name, true)
         for value in options {
             ; 全角数字也可能是合法变量名，选择后优先保留引用。
-            if (this._IsNumericName(value))
-                this._numericNames[value] := true
+            if (this._IsNumericName(VariableSelectionName(value)))
+                this._numericNames[VariableSelectionName(value)] := true
             CmdEditorForm.ComboItem(combo, value)
         }
         return combo
     }
 
     _PointFields(page, prefix, labels) {
-        options := Map("X", GetGuiVarArr("x"), "Y", GetGuiVarArr("y"))
+        options := Map("X", GetGuiVarReferences("x"), "Y", GetGuiVarReferences("y"))
         for i, label in labels {
             row := this._Field(page, label).Cols("Auto", "*", "Auto", "*")
             for j, axis in ["X", "Y"] {
@@ -254,11 +254,7 @@ class OperationSubGui {
         this._PointFields(points, "Angle", ["起始点", "顶点", "终止点"])
         input := this._Field(page, "数值", "AngleValueRow", "Collapsed")
         ; 几何标量只列自定义变量。仅实际输入弧度时提供 π 的常用倍数。
-        options := GetGuiVarArr("scalar")
-        for i, option in options {
-            if (InStr(option, "π"))
-                options[i] := "{" option "}"
-        }
+        options := GetGuiVarReferences("scalar")
         this._VariableField(input, "AngleValue", options)
         this._VariableField(this._Field(page, "半径", "RadiusRow", "Collapsed"), "CircleRadius", options)
         options.Push(this._piValues*)
@@ -359,7 +355,7 @@ class OperationSubGui {
             CmdEditorForm.TextBox(clock, "ClockPart" i).Grid_Column(i * 2 - 2)
                 .Text("00").MaxLength(2).TextAlignment("Center").ToolTip(GetLang(label))
         }
-        stamps := GetGuiVarArr("timeVars", "timestamp")
+        stamps := GetGuiVarReferences("timeVars", "timestamp")
         first := this._Field(input, "时间戳", "StampRow", "Hidden")
         this._VariableField(first, "StampLeft", stamps).ToolTip(GetLang("填写毫秒时间戳或选择时间变量。"))
         op := CmdEditorForm.Combo(this._Field(page, "运算符"), "TimeOperator").SelectedIndex(0)
@@ -444,9 +440,7 @@ class OperationSubGui {
     }
 
     _RestoreOperand(value) {
-        name := Trim(value, "{}")
-        ; 没有出现在当前候选列表的变量也必须能原样保存。
-        return this._IsNumericName(name) ? value : name
+        return TranslateBuiltinVarReferences(value, true)
     }
 
     _Expression() {
@@ -522,7 +516,7 @@ class OperationSubGui {
     }
 
     Init(Index, ExpressStr) {
-        this.DLVariableArr := GetGuiVarArr("number")
+        this.DLVariableArr := GetGuiVarReferences("number")
         this.Index := Index
 
         ; 初始化变量列表下拉框（每次打开都重建，等价原生 Delete+Add+Text）
@@ -616,7 +610,7 @@ class OperationSubGui {
         VarName := this.ui.Query("OperaVariableCon")
         if (VarName != "") {
             currentExpr := this.ui.Query("ExpressionCon")
-            this.ui.Update("ExpressionCon", "Text", currentExpr "{" VarName "}")
+            this.ui.Update("ExpressionCon", "Text", currentExpr "{" VariableSelectionName(VarName) "}")
         }
     }
 

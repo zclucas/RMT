@@ -625,7 +625,7 @@ class MacroGraphGui {
                 val := "0"
         }
         d := this._ParseNodeCommand(this.cmdNodes[id].CurCMD)
-        d.%field% := val
+        d.%field% := (field == "time" || field == "time2" || IsDeltaMoveCmd(d.type)) ? VariableInputText(val) : val
         this.cmdNodes[id].CurCMD := this._SerializeNodeCommand(d)
         if (field == "count")
             this._RefreshKeyVisibility(id)
@@ -807,8 +807,8 @@ class MacroGraphGui {
             this.ui.Update("Title_" id, "Text", this._NodeTitleText(d))
             if (d.type == GetLang("间隔")) {
                 this.ui.Update("ITypeCmb_" id, "SelectedIndex", this._IntervalTypeIndex(d.itype))
-                this.ui.Update("Time_" id, "Text", d.time)
-                this.ui.Update("Time2_" id, "Text", d.time2)
+                this.ui.Update("Time_" id, "Text", VariableNumberText(d.time))
+                this.ui.Update("Time2_" id, "Text", VariableNumberText(d.time2))
                 this._RefreshIntervalVisibility(id)
             }
             else if (d.type == GetLang("按键")) {
@@ -835,16 +835,16 @@ class MacroGraphGui {
                 this._RefreshMoveVisibility(id)
             }
             else if (IsDeltaMoveCmd(d.type)) {
-                this.ui.Update("DPosX_" id, "Text", d.posx)
-                this.ui.Update("DPosY_" id, "Text", d.posy)
-                this.ui.Update("DCount_" id, "Text", d.HasOwnProp("count") && d.count != "" ? d.count : "1")
-                this.ui.Update("DInterval_" id, "Text", d.HasOwnProp("interval") && d.interval != "" ? d.interval : "0")
+                this.ui.Update("DPosX_" id, "Text", VariableNumberText(d.posx))
+                this.ui.Update("DPosY_" id, "Text", VariableNumberText(d.posy))
+                this.ui.Update("DCount_" id, "Text", VariableNumberText(d.HasOwnProp("count") && d.count != "" ? d.count : "1"))
+                this.ui.Update("DInterval_" id, "Text", VariableNumberText(d.HasOwnProp("interval") && d.interval != "" ? d.interval : "0"))
             }
             else if (IsMoveProCmd(d.type)) {
                 data := this._MMProData(id)
                 if (data != "") {
-                    this.ui.Update("MPPosX_" id, "Text", GetLang(data.PosVarX))
-                    this.ui.Update("MPPosY_" id, "Text", GetLang(data.PosVarY))
+                    this.ui.Update("MPPosX_" id, "Text", VariableNumberText(data.PosVarX))
+                    this.ui.Update("MPPosY_" id, "Text", VariableNumberText(data.PosVarY))
                     this.ui.Update("MPSpeed_" id, "Text", data.Speed)
                     this.ui.Update("MPActionCmb_" id, "SelectedIndex", this._MMProActionIndex(data.ActionType, data.MouseMoveMode))
                     this.ui.Update("MPModeCmb_" id, "SelectedIndex", this._MoveModeIndex(data.MouseMoveMode))
@@ -894,10 +894,10 @@ class MacroGraphGui {
             this._SetSearchImgDisplay(id, imgPath)
         else
             this.ui.Update("SImg_" id, "Text", imgPath != "" ? RegExReplace(imgPath, ".*\\", "") : GetLang("未设置"))
-        this.ui.Update("SStartX_" id, "Text", d.HasOwnProp("startPosX") ? d.startPosX : 0)
-        this.ui.Update("SStartY_" id, "Text", d.HasOwnProp("startPosY") ? d.startPosY : 0)
-        this.ui.Update("SEndX_" id, "Text", d.HasOwnProp("endPosX") ? d.endPosX : A_ScreenWidth)
-        this.ui.Update("SEndY_" id, "Text", d.HasOwnProp("endPosY") ? d.endPosY : A_ScreenHeight)
+        this.ui.Update("SStartX_" id, "Text", VariableNumberText(d.HasOwnProp("startPosX") ? d.startPosX : 0))
+        this.ui.Update("SStartY_" id, "Text", VariableNumberText(d.HasOwnProp("startPosY") ? d.startPosY : 0))
+        this.ui.Update("SEndX_" id, "Text", VariableNumberText(d.HasOwnProp("endPosX") ? d.endPosX : A_ScreenWidth))
+        this.ui.Update("SEndY_" id, "Text", VariableNumberText(d.HasOwnProp("endPosY") ? d.endPosY : A_ScreenHeight))
         ma := CmdEnumMouseAct(d.HasOwnProp("mouseAction") ? d.mouseAction : "移动至目标")
         maIdx := isPro ? (ma == "无动作" ? 0 : (ma == "移动至目标" ? 1 : 2)) : CmdEnumIndex(ma, CmdEnumMouseActNames())
         this.ui.Update("SActCmb_" id, "SelectedIndex", maIdx)

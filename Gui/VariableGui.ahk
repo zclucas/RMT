@@ -388,8 +388,8 @@ class VariableGui {
             batch.Push({ControlName: "OpType" i, PropertyName: "SelectedIndex", Value: String(this._UiOpIndex(i))})
             copyVal := this.Data.CopyVariableArr[i]
             this._BatchSetCombo(batch, "Copy" i, this.GetGuiVarArrByType(CmdEnumFromIndex(this._UiOpIndex(i), CmdEnumVariableNames())), TranslateBuiltinVarReferences(copyVal, true))
-            this._BatchSetCombo(batch, "Min" i, GetGuiVarArr("number"), GetLang(this.Data.MinVariableArr[i]))
-            this._BatchSetCombo(batch, "Max" i, GetGuiVarArr("number"), GetLang(this.Data.MaxVariableArr[i]))
+            this._BatchSetCombo(batch, "Min" i, VariableInputItems("number"), GetLang(this.Data.MinVariableArr[i]))
+            this._BatchSetCombo(batch, "Max" i, VariableInputItems("number"), GetLang(this.Data.MaxVariableArr[i]))
         }
         if (batch.Length)
             this.ui.BatchUpdate(batch)
@@ -454,9 +454,9 @@ class VariableGui {
             case "赋值":
                 return GetGuiVarReferences("all")
             case "系统":
-                return GetSystemVarArr()
+                return BuiltinInputItems(GetSystemVarArr())
             case "时间":
-                return GetTimeCategoryVarArr()
+                return BuiltinInputItems(GetTimeCategoryVarArr())
             case "随机数值", "删除":
                 return []
         }
@@ -733,9 +733,9 @@ class VariableGui {
             this.Data.VariableArr[i] := GetVarName(state["Var" i])
             this.Data.OperaTypeArr[i] := CmdEnumFromIndex(state["OpType" i ">SelectedIndex"], types)
             this.Data.CopyVariableArr[i] := this.Data.OperaTypeArr[i] == "赋值"
-                ? TranslateBuiltinVarReferences(state["Copy" i]) : GetLangKey(state["Copy" i])
-            this.Data.MinVariableArr[i] := GetLangKey(state["Min" i])
-            this.Data.MaxVariableArr[i] := GetLangKey(state["Max" i])
+                ? TranslateBuiltinVarReferences(state["Copy" i]) : GetBuiltinVarName(VariableSelectionName(state["Copy" i]))
+            this.Data.MinVariableArr[i] := VariableInputText(state["Min" i])
+            this.Data.MaxVariableArr[i] := VariableInputText(state["Max" i])
         }
         this._remarkText := state["RemarkCon"]
         return true

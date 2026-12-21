@@ -963,6 +963,7 @@ SearchImageDefaultType() {
 
 class SearchData {
     __New() {
+        this.ExplicitVarRefs := "*"
         this.SerialStr := ""
         this.SearchMode := 0
         this.AllSaveName := "Coords"
@@ -1404,6 +1405,7 @@ class TimeData {
 class WaitData {
     __New() {
         this.ConditionOperandsVersion := 1
+        this.ExplicitVarRefs := "*"
         this.SerialStr := ""
         ; WaitType 保存完整条件键。界面的等待对象由条件反查。
         this.WaitType := "等待时间"
@@ -1430,6 +1432,7 @@ class WaitData {
 
 class ArrayData {
     __New() {
+        this.ExplicitVarRefs := "*"
         this.SerialStr := ""
         this.IsIgnoreExist := 0
         this.Type := "创建"
@@ -1616,6 +1619,7 @@ class BrowserData {
 
 class TextOpsData {
     __New() {
+        this.ExplicitVarRefs := "*"
         this.SerialStr := ""
         this.Type := "文本拼接"
         this.Name := ""

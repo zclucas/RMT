@@ -9,14 +9,16 @@ SearchOnTrigger(tableItem, cmdStr, index) {
     return (res == false && res != "") ? [cmdStr] : ""
 }
 
-; 搜索图片路径解析：存在同名用户变量 → 用变量值；否则把配置文本当作路径
-ResolveSearchImagePath(tableItem, index, pathText) {
+; 新指令仅解析完整路径引用，旧配置保留裸变量名查找。
+ResolveSearchImagePath(tableItem, index, pathText, data := 0) {
     pathText := Trim(String(pathText))
     if (pathText == "")
         return ""
 
-    resolved := ""
-    if (TryGetUserDefinedVarValue(&resolved, tableItem, index, pathText))
+    if (IsVariableReference(pathText, &name)) {
+        if (TryGetUserDefinedVarValue(&resolved, tableItem, index, name))
+            pathText := Trim(String(resolved))
+    } else if (!UsesExplicitVarRefs(data, "SearchImagePath") && TryGetUserDefinedVarValue(&resolved, tableItem, index, pathText))
         pathText := Trim(String(resolved))
     return RmtPaths.Native(pathText)
 }
@@ -97,6 +99,8 @@ SearchTargetCopy(Data) {
         EndPosX:      ObjHasOwnProp(Data, "EndPosX") ? Data.EndPosX : A_ScreenWidth,
         EndPosY:      ObjHasOwnProp(Data, "EndPosY") ? Data.EndPosY : A_ScreenHeight
     }
+    if (Data.HasOwnProp("ExplicitVarRefs"))
+        t.ExplicitVarRefs := Data.ExplicitVarRefs
     return t
 }
 
@@ -179,11 +183,11 @@ SearchRoundOnce(tableItem, Data, index, targets, satisfyCount) {
     allResX := [], allResY := [], allResHwnd := [], allImagePath := [], allIsWin := []
     for ti, target in targets {
         ResXList := [], ResYList := [], ResHwndList := []
-        found := SearchOnceTarget(tableItem, Data, target, index, &ResXList, &ResYList, &ResHwndList)
+        found := SearchOnceTarget(tableItem, Data, target, index, &ResXList, &ResYList, &ResHwndList, &imagePath)
         if (found) {
             foundCount++
             isWin := CmdEnumSearch(target.SearchType) == "窗口图片" || CmdEnumSearch(target.SearchType) == "窗口颜色" || CmdEnumSearch(target.SearchType) == "窗口文本"
-            imgPath := CmdEnumSearch(target.SearchType) == "屏幕图片" ? target.SearchImagePath : ""
+            imgPath := CmdEnumSearch(target.SearchType) == "屏幕图片" ? imagePath : ""
             for j, rx in ResXList {
                 allResX.Push(rx)
                 allResY.Push(ResYList[j])
@@ -212,25 +216,31 @@ SearchRoundOnce(tableItem, Data, index, targets, satisfyCount) {
     return true
 }
 
+; 兼容手填坐标的首尾空格，先保留可能含空格的旧变量名。
+TryGetSearchCoordinate(&value, tableItem, index, input) {
+    name := Trim(input)
+    if (name != input && TryGetTabVarValue(&value, tableItem, index, input, false))
+        return true
+    if (IsVariableReference(name, &key))
+        return TryGetTabVarValue(&value, tableItem, index, Trim(key), true, false)
+    return TryGetTabVarValue(&value, tableItem, index, name)
+}
+
 ; 单目标搜索（§15.1 拆分：只搜索收集，不执行动作/TrueMacro）
-SearchOnceTarget(tableItem, Data, target, index, &ResXList, &ResYList, &ResHwndList) {
+SearchOnceTarget(tableItem, Data, target, index, &ResXList, &ResYList, &ResHwndList, &imagePath) {
     ; 获取坐标变量（目标各自独立）
-    HasX1 := TryGetTabVarValue(&X1, tableItem, index, target.StartPosX)
-    HasY1 := TryGetTabVarValue(&Y1, tableItem, index, target.StartPosY)
-    HasX2 := TryGetTabVarValue(&X2, tableItem, index, target.EndPosX)
-    HasY2 := TryGetTabVarValue(&Y2, tableItem, index, target.EndPosY)
+    HasX1 := TryGetSearchCoordinate(&X1, tableItem, index, target.StartPosX)
+    HasY1 := TryGetSearchCoordinate(&Y1, tableItem, index, target.StartPosY)
+    HasX2 := TryGetSearchCoordinate(&X2, tableItem, index, target.EndPosX)
+    HasY2 := TryGetSearchCoordinate(&Y2, tableItem, index, target.EndPosY)
     if (!HasX1 || !HasX2 || !HasY1 || !HasY2) {
         SearchDebugLog(Format("搜索坐标解析失败 startX={} startY={} endX={} endY={}"
             , target.StartPosX, target.StartPosY, target.EndPosX, target.EndPosY))
         return
     }
 
-    ; 处理搜索文本变量
-    Text := target.SearchText
-    TryGetTabVarValue(&Text, tableItem, index, target.SearchText, false)
-
-    ; 图片路径：若存在同名用户变量则用变量值，否则按文本路径使用（不做 {var} 优先替换，也不强制 FileExist）
-    ImagePath := ResolveSearchImagePath(tableItem, index, target.SearchImagePath)
+    Text := ResolveInputText(target, "SearchText", tableItem, index)
+    ImagePath := ResolveSearchImagePath(tableItem, index, target.SearchImagePath, target)
     SearchDebugLog(Format("搜索单次 type={} 范围=({},{})-({},{}) 图片={} 文本={}"
         , target.SearchType, X1, Y1, X2, Y2, ImagePath, Text))
 
@@ -273,7 +283,8 @@ DoSearch(Data, X1, Y1, X2, Y2, Text, ImagePath, &ResX, &ResY, &ResXList, &ResYLi
     isWin := searchType == "窗口图片" || searchType == "窗口颜色" || searchType == "窗口文本"
 
     if (isWin) {
-        hwndList := GetHwndList(ResolveBindWindow(tableItem, index, Data.WinInfo))   ; §22 绑定窗口替换
+        variables := IsObject(tableItem) && tableItem.Items.Has(index) ? tableItem.Items[index].VariableMap : Map()
+        hwndList := GetHwndList(ResolveBindWindow(tableItem, index, Data.WinInfo), true, variables)   ; §22 绑定窗口替换
     }
 
     if (searchType == "屏幕图片") {
@@ -424,16 +435,18 @@ SearchImage(Data, X1, Y1, X2, Y2, ImagePath, &ResX, &ResY) {
     }
 }
 
-ResolveSearchColorHex(value, tableItem, index) {
+ResolveSearchColorHex(value, tableItem, index, data := 0) {
     ; 先处理颜色字面值，避免变量解析把 0xRRGGBB 当成数值转成十进制。
     if (RegExMatch(Trim(String(value)), "i)^(?:#|0x)?[0-9a-f]{6}$"))
         return SearchColorHex(value)
     variables := IsObject(tableItem) && tableItem.Items.Has(index) ? tableItem.Items[index].VariableMap : Map()
+    if (UsesExplicitVarRefs(data, "SearchColor") && !IsVariableReference(value, &name))
+        return SearchColorHex(value)
     return SearchColorHex(TryGetVarValue(&resolved, value, false, variables) ? resolved : value)
 }
 
 SearchColor(Data, X1, Y1, X2, Y2, &ResX, &ResY, tableItem := "", index := 0) {
-    hex := ResolveSearchColorHex(Data.SearchColor, tableItem, index)
+    hex := ResolveSearchColorHex(Data.SearchColor, tableItem, index, Data)
     if (!RegExMatch(hex, "i)^[0-9a-f]{1,6}$"))
         return false
     color := Integer("0x" hex)
@@ -486,7 +499,7 @@ SearchWinImage(Data, hwndList, X1, Y1, X2, Y2, ImagePath, &ResXList, &ResYList, 
 
 SearchWinColor(Data, hwndList, X1, Y1, X2, Y2, &ResXList, &ResYList, &ResHwndList, tableItem := "", index := 0) {
     found := false
-    ColorStr := ResolveSearchColorHex(Data.SearchColor, tableItem, index)
+    ColorStr := ResolveSearchColorHex(Data.SearchColor, tableItem, index, Data)
     ResXList := [], ResYList := [], ResHwndList := []
     for i, hwnd in hwndList {
         ResX := 0, ResY := 0

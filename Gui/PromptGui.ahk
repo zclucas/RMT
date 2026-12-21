@@ -137,9 +137,9 @@ class PromptGui {
         for label in ["变量", "数组"]
             kind.Add("ComboBoxItem").Content(GetLang(label))
         names := CmdEditorForm.Combo(vars, "InsertValue").Grid_Column(1).SelectedIndex(0).Margin("8,0,0,0")
-        for name in GetGuiVarArr("all") {
+        for name in GetGuiVarReferences("all") {
             if (name != "")
-                names.Add("ComboBoxItem").Content(name)
+                CmdEditorForm.ComboItem(names, name)
         }
         CmdEditorForm.TextButton(vars, "AddName", "追加名").Grid_Column(2).Height(28).MinHeight(28).MinWidth(70).Margin("8,0,0,0")
         CmdEditorForm.TextButton(vars, "AddValue", "追加值").Grid_Column(3).Height(28).MinHeight(28).MinWidth(70).Margin("8,0,0,0")
@@ -185,7 +185,7 @@ class PromptGui {
                     : name == "Text" ? GetLangStr(this.data.Text, 1)
                     : field.kind == "macro" ? GetLangMacro(this.data.%name%, 1)
                     : field.kind == "name" ? TranslateBuiltinVarReferences(this.data.%name%, true)
-                    : name == "Param1" ? (this.data.Param2 == "时间戳" ? GetVariableComboText(GetGuiVarArr("timeVars", "timestamp"), this.data.Param1) : "")
+                    : name == "Param1" ? (this.data.Param2 == "时间戳" ? GetVariableComboText(VariableInputItems("timeVars", "timestamp"), this.data.Param1) : "")
                     : String(this.data.%name%))
         }
         for prefix in ["CountDownDuration", "CountDownClock"]
@@ -249,7 +249,7 @@ class PromptGui {
         if (kind == "tools")
             return target
         if (kind == "timestamp")
-            return this.AddEditableCombo(target, name, GetGuiVarArr("timeVars", "timestamp"))
+            return this.AddEditableCombo(target, name, VariableInputItems("timeVars", "timestamp"))
         if (kind == "name") {
             items := name == "PasteName" ? GetGuiVarReferences("customText") : GetGuiVarReferences("text")
             return this.AddEditableCombo(target, name, items).IsTextSearchEnabled("False")
@@ -365,7 +365,8 @@ class PromptGui {
             items := []
             Loop (i == 1 ? maxHour + 1 : 60)
                 items.Push(Format("{:02}", A_Index - 1))
-            for variable in GetGuiVarArr(["hour", "minute", "second"][i])
+            items.AcceptBareName := true
+            for variable in GetGuiVarReferences(["hour", "minute", "second"][i])
                 items.Push(variable)
             value := values[i]
             if (IsInteger(value))
@@ -510,7 +511,7 @@ class PromptGui {
     RefreshInsertNames(*) {
         if (!IsObject(this.ui) || !this.ui.wpfHwnd)
             return
-        names := this.ui.Query("InsertKind") == GetLang("数组") ? GetArrayVariableNames() : GetGuiVarArr("all")
+        names := this.ui.Query("InsertKind") == GetLang("数组") ? GetArrayVariableNames() : GetGuiVarReferences("all")
         changes := [{ControlName: "InsertValue", PropertyName: "ClearItems", Value: ""}]
         for name in names {
             if (name != "")
@@ -522,7 +523,7 @@ class PromptGui {
     }
 
     AppendSelection(asValue, *) {
-        name := this.ui.Query("InsertValue")
+        name := VariableSelectionName(this.ui.Query("InsertValue"))
         if (name == "")
             return
         if (asValue) {
@@ -715,14 +716,14 @@ class PromptGui {
 
     ReadCountDownTime(data, state) {
         if (data.Param2 == "时间戳") {
-            data.Param1 := GetVarName(data.Param1)
+            data.Param1 := VariableInputText(data.Param1)
             return
         }
         duration := data.Param2 == "时长"
         prefix := duration ? "CountDownDuration" : "CountDownClock"
         parts := []
         for part in ["Hour", "Min", "Sec"]
-            parts.Push(GetVarName(Trim(state.Get(prefix part, ""))))
+            parts.Push(VariableInputText(Trim(state.Get(prefix part, ""))))
         limits := duration ? [8760, 525600, 31536000] : [23, 59, 59]
         for i, value in parts {
             if (value == "")

@@ -209,13 +209,21 @@ RegisterArrayOutputVariable(Data) {
         MySoftData.GlobalVariMap[NewVarName] := true
 }
 
+TryGetArrayArgument(&value, data, tableItem, index) {
+    if (UsesExplicitVarRefs(data, "ArgsName") && !IsVariableReference(data.ArgsName, &name)) {
+        value := IsNumber(data.ArgsName) ? Number(data.ArgsName) : data.ArgsName
+        return true
+    }
+    return TryGetTabVarValue(&value, tableItem, index, data.ArgsName)
+}
+
 ArrayContainsValue(Data, tableItem, index) {
     SourceArr := ResolveCommandArray(Data, tableItem, index, true)
     if (SourceArr == "")
         return
 
     if (Data.ArgsType == "变量或值") {
-        isHas := TryGetTabVarValue(&Value, tableItem, index, Data.ArgsName, true)
+        isHas := TryGetArrayArgument(&Value, Data, tableItem, index)
         if (!isHas)
             return
 
@@ -298,7 +306,7 @@ ArraySetElement(Data, tableItem, index) {
     }
 
     if (Data.ArgsType == "变量或值") {
-        isHas := TryGetTabVarValue(&Value, tableItem, index, Data.ArgsName, true)
+        isHas := TryGetArrayArgument(&Value, Data, tableItem, index)
         if (!isHas)
             return
         MyModifyGlobalArray(Data.Name, subArrayIndex, SetIndex, 0, Value)
@@ -336,7 +344,7 @@ ArrayInsertElement(Data, tableItem, index) {
     }
 
     if (Data.ArgsType == "变量或值") {
-        isHas := TryGetTabVarValue(&Value, tableItem, index, Data.ArgsName, true)
+        isHas := TryGetArrayArgument(&Value, Data, tableItem, index)
         if (!isHas)
             return
         MyInsertGlobalArray(Data.Name, subArrayIndex, InsertIndex, 0, Value)
@@ -360,7 +368,7 @@ ArrayAppendElement(Data, tableItem, index) {
     PushIndex := 0  ; 由主进程按提交时的长度追加
     TryGetTabVarValue(&subArrayIndex, tableItem, index, Data.MainIndex, false)
     if (Data.ArgsType == "变量或值") {
-        isHas := TryGetTabVarValue(&Value, tableItem, index, Data.ArgsName, true)
+        isHas := TryGetArrayArgument(&Value, Data, tableItem, index)
         if (!isHas)
             return
         MyInsertGlobalArray(Data.Name, subArrayIndex, PushIndex, 0, Value)

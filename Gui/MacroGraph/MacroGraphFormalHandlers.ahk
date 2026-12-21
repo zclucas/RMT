@@ -187,16 +187,16 @@ class MacroGraphFormalHandlersMixin {
                 data.VariableArr[slot] := GetVarName(state[p "Name_" id])
             ot := CmdEnumOpera(data.OperaTypeArr[slot])
             if (ot == "系统" || ot == "时间") {
-                items := (ot == "系统") ? GetSystemVarArr() : GetTimeCategoryVarArr()
+                items := (ot == "系统") ? BuiltinInputItems(GetSystemVarArr()) : BuiltinInputItems(GetTimeCategoryVarArr())
                 if ((v := this._ComboLangKey(state, p (ot == "系统" ? "SysCmb_" : "TimeCmb_") id, items)) != "")
-                    data.CopyVariableArr[slot] := v
+                    data.CopyVariableArr[slot] := GetBuiltinVarName(VariableSelectionName(v))
             } else if (ot == "赋值" && state.Has(p "Copy_" id)) {
                 data.CopyVariableArr[slot] := TranslateBuiltinVarReferences(state[p "Copy_" id])
             }
             if (state.Has(p "Min_" id) && state[p "Min_" id] != "")
-                data.MinVariableArr[slot] := GetLangKey(state[p "Min_" id])
+                data.MinVariableArr[slot] := VariableInputText(state[p "Min_" id])
             if (state.Has(p "Max_" id) && state[p "Max_" id] != "")
-                data.MaxVariableArr[slot] := GetLangKey(state[p "Max_" id])
+                data.MaxVariableArr[slot] := VariableInputText(state[p "Max_" id])
         }
         SaveMacroCMDData(data)
         this._RefreshFormalVariableVisibility(id, state)
@@ -218,13 +218,13 @@ class MacroGraphFormalHandlersMixin {
         if (state.Has("ExWin_" id))
             data.WinInfo := state["ExWin_" id]
         if (state.Has("ExSX_" id) && state["ExSX_" id] != "")
-            data.StartPosX := GetVarName(state["ExSX_" id])
+            data.StartPosX := VariableInputText(state["ExSX_" id])
         if (state.Has("ExSY_" id) && state["ExSY_" id] != "")
-            data.StartPosY := GetVarName(state["ExSY_" id])
+            data.StartPosY := VariableInputText(state["ExSY_" id])
         if (state.Has("ExEX_" id) && state["ExEX_" id] != "")
-            data.EndPosX := GetVarName(state["ExEX_" id])
+            data.EndPosX := VariableInputText(state["ExEX_" id])
         if (state.Has("ExEY_" id) && state["ExEY_" id] != "")
-            data.EndPosY := GetVarName(state["ExEY_" id])
+            data.EndPosY := VariableInputText(state["ExEY_" id])
         if (state.Has("ExCnt_" id) && state["ExCnt_" id] != "")
             data.SearchCount := state["ExCnt_" id] == GetLang("无限") ? -1 : state["ExCnt_" id]
         if (state.Has("ExInt_" id))
@@ -241,7 +241,7 @@ class MacroGraphFormalHandlersMixin {
         if (ctrl == "ExTypeCmb_" id) {
             isScreen := data.ExtractType == "屏幕"
             for name in ["ExSX", "ExSY", "ExEX", "ExEY"] {
-                items := GetGuiVarArr(GuiCoordinateCategory(name, isScreen))
+                items := VariableInputItems(GuiCoordinateCategory(name, isScreen))
                 this._SetVariableComboItems(name "_" id, items)
             }
         }
@@ -629,15 +629,15 @@ class MacroGraphFormalHandlersMixin {
         if (state.Has("FIOEncCmb_" id) && state["FIOEncCmb_" id] != "")
             data.Encoding := GetLangKey(state["FIOEncCmb_" id])
         if (state.Has("FIORow_" id) && state["FIORow_" id] != "")
-            data.RowVar := GetVarName(state["FIORow_" id])
+            data.RowVar := VariableInputText(state["FIORow_" id])
         if (state.Has("FIOCol_" id) && state["FIOCol_" id] != "")
-            data.ColVar := GetVarName(state["FIOCol_" id])
+            data.ColVar := VariableInputText(state["FIOCol_" id])
         if (state.Has("FIORowEnd_" id) && state["FIORowEnd_" id] != "")
-            data.RowEndVar := GetVarName(state["FIORowEnd_" id])
+            data.RowEndVar := VariableInputText(state["FIORowEnd_" id])
         if (state.Has("FIOColEnd_" id))
-            data.ColEndVar := GetVarName(state["FIOColEnd_" id])
+            data.ColEndVar := VariableInputText(state["FIOColEnd_" id])
         if (state.Has("FIOTxtRow_" id) && state["FIOTxtRow_" id] != "")
-            data.TextRowVar := GetVarName(state["FIOTxtRow_" id])
+            data.TextRowVar := VariableInputText(state["FIOTxtRow_" id])
         if (state.Has("FIOContent_" id))
             data.Content := state["FIOContent_" id]
         if (state.Has("FIOArr_" id) && state["FIOArr_" id] != "")
@@ -758,17 +758,17 @@ class MacroGraphFormalHandlersMixin {
         } else if (state.Has(ctrl)) {
             val := state[ctrl]
             if (ctrl == "TxtName_" id && (val != "" || data.Type == "文本拼接")) {
-                newVal := TextOpsUsesArraySource(data.Type, data.ArgsType) ? Trim(val) : GetBuiltinVarName(Trim(val))
+                newVal := TextOpsUsesArraySource(data.Type, data.ArgsType) ? Trim(val) : VariableInputText(val)
                 if (data.Name != newVal)
-                    data.Name := newVal, hasChange := true
+                    StoreVariableInput(data, "Name", newVal), hasChange := true
             } else if (ctrl == "TxtArgsName_" id && (val != "" || data.Type == "文本拼接")) {
                 newVal := this._FormalTextOpsArgsText(data.Type, data.ArgsType, val)
                 if (data.ArgsName != newVal)
-                    data.ArgsName := newVal, hasChange := true
+                    StoreVariableInput(data, "ArgsName", newVal), hasChange := true
             } else if (ctrl == "TxtSearch_" id && data.Search != val) {
-                data.Search := val, hasChange := true
+                StoreVariableInput(data, "Search", val), hasChange := true
             } else if (ctrl == "TxtReplace_" id && data.Replace != val) {
-                data.Replace := val, hasChange := true
+                StoreVariableInput(data, "Replace", val), hasChange := true
             } else if (ctrl == "TxtSave_" id && val != "" && data.SaveName != (newVal := GetVarName(val))) {
                 data.SaveName := newVal, hasChange := true
             }
@@ -842,6 +842,8 @@ class MacroGraphFormalHandlersMixin {
         st := fixedSt != "" ? fixedSt : (live.st != "" ? live.st : (data.HasOwnProp("SaveType") ? data.SaveType : "变量"))
         ; 持久化布局相关字段
         data.Type := at
+        if (agt == "数组" && data.HasOwnProp("ArgsName"))
+            data.ArgsName := VariableSelectionName(data.ArgsName)
         data.ArgsType := agt
         data.SaveType := st
         f := this._ArrFlags(at)
@@ -869,12 +871,16 @@ class MacroGraphFormalHandlersMixin {
         else if (state.Has("ArrMain_" id) || ctrl == "ArrUseSub_" id) {
             ; 点击勾选框时事件可能只携带勾选状态。
             mi := state.Has("ArrMain_" id) ? state["ArrMain_" id] : this.ui.Query("ArrMain_" id)
-            data.MainIndex := mi == "" ? 1 : GetVarName(mi)
+            data.MainIndex := mi == "" ? 1 : VariableInputText(mi)
         }
         if (state.Has("ArrArgsIdx_" id) && state["ArrArgsIdx_" id] != "")
-            data.ArgsIndex := GetVarName(state["ArrArgsIdx_" id])
-        if (state.Has("ArrArgsName_" id) && state["ArrArgsName_" id] != "")
-            data.ArgsName := GetVarName(state["ArrArgsName_" id])
+            data.ArgsIndex := VariableInputText(state["ArrArgsIdx_" id])
+        if (state.Has("ArrArgsName_" id) && state["ArrArgsName_" id] != "") {
+            if (data.ArgsType == "数组")
+                data.ArgsName := VariableSelectionName(state["ArrArgsName_" id])
+            else
+                StoreVariableInput(data, "ArgsName", state["ArrArgsName_" id])
+        }
         if (state.Has("ArrSave_" id) && state["ArrSave_" id] != "")
             data.SaveName := GetVarName(state["ArrSave_" id])
         ; 忽略已存在：仅 创建 生效，其余强制 false
@@ -909,12 +915,12 @@ class MacroGraphFormalHandlersMixin {
         this.ui.Update("ArrSaveTypeCmb_" id, "SelectedIndex", this._IndexInLangArr(saveTypes, GetLang(effSt)))
         this.ui.Update("ArrSaveTypeCmb_" id, "IsEnabled", fixedSt != "" ? "False" : "True")
         ; 参数值列表（变量或值→变量列表；数组→数组列表）
-        argsNameList := (argsType == "数组") ? GetArrayVariableNames() : GetGuiVarArr("all")
+        argsNameList := (argsType == "数组") ? GetArrayVariableNames() : GetGuiVarReferences("all")
         this.ui.Update("ArrArgsName_" id, "ClearItems", "")
         for n in argsNameList
             this.ui.Update("ArrArgsName_" id, "AddItem", n)
         if (argsName != "")
-            this.ui.Update("ArrArgsName_" id, "Text", argsName)
+            this.ui.Update("ArrArgsName_" id, "Text", GetVariableComboText(argsNameList, argsName))
         ; 保存名列表（变量→变量列表；数组→数组列表）
         saveNameList := (effSt == "数组") ? GetArrayVariableNames() : GetGuiVarArr()
         this.ui.Update("ArrSave_" id, "ClearItems", "")
@@ -944,9 +950,9 @@ class MacroGraphFormalHandlersMixin {
         if (state.Has("BgmTime_" id) && state["BgmTime_" id] != "")
             data.ClickTime := state["BgmTime_" id]
         if (state.Has("BgmX_" id) && state["BgmX_" id] != "")
-            data.PosVarX := state["BgmX_" id]
+            data.PosVarX := VariableInputText(state["BgmX_" id])
         if (state.Has("BgmY_" id) && state["BgmY_" id] != "")
-            data.PosVarY := state["BgmY_" id]
+            data.PosVarY := VariableInputText(state["BgmY_" id])
         if (state.Has("BgmSV_" id))
             data.ScrollV := state["BgmSV_" id]
         if (state.Has("BgmSH_" id))
@@ -957,7 +963,7 @@ class MacroGraphFormalHandlersMixin {
         for prefix, field in Map("BgmSpeed_", "Speed", "BgmEndX_", "EndPosVarX", "BgmEndY_", "EndPosVarY") {
             this._PullEditTextIntoState(state, prefix id)
             if (state.Has(prefix id) && state[prefix id] != "")
-                data.%field% := GetLangKey(state[prefix id])
+                data.%field% := VariableInputText(state[prefix id])
         }
         if (data.MouseType == "光标")
             data.OperateType := "移动"
@@ -1085,17 +1091,17 @@ class MacroGraphFormalHandlersMixin {
         if (state.Has("WmWin_" id))
             data.SearchValue := state["WmWin_" id]
         if (state.Has("WmX_" id) && state["WmX_" id] != "")
-            data.PosX := GetVarName(state["WmX_" id])
+            data.PosX := VariableInputText(state["WmX_" id])
         if (state.Has("WmY_" id) && state["WmY_" id] != "")
-            data.PosY := GetVarName(state["WmY_" id])
+            data.PosY := VariableInputText(state["WmY_" id])
         if (state.Has("WmW_" id) && state["WmW_" id] != "")
-            data.Width := state["WmW_" id]
+            data.Width := VariableInputText(state["WmW_" id])
         if (state.Has("WmH_" id) && state["WmH_" id] != "")
-            data.Height := state["WmH_" id]
+            data.Height := VariableInputText(state["WmH_" id])
         if (state.Has("WmTitle_" id) && state["WmTitle_" id] != "")
             data.NewTitle := TranslateBuiltinVarReferences(state["WmTitle_" id])
         if (state.Has("WmTrans_" id) && state["WmTrans_" id] != "")
-            data.Transparency := state["WmTrans_" id]
+            data.Transparency := VariableInputText(state["WmTrans_" id])
         WindowEnsureResults(data)
         data.CloseProcess := this._FormalReadToggle(state, "WmCloseProcess_" id, data.CloseProcess)
         Loop 7 {
@@ -1420,13 +1426,13 @@ class MacroGraphFormalHandlersMixin {
     _FormalTextOpsSourceOptions(type, mode) {
         if (TextOpsUsesArraySource(type, mode))
             return GetArrayVariableNames()
-        return type == "时间戳处理" ? GetGuiVarArr("timeVars", "timestamp") : GetGuiVarArr("text")
+        return type == "时间戳处理" ? GetGuiVarReferences("timeVars", "timestamp") : GetGuiVarReferences("text")
     }
 
     _FormalTextOpsArgsOptions(type, mode) {
         if (type == "文本拼接" && mode == "数组")
             return TextOpsSeparatorChoices()
-        items := GetGuiVarArr(mode == "定长分割" ? "scalar" : "clipboard")
+        items := GetGuiVarReferences(mode == "定长分割" ? "scalar" : "clipboard")
         if (type == "文本分割" && mode == "内容分割") {
             for i, option in TextOpsSeparatorOptions()
                 items.InsertAt(i, GetLang(option[1]))
@@ -1439,7 +1445,7 @@ class MacroGraphFormalHandlersMixin {
             return mode == "数组" ? TextOpsSeparatorText(value, toDisplay) : value
         if (type == "文本分割" && mode == "内容分割")
             value := TextOpsSeparatorText(value, toDisplay)
-        return GetBuiltinVarName(value, toDisplay)
+        return VariableInputText(value, toDisplay)
     }
 
     _FormalTextOpsArgsLabel(type, mode) {
@@ -1456,13 +1462,15 @@ class MacroGraphFormalHandlersMixin {
         nameControl := "TxtName_" id
         argsControl := "TxtArgsName_" id
         this.ui.Update(nameControl, "ClearItems", "")
-        for option in this._FormalTextOpsSourceOptions(type, mode)
+        sourceItems := this._FormalTextOpsSourceOptions(type, mode)
+        for option in sourceItems
             this.ui.Update(nameControl, "AddItem", option)
-        this.ui.Update(nameControl, "Text", isArraySource ? source : GetBuiltinVarName(source, true))
+        this.ui.Update(nameControl, "Text", isArraySource ? source : GetVariableComboText(sourceItems, source))
         this.ui.Update(argsControl, "ClearItems", "")
-        for option in this._FormalTextOpsArgsOptions(type, mode)
+        argsItems := this._FormalTextOpsArgsOptions(type, mode)
+        for option in argsItems
             this.ui.Update(argsControl, "AddItem", option)
-        this.ui.Update(argsControl, "Text", this._FormalTextOpsArgsText(type, mode, args, true))
+        this.ui.Update(argsControl, "Text", GetVariableComboText(argsItems, this._FormalTextOpsArgsText(type, mode, args, true)))
     }
 
     ; 文本处理节点：编辑器确定后就地刷新内联控件值（避免整窗 _Render 闪烁）。
@@ -1717,7 +1725,7 @@ class MacroGraphFormalHandlersMixin {
                 state["LoopCount_" id] := cntTxt
         }
         if (state.Has("LoopCount_" id) && state["LoopCount_" id] != "")
-            data.LoopCount := (state["LoopCount_" id] == GetLang("无限")) ? -1 : GetVarName(state["LoopCount_" id])
+            data.LoopCount := (state["LoopCount_" id] == GetLang("无限")) ? -1 : VariableInputText(state["LoopCount_" id])
         if (state.Has("LoopCondiCmb_" id) && state["LoopCondiCmb_" id] != "")
             data.CondiType := GetLangKey(state["LoopCondiCmb_" id])
         if (state.Has("LoopLogicCmb_" id) && state["LoopLogicCmb_" id] != "")
@@ -1841,19 +1849,13 @@ class MacroGraphFormalHandlersMixin {
         this.ui.Update("BgmMouseCmb_" id, "SelectedIndex", CmdEnumIndex(mt, CmdEnumBGMouseNames()))
         this.ui.Update("BgmOpCmb_" id, "SelectedIndex", CmdEnumIndex(ot, CmdEnumBgOperNames()))
         this.ui.Update("BgmTime_" id, "Text", ctm)
-        this.ui.Update("BgmX_" id, "ClearItems", "")
-        for item in GetGuiVarArr("customX")
-            this.ui.Update("BgmX_" id, "AddItem", item)
-        this.ui.Update("BgmX_" id, "Text", GetLang(px))
-        this.ui.Update("BgmY_" id, "ClearItems", "")
-        for item in GetGuiVarArr("customY")
-            this.ui.Update("BgmY_" id, "AddItem", item)
-        this.ui.Update("BgmY_" id, "Text", GetLang(py))
+        this._SetVariableComboItems("BgmX_" id, VariableInputItems("customX"), VariableNumberText(px))
+        this._SetVariableComboItems("BgmY_" id, VariableInputItems("customY"), VariableNumberText(py))
         this.ui.Update("BgmSV_" id, "Text", sv)
         this.ui.Update("BgmSH_" id, "Text", sh)
         this.ui.Update("BgmMode_" id, "SelectedIndex", CmdEnumIndex(d.bgMoveMode, ["绝对移动", "相对移动"]))
         for prefix, field in Map("BgmSpeed_", "bgSpeed", "BgmEndX_", "bgEndPosVarX", "BgmEndY_", "bgEndPosVarY")
-            this.ui.Update(prefix id, "Text", GetLang(d.%field%))
+            this.ui.Update(prefix id, "Text", VariableNumberText(d.%field%))
         this._RefreshFormalBGMouseVisibility(id)
     }
 
@@ -1897,7 +1899,7 @@ class MacroGraphFormalHandlersMixin {
         this.ui.Update("WmYLabel_" id, "Text", GetLang(at == "相对移动" ? "偏移Y" : "坐标Y"))
         if (at == "移动窗口" || at == "相对移动" || at == "位置和宽高") {
             for axis in ["X", "Y"]
-                this._SetVariableComboItems("Wm" axis "_" id, at == "相对移动" ? GetGuiVarArr("scalar") : GetGuiVarArr(StrLower(axis)))
+                this._SetVariableComboItems("Wm" axis "_" id, at == "相对移动" ? VariableInputItems("scalar") : VariableInputItems(StrLower(axis)))
         }
         this.ui.Update("WmHint_" id, "Text", GetLang(WindowEditorHint(at)))
         if (!this.HasOwnProp("_wmResultArrayMode"))
@@ -1934,7 +1936,7 @@ class MacroGraphFormalHandlersMixin {
         actions := this._FormalWindowManageActions(id)
         at := d.HasOwnProp("wmActionType") ? d.wmActionType : "激活窗口"
         sv := d.HasOwnProp("wmSearchValue") ? d.wmSearchValue : ""
-        varList := GetGuiVarArr("scalar")
+        varList := VariableInputItems("scalar")
         actIdx := this._IndexInLangArr(actions, GetLang(WindowActionGroup(GetLangKey(at))))
         if (actIdx < 0)
             actIdx := this._IndexInLangArr(actions, WindowActionGroup(GetLangKey(at)))
@@ -2191,7 +2193,7 @@ class MacroGraphFormalHandlersMixin {
             kind := TimeNormWaitType(ObjHasOwnProp(data, "Param2") ? data.Param2 : "时长")
             if (kind == "时间戳") {
                 if (state.Has("CdVar_" id))
-                    data.Param1 := GetVarName(state["CdVar_" id])
+                    data.Param1 := VariableInputText(state["CdVar_" id])
             } else {
                 if (state.Has("CdHour_" id))
                     data.Hour := state["CdHour_" id]
@@ -2203,9 +2205,9 @@ class MacroGraphFormalHandlersMixin {
                     data.Seconds := Integer(data.Hour) * 3600 + Integer(data.Min) * 60 + Integer(data.Sec)
             }
             if (state.Has("CdPosX_" id))
-                data.PosX := GetVarName(state["CdPosX_" id])
+                data.PosX := VariableInputText(state["CdPosX_" id])
             if (state.Has("CdPosY_" id))
-                data.PosY := GetVarName(state["CdPosY_" id])
+                data.PosY := VariableInputText(state["CdPosY_" id])
             if (ObjHasOwnProp(data, "WaitEnd"))
                 data.WaitEnd := "不等待"
         }
@@ -2340,7 +2342,7 @@ class MacroGraphFormalHandlersMixin {
         cmpTypes := this._LoopCmpTypes()
         condiType := d.HasOwnProp("condiType") ? d.condiType : 1
         logicType := d.HasOwnProp("logicType") ? d.logicType : 1
-        this.ui.Update("LoopCount_" id, "Text", GetLang(this._LoopCountText(d)))
+        this.ui.Update("LoopCount_" id, "Text", GetVariableComboText(VariableInputItems("count"), this._LoopCountText(d)))
         this.ui.Update("LoopCondiCmb_" id, "SelectedIndex", CmdEnumIndex(condiType, CmdEnumCondiNames()))
         this.ui.Update("LoopLogicCmb_" id, "SelectedIndex", CmdEnumIndex(logicType, CmdEnumLogicNames()))
         loop 4 {
@@ -2419,8 +2421,8 @@ class MacroGraphFormalHandlersMixin {
         this.ui.Update("ArrInit_" id, "Text", initTxt)
         useSubArray := mi != 0 && mi != ""
         this.ui.Update("ArrUseSub_" id, "IsChecked", useSubArray ? "True" : "False")
-        this.ui.Update("ArrMain_" id, "Text", useSubArray ? GetLang(mi) : "1")
-        this.ui.Update("ArrArgsIdx_" id, "Text", GetLang(ai))
+        this.ui.Update("ArrMain_" id, "Text", useSubArray ? VariableNumberText(mi) : "1")
+        this.ui.Update("ArrArgsIdx_" id, "Text", VariableNumberText(ai))
         this.ui.Update("ArrArgsTypeCmb_" id, "SelectedIndex", this._IndexInLangArr(argsTypes, GetLang(agt)))
         ; 余下（保存类型固定/释放、参数值/保存名列表回填、各行显隐）统一交给 options 刷新
         this._RefreshArrayOptions(id, at, agt, st, agn, sn)
@@ -2468,7 +2470,7 @@ class MacroGraphFormalHandlersMixin {
         for macroType in macroTypes
             this.ui.Update("SubTypeCmb_" id, "AddXamlItem", SubMacroGui.ChoiceItem(macroType).ToString())
         this.ui.Update("SubTypeCmb_" id, "SelectedIndex", SubMacroGui.OptionIndex(macroTypes, mt))
-        this.ui.Update("SubIns_" id, "Text", GetVariableComboText(GetGuiVarArr("count"), ins))
+        this.ui.Update("SubIns_" id, "Text", GetVariableComboText(VariableInputItems("count"), ins))
         target := this._FormalSubMacroTargets(id, mt, d.HasOwnProp("macroSerial") ? d.macroSerial : "", groupID)
         this.ui.Update("SubGroupCmb_" id, "ClearItems", "")
         for gid in target.Groups
@@ -2481,7 +2483,7 @@ class MacroGraphFormalHandlersMixin {
     _RefreshVariableInline(id, d) {
         ign := d.HasOwnProp("isIgnoreExist") ? d.isIgnoreExist : 0
         this.ui.Update("VarIgn_" id, "IsChecked", (ign == 1 || ign == "1") ? "True" : "False")
-        sysItems := GetSystemVarArr()
+        sysItems := BuiltinInputItems(GetSystemVarArr())
         loop 4 {
             slot := A_Index
             p := "VarS" slot
@@ -2496,10 +2498,10 @@ class MacroGraphFormalHandlersMixin {
             this.ui.Update(p "OpCmb_" id, "SelectedIndex", CmdEnumIndex(CmdEnumOpera(ot), CmdEnumVariableNames()))
             this.ui.Update(p "Name_" id, "Text", GetLang(vn))
             this.ui.Update(p "Copy_" id, "Text", TranslateBuiltinVarReferences(cv, true))
-            this.ui.Update(p "Min_" id, "Text", GetLang(minv))
-            this.ui.Update(p "Max_" id, "Text", GetLang(maxv))
+            this.ui.Update(p "Min_" id, "Text", VariableNumberText(minv))
+            this.ui.Update(p "Max_" id, "Text", VariableNumberText(maxv))
             this.ui.Update(p "SysCmb_" id, "SelectedIndex", this._IndexInLangArr(sysItems, GetLang(cv)))
-            this.ui.Update(p "TimeCmb_" id, "SelectedIndex", this._IndexInLangArr(GetTimeCategoryVarArr(), GetLang(cv)))
+            this.ui.Update(p "TimeCmb_" id, "SelectedIndex", this._IndexInLangArr(BuiltinInputItems(GetTimeCategoryVarArr()), GetLang(cv)))
         }
         this._RefreshFormalVariableVisibility(id)
         this._RefreshVariableSummary(id)

@@ -386,7 +386,14 @@ class SearchComboGui {
         fs := XAMLHost.FontSize()
         xaml := '<ListBoxItem ' ns ' Tag="' n '">'
             . '<ListBoxItem.Resources><Style x:Key="ColorMatchSwitch" TargetType="CheckBox"><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="50"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Border x:Name="Track" Width="42" Height="24" CornerRadius="12" Background="{DynamicResource ControlBorder}" BorderBrush="{DynamicResource OutlineStroke}" BorderThickness="1"><Grid><TextBlock x:Name="OffGlyph" Text="×" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextSub}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,7,1"/><Ellipse x:Name="Thumb" Width="18" Height="18" Fill="{DynamicResource ControlBg}" HorizontalAlignment="Left" Margin="2"/></Grid></Border><ContentPresenter Grid.Column="1" VerticalAlignment="Center"/></Grid><ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="Track" Property="Background" Value="{DynamicResource ActionBg}"/><Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/><Setter TargetName="OffGlyph" Property="Visibility" Value="Collapsed"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style></ListBoxItem.Resources>'
-            . '<Border Margin="0,1,0,1" Padding="8,6,8,6" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1" CornerRadius="4" Background="Transparent">'
+            . '<Border Margin="0,1,0,1" Padding="8,6,8,6" BorderThickness="1" CornerRadius="4">'
+            . '<Border.Style><Style TargetType="Border">'
+            . '<Setter Property="Background" Value="Transparent"/>'
+            . '<Setter Property="BorderBrush" Value="{DynamicResource InputStroke}"/>'
+            . '<Style.Triggers><DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType={x:Type ListBoxItem}}}" Value="True">'
+            . '<Setter Property="Background" Value="{DynamicResource TabSelBg}"/>'
+            . '<Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>'
+            . '</DataTrigger></Style.Triggers></Style></Border.Style>'
             . '<Grid>'
             . '<Grid>'
             . '<Grid.RowDefinitions>'
@@ -543,11 +550,12 @@ class SearchComboGui {
             batch.Push({ControlName: "TargetList", PropertyName: "AddXamlItem", Value: this._TargetCardXml(A_Index, this.TargetList[A_Index])})
         batch.Push({ControlName: "TargetList", PropertyName: "AddXamlItem", Value: this._AddTargetItemXml()})
         this.ui.BatchUpdate(batch)
+        ; 先填值再绑定，避免初始化触发类型和图片路径的变更回调。
+        loop this.TargetList.Length
+            this._FillTargetCard(A_Index)
         loop this.TargetList.Length
             this._BindTargetCard(A_Index)
         this._Bind("BtnAddTarget", "Click", ObjBindMethod(this, "OnAddTarget"))
-        loop this.TargetList.Length
-            this._FillTargetCard(A_Index)
         this.ui.Update("TargetList", "SelectedIndex", String(this.CurTarget - 1))
         this._ApplyAreaPreviewChrome()
     }
@@ -611,6 +619,7 @@ class SearchComboGui {
     OnEditSearchText(n, *) {
         if (!IsObject(this.ui) || n < 1 || n > this.TargetList.Length)
             return
+        this._SelectTarget(n)
         this._CloseTextBuilder()
         owner := this.ui
         builder := this._textBuilder := CharVarEditGui()
@@ -636,6 +645,7 @@ class SearchComboGui {
             try WinActivate("ahk_id " this.ImageProcessGui.ui.wpfHwnd)
             return
         }
+        this._SelectTarget(n)
         path := String(this.ui.Query(this._TN(n, "ImagePath")))
         if (!FileExist(path))
             path := ""
@@ -652,7 +662,7 @@ class SearchComboGui {
         if (this._closed || !IsObject(this.ui) || windowToken != this._windowToken
             || n > this.TargetList.Length || this.TargetList[n] != target)
             return
-        target.SearchImagePath := path
+        StoreVariableInput(target, "SearchImagePath", path)
         target.MultiPointData := IsObject(points) ? points.Clone() : []
         target.MultiPointSeedData := IsObject(seeds) ? seeds.Clone() : []
         target.SuperMultiPointSeedData := IsObject(superSeeds) ? superSeeds.Clone() : []
@@ -676,25 +686,24 @@ class SearchComboGui {
         if (!IsObject(this.ui) || n > this.TargetList.Length)
             return
         t := this.TargetList[n]
-        this.ui.Update(this._TN(n, "Type"), "SelectedIndex", String(Mod(CmdEnumIndex(t.SearchType ? t.SearchType : "屏幕图片", CmdEnumSearchNames()), 3)))
+        ; 重建时直接使用保存的值，避免逐卡同步查询刚写入的控件。
+        kind := Mod(CmdEnumIndex(t.SearchType ? t.SearchType : "屏幕图片", CmdEnumSearchNames()), 3)
+        this.ui.Update(this._TN(n, "Type"), "SelectedIndex", String(kind))
         this.ui.Update(this._TN(n, "Remark"), "Text", ObjHasOwnProp(t, "Remark") ? t.Remark : "")
-        this.ui.Update(this._TN(n, "StartPosX"), "Text", GetLang(t.StartPosX))
-        this.ui.Update(this._TN(n, "StartPosY"), "Text", GetLang(t.StartPosY))
-        this.ui.Update(this._TN(n, "EndPosX"), "Text", GetLang(t.EndPosX))
-        this.ui.Update(this._TN(n, "EndPosY"), "Text", GetLang(t.EndPosY))
+        this._SetTargetCoordinates(n, t)
         this._SyncProcessBtn(n)
         this._SetImage(n, t.SearchImagePath)
-        this._SetCombo(this._TN(n, "ImagePath"), GetGuiVarArr("customText"), t.SearchImagePath)
-        this._SetCombo(this._TN(n, "Color"), GetGuiVarArr("color"), GetBuiltinVarName(t.SearchColor, true))
+        this._SetCombo(this._TN(n, "ImagePath"), GetGuiVarReferences("customText"), VariableInputText(t.SearchImagePath, true))
+        this._SetCombo(this._TN(n, "Color"), GetGuiVarReferences("color"), VariableInputText(t.SearchColor, true))
         hex := SearchColorHex(t.SearchColor)
         isHex := RegExMatch(hex, "i)^[0-9a-f]{6}$")
         this.ui.Update(this._TN(n, "ColorTip"), "Visibility", isHex ? "Visible" : "Collapsed")
         if (isHex)
             this.ui.Update(this._TN(n, "ColorTip"), "Background", "#" hex)
-        this._SetCombo(this._TN(n, "Text"), GetGuiVarArr("text"), GetBuiltinVarName(t.SearchText, true))
+        this._SetCombo(this._TN(n, "Text"), GetGuiVarReferences("text"), VariableInputText(t.SearchText, true))
         this.ui.Update(this._TN(n, "Similar"), "Text", t.Similar)
         this.ui.Update(this._TN(n, "ColorMatch"), "IsChecked", SearchColorMatchOn(t) ? "True" : "False")
-        this.OnTargetTypeChanged(n)
+        this._ApplyTargetKind(n, kind)
     }
 
     ; 当前选中目标
@@ -702,6 +711,14 @@ class SearchComboGui {
         if (this.CurTarget < 1 || this.CurTarget > this.TargetList.Length)
             this.CurTarget := 1
         return this.CurTarget
+    }
+
+    ; 卡片内的按钮会截获点击，主动同步列表高亮和标题栏操作目标。
+    _SelectTarget(n) {
+        if (this.CurTarget == n)
+            return
+        this.CurTarget := n
+        this.ui.Update("TargetList", "SelectedIndex", String(n - 1))
     }
 
     OnTargetSelected(state := "", ctrl := "", event := "") {
@@ -752,6 +769,8 @@ class SearchComboGui {
             StartPosX: last.StartPosX, StartPosY: last.StartPosY,
             EndPosX: last.EndPosX, EndPosY: last.EndPosY
         }
+        if (last.HasOwnProp("ExplicitVarRefs"))
+            t.ExplicitVarRefs := last.ExplicitVarRefs
         this.TargetList.Push(t)
         this.CurTarget := this.TargetList.Length
         this._RebuildTargetList()
@@ -769,7 +788,9 @@ class SearchComboGui {
         this.SaveSearchData()
         this.TargetList := this.Data.SearchTargetArr
         this.TargetList.RemoveAt(n)
-        if (this.CurTarget > this.TargetList.Length)
+        if (n < this.CurTarget)
+            this.CurTarget -= 1
+        else if (this.CurTarget > this.TargetList.Length)
             this.CurTarget := this.TargetList.Length
         this._RebuildTargetList()
     }
@@ -795,17 +816,29 @@ class SearchComboGui {
     OnTargetTypeChanged(n, state := "", ctrl := "", event := "") {
         if (!IsObject(this.ui) || n > this.TargetList.Length)
             return
-        ui := this.ui
-        curType := this._TargetType(n)
-        isImage := curType == "屏幕图片" || curType == "窗口图片"
-        isColor := curType == "屏幕颜色" || curType == "窗口颜色"
-        isText := curType == "屏幕文本" || curType == "窗口文本"
-        isWin := curType == "窗口图片" || curType == "窗口颜色" || curType == "窗口文本"
+        this._ApplyTargetKind(n, this._TargetKind(n))
+        if (n == this.CurTarget)
+            this.RefreshPreviewArea()
+    }
+
+    _SetTargetCoordinates(n, target := "") {
         tn := this._TN(n, "")
-        for field in ["StartPosX", "StartPosY", "EndPosX", "EndPosY"] {
-            items := GetGuiVarArr(GuiCoordinateCategory(field, !isWin))
-            this._SetCombo(tn field, items, ui.Query(tn field))
+        fields := ["StartPosX", "StartPosY", "EndPosX", "EndPosY"]
+        if !IsObject(target)
+            values := this.ui.Query(tn "StartPosX", tn "StartPosY", tn "EndPosX", tn "EndPosY")
+        for field in fields {
+            items := GetGuiVarReferences(GuiCoordinateCategory(field, !this.SearchInWindow))
+            value := IsObject(target) ? VariableNumberText(target.%field%) : values[tn field]
+            this._SetCombo(tn field, items, value)
         }
+    }
+
+    _ApplyTargetKind(n, kind) {
+        ui := this.ui
+        tn := this._TN(n, "")
+        isImage := kind == 0
+        isColor := kind == 1
+        isText := kind == 2
         ui.Update(tn "ImagePathTip", "Visibility", isImage ? "Visible" : "Hidden")
         ui.Update(tn "ImagePathRow", "Visibility", isImage ? "Visible" : "Hidden")
         ui.Update(tn "ImagePreviewHost", "Visibility", isImage ? "Visible" : "Hidden")
@@ -817,17 +850,20 @@ class SearchComboGui {
         ui.Update(tn "SimilarRow", "Visibility", isText ? "Hidden" : "Visible")
         ui.Update(tn "Similar", "Visibility", isText ? "Hidden" : "Visible")
         ui.Update(tn "ColorMatchHost", "Visibility", isImage && SearchImageDefaultType() == 1 ? "Visible" : "Collapsed")
-        if (n == this.CurTarget)
-            this.RefreshPreviewArea()
     }
 
-    _TargetType(n) {
+    _TargetType(n, values := "") {
         if (!IsObject(this.ui))
             return "屏幕图片"
-        v := this.ui.Query(this._TN(n, "Type") ">SelectedIndex")
+        return CmdEnumFromIndex(this._TargetKind(n, values) + (this.SearchInWindow ? 3 : 0), CmdEnumSearchNames())
+    }
+
+    _TargetKind(n, values := "") {
+        key := this._TN(n, "Type") ">SelectedIndex"
+        v := IsObject(values) ? values[key] : this.ui.Query(key)
         if (!IsNumber(v) || v < 0 || v > 2)
             v := n <= this.TargetList.Length ? Mod(CmdEnumIndex(this.TargetList[n].SearchType, CmdEnumSearchNames()), 3) : 0
-        return CmdEnumFromIndex(v + (this.SearchInWindow ? 3 : 0), CmdEnumSearchNames())
+        return v
     }
 
     OnSearchLocationChanged(*) {
@@ -841,7 +877,7 @@ class SearchComboGui {
         this.StopPreviewFollow()
         this.HidePreviewRect()
         loop this.TargetList.Length
-            this.OnTargetTypeChanged(A_Index)
+            this._SetTargetCoordinates(A_Index)
     }
 
     OnSharedWindowChanged(*) {
@@ -1079,7 +1115,7 @@ class SearchComboGui {
     }
 
     OnClickSetPicBtn(n, *) {
-        this.CurTarget := n
+        this._SelectTarget(n)
         tn := this._TN(n, "")
         curPath := this.ui.Query(tn "ImagePath")
         path := FileSelect(1, curPath, GetLang("选择图片"), "Image Files (*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp)")
@@ -1092,19 +1128,19 @@ class SearchComboGui {
     OnProcessImageSelected(n, path) {
         if (!IsObject(this.ui) || n < 1 || n > this.TargetList.Length)
             return
-        this.CurTarget := n
+        this._SelectTarget(n)
         this._ResetTargetProcess(n)
         this._SetImage(n, path)
-        this.TargetList[n].SearchImagePath := path
+        StoreVariableInput(this.TargetList[n], "SearchImagePath", path)
         try this.ui.Update(this._TN(n, "ImagePath"), "Text", path)
     }
 
     OnClickClearPicBtn(n, *) {
         if (!IsObject(this.ui) || n < 1 || n > this.TargetList.Length)
             return
-        this.CurTarget := n
+        this._SelectTarget(n)
         this._ResetTargetProcess(n)
-        this.TargetList[n].SearchImagePath := ""
+        StoreVariableInput(this.TargetList[n], "SearchImagePath", "")
         this.ui.Update(this._TN(n, "ImagePath"), "Text", "")
         this._SetImage(n, "")
     }
@@ -1118,12 +1154,12 @@ class SearchComboGui {
         if (path == oldPath)
             return
         this._ResetTargetProcess(n)
-        t.SearchImagePath := path
+        StoreVariableInput(t, "SearchImagePath", path)
         this._SetImage(n, path != "" && FileExist(path) ? path : "")
     }
 
     OnScreenShotBtnClick(n, *) {
-        this.CurTarget := n
+        this._SelectTarget(n)
         if (RunScreenCapture(this.CheckClipboardAction)) {
             TogGetSelectArea(true, this.OnGetArea.Bind(this))
         } else {
@@ -1146,7 +1182,7 @@ class SearchComboGui {
                 return
             this._ResetTargetProcess(n)
             this._SetImage(n, filePath)
-            this.TargetList[n].SearchImagePath := filePath
+            StoreVariableInput(this.TargetList[n], "SearchImagePath", filePath)
             this.ui.Update(this._TN(n, "ImagePath"), "Text", filePath)
         }
     }
@@ -1175,7 +1211,7 @@ class SearchComboGui {
         ScreenShot(x1, y1, x2, y2, filePath)
         this._ResetTargetProcess(n)
         this._SetImage(n, filePath)
-        this.TargetList[n].SearchImagePath := filePath
+        StoreVariableInput(this.TargetList[n], "SearchImagePath", filePath)
         this.ui.Update(this._TN(n, "ImagePath"), "Text", filePath)
         this.OnGetArea(x1, y1, x2, y2)
     }
@@ -1289,25 +1325,31 @@ class SearchComboGui {
 
     SaveSearchData() {
         data := this.Data
+        ; 在增删、排序前一次读取整个表单，避免逐字段跨进程查询。
+        names := ["WinInfoCon", "SatisfyCountCon", "SearchCountCon", "SearchIntervalCon",
+            "MouseActionTypeCon>SelectedIndex", "ClickCountCon", "SpeedCon", "TrueMacroCon", "FalseMacroCon", "ResultSaveNameCon"]
+        loop this.TargetList.Length {
+            tn := this._TN(A_Index, "")
+            for field in ["Type>SelectedIndex", "Similar", "ColorMatch", "Remark", "StartPosX", "StartPosY",
+                "EndPosX", "EndPosY", "Color", "Text", "ImagePath"]
+                names.Push(tn field)
+        }
+        values := this.ui.Query(names*)
         data.SearchMode := 2
-        data.WinInfo := this.ui.Query("WinInfoCon")
-        data.SearchType := this._TargetType(1)
+        data.WinInfo := values["WinInfoCon"]
         ; 收集目标数组
         data.SearchTargetArr := []
         loop this.TargetList.Length {
             n := A_Index
             tn := this._TN(n, "")
             t := {
-                SearchType: this._TargetType(n),
-                WinInfo: this.ui.Query("WinInfoCon"),
-                SearchColor: GetBuiltinVarName(this.ui.Query(tn "Color")),
-                SearchText: GetBuiltinVarName(this.ui.Query(tn "Text")),
-                SearchImagePath: this.ui.Query(tn "ImagePath"),
-                Similar: this.ui.Query(tn "Similar"),
+                SearchType: this._TargetType(n, values),
+                WinInfo: values["WinInfoCon"],
+                Similar: values[tn "Similar"],
                 OCRType: this.TargetList[n].HasOwnProp("OCRType") ? this.TargetList[n].OCRType : 1,
                 OcrEngine: OcrEngineValue(this.TargetList[n]),
                 SearchImageType: SearchImageDefaultType(),
-                ColorMatch: this._ToggleInt(this.ui.Query(tn "ColorMatch")),
+                ColorMatch: this._ToggleInt(values[tn "ColorMatch"]),
                 Adaptive: ObjHasOwnProp(this.TargetList[n], "Adaptive") ? this.TargetList[n].Adaptive : 0,
                 MultiPointData: ObjHasOwnProp(this.TargetList[n], "MultiPointData") && IsObject(this.TargetList[n].MultiPointData)
                     ? this.TargetList[n].MultiPointData : [],
@@ -1318,27 +1360,36 @@ class SearchComboGui {
                 MultiPointTolerance: ObjHasOwnProp(this.TargetList[n], "MultiPointTolerance") ? this.TargetList[n].MultiPointTolerance : 8,
                 SuperMultiPointTolerance: ObjHasOwnProp(this.TargetList[n], "SuperMultiPointTolerance") ? this.TargetList[n].SuperMultiPointTolerance : 8,
                 MultiPointMode: SearchMatchMode(this.TargetList[n]),
-                Remark: this.ui.Query(tn "Remark"),
-                StartPosX: GetBuiltinVarName(this.ui.Query(tn "StartPosX")),
-                StartPosY: GetBuiltinVarName(this.ui.Query(tn "StartPosY")),
-                EndPosX: GetBuiltinVarName(this.ui.Query(tn "EndPosX")),
-                EndPosY: GetBuiltinVarName(this.ui.Query(tn "EndPosY"))
+                Remark: values[tn "Remark"],
+                StartPosX: VariableInputText(values[tn "StartPosX"]),
+                StartPosY: VariableInputText(values[tn "StartPosY"]),
+                EndPosX: VariableInputText(values[tn "EndPosX"]),
+                EndPosY: VariableInputText(values[tn "EndPosY"])
+            }
+            previous := this.TargetList[n]
+            if (previous.HasOwnProp("ExplicitVarRefs"))
+                t.ExplicitVarRefs := previous.ExplicitVarRefs
+            for field, control in Map("SearchColor", "Color", "SearchText", "Text", "SearchImagePath", "ImagePath") {
+                if (previous.HasOwnProp(field))
+                    t.%field% := previous.%field%
+                StoreVariableInput(t, field, values[tn control])
             }
             data.SearchTargetArr.Push(t)
         }
-        data.SatisfyCount := this.ui.Query("SatisfyCountCon") == GetLang("所有") ? -1 : this.ui.Query("SatisfyCountCon")
-        data.SearchCount := this.ui.Query("SearchCountCon") == GetLang("无限") ? -1 : this.ui.Query("SearchCountCon")
-        data.SearchInterval := this.ui.Query("SearchIntervalCon")
-        data.MouseActionType := CmdEnumFromIndex(this.ui.Query("MouseActionTypeCon>SelectedIndex"), CmdEnumSearchMouseActValues(true))
-        data.ClickCount := this.ui.Query("ClickCountCon")
-        data.Speed := this.ui.Query("SpeedCon")
-        data.TrueMacro := GetLangMacro(this.ui.Query("TrueMacroCon"), 2)
-        data.FalseMacro := GetLangMacro(this.ui.Query("FalseMacroCon"), 2)
-        data.ResultToggle := Trim(this.ui.Query("ResultSaveNameCon")) != "" ? 1 : 0
-        data.ResultSaveName := GetVarName(this.ui.Query("ResultSaveNameCon"))
+        data.SearchType := data.SearchTargetArr[1].SearchType
+        data.SatisfyCount := values["SatisfyCountCon"] == GetLang("所有") ? -1 : values["SatisfyCountCon"]
+        data.SearchCount := values["SearchCountCon"] == GetLang("无限") ? -1 : values["SearchCountCon"]
+        data.SearchInterval := values["SearchIntervalCon"]
+        data.MouseActionType := CmdEnumFromIndex(values["MouseActionTypeCon>SelectedIndex"], CmdEnumSearchMouseActValues(true))
+        data.ClickCount := values["ClickCountCon"]
+        data.Speed := values["SpeedCon"]
+        data.TrueMacro := GetLangMacro(values["TrueMacroCon"], 2)
+        data.FalseMacro := GetLangMacro(values["FalseMacroCon"], 2)
+        data.ResultToggle := Trim(values["ResultSaveNameCon"]) != "" ? 1 : 0
+        data.ResultSaveName := GetVarName(values["ResultSaveNameCon"])
         data.TrueValue := 1
         data.FalseValue := 0
-        data.CoordToogle := 0
+        ; 当前界面不编辑目标坐标，保留旧指令的坐标输出设置。
 
         if (data.ResultToggle)
             MySoftData.GlobalVariMap[data.ResultSaveName] := true
@@ -1350,9 +1401,8 @@ class SearchComboGui {
         if (this.CurTarget == n)
             this.PreviewShowing := !this.PreviewShowing
         else {
-            this.CurTarget := n
             this.PreviewShowing := true
-            try this.ui.Update("TargetList", "SelectedIndex", String(n - 1))
+            this._SelectTarget(n)
         }
         this._ApplyAreaPreviewChrome()
         this.RefreshPreviewArea()

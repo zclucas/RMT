@@ -923,13 +923,11 @@ class CmdEditorForm {
         value := item._Props.Has("TextSearch.Text") ? item._Props["TextSearch.Text"] : label
         if (SubStr(value, 1, 2) == "{}")
             value := SubStr(value, 3)
-        reference := RegExMatch(value, "^\{([^{}\r\n]+)\}$", &match)
+        reference := RegExMatch(value, "^\{[^{}\r\n]+\}$")
         comparisonIcon := GetCompareOperatorIcon(value)
         glyph := comparisonIcon != "" ? comparisonIcon : GetVariableDropdownIcon(value)
         if (!reference && glyph == "")
             return
-        if (reference && label == value)
-            label := match[1]
         item.Tag("{}" value).TextSearch_Text("{}" value)
         if (comparisonIcon != "") {
             this.DecorateCompareItem(item, label, value, glyph)

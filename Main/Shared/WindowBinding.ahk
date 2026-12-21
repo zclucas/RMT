@@ -55,7 +55,7 @@ WindowBindingMouseActive(*) {
     return hwnd != 0 && WinActive("ahk_id " hwnd)
 }
 
-GetHwndList(infoStr, variTip := true) {
+GetHwndList(infoStr, variTip := true, tableVarMap := unset) {
     infoStr := NormalizeWindowBinding(infoStr)
     HwndList := []
     if (infoStr == "")
@@ -72,10 +72,13 @@ GetHwndList(infoStr, variTip := true) {
         hwndIdStrList := StrSplit(infoStr, "|")
         for hwndIdStr in hwndIdStrList {
             hwndIdStr := Trim(hwndIdStr)
-            if (SubStr(hwndIdStr, 1, 1) = "{" && SubStr(hwndIdStr, -1) = "}")
+            if (hwndIdStr == "")
+                continue
+            ; 仅旧式数字句柄去括号，变量保留完整引用以免被识别为颜色值。
+            if (SubStr(hwndIdStr, 1, 1) == "{" && SubStr(hwndIdStr, -1) == "}" && IsNumber(SubStr(hwndIdStr, 2, -1)))
                 hwndIdStr := SubStr(hwndIdStr, 2, -1)
 
-            if (TryGetVarValue(&hwnd, hwndIdStr, variTip) && IsInteger(hwnd))
+            if (TryGetVarValue(&hwnd, hwndIdStr, variTip, tableVarMap?) && IsInteger(hwnd))
                 HwndList.Push(Integer(hwnd))
         }
         return HwndList

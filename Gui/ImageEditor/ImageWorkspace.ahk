@@ -364,9 +364,9 @@
         this.ui.OnEvent("SampleThresholdSlider", "ValueChanged", ObjBindMethod(this.samples, "_SampleThresholdChanged"))
         loop 60
             this.ui.OnEvent("BtnSampleDel" A_Index, "Click", ObjBindMethod(this.samples, "_SampleDelete", A_Index))
-        this.ui.OnEvent("ImageColorTolerance", "ValueChanged", ObjBindMethod(this, "SliderChanged", "ImageColorTolerance"))
         this.ui.OnEvent("ImageBrushSize", "ValueChanged", ObjBindMethod(this, "SliderChanged", "ImageBrushSize"))
         if (this.kind == "editor") {
+            this.ui.OnEvent("ImageColorTolerance", "ValueChanged", ObjBindMethod(this, "SliderChanged", "ImageColorTolerance"))
             for spec in [["PreviewMouseLeftButtonDown","down"],["PreviewMouseMove","move"],["PreviewMouseLeftButtonUp","up"],["PreviewMouseRightButtonDown","remove"]]
                 this.ui.OnEvent("ImageCurve", spec[1], ObjBindMethod(this, "CurveMouse", spec[2]))
             for i, preset in ToolImageGui.CurvePresets

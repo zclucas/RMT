@@ -277,8 +277,8 @@ class TimeGui {
         modeIdx := TimeNormSubMode(this.Data) == "区间判断" ? 2 : 1
         this.ui.Update("TimeModeCon", "SelectedIndex", modeIdx - 1)
 
-        vars := GetGuiVarArr("scalar")
-        timestampVars := GetGuiVarArr("timeVars", "timestamp")
+        vars := VariableInputItems("scalar")
+        timestampVars := VariableInputItems("timeVars", "timestamp")
         param1 := this.Data.Param1
         param2 := this.Data.Param2
         param4 := this.Data.Param4
@@ -288,9 +288,9 @@ class TimeGui {
         this._SetCombo("WaitVarCon", timestampVars, GetLang(waitType == "时间戳" ? param1 : ""))
         wh := 14, wm := 30, ws := 0
         this._ParseClockToHMS(waitType == "时刻" ? param1 : "", 14, 30, 0, &wh, &wm, &ws)
-        this._SetCombo("WaitHourCon", GetGuiVarArr("hour"), GetLang(wh))
-        this._SetCombo("WaitMinCon", GetGuiVarArr("minute"), GetLang(wm))
-        this._SetCombo("WaitSecCon", GetGuiVarArr("second"), GetLang(ws))
+        this._SetCombo("WaitHourCon", VariableInputItems("hour"), GetLang(wh))
+        this._SetCombo("WaitMinCon", VariableInputItems("minute"), GetLang(wm))
+        this._SetCombo("WaitSecCon", VariableInputItems("second"), GetLang(ws))
         h := 0, m := 0, s := 10
         if (subMode == "等待" && waitType == "时长")
             this._ParseDurationToHMS(param1, param2, &h, &m, &s)
@@ -303,14 +303,14 @@ class TimeGui {
         this._SetSelectedByKey("WinKindCon", winKind, TimeGui.WindowKindKeys)
         sh := 9, sm := 0, ss := 0
         this._ParseClockToHMS(subMode == "区间判断" && winKind == "时刻" ? param1 : "", 9, 0, 0, &sh, &sm, &ss)
-        this._SetCombo("StartHourCon", GetGuiVarArr("hour"), GetLang(sh))
-        this._SetCombo("StartMinCon", GetGuiVarArr("minute"), GetLang(sm))
-        this._SetCombo("StartSecCon", GetGuiVarArr("second"), GetLang(ss))
+        this._SetCombo("StartHourCon", VariableInputItems("hour"), GetLang(sh))
+        this._SetCombo("StartMinCon", VariableInputItems("minute"), GetLang(sm))
+        this._SetCombo("StartSecCon", VariableInputItems("second"), GetLang(ss))
         eh := 18, em := 0, es := 0
         this._ParseClockToHMS(subMode == "区间判断" && winKind == "时刻" ? param2 : "", 18, 0, 0, &eh, &em, &es)
-        this._SetCombo("EndHourCon", GetGuiVarArr("hour"), GetLang(eh))
-        this._SetCombo("EndMinCon", GetGuiVarArr("minute"), GetLang(em))
-        this._SetCombo("EndSecCon", GetGuiVarArr("second"), GetLang(es))
+        this._SetCombo("EndHourCon", VariableInputItems("hour"), GetLang(eh))
+        this._SetCombo("EndMinCon", VariableInputItems("minute"), GetLang(em))
+        this._SetCombo("EndSecCon", VariableInputItems("second"), GetLang(es))
         this._SetCombo("StartVarCon", timestampVars, GetLang(subMode == "区间判断" && winKind == "时间戳" ? param1 : ""))
         this._SetCombo("EndVarCon", timestampVars, GetLang(subMode == "区间判断" && winKind == "时间戳" ? param2 : ""))
         mismatch := param4 != "" ? param4 : "跳过"
@@ -408,7 +408,7 @@ class TimeGui {
     }
 
     _ReadHms(hName, mName, sName) {
-        return GetVarName(this.ui.Query(hName)) ":" GetVarName(this.ui.Query(mName)) ":" GetVarName(this.ui.Query(sName))
+        return VariableInputText(this.ui.Query(hName)) ":" VariableInputText(this.ui.Query(mName)) ":" VariableInputText(this.ui.Query(sName))
     }
 
     _HmsEmpty(hName, mName, sName) {
@@ -480,15 +480,15 @@ class TimeGui {
                 if (t == "时长")
                     this.Data.Param1 := this._ReadHms("HourCon", "MinCon", "SecCon")
                 else if (t == "时间戳")
-                    this.Data.Param1 := GetVarName(this.ui.Query("WaitVarCon"))
+                    this.Data.Param1 := VariableInputText(this.ui.Query("WaitVarCon"))
                 else
                     this.Data.Param1 := this._ReadHms("WaitHourCon", "WaitMinCon", "WaitSecCon")
             case 2:
                 wt := TimeNormWindowType(this._GetSelectedKey("WinKindCon", TimeGui.WindowKindKeys))
                 this.Data.Param5 := wt
                 if (wt == "时间戳") {
-                    this.Data.Param1 := GetVarName(this.ui.Query("StartVarCon"))
-                    this.Data.Param2 := GetVarName(this.ui.Query("EndVarCon"))
+                    this.Data.Param1 := VariableInputText(this.ui.Query("StartVarCon"))
+                    this.Data.Param2 := VariableInputText(this.ui.Query("EndVarCon"))
                 } else {
                     this.Data.Param1 := this._ReadHms("StartHourCon", "StartMinCon", "StartSecCon")
                     this.Data.Param2 := this._ReadHms("EndHourCon", "EndMinCon", "EndSecCon")

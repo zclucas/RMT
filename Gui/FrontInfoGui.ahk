@@ -294,7 +294,7 @@ class FrontInfoGui {
             this.ui.Update("Tog" i, "IsChecked", fields[A_Index] != "" ? "True" : "False")
         }
         this.ui.Update("VariCon", "ClearItems", "")
-        for value in GetGuiVarArr("handle") {
+        for value in GetGuiVarReferences("handle") {
             if (value != "")
                 this.ui.Update("VariCon", "AddItem", value)
         }
@@ -504,7 +504,7 @@ class FrontInfoGui {
     OnClickAddVarValueBtn(state, ctrl, event) {
         cur := this.ui.Query("InfoText2")
         Symbol := cur == "" ? "" : "|"
-        VarStr := "{" this.ui.Query("VariCon") "}"
+        VarStr := "{" VariableSelectionName(this.ui.Query("VariCon")) "}"
         if (this.ui.Query("VariCon") == "") {
             RmtDialog.Info("请勿添加空字符变量", "", "Owner" this.Hwnd())
             return

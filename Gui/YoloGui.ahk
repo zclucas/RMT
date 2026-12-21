@@ -1155,12 +1155,12 @@ class YoloGui {
             ; 仅初始化及切换坐标系时刷新候选，拖动预览框只更新文本。
             if (!this.Live && source != "") {
                 this._ComboPush(field, "ClearItems", "")
-                for item in GetGuiVarArr(GuiCoordinateCategory(field, source != "窗口"))
+                for item in GetGuiVarReferences(GuiCoordinateCategory(field, source != "窗口"))
                     this._ComboPush(field, "AddItem", item)
             }
             value := parts.Has(i) ? Trim(parts[i]) : ""
             if (!this.Live && RegExMatch(value, "^\{([^{}]+)\}$", &ref))
-                value := GetBuiltinVarName(ref[1], true)
+                value := TranslateBuiltinVarReferences(value, true)
             this._ComboPush(field, "Text", value)
         }
     }
@@ -1175,7 +1175,7 @@ class YoloGui {
                 coords.Push(value)
                 continue
             }
-            ; Region 在执行时按 {变量名} 替换，界面沿用搜索的裸变量名。
+            ; Region 在执行时按 {变量名} 替换，兼容手填的裸变量名。
             if (RegExMatch(value, "^\{([^{}]+)\}$", &ref))
                 value := Trim(ref[1])
             if (value != "" && !IsNumber(value))

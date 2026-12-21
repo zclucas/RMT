@@ -144,8 +144,11 @@ class CharVarEditGui {
         ; Show 前查不到 XAML 的默认选项，此时使用第 0 项「变量」。
         typeKey := typeCombo ">SelectedIndex"
         state := ui.Query(typeKey, nameCombo)
-        items := state.Get(typeKey, "") == "1" ? GetArrayVariableNames() : GetGuiVarArr("all")
-        currentName := state.Get(nameCombo, "")
+        isArray := state.Get(typeKey, "") == "1"
+        items := isArray ? GetArrayVariableNames() : VariableInputItems("all")
+        currentName := VariableSelectionName(state.Get(nameCombo, ""))
+        if (!isArray)
+            currentName := GetVariableComboText(items, currentName)
         updates := [{ControlName: nameCombo, PropertyName: "ClearItems", Value: ""}]
         selectedIndex := 0
         itemCount := 0
@@ -165,12 +168,12 @@ class CharVarEditGui {
     }
 
     OnClickAddVarNameBtn(state, ctrl, event) {
-        this.ui.Update("TextCon", "Text", this.ui.Query("TextCon") . this.ui.Query("VariCombo"))
+        this.ui.Update("TextCon", "Text", this.ui.Query("TextCon") . VariableSelectionName(this.ui.Query("VariCombo")))
     }
 
     OnClickAddVarValueBtn(state, ctrl, event) {
         ArraySymbol := this.ui.Query("VarTypeCombo") == GetLang("变量") ? "" : "ε"
-        this.ui.Update("TextCon", "Text", this.ui.Query("TextCon") . "{" ArraySymbol this.ui.Query("VariCombo") "}")
+        this.ui.Update("TextCon", "Text", this.ui.Query("TextCon") . "{" ArraySymbol VariableSelectionName(this.ui.Query("VariCombo")) "}")
     }
 
     OnClickSureBtn(state, ctrl, event) {

@@ -253,6 +253,51 @@ GetGuiVarArr(categories*) {
     return items
 }
 
+; 数值输入框回显旧变量名，不依赖当前下拉候选。
+VariableNumberText(value) {
+    if (value == "" || IsNumber(value))
+        return value
+    if (SubStr(value, 1, 1) == "{")
+        return TranslateBuiltinVarReferences(value, true)
+    return "{" GetBuiltinVarName(value, true) "}"
+}
+
+; 只翻译完整的内置变量引用，不根据候选列表猜测普通文字的含义。
+VariableInputText(value, toDisplay := false) {
+    if (!IsVariableReference(value, &name))
+        return value
+    return "{" (toDisplay ? GetBuiltinVarName(name, true) : name) "}"
+}
+
+StoreVariableInput(data, field, value) {
+    value := VariableInputText(value)
+    if (!UsesExplicitVarRefs(data, field) && (!data.HasOwnProp(field) || StrCompare(String(data.%field%), String(value)) != 0)) {
+        fields := data.HasOwnProp("ExplicitVarRefs") ? data.ExplicitVarRefs : ""
+        data.ExplicitVarRefs := fields == "" ? field : fields "|" field
+    }
+    data.%field% := value
+}
+
+; 数值字段支持旧配置的裸变量名，回显时使用带括号的下拉项。
+VariableInputItems(categories*) {
+    items := GetGuiVarReferences(categories*)
+    items.AcceptBareName := true
+    return items
+}
+
+BuiltinInputItems(names) {
+    items := []
+    items.AcceptBareName := true
+    for name in names
+        items.Push("{" name "}")
+    return items
+}
+
+; 文本构造既支持插入名称，也支持插入引用，手填名称和下拉选择只包一层。
+VariableSelectionName(value) {
+    return RegExMatch(value, "^\{([^{}\r\n]+)\}$", &ref) ? ref[1] : value
+}
+
 GetGuiVarReferences(categories*) {
     items := []
     for name in GetGuiVarArr(categories*)

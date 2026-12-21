@@ -188,7 +188,7 @@ class DeltaMoveGui {
         cmdArr := cmd != "" ? StrSplit(cmd, "_") : []
         this.Data := DeltaMoveData()
         this.ui.Update("RemarkCon", "Text", cmdArr.Length >= 2 ? cmdArr[2] : "")
-        DLVarArr := GetGuiVarArr("scalar")
+        DLVarArr := VariableInputItems("scalar")
         SplitSerialTextAndNumbers(cmdArr.Length >= 1 ? cmdArr[1] : "", &textOnly, &numbersOnly)
         if (numbersOnly != "") {
             this.Data := GetMacroCMDData(cmdArr[1])
@@ -204,7 +204,7 @@ class DeltaMoveGui {
         }
         this._SetCombo("DeltaXCon", DLVarArr, dX)
         this._SetCombo("DeltaYCon", DLVarArr, dY)
-        this._SetCombo("CountCon", GetGuiVarArr("count"), GetLang(cnt))
+        this._SetCombo("CountCon", VariableInputItems("count"), GetLang(cnt))
         this._SetCombo("IntervalCon", DLVarArr, iv)
     }
 
@@ -257,10 +257,10 @@ class DeltaMoveGui {
 
     ; 指令配置化——组装 Data 保存到配置文件，返回 增量移动<serial>_备注
     GetCmdStr() {
-        this.Data.DeltaX := this.ui.Query("DeltaXCon")
-        this.Data.DeltaY := this.ui.Query("DeltaYCon")
-        this.Data.Count := GetVarName(this.ui.Query("CountCon"))
-        this.Data.Interval := this.ui.Query("IntervalCon")
+        this.Data.DeltaX := VariableInputText(this.ui.Query("DeltaXCon"))
+        this.Data.DeltaY := VariableInputText(this.ui.Query("DeltaYCon"))
+        this.Data.Count := VariableInputText(this.ui.Query("CountCon"))
+        this.Data.Interval := VariableInputText(this.ui.Query("IntervalCon"))
 
         if (this.Data.SerialStr == "")
             this.Data.SerialStr := AllocateCommandSerial(GetLang("增量移动"))

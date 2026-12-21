@@ -466,7 +466,7 @@ class RunGui {
     OnClickStdInEditorAddVarNameBtn(state := "", ctrl := "", event := "") {
         if (!IsObject(this.StdInEditGui) || this._stdInClosed)
             return
-        varName := this.StdInEditGui.Query("StdInEditVariCombo")
+        varName := VariableSelectionName(this.StdInEditGui.Query("StdInEditVariCombo"))
         if (varName != "") {
             this.StdInEditGui.Update("StdInEditCon", "InsertText", varName)
             this.OnStdInEditChange()
@@ -476,7 +476,7 @@ class RunGui {
     OnClickStdInEditorAddVarValueBtn(state := "", ctrl := "", event := "") {
         if (!IsObject(this.StdInEditGui) || this._stdInClosed)
             return
-        varName := this.StdInEditGui.Query("StdInEditVariCombo")
+        varName := VariableSelectionName(this.StdInEditGui.Query("StdInEditVariCombo"))
         if (varName != "") {
             arrMark := this.StdInEditGui.Query("StdInEditVarTypeCombo") == GetLang("变量") ? "" : "ε"
             this.StdInEditGui.Update("StdInEditCon", "InsertText", "{" arrMark varName "}")
@@ -574,19 +574,19 @@ class RunGui {
 
     _SetVariableTarget(name) {
         this.ActiveEdit := name
-        items := name == "PathTextCon" ? GetGuiVarArr("clipboard") : GetGuiVarArr("all")
+        items := name == "PathTextCon" ? GetGuiVarReferences("clipboard") : GetGuiVarReferences("all")
         this._SetCombo("VariCombo", items, this.ui.Query("VariCombo"))
     }
 
     OnClickAddVarNameBtn(state := "", ctrl := "", event := "") {
         target := this._ActiveEditTarget()
-        this.InsertIntoEdit(target, this.ui.Query("VariCombo"))
+        this.InsertIntoEdit(target, VariableSelectionName(this.ui.Query("VariCombo")))
     }
 
     OnClickAddVarValueBtn(state := "", ctrl := "", event := "") {
         if (this.ui.Query("VariCombo") != "") {
             target := this._ActiveEditTarget()
-            this.InsertIntoEdit(target, "{" this.ui.Query("VariCombo") "}")
+            this.InsertIntoEdit(target, "{" VariableSelectionName(this.ui.Query("VariCombo")) "}")
         }
     }
 

@@ -319,7 +319,7 @@ class LoopGui {
         for field in ["ToggleArr", "NameArr", "CompareTypeArr", "VariableArr"]
             this.Data.%field% := this.Data.%field%.Clone()
 
-        CountVariableArr := GetGuiVarArr("count")
+        CountVariableArr := VariableInputItems("count")
         CountVariableArr.InsertAt(CountVariableArr.Length - GetBuiltinVarNames("count").Length + 1, GetLang("无限"))
         this._SetCombo("CountCon", CountVariableArr, this.Data.LoopCount == -1 ? GetLang("无限") : GetLang(this.Data.LoopCount))
 
@@ -426,7 +426,7 @@ class LoopGui {
     }
 
     _ReadLoopData() {
-        this.Data.LoopCount := this.ui.Query("CountCon") == GetLang("无限") ? -1 : GetBuiltinVarName(this.ui.Query("CountCon"))
+        this.Data.LoopCount := this.ui.Query("CountCon") == GetLang("无限") ? -1 : VariableInputText(this.ui.Query("CountCon"))
         this.Data.CondiType := CmdEnumFromIndex(this._CondiIndex(), CmdEnumCondiNames())
         this.Data.LogicType := CmdEnumFromIndex(this._LogicIndex(), CmdEnumLogicNames())
         this.Data.LoopBody := GetLangMacro(this.ui.Query("LoopBodyCon"), 2)

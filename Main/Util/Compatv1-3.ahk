@@ -117,6 +117,9 @@ Compat13_Normalize(data, stem) {
     }
     if (defaults.HasOwnProp("ConditionOperandsVersion"))
         defaults.DeleteProp("ConditionOperandsVersion")
+    ; 老指令仍需按原规则读取未加花括号的变量。
+    if (defaults.HasOwnProp("ExplicitVarRefs"))
+        defaults.DeleteProp("ExplicitVarRefs")
     ; 1.2.2 的文件读写默认读取 Excel，不能用新版文本读取默认值判断序列号。
     if (stem == "FileIOFile")
         defaults.OperType := "读取Excel"

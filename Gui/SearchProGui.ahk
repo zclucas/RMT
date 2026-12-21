@@ -537,7 +537,7 @@ class SearchProGui {
     OnSearchImageEdited(windowToken, data, path, points, seeds, tolerance, mode, superSeeds := "", superTol := 8, ignoreData := "") {
         if (this._closed || !IsObject(this.ui) || windowToken != this._windowToken || data != this.Data)
             return
-        this.Data.SearchImagePath := path
+        StoreVariableInput(this.Data, "SearchImagePath", path)
         this.MultiPointData := IsObject(points) ? points.Clone() : []
         this.MultiPointSeedData := IsObject(seeds) ? seeds.Clone() : []
         this.SuperMultiPointSeedData := IsObject(superSeeds) ? superSeeds.Clone() : []
@@ -668,15 +668,15 @@ class SearchProGui {
                 ? this.Data.SuperMultiPointTolerance : 8
             this.MultiPointMode := SearchMatchMode(this.Data)
             this._SyncImageProcessBtn()
-            this._SetCombo("ImagePathCon", GetGuiVarArr("customText"), this.Data.SearchImagePath)
+            this._SetCombo("ImagePathCon", GetGuiVarReferences("customText"), VariableInputText(this.Data.SearchImagePath, true))
             this._ImagePathLast := this.Data.SearchImagePath
             this._SetImage(this.Data.SearchImagePath)
-            this._SetCombo("HexColorCon", GetGuiVarArr("color"), GetBuiltinVarName(this.Data.SearchColor, true))
-            this._SetCombo("TextCon", GetGuiVarArr("text"), GetBuiltinVarName(this.Data.SearchText, true))
-            this.ui.Update("StartPosXCon", "Text", GetLang(this.Data.StartPosX))
-            this.ui.Update("StartPosYCon", "Text", GetLang(this.Data.StartPosY))
-            this.ui.Update("EndPosXCon", "Text", GetLang(this.Data.EndPosX))
-            this.ui.Update("EndPosYCon", "Text", GetLang(this.Data.EndPosY))
+            this._SetCombo("HexColorCon", GetGuiVarReferences("color"), VariableInputText(this.Data.SearchColor, true))
+            this._SetCombo("TextCon", GetGuiVarReferences("text"), VariableInputText(this.Data.SearchText, true))
+            this.ui.Update("StartPosXCon", "Text", VariableNumberText(this.Data.StartPosX))
+            this.ui.Update("StartPosYCon", "Text", VariableNumberText(this.Data.StartPosY))
+            this.ui.Update("EndPosXCon", "Text", VariableNumberText(this.Data.EndPosX))
+            this.ui.Update("EndPosYCon", "Text", VariableNumberText(this.Data.EndPosY))
             this._SetCombo("SearchCountCon", [GetLang("无限")], this.Data.SearchCount == -1 ? GetLang("无限") : this.Data.SearchCount)
             this.ui.Update("SearchIntervalCon", "Text", this.Data.SearchInterval)
             this._SetCombo("AllSaveNameCon", GetArrayVariableNames(), this.Data.AllSaveName)
@@ -815,7 +815,7 @@ class SearchProGui {
         try {
             data := this.Data
             data.SearchMode := this.IsAll ? 1 : 0
-            data.SearchImagePath := this.ui.Query("ImagePathCon")
+            StoreVariableInput(data, "SearchImagePath", this.ui.Query("ImagePathCon"))
             data.Similar := (this._TypeIndex() == "屏幕颜色" || this._TypeIndex() == "窗口颜色") ? this.ui.Query("ColorSimilarCon") : this.ui.Query("SimilarCon")
             data.OCRType := data.HasOwnProp("OCRType") ? data.OCRType : 1
             data.OcrEngine := OcrEngineValue(data)
@@ -830,12 +830,12 @@ class SearchProGui {
             data.MultiPointMode := this.MultiPointMode
             data.SearchType := this._TypeIndex()
             data.WinInfo := this.ui.Query("WinInfoCon")
-            data.SearchColor := GetBuiltinVarName(this.ui.Query("HexColorCon"))
-            data.SearchText := GetBuiltinVarName(this.ui.Query("TextCon"))
-            data.StartPosX := GetBuiltinVarName(this.ui.Query("StartPosXCon"))
-            data.StartPosY := GetBuiltinVarName(this.ui.Query("StartPosYCon"))
-            data.EndPosX := GetBuiltinVarName(this.ui.Query("EndPosXCon"))
-            data.EndPosY := GetBuiltinVarName(this.ui.Query("EndPosYCon"))
+            StoreVariableInput(data, "SearchColor", this.ui.Query("HexColorCon"))
+            StoreVariableInput(data, "SearchText", this.ui.Query("TextCon"))
+            data.StartPosX := VariableInputText(this.ui.Query("StartPosXCon"))
+            data.StartPosY := VariableInputText(this.ui.Query("StartPosYCon"))
+            data.EndPosX := VariableInputText(this.ui.Query("EndPosXCon"))
+            data.EndPosY := VariableInputText(this.ui.Query("EndPosYCon"))
             data.SearchCount := this.ui.Query("SearchCountCon") == GetLang("无限") ? -1 : this.ui.Query("SearchCountCon")
             data.SearchInterval := this.ui.Query("SearchIntervalCon")
             if (!this.IsAll) {
@@ -935,7 +935,7 @@ class SearchProGui {
         if (this._coordinateIsWin != isWin) {
             this._coordinateIsWin := isWin
             for field in ["StartPosX", "StartPosY", "EndPosX", "EndPosY"] {
-                items := GetGuiVarArr(GuiCoordinateCategory(field, !isWin))
+                items := GetGuiVarReferences(GuiCoordinateCategory(field, !isWin))
                 this._SetCombo(field "Con", items, this.ui.Query(field "Con"))
             }
         }
@@ -1100,7 +1100,7 @@ class SearchProGui {
             return
         this._ResetImageProcessForNewImage()
         this._SetImage(path)
-        this.Data.SearchImagePath := path
+        StoreVariableInput(this.Data, "SearchImagePath", path)
         try this.ui.Update("ImagePathCon", "Text", path)
     }
 
@@ -1116,7 +1116,7 @@ class SearchProGui {
         if (!IsObject(this.ui))
             return
         this._ResetImageProcessForNewImage()
-        this.Data.SearchImagePath := ""
+        StoreVariableInput(this.Data, "SearchImagePath", "")
         this.ui.Update("ImagePathCon", "Text", "")
         this._SetImage("")
     }
@@ -1130,7 +1130,7 @@ class SearchProGui {
         this._ImagePathLast := path
         if (path != this.Data.SearchImagePath) {
             this._ResetImageProcessForNewImage()
-            this.Data.SearchImagePath := path
+            StoreVariableInput(this.Data, "SearchImagePath", path)
         }
         this._SetImage(path != "" && FileExist(path) ? path : "")
     }
@@ -1150,7 +1150,7 @@ class SearchProGui {
                 return
             this._ResetImageProcessForNewImage()
             this._SetImage(filePath)
-            this.Data.SearchImagePath := filePath
+            StoreVariableInput(this.Data, "SearchImagePath", filePath)
             this.ui.Update("ImagePathCon", "Text", filePath)
         }
     }
@@ -1196,7 +1196,7 @@ class SearchProGui {
         ScreenShot(x1, y1, x2, y2, filePath)
         this._ResetImageProcessForNewImage()
         this._SetImage(filePath)
-        this.Data.SearchImagePath := filePath
+        StoreVariableInput(this.Data, "SearchImagePath", filePath)
         this.ui.Update("ImagePathCon", "Text", filePath)
         this.OnGetArea(x1, y1, x2, y2)
     }
