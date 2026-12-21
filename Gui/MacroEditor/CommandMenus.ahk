@@ -39,6 +39,15 @@
         this._BindTreeUiEvent(this.menuBranchDeleteName, "Click", (*) => this.ContentMenuHandler(GetLang("删除")))
         this._BindTreeUiEvent(this.menuBlankPasteName, "Click", (*) => this.ContentMenuHandler(GetLang("粘贴")))
         if (!this._sideMode) {
+            this._BindTreeUiEvent("MenuBlockEditCmd", "Click", (*) => this.ContentMenuHandler(GetLang("编辑")))
+            this._BindTreeUiEvent("MenuBlockSharedCopyCmd", "Click", (*) => this.ContentMenuHandler("SharedCopy"))
+            this._BindTreeUiEvent("MenuBlockCopyCmd", "Click", (*) => this.ContentMenuHandler(GetLang("复制")))
+            this._BindTreeUiEvent("MenuBlockPasteCmd", "Click", (*) => this.ContentMenuHandler(GetLang("粘贴")))
+            this._BindTreeUiEvent("MenuBlockDeleteCmd", "Click", (*) => this.ContentMenuHandler(GetLang("删除")))
+            this._BindTreeUiEvent("MenuBlockSkipCmd", "Click", (*) => this.ContentMenuHandler("Skip"))
+            this._BindTreeUiEvent("MenuBlockDebugCmd", "Click", (*) => this.ContentMenuHandler("Debug"))
+            this._BindTreeUiEvent("MenuBlockBpCmd", "Click", (*) => this.ContentMenuHandler("Bp"))
+            this._BindTreeUiEvent("MenuBlockUnpackCmd", "Click", (*) => this.ContentMenuHandler("UnpackBlockComment"))
             this.ui.OnEvent("Window", "MacroCommand", ObjBindMethod(this, "_OnMacroCommand"))
             return
         }
