@@ -137,10 +137,97 @@ function Write-RmtPendingPlan($Plan, [string]$Stage, [string]$UpdaterExe) {
     [IO.File]::Move($temp, (Join-Path $Stage 'pending.json'))
 }
 
+# 只复制已验证的普通目录，不跟随配置中的链接或联接。
+function Copy-RmtSettingsTree([string]$Source, [string]$Destination) {
+    [void][IO.Directory]::CreateDirectory($Destination)
+    foreach ($item in Get-ChildItem -LiteralPath $Source -Force) {
+        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Invalid settings path: $item" }
+        $dest = Join-Path $Destination $item.Name
+        if ($item.PSIsContainer) { Copy-RmtSettingsTree $item.FullName $dest }
+        else { [IO.File]::Copy($item.FullName, $dest) }
+    }
+}
+
+function Invoke-RmtRollback($Job) {
+    $root = [IO.Path]::GetFullPath($Job.root)
+    if ($Job.previous -notmatch '^\.rmt-update-[a-f0-9]{32}$') { throw 'Invalid rollback directory.' }
+    $stage = Get-RmtInstallPath $root $Job.previous
+    $record = Get-RmtInstallPath $stage 'previous.json'
+    $plan = Get-Content -LiteralPath $record -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($plan.To -ne $Job.version -or $plan.Original -ine $Job.launcher -or
+        $plan.Original -notmatch '^RMT(?:v[\d.F]+)?\.exe$' -or $plan.Config -notmatch '^Update-[\d.F-]+$' -or
+        $plan.Installed -ne (Get-RmtPackageHash (Get-RmtInstallPath $root 'RMT.exe'))) {
+        throw 'Rollback does not match the installed version.'
+    }
+    $source = Get-RmtInstallPath $root ('SettingOld\' + $plan.Config)
+    if (![IO.File]::Exists((Get-RmtInstallPath $source 'MainSettings.toml'))) { throw 'Missing settings backup.' }
+    $backup = Get-RmtInstallPath $stage 'backup'
+    $hasOriginal = $false
+    foreach ($row in $plan.Files) {
+        $target = Get-RmtInstallPath $root $row.Relative
+        if ($row.Relative -notmatch '^(RMT(?:v[\d.F]+)?\.exe|index\.html|LICENSE|DISCLAIMER\.md|README(?:\.en)?\.md)$|^(Audio|Docs|Images|Joy|Lang|MinTool|Plugins|Thread|Themes\\builtin)\\' -or
+            $row.Relative -match '^(Docs\\MyKnowledge|Images\\(?:ScreenShot|FreePaste))\\') { throw 'Invalid rollback target.' }
+        if ($row.HadFile) {
+            $saved = Get-RmtInstallPath $backup $row.Relative
+            if (![IO.File]::Exists($saved) -or (Get-RmtPackageHash $saved) -ne $row.SavedHash) {
+                throw "Invalid or missing original: $saved"
+            }
+            if ($row.Relative -ieq $plan.Original) { $hasOriginal = $true }
+        }
+    }
+    if (!$hasOriginal) { throw 'Missing original program.' }
+    # 必须在提交回退意图前准备好完整配置。中断后由同一份 pending.json 继续恢复。
+    $copy = Join-Path $stage ('settings-' + [Guid]::NewGuid().ToString('N'))
+    try { Copy-RmtSettingsTree $source $copy }
+    catch {
+        if ([IO.Directory]::Exists($copy)) { [IO.Directory]::Delete($copy, $true) }
+        throw
+    }
+    $plan | Add-Member -NotePropertyName RollbackSettings -NotePropertyValue ([IO.Path]::GetFileName($copy))
+    $temp = Join-Path $stage 'rollback.tmp'
+    [IO.File]::WriteAllText($temp, ($plan | ConvertTo-Json -Depth 5 -Compress), [Text.Encoding]::UTF8)
+    [IO.File]::Move($temp, (Join-Path $stage 'pending.json'))
+    try {
+        Restore-RmtPackage $root $stage $plan
+    } catch {
+        [IO.File]::WriteAllText((Join-Path $PSScriptRoot 'rollback-failed'), $stage)
+        throw
+    }
+    try { [IO.Directory]::Delete($stage, $true) } catch { }
+}
+
+# 临时共享冲突只重试当前文件，避免重新执行已经提交的配置切换。
+function Replace-RmtInstallFile([string]$Source, [string]$Target, [string]$BackupFile) {
+    for ($attempt = 0; ; $attempt++) {
+        try {
+            [IO.File]::Replace($Source, $Target, $BackupFile)
+            return
+        } catch {
+            $code = $_.Exception.GetBaseException().HResult -band 0xffff
+            if ($code -notin 32,33 -or $attempt -ge 5 -or [IO.File]::Exists($BackupFile)) { throw }
+            Start-Sleep -Milliseconds (100 * ($attempt + 1))
+        }
+    }
+}
+
 function Restore-RmtPackage([string]$Root, [string]$Stage, $Plan) {
     Write-RmtUpdateProgress '正在恢复原程序…'
     $backup = Join-Path $Stage 'backup'
     $staged = Join-Path $Stage 'files'
+    if ($Plan.RollbackSettings) {
+        if ($Plan.RollbackSettings -notmatch '^settings-[a-f0-9]{32}$') { throw 'Invalid settings snapshot.' }
+        $copy = Get-RmtInstallPath $Stage $Plan.RollbackSettings
+        $current = Get-RmtInstallPath $Root 'Setting'
+        $old = Get-RmtInstallPath $Root ('SettingOld\Rollback-' + $Plan.RollbackSettings.Substring(9))
+        if ([IO.Directory]::Exists($copy)) {
+            if ([IO.Directory]::Exists($current)) {
+                [IO.Directory]::Move($current, $old)
+                [IO.Directory]::SetCreationTimeUtc($old, [DateTime]::UtcNow)
+            }
+            [IO.Directory]::Move($copy, $current)
+        }
+        if (![IO.Directory]::Exists($current)) { throw 'Missing restored settings.' }
+    }
     $failed = New-Object 'Collections.Generic.List[string]'
     for ($i = $Plan.Files.Count - 1; $i -ge 0; $i--) {
         $row = $Plan.Files[$i]
@@ -152,9 +239,10 @@ function Restore-RmtPackage([string]$Root, [string]$Stage, $Plan) {
             $target = Get-RmtInstallPath $Root $row.Relative
             $saved = Get-RmtInstallPath $backup $row.Relative
             if ([IO.File]::Exists($saved)) {
+                [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
                 if ([IO.File]::Exists($target)) {
                     $discard = Join-Path $Stage ('discard-' + [Guid]::NewGuid().ToString('N'))
-                    [IO.File]::Replace($saved, $target, $discard)
+                    Replace-RmtInstallFile $saved $target $discard
                 } else {
                     [IO.File]::Move($saved, $target)
                 }
@@ -162,7 +250,7 @@ function Restore-RmtPackage([string]$Root, [string]$Stage, $Plan) {
                 # 已消耗的暂存文件才由这次更新创建。
                 [IO.File]::Delete($target)
             }
-        } catch { $failed.Add($row.Relative) }
+        } catch { $failed.Add("$($row.Relative) ($($_.Exception.GetBaseException().Message))") }
     }
     if ($failed.Count) { throw "Restore failed: $($failed -join ', ')`nBackup: $backup" }
     [IO.File]::Delete((Join-Path $Stage 'pending.json'))
@@ -183,6 +271,7 @@ function Install-RmtPackage($Job, [string]$Zip, [string]$UpdaterExe) {
     [void][IO.Directory]::CreateDirectory($stage)
     $staged = Join-Path $stage 'files'
     $backup = Join-Path $stage 'backup'
+    $record = $null
     $pendingFile = Join-Path $stage 'pending.json'
     try {
         Write-RmtUpdateProgress '正在解压更新包…' 70
@@ -224,7 +313,7 @@ function Install-RmtPackage($Job, [string]$Zip, [string]$UpdaterExe) {
             if (!$files.ContainsKey($relative)) {
                 [IO.File]::Move($target, $saved)
             } elseif ($row.HadFile) {
-                [IO.File]::Replace($files[$relative], $target, $saved)
+                Replace-RmtInstallFile $files[$relative] $target $saved
             } else {
                 [IO.File]::Move($files[$relative], $target)
             }
@@ -235,7 +324,31 @@ function Install-RmtPackage($Job, [string]$Zip, [string]$UpdaterExe) {
                 $lastPercent = $percent
             }
         }
+        if ($Job.config -match '^Update-[\d.F-]+$' -and $Job.target -and $Job.version) {
+            # pending 仍由中断恢复流程持有。完成标记发布之后才允许清理上一份程序快照。
+            foreach ($row in $plan.Files) {
+                if ($row.HadFile) { $row.SavedHash = Get-RmtPackageHash (Join-Path $backup $row.Relative) }
+            }
+            $plan.From = $Job.version
+            $plan.To = $Job.target
+            $plan.Config = $Job.config
+            $plan.Installed = Get-RmtPackageHash (Join-Path $root 'RMT.exe')
+            $plan.UpdatedAt = [DateTime]::Now.ToString('yyyyMMddHHmmss', [Globalization.CultureInfo]::InvariantCulture)
+            $record = Join-Path $stage 'previous.json'
+            [IO.File]::WriteAllText($record, ($plan | ConvertTo-Json -Depth 5 -Compress), [Text.Encoding]::UTF8)
+        }
         [IO.File]::Delete($pendingFile)
+        if ($record) {
+            try {
+                foreach ($old in Get-ChildItem -LiteralPath $root -Directory -Force -Filter '.rmt-update-*') {
+                    if ($old.FullName -eq $stage -or $old.Name -notmatch '^\.rmt-update-[a-f0-9]{32}$' -or
+                        ($old.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+                        [IO.File]::Exists((Join-Path $old.FullName 'pending.json')) -or
+                        ![IO.File]::Exists((Join-Path $old.FullName 'previous.json'))) { continue }
+                    [IO.Directory]::Delete($old.FullName, $true)
+                }
+            } catch { }
+        }
         if ($legacyEntry) {
             # 提交之后才移除临时入口。若清理时仍被占用，它会转到已安装的新主程序。
             try { [IO.File]::Delete($Job.original) } catch { }
@@ -243,6 +356,7 @@ function Install-RmtPackage($Job, [string]$Zip, [string]$UpdaterExe) {
     } catch {
         $problem = $_
         if ([IO.File]::Exists($pendingFile)) {
+            if ($record) { try { [IO.File]::Delete($record) } catch { } }
             try { Restore-RmtPackage $root $stage $plan } catch {
                 [IO.File]::WriteAllText((Join-Path $PSScriptRoot 'rollback-failed'), $stage)
                 throw "$problem`n$($_.Exception.Message)"
@@ -250,7 +364,7 @@ function Install-RmtPackage($Job, [string]$Zip, [string]$UpdaterExe) {
         }
         throw $problem
     } finally {
-        if (![IO.File]::Exists($pendingFile)) {
+        if (![IO.File]::Exists($pendingFile) -and ![IO.File]::Exists((Join-Path $stage 'previous.json'))) {
             try { [IO.Directory]::Delete($stage, $true) } catch { }
         }
     }
@@ -341,9 +455,14 @@ if ($MyInvocation.InvocationName -ne '.') {
             Restore-RmtPackage $stageDir.Parent.FullName $PSScriptRoot $plan
         } else {
             $job = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'job.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-            if ($job.mode -eq 'replace') {
+            if ($job.mode -in @('replace', 'rollback')) {
                 # 即使进度窗口进程意外退出，实际替换进程仍持有启动保护。
                 $guard = [Threading.Mutex]::OpenExisting('Local\RMT_AppUpdate', [Security.AccessControl.MutexRights]::Synchronize)
+            }
+            if ($job.mode -eq 'rollback') {
+                Invoke-RmtRollback $job
+                [IO.File]::WriteAllText((Join-Path $PSScriptRoot 'success'), '')
+                return
             }
             if ($job.mode -eq 'download' -and $job.portable) {
                 $guard = New-Object Threading.Mutex -ArgumentList @($false, 'Local\RMT_PortableDownloads')

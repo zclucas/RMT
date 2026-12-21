@@ -32,6 +32,7 @@ RmtViiperSetup.CaptureSession() ; 记录常驻 RMT 启动前的 VIIPER 状态
 
 ; 把程序路径写入环境变量 rmt，并安装 rmt 命令（仅常驻实例执行，命令行转发进程会先退出）
 RmtRegisterCliCommand()
+RmtSettingsHistory.Register()
 InitFilePath()              ;初始化文件路径.
 LoadCurMacroSetting()       ;加载当前宏配置
 RmtDataReportSession.Init() ;先消费内部重启标记，避免传给随后创建的 Worker

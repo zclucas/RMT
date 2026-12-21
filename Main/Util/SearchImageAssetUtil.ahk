@@ -1,8 +1,39 @@
 #Requires AutoHotkey v2.0
 
+; 保存明确的本地图片路径。组合目标共用同一张图片时只复制一次。
+CollectSavedSearchImages(data, dir) {
+    targets := SearchModeValue(data) == 2 && data.HasOwnProp("SearchTargetArr") ? data.SearchTargetArr : [data]
+    if !(targets is Array)
+        return
+    paths := RmtPaths.PathMap()
+    updates := []
+    for target in targets {
+        if !IsObject(target) || !target.HasOwnProp("SearchImagePath")
+            || (target.HasOwnProp("SearchType") && !InStr(target.SearchType, "图片"))
+            continue
+        value := target.SearchImagePath
+        if Type(value) != "String" || RegExMatch(value, "[{}%*?]") || !RegExMatch(value, "i)\.(png|jpe?g|bmp|gif|webp|ico)$")
+            continue
+        path := RmtPaths.Separators(value)
+        if RegExMatch(path, "i)^(?:\.(?:\.)?\\)?Setting\\")
+            path := RmtPaths.Resolve(RmtPaths.Root, RegExReplace(path, "^\.\.\\", ""))
+        ; 不解析裸变量、表达式、网络地址或其他相对路径。
+        if !RmtPaths.IsDrivePath(path)
+            continue
+        path := RmtPaths.Full(path)
+        if RmtPaths.Contains(RmtPaths.Join(dir, "Images"), path, false) || !RmtPaths.HasData(path)
+            continue
+        if !paths.Has(path)
+            paths[path] := StoreSearchImage(path, dir, false, true)
+        updates.Push({Target:target, Path:paths[path]})
+    }
+    for update in updates
+        update.Target.SearchImagePath := update.Path
+}
+
 ; 选择的图片归配置所有，避免依赖下载目录、临时目录或另一份配置。
 ; 已在配置 Images 内的文件保持原路径；同名文件另存，绝不覆盖其他指令的图片。
-StoreSearchImage(path, settingDir := "", skipUnknown := false) {
+StoreSearchImage(path, settingDir := "", skipUnknown := false, reuse := false) {
     if (settingDir == "")
         settingDir := RmtPaths.Profile(MySoftData.CurSettingName)
     source := RmtPaths.Full(path)
@@ -21,13 +52,21 @@ StoreSearchImage(path, settingDir := "", skipUnknown := false) {
     } else if (RmtPaths.Contains(imagesDir, source, false))
         return source
     destDir := RmtPaths.Join(imagesDir, "ScreenShot")
-    DirCreate(destDir)
     dest := RmtPaths.Join(destDir, name)
     suffix := 1
     while (FileExist(dest)) {
+        ; 编辑器连续试运行可能再次提交同一外部路径。同名且内容相同才复用。
+        if reuse && !DirExist(dest) && !InStr(FileExist(dest), "L") && FileGetSize(dest) == FileGetSize(source) {
+            if !IsSet(digest)
+                digest := RmtPaths.FileSha256(source)
+            if digest == RmtPaths.FileSha256(dest)
+                return dest
+        }
         dest := RmtPaths.Join(destDir, stem "_" suffix "." ext)
         suffix += 1
     }
+    Cfg_RequireSpace(destDir, FileGetSize(source))
+    DirCreate(destDir)
     FileCopy(source, dest)
     return dest
 }

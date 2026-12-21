@@ -95,34 +95,50 @@ Compat_RejectVersion(dir, version) {
     throw CompatVersionError(GetLang("当前软件无法读取此配置，请更新 RMT 或恢复可用的配置备份。"), -1, dir)
 }
 
+Compat_SupportedVersion(marker) {
+    source := RmtRelease.Version(marker)
+    current := RmtRelease.Version(RMT_VERSION)
+    if (!IsObject(source) || source.label != marker || RmtRelease.Compare(source, current) > 0
+        || RmtRelease.Compare(source, RmtRelease.Version("1.0.8")) <= 0)
+        return false
+    if (source.preview && marker != RMT_VERSION
+        && !(current.preview && source.number == current.number - 1
+            && RegExReplace(marker, "F\d+$") == RegExReplace(RMT_VERSION, "F\d+$")))
+        return false
+    return source
+}
+
 ; 选择目录时只读检查，复制后在迁移副本上再次核对。
-Compat_CheckVersion(dir) {
+Compat_CheckVersion(dir, quiet := false, fallback := "") {
     version := Compat_ReadVersion(dir)
     appVersion := Compat_UsesAppVersion(dir)
     ; 1.3F7 使用独立格式号 1.3.12。缺少配置版本时也要检查软件版本。
     marker := version == "" ? CfgRead(Compat_VersionFile(dir), "RMT", "AppVersion", "") : version
     if (!appVersion && version == "1.3.12")
         marker := "1.3F7"
+    if (marker == "")
+        marker := fallback
     fromIni := false
     if (marker != "" || appVersion) {
-        source := RmtRelease.Version(marker)
-        current := RmtRelease.Version(RMT_VERSION)
-        if (!IsObject(source) || source.label != marker || RmtRelease.Compare(source, current) > 0
-            || RmtRelease.Compare(source, RmtRelease.Version("1.0.8")) <= 0)
+        source := Compat_SupportedVersion(marker)
+        if !source {
+            if (quiet)
+                return false
             Compat_RejectVersion(dir, marker)
-        if (source.preview && marker != RMT_VERSION
-            && !(current.preview && source.number == current.number - 1
-                && RegExReplace(marker, "F\d+$") == RegExReplace(RMT_VERSION, "F\d+$")))
-            Compat_RejectVersion(dir, marker)
+        }
         fromIni := !source.preview && RmtRelease.Compare(source, RmtRelease.Version("1.2.2")) <= 0
     }
     rewriteVersion := marker != "" && marker != Compat_CurrentVersion() || (version != "" && !appVersion)
-    return {FromIni: fromIni, AppVersion: appVersion, Rewrite: rewriteVersion}
+    return {Marker: marker, FromIni: fromIni, AppVersion: appVersion, Rewrite: rewriteVersion}
 }
 
 Compat_UpgradeDir(dir, installed := false, imagePaths := unset, startup := false) {
     dir := RmtPaths.Clean(dir)
     Compat_FlushProfile(dir)
+    if !startup {
+        for core in ["MainSettings.toml", "MacroFile.toml", "RmtVersion.toml"]
+            Compat_RequireReadableToml(RmtPaths.Join(dir, core))
+    }
     check := Compat_CheckVersion(dir)
     fromIni := check.FromIni
     appVersion := check.AppVersion
@@ -165,32 +181,7 @@ Compat_UpgradeDir(dir, installed := false, imagePaths := unset, startup := false
     changed := Compat13_UpgradeVariableAssignments(dir) || changed
     if (fromIni)
         changed := Compat13_UpgradeTargetWindowKeys(dir) || changed
-    if (!IsSet(imagePaths)) {
-        imagePaths := Map()
-        imagePaths.CaseSense := false
-    }
-    ; 路径搬迁不是版本升级：同版本包导入也需要定位包内图片。
-    loop files, RmtPaths.Join(dir, "*.toml") {
-        path := A_LoopFileFullPath
-        ; 宏表通常只有引用。避免用标量配置层重复解析整份表，转义键保留原检查。
-        if (startup && A_LoopFileName == "MacroFile.toml") {
-            raw := FileRead(path, "UTF-8")
-            if (!InStr(raw, "SearchImagePath") && !InStr(raw, "\u"))
-                continue
-        }
-        for key, value in CfgSection(path, IniImport_Section()) {
-            ; 图片可能在两次启动之间被移动。即使文件命中缓存也检查路径，转义键回退完整解析。
-            if (Type(value) != "String" || (!InStr(value, "\u")
-                && !RegExMatch(value, 'i)"SearchImagePath"\s*:\s*"[^"]')))
-                continue
-            data := TryParseCommandData(value)
-            if (IsObject(data) && CompatPath(path, data, imagePaths)) {
-                CfgWrite(JSON.stringify(data, 0), path, IniImport_Section(), key)
-                changed := true
-            }
-        }
-    }
-    CfgFlushDir(dir)
+    changed := Compat_RepairImagePaths(dir, imagePaths?, startup) || changed
     ; 只记本轮检查前的内容。若迁移改写了文件，下次重新确认，再纳入缓存。
     if (IsObject(skip) && !changed && skip.Count != snapshot["Files"].Count) {
         try Cfg_WriteRoot(snapshot, cache)
@@ -258,6 +249,8 @@ Compat_UpgradeInstalledSettings(root) {
     profiles := []
     try {
         Compat_FlushSettingsTree(current)
+        Compat_SourceStamp(current, &bytes)
+        Cfg_RequireSpace(paths.Stage, bytes)
         DirCopy(current, paths.Stage)
         Compat_UpgradeInstalledDir(paths.Stage)
         loop files, RmtPaths.Join(paths.Stage, "*"), "D" {
@@ -270,12 +263,12 @@ Compat_UpgradeInstalledSettings(root) {
         }
         Compat_InstallStagedTree(paths.Stage, current, paths.Backup,
             Compat_RepairInstalledSettings.Bind(current, profiles))
+        try FileSetTime(A_Now, paths.Backup, "C", "D")
         return paths.Backup
     } finally {
         MacroFile := oldMacro
         TimingFile := oldTiming
-        if (DirExist(paths.Stage))
-            try DirDelete(paths.Stage, true)
+        Compat_ClearStage(paths.Stage)
     }
 }
 
@@ -314,6 +307,37 @@ Compat_ConfirmStartupUpgrade(root) {
     ExitApp()
 }
 
+Compat_RepairImagePaths(dir, imagePaths := unset, startup := false) {
+    changed := false
+    if (!IsSet(imagePaths)) {
+        imagePaths := Map()
+        imagePaths.CaseSense := false
+    }
+    ; 路径搬迁不是版本升级：同版本包导入也需要定位包内图片。
+    loop files, RmtPaths.Join(dir, "*.toml") {
+        path := A_LoopFileFullPath
+        ; 宏表通常只有引用。避免用标量配置层重复解析整份表，转义键保留原检查。
+        if (startup && A_LoopFileName == "MacroFile.toml") {
+            raw := FileRead(path, "UTF-8")
+            if (!InStr(raw, "SearchImagePath") && !InStr(raw, "\u"))
+                continue
+        }
+        for key, value in CfgSection(path, IniImport_Section()) {
+            ; 图片可能在两次启动之间被移动。即使文件命中缓存也检查路径，转义键回退完整解析。
+            if (Type(value) != "String" || (!InStr(value, "\u")
+                && !RegExMatch(value, 'i)"SearchImagePath"\s*:\s*"[^"]')))
+                continue
+            data := TryParseCommandData(value)
+            if (IsObject(data) && CompatPath(path, data, imagePaths)) {
+                CfgWrite(JSON.stringify(data, 0), path, IniImport_Section(), key)
+                changed := true
+            }
+        }
+    }
+    CfgFlushDir(dir)
+    return changed
+}
+
 CompatPath(FilePath, Data, imagePaths := unset) {
     if (!IsObject(Data))
         return false
@@ -329,9 +353,79 @@ CompatPath(FilePath, Data, imagePaths := unset) {
     return changed
 }
 
+; 切换备份时，磁盘上的 Setting 仍是切换前的内容。只从暂存副本取配置内的图片，
+; 保存最终路径，避免缺图时误用当前方案的同名文件，或把临时目录写回指令。
+Compat_MissingImage(paths, value) {
+    if !paths.HasOwnProp("Missing")
+        throw Error(GetLang("找不到图片文件") " " value)
+    paths.Missing[value] := true
+    return false
+}
+
+Compat_RestoreImage(stage, data, paths) {
+    original := RmtPaths.Native(data.SearchImagePath)
+    value := original
+    if (InStr(value, "{") || !InStr(value, "\"))
+        return false
+    if paths.Has(value) {
+        data.SearchImagePath := paths[value]
+        return original !== paths[value]
+    }
+    dest := paths.Destination
+    absolute := RmtPaths.IsAbsolute(value)
+    relative := ""
+    if (absolute && RmtPaths.Contains(dest, value, false))
+        relative := RmtPaths.RelativeTo(value, dest)
+    else if RegExMatch(value, "i)(?:^|\\)(?:Setting|SettingOld\\[^\\]+)\\([^\\]+)\\(Images\\.+)$", &m) {
+        ; 引用其他方案时按原方案取图，不能用本方案的同名图片替代。
+        SplitPath(dest, &profile)
+        if (m[1] = profile)
+            relative := m[2]
+        else {
+            tree := RmtPaths.Parent(stage)
+            other := RmtPaths.Clean(RmtPaths.Join(tree, m[1] "\" m[2]))
+            if (!Compat_IsSettingName(m[1]) || !RmtPaths.Contains(tree, other, false))
+                throw Error(GetLang("找不到图片文件") " " value)
+            if !RmtPaths.HasData(other)
+                return Compat_MissingImage(paths, value)
+            value := other
+            absolute := true
+        }
+    }
+    else if RegExMatch(value, "i)^(?:\.\\)?(Images\\.+)$", &m)
+        relative := m[1]
+    else if !absolute
+        return false
+
+    if (relative != "") {
+        source := RmtPaths.Clean(RmtPaths.Join(stage, relative))
+        if !RmtPaths.Contains(stage, source, false)
+            throw Error(GetLang("找不到图片文件") " " value)
+        if !RmtPaths.HasData(source)
+            return Compat_MissingImage(paths, value)
+        if RegExMatch(relative, "i)^Images\\ScreenShot\\[^.\\]+$")
+            source := StoreSearchImage(source, stage, true)
+    } else {
+        ; 外部绝对路径不按 Images 后缀猜测，以实际文件为准，同名自动另存。
+        if !RmtPaths.HasData(value)
+            return Compat_MissingImage(paths, value)
+        source := StoreSearchImage(value, stage, true)
+        if !RmtPaths.Contains(stage, source, false)
+            throw Error(GetLang("图片处理失败") " " original)
+    }
+    target := RmtPaths.Join(dest, RmtPaths.RelativeTo(source, stage))
+    paths[original] := target
+    if (target == data.SearchImagePath)
+        return false
+    data.SearchImagePath := target
+    return true
+}
+
 CompatPathTarget(settingDir, Data, imagePaths := unset) {
     if (!IsObject(Data) || !ObjHasOwnProp(Data, "SearchImagePath") || Data.SearchImagePath == "")
         return false
+    if IsSet(imagePaths) && imagePaths.HasOwnProp("Destination")
+        return Compat_RestoreImage(settingDir, Data, imagePaths)
     ; 当前配置内仍有效的图片可以位于任意子目录。
     settingDir := RmtPaths.Clean(settingDir)
     absolute := RmtPaths.IsAbsolute(RmtPaths.Native(Data.SearchImagePath))
@@ -362,6 +456,9 @@ CompatPathTarget(settingDir, Data, imagePaths := unset) {
             return true
         }
     }
+    ; 解包时只认包内资源，不能从覆盖目标借用同名图片。
+    if IsSet(imagePaths) && imagePaths.HasOwnProp("FromPackage")
+        return false
     ; 旧版“选择图片”只记录外部绝对路径。原图尚在时收进配置，导出才会携带。
     ; 变量名/表达式不按文件处理，缺失的原图也不伪造替代路径。
     if (absolute && FileExist(path) && !DirExist(path)) {
@@ -372,6 +469,209 @@ CompatPathTarget(settingDir, Data, imagePaths := unset) {
         }
     }
     return false
+}
+
+Compat_NextProfileName(root, names, name) {
+    used := Map()
+    used.CaseSense := "Off"
+    for existing in names
+        used[existing] := true
+    loop {
+        next := IncrementTextNumber(name)
+        if (next = name)
+            throw Error(GetLang("配置名已存在"))
+        name := next
+        if !Compat_IsSettingName(name)
+            throw Error(GetLang("配置名不符合文件目录命名规则，请修改"))
+        if !used.Has(name) && !FileExist(RmtPaths.Join(root, name))
+            return name
+    }
+}
+
+; 文件名、大小和原始写入时间覆盖指令、面板、图片及子目录。检查目录后再下钻。
+Compat_SourceStamp(root, &bytes := unset) {
+    bytes := 0
+    Compat_RejectReparseAncestors(root)
+    if !DirExist(root)
+        throw Error(GetLang("源配置目录不存在"))
+    pending := [root], entries := ""
+    while pending.Length {
+        dir := pending.Pop()
+        loop files, RmtPaths.Join(dir, "*"), "FD" {
+            file := A_LoopFileFullPath
+            FolderPackager._RejectReparsePoint(file)
+            folder := InStr(A_LoopFileAttrib, "D")
+            entries .= RmtPaths.RelativeTo(file, root) "|" (folder ? "D" : FileStamp(file)) Chr(10)
+            if !folder
+                bytes += A_LoopFileSize
+            if folder
+                pending.Push(file)
+        }
+    }
+    return Sort(entries, "C")
+}
+
+; 标量配置层对解析失败返回空表。备份和合并不能用空表覆盖原文件。
+Compat_RequireReadableToml(path) {
+    if !FileExist(path) || !FileGetSize(path)
+        return
+    TomlUtil_Invalidate(path)
+    if !TomlUtil_Valid(TomlUtil_Read(path))
+        throw Error(GetLang("当前软件无法读取此配置，请更新 RMT 或恢复可用的配置备份。") " " path)
+}
+
+Compat_RepairProfile(name) {
+    dir := RmtSettingsHistory.RequireProfileDirectory(name)
+    backup := RmtPaths.App("SettingOld")
+    Compat_RejectReparseAncestors(backup)
+    Compat_FlushProfile(dir)
+    stamp := Compat_SourceStamp(dir, &bytes)
+    stage := Compat_StagePaths(backup).Stage
+    Cfg_RequireSpace(stage, bytes)
+    try {
+        DirCopy(dir, stage)
+        if !(Compat_SourceStamp(stage) == stamp)
+            throw Error(GetLang("来源配置已变化，请重新选择。"))
+        Compat_ValidateProfile(stage)
+        images := RmtPaths.PathMap()
+        images.Destination := dir
+        images.Missing := Map()
+        changed := Compat_UpgradeDir(stage, false, images)
+        if images.Missing.Count {
+            for value in images.Missing
+                throw Error(GetLang("找不到图片文件") " " value)
+        }
+        if !changed
+            return false
+        Compat_ValidateProfile(stage)
+        Compat_FlushProfile(dir)
+        if !(Compat_SourceStamp(dir) == stamp)
+            throw Error(GetLang("来源配置已变化，请重新选择。"))
+        Compat_InstallProfile(stage, dir, backup, name, Compat_ValidateProfile.Bind(dir), dir)
+        return true
+    } finally Compat_ClearStage(stage)
+}
+
+; 仅检查宏表实际列出的模块和宏。旧版扁平布局没有 table 清单，交由原兼容层转换。
+Compat_CheckMacroOrder(path) {
+    doc := TomlUtil_Read(path)
+    for table in TomlUtil_Tables(doc, "table") {
+        id := TomlUtil_Str(table, "id", TomlUtil_Str(table, "symbol", ""))
+        if id == ""
+            throw Error(GetLang("读取失败：") path)
+        for tail in TomlUtil_List(TomlUtil_Table(doc, id), "ModuleOrder") {
+            fold := InStr(tail, ".") ? tail : id "." tail
+            section := TomlUtil_Table(doc, fold)
+            if !TomlUtil_Valid(section)
+                throw Error(GetLang("读取失败：") path " " fold)
+            for ref in TomlUtil_List(section, "MacroOrder") {
+                key := ResolveMacroOrderPath(id, fold, ref)
+                if key == "" || !TomlUtil_Valid(TomlUtil_Table(doc, key))
+                    throw Error(GetLang("读取失败：") path " " fold " " ref)
+            }
+        }
+    }
+}
+
+; 实际安装前按磁盘内容检查，避免标量读取器把损坏的文件降级为空配置。
+Compat_ValidateProfile(dir) {
+    FolderPackager._RejectReparsePoint(Compat_VersionFile(dir))
+    info := Compat_CheckVersion(dir)
+    found := false
+    for file in ["MainSettings.toml", "MacroFile.toml", "RmtVersion.toml"] {
+        path := RmtPaths.Join(dir, file)
+        FolderPackager._RejectReparsePoint(path)
+        if !FileExist(path)
+            continue
+        Compat_RequireReadableToml(path)
+        if file != "RmtVersion.toml" {
+            if !FileGetSize(path)
+                throw Error(GetLang("读取失败：") path)
+            if file == "MacroFile.toml"
+                Compat_CheckMacroOrder(path)
+            else if !TomlUtil_Valid(TomlUtil_Table(TomlUtil_Read(path), IniImport_Section()))
+                throw Error(GetLang("读取失败：") path)
+            found := true
+        }
+    }
+    if found && !info.FromIni
+        return
+    for file in ["MainSettings.ini", "MacroFile.ini"] {
+        path := RmtPaths.Join(dir, file)
+        FolderPackager._RejectReparsePoint(path)
+        if FileExist(path) {
+            if !IniImport_ParseIni(path).Has(IniImport_Section())
+                throw Error(GetLang("读取失败：") path)
+            found := true
+        }
+    }
+    if !found
+        throw Error(GetLang("所选目录中没有可导入的配置") " " dir)
+}
+
+; 预览、备份和安装共用同一顺序。保留可识别但未登记的旧配置。
+Compat_TreeProfiles(root, validate := true, &selected := unset) {
+    path := RmtPaths.Join(root, "MainSettings.toml")
+    ini := RmtPaths.Join(root, "MainSettings.ini")
+    FolderPackager._RejectReparsePoint(path)
+    FolderPackager._RejectReparsePoint(ini)
+    if FileExist(path) {
+        Compat_RequireReadableToml(path)
+        CfgInvalidate(path)
+        data := Cfg_Load(path)
+    } else if FileExist(ini)
+        data := IniImport_ParseIni(ini)
+    else
+        throw Error(GetLang("请选择旧版 RMT 的 Setting 文件夹。"))
+    if !data.Has("UserSettings")
+        throw Error(GetLang("读取失败：") path)
+    names := RmtPaths.PathMap()
+    loop files, RmtPaths.Join(root, "*"), "D" {
+        dir := A_LoopFileFullPath
+        FolderPackager._RejectReparsePoint(dir)
+        for file in ["MacroFile.toml", "MacroFile.ini", "MainSettings.toml", "MainSettings.ini"] {
+            if FileExist(RmtPaths.Join(dir, file)) {
+                if !Compat_IsSettingName(A_LoopFileName)
+                    throw Error(GetLang("配置名不符合文件目录命名规则，请修改") " " A_LoopFileName)
+                if validate
+                    Compat_ValidateProfile(dir)
+                else {
+                    FolderPackager._RejectReparsePoint(Compat_VersionFile(dir))
+                    Compat_CheckVersion(dir)
+                }
+                names[A_LoopFileName] := A_LoopFileName
+                break
+            }
+        }
+    }
+    profiles := []
+    for name in StrSplit(data["UserSettings"].Get("SettingArrStr", ""), "π") {
+        if names.Has(name)
+            profiles.Push(names.Delete(name))
+    }
+    for name in names
+        profiles.Push(name)
+    if !profiles.Length
+        throw Error(GetLang("所选目录中没有可导入的配置"))
+    selected := profiles[1]
+    requested := data["UserSettings"].Get("CurSettingName", "")
+    for name in profiles {
+        if name = requested {
+            selected := name
+            break
+        }
+    }
+    return profiles
+}
+
+Compat_SyncBackupCount(root) {
+    path := RmtPaths.Join(root, "MainSettings.toml")
+    if (!IsSet(SettingFile) || RmtPaths.Clean(path) != RmtPaths.Clean(SettingFile))
+        return
+    Compat_RequireReadableToml(path)
+    if (CfgRead(path, "UserSettings", "MacroTotalCount", "") != MySoftData.MacroTotalCount)
+        CfgWrite(MySoftData.MacroTotalCount, path, "UserSettings", "MacroTotalCount")
+    Cfg_FlushFile(path)
 }
 
 Compat_IsSettingName(name) {
@@ -409,20 +709,82 @@ Compat_StagePaths(backupRoot, prefix := "Setting") {
     DirCreate(backupRoot)
     nonce := DllCall("GetCurrentProcessId", "UInt") "-" A_TickCount
     staged := RmtPaths.Join(backupRoot, ".import-" nonce)
-    backup := RmtPaths.Join(backupRoot, prefix FormatTime(, "MM月dd日HH-mm-ss") "-" nonce)
+    backup := RmtPaths.Join(backupRoot, prefix A_Now "-" nonce)
     if (FileExist(staged) || FileExist(backup))
         throw Error(GetLang("配置导入临时目录已存在，请重试"))
     return {Stage: staged, Backup: backup}
 }
 
+; 单配置备份以原名作为子目录，避免把玩家文件和备份元数据混在一起。
+Compat_ProfileArchive(root, kind, name) {
+    if !Compat_IsSettingName(name) || !RegExMatch(kind, "^(Deleted|Profile|Rename)$")
+        throw ValueError(name)
+    Compat_RejectReparseAncestors(root)
+    DirCreate(root)
+    container := RmtPaths.Join(root, "Single-" kind "-" A_Now "-" DllCall("GetCurrentProcessId", "UInt") "-" Random(100000, 999999))
+    if !DllCall("CreateDirectoryW", "Str", container, "Ptr", 0)
+        throw OSError()
+    return RmtPaths.Join(container, name)
+}
+
+; 只尝试移除回滚后留下的空容器，绝不递归清理原配置。
+Compat_InstallProfile(staged, dest, backupRoot, name, verify, previous := "", kind := "Profile") {
+    archive := previous != "" ? Compat_ProfileArchive(backupRoot, kind, name) : ""
+    try {
+        if previous != "" {
+            if !DirExist(previous)
+                throw Error(GetLang("来源配置已变化，请重新选择。"))
+            Compat_RejectReparseAncestors(previous)
+            Compat_CheckPlainTree(previous)
+            Compat_CheckVersion(previous)
+        }
+        Compat_InstallStagedTree(staged, dest, archive, verify, previous)
+    } finally {
+        if archive != "" && !DirExist(archive)
+            try DirDelete(RmtPaths.Parent(archive))
+    }
+}
+
+; 失败副本的延迟写入绝不能在回滚后落入同路径的原配置。
+Compat_DiscardPendingTree(dir) {
+    global Cfg_Dirty, Cfg_BatchDirty
+    for pending in [Cfg_Dirty, Cfg_BatchDirty] {
+        for file in pending.Clone() {
+            if RmtPaths.Contains(dir, file, false) {
+                pending.Delete(file)
+                CfgInvalidate(file)
+            }
+        }
+    }
+}
+
+Compat_ClearStage(dir) {
+    SplitPath(dir, &name)
+    if !RegExMatch(name, "^\.import-\d+-\d+$")
+        return
+    Compat_DiscardPendingTree(dir)
+    if DirExist(dir) {
+        try {
+            Compat_RejectReparseAncestors(dir)
+            Compat_CheckPlainTree(dir)
+            DirDelete(dir, true)
+        } catch as err
+            RMTLogConfig("配置导入", err.Message, RMT_LV_WARN)
+    }
+}
+
 Compat_InstallStagedTree(staged, currentDir, backup, verify, sourceDir := unset) {
-    global TomlUtil_Cache
+    global TomlUtil_Cache, Cfg_BatchDepth
+    if Cfg_BatchDepth
+        throw Error(GetLang("配置尚未保存，请稍后重试。"))
+    previousMode := A_IsCritical
+    Critical("On")
     if (!IsSet(sourceDir))
         sourceDir := currentDir
     backedUp := false
     installed := false
     try {
-        if (DirExist(sourceDir)) {
+        if (sourceDir != "" && DirExist(sourceDir)) {
             Compat_FlushSettingsTree(sourceDir)
             DirMove(sourceDir, backup)
             backedUp := true
@@ -434,8 +796,10 @@ Compat_InstallStagedTree(staged, currentDir, backup, verify, sourceDir := unset)
         verify.Call()
     } catch as e {
         try {
-            if (installed)
+            if installed {
+                Compat_DiscardPendingTree(currentDir)
                 DirMove(currentDir, staged)
+            }
             if (backedUp)
                 DirMove(backup, sourceDir)
         } catch as restoreError {
@@ -445,7 +809,7 @@ Compat_InstallStagedTree(staged, currentDir, backup, verify, sourceDir := unset)
             TomlUtil_Cache.Clear()
         }
         throw e
-    }
+    } finally Critical(previousMode)
 }
 
 Compat_RepairInstalledSettings(root, profiles) {
@@ -455,7 +819,7 @@ Compat_RepairInstalledSettings(root, profiles) {
 }
 
 ; 在独立目录转换所有配置，通过后才替换当前目录，原配置作为可恢复备份保留。
-Compat_ImportSettingsTree(source, currentDir, backupRoot, currentName, report := "", fallbackCount := 0) {
+Compat_ImportSettingsTree(source, currentDir, backupRoot, currentName, report := "", fallbackCount := 0, restore := false, signature := "", confirmMissing := false) {
     source := RmtPaths.Clean(source)
     currentDir := RmtPaths.Clean(currentDir)
     backupRoot := RmtPaths.Clean(backupRoot)
@@ -463,41 +827,54 @@ Compat_ImportSettingsTree(source, currentDir, backupRoot, currentName, report :=
         || RmtPaths.Contains(source, backupRoot))
         throw Error(GetLang("请选择与当前配置不同的旧版配置目录"))
     if (FileExist(RmtPaths.Join(source, "MacroFile.ini")) || FileExist(RmtPaths.Join(source, "MacroFile.toml")))
-        throw Error(GetLang("需要选择若梦兔软件下的Setting文件"))
+        throw Error(GetLang("请选择旧版 RMT 的 Setting 文件夹。"))
     for path in [source, currentDir, backupRoot]
         Compat_RejectReparseAncestors(path)
-    Compat_CheckPlainTree(source)
+    initial := Compat_SourceStamp(source, &bytes)
+    if signature != "" && !(initial == signature)
+        throw Error(GetLang("来源配置已变化，请重新选择。"))
     Compat_CheckVersion(source)
-    loop files, RmtPaths.Join(source, "*"), "D"
-        Compat_CheckVersion(A_LoopFileFullPath)
-    paths := Compat_StagePaths(backupRoot)
+    if !FileExist(RmtPaths.Join(source, "MainSettings.toml")) && !FileExist(RmtPaths.Join(source, "MainSettings.ini")) {
+        loop files, RmtPaths.Join(source, "*"), "D"
+            Compat_CheckVersion(A_LoopFileFullPath)
+        throw Error(GetLang("请选择旧版 RMT 的 Setting 文件夹。"))
+    }
+    paths := Compat_StagePaths(backupRoot, restore ? "Switch-" : "Migration-")
     staged := paths.Stage
     try {
         if (report)
             report(GetLang("正在复制配置文件"))
+        Cfg_RequireSpace(staged, bytes)
         DirCopy(source, staged)
-        profiles := []
-        loop files, RmtPaths.Join(staged, "*"), "D" {
-            if (!Compat_IsSettingName(A_LoopFileName))
-                throw Error(GetLang("配置名不符合文件目录命名规则，请修改") ": " A_LoopFileName)
-            profiles.Push(A_LoopFileName)
-        }
-        if (!profiles.Length)
-            throw Error(GetLang("所选目录中没有可导入的配置"))
+        if !(Compat_SourceStamp(source) == initial) || !(Compat_SourceStamp(staged) == initial)
+            throw Error(GetLang("来源配置已变化，请重新选择。"))
+        missing := Map()
+        profiles := Compat_TreeProfiles(staged, true, &sourceSelected)
         Compat_UpgradeDir(staged)
+        setting := RmtPaths.Join(staged, "MainSettings.toml")
+        ; 迁移使用来源原先启用的配置，来源未记录或已失效时回退到第一项。
+        if currentName == ""
+            currentName := sourceSelected
         list := ""
         selected := ""
         for i, name in profiles {
             if (report)
                 report(GetLang("正在转换配置") " " name, Round(100 * (i - 1) / profiles.Length))
-            Compat_UpgradeDir(RmtPaths.Join(staged, name))
+            images := Map()
+            images.CaseSense := "Off"
+            if restore {
+                images.Destination := RmtPaths.Join(currentDir, name)
+                images.Missing := missing
+            }
+            Compat_UpgradeDir(RmtPaths.Join(staged, name), false, images)
+            Compat_RebindIcons(RmtPaths.Join(staged, name), RmtPaths.Join(currentDir, name))
+            Compat_ValidateProfile(RmtPaths.Join(staged, name))
             list .= (list = "" ? "" : "π") name
             if (name = currentName)
                 selected := name
         }
         if (selected = "")
             selected := profiles[1]
-        setting := RmtPaths.Join(staged, "MainSettings.toml")
         ; 次数属于整套设置。源值缺失时保留当前运行计数，合法的 0 照常迁移。
         macroTotalCount := ReadMacroTotalCount(setting, fallbackCount)
         CfgWrite(macroTotalCount, setting, "UserSettings", "MacroTotalCount")
@@ -508,50 +885,126 @@ Compat_ImportSettingsTree(source, currentDir, backupRoot, currentName, report :=
 
         if (report)
             report(GetLang("正在应用配置"))
-        Compat_InstallStagedTree(staged, currentDir, paths.Backup, Compat_RepairInstalledSettings.Bind(currentDir, profiles))
-        return {Names: list, Selected: selected, Backup: paths.Backup, MacroTotalCount: macroTotalCount}
+        if missing.Count && (!confirmMissing || !confirmMissing.Call(missing))
+            return false
+        Compat_SyncBackupCount(currentDir)
+        ; 恢复已在副本校准到最终路径，不再按文件名猜测缺图的位置。
+        verify := restore ? (*) => true : Compat_RepairInstalledSettings.Bind(currentDir, profiles)
+        Compat_InstallStagedTree(staged, currentDir, paths.Backup, verify)
+        ; DirMove 保留原目录创建时间，备份记录需要显示实际切换时间。
+        try FileSetTime(A_Now, paths.Backup, "C", "D")
+        backup := paths.Backup
+        if restore
+            try backup := RmtSettingsHistory.ReuseBackup(backup)
+        return {Names: list, Selected: selected, Backup: backup, MacroTotalCount: macroTotalCount}
     } finally {
         ; staged 是在固定备份根下新建的独立目录，与源目录及当前配置不重合。
-        if (DirExist(staged))
-            try DirDelete(staged, true)
+        Compat_ClearStage(staged)
     }
+}
+
+; 轮盘与浮窗图标存的是原机器绝对路径，只重绑副本内确实存在的资源。
+Compat_RebindIcons(dir, destination) {
+    path := RmtPaths.Join(dir, "MacroFile.toml")
+    if !FileExist(path)
+        return
+    doc := TomlUtil_Read(path)
+    if !TomlUtil_Valid(doc)
+        throw Error(GetLang("读取失败：") path)
+    root := doc.tomap()
+    changed := false
+    for key, section in root {
+        if !(section is Map) || !section.Has("IcoPath")
+            continue
+        value := RmtPaths.Separators(section["IcoPath"])
+        if !RegExMatch(value, "i)(?:^|\\)(Images\\.+)$", &match)
+            continue
+        source := RmtPaths.Clean(RmtPaths.Join(dir, match[1]))
+        if !RmtPaths.Contains(RmtPaths.Join(dir, "Images"), source, false) || !RmtPaths.HasData(source)
+            continue
+        target := RmtPaths.Join(destination, RmtPaths.RelativeTo(source, dir))
+        if target !== value {
+            section["IcoPath"] := target
+            changed := true
+        }
+    }
+    if changed
+        TomlUtil_Write(Compat_UnquoteTomlKeys(root), path)
 }
 
 Compat_UpgradeUnpackedProfile(dir, names) {
     dir := RmtPaths.Clean(dir)
+    Compat_ValidateProfile(dir)
     imagePaths := Map()
     imagePaths.CaseSense := false
+    imagePaths.FromPackage := true
     for path, original in names {
         if (path != original)
             imagePaths[RmtPaths.Join(dir, original)] := RmtPaths.Join(dir, path)
     }
-    return Compat_UpgradeDir(dir, false, imagePaths)
+    changed := Compat_UpgradeDir(dir, false, imagePaths)
+    Compat_ValidateProfile(dir)
+    return changed
 }
 
-Compat_ImportProfilePackage(file, root, backupRoot, name, commit := unset, report := "") {
+Compat_UnpackForReview(file, prepared, report := "") {
+    Compat_RejectReparseAncestors(prepared.Stage)
+    FolderPackager.UnpackFile(file, prepared.Stage, report, &names, true)
+    prepared.Names := names
+    prepared.Stamp := Compat_SourceStamp(prepared.Stage)
+}
+
+Compat_ImportProfilePackage(file, root, backupRoot, name, commit := unset, report := "", overwrite := false, expected := unset, prepared := false) {
     if (!Compat_IsSettingName(name))
         throw Error(GetLang("配置名不符合文件目录命名规则，请修改"))
     dest := RmtPaths.Clean(RmtPaths.Join(root, name))
     backupRoot := RmtPaths.Clean(backupRoot)
     Compat_RejectReparseAncestors(dest)
     Compat_RejectReparseAncestors(backupRoot)
-    paths := Compat_StagePaths(backupRoot, "Profile-")
+    if !overwrite && FileExist(dest)
+        throw Error(GetLang("配置名已存在"))
+    replace := overwrite && (DirExist(dest) != "")
+    if overwrite && IsSet(expected) && (Type(expected) == "String") != replace
+        throw Error(GetLang("来源配置已变化，请重新选择。"))
+    paths := prepared ? prepared : Compat_StagePaths(backupRoot, "Profile-")
     try {
-        ; 覆盖导入保留原配置中包内没有的资源，校验通过前只改临时副本。
-        if (DirExist(dest)) {
+        ; 包必须独立成立，禁止借用被覆盖配置的指令和资源。
+        if replace {
             Compat_CheckPlainTree(dest)
             Compat_FlushProfile(dest)
-            DirCopy(dest, paths.Stage)
+            signature := Compat_SourceStamp(dest)
+            if IsSet(expected) && !(signature == expected)
+                throw Error(GetLang("来源配置已变化，请重新选择。"))
         }
-        FolderPackager.UnpackFile(file, paths.Stage, report, &names)
+        if prepared {
+            if !(Compat_SourceStamp(paths.Stage) == prepared.Stamp)
+                throw Error(GetLang("来源配置已变化，请重新选择。"))
+            names := prepared.Names
+        } else
+            FolderPackager.UnpackFile(file, paths.Stage, report, &names, true)
         if (report)
             report(GetLang("正在应用配置"))
         Compat_UpgradeUnpackedProfile(paths.Stage, names)
-        verify := IsSet(commit) ? () => (Compat_UpgradeDir(dest), commit.Call()) : Compat_UpgradeDir.Bind(dest)
-        Compat_InstallStagedTree(paths.Stage, dest, paths.Backup, verify)
+        Compat_RebindIcons(paths.Stage, dest)
+        if replace {
+            loop files, RmtPaths.Join(dest, "*") {
+                target := RmtPaths.Join(paths.Stage, A_LoopFileName)
+                if RegExMatch(A_LoopFileExt, "i)^(txt|md)$") && A_LoopFileName != "使用说明&署名.txt" && !FileExist(target)
+                    FileCopy(A_LoopFileFullPath, target)
+            }
+        }
+        images := RmtPaths.PathMap()
+        images.FromPackage := true
+        verify := IsSet(commit) ? () => (Compat_UpgradeDir(dest, false, images), commit.Call()) : Compat_UpgradeDir.Bind(dest, false, images)
+        if replace {
+            Compat_FlushProfile(dest)
+            if !(Compat_SourceStamp(dest) == signature)
+                throw Error(GetLang("来源配置已变化，请重新选择。"))
+        }
+        Compat_InstallProfile(paths.Stage, dest, backupRoot, name, verify, replace ? dest : "")
     } finally {
-        if (DirExist(paths.Stage))
-            try DirDelete(paths.Stage, true)
+        if !prepared
+            Compat_ClearStage(paths.Stage)
     }
 }
 
@@ -565,7 +1018,7 @@ Compat_TransferProfile(projectDir, oldName, newName, commit, rename := false) {
     oldDir := RmtPaths.Join(projectDir, "Setting\" oldName)
     newDir := RmtPaths.Join(projectDir, "Setting\" newName)
     backupRoot := RmtPaths.Join(projectDir, "SettingOld")
-    if (FileExist(newDir))
+    if FileExist(newDir) && !(rename && oldName = newName && oldName !== newName)
         throw Error(GetLang("配置名已存在"))
     for path in [oldDir, newDir, backupRoot]
         Compat_RejectReparseAncestors(path)
@@ -574,22 +1027,39 @@ Compat_TransferProfile(projectDir, oldName, newName, commit, rename := false) {
     try {
         ; 先改副本，写盘或切换失败时可完整恢复原目录。
         Compat_FlushProfile(oldDir)
+        signature := Compat_SourceStamp(oldDir, &bytes)
+        Cfg_RequireSpace(paths.Stage, bytes)
         DirCopy(oldDir, paths.Stage)
+        if !(Compat_SourceStamp(paths.Stage) == signature)
+            throw Error(GetLang("来源配置已变化，请重新选择。"))
+        Compat_ValidateProfile(paths.Stage)
         rebase := Compat_RebaseProfilePath.Bind(oldDir, newDir, projectDir)
-        loop files, RmtPaths.Join(paths.Stage, "*.toml") {
-            file := A_LoopFileFullPath
-            data := TomlUtil_Read(file)
-            if (!TomlUtil_Valid(data))
-                continue
-            root := data.tomap()
-            if (Compat_RebaseProfileValues(root, rebase))
-                TomlUtil_Write(Compat_UnquoteTomlKeys(root), file)
+        Compat_RebaseProfileFiles(paths.Stage, rebase)
+        main := RmtPaths.Join(paths.Stage, "MainSettings.toml")
+        if FileExist(main) && CfgRead(main, "UserSettings", "CurSettingName", "") = oldName {
+            CfgWrite(newName, main, "UserSettings", "CurSettingName")
+            CfgFlushDir(paths.Stage)
         }
+        Compat_ValidateProfile(paths.Stage)
         verify := rename ? () => commit.Call(rebase) : () => (Compat_UpgradeDir(newDir), commit.Call(rebase))
-        Compat_InstallStagedTree(paths.Stage, newDir, paths.Backup, verify, rename ? oldDir : newDir)
+        Compat_FlushProfile(oldDir)
+        if !(Compat_SourceStamp(oldDir) == signature)
+            throw Error(GetLang("来源配置已变化，请重新选择。"))
+        Compat_InstallProfile(paths.Stage, newDir, backupRoot, oldName, verify, rename ? oldDir : "", "Rename")
     } finally {
-        if (DirExist(paths.Stage))
-            try DirDelete(paths.Stage, true)
+        Compat_ClearStage(paths.Stage)
+    }
+}
+
+Compat_RebaseProfileFiles(dir, rebase) {
+    loop files, RmtPaths.Join(dir, "*.toml") {
+        file := A_LoopFileFullPath
+        data := TomlUtil_Read(file)
+        if (!TomlUtil_Valid(data))
+            continue
+        root := data.tomap()
+        if (Compat_RebaseProfileValues(root, rebase))
+            TomlUtil_Write(Compat_UnquoteTomlKeys(root), file)
     }
 }
 

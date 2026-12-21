@@ -34,6 +34,7 @@ IniImport_Section() {
 ; 返回 Map("Converted" n, "Skipped" n, "Failed" Map(文件名 → 错误))
 ; ============================================================
 IniImport_ConvertDir(dir) {
+    static known := Compat13_Schemas()
     result := Map("Converted", 0, "Skipped", 0, "Failed", Map())
     if (dir == "" || !DirExist(dir))
         return result
@@ -52,6 +53,13 @@ IniImport_ConvertDir(dir) {
         ;（多为被导入目录里「应用启动时生成的默认骨架」，值全是默认宏）
         try {
             sectionMap := IniImport_ParseIni(iniPath)
+            ; 第三方 INI 不属于 RMT，保留原文件，避免误转或覆盖同名 TOML。
+            SplitPath(name, , , , &stem)
+            if !known.Has(stem) && !RegExMatch(name, "i)^(MainSettings|MacroFile|TextProcessFile)\.ini$")
+                && !sectionMap.Has(IniImport_Section()) {
+                result["Skipped"] += 1
+                continue
+            }
             if (IniImport_CountKeys(sectionMap) == 0) {
                 ; 连段头都没解析出来 → 编码/行格式异常，保留原文件待查
                 if (sectionMap.Count == 0) {
@@ -288,6 +296,19 @@ IniImport_StripFlatKeys(root, symbols) {
 ; ============================================================
 ; 供 IniImport_ReadTableItemFlat 使用的 π 数组取值辅助
 ; ============================================================
+IniImport_FlatItemCount(kv, symbol, modeArr) {
+    itemCount := modeArr.Length
+    ; 1.2.2 按 ModeArr 长度加载；删除宏后旧 INI 可能仍有越界的 MacroArrN。
+    ; 只有缺少有效列表时才从正文恢复（部分分享包只含正文）。
+    fullList := kv.Has(symbol "ModeArr") && kv.Has(symbol "ForbidArr")
+        && kv.Has(symbol "TriggerTypeArr") && kv.Has(symbol "SerialArr")
+    if (!itemCount && !fullList) {
+        while (itemCount < 5000 && kv.Has(symbol "MacroArr" (itemCount + 1)))
+            itemCount++
+    }
+    return itemCount
+}
+
 IniImport_SplitPi(str) {
     return (str == "") ? [] : StrSplit(str, "π")
 }
@@ -336,15 +357,7 @@ IniImport_ReadTableItemFlat(tableItem, filePath := "") {
         return false
 
     modeArr := IniImport_SplitPi(modeArrStr)
-    itemCount := modeArr.Length
-    ; 1.2.2 按 ModeArr 长度加载；删除宏后旧 INI 可能仍有越界的 MacroArrN。
-    ; 只有缺少有效列表时才从正文恢复（部分分享包只含正文）。
-    fullList := kv.Has(symbol "ModeArr") && kv.Has(symbol "ForbidArr")
-        && kv.Has(symbol "TriggerTypeArr") && kv.Has(symbol "SerialArr")
-    if (!itemCount && !fullList) {
-        while (itemCount < 5000 && kv.Has(symbol "MacroArr" (itemCount + 1)))
-            itemCount++
-    }
+    itemCount := IniImport_FlatItemCount(kv, symbol, modeArr)
 
     ; ---- 模块：FoldInfo → MacroFold（身份 = 路径 表ID.ModuleN）----
     ; JSON.parse(text, , false) → 普通 Object + Array；取值语法见 IniImport_ArrGet 顶部注释。
@@ -554,6 +567,8 @@ IniImport_ExpandFlatMacroFile(settingDir) {
     ; 只写读到扁平数据的表：其余表（如旧版没有的语音宏/网络宏）不落段，也不种默认宏
     for tb in flatArr
         SaveTableItemInfoTomlCore(root, tb)
+    ; 旧版没有分组，不能把正在运行的目标配置的组名和顺序写进转换结果。
+    SaveMacroGroupsToRoot(root, {MacroGroups:Map("g1", GetLang("组1")), MacroGroupOrder:["g1"], MacroGroupSerial:1})
     IniImport_MigrateMacroRefs(settingDir, flatArr, kv)
     symbols := []
     for tb in flatArr

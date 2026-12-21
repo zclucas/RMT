@@ -162,9 +162,10 @@ class RmtDataReportSession {
     }
 }
 
-SafeReload() {
+SafeReload(profileChanged := false) {
     ; 新进程马上读配置：主窗几何必须先落盘，否则会回到默认位置/大小。
-    try SaveCurWinPos(true)
+    if !RmtSettingsHistory.TreeReplaced
+        try SaveCurWinPos(true)
     ; 仅由新子进程继承会话状态；不写持久设置，也不影响之后的手动启动。
     RmtDataReportSession.Init()
     previousReportSession := EnvGet("RMT_REPORT_SESSION")
@@ -179,7 +180,12 @@ SafeReload() {
     catch as e {
         code := A_LastError
         try RMTLogSys(RMT_LV_ERROR, "SafeReload", e.Message " (Win32: " code ")")
-        RmtDialog.Info(GetLang("自动重启失败，请关闭后重新打开若梦兔。"), GetLang("提示"))
+        try RmtDialog.Info(GetLang("自动重启失败，请关闭后重新打开若梦兔。"), GetLang("提示"))
+        finally {
+            ; 索引已经提交，旧进程仍持有之前的宏表和路径，不能继续编辑。
+            if profileChanged
+                ExitApp()
+        }
     } finally EnvSet("RMT_REPORT_SESSION", previousReportSession)
 }
 

@@ -42,6 +42,7 @@ progress := ""
 job := ""
 closedParent := false
 cleanup := false
+replacing := false
 recovering := A_Args.Length && A_Args[1] == "--recover"
 try {
     if (recovering) {
@@ -56,11 +57,17 @@ try {
         job.mode := "recover"
     } else {
         job := JSON.parse(FileRead(RmtPaths.Join(stage, "job.json"), "UTF-8"), , false)
-        package := RmtRelease.Asset(job.name, job.url)
-        if (!IsObject(package) || package.arch != job.arch || !(job.mode == "replace" || job.mode == "download"))
-            throw ValueError("Invalid update request")
+        if (job.mode == "rollback") {
+            if !RegExMatch(job.previous, "^\.rmt-update-[a-f0-9]{32}$") || !RegExMatch(job.launcher, "i)^RMT(?:v[\d.F]+)?\.exe$")
+                throw ValueError("Invalid rollback request")
+        } else {
+            package := RmtRelease.Asset(job.name, job.url)
+            if (!IsObject(package) || package.arch != job.arch || !(job.mode == "replace" || job.mode == "download"))
+                throw ValueError("Invalid update request")
+        }
+        replacing := job.mode != "download"
         SplitPath(job.original, &exe, &dir)
-        if (job.mode == "replace" && (dir != job.root || !RegExMatch(exe, "i)^RMT(?:v[\d.F]+)?\.exe$")))
+        if (replacing && (dir != job.root || !RegExMatch(exe, "i)^RMT(?:v[\d.F]+)?\.exe$")))
             throw ValueError("Invalid RMT installation path")
     }
     if (A_IsCompiled) {
@@ -75,15 +82,15 @@ try {
         if (!mutex)
             throw Error("Another update is already running.")
     }
-    if (job.mode == "replace" || (job.HasProp("portable") && job.portable)) {
+    if (replacing || (job.HasProp("portable") && job.portable)) {
         parent := DllCall("OpenProcess", "UInt", 0x100000, "Int", false, "UInt", job.parent, "Ptr")
-        if (!parent && (job.mode == "replace" || ProcessExist(job.parent)))
+        if (!parent && (replacing || ProcessExist(job.parent)))
             throw OSError()
         if (job.engine)
             engine := DllCall("OpenProcess", "UInt", 0x100000, "Int", false, "UInt", job.engine, "Ptr")
     }
     title := UpdateText(job, "软件更新")
-    phase := recovering ? "正在恢复原程序…" : job.mode == "replace" ? "等待 RMT 退出…" : "正在下载更新包…"
+    phase := recovering ? "正在恢复原程序…" : replacing ? "等待 RMT 退出…" : "正在下载更新包…"
     progress := RmtProgress(title, UpdateText(job, phase), , , true)
     progress.Show()
     if (!recovering) {
@@ -91,7 +98,7 @@ try {
             throw Error("Update canceled.")
         FileAppend("", RmtPaths.Join(stage, "ready"))
     }
-    if (parent && job.mode == "replace") {
+    if (parent && replacing) {
         UpdateWait(parent, stage)
         closedParent := true
         if (engine)
@@ -120,7 +127,7 @@ try {
     }
     if (job.mode != "download") {
         closedParent := false
-        launcher := recovering ? job.original : RmtPaths.Join(job.root, "RMT.exe")
+        launcher := recovering ? job.original : RmtPaths.Join(job.root, job.mode == "rollback" ? job.launcher : "RMT.exe")
         try UpdateStartRmt(launcher, job.root)
         catch as err
             MsgBox(UpdateText(job, "更新已完成，无法自动启动 RMT。") "`n" err.Message, title, 48)

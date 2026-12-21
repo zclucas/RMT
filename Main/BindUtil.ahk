@@ -1340,18 +1340,22 @@ OnExitSoft(*) {
     ; 先记录监视器布局与开关，后续窗口关闭回调不应覆盖退出前状态。
     MyVarListenGui._exiting := true
     MyCMDTipGui._exiting := true
-    try SaveCurWinPos()   ; 与监视器布局一起在下方 CfgFlushAll 落盘
-    try MyVarListenGui.SaveGeometry()
-    try MyCMDTipGui.SaveGeometry()
-    try CfgWrite(MainSoftData.IsOpenListenVar, SettingFile, SettingSection, "IsOpenListenVar")
-    try CfgWrite(MySoftData.CMDTip, SettingFile, SettingSection, "CMDTip")
+    ; 整套设置已切换时，退出不能再把旧实例的偏好写入新设置。
+    if !RmtSettingsHistory.TreeReplaced {
+        try SaveCurWinPos()
+        try MyVarListenGui.SaveGeometry()
+        try MyCMDTipGui.SaveGeometry()
+        try CfgWrite(MainSoftData.IsOpenListenVar, SettingFile, SettingSection, "IsOpenListenVar")
+        try CfgWrite(MySoftData.CMDTip, SettingFile, SettingSection, "CMDTip")
+    }
 
     ; 退出清理会阻塞消息循环。先卸载全局鼠标钩子，避免系统等待手势回调。
     try GestureTriggers.Shutdown()
 
     ; 零、配置落盘。写入是「改内存 + 延迟落盘」，进程退出前不刷就丢最后那段改动。
     ; 放在最前面：后面的清理可能提前结束进程（强杀 Worker / 卸载 DLL）。
-    try CfgWrite(MySoftData.MacroTotalCount, SettingFile, SettingSection, "MacroTotalCount")
+    if !RmtSettingsHistory.TreeReplaced
+        try CfgWrite(MySoftData.MacroTotalCount, SettingFile, SettingSection, "MacroTotalCount")
     try CfgFlushAll()
     try UIMacroSchema.FlushStore()
 

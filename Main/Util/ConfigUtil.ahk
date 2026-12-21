@@ -57,6 +57,15 @@ global CfgMaxDelayMs := 3000    ; 持续写入时的最长等待，超时强制�
 ; 文件指纹（修改时间 + 大小）；不存在返回 "0"
 Cfg_Stamp(file) => FileStamp(file)
 
+Cfg_RequireSpace(dir, bytes) {
+    if bytes <= 0
+        return
+    free := RmtPaths.AvailableBytes(dir)
+    ; 无法查询时保留原有写入错误处理，不能把未知空间当作磁盘已满。
+    if IsInteger(free) && free < bytes
+        throw Error(Format(GetLang("磁盘空间不足，预计需要 {} MB，可用 {} MB。"), Ceil(bytes / 1048576), Floor(free / 1048576)) Chr(10) dir)
+}
+
 ; 解析整文件为 Map(段名 → Map(键 → 值))，带指纹缓存；文件不存在/解析失败 → 空 Map
 Cfg_Load(file, forWrite := false) {
     global Cfg_Cache, Cfg_BatchDepth, Cfg_Dirty
@@ -138,25 +147,14 @@ Cfg_Scalar(v) {
 Cfg_WriteRoot(root, file) {
     global Cfg_Cache
     file := RmtPaths.Clean(file)
-    ok := false
-    try {
-        content := TomlWriter().write(root)
-        dir := RmtPaths.Parent(file)
-        if (dir != "" && !DirExist(dir))
-            DirCreate(dir)
-        f := FileOpen(file ".tmp", "w", "UTF-8-RAW")
-        f.Write(content)
-        f.Close()
-        FileMove(file ".tmp", file, 1)
-        ok := true
-    } catch as e {
-        try RMTLogConfig("ConfigUtil", Format("写配置 {1} 失败: {2}", file, e.Message), RMT_LV_ERROR)
-        throw e
-    } finally {
-        ; 写失败时不更新缓存：指纹不变，下次 Cfg_Load 会按磁盘重解析，语义与旧行为一致
-        if (ok)
-            Cfg_Cache[file] := {Stamp: Cfg_Stamp(file), Root: root}
-    }
+    if (file == "")
+        throw ValueError("Cfg_WriteRoot")
+    dir := RmtPaths.Parent(file)
+    if (dir != "" && !DirExist(dir))
+        DirCreate(dir)
+    ; 与宏表共用独占临时文件、写入长度检查和原子替换。写失败时保留原文件与待写缓存。
+    TomlUtil_Write(root, file)
+    Cfg_Cache[file] := {Stamp: Cfg_Stamp(file), Root: root}
 }
 
 ; ------------------------------------------------------------

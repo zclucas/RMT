@@ -8,6 +8,7 @@ Log/
 Setting/
 OldSetting/
 /SettingOld/
+/.rmt-update-*/
 settings.ini
 .vscode
 /*.code-workspace

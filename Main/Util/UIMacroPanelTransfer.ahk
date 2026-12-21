@@ -3,8 +3,8 @@
 
 ; 复制自定义面板时，把动作、参数与嵌套指令指向本次实际导出的宏。
 CopySelectedUIMacroPanel(sourceDir, sourceFold, destDir, destFold, macroIDs, serials) {
-    if (!IsObject(sourceFold) || !RegExMatch(sourceFold.ID, "^UI(?:_\d+)?\.[\w-]+$")
-        || !RegExMatch(destFold.ID, "^UI(?:_\d+)?\.[\w-]+$"))
+    if (!IsObject(sourceFold) || !RegExMatch(sourceFold.ID, "^(?:Normal|UI)(?:_\d+)?\.[\w-]+$")
+        || !RegExMatch(destFold.ID, "^(?:Normal|UI)(?:_\d+)?\.[\w-]+$"))
         return
     source := RmtPaths.Join(sourceDir, "UIPanelCustom_" sourceFold.ID ".json")
     if (!FileExist(source))

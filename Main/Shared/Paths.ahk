@@ -128,6 +128,23 @@ class RmtPaths {
         }
     }
 
+    ; 选择不存在的目标时向上查找，按实际挂载点和当前用户的磁盘配额计算。
+    static AvailableBytes(dir) {
+        dir := this.Full(dir)
+        while !DirExist(dir) {
+            if this.IsRoot(dir)
+                return
+            parent := this.Parent(dir)
+            if parent == "" || parent = dir
+                return
+            dir := parent
+        }
+        free := 0
+        if !DllCall("Kernel32\GetDiskFreeSpaceExW", "Str", RTrim(dir, "\") "\", "Int64*", &free, "Ptr", 0, "Ptr", 0)
+            return
+        return free
+    }
+
     static PathMap() {
         paths := Map()
         paths.CaseSense := "Off"

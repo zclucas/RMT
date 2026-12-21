@@ -6,25 +6,28 @@
 ; 导入时由配置升级入口按目标目录校正图片路径。
 class ShareExportUtil {
 
-    ; 返回缺失依赖的序列号列表（顿号连接；空串=无缺失。不阻断导出）
+    ; 必要依赖不完整时中止打包。
     static ExportChecked(checkedItems, sourceDir, outDir, report := "") {
         if (checkedItems.Length == 0)
             throw Error(GetLang("没有可导出的宏"))
 
         Compat_FlushProfile(sourceDir)
-        if (DirExist(outDir))
-            DirDelete(outDir, true)
+        if FileExist(outDir)
+            throw Error(GetLang("配置导入临时目录已存在，请重试"))
         DirCreate(outDir)
 
         ; 1) 指令配置依赖闭包（含嵌套分支与变量）
         serials := MergeUtil.CollectAllResourceSerials(checkedItems)
         collected := Map()
         if (serials.Count)
-            collected := MergeUtil.CollectSourceConfigs(sourceDir, serials)
+            collected := MergeUtil.CollectSourceConfigs(sourceDir, serials, true)
 
+        refs := RmtPaths.PathMap()
         targets := Map()
         tableCounts := Map()
         for item in checkedItems {
+            if item.HasOwnProp("Options") && item.Options.HasOwnProp("IcoPath")
+                MergeUtil.AddImage(refs, sourceDir, item.Options.IcoPath)
             if (RegExMatch(item.Serial, "^([\w-]+)\.[\w-]+\.[\w-]+$", &path)) {
                 tableID := path[1]
                 tableCounts[tableID] := tableCounts.Get(tableID, 0) + 1
@@ -40,6 +43,7 @@ class ShareExportUtil {
             dataFile := MySoftData.DataFileMap[cmdType]
             SplitPath dataFile, &baseName
             raw := info["配置"]
+            MergeUtil.CollectImages(refs, sourceDir, JSON.parse(raw, , false))
             if (cmdType == "宏操作") {
                 data := TryParseCommandData(raw)
                 if (IsObject(data) && data.HasOwnProp("MacroType") && data.MacroType != "当前宏") {
@@ -51,33 +55,22 @@ class ShareExportUtil {
             }
             CfgWrite(raw, RmtPaths.Join(outDir, baseName), SettingSection, serial)
         }
-        missingNames := []
-        for serial, _ in serials {
-            if (!collected.Has(serial))
-                missingNames.Push(serial)
-        }
-
-        ; 2) 图片：整目录拷贝（导入端 CompatPath 按 Setting\...\Images 子串自动改写路径）
-        if (DirExist(RmtPaths.Join(sourceDir, "Images"))) {
-            if (report)
-                report(GetLang("正在复制配置文件"))
-            DirCopy(RmtPaths.Join(sourceDir, "Images"), RmtPaths.Join(outDir, "Images"), true)
+        if refs.Count && report
+            report(GetLang("正在复制配置文件"))
+        bytes := 0
+        for source in refs
+            bytes += FileGetSize(source)
+        Cfg_RequireSpace(outDir, bytes)
+        for source in refs {
+            dest := RmtPaths.Join(outDir, RmtPaths.RelativeTo(source, sourceDir))
+            DirCreate(RmtPaths.Parent(dest))
+            FileCopy(source, dest)
         }
 
         this._WriteMacroFile(checkedItems, outDir, sourceDir)
         CfgFlushDir(outDir)
         Compat_WriteVersion(outDir, Compat_CurrentVersion())
-        return this._JoinName(missingNames)
-    }
-
-    static _JoinName(arr) {
-        out := ""
-        for i, v in arr {
-            if (i > 1)
-                out .= "、"
-            out .= String(v)
-        }
-        return out
+        return ""
     }
 
     static _WriteMacroFile(checkedItems, outDir, sourceDir := "") {
@@ -98,6 +91,9 @@ class ShareExportUtil {
             ; 保留源宏身份，宏操作引用可直接指向分享包中的对应宏。
             hasID := RegExMatch(source.Serial, "^(" symbol "(?:_\d+)?)\.[\w-]+\.[\w-]+$", &path)
             tableID := hasID ? path[1] : symbol
+            ; 已合表的旧路径仍是跨宏引用的身份，不能改成新的 Normal 序号。
+            if (!hasID && symbol == "Normal" && RegExMatch(source.Serial, "^([A-Za-z]+)\.[\w-]+\.[\w-]+$", &legacy))
+                hasID := IsItemSymbol(legacy[1])
             if (!tables.Has(tableID)) {
                 table := TableItem()
                 table.ID := tableID
@@ -115,7 +111,7 @@ class ShareExportUtil {
                 fold.ID := tableID ".Module" (table.Folds.Length + 1)
                 table.Folds.Push(fold)
                 folds[key] := fold
-                if (symbol == "UI" && IsObject(key))
+                if (IsObject(key) && GetFoldKind(fold, table) == "Panel")
                     panelMacros[fold] := {Source: key, IDs: Map()}
             }
             fold := folds[key]
@@ -147,6 +143,21 @@ class ShareExportUtil {
             table.RebuildIndex()
             tableList.Push(Map("id", tableID, "symbol", table.Symbol, "name", table.Name, "order", index))
             SaveTableItemInfoTomlCore(root, table)
+        }
+        ; 表序列化默认写当前配置分组，导出外部勾选项时改用实际来源及顺序。
+        if checkedItems.Length && checkedItems[1].HasOwnProp("GroupData") {
+            data := checkedItems[1].GroupData
+            included := Map()
+            for source in checkedItems
+                included[source.SourceGroupID] := true
+            subset := {MacroGroups: Map(), MacroGroupOrder: [], MacroGroupSerial: data.MacroGroupSerial}
+            for id in data.MacroGroupOrder {
+                if included.Has(id) {
+                    subset.MacroGroups[id] := data.MacroGroups[id]
+                    subset.MacroGroupOrder.Push(id)
+                }
+            }
+            SaveMacroGroupsToRoot(root, subset)
         }
         TomlUtil_Write(root, RmtPaths.Join(outDir, "MacroFile.toml"))
     }
@@ -201,35 +212,32 @@ class ShareExportUtil {
 
         package := this.BuildPackage(checkedItems, sourceDir, defaultName, XamlWin.ActiveOwner())
 
-        if (package.Missing != "")
-            RmtDialog.Info(GetLang("以下被引用的指令配置未找到，分享包可能不完整：") "`n" package.Missing, GetLang("提示"))
-
         ShareUploadGui.ShowGui(package.Path, defaultName, level)
     }
 
     static BuildPackage(checkedItems, sourceDir, name, owner) {
         ; 导出会按磁盘上的配置文件打包，而写配置现在是「改内存 + 延迟落盘」，
         ; 不先刷出去，刚改过的宏会以旧内容进包。
-        try CfgFlushAll()
-        try UIMacroSchema.FlushStore()
+        Compat_FlushProfile(sourceDir)
         return RmtProgress.Run(GetLang("导出配置"), GetLang("正在检查配置文件")
             , (progress) => this._BuildPackage(checkedItems, sourceDir, name, ObjBindMethod(progress, "Report")), owner)
     }
 
     static _BuildPackage(checkedItems, sourceDir, name, report) {
-        outDir := RmtPaths.Cache("RMT_Export_" A_Now "_" A_TickCount "_" Random(1000, 9999))
+        cache := RmtPaths.Cache()
+        Compat_RejectReparseAncestors(cache)
+        outDir := Compat_StagePaths(cache).Stage
         try {
-            missing := this.ExportChecked(checkedItems, sourceDir, outDir, report)
+            this.ExportChecked(checkedItems, sourceDir, outDir, report)
             exportDir := RmtPaths.Cache("RMT_Export")
             DirCreate(exportDir)
-            rmtPath := RmtPaths.Join(exportDir, name ".rmt")
-            if (FileExist(rmtPath))
-                FileDelete(rmtPath)
+            rmtPath := FolderPackager.AvailableOutput(RmtPaths.Join(exportDir, name ".rmt"))
             report(GetLang("正在打包文件"))
-            FolderPackager.PackFolder(outDir, rmtPath, "", report)
-            return {Path: rmtPath, Missing: missing}
+            Compat_ValidateProfile(outDir)
+            FolderPackager.PackFolder(outDir, rmtPath, report, false, false, false)
+            return {Path: rmtPath}
         } finally {
-            try DirDelete(outDir, true)
+            Compat_ClearStage(outDir)
         }
     }
 }

@@ -1,9 +1,9 @@
 ; 配置级分组：各页签仅按 GroupID 展示，触发调度始终遍历全部宏。
-LoadMacroGroups(t) {
-    MySoftData.MacroGroups := Map("g1", GetLang("组1"))
-    MySoftData.MacroGroupOrder := ["g1"]
-    MySoftData.MacroGroupSerial := 1
-    MySoftData.MacroGroupsLoaded := false
+LoadMacroGroups(t, data := MySoftData) {
+    data.MacroGroups := Map("g1", GetLang("组1"))
+    data.MacroGroupOrder := ["g1"]
+    data.MacroGroupSerial := 1
+    data.MacroGroupsLoaded := false
     segment := TomlUtil_Table(t, "MacroGroups")
     raw := TomlUtil_Str(segment, "Names", "")
     if (raw == "")
@@ -14,27 +14,45 @@ LoadMacroGroups(t) {
             return
         for id, name in names {
             if (RegExMatch(id, "^g\d+$") && Type(name) == "String" && Trim(name) != "") {
-                MySoftData.MacroGroups[id] := name
-                MySoftData.MacroGroupSerial := Max(MySoftData.MacroGroupSerial, Integer(SubStr(id, 2)))
+                data.MacroGroups[id] := name
+                data.MacroGroupSerial := Max(data.MacroGroupSerial, Integer(SubStr(id, 2)))
             }
         }
         order := [], seen := Map()
         for id in TomlUtil_List(segment, "Order") {
-            if (MySoftData.MacroGroups.Has(id) && !seen.Has(id)) {
+            if (data.MacroGroups.Has(id) && !seen.Has(id)) {
                 order.Push(id)
                 seen[id] := true
             }
         }
-        for id in MySoftData.MacroGroups {
+        for id in data.MacroGroups {
             if (!seen.Has(id))
                 order.Push(id)
         }
-        MySoftData.MacroGroupOrder := order
-        MySoftData.MacroGroupSerial := Max(MySoftData.MacroGroupSerial, TomlUtil_Int(segment, "Serial", 1))
-        MySoftData.MacroGroupsLoaded := true
+        data.MacroGroupOrder := order
+        data.MacroGroupSerial := Max(data.MacroGroupSerial, TomlUtil_Int(segment, "Serial", 1))
+        data.MacroGroupsLoaded := true
     } catch as e {
         RMTLogConfig("分组管理", "读取分组失败: " e.Message, RMT_LV_WARN)
     }
+}
+
+; 本机加载和外部导入共用相同的旧版分组转换，旧 ID 的作用域仅限所属表。
+ResolveLegacyMacroGroups(groups, data) {
+    ids := Map()
+    if data.MacroGroupsLoaded
+        return ids
+    for oldID, name in groups {
+        for id, existing in data.MacroGroups {
+            if existing == name {
+                ids[oldID] := id
+                break
+            }
+        }
+        if !ids.Has(oldID)
+            ids[oldID] := AddMacroGroup(name, data)
+    }
+    return ids
 }
 
 NormalizeMacroGroups() {
@@ -42,21 +60,7 @@ NormalizeMacroGroups() {
     for table in MySoftData.TableInfo {
         if (IsStaticTable(table))
             continue
-        legacyIDs := Map()
-        if (!MySoftData.MacroGroupsLoaded) {
-            for oldID, name in table.LegacyGroups {
-                id := ""
-                for candidate, groupName in MySoftData.MacroGroups {
-                    if (groupName == name) {
-                        id := candidate
-                        break
-                    }
-                }
-                if (id == "")
-                    id := AddMacroGroup(name)
-                legacyIDs[oldID] := id
-            }
-        }
+        legacyIDs := ResolveLegacyMacroGroups(table.LegacyGroups, MySoftData)
         for fold in table.Folds {
             id := MySoftData.MacroGroupsLoaded ? fold.GroupID : legacyIDs.Get(fold.GroupID, "g1")
             if (!MySoftData.MacroGroups.Has(id))
@@ -72,19 +76,19 @@ NormalizeMacroGroups() {
     return changed
 }
 
-AddMacroGroup(name := "") {
+AddMacroGroup(name := "", data := MySoftData) {
     loop {
-        MySoftData.MacroGroupSerial += 1
-        id := "g" MySoftData.MacroGroupSerial
-        if (!MySoftData.MacroGroups.Has(id))
+        data.MacroGroupSerial += 1
+        id := "g" data.MacroGroupSerial
+        if (!data.MacroGroups.Has(id))
             break
     }
     if (name == "") {
-        number := MySoftData.MacroGroupSerial
+        number := data.MacroGroupSerial
         loop {
             name := Format(GetLang("组{1}"), number)
             exists := false
-            for _, groupName in MySoftData.MacroGroups {
+            for _, groupName in data.MacroGroups {
                 if (groupName == name)
                     exists := true
             }
@@ -93,14 +97,14 @@ AddMacroGroup(name := "") {
             number += 1
         }
     }
-    MySoftData.MacroGroups[id] := name
-    MySoftData.MacroGroupOrder.Push(id)
+    data.MacroGroups[id] := name
+    data.MacroGroupOrder.Push(id)
     return id
 }
 
-SaveMacroGroupsToRoot(root) {
-    root["MacroGroups"] := Map("Names", JSON.stringify(MySoftData.MacroGroups, 0),
-        "Order", MySoftData.MacroGroupOrder.Clone(), "Serial", MySoftData.MacroGroupSerial)
+SaveMacroGroupsToRoot(root, data := MySoftData) {
+    root["MacroGroups"] := Map("Names", JSON.stringify(data.MacroGroups, 0),
+        "Order", data.MacroGroupOrder.Clone(), "Serial", data.MacroGroupSerial)
 }
 
 ; 显示序号按分组独立累计；筛选、折叠不改变编号，事件仍使用原始行索引。

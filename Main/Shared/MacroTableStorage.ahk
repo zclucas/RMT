@@ -340,19 +340,7 @@ ReadMacroTableFromToml(tableItem, segID := "") {
         return
     tableSeg := TomlUtil_Table(t, tableID)
     tableItem.LegacyTableIDs := TomlUtil_List(tableSeg, "LegacyTableIDs")
-    tableItem.LegacyGroups := Map()
-    rawGroups := TomlUtil_Str(tableSeg, "Groups", "")
-    if (rawGroups != "") {
-        try {
-            groups := JSON.parse(rawGroups, true)
-            if (groups is Map) {
-                for id, name in groups {
-                    if (id != "" && id != "*" && Type(name) == "String" && Trim(name) != "")
-                        tableItem.LegacyGroups[id] := name
-                }
-            }
-        }
-    }
+    tableItem.LegacyGroups := ReadLegacyGroups(tableSeg)
     rawCounters := TomlUtil_Str(tableSeg, "PathCounters", "")
     if (rawCounters != "") {
         try {
@@ -397,6 +385,23 @@ ReadMacroTableFromToml(tableItem, segID := "") {
             tableItem.ItemMap[macroSeg] := item
         }
     }
+}
+
+ReadLegacyGroups(tableSeg) {
+    legacy := Map()
+    rawGroups := TomlUtil_Str(tableSeg, "Groups", "")
+    if (rawGroups != "") {
+        try {
+            groups := JSON.parse(rawGroups, true)
+            if (groups is Map) {
+                for id, name in groups {
+                    if (id != "" && id != "*" && Type(name) == "String" && Trim(name) != "")
+                        legacy[id] := name
+                }
+            }
+        }
+    }
+    return legacy
 }
 
 ReadStoredMacroFold(fseg, foldSeg) {
@@ -943,9 +948,9 @@ SaveTableItemInfoTomlCore(root, tableItem) {
 ; 批量保存全部表（TOML 模式）：一次解析 root + 一次原子写
 ; 含表集合 [[table]] 与各表三级段，替代 OnSaveSetting 的逐表读写（13 表 → 1 次解析 + 1 次写）
 ; ============================================================
-SaveAllTableItemInfo(tableItems) {
+SaveAllTableItemInfo(tableItems, groups := unset) {
     if (MacroFileMustKeep(""))
-        return
+        return false
     root := TomlUtil_RootMap()
     ; 表集合 [[table]]（id/symbol/name/order）
     tableArr := []
@@ -956,7 +961,10 @@ SaveAllTableItemInfo(tableItems) {
     ; 各表三级段（共享同一 root，避免逐表读-改-写）
     for tableItem in tableItems
         SaveTableItemInfoTomlCore(root, tableItem)
+    if IsSet(groups)
+        SaveMacroGroupsToRoot(root, groups)
     TomlUtil_Write(root)
+    return true
 }
 
 ; 判断某 FoldID 是否属于本表现有模块集合

@@ -513,8 +513,6 @@ class FeedbackDiagnostics {
         }
         if (parts[1] == "copy")
             return
-        if (control == "OperSettingCon")
-            return ; 由配置管理的业务校验后记录。
         name := this.Label(ui, control)
         option := ""
         if (ui.HasOwnProp("feedbackChoices") && ui.feedbackChoices.Has(control)) {
@@ -582,9 +580,6 @@ class FeedbackDiagnostics {
         ; 主页签在业务层过滤初始化/冒泡事件后，用固定分类名称记录。
         if (ui.feedbackWindow == "主" && control == "TabControl" && event == "SelectionChanged")
             return
-        ; 配置列表初始化会反复选中当前配置；业务层的 _applyingUI 负责区分用户选择。
-        if (ui.feedbackWindow == "配置管理" && control == "OperSettingCon" && event == "SelectionChanged")
-            return
         window := ui.feedbackWindow "界面"
         if (event == "LoadedHwnd") {
             this.WindowOpened(ui)
@@ -614,9 +609,10 @@ class FeedbackDiagnostics {
         if (ui.feedbackWindow == "配置管理") {
             static configActions := Map("BtnUnpack", "导入配置", "BtnPack", "导出配置", "BtnMerge", "合并导入",
                 "BtnLoad", "加载配置", "BtnRename", "重命名配置", "BtnAdd", "新增配置", "BtnDel", "删除配置",
-                "BtnRepair", "配置校准", "BtnReplace", "升级配置")
-            if (configActions.Has(control))
-                name := configActions[control]
+                "BtnRepair", "配置校准", "BtnReplace", "升级配置", "BtnCopy", "复制配置", "BtnCourse", "使用说明")
+            action := RegExReplace(control, "_\d+$")
+            if (configActions.Has(action))
+                name := configActions[action]
         }
         ; 未登记的控件使用固定用途，不回退到玩家可编辑的 Content/Text。
         if (name == "")

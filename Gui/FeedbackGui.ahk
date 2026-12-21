@@ -611,7 +611,7 @@ class FeedbackGui {
         cache := RmtPaths.App("Cache\Feedback")
         DirCreate(cache)
         this._configAttachmentPath := RmtPaths.Join(cache, "RMT-feedback-" DllCall("GetCurrentProcessId", "UInt") "-" A_TickCount "-" Random(1000,9999) ".rmt")
-        FolderPackager.PackFolder(folder, this._configAttachmentPath, "", "", false, true)
+        FolderPackager.PackFolder(folder, this._configAttachmentPath, "", false, true)
         this._uploads.Push({path: this._configAttachmentPath, alt: name ".rmt", raw: "", url: "", failed: false})
     }
 

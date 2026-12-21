@@ -8,18 +8,41 @@ class FolderPackager {
     static ALLOWED_EXT := "ini,toml,json,txt,md,png,jpg,jpeg,gif,bmp,webp,ico,wav,mp3,onnx"
 
     ; 打包文件夹为二进制文件
-    ; password 非空 → 整体加密，输出带 "RMTC" 头的密文包（导入时凭密码解开）
-    static PackFolder(folderPath, outputFile, password := "", report := "", prepare := true, configOnly := false) {
+    static PackFolder(folderPath, outputFile, report := "", prepare := true, configOnly := false, replace := true) {
         folderPath := RmtPaths.Full(folderPath)
         outputFile := RmtPaths.Native(outputFile)
         if !DirExist(folderPath)
             throw Error(GetLang("文件夹不存在:") folderPath)
 
-        ; 导出前先升级真实内容，再写入版本，不能把旧包仅改标签冒充新版。
-        ; 反馈附件保留原始配置，避免升级操作改变待排查的内容。
-        if (prepare) {
-            Compat_UpgradeDir(folderPath)
-            Compat_WriteVersion(folderPath, Compat_CurrentVersion())
+        ; 导出只升级副本，反馈和模型包仍按原始字节打包。
+        if prepare {
+            Compat_FlushProfile(folderPath)
+            Compat_RejectReparseAncestors(folderPath)
+            stamp := Compat_SourceStamp(folderPath)
+            cache := RmtPaths.Cache()
+            Compat_RejectReparseAncestors(cache)
+            stage := Compat_StagePaths(cache).Stage
+            try {
+                sources := this._GetAllFiles(folderPath)
+                bytes := 0
+                for source in sources
+                    bytes += FileGetSize(source)
+                Cfg_RequireSpace(stage, bytes)
+                DirCreate(stage)
+                for source in sources {
+                    copy := RmtPaths.Join(stage, RmtPaths.RelativeTo(source, folderPath))
+                    DirCreate(RmtPaths.Parent(copy))
+                    FileCopy(source, copy)
+                }
+                Compat_FlushProfile(folderPath)
+                if !(Compat_SourceStamp(folderPath) == stamp)
+                    throw Error(GetLang("来源配置已变化，请重新选择。"))
+                Compat_ValidateProfile(stage)
+                Compat_UpgradeDir(stage)
+                Compat_WriteVersion(stage, Compat_CurrentVersion())
+                Compat_ValidateProfile(stage)
+                return this.PackFolder(stage, outputFile, report, false, configOnly, false)
+            } finally Compat_ClearStage(stage)
         }
         CfgFlushDir(folderPath)
 
@@ -46,6 +69,8 @@ class FolderPackager {
 
         if (totalSize > this.MAX_TOTAL_SIZE + 16 * 1024 * 1024)
             throw Error(GetLang("打包文件解压后总大小超过上限，已中止解包"))
+        if !configOnly
+            Cfg_RequireSpace(RmtPaths.Parent(outputFile), totalSize)
         ; 创建主缓冲区
         mainBuffer := Buffer(totalSize)
         pos := 0
@@ -71,20 +96,18 @@ class FolderPackager {
         }
 
         ; 保存到文件
-        ; 加密作用于整个包：连文件名、图片内容都看不到，比逐个文件加密更干净
         if (report)
             report(GetLang("正在保存配置包"))
         if (pos < mainBuffer.Size)
             mainBuffer.Size := pos
-        buf := (password == "") ? mainBuffer : RMTC_SealBuffer(mainBuffer, password)
         tmp := outputFile "." DllCall("GetCurrentProcessId", "UInt") "." A_TickCount "." Random(1000, 9999) ".tmp"
         try {
             file := FileOpen(tmp, "w", "CP0")
             try {
-                if (file.RawWrite(buf) != buf.Size)
+                if (file.RawWrite(mainBuffer) != mainBuffer.Size)
                     throw Error(GetLang("文件写入失败:") " " outputFile)
             } finally file.Close()
-            FileMove(tmp, outputFile, 1)
+            FileMove(tmp, outputFile, replace)
         } finally {
             if (FileExist(tmp))
                 try FileDelete(tmp)
@@ -92,18 +115,17 @@ class FolderPackager {
         return true
     }
 
-    ; 打包并询问密码（勾选「不加密」= 明文）。返回 true 表示已写出文件，false 表示用户取消
-    static PackFolderWithPassword(folderPath, outputFile, owner := 0) {
-        r := RMTC_AskExportPassword(owner)
-        if (!r.Ok)
-            return false
-        RmtProgress.Run(GetLang("导出配置"), GetLang("正在检查配置文件")
-            , (progress) => this.PackFolder(folderPath, outputFile, r.Pwd, ObjBindMethod(progress, "Report")), owner)
-        return true
+    static AvailableOutput(path) {
+        SplitPath(path, , &parent, &ext, &stem)
+        loop {
+            if !FileExist(path)
+                return path
+            path := RmtPaths.Join(parent, stem " (" A_Index ")." ext)
+        }
     }
 
     ; 解包二进制文件为文件夹
-    static UnpackFile(packedFile, outputFolder, callback := "", &unpackedNames := unset) {
+    static UnpackFile(packedFile, outputFolder, callback := "", &unpackedNames := unset, profile := false) {
         packedFile := RmtPaths.Native(packedFile)
         outputFolder := RmtPaths.Full(outputFolder)
         if !FileExist(packedFile)
@@ -125,9 +147,8 @@ class FolderPackager {
         if bytesRead != fileSize
             throw Error(GetLang("文件读取不完整，期望") fileSize GetLang("字节，实际读取") bytesRead GetLang("字节"))
 
-        ; 加密分享包：问一次密码，解出原始 RMPK 字节，后续解析流程完全不变
         if (data.Size >= 4 && StrGet(data, 4, "cp0") == "RMTC")
-            data := this._DecryptData(data, packedFile)
+            throw Error(GetLang("不支持加密配置包，请选择未加密的 .rmt 文件。"))
 
         ; 解析文件头
         headerInfo := this._ParseHeader(data)
@@ -138,12 +159,13 @@ class FolderPackager {
         totalSize := data.Size
         ; 整包校验通过前不创建目录、不删除版本标记、不覆盖原文件。
         entries := []
+        parsed := 0
         fileNames := Map()
         fileNames.CaseSense := false
         extractedSize := 0
         this._RejectReparsePoint(outputFolder)
         while pos < totalSize {
-            if (entries.Length >= this.MAX_FILE_COUNT)
+            if (++parsed > this.MAX_FILE_COUNT)
                 throw Error(GetLang("打包文件条目数超过上限，已中止解包"))
             entry := this._ParseFile(data, pos)
             if !entry
@@ -155,19 +177,23 @@ class FolderPackager {
                 entry.name .= ".png"
                 entry.path .= ".png"
             }
-            this._ValidateEntry(entry.path)
-            if fileNames.Has(entry.path)
-                throw Error(GetLang("打包文件包含非法路径，已中止解包:") " " entry.path)
-            fileNames[entry.path] := originalPath
+            pos := entry.nextPos
             extractedSize += entry.size
             if (extractedSize > this.MAX_TOTAL_SIZE)
                 throw Error(GetLang("打包文件解压后总大小超过上限，已中止解包"))
+            ; 旧配置可能混有缓存或其他附件。仍检查路径和计数，禁止写出非白名单文件。
+            if !this._ValidateEntry(entry.path, profile)
+                continue
+            if fileNames.Has(entry.path)
+                throw Error(GetLang("打包文件包含非法路径，已中止解包:") " " entry.path)
+            fileNames[entry.path] := originalPath
             entries.Push(entry)
-            pos := entry.nextPos
         }
-        if (!entries.Length || (headerInfo.count != -1 && entries.Length != headerInfo.count))
+        if (!entries.Length || (headerInfo.count != -1 && parsed != headerInfo.count))
             throw Error(GetLang("无效的打包文件格式"))
+        required := 0
         for entry in entries {
+            required += entry.size
             path := outputFolder
             relative := ""
             parts := StrSplit(entry.path, "\")
@@ -182,6 +208,8 @@ class FolderPackager {
             }
         }
 
+        if profile
+            Cfg_RequireSpace(outputFolder, required)
         ; 先提交目标方案尚在队列的旧值，避免延迟写盘覆盖解包结果。
         Compat_FlushProfile(outputFolder)
         DirCreate(outputFolder)
@@ -239,23 +267,6 @@ class FolderPackager {
             throw Error(GetLang("打包文件包含非法路径，已中止解包:") " " path)
     }
 
-    ; 加密包 → 明文包字节。最多问 3 次密码，取消或连续输错就中止导入
-    static _DecryptData(data, packedFile) {
-        SplitPath packedFile, &name
-        wrong := false
-        loop 3 {
-            r := RMTC_AskImportPassword(name, wrong)
-            if (!r.Ok)
-                throw Error(GetLang("已取消，未导入加密分享包"))
-            try {
-                return RMTC_OpenBuffer(data, r.Pwd)
-            } catch as e {
-                wrong := true
-            }
-        }
-        throw Error(GetLang("密码错误次数过多，已取消导入"))
-    }
-
     ; 私有方法
     ; 旧版只读标识和版本，跳过中间的 8 字节运行计时。用标记区分旧包与带条目数的新包。
     static COUNT_MARKER := 0x524D434E
@@ -283,7 +294,7 @@ class FolderPackager {
     }
 
     ; 校验条目路径与扩展名（防路径穿越 / 危险文件，P0）
-    static _ValidateEntry(name) {
+    static _ValidateEntry(name, skipUnsupported := false) {
         static RESERVED := "CON,PRN,AUX,NUL,COM1,COM2,COM3,COM4,COM5,COM6,COM7,COM8,COM9,LPT1,LPT2,LPT3,LPT4,LPT5,LPT6,LPT7,LPT8,LPT9"
 
         if (name = "")
@@ -308,10 +319,13 @@ class FolderPackager {
         ; 扩展名白名单
         ; 旧版导出会打包手动停用的定时文件，按原文件名保留备份。
         if (name = "TimingFile.bak")
-            return
+            return true
         dot := InStr(name, ".", , -1)
-        if !dot || !InStr("," this.ALLOWED_EXT ",", "," SubStr(name, dot + 1) ",")
-            throw Error(GetLang("打包文件包含不允许的文件类型，已中止解包:") " " name)
+        if dot && InStr("," this.ALLOWED_EXT ",", "," SubStr(name, dot + 1) ",")
+            return true
+        if skipUnsupported
+            return false
+        throw Error(GetLang("打包文件包含不允许的文件类型，已中止解包:") " " name)
     }
 
     static _GetAllFiles(folderPath, configOnly := false) {

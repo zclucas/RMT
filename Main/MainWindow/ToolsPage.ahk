@@ -36,12 +36,12 @@
             return '<UniformGrid Name="ToolUniform_' this._toolUniformSeq '" Columns="' maxCols '">' cells '</UniformGrid>'
         }
         toggles := Map("BtnStt", true, "BtnTextShot", true, "BtnTranslateShot", true, "BtnLiveSubtitle", true)
-        toolBtn(name, glyph, text, tip := "") {
+        toolBtn(name, glyph, text, tip := "", minWidth := 120) {
             kind := toggles.Has(name) ? "ToggleButton" : "Button"
             style := toggles.Has(name) ? "ToolTileToggle" : "ToolTileBtn"
             tipXaml := tip == "" ? "" : ' ToolTip="' this._XmlEsc(tip) '"'
             ; 固定宽度改为最小宽度：格子变宽时按钮跟着铺满，窄屏由 AdaptiveUniform 减列。
-            return '<' kind ' Name="' name '" Style="{DynamicResource ' style '}"' tipXaml ' MinWidth="120" Height="80" MinHeight="80" Padding="10,8" Margin="4" HorizontalAlignment="Stretch" Cursor="Hand">'
+            return '<' kind ' Name="' name '" Style="{DynamicResource ' style '}"' tipXaml ' MinWidth="' minWidth '" Height="80" MinHeight="80" Padding="10,8" Margin="4" HorizontalAlignment="Stretch" Cursor="Hand">'
                 . '<StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"><TextBlock Text="' glyph '" FontFamily="' iconFont '" FontSize="32" HorizontalAlignment="Center" Margin="0,0,0,6"/><TextBlock Text="' this._XmlEsc(text) '" TextWrapping="Wrap" TextAlignment="Center"/></StackPanel></' kind '>'
         }
 
@@ -63,11 +63,14 @@
                 . processField("CpuVar", "CPU 占用：")
                 . processField("GpuVar", "GPU 占用："), 280, 4) '</Grid></Grid>'
 
-        softwareBody := uniformBody(toolBtn("BtnFileCheck", "&#xE8B7;", GetLang("文件校验"), OnClickFileCheckHelpBtn())
-            . toolBtn("BtnToolShareRepo", "&#xE753;", GetLang("共享仓库"), GetLang("浏览和下载社区分享的宏配置。"))
-            . toolBtn("BtnToolUpdate", "&#xE895;", GetLang("检查更新"), GetLang("检查新版本并按提示下载更新。"))
-            . toolBtn("BtnToolBugFeedback", "&#xE7BA;", GetLang("Bug 反馈"), GetLang("提交软件问题，支持附带截图和日志。"))
-            . toolBtn("BtnToolFeatureRequest", "&#xE8F2;", GetLang("需求建议"), GetLang("提交功能需求和改进建议。")), 140, 6)
+        previous := RmtUpdate.Previous()
+        rollbackTile := previous ? toolBtn("BtnToolRollback", "&#xE7A7;", GetLang("版本回退"), "RMTv" previous.Version, 100) : ""
+        softwareBody := uniformBody(toolBtn("BtnFileCheck", "&#xE8B7;", GetLang("文件校验"), OnClickFileCheckHelpBtn(), 100)
+            . toolBtn("BtnToolUpdate", "&#xE895;", GetLang("检查更新"), GetLang("检查新版本并按提示下载更新。"), 100)
+            . rollbackTile
+            . toolBtn("BtnToolShareRepo", "&#xE753;", GetLang("共享仓库"), GetLang("浏览和下载社区分享的宏配置。"), 100)
+            . toolBtn("BtnToolBugFeedback", "&#xE7BA;", GetLang("Bug 反馈"), GetLang("提交软件问题，支持附带截图和日志。"), 100)
+            . toolBtn("BtnToolFeatureRequest", "&#xE8F2;", GetLang("需求建议"), GetLang("提交功能需求和改进建议。"), 100), 108, 3)
         textBody := uniformBody(toolBtn("BtnStt", "&#xE720;", GetLang("语音输入"))
             . toolBtn("BtnTextShot", "&#xE7A8;", GetLang("截图取字"))
             . toolBtn("BtnTextImage", "&#xE8B9;", GetLang("图片取字"))
@@ -138,6 +141,8 @@
         SetTimer(SetToolCheckInfo, MainSoftData.IsToolCheck ? 100 : 0)
         this._Bind("BtnFileCheck", "Click", (*) => SelfCheckMissingFiles())
         this._Bind("BtnToolUpdate", "Click", (*) => RmtUpdate.Check(false, this.ui.wpfHwnd))
+        if previous
+            this._Bind("BtnToolRollback", "Click", (*) => RmtUpdate.Rollback(previous, this.ui.wpfHwnd))
         this._Bind("BtnToolBugFeedback", "Click", (*) => FeedbackGui.ShowGui("bug"))
         this._Bind("BtnToolFeatureRequest", "Click", (*) => FeedbackGui.ShowGui("idea"))
         this._Bind("BtnToolShareRepo", "Click", (*) => Run("https://forum.ruomengtu.com/c/share/61"))

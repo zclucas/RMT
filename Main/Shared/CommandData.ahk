@@ -256,13 +256,15 @@ ExpandNumberedMoveCommand(cmd) {
     return m[1] inline tail
 }
 
-SaveMacroCMDData(Data) {
+SaveMacroCMDData(Data, collectImages := true) {
     SplitSerialTextAndNumbers(Data.SerialStr, &cmd, &number)
     cmdKey := GetCommandKey(cmd)
     DataFile := MySoftData.DataFileMap[cmdKey]
     Data.SerialStr := cmdKey number
     NormalizeCommandData(cmdKey, Data)
     ValidateCommandVariableNames(cmdKey, Data)
+    if collectImages && RegExMatch(cmdKey, "^搜索(?:Pro|All|Combo)?$")
+        CollectSavedSearchImages(Data, RmtPaths.Parent(DataFile))
     saveStr := SerializeCommandData(Data, cmdKey)
     CfgWrite(saveStr, DataFile, SettingSection, Data.SerialStr)
     RegisterVariableIconTypes(cmdKey, Data)

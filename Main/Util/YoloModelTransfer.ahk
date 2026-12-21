@@ -211,7 +211,7 @@ class YoloModelTransfer {
                 }
             }
             FileAppend(JSON.stringify({Version:1, Models:models}, 0), stage "\models.json", "UTF-8-RAW")
-            FolderPackager.PackFolder(stage, file, "", "", false)
+            FolderPackager.PackFolder(stage, file, "", false)
         } finally {
             try DirDelete(stage, true)
         }

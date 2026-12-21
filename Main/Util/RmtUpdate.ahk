@@ -175,7 +175,7 @@ class RmtUpdate {
             this.Available := ""
             this.SyncHelp()
         }
-        if (result == replaceText && canReplace && !this.PrepareReplacement(owner))
+        if (result == replaceText && canReplace && !(backup := this.PrepareReplacement(owner)))
             return
         if ((result == replaceText && canReplace) || result == downloadText) {
             url := RmtDownloadSource.Choose(GetLang("请选择软件更新的下载源。"), GetLang("软件更新"), asset.url, owner)
@@ -185,7 +185,7 @@ class RmtUpdate {
             asset.url := url
         }
         if (result == replaceText && canReplace)
-            this.Start(helper, asset, "", true)
+            this.Start(helper, asset, "", true, false, backup)
         else if (result == downloadText) {
             if (manual) {
                 Run(asset.url)
@@ -218,7 +218,64 @@ class RmtUpdate {
         RmtDialog.Info(Format(GetLang("已自动备份当前配置到：{}"), backup)
             . "`n`n" GetLang("如果升级后出现任何报错，可以使用旧版本导入此备份配置。")
             . "`n`n" GetLang("欢迎反馈升级后遇到的各种问题，我们会尽力维护。"), GetLang("替换更新"), owner)
-        return true
+        return backup
+    }
+
+    ; 只识别已提交、目标为当前版本的替换事务。普通整包下载和失败的更新没有此记录。
+    static Previous() {
+        if !A_IsCompiled || !FileExist(RmtPaths.Script("Thread\Update.exe"))
+            return false
+        loop files, RmtPaths.Script(".rmt-update-*"), "D" {
+            dir := A_LoopFileName
+            if !RegExMatch(dir, "^\.rmt-update-[a-f0-9]{32}$") || InStr(A_LoopFileAttrib, "L")
+                continue
+            try {
+                path := A_LoopFileFullPath
+                recordPath := RmtPaths.Join(path, "previous.json")
+                record := JSON.parse(FileRead(recordPath, "UTF-8"), , false)
+                if (record.To != RMT_VERSION || !RmtRelease.Version(record.From)
+                    || !RegExMatch(record.Config, "^Update-[\d.F-]+$") || !RegExMatch(record.Original, "i)^RMT(?:v[\d.F]+)?\.exe$")
+                    || !FileExist(RmtPaths.Join(path, "backup\" record.Original))
+                    || !FileExist(RmtPaths.Script("SettingOld\" record.Config "\MainSettings.toml")))
+                    continue
+                if (record.Installed = RmtPaths.FileSha256(RmtPaths.ScriptFile))
+                    return {Dir: dir, Version: record.From, Current: record.To, Original: record.Original,
+                        Config: record.Config, UpdatedAt: this.UpgradeTime(record, recordPath)}
+            }
+        }
+        return false
+    }
+
+    static UpgradeTime(record, path) {
+        ; 旧版在替换完成时一次性写入 previous.json，备份目录时间则早于下载完成。
+        if record.HasOwnProp("UpdatedAt") && RegExMatch(record.UpdatedAt, "^\d{14}$") {
+            try {
+                if (FormatTime(record.UpdatedAt, "yyyyMMddHHmmss") == record.UpdatedAt)
+                    return record.UpdatedAt
+            }
+        }
+        return FileGetTime(path, "M")
+    }
+
+    static Rollback(previous, owner) {
+        try {
+            if !SettingMgrGui.ConfirmRollback(previous, owner)
+                return
+            ; 界面打开期间备份可能已被移除或替换，不能回退到未经确认的记录。
+            latest := this.Previous()
+            if (!latest || latest.Dir != previous.Dir || latest.Version != previous.Version
+                || latest.Config != previous.Config || latest.Original != previous.Original || latest.UpdatedAt != previous.UpdatedAt)
+                throw Error(GetLang("回退记录已失效，请重新打开软件检查。"))
+            config := RmtPaths.Script("SettingOld\" latest.Config)
+            Compat_RejectReparseAncestors(config)
+            Compat_CheckPlainTree(config)
+            Compat_TreeProfiles(config)
+            ; 退出后更新器将完整 Setting 移入 SettingOld，包含退出时写入的最后一次修改。
+            this.FlushCurrentConfig()
+            this.Start(RmtPaths.Script("Thread\Update.exe"), previous, "", true, false, "", true)
+        } catch as err {
+            RmtDialog.Info(err.Message, GetLang("版本回退"), owner)
+        }
     }
 
     ; 旧更新器只允许既有资源目录，整包通过 Thread 暂存文档与内置主题。
@@ -255,20 +312,51 @@ class RmtUpdate {
         return restored
     }
 
-    static BackupCurrentConfig(report) {
+    static FlushCurrentConfig() {
         global Cfg_Dirty
-        ; 延迟写入失败会留在脏表中，不能把旧磁盘内容误报为已备份。
-        source := RmtPaths.Script("Setting")
-        ; 所有配置及面板先落盘，再按原目录结构复制整个 Setting。
-        loop files, RmtPaths.Join(source, "*"), "D"
-            Compat_FlushProfile(A_LoopFileFullPath)
+        source := RmtPaths.App("Setting")
+        parent := RmtPaths.App("SettingOld")
+        Compat_RejectReparseAncestors(source)
+        Compat_RejectReparseAncestors(parent)
+        Compat_CheckPlainTree(source)
+        Compat_SyncBackupCount(source)
+        Compat_FlushSettingsTree(source)
         CfgFlushAll()
         if (Cfg_Dirty.Count)
             throw Error(GetLang("配置尚未保存，请稍后重试。"))
-        backup := RmtPaths.Script("SettingOld\Update-" RMT_VERSION "-" A_Now "-" A_TickCount "-" Random(100000, 999999))
-        DirCreate(RmtPaths.Script("SettingOld"))
+        return source
+    }
+
+    static BackupCurrentConfig(report, name := "") {
+        source := this.FlushCurrentConfig()
+        parent := RmtPaths.App("SettingOld")
+        if (name != "" && (!Compat_IsSettingName(name) || StrLen(name) > 64))
+            throw Error(GetLang("配置名不符合文件目录命名规则，请修改"))
+        prefix := name == "" ? "Update-" RMT_VERSION "-" A_Now "-" A_TickCount "-" Random(100000, 999999)
+            : "Manual-" A_Now "-" Random(100000, 999999) "-" name
+        backup := RmtPaths.Join(parent, prefix)
+        stage := Compat_StagePaths(parent).Stage
         report(GetLang("正在复制配置文件"))
-        DirCopy(source, backup)
+        try {
+            stamp := Compat_SourceStamp(source, &bytes)
+            Cfg_RequireSpace(stage, bytes)
+            DirCopy(source, stage)
+            if !(Compat_SourceStamp(stage) == stamp) || !(Compat_SourceStamp(source) == stamp)
+                throw Error(GetLang("来源配置已变化，请重新选择。"))
+            ; 命名备份只改副本，在外部文件仍可用时收录图片，恢复时无需依赖原文件。
+            if (name != "") {
+                for profile in Compat_TreeProfiles(stage) {
+                    images := Map()
+                    images.CaseSense := "Off"
+                    images.Destination := RmtPaths.Join(source, profile)
+                    Compat_RepairImagePaths(RmtPaths.Join(stage, profile), images)
+                    Compat_ValidateProfile(RmtPaths.Join(stage, profile))
+                }
+            }
+            DirMove(stage, backup)
+        } finally {
+            Compat_ClearStage(stage)
+        }
         return backup
     }
 
@@ -284,7 +372,7 @@ class RmtUpdate {
         }
     }
 
-    static Start(helper, asset, path, replace, overwrite := false) {
+    static Start(helper, asset, path, replace, overwrite := false, backup := "", rollback := false) {
         stage := this.NewStage()
         pid := 0
         try {
@@ -300,8 +388,19 @@ class RmtUpdate {
             if (XAMLHost.daemonHwnd)
                 try enginePid := WinGetPID("ahk_id " XAMLHost.daemonHwnd)
             job := {parent: ProcessExist(), engine: enginePid, root: RmtPaths.Script(), original: RmtPaths.ScriptFile,
-                mode: replace ? "replace" : "download", path: path, overwrite: overwrite, name: asset.name, url: asset.url,
-                digest: asset.digest, bytes: asset.bytes, arch: asset.arch, texts: texts}
+                mode: rollback ? "rollback" : replace ? "replace" : "download", texts: texts}
+            if rollback {
+                job.previous := asset.Dir
+                job.launcher := asset.Original
+                job.version := RMT_VERSION
+            } else {
+                job.path := path, job.overwrite := overwrite, job.name := asset.name, job.url := asset.url
+                job.digest := asset.digest, job.bytes := asset.bytes, job.arch := asset.arch
+                if replace {
+                    SplitPath(backup, &config)
+                    job.config := config, job.version := RMT_VERSION, job.target := asset.version.label
+                }
+            }
             if (!replace) {
                 ; 下载前冻结已保存的配置，后台复制期间不会读到半次修改。
                 global Cfg_Dirty
@@ -313,6 +412,8 @@ class RmtUpdate {
                 source := RmtPaths.Script("Setting")
                 if (DirExist(source)) {
                     Compat_CheckPlainTree(source)
+                    Compat_SourceStamp(source, &bytes)
+                    Cfg_RequireSpace(stage, bytes)
                     DirCopy(source, RmtPaths.Join(stage, "Setting"))
                     CfgWrite(RMT_VERSION, Compat_VersionFile(RmtPaths.Join(stage, "Setting")), "RMT", "AppVersion")
                     CfgFlushDir(RmtPaths.Join(stage, "Setting"))

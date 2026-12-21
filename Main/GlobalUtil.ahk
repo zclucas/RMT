@@ -34,6 +34,7 @@
 #Include Util\ExtensionCleanup.ahk
 #Include Util\DriverCatalog.ahk
 #Include Util\RmtUpdate.ahk
+#Include Util\RmtSettingsHistory.ahk
 #Include RMTUtil.ahk
 #Include L2dHost.ahk
 #Include L2dButtons.ahk
@@ -52,7 +53,6 @@
 #Include ..\Gui\GestureGui.ahk
 #Include VariableUtil.ahk
 #Include TriggerKeyData.ahk
-#Include Util\CryptoUtil.ahk
 #Include FolderPackager.ahk
 #Include Util\MacroClipboardUtil.ahk
 #Include Util\LogUtil.ahk

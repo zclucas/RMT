@@ -8,6 +8,7 @@ class MergeTreeNode {
         this.TabIndex := 0
         this.DisplayName := ""
         this.IsChecked := true
+        this.SourceGroupID := "g1"
         this.Serial := ""
         this.TriggerKey := ""
         this.Remark := ""
@@ -19,9 +20,6 @@ class MergeTreeNode {
         this.ModuleName := ""
         this.ItemIndex := 0
         this.Children := []
-        this.Level := 0
-        this.ListViewRow := 0
-        this.IsTabNode := false
     }
     ; 分享按钮和合并树使用相同的宏属性及资源依赖。
     static FromMacro(source, tabIndex, moduleName := "", fold := "") {
@@ -37,6 +35,8 @@ class MergeTreeNode {
         node.StopMacro := source.StopMacro
         node.ModuleName := moduleName
         node.SourceFold := fold
+        if IsObject(fold) && fold.GroupID != ""
+            node.SourceGroupID := fold.GroupID
         node.Options := {}
         for field in ["Mode", "Forbid", "LoopCount", "TriggerType", "HoldTime", "UnorderedTrigger",
             "StartTipSound", "EndTipSound", "StopTipSound", "TipSoundRules", "BindWindow", "IcoPath", "VoiceKeywords", "Breakpoints", "TriggerSource", "TriggerBindings"]
@@ -106,8 +106,11 @@ class MergeUtil {
     static ParseSourceConfig(settingDir) {
         root := MergeTreeNode()
         root.Type := "Root"
-        root.DisplayName := GetLang("全部宏")
-        root.Level := 0
+        ; 来源分组 ID 只在来源配置内有效，预览不触碰当前配置的分组。
+        file := RmtPaths.Join(settingDir, "MacroFile.toml")
+        TomlUtil_Invalidate(file)
+        root.GroupData := {}
+        LoadMacroGroups(TomlUtil_Read(file), root.GroupData)
 
         tabConfig := MergeUtil.GetMergeTabConfig()
         for _, tabInfo in tabConfig {
@@ -115,26 +118,19 @@ class MergeUtil {
             tabNode.Type := "Tab"
             tabNode.TabIndex := tabInfo.Index
             tabNode.TabName := tabInfo.Name
-            tabNode.DisplayName := tabInfo.Name " (0" GetLang("项") ")"
-            tabNode.Level := 1
 
-            moduleNodes := MergeUtil.ParseMacroItemsByModule(settingDir, tabInfo.Symbol, tabInfo.Index)
-            itemCount := 0
+            moduleNodes := MergeUtil._ParseMacroItemsToml(file, tabInfo.Symbol, tabInfo.Index, root.GroupData)
             for moduleNode in moduleNodes {
-                moduleNode.Level := 2
                 moduleNode.TabName := tabInfo.Name
                 moduleNode.TabIndex := tabInfo.Index
                 for item in moduleNode.Children {
-                    item.Level := 3
                     item.TabName := tabInfo.Name
                     item.TabIndex := tabInfo.Index
                     item.ModuleName := moduleNode.ModuleName
-                    if (item.TriggerKey != "" || item.Remark != "")
-                        itemCount++
+                    item.GroupData := root.GroupData
                 }
                 tabNode.Children.Push(moduleNode)
             }
-            tabNode.DisplayName := "📁" tabInfo.Name " (" moduleNodes.Length GetLang("个模块") ")"
             if (moduleNodes.Length > 0)
                 root.Children.Push(tabNode)
         }
@@ -142,32 +138,30 @@ class MergeUtil {
         return root
     }
 
-    static ParseMacroItemsByModule(settingDir, symbol, tabIndex) {
-        return this._ParseMacroItemsToml(RmtPaths.Join(settingDir, "MacroFile.toml"), symbol, tabIndex)
-    }
-
     ; TOML 格式解析：宏归属由模块段 MacroOrder 显式承载，无需 FoldInfo 索引换算
-    static _ParseMacroItemsToml(tomlFile, symbol, tabIndex) {
+    static _ParseMacroItemsToml(tomlFile, symbol, tabIndex, data) {
         t := TomlUtil_Read(tomlFile)
         if (!TomlUtil_Valid(t))
             return []
 
         modules := []
         for tbl in TomlUtil_Tables(t, "table") {
-            if (TomlUtil_Str(tbl, "symbol", "") == symbol || (symbol == "Normal" && IsLegacyTriggerSymbol(TomlUtil_Str(tbl, "symbol", "")))) {
+            sourceSymbol := TomlUtil_Str(tbl, "symbol", "")
+            if (sourceSymbol == symbol || (symbol == "Normal" && IsItemSymbol(sourceSymbol))) {
                 tableID := TomlUtil_Str(tbl, "id", symbol)
-                for node in this._ParseMacroTableToml(t, tableID, tabIndex, TomlUtil_Str(tbl, "symbol", symbol))
+                for node in this._ParseMacroTableToml(t, tableID, tabIndex, data, sourceSymbol)
                     modules.Push(node)
             }
         }
         return modules
     }
 
-    static _ParseMacroTableToml(t, tableID, tabIndex, sourceSymbol := "Normal") {
+    static _ParseMacroTableToml(t, tableID, tabIndex, data, sourceSymbol := "Normal") {
         tableSeg := TomlUtil_Table(t, tableID)
         if (!TomlUtil_Valid(tableSeg))
             return []
 
+        legacy := data.MacroGroupsLoaded ? Map() : ResolveLegacyMacroGroups(ReadLegacyGroups(tableSeg), data)
         moduleNodes := []
         loadedMacros := Map()
         for tail in TomlUtil_List(tableSeg, "ModuleOrder") {
@@ -177,6 +171,13 @@ class MergeUtil {
                 continue
 
             fold := ReadStoredMacroFold(fseg, foldSeg)
+            ; 与主程序合表一致，在丢弃旧表身份前恢复轮盘、浮窗和按键替换模块。
+            if !IsFoldKind(fold.Kind)
+                fold.Kind := FoldKindFromSymbol(sourceSymbol)
+            if !data.MacroGroupsLoaded
+                fold.GroupID := legacy.Get(fold.GroupID, "g1")
+            if !data.MacroGroups.Has(fold.GroupID)
+                fold.GroupID := "g1"
             moduleName := fold.Remark
             if (moduleName == "")
                 moduleName := tail
@@ -191,7 +192,10 @@ class MergeUtil {
                     continue
                 loadedMacros[macroSeg] := true
                 source := ReadStoredMacroItem(mseg)
-                if (source.TriggerSource == "")
+                if (sourceSymbol == "SubMacro" || SubStr(macroSeg, 1, 9) == "SubMacro.") {
+                    source.TriggerSource := "SubMacro"
+                    source.TK := ""
+                } else if (source.TriggerSource == "")
                     source.TriggerSource := GetMacroTriggerSource({Symbol: sourceSymbol}, source)
                 source.ID := macroSeg
                 item := MergeTreeNode.FromMacro(source, tabIndex, moduleName, fold)
@@ -201,8 +205,9 @@ class MergeUtil {
 
             moduleNode := MergeTreeNode()
             moduleNode.Type := "Module"
+            moduleNode.Kind := fold.Kind
+            moduleNode.SourceGroupID := fold.GroupID
             moduleNode.ModuleName := moduleName
-            moduleNode.DisplayName := "📦" moduleName " (" items.Length GetLang("项") ")"
             moduleNode.Children := items
             moduleNodes.Push(moduleNode)
         }
@@ -312,25 +317,6 @@ class MergeUtil {
         return ""
     }
 
-    static HasAnyCheckedItem(node) {
-        for child in node.Children {
-            if (child.Type == "Item" && child.IsChecked)
-                return true
-            if (child.Type != "Item" && MergeUtil.HasAnyCheckedItem(child))
-                return true
-        }
-        return false
-    }
-
-    static SetChildrenChecked(node, isChecked) {
-        if (node.Type == "Item") {
-            node.IsChecked := isChecked
-        }
-        for child in node.Children {
-            MergeUtil.SetChildrenChecked(child, isChecked)
-        }
-    }
-
     static CollectAllResourceSerials(checkedItems) {
         allSerials := Map()
         for item in checkedItems {
@@ -386,10 +372,32 @@ class MergeUtil {
         if (GetObjectCount(collectedConfigs) == 0)
             return replaceMap
 
-        replaceInfo := MergeUtil.BuildSerialReplaceMap(collectedConfigs)
-        if (!IsObject(replaceInfo) || !IsObject(replaceInfo.ReplaceMap))
-            return replaceMap
-        return replaceInfo.ReplaceMap
+        counters := Map()
+        for serial, info in collectedConfigs {
+            next := this._NextSerial(info["类型"], counters)
+            if (serial != next || MacroOperationSerial(serial) != "")
+                replaceMap[serial] := next
+        }
+        return replaceMap
+    }
+
+    ; 预览和正式合并使用相同的副本分配策略。保留磁盘上尚未登记的旧指令。
+    static _NextSerial(cmd, counters) {
+        cmd := GetCommandKey(cmd)
+        if !counters.Has(cmd) {
+            counter := SerialMap.Has(cmd) ? SerialMap[cmd].Clone() : SerialData(cmd)
+            counter.NumMap := counter.NumMap.Clone()
+            counters[cmd] := counter
+        }
+        counter := counters[cmd]
+        file := MySoftData.DataFileMap.Get(cmd, "")
+        loop {
+            serial := cmd counter.CurNum
+            counter.CurNum++
+            counter.Refresh()
+            if (file == "" || ReadCommandConfig(file, serial, cmd) == "")
+                return serial
+        }
     }
 
     static InferSerialType(serialStr) {
@@ -415,13 +423,7 @@ class MergeUtil {
     }
 
     static GetModuleCountFromItems(checkedItems) {
-        moduleSet := Map()
-        for item in checkedItems {
-            moduleName := item.ModuleName != "" ? item.ModuleName : GetLang("默认模块")
-            if (!moduleSet.Has(moduleName))
-                moduleSet.Set(moduleName, true)
-        }
-        return GetObjectCount(moduleSet)
+        return this.GroupItemsByModule(checkedItems).Length
     }
 
     static GroupItemsByModule(checkedItems) {
@@ -487,7 +489,7 @@ class MergeUtil {
         return depSerials
     }
 
-    static CollectSourceConfigs(sourceSettingDir, sourceSerials, requireMacroOperations := false) {
+    static CollectSourceConfigs(sourceSettingDir, sourceSerials, strict := false) {
         collectedConfigs := Map()
 
         sourceDataFileMap := MergeUtil.BuildSourceDataFileMap(sourceSettingDir)
@@ -510,10 +512,12 @@ class MergeUtil {
             cmdType := MergeUtil.FindSerialTypeFromSource(serial, sourceDataFileMap)
             if (MacroOperationSerial(serial) != "")
                 cmdType := "宏操作"
-            Data := cmdType == "" ? "" : MergeUtil.ReadSourceConfigData(sourceSettingDir, serial, cmdType, sourceDataFileMap)
+            Data := cmdType == "" ? "" : MergeUtil.ReadSourceConfigData(sourceSettingDir, serial, cmdType, sourceDataFileMap, strict)
             if (!IsObject(Data)) {
-                if (requireMacroOperations && cmdType == "宏操作")
+                if (strict && cmdType == "宏操作")
                     throw Error(GetLang("缺少宏操作配置") " " serial)
+                if strict && !RegExMatch(serial, "i)^Timing\d+$")
+                    throw Error(GetLang("缺少指令配置") " " serial)
                 continue
             }
             Data.SerialStr := serial
@@ -542,7 +546,7 @@ class MergeUtil {
         return fileMap
     }
 
-    static ReadSourceConfigData(sourceSettingDir, serial, cmdType, sourceDataFileMap) {
+    static ReadSourceConfigData(sourceSettingDir, serial, cmdType, sourceDataFileMap, strict := false) {
         DataFile := sourceDataFileMap.Get(cmdType, "")
         if (DataFile == "")
             return ""
@@ -554,10 +558,17 @@ class MergeUtil {
             return ""
 
         try {
+            if strict && !RegExMatch(saveStr, "^\s*\{[\s\S]*\}\s*$")
+                throw ValueError(serial)
             data := JSON.parse(saveStr, , false)
+            if !IsObject(data)
+                throw ValueError(serial)
             NormalizeCommandData(cmdType, data)
             return data
         } catch as e {
+            ; 旧指令允许省略默认值，已存在但损坏的数据不能当作默认值合并。
+            if strict
+                throw Error(GetLang("读取失败：") DataFile " " serial Chr(10) e.Message)
             return ""
         }
     }
@@ -588,55 +599,18 @@ class MergeUtil {
         return ""
     }
 
-    static BuildSerialReplaceMap(collectedConfigs) {
-        usedSerials := Map()
-        serialReplaceMap := Map()
-        parsedConfigs := []
-
-        for serialStr, configInfo in collectedConfigs {
-            try {
-                if (serialStr == "" || !IsObject(configInfo))
-                    continue
-
-                configJsonStr := ObjAccess(configInfo, ["配置"])
-
-                if (configJsonStr == "")
-                    continue
-
-                Data := JSON.parse(configJsonStr, , false)
-                if (!IsObject(Data))
-                    continue
-
-                oldSerialStr := Data.SerialStr
-                if (oldSerialStr == "") {
-                    continue
-                }
-
-                parsedConfigs.Push(Map("oldSerial", oldSerialStr, "Data", Data))
-
-                newSerialStr := GenerateUniqueSerialBatch(oldSerialStr, usedSerials)
-                if (newSerialStr == "") {
-                    continue
-                }
-                usedSerials.Set(newSerialStr, true)
-
-                Data.SerialStr := newSerialStr
-
-                if (newSerialStr != oldSerialStr || MacroOperationSerial(oldSerialStr) != "") {
-                    serialReplaceMap.Set(oldSerialStr, newSerialStr)
-                }
-            } catch as e {
-            }
+    static BuildSerialReplaceMap(collectedConfigs, counters) {
+        serialReplaceMap := Map(), parsedConfigs := []
+        for oldSerial, info in collectedConfigs {
+            data := JSON.parse(info["配置"], , false)
+            data.SerialStr := this._NextSerial(info["类型"], counters)
+            parsedConfigs.Push(Map("oldSerial", oldSerial, "Data", data))
+            if (data.SerialStr != oldSerial || MacroOperationSerial(oldSerial) != "")
+                serialReplaceMap[oldSerial] := data.SerialStr
         }
-
-        for configInfo in parsedConfigs {
-            try {
-                UpdateConfigInternalRefs(configInfo["Data"], serialReplaceMap)
-            } catch as e {
-            }
-        }
-
-        return { ReplaceMap: serialReplaceMap, ParsedConfigs: parsedConfigs }
+        for info in parsedConfigs
+            UpdateConfigInternalRefs(info["Data"], serialReplaceMap)
+        return {ReplaceMap: serialReplaceMap, ParsedConfigs: parsedConfigs}
     }
 
     static RemapMacroTargets(parsedConfigs, macroTargets) {
@@ -645,7 +619,7 @@ class MergeUtil {
             if (!Data.HasOwnProp("MacroType") || Data.MacroType == "当前宏")
                 continue
             symbol := MacroTypeSymbol(Data.MacroType)
-            if (IsLegacyTriggerSymbol(symbol))
+            if (IsItemSymbol(symbol))
                 symbol := "Normal"
             targets := macroTargets.Get(symbol, Map())
             serial := Data.HasOwnProp("MacroSerial") ? Data.MacroSerial : ""
@@ -661,24 +635,113 @@ class MergeUtil {
         }
     }
 
-    static ProcessAndSaveRenamedConfigs(replaceInfo, imagePaths, result) {
-        serialReplaceMap := replaceInfo.ReplaceMap
-        parsedConfigs := replaceInfo.ParsedConfigs
-
-        for i, configInfo in parsedConfigs {
-            Data := configInfo["Data"]
-            oldSerialStr := configInfo["oldSerial"]
-            newSerialStr := Data.SerialStr
-
-            MergeUtil.RemapSearchImages(Data, imagePaths)
-            try {
-                SaveMacroCMDData(Data)
-                result.RenamedResources.Push({ OldSerial: oldSerialStr, NewSerial: newSerialStr })
-            } catch as e {
+    ; 宏表提交前完成依赖写入。仅撤销本轮新建的文件和新分配的指令键。
+    static _SaveDependencies(sourceDir, panels, macros, replaceInfo, macroTargets, result, tables, groups) {
+        global Cfg_Dirty
+        panelFiles := [], files := RmtPaths.PathMap(), written := []
+        saved := Map()
+        stateKeys := ["VariableKindSources", "VariableKindsDirty", "GlobalArrMap", "HandleVarMap", "DataCacheMap"]
+        for key in stateKeys {
+            if MySoftData.HasOwnProp(key) {
+                value := MySoftData.%key%
+                saved[key] := IsObject(value) ? value.Clone() : value
             }
         }
-
-        return serialReplaceMap
+        if IsObject(replaceInfo) {
+            this.RemapMacroTargets(replaceInfo.ParsedConfigs, macroTargets)
+            for info in replaceInfo.ParsedConfigs {
+                data := info["Data"]
+                SplitSerialTextAndNumbers(data.SerialStr, &cmd, &number)
+                key := GetCommandKey(cmd)
+                NormalizeCommandData(key, data)
+                ValidateCommandVariableNames(key, data)
+                file := RmtPaths.Clean(MySoftData.DataFileMap[key])
+                if !files.Has(file) {
+                    Compat_RequireReadableToml(file)
+                    Cfg_FlushFile(file)
+                    files[file] := ""
+                }
+            }
+        }
+        backup := this.NewTempDir()
+        keep := false
+        try {
+            for file in files {
+                if FileExist(file) {
+                    copy := RmtPaths.Join(backup, A_Index ".toml")
+                    FileCopy(file, copy)
+                    files[file] := copy
+                }
+            }
+            refs := RmtPaths.PathMap()
+            for item in macros
+                this.AddImage(refs, sourceDir, item.IcoPath)
+            if IsObject(replaceInfo) {
+                for info in replaceInfo.ParsedConfigs
+                    this.CollectImages(refs, sourceDir, info["Data"])
+            }
+            imagePaths := this.CopyNonConflictingImages(sourceDir, result, refs)
+            for item in macros
+                item.IcoPath := imagePaths.Get(RmtPaths.Clean(item.IcoPath), item.IcoPath)
+            for panel in panels {
+                dest := RmtPaths.Profile(MySoftData.CurSettingName)
+                path := RmtPaths.Join(dest, "UIPanelCustom_" panel.Fold.ID ".json")
+                if FileExist(path)
+                    throw Error(GetLang("配置名已存在") " " path)
+                CopySelectedUIMacroPanel(sourceDir, panel.Source, dest, panel.Fold, panel.IDs,
+                    IsObject(replaceInfo) ? replaceInfo.ReplaceMap : Map())
+                if FileExist(path)
+                    panelFiles.Push(path)
+            }
+            if IsObject(replaceInfo) {
+                for info in replaceInfo.ParsedConfigs {
+                    data := info["Data"]
+                    this.RemapSearchImages(data, imagePaths)
+                    SaveMacroCMDData(data, false)
+                    result.RenamedResources.Push({OldSerial:info["oldSerial"], NewSerial:data.SerialStr})
+                }
+            }
+            for file in files {
+                if Cfg_FlushFile(file)
+                    written.Push(file)
+            }
+            ; 宏表是最后一次原子替换，成功前不发布分组、表或序号。
+            if !SaveAllTableItemInfo(tables, groups)
+                throw Error(GetLang("当前软件无法读取此配置，请更新 RMT 或恢复可用的配置备份。"))
+        } catch as err {
+            for key in stateKeys {
+                if saved.Has(key)
+                    MySoftData.%key% := saved[key]
+                else if MySoftData.HasOwnProp(key)
+                    MySoftData.DeleteProp(key)
+            }
+            for file in files {
+                if Cfg_Dirty.Has(file)
+                    Cfg_Dirty.Delete(file)
+                CfgInvalidate(file)
+            }
+            for file in written {
+                try {
+                    if files[file] != ""
+                        FileMove(files[file], file, true)
+                    else
+                        FileDelete(file)
+                } catch {
+                    keep := true
+                    RMTLogConfig("合并导入", file " <- " files[file], RMT_LV_ERROR)
+                }
+            }
+            for path in panelFiles
+                try FileDelete(path)
+            for image in result.CopiedImages
+                try FileDelete(image.TargetPath)
+            if keep
+                throw Error(err.Message Chr(10) GetLang("恢复原配置失败，备份位于：") backup)
+            throw err
+        } finally {
+            if !keep
+                this.CleanupTemp(backup)
+        }
     }
 
     static RemapSearchImages(data, imagePaths) {
@@ -1064,7 +1127,44 @@ class MergeUtil {
         }
     }
 
-    static ExecuteMerge(checkedItems, sourceName, sourceDir := "") {
+    ; 指定已有分组时检查 ID 与名称；新分组在确认后才分配本配置的 ID。
+    static ValidateGroupPlan(items, plan) {
+        used := Map()
+        for id, name in MySoftData.MacroGroups
+            used[name] := true
+        for item in items {
+            if !plan.Has(item.SourceGroupID)
+                throw Error(GetLang("分组已变化，请重新确认导入位置。"))
+        }
+        for sourceID, target in plan {
+            if target.ID != "" {
+                if !(MySoftData.MacroGroups.Get(target.ID, "") == target.Name)
+                    throw Error(GetLang("分组已变化，请重新确认导入位置。"))
+            } else {
+                if used.Has(target.Name) || Trim(target.Name) == ""
+                    throw Error(GetLang("分组已变化，请重新确认导入位置。"))
+                used[target.Name] := true
+            }
+        }
+    }
+
+    static ExecuteMerge(checkedItems, sourceName, sourceDir := "", plan := false) {
+        global Cfg_BatchDepth
+        if Cfg_BatchDepth
+            throw Error(GetLang("配置尚未保存，请稍后重试。"))
+        previous := A_IsCritical
+        Critical("On")
+        try return this._ExecuteMerge(checkedItems, sourceName, sourceDir, plan)
+        finally Critical(previous)
+    }
+
+    static _ExecuteMerge(checkedItems, sourceName, sourceDir, plan) {
+        TomlUtil_Invalidate()
+        if MacroFileMustKeep("")
+            throw Error(GetLang("当前软件无法读取此配置，请更新 RMT 或恢复可用的配置备份。"))
+        counters := Map()
+        if plan
+            this.ValidateGroupPlan(checkedItems, plan)
         result := MergeResult()
         result.SourceName := sourceName
         result.GroupName := ""
@@ -1089,7 +1189,7 @@ class MergeUtil {
             collectedConfigs := MergeUtil.CollectSourceConfigs(sourceDir, allSourceSerials, true)
 
             if (GetObjectCount(collectedConfigs) > 0) {
-                replaceInfo := MergeUtil.BuildSerialReplaceMap(collectedConfigs)
+                replaceInfo := MergeUtil.BuildSerialReplaceMap(collectedConfigs, counters)
                 serialReplaceMap := replaceInfo.ReplaceMap
             }
         }
@@ -1111,15 +1211,7 @@ class MergeUtil {
             checkedItems := MergeUtil.ApplySerialReplaceToMacros(checkedItems, serialReplaceMap)
         }
 
-        ; 导入侧新变量名登记到当前下拉列表（不覆盖旧名）
-        for _, pair in result.RenamedVariables
-            MySoftData.GlobalVariMap[pair.NewName] := true
-        for varName, _ in sourceVarMap {
-            if (!varReplaceMap.Has(varName))
-                MySoftData.GlobalVariMap[varName] := true
-        }
-
-        imagePaths := MergeUtil.CopyNonConflictingImages(sourceDir, result)
+        panels := [], macros := []
 
         tabGrouped := Map()
         for _, tabInfo in MergeUtil.GetMergeTabConfig() {
@@ -1131,6 +1223,20 @@ class MergeUtil {
                 tabGrouped[item.TabIndex].Push(item)
         }
 
+        ; 先在独立的分组、表容器里分配身份，面板或资源写入失败时不留下半组宏。
+        stagedTables := Map(), destinations := Map()
+        if plan {
+            this.ValidateGroupPlan(checkedItems, plan)
+            groups := {MacroGroups: MySoftData.MacroGroups.Clone(), MacroGroupOrder: MySoftData.MacroGroupOrder.Clone(),
+                MacroGroupSerial: MySoftData.MacroGroupSerial}
+            ; Map 按键枚举，不能用它决定新分组的显示顺序。
+            for sourceID in checkedItems[1].GroupData.MacroGroupOrder {
+                if plan.Has(sourceID) {
+                    target := plan[sourceID]
+                    destinations[sourceID] := target.ID != "" ? target.ID : AddMacroGroup(target.Name, groups)
+                }
+            }
+        }
         totalModuleCount := 0
         macroTargets := Map()
 
@@ -1138,7 +1244,10 @@ class MergeUtil {
             if (items.Length == 0)
                 continue
 
-            tableItem := MySoftData.TableInfo[tabIndex]
+            tableItem := stagedTables[tabIndex] := MySoftData.TableInfo[tabIndex].Clone()
+            tableItem.Folds := tableItem.Folds.Clone()
+            tableItem.Items := tableItem.Items.Clone()
+            tableItem.PathCounters := tableItem.PathCounters.Clone()
             targets := macroTargets[tableItem.Symbol] := Map()
 
             moduleGroups := MergeUtil.GroupItemsByModule(items)
@@ -1146,7 +1255,12 @@ class MergeUtil {
             for moduleItems in moduleGroups {
                 fold := MergeTreeNode.MakeFold(moduleItems[1])
                 fold.ID := NewModulePath(tableItem)   ; 路径身份，按目标表重建
-                fold.GroupID := "g1" ; 外部配置的组 ID 不属于当前配置，默认归入组1
+                ; 未被宏表引用的面板文件也可能有用户内容，不覆盖或复用其身份。
+                if GetFoldKind(fold, tableItem) == "Panel" {
+                    while FileExist(RmtPaths.Profile(MySoftData.CurSettingName, "UIPanelCustom_" fold.ID ".json"))
+                        fold.ID := NewModulePath(tableItem)
+                }
+                fold.GroupID := plan ? destinations[moduleItems[1].SourceGroupID] : "g1"
                 fold.Remark .= " (" sourceName ")"
                 tableItem.Folds.Push(fold)
                 panelIDs := Map()
@@ -1155,11 +1269,11 @@ class MergeUtil {
                     newSerial := NewMacroPath(tableItem, fold.ID)   ; 路径身份 foldSeg.Macro{max+1}
                     newItem := MergeTreeNode.MakeMacro(item)
                     newItem.ID := newSerial
-                    newItem.IcoPath := imagePaths.Get(RmtPaths.Clean(newItem.IcoPath), newItem.IcoPath)
+                    macros.Push(newItem)
                     if (newItem.TimingSerial != "" && IsObject(replaceInfo) && collectedConfigs.Has(newItem.TimingSerial))
                         newItem.TimingSerial := serialReplaceMap.Get(newItem.TimingSerial, newItem.TimingSerial)
                     else {
-                        newItem.TimingSerial := AllocateCommandSerial("Timing")
+                        newItem.TimingSerial := this._NextSerial("Timing", counters)
                         if (newItem.TimingSerial == "")
                             newItem.TimingSerial := newSerial
                     }
@@ -1170,44 +1284,83 @@ class MergeUtil {
                     panelIDs[item.Serial] := newSerial
                 }
 
-                if (tableItem.Symbol == "UI") {
-                    destDir := RmtPaths.Profile(MySoftData.CurSettingName)
-                    CopySelectedUIMacroPanel(sourceDir, MergeTreeNode.FoldKey(moduleItems[1]),
-                        destDir, fold, panelIDs, serialReplaceMap)
-                }
+                if GetFoldKind(fold, tableItem) == "Panel"
+                    panels.Push({Source:MergeTreeNode.FoldKey(moduleItems[1]), Fold:fold, IDs:panelIDs})
                 totalModuleCount++
             }
-            tableItem.RebuildIndex()
-            RebuildTableLocator()
-
             result.MergedItems.Set(tabIndex, [])
         }
 
-        ; 目标路径全部分配后才保存资源，支持跨模块/跨页签与前向引用。
-        if (IsObject(replaceInfo) && IsObject(replaceInfo.ParsedConfigs)) {
-            MergeUtil.RemapMacroTargets(replaceInfo.ParsedConfigs, macroTargets)
-            MergeUtil.ProcessAndSaveRenamedConfigs(replaceInfo, imagePaths, result)
+        ; 目标路径全部分配后再处理跨模块、前向引用。
+        tables := MySoftData.TableInfo.Clone()
+        for idx, staged in stagedTables
+            tables[idx] := staged
+        this._SaveDependencies(sourceDir, panels, macros, replaceInfo, macroTargets, result, tables, plan ? groups : MySoftData)
+        for cmd, counter in counters
+            SerialMap[cmd] := counter
+
+        if plan {
+            MySoftData.MacroGroups := groups.MacroGroups
+            MySoftData.MacroGroupOrder := groups.MacroGroupOrder
+            MySoftData.MacroGroupSerial := groups.MacroGroupSerial
+        }
+        for tabIndex, staged in stagedTables {
+            tableItem := MySoftData.TableInfo[tabIndex]
+            tableItem.Folds := staged.Folds
+            tableItem.Items := staged.Items
+            tableItem.PathCounters := staged.PathCounters
+        }
+        RebuildTableLocator()
+        ; 导入侧新变量名登记到当前下拉列表（不覆盖旧名）
+        for _, pair in result.RenamedVariables
+            MySoftData.GlobalVariMap[pair.NewName] := true
+        for varName, _ in sourceVarMap {
+            if (!varReplaceMap.Has(varName))
+                MySoftData.GlobalVariMap[varName] := true
         }
 
         result.ModuleCount := totalModuleCount
 
-        ; 仅保存可导入的宏页签，避免工具/设置等非宏页签越界
-        for _, tabInfo in MergeUtil.GetMergeTabConfig() {
-            if (tabGrouped.Has(tabInfo.Index) && tabGrouped[tabInfo.Index].Length > 0)
-                SaveTableItemInfo(MySoftData.TableInfo[tabInfo.Index])
-        }
-
         return result
     }
 
-    static CopyNonConflictingImages(sourceSettingDir, result) {
+    ; 只处理所选宏实际引用的本地资源。一个文件可以同时被绝对路径和相对路径引用。
+    static AddImage(refs, sourceDir, value) {
+        if Type(value) != "String" || value == "" || InStr(value, "{")
+            return
+        path := RmtPaths.Separators(value)
+        if RegExMatch(path, "i)^(?:\.\\)?Images\\")
+            path := RmtPaths.Join(sourceDir, path)
+        else if !RmtPaths.IsAbsolute(path)
+            path := RmtPaths.Resolve(RmtPaths.Root, path)
+        path := RmtPaths.Clean(path)
+        if !RmtPaths.Contains(RmtPaths.Join(sourceDir, "Images"), path, false)
+            return
+        Compat_RejectReparseAncestors(path)
+        if !RmtPaths.HasData(path)
+            throw Error(GetLang("找不到图片文件") " " value)
+        if !refs.Has(path)
+            refs[path] := []
+        refs[path].Push(RmtPaths.Clean(value))
+    }
+
+    static CollectImages(refs, sourceDir, data) {
+        targets := [data]
+        if data.HasOwnProp("SearchTargetArr") && data.SearchTargetArr is Array
+            targets.Push(data.SearchTargetArr*)
+        for target in targets {
+            if IsObject(target) && target.HasOwnProp("SearchImagePath")
+                this.AddImage(refs, sourceDir, target.SearchImagePath)
+        }
+    }
+
+    static CopyNonConflictingImages(sourceSettingDir, result, refs) {
         sourceImagesDir := RmtPaths.Join(sourceSettingDir, "Images")
         targetImagesDir := RmtPaths.Profile(MySoftData.CurSettingName, "Images")
 
         imagePaths := RmtPaths.PathMap()
-        loop files, RmtPaths.Join(sourceImagesDir, "*"), "FR" {
-            source := A_LoopFileFullPath
-            relative := RmtPaths.RelativeTo(A_LoopFilePath, sourceImagesDir)
+        for source, aliases in refs {
+            relative := RmtPaths.RelativeTo(source, sourceImagesDir)
             dest := RmtPaths.Join(targetImagesDir, relative)
             if (source = dest) {
                 imagePaths[source] := dest
@@ -1218,6 +1371,7 @@ class MergeUtil {
             suffix := extension == "" ? "" : "." extension
             loop {
                 if (!FileExist(dest)) {
+                    Cfg_RequireSpace(parent, FileGetSize(source))
                     FileCopy(source, dest)
                     result.CopiedImages.Push({SourcePath: source, TargetPath: dest})
                     break
@@ -1228,7 +1382,8 @@ class MergeUtil {
                     break
                 dest := RmtPaths.Join(parent, stem " (" A_Index ")" suffix)
             }
-            imagePaths[source] := dest
+            for alias in aliases
+                imagePaths[alias] := dest
         }
         return imagePaths
     }
@@ -1251,18 +1406,24 @@ class MergeUtil {
         }
     }
 
-    static PrepareTempFromRmt(rmtFilePath, report := "") {
+    static NewTempDir() {
         static sequence := 0
         sequence += 1
         tempDir := RmtPaths.Cache("RMT_Merge_" DllCall("GetCurrentProcessId", "UInt") "-" A_TickCount "-" sequence)
         if (FileExist(tempDir))
             throw Error(GetLang("配置导入临时目录已存在，请重试"))
         DirCreate(tempDir)
+        return tempDir
+    }
+
+    static PrepareTempFromRmt(rmtFilePath, report := "") {
+        tempDir := this.NewTempDir()
         try {
-            FolderPackager.UnpackFile(rmtFilePath, tempDir, report, &names)
+            FolderPackager.UnpackFile(rmtFilePath, tempDir, report, &names, true)
             if (report)
                 report(GetLang("正在检查配置文件"))
             Compat_UpgradeUnpackedProfile(tempDir, names)
+            Compat_RebindIcons(tempDir, tempDir)
         } catch as err {
             this.CleanupTemp(tempDir)
             throw err
@@ -1277,6 +1438,10 @@ class MergeUtil {
             try {
                 FolderPackager._RejectReparsePoint(tempDir)
                 Compat_CheckPlainTree(tempDir)
+                loop files, RmtPaths.Join(tempDir, "*.toml") {
+                    CfgInvalidate(A_LoopFileFullPath)
+                    TomlUtil_Invalidate(A_LoopFileFullPath)
+                }
                 DirDelete(tempDir, true)
             }
         }
