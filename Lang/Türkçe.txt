@@ -4588,8 +4588,9 @@ RMT 在 {1} 上有 {2} 次提交={1} üzerindeki RMT commit sayısı · {2}
 优化=İyileştirme
 查看全部提交记录=Tüm commitleri göster
 循环-跳过本轮：跳过本轮循环，即立即结束本轮循环`n循环-跳出：跳出上层循环`n分支-跳出：跳出上层分支`n区块-跳出：跳出上层区块=Döngü-Devam: Mevcut döngü turunu hemen atla`nDöngü-Çık: Üst döngüden çık`nDal-Çık: Üst daldan çık`nBlok-Çık: Üst bloktan çık
+区块-跳出=Blok-Çık
 层数=Katman
-跳出或跳过几层上层结构，默认 1。=Çıkılacak veya atlanacak üst yapı sayısı, varsayılan 1.
+输入正整数或选择变量。运行时取值无效则按 1 层处理。=Pozitif bir tam sayı girin veya bir değişken seçin. Çalışma sırasında değer geçersizse 1 düzey kullanılır.
 
 并排显示=Yan yana görünüm
 关闭后如果指令与搜索指令都不会并排显示=Kapatıldığında Eğer ve Ara komutları yan yana gösterilmez

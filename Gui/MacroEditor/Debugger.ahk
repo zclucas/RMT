@@ -22,6 +22,8 @@
     ; 重置调试状态（清空位置/→标记 + 清空步入栈 + 关闭拦截钩子 + 清控制标志）
     ResetDebugState() {
         this.DebugItemID := 0
+        if IsObject(this.MacroTreeViewCon)
+            JumpArrowOverlay.Stop(this.MacroTreeViewCon)
         this.ClearCurrentPosition()
         if (IsObject(this.DebugStack))
             this.DebugStack := []
@@ -66,6 +68,8 @@
             try RMTLogDiag("调试", "标记当前位置失败: " e.Message)
         }
         this.CurrentItemID := itemID
+        if (this.DebugItemID && !this._closed)
+            JumpArrowOverlay.Debug(this.MacroTreeViewCon)
     }
 
     ; 清除当前位置标记（纯指针）
@@ -136,32 +140,33 @@
         return ti.Items[1]
     }
 
-    ; 读取三控制标志（缺失键按 false 兜底，不抛错）
+    ; 保留层数，不能把多层跳转压成布尔值。
     _Flags() {
         item := this._SpecialItem()
-        brk := false, skip := false, brch := false
-        if (item && IsObject(item.VariableMap)) {
-            if (item.VariableMap.Has("循环-跳出"))
-                brk := !!item.VariableMap["循环-跳出"]
-            if (item.VariableMap.Has("循环-跳过本轮"))
-                skip := !!item.VariableMap["循环-跳过本轮"]
-            if (item.VariableMap.Has("分支-跳出"))
-                brch := !!item.VariableMap["分支-跳出"]
-        }
-        return { brk: brk, skip: skip, brch: brch }
+        vars := item && IsObject(item.VariableMap) ? item.VariableMap : Map()
+        return {brk:vars.Get("循环-跳出", 0), skip:vars.Get("循环-跳过本轮", 0),
+            brch:vars.Get("分支-跳出", 0), block:vars.Get("区块-跳出", 0)}
     }
 
-    ; 清三控制标志（仅清已有键，绝不新增/写坏 VariableMap）
     _ClearFlags() {
         item := this._SpecialItem()
         if (!item || !IsObject(item.VariableMap))
             return
-        if (item.VariableMap.Has("分支-跳出"))
-            item.VariableMap["分支-跳出"] := false
-        if (item.VariableMap.Has("循环-跳过本轮"))
-            item.VariableMap["循环-跳过本轮"] := false
-        if (item.VariableMap.Has("循环-跳出"))
-            item.VariableMap["循环-跳出"] := false
+        for action in FlowControlActions() {
+            if item.VariableMap.Has(action)
+                item.VariableMap[action] := false
+        }
+    }
+
+    ; 区块直接承载子指令，分支另有真、假或条件行。只计入同类帧。
+    _ExitDebugScope(levels, block) {
+        while this.DebugStack.Length {
+            kind := this.DebugStack[-1].kind
+            if (kind != "Loop" && (kind == "Block") == block && --levels <= 0)
+                break
+            this.DebugStack.Pop()
+        }
+        return this.CompleteTopFrame()
     }
 
     ; 安全取同级下一条（异常 → 0）
@@ -175,6 +180,8 @@
     ; 由容器命令节点 + 钩子回报的命中分支，定位「分支容器节点」。
     ; 注：钩子 hitIndex 为 1 基（守卫直传 A_Index），故此处条件序号按 1 基计数。
     _FindBranchChild(containerID, kind, hitIndex, branchField) {
+        if (kind == "Block")
+            return containerID
         childID := 0
         try childID := this.MacroTreeViewCon.GetChild(containerID)
         catch
@@ -261,7 +268,8 @@
             frame := { containerId: containerId, kind: kind, serial: cmdName, branchNodeId: branchNodeId, branchField: hook.branchField, controlType: hook.controlType, iterIndex: (kind == "Loop") ? 1 : 0, loopCount: loopCount, infinite: infinite, returnNextId: this._SafeGetNext(containerId) }
             ; 自动展开父容器 + 分支容器，保证 → 可见（v1 §3.6）
             try this.MacroTreeViewCon.Modify(containerId, "Expand")
-            try this.MacroTreeViewCon.Modify(branchNodeId, "Expand")
+            if (branchNodeId != containerId)
+                try this.MacroTreeViewCon.Modify(branchNodeId, "Expand")
             this.DebugStack.Push(frame)
             ; 循环帧：镜像 OnLoop 在体执行前设置「循环次数」，供体内指令读取
             if (kind == "Loop") {
@@ -301,16 +309,16 @@
             ;     （Loop 帧 controlType 恒为 "" → no-op，与 OnLoop 不调 HandleControlType 一致）
             if (frame.controlType != "" && frame.controlType != "无")
                 HandleControlType(MySoftData.SpecialTableItem, 1, frame.controlType)
-            ; (2) 读取三标志
+            ; (2) 读取控制标志
             f := this._Flags()
             ; (3) 判定优先级：循环-跳出 > 循环-跳过本轮 > 分支-跳出 > 无
             if (f.brk) {
                 this._ClearFlags()
-                return this._PopToNearestLoop()
+                return this._PopToNearestLoop(f.brk)
             }
             if (f.skip) {
                 this._ClearFlags()
-                return this._SkipToNearestLoopIteration()
+                return this._SkipToNearestLoopIteration(f.skip)
             }
             if (f.brch) {
                 this._ClearFlags()
@@ -329,8 +337,8 @@
         }
     }
 
-    ; 循环-跳出：弹出至最近 Loop 帧（含），去其 returnNextId；无则继续结算父帧
-    _PopToNearestLoop() {
+    ; 只按循环帧计层，不把中间的分支算作循环。
+    _PopToNearestLoop(levels := 1) {
         loop {
             if (this.DebugStack.Length == 0) {
                 this.EndDebugRun()
@@ -338,6 +346,8 @@
             }
             f := this.DebugStack.Pop()
             if (f.kind == "Loop") {
+                if (--levels > 0)
+                    continue
                 if (f.returnNextId) {
                     this._Goto(f.returnNextId)
                     return
@@ -356,16 +366,19 @@
         }
     }
 
-    ; 循环-跳过本轮：弹出至最近 Loop 帧（含），进入其下一轮。
-    _SkipToNearestLoopIteration() {
+    ; 循环-跳过本轮：进入指定层循环的下一轮。
+    _SkipToNearestLoopIteration(levels := 1) {
         loop {
             if (this.DebugStack.Length == 0) {
                 this.EndDebugRun()
                 return
             }
             f := this.DebugStack.Pop()
-            if (f.kind == "Loop")
+            if (f.kind == "Loop") {
+                if (--levels > 0)
+                    continue
                 return this._NextLoopIteration(f)
+            }
             ; M1：同 _PopToNearestLoop，镜像中间容器的 HandleControlType
             if (f.controlType != "" && f.controlType != "无")
                 HandleControlType(MySoftData.SpecialTableItem, 1, f.controlType)
@@ -767,12 +780,16 @@
         }
         ; 单步执行跳转后立即按调试栈结算，避免先执行本应跳过的同级指令。
         flags := this._Flags()
-        if (flags.brk || flags.skip || flags.brch) {
+        if (flags.brk || flags.skip || flags.brch || flags.block) {
             this._ClearFlags()
             if (flags.brk)
-                return this._PopToNearestLoop()
+                return this._PopToNearestLoop(flags.brk)
             if (flags.skip)
-                return this._SkipToNearestLoopIteration()
+                return this._SkipToNearestLoopIteration(flags.skip)
+            if (flags.block)
+                return this._ExitDebugScope(flags.block, true)
+            if (command == "流程控制")
+                return this._ExitDebugScope(flags.brch, false)
             return this.CompleteTopFrame()
         }
         ; 阶段4: 按 hook.recorded 分叉——容器被拦截则步入，否则推进到下一项

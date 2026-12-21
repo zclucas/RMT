@@ -370,6 +370,11 @@ GetLangKeyArr(ValueArr) {
     return ResArr
 }
 
+FlowControlActions() {
+    static actions := ["循环-跳过本轮", "循环-跳出", "分支-跳出", "区块-跳出"]
+    return actions
+}
+
 CommandNames() {
     static names := [
         "间隔", "按键", "手柄", "手柄检测", "搜索", "搜索Pro", "搜索All", "搜索Combo",
@@ -377,7 +382,7 @@ CommandNames() {
         "循环", "宏操作", "变量", "变量提取", "如果", "如果Pro", "运算", "RMT指令", "后台鼠标", "后台按键",
         "文本处理", "数组", "输入", "等待", "等待确定", "时间", "倒计时", "按键检测", "窗口管理", "窗口信息",
         "调整窗口", "窗口操作", "进程管理", "注释", "区块注释", "抓图", "网络请求", "浏览器", "控件信息", "控件操作", "AI判断", "YOLO",
-        "文件读写", "Excel", "图形节点", "图形开始节点", "Timing", "流程跳转", "翻译"
+        "文件读写", "Excel", "图形节点", "图形开始节点", "Timing", "流程跳转", "流程控制", "翻译"
     ]
     return names
 }
@@ -487,7 +492,11 @@ GetLangCmd(Cmd, Mode) {
         return Cmd
     key := GetCommandKey(head[2])
     tail := SubStr(Cmd, head.Len + 1)
-    if (head[3] == "" && (key == "RMT指令" || key == "按键" || key == "手柄") && SubStr(tail, 1, 1) == "_") {
+    if (key == "流程控制" && StrLen(tail) > 1 && SubStr(tail, 1, 1) == "_") {
+        parts := StrSplit(SubStr(tail, 2), "_", , 2)
+        action := GetConfigKey(parts[1], FlowControlActions())
+        tail := "_" (Mode == 1 ? Trim(GetLang(action)) : action) (parts.Length == 2 ? "_" parts[2] : "")
+    } else if (head[3] == "" && (key == "RMT指令" || key == "按键" || key == "手柄") && SubStr(tail, 1, 1) == "_") {
         params := SplitCommand(Cmd)
         if (params.Length >= 3) {
             second := key == "RMT指令" ? RmtCommandCategoryKey(params[2]) : params[2]

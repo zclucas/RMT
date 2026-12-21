@@ -4,7 +4,7 @@
 ; 选项：循环-跳过本轮 / 循环-跳出 / 分支-跳出 / 区块-跳出
 
 class FlowControlGui {
-    static Options := ["循环-跳过本轮", "循环-跳出", "分支-跳出", "区块-跳出"]
+    static Options := FlowControlActions()
 
     __New() {
         this.ui := ""
@@ -34,7 +34,7 @@ class FlowControlGui {
         body.Cols(CmdEditorForm.LabelWidth(), "*")
 
         tip := GetLang("循环-跳过本轮：跳过本轮循环，即立即结束本轮循环`n循环-跳出：跳出上层循环`n分支-跳出：跳出上层分支`n区块-跳出：跳出上层区块")
-        CmdEditorForm.Label(body, "流程控制").Grid_Row(0).Grid_Column(0).ToolTip(tip)
+        CmdEditorForm.Label(body, "类型").Grid_Row(0).Grid_Column(0).ToolTip(tip)
             .VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
 
         cb := body.Add("ComboBox").Grid_Row(0).Grid_Column(1).Name("ActionCon").Height(26).MinHeight(26)
@@ -45,11 +45,11 @@ class FlowControlGui {
         for opt in FlowControlGui.Options
             cb.Add("ComboBoxItem").Content(GetLang(opt))
 
-        levelTip := GetLang("跳出或跳过几层上层结构，默认 1。")
+        levelTip := GetLang("输入正整数或选择变量。运行时取值无效则按 1 层处理。")
         CmdEditorForm.Label(body, "层数").Grid_Row(2).Grid_Column(0).ToolTip(levelTip)
             .VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        body.Add("TextBox").Grid_Row(2).Grid_Column(1).Name("LevelCon").Height(26).MinHeight(26)
-            .Style("{StaticResource RmtSingleLineTextBox}")
+        body.Add("ComboBox").Grid_Row(2).Grid_Column(1).Name("LevelCon").Height(26).MinHeight(26)
+            .IsEditable("True")
             .VerticalAlignment("Center").VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize())
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
@@ -73,21 +73,21 @@ class FlowControlGui {
         BindCmdEditorChrome(this.ui, "#指令手册/流程控制")
         this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "OnClickSureBtn"))
 
-        this.ui.Show()
+        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
     }
 
     _PopulateActionCombo() {
         action := "循环-跳过本轮"
         levels := "1"
         if (this.Cmd != "") {
-            arr := StrSplit(this.Cmd, "_")
+            arr := StrSplit(this.Cmd, "_", , 3)
             if (arr.Length >= 2) {
-                key := GetLangKey(arr[2])
+                key := GetConfigKey(arr[2], FlowControlGui.Options)
                 if (key != "")
                     action := key
             }
-            if (arr.Length >= 3 && IsInteger(arr[3]) && Integer(arr[3]) >= 1)
-                levels := String(Integer(arr[3]))
+            if (arr.Length >= 3 && Trim(arr[3]) != "")
+                levels := Trim(arr[3])
         }
 
         selIdx := 0
@@ -97,8 +97,13 @@ class FlowControlGui {
                 break
             }
         }
-        this.ui.Update("ActionCon", "SelectedIndex", String(selIdx))
-        this.ui.Update("LevelCon", "Text", levels)
+        items := VariableInputItems("count")
+        batch := [{ControlName:"ActionCon", PropertyName:"SelectedIndex", Value:String(selIdx)},
+            {ControlName:"LevelCon", PropertyName:"ClearItems", Value:""}]
+        for name in items
+            batch.Push(CmdEditorForm.ComboItemUpdate("LevelCon", name))
+        batch.Push({ControlName:"LevelCon", PropertyName:"Text", Value:GetVariableComboText(items, levels)})
+        this.ui.BatchUpdate(batch)
     }
 
     Hwnd() {
@@ -106,13 +111,12 @@ class FlowControlGui {
     }
 
     GetCommandStr() {
-        selText := this.ui.Query("ActionCon")
-        action := GetLangKey(selText)
-        if (action == "")
-            action := FlowControlGui.Options[1]
-        lvlText := Trim(this.ui.Query("LevelCon"))
-        levels := (IsInteger(lvlText) && Integer(lvlText) >= 1) ? Integer(lvlText) : 1
-        return GetLang("流程控制") "_" GetLang(action) "_" levels
+        index := this.ui.Query("ActionCon>SelectedIndex")
+        action := FlowControlGui.Options[IsInteger(index) && FlowControlGui.Options.Has(index + 1) ? index + 1 : 1]
+        levels := VariableInputText(Trim(this.ui.Query("LevelCon")))
+        if (levels == "" || IsNumber(levels))
+            levels := IsInteger(levels) && levels >= 1 ? Integer(levels) : 1
+        return Trim(GetLang("流程控制")) "_" Trim(GetLang(action)) "_" levels
     }
 
     OnClickSureBtn(*) {
@@ -127,6 +131,7 @@ class FlowControlGui {
     }
 
     OnWindowLoad(state, ctrl, event) {
+        XamlWin.OnLoadTheme(this.ui)
         this._PopulateActionCombo()
     }
 

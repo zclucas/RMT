@@ -461,6 +461,17 @@ DoCompare(&currentComparison, tableItem, index, CompareType, Name, OtherValue) {
     return true
 }
 
+; 执行与调试预览共用同一套层数解析，缺失或无效值沿用默认一层。
+ResolveFlowControlLevels(value, tableItem, index) {
+    value := Trim(value)
+    if (value != "" && !IsNumber(value)) {
+        if (!TryGetTabVarValue(&resolved, tableItem, index, IsVariableReference(value, &name) ? name : GetBuiltinVarName(value), false, false))
+            return 1
+        value := resolved
+    }
+    return IsInteger(value) && value >= 1 ? Integer(value) : 1
+}
+
 HandleControlType(tableItem, index, ControlType, levels := 1) {
     item := tableItem.Items[index]
     if (!item)

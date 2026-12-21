@@ -2001,6 +2001,7 @@ class RmtFormLabel extends XAMLElement {
             [0xEF90, "条件关系设置"], ; Flow
             [0xE9E9, "结果处理|属性|字段|值|数值|单元格值|写入值|选项值|初始值|默认值|匹配值"], ; Equalizer
             [0xE012, "最多目标数|Top-K"], ; Fluent Number Symbol
+            [0xE81E, "层数"], ; MapsLayers：嵌套深度
             [0xE75F, "匹配数量|满足个数|每行个数"], ; Dialpad：数量上限与计数
             [0xE00E, "识别目标"], ; Fluent Target Arrow
             ; Fluent Target Arrow：保存执行结果的字段。

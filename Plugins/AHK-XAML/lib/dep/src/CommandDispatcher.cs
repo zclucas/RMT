@@ -285,8 +285,13 @@ public partial class AhkWpfEngine
     {
         string[] row = data.Split(new[] { '|' }, 6);
         int depth, state, flags;
-        if (row.Length != 6 || !int.TryParse(row[3], out flags) || !int.TryParse(row[0], out depth) || depth < 0
-            || !int.TryParse(row[1], out state)) throw new FormatException("Invalid macro row");
+        if (row.Length != 6 || !int.TryParse(row[3], out flags) || !int.TryParse(row[0], out depth) || depth < 0)
+            throw new FormatException("Invalid macro row");
+        // 深层行的状态后附各祖先列的续线标记。普通根行不增加字段或分配。
+        int separator = row[1].IndexOf(':');
+        string guides = separator < 0 ? "" : row[1].Substring(separator + 1);
+        if (!int.TryParse(separator < 0 ? row[1] : row[1].Substring(0, separator), out state))
+            throw new FormatException("Invalid macro row state");
         string id = border.Name.Substring("CardBd_".Length);
         border.Tag = id;
         border.SetResourceReference(CardBorder.BackgroundProperty, row[2]);
@@ -317,7 +322,11 @@ public partial class AhkWpfEngine
         if (depth > 0)
         {
             panel.Children.Add(MacroSlot());
-            for (int i = 1; i < depth; i++) panel.Children.Add((state & 16) != 0 ? (UIElement)MacroSlot() : MacroGuide(false, false));
+            for (int i = 1; i < depth; i++)
+            {
+                bool continued = i <= guides.Length ? guides[i - 1] == '1' : (state & 16) == 0;
+                panel.Children.Add(continued ? (UIElement)MacroGuide(false, false) : MacroSlot());
+            }
         }
         if ((state & 3) != 0)
         {
@@ -2460,6 +2469,8 @@ public partial class AhkWpfEngine
                     _controlCache.Clear();
                     LoadMacroSeries((ListBox)ctrl, parts[2]);
                 }
+                else if (parts[1] == "JumpLinks" && ctrl is CardBorder && parts[0] == "JumpArrowCanvas")
+                    MacroJumpLayer.SetLinks((CardBorder)ctrl, win, parts.Length > 2 ? parts[2] : "");
                 else if (parts[1] == "BeginMacroRows" && ctrl is ListBox && parts[0] == "MacroTree")
                 {
                     pendingMacroRows = new MacroRows(this, (ListBox)ctrl);
@@ -5033,6 +5044,15 @@ public partial class AhkWpfEngine
                     bool open = parts.Length >= 3 && (parts[2] == "True" || parts[2] == "true" || parts[2] == "1");
                     if (open)
                         FixMenuDropAlignment(); // 确保向右弹（系统偏好可能已把该字段重置回 true）
+                    // 手动打开的菜单脱离窗口资源树，每次打开都从当前窗口同步弹层画刷。
+                    if (open && cmm.Uid == "RmtTreeMenu")
+                    {
+                        foreach (string key in new[] { "DropdownBg", "InputStroke", "ControlBorder", "TextMain", "TextSub", "Accent" })
+                        {
+                            var brush = win.TryFindResource(key) as Brush;
+                            if (brush != null) cmm.Resources[key] = brush;
+                        }
+                    }
                     if (open && parts[0] == "MG_CM")
                     {
                         System.Windows.RoutedEventHandler[] oh = new System.Windows.RoutedEventHandler[1];

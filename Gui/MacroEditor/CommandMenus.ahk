@@ -130,7 +130,7 @@
             return
         ; 字体族走主题；字号在打开菜单时用 PopupFontSize（主题×Viewbox，脱离 Viewbox 的 Popup 才能跟正文一致）
         ff := (MainSoftData.HasProp("FontType") && MainSoftData.FontType != "") ? MainSoftData.FontType : "微软雅黑"
-        cm.FontFamily(ff)
+        cm.SetProp("Uid", "RmtTreeMenu").FontFamily(ff)
             .Background("{DynamicResource DropdownBg}")
             .BorderBrush("{DynamicResource InputStroke}")
             .BorderThickness("1")

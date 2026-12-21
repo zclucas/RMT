@@ -1236,6 +1236,8 @@ OnBlockComment(tableItem, cmd, index) {
     paramArr := StrSplit(cmd, "_")
     Data := GetMacroCMDData(paramArr[1])
     if (IsObject(Data) && Data.HasOwnProp("BodyMacro") && Data.BodyMacro != "") {
+        if (TryInterceptDebugBranch("Block", "BodyMacro", ""))
+            return
         RunMacroBodyOnce(tableItem, Data.BodyMacro, index)
         item := tableItem.Items[index]
         if (item.VariableMap["区块-跳出"]) {
@@ -1246,13 +1248,12 @@ OnBlockComment(tableItem, cmd, index) {
 }
 
 OnFlowControl(tableItem, cmd, index) {
-    paramArr := StrSplit(cmd, "_")
+    ; 最后一段是完整变量名，允许包含下划线。
+    paramArr := StrSplit(cmd, "_", , 3)
     if (paramArr.Length < 2)
         return
-    action := GetLangKey(paramArr[2])
-    if (action == "")
-        action := paramArr[2]
-    levels := (paramArr.Length >= 3 && IsInteger(paramArr[3]) && Integer(paramArr[3]) >= 1) ? Integer(paramArr[3]) : 1
+    action := GetConfigKey(paramArr[2], FlowControlActions())
+    levels := ResolveFlowControlLevels(paramArr.Length >= 3 ? paramArr[3] : "", tableItem, index)
     HandleControlType(tableItem, index, action, levels)
 }
 

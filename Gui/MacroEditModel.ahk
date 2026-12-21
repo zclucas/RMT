@@ -174,6 +174,8 @@ class MacroTreeAdapter {
                 try this.ui.Update("Dbg_" id, "Visibility", CmdIsDebug(newText) ? "Visible" : "Collapsed")
             }
             this._UpdateCheckMark(id)
+            if (!this._redrawSuspended && !this._suppressRender)
+                this._UpdateJumpArrows()
         }
         ; 勾选只更新 ✓ 标记，不触发全量重渲染（避免点击闪烁/覆盖折叠）
         if (InStr(options, "Check") && !InStr(options, "-Check") && !node.checked) {
@@ -231,6 +233,7 @@ class MacroTreeAdapter {
             }
             ; 移除与首批插入一起提交，避免两次布局之间出现空行。
             this._BatchPushCards(cards, start, updates)
+            this._UpdateJumpArrows()
             if (Mod(cards.Length - oldRows.Length, 2))
                 this._RefreshRowStripes(start + cards.Length)
         } finally {
@@ -416,10 +419,11 @@ class MacroTreeAdapter {
                     this._InsertSplitDropCards(branch, node)
                 else if (idx >= 0)
                     this.ui.Update(this.treeName, "InsertXamlItem", idx "|" this._BuildCardXml(node, this._Depth(node), idx))
-                    if (this.treeName == "MacroTree")
-                        this._UpdateJumpArrows()
-                else
+                else {
                     this.Render()
+                    return id
+                }
+                this._UpdateJumpArrows()
             }
         }
         return id
@@ -482,6 +486,7 @@ class MacroTreeAdapter {
         loop count
             this._AppendVisibleCards(this.roots[insertAt + A_Index - 1], 0, &cards, start)
         this._BatchPushCards(cards, start)
+        this._UpdateJumpArrows()
     }
 
     _InsertInto(arr, node, insertBefore, insertAfterId) {
@@ -561,6 +566,8 @@ class MacroTreeAdapter {
 
     ; AHK 引用计数无法自动回收父子环。整树替换前断开子数组。
     _ReleaseBranches() {
+        if this.HasOwnProp("_jumpDebug")
+            JumpArrowOverlay.Stop(this)
         if (this.nodes.Count > this.roots.Length)
             for id, node in this.nodes
                 if node.children.Length
@@ -602,6 +609,7 @@ class MacroTreeAdapter {
                 this._UpdateArrow(node.parent.id)
             for vid in visibleIds
                 this.ui.Update(IsObject(splitBranch) ? "SplitItems_" splitBranch.id : this.treeName, "RemoveItem", vid)
+            this._UpdateJumpArrows()
         }
     }
 
@@ -660,8 +668,7 @@ class MacroTreeAdapter {
             this._BatchPushCards(cards)
             if stage
                 this.ui.Update(this.treeName, "EndMacroRows", cards.Length)
-            if (this.treeName == "MacroTree")
-                this._UpdateJumpArrows()
+            this._UpdateJumpArrows()
         } finally {
             this._rendering := false
             if (this._splitRenderPending)
@@ -670,7 +677,8 @@ class MacroTreeAdapter {
     }
 
     _UpdateJumpArrows() {
-        JumpArrowOverlay.Update(this.ui, this.roots, this.treeName)
+        if (this.treeName == "MacroTree" && this.ui is XAMLHost)
+            JumpArrowOverlay.Update(this)
     }
 
     ; 批量推送时以约 36 KB 为目标分包，避免单次更新长时间占用界面线程。
@@ -785,6 +793,7 @@ class MacroTreeAdapter {
         this._AppendVisibleCards(node, this._Depth(node), &cards, idx)
         cards.RemoveAt(1)
         this._BatchPushCards(cards, idx + 1)
+        this._UpdateJumpArrows()
     }
 
     ; 增删会改变分栏布局或区块末行的圆角、封边。
@@ -1118,7 +1127,7 @@ class MacroTreeAdapter {
         return t
     }
 
-    ; 真 / 假 / 循环体 / 条件*：分支容器（自身不接上级连线）
+    ; 真 / 假 / 循环体 / 条件*：分支容器
     _IsBranchContainer(node) {
         if (!IsObject(node))
             return false
@@ -1127,16 +1136,6 @@ class MacroTreeAdapter {
             return true
         cond := GetLang("条件")
         return (cond != "" && SubStr(t, 1, StrLen(cond)) == cond)
-    }
-
-    _FindBranchAncestor(node) {
-        p := node.parent
-        while (IsObject(p)) {
-            if (this._IsBranchContainer(p) || this._IsBlockCommentNode(p))
-                return p
-            p := p.parent
-        }
-        return ""
     }
 
     ; 该行「指令图标」左侧已占用宽度（用于对齐下级展开符/连线）
@@ -1149,21 +1148,18 @@ class MacroTreeAdapter {
     }
 
     _WidthBeforeIcon(node) {
-        if (!IsObject(node))
-            return 0
-        d := this._Depth(node)
-        if (d == 0)
-            return this._SlotW()
-        if (this._IsBranchContainer(node))
-            return this._WidthBeforeIcon(node.parent) + 20
-        branchAnc := this._FindBranchAncestor(node)
-        if (IsObject(branchAnc)) {
-            levels := this._Depth(node) - this._Depth(branchAnc)
-            if (levels < 1)
-                levels := 1
-            return this._WidthBeforeIcon(branchAnc) + 20 * levels
+        return IsObject(node) ? this._SlotW() + 20 * this._Depth(node) : 0
+    }
+
+    ; 从左到右记录祖先列。只有该祖先后面还有同级指令，竖线才需要贯穿当前行。
+    ; depth 为分栏内的相对深度，不把分栏外的祖先画进列内。
+    _AncestorGuides(node, depth) {
+        guides := ""
+        loop Max(0, depth - 1) {
+            node := node.parent
+            guides := (this._IsLastChild(node) ? "0" : "1") guides
         }
-        return 20 * (d + 1)
+        return guides
     }
 
     _PadSlotXml(w := 20) {
@@ -1219,71 +1215,28 @@ class MacroTreeAdapter {
             . '</Grid>'
     }
 
-    _BuildCardPrefixXml(node, depth, colMode := false, skipLeft := 0) {
+    _BuildCardPrefixXml(node, depth, skipLeft := 0) {
         hasChild := node.children.Length > 0
-        isBranch := this._IsBranchContainer(node)
         glyph := hasChild ? (node.expanded ? Chr(0xE70D) : Chr(0xE76C)) : ""
-        prefix := ""
-        if (colMode) {
-            ; 分栏内：不画真/假列头，列内指令从 depth=0 起画连线
-            if (depth == 0)
-                return hasChild ? this._BuildArrowBtnXml(node, glyph, false, this._SlotW()) : this._PadSlotXml(this._SlotW())
-            line := "{DynamicResource ControlBorder}"
-            ; 首列留给展开箭头，子行连线从父图标的中心开始。
-            slot := this._SlotW()
-            localDepth := Max(0, depth - skipLeft // slot)
-            if (localDepth > 0)
-                prefix .= this._PadSlotXml(slot)
-            loop Max(0, localDepth - 1) {
-                prefix .= '<Grid Width="' slot '" VerticalAlignment="Stretch">'
-                    . '<Rectangle Width="1" Margin="8,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Stretch" Fill="' line '" SnapsToDevicePixels="True"/>'
+        slot := this._SlotW()
+        if (depth == 0)
+            return hasChild ? this._BuildArrowBtnXml(node, glyph, false, slot) : this._PadSlotXml(slot)
+
+        ; 区块边框已经占用左侧部分缩进。剩余祖先列与轻量行使用同一套连线规则。
+        prefix := skipLeft < slot ? this._PadSlotXml(slot - skipLeft) : ""
+        guides := this._AncestorGuides(node, depth)
+        loop parse guides {
+            if (slot + 20 * A_Index <= skipLeft)
+                continue
+            if (A_LoopField == "1")
+                prefix .= '<Grid Width="20" VerticalAlignment="Stretch">'
+                    . '<Rectangle Width="1" Margin="8,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Stretch" Fill="{DynamicResource ControlBorder}" SnapsToDevicePixels="True"/>'
                     . '</Grid>'
-            }
-            prefix .= this._BuildIconColGuideXml(node, !this._IsLastChild(node), hasChild, glyph)
-            return prefix
+            else
+                prefix .= this._PadSlotXml()
         }
-        if (depth == 0) {
-            prefix := hasChild ? this._BuildArrowBtnXml(node, glyph, false, this._SlotW()) : this._PadSlotXml(this._SlotW())
-        } else if (isBranch) {
-            pad := Max(0, this._WidthBeforeIcon(node.parent) - skipLeft)
-            if (pad > 0)
-                prefix .= this._PadSlotXml(pad)
-            prefix .= hasChild ? this._BuildArrowBtnXml(node, glyph, false) : this._PadSlotXml(20)
-        } else {
-            branchAnc := this._FindBranchAncestor(node)
-            if (IsObject(branchAnc)) {
-                pad := this._WidthBeforeIcon(branchAnc)
-                gap := this._Depth(node) - this._Depth(branchAnc) - 1
-                if (skipLeft > 0) {
-                    if (pad >= skipLeft) {
-                        pad -= skipLeft
-                    } else {
-                        rem := skipLeft - pad
-                        pad := 0
-                        skipGaps := Min(gap, Integer(rem // 20))
-                        gap -= skipGaps
-                    }
-                }
-                if (pad > 0)
-                    prefix .= this._PadSlotXml(pad)
-                line := "{DynamicResource ControlBorder}"
-                loop gap {
-                    prefix .= '<Grid Width="20" VerticalAlignment="Stretch">'
-                        . '<Rectangle Width="1" Margin="8,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Stretch" Fill="' line '" SnapsToDevicePixels="True"/>'
-                        . '</Grid>'
-                }
-                prefix .= this._BuildIconColGuideXml(node, !this._IsLastChild(node), hasChild, glyph)
-            } else {
-                pad := Max(0, this._WidthBeforeIcon(node.parent) - skipLeft)
-                if (pad > 0)
-                    prefix .= this._PadSlotXml(pad)
-                if (hasChild)
-                    prefix .= this._BuildArrowBtnXml(node, glyph, false)
-                else
-                    prefix .= '<Border Name="Arrow_' node.id '" Width="0" Height="0"><TextBlock Name="Arrow_' node.id '_Txt" Text=""/></Border>'
-            }
-        }
-        return prefix
+        ; 次数、条件、循环体都占用同一列，展开按钮与本列竖线共用中心。
+        return prefix this._BuildIconColGuideXml(node, !this._IsLastChild(node), hasChild, glyph)
     }
 
     _BuildCardInnerXml(node, depth, flatIdx := 0, colMode := false, direct := false) {
@@ -1297,12 +1250,12 @@ class MacroTreeAdapter {
             && !node.children.Length && this._IsBranchContainer(node.parent)
         if (this.compactRows && node.readOnlyHint == "" && !IsObject(blk) && (colMode || depth == 0 || bodyRow)) {
             state := node.children.Length ? (node.expanded ? 1 : 2) : 0
-            if bodyRow
-                state |= 16
             if (depth > 0 && this._IsLastChild(node))
                 state |= 4
             if (skip)
                 state |= 8
+            if (depth > 1)
+                state .= ":" this._AncestorGuides(node, depth)
             bg := SubStr(cardBg, 18, -1)
             row := depth "|" state "|" bg "|" flags "|" this._rowIcons.Get(node.icon, node.icon) "|" display
             if (direct)
@@ -1320,7 +1273,7 @@ class MacroTreeAdapter {
                 blkMarginLeft := this._WidthBeforeIcon(blk.blkNode.parent)
             }
         }
-        prefix := this._BuildCardPrefixXml(node, depth, colMode, blkMarginLeft)
+        prefix := this._BuildCardPrefixXml(node, depth, blkMarginLeft)
         skipOp := skip ? "0.42" : "1"
         dispText := this._EscapeXml(display)
         dispText := StrReplace(StrReplace(dispText, "`r", "&#13;"), "`n", "&#10;")

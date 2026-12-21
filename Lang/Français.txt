@@ -4587,8 +4587,9 @@ RMT 在 {1} 上有 {2} 次提交=Commits de RMT sur {1} · {2}
 优化=Amélioration
 查看全部提交记录=Voir tous les commits
 循环-跳过本轮：跳过本轮循环，即立即结束本轮循环`n循环-跳出：跳出上层循环`n分支-跳出：跳出上层分支`n区块-跳出：跳出上层区块=Boucle-Continuer : Ignorer le reste de cette itération`nBoucle-Quitter : Quitter la boucle englobante`nBranche-Quitter : Quitter la branche englobante`nBloc-Quitter : Quitter le bloc englobant
+区块-跳出=Bloc-Quitter
 层数=Niveaux
-跳出或跳过几层上层结构，默认 1。=Nombre de structures englobantes à quitter ou ignorer, 1 par défaut.
+输入正整数或选择变量。运行时取值无效则按 1 层处理。=Entrez un entier positif ou sélectionnez une variable. Si la valeur est invalide, un seul niveau est utilisé à l’exécution.
 
 并排显示=Affichage côte à côte
 关闭后如果指令与搜索指令都不会并排显示=Une fois désactivé, les commandes Si et Rechercher ne s'affichent plus côte à côte

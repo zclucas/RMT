@@ -517,8 +517,8 @@
             .VirtualizingPanel_IsVirtualizing("True").VirtualizingPanel_ScrollUnit("Pixel").ScrollViewer_CanContentScroll("True")
             .ScrollViewer_HorizontalScrollBarVisibility("Auto").ScrollViewer_VerticalScrollBarVisibility("Auto")
             .InjectResources(lbStyle)
-        view.Add("ItemsControl").Name("JumpArrowCanvas").IsHitTestVisible("False").VerticalAlignment("Stretch").HorizontalAlignment("Stretch").SetProp("Panel.ZIndex", "9")
-            .Add("ItemsControl.ItemsPanel").Add("ItemsPanelTemplate").Add("Canvas")
+        view.Add("Border").Name("JumpArrowCanvas").IsHitTestVisible("False").ClipToBounds("True")
+            .SetProp("Panel.ZIndex", "9")
         ; 拖拽插入指示线（覆盖在树上，拖拽时定位，不重建树）
         view.Add("Border").Name("DragInsertLine").Height(2).HorizontalAlignment("Stretch").VerticalAlignment("Top")
             .Background("{DynamicResource Accent}").BorderThickness(0)

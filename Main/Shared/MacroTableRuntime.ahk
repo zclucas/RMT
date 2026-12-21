@@ -21,7 +21,8 @@ InitSingleTableState(tableItem) {
         "宏循环次数", 0,
         "循环-跳过本轮", false,
         "循环-跳出", false,
-        "分支-跳出", false
+        "分支-跳出", false,
+        "区块-跳出", false
     )
     for item in tableItem.Items {
         if (!item.HoldKey)

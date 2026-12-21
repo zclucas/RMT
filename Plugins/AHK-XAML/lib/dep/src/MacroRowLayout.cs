@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Media;
 
 // Mirror the left reserve around the module binding axis, including padding and its offset.
 // Bindings keep the center stable while the sidebar, theme or DPI changes.
@@ -98,6 +99,106 @@ internal static class MacroRowLayout
         public object[] ConvertBack(object value, Type[] types, object parameter, CultureInfo culture)
         {
             throw new NotSupportedException();
+        }
+    }
+}
+
+// 跳转线与逻辑树共用视口。仅测量已生成的卡片，避免为离屏行触发虚拟列表实例化。
+internal sealed class MacroJumpLayer : Control
+{
+    private sealed class Link
+    {
+        public string From, To;
+        public bool AtEnd, Visible;
+        public Point Start, Finish;
+    }
+
+    private readonly Window owner;
+    private readonly System.Collections.Generic.List<Link> links = new System.Collections.Generic.List<Link>();
+
+    internal static void SetLinks(Border host, Window owner, string data)
+    {
+        var layer = host.Child as MacroJumpLayer;
+        if (String.IsNullOrEmpty(data))
+        {
+            host.Child = null;
+            return;
+        }
+        if (layer == null) host.Child = layer = new MacroJumpLayer(owner);
+        layer.links.Clear();
+        foreach (string pair in data.Split(';'))
+        {
+            string[] fields = pair.Split(':');
+            if (fields.Length == 3)
+                layer.links.Add(new Link { From = "CardInner_" + fields[0], To = "CardInner_" + fields[1], AtEnd = fields[2] == "end" });
+        }
+        layer.Refresh(null, EventArgs.Empty);
+        layer.InvalidateVisual();
+    }
+
+    private MacroJumpLayer(Window owner)
+    {
+        this.owner = owner;
+        Focusable = false;
+        SetResourceReference(ForegroundProperty, "Accent");
+        Loaded += delegate { LayoutUpdated += Refresh; Refresh(null, EventArgs.Empty); };
+        Unloaded += delegate { LayoutUpdated -= Refresh; };
+    }
+
+    private bool Anchor(string name, bool atEnd, out Point point)
+    {
+        point = new Point();
+        var row = owner.FindName(name) as StackPanel;
+        if (row == null || !row.IsVisible || !row.IsArrangeValid || row.Children.Count < 5 || !owner.IsAncestorOf(row))
+            return false;
+        // AppendCardContent 固定在行尾追加图标、三个调试标记和文字。
+        var icon = row.Children[row.Children.Count - 5] as Image;
+        if (icon == null) return false;
+        point = icon.TranslatePoint(new Point(-4, icon.ActualHeight / 2), this);
+        if (atEnd) point.Y = row.TranslatePoint(new Point(0, row.ActualHeight - 2), this).Y;
+        return true;
+    }
+
+    private void Refresh(object sender, EventArgs args)
+    {
+        if (!IsVisible || !owner.IsAncestorOf(this)) return;
+        bool changed = false;
+        foreach (var link in links)
+        {
+            Point a, b = new Point();
+            bool visible = Anchor(link.From, false, out a) && Anchor(link.To, link.AtEnd, out b);
+            if (visible != link.Visible || a != link.Start || b != link.Finish)
+            {
+                link.Visible = visible;
+                link.Start = a;
+                link.Finish = b;
+                changed = true;
+            }
+        }
+        if (changed) InvalidateVisual();
+    }
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        var line = new Pen(Foreground, 1.5) { DashStyle = new DashStyle(new double[] { 4, 3 }, 0) };
+        var tip = new Pen(Foreground, 1.5);
+        int lane = 0;
+        foreach (var link in links)
+        {
+            if (!link.Visible) continue;
+            Point a = link.Start, b = link.Finish;
+            double x = Math.Max(3, Math.Min(a.X, b.X) - 14 - 4 * (lane++ % 3));
+            var path = new StreamGeometry();
+            using (var ctx = path.Open())
+            {
+                ctx.BeginFigure(a, false, false);
+                ctx.LineTo(new Point(x, a.Y), true, false);
+                ctx.LineTo(new Point(x, b.Y), true, false);
+                ctx.LineTo(b, true, false);
+            }
+            dc.DrawGeometry(null, line, path);
+            dc.DrawLine(tip, new Point(b.X - 4, b.Y - 3), b);
+            dc.DrawLine(tip, new Point(b.X - 4, b.Y + 3), b);
         }
     }
 }
