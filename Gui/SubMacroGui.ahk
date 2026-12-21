@@ -213,7 +213,7 @@ class SubMacroGui {
 
     ; 操作方式固定，模块类型按操作筛选。流程跳转只作用于当前宏，当前宏不能触发或取消暂停自身。
     static IsJump(callKey) {
-        return callKey == "循环-跳过本轮" || callKey == "循环-跳出" || callKey == "分支-跳出"
+        return callKey == "循环-下一轮" || callKey == "循环-跳出" || callKey == "分支-跳出"
     }
 
     static MacroTypes(callKey, savedType := "") {
@@ -295,13 +295,13 @@ class SubMacroGui {
     }
 
     static CallKeys() {
-        return ["插入到当前宏", "触发", "暂停", "取消暂停", "终止", "循环-跳过本轮", "循环-跳出", "分支-跳出"]
+        return ["插入到当前宏", "触发", "暂停", "取消暂停", "终止", "循环-下一轮", "循环-跳出", "分支-跳出"]
     }
 
     static CallLabel(key) {
         switch key {
             case "插入到当前宏": return GetLang("调用")
-            case "循环-跳过本轮": return GetLang("循环-跳出本轮")
+            case "循环-下一轮": return GetLang("循环-跳出本轮")
             case "分支-跳出": return GetLang("分支跳出")
             default: return GetLang(key)
         }
@@ -311,7 +311,7 @@ class SubMacroGui {
     static ChoiceItem(key, combo := "", group := false) {
         static icons := Map(
             "插入到当前宏", 0xE751, "触发", 0xE724, "暂停", 0xE769, "取消暂停", 0xE768, "终止", 0xE71A,
-            "循环-跳过本轮", 0xE893, "循环-跳出", 0xE8A7, "分支-跳出", 0xE011,
+            "循环-下一轮", 0xE893, "循环-跳出", 0xE8A7, "分支-跳出", 0xE011,
             "当前宏", 0xE81D)
         if (!group && !icons.Has(key)) {
             for kind in FoldKinds()

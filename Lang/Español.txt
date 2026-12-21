@@ -1174,7 +1174,7 @@ Tip2：按下时再次按下，按键检测网站可能无法检测，但记事�
 tip1:请确保有创建变量-{}的相关指令=tip1:Por favor, asegúrese de que hay comandos relacionados para crear variables- {}
 tip2:请确保上述指令运行过=tip2:Por favor, asegúrese de que los comandos anteriores han sido ejecutados
 循环-跳出=Loop-Exit
-循环-跳过本轮=Loop-Continue
+循环-下一轮=Loop-Continue
 循环-跳出本轮=Loop - Skip This Round
 分支-跳出=Branch-Exit
 分支跳出=Exit Branch
@@ -4672,10 +4672,10 @@ RMT 在 {1} 上有 {2} 次提交=Commits de RMT en {1} · {2}
 修复=Corrección
 优化=Mejora
 查看全部提交记录=Ver todos los commits
-循环-跳过本轮：跳过本轮循环，即立即结束本轮循环`n循环-跳出：跳出上层循环`n分支-跳出：跳出上层分支`n区块-跳出：跳出上层区块=Bucle-Continuar: Omitir la iteración actual del bucle`nBucle-Salir: Salir del bucle superior`nRama-Salir: Salir de la rama superior`nBloque-Salir: Salir del bloque superior
+循环-下一轮：直接进入上层循环的下一轮`n循环-跳出：跳出上层循环`n分支-跳出：跳出上层分支`n区块-跳出：跳出上层区块=Bucle-Continuar: Pasar directamente a la siguiente iteración del bucle superior`nBucle-Salir: Salir del bucle superior`nRama-Salir: Salir de la rama superior`nBloque-Salir: Salir del bloque superior
 区块-跳出=Bloque-Salir
 层数=Niveles
-输入正整数或选择变量。运行时取值无效则按 1 层处理。=Introduce un entero positivo o selecciona una variable. Si el valor no es válido, se usa 1 nivel al ejecutar.
+输入大于0的整数或选择变量。=Introduce un entero mayor que 0 o selecciona una variable.
 
 并排显示=Mostrar en paralelo
 关闭后如果指令与搜索指令都不会并排显示=Al desactivarlo, los comandos Si y Buscar no se mostrarán en paralelo

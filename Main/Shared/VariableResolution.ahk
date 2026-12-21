@@ -477,8 +477,8 @@ HandleControlType(tableItem, index, ControlType, levels := 1) {
     if (!item)
         return
     switch (ControlType) {
-        case "循环-跳过本轮":
-            item.VariableMap["循环-跳过本轮"] := levels
+        case "循环-下一轮":
+            item.VariableMap["循环-下一轮"] := levels
         case "循环-跳出":
             item.VariableMap["循环-跳出"] := levels
         case "分支-跳出":

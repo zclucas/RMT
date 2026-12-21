@@ -144,7 +144,7 @@
     _Flags() {
         item := this._SpecialItem()
         vars := item && IsObject(item.VariableMap) ? item.VariableMap : Map()
-        return {brk:vars.Get("循环-跳出", 0), skip:vars.Get("循环-跳过本轮", 0),
+        return {brk:vars.Get("循环-跳出", 0), skip:vars.Get("循环-下一轮", 0),
             brch:vars.Get("分支-跳出", 0), block:vars.Get("区块-跳出", 0)}
     }
 

@@ -1174,7 +1174,7 @@ Tip2：按下时再次按下，按键检测网站可能无法检测，但记事�
 tip1:请确保有创建变量-{}的相关指令=Tipp1: Bitte stellen Sie sicher, dass es verwandte Befehle zum Erstellen von Variablen gibt - {}
 tip2:请确保上述指令运行过=tip2:Bitte stellen Sie sicher, dass die oben genannten Befehle ausgeführt wurden
 循环-跳出=Loop-Exit
-循环-跳过本轮=Loop-Continue
+循环-下一轮=Loop-Continue
 循环-跳出本轮=Loop - Überspringen Sie diese Runde
 分支-跳出=Zweigstelle
 分支跳出=Zweigstelle Ausfahrt
@@ -4672,10 +4672,10 @@ RMT 在 {1} 上有 {2} 次提交=RMT-Commits auf {1} · {2}
 修复=Korrektur
 优化=Verbesserung
 查看全部提交记录=Alle Commits anzeigen
-循环-跳过本轮：跳过本轮循环，即立即结束本轮循环`n循环-跳出：跳出上层循环`n分支-跳出：跳出上层分支`n区块-跳出：跳出上层区块=Schleife-Fortfahren: Aktuelle Schleifenrunde sofort beenden`nSchleife-Beenden: Übergeordnete Schleife verlassen`nZweig-Beenden: Übergeordneten Zweig verlassen`nBlock-Beenden: Übergeordneten Block verlassen
+循环-下一轮：直接进入上层循环的下一轮`n循环-跳出：跳出上层循环`n分支-跳出：跳出上层分支`n区块-跳出：跳出上层区块=Schleife-Fortfahren: Direkt zur nächsten Runde der übergeordneten Schleife`nSchleife-Beenden: Übergeordnete Schleife verlassen`nZweig-Beenden: Übergeordneten Zweig verlassen`nBlock-Beenden: Übergeordneten Block verlassen
 区块-跳出=Block-Beenden
 层数=Ebenen
-输入正整数或选择变量。运行时取值无效则按 1 层处理。=Positive ganze Zahl eingeben oder Variable auswählen. Bei ungültigem Wert gilt zur Laufzeit 1 Ebene.
+输入大于0的整数或选择变量。=Geben Sie eine ganze Zahl größer als 0 ein oder wählen Sie eine Variable aus.
 
 并排显示=Nebeneinander anzeigen
 关闭后如果指令与搜索指令都不会并排显示=Wenn deaktiviert, werden Wenn- und Such-Befehle nicht nebeneinander angezeigt

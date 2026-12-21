@@ -51,8 +51,8 @@ RunMacroTrigger(tableItem, macro, index, prepared := false) {
         RunMacroBodyOnce(tableItem, macro, index)
         PlayMacroIterationCue(tableItem, index, "结束", isFirst, isLast)
 
-        if (item.VariableMap["循环-跳过本轮"]) {
-            item.VariableMap["循环-跳过本轮"] := false
+        if (item.VariableMap["循环-下一轮"]) {
+            item.VariableMap["循环-下一轮"] := false
         }
 
         if (item.VariableMap["循环-跳出"]) {
@@ -159,7 +159,7 @@ RunMacroBodyOnce(tableItem, macro, index, preserveBranchExit := false) {
         }
         if (item.VariableMap["区块-跳出"])
             break
-        if (item.VariableMap["循环-跳过本轮"])
+        if (item.VariableMap["循环-下一轮"])
             break
         if (item.VariableMap["循环-跳出"])
             break
@@ -222,7 +222,7 @@ RunMacroHook(tableItem, item, phase, force := false) {
         hookItem.HoldKey := Map()
         hookItem.VariableMap["宏循环次数"] := 1
         hookItem.VariableMap["循环次数"] := 0
-        hookItem.VariableMap["循环-跳过本轮"] := false
+        hookItem.VariableMap["循环-下一轮"] := false
         hookItem.VariableMap["循环-跳出"] := false
         hookItem.VariableMap["分支-跳出"] := false
 
@@ -1277,9 +1277,9 @@ OnLoop(tableItem, cmd, index) {
                 return
             RunMacroBodyOnce(tableItem, Data.LoopBody, index)
 
-            if (item.VariableMap["循环-跳过本轮"]) {
-                lvl := Integer(item.VariableMap["循环-跳过本轮"])
-                item.VariableMap["循环-跳过本轮"] := (lvl > 1) ? (lvl - 1) : 0
+            if (item.VariableMap["循环-下一轮"]) {
+                lvl := Integer(item.VariableMap["循环-下一轮"])
+                item.VariableMap["循环-下一轮"] := (lvl > 1) ? (lvl - 1) : 0
                 if (lvl > 1)
                     break
             }
@@ -1311,9 +1311,9 @@ OnLoop(tableItem, cmd, index) {
                 return
             RunMacroBodyOnce(tableItem, Data.LoopBody, index)
 
-            if (item.VariableMap["循环-跳过本轮"]) {
-                lvl := Integer(item.VariableMap["循环-跳过本轮"])
-                item.VariableMap["循环-跳过本轮"] := (lvl > 1) ? (lvl - 1) : 0
+            if (item.VariableMap["循环-下一轮"]) {
+                lvl := Integer(item.VariableMap["循环-下一轮"])
+                item.VariableMap["循环-下一轮"] := (lvl > 1) ? (lvl - 1) : 0
                 if (lvl > 1)
                     break
             }
@@ -1366,7 +1366,7 @@ OnSubMacro(tableItem, cmd, index) {
     Data := GetMacroCMDData(paramArr[1])
     if (Data.MacroType == "当前宏") {
         ; 1.2.2 允许当前宏触发及取消暂停，仍走原有的宏调度入口。
-        for action in ["循环-跳过本轮", "循环-跳出", "分支-跳出"] {
+        for action in ["循环-下一轮", "循环-跳出", "分支-跳出"] {
             if (Data.CallType == action) {
                 HandleControlType(tableItem, index, action)
                 return

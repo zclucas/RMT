@@ -1146,7 +1146,7 @@ Tip2：按下时再次按下，按键检测网站可能无法检测，但记事�
 tip1:请确保有创建变量-{}的相关指令=Tip 1: Make sure the related commands that create these variables are present: {}
 tip2:请确保上述指令运行过=Tip 2: Make sure the commands above have already been executed.
 循环-跳出=Loop-Exit
-循环-跳过本轮=Loop-Continue
+循环-下一轮=Loop-Continue
 循环-跳出本轮=Loop - Skip This Round
 分支-跳出=Branch-Exit
 分支跳出=Exit Branch
@@ -4672,10 +4672,10 @@ RMT 在 {1} 上有 {2} 次提交=RMT commits on {1} · {2}
 修复=Fix
 优化=Improvement
 查看全部提交记录=View all commits
-循环-跳过本轮：跳过本轮循环，即立即结束本轮循环`n循环-跳出：跳出上层循环`n分支-跳出：跳出上层分支`n区块-跳出：跳出上层区块=Loop-Continue: Skip the rest of the current loop iteration`nLoop-Exit: Exit the enclosing loop`nBranch-Exit: Exit the enclosing branch`nBlock-Exit: Exit the enclosing block
+循环-下一轮：直接进入上层循环的下一轮`n循环-跳出：跳出上层循环`n分支-跳出：跳出上层分支`n区块-跳出：跳出上层区块=Loop-Continue: Continue to the next iteration of the enclosing loop`nLoop-Exit: Exit the enclosing loop`nBranch-Exit: Exit the enclosing branch`nBlock-Exit: Exit the enclosing block
 区块-跳出=Block-Exit
 层数=Levels
-输入正整数或选择变量。运行时取值无效则按 1 层处理。=Enter a positive integer or select a variable. Invalid values default to 1 level at runtime.
+输入大于0的整数或选择变量。=Enter an integer greater than 0 or select a variable.
 
 并排显示=Side-by-side display
 关闭后如果指令与搜索指令都不会并排显示=When disabled, If and Search commands will not be displayed side by side

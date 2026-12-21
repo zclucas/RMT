@@ -8,6 +8,10 @@ function Build-XamlEngine {
     $compiler = Join-Path $framework "csc.exe"
     if (!(Test-Path -LiteralPath $compiler)) { throw "Missing .NET Framework C# compiler: $compiler" }
     $sources = @(Get-ChildItem -LiteralPath (Join-Path $SourceDir "src") -Filter "*.cs" -File)
+    $jumpArrowDir = Join-Path (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $SourceDir))) "JumpArrow"
+    if (Test-Path -LiteralPath $jumpArrowDir) {
+        $sources += @(Get-ChildItem -LiteralPath $jumpArrowDir -Filter "*.cs" -File)
+    }
     if (!$sources.Count) { throw "Missing AHK-XAML engine sources" }
     $options = @("/nologo", "/target:winexe", "/platform:$Arch", "/out:$Destination", "/lib:$framework\WPF")
     $options += @("System", "System.Core", "System.Xml", "PresentationFramework", "PresentationCore",

@@ -1,7 +1,7 @@
 #Requires AutoHotkey v2.0
 
 ; 流程控制指令编辑器
-; 选项：循环-跳过本轮 / 循环-跳出 / 分支-跳出 / 区块-跳出
+; 选项：循环-下一轮 / 循环-跳出 / 分支-跳出 / 区块-跳出
 
 class FlowControlGui {
     static Options := FlowControlActions()
@@ -33,7 +33,7 @@ class FlowControlGui {
         body.Rows("36", "Auto", "12", "40")
         body.Cols(CmdEditorForm.LabelWidth(), "*")
 
-        tip := GetLang("循环-跳过本轮：跳过本轮循环，即立即结束本轮循环`n循环-跳出：跳出上层循环`n分支-跳出：跳出上层分支`n区块-跳出：跳出上层区块")
+        tip := GetLang("循环-下一轮：直接进入上层循环的下一轮`n循环-跳出：跳出上层循环`n分支-跳出：跳出上层分支`n区块-跳出：跳出上层区块")
         CmdEditorForm.Label(body, "类型").Grid_Row(0).Grid_Column(0).ToolTip(tip)
             .VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
 
@@ -46,9 +46,9 @@ class FlowControlGui {
             cb.Add("ComboBoxItem").Content(GetLang(opt))
 
         levelRow := body.Add("Grid").Grid_Row(1).Grid_ColumnSpan(2).Name("LevelRow")
-            .Height(36).Margin("0,8,0,0").Visibility("Collapsed")
+            .Height(36).Margin("0,8,0,0").Visibility("Visible")
         levelRow.Cols(CmdEditorForm.LabelWidth(), "*")
-        levelTip := GetLang("输入正整数或选择变量。运行时取值无效则按 1 层处理。")
+        levelTip := GetLang("输入大于0的整数或选择变量。")
         CmdEditorForm.Label(levelRow, "层数").Grid_Column(0).ToolTip(levelTip)
             .VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         levelRow.Add("ComboBox").Grid_Column(1).Name("LevelCon").Height(26).MinHeight(26)
@@ -81,7 +81,7 @@ class FlowControlGui {
     }
 
     _PopulateActionCombo() {
-        action := "循环-跳过本轮"
+        action := "循环-下一轮"
         levels := "1"
         if (this.Cmd != "") {
             arr := StrSplit(this.Cmd, "_", , 3)
@@ -112,7 +112,7 @@ class FlowControlGui {
     }
 
     _LevelVisibility(action) {
-        return action == "循环-跳过本轮" ? "Collapsed" : "Visible"
+        return "Visible"
     }
 
     OnActionChanged(*) {
@@ -131,15 +131,18 @@ class FlowControlGui {
     GetCommandStr() {
         action := this._SelectedAction()
         cmd := Trim(GetLang("流程控制")) "_" Trim(GetLang(action))
-        if (action == "循环-跳过本轮")
-            return cmd
         levels := VariableInputText(Trim(this.ui.Query("LevelCon")))
         if (levels == "" || IsNumber(levels))
-            levels := IsInteger(levels) && levels >= 1 ? Integer(levels) : 1
+            levels := IsInteger(levels) && Integer(levels) > 0 ? Integer(levels) : 1
         return cmd "_" levels
     }
 
     OnClickSureBtn(*) {
+        levels := VariableInputText(Trim(this.ui.Query("LevelCon")))
+        if (levels == "" || (IsNumber(levels) && (!IsInteger(levels) || Integer(levels) <= 0))) {
+            RmtDialog.Info(GetLang("请输入大于0的整数"))
+            return
+        }
         cmd := this.GetCommandStr()
         if (this.SureBtnAction != "")
             this.SureBtnAction.Call(cmd)
