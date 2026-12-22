@@ -411,9 +411,9 @@
             ]},
             {name: "MenuEditCmd", lang: "编辑"},
             {name: "MenuSharedCopyCmd", lang: "共享复制", vis: "Collapsed"},
-            {name: "MenuCopyCmd", lang: "复制", suffix: " (Ctrl+C)"},
-            {name: "MenuPasteCmd", lang: "粘贴", suffix: " (Ctrl+V)"},
-            {name: "MenuDeleteCmd", lang: "删除", suffix: " (Delete)"},
+            {name: "MenuCopyCmd", lang: "复制", gesture: "Ctrl+C"},
+            {name: "MenuPasteCmd", lang: "粘贴", gesture: "Ctrl+V"},
+            {name: "MenuDeleteCmd", lang: "删除", gesture: "Delete"},
             {sep: "MenuBlockSeparator"},
             {name: "MenuPackBlockCommentCmd", lang: "打包为区块"}
         ])
@@ -422,13 +422,13 @@
             {name: "MenuBranchInsertFavCmd", lang: "插入收藏指令"},
             {name: "MenuBranchAddCmd", lang: "插入指令"},
             "-",
-            {name: "MenuBranchDelete", lang: "删除"}
+            {name: "MenuBranchDelete", lang: "删除", gesture: "Delete"}
         ])
 
         this._BuildCtxMenu(menuHost, "TreeBlankCtxHost", "TreeBlankCtxMenu", [
             {name: "MenuBlankInsertFavCmd", lang: "插入收藏指令"},
             {name: "MenuBlankInsertCmd", lang: "插入指令"},
-            {name: "MenuBlankPasteCmd", lang: "粘贴"}
+            {name: "MenuBlankPasteCmd", lang: "粘贴", gesture: "Ctrl+V"}
         ])
 
         this._BuildCtxMenu(menuHost, "BlockCtxHost", "BlockCtxMenu", [
@@ -444,9 +444,9 @@
             ]},
             {name: "MenuBlockEditCmd", lang: "编辑"},
             {name: "MenuBlockSharedCopyCmd", lang: "共享复制", vis: "Collapsed"},
-            {name: "MenuBlockCopyCmd", lang: "复制", suffix: " (Ctrl+C)"},
-            {name: "MenuBlockPasteCmd", lang: "粘贴", suffix: " (Ctrl+V)"},
-            {name: "MenuBlockDeleteCmd", lang: "删除", suffix: " (Delete)"},
+            {name: "MenuBlockCopyCmd", lang: "复制", gesture: "Ctrl+C"},
+            {name: "MenuBlockPasteCmd", lang: "粘贴", gesture: "Ctrl+V"},
+            {name: "MenuBlockDeleteCmd", lang: "删除", gesture: "Delete"},
             "-",
             {name: "MenuBlockUnpackCmd", lang: "移除区块"}
         ])
@@ -672,12 +672,16 @@
             }
             header := GetLang(item.lang) . (item.HasProp("suffix") ? item.suffix : "")
             mi := ctx.Add("MenuItem").Name(item.name).Header(header)
+            if (item.HasProp("gesture"))
+                mi.InputGestureText(item.gesture)
             if (item.HasProp("vis"))
                 mi.Visibility(item.vis)
             if (item.HasProp("items")) {
                 for sub in item.items {
                     subHeader := GetLang(sub.lang) . (sub.HasProp("suffix") ? sub.suffix : "")
                     subMi := mi.Add("MenuItem").Name(sub.name).Header(subHeader)
+                    if (sub.HasProp("gesture"))
+                        subMi.InputGestureText(sub.gesture)
                     if (sub.HasProp("vis"))
                         subMi.Visibility(sub.vis)
                 }
