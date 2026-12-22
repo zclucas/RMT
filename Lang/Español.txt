@@ -4187,6 +4187,7 @@ Excel 的 AHK 兼容方式需要安装 Microsoft Excel；也可在设置中改�
 语音模型加载中=Cargando modelo de voz
 模型暂时用不了，先不聊了=Modelo no disponible, hablemos luego
 这个我没答上来=No supe responder a eso
+桌宠实时显示键鼠操作，输入密码前请关闭。=La mascota muestra teclas y clics. Ocúltala antes de escribir contraseñas.
 显示桌宠=Mostrar mascota
 显示按钮条=Mostrar barra de botones
 宏起止说话=Hablar al ejecutar macro

@@ -1,5 +1,4 @@
-/* Independent mascot host: load .p2lrt, layered window, named pipe.
-   MIT runtime via p2l_runtime.dll. Notices: THIRD_PARTY_NOTICES.txt. */
+/* Independent desktop mascot host: layered window and named pipe. */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <stdint.h>
@@ -9,7 +8,6 @@
 #include <string.h>
 #include <math.h>
 
-#define SCALE 0.38f
 /* 缩放百分比来自命令行（见 parse_scale_pct），40~150 之间钳一次。 */
 #define SCALE_PCT_MIN 40
 #define SCALE_PCT_MAX 150
@@ -23,53 +21,12 @@ static const wchar_t PIPE_NAME[] = {
     0x5C, 0x5C, L'.', 0x5C, L'p', L'i', L'p', L'e', 0x5C,
     L'R', L'M', L'T', L'_', L'L', L'2', L'd', L'H', L'o', L's', L't', 0};
 
-typedef struct P2lRig P2lRig;
-typedef uint32_t (*fn_u32_void)(void);
-typedef const char *(*fn_cstr_void)(void);
-typedef P2lRig *(*fn_load)(const uint8_t *, size_t, char *, size_t);
-typedef void (*fn_rig)(P2lRig *);
-typedef void (*fn_update)(P2lRig *, float);
-typedef void (*fn_canvas)(const P2lRig *, float *, float *);
-typedef uint32_t (*fn_count)(const P2lRig *);
-typedef const char *(*fn_clip_str)(const P2lRig *, uint32_t);
-typedef void (*fn_play)(P2lRig *, int32_t);
-typedef void (*fn_expr)(P2lRig *, int32_t);
-typedef void (*fn_look)(P2lRig *, float, float);
-typedef void (*fn_lip)(P2lRig *, float);
-typedef void (*fn_behaviors)(P2lRig *, uint32_t);
-typedef bool (*fn_strength)(P2lRig *, float, float, float);
-typedef bool (*fn_render)(P2lRig *, uint8_t *, uint32_t, uint32_t, const float *, uint32_t);
-typedef int32_t (*fn_hit)(const P2lRig *, float, float);
-typedef bool (*fn_clip_done)(const P2lRig *);
+int desk_init(const wchar_t *dir, BYTE *pixels, int size, int pad);
+void desk_input(HRAWINPUT handle);
+void desk_draw(float dt);
+void desk_command(const char *cmd, const char *name, float x, float y);
+void desk_close(void);
 
-static fn_u32_void p2l_abi_version;
-static fn_cstr_void p2l_version;
-static fn_load p2l_rig_load;
-static fn_rig p2l_rig_free;
-static fn_rig p2l_physics_stabilize;
-static fn_update p2l_update;
-static fn_canvas p2l_canvas;
-static fn_count p2l_clip_count;
-static fn_clip_str p2l_clip_id;
-static fn_clip_str p2l_clip_name;
-static fn_clip_str p2l_clip_group;
-static fn_play p2l_play;
-static fn_count p2l_expression_count;
-static fn_clip_str p2l_expression_id;
-static fn_clip_str p2l_expression_name;
-static fn_expr p2l_expression;
-static fn_look p2l_look_at;
-static fn_lip p2l_lip_sync;
-static fn_behaviors p2l_behaviors;
-static fn_strength p2l_behavior_strength;
-static fn_render p2l_render;
-static fn_hit p2l_hit_test;
-static fn_clip_str p2l_hit_area_id;
-static fn_clip_str p2l_hit_area_name;
-static fn_clip_done p2l_clip_finished;
-
-static HMODULE g_dll;
-static P2lRig *g_rig;
 static CRITICAL_SECTION g_lock;
 static char g_cmds[MAX_CMD][CMD_LEN];
 static int g_ncmd;
@@ -80,10 +37,7 @@ static int g_drag, g_dx, g_dy, g_model_press;
 static int g_mw, g_mh, g_vw, g_vh;
 static int g_dpi = 96, g_pad_top = 56, g_fs_hide;
 static int g_scale_pct = 100;
-static uint8_t *g_rgba;
 static uint8_t *g_bgra;
-static int g_talking, g_need_idle;
-static DWORD g_idle_at;
 static char g_say_lines[SAY_MAX][SAY_LEN];
 static char g_say_hint[SAY_LEN];
 static char g_head_lines[SAY_MAX][SAY_LEN];
@@ -95,27 +49,6 @@ static RECT g_say_rc;
 static int g_press_x, g_press_y;
 static int g_ui_alpha = 255;
 static int dip(int v);
-
-static void host_fail_a(const char *msg) {
-    if (!g_parent_pid && msg && msg[0])
-        MessageBoxA(NULL, msg, "L2dHost", MB_ICONERROR);
-}
-
-static void host_fail_w(const wchar_t *msg) {
-    if (!g_parent_pid && msg && msg[0])
-        MessageBoxW(NULL, msg, L"L2dHost", MB_ICONERROR);
-}
-
-static void *must_sym(const char *name) {
-    void *p = (void *)GetProcAddress(g_dll, name);
-    if (!p) {
-        char msg[160];
-        wsprintfA(msg, "p2l_runtime.dll missing %s", name);
-        host_fail_a(msg);
-        ExitProcess(1);
-    }
-    return p;
-}
 
 static int ieq(const char *a, const char *b) {
     if (!a || !b)
@@ -132,28 +65,6 @@ static int ieq(const char *a, const char *b) {
         b++;
     }
     return *a == 0 && *b == 0;
-}
-
-static int icontains(const char *s, const char *sub) {
-    int i, j;
-    if (!s || !sub || !sub[0])
-        return 0;
-    for (i = 0; s[i]; i++) {
-        for (j = 0; sub[j]; j++) {
-            char ca = s[i + j], cb = sub[j];
-            if (!ca)
-                return 0;
-            if (ca >= 'A' && ca <= 'Z')
-                ca += 32;
-            if (cb >= 'A' && cb <= 'Z')
-                cb += 32;
-            if (ca != cb)
-                break;
-        }
-        if (!sub[j])
-            return 1;
-    }
-    return 0;
 }
 
 static int split_lines(const char *src, char dst[][SAY_LEN], int maxn) {
@@ -242,31 +153,6 @@ static int json_num(const char *j, const char *key, float *out) {
     return 1;
 }
 
-static int find_clip(const char *name) {
-    uint32_t i, n;
-    if (!g_rig || !name || !name[0])
-        return -1;
-    n = p2l_clip_count(g_rig);
-    for (i = 0; i < n; i++) {
-        if (ieq(p2l_clip_group(g_rig, i), name) || ieq(p2l_clip_id(g_rig, i), name) ||
-            ieq(p2l_clip_name(g_rig, i), name))
-            return (int)i;
-    }
-    return -1;
-}
-
-static int find_expr(const char *name) {
-    uint32_t i, n;
-    if (!g_rig || !name || !name[0])
-        return -1;
-    n = p2l_expression_count(g_rig);
-    for (i = 0; i < n; i++) {
-        if (ieq(p2l_expression_id(g_rig, i), name) || ieq(p2l_expression_name(g_rig, i), name))
-            return (int)i;
-    }
-    return -1;
-}
-
 static void say_clear(void) {
     g_say_n = 0;
     g_say_i = 0;
@@ -323,90 +209,9 @@ static int say_hit(int x, int y) {
     return x >= g_say_rc.left && x < g_say_rc.right && y >= g_say_rc.top && y < g_say_rc.bottom;
 }
 
-static void go_idle(void) {
-    int idle;
-    if (!g_rig)
-        return;
-    idle = find_clip("Idle");
-    if (idle >= 0)
-        p2l_play(g_rig, idle);
-    p2l_expression(g_rig, -1);
-    p2l_lip_sync(g_rig, 0.f);
-    g_talking = 0;
-    g_need_idle = 0;
-    g_idle_at = 0;
-}
-
-static void arm_idle(DWORD ms) {
-    g_need_idle = 1;
-    g_idle_at = GetTickCount() + (ms ? ms : 6000);
-}
-
-static void tick_idle(void) {
-    int done = 0;
-    if (!g_need_idle || !g_rig)
-        return;
-    if (p2l_clip_finished && p2l_clip_finished(g_rig))
-        done = 1;
-    if (g_talking && g_say_n <= 0)
-        done = 1;
-    if (g_idle_at && GetTickCount() >= g_idle_at)
-        done = 1;
-    if (done)
-        go_idle();
-}
-
 static void say_play_kind(const char *kind) {
-    int idx, expr;
-    if (!g_rig || !kind || !kind[0])
-        return;
-    if (ieq(kind, "start")) {
-        idx = find_clip("Talk");
-        if (idx < 0)
-            idx = find_clip("talk");
-        if (idx >= 0)
-            p2l_play(g_rig, idx);
-        p2l_expression(g_rig, find_expr("smile"));
-        p2l_lip_sync(g_rig, 0.55f);
-        g_talking = 1;
-        arm_idle(8000);
-        return;
-    }
-    if (ieq(kind, "end")) {
-        idx = find_clip("Nod");
-        if (idx < 0)
-            idx = find_clip("Idle");
-        if (idx >= 0)
-            p2l_play(g_rig, idx);
-        p2l_lip_sync(g_rig, 0.0f);
-        g_talking = 0;
-        arm_idle(5000);
-        return;
-    }
-    if (ieq(kind, "head")) {
-        idx = find_clip("Nod");
-        if (idx >= 0)
-            p2l_play(g_rig, idx);
-        p2l_expression(g_rig, find_expr("shy"));
-        p2l_lip_sync(g_rig, 0.0f);
-        g_talking = 0;
-        arm_idle(5000);
-        return;
-    }
-    if (ieq(kind, "body")) {
-        idx = find_clip("Shake");
-        if (idx < 0)
-            idx = find_clip("Nod");
-        if (idx >= 0)
-            p2l_play(g_rig, idx);
-        expr = find_expr("surprised");
-        if (expr < 0)
-            expr = find_expr("angry");
-        p2l_expression(g_rig, expr);
-        p2l_lip_sync(g_rig, 0.0f);
-        g_talking = 0;
-        arm_idle(5000);
-    }
+    if (kind && *kind)
+        desk_command("motion", ieq(kind, "body") ? "shake" : "nod", 0, 0);
 }
 
 static void say_pick(char lines[][SAY_LEN], int n, int *last, const char *kind) {
@@ -422,28 +227,8 @@ static void say_pick(char lines[][SAY_LEN], int n, int *last, const char *kind) 
 }
 
 static void on_model_click(int x, int y) {
-    float cw = 0, ch = 0, cx, cy;
-    int32_t idx;
-    const char *id;
-    if (!g_rig || !p2l_hit_test)
-        return;
-    y -= g_pad_top;
-    if (x < 0 || y < 0 || x >= g_mw || y >= g_mh)
-        return;
-    p2l_canvas(g_rig, &cw, &ch);
-    if (cw < 1.f)
-        cw = 1024.f;
-    if (ch < 1.f)
-        ch = 1024.f;
-    cx = (float)x * cw / (float)g_mw;
-    cy = (float)y * ch / (float)g_mh;
-    idx = p2l_hit_test(g_rig, cx, cy);
-    if (idx < 0)
-        return;
-    id = p2l_hit_area_id ? p2l_hit_area_id(g_rig, (uint32_t)idx) : NULL;
-    if (!id || !id[0])
-        id = p2l_hit_area_name ? p2l_hit_area_name(g_rig, (uint32_t)idx) : NULL;
-    if (icontains(id, "head"))
+    (void)x;
+    if (y - g_pad_top < g_mh * 45 / 100)
         say_pick(g_head_lines, g_head_n, &g_head_last, "head");
     else
         say_pick(g_body_lines, g_body_n, &g_body_last, "body");
@@ -455,27 +240,6 @@ static float clampf(float v, float lo, float hi) {
     if (v > hi)
         return hi;
     return v;
-}
-
-static void follow_mouse(HWND hwnd) {
-    POINT pt;
-    RECT rc;
-    float dx, dy, r, lx, ly;
-    int fx, fy;
-    if (!g_rig || !p2l_look_at || !hwnd)
-        return;
-    GetCursorPos(&pt);
-    GetWindowRect(hwnd, &rc);
-    fx = rc.left + g_vw / 2;
-    fy = rc.top + g_pad_top + g_mh * 28 / 100;
-    dx = (float)(pt.x - fx);
-    dy = (float)(pt.y - fy);
-    r = (float)g_mw * 0.9f;
-    if (r < 240.f)
-        r = 240.f;
-    lx = clampf(dx / r, -1.f, 1.f);
-    ly = clampf(-dy / r, -1.f, 1.f);
-    p2l_look_at(g_rig, lx, ly);
 }
 
 static void blend_px(int x, int y, int r, int g, int b, int a) {
@@ -828,7 +592,7 @@ static int handoff_existing(DWORD pid) {
 
 static void apply_cmd(const char *line) {
     char cmd[64] = {0}, name[96] = {0}, text[SAY_LEN] = {0}, lines[CMD_LEN] = {0}, hint[SAY_LEN] = {0};
-    float x, y, open, ms;
+    float x, y, ms;
     if (!json_str(line, "cmd", cmd, 64))
         return;
     if (ieq(cmd, "quit")) {
@@ -865,41 +629,17 @@ static void apply_cmd(const char *line) {
         say_play_kind(kind);
         return;
     }
-    if (!g_rig)
-        return;
-    if (ieq(cmd, "motion") && json_str(line, "name", name, 96)) {
-        int idx = find_clip(name);
-        if (idx < 0 && ieq(name, "talk"))
-            idx = find_clip("Talk");
-        if (idx < 0 && ieq(name, "idle"))
-            idx = find_clip("Idle");
-        if (idx >= 0)
-            p2l_play(g_rig, idx);
-        g_talking = ieq(name, "talk");
-        if (g_talking)
-            p2l_lip_sync(g_rig, 0.55f);
-        if (ieq(name, "idle"))
-            go_idle();
-        else
-            arm_idle(6000);
-        return;
-    }
-    if (ieq(cmd, "expression") && json_str(line, "name", name, 96)) {
-        p2l_expression(g_rig, find_expr(name));
-        return;
-    }
-    if (ieq(cmd, "look_at")) {
-        x = y = 0;
+    json_str(line, "name", name, sizeof name);
+    x = y = 0;
+    if (ieq(cmd, "macro"))
+        json_num(line, "active", &x);
+    else if (ieq(cmd, "lipsync"))
+        json_num(line, "open", &x);
+    else if (ieq(cmd, "look_at")) {
         json_num(line, "x", &x);
         json_num(line, "y", &y);
-        p2l_look_at(g_rig, x, y);
-        return;
     }
-    if (ieq(cmd, "lipsync")) {
-        open = 0;
-        json_num(line, "open", &open);
-        p2l_lip_sync(g_rig, open);
-    }
+    desk_command(cmd, name, x, y);
 }
 
 static DWORD WINAPI pipe_thread(LPVOID unused) {
@@ -1137,155 +877,20 @@ static void save_pos(HWND hwnd) {
     CloseHandle(f);
 }
 
-static int read_file(const wchar_t *path, uint8_t **bytes, size_t *len) {
-    HANDLE f = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
-    DWORD got = 0;
-    LARGE_INTEGER sz;
-    if (f == INVALID_HANDLE_VALUE)
-        return 0;
-    if (!GetFileSizeEx(f, &sz) || sz.QuadPart <= 0 || sz.QuadPart > 80 * 1024 * 1024) {
-        CloseHandle(f);
-        return 0;
-    }
-    *len = (size_t)sz.QuadPart;
-    *bytes = (uint8_t *)malloc(*len);
-    if (!*bytes || !ReadFile(f, *bytes, (DWORD)*len, &got, NULL) || got != (DWORD)*len) {
-        free(*bytes);
-        *bytes = NULL;
-        CloseHandle(f);
-        return 0;
-    }
-    CloseHandle(f);
-    return 1;
-}
-
-static int find_p2lrt(wchar_t *out) {
-    wchar_t pattern[MAX_PATH];
-    WIN32_FIND_DATAW fd;
-    HANDLE h;
-    path_join(pattern, exe_dir(), L"RuoMengTu.p2lrt");
-    if (GetFileAttributesW(pattern) != INVALID_FILE_ATTRIBUTES) {
-        lstrcpyW(out, pattern);
-        return 1;
-    }
-    path_join(pattern, exe_dir(), L"*.p2lrt");
-    h = FindFirstFileW(pattern, &fd);
-    if (h == INVALID_HANDLE_VALUE)
-        return 0;
-    path_join(out, exe_dir(), fd.cFileName);
-    FindClose(h);
-    return 1;
-}
-
 static int load_runtime(void) {
-    wchar_t dll_path[MAX_PATH], model_path[MAX_PATH];
-    uint8_t *bytes = NULL;
-    size_t len = 0;
-    char err[256] = {0};
-    uint32_t abi;
-    float cw = 0, ch = 0;
-    int idle;
-    path_join(dll_path, exe_dir(), L"p2l_runtime.dll");
-    g_dll = LoadLibraryW(dll_path);
-    if (!g_dll) {
-        host_fail_w(L"p2l_runtime.dll not found next to L2dHost.exe");
-        return 0;
-    }
-    p2l_abi_version = (fn_u32_void)must_sym("p2l_abi_version");
-    p2l_version = (fn_cstr_void)must_sym("p2l_version");
-    p2l_rig_load = (fn_load)must_sym("p2l_rig_load");
-    p2l_rig_free = (fn_rig)must_sym("p2l_rig_free");
-    p2l_physics_stabilize = (fn_rig)must_sym("p2l_physics_stabilize");
-    p2l_update = (fn_update)must_sym("p2l_update");
-    p2l_canvas = (fn_canvas)must_sym("p2l_canvas");
-    p2l_clip_count = (fn_count)must_sym("p2l_clip_count");
-    p2l_clip_id = (fn_clip_str)must_sym("p2l_clip_id");
-    p2l_clip_name = (fn_clip_str)must_sym("p2l_clip_name");
-    p2l_clip_group = (fn_clip_str)must_sym("p2l_clip_group");
-    p2l_play = (fn_play)must_sym("p2l_play");
-    p2l_expression_count = (fn_count)must_sym("p2l_expression_count");
-    p2l_expression_id = (fn_clip_str)must_sym("p2l_expression_id");
-    p2l_expression_name = (fn_clip_str)must_sym("p2l_expression_name");
-    p2l_expression = (fn_expr)must_sym("p2l_expression");
-    p2l_look_at = (fn_look)must_sym("p2l_look_at");
-    p2l_lip_sync = (fn_lip)must_sym("p2l_lip_sync");
-    p2l_behaviors = (fn_behaviors)must_sym("p2l_behaviors");
-    p2l_behavior_strength = (fn_strength)GetProcAddress(g_dll, "p2l_behavior_strength");
-    p2l_render = (fn_render)must_sym("p2l_render");
-    p2l_hit_test = (fn_hit)must_sym("p2l_hit_test");
-    p2l_hit_area_id = (fn_clip_str)GetProcAddress(g_dll, "p2l_hit_area_id");
-    p2l_hit_area_name = (fn_clip_str)GetProcAddress(g_dll, "p2l_hit_area_name");
-    p2l_clip_finished = (fn_clip_done)GetProcAddress(g_dll, "p2l_clip_finished");
-    abi = p2l_abi_version();
-    if ((abi >> 16) != 1 || (abi & 0xffffu) < 3) {
-        host_fail_a("p2l_runtime.dll ABI too old (need 1.3+)");
-        return 0;
-    }
-    if (!find_p2lrt(model_path) || !read_file(model_path, &bytes, &len)) {
-        host_fail_w(L"No .p2lrt model next to L2dHost.exe");
-        return 0;
-    }
-    g_rig = p2l_rig_load(bytes, len, err, sizeof err);
-    free(bytes);
-    if (!g_rig) {
-        host_fail_a(err[0] ? err : "failed to load .p2lrt");
-        return 0;
-    }
-    p2l_behaviors(g_rig, 1u | 2u | 4u | 8u);
-    if (p2l_behavior_strength)
-        p2l_behavior_strength(g_rig, 1.f, 1.f, 1.6f);
-    p2l_physics_stabilize(g_rig);
     tips_init();
-    idle = find_clip("Idle");
-    if (idle >= 0)
-        p2l_play(g_rig, idle);
-    p2l_canvas(g_rig, &cw, &ch);
-    if (cw < 1)
-        cw = 1024;
-    if (ch < 1)
-        ch = 1024;
-    {
-        /* 缩放 = 基准 × 设置百分比 × DPI；气泡区按 DIP 走，不跟着缩小 */
-        float scale = SCALE * (float)g_scale_pct / 100.f * (float)g_dpi / 96.f;
-        g_pad_top = dip(56);
-        if (g_pad_top < 40)
-            g_pad_top = 40;
-        g_mw = (int)(cw * scale + 0.5f);
-        g_mh = (int)(ch * scale + 0.5f);
-    }
-    if (g_mw < 64)
-        g_mw = 64;
-    if (g_mh < 64)
-        g_mh = 64;
-    g_vw = g_mw;
+    g_pad_top = max(40, dip(56));
+    g_vw = g_mw = g_mh = dip(MulDiv(270, g_scale_pct, 80));
     g_vh = g_mh + g_pad_top;
-    g_rgba = (uint8_t *)calloc((size_t)g_mw * g_mh, 4);
     g_bgra = (uint8_t *)calloc((size_t)g_vw * g_vh, 4);
-    return g_rgba && g_bgra;
-}
-
-static void rgba_to_bgra_premul(void) {
-    int x, y;
-    memset(g_bgra, 0, (size_t)g_vw * g_vh * 4);
-    for (y = 0; y < g_mh; y++) {
-        for (x = 0; x < g_mw; x++) {
-            size_t s = ((size_t)y * (size_t)g_mw + (size_t)x) * 4;
-            size_t d = ((size_t)(y + g_pad_top) * (size_t)g_vw + (size_t)x) * 4;
-            uint8_t r = g_rgba[s + 0];
-            uint8_t g = g_rgba[s + 1];
-            uint8_t b = g_rgba[s + 2];
-            uint8_t a = g_rgba[s + 3];
-            g_bgra[d + 0] = b;
-            g_bgra[d + 1] = g;
-            g_bgra[d + 2] = r;
-            g_bgra[d + 3] = a;
-        }
-    }
+    return g_bgra && desk_init(exe_dir(), g_bgra, g_mw, g_pad_top);
 }
 
 static LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     int x = (int)(short)LOWORD(lp);
     int y = (int)(short)HIWORD(lp);
+    if (msg == WM_INPUT && !g_fs_hide)
+        desk_input((HRAWINPUT)lp);
     if (msg == WM_NCHITTEST) {
         POINT pt;
         pt.x = x;
@@ -1393,7 +998,6 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     POINT src_pt, dst;
     MSG msg;
     LARGE_INTEGER freq, last, now;
-    float xf[6];
     (void)prev;
     (void)show;
     enable_dpi();
@@ -1430,7 +1034,11 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
         hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, wc.lpszClassName,
                                L"RMT L2D Host", WS_POPUP, wx, wy, g_vw, g_vh, NULL, NULL, inst, NULL);
     }
+    if (!hwnd)
+        return 1;
     g_hwnd = hwnd;
+    RAWINPUTDEVICE devices[] = {{1, 6, RIDEV_INPUTSINK, hwnd}, {1, 2, RIDEV_INPUTSINK, hwnd}};
+    RegisterRawInputDevices(devices, 2, sizeof(RAWINPUTDEVICE));
     ShowWindow(hwnd, SW_SHOWNOACTIVATE);
 
     screen = GetDC(NULL);
@@ -1450,16 +1058,6 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     size.cx = g_vw;
     size.cy = g_vh;
     src_pt.x = src_pt.y = 0;
-    {
-        float cw = 0, ch = 0;
-        p2l_canvas(g_rig, &cw, &ch);
-        xf[0] = (float)g_mw / (cw > 1 ? cw : 1024.f);
-        xf[1] = 0;
-        xf[2] = 0;
-        xf[3] = (float)g_mh / (ch > 1 ? ch : 1024.f);
-        xf[4] = 0;
-        xf[5] = 0;
-    }
     QueryPerformanceFrequency(&freq);
     QueryPerformanceCounter(&last);
 
@@ -1485,13 +1083,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
                 Sleep(50);
                 continue;
             }
-            follow_mouse(hwnd);
-            p2l_update(g_rig, dt);
-            memset(g_rgba, 0, (size_t)g_mw * g_mh * 4);
-            p2l_render(g_rig, g_rgba, (uint32_t)g_mw, (uint32_t)g_mh, xf, 0);
-            rgba_to_bgra_premul();
+            desk_draw(dt);
             draw_balloon();
-            tick_idle();
             if (bits)
                 memcpy(bits, g_bgra, (size_t)g_vw * g_vh * 4);
             GetWindowRect(hwnd, &rc);
@@ -1507,11 +1100,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     DeleteObject(hbmp);
     DeleteDC(mem);
     ReleaseDC(NULL, screen);
-    if (g_rig)
-        p2l_rig_free(g_rig);
-    if (g_dll)
-        FreeLibrary(g_dll);
-    free(g_rgba);
+    desk_close();
     free(g_bgra);
     DeleteCriticalSection(&g_lock);
     return 0;

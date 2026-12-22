@@ -4188,6 +4188,7 @@ UTC=UTC
 语音模型加载中=Konuşma modeli yükleniyor
 模型暂时用不了，先不聊了=Model kullanılamıyor, sonra konuşalım
 这个我没答上来=Buna cevap veremedim
+桌宠实时显示键鼠操作，输入密码前请关闭。=Masaüstü dostu tuşları ve tıklamaları gösterir. Parola girmeden önce gizleyin.
 显示桌宠=Maskotu göster
 显示按钮条=Düğme çubuğunu göster
 宏起止说话=Makro çalışırken konuş
