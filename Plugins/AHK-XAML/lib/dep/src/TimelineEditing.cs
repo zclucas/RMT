@@ -58,18 +58,26 @@ internal sealed partial class TimelineHost
         Selected=groupSelection.Count==0?null:byId[groupSelection.First()];
         PublishSelection();
     }
-    internal void Message(string text,int level){}
+    readonly TextBlock feedback=new TextBlock{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(8,0,6,0),TextTrimming=TextTrimming.CharacterEllipsis};
+    readonly System.Windows.Threading.DispatcherTimer feedbackTimer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromSeconds(3)};
+    internal void Message(string text,int level){
+        feedback.Foreground=level==2?Brushes.IndianRed:TryFindResource("TextMain") as Brush??Brushes.Black;
+        feedback.Text=text;feedback.ToolTip=text;
+        feedbackTimer.Stop();feedbackTimer.Start();
+    }
     internal void CancelPreview(){
         pending=0;deferred=null;retry.Stop();
+        surface.ClearCandidate();
     }
     void Result(string value){
         var f=value.Split('|');
-        if(f.Length!=4||f[0]!=Revision)return;
+        if((f.Length!=4 && f.Length!=5)||f[0]!=Revision)return;
         long seq=long.Parse(f[1]);
         if(seq!=pending || deferred!=null)return;
         int level=int.Parse(f[2]);
         string msg=Decode(f[3]);
-        if(seq==0 && level==2){dropRow=null;dropId=null;}
+        if(seq==0 && level==2){dropRow=null;dropId=null;dropAnchor=double.NaN;}
+        if(f.Length==5 && seq!=0 && level!=2)surface.ShowCandidate(f[4]);
         if(seq==0 && msg==EditWord(4) && conflict!=null){
             var b=conflict;
             var menu=ThemedMenu();
@@ -114,11 +122,17 @@ internal sealed partial class TimelineHost
         Request("swapBlocks",first.Id+"+"+second.Id,0,0,0,"");
     }
     internal void Edit(TimelineItem b,string op,long a,long z,bool preview){
-        if(preview && pending!=0 && watch.ElapsedMilliseconds-lastPreview<60){
-            deferred=delegate{Edit(b,op,a,z,true);};
+        // A long timeline can take more than one input frame to project.
+        // Coalesce pointer samples before parsing it, including the sample on mouse-up.
+        if(preview && (items.Count>2048 || (pending!=0 && watch.ElapsedMilliseconds-lastPreview<60))){
+            deferred=delegate{SendEdit(b,op,a,z,true);};
+            if(items.Count>2048)retry.Stop();
             retry.Start();
             return;
         }
+        SendEdit(b,op,a,z,preview);
+    }
+    void SendEdit(TimelineItem b,string op,long a,long z,bool preview){
         deferred=null;retry.Stop();
         if(preview)lastPreview=watch.ElapsedMilliseconds;
         string ids=b.Id;
@@ -246,6 +260,12 @@ internal sealed partial class TimelineHost
             Option(popup,17,delegate{Request("blockCommand",b.Id,0,0,0,"cut");},canChange);
             Option(popup,18,delegate{Request("blockCommand",b.Id,0,0,0,"disable");},canChange);
             Option(popup,19,delegate{Request("blockCommand",b.Id,0,0,0,"delete");},canChange);
+            if(b.End>b.Start && b.Right-b.X<24 && Zoom<16){
+                Entry(popup,S(34)+"  ·  "+(b.End-b.Start)+" ms",delegate{
+                    ZoomBy(16/Zoom,Math.Max(0,b.X-Left));
+                    Reveal(b.X,b.Track);
+                });
+            }
             if(canChange && b.Editable && b.Mark=="" && b.Key!="" && (b.TimedKey || b.Kind=="key")){
                 popup.Items.Add(new Separator());
                 Option(popup,6,()=>Number(EditWord(6),b.Hold,n=>{
@@ -310,7 +330,11 @@ internal sealed partial class TimelineSurface
     }
     string Handle(TimelineItem b,double x){
         if(host.ReadOnly || host.Locked(b) || (b.Flags&16)!=0 || host.Waiting)return "";
-        if(b.Diamond)return !host.Partial && b.Pair==""?"atomMove":"";
+        if(b.Diamond){
+            if(host.Partial)return "";
+            if(b.Kind=="key" && b.Editable && b.Mark=="" && b.Count==1 && x>=b.Right-6)return "right";
+            return b.Pair=="" || b.Editable?"atomMove":"";
+        }
         if(host.Life && !b.Editable && b.Kind!="gap" && b.Kind!="comment" && b.Mark!="uncertain" &&
            b.Pair=="" && (b.Right-x>7 || (b.Mark!="display" && b.Mark!="call" && b.Retry<0 && b.Timeout<0)))return "move";
         if(b.Paths.Count>0 && !host.Life && x<Math.Max(b.Right,b.X+58)-9)return "move";
@@ -365,6 +389,7 @@ internal sealed partial class TimelineSurface
         if(!g.Moved && Math.Max(dx,dy)<4)return;
         if(!g.Moved && g.Extend)host.Pick(g.Block,1,g.Op=="move" && host.Chosen(g.Block));
         g.Moved=true;
+        ClearCandidate();
         if(g.Op=="row"){
             g.Target=RowAt(p);
             g.Invalid=g.Target==null || g.Target.Locked;
@@ -390,7 +415,9 @@ internal sealed partial class TimelineSurface
             double half=TimelineHost.DiamondWidth/2;
             double centerX=p.X-g.GrabX;
             double timelineX=Math.Max(0,centerX-half-Offset);
-            long rawTime=Math.Max(0,host.Time(timelineX,out s));
+            // The current ruler still includes the slot that disappears on drop.
+            double slotWidth=g.Block.Right-g.Block.X;
+            long rawTime=host.Time(timelineX>g.Block.X?timelineX+slotWidth:timelineX,out s);
             g.Target=RowAt(p);
             if(g.Target!=null && g.Target.Path!=null)g.Target=null;
             int targetTrack=g.Target!=null?host.VisibleRows.IndexOf(g.Target):g.Block.Track;
@@ -406,12 +433,18 @@ internal sealed partial class TimelineSurface
             }
             long snapped=SnapTime(rawTime,g.Block.Segment,targetTrack,out g.Snap);
             g.A=Math.Max(0,snapped);g.Z=g.A;
-            g.GhostX=double.IsNaN(g.Snap)?centerX:host.At(g.A,g.Block.Segment)+Offset+half;
+            // An atom is inserted before existing commands at the target time.
+            double landing=g.A==g.Start?g.Block.X:host.Project(g.A,false)-(g.A>g.Start?slotWidth:0);
+            if(!double.IsNaN(g.Snap))g.Snap=landing;
+            g.GhostX=landing+Offset+half;
             if(host.InBlockedGap(g.A,g.Block.Segment))g.Invalid=true;
             g.Level=g.Invalid?2:(g.A==g.Start?0:1);
             if(g.Invalid || g.A==g.Start)host.CancelPreview();
+            if(!g.Invalid && g.A==g.Start && g.Target!=null && g.Target.Blocks.Any(b=>b!=g.Block && b.Start<g.A && g.A<b.End)){
+                g.Invalid=true;g.Level=2;
+            }
             CursorLayer();
-            if(g.Invalid){host.Message(host.EditWord(3),2);return;}
+            if(g.Invalid){host.Message(InvalidReason(g),2);return;}
             if(g.A!=g.Start)host.Edit(g.Block,"atomMove",g.A,g.A,true);
             return;
         }
@@ -420,7 +453,11 @@ internal sealed partial class TimelineSurface
         long edge=left?g.Start:g.End;
         if(g.Op=="left" || g.Op=="right" || g.Op=="gap"){
             double edgeX=left?g.Block.X:g.Op=="gap"?host.GapRight(g.Block):g.Block.Right;
-            delta=host.Time(edgeX+(p.X-g.Down)+(host.Left-g.DownScroll),out s)-edge;
+            double movement=p.X-g.Down+host.Left-g.DownScroll;
+            if((g.Op=="gap" && !host.Compressed(g.Block)) || (g.Block.Diamond && g.Op=="right"))
+                delta=(long)Math.Round(movement/host.Zoom);
+            else
+                delta=host.Time(edgeX+movement,out s)-edge;
         }
         g.Snap=double.NaN;
         if(g.Op=="move" && dy>dx*2)delta=0;
@@ -455,7 +492,7 @@ internal sealed partial class TimelineSurface
         g.Level=g.Invalid?2:1;
         if(g.Block.Kind=="gap")Refresh();
         else CursorLayer();
-        if(g.Invalid){host.Message(host.EditWord(3),2);return;}
+        if(g.Invalid){host.Message(InvalidReason(g),2);return;}
         if(g.Target!=null && g.A==g.Start && !g.Copy)return;
         if(g.Copy)host.Transform("duplicate",g.Block,g.A,g.Z,true);
         else if(!host.Life && g.Block.Paths.Count>0 && g.Op=="move")host.Transfer(g.Block.Id,g.A,g.Block.Segment,"path~0~",true);
@@ -520,7 +557,7 @@ internal sealed partial class TimelineSurface
                 a=b.Start;z=b.Start+hi;
             }
             if(b.Paths.Count>0 && g.Op!="move")z=b.Start+g.Z;
-            double x=host.At(a,b.Segment)+Offset,r=host.At(z,b.Last)+Offset;
+            double x=host.At(a,b.Segment)+Offset,r=host.Project(z,false)+Offset;
             int track=g.Target==null?b.Track:host.VisibleRows.IndexOf(g.Target);
             double y=b.Kind=="gap"?0:host.Header+track*Row-host.TopOffset;
             if(b.Kind!="gap" && y<host.Header)continue;
@@ -555,12 +592,17 @@ internal sealed partial class TimelineSurface
             }else CommandFace(dc,rect,b.IconKey,b.Label);
         }
     }
+    string InvalidReason(Gesture g){
+        if(g.Target!=null && g.Target.Locked)return host.T(44);
+        if(g.Op=="atomMove")return g.A==g.Start?host.T(3):host.T(2);
+        return host.EditWord(3);
+    }
     void FinishBlock(){
         var g=drag;
         Stop();
         if(g==null)return;
         if(!g.Moved){if(g.Copy)host.ToggleGroup(g.Block);else if(g.Extend)host.ChooseTo(g.Block);return;}
-        if(g.Invalid){host.Message(host.EditWord(3),2);return;}
+        if(g.Invalid){host.Message(InvalidReason(g),2);return;}
         if(g.Drop!=null){host.Transfer(g.Ids,g.At,g.Seg,g.Drop,false);return;}
         if(g.Swap!=null){host.SwapBlocks(g.Block,g.Swap);return;}
         if(g.Target!=null && (g.Op=="row" || (g.A==g.Start && !g.Copy))){
@@ -577,14 +619,18 @@ internal sealed partial class TimelineSurface
                 return;
             }
             if(g.Target!=null)host.DropOn(g.Target,g.Block.Id);
-            if(g.A!=g.Start)host.Edit(g.Block,"atomMove",g.A,g.A,false);
+            if(g.A!=g.Start){
+                host.AnchorDrop(g.Block,g.GhostX-Label-TimelineHost.DiamondWidth/2);
+                host.Edit(g.Block,"atomMove",g.A,g.A,false);
+            }
             return;
         }
-        if(g.Target!=null){
-            host.DropOn(g.Target,g.Block.Id);
+        if(g.Copy){
+            host.Transform("duplicate",g.Block,g.A,g.Z,false,g.Target);
+            return;
         }
-        if(g.Copy)host.Transform("duplicate",g.Block,g.A,g.Z,false);
-        else if(g.A!=g.Start || g.Z!=(g.Op=="pause"?g.Block.Pause:g.End))
+        if(g.Target!=null)host.DropOn(g.Target,g.Block.Id);
+        if(g.A!=g.Start || g.Z!=(g.Op=="pause"?g.Block.Pause:g.End))
             host.Edit(g.Block,g.Op,g.A,g.Z,false);
     }
     void DrawSegments(DrawingContext dc,TimelineItem b,Rect rect,bool selected){

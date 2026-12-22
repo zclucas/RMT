@@ -238,7 +238,7 @@ internal sealed partial class TimelineSurface {
         dc.Pop();
     }
     void DrawRange(DrawingContext dc,TimelineItem b,Rect rect){
-        double lo=host.At(b.Start+b.Low,b.Segment)+Offset,hi=host.At(b.Start+b.High,b.Segment)+Offset;
+        double lo=host.At(b.Start+b.Low,b.Segment)+Offset,hi=host.Project(b.Start+b.High,false)+Offset;
         var random=Rect.Intersect(rect,new Rect(lo,rect.Top,Math.Max(0,hi-lo),rect.Height));
         if(random.IsEmpty || random.Width<=0)return;
         dc.PushClip(new RectangleGeometry(random));
@@ -294,6 +294,11 @@ internal sealed partial class TimelineSurface {
             if((g.Op=="lower" && b.LowVar) || (g.Op=="upper" && b.HighVar) || (g.Op!="lower" && g.Op!="upper"))return false;
             double line;
             long edge=b.Start+(g.Op=="lower"?b.Low:b.High);
+            // Ignore the visual pitch of any adjacent instantaneous commands.
+            double movement=dx+host.Left-g.DownScroll;
+            double edgeX=host.Project(edge,false);
+            double beyond=host.Project(edge,true);
+            delta=host.Time((movement>0?beyond:edgeX)+movement,out g.Seg)-edge;
             long snapped=SnapGapTime(Math.Max(0,edge+delta),b.Segment,out line);
             g.Snap=line;
             long value=Math.Max(0,snapped-b.Start);

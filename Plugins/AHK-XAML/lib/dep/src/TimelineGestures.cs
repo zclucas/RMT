@@ -43,7 +43,9 @@ internal sealed partial class TimelineHost
     }
     internal void Transform(string op,TimelineItem b,long a,long z,bool preview,TimelineRow row=null){
         var ids=op=="rekey"?b.Id:string.Join("+",Group(b).Select(k=>k.Id));
-        Request(op,ids,a,z,preview?++ticket:0,row==null?"":row.Key+"~"+(row.Blocks.Count>0?row.Blocks[0].Id:""));
+        string input=row==null?"":op=="duplicate"?"@"+autoRows.IndexOf(row):
+            row.Key+"~"+(row.Blocks.Count>0?row.Blocks[0].Id:"");
+        Request(op,ids,a,z,preview?++ticket:0,input);
     }
     internal void Duplicate(){
         if(surface.HasRange || (Selected!=null && !Selected.Editable)){

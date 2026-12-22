@@ -130,6 +130,11 @@ internal sealed partial class TimelineHost
         int i=autoRows.IndexOf(target);
         var source=b.AutoRow;
         var overlaps=target.Blocks.Where(other=>OverlapsInRow(b,other)).Take(2).ToArray();
+        // A point dropped inside a held key must not displace the key to another row.
+        if(b.Diamond && overlaps.Length!=0){
+            Message(T(3),2);
+            return;
+        }
         if(source!=null && source!=target && overlaps.Length==1){
             var other=overlaps[0];
             if(!IsLifecycleMain(other) && !source.Blocks.Any(x=>OverlapsInRow(other,x) && x!=b)){
@@ -172,7 +177,7 @@ internal sealed partial class TimelineHost
         };
         Request("picker","",2,0,0,"");
     }
-    void Entry(ItemsControl list,string label,Action run,bool enabled=true,bool check=false){
+    internal void Entry(ItemsControl list,string label,Action run,bool enabled=true,bool check=false){
         var option=new MenuItem{Header=label,IsEnabled=enabled,IsChecked=check};
         string rev=Revision;
         option.Click+=delegate(object o,RoutedEventArgs e){

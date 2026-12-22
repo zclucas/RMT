@@ -106,6 +106,9 @@
             }
             else
                 p := this._TLInteractivePlan(job,op,parts[4],a,z,Integer(parts[7]),input)
+            ; Ctrl 跨轨复制只给新指令指定逻辑轨道，原指令继续沿用原有映射。
+            if op=="duplicate" && RegExMatch(input,"^@([0-9]{1,4})$",&lane) && Integer(lane[1])<=4096 && p.picks.Length
+                p.lanes := Map(p.picks[1],Integer(lane[1]))
             if (op!="range" && ids.Length==2 && ids[2]!="") {
                 if (op=="drop" || op=="lower" || op=="upper" || op=="fixed" || op=="times" || p.HasOwnProp("note"))
                     this._TLFail("轨道已锁定")
@@ -118,8 +121,11 @@
                 old := parts[4]=="" ? {start:a,finish:a} : job.index[StrSplit(parts[4],"+")[1]]
                 delta := (op=="move" || op=="atomMove" || op=="left") ? p.focus.start-old.start : p.focus.finish-old.finish
                 offset := hook ? job.offset : 0
+                preview := ""
+                if !hook && RegExMatch(op,"^(left|right|move|atomMove|gap|pause|lower|upper)$")
+                    try preview := this._TLDragProjection(p,ids.Length==2 ? ids[2] : "")
                 this._TLFeedback(rev,token,level,(p.focus.start+offset) "–" (p.focus.finish+offset) " ms  ·  " (p.focus.finish-p.focus.start)
-                    " ms  ·  Δ " delta " ms  ·  " GetLang("影响指令") " " p.affected p.impacts)
+                    " ms  ·  Δ " delta " ms  ·  " GetLang("影响指令") " " p.affected p.impacts,preview)
                 return
             }
             if RegExMatch(op,"^(waitCommand|split|separate|merge|left|right|move|atomMove|gap|lead|pause|count|scale|resize|swapBlocks|downEdge|upEdge|lower|upper|fixed|retry|timeout|times|display)$")
@@ -219,7 +225,7 @@
                 picks.Push(i)
         }
         return {root:text,data:Map(),captureData:false,bp:"",view:Map(),
-            timeline:{picks:picks,auto:this._tlAuto.Clone(),cursor:cursor}}
+            timeline:{picks:picks,auto:this._tlAuto.Clone(),cursor:cursor,layout:this._TLLayout("r")}}
     }
 
     _TLSpanCurrent(job) {
@@ -245,16 +251,65 @@
             && IsObject(this._tlModel) && this._tlModel.rev==rev && this.EditModeCon.Value==1
     }
 
-    _TLFeedback(rev,token,level,message) {
+    ; 拖动期间只解析候选按键和间隔，不改树、不写配置。分页宏没有完整上下文，沿用局部预览。
+    _TLDragProjection(p,locked) {
+        if p.job.segment || p.job.HasOwnProp("partial") || p.job.HasOwnProp("directory")
+            return ""
+        if p.HasOwnProp("localSpan") {
+            span := p
+            p := this._TLBase(span.job,span.op)
+            p.out[span.i] := span.keyRaw, p.out[span.k] := span.gapRaw
+        }
+        if !p.HasOwnProp("out")
+            return ""
+        for b in p.job.blocks
+            if b.kind!="gap" && b.kind!="key" && b.kind!="mouse" && b.kind!="joy"
+                return ""
+        this._TLCompactWaits(p,locked)
+        src := Map()
+        for from,to in p.mapped
+            src[to] := from
+        if p.HasOwnProp("rowSources")
+            for to,from in p.rowSources
+                src[to] := from
+        check := {blocks:[],held:Map(),configs:p.job.configs.Clone(),time:0,segment:0,templates:Map()}
+        if p.job.HasOwnProp("vars")
+            check.path := p.job.path, check.vars := p.job.vars
+        for serial,data in p.writes
+            check.configs[serial] := data
+        for i,raw in p.out {
+            check.pos := i
+            this._TimelineParse(check,{id:i,text:raw,children:[]})
+            b := check.blocks[-1]
+            if b.id==i && (b.mark=="variable" || b.mark=="randvar") && src.Has(i) {
+                old := p.job.source[src[i]]
+                if old.raw==raw
+                    this._TLRestoreGapPreview(check,b,old)
+            }
+        }
+        for key,b in check.held
+            b.mark := "open"
+        data := ""
+        for b in check.blocks {
+            old := src.Has(b.id) ? p.job.source[src[b.id]].id : ""
+            flags := (b.HasOwnProp("lowVar") && b.lowVar ? 128 : 0) + (b.HasOwnProp("highVar") && b.highVar ? 256 : 0)
+            data .= (data=="" ? "" : ";") old "," b.kind "," b.start "," b.finish "," b.mark "," flags
+                . "," (b.HasOwnProp("low") ? b.low : 0) "," (b.HasOwnProp("high") ? b.high : 0)
+                . "," b.count "," b.hold "," b.pause
+        }
+        return data
+    }
+
+    _TLFeedback(rev,token,level,message,preview:="") {
         if this._TLCurrent(rev)
-            this.ui.Update("MacroTimeline","TL_RESULT",rev "|" token "|" level "|" this._TimelineField(message))
+            this.ui.Update("MacroTimeline","TL_RESULT",rev "|" token "|" level "|" this._TimelineField(message) (preview!="" ? "|" preview : ""))
     }
 
     _TLHistory(snap,cursor:=0) {
         tree := this.MacroTreeViewCon
         if !snap.HasOwnProp("bp")
             snap.bp := this.GetTreeBreakpoints()
-        snap.timeline := {picks:[],auto:this._tlAuto.Clone(),cursor:cursor}
+        snap.timeline := {picks:[],auto:this._tlAuto.Clone(),cursor:cursor,layout:this._TLLayout("r")}
         for i,node in tree.roots
             if this.MultiSelectItems.Has(node.id)
                 snap.timeline.picks.Push(i)
@@ -262,6 +317,10 @@
     }
 
     _TLRestore(state) {
+        if state.HasOwnProp("layout") {
+            this._tlRestoreRows := state.layout
+            this._tlRemap := Map()
+        }
         this._tlAuto := state.auto
         this._tlAutoRoot := this._tlAuto.Count ? this.GetTreeMacroStr(0) : ""
         this._tlSeek := state.cursor
@@ -400,7 +459,7 @@
         snap := MacroEditGui.SpanSnapshot()
         snap.chunks := job.chunks
         snap.data := Map(), snap.captureData := false, snap.bp := "", snap.view := Map()
-        snap.timeline := {picks:picks,auto:this._tlAuto.Clone(),cursor:cursor}
+        snap.timeline := {picks:picks,auto:this._tlAuto.Clone(),cursor:cursor,layout:this._TLLayout("r")}
         triples := this._TLCaptureClickTriples()
         if triples.Length
             snap.clickTriples := triples
@@ -495,6 +554,8 @@
                 this._treeExport := ""
                 tree.Unselect()
                 this._TLRestore(replay.timeline)
+                if this.HasOwnProp("_tlRestoreRows")
+                    this.DeleteProp("_tlRestoreRows")
                 this._tlSeek := -1
                 this.ui.Update("MacroTimeline","TL_SPAN",job.rev "|" next.rev "|" b.id "|" g.id "|" b.start "|" b.finish "|" g.start "|" g.finish "|" cursor)
                 this.ui.Update("MacroTimeline","TL_SELECT",next.rev "|+" this._tlPicks)
@@ -596,7 +657,7 @@
             }
             if plain {
                 original := {root:this._TLJoin(p.job.raw),data:Map(),captureData:false,bp:"",view:Map(),
-                    timeline:{picks:picks,auto:this._tlAuto.Clone(),cursor:cursor}}
+                    timeline:{picks:picks,auto:this._tlAuto.Clone(),cursor:cursor,layout:this._TLLayout("r")}}
                 triples := this._TLCaptureClickTriples()
                 if triples.Length
                     original.clickTriples := triples
@@ -667,6 +728,9 @@
             this._tlRemap := Map()
             for i,next in p.mapped
                 this._tlRemap[next] := tree.roots[i].id
+            if p.HasOwnProp("rowSources")
+                for next,i in p.rowSources
+                    this._tlRemap[next] := tree.roots[i].id
             previousScopes := this._tlScopes
             if bp!=original.bp && original.bp!="" {
                 for id,node in tree.nodes
@@ -679,6 +743,9 @@
             if (tree.roots.Length!=p.out.Length || !(this.GetTreeMacroStr(0)==root))
                 this._TLFail()
             this._TLApplyClickTriples(clickTags,p)
+            if p.op=="split"
+                for pos in p.picks
+                    tree.roots[pos].tlExplicit := true
             ; 普通编辑在历史入栈前确认每个涉及的配置文件已落盘。外层批处理仍由调用者统一提交。
             if !Cfg_BatchDepth {
                 for file,state in saved.files
@@ -732,7 +799,13 @@
                     }
                     p.lanes := lanes
                 }
-                this._tlRemap := Map()
+                ; 三条合并为点击后，沿用按下节点的轨道，并同步后续指令的新位置。
+                remap := Map()
+                for pos,previousId in this._tlRemap {
+                    if merged.Has(pos) && !remap.Has(merged[pos])
+                        remap[merged[pos]] := previousId
+                }
+                this._tlRemap := remap
             }
             this._TLRestore({picks:p.picks,auto:p.auto,cursor:cursor})
             if p.HasOwnProp("lanes") {

@@ -522,7 +522,7 @@
             GetLang("转换为独立按键")]
             packet .= "|" this._TimelineField(label)
         ; 保持投影协议的 49 个轨道字段，已移除的工具不再发送文案。
-        tracks := Map(0,"等待",1,"添加轨道",41,"已隐藏",42,"完整项",43,"跨界项",44,"轨道已锁定")
+        tracks := Map(0,"等待",1,"添加轨道",2,"不能放入不确定间隔",3,"目标位置已有指令",41,"已隐藏",42,"完整项",43,"跨界项",44,"轨道已锁定")
         loop 49
             packet .= "|" (tracks.Has(A_Index-1) ? this._TimelineField(GetLang(tracks[A_Index-1])) : "")
         packet .= header
@@ -631,6 +631,8 @@
             this._tlEarly := ""
             this._tlJob := ""
             this._tlModel := job
+            if job.path=="r" && this.HasOwnProp("_tlRestoreRows")
+                this.DeleteProp("_tlRestoreRows")
             this._tlLanes := Map()
             this._tlRemap := Map()
             this._tlSeek := -1
@@ -790,7 +792,7 @@
         if (i+2>roots.Length)
             return false
         a := roots[i], b := roots[i+1], c := roots[i+2]
-        if (a.children.Length || b.children.Length || c.children.Length || a.debugBp || b.debugBp || c.debugBp)
+        if (a.HasOwnProp("tlExplicit") || a.children.Length || b.children.Length || c.children.Length || a.debugBp || b.debugBp || c.debugBp)
             return false
         press := this._TLNodeCmd(a), wait := this._TLNodeCmd(b), release := this._TLNodeCmd(c)
         down := SplitCommand(press), gap := SplitCommand(wait), up := SplitCommand(release)
@@ -825,7 +827,9 @@
     _TLCaptureClickTriples() {
         list := []
         for i,node in this.MacroTreeViewCon.roots {
-            if node.HasOwnProp("tlTriple")
+            if node.HasOwnProp("tlExplicit")
+                list.Push({index:i,explicit:true})
+            else if node.HasOwnProp("tlTriple")
                 list.Push({index:i, press:node.tlTriple.press, wait:node.tlTriple.wait, release:node.tlTriple.release,
                     key:node.tlTriple.key, hold:node.tlTriple.hold})
         }
@@ -844,6 +848,10 @@
             if (index<1 || index>roots.Length)
                 continue
             node := roots[index], cmd := this._TLNodeCmd(node)
+            if item.HasOwnProp("explicit") {
+                node.tlExplicit := true
+                continue
+            }
             if !this._TLIsSimpleClick(cmd, &key, &hold) || StrLower(key)!=StrLower(item.key)
                 continue
             node.tlTriple := {press:item.press, wait:this._TLClickWait(item.wait, hold), release:item.release, key:item.key, hold:hold}
@@ -873,7 +881,7 @@
     _TLMergePressTriples() {
         if (this._sideMode || !this._tlVisible || this.EditModeCon.Value!=1 || !IsObject(this.MacroTreeViewCon))
             return
-        roots := this.MacroTreeViewCon.roots, cmds := [], carried := [], indexMap := Map(), i := 1, changed := false
+        roots := this.MacroTreeViewCon.roots, cmds := [], carried := [], explicit := [], indexMap := Map(), i := 1, changed := false
         while i<=roots.Length {
             if this._TLPressTriple(roots, i, &info, &click) {
                 cmds.Push(click), carried.Push(info)
@@ -884,6 +892,8 @@
             node := roots[i]
             cmds.Push(this._TLNodeCmd(node))
             carried.Push(node.HasOwnProp("tlTriple") ? node.tlTriple : "")
+            if node.HasOwnProp("tlExplicit")
+                explicit.Push(cmds.Length)
             indexMap[i] := cmds.Length
             i++
         }
@@ -893,6 +903,8 @@
         this.InitTreeView(this._TLJoin(cmds))
         roots := this.MacroTreeViewCon.roots
         if (roots.Length==carried.Length) {
+            for index in explicit
+                roots[index].tlExplicit := true
             for index,info in carried {
                 if IsObject(info)
                     roots[index].tlTriple := info
@@ -907,8 +919,10 @@
     _TLSplitPressTriples() {
         if !IsObject(this.MacroTreeViewCon)
             return
-        cmds := [], changed := false
+        cmds := [], changed := false, explicit := []
         for node in this.MacroTreeViewCon.roots {
+            if node.HasOwnProp("tlExplicit")
+                explicit.Push(cmds.Length+1)
             parts := this._TLExpandedParts(node)
             if (parts.Length>1)
                 changed := true
@@ -919,6 +933,8 @@
             return
         dirty := this.HasOwnProp("_dirty") && this._dirty
         this.InitTreeView(this._TLJoin(cmds))
+        for i in explicit
+            this.MacroTreeViewCon.roots[i].tlExplicit := true
         if this.HasOwnProp("_dirty")
             this._dirty := dirty
     }

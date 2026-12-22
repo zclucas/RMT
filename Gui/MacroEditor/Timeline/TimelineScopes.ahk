@@ -1,5 +1,8 @@
     _TLResetPaths() {
         this._tlFirst := true
+        this._tlLayouts := Map()
+        if this.HasOwnProp("_tlRestoreRows")
+            this.DeleteProp("_tlRestoreRows")
         this._tlPath := "r", this._tlViews := Map()
         this._tlScopes := Map(), this._tlLife := false
         this._tlHooks := "", this._tlHookUndo := [], this._tlHookRedo := []
@@ -637,6 +640,7 @@
         d := this.HasOwnProp("_tlHooks") ? this._tlHooks : ""
         if !IsObject(d) || (d.PreMacro==d.basePre && d.PostMacro==d.basePost) {
             action(macroStr)
+            this._TLStoreView()
             return true
         }
         owner := this._tlOwner
@@ -654,7 +658,54 @@
             this._TLUndoConfigs(saved)
             throw err
         }
+        this._TLStoreView()
         return true
+    }
+
+    ; 仅保存视图选择。下标按导出的原始指令计数，避免前面的折叠点击挤占位置。
+    _TLLayoutFile() {
+        if this._sideMode || !this.HasOwnProp("_tlOwner") || !IsObject(this._tlOwner)
+            || !this._tlOwner.HasProp("ID") || this._tlOwner.ID==""
+            return ""
+        SplitPath(MacroFile,,&dir)
+        return RmtPaths.Join(dir,"TimelineLayout.toml")
+    }
+
+    _TLStoreView() {
+        file := this._TLLayoutFile()
+        if file=="" || this.EditModeCon.Value!=1
+            return
+        for path,data in this._tlLayouts
+            this._TLWriteLayout(file,path,data)
+        saved := [], pos := 1
+        for node in this.MacroTreeViewCon.roots {
+            if node.text=="" || SubStr(node.text,1,1)=="⎖"
+                continue
+            if node.HasOwnProp("tlExplicit")
+                saved.Push([pos,GetLangMacro(this._TLNodeCmd(node),2)])
+            pos += node.HasOwnProp("tlTriple") ? this._TLExpandedParts(node).Length : 1
+        }
+        if saved.Length
+            CfgWrite(JSON.stringify(saved,0),file,"SplitKeys",this._tlOwner.ID)
+        else
+            CfgDelete(file,"SplitKeys",this._tlOwner.ID)
+    }
+
+    _TLRestoreSplits() {
+        file := this._TLLayoutFile()
+        if file==""
+            return
+        data := CfgRead(file,"SplitKeys",this._tlOwner.ID,"")
+        if data==""
+            return
+        roots := this.MacroTreeViewCon.roots
+        try {
+            for entry in JSON.parse(data) {
+                i := entry[1]
+                if IsInteger(i) && i>0 && i<=roots.Length && GetLangMacro(this._TLNodeCmd(roots[i]),2)==entry[2]
+                    roots[i].tlExplicit := true
+            }
+        }
     }
 
     _TLPreviewHeader(j) {
@@ -673,7 +724,7 @@
             ancestry .= ";" parentJob.path "," parentJob.time "," this._TLToken(RegExReplace(parentJob.caption,"^.* › "))
         }
         packet := "|" ancestry "|" this._TimelineField(title) "|" j.low "|" j.high "|" j.parallel "|1|" (j.readOnly?1:0)
-            . "|" this._TLLayout(j.path) "|" phases "|" this._TLToken(GetLang("中断宏"))
+            . "|" (j.path=="r" && this.HasOwnProp("_tlRestoreRows") ? "!" this._tlRestoreRows : this._TLLayout(j.path)) "|" phases "|" this._TLToken(GetLang("中断宏"))
         for word in ["最小值","平均","最大值","转为固定","预览值","清除预览","重试间隔","超时","次数","展开","全部展开","其他分支","允许延长","对齐分支结束时间","转为本地","条件","默认","变量","调用次数","前置等待","后置等待","跳过","失败","循环次数","全部收起"]
             packet .= "|" this._TimelineField(GetLang(word))
         return packet
@@ -681,15 +732,29 @@
 
     ; 仅保存视图布局。方案目录随整套配置迁移，不写入 MacroFile。
     _TLLayout(path, data := unset) {
-        if !this.HasOwnProp("_tlOwner") || !IsObject(this._tlOwner) || !this._tlOwner.HasProp("ID") || this._tlOwner.ID==""
-            return ""
-        SplitPath(MacroFile,,&dir)
-        file := RmtPaths.Join(dir,"TimelineLayout.toml")
-        key := this._tlOwner.ID "_" StrReplace(path,".","_")
+        if !this.HasOwnProp("_tlLayouts")
+            this._tlLayouts := Map()
         if IsSet(data)
-            return data=="" ? CfgDelete(file,"Tracks",key) : CfgWrite(data,file,"Tracks",key)
+            this._tlLayouts[path] := data
+        else if this._tlLayouts.Has(path)
+            return this._tlLayouts[path]
+        file := this._TLLayoutFile()
+        if file==""
+            return ""
+        if IsSet(data) {
+            ; 未保存的指令顺序只对应当前草稿。纯换轨仍立即保存。
+            if !this._dirty
+                this._TLWriteLayout(file,path,data)
+            return
+        }
+        key := this._tlOwner.ID "_" StrReplace(path,".","_")
         layout := CfgRead(file,"Tracks",key,"")
         return RegExMatch(layout,"^[0-9:;]*$") ? layout : ""
+    }
+
+    _TLWriteLayout(file,path,data) {
+        key := this._tlOwner.ID "_" StrReplace(path,".","_")
+        return data=="" ? CfgDelete(file,"Tracks",key) : CfgWrite(data,file,"Tracks",key)
     }
 
     _TLFace(b,serial := unset) {

@@ -467,6 +467,7 @@ class MacroEditGui {
             MacroStr := GetLangMacro(MacroStr, 1)
             this.InitTreeView(MacroStr)
         }
+        this._TLRestoreSplits()
         ; 首次打开默认显示逻辑树。进入文本模式时再按当前树生成正文，避免首包重复发送整份宏。
         if this.EditModeCon.Value==2
             this.InitMacroText(MacroStr)
