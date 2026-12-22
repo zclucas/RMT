@@ -1618,7 +1618,6 @@ Unix时间戳=Unix Zaman Damgası
 报错信息=Hata bilgileri
 附件=Ekler
 环境信息=Ortam bilgileri
-环境信息：=Ortam bilgileri:
 可直接向论坛提交反馈，支持多个附件，并自动附带版本号、系统和分辨率。=Doğrudan foruma geri bildirim gönderebilirsiniz; birden fazla ek desteklenir ve sürüm numarası, işletim sistemi ve çözünürlük otomatik eklenir
 版本标签=Sürüm etiketi
 旧版本=Eski sürüm

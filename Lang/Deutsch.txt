@@ -1607,7 +1607,6 @@ Unix时间戳=Unix Timestamp
 报错信息=Fehlerangaben
 附件=Anlagen
 环境信息=Umweltinformationen
-环境信息：=Umweltinformationen:
 可直接向论坛提交反馈，支持多个附件，并自动附带版本号、系统和分辨率。=Posten Sie Feedback direkt in das Forum mit mehreren Anhängen. Die App-Version, die Windows-Version und die Bildschirmauflösung sind automatisch enthalten.
 版本标签=Versions-Tag
 旧版本=Ältere Version

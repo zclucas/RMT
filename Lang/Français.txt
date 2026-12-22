@@ -1607,7 +1607,6 @@ Unix时间戳=Timbre Unix
 报错信息= Détails de l'erreur
 附件= Pièces jointes
 环境信息=Information sur l ' environnement
-环境信息：=Information sur l'environnement:
 可直接向论坛提交反馈，支持多个附件，并自动附带版本号、系统和分辨率。= Affichez directement les retours sur le forum avec plusieurs pièces jointes. La version de l'application, la version de Windows et la résolution de l'écran sont incluses automatiquement.
 版本标签=Étiquette de version
 旧版本= Ancienne version
