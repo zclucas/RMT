@@ -610,9 +610,10 @@
                 {ControlName: prefix "InsertNextCmd", PropertyName: "Header", Value: GetLang(this._IsBlockItem(this.CurItemID) ? "添加指令" : "下插指令")},
                 {ControlName: prefix "BlockSeparator", PropertyName: "Visibility", Value: blockVis},
                 {ControlName: prefix "PackBlockCommentCmd", PropertyName: "Visibility", Value: blockVis},
-                {ControlName: prefix "UnpackBlockCommentCmd", PropertyName: "Visibility", Value: this._CanUnpackBlock(ids) ? "Visible" : "Collapsed"},
                 {ControlName: this.menuSharedCopyName, PropertyName: "Visibility", Value: MainSoftData.SharedCopy ? "Visible" : "Collapsed"}
             ]
+            if (this._sideMode)
+                updates.Push({ControlName: "SideMenuUnpackBlockCommentCmd", PropertyName: "Visibility", Value: this._CanUnpackBlock(ids) ? "Visible" : "Collapsed"})
             if (this._bpAllowed)
                 updates.Push({ControlName: this.menuBpName, PropertyName: "Header", Value: GetLang(tree.IsBreakPoint(this.CurItemID) ? "删除断点" : "断点")})
             this.ui.BatchUpdate(updates)

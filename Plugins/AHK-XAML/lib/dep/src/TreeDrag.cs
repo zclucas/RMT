@@ -383,9 +383,10 @@ public partial class AhkWpfEngine
                     System.Windows.Point o = item.TranslatePoint(new System.Windows.Point(0, 0), host);
                     double y = o.Y + (slot == "top" ? 0 : item.ActualHeight) - 1;
                     System.Windows.Point edge = item.TranslatePoint(new System.Windows.Point(item.ActualWidth, 0), host);
-                    _tdLine.Margin = new Thickness(Math.Max(0, o.X), Math.Max(0, y), 0, 0);
+                    double left = FindInsertLineLeft(item, host, o.X);
+                    _tdLine.Margin = new Thickness(Math.Max(0, left), Math.Max(0, y), 0, 0);
                     _tdLine.HorizontalAlignment = HorizontalAlignment.Left;
-                    _tdLine.Width = Math.Max(0, edge.X - o.X);
+                    _tdLine.Width = Math.Max(0, edge.X - left);
                     _tdLine.Visibility = Visibility.Visible;
                     placed = true;
                 }
@@ -409,6 +410,44 @@ public partial class AhkWpfEngine
                 _tdGhost.IsOpen = true;
             }
         }
+    }
+
+    private static double FindInsertLineLeft(FrameworkElement item, FrameworkElement host, double fallbackX)
+    {
+        var panel = FindCardInner(item);
+        if (panel == null)
+            return fallbackX;
+        foreach (UIElement child in panel.Children)
+        {
+            var img = child as System.Windows.Controls.Image;
+            if (img != null)
+            {
+                try
+                {
+                    return img.TranslatePoint(new System.Windows.Point(0, 0), host).X;
+                }
+                catch { }
+                break;
+            }
+        }
+        return fallbackX;
+    }
+
+    private static StackPanel FindCardInner(DependencyObject root)
+    {
+        if (root == null)
+            return null;
+        var sp = root as StackPanel;
+        if (sp != null && sp.Name != null && sp.Name.StartsWith("CardInner_"))
+            return sp;
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            var found = FindCardInner(VisualTreeHelper.GetChild(root, i));
+            if (found != null)
+                return found;
+        }
+        return null;
     }
 
     // 命中：返回该点压着的行；行间空白按 Y 落到覆盖它的那一行。
