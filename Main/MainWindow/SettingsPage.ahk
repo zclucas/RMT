@@ -671,12 +671,9 @@
             else if (tzOff >= -12 && tzOff <= -1)
                 tzIdx := 16 + Abs(tzOff)
         }
-        kbdSlotRows := '<StackPanel Name="KbdSlotList">'
-        for slot in KeyboardSlotManager.Instance().GetSlots() {
-            isActive := KeyboardSlotManager.Instance().IsSlotActive(slot)
-            kbdSlotRows .= row(GetLang("键盘") " " slot, '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBox Name="KbdSlotAlias_' slot '" Text="' this._XmlEsc(this._FormatKeyboardSlotText(slot)) '" ToolTip="' this._XmlEsc(this._GetKeyboardSlotTip(slot)) '" IsEnabled="' (isActive ? "True" : "False") '" Style="{StaticResource RmtSingleLineTextBox}" Height="32" MinHeight="32" VerticalContentAlignment="Center" FontSize="12" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1" Margin="0,0,8,0"/><Button Grid.Column="1" Name="BtnBindKbdSlot_' slot '" Content="' GetLang("绑定") '" Padding="10,0" Margin="0,0,6,0"/><Button Grid.Column="2" Name="BtnClearKbdSlot_' slot '" Content="' GetLang("清除") '" Padding="10,0" Margin="0,0,6,0"/><Button Grid.Column="3" Name="BtnRemoveKbdSlot_' slot '" Content="' GetLang("移除") '" Padding="10,0"/></Grid>')
-        }
-        kbdSlotRows .= '</StackPanel><StackPanel Orientation="Horizontal" Margin="0,8,0,0"><Button Name="BtnAddKbdSlot" Content="' GetLang("添加键盘") '" Padding="12,4"/></StackPanel>'
+        kbdSlotRows := '<Border CornerRadius="6" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1" Background="{DynamicResource CardBg}"><StackPanel Name="KbdSlotList">'
+            . this._BuildKeyboardSlotItemsXaml(iconFont)
+            . '</StackPanel></Border><StackPanel Orientation="Horizontal" Margin="0,8,0,0"><Button Name="BtnAddKbdSlot" Content="' GetLang("添加键盘") '" Padding="12,4"/></StackPanel>'
         keyboardSlotsCard := card(GetLang("多键盘"), "&#xE765;", kbdSlotRows, "0", "", "keyboardSlots")
         macroPage := page("macro", twoCol(
                 keyboardSlotsCard
@@ -1113,8 +1110,11 @@
         ; ---- 设置中心：仅「日志中心」仍为独立查看窗口（非设置项）----
         this._Bind("BtnLogCenter", "Click", (*) => LogCenterGui.ShowGui())
         this._Bind("BtnEditUIPanelCustom", "Click", (*) => OpenUIPanelCustomDesigner(this))
+        this._Bind("KbdSlotList", "PreviewMouseMove", ObjBindMethod(this, "OnKeyboardSlotDragMove"))
+        this._Bind("KbdSlotList", "PreviewMouseLeftButtonUp", ObjBindMethod(this, "OnKeyboardSlotDragEnd"))
         for slot in KeyboardSlotManager.Instance().GetSlots() {
             this._Bind("KbdSlotAlias_" slot, "LostFocus", ObjBindMethod(this, "OnKeyboardSlotAliasLostFocus", slot))
+            this._Bind("KbdSlotDrag_" slot, "PreviewMouseLeftButtonDown", ObjBindMethod(this, "OnKeyboardSlotDragStart", slot))
             this._Bind("BtnBindKbdSlot_" slot, "Click", ObjBindMethod(this, "OnBindKeyboardSlotClick", slot))
             this._Bind("BtnClearKbdSlot_" slot, "Click", ObjBindMethod(this, "OnClearKeyboardSlotClick", slot))
             this._Bind("BtnRemoveKbdSlot_" slot, "Click", ObjBindMethod(this, "OnRemoveKeyboardSlotClick", slot))

@@ -148,7 +148,16 @@ class KeyboardSlotManager {
         if (slot < 1)
             return false
 
-        alias := info.HasOwnProp("alias") ? info.alias : ((info.vid != "" || info.pid != "") ? (info.transportType " " info.vid ":" info.pid) : info.transportType)
+        defaultAlias := (info.vid != "" || info.pid != "") ? (info.transportType " " info.vid ":" info.pid) : info.transportType
+        alias := defaultAlias
+        if (info.HasOwnProp("alias")) {
+            alias := info.alias
+        } else if (this._slots.Has(slot)) {
+            oldFp := this._slots[slot]
+            oldDefault := (oldFp.vid != "" || oldFp.pid != "") ? (oldFp.transport " " oldFp.vid ":" oldFp.pid) : oldFp.transport
+            if (oldFp.alias != "" && oldFp.alias != oldDefault)
+                alias := oldFp.alias
+        }
         fp := {
             active: true,
             deviceName: info.deviceName,
@@ -240,17 +249,46 @@ class KeyboardSlotManager {
     }
 
     AddSlot() {
-        maxSlot := 0
-        for slot, _ in this._slots {
-            if (slot > maxSlot)
-                maxSlot := slot
-        }
-        newSlot := maxSlot + 1
+        newSlot := 1
+        while (this._slots.Has(newSlot))
+            newSlot += 1
         fp := { active: false, deviceName: "", vid: "", pid: "", transport: "", alias: "" }
         this._slots[newSlot] := fp
         this._SaveSlotCount()
         this._SaveSlotConfig(newSlot, fp)
         return newSlot
+    }
+
+    SwapSlots(slotA, slotB) {
+        if (slotA == slotB || !this._slots.Has(slotA) || !this._slots.Has(slotB))
+            return false
+        if (this._bindingSlot == slotA)
+            this._bindingSlot := slotB
+        else if (this._bindingSlot == slotB)
+            this._bindingSlot := slotA
+
+        tmp := this._slots[slotA]
+        this._slots[slotA] := this._slots[slotB]
+        this._slots[slotB] := tmp
+
+        this._SaveSlotConfig(slotA, this._slots[slotA])
+        this._SaveSlotConfig(slotB, this._slots[slotB])
+
+        if (this._ctx) {
+            for s in [slotA, slotB] {
+                fp := this._slots[s]
+                if (fp.active) {
+                    DllCall("KeyboardCore\KbdCore_SetSlot",
+                        "Ptr", this._ctx, "Int", s,
+                        "WStr", fp.deviceName, "WStr", fp.vid, "WStr", fp.pid,
+                        "WStr", fp.transport, "WStr", fp.alias, "Cdecl Int")
+                } else {
+                    DllCall("KeyboardCore\KbdCore_ClearSlot", "Ptr", this._ctx, "Int", s, "Cdecl Int")
+                }
+            }
+            DllCall("KeyboardCore\KbdCore_ClearHandles", "Ptr", this._ctx, "Cdecl")
+        }
+        return true
     }
 
     RemoveSlot(slot) {

@@ -1773,25 +1773,142 @@
         SetTimer(ObjBindMethod(this, "_RebuildKeyboardSlotList"), -1)
     }
 
+    _kbdDragSlot := 0
+    _kbdDragTargetIdx := 0
+
+    _KeyboardSlotEventY(state, ctrlName := "KbdSlotList") {
+        raw := ""
+        if (IsObject(state)) {
+            if (state.Has(ctrlName))
+                raw := state[ctrlName]
+            else if (state.Has("PreviewMouseMove"))
+                raw := state["PreviewMouseMove"]
+            else if (state.Has("PreviewMouseLeftButtonUp"))
+                raw := state["PreviewMouseLeftButtonUp"]
+            else if (state.Has("PreviewMouseLeftButtonDown"))
+                raw := state["PreviewMouseLeftButtonDown"]
+        }
+        if (!InStr(raw, ","))
+            return -1
+        parts := StrSplit(raw, ",")
+        return Number(parts[2])
+    }
+
+    OnKeyboardSlotDragStart(slot, state := "", *) {
+        mgr := KeyboardSlotManager.Instance()
+        slots := mgr.GetSlots()
+        idx := 0
+        for i, s in slots {
+            if (s == slot) {
+                idx := i
+                break
+            }
+        }
+        if (idx < 1)
+            return
+        this._kbdDragSlot := slot
+        this._kbdDragTargetIdx := idx
+        try this.ui.Update("KbdSlotRow_" slot, "Opacity", "0.55")
+    }
+
+    OnKeyboardSlotDragMove(state := "", *) {
+        if (this._kbdDragSlot < 1)
+            return
+        y := this._KeyboardSlotEventY(state)
+        if (y < 0)
+            return
+        slots := KeyboardSlotManager.Instance().GetSlots()
+        if (slots.Length < 1)
+            return
+        targetIdx := Floor(y / 44) + 1
+        if (targetIdx < 1)
+            targetIdx := 1
+        if (targetIdx > slots.Length)
+            targetIdx := slots.Length
+        if (targetIdx == this._kbdDragTargetIdx)
+            return
+        this._kbdDragTargetIdx := targetIdx
+        for i, s in slots {
+            if (s == this._kbdDragSlot)
+                continue
+            try this.ui.Update("KbdSlotRow_" s, "Opacity", (i == targetIdx) ? "0.7" : "1.0")
+        }
+    }
+
+    OnKeyboardSlotDragEnd(state := "", *) {
+        if (this._kbdDragSlot < 1)
+            return
+        srcSlot := this._kbdDragSlot
+        targetIdx := this._kbdDragTargetIdx
+        this._kbdDragSlot := 0
+        this._kbdDragTargetIdx := 0
+
+        slots := KeyboardSlotManager.Instance().GetSlots()
+        y := this._KeyboardSlotEventY(state)
+        if (y >= 0 && slots.Length > 0) {
+            targetIdx := Floor(y / 44) + 1
+            if (targetIdx < 1)
+                targetIdx := 1
+            if (targetIdx > slots.Length)
+                targetIdx := slots.Length
+        }
+
+        for _, s in slots
+            try this.ui.Update("KbdSlotRow_" s, "Opacity", "1.0")
+
+        if (targetIdx >= 1 && targetIdx <= slots.Length && slots[targetIdx] != srcSlot) {
+            KeyboardSlotManager.Instance().SwapSlots(srcSlot, slots[targetIdx])
+            this.MarkSettingDirty("BtnAddKbdSlot")
+            SetTimer(ObjBindMethod(this, "_RebuildKeyboardSlotList"), -1)
+        }
+    }
+
+    _BuildKeyboardSlotItemsXaml(iconFont := "") {
+        if (iconFont == "")
+            iconFont := "Segoe Fluent Icons, Segoe MDL2 Assets"
+        mgr := KeyboardSlotManager.Instance()
+        slots := mgr.GetSlots()
+        total := slots.Length
+        xaml := ""
+        for idx, slot in slots {
+            isActive := mgr.IsSlotActive(slot)
+            borderThickness := (idx < total) ? "0,0,0,1" : "0"
+            lbl := this._XmlEsc(GetLang("键盘") " " slot)
+            tipBind := this._XmlEsc(GetLang("绑定"))
+            tipClear := this._XmlEsc(GetLang("清除"))
+            tipRemove := this._XmlEsc(GetLang("移除"))
+            xaml .= '<Border Name="KbdSlotRow_' slot '" Height="44" BorderBrush="{DynamicResource InputStroke}" BorderThickness="' borderThickness '" Padding="8,0">'
+                . '<Grid VerticalAlignment="Center">'
+                . '<Grid.ColumnDefinitions>'
+                . '<ColumnDefinition Width="Auto"/>'
+                . '<ColumnDefinition Width="60"/>'
+                . '<ColumnDefinition Width="*"/>'
+                . '<ColumnDefinition Width="Auto"/>'
+                . '<ColumnDefinition Width="Auto"/>'
+                . '<ColumnDefinition Width="Auto"/>'
+                . '</Grid.ColumnDefinitions>'
+                . '<Border Grid.Column="0" Name="KbdSlotDrag_' slot '" Background="Transparent" Cursor="SizeNS" Width="22" Height="30" Margin="0,0,4,0" ToolTip="' lbl '">'
+                . '<TextBlock Text="&#xE76F;" FontFamily="' iconFont '" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TextSub}"/>'
+                . '</Border>'
+                . '<TextBlock Grid.Column="1" Text="' lbl '" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextMain}" Margin="0,0,6,0"/>'
+                . '<TextBox Grid.Column="2" Name="KbdSlotAlias_' slot '" Text="' this._XmlEsc(this._FormatKeyboardSlotText(slot)) '" ToolTip="' this._XmlEsc(this._GetKeyboardSlotTip(slot)) '" IsEnabled="' (isActive ? "True" : "False") '" Style="{StaticResource RmtSingleLineTextBox}" Height="30" MinHeight="30" VerticalContentAlignment="Center" FontSize="12" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1" Margin="0,0,6,0"/>'
+                . '<Button Grid.Column="3" Name="BtnBindKbdSlot_' slot '" Content="&#xE71B;" FontFamily="' iconFont '" FontSize="13" Width="30" Height="30" MinWidth="30" MinHeight="30" Padding="0" Margin="0,0,4,0" ToolTip="' tipBind '" AutomationProperties.Name="' tipBind '"/>'
+                . '<Button Grid.Column="4" Name="BtnClearKbdSlot_' slot '" Content="&#xE894;" FontFamily="' iconFont '" FontSize="13" Width="30" Height="30" MinWidth="30" MinHeight="30" Padding="0" Margin="0,0,4,0" ToolTip="' tipClear '" AutomationProperties.Name="' tipClear '"/>'
+                . '<Button Grid.Column="5" Name="BtnRemoveKbdSlot_' slot '" Content="&#xE74D;" FontFamily="' iconFont '" FontSize="13" Width="30" Height="30" MinWidth="30" MinHeight="30" Padding="0" ToolTip="' tipRemove '" AutomationProperties.Name="' tipRemove '"/>'
+                . '</Grid></Border>'
+        }
+        return xaml
+    }
+
     _RebuildKeyboardSlotList() {
         try this.ui.Update("KbdSlotList", "ClearItems", "")
         xaml := '<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">'
-        for slot in KeyboardSlotManager.Instance().GetSlots() {
-            isActive := KeyboardSlotManager.Instance().IsSlotActive(slot)
-            xaml .= '<Grid Margin="0,4,0,4">'
-                . '<Grid.ColumnDefinitions><ColumnDefinition Width="120"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
-                . '<TextBlock Text="' this._XmlEsc(GetLang("键盘") " " slot) '" VerticalAlignment="Center" Foreground="{DynamicResource TextMain}" Margin="0,0,8,0"/>'
-                . '<Grid Grid.Column="1"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>'
-                . '<TextBox Name="KbdSlotAlias_' slot '" Text="' this._XmlEsc(this._FormatKeyboardSlotText(slot)) '" ToolTip="' this._XmlEsc(this._GetKeyboardSlotTip(slot)) '" IsEnabled="' (isActive ? "True" : "False") '" Style="{StaticResource RmtSingleLineTextBox}" Height="32" MinHeight="32" VerticalContentAlignment="Center" FontSize="12" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1" Margin="0,0,8,0"/>'
-                . '<Button Grid.Column="1" Name="BtnBindKbdSlot_' slot '" Content="' this._XmlEsc(GetLang("绑定")) '" Padding="10,0" Margin="0,0,6,0"/>'
-                . '<Button Grid.Column="2" Name="BtnClearKbdSlot_' slot '" Content="' this._XmlEsc(GetLang("清除")) '" Padding="10,0" Margin="0,0,6,0"/>'
-                . '<Button Grid.Column="3" Name="BtnRemoveKbdSlot_' slot '" Content="' this._XmlEsc(GetLang("移除")) '" Padding="10,0"/>'
-                . '</Grid></Grid>'
-        }
-        xaml .= '</StackPanel>'
+            . this._BuildKeyboardSlotItemsXaml()
+            . '</StackPanel>'
         try this.ui.Update("KbdSlotList", "AddXamlItem", xaml)
         for slot in KeyboardSlotManager.Instance().GetSlots() {
             this._Bind("KbdSlotAlias_" slot, "LostFocus", ObjBindMethod(this, "OnKeyboardSlotAliasLostFocus", slot))
+            this._Bind("KbdSlotDrag_" slot, "PreviewMouseLeftButtonDown", ObjBindMethod(this, "OnKeyboardSlotDragStart", slot))
             this._Bind("BtnBindKbdSlot_" slot, "Click", ObjBindMethod(this, "OnBindKeyboardSlotClick", slot))
             this._Bind("BtnClearKbdSlot_" slot, "Click", ObjBindMethod(this, "OnClearKeyboardSlotClick", slot))
             this._Bind("BtnRemoveKbdSlot_" slot, "Click", ObjBindMethod(this, "OnRemoveKeyboardSlotClick", slot))
