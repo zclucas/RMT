@@ -14,6 +14,10 @@
         ; 去掉 ~ / $ 前缀后再比较（$ 用于防止 Send 再次触发自身热键）
         rawKey := key
         key := LTrim(key, "~$")
+        if (!this._sideMode && key = "^s") {
+            MacroEditGui.SaveHotkey(this)
+            return
+        }
         ; Alt+F4：引擎的 Closing 是 C# 侧异步上报、AHK 无法取消，必须在这里先拦下，
         ; 统一走与标题栏 X 相同的未保存确认。
         if (StrLower(key) == "!f4") {

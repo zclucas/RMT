@@ -22,6 +22,7 @@ internal sealed class RmtFirstFrame
     Action loadContent;
     bool positionReady;
     bool initialized, rendered, queued, finished, cloaked, layered, opacityFallback;
+    DispatcherTimer revealTimeout;
     int originalExStyle;
     double originalOpacity;
 
@@ -121,7 +122,16 @@ internal sealed class RmtFirstFrame
 
     public void CompleteInitialization()
     {
+        if (finished) return;
         initialized = true;
+        // 桌面登录期间可能没有 ContentRendered 或下一次 Rendering。
+        // 仅在指定窗口初值已回填后计时，正常揭盖和关闭都会撤销定时器。
+        if (revealTimeout == null && (true.Equals(window.Resources["RmtMainFirstFrame"])
+            || true.Equals(window.Resources["RmtRevealTimeout"])))
+        {
+            revealTimeout = new DispatcherTimer(TimeSpan.FromSeconds(1),
+                DispatcherPriority.Loaded, EnsureWindowRevealed, window.Dispatcher);
+        }
         QueueReveal();
     }
 
@@ -165,6 +175,14 @@ internal sealed class RmtFirstFrame
         }
         // Place and resize the concealed HWND before waiting for its final render.
         window.Dispatcher.BeginInvoke(new Action(PrepareReveal), revealPriority);
+    }
+
+    void EnsureWindowRevealed(object sender, EventArgs args)
+    {
+        revealTimeout.Stop();
+        if (finished || !positionReady || loadContent != null) return;
+        if (!queued) PrepareReveal();
+        Reveal();
     }
 
     void PrepareReveal()
@@ -228,6 +246,7 @@ internal sealed class RmtFirstFrame
     void Finish()
     {
         finished = true;
+        if (revealTimeout != null) revealTimeout.Stop();
         loadContent = null;
         Pending.Remove(window);
         CompositionTarget.Rendering -= OnRendering;

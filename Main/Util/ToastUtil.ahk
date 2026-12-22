@@ -64,15 +64,21 @@ class Toast {
             RmtNotifications.Add(msg, type)
         ; 不能在 XAML Click/SendMessage 回调里同步 CREATE_WINDOW：会嵌套死锁，
         ; _SendToEngine 超时后 KillDaemon，表现为点按钮闪退。
-        Toast._pending := { msg: msg, type: type, holdMs: holdMs, playSound: playSound, monitor: monitor }
-        SetTimer(ObjBindMethod(Toast, "_FlushPending"), -1)
+        job := { retries: 0, queuedAt: A_TickCount, msg: msg, type: type, holdMs: holdMs, playSound: playSound, monitor: monitor }
+        Toast._pending := job
+        SetTimer(ObjBindMethod(Toast, "_FlushPending", job), -1)
     }
 
-    static _FlushPending(*) {
-        job := Toast._pending
-        Toast._pending := ""
-        if (!IsObject(job))
+    static _FlushPending(job) {
+        if (Toast._pending != job)
             return
+        ; 预加载正在等待界面更新时，不插入同步的建窗探测。
+        if (IsSet(MyMainWin) && IsObject(MyMainWin) && MyMainWin.HasOwnProp("_preloadBusy")
+            && MyMainWin._preloadBusy && A_TickCount - job.queuedAt < 2000) {
+            SetTimer(ObjBindMethod(Toast, "_FlushPending", job), -100)
+            return
+        }
+        Toast._pending := ""
         if (job.type == "progress" && IsObject(Toast._inst) && Toast._inst.type == "progress"
             && !Toast._inst.closed && IsObject(Toast._inst.ui)) {
             Toast._inst.msg := job.msg
@@ -89,7 +95,22 @@ class Toast {
         }
         inst := Toast.Instance(job.msg, job.type, job.holdMs > 0 ? job.holdMs : Toast.HoldMs, job.playSound, job.monitor)
         Toast._inst := inst
-        inst.Start()
+        try inst.Start()
+        catch as e {
+            if (Toast._inst != inst)
+                return
+            Toast._inst := ""
+            if (e.What != "XAMLHost.EnsureDaemonHealthy")
+                throw e
+            if (IsObject(Toast._pending))
+                return
+            if (++job.retries > 2) {
+                RMTLogUi("气泡", e.Message, RMT_LV_WARN)
+                return
+            }
+            Toast._pending := job
+            SetTimer(ObjBindMethod(Toast, "_FlushPending", job), -250 * job.retries)
+        }
     }
 
     ; ── 单个提示实例 ──────────────────────────────────────────
@@ -128,31 +149,36 @@ class Toast {
             colors := IsObject(MainSoftData.ThemeColors) ? MainSoftData.ThemeColors : Map()
             switch this.type {
             case "success":
-                sc := AppThemeUtil.ResolveColor(colors, "Win_SuccessColor")
-                return ["✔ ", AppThemeUtil.WithAlpha(sc, "18"), AppThemeUtil.WithAlpha(sc, "90"), sc]
+                icon := "✔ ", key := "Win_SuccessColor"
             case "warning":
-                wc := AppThemeUtil.ResolveColor(colors, "Win_WarnColor")
-                return ["⚠ ", AppThemeUtil.WithAlpha(wc, "18"), AppThemeUtil.WithAlpha(wc, "90"), wc]
+                icon := "⚠ ", key := "Win_WarnColor"
             case "error":
-                ec := AppThemeUtil.ResolveColor(colors, "Win_ErrorColor")
-                return ["✖ ", AppThemeUtil.WithAlpha(ec, "18"), AppThemeUtil.WithAlpha(ec, "90"), ec]
-            default: ; info
-                return ["ℹ ", "", "", ""]   ; 空字符串 → 使用主题色
+                icon := "✖ ", key := "Win_ErrorColor"
+            default:
+                return ["ℹ ", AppThemeUtil.GetWheelColor("NormalFill", "#FFF0F7FF")
+                    , AppThemeUtil.GetWheelColor("NormalStroke", "#FF90CAF9")
+                    , AppThemeUtil.GetWheelColor("NormalText", "#CC1A365D")]
             }
+
+            ; 气泡是独立透明窗口，先在主题浮层底色上混合状态色，避免透出桌面。
+            status := AppThemeUtil.ResolveColor(colors, key)
+            surface := AppThemeUtil.ResolveColor(colors, "Win_ElevatedBg")
+            fill := AppThemeUtil.BlendRgb(surface, status, 0.09)
+            stroke := AppThemeUtil.BlendRgb(fill, status, 0.56)
+            ; 保留状态色的色相，只在对比度不足时逐步加深或提亮。
+            bg := Integer("0x" AppThemeUtil.ArgbToRgb6(fill))
+            target := AppThemeUtil._ContrastOn(bg, 0xFFFFFF) >= 4.5 ? "#FFFFFFFF" : "#FF000000"
+            loop 21 {
+                text := AppThemeUtil.BlendRgb(status, target, (A_Index - 1) / 20)
+                if (AppThemeUtil._ContrastOn(bg, Integer("0x" AppThemeUtil.ArgbToRgb6(text))) >= 4.5)
+                    break
+            }
+            return [icon, fill, stroke, text]
         }
 
         Start() {
             style := this._TypeStyle()
-            icon   := style[1]
-            fillOv := style[2]
-            strkOv := style[3]
-            textOv := style[4]
-
-            ; info 类型使用应用主题色，其他类型使用固定语义色
-            fill   := (fillOv != "") ? fillOv : AppThemeUtil.GetWheelColor("NormalFill",   "#FFF0F7FF")
-            stroke := (strkOv != "") ? strkOv : AppThemeUtil.GetWheelColor("NormalStroke", "#FF90CAF9")
-            text   := (textOv != "") ? textOv : AppThemeUtil.GetWheelColor("NormalText",   "#CC1A365D")
-
+            icon := style[1], fill := style[2], stroke := style[3], text := style[4]
             displayMsg := icon . this.msg
 
             win := XAML_Generator("Window")
@@ -192,9 +218,16 @@ class Toast {
                 ; 这样 WPF 用 ShowActivated=False 显示时不抢前台，关闭时桥接层也会把焦点还给 owner，
                 ; 彻底避免每次粘贴时主界面短暂盖过编辑器造成闪烁。
                 this.ui := XAMLHost(win.ToString(), "", this.monitor ? 0 : this.restoreHwnd)
+                this.ui.disposeOnClose := true
                 this.ui.skipFontScale := true
                 this.ui.Show()
             } catch as e {
+                if (e.What == "XAMLHost.EnsureDaemonHealthy") {
+                    ; 健康检查在 CREATE_WINDOW 前失败，没有 Closed 事件负责注销。
+                    XAMLHost._instances.Delete(this.ui.id)
+                    this.closed := true
+                    throw e
+                }
                 RMTLogUi("气泡", e.Message "`n" e.Stack, RMT_LV_ERROR)
                 this.ui := ""
                 this.closed := true

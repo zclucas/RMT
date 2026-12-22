@@ -498,7 +498,7 @@
         this._AddEditFoldBtn(leftTools, "BtnClear", Chr(0xE74D), GetLang("清空"), false, true)
 
         rightTools := toolRow.Add("StackPanel").Grid_Column(1).Orientation("Horizontal").VerticalAlignment("Center").Margin("0,0,8,0")
-        rightTools.Add("Button").Name("BtnOk").Content(GetLang("确定")).Style("{StaticResource RmtEditOkBtn}")
+        rightTools.Add("Button").Name("BtnOk").Content(GetLang("确定")).ToolTip(GetLang("确定") " (Ctrl+S)").Style("{StaticResource RmtEditOkBtn}")
             .Height(31).MinHeight(31).Padding("12,0")
 
         view := content.Add("Grid").Grid_Column(1).Grid_Row(1)

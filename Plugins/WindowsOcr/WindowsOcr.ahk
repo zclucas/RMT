@@ -4,56 +4,36 @@
 
 ; 将 Windows OCR 结果适配为 RMT 的行文本与四角坐标，不附带模型或 DLL。
 class WindowsOcr {
-    __New(root) {
+    __New(root, lang, languages) {
         this.root := root
-        WindowsOcr.Initialize()
-    }
-
-    static Initialize() {
-        try RmtWindowsOCRLibrary.Initialize()
-        catch as e
-            throw Error(GetLang("Windows OCR 不可用，请检查系统 OCR 语言组件。"), , e.Message)
-    }
-
-    static LanguageOptions() {
-        options := [GetLang("自动")]
-        try {
-            this.Initialize()
-            for tag in StrSplit(Trim(RmtWindowsOCRLibrary.GetAvailableLanguages(), "`r`n"), "`n", "`r")
-                if tag != ""
-                    options.Push(tag)
-        }
-        ; 保留已选语言，即使当前系统尚未安装，也不要静默改写配置。
-        if MainSoftData.WindowsOcrLanguage != "" {
-            found := false
-            for tag in options
-                if tag == MainSoftData.WindowsOcrLanguage
-                    found := true
-            if !found
-                options.Push(MainSoftData.WindowsOcrLanguage)
-        }
-        return options
-    }
-
-    Options() {
-        ; 留空 decoder 使用自动解码，避开上游指定 GUID 接口的 x86 按值传参问题。
-        lang := MainSoftData.WindowsOcrLanguage
+        ; 在创建时验证语言，允许调用方处理 WinRT 初始化失败。
         if lang == "" {
-            ; 优先系统用户语言；用户语言未装 OCR 时使用首个可用识别语言。
             try {
                 RmtWindowsOCRLibrary.LoadLanguage()
-                return {lang: "FirstFromAvailableLanguages", decoder: ""}
+                this.lang := "FirstFromAvailableLanguages"
+                return
+            } catch {
+                lang := languages[1]
             }
-            languages := Trim(RmtWindowsOCRLibrary.GetAvailableLanguages(), "`r`n")
-            if languages != ""
-                return {lang: StrSplit(languages, "`n", "`r")[1], decoder: ""}
-        } else {
-            for tag in StrSplit(RmtWindowsOCRLibrary.GetAvailableLanguages(), "`n", "`r")
-                if tag == lang
-                    return {lang: lang, decoder: ""}
         }
-        throw Error(GetLang("Windows OCR 不可用，请检查系统 OCR 语言组件。"), , lang)
+        RmtWindowsOCRLibrary.LoadLanguage(lang)
+        this.lang := lang
     }
+
+    static InstalledLanguages() {
+        languages := []
+        if VerCompare(A_OSVersion, "10.0.10240") < 0
+            return languages
+        try {
+            RmtWindowsOCRLibrary.Initialize()
+            for tag in StrSplit(RmtWindowsOCRLibrary.GetAvailableLanguages(), "`n", "`r")
+                if tag != ""
+                    languages.Push(tag)
+        }
+        return languages
+    }
+
+    Options() => {lang: this.lang, decoder: ""}
 
     Destroy() {
         ; WinRT 工厂与引擎由封装库持有，不持有截图或 RMT 原生模型资源。

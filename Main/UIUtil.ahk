@@ -173,32 +173,61 @@ OnOpen() {
 
     CfgWrite(false, SettingFile, SettingSection, "IsReload")
     ; HWND 回传时首帧仍可能被 DWM 遮住，等揭盖后再显示并激活，避免窗口留在其它应用后面。
-    SetTimer(ShowMainWindowAfterFirstFrame.Bind(MyMainWin.ui, A_TickCount + 30000), -1)
+    RequestMainWindowShow(MyMainWin.ui)
+}
+
+CancelMainWindowShow(ui) {
+    if (IsObject(ui) && ui.HasOwnProp("_showMainTick")) {
+        SetTimer(ui._showMainTick, 0)
+        ui.DeleteProp("_showMainTick")
+    }
+}
+
+RequestMainWindowShow(ui) {
+    CancelMainWindowShow(ui)
+    ui._showMainTick := ShowMainWindowAfterFirstFrame.Bind(ui, A_TickCount + 30000)
+    SetTimer(ui._showMainTick, -1)
 }
 
 ShowMainWindowAfterFirstFrame(ui, deadline) {
-    ; 等待首帧期间，另一个实例可能已经转发了 -min。
-    if (MainSoftData.IsMinStart || !IsObject(MyMainWin.ui) || MyMainWin.ui != ui || MyMainWin.closed)
+    ; -min、关闭到托盘和替换窗口都能取消旧请求。
+    if (!ui.HasOwnProp("_showMainTick"))
         return
-    hwnd := ui.wpfHwnd
-    if (!hwnd || !DllCall("user32\IsWindow", "Ptr", hwnd, "Int"))
-        return
-    cloaked := Buffer(4, 0)
-    pending := false
-    try pending := DllCall("dwmapi\DwmGetWindowAttribute", "Ptr", hwnd, "UInt", 14,
-        "Ptr", cloaked, "UInt", cloaked.Size, "Int") == 0 && NumGet(cloaked, 0, "UInt") != 0
-    if (pending) {
-        if (A_TickCount < deadline)
-            SetTimer(ShowMainWindowAfterFirstFrame.Bind(ui, deadline), -25)
-        else
-            RMTLogUi("主窗口", "等待首帧显示超时，保留托盘恢复入口。", RMT_LV_WARN)
+    tick := ui._showMainTick
+    if (MainSoftData.IsMinStart || MyMainWin.ui != ui || MyMainWin.closed) {
+        CancelMainWindowShow(ui)
         return
     }
-    ; 首次 Show 已由引擎完成；只在隐藏或最小化时恢复，避免重复登记任务栏按钮。
-    if (!DllCall("user32\IsWindowVisible", "Ptr", hwnd, "Int") || DllCall("user32\IsIconic", "Ptr", hwnd, "Int"))
-        MainSoftData.MyGui.Show()
-    else if (!WinActive("ahk_id " hwnd))
-        try WinActivate("ahk_id " hwnd)
+    hwnd := ui.wpfHwnd
+    if (!hwnd || !DllCall("user32\IsWindow", "Ptr", hwnd, "Int")) {
+        CancelMainWindowShow(ui)
+        MyMainWin.QueueWindowRecovery()
+        return
+    }
+    ; 登录高峰中界面进程可能暂时繁忙。只恢复有效主窗，不强制解除系统的虚拟桌面遮罩。
+    shown := false
+    if (!XamlWin._IsCloaked(hwnd)) {
+        if (!DllCall("user32\IsWindowVisible", "Ptr", hwnd, "Int") || DllCall("user32\IsIconic", "Ptr", hwnd, "Int")) {
+            ; ShowWindowAsync 成功仅代表请求已投递，确认真正可见后停止重试。
+            shown := MainSoftData.MyGui.Show() && DllCall("user32\IsWindowVisible", "Ptr", hwnd, "Int")
+                && !DllCall("user32\IsIconic", "Ptr", hwnd, "Int")
+        } else {
+            shown := true
+            if (!WinActive("ahk_id " hwnd))
+                try WinActivate("ahk_id " hwnd)
+        }
+    }
+    if (!ui.HasOwnProp("_showMainTick") || ui._showMainTick != tick)
+        return
+    if (!shown && A_TickCount < deadline) {
+        SetTimer(tick, -250)
+        return
+    }
+    CancelMainWindowShow(ui)
+    if (!shown)
+        RMTLogUi("主窗口", "等待主窗显示超时，保留托盘恢复入口。", RMT_LV_WARN)
+    else if (!DllCall("user32\MonitorFromWindow", "Ptr", hwnd, "UInt", 0, "Ptr"))
+        XamlWin.NudgeIfOff(ui)
 }
 
 ; 主窗口开始进入任务栏时才展示托盘，启动期间的状态刷新只换图标，不提前显示。
@@ -321,20 +350,23 @@ RefreshGui() {
         return
     }
 
-    ; 托盘在建窗前就可用；引擎还没回传句柄时 MyGui 仍是空对象，不能直接 Show。
-    if (!HasMethod(MainSoftData.MyGui, "Show")) {
+    ; 区分正在建窗和等待已超时。超时后即使有适配器，也可能从未收到 HWND。
+    if (RmtWinReadyTimerOn) {
         WaitMainWinReady(RefreshGuiWhenReady)
         return
     }
-    ; 建窗已恢复位置/尺寸，并由引擎按档位适配工作区；再次显示不能重放旧几何。
-    if (!MainSoftData.MyGui.Show())
-        return
-    RefreshListenVarGui()
+    RefreshGuiWhenReady()
 }
 
 RefreshGuiWhenReady() {
-    if (!MainSoftData.IsMinStart && HasMethod(MainSoftData.MyGui, "Show"))
-        RefreshGui()
+    if (MainSoftData.IsMinStart)
+        return
+    if (!MainWinHwndReady() || !HasMethod(MainSoftData.MyGui, "Show") || MainSoftData.MyGui.ui != MyMainWin.ui) {
+        MyMainWin.QueueWindowRecovery()
+        return
+    }
+    RequestMainWindowShow(MyMainWin.ui)
+    RefreshListenVarGui()
 }
 
 RefreshListenVarGui(isForce := false) {
@@ -1838,6 +1870,16 @@ class RmtFormLabel extends XAMLElement {
             0xE023, "M15,12 A6.5,6.5 0 1 1 2,12 A6.5,6.5 0 1 1 15,12 M22,12 A6.5,6.5 0 1 1 9,12 A6.5,6.5 0 1 1 22,12",
             0xE001, "M5,3 H19 L23,9 H1 Z M3,13 H21 M3,17 H21 M3,21 H21",
             0xE002, "M8,8 L12,2 L16,8 Z M2,16 A4,4 0 1 0 10,16 A4,4 0 1 0 2,16 M16,12 H22 V20 H16 Z",
+            0xE050, "M4 8V4h16v4M12 4v16M8 20h8", ; 标题
+            0xE051, "M4 5h16M4 10h16M4 15h16M4 20h10", ; 问题描述|需求描述
+            0xE052, "M20 11L11 20a6 6 0 0 1-8-9l9-9a4 4 0 0 1 6 6L9 17a2 2 0 0 1-3-3l8-8", ; 附件
+            0xE053, "M3 6h5m4 0h9M8 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0M3 17h10m4 0h4m-8 0a2 2 0 1 0 4 0 2 2 0 1 0-4 0", ; 附上当前配置
+            0xE054, "M10 4a2.3 2.3 0 0 1 4 0l8 14q1 3-2 3H4q-3 0-2-3zM12 9v5m0 3v.2", ; 报错与诊断
+            0xE055, "M6 11a6 6 0 0 1 12 0v4a6 6 0 0 1-12 0zM8 6L5 3m11 3 3-3M6 10h12M12 14v7M3 7l3 3M2 14h4M3 20l3-3M21 7l-3 3M22 14h-4M21 20l-3-3", ; Bug 反馈
+            0xE056, "M9 17c0-4-4-4-4-9a7 7 0 0 1 14 0c0 5-4 5-4 9zM10 21h4", ; 需求建议
+            0xE057, "M4 3h16v18H4zM8 8h8M8 12h8M8 16h4", ; 插入模板
+            0xE058, "M7 18H6a5 5 0 0 1-1-10 7 7 0 0 1 14 1 4.5 4.5 0 0 1-1 9h-1M12 21V10m-4 4 4-4 4 4", ; 选择附件
+            0xE059, "M3 3l19 9-19 9 3-9zM6 12h9", ; 提交反馈
             0xE003, "M12,2 L22,7 V17 L12,22 L2,17 V7 Z M2,7 L12,12 L22,7 M12,12 V22",
             0xE004, "M13,2 L3,14 H11 L10,22 L21,10 H13 Z",
             0xE005, "F1 M5.5 2.25C6.61933 2.25 7.56613 2.98584 7.88477 4H16.75L16.9688 4.00586C19.2143 4.11972 21 5.97616 21 8.25C21 10.5972 19.0972 12.5 16.75 12.5H7.25C5.73122 12.5 4.5 13.7312 4.5 15.25C4.5 16.7688 5.73122 18 7.25 18H16.1152C16.4339 16.9858 17.3807 16.25 18.5 16.25C19.8807 16.25 21 17.3693 21 18.75C21 20.1307 19.8807 21.25 18.5 21.25C17.3807 21.25 16.4339 20.5142 16.1152 19.5H7.25C4.90279 19.5 3 17.5972 3 15.25C3 12.9028 4.90279 11 7.25 11H16.75C18.2688 11 19.5 9.76878 19.5 8.25C19.5 6.82618 18.4179 5.65553 17.0312 5.51465L16.75 5.5H7.88477C7.56613 6.51416 6.61933 7.25 5.5 7.25C4.11929 7.25 3 6.13071 3 4.75C3 3.36929 4.11929 2.25 5.5 2.25Z",
@@ -1887,10 +1929,12 @@ class RmtFormLabel extends XAMLElement {
                 .SetMarkup("Width", "{Binding Tag, RelativeSource={RelativeSource Self}}")
                 .SetMarkup("Height", "{Binding Tag, RelativeSource={RelativeSource Self}}")
             path := canvas.Add("Path").Data(spec.data).Tag("RmtFormGlyph:" glyph)
+            if (glyph = 0xE054)
+                view.TextElement_Foreground("#BB741D")
             if (spec.filled)
                 path.SetMarkup("Fill", "{Binding (TextElement.Foreground), RelativeSource={RelativeSource Self}}")
             else
-                path.Fill("Transparent").StrokeThickness(2)
+                path.Fill("Transparent").StrokeThickness(glyph >= 0xE050 && glyph <= 0xE059 ? 1.7 : 2)
                     .StrokeStartLineCap("Round").StrokeEndLineCap("Round").StrokeLineJoin("Round")
                     .SetMarkup("Stroke", "{Binding (TextElement.Foreground), RelativeSource={RelativeSource Self}}")
             return view
@@ -1994,6 +2038,16 @@ class RmtFormLabel extends XAMLElement {
             [0xE945, "替换"], ; LightningBolt
             [0xE8EF, "运算符|数值处理"], ; Calculator
             [0xE8AB, "选项|重名处理"], ; Switch：通用策略选择
+            [0xE050, "标题"],
+            [0xE051, "问题描述|需求描述"],
+            [0xE052, "附件"],
+            [0xE053, "附上当前配置"],
+            [0xE054, "报错与诊断"],
+            [0xE055, "Bug 反馈"],
+            [0xE056, "需求建议"],
+            [0xE057, "插入模板"],
+            [0xE058, "选择附件"],
+            [0xE059, "提交反馈"],
             [0xE713, "输入方式设置"], ; Settings：只用于设置本身
             [0xE73A, "勾选"], ; CheckboxComposite
             [0xE71E, "界面缩放"], ; Zoom
@@ -2055,7 +2109,7 @@ class RmtFormLabel extends XAMLElement {
             [0xEF60, "区块说明|判断问题|文本|原文|译文|原始文本|修改文本|内容|Body|正文内容|写入文本|分割文本|拼接内容|替换文本|输入内容|输出内容|输入|输出文本|源文本内容|提取文本|提取内容1|提取内容2|提取内容3|提取内容4|提取内容5|提取内容6|文本提取"], ; TextEdit
             [0xE943, "JS 脚本|JS|脚本|正则表达式|表达式|运算表达式"], ; Code
             [0xF2B7, "编码|输入编码|输出编码|目标语言|自定义语言|识别语言|语言|错误编码"], ; LocaleLanguage
-            [0xE8AC, "名称|图片名|标题|窗口标题|新标题|表名|配置名称|文本名称"], ; Rename
+            [0xE8AC, "名称|图片名|窗口标题|新标题|表名|配置名称|文本名称"], ; Rename
             [0xE767, "提示音|音量|声音|音频|音频类型|语音文本"], ; Volume
             [0xE768, "播放|播放方式|宏|指令|循环体|分支指令|开始|结束|运行|播放/继续"], ; Play
             [0xE721, "关键词|后缀筛选|文件筛选|文件名查找|匹配文字|查找文本|查找|搜索|搜索目标"], ; Search

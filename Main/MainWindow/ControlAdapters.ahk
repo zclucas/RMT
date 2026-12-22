@@ -150,13 +150,15 @@ class GuiAdapter {
             }
         }
         ; 恢复最小化状态；显示本身不等待另一个进程的窗口过程。
-        DllCall("user32\ShowWindowAsync", "Ptr", hwnd, "Int", DllCall("user32\IsIconic", "Ptr", hwnd) ? 9 : 5)
+        if (!DllCall("user32\ShowWindowAsync", "Ptr", hwnd, "Int", DllCall("user32\IsIconic", "Ptr", hwnd) ? 9 : 5, "Int"))
+            return false
         ; 与原生 Gui.Show 语义一致：显示即激活（托盘「显示窗口」/最小化启动恢复都走这里）
         try WinActivate(hwnd)
         return true
     }
     Hide() {
         ; 隐藏主窗口时保留独立调试浮窗，方便在目标应用上测试。
+        CancelMainWindowShow(this.ui)
         WinHide(this.ui.wpfHwnd)
     }
     Opt(opt) {

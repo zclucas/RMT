@@ -21,7 +21,7 @@ class FeedbackGui {
         this._errorSent := ""
         this._disc := ""
         this._upIdx := 0             ; 正在上传第几张（1 起）
-        this._pending := ""          ; upload | post
+        this._pending := ""          ; preview | prepare | upload | post
         this._pendingSince := 0
         this._pollFn := 0
         this._loginTick := ""
@@ -32,11 +32,12 @@ class FeedbackGui {
         this._titleSent := ""
         this._versionTagSent := ""
         this._bodySent := ""
-        this._titleRetried := 0
         this._prefillError := ""
-        this._autoTpl := ""          ; 上一次自动写进描述框的骨架，用于判断用户是否动过
-        this._done := false          ; 提交成功后锁定表单，关闭时无需确认
-        this._diagnostics := FeedbackDiagnostics.Capture()
+        this._drafts := Map("bug", {title: "", body: "", files: [], config: true}
+            , "idea", {title: "", body: "", files: [], config: false})
+        this._removeSlots := 0
+        this._done := false          ; 显示提交结果时锁定表单
+        this._diagnostics := {environment: FeedbackDiagnostics.Environment(), steps: ""}
     }
 
     static ShowGui(kind := "bug", prefillError := "", diagnostics := unset) {
@@ -49,38 +50,43 @@ class FeedbackGui {
                 try oldInst.ui.Update("Window", "Visibility", "Visible")
                 try WinActivate("ahk_id " hwnd)
                 if (oldInst._pending != "")
-                    return
+                    return false
+                if (kind = "bug") {
+                    oldInst._resumeSubmit := false
+                    oldInst._prefillError := prefillError
+                    oldInst._diagnostics := IsSet(diagnostics) ? diagnostics : {environment: FeedbackDiagnostics.Environment(), steps: ""}
+                    oldInst.ui.Update("FeedbackEnvironmentTitle", "Text", oldInst._EnvPreview())
+                    oldInst.ui.Update("Window", "Title", GetLang("提交反馈") "  " oldInst._EnvPreview())
+                    oldInst.ui.Update("DiagnosticsPanel", "IsExpanded", "True")
+                }
                 if (kind != "")
                     oldInst._SetKind(kind)
-                if (IsSet(diagnostics)) {
-                    oldInst._diagnostics := diagnostics
-                    try oldInst.ui.Update("FeedbackEnvironmentTitle", "Text", oldInst._EnvPreview())
-                    try oldInst.ui.Update("Window", "Title", GetLang("提交反馈") "  " oldInst._EnvPreview())
-                    try oldInst.ui.Update("RecentOperations", "Text", FeedbackDiagnostics.Report(diagnostics))
-                }
-                if (prefillError != "")
-                    try oldInst.ui.Update("ErrorInput", "Text", prefillError)
-                return
+                return true
             }
             try {
                 if (!oldInst.closed && IsObject(oldInst.ui))
                     oldInst.Close()
             }
-            FeedbackGui.instances.Delete(key)
+            if (FeedbackGui.instances.Has(key))
+                FeedbackGui.instances.Delete(key)
         }
 
         XAMLHost.EnsureDaemonHealthy()
         if (FeedbackGui._opening)
-            return
+            return false
         FeedbackGui._opening := true
         try {
             inst := FeedbackGui()
             inst._kind := (kind = "idea") ? "idea" : "bug"
             inst._prefillError := prefillError
+            inst._includeCurrentConfig := inst._kind = "bug"
             if (IsSet(diagnostics))
                 inst._diagnostics := diagnostics
             inst._BuildAndShow()
+            if (inst.closed)
+                return false
             FeedbackGui.instances[key] := inst
+            return true
         } finally {
             FeedbackGui._opening := false
         }
@@ -98,7 +104,7 @@ class FeedbackGui {
         main := XAML_Generator("Grid").Name("FeedbackDropTarget")
             .Background("{DynamicResource BgColor}").TextElement_FontSize(XAMLHost.FontSize())
         main.Rows(titleHeight, "*")
-        chrome := XAMLHost.AddTitleBar(main, title, titleHeight)
+        chrome := XAMLHost.AddTitleBar(main, title, titleHeight, "BtnClosePanel", "", GetMacroUiIconPath("idle"))
         ; 环境信息放入拖动区，保留通用标题栏右侧按钮。
         titleContent := chrome.Drag._Children.RemoveAt(1)
         titleRow := chrome.Drag.Add("Grid").Cols("Auto", "*")
@@ -110,88 +116,126 @@ class FeedbackGui {
             .TextTrimming("CharacterEllipsis").IsHitTestVisible("False")
 
         body := main.Add("Border").Grid_Row(1).Background("{DynamicResource BgColor}")
-        root := body.Add("Grid").Margin("16, 12, 16, 14")
-        ; 正文框吃满剩余高度（固定窗口高度下 "*" 可靠），底部只留一行动作，不会浮出空白
+        root := body.Add("Grid").Margin("22,0,22,0")
         root.Rows("Auto", "Auto", "Auto", "Auto", "*", "Auto", "Auto", "Auto")
+        nav := root.Add("Grid").Cols("Auto", "Auto", "*").Margin("0,0,0,12")
+        nav.Add("Border").Grid_ColumnSpan(3).BorderBrush("{DynamicResource ControlBorder}").BorderThickness("0,0,0,1")
+        for i, spec in [["KindBug", "Bug 反馈"], ["KindIdea", "需求建议"]] {
+            tab := nav.Add("Grid").Grid_Column(i-1).Margin("0,0,18,0")
+            row := tab.Add("Button").Name(spec[1]).Height(46).Padding("4,0").Cursor("Hand")
+                .Background("Transparent").BorderThickness("0").Add("StackPanel").Orientation("Horizontal")
+            this._Icon(row, spec[2], 21)
+            row.Add("TextBlock").Text(GetLang(spec[2])).FontWeight("SemiBold").VerticalAlignment("Center")
+            tab.Add("Border").Name(spec[1] "Line").Height(3).VerticalAlignment("Bottom")
+                .Background("{DynamicResource Accent}").IsHitTestVisible("False")
+        }
+        login := nav.Add("Button").Name("LoginBtn").Grid_Column(2).HorizontalAlignment("Right").Height(30)
+            .Background("Transparent").BorderThickness("0").Cursor("Hand").FontSize(13)
 
-        ; 类型：两个按钮当单选，选中态用 Action 配色
-        kindRow := root.Add("StackPanel").Grid_Row(0).Orientation("Horizontal").Margin("0,0,0,14")
-        this._AddBtn(kindRow, "KindBug", GetLang("Bug 反馈"), 92).Margin("0,0,6,0")
-        this._AddBtn(kindRow, "KindIdea", GetLang("功能建议"), 92)
+        state := login.Add("StackPanel").Orientation("Horizontal")
+        state.Add("Ellipse").Name("LoginDot").Width(7).Height(7).VerticalAlignment("Center").Margin("0,0,7,0")
+        state.Add("TextBlock").Name("LoginLabel").VerticalAlignment("Center")
 
-        CmdEditorForm.Label(root, "标题").Name("TitleInputLabel").Grid_Row(1).ToolTip(GetLang("一句话说清问题，至少 4 个字；不要和已有帖子重名"))
-            .Foreground("{DynamicResource TextSub}").FontSize(12).Margin("2,0,0,5")
-        root.Add("TextBox").Name("TitleInput").Grid_Row(2).Height(28).MinHeight(28).Margin("0,0,0,12")
-            .Style("{StaticResource RmtSingleLineTextBox}")
-            .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
-            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
-            .VerticalContentAlignment("Center")
+        head := root.Add("Grid").Grid_Row(1).Margin("0,0,0,6")
+        CmdEditorForm.Label(head, "标题").Width("Auto").HorizontalAlignment("Left").FontWeight("SemiBold")
+            .ToolTip(GetLang("一句话说清问题，至少 4 个字；不要和已有帖子重名"))
+        this._Hint(head, Format(GetLang("至少 {1} 个字"), 4))
+        titleBox := root.Add("Grid").Grid_Row(2).Margin("0,0,0,13")
+        titleBox.Add("TextBox").Name("TitleInput").Height(36).Style("{StaticResource RmtSingleLineTextBox}")
+        this._Placeholder(titleBox, "Title", "10,0,10,0").VerticalAlignment("Center")
 
-        descriptionRow := root.Add("Grid").Grid_Row(3).Margin("2,0,0,5")
-        descriptionRow.Cols("Auto", "*")
-        CmdEditorForm.Label(descriptionRow, "描述").Grid_Column(0)
-            .Foreground("{DynamicResource TextSub}").FontSize(12).VerticalAlignment("Center")
-        descriptionRow.Add("TextBlock").Grid_Column(1).Text(GetLang("支持 Markdown，Ctrl+V 添加图片附件"))
-            .Foreground("{DynamicResource TextSub}").FontSize(11).VerticalAlignment("Center")
-            .TextAlignment("Right").TextWrapping("Wrap").Margin("10,0,0,0")
-        root.Add("TextBox").Name("BodyInput").Grid_Row(4)
-            .TextWrapping("Wrap").AcceptsReturn("True").VerticalScrollBarVisibility("Auto")
-            .VerticalContentAlignment("Top")
-            .Foreground("{DynamicResource TextMain}").Background("{DynamicResource InputBg}")
-            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
+        head := root.Add("Grid").Grid_Row(3).Margin("0,0,0,6")
+        for spec in [["BugLabel", "问题描述"], ["IdeaLabel", "需求描述"]]
+            CmdEditorForm.Label(head, spec[2]).Name(spec[1]).Width("Auto").HorizontalAlignment("Left").FontWeight("SemiBold")
+        this._Hint(head, Format(GetLang("至少 {1} 个字"), 10)).Name("CountHint")
+        editor := root.Add("Grid").Grid_Row(4)
+        editor.Add("TextBox").Name("BodyInput").Style("{StaticResource RmtMultiLineTextBox}")
+        this._Placeholder(editor, "Body", "11,8,12,0").VerticalAlignment("Top")
+        tools := root.Add("Grid").Grid_Row(5).Margin("0,2,0,8").Cols("Auto", "*")
+        insert := tools.Add("Button").Name("InsertTemplate").HorizontalAlignment("Left")
+            .Height(28).Cursor("Hand").Foreground("{DynamicResource TextLink}").Background("Transparent").BorderThickness("0")
+        row := insert.Add("StackPanel").Orientation("Horizontal")
+        this._Icon(row, "插入模板", 16)
+        row.Add("TextBlock").Text(GetLang("插入模板")).VerticalAlignment("Center")
+        this._Hint(tools, GetLang("支持 Markdown")).Grid_Column(1).TextWrapping("Wrap").TextAlignment("Right")
 
-        bugPanel := root.Add("StackPanel").Name("BugPanel").Grid_Row(5).Margin("0,10,0,0")
-        CmdEditorForm.Label(bugPanel, "报错信息")
-            .Foreground("{DynamicResource TextSub}").FontSize(12).Margin("2,0,0,5")
-        bugPanel.Add("TextBox").Name("ErrorInput").Height(76)
-            .TextWrapping("Wrap").AcceptsReturn("True").VerticalScrollBarVisibility("Auto")
-            .VerticalContentAlignment("Top")
-            .Foreground("{DynamicResource TextMain}").Background("{DynamicResource InputBg}")
-            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
+        details := root.Add("StackPanel").Grid_Row(6)
+        head := details.Add("Grid").Margin("0,0,0,5")
+        CmdEditorForm.Label(head, "附件").Width("Auto").HorizontalAlignment("Left").FontWeight("SemiBold")
+        this._Hint(head, GetLang("可选"))
+        drop := details.Add("Button").Name("AddAttachments").Height(54).Cursor("Hand")
+            .BorderBrush("{DynamicResource Accent}").Background("{DynamicResource InputBg}")
+            .SetProp("AutomationProperties.Name", GetLang("选择附件")).Add("StackPanel").Orientation("Horizontal")
+        this._Icon(drop, "选择附件", 26).TextElement_Foreground("{DynamicResource TextLink}")
+        captions := drop.Add("StackPanel")
+        captions.Add("TextBlock").Text(GetLang("选择文件，或拖到此处")).Foreground("{DynamicResource TextLink}")
+        this._Hint(captions, GetLang("可添加截图、.rmt 配置等文件")).HorizontalAlignment("Left")
+        details.Add("ScrollViewer").Name("FileScroll").MaxHeight(54).VerticalScrollBarVisibility("Auto")
+            .Visibility("Collapsed").Add("WrapPanel").Name("AttachmentList")
+        group := details.Add("Border").Margin("0,12,0,0").CornerRadius(7).BorderThickness("1")
+            .BorderBrush("{DynamicResource ControlBorder}").Background("{DynamicResource ControlBg}").Add("StackPanel")
+        ; 诊断与配置共用外框，展开时只在配置行上方保留分隔线。
+        group.InjectResources('
+        (
+            <ControlTemplate x:Key="FeedbackDiagnosticsTemplate" TargetType="Expander">
+                <StackPanel>
+                    <ToggleButton Content="{TemplateBinding Header}" Cursor="Hand"
+                        IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                        <ToggleButton.Template>
+                            <ControlTemplate TargetType="ToggleButton">
+                                <Grid Background="Transparent">
+                                    <ContentPresenter VerticalAlignment="Center"/>
+                                    <Path x:Name="Chevron" Data="M0,0 L5,5 L10,0" Stroke="{DynamicResource TextSub}"
+                                        StrokeThickness="1.5" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                                </Grid>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsChecked" Value="True">
+                                        <Setter TargetName="Chevron" Property="Data" Value="M0,5 L5,0 L10,5"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </ToggleButton.Template>
+                    </ToggleButton>
+                    <ContentPresenter x:Name="Report" Visibility="Collapsed" Margin="12,0,12,8"/>
+                    <Border Height="1" Background="{DynamicResource ControlBorder}"/>
+                </StackPanel>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsExpanded" Value="True">
+                        <Setter TargetName="Report" Property="Visibility" Value="Visible"/>
+                    </Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate>
+            <ControlTemplate x:Key="FeedbackReportTemplate" TargetType="TextBox">
+                <ScrollViewer x:Name="PART_ContentHost" Background="Transparent"/>
+            </ControlTemplate>
+        )')
+        panel := group.Add("Expander").Name("DiagnosticsPanel").IsExpanded("True")
+            .Visibility("Collapsed").Template("{StaticResource FeedbackDiagnosticsTemplate}")
+        header := panel.Add("Expander.Header").Add("StackPanel").Orientation("Horizontal").Margin("12,8,36,8")
+        CmdEditorForm.Label(header, "报错与诊断").Width("Auto").FontWeight("SemiBold")
+        this._Hint(header, GetLang("已自动附带，只读")).Margin("12,0,0,0")
+        panel.Add("TextBox").Name("DiagnosticText").Style("{StaticResource RmtMultiLineTextBox}")
+            .Template("{StaticResource FeedbackReportTemplate}").Padding("0").IsReadOnly("True").MaxHeight(96).FontSize(13)
+        config := group.Add("Grid").Cols("Auto","*","Auto").Margin("12,9")
+        CmdEditorForm.Label(config, "附上当前配置").Width("Auto")
+        this._Hint(config, GetLang("请先检查是否包含敏感信息")).Grid_Column(1).Margin("8,0")
+            .HorizontalAlignment("Left").TextWrapping("Wrap")
+        config.Add("CheckBox").Name("AttachCurrentConfig").Grid_Column(2).Style("{StaticResource ToggleSwitch}")
+            .SetProp("AutomationProperties.Name", GetLang("附上当前配置")).IsChecked(this._includeCurrentConfig ? "True" : "False")
 
-        details := root.Add("StackPanel").Grid_Row(6).Margin("0,10,0,0")
-        details.Add("TextBlock").Text(GetLang("请附上相关截图或者.rmt配置文件"))
-            .Foreground("{DynamicResource TextSub}").FontSize(12).Margin("2,0,0,5")
-        attachRow := details.Add("Grid")
-        attachRow.Cols("Auto", "*", "Auto")
-        attachment := this._AddBtn(attachRow, "AddAttachments", "", 30)
-            .Grid_Column(0)
-            .ToolTip(GetLang("点击选择多个附件，或将文件拖入反馈窗口"))
-            .SetProp("AutomationProperties.Name", GetLang("附件"))
-        ; 矢量回形针避免字体 ClearType 在细边缘产生彩色晕边。
-        attachment.Add("Path").Name("AttachmentGlyph").Width(12).Height(17).Stretch("Uniform")
-            .Data("M10,4 V12 A4,4 0 0 1 2,12 V4 A3,3 0 0 1 8,4 V12 A2,2 0 0 1 4,12 V5")
-            .Stroke("{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}")
-            .StrokeThickness(1.2).StrokeStartLineCap("Round").StrokeEndLineCap("Round")
-            .HorizontalAlignment("Center").VerticalAlignment("Center")
-        attachRow.Add("ComboBox").Name("AttachmentList").Grid_Column(1).Margin("8,0,8,0")
-        this._AddBtn(attachRow, "RemoveAttachment", GetLang("移除"), 66).Grid_Column(2).IsEnabled("False")
-        details.Add("CheckBox").Name("AttachCurrentConfig").Content(GetLang("附上当前配置文件"))
-            .IsChecked("True").Foreground("{DynamicResource TextMain}").Margin("2,8,0,0")
-        steps := details.Add("Expander").Name("DiagnosticsPanel").Header(GetLang("指令诊断（随反馈附带）")).Margin("2,6,0,0")
-            .Visibility(this._kind == "bug" ? "Visible" : "Collapsed")
-        steps.Add("ScrollViewer").MaxHeight(100).VerticalScrollBarVisibility("Auto")
-            .Add("TextBlock").Name("RecentOperations").Text(FeedbackDiagnostics.Report(this._diagnostics))
-            .Foreground("{DynamicResource TextSub}").FontSize(12).TextWrapping("Wrap")
-
-        ; 底栏：左边状态、右边动作，一行收住
-        bar := root.Add("Grid").Grid_Row(7).Margin("0,12,0,0")
-        bar.Cols("*", "Auto")
-        bar.Add("TextBlock").Name("StatusText").Grid_Column(0).Margin("2,0,12,0")
-            .Text("").Foreground("{DynamicResource TextSub}").FontSize(12)
-            .TextWrapping("Wrap").VerticalAlignment("Center").MaxHeight("42")
-        btnRow := bar.Add("StackPanel").Grid_Column(1).Orientation("Horizontal").VerticalAlignment("Center")
-        this._AddBtn(btnRow, "LoginBtn", GetLang("登录论坛"), 84).Margin("0,0,14,0")
-        this._AddBtn(btnRow, "CancelBtn", GetLang("取消"), 70).Margin("0,0,8,0")
-        this._AddBtn(btnRow, "SubmitBtn", GetLang("提交反馈"), 92, true)
+        bar := root.Add("Grid").Grid_Row(7).Margin("0,12,0,13").Cols("*", "Auto", "Auto")
+        this._Hint(bar, GetLang("反馈将公开发布到 RMT 论坛")).Name("StatusText").HorizontalAlignment("Left")
+            .TextWrapping("Wrap").MaxHeight(42).Margin("0,0,8,0")
+        this._AddBtn(bar, "CancelBtn", GetLang("取消"), 86).Grid_Column(1).Margin("0,0,8,0")
+        this._AddBtn(bar, "SubmitBtn", GetLang("提交反馈"), 122, true).Grid_Column(2)
 
         refWin := XamlWin.ActiveOwner()
-        posAttr := XamlWin.PosAttr(610, 700, refWin)
+        posAttr := XamlWin.PosAttr(704, 700, refWin)
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", "")
         ; 固定高度：引擎按 SizeToContent 算高会少一截，底部按钮会被裁掉
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' EscapeXamlXml(title "  " this._EnvPreview()) '" ShowInTaskbar="True"' posAttr ' Width="634" Height="700"')
+        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' EscapeXamlXml(title "  " this._EnvPreview()) '" ShowInTaskbar="True"' posAttr ' Width="704" Height="700" MinWidth="600" MinHeight="650"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'CornerRadius="{DynamicResource WindowRadius}"', 'CornerRadius="{DynamicResource PanelRadius}"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '<CornerRadius x:Key="PanelRadius">8</CornerRadius>')
@@ -202,10 +246,9 @@ class FeedbackGui {
         this.ui.OnEvent("KindBug", "Click", ObjBindMethod(this, "OnKindClick", "bug"))
         this.ui.OnEvent("KindIdea", "Click", ObjBindMethod(this, "OnKindClick", "idea"))
         this.ui.OnEvent("AddAttachments", "Click", ObjBindMethod(this, "OnAddAttachments"))
-        this.ui.OnEvent("RemoveAttachment", "Click", ObjBindMethod(this, "OnRemoveAttachment"))
-        this.ui.OnEvent("AttachCurrentConfig", "Checked", (*) => this._includeCurrentConfig := true)
-        this.ui.OnEvent("AttachCurrentConfig", "Unchecked", (*) => this._includeCurrentConfig := false)
-        this.ui.OnEvent("BodyInput", "PreviewKeyDown:V", ObjBindMethod(this, "OnBodyPasteKey"))
+        this.ui.OnEvent("InsertTemplate", "Click", ObjBindMethod(this, "_InsertTemplate"))
+        this.ui.OnEvent("BodyInput", "TextChanged", ObjBindMethod(this, "_UpdateCount"))
+        this.ui.OnEvent("FeedbackDropTarget", "PreviewKeyDown:V", ObjBindMethod(this, "OnBodyPasteKey"))
         this.ui.OnEvent("FeedbackDropTarget", "FileDrop", ObjBindMethod(this, "OnAttachmentDrop"))
         this.ui.OnEvent("SubmitBtn", "Click", ObjBindMethod(this, "OnSubmit"))
         this.ui.OnEvent("LoginBtn", "Click", ObjBindMethod(this, "OnLoginClick"))
@@ -221,18 +264,39 @@ class FeedbackGui {
             XamlWin.NudgeIfOff(this.ui, refWin)
     }
 
+    _Icon(parent, label, size) {
+        return RmtFormLabel._AddGlyph(parent, RmtFormLabel.GlyphFor(label), size)
+            .VerticalAlignment("Center").Margin("0,0,7,0")
+    }
+
+    _Hint(parent, text) {
+        return parent.Add("TextBlock").Text(text).FontSize(12).Foreground("{DynamicResource TextSub}")
+            .HorizontalAlignment("Right").VerticalAlignment("Center")
+    }
+
+    _Placeholder(parent, field, margin) {
+        hint := parent.Add("TextBlock").Name(field "Hint").Margin(margin).IsHitTestVisible("False")
+            .TextWrapping("Wrap").Foreground("{DynamicResource TextSub}").Opacity(0.8)
+        style := hint.Add("TextBlock.Style").Add("Style").TargetType("TextBlock")
+        style.Add("Setter").Property("Visibility").Value("Collapsed")
+        style.Add("Style.Triggers").Add("DataTrigger").Binding("{Binding Text, ElementName=" field "Input}").Value("")
+            .Add("Setter").Property("Visibility").Value("Visible")
+        return hint
+    }
+
     _AddBtn(parent, name, content, width, primary := false) {
         btn := parent.Add("Button").Name(name)
-            .FontSize(12).Cursor("Hand").Width(width).Height(28)
+            .FontSize(13).Cursor("Hand").MinWidth(width).Height(34)
             .BorderThickness("1")
-        if (content != "")
-            btn.Content(content)
         if (primary) {
+            row := btn.Add("StackPanel").Orientation("Horizontal")
+            this._Icon(row, "提交反馈", 18)
+            row.Add("TextBlock").Name("SubmitLabel").Text(content).VerticalAlignment("Center")
             btn.Background("{DynamicResource ActionBg}").Foreground("{DynamicResource ActionText}")
                 .BorderBrush("{DynamicResource ActionStroke}").FontWeight("Bold")
             btn.InjectResources(this._btnPrimaryStyle)
         } else {
-            btn.Background("{DynamicResource EditBg}").Foreground("{DynamicResource EditText}")
+            btn.Content(content).Background("{DynamicResource EditBg}").Foreground("{DynamicResource EditText}")
                 .BorderBrush("{DynamicResource EditStroke}")
             btn.InjectResources(this._btnStyle)
         }
@@ -240,10 +304,7 @@ class FeedbackGui {
     }
 
     OnWindowLoad(state := unset, ctrl := unset, event := unset) {
-        if (this._prefillError != "")
-            try this.ui.Update("ErrorInput", "Text", this._prefillError)
-        ; 骨架与提示要等窗口起来后才有 Query 可用
-        this._SyncContent()
+        this._UpdateCount()
         ; 拖放目标要等控件树起来再开，太早下发会被丢掉
         try this.ui.Update("FeedbackDropTarget", "EnableDropTarget", "RMTFeedbackFile")
         try {
@@ -287,15 +348,15 @@ class FeedbackGui {
         this.Close()
     }
 
+    _HasDraft(kind) {
+        draft := this._drafts[kind]
+        return (kind = "bug" && this._prefillError != "") || Trim(draft.title) != ""
+            || draft.files.Length || this._BodyLength(draft.body, kind)
+    }
+
     _IsDirty() {
-        title := "", body := ""
-        try title := Trim(String(this.ui.Query("TitleInput>Text")))
-        try body := Trim(String(this.ui.Query("BodyInput>Text")))
-        errorText := ""
-        try errorText := Trim(String(this.ui.Query("ErrorInput>Text")))
-        if (title != "" || errorText != "" || this._attachments.Length)
-            return true
-        return (body != "" && !FeedbackGui._LooksEmptyTemplate(body))
+        this._SaveDraft()
+        return this._HasDraft("bug") || this._HasDraft("idea")
     }
 
     Close() {
@@ -316,79 +377,88 @@ class FeedbackGui {
         this._SetKind(kind)
     }
 
+    _SaveDraft() {
+        draft := this._drafts[this._kind]
+        draft.title := String(this.ui.Query("TitleInput>Text"))
+        draft.body := String(this.ui.Query("BodyInput>Text"))
+        draft.files := this._attachments
+        draft.config := this.ui.Query("AttachCurrentConfig>IsChecked") = "True"
+    }
+
     _SetKind(kind) {
         if (this._done || this._pending != "")
             return
-        this._kind := (kind = "idea") ? "idea" : "bug"
+        if (kind != this._kind) {
+            this._SaveDraft()
+            this._resumeSubmit := false
+            this._kind := kind
+            if (this._loginTick = "")
+                this._SetStatus(GetLang("反馈将公开发布到 RMT 论坛"))
+            draft := this._drafts[kind]
+            this.ui.Update("TitleInput", "Text", draft.title)
+            this.ui.Update("BodyInput", "Text", draft.body)
+            this.ui.Update("AttachCurrentConfig", "IsChecked", draft.config ? "True" : "False")
+            this._attachments := draft.files
+            this._SyncAttachments()
+            this._UpdateCount()
+        }
         this._SyncKind()
-        this._SyncContent()
+    }
+
+    _DiagnosticText() {
+        if (this._kind != "bug" || this._prefillError = "")
+            return ""
+        details := FeedbackDiagnostics.Details(this._diagnostics)
+        return RTrim(GetLang("报错信息") "　" this._prefillError "`n`n" details, "`r`n")
     }
 
     _SyncKind() {
-        if (!IsObject(this.ui))
-            return
         isBug := this._kind = "bug"
-        try this.ui.Update("AttachCurrentConfig", "Visibility", isBug ? "Visible" : "Collapsed")
-        this.ui.Update("DiagnosticsPanel", "Visibility", isBug ? "Visible" : "Collapsed")
-        this._SyncToggle("KindBug", isBug)
-        this._SyncToggle("KindIdea", !isBug)
-        this.ui.Update("BugPanel", "Visibility", isBug ? "Visible" : "Collapsed")
-    }
-
-    ; 描述框骨架跟着类型走（窗口标题固定，避免和类型按钮重复）
-    _SyncContent() {
-        if (!IsObject(this.ui) || this._done)
-            return
-        this._ApplyTemplate()
-    }
-
-    static _KindTemplate(kind) {
-        if (kind = "idea")
-            return "**使用场景**`n`n`n`n**期望能力**`n`n`n`n**为什么需要**（可选）`n`n"
-        return "**" GetLang("复现步骤") "**`n1、`n2、`n3、`n`n"
-            . "**" GetLang("附件信息备注") "**`n"
-            . GetLang("请在这给附件说明一下，方便我们获取更多信息") "`n"
-            . GetLang("比如.rmt配置异常，请说明是哪个部分异常，方便我们更快定位")
-    }
-
-    ; 只填空描述框，或替换上一次自动写入的骨架；用户自己写过就不动
-    _ApplyTemplate() {
-        if (this._done)
-            return
-        cur := ""
-        try cur := String(this.ui.Query("BodyInput>Text"))
-        tpl := FeedbackGui._KindTemplate(this._kind)
-        if (Trim(cur) != "" && FeedbackGui._NormTpl(cur) != FeedbackGui._NormTpl(this._autoTpl))
-            return
-        if (FeedbackGui._NormTpl(cur) == FeedbackGui._NormTpl(tpl))
-            return
-        this._autoTpl := tpl
-        try this.ui.Update("BodyInput", "Text", tpl)
-    }
-
-    ; 去掉 Markdown 星号与空白后比较，避开 TextBox 回读时换行符差异
-    static _NormTpl(s) {
-        return RegExReplace(String(s), "[*\s]", "")
-    }
-
-    ; 只有骨架、一个字没补
-    static _LooksEmptyTemplate(s) {
-        t := FeedbackGui._NormTpl(s)
-        return (t == FeedbackGui._NormTpl(FeedbackGui._KindTemplate("bug"))
-            || t == FeedbackGui._NormTpl(FeedbackGui._KindTemplate("idea")))
-    }
-
-    ; 选中态配色沿用指令窗口那套 Action 色，不引入新变量
-    _SyncToggle(name, on) {
-        if (on) {
-            try this.ui.Update(name, "Background", "{DynamicResource ActionBg}")
-            try this.ui.Update(name, "BorderBrush", "{DynamicResource ActionStroke}")
-            try this.ui.Update(name, "Foreground", "{DynamicResource ActionText}")
-        } else {
-            try this.ui.Update(name, "Background", "{DynamicResource EditBg}")
-            try this.ui.Update(name, "BorderBrush", "{DynamicResource EditStroke}")
-            try this.ui.Update(name, "Foreground", "{DynamicResource EditText}")
+        report := this._DiagnosticText()
+        this.ui.Update("DiagnosticText", "Text", report)
+        this.ui.Update("DiagnosticsPanel", "Visibility", report != "" ? "Visible" : "Collapsed")
+        for name in ["Bug", "Idea"] {
+            active := name = "Bug" ? isBug : !isBug
+            this.ui.Update(name "Label", "Visibility", active ? "Visible" : "Collapsed")
+            this.ui.Update("Kind" name "Line", "Visibility", active ? "Visible" : "Collapsed")
+            this.ui.Update("Kind" name, "Foreground", active ? "{DynamicResource TextLink}" : "{DynamicResource TextSub}")
         }
+        this.ui.Update("TitleHint", "Text", isBug ? GetLang("例如，切换配置后宏快捷键失效") : GetLang("例如，希望能批量修改宏的快捷键"))
+        this.ui.Update("BodyHint", "Text", !isBug ? GetLang("在哪个场景下遇到了不便？希望如何改进？")
+            : report != "" ? GetLang("报错信息已自动附带，请补充报错前的操作步骤和预期结果。")
+            : GetLang("做了哪些操作？实际发生了什么？预期结果是什么？"))
+    }
+
+    static _Sections(kind) {
+        return kind = "idea" ? [GetLang("使用场景"), GetLang("期望能力"), GetLang("为什么需要（可选）")]
+            : [GetLang("复现步骤"), GetLang("实际结果"), GetLang("预期结果")]
+    }
+
+    _InsertTemplate(*) {
+        if (this._pending != "" || this._done)
+            return
+        body := String(this.ui.Query("BodyInput>Text"))
+        for i, label in FeedbackGui._Sections(this._kind) {
+            heading := "**" label "**"
+            if (!InStr(body, heading))
+                body .= (body != "" ? "`n`n" : "") heading "`n" (i = 1 && this._kind = "bug" ? "1. `n2. " : "")
+        }
+        this.ui.Update("BodyInput", "Text", body)
+        this._UpdateCount()
+    }
+
+    _BodyLength(body, kind) {
+        for label in FeedbackGui._Sections(kind)
+            body := StrReplace(body, "**" label "**", "")
+        return StrLen(Trim(RegExReplace(body, "m)^\d+[.、]\h*", ""), " `t`r`n"))
+    }
+
+    _UpdateCount(*) {
+        if (!IsObject(this.ui) || this.closed)
+            return
+        body := String(this.ui.Query("BodyInput>Text"))
+        n := this._BodyLength(body, this._kind)
+        this.ui.Update("CountHint", "Text", n >= 10 ? String(n) : (n ? n " / " : "") Format(GetLang("至少 {1} 个字"), 10))
     }
 
     ; 三态：未登录=可点「登录论坛」；已登录=灰掉「已登录」（不要重复弹授权）；凭据失效=可点「重新登录」
@@ -402,8 +472,9 @@ class FeedbackGui {
         else if (this._relogin)
             label := GetLang("重新登录")
         else
-            label := GetLang("已登录")
-        try this.ui.Update("LoginBtn", "Content", label)
+            label := GetLang("已登录论坛")
+        try this.ui.Update("LoginLabel", "Text", label)
+        try this.ui.Update("LoginDot", "Fill", logged ? "#159665" : "{DynamicResource TextSub}")
         try this.ui.Update("LoginBtn", "IsEnabled", logged ? "False" : "True")
         try this.ui.Update("LoginBtn", "ToolTip", logged
             ? GetLang("已登录，可直接提交；要换账号请到 设置 → 共享 退出后重新登录")
@@ -440,28 +511,40 @@ class FeedbackGui {
             this._attachments.Push({path: path, name: name})
             known[path] := true
         }
-        this._SyncAttachments(this._attachments.Length)
+        this._SyncAttachments()
     }
 
-    OnRemoveAttachment(*) {
-        if (this._done || this._pending != "")
+    OnRemoveAttachment(index, *) {
+        if (this._done || this._pending != "" || index > this._attachments.Length)
             return
-        selected := this.ui.Query("AttachmentList>SelectedIndex")
-        if (!IsInteger(selected) || selected < 0 || selected >= this._attachments.Length)
-            return
-        this._attachments.RemoveAt(Integer(selected) + 1)
-        this._SyncAttachments(Min(Integer(selected) + 1, this._attachments.Length))
+        this._attachments.RemoveAt(index)
+        this._SyncAttachments()
     }
 
-    _SyncAttachments(selected) {
+    _SyncAttachments() {
         this.ui.Update("AttachmentList", "ClearItems", "")
-        for item in this._attachments {
+        this.ui.Update("FileScroll", "Visibility", this._attachments.Length ? "Visible" : "Collapsed")
+        for i, item in this._attachments {
+            name := "RemoveFile" i
+            thumb := ""
+            if (RegExMatch(item.path, "i)\.(png|jpe?g|bmp|gif)$"))
+                thumb := '<Image xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Width="30" Height="30" Stretch="UniformToFill" Margin="0,0,6,0"><Image.Source>'
+                    . '<BitmapImage DecodePixelWidth="64" CacheOption="OnLoad" UriSource="{}' EscapeXamlXml(RmtPaths.ImageSource(item.path)) '"/></Image.Source></Image>'
             this.ui.Update("AttachmentList", "AddXamlItem",
-                '<ComboBoxItem xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Content="{}'
-                EscapeXamlXml(item.name) '" ToolTip="{}' EscapeXamlXml(item.path) '"/>')
+                '<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Orientation="Horizontal" Margin="0,6,12,0">'
+                . '<Border Name="FileThumb' i '"/><TextBlock MaxWidth="210" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Text="{}'
+                . EscapeXamlXml(item.name) '" ToolTip="{}' EscapeXamlXml(item.path) '"/>'
+                . '<Button Name="' name '" Margin="6,0,0,0" Content="×" Width="26" Height="26" Padding="0" ToolTip="'
+                . EscapeXamlXml(GetLang("移除")) '"/></StackPanel>')
+            ; 缩略图单独加载，损坏的图片也能显示文件名并移除。
+            if (thumb != "")
+                this.ui.Update("FileThumb" i, "AddXamlItem", thumb)
+            if (i > this._removeSlots) {
+                this.ui.OnEvent(name, "Click", ObjBindMethod(this, "OnRemoveAttachment", i))
+                this._removeSlots := i
+            } else
+                this.ui.BindEventBatched(name, "Click")
         }
-        this.ui.Update("AttachmentList", "SelectedIndex", String(selected - 1))
-        this.ui.Update("RemoveAttachment", "IsEnabled", this._attachments.Length ? "True" : "False")
     }
 
     ; ===== 正文图片 =====
@@ -488,7 +571,7 @@ class FeedbackGui {
 
     ; 正文里指向本地文件的 ![alt](路径)，提交前扫出来逐张上传
     _ScanBodyImgs(body) {
-        imgs := []
+        imgs := [], seen := Map()
         pos := 1
         while (pos := RegExMatch(body, "!\[([^\]\r\n]*)\]\(\s*(?:<([^>\r\n]+)>|([^)\r\n]+))\s*\)", &m, pos)) {
             alt := m[1]
@@ -498,9 +581,12 @@ class FeedbackGui {
             ; 已经是论坛地址/协议头的跳过，只处理指向本地文件的图
             if (RegExMatch(p, "i)^(https?:|//|data:|mailto:|upload:)"))
                 continue
-            if (!FeedbackGui._IsImg(p) || !FileExist(p))
+            if (!FeedbackGui._IsImg(p) || seen.Has(raw))
                 continue
-            imgs.Push({ path: p, alt: alt, raw: raw, url: "", failed: false })
+            seen[raw] := true
+            if (!FileExist(p))
+                continue
+            imgs.Push({ path: p, alt: alt, raw: raw, url: "" })
         }
         return imgs
     }
@@ -540,27 +626,60 @@ class FeedbackGui {
         validationMessage := ""
         if (StrLen(title) < 4)
             validationMessage := GetLang("标题太短：一句话说清是什么问题（至少 4 个字）")
-        else if (FeedbackGui._LooksEmptyTemplate(body))
-            validationMessage := GetLang("描述里还只有骨架，把步骤或场景补上再提交")
-        else if (StrLen(body) < 10)
+        else if (this._BodyLength(body, this._kind) < 10)
             validationMessage := GetLang("描述太短，请把复现步骤或使用场景写清楚一点")
         if (validationMessage != "") {
             RmtDialog.Info(validationMessage, GetLang("提交反馈"), this.ui.wpfHwnd)
             return
         }
         apiKey := GetShareApiKey()
-        if (apiKey == "") {
+        if (this._loginTick != "")
+            return
+        if (apiKey == "" || this._relogin) {
             this._resumeSubmit := true
             this._BeginLogin()
             return
         }
-        errorText := this._kind = "bug" ? Trim(String(this.ui.Query("ErrorInput>Text"))) : ""
+        this._includeCurrentConfig := this.ui.Query("AttachCurrentConfig>IsChecked") = "True"
+        errorText := this._DiagnosticText()
+        this._uploads := this._ScanBodyImgs(body)
+        if (this._uploads.Length > FeedbackGui.MaxImgs) {
+            this._SetStatus(Format(GetLang("正文里有 {1} 张本地图，一次最多 {2} 张，先删掉几张再提交"), this._uploads.Length, FeedbackGui.MaxImgs), "err")
+            return
+        }
+        this._configName := this._includeCurrentConfig ? MySoftData.CurSettingName : ""
+        if (this._includeCurrentConfig && !Compat_IsSettingName(this._configName)) {
+            this._SetStatus(GetLang("当前配置名称无效"), "err")
+            return
+        }
+        preview := GetLang(this._kind = "bug" ? "Bug 反馈" : "需求建议") " · " title "`n`n" body
+        if (errorText != "")
+            preview .= "`n`n" GetLang("报错与诊断") "`n" errorText
+        if (this._attachments.Length || this._includeCurrentConfig)
+            preview .= "`n`n" GetLang("附件")
+        for item in this._attachments {
+            if (!FileExist(item.path)) {
+                this._SetStatus(GetLang("文件不存在") " · " item.name, "err")
+                return
+            }
+            preview .= "`n" item.name
+            this._uploads.Push({path: item.path, alt: item.name, raw: "", url: ""})
+        }
+        if (this._includeCurrentConfig)
+            preview .= "`n" this._configName ".rmt"
+        preview .= "`n`n" GetLang("环境信息") "`n" this._EnvPreview()
+        this._pending := "preview"
+        try confirmed := RmtDialog.Confirm(preview, GetLang("发布前确认"), this.ui.wpfHwnd)
+        finally this._pending := ""
+        if (!confirmed || this.closed)
+            return
         versionTag := this._kind = "bug" ? this._VersionTag() : ""
         this._DoSubmit(title, body, apiKey, errorText, versionTag)
     }
 
     _DoSubmit(title, body, apiKey, errorText, versionTag) {
         global RMT_ASM
+        this._pending := "prepare"
         this._SetStatus("")
         this._SetBusy(true)
         try {
@@ -578,18 +697,6 @@ class FeedbackGui {
         this._versionTagSent := versionTag
         this._bodySent := body
         this._errorSent := errorText
-        this._titleRetried := 0
-        ; 正文里的本地图片先扫出来，逐张上传，传完把路径换成论坛地址
-        this._uploads := this._ScanBodyImgs(body)
-        if (this._uploads.Length > FeedbackGui.MaxImgs) {
-            n := this._uploads.Length
-            this._uploads := []
-            this._SetBusy(false)
-            this._SetStatus(Format(GetLang("正文里有 {1} 张本地图，一次最多 {2} 张，先删掉几张再提交"), n, FeedbackGui.MaxImgs), "err")
-            return
-        }
-        for item in this._attachments
-            this._uploads.Push({path: item.path, alt: item.name, raw: "", url: "", failed: false})
         try this._AppendCurrentConfig()
         catch as e {
             this._SetBusy(false)
@@ -601,18 +708,16 @@ class FeedbackGui {
 
     _AppendCurrentConfig() {
         this._ClearConfigAttachment()
-        if (this._kind != "bug" || !this._includeCurrentConfig)
+        if (!this._includeCurrentConfig)
             return
-        name := MySoftData.CurSettingName
-        if (!Compat_IsSettingName(name))
-            throw Error(GetLang("当前配置名称无效"))
+        name := this._configName
         folder := RmtPaths.Profile(name)
         this._SetStatus(GetLang("正在打包当前配置…"))
         cache := RmtPaths.App("Cache\Feedback")
         DirCreate(cache)
         this._configAttachmentPath := RmtPaths.Join(cache, "RMT-feedback-" DllCall("GetCurrentProcessId", "UInt") "-" A_TickCount "-" Random(1000,9999) ".rmt")
         FolderPackager.PackFolder(folder, this._configAttachmentPath, "", false, true)
-        this._uploads.Push({path: this._configAttachmentPath, alt: name ".rmt", raw: "", url: "", failed: false})
+        this._uploads.Push({path: this._configAttachmentPath, alt: name ".rmt", raw: "", url: ""})
     }
 
     _ClearConfigAttachment() {
@@ -626,7 +731,7 @@ class FeedbackGui {
     _UploadNext() {
         idx := 0
         for i, it in this._uploads {
-            if (it.url == "" && !it.failed) {
+            if (it.url == "") {
                 idx := i
                 break
             }
@@ -655,34 +760,22 @@ class FeedbackGui {
         this._StartPoll()
     }
 
-    ; 把正文里那张图的本地路径换成论坛地址；传不上就换一句说明，别在帖子里留坏链
-    _ReplaceImgRef(idx, url) {
-        it := this._uploads[idx]
-        if (url != "") {
-            it.url := url
-            this._bodySent := StrReplace(this._bodySent, it.raw, "![" it.alt "](" url ")")
-            return
-        }
-        it.failed := true
-        name := (it.alt != "") ? it.alt : it.path
-        this._bodySent := StrReplace(this._bodySent, it.raw, "（" GetLang("图片上传失败：") name "）")
-    }
-
     _OnUploadFailed(idx, errorText) {
         item := this._uploads[idx]
-        if (item.raw != "") {
-            this._ReplaceImgRef(idx, "")
-            this._UploadNext()
-            return
-        }
+        try RMTLogNetwork("反馈附件", "上传失败 " errorText, RMT_LV_WARN)
         if (FeedbackGui._IsAuthError(errorText)) {
             this._relogin := true
             this._resumeSubmit := true
         }
         this._SetBusy(false)
-        msg := Format(GetLang("附件上传失败：{1}"), item.alt)
-        if (errorText != "")
-            msg .= " · " FeedbackGui._ErrText(errorText)
+        SplitPath item.path, &filename
+        msg := item.raw != "" ? GetLang("图片上传失败：") filename : Format(GetLang("附件上传失败：{1}"), item.alt)
+        if (errorText != "") {
+            ; 底栏只有两行，优先显示最内层网络错误，完整信息保留在悬停提示中。
+            detail := FeedbackGui._ErrText(errorText)
+            cause := InStr(detail, " <- ", true, -1)
+            msg := cause ? SubStr(detail, cause + 4) "`n" msg " · " detail : msg " · " detail
+        }
         if (this._relogin)
             msg .= "`n" GetLang("凭据失效了，点这里重新授权")
         this._SetStatus(msg, "err")
@@ -710,7 +803,7 @@ class FeedbackGui {
         raw := this._bodySent "`n`n"
         if (this._errorSent != "") {
             errorText := StrReplace(StrReplace(this._errorSent, "`r`n", "`n"), "`r", "`n")
-            raw .= "**" GetLang("报错信息") "**`n`n    " StrReplace(errorText, "`n", "`n    ") "`n`n"
+            raw .= "**" GetLang("报错与诊断") "**`n`n    " StrReplace(errorText, "`n", "`n    ") "`n`n"
         }
         links := ""
         for item in this._uploads {
@@ -721,9 +814,7 @@ class FeedbackGui {
         }
         if (links != "")
             raw .= "**" GetLang("附件") "**`n`n" links "`n"
-        details := this._kind == "bug" ? FeedbackDiagnostics.Details(this._diagnostics) : ""
-        return raw "---`n`n" (details != "" ? "    " StrReplace(RTrim(details, "`n"), "`n", "`n    ") "`n`n" : "")
-            . "**" GetLang("环境信息") "**`n`n" this._EnvPreview()
+        return raw "---`n`n**" GetLang("环境信息") "**`n`n" this._EnvPreview()
     }
 
     _VersionTag() {
@@ -749,17 +840,20 @@ class FeedbackGui {
     _BeginLogin() {
         if (this._loginTick != "") {              ; 等待中再点 = 取消
             this._StopLoginTimer()
+            this._resumeSubmit := false
             try GetDiscourse().CancelUserAuth()
             this._SetStatus(GetLang("已取消登录"))
             return
         }
         try GetDiscourse().BeginUserAuth(GetShareServerUrl())
         catch as e {
+            this._resumeSubmit := false
             this._SetStatus(GetLang("无法开始授权") e.Message, "err")
             return
         }
         this._SetStatus(GetLang("已打开浏览器，请登录论坛并点「授权」…（再点「登录论坛」可取消）"))
         this._loginTick := ObjBindMethod(this, "PollLogin")
+        this.ui.Update("SubmitBtn", "IsEnabled", "False")
         SetTimer(this._loginTick, 300)
     }
 
@@ -767,6 +861,8 @@ class FeedbackGui {
         if (this._loginTick != "") {
             try SetTimer(this._loginTick, 0)
             this._loginTick := ""
+            if (!this.closed)
+                try this.ui.Update("SubmitBtn", "IsEnabled", "True")
         }
     }
 
@@ -775,12 +871,15 @@ class FeedbackGui {
         try st := Integer(GetDiscourse().GetAuthState())
         catch {
             this._StopLoginTimer()
+            this._resumeSubmit := false
             this._SetStatus(GetLang("授权失败，请重试"), "err")
             return
         }
         if (st = 1)
             return
         this._StopLoginTimer()
+        resume := this._resumeSubmit
+        this._resumeSubmit := false
         if (st != 2) {
             this._SetStatus(GetLang("已取消授权"))
             return
@@ -801,10 +900,8 @@ class FeedbackGui {
         this._relogin := false
         this._SyncLoginBtn()
         this._SetStatus(GetLang("已登录论坛"), "ok")
-        if (this._resumeSubmit) {
-            this._resumeSubmit := false
+        if (resume)
             this.OnSubmit()
-        }
     }
 
     ; ===== 轮询 =====
@@ -883,10 +980,10 @@ class FeedbackGui {
                 this._OnUploadFailed(idx, GetLang("上传响应未包含附件地址"))
                 return
             }
-            if (this._uploads[idx].raw == "")
-                this._uploads[idx].url := url
-            else
-                this._ReplaceImgRef(idx, url)
+            item := this._uploads[idx]
+            item.url := url
+            if (item.raw != "")
+                this._bodySent := StrReplace(this._bodySent, item.raw, "![" item.alt "](" url ")", true)
             this._UploadNext()
             return
         }
@@ -907,13 +1004,6 @@ class FeedbackGui {
             if (body == "") {
                 err := ""
                 try err := this._disc.GetPostError()
-                ; 站点禁止重名标题：撞了就自动加个时间后缀重发一次，别让用户自己改
-                if (!this._titleRetried && InStr(err, "已被") && InStr(err, "使用")) {
-                    this._titleRetried := 1
-                    this._titleSent .= "（" FormatTime(A_Now, "yyyy-MM-dd HH:mm") "）"
-                    this._BeginPost()
-                    return
-                }
                 ; 凭据失效 / 无权发帖：恢复「重新登录」，授权成功后接着提交
                 if (FeedbackGui._IsAuthError(err)) {
                     this._relogin := true
@@ -962,18 +1052,18 @@ class FeedbackGui {
     ; 提交中锁住按钮，避免重复点
     _SetBusy(on) {
         if (!on) {
+            this._pending := ""
             this._CloseAttachmentProgress()
             this._ClearConfigAttachment()
         }
         if (!IsObject(this.ui))
             return
-        try this.ui.Update("SubmitBtn", "Content", on ? GetLang("提交中…") : GetLang("提交反馈"))
-        try this.ui.Update("SubmitBtn", "IsEnabled", on ? "False" : "True")
+        try this.ui.Update("SubmitLabel", "Text", on ? GetLang("提交中…") : GetLang("提交反馈"))
+        try this.ui.Update("SubmitBtn", "IsEnabled", on || this._loginTick != "" ? "False" : "True")
         enabled := !on && !this._done
-        for name in ["KindBug", "KindIdea", "AddAttachments", "AttachmentList", "AttachCurrentConfig"]
+        for name in ["KindBug", "KindIdea", "InsertTemplate", "AddAttachments", "AttachmentList", "AttachCurrentConfig"]
             try this.ui.Update(name, "IsEnabled", enabled ? "True" : "False")
-        try this.ui.Update("RemoveAttachment", "IsEnabled", enabled && this._attachments.Length ? "True" : "False")
-        for name in ["TitleInput", "BodyInput", "ErrorInput"]
+        for name in ["TitleInput", "BodyInput"]
             try this.ui.Update(name, "IsReadOnly", enabled ? "False" : "True")
         if (on) {
             try this.ui.Update("LoginBtn", "IsEnabled", "False")
@@ -1000,7 +1090,22 @@ class FeedbackGui {
             RmtDialog.Info(text, title, this.ui.wpfHwnd)
         else
             openTopic := RmtDialog.Choose(text, title, [GetLang("打开帖子")], this.ui.wpfHwnd) == 1
-        this.Close()
+        other := this._kind = "bug" ? "idea" : "bug"
+        if (this._HasDraft(other)) {
+            ; 发送成功后保留另一页尚未提交的草稿。
+            this._done := false
+            this._pending := ""
+            this._SetBusy(false)
+            this.ui.Update("TitleInput", "Text", "")
+            this.ui.Update("BodyInput", "Text", "")
+            this.ui.Update("AttachCurrentConfig", "IsChecked", this._kind = "bug" ? "True" : "False")
+            this._attachments := []
+            if (this._kind = "bug")
+                this._prefillError := ""
+            this._SetKind(other)
+            this._SetStatus(GetLang("反馈将公开发布到 RMT 论坛"))
+        } else
+            this.Close()
         if (openTopic)
             try Run(this._openUrl)
     }

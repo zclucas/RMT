@@ -57,9 +57,9 @@
     }
 
     _GlobalSearchHotkey() {
-        if (MainSoftData.HasProp("GlobalSearchHotkey"))
-            return Trim(String(MainSoftData.GlobalSearchHotkey))
-        return "^f"
+        hk := MainSoftData.HasProp("GlobalSearchHotkey") ? Trim(String(MainSoftData.GlobalSearchHotkey)) : "^f"
+        ; Ctrl+S 固定用于应用并保存，旧配置冲突时不再显示或注册搜索提示。
+        return LTrim(hk, "$~") = "^s" ? "" : hk
     }
 
     _GlobalSearchHotkeyChord() {

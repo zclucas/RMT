@@ -10,17 +10,47 @@ class YoloTraining {
     Folder := ""
 
     static Open(owner, preferred := "") {
-        if (IsObject(this.Current)) {
-            try WinActivate(this.Current.ui.wpfHwnd)
+        static opening := false
+        if opening
             return
+        opening := true
+        try {
+            if IsObject(this.Current) && this.Current.Activate()
+                return
+            view := YoloTraining()
+            this.Current := view
+            try view.Show(owner, preferred)
+            catch as err {
+                view.Detach()
+                try view.ui.Update("Window", "Close", "")
+                try RMTLogUi("模型训练", err.Message " " err.Stack, RMT_LV_WARN)
+                RmtDialog.Info(err.Message, GetLang("模型训练"), owner)
+            }
+        } finally {
+            opening := false
         }
-        view := YoloTraining()
-        this.Current := view
-        try view.Show(owner, preferred)
-        catch as err {
-            this.Current := ""
-            RmtDialog.Info(err.Message, GetLang("模型训练"), owner)
+    }
+
+    Activate() {
+        hwnd := this.ui.wpfHwnd
+        if (this.ui._closeRequested || !hwnd || !DllCall("IsWindow", "Ptr", hwnd)
+            || XAMLHost._instances.Get(this.ui.id, 0) != this.ui)
+            return false
+        try {
+            if !DllCall("IsWindowVisible", "Ptr", hwnd)
+                WinShow(hwnd)
+            if DllCall("IsIconic", "Ptr", hwnd)
+                WinRestore(hwnd)
+            WinActivate(hwnd)
+        } catch as err {
+            try RMTLogUi("模型训练", err.Message, RMT_LV_WARN)
         }
+        return YoloTraining.Current == this && DllCall("IsWindow", "Ptr", hwnd)
+    }
+
+    Detach(*) {
+        if (YoloTraining.Current == this)
+            YoloTraining.Current := ""
     }
 
     Layout() {
@@ -112,8 +142,9 @@ class YoloTraining {
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", 30)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", this.Layout()), "", owner)
         this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' EscapeXamlXml(GetLang("模型训练")) '" Width="940" Height="700" MinWidth="700" MinHeight="460"')
-        this.ui.xaml := StrReplace(this.ui.xaml, "%resources%", "")
-        this.ui.OnEvent("Window", "Closing", (*) => (YoloTraining.Current := ""))
+        this.ui.xaml := StrReplace(this.ui.xaml, "%resources%", '<sys:Boolean x:Key="RmtRevealTimeout">True</sys:Boolean>')
+        this.ui.disposeOnClose := true
+        this.ui.OnEvent("Window", "Closing", ObjBindMethod(this, "Detach"))
         this.ui.OnEvent("Window", "LoadedHwnd", (*) => XamlWin.OnLoadTheme(this.ui))
         this.ui.OnEvent("BtnClosePanel", "Click", (*) => this.ui.Update("Window", "Close", ""))
         this.ui.OnEvent("TrainButton", "Click", ObjBindMethod(this, "TrainingAction"))
@@ -130,8 +161,10 @@ class YoloTraining {
         for event, phase in Map("PreviewMouseLeftButtonDown", "down", "PreviewMouseMove", "move", "PreviewMouseLeftButtonUp", "up")
             this.ui.OnEvent("Surface", event, ObjBindMethod(this, "Pointer", phase))
         DirCreate(this.Root)
-        if (!XamlWin.Open(this.ui, "", owner))
-            return YoloTraining.Current := ""
+        if (!XamlWin.Open(this.ui, "", owner, 8000))
+            throw Error(GetLang("模型训练窗口打开超时，请重试。"))
+        if (YoloTraining.Current != this || this.ui._closeRequested)
+            return
         this.ui.Update("Browser", "EnableDropTarget", "YoloSample")
         this.ui.Update("Viewport", "EnableImageViewport", "Surface,Photo,ZoomScale")
         this.ReloadModels(IsObject(YoloTraining.Job) ? YoloTraining.Job.Name : preferred)

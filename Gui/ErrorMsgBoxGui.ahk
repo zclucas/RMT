@@ -45,19 +45,19 @@ class ErrorMsgBoxGui {
             try this.ui.Update("TextCon", "Text", full)
     }
 
-    GetErrorText(includeContext := true) {
+    GetErrorText(includeEnvironment := true) {
         text := ""
         for i, error in this.ErrorList {
             if (i > 1)
                 text .= "`n" . "=" . "=" . "=" . "=" . "=" . "`n"
             text .= error
-            if (includeContext && i <= this.ContextList.Length) {
+            if (i <= this.ContextList.Length) {
                 details := RTrim(FeedbackDiagnostics.Details(this.ContextList[i]), "`r`n")
                 if (details != "")
                     text .= "`n`n" details
             }
         }
-        return includeContext ? RTrim(text, "`r`n") "`n`n环境信息：`n" this._diagnostics.environment : text
+        return includeEnvironment ? RTrim(text, "`r`n") "`n`n" GetLang("环境信息") "`n" this._diagnostics.environment : text
     }
 
     Hwnd() {
@@ -124,12 +124,12 @@ class ErrorMsgBoxGui {
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 
         ; === 事件 ===
-        this.ui.OnEvent("Window", "Closing", ObjBindMethod(this, "OnWindowClosing"))
-        this.ui.OnEvent("Window", "LoadedHwnd", ObjBindMethod(this, "OnWindowLoad"))
-        this.ui.OnEvent("BtnClose", "Click", ObjBindMethod(this, "OnCancelClick"))
-        this.ui.OnEvent("BtnCopy", "Click", ObjBindMethod(this, "OnCopyBtnClick"))
-        this.ui.OnEvent("BtnFeedback", "Click", ObjBindMethod(this, "OnFeedbackClick"))
-        this.ui.OnEvent("BtnOk", "Click", ObjBindMethod(this, "OnCancelClick"))
+        this.ui.OnEvent("Window", "Closing", XamlWin.BindCurrent(this, "OnWindowClosing"))
+        this.ui.OnEvent("Window", "LoadedHwnd", XamlWin.BindCurrent(this, "OnWindowLoad"))
+        this.ui.OnEvent("BtnClose", "Click", XamlWin.BindCurrent(this, "OnCancelClick"))
+        this.ui.OnEvent("BtnCopy", "Click", XamlWin.BindCurrent(this, "OnCopyBtnClick"))
+        this.ui.OnEvent("BtnFeedback", "Click", XamlWin.BindCurrent(this, "OnFeedbackClick"))
+        this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "OnCancelClick"))
     }
 
     OnWindowLoad(state, ctrl, event) {
@@ -139,6 +139,7 @@ class ErrorMsgBoxGui {
     OnWindowClosing(state, ctrl, event) {
         this.ui := ""
         this._closed := true
+        this._ResetHistory()
     }
 
     OnCancelClick(state, ctrl, event) {
@@ -155,11 +156,11 @@ class ErrorMsgBoxGui {
     ; 只拆窗口、不动历史。重建窗口时必须走这个，
     ; 否则 ShowGui 里先 Push 的新错误会被一并清掉。
     _TearDownWindow() {
-        if (IsObject(this.ui)) {
-            try this.ui.Update("Window", "Close", "")
-        }
+        previous := this.ui
         this.ui := ""
         this._closed := true
+        if (IsObject(previous))
+            try previous.Update("Window", "Close", "")
     }
 
     ; 清空累积的错误与上下文（保留环境信息，它每次 ShowGui 都会重新采集）。
@@ -198,12 +199,12 @@ class ErrorMsgBoxGui {
 
     ; 把这段报错原样带进反馈窗口，用户只需补复现步骤就能发帖
     OnFeedbackClick(state, ctrl, event) {
-        txt := this.GetErrorText(false)
-        this._CloseWindow()
-        ; 错误与诊断分区展示，保留每条错误的独立快照。
-        diagnostics := this._diagnostics.Clone()
-        diagnostics.entries := this.ContextList.Clone()
-        try FeedbackGui.ShowGui("bug", txt, diagnostics)
+        ; 每条错误与对应的诊断一起传递，反馈窗口另行显示环境信息。
+        snapshot := {environment: this._diagnostics.environment, steps: ""}
+        if (FeedbackGui.ShowGui("bug", this.GetErrorText(false), snapshot))
+            this._CloseWindow()
+        else
+            Toast.Warning(GetLang("正在提交，请稍候"))
     }
 
 }

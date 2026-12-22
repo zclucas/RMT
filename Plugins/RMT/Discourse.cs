@@ -295,16 +295,104 @@ namespace RMT
             }
         }
 
-        private static async Task<string> SendForJsonAsync(HttpRequestMessage req)
+        // 仅官方论坛使用系统 curl。发送前选定通道，发帖或上传后不再切换通道重放。
+        private static string ForumCurl(Uri uri)
+        {
+            if (uri.Scheme != Uri.UriSchemeHttps || !uri.IsDefaultPort || uri.UserInfo.Length != 0
+                || uri.Host != "forum.ruomengtu.com")
+                return null;
+            string dir = Environment.Is64BitOperatingSystem && !Environment.Is64BitProcess ? "Sysnative" : "System32";
+            string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), dir, "curl.exe");
+            return File.Exists(path) ? path : null;
+        }
+
+        private static string CurlQuote(string value)
+        {
+            if (value.IndexOfAny(new[] { '\r', '\n', '\0' }) >= 0)
+                throw new ArgumentException("Invalid curl option");
+            return "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+        }
+
+        private static async Task<string> SendForumAsync(string curl, HttpRequestMessage req, string uploadPath)
+        {
+            // 密钥、表单与附件路径仅经标准输入传递。禁用用户配置和重定向，保留证书校验。
+            var config = new StringBuilder();
+            config.AppendLine("url = " + CurlQuote(req.RequestUri.AbsoluteUri));
+            config.AppendLine("request = " + CurlQuote(req.Method.Method));
+            foreach (var header in req.Headers)
+                foreach (string value in header.Value)
+                    config.AppendLine("header = " + CurlQuote(header.Key + ": " + value));
+            if (uploadPath != null)
+            {
+                string path = Path.GetFullPath(uploadPath).Replace('\\', '/');
+                string name = SafeFileName(Path.GetFileName(path));
+                config.AppendLine("header = \"Expect:\"");
+                config.AppendLine("form = \"type=composer\"");
+                config.AppendLine("form = " + CurlQuote("file=@" + CurlQuote(path)
+                    + ";filename=" + CurlQuote(name) + ";type=application/octet-stream"));
+            }
+            else if (req.Content != null)
+            {
+                // FormUrlEncodedContent 已完成 UTF-8 百分号编码。
+                string form = await req.Content.ReadAsStringAsync().ConfigureAwait(false);
+                config.AppendLine("data-raw = " + CurlQuote(form));
+            }
+
+            var start = new ProcessStartInfo(curl,
+                "-q --silent --show-error --globoff --proto =https --connect-timeout 15 --max-time 90"
+                + " --user-agent RMT-Client/1.0 --write-out %{http_code} --config -")
+            {
+                UseShellExecute = false, CreateNoWindow = true,
+                RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+                StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
+            };
+            using (var process = Process.Start(start))
+            {
+                Task<string> output = process.StandardOutput.ReadToEndAsync();
+                Task<string> error = process.StandardError.ReadToEndAsync();
+                byte[] input = Encoding.UTF8.GetBytes(config.ToString());
+                using (Stream stdin = process.StandardInput.BaseStream)
+                    await stdin.WriteAsync(input, 0, input.Length).ConfigureAwait(false);
+                string result = await output.ConfigureAwait(false);
+                string detail = await error.ConfigureAwait(false);
+                process.WaitForExit();
+                if (process.ExitCode != 0)
+                    throw new HttpRequestException("curl " + process.ExitCode + ": " + Snip(detail));
+                int status;
+                if (result.Length < 3 || !int.TryParse(result.Substring(result.Length - 3), out status))
+                    throw new HttpRequestException("Invalid HTTP status");
+                string body = result.Substring(0, result.Length - 3);
+                if (status < 200 || status >= 300)
+                    throw new HttpRequestException(HttpErrorText(status, body));
+                return body;
+            }
+        }
+
+        private static async Task<string> SendForJsonAsync(HttpRequestMessage req, string uploadPath = null)
         {
             if (!NetworkInterface.GetIsNetworkAvailable())
                 throw new Exception("网络不可用");
             req.Headers.Accept.ParseAdd("application/json");
-            HttpResponseMessage resp = await SharedClient.SendAsync(req).ConfigureAwait(false);
-            string body = await resp.Content.ReadAsStringAsync().ConfigureAwait(false) ?? "";
-            if (!resp.IsSuccessStatusCode)
-                throw new Exception(HttpErrorText((int)resp.StatusCode, body));
-            return body;
+            string curl = ForumCurl(req.RequestUri);
+            if (curl != null)
+                return await SendForumAsync(curl, req, uploadPath).ConfigureAwait(false);
+            if (uploadPath != null)
+            {
+                var form = new MultipartFormDataContent();
+                req.Content = form;
+                form.Add(new StringContent("composer"), "type");
+                var file = new ByteArrayContent(File.ReadAllBytes(uploadPath));
+                file.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+                form.Add(file, "file", SafeFileName(Path.GetFileName(uploadPath)));
+                req.Headers.ExpectContinue = false;
+            }
+            using (HttpResponseMessage resp = await SharedClient.SendAsync(req).ConfigureAwait(false))
+            {
+                string body = await resp.Content.ReadAsStringAsync().ConfigureAwait(false) ?? "";
+                if (!resp.IsSuccessStatusCode)
+                    throw new Exception(HttpErrorText((int)resp.StatusCode, body));
+                return body;
+            }
         }
 
         /// <summary>
@@ -358,27 +446,25 @@ namespace RMT
         }
 
         /// <summary>
-        /// 上传用文件名：转成纯 ASCII 且保证以 .rmt 结尾（非 ASCII 字符 → '_'）。
-        /// 规避 .NET Framework 序列化 multipart 头时对非 ASCII 的处理问题（见 BeginUploadFile 注释）。
+        /// 上传用文件名：转成纯 ASCII 并保留实际扩展名（非 ASCII 字符 → '_'）。
+        /// 规避 .NET Framework 序列化 multipart 头时对非 ASCII 的处理问题。
         /// </summary>
         private static string SafeFileName(string name)
         {
             string n = string.IsNullOrEmpty(name) ? "share.rmt" : name;
             StringBuilder sb = new StringBuilder(n.Length + 4);
-            foreach (char c in n)
+            string extension = Path.GetExtension(n);
+            foreach (char c in Path.GetFileNameWithoutExtension(n))
             {
                 bool ok = c > 0x20 && c < 0x7F && c != '"' && c != ';' && c != '\\' && c != '/';
                 sb.Append(ok ? c : '_');
             }
 
-            string s = sb.ToString().Trim('_', ' ');
-            if (s.ToLowerInvariant().EndsWith(".rmt"))
-                s = s.Substring(0, s.Length - 4);
-            s = s.Trim('_', ' ', '.');
+            string s = sb.ToString().Trim('_', ' ', '.');
             // 纯中文名会退化成空串 → 用原名哈希兜底，保证同名可区分、重名可覆盖
             if (s.Length == 0)
                 s = "rmt-" + Hash8(n);
-            return s + ".rmt";
+            return s + extension;
         }
 
         private static string Hash8(string s)
@@ -391,59 +477,6 @@ namespace RMT
                     b.Append(h[i].ToString("x2"));
                 return b.ToString();
             }
-        }
-
-        /// <summary>
-        /// 诊断日志：写 RMT 的统一日志 <RMT_LOG_DIR>\system.log，行格式与 AHK 侧一致：
-        /// [来源] [pid] [时间戳] [级别] 消息。日志目录由 RMT_LOG_DIR 给出。
-        /// </summary>
-        private static void Dbg(string msg)
-        {
-            try
-            {
-                string logRoot = System.Environment.GetEnvironmentVariable("RMT_LOG_DIR");
-                if (string.IsNullOrEmpty(logRoot))
-                {
-                    string dllPath = System.Reflection.Assembly.GetExecutingAssembly().Location;
-                    logRoot = Path.Combine(Path.GetFullPath(Path.Combine(Path.GetDirectoryName(dllPath), @"..\..")), "Log");
-                }
-                string dir = logRoot;
-                if (!Directory.Exists(dir))
-                    Directory.CreateDirectory(dir);
-                string line = "[Discourse.dll] [" + System.Diagnostics.Process.GetCurrentProcess().Id.ToString()
-                    + "] [" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "] [debug] " + msg + Environment.NewLine;
-                File.AppendAllText(Path.Combine(dir, "system.log"),
-                    line, new UTF8Encoding(false));
-            }
-            catch { }
-        }
-
-        /// <summary>
-        /// 诊断：用 1 字节的假内容把同一个 filename 的头序列化出来，记录 .NET 实际写出的字节，
-        /// 用来在服务端再次拒收时确认 wire 上的文件名长什么样。
-        /// </summary>
-        private static async Task DbgWireHeader(string sendName)
-        {
-            try
-            {
-                MultipartFormDataContent probe = new MultipartFormDataContent();
-                probe.Add(new StringContent("composer"), "type");
-                ByteArrayContent pc = new ByteArrayContent(new byte[] { 0 });
-                pc.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
-                probe.Add(pc, "file", sendName);
-                byte[] hdr = await probe.ReadAsByteArrayAsync().ConfigureAwait(false);
-                int k = Math.Min(hdr.Length, 360);
-                string ascii = "", hex = "";
-                for (int i = 0; i < k; i++)
-                {
-                    ascii += (hdr[i] >= 0x20 && hdr[i] < 0x7F) ? (char)hdr[i] : '.';
-                    hex += hdr[i].ToString("X2") + " ";
-                }
-                Dbg("[upload] wire_ascii=" + ascii.Replace("\r", "\\r").Replace("\n", "\\n"));
-                Dbg("[upload] wire_hex=" + hex);
-                probe.Dispose();
-            }
-            catch { }
         }
 
         /// <summary>上传附件（multipart → /uploads.json）。成功后 TakeUploadResult 为响应 JSON。</summary>
@@ -471,34 +504,15 @@ namespace RMT
                 {
                     if (!File.Exists(p))
                         throw new Exception("文件不存在: " + p);
-                    byte[] bytes = File.ReadAllBytes(p);
-
-                    // 文件名统一降级为纯 ASCII。
-                    // 现象：中文名分享包（取消禁用配置才能生效.rmt）上传被服务端拒收，返回
-                    //   422 {"errors":["抱歉，您尝试上传的文件不被允许（允许的扩展名：…）"]}
-                    // 而同一文件、同一 key 用 curl/node 原样上传（含中文名）能成功 → 说明问题出在
-                    // .NET Framework 序列化 multipart 头这一步（它按 ISO-8859-1 编码该头）。
-                    // 展示名不依赖文件名（在 .rmt 内的 meta 与帖子标题里），故直接 ASCII 化规避。
-                    string rawName = Path.GetFileName(p);
-                    string sendName = SafeFileName(rawName);
-                    Dbg("[upload] path=" + p + " | rawName=" + rawName + " | sendName=" + sendName + " | bytes=" + bytes.Length);
-                    await DbgWireHeader(sendName).ConfigureAwait(false);
-
-                    MultipartFormDataContent form = new MultipartFormDataContent();
-                    form.Add(new StringContent("composer"), "type");
-                    ByteArrayContent fc = new ByteArrayContent(bytes);
-                    fc.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
-                    form.Add(fc, "file", sendName);
-
-                    HttpRequestMessage req = new HttpRequestMessage(HttpMethod.Post, u) { Content = form };
-                    ApplyAuth(req);
-                    body = await SendForJsonAsync(req).ConfigureAwait(false);
-                    Dbg("[upload] ok, resp=" + Snip(body));
+                    using (var req = new HttpRequestMessage(HttpMethod.Post, u))
+                    {
+                        ApplyAuth(req);
+                        body = await SendForJsonAsync(req, p).ConfigureAwait(false);
+                    }
                 }
                 catch (Exception ex)
                 {
                     err = "[D3] " + Describe(ex);
-                    Dbg("[upload] FAIL " + err);
                 }
 
                 lock (_upLock)
@@ -570,12 +584,10 @@ namespace RMT
                     };
                     ApplyAuth(req);
                     body = await SendForJsonAsync(req).ConfigureAwait(false);
-                    Dbg("[post] ok, title=" + t + " cat=" + cat + " resp=" + Snip(body));
                 }
                 catch (Exception ex)
                 {
                     err = "[D4] " + Describe(ex);
-                    Dbg("[post] FAIL title=" + t + " cat=" + cat + " | " + err);
                 }
 
                 lock (_poLock)
@@ -626,12 +638,10 @@ namespace RMT
                     };
                     ApplyAuth(req);
                     body = await SendForJsonAsync(req).ConfigureAwait(false);
-                    Dbg("[reply] ok, topic=" + tid + " resp=" + Snip(body));
                 }
                 catch (Exception ex)
                 {
                     err = "[D6] " + Describe(ex);
-                    Dbg("[reply] FAIL topic=" + tid + " | " + err);
                 }
 
                 lock (_poLock)
@@ -706,12 +716,10 @@ namespace RMT
                     };
                     ApplyAuth(req);
                     body = await SendForJsonAsync(req).ConfigureAwait(false);
-                    Dbg("[update] ok, post=" + postId + " resp=" + Snip(body));
                 }
                 catch (Exception ex)
                 {
                     err = "[D7] " + Describe(ex);
-                    Dbg("[update] FAIL post=" + postId + " | " + err);
                 }
 
                 lock (_puLock)

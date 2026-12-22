@@ -197,6 +197,8 @@ if ($Mode -in 'StageRelease', 'ApplyRelease') {
             }
         } finally { $zip.Dispose() }
     }
+    # 跨架构可能复用签名，公开摘要必须取自最终 ZIP，不能直接使用签名前后的中间报告。
+    $checksums = [Collections.Generic.List[string]]::new()
     # 每个清单文件必须已经进入两架构整包，不能只签独立附件。
     foreach ($arch in 'x64', 'x86') {
         $zip = [IO.Compression.ZipFile]::OpenRead((Join-Path $ReleaseDirectory "RMTv${ReleaseVersion}_$arch.zip"))
@@ -214,9 +216,31 @@ if ($Mode -in 'StageRelease', 'ApplyRelease') {
                 if ($actual -cne (Get-FileHash -LiteralPath $expected -Algorithm SHA256).Hash) {
                     throw "Signed file was not applied to release ZIP: $relative"
                 }
+                $checksums.Add("$actual  $arch/$entryPath")
             }
         } finally { $zip.Dispose() }
     }
+    $policyNote = if ($SigningPolicy -eq 'release-signing') {
+        '正式签名，构建时已通过 Windows 信任校验。Release signatures passed Windows trust verification at build time.'
+    } else {
+        '测试签名，系统可能不信任该证书。Test signatures may be untrusted by Windows.'
+    }
+    @(
+        ''
+        '<details>'
+        '<summary>签名文件核对 / Signed file checksums (SHA-256)</summary>'
+        ''
+        "$SigningPolicy — $policyNote"
+        ''
+        '仅列出整包中纳入签名清单的文件。哈希一致只能确认文件内容相同，遇到告警请暂停运行并联系 IT。'
+        'Only files in the signing manifest are listed. Matching hashes confirm identical content only. If flagged, stop and contact IT.'
+        ''
+        '```text'
+        $checksums
+        '```'
+        ''
+        '</details>'
+    ) | Set-Content -LiteralPath (Join-Path $ReleaseDirectory 'signed-checksums.md') -Encoding utf8
     Write-Host 'Applied signed binaries to release and resource ZIP files.'
     exit 0
 }

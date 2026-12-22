@@ -302,6 +302,10 @@ jobs:
             })
           }
           Copy-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'rmt-release-notes.md') -Destination (Join-Path $outDir 'release-notes.md')
+          if ($env:GITHUB_EVENT_NAME -eq 'push') {
+            Get-Content -LiteralPath (Join-Path $outDir 'signed-checksums.md') -Raw -Encoding utf8 |
+              Add-Content -LiteralPath (Join-Path $outDir 'release-notes.md') -Encoding utf8
+          }
           $info | ConvertTo-Json -Depth 5 | Out-File -FilePath (Join-Path $outDir 'release-info.json') -Encoding utf8
           Write-Host (Get-Content (Join-Path $outDir 'release-info.json') -Raw)
 

@@ -408,7 +408,10 @@
                     selIdx := k - 1
                 ; 查询选中项会优先取 Tag。取字方式的说明仅放在行尾问号中。
                 descAttr := descriptions.Length && name != "CmbOcrLayout" ? ' ToolTip="' this._XmlEsc(this._SettingRowSummary(name, GetLang(descriptions[k]))) '"' : ""
-                if (name == "CmbLang") {
+                if (name == "CmbOCRType") {
+                    this._ocrDescriptions[it] := descriptions[k]
+                    itemsXaml .= this._OcrEngineItem(it)
+                } else if (name == "CmbLang") {
                     official := OfficialLanguages()
                     itemsXaml .= LanguageOptionXaml(it, it, official.Has(it) ? official[it].flag : "")
                 } else if (name == "TranslateTargetCon") {
@@ -585,22 +588,20 @@
                 , GetLang("-1：动态多线程；0：单线程；n：固定线程数（推荐 3~5）"), , , true)
             . num(GetLang("网络宏端口"), "EditNetPort", MainSoftData.NetworkPort, GetLang("网络宏端口 1-65535，默认 16888；仅监听本机回环地址。"))
             . cmb(GetLang("指令备注"), "CmbRemarkAuto", GetLangArr(["不生成", "自动生成", "覆盖生成"]), MainSoftData.RemarkAutoType), "0", "", "general")
-        ocrChoices := OcrLanguages.Choices()
-        this._ocrLanguageChoices := ocrChoices
-        ocrLanguageItems := "", ocrSelected := 0
-        for index, choice in ocrChoices {
-            if choice.key == OcrLanguages.Selected()
-                ocrSelected := index - 1
-            ocrLanguageItems .= '<ComboBoxItem Content="' this._XmlEsc(choice.label) '"/>'
-        }
-        ocrLanguageSuffix := '<Grid Margin="12,0,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>'
+        this._ocrDescriptions := Map()
+        ocrState := this._ProbeOcrSettings()
+        ocrLanguageItems := ""
+        for choice in this._ocrLanguageChoices
+            ocrLanguageItems .= this._OcrLanguageItem(choice)
+        ocrSelected := this._ocrLanguageIndex
+        ocrLanguageSuffix := '<Grid Margin="12,0,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>'
             . CmdEditorForm.LabelXaml(GetLang("识别语言"), Map("FontSize", 13, "MinWidth", Round(Float(XAMLHost.ScaleFontSize(13)) * 5) + Max(13, CmdEditorForm.FontSize()) + 19, "Margin", "0,0,8,0", "VerticalAlignment", "Center"))
-            . '<ComboBox Grid.Column="1" Name="CmbOCRLanguage" Width="170" Height="32" MinHeight="32" VerticalContentAlignment="Center" FontSize="12" SelectedIndex="' ocrSelected '" ToolTip="' this._XmlEsc(GetLang("语言列表随引擎切换；新增语言包后重新打开设置。")) '">' ocrLanguageItems '</ComboBox></Grid>'
-        ocrChoices := ["RapidOCR", "RapidOCRLite", "Tesseract OCR", "Windows OCR"]
+            . '<ComboBox Grid.Column="1" Name="CmbOCRLanguage" ToolTipService.ShowOnDisabled="True" Width="132" Height="32" MinHeight="32" VerticalContentAlignment="Center" FontSize="12" SelectedIndex="' ocrSelected '" IsEnabled="' (ocrState.reason == "" ? "True" : "False") '" ToolTip="' this._XmlEsc(this._OcrTip(ocrState)) '">' ocrLanguageItems '</ComboBox>'
+            . '<Button Grid.Column="2" Name="BtnRefreshOcr" Content="&#xE72C;" FontFamily="' iconFont '" FontSize="14" Width="32" Height="32" MinWidth="32" MinHeight="32" Padding="0" Margin="6,0,0,0" ToolTip="' this._XmlEsc(GetLang("刷新 OCR 引擎和识别语言")) '"/></Grid>'
         systemSearch := card(GetLang("搜索模块"), "&#xE721;", tog(GetLang("图片搜索自适应"), "ChkSearchImageAdaptive", MainSoftData.SearchImageAdaptive, GetLang("仅 OpenCV 生效，匹配分辨率或 DPI 缩放变化后的图片"))
             . cmb(GetLang("图片搜索模块"), "CmbSearchImage", GetLangArr(["OpenCV", "RMT搜图"]), MainSoftData.SearchImageType, false, ""
                 , ["默认灰度匹配，支持颜色匹配和缩放自适应。", "使用 AHK 内置的图片搜索。"], 132)
-            . cmb(GetLang("OCR类别"), "CmbOCRType", ocrChoices, MainSoftData.OCRTypeValue, false, GetLang("Tesseract OCR 可以在插件处下载。")
+            . cmb(GetLang("OCR类别"), "CmbOCRType", OcrLanguages.Engines, MainSoftData.OCRTypeValue, false, GetLang("Tesseract OCR 可以在插件处下载。")
                 , ["支持多档统一多语言模型。", "轻量级纯 C ABI 推理，无需额外运行库。", "使用已下载的 Tesseract 语言包识别。", "使用 Windows 内置 OCR，需安装系统识别语言。"], 132, false, ocrLanguageSuffix)
             . cmb("PP-OCRv6", "CmbOCRModel", OcrLanguages.RapidLabels(), OcrLanguages.RapidIndex(MainSoftData.RapidOcrModel))
             . cmb(GetLang("取字方式"), "CmbOcrLayout", GetLangArr(RuntimeChoice.Definitions["OcrLayout"].names), MainSoftData.OcrLayout, false, ""
@@ -1085,6 +1086,7 @@
         this._Bind("CmbOCRModel", "SelectionChanged", ObjBindMethod(this, "OnOcrModel"))
         this._Bind("CmbOCRLanguage", "SelectionChanged", ObjBindMethod(this, "OnOcrLanguage"))
         this._Bind("CmbOcrLayout", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "OcrLayout"))
+        this._Bind("BtnRefreshOcr", "Click", ObjBindMethod(this, "_RefreshOcrLanguage", true))
         this._Bind("CmbOCRType", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "OCRTypeValue"))
         this._Bind("CmbExcelBackend", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "ExcelBackend"))
         this._Bind("CmbSearchImage", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "SearchImageType"))

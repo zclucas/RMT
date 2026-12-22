@@ -158,12 +158,15 @@ class MainWin {
         try {
             ; 只重建失效窗口；健康/繁忙窗口保留原样，绝不强杀共享引擎。
             if (IsObject(this.ui) && this.ui.wpfHwnd && DllCall("user32\IsWindow", "Ptr", this.ui.wpfHwnd, "Int")) {
+                if (!this._revealDone)
+                    this._AfterReveal(this.ui)
                 this._FinishWindowRecovery(this.ui)
-                MainSoftData.MyGui.Show()
                 return
             }
             XamlUiDiag("rebuilding missing main window", "MainWin")
             this._windowRecoveryFailed := false
+            ; 重建跳过旧窗口的 Closing，先释放所有按旧句柄注册的快捷键。
+            this._UnbindWindowHotkeys()
             this._StopStatusBar()
             if (IsObject(this.ui)) {
                 oldUi := this.ui
@@ -216,6 +219,8 @@ class MainWin {
         }
         FinishMainWindowInitialization(false)
         this._windowRecoveryFailed := false
+        if (!MainSoftData.IsMinStart)
+            RequestMainWindowShow(ui)
         this._RefreshSettingDirtyState()
         if (this._settingDirty.Count)
             try RmtNotifications.Add(GetLang("主界面已恢复，请检查未应用的设置。"), "warning")
@@ -362,7 +367,7 @@ class MainWin {
             .HorizontalAlignment("Center").TextAlignment("Center")
         saveGrid := leftBottom.Add("Grid").Height(36)
         sidebarButton := saveGrid.Add("Button").Name("BtnSave").Height(36).MinHeight(36).Margin("0")
-            .FontWeight("SemiBold").Style("{StaticResource RmtPrimaryActionBtn}").ToolTip(GetLang("所有修改应用并保存后才生效"))
+            .FontWeight("SemiBold").Style("{StaticResource RmtPrimaryActionBtn}").ToolTip(GetLang("所有修改应用并保存后才生效") " (Ctrl+S)")
         this._AddSidebarButtonContent(sidebarButton, GetLang("应用并保存"), 0xE74E)
         saveGrid.Add("Ellipse").Name("SaveDirtyDot").Width(8).Height(8).Fill("{DynamicResource Accent}")
             .HorizontalAlignment("Right").VerticalAlignment("Top").Margin("0,4,4,0")
@@ -831,6 +836,8 @@ class MainWin {
         SetTimer(ObjBindMethod(this, "_StartStatusBar"), -1000)
         XamlUiDiag("MainWin hwnd=" this.ui.wpfHwnd, "MainWin")
         this._BindGlobalSearchHotkey()
+        if (this.ui.wpfHwnd)
+            this._saveHotkeys := WinHotkey.Register(["$^s"], ObjBindMethod(MacroEditGui, "SaveHotkey", this), this.ui.wpfHwnd)
         ; AI 输入框的 OLE 拖放目标需多个页签各两次同步 IPC（实测 350ms）。
         ; 此时首屏已可见，不必阻塞主线程，推迟到窗口出现后执行。
         try SetTimer(ObjBindMethod(this, "_EnableAiInputFileDrop"), -120)
@@ -1002,8 +1009,13 @@ class MainWin {
             SetTimer(ObjBindMethod(this, "_AfterReveal", this.ui), -1500)
     }
 
-    _AfterReveal(ui, *) {
+    _AfterReveal(ui, args*) {
         if (this.closed || this.ui != ui || this._revealDone || !ui.wpfHwnd)
+            return
+        ; 定时兜底时补发初值完成通知。已揭盖的引擎会忽略重复通知。
+        if (!args.Length)
+            try ui.Update("Window", "InitialUpdateComplete", "")
+        if (this.closed || this.ui != ui || this._revealDone)
             return
         this._revealDone := true
         this._QueueTabPreload(300)
@@ -1034,10 +1046,16 @@ class MainWin {
         try SaveCurWinPos()
     }
 
+    _UnbindWindowHotkeys() {
+        this._UnbindGlobalSearchHotkey()
+        if this.HasOwnProp("_saveHotkeys")
+            WinHotkey.UnregisterAll(this.DeleteProp("_saveHotkeys"))
+    }
+
     OnWindowClosing(state, ctrl, event) {
         this._PauseTabPreload()
         try SaveCurWinPos(true)
-        this._UnbindGlobalSearchHotkey()
+        this._UnbindWindowHotkeys()
         this._StopStatusBar()
         this.HideSideDebugTools()
         this._AiVoiceClose()
@@ -1075,6 +1093,7 @@ class MainWin {
         }
         ; 先藏窗再做清理：_AiPersistAllTabs 每个页签都要整库读 + 整库写，历史多时是几百毫秒级，
         ; 放在 WinHide 之前就等于让窗口挂在那儿等。
+        CancelMainWindowShow(this.ui)
         try WinHide(this.ui.wpfHwnd)
         this._AiVoiceStop()
         this._AiPersistAllTabs()
@@ -1083,6 +1102,7 @@ class MainWin {
     }
 
     OnMinimizeClick(state, ctrl, event) {
+        CancelMainWindowShow(this.ui)
         try this.ui.Update("Window", "WindowState", "Minimized")
     }
 

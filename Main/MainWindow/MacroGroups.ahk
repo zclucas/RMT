@@ -27,6 +27,7 @@
             .Background("{DynamicResource DropdownBg}").Foreground("{DynamicResource TextMain}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness(1)
         menu.Add("MenuItem").Name("MacroGroupRename_" t).Header(GetLang("重命名"))
+        menu.Add("MenuItem").Name("MacroGroupDelete_" t).Header(GetLang("删除")).IsEnabled("False")
     }
 
     _BuildMacroGroupSearch(groupBody, t) {
@@ -65,6 +66,7 @@
         this.ui.OnEvent("MacroGroupSelect_" t, "ItemDropped", ObjBindMethod(this, "OnMacroGroupModuleDropped"))
         this.ui.OnEvent("MacroGroupAdd_" t, "Click", ObjBindMethod(this, "OnMacroGroupAdd"))
         this.ui.OnEvent("MacroGroupRename_" t, "Click", ObjBindMethod(this, "OnMacroGroupRename"))
+        this.ui.OnEvent("MacroGroupDelete_" t, "Click", ObjBindMethod(this, "OnMacroGroupDelete"))
     }
 
     _SelectedMacroGroup(t := 0) {
@@ -241,7 +243,9 @@
 
     OnMacroGroupContext(t, state, *) {
         this._macroGroupContextID := (state is Map) && state.Has("HitTag") ? state["HitTag"] : ""
-        this.ui.Update("MacroGroupRename_" t, "IsEnabled", MySoftData.MacroGroups.Has(this._macroGroupContextID) ? "True" : "False")
+        valid := MySoftData.MacroGroups.Has(this._macroGroupContextID)
+        this.ui.Update("MacroGroupRename_" t, "IsEnabled", valid ? "True" : "False")
+        this.ui.Update("MacroGroupDelete_" t, "IsEnabled", valid && this._macroGroupContextID != "g1" ? "True" : "False")
     }
 
     _ValidateMacroGroupName(id, name) {
@@ -266,6 +270,56 @@
         MySoftData.MacroGroups[id] := Trim(result.Value)
         this._SaveMacroGroups()
         this._RefreshMacroGroupViews()
+    }
+
+    OnMacroGroupDelete(*) {
+        id := this._macroGroupContextID
+        groups := MySoftData.MacroGroups
+        if (id == "g1" || !groups.Has(id) || !groups.Has("g1"))
+            return
+        name := groups[id], target := groups["g1"]
+        msg := Format(GetLang("删除分组「{1}」？所有页签中该组的模块和宏将移至「{2}」。"), name, target)
+        if (!RmtDialog.Confirm(msg, GetLang("删除确认"), this.ui.wpfHwnd))
+            return
+        this._CommitMacroGroupEdits()
+        ; 确认期间可能切换配置。只变更模块归属，保留模块、宏及其引用和执行顺序。
+        if (groups != MySoftData.MacroGroups || groups.Get(id, "") != name || groups.Get("g1", "") != target)
+            return
+        order := MySoftData.MacroGroupOrder.Clone(), moved := []
+        for index, key in order {
+            if (key == id) {
+                order.RemoveAt(index)
+                break
+            }
+        }
+        for table in MySoftData.TableInfo {
+            if IsStaticTable(table)
+                continue
+            for fold in table.Folds {
+                if (fold.GroupID == id)
+                    moved.Push(fold)
+            }
+        }
+        oldOrder := MySoftData.MacroGroupOrder
+        MySoftData.MacroGroupOrder := order
+        groups.Delete(id)
+        for fold in moved
+            fold.GroupID := "g1"
+        if (!this._SaveMacroGroups(true)) {
+            groups[id] := name
+            MySoftData.MacroGroupOrder := oldOrder
+            for fold in moved
+                fold.GroupID := id
+            return
+        }
+        this._macroGroupContextID := ""
+        if (this._macroGroupID == id)
+            this._macroGroupID := "g1"
+        this._RefreshMacroGroupViews()
+        for table in MySoftData.TableInfo {
+            if (!IsStaticTable(table))
+                HotReloadPublish(table.Index, 0, false)
+        }
     }
 
     OnMacroGroupModuleDropped(state, *) {
@@ -311,9 +365,10 @@
 
     _SaveMacroGroups(withModules := false) {
         try {
-            if (withModules)
-                SaveAllTableItemInfo(MySoftData.TableInfo)
-            else {
+            if (withModules) {
+                if (!SaveAllTableItemInfo(MySoftData.TableInfo))
+                    throw Error("宏配置受保护，无法保存分组")
+            } else {
                 root := TomlUtil_RootMap()
                 SaveMacroGroupsToRoot(root)
                 TomlUtil_Write(root)

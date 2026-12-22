@@ -282,11 +282,11 @@ class FeedbackDiagnostics {
         text := ""
         for step in this.Steps.Clone()
             text .= (text == "" ? "" : "`n") step.time "  " step.text
-        return text == "" ? "暂无操作记录" : text
+        return text == "" ? GetLang("暂无操作记录") : text
     }
 
     static Capture(hwnd := 0, commandContext := "") {
-        context := {environment: this.Environment(hwnd), steps: this.StepsText()}
+        context := {environment: this.Environment(hwnd), steps: this.StepsText(), workers: this.WorkerInfo()}
         if (IsObject(commandContext)) {
             context.command := commandContext.command
             context.location := commandContext.location
@@ -367,25 +367,14 @@ class FeedbackDiagnostics {
         return CommandErrorContext.Describe(cmd, location, "editor", data)
     }
 
-    static Report(context) {
-        report := RTrim(this.Details(context), "`r`n")
-        return (report != "" ? report "`n`n" : "") "环境信息：`n" context.environment
-    }
-
     static Details(context) {
         report := ""
-        if (context.HasOwnProp("entries")) {
-            for entry in context.entries {
-                detail := RTrim(this.Details(entry), "`r`n")
-                if (detail != "")
-                    report .= (report != "" ? "`n`n=====`n`n" : "") detail
-            }
-            return report
-        }
         if (context.HasOwnProp("command"))
-            report .= "指令位置：" context.location "`n指令数据：" context.command "`n`n"
+            report .= GetLang("指令位置") "　" context.location "`n" GetLang("指令数据") "　" context.command "`n`n"
         if (context.steps != "")
-            report .= "最近操作：`n" context.steps "`n`n"
+            report .= GetLang("最近操作") "`n" context.steps "`n`n"
+        if (context.HasOwnProp("workers") && context.workers != "")
+            report .= context.workers "`n`n"
         return report
     }
 
@@ -404,7 +393,7 @@ class FeedbackDiagnostics {
             system := "Win" m[1]
         else
             system := "Win" A_OSVersion
-        system .= (release != "" ? "_" release : "") "_" (A_Is64bitOS ? "x64" : "x86")
+        system .= release != "" ? "_" StrLower(release) : ""
         width := A_ScreenWidth, height := A_ScreenHeight, dpi := A_ScreenDPI
         ; 分辨率与缩放来自同一块屏幕：优先报错/反馈所在窗口，否则当前前台窗口。
         try {
@@ -419,17 +408,21 @@ class FeedbackDiagnostics {
             }
             dpi := XAMLHost.WindowDpi(hwnd, XAMLHost.MonitorDpi(monitor))
         }
+        return RMT_VERSION "_" (A_PtrSize = 8 ? "x64" : "x86") " · " system " · " width "*" height "_" Round(dpi * 100 / 96) "%"
+    }
+
+    static WorkerInfo() {
         global MyWorkPool
         poolInfo := ""
         if (IsSet(MyWorkPool) && IsObject(MyWorkPool)) {
             pool := MyWorkPool
-            poolInfo := Format(" · Worker {1}（忙 {2}，闲 {3}，启动 {4}，排队 {5}，峰值 {6}）"
+            poolInfo := Format("Worker {1}（忙 {2}，闲 {3}，启动 {4}，排队 {5}，峰值 {6}）"
                 , pool.workerMap.Count, pool.usePool.Count, pool.freePool.Count, pool.pending.Count
                 , pool.taskQueue.Size(), pool.peakWorkers)
             if (pool.growthBlock != "" && pool.GrowthDemand())
                 poolInfo .= " " pool.growthBlock
         }
-        return "RMTv" RMT_VERSION "_" (A_PtrSize = 8 ? "x64" : "x86") " · " system " · " width "*" height " · " Round(dpi * 100 / 96) "%" poolInfo
+        return poolInfo
     }
 
     static TableLabel(table) {

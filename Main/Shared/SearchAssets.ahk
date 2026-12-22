@@ -207,13 +207,40 @@ OcrEngineFromIndex(index) {
 }
 
 GetChineseOcr(engine := "") {
-    global MyChineseOcr, MyEnglishOcr, LastChineseOcrUseTime, LastEnglishOcrUseTime, MainSoftData
-    if (engine == "")
+    global MainSoftData
+    static warned := Map()
+    follow := engine == ""
+    if follow
         engine := RuntimeChoice.Key("OCRTypeValue", MainSoftData.OCRTypeValue)
+    state := OcrLanguages.Probe(engine)
+    notice := state.notice
+    try ocr := OpenOcrEngine(state)
+    catch as failure {
+        if (!follow || engine == "RapidOCR")
+            throw failure
+        backup := OcrLanguages.Probe("RapidOCR")
+        try ocr := OpenOcrEngine(backup)
+        catch as second
+            throw Error(engine " · " failure.Message "`nRapidOCR · " second.Message)
+        notice := Format(GetLang("{} 不可用，临时使用 {}。"), engine, "RapidOCR") " " failure.Message
+        if backup.notice != ""
+            notice .= " " backup.notice
+    }
+    if (notice != "" && warned.Get(engine, "") != notice)
+        RMTLog(RMT_LV_WARN, "system", "OCR", notice)
+    warned[engine] := notice
+    return ocr
+}
+
+OpenOcrEngine(state) {
+    global MyChineseOcr, MyEnglishOcr, LastChineseOcrUseTime, LastEnglishOcrUseTime
+    if state.reason != ""
+        throw Error(state.reason)
+    engine := state.engine
     if (engine == "Windows OCR")
-        return WindowsOcr(RmtPaths.App())
+        return WindowsOcr(RmtPaths.App(), state.language, state.languages)
     if (engine == "RapidOCR" || engine == "RapidOCRLite") {
-        model := MainSoftData.RapidOcrModel
+        model := state.model
         wantClass := engine == "RapidOCRLite" ? "RapidOcrLite" : "RapidOcr"
         if (MyChineseOcr && (Type(MyChineseOcr) != wantClass || MyChineseOcr.model != model))
             UnloadChineseOcr()
@@ -225,7 +252,7 @@ GetChineseOcr(engine := "") {
         return MyChineseOcr
     }
     if (engine == "Tesseract OCR") {
-        language := OcrLanguages.TesseractSelection()
+        language := state.language
         if (MyEnglishOcr && MyEnglishOcr.language != language)
             UnloadEnglishOcr()
         if (!MyEnglishOcr) {

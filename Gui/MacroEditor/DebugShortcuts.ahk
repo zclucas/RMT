@@ -104,10 +104,49 @@
 
     _EditorHotkeys(standalone := false) {
         keys := []
-        for key in this._DebugBindings()
-            keys.Push(key)
+        for key in this._DebugBindings() {
+            if (LTrim(key, "$~") != "^s")
+                keys.Push(key)
+        }
         keys.Push("$Delete", "$^c", "$^v", "$^z", "$^y")
         if (standalone)
-            keys.Push("$!F4")
+            keys.Push("$!F4", "$^s")
         return keys
+    }
+
+    ; 主窗与独立编辑器共用按键锁。确定会关闭窗口，长按时不能再触发下层窗口保存。
+    static SaveHotkey(source, *) {
+        static saving := false
+        if saving
+            return
+        saving := true
+        try {
+            if (source is MacroEditGui)
+                editor := source
+            else {
+                if (source.closed || !IsObject(source.ui))
+                    return
+                editor := ""
+                ; 非模态编辑器允许切回主窗，最近打开的独立编辑器优先。
+                clients := MacroDebugHotkeys.clients
+                loop clients.Length {
+                    candidate := clients[clients.Length - A_Index + 1]
+                    if (candidate is MacroEditGui && !candidate._sideMode && !candidate._closed
+                        && XAMLHost.CanReuseWindow(candidate.Hwnd(), false)) {
+                        editor := candidate
+                        break
+                    }
+                }
+                if !IsObject(editor) {
+                    OnSaveSetting()
+                    return
+                }
+            }
+            if (!editor._closed && !editor._sideMode && IsObject(editor.ui) && !editor.ui._closeRequested
+                && DllCall("IsWindowEnabled", "Ptr", editor.Hwnd()))
+                editor.OnSureBtnClick()
+        } finally {
+            KeyWait("s")
+            saving := false
+        }
     }
